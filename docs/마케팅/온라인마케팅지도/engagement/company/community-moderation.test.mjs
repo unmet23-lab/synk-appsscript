@@ -7,7 +7,7 @@ import { createCompanyApp } from './server.mjs';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import vm from 'node:vm';
-import { parseCommunityAdminRequest, readCommunityResponse, buildCommunityOverdueNotice, communityNoticeDay, COMMUNITY_OPS, COMMUNITY_ENDPOINTS, REPORT_REASONS, COMMUNITY_RESULT_MESSAGES } from './community-moderation.mjs';
+import { parseCommunityAdminRequest, readCommunityResponse, buildCommunityOverdueNotice, communityNoticeDay, communityMessage, COMMUNITY_OPS, COMMUNITY_OP_LABELS, COMMUNITY_ENDPOINTS, REPORT_REASONS, COMMUNITY_RESULT_MESSAGES } from './community-moderation.mjs';
 
 // 관리자 화면 「커뮤니티 신고」(커뮤니티 · 사람 멘토 설계 1.3 · 1.4 · 1.5절)의 회사 서버 쪽 시험.
 // 운영자 함수(community-moderate · community-admin-takedown-pii)는 가짜 fetch로 대신한다. 실제 Supabase나 비밀키는 쓰지 않는다.
@@ -27,8 +27,9 @@ test('every op maps to exactly one allowed endpoint, action and payload; confirm
     [{op:'queue'},'community-moderate',false,{action:'queue'}],
     [{op:'overdue_summary'},'community-moderate',false,{action:'overdue_summary'}],
     [{op:'inspect',targetType:'comment',targetId:commentId.toUpperCase()},'community-moderate',false,{action:'inspect',targetType:'comment',targetId:commentId}],
-    [{op:'dismiss_reports',targetType:'post',targetId:postId,reason:'작성자가 지운 글이에요',confirm:true},'community-moderate',true,{action:'dismiss_reports',targetType:'post',targetId:postId,reason:'작성자가 지운 글이에요'}],
-    [{op:'restore',targetType:'post',targetId:postId.toUpperCase(),reason:'신고가 잘못됐어요',confirm:true},'community-moderate',true,{action:'restore',targetType:'post',targetId:postId,reason:'신고가 잘못됐어요'}],
+    [{op:'dismiss_reports',targetType:'post',targetId:postId,reason:'작성자가 지운 글이에요',expectedState:'deleted',expectedEditedAt:null,confirm:true},'community-moderate',true,{action:'dismiss_reports',targetType:'post',targetId:postId,reason:'작성자가 지운 글이에요',expectedState:'deleted',expectedEditedAt:null}],
+    [{op:'dismiss_reports',targetType:'post',targetId:postId,reason:'문제없음',expectedState:'visible',expectedEditedAt:'2026-12-04T03:00:00.000Z',confirm:true},'community-moderate',true,{action:'dismiss_reports',targetType:'post',targetId:postId,reason:'문제없음',expectedState:'visible',expectedEditedAt:'2026-12-04T03:00:00.000Z'}],
+    [{op:'restore',targetType:'post',targetId:postId.toUpperCase(),reason:'신고가 잘못됐어요',expectedState:'blinded',expectedEditedAt:null,confirm:true},'community-moderate',true,{action:'restore',targetType:'post',targetId:postId,reason:'신고가 잘못됐어요',expectedState:'blinded',expectedEditedAt:null}],
     [{op:'delete',targetType:'comment',targetId:commentId,reason:'광고 글이에요',confirm:true},'community-moderate',true,{action:'delete',targetType:'comment',targetId:commentId,reason:'광고 글이에요'}],
     [{op:'sanction',memberId:authorId,level:'suspend_7d',reason:'광고 반복',confirm:true},'community-moderate',true,{action:'sanction',memberId:authorId,level:'suspend_7d',reason:'광고 반복'}],
     [{op:'resolve_appeal',appealId,decision:'accepted',note:'확인했어요',confirm:true},'community-moderate',true,{action:'resolve_appeal',appealId,decision:'accepted',note:'확인했어요'}],
@@ -47,13 +48,13 @@ test('every op maps to exactly one allowed endpoint, action and payload; confirm
   assert.equal(COMMUNITY_OPS.inspect.write,false,'inspect is read-only');
   assert.throws(()=>parseCommunityAdminRequest({op:'inspect',targetType:'post',targetId:postId,confirm:true}),error=>error.code==='COMMUNITY_INVALID_REQUEST','a read takes no confirm');
   assert.throws(()=>parseCommunityAdminRequest({op:'inspect',targetType:'post'}),error=>error.code==='COMMUNITY_INVALID_REQUEST');
-  assert.throws(()=>parseCommunityAdminRequest({op:'dismiss_reports',targetType:'post',targetId:postId,reason:'닫아요'}),error=>error.code==='CONFIRM_REQUIRED');
+  assert.throws(()=>parseCommunityAdminRequest({op:'dismiss_reports',targetType:'post',targetId:postId,reason:'닫아요',expectedState:'deleted',expectedEditedAt:null}),error=>error.code==='CONFIRM_REQUIRED');
   assert.deepEqual([...COMMUNITY_ENDPOINTS],['community-moderate','community-admin-takedown-pii']);
 });
 
 test('request validation rejects unknown keys, bad ids, unknown values, control characters and missing confirmations',()=>{
   const code=input=>{try{parseCommunityAdminRequest(input);return 'ok';}catch(error){assert.equal(error.community,true);assert.ok(!/[A-Z_]{4,}/.test(error.message),'messages stay plain Korean');return error.status+':'+error.code;}};
-  const restore={op:'restore',targetType:'post',targetId:postId,reason:'신고가 잘못됐어요',confirm:true};
+  const restore={op:'restore',targetType:'post',targetId:postId,reason:'신고가 잘못됐어요',expectedState:'blinded',expectedEditedAt:null,confirm:true};
   assert.equal(code(null),'400:COMMUNITY_INVALID_REQUEST');
   assert.equal(code([]),'400:COMMUNITY_INVALID_REQUEST');
   assert.equal(code({op:'purge'}),'400:COMMUNITY_INVALID_REQUEST');
@@ -87,7 +88,8 @@ test('request validation rejects unknown keys, bad ids, unknown values, control 
   assert.equal(code({...restore,acknowledgeIrreversible:true}),'400:COMMUNITY_INVALID_REQUEST');
   assert.equal(code({...takedown,expectedEditedAt:'yesterday'}),'400:COMMUNITY_INVALID_REQUEST','the edit stamp is null or an ISO time');
   assert.equal(code({...takedown,expectedEditedAt:12}),'400:COMMUNITY_INVALID_REQUEST');
-  assert.equal(code({...restore,expectedEditedAt:null}),'400:COMMUNITY_INVALID_REQUEST','only the takedown carries an edit stamp');
+  assert.equal(code({op:'delete',targetType:'post',targetId:postId,reason:'광고 글이에요',expectedEditedAt:null,confirm:true}),'400:COMMUNITY_INVALID_REQUEST','delete carries no edit stamp');
+  assert.equal(code({op:'delete',targetType:'post',targetId:postId,reason:'광고 글이에요',expectedState:'visible',confirm:true}),'400:COMMUNITY_INVALID_REQUEST','delete carries no expected state');
 });
 
 const report=(extra={})=>({targetType:'post',targetId:postId,state:'blinded',reportCount:3,reasons:[{reason:'spam',count:2},{reason:'pii',count:1}],firstReportedAt:'2026-12-01T00:00:00Z',blindedAt:'2026-12-01T01:00:00Z',authorId,title:'제목',preview:'본문 미리보기',blindReason:'신고 3건',...extra});
@@ -113,7 +115,7 @@ test('operator responses keep only known fields, clip customer text and reject m
   assert.equal(broken(queueBody({reports:Array.from({length:301},()=>report())})),'503:COMMUNITY_UNAVAILABLE');
   assert.equal(broken(queueBody({appeals:[appeal({purged:'no'})]})),'503:COMMUNITY_UNAVAILABLE');
   assert.equal(broken(null),'503:COMMUNITY_UNAVAILABLE');
-  assert.deepEqual(readCommunityResponse('overdue_summary',200,{ok:true,summary:{openReports:3,overdue:1,openAppeals:0}}),{ok:true,op:'overdue_summary',summary:{openReports:3,overdue:1,openAppeals:0}});
+  assert.deepEqual(readCommunityResponse('overdue_summary',200,{ok:true,generatedAt:'2026-12-05T00:00:00Z',summary:{openReports:3,overdue:1,openAppeals:0}}),{ok:true,op:'overdue_summary',generatedAt:'2026-12-05T00:00:00Z',summary:{openReports:3,overdue:1,openAppeals:0}});
 });
 
 test('takedown receipt needs purgedAt and a SHA-256; storage failure and auth errors map to safe codes',()=>{
@@ -180,7 +182,7 @@ test('the raw Supabase queue rows are grouped per target for the screen and writ
   assert.equal(broken({reports:[raw({targetBody:{html:true}})]}),'COMMUNITY_UNAVAILABLE');
   assert.equal(broken({reports:Array.from({length:301},()=>raw())}),'COMMUNITY_UNAVAILABLE');
   assert.equal(broken({summary:undefined}),'COMMUNITY_UNAVAILABLE','a server without summary is not guessed');
-  assert.deepEqual(readCommunityResponse('overdue_summary',200,{ok:true,overdueCount:1,oldestOverdueAt:null,summary:{openReports:2,overdue:1,openAppeals:0,oldestOverdueAt:null}}),{ok:true,op:'overdue_summary',summary:{openReports:2,overdue:1,openAppeals:0,oldestOverdueAt:null}});
+  assert.deepEqual(readCommunityResponse('overdue_summary',200,{ok:true,overdueCount:1,oldestOverdueAt:null,generatedAt:'2026-12-05T00:00:00.123456+00:00',summary:{openReports:2,overdue:1,openAppeals:0,oldestOverdueAt:null}}),{ok:true,op:'overdue_summary',generatedAt:'2026-12-05T00:00:00.123456+00:00',summary:{openReports:2,overdue:1,openAppeals:0,oldestOverdueAt:null}});
   const sanctionId='ffffffff-6666-4fff-8fff-ffffffffffff';
   assert.deepEqual(readCommunityResponse('sanction',200,{ok:true,sanctionId,until:'2026-12-12T00:00:00.000Z'}),{ok:true,op:'sanction',sanctionId,until:'2026-12-12T00:00:00.000Z'});
   assert.deepEqual(readCommunityResponse('sanction',200,{ok:true,sanctionId,until:null}),{ok:true,op:'sanction',sanctionId,until:null});
@@ -195,8 +197,8 @@ test('reason labels match the six Supabase report reasons (other included) and s
   const screen=await readFile(new URL('public/admin-community.js',here),'utf8'),server=await readFile(new URL('community-moderation.mjs',here),'utf8');
   assert.ok(screen.includes("copyright: '저작권 침해'"));assert.ok(screen.includes("other: '기타'"));
   assert.equal(readCommunityResponse('queue',200,queueBody({reports:[report({reasons:[{reason:'other',count:1}]})]})).reports[0].reasons[0].reason,'other');
-  const strings=source=>source.split(/\r?\n/).filter(line=>!/^\s*(\/\/|\/\*|\*)/.test(line)).join('\n').match(/'[^'\n]*'|`[^`]*`/g)||[];
-  for(const source of [screen,server])for(const text of strings(source))assert.ok(!/[·—]/.test(text),text);
+  // 문구 검사는 아래 r3 GA3 시험의 렉서(extractJsStrings)와 실제 렌더링 검사가 맡는다.
+  for(const source of [screen,server])for(const text of extractJsStrings(source))assert.ok(!/[·—]/.test(text),text);
   if(process.env.SYNK_TALK_DIR){
     const talk=await readFile(join(process.env.SYNK_TALK_DIR,'lib/solio-community-server.js'),'utf8');
     const listed=/const REPORT_REASONS = Object\.freeze\(\[([^\]]+)\]\)/.exec(talk)[1].match(/'([a-z]+)'/g).map(value=>value.slice(1,-1));
@@ -264,7 +266,7 @@ async function fixture(t,central,extra={}){
 const okCentral=(body,url)=>{
   if(url.endsWith('/community-admin-takedown-pii'))return Response.json({ok:true,purgedAt:'2026-12-05T01:02:03Z',bodySha256:sha});
   if(body.action==='queue')return Response.json(queueBody());
-  if(body.action==='overdue_summary')return Response.json({ok:true,summary:{openReports:4,overdue:2,openAppeals:1,oldestOverdueAt:'2026-12-01T00:00:00Z'}});
+  if(body.action==='overdue_summary')return Response.json({ok:true,generatedAt:'2026-12-05T00:00:00Z',summary:{openReports:4,overdue:2,openAppeals:1,oldestOverdueAt:'2026-12-01T00:00:00Z'}});
   return Response.json({ok:true});
 };
 
@@ -299,12 +301,12 @@ test('the route needs an administrator, CSRF, same origin, a SYNK session and ne
 
 test('writes need a browser SYNK ID login within 15 minutes and proxy each op to its own endpoint without confirmations',async t=>{
   const f=await fixture(t,okCentral),c=f.client();await c.link();
-  const restore={op:'restore',targetType:'post',targetId:postId,reason:'신고가 잘못됐어요',confirm:true};
+  const restore={op:'restore',targetType:'post',targetId:postId,reason:'신고가 잘못됐어요',expectedState:'blinded',expectedEditedAt:null,confirm:true};
   const early=await c.request(route,{body:restore});assert.equal(early.status,409);assert.equal(early.data.code,'REAUTH_REQUIRED');assert.equal(f.calls.length,0);
   assert.equal((await c.request(route,{body:{op:'overdue_summary'}})).status,200,'reads do not need a recent login');
   await c.interactive();
   const writes=[
-    [restore,'community-moderate',{action:'restore',targetType:'post',targetId:postId,reason:'신고가 잘못됐어요'}],
+    [restore,'community-moderate',{action:'restore',targetType:'post',targetId:postId,reason:'신고가 잘못됐어요',expectedState:'blinded',expectedEditedAt:null}],
     [{op:'delete',targetType:'comment',targetId:commentId,reason:'광고 글이에요',confirm:true},'community-moderate',{action:'delete',targetType:'comment',targetId:commentId,reason:'광고 글이에요'}],
     [{op:'sanction',memberId:authorId,level:'ban_permanent',reason:'광고 반복',confirm:true},'community-moderate',{action:'sanction',memberId:authorId,level:'ban_permanent',reason:'광고 반복'}],
     [{op:'resolve_appeal',appealId,decision:'rejected',confirm:true},'community-moderate',{action:'resolve_appeal',appealId,decision:'rejected'}],
@@ -358,7 +360,7 @@ test('a write the operator applied while the session changed comes back as resul
 
 test('overdue reports raise one owner alert per Korean day and an unreachable operator never breaks existing alerts',async t=>{
   let mode='ok';
-  const f=await fixture(t,(body,url)=>{if(mode==='down')throw new TypeError('down');if(mode==='zero')return Response.json({ok:true,summary:{openReports:1,overdue:0,openAppeals:0}});return okCentral(body,url);}),c=f.client();await c.link();
+  const f=await fixture(t,(body,url)=>{if(mode==='down')throw new TypeError('down');if(mode==='zero')return Response.json({ok:true,generatedAt:'2026-12-05T00:00:00Z',summary:{openReports:1,overdue:0,openAppeals:0}});return okCentral(body,url);}),c=f.client();await c.link();
   const alerts=()=>f.app.store.all('ownerAlerts').filter(row=>row.action==='community-overdue');
   const first=await c.request(route,{body:{op:'overdue_summary'}});assert.equal(first.status,200);assert.equal(first.data.notice.count,2);
   assert.equal(alerts().length,1);assert.match(alerts()[0].text,/72시간 안에 처리하지 못한 커뮤니티 신고가 2건/);
@@ -520,7 +522,7 @@ async function loadScreen({queue=queueBody(),user={id:'company-admin'},synkUserI
     adminCanUse:()=>true,adminFormatDateTime:value=>String(value),adminInt:value=>String(value),
     document:{addEventListener(type,fn){(listeners[type]||=[]).push(fn);},querySelector:()=>null},
     modal:(title,subtitle,body)=>modals.push({title,subtitle,body}),closeModal(){},notify:text=>notes.push(text),
-    api:async(path,body)=>{calls.push(body);if(reply){const answer=await reply(body);if(answer!==undefined)return answer;}if(body.op==='queue')return readCommunityResponse('queue',200,structuredClone(queue));if(body.op==='overdue_summary')return {ok:true,op:'overdue_summary',summary:queue.summary};return {ok:true,op:body.op};},
+    api:async(path,body)=>{calls.push(body);if(reply){const answer=await reply(body);if(answer!==undefined)return answer;}if(body.op==='queue')return readCommunityResponse('queue',200,structuredClone(queue));if(body.op==='overdue_summary')return {ok:true,op:'overdue_summary',generatedAt:queue.generatedAt,summary:queue.summary};if(body.op==='dismiss_reports')return {ok:true,op:body.op,closed:1,resolution:body.expectedState==='visible'?'dismissed':'author_deleted'};return {ok:true,op:body.op};},
     fetch:async path=>({ok:true,json:async()=>path==='/api/synk-id/status'?{reauthNeeded:false}:{authorizationUrl:'https://identity.example.test/authorize?x=1'}}),
     location:{assign:href=>assigned.push(href)}};
   vm.createContext(context);
@@ -536,7 +538,8 @@ test('screen: a visible reported post offers 「신고 기각 (공개 유지)」
   assert.ok(markup.includes('신고 기각 (공개 유지)'));assert.ok(markup.includes('data-community-action="dismiss"'));assert.ok(!markup.includes('data-community-action="restore"'),'a visible post never offers restore');assert.ok(markup.includes('기타 1'),'the other reason has a label');
   s.context.communityOpen('dismiss','post:'+postId);
   assert.equal(s.community.pending.op,'dismiss_reports');assert.match(s.modals.at(-1).title,/신고 기각/);assert.equal(s.community.pending.values.reason,'문제없음');
-  assert.equal(s.context.communityDoneText(s.community.pending,{ok:true}),'신고를 기각했어요. 글은 공개된 채로 둬요.');
+  assert.equal(s.context.communityDoneText(s.community.pending,{ok:true,resolution:'dismissed'}),'신고를 기각했어요. 글은 공개된 채로 둬요.');
+  assert.deepEqual(plain(s.community.pending.payload),{targetType:'post',targetId:postId,expectedState:'visible',expectedEditedAt:'2026-12-03T00:00:00.000Z'});
   s.context.communityOpen('takedown','post:'+postId);
   assert.deepEqual(plain(s.community.pending.payload),{targetType:'post',targetId:postId,expectedEditedAt:'2026-12-03T00:00:00.000Z'});
   // 대기열이 고친 시각을 주지 않으면 원문 전체 보기로 먼저 읽어 명시적인 null이나 ISO 시각을 채운다. 칸을 빼고 보내는 길은 없다(GA1).
@@ -568,7 +571,7 @@ test('screen: going to SYNK ID reauth saves only non-sensitive identifiers, come
   assert.ok(!raw.includes(secretTitle)&&!raw.includes(secretPreview)&&!raw.includes('다시 봐 주세요'),'no customer text in sessionStorage');
   const saved=JSON.parse(raw);
   assert.deepEqual(Object.keys(saved.pending).sort(),['level','note','op','reason','targetId','targetType']);
-  assert.ok(Object.keys(saved.pending).every(key=>['op','decision','targetType','targetId','appealId','memberId','expectedEditedAt','reason','level','note'].includes(key)));
+  assert.ok(Object.keys(saved.pending).every(key=>['op','decision','targetType','targetId','appealId','memberId','expectedState','expectedEditedAt','reason','level','note'].includes(key)));
   assert.equal(saved.pending.reason,'광고 글이에요');
   // 돌아오면(새 페이지) 대기열을 다시 읽어 같은 줄로 확인 창을 연다. 페이지를 처음 띄울 때(회사 사용자 없음)의 초기화는 저장본을 지우지 않는다.
   const back=await loadScreen({queue:queueBody({reports:[report({title:secretTitle,preview:secretPreview})]}),user:null});
@@ -683,6 +686,9 @@ test('live: the company proxy drives the real SYNK-talk community functions from
 
   const summary=await send({op:'overdue_summary'});
   assert.deepEqual(summary.summary,queue.summary);assert.equal(summary.notice.count,1);
+  // v3 요약도 DB 시각(clock_timestamp) 기반 generatedAt을 시간대가 붙은 ISO로 준다(r3 GA1).
+  assert.match(summary.generatedAt,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/);
+  assert.ok(Date.parse(summary.generatedAt)>=Date.parse(queue.generatedAt),'the later read is not aggregated earlier');
 
   // 명부 열람권 · 작업 공간 권한만 있는 SYNK ID는 회사 프록시를 거쳐도 403이다(읽기도 막힌다).
   live.tokens.set(access.one,live.tokens.get(directoryOnly.token));
@@ -690,7 +696,8 @@ test('live: the company proxy drives the real SYNK-talk community functions from
   assert.equal((await live.call('community-moderate',{token:directoryOnly.token,body:{action:'queue'}})).status,403);
   live.tokens.set(access.one,operatorIdentity);
   // 회사 쪽 15분 재로그인은 했어도 Supabase 재확인 claim이 이 세션에 묶이지 않았으면 쓰기는 409 REAUTH_REQUIRED다(아무것도 바뀌지 않는다).
-  const unclaimed=await c.request(route,{body:{op:'restore',targetType:'post',targetId:blindedPost,reason:'신고 내용과 맞지 않아요',confirm:true}});
+  const blindedEditedAt=row(blindedPost).editedAt??null;
+  const unclaimed=await c.request(route,{body:{op:'restore',targetType:'post',targetId:blindedPost,reason:'신고 내용과 맞지 않아요',expectedState:'blinded',expectedEditedAt:blindedEditedAt,confirm:true}});
   assert.equal(unclaimed.status,409);assert.equal(unclaimed.data.code,'REAUTH_REQUIRED');
   assert.equal((await live.db.query('select state from engine.community_posts where id=$1',[blindedPost])).rows[0].state,'blinded');
   await live.db.query("insert into engine.synk_admin_reauth_marks(mark_id,auth_user_id,login_at) values(9001,$1,clock_timestamp()-interval '1 minute')",[operator.authId]).catch(async()=>{
@@ -701,7 +708,11 @@ test('live: the company proxy drives the real SYNK-talk community functions from
   await live.db.query('insert into engine.synk_admin_reauth_claims(mark_id,claimed_session_id) values(9001,$1)',[operatorIdentity.sessionId]);
 
   const state=async(table,id)=>(await live.db.query(`select state, body from engine.community_${table} where id=$1`,[id])).rows[0];
-  assert.deepEqual(await send({op:'restore',targetType:'post',targetId:blindedPost,reason:'신고 내용과 맞지 않아요',confirm:true}),{ok:true,op:'restore'});
+  // 창을 열 때의 상태(expectedState)가 지금과 다르면 커뮤니티 서버가 409 STATE_CHANGED로 막고 아무것도 바꾸지 않는다(r3 GA2, GA5).
+  const staleRestore=await c.request(route,{body:{op:'restore',targetType:'post',targetId:blindedPost,reason:'신고 내용과 맞지 않아요',expectedState:'deleted_by_admin',expectedEditedAt:blindedEditedAt,confirm:true}});
+  assert.equal(staleRestore.status,409);assert.equal(staleRestore.data.code,'STATE_CHANGED');
+  assert.equal((await state('posts',blindedPost)).state,'blinded');
+  assert.deepEqual(await send({op:'restore',targetType:'post',targetId:blindedPost,reason:'신고 내용과 맞지 않아요',expectedState:'blinded',expectedEditedAt:blindedEditedAt,confirm:true}),{ok:true,op:'restore'});
   assert.equal((await state('posts',blindedPost)).state,'visible');
   assert.deepEqual(await send({op:'delete',targetType:'post',targetId:deletedPost,reason:'위험한 안내가 있어요',confirm:true}),{ok:true,op:'delete'});
   assert.equal((await state('posts',deletedPost)).state,'deleted_by_admin');
@@ -761,24 +772,29 @@ test('live: the company proxy drives the real SYNK-talk community functions from
   assert.equal(before.summary.overdue,1);assert.equal(before.reports.length,1);
   assert.equal(before.reports[0].state,'visible');assert.deepEqual(before.reports[0].reasons,[{reason:'other',count:1}]);
   assert.ok(falseReport);
-  assert.deepEqual(await send({op:'dismiss_reports',targetType:'post',targetId:falselyReported,reason:'문제없음',confirm:true}),{ok:true,op:'dismiss_reports',closed:1,resolution:'dismissed'});
+  const falseEditedAt=before.reports[0].editedAt??null;
+  // 고친 시각(expectedEditedAt)이 지금과 다르면 신고를 닫지 않는다(r3 GA2, GA5).
+  const staleDismiss=await c.request(route,{body:{op:'dismiss_reports',targetType:'post',targetId:falselyReported,reason:'문제없음',expectedState:'visible',expectedEditedAt:'2026-01-01T00:00:00.000Z',confirm:true}});
+  assert.equal(staleDismiss.status,409);assert.equal(staleDismiss.data.code,'STATE_CHANGED');
+  assert.equal((await send({op:'overdue_summary'})).summary.overdue,1,'nothing was closed');
+  assert.deepEqual(await send({op:'dismiss_reports',targetType:'post',targetId:falselyReported,reason:'문제없음',expectedState:'visible',expectedEditedAt:falseEditedAt,confirm:true}),{ok:true,op:'dismiss_reports',closed:1,resolution:'dismissed'});
   const after=await send({op:'overdue_summary'});
   assert.deepEqual(after.summary,{openReports:0,overdue:0,openAppeals:0,oldestOverdueAt:null});
   assert.equal((await state('posts',falselyReported)).state,'visible');assert.notEqual((await state('posts',falselyReported)).body,null);
 
   assert.deepEqual(forwarded,['community-moderate:queue','community-moderate:overdue_summary','community-moderate:queue','community-moderate:restore',
-    'community-moderate:restore','community-moderate:delete','community-admin-takedown-pii:takedown','community-admin-takedown-pii:takedown','community-admin-takedown-pii:takedown',
+    'community-moderate:restore','community-moderate:restore','community-moderate:delete','community-admin-takedown-pii:takedown','community-admin-takedown-pii:takedown','community-admin-takedown-pii:takedown',
     'community-moderate:sanction','community-moderate:queue','community-moderate:resolve_appeal','community-moderate:resolve_appeal','community-moderate:queue','community-moderate:resolve_appeal','community-moderate:overdue_summary',
-    'community-moderate:queue','community-moderate:dismiss_reports','community-moderate:overdue_summary']);
+    'community-moderate:queue','community-moderate:dismiss_reports','community-moderate:overdue_summary','community-moderate:dismiss_reports','community-moderate:overdue_summary']);
   const companyAudit=f.app.store.all('audit').filter(item=>item.action==='community-moderation');
-  assert.deepEqual(companyAudit.map(item=>item.op+':'+item.result),['restore:ok','delete:ok','takedown_pii:ok','takedown_pii:ok','takedown_pii:STATE_CHANGED','sanction:ok','resolve_appeal:ok','resolve_appeal:NOT_ELIGIBLE','resolve_appeal:ok','dismiss_reports:ok']);
+  assert.deepEqual(companyAudit.map(item=>item.op+':'+item.result),['restore:STATE_CHANGED','restore:ok','delete:ok','takedown_pii:ok','takedown_pii:ok','takedown_pii:STATE_CHANGED','sanction:ok','resolve_appeal:ok','resolve_appeal:NOT_ELIGIBLE','resolve_appeal:ok','dismiss_reports:STATE_CHANGED','dismiss_reports:ok']);
   assert.equal(companyAudit.find(item=>item.op==='resolve_appeal').decision,'accepted');
   assert.equal(companyAudit.filter(item=>item.op==='takedown_pii')[1].alreadyPurged,true);
   assert.equal(companyAudit.filter(item=>item.op==='resolve_appeal').at(-1).restored,false);
 });
 
 test('screen: 「원문 전체 보기」 shows the whole body, meta and report notes escaped, with the same actions; deleted rows can close leftover reports',async()=>{
-  const deleted=report({targetId:commentId,targetType:'comment',state:'deleted',title:null,preview:null,blindedAt:null});
+  const deleted=report({targetId:commentId,targetType:'comment',state:'deleted',title:null,preview:null,blindedAt:null,editedAt:null});
   const s=await loadScreen({queue:queueBody({reports:[report(),deleted]}),reply:body=>body.op==='inspect'?readCommunityResponse('inspect',200,inspectBody()):undefined});
   await s.context.adminCommunityLoad();
   const markup=s.context.adminCommunityPanelMarkup();
@@ -796,8 +812,9 @@ test('screen: 「원문 전체 보기」 shows the whole body, meta and report n
   assert.ok(!body.includes('data-community-action="inspect"'));
   s.context.communityOpen('dismiss','comment:'+commentId);
   assert.equal(s.community.pending.op,'dismiss_reports');assert.match(s.modals.at(-1).title,/남은 신고 닫기/);
-  assert.deepEqual(plain(s.community.pending.payload),{targetType:'comment',targetId:commentId});
+  assert.deepEqual(plain(s.community.pending.payload),{targetType:'comment',targetId:commentId,expectedState:'deleted',expectedEditedAt:null});
   assert.equal(s.context.communityDoneText(s.community.pending,{ok:true}),'남은 신고를 닫았어요.');
+  assert.equal(s.context.communityDoneText(s.community.pending,{ok:true,resolution:'author_deleted'}),'작성자가 지운 글의 남은 신고를 닫았어요.');
 });
 
 test('screen: a takedown answer without a full receipt never says 「원문을 파기했어요」 and locks the window as uncertain',async()=>{
@@ -976,19 +993,19 @@ test('GB4: restoring a community window on entry still loads the other admin tab
   assert.match(tabSwitch,/!adminState\.data && !adminState\.loading[^\n]*loadAdminWorkspace/,'switching to an unloaded tab loads it');
 });
 
-test('GB5, GA3 and GA10: the overdue warning follows the newer summary by server generatedAt, then by request start order, never by arrival order',async()=>{
-  // generatedAt이 없으면 나중에 보낸 요청이 이긴다. 어느 쪽이 먼저 도착해도 같다.
+test('GB5, GA3 and GA10: the overdue warning follows the newer summary by server generatedAt, then by request start order on an exact tie, never by arrival order',async()=>{
+  // 집계 시각이 밀리초까지 같으면 나중에 보낸 요청이 이긴다. 어느 쪽이 먼저 도착해도 같다.
   for(const order of [['queue','summary'],['summary','queue']]){
     const gates={queue:deferred(),overdue_summary:deferred()};
     const s=await loadScreen({reply:body=>gates[body.op]?.promise});
     const loading=s.context.adminCommunityLoad(),summarizing=s.context.adminCommunityLoadSummary();
-    const answers={queue:readCommunityResponse('queue',200,queueBody({generatedAt:null,summary:{openReports:1,overdue:0,openAppeals:0}})),summary:{ok:true,op:'overdue_summary',summary:{openReports:1,overdue:1,openAppeals:0}}};
+    const answers={queue:readCommunityResponse('queue',200,queueBody({generatedAt:'2026-12-05T00:00:05.000Z',summary:{openReports:1,overdue:0,openAppeals:0}})),summary:{ok:true,op:'overdue_summary',generatedAt:'2026-12-05T00:00:05Z',summary:{openReports:1,overdue:1,openAppeals:0}}};
     for(const name of order){gates[name==='summary'?'overdue_summary':'queue'].resolve(answers[name]);await tick();}
     await loading;await summarizing;
     assert.equal(s.context.adminCommunityOverdueCount(),1,'the summary request started last: '+order.join(' then '));
     assert.ok(s.context.adminCommunityAlertMarkup().includes('72시간 넘음'));
   }
-  // GA10: 먼저 시작한 별도 요약(0건)이 늦게 도착해도 나중에 집계된 대기열(1건)의 경고를 덮지 않는다.
+  // GA10: 먼저 시작한 별도 요약(0건)이 늦게 도착해도 나중에 집계된 대기열(1건)의 경고를 덮지 않는다. 집계 시각이 없는 요약은 아예 덮지 못한다.
   for(const stamped of [false,true]){
     const gates={queue:deferred(),overdue_summary:deferred()};
     const s=await loadScreen({reply:body=>gates[body.op]?.promise});
@@ -996,7 +1013,7 @@ test('GB5, GA3 and GA10: the overdue warning follows the newer summary by server
     gates.queue.resolve(readCommunityResponse('queue',200,queueBody({generatedAt:'2026-12-05T00:00:05Z',summary:{openReports:1,overdue:1,openAppeals:0}})));await tick();
     gates.overdue_summary.resolve({ok:true,op:'overdue_summary',summary:{openReports:0,overdue:0,openAppeals:0},...(stamped?{generatedAt:'2026-12-05T00:00:01Z'}:{})});await tick();
     await loading;await summarizing;
-    assert.equal(s.context.adminCommunityOverdueCount(),1,stamped?'older generatedAt loses':'earlier request loses');
+    assert.equal(s.context.adminCommunityOverdueCount(),1,stamped?'older generatedAt loses':'a summary without generatedAt is ignored');
     assert.ok(s.context.adminCommunityAlertMarkup().includes('72시간 넘음'));
   }
   // GA3: 먼저 보낸 요청이라도 서버 집계 시각이 더 늦으면 그쪽을 쓴다.
@@ -1007,7 +1024,7 @@ test('GB5, GA3 and GA10: the overdue warning follows the newer summary by server
   gates.queue.resolve(readCommunityResponse('queue',200,queueBody({generatedAt:'2026-12-05T00:00:09Z',summary:{openReports:2,overdue:2,openAppeals:0}})));await tick();
   await loading;await summarizing;
   assert.equal(s.context.adminCommunityOverdueCount(),2,'the later generatedAt wins over the later request');
-  // 회사 서버도 요약의 generatedAt을 넘긴다(있을 때만).
+  // 회사 서버도 요약의 generatedAt을 넘긴다.
   assert.deepEqual(readCommunityResponse('overdue_summary',200,{ok:true,generatedAt:'2026-12-05T00:00:01Z',summary:{openReports:0,overdue:0,openAppeals:0}}),{ok:true,op:'overdue_summary',summary:{openReports:0,overdue:0,openAppeals:0},generatedAt:'2026-12-05T00:00:01Z'});
 });
 
@@ -1145,7 +1162,7 @@ test('GA8: 「신고 기각 (공개 유지)」 on a visible post sends dismiss_r
   clickAction(s,'dismiss',{key:'post:'+postId});
   assert.equal(s.community.pending.op,'dismiss_reports');assert.ok(s.modals.at(-1).body.includes('value="문제없음"'),'the default reason');
   await s.context.communitySubmit(formOf({reason:'문제없음'}));
-  assert.deepEqual(plain(s.calls.find(item=>item.op==='dismiss_reports')),{op:'dismiss_reports',targetType:'post',targetId:postId,reason:'문제없음',confirm:true});
+  assert.deepEqual(plain(s.calls.find(item=>item.op==='dismiss_reports')),{op:'dismiss_reports',targetType:'post',targetId:postId,expectedState:'visible',expectedEditedAt:null,reason:'문제없음',confirm:true});
   assert.ok(!s.calls.some(item=>item.op==='restore'),'restore is never sent for a visible post');
   assert.equal(s.community.pending.stale,true);assert.match(s.modals.at(-1).body,/data-community-submit disabled/);assert.ok(s.modals.at(-1).body.includes('refresh-close'));
   // 예전 restore 단추 경로로 열어도 공개 글이면 dismiss_reports가 된다.
@@ -1160,6 +1177,7 @@ test('GA8: 「신고 기각 (공개 유지)」 on a visible post sends dismiss_r
     const markup=b.context.adminCommunityPanelMarkup();assert.ok(markup.includes('data-community-action="restore"')&&markup.includes('복구 (공개로 되돌리기)'),state);
     b.context.communityOpen('restore','post:'+postId);await b.context.communitySubmit(formOf({reason:'다시 보니 괜찮아요'}));
     assert.equal(b.calls.find(item=>item.op==='restore')?.reason,'다시 보니 괜찮아요',state);
+    assert.deepEqual({state:b.calls.find(item=>item.op==='restore')?.expectedState,editedAt:b.calls.find(item=>item.op==='restore')?.expectedEditedAt},{state,editedAt:null},state);
   }
   // 회사 서버 계약도 공개 글 기각 응답(dismissed)을 그대로 받는다.
   assert.deepEqual(readCommunityResponse('dismiss_reports',200,{ok:true,closed:1,resolution:'dismissed'}),{ok:true,op:'dismiss_reports',closed:1,resolution:'dismissed'});
@@ -1234,9 +1252,348 @@ test('GA6: an accepted appeal on a purged body never claims the reason was perso
   assert.ok(!source.includes('개인정보나 비밀값으로 파기된')&&!source.includes('개인정보나 비밀값 때문에'));
 });
 
-test('GA1 to GA10 screen copy: no interpuncts or dashes in any string the community screen shows',async()=>{
-  const source=await readFile(new URL('public/admin-community.js',here),'utf8');
-  const strings=[...source.replace(/\r\n/g,'\n').split('\n').filter(line=>!/^\s*(\/\/|\/\*|\*)/.test(line)).join('\n').matchAll(/'([^'\n]*)'|`([^`]*)`/g)].map(match=>match[1]??match[2]);
-  for(const text of strings)assert.ok(!/[·—]/.test(text),text);
-  for(const text of Object.values(COMMUNITY_RESULT_MESSAGES))assert.ok(!/[·—]/.test(text),text);
+/* GPT 검수 r3 지적(GA1~GA6) 회귀 시험 */
+
+// JS 원본에서 사람에게 보일 수 있는 글 조각을 모두 꺼낸다. 주석은 건너뛰고, 작은따옴표, 큰따옴표, 템플릿 리터럴의 글 조각을 꺼낸다.
+// 템플릿 안의 ${ ... }는 중괄호 깊이를 세어 끝을 찾고, 그 안의 문자열과 중첩 템플릿도 다시 꺼낸다. 정규식 리터럴은 앞 토큰으로 가려 건너뛴다.
+// 이스케이프(\uXXXX, \u{...}, \n 등)는 실제 글자로 풀어 숨은 가운뎃점이나 줄표도 잡는다(r3 GA3).
+function extractJsStrings(source){
+  const src=String(source).replace(/\r\n?/g,'\n'),n=src.length,out=[];let i=0;
+  const KEYWORDS=new Set(['return','typeof','case','in','of','void','delete','throw','new','else','do','instanceof','yield','await']);
+  const decode=raw=>raw.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[\s\S])/g,(_,e)=>{
+    if(e[0]==='u'&&e[1]==='{')return String.fromCodePoint(parseInt(e.slice(2,-1),16));
+    if(e[0]==='u'&&e.length===5)return String.fromCharCode(parseInt(e.slice(1),16));
+    if(e[0]==='x'&&e.length===3)return String.fromCharCode(parseInt(e.slice(1),16));
+    return ({n:'\n',t:'\t',r:'\r',b:'\b',f:'\f',v:'\v','0':'\0','\n':''})[e]??e;
+  });
+  const regexAllowed=()=>{
+    let j=i-1;while(j>=0&&/\s/.test(src[j]))j--;
+    if(j<0)return true;
+    const c=src[j];
+    if(/[A-Za-z0-9_$]/.test(c)){let k=j;while(k>=0&&/[A-Za-z0-9_$]/.test(src[k]))k--;return KEYWORDS.has(src.slice(k+1,j+1));}
+    return '(,=:[!&|?{};+-*%<>~^'.includes(c);
+  };
+  const quoted=q=>{
+    let j=i+1,raw='';
+    while(j<n&&src[j]!==q){if(src[j]==='\\'){raw+=src.slice(j,j+2);j+=2;continue;}if(src[j]==='\n')throw new Error('unterminated string at '+i);raw+=src[j++];}
+    if(j>=n)throw new Error('unterminated string at '+i);
+    out.push(decode(raw));i=j+1;
+  };
+  const regex=()=>{
+    let j=i+1,klass=false;
+    while(j<n){const c=src[j];if(c==='\\'){j+=2;continue;}if(c==='\n')throw new Error('unterminated regex at '+i);if(klass){if(c===']')klass=false;}else if(c==='[')klass=true;else if(c==='/')break;j++;}
+    j++;while(j<n&&/[a-z]/i.test(src[j]))j++;i=j;
+  };
+  const template=()=>{
+    i++;let raw='';
+    while(i<n){
+      const c=src[i];
+      if(c==='\\'){raw+=src.slice(i,i+2);i+=2;continue;}
+      if(c==='`'){i++;out.push(decode(raw));return;}
+      if(c==='$'&&src[i+1]==='{'){out.push(decode(raw));raw='';i+=2;code(true);continue;}
+      raw+=c;i++;
+    }
+    throw new Error('unterminated template');
+  };
+  const code=inExpression=>{
+    let depth=0;
+    while(i<n){
+      const c=src[i],next=src[i+1];
+      if(c==='/'&&next==='/'){while(i<n&&src[i]!=='\n')i++;continue;}
+      if(c==='/'&&next==='*'){const e=src.indexOf('*/',i+2);if(e<0)throw new Error('unterminated comment');i=e+2;continue;}
+      if(c==="'"||c==='"'){quoted(c);continue;}
+      if(c==='`'){template();continue;}
+      if(c==='/'&&regexAllowed()){regex();continue;}
+      if(c==='{')depth++;
+      else if(c==='}'){if(inExpression&&depth===0){i++;return;}depth--;}
+      i++;
+    }
+    if(inExpression)throw new Error('unterminated template expression');
+  };
+  code(false);
+  return out;
+}
+const DOT_OR_DASH=/[·—]/;
+
+test('r3 GA3: the nested-template lexer finds every screen string, catches a planted interpunct or dash inside the nested 「신고 기각 (공개 유지)」 template, and all copy is clean',async()=>{
+  const screen=await readFile(new URL('public/admin-community.js',here),'utf8'),server=await readFile(new URL('community-moderation.mjs',here),'utf8');
+  const pieces=extractJsStrings(screen);
+  assert.ok(pieces.some(text=>text.includes('신고 기각 (공개 유지)</button>')),'the nested template text is extracted');
+  assert.ok(pieces.some(text=>text.includes('복구 (공개로 되돌리기)</button>')));
+  assert.ok(pieces.some(text=>text.includes('방금 다시 읽은 원문을 확인한 뒤 한 번 더 눌러 주세요.')));
+  assert.ok(!pieces.some(text=>text.includes('관리자 화면 「커뮤니티 신고」 칸')),'comments are skipped');
+  // 자체 회귀: 실제 communityRowActionsMarkup의 중첩 템플릿에 가운뎃점과 줄표를 심으면 반드시 잡아야 한다.
+  const fn=screen.indexOf('function communityRowActionsMarkup(');assert.ok(fn>=0);
+  const target='신고 기각 (공개 유지)</button>',at=screen.indexOf(target,fn);assert.ok(at>fn,'the button lives in communityRowActionsMarkup');
+  for(const mark of ['·','—','\\u00b7','\\u2014']){
+    const planted=screen.slice(0,at)+'신고 기각 '+mark+' 공개 유지</button>'+screen.slice(at+target.length);
+    assert.ok(extractJsStrings(planted).some(text=>DOT_OR_DASH.test(text)),'planted '+mark+' is caught');
+  }
+  // 깨진 옛 정규식은 같은 심은 글자를 놓쳤다(작은따옴표 사이 템플릿을 가로질러 잘못 짝짓는다). 렉서는 줄 하나에 섞인 따옴표에도 흔들리지 않는다.
+  const tricky="const a = `x ${b ? `<i>${c ? '안' : '밖'}</i>` : ''} ·y`; const r = /['`]/g; const d = '끝';";
+  assert.deepEqual(extractJsStrings(tricky),['x ','<i>','안','밖','</i>','',' ·y','끝']);
+  for(const text of pieces)assert.ok(!DOT_OR_DASH.test(text),text);
+  for(const text of extractJsStrings(server))assert.ok(!DOT_OR_DASH.test(text),text);
+  for(const text of [...Object.values(COMMUNITY_RESULT_MESSAGES),...Object.values(COMMUNITY_OP_LABELS),...Object.values(REPORT_REASONS)])assert.ok(!DOT_OR_DASH.test(text),text);
+  const codes=[...server.matchAll(/^\s{2}([A-Z][A-Z0-9_]+):'/gm)].map(match=>match[1]);
+  assert.ok(codes.includes('VALIDATION_ERROR')&&codes.includes('STATE_CHANGED')&&codes.length>20);
+  for(const op of [null,...Object.keys(COMMUNITY_OPS)])for(const code of [...codes,'UNKNOWN_CODE'])assert.ok(!DOT_OR_DASH.test(communityMessage(code,op)),op+':'+code);
+});
+
+test('r3 GA3: every rendered community screen state, window and receipt shows no interpunct or dash to the operator',async()=>{
+  const ids4={visible:'10000000-0000-4000-8000-000000000001',blinded:'10000000-0000-4000-8000-000000000002',deleted:'10000000-0000-4000-8000-000000000003',deleted_by_admin:'10000000-0000-4000-8000-000000000004'};
+  const rows=Object.entries(ids4).map(([state,id])=>report({targetId:id,state,editedAt:null,blindedAt:state==='blinded'?'2026-12-01T01:00:00Z':null,reasons:[{reason:'pii',count:1},{reason:'illegal',count:1},{reason:'other',count:1}],...(state==='deleted'?{title:null,preview:null}:{})}));
+  const purgedAppealId='dddddddd-5555-4ddd-8ddd-dddddddddddd';
+  const queue=queueBody({reports:[...rows,report({targetId:'10000000-0000-4000-8000-000000000005',state:'visible',reasons:[{reason:'spam',count:1}]})],appeals:[appeal(),appeal({id:purgedAppealId,purged:true})],
+    audit:['takedown_pii','restore','delete','sanction','resolve_appeal','dismiss_reports','auto_blind','unknown_action'].map((action,index)=>({id:String(index+1),actorId:index%2?null:ids.one,action,target:'post:'+postId.slice(0,8),at:'2026-12-04T00:00:00Z',note:'메모',...(index===0?{bodySha256:sha}:{})}))});
+  const s=await loadScreen({queue,reply:body=>{
+    if(body.op==='inspect')return readCommunityResponse('inspect',200,inspectBody({target:{...inspectBody().target,id:body.targetId,state:'blinded',editedAt:'2026-12-04T03:00:00.000Z'}}));
+  }});
+  useForm(s);await s.context.adminCommunityLoad();await s.context.adminCommunityLoadSummary();
+  const shown=[];const keep=html=>shown.push(String(html));
+  for(const view of ['reports','appeals','audit']){s.community.view=view;keep(s.context.adminCommunityPanelMarkup());}
+  s.community.view='reports';
+  keep(s.context.adminCommunityAlertMarkup());keep(s.context.adminCommunityTabLabel());
+  assert.ok(s.context.adminCommunityAlertMarkup().includes('72시간 넘음'),'the top warning is rendered');
+  for(const label of ['신고 기각 (공개 유지)','복구 (공개로 되돌리기)','남은 신고 닫기','일반 정책 삭제','즉시 파기','작성자 제재'])assert.ok(shown[0].includes(label),label);
+  await s.context.communityInspect('post:'+ids4.blinded);keep(s.modals.at(-1).body);
+  const open=async(kind,key,options)=>{s.community.pending=null;s.context.communityOpen(kind,key,options);await s.community.pending?.editedAtTask;await tick();s.context.communityRenderConfirm();};
+  await open('dismiss','post:'+ids4.visible);assert.match(s.modals.at(-1).title,/신고 기각/);
+  await open('dismiss','post:'+ids4.deleted);assert.match(s.modals.at(-1).title,/남은 신고 닫기/);
+  await open('restore','post:'+ids4.blinded);assert.match(s.modals.at(-1).title,/복구/);
+  await open('restore','post:'+ids4.deleted_by_admin);
+  await open('delete','post:'+ids4.blinded);
+  await open('sanction','post:'+ids4.blinded);
+  // 원문 재조회가 붙는 즉시 파기: 대기열 줄에 고친 시각 칸이 없다.
+  await open('takedown','post:10000000-0000-4000-8000-000000000005');assert.equal(s.community.pending.inspected,true);assert.ok(s.modals.at(-1).body.includes('방금 다시 읽은 최신 원문'));
+  // 복구와 공개 유지도 원문 재조회를 거친다.
+  const noStamp=await loadScreen({queue:queueBody({reports:[report({state:'blinded'})]}),reply:body=>body.op==='inspect'?freshInspect({state:'blinded'}):undefined});
+  await noStamp.context.adminCommunityLoad();noStamp.context.communityOpen('restore','post:'+postId);await noStamp.community.pending.editedAtTask;
+  assert.ok(noStamp.modals.at(-1).body.includes('방금 다시 읽은 최신 원문'));
+  noStamp.community.pending.editedAtError='원문 상태를 확인하지 못했어요. 잠시 뒤 다시 해 주세요.';noStamp.community.pending.checkingEditedAt=true;noStamp.context.communityRenderConfirm();
+  for(const modal of noStamp.modals)keep(modal.title+' '+modal.subtitle+' '+modal.body);
+  await open('appeal-accept',appealId);await open('appeal-accept',purgedAppealId);assert.ok(s.modals.at(-1).body.includes('이미 영구 파기됐어요'));
+  await open('appeal-reject',appealId);
+  // 잠긴 창 문구: 다시 로그인, 그사이 바뀜, 결과 모름, 즉시 파기로 넘어가기.
+  const p=s.community.pending;
+  for(const patch of [{code:'REAUTH_REQUIRED',error:''},{stale:true,code:'STATE_CHANGED',error:''},{uncertain:true,error:''}]){Object.assign(p,{stale:false,uncertain:false,code:null,error:''},patch);s.context.communityRenderConfirm();}
+  await open('dismiss','post:'+ids4.deleted);Object.assign(s.community.pending,{code:'TAKEDOWN_REQUIRED',error:'개인정보나 불법 신고가 남아 있어 신고만 닫을 수 없어요.'});s.context.communityRenderConfirm();
+  assert.ok(s.modals.at(-1).body.includes('즉시 파기로 처리하기'));
+  // 파기 영수증 네 가지.
+  await open('takedown','post:'+ids4.blinded);
+  for(const receipt of [{purgedAt:'2026-12-05T01:02:03Z',bodySha256:sha,alreadyPurged:false},{purgedAt:'2026-12-05T01:02:03Z',bodySha256:sha,alreadyPurged:true},{purgedAt:'2026-12-05T01:02:03Z',bodySha256:null,alreadyPurged:true},{purgedAt:null,bodySha256:null,alreadyPurged:true}]){
+    s.community.pending.receipt=receipt;s.context.communityRenderConfirm();
+    keep(s.context.communityDoneText(s.community.pending,receipt)+s.context.communityReceiptNote(receipt));
+  }
+  for(const modal of s.modals)keep(modal.title+' '+modal.subtitle+' '+modal.body);
+  // 알림 문구도 모두 본다.
+  for(const result of [{resolution:'dismissed'},{resolution:'author_deleted'},{resolution:'mystery'},{}])keep(s.context.communityDoneText({op:'dismiss_reports',row:{state:'visible'}},result));
+  for(const op of ['restore','delete','sanction'])keep(s.context.communityDoneText({op},{ok:true}));
+  for(const decision of ['accepted','rejected'])for(const restored of [true,false])keep(s.context.communityDoneText({op:'resolve_appeal',payload:{decision}},{restored}));
+  keep(s.notes.join('\n'));
+  const visibleText=html=>html.replace(/<[^>]*>/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&');
+  assert.ok(shown.length>40,'many states were rendered: '+shown.length);
+  for(const html of shown){const text=visibleText(html);assert.ok(!DOT_OR_DASH.test(text),text.slice(Math.max(0,text.search(DOT_OR_DASH)-60),text.search(DOT_OR_DASH)+60));}
+});
+
+test('r3 GA1, GA4 and GA6: queue and overdue_summary both need a timezone ISO generatedAt, and the screen keeps one summary state that only a later aggregation replaces',async()=>{
+  const fail=(op,body)=>{try{readCommunityResponse(op,200,body);return null;}catch(error){return error.status+':'+error.code;}};
+  const summaryBody=extra=>({ok:true,summary:{openReports:1,overdue:1,openAppeals:0},...extra});
+  for(const generatedAt of [undefined,null,'','2026-12-05T00:00:00','2026-12-05 00:00:00Z','2026-12-05','yesterday',12,'2026-12-05T00:00:00+0900','2026-13-45T00:00:00Z']){
+    const extra=generatedAt===undefined?{}:{generatedAt};
+    const queue=queueBody(extra);if(generatedAt===undefined)delete queue.generatedAt;
+    assert.equal(fail('queue',queue),'503:COMMUNITY_UNAVAILABLE','queue '+String(generatedAt));
+    assert.equal(fail('overdue_summary',summaryBody(extra)),'503:COMMUNITY_UNAVAILABLE','summary '+String(generatedAt));
+  }
+  for(const generatedAt of ['2026-12-05T00:00:00Z','2026-12-05T09:00:00+09:00','2026-12-05T00:00:00.123456+00:00','2026-12-05T00:00:00.1Z']){
+    assert.equal(readCommunityResponse('queue',200,queueBody({generatedAt})).generatedAt,generatedAt);
+    assert.deepEqual(readCommunityResponse('overdue_summary',200,summaryBody({generatedAt})),{ok:true,op:'overdue_summary',generatedAt,summary:{openReports:1,overdue:1,openAppeals:0}});
+  }
+  // 별도 요약을 먼저(1번) 보내고 대기열을 나중에(2번) 보냈다. 대기열은 0건을 T1에 집계해 먼저 오고, 요약은 1건을 T2(> T1)에 집계해 늦게 온다.
+  {
+    const gates={queue:deferred(),overdue_summary:deferred()};
+    const s=await loadScreen({reply:body=>gates[body.op]?.promise});
+    const summarizing=s.context.adminCommunityLoadSummary(),loading=s.context.adminCommunityLoad();
+    gates.queue.resolve(readCommunityResponse('queue',200,queueBody({generatedAt:'2026-12-05T00:00:01Z',summary:{openReports:0,overdue:0,openAppeals:0}})));await tick();
+    assert.equal(s.context.adminCommunityOverdueCount(),0);
+    gates.overdue_summary.resolve({ok:true,op:'overdue_summary',generatedAt:'2026-12-05T00:00:02Z',summary:{openReports:1,overdue:1,openAppeals:0}});await tick();
+    await loading;await summarizing;
+    assert.equal(s.community.summary.requestSeq<s.community.queue.seq+100,true);
+    assert.equal(s.context.adminCommunityOverdueCount(),1,'the later aggregation wins even though its request started first');
+    assert.ok(s.context.adminCommunityAlertMarkup().includes('72시간 넘음 1건'));
+  }
+  // 반대로 대기열(1번)이 1건을 T2에 집계해 먼저 오고, 요약(2번)이 0건을 T1(< T2)에 집계해 늦게 오면 0건은 버린다.
+  {
+    const gates={queue:deferred(),overdue_summary:deferred()};
+    const s=await loadScreen({reply:body=>gates[body.op]?.promise});
+    const loading=s.context.adminCommunityLoad(),summarizing=s.context.adminCommunityLoadSummary();
+    gates.queue.resolve(readCommunityResponse('queue',200,queueBody({generatedAt:'2026-12-05T00:00:02Z',summary:{openReports:1,overdue:1,openAppeals:0}})));await tick();
+    gates.overdue_summary.resolve({ok:true,op:'overdue_summary',generatedAt:'2026-12-05T00:00:01Z',summary:{openReports:0,overdue:0,openAppeals:0}});await tick();
+    await loading;await summarizing;
+    assert.equal(s.context.adminCommunityOverdueCount(),1,'an earlier aggregation never replaces a later one, whatever the request order');
+    assert.ok(s.context.adminCommunityAlertMarkup().includes('72시간 넘음 1건'));
+  }
+  // 집계 시각이 없거나 꼴이 틀린 요약은 지금의 최신 요약을 덮지 못한다. 요약의 정본은 summary.data 하나다.
+  const s=await loadScreen();await s.context.adminCommunityLoad();
+  const latest=s.community.summary.data;assert.ok(latest&&latest.overdue===2);
+  for(const generatedAt of [undefined,null,'2026-12-09T00:00:00','not a time']){
+    assert.equal(s.context.communityNoteSummary({openReports:0,overdue:0,openAppeals:0},{...(generatedAt===undefined?{}:{generatedAt}),requestSeq:999}),false,String(generatedAt));
+    assert.equal(s.community.summary.data,latest);
+  }
+  assert.equal(s.context.communityNoteSummary({openReports:3,overdue:3,openAppeals:0},{generatedAt:'2026-12-09T00:00:00Z',requestSeq:0}),true,'a later aggregation is taken');
+  assert.equal(s.context.adminCommunityOverdueCount(),3);
+  // 대기열 응답의 summary는 따로 보지 않는다.
+  s.community.queue.data={...s.community.queue.data,summary:{openReports:9,overdue:9,openAppeals:0}};
+  assert.equal(s.context.adminCommunityOverdueCount(),3);
+  s.community.summary.data=null;assert.equal(s.context.communityCurrentSummary(),null,'no fallback to queue.data.summary');
+  s.context.resetAdminCommunity();
+  assert.deepEqual(plain({data:s.community.summary.data,generatedAt:s.community.summary.generatedAt,requestSeq:s.community.summary.requestSeq}),{data:null,generatedAt:null,requestSeq:0});
+});
+
+test('r3 GA2 and GA5 proxy: restore and dismiss_reports need expectedState and expectedEditedAt; wrong states are 400, null and ISO stamps pass',()=>{
+  const restore={op:'restore',targetType:'post',targetId:postId,reason:'다시 보니 괜찮아요',expectedState:'blinded',expectedEditedAt:null,confirm:true};
+  const dismiss={op:'dismiss_reports',targetType:'post',targetId:postId,reason:'문제없음',expectedState:'visible',expectedEditedAt:null,confirm:true};
+  const result=input=>{try{parseCommunityAdminRequest(input);return 'ok';}catch(error){return error.status+':'+error.code+':'+error.message;}};
+  for(const [base,message]of [[restore,'되살릴 글의 상태와 고친 시각을 확인하지 못했어요. 대기열을 새로 불러온 뒤 다시 해 주세요.'],[dismiss,'신고를 닫을 글의 상태와 고친 시각을 확인하지 못했어요. 대기열을 새로 불러온 뒤 다시 해 주세요.']]){
+    for(const key of ['expectedState','expectedEditedAt']){
+      const {[key]:dropped,...missing}=base;assert.ok(dropped!==undefined||key==='expectedEditedAt');
+      assert.equal(result(missing),'400:VALIDATION_ERROR:'+message,base.op+' without '+key);
+      assert.equal(result({...base,[key]:undefined}),'400:VALIDATION_ERROR:'+message,base.op+' with undefined '+key);
+    }
+    assert.ok(!DOT_OR_DASH.test(message));
+    for(const stamp of [null,'2026-12-04T03:00:00.000Z','2026-12-04T12:00:00+09:00','2026-12-04T03:00:00.123456+00:00'])assert.equal(result({...base,expectedEditedAt:stamp}),'ok',base.op+' '+stamp);
+    for(const stamp of ['2026-12-04','2026-12-04T03:00:00','yesterday',0,false])assert.match(result({...base,expectedEditedAt:stamp}),/^400:COMMUNITY_INVALID_REQUEST/,base.op+' '+stamp);
+  }
+  for(const state of ['blinded','deleted_by_admin'])assert.equal(result({...restore,expectedState:state}),'ok');
+  for(const state of ['visible','deleted','gone',null,''])assert.match(result({...restore,expectedState:state}),/^400:COMMUNITY_INVALID_REQUEST/,'restore '+state);
+  for(const state of ['visible','deleted'])assert.equal(result({...dismiss,expectedState:state}),'ok');
+  for(const state of ['blinded','deleted_by_admin','gone',null,''])assert.match(result({...dismiss,expectedState:state}),/^400:COMMUNITY_INVALID_REQUEST/,'dismiss '+state);
+  assert.deepEqual(parseCommunityAdminRequest({...restore,expectedState:'deleted_by_admin',expectedEditedAt:'2026-12-04T03:00:00.000Z'}).payload,{action:'restore',targetType:'post',targetId:postId,reason:'다시 보니 괜찮아요',expectedState:'deleted_by_admin',expectedEditedAt:'2026-12-04T03:00:00.000Z'});
+  // 커뮤니티 서버가 VALIDATION_ERROR를 돌려줘도 op에 맞는 안내가 나온다. 즉시 파기 안내는 그대로다.
+  assert.match(readCommunityErrorMessage('restore',400,'VALIDATION_ERROR'),/되살릴 글의 상태/);
+  assert.match(readCommunityErrorMessage('takedown_pii',400,'VALIDATION_ERROR'),/파기할 글이 그사이 고쳐졌는지/);
+  assert.match(readCommunityErrorMessage('dismiss_reports',409,'STATE_CHANGED'),/새로 불러온/);
+});
+
+test('r3 GA2 and GA5 screen: dismiss and restore send expectedState and expectedEditedAt, and a 409 STATE_CHANGED locks the window with a reload button',async()=>{
+  const visibleId='20000000-0000-4000-8000-000000000001',deletedId='20000000-0000-4000-8000-000000000002',blindedId='20000000-0000-4000-8000-000000000003',adminDeletedId='20000000-0000-4000-8000-000000000004';
+  const stamp='2026-12-03T00:00:00.000Z';
+  const queue=queueBody({reports:[report({targetId:visibleId,state:'visible',blindedAt:null,editedAt:stamp}),report({targetId:deletedId,state:'deleted',title:null,preview:null,blindedAt:null,editedAt:null}),report({targetId:blindedId,state:'blinded',editedAt:stamp}),report({targetId:adminDeletedId,state:'deleted_by_admin',editedAt:null})]});
+  const s=await loadScreen({queue});useForm(s);await s.context.adminCommunityLoad();
+  const send=async(kind,id,reason)=>{s.community.pending=null;s.context.communityOpen(kind,'post:'+id);const p=s.community.pending;await s.context.communitySubmit(formOf({reason}));return [p,s.calls.at(-2)];};
+  // 마지막 호출은 성공 뒤 대기열 새로고침이라 그 앞이 쓰기다.
+  let [p,sent]=await send('dismiss',visibleId,'문제없음');
+  assert.deepEqual(plain(sent),{op:'dismiss_reports',targetType:'post',targetId:visibleId,expectedState:'visible',expectedEditedAt:stamp,reason:'문제없음',confirm:true});
+  assert.ok(s.notes.includes('신고를 기각했어요. 글은 공개된 채로 둬요.'));
+  [p,sent]=await send('dismiss',deletedId,'작성자가 지운 글이에요');
+  assert.deepEqual(plain(sent),{op:'dismiss_reports',targetType:'post',targetId:deletedId,expectedState:'deleted',expectedEditedAt:null,reason:'작성자가 지운 글이에요',confirm:true});
+  assert.equal(s.notes.at(-1),'작성자가 지운 글의 남은 신고를 닫았어요.');
+  [p,sent]=await send('restore',blindedId,'다시 보니 괜찮아요');
+  assert.deepEqual(plain(sent),{op:'restore',targetType:'post',targetId:blindedId,expectedState:'blinded',expectedEditedAt:stamp,reason:'다시 보니 괜찮아요',confirm:true});
+  [p,sent]=await send('restore',adminDeletedId,'다시 보니 괜찮아요');
+  assert.deepEqual(plain(sent),{op:'restore',targetType:'post',targetId:adminDeletedId,expectedState:'deleted_by_admin',expectedEditedAt:null,reason:'다시 보니 괜찮아요',confirm:true});
+  assert.equal(p.stale,false);
+  // 블라인드 글 복구 창을 연 사이 다른 운영자가 지웠다: 커뮤니티 서버가 409 STATE_CHANGED를 돌려준다.
+  const r=await loadScreen({queue,reply:body=>{if(body.op==='restore')throw screenError(409,'STATE_CHANGED','그사이 글의 상태가 바뀌었어요. 대기열을 새로 불러온 뒤 다시 해 주세요.');}});
+  useForm(r);await r.context.adminCommunityLoad();
+  r.context.communityOpen('restore','post:'+blindedId);await r.context.communitySubmit(formOf({reason:'다시 보니 괜찮아요'}));
+  assert.equal(r.calls.filter(item=>item.op==='restore').length,1);
+  assert.equal(r.community.pending.stale,true);assert.equal(r.community.pending.code,'STATE_CHANGED');
+  const body=r.modals.at(-1).body;
+  assert.ok(body.includes('data-community-action="refresh-close"')&&body.includes('대기열 새로 불러오기'));assert.match(body,/data-community-submit disabled/);
+  await r.context.communitySubmit(formOf({reason:'다시 보니 괜찮아요'}));
+  assert.equal(r.calls.filter(item=>item.op==='restore').length,1,'a stale window never sends again');
+  // 판 확인 값 없이는 보내지 않는다.
+  r.community.pending=null;r.context.communityOpen('restore','post:'+adminDeletedId);delete r.community.pending.payload.expectedState;
+  await r.context.communitySubmit(formOf({reason:'다시 보니 괜찮아요'}));
+  assert.equal(r.calls.filter(item=>item.op==='restore').length,1);assert.match(r.modals.at(-1).body,/상태와 고친 시각을 확인하지 못했어요/);
+});
+
+test('r3 GA2 and GA5 screen: without editedAt the restore and dismiss windows read inspect first, lock as stale when the state moved, and pause once to show the fresh body',async()=>{
+  for(const [kind,from,to,op]of [['dismiss','visible','deleted','dismiss_reports'],['dismiss','visible','blinded','dismiss_reports'],['restore','blinded','deleted_by_admin','restore'],['restore','blinded','deleted','restore']]){
+    const s=await loadScreen({queue:queueBody({reports:[report({state:from,blindedAt:from==='blinded'?'2026-12-01T01:00:00Z':null})]}),reply:body=>{
+      if(body.op==='inspect')return freshInspect({state:to,...(to==='deleted'||to==='deleted_by_admin'?{title:null,body:null,meta:null,bodyPurged:true}:{})});
+    }});
+    useForm(s);await s.context.adminCommunityLoad();
+    s.context.communityOpen(kind,'post:'+postId);
+    const p=s.community.pending;assert.equal(p.op,op);assert.equal(p.checkingEditedAt,true);
+    assert.match(s.modals.at(-1).body,/data-community-submit disabled/,'no write while checking');
+    assert.ok(s.modals.at(-1).body.includes('원문이 그사이 고쳐졌는지 확인하는 중이에요.'));
+    assert.equal(await p.editedAtTask,false,from+' to '+to);
+    assert.equal(p.stale,true);assert.equal(p.code,'STATE_CHANGED');assert.equal(p.payload.expectedState,from,'the expected state is never overwritten');
+    assert.equal(p.payload.expectedEditedAt,undefined);assert.equal(p.inspected,undefined);
+    assert.ok(s.modals.at(-1).body.includes('refresh-close'));assert.match(s.modals.at(-1).body,/data-community-submit disabled/);
+    await s.context.communitySubmit(formOf({reason:'다시 보니 괜찮아요'}));
+    assert.ok(!s.calls.some(item=>item.op===op),'nothing is sent for '+from+' to '+to);
+  }
+  // 상태가 같으면 방금 읽은 원문과 고친 시각을 채운다. 창을 연 직후 확인이 끝났으면 바로 보낸다.
+  const ok=await loadScreen({queue:queueBody({reports:[report({state:'blinded'})]}),reply:body=>body.op==='inspect'?freshInspect({state:'blinded'}):undefined});
+  useForm(ok);await ok.context.adminCommunityLoad();
+  ok.context.communityOpen('restore','post:'+postId);await ok.community.pending.editedAtTask;
+  assert.equal(ok.community.pending.inspected,true);assert.ok(ok.modals.at(-1).body.includes('방금 다시 읽은 최신 원문'));
+  assert.ok(ok.modals.at(-1).body.includes('최신 본문 &lt;img'),'escaped');assert.ok(!/data-community-submit disabled/.test(ok.modals.at(-1).body));
+  await ok.context.communitySubmit(formOf({reason:'다시 보니 괜찮아요'}));
+  assert.deepEqual(plain(ok.calls.find(item=>item.op==='restore')),{op:'restore',targetType:'post',targetId:postId,expectedState:'blinded',expectedEditedAt:'2026-12-04T03:00:00.000Z',reason:'다시 보니 괜찮아요',confirm:true});
+  // 창을 연 직후 확인이 실패했고 제출이 원문을 처음 읽게 됐으면, 그 원문을 보여 주고 한 번 멈춘다.
+  let fails=true;
+  const pause=await loadScreen({queue:queueBody({reports:[report({state:'visible',blindedAt:null})]}),reply:body=>{if(body.op==='inspect'){if(fails)throw screenError(503,'COMMUNITY_UNAVAILABLE','커뮤니티 서버에 연결하지 못했어요.');return freshInspect({state:'visible'});}}});
+  useForm(pause);await pause.context.adminCommunityLoad();
+  pause.context.communityOpen('dismiss','post:'+postId);await tick();
+  assert.match(pause.modals.at(-1).body,/연결하지 못했어요/);assert.ok(pause.modals.at(-1).body.includes('확인 단추를 다시 누르면 한 번 더 확인해요.'));
+  fails=false;
+  await pause.context.communitySubmit(formOf({reason:'문제없음'}));
+  assert.ok(!pause.calls.some(item=>item.op==='dismiss_reports'),'the first submit only shows the fresh body');
+  assert.ok(pause.modals.at(-1).body.includes('방금 다시 읽은 원문을 확인한 뒤 한 번 더 눌러 주세요.'));assert.ok(pause.modals.at(-1).body.includes('방금 다시 읽은 최신 원문'));
+  assert.ok(pause.modals.at(-1).body.includes('value="문제없음"'),'the typed reason stays');
+  await pause.context.communitySubmit(formOf({reason:'문제없음'}));
+  assert.deepEqual(plain(pause.calls.find(item=>item.op==='dismiss_reports')),{op:'dismiss_reports',targetType:'post',targetId:postId,expectedState:'visible',expectedEditedAt:'2026-12-04T03:00:00.000Z',reason:'문제없음',confirm:true});
+});
+
+test('r3 GA2 and GA5 screen: the SYNK ID reauth restore keeps expectedState and expectedEditedAt and locks as stale when the row moved meanwhile',async()=>{
+  const stamp='2026-12-03T00:00:00.000Z';
+  const s=await loadScreen({queue:queueBody({reports:[report({state:'blinded',editedAt:stamp})]})});useForm(s);await s.context.adminCommunityLoad();
+  s.context.communityOpen('restore','post:'+postId);
+  await s.context.communityReauth({disabled:false,closest:()=>formOf({reason:'다시 보니 괜찮아요'})});
+  const raw=s.storage.get('synk.admin.community.pending');const saved=JSON.parse(raw).pending;
+  assert.deepEqual({op:saved.op,state:saved.expectedState,editedAt:saved.expectedEditedAt,reason:saved.reason},{op:'restore',state:'blinded',editedAt:stamp,reason:'다시 보니 괜찮아요'});
+  const back=async row=>{const b=await loadScreen({queue:queueBody({reports:[row]})});useForm(b);b.storage.set('synk.admin.community.pending',raw);assert.equal(b.context.adminCommunityEnter(),true);await tick();return b;};
+  // 그대로면 저장한 값으로 되살리고 보낸다.
+  const same=await back(report({state:'blinded',editedAt:stamp}));
+  assert.deepEqual(plain(same.community.pending.payload),{targetType:'post',targetId:postId,expectedState:'blinded',expectedEditedAt:stamp});assert.equal(same.community.pending.stale,false);
+  await same.context.communitySubmit(formOf({reason:'다시 보니 괜찮아요'}));
+  assert.deepEqual(plain(same.calls.find(item=>item.op==='restore')),{op:'restore',targetType:'post',targetId:postId,expectedState:'blinded',expectedEditedAt:stamp,reason:'다시 보니 괜찮아요',confirm:true});
+  // 상태가 바뀌었거나(운영자 삭제) 고친 시각이 바뀌었으면 새 줄 값으로 덮지 않고 잠근다.
+  for(const row of [report({state:'deleted_by_admin',editedAt:stamp}),report({state:'blinded',editedAt:'2026-12-04T09:00:00.000Z'})]){
+    const moved=await back(row);const p=moved.community.pending;
+    assert.equal(p.stale,true,row.state+' '+row.editedAt);assert.equal(p.code,'STATE_CHANGED');
+    assert.equal(p.payload.expectedState,'blinded');assert.equal(p.payload.expectedEditedAt,stamp,'saved values are kept, not replaced by the fresh row');
+    assert.ok(moved.modals.at(-1).body.includes('refresh-close'));assert.match(moved.modals.at(-1).body,/data-community-submit disabled/);
+    await moved.context.communitySubmit(formOf({reason:'다시 보니 괜찮아요'}));
+    assert.ok(!moved.calls.some(item=>item.op==='restore'));
+  }
+  // 공개 유지(dismiss_reports)도 같다.
+  const v=await loadScreen({queue:queueBody({reports:[report({state:'visible',blindedAt:null,editedAt:null})]})});useForm(v);await v.context.adminCommunityLoad();
+  v.context.communityOpen('dismiss','post:'+postId);
+  await v.context.communityReauth({disabled:false,closest:()=>formOf({reason:'문제없음'})});
+  const rawDismiss=v.storage.get('synk.admin.community.pending');
+  assert.deepEqual((({expectedState,expectedEditedAt})=>({expectedState,expectedEditedAt}))(JSON.parse(rawDismiss).pending),{expectedState:'visible',expectedEditedAt:null});
+  const gone=await loadScreen({queue:queueBody({reports:[report({state:'deleted',title:null,preview:null,blindedAt:null,editedAt:null})]})});
+  gone.storage.set('synk.admin.community.pending',rawDismiss);gone.context.adminCommunityEnter();await tick();
+  assert.equal(gone.community.pending.stale,true);assert.equal(gone.community.pending.payload.expectedState,'visible');
+});
+
+test('r3 GA2: the dismiss_reports toast follows the server resolution, never the state the window was opened with',async()=>{
+  const s=await loadScreen({queue:queueBody({reports:[report({state:'visible',blindedAt:null,editedAt:null})]}),reply:body=>body.op==='dismiss_reports'?{ok:true,op:'dismiss_reports',closed:1,resolution:'author_deleted'}:undefined});
+  useForm(s);await s.context.adminCommunityLoad();
+  s.context.communityOpen('dismiss','post:'+postId);assert.equal(s.context.communityDismiss(s.community.pending),true,'opened as keep public');
+  await s.context.communitySubmit(formOf({reason:'문제없음'}));
+  assert.equal(s.notes.at(-1),'작성자가 지운 글의 남은 신고를 닫았어요.');
+  assert.ok(!s.notes.some(note=>note.includes('공개된 채로')),'never claims the post stays public');
+  const p={op:'dismiss_reports',row:{state:'visible'}};
+  assert.equal(s.context.communityDoneText(p,{resolution:'author_deleted'}),'작성자가 지운 글의 남은 신고를 닫았어요.');
+  assert.equal(s.context.communityDoneText(p,{resolution:'dismissed'}),'신고를 기각했어요. 글은 공개된 채로 둬요.');
+  for(const result of [{resolution:'mystery'},{},null,undefined,{resolution:null}]){
+    const text=s.context.communityDoneText(p,result);assert.equal(text,'남은 신고를 닫았어요.');assert.ok(!text.includes('공개된 채로'));
+  }
+  assert.equal(s.context.communityDoneText({op:'dismiss_reports',row:{state:'deleted'}},{resolution:'dismissed'}),'신고를 기각했어요. 글은 공개된 채로 둬요.','the server answer decides');
 });

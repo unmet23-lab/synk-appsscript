@@ -35,6 +35,7 @@ const COMMUNITY_LOCKING_CODES = ['REAUTH_REQUIRED', 'COMMUNITY_FORBIDDEN', 'SYNK
 // 그사이 대상이 바뀌었거나 다른 운영자가 먼저 처리한 실패는 같은 창에서 다시 보내지 않고 대기열을 새로 읽게 한다.
 const COMMUNITY_STALE_CODES = ['STATE_CHANGED', 'NOT_ELIGIBLE', 'ALREADY_RESOLVED', 'NOT_RESTORABLE', 'NOT_FOUND'];
 const COMMUNITY_STALE_TEXT = '그사이 글의 상태가 바뀌었어요. 「대기열 새로 불러오기」를 눌러 지금 상태를 확인한 뒤 다시 해 주세요.';
+const COMMUNITY_PRECONDITION_TEXT = '글의 상태와 고친 시각을 확인하지 못했어요. 대기열을 새로 불러온 뒤 다시 해 주세요.';
 // 파기 사유(pii, secret, illegal)를 단정하지 않는다(GA6).
 const COMMUNITY_APPEAL_KEPT_PURGED_TEXT = '이의를 받아들였지만 이미 영구 파기된 글이라 본문은 복구되지 않았어요.';
 const COMMUNITY_ALREADY_PURGED_TEXT = '이미 파기된 글이에요.';
@@ -105,23 +106,27 @@ function communityNoteForbidden(err) {
 }
 
 /* 맨 위 72시간 경고 */
-// 대기열과 요약 가운데 더 최신 판의 요약을 쓴다(GA3, GA10). 도착 순서는 보지 않는다.
-// 서버 집계 시각(generatedAt)이 둘 다 있고 다르면 늦게 집계된 쪽, 같거나 한쪽이라도 없으면 나중에 보낸 요청(requestSeq)을 쓴다.
+// 대기열과 요약 가운데 더 최신 판의 요약을 쓴다(GA3, GA10, r3 GA1, GA4, GA6). 도착 순서는 보지 않는다.
+// 서버 집계 시각(generatedAt, 시간대가 붙은 ISO)이 꼭 있어야 받는다. 더 이르게 집계된 요약은 요청 순서와 상관없이 버리고,
+// 밀리초까지 같을 때만 나중에 보낸 요청(requestSeq)을 쓴다. 집계 시각이 없거나 꼴이 틀린 요약은 지금 요약을 덮지 않는다.
+const COMMUNITY_ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 let communityRequestClock = 0;
 function communityNextRequest() { return ++communityRequestClock; }
 function communityNoteSummary(summary, { generatedAt = null, requestSeq = 0 } = {}) {
   if (!summary || typeof summary !== 'object') return false;
+  if (typeof generatedAt !== 'string' || generatedAt.length > 40 || !COMMUNITY_ISO_TIME.test(generatedAt)) return false;
+  const at = Date.parse(generatedAt);
+  if (!Number.isFinite(at)) return false;
   const s = adminCommunity.summary;
-  const parsed = typeof generatedAt === 'string' ? Date.parse(generatedAt) : NaN;
-  const at = Number.isFinite(parsed) ? parsed : null;
   if (s.data) {
-    const older = at !== null && s.generatedAt !== null && at !== s.generatedAt ? at < s.generatedAt : requestSeq < s.requestSeq;
-    if (older) return false;
+    if (at < s.generatedAt) return false;
+    if (at === s.generatedAt && requestSeq < s.requestSeq) return false;
   }
   s.data = summary; s.generatedAt = at; s.requestSeq = requestSeq;
   return true;
 }
-function communityCurrentSummary() { return adminCommunity.summary.data || adminCommunity.queue.data?.summary || null; }
+// 요약의 정본은 adminCommunity.summary.data 하나다. 대기열을 읽을 때도 communityNoteSummary를 거친다(r3 GA6).
+function communityCurrentSummary() { return adminCommunity.summary.data || null; }
 function adminCommunityOverdueCount() {
   const summary = communityCurrentSummary();
   return Number.isSafeInteger(summary?.overdue) ? summary.overdue : 0;
@@ -330,27 +335,38 @@ function communityOpen(kind, source, options = {}) {
     adminCommunity.pending = { ...base, op, row, payload: communityTargetPayload(op, row) };
   }
   const pending = adminCommunity.pending;
+  // 판 확인 값을 읽기 시작해(checkingEditedAt) 처음 그리는 창부터 보내기 단추를 잠근다.
+  if (communityNeedsEditedAt(pending)) void communityEnsureEditedAt(pending);
   communityRenderConfirm();
   void communityCheckReauth(pending);
-  if (communityNeedsEditedAt(pending)) void communityEnsureEditedAt(pending);
 }
-// 즉시 파기는 화면에 열려 있던 대상의 고친 시각(editedAt)을 꼭 함께 보내 그사이 고친 글을 잘못 파기하지 않게 한다(GA1).
+// 즉시 파기, 되살리기, 남은 신고 닫기는 화면에 열려 있던 대상의 고친 시각(editedAt)을 꼭 함께 보내 그사이 고친 글을 잘못 처리하지 않게 한다(GA1, r3 GA2, GA5).
+// 되살리기와 남은 신고 닫기는 열려 있던 상태(expectedState)도 함께 보낸다.
 // 대상의 고친 시각을 모르면(대기열이 칸을 주지 않았으면) expectedEditedAt을 비워 두고, 보내기 전에 원문 전체 보기로 확인한다.
-function communityTargetPayload(op, row, expectedEditedAt) {
+function communityNeedsPrecondition(op) { return ['takedown_pii', 'restore', 'dismiss_reports'].includes(op); }
+function communityNeedsState(op) { return op === 'restore' || op === 'dismiss_reports'; }
+function communityTargetPayload(op, row, expectedEditedAt, expectedState) {
   if (op === 'sanction') return { memberId: row.authorId };
   const payload = { targetType: row.targetType, targetId: row.targetId };
-  if (op === 'takedown_pii') {
-    if (expectedEditedAt === null || typeof expectedEditedAt === 'string') payload.expectedEditedAt = expectedEditedAt;
-    else if (Object.hasOwn(row, 'editedAt') && row.editedAt !== undefined) payload.expectedEditedAt = row.editedAt ?? null;
+  if (communityNeedsState(op)) {
+    const value = typeof expectedState === 'string' && expectedState ? expectedState : (typeof row.state === 'string' && row.state ? row.state : undefined);
+    if (value !== undefined) payload.expectedState = value;
+  }
+  if (communityNeedsPrecondition(op)) {
+    const value = expectedEditedAt === null || typeof expectedEditedAt === 'string'
+      ? expectedEditedAt
+      : (Object.hasOwn(row, 'editedAt') && row.editedAt !== undefined ? (row.editedAt ?? null) : undefined);
+    if (value !== undefined) payload.expectedEditedAt = value;
   }
   return payload;
 }
 function communityNeedsEditedAt(p) {
-  if (p?.op !== 'takedown_pii') return false;
+  if (!communityNeedsPrecondition(p?.op)) return false;
   const value = p.payload?.expectedEditedAt;
   return !(value === null || typeof value === 'string');
 }
 // 원문 전체 보기(inspect)로 대상의 지금 고친 시각을 읽어 판 확인 값을 채운다. 성공하면 true다.
+// 되살리기와 남은 신고 닫기는 방금 읽은 상태가 창을 열 때의 상태(expectedState)와 다르면 몰래 바꾸지 않고 창을 잠근다(r3 GA2, GA5).
 async function communityEnsureEditedAt(p) {
   if (!communityNeedsEditedAt(p)) return true;
   if (p.editedAtTask) return p.editedAtTask;
@@ -363,12 +379,18 @@ async function communityEnsureEditedAt(p) {
       const target = result?.ok === true ? result.target : null;
       const editedAt = target?.editedAt ?? null;
       if (!target || target.id !== p.payload.targetId || !(editedAt === null || typeof editedAt === 'string')) throw new Error('원문 상태를 확인하지 못했어요. 잠시 뒤 다시 해 주세요.');
-      // 고친 시각만 몰래 받아 파기하지 않는다. 방금 읽은 최신 원문을 확인 창에 보여 주고, 운영자가 그 원문을 본 뒤 확인란을 직접 다시 누르게 한다(GA1, GA2).
+      if (communityNeedsState(p.op) && target.state !== p.payload.expectedState) {
+        // 예: 공개 유지 창을 열었는데 그사이 지워졌거나 블라인드됐다, 블라인드 복구 창을 열었는데 그사이 삭제됐다.
+        p.stale = true; p.code = 'STATE_CHANGED'; p.error = COMMUNITY_STALE_TEXT;
+        p.checkingEditedAt = false; p.editedAtError = '';
+        return false;
+      }
+      // 고친 시각만 몰래 받아 처리하지 않는다. 방금 읽은 최신 원문을 확인 창에 보여 주고, 운영자가 그 원문을 본 뒤 직접 다시 누르게 한다(GA1, GA2).
       p.inspectedBody = target.bodyPurged === true ? null : (typeof target.body === 'string' ? target.body : null);
       p.inspectedTitle = typeof target.title === 'string' ? target.title : null;
       p.inspectedState = typeof target.state === 'string' ? target.state : null;
       p.inspected = true;
-      p.values = { ...p.values, acknowledgeIrreversible: false };
+      if (p.op === 'takedown_pii') p.values = { ...p.values, acknowledgeIrreversible: false };
       p.payload = { ...p.payload, expectedEditedAt: editedAt };
       p.checkingEditedAt = false; p.editedAtError = '';
       return true;
@@ -386,7 +408,7 @@ async function communityEnsureEditedAt(p) {
   return p.editedAtTask;
 }
 // 공개 중인 글의 「신고 기각 (공개 유지)」. dismiss_reports로 신고만 닫는다(GA8).
-function communityDismiss(p) { return p?.op === 'dismiss_reports' && p.row?.state === 'visible'; }
+function communityDismiss(p) { return p?.op === 'dismiss_reports' && (p.payload?.expectedState || p.row?.state) === 'visible'; }
 async function communityCheckReauth(pending) {
   try {
     const response = await fetch('/api/synk-id/status', { credentials: 'same-origin' });
@@ -396,8 +418,10 @@ async function communityCheckReauth(pending) {
   } catch { /* 서버가 쓰기 때 다시 본다. */ }
 }
 function communityLocked(p) { return Boolean(p.busy || p.uncertain || p.stale || COMMUNITY_LOCKING_CODES.includes(p.code)); }
-// 즉시 파기는 판 확인 값(expectedEditedAt)을 확보하기 전에는 보내지 않는다.
-function communitySubmitBlocked(p) { return communityLocked(p) || (p.op === 'takedown_pii' && (!p.values?.acknowledgeIrreversible || p.checkingEditedAt === true)); }
+// 판 확인 값(expectedEditedAt)을 확보하는 중에는 보내지 않는다. 즉시 파기는 되돌릴 수 없다는 확인란도 눌려 있어야 한다.
+function communitySubmitBlocked(p) {
+  return communityLocked(p) || (communityNeedsPrecondition(p.op) && p.checkingEditedAt === true) || (p.op === 'takedown_pii' && !p.values?.acknowledgeIrreversible);
+}
 const COMMUNITY_TITLES = {
   restore: ['복구 (공개로 되돌리기)', '블라인드나 운영자 삭제를 풀고 다시 보이게 해요.'],
   delete: ['일반 정책 삭제', '규칙 위반으로 지우고 작성자에게 알려요.'],
@@ -406,24 +430,41 @@ const COMMUNITY_TITLES = {
   dismiss_reports: ['남은 신고 닫기', '작성자가 이미 지운 글에 남은 신고를 처리 끝으로 닫아요.'],
   resolve_appeal: ['이의 신청 처리', '']
 };
+// 판 확인 값을 읽는 중, 읽지 못함, 방금 읽은 최신 원문. 즉시 파기, 되살리기, 남은 신고 닫기가 함께 쓴다(r3 GA2, GA5).
+function communityCheckingMarkup(p) {
+  return p.checkingEditedAt ? '<p class="grants-note" role="status">원문이 그사이 고쳐졌는지 확인하는 중이에요.</p>' : '';
+}
+function communityEditedErrorMarkup(p) {
+  if (!p.editedAtError) return '';
+  const again = p.op === 'takedown_pii' ? '「지금 파기」를 다시 누르면 한 번 더 확인해요.' : '확인 단추를 다시 누르면 한 번 더 확인해요.';
+  return `<p class="form-error grants-error" role="alert">${escape(p.editedAtError)} ${again}</p>`;
+}
+function communityInspectedMarkup(p) {
+  if (!p.inspected) return '';
+  const note = p.op === 'takedown_pii'
+    ? '파기하기 전에 아래 원문이 지우려는 글이 맞는지 확인한 뒤 확인란을 눌러 주세요.'
+    : '처리하기 전에 아래 원문이 처리하려는 글이 맞는지 확인해 주세요.';
+  return `<div class="community-inspected"><strong>방금 다시 읽은 최신 원문</strong><p class="grants-note">${note}</p>
+      ${p.inspectedState ? `<p class="grants-sub">지금 상태: ${escape(COMMUNITY_STATES[p.inspectedState] || p.inspectedState)}</p>` : ''}
+      ${p.inspectedTitle ? `<p class="community-inspect-title">${escape(p.inspectedTitle)}</p>` : ''}
+      ${p.inspectedBody !== null && p.inspectedBody !== undefined ? `<pre class="community-full-body">${escape(p.inspectedBody)}</pre>` : '<p class="community-preview is-empty">원문이 이미 파기돼 볼 수 없어요.</p>'}</div>`;
+}
+function communityPreconditionMarkup(p) { return `${communityInspectedMarkup(p)}${communityCheckingMarkup(p)}${communityEditedErrorMarkup(p)}`; }
 function communityFieldsMarkup(p) {
   const v = p.values || {};
   const max = COMMUNITY_REASON_MAX[p.op] || 500;
   const reason = (label = '처리 사유') => `<label class="field"><span>${label} (2자 이상 ${max}자 안, 작성자에게 알릴 수 있어요)</span><input name="reason" maxlength="${max}" minlength="2" required autocomplete="off" value="${escape(v.reason || '')}"></label>`;
-  if (communityDismiss(p)) return `${reason('기각하는 까닭')}<p class="grants-note">글은 지금처럼 공개된 채로 두고, 이 글에 쌓인 신고만 처리 끝으로 닫아요. 72시간 넘은 신고 수에서도 빠져요.</p>`;
-  if (p.op === 'restore') return reason('되살리는 까닭');
-  if (p.op === 'dismiss_reports') return `${reason('닫는 까닭')}<p class="grants-note">글은 작성자가 이미 지웠어요. 남은 신고만 처리 끝으로 닫고 72시간 넘은 신고 수에서도 빠져요. 개인정보나 불법 신고가 남아 있으면 먼저 원문을 확인하고 즉시 파기해 주세요.</p>`;
+  if (communityDismiss(p)) return `${reason('기각하는 까닭')}<p class="grants-note">글은 지금처럼 공개된 채로 두고, 이 글에 쌓인 신고만 처리 끝으로 닫아요. 72시간 넘은 신고 수에서도 빠져요.</p>${communityPreconditionMarkup(p)}`;
+  if (p.op === 'restore') return `${reason('되살리는 까닭')}${communityPreconditionMarkup(p)}`;
+  if (p.op === 'dismiss_reports') return `${reason('닫는 까닭')}<p class="grants-note">글은 작성자가 이미 지웠어요. 남은 신고만 처리 끝으로 닫고 72시간 넘은 신고 수에서도 빠져요. 개인정보나 불법 신고가 남아 있으면 먼저 원문을 확인하고 즉시 파기해 주세요.</p>${communityPreconditionMarkup(p)}`;
   if (p.op === 'delete') return `${reason('지우는 까닭')}<p class="grants-warning">지운 글은 바로 목록에서 빠지고, 본문은 이의 기간 30일 동안 운영자만 볼 수 있게 둔 뒤 자동으로 파기돼요. 작성자는 30일 안에 한 번 이의를 낼 수 있어요.</p>`;
   if (p.op === 'takedown_pii') {
     const chosen = COMMUNITY_TAKEDOWN_REASONS.some(([key]) => key === v.reason) ? v.reason : 'pii';
-    const checking = p.checkingEditedAt ? '<p class="grants-note" role="status">원문이 그사이 고쳐졌는지 확인하는 중이에요.</p>' : '';
-    const editedError = p.editedAtError ? `<p class="form-error grants-error" role="alert">${escape(p.editedAtError)} 「지금 파기」를 다시 누르면 한 번 더 확인해요.</p>` : '';
+    const checking = communityCheckingMarkup(p);
+    const editedError = communityEditedErrorMarkup(p);
     // 원문을 다시 읽는 중이거나 보내는 중에는 확인란을 잠근다(GA7).
     const ackLocked = p.checkingEditedAt === true || p.busy === true;
-    const inspected = p.inspected ? `<div class="community-inspected"><strong>방금 다시 읽은 최신 원문</strong><p class="grants-note">파기하기 전에 아래 원문이 지우려는 글이 맞는지 확인한 뒤 확인란을 눌러 주세요.</p>
-      ${p.inspectedState ? `<p class="grants-sub">지금 상태: ${escape(COMMUNITY_STATES[p.inspectedState] || p.inspectedState)}</p>` : ''}
-      ${p.inspectedTitle ? `<p class="community-inspect-title">${escape(p.inspectedTitle)}</p>` : ''}
-      ${p.inspectedBody !== null && p.inspectedBody !== undefined ? `<pre class="community-full-body">${escape(p.inspectedBody)}</pre>` : '<p class="community-preview is-empty">원문이 이미 파기돼 볼 수 없어요.</p>'}</div>` : '';
+    const inspected = communityInspectedMarkup(p);
     return `<fieldset class="community-choice"><legend>파기하는 까닭</legend>
       ${COMMUNITY_TAKEDOWN_REASONS.map(([key, label]) => `<label class="grants-check"><input type="radio" name="reason" value="${key}" ${chosen === key ? 'checked' : ''}><span>${label}</span></label>`).join('\n      ')}</fieldset>
     <div class="community-danger-box" role="alert"><strong>원문을 즉시 덮어써요. 되살릴 수 없어요.</strong><p>제목, 본문, 부가 정보가 지금 바로 비워지고 운영자 삭제 상태가 돼요. 작성자가 이의를 내서 받아들여도 원문은 돌아오지 않아요. 감사 기록에는 지운 본문의 해시와 시각만 남아요.</p></div>
@@ -549,7 +590,12 @@ function communityDoneText(p, result) {
     if (p.payload.decision !== 'accepted') return '이의를 기각했어요.';
     return result?.restored === false ? COMMUNITY_APPEAL_KEPT_PURGED_TEXT : '이의를 받아들였어요.';
   }
-  if (communityDismiss(p)) return '신고를 기각했어요. 글은 공개된 채로 둬요.';
+  // 남은 신고 닫기는 창을 열 때의 상태가 아니라 서버가 실제로 한 일(resolution)로 알린다. 모르는 값이면 공개 유지라고 말하지 않는다(r3 GA2).
+  if (p.op === 'dismiss_reports') {
+    if (result?.resolution === 'dismissed') return '신고를 기각했어요. 글은 공개된 채로 둬요.';
+    if (result?.resolution === 'author_deleted') return '작성자가 지운 글의 남은 신고를 닫았어요.';
+    return COMMUNITY_DONE.dismiss_reports;
+  }
   return COMMUNITY_DONE[p.op] || '처리했어요.';
 }
 // 지금 확인 창의 확인란이 실제로 눌려 있는지 본다. 화면에 확인란이 있으면 그 상태도 함께 본다(GA7).
@@ -562,11 +608,23 @@ async function communitySubmit(form) {
   const p = adminCommunity.pending; if (!p || communityLocked(p) || p.receipt || p.checkingEditedAt) return;
   const invalid = communityCollect(p, form);
   if (invalid) { p.error = invalid; p.code = null; communityRenderConfirm(); return; }
-  // 판 확인 값을 아직 모르면 원문 전체 보기로 먼저 확인한다. 확인하지 못하면 보내지 않는다(GA1).
+  // 판 확인 값을 아직 모르면 원문 전체 보기로 먼저 확인한다. 확인하지 못했거나 그사이 상태가 바뀌었으면 보내지 않는다(GA1, r3 GA2, GA5).
   if (communityNeedsEditedAt(p)) {
+    const seen = p.inspected === true;
     const known = await communityEnsureEditedAt(p);
     if (adminCommunity.pending !== p) return;
-    if (!known || communityNeedsEditedAt(p)) { communityRenderConfirm(); return; }
+    if (!known || p.stale || communityNeedsEditedAt(p)) { communityRenderConfirm(); return; }
+    // 방금 읽은 최신 원문을 처음 보여 주게 됐으면, 운영자가 그 원문을 눈으로 확인한 뒤 다시 누르게 한 번 멈춘다.
+    // 즉시 파기는 아래에서 확인란이 풀린 것으로 멈춘다.
+    if (!seen && p.inspected === true && communityNeedsState(p.op)) {
+      p.error = '방금 다시 읽은 원문을 확인한 뒤 한 번 더 눌러 주세요.'; p.code = null;
+      communityRenderConfirm(); return;
+    }
+  }
+  // 되살리기와 남은 신고 닫기는 열려 있던 상태와 고친 시각 없이 보내지 않는다(r3 GA2, GA5).
+  if (communityNeedsState(p.op) && (typeof p.payload?.expectedState !== 'string' || !p.payload.expectedState || p.payload?.expectedEditedAt === undefined)) {
+    p.error = COMMUNITY_PRECONDITION_TEXT; p.code = null;
+    communityRenderConfirm(); return;
   }
   // 기다리는 사이 확인란이 풀렸거나(원문을 새로 읽으면 일부러 풀린다) 판 확인 값이 없으면 보내지 않는다(GA7).
   if (p.op === 'takedown_pii' && (!communityAcknowledged(p) || p.payload?.expectedEditedAt === undefined)) {
@@ -646,7 +704,8 @@ async function communityReauth(button) {
 // 다시 로그인하러 나갈 때 남기는 값. 손님이 쓴 제목, 본문 미리보기, 이의 내용은 담지 않고 다시 찾는 데 필요한 식별자와 운영자가 고른 값만 담는다.
 // 즉시 파기는 되돌릴 수 없다는 확인란을 눌렀는지도 함께 담는다(그 밖의 일에는 담지 않는다).
 // 돌아오면 대기열을 새로 읽어 같은 식별자의 줄을 다시 찾아 확인 창을 연다(못 찾으면 그사이 처리된 것으로 알린다).
-const COMMUNITY_SAVED_KEYS = ['op', 'decision', 'targetType', 'targetId', 'appealId', 'memberId', 'expectedEditedAt', 'reason', 'level', 'note'];
+// 되살리기와 남은 신고 닫기는 창을 열 때의 상태(expectedState)와 고친 시각(expectedEditedAt)도 담아, 돌아왔을 때 새 줄 값으로 몰래 덮지 않는다(r3 GA2, GA5).
+const COMMUNITY_SAVED_KEYS = ['op', 'decision', 'targetType', 'targetId', 'appealId', 'memberId', 'expectedState', 'expectedEditedAt', 'reason', 'level', 'note'];
 function communitySavedPending(p) {
   const source = { op: p.op, ...(p.row ? { targetType: p.row.targetType, targetId: p.row.targetId } : {}), ...p.payload, reason: p.values?.reason, level: p.values?.level, note: p.values?.note };
   const saved = {};
@@ -692,11 +751,17 @@ function communityConsumeRestore() {
     if (!row || (saved.op === 'sanction' && row.authorId !== saved.memberId)) { notify('다시 로그인하는 사이 그 글의 신고가 이미 처리됐어요. 대기열을 확인해 주세요.'); return; }
     const kind = { restore: 'restore', delete: 'delete', takedown_pii: 'takedown', sanction: 'sanction', dismiss_reports: 'dismiss' }[saved.op];
     if (saved.op === 'takedown_pii' && !COMMUNITY_TAKEDOWN_REASONS.some(([key]) => key === base.values.reason)) base.values.reason = communityDefaultTakedownReason(row);
-    adminCommunity.pending = { ...base, kind, op: saved.op, row, payload: communityTargetPayload(saved.op, row, Object.hasOwn(saved, 'expectedEditedAt') ? saved.expectedEditedAt : undefined) };
+    const savedEditedAt = Object.hasOwn(saved, 'expectedEditedAt') ? saved.expectedEditedAt : undefined;
+    adminCommunity.pending = { ...base, kind, op: saved.op, row, payload: communityTargetPayload(saved.op, row, savedEditedAt, saved.expectedState) };
+    // 다시 로그인하는 사이 상태나 고친 시각이 바뀌었으면 보내지 않고 대기열부터 확인하게 잠근다.
+    if (communityNeedsState(saved.op) && (row.state !== saved.expectedState || (savedEditedAt !== undefined && Object.hasOwn(row, 'editedAt') && (row.editedAt ?? null) !== savedEditedAt))) {
+      const pending = adminCommunity.pending;
+      pending.stale = true; pending.code = 'STATE_CHANGED'; pending.error = COMMUNITY_STALE_TEXT;
+    }
   }
   const pending = adminCommunity.pending;
+  if (!pending.stale && communityNeedsEditedAt(pending)) void communityEnsureEditedAt(pending);
   communityRenderConfirm();
-  if (communityNeedsEditedAt(pending)) void communityEnsureEditedAt(pending);
 }
 
 /* 원문 전체 보기: 대기열의 400자 미리보기로는 판단하기 어려울 때 본문 전체, 부가 정보(meta), 신고 메모, 이의, 처리 이력을 한 창에서 본다(읽기 전용).

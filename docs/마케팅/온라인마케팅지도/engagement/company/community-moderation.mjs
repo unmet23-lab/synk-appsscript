@@ -23,9 +23,13 @@ const uuid=value=>typeof value==='string'&&UUID.test(value);
 const oneOf=(...values)=>value=>values.includes(value);
 const reasonText=({min=2,max=COMMUNITY_REASON_MAX}={})=>value=>typeof value==='string'&&value.length<=max&&!CONTROL.test(value)&&value.trim()===value&&value.length>=min;
 const targetType=oneOf('post','comment');
-// 즉시 파기의 판 확인 값(SYNK-talk expectedEditedAt): null이면 「고친 적 없음」, 글이면 화면에 열려 있던 대상의 고친 시각(ISO).
-// 꼭 보내야 한다(GPT 검수 GA1). 키가 빠지면 판 확인 없이 파기될 수 있어 400으로 거절한다.
-const editedAtValue=value=>value===null||(typeof value==='string'&&value.length<=40&&/^\d{4}-\d{2}-\d{2}T/.test(value)&&Number.isFinite(Date.parse(value)));
+// 시각은 시간대(Z 또는 +09:00 꼴)가 붙은 ISO-8601만 받는다. 시간대가 없으면 읽는 곳마다 다른 시각이 되어 판 확인과 요약 비교가 어긋난다(r3 GA1, GA4).
+const time=value=>typeof value==='string'&&value.length<=40&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&Number.isFinite(Date.parse(value));
+// 판 확인 값(SYNK-talk expectedEditedAt): null이면 「고친 적 없음」, 글이면 화면에 열려 있던 대상의 고친 시각(ISO).
+// 즉시 파기, 되살리기, 남은 신고 닫기는 꼭 보내야 한다(GPT 검수 GA1, r3 GA2, GA5). 키가 빠지면 판 확인 없이 처리될 수 있어 400으로 거절한다.
+const editedAtValue=value=>value===null||time(value);
+// 판 확인 값을 꼭 받아야 하는 쓰기와 그 키.
+const PRECONDITION_KEYS=Object.freeze({takedown_pii:['expectedEditedAt'],restore:['expectedState','expectedEditedAt'],dismiss_reports:['expectedState','expectedEditedAt']});
 
 // op → {endpoint, action(community-moderate의 action), write, keys:{이름:[검사, 꼭 있어야 하는지]}}.
 // 쓰기 op에는 confirm:true가 따로 붙는다(운영자 함수에는 넘기지 않는다). 즉시 파기는 acknowledgeIrreversible:true도 따로 받는다.
@@ -34,10 +38,12 @@ export const COMMUNITY_OPS=Object.freeze({
   overdue_summary:{endpoint:'community-moderate',action:'overdue_summary',write:false,keys:{}},
   // 원문 전체 보기(읽기): 대기열의 400자 미리보기 너머 본문 전체 · meta · 신고 메모 · 이의 · 감사 줄을 한 대상씩 읽는다.
   inspect:{endpoint:'community-moderate',action:'inspect',write:false,keys:{targetType:[targetType,true],targetId:[uuid,true]}},
-  restore:{endpoint:'community-moderate',action:'restore',write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[reasonText({max:COMMUNITY_TARGET_REASON_MAX}),true]}},
+  // 되살리기는 화면에 열려 있던 상태(블라인드 또는 운영자 삭제)와 고친 시각을 함께 보낸다. 그사이 바뀌었으면 커뮤니티 서버가 409 STATE_CHANGED로 막는다(r3 GA2, GA5).
+  restore:{endpoint:'community-moderate',action:'restore',write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[reasonText({max:COMMUNITY_TARGET_REASON_MAX}),true],expectedState:[oneOf('blinded','deleted_by_admin'),true],expectedEditedAt:[editedAtValue,true]}},
   delete:{endpoint:'community-moderate',action:'delete',write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[reasonText({max:COMMUNITY_TARGET_REASON_MAX}),true]}},
   // 남은 신고 닫기: 공개 중이거나 작성자가 지운 대상의 미처리 신고만 종결한다(작성자 삭제에 개인정보 · 불법 신고가 남았으면 커뮤니티 서버가 즉시 파기를 먼저 요구한다).
-  dismiss_reports:{endpoint:'community-moderate',action:'dismiss_reports',write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[reasonText({max:COMMUNITY_TARGET_REASON_MAX}),true]}},
+  // 공개 중(visible)이나 작성자 삭제(deleted) 가운데 화면에 열려 있던 상태와 고친 시각을 함께 보낸다(r3 GA2, GA5).
+  dismiss_reports:{endpoint:'community-moderate',action:'dismiss_reports',write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[reasonText({max:COMMUNITY_TARGET_REASON_MAX}),true],expectedState:[oneOf('visible','deleted'),true],expectedEditedAt:[editedAtValue,true]}},
   sanction:{endpoint:'community-moderate',action:'sanction',write:true,keys:{memberId:[uuid,true],level:[oneOf(...SANCTION_LEVELS),true],reason:[reasonText(),true]}},
   resolve_appeal:{endpoint:'community-moderate',action:'resolve_appeal',write:true,keys:{appealId:[uuid,true],decision:[oneOf('accepted','rejected'),true],note:[reasonText({min:0})]}},
   takedown_pii:{endpoint:'community-admin-takedown-pii',action:null,write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[oneOf('pii','secret','illegal'),true],expectedEditedAt:[editedAtValue,true]}},
@@ -75,6 +81,8 @@ const MESSAGES={
 };
 const OP_MESSAGES={
   takedown_pii:{NOT_FOUND:'파기할 글이나 댓글을 찾지 못했어요. 이미 파기됐을 수 있으니 대기열을 새로 불러와 주세요.'},
+  restore:{VALIDATION_ERROR:'되살릴 글의 상태와 고친 시각을 확인하지 못했어요. 대기열을 새로 불러온 뒤 다시 해 주세요.'},
+  dismiss_reports:{VALIDATION_ERROR:'신고를 닫을 글의 상태와 고친 시각을 확인하지 못했어요. 대기열을 새로 불러온 뒤 다시 해 주세요.'},
   resolve_appeal:{NOT_FOUND:'그 이의 신청을 찾지 못했어요. 이의 신청 목록을 새로 불러와 주세요.'},
 };
 export function communityMessage(code,op=null){
@@ -95,8 +103,8 @@ export function parseCommunityAdminRequest(input){
   const fields={};
   for(const [key,[check,required]]of Object.entries(spec.keys)){
     if(!Object.hasOwn(input,key)||input[key]===undefined){
-      // 즉시 파기의 판 확인 값이 빠지면 고친 글을 잘못 파기할 수 있어 따로 알린다(GA1).
-      if(op==='takedown_pii'&&key==='expectedEditedAt')throw communityError(400,'VALIDATION_ERROR');
+      // 판 확인 값(상태, 고친 시각)이 빠지면 그사이 바뀐 글을 잘못 처리할 수 있어 따로 알린다(GA1, r3 GA2, GA5).
+      if(PRECONDITION_KEYS[op]?.includes(key))throw communityError(400,'VALIDATION_ERROR',{op});
       if(required)throw invalid();continue;
     }
     if(!check(input[key]))throw (key==='reason'&&op!=='takedown_pii')||key==='note'?communityError(400,'COMMUNITY_REASON_REQUIRED'):invalid();
@@ -114,7 +122,6 @@ export function parseCommunityAdminRequest(input){
 
 // 응답 칸 검사. [검사, 없어도 되는지]
 const nullable=check=>value=>value===null||check(value);
-const time=value=>typeof value==='string'&&value.length<=40&&/^\d{4}-\d{2}-\d{2}T/.test(value)&&Number.isFinite(Date.parse(value));
 const count=value=>Number.isSafeInteger(value)&&value>=0&&value<=10_000_000;
 const bool=value=>typeof value==='boolean';
 const code=value=>typeof value==='string'&&value.length<=64&&/^[a-z][a-z0-9_]{0,63}$/.test(value);
@@ -225,10 +232,12 @@ const READS={
     const appeals=list(Array.isArray(data.appeals)?data.appeals.map(RAW_APPEAL):data.appeals,readAppeal);
     const audit=list(Array.isArray(data.audit)?data.audit.map(rawAudit):data.audit??[],readAudit);
     const summary=readSummary(data.summary);
-    return summary&&reports&&appeals&&audit?{generatedAt:time(data.generatedAt)?data.generatedAt:null,summary,reports,appeals,audit}:null;
+    // 집계 시각(DB clock_timestamp)이 없으면 어느 요약이 최신인지 가릴 수 없어 받지 않는다(r3 GA1, GA4, GA6).
+    if(!time(data.generatedAt))return null;
+    return summary&&reports&&appeals&&audit?{generatedAt:data.generatedAt,summary,reports,appeals,audit}:null;
   },
-  // 요약에도 집계 시각(generatedAt)이 있으면 넘긴다. 화면은 대기열 요약과 별도 요약 가운데 더 늦게 집계된 쪽을 쓴다(GA3, GA10).
-  overdue_summary(data){const summary=readSummary(data.summary??data);return summary?{summary,...(time(data.generatedAt)?{generatedAt:data.generatedAt}:{})}:null;},
+  // 요약도 집계 시각(generatedAt)이 꼭 있어야 한다. 화면은 대기열 요약과 별도 요약 가운데 더 늦게 집계된 쪽을 쓴다(GA3, GA10, r3 GA1).
+  overdue_summary(data){if(!time(data.generatedAt))return null;const summary=readSummary(data.summary??data);return summary?{generatedAt:data.generatedAt,summary}:null;},
 };
 const WRITES={
   restore:{state:[oneOf('visible'),true]},
