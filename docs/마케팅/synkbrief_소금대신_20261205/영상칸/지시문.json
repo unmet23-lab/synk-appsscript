@@ -68,7 +68,7 @@
   },
   {
    "id": "o_laptop",
-   "prompt": "Doctors' office at night, two hands in white coat sleeves typing on the laptop. ACTION: from 0 s the fingers type quickly; at 1.8 s they press one last key and stop; at 2.4 s both hands lift slightly off the keys and freeze in the cool glow."
+   "prompt": "Doctors' office at night, two hands in white coat sleeves typing on the laptop. ACTION: from 0 s the fingers type quickly on the keys; at 1.8 s they press one last key and stop; at 2.4 s both hands lift slightly off the keys and freeze in the cool glow."
   },
   {
    "id": "o_laptopb",

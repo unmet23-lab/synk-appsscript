@@ -79,7 +79,7 @@
   "dur": "4초",
   "proj": "omni",
   "start": "i_sprinkle",
-  "key": "at 0.4 s the hand lowers the teaspoon into the stew and stir"
+  "key": "stirs two slow circles"
  },
  "o_spoonb": {
   "model": "Omni 1.2 Flash",
@@ -88,7 +88,7 @@
   "dur": "4초",
   "proj": "omni",
   "start": "i_sprinkle",
-  "key": "at 0.5 s the hand tips the teaspoon of seasoning into the st"
+  "key": "rests the spoon on the table"
  },
  "o_window": {
   "model": "Omni 1.2 Flash",
@@ -151,7 +151,7 @@
   "dur": "4초",
   "proj": "omni",
   "start": "i_laptop",
-  "key": "from 0 s the fingers type quickly; at 1.8 s they press one l"
+  "key": "type quickly on the keys"
  },
  "o_laptopb": {
   "model": "Omni 1.2 Flash",

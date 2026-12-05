@@ -20,25 +20,25 @@ export const END_FROM = 29.15; // 고정 엔딩 2.2초(lib/Ending.tsx)
 export const TOTAL = 31.35;
 
 // 칸 — vid: public/vid/<vid>.mp4(Omni 720×1280), from: 판에서 쓰기 시작할 초, k · y: 판 크기와 내려 놓는 자리(얼굴이 위 큰 글 아래로), push: 칸 안에서 다가가는 정도
-// img: Omni 판이 아직 없는 칸의 임시 정지 그림(public/img/<img>.jpg — 12-05 10:03 Flow 두 계정이 「비정상적인 활동」으로 3시간 쉼). 판이 오면 지운다
+// img: Omni 판이 아직 없는 칸의 임시 정지 그림(public/img/<img>.jpg). 12-05 10:03 Flow 두 계정이 「비정상적인 활동」으로 쉬어 네 칸을 정지 그림으로 첫 렌더 · 이해 시험을 했고, 12-06 03시에 Omni 판으로 모두 바꿨다
 export type Cut = { a: number; b: number; vid: string; from: number; k: number; y: number; push?: number; img?: string };
 export const CUTS: Cut[] = [
   { a: 0, b: 1.6, vid: 'o_pour', from: 0.3, k: 1, y: 0, push: 0.05 }, // 훅 — 흰 가루가 작은 유리병으로
   { a: 1.6, b: 3.1, vid: 'o_er', from: 0.2, k: 1, y: 300, push: 0.06 }, // 응급실 — 겁먹은 아버지와 딸
   // 장면 심사 v1(opus 「멈춤 · 볼 이유 3」) 「2~4.5초 같은 두 사람 컷이 길다 — 손 떨림 같은 증상 클로즈업으로 끊어라」 → 「석 달 뒤」에 수액 꽂힌 손이 이불을 움켜쥐는 클로즈업
-  { a: 3.1, b: 4.55, vid: 'o_hand', from: 0.3, k: 1, y: 200, push: 0.06, img: 'i_hand' },
+  { a: 3.1, b: 4.55, vid: 'o_hand', from: 0.3, k: 1, y: 200, push: 0.06 },
   { a: 4.55, b: 6.55, vid: 'o_phoneb', from: 0.3, k: 0.86, y: 400, push: 0.05 }, // 「소금이 몸에 나쁘다는 글」
   { a: 6.55, b: 8.75, vid: 'o_fill', from: 0.6, k: 0.86, y: 400, push: 0.05 }, // 「소금을 이 흰 가루로 바꿔 먹었대요」
-  { a: 8.75, b: 11.7, vid: 'o_spoon', from: 0.2, k: 1, y: 160, push: 0.05, img: 'i_sprinkle' }, // 찌개에 — 「브롬화나트륨, 약으로는 동물 발작약에나 써요」
+  { a: 8.75, b: 11.7, vid: 'o_spoonb', from: 0.2, k: 1, y: 160, push: 0.05 }, // 찌개에 — 「브롬화나트륨, 약으로는 동물 발작약에나 써요」
   { a: 11.7, b: 13.05, vid: 'o_windowb', from: 0.6, k: 0.86, y: 400, push: 0.1 }, // 검사 r1 「사람 0.113」 — 다가가기 0.05 → 0.1 // 「그러다 옆집이 독을 탄다며」
-  { a: 13.05, b: 15.1, vid: 'o_erclose', from: 0.4, k: 1, y: 0, push: 0.07 }, // 환각 — 빈 천장을 보는 얼굴
+  { a: 13.05, b: 15.1, vid: 'o_erclose', from: 0.4, k: 1, y: 280, push: 0.07 }, // 환각 — 빈 천장을 보는 얼굴(미학 맹검 12-05 「위 그늘이 이마 · 머리를 덮는다」 — 0 → 280px 내림)
   { a: 15.1, b: 18.1, vid: 'o_room', from: 0.2, k: 0.9, y: 320, push: 0.1 }, // 검사 r1 「사람 0.106」 — 다가가기 0.05 → 0.1 // 중독 · 3주 입원
   // 이해 시험 r1 sonnet · GPT 「의사 손이 갑자기 나온다 · 대화 기록이 없는데 무슨 답을 확인했나」 — 「대화 기록은 없지만」에는 그 밤 휴대폰을 보던 아버지(같은 시작 그림의 다른 판)를 되돌려 보이고, 「의사들이」에 손으로 넘어간다
   { a: 18.1, b: 19.35, vid: 'o_phone', from: 1.0, k: 0.86, y: 400, push: 0.04 },
-  { a: 19.35, b: 20.35, vid: 'o_laptop', from: 0.3, k: 1, y: 100, push: 0.05, img: 'i_laptop' }, // 의사들이 물어보니
+  { a: 19.35, b: 20.35, vid: 'o_laptop', from: 0.3, k: 1, y: 100, push: 0.05 }, // 의사들이 물어보니
   { a: 20.35, b: 22.15, vid: 'o_pourb', from: 1.4, k: 1, y: 0, push: 0.12 }, // 반전 — 「그 가루가」(첫 장면의 가루를 다시, 다른 판)
   { a: 22.15, b: 23.6, vid: 'o_roomb', from: 1.3, k: 0.9, y: 320, push: 0.06 }, // 「왜 묻는지도 안 묻고요」 — 딸이 입을 가린다
-  { a: 23.6, b: 26.95, vid: 'o_end', from: 0.2, k: 0.9, y: 320, push: 0.05, img: 'i_end' }, // 딸이 병을 치우고 휴대폰을 돌려준다
+  { a: 23.6, b: 26.95, vid: 'o_end', from: 0.2, k: 0.9, y: 320, push: 0.05 }, // 딸이 병을 치우고 휴대폰을 돌려준다
 ];
 
 export const BEAT = { twist: 18.16 + 2.78 }; // 「그 가루가」 — 쿵
