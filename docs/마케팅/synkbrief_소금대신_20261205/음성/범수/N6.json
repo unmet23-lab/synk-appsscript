@@ -1,0 +1,105 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "대화 기록은 없지만, 의사들이 물어보니 AI 답에 그 가루가 나왔대요. 왜 묻는지도 안 묻고요.",
+ "dur": 5.226,
+ "words": [
+  {
+   "text": "대화",
+   "start": 0.02,
+   "end": 0.207
+  },
+  {
+   "text": "기록은",
+   "start": 0.27,
+   "end": 0.504
+  },
+  {
+   "text": "없지만,",
+   "start": 0.551,
+   "end": 0.925
+  },
+  {
+   "text": "의사들이",
+   "start": 1.222,
+   "end": 1.566
+  },
+  {
+   "text": "물어보니",
+   "start": 1.612,
+   "end": 1.971
+  },
+  {
+   "text": "AI",
+   "start": 2.221,
+   "end": 2.518
+  },
+  {
+   "text": "답에",
+   "start": 2.565,
+   "end": 2.736
+  },
+  {
+   "text": "그",
+   "start": 2.783,
+   "end": 2.861
+  },
+  {
+   "text": "가루가",
+   "start": 2.908,
+   "end": 3.174
+  },
+  {
+   "text": "나왔대요.",
+   "start": 3.22,
+   "end": 3.611
+  },
+  {
+   "text": "왜",
+   "start": 4.095,
+   "end": 4.173
+  },
+  {
+   "text": "묻는지도",
+   "start": 4.251,
+   "end": 4.625
+  },
+  {
+   "text": "안",
+   "start": 4.672,
+   "end": 4.719
+  },
+  {
+   "text": "묻고요.",
+   "start": 4.766,
+   "end": 5.226
+  }
+ ],
+ "source": {
+  "key": "d65a7f3f5a956671f38d3f750948972b",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 143
+ }
+}

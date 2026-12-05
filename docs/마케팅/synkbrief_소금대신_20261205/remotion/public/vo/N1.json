@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "소금 대신 쓸 걸 AI한테 물어본 남자가, 석 달 뒤 응급실에 왔어요.",
+ "dur": 4.329,
+ "words": [
+  {
+   "text": "소금",
+   "start": 0.03,
+   "end": 0.235
+  },
+  {
+   "text": "대신",
+   "start": 0.283,
+   "end": 0.441
+  },
+  {
+   "text": "쓸",
+   "start": 0.488,
+   "end": 0.598
+  },
+  {
+   "text": "걸",
+   "start": 0.646,
+   "end": 0.788
+  },
+  {
+   "text": "AI한테",
+   "start": 1.309,
+   "end": 1.814
+  },
+  {
+   "text": "물어본",
+   "start": 1.877,
+   "end": 2.129
+  },
+  {
+   "text": "남자가,",
+   "start": 2.177,
+   "end": 2.508
+  },
+  {
+   "text": "석",
+   "start": 2.966,
+   "end": 3.092
+  },
+  {
+   "text": "달",
+   "start": 3.14,
+   "end": 3.203
+  },
+  {
+   "text": "뒤",
+   "start": 3.298,
+   "end": 3.361
+  },
+  {
+   "text": "응급실에",
+   "start": 3.408,
+   "end": 3.755
+  },
+  {
+   "text": "왔어요.",
+   "start": 3.803,
+   "end": 4.329
+  }
+ ],
+ "source": {
+  "key": "dd931d1eec057a0702b658bc4c277b8b",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 158
+ }
+}

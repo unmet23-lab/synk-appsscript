@@ -1,0 +1,94 @@
+{
+ "모델": "B67 소금 대신 흰 가루 — 실제 사례(학술지) 재연 · PULSE 새 모델(아버지 · 후보) + 소연(딸) · 사진 같은 실사",
+ "공통": "One continuous shot, no cuts, about 4 seconds. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the exact photorealistic cinematic look, light, colours and every object of the start frame to the last frame. Every person keeps exactly the same face, hair, age, skin and clothes as in the start frame from the first to the last frame; faces never change or morph. Only small, natural, believable human movement, as written in ACTION. Nobody speaks; mouths stay closed. Nobody new comes in. Nothing with holes, dots or perforations appears. No text, no letters, no numbers, no logos, no subtitles. No music.",
+ "클립": [
+  {
+   "id": "o_pour",
+   "prompt": "Extreme close-up of the hand pouring white powder into the open glass container on the kitchen table. ACTION: from 0 s the thin stream of fine white powder keeps pouring from the plain pouch; at 1.5 s the hand tips the pouch a little further and the stream thickens; the powder level in the glass rises steadily; grains glint in the side light. The hand stays steady."
+  },
+  {
+   "id": "o_pourb",
+   "prompt": "Extreme close-up of the hand pouring white powder into the open glass container on the kitchen table. ACTION: from 0 s fine white powder pours from the plain pouch in a steady thin stream; at 2 s the hand gives the pouch one small tap and a little more powder slides out; the white heap inside the glass grows; grains glint in the side light."
+  },
+  {
+   "id": "o_er",
+   "prompt": "Emergency-room bay, the frightened father in the bed and his worried daughter beside him. ACTION: 0 to 0.5 s still; at 0.5 s the father's eyes dart to the doorway on the right, at 1.6 s back to the left, his right hand tightens on the blanket; at 2.5 s the daughter squeezes his forearm and leans a little closer; he keeps breathing fast, his chest rising and falling."
+  },
+  {
+   "id": "o_erb",
+   "prompt": "Emergency-room bay, the frightened father in the bed and his worried daughter beside him. ACTION: at 0.3 s the father turns his head slightly toward the doorway on the right and stares, eyes wide; at 1.8 s he pulls the blanket up a little with his right hand; at 2.6 s the daughter strokes his forearm once and looks at his face, worried."
+  },
+  {
+   "id": "o_phone",
+   "prompt": "Night kitchen table, the father reading his phone. ACTION: at 0.6 s his thumb scrolls up once; at 1.8 s he nods slowly twice; at 2.8 s his eyes lift from the phone to the salt tub in the foreground and he frowns at it."
+  },
+  {
+   "id": "o_phoneb",
+   "prompt": "Night kitchen table, the father reading his phone. ACTION: at 0.5 s his eyebrows rise a little as he reads; at 1.5 s his thumb scrolls once; at 2.6 s he glances down at the salt tub in the foreground and slowly pushes it a few centimetres away with one finger."
+  },
+  {
+   "id": "o_fill",
+   "prompt": "Night kitchen counter, the father filling the small glass jar with white powder. ACTION: from 0 s he keeps pouring; at 1.6 s he stops, sets the pouch down on the counter; at 2.4 s he lifts the jar to eye level, looks at it and gives a small satisfied nod."
+  },
+  {
+   "id": "o_fillb",
+   "prompt": "Night kitchen counter, the father filling the small glass jar with white powder. ACTION: from 0 s he pours the last of the powder; at 1.4 s he folds the empty pouch closed; at 2.5 s he slides the jar next to the old salt tub and pats the counter once, pleased."
+  },
+  {
+   "id": "o_spoon",
+   "prompt": "Dinner table close-up of a home cook seasoning a bowl of soybean-paste stew with a teaspoon. ACTION: at 0.4 s the hand lowers the teaspoon into the stew and stirs two slow circles; at 2.4 s the hand lifts the clean spoon out; steam keeps rising gently from the stew."
+  },
+  {
+   "id": "o_spoonb",
+   "prompt": "Dinner table close-up of a home cook seasoning a bowl of soybean-paste stew with a teaspoon. ACTION: at 0.5 s the hand tips the teaspoon of seasoning into the stew; at 1.5 s the hand stirs once around the bowl; at 2.8 s the hand rests the spoon on the table; steam keeps rising gently."
+  },
+  {
+   "id": "o_window",
+   "prompt": "Dark living room at night, the father peering through the curtain gap. ACTION: 0 to 0.6 s still, staring out; at 0.6 s he widens the gap a little with two fingers and leans closer; at 2.2 s he snaps the curtain shut and steps back half a step, breathing hard, eyes darting."
+  },
+  {
+   "id": "o_windowb",
+   "prompt": "Dark living room at night, the father peering through the curtain gap. ACTION: at 0.4 s his eyes narrow as he watches the windows across; at 1.6 s he slowly lets the curtain fall closed; at 2.6 s he turns his head and glances back over his shoulder into the dark room, suspicious."
+  },
+  {
+   "id": "o_erclose",
+   "prompt": "Emergency-room bay, close-up of the father staring wide-eyed at an empty corner. ACTION: from 0 s he stares, fixed; at 1.2 s his eyes slowly follow something that is not there from the corner toward the middle of the ceiling; at 2.6 s he flinches slightly and swallows. The corner stays empty; nothing appears."
+  },
+  {
+   "id": "o_ercloseb",
+   "prompt": "Emergency-room bay, close-up of the father staring wide-eyed at an empty corner. ACTION: at 0.5 s he blinks hard twice and keeps staring at the empty corner; at 1.8 s he shrinks back a little into the pillow; at 2.8 s his lips tremble once. The corner stays empty; nothing appears."
+  },
+  {
+   "id": "o_room",
+   "prompt": "Daytime hospital ward, the father asleep and his daughter holding his phone. ACTION: the father sleeps calmly, breathing slowly; at 0.6 s the daughter scrolls the phone once with her thumb; at 1.8 s she stops and her face falls; at 2.8 s she looks up from the phone at her sleeping father."
+  },
+  {
+   "id": "o_roomb",
+   "prompt": "Daytime hospital ward, the father asleep and his daughter holding his phone. ACTION: the father sleeps calmly; at 0.5 s the daughter reads, frowning; at 1.6 s she covers her mouth with her free hand; at 2.8 s she lowers the phone onto her lap and looks at her father."
+  },
+  {
+   "id": "o_laptop",
+   "prompt": "Doctors' office at night, two hands in white coat sleeves typing on the laptop. ACTION: from 0 s the fingers type quickly; at 1.8 s they press one last key and stop; at 2.4 s both hands lift slightly off the keys and freeze in the cool glow."
+  },
+  {
+   "id": "o_laptopb",
+   "prompt": "Doctors' office at night, two hands in white coat sleeves typing on the laptop. ACTION: from 0 s the fingers type a short line; at 1.5 s the right hand presses the enter key; at 2.2 s the right hand slowly pulls back from the keyboard and rests on the desk."
+  },
+  {
+   "id": "o_end",
+   "prompt": "Daytime kitchen table, the recovered father and his daughter. ACTION: at 0.4 s the daughter slides the small glass jar of white powder away to the far edge of the table; at 1.6 s she puts the phone into his hand; at 2.6 s he looks down at the phone and nods, a little sheepish, and she smiles softly."
+  },
+  {
+   "id": "o_endb",
+   "prompt": "Daytime kitchen table, the recovered father and his daughter. ACTION: at 0.5 s the daughter pushes the small glass jar of white powder away with the back of her hand; at 1.8 s she taps the phone screen in his hand once with her finger; at 2.7 s he nods twice and gives a small embarrassed smile."
+  },
+  {
+   "id": "o_hand",
+   "prompt": "Emergency-room close-up of the father's IV hand clenched in the blanket under his daughter's hand. ACTION: from 0 s his clenched fingers tremble slightly; at 1.0 s they squeeze the blanket tighter; at 2.2 s the daughter's hand presses gently down on his wrist and holds it still; the trembling slows."
+  },
+  {
+   "id": "o_handb",
+   "prompt": "Emergency-room close-up of the father's IV hand clenched in the blanket under his daughter's hand. ACTION: at 0.4 s his fingers twitch and grip the blanket harder, pulling a fold; at 1.6 s the daughter's thumb strokes the back of his wrist once; at 2.8 s his grip loosens a little."
+  }
+ ]
+}

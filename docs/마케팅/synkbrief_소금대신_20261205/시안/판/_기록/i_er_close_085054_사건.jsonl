@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24377-d0d7-7fb2-98ed-3db6c11b8467"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"이미지 생성 스킬을 사용해, 참고 사진 속 아버지의 얼굴을 유지하면서 요청하신 응급실 장면을 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":166774,"cached_input_tokens":144896,"cache_write_input_tokens":0,"output_tokens":977,"reasoning_output_tokens":48}}

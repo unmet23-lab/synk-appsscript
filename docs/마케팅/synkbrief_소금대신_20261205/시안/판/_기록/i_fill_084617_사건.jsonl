@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24373-be1f-7d43-9584-2eb43900895e"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"imagegen 스킬을 적용해 아버지의 얼굴과 짙은 올리브색 카디건을 유지하고, 구멍 없는 열린 유리병에 가루를 붓는 장면을 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":197584,"cached_input_tokens":176896,"cache_write_input_tokens":0,"output_tokens":1323,"reasoning_output_tokens":268}}

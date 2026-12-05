@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "그러다 옆집이 독을 탄다며 병원에 왔고, 환각까지 봤어요.",
+ "dur": 3.213,
+ "words": [
+  {
+   "text": "그러다",
+   "start": 0.02,
+   "end": 0.233
+  },
+  {
+   "text": "옆집이",
+   "start": 0.275,
+   "end": 0.587
+  },
+  {
+   "text": "독을",
+   "start": 0.63,
+   "end": 0.829
+  },
+  {
+   "text": "탄다며",
+   "start": 0.871,
+   "end": 1.226
+  },
+  {
+   "text": "병원에",
+   "start": 1.269,
+   "end": 1.539
+  },
+  {
+   "text": "왔고,",
+   "start": 1.581,
+   "end": 1.808
+  },
+  {
+   "text": "환각까지",
+   "start": 2.305,
+   "end": 2.731
+  },
+  {
+   "text": "봤어요.",
+   "start": 2.774,
+   "end": 3.213
+  }
+ ],
+ "source": {
+  "key": "1de2c21ad15f1f70f6c2c4c6573d6e11",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 158
+ }
+}

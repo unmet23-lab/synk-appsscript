@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24359-c370-7bb0-ba17-fec50ae06839"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"이미지 생성 스킬로 두 인물의 얼굴과 요청하신 구도를 반영해 응급실 장면을 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":223004,"cached_input_tokens":195968,"cache_write_input_tokens":0,"output_tokens":1487,"reasoning_output_tokens":255}}

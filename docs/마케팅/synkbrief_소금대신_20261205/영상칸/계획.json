@@ -1,0 +1,201 @@
+{
+ "_예산": 360,
+ "o_pour": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_pour",
+  "key": "from 0 s the thin stream of fine white powder keeps pouring "
+ },
+ "o_pourb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_pour",
+  "key": "from 0 s fine white powder pours from the plain pouch in a s"
+ },
+ "o_er": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_er",
+  "key": "0 to 0.5 s still; at 0.5 s the father's eyes dart to the doo"
+ },
+ "o_erb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_er",
+  "key": "at 0.3 s the father turns his head slightly toward the doorw"
+ },
+ "o_phone": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_phone",
+  "key": "at 0.6 s his thumb scrolls up once; at 1.8 s he nods slowly "
+ },
+ "o_phoneb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_phone",
+  "key": "at 0.5 s his eyebrows rise a little as he reads; at 1.5 s hi"
+ },
+ "o_fill": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_fill",
+  "key": "from 0 s he keeps pouring; at 1.6 s he stops, sets the pouch"
+ },
+ "o_fillb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_fill",
+  "key": "from 0 s he pours the last of the powder; at 1.4 s he folds "
+ },
+ "o_spoon": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_sprinkle",
+  "key": "at 0.4 s the hand lowers the teaspoon into the stew and stir"
+ },
+ "o_spoonb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_sprinkle",
+  "key": "at 0.5 s the hand tips the teaspoon of seasoning into the st"
+ },
+ "o_window": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_window",
+  "key": "0 to 0.6 s still, staring out; at 0.6 s he widens the gap a "
+ },
+ "o_windowb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_window",
+  "key": "at 0.4 s his eyes narrow as he watches the windows across; a"
+ },
+ "o_erclose": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_er_close",
+  "key": "from 0 s he stares, fixed; at 1.2 s his eyes slowly follow s"
+ },
+ "o_ercloseb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_er_close",
+  "key": "at 0.5 s he blinks hard twice and keeps staring at the empty"
+ },
+ "o_room": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_room",
+  "key": "the father sleeps calmly, breathing slowly; at 0.6 s the dau"
+ },
+ "o_roomb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_room",
+  "key": "the father sleeps calmly; at 0.5 s the daughter reads, frown"
+ },
+ "o_laptop": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_laptop",
+  "key": "from 0 s the fingers type quickly; at 1.8 s they press one l"
+ },
+ "o_laptopb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_laptop",
+  "key": "from 0 s the fingers type a short line; at 1.5 s the right h"
+ },
+ "o_end": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_end",
+  "key": "at 0.4 s the daughter slides the small glass jar of white po"
+ },
+ "o_endb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_end",
+  "key": "at 0.5 s the daughter pushes the small glass jar of white po"
+ },
+ "o_hand": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_hand",
+  "key": "from 0 s his clenched fingers tremble slightly; at 1.0 s the"
+ },
+ "o_handb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_hand",
+  "key": "at 0.4 s his fingers twitch and grip the blanket harder, pul"
+ }
+}

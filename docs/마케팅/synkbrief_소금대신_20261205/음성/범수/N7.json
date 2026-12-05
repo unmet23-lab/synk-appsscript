@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N7",
+ "text": "먹는 걸 바꾸기 전엔, 그 답을 들고 의사나 약사한테 먼저요.",
+ "dur": 3.321,
+ "words": [
+  {
+   "text": "먹는",
+   "start": 0.02,
+   "end": 0.266
+  },
+  {
+   "text": "걸",
+   "start": 0.309,
+   "end": 0.381
+  },
+  {
+   "text": "바꾸기",
+   "start": 0.425,
+   "end": 0.713
+  },
+  {
+   "text": "전엔,",
+   "start": 0.757,
+   "end": 1.031
+  },
+  {
+   "text": "그",
+   "start": 1.291,
+   "end": 1.349
+  },
+  {
+   "text": "답을",
+   "start": 1.406,
+   "end": 1.608
+  },
+  {
+   "text": "들고",
+   "start": 1.652,
+   "end": 1.883
+  },
+  {
+   "text": "의사나",
+   "start": 2.085,
+   "end": 2.345
+  },
+  {
+   "text": "약사한테",
+   "start": 2.388,
+   "end": 2.763
+  },
+  {
+   "text": "먼저요.",
+   "start": 2.807,
+   "end": 3.321
+  }
+ ],
+ "source": {
+  "key": "75eb565b88fad4e2702d91eaaf7abca4",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 142
+ }
+}

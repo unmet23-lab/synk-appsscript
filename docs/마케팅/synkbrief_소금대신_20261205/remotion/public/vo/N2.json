@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "소금이 몸에 나쁘다는 글을 보고, 소금통을 이 흰 가루로 채웠대요.",
+ "dur": 3.646,
+ "words": [
+  {
+   "text": "소금이",
+   "start": 0.02,
+   "end": 0.345
+  },
+  {
+   "text": "몸에",
+   "start": 0.433,
+   "end": 0.611
+  },
+  {
+   "text": "나쁘다는",
+   "start": 0.67,
+   "end": 1.083
+  },
+  {
+   "text": "글을",
+   "start": 1.127,
+   "end": 1.305
+  },
+  {
+   "text": "보고,",
+   "start": 1.349,
+   "end": 1.526
+  },
+  {
+   "text": "소금통을",
+   "start": 1.954,
+   "end": 2.427
+  },
+  {
+   "text": "이",
+   "start": 2.501,
+   "end": 2.515
+  },
+  {
+   "text": "흰",
+   "start": 2.604,
+   "end": 2.737
+  },
+  {
+   "text": "가루로",
+   "start": 2.796,
+   "end": 3.003
+  },
+  {
+   "text": "채웠대요.",
+   "start": 3.047,
+   "end": 3.646
+  }
+ ],
+ "source": {
+  "key": "ef73484ffe68a63a2a029b85f8f5d082",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 153
+ }
+}

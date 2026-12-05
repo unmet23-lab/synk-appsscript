@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "그 가루에 중독된 거였죠. 3주를 입원했어요.",
+ "dur": 2.88,
+ "words": [
+  {
+   "text": "그",
+   "start": 0.02,
+   "end": 0.084
+  },
+  {
+   "text": "가루에",
+   "start": 0.148,
+   "end": 0.436
+  },
+  {
+   "text": "중독된",
+   "start": 0.5,
+   "end": 0.869
+  },
+  {
+   "text": "거였죠.",
+   "start": 0.917,
+   "end": 1.237
+  },
+  {
+   "text": "3주를",
+   "start": 1.781,
+   "end": 2.15
+  },
+  {
+   "text": "입원했어요.",
+   "start": 2.198,
+   "end": 2.88
+  }
+ ],
+ "source": {
+  "key": "2c0267add4bd7fa1b2a808a5e6b55cdc",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 167
+ }
+}

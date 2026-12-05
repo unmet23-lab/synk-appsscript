@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "석 달 뒤엔, 옆집이 독을 탄다며 병원에 왔고 환각까지 봤어요.",
+ "dur": 3.481,
+ "words": [
+  {
+   "text": "석",
+   "start": 0.02,
+   "end": 0.144
+  },
+  {
+   "text": "달",
+   "start": 0.186,
+   "end": 0.296
+  },
+  {
+   "text": "뒤엔,",
+   "start": 0.338,
+   "end": 0.572
+  },
+  {
+   "text": "옆집이",
+   "start": 0.627,
+   "end": 0.917
+  },
+  {
+   "text": "독을",
+   "start": 0.972,
+   "end": 1.165
+  },
+  {
+   "text": "탄다며",
+   "start": 1.206,
+   "end": 1.579
+  },
+  {
+   "text": "병원에",
+   "start": 1.62,
+   "end": 1.923
+  },
+  {
+   "text": "왔고",
+   "start": 2.006,
+   "end": 2.213
+  },
+  {
+   "text": "환각까지",
+   "start": 2.558,
+   "end": 2.944
+  },
+  {
+   "text": "봤어요.",
+   "start": 2.985,
+   "end": 3.481
+  }
+ ],
+ "source": {
+  "key": "0d601f55822a6375a0196a866d0a7cd2",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 198
+ }
+}

@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "의사들이 비슷하게 물어보니, AI 답에 그 가루가 나왔대요. 어디에 쓸 건지 묻지도 않고요.",
+ "dur": 4.922,
+ "words": [
+  {
+   "text": "의사들이",
+   "start": 0.02,
+   "end": 0.369
+  },
+  {
+   "text": "비슷하게",
+   "start": 0.415,
+   "end": 0.78
+  },
+  {
+   "text": "물어보니,",
+   "start": 0.84,
+   "end": 1.19
+  },
+  {
+   "text": "AI",
+   "start": 1.707,
+   "end": 1.95
+  },
+  {
+   "text": "답에",
+   "start": 1.995,
+   "end": 2.178
+  },
+  {
+   "text": "그",
+   "start": 2.239,
+   "end": 2.299
+  },
+  {
+   "text": "가루가",
+   "start": 2.345,
+   "end": 2.619
+  },
+  {
+   "text": "나왔대요.",
+   "start": 2.664,
+   "end": 3.029
+  },
+  {
+   "text": "어디에",
+   "start": 3.5,
+   "end": 3.682
+  },
+  {
+   "text": "쓸",
+   "start": 3.728,
+   "end": 3.834
+  },
+  {
+   "text": "건지",
+   "start": 3.88,
+   "end": 4.032
+  },
+  {
+   "text": "묻지도",
+   "start": 4.078,
+   "end": 4.321
+  },
+  {
+   "text": "않고요.",
+   "start": 4.381,
+   "end": 4.922
+  }
+ ],
+ "source": {
+  "key": "6c276df2dd3aba46b99fe9b9bc234418",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 165
+ }
+}

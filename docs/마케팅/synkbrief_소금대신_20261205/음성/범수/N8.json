@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N8",
+ "text": "부모님 휴대폰에 바로 보내 두세요.",
+ "dur": 1.587,
+ "words": [
+  {
+   "text": "부모님",
+   "start": 0.02,
+   "end": 0.347
+  },
+  {
+   "text": "휴대폰에",
+   "start": 0.392,
+   "end": 0.734
+  },
+  {
+   "text": "바로",
+   "start": 0.794,
+   "end": 0.972
+  },
+  {
+   "text": "보내",
+   "start": 1.017,
+   "end": 1.151
+  },
+  {
+   "text": "두세요.",
+   "start": 1.195,
+   "end": 1.587
+  }
+ ],
+ "source": {
+  "key": "f6c626fa1d29681bf40fce6f6979607e",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 158
+ }
+}

@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "소금이 몸에 나쁘다는 글을 보고, 소금을 이 흰 가루로 바꿔 먹었대요.",
+ "dur": 4.038,
+ "words": [
+  {
+   "text": "소금이",
+   "start": 0.02,
+   "end": 0.324
+  },
+  {
+   "text": "몸에",
+   "start": 0.4,
+   "end": 0.583
+  },
+  {
+   "text": "나쁘다는",
+   "start": 0.644,
+   "end": 1.054
+  },
+  {
+   "text": "글을",
+   "start": 1.1,
+   "end": 1.267
+  },
+  {
+   "text": "보고,",
+   "start": 1.313,
+   "end": 1.495
+  },
+  {
+   "text": "소금을",
+   "start": 1.967,
+   "end": 2.332
+  },
+  {
+   "text": "이",
+   "start": 2.469,
+   "end": 2.484
+  },
+  {
+   "text": "흰",
+   "start": 2.575,
+   "end": 2.712
+  },
+  {
+   "text": "가루로",
+   "start": 2.773,
+   "end": 3.001
+  },
+  {
+   "text": "바꿔",
+   "start": 3.046,
+   "end": 3.29
+  },
+  {
+   "text": "먹었대요.",
+   "start": 3.335,
+   "end": 4.038
+  }
+ ],
+ "source": {
+  "key": "83441361684aeacb2f952e4c5a7e7d02",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}

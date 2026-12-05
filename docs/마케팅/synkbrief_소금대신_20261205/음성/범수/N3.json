@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "브롬화나트륨, 약으로는 동물 발작약에나 써요.",
+ "dur": 2.801,
+ "words": [
+  {
+   "text": "브롬화나트륨,",
+   "start": 0.02,
+   "end": 0.687
+  },
+  {
+   "text": "약으로는",
+   "start": 1.099,
+   "end": 1.496
+  },
+  {
+   "text": "동물",
+   "start": 1.544,
+   "end": 1.75
+  },
+  {
+   "text": "발작약에나",
+   "start": 1.798,
+   "end": 2.321
+  },
+  {
+   "text": "써요.",
+   "start": 2.369,
+   "end": 2.801
+  }
+ ],
+ "source": {
+  "key": "693ac8b4ef493edc8e75d37c69893e4c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 135
+ }
+}

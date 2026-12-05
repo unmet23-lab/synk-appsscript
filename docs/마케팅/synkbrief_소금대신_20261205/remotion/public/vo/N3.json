@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "지금은 주로 동물 발작약에 쓰는 가루예요.",
+ "dur": 2.339,
+ "words": [
+  {
+   "text": "지금은",
+   "start": 0.02,
+   "end": 0.328
+  },
+  {
+   "text": "주로",
+   "start": 0.375,
+   "end": 0.544
+  },
+  {
+   "text": "동물",
+   "start": 0.791,
+   "end": 1.023
+  },
+  {
+   "text": "발작약에",
+   "start": 1.069,
+   "end": 1.486
+  },
+  {
+   "text": "쓰는",
+   "start": 1.532,
+   "end": 1.748
+  },
+  {
+   "text": "가루예요.",
+   "start": 1.794,
+   "end": 2.339
+  }
+ ],
+ "source": {
+  "key": "66c3b9f444a055bacf578b7dfb8cb748",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 129
+ }
+}
