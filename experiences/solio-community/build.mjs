@@ -32,7 +32,7 @@ export async function buildSolioCommunity({ out, accountOrigin }) {
   const origin = checkedOrigin(accountOrigin);
   for (let dir = target; ; dir = path.dirname(dir)) {
     const info = await lstat(dir).catch(error => {
-      if (error.code !== 'ENOENT') throw error;
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
     });
     if (info && (!info.isDirectory() || info.isSymbolicLink())) throw new Error('출력 위치에 파일이나 연결 폴더가 있습니다.');
     if (dir === path.dirname(dir)) break;

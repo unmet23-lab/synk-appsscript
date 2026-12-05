@@ -47,6 +47,7 @@ const INTERNAL_TOOL_ONLY_TESTS = new Set([
   'tests/꾸러미만들기.test.js',
   'tests/낡은곳.test.js',
   'tests/돌림표.test.js',
+  'tests/라디오제작.test.js',
   'tests/맞음틀림관문.test.js',
   'tests/무대반복.test.js',
   'tests/미학관문.test.js',

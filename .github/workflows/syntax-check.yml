@@ -68,6 +68,7 @@ jobs:
             /desktop/assets/*.png
             /desktop/assets/launcher/*.webp
             /experiences/synk-account/assets/**
+            /experiences/idiom-daily/assets/say/**
             /experiences/learning-hub/assets/**
             /experiences/korean-study/dist/study/assets/synk-paper.svg
             /experiences/synk-town/assets/ask/**
