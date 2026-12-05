@@ -27,6 +27,11 @@ test('hasPage: 한글 도메인은 열 수 있고, 빈 이름 · IP · 한 글�
   for(const value of ['https://www.','www.','https://a.','//example.com/a','https://127.0.0.1','https://example.c','user@example.com','ftp://a.com/x'])assert.equal(hasPage({pageUrl:value}),false,value);
 });
 
+test('hasPage: 호스트 이름 규칙과 주소 경계를 지킨다(r2 GA1~GA4)',()=>{
+  for(const value of ['https://shop.example.com./product','한글.kr./상품','한글.kr/상품','예시.한국/소개','smartstore.naver.com/abc','example.com:8080/a'])assert.equal(hasPage({pageUrl:value}),true,value);
+  for(const value of ['/product.html','@dalbit.shop','https://@dalbit.shop','https:///product.html','shop,.com/item','shop_name.com/item','https://www.','www.','https://a.','https://shop.example.com../product','//example.com/a','example.com:/a','https://127.0.0.1','user@example.com','javascript:alert(1)','없어요','https://a\\b.com/x'])assert.equal(hasPage({pageUrl:value}),false,value);
+});
+
 test('needOf: 주소가 있으면 사진 칸만 선택이 되고 로고 · 앱 화면은 여전히 꼭이다',()=>{
   const none={pageUrl:''},page={pageUrl:URL_OK};
   for(const [kind,id] of [['food','front'],['food','side'],['fashion','detail'],['place','space']]){
