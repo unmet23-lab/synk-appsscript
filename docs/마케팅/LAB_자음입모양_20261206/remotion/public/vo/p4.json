@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "p4",
+ "text": "아~",
+ "dur": 1.172,
+ "words": [
+  {
+   "text": "아~",
+   "start": 0.12,
+   "end": 0.181
+  }
+ ],
+ "source": {
+  "key": "207631d68d411dd2d182a6dc95ccb18f",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7007,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "입을 크게 벌리고 목을 활짝 연 채, 길게 소리 낸다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 405
+ }
+}

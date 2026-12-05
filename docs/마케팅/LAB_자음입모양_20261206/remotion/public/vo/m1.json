@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "음므… 음므므…",
+ "dur": 1.411,
+ "words": [
+  {
+   "text": "음므…",
+   "start": 0,
+   "end": 0.324
+  },
+  {
+   "text": "음므므…",
+   "start": 0.385,
+   "end": 1.277
+  }
+ ],
+ "source": {
+  "key": "586ecfa98ccd61ba77d31b4d0a90b3fb",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7001,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "입이 없는 작은 친구가 밤늦게 칠판 앞에서 한글 자음을 외우다 지쳐, 입을 꼭 다문 채 코로만 힘없이 웅얼거린다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 415
+ }
+}

@@ -1,0 +1,120 @@
+{
+  "_예산": 240,
+  "_배우는말": [
+    {
+      "말": "입… 있었어",
+      "한글": "입… 있었어?!",
+      "읽기": "ip… i-sseo-sseo?!",
+      "뜻": "I HAD a mouth?!",
+      "초": 4.0,
+      "칸": [
+        "s12"
+      ],
+      "음성": [
+        "m5",
+        "m5b"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "dome sags a little lower with a tired sigh"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "lifts the mouth puppet up higher with a cheerful little bounce"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "press together a little tighter"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "the back of the tongue rises up",
+    "end": "s4e"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "grins wide showing its two small pointed fangs"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "the mouth opens a little wider"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "bounces once eagerly"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "compresses its dome down and puffs it up again"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "sinks a little shorter"
+  },
+  "s11": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s11",
+    "key": "a round felt mouth opens wide",
+    "end": "s11e"
+  },
+  "s12": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s12",
+    "key": "its small round mouth closes and opens once"
+  }
+}

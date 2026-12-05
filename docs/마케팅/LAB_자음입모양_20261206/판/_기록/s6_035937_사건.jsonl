@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24793-8fa9-71b2-bf2d-8c880a19cd0a"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"이미지 생성 도구로 참고 캐릭터의 모습을 살려 세로형 펠트 교실 장면 한 장을 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Kkamong flashes two tiny fangs while Mongle watches in surprise in a cozy felt classroom."}}
+{"type":"turn.completed","usage":{"input_tokens":79554,"cached_input_tokens":67712,"cache_write_input_tokens":0,"output_tokens":1526,"reasoning_output_tokens":149}}

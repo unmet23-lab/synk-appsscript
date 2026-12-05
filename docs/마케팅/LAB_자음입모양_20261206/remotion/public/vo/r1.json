@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r1",
+ "text": "입을 봐!",
+ "dur": 1.032,
+ "words": [
+  {
+   "text": "입을",
+   "start": 0.02,
+   "end": 0.343
+  },
+  {
+   "text": "봐!",
+   "start": 0.424,
+   "end": 1.032
+  }
+ ],
+ "source": {
+  "key": "2af44afcca29d88fd5a290d0235bcc61",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7002,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "다정한 선생님 친구가 커다란 입 인형을 번쩍 들어 보이며, 신나고 밝게 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 377
+ }
+}

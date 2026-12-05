@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r2",
+ "text": "입을 다물었으니까!",
+ "dur": 1.281,
+ "words": [
+  {
+   "text": "입을",
+   "start": 0.02,
+   "end": 0.222
+  },
+  {
+   "text": "다물었으니까!",
+   "start": 0.282,
+   "end": 1.281
+  }
+ ],
+ "source": {
+  "key": "244a31bd123c4335436d1ace5070bac8",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7111,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "다정한 선생님 친구가 웃음을 참지 못하고, 작은 친구의 꼭 다문 얼굴을 가리키며 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 320
+ }
+}

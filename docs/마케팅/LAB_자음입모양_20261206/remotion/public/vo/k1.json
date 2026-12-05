@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k1",
+ "text": "내 이 봐! 스~",
+ "dur": 1.223,
+ "words": [
+  {
+   "text": "내",
+   "start": 0.05,
+   "end": 0.171
+  },
+  {
+   "text": "이",
+   "start": 0.312,
+   "end": 0.332
+  },
+  {
+   "text": "봐!",
+   "start": 0.413,
+   "end": 0.513
+  },
+  {
+   "text": "스~",
+   "start": 1.359,
+   "end": 1.223
+  }
+ ],
+ "source": {
+  "key": "e0ecdc68dec7b3fdbe8f203efc29336f",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7207,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed",
+   "prev": "장난꾸러기 아기 용이 끼어들어 제 뾰족한 송곳니를 자랑하며, 뻐기듯 신나게 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 471
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "p3",
+ "text": "그!",
+ "dur": 0.563,
+ "words": [
+  {
+   "text": "그!",
+   "start": 0.02,
+   "end": 0.161
+  }
+ ],
+ "source": {
+  "key": "7c46cee018ed31719e034670523d77ab",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7005,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "이번에는 혀뿌리로 목을 막으며, 짧고 또렷하게 소리 낸다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 328
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "p2",
+ "text": "느~",
+ "dur": 0.686,
+ "words": [
+  {
+   "text": "느~",
+   "start": 0.02,
+   "end": 0.686
+  }
+ ],
+ "source": {
+  "key": "8d3fa5f8cf51f97bc65a1cd032bd7286",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7004,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "혀끝을 윗잇몸에 붙이고, 또박또박 길게 소리 낸다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 308
+ }
+}

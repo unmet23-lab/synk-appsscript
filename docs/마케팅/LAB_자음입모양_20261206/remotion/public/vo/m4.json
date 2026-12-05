@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "아아!",
+ "dur": 0.768,
+ "words": [
+  {
+   "text": "아아!",
+   "start": 0.02,
+   "end": 0.768
+  }
+ ],
+ "source": {
+  "key": "dfd4e9e666e384f3211be9df21042c18",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7712,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "참다못한 작은 친구가 볼을 잔뜩 부풀렸다가, 배에 힘을 주고 낮고 굵은 목소리로 힘껏 외친다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 558
+ }
+}

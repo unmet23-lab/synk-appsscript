@@ -1,0 +1,147 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 7001,
+  "lufs": -16
+ },
+ "made": "2026-12-05T20:05:57.880Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "음므… 음므므…",
+   "dur": 1.411,
+   "syllablesPerSec": 3.54,
+   "src": "m1.wav",
+   "key": "586ecfa98ccd61ba77d31b4d0a90b3fb",
+   "words": 2
+  },
+  {
+   "id": "r1",
+   "text": "입을 봐!",
+   "dur": 1.032,
+   "syllablesPerSec": 2.91,
+   "src": "r1.wav",
+   "key": "2af44afcca29d88fd5a290d0235bcc61",
+   "words": 2
+  },
+  {
+   "id": "p1",
+   "text": "음~",
+   "dur": 0.739,
+   "syllablesPerSec": 1.35,
+   "src": "p1.wav",
+   "key": "7eda7f915dcf63c850a03c216c587625",
+   "words": 1
+  },
+  {
+   "id": "p2",
+   "text": "느~",
+   "dur": 0.686,
+   "syllablesPerSec": 1.46,
+   "src": "p2.wav",
+   "key": "8d3fa5f8cf51f97bc65a1cd032bd7286",
+   "words": 1
+  },
+  {
+   "id": "p3",
+   "text": "그!",
+   "dur": 0.563,
+   "syllablesPerSec": 1.78,
+   "src": "p3.wav",
+   "key": "7c46cee018ed31719e034670523d77ab",
+   "words": 1
+  },
+  {
+   "id": "k1",
+   "text": "내 이 봐! 스~",
+   "dur": 1.223,
+   "syllablesPerSec": 3.27,
+   "src": "k1.wav",
+   "key": "e0ecdc68dec7b3fdbe8f203efc29336f",
+   "words": 4
+  },
+  {
+   "id": "p4",
+   "text": "아~",
+   "dur": 1.172,
+   "syllablesPerSec": 0.85,
+   "src": "p4.wav",
+   "key": "207631d68d411dd2d182a6dc95ccb18f",
+   "words": 1
+  },
+  {
+   "id": "m2",
+   "text": "음음! 음~?",
+   "dur": 1.194,
+   "syllablesPerSec": 2.51,
+   "src": "m2.wav",
+   "key": "4302f7039406289666c38dc896a1e0a8",
+   "words": 2
+  },
+  {
+   "id": "m3",
+   "text": "음…?!",
+   "dur": 0.476,
+   "syllablesPerSec": 2.1,
+   "src": "m3.wav",
+   "key": "ce6eaebb237e35e1255b371ddb8943b6",
+   "words": 1
+  },
+  {
+   "id": "r2",
+   "text": "입을 다물었으니까!",
+   "dur": 1.281,
+   "syllablesPerSec": 6.25,
+   "src": "r2.wav",
+   "key": "244a31bd123c4335436d1ace5070bac8",
+   "words": 2
+  },
+  {
+   "id": "k2",
+   "text": "키득키득!",
+   "dur": 0.81,
+   "syllablesPerSec": 4.94,
+   "src": "k2.wav",
+   "key": "8ebe533d37a9ddabd5febf8da10ce5b3",
+   "words": 1
+  },
+  {
+   "id": "m4",
+   "text": "아아!",
+   "dur": 0.768,
+   "syllablesPerSec": 2.6,
+   "src": "m4.wav",
+   "key": "dfd4e9e666e384f3211be9df21042c18",
+   "words": 1
+  },
+  {
+   "id": "m5",
+   "text": "입… 있었어?!",
+   "dur": 1.183,
+   "syllablesPerSec": 3.38,
+   "src": "m5.wav",
+   "key": "071478b3b0fe57e5eead4d16782524f3",
+   "words": 2
+  },
+  {
+   "id": "m5b",
+   "text": "입.",
+   "dur": 0.335,
+   "syllablesPerSec": 2.99,
+   "src": "m5b.wav",
+   "key": "4a5a8727838e4b19a5b4f7adc8bc7a37",
+   "words": 1
+  }
+ ]
+}

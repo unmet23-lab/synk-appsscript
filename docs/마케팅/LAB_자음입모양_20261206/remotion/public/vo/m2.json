@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "음음! 음~?",
+ "dur": 1.194,
+ "words": [
+  {
+   "text": "음음!",
+   "start": 0.2,
+   "end": 0.789
+  },
+  {
+   "text": "음~?",
+   "start": 0.992,
+   "end": 1.194
+  }
+ ],
+ "source": {
+  "key": "4302f7039406289666c38dc896a1e0a8",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 7614,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "입이 없는 작은 친구가 나도 해 보겠다고 신나서 웅얼거리다가, 이상한 소리만 나오자 어리둥절해한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 454
+ }
+}
