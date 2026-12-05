@@ -15,17 +15,6 @@
    },
    "확정": "2026-12-04T19:50:24.518Z"
   },
-  "https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060": {
-   "꼴": "글",
-   "받기": "fetch",
-   "본문해시": "93e0dbb919707207b8ae34528a27ed62f012210e672a5b051a0941d0431bb3ed",
-   "첨부": {
-    "https://ipsi.wku.ac.kr/file/download.do?sfn=20241022014140551_1.+Application+for+Admission.docx&ofn=1.+Application+for+Admission.docx": "f1e0aacbae9f830c2ca977f1e4a78c32848b8d9d8e31dae30447775772cf611b",
-    "https://ipsi.wku.ac.kr/file/download.do?sfn=20241022014140581_3.+Translator+Confirmation+Letter.docx&ofn=3.+Translator+Confirmation+Letter.docx": "c0acc7ef272256462f98b3f96616323c48b3477f1289ff6c0d9b6ab524c4f5e1",
-    "https://ipsi.wku.ac.kr/file/download.do?sfn=20260323014403777_(%ed%95%9c%ea%b8%80)+26%ed%95%99%eb%85%84%eb%8f%84+%ed%95%9c%ea%b5%ad%eb%ac%b8%ed%99%94%ea%b5%90%ec%9c%a1%ec%84%bc%ed%84%b0+%eb%aa%a8%ec%a7%91%ec%9a%94%ea%b0%95_260319.pdf&ofn=(%ed%95%9c%ea%b8%80)+26%ed%95%99%eb%85%84%eb%8f%84+%ed%95%9c%ea%b5%ad%eb%ac%b8%ed%99%94%ea%b5%90%ec%9c%a1%ec%84%bc%ed%84%b0+%eb%aa%a8%ec%a7%91%ec%9a%94%ea%b0%95_260319.pdf": "37d0ca79236a76be8d254bf0ef0b9827f97bc361435bc511b78557562a0a84b9"
-   },
-   "확정": "2026-12-04T19:50:24.518Z"
-  },
   "https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786": {
    "꼴": "글",
    "받기": "fetch",
@@ -37,6 +26,32 @@
     "https://ipsi.wku.ac.kr/file/download.do?sfn=20261110073035357_3.+%eb%b2%88%ec%97%ad%ec%9e%90%ed%99%95%ec%9d%b8%ec%84%9c_Translator+confirmation.docx&ofn=3.+%eb%b2%88%ec%97%ad%ec%9e%90%ed%99%95%ec%9d%b8%ec%84%9c_Translator+confirmation.docx": "23f051aceccfabe008f005f3a5a1789c302266c390ad7a27af9938ccf6fcc11c"
    },
    "확정": "2026-12-04T19:50:24.518Z"
+  },
+  "https://kocult.wku.ac.kr/?page_id=833": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "9b5a6fde3e721dd9f6a149b6808f8d3f2c5c2d347efd82d3f8d8d2fb5ebcb3a5",
+   "첨부": {
+    "https://kocult.wku.ac.kr/wp-content/uploads/sites/123/2026/08/1.-Application-for-Admission.docx": "f1e0aacbae9f830c2ca977f1e4a78c32848b8d9d8e31dae30447775772cf611b"
+   },
+   "확정": "2026-12-04T22:24:43.198Z"
+  },
+  "https://kocult.wku.ac.kr/?page_id=842": {
+   "꼴": "글",
+   "받기": "fetch",
+   "본문해시": "af0f9118ae5b7b34abe1eb2c6a5b33416de04b1ab3aefd79bf6b0768dc66d49f",
+   "첨부": {
+    "https://kocult.wku.ac.kr/wp-content/uploads/sites/123/2026/11/%ED%95%9C%EA%B8%80-2027%ED%95%99%EB%85%84%EB%8F%84-%ED%95%9C%EA%B5%AD%EB%AC%B8%ED%99%94%EA%B5%90%EC%9C%A1%EC%84%BC%ED%84%B0-%EB%AA%A8%EC%A7%91%EC%9A%94%EA%B0%95_7.jpg": "13d0e7c129dc7310092811d28b7eb0e1a7b1aae3a31aa13d1890e2f2a83c4426",
+    "https://kocult.wku.ac.kr/wp-content/uploads/sites/123/2026/11/%ED%95%9C%EA%B8%80-2027%ED%95%99%EB%85%84%EB%8F%84-%ED%95%9C%EA%B5%AD%EB%AC%B8%ED%99%94%EA%B5%90%EC%9C%A1%EC%84%BC%ED%84%B0-%EB%AA%A8%EC%A7%91%EC%9A%94%EA%B0%95.jpg": "468a1dcc0e1e20af1ba72d6ae10fb6a07b10f7b4e863fc6cbf76112ea07fc8d0",
+    "https://kocult.wku.ac.kr/wp-content/uploads/sites/123/2026/11/%ED%95%9C%EA%B8%80-2027%ED%95%99%EB%85%84%EB%8F%84-%ED%95%9C%EA%B5%AD%EB%AC%B8%ED%99%94%EA%B5%90%EC%9C%A1%EC%84%BC%ED%84%B0-%EB%AA%A8%EC%A7%91%EC%9A%94%EA%B0%95_1.jpg": "515f796fd69a10224ee0356fbea821ed7001f7752c169d300d86812aa3991484",
+    "https://kocult.wku.ac.kr/wp-content/uploads/sites/123/2026/11/%ED%95%9C%EA%B8%80-2027%ED%95%99%EB%85%84%EB%8F%84-%ED%95%9C%EA%B5%AD%EB%AC%B8%ED%99%94%EA%B5%90%EC%9C%A1%EC%84%BC%ED%84%B0-%EB%AA%A8%EC%A7%91%EC%9A%94%EA%B0%95_2.jpg": "58c36e63e55e7a17664fd6ec4f5a4b8bf01be3b301475f5c198d73277dd1b5a6",
+    "https://kocult.wku.ac.kr/wp-content/uploads/sites/123/2026/11/%ED%95%9C%EA%B8%80-2027%ED%95%99%EB%85%84%EB%8F%84-%ED%95%9C%EA%B5%AD%EB%AC%B8%ED%99%94%EA%B5%90%EC%9C%A1%EC%84%BC%ED%84%B0-%EB%AA%A8%EC%A7%91%EC%9A%94%EA%B0%95_3.jpg": "75e344db35280b05b69f23dec1e12effd7655cfbacde5b73f8547197898835b9",
+    "https://kocult.wku.ac.kr/wp-content/uploads/sites/123/2026/11/%ED%95%9C%EA%B8%80-2027%ED%95%99%EB%85%84%EB%8F%84-%ED%95%9C%EA%B5%AD%EB%AC%B8%ED%99%94%EA%B5%90%EC%9C%A1%EC%84%BC%ED%84%B0-%EB%AA%A8%EC%A7%91%EC%9A%94%EA%B0%95_4.jpg": "2ce05ce4b4088114c428d941a4fc74ef5a993508278a6e87beb09fe7bb6aae21",
+    "https://kocult.wku.ac.kr/wp-content/uploads/sites/123/2026/11/%ED%95%9C%EA%B8%80-2027%ED%95%99%EB%85%84%EB%8F%84-%ED%95%9C%EA%B5%AD%EB%AC%B8%ED%99%94%EA%B5%90%EC%9C%A1%EC%84%BC%ED%84%B0-%EB%AA%A8%EC%A7%91%EC%9A%94%EA%B0%95_5.jpg": "6b9dce8e86252605e3eb15a2bf87ce5a888a526fe2e2be68d6ed7dff3479ca3e",
+    "https://kocult.wku.ac.kr/wp-content/uploads/sites/123/2026/11/%ED%95%9C%EA%B8%80-2027%ED%95%99%EB%85%84%EB%8F%84-%ED%95%9C%EA%B5%AD%EB%AC%B8%ED%99%94%EA%B5%90%EC%9C%A1%EC%84%BC%ED%84%B0-%EB%AA%A8%EC%A7%91%EC%9A%94%EA%B0%95_6.jpg": "a6bb848ff981a3f1e760f3b640309b0ddf54bed257a3e8015ba3cebea4a5d5bb"
+   },
+   "그림첨부": "2027학년도-한국문화교육센터-모집요강",
+   "확정": "2026-12-04T22:24:43.198Z"
   },
   "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339487": {
    "꼴": "글",
@@ -419,14 +434,14 @@
   },
   "docs-wku-lang": {
    "출처": [
-    "https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060"
+    "https://kocult.wku.ac.kr/?page_id=842",
+    "https://kocult.wku.ac.kr/?page_id=833"
    ],
    "닻": [
-    "(KOR) 2026 원광대학교 한국문화교육센터 모집요강",
-    "(한글) 26학년도 한국문화교육센터 모집요강_260319.pdf",
-    "(1842354 Bytes)",
-    "1. Application for Admission.docx",
-    "3. Translator Confirmation Letter.docx"
+    "Application Guidelines",
+    "Application Documents",
+    "1. Application for Admission",
+    "전화번호 : 063-850-5504"
    ]
   },
   "docs-wku-ug": {
@@ -805,13 +820,13 @@
   },
   "wku-lang": {
    "출처": [
-    "https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060",
+    "https://kocult.wku.ac.kr/?page_id=842",
     "https://www.moj.go.kr/bbs/moj/182/603491/artclView.do"
    ],
    "닻": [
-    "(KOR) 2026 원광대학교 한국문화교육센터 모집요강",
-    "(한글) 26학년도 한국문화교육센터 모집요강_260319.pdf",
-    "(1842354 Bytes)",
+    "Application Guidelines",
+    "모집요강 첨부파일",
+    "전화번호 : 063-850-5504",
     "「교육국제화역량 인증대학 및 유학생 유치‧관리 실태조사」 결과 발표"
    ]
   },

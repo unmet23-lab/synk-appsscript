@@ -696,6 +696,103 @@ test('실제 과정이 있으면 공개판에도 대학 탭이 나오고 예시�
   }
 });
 
+test('실제 과정이 있으면 유학 첫 화면과 찾기는 연습 예시(예시대학 A · B) 대신 대학 탭으로 잇는다(대조표 다.1)', async t => {
+  const real = { ...studyData.PROGRAMS.find(program => program.example), id: 'test-ug', example: false, partner: false, image: null,
+    name: { ko: '시험대학교', en: 'Test University' }, costs: { tuition: 4000000, dorm: null, living: null },
+    source: { title: { ko: '시험대학교 모집 요강', en: 'Test University admissions guide' }, url: 'https://example.ac.kr/guide.pdf' }, checkedAt: '2026-11-21', postedAt: '2026-11-21' };
+  const app = await boot(t, { raw: studyGoalDocument(), publicWeb: false, programs: [...studyData.PROGRAMS.filter(program => program.example), real] });
+  const home = pageText(app);
+  assert.match(home, /대학을 둘러보고 과정 하나를 골라요/);
+  assert.match(home, /대학이 공개한 요강으로 과정을 비교해요/);
+  assert.doesNotMatch(home, /연습 예시|예시대학 [AB]/);
+  assert.ok(app.root.querySelector('.home-grid.is-one'), '공식 안내 한 묶음만 남아 한 칸으로 편다');
+  // 첫 걸음 단추(과정 비교하기)는 찾기의 연습 예시가 아니라 대학 탭으로 간다
+  app.click('exploreGoal', '[data-id="study"]');
+  assert.equal(app.root.querySelectorAll('button[data-action="univOpen"]').length, 1);
+  // 찾기: 유학 거르기에는 연습 예시 없이 유학 입구와 공식 안내만, 전체에도 유학 예시는 없고 취업 연습 예시는 남는다
+  app.click('nav', '[data-page="explore"]');
+  app.click('filter', '[data-id="study"]');
+  assert.doesNotMatch(pageText(app), /예시대학 [AB]/);
+  assert.equal(app.root.querySelector('details.practice'), null, '연습 예시 묶음이 없다');
+  assert.ok(app.root.querySelector('button.sx-entry-btn'), '유학 입구 카드');
+  // 머리글도 공고 · 연습 예시 대신 대학으로 잇는다(전체 거르기는 그대로)
+  assert.match(pageText(app), /대학이 공개한 요강으로 과정을 비교해요/);
+  assert.doesNotMatch(pageText(app), /공고와 연습 예시를 구분해서 봐요/);
+  app.click('filter', '[data-id="all"]');
+  assert.doesNotMatch(pageText(app), /예시대학 [AB]/);
+  assert.match(pageText(app), /예시공고A/);
+  assert.match(pageText(app), /공고와 연습 예시를 구분해서 봐요/);
+});
+
+test('오늘(유학): 과정을 고르면 둘째 도장이 지금이 되고, 원서를 냈다고 표시하면 셋째 도장이 지금이 된다', async t => {
+  const real = studyData.programsFor(studyData.PROGRAMS, true), program = real.find(p => p.applyRounds.length && p.afterApply);
+  const [start, end] = program.applyRounds.at(-1);
+  const app = await boot(t, { raw: studyGoalDocument(), programs: real, today: `${end}T03:00:00Z` });
+  const stamps = () => app.root.querySelectorAll('li.stamp').map(li => (li.getAttribute('class').match(/\bis-(done|now|next)\b/) || [])[1]);
+  const title = () => app.root.querySelector('h1.page-title').textContent.replace(/\s+/g, ' ').trim();
+  assert.deepEqual(stamps(), ['now', 'next', 'next']);
+  assert.equal(title(), '오늘은 여기부터예요. 대학을 둘러보고 과정 하나를 골라요.');
+  app.click('nav', '[data-page="univ"]');
+  app.click('univOpen', `[data-id="${program.id}"]`);
+  app.click('pathPick', `[data-id="${program.id}"]`);
+  app.click('nav', '[data-page="today"]');
+  assert.deepEqual(stamps(), ['done', 'now', 'next']);
+  assert.equal(title(), '과정을 골랐어요. 이제 원서 서류를 챙길 차례예요.');
+  // 다음 한 걸음은 고른 과정의 내 길 카드 하나다(아래에 또 싣지 않는다)
+  assert.equal(app.root.querySelectorAll('.sx-pathcard').length, 1);
+  assert.doesNotMatch(pageText(app), /과정 비교하기/);
+  app.click('nav', '[data-page="prepare"]');
+  app.click('prepApplied', `[data-id="${start}"]`);
+  app.click('nav', '[data-page="today"]');
+  assert.deepEqual(stamps(), ['done', 'done', 'now']);
+  assert.equal(title(), '원서를 냈어요. 이제 발표와 다음 날짜를 직접 확인해요.');
+  // 과정 준비를 그만두면 처음으로 돌아간다
+  app.click('nav', '[data-page="univ"]');
+  app.click('univOpen', `[data-id="${program.id}"]`);
+  app.click('pathPick', `[data-id="${program.id}"]`);
+  app.click('nav', '[data-page="today"]');
+  assert.deepEqual(stamps(), ['now', 'next', 'next']);
+});
+
+test('오늘(유학): 제목과 도장은 바로 아래 내 길 카드와 같은 차수를 보고 「원서를 냈어요」를 정한다', async t => {
+  const real = studyData.programsFor(studyData.PROGRAMS, true);
+  const program = real.find(p => p.applyRounds.length > 1 && p.afterApply && docsData.PROGRAM_DOCS[p.id]);
+  const [first] = program.applyRounds[0], [start, end] = program.applyRounds.at(-1);
+  const app = await boot(t, { raw: studyGoalDocument(), programs: real, today: `${end}T03:00:00Z` });
+  const stamps = () => app.root.querySelectorAll('li.stamp').map(li => (li.getAttribute('class').match(/\bis-(done|now|next)\b/) || [])[1]);
+  const title = () => app.root.querySelector('h1.page-title').textContent.replace(/\s+/g, ' ').trim();
+  const card = () => app.root.querySelector('.sx-pathcard').textContent;
+  // 내 길은 준비 탭의 첫 단계에서 연다(원서를 냈다고 표시하면 오늘 카드는 준비 탭으로 가므로)
+  const round = value => {
+    app.click('nav', '[data-page="prepare"]');
+    if (!app.root.querySelectorAll('.pv-btn[aria-expanded="true"]').some(b => b.id === 'pv-start')) app.click('prepStep', '[data-id="start"]');
+    app.click('nav', '[data-page="path"]');
+    const el = app.root.querySelector('[data-admission-field="roundStart"]');
+    el.value = value;
+    app.event('change', el);
+    app.click('nav', '[data-page="today"]');
+  };
+  app.click('nav', '[data-page="univ"]');
+  app.click('univOpen', `[data-id="${program.id}"]`);
+  app.click('pathPick', `[data-id="${program.id}"]`);
+  app.click('nav', '[data-page="prepare"]');
+  app.click('prepApplied', `[data-id="${start}"]`);
+  app.click('nav', '[data-page="today"]');
+  assert.deepEqual(stamps(), ['done', 'done', 'now']);
+  assert.match(card(), /원서를 냈어요/);
+  // 내 길에서 앞 차수를 고르면 카드가 그 차수에 아직 내지 않은 사람의 안내를 보이므로, 제목과 도장도 함께 돌아간다
+  round(first);
+  assert.doesNotMatch(card(), /원서를 냈어요/);
+  assert.deepEqual(stamps(), ['done', 'now', 'next']);
+  assert.equal(title(), '과정을 골랐어요. 이제 원서 서류를 챙길 차례예요.');
+  round(start);
+  assert.match(card(), /원서를 냈어요/);
+  assert.deepEqual(stamps(), ['done', 'done', 'now']);
+  assert.equal(title(), '원서를 냈어요. 이제 발표와 다음 날짜를 직접 확인해요.');
+  // 원서를 낸 뒤 지금인 셋째 도장의 설명은 다시 내라는 말이 아니라 공식 창구에서 확인하라는 말이다
+  assert.equal(app.root.querySelectorAll('li.stamp')[2].querySelector('p').textContent, '접수와 발표, 다음 날짜는 학교 공식 창구에서 직접 확인해요.');
+});
+
 // ── 2단계: 채널과 다가오는 날 ──
 test('다가오는 날: 넣은 날은 카드와 상관없이 오늘 화면에 보이고, 채널 글에서 넣고 빼며, 조건 지우기에도 남는다', async t => {
   const goalDoc = goal => JSON.stringify({ ...createPathDocument('ko'), state: stateModel.updateProfile(stateModel.createInitialState('ko'), { onboarded: true, primaryGoal: goal }, '2026-11-21T00:00:00.000Z') });

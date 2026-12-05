@@ -1,7 +1,7 @@
 // PATH 「내 조건 · 대학」 화면. 상태를 받아 HTML 글을 내는 순수 함수만 둔다(창, DOM, 저장소를 쓰지 않는다).
 // 결: 시안 2판(2026-11-21) — 그림 한 장으로 여는 판, 큰 숫자 하나, 알약 단추. 색은 .sx 아래에서만 쓴다.
 // 공개 CSP가 style-src 'self'라 인라인 스타일을 쓰지 않는다.
-import { RULES, PROGRAMS, accreditationLine, accreditationShort, announcedRules, applyWindow, programById, proofRule, rulesAt } from './study-data.mjs';
+import { RULES, PROGRAMS, MNT_RATE, accreditationLine, accreditationShort, announcedRules, applyWindow, mntRateAt, programById, proofRule, rulesAt, wonToMnt } from './study-data.mjs';
 import { matchProgram, programCost, countFit, countNeeds, readyToCount, routes } from './match.mjs';
 import { isEmptyProfile, MAX_COMPARE } from './study-profile.mjs';
 import { freshText } from './freshness.mjs';
@@ -30,6 +30,14 @@ function ctx(view) {
   const pair = (a) => (en ? a[1] : a[0]);
   // 한국어 금액은 만 단위로 끊어 읽는다: 733만 원, 637만 9,000원, 82만 500원.
   const won = (n) => (en ? `₩${n.toLocaleString('en-US')}` : n < 10000 ? `${n.toLocaleString('ko-KR')}원` : n % 10000 === 0 ? `${(n / 10000).toLocaleString('ko-KR')}만 원` : `${Math.floor(n / 10000).toLocaleString('ko-KR')}만 ${(n % 10000).toLocaleString('ko-KR')}원`);
+  // 투그릭은 대략의 금액이라 만 투그릭(영어는 ₮1만) 단위로 반올림한다. 환율이 없거나 오래됐으면 빈 글이다(대조표 다.5).
+  const rate = mntRateAt(view.mntRate === undefined ? MNT_RATE : view.mntRate, now);
+  const mnt = (n) => {
+    const v = wonToMnt(n, rate);
+    if (!v || v < 0) return '';
+    const man = Math.round(v / 10000);
+    return en ? `≈ ₮${(man * 10000).toLocaleString('en-US')}` : `약 ${man.toLocaleString('ko-KR')}만 투그릭`;
+  };
   const topik = (n) => (n === null || n === undefined ? L('아직 안 넣음', 'Not entered') : n === 0 ? L('성적 없음', 'No score yet') : L(`TOPIK ${n}급`, `TOPIK level ${n}`));
   const programs = view.programs || PROGRAMS;
   const rules = view.rules || rulesAt(RULES, now);
@@ -46,8 +54,13 @@ function ctx(view) {
   const needWord = needs.length === 2 ? L('성적과 한국어를', 'your grades and Korean level') : needs[0] === 'gradePct' ? L('성적을', 'your grades') : L('한국어 급수를', 'your Korean level');
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const md = (d) => { const [, m, day] = d.split('-').map(Number); return L(`${m}월 ${day}일`, `${MON[m - 1]} ${day}`); };
-  return { now, en, L, pick, pair, won, topik, programs, rules, profile, allExample, anyPartner, fitText, needs, needWord, md };
+  return { now, en, L, pick, pair, won, rate, mnt, topik, programs, rules, profile, allExample, anyPartner, fitText, needs, needWord, md };
 }
+
+/** 투그릭을 보인 화면 아래 한 줄: 어느 날 어느 환율로 셌는지와 출처. 환율을 못 쓰면 빈 글. */
+const mntNote = (T) => (T.rate
+  ? `<p class="sx-fine" data-mnt-rate="${esc(T.rate.rateDate)}">${T.L(`투그릭은 몽골은행 공식 환율(${T.md(T.rate.rateDate)}, 1원에 ${T.rate.perWon.toFixed(2)}투그릭)로 셈한 대략의 금액이에요. 환율은 날마다 바뀌니, 잔고를 준비할 때는 은행에 그날 금액을 물어보세요.`, `Tugrik amounts are approximate, using the Bank of Mongolia official rate (${T.md(T.rate.rateDate)}, ₮${T.rate.perWon.toFixed(2)} per won). Rates change every day, so ask your bank for that day’s amount when you prepare your balance.`)} <a href="${esc(T.rate.source.url)}" target="_blank" rel="noopener noreferrer">${esc(T.pick(T.rate.source.title))}${newTab(T)}</a></p>`
+  : '');
 
 const tag = (status, T) => `<span class="sx-tag is-${status}">${T.pair(STATUS[status])}</span>`;
 const meter = (match, T) => `<span class="sx-meter" role="img" aria-label="${esc(match.items.map((i) => `${T.pair(KEY_NAME[i.key])} ${T.pair(STATUS[i.status])}`).join(', '))}">${match.items.map((i) => `<i class="is-${i.status}"></i>`).join('')}</span>`;
@@ -249,7 +262,7 @@ export function renderUnivDetail(view) {
     else if (i.status === 'check') more = `<button type="button" class="sx-link" data-action="nav" data-page="cond">${T.L('내 조건에 넣기', 'Enter it in my conditions')}${NEXT}</button>`;
     else if (i.key === 'topik' && i.status === 'lack') more = `<p class="sx-note">${T.L(`${i.gap}급을 더 올리면 맞아요.`, `${i.gap} more level${i.gap === 1 ? '' : 's'} to meet this.`)}</p>`;
     else if (i.key === 'grade' && i.status === 'lack') more = `<p class="sx-note">${T.L(`${i.gap}%가 모자라요.`, `${i.gap}% short.`)}</p>`;
-    return `<li><div class="sx-match-top"><b>${T.pair(KEY_NAME[i.key])}</b>${tag(i.status, T)}</div><dl class="sx-match-grid"><div><dt>${T.L('필요한 것', 'Needed')}</dt><dd>${esc(needText(i, T))}</dd></div><div><dt>${T.L('내 것', 'Mine')}</dt><dd>${esc(mineText(i, T))}</dd></div></dl>${more}</li>`;
+    return `<li><div class="sx-match-top"><b>${T.pair(KEY_NAME[i.key])}</b>${tag(i.status, T)}</div><dl class="sx-match-grid"><div><dt>${T.L('필요한 것', 'Needed')}</dt><dd>${esc(needText(i, T))}${i.key === 'finance' && i.need !== null && T.mnt(i.need) ? `<small>${T.mnt(i.need)}</small>` : ''}</dd></div><div><dt>${T.L('내 것', 'Mine')}</dt><dd>${esc(mineText(i, T))}</dd></div></dl>${more}</li>`;
   }).join('');
   const pct = Math.round(c.rate * 100);
   const schNote = c.scholarship ? (c.stepTopik === 0 ? T.L(`신입생 모두에게 주는 장학금 ${T.won(c.scholarship)}을 뺀 값이에요.`, `After the ${T.won(c.scholarship)} scholarship every freshman receives.`)
@@ -271,8 +284,8 @@ ${p.example ? `<p class="sx-lead">${T.L('화면을 미리 보이려고 넣은 �
 ${acc}${p.applyNote ? `<p class="sx-note is-box"><b>${T.L('원서 접수', 'Applications')}</b> ${esc(T.pick(p.applyNote))}</p>` : ''}${view.pathPick || ''}
 <h2 class="sx-h">${T.L('내 조건과 맞춰 보기', 'Compare with my conditions')} ${meter(m, T)}</h2><ul class="sx-match">${items}</ul>${note(p.requiresNote)}
 <h2 class="sx-h">${T.L('한 해에 드는 돈', 'Cost for one year')} ${exampleTag(p, T)}</h2>
-<div class="sx-hero-num"><small>${costLabel(c, T)}</small><b>${T.won(c.total)}</b><small>${esc(schNote)}</small></div>
-<ul class="sx-money"><li><span>${p.level === 'language' ? T.L('수업료', 'Tuition') : T.L('등록금', 'Tuition')}</span><span>${T.won(c.tuition)}</span></li><li${c.dorm === null ? ' class="is-unknown"' : ''}><span>${T.L('기숙사', 'Dormitory')}${p.dormLabel && c.dorm !== null ? `<small>${esc(T.pick(p.dormLabel))}</small>` : ''}</span><span>${c.dorm === null ? unknownCost('dorm') : T.won(c.dorm)}</span></li><li${c.living === null ? ' class="is-unknown"' : ''}><span>${T.L('생활비', 'Living costs')}</span><span>${c.living === null ? unknownCost('living') : T.won(c.living)}</span></li>${c.scholarship ? `<li class="minus"><span>${T.L('장학금', 'Scholarship')}</span><span>− ${T.won(c.scholarship)}</span></li>` : ''}</ul>${missingNote}${small(p.costsNote)}${small(p.scholarshipNote)}${next}
+<div class="sx-hero-num"><small>${costLabel(c, T)}</small><b>${T.won(c.total)}</b>${T.mnt(c.total) ? `<small class="sx-mnt">${T.mnt(c.total)}</small>` : ''}<small>${esc(schNote)}</small></div>
+<ul class="sx-money"><li><span>${p.level === 'language' ? T.L('수업료', 'Tuition') : T.L('등록금', 'Tuition')}</span><span>${T.won(c.tuition)}</span></li><li${c.dorm === null ? ' class="is-unknown"' : ''}><span>${T.L('기숙사', 'Dormitory')}${p.dormLabel && c.dorm !== null ? `<small>${esc(T.pick(p.dormLabel))}</small>` : ''}</span><span>${c.dorm === null ? unknownCost('dorm') : T.won(c.dorm)}</span></li><li${c.living === null ? ' class="is-unknown"' : ''}><span>${T.L('생활비', 'Living costs')}</span><span>${c.living === null ? unknownCost('living') : T.won(c.living)}</span></li>${c.scholarship ? `<li class="minus"><span>${T.L('장학금', 'Scholarship')}</span><span>− ${T.won(c.scholarship)}</span></li>` : ''}</ul>${missingNote}${small(p.costsNote)}${small(p.scholarshipNote)}${mntNote(T)}${next}
 <div class="sx-row2"><button type="button" class="sx-btn2" data-action="nav" data-page="cond">${T.L('내 조건 바꿔 보기', 'Change my conditions')}</button><button type="button" class="sx-btn2" aria-pressed="${on}" data-action="studyCompare" data-id="${esc(p.id)}"${full ? ' disabled' : ''}>${on ? T.L('비교에 담음', 'In compare') : T.L('비교에 담기', 'Add to compare')}</button></div>
 ${profile.compare.length >= 2 ? `<button type="button" class="sx-cta butter" data-action="nav" data-page="univCompare">${T.L(`${profile.compare.length}곳 나란히 보기`, `Compare ${profile.compare.length} side by side`)} ${GO}</button>` : ''}${promise(T)}</div>`;
 }
@@ -290,11 +303,11 @@ export function renderUnivCompare(view) {
 ${row(T.L('지역', 'Region'), (p) => esc(T.pick(p.place)))}${row(T.L('과정', 'Program'), (p) => T.pair(LEVEL[p.level]))}${row(T.L('교육국제화역량 인증', 'Accreditation'), (p) => { const s = accreditationShort(p); return s ? esc(T.pick(s)) : `<span class="sx-cmp-miss">${p.example ? T.L('예시', 'Example') : T.L('확인 전', 'Not checked')}</span>`; })}${row(T.L('한 해 등록금 · 수업료', 'Tuition per year'), (p) => T.won(p.costs.tuition))}
 ${row(T.L('한 해 기숙사', 'Dormitory per year'), (p) => (p.costs.dorm === null ? `<span class="sx-cmp-miss">${T.L('합계에 없음', 'Not in total')}</span>` : `${T.won(p.costs.dorm)}${p.dormLabel ? `<small>${esc(T.pick(p.dormLabel))}</small>` : ''}`))}
 ${row(T.L('지금 급수 장학금', 'Scholarship at your level'), (p) => { const c = programCost(profile, p); return c.scholarship ? `− ${T.won(c.scholarship)}` : T.L('없음', 'None'); })}
-${row(costsWord, (p) => { const c = programCost(profile, p); return `<b>${T.won(c.total)}</b>${c.missing.length ? `<small>${esc(T.L(`${c.missing.length === 2 ? '기숙사 · 생활비' : c.missing[0] === 'dorm' ? '기숙사비' : '생활비'} 빠짐`, `excludes ${c.missing.map((k) => (k === 'dorm' ? 'dormitory' : 'living costs')).join(' and ')}`))}</small>` : ''}`; })}${row(T.L('필요한 한국어', 'Korean needed'), (p) => needKorean(p, T))}
-${row(T.L('필요한 성적', 'Grades needed'), (p) => (p.requires.gradePct ? `${p.requires.gradePct}%` : T.L('조건 없음', 'None')))}${row(T.L('잔고 증명', 'Proof of funds'), (p) => { const i = matchProgram(profile, p, T.rules).items[3]; return i.need === null ? T.L('확인 필요', 'To check') : T.won(i.need); })}
+${row(costsWord, (p) => { const c = programCost(profile, p); return `<b>${T.won(c.total)}</b>${T.mnt(c.total) ? `<small>${T.mnt(c.total)}</small>` : ''}${c.missing.length ? `<small>${esc(T.L(`${c.missing.length === 2 ? '기숙사 · 생활비' : c.missing[0] === 'dorm' ? '기숙사비' : '생활비'} 빠짐`, `excludes ${c.missing.map((k) => (k === 'dorm' ? 'dormitory' : 'living costs')).join(' and ')}`))}</small>` : ''}`; })}${row(T.L('필요한 한국어', 'Korean needed'), (p) => needKorean(p, T))}
+${row(T.L('필요한 성적', 'Grades needed'), (p) => (p.requires.gradePct ? `${p.requires.gradePct}%` : T.L('조건 없음', 'None')))}${row(T.L('잔고 증명', 'Proof of funds'), (p) => { const i = matchProgram(profile, p, T.rules).items[3]; return i.need === null ? T.L('확인 필요', 'To check') : `${T.won(i.need)}${T.mnt(i.need) ? `<small>${T.mnt(i.need)}</small>` : ''}`; })}
 ${row(T.L('원서 접수', 'Applications'), (p) => esc(opens(p, T)))}${row(T.L('내 조건', 'My conditions'), (p) => { const m = matchProgram(profile, p, T.rules); return `${m.okCount} / 4${meter(m, T)}`; })}
 ${row(`<span class="sr-only">${T.L('비교에서 빼기', 'Remove from compare')}</span>`, (p) => `<button type="button" class="sx-link" data-action="studyCompare" data-id="${esc(p.id)}">${T.L('빼기', 'Remove')}<span class="sr-only"> ${esc(T.pick(p.name))}</span></button>`)}</tbody></table></div>
-<p class="sx-fine">${anyMissing ? T.L('「확인된 비용의 합」은 한 해 금액을 알 수 있는 비용만 더하고 지금 급수의 장학금을 뺀 값이에요. 빠진 비용이 과정마다 달라서, 합계만 보지 말고 칸마다 견주어 보세요.', '“Confirmed costs” adds only the yearly costs that are known and subtracts the scholarship at your current level. Missing costs differ by program, so compare row by row rather than by the total alone.') : T.L('「내가 낼 돈」은 지금 내 한국어 급수의 장학금을 뺀 값이에요.', '“What you pay” subtracts the scholarship for your current Korean level.')}${list.some((p) => p.example) ? ` ${T.L('예시 과정의 금액은 실제 대학의 것이 아니에요.', 'Amounts for example programs are not from a real university.')}` : ''}</p>${promise(T)}</div>`;
+<p class="sx-fine">${anyMissing ? T.L('「확인된 비용의 합」은 한 해 금액을 알 수 있는 비용만 더하고 지금 급수의 장학금을 뺀 값이에요. 빠진 비용이 과정마다 달라서, 합계만 보지 말고 칸마다 견주어 보세요.', '“Confirmed costs” adds only the yearly costs that are known and subtracts the scholarship at your current level. Missing costs differ by program, so compare row by row rather than by the total alone.') : T.L('「내가 낼 돈」은 지금 내 한국어 급수의 장학금을 뺀 값이에요.', '“What you pay” subtracts the scholarship for your current Korean level.')}${list.some((p) => p.example) ? ` ${T.L('예시 과정의 금액은 실제 대학의 것이 아니에요.', 'Amounts for example programs are not from a real university.')}` : ''}</p>${mntNote(T)}${promise(T)}</div>`;
 }
 
 /** 숫자 칸 아래 글. 입력 중에는 칸을 다시 그리지 않고 이 글만 바꾼다. */

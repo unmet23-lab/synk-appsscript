@@ -153,20 +153,20 @@ const WKU_UG = freeze({
 });
 
 const WKU_LANG = freeze({
-  source: freeze({ title: L('2026 원광대학교 한국문화교육센터 모집요강', 'Wonkwang University Korean Culture Education Center admissions guide, 2026'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060' }),
+  source: freeze({ title: L('2027학년도 원광대학교 한국문화교육센터 모집요강', 'Wonkwang University Korean Culture Education Center admissions guide, 2027'), url: 'https://kocult.wku.ac.kr/?page_id=842' }),
   id: 'docs-wku-lang',
   intake: '2027-spring',
   checkedAt: '2026-12-05',
-  term: L('2026학년도 요강의 2027 봄학기 일정', 'Spring 2027 dates from the 2026 guide'),
+  term: L('2027학년도 요강의 봄학기 일정', 'Spring term dates from the 2027 guide'),
   ask: L('원광대 한국문화교육센터(063-850-5504, 요강 문의처)', 'Wonkwang University Korean Culture Education Center (+82-63-850-5504, from the guide)'),
   how: L('원본과 사본을 나눠 우편이나 방문으로 내요. 전형료 · 교재비는 100,000원이고 처음 입학할 때 한 번 내요.', 'Submit originals and copies by post or in person. The application and textbook fee of ₩100,000 is paid once, at first entry.'),
   howShort: L('우편이나 방문으로 내요.', 'Submit by post or in person.'),
   mail: L('54538 전북 익산시 익산대로 460 원광대학교 국제교류처 한국문화교육센터', 'Center for Korean Language & Cultures, Wonkwang University, 460 Iksan-daero, Iksan, Jeonbuk 54538, South Korea'),
-  status: L('2026학년도 요강이에요. 2027 봄학기 일정은 이 요강의 일정표에서 읽었어요.', 'This is the 2026 guide; the spring 2027 dates come from its schedule table.'),
+  status: L('2027학년도 요강이에요. 원문은 센터 누리집에 그림으로 올라와 있어요.', 'This is the 2027 guide. The original is posted as images on the center’s website.'),
   rules: [L('한국어나 영어가 아닌 서류는 한국어나 영어 번역본을 함께 내요.', 'Documents not in Korean or English need a Korean or English translation.')],
   unclear: [],
   docs: [
-    doc('wku-lang-form', 'apply', L('입학지원서(사진 3.5 × 4.5cm)', 'Application form (photo 3.5 × 4.5 cm)'), { from: L('대학의 모집요강 쪽에서 서식을 내려받아요.', 'Download the form from the university’s guide page.') }),
+    doc('wku-lang-form', 'apply', L('입학지원서(사진 3.5 × 4.5cm)', 'Application form (photo 3.5 × 4.5 cm)'), { from: L('한국문화교육센터 누리집의 「지원 서류」에서 서식을 내려받아요.', 'Download the form from “Application Documents” on the center’s website.') }),
     doc('wku-lang-essay', 'apply', L('자기소개서(학업계획 포함)', 'Self-introduction (with study plan)')),
     doc('wku-lang-passport', 'apply', L('여권 사본', 'Passport copy'), { due: tag('6개월 이상 남은 여권', 'At least 6 months left'), when: L('여권이 6개월 이상 남아 있어야 해요.', 'At least 6 months of passport validity.') }),
     doc('wku-lang-family', 'apply', L('가족관계증명서', 'Family relation certificate'), { paper: BOTH, brief: L('지원자와 부모(또는 배우자)가 모두 나오지 않으면 공증을 붙여요.', 'If you and your parents (or spouse) are not all listed, attach a notarization.'), note: L('원본과 사본이에요. 지원자와 부모(또는 배우자)가 모두 나오지 않으면 공증을 붙여요.', 'Original and copy. If you and your parents (or spouse) are not all listed, attach a notarization.') }),
@@ -174,7 +174,6 @@ const WKU_LANG = freeze({
     doc('wku-lang-grad', 'apply', L('마지막으로 다닌 학교의 졸업증명서(고등학교 이상)', 'Graduation certificate (high school or higher)'), { paper: BOTH, note: L('원본과 사본이에요.', 'Original and copy.') }),
     doc('wku-lang-transcript', 'apply', L('마지막으로 다닌 학교의 성적증명서', 'Transcript from your last school'), { paper: BOTH, note: L('원본과 사본이에요.', 'Original and copy.') }),
     doc('wku-lang-verify', 'apply', L('학력인증보고서(아포스티유)', 'Diploma verification report (apostille)'), { paper: ORIGINAL, due: tag('비자 신청 전 3개월 안 발급', 'Within 3 months of the visa application'), brief: APOSTILLE, when: L('비자 신청일부터 3개월 안에 발급된 것', 'Issued within 3 months of the visa application'), note: L('아포스티유 원본이에요.', 'Original apostille.') }),
-    doc('wku-lang-translator', 'apply', L('번역자 확인서(출입국 서식)', 'Translator confirmation form (immigration form)'), { only: only('번역본을 내는 사람만', 'Only if you submit translations') }),
     doc('wku-lang-bank', 'admitted', L('은행잔고증명서', 'Bank balance certificate'), { paper: ORIGINAL, due: tag('비자 신청 전 30일 안 발급', 'Within 30 days of the visa application'), brief: L('본인 명의로 800만 원 이상이에요.', 'In your own name, ₩8,000,000 or more.'), when: L('비자 신청일 기준 30일 안에 발급된 것', 'Issued within 30 days of the visa application'), note: L('원본이에요. 본인 명의로 800만 원(6,500달러) 이상이에요. 합격한 뒤에 내요. 비자 묶음의 예치증명서와는 명의 · 기한 · 부수가 다를 수 있어요.', 'Original, in your own name, ₩8,000,000 (USD 6,500) or more. Submit after admission. Owner, validity and copies can differ from the visa deposit certificate.') })
   ],
   deadlines: []

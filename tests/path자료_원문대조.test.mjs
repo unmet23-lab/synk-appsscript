@@ -103,6 +103,21 @@ test('출처 대조 — 껍데기면 브라우저로 다시 받고, 첨부 바�
   assert.equal(본쿠키, 'TMOSH=abc');
 });
 
+test('출처 대조 — 장부 출처에 그림첨부가 있으면 이름이 맞는 <img>도 첨부로 받아 바이트를 견준다(그림 요강)', async () => {
+  const 쪽 = '<title>모집 요강</title><div>' + '본문 '.repeat(100) + '</div><img src="/up/%ED%95%9C%EA%B8%80-2027-guide.jpg" alt=""><img src="/up/%ED%95%9C%EA%B8%80-2027-guide_1.jpg"><img src="/up/logo.svg">';
+  const 몸 = { 'https://k.kr/g': 쪽, 'https://k.kr/up/%ED%95%9C%EA%B8%80-2027-guide.jpg': '그림1', 'https://k.kr/up/%ED%95%9C%EA%B8%80-2027-guide_1.jpg': '그림2' };
+  const f = async (u) => {
+    if (!(u in 몸)) throw new Error('없는 주소 ' + u);
+    return new Response(몸[u], { status: 200, headers: { 'content-type': u.endsWith('.jpg') ? 'image/jpeg' : 'text/html; charset=utf-8' } });
+  };
+  const 첫 = 'https://k.kr/up/%ED%95%9C%EA%B8%80-2027-guide.jpg', 둘 = 'https://k.kr/up/%ED%95%9C%EA%B8%80-2027-guide_1.jpg';
+  const r = await 출처대조('https://k.kr/g', { 그림첨부: '한글-2027-guide', 첨부: { [첫]: sha('그림1'), [둘]: sha('옛 그림2') } }, { fetch: f });
+  assert.deepEqual(Object.keys(r.첨부).sort(), [첫, 둘].sort(), '이름을 풀어 낱말로 고르고 로고는 뺀다');
+  assert.deepEqual(r.첨부바뀜, [`첨부 바뀜 ${둘}`]);
+  const 그냥 = await 출처대조('https://k.kr/g', { 첨부: {} }, { fetch: f });
+  assert.deepEqual(그냥.첨부, {}, '그림첨부를 적지 않은 출처는 <img>를 보지 않는다');
+});
+
 test('확인일 자리 — 항목 몸 안의 첫 checkedAt만, id가 없거나 둘이면 null', () => {
   const 글 = `const A = [\n  { id: 'a', checkedAt: '2026-11-21', postedAt: '2026-11-21' },\n  { id: 'b', note: 'x', checkedAt: "2026-11-20" },\n];\nconst C = { id: 'c', checkedAt: '2026-11-22' };`;
   const 모든 = ['a', 'b', 'c'];
@@ -213,4 +228,96 @@ test('확정 — 받은 본문에 없는 닻 · 이번에 못 받은 출처 · �
   await assert.rejects(확정({ 같음: true }, { 장부: { ...장, 판: 2 }, 받은, 뿌리폴더: 뿌리, 지금 }), /장부가 바뀌었다/);
   await assert.rejects(확정({ 같음: true }, { 장부: 장, 받은, 뿌리폴더: 뿌리, 지금: 지금 + 9 * 3600_000 }), /다시 받기/);
   await assert.rejects(확정({ 같음: true }, { 장부: 장, 받은: null, 뿌리폴더: 뿌리, 지금 }), /받기 결과가 없다/);
+});
+
+test('확정 — 출처 기준을 새로 쓸 때 장부의 그림첨부를 지킨다', async () => {
+  const 뿌리 = 임시작업본();
+  const 항목들 = await 도구.저장소항목(뿌리);
+  const k = 항목들.find((x) => x.id === 'wku-lang').주소;
+  const 쓰는 = 항목들.filter((x) => x.주소 === k).map((x) => x.id);
+  assert.ok(쓰는.length >= 2, '원광대 한국문화교육센터 과정과 그 서류가 같은 요강 쪽을 쓴다');
+  const 그림 = `${new URL(k).origin}/wp-content/uploads/guide.jpg`;
+  const 장 = { ...빈장부(), 출처: { [k]: { 꼴: '글', 받기: 'fetch', 본문해시: 'old', 첨부: { [그림]: 'aa' }, 그림첨부: '2027학년도' } } };
+  const 받은 = {
+    때: new Date('2026-12-05T05:20:00+09:00').toISOString(), 장부해시: sha(장부글(장)),
+    판정: 항목들.map((x) => ({ id: x.id, 같음: 쓰는.includes(x.id), 까닭: [] })),
+    출처: { [k]: { 열쇠: sha(k).slice(0, 16), 받음: 'fetch', 껍데기: '', 제목: '모집 요강', 본문해시: 'new', 첨부: { [그림]: 'bb' } } },
+  };
+  const 장부파일 = path.join(뿌리, '원문장부.json');
+  const r = await 확정({ 같음: true, 장부파일 }, { 장부: 장, 받은, 뿌리폴더: 뿌리, 지금: Date.parse('2026-12-05T05:40:00+09:00'), 쓰기: true });
+  assert.deepEqual(r.확정, [...쓰는].sort());
+  const 새 = JSON.parse(fs.readFileSync(장부파일, 'utf8')).출처[k];
+  assert.equal(새.그림첨부, '2027학년도');
+  assert.deepEqual(새.첨부, { [그림]: 'bb' });
+  assert.equal(새.본문해시, 'new');
+});
+
+// ── 투그릭 환율(12-05): 받기가 몽골은행 표에서 받고, 확정이 study-data.mjs의 MNT_RATE 한 줄만 고친다 ──
+
+test('환율 받기 — 몽골은행 표를 POST로 받아 오늘(한국 날짜)까지의 가장 새 날 원화 값을 고르고, 탈은 던지지 않고 오류로 돌려준다', async () => {
+  const { 환율받기, 환율쪽 } = 도구;
+  const 지금 = Date.parse('2026-12-05T03:30:00+09:00');
+  let 부름 = null;
+  const 표 = (data, ok = true, status = 200) => async (u, init) => { 부름 = { u, init }; return { ok, status, json: async () => data }; };
+  const 줄 = (d, krw) => ({ RATE_DATE: d, USD: '3,613.08', KRW: krw });
+  const r = await 환율받기({ fetch: 표({ success: true, data: [줄('2026-12-03', '2.73'), 줄('2026-12-06', '2.80'), 줄('2026-12-04', '2.74'), 줄('2026-12-05', '2.75')] }), 지금 });
+  assert.deepEqual(r, { perWon: 2.75, rateDate: '2026-12-05' }, '오늘 뒤의 줄은 쓰지 않는다');
+  assert.equal(부름.init.method, 'POST');
+  assert.equal(부름.u, `${환율쪽}/data?startDate=2026-11-25&endDate=2026-12-05`);
+  assert.match((await 환율받기({ fetch: 표({ success: true, data: [줄('2026-12-05', '27.3')] }), 지금 })).오류, /범위 밖/);
+  assert.match((await 환율받기({ fetch: 표({ success: false, data: [] }), 지금 })).오류, /환율 줄이 없다/);
+  assert.match((await 환율받기({ fetch: 표(null, false, 503), 지금 })).오류, /HTTP 503/);
+  assert.match((await 환율받기({ fetch: async () => { throw new Error('망 끊김'); }, 지금 })).오류, /망 끊김/);
+});
+
+test('환율 고친 글 — MNT_RATE 한 줄의 두 값만 바꾸고, 같은 날 · 이른 날 · 못 받음은 그대로, 15% 넘는 변동과 꼴 이상은 막는다', async () => {
+  const { 환율고친글, 환율범위 } = 도구;
+  const 유학 = await import('../experiences/path-app/study-data.mjs');
+  assert.deepEqual([...환율범위], [...유학.MNT_PER_WON_RANGE], '앱과 도구가 같은 범위를 쓴다');
+  const 글 = `const a = 1;\nexport const MNT_RATE = Object.freeze({ perWon: 2.73, rateDate: '2026-12-05', source: Object.freeze({ title: L('몽골은행 공식 환율', 'x'), url: 'https://www.mongolbank.mn/en/currency-rates' }) });\nconst b = 2;\n`;
+  const r = 환율고친글(글, { perWon: 2.7, rateDate: '2026-12-06' });
+  assert.deepEqual(r.옛, { perWon: 2.73, rateDate: '2026-12-05' });
+  assert.deepEqual(r.새, { perWon: 2.7, rateDate: '2026-12-06' });
+  assert.equal(r.글, 글.replace("perWon: 2.73, rateDate: '2026-12-05'", "perWon: 2.7, rateDate: '2026-12-06'"));
+  assert.match(환율고친글(글, { perWon: 2.74, rateDate: '2026-12-05' }).그대로, /같은 날/);
+  assert.match(환율고친글(글, { perWon: 2.74, rateDate: '2026-12-04' }).그대로, /이르다/);
+  assert.match(환율고친글(글, { 오류: 'HTTP 503' }).그대로, /받지 못했다/);
+  assert.match(환율고친글(글, undefined).그대로, /환율이 없다/);
+  assert.match(환율고친글(글, { perWon: 3.2, rateDate: '2026-12-06' }).막힘, /17% 바뀌었다/);
+  assert.match(환율고친글(글, { perWon: 9, rateDate: '2026-12-06' }).막힘, /꼴이 이상하다/);
+  assert.match(환율고친글(글, { perWon: '2.7', rateDate: '2026-12-06' }).막힘, /꼴이 이상하다/);
+  assert.match(환율고친글('const a = 1;', { perWon: 2.7, rateDate: '2026-12-06' }).막힘, /못 찾았다/);
+  for (const x of [환율고친글(글, { perWon: 3.2, rateDate: '2026-12-06' }), 환율고친글(글, { perWon: 2.74, rateDate: '2026-12-05' })]) assert.equal(x.글, undefined, '막힘 · 그대로는 새 글을 주지 않는다');
+});
+
+test('확정 — 받기가 받은 새 날 환율을 MNT_RATE에 쓰고 새 프로세스로 다시 읽어 맞는지 보며, 막히면 쓰지 않고 확정은 이어 간다', async () => {
+  const 뿌리 = 임시작업본();
+  const 경로 = path.join(뿌리, 'experiences/path-app/study-data.mjs');
+  const 앞글 = fs.readFileSync(경로, 'utf8');
+  const 옛 = 도구.환율고친글(앞글, null).옛;
+  assert.ok(옛 && 옛.perWon > 0, '복사한 자료에 MNT_RATE 줄이 있다');
+  const 다음날 = (d) => new Date(Date.parse(d + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+  const 새 = { perWon: Number((옛.perWon * 1.01).toFixed(2)), rateDate: 다음날(옛.rateDate) };
+  const 장 = 빈장부();
+  const 지금 = Date.parse('2026-12-05T05:40:00+09:00');
+  const 받은 = { 때: new Date(지금 - 20 * 60_000).toISOString(), 장부해시: sha(장부글(장)), 판정: [], 출처: {}, 환율: 새 };
+  const 장부파일 = path.join(뿌리, '원문장부.json');
+  const 미리 = await 확정({ 장부파일 }, { 장부: 장, 받은, 뿌리폴더: 뿌리, 지금, 쓰기: false });
+  assert.deepEqual(미리.환율.새, 새);
+  assert.equal(fs.readFileSync(경로, 'utf8'), 앞글, '미리 보기는 쓰지 않는다');
+  const r = await 확정({ 장부파일 }, { 장부: 장, 받은, 뿌리폴더: 뿌리, 지금, 쓰기: true });
+  assert.deepEqual(r.환율, { 옛, 새 });
+  const 뒤글 = fs.readFileSync(경로, 'utf8');
+  assert.ok(뒤글.includes(`perWon: ${새.perWon}, rateDate: '${새.rateDate}'`));
+  const 가림 = (s) => s.replace(/perWon: [\d.]+, rateDate: '[\d-]+'/, '…');
+  assert.equal(가림(뒤글), 가림(앞글), '환율 두 값 말고는 그대로다');
+  // 한 번에 크게 바뀌면 쓰지 않는다(확정 자체는 끝난다)
+  const 큰 = { perWon: Number((새.perWon * 1.3).toFixed(2)), rateDate: 다음날(새.rateDate) };
+  const r2 = await 확정({ 장부파일 }, { 장부: 장, 받은: { ...받은, 환율: 큰 }, 뿌리폴더: 뿌리, 지금, 쓰기: true });
+  assert.match(r2.환율.막힘, /바뀌었다/);
+  assert.equal(fs.readFileSync(경로, 'utf8'), 뒤글);
+  // 받기가 환율을 못 받았으면 그대로 두고 까닭을 남긴다
+  const r3 = await 확정({ 장부파일 }, { 장부: 장, 받은: { ...받은, 환율: { 오류: 'HTTP 503' } }, 뿌리폴더: 뿌리, 지금, 쓰기: true });
+  assert.match(r3.환율.그대로, /HTTP 503/);
+  assert.equal(fs.readFileSync(경로, 'utf8'), 뒤글);
 });

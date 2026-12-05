@@ -530,8 +530,8 @@ test('접수 차수가 여럿이면 배지에 차수를, 상세에는 다음 차
   assert.match(textOf(renderUnivDetail(view(p, { lang: 'en', programs: [lang], programId: 'jbnu-lang', now: last }))), /Round 1 closes today · round 2 from Dec 12/);
   const list = textOf(renderUniv(view(p, { programs: programsFor(PROGRAMS, true), now: last })));
   assert.match(list, /1차 오늘 마감/);
-  assert.match(list, /마감 D-13/, '차수가 하나인 원광대 한국문화교육센터는 차수를 붙이지 않는다');
-  assert.doesNotMatch(list, /1차 마감 D-13/);
+  assert.match(list, /마감 D-17/, '차수가 하나인 원광대 한국문화교육센터는 차수를 붙이지 않는다');
+  assert.doesNotMatch(list, /1차 마감 D-17/);
   assert.match(textOf(renderUnivDetail(view(p, { programs: [lang], programId: 'jbnu-lang', now: new Date('2026-12-15T12:00:00+09:00') }))), /2차 접수 마감 D-10/);
   assert.doesNotMatch(textOf(renderUnivDetail(view(p, { programs: [lang], programId: 'jbnu-lang', now: new Date('2026-12-15T12:00:00+09:00') }))), /3차/);
   assert.match(textOf(renderUnivDetail(view(p, { programs: [real('jj-ug')], programId: 'jj-ug', now: new Date('2026-11-21T12:00:00+09:00') }))), /2차 접수 시작 D-10/);

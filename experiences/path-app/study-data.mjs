@@ -125,6 +125,26 @@ export function annualizeWon(won, period, { semestersPerYear, paidSemesters } = 
   return won * count;
 }
 
+// 투그릭 환산(대조표 다.5, 12-05). 몽골은행 공식 환율에서 1원이 몇 투그릭인지(perWon)와 그 환율이 쓰이는 날(rateDate)이다.
+// 자료 회차가 하루 두 번 고친다: tools/path자료/원문대조.mjs 받기가 환율을 받고, 확정이 아래 한 줄의 두 값만 바꾼다.
+// 이 줄의 꼴을 바꾸면 그 도구의 환율고친글도 함께 고친다. 환율이 MNT_STALE_DAYS보다 오래되면 화면은 투그릭을 감춘다.
+export const MNT_RATE = Object.freeze({ perWon: 2.73, rateDate: '2026-12-05', source: Object.freeze({ title: L('몽골은행 공식 환율', 'Bank of Mongolia official exchange rate'), url: 'https://www.mongolbank.mn/en/currency-rates' }) });
+export const MNT_STALE_DAYS = 14;
+/** 원화 1원의 투그릭 값으로 받아들이는 범위. 벗어나면 화면도 도구도 그 값을 쓰지 않는다. */
+export const MNT_PER_WON_RANGE = Object.freeze([1, 6]);
+
+/** 지금 화면에 쓸 환율. 꼴이 틀리거나, 한국 날짜로 MNT_STALE_DAYS보다 오래됐거나, 하루 넘게 앞선 날이면 null(투그릭을 감춘다). */
+export function mntRateAt(rate, now = new Date()) {
+  if (!rate || typeof rate !== 'object' || typeof rate.perWon !== 'number' || !(rate.perWon >= MNT_PER_WON_RANGE[0] && rate.perWon <= MNT_PER_WON_RANGE[1])) return null;
+  if (!isDate(rate.rateDate) || !rate.source || !rate.source.url || !rate.source.title) return null;
+  const t = now instanceof Date ? now.getTime() : new Date(now).getTime();
+  const age = Math.floor((t + 9 * 3600000) / 86400000) - Date.parse(rate.rateDate + 'T00:00:00Z') / 86400000;
+  return age >= -1 && age <= MNT_STALE_DAYS ? rate : null;
+}
+
+/** 원화를 투그릭으로(반올림한 정수). 환율이 없으면 null. */
+export const wonToMnt = (won, rate) => (rate && Number.isFinite(won) ? Math.round(won * rate.perWon) : null);
+
 export const PROGRAMS = Object.freeze([
   {
     id: 'example-a-ug', example: true, name: L('예시대학 A', 'Example University A'), place: L('전북 전주', 'Jeonju, Jeonbuk'),
@@ -255,22 +275,23 @@ export const PROGRAMS = Object.freeze([
       { kind: 'application-and-books', won: 100000, period: 'oneTime' },
       { kind: 'insurance', won: 100000, period: 'oneTime' }
     ],
-    costsNote: L('수강료는 한 학기 1,100,000원이고 한 해 네 학기예요. 처음 한 번 전형료 · 교재비 100,000원과 보험료 100,000원을 더 내요(요강의 한 해 합계 4,600,000원). 기숙사 2인실 관리비는 대학 정규 학기(방학 제외) 한 학기에 809,000원이고 식비는 따로예요. 연수는 방학에도 이어져 한 해 기숙사비를 알 수 없어서 합계에 넣지 않았어요.',
-      'Tuition is ₩1,100,000 per term, four terms a year. You also pay a one-time ₩100,000 for application and textbooks and ₩100,000 for insurance (the guide’s yearly total is ₩4,600,000). The double-room dormitory fee is ₩809,000 per regular university semester (excluding vacations), with meals extra. Language terms continue through vacations, so the yearly dormitory cost is unknown and not included in the total.'),
+    costsNote: L('수강료는 한 학기 1,100,000원이고 한 해 네 학기예요. 처음 한 번 전형료 · 교재비 100,000원과 보험료 100,000원을 더 내요(요강의 한 해 합계 4,600,000원). 기숙사 2인실 관리비는 대학 정규 학기(방학 제외) 한 학기에 833,000원이고 식비는 따로예요(한 학기 하루 한 끼 491,000원, 세 끼 1,170,000원). 연수는 방학에도 이어져 한 해 기숙사비를 알 수 없어서 합계에 넣지 않았어요.',
+      'Tuition is ₩1,100,000 per term, four terms a year. You also pay a one-time ₩100,000 for application and textbooks and ₩100,000 for insurance (the guide’s yearly total is ₩4,600,000). The double-room dormitory fee is ₩833,000 per regular university semester (excluding vacations), with meals extra (₩491,000 per semester for one meal a day, ₩1,170,000 for three). Language terms continue through vacations, so the yearly dormitory cost is unknown and not included in the total.'),
     scholarship: [],
     scholarshipNote: L('연수 과정 자체의 장학금은 요강에 없어요. 두 학기 이상 수료하고 원광대 학부에 들어가면 첫 학기 등록금을 100% 깎아 줘요.',
       'The guide lists no scholarship for the language program itself. If you complete two or more terms and enter Wonkwang University as an undergraduate, the first semester’s tuition is fully waived.'),
-    applyOpens: null, applyRounds: [['2026-12-01', '2026-12-24']],
-    applyNote: L('봄학기 서류 접수는 2026-12-01부터 12-24까지예요. 수업은 2027-03-02에 시작해요. 일정은 바뀔 수 있어요.', 'Documents for the spring term are accepted from 2026-12-01 to 12-24. Classes start on 2027-03-02. Dates may change.'),
+    applyOpens: null, applyRounds: [['2026-12-01', '2026-12-28']],
+    applyNote: L('봄학기 서류 접수는 2026-12-01부터 12-28까지예요. 수업은 2027-03-02에 시작해요. 이번 접수를 놓치면 여름학기(2027-06-02 개강) 접수가 2027-03-02부터 03-30까지예요. 일정은 바뀔 수 있어요.',
+      'Documents for the spring term are accepted from 2026-12-01 to 12-28. Classes start on 2027-03-02. If you miss it, the summer term (classes from 2027-06-02) takes applications from 2027-03-02 to 03-30. Dates may change.'),
     afterApply: after('2027-03-02', [
-      ['2026-12-01', ['2026-12-28', '2026-12-31'], '2027-01-04', ['2027-01-04', '2027-01-08']]
+      ['2026-12-01', ['2026-12-30', '2026-12-31'], '2027-01-05', ['2027-01-05', '2027-01-10']]
     ], {
-      interview: L('서류를 통과한 사람만 봐요. 전화나 화상으로도 보고, 부모님과 통화할 때도 있어요.', 'Only for applicants who pass document review. It can be by phone or video call, and the center may also call your parents.'),
+      interview: L('서류평가(12-28~12-29) 다음에 봐요. 본인이 직접 봐야 하고, 대리 면접이나 유학원과 함께 본 것이 드러나면 합격이 취소돼요.', 'Held after document review (12-28 to 12-29). You must take it yourself; a stand-in or an agency sitting in cancels the admission.'),
       letter: L('등록금을 낸 뒤에 줘요.', 'Issued after you pay tuition.'),
-      start: L('수업을 시작하고 14일 안에 한국에 들어오지 못하면 등록이 취소돼요.', 'If you cannot enter Korea within 14 days of the first class, your registration is cancelled.')
+      start: L('개강하고 7일 안에 한국에 들어오지 못하면 등록이 취소돼요(전쟁 같은 특별한 경우는 빼고).', 'If you cannot enter Korea within 7 days of the first class, your registration is cancelled (except in special cases such as war).')
     }),
     accreditation: accredited('certified'), checkedAt: '2026-12-05', postedAt: '2026-11-21',
-    source: { title: L('2026 원광대학교 한국문화교육센터 모집요강', 'Wonkwang University Korean Culture Education Center admissions guide, 2026'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060' }
+    source: { title: L('2027학년도 원광대학교 한국문화교육센터 모집요강', 'Wonkwang University Korean Culture Education Center admissions guide, 2027'), url: 'https://kocult.wku.ac.kr/?page_id=842' }
   },
   {
     id: 'jj-ug', example: false, partner: false, name: L('전주대학교', 'Jeonju University'), place: L('전북 전주', 'Jeonju, Jeonbuk'),

@@ -16,6 +16,9 @@
 //   node tools/path자료/원문대조.mjs 목록 [--json]                          항목과 출처
 //   node tools/path자료/원문대조.mjs 잠금 잡기|풀기 [--이름 <회차>]       회차끼리 하나만 돈다(4시간 넘은 잠금은 버린다)
 //
+// 투그릭 환율(12-05): 받기가 몽골은행 공식 환율의 원화 값을 함께 받아 결과에 적고, 확정이 study-data.mjs의 MNT_RATE 한 줄만 고친다.
+// 받은 값이 범위 밖이거나 한 번에 15% 넘게 바뀌면 고치지 않고 「환율 막힘」으로 알린다(확인일 고침은 그대로 간다).
+//
 // 판단 파일: { "항목": { "<id>": { "닻": ["…"], "출처": ["<주소>", …]? } }, "까닭": "…" }
 //   닻은 받은 본문에 그대로 있어야 한다(없으면 확정이 멈춘다). 출처를 주면 그 항목의 확인 출처 목록을 바꾼다(대표 출처는 늘 든다).
 // 끝 코드: 0 됨 · 1 오류 · 2 쓰는 법 · 3 막힘(잠금 · 받기 결과 없음 · 닻 없음)
@@ -112,6 +115,23 @@ export function 본문뽑기(html, 기준주소) {
   s = s.replace(/<(br|hr)\b[^>]*>/gi, '\n').replace(/<\/?(p|div|li|ul|ol|tr|table|thead|tbody|h[1-6]|section|article|header|footer|dd|dt|dl|blockquote|pre|td|th|caption|nav|aside|main|form|label|option)\b[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ');
   const 줄들 = 실체풀기(s).split(/\n/).map((l) => l.replace(/[\s ​]+/g, ' ').trim()).filter((l) => l && !흔들줄.test(l));
   return { 제목, 줄들, 첨부 };
+}
+
+/**
+ * 요강을 그림으로만 올린 쪽(원광대 한국문화교육센터 2027학년도, 12-05)은 장부 출처의 「그림첨부」(파일 이름에 든 낱말, 정규식 글)에
+ * 맞는 <img src>를 첨부처럼 받아 바이트를 견준다. 그림을 갈아 끼우면 첨부가 바뀌어 「볼 것」이 된다. 출처마다 장부에 적은 것만 본다.
+ */
+export function 그림첨부들(html, 기준주소, 꼴) {
+  const 낱 = new RegExp(꼴);
+  const 들 = [];
+  for (const m of String(html).matchAll(/<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1/gi)) {
+    let 절대;
+    try { 절대 = new URL(실체풀기(m[2]).trim(), 기준주소).href; } catch { continue; }
+    let 이름 = 절대;
+    try { 이름 = decodeURIComponent(절대); } catch { /* 풀 수 없는 주소는 그대로 견준다 */ }
+    if (낱.test(이름) && !들.includes(절대)) 들.push(절대);
+  }
+  return 들;
 }
 
 /** 껍데기 쪽(빈 JS 쪽 · 로봇 확인 · 점검 안내)인가. */
@@ -243,7 +263,10 @@ export async function 출처대조(주소, 기준, { 첫화면 = false, 브라�
   // 첫 화면은 본문을 견주지 않지만, 넘김 쪽(글이 거의 없는 쪽)이면 브라우저로 다시 본다.
   const 껍데기재기 = (뽑, 최종) => (첫화면 ? (뽑.줄들.join('\n').length < 100 ? '본문이 거의 없다(넘김 쪽)' : '') : 껍데기인가(뽑, 주소, 최종));
   const r = await 쪽받기(주소, { fetch });
-  if (!r.오류) { 뽑음 = 본문뽑기(r.html, r.최종주소); 껍데기 = 껍데기재기(뽑음, r.최종주소); 받음 = 'fetch'; } else 오류 = r.오류;
+  if (!r.오류) {
+    뽑음 = 본문뽑기(r.html, r.최종주소); 껍데기 = 껍데기재기(뽑음, r.최종주소); 받음 = 'fetch';
+    if (기준?.그림첨부) for (const a of 그림첨부들(r.html, r.최종주소, 기준.그림첨부)) if (!뽑음.첨부.includes(a)) 뽑음.첨부.push(a);
+  } else 오류 = r.오류;
   const 바로안됨 = 오류 || 껍데기 || (첫화면 && 기준?.제목 && !뽑음.제목.includes(기준.제목));
   if (바로안됨 && 브라우저) {
     const v = (await 브라우저(주소)) || { 오류: '브라우저 결과 없음' };
@@ -336,17 +359,68 @@ export function 확인일고친글(글, 고칠id, 날짜, 모든id) {
   return { 글: 새, 바뀐: 자리들.map((z) => ({ id: z.id, 옛: z.날 })) };
 }
 
-/** 고친 자료를 새 프로세스에서 다시 읽어, 바꾼 항목만 그날이 되었는지 본다. */
-function 다시읽어대조(뿌리폴더, 앞, 바꿀id, 날짜) {
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(pathToFileURL(fileURLToPath(import.meta.url)).href)}); console.log(JSON.stringify(await m.저장소항목(${JSON.stringify(뿌리폴더)})));`], { encoding: 'utf8', windowsHide: true });
+/** 고친 자료를 새 프로세스에서 다시 읽어, 바꾼 항목만 그날이 되었는지 본다. 바랄환율을 주면 MNT_RATE도 그 값인지 본다. */
+function 다시읽어대조(뿌리폴더, 앞, 바꿀id, 날짜, 바랄환율 = null) {
+  const 유학 = pathToFileURL(path.join(뿌리폴더, 자료폴더, 'study-data.mjs')).href;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(pathToFileURL(fileURLToPath(import.meta.url)).href)}); const u = await import(${JSON.stringify(유학)}); console.log(JSON.stringify({ 항목: await m.저장소항목(${JSON.stringify(뿌리폴더)}), 환율: u.MNT_RATE || null }));`], { encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) throw new Error(`고친 자료를 다시 읽지 못했다: ${(r.stderr || '').slice(-400)}`);
-  const 뒤 = new Map(JSON.parse(r.stdout.trim().split(/\r?\n/).pop()).map((x) => [x.id, x]));
+  const 읽음 = JSON.parse(r.stdout.trim().split(/\r?\n/).pop());
+  const 뒤 = new Map(읽음.항목.map((x) => [x.id, x]));
   for (const x of 앞) {
     const y = 뒤.get(x.id);
     if (!y) throw new Error(`고친 뒤 항목 ${x.id}이 사라졌다`);
     const 바랄 = 바꿀id.has(x.id) && x.checkedAt < 날짜 ? 날짜 : x.checkedAt;
     if (y.checkedAt !== 바랄) throw new Error(`고친 뒤 ${x.id}의 checkedAt이 ${y.checkedAt}(바란 값 ${바랄})`);
   }
+  if (바랄환율 && (!읽음.환율 || 읽음.환율.perWon !== 바랄환율.perWon || 읽음.환율.rateDate !== 바랄환율.rateDate)) {
+    throw new Error(`고친 뒤 MNT_RATE가 ${JSON.stringify(읽음.환율 && { perWon: 읽음.환율.perWon, rateDate: 읽음.환율.rateDate })}(바란 값 ${JSON.stringify(바랄환율)})`);
+  }
+}
+
+// ── 투그릭 환율 ──
+
+/** 화면에 적는 출처 쪽과, 그 쪽의 표가 부르는 자료 주소(로그인 · 열쇠 없이 POST로 JSON을 준다. 12-05 확인). */
+export const 환율쪽 = 'https://www.mongolbank.mn/en/currency-rates';
+const 환율자료 = (시작, 끝) => `${환율쪽}/data?startDate=${시작}&endDate=${끝}`;
+/** 원화 1원의 투그릭 값으로 받아들이는 범위(앱의 MNT_PER_WON_RANGE와 같다)와 한 번에 받아들이는 변동. */
+export const 환율범위 = Object.freeze([1, 6]);
+export const 환율한번변동 = 0.15;
+
+/** 지난 열흘 치 표에서 오늘(한국 날짜)까지의 가장 새 날 원화 값. { perWon, rateDate } 또는 { 오류 }. 던지지 않는다. */
+export async function 환율받기({ fetch = globalThis.fetch, 지금 = Date.now(), 시간 = 30_000 } = {}) {
+  const 끝 = 오늘(지금), 시작 = 오늘(지금 - 10 * 86400_000);
+  try {
+    const r = await fetch(환율자료(시작, 끝), { method: 'POST', headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(시간) });
+    if (!r.ok) return { 오류: `HTTP ${r.status}` };
+    const j = await r.json();
+    const 줄들 = (j && j.success === true && Array.isArray(j.data) ? j.data : []).filter((d) => d && 날꼴.test(d.RATE_DATE) && d.RATE_DATE <= 끝);
+    const 줄 = 줄들.sort((a, b) => (a.RATE_DATE < b.RATE_DATE ? -1 : a.RATE_DATE > b.RATE_DATE ? 1 : 0)).pop();
+    if (!줄) return { 오류: '받은 표에 환율 줄이 없다' };
+    const perWon = Number(String(줄.KRW ?? '').replace(/,/g, ''));
+    if (!Number.isFinite(perWon) || perWon < 환율범위[0] || perWon > 환율범위[1]) return { 오류: `원화 값이 범위 밖이다(${String(줄.KRW).slice(0, 20)})` };
+    return { perWon, rateDate: 줄.RATE_DATE };
+  } catch (e) { return { 오류: String(e && e.message || e).slice(0, 200) }; }
+}
+
+const 환율줄꼴 = /(export const MNT_RATE = Object\.freeze\(\{ perWon: )(\d+(?:\.\d+)?)(, rateDate: ')(\d{4}-\d{2}-\d{2})(')/g;
+
+/**
+ * study-data.mjs 글의 MNT_RATE 한 줄을 받은 환율로 고친 새 글. 결과 { 옛, 새?, 글?, 그대로? , 막힘? }.
+ * 받은 환율이 없거나 오류거나 자료보다 새 날이 아니면 「그대로」, 줄을 못 찾거나 꼴 · 범위 · 변동이 이상하면 「막힘」이다(둘 다 글을 주지 않는다).
+ */
+export function 환율고친글(글, 받은환율) {
+  const 자리 = [...String(글).matchAll(환율줄꼴)];
+  if (자리.length !== 1) return { 옛: null, 막힘: `study-data.mjs의 MNT_RATE 줄을 ${자리.length ? '여럿' : '못'} 찾았다` };
+  const m = 자리[0], 옛 = { perWon: Number(m[2]), rateDate: m[4] };
+  if (!받은환율) return { 옛, 그대로: '받기 결과에 환율이 없다' };
+  if (받은환율.오류) return { 옛, 그대로: `환율을 받지 못했다(${받은환율.오류})` };
+  const { perWon, rateDate } = 받은환율;
+  if (typeof perWon !== 'number' || !(perWon >= 환율범위[0] && perWon <= 환율범위[1]) || !날꼴.test(String(rateDate))) return { 옛, 막힘: `받은 환율의 꼴이 이상하다(${JSON.stringify(받은환율).slice(0, 120)})` };
+  if (rateDate <= 옛.rateDate) return { 옛, 그대로: rateDate === 옛.rateDate ? '같은 날 환율이다' : `받은 환율(${rateDate})이 자료(${옛.rateDate})보다 이르다` };
+  const 변동 = Math.abs(perWon / 옛.perWon - 1);
+  if (변동 > 환율한번변동) return { 옛, 막힘: `환율이 한 번에 ${Math.round(변동 * 100)}% 바뀌었다(${옛.perWon} → ${perWon}, ${rateDate}) — 몽골은행 표를 사람이 보고 고친다` };
+  const 새 = { perWon, rateDate };
+  return { 옛, 새, 글: 글.slice(0, m.index) + m[1] + String(perWon) + m[3] + rateDate + m[5] + 글.slice(m.index + m[0].length) };
 }
 
 // ── 명령 ──
@@ -410,7 +484,8 @@ export async function 받기(o = {}, { fetch, 브라우저 = 브라우저받기,
   const 감시요약 = {};
   for (const [u, r] of 감시결과) 감시요약[u] = { 받음: r.받음, 오류: r.오류 || '', 본문해시: r.본문해시 || null, 줄수: (r.줄들 || []).length };
   for (const [u, r] of 감시결과) if (r.줄들) fs.writeFileSync(path.join(뿌리(), '원문', `${열쇠(u)}.txt`), `${u}\n${r.줄들.join('\n')}\n`);
-  const 결과 = { 때: new Date(지금).toISOString(), 서울: 서울(지금), 장부해시: sha(장부글(장부)), 판정, 출처: 출처요약, 감시: 감시요약 };
+  const 환율 = await 환율받기({ fetch, 지금 });
+  const 결과 = { 때: new Date(지금).toISOString(), 서울: 서울(지금), 장부해시: sha(장부글(장부)), 판정, 출처: 출처요약, 감시: 감시요약, 환율 };
   const 파일 = path.join(결과폴더(날짜), `원문대조_${시각}.json`);
   fs.writeFileSync(파일, JSON.stringify(결과, null, 1));
   fs.writeFileSync(파일.replace(/\.json$/, '.md'), 받기보고(결과));
@@ -420,6 +495,7 @@ export async function 받기(o = {}, { fetch, 브라우저 = 브라우저받기,
 export function 받기보고(r) {
   const 같음 = r.판정.filter((x) => x.같음), 볼것 = r.판정.filter((x) => !x.같음);
   const 줄 = [`# PATH 원문 대조 ${r.서울}`, '', `항목 ${r.판정.length}개 — 같음 ${같음.length} · 볼 것 ${볼것.length}`, ''];
+  if (r.환율) 줄.push(r.환율.오류 ? `투그릭 환율: 못 받음(${r.환율.오류})` : `투그릭 환율: 1원 = ${r.환율.perWon}투그릭(${r.환율.rateDate}, 몽골은행)`, '');
   if (볼것.length) { 줄.push('## 볼 것', ''); for (const x of 볼것) 줄.push(`- **${x.id}**(${x.종류}, ${x.파일}, 확인 ${x.checkedAt}) — ${x.주소}`, ...x.까닭.map((k) => `  - ${k}`)); 줄.push(''); }
   if (같음.length) 줄.push('## 같음', '', 같음.map((x) => x.id).join(' · '), '');
   const 바뀐 = Object.entries(r.출처).filter(([, s]) => s.차이);
@@ -482,7 +558,7 @@ export async function 확정(o = {}, { 장부 = 장부읽기(), 받은 = 마지�
     const 옛 = 새장부.출처[u] || {};
     if (!첫화면 && Object.values(s.첨부).some((h) => typeof h !== 'string')) throw Object.assign(new Error(`출처 ${u}의 첨부를 다 받지 못했다 — 기준으로 삼지 않는다(받을 수 없는 첨부는 판단 파일의 첨부제외)`), { 끝: 3 });
     새장부.출처[u] = 첫화면 ? { 꼴: '첫화면', 제목: 옛.제목 || null, 받기: s.받음, 확정: new Date(지금).toISOString() }
-      : { 꼴: '글', 받기: s.받음, 본문해시: s.본문해시, 첨부: s.첨부, ...(옛.첨부제외 ? { 첨부제외: 옛.첨부제외 } : {}), 확정: new Date(지금).toISOString() };
+      : { 꼴: '글', 받기: s.받음, 본문해시: s.본문해시, 첨부: s.첨부, ...(옛.첨부제외 ? { 첨부제외: 옛.첨부제외 } : {}), ...(옛.그림첨부 ? { 그림첨부: 옛.그림첨부 } : {}), 확정: new Date(지금).toISOString() };
   }
   // 감시 쪽: 막는 항목이 모두 확정되면 지금 판을 기준으로
   for (const [u, 감] of Object.entries(새장부.감시 || {})) {
@@ -508,11 +584,17 @@ export async function 확정(o = {}, { 장부 = 장부읽기(), 받은 = 마지�
     if (r.바뀐.length) 새글들.set(경로, { 옛글, 새글: r.글 });
     고친.push(...r.바뀐.map((b) => ({ ...b, 파일 })));
   }
-  const 요약 = { 날짜, 확정: [...확정할].sort(), 확인일고침: 고친, 미룬출처, 장부바뀜: 장부글(새장부) !== 장부글(장부), 볼것남음: 받은.판정.filter((x) => !x.같음 && !확정할.has(x.id)).map((x) => x.id) };
+  // 투그릭 환율: 받기가 받은 값이 자료보다 새 날이면 MNT_RATE 한 줄만 고친다(확인일을 고친 글이 있으면 그 위에 얹는다).
+  const 유학경로 = path.join(뿌리폴더, 자료폴더, 'study-data.mjs');
+  const 유학 = 새글들.get(유학경로) || { 옛글: fs.readFileSync(유학경로, 'utf8') };
+  const 환율 = 환율고친글(유학.새글 ?? 유학.옛글, 받은.환율);
+  if (환율.글) 새글들.set(유학경로, { 옛글: 유학.옛글, 새글: 환율.글 });
+  const 환율요약 = { 옛: 환율.옛, ...(환율.새 ? { 새: 환율.새 } : {}), ...(환율.그대로 ? { 그대로: 환율.그대로 } : {}), ...(환율.막힘 ? { 막힘: 환율.막힘 } : {}) };
+  const 요약 = { 날짜, 확정: [...확정할].sort(), 확인일고침: 고친, 미룬출처, 장부바뀜: 장부글(새장부) !== 장부글(장부), 볼것남음: 받은.판정.filter((x) => !x.같음 && !확정할.has(x.id)).map((x) => x.id), 환율: 환율요약 };
   if (!쓰기) return { 미리보기: true, ...요약 };
   try {
     for (const [경로, { 새글 }] of 새글들) fs.writeFileSync(경로, 새글);
-    다시읽어대조(뿌리폴더, 항목들, 확정할, 날짜);
+    다시읽어대조(뿌리폴더, 항목들, 확정할, 날짜, 환율.새 || 환율.옛);
   } catch (e) {
     for (const [경로, { 옛글 }] of 새글들) fs.writeFileSync(경로, 옛글);
     throw e;
@@ -569,6 +651,11 @@ export async function main(argv) {
       const r = await 확정(o);
       console.log(`${r.미리보기 ? '[미리 보기] ' : ''}확정 ${r.확정.length}개 · 확인일 고침 ${r.확인일고침.length}개(${r.날짜}) · 장부 ${r.장부바뀜 ? '바뀜' : '그대로'}`);
       for (const b of r.확인일고침) console.log(`  ${b.파일} ${b.id} ${b.옛} → ${r.날짜}`);
+      const 환 = r.환율 || {};
+      // 예약 회차가 이 줄을 보고 MNT_RATE 고침을 자기 회차의 값 고침으로 싣는다(출처 주소는 검수 배경에 그대로 적는다).
+      if (환.새) console.log(`투그릭 환율 ${환.옛.perWon}(${환.옛.rateDate}) → ${환.새.perWon}(${환.새.rateDate}) · study-data.mjs MNT_RATE · 이 회차의 값 고침(출처 ${환율쪽})`);
+      else if (환.막힘) console.log(`투그릭 환율 막힘(자료는 그대로 두고 회차는 이어 간다) · ${환.막힘}`);
+      else if (환.그대로) console.log(`투그릭 환율 그대로 · ${환.그대로}`);
       if (r.미룬출처.length) console.log(`기준을 올리지 않은 출처(쓰는 항목이 다 확정되지 않음): ${r.미룬출처.join(' , ')}`);
       if (r.볼것남음.length) console.log(`아직 볼 것: ${r.볼것남음.join(' · ')}`);
       if (r.미리보기) console.log('쓰려면 같은 명령에 --실행');

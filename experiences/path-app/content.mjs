@@ -9,9 +9,9 @@ export const GOALS = [
     homeTitle: { ko: '과정을 비교하고 지원 자료를 준비해요', en: 'Compare programs and prepare your application' },
     note: { ko: '학교와 과정을 비교하고, 지원 서류와 물어볼 질문을 정리하는 화면으로 시작해요.', en: 'Start by comparing schools and programs, then organize documents and questions.' },
     steps: [
-      { ko: '학교 · 과정 예시를 둘러보고 비교해요.', en: 'Browse and compare school and program examples.' },
-      { ko: '지원 이유와 학업 경험을 내 말로 적어 두어요.', en: 'Write your reasons and study background in your own words.' },
-      { ko: '내가 확인하고, 실제 지원은 학교의 공식 창구로 해요.', en: 'Review it yourself; apply through the school’s official channel.' }
+      { ko: '대학이 공개한 요강으로 과정을 비교해요.', en: 'Compare programs using the guides universities publish.' },
+      { ko: '고른 과정에 내는 원서 서류를 하나씩 챙겨요.', en: 'Gather the application documents your program asks for, one by one.' },
+      { ko: '접수와 발표, 다음 날짜는 학교 공식 창구에서 직접 확인해요.', en: 'Check applications, results and next dates on the school’s official channels yourself.' }
     ],
     homeAction: { ko: '과정 비교하기', en: 'Compare programs' },
     defaultLocation: 'abroad',

@@ -233,6 +233,7 @@ button.pass:hover{transform:translateY(-3px)}
 .goal-txt small{display:block;margin-top:3px;font-size:14px;color:var(--gray)}
 .resume-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px}
 .home-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:56px;margin-top:64px}
+.home-grid.is-one{grid-template-columns:minmax(0,1fr)}
 .sec{margin-top:44px}
 .home-grid .sec{margin-top:0}
 .sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 6px;padding-bottom:14px;border-bottom:1px solid var(--ink)}
@@ -586,9 +587,11 @@ button.sx-photo:hover .sx-img{transform:scale(1.03)}
 .sx-match-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 0}
 .sx-match-grid dt{font-size:12.5px;color:var(--gray)}
 .sx-match-grid dd{margin:1px 0 0;font-size:15.5px;font-weight:650}
+.sx-match-grid dd small{display:block;margin-top:2px;font-size:13px;font-weight:600;color:var(--gray);font-feature-settings:'tnum'}
 .sx-hero-num{padding:22px 22px 20px;border-radius:24px;background:var(--ink);color:#fff}
 .sx-hero-num small{display:block;font-size:13.5px;font-weight:650;line-height:1.5;color:rgba(255,255,255,.84)}
 .sx-hero-num b{display:block;margin:4px 0 4px;font:700 44px/1.1 var(--font);letter-spacing:-.025em;font-feature-settings:'tnum'}
+.sx-hero-num .sx-mnt{margin-bottom:6px;font-size:16px;font-weight:700;color:#fff;font-feature-settings:'tnum'}
 .sx-money{margin:14px 4px 0;padding:0;list-style:none}
 .sx-money li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;font-size:15.5px}
 .sx-money li span:last-child{font-weight:700;font-feature-settings:'tnum'}

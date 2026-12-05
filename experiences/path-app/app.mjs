@@ -10,7 +10,7 @@ import { createStudyAccount } from './study-account.mjs';
 import { renderStudyConsent, renderStudyNotices, renderStudyAccountSettings } from './consent-ui.mjs';
 import { POSTS, allPosts, findDate, endDay, dateStatus } from './channel-data.mjs';
 import { renderChannels, renderPost, renderUpcoming, renderNews, icsText } from './channel-ui.mjs';
-import { renderPath, renderPathCard, renderPathPick, pathTarget, pathPlanSay, stageCounts, PATH_TEXT } from './path-ui.mjs';
+import { renderPath, renderPathCard, renderPathPick, pathTarget, pathPlanSay, pathCardStage, stageCounts, PATH_TEXT } from './path-ui.mjs';
 import { renderPrep, renderPrepStart } from './prep-ui.mjs';
 import { handleServiceFeesEvent } from './service-fees-ui.mjs';
 import { docsFor, translateKindOf, translateKindChoice } from './docs-data.mjs';
@@ -50,10 +50,13 @@ const DICT = {
   abroad: ['해외', 'Abroad'], korea: ['한국', 'Korea'], unknown: ['정하지 않음', 'Not decided'],
   myCard: ['내 카드', 'Your card'], changeCard: ['카드 바꾸기', 'Change card'], pickCard: ['카드 고르기', 'Pick a card'], nextStep: ['다음 한 걸음', 'Next step'],
   hNone1: ['오늘은 여기부터예요.', 'Start here today.'], hNone2: ['기회를 둘러보고 하나를 골라요.', 'Browse and pick one to prepare.'],
+  hNone2Study: ['대학을 둘러보고 과정 하나를 골라요.', 'Browse universities and pick a program.'],
+  hPick1: ['과정을 골랐어요.', 'You picked a program.'], hPick2: ['이제 원서 서류를 챙길 차례예요.', 'Now it’s time to gather your application documents.'],
+  hSent1: ['원서를 냈어요.', 'Your application is in.'], hSent2: ['이제 발표와 다음 날짜를 직접 확인해요.', 'Now check the results and next dates yourself.'],
   hDraft1: ['첫 도장을 받았어요.', 'You got your first stamp.'], hDraft2: ['이제 자료를 준비할 차례예요.', 'Now it’s time to prepare your materials.'],
   hDone1: ['도장 세 개를 모두 받았어요.', 'All three stamps collected.'], hDone2: ['이제 공식 창구에 낼 차례예요.', 'Now it’s time to submit through the official channel.'],
   doneNext: ['다른 기회도 하나 더 준비해 볼까요?', 'Prepare for one more opportunity?'],
-  nT1: ['어디서부터 시작할까요?', 'Where would you like to start?'], nT2: ['하나를 고르면 맞는 예시가 열려요.', 'Pick one to open matching examples.'],
+  nT1: ['어디서부터 시작할까요?', 'Where would you like to start?'], nT2: ['하나를 고르면 그 준비에 맞는 화면이 열려요.', 'Pick one to open the screen for that goal.'],
   stampsLabel: ['준비의 세 칸', 'Three steps'], sDone: ['마침', 'Done'], sNow: ['지금', 'Now'], sNext: ['다음', 'Next'],
   j1: ['기회 찾기', 'Find opportunities'], j2: ['자료 준비', 'Prepare materials'], j3: ['직접 확인', 'Check it yourself'],
   n1: ['실제 정보와 연습용 예시를 구분해 둘러봐요.', 'Browse real information and practice examples, clearly labeled.'],
@@ -67,6 +70,7 @@ const DICT = {
   tools: ['SYNK의 다른 체험', 'Other SYNK experiences'], official: ['공식 안내', 'Official links'], officialBadge: ['공식', 'Official'], demo: ['예시', 'Example'],
   checked: ['확인일', 'Checked'], openNew: ['새 탭에서 열기', 'opens in new tab'],
   exploreTitle: ['기회 둘러보기', 'Explore opportunities'], exploreT2: ['공고와 연습 예시를 구분해서 봐요.', 'Real postings and practice examples, kept apart.'],
+  exploreT2Study: ['대학이 공개한 요강으로 과정을 비교해요.', 'Compare programs using the guides universities publish.'],
   all: ['전체', 'All'], filter: ['목표로 거르기', 'Filter by goal'], practice: ['연습 예시', 'Practice examples'],
   details: ['자세히', 'Details'], compareAdd: ['비교에 담기', 'Add to compare'], compareOn: ['비교 중', 'Comparing'], compareTitle: ['비교', 'Comparison'],
   compareMax: ['최대 3개까지 비교할 수 있어요.', 'You can compare up to 3.'], clearCompare: ['비교 비우기', 'Clear comparison'],
@@ -470,10 +474,19 @@ ${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}<div class="home
   const nt = getNextTask(state);
   const task = nt && nt.goal === g.id && !nt.confirmedAt ? nt : null;
   const allDone = !task && mine.length > 0 && mine.every((x) => x.confirmedAt);
-  const st = task ? ['done', 'now', 'next'] : allDone ? ['done', 'done', 'done'] : ['now', 'next', 'next'];
-  const [h1a, h1b] = task ? [t('hDraft1'), t('hDraft2')] : allDone ? [t('hDone1'), t('hDone2')] : [t('hNone1'), t('hNone2')];
+  // 유학은 실제 대학이 대학 탭에 있어서, 첫 걸음과 아래 묶음이 연습 예시 대신 대학으로 잇는다(대조표 다.1, 12-05).
+  // 연습 예시로 만드는 준비가 없으니, 제목과 도장 세 칸은 고른 과정과 「원서를 냈어요」 표시를 따르고 다음 한 걸음은 내 길 카드다.
+  // 그 판단은 바로 아래 내 길 카드와 같은 잣대(카드가 가리키는 차수에 냈다고 표시했는가)로 한다. 내 길에서 다른 차수를 고르면 둘이 함께 바뀐다.
+  const studyReal = g.id === 'study' && STUDY_ON;
+  const stage = studyReal ? pathCardStage(pathView()) : null;
+  const picked = stage !== null, sent = stage === 'applied';
+  const st = picked ? (sent ? ['done', 'done', 'now'] : ['done', 'now', 'next']) : task ? ['done', 'now', 'next'] : allDone ? ['done', 'done', 'done'] : ['now', 'next', 'next'];
+  const [h1a, h1b] = picked ? (sent ? [t('hSent1'), t('hSent2')] : [t('hPick1'), t('hPick2')])
+    : task ? [t('hDraft1'), t('hDraft2')] : allDone ? [t('hDone1'), t('hDone2')] : [t('hNone1'), t(studyReal ? 'hNone2Study' : 'hNone2')];
   let card;
-  if (task) {
+  if (picked) {
+    card = pathHtml();
+  } else if (task) {
     const so = oppById(task.sourceId);
     card = `<section class="resume" aria-label="${t('resume')}"><div><span class="resume-k">${t('resume')}</span><span class="resume-t">${so ? `${demoBadge(so)}${esc(pick(so.title))}` : t('missing')}</span><span class="resume-s"><i aria-hidden="true"></i>${t('resumeS')}</span></div><button type="button" class="btn" data-action="openTask" data-id="${esc(task.id)}">${t('resume')} ${ICON.arrow}</button></section>`;
   } else if (allDone) {
@@ -485,8 +498,8 @@ ${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}<div class="home
   const off = g.id === 'job' && jobsFeed.snapshot().status === 'disabled' ? `<p class="off"><i aria-hidden="true"></i>${t('jobsOff')}</p>` : '';
   return `<main class="home" id="main"><aside class="stage home-stage" aria-label="${t('myCard')}"><div class="rod" aria-hidden="true"></div>${hang(g.id, { kicker: t('myCard'), mode: 'next' })}<div class="home-cap"><span></span><button type="button" class="link" data-action="changeGoal">${t('changeCard')}</button></div></aside>
 <div class="home-main">${notices()}<p class="eyebrow">${t('today')}</p><h1 class="title page-title" tabindex="-1"><span>${h1a}</span> <span class="title-2">${h1b}</span></h1>
-${stamps(st, g.steps.map(pick))}${card}${g.id === 'student' || g.id === 'job' ? ladderCtl.cardHtml() : ''}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${g.id === 'student' ? settleCtl.cardHtml() + arrivalCtl.cardHtml() + careCtl.cardHtml() : ''}${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}
-<div class="home-grid">${sec(t('homeOpps'), t('demoSub'), `<ul class="rows">${opps.map(oppRow).join('')}</ul>`)}${sec(t('official'), t('offSub'), officialList(g.id) + off)}</div></div></main>`;
+${stamps(st, g.steps.map(pick))}${card}${g.id === 'student' || g.id === 'job' ? ladderCtl.cardHtml() : ''}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${g.id === 'student' ? settleCtl.cardHtml() + arrivalCtl.cardHtml() + careCtl.cardHtml() : ''}${picked ? '' : pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}
+<div class="home-grid${studyReal ? ' is-one' : ''}">${studyReal ? '' : sec(t('homeOpps'), t('demoSub'), `<ul class="rows">${opps.map(oppRow).join('')}</ul>`)}${sec(t('official'), t('offSub'), officialList(g.id) + off)}</div></div></main>`;
 }
 
 function officialList(goal) {
@@ -503,11 +516,15 @@ const toolRows = () => `<ul class="rows">${EXISTING_TOOLS.map((x) => `<li><a cla
 function explore() {
   const f = S.filter;
   const filt = ['all', ...GOALS.map((g) => g.id)].map((id) => `<button type="button" class="chip" aria-pressed="${f === id}" data-action="filter" data-id="${id}">${id === 'all' ? t('all') : esc(pick(goalById(id).description))}</button>`).join('');
-  const list = OPPORTUNITIES.filter((o) => f === 'all' || o.goal === f);
+  // 실제 대학 과정이 있으면 유학 연습 예시(예시대학 A · B)는 싣지 않고, 학교 · 유학 거르기에서는 대학 탭으로 잇는다.
+  const list = OPPORTUNITIES.filter((o) => (f === 'all' || o.goal === f) && !(STUDY_ON && o.goal === 'study'));
   const full = S.compare.length >= 3;
-  let h = head(t('exploreTitle'), t('explore'), '', t('exploreT2')) + ladderCtl.cardHtml();
+  // 학교 · 유학 거르기에는 공고도 연습 예시도 없고 대학 입구만 남아, 머리글도 대학으로 잇는다.
+  let h = head(t('exploreTitle'), t('explore'), '', t(STUDY_ON && f === 'study' ? 'exploreT2Study' : 'exploreT2')) + ladderCtl.cardHtml();
   h += `<div role="group" aria-label="${t('filter')}" class="chips filters">${filt}</div>`;
   if (['all', 'job', 'student'].includes(f)) h += jobsHtml(jobsFeed.snapshot());
+  if (STUDY_ON && ['all', 'study'].includes(f)) h += renderStudyEntry(studyView());
+  if (!list.length) return h + sec(t('official'), t('offSub'), officialList(f));
   h += `<details class="practice"${S.practiceOpen ? ' open' : ''}><summary><span>${t('practice')}</span><small>${t('demoSub')}</small></summary><p class="meta">${t('demoNote')}</p>`;
   h += `<ul class="rows opp-rows">${list.map((o) => {
     const on = S.compare.includes(o.id);
@@ -1281,7 +1298,11 @@ const ACT = {
     if (!commit(updateProfile(state, { ...S.draft, onboarded: true }))) { render(false); return; }
     S.step = 1; S.filter = state.primaryGoal || 'all'; S.help = state.primaryGoal || 'study'; go('today');
   },
-  exploreGoal(el) { S.filter = el.dataset.id; S.practiceOpen = true; go('explore'); },
+  exploreGoal(el) {
+    // 유학의 실제 과정은 대학 탭에 있다. 찾기의 연습 예시로 보내지 않는다(대조표 다.1).
+    if (el.dataset.id === 'study' && STUDY_ON) { go('univ'); return; }
+    S.filter = el.dataset.id; S.practiceOpen = true; go('explore');
+  },
   filter(el) { S.filter = el.dataset.id; render(false); root.querySelector(`[data-action="filter"][data-id="${el.dataset.id}"]`)?.focus(); },
   compare(el) {
     const id = el.dataset.id, i = S.compare.indexOf(id);

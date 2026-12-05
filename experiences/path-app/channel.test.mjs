@@ -69,8 +69,8 @@ test('대학 소식: 실제 과정마다 한 편, 날은 접수 차수와 같고
   assert.deepEqual(jjDates.filter((d) => d.docsDue).map((d) => d.id), ['univ-jj-ug-2026-12-01-docs', 'univ-jj-ug-2027-01-04-docs']);
   assert.ok(jjDates.every((d, i) => i === 0 || jjDates[i - 1].start <= d.start), '날짜순');
   assert.match(jjDates.find((d) => d.docsDue).label.ko, /2차 원서를 낸 사람만, 대학 도착 기준/);
-  // 원서가 끝난 차수의 서류 기한은 채널 맨 위 글을 고르지 않는다(12-13: 전주대 서류 도착 12-18보다 원광대 어학 접수 마감 12-24).
-  assert.equal(featuredPost(ALL.filter((p) => p.channel === 'univ'), new Date('2026-12-13T12:00:00+09:00')).id, 'univ-wku-lang');
+  // 원서가 끝난 차수의 서류 기한은 채널 맨 위 글을 고르지 않는다(12-13: 전주대 서류 도착 12-18보다 전북대 어학당 2차 마감 12-25).
+  assert.equal(featuredPost(ALL.filter((p) => p.channel === 'univ'), new Date('2026-12-13T12:00:00+09:00')).id, 'univ-jbnu-lang');
 });
 
 test('날 상태: 접수 기간은 시작 전 · 접수 중 · 지남, 하루짜리는 남은 날, 한국 날짜로 센다', () => {
@@ -219,7 +219,7 @@ test('「내게 해당되나요?」: 판정 말 대신 기준과 내 값, 지방
   assert.match(g, /내 값: 평균 78%/);
   const t = forYouLines(ALL.find((p) => p.id === 'topik-mn-2026-results'), view(createProfile())).map((l) => l.text).join(' / ');
   assert.match(t, /마감 전에 성적이 나오는 곳이에요\. \/ 전북대학교 한국어학당 1차\(12월 11일 마감\): PBT 제108회 \/ /);
-  assert.match(t, /원광대학교 한국문화교육센터\(12월 24일 마감\): PBT 제108회, IBT 제16회, PBT 제109회 \/ 전북대학교 한국어학당 2차\(12월 25일 마감\)/);
+  assert.match(t, /전북대학교 한국어학당 2차\(12월 25일 마감\): PBT 제108회, IBT 제16회, PBT 제109회 \/ 원광대학교 한국문화교육센터\(12월 28일 마감\)/);
   assert.match(t, /전주대학교 학부 3차\(2027년 1월 13일 마감\): PBT 제108회, IBT 제16회, PBT 제109회 \/ 성적표를/);
   assert.match(t, /성적표를 언제까지 내야 하는지는 과정마다 달라요/);
   const prog = forYouLines(ALL.find((p) => p.id === 'univ-wku-ug'), view(setField(createProfile(), 'topik', 3))).map((l) => l.text).join(' / ');

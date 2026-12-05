@@ -148,7 +148,7 @@ test('원 자료의 숫자가 lines에 그대로 있다', () => {
   const wku = allText(byId.get('prog-wku-ug-apply'), 'ko');
   assert.ok(wku.includes('2차에 원서를 낸 뒤: 면접 2027-01-08, 합격 발표 2027-01-15, 등록금 2027-01-25부터 2027-01-27까지, 표준입학허가서 2027-01-29.'));
   assert.ok(wku.includes('수업 시작: 2027-03-02.') && wku.includes('등록금: 이 기간에 내지 않으면 합격이 취소돼요.'));
-  assert.ok(allText(byId.get('prog-wku-lang-apply'), 'ko').includes('\n원서를 낸 뒤: 면접 2026-12-28부터 2026-12-31까지, 합격 발표 2027-01-04'), '차수가 하나면 차수를 말하지 않는다');
+  assert.ok(allText(byId.get('prog-wku-lang-apply'), 'ko').includes('\n원서를 낸 뒤: 면접 2026-12-30부터 2026-12-31까지, 합격 발표 2027-01-05'), '차수가 하나면 차수를 말하지 않는다');
   assert.ok(allText(byId.get('prog-jbnu-ug-apply'), 'en').includes('After applying in round 2: interview 2026-12-17 to 2026-12-18, results 2027-01-06.'), '요강에 날짜가 없는 등록금은 빼고 글로만 알린다');
 });
 

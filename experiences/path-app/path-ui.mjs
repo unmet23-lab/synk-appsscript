@@ -225,6 +225,13 @@ export function renderPathCard(view) {
   return `<section class="sx sx-today" aria-labelledby="sx-path-h"><h2 class="sx-h" id="sx-path-h">${T.L('내 길', 'My path')}</h2><button type="button" class="sx-pathcard" data-action="nav" data-page="${applied ? 'prepare' : 'path'}"><span class="sx-pathcard-main"><small>${T.L('준비 중인 과정', 'Preparing for')}</small><b>${esc(T.pick(t.program.name))}${t.program.level !== 'language' ? T.L(' 학부', ' undergraduate') : ''}</b>${progress}<small>${esc(next)}</small></span><span class="sx-go" aria-hidden="true">${GO}</span></button></section>`;
 }
 
+/** 오늘 화면의 제목과 도장 세 칸이 내 길 카드와 같은 잣대를 쓰게 한다. 카드가 없으면 null, 카드가 「원서를 냈어요」를 보이면 'applied', 아니면 'picked'. */
+export function pathCardStage(view) {
+  const T = ctx(view), t = pathTarget(view, T);
+  if (!t) return null;
+  return planSummary(t, T).applied ? 'applied' : 'picked';
+}
+
 /** 대학 자세히의 「이 과정으로 준비하기」 상자. 서류 자료가 없는 과정이면 빈 글. */
 export function renderPathPick(view, program) {
   const T = ctx(view);
