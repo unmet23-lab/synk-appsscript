@@ -10,6 +10,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+mod studio;
+pub use studio::trim_sub_period;
+
 pub const BG: Rgb = hex(0x0E1117);
 pub const CARD: Rgb = hex(0x161B22);
 pub const BORDER: Rgb = hex(0x262D3A);
@@ -121,6 +124,8 @@ pub struct Renderer {
     timer_w: f32,
     /// 타이머 글리프의 가장 작은 xmin(0 이하).
     timer_min_xmin: i32,
+    /// `studio3d` 실사 스튜디오(없으면 classic 경로 그대로).
+    studio: Option<studio::Studio>,
 }
 
 fn fmt_time(sec: u64) -> String {
@@ -158,8 +163,20 @@ impl Renderer {
         }
         let images = ImageCache::default();
         let total_sec = (plan.total_frames as f64 / 30.0).round() as u64;
+        let studio = match &plan.studio {
+            Some(cfg) => Some(studio::Studio::load(cfg, w, h)?),
+            None => None,
+        };
+        let mut geo = Geo::new(plan.mode);
+        if studio.is_some() {
+            // 미니멀 방송 바: 얇은 진행 트랙과 작은 우상단 타이머.
+            geo.progress = Rect::new(64, 74, 1792, 2);
+            geo.timer_right = 1856;
+            geo.timer_y = 32;
+            geo.timer_px = 20.0;
+        }
         let mut r = Renderer {
-            geo: Geo::new(plan.mode),
+            geo,
             plan,
             fonts,
             wave,
@@ -175,6 +192,7 @@ impl Renderer {
             timer_total: fmt_time(total_sec),
             timer_w: 0.0,
             timer_min_xmin: 0,
+            studio,
         };
         // 비례 글꼴이 와도 타이머가 잘리지 않게, 가장 넓은 숫자로 채운 경과 시간 기준의 최대 폭을 쓴다.
         let px = r.geo.timer_px;
@@ -194,14 +212,27 @@ impl Renderer {
     }
 
     fn box_rects(&self, cue: &PlannedCue) -> Vec<Rect> {
+        if let Some(s) = &self.studio {
+            return s.box_rects(cue.layout);
+        }
         match cue.layout {
             Layout::SingleCard => vec![self.geo.single_box],
             Layout::SplitVs => self.geo.split_boxes.to_vec(),
         }
     }
 
-    /// 열린 B-roll 디코더를 모두 닫고, 그 전에 디코더가 낸 오류(비정상 종료 · stderr)를 전파한다.
+    /// 열린 B-roll · 돌리 디코더를 모두 닫고, 그 전에 디코더가 낸 오류(비정상 종료 · stderr)를 전파한다.
     pub fn finish(&mut self) -> Result<(), String> {
+        let clips = self.finish_clips();
+        let dolly = match self.studio.as_mut().and_then(|s| s.dolly.as_mut()) {
+            Some(d) => d.close(),
+            None => Ok(()),
+        };
+        clips.and(dolly)
+    }
+
+    /// B-roll 디코더만 닫는다(큐 전환 때. 돌리 디코더는 건드리지 않는다).
+    fn finish_clips(&mut self) -> Result<(), String> {
         let mut first: Option<String> = None;
         if let Some(active) = self.clips.take() {
             for (_, mut c) in active.clips {
@@ -214,7 +245,7 @@ impl Renderer {
     }
 
     fn switch_clips(&mut self, cue: i32) -> Result<(), String> {
-        self.finish()?; // 이전 큐의 디코더를 닫으며 오류를 확인한다
+        self.finish_clips()?; // 이전 큐의 디코더를 닫으며 오류를 확인한다
         // 이전 큐의 정지 이미지를 해제하고 새 큐가 쓰는 것만 남긴다.
         let keep: Vec<PathBuf> = if cue >= 0 {
             self.plan.cues[cue as usize].assets.iter().filter(|a| a.kind == AssetKind::Image).map(|a| a.path.clone()).collect()
@@ -227,11 +258,12 @@ impl Renderer {
         }
         let c = &self.plan.cues[cue as usize];
         let rects = self.box_rects(c);
+        let (pad_hex, pad_byte) = if self.studio.is_some() { (studio::OLED_BG_HEX, studio::OLED_BG[0]) } else { (BOX_BG_HEX, BOX_BG[0]) };
         let mut clips = Vec::new();
         for (a, r) in c.assets.iter().zip(rects) {
             if a.kind == AssetKind::Video {
-                let dec = VideoDecoder::open(&a.path, r.w as usize, r.h as usize, BOX_BG_HEX)?;
-                clips.push((r, PolicyClip::new(dec, a.policy, (r.w * r.h * 3) as usize, BOX_BG[0])));
+                let dec = VideoDecoder::open(&a.path, r.w as usize, r.h as usize, pad_hex)?;
+                clips.push((r, PolicyClip::new(dec, a.policy, (r.w * r.h * 3) as usize, pad_byte)));
             }
         }
         self.clips = Some(ActiveClips { cue, clips });
@@ -240,6 +272,9 @@ impl Renderer {
 
     /// 프레임 상태를 확인하고 필요하면 베이스를 다시 만든다. (베이스 키, 화자, 큐)
     fn prepare(&mut self, f: u64, want_yuv: bool) -> Result<(u8, Speaker, i32), String> {
+        if self.studio.is_some() {
+            self.studio_release_dolly(f)?;
+        }
         let fi = (f as usize).min(self.plan.timeline.chapter.len().saturating_sub(1));
         let tl = &self.plan.timeline;
         let (ch, sp, cue, sub) = (tl.chapter[fi], tl.speaker[fi], tl.cue[fi], tl.sub[fi]);
@@ -269,6 +304,9 @@ impl Renderer {
     /// RGB24 프레임 합성: 베이스 memcpy + 동적 요소.
     pub fn render_frame(&mut self, f: u64, out: &mut [u8]) -> Result<(), String> {
         let (key, sp, cue) = self.prepare(f, false)?;
+        if self.studio_in_dolly(f) {
+            return self.compose_dolly(f, key, out);
+        }
         out.copy_from_slice(&self.bases[&key]);
         let mut c = Canvas::new(self.w, self.h, out);
         self.draw_dynamic(&mut c, f, sp, cue)
@@ -277,12 +315,14 @@ impl Renderer {
     /// yuv420p용 작업: RGB 프레임을 완성하고, 변환 단계가 쓸 베이스(RGB · YUV)와 바뀔 수 있는 영역을 돌려준다.
     pub fn render_frame_job(&mut self, f: u64, rgb: &mut [u8]) -> Result<YuvJobParts, String> {
         let (key, sp, cue) = self.prepare(f, true)?;
-        rgb.copy_from_slice(&self.bases[&key]);
-        {
+        if self.studio_in_dolly(f) {
+            self.compose_dolly(f, key, rgb)?;
+        } else {
+            rgb.copy_from_slice(&self.bases[&key]);
             let mut c = Canvas::new(self.w, self.h, rgb);
             self.draw_dynamic(&mut c, f, sp, cue)?;
         }
-        Ok(YuvJobParts { base_rgb: self.bases[&key].clone(), base_yuv: self.bases_yuv[&key].clone(), regions: self.dirty_regions(cue) })
+        Ok(YuvJobParts { base_rgb: self.bases[&key].clone(), base_yuv: self.bases_yuv[&key].clone(), regions: self.dirty_regions_at(f, cue) })
     }
 
     /// 변환 단계: YUV 베이스를 복사하고, 바뀔 수 있는 영역 안에서 베이스와 실제로 달라진 블록만 다시 변환한다.
@@ -303,17 +343,26 @@ impl Renderer {
         self.geo.timer_right - self.timer_w.ceil() as i32
     }
 
-    /// draw_dynamic이 손대는 모든 영역(겹치지 않게 정리하지 않아도 결과는 같다).
-    pub fn dirty_regions(&self, cue: i32) -> Vec<Region> {
+    /// 타이머: 시작점에서 가장 왼쪽 잉크(음수 xmin)와 여백만큼 더 왼쪽부터 화면 오른쪽 끝까지.
+    fn timer_rect(&self) -> Rect {
         let g = &self.geo;
-        let mut rects = vec![
-            Rect::new(g.progress.x - 2, g.progress.y - 2, g.progress.w + 4, g.progress.h + 4),
-            // 타이머: 시작점에서 가장 왼쪽 잉크(음수 xmin)와 여백만큼 더 왼쪽부터 화면 오른쪽 끝까지.
-            {
-                let x0 = self.timer_x() + self.timer_min_xmin - 8 - 16;
-                Rect::new(x0, g.timer_y - 12, self.w as i32 - x0, (g.timer_px * 2.2) as i32)
-            },
-        ];
+        let x0 = self.timer_x() + self.timer_min_xmin - 8 - 16;
+        Rect::new(x0, g.timer_y - 12, self.w as i32 - x0, (g.timer_px * 2.2) as i32)
+    }
+
+    /// draw_dynamic이 손대는 모든 영역(돌리 구간 뒤 기준).
+    pub fn dirty_regions(&self, cue: i32) -> Vec<Region> {
+        self.dirty_regions_at(u64::MAX, cue)
+    }
+
+    /// 프레임 f에서 바뀔 수 있는 모든 영역(겹치지 않게 정리하지 않아도 결과는 같다).
+    /// 스튜디오 돌리 구간은 전체 화면, 그 뒤는 진행선 · 타이머 · LED · (B-roll 때) OLED.
+    pub fn dirty_regions_at(&self, f: u64, cue: i32) -> Vec<Region> {
+        if self.studio.is_some() {
+            return self.studio_regions(f, cue);
+        }
+        let g = &self.geo;
+        let mut rects = vec![Rect::new(g.progress.x - 2, g.progress.y - 2, g.progress.w + 4, g.progress.h + 4), self.timer_rect()];
         if cue >= 0 {
             rects.push(g.broll_card);
             rects.push(g.strip_card);
@@ -326,6 +375,9 @@ impl Renderer {
     // ---------- 프레임마다 ----------
 
     fn draw_dynamic(&mut self, c: &mut Canvas, f: u64, sp: Speaker, cue: i32) -> Result<(), String> {
+        if self.studio.is_some() {
+            return self.draw_dynamic_studio(c, f, sp, cue);
+        }
         let g = &self.geo;
         let total = self.plan.total_frames.max(1);
         // 진행률
@@ -439,6 +491,9 @@ impl Renderer {
     // ---------- 상태가 바뀔 때만 ----------
 
     fn build_base(&mut self, ch: usize, sp: Speaker, cue: i32, sub: i32) -> Result<Vec<u8>, String> {
+        if self.studio.is_some() {
+            return self.build_base_studio(ch, sp, cue, sub);
+        }
         let mut buf = vec![0u8; self.frame_bytes()];
         let mut c = Canvas::new(self.w, self.h, &mut buf);
         c.fill(BG);

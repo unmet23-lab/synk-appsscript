@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { SAMPLE_RATE, cutWav, relPosix, writeJsonAtomic, writeFileAtomic, renameWithRetry, withFileLockSync } from './공용.mjs';
+import { SAMPLE_RATE, cutWav, relPosix, writeJsonAtomic, writeFileAtomic, renameWithRetry, withFileLockSync, srtTime, chapterSeconds } from './공용.mjs';
 import { buildCueSheet } from './자료큐시트.mjs';
 
 const require = createRequire(import.meta.url);
@@ -37,8 +37,21 @@ const renderSegments = (segs, offset = 0, end = Infinity) => segs
 /** 챕터 제목과 화면 글(안건 · 두 입장). 빈 칸은 적지 않는다. */
 const chapterLabels = (corner, meta = {}) => ({ title: meta.title || corner.title, ...Object.fromEntries(['subtitle', 'sideALabel', 'sideBLabel'].filter((k) => meta[k]).map((k) => [k, meta[k]])) });
 
-/** 16:9 본편: 소프트섭 전용이라 hardsubs는 언제나 빈 배열. */
-export function buildRenderManifest16x9({ episodeDir, manifestDir = episodeDir, chapters, cornerMeta = {}, speakerSegments = [], cueSheet = { cues: [] }, title = BRAND_LABEL, outputPath = 'render/episode_16x9.mp4', fonts }) {
+/** 실사 스튜디오 OLED의 요점(최대 3줄)과 출처 한 줄. 빈 칸은 적지 않는다. */
+const chapterExtras = (meta = {}) => {
+  const keyPoints = (Array.isArray(meta.keyPoints) ? meta.keyPoints : []).map((x) => String(x ?? '').trim()).filter(Boolean).slice(0, 3);
+  const sourceNote = typeof meta.sourceNote === 'string' ? meta.sourceNote.trim() : '';
+  return { ...(keyPoints.length ? { keyPoints } : {}), ...(sourceNote ? { sourceNote } : {}) };
+};
+const renderHardsubs = (subs) => (subs || [])
+  .map((h) => ({ startSec: Number(h.startSec), endSec: Number(h.endSec), text: String(h.text ?? ''), speaker: speakerOf(h.speaker) }))
+  .filter((h) => h.endSec > h.startSec && h.text.trim());
+
+/**
+ * 16:9 본편. 기본은 소프트섭 전용이라 hardsubs가 빈 배열이고, studio(실사 스튜디오)에서 hardsubs16x9: true를 밝혔을 때만 46px 시네마 자막을 싣는다.
+ * studio가 없으면 예전 평면 화면(classic) 명세와 칸 하나 다르지 않다.
+ */
+export function buildRenderManifest16x9({ episodeDir, manifestDir = episodeDir, chapters, cornerMeta = {}, speakerSegments = [], cueSheet = { cues: [] }, title = BRAND_LABEL, outputPath = 'render/episode_16x9.mp4', fonts, studio = null, hardsubs = [] }) {
   return {
     mode: '16x9',
     audioWavPath: relPosix(manifestDir, path.join(episodeDir, 'episode_full.wav')),
@@ -46,10 +59,12 @@ export function buildRenderManifest16x9({ episodeDir, manifestDir = episodeDir, 
     chapters: chapters.corners.map((c) => ({
       cornerIndex: c.index, ...chapterLabels(c, cornerMeta[c.index]),
       audioStartSec: c.audioStartSec, jingleStartSec: c.jingleStartSec,
+      ...chapterExtras(cornerMeta[c.index]),
     })),
     speakerSegments: renderSegments(speakerSegments),
     cueSheet: cueSheet.cues.map(renderCue(manifestDir, episodeDir)),
-    hardsubs: [],
+    ...(studio ? { studio } : {}),
+    hardsubs: studio?.hardsubs16x9 === true ? renderHardsubs(hardsubs) : [],
   };
 }
 
@@ -88,12 +103,43 @@ export function buildShortsManifest({ episodeDir, highlight, sentences, cuesKo, 
   return { manifest, cueSheet: rebased, publishBlockedReason: rebased.publishBlockedReason, audioPath: wav };
 }
 
+const isRemotePath = (p) => {
+  const t = String(p).trim();
+  const i = t.indexOf(':');
+  if (i >= 2 && /^[a-z0-9+.-]+$/i.test(t.slice(0, i))) return true; // 드라이브 글자(C:)는 한 글자라 여기 걸리지 않는다
+  return /^[\\/]{2}/.test(t) && !/^\\\\\?\\[a-z]:[\\/]/i.test(t);  // UNC(//host · \\host). \\?\C:\ 같은 로컬 디스크는 허용
+};
+const isRect = (r) => Array.isArray(r) && r.length === 4 && r.every((n) => Number.isInteger(n));
+export const STUDIO_PATH_KEYS = ['plateLeft', 'plateRight', 'plateShared', 'ledLeft', 'ledRight', 'dollyVideo', 'dollyRects'];
+/** studio 칸 검사(manifest.rs plan_studio와 같은 까닭). 경로가 실제로 있는지는 렌더러가 본다. */
+function studioErrors(s, mode) {
+  const errors = [];
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return ['studio 꼴'];
+  if (mode !== '16x9') errors.push(`studio는 16x9 전용(받음 ${mode})`);
+  if (s.theme !== 'studio3d') errors.push(`studio.theme: ${s.theme}`);
+  if (!isRect(s.oledRect)) errors.push('studio.oledRect: 정수 4개 필요');
+  for (const k of ['plateLeft', 'plateRight', 'plateShared']) if (typeof s[k] !== 'string' || !s[k].trim()) errors.push(`studio.${k} 없음`);
+  for (const k of STUDIO_PATH_KEYS) {
+    if (s[k] === undefined || s[k] === null) continue;
+    if (typeof s[k] !== 'string' || !s[k].trim()) errors.push(`studio.${k} 꼴`);
+    else if (isRemotePath(s[k])) errors.push(`studio.${k}: 원격 경로 ${s[k]}`);
+  }
+  for (const k of ['ledLeft', 'ledRight']) {
+    if ((s[k] == null) !== (s[`${k}Rect`] == null)) errors.push(`studio.${k}와 ${k}Rect는 함께 주어야 함`);
+    else if (s[`${k}Rect`] != null && !isRect(s[`${k}Rect`])) errors.push(`studio.${k}Rect: 정수 4개 필요`);
+  }
+  if ((s.dollyVideo == null) !== (s.dollyRects == null)) errors.push('studio.dollyVideo와 dollyRects는 함께 주어야 함');
+  if ('hardsubs16x9' in s && typeof s.hardsubs16x9 !== 'boolean') errors.push('studio.hardsubs16x9 꼴');
+  return errors;
+}
+
 /** manifest.rs가 받는 꼴인지 미리 검사한다(렌더 전에 같은 까닭으로 막는다). */
 export function validateRenderManifest(m) {
   const errors = [];
   if (!MODES.includes(m.mode)) errors.push(`mode: ${m.mode}`);
   if (typeof m.audioWavPath !== 'string' || !m.audioWavPath) errors.push('audioWavPath 없음');
-  if (m.mode === '16x9' && (m.hardsubs || []).length) errors.push('16x9 본편 hardsubs는 비어 있어야 함');
+  if (m.mode === '16x9' && m.studio?.hardsubs16x9 !== true && (m.hardsubs || []).length) errors.push('16x9 본편 hardsubs는 비어 있어야 함');
+  if (m.studio !== undefined && m.studio !== null) errors.push(...studioErrors(m.studio, m.mode));
   if (!Array.isArray(m.hardsubs)) errors.push('hardsubs 배열 없음');
   for (const c of m.chapters || []) if (typeof c.title !== 'string' || !Number.isFinite(c.audioStartSec)) errors.push(`챕터 ${c.cornerIndex} 꼴`);
   for (const s of m.speakerSegments || []) if (!SPEAKERS.includes(s.speaker) || !(s.endSec >= s.startSec)) errors.push(`화자 구간 ${JSON.stringify(s)}`);
@@ -205,3 +251,50 @@ export function buildPublishBundle({ outRoot, packageId = '01-synkbrief-youtube'
 }
 
 export const composeDescription = (intro, chaptersText) => `${String(intro || '').trim()}\n\n${chaptersText.trim()}\n`;
+
+// ── 인트로 오프셋 시프트 ──────────────────────────────────────────────
+const SRT_TIME_LINE = /^(\s*)(\d{2,}):(\d{2}):(\d{2}),(\d{3})(\s*-->\s*)(\d{2,}):(\d{2}):(\d{2}),(\d{3})/;
+/** SRT의 모든 시각 줄에 offsetMs를 더한다(분 · 시 올림 포함). 0이면 원문 그대로. */
+export function shiftSrt(srtBody, offsetMs) {
+  const off = Math.round(Number(offsetMs) || 0);
+  if (!off) return srtBody;
+  const ms = (h, m, s, r) => ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1000 + Number(r);
+  return String(srtBody).split(/(\r?\n)/).map((line) => {
+    const m = SRT_TIME_LINE.exec(line);
+    if (!m) return line;
+    return `${m[1]}${srtTime(ms(m[2], m[3], m[4], m[5]) + off)}${m[6]}${srtTime(ms(m[7], m[8], m[9], m[10]) + off)}${line.slice(m[0].length)}`;
+  }).join('');
+}
+
+// sns-publisher.js의 CHAPTER_LINE과 같은 꼴(줄 머리의 [H:]MM:SS 뒤 빈칸과 글).
+const CHAPTER_ROW = /^(\s*)((?:\d{1,2}:)?\d{1,2}:\d{2})(\s+)(\S.*)$/;
+const MIN_CHAPTER_GAP_SEC = 10; // 유튜브 챕터 최소 길이
+const chapterStamp = (sec) => {
+  const t = Math.max(0, Math.round(sec));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+};
+/**
+ * 설명 속 유튜브 챕터 시각을 offsetSec만큼 밀고(반올림), 맨 앞에 00:00 인트로 챕터를 둔다.
+ * 유튜브는 10초보다 짧은 챕터를 받지 않으므로, 밀린 첫 챕터가 10초 전에 시작하면 인트로 줄을 따로 두지 않고
+ * 첫 챕터를 00:00에 둔 채 「인트로 / 첫 챕터」로 합친다. 이미 인트로 줄이 있으면 원문 그대로다(두 번 불러도 같다).
+ */
+export function shiftChapterDescription(description, offsetSec, { introLabel = 'SYNK 브리핑 인트로' } = {}) {
+  const off = Number(offsetSec);
+  if (!(off > 0) || typeof description !== 'string') return description;
+  const lines = description.split('\n');
+  const rows = lines.map((l, i) => ({ i, m: CHAPTER_ROW.exec(l.replace(/\r$/, '')) })).filter((r) => r.m);
+  if (!rows.length) return description;
+  const first = rows[0].m;
+  if (chapterSeconds(first[2]) === 0 && first[4].startsWith(introLabel)) return description;
+  const out = [...lines];
+  for (const { i, m } of rows) {
+    const cr = lines[i].endsWith('\r') ? '\r' : '';
+    out[i] = `${m[1]}${chapterStamp(chapterSeconds(m[2]) + off)}${m[3]}${m[4]}${cr}`;
+  }
+  const firstShifted = Math.round(chapterSeconds(first[2]) + off);
+  const cr = lines[rows[0].i].endsWith('\r') ? '\r' : '';
+  if (firstShifted >= MIN_CHAPTER_GAP_SEC) out.splice(rows[0].i, 0, `${first[1]}00:00 ${introLabel}${cr}`);
+  else out[rows[0].i] = `${first[1]}00:00${first[3]}${introLabel} / ${first[4]}${cr}`;
+  return out.join('\n');
+}

@@ -14,12 +14,12 @@ node tools/라디오제작/index.mjs 자막 <회차폴더> [--번역파일 en.js
 node tools/라디오제작/index.mjs 발행정보 <회차폴더> [--제목 <글>] [--소개 <글>] [--자동번역 [--번역모델 고품질|빠름]] [--덮어쓰기]
 node tools/라디오제작/index.mjs 자료받기 <회차폴더>
 node tools/라디오제작/index.mjs 큐시트 <회차폴더>
-node tools/라디오제작/index.mjs 매니페스트 <회차폴더>
-node tools/라디오제작/index.mjs 렌더 <회차폴더> [--인코더 auto|nvenc|x264] [--미리보기없음] [--쇼츠제외] [--덮어쓰기] [--바이너리 <경로>] [--시간제한분 <분>]
+node tools/라디오제작/index.mjs 매니페스트 <회차폴더> [--클래식]
+node tools/라디오제작/index.mjs 렌더 <회차폴더> [--인코더 auto|nvenc|x264] [--미리보기없음] [--쇼츠제외] [--덮어쓰기] [--바이너리 <경로>] [--시간제한분 <분>] [--인트로없음] [--장작소리없음]
 node tools/라디오제작/index.mjs 패키지 <회차폴더> [--초안] [--영상 render/episode_16x9.mp4] [--썸네일 thumb.png]
 
 # 위 단계를 차례로 한 번에
-node tools/라디오제작/index.mjs 전체실행 <회차폴더> --카드 <수집 내보내기 파일…> [--수집일 YYYY-MM-DD] [--자동번역] [--인코더 auto|nvenc|x264] [--초안] [--예비추가] [--렌더생략] [--덮어쓰기]
+node tools/라디오제작/index.mjs 전체실행 <회차폴더> --카드 <수집 내보내기 파일…> [--수집일 YYYY-MM-DD] [--자동번역] [--인코더 auto|nvenc|x264] [--초안] [--예비추가] [--렌더생략] [--덮어쓰기] [--클래식] [--인트로없음] [--장작소리없음]
 ```
 
 `전체실행`은 브리프, 노트북, 합본, 자막, 발행정보, 자료받기, 큐시트, 매니페스트, 렌더, 패키지 순서로 돌립니다. 한 단계라도 0이 아닌 코드를 내면 바로 멈추고, 보류(코드 2)면 다음에 할 일을 알려 줍니다. 브리프는 `brief.json`이 없거나 보류 중이거나 `--덮어쓰기`를 줬을 때만 다시 쓰고, 발행정보는 없을 때만 만듭니다. 35분에 못 미치면 `--예비추가`와 `--카드`를 주고 다시 돌리세요. 예비 5부가 더해지면 다음 실행이 5부 브리프까지 씁니다. 렌더 직전에는 패키지가 볼 것(영어 자막, 영어 발행 문구, 발행 차단 사유)을 먼저 확인해, 문제가 있으면 긴 렌더를 시작하지 않습니다. 영상 없이 묶음만 만들려면 `--렌더생략 --초안`을 씁니다. 이미 만든 영상이 있을 때만 `--초안` 없이 쓸 수 있습니다.
@@ -38,6 +38,14 @@ node tools/라디오제작/index.mjs 전체실행 <회차폴더> --카드 <수�
 | 패키지 | `발행/01-synkbrief-youtube/`(`원고.json` · `subtitles-ko.srt` · `subtitles-en.srt` · `video.mp4`) | 소리·브리프·사실 판정·큐시트·영어 자막·렌더 매니페스트가 같은 합본에서 나오지 않았거나 35~60분 판정이 없으면 멈춤, `chapters.json`·`fact_mismatch.json`·`cue_sheet.json`이 없거나 하이라이트가 있는데 `shorts/shorts.json`이 없으면 멈춤, `fact_mismatch`, 미승인 2순위, 영어 자막 점검 필요(`en_subtitle_qa_review_needed`) 중 하나라도 있으면 `--초안`에서만 비공개 초안(공개·예약은 발행기가 막음) |
 
 사람이 채우는 입력 파일은 셋입니다. `발행정보.json`(`{ title, intro, en: { title, intro, chapters } }`), 화면 자료 승인 기록 `자료승인.json`(`{ "<url>": { licenseType, licenseEvidenceUrl, rightsVerified, verifiedDate, approvedBy, sha256 } }`), 우리가 직접 녹화한 화면 목록 `직접녹화.json`(`[{ path, label, keywords }]`)입니다. 영어 자막은 기본으로 자동 번역됩니다(아래 「영어 자막 자동화」). 직접 옮기려면 `자막` 단계가 남긴 `번역할줄.json`을 채워 `--번역파일`로 다시 돌리면 같은 타이밍으로 만들어집니다. 다시 돌려도 이미 채운 번역은 남고 새 줄만 빈칸으로 더해지며, 빈 번역은 받지 않습니다. 브리프를 다시 쓰면 내용이 바뀐 코너만 처음 상태로 돌아갑니다. `--영상`을 생략하면 `render/episode_16x9.mp4`를 쓰고, 그 파일도 없으면 지난 묶음의 영상은 `이전_video.mp4`로 치웁니다.
+
+## 실사 스튜디오 · 회차 인트로 · 장작불
+
+본편의 기본 화면은 실사 3D 스튜디오(`studio3d`)입니다. `매니페스트`가 스튜디오 플레이트를 찾으면(`node tools/라디오제작/스튜디오/경로.mjs`로 확인, 찾는 순서는 `SYNK_RADIO_STUDIO_DIR` → `D:/SYNK_tools/synkbrief-studio` → 저장소 `스튜디오/plates`) `render_manifest.json`에 `studio` 칸과 16:9 시네마 자막(`cues_ko.json`에서), 코너마다 OLED 요점(공식 `keyFacts` 최대 3개)과 출처 한 줄을 싣습니다. 플레이트가 없거나 `--클래식`, `SYNK_RADIO_CLASSIC=1`이면 예전 평면 화면 명세 그대로입니다.
+
+`렌더`는 `studio3d` 명세를 받으면 본편 몸통을 렌더한 뒤 7.2초 회차 인트로(제목은 `발행정보.json`, 부제는 첫 토론 안건)를 굽고, 목소리 아래에 끊김 없는 장작 타는 소리를 깐 마스터를 만들어 6.75초에서 0.45초 디졸브로 잇습니다. 인코더는 몸통이 NVENC로 구워졌거나 `--인코더 nvenc`면 `h264_nvenc`, 아니면 `libx264`이고, 합친 영상은 ffprobe로 영상·음성 길이를 ±50ms 안에서 확인한 뒤에만 `render/episode_16x9.mp4`를 바꿉니다. `--인트로없음`은 인트로를, `--장작소리없음`은 장작불을 뺍니다. `episode_16x9.meta.json`의 `studioTheme`, `introOffsetSec`(6.75 또는 0), `hearthMixed`, `renderOptionsKey`가 렌더 선택을 기억해, 선택이 바뀌면 지난 영상을 건너뛰지 않습니다.
+
+`패키지`는 meta의 `introOffsetSec`가 0보다 크면 발행 묶음에 넣는 한·영 자막과 설명 속 챕터, `durationSec`만 그만큼 밉니다. 회차 폴더의 원본 자막은 그대로 둡니다. 유튜브는 10초보다 짧은 챕터를 받지 않으므로, 밀린 첫 챕터가 10초 전에 시작하면 인트로 줄을 따로 두지 않고 `00:00 SYNK 브리핑 인트로 / 1부 …`처럼 첫 챕터에 합칩니다.
 
 ## 코랩 무료 T4로 받아쓰기
 
@@ -72,7 +80,7 @@ python -X utf8 tools/코랩.py 라디오적용 <회차폴더> <작업번호> --�
 - **형식 판정:** `text/html`이 아니면 매직바이트(MP4·GIF·PNG·JPEG·WebP)로 판정해 선언 `type`과 맞아야 하고, HTML이면 선언 `type`에 맞는 후보만 같은 방어로 받아 검사합니다. 영상은 `ffprobe`로 실제 영상 트랙이 있는지까지 봅니다.
 - **FFmpeg 입력 격리:** 모든 입력 앞에 `-protocol_whitelist file,pipe`를 붙이고(`runFfmpeg`·`runFfprobe`가 실행 직전에 `assertWhitelisted`로 검사, `-i` 없이 부르는 `ffprobe`의 파일 경로도 포함), 원격 주소는 FFmpeg에 넘기지 않습니다.
 - **큐시트:** 모든 외부 자산에 출처 배지를 붙이고, 출처가 없거나 개인 실명인 자산은 쓰지 않습니다. 2순위는 해설 문장이 있는 자리에만 그 해설 길이만큼 놓습니다. 1순위 단일 큐는 15초, 2순위는 단일 10초이고 같은 자산의 누적 노출도 본편·쇼츠 각각 10초로 자릅니다. `split_vs`에 2순위가 끼면 10초 상한과 `shortClipPolicy`(GIF는 `loop`, 나머지는 `hold_last_frame`)를 붙입니다.
-- **렌더 매니페스트:** `tools/synkbrief-radio-render/src/manifest.rs`의 칸 이름 그대로(`mode`, `audioWavPath`, `outputPath`, `chapters`, `speakerSegments`, `cueSheet`, `hardsubs`) 씁니다. 16x9 본편은 `hardsubs: []`, 9x16 쇼츠는 35~55초 하이라이트 구간의 오디오를 PCM 그대로 잘라 한국어 하드섭과 0초 기준 큐를 싣습니다.
+- **렌더 매니페스트:** `tools/synkbrief-radio-render/src/manifest.rs`의 칸 이름 그대로(`mode`, `audioWavPath`, `outputPath`, `chapters`, `speakerSegments`, `cueSheet`, `hardsubs`) 씁니다. 16x9 본편은 `hardsubs: []`(실사 스튜디오가 `studio.hardsubs16x9: true`를 밝혔을 때만 16:9 시네마 자막), 9x16 쇼츠는 35~55초 하이라이트 구간의 오디오를 PCM 그대로 잘라 한국어 하드섭과 0초 기준 큐를 싣습니다.
 - **발행 묶음:** `원고.json`은 `brand: synkbrief`, `platform: YouTube`, `language`·`audioLanguage: ko`, `localizations.en`, `autoDubPolicy`(영어, 첫 5편 수동 검토)를 담고, `tools/sns-발행.js --준비`가 그대로 읽습니다. 다국어 항목은 발행기에서 비공개 선업로드와 처리 완료 확인 뒤에만 공개로 바뀝니다.
 
 ## 처음 실제로 돌릴 때 확인할 것

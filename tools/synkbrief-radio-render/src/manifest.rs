@@ -80,6 +80,12 @@ pub struct Chapter {
     pub audio_start_sec: f64,
     #[serde(default)]
     pub jingle_start_sec: Option<f64>,
+    /// 실사 스튜디오 OLED의 번호형 핵심 요점(최대 3줄만 쓴다).
+    #[serde(default)]
+    pub key_points: Vec<String>,
+    /// OLED 하단의 출처 한 줄(예: "출처: 과학기술정보통신부").
+    #[serde(default)]
+    pub source_note: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -159,6 +165,176 @@ pub struct Manifest {
     /// 미리보기 PNG를 남길 시각(초). 비우면 챕터 시작 · 큐 중간 · 첫 자막을 자동 선택.
     #[serde(default)]
     pub preview_at_sec: Vec<f64>,
+    /// 실사 3D 스튜디오 테마. 없으면 기존 classic 렌더 경로 그대로.
+    #[serde(default)]
+    pub studio: Option<StudioConfig>,
+}
+
+fn default_theme() -> String {
+    "studio3d".into()
+}
+
+/// `studio` 명세(16:9 전용). 모든 파일 경로는 B-roll과 같은 로컬 경로 검사와 출력 충돌 검사를 받는다.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioConfig {
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    pub plate_left: String,
+    pub plate_right: String,
+    pub plate_shared: String,
+    /// [x, y, w, h] (1920×1080 기준)
+    pub oled_rect: [i32; 4],
+    #[serde(default)]
+    pub led_left: Option<String>,
+    #[serde(default)]
+    pub led_left_rect: Option<[i32; 4]>,
+    #[serde(default)]
+    pub led_right: Option<String>,
+    #[serde(default)]
+    pub led_right_rect: Option<[i32; 4]>,
+    #[serde(default)]
+    pub dolly_video: Option<String>,
+    #[serde(default)]
+    pub dolly_rects: Option<String>,
+    #[serde(default, rename = "hardsubs16x9")]
+    pub hardsubs_16x9: bool,
+}
+
+impl StudioConfig {
+    /// 보호 입력 · 계획에서 쓰는 (이름, 원문 경로) 전량.
+    fn paths(&self) -> Vec<(&'static str, &str)> {
+        let mut v = vec![("plateLeft", self.plate_left.as_str()), ("plateRight", self.plate_right.as_str()), ("plateShared", self.plate_shared.as_str())];
+        for (n, p) in [("ledLeft", &self.led_left), ("ledRight", &self.led_right), ("dollyVideo", &self.dolly_video), ("dollyRects", &self.dolly_rects)] {
+            if let Some(p) = p {
+                v.push((n, p.as_str()));
+            }
+        }
+        v
+    }
+}
+
+/// 검증을 마친 스튜디오 계획.
+#[derive(Clone, Debug)]
+pub struct PlannedStudio {
+    pub plate_left: PathBuf,
+    pub plate_right: PathBuf,
+    pub plate_shared: PathBuf,
+    pub oled_rect: [i32; 4],
+    pub led_left: Option<(PathBuf, [i32; 4])>,
+    pub led_right: Option<(PathBuf, [i32; 4])>,
+    pub dolly_video: Option<PathBuf>,
+    pub dolly_rects_path: Option<PathBuf>,
+    /// 돌리 프레임별 OLED 사각형(프레임 수 = 돌리 길이, 전체 프레임 수를 넘지 않게 잘림).
+    pub dolly_rects: Vec<[f64; 4]>,
+    pub hardsubs_16x9: bool,
+}
+
+impl PlannedStudio {
+    pub fn dolly_frames(&self) -> u64 {
+        if self.dolly_video.is_some() {
+            self.dolly_rects.len() as u64
+        } else {
+            0
+        }
+    }
+}
+
+pub const STUDIO_W: i32 = 1920;
+pub const STUDIO_H: i32 = 1080;
+/// 돌리 사각형 JSON 상한(크기 · 프레임 수).
+const DOLLY_RECTS_MAX_BYTES: u64 = 8 << 20;
+const DOLLY_MAX_FRAMES: usize = 60 * 30;
+
+fn check_rect(name: &str, r: [i32; 4], min_w: i32, min_h: i32) -> Result<(), String> {
+    let [x, y, w, h] = r;
+    if w < min_w || h < min_h {
+        return Err(format!("studio.{name}: 크기가 너무 작습니다(최소 {min_w}×{min_h}, 받음 {w}×{h})"));
+    }
+    if x < 0 || y < 0 || x as i64 + w as i64 > STUDIO_W as i64 || y as i64 + h as i64 > STUDIO_H as i64 {
+        return Err(format!("studio.{name}: 1920×1080 화면 밖입니다 {r:?}"));
+    }
+    Ok(())
+}
+
+/// 돌리 OLED 사각형 JSON: `[[x,y,w,h], …]` 또는 `{ "rects": [[x,y,w,h], …] }`.
+pub fn parse_dolly_rects(raw: &str) -> Result<Vec<[f64; 4]>, String> {
+    let v: serde_json::Value = serde_json::from_str(raw.trim_start_matches('\u{feff}')).map_err(|e| format!("studio.dollyRects 해석 실패: {e}"))?;
+    let arr = match &v {
+        serde_json::Value::Array(a) => a,
+        serde_json::Value::Object(o) => o.get("rects").and_then(|r| r.as_array()).ok_or("studio.dollyRects: rects 배열이 없습니다")?,
+        _ => return Err("studio.dollyRects: 배열이 아닙니다".into()),
+    };
+    if arr.is_empty() {
+        return Err("studio.dollyRects: 프레임이 1개 이상이어야 합니다".into());
+    }
+    if arr.len() > DOLLY_MAX_FRAMES {
+        return Err(format!("studio.dollyRects: 프레임이 너무 많습니다({}개, 최대 {DOLLY_MAX_FRAMES})", arr.len()));
+    }
+    let mut out = Vec::with_capacity(arr.len());
+    for (i, r) in arr.iter().enumerate() {
+        let nums: Vec<f64> = r.as_array().map(|a| a.iter().filter_map(|n| n.as_f64()).collect()).unwrap_or_default();
+        if nums.len() != 4 || r.as_array().map(|a| a.len()) != Some(4) || nums.iter().any(|n| !n.is_finite()) {
+            return Err(format!("studio.dollyRects[{i}]: [x, y, w, h] 숫자 4개가 아닙니다"));
+        }
+        let [x, y, w, h] = [nums[0], nums[1], nums[2], nums[3]];
+        if w <= 0.0 || h <= 0.0 || x < 0.0 || y < 0.0 || x + w > STUDIO_W as f64 || y + h > STUDIO_H as f64 {
+            return Err(format!("studio.dollyRects[{i}]: 1920×1080 화면 밖입니다 {nums:?}"));
+        }
+        out.push([x, y, w, h]);
+    }
+    Ok(out)
+}
+
+/// `studio` 검증 → 계획(16:9 전용, 모든 경로 로컬 검사).
+pub fn plan_studio(s: &StudioConfig, mode: Mode, base: &Path, total_frames: u64) -> Result<PlannedStudio, String> {
+    if mode != Mode::Landscape {
+        return Err(format!("studio 테마는 16x9 에서만 쓸 수 있습니다(받음 {})", mode.label()));
+    }
+    if s.theme != "studio3d" {
+        return Err(format!("studio.theme: 알 수 없는 테마입니다(studio3d만 지원, 받음 {:?})", s.theme));
+    }
+    let path = |name: &str, raw: &str| validate_local_path(raw, base).map_err(|e| format!("studio.{name}: {e}"));
+    check_rect("oledRect", s.oled_rect, 200, 120)?;
+    let led = |name: &str, p: &Option<String>, r: Option<[i32; 4]>| -> Result<Option<(PathBuf, [i32; 4])>, String> {
+        match (p, r) {
+            (None, None) => Ok(None),
+            (Some(p), Some(r)) => {
+                check_rect(&format!("{name}Rect"), r, 1, 1)?;
+                Ok(Some((path(name, p)?, r)))
+            }
+            _ => Err(format!("studio.{name} 와 studio.{name}Rect 는 함께 주어야 합니다")),
+        }
+    };
+    let led_left = led("ledLeft", &s.led_left, s.led_left_rect)?;
+    let led_right = led("ledRight", &s.led_right, s.led_right_rect)?;
+    let (dolly_video, dolly_rects_path, mut dolly_rects) = match (&s.dolly_video, &s.dolly_rects) {
+        (None, None) => (None, None, Vec::new()),
+        (Some(v), Some(r)) => {
+            let vp = path("dollyVideo", v)?;
+            let rp = path("dollyRects", r)?;
+            let len = std::fs::metadata(&rp).map_err(|e| format!("studio.dollyRects 읽기 실패: {e}"))?.len();
+            if len > DOLLY_RECTS_MAX_BYTES {
+                return Err(format!("studio.dollyRects: 파일이 너무 큽니다({len}바이트)"));
+            }
+            let raw = std::fs::read_to_string(&rp).map_err(|e| format!("studio.dollyRects 읽기 실패 {}: {e}", rp.display()))?;
+            (Some(vp), Some(rp), parse_dolly_rects(&raw)?)
+        }
+        _ => return Err("studio.dollyVideo 와 studio.dollyRects 는 함께 주어야 합니다".into()),
+    };
+    dolly_rects.truncate(total_frames as usize);
+    Ok(PlannedStudio {
+        plate_left: path("plateLeft", &s.plate_left)?,
+        plate_right: path("plateRight", &s.plate_right)?,
+        plate_shared: path("plateShared", &s.plate_shared)?,
+        oled_rect: s.oled_rect,
+        led_left,
+        led_right,
+        dolly_video,
+        dolly_rects_path,
+        dolly_rects,
+        hardsubs_16x9: s.hardsubs_16x9,
+    })
 }
 
 fn default_brand() -> String {
@@ -216,6 +392,8 @@ pub struct Plan {
     pub preview_frames: Vec<u64>,
     /// 2순위 자산별 최종 누적 노출 프레임.
     pub tier2_exposure: HashMap<String, u64>,
+    /// 실사 3D 스튜디오(16:9 전용). 없으면 classic.
+    pub studio: Option<PlannedStudio>,
 }
 
 impl Manifest {
@@ -422,6 +600,12 @@ pub fn protected_inputs(m: &Manifest, base: &Path, manifest_path: &Path, wav: &P
             v.push(validate_local_path(&a.path, base).map_err(|e| format!("큐 {}: {e}", c.id))?);
         }
     }
+    // 스튜디오 플레이트 · LED 마스크 · 돌리 영상 · 돌리 사각형도 덮어쓰지 못하게 보호한다.
+    if let Some(s) = &m.studio {
+        for (name, raw) in s.paths() {
+            v.push(validate_local_path(raw, base).map_err(|e| format!("studio.{name}: {e}"))?);
+        }
+    }
     v.extend(fonts.iter().cloned());
     Ok(v)
 }
@@ -449,9 +633,16 @@ fn sec_to_frame(s: f64) -> u64 {
 pub fn plan(m: &Manifest, base: &Path, total_frames: u64) -> Result<Plan, String> {
     let mut warnings = Vec::new();
 
-    // 자막: 16:9 본편은 대사 자막을 절대 굽지 않는다.
+    // 실사 스튜디오(16:9 전용): 경로 · 사각형 · 돌리 검증.
+    let studio = match &m.studio {
+        Some(s) => Some(plan_studio(s, m.mode, base, total_frames)?),
+        None => None,
+    };
+    let keep_16x9_subs = studio.as_ref().is_some_and(|s| s.hardsubs_16x9);
+
+    // 자막: 16:9 본편은 대사 자막을 굽지 않는다(스튜디오가 hardsubs16x9: true로 명시했을 때만 예외).
     let mut subs = m.hardsubs.clone();
-    if m.mode == Mode::Landscape && !subs.is_empty() {
+    if m.mode == Mode::Landscape && !subs.is_empty() && !keep_16x9_subs {
         warnings.push(format!("16x9 본편: hardsubs {}건을 무시합니다(소프트섭 .srt 전용)", subs.len()));
         subs.clear();
     }
@@ -586,6 +777,8 @@ pub fn plan(m: &Manifest, base: &Path, total_frames: u64) -> Result<Plan, String
             side_b_label: None,
             audio_start_sec: 0.0,
             jingle_start_sec: None,
+            key_points: Vec::new(),
+            source_note: None,
         });
     }
     chapters.sort_by(|a, b| a.audio_start_sec.total_cmp(&b.audio_start_sec));
@@ -641,6 +834,12 @@ pub fn plan(m: &Manifest, base: &Path, total_frames: u64) -> Result<Plan, String
         }
         v
     };
+    if let Some(st) = &studio {
+        let dolly = st.dolly_frames();
+        for c in cues.iter().filter(|c| c.start_frame < dolly) {
+            warnings.push(format!("큐 {}: 돌리인 구간(0~{:.1}초)과 겹친 부분은 OLED 제목만 보입니다", c.id, dolly as f64 / FPS));
+        }
+    }
     preview.retain(|&f| f < total_frames);
     preview.sort();
     preview.dedup();
@@ -657,6 +856,7 @@ pub fn plan(m: &Manifest, base: &Path, total_frames: u64) -> Result<Plan, String
         warnings,
         preview_frames: preview,
         tier2_exposure: exposure,
+        studio,
     })
 }
 
@@ -1002,6 +1202,129 @@ mod tests {
         // 단일 2순위 큐(자산 칸 없음)도 큐 rightsVerified가 없으면 차단
         let bare = json!({ "id": "bare", "startSec": 1.0, "durationSec": 3.0, "tier": 2, "layout": "single_card", "sourceBadge": "출처: X", "assets": [{ "path": "a.mp4", "kind": "video" }] });
         assert!(plan(&manifest("16x9", vec![bare], json!([])), &d, 300).unwrap_err().contains("rightsVerified"));
+    }
+
+    fn studio_dir() -> PathBuf {
+        let d = tmpdir().join("studio_case");
+        std::fs::create_dir_all(&d).unwrap();
+        for n in ["pl.jpg", "pr.jpg", "ps.jpg", "ll.png", "lr.png", "dolly.mp4", "m.json", "x.wav"] {
+            std::fs::write(d.join(n), b"x").unwrap();
+        }
+        std::fs::write(d.join("rects.json"), r#"{"schema":"x","rects":[[596.8,267.6,725.1,409.3],[476.5,177.8,966.9,543.9]]}"#).unwrap();
+        std::fs::write(d.join("rects_plain.json"), "[[0,0,100,100]]").unwrap();
+        d
+    }
+
+    fn studio_json() -> serde_json::Value {
+        json!({ "plateLeft": "pl.jpg", "plateRight": "pr.jpg", "plateShared": "ps.jpg", "oledRect": [477, 178, 966, 544],
+            "ledLeft": "ll.png", "ledLeftRect": [135, 784, 327, 261], "ledRight": "lr.png", "ledRightRect": [1385, 844, 363, 236],
+            "dollyVideo": "dolly.mp4", "dollyRects": "rects.json", "hardsubs16x9": true })
+    }
+
+    fn studio_manifest(mode: &str, studio: serde_json::Value) -> Manifest {
+        let mut v = json!({ "mode": mode, "audioWavPath": "x.wav",
+            "chapters": [{"cornerIndex": 3, "title": "코너", "audioStartSec": 0, "keyPoints": ["하나", "둘"], "sourceNote": "출처: 시험"}],
+            "hardsubs": [{ "startSec": 1.0, "endSec": 3.0, "text": "자막입니다.", "speaker": "host_left" }] });
+        if !studio.is_null() {
+            v["studio"] = studio;
+        }
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn studio_plan_validates_paths_rects_and_dolly() {
+        let d = studio_dir();
+        let p = plan(&studio_manifest("16x9", studio_json()), &d, 300).unwrap();
+        let st = p.studio.as_ref().expect("studio 계획");
+        assert_eq!(st.oled_rect, [477, 178, 966, 544]);
+        assert_eq!(st.dolly_frames(), 2);
+        assert_eq!(st.dolly_rects[1], [476.5, 177.8, 966.9, 543.9]);
+        assert_eq!(p.chapters[0].key_points, vec!["하나", "둘"]);
+        assert_eq!(p.chapters[0].source_note.as_deref(), Some("출처: 시험"));
+        // 평범한 배열 형식의 돌리 사각형도 받는다. 전체 프레임보다 길면 잘린다.
+        let mut s = studio_json();
+        s["dollyRects"] = json!("rects_plain.json");
+        assert_eq!(plan(&studio_manifest("16x9", s), &d, 300).unwrap().studio.unwrap().dolly_frames(), 1);
+        assert_eq!(plan(&studio_manifest("16x9", studio_json()), &d, 1).unwrap().studio.unwrap().dolly_frames(), 1);
+        let bad = |k: &str, v: serde_json::Value| {
+            let mut s = studio_json();
+            if v.is_null() {
+                s.as_object_mut().unwrap().remove(k);
+            } else {
+                s[k] = v;
+            }
+            plan(&studio_manifest("16x9", s), &d, 300).unwrap_err()
+        };
+        // 경로: 원격 · UNC · 없는 파일 · 빈 값은 B-roll과 같은 검사로 거부
+        for (k, v) in [("plateLeft", "https://x/p.jpg"), ("plateRight", r"\\server\share\p.jpg"), ("plateShared", "nope.jpg"), ("ledLeft", "//server/s/l.png"), ("dollyVideo", "concat:a|b"), ("dollyRects", "")] {
+            let e = bad(k, json!(v));
+            assert!(e.contains(&format!("studio.{k}")), "{k}={v}: {e}");
+        }
+        // 사각형 범위 · 크기
+        assert!(bad("oledRect", json!([1000, 178, 966, 544])).contains("화면 밖"));
+        assert!(bad("oledRect", json!([0, 0, 199, 544])).contains("작습니다"));
+        assert!(bad("oledRect", json!([0, 0, 966, 119])).contains("작습니다"));
+        assert!(bad("ledRightRect", json!([1800, 844, 363, 236])).contains("화면 밖"));
+        // 짝: LED 경로 ↔ 사각형, 돌리 영상 ↔ 사각형 JSON
+        assert!(bad("ledLeftRect", json!(null)).contains("함께"));
+        assert!(bad("dollyRects", json!(null)).contains("함께"));
+        assert!(bad("dollyVideo", json!(null)).contains("함께"));
+        // 알 수 없는 테마
+        assert!(bad("theme", json!("neon")).contains("theme"));
+        // 돌리 사각형 내용 검증
+        for raw in ["[]", r#"{"rects":[]}"#, "[[0,0,100]]", "[[0,0,1921,10]]", "[[-1,0,10,10]]", "[[0,0,0,10]]", r#"[["a",0,1,1]]"#, "{}", "3"] {
+            assert!(parse_dolly_rects(raw).is_err(), "{raw} 가 통과됨");
+        }
+        assert_eq!(parse_dolly_rects("\u{feff}[[0,0,1920,1080]]").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn studio_is_landscape_only_and_hardsubs_policy() {
+        let d = studio_dir();
+        // 세로 모드에 studio를 주면 명확한 오류
+        let e = plan(&studio_manifest("9x16", studio_json()), &d, 300).unwrap_err();
+        assert!(e.contains("16x9"), "{e}");
+        // studio + hardsubs16x9: true → 16:9에서도 자막 보존
+        let p = plan(&studio_manifest("16x9", studio_json()), &d, 300).unwrap();
+        assert_eq!(p.subs.len(), 1);
+        assert_eq!(p.timeline.sub[60], 0);
+        assert!(!p.warnings.iter().any(|w| w.contains("hardsubs")));
+        // hardsubs16x9: false · 생략 → 기존대로 비우고 경고
+        for v in [json!(false), json!(null)] {
+            let mut s = studio_json();
+            if v.is_null() {
+                s.as_object_mut().unwrap().remove("hardsubs16x9");
+            } else {
+                s["hardsubs16x9"] = v;
+            }
+            let p = plan(&studio_manifest("16x9", s), &d, 300).unwrap();
+            assert!(p.subs.is_empty() && p.timeline.sub.iter().all(|&x| x < 0));
+            assert!(p.warnings.iter().any(|w| w.contains("hardsubs")));
+        }
+        // studio 없음: classic 그대로(자막 비움, studio 계획 없음)
+        let p = plan(&studio_manifest("16x9", serde_json::Value::Null), &d, 300).unwrap();
+        assert!(p.studio.is_none() && p.subs.is_empty());
+    }
+
+    #[test]
+    fn studio_files_are_protected_from_output_overwrite() {
+        let d = studio_dir();
+        let m = studio_manifest("16x9", studio_json());
+        let inputs = protected_inputs(&m, &d, &d.join("m.json"), &d.join("x.wav"), &[]).unwrap();
+        for n in ["pl.jpg", "pr.jpg", "ps.jpg", "ll.png", "lr.png", "dolly.mp4", "rects.json"] {
+            assert!(ensure_outputs_distinct(&d.join(n), &[], &inputs).is_err(), "{n} 를 출력으로 덮어씀");
+            assert!(ensure_outputs_distinct(&d.join("out.mp4"), &[d.join(n)], &inputs).is_err(), "미리보기가 {n} 를 덮어씀");
+        }
+        // 하드 링크 이름으로 플레이트를 덮는 우회도 막는다.
+        let hl = d.join("plate_link.mp4");
+        let _ = std::fs::remove_file(&hl);
+        std::fs::hard_link(d.join("ps.jpg"), &hl).unwrap();
+        assert!(ensure_outputs_distinct(&hl, &[], &inputs).is_err());
+        assert!(ensure_outputs_distinct(&d.join("out.mp4"), &[], &inputs).is_ok());
+        // 보호 입력 수집도 원격 경로를 거부한다.
+        let mut s = studio_json();
+        s["plateShared"] = json!("https://x/p.jpg");
+        assert!(protected_inputs(&studio_manifest("16x9", s), &d, &d.join("m.json"), &d.join("x.wav"), &[]).is_err());
     }
 
     /// 다른 프로세스가 쓰기 전용 · 읽기 공유 없음(FILE_SHARE_WRITE만)으로 열어 둔 파일의 하드 링크도 같은 ID를 내고 충돌로 잡힌다.

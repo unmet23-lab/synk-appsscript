@@ -1,0 +1,72 @@
+{
+ "schema": "synkbrief-studio-layout/v1",
+ "width": 1920,
+ "height": 1080,
+ "oledRect": [
+  477,
+  178,
+  966,
+  544
+ ],
+ "oledRectExact": [
+  476.539,
+  177.807,
+  966.921,
+  543.893
+ ],
+ "oledQuad": [
+  [
+   476.5394,
+   177.8074
+  ],
+  [
+   1443.4606,
+   177.8074
+  ],
+  [
+   1443.4606,
+   721.7006
+  ],
+  [
+   476.5394,
+   721.7006
+  ]
+ ],
+ "dollyFrames": 150,
+ "introDurationSec": 7.2,
+ "introXfadeSec": 0.45,
+ "introOffsetSec": 6.75,
+ "fps": 30,
+ "plates": {
+  "left": "plate_left.jpg",
+  "right": "plate_right.jpg",
+  "shared": "plate_shared.jpg",
+  "introBackground": "studio_wide_dark.jpg"
+ },
+ "ledMasks": {
+  "left": "led_left.png",
+  "right": "led_right.png",
+  "blend": "base + delta * rms (0..1), 더하기"
+ },
+ "dolly": {
+  "file": "dolly_wide_to_lock.mp4",
+  "rects": "dolly_oled_rects.json",
+  "lastFrameMatches": "plate_shared.jpg"
+ },
+ "samples": {
+  "plates": 112,
+  "dolly": 68
+ },
+ "ledLeftRect": [
+  135,
+  784,
+  327,
+  261
+ ],
+ "ledRightRect": [
+  1385,
+  844,
+  363,
+  236
+ ]
+}

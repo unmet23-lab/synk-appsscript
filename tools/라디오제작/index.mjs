@@ -8,15 +8,16 @@
 //   node tools/라디오제작/index.mjs 발행정보 <회차> [--제목 <글>] [--소개 <글>] [--자동번역 [--번역모델 …]] [--덮어쓰기]   발행정보.json
 //   node tools/라디오제작/index.mjs 자료받기 <회차>               assets_manifest.json · SSRF 방어 받기 · 정규화
 //   node tools/라디오제작/index.mjs 큐시트 <회차>                 cue_sheet.json
-//   node tools/라디오제작/index.mjs 매니페스트 <회차>             render_manifest.json(16x9) · shorts/*_render_manifest.json(9x16)
-//   node tools/라디오제작/index.mjs 렌더 <회차> [--인코더 auto|nvenc|x264] [--미리보기없음] [--쇼츠제외] [--덮어쓰기] [--바이너리 <경로>] [--시간제한분 <분>]
+//   node tools/라디오제작/index.mjs 매니페스트 <회차> [--클래식]   render_manifest.json(16x9, 기본 실사 스튜디오 studio3d) · shorts/*_render_manifest.json(9x16)
+//   node tools/라디오제작/index.mjs 렌더 <회차> [--인코더 auto|nvenc|x264] [--미리보기없음] [--쇼츠제외] [--덮어쓰기] [--바이너리 <경로>] [--시간제한분 <분>] [--인트로없음] [--장작소리없음]
+//       studio3d 명세면 7.2초 회차 인트로 + 장작불 소리를 붙이고 자막 · 챕터는 패키지에서 +6.75초 민다
 //   node tools/라디오제작/index.mjs 패키지 <회차> [--초안] [--영상 <mp4>]   --영상이 없으면 render/episode_16x9.mp4 · 발행/01-synkbrief-youtube(원고.json · subtitles-ko/en.srt)
-//   node tools/라디오제작/index.mjs 전체실행 <회차> [--카드 <파일…>] [--수집일 YYYY-MM-DD] [--자동번역] [--인코더 …] [--초안] [--예비추가] [--렌더생략] [--덮어쓰기]
+//   node tools/라디오제작/index.mjs 전체실행 <회차> [--카드 <파일…>] [--수집일 YYYY-MM-DD] [--자동번역] [--인코더 …] [--초안] [--예비추가] [--렌더생략] [--덮어쓰기] [--클래식] [--인트로없음] [--장작소리없음]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson, writeJsonAtomic, writeFileAtomic, sha256, sha256File, withFileLock, withFileLockSync, runFfprobe } from './lib/공용.mjs';
-import { readCollection, writeEpisodeBrief, RESERVE_CORNER } from './lib/브리프.mjs';
+import { readCollection, writeEpisodeBrief, RESERVE_CORNER, officialKeyFacts } from './lib/브리프.mjs';
 import { createEpisodeState, loadEpisodeState, saveEpisodeState, addReserveCorner, applyBriefToState, withEpisodeLock, runEpisodeCorners, createEgoRunner } from './lib/노트북.mjs';
 import { normalizeCorner, assembleEpisode, DURATION_LIMITS } from './lib/합본.mjs';
 import { runSubtitles, readElevenKey, chaptersDurationSec, translateCues, toSrt, hasManualEnglish, writeEnglishSubtitles } from './lib/자막.mjs';
@@ -24,9 +25,10 @@ import { createHfSpaceFallback, isHfDisabled, isPrivatePath, translateBatchWithH
 import { translateCuesWithHf, translatePublishInfoWithHf, sameChapterTimes, clipTitle, isUsableEnglish, TRANSLATE_MODELS } from './lib/번역.mjs';
 import { renderEpisode, ENCODERS } from './lib/렌더.mjs';
 import { initAssetsManifest, fetchAssets, normalizeBroll, buildCueSheet } from './lib/자료큐시트.mjs';
-import { buildRenderManifest16x9, buildShortsManifest, validateRenderManifest, buildPublishBundle, composeDescription, EN_REVIEW_HINT } from './lib/발행패키지.mjs';
+import { buildRenderManifest16x9, buildShortsManifest, validateRenderManifest, buildPublishBundle, composeDescription, EN_REVIEW_HINT, shiftSrt, shiftChapterDescription } from './lib/발행패키지.mjs';
+import { resolveStudioAssets } from './스튜디오/경로.mjs';
 
-const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--영어자동', '--영어자동끄기', '--허깅페이스안씀', '--자동번역', '--덮어쓰기', '--미리보기없음', '--쇼츠제외', '--렌더생략', '--도움', '--help']);
+const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--영어자동', '--영어자동끄기', '--허깅페이스안씀', '--자동번역', '--덮어쓰기', '--미리보기없음', '--쇼츠제외', '--렌더생략', '--클래식', '--인트로없음', '--장작소리없음', '--도움', '--help']);
 const VALUES = new Set(['--회차', '--수집일', '--번역파일', '--영상', '--썸네일', '--번역모델', '--제목', '--소개', '--인코더', '--바이너리', '--시간제한분']);
 const LISTS = new Set(['--카드']); // 다음 깃발이 나올 때까지 여러 값을 받는다
 export function parseArgs(argv) {
@@ -252,11 +254,14 @@ export const commands = {
   },
   async 매니페스트(o, deps) {
     const dir = episodeOf(o);
-    return withAssembly(dir, () => buildManifests(dir, deps));
+    return withAssembly(dir, () => buildManifests(dir, o, deps));
   },
-  async 렌더(o, { log, renderSpawnImpl } = {}) {
-    const r = renderEpisode({ episodeDir: episodeOf(o), encoder: encoderOf(o), preview: !o['--미리보기없음'], includeShorts: !o['--쇼츠제외'], overwrite: !!o['--덮어쓰기'], timeoutMs: timeoutOf(o), bin: o['--바이너리'], spawnImpl: renderSpawnImpl });
-    if (r.main.skipped) log('본편은 소리 · 명세 · 영상 지문이 모두 같아 렌더를 건너뜁니다(새로 만들려면 --덮어쓰기).');
+  async 렌더(o, { log, renderSpawnImpl, renderIntroImpl, mixHearthImpl, spliceImpl, studioAssetsImpl } = {}) {
+    const r = renderEpisode({ episodeDir: episodeOf(o), encoder: encoderOf(o), preview: !o['--미리보기없음'], includeShorts: !o['--쇼츠제외'], overwrite: !!o['--덮어쓰기'], timeoutMs: timeoutOf(o), bin: o['--바이너리'], spawnImpl: renderSpawnImpl,
+      withIntro: o['--인트로없음'] || o['--클래식'] ? false : 'auto', withHearth: o['--장작소리없음'] || o['--클래식'] ? false : 'auto',
+      ...(renderIntroImpl ? { renderIntroImpl } : {}), ...(mixHearthImpl ? { mixHearthImpl } : {}), ...(spliceImpl ? { spliceImpl } : {}), ...(studioAssetsImpl ? { studioAssetsImpl } : {}) });
+    if (r.main.skipped) log('본편은 소리 · 명세 · 렌더 선택 · 영상 지문이 모두 같아 렌더를 건너뜁니다(새로 만들려면 --덮어쓰기).');
+    if (!r.main.skipped && r.meta.studioTheme === 'studio3d') log(`실사 스튜디오 · 인트로 ${r.meta.introOffsetSec > 0 ? `있음(+${r.meta.introOffsetSec}초)` : '없음'} · 장작불 ${r.meta.hearthMixed ? '있음' : '없음'}`);
     log(`본편 ${r.meta.encoder} · ${r.main.result.frames ?? '?'}프레임 · ${(r.main.bytes / 1e6).toFixed(1)}MB · 쇼츠 ${r.shorts.length}편 → ${r.main.outputPath}`);
     return 0;
   },
@@ -394,23 +399,71 @@ export function probeVideoDuration(file) {
   return r.error || r.status !== 0 ? NaN : Number.parseFloat(String(r.stdout));
 }
 
-/** 코너마다 화면에 띄울 안건과 두 입장(브리프 카드에서 읽는다). */
-function readCornerMeta(dir, corners) {
+const KEY_POINT_MAX = 36;
+/** OLED 요점 한 줄: 첫 문장만, 36자 안팎에서 낱말 경계로 자른다. */
+export function tidyKeyPoint(text, max = KEY_POINT_MAX) {
+  let t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  const sentence = t.match(/^(.+?[.!?。])(?:\s|$)/);
+  if (sentence && sentence[1].length >= 8) t = sentence[1];
+  t = t.replace(/[.。]$/, '');
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const space = cut.lastIndexOf(' ');
+  return `${(space >= max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,·:;(]+$/, '')}…`;
+}
+const hostName = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+/** 코너마다 화면에 띄울 안건 · 두 입장 · 요점(공식 keyFacts 최대 3개) · 출처 한 줄(브리프 카드에서 읽는다). */
+export function readCornerMeta(dir, corners) {
   const line = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+  const pubInfo = readJson(path.join(dir, '발행정보.json'), null);
+  const pubIntro = line(pubInfo?.intro);
+  const pubChapters = String(pubInfo?.chapters || '').split(/\r?\n/).map((l) => line(l.replace(/^\d{1,2}:\d{2}(?::\d{2})?\s+/, ''))).filter(Boolean);
   return Object.fromEntries(corners.map((c) => {
     const b = readJson(path.join(dir, 'brief', `corner_${String(c.index).padStart(2, '0')}`, 'corner.json'), null);
     const side = (list) => line((list || []).find((x) => x?.url && line(x.text))?.text);
-    return [c.index, { title: c.title, subtitle: line(b?.motion || b?.cardTitle), sideALabel: side(b?.card?.debate?.sideA), sideBLabel: side(b?.card?.debate?.sideB) }];
+    const card = b?.card || null;
+    const official = officialKeyFacts(card);
+    const facts = (official.length ? official : (card?.debate?.keyFacts || []).filter((k) => k?.url)).filter((k) => line(k?.text));
+    const keyPoints = facts.length
+      ? facts.slice(0, 3).map((k) => tidyKeyPoint(k.text)).filter(Boolean)
+      : (!b && corners.length === 1 && pubChapters.length >= 2 ? pubChapters.slice(0, 3).map((t) => tidyKeyPoint(t)) : []);
+    const sourceName = line(card?.organizer) || line((card?.mediaRefs || []).find((m) => line(m?.sourceName))?.sourceName) || hostName(facts[0]?.url);
+    const subtitle = line(b?.motion || b?.cardTitle) || (!b && corners.length === 1 ? tidyKeyPoint(pubIntro, 44) : '');
+    return [c.index, { title: c.title, subtitle, sideALabel: side(card?.debate?.sideA), sideBLabel: side(card?.debate?.sideB),
+      ...(keyPoints.length ? { keyPoints } : {}), ...(sourceName ? { sourceNote: `출처: ${sourceName}` } : {}) }];
   }));
 }
-function buildManifests(dir, { log }) {
+const posix = (p) => path.resolve(p).split(path.sep).join('/');
+/** 실사 스튜디오 명세(studio 칸). 필수 플레이트나 OLED 자리를 못 찾으면 null(평면 화면으로 간다). */
+export function buildStudioConfig(assets) {
+  const f = assets?.files || {}, layout = assets?.layout || {};
+  const rect = (r) => (Array.isArray(r) && r.length === 4 && r.every(Number.isFinite) ? r.map((n) => Math.round(n)) : null);
+  const oledRect = rect(layout.oledRect);
+  if (!f.plateLeft || !f.plateRight || !f.plateShared || !oledRect) return null;
+  const led = (k) => (f[k] && rect(layout[`${k}Rect`]) ? { [k]: posix(f[k]), [`${k}Rect`]: rect(layout[`${k}Rect`]) } : {});
+  return {
+    theme: 'studio3d', plateLeft: posix(f.plateLeft), plateRight: posix(f.plateRight), plateShared: posix(f.plateShared), oledRect,
+    ...led('ledLeft'), ...led('ledRight'),
+    ...(f.dolly && f.dollyRects ? { dollyVideo: posix(f.dolly), dollyRects: posix(f.dollyRects) } : {}),
+    hardsubs16x9: true,
+  };
+}
+/** cues_ko.json → 16:9 시네마 자막. */
+const cuesToHardsubs = (cues) => (Array.isArray(cues) ? cues : [])
+  .map((c) => ({ startSec: c.startMs / 1000, endSec: c.endMs / 1000, text: (Array.isArray(c.lines) && c.lines.length ? c.lines : [c.text]).join('\n'), speaker: c.speaker }))
+  .filter((h) => h.endSec > h.startSec && String(h.text || '').trim());
+function buildManifests(dir, o = {}, { log, studioAssetsImpl = resolveStudioAssets } = {}) {
   const chapters = readJson(path.join(dir, 'chapters.json'));
   if (chapters.episodeWavSha256 && sha256File(path.join(dir, 'episode_full.wav')) !== chapters.episodeWavSha256) throw new Error('episode_full.wav가 chapters.json과 다른 소리입니다 — 합본 단계를 다시 하세요.');
   const segs = readJson(path.join(dir, 'speaker_segments.json'), []);
   const cueFile = path.join(dir, 'cue_sheet.json');
   const sheet = readJson(cueFile, { cues: [] });
   const cornerMeta = readCornerMeta(dir, chapters.corners);
-  const main = buildRenderManifest16x9({ episodeDir: dir, chapters, cornerMeta, speakerSegments: segs, cueSheet: sheet });
+  const classic = !!o['--클래식'] || process.env.SYNK_RADIO_CLASSIC === '1';
+  const studio = classic ? null : buildStudioConfig(studioAssetsImpl());
+  if (!classic && !studio) log('⚠ 실사 스튜디오 플레이트를 찾지 못해 평면 화면(classic)으로 만듭니다 — node tools/라디오제작/스튜디오/경로.mjs로 확인하세요.');
+  const hardsubs = studio ? cuesToHardsubs(readJson(path.join(dir, 'cues_ko.json'), [])) : [];
+  const main = buildRenderManifest16x9({ episodeDir: dir, chapters, cornerMeta, speakerSegments: segs, cueSheet: sheet, studio, hardsubs });
   const errs = validateRenderManifest(main);
   if (errs.length) throw new Error(`16x9 매니페스트 오류: ${errs.join(', ')}`);
   const manifestFile = path.join(dir, 'render_manifest.json');
@@ -433,7 +486,7 @@ function buildManifests(dir, { log }) {
     shorts.push({ id: h.id, publishBlockedReason: s.publishBlockedReason, manifestPath: shortManifest, episodeWavSha256: chapters.episodeWavSha256 ?? null, manifestSha256: sha256File(path.join(dir, shortManifest)) });
   }
   writeJsonAtomic(path.join(dir, 'shorts', 'shorts.json'), shorts);
-  log(`render_manifest.json · 쇼츠 ${shorts.length}편`);
+  log(`render_manifest.json(${studio ? `실사 스튜디오 · 자막 ${main.hardsubs.length}줄` : '평면 화면'}) · 쇼츠 ${shorts.length}편`);
   return 0;
 }
 
@@ -526,6 +579,7 @@ export function preflightPackage(dir, o = {}) {
   });
 }
 
+export const INTRO_LABEL = Object.freeze({ ko: 'SYNK 브리핑 인트로', en: 'SYNK Briefing Intro' });
 function buildPackage(dir, o, { log, probeDuration = probeVideoDuration }) {
   const { wavSha, manifestFile, koText, enText, durationSec, info, chaptersKo, hasFactMismatch, publishBlockedReason, enReviewNeeded } = checkPackageInputs(dir);
   const defaultVideo = defaultVideoOf(dir);
@@ -536,19 +590,26 @@ function buildPackage(dir, o, { log, probeDuration = probeVideoDuration }) {
   }
   // 기본 렌더는 계보 파일(meta)이 있고 세 지문이 모두 맞아야 쓴다. meta가 없으면 반쯤 쓴 영상으로 본다.
   const real = (f) => fs.realpathSync.native(f);
+  let introOffsetSec = 0;
   if (videoPath && fs.existsSync(videoPath) && fs.existsSync(defaultVideo) && real(videoPath) === real(defaultVideo)) {
     if (!fs.existsSync(renderMetaOf(dir))) throw new Error('render/episode_16x9.meta.json이 없어 렌더가 끝까지 됐는지 알 수 없습니다 — 렌더 단계를 다시 하세요.');
     const meta = readJson(renderMetaOf(dir));
     if (meta?.episodeWavSha256 !== wavSha) throw new Error('render/episode_16x9.mp4가 지금 합본과 다른 소리로 렌더됐습니다 — 렌더 단계를 다시 하세요.');
     if (!meta.manifestSha256 || !fs.existsSync(manifestFile) || meta.manifestSha256 !== sha256File(manifestFile)) throw new Error('render/episode_16x9.mp4가 옛 렌더 매니페스트로 만들어졌습니다 — 렌더 단계를 다시 하세요.');
     if (meta.mp4Sha256 !== sha256File(videoPath)) throw new Error('render/episode_16x9.mp4가 렌더한 뒤 바뀌었습니다 — 렌더 단계를 다시 하세요.');
+    const off = Number(meta.introOffsetSec);
+    if (Number.isFinite(off) && off > 0) introOffsetSec = off;
   }
+  // 인트로가 붙은 영상이면 발행 묶음의 자막 · 챕터 · 길이만 인트로만큼 민다(회차 폴더의 원본 자막은 그대로).
+  const shiftMs = Math.round(introOffsetSec * 1000);
+  const descKo = shiftChapterDescription(composeDescription(info.intro, chaptersKo), introOffsetSec, { introLabel: INTRO_LABEL.ko });
+  const descEn = shiftChapterDescription(composeDescription(info.en.intro, info.en.chapters), introOffsetSec, { introLabel: INTRO_LABEL.en });
   let r;
   try {
     r = buildPublishBundle({
-      outRoot: path.join(dir, '발행'), title: info.title, description: composeDescription(info.intro, chaptersKo),
-      en: { title: info.en.title, description: composeDescription(info.en.intro, info.en.chapters) },
-      srtKo: koText, srtEn: enText, durationSec,
+      outRoot: path.join(dir, '발행'), title: info.title, description: descKo,
+      en: { title: info.en.title, description: descEn },
+      srtKo: shiftSrt(koText, shiftMs), srtEn: shiftSrt(enText, shiftMs), durationSec: introOffsetSec > 0 ? Number((durationSec + introOffsetSec).toFixed(3)) : durationSec,
       videoPath, thumbnailPath: o['--썸네일'] ? path.resolve(o['--썸네일']) : null,
       hasFactMismatch, publishBlockedReason, draft: !!o['--초안'],
     });
@@ -558,6 +619,7 @@ function buildPackage(dir, o, { log, probeDuration = probeVideoDuration }) {
   }
   if (o['--영상'] && real(videoPath) !== (fs.existsSync(defaultVideo) ? real(defaultVideo) : null)) log('⚠ --영상으로 준 파일은 길이만 보고 렌더 지문은 확인하지 않았습니다 — 이 회차 영상인지 직접 확인하세요.');
   if (!videoPath) log('⚠ 영상 파일이 없어 묶음에 넣지 못했습니다 — 렌더한 뒤 다시 하거나 --영상으로 지정하세요.');
+  if (introOffsetSec > 0) log(`인트로 ${introOffsetSec}초만큼 발행 묶음의 자막 · 챕터 · 길이를 밀었습니다.`);
   log(`${r.draft ? '비공개 초안' : '발행'} 묶음 → ${r.dir}${r.reasons.length ? ` (보류 사유 ${r.reasons.join(', ')})` : ''}\n다음: node tools/sns-발행.js --준비 ${path.relative(process.cwd(), path.dirname(r.dir))}`);
   return 0;
 }

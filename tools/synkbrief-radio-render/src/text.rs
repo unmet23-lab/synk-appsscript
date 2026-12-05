@@ -210,6 +210,20 @@ impl FontSet {
         pen - x as f32
     }
 
+    /// 추가 알파를 준 글자 그리기(은은한 그림자용).
+    pub fn draw_alpha(&mut self, c: &mut Canvas, face: Face, px: f32, x: i32, y_top: i32, color: Rgb, alpha: u8, text: &str) -> f32 {
+        let baseline = y_top as f32 + self.ascent(face, px);
+        let mut pen = x as f32;
+        for ch in text.chars() {
+            let g = self.glyph(face, ch, px);
+            let gx = (pen + g.xmin as f32).round() as i32;
+            let gy = (baseline - g.h as f32 - g.ymin as f32).round() as i32;
+            c.blend_mask_alpha(gx, gy, g.w, g.h, &g.data, color, alpha);
+            pen += g.advance;
+        }
+        pen - x as f32
+    }
+
     pub fn ellipsize(&mut self, face: Face, px: f32, text: &str, max_w: f32) -> String {
         if self.measure(face, px, text) <= max_w {
             return text.to_string();

@@ -188,6 +188,99 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// 세로 그라데이션 알파: r 안의 행 y에서 top_alpha → bot_alpha(선형). 범위 밖이면 0.
+    pub fn vgrad_alpha(r: Rect, top_alpha: u8, bot_alpha: u8, y: i32) -> u32 {
+        if r.h <= 0 || y < r.y || y >= r.bottom() {
+            return 0;
+        }
+        let span = (r.h - 1).max(1) as i64;
+        let t = (y - r.y) as i64;
+        let (a, b) = (top_alpha as i64, bot_alpha as i64);
+        ((a * (span - t) + b * t + span / 2) / span) as u32
+    }
+
+    /// 상단 헤더 · 하단 자막용 부드러운 세로 그라데이션 블렌딩(행마다 같은 알파).
+    pub fn blend_vgrad(&mut self, r: Rect, color: Rgb, top_alpha: u8, bot_alpha: u8) {
+        if let Some((x0, y0, x1, y1)) = self.clip(r) {
+            for y in y0..y1 {
+                let a = Self::vgrad_alpha(r, top_alpha, bot_alpha, y as i32);
+                if a == 0 {
+                    continue;
+                }
+                let row = &mut self.px[(y * self.w + x0) * 3..(y * self.w + x1) * 3];
+                for p in row.chunks_exact_mut(3) {
+                    p[0] = mix(p[0], color[0], a);
+                    p[1] = mix(p[1], color[1], a);
+                    p[2] = mix(p[2], color[2], a);
+                }
+            }
+        }
+    }
+
+    /// 반투명 사각형(경계 안전). `blend_rect`의 이름 맞춤.
+    pub fn fill_rect_alpha(&mut self, r: Rect, c: Rgb, a: u8) {
+        if a == 255 {
+            self.fill_rect(r, c);
+        } else if a > 0 {
+            self.blend_rect(r, c, a);
+        }
+    }
+
+    /// 1px 가로선(경계 안전).
+    pub fn hline(&mut self, x: i32, y: i32, w: i32, c: Rgb, a: u8) {
+        self.fill_rect_alpha(Rect::new(x, y, w, 1), c, a);
+    }
+
+    /// 가산 블렌딩: out = clamp(out + src * gain, 0, 255). 마이크 LED 델타 마스크용.
+    pub fn add_rgb_scaled(&mut self, src: &[u8], sw: usize, sh: usize, dx: i32, dy: i32, gain: f32) {
+        self.add_rgb_scaled_rows(src, sw, sh, dx, dy, gain, |_| 256);
+    }
+
+    /// 가산 블렌딩 + 행별 감쇠(0..=256, 256 = 그대로). 비네트 아래에 있는 LED를 비네트만큼 어둡게 더할 때 쓴다.
+    pub fn add_rgb_scaled_rows(&mut self, src: &[u8], sw: usize, sh: usize, dx: i32, dy: i32, gain: f32, row_scale: impl Fn(i32) -> u32) {
+        let g = (gain.clamp(0.0, 4.0) * 256.0).round() as u32;
+        if g == 0 || src.len() < sw * sh * 3 {
+            return;
+        }
+        let Some((x0, y0, x1, y1)) = self.clip(Rect::new(dx, dy, sw as i32, sh as i32)) else {
+            return;
+        };
+        let sx0 = (x0 as i32 - dx) as usize;
+        let n = (x1 - x0) * 3;
+        for yy in y0..y1 {
+            let k = (g * row_scale(yy as i32).min(256) + 128) >> 8;
+            if k == 0 {
+                continue;
+            }
+            let sy = (yy as i32 - dy) as usize;
+            let s = &src[(sy * sw + sx0) * 3..(sy * sw + sx0) * 3 + n];
+            let d = &mut self.px[(yy * self.w + x0) * 3..(yy * self.w + x0) * 3 + n];
+            for (o, &v) in d.iter_mut().zip(s) {
+                if v != 0 {
+                    *o = (*o as u32 + ((v as u32 * k + 128) >> 8)).min(255) as u8;
+                }
+            }
+        }
+    }
+
+    /// 글리프 커버리지 마스크를 추가 알파(0~255)로 약하게 섞는다(그림자용).
+    pub fn blend_mask_alpha(&mut self, x: i32, y: i32, w: usize, h: usize, mask: &[u8], c: Rgb, alpha: u8) {
+        let a = alpha as u32;
+        for my in 0..h {
+            let yy = y + my as i32;
+            if yy < 0 || yy >= self.h as i32 {
+                continue;
+            }
+            for mx in 0..w {
+                let xx = x + mx as i32;
+                if xx < 0 || xx >= self.w as i32 {
+                    continue;
+                }
+                self.blend_px(xx as usize, yy as usize, c, (mask[my * w + mx] as u32 * a + 127) / 255);
+            }
+        }
+    }
+
     /// RGB24 소스(sw×sh)를 (x, y)에 그대로 복사.
     pub fn blit(&mut self, src: &[u8], sw: usize, sh: usize, x: i32, y: i32) {
         let Some((x0, y0, x1, y1)) = self.clip(Rect::new(x, y, sw as i32, sh as i32)) else {
@@ -219,5 +312,28 @@ mod tests {
         c.blit(&src, 4, 4, 8, 4);
         assert_eq!(&buf[0..3], &[255, 0, 0]);
         assert_eq!(&buf[(5 * 10 + 9) * 3..], &[7, 7, 7]);
+    }
+
+    #[test]
+    fn vgrad_and_additive_blend_are_bounded() {
+        let mut buf = vec![100u8; 8 * 8 * 3];
+        let mut c = Canvas::new(8, 8, &mut buf);
+        // 위 0 → 아래 255: 첫 행은 그대로, 마지막 행은 완전히 검정.
+        c.blend_vgrad(Rect::new(-3, 0, 20, 8), [0, 0, 0], 0, 255);
+        assert_eq!(&c.px[0..3], &[100, 100, 100]);
+        assert_eq!(&c.px[(7 * 8) * 3..(7 * 8) * 3 + 3], &[0, 0, 0]);
+        assert_eq!(Canvas::vgrad_alpha(Rect::new(0, 10, 4, 5), 0, 200, 9), 0);
+        assert_eq!(Canvas::vgrad_alpha(Rect::new(0, 10, 4, 5), 0, 200, 14), 200);
+        // 가산: 화면 밖으로 나간 부분은 잘리고, 255에서 포화한다.
+        let src = vec![200u8; 4 * 4 * 3];
+        c.fill(Rgb::from([100, 100, 100]));
+        c.add_rgb_scaled(&src, 4, 4, 6, 6, 1.0);
+        assert_eq!(&c.px[(7 * 8 + 7) * 3..], &[255, 255, 255]);
+        assert_eq!(&c.px[(5 * 8 + 5) * 3..(5 * 8 + 5) * 3 + 3], &[100, 100, 100]);
+        c.fill(Rgb::from([10, 10, 10]));
+        c.add_rgb_scaled(&src, 4, 4, -2, -2, 0.5);
+        assert_eq!(&c.px[0..3], &[110, 110, 110]);
+        c.add_rgb_scaled(&src, 4, 4, 0, 0, 0.0);
+        assert_eq!(&c.px[0..3], &[110, 110, 110]);
     }
 }

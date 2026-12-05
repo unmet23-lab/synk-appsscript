@@ -2,12 +2,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { REPO_ROOT, readJson, writeJsonAtomic, sha256File, withFileLockSync, renameWithRetry } from './공용.mjs';
+import { REPO_ROOT, readJson, writeJsonAtomic, sha256, sha256File, withFileLockSync, renameWithRetry, runFfmpeg, runFfprobe, inputArgs, ffmpegBin, ffprobeBin } from './공용.mjs';
+import { resolveStudioAssets } from '../스튜디오/경로.mjs';
+import { mixHearthMaster } from '../스튜디오/hearth_audio.mjs';
 
 export const ENCODERS = ['auto', 'nvenc', 'x264'];
 export const PIPE_FORMATS = ['yuv420p', 'rgb24'];
 export const RENDER_META_SCHEMA = 'synkbrief-radio-render-meta/v1';
 export const RENDER_TIMEOUT_MS = 60 * 60 * 1000; // 한 편마다
+export const INTRO_DURATION_SEC = 7.2;
+export const INTRO_OFFSET_SEC = 6.75;   // 인트로 7.2초의 끝 0.45초와 본편 첫 0.45초가 겹친다 → 본편 0초 = 최종 6.75초
+export const INTRO_XFADE_SEC = 0.45;
+export const SPLICE_TOLERANCE_SEC = 0.05;
+export const RENDER_INTRO_SCRIPT = path.join(REPO_ROOT, 'tools', '라디오제작', '스튜디오', 'render_intro.mjs');
 export const BUILD_COMMAND = 'cargo +1.99.1-x86_64-pc-windows-msvc build --release --locked --manifest-path tools/synkbrief-radio-render/Cargo.toml';
 
 /** 실행 파일: 인자 → SYNK_RADIO_RENDER_BIN → 저장소의 release 빌드. 직접 지정한 파일이 없으면 다른 것으로 넘어가지 않는다. */
@@ -63,17 +70,101 @@ export function renderManifest({ manifestPath, outputPath, encoder = 'auto', pip
   } finally { dropTmp(); }
 }
 
-/** 이미 끝난 본편인가: 소리 · 명세 · 영상 지문이 모두 지금과 같으면 그 meta를, 아니면 null. */
-function finishedMain(mp4, metaFile, { wavSha, manifestSha256 }) {
+/** 렌더 선택(테마 · 인트로 · 장작불 · 인트로 글)의 지문. 바뀌면 지난 본편을 건너뛰지 않는다. */
+export function renderOptionsKey({ studioTheme = 'classic', introOffsetSec = 0, hearthMixed = false, intro = null } = {}) {
+  return sha256(JSON.stringify({ studioTheme, introOffsetSec, hearthMixed, intro: intro ? { title: intro.title || '', subtitle: intro.subtitle || '', chapterLabel: intro.chapterLabel || '' } : null }));
+}
+const CLASSIC_OPTIONS_KEY = renderOptionsKey();
+
+/** 이미 끝난 본편인가: 소리 · 명세 · 렌더 선택 · 영상 지문이 모두 지금과 같으면 그 meta를, 아니면 null. 선택 지문이 없는 옛 meta는 평면 화면 기본 렌더로 본다. */
+function finishedMain(mp4, metaFile, { wavSha, manifestSha256, optionsKey = CLASSIC_OPTIONS_KEY }) {
   let meta;
   try { meta = readJson(metaFile, null); } catch { return null; }
   if (!meta || meta.episodeWavSha256 !== wavSha || meta.manifestSha256 !== manifestSha256 || !fs.existsSync(mp4)) return null;
+  if ((meta.renderOptionsKey ?? CLASSIC_OPTIONS_KEY) !== optionsKey) return null;
   return meta.mp4Sha256 === sha256File(mp4) ? meta : null;
 }
 
-/** 본편(16:9)과 쇼츠(9:16)를 렌더한다. 지문이 모두 같은 본편은 건너뛴다(overwrite면 다시 만든다). 합본과 같은 잠금을 쥐어 도는 동안 소리와 명세가 바뀌지 않게 한다. */
-export function renderEpisode({ episodeDir, encoder = 'auto', pipeFormat = 'yuv420p', preview = true, includeShorts = true, skipFfprobe = false, overwrite = false, bin, spawnImpl, timeoutMs } = {}) {
+const BRAND_SUFFIX = /\s*[|｜]\s*SYNK\s*브리핑.*$/;
+const clean = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+/** 인트로 글: 발행정보.json → chapters.json → render_manifest.json 순서로 채운다. */
+export function resolveIntroMeta(dir, manifest = {}, given = null) {
+  const info = readJson(path.join(dir, '발행정보.json'), null) || {};
+  const corners = readJson(path.join(dir, 'chapters.json'), null)?.corners || [];
+  const chapters = Array.isArray(manifest.chapters) ? manifest.chapters : [];
+  const motion = clean(chapters.find((c) => clean(c.subtitle))?.subtitle);
+  const title = clean(given?.title) || clean(info.title).replace(BRAND_SUFFIX, '') || motion || clean(corners[0]?.title) || clean(chapters[0]?.title) || clean(manifest.title) || 'SYNK 브리핑';
+  const subtitle = given?.subtitle !== undefined && given?.subtitle !== null ? clean(given.subtitle) : (motion && motion !== title ? motion : '');
+  const chapterLabel = clean(given?.chapterLabel) || '오늘의 브리핑';
+  return { title, subtitle, chapterLabel };
+}
+
+/** 기본 인트로: render_intro.mjs를 Node 자식으로 돌려 renderEpisode를 동기로 지킨다(브라우저 렌더는 비동기라). */
+export function renderBrandIntroSync({ title, subtitle = '', chapterLabel = '오늘의 브리핑', outMp4, audioOutWav, studioAssets = null, spawn = spawnSync, timeoutMs = 20 * 60 * 1000 }) {
+  const studioDir = studioAssets?.found?.studioWideDark || null;
+  const args = [RENDER_INTRO_SCRIPT, '--title', title, '--subtitle', subtitle || '', '--chapter', chapterLabel || '오늘의 브리핑', '--out', outMp4, '--audio-out', audioOutWav, ...(studioDir ? ['--studio-dir', studioDir] : [])];
+  const r = spawn(process.execPath, args, { encoding: 'utf8', windowsHide: true, shell: false, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
+  if (r.error) throw new Error(`인트로 렌더 실행 실패: ${r.error.message}\n${tail(r)}`.trim());
+  if (r.status !== 0) throw new Error(`인트로 렌더 오류(종료 ${r.status}): ${tail(r)}`);
+  for (const f of [outMp4, audioOutWav]) if (!fs.existsSync(f) || fs.statSync(f).size === 0) throw new Error(`인트로 결과 파일이 없거나 비었습니다: ${f}`);
+  return { outMp4, audioOutWav };
+}
+
+function probeStreams(file, ffprobe = ffprobeBin()) {
+  const r = runFfprobe(['-v', 'error', '-show_entries', 'stream=codec_type,duration:format=duration', '-of', 'json', ...inputArgs(file)], { bin: ffprobe });
+  if (r.error || r.status !== 0) throw new Error(`ffprobe 실패(${file}): ${String(r.stderr || r.error?.message || '').trim().slice(-800)}`);
+  const j = JSON.parse(r.stdout);
+  const dur = (type) => { const s = (j.streams || []).find((x) => x.codec_type === type); return s ? Number(s.duration ?? j.format?.duration) : null; };
+  return { video: dur('video'), audio: dur('audio'), format: Number(j.format?.duration) };
+}
+
+const VIDEO_ENC = {
+  h264_nvenc: ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', '17', '-pix_fmt', 'yuv420p'],
+  libx264: ['-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p'],
+};
+const AUDIO_ENC = ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2'];
+
+/**
+ * 기본 스플라이스: 인트로(7.2초)와 본편을 6.75초에서 0.45초 디졸브로 잇고 마스터 소리를 얹는다.
+ * 인트로가 없으면 본편 영상은 그대로 두고(-c:v copy) 소리만 바꿔 넣는다. ffprobe로 영상 · 음성 스트림과 길이(±50ms)를 확인한다.
+ */
+export function spliceIntroBody({ introMp4 = null, bodyMp4, audioWav = null, outMp4, videoEncoder = 'libx264', introOffsetSec = INTRO_OFFSET_SEC, xfadeSec = INTRO_XFADE_SEC, ffmpeg = ffmpegBin(), ffprobe = ffprobeBin() }) {
+  const body = probeStreams(bodyMp4, ffprobe);
+  if (!(body.video > 0)) throw new Error(`본편 몸통 영상 스트림이 없습니다: ${bodyMp4}`);
+  const fmt = 'fps=30,scale=1920:1080:flags=lanczos,setsar=1,format=yuv420p,settb=AVTB';
+  let args;
+  if (introMp4) {
+    const audioIn = audioWav ? inputArgs(audioWav) : [];
+    // 마스터가 없으면 인트로 아이덴트와 본편 소리(6.75초 늦춰)를 겹친다.
+    const delayMs = Math.round(introOffsetSec * 1000);
+    const audioGraph = audioWav ? '' : `;[0:a]aresample=48000,aformat=channel_layouts=stereo[ia];[1:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${delayMs}:all=1[ba];[ia][ba]amix=inputs=2:normalize=0:duration=longest[a]`;
+    args = [...inputArgs(introMp4), ...inputArgs(bodyMp4), ...audioIn,
+      '-filter_complex', `[0:v]${fmt}[iv];[1:v]${fmt}[bv];[iv][bv]xfade=transition=fade:duration=${xfadeSec}:offset=${introOffsetSec},format=yuv420p[v]${audioGraph}`,
+      '-map', '[v]', '-map', audioWav ? '2:a' : '[a]', ...VIDEO_ENC[videoEncoder], ...AUDIO_ENC, '-movflags', '+faststart', outMp4];
+  } else {
+    if (!audioWav) throw new Error('인트로도 마스터 소리도 없으면 스플라이스할 것이 없습니다.');
+    args = [...inputArgs(bodyMp4), ...inputArgs(audioWav), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', ...AUDIO_ENC, '-movflags', '+faststart', outMp4];
+  }
+  runFfmpeg(args, { bin: ffmpeg, timeoutMs: 3 * 60 * 60 * 1000 });
+  const out = probeStreams(outMp4, ffprobe);
+  if (!(out.video > 0) || !(out.audio > 0)) throw new Error(`합본 영상에 영상 · 음성 스트림이 모두 있어야 합니다(영상 ${out.video}, 음성 ${out.audio}).`);
+  const expected = (introMp4 ? introOffsetSec : 0) + body.video;
+  for (const [name, sec] of [['영상', out.video], ['음성', out.audio]]) {
+    if (!(Math.abs(sec - expected) <= SPLICE_TOLERANCE_SEC)) throw new Error(`합본 ${name} 길이 ${sec.toFixed(3)}초가 기대 ${expected.toFixed(3)}초와 ±${SPLICE_TOLERANCE_SEC * 1000}ms 넘게 다릅니다.`);
+  }
+  return { outMp4, durationSec: out.video, audioDurationSec: out.audio, expectedSec: expected, videoEncoder: introMp4 ? videoEncoder : 'copy' };
+}
+
+const OPTION_VALUES = ['auto', true, false];
+/** 본편(16:9)과 쇼츠(9:16)를 렌더한다. 지문이 모두 같은 본편은 건너뛴다(overwrite면 다시 만든다). 합본과 같은 잠금을 쥐어 도는 동안 소리와 명세가 바뀌지 않게 한다.
+ *  실사 스튜디오(studio3d) 명세면 기본으로 7.2초 회차 인트로와 장작불 마스터를 붙인다(withIntro · withHearth: 'auto' | true | false).
+ *  'auto'는 studio3d이고, 가짜 spawnImpl이 없거나 그 단계의 주입 훅(renderIntroImpl · mixHearthImpl)이 있을 때 켜진다. 장작불은 소리 파일도 있어야 한다.
+ *  동기 함수다: 브라우저를 쓰는 인트로는 Node 자식 프로세스로 돌린다. */
+export function renderEpisode({ episodeDir, encoder = 'auto', pipeFormat = 'yuv420p', preview = true, includeShorts = true, skipFfprobe = false, overwrite = false, bin, spawnImpl, timeoutMs,
+  withIntro = 'auto', withHearth = 'auto', introMeta = null, renderIntroImpl = null, mixHearthImpl = null, spliceImpl = null, studioAssetsImpl = resolveStudioAssets } = {}) {
   if (!episodeDir || !fs.existsSync(episodeDir)) throw new Error(`회차 폴더가 없습니다: ${episodeDir}`);
+  if (!OPTION_VALUES.includes(withIntro)) throw new Error(`withIntro는 'auto' · true · false 중 하나입니다: ${withIntro}`);
+  if (!OPTION_VALUES.includes(withHearth)) throw new Error(`withHearth는 'auto' · true · false 중 하나입니다: ${withHearth}`);
   const dir = path.resolve(episodeDir);
   const at = (...p) => path.join(dir, ...p);
   return withFileLockSync(at('assemble.lock'), 'assemble', () => {
@@ -102,16 +193,34 @@ export function renderEpisode({ episodeDir, encoder = 'auto', pipeFormat = 'yuv4
     });
     const common = { encoder, pipeFormat, skipFfprobe, bin, ...(spawnImpl ? { spawnImpl } : {}), ...(timeoutMs ? { timeoutMs } : {}) };
     const cueSheetSha256 = lineage.cueSheetSha256;
+    // 스튜디오 · 인트로 · 장작불을 고른다.
+    const manifest = readJson(at('render_manifest.json'), {}) || {};
+    const studioTheme = manifest.studio?.theme === 'studio3d' ? 'studio3d' : 'classic';
+    const isStudio = studioTheme === 'studio3d';
+    let assets = null;
+    const studioAssets = () => (assets ??= studioAssetsImpl());
+    const introOn = withIntro === true || (withIntro === 'auto' && isStudio && (!spawnImpl || !!renderIntroImpl));
+    const fireOf = () => studioAssets().files.fireplace || studioAssets().files.fireplaceLoop || null;
+    const hearthOn = withHearth === true || (withHearth === 'auto' && isStudio && (!!mixHearthImpl || (!spawnImpl && !!fireOf())));
+    const introOffsetSec = introOn ? INTRO_OFFSET_SEC : 0;
+    const intro = introOn ? resolveIntroMeta(dir, manifest, introMeta) : null;
+    const optionsKey = renderOptionsKey({ studioTheme, introOffsetSec, hearthMixed: hearthOn, intro });
     const mp4 = at('render', 'episode_16x9.mp4'), metaFile = at('render', 'episode_16x9.meta.json');
-    let meta = overwrite ? null : finishedMain(mp4, metaFile, { wavSha, manifestSha256 });
+    let meta = overwrite ? null : finishedMain(mp4, metaFile, { wavSha, manifestSha256, optionsKey });
     let main;
     if (meta) {
       if (cueSheetSha256 && meta.cueSheetSha256 !== cueSheetSha256) writeJsonAtomic(metaFile, meta = { ...meta, cueSheetSha256 }); // 큐시트가 바뀌어도 명세가 같으면 영상은 그대로 쓴다
       main = { outputPath: mp4, mp4Sha256: meta.mp4Sha256, bytes: fs.statSync(mp4).size, result: meta.result ?? {}, previewDir: null, skipped: true };
     } else {
       // 실패하면 옛 영상과 옛 meta가 그대로 남는다. 새 영상으로 바뀐 뒤에만 meta를 덮는다.
-      main = { ...renderManifest({ ...common, manifestPath: at('render_manifest.json'), outputPath: mp4, previewDir: preview ? at('render', 'frames') : null }), skipped: false };
-      meta = { schema: RENDER_META_SCHEMA, episodeWavSha256: wavSha, manifestSha256, ...(cueSheetSha256 ? { cueSheetSha256 } : {}), mp4Sha256: main.mp4Sha256, bytes: main.bytes, encoder: main.result.encoder ?? encoder, result: main.result, renderedAt: new Date().toISOString() };
+      const previewDir = preview ? at('render', 'frames') : null;
+      if (!introOn && !hearthOn) {
+        main = { ...renderManifest({ ...common, manifestPath: at('render_manifest.json'), outputPath: mp4, previewDir }), skipped: false };
+      } else {
+        main = { ...renderStudioMaster({ at, common, previewDir, mp4, encoder, introOn, hearthOn, intro, studioAssets, fireOf, renderIntroImpl, mixHearthImpl, spliceImpl }), skipped: false };
+      }
+      meta = { schema: RENDER_META_SCHEMA, episodeWavSha256: wavSha, manifestSha256, ...(cueSheetSha256 ? { cueSheetSha256 } : {}), mp4Sha256: main.mp4Sha256, bytes: main.bytes, encoder: main.result.encoder ?? encoder, result: main.result, renderedAt: new Date().toISOString(),
+        studioTheme, introOffsetSec, hearthMixed: hearthOn, renderOptionsKey: optionsKey, ...(intro ? { intro } : {}) };
       writeJsonAtomic(metaFile, meta);
     }
     const shorts = shortJobs.map(({ id, manifestPath }) => {
@@ -122,3 +231,62 @@ export function renderEpisode({ episodeDir, encoder = 'auto', pipeFormat = 'yuv4
     return { main, meta, shorts };
   });
 }
+
+/**
+ * 스튜디오 마스터: 몸통 렌더 → (인트로) → (장작불 마스터) → 스플라이스 → 확인 → 원자 교체.
+ * 임시 파일은 성공 · 실패 모두 치운다. 실패하면 옛 episode_16x9.mp4는 그대로다.
+ */
+function renderStudioMaster({ at, common, previewDir, mp4, encoder, introOn, hearthOn, intro, studioAssets, fireOf, renderIntroImpl, mixHearthImpl, spliceImpl }) {
+  const bodyMp4 = at('render', 'episode_body_16x9.tmp.mp4'), introMp4 = at('render', 'intro_16x9.tmp.mp4'), identWav = at('render', 'intro_ident.tmp.wav');
+  const masterWav = at('render', 'episode_master_hearth.tmp.wav'), finalTmp = at('render', 'episode_16x9.tmp.mp4');
+  const temps = [bodyMp4, introMp4, identWav, masterWav, finalTmp];
+  const drop = () => { for (const f of temps) { try { fs.rmSync(f, { force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* 원래 오류를 가리지 않는다 */ } } };
+  drop();
+  try {
+    // 1) 스튜디오 몸통
+    const body = renderManifest({ ...common, manifestPath: at('render_manifest.json'), outputPath: bodyMp4, previewDir });
+    const steps = ['body'];
+    // 2) 회차 인트로
+    if (introOn) {
+      const o = { ...intro, outMp4: introMp4, audioOutWav: identWav };
+      if (renderIntroImpl) renderIntroImpl({ ...o, studioAssets: null });
+      else renderBrandIntroSync({ ...o, studioAssets: studioAssets() });
+      for (const f of [introMp4, identWav]) if (!fs.existsSync(f)) throw new Error(`인트로 결과 파일이 없습니다: ${f}`);
+      steps.push('intro');
+    }
+    // 3) 장작불 마스터(인트로가 없으면 장작불만 깐다)
+    if (hearthOn) {
+      const fire = mixHearthImpl ? (assetsFire(studioAssets, fireOf)) : fireOf();
+      const o = { voiceWav: at('episode_full.wav'), introIdentWav: introOn ? identWav : null, fireplacePath: fire, introOffsetSec: introOn ? INTRO_OFFSET_SEC : 0, outWav: masterWav };
+      if (mixHearthImpl) mixHearthImpl(o);
+      else {
+        if (!fire) throw new Error('장작불 소리(fireplace_pd.flac)를 찾지 못했습니다 — --장작소리없음으로 끄거나 스튜디오 자산을 확인하세요.');
+        const files = studioAssets().files;
+        mixHearthMaster({ ...o, seamlessLoop: !!files.fireplace && fire === files.fireplace });
+      }
+      if (!fs.existsSync(masterWav)) throw new Error(`장작불 마스터 파일이 없습니다: ${masterWav}`);
+      steps.push('hearth');
+    }
+    // 4) 합본(인코더: nvenc를 고르면 nvenc, auto면 몸통이 nvenc로 구워졌을 때 nvenc, 아니면 libx264)
+    const nvenc = encoder === 'nvenc' || (encoder === 'auto' && /nvenc/i.test(String(body.result?.encoder || '')));
+    const job = { introMp4: introOn ? introMp4 : null, bodyMp4, audioWav: hearthOn ? masterWav : null, outMp4: finalTmp, introOffsetSec: introOn ? INTRO_OFFSET_SEC : 0, xfadeSec: INTRO_XFADE_SEC };
+    let spliced;
+    if (spliceImpl) spliced = spliceImpl({ ...job, videoEncoder: nvenc ? 'h264_nvenc' : 'libx264' });
+    else {
+      try { spliced = spliceIntroBody({ ...job, videoEncoder: nvenc ? 'h264_nvenc' : 'libx264' }); } catch (error) {
+        if (!(nvenc && encoder === 'auto' && introOn)) throw error;
+        fs.rmSync(finalTmp, { force: true });
+        spliced = spliceIntroBody({ ...job, videoEncoder: 'libx264' }); // GPU 인코더가 막히면 CPU로 한 번 더
+      }
+    }
+    steps.push('splice');
+    if (!fs.existsSync(finalTmp) || fs.statSync(finalTmp).size === 0) throw new Error(`합본 결과 파일이 없거나 비었습니다: ${finalTmp}`);
+    const done = { outputPath: mp4, mp4Sha256: sha256File(finalTmp), bytes: fs.statSync(finalTmp).size,
+      result: { ...body.result, output: mp4, bodyEncoder: body.result?.encoder ?? null, finalVideoEncoder: spliced?.videoEncoder ?? (introOn ? (nvenc ? 'h264_nvenc' : 'libx264') : 'copy'), durationSec: spliced?.durationSec ?? null, steps },
+      previewDir: body.previewDir };
+    renameWithRetry(finalTmp, mp4);
+    return done;
+  } finally { drop(); }
+}
+// 주입 훅에는 자산을 찾지 못해도 null을 넘긴다(시험이 외부 폴더를 보지 않게).
+function assetsFire(studioAssets, fireOf) { try { return fireOf(); } catch { return null; } }

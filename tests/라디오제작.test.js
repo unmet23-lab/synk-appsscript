@@ -3212,3 +3212,221 @@ test('CB3: 고른 값이 화면에서 확인되지 않으면 생성 전에 멈�
     assert.equal(bad.clicked.includes('지금 생성'), false);
   }
 });
+
+// ── 실사 스튜디오 · 회차 인트로 · 장작불 · 인트로 오프셋(3단계) ─────────────────
+const loadStudio = () => import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', '스튜디오', '경로.mjs')).href);
+const studioCfg = (over = {}) => ({ theme: 'studio3d', plateLeft: 'D:/s/plate_left.jpg', plateRight: 'D:/s/plate_right.jpg', plateShared: 'D:/s/plate_shared.jpg', oledRect: [477, 178, 966, 544],
+  ledLeft: 'D:/s/led_left.png', ledLeftRect: [135, 784, 327, 261], dollyVideo: 'D:/s/dolly.mp4', dollyRects: 'D:/s/rects.json', hardsubs16x9: true, ...over });
+/** 저장소 plates 폴더만 보는 스튜디오 자산(시험이 D: 영구 폴더에 기대지 않게). */
+const repoStudioAssets = async () => {
+  const St = await loadStudio();
+  return () => St.resolveStudioAssets({ env: {}, existsSync: (p) => path.resolve(p).toLowerCase().startsWith(St.REPO_PLATES_DIR.toLowerCase()) && fs.existsSync(p) });
+};
+
+test('ST1: studio3d 명세는 요점 · 출처 · studio · 16:9 자막을 싣고, 검사는 원격 경로와 밝히지 않은 16:9 자막을 막는다', () => {
+  const ep = dir('studio-manifest');
+  const chapters = { corners: [{ index: 1, title: '브리핑', audioStartSec: 0, jingleStartSec: null }, { index: 2, title: '토론', audioStartSec: 40, jingleStartSec: 38.2 }] };
+  const cornerMeta = { 1: { keyPoints: ['하나', ' 둘 ', '', '셋', '넷'], sourceNote: '출처: 과학기술정보통신부' }, 2: { subtitle: '안건' } };
+  const subs = [{ startSec: 1, endSec: 3, text: '첫 줄\n둘째 줄', speaker: 'host_left' }, { startSec: 4, endSec: 4, text: '길이 0' }, { startSec: 5, endSec: 6, text: '모르는 화자', speaker: 'x' }];
+  const m = K.buildRenderManifest16x9({ episodeDir: ep, chapters, cornerMeta, studio: studioCfg(), hardsubs: subs });
+  assert.deepEqual(m.chapters[0].keyPoints, ['하나', '둘', '셋'], '빈 줄은 빼고 최대 3개');
+  assert.equal(m.chapters[0].sourceNote, '출처: 과학기술정보통신부');
+  assert.deepEqual(Object.keys(m.chapters[1]), ['cornerIndex', 'title', 'subtitle', 'audioStartSec', 'jingleStartSec'], '요점이 없으면 칸도 없다');
+  assert.deepEqual(m.studio, studioCfg());
+  assert.deepEqual(m.hardsubs, [{ startSec: 1, endSec: 3, text: '첫 줄\n둘째 줄', speaker: 'host_left' }, { startSec: 5, endSec: 6, text: '모르는 화자', speaker: 'host_shared' }]);
+  assert.deepEqual(K.validateRenderManifest(m), []);
+  // studio가 없거나 hardsubs16x9가 false면 예전처럼 빈 자막
+  assert.deepEqual(K.buildRenderManifest16x9({ episodeDir: ep, chapters, hardsubs: subs }).hardsubs, []);
+  assert.equal('studio' in K.buildRenderManifest16x9({ episodeDir: ep, chapters, hardsubs: subs }), false);
+  assert.deepEqual(K.buildRenderManifest16x9({ episodeDir: ep, chapters, studio: studioCfg({ hardsubs16x9: false }), hardsubs: subs }).hardsubs, []);
+  assert.ok(K.validateRenderManifest({ ...m, studio: studioCfg({ hardsubs16x9: false }) }).includes('16x9 본편 hardsubs는 비어 있어야 함'));
+  assert.ok(K.validateRenderManifest({ ...m, studio: undefined }).includes('16x9 본편 hardsubs는 비어 있어야 함'));
+  const errs = (over) => K.validateRenderManifest({ ...m, studio: studioCfg(over) });
+  for (const [k, bad] of [['plateLeft', 'https://x/p.jpg'], ['ledLeft', 'file:led.png'], ['dollyVideo', '//host/share/d.mp4'], ['dollyRects', String.raw`\\host\r.json`], ['plateShared', 'data:image/png;base64,xx']]) {
+    assert.ok(errs({ [k]: bad }).some((e) => e.startsWith(`studio.${k}: 원격 경로`)), k);
+  }
+  assert.deepEqual(errs({ plateLeft: String.raw`C:\s\p.jpg`, plateRight: String.raw`\\?\C:\s\p.jpg`, plateShared: 'plates/p.jpg' }), [], '드라이브 · 로컬 확장 · 상대 경로는 받는다');
+  assert.ok(errs({ theme: 'classic' }).some((e) => /theme/.test(e)));
+  for (const r of [[1, 2, 3], [1, 2, 3, 4.5], null]) assert.ok(errs({ oledRect: r }).some((e) => /oledRect/.test(e)), JSON.stringify(r));
+  assert.ok(errs({ ledLeftRect: undefined }).some((e) => /ledLeft와 ledLeftRect/.test(e)));
+  assert.ok(errs({ dollyRects: undefined }).some((e) => /dollyVideo와 dollyRects/.test(e)));
+  assert.ok(errs({ plateRight: '' }).some((e) => /plateRight/.test(e)));
+  assert.ok(K.validateRenderManifest({ ...m, mode: '9x16' }).some((e) => /16x9 전용/.test(e)));
+});
+
+test('ST2: shiftSrt는 분 · 시를 올려 정확히 밀고, shiftChapterDescription은 00:00 인트로를 두어 발행 챕터 검사를 지난다', () => {
+  const srt = '1\r\n00:00:00,000 --> 00:00:02,500\r\n안녕\r\n\r\n2\n00:59:56,500 --> 00:59:59,999\n끝 무렵\n\n3\n00:09:59,999 --> 00:10:00,000\n숫자 00:00:01,000 --> 글자\n';
+  const out = K.shiftSrt(srt, 6750);
+  assert.match(out, /^1\r\n00:00:06,750 --> 00:00:09,250\r\n안녕\r\n/);
+  assert.match(out, /\n01:00:03,250 --> 01:00:06,749\n끝 무렵\n/);
+  assert.match(out, /\n00:10:06,749 --> 00:10:06,750\n숫자 00:00:01,000 --> 글자\n/, '본문 줄은 손대지 않는다');
+  assert.equal(K.shiftSrt(srt, 0), srt);
+  assert.equal(K.shiftSrt(K.shiftSrt(srt, 6750), -6750), srt);
+  const desc = K.composeDescription('이번 회차 소개\n- 10:00에 만나요 같은 글은 챕터가 아니다', '00:00 1부 브리핑\n07:12 2부 산업 토론\n21:40 3부 정책 토론\n59:56 4부 내일의 액션');
+  const shifted = K.shiftChapterDescription(desc, 6.75);
+  assert.equal(shifted, K.composeDescription('이번 회차 소개\n- 10:00에 만나요 같은 글은 챕터가 아니다', '00:00 SYNK 브리핑 인트로 / 1부 브리핑\n07:19 2부 산업 토론\n21:47 3부 정책 토론\n1:00:03 4부 내일의 액션'));
+  assert.equal(K.shiftChapterDescription(shifted, 6.75), shifted, '두 번 불러도 같다');
+  assert.equal(K.shiftChapterDescription(desc, 0), desc);
+  assert.equal(K.shiftChapterDescription(desc, -1), desc);
+  assert.deepEqual(P.chapterErrors(shifted, 'ko', { required: true, totalDurationSec: 3620 + 6.75 }), []);
+  // 첫 챕터가 10초 넘게 밀리면 인트로를 따로 둔다
+  const long = K.shiftChapterDescription('00:00 A\n10:00 B\n20:00 C', 12, { introLabel: 'SYNK Briefing Intro' });
+  assert.equal(long, '00:00 SYNK Briefing Intro\n00:12 A\n10:12 B\n20:12 C');
+  assert.deepEqual(P.chapterErrors(long, 'en', { required: true, totalDurationSec: 2412 }), []);
+  assert.equal(K.shiftChapterDescription(long, 12, { introLabel: 'SYNK Briefing Intro' }), long);
+  assert.equal(K.shiftChapterDescription('01:02:10 A', 6.75), '00:00 SYNK 브리핑 인트로\n1:02:17 A', '시 표기도 민다');
+  assert.equal(K.shiftChapterDescription('챕터 없음', 6.75), '챕터 없음');
+});
+
+test('ST3: studio3d 명세의 renderEpisode는 몸통 → 인트로 → 장작불 → 스플라이스 순서로 돌고, 선택이 바뀌면 다시 · 같으면 건너뛴다', () => {
+  const e = renderEp('studio-render'), bin = fakeBin();
+  C.writeJsonAtomic(e.at('render_manifest.json'), { mode: '16x9', audioWavPath: 'episode_full.wav', chapters: [{ cornerIndex: 1, title: '1부', subtitle: '공개 모델을 써야 하나', audioStartSec: 0 }], studio: studioCfg() });
+  C.writeJsonAtomic(e.at('render_manifest.meta.json'), { audioWavSha256: e.sha, renderManifestSha256: C.sha256File(e.at('render_manifest.json')), cueSheetSha256: 'cue' });
+  C.writeJsonAtomic(e.at('발행정보.json'), { title: '오픈웨이트를 써야 하나 | SYNK 브리핑 AI 토론 라디오' });
+  const calls = [];
+  const write = (f, v) => fs.writeFileSync(f, v);
+  const hooks = {
+    renderIntroImpl: (o) => { calls.push(['intro', o]); write(o.outMp4, 'intro'); write(o.audioOutWav, 'ident'); },
+    mixHearthImpl: (o) => { calls.push(['hearth', o]); write(o.outWav, 'master'); },
+    spliceImpl: (o) => { calls.push(['splice', o]); for (const f of [o.bodyMp4, o.audioWav, o.introMp4].filter(Boolean)) assert.ok(fs.existsSync(f), f); write(o.outMp4, `final ${o.introMp4 ? 'intro' : 'nointro'} ${o.audioWav ? 'hearth' : ''}`); return { videoEncoder: o.videoEncoder, durationSec: 7 }; },
+    studioAssetsImpl: () => ({ files: { fireplace: 'D:/s/fireplace_pd.flac' } }),
+  };
+  const run = (over = {}) => { calls.length = 0; const f = fakeRender(); const r = R.renderEpisode({ episodeDir: e.d, bin, spawnImpl: f.spawnImpl, preview: false, ...hooks, ...over }); return { r, spawns: f.calls, steps: calls.map((c) => c[0]) }; };
+  const first = run();
+  assert.deepEqual([first.spawns.length, first.steps], [1, ['intro', 'hearth', 'splice']]);
+  assert.equal(first.spawns[0].args[first.spawns[0].args.indexOf('--out') + 1], tmpOut(e.at('render', 'episode_body_16x9.tmp.mp4')), '몸통은 따로 렌더한다');
+  const [intro, hearth, splice] = calls.map((c) => c[1]);
+  assert.deepEqual([intro.title, intro.subtitle, intro.chapterLabel, intro.outMp4, intro.audioOutWav], ['오픈웨이트를 써야 하나', '공개 모델을 써야 하나', '오늘의 브리핑', e.at('render', 'intro_16x9.tmp.mp4'), e.at('render', 'intro_ident.tmp.wav')]);
+  assert.deepEqual([hearth.voiceWav, hearth.introIdentWav, hearth.introOffsetSec, hearth.outWav, hearth.fireplacePath], [e.at('episode_full.wav'), e.at('render', 'intro_ident.tmp.wav'), 6.75, e.at('render', 'episode_master_hearth.tmp.wav'), 'D:/s/fireplace_pd.flac']);
+  assert.deepEqual([splice.introMp4, splice.bodyMp4, splice.audioWav, splice.outMp4, splice.introOffsetSec, splice.xfadeSec, splice.videoEncoder],
+    [e.at('render', 'intro_16x9.tmp.mp4'), e.at('render', 'episode_body_16x9.tmp.mp4'), e.at('render', 'episode_master_hearth.tmp.wav'), e.at('render', 'episode_16x9.tmp.mp4'), 6.75, 0.45, 'h264_nvenc']);
+  const meta = C.readJson(e.at('render', 'episode_16x9.meta.json'));
+  assert.deepEqual([meta.studioTheme, meta.introOffsetSec, meta.hearthMixed, meta.schema, meta.mp4Sha256, meta.manifestSha256, meta.cueSheetSha256], ['studio3d', 6.75, true, 'synkbrief-radio-render-meta/v1', C.sha256File(e.at('render', 'episode_16x9.mp4')), C.sha256File(e.at('render_manifest.json')), 'cue']);
+  assert.match(meta.renderOptionsKey, /^[0-9a-f]{64}$/);
+  assert.equal(fs.readFileSync(e.at('render', 'episode_16x9.mp4'), 'utf8'), 'final intro hearth');
+  assert.deepEqual(fs.readdirSync(e.at('render')).filter((f) => f.includes('.tmp')), [], '임시 파일은 모두 치운다');
+  // 같은 선택이면 건너뛰고, 선택이 바뀌면 다시 만든다
+  const same = run();
+  assert.deepEqual([same.spawns.length, same.steps, same.r.main.skipped], [0, [], true]);
+  const noHearth = run({ withHearth: false });
+  assert.deepEqual([noHearth.spawns.length, noHearth.steps], [1, ['intro', 'splice']]);
+  assert.equal(calls[1][1].audioWav, null);
+  assert.deepEqual([C.readJson(e.at('render', 'episode_16x9.meta.json')).hearthMixed, C.readJson(e.at('render', 'episode_16x9.meta.json')).introOffsetSec], [false, 6.75]);
+  const hearthOnly = run({ withIntro: false, encoder: 'x264' });
+  assert.deepEqual(hearthOnly.steps, ['hearth', 'splice']);
+  assert.deepEqual([calls[0][1].introIdentWav, calls[0][1].introOffsetSec, calls[1][1].introMp4, calls[1][1].introOffsetSec, calls[1][1].videoEncoder], [null, 0, null, 0, 'libx264']);
+  assert.deepEqual([C.readJson(e.at('render', 'episode_16x9.meta.json')).introOffsetSec, C.readJson(e.at('render', 'episode_16x9.meta.json')).hearthMixed], [0, true]);
+  assert.equal(run({ withIntro: false, encoder: 'x264' }).r.main.skipped, true);
+  assert.deepEqual(run({ introMeta: { title: '다른 제목' } }).steps, ['intro', 'hearth', 'splice'], '인트로 글이 바뀌면 다시 굽는다');
+  assert.equal(run({ introMeta: { title: '다른 제목' } }).r.main.skipped, true);
+  // 가짜 spawnImpl만 있고 훅이 없으면 예전 평면 렌더 그대로(인트로 · 장작불 없이 한 번)
+  const plain = fakeRender();
+  R.renderEpisode({ episodeDir: e.d, bin, spawnImpl: plain.spawnImpl, overwrite: true, preview: false });
+  assert.equal(plain.calls[0].args[plain.calls[0].args.indexOf('--out') + 1], tmpOut(e.at('render', 'episode_16x9.mp4')));
+  assert.deepEqual([C.readJson(e.at('render', 'episode_16x9.meta.json')).introOffsetSec, C.readJson(e.at('render', 'episode_16x9.meta.json')).hearthMixed], [0, false]);
+  // 스플라이스가 실패하면 옛 영상과 meta가 남고 임시 파일은 치운다
+  const kept = [fs.readFileSync(e.at('render', 'episode_16x9.mp4'), 'utf8'), fs.readFileSync(e.at('render', 'episode_16x9.meta.json'), 'utf8')];
+  assert.throws(() => run({ overwrite: true, spliceImpl: (o) => { fs.writeFileSync(o.outMp4, '반쯤'); throw new Error('xfade 실패'); } }), /xfade 실패/);
+  assert.deepEqual([fs.readFileSync(e.at('render', 'episode_16x9.mp4'), 'utf8'), fs.readFileSync(e.at('render', 'episode_16x9.meta.json'), 'utf8')], kept);
+  assert.deepEqual(fs.readdirSync(e.at('render')).filter((f) => f.includes('.tmp')), []);
+  assert.throws(() => run({ withIntro: 'yes' }), /withIntro/);
+  // 평면 명세는 'auto'여도 인트로 · 장작불을 붙이지 않는다
+  const c = renderEp('classic-render'), cf = fakeRender(), seen = [];
+  R.renderEpisode({ episodeDir: c.d, bin, spawnImpl: cf.spawnImpl, renderIntroImpl: () => seen.push('intro'), mixHearthImpl: () => seen.push('hearth') });
+  assert.deepEqual([seen, C.readJson(c.at('render', 'episode_16x9.meta.json')).studioTheme], [[], 'classic']);
+});
+
+test('ST4: 패키지는 introOffsetSec 6.75를 읽어 발행 묶음의 한 · 영 자막 · 챕터 · 길이만 밀고 원본 자막은 그대로 둔다', async () => {
+  const p = packageEp('package-intro'), metaName = 'render/episode_16x9.meta.json';
+  const srt = '1\n00:00:00,000 --> 00:00:01,000\na\n';
+  p.put(metaName, { ...p.files[metaName], introOffsetSec: 6.75, studioTheme: 'studio3d', hearthMixed: true });
+  const logs = [];
+  assert.equal(await cli(['패키지', p.d], { log: (x) => logs.push(x) }), 0);
+  const out = path.join(p.d, '발행', '01-synkbrief-youtube');
+  for (const name of ['subtitles-ko.srt', 'subtitles-en.srt']) {
+    assert.equal(fs.readFileSync(path.join(out, name), 'utf8'), '1\n00:00:06,750 --> 00:00:07,750\na\n', name);
+    assert.equal(fs.readFileSync(path.join(p.d, name), 'utf8'), srt, `원본 ${name}은 그대로`);
+  }
+  const m = C.readJson(path.join(out, '원고.json'));
+  assert.equal(m.durationSec, 2406.75);
+  assert.match(m.caption, /\n00:00 SYNK 브리핑 인트로 \/ A\n10:07 B\n20:07 C\n$/);
+  assert.match(m.localizations.en.description, /\n00:00 SYNK Briefing Intro \/ A\n10:07 B\n20:07 C\n$/);
+  assert.ok(logs.some((x) => /인트로 6\.75초/.test(x)));
+  const item = P.buildPlan({ root: path.join(p.d, '발행'), accountsFile: P.DEFAULT_ACCOUNTS }).items[0];
+  assert.deepEqual([item.errors, P.validateItem(item)], [[], []]);
+  // 다시 묶어도 두 번 밀리지 않는다
+  assert.equal(await cli(['패키지', p.d]), 0);
+  assert.equal(fs.readFileSync(path.join(out, 'subtitles-ko.srt'), 'utf8'), '1\n00:00:06,750 --> 00:00:07,750\na\n');
+  assert.equal(C.readJson(path.join(out, '원고.json')).durationSec, 2406.75);
+  // 인트로 없는 렌더(0 · 칸 없음)는 예전 그대로
+  for (const meta of [{ ...p.files[metaName], introOffsetSec: 0 }, p.files[metaName]]) {
+    p.put(metaName, meta);
+    assert.equal(await cli(['패키지', p.d]), 0);
+    assert.deepEqual([fs.readFileSync(path.join(out, 'subtitles-ko.srt'), 'utf8'), C.readJson(path.join(out, '원고.json')).durationSec], [srt, 2400]);
+  }
+  // 다른 파일을 --영상으로 주면 meta를 보지 않으므로 밀지 않는다
+  p.put(metaName, { ...p.files[metaName], introOffsetSec: 6.75 });
+  p.put('직접.mp4', '직접');
+  assert.equal(await cli(['패키지', p.d, '--영상', path.join(p.d, '직접.mp4')], { probeDuration: () => 2400 }), 0);
+  assert.equal(C.readJson(path.join(out, '원고.json')).durationSec, 2400);
+});
+
+test('ST5: resolveStudioAssets는 저장소 plates와 D: 영구 폴더를 파일마다 찾아 studio 명세로 만든다', async () => {
+  const St = await loadStudio();
+  assert.deepEqual(St.studioSearchDirs({ env: {} }).map((d) => d.toLowerCase()), [path.resolve(St.DEFAULT_STUDIO_DIR), St.REPO_PLATES_DIR].map((d) => d.toLowerCase()));
+  const own = dir('studio-env');
+  assert.equal(St.studioSearchDirs({ env: { SYNK_RADIO_STUDIO_DIR: own } })[0], path.resolve(own), '환경 변수가 먼저다');
+  const repoOnly = (await repoStudioAssets())();
+  for (const k of ['plateLeft', 'plateRight', 'plateShared', 'studioWideDark', 'ledLeft', 'ledRight', 'layout', 'dollyRects']) assert.equal(path.dirname(repoOnly.files[k]).toLowerCase(), St.REPO_PLATES_DIR.toLowerCase(), k);
+  assert.deepEqual([repoOnly.ok, repoOnly.missing, repoOnly.layout.oledRect], [false, ['fireplace_pd.flac'], [477, 178, 966, 544]], '큰 파일은 저장소에 없다');
+  assert.notEqual(repoOnly.writableDir.toLowerCase(), St.REPO_PLATES_DIR.toLowerCase(), '파생 파일은 저장소에 쓰지 않는다');
+  const cfg = I.buildStudioConfig(repoOnly);
+  assert.deepEqual([cfg.theme, cfg.oledRect, cfg.hardsubs16x9, 'dollyVideo' in cfg, cfg.ledLeftRect, cfg.ledRightRect], ['studio3d', [477, 178, 966, 544], true, false, [135, 784, 327, 261], [1385, 844, 363, 236]], '돌리 영상이 없으면 돌리 칸을 비운다');
+  assert.ok(cfg.plateLeft.endsWith('/plates/plate_left.jpg') && !cfg.plateLeft.includes('\\'));
+  assert.deepEqual(K.validateRenderManifest({ mode: '16x9', audioWavPath: 'a.wav', hardsubs: [], studio: cfg }), []);
+  assert.equal(I.buildStudioConfig({ files: { ...repoOnly.files, plateShared: null }, layout: repoOnly.layout }), null, '플레이트가 빠지면 평면 화면');
+  assert.equal(I.buildStudioConfig({ files: repoOnly.files, layout: {} }), null, 'OLED 자리가 없으면 평면 화면');
+  const real = St.resolveStudioAssets({ env: {} });
+  if (fs.existsSync(path.join(St.DEFAULT_STUDIO_DIR, 'fireplace_pd.flac'))) {
+    assert.equal(real.ok, true, real.missing.join(', '));
+    for (const k of ['dolly', 'fireplace']) assert.equal(path.resolve(path.dirname(real.files[k])).toLowerCase(), path.resolve(St.DEFAULT_STUDIO_DIR).toLowerCase(), k);
+    const full = I.buildStudioConfig(real);
+    assert.ok(full.dollyVideo.endsWith('/dolly_wide_to_lock.mp4') && full.dollyRects.endsWith('/dolly_oled_rects.json'));
+  }
+});
+
+test('ST6: 매니페스트는 기본 studio3d(요점 · 출처 · 자막)이고 --클래식이면 예전 명세, 렌더 --인트로없음 · --장작소리없음은 그 단계를 끈다', async () => {
+  const d = dir('cli-studio');
+  const wav = tone(path.join(d, 'episode_full.wav'), { sec: 1, freq: 200 });
+  C.writeJsonAtomic(path.join(d, 'chapters.json'), { sampleRate: 48000, episodeWavSha256: C.sha256File(wav), corners: [{ index: 1, title: 'x', audioStartSec: 0, jingleStartSec: null }] });
+  C.writeJsonAtomic(path.join(d, 'brief', 'corner_01', 'corner.json'), { motion: '안건', card: strongCard() });
+  C.writeJsonAtomic(path.join(d, 'cues_ko.json'), [{ startMs: 100, endMs: 900, text: '한 줄', lines: ['한', '줄'], speaker: 'host_right' }, { startMs: 5, endMs: 5, text: '빈' }]);
+  const studioAssetsImpl = await repoStudioAssets();
+  assert.equal(await cli(['매니페스트', d], { studioAssetsImpl }), 0);
+  const m = C.readJson(path.join(d, 'render_manifest.json'));
+  assert.equal(m.studio.theme, 'studio3d');
+  assert.deepEqual(m.hardsubs, [{ startSec: 0.1, endSec: 0.9, text: '한\n줄', speaker: 'host_right' }]);
+  assert.deepEqual(m.chapters[0].keyPoints, ['과학기술정보통신부가 AI 기본법 시행령을 공개했다'], '공식 url+date keyFacts만, 첫 문장으로 정돈');
+  assert.equal(m.chapters[0].sourceNote, '출처: 과학기술정보통신부');
+  assert.equal(I.tidyKeyPoint('아주 긴 요점 문장이 끝없이 이어지고 또 이어져서 화면 한 줄에 다 들어가지 않는 경우를 시험한다').length <= 37, true);
+  assert.equal(await cli(['매니페스트', d, '--클래식'], { studioAssetsImpl }), 0);
+  const classic = C.readJson(path.join(d, 'render_manifest.json'));
+  assert.deepEqual(['studio' in classic, classic.hardsubs], [false, []]);
+  const saved = process.env.SYNK_RADIO_CLASSIC;
+  try { process.env.SYNK_RADIO_CLASSIC = '1'; assert.equal(await cli(['매니페스트', d], { studioAssetsImpl }), 0); } finally { if (saved === undefined) delete process.env.SYNK_RADIO_CLASSIC; else process.env.SYNK_RADIO_CLASSIC = saved; }
+  assert.equal('studio' in C.readJson(path.join(d, 'render_manifest.json')), false);
+  const logs = [];
+  assert.equal(await cli(['매니페스트', d], { studioAssetsImpl: () => ({ files: {}, layout: null }), log: (x) => logs.push(x) }), 0);
+  assert.ok(logs.some((x) => /평면 화면\(classic\)/.test(x)) && !('studio' in C.readJson(path.join(d, 'render_manifest.json'))), '플레이트가 없으면 알리고 평면으로');
+  // 렌더 깃발
+  assert.equal(await cli(['매니페스트', d], { studioAssetsImpl }), 0);
+  const bin = fakeBin(), seen = [];
+  const hooks = { renderIntroImpl: (o) => { seen.push('intro'); fs.writeFileSync(o.outMp4, 'i'); fs.writeFileSync(o.audioOutWav, 'w'); }, mixHearthImpl: (o) => { seen.push('hearth'); fs.writeFileSync(o.outWav, 'm'); },
+    spliceImpl: (o) => { seen.push('splice'); fs.writeFileSync(o.outMp4, 'f'); }, studioAssetsImpl: () => ({ files: {} }) };
+  for (const [flags, want, off] of [[[], ['intro', 'hearth', 'splice'], 6.75], [['--인트로없음'], ['hearth', 'splice'], 0], [['--장작소리없음'], ['intro', 'splice'], 6.75], [['--인트로없음', '--장작소리없음'], [], 0]]) {
+    seen.length = 0;
+    assert.equal(await cli(['렌더', d, '--미리보기없음', '--쇼츠제외', '--바이너리', bin, ...flags], { renderSpawnImpl: fakeRender().spawnImpl, ...hooks }), 0);
+    assert.deepEqual(seen, want, flags.join(' '));
+    assert.equal(C.readJson(path.join(d, 'render', 'episode_16x9.meta.json')).introOffsetSec, off);
+  }
+});

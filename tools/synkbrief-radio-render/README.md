@@ -33,15 +33,16 @@ tools/synkbrief-radio-render/target/release/synk-radio-render \
 | `mode` | `"16x9"`(1920x1080) 또는 `"9x16"`(1080x1920) |
 | `audioWavPath` | PCM WAV. 로컬 파일만 받습니다 |
 | `outputPath`, `title`, `brandLabel`, `fonts{bold,semibold,regular,mono}` | 출력과 표지 글자, 글꼴(없으면 SUIT) |
-| `chapters[]` | `cornerIndex`, `title`, `subtitle`, `sideALabel`, `sideBLabel`, `audioStartSec`, `jingleStartSec` |
+| `chapters[]` | `cornerIndex`, `title`, `subtitle`, `sideALabel`, `sideBLabel`, `audioStartSec`, `jingleStartSec`, `keyPoints[]`(스튜디오 OLED 요점, 최대 3줄), `sourceNote`(출처 한 줄) |
 | `speakerSegments[]` | `startSec`, `endSec`, `speaker`(`host_left`·`host_right`·`host_shared`) |
 | `cueSheet[]` | B-roll 큐. `id`, `startSec`, `durationSec`, `tier`(1·2), `layout`(`single_card`·`split_vs`), `sourceBadge`(필수), `caption`, `assets[]{path, kind(video·image), shortClipPolicy, label}` |
-| `hardsubs[]` | `startSec`, `endSec`, `text`, `speaker`. 9:16에서만 그립니다 |
+| `hardsubs[]` | `startSec`, `endSec`, `text`, `speaker`. 9:16, 그리고 `studio.hardsubs16x9: true`인 16:9에서만 그립니다 |
+| `studio` | 16:9 실사 스튜디오 테마(없으면 평면 화면). `theme: "studio3d"`, `plateLeft`·`plateRight`·`plateShared`, `oledRect[x,y,w,h]`, `ledLeft`+`ledLeftRect`, `ledRight`+`ledRightRect`, `dollyVideo`+`dollyRects`(첫 5초 돌리 → 고정), `hardsubs16x9`. 모든 경로는 로컬 파일만 받습니다 |
 | `previewAtSec[]` | 미리보기 PNG를 남길 시각 |
 
 ## 지키는 것(설계 v4 §5-4)
 
-- 16:9는 소프트섭 전용입니다. 명세에 `hardsubs`가 있어도 화면에 굽지 않고 경고만 남깁니다(자막은 따로 만든 .srt로 붙이며, 이 렌더러는 .srt를 만들지 않습니다). 9:16 쇼츠만 한국어 자막을 하드섭으로 굽습니다.
+- 16:9는 소프트섭 전용입니다(`studio.hardsubs16x9: true`일 때만 46px 시네마 자막을 굽습니다). 그 밖에는 명세에 `hardsubs`가 있어도 화면에 굽지 않고 경고만 남깁니다(자막은 따로 만든 .srt로 붙이며, 이 렌더러는 .srt를 만들지 않습니다). 9:16 쇼츠만 한국어 자막을 하드섭으로 굽습니다.
 - 2순위 B-roll은 한 큐당 10초, 영상 전체 누적 10초까지만 씁니다. 같은 파일은 이름이 달라도(하드 링크 포함) OS 파일 정체성으로 묶어 누적합니다. 넘치는 부분은 잘라 내고 경고로 알립니다(1순위는 큐당 15초).
 - 모든 FFmpeg 호출에 `-protocol_whitelist file,pipe`를 붙입니다. `--manifest`, `--out`, `outputPath`, 오디오, B-roll, 글꼴 경로는 원문뿐 아니라 해석한 절대 경로와 정규 경로까지 확인해 원격 URL, UNC 공유, 장치 경로를 받지 않습니다. UNC 공유에 놓인 명세의 상대 경로도 여기서 걸립니다.
 - 출력 파일이 명세, WAV, B-roll, 글꼴 가운데 하나와 같은 파일이면 인코더를 띄우기 전에 멈춰 원본을 덮어쓰지 않습니다.
@@ -49,6 +50,10 @@ tools/synkbrief-radio-render/target/release/synk-radio-render \
 - 손상된 B-roll 동영상은 대체 화면으로 넘어가지 않고, 디코더 오류 꼬리와 함께 렌더 전체를 실패시킵니다.
 - FFmpeg stderr는 따로 끝까지 읽어 마지막 64KB만 링 버퍼에 남기고, 생성 → 변환 → stdin 쓰기 사이를 모두 유한 채널로 이어 메모리가 프레임 수에 따라 불어나지 않습니다. 인코더가 먼저 죽거나, 프레임 생성이 실패하거나, 변환 작업자가 패닉해도 멈춰 서지 않고 오류로 끝납니다. `SYNK_CONVERT_WORKERS`는 1~16으로 제한합니다.
 - 렌더 뒤 ffprobe로 영상과 음성 스트림이 모두 있는지, 길이 차이가 ±34ms(한 프레임) 안인지, 프레임 수가 WAV 샘플 수에서 정수로 계산한 값과 같은지 확인합니다.
+
+## 라디오제작 파이프라인과 함께 쓸 때
+
+`tools/라디오제작` `매니페스트`가 기본으로 `studio3d` 명세를 만들고, `렌더`가 이 렌더러로 본편 몸통을 뽑은 뒤 7.2초 회차 인트로와 장작불 소리를 붙여 최종 `episode_16x9.mp4`를 만듭니다. 자세한 흐름과 `--클래식` · `--인트로없음` · `--장작소리없음`은 [라디오제작 README](../라디오제작/README.md#실사-스튜디오--회차-인트로--장작불)에 있습니다.
 
 ## 시험
 
