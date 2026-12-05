@@ -25,7 +25,14 @@ const 시험자리 = 시험자리만들기(os.tmpdir());
 test.after(() => fs.rmSync(시험자리, { recursive: true, force: true }));
 // 걸기가 판본 검수를 볼 때 tools/돌림표.js가 영상 지문 곳간을 읽는다 — 이 PC의 실제 곳간(%LOCALAPPDATA%/synk/돌림표) 대신 빈 임시 폴더로
 process.env.SYNK_ROTATION_DIR = fs.mkdtempSync(path.join(시험자리, '게시장부-곳간-'));
-const 장부 = require('../tools/게시장부.js');
+const 원장부 = require('../tools/게시장부.js');
+
+// 판 시각은 2026-11-20부터로 못 박혀 있는데, 걸기 · 끝 · 풀기는 「지금」을 안 받으면 실제 시계를 쓰고 칸 장부를 쓸 때 14일 지난 줄을 지운다(KEEP_DAYS).
+// 실제 시계에 맡겼더니 12-05(UTC)부터 11-20 칸이 시험 도중에 지워져 두 시험이 깨졌다. 「지금」을 안 준 호출에는 이 파일의 11-15에서 1초씩 흐르는
+// 시각을 준다. 「지금」을 직접 준 호출은 그대로다.
+let 흐른시각 = Date.parse('2026-11-15T14:00:00+09:00');
+const 지금주기 = (fn) => (o) => fn({ now: (흐른시각 += 1000), ...o });
+const 장부 = { ...원장부, claim: 지금주기(원장부.claim), finish: 지금주기(원장부.finish), release: 지금주기(원장부.release) };
 
 const 지문 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 // 돌림 판은 그 계정 판본의 검수가 서 있어야 걸린다(11-11 밤) — 뜻 검수 지문 = 글.json, 글자 검수 지문 = 영상
