@@ -477,12 +477,14 @@ function 로컬인자(argv) {
 
 /** 이 PC의 오푸스워커로 대신 돈다. stdin은 이미 읽었으므로 그 글을 나만 읽는 임시 파일로 넘기고 끝나면 지운다. */
 async function 로컬실행(argv, env, { 원래글, 지시문파일 = null, 오푸스 = 기본오푸스 }) {
-  if (지시문파일) return 오푸스.실행(argv, env);
+  // 이 PC에서 대신 돌 때는 오푸스워커가 다시 서버로 보내지 않게 로컬로 못 박는다(무한 재귀 방지).
+  const 로컬env = { ...env, SYNK_OPUS_LOCAL: '1' };
+  if (지시문파일) return 오푸스.실행(argv, 로컬env);
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-prompt-'));
   try {
     const 파일 = path.join(방, 'prompt.md');
     fs.writeFileSync(파일, 원래글, { flag: 'wx', mode: 0o600 });
-    return await 오푸스.실행(['--지시문', 파일, ...argv], env);
+    return await 오푸스.실행(['--지시문', 파일, ...argv], 로컬env);
   } finally { fs.rmSync(방, { recursive: true, force: true }); }
 }
 
@@ -1318,7 +1320,7 @@ function 준비명령({ 작업ID, 머리, 원본주소, ...자리 }) {
     '    git init -q --bare "$M"',
     '    git -C "$M" config gc.auto 0',
     '    git -C "$M" config core.sharedRepository 0644',
-    `    if [ -d "$HOME/repo/.git" ]; then git -C "$M" fetch -q --no-tags "$HOME/repo" "+refs/*:refs/*" || true; else ${복제}; fi`,
+    `    if [ -d "$HOME/repo/.git" ] && git -C "$M" fetch -q --no-tags "$HOME/repo" "+refs/*:refs/*"; then :; else ${복제}; fi`,
     '    rm -f "$M/synk-filling"',
     '  else',
     '    if [ -d "$HOME/repo/.git" ]; then timeout 120 git -C "$M" fetch -q --no-tags "$HOME/repo" "+refs/heads/*:refs/heads/*" "+refs/remotes/*:refs/remotes/*" 2>/dev/null || true; fi',

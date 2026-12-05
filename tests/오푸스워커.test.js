@@ -122,7 +122,7 @@ const 고정파일 = 판값 => path.join(판값.subs, 'opus-worker-active.sqlite
 
 function 돌리기(판값, { 계획, email = 'base@example.com', 지시문 = '원래 지시: 일을 해라', 인자 = [], 환경 = {}, 인증 = {}, 초기 = {}, 사용량 = {}, bin = 판값.bin, 고정유지 = false }) {
   const 바탕 = { ...process.env };
-  for (const k of ['CLAUDE_CONFIG_DIR', 'SYNK_CLAUDE_NO_ROTATE', 'SYNK_OPUS_WORKER_STATE']) delete 바탕[k];
+  for (const k of ['CLAUDE_CONFIG_DIR', 'SYNK_CLAUDE_NO_ROTATE', 'SYNK_OPUS_WORKER_STATE', 'SYNK_OPUS_LOCAL', 'SYNK_OPUS_REMOTE']) delete 바탕[k];
   const env = { ...바탕, SYNK_CLAUDE_BIN: bin, SYNK_CLAUDE_SUBS_DIR: 판값.subs, FAKE_CLAUDE_PLAN: JSON.stringify(계획),
     FAKE_CLAUDE_AUTH: JSON.stringify(인증), FAKE_CLAUDE_INIT: JSON.stringify(초기), FAKE_CLAUDE_USAGE: JSON.stringify(사용량), FAKE_CLAUDE_LOG: 판값.log, FAKE_CLAUDE_EMAIL: email,
     ANTHROPIC_API_KEY: 'sk-ant-should-not-pass', ANTHROPIC_AUTH_TOKEN: 'tok', ...환경 };
@@ -1275,4 +1275,312 @@ DatabaseSync.prototype.exec = function (sql) {
   const 남음 = 고정읽기(판값);
   assert.ok(남음, '새 세대 고정을 지웠다');
   assert.deepEqual({ ...남음, updatedAt: '' }, { ...표.뒤, updatedAt: '' }, '저장 직전 다른 워커가 만든 새 세대를 넘겨받아 지웠다');
+});
+// ── 서버 우선 라우팅 ── 네트워크 · SSH를 한 번도 부르지 않는다(원격 · 일꾼 서버 · 이 PC 실행은 모두 가짜로 넣는다).
+const 오푸스워커 = require(워커);
+const 원격본 = require('../tools/원격오푸스워커.js');
+
+function git돌리기(cwd, args) {
+  const env = { ...process.env };
+  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX']) delete env[k];
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+}
+
+/** 커밋 하나와 origin을 가진 임시 저장소. origin이 null이면 origin을 두지 않는다. */
+function 저장소만들기(t, origin = 'https://github.com/unmet23-lab/synk-appsscript.git') {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-route-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  git돌리기(뿌리, ['init', '-q']);
+  fs.writeFileSync(path.join(뿌리, 'a.txt'), 'a');
+  git돌리기(뿌리, ['add', 'a.txt']);
+  git돌리기(뿌리, ['commit', '-q', '-m', 'init']);
+  if (origin) git돌리기(뿌리, ['remote', 'add', 'origin', origin]);
+  return 뿌리;
+}
+
+/** 가짜 원격 · 일꾼 서버 · 이 PC 실행을 꾸린다. 원격답(argv, env, 덧)이 원격.실행의 동작이다. */
+function 라우팅판({ 주소 = '1.2.3.4', 원격답 = async () => 0, 로컬답 = 0 } = {}) {
+  const 기록 = { 원격: [], 주소: [], 로컬: [] };
+  const 원격 = { ...원격본, 실행: async (argv, env, 덧) => { 기록.원격.push({ argv, env, 덧 }); return 원격답(argv, env, 덧); } };
+  const 일꾼서버 = { 서버이름: 'synk-worker-1', 주소얻기: async o => { 기록.주소.push(o); return typeof 주소 === 'function' ? 주소(o) : 주소; } };
+  const 실행로컬 = async (옵션, 원래, env) => { 기록.로컬.push({ 옵션, 원래, env }); return 로컬답; };
+  return { 기록, 덧: { 원격, 일꾼서버, 실행로컬, 열쇠있음: () => true, 원래글: '라우팅 지시' } };
+}
+
+/** stderr에 쓴 글을 모은다. */
+async function stderr잡기(fn) {
+  const 본 = process.stderr.write;
+  let 글 = '';
+  process.stderr.write = (d, ...rest) => { 글 += String(d); const cb = rest.find(x => typeof x === 'function'); if (cb) cb(); return true; };
+  try { return { 값: await fn(), 글 }; } finally { process.stderr.write = 본; }
+}
+
+test('라우팅 · 원격모드판정 차례: --로컬 > --원격 > SYNK_OPUS_LOCAL=1 > SYNK_OPUS_REMOTE > auto', () => {
+  const 판정 = 오푸스워커.원격모드판정;
+  assert.equal(판정({ 로컬: true, 원격: true }, { SYNK_OPUS_REMOTE: '1' }), 'local');
+  assert.equal(판정({ 원격: true }, { SYNK_OPUS_LOCAL: '1' }), 'remote');
+  assert.equal(판정({}, { SYNK_OPUS_LOCAL: ' 1 ', SYNK_OPUS_REMOTE: 'on' }), 'local');
+  assert.equal(판정({}, { SYNK_OPUS_LOCAL: '0', SYNK_OPUS_REMOTE: '1' }), 'remote');
+  for (const v of ['0', 'false', 'OFF', ' off ']) assert.equal(판정({}, { SYNK_OPUS_REMOTE: v }), 'local', v);
+  for (const v of ['1', 'TRUE', 'on']) assert.equal(판정({}, { SYNK_OPUS_REMOTE: v }), 'remote', v);
+  for (const v of ['', 'auto', 'whatever']) assert.equal(판정({}, { SYNK_OPUS_REMOTE: v }), 'auto', v);
+  assert.equal(판정({}, {}), 'auto');
+});
+
+test('라우팅 · --로컬 --원격을 함께 주면 종료 2, --지시문 --로컬은 파일 이름, -- --로컬은 claude 인자로 남는다', async () => {
+  const 판값 = 라우팅판();
+  const 둘 = await stderr잡기(() => 오푸스워커.실행(['--로컬', '--원격'], {}, 판값.덧));
+  assert.equal(둘.값, 2);
+  assert.match(둘.글, /--로컬과 --원격은 함께 쓸 수 없다/);
+  assert.equal(await 오푸스워커.실행(['--지시문', '--로컬'], { SYNK_OPUS_REMOTE: '0' }, 판값.덧), 0);
+  assert.equal(await 오푸스워커.실행(['--', '--로컬'], { SYNK_OPUS_REMOTE: 'off' }, 판값.덧), 0);
+  assert.equal(판값.기록.로컬[0].옵션.지시문, '--로컬');
+  assert.equal(판값.기록.로컬[0].옵션.로컬, false);
+  assert.deepEqual(판값.기록.로컬[1].옵션.넘길, ['--로컬']);
+  assert.equal(판값.기록.로컬[1].옵션.로컬, false);
+  assert.equal(판값.기록.원격.length + 판값.기록.주소.length, 0);
+});
+
+test('라우팅 · 기본인자조립은 --로컬 · --원격을 빼고 나머지를 원격 인자로 옮긴다', () => {
+  assert.deepEqual(오푸스워커.기본인자조립({ model: 'm', 지시문: null, 작업폴더: null, 소진포함: false, 넘길: [] }), ['--model', 'm']);
+  assert.deepEqual(오푸스워커.기본인자조립({ model: 'm', 지시문: 'p.md', 작업폴더: 'w', 소진포함: true, 넘길: ['--add-dir', 'x'], 로컬: true }),
+    ['--model', 'm', '--지시문', 'p.md', '--작업폴더', 'w', '--100포함', '--', '--add-dir', 'x']);
+});
+
+test('라우팅 · 우리저장소인가는 우리 저장소의 https · git@ 꼴과 대소문자 변형만 받는다', () => {
+  const 됨 = ['https://github.com/unmet23-lab/synk-appsscript', 'https://github.com/unmet23-lab/synk-appsscript.git', 'https://github.com/unmet23-lab/synk-appsscript/',
+    'git@github.com:unmet23-lab/synk-appsscript.git', 'ssh://git@github.com/unmet23-lab/synk-appsscript.git', 'https://GitHub.com/Unmet23-Lab/SYNK-AppsScript.git',
+    'https://user:tok@github.com/unmet23-lab/synk-appsscript.git'];
+  for (const u of 됨) assert.equal(오푸스워커.우리저장소인가(u), true, u);
+  const 안됨 = ['https://github.com/someone/synk-appsscript.git', 'https://github.com/unmet23-lab/synk-appsscript-fork.git', 'git@gitlab.com:unmet23-lab/synk-appsscript.git',
+    'https://github.com.evil.example/unmet23-lab/synk-appsscript.git', 'http://github.com/unmet23-lab/synk-appsscript.git', '', null, 'D:/repo'];
+  for (const u of 안됨) assert.equal(오푸스워커.우리저장소인가(u), false, String(u));
+});
+
+test('라우팅 auto · 켜진 서버면 --로컬대체 · 잠금 5초 · 받은 주소 · 원래 지시 · 로컬실행 콜백을 넘기고 그 종료 코드를 낸다', async t => {
+  const 뿌리 = 저장소만들기(t);
+  const 판값 = 라우팅판();
+  const r = await stderr잡기(() => 오푸스워커.실행(['--model', 'm', '--작업폴더', 뿌리], {}, 판값.덧));
+  assert.equal(r.값, 0);
+  assert.match(r.글, /일꾼 서버\(synk-worker-1\)가 켜져 있어 원격으로 실행한다/);
+  assert.deepEqual(판값.기록.주소, [{ 켜기: false, 최대기다림초: 20 }]);
+  assert.equal(판값.기록.원격.length, 1);
+  const { argv, 덧 } = 판값.기록.원격[0];
+  assert.deepEqual(argv, ['--로컬대체', '--model', 'm', '--작업폴더', 뿌리]);
+  assert.equal(덧.잠금대기초, 5);
+  assert.equal(덧.원래글, '라우팅 지시');
+  assert.equal(typeof 덧.로컬실행, 'function');
+  assert.equal(await 덧.일꾼서버.주소얻기({ 켜기: true }), '1.2.3.4');
+  assert.equal(판값.기록.주소.length, 1, '다시 켜거나 다시 묻지 않고 받은 주소를 쓴다');
+  assert.deepEqual(판값.기록.로컬, []);
+});
+
+test('라우팅 auto · 서버 꺼짐 · 확인 예외 · 확인 시간 초과면 원격을 부르지 않고 이 PC에서 돈다(늦은 거절도 흘리지 않는다)', async t => {
+  const 뿌리 = 저장소만들기(t);
+  const 흘림 = [];
+  const 받기 = e => 흘림.push(e);
+  process.on('unhandledRejection', 받기);
+  t.after(() => process.off('unhandledRejection', 받기));
+  // 늦은 거절은 손으로 낸다 — 이 PC 실행이 불린 때 아직 거절되지 않았어야 하고(시간 초과로 넘어갔다), 거절된 뒤에도 흘리지 않아야 한다.
+  let 늦은거절 = null, 늦은거절발생 = false;
+  const 경우 = [
+    [null, /꺼져 있다/],
+    [() => { throw new Error('토큰 없음'); }, /토큰 없음/],
+    [() => Promise.reject(new Error('API 거절')), /API 거절/],
+    [() => new Promise((_, rej) => { 늦은거절 = () => { 늦은거절발생 = true; rej(new Error('늦은 거절')); }; }), /답이 없다/, true],
+  ];
+  for (const [주소, 까닭, 늦음] of 경우) {
+    let 로컬때거절 = null;
+    const 판값 = 라우팅판({ 주소: o => (typeof 주소 === 'function' ? 주소(o) : 주소) });
+    const 로컬 = 판값.덧.실행로컬;
+    const r = await stderr잡기(() => 오푸스워커.실행(['--작업폴더', 뿌리], {}, { ...판값.덧, 프로브상한ms: 30, 실행로컬: (...x) => { 로컬때거절 = 늦은거절발생; return 로컬(...x); } }));
+    assert.equal(r.값, 0);
+    if (늦음) {
+      assert.equal(로컬때거절, false, '늦은 거절을 기다린 뒤에야 이 PC로 넘어갔다');
+      assert.equal(typeof 늦은거절, 'function');
+      늦은거절();
+    }
+    assert.match(r.글, /일꾼 서버가 꺼져 있거나 닿지 않아 이 PC에서 실행한다/);
+    assert.match(r.글, 까닭);
+    assert.equal(판값.기록.주소.length, 1);
+    assert.deepEqual(판값.기록.원격, []);
+    assert.equal(판값.기록.로컬.length, 1);
+    assert.equal(판값.기록.로컬[0].원래, '라우팅 지시');
+  }
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(늦은거절발생, true);
+  assert.deepEqual(흘림, []);
+});
+
+test('라우팅 auto · 영영 답하지 않는 서버 확인(활성 핸들 없음)도 시간 초과 뒤 이 PC에서 끝나고, 프로세스가 먼저 빠지지 않는다', async t => {
+  const 뿌리 = 저장소만들기(t);
+  const 판값 = 라우팅판({ 주소: () => new Promise(() => {}) });
+  const r = await stderr잡기(() => 오푸스워커.실행(['--작업폴더', 뿌리], {}, { ...판값.덧, 프로브상한ms: 30 }));
+  assert.equal(r.값, 0);
+  assert.match(r.글, /답이 없다/);
+  assert.equal(판값.기록.로컬.length, 1);
+  assert.deepEqual(판값.기록.원격, []);
+  // 시험 실행기의 핸들이 없는 자식 프로세스에서도 타이머가 프로세스를 붙잡아 이 PC 실행까지 간다(unref면 종료 0으로 조용히 빠진다).
+  const 글 = `const w = require(${JSON.stringify(워커)}); const 원격 = require(${JSON.stringify(path.join(__dirname, '..', 'tools', '원격오푸스워커.js'))});
+    w.실행(['--작업폴더', ${JSON.stringify(뿌리)}], {}, { 원격, 열쇠있음: () => true, 원래글: '지시',
+      일꾼서버: { 서버이름: 'synk-worker-1', 주소얻기: () => new Promise(() => {}) }, 프로브상한ms: 30,
+      실행로컬: async () => { process.stdout.write('로컬실행'); return 7; } }).then(c => { process.exitCode = c; });`;
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const 자식 = spawnSync(process.execPath, ['-e', 글], { env, encoding: 'utf8', timeout: 30000 });
+  assert.equal(자식.stdout, '로컬실행', 자식.stderr);
+  assert.equal(자식.status, 7, 자식.stderr);
+});
+
+test('라우팅 auto · --resume · SYNK_일꾼=끔 · 열쇠 없음 · 비 git · 다른 origin · 긴 인자 · 큰 미커밋 변경은 서버를 묻지 않고 이 PC에서 돈다', async t => {
+  const 좋은 = 저장소만들기(t);
+  const 남의 = 저장소만들기(t, 'https://github.com/someone/synk-appsscript.git');
+  const 없는 = 저장소만들기(t, null);
+  const 비git = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-route-nogit-'));
+  t.after(() => fs.rmSync(비git, { recursive: true, force: true }));
+  const 큰 = 저장소만들기(t);
+  fs.writeFileSync(path.join(큰, 'new.txt'), 'x'.repeat(100));
+  const 경우 = [
+    ['--resume', ['--작업폴더', 좋은, '--', '--resume', 'sess-1'], {}, {}, /--resume 세션은 이 PC에서 실행한다/],
+    ['SYNK_일꾼=끔', ['--작업폴더', 좋은], { SYNK_일꾼: '끔' }, {}, /SYNK_일꾼=끔 · 이 PC에서 실행한다/],
+    ['열쇠 없음', ['--작업폴더', 좋은], {}, { 열쇠있음: () => false }, /일꾼 서버 열쇠가 없어 이 PC에서 실행한다/],
+    ['비 git', ['--작업폴더', 비git], {}, {}, /git 저장소가 아니라 이 PC에서 실행한다/],
+    ['다른 origin', ['--작업폴더', 남의], {}, {}, /일꾼 서버 대상 저장소가 아니라 이 PC에서 실행한다/],
+    ['origin 없음', ['--작업폴더', 없는], {}, {}, /일꾼 서버 대상 저장소가 아니라 이 PC에서 실행한다/],
+    ['긴 인자', ['--작업폴더', 좋은, '--', '--append-system-prompt', 'x'.repeat(9000)], {}, {}, /인자가 원격 명령 한도를 넘어 이 PC에서 실행한다/],
+    ['큰 미커밋', ['--작업폴더', 큰], {}, { 미커밋한도: { 전체최대: 50 } }, /미커밋 변경이 .*MiB를 넘는다 · 이 PC에서 실행한다/],
+  ];
+  for (const [이름, argv, env, 덧더, 글꼴] of 경우) {
+    const 판값 = 라우팅판();
+    const r = await stderr잡기(() => 오푸스워커.실행(argv, env, { ...판값.덧, ...덧더 }));
+    assert.equal(r.값, 0, 이름);
+    assert.match(r.글, 글꼴, 이름);
+    assert.deepEqual(판값.기록.주소, [], `${이름}: 서버를 물었다`);
+    assert.deepEqual(판값.기록.원격, [], `${이름}: 원격을 불렀다`);
+    assert.equal(판값.기록.로컬.length, 1, 이름);
+  }
+});
+
+test('라우팅 · 미커밋용량초과는 보낼 파일만 세고, git을 읽지 못하면 초과로 본다', t => {
+  const 뿌리 = 저장소만들기(t);
+  fs.mkdirSync(path.join(뿌리, 'node_modules'));
+  fs.writeFileSync(path.join(뿌리, 'node_modules', 'big.js'), 'x'.repeat(500));
+  fs.writeFileSync(path.join(뿌리, '.env'), 'x'.repeat(500));
+  fs.writeFileSync(path.join(뿌리, 'a.txt'), 'y'.repeat(40));
+  assert.deepEqual(오푸스워커.미커밋용량초과(뿌리, 원격본, { 파일최대: 100, 전체최대: 50 }), { 초과: false, 까닭: null }, 'node_modules · .env는 세지 않는다');
+  // 보낼 파일 하나가 파일최대를 넘으면 서버에서 빠지므로 곧바로 초과다.
+  fs.writeFileSync(path.join(뿌리, 'huge.bin'), 'x'.repeat(500));
+  const 큰파일 = 오푸스워커.미커밋용량초과(뿌리, 원격본, { 파일최대: 100, 전체최대: 5000 });
+  assert.equal(큰파일.초과, true);
+  assert.match(큰파일.까닭, /미커밋 파일이 .*MiB를 넘는다\(huge\.bin\)/);
+  fs.rmSync(path.join(뿌리, 'huge.bin'));
+  fs.writeFileSync(path.join(뿌리, 'b.txt'), 'z'.repeat(20));
+  assert.equal(오푸스워커.미커밋용량초과(뿌리, 원격본, { 파일최대: 100, 전체최대: 50 }).초과, true);
+  const 비git = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-route-nogit-'));
+  t.after(() => fs.rmSync(비git, { recursive: true, force: true }));
+  assert.deepEqual(오푸스워커.미커밋용량초과(비git, 원격본), { 초과: true, 까닭: '미커밋 상태를 읽지 못했다' });
+});
+
+test('라우팅 · 미커밋용량초과는 git rm --cached로 두 번 나오는 경로를 한 번만 센다', t => {
+  const 뿌리 = 저장소만들기(t);
+  fs.writeFileSync(path.join(뿌리, 'c.txt'), 'c'.repeat(40));
+  git돌리기(뿌리, ['add', 'c.txt']);
+  git돌리기(뿌리, ['commit', '-q', '-m', 'c']);
+  git돌리기(뿌리, ['rm', '-q', '--cached', 'c.txt']);
+  const 상태 = git돌리기(뿌리, ['status', '--porcelain=v1', '--untracked-files=all']);
+  assert.match(상태, /^D  c\.txt$/m);
+  assert.match(상태, /^\?\? c\.txt$/m);
+  assert.deepEqual(오푸스워커.미커밋용량초과(뿌리, 원격본, { 파일최대: 100, 전체최대: 50 }), { 초과: false, 까닭: null });
+});
+
+test('라우팅 auto · 원격 사전 확인이 던져도 종료 2로 죽지 않고 이 PC에서 돈다', async t => {
+  const 뿌리 = 저장소만들기(t);
+  const 판값 = 라우팅판();
+  const 원격 = { ...판값.덧.원격, 저장소자리: () => { throw new Error('저장소 읽기 터짐'); } };
+  const r = await stderr잡기(() => 오푸스워커.실행(['--작업폴더', 뿌리], {}, { ...판값.덧, 원격 }));
+  assert.equal(r.값, 0);
+  assert.match(r.글, /원격 사전 확인 실패\(저장소 읽기 터짐\) · 이 PC에서 실행한다/);
+  assert.deepEqual(판값.기록.주소, []);
+  assert.deepEqual(판값.기록.원격, []);
+  assert.equal(판값.기록.로컬.length, 1);
+  assert.equal(판값.기록.로컬[0].원래, '라우팅 지시');
+});
+
+test('라우팅 auto · 실제 원격오푸스워커.실행이 지시문 전에 서버를 못 쓰면 --로컬대체로 이 PC 실행을 부른다(네트워크 · SSH 0회)', async t => {
+  const 뿌리 = 저장소만들기(t);
+  const 로컬 = [];
+  let ssh부름 = 0;
+  const 일꾼서버 = { 서버이름: 'synk-worker-1', 주소얻기: async () => '1.2.3.4', ssh인자: () => { ssh부름++; return []; } };
+  const r = await stderr잡기(() => 오푸스워커.실행(['--model', 'm', '--작업폴더', 뿌리], {}, {
+    원격: 원격본, 일꾼서버, 열쇠있음: () => true, 원래글: '라우팅 지시',
+    원격덧: { 열쇠있음: () => false, ssh실행: async () => { ssh부름++; throw new Error('ssh를 불렀다'); }, ssh스폰: () => { ssh부름++; throw new Error('ssh를 불렀다'); } },
+    실행로컬: async (옵션, 원래) => { 로컬.push({ 옵션, 원래 }); return 0; },
+  }));
+  assert.equal(r.값, 0, r.글);
+  assert.match(r.글, /일꾼 서버\(synk-worker-1\)가 켜져 있어 원격으로 실행한다/);
+  assert.match(r.글, /서버를 쓰지 못해 이 PC에서 돈다/);
+  assert.equal(ssh부름, 0);
+  assert.equal(로컬.length, 1);
+  assert.equal(로컬[0].원래, '라우팅 지시');
+  assert.equal(로컬[0].옵션.model, 'm');
+});
+
+test('라우팅 auto · 원격이 지시문 전에 로컬실행을 부르면 이 PC에서 끝내고, 종료 1 · 3은 이 PC에서 다시 돌리지 않는다', async t => {
+  const 뿌리 = 저장소만들기(t);
+  const 넘김 = 라우팅판({ 원격답: async (argv, env, 덧) => 덧.로컬실행() });
+  const r = await stderr잡기(() => 오푸스워커.실행(['--작업폴더', 뿌리], {}, 넘김.덧));
+  assert.equal(r.값, 0);
+  assert.equal(넘김.기록.원격.length, 1);
+  assert.equal(넘김.기록.로컬.length, 1);
+  assert.equal(넘김.기록.로컬[0].원래, '라우팅 지시');
+  for (const 코드 of [1, 3]) {
+    const 판값 = 라우팅판({ 원격답: async () => 코드 });
+    const q = await stderr잡기(() => 오푸스워커.실행(['--작업폴더', 뿌리], {}, 판값.덧));
+    assert.equal(q.값, 코드);
+    assert.deepEqual(판값.기록.로컬, [], `종료 ${코드}인데 이 PC에서 다시 돌았다`);
+  }
+  // 원격이 던져도 감싸서 이 PC로 넘기지 않는다.
+  const 던짐 = 라우팅판({ 원격답: async () => { throw new Error('원격 터짐'); } });
+  await assert.rejects(stderr잡기(() => 오푸스워커.실행(['--작업폴더', 뿌리], {}, 던짐.덧)), /원격 터짐/);
+  assert.deepEqual(던짐.기록.로컬, []);
+});
+
+test('라우팅 --원격 · SYNK_OPUS_REMOTE=1은 서버를 미리 묻지 않고 --로컬대체 없이 원격에 맡긴다', async () => {
+  for (const [argv, env] of [[['--원격', '--model', 'm'], {}], [['--model', 'm'], { SYNK_OPUS_REMOTE: 'true' }]]) {
+    const 판값 = 라우팅판({ 원격답: async () => 3 });
+    assert.equal(await 오푸스워커.실행(argv, env, { ...판값.덧, 열쇠있음: () => false }), 3);
+    assert.deepEqual(판값.기록.주소, []);
+    assert.deepEqual(판값.기록.로컬, []);
+    assert.equal(판값.기록.원격.length, 1);
+    const { argv: 원격인자, 덧 } = 판값.기록.원격[0];
+    assert.deepEqual(원격인자, ['--model', 'm']);
+    assert.equal(덧.원래글, '라우팅 지시');
+    assert.equal(덧.로컬실행, undefined);
+    assert.equal(덧.잠금대기초, undefined);
+  }
+});
+
+test('라우팅 · --로컬 · SYNK_OPUS_LOCAL=1 · SYNK_OPUS_REMOTE=0 · 시험 환경은 원격과 서버를 전혀 부르지 않는다', async () => {
+  const 경우 = [[['--로컬'], {}], [[], { SYNK_OPUS_LOCAL: '1' }], [[], { SYNK_OPUS_REMOTE: '0' }]];
+  for (const [argv, env] of 경우) {
+    const 판값 = 라우팅판();
+    const r = await stderr잡기(() => 오푸스워커.실행(argv, env, 판값.덧));
+    assert.equal(r.값, 0);
+    assert.equal(r.글, '');
+    assert.deepEqual(판값.기록.주소, []);
+    assert.deepEqual(판값.기록.원격, []);
+    assert.equal(판값.기록.로컬.length, 1);
+  }
+  // 원격을 넣지 않은 시험 환경(NODE_TEST_CONTEXT · SYNK_CLAUDE_BIN)의 auto는 말없이 이 PC에서 돈다.
+  for (const env of [{ NODE_TEST_CONTEXT: 'child' }, { SYNK_CLAUDE_BIN: 'x.js' }]) {
+    const 판값 = 라우팅판();
+    const { 원격: _원격, ...덧 } = 판값.덧;
+    const r = await stderr잡기(() => 오푸스워커.실행([], env, 덧));
+    assert.equal(r.값, 0);
+    assert.equal(r.글, '');
+    assert.deepEqual(판값.기록.주소, []);
+    assert.equal(판값.기록.로컬.length, 1);
+  }
 });

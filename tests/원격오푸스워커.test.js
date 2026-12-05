@@ -633,4 +633,14 @@ test('v3 GE7 · 로그인을 쓰기 직전 로그인 뿌리가 noswap tmpfs이�
   assert.equal(돌기('rw,nosuid,noswap', '/swapfile file 2G 0B -2').stdout.trim(), 'ok');
   assert.equal(돌기('rw,nosuid,nodev', '').stdout.trim(), 'ok');
 });
-
+test('위임 · 이 PC로 대신 돌 때 오푸스워커에 SYNK_OPUS_LOCAL=1을 붙여 다시 원격으로 돌지 않는다', async () => {
+  const 본env = [];
+  const 오푸스판 = { 실행: async (argv, env) => { 본env.push(env); return 0; } };
+  const 원env = { A: 'b', SYNK_OPUS_REMOTE: '1' };
+  assert.equal(await 원격.로컬실행(['--model', 'm'], 원env, { 원래글: '글', 오푸스: 오푸스판 }), 0);
+  assert.equal(await 원격.로컬실행(['--지시문', 'p.md'], 원env, { 원래글: '글', 지시문파일: 'p.md', 오푸스: 오푸스판 }), 0);
+  assert.equal(본env.length, 2, 'stdin 분기와 --지시문 파일 분기 둘 다 오푸스.실행을 불러야 한다');
+  for (const env of 본env) assert.deepEqual(env, { A: 'b', SYNK_OPUS_REMOTE: '1', SYNK_OPUS_LOCAL: '1' });
+  assert.deepEqual(원env, { A: 'b', SYNK_OPUS_REMOTE: '1' }, '부른 쪽 환경을 바꿨다');
+  assert.equal(오푸스.원격모드판정({}, 본env[0]), 'local');
+});
