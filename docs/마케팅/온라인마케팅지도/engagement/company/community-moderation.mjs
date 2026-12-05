@@ -24,6 +24,7 @@ const oneOf=(...values)=>value=>values.includes(value);
 const reasonText=({min=2,max=COMMUNITY_REASON_MAX}={})=>value=>typeof value==='string'&&value.length<=max&&!CONTROL.test(value)&&value.trim()===value&&value.length>=min;
 const targetType=oneOf('post','comment');
 // 즉시 파기의 판 확인 값(SYNK-talk expectedEditedAt): null이면 「고친 적 없음」, 글이면 화면에 열려 있던 대상의 고친 시각(ISO).
+// 꼭 보내야 한다(GPT 검수 GA1). 키가 빠지면 판 확인 없이 파기될 수 있어 400으로 거절한다.
 const editedAtValue=value=>value===null||(typeof value==='string'&&value.length<=40&&/^\d{4}-\d{2}-\d{2}T/.test(value)&&Number.isFinite(Date.parse(value)));
 
 // op → {endpoint, action(community-moderate의 action), write, keys:{이름:[검사, 꼭 있어야 하는지]}}.
@@ -39,16 +40,17 @@ export const COMMUNITY_OPS=Object.freeze({
   dismiss_reports:{endpoint:'community-moderate',action:'dismiss_reports',write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[reasonText({max:COMMUNITY_TARGET_REASON_MAX}),true]}},
   sanction:{endpoint:'community-moderate',action:'sanction',write:true,keys:{memberId:[uuid,true],level:[oneOf(...SANCTION_LEVELS),true],reason:[reasonText(),true]}},
   resolve_appeal:{endpoint:'community-moderate',action:'resolve_appeal',write:true,keys:{appealId:[uuid,true],decision:[oneOf('accepted','rejected'),true],note:[reasonText({min:0})]}},
-  takedown_pii:{endpoint:'community-admin-takedown-pii',action:null,write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[oneOf('pii','secret'),true],expectedEditedAt:[editedAtValue]}},
+  takedown_pii:{endpoint:'community-admin-takedown-pii',action:null,write:true,keys:{targetType:[targetType,true],targetId:[uuid,true],reason:[oneOf('pii','secret','illegal'),true],expectedEditedAt:[editedAtValue,true]}},
 });
 export const COMMUNITY_OP_LABELS=Object.freeze({
   queue:'신고 대기열 보기',overdue_summary:'72시간 넘은 신고 보기',inspect:'원문 전체 보기',restore:'되살리기',delete:'일반 정책 삭제',dismiss_reports:'남은 신고 닫기',
-  sanction:'작성자 제재',resolve_appeal:'이의 신청 처리',takedown_pii:'개인정보, 비밀값 즉시 파기',
+  sanction:'작성자 제재',resolve_appeal:'이의 신청 처리',takedown_pii:'개인정보, 비밀값, 불법 내용 즉시 파기',
 });
 
 // 오류 코드마다 처음 읽는 사람이 알아듣는 한 문장.
 const MESSAGES={
   COMMUNITY_INVALID_REQUEST:'요청 내용이 맞지 않아요. 화면을 새로 불러온 뒤 다시 해 주세요.',
+  VALIDATION_ERROR:'파기할 글이 그사이 고쳐졌는지 확인하지 못했어요. 원문 전체 보기를 연 뒤 다시 파기해 주세요.',
   COMMUNITY_REASON_REQUIRED:'처리 사유를 2자 이상 적어 주세요. 되살리기와 삭제는 200자, 제재와 메모는 500자까지 쓸 수 있고, 줄바꿈이나 보이지 않는 글자는 빼 주세요.',
   CONFIRM_REQUIRED:'확인 창에서 직접 확인해 주세요.',
   IRREVERSIBLE_CONFIRM_REQUIRED:'원문을 되살릴 수 없다는 안내를 읽고 확인란을 눌러 주세요.',
@@ -68,6 +70,7 @@ const MESSAGES={
   CONTRACT_UNSUPPORTED:'회사 서버와 커뮤니티 서버의 판이 맞지 않아요. 관리자에게 알려 주세요.',
   COMMUNITY_NOT_CONFIGURED:'커뮤니티 운영 연결이 아직 설정 전이에요. SYNK ID 로그인 서버 설정을 확인해 주세요.',
   COMMUNITY_UNAVAILABLE:'커뮤니티 서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.',
+  COMMUNITY_RESULT_UNCERTAIN:'파기 요청의 확인 영수증을 확인하지 못했어요. 다시 보내기 전에 대기열을 새로고침해 처리 여부를 확인해 주세요.',
   COMMUNITY_UNCONFIRMED:'처리됐는지 확인하지 못했어요. 그사이 로그인 상태를 다시 확인해야 했어요. 대기열을 새로 불러와 결과를 확인해 주세요.',
 };
 const OP_MESSAGES={
@@ -91,7 +94,11 @@ export function parseCommunityAdminRequest(input){
   if(Object.keys(input).some(key=>!allowed.has(key)))throw invalid();
   const fields={};
   for(const [key,[check,required]]of Object.entries(spec.keys)){
-    if(!Object.hasOwn(input,key)){if(required)throw invalid();continue;}
+    if(!Object.hasOwn(input,key)||input[key]===undefined){
+      // 즉시 파기의 판 확인 값이 빠지면 고친 글을 잘못 파기할 수 있어 따로 알린다(GA1).
+      if(op==='takedown_pii'&&key==='expectedEditedAt')throw communityError(400,'VALIDATION_ERROR');
+      if(required)throw invalid();continue;
+    }
     if(!check(input[key]))throw (key==='reason'&&op!=='takedown_pii')||key==='note'?communityError(400,'COMMUNITY_REASON_REQUIRED'):invalid();
     fields[key]=input[key];
   }
@@ -228,7 +235,8 @@ const WRITES={
   dismiss_reports:{closed:[count],resolution:[oneOf('dismissed','author_deleted')]},
   sanction:{sanctionId:[uuid,true],memberId:[uuid,true],level:[oneOf(...SANCTION_LEVELS),true],until:[nullable(time),true]},
   resolve_appeal:{appealId:[uuid,true],status:[oneOf('accepted','rejected'),true],restored:[bool,true]},
-  // 즉시 파기는 덮어쓴 시각과 지운 본문의 SHA-256 해시가 영수증이다. 둘 중 하나라도 없으면 확정으로 보지 않는다.
+  // 즉시 파기 사유는 SYNK-talk community-admin-takedown-pii와 같은 셋(pii · secret · illegal)이다(GA2).
+// 즉시 파기는 덮어쓴 시각과 지운 본문의 SHA-256 해시가 영수증이다. 둘 중 하나라도 없으면 확정으로 보지 않는다.
   // 이미 파기된 건을 다시 누르면 커뮤니티 서버가 처음 파기의 시각과 해시를 alreadyPurged:true로 돌려준다(중복 클릭 멱등).
   // 예약 파기처럼 해시를 남기지 않은 옛 건만 해시가 null일 수 있고, 그때도 alreadyPurged:true여야 영수증으로 받는다.
   takedown_pii:{purgedAt:[time],bodySha256:[nullable(value=>typeof value==='string'&&HEX64.test(value))],alreadyPurged:[bool,true]},
@@ -236,10 +244,11 @@ const WRITES={
 // 결과마다 화면에 그대로 보일 한 문장(있을 때만).
 export const COMMUNITY_RESULT_MESSAGES=Object.freeze({
   alreadyPurged:'이미 파기된 글이에요. 처음 파기했을 때의 시각과 해시를 다시 보여 드려요.',
+  alreadyPurgedNoHash:'이미 파기된 글이에요. 예약 파기로 정리된 건이라 파기 시각과 해시가 남지 않았어요.',
   appealKeptPurged:'이의 신청을 받아들였어요. 개인정보나 비밀값으로 파기된 원문은 되살리지 않아요.',
 });
 function resultMessage(op,result){
-  if(op==='takedown_pii'&&result.alreadyPurged===true)return COMMUNITY_RESULT_MESSAGES.alreadyPurged;
+  if(op==='takedown_pii'&&result.alreadyPurged===true)return result.bodySha256===null?COMMUNITY_RESULT_MESSAGES.alreadyPurgedNoHash:COMMUNITY_RESULT_MESSAGES.alreadyPurged;
   if(op==='resolve_appeal'&&result.status==='accepted'&&result.restored===false)return COMMUNITY_RESULT_MESSAGES.appealKeptPurged;
   return null;
 }
@@ -251,10 +260,12 @@ export function readCommunityResponse(op,status,data){
   if(!Object.hasOwn(COMMUNITY_OPS,op))throw unavailable();
   if(status>=200&&status<300){
     if(data?.ok!==true)throw unavailable();
+    // 즉시 파기가 200 ok:true로 돌아왔는데 영수증이 빠졌으면 운영자 함수에는 닿았다는 뜻이다. 연결 실패처럼 다시 누르게 하지 않고 결과 미확인으로 잠근다(GA3).
+    const uncertain=()=>communityError(502,'COMMUNITY_RESULT_UNCERTAIN');
     const result=COMMUNITY_OPS[op].write?pick(data,WRITES[op]):READS[op](data);
-    if(!result)throw unavailable();
+    if(!result)throw op==='takedown_pii'?uncertain():unavailable();
     if(op==='takedown_pii'){
-      if(result.bodySha256===null&&result.alreadyPurged!==true)throw unavailable();
+      if(result.bodySha256===null&&result.alreadyPurged!==true)throw uncertain();
       if(result.bodySha256!==null)result.bodySha256=result.bodySha256.toLowerCase();
     }
     const message=resultMessage(op,result);

@@ -37,14 +37,27 @@ const COMMUNITY_STALE_CODES = ['STATE_CHANGED', 'NOT_ELIGIBLE', 'ALREADY_RESOLVE
 const COMMUNITY_STALE_TEXT = '그사이 글의 상태가 바뀌었어요. 「대기열 새로 불러오기」를 눌러 지금 상태를 확인한 뒤 다시 해 주세요.';
 const COMMUNITY_APPEAL_KEPT_PURGED_TEXT = '이의 신청을 받아들였어요. 개인정보나 비밀값으로 파기된 원문은 되살리지 않아요.';
 const COMMUNITY_ALREADY_PURGED_TEXT = '이미 파기된 글이에요.';
+// 해시를 남기지 않은 옛 예약 파기 건(alreadyPurged + 해시 없음)은 시각과 해시를 「다시 보여 준다」고 하지 않는다(GPT 검수 GA4).
+const COMMUNITY_ALREADY_PURGED_NO_HASH_TEXT = '이미 파기된 글이에요. 예약 파기로 정리된 건이라 파기 시각과 해시가 남지 않았어요.';
+// 즉시 파기 사유: SYNK-talk community-admin-takedown-pii와 같은 셋(GA2).
+const COMMUNITY_TAKEDOWN_REASONS = [
+  ['pii', '개인정보가 드러났어요(전화번호, 주소, 주민번호 등)'],
+  ['secret', '비밀값이 드러났어요(API 키, 비밀번호, 토큰 등)'],
+  ['illegal', '불법이나 위험한 내용이에요(범죄 안내, 위험한 방법 등)']
+];
+// 운영자 함수에 닿았는지, 처리됐는지 모르는 실패. 같은 창에서 다시 보내지 않고 대기열부터 새로 읽게 잠근다.
+const COMMUNITY_UNKNOWN_CODES = ['COMMUNITY_UNAVAILABLE', 'COMMUNITY_UNCONFIRMED', 'COMMUNITY_RESULT_UNCERTAIN'];
 
 function newAdminCommunityState() {
   return {
     view: 'reports', forbidden: false, forbiddenText: '',
     queue: { data: null, error: '', busy: false, seq: 0 },
-    summary: { data: null, error: '', seq: 0 },
+    // summary.data는 대기열 응답과 요약 응답 가운데 나중에 도착한 쪽의 요약이다. at은 도착 순번이다(GB5).
+    summary: { data: null, error: '', seq: 0, at: 0 },
     pending: null,
-    inspect: null
+    inspect: null,
+    // 다시 로그인에서 돌아와 되살릴 확인 창. 대기열을 처음 성공적으로 읽을 때 쓴다(GB6). 계정이 바뀌거나 로그아웃하면 상태째 지워진다.
+    pendingRestore: null
   };
 }
 let adminCommunity = newAdminCommunityState();
@@ -88,8 +101,15 @@ function communityNoteForbidden(err) {
 }
 
 /* 맨 위 72시간 경고 */
+// 대기열과 요약 가운데 나중에 도착한 응답의 요약을 쓴다.
+let communitySummaryClock = 0;
+function communityNoteSummary(summary) {
+  if (!summary || typeof summary !== 'object') return;
+  adminCommunity.summary.data = summary; adminCommunity.summary.at = ++communitySummaryClock;
+}
+function communityCurrentSummary() { return adminCommunity.summary.data || adminCommunity.queue.data?.summary || null; }
 function adminCommunityOverdueCount() {
-  const summary = adminCommunity.queue.data?.summary || adminCommunity.summary.data;
+  const summary = communityCurrentSummary();
   return Number.isSafeInteger(summary?.overdue) ? summary.overdue : 0;
 }
 function adminCommunityAlertMarkup() {
@@ -109,7 +129,7 @@ function adminCommunityTabLabel() {
 
 /* 칸 */
 function communitySummaryMarkup() {
-  const summary = adminCommunity.queue.data?.summary || adminCommunity.summary.data;
+  const summary = communityCurrentSummary();
   const cell = (label, value, extra = '') => `<div class="community-stat ${extra}"><span>${label}</span><strong>${summary ? communityCount(value) : '–'}</strong></div>`;
   return `<div class="community-summary" aria-label="커뮤니티 신고 요약">
     ${cell('미처리 신고', summary?.openReports)}
@@ -140,17 +160,30 @@ function communityReportsMarkup() {
     </li>`;
   }).join('')}</ul>`;
 }
+// 즉시 파기 창에서 처음 골라 둘 사유. 개인정보 신고가 있으면 개인정보, 불법 신고가 있거나 작성자가 지운 글이면 불법이나 위험한 내용이다(GA2).
+function communityDefaultTakedownReason(row) {
+  const reasons = Array.isArray(row?.reasons) ? row.reasons.map(item => item?.reason) : [];
+  if (reasons.includes('pii')) return 'pii';
+  if (reasons.includes('illegal') || row?.state === 'deleted') return 'illegal';
+  return 'pii';
+}
 // 신고 줄과 원문 전체 보기 창이 같은 처리 단추를 쓴다. inspect=false면 「원문 전체 보기」 단추를 빼고(이미 그 창 안이다) 나머지만 그린다.
+// 원문 전체 보기 창에서는 대기열의 옛 줄이 아니라 그 창이 새로 읽은 대상 상태(communityInspectRow)를 넘긴다(GB1). 그 단추는 data-source="inspect"로 표시한다.
 function communityRowActionsMarkup(row, key, { inspect = true } = {}) {
   const open = ['visible', 'blinded'].includes(row.state);
+  const source = inspect ? '' : ' data-source="inspect"';
+  const attrs = `data-key="${escape(key)}"${source}`;
+  // 원문이 남아 있거나 작성자가 지운 글(개인정보나 불법 신고가 남으면 닫기 전에 파기해야 한다)이면 즉시 파기를 연다.
+  const takedown = row.preview !== null || row.title || row.state === 'deleted';
+  const takedownLabel = communityDefaultTakedownReason(row) === 'illegal' ? '불법 내용 즉시 파기' : '개인정보, 비밀값 즉시 파기';
   return `<div class="admin-row-actions community-actions">
         ${inspect ? `<button type="button" class="btn small quiet" data-community-action="inspect" data-key="${escape(key)}">원문 전체 보기</button>` : ''}
-        ${row.state === 'visible' ? `<button type="button" class="btn small" data-community-action="restore" data-key="${escape(key)}">신고 기각 (공개 유지)</button>` : ''}
-        ${row.state !== 'visible' && row.state !== 'deleted' ? `<button type="button" class="btn small" data-community-action="restore" data-key="${escape(key)}">되살리기</button>` : ''}
-        ${open ? `<button type="button" class="btn small quiet" data-community-action="delete" data-key="${escape(key)}">일반 정책 삭제</button>` : ''}
-        ${row.preview !== null || row.title ? `<button type="button" class="btn small danger" data-community-action="takedown" data-key="${escape(key)}">개인정보, 비밀값 즉시 파기</button>` : ''}
-        ${row.state === 'deleted' ? `<button type="button" class="btn small" data-community-action="dismiss" data-key="${escape(key)}">남은 신고 닫기</button>` : ''}
-        ${row.authorId ? `<button type="button" class="btn small quiet" data-community-action="sanction" data-key="${escape(key)}">작성자 제재</button>` : ''}
+        ${row.state === 'visible' ? `<button type="button" class="btn small" data-community-action="restore" ${attrs}>신고 기각 (공개 유지)</button>` : ''}
+        ${row.state !== 'visible' && row.state !== 'deleted' ? `<button type="button" class="btn small" data-community-action="restore" ${attrs}>복구 (공개로 되돌리기)</button>` : ''}
+        ${open ? `<button type="button" class="btn small quiet" data-community-action="delete" ${attrs}>일반 정책 삭제</button>` : ''}
+        ${takedown ? `<button type="button" class="btn small danger" data-community-action="takedown" ${attrs}>${takedownLabel}</button>` : ''}
+        ${row.state === 'deleted' ? `<button type="button" class="btn small" data-community-action="dismiss" ${attrs}>남은 신고 닫기</button>` : ''}
+        ${row.authorId ? `<button type="button" class="btn small quiet" data-community-action="sanction" ${attrs}>작성자 제재</button>` : ''}
       </div>`;
 }
 function communityAppealsMarkup() {
@@ -214,10 +247,12 @@ async function adminCommunityLoad() {
   try {
     const result = await communityCall({ op: 'queue' });
     if (seq !== q.seq || !communityCurrent(stamp)) return;
-    q.data = result; adminCommunity.summary.data = result.summary;
+    q.data = result; communityNoteSummary(result.summary);
+    communityConsumeRestore();
   } catch (err) {
     if (seq !== q.seq || !communityCurrent(stamp) || err?.code === 'SESSION_CHANGED') return;
-    if (!communityNoteForbidden(err)) q.error = err?.message || '커뮤니티 신고를 불러오지 못했어요.';
+    if (communityNoteForbidden(err)) adminCommunity.pendingRestore = null;
+    else q.error = err?.message || '커뮤니티 신고를 불러오지 못했어요.';
   } finally {
     if (seq === q.seq) { q.busy = false; communityPaint(); }
   }
@@ -229,7 +264,7 @@ async function adminCommunityLoadSummary() {
   try {
     const result = await communityCall({ op: 'overdue_summary' });
     if (seq !== s.seq || !communityCurrent(stamp)) return;
-    s.data = result.summary; s.error = '';
+    communityNoteSummary(result.summary); s.error = '';
   } catch (err) {
     if (seq !== s.seq || !communityCurrent(stamp)) return;
     if (!communityNoteForbidden(err)) s.error = err?.message || '';
@@ -260,28 +295,68 @@ function communityFindReport(key) {
 function communityFindAppeal(id) {
   return (adminCommunity.queue.data?.appeals || []).find(row => row.id === id) || null;
 }
-function communityOpen(kind, source) {
-  const base = { kind, busy: false, error: '', code: null, uncertain: false, receipt: null, values: {} };
+// options.row: 원문 전체 보기 창이 새로 읽은 대상(communityInspectRow). 없으면 대기열 줄을 쓴다.
+// options.values: 처음 채워 둘 입력값(예: 남은 신고 닫기에서 즉시 파기로 넘어올 때의 사유).
+function communityOpen(kind, source, options = {}) {
+  const base = { kind, busy: false, error: '', code: null, uncertain: false, stale: false, receipt: null, values: { ...(options.values || {}) } };
   if (kind === 'appeal-accept' || kind === 'appeal-reject') {
     const appeal = communityFindAppeal(source); if (!appeal) return;
     adminCommunity.pending = { ...base, op: 'resolve_appeal', appeal, payload: { appealId: appeal.id, decision: kind === 'appeal-accept' ? 'accepted' : 'rejected' } };
   } else {
-    const row = communityFindReport(source); if (!row) return;
+    const row = options.row || communityFindReport(source); if (!row) return;
     const op = { restore: 'restore', delete: 'delete', takedown: 'takedown_pii', sanction: 'sanction', dismiss: 'dismiss_reports' }[kind]; if (!op) return;
+    if (op === 'takedown_pii' && !base.values.reason) base.values.reason = communityDefaultTakedownReason(row);
     adminCommunity.pending = { ...base, op, row, payload: communityTargetPayload(op, row) };
   }
+  const pending = adminCommunity.pending;
   communityRenderConfirm();
-  void communityCheckReauth(adminCommunity.pending);
+  void communityCheckReauth(pending);
+  if (communityNeedsEditedAt(pending)) void communityEnsureEditedAt(pending);
 }
-// 즉시 파기는 화면에 열려 있던 대상의 고친 시각(editedAt)을 함께 보내 그사이 고친 글을 잘못 파기하지 않게 한다.
+// 즉시 파기는 화면에 열려 있던 대상의 고친 시각(editedAt)을 꼭 함께 보내 그사이 고친 글을 잘못 파기하지 않게 한다(GA1).
+// 대상의 고친 시각을 모르면(대기열이 칸을 주지 않았으면) expectedEditedAt을 비워 두고, 보내기 전에 원문 전체 보기로 확인한다.
 function communityTargetPayload(op, row, expectedEditedAt) {
   if (op === 'sanction') return { memberId: row.authorId };
   const payload = { targetType: row.targetType, targetId: row.targetId };
   if (op === 'takedown_pii') {
-    if (expectedEditedAt !== undefined) payload.expectedEditedAt = expectedEditedAt;
-    else if (Object.hasOwn(row, 'editedAt')) payload.expectedEditedAt = row.editedAt ?? null;
+    if (expectedEditedAt === null || typeof expectedEditedAt === 'string') payload.expectedEditedAt = expectedEditedAt;
+    else if (Object.hasOwn(row, 'editedAt') && row.editedAt !== undefined) payload.expectedEditedAt = row.editedAt ?? null;
   }
   return payload;
+}
+function communityNeedsEditedAt(p) {
+  if (p?.op !== 'takedown_pii') return false;
+  const value = p.payload?.expectedEditedAt;
+  return !(value === null || typeof value === 'string');
+}
+// 원문 전체 보기(inspect)로 대상의 지금 고친 시각을 읽어 판 확인 값을 채운다. 성공하면 true다.
+async function communityEnsureEditedAt(p) {
+  if (!communityNeedsEditedAt(p)) return true;
+  if (p.editedAtTask) return p.editedAtTask;
+  const stamp = communityStamp();
+  p.checkingEditedAt = true; p.error = '';
+  p.editedAtTask = (async () => {
+    try {
+      const result = await communityCall({ op: 'inspect', targetType: p.payload.targetType, targetId: p.payload.targetId });
+      if (!communityCurrent(stamp)) return false;
+      const target = result?.ok === true ? result.target : null;
+      const editedAt = target?.editedAt ?? null;
+      if (!target || target.id !== p.payload.targetId || !(editedAt === null || typeof editedAt === 'string')) throw new Error('원문 상태를 확인하지 못했어요. 잠시 뒤 다시 해 주세요.');
+      p.payload = { ...p.payload, expectedEditedAt: editedAt };
+      p.checkingEditedAt = false; p.editedAtError = '';
+      return true;
+    } catch (err) {
+      if (!communityCurrent(stamp) || err?.code === 'SESSION_CHANGED') return false;
+      p.checkingEditedAt = false;
+      if (communityNoteForbidden(err)) { p.code = err.code; p.editedAtError = adminCommunity.forbiddenText; communityPaint(); }
+      else p.editedAtError = err?.message || '원문 상태를 확인하지 못했어요. 잠시 뒤 다시 해 주세요.';
+      return false;
+    } finally {
+      p.editedAtTask = null;
+      if (adminCommunity.pending === p && !p.busy) communityRenderConfirm();
+    }
+  })();
+  return p.editedAtTask;
 }
 function communityDismiss(p) { return p?.op === 'restore' && p.row?.state === 'visible'; }
 async function communityCheckReauth(pending) {
@@ -293,10 +368,12 @@ async function communityCheckReauth(pending) {
   } catch { /* 서버가 쓰기 때 다시 본다. */ }
 }
 function communityLocked(p) { return Boolean(p.busy || p.uncertain || p.stale || COMMUNITY_LOCKING_CODES.includes(p.code)); }
+// 즉시 파기는 판 확인 값(expectedEditedAt)을 확보하기 전에는 보내지 않는다.
+function communitySubmitBlocked(p) { return communityLocked(p) || (p.op === 'takedown_pii' && (!p.values?.acknowledgeIrreversible || p.checkingEditedAt === true)); }
 const COMMUNITY_TITLES = {
-  restore: ['되살리기', '블라인드나 운영자 삭제를 풀고 다시 보이게 해요.'],
+  restore: ['복구 (공개로 되돌리기)', '블라인드나 운영자 삭제를 풀고 다시 보이게 해요.'],
   delete: ['일반 정책 삭제', '규칙 위반으로 지우고 작성자에게 알려요.'],
-  takedown_pii: ['개인정보, 비밀값 즉시 파기', '원문을 지금 바로 덮어써요. 되돌릴 수 없어요.'],
+  takedown_pii: ['즉시 파기', '개인정보, 비밀값, 불법이나 위험한 내용이 담긴 원문을 지금 바로 덮어써요. 되돌릴 수 없어요.'],
   sanction: ['작성자 제재', '읽기는 막지 않고 쓰기만 막아요.'],
   dismiss_reports: ['남은 신고 닫기', '작성자가 이미 지운 글에 남은 신고를 처리 끝으로 닫아요.'],
   resolve_appeal: ['이의 신청 처리', '']
@@ -309,11 +386,15 @@ function communityFieldsMarkup(p) {
   if (p.op === 'restore') return reason('되살리는 까닭');
   if (p.op === 'dismiss_reports') return `${reason('닫는 까닭')}<p class="grants-note">글은 작성자가 이미 지웠어요. 남은 신고만 처리 끝으로 닫고 72시간 넘은 신고 수에서도 빠져요. 개인정보나 불법 신고가 남아 있으면 먼저 원문을 확인하고 즉시 파기해 주세요.</p>`;
   if (p.op === 'delete') return `${reason('지우는 까닭')}<p class="grants-warning">지운 글은 바로 목록에서 빠지고, 본문은 이의 기간 30일 동안 운영자만 볼 수 있게 둔 뒤 자동으로 파기돼요. 작성자는 30일 안에 한 번 이의를 낼 수 있어요.</p>`;
-  if (p.op === 'takedown_pii') return `<fieldset class="community-choice"><legend>파기하는 까닭</legend>
-      <label class="grants-check"><input type="radio" name="reason" value="pii" ${v.reason !== 'secret' ? 'checked' : ''}><span>개인정보가 드러났어요(전화번호, 주소, 주민번호 등)</span></label>
-      <label class="grants-check"><input type="radio" name="reason" value="secret" ${v.reason === 'secret' ? 'checked' : ''}><span>비밀값이 드러났어요(API 키, 비밀번호, 토큰 등)</span></label></fieldset>
+  if (p.op === 'takedown_pii') {
+    const chosen = COMMUNITY_TAKEDOWN_REASONS.some(([key]) => key === v.reason) ? v.reason : 'pii';
+    const checking = p.checkingEditedAt ? '<p class="grants-note" role="status">원문이 그사이 고쳐졌는지 확인하는 중이에요.</p>' : '';
+    const editedError = p.editedAtError ? `<p class="form-error grants-error" role="alert">${escape(p.editedAtError)} 「지금 파기」를 다시 누르면 한 번 더 확인해요.</p>` : '';
+    return `<fieldset class="community-choice"><legend>파기하는 까닭</legend>
+      ${COMMUNITY_TAKEDOWN_REASONS.map(([key, label]) => `<label class="grants-check"><input type="radio" name="reason" value="${key}" ${chosen === key ? 'checked' : ''}><span>${label}</span></label>`).join('\n      ')}</fieldset>
     <div class="community-danger-box" role="alert"><strong>원문을 즉시 덮어써요. 되살릴 수 없어요.</strong><p>제목, 본문, 부가 정보가 지금 바로 비워지고 운영자 삭제 상태가 돼요. 작성자가 이의를 내서 받아들여도 원문은 돌아오지 않아요. 감사 기록에는 지운 본문의 해시와 시각만 남아요.</p></div>
-    <label class="grants-check"><input type="checkbox" name="acknowledgeIrreversible" data-community-ack ${v.acknowledgeIrreversible ? 'checked' : ''}><span>원문을 되살릴 수 없다는 것을 확인했어요.</span></label>`;
+    <label class="grants-check"><input type="checkbox" name="acknowledgeIrreversible" data-community-ack ${v.acknowledgeIrreversible ? 'checked' : ''}><span>원문을 되살릴 수 없다는 것을 확인했어요.</span></label>${checking}${editedError}`;
+  }
   if (p.op === 'sanction') return `<label class="field"><span>제재 단계</span><select name="level" required>${COMMUNITY_LEVELS.map(([key, label]) => `<option value="${key}" ${v.level === key ? 'selected' : ''}>${label}</option>`).join('')}</select></label>${reason('제재 까닭')}<p class="grants-note">읽기는 막지 않아요. 단계와 까닭은 제재 기록에 남아요.</p>`;
   if (p.op === 'resolve_appeal') {
     const accept = p.payload.decision === 'accepted';
@@ -336,37 +417,60 @@ function communityLinesMarkup(p) {
 }
 function communityReceiptMarkup(p) {
   const already = p.receipt.alreadyPurged === true;
+  const noHash = already && !p.receipt.bodySha256;
+  const close = '<div class="modal-actions"><button type="button" class="btn primary" data-action="close-modal">닫기</button></div>';
+  if (noHash) return `<div class="community-receipt" role="status"><strong>${COMMUNITY_ALREADY_PURGED_NO_HASH_TEXT}</strong>
+    <p class="grants-note">이번에 새로 지운 것은 없어요. 원문은 남지 않아요.</p></div>
+    ${close}`;
   return `<div class="community-receipt" role="status"><strong>${already ? COMMUNITY_ALREADY_PURGED_TEXT : '원문을 파기했어요.'}</strong>
     ${already ? '<p class="grants-note">앞서 파기했을 때의 시각과 해시를 그대로 보여 드려요. 이번에 새로 지운 것은 없어요.</p>' : ''}
-    <dl class="grants-lines"><div><dt>파기한 시각</dt><dd>${escape(communityTime(p.receipt.purgedAt))}</dd></div><div><dt>지운 본문의 SHA-256 해시</dt><dd class="community-hash">${p.receipt.bodySha256 ? escape(p.receipt.bodySha256) : '남은 해시 없음(예약 파기된 옛 글)'}</dd></div></dl>
+    <dl class="grants-lines"><div><dt>파기한 시각</dt><dd>${escape(communityTime(p.receipt.purgedAt))}</dd></div><div><dt>지운 본문의 SHA-256 해시</dt><dd class="community-hash">${escape(p.receipt.bodySha256)}</dd></div></dl>
     <p class="grants-note">이 해시와 시각이 영수증이에요. 원문은 남지 않아요.</p></div>
-    <div class="modal-actions"><button type="button" class="btn primary" data-action="close-modal">닫기</button></div>`;
+    ${close}`;
+}
+// 쓰기 요청이 진행 중이면(pending.busy) 확인 창의 닫기 단추를 모두 막는다. 배경 누르기와 Esc는 아래 붙잡기 처리기가 막는다(GB2).
+function communityModalBusy() { return Boolean(adminCommunity.pending?.busy); }
+function communityLockCloseButtons() {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+  const busy = communityModalBusy();
+  for (const button of document.querySelectorAll('#overlay [data-action="close-modal"]')) {
+    button.disabled = busy;
+    if (busy) button.setAttribute?.('aria-disabled', 'true'); else button.removeAttribute?.('aria-disabled');
+  }
 }
 function communityRenderConfirm() {
   const p = adminCommunity.pending; if (!p) return;
   const [title, subtitle] = communityDismiss(p) ? ['신고 기각 (공개 유지)', '신고가 맞지 않으면 글은 그대로 두고 신고만 닫아요.'] : COMMUNITY_TITLES[p.op] || ['커뮤니티 신고 처리', ''];
-  if (p.receipt) { modal(escape(title), '처리 영수증', communityReceiptMarkup(p)); return; }
+  if (p.receipt) { modal(escape(title), '처리 영수증', communityReceiptMarkup(p)); communityLockCloseButtons(); return; }
   const desktop = typeof getSynkDesktopBridge === 'function' && getSynkDesktopBridge();
   const reauth = p.code === 'REAUTH_REQUIRED'
     ? `<div class="grants-reauth" role="alert"><p>${escape(p.error || '15분 안에 SYNK ID로 다시 로그인해야 이 일을 할 수 있어요.')}</p>${desktop ? '<p>데스크톱 앱 안에서는 SYNK ID로 다시 로그인할 수 없어요. 브라우저에서 Workspace를 열어 해 주세요.</p>' : '<button type="button" class="btn primary synk-id-button" data-community-action="reauth">SYNK ID로 다시 로그인</button><p class="grants-sub">마치면 이 확인 창으로 돌아와요.</p>'}</div>`
     : (p.error || p.uncertain || p.stale) ? `<p class="form-error grants-error" role="alert">${escape(p.error || (p.stale ? COMMUNITY_STALE_TEXT : COMMUNITY_UNCERTAIN_TEXT))}</p>` : '';
-  const ackMissing = p.op === 'takedown_pii' && !p.values?.acknowledgeIrreversible;
+  // 작성자가 지운 글에 개인정보나 불법 신고가 남아 닫을 수 없으면 같은 대상의 즉시 파기로 바로 넘어간다(GA2).
+  const toTakedown = p.op === 'dismiss_reports' && p.code === 'TAKEDOWN_REQUIRED' && p.row
+    ? `<button type="button" class="btn danger" data-community-action="takedown-instead">즉시 파기로 처리하기</button>` : '';
   const danger = p.op === 'takedown_pii' || p.op === 'delete' || (p.op === 'sanction' && p.values?.level === 'ban_permanent');
   const label = p.op === 'takedown_pii' ? '지금 파기' : communityDismiss(p) ? '신고 기각' : p.op === 'resolve_appeal' ? (p.payload.decision === 'accepted' ? '받아들이기' : '기각') : (COMMUNITY_TITLES[p.op]?.[0] || '확인');
+  const fields = p.uncertain || p.busy ? `<fieldset class="grants-fields" disabled>${communityFieldsMarkup(p)}</fieldset>` : communityFieldsMarkup(p);
   modal(escape(title), subtitle ? escape(subtitle) : '', `<form data-community-form="confirm" class="form-stack grants-confirm community-confirm">
     ${communityLinesMarkup(p)}
-    ${p.uncertain ? `<fieldset class="grants-fields" disabled>${communityFieldsMarkup(p)}</fieldset>` : communityFieldsMarkup(p)}
+    ${fields}
     ${reauth}
-    <div class="modal-actions"><button type="button" class="btn quiet" data-action="close-modal">닫기</button>${p.uncertain || p.stale ? '<button type="button" class="btn" data-community-action="refresh-close">대기열 새로 불러오기</button>' : ''}<button type="submit" class="btn ${danger ? 'danger' : 'primary'}" data-community-submit ${communityLocked(p) || ackMissing ? 'disabled' : ''}>${p.busy ? '처리 중' : escape(label)}</button></div>
+    <div class="modal-actions"><button type="button" class="btn quiet" data-action="close-modal" ${p.busy ? 'disabled aria-disabled="true"' : ''}>닫기</button>${p.uncertain || p.stale ? '<button type="button" class="btn" data-community-action="refresh-close">대기열 새로 불러오기</button>' : ''}${toTakedown}<button type="submit" class="btn ${danger ? 'danger' : 'primary'}" data-community-submit ${communitySubmitBlocked(p) ? 'disabled' : ''}>${p.busy ? '처리 중' : escape(label)}</button></div>
   </form>`);
+  communityLockCloseButtons();
 }
 const COMMUNITY_CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
-function communityCollect(p, form) {
+// 확인 창에 지금 적혀 있는 입력값을 읽는다(사유, 제재 단계, 메모, 되돌릴 수 없다는 확인).
+function communityReadForm(p, form) {
   const data = new FormData(form);
-  p.values = { reason: String(data.get('reason') || ''), level: String(data.get('level') || p.values?.level || 'warn'), note: String(data.get('note') || ''), acknowledgeIrreversible: data.get('acknowledgeIrreversible') === 'on' };
+  return { reason: String(data.get('reason') || ''), level: String(data.get('level') || p.values?.level || 'warn'), note: String(data.get('note') || ''), acknowledgeIrreversible: data.get('acknowledgeIrreversible') === 'on' };
+}
+function communityCollect(p, form) {
+  p.values = communityReadForm(p, form);
   const payload = { ...p.payload };
   if (p.op === 'takedown_pii') {
-    if (!['pii', 'secret'].includes(p.values.reason)) return '파기하는 까닭을 골라 주세요.';
+    if (!COMMUNITY_TAKEDOWN_REASONS.some(([key]) => key === p.values.reason)) return '파기하는 까닭을 골라 주세요.';
     if (!p.values.acknowledgeIrreversible) return '원문을 되살릴 수 없다는 것을 확인해 주세요.';
     payload.reason = p.values.reason;
   } else if (p.op === 'resolve_appeal') {
@@ -391,7 +495,10 @@ const COMMUNITY_DONE = {
   sanction: '작성자를 제재했어요.', takedown_pii: '원문을 파기했어요.', dismiss_reports: '남은 신고를 닫았어요.'
 };
 function communityDoneText(p, result) {
-  if (p.op === 'takedown_pii') return result?.alreadyPurged === true ? COMMUNITY_ALREADY_PURGED_TEXT : COMMUNITY_DONE.takedown_pii;
+  if (p.op === 'takedown_pii') {
+    if (result?.alreadyPurged !== true) return COMMUNITY_DONE.takedown_pii;
+    return result.bodySha256 ? COMMUNITY_ALREADY_PURGED_TEXT : COMMUNITY_ALREADY_PURGED_NO_HASH_TEXT;
+  }
   if (p.op === 'resolve_appeal') {
     if (p.payload.decision !== 'accepted') return '이의를 기각했어요.';
     return result?.restored === false ? COMMUNITY_APPEAL_KEPT_PURGED_TEXT : '이의를 받아들였어요.';
@@ -400,29 +507,49 @@ function communityDoneText(p, result) {
   return COMMUNITY_DONE[p.op] || '처리했어요.';
 }
 async function communitySubmit(form) {
-  const p = adminCommunity.pending; if (!p || communityLocked(p) || p.receipt) return;
+  const p = adminCommunity.pending; if (!p || communityLocked(p) || p.receipt || p.checkingEditedAt) return;
   const invalid = communityCollect(p, form);
   if (invalid) { p.error = invalid; p.code = null; communityRenderConfirm(); return; }
+  // 판 확인 값을 아직 모르면 원문 전체 보기로 먼저 확인한다. 확인하지 못하면 보내지 않는다(GA1).
+  if (communityNeedsEditedAt(p)) {
+    const known = await communityEnsureEditedAt(p);
+    if (adminCommunity.pending !== p) return;
+    if (!known || communityNeedsEditedAt(p)) { communityRenderConfirm(); return; }
+  }
   const stamp = communityStamp();
   p.busy = true; p.error = ''; p.code = null; communityRenderConfirm();
   try {
     const body = { op: p.op, ...p.payload, confirm: true, ...(p.op === 'takedown_pii' ? { acknowledgeIrreversible: true } : {}) };
     const result = await communityCall(body);
-    if (!communityCurrent(stamp) || adminCommunity.pending !== p) return;
     p.busy = false;
+    if (!communityCurrent(stamp)) return;
+    // 그사이 창이 바뀌었어도(다른 확인 창, 원문 전체 보기 등) 처리된 결과는 버리지 않는다. 알림과 대기열 새로고침은 언제나 한다(GB2).
+    const shown = adminCommunity.pending === p;
     if (p.op === 'takedown_pii') {
       // 영수증(덮어쓴 시각 + 64자리 해시)이 없으면 「원문을 파기했어요」를 띄우지 않고, 다시 보내지 않게 잠근 채 대기열부터 새로 읽게 한다.
-      if (!communityValidReceipt(result)) { p.uncertain = true; p.error = COMMUNITY_UNCERTAIN_TEXT; communityRenderConfirm(); void adminCommunityLoad(); return; }
-      p.receipt = { purgedAt: result.purgedAt, bodySha256: result.bodySha256 ? String(result.bodySha256).toLowerCase() : null, alreadyPurged: result.alreadyPurged === true }; communityRenderConfirm();
-    }
-    else { adminCommunity.pending = null; closeModal(); }
-    notify(communityDoneText(p, result));
+      if (!communityValidReceipt(result)) {
+        p.uncertain = true; p.error = COMMUNITY_UNCERTAIN_TEXT;
+        if (shown) communityRenderConfirm(); else notify(COMMUNITY_UNCERTAIN_TEXT);
+        void adminCommunityLoad(); return;
+      }
+      p.receipt = { purgedAt: result.purgedAt, bodySha256: result.bodySha256 ? String(result.bodySha256).toLowerCase() : null, alreadyPurged: result.alreadyPurged === true };
+      // 파기 영수증은 되돌릴 수 없는 일의 유일한 확인이라, 다른 확인 창이 열려 있지 않으면 다시 띄운다.
+      if (shown || !adminCommunity.pending) { adminCommunity.pending = p; adminCommunity.inspect = null; communityRenderConfirm(); }
+    } else if (shown) { adminCommunity.pending = null; closeModal(); }
+    const done = communityDoneText(p, result);
+    notify(p.op === 'takedown_pii' && !shown && adminCommunity.pending !== p && p.receipt.bodySha256 ? `${done} 해시 ${p.receipt.bodySha256}` : done);
     void adminCommunityLoad();
   } catch (err) {
-    if (!communityCurrent(stamp) || adminCommunity.pending !== p || err?.code === 'SESSION_CHANGED') return;
-    p.busy = false; p.code = err?.code || null;
+    p.busy = false;
+    if (!communityCurrent(stamp) || err?.code === 'SESSION_CHANGED') return;
+    if (adminCommunity.pending !== p) {
+      // 창이 바뀐 뒤 돌아온 실패도 알리고, 결과를 모르는 실패면 대기열을 새로 읽는다.
+      notify(COMMUNITY_UNKNOWN_CODES.includes(err?.code) ? COMMUNITY_UNCERTAIN_TEXT : (err?.message || '처리하지 못했어요.'));
+      void adminCommunityLoad(); return;
+    }
+    p.code = err?.code || null;
     // 운영자 함수에 닿았는지 모르는 실패는 같은 창에서 다시 보내지 않고 대기열을 먼저 새로 읽게 한다. STORAGE는 확정하지 않았다는 뜻이라 다시 눌러도 된다.
-    const unknown = ['COMMUNITY_UNAVAILABLE', 'COMMUNITY_UNCONFIRMED'].includes(err?.code) || (!err?.status && !err?.code && err?.name !== 'AbortError');
+    const unknown = COMMUNITY_UNKNOWN_CODES.includes(err?.code) || (!err?.status && !err?.code && err?.name !== 'AbortError');
     p.uncertain = unknown;
     p.stale = !unknown && COMMUNITY_STALE_CODES.includes(err?.code);
     p.error = unknown ? COMMUNITY_UNCERTAIN_TEXT : p.stale && err?.code === 'STATE_CHANGED' ? COMMUNITY_STALE_TEXT : (err?.message || '처리하지 못했어요.');
@@ -432,10 +559,18 @@ async function communitySubmit(form) {
 }
 
 /* 다시 로그인: 반 · 이용 권한과 같이 SYNK ID 포털에서 같은 SYNK ID로 실제 로그인을 다시 받고 이 확인 창으로 돌아온다. */
+function communityConfirmForm(button) {
+  const form = button?.closest?.('form[data-community-form="confirm"]');
+  if (form) return form;
+  return typeof document !== 'undefined' && typeof document.querySelector === 'function' ? document.querySelector('form[data-community-form="confirm"]') : null;
+}
 async function communityReauth(button) {
   const p = adminCommunity.pending; if (!p || !state.synkUserId || !state.user) return;
   if (button) button.disabled = true;
   try {
+    // 나가기 직전에 창에 적어 둔 사유, 메모, 고른 값을 읽어 둔다(GB3). 손님이 쓴 글은 담지 않는다.
+    const form = communityConfirmForm(button);
+    if (form && typeof FormData === 'function') { try { p.values = { ...p.values, ...communityReadForm(p, form) }; } catch { /* 읽지 못하면 이미 담긴 값을 쓴다. */ } }
     const saved = { version: 2, userId: state.user.id, synkUserId: state.synkUserId, savedAt: Date.now(), view: adminCommunity.view, pending: communitySavedPending(p) };
     sessionStorage.setItem(COMMUNITY_RESTORE_KEY, JSON.stringify(saved));
     const response = await fetch('/api/synk-id/start', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', expectedAccountId: state.synkUserId, returnTo: 'admin', reauth: true }) });
@@ -452,12 +587,14 @@ async function communityReauth(button) {
   }
 }
 // 다시 로그인하러 나갈 때 남기는 값. 손님이 쓴 제목, 본문 미리보기, 이의 내용은 담지 않고 다시 찾는 데 필요한 식별자와 운영자가 고른 값만 담는다.
+// 즉시 파기는 되돌릴 수 없다는 확인란을 눌렀는지도 함께 담는다(그 밖의 일에는 담지 않는다).
 // 돌아오면 대기열을 새로 읽어 같은 식별자의 줄을 다시 찾아 확인 창을 연다(못 찾으면 그사이 처리된 것으로 알린다).
 const COMMUNITY_SAVED_KEYS = ['op', 'decision', 'targetType', 'targetId', 'appealId', 'memberId', 'expectedEditedAt', 'reason', 'level', 'note'];
 function communitySavedPending(p) {
   const source = { op: p.op, ...(p.row ? { targetType: p.row.targetType, targetId: p.row.targetId } : {}), ...p.payload, reason: p.values?.reason, level: p.values?.level, note: p.values?.note };
   const saved = {};
   for (const key of COMMUNITY_SAVED_KEYS) if (source[key] !== undefined && (source[key] === null || typeof source[key] === 'string')) saved[key] = source[key];
+  if (p.op === 'takedown_pii' && p.values?.acknowledgeIrreversible === true) saved.acknowledgeIrreversible = true;
   return saved;
 }
 function adminCommunityRestore() {
@@ -467,20 +604,28 @@ function adminCommunityRestore() {
   if (!saved || saved.version !== 2 || !saved.pending || typeof saved.pending !== 'object' || saved.userId !== state.user?.id || saved.synkUserId !== state.synkUserId || !(Date.now() - saved.savedAt < COMMUNITY_RESTORE_MS)) return false;
   const pending = {};
   for (const key of COMMUNITY_SAVED_KEYS) if (Object.hasOwn(saved.pending, key) && (saved.pending[key] === null || typeof saved.pending[key] === 'string')) pending[key] = saved.pending[key];
+  if (pending.op === 'takedown_pii' && saved.pending.acknowledgeIrreversible === true) pending.acknowledgeIrreversible = true;
   if (!['restore', 'delete', 'takedown_pii', 'sanction', 'resolve_appeal', 'dismiss_reports'].includes(pending.op)) return false;
   adminCommunity.view = ['reports', 'appeals', 'audit'].includes(saved.view) ? saved.view : 'reports';
   if (typeof adminState !== 'undefined') adminState.tab = 'community';
   if (typeof memberDirectory !== 'undefined' && memberDirectory.mode !== 'staff' && typeof showDirectoryMode === 'function') showDirectoryMode('staff');
   if (typeof adminPaint === 'function') adminPaint();
-  void communityResume(pending);
+  void communityResume(pending, saved.savedAt);
   return true;
 }
-async function communityResume(saved) {
-  const stamp = communityStamp();
+// 되살릴 값은 메모리(pendingRestore)에 두고, 대기열을 성공적으로 읽었을 때 쓴다(GB6). 첫 읽기가 실패해도 「다시 시도」로 성공하면 그때 되살린다.
+async function communityResume(saved, savedAt = Date.now()) {
+  adminCommunity.pendingRestore = { saved, savedAt, userId: state.user?.id || null, synkUserId: state.synkUserId || null };
   void adminCommunityLoadSummary();
   await adminCommunityLoad();
-  if (!communityCurrent(stamp) || adminCommunity.pending || adminCommunity.forbidden || !adminCommunity.queue.data) return;
-  const base = { busy: false, error: '', code: null, uncertain: false, stale: false, receipt: null, values: { reason: saved.reason || '', level: saved.level || 'warn', note: saved.note || '', acknowledgeIrreversible: false } };
+}
+function communityConsumeRestore() {
+  const restore = adminCommunity.pendingRestore; if (!restore) return;
+  adminCommunity.pendingRestore = null;
+  if (restore.userId !== (state.user?.id || null) || restore.synkUserId !== (state.synkUserId || null) || !(Date.now() - restore.savedAt < COMMUNITY_RESTORE_MS)) return;
+  if (adminCommunity.pending || adminCommunity.forbidden || !adminCommunity.queue.data) return;
+  const saved = restore.saved;
+  const base = { busy: false, error: '', code: null, uncertain: false, stale: false, receipt: null, values: { reason: saved.reason || '', level: saved.level || 'warn', note: saved.note || '', acknowledgeIrreversible: saved.op === 'takedown_pii' && saved.acknowledgeIrreversible === true } };
   if (saved.op === 'resolve_appeal') {
     const appeal = communityFindAppeal(saved.appealId);
     if (!appeal || appeal.status !== 'open' || !['accepted', 'rejected'].includes(saved.decision)) { notify('다시 로그인하는 사이 그 이의 신청이 이미 처리됐어요. 목록을 확인해 주세요.'); return; }
@@ -489,9 +634,12 @@ async function communityResume(saved) {
     const row = communityFindReport(`${saved.targetType}:${saved.targetId}`);
     if (!row || (saved.op === 'sanction' && row.authorId !== saved.memberId)) { notify('다시 로그인하는 사이 그 글의 신고가 이미 처리됐어요. 대기열을 확인해 주세요.'); return; }
     const kind = { restore: 'restore', delete: 'delete', takedown_pii: 'takedown', sanction: 'sanction', dismiss_reports: 'dismiss' }[saved.op];
+    if (saved.op === 'takedown_pii' && !COMMUNITY_TAKEDOWN_REASONS.some(([key]) => key === base.values.reason)) base.values.reason = communityDefaultTakedownReason(row);
     adminCommunity.pending = { ...base, kind, op: saved.op, row, payload: communityTargetPayload(saved.op, row, Object.hasOwn(saved, 'expectedEditedAt') ? saved.expectedEditedAt : undefined) };
   }
+  const pending = adminCommunity.pending;
   communityRenderConfirm();
+  if (communityNeedsEditedAt(pending)) void communityEnsureEditedAt(pending);
 }
 
 /* 원문 전체 보기: 대기열의 400자 미리보기로는 판단하기 어려울 때 본문 전체, 부가 정보(meta), 신고 메모, 이의, 처리 이력을 한 창에서 본다(읽기 전용).
@@ -525,7 +673,8 @@ function communityInspectMarkup(view) {
     ? `<h3 class="community-inspect-head">이의 신청</h3><ul class="community-inspect-list">${appeals.map(item => `<li><span class="admin-chip">${escape(COMMUNITY_APPEAL_STATES[item.status] || item.status)}</span> <time datetime="${escape(item.createdAt)}">${escape(communityTime(item.createdAt))}</time><p class="community-inspect-note">${escape(item.reason || '')}</p>${item.note ? `<p class="grants-sub">운영자 메모: ${escape(item.note)}</p>` : ''}</li>`).join('')}</ul>` : '';
   const auditRows = audit.length
     ? `<h3 class="community-inspect-head">처리 이력</h3><ul class="community-inspect-list">${audit.map(item => `<li><time datetime="${escape(item.at)}">${escape(communityTime(item.at))}</time> ${escape(COMMUNITY_AUDIT_ACTIONS[item.action] || item.action)}${item.note ? `, ${escape(item.note)}` : ''}${item.bodySha256 ? `<small class="grants-sub community-hash">해시 ${escape(item.bodySha256)}</small>` : ''}</li>`).join('')}</ul>` : '';
-  const row = communityFindReport(view.key);
+  // 처리 단추는 대기열의 옛 줄이 아니라 이 창이 방금 읽은 대상 상태로 그린다(GB1).
+  const row = communityInspectRow(view);
   const actions = row && !adminCommunity.forbidden ? communityRowActionsMarkup(row, view.key, { inspect: false }) : '';
   return `<div class="community-inspect">
     <dl class="grants-lines">${lines.map(([label, value]) => `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
@@ -539,6 +688,30 @@ function communityInspectMarkup(view) {
     ${actions}
   </div>
   <div class="modal-actions"><button type="button" class="btn quiet" data-action="close-modal">닫기</button></div>`;
+}
+// 원문 전체 보기 응답의 최신 대상(target)을 확인 창이 쓰는 줄 꼴로 바꾼다. 신고 사유와 수는 이 창이 읽은 미처리 신고로 센다.
+function communityInspectRow(view) {
+  const target = view?.data?.target; if (!target) return null;
+  const queued = communityFindReport(view.key);
+  const open = (view.data.reports || []).filter(item => !item.resolvedAt);
+  const counts = new Map(); for (const item of open) counts.set(item.reason, (counts.get(item.reason) || 0) + 1);
+  return {
+    targetType: target.targetType, targetId: target.id, state: target.state,
+    editedAt: target.editedAt ?? null,
+    title: target.title ?? null,
+    preview: target.bodyPurged ? null : (target.body ?? null),
+    authorId: target.authorId ?? null,
+    reportCount: Number.isSafeInteger(target.reportCount) ? target.reportCount : (queued?.reportCount ?? open.length),
+    reasons: counts.size ? [...counts].map(([reason, count]) => ({ reason, count })) : (queued?.reasons || []),
+    firstReportedAt: queued?.firstReportedAt ?? null, blindedAt: queued?.blindedAt ?? null, blindReason: target.blindReason ?? null
+  };
+}
+// 원문 전체 보기 창 안의 처리 단추: 그 창이 읽은 최신 대상으로 확인 창을 연다.
+function communityOpenFromInspect(kind, key) {
+  const view = adminCommunity.inspect;
+  const row = view && view.key === key ? communityInspectRow(view) : null;
+  adminCommunity.inspect = null;
+  return communityOpen(kind, key, row ? { row } : {});
 }
 function communityRenderInspect() {
   const view = adminCommunity.inspect; if (!view) return;
@@ -565,6 +738,20 @@ async function communityInspect(key) {
   communityRenderInspect();
 }
 
+// 쓰기 요청이 진행 중인 확인 창은 배경 누르기와 Esc로 닫지 않는다(GB2). 다른 처리기보다 먼저 받도록 window의 붙잡기 단계에 단다.
+function communityGuardClose(event) {
+  if (!communityModalBusy()) return;
+  const target = event.target;
+  const closing = event.type === 'keydown'
+    ? event.key === 'Escape'
+    : Boolean(target?.classList?.contains?.('modal-backdrop') || target?.closest?.('[data-action="close-modal"]'));
+  if (!closing) return;
+  event.preventDefault?.(); event.stopImmediatePropagation?.(); event.stopPropagation?.();
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('click', communityGuardClose, true);
+  window.addEventListener('keydown', communityGuardClose, true);
+}
 document.addEventListener('submit', event => {
   const form = event.target?.closest?.('[data-community-form]'); if (!form) return;
   event.preventDefault();
@@ -575,11 +762,12 @@ document.addEventListener('change', event => {
   if (!form || !p || p.busy || p.receipt) return;
   if (event.target.matches('[data-community-ack]')) {
     p.values = { ...p.values, acknowledgeIrreversible: event.target.checked };
-    const submit = form.querySelector('[data-community-submit]'); if (submit) submit.disabled = communityLocked(p) || !event.target.checked;
+    const submit = form.querySelector('[data-community-submit]'); if (submit) submit.disabled = communitySubmitBlocked(p);
   } else if (event.target.matches('select[name="level"]')) {
     p.values = { ...p.values, level: event.target.value };
     const submit = form.querySelector('[data-community-submit]'); if (submit) submit.classList.toggle('danger', event.target.value === 'ban_permanent');
   } else if (event.target.matches('input[type="radio"][name="reason"]')) p.values = { ...p.values, reason: event.target.value };
+  else if (event.target.matches('input[name="reason"], input[name="note"]')) p.values = { ...p.values, [event.target.name]: event.target.value };
 });
 document.addEventListener('click', event => {
   const viewButton = event.target.closest?.('[data-community-view]');
@@ -591,6 +779,15 @@ document.addEventListener('click', event => {
   if (action === 'refresh-close') { adminCommunity.pending = null; closeModal(); return void adminCommunityLoad(); }
   if (action === 'reauth') return void communityReauth(button);
   if (action === 'inspect') return void communityInspect(button.dataset.key);
-  if (['restore', 'delete', 'takedown', 'sanction', 'dismiss'].includes(action)) { adminCommunity.inspect = null; return void communityOpen(action, button.dataset.key); }
+  if (action === 'takedown-instead') {
+    const p = adminCommunity.pending; if (!p?.row || p.busy) return;
+    const key = `${p.row.targetType}:${p.row.targetId}`;
+    adminCommunity.pending = null;
+    return void communityOpen('takedown', key, { row: p.row, values: { reason: communityDefaultTakedownReason(p.row) === 'pii' ? 'pii' : 'illegal' } });
+  }
+  if (['restore', 'delete', 'takedown', 'sanction', 'dismiss'].includes(action)) {
+    if (button.dataset.source === 'inspect') return void communityOpenFromInspect(action, button.dataset.key);
+    adminCommunity.inspect = null; return void communityOpen(action, button.dataset.key);
+  }
   if (action === 'appeal-accept' || action === 'appeal-reject') return void communityOpen(action, button.dataset.appealId);
 });

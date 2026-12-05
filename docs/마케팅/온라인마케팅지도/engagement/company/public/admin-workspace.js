@@ -408,7 +408,11 @@ function adminWorkspaceSyncMount() {
     adminState.entered = true;
     if (directoryGrantsVisible()) void adminGrantsLoadAudit();
     // 커뮤니티 신고(public/admin-community.js): 72시간 넘은 신고 요약을 먼저 읽어 맨 위 경고를 띄운다. 다시 확인하고 돌아왔으면 그 확인 창을 되살린다.
-    if (typeof adminCommunityEnter === 'function' && adminCommunityEnter()) return;
+    // 커뮤니티 확인 창을 되살려도 직원, 초대, 성과 칸이 비지 않게 관리자 자료는 뒤에서 함께 읽는다(GPT 검수 GB4).
+    if (typeof adminCommunityEnter === 'function' && adminCommunityEnter()) {
+      if (memberDirectory.mode === 'staff' && !adminState.data && !adminState.loading) void loadAdminWorkspace({ reason: 'enter' });
+      return;
+    }
     // SYNK ID로 다시 확인하고 돌아왔으면 하던 칸과 확인 창을 되살린다.
     if (directoryGrantsVisible() && adminGrantsRestore()) return;
     if(memberDirectory.mode==='staff')void loadAdminWorkspace({ reason: 'enter' });
@@ -1814,6 +1818,8 @@ document.addEventListener('click', event => {
     if (['members', 'invitations', 'performance'].includes(nextTab)) {
       adminState.tab = nextTab;
       adminPaint();
+      // 아직 한 번도 읽지 않았으면(커뮤니티 확인 창을 되살리며 들어온 때 등) 지금 읽는다.
+      if (!adminState.data && !adminState.loading && !adminState.error && !adminState.forbidden) void loadAdminWorkspace({ reason: 'enter' });
     } else if (nextTab === 'community' && typeof adminCommunityShow === 'function') {
       adminCommunityShow();
     }

@@ -729,13 +729,15 @@ export function createCompanyApp(options={}) {
   }
   // 72시간 넘은 신고 아침 알림: 관리자가 SYNK ID로 대기열을 읽은 그날(한국 시간) 처음 한 번만 회사 주인 알림에 올린다.
   // 회사 서버는 비밀키 없이 관리자 본인 토큰으로만 읽으므로, 요약이 없거나 오류면 아무것도 하지 않고 기존 알림은 그대로 둔다.
+  // 알림 줄을 실제로 남겼거나(또는 그날 이미 남아 있으면) notice를, 0건이거나 기록하지 못했으면 null을 돌려준다(GB8: 부르는 쪽이 재시도를 가린다).
+  // 서버가 멈추는 중(stopRequested)에는 새 알림을 남기지 않는다(GB7).
   function noteCommunityOverdue(summary){
     try{
       const notice=buildCommunityOverdueNotice(summary,{now:Date.parse(clock())});if(!notice)return null;
-      const today=communityNoticeDay(clock());
-      if(!today||store.all('ownerAlerts').some(row=>row.action==='community-overdue'&&communityNoticeDay(row.createdAt)===today))return notice;
-      ownerAlerts.record({actorId:null,action:'community-overdue',text:notice.text});
-      return notice;
+      const today=communityNoticeDay(clock());if(!today)return null;
+      if(store.all('ownerAlerts').some(row=>row.action==='community-overdue'&&communityNoticeDay(row.createdAt)===today))return notice;
+      if(stopRequested)return null;
+      return ownerAlerts.record({actorId:null,action:'community-overdue',text:notice.text})?notice:null;
     }catch{return null;}
   }
   // 72시간 넘은 신고 아침 점검: 관리자가 화면을 열지 않아도 한국 시간 아침 9시 뒤 하루 한 번 요약을 읽어 회사 주인 알림에 올린다.
@@ -748,6 +750,7 @@ export function createCompanyApp(options={}) {
   let communityOverdueTimer=null,communityOverdueTick=null,communityOverdueCheckedDay=null;
   function scanCommunityOverdue(at=clock()){
     if(communityOverdueTick)return communityOverdueTick;
+    if(stopRequested)return Promise.resolve({skipped:'stopping'});
     communityOverdueTick=(async()=>{
       const stamp=Date.parse(at),today=communityNoticeDay(at);
       if(!today||!Number.isFinite(stamp))return {skipped:'clock'};
@@ -761,8 +764,13 @@ export function createCompanyApp(options={}) {
       for(const row of rows){try{result=await synkIdentity.callCommunityAdmin(row,'community-moderate',{action:'overdue_summary'},'overdue_summary');break;}catch{result=null;}}
       if(!result&&token){try{result=await synkIdentity.readCommunityOverdueWithToken(token);}catch{result=null;}}
       if(!result)return {skipped:'unavailable'};
+      if(stopRequested)return {skipped:'stopping'};
+      // 밀린 신고가 0건이면 그날 점검은 끝이다. 밀린 신고가 있으면 알림 줄을 실제로 남긴 뒤에만 끝으로 적고, 기록이 실패하면 다음 틱(10분 뒤)에 다시 한다(GB8).
+      if(!buildCommunityOverdueNotice(result.summary,{now:Date.parse(clock())})){communityOverdueCheckedDay=today;return {checked:true,notice:null};}
+      const notice=noteCommunityOverdue(result.summary);
+      if(!notice)return {skipped:stopRequested?'stopping':'record-failed'};
       communityOverdueCheckedDay=today;
-      return {checked:true,notice:noteCommunityOverdue(result.summary)};
+      return {checked:true,notice};
     })().catch(()=>({skipped:'error'})).finally(()=>{communityOverdueTick=null;});
     return communityOverdueTick;
   }
@@ -1956,7 +1964,7 @@ export function createCompanyApp(options={}) {
           const result=await synkIdentity.callCommunityAdmin(current,request.endpoint,request.payload,request.op);
           if(request.write)recordCommunityWrite(actor,request,'ok',result);
           check();
-          if(request.op==='queue'||request.op==='overdue_summary'){const notice=noteCommunityOverdue(result.summary);return send(res,200,{...result,notice});}
+          if(request.op==='queue'||request.op==='overdue_summary'){const notice=noteCommunityOverdue(result.summary)??buildCommunityOverdueNotice(result.summary,{now:Date.parse(clock())});return send(res,200,{...result,notice});}
           return send(res,200,result);
         }catch(error){
           if(!error?.community)throw error;
@@ -2656,7 +2664,7 @@ export function createCompanyApp(options={}) {
     ready=false;clearInterval(timer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(communityOverdueTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();creativeResearchEvents.stop();pulseLiveEvents.stop();clientNotifications.close();const identityStopped=synkIdentity.close(),customerIdentityStopped=customerIdentity.close(),teachingStopped=teaching.close();
     if(shutdownTask)return shutdownTask;
     shutdownTask=(async()=>{
-      await Promise.all([dmRegistration.close(),websiteInquiries.close(),websiteInquiryTick,pathCaseTick,pathCases.stop(),pulseAutoReply.stop(),pulseMail.stop(),pulseMailOpen.stop(),pulseWaitlist.stop(),socialPublishMedia.stop(),socialPublishing.stop?.(),socialReplies.stop(),socialProvider.stopHealth?.(),socialReview.stop(),socialAi.stop(),socialInboxRecovery.stop(),socialInboxProvider.stop(),socialTick,socialExtras,socialDistribution.waitForIdle(),deliveryFileInspector.close(),deliveryCheckTick,automationHealthTick,identityStopped,customerIdentityStopped,teachingStopped,queue,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.stop(),publicationInbox.stop(),postPerformance.stop(),publicationPackages.stop(),dailyTrends.stop(),creativeResearchSync.stop(),creativeResearch.stop(),computerInterpretation.stop(),deviceNotifications.stop()]);messenger.endConnections();
+      await Promise.all([dmRegistration.close(),websiteInquiries.close(),websiteInquiryTick,pathCaseTick,pathCases.stop(),pulseAutoReply.stop(),pulseMail.stop(),pulseMailOpen.stop(),pulseWaitlist.stop(),socialPublishMedia.stop(),socialPublishing.stop?.(),socialReplies.stop(),socialProvider.stopHealth?.(),socialReview.stop(),socialAi.stop(),socialInboxRecovery.stop(),socialInboxProvider.stop(),socialTick,socialExtras,socialDistribution.waitForIdle(),deliveryFileInspector.close(),deliveryCheckTick,communityOverdueTick,automationHealthTick,identityStopped,customerIdentityStopped,teachingStopped,queue,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.stop(),publicationInbox.stop(),postPerformance.stop(),publicationPackages.stop(),dailyTrends.stop(),creativeResearchSync.stop(),creativeResearch.stop(),computerInterpretation.stop(),deviceNotifications.stop()]);messenger.endConnections();
       for(const listener of [redirectServer,server])if(listener?.listening)await new Promise(resolve=>{listener.close(resolve);listener.closeIdleConnections();});
       // 정상 종료: 마지막 정리 뒤 흐른 가동 시간을 지우는 중인 파일의 나이에 남긴다(명단 그림 · 늦춘 지우기 — GPT pulse-people-media-routes-20261123-b GA2).
       // 요청을 더 받지 않는 때라 한 번만 센다. 하루가 찬 파일은 다음 프로세스의 정리가 지운다.
