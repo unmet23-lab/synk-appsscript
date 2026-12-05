@@ -216,7 +216,7 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
   // 3차 P1-1: 읽지 못하면 {}를 주는 readMailClients 대신, 없음(absent) · 있음(present) · 모름(unknown)을 가르는 readGmailClientState를 넘긴다
   const mailSendModule=mailOptions?require('./office-auto-reply-mail-send.cjs'):null;
   const mailSend=mailSendModule?mailSendModule.createAutoReplyMailSend({userData,secrets:mailOptions.secrets,current,authorized,openExternal:mailOptions.openExternal,
-    clients:mailSendModule.readSendClients,readOnlyClients:mailOptions.readOnlyClients||require('./office-mail-vault.cjs').readGmailClientState}):null;
+    clients:()=>mailSendModule.readSendClients(undefined,process.env,mailOptions.bundledSendClients||null),readOnlyClients:mailOptions.readOnlyClients||require('./office-mail-vault.cjs').readGmailClientState}):null;
   const isCurrent=a=>{const live=current();return !!live&&a?.synk_user_id===live.synk_user_id&&a.sessionGeneration===live.sessionGeneration;};
   const quota=featureOptions.quota|| (async()=>({}));
   const features=require('./office-features.cjs').createOfficeFeatures({userData,tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,chooseFolder:featureOptions.chooseFolder,saveFile:featureOptions.saveFile,readCountry:featureOptions.readCountry,workflowModel:featureOptions.workflowModel,

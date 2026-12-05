@@ -822,7 +822,8 @@ async function run(spec,hooks,tools){
   if(!paragraphs.some(p=>p.text.trim()&&!p.toc))return failed('PLAN_EMPTY',{plan:planInfo});
   const data=[];let chars=0;
   for(const d of list.data.slice(0,LIMIT.dataFiles)){
-    let x;try{x=await readData(io,d.path);}catch(e){return failed(e.code,{plan:planInfo,dataName:path.basename(d.path)});}
+    // tools.readData: 부르는 쪽이 동의 때 확인한 스냅샷을 주면 그것을 쓴다(솔리오 5차 GA17). 없으면 디스크에서 읽는다
+    let x;try{x=await (typeof tools.readData==='function'?tools.readData:readData)(io,d.path);}catch(e){return failed(e.code,{plan:planInfo,dataName:path.basename(d.path)});}
     if(chars+x.text.length>LIMIT.dataChars)return failed('DATA_TOO_LONG',{plan:planInfo});
     chars+=x.text.length;data.push(x);
   }

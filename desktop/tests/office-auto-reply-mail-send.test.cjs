@@ -686,3 +686,248 @@ test('3차 P2-1: 401 답에는 볼트가 그 연결을 실제로 표시했는지
   const r = await p.send.sendMessage(A, msg());
   assert.deepEqual([r.code, r.reconnectMarked, r.fromAddress], ['MAIL_RECONNECT', false, 'office@example.test']);
 });
+
+// ───────────── 12-05 패키징 기본값(runtime.mailSend) ─────────────
+const BUNDLED = {gmail: {clientId: '777777-bundled.apps.googleusercontent.com', clientSecret: 'bundled-desktop-value'}, outlook: {clientId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'}};
+
+test('12-05 패키징: 환경 변수와 설정 파일이 없으면 runtime.mailSend(bundled)를 쓰고, 환경 변수 → 파일 → 패키징 차례를 제공자마다 지킨다', async () => {
+  const dir = tmp();
+  assert.deepEqual(await S.readSendClients(dir, {}, BUNDLED),
+    {gmail: {id: BUNDLED.gmail.clientId, secret: BUNDLED.gmail.clientSecret}, outlook: {id: BUNDLED.outlook.clientId}}, '아무것도 없으면 패키징 기본값');
+  assert.deepEqual(await S.readSendClients(dir, {}, null), {}, '패키징 기본값이 없으면 옛 동작 그대로 빈 설정');
+  fs.writeFileSync(path.join(dir, 'mail-send-oauth-clients.json'), JSON.stringify({gmail: {clientId: '22-file.apps.googleusercontent.com', clientSecret: 'f'}}));
+  assert.deepEqual(await S.readSendClients(dir, {}, BUNDLED),
+    {gmail: {id: '22-file.apps.googleusercontent.com', secret: 'f'}, outlook: {id: BUNDLED.outlook.clientId}}, '파일이 패키징보다 먼저, 파일에 없는 제공자만 패키징');
+  assert.deepEqual(await S.readSendClients(dir, {SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: '33-env.apps.googleusercontent.com', SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET: 'e'}, BUNDLED),
+    {gmail: {id: '33-env.apps.googleusercontent.com', secret: 'e'}, outlook: {id: BUNDLED.outlook.clientId}}, '환경 변수가 가장 먼저');
+  assert.deepEqual(await S.readSendClients(dir, {SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: '33-env.apps.googleusercontent.com', SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID: CLIENTS.outlook.id}, BUNDLED),
+    {gmail: {id: '33-env.apps.googleusercontent.com', secret: ''}, outlook: {id: CLIENTS.outlook.id}}, '둘 다 환경 변수면 파일 · 패키징을 보지 않는다');
+  assert.deepEqual(await S.readSendClients('relative/dir', {}, BUNDLED),
+    {gmail: {id: BUNDLED.gmail.clientId, secret: BUNDLED.gmail.clientSecret}, outlook: {id: BUNDLED.outlook.clientId}}, '상대 경로 폴더는 건너뛰어도 패키징은 쓴다');
+});
+
+test('12-05 패키징: Outlook도 설정 파일이 패키징보다 먼저이고, 파일에 Outlook만 있으면 Gmail은 패키징을 쓴다(2차 검수 GC6)', async () => {
+  const dir = tmp();
+  const fileOutlook = 'cccccccc-dddd-4eee-8fff-000000000000';
+  // 메모장이 붙이는 BOM이 있어도 파일을 읽는다(2차 검수 CB7)
+  fs.writeFileSync(path.join(dir, 'mail-send-oauth-clients.json'), '\uFEFF' + JSON.stringify({outlook: {clientId: fileOutlook}}));
+  assert.deepEqual(await S.readSendClients(dir, {}, BUNDLED),
+    {gmail: {id: BUNDLED.gmail.clientId, secret: BUNDLED.gmail.clientSecret}, outlook: {id: fileOutlook}}, '파일의 Outlook이 패키징 Outlook보다 먼저');
+  assert.deepEqual(await S.readSendClients(dir, {SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID: CLIENTS.outlook.id}, BUNDLED),
+    {gmail: {id: BUNDLED.gmail.clientId, secret: BUNDLED.gmail.clientSecret}, outlook: {id: CLIENTS.outlook.id}}, '환경 변수의 Outlook이 파일보다 먼저');
+  fs.writeFileSync(path.join(dir, 'mail-send-oauth-clients.json'), JSON.stringify({outlook: {clientId: 'not-a-guid'}}));
+  assert.deepEqual((await S.readSendClients(dir, {}, BUNDLED)).outlook, {id: BUNDLED.outlook.clientId}, '파일의 Outlook 꼴이 틀리면 패키징으로 간다');
+});
+
+test('12-05 패키징: bundled에도 GOOGLE_ID · MS_ID · secret 512자 검증을 똑같이 걸고, 읽기 전용 mail-oauth-clients.json으로 물러나지 않는다', async () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'mail-oauth-clients.json'), JSON.stringify({gmail: {clientId: '1-read.apps.googleusercontent.com'}, outlook: {clientId: CLIENTS.outlook.id}}));
+  assert.deepEqual(await S.readSendClients(dir, {}, {gmail: {clientId: 'not-a-google-id', clientSecret: 's'}, outlook: {clientId: 'not-a-guid'}}), {}, '꼴이 틀린 패키징 값은 버리고 읽기 전용으로 가지 않는다');
+  assert.deepEqual(await S.readSendClients(dir, {}, {gmail: {clientId: BUNDLED.gmail.clientId, clientSecret: 'x'.repeat(513)}}), {}, '513자 secret은 거절');
+  assert.deepEqual(await S.readSendClients(dir, {}, {gmail: {clientId: BUNDLED.gmail.clientId, clientSecret: 'x'.repeat(512)}}), {gmail: {id: BUNDLED.gmail.clientId, secret: 'x'.repeat(512)}}, '512자는 받는다');
+  assert.deepEqual(await S.readSendClients(dir, {}, {gmail: {clientId: BUNDLED.gmail.clientId, clientSecret: 42}}), {}, '글이 아닌 secret은 거절');
+  assert.deepEqual(await S.readSendClients(dir, {}, {gmail: {clientId: BUNDLED.gmail.clientId}}), {gmail: {id: BUNDLED.gmail.clientId, secret: ''}}, 'secret이 없으면 빈 글');
+  for (const bad of [[BUNDLED], 'gmail', 7, true]) assert.deepEqual(await S.readSendClients(dir, {}, bad), {}, '객체가 아닌 패키징 값은 무시');
+  assert.deepEqual(await S.readSendClients(dir, {}, {gmail: {id: BUNDLED.gmail.clientId}}), {}, '내부 꼴({id})이 아니라 runtime.json 꼴({clientId})만 받는다');
+});
+
+test('12-05 패키징: 기본 폴더는 Windows %LOCALAPPDATA%, macOS ~/Library/Application Support, 그 밖은 XDG 설정 폴더다', () => {
+  assert.equal(S.defaultSendClientDir('win32', {LOCALAPPDATA: 'L:\\Local'}, '/home/x'), path.join('L:\\Local', 'synk', 'solio-office-dev', 'office-access'));
+  assert.equal(S.defaultSendClientDir('darwin', {}, '/Users/someone'), path.join('/Users/someone', 'Library', 'Application Support', 'synk', 'solio-office-dev', 'office-access'));
+  assert.equal(S.defaultSendClientDir('linux', {XDG_CONFIG_HOME: '/cfg'}, '/home/x'), path.join('/cfg', 'synk', 'solio-office-dev', 'office-access'));
+  assert.equal(S.defaultSendClientDir('linux', {}, '/home/x'), path.join('/home/x', '.config', 'synk', 'solio-office-dev', 'office-access'));
+});
+
+test('12-05 패키징: bundled로 받은 Gmail 앱도 읽기 전용과 같은 Google Cloud 프로젝트면 separateProject가 연결을 거절한다', async () => {
+  const dir = tmp();
+  const bundledClients = () => S.readSendClients(dir, {}, BUNDLED);
+  let asked = 0;
+  const o = host({clients: await bundledClients(), readOnlyClients: async () => ({status: 'present', gmailClientId: '777777-reader.apps.googleusercontent.com'}),
+    authorize: async ({provider}) => { asked++; return {address: FROM[provider], subject: provider + '-subject', refreshToken: 'refresh-' + provider + '-secret', scope: provider === 'gmail' ? GMAIL_SEND : OUTLOOK_SEND}; }});
+  assert.deepEqual(await o.send.connect(A, 'gmail'), {ok: false, code: 'MAIL_CONFIG_PROJECT_SHARED', notice: S.REVOKE_NOTE.projectShared});
+  assert.equal(asked, 0, '같은 프로젝트면 동의 창을 열지 않는다');
+  const p = host({clients: await bundledClients(), readOnlyClients: async () => ({status: 'present', gmailClientId: '888888-reader.apps.googleusercontent.com'})});
+  const r = await p.send.connect(A, 'gmail');
+  assert.equal(r.ok, true, '다른 프로젝트면 패키징 앱으로 연결된다');
+  const st = await p.send.status(A);
+  assert.deepEqual(st.configured, {gmail: true, outlook: true});
+});
+
+test('12-05 빌드: 빌드 환경 변수만 꼴 검증 뒤 runtime.mailSend로 바꾸고, 없으면 null, 틀리면 값 없는 오류로 멈춘다', () => {
+  const {mailSendFromEnv} = require('../tools/build-platform-release.cjs');
+  assert.equal(mailSendFromEnv({}), null, '변수가 없으면 넣지 않는다');
+  assert.equal(mailSendFromEnv({SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: '', SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID: ''}), null);
+  assert.deepEqual(mailSendFromEnv({SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: BUNDLED.gmail.clientId, SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET: 'v', SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID: BUNDLED.outlook.clientId}),
+    {gmail: {clientId: BUNDLED.gmail.clientId, clientSecret: 'v'}, outlook: {clientId: BUNDLED.outlook.clientId}});
+  assert.deepEqual(mailSendFromEnv({SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID: BUNDLED.outlook.clientId}), {outlook: {clientId: BUNDLED.outlook.clientId}});
+  const secretValue = 'leak-check-value';
+  for (const env of [{SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: 'bad', SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET: secretValue}, {SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET: secretValue},
+    {SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: BUNDLED.gmail.clientId, SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET: 'x'.repeat(513)}, {SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID: secretValue},
+    {SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID: 'bad'}]) {
+    // 틀린 꼴의 ID('bad')도 오류 글에 옮기지 않는다. 넣은 값 어느 것도 오류 글에 없다(2차 검수 GC5)
+    assert.throws(() => mailSendFromEnv(env), e => {
+      const msg = String(e.message);
+      return !msg.includes(secretValue) && !msg.includes('x'.repeat(20)) && !msg.includes('bad') && Object.values(env).every(v => !msg.includes(v));
+    }, '오류 글에 값이 없다');
+  }
+  /* 패키징 값이 그대로 readSendClients의 셋째 차례로 읽힌다 */
+  const built = mailSendFromEnv({SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: BUNDLED.gmail.clientId, SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID: BUNDLED.outlook.clientId});
+  return S.readSendClients(tmp(), {}, built).then(c => assert.deepEqual(c, {gmail: {id: BUNDLED.gmail.clientId, secret: ''}, outlook: {id: BUNDLED.outlook.clientId}}));
+});
+
+test('12-05 연결: 작업 런타임이 mailOptions.bundledSendClients를 발송 설정 셋째 차례로 넘긴다(소스 대조)', () => {
+  // 주석에 남은 옛 줄이나 설명 글에 속지 않게 진짜 JS 파서(acorn)로 주석만 걷어 낸 코드를 대조한다(2차 검수 GC4 · 5차 검수 GA6 · GA12)
+  const runtimeSrc = codeWithoutComments(fs.readFileSync(path.join(__dirname, '../src/office-task-runtime.cjs'), 'utf8'));
+  assert.match(runtimeSrc, /clients:\(\)=>mailSendModule\.readSendClients\(undefined,process\.env,mailOptions\.bundledSendClients\|\|null\)/);
+  const mainSrc = codeWithoutComments(fs.readFileSync(path.join(__dirname, '../src/main.cjs'), 'utf8'));
+  assert.match(mainSrc, /bundledSendClients:runtime\.mailSend\|\|null/);
+  assert.doesNotMatch(codeWithoutComments('// bundledSendClients:runtime.mailSend||null\n/* bundledSendClients:runtime.mailSend||null */x=1;'), /bundledSendClients/, '주석 속 줄은 대조에서 빠진다');
+  assert.match(codeWithoutComments('const u="http://a";const r=/\\/\\//;const o={bundledSendClients:runtime.mailSend||null}'), /bundledSendClients:runtime\.mailSend\|\|null/, '문자열 · 정규식 안의 // 는 주석이 아니다');
+  const buildSrc = codeWithoutComments(fs.readFileSync(path.join(__dirname, '../tools/build-platform-release.cjs'), 'utf8'));
+  assert.match(buildSrc, /const mailSend=mailSendFromEnv\(process\.env\);delete runtime\.mailSend;if\(mailSend\)runtime\.mailSend=mailSend;/);
+});
+
+test('5차 GA6 · GA12: 빌드 스크립트의 로그 · 보고서 · 산출 JSON에 runtime · mailSend를 싣지 않는다(acorn 구문 트리로 실제 호출을 대조)', () => {
+  const file = path.join(__dirname, '../tools/build-platform-release.cjs');
+  const leaks = secretLeaks(fs.readFileSync(file, 'utf8'));
+  assert.ok(leaks.jsonCalls >= 4, '빌드 스크립트의 json(…) 호출을 실제로 찾았다: ' + leaks.jsonCalls);
+  assert.ok(leaks.reportObjects >= 1, '빌드 보고서 객체를 실제로 찾았다');
+  assert.ok(leaks.consoleCalls >= 2, 'console 호출을 실제로 찾았다');
+  assert.equal(leaks.runtimeWrites, 2, 'runtime은 stage/runtime.json(앱 안)으로만 쓴다');
+  assert.deepEqual(leaks.found, [], '로그 · 보고서 · 산출 폴더 JSON · 오류 글 어디에도 runtime · mailSend · 발송 비밀값이 없다');
+  // 같은 검사기가 실제로 새는 길을 잡는다(정규식 · 주석 · 문자열 속 괄호에 속지 않는다)
+  const bad = src => secretLeaks(src).found.length;
+  assert.equal(bad("json(path.join(out,'a.json'),{ok:true,...runtime});"), 1, '펼침');
+  assert.equal(bad("json(path.join(out,'b.json'),Object.assign({},runtime.mailSend));"), 1, '함수 호출 속');
+  assert.equal(bad("const report={versions:{desktop:1},mailSend};json(file,report);"), 1, '중첩 객체 뒤 보고서 칸');
+  assert.equal(bad("json(path.join(out,'a.json'),name.replace(/\\(/g,''));console.log(runtime);"), 1, '정규식 /\\(/ 뒤의 console.log(runtime)');
+  assert.equal(bad("json(path.join(out,'a.json'),s.replace(/[)(]/g,'')/*)*/,x);console.error(JSON.stringify({m:runtime['mailSend']}));"), 1, '문자 클래스 · 주석 뒤의 대괄호 접근');
+  assert.equal(bad("json(path.join(stage,'other.json'),runtime);"), 1, 'stage여도 runtime.json이 아니면 막는다');
+  assert.equal(bad("assert(ok,'bad secret '+gsecret);"), 1, '오류 글에 비밀값 변수');
+  assert.equal(bad("json(path.join(stage,'runtime.json'),runtime);const report={ok:true};console.log(JSON.stringify(report));"), 0, '허용된 길');
+  // 6차 GA10: 인자가 셋 이상인 json(…)도 보고, 둘째뿐 아니라 뒤 인자 모두에서 runtime · mailSend · 비밀값 변수를 찾는다
+  assert.equal(bad("json(path.join(out,'extra.json'),runtime,undefined);"), 1, '셋째 인자가 있는 json(…, runtime, undefined)');
+  assert.equal(bad("json(path.join(out,'extra.json'),{ok:true},runtime.mailSend);"), 1, '셋째 인자에 실린 runtime.mailSend');
+  assert.equal(bad("json(path.join(stage,'runtime.json'),runtime,{extra:gsecret});"), 1, 'stage/runtime.json이어도 뒤 인자에 비밀값이 있으면 막는다');
+  // 6차 GA11: 멤버 대입(result.report = …)도 보고서로 보고, 비밀을 담은 이름 · 속성 접근이 json(…) 값으로 나가면 잡는다
+  assert.equal(bad("result.report={runtime};json(path.join(out,'r.json'),result.report);"), 1, 'result.report = { runtime } 뒤 json(…, result.report)');
+  assert.equal(bad("out.report={ok:true};json(path.join(out,'r.json'),out.report);"), 0, '비밀이 없는 멤버 보고서는 통과');
+  assert.equal(bad("const result={};result['report']={ok:true,mailSend};"), 1, '계산된 속성 이름 report');
+  assert.equal(bad("const extra={cfg:runtime};json(path.join(out,'x.json'),extra);"), 1, '비밀을 담은 변수를 거쳐 json(…)으로');
+  assert.equal(bad("box.cfg={m:runtime.mailSend};json(path.join(out,'x.json'),{c:box.cfg});"), 1, '비밀을 담은 속성 접근을 거쳐 json(…)으로');
+  assert.equal(bad("const extra={ok:true};json(path.join(out,'x.json'),extra);"), 0, '비밀이 없는 변수는 통과');
+});
+
+test('5차 GA6 · GA12: 실제 빌드 스크립트를 발송 비밀값과 함께 돌려도 로그 · 오류 · 남은 파일에 비밀 문자열이 0바이트다', async () => {
+  const cp = require('node:child_process');
+  const SECRET = 'GOCSPX-TEST-SECRET';
+  const script = path.join(__dirname, '../tools/build-platform-release.cjs');
+  const {mailSendFromEnv} = require(script);
+  // 같은 프로세스: 꼴 검증 성공 · 실패 모두 console에 아무것도 남기지 않고, 실패 오류 글에도 값이 없다
+  const said = [];
+  const orig = {log: console.log, error: console.error, warn: console.warn, info: console.info};
+  for (const k of Object.keys(orig)) console[k] = (...a) => { said.push(a.map(String).join(' ')); };
+  let built, errText = '';
+  try {
+    built = mailSendFromEnv({SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: BUNDLED.gmail.clientId, SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET: SECRET});
+    try { mailSendFromEnv({SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: 'bad', SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET: SECRET}); } catch (e) { errText = String(e.stack || e.message); }
+  } finally { Object.assign(console, orig); }
+  assert.equal(built.gmail.clientSecret, SECRET, '값은 runtime.mailSend에만 들어간다');
+  assert.ok(errText, '틀린 꼴은 멈춘다');
+  assert.ok(!errText.includes(SECRET) && !said.join('\n').includes(SECRET));
+  // 실제 실행: 빌드 진입점을 비밀값을 든 환경으로 돌린다. 이 시험 PC에는 서명 · 바탕 설치본이 없어 앞 관문에서 멈추지만, 그때까지의 표준 출력 · 오류와
+  // 산출 폴더에 비밀 문자열이 한 바이트도 남지 않음을 실제 출력으로 확인한다
+  // 6차 CA4: 빈 임시 폴더(--release · --builder)와 아직 없는 산출 폴더(--out)를 넘겨, 빌드 PC의 실제 준비물 · 서명 환경과 무관하게
+  // 앞 관문(호스트 · 스냅숏 검증)에서 곧바로 멈추게 한다
+  const dir = tmp();
+  const emptyRelease = path.join(dir, 'release'), emptyBuilder = path.join(dir, 'builder'), outTmp = path.join(dir, 'out');
+  fs.mkdirSync(emptyRelease, {recursive: true}); fs.mkdirSync(emptyBuilder, {recursive: true});
+  const env = {...process.env, SYNK_MAIL_SEND_GOOGLE_CLIENT_ID: BUNDLED.gmail.clientId, SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET: SECRET, SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID: BUNDLED.outlook.clientId};
+  for (const k of ['CSC_LINK', 'CSC_KEY_PASSWORD', 'APPLE_ID', 'APPLE_API_KEY']) delete env[k];
+  const started = Date.now();
+  const run = cp.spawnSync(process.execPath, [script, '--release=' + emptyRelease, '--out=' + outTmp, '--builder=' + emptyBuilder], {env, encoding: 'utf8', timeout: 15000});
+  const took = Date.now() - started;
+  assert.ok(run.status !== 0 && run.status !== null, '준비물이 없으니 시간 초과가 아니라 실패 코드로 멈춘다: ' + run.status + ' ' + run.signal);
+  assert.ok(took < 5000, '앞 관문에서 곧바로 멈춘다(빌드 단계로 들어가지 않는다): ' + took + 'ms');
+  assert.ok((run.stderr || '').length > 0, '멈춘 까닭을 실제로 적었다');
+  assert.ok(!String(run.stdout).includes(SECRET) && !String(run.stderr).includes(SECRET), '표준 출력 · 오류에 비밀값이 없다');
+  const walk = d => fs.existsSync(d) ? fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]) : [];
+  for (const f of walk(dir)) assert.ok(!fs.readFileSync(f).includes(Buffer.from(SECRET)), '남은 파일에 비밀값이 없다: ' + f);
+  assert.deepEqual(fs.readdirSync(emptyRelease), [], '빈 release 폴더에 아무것도 쓰지 않았다');
+  assert.deepEqual(fs.readdirSync(emptyBuilder), [], '빈 builder 폴더에 아무것도 쓰지 않았다');
+});
+
+/* acorn(저장소 루트 package.json에 고정된 진짜 JS 파서)으로 읽는다 */
+function parseJs(src) {
+  const acorn = require('acorn');
+  const comments = [];
+  const ast = acorn.parse(src, {ecmaVersion: 'latest', sourceType: 'script', allowHashBang: true, allowReturnOutsideFunction: true, onComment: comments});
+  return {ast, comments};
+}
+/* 소스 글에서 주석만 걷어 낸다. 줄 주석은 지우고(줄바꿈은 남는다) 여러 줄 주석은 빈칸 하나로 바꾼다. 문자열 · 정규식 안의 // 는 파서가 가른다 */
+function codeWithoutComments(src) {
+  const {comments} = parseJs(src);
+  let out = '', at = 0;
+  for (const c of comments) { out += src.slice(at, c.start) + (c.type === 'Block' ? ' ' : ''); at = c.end; }
+  return out + src.slice(at);
+}
+function walkAst(node, fn) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) { for (const n of node) walkAst(n, fn); return; }
+  if (typeof node.type === 'string') fn(node);
+  for (const [k, v] of Object.entries(node)) if (k !== 'type' && v && typeof v === 'object') walkAst(v, fn);
+}
+/* 그 표현식 안에서 쓰인 이름(식별자 · 속성 이름 · 문자열 글자 그대로) */
+function namesIn(node) {
+  const out = new Set();
+  walkAst(node, n => { if (n.type === 'Identifier') out.add(n.name); else if (n.type === 'Literal' && typeof n.value === 'string') out.add(n.value); });
+  return out;
+}
+/* 6차 GA11: 속성 이름(「a.report」 「a['report']」)과 변수 · 속성 접근 경로(「result.report」) */
+const memberName = n => n?.type !== 'MemberExpression' ? null : !n.computed && n.property.type === 'Identifier' ? n.property.name : n.property.type === 'Literal' ? String(n.property.value) : null;
+const refOf = n => n?.type === 'Identifier' ? n.name : n?.type === 'MemberExpression' && memberName(n) !== null && refOf(n.object) ? refOf(n.object) + '.' + memberName(n) : null;
+function refsIn(node) {
+  const out = [];
+  walkAst(node, n => { const r = n.type === 'Identifier' || n.type === 'MemberExpression' ? refOf(n) : null; if (r) out.push(r); });
+  return out;
+}
+const SECRET_NAMES = ['runtime', 'mailSend', 'gsecret', 'gid', 'mid', 'SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET'];
+const isPathJoin = n => n?.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.object.name === 'path' && n.callee.property.name === 'join';
+/* 빌드 스크립트 소스에서 비밀값이 나갈 수 있는 호출을 구문 트리로 모두 찾아 runtime · mailSend · 비밀값 변수를 쓰는 것을 돌려준다.
+   - json(파일, 값): 값이 runtime을 쓰면 파일이 꼭 path.join(stage,'runtime.json')(앱 안 설정)이어야 한다. 그 밖(out 산출물 · 보고서)은 막는다
+   - report 객체, console.* 호출, assert · Error의 오류 글 */
+function secretLeaks(src) {
+  const {ast} = parseJs(src);
+  const found = [];
+  let jsonCalls = 0, consoleCalls = 0, reportObjects = 0, runtimeWrites = 0;
+  // 6차 GA11: 먼저 비밀 이름을 담은 값을 받은 변수 · 속성 경로(「extra」 「result.report」 「box.cfg」)를 모은다
+  const tainted = new Set();
+  walkAst(ast, n => {
+    const [left, right] = n.type === 'VariableDeclarator' ? [n.id, n.init] : n.type === 'AssignmentExpression' ? [n.left, n.right] : [null, null];
+    if (!left || !right || !SECRET_NAMES.some(x => namesIn(right).has(x))) return;
+    const key = refOf(left);
+    // report 대입은 아래 보고서 검사가 대입 자리에서 이미 잡으니 두 번 세지 않는다
+    if (key && key !== 'report' && memberName(left) !== 'report') tainted.add(key);
+  });
+  const hit = (node, names) => SECRET_NAMES.filter(x => names.has(x)).length ? found.push(src.slice(node.start, node.end).slice(0, 200)) : 0;
+  walkAst(ast, n => {
+    // 6차 GA10: 인자가 셋 이상이어도 보고, 파일 뒤 인자 모두를 본다. GA11: 비밀을 담은 변수 · 속성 접근(tainted)을 거쳐 나가는 값도 잡는다
+    if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'json' && n.arguments.length >= 2) {
+      jsonCalls++;
+      const [target, value] = n.arguments, rest = n.arguments.slice(1), names = namesIn({type: 'X', a: rest});
+      const stageRuntime = isPathJoin(target) && target.arguments[0]?.name === 'stage' && target.arguments[1]?.value === 'runtime.json';
+      if (stageRuntime && n.arguments.length === 2 && value.type === 'Identifier' && value.name === 'runtime') { runtimeWrites++; return; }
+      if (!SECRET_NAMES.some(x => names.has(x)) && refsIn({type: 'X', a: rest}).some(r => tainted.has(r))) { found.push(src.slice(n.start, n.end).slice(0, 200)); return; }
+      hit(n, names);
+    } else if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.object.name === 'console') {
+      consoleCalls++; hit(n, namesIn({type: 'X', a: n.arguments}));
+    } else if ((n.type === 'VariableDeclarator' && n.id.name === 'report' && n.init) || (n.type === 'AssignmentExpression' && (n.left.name === 'report' || memberName(n.left) === 'report'))) {
+      reportObjects++; hit(n, namesIn(n.init || n.right));
+    } else if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'assert' && n.arguments[1]) {
+      hit(n, namesIn(n.arguments[1]));
+    } else if (n.type === 'NewExpression' || (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'Error')) {
+      if (n.callee.name === 'Error' && n.arguments[0]) hit(n, namesIn(n.arguments[0]));
+    }
+  });
+  return {found, jsonCalls, consoleCalls, reportObjects, runtimeWrites};
+}

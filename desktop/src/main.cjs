@@ -600,7 +600,7 @@ function officeQuota(provider,at){
 }
 function officeTasks(){
   if(!officeTaskSource)return null;
-  if(!officeEmployeeTasks)officeEmployeeTasks=createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url)},featureOptions:{pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)});
+  if(!officeEmployeeTasks)officeEmployeeTasks=createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url),bundledSendClients:runtime.mailSend||null},featureOptions:{pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)});
   return officeEmployeeTasks;
 }
 // 기능(사업계획서 등)의 파일은 본체가 고르기 창으로 받는다. 화면은 경로를 보내지 않는다(사업계획서_설계.md 2절)
@@ -620,6 +620,12 @@ function solioBizplan(){if(!solioBizplanService)solioBizplanService=createSolioB
   fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,pick:officePickFiles,reveal:officeReveal,openPath:p=>shell.openPath(p),
   changed:()=>sendDesktop('synk:solio-bizplan-changed'),current:()=>officeLoginOf(accountStatus())});return solioBizplanService;}
 function solioBizplanCall(work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};return work(solioBizplan(),{...status.account,sessionGeneration:status.sessionGeneration});}
+// 솔리오 「사람 멘토 피드백」 1단계(12-05): 사업계획서 방의 보조 입구에서만 연다. 서버 길은 계정 서버의 Edge Function(mentor-*)이고, 화면이 건넨 값은 mentorArgs와 본체가 다시 거른다(solio-mentor.cjs)
+let solioMentorService=null;
+function solioMentor(){return solioMentorService??=require('./solio-mentor.cjs').createSolioMentor({userData:app.getPath('userData'),getAccessToken:()=>auth.getAccessToken(),
+  fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,current:()=>officeLoginOf(accountStatus()),baseUrl:authConfig?.accountApiUrl?authConfig.accountApiUrl+'/functions/v1':null,
+  apiKey:authConfig?.publishableKey||null,bizplanSnapshot:account=>solioBizplan().snapshot(account),onChanged:()=>sendDesktop('synk:solio-mentor-changed')});}
+function solioMentorCall(work){return solioBizplanCall((_bizplan,account)=>work(solioMentor(),account));}
 // 솔리오 「피드백 · 문의」(12-02): 앱 판과 계정은 본체가 붙인다. 화면이 건네는 것은 번호 · 종류 · 글과 화면이 보인 계정 번호뿐이다(solio-feedback.cjs)
 let solioFeedbackService=null;
 function solioFeedback(){if(!solioFeedbackService)solioFeedbackService=createSolioFeedback({version:app.getVersion(),getAccessToken:()=>auth.getAccessToken(),
@@ -738,6 +744,8 @@ function solioBizplanArgs(action,args){
   if(!SOLIO_BIZPLAN_ACTIONS.has(action))return null;
   if(action==='drop'){const paths=Array.isArray(args?.paths)?args.paths.filter(p=>typeof p==='string'&&p.length<=1024&&path.isAbsolute(p)).slice(0,20):[];return {paths};}
   if(action==='choose')return typeof args?.key==='string'&&/^n\d{1,3}$/.test(args.key)&&['keep','undo','fix'].includes(args?.kind)?{key:args.key,kind:args.kind}:null;
+  // 동의는 화면이 띄운 목록의 지문을 함께 건넨다. 떨어뜨리면 본체가 늘 STALE_CONSENT로 거절한다(3차 검수 CB2)
+  if(action==='consent')return typeof args?.dataSignature==='string'&&/^(none|[0-9a-f]{64})$/.test(args.dataSignature)?{dataSignature:args.dataSignature}:null;
   return {};
 }
 const officeSameLogin=account=>{const now=officeLoginOf(accountStatus());return !!now&&now.synk_user_id===account?.synk_user_id&&now.sessionGeneration===account?.sessionGeneration;};
@@ -1560,6 +1568,8 @@ function createWindow(){
     // 솔리오 「사업계획서 원클릭」(12-01): 동작은 정해진 낱말과 그 꼴의 인자만 건너간다(solioBizplanArgs)
     'synk:solio-bizplan-snapshot':()=>solioBizplanCall((service,account)=>service.snapshot(account)),
     'synk:solio-bizplan-action':(action,args)=>{const value=typeof action==='string'?solioBizplanArgs(action,args):null;return value?solioBizplanCall((service,account)=>service.act(account,action,value)):{ok:false,code:'VALUE'};},
+    'solio-mentor:snapshot':()=>solioMentorCall((service,account)=>service.snapshot(account)),
+    'solio-mentor:act':(action,args)=>{const value=typeof action==='string'?require('./solio-mentor.cjs').mentorArgs(action,args):null;return value?solioMentorCall((service,account)=>service.act(account,action,value)):{ok:false,code:'VALUE'};},
     'synk:solio-feedback-snapshot':()=>solioFeedbackCall(service=>service.snapshot()),
     'synk:solio-feedback-send':input=>solioFeedbackCall(service=>service.send(input)),
     // 솔리오 「커뮤니티」(12-05): 정해진 낱말 열두 개만 건너간다. 값은 본체가 다시 거르고 비밀값은 보내기 전에 막는다

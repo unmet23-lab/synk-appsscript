@@ -2,7 +2,7 @@
 /*
  * 「자동 답장 비서」의 공식 메일 발송(12-04 솔리오 후속 1번).
  * - 읽기 전용 메일 연결(office-mail*.cjs, gmail.readonly · Mail.Read)과 따로 둔다. 발송 동의는 발송 스코프만 받고, 읽기 연결의 토큰을 쓰지 않는다.
- *   OAuth 앱 설정도 따로다: mail-send-oauth-clients.json과 SYNK_MAIL_SEND_* 환경 변수만 읽고, 읽기 전용 mail-oauth-clients.json으로 물러나지 않는다.
+ *   OAuth 앱 설정도 따로다: SYNK_MAIL_SEND_* 환경 변수, mail-send-oauth-clients.json, 패키징 기본값(runtime.mailSend)만 읽고, 읽기 전용 mail-oauth-clients.json으로 물러나지 않는다.
  *   그래서 발송 권한을 Google 쪽에서 거두어도 읽기 연결은 끊기지 않는다.
  * - 스코프 계약(요청한 것 = 받아들이는 것):
  *   Gmail: openid email gmail.send(userinfo.email은 email의 긴 이름).
@@ -28,6 +28,7 @@
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const {randomUUID} = require('node:crypto');
 const {setTimeout: delay} = require('node:timers/promises');
 const {ID: MEMBER} = require('./site-visits.cjs');
@@ -84,24 +85,39 @@ const googleProject = id => (typeof id === 'string' && /^(\d+)-[a-zA-Z0-9_-]+\.a
    발송용과 읽기 전용이 같은 프로젝트면 발송 해제가 읽기 연결까지 끊는다 */
 const sameGoogleProject = (a, b) => !!googleProject(a) && googleProject(a) === googleProject(b);
 const MS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/* 발송 전용 OAuth 앱. 환경 변수(SYNK_MAIL_SEND_GOOGLE_CLIENT_ID · _SECRET, SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID)가 먼저이고, 없으면
-   <dir>/mail-send-oauth-clients.json이다. 읽기 전용의 mail-oauth-clients.json이나 읽기 전용 환경 변수는 보지 않는다 */
-async function readSendClients(dir = path.join(process.env.LOCALAPPDATA || '', 'synk', 'solio-office-dev', 'office-access'), env = process.env) {
+/* 발송 전용 OAuth 앱 설정 파일이 놓이는 자리. Windows는 %LOCALAPPDATA%, macOS는 ~/Library/Application Support, 그 밖은 XDG 설정 폴더다 */
+function defaultSendClientDir(platform = process.platform, env = process.env, home = os.homedir()) {
+  if (platform === 'win32') return path.join(env.LOCALAPPDATA || '', 'synk', 'solio-office-dev', 'office-access');
+  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'synk', 'solio-office-dev', 'office-access');
+  return path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'synk', 'solio-office-dev', 'office-access');
+}
+/* {clientId, clientSecret} 꼴 하나를 검증한다. 꼴이 틀리면 null */
+const googleClient = g => g && typeof g === 'object' && typeof g.clientId === 'string' && GOOGLE_ID.test(g.clientId)
+  && (g.clientSecret == null || (typeof g.clientSecret === 'string' && g.clientSecret.length <= 512)) ? {id: g.clientId, secret: g.clientSecret || ''} : null;
+const microsoftClient = m => m && typeof m === 'object' && typeof m.clientId === 'string' && MS_ID.test(m.clientId) ? {id: m.clientId} : null;
+/* 발송 전용 OAuth 앱. ① 환경 변수(SYNK_MAIL_SEND_GOOGLE_CLIENT_ID · _SECRET, SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID) → ② <dir>/mail-send-oauth-clients.json →
+   ③ 패키징 기본값(bundled = runtime.json의 mailSend, {gmail: {clientId, clientSecret}, outlook: {clientId}}) 차례로 제공자마다 먼저 찾은 것을 쓴다.
+   셋 모두 같은 꼴 검증(GOOGLE_ID · MS_ID · secret 512자)을 거친다. 읽기 전용의 mail-oauth-clients.json이나 읽기 전용 환경 변수는 보지 않는다 */
+async function readSendClients(dir = defaultSendClientDir(), env = process.env, bundled = null) {
   const clients = {};
-  const gid = env.SYNK_MAIL_SEND_GOOGLE_CLIENT_ID, gsecret = env.SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET, mid = env.SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID;
+  const gid = env?.SYNK_MAIL_SEND_GOOGLE_CLIENT_ID, gsecret = env?.SYNK_MAIL_SEND_GOOGLE_CLIENT_SECRET, mid = env?.SYNK_MAIL_SEND_MICROSOFT_CLIENT_ID;
   if (typeof gid === 'string' && GOOGLE_ID.test(gid) && (gsecret == null || (typeof gsecret === 'string' && gsecret.length <= 512))) clients.gmail = {id: gid, secret: gsecret || ''};
   if (typeof mid === 'string' && MS_ID.test(mid)) clients.outlook = {id: mid};
   if (clients.gmail && clients.outlook) return clients;
-  if (typeof dir !== 'string' || !path.isAbsolute(dir)) return clients;
-  try {
-    const file = path.join(dir, 'mail-send-oauth-clients.json');
-    if ((await fs.stat(file)).size > 16384) return clients;
-    const parsed = JSON.parse((await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
-    const g = parsed?.gmail, m = parsed?.outlook;
-    if (!clients.gmail && g && typeof g.clientId === 'string' && GOOGLE_ID.test(g.clientId) && (g.clientSecret == null || (typeof g.clientSecret === 'string' && g.clientSecret.length <= 512)))
-      clients.gmail = {id: g.clientId, secret: g.clientSecret || ''};
-    if (!clients.outlook && m && typeof m.clientId === 'string' && MS_ID.test(m.clientId)) clients.outlook = {id: m.clientId};
-  } catch { /* 설정 파일이 없거나 읽지 못하면 그 제공자는 설정 없음이다 */ }
+  if (typeof dir === 'string' && path.isAbsolute(dir)) {
+    try {
+      const file = path.join(dir, 'mail-send-oauth-clients.json');
+      if ((await fs.stat(file)).size <= 16384) {
+        const parsed = JSON.parse((await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
+        if (!clients.gmail) { const g = googleClient(parsed?.gmail); if (g) clients.gmail = g; }
+        if (!clients.outlook) { const m = microsoftClient(parsed?.outlook); if (m) clients.outlook = m; }
+      }
+    } catch { /* 설정 파일이 없거나 읽지 못하면 그 제공자는 다음 차례(패키징 기본값)로 간다 */ }
+  }
+  if (bundled && typeof bundled === 'object' && !Array.isArray(bundled)) {
+    if (!clients.gmail) { const g = googleClient(bundled.gmail); if (g) clients.gmail = g; }
+    if (!clients.outlook) { const m = microsoftClient(bundled.outlook); if (m) clients.outlook = m; }
+  }
   return clients;
 }
 
@@ -638,5 +654,5 @@ function createAutoReplyMailSend({userData, secrets, current = () => null, autho
   return {status, connect, disconnect, sendMessage, accountChanged, close() { closed = true; accountChanged(null); }, vault};
 }
 
-module.exports = {createAutoReplyMailSend, createSendVault, readSendClients, checkedSendScopes, encodeRfc2822, encodeSubject, addressOK, subjectOK, bodyOK, authorizeSend, refreshSendGrant,
+module.exports = {createAutoReplyMailSend, createSendVault, readSendClients, defaultSendClientDir, checkedSendScopes, encodeRfc2822, encodeSubject, addressOK, subjectOK, bodyOK, authorizeSend, refreshSendGrant,
   revokeGoogle, sendRequest, googleProject, sameGoogleProject, SEND_ENDPOINTS, PROVIDERS, LIMIT, OUTLOOK_SCOPES, OUTLOOK_REQUEST, REVOKE_NOTE};

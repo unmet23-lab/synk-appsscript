@@ -6,11 +6,12 @@
  * - 읽기 · 심사 · 저장은 기획부 사업계획서 본체(office-feature-bizplan.cjs)를 그대로 쓴다. 차례(tools.turn)만 회사 서버로 간다.
  *   다른 회사 심사위원(Sol)은 이 길에서 앉지 않는다(차례를 부를 회사가 Claude 하나다).
  * - 파일을 PC에서 먼저 확인한다. 읽을 수 없거나 5만 자를 넘으면 심사를 열기 전에 사유를 돌려준다.
- * - 저장: userData/Solio/Office/<계정>/features/bizplan/oneclick/ (list.json · reads · scores · state.json은 본체 꼴) + consent.json(동의한 때)
+ * - 저장: userData/Solio/Office/<계정>/features/bizplan/oneclick/ (list.json · reads · scores · state.json은 본체 꼴) + consent.json(동의한 때와 그때 보낸 회사 자료 목록 지문)
+ * - 동의는 함께 보내는 회사 자료 목록에 묶인다(사람 멘토 설계 2.2 1번 구현 선행 조건). 목록이 지난 동의 때와 다르면 목록 전부를 다시 보이고 다시 묻는다
  */
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const {randomUUID}=require('node:crypto');
+const {randomUUID,createHash}=require('node:crypto');
 const {createFeatureStore}=require('./office-features.cjs');
 const bizplan=require('./office-feature-bizplan.cjs');
 const {createBizplanServer}=require('./solio-bizplan-server.cjs');
@@ -40,6 +41,24 @@ function classify(paths){
   return {plan,data,locked,other};
 }
 const planChars=plan=>plan.paragraphs.reduce((n,p)=>n+p.text.length,0);
+/* 함께 보내는 회사 자료 목록의 지문. 자료가 없으면 'none', 있으면 [이름, 크기, 내용 SHA-256]을 이름 · 크기 · 내용 차례로 정렬한 JSON의 SHA-256이다.
+   내용 해시가 들어가므로 다른 폴더의 이름 · 크기가 같은 다른 장부로 바꿔도 지문이 달라진다(검수 GC1).
+   지난 동의의 지문과 다르면(자료를 더하거나 바꾸거나, 지문이 없는 옛 동의에 자료를 붙이면) 동의 창을 다시 띄운다 */
+function dataSignature(data){
+  const rows=(Array.isArray(data)?data:[]).map(d=>({name:String(d?.name??''),size:Number.isFinite(d?.size)?d.size:null,
+    contentSha256:typeof d?.contentSha256==='string'&&/^[0-9a-f]{64}$/.test(d.contentSha256)?d.contentSha256:null}));
+  if(!rows.length)return 'none';
+  const key=r=>r.contentSha256||'';
+  rows.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:(a.size??-1)-(b.size??-1)||(key(a)<key(b)?-1:key(a)>key(b)?1:0));
+  return createHash('sha256').update(JSON.stringify(rows.map(r=>[r.name,r.size,r.contentSha256])),'utf8').digest('hex');
+}
+/* 지난 동의가 이번 목록을 덮는지. 계획서 본문만 보내는 놓기(자료 없음, 'none')는 어느 동의든 덮는다(새로 나가는 회사 자료가 없다).
+   회사 자료가 붙으면 지난 동의 때와 목록 지문이 같아야 한다. 지문이 없는 옛 동의는 회사 자료가 붙은 놓기를 덮지 않는다 */
+function consentCovers(consent,signature){
+  if(!consent)return false;
+  if(signature==='none')return true;
+  return typeof consent.dataSignature==='string'&&consent.dataSignature===signature;
+}
 
 function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=null,openPath=null,changed=()=>{},current=()=>null,io=fs,server=null,now=()=>Date.now()}={}){
   const files=createFeatureStore(path.join(userData,'Solio'),io);
@@ -57,7 +76,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
   const ping=()=>{try{changed();}catch{}};
 
   async function readConsent(member){
-    try{const v=await store.readJson(path.join(dirOf(member),'consent.json'));return v&&Number.isFinite(v.at)?{at:v.at}:null;}catch{return null;}
+    try{const v=await store.readJson(path.join(dirOf(member),'consent.json'));if(!v||!Number.isFinite(v.at))return null;return typeof v.dataSignature==='string'&&/^(none|[0-9a-f]{64})$/.test(v.dataSignature)?{at:v.at,dataSignature:v.dataSignature}:{at:v.at};}catch{return null;}
   }
   /* 무료 횟수는 서버가 센다. 1분 안에 읽은 값은 다시 묻지 않는다 */
   function refreshFree(member,{force=false}={}){
@@ -72,6 +91,17 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     return s.freeLoading;
   }
   async function stats(p){try{const st=await io.stat(p);return st.isFile()?st.size:null;}catch{return null;}}
+  /* 함께 보내는 회사 자료 한 개: 이름 · 크기 · 실제 내용의 SHA-256. 바이트는 심사 본체의 readData로 읽는다(크기 상한 · 일반 파일만 · 링크 거부 같은 안전장치를 그대로 쓴다).
+     읽지 못하는 파일은 내용 해시가 null이다(그런 파일은 심사에서도 읽지 못해 보내지 않는다) */
+  /* 5차 GA17: 읽은 결과(글 · 해시)나 읽기 실패 코드를 함께 돌려준다(snap). 심사는 이 스냅샷을 그대로 써서 디스크를 다시 읽지 않는다 */
+  async function dataRead(p){
+    const [size,snap]=await Promise.all([stats(p),bizplan.readData(io,p).then(value=>({ok:true,value}),e=>({ok:false,code:e?.code||'DATA_MISSING'}))]);
+    return {item:{name:path.basename(p),size,contentSha256:snap.ok&&typeof snap.value?.sha256==='string'?snap.value.sha256:null},snap};
+  }
+  async function readItems(paths){
+    const got=await Promise.all(paths.map(dataRead));
+    return {items:got.map(x=>x.item),snaps:new Map(paths.map((p,i)=>[p,got[i].snap]))};
+  }
   async function savedInfo(member){
     try{
       const st=await store.readJson(path.join(dirOf(member),'state.json'));
@@ -100,7 +130,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     // 남은 수 · 심사 중 · 알림은 기다림이 다 끝난 뒤 한꺼번에 읽는다. 사이에 심사가 끝나면 옛 남은 수와 새 「심사 끝」이 섞인 판이 나갔다
     const free=s.free?.value&&!s.free.value.error?s.free.value:null;
     return {ok:true,consent,free:free?.free||null,ready:free?free.ready:null,freeError:s.free?.value?.error||null,maxChars:MAX_FREE_CHARS,
-      busy:s.busy?{...s.busy}:null,pending:s.pending?{plan:s.pending.plan,data:s.pending.data}:null,notice:s.notice,saved,view};
+      busy:s.busy?{...s.busy}:null,pending:s.pending?{plan:s.pending.plan,data:s.pending.data,dataSignature:s.pending.dataSignature,reconsent:!!consent&&!consentCovers(consent,s.pending.dataSignature)}:null,notice:s.notice,saved,view};
   }
 
   /* 놓은 파일을 목록에 올린다. 동의가 있으면 바로 심사하고, 없으면 동의를 기다린다 */
@@ -135,23 +165,28 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     const list={plan:{path:c.plan,outline:bizplan.outlineOf(plan),...(warnings.length?{warnings}:{})},data:data.map(p=>({path:p})),criteria:{mode:'default',text:''},settings:{others:false}};
     // 목록(list.json)은 서버가 표를 연 뒤에 쓴다. 놓기만 하고 심사가 시작되지 못하면(무료 다 씀, 동의 그만두기, 끊김, 멈춤)
     // 지난 결과와 목록이 어긋나 「추천대로 고친 새 파일 받기」가 막히기 때문이다(검수 F2)
-    const pending={list,sha256:plan.sha256,plan:{name:path.basename(c.plan),size:plan.stat.size,chars,canSaveCopy:!bizplan.isReadOnly(plan),warnings},data:await Promise.all(data.map(async p=>({name:path.basename(p),size:await stats(p)}))),
+    const read=await readItems(data);
+    const pending={list,sha256:plan.sha256,plan:{name:path.basename(c.plan),size:plan.stat.size,chars,canSaveCopy:!bizplan.isReadOnly(plan),warnings},data:read.items,dataSnapshots:read.snaps,
       skipped:[...c.locked,...c.other].map(p=>path.basename(p)).slice(0,4)};
+    pending.dataSignature=dataSignature(pending.data);
     if(!active())return {ok:false,code:'CANCELLED'};
     s.pending=pending;
     s.notice=null;
     const consent=await readConsent(member);
     if(!active())return {ok:false,code:'CANCELLED'};
-    if(consent)return start(a);
+    // 지난 동의가 이번에 함께 보내는 회사 자료 목록을 덮을 때만 바로 심사한다. 자료가 바뀌었으면 목록 전부를 다시 보이고 다시 묻는다
+    if(consentCovers(consent,pending.dataSignature))return start(a);
     ping();
-    return {ok:true,ask:'consent'};
+    return consent?{ok:true,ask:'consent',reconsent:true}:{ok:true,ask:'consent'};
   }
 
   /* 심사 시작. 서버가 표를 열어야 돈다(무료가 남았는지, 5만 자 안인지 서버가 다시 본다) */
-  async function start(a){
+  /* expected: 동의 길이 디스크에서 확인한 스냅샷. 주면 지금 기다리는 목록이 바로 그것일 때만 그대로 심사한다(r4 GA19) */
+  async function start(a,expected=null){
     const member=a.synk_user_id,s=slot(member);
     if(s.busy)return {ok:false,code:'BUSY'};
-    const pending=s.pending;
+    if(expected&&s.pending!==expected)return {ok:false,code:'STALE_CONSENT'};
+    const pending=expected||s.pending;
     if(!pending)return {ok:false,code:'PLAN_MISSING'};
     // 멈추기는 표를 여는 동안에도 듣는다. 화면은 심사 중 장면(멈추기 단추)을 바로 보이므로, 표를 연 뒤에야 멈출 수 있으면 누른 멈춤이 버려지고 심사가 돈다(검수 C1)
     const ac=new AbortController();s.ac=ac;
@@ -197,7 +232,15 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     };
     const hooks={signal:ac.signal,checkpoint:async()=>!ac.signal.aborted&&same(member)(),changed:ping,
       progress:p=>{if(s.ac===ac&&s.busy){s.busy={...s.busy,part:p.part,total:p.total,title:String(p.title||'')};ping();}}};
-    const tools={store,io,turn,asked:['claude'],providers:['claude'],gpuMemMb:async()=>null};
+    // 5차 GA17: 회사 자료는 동의(또는 놓기) 때 읽고 지문을 확인한 스냅샷을 그대로 쓴다. 그 뒤 같은 경로의 파일이 바뀌어도 동의하지 않은 내용이 나가지 않는다
+    const snaps=pending.dataSnapshots instanceof Map?pending.dataSnapshots:null;
+    const readData=async(io2,p)=>{
+      const snap=snaps?.get(p);
+      if(!snap)return bizplan.readData(io2,p);
+      if(!snap.ok)throw fail(snap.code);
+      return snap.value;
+    };
+    const tools={store,io,turn,readData,asked:['claude'],providers:['claude'],gpuMemMb:async()=>null};
     void (async()=>{
       let ok=false,code=null;
       try{
@@ -343,8 +386,51 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
         case 'drop':return place(a,Array.isArray(args?.paths)?args.paths:[]);
         case 'consent':{
           if(!s.pending)return {ok:false,code:'PLAN_MISSING'};
-          await store.line(member,()=>store.writeJson(dirOf(member),'consent.json',{at:now()},same(member)));
-          return start(a);
+          const signature=s.pending.dataSignature||dataSignature(s.pending.data);
+          // 화면에 띄워 둔 목록의 지문과 지금 기다리는 목록의 지문이 달라야 할 까닭이 없다. 그사이 다른 놓기로 목록이 바뀌었으면
+          // 사람이 보지 못한 목록에 동의를 남기지 않고, 방이 새 목록을 다시 보이게 한다(2차 검수 GB1)
+          if(args?.dataSignature!==signature)return {ok:false,code:'STALE_CONSENT'};
+          // 동의를 남기기 전에 기다리는 목록을 붙잡아 두고 디스크의 실제 파일을 다시 읽는다. 동의 창을 띄운 뒤 같은 경로의 회사 자료 내용이 바뀌었으면
+          // 사람이 보지 못한 내용에 동의를 남기지 않고 새 지문으로 목록을 다시 보이며(3차 검수 GB1), 계획서 본문이 바뀌었으면 PLAN_CHANGED로 멈춘다(GD1)
+          // 장부 다시 읽기 → 지문 확인 → consent.json 쓰기 → 디스크 최종 재확인을 계정 대기열 한 줄에서 끝낸다(r4 GA18).
+          // 겹친 다른 동의는 이 줄이 끝난 뒤에야 돌고, 기다리는 목록은 제자리에서 고치지 않고 새 객체로 바꿔 끼운다(붙잡아 둔 쪽이 바뀐 줄 알게)
+          const lockedPending=s.pending;
+          const readLive=()=>Promise.all([
+            readItems((lockedPending.list?.data||[]).map(d=>d.path)),
+            lockedPending.list?.plan?.path?bizplan.readPlan(io,lockedPending.list.plan.path).then(p=>p?.sha256||null,()=>null):Promise.resolve(lockedPending.sha256)])
+            .then(([r,plan])=>[r.items,plan,r.snaps]);
+          const planGone=()=>{s.placement=null;s.pending=null;s.notice={code:'PLAN_CHANGED',names:[lockedPending.plan?.name].filter(Boolean)};ping();return {ok:false,code:'PLAN_CHANGED'};};
+          const out=await store.line(member,async()=>{
+            if(s.pending!==lockedPending||!same(member)())return {ok:false,code:'STALE_CONSENT'};
+            const [live,planNow,liveSnaps]=await readLive();
+            if(s.pending!==lockedPending||!same(member)())return {ok:false,code:'STALE_CONSENT'};
+            if(planNow!==lockedPending.sha256)return planGone();
+            const liveSignature=dataSignature(live);
+            if(liveSignature!==signature){
+              s.pending=Object.freeze({...lockedPending,data:live,dataSnapshots:liveSnaps,dataSignature:liveSignature});ping();
+              return {ok:false,code:'STALE_CONSENT'};
+            }
+            // 쓰기 직전에 확정한 스냅샷(이름 · 크기 · 내용 해시)이다. 이것으로 심사를 시작한다
+            let confirmed=Object.freeze({...lockedPending,data:live,dataSnapshots:liveSnaps,dataSignature:signature});
+            await store.writeJson(dirOf(member),'consent.json',{at:now(),dataSignature:signature},same(member));
+            // 동의를 쓰는 사이 다른 놓기 · 취소가 기다리는 목록을 바꿨으면 그 새 목록으로 심사를 시작하지 않는다(3차 검수 GB2 · CB1)
+            if(s.pending!==lockedPending||s.pending.dataSignature!==signature)return {ok:false,code:'STALE_CONSENT'};
+            // 쓰는 사이 디스크의 회사 자료 · 계획서가 바뀌었으면 동의한 것과 다른 내용이 나간다. 멈추고 새 목록으로 다시 묻는다(r4 GA19)
+            const [after,planAfter,afterSnaps]=await readLive();
+            if(s.pending!==lockedPending||!same(member)())return {ok:false,code:'STALE_CONSENT'};
+            if(planAfter!==lockedPending.sha256)return planGone();
+            const afterSignature=dataSignature(after);
+            if(afterSignature!==signature){
+              s.pending=Object.freeze({...lockedPending,data:after,dataSnapshots:afterSnaps,dataSignature:afterSignature});ping();
+              return {ok:false,code:'CONSENT_CHANGED'};
+            }
+            // 5차 GA17: 마지막으로 읽어 지문이 같음을 확인한 바이트(글)를 심사에 넘긴다
+            confirmed=Object.freeze({...confirmed,dataSnapshots:afterSnaps});
+            s.pending=confirmed;
+            return {ok:true,confirmed};
+          });
+          if(!out.ok)return out;
+          return start(a,out.confirmed);
         }
         case 'cancel':s.placement=null;s.pending=null;s.notice=null;ping();return {ok:true};
         case 'dismiss':s.notice=null;ping();return {ok:true};
@@ -386,4 +472,4 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
   }
   return {snapshot,act,accountChanged,classify,dispose:()=>{for(const s of live.values())s.ac?.abort();}};
 }
-module.exports={createSolioBizplan,classify,DEPT,MAX_FREE_CHARS};
+module.exports={createSolioBizplan,classify,dataSignature,consentCovers,DEPT,MAX_FREE_CHARS};

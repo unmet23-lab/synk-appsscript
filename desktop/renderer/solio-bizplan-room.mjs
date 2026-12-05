@@ -53,6 +53,8 @@ export function noticeText(n, free = null) {
     case 'SAVE': return '고친 파일을 저장하지 못했습니다. 원본 폴더에 쓸 수 있는지 봐 주세요. 원본은 그대로입니다.';
     case 'PLAN_CHANGED': return '계획서가 심사한 뒤에 바뀌었습니다. 바뀐 파일을 다시 놓으면 그 판으로 심사합니다.';
     case 'NOTHING': return '바꿀 문장이 없어 새 파일을 만들지 않았습니다.';
+    case 'STALE_CONSENT':
+    case 'CONSENT_CHANGED': return '동의하시는 사이 놓은 파일이 바뀌었습니다. 아래 새 목록을 보시고 다시 동의해 주세요. 보낸 것은 없습니다.';
     case 'FREE_USED_UP': return '';
     case 'JUDGES_FAILED': return used ? `심사위원이 답을 주지 못해 결과를 내지 못했습니다. ${tail()}` : '심사위원이 답을 주지 못해 심사로 세지 않았습니다. 무료 심사는 그대로입니다.';
     default: return `${reasonText(n.code, { provider: 'claude' }).replace(/다시 읽기로 다시 할 수 있습니다\.$/, '다시 놓으면 다시 심사합니다.')} ${tail('무료 심사는 쓰지 않았습니다.')}`;
@@ -121,7 +123,8 @@ export function solioBizplanScene(snap, ui = {}) {
       steps, bar: steps.map(s => s.state), stop: { label: '멈추기', note: b.answered ? '이미 심사가 시작돼 멈춰도 무료 심사 1번을 씁니다' : '지금 멈추면 무료 심사는 쓰지 않습니다' } };
   }
   const empty = emptyScene(snap, base);
-  if (snap.pending && !snap.consent) return { ...empty, crumb: { name: snap.pending.plan.name, when: '' }, consent: consentScene(snap.pending, free) };
+  // 동의가 없거나, 함께 보내는 회사 자료가 지난 동의 때와 달라졌으면(reconsent) 목록 전부를 다시 보이고 묻는다(사람 멘토 설계 2.2 1번)
+  if (snap.pending && (!snap.consent || snap.pending.reconsent)) return { ...empty, crumb: { name: snap.pending.plan.name, when: '' }, consent: consentScene(snap.pending, free) };
   const n = snap.notice;
   // 못 읽는 형식(옛 Word)만 이 장면이다. 암호가 걸린 .docx 같은 PLAN_LOCKED는 놓는 자리 아래 알림으로 말한다(검수 B4)
   const lockedNames = n?.code === 'PLAN_LOCKED' ? (n.names || []).filter(x => LOCKED_EXT.has(extOf(x))) : [];
@@ -193,7 +196,8 @@ function consentScene(p, free) {
       'AI 회사가 받은 글을 다루는 법은 그 회사의 약관을 따릅니다.',
     ],
     skipped: (p.skipped || []).length ? `${p.skipped.map(x => `「${x}」`).join(', ')} 파일은 읽지 못해 보내지 않습니다.` : '',
-    foot: '한 번 동의하면 다음부터 묻지 않습니다. 설정에서 언제든 거둘 수 있습니다.',
+    again: p.reconsent ? '지난번 동의 때와 함께 보내는 회사 자료가 달라져 다시 여쭙니다. 아래 목록이 이번에 보내는 파일 전부입니다.' : '',
+    foot: '동의하면 같은 회사 자료로 심사할 때는 다시 묻지 않습니다. 회사 자료가 바뀌면 그때마다 다시 여쭙니다. 설정에서 언제든 거둘 수 있습니다.',
     cancel: { label: '그만두기', act: 'cancel' }, ok: { label: '동의하고 심사받기', act: 'consent' },
   };
 }
@@ -252,6 +256,8 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     ui.acting = action; changed();
     try {
       if (action === 'choose') { const [key, kind] = String(arg || '').split('|'); res = await call('act', 'choose', { key, kind }); }
+      // 동의는 화면에 띄워 둔 목록의 지문과 함께 보낸다. 그사이 다른 놓기로 목록이 바뀌었으면 본체가 STALE_CONSENT로 돌려준다(2차 검수 GB1)
+      else if (action === 'consent') res = await call('act', 'consent', { dataSignature: snap?.pending?.dataSignature });
       else if (map[action]) res = await call('act', ...map[action]);
       else return;
     } finally { ui.acting = null; }
@@ -261,6 +267,8 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
       ui.live = noticeText({ code: res.code }) || '';
       // 본체가 알림을 남기지 않는 동작(받기 · 열기 · 폴더에서 보기 · 고르기)은 까닭을 눈에 보이는 알림 줄에도 둔다(검수 F3)
       if (['save', 'open', 'reveal', 'choose'].includes(action)) ui.said = actText(res.code, action);
+      // 동의하는 사이 놓인 파일이 바뀌었으면 아래 load()가 새 목록으로 다시 묻는다. 까닭은 알림 줄에 둔다
+      if (action === 'consent' && (res.code === 'STALE_CONSENT' || res.code === 'CONSENT_CHANGED')) ui.said = ui.live;
     }
     await load();
   }

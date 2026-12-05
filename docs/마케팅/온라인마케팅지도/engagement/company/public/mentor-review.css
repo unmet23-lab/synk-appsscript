@@ -1,0 +1,38 @@
+/* 솔리오 멘토 피드백 화면(mentor-review.js). 검정 바탕과 종이 글, 1px 선. 흰 알약은 그 순간 할 일 하나.
+   의뢰 자료 칸은 고를 수 없고(복사 억제), 인쇄하면 아무것도 나오지 않는다. 화면 전체에 멘토 별칭과 열람 시각의 옅은 대각 워터마크를 깐다 */
+@font-face{font-family:'SUIT';src:url('/font.woff2') format('woff2');font-weight:100 900;font-display:swap}
+:root{--paper:#F3F1EC;--soft:rgba(243,241,236,.74);--dim:rgba(243,241,236,.52);--hair:rgba(243,241,236,.12);--box:#0A0A09;--pit:#0C0C0B;--butter:#F5C445;
+  --sans:SUIT,'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;--serif:"Noto Serif KR","Nanum Myeongjo","Batang",serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:#000;color:var(--paper);font:400 15px/1.6 var(--sans);word-break:keep-all;overflow-wrap:break-word;color-scheme:dark}
+p{margin:0}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:1px solid rgba(243,241,236,.6);outline-offset:3px}
+.mr-top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:28px clamp(20px,6vw,80px) 0}
+.mr-brand{font:500 12.5px/1 var(--sans);letter-spacing:.18em;color:var(--soft)}
+.mr-who{font:400 13px/1.4 var(--sans);color:var(--dim)}
+.mr-main{position:relative;z-index:1;width:min(860px,calc(100% - 40px));margin:0 auto;padding:28px 0 80px}
+.mr-h{margin:0;font:300 clamp(24px,2.4vw,32px)/1.3 var(--sans);letter-spacing:-.02em}
+.mr-sub{margin-top:10px;color:var(--soft)}
+.mr-detail{margin-top:8px;font-size:13.5px;color:var(--soft)}
+.mr-slot:empty{display:none}
+.mr-notice{margin-top:16px;padding:12px 16px;border-radius:14px;background:rgba(197,214,245,.08)}
+.mr-row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:20px}
+.mr-pill{min-height:44px;padding:0 22px;border-radius:999px;background:var(--paper);color:#0B0B0A;font-weight:500}
+.mr-ghost{min-height:36px;padding:0 16px;border-radius:999px;background:rgba(243,241,236,.08)}
+.mr-card{margin-top:22px;padding:18px 20px;border-radius:18px;background:var(--box);box-shadow:inset 0 0 0 1px var(--hair)}
+.mr-list{margin:16px 0 0;padding:0;list-style:none}
+.mr-list li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 0;border-top:1px solid var(--hair)}
+.mr-label{display:block;margin-top:18px;font:600 13px/1.45 var(--sans)}
+.mr-input{display:block;width:100%;margin-top:8px;padding:10px 12px;border:0;border-radius:12px;background:var(--pit);box-shadow:inset 0 0 0 1px var(--hair);color:var(--paper);font:400 14.5px/1.55 var(--sans)}
+textarea.mr-input{resize:vertical;min-height:72px}
+.mr-grid{display:grid;grid-template-columns:minmax(140px,1fr) 2fr;gap:8px 12px}
+/* 의뢰 자료: 글로만, 고르기 · 끌기 막음 */
+.mr-packet{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.mr-packet .mr-serif{margin-top:10px;font:400 15px/1.8 var(--serif);white-space:pre-wrap}
+/* 워터마크는 본문(.mr-main z-index:1)과 의뢰 자료 카드(.mr-card)보다 위에 깐다. 글자색만 옅게 두고 누르기 · 고르기는 아래로 통과시킨다 */
+.mr-mark{position:fixed;inset:-20%;z-index:50;pointer-events:none;display:flex;flex-wrap:wrap;align-content:flex-start;gap:72px 96px;padding:40px;transform:rotate(-28deg);user-select:none}
+.mr-mark span{font:500 15px/1 var(--sans);color:rgba(243,241,236,.09);white-space:nowrap}
+/* 인쇄: 문서 전체와 본문 칸(#mr-main) · 자료 카드를 모두 비운다 */
+@media print{html,body,.mr-main,.mr-packet{display:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

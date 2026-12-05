@@ -1,8 +1,11 @@
 /* 솔리오 「사업계획서 원클릭」 가 한 장의 화면(시안 docs/디자인/솔리오_사업계획서_원클릭_20261201 가, 결정 12-01).
    검정 방, 흰 알약 결정 단추는 그 순간 할 일 하나, 흰 종이는 두지 않는다. 계획서 문장만 명조, 세는 값은 고른 폭 숫자.
    mountSolioBizplan(host, { api, onBack }): host 안에 방을 세운다. 열기 open(), 닫기 close(), 첫 화면 카드에서 온 줄 focus(key).
-   들어가는 자리(「SOLIO ⌄」 방 목록)는 첫 화면 갈래가 둔다. 모양은 solio-bizplan.css */
+   들어가는 자리(「SOLIO ⌄」 방 목록)는 첫 화면 갈래가 둔다. 모양은 solio-bizplan.css
+   결과 · 빈 화면 아래에 보조 입구 「사람 멘토에게 받기」를 둔다(12-05, solio-mentor-view.mjs). 누를 때만 그 흐름을 이 방 안에 세운다 */
 import { createSolioBizplanRoom } from './solio-bizplan-room.mjs';
+import { mountSolioMentor } from './solio-mentor-view.mjs';
+import { MENTOR_PRICE } from './solio-mentor-model.mjs';
 import { MARKS } from './office-bizplan-model.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -114,6 +117,7 @@ function consentOf(doc, c) {
     h(doc, 'h2', { id: 'sbz-consent-t', class: 'sbz-dh' }, c.title),
     h(doc, 'p', { class: 'sbz-path' }, ...c.path.flatMap((p, i) => (i ? [h(doc, 'span', { class: 'sbz-arrow', 'aria-hidden': 'true' }, '›'), p] : [p]))),
     h(doc, 'div', { class: 'sbz-sends' }, ...c.files.map(f => h(doc, 'div', { class: 'sbz-send' }, h(doc, 'span', { class: 'sbz-role' }, f.role), h(doc, 'div', {}, h(doc, 'b', {}, f.name), h(doc, 'small', {}, f.what))))),
+    c.again ? h(doc, 'p', { class: 'sbz-detail', role: 'status' }, c.again) : null,
     c.skipped ? h(doc, 'p', { class: 'sbz-detail' }, c.skipped) : null,
     h(doc, 'ul', { class: 'sbz-promises' }, ...c.promises.map(p => h(doc, 'li', {}, p))),
     h(doc, 'div', { class: 'sbz-dfoot' }, h(doc, 'p', {}, c.foot), h(doc, 'div', { class: 'sbz-row' }, btn(doc, c.cancel, 'sbz-ghost'), btn(doc, c.ok, 'sbz-pill', { 'data-first': '' })))));
@@ -128,7 +132,13 @@ function settingsOf(doc, s) {
       r.act ? btn(doc, r.act, 'sbz-ghost') : null)));
 }
 
-export function renderSolioBizplan(doc, sc, { onBack = null } = {}) {
+/* 사람 멘토 보조 입구 한 줄. 결과 · 받은 뒤 · 빈 화면에만 둔다 */
+function mentorEntry(doc) {
+  return h(doc, 'div', { class: 'sbz-mentor' }, btn(doc, { label: '사람 멘토에게 받기', act: 'mentor-open' }),
+    h(doc, 'p', {}, `AI 심사와 따로, 계획서 심사 경험이 있는 사람 멘토의 의견을 받습니다. 한 건 ${MENTOR_PRICE.amountKrw.toLocaleString('ko-KR')}원이고, 보내기 전에 가린 글을 보여 드리고 한 건마다 따로 여쭙니다.`));
+}
+
+export function renderSolioBizplan(doc, sc, { onBack = null, mentor = false } = {}) {
   // 동의 칸이나 설정 칸이 서 있는 동안 뒤의 머리와 본문은 누를 수도, Tab으로 닿을 수도 없다(검수 B6)
   const under = sc.consent || sc.settings ? true : null;
   const top = h(doc, 'header', { class: 'sbz-top', inert: under }, h(doc, 'span', { class: 'sbz-brand' }, orb(doc), h(doc, 'span', { class: 'sbz-brand-t' }, '사업계획서')),
@@ -140,25 +150,41 @@ export function renderSolioBizplan(doc, sc, { onBack = null } = {}) {
     col.append(crumbOf(doc, sc, onBack), ...headOf(doc, sc).filter(Boolean));
     const body = sc.kind === 'judging' ? judgingBody(doc, sc) : sc.kind === 'result' ? resultBody(doc, sc) : sc.kind === 'saved' ? savedBody(doc, sc) : sc.kind === 'empty' ? emptyBody(doc, sc) : simpleBody(doc, sc);
     col.append(...body.filter(Boolean));
+    if (mentor && ['result', 'saved', 'empty'].includes(sc.kind)) col.append(mentorEntry(doc));
   }
   const live = h(doc, 'p', { class: 'sbz-sr', 'aria-live': 'polite' }, sc.live || '');
   const layers = [sc.consent ? consentOf(doc, sc.consent) : null, sc.settings ? settingsOf(doc, sc.settings) : null].filter(Boolean);
   return [top, col, live, ...layers];
 }
 
-export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.solioBizplan || null, onBack = null, doc = globalThis.document } = {}) {
+export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.solioBizplan || null, mentorApi = globalThis.window?.synkDesktop?.solioMentor || null, onBack = null, doc = globalThis.document } = {}) {
   host.classList.add('sbz');
   let risen = new Set(), dragDepth = 0, lastKind = '', lastLayer = '', lastLine = null;
+  // 사람 멘토 흐름(열렸을 때만). 열린 동안은 이 방의 자리를 그 흐름이 쓴다
+  let mentor = null, mentorHost = null;
+  function openMentor() {
+    if (!mentorApi || mentor) return;
+    // 끌어 오던 자국(dragDepth · dragging)이 남은 채 멘토 화면으로 넘어가지 않게 지운다(검수 GA8)
+    clearDrag();
+    mentorHost = doc.createElement('div');
+    mentor = mountSolioMentor(mentorHost, { api: mentorApi, doc, onClose: closeMentor });
+    host.scrollTop = 0; paint(); mentor.open();
+  }
+  // 멘토 흐름을 내리기만 한다(다시 그리지 않음). 방을 닫거나 다시 열거나 첫 화면 카드에서 결과로 올 때 함께 부른다(검수 GA7)
+  function dropMentor() { if (!mentor && !mentorHost) return false; mentor?.dispose(); mentor = null; mentorHost = null; lastKind = ''; return true; }
+  function closeMentor() { dropMentor(); paint(); host.querySelector('.sbz-h')?.focus?.({ preventScroll: true }); }
+  function clearDrag() { dragDepth = 0; host.classList.remove('dragging'); }
   // 장면 열쇠: 장면 종류와 그 결과(읽기) id. 결과 한 장이 다른 계획서의 것으로 바뀌면 다른 장면으로 본다
   const keyOf = sc => sc.kind + ':' + (sc.id || '');
   const room = createSolioBizplanRoom({ api, changed: () => paint() });
   function paint() {
+    if (mentorHost) { if (host.firstChild !== mentorHost || host.childNodes.length !== 1) host.replaceChildren(mentorHost); return; }
     const sc = room.scene();
     // 스크롤하는 것은 host(.sbz)다. 같은 장면을 다시 그리면 그 자리를 지키고, 장면이 바뀌면 맨 위에서 시작한다(검수 B3)
     const keep = host.scrollTop;
     // 다시 그려도 초점은 같은 자리(누른 단추, 맨 위 문장)에 둔다. 판이 늦게 와 다시 그릴 때 초점이 body로 빠지지 않게 한다
     const a = doc.activeElement, was = a && a !== host && host.contains(a) ? (a.classList?.contains('sbz-h') ? { head: true } : { act: a.dataset?.act || null, arg: a.dataset?.arg ?? null }) : null;
-    host.replaceChildren(...renderSolioBizplan(doc, sc, { onBack }));
+    host.replaceChildren(...renderSolioBizplan(doc, sc, { onBack, mentor: !!mentorApi }));
     host.dataset.busy = sc.acting ? 'true' : 'false';
     // 결과는 한 번 올라온다(12초 무대 대신). 움직임을 줄인 설정이면 그대로 둔다
     const t = host.querySelector('.sbz-tally[data-rise]');
@@ -181,31 +207,36 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
     lastKind = keyOf(sc); lastLayer = layer;
   }
   const onClick = e => {
+    if (mentorHost?.contains(e.target)) return;
     const b = e.target?.closest?.('[data-act]');
     if (!b || !host.contains(b) || b.disabled) return;
     const act = b.dataset.act;
     if (act === 'leave') { onBack?.(); return; }
+    if (act === 'mentor-open') { openMentor(); return; }
     void room.act(act, b.dataset.arg);
   };
   const onKey = e => {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || mentorHost) return;
     const sc = room.scene();
     // 닫은 Esc는 여기서 끝낸다. 바깥 화면(솔리오 얼굴)이 같은 Esc로 다른 것을 닫지 않게 한다
     if (sc.settings) { e.preventDefault(); void room.act('settings-close'); } else if (sc.consent) { e.preventDefault(); void room.act('cancel'); }
   };
   const isFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
-  const onDragEnter = e => { if (!isFiles(e)) return; e.preventDefault(); dragDepth++; host.classList.add('dragging'); };
-  const onDragOver = e => { if (!isFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; };
-  const onDragLeave = e => { if (!isFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) host.classList.remove('dragging'); };
-  const onDrop = e => { if (!isFiles(e)) return; e.preventDefault(); dragDepth = 0; host.classList.remove('dragging'); void room.drop(e.dataTransfer.files); };
+  // 멘토 화면이 열린 동안은 이 방이 파일을 받지 않는다. 끌어 오기를 세지도, 「놓으세요」 자국을 붙이지도 않는다(검수 GA8)
+  const onDragEnter = e => { if (!isFiles(e) || mentorHost) return; e.preventDefault(); dragDepth++; host.classList.add('dragging'); };
+  const onDragOver = e => { if (!isFiles(e) || mentorHost) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; };
+  const onDragLeave = e => { if (!isFiles(e)) return; if (mentorHost) { clearDrag(); return; } dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) host.classList.remove('dragging'); };
+  const onDrop = e => { if (!isFiles(e)) return; if (mentorHost) { clearDrag(); return; } e.preventDefault(); clearDrag(); void room.drop(e.dataTransfer.files); };
   host.addEventListener('click', onClick); host.addEventListener('keydown', onKey);
   host.addEventListener('dragenter', onDragEnter); host.addEventListener('dragover', onDragOver); host.addEventListener('dragleave', onDragLeave); host.addEventListener('drop', onDrop);
   paint();
   return {
     room,
-    open() { room.open(); paint(); },
-    close() { room.close(); },
-    focus(key) { lastLine = null; room.focus(key); },
-    dispose() { room.close(); host.removeEventListener('click', onClick); host.removeEventListener('keydown', onKey); host.removeEventListener('dragenter', onDragEnter); host.removeEventListener('dragover', onDragOver); host.removeEventListener('dragleave', onDragLeave); host.removeEventListener('drop', onDrop); host.replaceChildren(); host.classList.remove('sbz'); },
+    // 멘토 화면이 열려 있었으면 내리고 사업계획서 본 화면을 바로 그린다(검수 GA7)
+    open() { dropMentor(); room.open(); paint(); },
+    close() { const dropped = dropMentor(); clearDrag(); room.close(); if (dropped) paint(); },
+    // 첫 화면 카드에서 온 줄: 멘토 화면이 떠 있어도 내리고 카드가 가리킨 결과를 보인다. room.focus가 바로 다시 그린다(검수 GA7)
+    focus(key) { dropMentor(); lastLine = null; room.focus(key); },
+    dispose() { dropMentor(); room.close(); host.removeEventListener('click', onClick); host.removeEventListener('keydown', onKey); host.removeEventListener('dragenter', onDragEnter); host.removeEventListener('dragover', onDragOver); host.removeEventListener('dragleave', onDragLeave); host.removeEventListener('drop', onDrop); host.replaceChildren(); host.classList.remove('sbz'); },
   };
 }

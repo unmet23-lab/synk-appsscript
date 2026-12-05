@@ -250,14 +250,39 @@ test('심사 중 멈추기 옆 글은 첫 답을 받기 전과 뒤를 가른다'
 
 test('방: 동의하고 심사받기와 끌어 놓기는 본체 동작으로 간다', async () => {
   const calls = [];
-  const api = { snapshot: async () => ({ ok: true, free: null, view: {}, pending: null }), act: async (...a) => { calls.push(a); return { ok: true }; }, dropFiles: async f => { calls.push(['drop', f]); return { ok: true }; } };
+  const pending = { plan: { name: '계획.md', size: 1, chars: 10 }, data: [], dataSignature: 'none', reconsent: false };
+  const api = { snapshot: async () => ({ ok: true, free: null, view: {}, pending }), act: async (...a) => { calls.push(a); return { ok: true }; }, dropFiles: async f => { calls.push(['drop', f]); return { ok: true }; } };
   const room = createSolioBizplanRoom({ api, setTimer: () => 0, clearTimer: () => {} });
   room.open();
+  await room.refresh();
   await room.act('consent');
   await room.act('choose', 'n0|keep');
   await room.drop(['file']);
   await room.act('settings');
-  assert.deepEqual(calls, [['consent'], ['choose', { key: 'n0', kind: 'keep' }], ['drop', ['file']]]);
+  // 동의에는 화면에 띄운 목록의 지문이 함께 간다(2차 검수 GB1)
+  assert.deepEqual(calls, [['consent', { dataSignature: 'none' }], ['choose', { key: 'n0', kind: 'keep' }], ['drop', ['file']]]);
   assert.equal(room.ui.settings, true);
+  room.close();
+});
+
+test('방: 동의하는 사이 목록이 바뀌어 STALE_CONSENT가 오면 새 목록으로 다시 묻고 까닭을 알림 줄에 둔다(2차 검수 GB1)', async () => {
+  const plan = { name: '계획.md', size: 1, chars: 10 };
+  let pending = { plan, data: [], dataSignature: 'none', reconsent: false };
+  const calls = [];
+  const api = {
+    snapshot: async () => ({ ok: true, free: null, consent: null, view: {}, pending }),
+    act: async (...a) => { calls.push(a); if (a[0] === 'consent' && a[1]?.dataSignature !== pending.dataSignature) return { ok: false, code: 'STALE_CONSENT' }; return { ok: true }; },
+  };
+  const room = createSolioBizplanRoom({ api, setTimer: () => 0, clearTimer: () => {} });
+  room.open();
+  await room.refresh();
+  assert.deepEqual(room.scene().consent.files.map(f => f.name), ['계획.md']);
+  // 화면은 옛 목록을 띄운 채인데, 본체에는 그사이 회사 자료가 붙은 새 목록이 놓였다
+  pending = { plan, data: [{ name: '매출장부.csv', size: 20 }], dataSignature: 'a'.repeat(64), reconsent: false };
+  await room.act('consent');
+  assert.deepEqual(calls, [['consent', { dataSignature: 'none' }]]);
+  const sc = room.scene();
+  assert.deepEqual(sc.consent.files.map(f => f.name), ['계획.md', '매출장부.csv'], '새 목록 전부를 다시 보인다');
+  assert.match(sc.notice, /놓은 파일이 바뀌었습니다/);
   room.close();
 });

@@ -71,7 +71,9 @@ async function setup(opts={}){
   const s=createSolioBizplan({userData,server,current:()=>who,...(opts.now?{now:opts.now}:{}),changed:()=>changes.push(1),pick:async()=>picked,openPath:async p=>{opened.push(p);return '';},reveal:async p=>{revealed.push(p);return {ok:true};}});
   // 일꾼 서버가 바쁘면 심사 한 번(가짜 차례 넷)도 몇 초 걸린다. 1분까지 기다린다
   const idle=async()=>{const end=Date.now()+60000;while(Date.now()<end){const v=await s.snapshot(a);if(!v.busy)return v;await new Promise(r=>setTimeout(r,20));}throw new Error('심사가 끝나지 않음');};
-  return {root,docs,plan,data,hwp,server,a,s,idle,userData,setPick:p=>{picked=p;},setWho:x=>{who=x;},opened,revealed};
+  // 동의는 방이 화면에 띄운 목록의 지문을 함께 보낸다. 시험도 지금 판의 지문을 읽어 보낸다(2차 검수 GB1)
+  const consent=async()=>s.act(a,'consent',{dataSignature:(await s.snapshot(a)).pending?.dataSignature});
+  return {root,docs,plan,data,hwp,server,a,s,idle,consent,userData,setPick:p=>{picked=p;},setWho:x=>{who=x;},opened,revealed};
 }
 
 test('원클릭은 계획서 한 개와 지원하는 회사 자료만 선택한다', () => {
@@ -104,7 +106,7 @@ test('HWPX 원클릭 선택, 동의, 추천 고침 저장과 재열기', async (
   t.setPick([file,t.data]);
   assert.deepEqual(await t.s.act(t.a,'pick'),{ok:true,ask:'consent'});
   assert.equal(t.server.calls.length,0);
-  await t.s.act(t.a,'consent');
+  await t.consent();
   const v=await t.idle(),n=v.view.read.notes.find(note=>note.kind==='mismatch');
   assert.ok(n.canReplace);
   assert.equal(v.view.read.plan.canSaveCopy,true);
@@ -125,7 +127,7 @@ for(const [kind,build] of [['hwp',()=>makeHwp({paragraphs:PLAN.split('\n')})],['
     await fs.writeFile(file,original);
     assert.deepEqual(await t.s.act(t.a,'drop',{paths:[file,t.data]}),{ok:true,ask:'consent'});
     assert.equal((await t.s.snapshot(t.a)).pending.plan.canSaveCopy,false);
-    await t.s.act(t.a,'consent');
+    await t.consent();
     const v=await t.idle();
     assert.equal(v.view.read.plan.kind,kind);
     assert.ok(['ok','partial'].includes(v.view.read.status));
@@ -141,7 +143,7 @@ test('새 파일을 확인하다 실패하면 이전 파일의 동의 대기도 
   await fs.writeFile(scan,makePdf([[]],{scan:true}));
   await t.s.act(t.a,'pick');
   assert.deepEqual(await t.s.act(t.a,'drop',{paths:[scan]}),{ok:false,code:'PDF_SCANNED'});
-  assert.deepEqual(await t.s.act(t.a,'consent'),{ok:false,code:'PLAN_MISSING'});
+  assert.deepEqual(await t.consent(),{ok:false,code:'PLAN_MISSING'});
   assert.equal(t.server.calls.length,0);
 });
 
@@ -153,7 +155,7 @@ test('원클릭은 심사 동의 전과 심사 후에 스캔 부록의 쪽 번�
   const before=await t.s.snapshot(t.a);
   assert.deepEqual(before.pending.plan.warnings,warnings);
   assert.equal(before.view.list.plan,null);
-  await t.s.act(t.a,'consent');
+  await t.consent();
   const after=await t.idle();
   assert.deepEqual(after.view.list.plan.warnings,warnings);
   assert.deepEqual(after.view.read.plan.warnings,warnings);
@@ -165,7 +167,7 @@ test('표와 단이 모호한 PDF에서 안내한 쪽과 실제 글 조각의 �
   assert.equal((await t.s.act(t.a,'drop',{paths:[file]})).ok,true);
   const warning=[{code:'PDF_LAYOUT_UNCERTAIN',pages:[1]}];
   assert.deepEqual((await t.s.snapshot(t.a)).pending.plan.warnings,warning);
-  await t.s.act(t.a,'consent');
+  await t.consent();
   const result=(await t.idle()).view.read;
   assert.deepEqual(result.plan.warnings,warning);
   const row=result.paragraphs.find(p=>p.pdfRow);
@@ -182,7 +184,7 @@ test('한 PDF 셀 안에서 줄바꿈된 금액의 원래 조각과 좌표는 �
     line('조사비',35,712),line('12,345,',205,712),line('678원',205,698)];
   await fs.writeFile(file,makePdf([lines],{grid:{xs:[20,190,400],ys:[765,730,685]}}));
   assert.equal((await t.s.act(t.a,'drop',{paths:[file]})).ok,true);
-  await t.s.act(t.a,'consent');
+  await t.consent();
   const read=(await t.idle()).view.read;
   const row=read.paragraphs.find(p=>p.text==='조사비\t12,345,678원');
   assert.ok(row?.inTable);
@@ -199,7 +201,7 @@ test('동의 전 파일이 바뀌면 새 본문을 심사에 보내지 않는다
   await fs.writeFile(file,makeHwpx(['처음 본 계획입니다.']));
   await t.s.act(t.a,'drop',{paths:[file]});
   await fs.writeFile(file,makeHwpx(['다른 계획입니다.']));
-  await t.s.act(t.a,'consent');
+  await t.consent();
   const v=await t.idle();
   assert.equal(v.notice.code,'PLAN_CHANGED');
   assert.equal(t.server.used(),0);
@@ -216,7 +218,7 @@ test('PDF 심사가 조회 도중 끝나도 완료 상태와 같은 읽기 결�
   testContext.mock.method(t.server,'turn',async(...args)=>{
     atTurn.resolve();await resumeTurn.promise;return turn(...args);
   });
-  await t.s.act(t.a,'consent');
+  await t.consent();
   await atTurn.promise;
   const view=bizplan.snapshot;
   let first=true;
@@ -254,7 +256,7 @@ test('조회 도중 동의하고 심사를 열면 진행 정보와 최신 동의
   let result;
   try{
     await entered.promise;
-    await t.s.act(t.a,'consent');
+    await t.consent();
     release.resolve();
     result=await old;
   }finally{release.resolve();hold.resolve();await t.idle();}
@@ -267,7 +269,7 @@ test('진행 알림이나 무료 횟수 갱신은 원클릭 조회의 파일 읽
   const running=Promise.withResolvers(),finish=Promise.withResolvers();
   t.mock.method(bizplan,'run',async(spec,hooks)=>{running.resolve(hooks);await finish.promise;});
   await ctx.s.act(ctx.a,'pick');
-  await ctx.s.act(ctx.a,'consent');
+  await ctx.consent();
   const hooks=await running.promise;
   const entered=Promise.withResolvers(),release=Promise.withResolvers();
   const read=bizplan.snapshot;
@@ -306,7 +308,7 @@ test('동의는 처음 한 번: 첫 놓기는 묻고, 동의하면 심사하고,
   assert.equal(v.pending.plan.chars,PLAN.split('\n').join('').length);
   assert.deepEqual(v.pending.data.map(d=>d.name),['영수증.csv']);
   assert.equal(t.server.calls.length,0,'동의 전에는 아무것도 보내지 않는다');
-  assert.deepEqual(await t.s.act(t.a,'consent'),{ok:true});
+  assert.deepEqual(await t.consent(),{ok:true});
   v=await t.idle();
   assert.ok(Number.isFinite(v.consent.at));
   assert.equal(v.notice,null);
@@ -331,7 +333,7 @@ test('동의는 처음 한 번: 첫 놓기는 묻고, 동의하면 심사하고,
 test('심사가 실패하면 서버에 실패로 닫아 횟수를 쓰지 않는다', async () => {
   const t=await setup({failTurns:true});
   await t.s.act(t.a,'pick');
-  await t.s.act(t.a,'consent');
+  await t.consent();
   const v=await t.idle();
   assert.equal(v.view.read.status,'failed');
   assert.deepEqual(t.server.calls.at(-1),['finish',false]);
@@ -345,7 +347,7 @@ const waitBusy=async(t,ok)=>{const end=Date.now()+30000;while(Date.now()<end){co
 test('첫 답을 받기 전에 멈추면 무료 심사를 쓰지 않았다고 알린다', async () => {
   const t=await setup({hold:0});
   await t.s.act(t.a,'pick');
-  await t.s.act(t.a,'consent');
+  await t.consent();
   const busy=await waitBusy(t,b=>b.stage==='reading');
   assert.notEqual(busy.busy.answered,true);
   assert.deepEqual(await t.s.act(t.a,'stop'),{ok:true});
@@ -357,7 +359,7 @@ test('첫 답을 받기 전에 멈추면 무료 심사를 쓰지 않았다고 �
 test('첫 답을 받은 뒤에 멈추면 무료 1번을 썼다고 알리고 남은 수가 판에 선다', async () => {
   const t=await setup({hold:1});
   await t.s.act(t.a,'pick');
-  await t.s.act(t.a,'consent');
+  await t.consent();
   await waitBusy(t,b=>b.answered===true);
   assert.deepEqual(await t.s.act(t.a,'stop'),{ok:true});
   const v=await t.idle();
@@ -370,7 +372,7 @@ test('첫 답을 받은 뒤에 멈추면 무료 1번을 썼다고 알리고 남�
 test('표를 여는 동안 멈춰도 멈춤이 듣고 심사는 돌지 않는다(검수 C1)', async () => {
   const t=await setup({holdStart:true});
   await t.s.act(t.a,'pick');
-  const going=t.s.act(t.a,'consent');
+  const going=t.consent();
   await waitBusy(t,b=>b.stage==='open');
   assert.deepEqual(await t.s.act(t.a,'stop'),{ok:true});
   assert.deepEqual(await going,{ok:false,code:'CANCELLED'});
@@ -382,7 +384,7 @@ test('표를 여는 동안 멈춰도 멈춤이 듣고 심사는 돌지 않는다
 test('첫 답 뒤 서버와 끊기면 「연결이 끊겨」 알림과 무료 1번을 쓴 사실이 선다(검수 C2)', async () => {
   const t=await setup({netAfter:1});
   await t.s.act(t.a,'pick');
-  await t.s.act(t.a,'consent');
+  await t.consent();
   const v=await t.idle();
   assert.deepEqual(v.notice,{code:'NETWORK',counted:true});
   assert.equal(t.server.used(),1);
@@ -414,7 +416,7 @@ test('5만 자를 넘는 계획서는 서버에 묻지 않고 알린다', async 
 test('무료를 다 썼으면 서버의 정해진 실패를 알리고 심사하지 않는다', async () => {
   const t=await setup({left:0});
   await t.s.act(t.a,'pick');
-  const r=await t.s.act(t.a,'consent');
+  const r=await t.consent();
   assert.deepEqual(r,{ok:false,code:'FREE_USED_UP'});
   const v=await t.s.snapshot(t.a);
   assert.equal(v.busy,null);
@@ -424,7 +426,7 @@ test('무료를 다 썼으면 서버의 정해진 실패를 알리고 심사하�
 
 test('무료를 다 쓴 뒤 다른 계획서를 놓아도 지난 결과의 받기는 그대로 된다(검수 F2)', async () => {
   const t=await setup({left:1});
-  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  await t.s.act(t.a,'pick');await t.consent();await t.idle();
   const other=path.join(t.docs,'다른_계획서.md');
   await fs.writeFile(other,'# 다른 계획서\n\n## 사업 개요\n새 가게를 엽니다.\n');
   t.setPick([other]);
@@ -436,7 +438,7 @@ test('무료를 다 쓴 뒤 다른 계획서를 놓아도 지난 결과의 받�
 
 test('표를 연 뒤 첫 답 전에 멈춰도 지난 결과의 받기는 그대로 된다(다시 검수 P1)', async () => {
   const t=await setup();
-  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  await t.s.act(t.a,'pick');await t.consent();await t.idle();
   const other=path.join(t.docs,'다른_계획서.md');
   await fs.writeFile(other,'# 다른 계획서\n\n## 사업 개요\n새 가게를 엽니다.\n');
   t.setPick([other]);t.server.setHold(0);
@@ -456,7 +458,7 @@ const until=async(fn,ms=30000)=>{const end=Date.now()+ms;while(Date.now()<end){c
 test('닫기가 떨어지면 남겨 두었다가 다시 보내고, 받은 결과로 알림과 남은 수를 맞춘다(앱을 다시 켜도)', async () => {
   let clock=Date.now();
   const t=await setup({failAfter:1,dropFinish:1,now:()=>clock});
-  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');
+  await t.s.act(t.a,'pick');await t.consent();
   let v=await t.idle();
   assert.equal(v.notice.counted,true,'닫기가 닿지 못하면 첫 답을 받았는지로 짐작한다');
   const file=await findFile(t.userData,'finish.json');
@@ -471,7 +473,7 @@ test('닫기가 떨어지면 남겨 두었다가 다시 보내고, 받은 결과
   assert.equal(await findFile(t.userData,'finish.json'),null,'보낸 표는 장부에서 지운다');
   // 앱을 다시 켠 뒤에도 남은 표를 보낸다
   const t2=await setup({failAfter:1,dropFinish:1});
-  await t2.s.act(t2.a,'pick');await t2.s.act(t2.a,'consent');await t2.idle();
+  await t2.s.act(t2.a,'pick');await t2.consent();await t2.idle();
   assert.ok(await findFile(t2.userData,'finish.json'));
   const again=createSolioBizplan({userData:t2.userData,server:t2.server,current:()=>t2.a});
   await until(async()=>{await again.snapshot(t2.a);return !(await findFile(t2.userData,'finish.json'));});
@@ -482,7 +484,7 @@ test('닫기가 떨어지면 남겨 두었다가 다시 보내고, 받은 결과
 
 test('되돌려 받을 닫기가 남아 있으면 다음 심사를 열기 전에 먼저 보낸다(마지막 무료 심사, 카본 A1)', async () => {
   const t=await setup({left:1,failAfter:1,dropFinish:1});
-  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  await t.s.act(t.a,'pick');await t.consent();await t.idle();
   assert.equal(t.server.used(),3,'닫기가 떨어져 아직 되돌려 받지 못했다');
   const r=await t.s.act(t.a,'pick');
   assert.notDeepEqual(r,{ok:false,code:'FREE_USED_UP'},'남은 닫기를 먼저 보내 되돌려 받은 뒤 표를 연다');
@@ -493,7 +495,7 @@ test('되돌려 받을 닫기가 남아 있으면 다음 심사를 열기 전에
 
 test('남은 닫기를 기다리는 동안 누른 멈춤도 바로 듣는다(검수 F2)', async () => {
   const t=await setup({failAfter:1,dropFinish:1});
-  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  await t.s.act(t.a,'pick');await t.consent();await t.idle();
   assert.ok(await findFile(t.userData,'finish.json'));
   t.server.setHangFinish(true);
   const going=t.s.act(t.a,'pick');
@@ -508,7 +510,7 @@ test('남은 닫기를 기다리는 동안 누른 멈춤도 바로 듣는다(검
 
 test('한 달 넘게 못 보낸 닫기는 버려 장부가 영영 막히지 않는다(검수 F3, -b P3)', async () => {
   const t=await setup();
-  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  await t.s.act(t.a,'pick');await t.consent();await t.idle();
   const dir=path.dirname(await findFile(t.userData,'list.json'));
   await fs.writeFile(path.join(dir,'finish.json'),JSON.stringify({list:[{ticket:'old-1',ok:false,at:Date.now()-31*24*60*60*1000}]}));
   const again=createSolioBizplan({userData:t.userData,server:t.server,current:()=>t.a});
@@ -520,7 +522,7 @@ test('한 달 넘게 못 보낸 닫기는 버려 장부가 영영 막히지 않�
 
 test('심사 도중 계정이 바뀌면 다른 계정으로 닫지 않고 남겨 두었다가, 돌아오면 보내고 목록도 앞 판으로 맞춘다(-c P2)', async () => {
   const t=await setup();
-  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  await t.s.act(t.a,'pick');await t.consent();await t.idle();
   const other=path.join(t.docs,'다른_계획서.md');
   await fs.writeFile(other,'# 다른 계획서\n\n## 사업 개요\n새 가게를 엽니다.\n');
   t.setPick([other]);t.server.setHold(1);
@@ -542,7 +544,7 @@ test('심사 도중 계정이 바뀌면 다른 계정으로 닫지 않고 남겨
 
 test('앱이 심사 도중 꺼졌으면 다시 켠 뒤 판 읽기가 목록을 앞 판으로 맞춘다(-c P2)', async () => {
   const t=await setup();
-  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  await t.s.act(t.a,'pick');await t.consent();await t.idle();
   const listFile=await findFile(t.userData,'list.json'),dir=path.dirname(listFile);
   const prev=JSON.parse(await fs.readFile(listFile,'utf8'));
   // 꺼지기 직전 그대로: 새 목록이 쓰였고 끝맺지 못한 표가 남았다
@@ -559,7 +561,7 @@ test('앱이 심사 도중 꺼졌으면 다시 켠 뒤 판 읽기가 목록을 �
 
 test('받기: 추천대로 고친 새 파일을 원본 옆에 만들고 원본은 그대로, AI는 다시 부르지 않는다', async () => {
   const t=await setup();
-  await t.s.act(t.a,'pick');await t.s.act(t.a,'consent');await t.idle();
+  await t.s.act(t.a,'pick');await t.consent();await t.idle();
   const before=await fs.readFile(t.plan,'utf8'),calls=t.server.calls.length;
   const r=await t.s.act(t.a,'save');
   assert.equal(r.ok,true);

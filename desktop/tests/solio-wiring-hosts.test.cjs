@@ -1043,7 +1043,8 @@ test('auto-reply mail send: the task runtime builds a separate send host from th
   // P1-4: 발송 OAuth 설정은 발송 전용(readSendClients)이고, 읽기 전용 메일의 readMailClients로 물러나지 않는다
   // 2차 P1-5: 읽기 전용 설정(readMailClients)은 readOnlyClients로만 넘긴다. 발송 동의 · 보내기에 쓰는 clients는 여전히 발송 전용이다
   // 3차 P1-1: 읽지 못하면 {}를 주는 readMailClients 대신 없음 · 있음 · 모름을 가르는 readGmailClientState를 넘긴다
-  assert.match(runtime, /createAutoReplyMailSend\(\{userData,secrets:mailOptions\.secrets,current,authorized,openExternal:mailOptions\.openExternal,\s*clients:mailSendModule\.readSendClients,readOnlyClients:mailOptions\.readOnlyClients\|\|require\('\.\/office-mail-vault\.cjs'\)\.readGmailClientState\}\)/);
+  // 12-05: 패키징 기본값(runtime.mailSend → mailOptions.bundledSendClients)을 발송 전용 readSendClients의 셋째 차례로만 넘긴다
+  assert.match(runtime, /createAutoReplyMailSend\(\{userData,secrets:mailOptions\.secrets,current,authorized,openExternal:mailOptions\.openExternal,\s*clients:\(\)=>mailSendModule\.readSendClients\(undefined,process\.env,mailOptions\.bundledSendClients\|\|null\),readOnlyClients:mailOptions\.readOnlyClients\|\|require\('\.\/office-mail-vault\.cjs'\)\.readGmailClientState\}\)/);
   assert.doesNotMatch(runtime.slice(runtime.indexOf('const mailSendModule'), runtime.indexOf('const isCurrent')), /clients:[^,}]*readMailClients|mail-oauth-clients/, '발송 clients 자리에 읽기 전용 설정이 들어가지 않는다');
   const sendSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'office-auto-reply-mail-send.cjs'), 'utf8');
   assert.doesNotMatch(sendSrc, /readMailClients|['"]mail-oauth-clients\.json/, '발송 본체는 읽기 전용 설정 파일을 직접 읽지 않는다');

@@ -541,6 +541,12 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     },
     onChanged:callback=>subscribe('synk:solio-bizplan-changed',callback),
   }),
+  // 솔리오 「사람 멘토 피드백」 1단계(12-05): 정해진 동작 낱말과 객체 인자만 건너간다(본체 mentorArgs와 solio-mentor.cjs가 다시 거른다)
+  solioMentor:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('solio-mentor:snapshot'),
+    act:(action,args)=>['prepare','submit','resume','reconcile','cancel','delete','fetch','decide','suggest','apply','rate','dispute'].includes(action)?ipcRenderer.invoke('solio-mentor:act',action,args&&typeof args==='object'&&!Array.isArray(args)?args:{}):Promise.resolve({ok:false,code:'VALUE'}),
+    onChanged:callback=>subscribe('synk:solio-mentor-changed',callback),
+  }),
   // 솔리오 「피드백 · 문의」(12-02): 앱 판과 계정 번호를 받고, 보낼 때는 번호 · 종류 · 글 · 화면이 보인 계정 번호만 건넌다(본체 solio-feedback.cjs가 다시 거른다)
   solioFeedback:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:solio-feedback-snapshot'),
