@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2CLIP",
+ "text": "무료 배경 지우기 주소랑 잘 되는 사진 기준은, 아래 블로그 버튼에 정리해 두었어요.",
+ "dur": 4.1,
+ "words": [
+  {
+   "text": "무료",
+   "start": 0.03,
+   "end": 0.198
+  },
+  {
+   "text": "배경",
+   "start": 0.236,
+   "end": 0.494
+  },
+  {
+   "text": "지우기",
+   "start": 0.533,
+   "end": 0.764
+  },
+  {
+   "text": "주소랑",
+   "start": 0.803,
+   "end": 1.099
+  },
+  {
+   "text": "잘",
+   "start": 1.138,
+   "end": 1.255
+  },
+  {
+   "text": "되는",
+   "start": 1.293,
+   "end": 1.461
+  },
+  {
+   "text": "사진",
+   "start": 1.499,
+   "end": 1.693
+  },
+  {
+   "text": "기준은,",
+   "start": 1.732,
+   "end": 2.041
+  },
+  {
+   "text": "아래",
+   "start": 2.557,
+   "end": 2.673
+  },
+  {
+   "text": "블로그",
+   "start": 2.724,
+   "end": 2.996
+  },
+  {
+   "text": "버튼에",
+   "start": 3.034,
+   "end": 3.279
+  },
+  {
+   "text": "정리해",
+   "start": 3.318,
+   "end": 3.575
+  },
+  {
+   "text": "두었어요.",
+   "start": 3.614,
+   "end": 4.1
+  }
+ ],
+ "source": {
+  "key": "0176980bb7fe66f2b4f62b4483c0466d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3034,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 145
+ }
+}

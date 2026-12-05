@@ -8,6 +8,8 @@
  *  이해 시험 r2(10~13초 넘김 h · G, 「창의성」 s · h · G)로 기능 셋을 3.4초에서 5.45초로 늘렸다. */
 export const LEN = 28.55;
 export const LEN_POST = 28.0;
+/** SYNK SHIFT 네이버 클립 판 길이 — 말 P2CLIP(3.517초)이 26.52에 끝나고 0.58초 뒤 SYNK SHIFT 엔딩 2.2초. */
+export const LEN_CLIP = 29.3;
 
 export const T = {
   // ① 결과 먼저 — P1 0.15 「흐린 사진을 AI로 네 배 키웠더니, 김밥 값이 올랐어요」
@@ -47,6 +49,8 @@ export const T = {
 /** 키워드 DM이 없는 판의 끝 — 말 P2G 「글자 있는 사진 맡기는 법까지, 게시글에 적어 뒀어요」. */
 export const P2G_AT = 23.0;
 export const TG = { word: 24.7 } as const; // 23.0 + 1.72
+/** SYNK SHIFT 네이버 클립 판의 끝 — 말 P2CLIP 「무료 도구 주소랑 숫자가 틀리는 함정은, 아래 블로그 버튼에 정리해 두었어요.」(회차05_흐린사진선명/음성/P2CLIP.json). */
+export const TCLIP = { word: 24.86 } as const; // 23.0 + 1.86(「아래」)
 
 export const VO: { id: string; at: number }[] = [
   { id: 'P1', at: 0.15 },
@@ -102,9 +106,10 @@ export const SFX: { file: string; at: number; v: number }[] = [
 ];
 
 /** 끝 효과음 — 판마다 말 박자가 달라 따로 둔다. */
-export const SFX_END: Record<'dm' | 'post', { file: string; at: number; v: number }[]> = {
+export const SFX_END: Record<'dm' | 'post' | 'clip', { file: string; at: number; v: number }[]> = {
   dm: [{ file: 'tok', at: 24.68, v: 0.42 }],
   post: [{ file: 'tok', at: 24.7, v: 0.42 }],
+  clip: [{ file: 'tok', at: 24.86, v: 0.42 }],
 };
 
 export const BGM = { file: 'bgm.wav', vol: 0.32, fadeOut: 0.6 };

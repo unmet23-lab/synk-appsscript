@@ -1,0 +1,30 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../음성계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 3034,
+  "lufs": -17
+ },
+ "made": "2026-12-05T12:19:46.326Z",
+ "lines": [
+  {
+   "id": "P2CLIP",
+   "text": "무료 도구 주소랑 숫자가 틀리는 함정은, 아래 블로그 버튼에 정리해 두었어요.",
+   "dur": 3.517,
+   "syllablesPerSec": 8.81,
+   "src": "P2CLIP.wav",
+   "key": "979c8ab7f48f7d532b800338c20ed96f",
+   "words": 11
+  }
+ ]
+}

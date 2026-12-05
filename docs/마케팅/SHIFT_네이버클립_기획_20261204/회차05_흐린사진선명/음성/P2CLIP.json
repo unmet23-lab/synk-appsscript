@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2CLIP",
+ "text": "무료 도구 주소랑 숫자가 틀리는 함정은, 아래 블로그 버튼에 정리해 두었어요.",
+ "dur": 3.517,
+ "words": [
+  {
+   "text": "무료",
+   "start": 0.02,
+   "end": 0.175
+  },
+  {
+   "text": "도구",
+   "start": 0.222,
+   "end": 0.388
+  },
+  {
+   "text": "주소랑",
+   "start": 0.447,
+   "end": 0.732
+  },
+  {
+   "text": "숫자가",
+   "start": 0.767,
+   "end": 0.981
+  },
+  {
+   "text": "틀리는",
+   "start": 1.04,
+   "end": 1.314
+  },
+  {
+   "text": "함정은,",
+   "start": 1.35,
+   "end": 1.67
+  },
+  {
+   "text": "아래",
+   "start": 1.86,
+   "end": 1.99
+  },
+  {
+   "text": "블로그",
+   "start": 2.073,
+   "end": 2.358
+  },
+  {
+   "text": "버튼에",
+   "start": 2.394,
+   "end": 2.643
+  },
+  {
+   "text": "정리해",
+   "start": 2.69,
+   "end": 2.964
+  },
+  {
+   "text": "두었어요.",
+   "start": 2.999,
+   "end": 3.517
+  }
+ ],
+ "source": {
+  "key": "979c8ab7f48f7d532b800338c20ed96f",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3034,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 146
+ }
+}

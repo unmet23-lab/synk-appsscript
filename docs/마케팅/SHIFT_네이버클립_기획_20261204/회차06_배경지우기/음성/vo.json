@@ -1,0 +1,30 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../음성계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 3034,
+  "lufs": -17
+ },
+ "made": "2026-12-05T12:21:46.556Z",
+ "lines": [
+  {
+   "id": "P2CLIP",
+   "text": "무료 배경 지우기 주소랑 잘 되는 사진 기준은, 아래 블로그 버튼에 정리해 두었어요.",
+   "dur": 4.1,
+   "syllablesPerSec": 8.05,
+   "src": "P2CLIP.wav",
+   "key": "0176980bb7fe66f2b4f62b4483c0466d",
+   "words": 13
+  }
+ ]
+}

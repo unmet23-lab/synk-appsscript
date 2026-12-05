@@ -4,6 +4,8 @@
 
 export const LEN = 28.2;
 export const LEN_POST = 27.05;
+/** SYNK SHIFT 네이버 클립 판 길이 — 말 P2CLIP(4.1초)이 22.35에 나와 26.45에 끝나고 0.45초 뒤 SYNK SHIFT 엔딩 2.2초. */
+export const LEN_CLIP = 29.1;
 
 export const T = {
   // ① 결과 먼저 — P1 0.1 「나눔할 신발 사진, 배경만 지웠다가 양말까지 나눔할 뻔했어요」
@@ -44,6 +46,9 @@ export const T = {
 
 export const P2G_AT = 22.4;
 export const TG = { word: 23.58 } as const; // 「게시글에」 22.1 + 1.18
+/** SYNK SHIFT 네이버 클립 판의 끝 — 말 P2CLIP 「무료 배경 지우기 주소랑 잘 되는 사진 기준은, 아래 블로그 버튼에 정리해 두었어요.」(회차06_배경지우기/음성/P2CLIP.json). */
+export const P2CLIP_AT = 22.35;
+export const TCLIP = { word: 24.9 } as const; // 「아래」 22.35 + 2.557
 
 export const VO: { id: string; at: number }[] = [
   { id: 'P1', at: 0.1 },
@@ -104,9 +109,10 @@ export const SFX: { file: string; at: number; v: number }[] = [
 ];
 
 /** 끝 효과음 — 판마다 말 박자가 달라 따로 둔다. */
-export const SFX_END: Record<'dm' | 'post', { file: string; at: number; v: number }[]> = {
+export const SFX_END: Record<'dm' | 'post' | 'clip', { file: string; at: number; v: number }[]> = {
   dm: [{ file: 'tok', at: 23.95, v: 0.42 }],
   post: [{ file: 'tok', at: 23.58, v: 0.42 }],
+  clip: [{ file: 'tok', at: 24.9, v: 0.42 }],
 };
 
 export const BGM = { file: 'bgm.wav', vol: 0.38, fadeOut: 0.6 };

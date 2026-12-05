@@ -1,0 +1,25 @@
+{
+  "note": "SYNK SHIFT 네이버 클립 회차 6(사진 배경 지우기) 전용 끝 안내(P2CLIP) 음성. 회차 4와 같은 범수 목소리(ssfm-v30 · tempo 1.12 · -17 LUFS). 고정 엔딩 음성 END_SHIFT.wav는 회차 1 정본(가계부엑셀 public/vo 사본) 재사용.",
+  "voice": {
+    "id": "tc_5c3c52cb5827e00008dd7f3b",
+    "name": "범수"
+  },
+  "defaults": {
+    "model": "ssfm-v30",
+    "lang": "ko",
+    "emotion": "normal",
+    "intensity": 1,
+    "tempo": 1.12,
+    "seed": 3034,
+    "lufs": -17
+  },
+  "out": "음성",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "P2CLIP",
+      "text": "무료 배경 지우기 주소랑 잘 되는 사진 기준은, 아래 블로그 버튼에 정리해 두었어요.",
+      "speed": 1.08
+    }
+  ]
+}
