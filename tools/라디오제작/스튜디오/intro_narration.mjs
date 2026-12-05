@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SYNK 브리핑 인트로 맞춤 나레이션: 일레븐랩스 v4 심야 라디오 앵커 목소리로 회차 훅 한 문장을 만들어 7.2초 아이덴트에 얹는다.
+// SYNK 브리핑 인트로 나레이션: 일레븐랩스 v4 심야 라디오 앵커 목소리로 브랜드 한 줄(「AI 시대 트렌드 분석, 싱크 브리핑.」)을 로고 리빌에 맞춰 7.2초 아이덴트에 얹는다.
 //   node tools/라디오제작/스튜디오/intro_narration.mjs --title "<회차 제목>" [--subtitle <부제>] [--text <문구>] --out <intro_vo.wav>
 //        [--ident <ident.wav> --mix-out <intro_mixed.wav>] [--dry]
 // 화면은 「SYNK 브리핑」으로 쓰고, 발화 글에서만 SYNK를 「싱크」로 바꿔 자연스러운 한국어 발음을 지킨다.
@@ -21,7 +21,9 @@ export const MAX_SPEECH_SEC = 6.10;
 export const DEFAULT_START_SEC = 0.35;
 export const MAX_END_SEC = 6.50;
 export const NARRATION_LEAD = 'AI 시대 트렌드 분석, 싱크 브리핑.';
-export const FALLBACK_NARRATION = `${NARRATION_LEAD} 오늘의 핵심 쟁점, 지금 짚어봅니다.`;
+export const FALLBACK_NARRATION = NARRATION_LEAD;
+export const BRAND_SIGNATURE_MAX_SEC = 3.8;
+export const BRAND_SIGNATURE_START_SEC = 0.75;
 const TTS_URL = (voiceId) => `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=pcm_48000`;
 
 /** 일레븐랩스 키: 인자 → 환경 변수 → ~/SYNK_보안/elevenlabs.txt의 첫 비어 있지 않은 줄. 없으면 null. */
@@ -101,13 +103,14 @@ export function compactTopicForNarration(raw, maxChars = 18) {
   return finish(picked.join(' '));
 }
 
-/** 인트로 나레이션 문장. 명시 문구가 있으면 그것을, 아니면 「AI 시대 트렌드 분석, 싱크 브리핑. <주제>, 지금 짚어봅니다.」 */
-export function buildIntroNarrationText({ title = '', subtitle = '', narrationText = null } = {}) {
+/**
+ * 인트로 나레이션 문장. 명시 문구가 있으면 그것을(SYNK → 싱크), 아니면 언제나 브랜드 한 줄 「AI 시대 트렌드 분석, 싱크 브리핑.」만.
+ * 회차 주제를 덧붙이면 3막 슬레이트보다 먼저 들려 장면과 어긋났다(2026-12-06 유호님 지적). title · subtitle은 옛 호출 호환으로만 받는다.
+ */
+export function buildIntroNarrationText({ title = '', subtitle = '', narrationText = null } = {}) { // eslint-disable-line no-unused-vars
   const given = String(narrationText ?? '').replace(/\s+/g, ' ').trim();
   if (given) return given.replace(/\bSYNK\b/gi, '싱크');
-  const topic = compactTopicForNarration(String(title || '').trim() || String(subtitle || '').trim());
-  if (!topic) return FALLBACK_NARRATION;
-  return /[?？]$/.test(topic) ? `${NARRATION_LEAD} ${topic} 지금 짚어봅니다.` : `${NARRATION_LEAD} ${topic}, 지금 짚어봅니다.`;
+  return NARRATION_LEAD;
 }
 
 const tmpBeside = (file, tag) => path.join(path.dirname(path.resolve(file)), `${path.basename(file, path.extname(file))}.${tag}.${process.pid}.${Date.now().toString(36)}.wav`);
@@ -139,7 +142,9 @@ export function fitNarrationWav({ rawWav, outWav, maxSpeechSec = MAX_SPEECH_SEC,
     }
     renameWithRetry(cur, outWav);
     const durationSec = Number(dur.toFixed(3));
-    const startSec = durationSec <= 5.95 ? 0.40 : Math.max(0.20, Number((MAX_END_SEC - durationSec).toFixed(3)));
+    // 짧은 브랜드 한 줄(3.8초 이하)은 0.75초에 시작해 1막 키커(0.3~2.04초) 위에 「AI 시대 트렌드 분석」, 2막 로고(2.05초)에 「싱크 브리핑」이 닿게 한다.
+    const startSec = durationSec <= BRAND_SIGNATURE_MAX_SEC ? BRAND_SIGNATURE_START_SEC
+      : durationSec <= 5.95 ? 0.40 : Math.max(0.20, Number((MAX_END_SEC - durationSec).toFixed(3)));
     return { outWav, durationSec, startSec, tempoApplied: Number(tempo.toFixed(4)) };
   } finally { drop(a, b); }
 }

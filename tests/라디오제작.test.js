@@ -183,7 +183,7 @@ test('브리프 회차 쓰기: 4부 배정 · 코너별 4종 소스 · focus_pro
   const out = dir('brief-episode');
   const cards = [strongCard({ title: '정책 카드' }), strongCard({ title: '산업 카드', debate: { ...strongCard().debate, policy: [] } }), strongCard({ title: '브리핑 카드', debate: { ...strongCard().debate, fit: 'some' } })];
   const brief = B.writeEpisodeBrief(out, cards, { collectedAt: '2026-12-04' });
-  assert.deepEqual(brief.corners.map((c) => [c.index, c.format, c.cardTitle]), [[1, '심층 분석', '브리핑 카드'], [2, '토론', '산업 카드'], [3, '토론', '정책 카드'], [4, '비평', null]]);
+  assert.deepEqual(brief.corners.map((c) => [c.index, c.format, c.cardTitle]), [[1, '심층 분석', '브리핑 카드'], [2, '토론', '산업 카드'], [3, '토론', '정책 카드'], [4, '심층 분석', null]]);
   assert.deepEqual(brief.held, [{ index: 4, reasons: ['no_candidate'] }]);
   for (const f of [...B.SOURCE_FILES, 'focus_prompt.txt', 'corner.json']) assert.ok(fs.existsSync(path.join(out, 'brief', 'corner_03', f)), f);
   assert.ok(fs.existsSync(path.join(out, 'glossary.json')));
@@ -3437,13 +3437,15 @@ test('ST6: 매니페스트는 기본 studio3d(요점 · 출처 · 자막)이고 
 // ── 인트로 키워드 · 심야 앵커 맞춤 나레이션(일레븐랩스 v4) ─────────────────
 const loadNarration = () => import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', '스튜디오', 'intro_narration.mjs')).href);
 
-test('ST7: 인트로 나레이션 글은 SYNK를 싱크로 읽고, 긴 제목은 조사 · 관형어로 끝나지 않는 명사구로 줄이며, 명시 문구와 물음표를 지킨다', async () => {
+test('ST7: 인트로 나레이션 기본값은 브랜드 한 줄(NARRATION_LEAD)뿐이고, 명시 문구만 SYNK를 싱크로 읽어 그대로 쓴다 · 주제 줄이기 유틸은 그대로다', async () => {
   const V = await loadNarration();
   const lead = 'AI 시대 트렌드 분석, 싱크 브리핑.';
-  assert.equal(V.buildIntroNarrationText({ title: '오픈웨이트를 써야 하나 | SYNK 브리핑 AI 토론 라디오' }), `${lead} 오픈웨이트를 써야 하나, 지금 짚어봅니다.`, '브랜드 꼬리는 뗀다');
-  assert.equal(V.buildIntroNarrationText({ title: '🔥 [속보] "AI 교과서, 정말 필요한가?"' }), `${lead} AI 교과서, 정말 필요한가? 지금 짚어봅니다.`, '물음표면 쉼표 없이 잇는다');
-  assert.equal(V.buildIntroNarrationText({}), `${lead} 오늘의 핵심 쟁점, 지금 짚어봅니다.`);
-  assert.equal(V.buildIntroNarrationText({ title: '', subtitle: 'AI 저작권 소송' }), `${lead} AI 저작권 소송, 지금 짚어봅니다.`, '제목이 없으면 부제');
+  assert.equal(V.NARRATION_LEAD, lead);
+  // FR3: 회차 주제를 덧붙이지 않는다(3막 슬레이트보다 먼저 들려 장면과 어긋났다, 2026-12-06)
+  for (const arg of [{ title: '오픈웨이트를 써야 하나 | SYNK 브리핑 AI 토론 라디오' }, { title: '🔥 [속보] "AI 교과서, 정말 필요한가?"' }, {}, { title: '', subtitle: 'AI 저작권 소송' }, undefined]) {
+    assert.equal(V.buildIntroNarrationText(arg), lead, JSON.stringify(arg));
+  }
+  assert.equal(V.FALLBACK_NARRATION, lead);
   assert.equal(V.buildIntroNarrationText({ title: '무시', narrationText: '  SYNK 브리핑   특별편,  synk 와 함께 ' }), '싱크 브리핑 특별편, 싱크 와 함께', '명시 문구는 공백만 정리하고 SYNK만 바꾼다');
   assert.equal(V.compactTopicForNarration('SYNK & 교육'), '싱크 그리고 교육');
   const cases = {
@@ -3487,7 +3489,12 @@ test('ST8: 나레이션은 6.10초 안으로만 빨라지고(감속 없음), 아
   const speech = tone(path.join(d, 'speech.wav'), { sec: 5.8, rate: 44100, channels: 1, segments: [{ from: 0, to: 0.3, freq: 0 }, { from: 0.3, to: 5.5, freq: 330 }, { from: 5.5, to: 5.8, freq: 0 }] });
   const fit = V.fitNarrationWav({ rawWav: speech, outWav: path.join(d, 'vo.wav') });
   assert.ok(Math.abs(fit.durationSec - 5.2) < 0.08, `앞뒤 무음을 뗀다: ${fit.durationSec}`);
-  assert.deepEqual([fit.startSec, fit.tempoApplied], [0.4, 1], '짧으면 0.40초에 시작하고 빠르게 하지 않는다');
+  assert.deepEqual([fit.startSec, fit.tempoApplied], [0.4, 1], '3.8초를 넘는 긴 명시 문구는 0.40초에 시작하고 빠르게 하지 않는다');
+  // FR3: 짧은 브랜드 한 줄(3.8초 이하)은 0.75초에 시작해 1막 키커 위에 「AI 시대 트렌드 분석」, 2.05초 로고에 「싱크 브리핑」이 닿는다
+  const sig = V.fitNarrationWav({ rawWav: tone(path.join(d, 'sig.wav'), { sec: 2.6, freq: 280 }), outWav: path.join(d, 'vo_sig.wav') });
+  assert.ok(sig.durationSec <= V.BRAND_SIGNATURE_MAX_SEC, String(sig.durationSec));
+  assert.deepEqual([sig.startSec, sig.tempoApplied, V.BRAND_SIGNATURE_START_SEC, V.BRAND_SIGNATURE_MAX_SEC], [0.75, 1, 0.75, 3.8]);
+  assert.ok(sig.startSec > 0.3 && sig.startSec < 2.05 && sig.startSec + sig.durationSec > 2.05, '키커 안에서 시작해 로고 리빌을 지나 끝난다');
   const info = C.readWavInfo(fit.outWav);
   assert.deepEqual([info.sampleRate, info.channels, info.bitsPerSample], [48000, 2, 16]);
   const long = V.fitNarrationWav({ rawWav: tone(path.join(d, 'long.wav'), { sec: 7, freq: 300 }), outWav: path.join(d, 'vo_long.wav') });
@@ -3510,13 +3517,14 @@ test('ST8: 나레이션은 6.10초 안으로만 빨라지고(감속 없음), 아
   const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: true, status: 200, headers: new Headers({ 'character-cost': '41' }), arrayBuffer: async () => pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.length) }; };
   const cacheDir = path.join(d, 'cache');
   const text = V.buildIntroNarrationText({ title: 'AI 교과서' });
+  assert.equal(text, V.NARRATION_LEAD);
   const first = await V.synthesizeIntroNarration({ text, outWav: path.join(d, 'tts.wav'), cacheDir, apiKey: 'test-key', fetchImpl });
   assert.equal(calls.length, 1);
   assert.match(calls[0].url, /^https:\/\/api\.elevenlabs\.io\/v1\/text-to-speech\/YBRudLRm83BV5Mazcr42\?output_format=pcm_48000$/);
   assert.equal(calls[0].init.headers['xi-api-key'], 'test-key');
   const body = JSON.parse(calls[0].init.body);
   assert.deepEqual([body.text, body.model_id, body.language_code, body.voice_settings.speed, body.voice_settings.stability], [text, 'eleven_v4', 'ko', 1.08, 0.65]);
-  assert.deepEqual([first.cached, first.characterCost, first.voiceId, first.modelId, first.startSec], [false, 41, 'YBRudLRm83BV5Mazcr42', 'eleven_v4', 0.4]);
+  assert.deepEqual([first.cached, first.characterCost, first.voiceId, first.modelId, first.startSec], [false, 41, 'YBRudLRm83BV5Mazcr42', 'eleven_v4', 0.75]);
   assert.ok(Math.abs(first.durationSec - 3) < 0.08, String(first.durationSec));
   assert.equal(fs.readdirSync(cacheDir).filter((f) => /^raw_[0-9a-f]{64}\.wav$/.test(f)).length, 1, '원본은 지문 이름으로 캐시하고 임시 파일은 치운다');
   assert.equal(fs.readdirSync(cacheDir).length, 1);
@@ -4571,4 +4579,394 @@ test('XR7(GPT P2-2 · Claude P2-9): trimCueTail은 어절 경계에서만 자르
   for (const t of ['네 가지 이유가 있습니다. 첫째는 비용이에요.', '예 산 편성이 바뀌었습니다.', '그럼에도 이 모델은 폰에서 오프라인으로 돌아갑니다.']) assert.equal(S.WEAK_HOOK_START.test(t), false, t);
   for (const t of ['네, 그렇죠. 정부가 늦춰야 할까요?', '예. 맞습니다 그건', '그럼 다음 소식으로 넘어가 볼게요.', '그럼요 당연하죠']) assert.equal(S.WEAK_HOOK_START.test(t), true, t);
   assert.ok(S.hookStartScore('네 가지 이유로 오픈웨이트 모델이 국가 전략의 기반이 되어야 합니다.') > -4);
+});
+
+// ── 2026-12-06 대중 공감 개편: 주제 선별 · 친절한 진행 안내 · 브랜드 인트로 · 쉬운 화면 글 ─────────
+const massCard = (title, motion, over = {}) => strongCard({ title, summary: '', whyUs: '', debate: { ...strongCard().debate, motion }, ...over });
+const nichePolicyless = (c) => ({ ...c, debate: { ...c.debate, policy: [] } });
+
+test('FR1: massAppealScore와 assignCorners는 병원 · 어셈블리 · 하드웨어 니치보다 통역 · 초지능 · AI 표시 · 일자리 대중 주제를 1~4부로 뽑고, 1부가 대중 공감 최고 주제를 가져간다', () => {
+  const hospital = massCard('MedGemma 2, 병원 서버 오프라인 의료 AI와 진단 금지 조항', '병원은 규제 승인 전에 오픈 의료 모델을 온프레미스로 도입해야 한다');
+  const asm = massCard('100% 어셈블리 LLM 구현 llm.asm 급부상', '초경량 베어메탈 오픈소스 LLM 구현을 실습 표준으로 장려해야 한다.');
+  const minimax = massCard('MiniMax M4 2.74T, 국산 칩과 가중치 후속 공개', '국가는 초대형 오픈웨이트를 API로 먼저 쓰고 가중치 공개를 기다려야 한다');
+  const gemini = massCard('구글 Gemini 4 Live와 70개 언어 통역', '실시간 AI 통번역을 공공 교육 통역 인프라로 도입하고 지원해야 한다.');
+  const superAi = massCard('OpenAI 초지능 상한 제안: 인간 통제 유지 에세이', '초지능의 인간 대비 지능 상한과 단계별 안전 입증을 업계 공통 규범으로 도입해야 한다.');
+  const euMark = massCard('EU AI법 12월 2일 적용: 생성물 표시와 신규 금지 확대', '생성형 AI 출력물에 기계판독 표시를 의무화하고 위반 생성 도구를 금지해야 한다.');
+  const jobs = massCard('왜 AI는 아직 일자리를 무너뜨리지 않았나', 'AI 시대 일자리 정책은 직업 전환보다 직무 내 과업 재설계에 돈을 써야 한다.');
+  for (const c of [hospital, asm]) assert.ok(B.massAppealScore(c) < 0, `${c.title}: ${B.massAppealScore(c)}`);
+  for (const c of [gemini, superAi, euMark, jobs]) assert.ok(B.massAppealScore(c) >= 8, `${c.title}: ${B.massAppealScore(c)}`);
+  assert.ok(B.massAppealScore(massCard('병원 임상 환자 진단 온프레미스 폐쇄망 어셈블리', '병원')) >= -32, '감점은 최대 -32');
+  assert.ok(B.massAppealScore(massCard('일자리 직장 공부 교육 학생 청년 통역 번역', '구글 클로드 OpenAI')) <= 24, '가점은 최대 +24');
+  assert.ok(B.cardScore(gemini) > B.cardScore(hospital), '근거가 같으면 대중 주제가 앞선다');
+  // 게이트는 그대로: 대중 점수가 높아도 fit=some 카드는 토론 코너에 못 들어간다
+  assert.equal(B.evaluateCornerGate({ ...jobs, debate: { ...jobs.debate, fit: 'some' } }, { format: '토론' }).status, 'held');
+  const corners = B.assignCorners([hospital, asm, minimax, nichePolicyless(gemini), superAi, euMark, nichePolicyless(jobs)]);
+  const picked = corners.map((c) => c.card?.title);
+  for (const niche of [hospital, asm, minimax]) assert.ok(!picked.includes(niche.title), `${niche.title}는 뽑히지 않는다: ${picked.join(' / ')}`);
+  assert.ok(corners.every((c) => c.gate.status === 'ok'), JSON.stringify(corners.map((c) => c.gate)));
+  const lead = corners.find((c) => c.role === 'briefing').card;
+  const top = Math.max(...[gemini, superAi, euMark, jobs].map((c) => B.massAppealScore(c)));
+  assert.equal(B.massAppealScore(lead), top, `1부는 대중 공감 최고 점수: ${lead.title}`);
+  assert.ok(splitOk(corners.find((c) => c.role === 'policy').card), '3부는 공식 정책 팩트가 있는 카드');
+  // 1부가 대중 최고 카드를 가져가면 3부가 비는 경우에는 3부를 지킨다
+  const onlyPolicy = massCard('클로드 일자리 공부 통역 구글', '일자리와 공부에 AI를 써야 한다');
+  const plain = nichePolicyless(massCard('평범한 카드', '안건'));
+  const guarded = B.assignCorners([onlyPolicy, plain, nichePolicyless(massCard('둘째 카드', '안건 둘'))]);
+  assert.equal(guarded.find((c) => c.role === 'policy').card.title, onlyPolicy.title, '대중 최고 카드라도 3부의 유일한 후보면 3부로 간다');
+  assert.notEqual(guarded.find((c) => c.role === 'briefing').card.title, onlyPolicy.title);
+});
+const splitOk = (card) => !!card && B.splitPolicy(card).official.length > 0;
+
+const realCollections = ['2026-12-05/서버_content-radio-grok-1130.json', '2026-12-05/서버_content-radio-muse-1600.json', '2026-12-04/서버_content-radio-muse-1600.json'].map((f) => path.join(REPO, '.tmp', '라디오소재', f));
+test('FR1-실데이터: 12-04 · 12-05 수집 카드에서 니치(MedGemma · llm.asm · MiniMax) 대신 대중 주제가 1~4부로 뽑힌다', { skip: !realCollections.every((f) => fs.existsSync(f)) }, () => {
+  const seen = new Set();
+  const cards = realCollections.flatMap((f) => B.readCollection(f).cards).filter((c) => !seen.has(c.title) && seen.add(c.title));
+  const titles = B.assignCorners(cards).map((c) => c.card?.title || '');
+  for (const niche of [/MedGemma/, /llm\.asm|어셈블리/, /MiniMax M4 2\.74T/]) assert.ok(!titles.some((t) => niche.test(t)), `${niche}: ${titles.join(' / ')}`);
+  const mass = [/Gemini 4 Live/, /초지능/, /EU AI법/, /일자리/, /클로드 이용자/];
+  assert.ok(titles.every((t) => mass.some((re) => re.test(t))), titles.join(' / '));
+});
+
+const FOCUS_MUST = '00_listener_friendly_guide의 기승전결(공감→배경·용어풀이→공방→정리)대로 사람처럼 티키타카·가벼운 말장난을 섞어 진행하세요. AI 전문용어는 쓰기 전이나 직후 쉬운 비유로 풀고, "더 디베이트" 등 남의 방송명 대신 SYNK 브리핑으로 진행하세요. 원문 수치·날짜·법안명만 쓰고 특정 정당·정치인 비난 금지. 영어 인사 없이 첫 마디부터 한국어로 시작하세요.';
+test('FR2: 00_listener_friendly_guide에 카드 속 용어 풀이와 기승전결 · 사람 티키타카 · 「더 디베이트」 금지를 싣고, factAnchors에는 안내가 섞이지 않으며, 지시문은 500자 안에서 용어 풀이 · 말장난 · SYNK 브리핑을 지시한다', () => {
+  assert.ok(B.AI_JARGON_GLOSSARY.length >= 45, String(B.AI_JARGON_GLOSSARY.length));
+  for (const g of B.AI_JARGON_GLOSSARY) {
+    assert.ok(g.pattern instanceof RegExp && g.term && g.plain, g.term);
+    assert.doesNotMatch(g.plain, /\d/, `${g.term}: 풀이에 숫자 없음`);
+  }
+  assert.deepEqual(B.SOURCE_FILES, ['00_listener_friendly_guide.txt', '01_global_tech_facts.txt', '02_korea_policy_global_comparison.txt', '03_side_a_speed_deregulation.txt', '04_side_b_safety_sovereignty.txt']);
+  assert.equal(B.GUIDE_SOURCE_FILE, B.SOURCE_FILES[0]);
+  const card = strongCard({ title: 'Qwen 26B MoE 오픈웨이트 Apache 공개와 온프레미스 에이전트', debate: { ...strongCard().debate, motion: '기업은 온프레미스 에이전트로 API 대신 오픈웨이트를 써야 하는가', sideA: [{ text: '파라미터가 작아 GPU 한 장으로 돈다', url: 'https://a.example.com/1' }] } });
+  const terms = B.detectJargon(card).map((t) => t.term);
+  for (const t of ['오픈웨이트', 'MoE', '온프레미스', '에이전트', 'API', '파라미터', 'GPU']) assert.ok(terms.includes(t), `${t}: ${terms.join(', ')}`);
+  assert.ok(terms.length <= 10);
+  assert.ok(!terms.includes('양자내성 암호') && !terms.includes('딥페이크'), '카드에 없는 용어는 넣지 않는다');
+  const files = B.buildSources(card, { collectedAt: '2026-12-06', format: '토론', title: '산업 충격 빅매치 토론' });
+  assert.deepEqual(Object.keys(files), B.SOURCE_FILES);
+  const guide = files[B.GUIDE_SOURCE_FILE];
+  assert.match(guide, /일반 직장인, 학생, 창작자/);
+  assert.match(guide, /- 온프레미스: 외부 클라우드에 올리지 않고/);
+  assert.match(guide, /- MoE: 질문마다 두뇌 전체가 아니라/);
+  assert.match(guide, /잠깐, 그게 쉽게 말하면 이런 거잖아요\?/);
+  for (const step of ['[기: 일상 공감과 가벼운 티키타카]', '[승: 무슨 일이 있었는지 쉽게 풀기]', '[전: 살아 있는 찬반 공방]', '[결: 기억에 남는 한 줄 정리와 오늘의 액션]']) assert.ok(guide.includes(step), step);
+  assert.match(guide, /"더 디베이트에 오신 것을 환영합니다" 같은 기계적 오프닝이나 다른 프로그램 이름은 절대 쓰지 않습니다/);
+  assert.match(guide, /말장난/);
+  assert.match(guide, /특정 정당이나 정치인을 비난하지 않습니다/);
+  assert.match(B.buildListenerGuide(card, { format: '비평' }), /\[전: 살아 있는 시선 주고받기\] 중립 진행이라도/);
+  // 사실 기준표는 01~04에서만: 안내의 낱말 · 숫자(00~04)가 섞이지 않는다
+  const g = B.buildGlossary([card], { collectedAt: '2026-12-06' });
+  const anchorsText = JSON.stringify(g.factAnchors);
+  assert.doesNotMatch(anchorsText, /listener|더 디베이트|티키타카/);
+  assert.deepEqual(g.factAnchors, F.buildFactAnchors(B.sourceTexts(B.factSources(files))));
+  // 맞춤 지시문
+  for (const [format, re] of [['토론', /03_side_a[\s\S]*04_side_b/], ['비평', /중립 진행/], ['심층 분석', /중립 진행/]]) {
+    const p = B.buildFocusPrompt({ format, motion: '생성형 AI 출력물에 기계판독 표시를 의무화하고 위반 생성 도구를 금지해야 한다.' });
+    assert.ok(p.length <= 500, `${format}: ${p.length}`);
+    assert.match(p, re);
+    assert.ok(p.includes(FOCUS_MUST), `${format}: 핵심 지침`);
+    assert.ok(!p.includes('..'), `${format}: 이중 마침표 없음`);
+  }
+  for (const format of ['토론', '비평']) {
+    const base = B.buildFocusPrompt({ format, motion: '' }).length;
+    assert.ok(base >= 275 && base <= 288, `${format} 기본 틀 ${base}자`);
+  }
+  // 회차 쓰기: 코너 폴더에 00 안내까지 다섯 파일, 옛 브리프(안내 없음)는 사실 소스 넷만 올린다
+  const out = dir('fr2-brief');
+  B.writeEpisodeBrief(out, [strongCard({ title: '정책 카드' }), strongCard({ title: '산업 카드', debate: { ...strongCard().debate, policy: [] } })], { collectedAt: '2026-12-06' });
+  const c3 = path.join(out, 'brief', 'corner_03');
+  assert.match(fs.readFileSync(path.join(c3, B.GUIDE_SOURCE_FILE), 'utf8'), /코너: 한국 AI 정책 & 글로벌 비교 토론/);
+  assert.equal(N.readSubmission({ index: 3 }, c3).sources.length, 5);
+  fs.rmSync(path.join(c3, B.GUIDE_SOURCE_FILE));
+  assert.throws(() => N.readSubmission({ index: 3 }, c3), /00_listener_friendly_guide\.txt/, '지시문이 안내를 가리키면 안내가 빠진 채 내지 않는다');
+  fs.writeFileSync(path.join(c3, 'focus_prompt.txt'), '두 진행자는 찬반으로 갈라 03_side_a와 04_side_b 근거로 반박하세요.');
+  assert.deepEqual(N.readSubmission({ index: 3 }, c3).sources.map((f) => path.basename(f)), B.FACT_SOURCE_FILES, '안내를 모르는 옛 브리프는 사실 소스 넷');
+  fs.rmSync(path.join(c3, B.FACT_SOURCE_FILES[1]));
+  assert.throws(() => N.readSubmission({ index: 3 }, c3), /02_korea_policy/);
+});
+
+test('FR3: 인트로 기본 나레이션은 NARRATION_LEAD 하나이고, 짧은 시그니처는 0.75초에 시작한다(ST7 · ST8과 같은 계약)', async () => {
+  const V = await loadNarration();
+  assert.equal(V.buildIntroNarrationText({ title: '병원은 오픈 의료 모델을 온프레미스로 도입해야 한다 | SYNK 브리핑 AI 라디오', subtitle: '부제' }), 'AI 시대 트렌드 분석, 싱크 브리핑.');
+  assert.equal(V.buildIntroNarrationText({ narrationText: ' SYNK 특별편 ' }), '싱크 특별편');
+  assert.equal(V.compactTopicForNarration('AI 데이터센터 전력 수요가 지역 전력망을 흔드는 이유'), 'AI 데이터센터 전력 수요', '주제 줄이기 유틸은 남는다');
+});
+
+const friendlyCorners = () => [
+  { index: 1, title: '금주의 AI·오픈소스 브리핑', cardTitle: 'Anthropic, 클로드 이용자 2천 명 웰빙 연구와 청년 숙련 하락', motion: '교육 과정은 생성형 AI를 의도적 과제 도구로만 쓰도록 가르쳐야 한다', summary: '', keyFacts: [{ text: '클로드 이용자 2천 명을 조사했다.', url: 'https://www.anthropic.com/x', date: '2026-12-04' }], sideA: [], sideB: [] },
+  { index: 2, title: '산업 충격 빅매치 토론', cardTitle: 'Qwen4-35B-A3B Apache 2.0 공개, 단일 GPU 로컬 코딩 에이전트 논쟁', motion: '국가는 중국 Apache 오픈웨이트를 산업 기본 인프라로 채택해야 한다', summary: '', keyFacts: [], sideA: [], sideB: [] },
+];
+const friendlyAnswer = (over = {}) => ({
+  episodeTitle: 'AI 숙제 도우미, 우리 아이 실력을 키울까 줄일까?', thumbSubtitle: '클로드 이용자 2천 명이 알려 준 것', intro: 'SYNK 브리핑입니다.\n- AI로 공부하면 실력이 늘까?\n- 중국 무료 AI를 회사에서 써도 될까?',
+  corners: [
+    { index: 1, headline: 'AI로 공부하면 실력이 줄어들까?', summary: '클로드 이용자 2천 명 조사로 AI 공부 습관을 쉽게 짚어 봅니다.', keyPoints: ['이용자 2천 명을 조사했어요', '청년 실력이 줄 수 있다는 걱정', '과제 도구로만 쓰자는 제안'] },
+    { index: 2, headline: '중국 무료 AI를 회사 기본으로 써도 될까?', summary: '누구나 내려받는 중국 AI를 회사 기본 도구로 삼아도 될지 따져 봅니다.', keyPoints: ['누구나 무료로 내려받는 AI', '내 컴퓨터 한 대로 돌아가요', '중국 의존이 괜찮을지 걱정'] },
+  ],
+  ...over,
+});
+
+test('FR4: generateFriendlyDisplayWithHf · fallbackFriendlyDisplay · readCornerMeta · thumbTextOf · 발행정보가 쉬운 제목 · 부제 · OLED 요점을 먼저 쓰고, friendlyCorners 없는 옛 회차는 그대로다', async () => {
+  // 허깅페이스: 검사를 지난 답은 그대로, 지어낸 숫자 · 가운뎃점 · 스펙 약어는 다시 묻고 끝내 던진다
+  let asked = null;
+  const ok = await T.generateFriendlyDisplayWithHf({ corners: friendlyCorners(), askImpl: async (q, opt) => { asked = { q: JSON.parse(q), opt }; return { 답: JSON.stringify(friendlyAnswer()), 비용usd: 0.001 }; } });
+  assert.deepEqual([ok.source, ok.episodeTitle, ok.thumbSubtitle, ok.corners[1].headline, ok.corners[0].keyPoints.length], ['hf', friendlyAnswer().episodeTitle, friendlyAnswer().thumbSubtitle, '중국 무료 AI를 회사 기본으로 써도 될까?', 3]);
+  assert.deepEqual(asked.q.corners.map((c) => [c.index, c.motion]), friendlyCorners().map((c) => [c.index, c.motion]));
+  assert.match(asked.opt.시스템, /not developers/);
+  const bad = async (over) => {
+    let n = 0;
+    await assert.rejects(T.generateFriendlyDisplayWithHf({ corners: friendlyCorners(), askImpl: async () => { n += 1; return { 답: JSON.stringify(friendlyAnswer(over)) }; } }), (e) => e.badAnswer === true);
+    return n;
+  };
+  assert.equal(await bad({ episodeTitle: 'AI 숙제 도우미 7천 명이 써 봤다' }), 2, '원문에 없는 숫자는 다시 묻고 던진다');
+  await bad({ thumbSubtitle: '공부 · 일 · 창작' });
+  await bad({ episodeTitle: 'Qwen4-35B 공개, 회사에서 써도 될까?' });
+  await bad({ corners: [friendlyAnswer().corners[0]] });
+  await bad({ corners: [{ ...friendlyAnswer().corners[0], keyPoints: ['하나', '둘'] }, friendlyAnswer().corners[1]] });
+  await bad({ corners: [{ ...friendlyAnswer().corners[0], summary: '가'.repeat(76) }, friendlyAnswer().corners[1]] });
+  // 제목 끝에 브랜드를 붙여 오면 떼고 받는다
+  const tail = await T.generateFriendlyDisplayWithHf({ corners: friendlyCorners(), askImpl: async () => ({ 답: JSON.stringify(friendlyAnswer({ episodeTitle: 'AI로 공부해도 될까? | SYNK 브리핑 AI 라디오' })) }) });
+  assert.equal(tail.episodeTitle, 'AI로 공부해도 될까?');
+  // 로컬 폴백: 결정적이고, 가운뎃점 · 줄표 없이 질문형으로. 스펙이 든 카드 제목 대신 안건으로 요약한다
+  const fb = T.fallbackFriendlyDisplay({ corners: friendlyCorners() });
+  assert.deepEqual(fb, T.fallbackFriendlyDisplay({ corners: friendlyCorners() }));
+  assert.equal(fb.source, 'fallback');
+  assert.equal(fb.corners[0].headline, '교육 과정은 생성형 AI를 의도적 과제 도구로만 쓰도록 가르쳐야 할까?');
+  assert.doesNotMatch(fb.corners[1].summary, /Qwen4|35B|A3B/);
+  const all = [fb.episodeTitle, fb.thumbSubtitle, fb.intro, ...fb.corners.flatMap((c) => [c.headline, c.summary, ...c.keyPoints])];
+  for (const s of all) assert.doesNotMatch(s, /[·—–]/, s);
+  assert.ok(fb.episodeTitle.length <= T.FRIENDLY_TITLE_MAX && fb.thumbSubtitle.length <= T.FRIENDLY_THUMB_MAX);
+  for (const c of fb.corners) {
+    assert.ok(c.headline.length <= T.FRIENDLY_HEADLINE_MAX && c.summary.length <= T.FRIENDLY_SUMMARY_MAX, JSON.stringify(c));
+    assert.deepEqual(c.keyPoints, [], '원문 요점이 둘 미만이면 상투문으로 채우지 않고 비운다');
+  }
+  assert.equal(T.plainFriendly('MiniMax M4 2.74T, 국산 칩·가중치 후속 공개(학술용)'), 'MiniMax M4 2.74T, 국산 칩, 가중치 후속 공개(학술용)', '스펙 낱말과 괄호는 지우지 않는다');
+  assert.equal(T.plainFriendly('EU AI법 12월 2일 적용: 생성물 표시'), 'EU AI법 12월 2일 적용, 생성물 표시', '한국어 단위 숫자는 남긴다');
+
+  // readCornerMeta: friendlyCorners가 있으면 헤드라인 · 요점이 먼저, 없으면 옛 동작 그대로
+  const d = dir('fr4-meta');
+  C.writeJsonAtomic(path.join(d, 'brief', 'corner_01', 'corner.json'), { motion: '어려운 안건', card: strongCard() });
+  const corners = [{ index: 1, title: '하나' }];
+  const before = I.readCornerMeta(d, corners);
+  assert.equal(before[1].subtitle, '어려운 안건');
+  C.writeJsonAtomic(path.join(d, '발행정보.json'), { title: 't', thumbSubtitle: '쉬운 부제' });
+  assert.deepEqual(I.readCornerMeta(d, corners), before, 'friendlyCorners 없는 발행정보는 그대로');
+  C.writeJsonAtomic(path.join(d, '발행정보.json'), { title: 't', friendlyCorners: friendlyAnswer().corners });
+  const after = I.readCornerMeta(d, corners);
+  assert.deepEqual([after[1].subtitle, after[1].keyPoints], ['AI로 공부하면 실력이 줄어들까?', friendlyAnswer().corners[0].keyPoints]);
+  assert.deepEqual([after[1].sideALabel, after[1].sourceNote], [before[1].sideALabel, before[1].sourceNote], '두 입장 · 출처는 그대로');
+  // 9:16 OLED: 쇼츠 summaryKo → friendly 요약 → 깔끔한 첫 요점
+  assert.deepEqual(I.shortsOledMeta(after, { summaryKo: '쇼츠 요약' }, friendlyAnswer().corners)[1].keyPoints, ['쇼츠 요약']);
+  assert.deepEqual(I.shortsOledMeta(after, null, friendlyAnswer().corners)[1].keyPoints, [friendlyAnswer().corners[0].summary]);
+  assert.deepEqual(I.shortsOledMeta(after, null)[1].keyPoints, [friendlyAnswer().corners[0].keyPoints[0]]);
+
+  // thumbTextOf: thumbSubtitle이 먼저, 없으면 첫 코너 카드 제목(옛 회차)
+  const Auto = await loadAuto();
+  const e = dir('fr4-thumb');
+  C.writeJsonAtomic(path.join(e, 'brief.json'), { corners: [{ index: 1, motion: '안건 1', cardTitle: '첫 소식 제목' }] });
+  C.writeJsonAtomic(path.join(e, '발행정보.json'), { title: '안건 1 | SYNK 브리핑 AI 토론 라디오' });
+  assert.deepEqual(Auto.thumbTextOf(e), { title: '안건 1 | SYNK 브리핑 AI 토론 라디오', subtitle: '첫 소식 제목' });
+  C.writeJsonAtomic(path.join(e, '발행정보.json'), { title: '쉬운 제목 | SYNK 브리핑 AI 라디오', thumbSubtitle: ' 클로드 이용자 2천 명이 알려 준 것 ' });
+  assert.deepEqual(Auto.thumbTextOf(e), { title: '쉬운 제목 | SYNK 브리핑 AI 라디오', subtitle: '클로드 이용자 2천 명이 알려 준 것' });
+
+  // 발행정보 --자동번역: 쉬운 제목 · 소개 · 부제 · 코너 화면 글을 짓고 그 제목 · 소개를 영어로 옮긴다
+  const ep = dir('fr4-info');
+  fs.writeFileSync(path.join(ep, 'youtube_chapters.txt'), '00:00 브리핑\n10:00 토론\n');
+  C.writeJsonAtomic(path.join(ep, 'brief.json'), { corners: friendlyCorners().map(({ index, title, cardTitle, motion }) => ({ index, title, cardTitle, motion })) });
+  const memos = [];
+  const translated = [];
+  const askImpl = async (q, opt) => {
+    memos.push(opt.메모);
+    if (opt.메모 === '라디오쉬운화면글') return { 답: JSON.stringify(friendlyAnswer()), 비용usd: 0 };
+    translated.push(JSON.parse(q));
+    return { 답: JSON.stringify({ title: 'Will AI homework help shrink skills?', intro: 'SYNK Brief.', chapters: '00:00 Briefing\n10:00 Debate' }), 비용usd: 0 };
+  };
+  assert.equal(await cli(['발행정보', ep, '--자동번역'], { askImpl }), 0);
+  const info = C.readJson(path.join(ep, '발행정보.json'));
+  assert.deepEqual(memos, ['라디오쉬운화면글', '라디오발행문구']);
+  assert.equal(info.title, `${friendlyAnswer().episodeTitle} | SYNK 브리핑 AI 라디오`);
+  assert.deepEqual([info.intro, info.thumbSubtitle, info.friendlySource, info.friendlyCorners], [friendlyAnswer().intro, friendlyAnswer().thumbSubtitle, 'hf', friendlyAnswer().corners]);
+  assert.deepEqual([translated[0].title, translated[0].intro], [info.title, info.intro], '쉬운 제목 · 소개를 영어로 옮긴다');
+  assert.equal(info.en.title, 'Will AI homework help shrink skills?');
+  // 허깅페이스가 화면 글을 못 지으면 로컬 폴백으로 채우고 번역은 이어 간다
+  const ep2 = dir('fr4-info-fallback');
+  fs.writeFileSync(path.join(ep2, 'youtube_chapters.txt'), '00:00 브리핑\n10:00 토론\n');
+  C.writeJsonAtomic(path.join(ep2, 'brief.json'), C.readJson(path.join(ep, 'brief.json')));
+  assert.equal(await cli(['발행정보', ep2, '--자동번역'], { askImpl: async (q, opt) => (opt.메모 === '라디오쉬운화면글' ? { 답: '{}' } : askImpl(q, opt)) }), 0);
+  const info2 = C.readJson(path.join(ep2, '발행정보.json'));
+  assert.equal(info2.friendlySource, 'fallback');
+  assert.equal(info2.title, `${T.fallbackFriendlyDisplay({ corners: C.readJson(path.join(ep, 'brief.json')).corners }).episodeTitle} | SYNK 브리핑 AI 라디오`);
+  assert.equal(info2.friendlyCorners.length, 2);
+});
+
+// ── 2026-12-06 개편 교차 검수(GPT 6.2 Sol P1 7건 · Claude Fable 5.2 P1 · P2) 회귀 ─────────
+test('XR1: 맞춤 지시문은 200자 안건도 500자 안에 들고, 안건 끝 마침표가 겹치지 않으며, 핵심 지침을 그대로 싣는다', () => {
+  const motion = `${'가'.repeat(199)}.`;
+  for (const format of ['토론', '비평']) {
+    const p = B.buildFocusPrompt({ format, motion });
+    assert.ok(p.length <= B.FOCUS_PROMPT_MAX, `${format}: ${p.length}`);
+    assert.ok(p.includes(`${'가'.repeat(199)}. `) && !p.includes('..'), `${format}: 마침표 하나`);
+    assert.ok(p.includes(FOCUS_MUST));
+  }
+  assert.ok(B.buildFocusPrompt({ format: '토론', motion: `${'가'.repeat(200)}` }).length <= 500, '200자 안건');
+  assert.throws(() => B.buildFocusPrompt({ format: '토론', motion: '가'.repeat(230) }), (e) => e.code === 'FOCUS_PROMPT_TOO_LONG');
+});
+
+const neutralCard = (title, motion) => strongCard({ title, summary: '', whyUs: '', debate: { ...strongCard().debate, motion, fit: 'some', sideA: [], sideB: [] } });
+test('XR2: 토론 통과 3장 + 중립 2장이면 1 · 4부가 중립 카드를 가져가 2 · 3부와 예비 5부 몫 토론 카드 셋을 남긴다', () => {
+  const debates = ['구글 클로드 일자리 공부 통역', '오픈AI 학생 무료 구독 요금', '챗GPT 저작권 영상 콘텐츠'].map((t, i) => massCard(t, `토론 안건 ${i + 1}`));
+  const neutrals = [neutralCard('중립 소식 하나', '중립 안건 하나'), neutralCard('중립 소식 둘', '중립 안건 둘')];
+  const cards = [...debates, ...neutrals];
+  assert.ok(B.massAppealScore(debates[0]) > B.massAppealScore(neutrals[0]), '보호가 없으면 1부가 토론 카드를 가져갈 조건');
+  const corners = B.assignCorners(cards);
+  const by = Object.fromEntries(corners.map((c) => [c.role, c.card?.title]));
+  assert.ok(neutrals.some((n) => n.title === by.briefing), `1부는 중립: ${by.briefing}`);
+  assert.ok(neutrals.some((n) => n.title === by.reflection), `4부는 중립: ${by.reflection}`);
+  const reserve = B.selectReserveCorner(cards, { usedTitles: corners.map((c) => c.card?.title).filter(Boolean) });
+  assert.ok(reserve && debates.some((d) => d.title === reserve.card.title), '예비 5부 토론 카드가 남는다');
+  // 중립 카드가 없으면 예전처럼 대중 공감 최고 카드가 1부
+  assert.equal(B.assignCorners(debates).find((c) => c.role === 'briefing').card.title, debates[0].title);
+});
+
+test('XR3: 브리프 --예비는 이미 통과한 1~4부의 파일과 briefHash를 그대로 두고 5부만 더해, 정규화된 1~4부가 pending으로 돌아가지 않는다(--덮어쓰기면 새로 짠다)', () => {
+  const out = dir('xr3-reserve');
+  const base = [strongCard({ title: '첫 카드' }), strongCard({ title: '둘째 카드' }), strongCard({ title: '셋째 카드' }), strongCard({ title: '넷째 카드' })];
+  const first = B.writeEpisodeBrief(out, base, { collectedAt: '2026-12-05' });
+  assert.equal(first.held.length, 0);
+  const files = () => Object.fromEntries([1, 2, 3, 4].flatMap((i) => B.SOURCE_FILES.concat('focus_prompt.txt', 'corner.json').map((n) => {
+    const f = path.join(out, 'brief', `corner_0${i}`, n);
+    return [f, fs.readFileSync(f, 'utf8')];
+  })));
+  const before = files();
+  const state = N.createEpisodeState({ episodeId: 'xr3', corners: first.corners });
+  for (const c of state.corners) Object.assign(c, { state: 'normalized', briefHash: first.corners.find((b) => b.index === c.index).briefHash });
+  // 다음 수집에는 더 점수 높은 새 카드가 섞여 있어도(그대로 다시 배정하면 1~4부가 바뀐다) 1~4부는 지킨다
+  const newer = [strongCard({ title: '새로 들어온 구글 클로드 일자리 카드' }), strongCard({ title: '예비 후보 카드' }), ...base];
+  const again = B.writeEpisodeBrief(out, newer, { collectedAt: '2026-12-06', reserve: true });
+  assert.deepEqual(again.corners.filter((c) => !c.reserve).map((c) => c.briefHash), first.corners.map((c) => c.briefHash));
+  assert.deepEqual(again.corners.filter((c) => !c.reserve).map((c) => c.cardTitle), first.corners.map((c) => c.cardTitle));
+  assert.deepEqual(files(), before, '1~4부 파일은 한 글자도 바뀌지 않는다');
+  const r = again.corners.find((c) => c.index === 5);
+  assert.equal(r.gate.status, 'ok');
+  assert.ok(!base.some((b) => b.title === r.cardTitle), `5부는 1~4부에 없던 카드: ${r.cardTitle}`);
+  assert.ok(fs.existsSync(path.join(out, 'brief', 'corner_05', 'focus_prompt.txt')));
+  assert.deepEqual(C.readJson(path.join(out, 'brief.json')).corners.map((c) => c.index), [1, 2, 3, 4, 5]);
+  N.addReserveCorner(state, B.RESERVE_CORNER);
+  assert.deepEqual(N.applyBriefToState(state, again.corners, first), [], '정규화된 코너를 되돌리지 않는다');
+  assert.ok(state.corners.filter((c) => c.index <= 4).every((c) => c.state === 'normalized'));
+  // --덮어쓰기면 새 카드로 처음부터 다시 배정한다
+  const redo = B.writeEpisodeBrief(out, newer, { collectedAt: '2026-12-06', reserve: true, overwrite: true });
+  assert.ok(redo.corners.some((c) => c.cardTitle === '새로 들어온 구글 클로드 일자리 카드' && !c.reserve));
+});
+
+test('XR4: 쉬운 화면 글 폴백은 GPT-5 · 괄호 속 적용 조건을 지우지 않고, 스펙 조각 요점은 빼며, 모자라면 상투문 대신 비운다', () => {
+  assert.equal(T.plainFriendly('GPT-5 학생 무료 (학생만, 6월까지)'), 'GPT-5 학생 무료 (학생만, 6월까지)');
+  for (const w of ['20B 모델', '2nm 공정', '5G 망', '3D 프린팅']) assert.equal(T.plainFriendly(w), w);
+  const fb = T.fallbackFriendlyDisplay({ corners: [
+    { index: 1, title: '브리핑', cardTitle: 'GPT-5 학생 무료 공개', motion: 'GPT-5를 학생에게 무료로 열어야 한다(학생만, 6월까지)',
+      keyFacts: [{ text: 'MedAgentBench 점수가 올랐다.' }, { text: 'A3B 구조로 TPS가 늘었다.' }, { text: 'KV 캐시를 줄였다.' }, { text: 'n-gram 겹침과 F1을 쟀다.' }, { text: '학생은 6월까지 무료로 쓴다.' }] },
+    { index: 2, title: '토론', cardTitle: '교육 정책', motion: '학교는 AI 숙제 규칙을 정해야 한다',
+      keyFacts: [{ text: '교육부가 지침을 냈다.' }, { text: '학생 절반이 AI로 숙제한다.' }] },
+  ] });
+  assert.match(fb.corners[0].headline, /GPT-5/);
+  assert.match(fb.corners[0].headline, /\(학생만, 6월까지\)/);
+  assert.deepEqual(fb.corners[0].keyPoints, [], '스펙 없는 원문 요점이 하나뿐이면 비운다');
+  assert.deepEqual(fb.corners[1].keyPoints, ['교육부가 지침을 냈다', '학생 절반이 AI로 숙제한다']);
+  const all = JSON.stringify(fb);
+  for (const generic of ['찬성 쪽은 어떤 기회를 보나', '반대 쪽은 무엇을 걱정하나', '이번 주 어떤 발표가 있었는지 쉽게 정리']) assert.ok(!all.includes(generic), generic);
+  for (const c of fb.corners) assert.ok(c.summary.length <= 70, c.summary);
+});
+
+test('XR5: 허깅페이스 화면 글은 숫자를 코너마다 그 코너 원문으로, 제목 · 부제는 1부 원문으로 재고, 스펙 약어 · 70자 넘는 요약을 받지 않는다', async () => {
+  const corners = [
+    { index: 1, title: '브리핑', cardTitle: '클로드 이용자 2천 명 웰빙 연구', motion: 'AI 공부 습관을 가르쳐야 한다', keyFacts: [{ text: '이용자 2천 명을 조사했다.' }], sideA: [], sideB: [] },
+    { index: 2, title: '토론', cardTitle: '구글 70개 언어 통역', motion: '실시간 통역을 공공 교육에 써야 한다', keyFacts: [{ text: '70개 언어를 지원한다.' }], sideA: [], sideB: [] },
+  ];
+  const answer = (over = {}) => ({
+    episodeTitle: 'AI로 공부하면 실력이 늘까?', thumbSubtitle: '이용자 2천 명이 알려 준 것', intro: 'SYNK 브리핑입니다.\n- AI로 공부해도 될까?\n- 70개 언어 통역을 학교에 쓸까?',
+    corners: [
+      { index: 1, headline: 'AI로 공부하면 실력이 줄까?', summary: '이용자 2천 명 조사로 공부 습관을 짚어 봅니다.', keyPoints: ['이용자 2천 명 조사', '실력이 줄 수 있다는 걱정', '과제 도구로만 쓰자는 제안'] },
+      { index: 2, headline: '70개 언어 통역, 학교에 쓸까?', summary: '말하는 즉시 통역해 주는 AI를 교실에 들일지 따져 봅니다.', keyPoints: ['70개 언어를 바로 통역', '수업 장벽이 낮아져요', '틀린 통역이 걱정돼요'] },
+    ],
+    ...over,
+  });
+  let asked = null;
+  const ok = await T.generateFriendlyDisplayWithHf({ corners, askImpl: async (q, opt) => { asked = opt; return { 답: JSON.stringify(answer()) }; } });
+  assert.equal(ok.source, 'hf');
+  assert.doesNotMatch(asked.시스템, /four key questions/);
+  assert.match(asked.시스템, /each corner's core question without adding new numbers/);
+  const rejects = (over, why) => assert.rejects(T.generateFriendlyDisplayWithHf({ corners, maxRetries: 0, askImpl: async () => ({ 답: JSON.stringify(answer(over)) }) }), (e) => e.badAnswer === true, why);
+  const c = answer().corners;
+  await rejects({ corners: [c[0], { ...c[1], summary: '이용자 2천 명이 쓰는 통역 AI를 교실에 들일지 따져 봅니다.' }] }, '2부에 1부 숫자');
+  await rejects({ corners: [{ ...c[0], keyPoints: ['70개 언어로 공부', c[0].keyPoints[1], c[0].keyPoints[2]] }, c[1]] }, '1부 요점에 2부 숫자');
+  await rejects({ episodeTitle: '70개 언어 통역, 학교에 쓸까?' }, '제목은 1부 원문 숫자만');
+  await rejects({ thumbSubtitle: '70개 언어 통역 이야기' }, '부제는 1부 원문 숫자만');
+  await rejects({ thumbSubtitle: 'M4 칩 이야기' }, '부제 스펙');
+  await rejects({ corners: [{ ...c[0], headline: 'A3B 구조, 쉽게 말하면?' }, c[1]] }, '헤드라인 스펙');
+  await rejects({ corners: [{ ...c[0], summary: '35B 모델로 공부 습관을 짚어 봅니다.' }, c[1]] }, '요약 스펙');
+  await rejects({ corners: [{ ...c[0], summary: '가'.repeat(71) }, c[1]] }, '요약 70자');
+});
+
+test('XR6: 쉬운 화면 글 입력은 합본에 든 코너만 쓰고, 합본 전에는 예비 5부를 뺀다', async () => {
+  const ep = dir('xr6-friendly');
+  fs.writeFileSync(path.join(ep, 'youtube_chapters.txt'), '00:00 브리핑\n10:00 토론\n');
+  C.writeJsonAtomic(path.join(ep, 'brief.json'), { corners: [
+    ...friendlyCorners().map(({ index, title, cardTitle, motion }) => ({ index, title, cardTitle, motion })),
+    { index: 5, title: '보강 토론·브리핑', cardTitle: '쓰지 않은 예비 카드', motion: '예비 안건', reserve: true },
+  ] });
+  const seen = [];
+  const askImpl = async (q, opt) => {
+    if (opt.메모 === '라디오쉬운화면글') { seen.push(JSON.parse(q).corners.map((x) => x.index)); return { 답: JSON.stringify(friendlyAnswer()) }; }
+    return { 답: JSON.stringify({ title: 'T', intro: 'I', chapters: '00:00 Briefing\n10:00 Debate' }) };
+  };
+  assert.equal(await cli(['발행정보', ep, '--자동번역'], { askImpl }), 0);
+  assert.deepEqual(seen[0], [1, 2]);
+  assert.ok(!C.readJson(path.join(ep, '발행정보.json')).intro.includes('예비'));
+  // 합본에 5부가 실제로 들어갔으면 넣는다
+  C.writeJsonAtomic(path.join(ep, 'chapters.json'), { corners: [{ index: 1 }, { index: 2 }, { index: 5 }] });
+  fs.rmSync(path.join(ep, '발행정보.json'));
+  await cli(['발행정보', ep, '--자동번역'], { askImpl });
+  assert.deepEqual(seen[1], [1, 2, 5]);
+});
+
+test('XR7: 용어 사전은 MIT 교수 · 칩거 · 정렬된 목록 · lean 운영을 잡지 않고, API를 과금 방식으로 단정하지 않는다', () => {
+  const terms = (text) => B.detectJargon(strongCard({ title: text, summary: '', whyUs: '', facts: [], debate: { ...strongCard().debate, motion: text, keyFacts: [], policy: [], sideA: [], sideB: [] } })).map((t) => t.term);
+  assert.ok(!terms('MIT 교수 연구팀이 발표했다').includes('MIT 라이선스'));
+  assert.ok(terms('MIT 라이선스로 공개했다').includes('MIT 라이선스'));
+  assert.ok(terms('라이선스는 MIT다').includes('MIT 라이선스'));
+  assert.ok(!terms('아파치 헬기 이야기').includes('Apache 라이선스'));
+  assert.ok(terms('Apache 2.0으로 풀었다').includes('Apache 라이선스'));
+  assert.ok(!terms('칩거하던 연구자').includes('AI 반도체'));
+  assert.ok(terms('국산 칩, 가중치 공개').includes('AI 반도체'));
+  assert.ok(!terms('정렬된 목록을 보여 준다').includes('정렬(얼라인먼트)'));
+  assert.ok(terms('AI 정렬 연구').includes('정렬(얼라인먼트)'));
+  assert.ok(!terms('lean 운영 방식').includes('Lean 증명'));
+  assert.ok(terms('Lean 4로 증명했다').includes('Lean 증명'));
+  const api = B.AI_JARGON_GLOSSARY.find((g) => g.term === 'API');
+  assert.equal(api.plain, '프로그램끼리 기능을 주고받는 연결 통로(직접 무겁게 설치하지 않고 필요한 기능만 연결해 쓰는 방식)');
+  assert.doesNotMatch(api.plain, /돈|요금|과금/);
+});
+
+test('XR8: 16:9 OLED mainOledMeta는 쉬운 제목 · 요약을 올리고 요점이 있으면 원문 입장 표를 비우며, 쇼츠 폴백은 짧은 감탄 질문을 제목으로 삼지 않는다', () => {
+  const base = {
+    1: { title: '금주의 AI·오픈소스 브리핑', subtitle: '원문 안건', keyPoints: ['쉬운 요점 1', '쉬운 요점 2'], sideALabel: '원문 A', sideBLabel: '원문 B' },
+    2: { title: '산업 충격 빅매치 토론', subtitle: '원문 안건 2', keyPoints: [], sideALabel: '원문 A2', sideBLabel: '원문 B2' },
+  };
+  assert.equal(I.mainOledMeta(base, []), base, 'friendlyCorners가 없는 옛 회차는 그대로');
+  const out = I.mainOledMeta(base, [
+    { index: 1, headline: 'AI를 쓰면 내 능력이 떨어질까?', summary: '클로드 이용자 2천 명을 추적한 연구입니다.' },
+    { index: 2, headline: '유럽에서 시작된 AI 새로운 규칙', summary: '생성물 표시 규칙을 따져 봅니다.' },
+  ]);
+  assert.equal(out[1].title, 'AI를 쓰면 내 능력이 떨어질까?');
+  assert.equal(out[1].subtitle, '클로드 이용자 2천 명을 추적한 연구입니다.');
+  assert.equal('sideALabel' in out[1], false);
+  assert.equal('sideBLabel' in out[1], false);
+  assert.deepEqual(out[1].keyPoints, ['쉬운 요점 1', '쉬운 요점 2']);
+  assert.equal(out[2].sideALabel, '원문 A2', '쉬운 요점이 비어 있으면 입장 표를 보존한다');
+  assert.equal(out[2].sideBLabel, '원문 B2');
+  const shortFb = T.fallbackShortMeta({
+    highlight: { id: 'hl_1', text: '오, 웰빙 연구요? AI를 쓰면 진짜 우리 능력이 떨어질까요?', corner: 1 },
+    cornerMeta: { 1: { title: '브리핑', subtitle: '교육 과정은 AI를 과제 도구로만 가르쳐야 한다' } },
+  });
+  assert.ok(!shortFb.title.startsWith('오, 웰빙 연구요?'), `짧은 추임새 금지: ${shortFb.title}`);
+  assert.match(shortFb.title, /AI를 쓰면 진짜 우리 능력이 떨어질까요\? #Shorts/);
+  assert.ok(T.SHORT_SUMMARY_EN_MAX >= 220);
 });

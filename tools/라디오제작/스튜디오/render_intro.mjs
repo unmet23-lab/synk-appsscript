@@ -4,7 +4,8 @@
 //        [--chapter "오늘의 브리핑"] [--audio-out <ident.wav>] [--stills 36:a.png,105:b.png] [--studio-dir <dir>]
 //        [--narration <문구> | --no-narration | --narration-required] [--narration-wav <경로>] [--kicker <문구>] [--tag-main <문구>] [--tag-sub <문구>]
 // 만드는 것: 1920×1080 30fps 216프레임 H.264(yuv420p) + 48kHz 스테레오 AAC MP4, 그리고 인트로 소리 WAV.
-// 인트로 소리는 사운드 아이덴트 위에 심야 라디오 앵커 나레이션(일레븐랩스 v4, intro_narration.mjs)을 0.35~0.40초부터 얹은 것이다.
+// 인트로 소리는 사운드 아이덴트 위에 심야 라디오 앵커 나레이션(일레븐랩스 v4, intro_narration.mjs)을 얹은 것이다.
+// 기본 나레이션은 브랜드 한 줄(「AI 시대 트렌드 분석, 싱크 브리핑.」)만이고 0.75초에 시작해 2.05초 로고 리빌에 「싱크 브리핑」이 닿는다.
 // 키가 없으면(narration='auto') 예전처럼 아이덴트만 쓴다.
 // 끝 14프레임(202~215)은 dolly_wide_to_lock.mp4의 첫 14프레임(없으면 studio_wide_dark.jpg)으로 완전히 넘어가므로,
 // 돌리를 6.75초(introOffsetSec)에 0.45초 크로스디졸브로 이어 붙여도 이중 잔상이 생기지 않는다.

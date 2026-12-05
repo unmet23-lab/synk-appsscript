@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SYNK 브리핑 롱폼 AI 토론 라디오 — PC 오케스트레이션 CLI(설계 정본: docs/마케팅/synkbrief_AI토론라디오_설계.md v4).
-//   node tools/라디오제작/index.mjs 브리프 <수집 내보내기.json|.md …> --회차 <폴더> [--수집일 YYYY-MM-DD] [--예비]
+//   node tools/라디오제작/index.mjs 브리프 <수집 내보내기.json|.md …> --회차 <폴더> [--수집일 YYYY-MM-DD] [--예비 [--덮어쓰기]]
 //   node tools/라디오제작/index.mjs 노트북 <회차> [--재시도초기화]  ego Notebook 코너 생성 · 받기 · 정규화(재개 가능)
 //   node tools/라디오제작/index.mjs 합본 <회차> [--예비추가]       episode_full.wav/.m4a · chapters.json · 35~60분 판정
 //   node tools/라디오제작/index.mjs 자막 <회차> [--번역파일 en.json] [--영어자동|--영어자동끄기] [--허깅페이스안씀] Scribe v2 · 화자 정렬 · fact_mismatch · srt · 챕터 · 하이라이트
@@ -23,7 +23,7 @@ import { createEpisodeState, loadEpisodeState, saveEpisodeState, addReserveCorne
 import { normalizeCorner, assembleEpisode, DURATION_LIMITS } from './lib/합본.mjs';
 import { runSubtitles, readElevenKey, chaptersDurationSec, translateCues, toSrt, hasManualEnglish, writeEnglishSubtitles } from './lib/자막.mjs';
 import { createHfSpaceFallback, isHfDisabled, isPrivatePath, translateBatchWithHf, maskSecrets } from './lib/허깅페이스연동.mjs';
-import { translateCuesWithHf, translatePublishInfoWithHf, sameChapterTimes, clipTitle, isUsableEnglish, TRANSLATE_MODELS, generateShortsMetaWithHf, fallbackShortMeta } from './lib/번역.mjs';
+import { translateCuesWithHf, translatePublishInfoWithHf, sameChapterTimes, clipTitle, isUsableEnglish, TRANSLATE_MODELS, generateShortsMetaWithHf, fallbackShortMeta, generateFriendlyDisplayWithHf, fallbackFriendlyDisplay, FRIENDLY_TITLE_TAIL, FRIENDLY_POINT_MAX } from './lib/번역.mjs';
 import { renderEpisode, ENCODERS } from './lib/렌더.mjs';
 import { initAssetsManifest, fetchAssets, normalizeBroll, buildCueSheet } from './lib/자료큐시트.mjs';
 import { buildRenderManifest16x9, buildShortsManifest, validateRenderManifest, buildPublishBundle, buildShortPublishBundle, sliceSrt, composeDescription, EN_REVIEW_HINT, shiftSrt, shiftChapterDescription } from './lib/발행패키지.mjs';
@@ -94,7 +94,7 @@ export const commands = {
     const stateFile = path.join(dir, 'episode_state.json');
     const { brief, reset } = await withEpisodeLock(dir, `brief-${process.pid}`, async () => {
       const previous = readJson(path.join(dir, 'brief.json'), null);
-      const made = writeEpisodeBrief(dir, cards, { collectedAt: o['--수집일'] || null, reserve: !!o['--예비'] });
+      const made = writeEpisodeBrief(dir, cards, { collectedAt: o['--수집일'] || null, reserve: !!o['--예비'], overwrite: !!o['--덮어쓰기'] });
       if (!fs.existsSync(stateFile)) {
         saveEpisodeState(stateFile, createEpisodeState({ episodeId: path.basename(dir), corners: made.corners.filter((c) => !c.reserve) }));
         return { brief: made, reset: [] };
@@ -235,14 +235,21 @@ export const commands = {
     const first = topics[0] || corners[0]?.title;
     if (!old && !first && !o['--제목']) throw new Error('brief.json에서 제목으로 쓸 안건을 찾지 못했습니다 — 브리프를 먼저 쓰거나 --제목을 주세요.');
     // 이미 있는 한국어 문구는 그대로 두고 빠진 영어만 채운다.
-    const title = old ? old.title : clipTitle(o['--제목'] || `${first} | SYNK 브리핑 AI 토론 라디오`);
-    const intro = old ? old.intro ?? '' : o['--소개'] ?? ['SYNK 브리핑 AI 토론 라디오입니다.', ...(topics.length ? ['', '이번 회차에서 다루는 안건', ...topics.map((t) => `- ${t}`)] : [])].join('\n');
-    let info = old || { title, intro, chapters };
+    let title = old ? old.title : clipTitle(o['--제목'] || `${first} | SYNK 브리핑 AI 토론 라디오`);
+    let intro = old ? old.intro ?? '' : o['--소개'] ?? ['SYNK 브리핑 AI 토론 라디오입니다.', ...(topics.length ? ['', '이번 회차에서 다루는 안건', ...topics.map((t) => `- ${t}`)] : [])].join('\n');
+    // 새로 만들 때(--자동번역, 사람이 --제목 · --소개를 주지 않았을 때)는 대중용 쉬운 제목 · 부제 · 소개 · 코너 화면 글부터 짓는다(2026-12-06).
+    let friendly = null;
+    if (autoTranslate && !old && !o['--제목'] && o['--소개'] === undefined) {
+      friendly = await buildFriendlyDisplay(dir, corners, { model, askImpl, log });
+      if (friendly) { title = clipTitle(`${friendly.episodeTitle}${FRIENDLY_TITLE_TAIL}`); intro = friendly.intro; }
+    }
+    const friendlyFields = friendly ? { thumbSubtitle: friendly.thumbSubtitle, friendlyCorners: friendly.corners, friendlySource: friendly.source } : {};
+    let info = old || { title, intro, chapters, ...friendlyFields };
     if (autoTranslate) {
       const glossary = readJson(path.join(dir, 'glossary.json'), {});
       const r = await translatePublishInfoWithHf({ title, intro, chaptersText: old && sameChapterTimes(old.chapters, chapters) ? old.chapters : chapters, glossary, model, askImpl }).catch((e) => { throw Object.assign(e, { message: maskSecrets(e.message) }); });
       const filled = Object.entries(old?.en ?? {}).filter(([, v]) => !blank(v));
-      info = old ? { ...old, en: { ...r.en, ...Object.fromEntries(filled) } } : { title: r.title, intro: r.intro, chapters: r.chapters, en: r.en };
+      info = old ? { ...old, en: { ...r.en, ...Object.fromEntries(filled) } } : { title: r.title, intro: r.intro, chapters: r.chapters, en: r.en, ...friendlyFields };
       log(`발행 문구 영어 번역 · $${r.costUsd.toFixed(4)}`);
     }
     if (needsShortsInfo(dir, info)) info = { ...info, shorts: keepMatchingShorts(info.shorts, await buildShortsInfo(dir, { autoTranslate, model, askImpl, log })) };
@@ -369,6 +376,32 @@ function highlightsWithCorner(dir) {
     return { ...h, corner, motion: b.motion || b.cardTitle || '', title: ch.title || b.title || '' };
   });
 }
+/** 쉬운 화면 글에 넘길 코너 정보(brief.json 코너 + corner.json 카드 원문). */
+function friendlyCornerInputs(dir, corners) {
+  // 합본(chapters.json)에 실제로 들어간 코너만. 합본 전이면 예비 5부를 뺀다(쓰지 않은 예비가 소개에 섞이지 않게).
+  const chapters = readJson(path.join(dir, 'chapters.json'), null);
+  const aired = Array.isArray(chapters?.corners) && chapters.corners.length ? new Set(chapters.corners.map((c) => Number(c.index))) : null;
+  return (corners || []).filter((c) => c && (c.motion || c.cardTitle) && (aired ? aired.has(Number(c.index)) : !c.reserve)).map((c) => {
+    const card = readJson(path.join(dir, 'brief', `corner_${String(c.index).padStart(2, '0')}`, 'corner.json'), null)?.card || null;
+    const official = officialKeyFacts(card);
+    return { index: c.index, title: c.title || '', cardTitle: c.cardTitle || card?.title || '', motion: c.motion || card?.debate?.motion || '', summary: card?.summary || '',
+      keyFacts: official.length ? official : (card?.debate?.keyFacts || []), sideA: card?.debate?.sideA || [], sideB: card?.debate?.sideB || [] };
+  });
+}
+/** 대중용 쉬운 제목 · 썸네일 부제 · 소개 · 코너 화면 글. 허깅페이스가 안 되면 결정적 로컬 문구로 잇는다. 코너가 없으면 null. */
+async function buildFriendlyDisplay(dir, corners, { model = '빠름', askImpl, log = () => {} } = {}) {
+  const inputs = friendlyCornerInputs(dir, corners);
+  if (!inputs.length) return null;
+  try {
+    const glossary = readJson(path.join(dir, 'glossary.json'), {});
+    const r = await generateFriendlyDisplayWithHf({ corners: inputs, glossary, model, askImpl });
+    log(`쉬운 제목 · 화면 글 · $${r.costUsd.toFixed(4)}`);
+    return r;
+  } catch (error) {
+    log(`⚠ 쉬운 제목 · 화면 글을 허깅페이스로 짓지 못해 기본 문구로 채웁니다: ${maskSecrets(error.message)}`);
+    return fallbackFriendlyDisplay({ corners: inputs });
+  }
+}
 /** 발행정보.json의 shorts 칸: --자동번역이면 허깅페이스로 짓고, 실패하거나 아니면 로컬 문구로 채운다. */
 async function buildShortsInfo(dir, { autoTranslate = false, model = '빠름', askImpl, log = () => {} } = {}) {
   const highlights = highlightsWithCorner(dir);
@@ -489,6 +522,7 @@ export function readCornerMeta(dir, corners, { keyPointMax = KEY_POINT_MAX, skip
   const line = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
   const pubInfo = readJson(path.join(dir, '발행정보.json'), null);
   const pubIntro = line(pubInfo?.intro);
+  const friendlyOf = (index) => (Array.isArray(pubInfo?.friendlyCorners) ? pubInfo.friendlyCorners : []).find((f) => Number(f?.index) === Number(index)) || null;
   const pubChapters = String(pubInfo?.chapters || '').split(/\r?\n/).map((l) => line(l.replace(/^\d{1,2}:\d{2}(?::\d{2})?\s+/, ''))).filter(Boolean);
   return Object.fromEntries(corners.map((c) => {
     const b = readJson(path.join(dir, 'brief', `corner_${String(c.index).padStart(2, '0')}`, 'corner.json'), null);
@@ -496,30 +530,47 @@ export function readCornerMeta(dir, corners, { keyPointMax = KEY_POINT_MAX, skip
     const card = b?.card || null;
     const official = officialKeyFacts(card);
     const facts = (official.length ? official : (card?.debate?.keyFacts || []).filter((k) => k?.url)).filter((k) => line(k?.text));
-    const keyPoints = facts.length
+    // 발행정보.json의 쉬운 화면 글(friendlyCorners)이 있으면 OLED 헤드라인 · 요점에 먼저 쓴다(옛 회차는 그대로).
+    const friendly = friendlyOf(c.index);
+    const friendlyPoints = (Array.isArray(friendly?.keyPoints) ? friendly.keyPoints : []).map((t) => tidyKeyPoint(t, Math.max(keyPointMax, FRIENDLY_POINT_MAX))).filter(Boolean);
+    const keyPoints = friendlyPoints.length ? friendlyPoints.slice(0, 3) : facts.length
       ? facts.slice(0, 3).map((k) => tidyKeyPoint(k.text, keyPointMax)).filter(Boolean)
       : (!b && corners.length === 1 && pubChapters.length >= 2 ? pubChapters.slice(0, 3).map((t) => tidyKeyPoint(t, keyPointMax)) : []);
     const organizer = line(card?.organizer);
     const sourceName = skipSelfOrganizer
       ? (SELF_ORGANIZER.test(organizer) ? '' : organizer) || line((card?.mediaRefs || []).find((m) => line(m?.sourceName))?.sourceName) || hostName(facts[0]?.url) || hostName(card?.officialUrl)
       : organizer || line((card?.mediaRefs || []).find((m) => line(m?.sourceName))?.sourceName) || hostName(facts[0]?.url);
-    const subtitle = line(b?.motion || b?.cardTitle) || (!b && corners.length === 1 ? tidyKeyPoint(pubIntro, 44) : '');
+    const subtitle = line(friendly?.headline) || line(b?.motion || b?.cardTitle) || (!b && corners.length === 1 ? tidyKeyPoint(pubIntro, 44) : '');
     return [c.index, { title: c.title, subtitle, sideALabel: side(card?.debate?.sideA), sideBLabel: side(card?.debate?.sideB),
       ...(keyPoints.length ? { keyPoints } : {}), ...(sourceName ? { sourceNote: `출처: ${sourceName}` } : {}) }];
   }));
 }
 const SHORT_POINT_MAX = 56;
 const HANGUL_RE = /[가-힣]/;
+/** 16:9 본편 OLED: 발행정보.json에 쉬운 화면 글(friendlyCorners)이 있으면 큰 제목에 쉬운 질문을 올리고, 크롤링 원문 입장 대신 쉬운 요점 3줄을 띄운다(옛 회차는 그대로). */
+export function mainOledMeta(cornerMeta, friendlyCorners = []) {
+  if (!Array.isArray(friendlyCorners) || !friendlyCorners.length) return cornerMeta;
+  return Object.fromEntries(Object.entries(cornerMeta || {}).map(([k, v]) => {
+    const f = friendlyCorners.find((x) => String(x?.index) === String(k));
+    if (!f) return [k, v];
+    const headline = String(f.headline ?? '').replace(/\s+/g, ' ').trim();
+    const summary = String(f.summary ?? '').replace(/\s+/g, ' ').trim();
+    const hasPoints = Array.isArray(v?.keyPoints) && v.keyPoints.length > 0;
+    const { sideALabel, sideBLabel, ...rest } = v || {};
+    return [k, { ...rest, ...(headline ? { title: headline } : {}), ...(summary ? { subtitle: summary } : {}), ...(hasPoints ? {} : { sideALabel, sideBLabel }) }];
+  }));
+}
 /**
  * 9:16 쇼츠 OLED에 띄울 요점 한 문장. 발행정보.json의 이 쇼츠 summaryKo(구간이 맞는 것)가 있으면 그 한 문장,
- * 없으면 코너 요점 중 말줄임 없이 끝나는 56자 이내 한국어 문장을 먼저, 그것도 없으면 첫 요점을 쓴다.
+ * 없으면 쉬운 화면 글(friendlyCorners)의 그 코너 요약, 없으면 코너 요점 중 말줄임 없이 끝나는 56자 이내 한국어 문장을 먼저, 그것도 없으면 첫 요점을 쓴다.
  */
-export function shortsOledMeta(cornerMeta, shortInfo) {
+export function shortsOledMeta(cornerMeta, shortInfo, friendlyCorners = []) {
   const summary = String(shortInfo?.summaryKo ?? '').replace(/\s+/g, ' ').trim();
+  const friendlySummary = (k) => String((Array.isArray(friendlyCorners) ? friendlyCorners : []).find((f) => String(f?.index) === String(k))?.summary ?? '').replace(/\s+/g, ' ').trim();
   return Object.fromEntries(Object.entries(cornerMeta || {}).map(([k, v]) => {
     const points = (Array.isArray(v?.keyPoints) ? v.keyPoints : []).map((x) => String(x ?? '').trim()).filter(Boolean);
     const clean = points.find((x) => HANGUL_RE.test(x) && !/…$/.test(x) && x.length <= SHORT_POINT_MAX) || points[0];
-    const pick = summary || clean;
+    const pick = summary || friendlySummary(k) || clean;
     const { keyPoints: _drop, ...rest } = v || {};
     return [k, { ...rest, ...(pick ? { keyPoints: [pick] } : {}) }];
   }));
@@ -561,7 +612,9 @@ function buildManifests(dir, o = {}, { log, studioAssetsImpl = resolveStudioAsse
   const segs = readJson(path.join(dir, 'speaker_segments.json'), []);
   const cueFile = path.join(dir, 'cue_sheet.json');
   const sheet = readJson(cueFile, { cues: [] });
-  const cornerMeta = readCornerMeta(dir, chapters.corners);
+  const pubInfoMain = readJson(path.join(dir, '발행정보.json'), null);
+  const hasFriendly = Array.isArray(pubInfoMain?.friendlyCorners) && pubInfoMain.friendlyCorners.length > 0;
+  const cornerMeta = mainOledMeta(readCornerMeta(dir, chapters.corners, { skipSelfOrganizer: hasFriendly }), pubInfoMain?.friendlyCorners);
   const classic = !!o['--클래식'] || process.env.SYNK_RADIO_CLASSIC === '1';
   const studioAssets = classic ? null : studioAssetsImpl();
   const studio = classic ? null : buildStudioConfig(studioAssets);
@@ -580,12 +633,12 @@ function buildManifests(dir, o = {}, { log, studioAssetsImpl = resolveStudioAsse
   const shorts = [];
   // 9:16 OLED는 요점을 두 줄로 넉넉히 띄우고 원문 출처를 보인다(16:9 본편 cornerMeta는 그대로).
   const shortsCornerMeta = readCornerMeta(dir, chapters.corners, { keyPointMax: 72, skipSelfOrganizer: true });
-  let pubShorts = [];
-  try { pubShorts = readJson(path.join(dir, '발행정보.json'), {})?.shorts || []; } catch { pubShorts = []; }
+  let pubShorts = [], pubFriendly = [];
+  try { const pub = readJson(path.join(dir, '발행정보.json'), {}); pubShorts = pub?.shorts || []; pubFriendly = pub?.friendlyCorners || []; } catch { pubShorts = []; pubFriendly = []; }
   for (const h of readJson(path.join(dir, 'highlights.json'), [])) {
     let s;
     try { s = buildShortsManifest({ episodeDir: dir, highlight: h, sentences: readJson(path.join(dir, 'sentences.json')), cuesKo: readJson(path.join(dir, 'cues_ko.json')), speakerSegments: segs,
-      assets: shortAssets, chapters, cornerMeta: shortsOledMeta(shortsCornerMeta, matchShortInfo(pubShorts, h)), studio: studio9x16 });
+      assets: shortAssets, chapters, cornerMeta: shortsOledMeta(shortsCornerMeta, matchShortInfo(pubShorts, h), pubFriendly), studio: studio9x16 });
     } catch (error) {
       if (error.code !== 'SHORT_DURATION') throw error;
       log(`⚠ ${h.id} 쇼츠를 건너뜁니다: ${error.message}`);

@@ -231,11 +231,14 @@ async function defaultSendTelegram(text, { runNode }) {
 }
 
 /** 썸네일 글: 제목은 발행정보.json, 부제는 첫 코너의 소식 제목(없으면 브랜드 문구). */
-function thumbTextOf(episodeDir) {
+/** 썸네일 제목 · 부제. 발행정보.json에 대중용 쉬운 부제(thumbSubtitle)가 있으면 먼저 쓰고, 없으면 첫 코너 카드 제목(옛 회차 그대로). */
+export function thumbTextOf(episodeDir) {
   const info = readJson(path.join(episodeDir, '발행정보.json'), {});
   const corners = readJson(path.join(episodeDir, 'brief.json'), { corners: [] }).corners || [];
   const first = corners.find((c) => !c.reserve) || corners[0] || {};
   const title = String(info.title || first.motion || first.title || 'SYNK 브리핑').trim();
+  const friendly = String(info.thumbSubtitle || '').replace(/\s+/g, ' ').trim();
+  if (friendly) return { title, subtitle: friendly };
   const candidate = String(first.cardTitle || '').replace(/\s+/g, ' ').trim();
   const subtitle = candidate && !title.includes(candidate) ? candidate : '복잡한 쟁점을 두 시선으로 선명하게';
   return { title, subtitle };

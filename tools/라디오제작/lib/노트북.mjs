@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { REPO_ROOT, readJson, writeJsonAtomic, sha256File, readWavInfo, withFileLock, renameWithRetry } from './공용.mjs';
-import { DEFAULT_CORNERS, RESERVE_CORNER, SOURCE_FILES, FOCUS_PROMPT_MAX } from './브리프.mjs';
+import { DEFAULT_CORNERS, RESERVE_CORNER, SOURCE_FILES, GUIDE_SOURCE_FILE, FOCUS_PROMPT_MAX } from './브리프.mjs';
 
 export const CORNER_STATES = ['pending', 'submitted', 'ready', 'downloaded', 'normalized', 'failed'];
 export const MAX_CORNERS = 5;
@@ -287,7 +287,7 @@ for (let i = 0; loaded < 3; i += 1) {
     const text = panel.textContent || '';
     return !spinning && names.every((n) => text.includes(n));
   }, names);
-  loaded = ok ? loaded + 1 : 0; // 잠깐 멈춘 것을 끝으로 보지 않게 세 번 이어서 본다
+  loaded = ok ? loaded + 1 : 0; // 잠깐 멈춘 것을 끝으로 보지 않게 세 번 이어서 본다(names.every라 00 안내까지 소스 전부가 패널에 떠야 센다)
 }
 // 3) 오디오 맞춤설정
 const modal = { scope: DIALOG, dialog: true };
@@ -564,15 +564,21 @@ export async function runEpisodeCorners(options) {
 }
 export const runEpisodeNotebooks = runEpisodeCorners;
 
-/** 제출 직전 검사: 보류 코너가 아니고 4종 소스와 500자 이하 지시문이 지금 디스크에 있어야 한다. 방금 읽은 값을 그대로 제출한다. */
+/** 제출 직전 검사: 보류 코너가 아니고 사실 소스 4종(+ 있으면 00 진행 안내)과 500자 이하 지시문이 지금 디스크에 있어야 한다. 방금 읽은 값을 그대로 제출한다. */
 export function readSubmission(corner, briefDir) {
   if (corner.held) throw new Error('보류(held)된 코너입니다 — 브리프 카드를 보강한 뒤 다시 하세요.');
-  const sources = SOURCE_FILES.map((f) => path.join(briefDir, f));
-  const missing = sources.filter((f) => !fs.existsSync(f) || !fs.readFileSync(f, 'utf8').trim());
-  if (missing.length) throw new Error(`소스 파일이 없거나 비었습니다: ${missing.map((f) => path.basename(f)).join(', ')}`);
+  // 00 진행 안내는 2026-12-06에 더했다. 그 전에 쓴 브리프 폴더(안내 없음)는 사실 소스 4종만 올린다.
+  // 다만 지시문이 00 안내를 가리키면 안내 파일이 꼭 있어야 한다(없는 소스를 따르라는 지시로 만들지 않게).
+  const present = (f) => fs.existsSync(f) && !!fs.readFileSync(f, 'utf8').trim();
   const promptFile = path.join(briefDir, 'focus_prompt.txt');
   const prompt = fs.existsSync(promptFile) ? fs.readFileSync(promptFile, 'utf8') : '';
   if (!prompt.trim()) throw new Error('focus_prompt.txt가 없거나 비었습니다.');
+  const guideFile = path.join(briefDir, GUIDE_SOURCE_FILE);
+  const needsGuide = prompt.includes(GUIDE_SOURCE_FILE.replace(/\.txt$/, ''));
+  if (needsGuide && !present(guideFile)) throw new Error(`focus_prompt.txt가 ${GUIDE_SOURCE_FILE}를 따르라고 하는데 그 파일이 없거나 비었습니다 — 브리프를 다시 쓰세요.`);
+  const sources = SOURCE_FILES.map((f) => path.join(briefDir, f)).filter((f) => path.basename(f) !== GUIDE_SOURCE_FILE || needsGuide || present(f));
+  const missing = sources.filter((f) => !present(f));
+  if (missing.length) throw new Error(`소스 파일이 없거나 비었습니다: ${missing.map((f) => path.basename(f)).join(', ')}`);
   if (prompt.length > FOCUS_PROMPT_MAX) throw new Error(`focus_prompt.txt가 ${prompt.length}자로 ${FOCUS_PROMPT_MAX}자(UTF-16)를 넘습니다.`);
   return { sources, prompt };
 }
