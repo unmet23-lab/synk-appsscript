@@ -60,7 +60,7 @@ const Head: React.FC = () => {
           <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 54, color: INK, lineHeight: 1.12, whiteSpace: 'nowrap' }}>{HEAD.l1}</div>
           <div style={{ height: 4, background: 'rgba(43,27,18,0.35)', borderRadius: 2, margin: '12px 10px 10px' }} />
           {HEAD.l2.map((l, i) => (
-            <div key={i} style={{ fontFamily: EN, fontWeight: 700, fontSize: 36, color: '#3A2A12', lineHeight: 1.24, whiteSpace: 'nowrap' }}>{l}</div>
+            <div key={i} style={{ fontFamily: EN, fontWeight: 700, fontSize: 44, color: '#3A2A12', lineHeight: 1.22, whiteSpace: 'nowrap', textAlign: 'left' }}>{l}</div>
           ))}
         </div>
         <div style={{ width: '62%', height: 16, background: '#2B2B2B', borderRadius: '0 0 8px 8px' }} />
@@ -80,11 +80,11 @@ const DormTag: React.FC = () => {
   return (
     <AbsoluteFill style={{ opacity: Math.min(1, p * 1.5) * o }}>
       <svg width={1080} height={1920} style={{ position: 'absolute', left: 0, top: 0 }}>
-        <polygon points={`${화살x},${화살y} ${화살x - 22},${y - 34} ${화살x + 22},${y - 34}`} fill="#FFF8EC" stroke={INK} strokeWidth={4} strokeLinejoin="round" />
+        <polygon points={`${화살x},${화살y} ${화살x - 22},${y - 34} ${화살x + 22},${y - 34}`} fill="#7FD3B8" stroke="#1E302C" strokeWidth={4} strokeLinejoin="round" />
       </svg>
-      <div style={{ position: 'absolute', left: x, top: y - 40, transform: `translateX(-50%) scale(${0.9 + 0.1 * p})`, display: 'flex', alignItems: 'baseline', gap: 16, background: '#FFF8EC', border: `4px solid ${INK}`, borderRadius: 999, padding: '10px 30px', boxShadow: '0 8px 16px rgba(0,0,0,0.3)', whiteSpace: 'nowrap' }}>
-        <span style={{ fontFamily: KO, fontWeight: 900, fontSize: 52, color: INK }}>{DORM_TAG.ko}</span>
-        <span style={{ fontFamily: EN, fontWeight: 700, fontSize: 44, color: '#2F4BA0' }}>{DORM_TAG.mn}</span>
+      <div style={{ position: 'absolute', left: x, top: y - 40, transform: `translateX(-50%) scale(${0.9 + 0.1 * p})`, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, background: 'rgba(30,48,44,0.92)', border: '5px solid #7FD3B8', borderRadius: 14, padding: '10px 30px 12px', boxShadow: '0 8px 16px rgba(0,0,0,0.3)', whiteSpace: 'nowrap' }}>
+        <span style={{ fontFamily: KO, fontWeight: 900, fontSize: 66, color: '#FFE45C' }}>{DORM_TAG.ko}</span>
+        <span style={{ fontFamily: EN, fontWeight: 800, fontSize: 54, color: '#FFFFFF' }}>{DORM_TAG.mn}</span>
       </div>
     </AbsoluteFill>
   );
@@ -101,7 +101,7 @@ const TopLine: React.FC = () => {
   return (
     <div style={{ position: 'absolute', left: 0, right: 0, top: 300, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o, transform: `translateX(-48px) scale(${0.9 + 0.1 * p})` }}>
       <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(43,27,18,0.88)', borderRadius: 999, padding: '14px 40px', boxShadow: '0 10px 20px rgba(0,0,0,0.3)' }}>
-        <span style={{ fontFamily: EN, fontWeight: 800, fontSize: 56, color: PAPER, whiteSpace: 'nowrap' }}>{l.t}</span>
+        <span style={{ fontFamily: EN, fontWeight: 800, fontSize: l.t.length > 20 ? 50 : 56, color: PAPER, whiteSpace: 'nowrap' }}>{l.t}</span>
       </div>
     </div>
   );
@@ -117,7 +117,7 @@ const ambAt = (t: number) => {
 
 const Sound: React.FC<{ from: number; to: number; music: boolean }> = ({ from, to, music }) => (
   <>
-    {music ? <Audio src={staticFile('bgm.wav')} volume={(i) => MASTER * 0.2 * interpolate(i, [fr(to - from) - 15, fr(to - from)], [1, 0], clamp)} endAt={fr(to - from)} /> : null}
+    {music ? <Audio src={staticFile('bgm.wav')} volume={(i) => MASTER * 0.16 * interpolate(i, [fr(to - from) - 15, fr(to - from)], [1, 0], clamp)} endAt={fr(to - from)} /> : null}
     <Audio src={staticFile('sfx/amb.wav')} startFrom={fr(from)} endAt={fr(to)} volume={(i) => MASTER * ambAt(from + i / FPS)} />
     {VO.filter(([t]) => t >= from - 0.01 && t < to).map(([t, v, vol]) => (
       <Sequence key={v} from={fr(t - from)} layout="none">

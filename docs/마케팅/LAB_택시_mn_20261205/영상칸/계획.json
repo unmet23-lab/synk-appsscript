@@ -65,7 +65,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s1",
-    "key": "bounces back up from its squashed landing into its full round dome shape"
+    "key": "springs back up from its squashed landing into its full round dome shape"
   },
   "s2": {
     "model": "Omni 1.2 Flash",
@@ -74,7 +74,7 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s2",
-    "key": "tips its whole dome forward in a small polite nod"
+    "key": "tilts its whole dome forward in a small polite nod"
   },
   "s3": {
     "model": "Omni 1.2 Flash",
@@ -83,7 +83,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s3",
-    "key": "asks a short cheerful question with a wide friendly smile, nodding once"
+    "key": "asks a short cheerful question with a big friendly smile, nodding once"
   },
   "s4": {
     "model": "Omni 1.2 Flash",
@@ -92,7 +92,7 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s4",
-    "key": "swells its dome up proudly"
+    "key": "says a short happy sentence with a small proud smile"
   },
   "s5": {
     "model": "Omni 1.2 Flash",
@@ -101,7 +101,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s5",
-    "key": "raising both small lime-green wings up and down twice in delight"
+    "key": "lifting both small lime-green wings up and down twice in delight"
   },
   "s6": {
     "model": "Omni 1.2 Flash",
@@ -110,7 +110,7 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s6",
-    "key": "glides past toward the left and disappears completely out of the window frame by 4 s"
+    "key": "slides past toward the left and disappears completely out of the window frame by 4 s"
   },
   "s7": {
     "model": "Omni 1.2 Flash",
@@ -119,7 +119,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s7v2",
-    "key": "tilts its whole dome toward the window"
+    "key": "leans its whole dome toward the window"
   },
   "s8": {
     "model": "Omni 1.2 Flash",
@@ -128,7 +128,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s8",
-    "key": "keeps chatting without noticing anything"
+    "key": "chats on without noticing anything"
   },
   "s9": {
     "model": "Omni 1.2 Flash",
@@ -137,7 +137,7 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s9",
-    "key": "squashes gently against the back of the front seat like a jelly"
+    "key": "squishes gently against the back of the front seat like a jelly"
   },
   "s10": {
     "model": "Omni 1.2 Flash",
@@ -146,7 +146,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s10",
-    "key": "the meter's soft red glow goes completely dark"
+    "key": "the meter's soft red glow switches off completely"
   },
   "s11": {
     "model": "Omni 1.2 Flash",
@@ -155,7 +155,7 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s11",
-    "key": "calls out a short sentence first, clearly"
+    "key": "calls out a short clear sentence first"
   },
   "s12": {
     "model": "Omni 1.2 Flash",
@@ -163,7 +163,7 @@
     "cost": "15",
     "dur": "5초",
     "proj": "omni",
-    "start": "s12",
-    "key": "gives a cheeky little wink with one bead eye"
+    "start": "s12v2",
+    "key": "keeps its body still and gives a single slow cheeky wink"
   }
 }
