@@ -1,0 +1,35 @@
+{
+  "판본": "CN",
+  "컴포지션": "m85-CN",
+  "언어": "zh-Hans",
+  "글": "docs/마케팅/LAB_한입만_mn_20261127/remotion/src/m85/판본/CN.json",
+  "글sha256": "1e6b4224c905abba9489608c2acbb8ae9ed0e89ad0a4d0d1f5bc69efb4249613",
+  "시각": "2026-12-05T14:40:54.933Z",
+  "영상": "docs/마케팅/LAB_한입만_mn_20261127/게시/판본/CN/video.mp4",
+  "표지": "docs/마케팅/LAB_한입만_mn_20261127/게시/판본/CN/cover.png",
+  "표지초": 17.8,
+  "돌림판본": {
+    "언어": "zh-Hans",
+    "파일": "게시/판본/CN/video.mp4",
+    "표지": "게시/판본/CN/cover.png",
+    "글": "게시/판본/CN/글.json",
+    "원고": {
+      "douyin": "게시/판본/CN/원고_douyin.json",
+      "xiaohongshu": "게시/판본/CN/원고_xiaohongshu.json"
+    }
+  },
+  "음량": {
+    "LUFS": -14.7,
+    "봉우리dBFS": -1.4,
+    "리미터": 0.84
+  },
+  "길이초": 30.208,
+  "프레임": 906,
+  "영상Mbps": 12.17,
+  "소리kbps": 362,
+  "영상sha256": "7b7e868e4283cfb55cf459ce609caae8bb1f6d8b6a647d2e892ee5c9bcfb010d",
+  "자산sha256": "4a9fe3c21d36af2453cb025971aef0bc763d57ce4abbfdef3137dfa804665f82",
+  "자산수": 39,
+  "구운때": "2026-12-05T14:40:53.814Z",
+  "표지프레임": 534
+}

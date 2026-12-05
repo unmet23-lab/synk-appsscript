@@ -147,19 +147,34 @@
       "보이는초": 3.8
     }
   },
-  "_원문": {},
+  "_원문": {
+    "hello": "종점(버스 마지막 정류장) — 이 편의 낱말",
+    "head": "잠들어서\n버스 정류장을 놓쳤어?",
+    "headSub": "한국어 세 마디",
+    "bands.0": "한 정류장… 두 정류장…",
+    "bands.1": "…종점까지",
+    "bands.2": "푸른 풀밭, 별 하늘…",
+    "bands.3": "파주는 서울 바로 옆",
+    "means.0": "손님, 종점이에요~",
+    "means.1": "몽골! 고향 집이다!",
+    "means.2": "여기가 어디예요?",
+    "means.3": "여기는… 파주예요.",
+    "means.4": "첫차… 몇 시에 다녀요?",
+    "endLine": "별 가득한 하늘이 꼭 고향 같다…",
+    "endSub": "몽골에 있는 엄마와 영상 통화"
+  },
   "lang": "vi",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
+  "head": "Ngủ quên\nlỡ trạm xe buýt?",
   "headSize": 70,
-  "headSub": "",
+  "headSub": "3 câu tiếng Hàn",
   "headSubSize": 50,
   "bands": [
-    "",
-    "",
-    "",
-    ""
+    "1 trạm… 2 trạm…",
+    "…tới trạm cuối",
+    "Cỏ xanh, trời sao…",
+    "Paju ở ngay cạnh Seoul"
   ],
   "bandSizes": [
     54,
@@ -182,27 +197,27 @@
     54
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Quý khách ơi, trạm cuối rồi~",
+    "Mông Cổ! Quê nhà!",
+    "Đây là đâu vậy ạ?",
+    "Đây là… Paju.",
+    "Chuyến đầu… mấy giờ chạy ạ?"
   ],
   "meanSizes": [
-    54,
+    50,
     62,
     62,
     62,
     52
   ],
-  "endLine": "",
+  "endLine": "Trời đầy sao như ở quê…",
   "endSize": 60,
-  "endSub": "",
+  "endSub": "Gọi video với mẹ ở Mông Cổ",
   "endSubSize": 44,
-  "coverAt": 1,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 2.3,
+  "hello": "Jong-jeom,",
+  "helloName": "베트남!",
+  "helloRead": "be-teu-nam",
+  "helloVo": "종점, 베트남!",
+  "helloSec": 1.3
 }

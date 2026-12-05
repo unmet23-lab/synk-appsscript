@@ -135,15 +135,27 @@
       "보이는초": 2.2
     }
   },
-  "_원문": {},
+  "_원문": {
+    "head": "정말 딱 한 입만 먹어?",
+    "gauges.0": "남은 라면",
+    "gauges.1": "남은 치킨",
+    "means.0": "한 입만 줘~",
+    "means.1": "한 입 더!",
+    "means.2": "네가 전부 다 먹었잖아!!",
+    "means.3": "헤헤…… 미안해~",
+    "means.4": "자, 치킨 줄게!",
+    "means.5": "나 한 입만 먹었는데~?",
+    "endLine": "“한 입만” = 딱 한 입만",
+    "endSub": "……그런데 한 입으로 끝난 적이 없다"
+  },
   "lang": "zh-Hans",
   "font": "'Microsoft YaHei', 'Inter Tight', 'SUIT', sans-serif",
-  "lineH": 1.2,
-  "head": "",
+  "lineH": 1.3,
+  "head": "真的只吃一口吗？",
   "headSize": 58,
   "gauges": [
-    "",
-    ""
+    "剩下的泡面",
+    "剩下的炸鸡"
   ],
   "gaugeSizes": [
     44,
@@ -163,15 +175,15 @@
     54,
     54,
     54,
-    54
+    40
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "就给我吃一口嘛～",
+    "再来一口！",
+    "你全都吃光了！！",
+    "嘿嘿……对不起嘛～",
+    "来，炸鸡给你！",
+    "我就吃了一口呀～？"
   ],
   "meanSizes": [
     62,
@@ -181,10 +193,10 @@
     62,
     56
   ],
-  "endLine": "",
+  "endLine": "“한 입만”＝只吃一口",
   "endFont": "'Microsoft YaHei', 'Inter Tight', 'SUIT', sans-serif",
   "endSize": 56,
-  "endSub": "",
+  "endSub": "……但从来不止一口",
   "endSubSize": 41,
   "coverAt": 17.8,
   "hello": "",

@@ -143,43 +143,62 @@
       "보이는초": 2.55
     }
   },
-  "_원문": {},
+  "_원문": {
+    "head": "한국에서의 1년이\n너를 바꾼다",
+    "tags.0": "1일째(첫날)",
+    "tags.1": "괜찮아, 나 느긋해",
+    "tags.2": "3달 뒤\n왜 이리 오래 걸려!",
+    "tags.3": "1년 뒤\n인내심 제로",
+    "tags.4": "1초 벌었다!",
+    "tags.5": "그리고 1년 뒤…",
+    "recall": "나의 첫째 날",
+    "newHead": "새로 온 학생",
+    "means.0": "천천히, 급할 거 없어",
+    "means.1": "빨리, 빨리!",
+    "means.2": "진정해, 천천히",
+    "means.3": "천천히",
+    "means.4": "나도 그 남자처럼\n되어 버렸다!",
+    "means.5": "미안!",
+    "means.6": "빨리, 빨리!",
+    "endLine": "급한 사람 한 명 추가!",
+    "hello": "빨리빨리 — 이 편의 낱말"
+  },
   "lang": "pt-BR",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
+  "head": "Um ano na Coreia\nte transforma",
   "headSize": 74,
   "tags": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Dia 1",
+    "Suave, tô de boa",
+    "3 meses depois\nQue demora!",
+    "1 ano depois\nZero paciência",
+    "Ganhei 1 seg!",
+    "E 1 ano depois…"
   ],
   "tagSizes": [
     60,
     60,
     60,
     60,
-    60,
+    30,
     60
   ],
-  "recall": "",
+  "recall": "Meu 1º dia",
   "recallSize": 68,
   "reads": [
-    "cheon-cheon-hi~",
+    "cheoncheonhi",
     "ppal-li ppal-li!"
   ],
-  "newHead": "",
+  "newHead": "Aluno novo",
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Devagar, sem pressa",
+    "Rápido, rápido!",
+    "Calma, devagar",
+    "Devagar",
+    "Fiquei igual\nàquele moço!",
+    "Foi mal!",
+    "Rápido, rápido!"
   ],
   "meanSizes": [
     62,
@@ -187,15 +206,15 @@
     62,
     62,
     64,
-    64,
+    52,
     62
   ],
-  "endLine": "",
+  "endLine": "Mais um apressado!",
   "endSize": 56,
-  "coverAt": 11.8,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 13.1,
+  "hello": "Ppalli-ppalli,",
+  "helloName": "브라질!",
+  "helloRead": "beu-ra-jil",
+  "helloVo": "빨리빨리, 브라질!",
+  "helloSec": 1.3
 }

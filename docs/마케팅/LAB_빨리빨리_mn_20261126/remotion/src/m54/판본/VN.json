@@ -143,43 +143,62 @@
       "보이는초": 2.55
     }
   },
-  "_원문": {},
+  "_원문": {
+    "head": "한국에서 1년이면\n너는 어떻게 될까?",
+    "tags.0": "첫날",
+    "tags.1": "됐어, 그냥 여유롭게",
+    "tags.2": "3달 뒤\n왜 이렇게 느려!",
+    "tags.3": "1년 뒤\n3초도 못 기다린다",
+    "tags.4": "1초 이득!",
+    "tags.5": "또 1년 더…",
+    "recall": "막 (한국에) 왔을 때",
+    "newHead": "새로 온 학생",
+    "means.0": "천천히 해, 급할 거 없어",
+    "means.1": "빨리빨리 해!",
+    "means.2": "천천히 해",
+    "means.3": "천천히",
+    "means.4": "이제 나도\n마구 눌러 댄다!",
+    "means.5": "미안!",
+    "means.6": "빨리빨리 해!",
+    "endLine": "이번엔 그 친구가 급할 차례!",
+    "hello": "빨리빨리 — 이 편의 낱말"
+  },
   "lang": "vi",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
+  "head": "Ở Hàn 1 năm\nbạn sẽ ra sao?",
   "headSize": 74,
   "tags": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Ngày đầu",
+    "Kệ, cứ thong thả",
+    "3 tháng sau\nSao chậm thế!",
+    "1 năm sau\nKhông đợi nổi 3 giây",
+    "Lãi 1 giây!",
+    "Thêm 1 năm nữa…"
   ],
   "tagSizes": [
     60,
     60,
     60,
     60,
-    60,
+    30,
     60
   ],
-  "recall": "",
+  "recall": "Hồi mới sang",
   "recallSize": 68,
   "reads": [
-    "cheon-cheon-hi~",
+    "cheoncheonhi",
     "ppal-li ppal-li!"
   ],
-  "newHead": "",
+  "newHead": "Sinh viên mới",
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Từ từ thôi, không vội",
+    "Nhanh nhanh lên!",
+    "Từ từ thôi",
+    "Từ từ",
+    "Giờ mình cũng\nbấm lia lịa!",
+    "Xin lỗi!",
+    "Nhanh nhanh lên!"
   ],
   "meanSizes": [
     62,
@@ -187,15 +206,15 @@
     62,
     62,
     64,
-    64,
+    52,
     62
   ],
-  "endLine": "",
+  "endLine": "Đến lượt bạn ấy vội!",
   "endSize": 56,
-  "coverAt": 11.8,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 13.4,
+  "hello": "Ppalli-ppalli,",
+  "helloName": "베트남!",
+  "helloRead": "be-teu-nam",
+  "helloVo": "빨리빨리, 베트남!",
+  "helloSec": 1.6
 }

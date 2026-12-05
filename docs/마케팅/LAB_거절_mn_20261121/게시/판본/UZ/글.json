@@ -323,7 +323,7 @@
     {
       "id": "means.8",
       "칸": "뜻",
-      "글": "Hafta oxiri toqqa!",
+      "글": "Hafta oxiri togʻga!",
       "원문": "주말에 산에 가자!",
       "초": [
         9.25,
@@ -765,7 +765,7 @@
     {
       "id": "recall",
       "칸": "진행",
-      "글": "Toqqa?\n«Keyingi safar»",
+      "글": "Togʻga?\n«Keyingi safar»",
       "원문": "산에?\n「다음번에요」",
       "초": [
         20.85,
@@ -809,8 +809,8 @@
     {
       "id": "게시글.instagram.본문.1",
       "칸": "게시글",
-      "글": "Koreys boshliqqa «싫어요» dedim — butun stol muzlab qoldi 🥶",
-      "원문": "한국 상사에게 「싫어요」라고 했더니 온 상이 얼어붙었다 🥶"
+      "글": "Koreys boshliqqa «싫어요» (yoʻq!) dedim — hamma qotib qoldi 🥶",
+      "원문": "한국 상사에게 「싫어요」(싫어!)라고 했더니 모두 얼어붙었다 🥶"
     },
     {
       "id": "게시글.instagram.본문.2",
@@ -863,8 +863,8 @@
     {
       "id": "게시글.youtube.제목.1",
       "칸": "게시글",
-      "글": "Koreys boshliqqa «싫어요» dedim — butun stol muzlab qoldi 🥶 #koreystili",
-      "원문": "한국 상사에게 「싫어요」라고 했더니 온 상이 얼어붙었다 🥶 #koreystili"
+      "글": "Koreys boshliqqa «싫어요» (yoʻq!) dedim — hamma qotib qoldi 🥶 #koreystili",
+      "원문": "한국 상사에게 「싫어요」(싫어!)라고 했더니 모두 얼어붙었다 🥶 #koreystili"
     }
   ],
   "원천": {

@@ -197,7 +197,7 @@
   "gaugeSize": 26,
   "sits": [
     "Ertalabki birinchi dars…",
-    "Ertalab metro tiqilinch…",
+    "\nErtalab metro tiqilinch…",
     "Ishda qutilar tugamaydi…",
     "Tungi soat 3,\nvazifa hali tugamadi…",
     "Tun boʻyi qoʻshiq aytib…\nyana dars…"
@@ -225,22 +225,22 @@
   "moreRead": "han gok deo!",
   "moreMean": "Yana bitta!",
   "smallSize": 48,
-  "end": "Karaoke? 100%!",
+  "end": "Karaoke = 100% quvvat!",
   "endSize": 60,
   "nextRead": "jol-lyeo",
   "nextMean": "Yana uyqum keldi…",
-  "coverAt": 1.5,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 2.95,
+  "hello": "Jol-lyeo,",
+  "helloName": "우즈베키스탄!",
+  "helloRead": "u-jeu-be-ki-seu-tan",
+  "helloVo": "졸려, 우즈베키스탄!",
+  "helloSec": 1.45,
   "_원문": {
     "hook": "피곤할 때 하는\n한국어 낱말 네 개",
     "openMean": "기운이 하나도 없어…",
     "gauge": "충전(기운)",
     "sits.0": "아침 첫 수업…",
-    "sits.1": "아침에 지하철은 꽉 찼고…",
+    "sits.1": "\n아침에 지하철은 꽉 찼고…",
     "sits.2": "일터에서 상자가 끝나지 않아…",
     "sits.3": "새벽 3시,\n과제가 아직 안 끝났어…",
     "sits.4": "밤새 노래 부르고…\n또 수업…",
@@ -252,7 +252,8 @@
     "msgMean": "노래방(karaoke) 갈까?",
     "goMean": "가자!",
     "moreMean": "하나 더!",
-    "end": "노래방? 100%!",
-    "nextMean": "또 졸려…"
+    "end": "노래방 = 기운 100%!",
+    "nextMean": "또 졸려…",
+    "hello": "졸려 — 이 편의 낱말"
   }
 }

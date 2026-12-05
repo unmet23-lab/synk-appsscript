@@ -135,15 +135,28 @@
       "보이는초": 2.2
     }
   },
-  "_원문": {},
+  "_원문": {
+    "hello": "한입만(딱 한 입) — 이 편의 낱말",
+    "head": "정말 딱 한 입만이야?",
+    "gauges.0": "남은 라면",
+    "gauges.1": "남은 프라이드치킨",
+    "means.0": "딱 한 입만~(조르는 말)",
+    "means.1": "한 입만 더!",
+    "means.2": "네가 싹 다 먹었잖아!!",
+    "means.3": "헤헤… 미안해~",
+    "means.4": "자, 프라이드치킨!",
+    "means.5": "딱 한 입만 먹었는데~",
+    "endLine": "“한 입만” = 딱 한 입만",
+    "endSub": "…그러고는 싹 다 먹는다"
+  },
   "lang": "vi",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
+  "head": "Một miếng thôi thật hả?",
   "headSize": 58,
   "gauges": [
-    "",
-    ""
+    "Mì còn lại",
+    "Gà rán còn lại"
   ],
   "gaugeSizes": [
     44,
@@ -163,15 +176,15 @@
     54,
     54,
     54,
-    54
+    40
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Một miếng thôi mà~",
+    "Thêm miếng nữa!",
+    "Cậu ăn hết sạch rồi!!",
+    "Hì hì… xin lỗi nha~",
+    "Đây, gà rán!",
+    "Có một miếng thôi mà~"
   ],
   "meanSizes": [
     62,
@@ -181,15 +194,15 @@
     62,
     56
   ],
-  "endLine": "",
+  "endLine": "“한 입만” = một miếng thôi",
   "endFont": "'Inter Tight', 'SUIT', sans-serif",
   "endSize": 56,
-  "endSub": "",
+  "endSub": "…rồi ăn sạch",
   "endSubSize": 41,
-  "coverAt": 17.8,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 19.1,
+  "hello": "Han-nim-man,",
+  "helloName": "베트남!",
+  "helloRead": "be-teu-nam",
+  "helloVo": "한입만, 베트남!",
+  "helloSec": 1.3
 }
