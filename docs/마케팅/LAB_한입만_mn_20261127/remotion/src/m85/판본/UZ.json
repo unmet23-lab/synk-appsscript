@@ -135,15 +135,28 @@
       "보이는초": 2.2
     }
   },
-  "_원문": {},
+  "_원문": {
+    "hello": "한입만 — 이 편의 낱말",
+    "head": "정말 딱 한 입만?",
+    "gauges.0": "남은 라면(한국 인스턴트 라면)",
+    "gauges.1": "남은 치킨",
+    "means.0": "딱 한 입만, 응?",
+    "means.1": "한 입만 더!",
+    "means.2": "네가 다 먹어 버렸잖아!!",
+    "means.3": "헤헤… 미안",
+    "means.4": "자, 치킨!",
+    "means.5": "딱 한 입만 먹었는데~",
+    "endLine": "“한 입만” = 딱 한 입만",
+    "endSub": "…사실은 전부(다 먹는다)"
+  },
   "lang": "uz",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
-  "headSize": 58,
+  "head": "Rostdan bir tishlamginami?",
+  "headSize": 54,
   "gauges": [
-    "",
-    ""
+    "Qolgan ramyon",
+    "Qolgan tovuq"
   ],
   "gaugeSizes": [
     44,
@@ -163,15 +176,15 @@
     54,
     54,
     54,
-    54
+    40
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Bir tishlamgina, a?",
+    "Yana bir tishlam!",
+    "Hammasini yeb qoʻyding-ku!!",
+    "He-he… kechirasan",
+    "Mana, tovuq!",
+    "Bir tishlamgina yedim-ku"
   ],
   "meanSizes": [
     62,
@@ -181,15 +194,15 @@
     62,
     56
   ],
-  "endLine": "",
+  "endLine": "“한 입만” = bir tishlamgina",
   "endFont": "'Inter Tight', 'SUIT', sans-serif",
   "endSize": 56,
-  "endSub": "",
+  "endSub": "…aslida hammasi",
   "endSubSize": 41,
-  "coverAt": 17.8,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 19.45,
+  "hello": "Han-nim-man,",
+  "helloName": "우즈베키스탄!",
+  "helloRead": "u-jeu-be-ki-seu-tan",
+  "helloVo": "한입만, 우즈베키스탄!",
+  "helloSec": 1.65
 }

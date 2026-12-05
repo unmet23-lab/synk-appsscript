@@ -143,43 +143,62 @@
       "보이는초": 2.55
     }
   },
-  "_원문": {},
+  "_원문": {
+    "hello": "빨리빨리 — 이 편의 낱말",
+    "head": "한국에서 1년\n살면 어떻게 될까?",
+    "tags.0": "첫날",
+    "tags.1": "괜찮아, 난 안 서두를래",
+    "tags.2": "3달 뒤\n왜 이렇게 느려?!",
+    "tags.3": "1년 뒤\n3초도 못 기다린다",
+    "tags.4": "1초 벌었다!",
+    "tags.5": "또 1년 뒤…",
+    "recall": "나의 첫날",
+    "newHead": "새 학생",
+    "means.0": "천천히요, 서두르지 마세요",
+    "means.1": "빨리, 빨리!",
+    "means.2": "천천히요, 서두르지 마세요",
+    "means.3": "나도 그렇게 말했었지",
+    "means.4": "그 아저씨처럼\n되어 버렸네…",
+    "means.5": "미안!",
+    "means.6": "빨리, 빨리!",
+    "endLine": "급한 사람이 또 한 명!"
+  },
   "lang": "uz",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
-  "headSize": 74,
+  "head": "Koreyada 1 yil\nyashasang nima boʻladi?",
+  "headSize": 64,
   "tags": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Birinchi kun",
+    "Mayli, shoshilmayman",
+    "3 oydan keyin\nNega buncha sekin?!",
+    "1 yildan keyin\n3 soniya ham kutolmayman",
+    "1 soniya yutdim!",
+    "Yana 1 yildan keyin…"
   ],
   "tagSizes": [
     60,
     60,
     60,
-    60,
+    58,
     60,
     60
   ],
-  "recall": "",
+  "recall": "Ilk kunim",
   "recallSize": 68,
   "reads": [
-    "cheon-cheon-hi~",
+    "cheoncheonhi",
     "ppal-li ppal-li!"
   ],
-  "newHead": "",
+  "newHead": "Yangi talaba",
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Sekin, shoshilmang",
+    "Tezroq, tezroq!",
+    "Sekin, shoshilmang",
+    "Men ham shunday dedim",
+    "Oʻsha amakidek\nboʻldim…",
+    "Uzr!",
+    "Tezroq, tezroq!"
   ],
   "meanSizes": [
     62,
@@ -187,15 +206,15 @@
     62,
     62,
     64,
-    64,
+    52,
     62
   ],
-  "endLine": "",
+  "endLine": "Yana bir shoshqaloq!",
   "endSize": 56,
-  "coverAt": 11.8,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 13.45,
+  "hello": "Ppalli-ppalli,",
+  "helloName": "우즈베키스탄!",
+  "helloRead": "u-jeu-be-ki-seu-tan",
+  "helloVo": "빨리빨리, 우즈베키스탄!",
+  "helloSec": 1.65
 }

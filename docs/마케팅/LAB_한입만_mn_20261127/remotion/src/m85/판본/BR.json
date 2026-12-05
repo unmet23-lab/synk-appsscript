@@ -136,16 +136,16 @@
     }
   },
   "_원문": {
-    "hello": "한 입만(딱 한 입) — 이 편의 낱말",
+    "hello": "한입만 — 이 편의 낱말",
     "head": "정말 딱 한 입만?",
-    "gauges.0": "남은 라면",
+    "gauges.0": "남은 라면(인스턴트 라면 미오조)",
     "gauges.1": "남은 치킨",
-    "means.0": "딱 한 입만~",
+    "means.0": "딱 한 입만",
     "means.1": "딱 하나만 더!",
     "means.2": "네가 다 먹었잖아!!",
-    "means.3": "헤헤… 미안~",
+    "means.3": "헤헤… 미안",
     "means.4": "자, 프라이드치킨!",
-    "means.5": "어? 나 한 입만 먹었는데~",
+    "means.5": "어? 나 한 입만 먹었는데…",
     "endLine": "“한 입만” = 딱 한 입",
     "endSub": "…절대 한 입으로 안 끝나"
   },
@@ -155,7 +155,7 @@
   "head": "Só uma mordida mesmo?",
   "headSize": 58,
   "gauges": [
-    "Lámen restante",
+    "Miojo restante",
     "Frango restante"
   ],
   "gaugeSizes": [
@@ -179,12 +179,12 @@
     42
   ],
   "means": [
-    "Só uma mordidinha~",
+    "Só uma mordidinha",
     "Só mais uma!",
     "Você comeu tudo!!",
-    "Hehe… foi mal~",
+    "Hehe… foi mal",
     "Toma, frango frito!",
-    "Ué, só dei uma mordida~"
+    "Ué, só dei uma mordida…"
   ],
   "meanSizes": [
     62,
@@ -199,10 +199,10 @@
   "endSize": 56,
   "endSub": "…nunca é só uma",
   "endSubSize": 41,
-  "coverAt": 19.3,
-  "hello": "Uma mordida,",
+  "coverAt": 19.1,
+  "hello": "Han-nim-man,",
   "helloName": "브라질!",
   "helloRead": "beu-ra-jil",
-  "helloVo": "한 입만, 브라질!",
-  "helloSec": 1.5
+  "helloVo": "한입만, 브라질!",
+  "helloSec": 1.3
 }

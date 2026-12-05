@@ -135,15 +135,28 @@
       "보이는초": 2.2
     }
   },
-  "_원문": {},
+  "_원문": {
+    "hello": "한입만 — 이 편의 낱말",
+    "head": "정말 딱 한 입만?",
+    "gauges.0": "남은 라면(인스턴트 국수)",
+    "gauges.1": "남은 치킨",
+    "means.0": "딱 한 입만 줘, 응!",
+    "means.1": "한 입 더!",
+    "means.2": "너 벌써 다 먹어 버렸잖아!!",
+    "means.3": "헤헤… 미안해",
+    "means.4": "자, 프라이드치킨!",
+    "means.5": "나는 딱 한 입만 먹었는데",
+    "endLine": "“한 입만” = 딱 한 입만",
+    "endSub": "…그러고는 다 먹어 버린다"
+  },
   "lang": "ne",
   "font": "'Inter Tight', 'Nirmala UI', 'SUIT', sans-serif",
   "lineH": 1.45,
-  "head": "",
+  "head": "साँच्चै एक गाँस मात्रै?",
   "headSize": 58,
   "gauges": [
-    "",
-    ""
+    "बाँकी चाउचाउ",
+    "बाँकी चिकेन"
   ],
   "gaugeSizes": [
     44,
@@ -163,15 +176,15 @@
     54,
     54,
     54,
-    54
+    40
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "एक गाँस मात्रै देऊ न!",
+    "अझै एक गाँस!",
+    "तिमीले त सबै खाइसक्यौ!!",
+    "हेहे… सरी है",
+    "ल, फ्राइड चिकेन!",
+    "मैले त एक गाँस मात्रै खाएँ नि"
   ],
   "meanSizes": [
     62,
@@ -181,15 +194,15 @@
     62,
     56
   ],
-  "endLine": "",
+  "endLine": "“한 입만” = एक गाँस मात्रै",
   "endFont": "'Inter Tight', 'Nirmala UI', 'SUIT', sans-serif",
   "endSize": 56,
-  "endSub": "",
+  "endSub": "…अनि सबै खान्छ",
   "endSubSize": 41,
-  "coverAt": 17.8,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 19.15,
+  "hello": "Han-nim-man,",
+  "helloName": "네팔!",
+  "helloRead": "ne-pal",
+  "helloVo": "한입만, 네팔!",
+  "helloSec": 1.35
 }

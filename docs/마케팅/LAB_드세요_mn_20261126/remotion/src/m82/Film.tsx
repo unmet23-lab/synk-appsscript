@@ -2,11 +2,13 @@
 // 칸마다 12% 천천히 다가가고 반전 칸만 짧게 흔든다(제작 절차 lab-whole-video · 「더 먹어」 S74). 말풍선은 본보기 「온전한 말풍선」(lab-lettering).
 import React from 'react';
 import { AbsoluteFill, Audio, Easing, getStaticFiles, Img, interpolate, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from 'remotion';
-import { EN, KO } from '../lib/fonts';
-import { CUTS, Cut, END, FILM, FPS, fr, HEAD, SAYS, SCENE_FROM, SCENE_TO, SFX, VO, 글고름, 판본키 } from './data';
+// 12-06 판본 틀로 옮김: Film은 판본 글 꾸러미 p(판본.ts LocPack)를 받아 글 자리와 글꼴만 바꾼다. 그림 · 소리 · 박자 · 카메라는 그대로다.
+import { CUTS, Cut, END, FILM, FPS, fr, HEAD, SAYS, SCENE_FROM, SCENE_TO, SFX, VO } from './data';
+import { LocPack } from './판본';
 import { 말풍선, OK } from './말풍선';
 
 export { FPS };
+export const TOTAL_FRAMES = fr(FILM);
 const MASTER = 0.8;
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 const INK = '#2B1B12';
@@ -43,8 +45,8 @@ const Cuts: React.FC<{ from?: number; to?: number }> = ({ from = 0, to = FILM })
   </>
 );
 
-// 머리 글 — 얻는 것의 약속(원본 성함 · 계세요의 위 한 줄 자리)
-const Head: React.FC<{ HEAD: typeof HEAD & { l2Size?: number; lh?: number } }> = ({ HEAD }) => {
+// 머리 글 — 얻는 것의 약속(원본 성함 · 계세요의 위 한 줄 자리). 첫 줄 head1(글꼴 font) · 둘째 줄 head2(「“먹어”」가 섞임 — 글꼴 head2Font)
+const Head: React.FC<{ pk: LocPack }> = ({ pk }) => {
   const frame = useCurrentFrame();
   if (frame < fr(HEAD.at) || frame >= fr(HEAD.to)) return null;
   const p = pop(frame, HEAD.at);
@@ -52,21 +54,22 @@ const Head: React.FC<{ HEAD: typeof HEAD & { l2Size?: number; lh?: number } }> =
   return (
     <div style={{ position: 'absolute', left: 70, right: 70, top: 285, textAlign: 'center', opacity: o, transform: `scale(${0.9 + 0.1 * p})` }}>
       <div style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 30, padding: '14px 34px 18px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)' }}>
-        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 60, color: INK, lineHeight: Math.max(1.15, HEAD.lh ?? 0) }}>{HEAD.l1}</div>
-        <div style={{ fontFamily: KO, fontWeight: 900, fontSize: HEAD.l2Size ?? 84, color: INK, lineHeight: Math.max(1.12, HEAD.lh ?? 0) }}>{HEAD.l2}</div>
+        <div style={{ fontFamily: pk.font, fontWeight: 800, fontSize: pk.head1Size, color: INK, lineHeight: Math.max(1.15, pk.lineH) }}>{pk.head1}</div>
+        <div style={{ fontFamily: pk.head2Font, fontWeight: 900, fontSize: pk.head2Size, color: INK, lineHeight: Math.max(1.12, pk.lineH) }}>{pk.head2}</div>
       </div>
     </div>
   );
 };
 
-const End: React.FC<{ END: typeof END }> = ({ END }) => {
+// 끝 줄 — 판본 글 endLine(글꼴 endFont · 크기 endSize). 「드세요」 한 번이 꼭 들어 있고 그 낱말만 초록이다(판본.ts 빈칸이 확인)
+const End: React.FC<{ pk: LocPack }> = ({ pk }) => {
   const frame = useCurrentFrame();
   if (frame < fr(END.at) || frame >= fr(END.to)) return null;
   const p = pop(frame, END.at);
   return (
     <div style={{ position: 'absolute', left: 50, right: 50, top: 240, textAlign: 'center', transform: `scale(${0.85 + 0.15 * p})`, opacity: Math.min(1, p * 1.5) }}>
-      <span style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 34, padding: '16px 36px 20px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)', fontFamily: KO, fontWeight: 900, fontSize: 82, color: INK, lineHeight: 1.12 }}>
-        {END.l1.split('드세요')[0]}<span style={{ color: OK }}>드세요</span>{END.l1.split('드세요')[1]}
+      <span style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 34, padding: '16px 36px 20px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)', fontFamily: pk.endFont, fontWeight: 900, fontSize: pk.endSize, color: INK, lineHeight: 1.12 }}>
+        {pk.endLine.split('드세요')[0]}<span style={{ color: OK }}>드세요</span>{pk.endLine.split('드세요')[1]}
       </span>
     </div>
   );
@@ -96,16 +99,29 @@ export const SceneBare: React.FC = () => (
   </AbsoluteFill>
 );
 
-// k = 판본(MN 몽골 정본 · CN 간체 · MM 버마어) — 글만 바뀌고 그림 · 소리 · 박자는 같다. 판본 글꼴은 --kids-font(lib/fonts EN)로 깐다.
-export const Film: React.FC<{ k?: 판본키 }> = ({ k = 'MN' }) => {
-  const g = 글고름(k);
-  return (
-    <AbsoluteFill style={{ backgroundColor: '#1d2238', ...(g.font ? ({ '--kids-font': g.font } as React.CSSProperties) : {}) }}>
-      <Cuts />
-      <Head HEAD={g.HEAD} />
-      {g.SAYS.map((s, i) => <말풍선 key={i} w={s} />)}
-      <End END={g.END} />
-      <Sound from={0} to={FILM} music />
-    </AbsoluteFill>
-  );
-};
+// p = 판본 글(MN 몽골 정본 · CN 간체 · MM 버마어 · 그 밖의 나라) — 글만 바뀌고 그림 · 소리 · 박자는 같다.
+// 옮기기 전에는 두 채널 판 글꼴을 --kids-font(lib/fonts EN)로 깔았다. 이제 글 자리마다 판본 글 font를 직접 준다(몽골판 font는 EN이 풀리는 줄 그대로).
+// 말풍선 알약 · 읽기 · 뜻은 data.ts SAYS의 「알약」.i · 「읽기」 · 차례 번호로 판본 글 pills · reads · means를 찾는다.
+export const Film: React.FC<{ p: LocPack }> = ({ p }) => (
+  <AbsoluteFill style={{ backgroundColor: '#1d2238' }}>
+    <Cuts />
+    <Head pk={p} />
+    {SAYS.map(({ 읽기, 알약, ...s }, i) => (
+      <말풍선
+        key={i}
+        w={{
+          ...s,
+          pill: 알약 ? { t: p.pills[알약.i], c: 알약.c } : undefined,
+          read: 읽기 != null ? p.reads[읽기] : undefined,
+          읽기크기: 읽기 != null ? p.readSizes[읽기] : undefined,
+          mean: p.means[i],
+          뜻크기: p.meanSizes[i],
+          글꼴: p.font,
+          lh: p.lineH,
+        }}
+      />
+    ))}
+    <End pk={p} />
+    <Sound from={0} to={FILM} music />
+  </AbsoluteFill>
+);
