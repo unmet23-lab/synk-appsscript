@@ -631,7 +631,7 @@ test('the screen escapes customer text, keeps the irreversible check and shows t
 /* 실연동: SYNK_TALK_DIR가 있으면 실제 SYNK-talk Edge 함수(createCommunityService) + PGlite 저장층을 회사 서버 프록시 뒤에 붙인다. */
 
 const talkDir=process.env.SYNK_TALK_DIR;
-test('live: the company proxy drives the real SYNK-talk community functions from queue to resolve_appeal with moderator rights and a fifteen-minute reauth claim',{skip:talkDir?false:'SYNK_TALK_DIR가 없어 실연동 시험을 건너뛴다'},async t=>{
+if(talkDir)test('live: the company proxy drives the real SYNK-talk community functions from queue to resolve_appeal with moderator rights and a fifteen-minute reauth claim',async t=>{
   const fixturePath=join(talkDir,'tests/lib/solio-community-fixture.js');
   const {createCommunityFixture}=createRequire(fixturePath)(fixturePath);
   const live=await createCommunityFixture();
