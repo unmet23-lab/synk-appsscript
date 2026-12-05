@@ -141,6 +141,29 @@ test('a finished card counts only when the decision was taken, and a failed pres
   assert.doesNotMatch(jelly, /getElementById\('toast'\)/, 'the island leaves other notices alone');
 });
 
+// 12-05 Fable 다시 검수 FA1: 독 줄은 화면을 옮길 때만 고른 칸 쪽으로 내리고, 같은 화면을 다시 그리면 사용자가 둔 자리(맨 위 포함)를 지킨다.
+// 다시 그린 줄은 맨 위에서 시작하고 이 함수가 workspace.js의 자리 되돌리기보다 먼저 불린다.
+test('the dock list moves to the chosen menu only when the screen changes, and a repaint keeps where the user left it', () => {
+  const storage = new Map();
+  const context = vm.createContext({ state: { user: { id: 'u1' } }, sessionStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) }, Intl, Date, wsOffice: { room: '', pin: '' } });
+  const run = source => vm.runInContext(source, context);
+  run(jelly);
+  const link = (tab, offsetTop) => ({ dataset: { tab }, id: '', offsetTop, offsetHeight: 52, getAttribute: () => '/?tab=' + tab });
+  let current = link('path', 400), list = null;
+  const paint = () => { list = { clientHeight: 300, scrollTop: 0, querySelector: () => current }; return list; };
+  context.document = { querySelector: selector => (selector.includes('.ws-side-scroll') ? list : null) };
+  paint(); run('wjDockReveal()');
+  assert.equal(list.scrollTop, 180, 'opening a lower menu brings it into view');
+  run('wjDockTop=0'); paint(); run('wjDockReveal()');
+  assert.equal(list.scrollTop, 0, 'a list the user raised to the top stays at the top after a repaint');
+  run('wjDockTop=90'); paint(); run('wjDockReveal()');
+  assert.equal(list.scrollTop, 90, 'a list left in the middle comes back to the middle after a repaint');
+  current = link('home', 0); paint(); run('wjDockReveal()');
+  assert.equal(list.scrollTop, 0, 'moving to a top menu needs no scroll');
+  current = link('path', 400); paint(); run('wjDockReveal()');
+  assert.equal(list.scrollTop, 180, 'moving back to the lower menu brings it into view again');
+});
+
 test('the jelly script keeps to wj names and finds the office functions it paints with', () => {
   for (const line of jelly.split('\n')) {
     const m = /^(?:async\s+)?(?:function\s+|const\s+|let\s+|var\s+|class\s+)([A-Za-z_$][\w$]*)/.exec(line);

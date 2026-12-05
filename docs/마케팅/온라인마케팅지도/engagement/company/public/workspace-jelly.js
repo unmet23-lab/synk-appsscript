@@ -619,21 +619,27 @@ function wjOnKey(event){
   wjFootSet(document.querySelector('.synk-workspace .ws-side'),false,{focus:true});
 }
 // ── 독의 메뉴 줄이 독보다 길면 아래 가장자리에 화살표를 띄우고, 고른 칸은 가려지지 않게 둔다(Fable F3) ──
-let wjDockKey=null;
+let wjDockKey=null,wjDockTop=0;
 function wjDockEdge(){
   const side=document.querySelector('.synk-workspace .ws-side'),sc=side?.querySelector('.ws-side-scroll');
   if(!side||!sc)return;
   if(sc.clientHeight>0&&sc.scrollHeight-sc.clientHeight-sc.scrollTop>6)side.dataset.moreDown='1';else delete side.dataset.moreDown;
 }
-// 화면을 옮겼거나 다시 그리며 맨 위로 돌아갔으면 고른 칸이 보일 만큼만 내린다(사용자가 내려 둔 자리는 다시 그릴 때 workspace.js가 되돌린다)
+// 화면을 옮겼을 때만 고른 칸이 보일 만큼 내린다. 같은 화면을 다시 그리면 새 줄은 맨 위에서 시작하고 이 함수가 workspace.js의
+// 자리 되돌리기보다 먼저 불리니, 사용자가 마지막으로 둔 자리(wjDockTop)로 되돌린다. 위쪽 메뉴를 누르려고 맨 위로 올려 둔 줄도
+// 손 밑에서 움직이지 않는다(Fable F3, 다시 검수 FA1)
 function wjDockReveal(){
   const sc=document.querySelector('.synk-workspace .ws-side .ws-side-scroll');if(!sc)return;
   const link=sc.querySelector('.ws-side-link[aria-current="page"]'),key=link?wjTargetKey(link):'';
   const moved=key!==wjDockKey;wjDockKey=key;
-  if(!link||!sc.clientHeight||!(moved||sc.scrollTop===0))return;
-  const top=link.offsetTop,bottom=top+link.offsetHeight,edge=28;
-  if(bottom>sc.scrollTop+sc.clientHeight-edge)sc.scrollTop=bottom-sc.clientHeight+edge;
-  else if(top<sc.scrollTop)sc.scrollTop=Math.max(0,top-8);
+  if(!sc.clientHeight)return;
+  if(!moved){if(sc.scrollTop!==wjDockTop)sc.scrollTop=wjDockTop;return;}
+  if(link){
+    const top=link.offsetTop,bottom=top+link.offsetHeight,edge=28;
+    if(bottom>sc.scrollTop+sc.clientHeight-edge)sc.scrollTop=bottom-sc.clientHeight+edge;
+    else if(top<sc.scrollTop)sc.scrollTop=Math.max(0,top-8);
+  }
+  wjDockTop=sc.scrollTop;
 }
 let wjBound=false,wjResizeRaf=0;
 function wjBind(){
@@ -642,7 +648,7 @@ function wjBind(){
   document.addEventListener('click',wjOnCapture,true);
   document.addEventListener('click',wjOnClick);
   document.addEventListener('keydown',wjOnKey);
-  document.addEventListener('scroll',event=>{if(event.target?.classList?.contains('ws-side-scroll'))wjDockEdge();},{capture:true,passive:true});
+  document.addEventListener('scroll',event=>{const sc=event.target;if(!sc?.classList?.contains('ws-side-scroll'))return;if(sc.isConnected)wjDockTop=sc.scrollTop;wjDockEdge();},{capture:true,passive:true});
   window.addEventListener('resize',()=>{
     if(typeof requestAnimationFrame!=='function')return;
     cancelAnimationFrame(wjResizeRaf);
