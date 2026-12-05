@@ -74,6 +74,7 @@ const {enabled:officeTasksEnabled,createTaskRuntime}=require('./office-task-runt
 const {createMarketDemandReader}=require('./office-market-demand-reader.cjs');
 const {createSolioBizplan}=require('./solio-bizplan.cjs');
 const {createSolioFeedback}=require('./solio-feedback.cjs');
+const {createSolioCommunity}=require('./solio-community.cjs');
 const {quoteMailto}=require('./quote-mailto.cjs');
 const {createChatGPTConnection}=require('./chatgpt-connection.cjs');
 app.enableSandbox();
@@ -625,6 +626,12 @@ function solioFeedback(){if(!solioFeedbackService)solioFeedbackService=createSol
   fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,
   current:()=>{const status=accountStatus(),id=status?.signedIn===true?status.account?.synk_user_id:null;return typeof id==='string'&&id?{id,generation:status.sessionGeneration}:null;}});return solioFeedbackService;}
 function solioFeedbackCall(work){return runtime.clientId!=='platform'||smoke?{ok:false,code:'LAUNCHER_ONLY'}:work(solioFeedback());}
+// 솔리오 「커뮤니티」(12-05, 설계 커뮤니티_사람멘토_설계.md 1.5): 읽기는 손님도, 쓰기는 지금 로그인한 SYNK ID로만 한다. 토큰과 계정 세대 확인은 solio-community.cjs가 맡는다
+let solioCommunityService=null;
+function solioCommunity(){if(!solioCommunityService)solioCommunityService=createSolioCommunity({getAccessToken:()=>auth.getAccessToken(),apikey:authConfig?.publishableKey||'',apiBase:process.env.SYNK_COMMUNITY_API_BASE,
+  fetcher:typeof globalThis.fetch==='function'?globalThis.fetch.bind(globalThis):null,openExternal:url=>shell.openExternal(url),
+  current:()=>{const status=accountStatus(),id=status?.signedIn===true?status.account?.synk_user_id:null;return typeof id==='string'&&id?{id,generation:status.sessionGeneration}:null;}});return solioCommunityService;}
+function solioCommunityCall(action,input){return runtime.clientId!=='platform'||smoke?{ok:false,code:'LAUNCHER_ONLY'}:solioCommunity().call(action,input);}
 // 솔리오 기능 배선(12-03): 작업 지침 내보내기 · PC 점검 · 책상 정리. 플랫폼 창에서 로그인한 회원만 부르고,
 // 회원은 각 서비스가 getAuthState(accountStatus)에서 다시 읽는다. 처음 부를 때 만든다
 let solioExportService=null,pcAuditService=null,officeHandoffService=null;
@@ -1555,6 +1562,8 @@ function createWindow(){
     'synk:solio-bizplan-action':(action,args)=>{const value=typeof action==='string'?solioBizplanArgs(action,args):null;return value?solioBizplanCall((service,account)=>service.act(account,action,value)):{ok:false,code:'VALUE'};},
     'synk:solio-feedback-snapshot':()=>solioFeedbackCall(service=>service.snapshot()),
     'synk:solio-feedback-send':input=>solioFeedbackCall(service=>service.send(input)),
+    // 솔리오 「커뮤니티」(12-05): 정해진 낱말 열두 개만 건너간다. 값은 본체가 다시 거르고 비밀값은 보내기 전에 막는다
+    'synk:solio-community':(action,input)=>solioCommunityCall(action,input),
     // 솔리오 기능 배선(12-03): 회원은 본체가 로그인에서 정하고, 화면이 건넨 값은 각 서비스가 다시 거른다. 절대 경로는 화면으로 돌아가지 않는다
     'synk:solio-export-preview':()=>solioHostCall(solioExport,service=>service.preview()),
     'synk:solio-export-run':input=>solioHostCall(solioExport,service=>service.exportBundle(input)),

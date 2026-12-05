@@ -4,17 +4,34 @@
    쓰던 글(역할 · 금지 사항 · MD)은 손님이 저장하거나 「최신 내용 다시 불러오기」를 누르기 전까지 지킨다. MD는 처음 읽은 파일 확인 번호로 저장해 그사이 바뀐 파일을 덮지 않는다 */
 import { RULES_KIND, RULES_MD_FILES, RULES_ROLE_MAX, RULES_BAN_MAX, rulesLayers, rulesHeadline, roleDirty, bansDirty, rulesCodeSay, addBan, mdFileOf, mdState, mdBlock, mdBytes, mdOver, roleOver, banOver, mergeBans, normText, eolOf, withEol, looksSecret, sizeWord } from './office-employee-rules-model.mjs';
 import { safeCall } from './office-feature-kit.mjs';
+import { composePreview, communitySay, fenceFor, charLength, COMMUNITY_BODY_MAX, PENDING_MESSAGE } from './solio-community-room.mjs';
 
 /* 판을 다시 읽지 못했을 때, 앞 판을 계속 보이지 않고 곧바로 거두는 답 */
 const REFUSED = ['NOT_FOUND'];
 /* 로그인이나 권한이 거절된 답. 앞 회원의 지침을 화면에 남기지 않는다 */
 const AUTH = ['AUTH_CHANGED', 'NOT_ALLOWED', 'SIGN_IN_REQUIRED', 'FORBIDDEN'];
 
-export function createEmployeeRulesRoom({ api = null, changed = () => {}, departmentName = () => '' } = {}) {
+/* 「커뮤니티에 공유」로 올릴 글(설계 커뮤니티_사람멘토_설계.md 1.1 · 1.2). 규칙 원문은 ``` 덩이에 넣어 읽는 분이 한 번에 복사하게 한다.
+   원문 안에 백틱 줄이 있으면 그보다 하나 긴 펜스로 감싸 원문이 중간에 닫히지 않게 한다(fenceFor, 읽는 쪽 splitBody가 같은 길이에서 닫는다) */
+export function rulesShareDraft({ source = 'role', deptName = '', role = '', bans = [], fileName = '', text = '' } = {}) {
+  const dept = String(deptName || '').trim() || '이 부서';
+  if (source === 'md') {
+    const body = String(text || '').trim();
+    return { source, fileName, title: `${dept} ${fileName} 지침 파일`, body: body ? `쓰는 부서: ${dept}\n\n${fenceFor(body)}\n${body}\n${fenceFor(body)}\n\n쓰는 법: 부서 폴더의 ${fileName}에 붙여 넣어 쓰세요.` : '', empty: !body };
+  }
+  const r = String(role || '').trim(), list = (Array.isArray(bans) ? bans : []).map(b => String(b || '').trim()).filter(Boolean);
+  const rule = [r ? '# 부서 역할\n' + r : '', list.length ? '# 금지 사항\n' + list.map(b => '- ' + b).join('\n') : ''].filter(Boolean).join('\n\n');
+  return { source, fileName: '', title: `${dept} 부서 규칙`, body: rule ? `쓰는 부서: ${dept}\n\n${fenceFor(rule)}\n${rule}\n${fenceFor(rule)}\n\n쓰는 법: 솔리오 직원 특징과 규칙 화면의 역할과 금지 사항 칸에 붙여 넣어 쓰세요.` : '', empty: !rule };
+}
+
+/* 공유할 글이 본문 한도를 넘을 때의 안내(미리 보기와 올리기 거절이 같은 글을 쓴다) */
+export const shareTooLongSay = length => `올라갈 글이 ${Number(length).toLocaleString('ko-KR')}자로, 한 글에 올릴 수 있는 ${COMMUNITY_BODY_MAX.toLocaleString('ko-KR')}자를 넘습니다. 지침을 나눠 공유해 주세요.`;
+
+export function createEmployeeRulesRoom({ api = null, community = null, openCommunity = () => false, changed = () => {}, departmentName = () => '' } = {}) {
   // errors: 칸마다의 오류('rules' 또는 파일 이름). banSrc: 쓰던 금지 사항 줄마다 출발한 글 { src }(새 줄이면 null)
   // draft: { role, bans } 쓰던 글. base: 그 글이 출발한 기준값. rulesRev: 손님이 고칠 때마다 오른다
   // md: 파일마다 { text, orig, eol, base(파일 확인 번호), token(폴더 확인 번호), rev, needBase }. 처음 읽은 때 기준을 고정하고, 손댄 파일의 기준은 다시 읽어도 바꾸지 않는다
-  const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', tab: 'role', file: RULES_MD_FILES[0], draft: null, base: null, banSrc: [], rulesRev: 0, newBan: '', md: new Map(), errors: new Map(), fieldSeq: 0, outside: false });
+  const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', tab: 'role', file: RULES_MD_FILES[0], draft: null, base: null, banSrc: [], rulesRev: 0, newBan: '', md: new Map(), errors: new Map(), fieldSeq: 0, outside: false, share: null });
   let st = fresh(), gen = 0, loadSeq = 0, reqSeq = 0;
   const call = (name, ...a) => safeCall(api, name, ...a);
 
@@ -83,7 +100,14 @@ export function createEmployeeRulesRoom({ api = null, changed = () => {}, depart
     if (touched) st.rulesRev += 1;
     if (typeof f['er-ban-new'] === 'string') st.newBan = f['er-ban-new'];
     if (typeof f['er-md'] === 'string' && file === st.file) mdTake(file, f['er-md']);
+    if (st.share && !st.share.done && typeof f['er-share-title'] === 'string') st.share.title = f['er-share-title'].slice(0, 120);
   }
+  const shareName = () => st.snap?.department?.name || departmentName(st.departmentId) || '';
+  const shareMeta = sh => ({ feature: '부서 규칙', ...(sh.dept ? { department: sh.dept.slice(0, 40) } : {}) });
+  /* 올리기 전에 보일 글: 제목 · 본문 · 태그를 커뮤니티 공용 검사기로 보고, 가린 뒤의 글을 그대로 보인다 */
+  const sharePreview = sh => composePreview({ title: sh.title.trim(), body: sh.body, meta: shareMeta(sh) });
+  /* 안내문과 펜스까지 붙인 최종 글(가린 뒤)의 글자 수. 서버 본문 한도를 넘으면 올리기를 잠근다 */
+  const shareLength = pv => charLength(String(pv.masked.body || '').trim());
   function mdTake(name, text) {
     const e = st.md.get(name), t = normText(text);
     if (!e || mdBlock(st.snap, mdFileOf(st.snap, name)) || e.text === t) return;
@@ -116,6 +140,14 @@ export function createEmployeeRulesRoom({ api = null, changed = () => {}, depart
     return res;
   }
   const close = () => { gen += 1; st = fresh(); };
+  function shareScene() {
+    const sh = st.share;
+    if (!sh) return null;
+    const pv = sharePreview(sh), length = shareLength(pv);
+    return { seq: sh.seq, source: sh.source, sourceName: sh.source === 'md' ? sh.fileName : '역할과 금지 사항', title: sh.title, body: sh.body, dept: sh.dept, busy: !!sh.busy, error: sh.error || '',
+      done: sh.done ? { postId: sh.done.postId, masked: sh.done.masked, pending: !!sh.done.pending } : null, preview: pv, meta: shareMeta(sh),
+      length, max: COMMUNITY_BODY_MAX, tooLong: length > COMMUNITY_BODY_MAX };
+  }
 
   return {
     get departmentId() { return st.departmentId; },
@@ -220,6 +252,51 @@ export function createEmployeeRulesRoom({ api = null, changed = () => {}, depart
           st.fieldSeq += 1; changed();
           return true;
         }
+        // 「커뮤니티에 공유」: 바로 올리지 않고 가림 처리 미리 보기를 연다. 올리기는 손님이 그 안의 「올리기」를 눌러야만 한다
+        case 'er-share': {
+          takeFields(f);
+          if (!community || !st.draft) return true;
+          const dept = shareName();
+          const e = st.md.get(st.file);
+          const d = st.tab === 'md' ? rulesShareDraft({ source: 'md', deptName: dept, fileName: st.file, text: e?.text || '' }) : rulesShareDraft({ source: 'role', deptName: dept, role: st.draft.role, bans: st.draft.bans });
+          if (d.empty) { st.live = st.tab === 'md' ? '지침 파일에 공유할 내용이 없습니다.' : '공유할 역할이나 금지 사항이 없습니다.'; changed(); return true; }
+          st.share = { ...d, dept, busy: false, error: null, done: null, seq: (st.share?.seq || 0) + 1 };
+          st.fieldSeq += 1; changed();
+          return true;
+        }
+        case 'er-share-close': if (st.share && !st.share.busy) { st.share = null; st.fieldSeq += 1; changed(); } return true;
+        case 'er-share-send': {
+          takeFields(f);
+          const sh = st.share;
+          if (!sh || sh.busy || sh.done || !community) return true;
+          if (!sh.title.trim()) { sh.error = '제목을 적어 주세요.'; changed(); return true; }
+          const pv = sharePreview(sh);
+          // 비밀값이 하나라도 있으면 본체에도 보내지 않는다
+          if (pv.blocked) { sh.error = communitySay('SECRET_DETECTED'); changed(); return true; }
+          if (shareLength(pv) > COMMUNITY_BODY_MAX) { sh.error = shareTooLongSay(shareLength(pv)); changed(); return true; }
+          sh.busy = true; sh.error = null; changed();
+          const res = await safeCall(community, 'createPost', { board: 'rules', title: pv.masked.title, body: pv.masked.body, meta: pv.masked.meta });
+          if (my !== gen || st.share !== sh) return true;
+          sh.busy = false;
+          if (!res || res.ok === false) { sh.error = communitySay(res?.code || 'UNKNOWN'); changed(); return true; }
+          // 운영 확인을 기다리는 글은 아직 열 수 없으니 「커뮤니티에서 보기」를 내지 않는다
+          const pending = res.pendingReview === true;
+          sh.done = { postId: !pending && typeof res.id === 'string' ? res.id : null, masked: pv.maskTotal > 0 || res.masked === true, pending };
+          st.live = pending ? PENDING_MESSAGE : '커뮤니티 규칙과 지시문 공유 게시판에 올렸습니다.';
+          changed();
+          return true;
+        }
+        case 'er-share-view': {
+          const sh = st.share;
+          if (!sh?.done) return true;
+          const id = sh.done.postId;
+          const pending = !!sh.done.pending;
+          st.share = null; st.fieldSeq += 1; changed();
+          // 운영 확인을 기다리는 글은 아직 열 수 없다. 창만 닫는다
+          if (pending) return true;
+          try { openCommunity(id); } catch { /* 방은 손님이 직접 열 수 있다 */ }
+          return true;
+        }
         default: return false;
       }
     },
@@ -238,7 +315,7 @@ export function createEmployeeRulesRoom({ api = null, changed = () => {}, depart
         files, md: { name: st.file, text: e.text, orig: e.orig, eol: e.eol, dirty, sha8: e.base ? e.base.slice(0, 8) : '', exists, blocked: !!block, over: mdOver(e.text, e.eol),
           size: dirty ? sizeWord(mdBytes(e.text, e.eol)) : f.readable ? sizeWord(f.bytes) : '', cleanSize: f.readable ? sizeWord(f.bytes) : '',
           note: block ? (['FOLDER_MISSING', 'ENCODING_UNSUPPORTED'].includes(block) ? rulesCodeSay(block) : mdState(f).word + '. 이 화면에서는 고치지 않습니다.') : !exists ? '아직 없는 파일입니다. 적고 저장하면 부서 폴더에 새로 만듭니다.' : '' },
-        error: st.errors.get(errorKey()) || null };
+        error: st.errors.get(errorKey()) || null, canShare: !!community, share: shareScene() };
     },
     busy: () => st.busy,
   };

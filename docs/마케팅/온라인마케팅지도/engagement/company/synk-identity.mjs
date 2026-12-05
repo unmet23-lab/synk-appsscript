@@ -2,6 +2,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { hash, passwordMatches } from './store.mjs';
 import { createClientAddress, createAttemptLimiter } from './request-security.mjs';
 import { REAUTH_WINDOW_MS, GRANT_OPS, grantsError, readGrantsResponse } from './admin-grants.mjs';
+import { COMMUNITY_ENDPOINTS, COMMUNITY_OPS, communityError, readCommunityResponse } from './community-moderation.mjs';
 
 const FLOW_MS=5*60_000, CHECK_MS=30_000, REFRESH_MS=60_000, IDLE_MS=2*60_000;
 // 관리자 화면의 다시 로그인은 SYNK ID 포털이 지금 로그인을 로컬에서 끊고 실제 로그인을 다시 받은 뒤 승인 주소(next)로 보낸다.
@@ -246,6 +247,73 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
     }
     return readGrantsResponse(op,response.status,data,payload);
   }
+  // 커뮤니티 신고 처리(커뮤니티 · 사람 멘토 설계 1.4절): 관리자 본인의 SYNK ID 토큰과 공개 키로만 Supabase 운영자 함수를 부른다. 서버 비밀키는 쓰지 않는다.
+  // 부를 수 있는 함수는 community-moderate와 community-admin-takedown-pii 둘뿐이다. 앞뒤 검사는 callAdminGrants와 같다. 쓰기는 자동으로 다시 보내지 않는다.
+  // op는 응답 꼴을 고르는 이름이다(community-moderation.mjs COMMUNITY_OPS). 빠지면 payload.action에서 찾는다.
+  async function callCommunityAdmin(row,endpoint,payload,op=endpoint==='community-admin-takedown-pii'?'takedown_pii':payload?.action){
+    const allowed=()=>{const user=row&&store.get('users',row.userId);return Boolean(row?.body?.synkIdentity&&row.body.via!=='launch'&&user?.active===true&&user.role==='admin'&&sessionAllowed(row));};
+    if(!COMMUNITY_ENDPOINTS.includes(endpoint)||typeof op!=='string'||!Object.hasOwn(COMMUNITY_OPS,op)||COMMUNITY_OPS[op].endpoint!==endpoint||!payload||typeof payload!=='object'||Array.isArray(payload))throw communityError(400,'COMMUNITY_INVALID_REQUEST');
+    if(closing)throw communityError(503,'COMMUNITY_UNAVAILABLE',{retryable:true});
+    if(!enabled||!allowed())throw communityError(403,'COMMUNITY_FORBIDDEN');
+    if(!config.issuer)throw communityError(503,'COMMUNITY_NOT_CONFIGURED');
+    const entry=sessions.get(row.hash);
+    let response,data=null;
+    try{
+      response=await fetcher(new URL('/functions/v1/'+endpoint,config.issuer).href,{method:'POST',headers:{Authorization:'Bearer '+entry.accessToken,apikey:config.publishableKey,'X-SYNK-Product':'messenger','X-SYNK-Contract':'1','X-SYNK-App-Version':'0.2.0','Content-Type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(8000)});
+      try{data=await response.json();}catch{data=null;}
+    }catch{throw communityError(503,'COMMUNITY_UNAVAILABLE',{retryable:true});}
+    if(!entryIsCurrent(row,entry)||!allowed()){
+      // 쓰기는 이미 반영됐을 수 있다. 결과를 바뀐 세션에 넘기지 않고 「결과 확인 필요」로 답한다. 2xx이고 꼴이 맞으면 applied에 실어 회사 기록에 남긴다.
+      if(COMMUNITY_OPS[op].write){let applied=null;if(response.ok)try{applied=readCommunityResponse(op,response.status,data);}catch{applied=null;}throw Object.assign(communityError(503,'COMMUNITY_UNCONFIRMED',{retryable:true}),applied?{applied}:{});}
+      throw communityError(403,'COMMUNITY_FORBIDDEN');
+    }
+    return readCommunityResponse(op,response.status,data);
+  }
+  // 72시간 넘은 신고 아침 점검(server.mjs scanCommunityOverdue)이 쓸 관리자 세션: SYNK ID로 들어와 지금도 살아 있는 관리자 세션 줄만 고른다.
+  // 고른 세션으로는 읽기(overdue_summary)만 부른다. 세션을 늘리거나 고치지 않는다.
+  function communityAdminSessions(){
+    const rows=[];if(!enabled||closing||closed)return rows;
+    for(const sessionHash of sessions.keys()){
+      const row=storedSession(sessionHash);
+      if(!row?.body?.synkIdentity||row.body.via==='launch'||!sessionAllowed(row))continue;
+      const user=store.get('users',row.userId);if(user?.active===true&&user.role==='admin')rows.push(row);
+    }
+    return rows;
+  }
+  // 아침 점검용(2026-12-05 GPT 검수 P1-7): 쉬는 관리자 세션도 놓치지 않는다. 지금 살아 있는 세션은 그대로 쓰고, 쉬어서 확인이 식었거나
+  // 서버를 다시 띄운 뒤 아직 중앙 확인 전인(blocked) 관리자 세션은 중앙에 한 번 다시 묻는다. 접속 토큰이 만료됐으면 저장된 갱신 토큰으로
+  // 한 번 갱신한다(validateSession의 갱신 길). 끝난 로그인(연결이 바뀌었거나 갱신할 길 없이 만료)은 건너뛴다. 읽기 전용이라 세션을 「쓰는 중」으로 표시하지 않는다.
+  async function communityOverdueSessions(){
+    const rows=[];if(!enabled||closing||closed)return rows;
+    for(const sessionHash of [...sessions.keys()]){
+      if(closing)break;
+      const row=storedSession(sessionHash);
+      if(!row?.body?.synkIdentity||row.body.via==='launch')continue;
+      const user=store.get('users',row.userId);if(user?.active!==true||user.role!=='admin')continue;
+      if(!sessionAllowed(row)){
+        if(endedHere(row,sessions.get(sessionHash)))continue;
+        try{if(await validateSession(row,{force:true})!==true)continue;}catch{continue;}
+        const fresh=storedSession(sessionHash);if(!fresh||!sessionAllowed(fresh))continue;
+        rows.push(fresh);continue;
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+  // 관리자 세션이 하나도 없을 때만 쓰는 선택 경로: 운영자가 따로 넣은 SYNK ID 토큰(COMMUNITY_OVERDUE_CHECK_TOKEN)으로 72시간 요약만 읽는다.
+  // 쓰기 op는 이 길로 보낼 수 없고, 토큰이 틀리거나 만료되면 COMMUNITY_FORBIDDEN으로 끝난다(부르는 쪽은 조용히 건너뛴다).
+  async function readCommunityOverdueWithToken(token){
+    if(typeof token!=='string'||token.length<10||token.length>16_384||/\s/.test(token))throw communityError(403,'COMMUNITY_FORBIDDEN');
+    if(closing)throw communityError(503,'COMMUNITY_UNAVAILABLE',{retryable:true});
+    if(!enabled)throw communityError(403,'COMMUNITY_FORBIDDEN');
+    if(!config.issuer)throw communityError(503,'COMMUNITY_NOT_CONFIGURED');
+    let response,data=null;
+    try{
+      response=await fetcher(new URL('/functions/v1/community-moderate',config.issuer).href,{method:'POST',headers:{Authorization:'Bearer '+token,apikey:config.publishableKey,'X-SYNK-Product':'messenger','X-SYNK-Contract':'1','X-SYNK-App-Version':'0.2.0','Content-Type':'application/json'},body:JSON.stringify({action:'overdue_summary'}),redirect:'error',signal:AbortSignal.timeout(8000)});
+      try{data=await response.json();}catch{data=null;}
+    }catch{throw communityError(503,'COMMUNITY_UNAVAILABLE',{retryable:true});}
+    return readCommunityResponse('overdue_summary',response.status,data);
+  }
   async function logout(sessionHash){
     const entry=sessions.get(sessionHash);removeSession(sessionHash);
     if(entry?.source!=='browser')return {ok:true,localSignedOut:true};
@@ -322,7 +390,7 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
   async function start(req,res,input,auth,getAuth=()=>auth){requireEnabled();if(!config.issuer||!config.clientId)throw fail(503,'BROWSER_NOT_CONFIGURED','브라우저 SYNK ID 로그인이 설정 전입니다.');const reauth=reauthAllowed(req,input,auth),result=await challenge(req,res,input,auth,getAuth),flow=flows.get(hash(result.challenge)),verifier=random();flow.verifier=verifier;const url=new URL('/auth/v1/oauth/authorize',config.issuer);url.search=new URLSearchParams({client_id:config.clientId,response_type:'code',redirect_uri:origin+'/api/synk-id/callback',scope:'openid profile',state:result.challenge,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();return {...result,authorizationUrl:reauth?portalUrl+'?reauth=1&next='+encodeURIComponent(url.href):url.href};}
   async function callback(req,res,url,getAuth,setSession){requireEnabled();const allowed=['state','code','error','error_description'];if(url.hash||[...url.searchParams.keys()].some(key=>!allowed.includes(key)||url.searchParams.getAll(key).length!==1)||url.searchParams.has('code')&&url.searchParams.has('error'))throw fail(403,'CALLBACK','SYNK ID 콜백 주소를 확인해 주세요.');const flow=takeFlow(req,url.searchParams.get('state'));try{currentForFlow(flow,getAuth);const code=url.searchParams.get('code');if(!flow.verifier||!code||code.length>4000||url.searchParams.has('error'))throw fail(403,'FLOW','SYNK ID 로그인을 완료하지 못했습니다. 다시 시작해 주세요.');let data;try{const response=await fetcher(new URL('/auth/v1/oauth/token',config.issuer),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',apikey:config.publishableKey},body:new URLSearchParams({grant_type:'authorization_code',code,client_id:config.clientId,redirect_uri:origin+'/api/synk-id/callback',code_verifier:flow.verifier}).toString(),redirect:'error',signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('exchange');data=await response.json();}catch{throw fail(401,'EXCHANGE_FAILED','SYNK ID 로그인을 완료하지 못했습니다. 다시 시작해 주세요.');}return {...await complete(req,res,flow,data.access_token,getAuth,setSession,data,{code,verifier:flow.verifier}),returnTo:flow.returnTo||null};}catch(error){if(flow.returnTo&&error&&typeof error==='object')error.returnTo=flow.returnTo;throw error;}}
   let interval=null;
-  return {status,hasActiveCompanyAccount,searchMemberDirectory,callAdminGrants,recentInteractive,challenge,exchange,renew,start,callback,sessionAllowed,validateSession,checkLocally,refreshSessions,hold,dropUserSynkSessions,logout,
+  return {status,hasActiveCompanyAccount,searchMemberDirectory,callAdminGrants,callCommunityAdmin,communityAdminSessions,communityOverdueSessions,readCommunityOverdueWithToken,recentInteractive,challenge,exchange,renew,start,callback,sessionAllowed,validateSession,checkLocally,refreshSessions,hold,dropUserSynkSessions,logout,
     startChecks(){if(!closing&&!interval){interval=setInterval(()=>refreshSessions().catch(()=>{}),CHECK_MS/2);interval.unref();}},
     close(){if(!closeTask){closing=true;clearInterval(interval);interval=null;flows.clear();closeTask=Promise.allSettled([...sessions.values()].map(entry=>entry.checking).filter(Boolean));}return closeTask;},
     // HTTP logout may finish while listeners drain. Keep its credentials and DB access until then.

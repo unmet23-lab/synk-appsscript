@@ -23,7 +23,7 @@ export function createOwnerAlertsService({store,clock=()=>new Date().toISOString
   }
   function projected(user){
     return store.all(KIND).filter(row=>row.ownerId===user.id).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id)).slice(0,KEEP)
-      .map(row=>({id:PREFIX+row.id,kind:'admin_grant',title:'관리자 화면 기록',text:row.text,body:row.text,createdAt:row.createdAt,readAt:row.readAt||null,unread:!row.readAt,href:HREF,message:null}));
+      .map(row=>({id:PREFIX+row.id,kind:'admin_grant',title:row.action==='community-overdue'?'커뮤니티 신고 72시간 넘음':'관리자 화면 기록',text:row.text,body:row.text,createdAt:row.createdAt,readAt:row.readAt||null,unread:!row.readAt,href:HREF,message:null}));
   }
   function list(user){user=current(user);const notifications=projected(user);return {notifications,unreadCount:notifications.filter(row=>row.unread).length};}
   function read(user,id){

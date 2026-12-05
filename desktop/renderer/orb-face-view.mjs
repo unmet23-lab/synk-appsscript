@@ -27,6 +27,8 @@ import { mountBillingAssistant } from './billing-assistant-view.mjs';
 import { mountSolioBizplan } from './solio-bizplan-view.mjs';
 import { mountSolioFirstrun } from './solio-firstrun-view.mjs';
 import { mountSolioInbox } from './solio-inbox-view.mjs';
+import { createSolioCommunityRoom } from './solio-community-room.mjs';
+import { createSolioCommunityView } from './solio-community-view.mjs';
 import { mountSolioFeedback } from './solio-feedback-view.mjs';
 import { mountPcAudit } from './pc-audit-view.mjs';
 import { mountSolioExport } from './solio-export-view.mjs';
@@ -171,6 +173,7 @@ function markup() {
     </div>
     <div class="todo-bar" data-todo-bar hidden><span class="todo-n" data-todo-n></span><button class="todo-go" type="button" data-orb-act="todo-start" data-todo-go>1순위부터 처리</button></div>
     <button class="inbox-btn" type="button" data-orb-act="inbox" data-orb-arg="toggle" data-inbox-btn aria-expanded="false" aria-controls="orb-inbox" aria-label="알림" hidden><span>알림</span><b data-inbox-n hidden></b></button>
+    <button class="community-btn" type="button" data-orb-act="community" data-orb-arg="toggle" data-community-btn aria-expanded="false" aria-controls="orb-community" hidden>커뮤니티</button>
     <p class="bak-alone bak-alone-app" data-bak-alone-app hidden><span>이 계정에서는 업무 백업 방을 열 수 없습니다.</span><button class="quiet" type="button" data-orb-act="backup-alone">백업 창 따로 열기</button></p>
     <div class="fan" role="group" aria-label="갈 수 있는 공간과 계정" data-orb-fan><p class="fan-error" role="alert" data-fan-error></p><p class="fan-lead" role="status" data-fan-lead></p></div>
     <div class="room room-top" data-room="solio">
@@ -306,6 +309,7 @@ function markup() {
       </section>
     </div>
     <section class="room-inbox" id="orb-inbox" data-room="solio-inbox" aria-labelledby="orb-inbox-say" hidden></section>
+    <section class="room-community oss-host fx-host" id="orb-community" data-room="solio-community" aria-label="솔리오 커뮤니티" hidden></section>
     ${ASIDE_NAMES.map(asideMarkup).join('')}
     <div class="room" data-room="space">
       <p class="say rise" style="--i:1"><span data-space-say></span><span class="then" data-space-then></span></p>
@@ -453,7 +457,53 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const put = () => { if (disposed || !b.isConnected || r.hidden) return -1; r.scrollTop = Math.max(0, b.offsetTop - 44); return r.scrollTop; };
     win.setTimeout?.(() => { const at = put(); if (at >= 0) win.setTimeout?.(() => { if (Math.abs(r.scrollTop - at) < 2) put(); }, 460); }, 60);
   }
+  /* 솔리오 「커뮤니티」(solio-community-view.mjs, 상태는 solio-community-room.mjs). 「알림」 바로 왼쪽의 글자 단추와, 지금 방 위에 서는 검정 방 한 장이다.
+     알림함처럼 뒤 방은 숨기지 않고 가리며(내린 자리와 쓰던 글이 남게), Esc와 「돌아가기」로 돌아간다. 직원 규칙의 「커뮤니티에서 보기」도 이 방의 글로 바로 연다(openCommunity) */
+  const cmEl = $('[data-room="solio-community"]'), cmBtn = $('[data-community-btn]');
+  const cmApi = options.solioCommunity && typeof options.solioCommunity.readFeed === 'function' ? options.solioCommunity : null;
+  let cmShown = false, cmWidth = '', cmPainting = false;
+  const cmRoom = createSolioCommunityRoom({ api: cmApi, changed: () => paintCommunity(),
+    copy: text => { try { return Promise.resolve(win.navigator?.clipboard?.writeText?.(text)).then(() => true, () => false); } catch { return false; } } });
+  const cmView = createSolioCommunityView(cmEl, payload => { if (payload?.act === 'cm-close') { closeCommunity({ focus: true }); return; } void cmRoom.handle(payload); }, doc);
+  function paintCommunity() {
+    if (disposed || cmPainting) return;
+    cmPainting = true;
+    try {
+      const sc = cmRoom.scene(), open = !!sc;
+      cmView.render(sc);
+      if (cmBtn.getAttribute('aria-expanded') !== String(open)) cmBtn.setAttribute('aria-expanded', String(open));
+      if (open) { if (stageEl.dataset.community !== '1') stageEl.dataset.community = '1'; } else if ('community' in stageEl.dataset) delete stageEl.dataset.community;
+    } finally { cmPainting = false; }
+  }
+  function openCommunity(postId = null) {
+    if (disposed || !cmApi || !cmShown) return false;
+    // 알림함이 서 있으면 먼저 닫는다(한 번에 한 장만 선다)
+    if ('inbox' in stageEl.dataset) onAction('inbox', 'close');
+    const was = cmRoom.isOpen();
+    cmRoom.open({ postId: typeof postId === 'string' && postId ? postId : null });
+    paintCommunity();
+    if (!was) { try { cmEl.scrollTop = 0; cmView.focusHead(); } catch { /* 초점은 사람이 옮길 수 있다 */ } }
+    return true;
+  }
+  function closeCommunity({ focus = false } = {}) {
+    if (!cmRoom.isOpen()) return false;
+    cmRoom.close();
+    paintCommunity();
+    if (focus && !cmBtn.hidden) { try { cmBtn.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ } }
+    return true;
+  }
+  /* 알림 단추가 서는 자리(솔리오 앱 층)에서만 함께 선다. 자리가 사라지면 방도 닫는다 */
+  function placeCommunity(sc) {
+    const show = !!sc && !!cmApi;
+    cmShown = show;
+    if (cmBtn.hidden !== !show) cmBtn.hidden = !show;
+    if (!show) closeCommunity();
+    else if (sc.open && cmRoom.isOpen()) closeCommunity();
+    const w = show && cmBtn.offsetWidth ? cmBtn.offsetWidth + 4 + 'px' : '';
+    if (w !== cmWidth) { cmWidth = w; if (w) stageEl.style.setProperty('--cm-w', w); else stageEl.style.removeProperty('--cm-w'); }
+  }
   function renderInbox(sc) {
+    placeCommunity(sc);
     const open = ibView.render(sc);
     if (open) { if (stageEl.dataset.inbox !== '1') stageEl.dataset.inbox = '1'; } else if ('inbox' in stageEl.dataset) {
       delete stageEl.dataset.inbox;
@@ -2235,9 +2285,9 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const back = [app.nameBtn, app.rail, app.seg, app.solio, app.backup, app.visits, app.health, app.workflows, app.office, bizRoom, app.space, app.todoBar, app.todo, frEl, app.todoDone, ...Object.values(app.asides).map(a => a.room)].filter(Boolean); // 사무실 방도(공간 지도 검수 c FA1), 젤리 홈과 끝낸 일 목록도
     // 시스템 건강 방(12-02)도 펼친 동안 Tab 차례에서 빠진다
     if (app.rsi) back.push(app.rsi);
-    back.push(ibBtn, ibEl);
+    back.push(ibBtn, ibEl, cmBtn, cmEl);
     // 알림함이 서 있으면 가려진 방들도 Tab 차례와 낭독기에서 빠진다(머리 줄의 단추는 그대로 쓴다)
-    ibCovered = 'inbox' in stageEl.dataset ? back.filter(x => x !== ibBtn && x !== ibEl && ![app.nameBtn, app.rail, app.seg, app.todoBar].includes(x)) : [];
+    ibCovered = 'inbox' in stageEl.dataset ? back.filter(x => x !== ibBtn && x !== ibEl && x !== cmBtn && ![app.nameBtn, app.rail, app.seg, app.todoBar].includes(x)) : [];
     // 다가가 머물러 연(고정하지 않은) 펼침이면 옮기기 전 자리를 기억해 두고, 닫을 때 초점이 구에 그대로 있으면 그 자리로 돌려놓는다(최종 검수 F5)
     if (open) { const a = doc.activeElement; if (a && back.some(x => x.contains(a))) { fanReturn = f.pin ? null : a; app.orbBtn.focus?.({ preventScroll: true }); } }
     if (open && f.pin) fanReturn = null;
@@ -3205,6 +3255,10 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       return;
     }
     if (target.closest?.('[data-done-all]') && app.todoDone.contains(target)) { event.preventDefault(); doneAll = !doneAll; renderDone(doneLast); return; }
+    // 「커뮤니티」 단추는 이 화면이 연다(방의 상태는 solio-community-room.mjs)
+    const cmb = target.closest?.('[data-community-btn]');
+    if (cmb && root.contains(cmb)) { event.preventDefault(); if (cmRoom.isOpen()) closeCommunity({ focus: true }); else openCommunity(); return; }
+    if (cmEl.contains(target)) return;
     const act = target.closest?.('[data-orb-act]');
     if (act && root.contains(act)) {
       if (act.disabled || act.getAttribute('aria-disabled') === 'true') return;
@@ -3270,6 +3324,12 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (event.key === 'Escape') {
       if (mode === 'legacy' && (dialogOutside() || typing || (t && !root.contains(t) && t.closest?.('dialog')))) return;
       if (dialogOutside()) return;
+      // 커뮤니티 방이 서 있으면 Esc는 그 방 안에서 한 걸음씩(모달 → 글 → 목록) 물러나고, 더 갈 곳이 없으면 방을 닫는다
+      if ('community' in stageEl.dataset && cmRoom.isOpen()) {
+        if (!cmRoom.escape()) closeCommunity({ focus: true }); else if (!cmEl.contains(doc.activeElement)) { try { cmView.focusHead(); } catch { /* 초점은 사람이 옮길 수 있다 */ } }
+        event.preventDefault(); event.stopPropagation();
+        return;
+      }
       // 알림함이 방 위에 서 있으면 그 뒤에 가려진 방의 서랍과 펼친 줄은 건드리지 않고 알림함(또는 그 위의 펼침)부터 닫는다(알림함 최종 검수 F1)
       const behindInbox = 'inbox' in stageEl.dataset;
       // 사무실의 서랍이 열려 있으면 Esc는 서랍부터 닫는다. 초점이 서랍 밖에 있어도 같다(카본 화면 검수 A1)
@@ -3461,6 +3521,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
 
   return {
     render,
+    /* 솔리오 「커뮤니티」 방을 연다. 글 번호가 있으면 그 글로 바로 간다(직원 규칙의 「커뮤니티에서 보기」) */
+    openCommunity: postId => openCommunity(postId),
     intro,
     hurryIntro,
     move,
@@ -3512,6 +3574,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       clearTimeout(fanLeave);
       clearTimeout(swapTimer); clearTimeout(talkTimer); clearTimeout(talkGone);
       officeFloor.dispose();
+      cmRoom.close(); cmView.dispose();
       ideaView?.dispose();
       officeTasks.dispose();
       dropBizplan();

@@ -4,6 +4,8 @@
    꽉 찬 흰 알약은 탭마다 하나(부서 규칙 저장 또는 지침 파일 저장)다. 글은 모두 textContent로 넣는다 */
 import { createFeatureKit } from './office-feature-kit.mjs';
 import { looksSecret, charCount, roleOver, mdOver, mdBytes, mdWord, banOver, sizeWord, normText, rulesCodeSay } from './office-employee-rules-model.mjs';
+import { composePreview, charLength, COMMUNITY_BODY_MAX } from './solio-community-room.mjs';
+import { shareTooLongSay } from './office-employee-rules-room.mjs';
 
 export function createEmployeeRulesView(host, send, doc = host.ownerDocument) {
   const K = createFeatureKit(host, send, doc);
@@ -65,8 +67,65 @@ export function createEmployeeRulesView(host, send, doc = host.ownerDocument) {
     const row = el('div', 'oss-row er-save');
     const save = btn('부서 규칙 저장', 'er-save-rules', '', 'oss-pill', !!sc.busy || !sc.dirtyRules || sc.role.over || sc.bans.some(banOver)); save.dataset.erSave = 'rules';
     row.append(save);
+    shareBtn(sc, row);
     box.append(...[warn, errorLine(sc), row, liveSpot()].filter(Boolean));
     return box;
+  }
+  /* 저장 단추 옆의 조용한 보조 단추. 누르면 바로 올리지 않고 가림 처리 미리 보기가 선다 */
+  function shareBtn(sc, row) {
+    if (!sc.canShare) return;
+    const b = btn('커뮤니티에 공유', 'er-share', '', 'oss-link er-share', !!sc.busy); b.dataset.erShare = '';
+    row.append(b);
+  }
+  /* 「가림 처리 미리 보기」: 비밀값이면 붉은 경고와 함께 올리기를 잠그고, 가린 항목과 ●●●로 바뀐 최종 글을 보인다 */
+  const shareLen = pv => charLength(String(pv.masked.body || '').trim());
+  function fillSharePreview(box, pv) {
+    const kids = [];
+    // 안내문과 펜스까지 붙인 최종 글이 본문 한도를 넘으면 붉은 경고를 먼저 보인다(올리기는 잠긴다)
+    const len = shareLen(pv);
+    if (len > COMMUNITY_BODY_MAX) { const w = el('div', 'er-share-block'); w.setAttribute('role', 'alert'); w.dataset.erShareTooLong = ''; w.append(el('b', '', '글이 너무 길어 올릴 수 없습니다.'), el('span', '', shareTooLongSay(len))); kids.push(w); }
+    if (pv.blocked) {
+      const w = el('div', 'er-share-block'); w.setAttribute('role', 'alert'); w.dataset.erShareBlocked = '';
+      const where = [...new Set(pv.secretWhere.map(x => `${x.field} ${x.line}번째 줄`))].join(', ');
+      w.append(el('b', '', '비밀값으로 보이는 글자가 있어 올릴 수 없습니다.'), el('span', '', `${pv.secretLabels.join(', ')}${where ? ' (' + where + ')' : ''}을 부서 규칙이나 지침 파일에서 지운 뒤 다시 공유해 주세요.`));
+      kids.push(w);
+    }
+    if (pv.maskTotal) { const m = el('p', 'er-share-mask', `${pv.maskLabels.join(', ')} ${pv.maskTotal}곳을 ●●●로 가렸습니다. 아래처럼 가린 채로 올라갑니다.`); m.dataset.erShareMasked = ''; kids.push(m); }
+    else if (!pv.blocked) kids.push(el('p', 'oss-note', '개인정보로 보이는 글자가 없어 아래 그대로 올라갑니다.'));
+    if (pv.nameContact) kids.push(el('p', 'oss-note', '다른 분의 이름과 연락처가 함께 보여, 올린 뒤 운영자가 한 번 더 살펴봅니다.'));
+    const fin = el('div', 'er-share-final');
+    fin.append(el('p', 'er-share-cap', '올라갈 글'), el('p', 'er-share-t', pv.masked.title || '제목 없음'));
+    const pre = el('pre', 'er-share-b'); pre.textContent = pv.masked.body; pre.dataset.erShareBody = ''; fin.append(pre);
+    kids.push(fin);
+    box.replaceChildren(...kids);
+  }
+  function sharePanel(sc) {
+    const sh = sc.share;
+    const wrap = el('div', 'er-share-wrap'); wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-labelledby', 'er-share-h'); wrap.dataset.erSharePanel = '';
+    const card = el('div', 'er-share-card');
+    if (sh.done) {
+      const h = el('h3', 'er-share-h', sh.done.pending ? '보냈습니다. 운영 확인 뒤에 공개됩니다.' : '커뮤니티에 올렸습니다.'); h.id = 'er-share-h'; h.tabIndex = -1;
+      if (sh.done.pending) { const n = el('p', 'oss-note', '새 계정의 링크가 들어간 글은 운영 확인 뒤에 공개됩니다. 공개되면 규칙과 지시문 공유 게시판에서 누구나 읽을 수 있습니다.'); n.dataset.erSharePending = ''; card.append(h, n); }
+      else card.append(h, el('p', 'oss-note', sh.done.masked ? '개인정보로 보이는 부분은 가린 채로 올라갔습니다. 규칙과 지시문 공유 게시판에서 누구나 읽을 수 있습니다.' : '규칙과 지시문 공유 게시판에서 누구나 읽을 수 있습니다.'));
+      const row = el('div', 'oss-row');
+      if (sh.done.postId) { const v = btn('커뮤니티에서 보기', 'er-share-view', sh.done.postId, 'oss-pill'); v.dataset.erShareView = ''; row.append(v); }
+      row.append(btn('닫기', 'er-share-close', '', 'oss-ghost'));
+      card.append(row); wrap.append(card);
+      return wrap;
+    }
+    const h = el('h3', 'er-share-h', '올리기 전에 가림 처리를 확인해 주세요'); h.id = 'er-share-h'; h.tabIndex = -1;
+    card.append(h, el('p', 'oss-note', `${sh.dept || '이 부서'}의 ${sh.sourceName}을 규칙과 지시문 공유 게시판에 올립니다. 아래 「올리기」를 눌러야 올라갑니다.`));
+    const lab = el('label', 'er-label', '제목'); lab.htmlFor = 'er-share-title-in';
+    const t = el('input', 'fx-in er-share-title'); t.type = 'text'; t.id = 'er-share-title-in'; t.dataset.fxF = 'er-share-title'; t.value = sh.title; t.maxLength = 120;
+    const pv = el('section', 'er-share-preview'); pv.dataset.erSharePreview = ''; pv.setAttribute('aria-label', '가림 처리 미리 보기');
+    fillSharePreview(pv, sh.preview);
+    card.append(lab, t, pv);
+    if (sh.error) { const e = el('div', 'er-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', sh.error)); card.append(e); }
+    const row = el('div', 'oss-row');
+    const go = btn(sh.busy ? '올리는 중' : '올리기', 'er-share-send', '', 'oss-pill', sh.busy || sh.preview.blocked || !!sh.tooLong || !sh.title.trim()); go.dataset.erShareSend = '';
+    row.append(go, btn('닫기', 'er-share-close', '', 'oss-ghost', sh.busy));
+    card.append(row); wrap.append(card);
+    return wrap;
   }
   const tabName = (name, edited) => name + (edited ? ' 수정됨' : '');
   function mdTab(sc) {
@@ -88,6 +147,7 @@ export function createEmployeeRulesView(host, send, doc = host.ownerDocument) {
     const row = el('div', 'oss-row er-save');
     const save = btn('지침 파일 저장', 'er-save-md', '', 'oss-pill', !!sc.busy || !sc.md.dirty || sc.md.blocked || sc.md.over); save.dataset.erSave = 'md';
     row.append(save);
+    shareBtn(sc, row);
     box.append(...[warn, errorLine(sc), row, liveSpot()].filter(Boolean));
     return box;
   }
@@ -105,11 +165,17 @@ export function createEmployeeRulesView(host, send, doc = host.ownerDocument) {
     main.append(tabs);
     main.append(sc.tab === 'md' ? mdTab(sc) : roleTab(sc));
     grid.append(side, main);
-    return [...parts, grid];
+    return [...parts, grid, sc.share ? sharePanel(sc) : null];
   }
   /* 쓰는 동안: 글자 수 · 수정됨 · 저장 단추 · 비밀값 경고를 바로 고친다 */
   function sync() {
     if (!cur || cur.stage !== 'ready') return;
+    if (cur.share && !cur.share.done) {
+      const ti = host.querySelector('[data-fx-f="er-share-title"]'), title = ti ? ti.value.trim() : cur.share.title.trim();
+      const pv = composePreview({ title, body: cur.share.body, meta: cur.share.meta });
+      const box = host.querySelector('[data-er-share-preview]'); if (box) fillSharePreview(box, pv);
+      const go = host.querySelector('[data-er-share-send]'); if (go) { const off = cur.share.busy || pv.blocked || shareLen(pv) > COMMUNITY_BODY_MAX || !title; go.disabled = off; if (off) go.setAttribute('aria-disabled', 'true'); else go.removeAttribute('aria-disabled'); }
+    }
     const busy = !!cur.busy;
     if (cur.tab === 'md') {
       const t = host.querySelector('[data-fx-f="er-md"]'); if (!t) return;
@@ -148,9 +214,17 @@ export function createEmployeeRulesView(host, send, doc = host.ownerDocument) {
     if (b && b !== a && b.value === at.value) { try { b.setSelectionRange(at.s, at.e); b.scrollTop = at.top; } catch { /* 커서 자리를 못 지켜도 글은 그대로다 */ } }
   }
   host.addEventListener('input', onInput);
+  let shareWas = '';
   return {
-    // 다시 그린 뒤에도 칸에 남은 쓰던 글로 저장 단추와 경고를 맞춘다
-    render: sc => { if (!sc) cur = null; renderKeeping(sc); if (sc) sync(); },
+    // 다시 그린 뒤에도 칸에 남은 쓰던 글로 저장 단추와 경고를 맞춘다. 미리 보기가 새로 서거나 올린 뒤에는 그 제목으로 초점을 옮긴다
+    render: sc => {
+      if (!sc) cur = null;
+      renderKeeping(sc);
+      if (sc) sync();
+      const k = sc?.share ? sc.share.seq + (sc.share.done ? ':done' : '') : '';
+      if (k && k !== shareWas) { try { host.querySelector('#er-share-h')?.focus(); } catch { /* 초점은 사람이 옮길 수 있다 */ } }
+      shareWas = k;
+    },
     focusHead: K.focusHead,
     dispose() { host.removeEventListener('input', onInput); cur = null; },
   };

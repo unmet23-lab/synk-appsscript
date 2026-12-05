@@ -220,7 +220,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   // 워크플로우 방의 두 탭(협업 지도 · 예약 작업 계기판). 고르지 않았으면 지도가 먼저다
   let wfTab = null;
   const rulesApi = options.officeRules && typeof options.officeRules.snapshot === 'function' ? options.officeRules : null;
-  const office = createOfficeRoom({ api: readApi.office, rulesApi, tour, snapshot: () => reads.office.result, reread: () => syncRead('office', { again: true }), changed: () => render(), hidden: () => isHidden(), todoDone: () => (reads.office.account ? todoMemo(reads.office.account).done : null) });
+  // 솔리오 「커뮤니티」(12-05): 직원 규칙의 「커뮤니티에 공유」가 가림 미리 보기 뒤 올리고, 「커뮤니티에서 보기」는 화면의 커뮤니티 방을 그 글로 연다
+  const communityApi = options.solioCommunity && typeof options.solioCommunity.createPost === 'function' ? options.solioCommunity : null;
+  const office = createOfficeRoom({ api: readApi.office, rulesApi, tour, communityApi, openCommunity: postId => view?.openCommunity?.(postId) ?? false, snapshot: () => reads.office.result, reread: () => syncRead('office', { again: true }), changed: () => render(), hidden: () => isHidden(), todoDone: () => (reads.office.account ? todoMemo(reads.office.account).done : null) });
   let rulesOff = null;
   try { const o = rulesApi?.onChanged?.(() => { if (!disposed) office.rulesChanged(); }); rulesOff = typeof o === 'function' ? o : null; } catch { rulesOff = null; }
   let officeWatching = false, officeKept = false, officeClock = null, officePoll = null, officeChange = null, officeOff = null;

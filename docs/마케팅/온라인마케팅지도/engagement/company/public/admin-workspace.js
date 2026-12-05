@@ -281,6 +281,7 @@ function adminCancelInFlight() {
 function resetAdminWorkspace() {
   clearMemberDirectory();
   if (typeof resetAdminGrants === 'function') resetAdminGrants();
+  if (typeof resetAdminCommunity === 'function') resetAdminCommunity();
   adminCancelInFlight();
   Object.assign(adminState, createInitialAdminState(), { request: adminState.request });
 }
@@ -406,6 +407,8 @@ function adminWorkspaceSyncMount() {
   if (!adminState.entered) {
     adminState.entered = true;
     if (directoryGrantsVisible()) void adminGrantsLoadAudit();
+    // 커뮤니티 신고(public/admin-community.js): 72시간 넘은 신고 요약을 먼저 읽어 맨 위 경고를 띄운다. 다시 확인하고 돌아왔으면 그 확인 창을 되살린다.
+    if (typeof adminCommunityEnter === 'function' && adminCommunityEnter()) return;
     // SYNK ID로 다시 확인하고 돌아왔으면 하던 칸과 확인 창을 되살린다.
     if (directoryGrantsVisible() && adminGrantsRestore()) return;
     if(memberDirectory.mode==='staff')void loadAdminWorkspace({ reason: 'enter' });
@@ -1546,6 +1549,9 @@ function adminPanelMarkup(allMembers, filteredMembers, extraMap) {
   if (adminState.tab === 'performance') {
     return adminPerformancePanelMarkup(allMembers, filteredMembers, extraMap);
   }
+  if (adminState.tab === 'community') {
+    return typeof adminCommunityPanelMarkup === 'function' ? adminCommunityPanelMarkup() : '';
+  }
   return adminMembersPanelMarkup(allMembers, filteredMembers, extraMap);
 }
 
@@ -1594,7 +1600,7 @@ function adminPaint() {
 
   const filterWrap = root.querySelector('[data-admin-filter-wrap]');
   if (filterWrap) {
-    filterWrap.hidden = adminState.tab === 'invitations';
+    filterWrap.hidden = adminState.tab === 'invitations' || adminState.tab === 'community';
   }
 
   const filterNote = root.querySelector('[data-admin-filter-note]');
@@ -1647,6 +1653,7 @@ function adminWorkspacePage() {
         </div>
       </header>
 
+      <div data-community-alert>${typeof adminCommunityAlertMarkup==='function'?adminCommunityAlertMarkup():''}</div>
       <div data-grants-audit>${typeof adminGrantsAuditMarkup==='function'?adminGrantsAuditMarkup():''}</div>
       ${directoryScopeMarkup()}
       <section class="directory-body" data-directory-body ${memberDirectory.mode==='staff'?'hidden':''}>${memberDirectory.mode==='staff'?'':directoryGrantsMode(memberDirectory.mode)?adminGrantsPanelMarkup(memberDirectory.mode):directoryToolbar()}</section>
@@ -1666,6 +1673,7 @@ function adminWorkspacePage() {
           <button type="button" class="admin-tab-btn ${adminState.tab === 'members' ? 'is-active' : ''}" data-admin-tab="members" aria-pressed="${adminState.tab === 'members'}">직원</button>
           <button type="button" class="admin-tab-btn ${adminState.tab === 'invitations' ? 'is-active' : ''}" data-admin-tab="invitations" aria-pressed="${adminState.tab === 'invitations'}">초대</button>
           <button type="button" class="admin-tab-btn ${adminState.tab === 'performance' ? 'is-active' : ''}" data-admin-tab="performance" aria-pressed="${adminState.tab === 'performance'}">성과</button>
+          ${typeof adminCommunityPanelMarkup === 'function' ? `<button type="button" class="admin-tab-btn ${adminState.tab === 'community' ? 'is-active' : ''}" data-admin-tab="community" aria-pressed="${adminState.tab === 'community'}">${adminCommunityTabLabel()}</button>` : ''}
         </div>
 
         <form class="admin-range-form" data-admin-range aria-label="성과 조회 기간 선택">
@@ -1685,7 +1693,7 @@ function adminWorkspacePage() {
         </form>
       </div>
 
-      <div data-admin-filter-wrap ${adminState.tab === 'invitations' ? 'hidden' : ''}>
+      <div data-admin-filter-wrap ${adminState.tab === 'invitations' || adminState.tab === 'community' ? 'hidden' : ''}>
         <div class="admin-filter-bar" role="search" aria-label="직원 검색과 필터">
           <label class="admin-filter-field">
             <span>직원 검색</span>
@@ -1806,6 +1814,8 @@ document.addEventListener('click', event => {
     if (['members', 'invitations', 'performance'].includes(nextTab)) {
       adminState.tab = nextTab;
       adminPaint();
+    } else if (nextTab === 'community' && typeof adminCommunityShow === 'function') {
+      adminCommunityShow();
     }
     return;
   }

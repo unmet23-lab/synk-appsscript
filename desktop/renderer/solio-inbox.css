@@ -16,7 +16,8 @@
 #portal-entry .inbox-btn[aria-expanded="true"]{font-weight:700}
 #portal-entry .inbox-btn:focus-visible{outline:2px solid var(--ib-ring);outline-offset:4px}
 #portal-entry .orb-stage[data-fan] .inbox-btn{opacity:0;pointer-events:none;visibility:hidden}
-@media (min-width:761px){#portal-entry .todo-bar:not(.low){right:calc(max(clamp(20px,9.5vw,168px),152px) + var(--ib-w,0px))}}
+/* 바로 왼쪽의 「커뮤니티」 단추(solio-community.css)만큼(--cm-w) 더 물러난다 */
+@media (min-width:761px){#portal-entry .todo-bar:not(.low){right:calc(max(clamp(20px,9.5vw,168px),152px) + var(--ib-w,0px) + var(--cm-w,0px))}}
 /* 좁은 창에서는 창 단추 아래 오른쪽 끝에 선다(창 단추는 맨 위 36px) */
 @media (max-width:519px){#portal-entry .inbox-btn{top:max(calc(clamp(12px,3.4vh,38px) + 7px),36px);right:16px;height:30px}}
 

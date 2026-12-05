@@ -572,7 +572,7 @@ export function officeRoom(snap, ui = {}, now = Date.now(), { subs = null } = {}
    snapshot(): 지금 가진 사무실 판. reread(): 판을 다시 읽게 한다. changed(): 다시 그린다.
    한 번에 한 일만 보낸다(orb-rooms.mjs의 run과 같다). 계정이 바뀌면(reset) 늦게 온 답을 버린다 */
 // todoDone: 「한 번에 처리」가 끝냈다고 적은 일({ [열쇠]: 때 }). 대화 목록의 「확인 기다림」이 같은 기록을 본다(Fable 최종 F4)
-export function createOfficeRoom({ api = null, rulesApi = null, snapshot = () => null, reread = () => {}, changed = () => {}, hidden = () => false, todoDone = () => null, tour = null } = {}) {
+export function createOfficeRoom({ api = null, rulesApi = null, communityApi = null, openCommunity = () => false, snapshot = () => null, reread = () => {}, changed = () => {}, hidden = () => false, todoDone = () => null, tour = null } = {}) {
   const tasks = createOfficeTaskRoom({ api, reread, changed });
   const biz = createBizplanRoom({ api, changed, hidden });
   const oss = createOssRoom({ api, changed, hidden });
@@ -586,7 +586,7 @@ export function createOfficeRoom({ api = null, rulesApi = null, snapshot = () =>
   // 브랜딩과 홈페이지는 다른 부서(마케팅부 · 개발부)에도 일감을 넘긴다
   const brand = createBrandingRoom({ api, changed, hidden, departments: () => departments() });
   const home = createHomepageRoom({ api, changed, hidden, departments: () => departments() });
-  const err = createEmployeeRulesRoom({ api: rulesApi, changed, departmentName: id => departments().find(d => d.id === id)?.name || '' });
+  const err = createEmployeeRulesRoom({ api: rulesApi, community: communityApi, openCommunity, changed, departmentName: id => departments().find(d => d.id === id)?.name || '' });
   const DEPT_FEATURES = Object.freeze([['oss', oss, 'oss'], [COMPETITORS_FEATURE, cmp, 'cmp'], [MARKET_FEATURE, mkt, 'mkt'], [CLEAN_FEATURE, hcl, 'hcl'], [CONTESTS_FEATURE, ctr, 'ct'], [REPLY_FEATURE, reply, 'ar'], [BRANDING_FEATURE, brand, 'br'], [HOMEPAGE_FEATURE, home, 'hp'], [RULES_KIND, err, 'er']]);
   const closeFeatures = () => { biz.close(); for (const [, r] of DEPT_FEATURES) r.close(); };
   const openDeptId = () => biz.departmentId || DEPT_FEATURES.map(([, r]) => r.departmentId).find(Boolean) || null;

@@ -122,6 +122,7 @@ import {createAdminWorkspace} from './admin-workspace.mjs';
 import {createWorkspaceDirectory,directoryQuery} from './member-directory.mjs';
 import {isWorkspaceOwner,recordWorkspaceOwner,ensureWorkspaceOwnerAtBoot,ownerFirstAdmin} from './workspace-owner.mjs';
 import {parseGrantRequest,grantsError,grantMessage,GRANT_DAILY_LIMITS,GRANT_OP_LABELS,ENTITLEMENT_CHOICES,ENTITLEMENT_VIEW_ONLY} from './admin-grants.mjs';
+import {parseCommunityAdminRequest,communityError,buildCommunityOverdueNotice,communityNoticeDay} from './community-moderation.mjs';
 import {createAdminRoleService} from './admin-role.mjs';
 import {createOwnerAlertsService} from './owner-alerts.mjs';
 import {hasWorkspaceFeature,requireWorkspaceFeature,workspaceRouteFeature} from './workspace-access.mjs';
@@ -717,6 +718,53 @@ export function createCompanyApp(options={}) {
     const payload=request.payload,targets={synkUserId:payload.synkUserId||null,classId:payload.classId||null,learnerId:payload.learnerId||null,staffId:payload.staffId||null,entitlement:payload.capability?payload.product+'.'+payload.capability:null};
     audit(actor,'synk-grant',targets.synkUserId||targets.classId||payload.classKey||'',{op:request.op,requestId,targets,result:code,outcome:result?.outcome||null,change:result?.change||null});
     ownerAlerts.record({actorId:actor.id,action:'synk-grant',text:grantAlertText(actor,request,code,result)});
+  }
+  // 커뮤니티 신고 처리의 회사 쪽 기록(커뮤니티 · 사람 멘토 설계 1.3절 감사 기록). 원문 · 사유 글은 적지 않고 무엇을 어디에 했는지와 결과만 남긴다.
+  // 정본 감사 기록은 Supabase community_audit이다. 이 줄은 회사 관리자 화면에서 누가 눌렀는지를 회사 쪽에서도 따라가기 위한 것이다.
+  function recordCommunityWrite(actor,request,code,result){
+    try{
+      const p=request.payload;
+      audit(actor,'community-moderation',p.targetId||p.memberId||p.appealId||'',{op:request.op,targetType:p.targetType||null,level:p.level||null,decision:p.decision||null,takedownReason:request.op==='takedown_pii'?p.reason:null,result:code,bodySha256:result?.bodySha256||null,purgedAt:result?.purgedAt||null,alreadyPurged:result?.alreadyPurged===true?true:null,restored:typeof result?.restored==='boolean'?result.restored:null});
+    }catch{/* 회사 쪽 기록이 실패해도 운영자 함수의 결과와 정본 감사 기록은 그대로다. */}
+  }
+  // 72시간 넘은 신고 아침 알림: 관리자가 SYNK ID로 대기열을 읽은 그날(한국 시간) 처음 한 번만 회사 주인 알림에 올린다.
+  // 회사 서버는 비밀키 없이 관리자 본인 토큰으로만 읽으므로, 요약이 없거나 오류면 아무것도 하지 않고 기존 알림은 그대로 둔다.
+  function noteCommunityOverdue(summary){
+    try{
+      const notice=buildCommunityOverdueNotice(summary,{now:Date.parse(clock())});if(!notice)return null;
+      const today=communityNoticeDay(clock());
+      if(!today||store.all('ownerAlerts').some(row=>row.action==='community-overdue'&&communityNoticeDay(row.createdAt)===today))return notice;
+      ownerAlerts.record({actorId:null,action:'community-overdue',text:notice.text});
+      return notice;
+    }catch{return null;}
+  }
+  // 72시간 넘은 신고 아침 점검: 관리자가 화면을 열지 않아도 한국 시간 아침 9시 뒤 하루 한 번 요약을 읽어 회사 주인 알림에 올린다.
+  // 읽을 길은 둘이다. ① 관리자 SYNK ID 세션(본인 토큰). 쉬는 세션도 중앙에 한 번 다시 묻고, 만료됐으면 저장된 갱신 토큰으로 한 번 갱신해 쓴다(communityOverdueSessions).
+  // ② 그런 세션으로 읽지 못했을 때 COMMUNITY_OVERDUE_CHECK_TOKEN(선택).
+  // 둘 다 없거나 SYNK ID 연결이 설정 전이면 조용히 건너뛴다. 읽기에 성공한 날은 다시 부르지 않고, 실패하면 다음 점검(10분 뒤)에 다시 해 본다.
+  const communityOverdueSchedule=options.communityOverdueSchedule??(options.schedule!==false);
+  const communityOverdueToken=()=>{const value=options.communityOverdueCheckToken??process.env.COMMUNITY_OVERDUE_CHECK_TOKEN;return typeof value==='string'&&value.trim()?value.trim():null;};
+  const COMMUNITY_OVERDUE_HOUR_KST=9;
+  let communityOverdueTimer=null,communityOverdueTick=null,communityOverdueCheckedDay=null;
+  function scanCommunityOverdue(at=clock()){
+    if(communityOverdueTick)return communityOverdueTick;
+    communityOverdueTick=(async()=>{
+      const stamp=Date.parse(at),today=communityNoticeDay(at);
+      if(!today||!Number.isFinite(stamp))return {skipped:'clock'};
+      if(new Date(stamp+9*3600_000).getUTCHours()<COMMUNITY_OVERDUE_HOUR_KST)return {skipped:'before-morning'};
+      if(communityOverdueCheckedDay===today)return {skipped:'checked'};
+      if(store.all('ownerAlerts').some(row=>row.action==='community-overdue'&&communityNoticeDay(row.createdAt)===today)){communityOverdueCheckedDay=today;return {skipped:'already-noted'};}
+      const rows=typeof synkIdentity.communityOverdueSessions==='function'?await synkIdentity.communityOverdueSessions().catch(()=>[]):typeof synkIdentity.communityAdminSessions==='function'?synkIdentity.communityAdminSessions():[];
+      const token=communityOverdueToken();
+      if(!rows.length&&!token)return {skipped:'no-session'};
+      let result=null;
+      for(const row of rows){try{result=await synkIdentity.callCommunityAdmin(row,'community-moderate',{action:'overdue_summary'},'overdue_summary');break;}catch{result=null;}}
+      if(!result&&token){try{result=await synkIdentity.readCommunityOverdueWithToken(token);}catch{result=null;}}
+      if(!result)return {skipped:'unavailable'};
+      communityOverdueCheckedDay=today;
+      return {checked:true,notice:noteCommunityOverdue(result.summary)};
+    })().catch(()=>({skipped:'error'})).finally(()=>{communityOverdueTick=null;});
+    return communityOverdueTick;
   }
   function teamFor(id){if(!id)return null;const team=store.get('teams',id);if(!team?.active)throw httpError('운영 중인 팀을 골라 주세요.');return team;}
   // manageAdmins: 다른 직원을 관리자로 올리고 내릴 수 있는 회사 주인에게만 true다. 화면은 role로 짐작하지 않는다.
@@ -1888,6 +1936,35 @@ export function createCompanyApp(options={}) {
           return send(res,error.status,{error:safeError(error.message),code:error.code,...(error.details?{details:error.details}:{}),...(error.retryable?{retryable:true}:{})});
         }
       }
+      // 커뮤니티 신고(커뮤니티 · 사람 멘토 설계 1.3 · 1.4절). 관리자 + CSRF + 같은 출처(위 POST 공통 검사) + 최신 세션 재확인. 데모 · 쿼리 · 시작 링크 세션은 거절한다.
+      // 읽기는 SYNK ID 세션, 쓰기는 최근 15분 안의 SYNK ID 브라우저 로그인을 더 본다(반 · 이용 권한과 같은 정책). 운영자 함수는 관리자 본인 토큰으로만 부른다.
+      if(path==='/api/admin/community-moderation'){
+        if(demoRequest||url.search)throw httpError('실제 관리자 화면에서 요청해 주세요.',403);
+        const check=()=>{
+          const latest=session(req);
+          if(!latest||latest.hash!==auth.hash||latest.body.csrfToken!==req.headers['x-csrf-token'])throw httpError('로그인 상태를 확인해 주세요.',401);
+          if(latest.user.role!=='admin')throw httpError('관리자만 커뮤니티 신고를 처리할 수 있어요.',403);
+          return latest;
+        };
+        let request=null,reached=false,actor=user;
+        try{
+          const current=check();actor=current.user;
+          request=parseCommunityAdminRequest(input);
+          if(!current.body.synkIdentity||current.body.via==='launch')throw communityError(403,'SYNK_LOGIN_REQUIRED');
+          if(request.write&&!synkIdentity.recentInteractive(current))throw communityError(409,'REAUTH_REQUIRED');
+          reached=true;
+          const result=await synkIdentity.callCommunityAdmin(current,request.endpoint,request.payload,request.op);
+          if(request.write)recordCommunityWrite(actor,request,'ok',result);
+          check();
+          if(request.op==='queue'||request.op==='overdue_summary'){const notice=noteCommunityOverdue(result.summary);return send(res,200,{...result,notice});}
+          return send(res,200,result);
+        }catch(error){
+          if(!error?.community)throw error;
+          if(request?.write&&error.applied)recordCommunityWrite(actor,request,'ok',error.applied);
+          else if(request?.write&&reached&&error.code!=='REAUTH_REQUIRED')recordCommunityWrite(actor,request,error.code,null);
+          return send(res,error.status,{error:safeError(error.message),code:error.code,...(error.retryable?{retryable:true}:{})});
+        }
+      }
       if(path==='/api/computer-interpretation/delete'){
         if(url.search)throw httpError('본인의 서버 응답 인용만 삭제할 수 있어요.');
         return send(res,200,computerInterpretation.removeResponses(user,input));
@@ -2420,7 +2497,7 @@ export function createCompanyApp(options={}) {
     if(collectedRoutes)Object.assign(files,{'/collected.js':['public/collected.js','text/javascript; charset=utf-8'],'/collected.css':['public/collected.css','text/css; charset=utf-8']});
     if(workflowBoardRoutes)Object.assign(files,{'/workflow-board.js':['public/workflow-board.js','text/javascript; charset=utf-8'],'/workflow-board.css':['public/workflow-board.css','text/css; charset=utf-8']});
     if(rsiHealthRoutes)Object.assign(files,{'/rsi-health.js':['public/rsi-health.js','text/javascript; charset=utf-8'],'/rsi-health.css':['public/rsi-health.css','text/css; charset=utf-8']});
-    Object.assign(files,{'/admin-workspace.js':['public/admin-workspace.js','text/javascript; charset=utf-8'],'/admin-workspace.css':['public/admin-workspace.css','text/css; charset=utf-8'],'/admin-grants.js':['public/admin-grants.js','text/javascript; charset=utf-8'],'/admin-grants.css':['public/admin-grants.css','text/css; charset=utf-8']});
+    Object.assign(files,{'/admin-workspace.js':['public/admin-workspace.js','text/javascript; charset=utf-8'],'/admin-workspace.css':['public/admin-workspace.css','text/css; charset=utf-8'],'/admin-grants.js':['public/admin-grants.js','text/javascript; charset=utf-8'],'/admin-grants.css':['public/admin-grants.css','text/css; charset=utf-8'],'/admin-community.js':['public/admin-community.js','text/javascript; charset=utf-8'],'/admin-community.css':['public/admin-community.css','text/css; charset=utf-8']});
     Object.assign(files,{'/workspace.js':['public/workspace.js','text/javascript; charset=utf-8'],'/workspace.css':['public/workspace.css','text/css; charset=utf-8'],'/signal.css':['public/signal.css','text/css; charset=utf-8'],'/member-organization.js':['public/member-organization.js','text/javascript; charset=utf-8'],'/member-organization.css':['public/member-organization.css','text/css; charset=utf-8'],'/team-overview.js':['public/team-overview.js','text/javascript; charset=utf-8']});
     Object.assign(files,{'/teaching.js':['public/teaching.js','text/javascript; charset=utf-8'],'/teaching.css':['public/teaching.css','text/css; charset=utf-8'],'/teaching-host.js':['public/teaching-host.js','text/javascript; charset=utf-8'],'/students-view.js':['public/students-view.js','text/javascript; charset=utf-8'],'/students.js':['public/students.js','text/javascript; charset=utf-8'],'/students.css':['public/students.css','text/css; charset=utf-8'],'/teaching/host.js':['public/teaching-host.js','text/javascript; charset=utf-8']});
     if(path==='/teacher-world'&&['GET','HEAD'].includes(method)){res.writeHead(302,{Location:'/teacher-world/'});return res.end();}
@@ -2576,7 +2653,7 @@ export function createCompanyApp(options={}) {
     });
   }
   function shutdown(){
-    ready=false;clearInterval(timer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();creativeResearchEvents.stop();pulseLiveEvents.stop();clientNotifications.close();const identityStopped=synkIdentity.close(),customerIdentityStopped=customerIdentity.close(),teachingStopped=teaching.close();
+    ready=false;clearInterval(timer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(communityOverdueTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();creativeResearchEvents.stop();pulseLiveEvents.stop();clientNotifications.close();const identityStopped=synkIdentity.close(),customerIdentityStopped=customerIdentity.close(),teachingStopped=teaching.close();
     if(shutdownTask)return shutdownTask;
     shutdownTask=(async()=>{
       await Promise.all([dmRegistration.close(),websiteInquiries.close(),websiteInquiryTick,pathCaseTick,pathCases.stop(),pulseAutoReply.stop(),pulseMail.stop(),pulseMailOpen.stop(),pulseWaitlist.stop(),socialPublishMedia.stop(),socialPublishing.stop?.(),socialReplies.stop(),socialProvider.stopHealth?.(),socialReview.stop(),socialAi.stop(),socialInboxRecovery.stop(),socialInboxProvider.stop(),socialTick,socialExtras,socialDistribution.waitForIdle(),deliveryFileInspector.close(),deliveryCheckTick,automationHealthTick,identityStopped,customerIdentityStopped,teachingStopped,queue,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.stop(),publicationInbox.stop(),postPerformance.stop(),publicationPackages.stop(),dailyTrends.stop(),creativeResearchSync.stop(),creativeResearch.stop(),computerInterpretation.stop(),deviceNotifications.stop()]);messenger.endConnections();
@@ -2618,13 +2695,14 @@ export function createCompanyApp(options={}) {
         if(ready&&webPushEnabled){pushTimer=setInterval(()=>deviceNotifications.tick().catch(()=>{}),30000);pushTimer.unref();void deviceNotifications.tick().catch(()=>{});}
         // PATH 상담함 보관 정리와 계정 정리: 한 시간마다 정리하고, 계정 정리는 그 안에서 하루 한 번만 묻는다. 스위치와 상관없이 돈다.
         if(ready&&options.schedule!==false){pathCaseTimer=setInterval(scanPathCases,3600000);pathCaseTimer.unref();void scanPathCases();}
+        if(ready&&communityOverdueSchedule&&!stopRequested){communityOverdueTimer=setInterval(()=>{void scanCommunityOverdue();},10*60000);communityOverdueTimer.unref();void scanCommunityOverdue();}
         return server.address();
       }catch(error){await shutdown().catch(()=>{});throw error;}
     })();
     return startTask;
   }
-  async function stop(){ready=false;stopRequested=true;clearInterval(timer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();mediaCloud?.stop();if(startTask)await startTask.catch(()=>{});await shutdown();}
-  return {server,store,pathCases,scanPathCases,mediaCloud,mediaTrash,pulseRequests,sweepPulseMessageUploads,pulseMail,pulseMailOpen,pulseWaitlist,dmRegistration,researchProduction,websiteInquiries,collectWebsiteInquiries,socialPublishMedia,socialPublishing,socialMarketing,socialProvider,socialDistribution,socialInboxProvider,socialAi,socialRecovery,socialTracking,socialInquiries,staffStories,socialWorkflows,socialReview,socialReplies,socialCapacity,socialCopyInsights,socialFollowups,scanSocialPublishing,clientProjects,pulseAutoReply,scanPulseAutoReplies,clientDelivery,messenger,deviceNotifications,dailyTrends,creativeResearch,creativeResearchSync,computerInterpretation,publicationPackages,publicationInbox,postPerformance,publicationLinks,weeklySummary,scanWeeklySummary,automationHealth,automationNotifications,scanAutomationHealth,scanAutomationHealthScheduled,scanDeliveryChecks,origin,host,port,importLegacy,scheduledTick,collectPublicationPerformance,scanPublicationInbox,scanPublicationLinks,report,enqueueCollection,waitForIdle:async()=>{await socialTick;await Promise.all([websiteInquiryTick,pathCaseTick,socialExtras,socialPublishMedia.waitForIdle(),socialPublishing.waitForIdle(),socialReplies.waitForIdle(),socialProvider.waitForHealthIdle?.(),socialReview.waitForIdle(),socialDistribution.waitForIdle(),socialAi.waitForIdle(),socialInboxProvider.waitForIdle(),queue,deliveryCheckTick,automationHealthTick,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.waitForIdle(),publicationInbox.waitForIdle(),postPerformance.waitForIdle(),publicationPackages.waitForIdle(),dailyTrends.waitForIdle(),creativeResearch.waitForIdle(),creativeResearchSync.waitForIdle(),computerInterpretation.waitForIdle()]);},start,stop};
+  async function stop(){ready=false;stopRequested=true;clearInterval(timer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(communityOverdueTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();mediaCloud?.stop();if(startTask)await startTask.catch(()=>{});await shutdown();}
+  return {server,store,pathCases,scanPathCases,scanCommunityOverdue,mediaCloud,mediaTrash,pulseRequests,sweepPulseMessageUploads,pulseMail,pulseMailOpen,pulseWaitlist,dmRegistration,researchProduction,websiteInquiries,collectWebsiteInquiries,socialPublishMedia,socialPublishing,socialMarketing,socialProvider,socialDistribution,socialInboxProvider,socialAi,socialRecovery,socialTracking,socialInquiries,staffStories,socialWorkflows,socialReview,socialReplies,socialCapacity,socialCopyInsights,socialFollowups,scanSocialPublishing,clientProjects,pulseAutoReply,scanPulseAutoReplies,clientDelivery,messenger,deviceNotifications,dailyTrends,creativeResearch,creativeResearchSync,computerInterpretation,publicationPackages,publicationInbox,postPerformance,publicationLinks,weeklySummary,scanWeeklySummary,automationHealth,automationNotifications,scanAutomationHealth,scanAutomationHealthScheduled,scanDeliveryChecks,origin,host,port,importLegacy,scheduledTick,collectPublicationPerformance,scanPublicationInbox,scanPublicationLinks,report,enqueueCollection,waitForIdle:async()=>{await socialTick;await Promise.all([websiteInquiryTick,pathCaseTick,socialExtras,socialPublishMedia.waitForIdle(),socialPublishing.waitForIdle(),socialReplies.waitForIdle(),socialProvider.waitForHealthIdle?.(),socialReview.waitForIdle(),socialDistribution.waitForIdle(),socialAi.waitForIdle(),socialInboxProvider.waitForIdle(),queue,deliveryCheckTick,automationHealthTick,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.waitForIdle(),publicationInbox.waitForIdle(),postPerformance.waitForIdle(),publicationPackages.waitForIdle(),dailyTrends.waitForIdle(),creativeResearch.waitForIdle(),creativeResearchSync.waitForIdle(),computerInterpretation.waitForIdle()]);},start,stop};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   let app;

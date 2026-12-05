@@ -548,6 +548,33 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       return [requestId,kind,text,account].every(v=>typeof v==='string')&&['idea','bug','question'].includes(kind)&&requestId.length<=40&&account.length<=40&&text.length<=2000
         ?ipcRenderer.invoke('synk:solio-feedback-send',{requestId,kind,text,account}):Promise.resolve({ok:false,code:'VALUE'});},
   }),
+  // 솔리오 「커뮤니티」(12-05): 글 · 댓글 · 신고 · 공감 · 내가 쓴 글 · 이의 신청과 웹에서 열기. 넘기는 칸은 정해진 이름뿐이고, 본체 solio-community.cjs가 다시 거르고 검사한다
+  solioCommunity:(()=>{
+    const go=(action,input)=>ipcRenderer.invoke('synk:solio-community',action,input);
+    const str=(v,max)=>typeof v==='string'&&v.length<=max;
+    const opt=(v,max)=>v==null||str(v,max);
+    const obj=v=>v&&typeof v==='object'?v:{};
+    const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
+    const metaOf=m=>{if(m==null)return undefined;if(typeof m!=='object'||Array.isArray(m))return null;const out={};for(const [k,v] of Object.entries(m).slice(0,12)){if(!str(k,20))return null;if(v==null)continue;if(!str(v,400))return null;out[k]=v;}return out;};
+    const post=(input,withId)=>{const {board,postId,title,body,meta}=obj(input),m=metaOf(meta);
+      if(m===null||!str(title,400)||!str(body,40000)||(withId?!str(postId,64):!str(board,20)))return bad();
+      return go(withId?'editPost':'createPost',withId?{postId,title,body,meta:m}:{board,title,body,meta:m});};
+    const targetOf=input=>{const {targetType,targetId}=obj(input);return str(targetType,10)&&str(targetId,64)?{targetType,targetId}:null;};
+    return Object.freeze({
+      readFeed:input=>{const {board,sort,q,page}=obj(input);return opt(board,20)&&opt(sort,20)&&opt(q,200)&&(page==null||str(page,200)||(typeof page==='number'&&Number.isFinite(page)))?go('readFeed',{board,sort,q,page}):bad();},
+      readPost:postId=>str(postId,64)?go('readPost',postId):bad(),
+      createPost:input=>post(input,false),
+      editPost:input=>post(input,true),
+      createComment:input=>{const {postId,body}=obj(input);return str(postId,64)&&str(body,8000)?go('createComment',{postId,body}):bad();},
+      acceptComment:commentId=>str(commentId,64)?go('acceptComment',commentId):bad(),
+      toggleReact:input=>{const t=targetOf(input);return t?go('toggleReact',t):bad();},
+      report:input=>{const t=targetOf(input),{reason,note}=obj(input);return t&&str(reason,20)&&opt(note,1000)?go('report',{...t,reason,...(note?{note}:{})}):bad();},
+      deleteOwn:input=>{const t=targetOf(input);return t?go('deleteOwn',t):bad();},
+      myPosts:()=>go('myPosts'),
+      appeal:input=>{const t=targetOf(input),{reason}=obj(input);return t&&str(reason,2000)?go('appeal',{...t,reason}):bad();},
+      openWeb:postId=>postId==null||postId===''?go('openWeb'):str(postId,64)?go('openWeb',postId):bad(),
+    });
+  })(),
   // 솔리오 워크플로우(12-02): 오브제를 세울지만 묻는다(넘기는 값 없음). 방 안 계기판의 자리는 {shown, top}, 창 아래로 내려간 「다음 일」 줄이 있으면 {shown, top, bottom}으로만 건넌다
   // (bottom은 0~160 CSS px, GPT 검수 GA5. 본체 workflow-board-view.cjs doorPlacement가 다시 거른다)
   workflowBoard:Object.freeze({

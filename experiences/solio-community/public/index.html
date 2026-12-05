@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- COMMUNITY_HOST_CONFIG -->
+  <title>솔리오 커뮤니티 | SYNK</title>
+  <meta name="description" content="다른 가게는 AI 직원을 어떻게 쓰는지 보고, 잘 먹힌 규칙과 지시문을 그대로 가져가세요.">
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="./assets/fonts/SUIT-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./community.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <header class="top">
+    <a class="brand" href="#/" aria-label="솔리오 커뮤니티 처음으로"><span class="brand-mark">SOLIO</span><span class="brand-sep" aria-hidden="true"></span><span class="brand-sub">커뮤니티</span></a>
+    <form class="search" id="search-form" role="search">
+      <label class="visually-hidden" for="search">글 찾기</label>
+      <input class="search-input" id="search" type="search" maxlength="80" placeholder="글 찾기" autocomplete="off">
+      <kbd class="search-key" aria-hidden="true">/</kbd>
+    </form>
+    <div class="top-actions">
+      <div id="account"></div>
+      <button type="button" class="pill primary" id="write">새 글 쓰기</button>
+    </div>
+  </header>
+  <div class="layout">
+    <nav class="side" id="board-nav" aria-label="게시판"></nav>
+    <main class="main" id="main" tabindex="-1">
+      <div class="state" aria-busy="true"><span class="bone wide"></span><span class="bone"></span></div>
+    </main>
+    <aside class="aside" id="aside" aria-label="도움말"></aside>
+  </div>
+  <p class="notice" id="notice" role="status" aria-live="polite" hidden></p>
+</body>
+</html>

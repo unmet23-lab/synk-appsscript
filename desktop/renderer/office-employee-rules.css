@@ -63,3 +63,16 @@
 @media (max-width:520px){#portal-entry .er .er-add{grid-template-columns:minmax(0,1fr)}#portal-entry .er .er-add .oss-ghost{justify-self:start}}
 @media (max-width:620px){#portal-entry .er .oss-track:not(.er-tabs){flex-wrap:wrap;border-radius:18px;overflow:visible}}
 #portal-entry .er .er-pane > .oss-track{justify-self:start}
+/* 「커뮤니티에 공유」(12-05): 저장 단추 옆의 조용한 글자 단추와, 누르면 서는 가림 처리 미리 보기. 꽉 찬 흰 알약은 미리 보기 안의 「올리기」 하나다 */
+#portal-entry .er .er-share{margin-left:4px}
+#portal-entry .er .er-share-wrap{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.62)}
+#portal-entry .er .er-share-card{width:min(640px,100%);max-height:calc(100vh - 40px);overflow:auto;display:grid;gap:12px;padding:22px 22px 18px;border:1px solid var(--hair2);border-radius:16px;background:#111113;box-shadow:0 24px 60px -20px rgba(0,0,0,.9)}
+#portal-entry .er .er-share-h{margin:0;font:500 18px/1.4 var(--orb-sans);color:var(--paper);outline:none}
+#portal-entry .er .er-share-preview{display:grid;gap:10px}
+#portal-entry .er .er-share-block{display:grid;gap:4px;padding:2px 0 2px 12px;border-left:2px solid var(--block);font:400 13.5px/1.55 var(--orb-sans);color:var(--block)}
+#portal-entry .er .er-share-block b{font-weight:600}
+#portal-entry .er .er-share-mask{margin:0;padding:2px 0 2px 12px;border-left:1px solid var(--gold);font:400 13.5px/1.55 var(--orb-sans);color:var(--gold)}
+#portal-entry .er .er-share-final{border:1px solid var(--hair2);border-radius:12px;background:#0b0b0a;padding:12px 16px}
+#portal-entry .er .er-share-cap{margin:0 0 6px;font:500 12px/1.3 var(--orb-sans);color:var(--dim)}
+#portal-entry .er .er-share-t{margin:0 0 6px;font:500 15px/1.45 var(--orb-sans);color:var(--paper);overflow-wrap:anywhere}
+#portal-entry .er .er-share-b{margin:0;max-height:280px;overflow:auto;font:400 13px/1.6 'DM Mono','Inter Tight',ui-monospace,monospace;color:rgba(243,241,236,.86);white-space:pre-wrap;overflow-wrap:anywhere}
