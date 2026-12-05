@@ -1,32 +1,42 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "V7",
- "text": "쓰임 붙여 물었을 뿐인데요.",
- "dur": 1.271,
+ "text": "쓰임이랑 예산 붙이고, 말릴 이유를 물어보세요.",
+ "dur": 2.476,
  "words": [
   {
-   "text": "쓰임",
+   "text": "쓰임이랑",
    "start": 0.02,
-   "end": 0.228
+   "end": 0.433
   },
   {
-   "text": "붙여",
-   "start": 0.265,
-   "end": 0.411
+   "text": "예산",
+   "start": 0.487,
+   "end": 0.613
   },
   {
-   "text": "물었을",
-   "start": 0.46,
-   "end": 0.681
+   "text": "붙이고,",
+   "start": 0.685,
+   "end": 0.973
   },
   {
-   "text": "뿐인데요.",
-   "start": 0.717,
-   "end": 1.271
+   "text": "말릴",
+   "start": 1.385,
+   "end": 1.655
+  },
+  {
+   "text": "이유를",
+   "start": 1.708,
+   "end": 1.907
+  },
+  {
+   "text": "물어보세요.",
+   "start": 1.96,
+   "end": 2.476
   }
  ],
  "source": {
-  "key": "c04d2f670c1fadbedaf27ca4a097c113",
+  "key": "9eba0c3eb858305f78e0bd2b4e31b30b",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -50,6 +60,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 164
+  "topPitchHz": 155
  }
 }

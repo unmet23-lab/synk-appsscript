@@ -139,7 +139,7 @@ const Open: React.FC = () => {
   const t = useT(T.open);
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
-      <Shot vid="o_happy.mp4" from={0.45} zoom={1.16 + 0.04 * interpolate(t, [T.open, T.before], [0, 1], clamp)} ox={420} oy={860} />
+      <Shot vid="o_happy.mp4" from={0.45} zoom={1.2 + 0.04 * interpolate(t, [T.open, T.before], [0, 1], clamp)} ox={420} oy={0} />
       <TopShade solid={140} fade={620} o={0.55} />
       <Hand t={t} at={T.open + 0.1} n="s1" top={282} h={104} color="white" center maxW={860} />
       <Hand t={t} at={T.ask} n="s2" top={400} h={124} color="butter" center maxW={900} />
@@ -175,7 +175,7 @@ const Happy: React.FC = () => {
   const t = useT(T.happy);
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
-      <Shot vid="o_happyb.mp4" from={0.3} zoom={1.16 + 0.03 * interpolate(t, [T.happy, T.send], [0, 1], clamp)} ox={420} oy={860} />
+      <Shot vid="o_happyb.mp4" from={0.3} zoom={1.2 + 0.03 * interpolate(t, [T.happy, T.send], [0, 1], clamp)} ox={420} oy={0} />
     </AbsoluteFill>
   );
 };
@@ -193,7 +193,7 @@ const Send: React.FC = () => {
       <Hand t={t} at={T.line} n="c1" top={278} h={104} />
       <Hand t={t} at={T.line + 0.3} n="c2" top={396} h={118} />
       <div style={{ position: 'absolute', left: 50, top: 560 + (1 - pIn) * 36, opacity: pIn, transform: `scale(${zoom})`, transformOrigin: `${500}px 0px` }}>
-        <Shot2D src="send.png" iw={S.w} y0={0} y1={S.h} w={W} boxes={[[S.usage, appear(t, T.usage) * interpolate(t, [T.line - 0.2, T.line], [1, 0.35], clamp)], [S.line3, appear(t, T.line)], [S.line4, appear(t, T.line)]]} style={{ left: 0, top: 0 }} />
+        <Shot2D src="send.png" iw={S.w} y0={0} y1={S.h} w={W} boxes={[[S.usage, appear(t, T.usage) * interpolate(t, [T.line - 0.2, T.line], [1, 0.35], clamp)], [S.budget, appear(t, T.budget) * interpolate(t, [T.line - 0.2, T.line], [1, 0.35], clamp)], [S.line3, appear(t, T.line)], [S.line4, appear(t, T.line)]]} style={{ left: 0, top: 0 }} />
       </div>
       <Hand t={t} at={T.usage + 0.1} n="c3" top={1336} h={54} maxW={820} />
     </AbsoluteFill>
@@ -220,7 +220,7 @@ const Freeze: React.FC = () => {
   const t = useT(T.freeze);
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
-      <Shot vid="o_freeze.mp4" from={0.8} zoom={1.18 + 0.05 * interpolate(t, [T.freeze, T.same], [0, 1], clamp)} ox={420} oy={860} />
+      <Shot vid="o_freeze.mp4" from={0.8} zoom={1.2 + 0.05 * interpolate(t, [T.freeze, T.same], [0, 1], clamp)} ox={420} oy={0} />
     </AbsoluteFill>
   );
 };
@@ -260,14 +260,35 @@ const Block: React.FC = () => {
   );
 };
 
+/** 「이거 사지 말아야 할 이유 세 개만 말해 줘.」 — 입력 칸 캡처(send.png)의 셋째 줄 끝 조각과 넷째 줄 앞 조각을 한 줄로 잇고 버터 테를 두른다. */
+const SentLine: React.FC<{ p: number; top: number }> = ({ p, top }) => {
+  const S = IMG.send;
+  // 글자 끝(셋째 줄 「말」 1125px)과 시작(넷째 줄 「아」 55px)에 맞춰 오려 「말아야」 사이에 빈칸이 끼지 않게 한다
+  const a: R = { x: 881, y: S.line3.y, w: 250, h: S.line3.h }, b: R = { x: 51, y: S.line4.y, w: 566, h: S.line4.h };
+  const k = 820 / (a.w + b.w); // 오른쪽 안전선(920px) 안 — 글은 74~894px
+  const h = Math.max(a.h, b.h) * k;
+  const piece = (r: R, left: number) => (
+    <div style={{ position: 'absolute', left, top: 0, width: r.w * k, height: h, overflow: 'hidden' }}>
+      <Img src={staticFile('img/send.png')} style={{ position: 'absolute', left: -r.x * k, top: -r.y * k, width: S.w * k, display: 'block' }} />
+    </div>
+  );
+  return (
+    <div style={{ position: 'absolute', left: 50, top, padding: '20px 24px', backgroundColor: '#303030', borderRadius: 24, opacity: p, boxShadow: '0 10px 26px rgba(0,0,0,0.3)' }}>
+      <div style={{ position: 'relative', width: 820, height: h }}>
+        {piece(a, 0)}
+        {piece(b, a.w * k)}
+        <div style={{ position: 'absolute', left: -12, top: -12, width: 844, height: h + 24, border: `7px solid ${BUTTER}`, borderRadius: 16, opacity: p, transform: `scale(${1.04 - 0.04 * p})` }} />
+      </div>
+    </div>
+  );
+};
+
 /** ⑩ 자료 안내 — 할 일 하나 「사지 말아야 할 / 이유 세 개만」을 제목 크기로, 아래에 실제로 보낸 그 줄(B4 입력 칸)과
  *  「댓글에 「말려」 / PDF로 드려요」(게시글판 「게시글 주소에서 / PDF로 받으세요」) · 자료 PDF 첫 장 작은 그림.
  *  이해 시험 r1 셋 다 「끝이 흐지부지」 · 「PDF 글씨가 작다」, 둘이 「요청문 틀 · 댓글에 말려가 무슨 뜻인지」로 바꿨다. */
 const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
   const t = useT(T.cta);
   const post = ending === 'post';
-  const S = IMG.send;
-  const W = 840;
   const lineIn = appear(t, T.cta + 0.2, 0.25);
   const pdfAt = post ? TG.pdf : T.pdf;
   const pdfIn = appear(t, pdfAt - 0.1, 0.25);
@@ -276,9 +297,10 @@ const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
     <AbsoluteFill style={{ backgroundColor: PAPER }}>
       <Hand t={t} at={T.cta + 0.03} n="c1" top={278} h={104} />
       <Hand t={t} at={T.cta + 0.03} n="c2" top={392} h={136} />
-      {/* 실제로 보낸 그 줄 — B4 입력 칸의 끝 두 줄(「… 이거 사지 말 / 아야 할 이유 세 개만 말해 줘.」) */}
-      <Shot2D src="send.png" iw={S.w} y0={584} y1={716} w={W} boxes={[[S.line3, lineIn], [S.line4, lineIn]]} style={{ left: 80, top: 580 + (1 - lineIn) * 24, opacity: lineIn, boxShadow: '0 6px 14px rgba(0,0,0,0.22)' }} />
-      <Hand t={t} at={post ? TG.word : T.word} n={post ? 'pg1' : 'dm1'} top={770} h={106} maxW={600} />
+      {/* 실제로 보낸 그 줄 — B4 입력 칸에서 「이거 사지 말」 · 「아야 할 이유 세 개만 말해 줘.」 두 조각만 오려 한 줄로 크게 잇는다
+          (최종 확인 12-04 작은 흠 「띠가 문장 가운데부터 잘려 보인다」 · 「캡처 글이 작다」). 글은 캡처 그대로다. */}
+      <SentLine p={lineIn} top={572 + (1 - lineIn) * 24} />
+      <Hand t={t} at={post ? TG.word : T.word - 0.35} n={post ? 'pg1' : 'dm1'} top={770} h={106} maxW={600} />
       <Hand t={t} at={pdfAt} n={post ? 'pg2' : 'dm2'} top={900} h={96} maxW={600} />
       <div style={{ position: 'absolute', left: 636, top: 760 + (1 - pdfIn) * 30, width: PW, height: PH * 0.62, opacity: pdfIn, borderRadius: 16, overflow: 'hidden', boxShadow: '0 14px 36px rgba(60,40,0,0.32)', transform: `rotate(${3 * pdfIn}deg)` }}>
         <Img src={staticFile('img/pdf1.png')} style={{ position: 'absolute', left: 0, top: -PH * 0.065, width: PW, height: PH, display: 'block' }} />

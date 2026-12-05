@@ -15,7 +15,7 @@
   "seed": 1204,
   "lufs": -17
  },
- "made": "2026-12-04T02:32:39.194Z",
+ "made": "2026-12-04T22:24:32.627Z",
  "lines": [
   {
    "id": "P1",
@@ -73,12 +73,12 @@
   },
   {
    "id": "V7",
-   "text": "쓰임 붙여 물었을 뿐인데요.",
-   "dur": 1.271,
-   "syllablesPerSec": 8.65,
+   "text": "쓰임이랑 예산 붙이고, 말릴 이유를 물어보세요.",
+   "dur": 2.476,
+   "syllablesPerSec": 7.67,
    "src": "V7.wav",
-   "key": "c04d2f670c1fadbedaf27ca4a097c113",
-   "words": 4
+   "key": "9eba0c3eb858305f78e0bd2b4e31b30b",
+   "words": 6
   },
   {
    "id": "P2",
