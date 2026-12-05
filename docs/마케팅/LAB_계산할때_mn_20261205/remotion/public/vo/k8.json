@@ -1,0 +1,50 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k8",
+ "text": "친구분이 아까 계산하셨어요~",
+ "dur": 2.423,
+ "words": [
+  {
+   "text": "친구분이",
+   "start": 0.02,
+   "end": 0.663
+  },
+  {
+   "text": "아까",
+   "start": 0.884,
+   "end": 1.165
+  },
+  {
+   "text": "계산하셨어요~",
+   "start": 1.225,
+   "end": 2.423
+  }
+ ],
+ "source": {
+  "key": "4d5cbf238d4ae19a549a4e14dd9e7342",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5205,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 455
+ }
+}

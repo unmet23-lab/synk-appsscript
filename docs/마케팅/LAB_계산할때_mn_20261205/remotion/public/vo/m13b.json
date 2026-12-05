@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m13b",
+ "text": "잘, 먹었어!",
+ "dur": 1.631,
+ "words": [
+  {
+   "text": "잘,",
+   "start": 0.07,
+   "end": 0.433
+  },
+  {
+   "text": "먹었어!",
+   "start": 0.796,
+   "end": 1.631
+  }
+ ],
+ "source": {
+  "key": "cab2cb175177e12e640b7141f690da6d",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.85,
+   "seed": 1205,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "외국인 친구도 따라 할 수 있게, 고마운 목소리 그대로 한 마디씩 천천히, 자연스럽게 한 번 더 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 424
+ }
+}

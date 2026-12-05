@@ -1,0 +1,169 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "내가 낼게",
+      "한글": "내가 낼게!",
+      "읽기": "нэга нэлгэ!",
+      "뜻": "Би төлье!",
+      "초": 3.6,
+      "칸": [
+        "s2"
+      ],
+      "음성": [
+        "m2",
+        "m2b"
+      ]
+    },
+    {
+      "말": "됐어, 넣어 둬",
+      "한글": "됐어, 넣어 둬.",
+      "읽기": "дүэссө, нө-ө дүө.",
+      "뜻": "Зүгээр, картаа буцааж ав.",
+      "초": 4,
+      "칸": [
+        "s3"
+      ],
+      "음성": [
+        "r4",
+        "r4b"
+      ]
+    },
+    {
+      "말": "다음엔 네가 사",
+      "한글": "다음엔 네가 사.",
+      "읽기": "да-ымэн нэга са.",
+      "뜻": "Дараа чи дайлаарай.",
+      "초": 3.8,
+      "칸": [
+        "s8"
+      ],
+      "음성": [
+        "r11",
+        "r11b"
+      ]
+    },
+    {
+      "말": "잘 먹었어",
+      "한글": "잘 먹었어!",
+      "읽기": "жал мөгөссө!",
+      "뜻": "Сайхан хооллолоо, баярлалаа!",
+      "초": 3.8,
+      "칸": [
+        "s9"
+      ],
+      "음성": [
+        "m13",
+        "m13b"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "both cards land on the small round wooden tray at exactly the same moment"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "nudges its blank sky-blue card forward along the counter with the front of its dome"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "pushes the card back toward Mongle on the left and tilts its navy helmet side to side in a friendly no"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "swings its head left, right, left, right, following the card like watching a ball"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "having just flopped down, its dome squashing wide then bouncing back once"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "stretches its RIGHT wing out toward the right edge of the frame"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "sags and flattens like a balloon slowly losing air"
+  },
+  "s7r": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7r",
+    "key": "sneaks away from the table toward the counter in the background, quietly and carefully"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "softly pats the top of Mongle's dome twice with one small hand"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "tips its whole dome forward toward the right in a small polite bow"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "rushes in quick little hops away from the table toward the counter"
+  },
+  "s11": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s11",
+    "key": "lets its ears sink all the way down and closes its eyes in a long tired sigh"
+  }
+}

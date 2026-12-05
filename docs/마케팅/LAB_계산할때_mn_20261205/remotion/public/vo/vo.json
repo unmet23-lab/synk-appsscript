@@ -1,0 +1,138 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 0.95,
+  "seed": 1205,
+  "lufs": -16
+ },
+ "made": "2026-12-05T00:07:54.216Z",
+ "lines": [
+  {
+   "id": "m2",
+   "text": "내가 낼게!",
+   "dur": 1.124,
+   "syllablesPerSec": 3.56,
+   "src": "m2.wav",
+   "key": "aefc45bcf12775ef3c62819b13e53c35",
+   "words": 2
+  },
+  {
+   "id": "m2b",
+   "text": "내가, 낼게!",
+   "dur": 1.399,
+   "syllablesPerSec": 2.86,
+   "src": "m2b.wav",
+   "key": "ebf2193d1affac248f83acc176bb9151",
+   "words": 2
+  },
+  {
+   "id": "r4",
+   "text": "됐어, 넣어 둬.",
+   "dur": 1.553,
+   "syllablesPerSec": 3.22,
+   "src": "r4.wav",
+   "key": "2e2915535298037e106e0b9ca73e5eed",
+   "words": 3
+  },
+  {
+   "id": "r4b",
+   "text": "됐어, 넣어 둬.",
+   "dur": 1.982,
+   "syllablesPerSec": 2.52,
+   "src": "r4b.wav",
+   "key": "d0390babf8ca36b102253c525f891ea2",
+   "words": 3
+  },
+  {
+   "id": "k8",
+   "text": "친구분이 아까 계산하셨어요~",
+   "dur": 2.423,
+   "syllablesPerSec": 4.95,
+   "src": "k8.wav",
+   "key": "4d5cbf238d4ae19a549a4e14dd9e7342",
+   "words": 3
+  },
+  {
+   "id": "m7",
+   "text": "안 돼~!",
+   "dur": 0.868,
+   "syllablesPerSec": 2.3,
+   "src": "m7.wav",
+   "key": "b223905665c357ef6fdabf02b8f723a6",
+   "words": 2
+  },
+  {
+   "id": "m9",
+   "text": "…언제?!",
+   "dur": 0.581,
+   "syllablesPerSec": 3.44,
+   "src": "m9.wav",
+   "key": "9dc08502f519dbaedc4303b94e53fbbc",
+   "words": 1
+  },
+  {
+   "id": "r11",
+   "text": "다음엔 네가 사.",
+   "dur": 1.868,
+   "syllablesPerSec": 3.21,
+   "src": "r11.wav",
+   "key": "14b884bbdd2cecd529a49647a5f08e9d",
+   "words": 3
+  },
+  {
+   "id": "r11b",
+   "text": "다음엔, 네가 사.",
+   "dur": 1.915,
+   "syllablesPerSec": 3.13,
+   "src": "r11b.wav",
+   "key": "9add33dd94b48df9b899e864636f01aa",
+   "words": 3
+  },
+  {
+   "id": "m13",
+   "text": "잘 먹었어!",
+   "dur": 1.006,
+   "syllablesPerSec": 3.98,
+   "src": "m13.wav",
+   "key": "1de78cf95d6a605e5b9344a19a982a0d",
+   "words": 2
+  },
+  {
+   "id": "m13b",
+   "text": "잘, 먹었어!",
+   "dur": 1.631,
+   "syllablesPerSec": 2.45,
+   "src": "m13b.wav",
+   "key": "cab2cb175177e12e640b7141f690da6d",
+   "words": 2
+  },
+  {
+   "id": "m16",
+   "text": "내가 낼게!!",
+   "dur": 1.253,
+   "syllablesPerSec": 3.19,
+   "src": "m16.wav",
+   "key": "6311c6c9a6dc65d6bfd69651085b4cb5",
+   "words": 2
+  },
+  {
+   "id": "r16",
+   "text": "내가 낼게!!",
+   "dur": 1.022,
+   "syllablesPerSec": 3.91,
+   "src": "r16.wav",
+   "key": "75a799fd76fd44658fac43b74b9b343b",
+   "words": 2
+  }
+ ]
+}

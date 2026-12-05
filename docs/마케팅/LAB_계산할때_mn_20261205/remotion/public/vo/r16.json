@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r16",
+ "text": "내가 낼게!!",
+ "dur": 1.022,
+ "words": [
+  {
+   "text": "내가",
+   "start": 0.02,
+   "end": 0.243
+  },
+  {
+   "text": "낼게!!",
+   "start": 0.304,
+   "end": 1.022
+  }
+ ],
+ "source": {
+  "key": "75a799fd76fd44658fac43b74b9b343b",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 3205,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "계산대에 먼저 와서 카드를 내밀고 있던 한국 친구가, 달려온 친구를 보고 질 수 없다는 듯 다급하게 맞받아 외친다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 502
+ }
+}

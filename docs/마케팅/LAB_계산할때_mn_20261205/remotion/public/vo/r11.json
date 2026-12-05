@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r11",
+ "text": "다음엔 네가 사.",
+ "dur": 1.868,
+ "words": [
+  {
+   "text": "다음엔",
+   "start": 0.24,
+   "end": 0.805
+  },
+  {
+   "text": "네가",
+   "start": 1.107,
+   "end": 1.41
+  },
+  {
+   "text": "사.",
+   "start": 1.47,
+   "end": 1.868
+  }
+ ],
+ "source": {
+  "key": "14b884bbdd2cecd529a49647a5f08e9d",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 4205,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "몰래 먼저 계산한 한국 친구가, 시무룩해진 친구의 머리를 다독이며 다정하게 웃으며 말한다.",
+   "next": "알았지?"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 359
+ }
+}

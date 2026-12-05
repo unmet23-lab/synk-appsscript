@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m13",
+ "text": "잘 먹었어!",
+ "dur": 1.006,
+ "words": [
+  {
+   "text": "잘",
+   "start": 0.03,
+   "end": 0.253
+  },
+  {
+   "text": "먹었어!",
+   "start": 0.314,
+   "end": 1.006
+  }
+ ],
+ "source": {
+  "key": "1de78cf95d6a605e5b9344a19a982a0d",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1205,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "친구가 밥을 사 준 것을 알고 마음이 풀린 학생이, 볼이 빨개져서 고마운 마음으로 밝게 인사한다.",
+   "next": "고마워!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 501
+ }
+}

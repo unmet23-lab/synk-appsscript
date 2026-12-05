@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m16",
+ "text": "내가 낼게!!",
+ "dur": 1.253,
+ "words": [
+  {
+   "text": "내가",
+   "start": 0.24,
+   "end": 0.483
+  },
+  {
+   "text": "낼게!!",
+   "start": 0.625,
+   "end": 1.253
+  }
+ ],
+ "source": {
+  "key": "6311c6c9a6dc65d6bfd69651085b4cb5",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 4205,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "다음번 식사에서 먼저 내려고 계산대로 달려간 학생이, 이미 와 있는 친구를 보고 깜짝 놀라 낮고 다급한 목소리로 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 374
+ }
+}

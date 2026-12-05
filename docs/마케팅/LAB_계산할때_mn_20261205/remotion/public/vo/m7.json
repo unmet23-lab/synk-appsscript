@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m7",
+ "text": "안 돼~!",
+ "dur": 0.868,
+ "words": [
+  {
+   "text": "안",
+   "start": 0.02,
+   "end": 0.161
+  },
+  {
+   "text": "돼~!",
+   "start": 0.242,
+   "end": 0.868
+  }
+ ],
+ "source": {
+  "key": "b223905665c357ef6fdabf02b8f723a6",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1205,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "친구가 계산하지 못하게 카드 단말기 위에 털썩 올라앉은 학생이, 장난스럽고 의기양양하게 말한다.",
+   "next": "내가 낼 거야!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 466
+ }
+}

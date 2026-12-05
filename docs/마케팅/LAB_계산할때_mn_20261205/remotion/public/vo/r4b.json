@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r4b",
+ "text": "됐어, 넣어 둬.",
+ "dur": 1.982,
+ "words": [
+  {
+   "text": "됐어,",
+   "start": 0.11,
+   "end": 0.551
+  },
+  {
+   "text": "넣어",
+   "start": 1.213,
+   "end": 1.454
+  },
+  {
+   "text": "둬.",
+   "start": 1.574,
+   "end": 1.982
+  }
+ ],
+ "source": {
+  "key": "d0390babf8ca36b102253c525f891ea2",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.85,
+   "seed": 2205,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "외국인 친구도 따라 할 수 있게, 다정한 목소리 그대로 한 마디씩 천천히, 자연스럽게 한 번 더 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 269
+ }
+}

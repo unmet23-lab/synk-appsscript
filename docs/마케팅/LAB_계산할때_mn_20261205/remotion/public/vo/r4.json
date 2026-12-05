@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r4",
+ "text": "됐어, 넣어 둬.",
+ "dur": 1.553,
+ "words": [
+  {
+   "text": "됐어,",
+   "start": 0.07,
+   "end": 0.494
+  },
+  {
+   "text": "넣어",
+   "start": 0.898,
+   "end": 1.14
+  },
+  {
+   "text": "둬.",
+   "start": 1.221,
+   "end": 1.553
+  }
+ ],
+ "source": {
+  "key": "2e2915535298037e106e0b9ca73e5eed",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1205,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "친구가 계산하겠다고 카드를 내밀자, 한국 친구가 웃으면서 그 카드를 친구 쪽으로 도로 밀어 주며 다정하지만 단호하게 말한다.",
+   "next": "오늘은 내가 살게."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 282
+ }
+}

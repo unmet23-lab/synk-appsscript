@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "내가 낼게!",
+ "dur": 1.124,
+ "words": [
+  {
+   "text": "내가",
+   "start": 0.03,
+   "end": 0.311
+  },
+  {
+   "text": "낼게!",
+   "start": 0.371,
+   "end": 1.124
+  }
+ ],
+ "source": {
+  "key": "aefc45bcf12775ef3c62819b13e53c35",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1205,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "고깃집에서 친구와 밥을 먹고 계산대에 온 학생이, 오늘은 꼭 자기가 사겠다고 결연하고 씩씩하게 말한다.",
+   "next": "오늘은 내가 살게!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 515
+ }
+}
