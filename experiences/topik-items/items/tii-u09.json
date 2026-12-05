@@ -1,0 +1,383 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u09",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-05",
+  "note": "TOPIK 3급 뼈대 U09 「고향 음식 소개 행사」의 읽을거리 · 듣기(experiences/topik-units/u09.json). 행사 안내문 · 학보 기사 · 설명하는 글 · 부스 대화는 모두 자체 창작이고 행사 · 수치는 가상 자료다.",
+  "items": [
+    {
+      "id": "tii-u09-001",
+      "rev": 1,
+      "family": "tii-u09-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-09",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "국제학생 고향 음식 소개 행사\n\n일시: 5월 15일(금) 오전 11시~오후 3시\n장소: 학생회관 앞 광장\n내용: 여러 나라 학생들의 고향 음식 맛보기, 만드는 법 소개\n참가비: 없음\n\n※ 개인 그릇을 가져오시면 음식을 조금 더 담아 드립니다.\n※ 준비한 음식이 모두 떨어지면 행사가 일찍 끝날 수 있습니다.",
+      "script": null,
+      "question": "다음 안내문의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "행사는 주말 오전에 시작한다.",
+        "음식을 맛보려면 참가비를 내야 한다.",
+        "자기 그릇을 가져가면 음식을 더 받을 수 있다.",
+        "음식이 떨어져도 행사는 오후 3시까지 계속된다."
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "안내문 끝에 「개인 그릇을 가져오시면 음식을 조금 더 담아 드립니다」라고 나와 있어요. 그래서 자기 그릇을 가져가면 음식을 더 받을 수 있어요. 마지막 줄에 음식이 떨어지면 행사가 「일찍 끝날 수 있습니다」라고 했으니 ④는 틀려요.",
+        "en": "At the end of the notice it says 「개인 그릇을 가져오시면 음식을 조금 더 담아 드립니다」 (if you bring your own bowl, we'll serve you a little more food). So you can get more food if you bring your own bowl. The last line says that if the food runs out, the event 「일찍 끝날 수 있습니다」 (may end early), so ④ is wrong.",
+        "mn": "Зарын төгсгөлд 「개인 그릇을 가져오시면 음식을 조금 더 담아 드립니다」 (өөрийн аяга таваг авчирвал хоолыг арай илүү хийж өгнө) гэж бичсэн байна. Тиймээс өөрийн аяга авчирвал илүү хоол авч болно. Сүүлийн мөрөнд хоол дуусвал арга хэмжээ 「일찍 끝날 수 있습니다」 (эрт дуусч магадгүй) гэсэн тул ④ буруу."
+      },
+      "choiceNotes": [
+        "일시 줄에 「5월 15일(금)」이라고 나와 있어요. 금요일은 주말이 아니에요.",
+        "참가비 줄에 「없음」이라고 나와 있어요.",
+        "안내문 끝 ※ 줄의 내용과 같아요.",
+        "음식이 모두 떨어지면 일찍 끝날 수 있다고 했어요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고 오답이 안내문의 사실을 바꿔 쓴 좋은 3급 안내문 내용 일치 문항이다. 해설 세 언어도 정확해 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "2794c40a0644fe8e",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK II 9번형 안내문 일치 문항의 전형을 잘 살렸고, 정답 재진술과 오답 설계, 다국어 해설 모두 정확하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "2794c40a0644fe8e",
+          "packet": "u07-u12-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u09-002",
+      "rev": 1,
+      "family": "tii-u09-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-09",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "지난 15일 학생회관 앞 광장에서 국제학생 고향 음식 소개 행사가 열렸다. 이날 행사에는 학생과 교직원 400여 명이 찾아와 여덟 나라의 고향 음식을 맛보았다. 음식은 모두 각 나라 학생들이 동아리방에서 직접 만들어 왔다. 가장 인기가 많았던 음식은 몽골의 보즈로, 준비한 60인분이 행사가 시작되고 한 시간 만에 모두 떨어졌다. 행사를 준비한 카페 동아리는 내년에는 손님들이 음식을 직접 만들어 보는 시간도 마련할 계획이다.",
+      "script": null,
+      "question": "다음 글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "보즈는 행사가 시작되고 한 시간 만에 다 떨어졌다.",
+        "이번 행사에는 학생들만 참가할 수 있었다.",
+        "학생들은 고향 음식을 식당에서 사 가지고 왔다.",
+        "카페 동아리는 올해 손님들과 음식을 함께 만들었다."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "기사에 「준비한 60인분이 행사가 시작되고 한 시간 만에 모두 떨어졌다」고 나와 있어요. 그래서 ①이 기사 내용과 같아요. 기사에 「학생과 교직원 400여 명」이 찾아왔다고 했으니 학생들만 참가했다는 ②는 틀려요.",
+        "en": "The article says 「준비한 60인분이 행사가 시작되고 한 시간 만에 모두 떨어졌다」 (the 60 servings prepared were all gone within an hour of the event starting). So ① matches the article. It also says 「학생과 교직원 400여 명」 (about 400 students and staff) came, so ②, which says only students took part, is wrong.",
+        "mn": "Нийтлэлд 「준비한 60인분이 행사가 시작되고 한 시간 만에 모두 떨어졌다」 (бэлдсэн 60 хүний порц арга хэмжээ эхэлснээс хойш нэг цагийн дотор бүгд дууссан) гэжээ. Тиймээс ① нийтлэлтэй таарна. Мөн 「학생과 교직원 400여 명」 (400 орчим оюутан, ажилтан) ирсэн гэсэн тул зөвхөн оюутнууд оролцсон гэсэн ② буруу."
+      },
+      "choiceNotes": [
+        "기사의 네 번째 문장과 같아요.",
+        "학생과 교직원이 함께 찾아왔어요.",
+        "각 나라 학생들이 동아리방에서 직접 만들어 왔어요.",
+        "손님들이 음식을 직접 만들어 보는 시간은 내년 계획이에요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고, 오답이 글과 분명히 어긋나며, 해설 세 언어도 바릅니다. 「카페 동아리」를 「국제 교류 동아리」로 바꾸면 더 자연스럽지만 꼭 고칠 필요는 없어 통과로 판정합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "d50b0ef7e6b39f2b",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "짧은 기사 세부 내용 일치 문항으로서 사실 대조가 명확하고 오답의 사실 변형(대상·장소·시기)과 3개 국어 해설이 모두 우수하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "d50b0ef7e6b39f2b",
+          "packet": "u07-u12-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u09-003",
+      "rev": 1,
+      "family": "tii-u09-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-21",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.vocabulary",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u09-s01",
+        "order": 1
+      },
+      "passage": "고향을 떠나 사는 유학생들이 가장 먼저 겪는 어려움 가운데 하나는 음식이다. 처음에는 새로운 음식이 (   ) 않아서 끼니를 거르거나 고향 음식만 찾는 학생도 많다. 그런데 행사나 모임에서 다른 나라 친구들과 음식을 나누다 보면 낯선 맛에도 조금씩 익숙해진다. 음식을 함께 먹으면서 그 음식에 담긴 이야기와 문화를 듣게 되기 때문이다. 이렇게 서로의 음식을 나누는 경험은 입맛을 넓혀 줄 뿐만 아니라 다른 문화를 이해하는 첫걸음이 된다.",
+      "script": null,
+      "question": "(   )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "눈에 띄지",
+        "손에 익지",
+        "머리에 들어오지",
+        "입에 맞지"
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "빈칸 뒤에 「끼니를 거르거나 고향 음식만 찾는」 학생이 많다고 했어요. 새 음식의 맛이 자기에게 맞지 않는다는 뜻이 필요하니 「입에 맞지」가 알맞아요. 「손에 익지」는 일이나 도구에 익숙해질 때 쓰는 말이라 음식 맛과는 어울리지 않아요.",
+        "en": "After the blank, it says many students 「끼니를 거르거나 고향 음식만 찾는」 (skip meals or look only for food from home). The blank needs the meaning that the new food doesn't suit their taste, so 「입에 맞지」 (from 「입에 맞다」, to suit one's taste) fits. 「손에 익지」 (from 「손에 익다」, to get used to handling something) is about getting used to a task or a tool, not about taste.",
+        "mn": "Хоосон зайны ард 「끼니를 거르거나 고향 음식만 찾는」 (хоолоо алгасах эсвэл зөвхөн нутгийн хоолоо хайдаг) оюутан олон гэжээ. Шинэ хоол амтанд нь таарахгүй гэсэн утга хэрэгтэй тул 「입에 맞지」 (「입에 맞다」 — амтанд таарах) тохирно. 「손에 익지」 (「손에 익다」 — гарт дасах) нь ажил, багаж хэрэгсэлд дасахад хэрэглэдэг үг тул хоолны амттай холбогдохгүй."
+      },
+      "choiceNotes": [
+        "「눈에 띄다」는 쉽게 보인다는 뜻이에요. 음식이 잘 보이지 않아서 끼니를 거른다는 것은 어울리지 않아요.",
+        "「손에 익다」는 일이나 도구에 익숙해진다는 뜻이에요. 음식의 맛과는 관계가 없어요.",
+        "「머리에 들어오다」는 내용이 이해된다는 뜻이에요. 음식에는 어울리지 않아요.",
+        "「입에 맞다」는 음식이 자기 입맛에 맞는다는 뜻이에요. 뒤 문장의 「낯선 맛」과도 이어져요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 '입에 맞지'가 유일하고 보기 꼴이 고르며, 해설 세 언어가 같은 근거를 바르게 짚습니다. 몽골어 표현 하나가 조금 어색할 뿐 그대로 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "55c4e61424077ad9",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-R-21 관용 표현 빈칸 문항으로 정답 유일성, 신체 관용구 오답 구성, 3개 국어 해설 모두 우수하여 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "55c4e61424077ad9",
+          "packet": "u07-u12-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u09-004",
+      "rev": 2,
+      "family": "tii-u09-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-22",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u09-s01",
+        "order": 2
+      },
+      "passage": "고향을 떠나 사는 유학생들이 가장 먼저 겪는 어려움 가운데 하나는 음식이다. 처음에는 새로운 음식이 (   ) 않아서 끼니를 거르거나 고향 음식만 찾는 학생도 많다. 그런데 행사나 모임에서 다른 나라 친구들과 음식을 나누다 보면 낯선 맛에도 조금씩 익숙해진다. 음식을 함께 먹으면서 그 음식에 담긴 이야기와 문화를 듣게 되기 때문이다. 이렇게 서로의 음식을 나누는 경험은 입맛을 넓혀 줄 뿐만 아니라 다른 문화를 이해하는 첫걸음이 된다.",
+      "script": null,
+      "question": "이 글의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "유학생은 고향 음식을 자주 먹는 것이 좋다.",
+        "음식을 나누는 경험은 다른 문화를 이해하는 데 도움이 된다.",
+        "낯선 음식은 처음부터 억지로 먹을 필요가 없다.",
+        "행사보다 작은 모임에서 음식을 나누는 것이 더 좋다."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "글은 마지막 문장에서 음식을 나누는 경험이 「다른 문화를 이해하는 첫걸음이 된다」고 맺어요. 이것이 글쓴이의 중심 생각이에요. 글은 낯선 맛에 익숙해지는 과정을 말할 뿐, 고향 음식을 자주 먹으라고 하지 않으니 ①은 틀려요.",
+        "en": "In its last sentence, the passage concludes that sharing food 「다른 문화를 이해하는 첫걸음이 된다」 (becomes the first step toward understanding other cultures). That is the writer's main idea. The passage describes getting used to new tastes and does not tell students to eat food from home often, so ① is wrong.",
+        "mn": "Бичвэр сүүлийн өгүүлбэртээ хоол хуваалцах туршлага 「다른 문화를 이해하는 첫걸음이 된다」 (өөр соёлыг ойлгох эхний алхам болдог) гэж дүгнэжээ. Энэ бол зохиогчийн гол санаа. Бичвэр шинэ амтанд аажмаар дасах тухай өгүүлдэг бөгөөд нутгийн хоолоо байнга ид гэж хэлээгүй тул ① буруу."
+      },
+      "choiceNotes": [
+        "글은 고향 음식만 찾는 학생을 예로 들었을 뿐, 고향 음식을 자주 먹으라고 하지 않았어요.",
+        "마지막 문장의 내용과 같고 글 전체를 묶어요.",
+        "글은 낯선 음식을 피하라는 것이 아니라 나누어 먹으며 익숙해진다고 했어요.",
+        "글은 행사와 모임을 함께 들었고, 어느 쪽이 더 좋다고 하지 않았어요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The correct answer ② is the only possible answer, the distractors are reasonable, and the explanation is accurate in all three languages. The item fits the slot and the level. Pass.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "e04a42a19f819402",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 자체와 3개 국어 해설은 바르나, u013(difficulty 1)과 동일한 3급 친숙한 생활 화제 지문에 중심 문장도 직접 제시되어 있어 difficulty 2·targetGrade 4 설정을 1·3으로 조정 필요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "e04a42a19f819402",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ②만 맞고, 나머지 세 보기도 각각 지울 수 있다. ①은 「고향 음식만 찾는」 예시를 비튼 것이고, ③은 「익숙해진다」는 흐름과 어긋나며, ④는 글이 행사와 모임을 함께 들 뿐 견주지 않는다. 21·22 세트의 꼴(관용 표현 빈칸 「입에 맞지」 + 중심 생각)과 3개 국어 해설에도 문제가 없다. 다만 난도 칸은 B의 지적을 받아들인다. 지문은 유학생의 음식 적응이라는 친숙한 생활 화제다. 문형도 -다 보면, -기 때문이다, -ㄹ 뿐만 아니라 정도로 3급 수준이다. 중심 문장이 마지막에 그대로 나와 있어, §3의 TOPIK II difficulty 2(4급 근처, 사회 화제·기사·설명문, 정보가 촘촘함)보다 difficulty 1(3급 근처, 생활 화제, 글말 시작)에 가깝다. 같은 세트 지문을 쓰는 다른 문항(B가 말한 u013)과 난도·급수를 맞출 필요도 있다. 문항 내용은 그대로 써도 되고, 메타데이터만 고치면 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "e04a42a19f819402",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 마지막 문장의 결론과 맞고 유일합니다. 오답·해설·난도 모두 기준에 맞아 그대로 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "8c043e720433d233",
+          "packet": "u07-u12-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "21·22번 세트 지문 규칙을 잘 지켰고 중심 생각의 근거와 오답 설계, 다국어 해설 모두 흠잡을 데 없는 문항입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "8c043e720433d233",
+          "packet": "u07-u12-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u09-005",
+      "rev": 1,
+      "family": "tii-u09-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-13",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "이게 몽골 만두예요? 모양이 참 예쁘네요. 어떻게 만들어요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "반죽을 얇게 밀어 가지고 그 안에 고기를 넣고 싸요. 그다음에 이십 분쯤 쪄요."
+        },
+        {
+          "speaker": "남자",
+          "text": "고기가 정말 부드럽네요. 몽골에서는 언제 이 음식을 먹어요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "설날에 많이 먹어요. 저희 집은 설날 며칠 전부터 가족이 다 모여서 만들어 왔어요. 오늘은 육십 인분을 준비했는데 벌써 반쯤 나갔어요."
+        }
+      ],
+      "question": "들은 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "여자는 만두를 이십 분쯤 굽는다.",
+        "여자의 가족은 설날 아침에 모여 만두를 만든다.",
+        "오늘 준비한 만두는 벌써 절반 정도 나갔다.",
+        "남자는 만두의 고기가 딱딱하다고 느꼈다."
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "여자가 「육십 인분을 준비했는데 벌써 반쯤 나갔어요」라고 했어요. 그래서 ③이 들은 내용과 같아요. 여자는 만두를 이십 분쯤 「쪄요」라고 했으니 굽는다는 ①은 틀려요.",
+        "en": "The woman says 「육십 인분을 준비했는데 벌써 반쯤 나갔어요」 (we prepared sixty servings and about half are already gone). So ③ matches what you heard. She said she 「쪄요」 (steams) the dumplings for about twenty minutes, so ①, which says she bakes them, is wrong.",
+        "mn": "Эмэгтэй 「육십 인분을 준비했는데 벌써 반쯤 나갔어요」 (жаран хүний порц бэлдсэн, аль хэдийн тал нь гарчихлаа) гэж хэлсэн. Тиймээс ③ сонссон зүйлтэй таарна. Эмэгтэй буузаа хорин минут орчим 「쪄요」 (жигнэнэ) гэсэн тул шарна гэсэн ① буруу."
+      },
+      "choiceNotes": [
+        "여자는 이십 분쯤 찐다고 했어요.",
+        "가족이 설날 며칠 전부터 모여서 만들어 왔다고 했어요.",
+        "여자의 마지막 말과 같아요.",
+        "남자는 고기가 정말 부드럽다고 했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u09-005.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답이 대본의 말을 바꿔 그럴듯하며, 해설 세 언어도 같은 근거를 바르게 짚는다. 「만들어 왔어요」가 조금 어색한 정도라 그대로 써도 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "e72bf0f39e5c3b8e",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-13 듣기 세부 내용 일치 문항으로 대본의 한글 수사 표기, 오답 설계, 3개 국어 해설 모두 기준에 부합하여 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "e72bf0f39e5c3b8e",
+          "packet": "u07-u12-items-r1"
+        }
+      ]
+    }
+  ]
+}

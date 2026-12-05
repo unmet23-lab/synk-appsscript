@@ -1,9 +1,9 @@
 {
-  "edition": 13,
-  "hash": "99a2630aa246c1dd",
+  "edition": 14,
+  "hash": "f052e07d5fe4120e",
   "onlyItemByKind": {
-    "grammar": 23,
-    "word": 1551,
+    "grammar": 25,
+    "word": 1539,
     "life": 2
   },
   "onlyItem": [
@@ -24,11 +24,13 @@
     "ko.grammar.S320",
     "ko.grammar.S322",
     "ko.grammar.S323",
+    "ko.grammar.S326",
     "ko.grammar.S337",
     "ko.grammar.S343",
     "ko.grammar.S345",
     "ko.grammar.S346",
     "ko.grammar.S353",
+    "ko.grammar.S354",
     "ko.grammar.S364",
     "ko.life.cafe-preference",
     "ko.life.plans-place",
@@ -116,7 +118,6 @@
     "ko.word.w0166",
     "ko.word.w0169",
     "ko.word.w0171",
-    "ko.word.w0175",
     "ko.word.w0176",
     "ko.word.w0178",
     "ko.word.w0181",
@@ -172,7 +173,6 @@
     "ko.word.w0286",
     "ko.word.w0287",
     "ko.word.w0288",
-    "ko.word.w0289",
     "ko.word.w0290",
     "ko.word.w0292",
     "ko.word.w0294",
@@ -208,7 +208,6 @@
     "ko.word.w0346",
     "ko.word.w0347",
     "ko.word.w0348",
-    "ko.word.w0349",
     "ko.word.w0350",
     "ko.word.w0351",
     "ko.word.w0352",
@@ -314,7 +313,6 @@
     "ko.word.w0500",
     "ko.word.w0501",
     "ko.word.w0502",
-    "ko.word.w0503",
     "ko.word.w0504",
     "ko.word.w0505",
     "ko.word.w0506",
@@ -496,7 +494,6 @@
     "ko.word.w0767",
     "ko.word.w0768",
     "ko.word.w0769",
-    "ko.word.w0770",
     "ko.word.w0772",
     "ko.word.w0773",
     "ko.word.w0775",
@@ -612,13 +609,11 @@
     "ko.word.w0906",
     "ko.word.w0907",
     "ko.word.w0908",
-    "ko.word.w0909",
     "ko.word.w0910",
     "ko.word.w0911",
     "ko.word.w0913",
     "ko.word.w0915",
     "ko.word.w0916",
-    "ko.word.w0917",
     "ko.word.w0919",
     "ko.word.w0920",
     "ko.word.w0921",
@@ -806,7 +801,6 @@
     "ko.word.w1136",
     "ko.word.w1138",
     "ko.word.w1139",
-    "ko.word.w1140",
     "ko.word.w1141",
     "ko.word.w1142",
     "ko.word.w1143",
@@ -871,7 +865,6 @@
     "ko.word.w1213",
     "ko.word.w1214",
     "ko.word.w1215",
-    "ko.word.w1216",
     "ko.word.w1218",
     "ko.word.w1219",
     "ko.word.w1220",
@@ -992,7 +985,6 @@
     "ko.word.w1350",
     "ko.word.w1351",
     "ko.word.w1352",
-    "ko.word.w1353",
     "ko.word.w1356",
     "ko.word.w1357",
     "ko.word.w1358",
@@ -1256,7 +1248,6 @@
     "ko.word.w1647",
     "ko.word.w1648",
     "ko.word.w1651",
-    "ko.word.w1653",
     "ko.word.w1654",
     "ko.word.w1655",
     "ko.word.w1656",
@@ -1319,7 +1310,6 @@
     "ko.word.w1718",
     "ko.word.w1719",
     "ko.word.w1721",
-    "ko.word.w1723",
     "ko.word.w1724",
     "ko.word.w1725",
     "ko.word.w1726",
@@ -1597,7 +1587,7 @@
   ],
   "noItem": {
     "grammar": {
-      "count": 71,
+      "count": 69,
       "units": [
         "ko.grammar.G412",
         "ko.grammar.G603",
@@ -1641,7 +1631,6 @@
         "ko.grammar.S321",
         "ko.grammar.S324",
         "ko.grammar.S325",
-        "ko.grammar.S326",
         "ko.grammar.S327",
         "ko.grammar.S328",
         "ko.grammar.S329",
@@ -1659,7 +1648,6 @@
         "ko.grammar.S348",
         "ko.grammar.S350",
         "ko.grammar.S351",
-        "ko.grammar.S354",
         "ko.grammar.S355",
         "ko.grammar.S356",
         "ko.grammar.S357",
@@ -1681,9 +1669,9 @@
     }
   },
   "untagged": {
-    "total": 3633,
-    "untagged": 90,
-    "ratio": 0.025,
+    "total": 3662,
+    "untagged": 95,
+    "ratio": 0.026,
     "byBank": {
       "blank-slice": {
         "total": 36,
@@ -1756,9 +1744,9 @@
         "ratio": 0
       },
       "topik-items": {
-        "total": 623,
-        "untagged": 26,
-        "ratio": 0.042
+        "total": 652,
+        "untagged": 31,
+        "ratio": 0.048
       },
       "word-magic": {
         "total": 6,

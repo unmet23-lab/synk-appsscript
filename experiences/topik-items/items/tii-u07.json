@@ -1,0 +1,493 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u07",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-05",
+  "note": "TOPIK 3→4급 뼈대 U07 「아파서 병원 · 약국」의 읽을거리 · 듣기(experiences/topik-units/u07.json). 학보 글 · 보건실 · 약국 대화 · 안내 방송은 모두 자체 창작이고 수치와 기관은 가상 자료다.",
+  "items": [
+    {
+      "id": "tii-u07-001",
+      "rev": 1,
+      "family": "tii-u07-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-21",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.vocabulary",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u07-s01",
+        "order": 1
+      },
+      "passage": "환절기가 되면 보건실을 찾는 학생이 크게 는다. 우리 학교 보건실에 따르면 이번 주에는 하루 평균 40명이 넘는 학생이 감기 증상으로 보건실을 찾았다. 특히 중간고사가 끝나고 (   ) 순간에 몸이 아프기 시작했다는 학생이 많았다. 시험 기간에는 긴장해서 피로를 잘 느끼지 못하다가 시험이 끝나면 쌓인 피로가 한꺼번에 나타나기 때문이다. 보건실 선생님은 아프면 참지 말고 바로 쉬어야 빨리 나을 수 있다고 말한다. 바쁜 학기 중이라도 아플 때 충분히 쉬는 것이 결국 공부를 잘하는 길이다.",
+      "script": null,
+      "question": "(   )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "눈코 뜰 새 없는",
+        "한숨 돌리는",
+        "발등에 불이 떨어진",
+        "머리를 맞대는"
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "빈칸 앞에 「중간고사가 끝나고」가 있어요. 바쁜 시험이 끝나고 마음을 놓는 때이므로 「한숨 돌리다」가 맞아요. 「눈코 뜰 새 없다」는 아주 바쁘다는 뜻이라 시험이 끝난 뒤와 맞지 않아요.",
+        "en": "Right before the blank is 「중간고사가 끝나고」 (after midterms are over). This is the moment when a busy period ends and you can finally relax, so 「한숨 돌리다」 (to catch one's breath, to finally relax) fits. 「눈코 뜰 새 없다」 (to be extremely busy) does not match the time after exams have ended.",
+        "mn": "Хоосон зайны өмнө 「중간고사가 끝나고」 (дунд шалгалт дууссаны дараа) гэж байна. Завгүй шалгалт дуусаж, сэтгэл амрах мөч учраас 「한숨 돌리다」 (амсхийх, санаа амрах) тохирно. 「눈코 뜰 새 없다」 (маш завгүй байх) нь шалгалт дууссаны дараах үетэй таарахгүй."
+      },
+      "choiceNotes": [
+        "「눈코 뜰 새 없다」는 아주 바쁘다는 뜻이라 시험이 끝난 뒤와 맞지 않아요.",
+        "바쁜 시험이 끝나고 마음을 놓는 때라서 「한숨 돌리다」가 맞아요.",
+        "「발등에 불이 떨어지다」는 일이 아주 급해졌다는 뜻이라 시험이 끝난 뒤와 맞지 않아요.",
+        "「머리를 맞대다」는 여럿이 모여 의논한다는 뜻이라 몸이 아프기 시작한 순간과 이어지지 않아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고, 관용구 오답이 그럴듯하며, 세 언어 해설이 정확합니다. 그대로 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "40127bbda0c986ee",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK II 21번 관용 표현 빈칸 유형과 4급 난도에 잘 맞고 정답 유일성·오답 매력도·3개 국어 해설 모두 우수하여 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "40127bbda0c986ee",
+          "packet": "u07-u12-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u07-002",
+      "rev": 1,
+      "family": "tii-u07-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-22",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u07-s01",
+        "order": 2
+      },
+      "passage": "환절기가 되면 보건실을 찾는 학생이 크게 는다. 우리 학교 보건실에 따르면 이번 주에는 하루 평균 40명이 넘는 학생이 감기 증상으로 보건실을 찾았다. 특히 중간고사가 끝나고 (   ) 순간에 몸이 아프기 시작했다는 학생이 많았다. 시험 기간에는 긴장해서 피로를 잘 느끼지 못하다가 시험이 끝나면 쌓인 피로가 한꺼번에 나타나기 때문이다. 보건실 선생님은 아프면 참지 말고 바로 쉬어야 빨리 나을 수 있다고 말한다. 바쁜 학기 중이라도 아플 때 충분히 쉬는 것이 결국 공부를 잘하는 길이다.",
+      "script": null,
+      "question": "이 글의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "보건실은 시험 기간에 문을 더 오래 열어야 한다.",
+        "환절기에는 감기약을 미리 사 두는 것이 좋다.",
+        "시험이 끝나면 운동으로 쌓인 피로를 풀어야 한다.",
+        "아플 때는 바쁘더라도 충분히 쉬는 것이 중요하다."
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "글은 시험이 끝난 뒤에 아픈 학생이 많다는 이야기로 시작해서, 마지막 문장에서 「아플 때 충분히 쉬는 것이 결국 공부를 잘하는 길이다」라고 맺어요. 이것이 글쓴이의 중심 생각이에요. 글은 약을 미리 사 두는 것이 아니라 쉬는 것을 강조하므로 ②는 틀려요.",
+        "en": "The passage begins with how many students get sick after exams and ends with 「아플 때 충분히 쉬는 것이 결국 공부를 잘하는 길이다」 (resting enough when you're sick is ultimately the way to study well). That is the writer's main idea. The passage stresses resting, not buying medicine in advance, so ② is wrong.",
+        "mn": "Бичвэр шалгалтын дараа олон оюутан өвддөг тухай ярьж эхлээд, сүүлийн өгүүлбэрт 「아플 때 충분히 쉬는 것이 결국 공부를 잘하는 길이다」 (өвдсөн үедээ хангалттай амрах нь эцэстээ сайн суралцах зам юм) гэж дүгнэжээ. Энэ бол зохиогчийн гол санаа. Бичвэр эмийг урьдчилан авч байхыг бус амрахыг онцолж байгаа тул ② буруу."
+      },
+      "choiceNotes": [
+        "보건실 운영 시간을 늘리자는 말은 글에 없어요. 글은 학생이 쉬어야 한다고 말해요.",
+        "글은 약을 미리 사 두는 것이 아니라 아플 때 쉬는 것을 강조해요.",
+        "글은 피로를 운동으로 풀라고 하지 않고 바로 쉬어야 한다고 해요.",
+        "마지막 문장과 보건실 선생님의 말을 묶은 글쓴이의 중심 생각이에요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 마지막 문장과 정확히 맞고 오답도 화제 낱말을 쓴 그럴듯한 처방이라 통과예요. 몽골어 해설의 「оюутан」은 「сурагч」로 바꾸는 것을 고려할 만하지만 사소해요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "e528a6f32efaa9f9",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "u001과 짝을 이루는 TOPIK II 22번 중심 생각 문항으로 보기 균형과 정답 근거, 다국어 해설 모두 정확하여 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "e528a6f32efaa9f9",
+          "packet": "u07-u12-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u07-003",
+      "rev": 2,
+      "family": "tii-u07-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-09",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.inference",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "어디가 아파서 왔어요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "어제부터 기침이 나고 머리가 아파요. 열도 좀 있는 것 같아요."
+        },
+        {
+          "speaker": "남자",
+          "text": "열을 재 보니까 삼십팔 도가 넘네요. 병원에서 진료를 받아야 하니까 학교 앞 병원에 제가 전화해 둘게요."
+        },
+        {
+          "speaker": "여자",
+          "text": "감사합니다. 그런데 오후에 수업이 있는데 어떻게 하죠?"
+        },
+        {
+          "speaker": "남자",
+          "text": "그럼 먼저 이 종이에 이름과 학번을 쓰고 나서 병원에 가세요. 조퇴 확인서는 제가 써 드릴게요."
+        },
+        {
+          "speaker": "여자",
+          "text": "네, 알겠습니다."
+        }
+      ],
+      "question": "여자가 이어서 할 행동으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "종이에 이름과 학번을 쓴다.",
+        "병원에 전화해서 진료를 예약한다.",
+        "조퇴 확인서를 직접 쓴다.",
+        "오후 수업에 들어간다."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "남자가 「먼저 이 종이에 이름과 학번을 쓰고 나서 병원에 가세요」라고 하자 여자가 「알겠습니다」라고 대답해요. 그래서 여자는 이어서 종이에 이름과 학번을 써요. 병원에 전화하는 것은 남자가 하겠다고 한 일이라 ②는 틀려요.",
+        "en": "The man says 「먼저 이 종이에 이름과 학번을 쓰고 나서 병원에 가세요」 (first write your name and student number on this paper, then go to the hospital), and the woman answers 「알겠습니다」 (all right). So her next action is to write her name and student number on the paper. Calling the hospital is something the man said he would do, so ② is wrong.",
+        "mn": "Эрэгтэй 「먼저 이 종이에 이름과 학번을 쓰고 나서 병원에 가세요」 (эхлээд энэ цаасан дээр нэр, оюутны дугаараа бичээд дараа нь эмнэлэг рүү яваарай) гэхэд эмэгтэй 「알겠습니다」 (ойлголоо) гэж хариулна. Тиймээс эмэгтэй дараа нь цаасан дээр нэр, оюутны дугаараа бичнэ. Эмнэлэг рүү залгах нь эрэгтэй өөрөө хийнэ гэсэн ажил учраас ② буруу."
+      },
+      "choiceNotes": [
+        "남자가 먼저 하라고 한 일이고 여자가 알겠다고 대답했어요.",
+        "병원에는 남자가 전화해 두겠다고 했어요.",
+        "조퇴 확인서는 남자가 써 주겠다고 했어요.",
+        "여자는 열이 높아서 수업 대신 병원에 가야 해요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u07-003.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "보건실 대화에서 다음 행동을 고르는 문항으로, 정답이 하나뿐이고 오답도 대본의 말을 써서 그럴듯해요. 몽골어 해설의 동사 꼴 하나 말고는 고칠 데가 없어서 통과예요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "aa8914e9a27dd0c0",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 논리와 오답 구성은 좋으나, TII-L-09 자리 기준(여자가 이어서 할 행동)에 맞게 화자 성별을 바꾸고 체온 측정 대사 연결 및 문장 수를 다듬어야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "aa8914e9a27dd0c0",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ①은 하나뿐이고 오답도 대본의 말을 써서 그럴듯하다. 조퇴 확인서·학번·진료 같은 낱말도 TOPIK II 3급, 난도 1에 맞다. 그래도 고칠 곳이 셋 있다. 첫째, 작성 기준 §4는 TII-L-09를 「여자가 이어서 할 행동」으로 정했는데 이 문항은 남자를 묻는다. 공식 자리 데이터의 task가 「한 사람」이라 큰 잘못은 아니지만 기준에 맞추는 편이 안전하다. 둘째, 여자의 세 번째 줄이 세 문장이라 §7의 「한 줄은 한두 문장」을 넘는다. 셋째, 몽골어 해설의 「хариулдаг」는 습관을 뜻하는 꼴이라 이 장면에 어색하다. B의 화자 교체는 받아들이되, B가 고친 몽골어에도 같은 동사 꼴이 남아 있어 그것까지 고친다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "aa8914e9a27dd0c0",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답이 대화의 정보를 바꾸어 그럴듯하게 짜였으며, 해설 세 언어도 바릅니다. 그대로 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "833b29d1933437fe",
+          "packet": "u07-u12-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "학교에서 아픈 학생이 진료 안내를 받는 대화로 정답이 유일하고 남자의 행동과 여자의 행동을 가르는 오답 설계 및 3개 국어 해설이 모두 탄탄하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "833b29d1933437fe",
+          "packet": "u07-u12-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u07-004",
+      "rev": 2,
+      "family": "tii-u07-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-13",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "감기약 좀 주세요. 콧물이 나고 목이 아파요."
+        },
+        {
+          "speaker": "여자",
+          "text": "열은 없어요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "네, 열은 없어요. 그런데 오늘 밤에 도서관에서 공부해야 해서 졸리면 안 돼요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그럼 이 약으로 드릴게요. 이 약은 먹어도 졸리지 않아요."
+        },
+        {
+          "speaker": "남자",
+          "text": "다행이네요. 약은 어떻게 먹으면 돼요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "하루에 세 번, 식사하고 삼십 분 뒤에 드세요. 삼 일 동안 먹고 나서도 낫지 않으면 병원에 가 보세요."
+        },
+        {
+          "speaker": "남자",
+          "text": "네, 감사합니다."
+        }
+      ],
+      "question": "들은 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "남자는 열이 많이 나서 감기약을 사러 왔다.",
+        "남자가 받은 약은 먹고 나면 졸릴 수 있다.",
+        "약은 밥을 먹고 30분이 지난 후에 하루 세 번 먹는다.",
+        "감기가 나아도 3일 뒤에는 병원에 가야 한다."
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "여자가 「하루에 세 번, 식사하고 삼십 분 뒤에 드세요」라고 해요. 그래서 ③이 들은 내용과 같아요. 여자는 「삼 일 동안 먹고 나서도 낫지 않으면」 병원에 가라고 했으니 감기가 나아도 병원에 가야 한다는 ④는 틀려요.",
+        "en": "The woman says 「하루에 세 번, 식사하고 삼십 분 뒤에 드세요」 (take it three times a day, thirty minutes after meals). So ③ matches what you heard. She said to go to the hospital only 「삼 일 동안 먹고 나서도 낫지 않으면」 (if you aren't better even after taking it for three days), so ④, which says he must go even if his cold gets better, is wrong.",
+        "mn": "Эмэгтэй 「하루에 세 번, 식사하고 삼십 분 뒤에 드세요」 (өдөрт гурван удаа, хоол идсэнээс хойш гучин минутын дараа уугаарай) гэж хэлсэн. Тиймээс ③ сонссон зүйлтэй таарна. Тэр зөвхөн 「삼 일 동안 먹고 나서도 낫지 않으면」 (гурван өдөр уусны дараа ч эдгэрэхгүй бол) эмнэлэгт оч гэсэн тул ханиад эдгэрсэн ч очих ёстой гэсэн ④ буруу."
+      },
+      "choiceNotes": [
+        "남자는 열은 없다고 했어요.",
+        "여자가 이 약은 먹어도 졸리지 않는다고 했어요.",
+        "여자가 말한 약 먹는 방법(하루 세 번, 식사하고 삼십 분 뒤)과 같아요.",
+        "3일 먹고 나서도 낫지 않을 때만 병원에 가라고 했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u07-004.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답이 하나로 분명하고 꼴·급·난도도 맞습니다. 다만 정답 ③이 대본을 그대로 옮겼고 ④의 「반드시」가 오답을 티 나게 하므로 보기 표현을 다듬으면 쓸 수 있습니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "70cc2eed9cf3af51",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "정답 근거와 해설은 정확하나 보기 ④의 극단어 「반드시」와 정답 보기 편중 길이를 손보고, 4문장이 몰린 여자 대사를 한 줄 두 문장 이내로 나누어야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "70cc2eed9cf3af51",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "약국 대화의 세부 내용 일치 문항이에요. 정답 ③이 유일하고, 오답이 대화의 말을 바꿔 그럴듯하게 짜였어요. 해설 세 언어가 같은 근거를 말하고 대본 표기도 바르므로 통과예요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "f175932fabf57b9d",
+          "packet": "u07-u12-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "약국에서 감기약 복용법을 묻고 답하는 대화로 정답이 명확하고 오답의 사실 변형과 세 언어 해설이 모두 깔끔하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "f175932fabf57b9d",
+          "packet": "u07-u12-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u07-005",
+      "rev": 2,
+      "family": "tii-u07-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-13",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "학생 여러분, 보건실에서 알려 드립니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "요즘 감기에 걸린 학생이 많아서 다음 주 월요일부터 금요일까지 보건실을 저녁 일곱 시까지 열고, 주말에는 문을 닫습니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "보건실을 이용하려면 학생증이 있어야 합니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "열이 삼십팔 도가 넘는 학생은 근처 병원으로 안내해 드립니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "보건실 침대에서는 한 사람이 한 시간까지 쉴 수 있습니다."
+        }
+      ],
+      "question": "들은 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "보건실은 다음 주 주말에도 문을 연다.",
+        "열이 38도가 넘는 학생은 보건실 침대에서 쉬게 한다.",
+        "보건실 침대에서는 두 시간까지 쉴 수 있다.",
+        "학생증이 있어야 보건실을 이용할 수 있다."
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "안내에서 「보건실을 이용하려면 학생증이 있어야 합니다」라고 해요. 그래서 ④가 들은 내용과 같아요. 「주말에는 문을 닫습니다」라고 했으니까 주말에도 문을 연다는 ①은 틀려요.",
+        "en": "The announcement says 「보건실을 이용하려면 학생증이 있어야 합니다」 (you need your student ID to use the health center). So ④ matches. Since it says 「주말에는 문을 닫습니다」 (it closes on the weekend), ①, which says it opens on the weekend, is wrong.",
+        "mn": "Зарлалд 「보건실을 이용하려면 학생증이 있어야 합니다」 (эмчийн өрөөг ашиглахын тулд оюутны үнэмлэхтэй байх ёстой) гэж хэлсэн. Тиймээс ④ сонссон зүйлтэй таарна. 「주말에는 문을 닫습니다」 (амралтын өдрүүдэд хаалгаа барина) гэсэн тул амралтын өдөр ч ажиллана гэсэн ① буруу."
+      },
+      "choiceNotes": [
+        "다음 주 주말에는 문을 닫는다고 했어요.",
+        "열이 38도가 넘으면 침대에서 쉬게 하는 것이 아니라 근처 병원으로 안내한다고 했어요.",
+        "침대에서는 한 시간까지 쉴 수 있다고 했어요.",
+        "학생증이 있어야 한다는 안내와 같아요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u07-005.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ④는 맞습니다. 다만 ①의 「주말에도 연다」는 대본에 직접 어긋나는 말이 없어 「알 수 없음」 보기가 됩니다. 대본에 주말 휴무 문장을 넣고 해설을 함께 고치면 쓸 수 있습니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "eabfe4f07279d203",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "대본에 주말 휴무 여부가 없어 보기 ①이 「글에 없는 정보」가 되었고 보기 ②도 상식·극단어로 티가 나므로, 대본에 주말 휴무를 명시하고 보기 ②와 해설을 함께 다듬어야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "eabfe4f07279d203",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 ④ 하나로 분명하다. 오답은 대본의 말을 쓰고 사실만 바꿔 그럴듯하다. 해설 세 언어가 같은 근거를 바르게 말해 그대로 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "066e6061d67339be",
+          "packet": "u07-u12-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "학교 보건실 이용 안내 방송 문항으로 세부 정보 대조를 위한 오답 설계와 대본 표기 규칙, 다국어 해설이 모두 기준에 부합한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "066e6061d67339be",
+          "packet": "u07-u12-items-r2"
+        }
+      ]
+    }
+  ]
+}

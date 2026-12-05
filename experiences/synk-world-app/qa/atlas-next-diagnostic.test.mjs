@@ -60,7 +60,7 @@ async function fullCoach() {
 // 이름 있는 단위로 풀리지 않았다 — 단위가 없거나, 이름 없는 family: 단위이거나, 이름(label)이 비었다(다시 확인 카드의 unitRoutes와 같은 규칙 — GPT 끝 판 GA1).
 const fell = units =>
   !units.length || units.some(row => row.kind === 'family' || typeof row.label !== 'string' || !row.label);
-// 지도에 단위 태그가 없는 진단 문항(11-16 — topik-items 18 · synk-town 4, 12-04 U18 tii-u18-001 — 정답이 지도 밖 관용구 「고개를 갸웃하다」에 달려 2중 검수가 빈 목록으로 정함, 12-05 U21 tii-u21-003 · U23 tii-u23-002 — 정답이 지문 문장을 거의 그대로 옮겨 단위를 몰라도 글자 대조로 답이 나옴, U22 tii-u22-003 · U23 tii-u23-001 — 정답을 가르는 심정어 · 관용구가 지도 밖이라 2중 검수가 빈 목록으로 정함, 12-05 3급 U03 tii-u03-002 — 정답을 가르는 동아리 · 박람회가 지도 밖, U05 tii-u05-001 · U06 tii-u06-001 — 정답이 지도 밖 관용구 「눈치를 보다」 · 「손발이 맞다」에 달려 2중 검수가 빈 목록으로 정함). 측정은 능력으로 되므로 진단에 남긴다(설계 주인 11-16 물음 6). 태그를
+// 지도에 단위 태그가 없는 진단 문항(11-16 — topik-items 18 · synk-town 4, 12-04 U18 tii-u18-001 — 정답이 지도 밖 관용구 「고개를 갸웃하다」에 달려 2중 검수가 빈 목록으로 정함, 12-05 U21 tii-u21-003 · U23 tii-u23-002 — 정답이 지문 문장을 거의 그대로 옮겨 단위를 몰라도 글자 대조로 답이 나옴, U22 tii-u22-003 · U23 tii-u23-001 — 정답을 가르는 심정어 · 관용구가 지도 밖이라 2중 검수가 빈 목록으로 정함, 12-05 3급 U03 tii-u03-002 — 정답을 가르는 동아리 · 박람회가 지도 밖, U05 tii-u05-001 · U06 tii-u06-001 — 정답이 지도 밖 관용구 「눈치를 보다」 · 「손발이 맞다」에 달려 2중 검수가 빈 목록으로 정함, 12-06 3급 U07 tii-u07-001 · U08 tii-u08-004 · U09 tii-u09-003 · U10 tii-u10-003 · U11 tii-u11-001 — 정답이 지도 밖 관용구 「한숨 돌리다」 · 「머리를 식히다」 · 「입에 맞다」 · 「손이 모자라다」 · 「눈코 뜰 새 없다」에 달려 2중 검수가 빈 목록으로 정함). 측정은 능력으로 되므로 진단에 남긴다(설계 주인 11-16 물음 6). 태그를
 // 채우는 일은 지도 쪽(atlas-1b)이 하고(TOPIK I의 ko.reading.detail 넷 — synk-town 넷을 먼저), 채운 만큼 여기서 지운다. 목록은 줄기만 한다.
 const UNTAGGED = Object.freeze([
   'synk-town.reading-check.town-detail-festival.v1',
@@ -88,6 +88,11 @@ const UNTAGGED = Object.freeze([
   'topik-items.tii-u03-002.v1',
   'topik-items.tii-u05-001.v2',
   'topik-items.tii-u06-001.v3',
+  'topik-items.tii-u07-001.v1',
+  'topik-items.tii-u08-004.v2',
+  'topik-items.tii-u09-003.v1',
+  'topik-items.tii-u10-003.v1',
+  'topik-items.tii-u11-001.v2',
   'topik-items.tii-u18-001.v1',
   'topik-items.tii-u21-003.v3',
   'topik-items.tii-u22-003.v3',
@@ -718,8 +723,8 @@ test('진짜 코치 — TOPIK II 중심 내용 문항 가운데 tii-r-a-020 하�
   const { coach, advance } = await homeCoach();
   const pool = worldPosition.items;
   const byId = new Map(pool.map(row => [row.id, row]));
-  // 답한 문항은 중심 내용 문항 가운데 tii-r-a-020만 뺀 전부다(은행에 중심 내용 문항이 늘면 여기에 더한다 — U18 tii-u18-002, 12-04 · U19 tii-u19-001 · U23 tii-u23-002, 12-05 · 3급 U03 tii-u03-001 · tii-u03-002 · U05 tii-u05-002 · U06 tii-u06-002, 12-05).
-  const answered = ['tii-r-a-007', 'tii-r-a-008', 'tii-r-a-022', 'tii-r-a-043', 'tii-r-a-044', 'tii-u03-001', 'tii-u03-002', 'tii-u05-002', 'tii-u06-002', 'tii-u14-002', 'tii-u18-002', 'tii-u19-001', 'tii-u23-002'];
+  // 답한 문항은 중심 내용 문항 가운데 tii-r-a-020만 뺀 전부다(은행에 중심 내용 문항이 늘면 여기에 더한다 — U18 tii-u18-002, 12-04 · U19 tii-u19-001 · U23 tii-u23-002, 12-05 · 3급 U03 tii-u03-001 · tii-u03-002 · U05 tii-u05-002 · U06 tii-u06-002, 12-05 · 3급 U07 tii-u07-002 · U08 tii-u08-003 · tii-u08-005 · U09 tii-u09-004 · U10 tii-u10-004 · U11 tii-u11-002 · U12 tii-u12-002, 12-06).
+  const answered = ['tii-r-a-007', 'tii-r-a-008', 'tii-r-a-022', 'tii-r-a-043', 'tii-r-a-044', 'tii-u03-001', 'tii-u03-002', 'tii-u05-002', 'tii-u06-002', 'tii-u07-002', 'tii-u08-003', 'tii-u08-005', 'tii-u09-004', 'tii-u10-004', 'tii-u11-002', 'tii-u12-002', 'tii-u14-002', 'tii-u18-002', 'tii-u19-001', 'tii-u23-002'];
   assert.deepEqual(
     pool.filter(row => !withheldItem(row) && row.skillId === 'ko2.reading.main' && !answered.includes(row.id)).map(row => row.id),
     ['tii-r-a-020'],

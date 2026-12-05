@@ -63,6 +63,45 @@ test('the first half of 3급 (U01-U06) has a source and a unit file, with the sk
   assert.deepEqual(source.units.filter(unit => ids.includes(unit.id) && unit.idioms_note).map(unit => unit.id), ['U05', 'U06']);
 });
 
+// 12-05: 봄 학기 3급 후반 여섯 단원(U07~U12)도 같은 생성 도구로 만들었다 — 뼈대 4-1 표의 대표 문형 그대로다.
+test('the second half of 3급 (U07-U12) has a source and a unit file, with the skeleton grammar and cross threads', () => {
+  const ids = ['U07', 'U08', 'U09', 'U10', 'U11', 'U12'];
+  assert.deepEqual(source.units.map(unit => unit.id).filter(id => ids.includes(id)), ids);
+  assert.deepEqual(present.map(unit => unit.id).filter(id => ids.includes(id)), ids);
+  const units = Object.fromEntries(source.units.filter(unit => ids.includes(unit.id)).map(unit => [unit.id, unit]));
+  const grammar = id => units[id].grammar.map(g => g.id);
+  assert.deepEqual(grammar('U07'), ['S366', 'S336', 'S320', 'S361']);
+  assert.deepEqual(grammar('U08'), ['S324', 'S323', 'S340', 'S350']);
+  assert.deepEqual(grammar('U09'), ['S356', 'S351', 'S359']);
+  assert.deepEqual(grammar('U10'), ['S335', 'S317', 'S346', 'S341']);
+  assert.deepEqual(grammar('U11'), ['S319', 'S357', 'S315', 'S347']);
+  assert.deepEqual(grammar('U12'), ['S327', 'S337', 'S311', 'S329']);
+  // 꿈 장면(★)은 U10 의견 내기 하나. 관용 표현은 모든 단원, 한국 문화 가로 줄기는 U09부터다(뼈대 4-3).
+  assert.deepEqual(ids.filter(id => units[id].dream).map(id => [id, units[id].dream.beat]), [['U10', 'opinion']]);
+  assert.deepEqual(ids.filter(id => /관용 표현.*「[^」]+」를 손님/.test(units[id].idioms_note || '')), ids);
+  assert.deepEqual(ids.filter(id => units[id].culture_note), ['U09', 'U10']);
+  // U11은 실제 법령 · 허용 시간 · 최저임금을 쓰지 않고 교내 가상 규정만 쓴다(고증 제약).
+  assert.match(units.U11.fact_note, /가상/);
+  assert.match(units.U11.fact_note, /최저임금/);
+  // 생성된 U11 원고 · 문항도 실제 출입국 규정 이름을 쓰지 않고, 화면 자료는 모두 가상 자료로 표시한다.
+  const u11 = load('experiences/topik-units/u11.json');
+  assert.doesNotMatch(JSON.stringify(u11) + JSON.stringify(load('experiences/topik-items/items/tii-u11.json')), /하이코리아|출입국/);
+  for (const [name, data] of Object.entries(u11.data)) if (data.title) assert.match(data.title, /\(가상 자료\)$/, `U11 data ${name}`);
+});
+
+// 12-05: 24단원 전체 — 봄 학기 U01~U12와 가을 학기 U17~U24는 생성 원고, U13~U16은 손으로 쓴 원고다. 모든 단원 파일이 있고 대사 검수 도구가 모두 읽는다.
+// 문항 묶음은 생성 단원 20개와 손으로 쓴 U14에 있다(U13 · U15 · U16은 원고만 있다).
+test('all 24 units (U01-U24) have a unit file, generated units have an item batch, and the review tool reads every unit', async () => {
+  const ids = Array.from({ length: 24 }, (_, i) => 'u' + String(i + 1).padStart(2, '0'));
+  for (const id of ids) {
+    assert.ok(fs.existsSync(path.join(root, 'experiences/topik-units', id + '.json')), `${id} unit file`);
+    assert.equal(fs.existsSync(path.join(root, 'experiences/topik-items/items', `tii-${id}.json`)), !['u13', 'u15', 'u16'].includes(id), `tii-${id} item batch`);
+  }
+  const { UNIT_LINE_FILES } = await import(pathToFileURL(path.join(root, 'tools/lib/topik-unit-lines.mjs')).href);
+  assert.deepEqual(UNIT_LINE_FILES.map(file => path.basename(file, '.json')), ids);
+  assert.deepEqual(present.map(unit => unit.id), [...ids.slice(0, 12), ...ids.slice(16)].map(id => id.toUpperCase()));
+});
+
 for (const unit of present) {
   const id = unit.id.toLowerCase();
   test(`${unit.id}: unit content passes the U14 checks (data sums, three lines per grammar point, speaking judge, writing length)`, async () => {

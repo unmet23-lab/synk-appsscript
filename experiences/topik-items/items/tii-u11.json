@@ -1,0 +1,514 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u11",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-05",
+  "note": "TOPIK 3→4급 뼈대 U11 「알바 시간 · 시급 문제」의 읽을거리 · 듣기(experiences/topik-units/u11.json). 학보 칼럼 · 안내문 · 창구 대화는 모두 자체 창작이고 근무 규정 · 날짜는 가상 자료다. 실제 체류 · 취업 규정은 다루지 않는다.",
+  "items": [
+    {
+      "id": "tii-u11-001",
+      "rev": 2,
+      "family": "tii-u11-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-21",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.vocabulary",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u11-s01",
+        "order": 1
+      },
+      "passage": "시험 기간이 다가오면 아르바이트를 하는 학생들은 (   ). 수업 과제와 시험 공부에 근무까지 겹치기 때문이다. 우리 학교 동아리 카페는 이런 문제를 줄이려고 시험 기간에는 문을 닫고 부원들이 근무를 쉬게 하고 있다. 처음에는 카페 문을 닫으면 손님이 줄어들까 봐 걱정하는 부원도 있었다. 그러나 시험 기간에 쉰 부원들은 오히려 시험이 끝난 뒤에 더 즐겁게 일했다. 일을 오래 계속하려면 쉴 때는 확실히 쉬는 것이 필요하다. 학생들이 일하는 다른 곳들도 이런 방법을 생각해 볼 만하다.",
+      "script": null,
+      "question": "(   )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "발이 넓어진다",
+        "손을 놓게 된다",
+        "눈코 뜰 새가 없다",
+        "손이 많이 간다"
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "빈칸 뒤 문장에서 「수업 과제와 시험 공부에 근무까지 겹치기 때문이다」라고 까닭을 말해요. 할 일이 한꺼번에 겹치면 아주 바빠지니까 「눈코 뜰 새가 없다」가 맞아요. 「손을 놓게 된다」는 하던 일을 그만둔다는 뜻이라 일이 겹친다는 까닭과 맞지 않아요.",
+        "en": "The next sentence gives the reason: 「수업 과제와 시험 공부에 근무까지 겹치기 때문이다」 (because coursework, exam study, and even work shifts all pile up). When everything overlaps you become extremely busy, so 「눈코 뜰 새가 없다」 (have no time to even catch your breath) is correct. 「손을 놓게 된다」 (end up stopping what you were doing) means quitting, which doesn't fit the reason that tasks are piling up.",
+        "mn": "Хоосон зайны дараагийн өгүүлбэрт 「수업 과제와 시험 공부에 근무까지 겹치기 때문이다」 (хичээлийн даалгавар, шалгалтын бэлтгэл дээр ажил хүртэл давхцдаг учраас) гэж шалтгааныг хэлжээ. Бүх зүйл нэг дор давхцвал маш их завгүй болдог тул 「눈코 뜰 새가 없다」 (амьсгаа авах ч зав гарахгүй байх) зөв. 「손을 놓게 된다」 (хийж байсан ажлаа орхих) нь ажлаа зогсооно гэсэн утгатай тул ажил давхцаж байна гэсэн шалтгаантай таарахгүй."
+      },
+      "choiceNotes": [
+        "「발이 넓다」는 아는 사람이 많다는 뜻이에요. 일이 겹친다는 까닭과 이어지지 않아요.",
+        "「손을 놓다」는 하던 일을 그만둔다는 뜻이에요. 일이 겹쳐서 바쁘다는 내용과 반대예요.",
+        "할 일이 한꺼번에 겹쳐 아주 바쁘다는 뜻이라 뒤 문장의 까닭과 맞아요.",
+        "「손이 많이 가다」는 어떤 일에 품이 많이 든다는 뜻이에요. 학생이 바쁘다는 뜻이 아니어서 빈칸에 맞지 않아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ③(눈코 뜰 새 없이 바빠진다)은 맞다. 다만 정답만 「바빠진다」로 뜻을 드러내 티가 나고, 글에서 「근무를 쉬게 함」과 「카페 문을 닫음」이 어긋나 고쳐야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "24392730e53240bc",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "정답 보기에 본뜻 동사 「바빠진다」가 포함되어 관용 표현을 몰라도 풀리고 보기 길이도 혼자 길며, 지문 수준에 비해 난도 칸이 높게 잡혀 있어 보기와 난도를 고쳐야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "24392730e53240bc",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 분명하고 오답도 같은 꼴의 관용 표현이라 적절합니다. 해설 세 언어가 일치하고 자리·급·난도에도 맞아 통과입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "0481d2aa7a5c5887",
+          "packet": "u07-u12-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK II 읽기 21번 관용 표현 빈칸 문항으로 정답 유일성, 오답 매력도, 세트 정합성, 3개 국어 해설이 모두 기준을 충족한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "0481d2aa7a5c5887",
+          "packet": "u07-u12-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u11-002",
+      "rev": 2,
+      "family": "tii-u11-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-22",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u11-s01",
+        "order": 2
+      },
+      "passage": "시험 기간이 다가오면 아르바이트를 하는 학생들은 (   ). 수업 과제와 시험 공부에 근무까지 겹치기 때문이다. 우리 학교 동아리 카페는 이런 문제를 줄이려고 시험 기간에는 문을 닫고 부원들이 근무를 쉬게 하고 있다. 처음에는 카페 문을 닫으면 손님이 줄어들까 봐 걱정하는 부원도 있었다. 그러나 시험 기간에 쉰 부원들은 오히려 시험이 끝난 뒤에 더 즐겁게 일했다. 일을 오래 계속하려면 쉴 때는 확실히 쉬는 것이 필요하다. 학생들이 일하는 다른 곳들도 이런 방법을 생각해 볼 만하다.",
+      "script": null,
+      "question": "이 글의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "시험 기간에도 카페는 평소처럼 문을 열어야 한다.",
+        "학생들은 근무보다 시험 공부를 먼저 생각해야 한다.",
+        "부원들은 시험 기간에도 쉬지 않고 일해야 한다.",
+        "꾸준히 일하기 위해서는 쉬어야 할 때 충분히 쉬어야 한다."
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "글은 시험 기간에 문을 닫고 근무를 쉬게 한 동아리 카페의 예를 들고, 「일을 오래 계속하려면 쉴 때는 확실히 쉬는 것이 필요하다」고 정리해요. 이 문장이 글쓴이의 중심 생각이고, ④가 이 문장을 다른 말로 바꾼 것이에요. ③은 쉰 부원들이 「오히려 시험이 끝난 뒤에 더 즐겁게 일했다」며 쉬는 것을 좋게 본 글의 생각과 반대예요.",
+        "en": "The passage gives the example of the club cafe that closes and lets members rest during exams, and sums up: 「일을 오래 계속하려면 쉴 때는 확실히 쉬는 것이 필요하다」 (to keep working for a long time, you need to truly rest when it's time to rest). That sentence is the writer's main idea. ④ restates this sentence in different words. ③ goes against the passage, which views resting positively — the members who rested 「오히려 시험이 끝난 뒤에 더 즐겁게 일했다」 (actually worked more happily after the exams).",
+        "mn": "Бичвэр шалгалтын үеэр хаалгаа хааж, гишүүдээ ажлаас амраадаг дугуйлангийн кафены жишээг дурдаад, 「일을 오래 계속하려면 쉴 때는 확실히 쉬는 것이 필요하다」 (ажлаа удаан үргэлжлүүлэхийн тулд амрах үедээ жинхэнэ ёсоор амрах хэрэгтэй) гэж дүгнэжээ. Энэ өгүүлбэр нь зохиогчийн гол санаа. ④ нь энэ өгүүлбэрийг өөр үгээр илэрхийлсэн. ③ нь амарсан гишүүд 「오히려 시험이 끝난 뒤에 더 즐겁게 일했다」 (харин ч шалгалтын дараа илүү дуртай ажилласан) гээд амрахыг сайн гэж үзсэн бичвэрийн санаанаас эсрэг."
+      },
+      "choiceNotes": [
+        "글은 시험 기간에 문을 닫고 근무를 쉬게 한 방법을 좋게 봐요. 평소처럼 문을 열자는 생각과 반대예요.",
+        "시험 공부와 근무가 겹친다는 내용은 있지만, 무엇을 먼저 해야 하는지 말하는 글은 아니에요.",
+        "글은 시험 기간에 쉰 부원들이 「오히려 시험이 끝난 뒤에 더 즐겁게 일했다」고 하며 쉬는 것을 좋게 봐요. 쉬지 말고 일하자는 생각과 반대예요.",
+        "마지막 부분의 「쉴 때는 확실히 쉬는 것이 필요하다」를 다른 말로 바꾼 것으로, 글쓴이의 중심 생각이에요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 유일하고 해설 세 언어도 일치해요. 정답 보기가 본문 문장을 거의 그대로 옮긴 점은 사소한 흠이에요. 원한다면 「오래 일하려면 쉬어야 할 때 제대로 쉬는 것이 중요하다」처럼 바꿔 쓸 수 있지만, 고치지 않아도 학습자에게 해가 없어 통과로 판정해요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "960d845441372b3d",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "지문 수준과 targetGrade(3)에 비해 difficulty가 2로 높게 잡혀 있고, 정답 보기가 본문 문장을 거의 그대로 옮겼으며 보기 ③만 문장 종결 꼴이 달라 수정이 필요함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "960d845441372b3d",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ④는 유일하고 해설 세 언어의 근거도 서로 맞는다. 다만 학생 화면에 내기 전에 고칠 점이 있다. 첫째, 정답 보기가 본문 끝 문장(「일을 오래 계속하려면 쉴 때는 확실히 쉬는 것이 필요하다」)을 거의 그대로 옮겼다. 그래서 중심 생각을 파악하지 않고 같은 문장을 찾기만 해도 풀린다. 대표 능력(main)을 제대로 재지 못하므로 사소한 흠으로 볼 수 없고, B의 지적을 받아들인다. 둘째, 보기 ③ 「일 솜씨가 떨어진다」는 본문의 「더 즐겁게 일했다」와 엄밀히 어긋나지 않는다(즐거움과 솜씨는 다른 정보다). 그런데도 해설과 choiceNotes는 「어긋나요」라고 단정해 해설 정확성이 흔들린다. ③만 종결 꼴(-다)이 다른 것도 보기 꼴 기준에 맞지 않는다. 셋째, 화제(학생 동아리 카페 근무)와 문형(-(으)려고, -ㄹ까 봐, -기 때문이다, -ㄹ 만하다)이 생활의 친숙한 화제에 가깝다. 작성 기준 §3의 TOPIK II difficulty 1(3급 근처)에 더 맞고 targetGrade 3과도 어울린다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "960d845441372b3d",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 유일하고 세트 꼴·급·해설 모두 맞아요. 다만 ①·③이 둘 다 정반대 진술이라 조금 쉬워요. 고치려면 그중 하나를 「시험 기간에 쉰 부원들은 시험이 끝난 뒤에 더 즐겁게 일했다.」 같은, 맞지만 중심이 아닌 세부 진술로 바꿀 수 있어요. 지금대로 써도 학습자에게 해가 없어서 통과예요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "fdd585e5de74291a",
+          "packet": "u07-u12-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "u009와 짝을 이루는 TOPIK II 읽기 22번 중심 생각 문항으로 논지가 분명하고 보기 구성과 다국어 해설 모두 우수하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "fdd585e5de74291a",
+          "packet": "u07-u12-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u11-003",
+      "rev": 2,
+      "family": "tii-u11-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-09",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "국제학생지원센터 교내 근무 안내 설명회\n\n일시: 3월 12일(목) 오후 4시~5시\n장소: 학생회관 2층 세미나실\n대상: 교내에서 처음 근무하는 국제 학생\n내용: 근무 신청 방법, 근무 시간 규정, 급여 받는 날\n\n※ 이날 오지 못하는 학생은 3월 19일(목) 같은 시간에 한 번 더 열리는 설명회에 오십시오.\n※ 이 설명회는 교내 근무에 대한 안내이며, 체류와 관련된 내용은 다루지 않습니다.",
+      "script": null,
+      "question": "다음 안내문의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "설명회는 오후 다섯 시에 시작한다.",
+        "처음 근무하는 국제 학생을 위한 설명회이다.",
+        "설명회는 3월에 한 번만 열린다.",
+        "설명회에서 체류에 대한 내용도 알려 준다."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "「대상」 줄에 「교내에서 처음 근무하는 국제 학생」이라고 나와 있어요. 그래서 ②가 맞아요. 설명회가 3월 19일에 「한 번 더」 열리니까 ③은 틀려요.",
+        "en": "The 「대상」 (target audience) line says 「교내에서 처음 근무하는 국제 학생」 (international students working on campus for the first time). So ② is correct. The session is held 「한 번 더」 (once more) on March 19, so ③ is wrong.",
+        "mn": "「대상」 (хамрах хүрээ) мөрөнд 「교내에서 처음 근무하는 국제 학생」 (сургууль дотор анх удаа ажиллах гадаад оюутан) гэж бичсэн байна. Тиймээс ② зөв. Танилцуулах уулзалт 3-р сарын 19-нд 「한 번 더」 (дахин нэг удаа) болох тул ③ буруу."
+      },
+      "choiceNotes": [
+        "「오후 4시~5시」라서 오후 네 시에 시작해요.",
+        "「대상」 줄의 내용과 같아요.",
+        "3월 19일에 한 번 더 열려서 3월에 두 번 열려요.",
+        "마지막 줄에 체류와 관련된 내용은 다루지 않는다고 나와 있어요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 유일하고 오답 설계·해설 모두 좋아요. 다만 지문 제목의 「(가상 자료)」 표기가 시험 안내문으로 부자연스러우니 지우고 내보내세요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "61ea30557346d67d",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 구조와 보기 설계는 좋으나, 안내문 제목 끝에 제작 메타 표기인 「(가상 자료)」가 그대로 노출되어 있고 일반 명사구 「국제학생」 띄어쓰기를 다듬어야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "61ea30557346d67d",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "This is a solid notice-reading item with a single answer (②) and distractors that each change a fact from the text. The explanations in all three languages are consistent. Pass.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "4e7b43372b659a3d",
+          "packet": "u07-u12-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK II 읽기 9~12번 안내문 내용 일치 문항으로 모든 오답이 지문과 명확히 대조되도록 설계되었고 해설 번역도 정확하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "4e7b43372b659a3d",
+          "packet": "u07-u12-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u11-004",
+      "rev": 2,
+      "family": "tii-u11-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-09",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.inference",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "교내 근무 신청하러 오셨어요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "네, 학교 카페에서 일하려고요. 신청서는 다 썼어요."
+        },
+        {
+          "speaker": "남자",
+          "text": "그런데 근무 시간 칸이 비어 있네요. 근무표를 보고 근무 시간을 먼저 적어 주세요."
+        },
+        {
+          "speaker": "여자",
+          "text": "아, 근무표는 휴대폰에 있어요. 지금 바로 보고 쓸게요."
+        }
+      ],
+      "question": "여자가 이어서 할 행동으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "휴대폰으로 근무표를 확인한다.",
+        "학교 카페에 가서 근무표를 받아 온다.",
+        "신청서를 새로 받아서 다시 쓴다.",
+        "직원에게 근무 시간을 물어본다."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "여자는 「근무표는 휴대폰에 있어요. 지금 바로 보고 쓸게요」라고 말해요. 그래서 휴대폰으로 근무표를 확인하는 것이 이어서 할 행동이에요. 근무표가 이미 휴대폰에 있으니 학교 카페에 가서 받아 올 필요가 없어요.",
+        "en": "The woman says 「근무표는 휴대폰에 있어요. 지금 바로 보고 쓸게요」 (the work schedule is on my phone; I'll check it and fill it in right now). So her next action is checking the schedule on her phone. Since the schedule is already on her phone, she doesn't need to go to the campus cafe to get it.",
+        "mn": "Эмэгтэй 「근무표는 휴대폰에 있어요. 지금 바로 보고 쓸게요」 (ажлын хуваарь утсанд минь байгаа, одоо шууд хараад бичье) гэж хэлсэн. Тиймээс түүний дараагийн үйлдэл бол утсаараа ажлын хуваарийг шалгах. Хуваарь аль хэдийн утсанд нь байгаа тул сургуулийн кафе руу очиж авах шаардлагагүй."
+      },
+      "choiceNotes": [
+        "여자가 지금 바로 휴대폰으로 근무표를 보고 쓰겠다고 했어요.",
+        "근무표가 휴대폰에 있어서 학교 카페에 갈 필요가 없어요.",
+        "신청서는 다 썼고 근무 시간 칸만 채우면 돼요.",
+        "직원은 근무표를 보고 쓰라고 했고, 여자도 근무표를 보겠다고 했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u11-004.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답이 하나뿐이고 오답도 그럴듯하며, 자리와 난도에도 맞다. 「동아리 카페」라는 어색한 표현과 몽골어 시제만 고치면 쓸 수 있다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "6cd46ba09ef5318f",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "대본의 구어 자연스러움, 합성 음성 읽기 규칙, 정답 유일성, 오답 매력도, 세 언어 해설까지 모두 기준을 충족하여 바로 사용할 수 있음.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "6cd46ba09ef5318f",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답(0번, 휴대폰으로 근무표 확인)은 여자의 「근무표는 휴대폰에 있어요. 지금 바로 보고 쓸게요」로 하나뿐입니다. 오답 셋도 대본의 말(카페·신청서·근무 시간)을 써서 그럴듯합니다. 자리(TII-L-09), 능력(inference), 난도 1(3급 근처 생활 화제)에도 맞습니다. 다만 A의 지적 두 가지는 맞습니다. 첫째, 「교내 근무」로 「동아리 카페」에서 일한다는 표현이 어색합니다. 「동아리 카페」는 흔히 동아리 온라인 모임(인터넷 카페)으로 읽혀 장면이 흐려집니다. 둘째, 몽골어 해설의 「гэж хэлдэг」는 습관을 나타내는 꼴이라 이 대화에서 한 번 한 말에는 맞지 않습니다. 둘 다 학생 화면에 그대로 나가기에는 고치는 편이 낫고, 고치는 일도 간단합니다. 그래서 fix로 판정합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "6cd46ba09ef5318f",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 분명하고 오답이 대화 낱말을 활용해 그럴듯해요. 자리 꼴·난도·해설 세 언어가 모두 맞아 그대로 써도 돼요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "6d1e8957ee545e35",
+          "packet": "u07-u12-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK II 듣기 9~12번 이어질 행동 고르기 문항으로 합성 음성용 입말 대본 규칙, 정답 유일성, 보기 균형, 3개 국어 해설을 모두 갖추었다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "6d1e8957ee545e35",
+          "packet": "u07-u12-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u11-005",
+      "rev": 2,
+      "family": "tii-u11-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-09",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.inference",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "바트 씨, 이번 주 금요일 오후 근무를 저랑 바꿔 줄 수 있어요? 그날 발표 준비가 있어서요."
+        },
+        {
+          "speaker": "남자",
+          "text": "저는 괜찮아요. 그런데 근무를 바꾸려면 삼 일 전까지 신청서를 내야 하잖아요."
+        },
+        {
+          "speaker": "여자",
+          "text": "맞아요. 오늘이 월요일이니까 아직 시간이 있어요."
+        },
+        {
+          "speaker": "남자",
+          "text": "그럼 신청서는 수진 씨가 오늘 운영진한테 내 주세요. 저는 근무표만 확인해 둘게요."
+        }
+      ],
+      "question": "여자가 이어서 할 행동으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "이번 주 금요일 오후에 근무한다.",
+        "다음 주 근무표를 확인해 둔다.",
+        "발표 준비를 남자에게 부탁한다.",
+        "근무 변경 신청서를 써서 낸다."
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "남자가 「신청서는 수진 씨가 오늘 운영진한테 내 주세요」라고 부탁하고, 근무를 바꾸려면 「삼 일 전까지 신청서를 내야」 한다고 말해요. 그래서 여자는 근무 변경 신청서를 써서 낼 거예요. 근무표를 확인하는 것은 남자가 하겠다고 한 일이에요.",
+        "en": "The man asks, 「신청서는 수진 씨가 오늘 운영진한테 내 주세요」 (Sujin, please submit the form to the managers today), and mentions that to swap shifts you must 「삼 일 전까지 신청서를 내야」 (submit a form at least three days ahead). So the woman will fill out and submit the shift change form. Checking the schedule is what the man said he would do.",
+        "mn": "Эрэгтэй 「신청서는 수진 씨가 오늘 운영진한테 내 주세요」 (Сүжин, өргөдлөө өнөөдөр удирдлагад өгөөрэй) гэж хүсээд, ээлж солихын тулд 「삼 일 전까지 신청서를 내야」 (гурван хоногийн өмнө өргөдөл өгөх ёстой) гэж хэлсэн. Тиймээс эмэгтэй ажлын цаг өөрчлөх өргөдлөө бичиж өгнө. Хуваарийг шалгах нь эрэгтэй өөрөө хийнэ гэсэн ажил юм."
+      },
+      "choiceNotes": [
+        "금요일 오후 근무는 남자가 바꿔서 하기로 했어요.",
+        "근무표 확인은 남자가 하겠다고 했어요.",
+        "여자는 발표 준비 때문에 근무를 바꾸는 것이지, 발표 준비를 부탁하지 않았어요.",
+        "남자가 오늘 신청서를 내 달라고 부탁해서 여자가 할 일이에요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u11-005.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ④는 유일하고 해설도 정확해요. 다만 ①에 대화에 없는 「카페」가 들어 있고, 난도는 3급 근처 직장 대화라 difficulty 1이 맞아요. 이 두 곳을 고치면 쓸 수 있어요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "633e4b90257bc2bd",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "정답 유일성과 대화 구성은 좋으나, 보기 0번에 대본에 없는 「카페에서」가 노출되어 있고 3급 수준의 친숙한 짧은 대화인데도 difficulty가 2로 설정되어 있어 수정이 필요함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "633e4b90257bc2bd",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답과 해설이 적절하다. 「운영진」은 「사무실」로 바꾸면 더 자연스럽지만, 그대로 통과시켜도 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "00fd74c53aa4b2fa",
+          "packet": "u07-u12-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 구조·정답 유일성·오답 설계·3개 국어 해설 일치 모두 우수하나, 근무 변경 신청서 제출처를 일터 연어와 어울리지 않는 '운영진'으로 쓴 부분만 '담당자분' 등으로 다듬으면 바로 쓸 수 있다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "00fd74c53aa4b2fa",
+          "packet": "u07-u12-items-r2"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답은 4번(index 3) 하나다. 남자가 「신청서는 수진 씨가 오늘 운영진한테 내 주세요」라고 부탁하므로 여자가 이어서 할 일은 신청서를 내는 것이다. 나머지 보기는 대본이 지운다. 1번은 금요일 근무를 바꾸기로 했으므로 틀리다. 2번 근무표 확인은 남자가 하겠다고 한 일이다. 3번 발표 준비는 근무를 바꾸는 까닭일 뿐 부탁한 것이 아니다. 오답은 대본의 낱말을 쓰면서 사람과 사실을 바꿔 그럴듯하다. 자리(TII-L-09)의 꼴, 3급·난도 1, inference 능력에 맞는다. 날짜 계산(월요일→금요일, 삼 일 전)도 성립한다. 숫자는 한글로 써서 합성 음성이 읽기에 문제없다. 세 언어 해설도 같은 근거를 바르게 짚는다. 「운영진」은 일터 연어로 「담당자분께」보다 조금 덜 자연스럽다. 그래도 행사·단체 근무 맥락에서 쓰이는 말이고 의미가 분명해 학습자에게 해가 없으므로, 두 검수자 모두 사소하다고 본 이 점만으로 고칠 필요는 없다고 판단한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T16:36:45.108Z",
+          "rev": 2,
+          "hash": "00fd74c53aa4b2fa",
+          "packet": "u07-u12-items-r2"
+        }
+      ]
+    }
+  ]
+}

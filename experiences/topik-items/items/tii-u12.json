@@ -1,0 +1,374 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u12",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-05",
+  "note": "TOPIK 3→4급 뼈대 U12 「학기 끝 돌아보기」의 읽을거리 · 듣기(experiences/topik-units/u12.json). 학기 마무리 소식지 · 안내문 · 대화는 모두 자체 창작이고 수치와 일정은 가상 자료다.",
+  "items": [
+    {
+      "id": "tii-u12-001",
+      "rev": 1,
+      "family": "tii-u12-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-21",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.vocabulary",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u12-s01",
+        "order": 1
+      },
+      "passage": "이번 봄 학기에 문을 연 카페 동아리는 처음에 실수가 많았다. 주문을 잘못 받는 일이 잦았고, 봄 축제 날에는 재료가 떨어져 손님들을 그냥 돌려보내기도 했다. 그래서 부원들은 근무가 끝나면 그날의 실수를 노트에 적고 함께 이야기를 나누었다. 서로의 경험을 듣다 보면 (   ) 밤늦게까지 카페에 남아 있는 날도 많았다. 이렇게 실수를 함께 돌아본 덕분에 3월에 24건이던 주문 실수가 6월에는 3건으로 줄었다. 실수를 감추지 않고 함께 돌아보는 시간이 동아리를 성장하게 한 것이다.",
+      "script": null,
+      "question": "(   )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "입이 무거워서",
+        "손이 모자라서",
+        "시간 가는 줄 모르고",
+        "눈코 뜰 새 없이"
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "빈칸 뒤에 「밤늦게까지 카페에 남아 있는 날도 많았다」가 이어져요. 서로의 경험을 듣는 데 빠져서 늦어진 줄 몰랐다는 뜻이므로 「시간 가는 줄 모르고」가 알맞아요. 「눈코 뜰 새 없이」는 일이 많아서 아주 바쁘다는 뜻이라 이야기를 나누는 장면과 맞지 않아요.",
+        "en": "After the blank comes 「밤늦게까지 카페에 남아 있는 날도 많았다」 (there were many days they stayed at the cafe until late at night). It means they were so absorbed in hearing each other's experiences that they didn't notice how late it got, so 「시간 가는 줄 모르고」 (losing track of time) fits. 「눈코 뜰 새 없이」 (without a moment to spare) means being extremely busy with lots of work, which doesn't match a scene of members talking together.",
+        "mn": "Хоосон зайны ард 「밤늦게까지 카페에 남아 있는 날도 많았다」 (шөнө орой болтол кафед үлддэг өдөр ч олон байсан) гэж үргэлжилж байна. Энэ нь бие биенийхээ туршлагыг сонсож шимтээд, хэр орой болсныг анзаараагүй гэсэн утгатай тул 「시간 가는 줄 모르고」 (цаг өнгөрөхийг мэдэлгүй) тохирно. 「눈코 뜰 새 없이」 (амьсгаа авах ч завгүй) нь ажил ихтэй, маш завгүй байхыг хэлдэг тул хамтдаа ярилцаж буй үйл явдалд тохирохгүй."
+      },
+      "choiceNotes": [
+        "「입이 무겁다」는 말을 함부로 하지 않는다는 뜻이에요. 함께 이야기를 나누는 내용과 맞지 않아요.",
+        "「손이 모자라다」는 일할 사람이 부족하다는 뜻이에요. 빈칸 앞은 일이 아니라 경험을 듣는 내용이에요.",
+        "이야기에 빠져 늦은 줄 몰랐다는 뜻이라 빈칸 뒤의 「밤늦게까지」와 자연스럽게 이어져요.",
+        "「눈코 뜰 새 없다」는 일이 많아 아주 바쁘다는 뜻이에요. 이야기를 나누는 장면과 맞지 않아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고, 관용 표현 오답도 그럴듯하며, 해설 세 언어가 같은 근거를 바르게 말한다. 그대로 통과시킨다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "cd610ff2c76f1020",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "세트 지문과 정답은 타당하나, 보기 넷의 문법 꼴이 제각각이고 「눈코 뜰 새 없이」가 뒤의 「남아 있는」과 문법적으로 호응하지 않아 오답 보기를 같은 연결형(-고) 관용 표현으로 고쳐야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "cd610ff2c76f1020",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "직접 풀어도 정답은 「시간 가는 줄 모르고」(2번) 하나다. 「서로의 경험을 듣다 보면」 뒤에 오는 결과로 「밤늦게까지 남아 있는」이 자연스럽게 이어지는 것은 이 보기뿐이다. 나머지 세 보기는 모두 들으면서 생기는 결과가 아니라서 지워진다. 「입이 무거워서」는 함께 이야기를 나누는 장면과 반대이고, 「손이 모자라서」는 일손 이야기라서 「듣다 보면」과 이어지지 않으며, 「눈코 뜰 새 없이」는 바쁘게 일한다는 뜻이라 경험을 나누는 장면과 맞지 않는다. 검수자 B는 「눈코 뜰 새 없이」가 뒤 문장과 문법적으로 호응하지 않는다고 했지만, 부사어로 「남아 있는」을 꾸미는 꼴은 문법상 성립한다. 뜻이 안 맞아 오답이 되는 것이므로 작성 기준 §5.5(문법 꼴은 다 맞고 뜻만 갈리게)에 오히려 맞는다. 보기 어미가 -아서·-고·-이로 섞여 있어 §5.3(꼴을 고르게)에 조금 덜 맞기는 하다. 그러나 어미 꼴만 보고 정답을 고를 단서가 되지는 않아 학습자에게 해가 없다. B가 대신 내놓은 「손을 떼지 못하고」는 경험 이야기에 빠져 못 일어난다는 뜻으로 읽힐 여지가 있어, 바꾸면 정답 유일성이 오히려 흐려진다. 해설 세 언어는 같은 근거를 바르게 짚고, 4급·난도 2의 낱말·문장 길이와 관용 표현 자리에도 맞는다. 기출을 닮은 장면도 보이지 않는다. 통과시킨다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "cd610ff2c76f1020",
+          "packet": "u07-u12-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u12-002",
+      "rev": 1,
+      "family": "tii-u12-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-22",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u12-s01",
+        "order": 2
+      },
+      "passage": "이번 봄 학기에 문을 연 카페 동아리는 처음에 실수가 많았다. 주문을 잘못 받는 일이 잦았고, 봄 축제 날에는 재료가 떨어져 손님들을 그냥 돌려보내기도 했다. 그래서 부원들은 근무가 끝나면 그날의 실수를 노트에 적고 함께 이야기를 나누었다. 서로의 경험을 듣다 보면 (   ) 밤늦게까지 카페에 남아 있는 날도 많았다. 이렇게 실수를 함께 돌아본 덕분에 3월에 24건이던 주문 실수가 6월에는 3건으로 줄었다. 실수를 감추지 않고 함께 돌아보는 시간이 동아리를 성장하게 한 것이다.",
+      "script": null,
+      "question": "이 글의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "실수를 함께 돌아보는 시간이 있어야 모임이 성장할 수 있다.",
+        "실수를 줄이려면 경험이 많은 사람을 부원으로 뽑아야 한다.",
+        "축제 같은 큰 행사 전에는 재료를 넉넉히 준비해야 한다.",
+        "동아리 활동 때문에 밤늦게까지 남는 일은 줄여야 한다."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "글은 처음에 실수가 많았던 동아리가 실수를 함께 돌아보면서 주문 실수를 줄인 이야기예요. 마지막 문장 「실수를 감추지 않고 함께 돌아보는 시간이 동아리를 성장하게 한 것이다」가 중심 생각이에요. ③은 축제 날 재료가 떨어진 일에서 떠올릴 수 있지만 글 전체가 말하려는 것은 아니에요.",
+        "en": "The passage tells how a club that made many mistakes at first cut down its order mistakes by looking back on them together. The last sentence, 「실수를 감추지 않고 함께 돌아보는 시간이 동아리를 성장하게 한 것이다」 (it was the time spent reviewing mistakes together, without hiding them, that made the club grow), is the main idea. Choice ③ might come to mind from the festival day when ingredients ran out, but it is not what the whole passage is trying to say.",
+        "mn": "Бичвэр эхэндээ алдаа ихтэй байсан дугуйлан алдаагаа хамтдаа эргэн харж, захиалгын алдаагаа багасгасан тухай өгүүлдэг. Сүүлийн өгүүлбэр 「실수를 감추지 않고 함께 돌아보는 시간이 동아리를 성장하게 한 것이다」 (алдаагаа нуулгүй хамтдаа эргэн харсан цаг хугацаа дугуйланг өсгөсөн юм) нь гол санаа. ③-ыг баярын өдөр орц дууссан явдлаас санаж болох ч бичвэр бүхэлдээ үүнийг хэлэх гэсэн биш."
+      },
+      "choiceNotes": [
+        "마지막 문장의 내용이고 앞의 실수와 변화를 모두 묶어요.",
+        "글은 새 부원을 뽑는 이야기를 하지 않아요. 같은 부원들이 함께 돌아보며 실수를 줄였어요.",
+        "축제 날 재료가 떨어진 일은 글의 한 부분일 뿐이에요.",
+        "글은 밤늦게까지 남는 일을 줄여야 한다고 말하지 않아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "21·22 세트의 중심 생각 문항으로 정답이 분명해요. 오답은 글의 부분 정보를 써서 그럴듯하고, 세 언어 해설도 바릅니다. 그대로 통과해도 됩니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "0d7a5414618c7682",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "중심 생각이 명확하고 지문 세부 정보를 활용한 오답 네 개가 길이·문형 모두 고르게 잘 짜인 통과 문항임.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "0d7a5414618c7682",
+          "packet": "u07-u12-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u12-003",
+      "rev": 1,
+      "family": "tii-u12-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-09",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "카페 동아리 봄 학기 마무리 소식\n\n■ 학기 마무리 모임\n일시: 6월 20일(금) 저녁 6시\n장소: 동아리 카페\n준비물: 한 학기 동안 찍은 사진 한 장\n\n■ 방학 중 카페 운영\n기간: 7월 1일~8월 22일\n시간: 화요일·목요일 오후 1시~5시\n\n■ 가을 학기 신입 부원 모집\n8월 25일부터 카페 게시판에서 신청\n\n※ 모임 날은 오후 3시에 카페 문을 닫습니다.",
+      "script": null,
+      "question": "다음 글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "방학 동안 카페는 주말에만 문을 연다.",
+        "마무리 모임은 점심시간에 열린다.",
+        "신입 부원 신청은 7월부터 받는다.",
+        "모임에 갈 때 사진을 한 장 가져가야 한다."
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "「준비물」 줄에 「한 학기 동안 찍은 사진 한 장」이라고 나와 있어요. 그래서 모임에 갈 때 사진을 한 장 가져가야 해요. 방학 운영 시간의 「화요일·목요일」을 놓치면 ①을 고르기 쉬워요.",
+        "en": "The 「준비물」 (things to bring) line says 「한 학기 동안 찍은 사진 한 장」 (one photo taken during the semester). So you need to bring one photo to the gathering. If you miss 「화요일·목요일」 (Tuesday and Thursday) in the vacation hours, it is easy to pick ①.",
+        "mn": "「준비물」 (авчрах зүйл) мөрөнд 「한 학기 동안 찍은 사진 한 장」 (нэг улирлын турш авсан нэг зураг) гэж бичсэн байна. Тиймээс уулзалтад очихдоо нэг зураг авч очих ёстой. Амралтын үеийн ажиллах цагийн 「화요일·목요일」 (мягмар, пүрэв гараг)-ийг анзаарахгүй бол ①-ийг сонгоход амархан."
+      },
+      "choiceNotes": [
+        "방학 동안에는 화요일과 목요일에 문을 열어요. 주말이 아니에요.",
+        "모임은 점심시간이 아니라 저녁 6시에 열려요.",
+        "신입 부원 신청은 8월 25일부터 받아요.",
+        "준비물 줄의 내용과 같아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "This is a sound TOPIK II slot 9–12 item: the answer is unique, the distractors are plausible, and the explanations agree in all three languages. It passes.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "062212d813371241",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "안내문 구성과 세부 정보 변형 오답, 세 언어 해설까지 흠잡을 곳 없이 깔끔한 통과 문항임.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "062212d813371241",
+          "packet": "u07-u12-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u12-004",
+      "rev": 1,
+      "family": "tii-u12-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "사라 씨, 오늘이 이번 학기 마지막 근무죠? 어땠어요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "재미있었어요. 그런데 아까 마지막 손님 주문을 또 틀리고 말았어요."
+        }
+      ],
+      "question": "다음을 듣고 이어질 수 있는 말을 고르십시오.",
+      "choices": [
+        "잘됐네요. 오늘은 실수 없이 끝냈군요.",
+        "괜찮아요. 처음보다 실수가 훨씬 줄었잖아요.",
+        "그럼 다음 주 근무 때도 잘 부탁해요.",
+        "그래요? 오늘 처음 근무해 본 거예요?"
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "여자는 마지막 근무에서 주문을 「또 틀리고 말았어요」라고 아쉬워해요. 이럴 때는 위로하는 말이 이어지는 것이 자연스러워요. ①은 여자가 실수했다고 했는데 실수 없이 끝냈다고 해서 맞지 않아요.",
+        "en": "The woman is disappointed that on her last shift she 「또 틀리고 말았어요」 (ended up getting an order wrong again). In this situation, a comforting reply is the natural next line. ① doesn't fit because it says she finished without mistakes, even though she just said she made one.",
+        "mn": "Эмэгтэй сүүлийн ээлжиндээ захиалгыг 「또 틀리고 말았어요」 (дахиад буруу авчихлаа) гэж харамсаж байна. Ийм үед тайвшруулсан үг хэлэх нь зүйн хэрэг. ① нь эмэгтэй алдаа гаргасан гэж хэлсэн атал алдаагүй дуусгасан гэж байгаа тул тохирохгүй."
+      },
+      "choiceNotes": [
+        "여자는 주문을 또 틀렸다고 했어요. 실수 없이 끝낸 것이 아니에요.",
+        "아쉬워하는 여자를 위로하는 말이라 자연스럽게 이어져요.",
+        "남자가 오늘이 이번 학기 마지막 근무라고 했어요. 다음 주 근무는 없어요.",
+        "오늘은 마지막 근무예요. 처음 근무한 날이 아니에요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u12-004.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하다. 오답은 대화 내용과 분명히 어긋나고, 급·꼴·해설 세 언어 모두 기준에 맞아 그대로 통과시킨다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "8f1b5e3eb8df9c5d",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "마지막 근무에서 주문 실수를 아쉬워하는 여자에게 건네는 위로 응답을 고르는 TII-L-04 문항으로, 정답 유일성·오답 매력도·3개 국어 해설 모두 기준에 부합함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "8f1b5e3eb8df9c5d",
+          "packet": "u07-u12-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u12-005",
+      "rev": 1,
+      "family": "tii-u12-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-09",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.inference",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "준호 씨, 마무리 모임 준비는 다 됐어요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "음료랑 간식은 다 준비했어요. 그런데 벽에 붙일 사진을 아직 못 뽑았어요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그래요? 그럼 사진은 제가 지금 도서관에 가서 뽑아 올게요. 준호 씨는 의자 좀 옮겨 줄래요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "네, 알겠어요. 사진을 뽑아 오면 같이 붙여요."
+        }
+      ],
+      "question": "여자가 이어서 할 행동으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "의자를 옮긴다.",
+        "음료와 간식을 준비한다.",
+        "도서관에 가서 사진을 뽑는다.",
+        "벽에 사진을 붙인다."
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "여자가 「사진은 제가 지금 도서관에 가서 뽑아 올게요」라고 말해요. 그래서 여자는 이어서 도서관에 가서 사진을 뽑아요. 의자를 옮기는 것은 남자가 할 일이에요.",
+        "en": "The woman says 「사진은 제가 지금 도서관에 가서 뽑아 올게요」 (I'll go to the library now and print the photos). So her next action is to go to the library and print the photos. Moving the chairs is the man's job.",
+        "mn": "Эмэгтэй 「사진은 제가 지금 도서관에 가서 뽑아 올게요」 (зургийг би одоо номын санд очоод хэвлээд ирье) гэж хэлдэг. Тиймээс эмэгтэй дараа нь номын санд очиж зураг хэвлэнэ. Сандал зөөх нь эрэгтэйн хийх ажил."
+      },
+      "choiceNotes": [
+        "여자가 남자에게 의자를 옮겨 달라고 부탁했어요. 의자는 남자가 옮겨요.",
+        "음료와 간식은 남자가 이미 다 준비했어요.",
+        "여자가 지금 도서관에 가서 사진을 뽑아 오겠다고 했어요.",
+        "사진을 아직 뽑지 않아서 지금 바로 붙일 수 없어요. 붙이는 것은 뽑아 온 뒤예요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u12-005.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고, 오답은 대화 속 일의 주체와 때를 바꿔 그럴듯하게 만들었어요. 꼴·급·해설도 알맞아요. 몽골어 시제 표현 하나가 사소하게 어색할 뿐이라 통과로 봐요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "e93778c32dc439c4",
+          "packet": "u07-u12-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "모임 준비 대화에서 여자가 이어서 할 행동(도서관에 가서 사진 뽑기)을 고르는 TII-L-09 문항으로, 오답 역할 분배와 대본 자연스러움, 3개 국어 해설 모두 우수함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T15:41:38.491Z",
+          "rev": 1,
+          "hash": "e93778c32dc439c4",
+          "packet": "u07-u12-items-r1"
+        }
+      ]
+    }
+  ]
+}
