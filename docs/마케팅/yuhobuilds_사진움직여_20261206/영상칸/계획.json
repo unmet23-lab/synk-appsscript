@@ -35,23 +35,5 @@
     "proj": "omni",
     "start": "i_huh",
     "key": "it leans toward the framed cat, squints, then leans back"
-  },
-  "e1": {
-    "model": "Omni 1.2 Flash",
-    "n": 1,
-    "cost": "12",
-    "dur": "4초",
-    "proj": "omni",
-    "start": "i_ok",
-    "key": "it bounces up twice with joy beside the little booklet"
-  },
-  "e1b": {
-    "model": "Omni 1.2 Flash",
-    "n": 1,
-    "cost": "12",
-    "dur": "4초",
-    "proj": "omni",
-    "start": "i_ok",
-    "key": "it stretches up tall and proud, then nods toward the booklet"
   }
 }

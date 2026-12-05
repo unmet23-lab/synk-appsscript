@@ -15,7 +15,7 @@
   "seed": 2912,
   "lufs": -17
  },
- "made": "2026-12-05T19:46:16.466Z",
+ "made": "2026-12-05T21:20:56.067Z",
  "lines": [
   {
    "id": "P1",
@@ -73,21 +73,21 @@
   },
   {
    "id": "P2",
-   "text": "잘 되는 사진 고르는 법은, 댓글에 움직여라고 남기시면 보내 드려요.",
-   "dur": 3.346,
-   "syllablesPerSec": 8.07,
+   "text": "잘 되는 사진이랑 한 줄 다섯 개, PDF 한 장에 담았어요. 댓글에 움직여 남겨 주세요.",
+   "dur": 4.033,
+   "syllablesPerSec": 7.44,
    "src": "P2.wav",
-   "key": "fa537072c08fc0b6e434d68d5b68e5f3",
-   "words": 10
+   "key": "b3ca9241cce03b348a8ba9a231cebd8b",
+   "words": 15
   },
   {
    "id": "P2G",
-   "text": "잘 되는 사진 고르는 법은, 게시글에 적어 뒀어요.",
-   "dur": 2.348,
-   "syllablesPerSec": 8.09,
+   "text": "잘 되는 사진이랑 한 줄 다섯 개, PDF 한 장에 담았어요. 게시글 주소에서 받아 가세요.",
+   "dur": 4.264,
+   "syllablesPerSec": 7.27,
    "src": "P2G.wav",
-   "key": "6036cb5690f1642497a14b88ea9a4a86",
-   "words": 8
+   "key": "c28896992972f9fabe1663711405bec5",
+   "words": 15
   }
  ]
 }

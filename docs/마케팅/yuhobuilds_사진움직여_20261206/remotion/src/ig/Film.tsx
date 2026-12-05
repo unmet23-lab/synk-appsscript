@@ -31,7 +31,7 @@ const appear = (t: number, a: number, len = 0.22) => interpolate(t, [a, a + len]
 // ───────────────────────── 부품 ─────────────────────────
 
 /** 큰 머리 글 — GPT 이미지로 그린 손글씨(public/hand). h는 글자 높이, 폭이 maxW를 넘으면 줄인다. 들어올 때 한 번 튀어 오른다. */
-const Hand: React.FC<{ t: number; at: number; n: string; top: number; left?: number; h?: number; color?: 'ink' | 'white' | 'butter'; out?: number; center?: boolean; maxW?: number }> = ({ t, at, n, top, left = LEFT - 6, h = 104, color = 'ink', out, center = false, maxW = 846 }) => {
+const Hand: React.FC<{ t: number; at: number; n: string; top: number; left?: number; h?: number; color?: 'ink' | 'white' | 'butter'; out?: number; center?: boolean; maxW?: number; cx?: number }> = ({ t, at, n, top, left = LEFT - 6, h = 104, color = 'ink', out, center = false, maxW = 846, cx = 492 }) => {
   const [w0, h0] = HAND[n];
   const k = Math.min(h / h0, maxW / w0);
   const a = interpolate(t, [at, at + 0.12], [0, 1], clamp) * (out ? interpolate(t, [out - 0.06, out], [1, 0], clamp) : 1);
@@ -41,13 +41,13 @@ const Hand: React.FC<{ t: number; at: number; n: string; top: number; left?: num
   return (
     <Img
       src={staticFile(`hand/${n}_${color}.png`)}
-      style={{ position: 'absolute', left: center ? 492 - w / 2 : left, top: top + (h - h0 * k) / 2, width: w, height: h0 * k, opacity: a, transform: `scale(${pop})`, transformOrigin: center ? '50% 60%' : '0% 60%', filter: color === 'ink' ? undefined : 'drop-shadow(0 4px 14px rgba(10,10,10,0.55))' }}
+      style={{ position: 'absolute', left: center ? cx - w / 2 : left, top: top + (h - h0 * k) / 2, width: w, height: h0 * k, opacity: a, transform: `scale(${pop})`, transformOrigin: center ? '50% 60%' : '0% 60%', filter: color === 'ink' ? undefined : 'drop-shadow(0 4px 14px rgba(10,10,10,0.55))' }}
     />
   );
 };
 
 const TopShade: React.FC<{ solid: number; fade: number; o?: number }> = ({ solid, fade, o = 1 }) => (
-  <div style={{ position: 'absolute', inset: 0, opacity: o, background: `linear-gradient(180deg, rgba(10,10,10,0.9) 0, rgba(10,10,10,0.8) ${solid}px, rgba(10,10,10,0) ${fade}px)` }} />
+  <div style={{ position: 'absolute', inset: 0, opacity: o, background: `linear-gradient(180deg, rgba(10,10,10,0.8) 0, rgba(10,10,10,0.62) ${solid}px, rgba(10,10,10,0) ${fade}px)` }} />
 );
 
 /** 크림 바탕 위 글 자리를 덮는 띠(사진 · 영상이 위로 올라와도 글이 묻히지 않게). */
@@ -144,7 +144,7 @@ const HALF = 540;
 const SIDE = {
   // 얼굴 가운데(832×1472 그림의 px)와 다가간 배율 — 4초 판 끝은 카메라가 다가가 얼굴이 더 커서 덜 키운다
   first: { fx: 410, fy: 540, z: 1.85 },
-  four: { fx: 440, fy: 470, z: 1.22 },
+  four: { fx: 372, fy: 470, z: 1.22 }, // 얼굴이 나눔선에 걸려(첫 컷 검사 r1) 오른쪽으로 옮김
 };
 const HY = 120; // 두 쪽 모두 얼굴이 글 자리(위 그늘) 아래에 오게 내림
 const Half: React.FC<{ left: number; side: { fx: number; fy: number; z: number }; zoom: number; children: React.ReactNode }> = ({ left, side, zoom, children }) => {
@@ -182,7 +182,7 @@ export const Hook: React.FC<{ bare?: boolean }> = ({ bare = false }) => {
         <>
           <Hand t={t} at={-1} n="cat1" top={272} h={92} color="white" center maxW={820} out={T.gone} />
           <Hand t={t} at={-1} n="cat2" top={372} h={96} color="white" center maxW={760} out={T.gone} />
-          <Hand t={t} at={T.gone} n="gone" top={300} h={112} color="white" center maxW={900} />
+          <Hand t={t} at={T.gone + 0.07} n="gone" top={300} h={112} color="white" center maxW={900} />
         </>
       )}
       <Hand t={t} at={-1} n="lb_first" top={1310} left={170} h={92} color="white" />
@@ -205,16 +205,19 @@ const Huh: React.FC<{ vid?: string; from: number }> = ({ vid, from }) => {
 /** ② 한 문장 — 도구의 실제 첫 화면(PC 크롬). */
 const Tool: React.FC = () => {
   const t = useCurrentFrame() / FPS + T.tool;
-  const w = 760;
+  const w = 960;
   const k = w / REC.open.w;
   return (
     <AbsoluteFill style={{ backgroundColor: CREAM }}>
-      <Card w={w} h={REC.open.h * k} style={{ left: 492 - w / 2, top: 548 + (1 - appear(t, T.tool, 0.25)) * 40, opacity: appear(t, T.tool, 0.25), transform: `scale(${1 + 0.035 * interpolate(t, [T.tool, T.use], [0, 1], clamp)})`, transformOrigin: '380px 200px' }}>
+      <Card w={w} h={1000 * k} style={{ left: 540 - w / 2, top: 548 + (1 - appear(t, T.tool, 0.25)) * 40, opacity: appear(t, T.tool, 0.25), transform: `scale(${1 + 0.035 * interpolate(t, [T.tool, T.use], [0, 1], clamp)})`, transformOrigin: '380px 200px' }}>
         <OffthreadVideo src={staticFile(REC.open.src)} muted style={{ width: w, height: REC.open.h * k }} />
       </Card>
       <CreamTop h={520} />
       <Hand t={t} at={T.tool + 0.03} n="tool1" top={282} h={108} />
       <Hand t={t} at={T.free} n="tool2" top={398} h={118} />
+      {/* 찾아갈 이름(이해 시험 r1 GPT 「접속할 곳은 모름」) — 버터 밑판 */}
+      {appear(t, T.free + 0.35) > 0 && <div style={{ position: 'absolute', left: 195, top: 1290, width: 690, height: 120, borderRadius: 24, backgroundColor: BUTTER, opacity: appear(t, T.free + 0.35), boxShadow: '0 10px 30px rgba(40,30,10,0.3)' }} />}
+      <Hand t={t} at={T.free + 0.35} n="hf" top={1304} h={92} center maxW={640} cx={540} />
     </AbsoluteFill>
   );
 };
@@ -223,18 +226,18 @@ const Tool: React.FC = () => {
 const Use: React.FC = () => {
   const t = useCurrentFrame() / FPS + T.use;
   const a = T.use;
-  const uw = 560;
+  const uw = 700;
   const ku = uw / REC.up.w;
   const tw = 855;
   const kt = tw / REC.type.w;
   const ZT = 1.5;
-  const rw = 760;
+  const rw = 940;
   const kr = rw / REC.run.w;
-  const resW = 600;
+  const resW = 620;
   return (
     <AbsoluteFill style={{ backgroundColor: CREAM }}>
       <Part a={a} x={T.use} y={T.type} name="올리기">
-        <Card w={uw} h={REC.up.h * ku} style={{ left: 492 - uw / 2, top: 540 + (1 - appear(t, T.use, 0.2)) * 30, opacity: appear(t, T.use, 0.2) }}>
+        <Card w={uw} h={REC.up.h * ku} style={{ left: 540 - uw / 2, top: 540 + (1 - appear(t, T.use, 0.2)) * 30, opacity: appear(t, T.use, 0.2) }}>
           <OffthreadVideo src={staticFile(REC.up.src)} muted playbackRate={1.6} trimBefore={F(REC.up.show - 0.3)} style={{ width: uw, height: REC.up.h * ku }} />
         </Card>
       </Part>
@@ -250,13 +253,13 @@ const Use: React.FC = () => {
         </Card>
       </Part>
       <Part a={a} x={T.wait} y={T.result} name="처리 중">
-        <Card w={rw} h={REC.run.h * kr} style={{ left: 492 - rw / 2, top: 560 }}>
+        <Card w={rw} h={REC.run.h * kr} style={{ left: 540 - rw / 2, top: 560 }}>
           <OffthreadVideo src={staticFile(REC.run.src)} muted playbackRate={9} trimBefore={F(0.3)} style={{ width: rw, height: REC.run.h * kr }} />
         </Card>
       </Part>
       <Part a={a} x={T.result} y={T.bark} name="결과">
         <Card w={resW} h={(resW * V.h) / V.w} style={{ left: 492 - resW / 2, top: 548 + (1 - appear(t, T.result, 0.22)) * 30, opacity: appear(t, T.result, 0.22) }}>
-          <OffthreadVideo src={staticFile('vid/dog_a1.mp4')} volume={0.45} style={{ width: resW, height: (resW * V.h) / V.w }} />
+          <OffthreadVideo src={staticFile('vid/dog_a1.mp4')} volume={0.45} trimBefore={F(0.45)} style={{ width: resW, height: (resW * V.h) / V.w }} />
         </Card>
       </Part>
       <CreamTop h={516} />
@@ -266,15 +269,17 @@ const Use: React.FC = () => {
   );
 };
 
-/** ④ 기능 — 강아지가 화면 가득 짖는다(도구가 낸 2초 · 소리째). */
+/** ④ 기능 — 강아지가 짖는다(같은 사진 · 같은 한 줄로 받은 다른 판 b1, 짖는 소리 그대로 0.3 · 1.1 · 1.5초). 결과 카드의 a1과 같은 판 · 같은 구도가 되풀이되지 않게(첫 컷 검사 r1 #50) 머리 높이를 붙잡고 1.28배로 다가간다. */
 const Bark: React.FC = () => {
   const t = useCurrentFrame() / FPS + T.bark;
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       <Blur>
-        <ToolVid src="vid/dog_a1.mp4" muted />
+        <ToolVid src="vid/dog_b1.mp4" muted />
       </Blur>
-      <ToolVid src="vid/dog_a1.mp4" dy={DY} zoom={1 + 0.03 * interpolate(t, [T.bark, T.wow], [0, 1], clamp)} vol={(f: number) => interpolate(f, [F(0.45), F(0.6)], [0.95, 0.38], clamp)} />
+      <AbsoluteFill style={{ transform: `scale(${1.28 + 0.04 * interpolate(t, [T.bark, T.wow], [0, 1], clamp)})`, transformOrigin: '540px 430px' }}>
+        <ToolVid src="vid/dog_b1.mp4" dy={DY} vol={(f: number) => interpolate(f, [F(0.45), F(0.6)], [0.95, 0.5], clamp)} />
+      </AbsoluteFill>
       <TopShade solid={230} fade={420} />
       <Hand t={t} at={T.sound} n="sound" top={278} h={112} color="white" center maxW={760} />
     </AbsoluteFill>
@@ -291,35 +296,35 @@ const Wow: React.FC<{ vid?: string; from: number }> = ({ vid, from }) => {
   );
 };
 
-/** 설정 칸 Duration 줄(실제 화면) — 숫자 칸에 버터 테를 두르며 그 칸으로 다가간다(첫 렌더에서 카드 글이 작았다). */
-const DurCard: React.FC<{ t: number; at: number; d: { src: string; w: number; h: number; num: { x: number; y: number; w: number; h: number } }; mark: number }> = ({ t, at, d, mark }) => {
-  const w = 1010;
-  const k = w / d.w;
+/** 설정 칸 Duration 줄(실제 화면) — 숫자 칸 쪽(가로 cx~cx+cw)만 크게 잘라 보이고 숫자 칸에 버터 테(올리기 전 검사: 줌하면 왼쪽 글이 가장자리에 걸림). */
+const DurCard: React.FC<{ t: number; at: number; d: { src: string; w: number; h: number; num: { x: number; y: number; w: number; h: number }; cx: number; cw: number }; mark: number }> = ({ t, at, d, mark }) => {
+  const w = 900;
+  const k = w / d.cw;
   const a = appear(t, at, 0.22);
-  const z = 1 + 0.75 * interpolate(t, [mark - 0.05, mark + 0.4], [0, 1], { ...clamp, easing: IN_OUT });
-  const ox = (d.num.x + d.num.w / 2) * k;
-  const oy = (d.num.y + d.num.h / 2) * k;
   return (
-    <div style={{ position: 'absolute', left: 35, top: 690 + (1 - a) * 30, opacity: a, transform: `scale(${z})`, transformOrigin: `${ox}px ${oy}px` }}>
+    <div style={{ position: 'absolute', left: 90, top: 700 + (1 - a) * 30, opacity: a, transform: `scale(${1 + 0.03 * interpolate(t, [at, at + 2], [0, 1], clamp)})`, transformOrigin: '450px 280px' }}>
       <Card w={w} h={d.h * k} style={{ position: 'relative' }}>
-        <Img src={staticFile(d.src)} style={{ width: w, height: d.h * k }} />
-        <Box p={appear(t, mark, 0.2)} k={k} r={d.num} pad={6} />
+        <Img src={staticFile(d.src)} style={{ position: 'absolute', left: -d.cx * k, top: 0, width: d.w * k, height: d.h * k }} />
+        <Box p={appear(t, mark, 0.2)} k={k} r={{ ...d.num, x: d.num.x - d.cx }} pad={6} />
       </Card>
     </div>
   );
 };
 
-/** ⑤ 까닭 — 실제 설정 칸 Duration 4(녹화 a2) · 「범인은 길이」 → 「길이 4초」 · 아래에 얼룩이 사라진 4초 뒤 얼굴. */
+/** ⑤ 까닭 — 「얼룩이 사라진 범인은」 + 처음 · 4초 뒤 얼굴을 다시 → 「길이를」에 실제 설정 칸 Duration 4(녹화 a2)로 넘어가 숫자로 다가간다(이해 시험 r1 「설정 화면이 어느 고양이 얘기인지 안 이어짐」). */
 const Why: React.FC = () => {
   const t = useCurrentFrame() / FPS + T.why;
+  const out = interpolate(t, [T.len - 0.05, T.len + 0.2], [1, 0], clamp);
   return (
     <AbsoluteFill style={{ backgroundColor: CREAM }}>
-      <DurCard t={t} at={T.why + 0.1} d={REC.dur4} mark={T.four - 0.1} />
-      <div style={{ position: 'absolute', left: 262, top: 1040, opacity: appear(t, T.four + 0.15, 0.25), transform: `scale(${0.9 + 0.1 * appear(t, T.four + 0.15, 0.25)})`, transformOrigin: '230px 230px' }}>
-        <Face f={FACE.four} size={460} />
-      </div>
-      <Hand t={t} at={T.why + 0.05} n="culprit" top={290} h={120} />
-      <Hand t={t} at={T.four} n="len4" top={430} h={104} />
+      {out > 0 && (
+        <div style={{ position: 'absolute', inset: 0, opacity: out, transform: `translateY(${(1 - out) * -40}px)` }}>
+          <Pair t={t} at={T.why + 0.05} right={FACE.four} label="lb_4s" labelLeft={660} />
+        </div>
+      )}
+      {t >= T.len - 0.05 && <DurCard t={t} at={T.len} d={REC.dur4} mark={T.four - 0.1} />}
+      <Hand t={t} at={T.why + 0.03} n="culprit2" top={290} h={112} />
+      <Hand t={t} at={T.four} n="len4" top={420} h={104} />
     </AbsoluteFill>
   );
 };
@@ -339,13 +344,13 @@ const Fix: React.FC = () => {
           <Pair t={t} at={T.cmp2} right={FACE.two} label="lb_2s" labelLeft={668} />
         </div>
       )}
-      {t < T.same + 0.1 && <Hand t={t} at={T.fix + 0.03} n="short" top={290} h={110} out={T.same + 0.1} />}
-      <Hand t={t} at={T.same} n="same" top={296} h={124} />
+      {t < T.same + 0.05 && <Hand t={t} at={T.fix + 0.03} n="short" top={290} h={110} out={T.same + 0.03} />}
+      <Hand t={t} at={T.same + 0.07} n="same" top={296} h={124} />
     </AbsoluteFill>
   );
 };
 
-/** ⑦ 전후를 다시 크게 — 넣은 고양이 사진이 화면 가득, 선이 지나가며 같은 자리 · 같은 크기에서 살아나 하품한다(2초 판 k3 · 무늬 그대로). */
+/** ⑦ 전후를 다시 크게 — 넣은 고양이 사진이 화면 가득, 선이 지나가며 같은 자리 · 같은 크기에서 살아나 하품한다(2초 판 k3 · 무늬 그대로) · 「2초면 무늬 그대로」. */
 const Again: React.FC = () => {
   const t = useCurrentFrame() / FPS + T.again;
   const p = interpolate(t, [T.wipe, T.wipe + 0.5], [0, 1], { ...clamp, easing: IN_OUT });
@@ -357,38 +362,55 @@ const Again: React.FC = () => {
       </Blur>
       <AbsoluteFill style={{ clipPath: `inset(0 ${(1 - p) * 100}% 0 0)` }}>
         <Part a={T.again} x={T.wipe} y={T.cta} name="살아난 사진(2초 판)">
-          <ToolVid src="vid/cat_yawn.mp4" muted dy={CY} zoom={z} from={0.1} />
+          <AbsoluteFill style={{ transform: 'scale(1.7)', transformOrigin: '540px 860px' }}>
+            <ToolVid src="vid/cat_yawn.mp4" muted dy={CY} zoom={z} from={0.1} />
+          </AbsoluteFill>
         </Part>
       </AbsoluteFill>
       {p < 1 && (
-        <AbsoluteFill style={{ clipPath: `inset(0 0 0 ${p * 100}%)` }}>
+        <AbsoluteFill style={{ clipPath: `inset(0 0 0 ${p * 100}%)`, transform: 'scale(1.7)', transformOrigin: '540px 860px' }}>
           <ToolImg src="img/cat_still.png" dy={CY} zoom={z} />
         </AbsoluteFill>
       )}
       {p > 0.005 && p < 0.995 && <div style={{ position: 'absolute', left: p * 1080 - 4, top: 0, width: 8, height: 1920, backgroundColor: WHITE, boxShadow: '0 0 22px rgba(0,0,0,0.5)' }} />}
       <TopShade solid={230} fade={420} />
       <Hand t={t} at={T.again + 0.03} n="cat1" top={282} h={104} color="white" center maxW={820} out={T.wipe + 0.3} />
-      <Hand t={t} at={T.wipe + 0.3} n="yawn" top={278} h={112} color="white" center maxW={820} />
+      <Hand t={t} at={T.wipe + 0.3} n="two_same" top={278} h={112} color="white" center maxW={820} />
     </AbsoluteFill>
   );
 };
 
-/** ⑧ 자료 안내 — 책자 옆 몽글이(Omni e1) 위에 받는 것 두 줄 + 받는 길. */
-const Cta: React.FC<{ ending: Ending_; vid?: string; from: number }> = ({ ending, vid, from }) => {
+/** ⑧ 자료 안내 — 2초 판 고양이 둘(k4 하품 · k1 고개 돌렸다 옴, 둘 다 무늬 그대로)이 이어지는 위에 받는 것 두 줄, 아래 버터 밑판에 받는 길과 PDF.
+ *  이해 시험 r1(haiku · GPT 「흐지부지 — 고양이 이야기의 여운이 끊긴다」)로 몽글이 대신 결말 장면을 엔딩 직전까지 둔다. */
+const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
   const t = useCurrentFrame() / FPS + T.cta;
   const end = ctaEnd(ending);
   const word = ending === 'post' ? TG.word : T.word;
+  const pdf = ending === 'post' ? TG.pdf : T.pdf;
+  const z = 1 + 0.03 * interpolate(t, [T.cta, end], [0, 1], clamp);
+  const s1 = 22.5 - T.cta; // 원본 끝 자리(22.5초)에 판이 바뀐다 — k4 → k1 → k2(셋 다 기본 2초 · 무늬 그대로)
+  const s2 = 24.3 - T.cta;
   return (
-    <AbsoluteFill style={{ backgroundColor: CREAM }}>
-      <AbsoluteFill style={{ transform: 'translateY(300px)' }}>
-        <Shot vid={vid} still="img/i_ok.jpg" from={from} zoom={1 + 0.04 * interpolate(t, [T.cta, end], [0, 1], clamp)} ox={540} oy={1150} />
-      </AbsoluteFill>
-      <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, ${CREAM} 0, ${CREAM} 760px, rgba(243,238,228,0) 1000px)` }} />
-      <Hand t={t} at={T.cta + 0.05} n="pick" top={282} h={92} />
-      <Hand t={t} at={T.cta + 0.45} n="lines5" top={390} h={92} />
-      {/* 받는 길 밑에 버터 밑판 — 이 편에서 짚는 한 곳 */}
-      {appear(t, word) > 0 && <div style={{ position: 'absolute', left: LEFT - 24, top: 520, width: ending === 'post' ? 880 : 810, height: 158, borderRadius: 26, backgroundColor: BUTTER, opacity: appear(t, word) }} />}
-      <Hand t={t} at={word} n={ending === 'post' ? 'post' : 'dm'} top={540} h={118} color="ink" />
+    <AbsoluteFill style={{ backgroundColor: INK }}>
+      <Blur>
+        <ToolImg src="img/cat_still.png" />
+      </Blur>
+      <Sequence from={0} durationInFrames={F(s1)} name="2초 판 k4" layout="none">
+        <ToolVid src="vid/cat_yawn2.mp4" muted dy={CY} zoom={z} from={0.3} />
+      </Sequence>
+      <Sequence from={F(s1)} durationInFrames={F(s2) - F(s1)} name="2초 판 k1" layout="none">
+        <ToolVid src="vid/cat_2s.mp4" muted dy={CY} zoom={z} />
+      </Sequence>
+      <Sequence from={F(s2)} name="2초 판 k2" layout="none">
+        <ToolVid src="vid/cat_2s_b.mp4" muted dy={CY} zoom={z} />
+      </Sequence>
+      <TopShade solid={420} fade={640} />
+      <div style={{ position: 'absolute', left: 0, top: 1000, width: 1080, height: 920, background: 'linear-gradient(0deg, rgba(10,10,10,0.85) 0, rgba(10,10,10,0.62) 560px, rgba(10,10,10,0) 920px)' }} />
+      <Hand t={t} at={T.cta + 0.05} n="pick" top={282} h={92} color="white" />
+      <Hand t={t} at={T.cta + 0.45} n="lines5" top={390} h={92} color="white" />
+      {ending !== 'post' && <Hand t={t} at={pdf} n="pdf" top={1150} h={92} color="white" />}
+      {appear(t, word) > 0 && <div style={{ position: 'absolute', left: LEFT - 24, top: 1262, width: ending === 'post' ? 880 : 810, height: 150, borderRadius: 26, backgroundColor: BUTTER, opacity: appear(t, word) }} />}
+      <Hand t={t} at={word} n={ending === 'post' ? 'postpdf' : 'dm'} top={1278} h={112} color="ink" />
     </AbsoluteFill>
   );
 };
@@ -396,10 +418,9 @@ const Cta: React.FC<{ ending: Ending_; vid?: string; from: number }> = ({ ending
 // ───────────────────────── 본편 ─────────────────────────
 
 /** 고른 몽글이 판(영상칸/받음에서 띠로 보고 고른 것을 remotion/public/vid/<이름>.mp4로 넣었다)과 쓰기 시작하는 초. 받기 전에는 vid 없이 시작 그림. */
-export const PICK: { huh: { vid?: string; from: number }; wow: { vid?: string; from: number }; end: { vid?: string; from: number } } = {
+export const PICK: { huh: { vid?: string; from: number }; wow: { vid?: string; from: number } } = {
   huh: { from: 0.3 },
   wow: { from: 0.3 },
-  end: { from: 0.2 },
 };
 
 export const Film: React.FC<{ bgm?: boolean; voice?: boolean; ending?: Ending_ }> = ({ bgm = true, voice = true, ending = 'dm' }) => {
@@ -428,7 +449,7 @@ export const Film: React.FC<{ bgm?: boolean; voice?: boolean; ending?: Ending_ }
       </Sequence>
       {/* 엔딩 첫 장이 빈 검정이라 자료 칸을 그 위에 0.2초 더 두고, 글이 선 뒤에 넘긴다(Y100 이해 시험 r1) */}
       <Sequence from={F(T.cta)} durationInFrames={F(end) - F(T.cta) + 6} name="자료 안내">
-        <Cta ending={ending} {...PICK.end} />
+        <Cta ending={ending} />
       </Sequence>
 
       {bgm && <Audio src={staticFile(BGM.file)} volume={(f: number) => MASTER * BGM.vol * interpolate(f, [F(T.bark), F(T.bark + 0.1), F(T.bark + 0.9), F(T.bark + 1.2)], [1, 0.5, 0.5, 1], clamp) * interpolate(f, [F(end - 0.3), F(end + 0.6)], [1, 0.45], clamp) * interpolate(f, [F(len - BGM.fadeOut), F(len)], [1, 0], clamp)} />}

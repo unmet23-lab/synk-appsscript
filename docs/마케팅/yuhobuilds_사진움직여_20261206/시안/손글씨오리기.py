@@ -13,6 +13,7 @@ SHEETS = {
     'L3': ['long', 'short', 'steps', 'pick', 'lines5'],
     'L4': ['lb_2s', 'anon', 'dm', 'post', 'other'],
     'L5': ['cat1', 'cat2', 'sound', 'culprit', 'len4'],
+    'L6': ['hf', 'pdf', 'postpdf', 'culprit2', 'two_same'],
 }
 COLORS = {'ink': (10, 10, 10), 'white': (255, 255, 255), 'butter': (245, 196, 69)}
 OUT = os.path.join(EP, 'remotion', 'public', 'hand'); os.makedirs(OUT, exist_ok=True)

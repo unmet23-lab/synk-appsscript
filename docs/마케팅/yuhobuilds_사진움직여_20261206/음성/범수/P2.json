@@ -1,62 +1,87 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "P2",
- "text": "잘 되는 사진 고르는 법은, 댓글에 움직여라고 남기시면 보내 드려요.",
- "dur": 3.346,
+ "text": "잘 되는 사진이랑 한 줄 다섯 개, PDF 한 장에 담았어요. 댓글에 움직여 남겨 주세요.",
+ "dur": 4.033,
  "words": [
   {
    "text": "잘",
    "start": 0.02,
-   "end": 0.186
+   "end": 0.165
   },
   {
    "text": "되는",
-   "start": 0.237,
-   "end": 0.39
+   "start": 0.201,
+   "end": 0.346
   },
   {
-   "text": "사진",
-   "start": 0.428,
-   "end": 0.607
+   "text": "사진이랑",
+   "start": 0.382,
+   "end": 0.684
   },
   {
-   "text": "고르는",
-   "start": 0.658,
-   "end": 0.901
+   "text": "한",
+   "start": 0.732,
+   "end": 0.78
   },
   {
-   "text": "법은,",
-   "start": 0.939,
-   "end": 1.181
+   "text": "줄",
+   "start": 0.817,
+   "end": 0.889
+  },
+  {
+   "text": "다섯",
+   "start": 0.926,
+   "end": 1.118
+  },
+  {
+   "text": "개,",
+   "start": 1.167,
+   "end": 1.227
+  },
+  {
+   "text": "PDF",
+   "start": 1.505,
+   "end": 1.831
+  },
+  {
+   "text": "한",
+   "start": 1.867,
+   "end": 1.927
+  },
+  {
+   "text": "장에",
+   "start": 1.964,
+   "end": 2.084
+  },
+  {
+   "text": "담았어요.",
+   "start": 2.121,
+   "end": 2.531
   },
   {
    "text": "댓글에",
-   "start": 1.513,
-   "end": 1.78
+   "start": 2.893,
+   "end": 3.147
   },
   {
-   "text": "움직여라고",
-   "start": 1.844,
-   "end": 2.226
+   "text": "움직여",
+   "start": 3.195,
+   "end": 3.425
   },
   {
-   "text": "남기시면",
-   "start": 2.265,
-   "end": 2.712
+   "text": "남겨",
+   "start": 3.461,
+   "end": 3.629
   },
   {
-   "text": "보내",
-   "start": 2.75,
-   "end": 2.902
-  },
-  {
-   "text": "드려요.",
-   "start": 2.941,
-   "end": 3.346
+   "text": "주세요.",
+   "start": 3.665,
+   "end": 4.033
   }
  ],
  "source": {
-  "key": "fa537072c08fc0b6e434d68d5b68e5f3",
+  "key": "b3ca9241cce03b348a8ba9a231cebd8b",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -80,6 +105,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 171
+  "topPitchHz": 165
  }
 }
