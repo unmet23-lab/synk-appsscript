@@ -33,12 +33,14 @@ const MODULES=[
     staffFlags:['staff'],messageArgs:{link:2}},
   {file:'pulse-studio.mjs',
     scope:['customer','customerWrite','revision','studioOf','keys','capacity','commit','mutate','customerMutate','customerState','addRequestFile','removeRequestFile','addMessagePhoto','customerAction'],
-    actions:{customer:['approve','confirm_delivery','submit_kickoff_source','request_submit'],staff:['save_translation','request_strategy_review','save_concept','save_scene','reorder_scenes'],legacy:['save_strategy','confirm_strategy','save_preferences','save_reference','remove_reference','select_concept','review_scene','comment']},
+    actions:{customer:['approve','confirm_delivery','submit_delivery_review','submit_kickoff_source','request_submit'],staff:['save_translation','request_strategy_review','save_concept','save_scene','reorder_scenes'],legacy:['save_strategy','confirm_strategy','save_preferences','save_reference','remove_reference','select_concept','review_scene','comment']},
     staffFlags:['user'],indirect:{'approval.reason':'client-preview-approval.mjs'}},
   {file:'client-projects.mjs',
-    scope:['object','revision','messageCapacity','requestOwner','reissueRequestInvite','open','session','read','customerAction','confirmDelivery','submitKickoffSource'],
-    actions:{customer:['submit_kickoff_source','confirm_delivery','feedback','approve','support'],staff:[]},
+    scope:['object','revision','messageCapacity','requestOwner','reissueRequestInvite','open','session','read','customerAction','confirmDelivery','submitDeliveryReview','submitKickoffSource'],
+    actions:{customer:['submit_kickoff_source','confirm_delivery','submit_delivery_review','feedback','approve','support'],staff:[]},
     codeHelpers:{clean:{label:2,required:3,codes:4}}},
+  // 수령 확인 뒤 짧은 후기(12-05): 고객이 보내는 세 문항 · 공개 동의 검사. 직원 초안(staffDeliveryReview)은 오류를 내지 않는다.
+  {file:'client-delivery-review.mjs',scope:['str','normalizeDeliveryReviewInput']},
   {file:'pulse-live.mjs',scope:['customerRead','customerState','selection']},
   // 인플루언서 광고 의뢰(조각 ② · 11-23): 손님 동작 셋. 직원 동작(값 안내 · 결제 확인 · 게시 · 결과 · 닫기)은 직원 화면이라 세지 않는다.
   {file:'pulse-people-requests.mjs',scope:['text','find','moved','applyPeopleAction'],

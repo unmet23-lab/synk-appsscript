@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {staffDeliveryReview,customerDeliveryReview,customerEarlierDeliveryReviews} from './client-delivery-review.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const records=value=>Array.isArray(value)?value:[];
@@ -38,7 +39,8 @@ export function buildClientCloseout(row,{now=new Date().toISOString()}={}){
   ];
   const status=row.stage==='archived'?'archived':!deliveryKey?'no_delivery':closure?'closed':!receipt?'waiting_receipt':checks.some(check=>check.status!=='ready')?'follow_up':'ready';
   const summaryText=[`${row.title} · 마감 요약`,`승인 시안: ${approvedPreview?.label||'없음'}${approvedPreview?.approvedAt?' · 승인 '+when(approvedPreview.approvedAt):''}`,`납품 파일: ${finals.length?finals.map(version=>version.label).join(', '):'없음'}`,`납품 등록: ${when(deliveredAt)||'없음'}`,`고객이 받았다고 한 때: ${receipt?when(receipt.confirmedAt):'아직'}`,`문의와 수정: ${requests.filter(message=>message.resolved).length}개 처리 · ${pendingRequests}개 남음`,`다음 연락: ${nextContactDate||'없음'}`].join('\n');
-  return {deliveryKey,approvedPreviewId,deliveredAt,files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,remindAfterDays,dueDate,overdue:!!(deliveryKey&&row.stage==='delivered'&&!receipt&&dueDate&&day(now)>=dueDate),status,statusLabel:STATUS[status],pendingRequests,nextContactDate,canClose:status==='ready',checks,closure,lastClosure,summaryText,requestText:deliveryKey?`${row.title} 최종 파일과 사용 안내를 보내 드렸어요.\n파일: ${finals.map(version=>version.label).join(', ')}\n고객 화면에서 「파일과 안내 확인했어요」를 눌러 주세요. 궁금한 점은 후속 문의에 남겨 주세요.`:''};
+  // 고객 후기(review)는 함께 보이기만 하고 status · checks · canClose에는 끼지 않는다 — 후기가 없어도 마감할 수 있다.
+  return {deliveryKey,approvedPreviewId,deliveredAt,files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,review:staffDeliveryReview(row,deliveryKey),remindAfterDays,dueDate,overdue:!!(deliveryKey&&row.stage==='delivered'&&!receipt&&dueDate&&day(now)>=dueDate),status,statusLabel:STATUS[status],pendingRequests,nextContactDate,canClose:status==='ready',checks,closure,lastClosure,summaryText,requestText:deliveryKey?`${row.title} 최종 파일과 사용 안내를 보내 드렸어요.\n파일: ${finals.map(version=>version.label).join(', ')}\n고객 화면에서 「파일과 안내 확인했어요」를 눌러 주세요. 궁금한 점은 후속 문의에 남겨 주세요.`:''};
 }
 
 export function customerClientCloseout(row){
@@ -46,5 +48,5 @@ export function customerClientCloseout(row){
   const canConfirm=!!(deliveryKey&&row.stage==='delivered'&&!receipt),status=!deliveryKey?'no_delivery':receipt?'confirmed':'waiting_receipt';
   // 앞선 수령 확인(판 3c): 지금 묶음이 아닌 확인은 시각만 내린다(묶음 열쇠 · 기록 번호는 내리지 않음).
   const earlier=new Map();for(const entry of records(row.deliveryReceipts))if(entry?.deliveryKey&&entry.deliveryKey!==deliveryKey&&Number.isFinite(Date.parse(entry.confirmedAt)))earlier.set(entry.deliveryKey,entry.confirmedAt);
-  return {deliveryKey,approvedPreviewId,deliveredAt,files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,earlierReceipts:[...earlier.values()].sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(-10).map(confirmedAt=>({confirmedAt})),canConfirm,status,statusLabel:status==='confirmed'?'받았다고 함':status==='waiting_receipt'?'파일과 안내 확인':'납품 전'};
+  return {deliveryKey,approvedPreviewId,deliveredAt,files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,earlierReceipts:[...earlier.values()].sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(-10).map(confirmedAt=>({confirmedAt})),canConfirm,canReview:!!(deliveryKey&&row.stage==='delivered'&&receipt),review:customerDeliveryReview(row,deliveryKey),earlierReviews:customerEarlierDeliveryReviews(row,deliveryKey),status,statusLabel:status==='confirmed'?'받았다고 함':status==='waiting_receipt'?'파일과 안내 확인':'납품 전'};
 }

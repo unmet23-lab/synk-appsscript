@@ -463,7 +463,7 @@ export function pulseAutoReplyFacts(snapshot,messageId,{now=new Date().toISOStri
     프로젝트:{제목:hideNumbers(text(p.title)),고객:hideNumbers(text(p.customerName)),담당자:hideNumbers(text(p.ownerName)),...(request?{}:{단계:text(p.stageLabel),합의한전달일:text(p.dueDate),고객이지금확인할일:hideNumbers(text(p.nextStep))}),요약:hideNumbers(text(p.summary)).slice(0,1500),제작범위와수정조건:hideNumbers(text(p.terms)).slice(0,1500)},
     ...(request?{의뢰:request}:{}),
     시안:(p.versions||[]).map(v=>({이름:hideNumbers(text(v.label||v.title)),종류:v.kind==='final'?'최종본':v.kind==='preview'?'시안':text(v.kind),올린때:kstTime(v.createdAt||v.at),승인:v.approvedAt?kstTime(v.approvedAt):''})),
-    시안확인:strip(p.previewApproval),준비할자료:strip(p.kickoff),바뀐내용:strip(p.changes),장면요청:strip(p.sceneRequests),마무리:strip(p.closeout),
+    시안확인:strip(p.previewApproval),준비할자료:strip(p.kickoff),바뀐내용:strip(p.changes),장면요청:strip(p.sceneRequests),마무리:strip(p.closeout&&typeof p.closeout==='object'?Object.fromEntries(Object.entries(p.closeout).filter(([key])=>key!=='review'&&key!=='earlierReviews')):p.closeout),
     제작설계:strip(st.strategy),납품규격:strip(st.deliverables),수정의견정리:strip(st.feedbackRounds),고른콘셉트:strip(st.selectedConcept),
     최근대화:messages};
   let raw=JSON.stringify(facts);

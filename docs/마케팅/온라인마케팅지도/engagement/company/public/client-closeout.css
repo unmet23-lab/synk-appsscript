@@ -32,3 +32,7 @@
   .cclose-card input:not([type=checkbox]),.cclose-card textarea,.cclose-card select{font-size:16px}
   .cclose-card .cd-toolbar{align-items:stretch}
 }
+.cclose-review>div{margin:10px 0}
+.cclose-review>div strong{font-size:13px;color:#46464A}
+.cclose-review>div p{margin:4px 0 0}
+.cclose-review [data-review-consent=private]{color:#B42318}
