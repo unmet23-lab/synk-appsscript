@@ -227,7 +227,8 @@ const READS={
     const summary=readSummary(data.summary);
     return summary&&reports&&appeals&&audit?{generatedAt:time(data.generatedAt)?data.generatedAt:null,summary,reports,appeals,audit}:null;
   },
-  overdue_summary(data){const summary=readSummary(data.summary??data);return summary?{summary}:null;},
+  // 요약에도 집계 시각(generatedAt)이 있으면 넘긴다. 화면은 대기열 요약과 별도 요약 가운데 더 늦게 집계된 쪽을 쓴다(GA3, GA10).
+  overdue_summary(data){const summary=readSummary(data.summary??data);return summary?{summary,...(time(data.generatedAt)?{generatedAt:data.generatedAt}:{})}:null;},
 };
 const WRITES={
   restore:{state:[oneOf('visible'),true]},
@@ -244,8 +245,10 @@ const WRITES={
 // 결과마다 화면에 그대로 보일 한 문장(있을 때만).
 export const COMMUNITY_RESULT_MESSAGES=Object.freeze({
   alreadyPurged:'이미 파기된 글이에요. 처음 파기했을 때의 시각과 해시를 다시 보여 드려요.',
-  alreadyPurgedNoHash:'이미 파기된 글이에요. 예약 파기로 정리된 건이라 파기 시각과 해시가 남지 않았어요.',
-  appealKeptPurged:'이의 신청을 받아들였어요. 개인정보나 비밀값으로 파기된 원문은 되살리지 않아요.',
+  // 해시가 없어도 파기 시각(purgedAt)은 영수증에 남는다. 해시만 남지 않았다고 알린다(GA5).
+  alreadyPurgedNoHash:'이미 파기된 글이에요. 예약 파기로 정리된 건이라 본문 해시는 남지 않았어요.',
+  // 파기 사유(pii, secret, illegal)를 단정하지 않는다(GA6).
+  appealKeptPurged:'이의를 받아들였지만 이미 영구 파기된 글이라 본문은 복구되지 않았어요.',
 });
 function resultMessage(op,result){
   if(op==='takedown_pii'&&result.alreadyPurged===true)return result.bodySha256===null?COMMUNITY_RESULT_MESSAGES.alreadyPurgedNoHash:COMMUNITY_RESULT_MESSAGES.alreadyPurged;
