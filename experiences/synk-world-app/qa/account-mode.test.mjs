@@ -169,8 +169,9 @@ function gameFixture(options={}){
  let learning={enabled:false,revision:1},revision=0,loads=0;
  const state=emptyPlayState(),commands=[],learningRequests=[];
  const record=()=>({ok:true,account:{synk_user_id:A,status:'active'},learning,capabilities:{learningSync:true},sessions:[]});
- const f=fixture({accountFactory:()=>({
+ const f=fixture({now:options.now,accountFactory:()=>({
   load:async()=>{loads++;return options.load?options.load(loads,record):record();},
+  ...(options.trail?{trail:options.trail}:{}),
   setLearning:async enabled=>{learning={enabled,revision:learning.revision+1};return {ok:true};},
   play:{load:async()=>{if(options.playError)throw options.playError;return {ok:true,scope:'synk-play',accountId:A,revision,state:structuredClone(state),recordKeys:['synk.hangul-stage.v1']};},mutate:async body=>{
    commands.push(structuredClone(body));if(options.beforeMutation)await options.beforeMutation(body,state);
@@ -180,8 +181,32 @@ function gameFixture(options={}){
   }},learning:{get:async()=>{learningRequests.push('learning');throw Error('No learning consent');},post:async()=>{learningRequests.push('learning-write');throw Error('No learning consent');}},
   memory:{get:async()=>{learningRequests.push('memory');throw Error('No learning consent');},post:async()=>{learningRequests.push('memory-write');throw Error('No learning consent');}}
  })});
- return {...f,commands,learningRequests,state,setRevision(value){revision=value;}};
+ return {...f,commands,learningRequests,state,loads:()=>loads,setRevision(value){revision=value;}};
 }
+
+test('방금 읽은 계정(12-05) — fresh를 준 진도 통로 · 게임 · 새 기록 길은 1분 안에 읽은 계정을 다시 읽지 않고, 1분 뒤 · fresh 없음 · 다시 로그인 뒤에는 읽는다',async()=>{
+ let clock=Date.now();
+ const f=gameFixture({now:()=>clock,trail:{get:async()=>({summary:null,serverTime:0}),post:async()=>({accepted:[],clamped:[],summary:null,serverTime:0})}}),target={};
+ await f.client.restore();const base=f.loads();
+ const port=await f.account.prepareLifeProgress({storage:f.cache,target:{},fresh:true});assert.equal(typeof port.storage.getItem,'function');
+ const handle=await f.account.prepareGame({target,storage:f.cache,fresh:true});assert.equal(handle.status().accountId,A);
+ const line=await f.account.prepareAtlasTrail({fresh:true});assert.equal(line.account,A);assert.deepEqual(line.learning,{enabled:false,revision:1});
+ assert.equal(f.loads()-base,0,'복원 때 읽은 계정을 진도 통로 · 게임 · 새 기록 길이 같이 쓴다');
+ await f.account.prepareAtlasTrail();assert.equal(f.loads()-base,1,'fresh를 주지 않으면 전처럼 읽는다');
+ await f.account.prepareGame({target,storage:f.cache});assert.equal(f.loads()-base,2,'fresh 없는 게임 열기도 전처럼 읽는다');
+ clock+=59999;await f.account.prepareGame({target,storage:f.cache,fresh:true});
+ assert.equal(f.loads()-base,2,'1분이 되기 전에는 다시 읽지 않는다');
+ clock+=1;await f.account.prepareLifeProgress({storage:f.cache,target:{},fresh:true});
+ assert.equal(f.loads()-base,3,'1분이 지나면 다시 읽는다');
+ await f.account.prepareGame({target,storage:f.cache,fresh:true});await f.account.prepareAtlasTrail({fresh:true});
+ assert.equal(f.loads()-base,3,'방금 다시 읽은 값을 이어 쓴다 — 다시 세우기 한 번에 계정 읽기는 한 번');
+ await f.account.setLearning(true,1);const after=f.loads();
+ assert.deepEqual((await f.account.prepareAtlasTrail({fresh:true})).learning,{enabled:true,revision:2},'학습 기록을 바꾼 뒤에는 그 뒤에 읽은 값을 쓴다');assert.equal(f.loads(),after);
+ clock-=120000;await f.account.prepareGame({target,storage:f.cache,fresh:true});
+ assert.equal(f.loads(),after+1,'시계가 거꾸로 가면 방금 읽음으로 치지 않는다');
+ await f.client.logout();
+ await assert.rejects(f.account.prepareGame({target,storage:f.cache,fresh:true}),{code:'AUTH_REQUIRED'},'로그아웃 뒤에는 방금 읽음이 남지 않는다');
+});
 
 test('embedded games require verified ID and keep official progress/outbox and consent isolation',async()=>{
  const f=gameFixture(),target={};

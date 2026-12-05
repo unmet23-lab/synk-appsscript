@@ -234,8 +234,9 @@ test('셸 입구 겉(원문) — 리허설 나르개의 401은 그 나르개를 
  trail.onAuth();assert.equal(client.expired,1,'다른 계정이면 버린다');
  // 운영은 계정 길(prepareAtlasTrail), 손님은 나르개 없음
  const op=fakeEntry(),calls=[];
- const operated=lazyShell({operating:true,account:{prepareAtlasTrail:()=>calls.push('trail')},loadEntry:()=>Promise.resolve(op.module)})('acct-1');
- await operated.practiceCoach([]);op.seen.options.trail();assert.deepEqual(calls,['trail']);
+ const operated=lazyShell({operating:true,account:{prepareAtlasTrail:options=>calls.push(options)},loadEntry:()=>Promise.resolve(op.module)})('acct-1');
+ await operated.practiceCoach([]);op.seen.options.trail();op.seen.options.trail();
+ assert.deepEqual(calls,[{fresh:true},{fresh:false}],'첫 줄 읽기만 방금 읽은 계정 값을 쓰고, 그 뒤의 읽기는 계정을 다시 읽는다(12-05)');
  const guest=fakeEntry(),visitor=lazyShell({operating:false,loadEntry:()=>Promise.resolve(guest.module)})('guest');
  await visitor.practiceCoach([]);assert.equal(guest.seen.options.trail,null);
 });

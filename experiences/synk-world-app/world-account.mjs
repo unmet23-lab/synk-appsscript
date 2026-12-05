@@ -35,6 +35,8 @@ const trailAuthFailed=error=>trailAuthErrors.has(error?.code)||error?.status===4
 // 장면 2.7~3.6초) 함수 한도 안이면 받는다. Supabase 함수는 150초 안에 답하지 않으면 504로 끊으므로, 기기는 그 답을 받을 만큼 기다린다. 다른 요청의
 // 기다림(계정 클라이언트 기본 12초)은 그대로다.
 const TRAIL_CLEAR_WAIT_MS=160000;
+// 계정을 방금 읽은 것으로 보는 시간(verify의 fresh) — 마을 읽기(town/state)의 「1분에 한 번」과 같다.
+const VERIFY_FRESH_MS=60000;
 // 반 연결(classId)이 붙지 않는 타운 경로: 입장 조회·입장 확인·첫 장면 배치는 계정 하나의 일이다.
 const TOWN_ACCOUNT_ROUTES=new Set(['town/entry','town/check','town/placement']);
 const routes=new Map([['bootstrap','GET'],['play/start','POST'],['play/complete','POST'],['avatar/outfit','PUT'],['wardrobe/looks','PUT'],['town/entry','GET'],['town/state','GET'],['town/sharing','POST'],['town/command','POST'],['town/presence','POST'],['town/pulse','POST'],['town/boundary','POST'],['town/check','POST'],['town/placement','POST'],['enrollment/preview','POST'],['enrollment/claim','POST'],['homework','GET'],['homework/submit','POST'],['homework/key','POST'],['writing','POST'],['speaking','POST'],['me2','POST']]);
@@ -47,7 +49,7 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
  const config=readConfig(raw,getUrl()),key='synk.oauth.session.world';
  const binding=[config.supabaseUrl,config.accountApiUrl,config.clients.world.clientId,config.clients.world.redirectUri].join('|');
  const entry=createPlatformEntry({clientKey:'world',getUrl,replaceUrl});
- let session=null,rawSession=null,owner=null,currentSessionId=null,currentAccount=null,epoch=0,closed=false,refreshing=null,pendingExchange=null,townBinding=null,townStateRevision=-1,townVerifiedAt=-Infinity,verifiedClient=null,gameHost=null,gameLaunch=0,lifeHost=null,lifeLaunch=0,verification=0;
+ let session=null,rawSession=null,owner=null,currentSessionId=null,currentAccount=null,epoch=0,closed=false,refreshing=null,pendingExchange=null,townBinding=null,townStateRevision=-1,townVerifiedAt=-Infinity,verifiedAt=-Infinity,verifiedClient=null,gameHost=null,gameLaunch=0,lifeHost=null,lifeLaunch=0,verification=0;
  let nativeIdentity=null,nativeAccountId=null,nativeGeneration=-1,signedOutGeneration=-1,nativeEvents=0,nativeReady=null,unsubscribe=null,nativeClassroom=false,nativeHomework=false,nativeTownCheck=false,nativeTownPulse=false,nativeTrail=false,hangulHost=null,hangulLaunch=0;
  const controllers=new Set();
  const guard=expected=>{if(closed||expected!==epoch)throw changed();if(!native&&session&&storage.getItem(key)!==rawSession){clear();throw changed();}};
@@ -55,7 +57,7 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
  const clientFor=(expected,timeoutMs=null)=>native?createDesktopAccountClient({bridge,product:'world',guard:()=>guard(expected),trail:nativeTrail}):accountFactory({url:config.accountApiUrl,anonKey:config.supabasePublishableKey,product:'world',getAccessToken:()=>session?.access_token,refresh:()=>renew(expected),guard:()=>guard(expected),fetch:fetcher,...(timeoutMs?{timeoutMs}:{})});
  const gameBinding=data=>JSON.stringify([data?.account?.synk_user_id,data?.account?.status,data?.learning?.enabled,data?.learning?.revision,data?.capabilities?.learningSync]);
  function stopGames(){gameHost?.dispose();gameHost=null;}
- function clear(){epoch++;gameLaunch++;lifeLaunch++;hangulLaunch++;verification++;stopGames();lifeHost?.dispose();lifeHost=null;hangulHost?.dispose();hangulHost=null;session=null;owner=null;currentSessionId=null;currentAccount=null;verifiedClient=null;townBinding=null;townStateRevision=-1;townVerifiedAt=-Infinity;nativeIdentity=null;nativeAccountId=null;for(const c of controllers)c.abort();onInvalidate();}
+ function clear(){epoch++;gameLaunch++;lifeLaunch++;hangulLaunch++;verification++;stopGames();lifeHost?.dispose();lifeHost=null;hangulHost?.dispose();hangulHost=null;session=null;owner=null;currentSessionId=null;currentAccount=null;verifiedClient=null;townBinding=null;townStateRevision=-1;townVerifiedAt=-Infinity;verifiedAt=-Infinity;nativeIdentity=null;nativeAccountId=null;for(const c of controllers)c.abort();onInvalidate();}
  function nativeStatus(state){
   if(closed)return false;
   const generation=state?.sessionGeneration,id=state?.account?.synk_user_id;
@@ -104,8 +106,16 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
  // 도는 계정 줄 읽기(Atlas 입구)가 설정의 학습 기록 토글 · 게임 열기의 확인을 ACCOUNT_CHANGED로 떨어뜨려 서버는 바뀌었는데 화면이 되돌아가던
  // 것(끝 판 둘째 F3). 앞의 일이 뒤의 일을 덮지 않는 것은 그대로다 — 값은 뒤 확인이 적고, 늦은 게임 열기 등은 제 차례 수로 진다.
  let latestVerify=null;
- async function verify(expected){
-  guard(expected);if(!session)return false;const read=++verification;
+ // fresh: 이 로그인으로 1분(VERIFY_FRESH_MS) 안에 계정을 읽었으면 다시 읽지 않고 그 값(currentAccount · verifiedClient)을 쓴다(12-05). 계정 진도를 다시 세울
+ // 때마다 진도 통로 · 게임 호스트 · 새 기록 길이 저마다 계정을 읽어 세 번, 게임을 열 때 한 번 더 읽었고, 그 응답이 느린 회차(0.9~4.5초)에 게임
+ // 열기가 2초를 넘겼다(라이브에서 잼). 마을 읽기(town/state)의 「1분에 한 번」과 같은 잣대다. 그사이 다른 기기에서 동의나 판이 바뀌었으면 서버가
+ // 그 요청을 거절하고, 거절을 받은 쪽이 fresh 없이 다시 읽는다. 로그인이 바뀌면(clear) 방금 읽음도 거둔다. fresh를 주지 않는 부름(설정의 학습
+ // 기록 토글 · 다시 읽기 · 복원)은 전처럼 늘 읽는다.
+ async function verify(expected,{fresh=false}={}){
+  guard(expected);if(!session)return false;
+  // 토큰이 곧 끝나면(30초 안) 방금 읽음을 쓰지 않고 전처럼 읽는다 — 읽는 길이 토큰을 바꿔 온다(readVerified).
+  if(fresh===true&&verifiedClient&&currentAccount&&(native||session.expires_at>now()+30000)){const age=now()-verifiedAt;if(age>=0&&age<VERIFY_FRESH_MS)return true;}
+  const read=++verification;
   const running=readVerified(expected,read);latestVerify={read,epoch:expected,running};return running;
  }
  async function readVerified(expected,read){
@@ -117,7 +127,7 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
   if(data.ok!==true||typeof id!=='string'||!id||data.account.status!=='active')throw Object.assign(Error('이 SYNK ID는 지금 쓸 수 없어요. 다른 계정으로 로그인해 주세요.'),{code:'ACCOUNT_UNAVAILABLE'});
   if(!native)entry.assertAccount(id);if(owner&&id!==owner||native&&id!==nativeAccountId){clear();throw changed();}owner=id;
   if(currentAccount&&gameBinding(currentAccount)!==gameBinding(data))stopGames();
-  currentSessionId=data.sessions?.find(s=>s.current&&!s.revoked)?.id||null;currentAccount=data;verifiedClient=client;return true;
+  currentSessionId=data.sessions?.find(s=>s.current&&!s.revoked)?.id||null;currentAccount=data;verifiedClient=client;verifiedAt=now();return true;
  }
  async function restore(){
   if(native){
@@ -147,12 +157,13 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
   if(native){await prepareNative();guard(epoch);clear();const result=await bridge.authSignIn();if(result?.ok===false)throw Object.assign(Error(result.error?.message||'SYNK ID 로그인을 시작하지 못했어요.'),{code:result.error?.code||'AUTH_REQUIRED'});return;}
   clear();entry.resume();entry.stop();const expected=epoch;const url=await beginOAuth({config,product:'world',storage,now:now()});guard(expected);navigate(url);
  }
- async function prepareGame(options={}){
+ // fresh: 계정을 1분 안에 읽었으면 다시 읽지 않는다(verify). 게임 호스트에는 넘기지 않는다.
+ async function prepareGame({fresh=false,...options}={}){
   const expected=epoch,launch=++gameLaunch;guard(expected);
   if(!owner||!session)throw Object.assign(Error('SYNK ID로 로그인한 뒤 놀이를 이어가요.'),{code:'AUTH_REQUIRED',status:401});
   stopGames();
   try{
-   await verify(expected);guard(expected);if(launch!==gameLaunch)throw changed();
+   await verify(expected,{fresh});guard(expected);if(launch!==gameLaunch)throw changed();
    const id=owner,bound=gameBinding(currentAccount),client=verifiedClient,prefs=currentAccount.learning;
    if(!client?.play||!prefs||typeof prefs.enabled!=='boolean'||!Number.isSafeInteger(prefs.revision)||prefs.revision<1)throw Object.assign(Error('계정의 게임 저장이 아직 준비되지 않았어요. 잠시 뒤 놀이를 다시 열어 주세요.'),{code:'PLAY_NOT_READY'});
    const check=()=>{guard(expected);if(launch!==gameLaunch||owner!==id||gameBinding(currentAccount)!==bound)throw changed();};
@@ -180,11 +191,11 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
    return worldTopicAnswers(data.state,{now:now()});
   }catch{return null;}
  }
- async function prepareLifeProgress({storage:cache=globalThis.localStorage,onStatus=()=>{},target=globalThis}={}){
+ async function prepareLifeProgress({storage:cache=globalThis.localStorage,onStatus=()=>{},target=globalThis,fresh=false}={}){
   const expected=epoch,launch=++lifeLaunch;guard(expected);
   if(!owner||!session)throw Object.assign(Error('SYNK ID로 로그인한 뒤 생활 한국어를 이어가요.'),{code:'AUTH_REQUIRED',status:401});
   lifeHost?.dispose();lifeHost=null;
-  try{await verify(expected);guard(expected);if(launch!==lifeLaunch)throw changed();}
+  try{await verify(expected,{fresh});guard(expected);if(launch!==lifeLaunch)throw changed();}
   catch(error){if(expected===epoch&&authErrors.has(error.code)){clear();forgetSession();}throw error;}
   const id=owner,client=verifiedClient;
   if(typeof client?.play?.load!=='function'||typeof client?.play?.mutate!=='function')throw Object.assign(Error('계정의 생활 한국어 저장이 아직 준비되지 않았어요. 잠시 뒤 다시 열어 주세요.'),{code:'PLAY_NOT_READY'});
@@ -198,10 +209,12 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
  // 쓰기 문과 그 판의 나르개를 준다. 판 정하기는 world-atlas-next.mjs가 한다(부를 때마다 계정을 다시 읽는다 — 판이 오름 · 동의 꺼짐을 그때 안다).
  // 나르개는 계정 클라이언트의 trail(view=trail)을 그 판으로 부른다. 인증 오류는 지금 판 게임 호스트(prepareGame)처럼 세션을 닫는다(§18-5-2 401 줄).
  // PC 앱은 본체가 일곱 요청을 알릴 때 같은 줄이 선다(nativeTrail).
- async function prepareAtlasTrail(){
+ // fresh: 이 줄을 처음 읽는 입구만 준다(셸 lazyAtlasNext) — 계정 진도를 세우며 방금 읽은 계정 값으로 줄을 짓는다. 그 뒤의 읽기(거절 뒤 · 판 확인)는
+ // fresh 없이 계정을 다시 읽는다.
+ async function prepareAtlasTrail({fresh=false}={}){
   const expected=epoch;guard(expected);
   if(!owner||!session)throw Object.assign(Error('SYNK ID로 로그인한 뒤 학습 기록을 이어가요.'),{code:'AUTH_REQUIRED',status:401});
-  try{await verify(expected);guard(expected);}catch(error){if(expected===epoch&&authErrors.has(error.code)){clear();forgetSession();}throw error;}
+  try{await verify(expected,{fresh});guard(expected);}catch(error){if(expected===epoch&&authErrors.has(error.code)){clear();forgetSession();}throw error;}
   const id=owner,client=verifiedClient,prefs=currentAccount?.learning;
   if(typeof client?.trail?.get!=='function'||typeof client?.trail?.post!=='function'||!prefs||typeof prefs.enabled!=='boolean'||!Number.isSafeInteger(prefs.revision)||prefs.revision<1)
    throw Object.assign(Error('계정의 학습 기록 연결이 아직 준비되지 않았어요.'),{code:'TRAIL_NOT_READY'});

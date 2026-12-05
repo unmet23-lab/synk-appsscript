@@ -62,7 +62,8 @@ function lazyAtlasNext(owner){
  let made=null,loading=null,disposed=false,missed=false,entryFailed=false;const reopeners=new Set(),gameMisses=new Set(),early=[];
  // 리허설 나르개의 401은 그 나르개를 만든 로그인의 세대에서만 로그인으로 보낸다 — 로그아웃 뒤 같은 합성 계정으로 다시 들어온 새 로그인을 앞 로그인의
  // 늦은 401이 로그인 화면으로 돌리지 않게(합친 끝 판 넘친 #26 — 계정 번호만 견주면 같은 계정의 새 세션을 못 가렸다).
- const trailOf=m=>{if(owner==='guest')return null;if(operating)return()=>account.prepareAtlasTrail();const generation=client.generation;return m.rehearsalTrail({headers:()=>({...(client.accessToken?{Authorization:`Bearer ${client.accessToken}`}:{}),'X-Synk-Rehearsal-Tab':client.tabId}),owner:()=>client.snapshot?.accountId||'guest',onAuth:()=>{if(client.generation===generation&&(client.snapshot?.accountId||'guest')===owner)client.expire?.();}});};
+ // 운영의 첫 줄 읽기는 계정 진도를 세우며 방금 읽은 계정 값을 쓴다(fresh — 아래 account 줄). 그 뒤의 읽기는 전처럼 계정을 다시 읽는다 — 판이 오름 · 동의 꺼짐을 그때 안다.
+ const trailOf=m=>{if(owner==='guest')return null;if(operating){let first=true;return()=>{const fresh=first;first=false;return account.prepareAtlasTrail({fresh});};}const generation=client.generation;return m.rehearsalTrail({headers:()=>({...(client.accessToken?{Authorization:`Bearer ${client.accessToken}`}:{}),'X-Synk-Rehearsal-Tab':client.tabId}),owner:()=>client.snapshot?.accountId||'guest',onAuth:()=>{if(client.generation===generation&&(client.snapshot?.accountId||'guest')===owner)client.expire?.();}});};
  const load=()=>loading??=atlasEntryModule().then(m=>{made=m.createAtlasNext({owner,lang:currentLang,label:id=>{if(String(id).startsWith('sit-'))return situationName(id);const key=`position.skill.${id}`;return hasString(key)?t(key):null;},presentation:()=>life.education?.presentation?.()??null,trail:trailOf(m)});made.gameUnavailable?.(detail=>{for(const fn of [...gameMisses])try{fn(detail);}catch{}});made.reopened?.(detail=>{for(const fn of [...reopeners])try{fn(detail);}catch{}});if(disposed){made.dispose();return made;}for(const [kind,outcome] of early.splice(0))try{made.note(kind,outcome);}catch{}if(missed){missed=false;for(const fn of [...reopeners])try{fn({reason:'loaded'});}catch{}}return made;},error=>{loading=null;missed=true;if(!entryFailed&&!disposed){entryFailed=true;early.push(['load',{ok:false,code:'ENTRY_IMPORT'}]);}throw error;});
  return {async practiceCoach(pool){if(disposed)return null;const entry=await load();return disposed?null:entry.practiceCoach(pool);},createPracticeNextSession:(...args)=>made.createPracticeNextSession(...args),
   // 듣기 문항인가 — 연습 화면의 풀이 다시 확인 카드의 판정과 같은 술어를 쓴다(입구의 listeningOf — 아홉째 검수 준비 · 설계 주인 11-30).
@@ -125,6 +126,8 @@ let finishInitialRestore;const initialRestoreReady=new Promise(resolve=>{finishI
 // authBoundary: 화면이 아는 인증 경계 번호. 이 문서의 로그인·로그아웃 동작, native 계정 연결(onConnect), pagehide에서만 올린다.
 // WorldClient.generation은 쓰지 않는다 — native 채택(clear→onInvalidate)·401·비활성 계정 정리처럼 복원 자신도 세대를 올리기 때문이다.
 let shellOpen=false,shellMissed=false,shellHidden=false,authBoundary=0;
+// 계정을 1분 안에 읽었으면 다시 읽지 않는다(12-05 — world-account verify의 fresh:true). 계정 진도를 다시 세울 때 진도 통로 · 학습 호스트 · 새 기록
+// 길이 계정을 한 번만 읽고, 그 1분 안에 여는 게임은 계정을 다시 읽지 않는다. 계정 묶음이 옛 판이면(공개 직후 캐시) fresh를 모르고 전처럼 읽는다.
 const account=operating?createWorldAccount({config:connection.account,onInvalidate:()=>{sessionConfirmed=false;client?.invalidate();},onConnect:restoreConnectedHome}):null;
 client=new WorldClient({onChange:()=>{if(shellOpen)onClientChange();else shellMissed=true;},account});
 window.addEventListener('pagehide',()=>{if(shellOpen)return;shellHidden=true;authBoundary++;account?.stop();});
@@ -217,11 +220,11 @@ let homeLife=null;
 const lifeHomeSummary=(owner,status)=>homeLife?.owner===owner?{...homeLife,status}:{owner,completed:0,total:LESSONS.length,packs:PACKS,nextLesson:null,resume:false,dueCount:0,status};
 const life=createLifeSession({
  identity:()=>({owner:client.snapshot?.accountId||'guest',generation:client.generation}),
- openPort:({owner,guard,onStatus})=>operating?account.prepareLifeProgress({storage:localStorage,onStatus})
+ openPort:({owner,guard,onStatus})=>operating?account.prepareLifeProgress({storage:localStorage,onStatus,fresh:true})
   :createLifeProgressPort({accountId:owner,guard,storage:localStorage,onStatus,client:{load:()=>client.request('life-progress'),mutate:body=>client.request('life-progress',{method:'POST',body})}}),
  createProgress:lifeProgressFor,
  // 학습 호스트: 로컬 확인 계정은 이 기기 호스트를 세우고(세션이 버린다), 운영 계정은 계정(account)이 갖고 버리는 게임 호스트를 기다리기만 한다(실패해도 생활 진도는 연다).
- prepareHost:({owner,guard})=>owner==='guest'?null:operating?account.prepareGame({target:window}).then(()=>null,()=>null):createLocalWorldLearningHost({owner,guard,target:window,storage:localStorage}),
+ prepareHost:({owner,guard})=>owner==='guest'?null:operating?account.prepareGame({target:window,fresh:true}).then(()=>null,()=>null):createLocalWorldLearningHost({owner,guard,target:window,storage:localStorage}),
  readAnswers:({owner})=>operating&&owner!=='guest'?account.topicAnswers?.():null,
  mountView:mountLifeLearning,
  // 새 기록마다 2단(world-push)에 지금 주인을 알린다(같은 주인이면 아무것도 하지 않는다). 홈은 확인 중이다 — 같은 주인이면 앞 요약 그대로, 주인이
@@ -696,7 +699,7 @@ async function addMe2Row(){
 let hostPreparing=null;
 function prepareLearningHost(){
  if(!operating||!client.snapshot||window.SYNKLearningHost)return Promise.resolve();
- return hostPreparing||=Promise.resolve().then(()=>account.prepareGame({target:window})).finally(()=>{hostPreparing=null;});
+ return hostPreparing||=Promise.resolve().then(()=>account.prepareGame({target:window,fresh:true})).finally(()=>{hostPreparing=null;});
 }
 function openSpeaking(button){
  if(!speakingModule)return;
@@ -1168,7 +1171,7 @@ async function launchGame(id,{seoul:fromSeoul=false}={}){
   show(game.title,`<p class="panel-description" role="status">${t('account.gameLoading')}</p>`,'world-game-loading');loadingShown=true;
   const ticket=gameLaunch;
   launchTicket=ticket;
-  try{session=await account.prepareGame({target:window,onStatus:state=>{if(!session||activeGameSession!==session||screen!=='game')return;if(state.play.phase==='conflict')showGameConflict(id,session);else if(state.play.phase==='stopped')show(t('account.gameStopped'),`${notice('PLAY','check',t('account.gameStoppedNotice'),t('account.gameStoppedBody'))}<div class="world-actions"><button class="felt-button" data-world="profile">${t('account.checkMine')}</button><button class="quiet-button" data-world="home">${t('account.toTown')}</button></div>`,'world-game-error');}});}
+  try{session=await account.prepareGame({target:window,fresh:true,onStatus:state=>{if(!session||activeGameSession!==session||screen!=='game')return;if(state.play.phase==='conflict')showGameConflict(id,session);else if(state.play.phase==='stopped')show(t('account.gameStopped'),`${notice('PLAY','check',t('account.gameStoppedNotice'),t('account.gameStoppedBody'))}<div class="world-actions"><button class="felt-button" data-world="profile">${t('account.checkMine')}</button><button class="quiet-button" data-world="home">${t('account.toTown')}</button></div>`,'world-game-error');}});}
   catch(error){if(ticket!==gameLaunch||client.snapshot?.accountId!==accountId||!worldPanel.open||home.isMaru&&home.openPanel()!=='world-game-loading')return;show(t('account.gameCheck'),`${notice('PLAY','check',t('account.gameCheckNotice'),escape(errorText(error)))}<div class="world-actions"><button class="felt-button" data-world-game="${id}">${t('account.reconnect')}</button><button class="plain-button" data-world="profile">${t('account.checkMine')}</button></div>`,'world-game-error');return;}
   if(ticket!==gameLaunch||!worldPanel.open||home.isMaru&&home.openPanel()!=='world-game-loading'||client.snapshot?.accountId!==accountId){session.dispose();return;}
   if(session.status().play.phase==='conflict'){showGameConflict(id,session);return;}
