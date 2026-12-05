@@ -24,7 +24,19 @@ const oneOf=(...values)=>value=>values.includes(value);
 const reasonText=({min=2,max=COMMUNITY_REASON_MAX}={})=>value=>typeof value==='string'&&value.length<=max&&!CONTROL.test(value)&&value.trim()===value&&value.length>=min;
 const targetType=oneOf('post','comment');
 // 시각은 시간대(Z 또는 +09:00 꼴)가 붙은 ISO-8601만 받는다. 시간대가 없으면 읽는 곳마다 다른 시각이 되어 판 확인과 요약 비교가 어긋난다(r3 GA1, GA4).
-const time=value=>typeof value==='string'&&value.length<=40&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&Number.isFinite(Date.parse(value));
+// 달력에 없는 날(2026-02-30)과 틀린 시간대(+25:00)도 거절한다. 화면(public/admin-community.js communityIsoNanos)과 같은 기준이다(r4 GA5, GA6, GA7).
+const ISO_TIME=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/;
+function isoTimeValid(value){
+  if(typeof value!=='string'||value.length>40)return false;
+  const m=ISO_TIME.exec(value);if(!m)return false;
+  const year=Number(m[1]),month=Number(m[2]),day=Number(m[3]),hour=Number(m[4]),minute=Number(m[5]),second=Number(m[6]);
+  if(month<1||month>12||day<1||day>31||hour>23||minute>59||second>59)return false;
+  const check=new Date(Date.UTC(year,month-1,day,hour,minute,second));
+  if(check.getUTCFullYear()!==year||check.getUTCMonth()+1!==month||check.getUTCDate()!==day)return false;
+  if(m[8]!=='Z'&&(Number(m[10])>23||Number(m[11])>59))return false;
+  return Number.isFinite(Date.parse(value));
+}
+const time=isoTimeValid;
 // 판 확인 값(SYNK-talk expectedEditedAt): null이면 「고친 적 없음」, 글이면 화면에 열려 있던 대상의 고친 시각(ISO).
 // 즉시 파기, 되살리기, 남은 신고 닫기는 꼭 보내야 한다(GPT 검수 GA1, r3 GA2, GA5). 키가 빠지면 판 확인 없이 처리될 수 있어 400으로 거절한다.
 const editedAtValue=value=>value===null||time(value);

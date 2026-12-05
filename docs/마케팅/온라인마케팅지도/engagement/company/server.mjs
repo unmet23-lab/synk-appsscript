@@ -744,7 +744,7 @@ export function createCompanyApp(options={}) {
   // 읽을 길은 둘이다. ① 관리자 SYNK ID 세션(본인 토큰). 쉬는 세션도 중앙에 한 번 다시 묻고, 만료됐으면 저장된 갱신 토큰으로 한 번 갱신해 쓴다(communityOverdueSessions).
   // ② 그런 세션으로 읽지 못했을 때 COMMUNITY_OVERDUE_CHECK_TOKEN(선택).
   // 둘 다 없거나 SYNK ID 연결이 설정 전이면 조용히 건너뛴다. 읽기에 성공한 날은 다시 부르지 않고, 실패하면 다음 점검(10분 뒤)에 다시 해 본다.
-  const communityOverdueSchedule=options.communityOverdueSchedule??(options.schedule!==false);
+  const communityOverdueSchedule=options.schedule!==false;
   const communityOverdueToken=()=>{const value=options.communityOverdueCheckToken??process.env.COMMUNITY_OVERDUE_CHECK_TOKEN;return typeof value==='string'&&value.trim()?value.trim():null;};
   const COMMUNITY_OVERDUE_HOUR_KST=9,COMMUNITY_OVERDUE_INTERVAL_MS=10*60_000;
   let communityOverdueTick=null,communityOverdueCheckedDay=null,communityOverdueLastAttemptAt=-Infinity;

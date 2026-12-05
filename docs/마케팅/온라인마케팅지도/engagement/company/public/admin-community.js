@@ -108,15 +108,43 @@ function communityNoteForbidden(err) {
 /* 맨 위 72시간 경고 */
 // 대기열과 요약 가운데 더 최신 판의 요약을 쓴다(GA3, GA10, r3 GA1, GA4, GA6). 도착 순서는 보지 않는다.
 // 서버 집계 시각(generatedAt, 시간대가 붙은 ISO)이 꼭 있어야 받는다. 더 이르게 집계된 요약은 요청 순서와 상관없이 버리고,
-// 밀리초까지 같을 때만 나중에 보낸 요청(requestSeq)을 쓴다. 집계 시각이 없거나 꼴이 틀린 요약은 지금 요약을 덮지 않는다.
-const COMMUNITY_ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+// 나노초까지 같을 때만 나중에 보낸 요청(requestSeq)을 쓴다. 집계 시각이 없거나 꼴이 틀린 요약은 지금 요약을 덮지 않는다.
+// 시각은 Date.parse(밀리초) 대신 BigInt 나노초로 읽는다. .123100Z와 .123900Z를 같게 보지 않고, +09:00과 Z는 같은 UTC 순간으로 맞춘다(r4 GA5, GA6, GA7).
+// 달력에 없는 날(2026-02-30)과 틀린 시간대(+25:00)는 받지 않는다. 회사 서버(community-moderation.mjs time)와 같은 기준이다.
+const COMMUNITY_ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/;
+function communityIsoNanos(value) {
+  if (typeof value !== 'string' || value.length > 40) return null;
+  const m = COMMUNITY_ISO_TIME.exec(value);
+  if (!m) return null;
+  const year = Number(m[1]), month = Number(m[2]), day = Number(m[3]);
+  const hour = Number(m[4]), minute = Number(m[5]), second = Number(m[6]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return null;
+  const baseMs = Date.UTC(year, month - 1, day, hour, minute, second);
+  const check = new Date(baseMs);
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() + 1 !== month || check.getUTCDate() !== day) return null;
+  let offsetSec = 0;
+  if (m[8] !== 'Z') {
+    const oh = Number(m[10]), om = Number(m[11]);
+    if (oh > 23 || om > 59) return null;
+    offsetSec = (oh * 3600 + om * 60) * (m[9] === '+' ? 1 : -1);
+  }
+  const epochSec = Math.floor(baseMs / 1000) - offsetSec;
+  const nanos = BigInt((m[7] || '').padEnd(9, '0'));
+  return BigInt(epochSec) * 1_000_000_000n + nanos;
+}
+// 두 고친 시각(null 또는 ISO)이 같은 순간인지 본다. null은 null과만 같다.
+function communitySameInstant(a, b) {
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  const na = communityIsoNanos(a), nb = communityIsoNanos(b);
+  return na !== null && nb !== null && na === nb;
+}
 let communityRequestClock = 0;
 function communityNextRequest() { return ++communityRequestClock; }
 function communityNoteSummary(summary, { generatedAt = null, requestSeq = 0 } = {}) {
   if (!summary || typeof summary !== 'object') return false;
-  if (typeof generatedAt !== 'string' || generatedAt.length > 40 || !COMMUNITY_ISO_TIME.test(generatedAt)) return false;
-  const at = Date.parse(generatedAt);
-  if (!Number.isFinite(at)) return false;
+  const at = communityIsoNanos(generatedAt);
+  if (at === null) return false;
   const s = adminCommunity.summary;
   if (s.data) {
     if (at < s.generatedAt) return false;
@@ -754,7 +782,7 @@ function communityConsumeRestore() {
     const savedEditedAt = Object.hasOwn(saved, 'expectedEditedAt') ? saved.expectedEditedAt : undefined;
     adminCommunity.pending = { ...base, kind, op: saved.op, row, payload: communityTargetPayload(saved.op, row, savedEditedAt, saved.expectedState) };
     // 다시 로그인하는 사이 상태나 고친 시각이 바뀌었으면 보내지 않고 대기열부터 확인하게 잠근다.
-    if (communityNeedsState(saved.op) && (row.state !== saved.expectedState || (savedEditedAt !== undefined && Object.hasOwn(row, 'editedAt') && (row.editedAt ?? null) !== savedEditedAt))) {
+    if (communityNeedsState(saved.op) && (row.state !== saved.expectedState || (savedEditedAt !== undefined && Object.hasOwn(row, 'editedAt') && !communitySameInstant(row.editedAt ?? null, savedEditedAt)))) {
       const pending = adminCommunity.pending;
       pending.stale = true; pending.code = 'STATE_CHANGED'; pending.error = COMMUNITY_STALE_TEXT;
     }
