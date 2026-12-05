@@ -62,6 +62,9 @@ test('꺼 둔 역할 목록(paused.json)은 docs.json 역할 → 끈 날이고, 
     assert.ok(ROLES.includes(role), 'docs.json에 없는 역할 ' + role);
     assert.match(since, /^\d{4}-\d{2}-\d{2}$/, role);
   }
+  const capturePaused = read('tools/server-backup/argon-capture.py').match(/^PAUSED_ROLES=(\[[^\]\r\n]*\])\r?$/m);
+  assert.ok(capturePaused, 'argon-capture.py PAUSED_ROLES 줄');
+  assert.deepEqual(JSON.parse(capturePaused[1]), Object.keys(paused).sort(), 'argon-capture.py PAUSED_ROLES(꺼 두거나 다시 켜면 함께 고쳐 예비 노드에 넣는다)');
   const readme = read('tools/argon-schedules/README.md');
   for (const role of ROLES) {
     const row = readme.match(new RegExp('^\\| `' + role + '` \\|([^\\n]*)\\|$', 'm'));
