@@ -4,7 +4,7 @@ const {SECRET_RULES, hasCommunitySecret} = require('./solio-community-scanner.cj
 const {hasSecret} = require('./solio-member-file.cjs');
 
 // Public product/board IDs are useful evidence. Credential parameters have no place in a public read.
-const credentialParam = /[?&#](?:token|(?:access|id|refresh)[_-]?token|api[_-]?key|secret|client[_-]?secret|password|passwd|pwd|authorization|signature|sessionid|x-amz-(?:signature|credential))=[^&#\s]/i;
+const credentialParam = /[?&#](?:token|(?:access|id|refresh)[_-]?token|api[_-]?key|secret|client[_-]?secret|password|passwd|pwd|authorization|signature|sessionid|x-amz-(?:signature|credential))=[^&#\s"'<>]/i;
 const ambiguousParam = /[?&#](?:code|key|sig|sid|auth|session)=([^&#\s"<>]+)/gi;
 function privateText(text) {
   if (typeof text !== 'string') return false;
@@ -13,7 +13,8 @@ function privateText(text) {
   return hasSecret(decoded) || credentialParam.test(decoded) || /https?:\/\/[^/\s?#"<>]+@/i.test(decoded) ||
     /\b(?:set-cookie|cookie):\s*[^\s;=]+=[^\s;]/i.test(decoded) ||
     SECRET_RULES.some(([, , rule]) => decoded.search(rule) !== -1) ||
-    [...decoded.matchAll(ambiguousParam)].some(match => hasCommunitySecret(match[1]));
+    /\/(?:oauth2?|authorize|callback)(?:[/?#][^\s<>"']*)?[?&#]code=[^&#\s"'<>]/i.test(decoded) ||
+    [...decoded.matchAll(ambiguousParam)].some(([, value]) => /^[\da-f]{24,}$/i.test(value) || hasCommunitySecret(value));
 }
 
 function privateEvidence(value) {

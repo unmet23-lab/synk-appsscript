@@ -518,6 +518,11 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   for (const args of [{url:secretUrl}, {url:'https://shop.example/news', label:key}]) {
     await assert.rejects(f.act('page-add', args), {code:'SECRET_DETECTED'});
   }
+  for (const suffix of ['?sid=' + '0123456789abcdef'.repeat(2),
+    '?key=' + Buffer.from(Array.from({length:48}, (_, i) => i)).toString('base64url'),
+    '/oauth/callback?code=sample']) {
+    await assert.rejects(f.act('page-add', {url:'https://shop.example' + suffix}), {code:'SECRET_DETECTED'});
+  }
   assert.deepEqual((await f.snap()).list.rivals, []);
   await f.add();
   await assert.rejects(f.act('response-submit', {confirm:true, text:'Bearer ' + key}), {code:'SECRET_DETECTED'});
@@ -545,6 +550,25 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   const publicUrl = 'https://shop.example/board?code=shop_board1&key=sale&sid=store1';
   await f.act('page-add', {url:publicUrl});
   assert.equal((await f.snap()).list.rivals[1].pages[0].url, publicUrl);
+});
+
+test('상품 가격을 구조 자료로 확인하고 배송 문구에 인증 정보가 있으면 안전한 가격만 비교한다', async t => {
+  const f = await setup(t), url = 'https://shop.example/p';
+  await f.act('page-add', {url, kind:'product'});
+  const product = price => html(url, '<script type="application/ld+json">' +
+    JSON.stringify({'@type':'Product',offers:{price, priceCurrency:'KRW'}}) +
+    '</script><p>판매가 ' + price + '원</p><p>배송 안내 access_token=sampleCredential</p>');
+  let turns = 0;
+  const read = price => f.run(() => product(price), {}, {turn:() => { turns++; }});
+  await read(10000);
+  const latest = await read(9000);
+  const {read:result} = await f.snap();
+  assert.equal(turns, 0);
+  assert.equal(latest.counted, true);
+  assert.deepEqual(result.changes.map(c => [c.field,c.was,c.now]), [['price',10000,9000]]);
+  assert.equal(result.pages[0].reason, 'SECRET_DETECTED');
+  assert.equal(result.pages[0].fields.shipping, undefined);
+  assert.ok(!JSON.stringify(result).includes('sampleCredential'));
 });
 
 test('예전에 등록한 인증 주소는 읽지 않고도 공개 주소로 고칠 수 있다', async t => {
