@@ -27,7 +27,7 @@
     { s: 'glossy-toggle', t: 'Glossy Toggle', by: 'Zayden', u: 'https://x.com/ZaydenSaaSgtfs/status/2070070246577422705',
       took: '우유처럼 뿌연 젤리 표면과 위쪽에 고인 빛', where: '흰 젤리 단추와 알약, 그리고 바탕 설정의 「우윳빛 젤리」 결이에요.', show: () => WS.set({ mat: 'milk' }) },
     { s: 'glass-ai-button-study', t: 'Glass AI Button', by: 'James Labi', u: 'https://x.com/JameslabiQ/status/2098020522596708428',
-      took: '어두운 단추 아래에서 올라오는 빛과 유리 하이라이트', where: '카드마다 하나뿐인 먹 젤리 단추예요. 밤 바탕에서는 노란 젤리로 바뀌어요.', show: () => WS.go('home') },
+      took: '어두운 단추 아래에서 올라오는 빛과 유리 하이라이트', where: '카드마다 하나뿐인 먹 젤리 단추예요. 검정 바탕에서는 노란 젤리로 바뀌어요.', show: () => WS.go('home') },
     { s: 'morphing-tooltip-components', t: 'Morphing Tooltips', by: 'Kevin', u: 'https://x.com/keviduk/status/2127773371941478877',
       took: '누른 자리에서 창이 피어나는 모양 바꾸기', where: '내 사원증, 찾기, 관리 창이에요. 일을 끝냈다는 알림 섬도 가운데에서 피었다가 접혀요.', show: () => WS.pop('me') },
     { s: 'carousel-to-top-nav-transition', t: 'Carousel to Top Nav Transition', by: 'Raksha T', u: 'https://x.com/rakshaa_t/status/2124462420618076223',
@@ -41,9 +41,9 @@
     { s: 'team-profile-card-component', t: 'Team Profile Cards', by: 'Hayriye', u: 'https://x.com/hayriyeakguller/status/2109612639231856876',
       took: '색 바탕 앞에 선 인물과 한눈에 정리된 사람 카드', where: '사람 화면의 사원증이에요. 회사 색 창 앞에 동료가 서고 이름은 앞쪽 유리판에 놓여요. 누르면 젤리처럼 눌렸다가 창이 열려요.', show: () => WS.go('people') },
     { s: 'family-inspired-trash-interaction', t: 'Family-Inspired Trash Interaction', by: 'Emil Kowalski', u: 'https://x.com/emilkowalski/status/2066569521603740127',
-      took: '입체 오브제가 누른 일에 반응해 제 일을 한 번 하는 장면', where: '방 선반의 젤리 오브제예요. 누르면 그 방 카드만 앞에 모이고 오브제가 한 번 제 일을 해요.', show: () => WS.room('lab') },
+      took: '누른 것이 바로 반응해 짧게 한 번 움직이는 장면', where: '아래쪽 방 캡슐 바예요. 방 이름을 누르면 그 방 카드만 앞에 모이고, 고른 캡슐이 한 번 말랑하게 눌렸다가 돌아와요.', show: () => WS.room('lab') },
     { s: 'stock-gift-capsule', t: 'Stock Gift Capsule', by: 'Sasha', u: 'https://x.com/builtbysasha/status/2126045409982177657',
-      took: '광택이 돌고 말랑해 보이는 입체 재질', where: '블렌더로 구운 여섯 방 오브제의 재질이에요.', show: () => WS.room('pulse') },
+      took: '광택이 돌고 말랑해 보이는 재질', where: '방 캡슐 바와 유리 단추의 질감이에요. 위쪽에 빛이 고이고 아래가 은은하게 비치는 맑은 유리로 옮겼어요.', show: () => WS.room('pulse') },
   ];
   // 지금 라이브 화면 캡처(시험용 계정으로 찍은 우리 앱). 휴대폰은 로비와 사무실만 있다
   const WAS = {
@@ -64,7 +64,7 @@
       <button class="dbtn" type="button" data-was aria-pressed="false">${I.was}<span>지금 화면과 비교</span></button>
       <button class="dbtn" type="button" data-refs aria-pressed="false">${I.ref}참고한 시안<b>${REFS.length}</b></button>
       <span class="gap"></span>
-      <span class="lbl">바탕</span><span class="dseg" role="group" aria-label="바탕"><button class="dbtn" type="button" data-bg="yellow">노랑</button><button class="dbtn" type="button" data-bg="paper">종이</button><button class="dbtn" type="button" data-bg="night">밤</button></span>
+      <span class="lbl">바탕</span><span class="dseg" role="group" aria-label="바탕"><button class="dbtn" type="button" data-bg="paper">종이</button><button class="dbtn" type="button" data-bg="night">검정</button></span>
       <span class="lbl">질감</span><span class="dseg" role="group" aria-label="질감"><button class="dbtn" type="button" data-mat="clear">맑은 유리</button><button class="dbtn" type="button" data-mat="milk">우윳빛 젤리</button></span>
       <span class="rule" aria-hidden="true"></span>
       <button class="dbtn" type="button" data-motion aria-pressed="false">움직임 줄이기</button>

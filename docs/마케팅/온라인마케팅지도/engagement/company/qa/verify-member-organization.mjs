@@ -101,7 +101,7 @@ try {
   check('active people are counted once despite multiple brands', await page.locator('.org-heading p strong').textContent() === '6명');
   check('brand count includes shared responsibilities', (await page.locator('[data-org-action="brand"][data-brand="LAB"] .org-seg-n').textContent()) === '2');
   check('inactive people are excluded by default', await page.locator('.org-results .org-tag').count() === 6);
-  check('employee names cannot inject markup', await page.locator('.org-results img:not([data-org-charm])').count() === 0 && await page.locator(`.org-results .org-tag[data-id="${escaped.id}"] img`).count() === 0 && (await page.locator(`.org-results .org-tag[data-id="${escaped.id}"] .org-tag-person`).textContent()).includes('<img'));
+  check('employee names cannot inject markup', await page.locator('.org-results img').count() === 0 && await page.locator(`.org-results .org-tag[data-id="${escaped.id}"] img`).count() === 0 && (await page.locator(`.org-results .org-tag[data-id="${escaped.id}"] .org-tag-person`).textContent()).includes('<img'));
   check('company cards expose a named accessibility group',await page.getByRole('group',{name:'소속 회사로 직원 찾기',exact:true}).count()===1);
   assert.equal(await page.evaluate(()=>organizationNormalizeText('첫째\r\n둘째\r셋째')),'첫째\n둘째\n셋째');
   check('line endings normalize without literal backslash corruption');

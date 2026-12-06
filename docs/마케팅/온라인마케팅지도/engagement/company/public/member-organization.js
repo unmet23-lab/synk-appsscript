@@ -8,7 +8,7 @@
 // 이 파일은 app.js보다 먼저 읽히고 시험 VM에서도 돌므로, 창 크기 · 움직임 · 관찰자 같은 브라우저 기능은 있는지 먼저 확인하고 쓴다.
 
 const organizationBrands = ['LAB', 'SHIFT', 'PULSE', 'PATH'];
-// 회사마다 하는 일 낱말(사무실 방 이름과 같다)과 회사 오브제 그림 이름(/ws-jelly/<room>-ic.webp)
+// 회사마다 하는 일 낱말(사무실 방 이름과 같다)과 사무실 방 이름(방 색 점 · 유리 코드 배지의 회사)
 const organizationBrandInfo = {
   LAB: { word: '한국어', name: 'LAB 한국어', room: 'lab' },
   SHIFT: { word: 'AI 강의', name: 'SHIFT AI 강의', room: 'shift' },
@@ -20,8 +20,6 @@ const organizationSprings = {
   soft: { ms: 540, fallback: 'cubic-bezier(.2,.8,.2,1)', ease: 'linear(0,0.034,0.087,0.177,0.253,0.332,0.41,0.509,0.578,0.642,0.699,0.75,0.809,0.846,0.878,0.905,0.934,0.952,0.966,0.978,0.989,0.996,1.001,1.004,1.006,1.008,1.009,1.009,1.009,1.009,1.008,1.007,1.007,1.006,1.005,1.004,1.004,1.003,1.002,1.002,1)' },
   jelly: { ms: 750, fallback: 'cubic-bezier(.3,1.35,.4,1)', ease: 'linear(0,0.096,0.225,0.422,0.587,0.779,0.911,1.017,1.113,1.168,1.186,1.184,1.167,1.135,1.104,1.066,1.038,1.008,0.99,0.975,0.968,0.965,0.966,0.969,0.975,0.983,0.988,0.995,0.999,1.003,1.005,1.006,1.007,1.006,1.005,1.004,1.003,1.002,1.001,1,1)' }
 };
-// 그림을 못 읽은 회사는 이 화면을 연 동안 다시 부르지 않는다
-const organizationCharmMissing = new Set();
 const organizationPills = new WeakMap();
 let organizationWriteVersion = 0;
 let organizationDetailEpoch = 0;
@@ -97,16 +95,17 @@ function organizationEase(kind) {
 function organizationInitial(member) { return Array.from(String(member.name ?? '').trim() || '?')[0]; }
 // 맡은 일 글을 줄, 쉼표, 가운뎃점으로 나눠 사원증에는 짧은 칸 몇 개로 보인다(저장하는 글은 그대로다)
 function organizationDuties(text) { return organizationNormalizeText(text).split(/[\n,;/·]+/).map(part => part.trim()).filter(Boolean); }
+// 회사 표식(12-06 안 C): 사원증 오른쪽 위는 반투명 유리 코드 배지(LAB · SHIFT …), 회사 고르는 줄과 업무 정보 창은 7px 방 색 점이다. 3D 그림은 그리지 않는다
 function organizationCharm(brand, css) {
-  const room = organizationBrandInfo[brand]?.room;
-  if (!room || organizationCharmMissing.has(room)) return '';
-  return `<img class="org-charm ${css}" src="/ws-jelly/${room}-ic.webp" data-org-charm="${room}" alt="" width="40" height="40" decoding="async" draggable="false">`;
+  if (!organizationBrandInfo[brand]) return '';
+  if (css === 'org-tag-charm') return `<span class="org-tag-charm" data-brand="${brand}" aria-hidden="true">${escape(brand)}</span>`;
+  return `<i class="org-dot ${css}" data-brand="${brand}" aria-hidden="true"></i>`;
 }
 function organizationBadges(member) {
   const brands = organizationDetails(member).brands;
   return brands.length ? brands.map(brand => `<span class="org-badge" data-brand="${brand}">${organizationCharm(brand, 'org-badge-ic')}<span>${escape(organizationBrandInfo[brand].name)}</span></span>`).join('') : '<span class="org-unset">소속 없음</span>';
 }
-// 사원증 한 장: 회사 색 창(첫 글자), 회사 오브제, 이름판(이름 · 역할 · 맡은 일 · 회사와 권한). 사원증 전체를 덮는 단추 하나가 업무 정보를 연다
+// 사원증 한 장: 회사 색 창(첫 글자), 회사 코드 배지, 이름판(이름 · 역할 · 맡은 일 · 회사와 권한). 사원증 전체를 덮는 단추 하나가 업무 정보를 연다
 function organizationTag(member) {
   const details = organizationDetails(member), lead = details.brands[0] || '', admin = isAdmin();
   const team = member.teamId ? organizationTeam(member) : '', duties = organizationDuties(details.responsibilities), shown = duties.slice(0, 3);
@@ -572,13 +571,6 @@ document.addEventListener('pointermove', event => {
   if (!onBackdrop && !organizationNearTag) return;
   organizationNear(onBackdrop ? organizationTagAt(event.clientX, event.clientY) : null);
 }, { passive: true });
-// 회사 오브제 그림을 못 읽으면 그 그림만 걷고 다음부터는 부르지 않는다(인라인 onerror는 CSP가 막는다)
-document.addEventListener('error', event => {
-  const room = event.target?.dataset?.orgCharm;
-  if (!room) return;
-  organizationCharmMissing.add(room);
-  for (const image of document.querySelectorAll(`img[data-org-charm="${room}"]`)) image.remove();
-}, true);
 const organizationOverlayNode = typeof document.getElementById === 'function' ? document.getElementById('overlay') : null;
 if (organizationOverlayNode && typeof MutationObserver === 'function') {
   new MutationObserver(() => {

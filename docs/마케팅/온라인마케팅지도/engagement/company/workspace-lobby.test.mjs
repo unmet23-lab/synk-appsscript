@@ -13,7 +13,7 @@ const over = (alpha, fg, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha)
 const hex = name => { const m = new RegExp('--' + name + ':#([0-9A-F]{6})', 'i').exec(css); return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)); };
 const rgba = name => { const m = new RegExp('--' + name + ':rgba\\((\\d+),(\\d+),(\\d+),([.\\d]+)\\)').exec(css); return { rgb: m.slice(1, 4).map(Number), a: Number(m[4]) }; };
 
-test('text on the yellow and on the glass panels keeps 4.5:1, and the ink buttons read in yellow', () => {
+test('text on the yellow entry and on the glass panels keeps 4.5:1, and the ink buttons read in yellow', () => {
   const y = hex('lobby-y'), ink = hex('lobby-ink');
   assert.ok(ratio(ink, y) >= 7, 'ink on yellow');
   assert.ok(ratio(y, ink) >= 7, 'yellow label on the ink button');
@@ -97,13 +97,15 @@ test('the office keeps its live hooks: clock, greeting, rooms, first item, the r
   assert.match(src, /timer\?\.unref\?\.\(\);window\.__wsClockTimer=timer;/);
 });
 
-// 바탕 색 고르기(11-27 유호님 「계속 노란색을 보고있으면 눈이 아프니까」): 노랑 · 종이 · 밤
-const SCOPES = ['.synk-workspace', '.auth-layout', '#app.boot-shell', '.teaching-only-shell'];
+// 바탕 색(12-06 유호님 확정): 입구(로그인 · 부트)는 늘 노랑, 워크스페이스 안은 종이(기본) · 검정 둘
+const ENTRY = ['.synk-workspace', '.auth-layout', '#app.boot-shell', '.teaching-only-shell'];
+const INSIDE = ['.synk-workspace', '.teaching-only-shell'];
 const block = sel => { const i = css.indexOf(sel + '{'); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 1, css.indexOf('}', i)); };
-const themeBlock = name => block(SCOPES.map(s => `html[data-lobby-theme="${name}"] ${s}`).join(','));
+const themeBlock = name => block(INSIDE.map(s => `html[data-lobby-theme="${name}"] ${s}`).join(','));
 const themeTokens = name => {
   const out = {};
-  for (const src of [block(SCOPES.join(',')), name === 'yellow' ? '' : themeBlock(name)]) for (const m of src.matchAll(/--([a-z0-9-]+):([^;]+);?/g)) out[m[1]] = m[2].trim();
+  const layers = name === 'entry' ? [block(ENTRY.join(','))] : [block(ENTRY.join(',')), block(INSIDE.join(',')), themeBlock(name)];
+  for (const src of layers) for (const m of src.matchAll(/--([a-z0-9-]+):([^;]+);?/g)) out[m[1]] = m[2].trim();
   return out;
 };
 const color = (value, bg) => {
@@ -115,8 +117,10 @@ const color = (value, bg) => {
 };
 
 test('each background keeps the text on it readable: words 7:1, quiet words and counts 4.5:1, the current pill 7:1', () => {
-  for (const name of ['yellow', 'paper', 'night']) {
+  const pages = { entry: '#FED027', paper: '#F3F1EB', night: '#0E0F12' };
+  for (const name of ['entry', 'paper', 'night']) {
     const t = themeTokens(name), bg = color(t['lobby-bg']);
+    assert.equal(t['lobby-bg'].toUpperCase(), pages[name], name + ' background');
     const check = (label, fg, on, min) => { const r = ratio(fg, on); assert.ok(r >= min, `${name} ${label} ${r.toFixed(2)}`); };
     check('fg', color(t['lobby-fg']), bg, 7);
     check('mute', color(t['lobby-mute'], bg), bg, 4.5);
@@ -132,14 +136,29 @@ test('each background keeps the text on it readable: words 7:1, quiet words and 
     for (const name2 of ['lobby-label2', 'lobby-label3']) check(name2 + ' on glass', color(t[name2], glass), glass, 4.5);
     // 지금 자리 알약은 바탕에서 떨어져 보인다(3:1)
     check('pill against page', color(t['lobby-solid']), bg, 3);
-    // html 바탕(쪽 끝 · 스크롤 너머)과 틀 바탕이 같다
-    const page = name === 'yellow'
-      ? /html:has\(\.synk-workspace\)[^{]*\{--lobby-page:(#[0-9A-F]{6});/i.exec(css)[1]
-      : new RegExp(`html\\[data-lobby-theme="${name}"\\]\\{--lobby-page:(#[0-9A-F]{6})\\}`, 'i').exec(css)[1];
-    assert.equal(page.toUpperCase(), t['lobby-bg'].toUpperCase(), name + ' page');
   }
+  // 입구는 고른 바탕과 상관없이 노랑이다: 종이 · 검정 덮어쓰기는 워크스페이스 안(.synk-workspace · .teaching-only-shell)에만 걸린다
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of plain.matchAll(/([^{}]*html\[data-lobby-theme="(?:paper|night)"\][^{}]*)\{([^{}]*)\}/g)) {
+    assert.doesNotMatch(m[1], /\.auth-layout|boot-shell/, 'entry stays yellow: ' + m[1].trim());
+  }
+  assert.match(block(ENTRY.join(',')), /--lobby-bg:#FED027;--lobby-fg:#141414;/);
+  assert.match(block(ENTRY.join(',')), /--lobby-solid:#141414;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:90,64,0;/);
+  assert.match(block(INSIDE.join(',')), /--lobby-bg:#F3F1EB;/);
+  assert.ok(css.includes('.auth-layout{position:relative;overflow:hidden;background:var(--lobby-bg);'), 'the sign-in lobby paints its own yellow');
+  assert.ok(css.includes('#app.boot-shell{background:var(--lobby-bg)}'), 'the loading screen paints its own yellow');
+  // 쪽 바탕(쪽 끝 · 스크롤 너머)과 틀 바탕이 같다
+  for (const rule of [
+    'html:has(.auth-layout),html:has(.boot-shell){--lobby-page:#FED027;background:var(--lobby-page)}',
+    'html:has(.synk-workspace),html:has(.teaching-only-shell){--lobby-page:#F3F1EB;background:var(--lobby-page)}',
+    'html[data-lobby-theme="paper"]:has(.synk-workspace),html[data-lobby-theme="paper"]:has(.teaching-only-shell){--lobby-page:#F3F1EB}',
+    'html[data-lobby-theme="night"]:has(.synk-workspace),html[data-lobby-theme="night"]:has(.teaching-only-shell){--lobby-page:#0E0F12}',
+    'body:has(.synk-workspace),body:has(.teaching-only-shell){background:var(--lobby-page,#F3F1EB)}',
+    'body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}',
+  ]) assert.ok(css.includes(rule), rule);
   // 유리 · 종이 판 안 값은 바탕마다 바꾸지 않는다(판 안 모듈은 밝은 판을 전제로 짜여 있다)
   for (const name of ['paper', 'night']) for (const fixed of ['lobby-glass', 'lobby-paper', 'lobby-label', 'lobby-ink', 'lobby-y', 'ws-cta']) assert.ok(!themeBlock(name).includes(`--${fixed}:`), `${name} keeps ${fixed}`);
+  for (const fixed of ['lobby-glass', 'lobby-paper', 'lobby-label', 'lobby-ink', 'lobby-y', 'ws-cta']) assert.ok(!block(INSIDE.join(',')).includes(`--${fixed}:`), `inside keeps ${fixed}`);
   // 바탕 위에 선 것은 먹 · 노랑을 직접 쓰지 않고 바탕 값을 쓴다
   for (const rule of [
     '.app-shell.synk-workspace{background:var(--lobby-bg);color:var(--lobby-fg)}',
@@ -152,21 +171,26 @@ test('each background keeps the text on it readable: words 7:1, quiet words and 
     '.synk-workspace .ws-office-next .next-warning:not(.is-error){border-color:var(--lobby-line);border-left-color:var(--lobby-fg);background:var(--lobby-soft);color:var(--lobby-fg2)}',
     '.synk-workspace .ws-office-next .next-warning:not(.is-error)>span{color:var(--lobby-mute)}',
   ]) assert.ok(css.includes(rule), rule);
-  // 밤의 스크롤 손잡이는 검은 바탕에서 3:1 이상 보인다(Fable ws-lobby-20261127d P2). 쪽 전체 스크롤(html)도 같은 값이다
+  // 검정의 스크롤 손잡이는 검은 바탕에서 3:1 이상 보인다(Fable ws-lobby-20261127d P2). 쪽 전체 스크롤(html)도 같은 값이다
   const thumb = /html\[data-lobby-theme="night"\]:has\(\.synk-workspace\),[^{]*\{scrollbar-color:(rgba\([^)]*\)) transparent\}/.exec(css);
   assert.ok(thumb, 'night scrollbar colour');
   const nightBg = color(themeTokens('night')['lobby-bg']);
   assert.ok(ratio(color(thumb[1], nightBg), nightBg) >= 3, 'night thumb ' + ratio(color(thumb[1], nightBg), nightBg).toFixed(2));
-  assert.ok(css.includes(`html[data-lobby-theme="night"] .synk-workspace *::-webkit-scrollbar-thumb,html[data-lobby-theme="night"] .auth-layout *::-webkit-scrollbar-thumb,html[data-lobby-theme="night"] .teaching-only-shell *::-webkit-scrollbar-thumb{background:${thumb[1]}}`), 'webkit thumb matches');
-  // 밤 바탕을 까는 껍데기(html:has(…))마다 손잡이도 밝힌다 — 「내 수업」 단독 쪽이 빠졌던 일(Fable ws-lobby-20261127e P2)
+  assert.ok(css.includes(`html[data-lobby-theme="night"] .synk-workspace *::-webkit-scrollbar-thumb,html[data-lobby-theme="night"] .teaching-only-shell *::-webkit-scrollbar-thumb{background:${thumb[1]}}`), 'webkit thumb matches');
+  // 검정 바탕을 까는 껍데기(html:has(…))마다 손잡이도 밝힌다 — 「내 수업」 단독 쪽이 빠졌던 일(Fable ws-lobby-20261127e P2). 노란 입구는 빠진다
   const nightRule = /html\[data-lobby-theme="night"\]:has\(\.synk-workspace\),[^{]*\{scrollbar-color:/.exec(css)[0];
-  for (const shell of ['.synk-workspace', '.auth-layout', '.teaching-only-shell']) {
+  for (const shell of INSIDE) {
     assert.ok(nightRule.includes(`html[data-lobby-theme="night"]:has(${shell})`), 'page scrollbar ' + shell);
     assert.ok(nightRule.includes(`html[data-lobby-theme="night"] ${shell} *`), 'inner scrollbars ' + shell);
   }
+  assert.ok(!nightRule.includes('.auth-layout'), 'the yellow entry keeps its own scrollbars');
+  // 견본은 종이 · 검정 둘이다
+  assert.ok(css.includes('.synk-workspace .ws-theme-pick[data-lobby-theme-pick="paper"] i{background:#F3F1EB}'));
+  assert.ok(css.includes('.synk-workspace .ws-theme-pick[data-lobby-theme-pick="night"] i{background:#0E0F12;'));
+  assert.ok(!css.includes('data-lobby-theme-pick="yellow"'));
 });
 
-test('the picker is three radio swatches, starts before the first paint, and remembers the choice on this device only', async () => {
+test('the picker is two radio swatches (paper, night), starts before the first paint, and remembers the choice on this device only', async () => {
   const html = read('./public/index.html'), server = read('./server.mjs'), ws = read('./public/workspace.js');
   assert.ok(html.split('</head>')[0].includes('<script src="/workspace-theme.js"></script>'), 'loaded in <head>');
   assert.ok(server.includes("'/workspace-theme.js':['public/workspace-theme.js','text/javascript; charset=utf-8']"));
@@ -177,29 +201,69 @@ test('the picker is three radio swatches, starts before the first paint, and rem
   const src = read('./public/workspace-theme.js');
   const run = (stored, { blocked = false } = {}) => {
     const attrs = {}, store = new Map(stored === undefined ? [] : [['synk.workspace.lobby-theme', stored]]);
-    const doc = { documentElement: { getAttribute: k => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = String(v); } }, querySelectorAll: () => [], addEventListener() {} };
+    const picks = ['paper', 'night'].map(id => {
+      const a = { 'data-lobby-theme-pick': id, 'aria-checked': id === 'paper' ? 'true' : 'false' };
+      return { tabIndex: id === 'paper' ? 0 : -1, getAttribute: k => a[k] ?? null, setAttribute: (k, v) => { a[k] = String(v); }, attrs: a };
+    });
+    const doc = { documentElement: { getAttribute: k => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = String(v); } }, querySelectorAll: s => s === '[data-lobby-theme-pick]' ? picks : [], addEventListener() {} };
     const local = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)) };
     const win = { addEventListener() {} };
     Object.defineProperty(win, 'localStorage', { get() { if (blocked) throw new Error('blocked'); return local; } });
     vm.runInNewContext(src, { window: win, document: doc });
-    return { attrs, store, api: win.SynkLobbyTheme };
+    return { attrs, store, picks, api: win.SynkLobbyTheme };
   };
-  assert.equal(run().attrs['data-lobby-theme'], 'yellow', 'yellow by default');
+  assert.equal(run().attrs['data-lobby-theme'], 'paper', 'paper by default');
   assert.equal(run('night').attrs['data-lobby-theme'], 'night', 'a remembered choice applies at once');
-  assert.equal(run('pink').attrs['data-lobby-theme'], 'yellow', 'an unknown value falls back');
+  assert.equal(run('yellow').attrs['data-lobby-theme'], 'paper', 'yellow saved on an older device falls back to paper');
+  assert.equal(run('pink').attrs['data-lobby-theme'], 'paper', 'an unknown value falls back');
   const one = run();
-  one.api.set('paper');
-  assert.equal(one.attrs['data-lobby-theme'], 'paper');
-  assert.equal(one.store.get('synk.workspace.lobby-theme'), 'paper');
+  assert.deepEqual([...one.api.themes], ['paper', 'night']);
+  one.api.set('yellow');
+  assert.equal(one.attrs['data-lobby-theme'], 'paper', 'yellow can no longer be picked inside');
+  one.api.set('night');
+  assert.equal(one.attrs['data-lobby-theme'], 'night');
+  assert.equal(one.store.get('synk.workspace.lobby-theme'), 'night');
+  // GB2: 이미 화면에 그려진 라디오 단추의 aria-checked와 tabindex도 sync()가 즉시 바꾼다
+  assert.equal(one.picks[0].attrs['aria-checked'], 'false');
+  assert.equal(one.picks[0].tabIndex, -1);
+  assert.equal(one.picks[1].attrs['aria-checked'], 'true');
+  assert.equal(one.picks[1].tabIndex, 0);
   const markup = one.api.html('side');
-  assert.equal((markup.match(/role="radio"/g) || []).length, 3);
+  assert.equal((markup.match(/role="radio"/g) || []).length, 2);
   assert.match(markup, /role="radiogroup" aria-labelledby="ws-theme-k-side"/);
-  assert.match(markup, /data-lobby-theme-pick="paper" aria-checked="true" tabindex="0" aria-label="종이"/);
-  assert.match(markup, /data-lobby-theme-pick="yellow" aria-checked="false" tabindex="-1" aria-label="노랑"/);
+  assert.match(markup, /data-lobby-theme-pick="paper" aria-checked="false" tabindex="-1" aria-label="종이"/);
+  assert.match(markup, /data-lobby-theme-pick="night" aria-checked="true" tabindex="0" aria-label="검정"/);
+  assert.doesNotMatch(markup, /yellow|노랑|밤/);
   assert.match(one.api.html('drawer'), /id="ws-theme-k-drawer">바탕 색</);
-  // 브라우저 저장이 막혀도 노랑으로 그리고, 고르기는 그 탭에서 그대로 된다
+  // 브라우저 저장이 막혀도 종이로 그리고, 고르기는 그 탭에서 그대로 된다
   const shut = run(undefined, { blocked: true });
-  assert.equal(shut.attrs['data-lobby-theme'], 'yellow');
+  assert.equal(shut.attrs['data-lobby-theme'], 'paper');
   shut.api.set('night');
   assert.equal(shut.attrs['data-lobby-theme'], 'night');
+});
+
+// 12-06 GPT 교차 검수 GB1 · GB2: 검정 사무실 아래 판에서 눌러 볼 때의 단추 바탕과 오류 줄이 미색 글을 지운다
+test('night office lower panel: hovered buttons and error lines keep their text readable', () => {
+  const jelly = read('./public/workspace-jelly.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const nightBlock = /html\[data-lobby-theme="night"\] \.synk-workspace\{([^}]*)\}/.exec(jelly)[1];
+  const mTop = /--wj-m-top:rgba\((\d+),(\d+),(\d+),([.\d]+)\)/.exec(nightBlock);
+  assert.ok(mTop, 'night card surface top token');
+  const panel = over(Number(mTop[4]), mTop.slice(1, 4).map(Number), [0x0E, 0x0F, 0x12]), cream = [0xF3, 0xF1, 0xEC];
+  // GB1: 흰 #EDEDEF 호버 대신 반투명 흰 겹
+  const hover = /html\[data-lobby-theme="night"\] \.synk-workspace \.next-home \.next-button:not\(\.next-primary\):not\(:disabled\):hover\{background:rgba\(255,255,255,([.\d]+)\);border-color:rgba\(255,255,255,\.26\);color:#F3F1EC\}/.exec(jelly);
+  assert.ok(hover, 'night secondary hover rule');
+  const hr = ratio(cream, over(Number(hover[1]), [255, 255, 255], panel));
+  assert.ok(hr >= 7, 'hovered secondary button ' + hr.toFixed(2));
+  assert.ok(jelly.includes('html[data-lobby-theme="night"] .synk-workspace .next-home .next-primary:not(:disabled):hover{background:#FFE054;border-color:#FFE054;color:#141414}'));
+  assert.ok(ratio([0x14, 0x14, 0x14], [0xFF, 0xE0, 0x54]) >= 7, 'hovered primary button');
+  // GB2: 오류 줄은 어두운 붉은 겹 + 밝은 분홍 글, 「다시 시도」는 노랑
+  const below = /html\[data-lobby-theme="night"\] \.synk-workspace \.wj-below\{([^}]*)\}/.exec(jelly);
+  assert.ok(below, 'night lower panel tokens');
+  assert.match(below[1], /--ws-danger-bg:rgba\(210,58,28,\.22\);--ws-danger-line:rgba\(255,134,112,\.45\);--ws-danger:#FFD6CE;/);
+  assert.doesNotMatch(below[1], /#FDECEA|#EDEDEF|#FFF\b/i);
+  const errBg = over(0.22, [210, 58, 28], panel);
+  const er = ratio([0xFF, 0xD6, 0xCE], errBg), rr = ratio([0xFE, 0xD0, 0x27], errBg);
+  assert.ok(er >= 7, 'error text on the night error line ' + er.toFixed(2));
+  assert.ok(rr >= 7, 'retry on the night error line ' + rr.toFixed(2));
+  assert.ok(jelly.includes('html[data-lobby-theme="night"] .synk-workspace .marin-error>button{color:#FED027}'));
 });

@@ -4,7 +4,7 @@
 //  - 고른 메뉴 밑의 젤리 알약: 화면을 옮기면 앞쪽 끝이 먼저 닿고 뒤쪽 끝이 따라온다(독은 세로, 아래 탭과 하위 메뉴는 가로).
 //  - 사무실 카드 묶음: 맨 앞 카드를 넘기면 그 카드가 젤리처럼 한 번 눌렸다가 아래로 빠지고, 회사 색 구슬이 끝낸 카드 줄로 날아가 녹아 붙는다.
 //    뒤 카드는 스프링으로 한 칸씩 앞에 선다. 큰 장수는 바뀐 자리만 옅게 미끄러져 바뀐다.
-//  - 방 오브제: 방을 고르거나 그 방의 마지막 카드를 넘기면 제 일을 한 번 하고, 일을 마친 모습으로 남는다.
+//  - 방 캡슐 바(12-06 안 C): 방을 고르거나 그 방의 카드를 막 끝내면 캡슐이 한 번 살짝 눌렸다 돌아온다. 3D 그림은 그리지 않는다.
 // 보안 정책(CSP)이 style 속성 글을 막으므로 el.style.setProperty와 data-* 만 쓴다. 움직임 줄이기를 켠 기기는 모두 끝 모습으로 바로 옮긴다.
 // 전역 이름은 모두 wj로 시작한다(같은 쪽의 다른 스크립트와 겹치지 않게). marin-home.js는 typeof로 이 파일의 함수가 있을 때만 부른다.
 
@@ -12,7 +12,6 @@ const WJ_BACK=3; // 맨 앞 카드 뒤로 머리만 보이는 카드 수(marin-h
 const WJ_ROOMS=['lab','shift','pulse','path','lounge','desk'];
 const WJ_DONE_MAX=40;
 const WJ_DONE_WINDOW=120000; // 단추를 누른 뒤 2분 안에 순서에서 빠진 카드만 「끝낸 카드」로 센다
-const WJ_PLAY_MS=2850; // 방 오브제가 제 일을 하는 길이(한 번만 도는 WebP)
 const WJ_CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const wjHas=typeof window!=='undefined'&&typeof document!=='undefined';
 const wjEsc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -166,7 +165,7 @@ const wjDoneRoomOf=key=>wjDone.list.find(entry=>entry.key===key)?.room||'';
 // 처리가 받아들여졌을 때만 센다. 공유하신 게시물은 고른 쪽의 기다리는 결정으로 돌아왔을 때만 세고,
 // 고객 일과 대화 카드는 처리가 실패하면 marin-home.js가 wjActForget으로 누른 기록을 지운다(Fable F1).
 const wjSeen={user:null,keys:new Map(),acted:new Map()};
-const wjJust=new Set(); // 이번 그리기에서 막 끝낸 카드(넘기는 움직임과 방 오브제의 일을 한 번만 쓴다)
+const wjJust=new Set(); // 이번 그리기에서 막 끝낸 카드(넘기는 움직임과 방 캡슐의 눌림을 한 번만 쓴다)
 const wjBeads=new Set(); // 날아가는 중인 구슬의 카드 키(끝낸 카드 줄에는 구슬이 닿은 뒤에 붙는다)
 let wjLastTotal=0,wjWalletLate=false;
 function wjOfficeShown(){
@@ -426,7 +425,8 @@ function wjBead(key,room,total){
   bead.animate(frames,{duration:700,easing:'cubic-bezier(.4,.1,.35,1)'}).finished.then(land,land);
 }
 
-// ── 방 선반 ──
+// ── 방 바(12-06 안 C: 유리 캡슐 한 줄) ──
+// 선택 · 꺼짐 · 장수 · 낭독 이름만 맞춘다. 3D 그림은 그리지 않고, 방의 일을 막 끝냈거나 방을 고르면 캡슐이 한 번 살짝 눌렸다 돌아온다
 function wjRoomsPaint(model,parts,anim){
   const root=document.getElementById('ws-office');if(!root||typeof WS_ROOMS==='undefined')return;
   root.querySelector('.wj-shelf')?.classList.toggle('is-picked',Boolean(parts.room));
@@ -435,70 +435,28 @@ function wjRoomsPaint(model,parts,anim){
     const room=WS_ROOMS.find(entry=>entry.id===btn.dataset.room);if(!room)continue;
     const enabled=typeof wsRoomEnabled==='function'?wsRoomEnabled(room):!btn.disabled;
     const n=enabled&&typeof wsRoomCount==='function'?wsRoomCount(model,room.id):0,selected=parts.room===room.id,was=btn._wjN;
-    // 아직 받는 중이거나 못 받은 방은 장수를 비우고 쉬는 모습 그대로 둔다(0이라는 뜻이 아니다)
+    // 아직 받는 중이거나 못 받은 방은 장수를 비운다(0이라는 뜻이 아니다)
     const wait=enabled&&typeof wsRoomWait==='function'?wsRoomWait(model,room,enabled):'';
-    btn._wjN=n;btn._wjWait=Boolean(wait);
+    btn._wjN=n;
     btn.disabled=!enabled;btn.setAttribute('aria-pressed',String(selected));btn.classList.toggle('is-sel',selected);
     if(typeof wsRoomLabel==='function'){const label=wsRoomLabel(room,enabled,n,wait);if(btn.getAttribute('aria-label')!==label)btn.setAttribute('aria-label',label);}
     const count=btn.querySelector('.wj-lb b'),text=n&&!wait?`${n}장`:'';
     if(count&&count.textContent!==text)count.textContent=text;
-    if(!selected)btn._wjEnd=false;
-    if(btn.dataset.play==='play'||btn._wjLoading)continue;
-    if(anim&&enabled&&!wait&&was>0&&!n&&justRooms.has(room.id)){wjPlay(btn);continue;}
-    btn.dataset.play=enabled&&!wait&&(!n||btn._wjEnd)?'end':'rest';
+    if(anim&&enabled&&!wait&&was>n&&justRooms.has(room.id))wjRoomPulse(btn);
   }
 }
-const wjStays=btn=>btn.classList.contains('is-sel')||(!btn.disabled&&!btn._wjN&&!btn._wjWait);
-const wjPlayCache=new Map();
-function wjPlayBlob(room){
-  const night=typeof wsNight==='function'&&wsNight(),url=`/ws-jelly/${room}-play${night?'-n':''}.webp`;
-  if(!wjPlayCache.has(url)){
-    const get=address=>typeof fetch==='function'?fetch(address,{credentials:'same-origin'}).then(res=>res.ok?res.blob():null).catch(()=>null):Promise.resolve(null);
-    wjPlayCache.set(url,get(url).then(blob=>blob||(night?get(`/ws-jelly/${room}-play.webp`):null)));
-  }
-  return wjPlayCache.get(url);
-}
-// 한 번만 도는 WebP는 주소가 바뀌어야 첫 장부터 다시 돈다. 한 번 받은 그림에서 새 주소(blob:)를 만들어 다시 받지 않는다
-function wjPlay(btn){
-  const obj=btn.querySelector('.wj-obj');if(!obj)return;
-  const token=btn._wjToken=(btn._wjToken||0)+1;
-  clearTimeout(btn._wjEndT);
-  if(wjReduced()){btn._wjLoading=false;btn._wjEnd=btn.classList.contains('is-sel');btn.dataset.play=wjStays(btn)?'end':'rest';return;}
-  btn._wjLoading=true;
-  wjPlayBlob(btn.dataset.room).then(blob=>{
-    if(btn._wjToken!==token||!btn.isConnected)return;
-    if(!blob||typeof URL==='undefined'||typeof URL.createObjectURL!=='function'){wjSquash(btn,token);return;}
-    let img=obj.querySelector('img.wj-anim');
-    if(!img){img=document.createElement('img');img.className='wj-anim';img.alt='';img.decoding='async';img.draggable=false;obj.appendChild(img);}
-    const src=URL.createObjectURL(blob);
-    img.onload=()=>{
-      if(btn._wjToken!==token)return;
-      btn._wjLoading=false;btn.dataset.play='play';
-      btn._wjEndT=setTimeout(()=>{if(btn._wjToken!==token)return;btn._wjEnd=btn.classList.contains('is-sel');btn.dataset.play=wjStays(btn)?'end':'rest';},WJ_PLAY_MS);
-    };
-    img.onerror=()=>{if(btn._wjToken===token)wjSquash(btn,token);};
-    if(img._wjSrc)URL.revokeObjectURL(img._wjSrc);
-    img._wjSrc=src;img.src=src;
-  });
-}
-function wjSquash(btn,token){
-  btn._wjLoading=false;
-  const obj=btn.querySelector('.wj-obj');
-  if(wjCanAnimate(obj))obj.animate([{transform:'none'},{transform:'scale(1.06,.9)',offset:.25},{transform:'scale(.97,1.05)',offset:.55},{transform:'none'}],{duration:720,easing:'ease-out'});
-  btn._wjEndT=setTimeout(()=>{if(btn._wjToken!==token)return;btn._wjEnd=btn.classList.contains('is-sel');btn.dataset.play=wjStays(btn)?'end':'rest';},300);
-}
-function wjPlayStop(btn){
-  btn._wjToken=(btn._wjToken||0)+1;btn._wjLoading=false;btn._wjEnd=false;clearTimeout(btn._wjEndT);
-  btn.dataset.play=!btn.disabled&&!btn._wjN&&!btn._wjWait?'end':'rest';
+// 캡슐의 미세 탄성. 움직임 줄이기를 고른 사람에게는 움직이지 않는다(wjCanAnimate)
+function wjRoomPulse(btn){
+  const lb=btn?.querySelector?.('.wj-lb');if(!wjCanAnimate(lb))return;
+  lb.animate([{transform:'none'},{transform:'scale(.95)',offset:.3},{transform:'scale(1.02)',offset:.68},{transform:'none'}],{duration:420,easing:'cubic-bezier(.3,1.35,.4,1)'});
 }
 function wjNoteClose(){if(typeof workspaceInbox!=='undefined'){workspaceInbox.noteFor='';workspaceInbox.chatConfirm='';}}
 function wjRoomPick(btn){
   if(btn.disabled||typeof wsOffice==='undefined'||!WJ_ROOMS.includes(btn.dataset.room))return;
   const id=btn.dataset.room,next=wsOffice.room===id?'':id;
   wsOffice.room=next;wsOffice.pin='';wjNoteClose();
-  for(const other of document.querySelectorAll('#ws-office-rooms .wj-room'))if(other!==btn&&(other.dataset.play==='play'||other._wjLoading||other._wjEnd))wjPlayStop(other);
-  if(next){btn._wjEnd=false;btn.classList.add('is-sel');wjPlay(btn);}else wjPlayStop(btn);
   workspaceTurnPaint();
+  wjRoomPulse(btn);
 }
 // 휴대폰처럼 선반이 옆으로 밀릴 때는 더 있는 쪽 가장자리만 흐리게 한다
 function wjShelfEdge(el){
@@ -509,8 +467,6 @@ function wjShelfEdge(el){
 function wjOfficeBind(root){
   const inner=root.querySelector('.wj-shelf-in');
   inner?.addEventListener('scroll',()=>wjShelfEdge(inner),{passive:true});
-  // 밤 그림이 아직 없으면 낮 그림으로 둔다
-  for(const img of root.querySelectorAll('.wj-room img'))img.addEventListener('error',()=>{const src=img.getAttribute('src')||'';if(/-n\.webp$/.test(src))img.setAttribute('src',src.replace(/-n\.webp$/,'.webp'));});
 }
 // 휴대폰에서 카드는 맨 앞 카드의 글과 단추 높이만큼만 선다(고정 높이에서는 단추만 아래로 밀려 가운데가 비었다)
 function wjFit(){
@@ -550,8 +506,9 @@ function wjIslandPlace(el){
   const deck=document.getElementById('ws-office-lead');
   if(!deck||wjPhone()||!wjOfficeShown())return;
   const box=deck.getBoundingClientRect();if(!box.width)return;
-  const objects=[...document.querySelectorAll('#ws-office .wj-obj')].map(node=>{const rect=node.getBoundingClientRect();return rect.top+rect.height*.2;}).filter(Number.isFinite);
-  const free=(objects.length?Math.min(...objects):innerHeight)-box.bottom;
+  // 카드 묶음과 방 캡슐 바 사이 가운데에 놓는다
+  const shelf=document.querySelector('#ws-office .wj-shelf'),shelfTop=shelf?shelf.getBoundingClientRect().top:NaN;
+  const free=(Number.isFinite(shelfTop)&&shelfTop>box.bottom?shelfTop:innerHeight)-box.bottom;
   const top=box.bottom+Math.max(-16,Math.min(22,(free-48)/2));
   if(top<8||top+56>innerHeight)return;
   el.style.setProperty('left',(box.left+box.width/2)+'px');el.style.setProperty('top',top+'px');el.dataset.at='deck';
@@ -571,16 +528,8 @@ function wjIslandHide(){
   el.classList.remove('is-on');el.inert=true;
 }
 
-// ── 바탕이 밤으로 바뀌거나 밤에서 돌아오면 그림자 색이 맞는 선반 그림으로 갈아 끼운다 ──
-function wjOnTheme(){
-  if(typeof wsRoomSrc!=='function')return;
-  for(const btn of document.querySelectorAll('#ws-office-rooms .wj-room')){
-    for(const img of btn.querySelectorAll('img.wj-rest,img.wj-end')){
-      const src=wsRoomSrc(btn.dataset.room,img.classList.contains('wj-rest')?'rest':'end');
-      if(img.getAttribute('src')!==src)img.setAttribute('src',src);
-    }
-  }
-}
+// ── 바탕(종이 · 검정)이 바뀌면 글 너비가 같아도 그림자 · 캡슐 결이 달라지니 사무실 자리만 한 번 더 맞춘다 ──
+function wjOnTheme(){if(typeof document!=='undefined'&&document.getElementById?.('ws-office'))wjOfficeLayout();}
 
 // ── 누름 받기 ──
 // 앞 단계(capture): 카드의 처리 단추를 누른 때를 적어 두고, 관리 창 밖을 누르면 창을 닫는다.
@@ -607,7 +556,6 @@ function wjOnClick(event){
   if(typeof wsOffice==='undefined'||typeof workspaceTurnPaint!=='function')return;
   if(kind==='room'){wjRoomPick(node);return;}
   if(kind==='room-all'){
-    for(const btn of document.querySelectorAll('#ws-office-rooms .wj-room'))if(btn.classList.contains('is-sel'))wjPlayStop(btn);
     wsOffice.room='';wsOffice.pin='';wjNoteClose();workspaceTurnPaint();
     const head=document.getElementById('ws-office-hello');if(head){head.tabIndex=-1;head.focus({preventScroll:true});}
     return;

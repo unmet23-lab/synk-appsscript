@@ -516,7 +516,8 @@ function wsOfficeDone(model,room=''){const {failed,loading}=wsTurnState(model,ro
 function wsOfficeCount(model){const room=wsOfficeRoom(),n=room?wsRoomCount(model,room):model.total;return n||wsOfficeDone(model,room);}
 function wsCountDigits(n){return [...String(n)].map(ch=>`<span class="dg"><span>${ch}</span></span>`).join('');}
 const wsRoomOf=item=>WS_ROOMS.find(room=>room.id===item.room)||WS_ROOMS.find(room=>room.id==='lounge');
-const wsRoomIc=room=>typeof workspaceRoomIcon==='function'?workspaceRoomIcon(room):'';
+// 카드 머리의 방 표식은 7px 방 색 점 하나다(12-06 안 C. 3D 젤리 아이콘은 그리지 않는다)
+const wsRoomIc=room=>`<i class="wj-dot" data-room="${escape(room)}" aria-hidden="true"></i>`;
 function wsCardBody(item){
   if(item.kind==='tip')return item.row.note||'';
   if(item.kind==='client')return item.data?.text||'';
@@ -560,12 +561,12 @@ function wsCardActsHtml(item){
   }
   return '';
 }
-// 카드 한 장의 속. 겉(li)의 자리 표시(data-at)는 움직임 쪽이 바꾸므로, 속이 바뀌었는지는 이 글만 보고 판단한다
+// 카드 한 장의 속(12-06 GA7: 실제 사진이 없는 글 카드라 왼쪽 그림 칸을 걷고 풀폭 에디토리얼로 둔다. 뒤 카드 머리에는 색 점 옆에 한글 방 이름을 함께 적어 색만으로 방을 가리지 않는다). 겉(li)의 자리 표시(data-at)는 움직임 쪽이 바꾸므로, 속이 바뀌었는지는 이 글만 보고 판단한다
 function wsCardInner(item,model){
   const room=wsRoomOf(item),n=wsOfficeRoom()?0:model.items.indexOf(item)+1,due=item.due?wsDueText(item.due,model.today):'',body=wsCardBody(item);
-  return `<button type="button" class="wj-pick" data-wj="front" data-key="${escape(item.key)}" aria-label="${escape(item.title)}, 맨 앞으로 꺼내기"></button>`
-    +`<div class="wj-hd"><span class="wj-n">${n>0?String(n).padStart(2,'0'):''}</span>${wsRoomIc(room.id)}<span class="wj-co">${escape(wsCardSource(item))}</span><span class="wj-t">${escape(item.title)}</span>${due?`<span class="wj-d${item.late?' is-late':''}">${escape(due)}</span>`:''}</div>`
-    +`<div class="wj-bd"><figure class="wj-pic" aria-hidden="true"><img src="/ws-jelly/${room.id}-rest.webp" alt="" decoding="async"></figure><div class="wj-tx">`
+  return `<button type="button" class="wj-pick" data-wj="front" data-key="${escape(item.key)}" aria-label="${escape(room.job)}, ${escape(item.title)}, 맨 앞으로 꺼내기"></button>`
+    +`<div class="wj-hd"><span class="wj-n">${n>0?String(n).padStart(2,'0'):''}</span>${wsRoomIc(room.id)}<span class="wj-co">${escape(wsCardSource(item))}</span><span class="wj-room-tag">${escape(room.job)}</span><span class="wj-t">${escape(item.title)}</span>${due?`<span class="wj-d${item.late?' is-late':''}">${escape(due)}</span>`:''}</div>`
+    +`<div class="wj-bd"><div class="wj-tx">`
     +`<p class="wj-flag${item.rank<2?'':' is-calm'}"><i aria-hidden="true"></i><span>${escape(wsFlagText(item,model.today)||room.job)}</span></p><h2 class="wj-title">${escape(item.title)}</h2>${body?`<p class="wj-body">${escape(body)}</p>`:''}${wsCardLinks(item)}${wsCardActsHtml(item)}</div></div>`;
 }
 // 넘길 카드가 없을 때: 확인 중 · 못 불러옴은 그 까닭을, 오늘 끝낸 카드가 있으면 그 카드가 꽂힌 유리 지갑을, 아무것도 없으면 빈 자리 안내를 둔다
@@ -574,7 +575,7 @@ function wsDeckBlankHtml(model){
   if(loading.length||failed.length)return `<li class="wj-blank"><p class="wj-blank-t">${escape(wsEmptyText(model,groups,Boolean(room)))}</p><p class="wj-blank-d">${loading.length?escape(wsWaitText(loading)):'「다시」를 눌러 불러와 주세요. 0개라는 뜻이 아니에요.'}</p></li>`;
   if(done.length){
     const shown=done.slice(-12);
-    return `<li class="wj-wallet" aria-label="${room?'이 방에서 ':'오늘 '}끝낸 카드 ${done.length}장"><ul class="wj-fan" data-n="${shown.length}" aria-hidden="true">${shown.map((entry,i)=>`<li data-room="${escape(entry.room)}" data-i="${i}"><span class="wj-fan-card"><img src="/ws-jelly/${escape(entry.room)}-end.webp" alt="" decoding="async"></span></li>`).join('')}</ul><div class="wj-wallet-tx"><p>새 일이 오면 맨 앞에 한 장이 놓여요.</p></div></li>`;
+    return `<li class="wj-wallet" aria-label="${room?'이 방에서 ':'오늘 '}끝낸 카드 ${done.length}장"><ul class="wj-fan" data-n="${shown.length}" aria-hidden="true">${shown.map((entry,i)=>`<li data-room="${escape(entry.room)}" data-i="${i}"><span class="wj-fan-card"><i class="wj-dot" data-room="${escape(entry.room)}" aria-hidden="true"></i><span class="wj-fan-code">${escape(WS_ROOMS.find(r=>r.id===entry.room)?.job||'')}</span><span class="wj-fan-lines" aria-hidden="true"><i></i><i></i></span></span></li>`).join('')}</ul><div class="wj-wallet-tx"><p>새 일이 오면 맨 앞에 한 장이 놓여요.</p></div></li>`;
   }
   return `<li class="wj-blank is-clear"><p class="wj-blank-t">${room?'이 방에는 지금 손댈 일이 없어요':'지금 손댈 일이 없어요'}</p><p class="wj-blank-d">새 일이 오면 여기에 맨 앞 카드로 놓여요.</p></li>`;
 }
@@ -606,10 +607,9 @@ function wsOfficeSnsLine(model){
   const late=sns.filter(note=>note.late).length;
   return `<li><a class="wj-row is-ai" href="/?tab=home&section=inbox" data-action="ws-inbox" data-room="${room}"><span class="wj-row-k">AI가 확인 중</span><span class="wj-row-t">SNS 게시물 <span class="ws-num">${sns.length}</span>개를 검토하고 있어요${late?`. 나갈 시각이 지난 것 ${late}개`:''}</span><span class="wj-go">보기</span></a></li>`;
 }
-// 방 선반(12-05 젤리 유리): 유리 턱 위에 젤리 오브제 여섯이 서고, 이름 옆에 남은 카드 장수를 둔다(남은 카드가 없는 방은 비운다).
-// 누르면 그 방의 카드만 남는다. 내 소속이 아닌 방은 꺼 둔다. 밤 바탕에는 그림자 색이 맞는 한 벌(-n)을 쓴다.
+// 방 바(12-06 유호님 확정 안 C): 유리 캡슐 한 줄에 방 여섯이 서고, 7px 방 색 점 · 방 이름 · 남은 카드 장수를 둔다(남은 카드가 없는 방은 비운다).
+// 누르면 그 방의 카드만 남는다. 내 소속이 아닌 방은 꺼 둔다. 3D 젤리 그림은 그리지 않는다.
 function wsNight(){return typeof document!=='undefined'&&document.documentElement?.dataset?.lobbyTheme==='night';}
-function wsRoomSrc(room,part){return `/ws-jelly/${room}-${part}${wsNight()?'-n':''}.webp`;}
 function wsRoomLabel(room,enabled,n,wait=''){return `${room.co?`${room.co} `:''}${room.job}, ${!enabled?'내 소속이 아니에요':wait||(n?`남은 카드 ${n}장`:'남은 카드 없음')}`;}
 // 아직 받는 중이거나 못 받은 방은 장수를 말하지 않고 일을 마친 모습으로도 바꾸지 않는다(0이라는 뜻이 아니다)
 function wsRoomWait(model,room,enabled=true){
@@ -621,7 +621,7 @@ function wsOfficeRoomsHtml(model=workspaceTurnModel()){
   const sel=wsOfficeRoom();
   return WS_ROOMS.map(room=>{
     const enabled=wsRoomEnabled(room),n=enabled?wsRoomCount(model,room.id):0,wait=wsRoomWait(model,room,enabled);
-    return `<button type="button" class="wj-room${sel===room.id?' is-sel':''}" data-room="${room.id}" data-wj="room" data-play="${enabled&&!n&&!wait?'end':'rest'}" aria-pressed="${sel===room.id}"${enabled?'':' disabled'} aria-label="${escape(wsRoomLabel(room,enabled,n,wait))}"><span class="wj-obj" aria-hidden="true"><img class="wj-rest" src="${wsRoomSrc(room.id,'rest')}" alt="" decoding="async"><img class="wj-end" src="${wsRoomSrc(room.id,'end')}" alt="" decoding="async"></span><span class="wj-lb" aria-hidden="true">${escape(room.job)}<b>${n&&!wait?`${n}장`:''}</b></span></button>`;
+    return `<button type="button" class="wj-room${sel===room.id?' is-sel':''}" data-room="${room.id}" data-wj="room" aria-pressed="${sel===room.id}"${enabled?'':' disabled'} aria-label="${escape(wsRoomLabel(room,enabled,n,wait))}"><span class="wj-lb" aria-hidden="true"><i class="wj-dot"></i><span class="wj-lb-name">${escape(room.job)}</span><b>${n&&!wait?`${n}장`:''}</b></span></button>`;
   }).join('');
 }
 // 오늘 나가는 SNS · 운영 상태 — SNS를 볼 수 있는 사람에게만, SNS 화면과 같은 자료로.

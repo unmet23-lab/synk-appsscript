@@ -9,8 +9,8 @@
 
 .synk-workspace,.auth-layout,#app.boot-shell,.teaching-only-shell{
   --lobby-y:#FED027;--lobby-ink:#141414;
-  /* 바탕 색(2026-11-27 유호님 「계속 노란색을 보고있으면 눈이 아프니까」): 노랑(기본) · 종이 · 밤. workspace-theme.js가 <html data-lobby-theme>를 붙인다.
-     바탕이 바꾸는 것은 바탕 면과 그 위에 바로 선 글 · 선 · 칩 · 지금 자리 알약 · 사원증 끈 · 로고 색뿐이다. 유리 판과 종이 판 안은 세 바탕 모두 같다 */
+  /* 입구(로그인 로비 · 부트 화면)는 언제나 SYNK 노랑이다(2026-12-06 유호님 확정). 아래 값이 입구의 바탕 · 글 · 끈 · 먹 단추이고,
+     워크스페이스 안(.synk-workspace · .teaching-only-shell)은 바로 다음 블록이 종이(기본) · 검정 두 바탕으로 덮는다 */
   --lobby-bg:#FED027;--lobby-fg:#141414;--lobby-mute:rgba(20,20,20,.68);--lobby-fg2:rgba(20,20,20,.74);--lobby-soft:rgba(20,20,20,.07);--lobby-line:rgba(20,20,20,.12);--lobby-tagline:rgba(20,20,20,.22);
   --lobby-chip:rgba(255,254,250,.62);--lobby-rowhover:rgba(255,254,250,.45);--lobby-off:rgba(255,254,250,.4);--lobby-off-fg:rgba(20,20,20,.6);
   --lobby-solid:#141414;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:90,64,0;--lobby-sel:rgba(20,20,20,.16);
@@ -24,30 +24,41 @@
   --ws-cta:#141414;--ws-cta-hover:#000;--ws-cta-ink:#FED027;--ws-decide:#141414;--ws-decide-hover:#000;--ws-decide-ink:#FED027;
   --ws-accent:#141414;--ws-accent-hover:#000;
 }
-/* 종이: 노랑을 걷어 낸 따뜻한 미색 바탕. 노랑은 먹 단추의 글자에만 남는다 */
-html[data-lobby-theme="paper"] .synk-workspace,html[data-lobby-theme="paper"] .auth-layout,html[data-lobby-theme="paper"] #app.boot-shell,html[data-lobby-theme="paper"] .teaching-only-shell{
-  --lobby-bg:#ECE8DF;--lobby-mute:rgba(20,20,20,.66);--lobby-chip:rgba(255,254,250,.72);--lobby-rowhover:rgba(255,254,250,.55);--lobby-off:rgba(255,254,250,.45);--lobby-shade:70,56,30;
+/* 워크스페이스 안 바탕(2026-12-06 유호님 확정): 종이(기본) · 검정 둘. 노랑은 입구에만 남는다. workspace-theme.js가 <html data-lobby-theme>를 붙이고,
+   바탕이 바꾸는 것은 바탕 면과 그 위에 바로 선 글 · 선 · 칩 · 지금 자리 알약 · 로고 색뿐이다. 유리 판과 종이 판 안은 두 바탕 모두 같다 */
+.synk-workspace,.teaching-only-shell{
+  --lobby-bg:#F3F1EB;--lobby-fg:#161618;--lobby-mute:rgba(22,22,24,.66);--lobby-fg2:rgba(22,22,24,.72);--lobby-soft:rgba(22,22,24,.065);--lobby-line:rgba(22,22,24,.12);--lobby-tagline:rgba(22,22,24,.22);
+  --lobby-chip:rgba(255,254,250,.78);--lobby-rowhover:rgba(255,254,250,.6);--lobby-off:rgba(255,254,250,.5);--lobby-off-fg:rgba(22,22,24,.58);
+  --lobby-solid:#161618;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:42,38,30;--lobby-sel:rgba(22,22,24,.14);
 }
-/* 밤: 솔리오 PC의 검은 방 결. 바탕 위 글은 밝은 미색이고, 지금 자리 알약과 사원증 끈은 노랑이다 */
-html[data-lobby-theme="night"] .synk-workspace,html[data-lobby-theme="night"] .auth-layout,html[data-lobby-theme="night"] #app.boot-shell,html[data-lobby-theme="night"] .teaching-only-shell{
-  --lobby-bg:#161616;--lobby-fg:#F3F1EC;--lobby-mute:rgba(243,241,236,.66);--lobby-fg2:rgba(243,241,236,.76);--lobby-soft:rgba(243,241,236,.08);--lobby-line:rgba(243,241,236,.14);--lobby-tagline:rgba(243,241,236,.32);
+/* 종이: 따뜻한 건축 종이 바탕. 노랑은 먹 단추의 글자에만 남는다 */
+html[data-lobby-theme="paper"] .synk-workspace,html[data-lobby-theme="paper"] .teaching-only-shell{
+  --lobby-bg:#F3F1EB;--lobby-fg:#161618;--lobby-mute:rgba(22,22,24,.66);--lobby-fg2:rgba(22,22,24,.72);--lobby-soft:rgba(22,22,24,.065);--lobby-line:rgba(22,22,24,.12);--lobby-tagline:rgba(22,22,24,.22);
+  --lobby-chip:rgba(255,254,250,.78);--lobby-rowhover:rgba(255,254,250,.6);--lobby-off:rgba(255,254,250,.5);--lobby-off-fg:rgba(22,22,24,.58);
+  --lobby-solid:#161618;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:42,38,30;--lobby-sel:rgba(22,22,24,.14);
+}
+/* 검정: 깊은 흑요석 바탕. 바탕 위 글은 밝은 미색이고, 지금 자리 알약은 노랑이다 */
+html[data-lobby-theme="night"] .synk-workspace,html[data-lobby-theme="night"] .teaching-only-shell{
+  --lobby-bg:#0E0F12;--lobby-fg:#F3F1EC;--lobby-mute:rgba(243,241,236,.68);--lobby-fg2:rgba(243,241,236,.76);--lobby-soft:rgba(243,241,236,.08);--lobby-line:rgba(243,241,236,.14);--lobby-tagline:rgba(243,241,236,.32);
   --lobby-chip:rgba(243,241,236,.1);--lobby-rowhover:rgba(243,241,236,.06);--lobby-off:rgba(243,241,236,.05);--lobby-off-fg:rgba(243,241,236,.5);
   --lobby-solid:#FED027;--lobby-solid-fg:#141414;--lobby-logo:invert(1);--lobby-shade:0,0,0;--lobby-sel:rgba(254,208,39,.36);
   /* 유리 판이 검은 바탕을 조금 비쳐 어두워지므로 판 안의 가장 흐린 글만 한 단계 진하게 한다 */
   --lobby-label3:rgba(60,60,67,.8);
 }
-/* 기본값의 특이도는 아래 고른 바탕(html[data-lobby-theme])과 같아야 뒤의 것이 이긴다. 그래서 #app 대신 .boot-shell로 잡는다(카본 A1) */
-html:has(.synk-workspace),html:has(.auth-layout),html:has(.boot-shell),html:has(.teaching-only-shell){--lobby-page:#FED027;background:var(--lobby-page)}
-html[data-lobby-theme="paper"]{--lobby-page:#ECE8DF}
-html[data-lobby-theme="night"]{--lobby-page:#161616}
-/* 밤에는 스크롤 손잡이(style.css의 검정 18%)가 검은 바탕에 묻힌다. 검은 바탕과 밝은 판 위에서 모두 보이는 중간 회색으로 둔다. 쪽 전체 스크롤은 html이 맡는다. 「내 수업」 단독 쪽(.teaching-only-shell)도 같다(Fable ws-lobby-20261127d P2 · ws-lobby-20261127e P2) */
-html[data-lobby-theme="night"]:has(.synk-workspace),html[data-lobby-theme="night"]:has(.auth-layout),html[data-lobby-theme="night"]:has(.teaching-only-shell),html[data-lobby-theme="night"] .synk-workspace *,html[data-lobby-theme="night"] .auth-layout *,html[data-lobby-theme="night"] .teaching-only-shell *{scrollbar-color:rgba(170,170,170,.6) transparent}
-html[data-lobby-theme="night"]:has(.synk-workspace)::-webkit-scrollbar-thumb,html[data-lobby-theme="night"]:has(.auth-layout)::-webkit-scrollbar-thumb,html[data-lobby-theme="night"]:has(.teaching-only-shell)::-webkit-scrollbar-thumb,html[data-lobby-theme="night"] .synk-workspace *::-webkit-scrollbar-thumb,html[data-lobby-theme="night"] .auth-layout *::-webkit-scrollbar-thumb,html[data-lobby-theme="night"] .teaching-only-shell *::-webkit-scrollbar-thumb{background:rgba(170,170,170,.6)}
-html[data-lobby-theme="night"]:has(.synk-workspace)::-webkit-scrollbar-thumb:hover,html[data-lobby-theme="night"]:has(.auth-layout)::-webkit-scrollbar-thumb:hover,html[data-lobby-theme="night"]:has(.teaching-only-shell)::-webkit-scrollbar-thumb:hover,html[data-lobby-theme="night"] .synk-workspace *::-webkit-scrollbar-thumb:hover,html[data-lobby-theme="night"] .auth-layout *::-webkit-scrollbar-thumb:hover,html[data-lobby-theme="night"] .teaching-only-shell *::-webkit-scrollbar-thumb:hover{background:rgba(200,200,200,.8)}
-body:has(.synk-workspace),body:has(.auth-layout),body:has(#app.boot-shell),body:has(.teaching-only-shell){background:var(--lobby-page,#FED027)}
+/* 쪽 바탕(쪽 끝 · 스크롤 너머)도 틀 바탕과 같다. 입구는 늘 노랑, 안은 종이 · 검정이다(카본 A1: 고른 바탕이 기본값보다 특이도가 높아야 이긴다) */
+html:has(.auth-layout),html:has(.boot-shell){--lobby-page:#FED027;background:var(--lobby-page)}
+html:has(.synk-workspace),html:has(.teaching-only-shell){--lobby-page:#F3F1EB;background:var(--lobby-page)}
+html[data-lobby-theme="paper"]:has(.synk-workspace),html[data-lobby-theme="paper"]:has(.teaching-only-shell){--lobby-page:#F3F1EB}
+html[data-lobby-theme="night"]:has(.synk-workspace),html[data-lobby-theme="night"]:has(.teaching-only-shell){--lobby-page:#0E0F12}
+/* 검정에서는 스크롤 손잡이(style.css의 검정 18%)가 검은 바탕에 묻힌다. 검은 바탕과 밝은 판 위에서 모두 보이는 중간 회색으로 둔다. 쪽 전체 스크롤은 html이 맡는다. 「내 수업」 단독 쪽(.teaching-only-shell)도 같다(Fable ws-lobby-20261127d P2 · ws-lobby-20261127e P2). 입구는 노랑이라 빠진다 */
+html[data-lobby-theme="night"]:has(.synk-workspace),html[data-lobby-theme="night"]:has(.teaching-only-shell),html[data-lobby-theme="night"] .synk-workspace *,html[data-lobby-theme="night"] .teaching-only-shell *{scrollbar-color:rgba(170,170,170,.6) transparent}
+html[data-lobby-theme="night"]:has(.synk-workspace)::-webkit-scrollbar-thumb,html[data-lobby-theme="night"]:has(.teaching-only-shell)::-webkit-scrollbar-thumb,html[data-lobby-theme="night"] .synk-workspace *::-webkit-scrollbar-thumb,html[data-lobby-theme="night"] .teaching-only-shell *::-webkit-scrollbar-thumb{background:rgba(170,170,170,.6)}
+html[data-lobby-theme="night"]:has(.synk-workspace)::-webkit-scrollbar-thumb:hover,html[data-lobby-theme="night"]:has(.teaching-only-shell)::-webkit-scrollbar-thumb:hover,html[data-lobby-theme="night"] .synk-workspace *::-webkit-scrollbar-thumb:hover,html[data-lobby-theme="night"] .teaching-only-shell *::-webkit-scrollbar-thumb:hover{background:rgba(200,200,200,.8)}
+body:has(.synk-workspace),body:has(.teaching-only-shell){background:var(--lobby-page,#F3F1EB)}
+body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 .synk-workspace ::selection,.auth-layout ::selection{background:var(--lobby-sel)}
 
-/* ── 틀: 노란 바탕, 메뉴는 바탕 위에 바로 선다 ── */
+/* ── 틀: 종이 · 검정 바탕, 메뉴는 바탕 위에 바로 선다 ── */
 .app-shell.synk-workspace{background:var(--lobby-bg);color:var(--lobby-fg)}
 .synk-workspace .ws-side{background:transparent;border-right:0;padding:18px 12px 14px 16px}
 .synk-workspace .ws-side-brand{padding:6px 10px 22px;gap:8px;color:var(--lobby-fg)}
@@ -85,7 +96,7 @@ body:has(.synk-workspace),body:has(.auth-layout),body:has(#app.boot-shell),body:
 .synk-workspace .next-home button:focus-visible,.synk-workspace .next-home a:focus-visible,.synk-workspace .next-home summary:focus-visible,.synk-workspace .next-home h2:focus-visible{outline-color:var(--lobby-fg)}
 .synk-workspace .next-home .ws-turn-lead :focus-visible,.synk-workspace .next-home .next-card :focus-visible,.synk-workspace .next-home .ws-office-extra :focus-visible,.synk-workspace .next-home .ws-office-more :focus-visible{outline-color:var(--lobby-ink)}
 
-/* 바탕 고르기: 왼쪽 메뉴 아래(휴대폰은 「더보기」 시트) 동그란 색 셋. 고른 칸에 유리 면이 깔린다 */
+/* 바탕 고르기: 왼쪽 메뉴 아래(휴대폰은 「더보기」 시트) 동그란 색 둘(종이 · 검정). 고른 칸에 유리 면이 깔린다 */
 .synk-workspace .ws-theme{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 2px;padding:0 6px 0 10px}
 .synk-workspace .ws-theme-k{font:500 12px/1 var(--ws-sans);color:var(--lobby-mute)}
 .synk-workspace .ws-theme-picks{display:flex;gap:2px;padding:2px;border-radius:12px;background:var(--lobby-soft)}
@@ -93,9 +104,8 @@ body:has(.synk-workspace),body:has(.auth-layout),body:has(#app.boot-shell),body:
 .synk-workspace .ws-theme-pick:hover{background:var(--lobby-soft)}
 .synk-workspace .ws-theme-pick[aria-checked="true"]{background:var(--lobby-glass);box-shadow:var(--lobby-float)}
 .synk-workspace .ws-theme-pick i{display:block;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
-.synk-workspace .ws-theme-pick[data-lobby-theme-pick="yellow"] i{background:#FED027}
-.synk-workspace .ws-theme-pick[data-lobby-theme-pick="paper"] i{background:#ECE8DF}
-.synk-workspace .ws-theme-pick[data-lobby-theme-pick="night"] i{background:#161616;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.synk-workspace .ws-theme-pick[data-lobby-theme-pick="paper"] i{background:#F3F1EB}
+.synk-workspace .ws-theme-pick[data-lobby-theme-pick="night"] i{background:#0E0F12;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
 .synk-workspace .ws-theme-pick:focus-visible{outline:2px solid var(--lobby-fg);outline-offset:1px}
 /* 「더보기」 시트는 밝은 종이 판이다 */
 .synk-workspace .ws-tools-drawer .ws-theme{margin:4px 0 6px;padding:10px 12px}
@@ -106,7 +116,7 @@ body:has(.synk-workspace),body:has(.auth-layout),body:has(#app.boot-shell),body:
 .synk-workspace .ws-tools-drawer .ws-theme-pick[aria-checked="true"]{background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 2px 6px -2px rgba(0,0,0,.18)}
 .synk-workspace .ws-tools-drawer .ws-theme-pick i{width:20px;height:20px}
 .synk-workspace .ws-tools-drawer .ws-theme-pick:focus-visible{outline-color:var(--lobby-ink)}
-/* 761~960px 그림 메뉴: 이름을 감추고 셋을 세로로 쌓는다 */
+/* 761~960px 그림 메뉴: 이름을 감추고 둘을 세로로 쌓는다 */
 @media (min-width:761px) and (max-width:960px){
   .synk-workspace .ws-side .ws-theme{justify-content:center;padding:0}
   .synk-workspace .ws-side .ws-theme-k{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -114,7 +124,7 @@ body:has(.synk-workspace),body:has(.auth-layout),body:has(#app.boot-shell),body:
 }
 @media (max-width:760px){.synk-workspace .ws-side .ws-theme{display:none}}
 
-/* 사무실 · 내 차례 밖의 화면은 노란 바탕 위의 종이 한 장 안에 그대로 선다 */
+/* 사무실 · 내 차례 밖의 화면은 바탕 위의 종이 한 장 안에 그대로 선다 */
 .synk-workspace .workspace-body{background:transparent}
 .synk-workspace:not([data-view="home"]) .workspace-body{padding:12px 12px 12px 0}
 /* 판의 높이는 .workspace-body(flex, 화면 높이)가 정한다. 메신저처럼 높이를 스스로 정하는 화면을 덮지 않는다(Fable F1: 휴대폰 메신저 목록 아래가 탭에 가려졌다) */
@@ -221,7 +231,7 @@ body:has(.synk-workspace),body:has(.auth-layout),body:has(#app.boot-shell),body:
 .synk-workspace .ws-office-next .next-warning:not(.is-error)>span{color:var(--lobby-mute)}
 .synk-workspace .ws-office-more .next-assistant,.synk-workspace .ws-office-more .staff-stories,.synk-workspace .ws-office-more>section{border:0;border-radius:22px;background:var(--lobby-glass);box-shadow:var(--lobby-float);color:var(--lobby-label)}
 
-/* ── 내 차례: 왼쪽은 노란 바탕 위의 순서, 오른쪽은 지금 고른 일 한 장 ── */
+/* ── 내 차례: 왼쪽은 바탕 위의 순서, 오른쪽은 지금 고른 일 한 장 ── */
 .synk-workspace[data-home-section="inbox"] .workspace-main{background:transparent}
 .synk-workspace .ws-inbox{gap:18px;padding:14px 14px 14px 0}
 .synk-workspace .ws-inbox-list{background:transparent;border-right:0}

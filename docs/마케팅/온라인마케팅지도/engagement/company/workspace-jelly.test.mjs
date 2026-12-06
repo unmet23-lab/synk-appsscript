@@ -1,5 +1,5 @@
 // 워크스페이스 젤리 유리 겉(12-05 유호님 「네, 옮겨 주세요」, 시안 docs/디자인/워크스페이스_젤리글래스_20261204).
-// 선택자 범위, 보안 정책(style 속성 없음), 맨 끝 스타일과 스크립트 순서, 서버 경로와 방 그림, 노랑 위 글자 명암비, 전역 이름과 서로 부르는 함수를 지킨다.
+// 선택자 범위, 보안 정책(style 속성 없음), 맨 끝 스타일과 스크립트 순서, 서버 경로와 예전 방 그림 주소, 종이 · 검정 위 글자 명암비, 전역 이름과 서로 부르는 함수를 지킨다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -55,7 +55,7 @@ test('every rule stays inside the workspace; only the island, the bead and the t
 });
 
 test('the scripts build no style attributes, because the page policy drops them', () => {
-  for (const rel of ['./public/workspace-jelly.js', './public/marin-home.js', './public/workspace.js']) {
+  for (const rel of ['./public/workspace-jelly.js', './public/marin-home.js', './public/workspace.js', './public/member-organization.js']) {
     const src = read(rel);
     assert.doesNotMatch(src, /\sstyle="/, rel);
     assert.doesNotMatch(src, /setAttribute\(\s*['"]style['"]/, rel);
@@ -94,26 +94,70 @@ test('the server serves every room picture the screens ask for, and each one is 
   }
 });
 
-test('small text on the yellow, paper and night rooms keeps 4.5:1, and white counts read on the waiting red', () => {
+// 12-06 유호님 확정: 안은 종이(#F3F1EB, 기본) · 검정(#0E0F12) 둘이다. 바탕 위 옅은 글, 방 캡슐의 고른 칸 글과 장수, 기다림 빨강 위 흰 수가 모두 4.5:1을 넘는다
+test('small text on the paper and night rooms keeps 4.5:1, the picked room capsule reads on both, and white counts read on the waiting red', () => {
   const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
   const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const over = (alpha, fg, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
-  const rgbaOf = (block, name) => { const m = new RegExp('--' + name + ':rgba\\((\\d+),(\\d+),(\\d+),([.\\d]+)\\)').exec(block); return { rgb: m.slice(1, 4).map(Number), a: Number(m[4]) }; };
+  const hexOf = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+  const rgbaOf = (block, name) => { const m = new RegExp('--' + name + ':rgba\\((\\d+),(\\d+),(\\d+),([.\\d]+)\\)').exec(block); assert.ok(m, name); return { rgb: m.slice(1, 4).map(Number), a: Number(m[4]) }; };
   const base = /\.synk-workspace\{([^}]*)\}/.exec(plain)[1], night = /html\[data-lobby-theme="night"\] \.synk-workspace\{([^}]*)\}/.exec(plain)[1];
-  const yellow = [254, 208, 39], paper = [236, 232, 223], dark = [22, 22, 22];
+  const paper = hexOf('F3F1EB'), dark = hexOf('0E0F12');
   for (const name of ['wj-fg2', 'wj-fg3']) {
     const day = rgbaOf(base, name), dim = rgbaOf(night, name);
-    for (const [label, bg] of [['yellow', yellow], ['paper', paper]]) {
-      const value = ratio(over(day.a, day.rgb, bg), bg);
-      assert.ok(value >= 4.5, `${name} on ${label} ${value.toFixed(2)}`);
-    }
-    const value = ratio(over(dim.a, dim.rgb, dark), dark);
-    assert.ok(value >= 4.5, `${name} on night ${value.toFixed(2)}`);
+    const onPaper = ratio(over(day.a, day.rgb, paper), paper), onNight = ratio(over(dim.a, dim.rgb, dark), dark);
+    assert.ok(onPaper >= 4.5, `${name} on paper ${onPaper.toFixed(2)}`);
+    assert.ok(onNight >= 4.5, `${name} on night ${onNight.toFixed(2)}`);
   }
-  const hex = /--wj-wait:#([0-9A-F]{6})/i.exec(base)[1], wait = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const wait = hexOf(/--wj-wait:#([0-9A-F]{6})/i.exec(base)[1]);
   assert.ok(ratio([255, 255, 255], wait) >= 4.5, 'white count on the waiting red ' + ratio([255, 255, 255], wait).toFixed(2));
-  assert.ok(ratio(wait, yellow) >= 3, 'the waiting dot stands out from the yellow ' + ratio(wait, yellow).toFixed(2));
+  assert.ok(ratio(wait, paper) >= 3, 'the waiting dot stands out from the paper ' + ratio(wait, paper).toFixed(2));
+  // 방 캡슐: 종이에서 고른 칸은 먹 캡슐 + 흰 글, 검정에서는 미색 캡슐 + 먹 글
+  assert.ok(plain.includes('.synk-workspace .wj-room.is-sel .wj-lb{background:#161618;color:#fff;'));
+  assert.ok(plain.includes('.synk-workspace .wj-room.is-sel .wj-lb b{color:rgba(255,255,255,.76)}'));
+  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-room.is-sel .wj-lb{background:#F3F1EC;color:#141414;'));
+  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-room.is-sel .wj-lb b{color:rgba(20,20,20,.68)}'));
+  const ink = hexOf('161618'), cream = hexOf('F3F1EC'), soot = hexOf('141414');
+  assert.ok(ratio([255, 255, 255], ink) >= 4.5, 'picked capsule on paper');
+  assert.ok(ratio(over(0.76, [255, 255, 255], ink), ink) >= 4.5, 'picked count on paper ' + ratio(over(0.76, [255, 255, 255], ink), ink).toFixed(2));
+  assert.ok(ratio(soot, cream) >= 4.5, 'picked capsule on night');
+  assert.ok(ratio(over(0.68, [20, 20, 20], cream), cream) >= 4.5, 'picked count on night ' + ratio(over(0.68, [20, 20, 20], cream), cream).toFixed(2));
+  // 바탕 위 방 이름(캡슐 안 글)은 로비 바탕 글 색이다
+  assert.match(plain, /\.synk-workspace \.wj-lb\{[^}]*color:var\(--lobby-fg\)/);
+  // 라운지 점(먹색)은 어두운 면에서 미색, 검정의 미색 캡슐 위에서는 먹으로 뒤집힌다
+  assert.ok(plain.includes('.synk-workspace .wj-room[data-room="lounge"].is-sel .wj-dot{background:#E6E2D8}'));
+  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-room[data-room="lounge"].is-sel .wj-dot{background:#1B1A17}'));
+  // 검정의 카드 · 독 · 떠오르는 창 안 글(실제 --wj-m-top을 검정 바탕 #0E0F12 위에 합성한 값으로 잰다, CB3)
+  const nightTop = rgbaOf(night, 'wj-m-top'), panel = over(nightTop.a, nightTop.rgb, dark);
+  for (const [name, min] of [['wj-card-ink2', 4.5], ['wj-card-ink3', 4.5]]) {
+    const c = rgbaOf(night, name), r = ratio(over(c.a, c.rgb, panel), panel);
+    assert.ok(r >= min, `${name} on the night card ${r.toFixed(2)}`);
+  }
+  assert.match(night, /--wj-card-ink:#F3F1EC;/);
+  // 노란 채우기 아이콘은 없다(스모크드 먹 + 유리)
+  assert.doesNotMatch(plain, /--gf:#FED027/);
+  assert.match(base, /--gf:rgba\(22,22,24,\.14\);--gh:rgba\(255,255,255,\.92\);--gb:#161618;--go:\.42;/);
+});
+
+// 12-06 안 C: 화면은 3D 젤리 장난감 그림을 더는 그리지 않는다. 예전 공개 주소(/ws-jelly/*.webp 42개)는 서버가 계속 내어 준다(위 시험)
+test('the screens no longer paint the 3D jelly toys, and the rooms are glass capsules with colour dots', () => {
+  for (const rel of ['./public/marin-home.js', './public/workspace.js', './public/workspace-jelly.js', './public/member-organization.js']) {
+    const code = read(rel).split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
+    assert.doesNotMatch(code, /\/ws-jelly\//, rel + ' paints no /ws-jelly/ picture');
+    assert.doesNotMatch(code, /\.webp/, rel + ' asks for no WebP');
+  }
+  assert.doesNotMatch(plain, /\.wj-obj\b|\.ws-obj-ic\b|data-play/, 'no toy styles remain');
+  const home = read('./public/marin-home.js'), shell = read('./public/workspace.js'), org = read('./public/member-organization.js');
+  assert.ok(home.includes('<span class="wj-lb" aria-hidden="true"><i class="wj-dot"></i><span class="wj-lb-name">${escape(room.job)}</span><b>'));
+  assert.ok(home.includes('<div class="wj-bd"><div class="wj-tx">'), 'the card body is one full-width column');
+  assert.ok(home.includes('<span class="wj-fan-card"><i class="wj-dot" data-room="${escape(entry.room)}" aria-hidden="true"></i><span class="wj-fan-code">${escape(WS_ROOMS.find(r=>r.id===entry.room)?.job||\'\')}</span>'));
+  for (const room of ['lab', 'shift', 'pulse', 'path', 'lounge', 'desk']) assert.match(shell, new RegExp(`\\broom_${room}:\\{b:`), 'glass glyph for ' + room);
+  assert.ok(shell.includes('<span class="ws-room-ic" data-room="${escape(room)}" aria-hidden="true">${workspaceGlassGlyph(\'room_\'+room)}<i class="ws-room-dot"></i></span>'));
+  assert.ok(org.includes('<span class="org-tag-charm" data-brand="${brand}" aria-hidden="true">${escape(brand)}</span>'));
+  assert.ok(org.includes('<i class="org-dot ${css}" data-brand="${brand}" aria-hidden="true"></i>'));
+  assert.doesNotMatch(jelly, /wjPlay|wjPlayBlob|wjPlayCache/, 'the toy player is gone');
+  assert.match(jelly, /\.wj-shelf'\),shelfTop=/, 'the island sits between the deck and the capsule bar');
 });
 
 // 12-05 Fable F1: 끝낸 카드는 처리가 받아들여졌을 때만 센다. 공유하신 게시물은 고른 쪽의 기다리는 결정으로 돌아와야 하고,
@@ -180,4 +224,85 @@ test('the jelly script keeps to wj names and finds the office functions it paint
   for (const name of ['wjAfterRender', 'wjTurnSeen', 'wjOfficePaint']) assert.match(jelly, new RegExp(`function ${name}\\(`), 'workspace-jelly.js has ' + name);
   assert.match(shell, /typeof wjAfterRender==='function'/, 'the shell calls the jelly painter only when it is there');
   assert.match(home, /typeof wjOfficePaint==='function'/, 'the office calls the jelly painter only when it is there');
+});
+
+// 12-06 GPT 교차 검수(GA7 · C016 · GB3): 사진 없는 글 카드에 빈 그림 칸이 없고, 영문 방 키 대신 한글 방 이름을 쓰며, 뒤 카드 머리는 색만으로 방을 가리지 않는다
+test('office cards have no empty picture column, wallet cards and back card heads name the room in Korean', () => {
+  const home = read('./public/marin-home.js');
+  assert.doesNotMatch(home, /wj-pic(?!k)/, 'no picture column in the card markup');
+  assert.doesNotMatch(plain, /\.wj-pic(?!k)|--wj-pic\b/, 'no picture column styles');
+  assert.doesNotMatch(home, /wj-fan-code">\$\{escape\(\(WS_ROOMS[^}]*\.toUpperCase\(\)/, 'the wallet shows no English room key');
+  assert.match(plain, /\.synk-workspace \.wj-bd\{display:flex;flex-direction:column;/);
+  assert.match(plain, /\.synk-workspace \.wj-tx\{[^}]*padding:26px 32px 24px/);
+  assert.match(plain, /@media \(max-width:760px\)\{[\s\S]*?\.synk-workspace \.wj-tx\{padding:20px 18px\}/);
+  assert.doesNotMatch(plain, /grid-template-rows:88px/, 'no empty 88px band on phones');
+  // 뒤 카드 머리: 색 점 옆 한글 방 이름, 맨 앞 카드는 출처만
+  assert.ok(home.includes('<span class="wj-co">${escape(wsCardSource(item))}</span><span class="wj-room-tag">${escape(room.job)}</span><span class="wj-t">'));
+  assert.ok(home.includes('aria-label="${escape(room.job)}, ${escape(item.title)}, 맨 앞으로 꺼내기"'));
+  assert.match(plain, /\.synk-workspace \.wj-room-tag\{flex:none;font:600 12px\/1 var\(--ws-sans\);color:var\(--wj-card-ink3\);white-space:nowrap\}/);
+  assert.ok(plain.includes('.synk-workspace .wj-card[data-at="0"] .wj-room-tag{display:none}'));
+  assert.ok(plain.includes('.synk-workspace .wj-card[data-at="0"] .wj-t{visibility:hidden}'));
+  assert.match(plain, /\.synk-workspace \.wj-t\{flex:1;min-width:0;[^}]*text-overflow:ellipsis/);
+});
+
+// 12-06 GA5 · GA6 · 밤 사람 화면: 회사 배지 대비, 켜진 거르개는 마우스를 올려도 켜진 모습, 창을 연 동안 다른 사원증은 .72
+test('people screen: badge glass reads on the brightest coral, a pressed filter stays pressed on hover at night, other tags stay legible', () => {
+  const org = read('./public/member-organization.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const m = /\.synk-workspace \.org-tag-charm\{[^}]*background:rgba\((\d+),(\d+),(\d+),([.\d]+)\)/.exec(org);
+  assert.ok(m, 'charm background');
+  const a = Number(m[4]), glass = m.slice(1, 4).map(Number), coral = [0xF9, 0x68, 0x59];
+  const r = ratio([255, 255, 255], glass.map((v, i) => v * a + coral[i] * (1 - a)));
+  assert.ok(r >= 5.5, 'white badge text on LAB coral ' + r.toFixed(2));
+  // 밤의 일반 단추 호버는 켜진 거르개를 건드리지 않고, 켜진 거르개는 호버 때도 켜진 모습이다
+  assert.ok(org.includes('html[data-lobby-theme="night"] .synk-workspace .organization-page .btn:not(.primary):not([aria-pressed="true"]):hover:not(:disabled),'));
+  assert.doesNotMatch(org, /\.organization-page \.btn:not\(\.primary\):hover:not\(:disabled\)/);
+  assert.match(org, /html\[data-lobby-theme="night"\] \.synk-workspace \.organization-page \.btn\.org-toggle\[aria-pressed="true"\],\s*html\[data-lobby-theme="night"\] \.synk-workspace \.organization-page \.btn\.org-toggle\[aria-pressed="true"\]:hover:not\(:disabled\)\{color:#FFFFFF;background:var\(--org-pill\);box-shadow:var\(--org-pill-edge\)\}/);
+  assert.ok(org.includes('html[data-lobby-theme="night"] body:has(#overlay .org-sheet) .synk-workspace .org-tag:not([data-picked]){filter:none;opacity:.72}'));
+  assert.ok(org.includes('html[data-lobby-theme="night"] body:has(#overlay .org-sheet) .synk-workspace .org-tag:not([data-picked]):hover{opacity:.94}'));
+  assert.doesNotMatch(org, /opacity:\.45/);
+  // GA1 · r2 GA1/GA5: 검정 업무 정보 창의 초점 테두리는 어두운 판에서 밝은 미색, 밝은 노란 충돌 알림 판에서는 먹 색이다
+  const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const sheetFocus = /html\[data-lobby-theme="night"\] body:has\(\.synk-workspace\) #overlay \.org-sheet :focus-visible\{outline:2px solid (#[0-9A-Fa-f]{6});outline-offset:2px\}/.exec(org);
+  const conflictFocus = /html\[data-lobby-theme="night"\] body:has\(\.synk-workspace\) #overlay \.org-sheet \.org-conflict :focus-visible\{outline:2px solid (#[0-9A-Fa-f]{6});outline-offset:2px\}/.exec(org);
+  const conflictBg = /body:has\(\.synk-workspace\) #overlay \.org-conflict\{[^}]*background:(#[0-9A-Fa-f]{6})/.exec(org);
+  assert.ok(sheetFocus && conflictFocus && conflictBg, 'night sheet and conflict focus ring rules');
+  assert.ok(conflictFocus.index > sheetFocus.index, 'conflict focus override comes after sheet focus rule');
+  assert.ok(ratio(hex(sheetFocus[1]), [0x19, 0x1B, 0x20]) >= 7, 'night sheet focus ring contrast');
+  assert.ok(ratio(hex(conflictFocus[1]), hex(conflictBg[1])) >= 7, 'night conflict banner focus ring contrast');
+});
+
+// 12-06 GA2 · GA3 · r2 GA2/GA4: 검정 바탕의 「내 글감」 단추 호버 · 경고 배너 · 공개/마감 배지가 실제 카드/배지 배경 위에서 또렷하게 읽힌다
+test('night staff-stories controls: hovered buttons and status badges keep contrast', () => {
+  const ss = read('./public/staff-stories.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const over = (alpha, fg, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
+  const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const parseRgba = (re, src, name) => {
+    const m = re.exec(src);
+    assert.ok(m, name);
+    return { rgb: m.slice(1, 4).map(Number), a: Number(m[4]) };
+  };
+  const night = /html\[data-lobby-theme="night"\] \.synk-workspace\{([^}]*)\}/.exec(plain)[1];
+  const mTop = parseRgba(/--wj-m-top:rgba\((\d+),(\d+),(\d+),([.\d]+)\)/, night, 'night --wj-m-top');
+  const nightCard = /html\[data-lobby-theme="night"\] \.synk-workspace :is\(\.wj-card,[^}]*\)\{([^}]*)\}/.exec(plain)[1];
+  const canvas = parseRgba(/--ws-canvas:rgba\((\d+),(\d+),(\d+),([.\d]+)\)/, nightCard, 'night --ws-canvas');
+  const panel = over(mTop.a, mTop.rgb, [0x0E, 0x0F, 0x12]);
+  const card = over(canvas.a, canvas.rgb, panel);
+  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-below .ss-btn:not(.is-primary):hover:not(:disabled){background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.26);color:#F3F1EC}'));
+  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-below .ss-btn.is-primary:hover:not(:disabled){background:#FFE054;border-color:#FFE054;color:#141414}'));
+  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-below .ss-banner.is-warn{border-left-color:#FCD34D}'));
+  const liveColor = /html\[data-lobby-theme="night"\] \.synk-workspace \.wj-below \.ss-badge\.is-live\{color:(#[0-9A-Fa-f]{6})\}/.exec(plain);
+  const warnColor = /html\[data-lobby-theme="night"\] \.synk-workspace \.wj-below \.ss-badge\.is-warn\{color:(#[0-9A-Fa-f]{6})\}/.exec(plain);
+  assert.ok(liveColor, 'night live badge color');
+  assert.ok(warnColor, 'night warn badge color');
+  const liveFill = parseRgba(/\.ss-badge\.is-live\s*\{[^}]*background:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([.\d]+)\s*\)/, ss, 'ss-badge.is-live background');
+  const warnFill = parseRgba(/\.ss-badge\.is-warn\s*\{[^}]*background:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([.\d]+)\s*\)/, ss, 'ss-badge.is-warn background');
+  const liveBg = over(liveFill.a, liveFill.rgb, card), warnBg = over(warnFill.a, warnFill.rgb, card);
+  assert.ok(ratio(hex(liveColor[1]), liveBg) >= 7, 'live badge contrast on card');
+  assert.ok(ratio(hex(warnColor[1]), warnBg) >= 7, 'warn badge contrast on card');
 });

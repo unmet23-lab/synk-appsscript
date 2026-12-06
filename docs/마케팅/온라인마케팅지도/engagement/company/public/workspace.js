@@ -51,6 +51,13 @@ const WORKSPACE_GLASS_GLYPHS={
   flow:{b:`<circle cx="6.6" cy="6.2" r="4"/><path d="M6.6 8v4.8a4 4 0 0 0 4 4H16" ${WORKSPACE_GLASS_LINE} stroke-width="2.6"/>`,f:'<circle cx="16.8" cy="16.6" r="5"/>'},
   pulse:{b:`<path d="M2.6 12.4h3.6l3-7 4.8 13.2 2.6-6.2h4.8" ${WORKSPACE_GLASS_LINE} stroke-width="2.7"/>`,f:'<circle cx="18" cy="12.4" r="4.2"/>'},
   gear:{b:'<rect x="2" y="6.8" width="19" height="10.4" rx="5.2"/>',f:'<circle cx="16" cy="12" r="6.4"/>'},
+  // 방(회사) 여섯의 두 겹 유리 표식(12-06 유호님 확정 안 C: 3D 젤리 장난감을 걷어 내고 독 아이콘과 같은 먹 + 유리 결로 통일)
+  room_lab:{b:'<rect x="3.2" y="3.2" width="12.6" height="15.2" rx="3.4"/>',f:'<path d="M10.4 8.2h7.6a3.4 3.4 0 0 1 3.4 3.4v3.4a3.4 3.4 0 0 1-3.4 3.4h-2.4l-2.6 2.2c-.5.4-1.2.1-1.2-.5v-1.7h-1.4A3.4 3.4 0 0 1 7 15v-3.4a3.4 3.4 0 0 1 3.4-3.4z"/>',d:`<path d="M12 13.4h4.8" ${WORKSPACE_GLASS_LINE} stroke-width="1.9"/>`},
+  room_shift:{b:'<rect x="2.6" y="4.2" width="14.2" height="11.2" rx="3"/>',f:'<rect x="7.8" y="8.6" width="13.6" height="11.2" rx="3.2"/>',d:`<path d="M12.2 14.2h4.8m-2.1-2.3 2.3 2.3-2.3 2.3" ${WORKSPACE_GLASS_LINE} stroke-width="1.85"/>`},
+  room_pulse:{b:'<rect x="2.6" y="4.8" width="18.8" height="14.4" rx="3.8"/>',f:'<circle cx="13.6" cy="12" r="5.6"/>',d:'<circle cx="7.4" cy="9" r="1.15"/>'},
+  room_path:{b:'<path d="M4.2 20V11a7.8 7.8 0 0 1 15.6 0v9a1.4 1.4 0 0 1-1.4 1.4H5.6A1.4 1.4 0 0 1 4.2 20z"/>',f:'<circle cx="15.8" cy="14.6" r="5.6"/>',d:`<path d="M13.7 14.6h4.2m-1.8-2 2 2-2 2" ${WORKSPACE_GLASS_LINE} stroke-width="1.8"/>`},
+  room_lounge:{b:'<circle cx="9.6" cy="14.4" r="6.3"/>',f:'<rect x="10.4" y="3.6" width="11" height="8.4" rx="4.2"/>',d:''},
+  room_desk:{b:'<rect x="3" y="3.2" width="13.8" height="13.8" rx="3.6"/>',f:'<rect x="8.2" y="8.2" width="12.8" height="12.8" rx="3.6"/>',d:`<path d="M14.6 11.8v5.6M11.8 14.6h5.6" ${WORKSPACE_GLASS_LINE} stroke-width="1.85"/>`},
 };
 const WORKSPACE_GLASS_FOR={office:'home',inbox:'card',chat:'chat',sns:'sns',make:'make',people:'people',admin:'shield',tip:'heart',collect:'doc',board:'flow',health:'pulse',settings:'gear',file:'company',search:'find',more:'admin',external:'doc'};
 let workspaceGlassSeq=0;
@@ -58,8 +65,8 @@ function workspaceGlassGlyph(name){
   const g=WORKSPACE_GLASS_GLYPHS[WORKSPACE_GLASS_FOR[name]||name]||WORKSPACE_GLASS_GLYPHS.home,n=++workspaceGlassSeq;
   return `<svg class="ws-glyph ws-gi" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><mask id="wgm${n}" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff"/><g fill="#000">${g.f}</g></mask><clipPath id="wgc${n}">${g.f}</clipPath></defs><g class="ws-gi-ink" fill="currentColor" mask="url(#wgm${n})">${g.b}</g><g class="ws-gi-f">${g.f}</g><g clip-path="url(#wgc${n})"><g class="ws-gi-b">${g.b}</g><g class="ws-gi-h">${g.f}</g></g>${g.d?`<g fill="currentColor">${g.d}</g>`:''}</svg>`;
 }
-// 회사 줄 · 카드 머리의 방 오브제 미니(선반의 그 젤리 오브제로 회사를 알린다. 색 네모만 두니 얼룩 같았다, 12-04 카본)
-function workspaceRoomIcon(room){return `<img class="ws-obj-ic" src="/ws-jelly/${room}-ic.webp" alt="" width="30" height="30" decoding="async">`;}
+// 회사 줄의 방 표식: 두 겹 유리 아이콘과 오른쪽 위 방 색 점(12-06 안 C. 3D 젤리 그림은 그리지 않는다. 서버의 /ws-jelly/ 그림 주소는 예전 링크를 위해 남아 있다)
+function workspaceRoomIcon(room){return `<span class="ws-room-ic" data-room="${escape(room)}" aria-hidden="true">${workspaceGlassGlyph('room_'+room)}<i class="ws-room-dot"></i></span>`;}
 // 회사 이름 옆 작은 네모(사업 색은 표시에만).
 function workspaceCompanyMark(company){return company?`<i class="ws-co" data-co="${escape(company)}" aria-hidden="true"></i>`:'';}
 
@@ -164,7 +171,7 @@ function workspaceTabBar(demoMode=false){
   const elsewhere=!demoMode&&!['home','messenger','social'].includes(view);
   return `<nav class="ws-tabbar" aria-label="아래 메뉴"><span class="ws-tab-pill" aria-hidden="true"></span>${items}<button type="button" class="ws-tab" id="ws-tools-toggle" data-action="workspace-tools-toggle" aria-haspopup="dialog" aria-controls="ws-tools-drawer" aria-expanded="${open}" ${elsewhere?'aria-current="page"':''}>${workspaceGlassGlyph('more')}<span>더보기</span></button></nav>`;
 }
-// 바탕 색 고르기(노랑 · 종이 · 밤). 그리는 일과 기억은 <head>의 workspace-theme.js가 맡는다
+// 바탕 색 고르기(종이 · 검정, 12-06. 노랑은 입구에만). 그리는 일과 기억은 <head>의 workspace-theme.js가 맡는다
 function workspaceThemePick(where){return typeof window!=='undefined'&&window.SynkLobbyTheme?window.SynkLobbyTheme.html(where):'';}
 function workspaceToolsDrawer(demoMode=false){
   const view=workspacePrimaryView(),open=workspaceToolsOpen();

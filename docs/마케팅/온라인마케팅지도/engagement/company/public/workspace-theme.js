@@ -1,12 +1,13 @@
 // 워크스페이스 바탕 색 고르기(2026-11-27 유호님 「색깔 변경기능도 넣어줄수있어? 계속 노란색을 보고있으면 눈이 아프니까」).
-// 노랑(기본) · 종이 · 밤 셋. 고른 값은 이 기기의 브라우저에만 남는다(localStorage, 읽고 쓰기 실패는 조용히 기본으로).
+// 12-06 유호님 확정: 노랑은 입구(로그인 · 부트)에만 남고, 워크스페이스 안은 종이(기본) · 검정 둘이다. 예전 기기에 남은 'yellow'나 모르는 값은 종이로 돌아간다.
+// 고른 값은 이 기기의 브라우저에만 남는다(localStorage, 읽고 쓰기 실패는 조용히 기본으로).
 // <head>에서 먼저 읽혀 첫 화면이 그려지기 전에 <html data-lobby-theme>를 붙인다. 고르는 단추는 workspace.js가 SynkLobbyTheme.html()로 그린다.
 (function(){
   'use strict';
   var KEY='synk.workspace.lobby-theme';
-  var THEMES=[['yellow','노랑'],['paper','종이'],['night','밤']];
+  var THEMES=[['paper','종이'],['night','검정']];
   var known=function(v){for(var i=0;i<THEMES.length;i++)if(THEMES[i][0]===v)return true;return false;};
-  function read(){try{var v=window.localStorage.getItem(KEY);return known(v)?v:'yellow';}catch(e){return 'yellow';}}
+  function read(){try{var v=window.localStorage.getItem(KEY);return known(v)?v:'paper';}catch(e){return 'paper';}}
   function apply(v){var root=document.documentElement;if(root.getAttribute('data-lobby-theme')!==v)root.setAttribute('data-lobby-theme',v);}
   var current=read();apply(current);
   function sync(){
@@ -19,7 +20,7 @@
     sync();
     if(focus){var el=focus.closest&&focus.closest('[role="radiogroup"]');var next=el&&el.querySelector('[data-lobby-theme-pick="'+v+'"]');if(next)next.focus();}
   }
-  // 고르는 자리 하나: 라디오 단추 셋(동그란 색 견본). 이름은 낭독기와 툴팁으로 읽힌다
+  // 고르는 자리 하나: 라디오 단추 둘(동그란 색 견본). 이름은 낭독기와 툴팁으로 읽힌다
   function html(where){
     var items='';
     for(var i=0;i<THEMES.length;i++){var id=THEMES[i][0],label=THEMES[i][1],on=id===current;

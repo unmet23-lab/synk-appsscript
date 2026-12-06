@@ -304,9 +304,10 @@ test('SHIFT and PATH staff load personal open schedules immediately on home with
   const initialHtml=f.run('marinHomePage()');
   // 11-25 사무실: 방에는 수를 붙이지 않는다(설계 13절). 받기 전에는 「확인하고 있어요」를 보이고 0이라고 말하지 않는다.
   // 12-05 젤리 유리: 방 선반은 누르면 그 방 카드만 남기고, 받기 전에는 장수를 말하지 않고 일을 마친 모습으로도 두지 않는다.
-  assert.match(initialHtml,/data-room="shift" data-wj="room" data-play="rest" aria-pressed="false" aria-label="SHIFT AI 강의, 확인하고 있어요"/);
-  assert.match(initialHtml,/data-room="path" data-wj="room" data-play="rest" aria-pressed="false" aria-label="PATH 유학 상담, 확인하고 있어요"/);
-  assert.doesNotMatch(initialHtml,/남은 카드 없음|data-room="(?:shift|path)"[^>]*data-play="end"/);
+  // 12-06 안 C: 방 바는 유리 캡슐이고 3D 그림(data-play · /ws-jelly/)은 그리지 않는다.
+  assert.match(initialHtml,/data-room="shift" data-wj="room" aria-pressed="false" aria-label="SHIFT AI 강의, 확인하고 있어요"><span class="wj-lb" aria-hidden="true"><i class="wj-dot"><\/i><span class="wj-lb-name">AI 강의<\/span><b><\/b><\/span><\/button>/);
+  assert.match(initialHtml,/data-room="path" data-wj="room" aria-pressed="false" aria-label="PATH 유학 상담, 확인하고 있어요"/);
+  assert.doesNotMatch(initialHtml,/남은 카드 없음|data-play=|\/ws-jelly\//);
   assert.match(initialHtml,/내 차례를 확인하고 있어요/);
   assert.doesNotMatch(initialHtml,/지금 손댈 일이 없어요|내 차례 없음/);
   await tick();

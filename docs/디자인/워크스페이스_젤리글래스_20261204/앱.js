@@ -10,14 +10,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ── 보기 설정(보기.html이 WS.set으로 바꾼다) ──
-const OPT = { bg: params.get('bg') || 'yellow', mat: params.get('mat') || 'clear', motion: params.get('motion') || 'full', sound: params.get('sound') === '1' };
+// 바탕은 종이(기본) · 검정 둘이다(12-06 유호님 확정). 노랑은 입구(로비)에만 남고, 예전 주소의 ?bg=yellow도 종이로 연다
+const OPT = { bg: params.get('bg') === 'night' ? 'night' : 'paper', mat: params.get('mat') || 'clear', motion: params.get('motion') || 'full', sound: params.get('sound') === '1' };
 const reduced = () => OPT.motion === 'reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 // 휴대폰 배치인지는 창이 아니라 기기 틀의 너비로 본다(보기 막대가 틀을 휴대폰 크기로 줄일 수 있다)
 const isPhone = () => ($('#device')?.clientWidth || innerWidth) <= 760;
-// 젤리 오브제 그림: 밤 바탕은 그림자를 검게 다듬은 -n 한 벌을 쓴다.
-// Safari와 아이폰은 VP9 알파 영상의 투명한 곳을 검게 그려서, 영상 대신 한 번만 도는 WebP로 움직인다.
-const WEBKIT = (() => { const u = navigator.userAgent; return params.get('webkit') === '1' || /iPhone|iPad|iPod/.test(u) || (/Safari\//.test(u) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|Android/.test(u)); })();
-const jsrc = (id, part, ext) => `${A.jelly}${id}${part}${OPT.bg === 'night' ? '-n' : ''}.${ext}`;
 // 기기 틀 안의 좌표: 틀이 작게 줄어 있어도 떠오르는 창을 누른 자리에 맞춘다
 function localRect(el) {
   const dv = $('#device'), d = dv.getBoundingClientRect(), s = d.width / (dv.offsetWidth || d.width || 1) || 1, r = el.getBoundingClientRect();
@@ -48,10 +45,8 @@ function makeSprings() {
   s.setProperty('--sp-jelly', SPRING.jelly.ease); s.setProperty('--sp-jelly-d', SPRING.jelly.ms + 'ms');
 }
 function applyOpt() {
-  const night = body.dataset.bg === 'night';
   body.dataset.bg = OPT.bg; body.dataset.mat = OPT.mat; body.dataset.motion = reduced() ? 'reduce' : 'full';
   makeSprings();
-  if (night !== (OPT.bg === 'night')) setJelly();
 }
 applyOpt();
 
@@ -145,9 +140,10 @@ function gi(k) {
   const g = GI[k], n = ++giN;
   return `<svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="gm${n}" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff"/><g fill="#000">${g.f}</g></mask><clipPath id="gc${n}">${g.f}</clipPath></defs><g fill="currentColor" mask="url(#gm${n})">${g.b}</g><g class="gi-f">${g.f}</g><g clip-path="url(#gc${n})"><g class="gi-b">${g.b}</g><g class="gi-h">${g.f}</g></g>${g.d ? `<g fill="currentColor">${g.d}</g>` : ''}</svg>`;
 }
-// 방 오브제 미니: 카드 머리와 사람 줄에서 선반의 그 오브제로 방과 회사를 알린다(색 네모만 두니 얼룩처럼 보였다, 12-04 카본)
+// 방 표식: 카드 머리와 사람 줄은 7px 방 색 점 하나로 방과 회사를 알린다(12-06 안 C. 3D 젤리 아이콘을 걷었다)
 const CO_OBJ = { LAB: 'lab', SHIFT: 'shift', PULSE: 'pulse', PATH: 'path', SYNK: 'lounge' };
-const objIc = id => `<img class="obj-ic" src="${A.jelly}${id}-ic.webp" alt="" width="30" height="30">`;
+// 방 색 점은 data-room을 쓰지 않는다. 문서 클릭 위임이 [data-room]을 방 단추로 잡아 지갑의 되돌리기 · 사람 행 열기를 가로챘다(12-06 GA1)
+const rmDot = id => `<i class="rm-dot" data-rm-c="${id}" style="--c:${(ROOMS.find(r => r.id === id) || {}).color || '#8E8A80'}" aria-hidden="true"></i>`;
 
 const TABS = [
   { id: 'home', label: '사무실', ic: 'home' },
@@ -348,7 +344,7 @@ function cardEl(item) {
   el.className = 'card mk' + (item.shape === 'tall' ? ' tall' : ''); el.dataset.id = item.id; el.style.setProperty('--c', roomOf(item).color);
   const acts = item.acts.map(a => `<button class="${a.primary ? 'jb' : 'wb'}" type="button" data-act="${a.k}" data-id="${item.id}">${esc(a.label)}${a.primary ? ARROW : ''}</button>`).join('');
   // 부른 사람 줄은 상태 줄에 같은 이름이 없을 때만 둔다(「김하린」이 제목 위아래에 두 번 나왔다, 12-04 맹검 3차)
-  el.innerHTML = `<header class="hd"><span class="n"></span>${objIc(roomOf(item).id)}<span class="co">${esc(roomOf(item).name)}</span><span class="t">${esc(item.title)}</span><span class="d${item.late ? ' late' : ''}">${esc(item.due)}${item.late ? ' 지남' : ''}</span></header>
+  el.innerHTML = `<header class="hd"><span class="n"></span>${rmDot(roomOf(item).id)}<span class="co">${esc(roomOf(item).name)}</span><span class="t">${esc(item.title)}</span><span class="d${item.late ? ' late' : ''}">${esc(item.due)}${item.late ? ' 지남' : ''}</span></header>
   <div class="bd">${picHTML(item)}<div class="tx">
     <span class="flag${item.rank < 2 ? '' : ' calm'}"><i></i>${esc(item.why)}<span>${esc(item.kind)}</span></span>
     <h2>${esc(item.title)}</h2>
@@ -399,7 +395,7 @@ function paintDeck() {
     fan.onpointerover = fan.onfocusin = e => { const b = e.target.closest('[data-back]'); if (b) tell(byId(b.dataset.back).title, true); };
     fan.onpointerleave = fan.onfocusout = () => tell(hint, false);
     fan.style.setProperty('--m', (ids.length - 1) / 2); fan.style.setProperty('--fd', (lastCard ? FAN.late : FAN.soon) + 'ms'); fan.style.setProperty('--fs2', FAN.step + 'ms');
-    fan.innerHTML = ids.map((id, i) => { const it = byId(id); return `<li style="--i:${i};--c:${roomOf(it).color}"><button type="button" data-back="${id}" aria-label="${esc(it.title)}, 다시 꺼내기"><img${it.img ? '' : ' class="ob"'} src="${it.img ? IMG[it.img] : `${A.jelly}${roomOf(it).id}-end.webp`}" alt=""></button></li>`; }).join('');
+    fan.innerHTML = ids.map((id, i) => { const it = byId(id); return `<li style="--i:${i};--c:${roomOf(it).color}"><button type="button" data-back="${id}" aria-label="${esc(it.title)}, 다시 꺼내기">${it.img ? `<img src="${IMG[it.img]}" alt="">` : `<span class="fanc">${rmDot(roomOf(it).id)}<b>${esc(roomOf(it).name)}</b><span class="fanc-lines" aria-hidden="true"><i></i><i></i></span></span>`}</button></li>`; }).join('');
   }
   fitDeck();
 }
@@ -507,14 +503,15 @@ function placeIsland(keep) {
   const el = $('#island');
   // 사무실(PC)에서는 방금 넘긴 카드 바로 밑에 뜬다. 가운데 위에 띄우니 뒤에 쌓인 카드 제목을 가렸다(12-04 마지막 확인)
   const home = Q.screen !== 'lobby' && Q.tab === 'home', phone = isPhone(), box = $('#device'), dv = box.getBoundingClientRect(), dk = $('#deck').getBoundingClientRect(), k = dv.width / (box.offsetWidth || 1) || 1;
-  // 카드와 선반 사이 빈틈의 가운데에 선다. 옆 패널 폭에서 알림이 선반의 오브제를 덮었다(12-04 마지막 확인). 휴대폰에서는 카드와 탭 막대 사이가 빈틈이다
-  // 휴대폰에서도 선반이 보이면 오브제 윗부분까지를 빈틈으로 셈한다. 탭 막대까지로 셈하니 알림이 가와 노트북의 윗머리를 덮었다(12-05 마지막 확인)
-  const objTop = Math.min(...$$('.room .obj').map(o => { const r = o.getBoundingClientRect(); return r.top + r.height * .2; }));
+  // 카드와 방 캡슐 바 사이 빈틈의 가운데에 선다. 휴대폰에서는 카드와 탭 막대(또는 캡슐 바) 사이가 빈틈이다
+  const sh = $('#shelf')?.getBoundingClientRect(), objTop = sh && sh.height ? sh.top : Infinity;
   const tabTop = phone ? $('#tabbar').getBoundingClientRect().top : 0;
   const free = ((phone ? Math.min(tabTop, objTop) : objTop) - dk.bottom) / k;
   // 휴대폰에서도 카드 밑에 뜬다. 맨 위에 띄우니 방금 줄어든 큰 장수를 덮었다(12-05). 카드와 탭 막대 사이가 좁으면 머리 줄 밑에 뜬다.
   // 탭 막대 바로 위에 못 박으니 카드를 줄줄이 넘길 때 다음 카드의 단추를 세 번에 한 번꼴로 가렸다(12-04 마지막 확인)
-  const under = keep ? keep === 'under' : home && (!phone || (tabTop - dk.bottom) / k >= 56);
+  // 카드 밑변과 그 아래 첫 장애물(방 캡슐 바, 휴대폰은 탭 막대 중 위쪽) 사이가 56px보다 좁으면 끼워 넣지 않고 머리 줄 밑에 둔다.
+  // 390px 휴대폰에서 탭 막대까지만 재니 카드와 캡슐 바 사이 19px 틈에 섬이 들어가 캡슐 바를 덮었다(12-06 GA4)
+  const under = (keep ? keep === 'under' : home) && free >= 56;
   el.style.left = under ? (dk.left + dk.width / 2 - dv.left) / k + 'px' : '';
   el.style.top = under ? (dk.bottom - dv.top) / k + Math.max(phone ? 4 : -16, Math.min(22, (free - 48) / 2)) + 'px' : '';
   const top = home && !under, m = $('#mini');
@@ -536,89 +533,43 @@ function say(text, o = {}) {
   clearTimeout(islandT); islandT = setTimeout(() => el.classList.remove('on'), o.undo ? 5200 : 3200);
 }
 
-// ── 방 선반 ──
+// ── 방 바(12-06 안 C: 미니멀 리퀴드 글래스 캡슐) ──
 function paintRooms() {
   const wrap = $('#rooms');
-  wrap.innerHTML = ROOMS.map(r => `<button class="room" type="button" data-room="${r.id}" data-play="rest" style="--c:${r.color}" aria-pressed="false" title="${esc(r.job)}">
-    <span class="obj"><img class="rest" alt="" draggable="false">${WEBKIT ? '<img class="anim" alt="" draggable="false">' : '<video muted playsinline preload="auto" aria-hidden="true"></video>'}<img class="end" alt="" draggable="false"></span>
-    <span class="lb">${esc(r.name)}<b>0</b></span></button>`).join('');
-  $$('.room', wrap).forEach(b => {
-    const obj = b.querySelector('.obj'), v = b.querySelector('video');
-    // 밤 한 벌이 아직 없으면 낮 그림으로, 그림이 아예 없으면 빈 젤리 칸으로
-    $$('img.rest,img.end', obj).forEach(im => im.addEventListener('error', () => {
-      if (/-n\.webp$/.test(im.src)) { im.src = im.src.replace(/-n\.webp$/, '.webp'); return; }
-      if (im.classList.contains('rest')) { obj.classList.add('blank'); $$('img,video', obj).forEach(x => x.remove()); }
-    }));
-    if (v) {
-      v.addEventListener('error', () => { if (/-n\.webm$/.test(v.src)) { v.src = v.src.replace(/-n\.webm$/, '.webm'); return; } b.dataset.novideo = ''; });
-      if (!v.canPlayType('video/webm; codecs="vp09.00.10.08"')) b.dataset.novideo = '';
-      v.addEventListener('ended', () => { if (stays(b)) b.dataset.play = 'end'; });
-    }
-  });
-  setJelly();
+  wrap.innerHTML = ROOMS.map(r => `<button class="room" type="button" data-room="${r.id}" style="--c:${r.color}" aria-pressed="false">
+    <span class="lb" aria-hidden="true"><i class="rm-dot"></i><span class="lb-n">${esc(r.name)}</span><b></b></span></button>`).join('');
   paintRoomCounts();
   const si = $('.shelf-in');
   if (si && !si._edge) { si._edge = true; si.addEventListener('scroll', shelfEdge, { passive: true }); new ResizeObserver(shelfEdge).observe(si); }
   shelfEdge();
 }
-// 휴대폰처럼 선반이 옆으로 밀릴 때는 더 있는 쪽 가장자리만 흐리게 한다(오른쪽 끝에서 비행기와 이름이 뚝 잘렸다, 12-04 맹검 2차)
+// 휴대폰처럼 캡슐 바가 옆으로 밀릴 때는 더 있는 쪽 가장자리만 흐리게 한다
 function shelfEdge() { edgeFade($('.shelf-in')); }
-// 옆으로 밀리는 줄(선반, 사람 화면 소속 고르기)은 더 있는 쪽 가장자리만 흐리게 한다
+// 옆으로 밀리는 줄(방 바, 사람 화면 소속 고르기)은 더 있는 쪽 가장자리만 흐리게 한다
 function edgeFade(el) {
   if (!el) return;
   const max = el.scrollWidth - el.clientWidth;
   el.dataset.edge = max <= 2 ? 'none' : el.scrollLeft < 4 ? 'start' : el.scrollLeft > max - 4 ? 'end' : 'mid';
 }
-// 바탕이 밤으로 바뀌거나 밤에서 돌아오면 그림자 색이 맞는 한 벌로 갈아 끼운다
-function setJelly() {
-  $$('.room').forEach(b => {
-    const id = b.dataset.room, v = b.querySelector('video');
-    $$('img.rest,img.end', b).forEach(im => { im.src = jsrc(id, im.classList.contains('rest') ? '-rest' : '-end', 'webp'); });
-    if (v) v.src = jsrc(id, '', 'webm');
-  });
-}
-// 남은 카드가 없는 방은 장수를 비운다. 다 끝낸 날 선반의 「0장」 여섯이 영수증의 끝낸 장수와 같은 단위로 읽혀 서로 대조하게 했다(12-04 맹검 사무실 5차)
-// 그 방의 마지막 카드를 넘기면 오브제가 제 일을 한 번 하고, 일을 마친 모습으로 남는다. 선반만 봐도 어느 방이 끝났는지 안다
+// 남은 카드가 없는 방은 장수를 비운다. 그 방의 마지막 카드를 넘기면 캡슐이 한 번 살짝 눌렸다 돌아온다
 const roomDone = id => !queueAll().some(i => i.rooms.includes(id));
-const stays = b => b.classList.contains('sel') || roomDone(b.dataset.room);
-function restRoom(b, play) {
-  const done = roomDone(b.dataset.room);
-  if (done && play && b.dataset.play === 'rest') { playRoom(b); return; }
-  if (b.dataset.play === 'play' && done) return;
-  b.dataset.play = done ? 'end' : 'rest'; clearTimeout(b._end);
-  const v = b.querySelector('video'), an = b.querySelector('.anim');
-  if (v) { try { v.pause(); } catch {} } if (an) an.onload = null;
-}
 function paintRoomCounts(play) {
   const q = queueAll();
-  $$('.room:not(.sel)').forEach(b => restRoom(b, play));
-  $$('.room').forEach(b => { const r = roomById(b.dataset.room), n = q.filter(i => i.rooms.includes(r.id)).length; b.querySelector('.lb b').textContent = n ? n + '장' : ''; b.setAttribute('aria-label', n ? `${r.name}, 남은 카드 ${n}장` : `${r.name}, 남은 카드 없음`); });
+  $$('.room').forEach(b => {
+    const r = roomById(b.dataset.room), n = q.filter(i => i.rooms.includes(r.id)).length, was = b._n;
+    b._n = n; b.querySelector('.lb b').textContent = n ? n + '장' : '';
+    b.setAttribute('aria-label', n ? `${r.name}, 남은 카드 ${n}장` : `${r.name}, 남은 카드 없음`);
+    if (play && was > 0 && !n) playRoom(b);
+  });
 }
 function paintRoomSel() {
-  $$('.room').forEach(b => { const on = b.dataset.room === Q.room; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); if (!on) restRoom(b); });
+  $$('.room').forEach(b => { const on = b.dataset.room === Q.room; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
   $('#shelf').classList.toggle('picked', !!Q.room);
 }
-let playN = 0;
+// 캡슐의 미세 탄성(움직임 줄이기에서는 움직이지 않는다)
 function playRoom(b) {
-  const obj = b.querySelector('.obj'), v = b.querySelector('video');
-  if (reduced()) { b.dataset.play = obj.classList.contains('blank') ? 'rest' : 'end'; return; }
-  if (obj.classList.contains('blank')) { obj.classList.remove('boing'); void obj.offsetWidth; obj.classList.add('boing'); return; }
-  if (v && !b.hasAttribute('data-novideo')) {
-    try { v.currentTime = 0; } catch {}
-    b.dataset.play = 'play';
-    v.play().catch(() => { b.dataset.play = 'end'; });
-    return;
-  }
-  const an = b.querySelector('.anim');
-  if (an && !b.hasAttribute('data-novideo')) {
-    // 한 번만 도는 WebP는 주소가 바뀌어야 첫 장부터 다시 돈다. 다 받은 뒤에 쉬는 그림과 바꿔 끼운다
-    an.onload = () => { if (!stays(b)) return; b.dataset.play = 'play'; clearTimeout(b._end); b._end = setTimeout(() => { if (stays(b)) b.dataset.play = 'end'; }, 2850); };
-    an.onerror = () => { an.onload = an.onerror = null; b.dataset.novideo = ''; playRoom(b); };
-    an.src = jsrc(b.dataset.room, '-play', 'webp') + '?r=' + (++playN);
-    return;
-  }
-  obj.animate([{ transform: 'none' }, { transform: 'scale(1.06,.9)', offset: .25 }, { transform: 'scale(.97,1.05)', offset: .55 }, { transform: 'none' }], { duration: 720, easing: 'ease-out' });
-  setTimeout(() => { if (stays(b)) b.dataset.play = 'end'; }, 300);
+  const lb = b?.querySelector('.lb'); if (!lb || reduced()) return;
+  lb.animate([{ transform: 'none' }, { transform: 'scale(.95)', offset: .3 }, { transform: 'scale(1.02)', offset: .68 }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.3,1.35,.4,1)' });
 }
 function pickRoom(id) {
   Q.room = Q.room === id ? null : id; Q.noteFor = '';
@@ -701,7 +652,7 @@ function openPop(kind, anchor) {
   p.style.setProperty('--ox', (ar.left + ar.width / 2 - x) + 'px'); p.style.setProperty('--oy', (ar.top + ar.height / 2 - y) + 'px');
   p.classList.remove('in'); void p.offsetWidth; p.classList.add('in');
   if (kind === 'me') {
-    makeSeg($('#popBg'), [{ v: 'yellow', label: '노랑' }, { v: 'paper', label: '종이' }, { v: 'night', label: '밤' }], OPT.bg, v => { OPT.bg = v; applyOpt(); tellOpt(); });
+    makeSeg($('#popBg'), [{ v: 'paper', label: '종이' }, { v: 'night', label: '검정' }], OPT.bg, v => { OPT.bg = v; applyOpt(); tellOpt(); });
     makeSeg($('#popMat'), [{ v: 'clear', label: '맑은 유리' }, { v: 'milk', label: '우윳빛 젤리' }], OPT.mat, v => { OPT.mat = v; applyOpt(); tellOpt(); });
   }
   if (kind === 'find') { const q = $('#findQ'); paintFind(''); q.addEventListener('input', () => paintFind(q.value)); setTimeout(() => q.focus(), 30); }
@@ -724,7 +675,7 @@ function pickFind(v) {
 
 // ── 고르는 줄 ──
 function makeSeg(el, opts, cur, onPick) {
-  el.innerHTML = `<span class="pill" aria-hidden="true"></span>` + opts.map(o => `<button type="button" role="tab" data-v="${o.v}" aria-selected="${o.v === cur}"${o.title ? ` title="${esc(o.title)}"` : ''}>${o.obj ? objIc(o.obj) : ''}${esc(o.label)}${o.n != null ? `<b>${o.n}</b>` : ''}</button>`).join('');
+  el.innerHTML = `<span class="pill" aria-hidden="true"></span>` + opts.map(o => `<button type="button" role="tab" data-v="${o.v}" aria-selected="${o.v === cur}"${o.title ? ` title="${esc(o.title)}"` : ''}>${o.obj ? rmDot(o.obj) : ''}${esc(o.label)}${o.n != null ? `<b>${o.n}</b>` : ''}</button>`).join('');
   const pill = new Pill(el.querySelector('.pill'), 'x');
   el._place = instant => pillOn(pill, el.querySelector('[aria-selected="true"]'), instant);
   requestAnimationFrame(() => el._place(true));
@@ -751,7 +702,7 @@ const faceHTML = p => `<span class="face${!p.invited && p.face ? ' ph' : ''}" ar
 function tagHTML(p) {
   // 회사는 사진 창의 색, 회사 오브제, 맨 아랫줄의 이름 셋이 함께 말한다. 처음 보는 사람도 어느 회사인지 안다
   const pic = `<div class="win${!p.invited && p.face ? '' : ' no'}" aria-hidden="true"><span class="por">${faceIn(p)}</span></div>`;
-  const charm = p.co ? `<img class="charm" src="${A.jelly}${CO_OBJ[p.co]}-ic.webp" alt="" draggable="false">` : '';
+  const charm = p.co ? `<span class="charm" aria-hidden="true">${esc(CO[p.co].short)}</span>` : '';
   const me = p.me ? '<span class="me-tag">나</span>' : '';
   const foot = `<p class="perm"><span>${p.co ? esc(CO[p.co].name) : '소속 없음'}</span><b>${p.invited ? '초대 대기' : esc(p.perm)}</b></p>`;
   const role = p.invited ? `<p class="role sent">${esc(p.invited)}에 초대를 보냈어요</p>` : `<p class="role">${p.role ? `${esc(p.role)}, ${esc(p.team)}` : '<span class="empty">업무 역할이 비어 있어요</span>'}</p>`;
@@ -761,7 +712,7 @@ function tagHTML(p) {
 function rowHTML(p) {
   return `<article class="prow mk${p.invited ? ' ghost' : ''}" data-pid="${p.id}" style="--c:${pColor(p)}" tabindex="0">${faceHTML(p)}
     <div><h3>${esc(p.name)}${p.me ? ' <span class="chip" style="height:20px;font-size:11px;padding:0 7px;margin-left:4px">나</span>' : ''}</h3><p>${p.invited ? `${esc(p.invited)}에 초대를 보냈어요` : p.role ? `${esc(p.role)}, ${esc(p.team)}` : '업무 역할이 비어 있어요'}</p></div>
-    <span class="co2">${p.co ? `${objIc(CO_OBJ[p.co])}${esc(CO[p.co].name)}` : '소속 없음'}</span>
+    <span class="co2">${p.co ? `${rmDot(CO_OBJ[p.co])}${esc(CO[p.co].name)}` : '소속 없음'}</span>
     <span class="tasks2">${p.tasks.map(t => `<span class="chip">${esc(t)}</span>`).join('') || `<span style="font-size:13px;color:var(--label3)">${p.invited ? '' : '맡은 일이 비어 있어요'}</span>`}</span>
     <span class="pm">${p.invited ? '초대 대기' : esc(p.perm)}</span></article>`;
 }
@@ -996,7 +947,7 @@ function chime(kind) {
 
 // ── 누름과 열쇠 ──
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-pop],[data-act],[data-cover],[data-send-note],[data-note-cancel],[data-undo],[data-back],[data-room],[data-leave],[data-find],[data-close],[data-resend],#shelfAll,#invite,.tag,.prow');
+  const t = e.target.closest('[data-tab],[data-pop],[data-act],[data-cover],[data-send-note],[data-note-cancel],[data-undo],[data-back],button.room[data-room],[data-leave],[data-find],[data-close],[data-resend],#shelfAll,#invite,.tag,.prow');
   if (!t) { if (!e.target.closest('#pop')) closePop(); return; }
   if (t.matches('[data-pop]')) { openPop(t.dataset.pop, t); return; }
   if (!t.closest('#pop') && !t.matches('[data-undo]')) closePop();
@@ -1007,7 +958,7 @@ document.addEventListener('click', e => {
   else if (t.matches('[data-note-cancel]')) { Q.noteFor = ''; paintDeck(); }
   else if (t.matches('[data-undo]')) { undo(); $('#island').classList.remove('on'); }
   else if (t.matches('[data-back]')) undo(t.dataset.back);
-  else if (t.matches('[data-room]')) pickRoom(t.dataset.room);
+  else if (t.matches('button.room[data-room]')) pickRoom(t.dataset.room);
   else if (t.id === 'shelfAll') { if (Q.room) pickRoom(Q.room); }
   else if (t.matches('[data-leave]')) leave();
   else if (t.matches('[data-find]')) pickFind(t.dataset.find);
@@ -1065,7 +1016,7 @@ function tellOpt() {
 }
 const popAnchorFor = kind => kind === 'find' ? (isPhone() ? $('.top-m .me') : $('.dock-find')) : kind === 'admin' && !isPhone() ? $('[data-pop="admin"]') : (isPhone() ? $('.top-m .me') : $('#dock .me'));
 window.WS = {
-  set(o) { Object.assign(OPT, o); applyOpt(); if ($('#popBg')) { closePop(); } tellOpt(); },
+  set(o) { Object.assign(OPT, o); if (OPT.bg !== 'night') OPT.bg = 'paper'; applyOpt(); if ($('#popBg')) { closePop(); } tellOpt(); },
   restart, go: id => goTab(id),
   enter: () => enter(),
   pop: kind => { if (Q.screen !== 'app') return; const a = popAnchorFor(kind); if (a) openPop(kind === 'admin' && isPhone() ? 'me' : kind, a); },
