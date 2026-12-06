@@ -497,9 +497,17 @@ function png글(너비, 높이, rgb) {
   return Buffer.concat([PNG머리, 덩이('IHDR', IHDR), 덩이('IDAT', zlib.deflateSync(걸러, { level: 6 })), 덩이('IEND', Buffer.alloc(0))]);
 }
 
-/** 영상의 한 장(원래 크기) → png 바이트. -ss를 입력 뒤에 둬 그 초의 장을 정확히 뜬다 */
+/** MP4에서는 가까운 키프레임부터 풀고, 원래 시간축에서 요청한 한 장을 고른다. */
 function 장뜨기(영상, 초) {
-  const 바이트 = ffmpeg부르기(['-i', 영상, '-ss', String(초), '-frames:v', '1', '-an', '-sn', '-vf', 'format=rgb24', '-f', 'image2pipe', '-c:v', 'ppm', 'pipe:1']);
+  const 출력 = ['-ss', String(초), '-frames:v', '1', '-an', '-sn', '-vf', 'format=rgb24', '-f', 'image2pipe', '-c:v', 'ppm', 'pipe:1'];
+  let 바이트;
+  if (초 > 3 && /\.(?:mp4|mov|m4v)$/i.test(영상)) {
+    try {
+      // 확장자만 바꾼 TS 등에 MP4 탐색을 적용하지 않도록 입력 형식도 지정한다.
+      바이트 = ffmpeg부르기(['-copyts', '-start_at_zero', '-ss', String(초 - 3), '-f', 'mov', '-i', 영상, ...출력]);
+    } catch { /* 색인으로 찾을 수 없으면 원래처럼 처음부터 읽는다. */ }
+  }
+  if (!바이트?.length) 바이트 = ffmpeg부르기(['-i', 영상, ...출력]);
   if (!바이트.length) throw new 사용오류(`${초}초에 뜰 장이 없다(영상 길이를 넘었을 수 있다)`);
   const { 너비, 높이, rgb } = ppm읽기(바이트);
   return png글(너비, 높이, rgb);

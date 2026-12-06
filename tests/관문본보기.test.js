@@ -810,7 +810,7 @@ test('뽑기 — 판 폴더 아래 파일이나 메모 답 파일이 저장소�
 
 /* ── 더하기: 영상과 소리(ffmpeg) ── */
 
-test('더하기 — 영상의 한 장은 그 초에서, 소리 구간은 원본 표본율 · 채널 그대로 wav(pcm_s16le)로 뜬다(-ss를 입력 뒤에 둬 밀리지 않게)', ffmpeg필요, () => {
+test('더하기 — 영상의 한 장은 그 초에서, 소리 구간은 원본 표본율 · 채널 그대로 wav(pcm_s16le)로 뜬다', ffmpeg필요, () => {
   const 창고 = 새폴더('창고');
   const 원천폴더 = 새폴더('원천');
   const 영상 = path.join(원천폴더, '영상.mp4');
@@ -861,6 +861,29 @@ test('더하기 — 영상의 한 장은 그 초에서, 소리 구간은 원본 
   const 번호 = Number((cli.stdout.match(/더했다: (\d+)번/) || [])[1]);
   assert.equal(줄(창고, 번호).시험용, true);
   assert.equal(본보기.점검({ 창고 }).ok, true);
+});
+
+test('긴 영상에서 뽑은 장은 가변 간격, 시작 시각, TS 확장자 오표기에서도 순서대로 푼 화소와 같다', ffmpeg필요, () => {
+  const 원천 = 새폴더('탐색'), 창고 = 새폴더('창고');
+  function 실행인자(인자) {
+    const r = spawnSync('ffmpeg', ['-nostdin', '-v', 'error', ...인자], { windowsHide: true });
+    assert.equal(r.status, 0, String(r.stderr));
+    return r.stdout;
+  }
+  for (const [이름, 형식] of [['가변.mp4', 'mp4'], ['방송.mp4', 'mpegts']]) {
+    const 영상 = path.join(원천, 이름);
+    실행인자(['-f', 'lavfi', '-i', 'testsrc2=size=96x64:rate=25:duration=9',
+      '-vf', "select='not(mod(n,3))+gte(n,135)'", '-fps_mode', 'vfr', '-c:v', 'libx264',
+      '-g', '48', '-output_ts_offset', '3', '-f', 형식, 영상]);
+    for (const 초 of [3.001, 5.39, 5.4, 7.011, 8.92]) {
+      const rgb = 실행인자(['-i', 영상, '-ss', String(초), '-frames:v', '1', '-an', '-sn',
+        '-vf', 'format=rgb24', '-f', 'rawvideo', 'pipe:1']);
+      assert.equal(rgb.length, 96 * 64 * 3);
+      const 장 = 본보기.더하기({ 창고, 컨셉: '공통', 출처: '시험', 편: 편이름,
+        칸: '감정 자리', 쪽: '좋음', 단계: '영상에서 뜬 장', 영상, 초 });
+      assert.deepEqual(fs.readFileSync(path.join(창고, 장.번호 + '.png')), 본보기.png글(96, 64, rgb), 이름 + ' ' + 초);
+    }
+  }
 });
 
 /* ── 견줌: 답 풀기 · 채점 · 정하기 · 열린줄(장 3부 「줄의 상태와 잇기」 · 「닫히는 길」 · 「확인 풀기」) ──
