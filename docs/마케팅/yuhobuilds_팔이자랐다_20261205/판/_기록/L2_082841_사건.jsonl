@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24363-7c77-73f2-aeb2-cb3e3736bf23"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll generate one image with the five lines exactly as written.\n\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Five centered lines of bold black Korean hand lettering on white."}}
+{"type":"turn.completed","usage":{"input_tokens":39472,"cached_input_tokens":31104,"cache_write_input_tokens":0,"output_tokens":420,"reasoning_output_tokens":0}}

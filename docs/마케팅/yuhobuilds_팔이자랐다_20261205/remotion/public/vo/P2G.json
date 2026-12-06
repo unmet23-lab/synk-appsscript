@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "동작 바꿔 쓰기 표는, 게시글 주소에서 PDF로 받으세요.",
+ "dur": 2.848,
+ "words": [
+  {
+   "text": "동작",
+   "start": 0.02,
+   "end": 0.225
+  },
+  {
+   "text": "바꿔",
+   "start": 0.264,
+   "end": 0.443
+  },
+  {
+   "text": "쓰기",
+   "start": 0.482,
+   "end": 0.635
+  },
+  {
+   "text": "표는,",
+   "start": 0.674,
+   "end": 0.917
+  },
+  {
+   "text": "게시글",
+   "start": 1.276,
+   "end": 1.571
+  },
+  {
+   "text": "주소에서",
+   "start": 1.609,
+   "end": 1.916
+  },
+  {
+   "text": "PDF로",
+   "start": 1.981,
+   "end": 2.378
+  },
+  {
+   "text": "받으세요.",
+   "start": 2.416,
+   "end": 2.848
+  }
+ ],
+ "source": {
+  "key": "e8342c72e35fb38404bdeedb253c3103",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 148
+ }
+}

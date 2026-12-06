@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P1",
+ "text": "팔 없는 몽글이한테 결제 단추를 막으라고 했더니, 팔이 자라서 눌러 버렸어요.",
+ "dur": 3.548,
+ "words": [
+  {
+   "text": "팔",
+   "start": 0.04,
+   "end": 0.156
+  },
+  {
+   "text": "없는",
+   "start": 0.202,
+   "end": 0.364
+  },
+  {
+   "text": "몽글이한테",
+   "start": 0.399,
+   "end": 0.852
+  },
+  {
+   "text": "결제",
+   "start": 1.013,
+   "end": 1.199
+  },
+  {
+   "text": "단추를",
+   "start": 1.234,
+   "end": 1.511
+  },
+  {
+   "text": "막으라고",
+   "start": 1.546,
+   "end": 1.802
+  },
+  {
+   "text": "했더니,",
+   "start": 1.86,
+   "end": 2.102
+  },
+  {
+   "text": "팔이",
+   "start": 2.404,
+   "end": 2.577
+  },
+  {
+   "text": "자라서",
+   "start": 2.612,
+   "end": 2.833
+  },
+  {
+   "text": "눌러",
+   "start": 2.879,
+   "end": 3.019
+  },
+  {
+   "text": "버렸어요.",
+   "start": 3.053,
+   "end": 3.548
+  }
+ ],
+ "source": {
+  "key": "f931ccec7b50725787f457309ace09ec",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 168
+ }
+}

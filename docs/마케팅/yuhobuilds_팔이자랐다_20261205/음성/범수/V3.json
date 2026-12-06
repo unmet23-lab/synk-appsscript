@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "열흘 동안 만든 영상을 세 보니, 여덟 개에서 팔다리가 돋았어요.",
+ "dur": 3.088,
+ "words": [
+  {
+   "text": "열흘",
+   "start": 0.02,
+   "end": 0.209
+  },
+  {
+   "text": "동안",
+   "start": 0.247,
+   "end": 0.41
+  },
+  {
+   "text": "만든",
+   "start": 0.448,
+   "end": 0.661
+  },
+  {
+   "text": "영상을",
+   "start": 0.699,
+   "end": 0.975
+  },
+  {
+   "text": "세",
+   "start": 1.013,
+   "end": 1.075
+  },
+  {
+   "text": "보니,",
+   "start": 1.126,
+   "end": 1.302
+  },
+  {
+   "text": "여덟",
+   "start": 1.754,
+   "end": 1.942
+  },
+  {
+   "text": "개에서",
+   "start": 1.98,
+   "end": 2.182
+  },
+  {
+   "text": "팔다리가",
+   "start": 2.232,
+   "end": 2.558
+  },
+  {
+   "text": "돋았어요.",
+   "start": 2.596,
+   "end": 3.088
+  }
+ ],
+ "source": {
+  "key": "2695b2825d5ba40247082c344c3d2699",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 153
+ }
+}

@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a248c9-7786-78d2-9bef-1adf6da82700"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"이미지 생성 도구로 흰 바탕에 굵은 검정 손글씨 한 줄을 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"흰 바탕에 “열흘 동안 만든 영상”을 굵은 검정 손글씨 한 줄로 담았습니다."}}
+{"type":"turn.completed","usage":{"input_tokens":39230,"cached_input_tokens":35840,"cache_write_input_tokens":0,"output_tokens":344,"reasoning_output_tokens":0}}

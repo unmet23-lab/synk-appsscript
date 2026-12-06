@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "그래서 손으로 막는 대신, 고개를 세 번 저으라고 했더니, 팔 없이 고개만 저었어요.",
+ "dur": 3.822,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.212
+  },
+  {
+   "text": "손으로",
+   "start": 0.248,
+   "end": 0.464
+  },
+  {
+   "text": "막는",
+   "start": 0.499,
+   "end": 0.727
+  },
+  {
+   "text": "대신,",
+   "start": 0.763,
+   "end": 1.003
+  },
+  {
+   "text": "고개를",
+   "start": 1.278,
+   "end": 1.554
+  },
+  {
+   "text": "세",
+   "start": 1.602,
+   "end": 1.674
+  },
+  {
+   "text": "번",
+   "start": 1.733,
+   "end": 1.841
+  },
+  {
+   "text": "저으라고",
+   "start": 1.877,
+   "end": 2.141
+  },
+  {
+   "text": "했더니,",
+   "start": 2.177,
+   "end": 2.441
+  },
+  {
+   "text": "팔",
+   "start": 2.692,
+   "end": 2.776
+  },
+  {
+   "text": "없이",
+   "start": 2.824,
+   "end": 2.968
+  },
+  {
+   "text": "고개만",
+   "start": 3.016,
+   "end": 3.291
+  },
+  {
+   "text": "저었어요.",
+   "start": 3.327,
+   "end": 3.822
+  }
+ ],
+ "source": {
+  "key": "0bf53a4ef16919d9092dc8edf0f2f38d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 191
+ }
+}

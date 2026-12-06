@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "동작 바꿔 쓰기 표는, 댓글에 팔 남기시면 PDF로 드려요.",
+ "dur": 3.008,
+ "words": [
+  {
+   "text": "동작",
+   "start": 0.01,
+   "end": 0.226
+  },
+  {
+   "text": "바꿔",
+   "start": 0.264,
+   "end": 0.429
+  },
+  {
+   "text": "쓰기",
+   "start": 0.48,
+   "end": 0.632
+  },
+  {
+   "text": "표는,",
+   "start": 0.67,
+   "end": 0.924
+  },
+  {
+   "text": "댓글에",
+   "start": 1.178,
+   "end": 1.456
+  },
+  {
+   "text": "팔",
+   "start": 1.495,
+   "end": 1.584
+  },
+  {
+   "text": "남기시면",
+   "start": 1.622,
+   "end": 2.066
+  },
+  {
+   "text": "PDF로",
+   "start": 2.155,
+   "end": 2.536
+  },
+  {
+   "text": "드려요.",
+   "start": 2.573,
+   "end": 3.008
+  }
+ ],
+ "source": {
+  "key": "c586eb4655523d71fd3e855c6f81dc7d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 154
+ }
+}

@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "팔 없는 캐릭터엔, 손이 필요한 말 말고 몸으로 하는 동작을 적으세요.",
+ "dur": 3.428,
+ "words": [
+  {
+   "text": "팔",
+   "start": 0.04,
+   "end": 0.144
+  },
+  {
+   "text": "없는",
+   "start": 0.183,
+   "end": 0.352
+  },
+  {
+   "text": "캐릭터엔,",
+   "start": 0.391,
+   "end": 0.871
+  },
+  {
+   "text": "손이",
+   "start": 1.027,
+   "end": 1.209
+  },
+  {
+   "text": "필요한",
+   "start": 1.261,
+   "end": 1.494
+  },
+  {
+   "text": "말",
+   "start": 1.534,
+   "end": 1.625
+  },
+  {
+   "text": "말고",
+   "start": 1.663,
+   "end": 1.871
+  },
+  {
+   "text": "몸으로",
+   "start": 2.196,
+   "end": 2.43
+  },
+  {
+   "text": "하는",
+   "start": 2.469,
+   "end": 2.599
+  },
+  {
+   "text": "동작을",
+   "start": 2.637,
+   "end": 2.911
+  },
+  {
+   "text": "적으세요.",
+   "start": 2.962,
+   "end": 3.428
+  }
+ ],
+ "source": {
+  "key": "d38f91afd551c795ae307aadab8bdd7d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1205,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 174
+ }
+}

@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1205,
+  "lufs": -17
+ },
+ "made": "2026-12-05T00:32:58.991Z",
+ "lines": [
+  {
+   "id": "P1",
+   "text": "팔 없는 몽글이한테 결제 단추를 막으라고 했더니, 팔이 자라서 눌러 버렸어요.",
+   "dur": 3.548,
+   "syllablesPerSec": 8.74,
+   "src": "P1.wav",
+   "key": "f931ccec7b50725787f457309ace09ec",
+   "words": 11
+  },
+  {
+   "id": "V2",
+   "text": "요청에 팔 없음이라고 적고, 만지지 말라고까지 했는데, 또 팔이 나왔어요.",
+   "dur": 3.563,
+   "syllablesPerSec": 8.14,
+   "src": "V2.wav",
+   "key": "764ee7bb4c67628004f943226d279cbe",
+   "words": 10
+  },
+  {
+   "id": "V3",
+   "text": "다른 날 만든 영상도 세 보니, 여덟 개에서 팔다리가 돋았어요.",
+   "dur": 3.15,
+   "syllablesPerSec": 7.62,
+   "src": "V3.wav",
+   "key": "f9bad793273c0432b7dd0db196147798",
+   "words": 10
+  },
+  {
+   "id": "V4",
+   "text": "그래서 손으로 막는 대신, 고개를 세 번 저으라고 했더니, 팔 없이 안 된다고 했어요.",
+   "dur": 3.814,
+   "syllablesPerSec": 8.39,
+   "src": "V4.wav",
+   "key": "6560626a1fedaf81f83eb8aa1270029d",
+   "words": 14
+  },
+  {
+   "id": "V5",
+   "text": "팔 없는 캐릭터엔, 손이 필요한 말 말고 몸으로 하는 동작을 적으세요.",
+   "dur": 3.428,
+   "syllablesPerSec": 7.88,
+   "src": "V5.wav",
+   "key": "d38f91afd551c795ae307aadab8bdd7d",
+   "words": 11
+  },
+  {
+   "id": "P2",
+   "text": "동작 바꿔 쓰기 표는, 댓글에 팔 남기시면 PDF로 드려요.",
+   "dur": 3.008,
+   "syllablesPerSec": 6.65,
+   "src": "P2.wav",
+   "key": "c586eb4655523d71fd3e855c6f81dc7d",
+   "words": 9
+  },
+  {
+   "id": "P2G",
+   "text": "동작 바꿔 쓰기 표는, 게시글 주소에서 PDF로 받으세요.",
+   "dur": 2.848,
+   "syllablesPerSec": 7.02,
+   "src": "P2G.wav",
+   "key": "e8342c72e35fb38404bdeedb253c3103",
+   "words": 8
+  }
+ ]
+}
