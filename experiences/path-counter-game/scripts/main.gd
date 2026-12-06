@@ -1252,7 +1252,10 @@ func _pick_job(j: String) -> void:
 		fade.modulate.a = 0.0
 		var tw := create_tween()
 		tw.tween_property(fade, "modulate:a", 0.85, 0.12)
-		tw.tween_callback(func() -> void: set_job(j))
+		tw.tween_callback(func() -> void:
+			if mode == "title":
+				set_job(j)
+		)
 		tw.tween_property(fade, "modulate:a", 0.0, 0.28)
 	else:
 		set_job(j)
@@ -1318,7 +1321,7 @@ func continue_game() -> void:
 		streak_pill.visible = false
 	var d: Dictionary = gs.load_from(save_path)
 	if d.is_empty():
-		new_game()
+		show_toast("저장 파일을 읽지 못했어요. 처음부터 다시 시작해 주세요.", 2.6)
 		return
 	var phase := str(d.get("phase", "brief"))
 	if phase == "promotion":
