@@ -8,7 +8,8 @@
  * 상시 봇 · 웹훅 · 데몬은 띄우지 않는다.
  *
  *   node tools/시안승인.js 보내기 --묶음 <id> [--편 "<편>" --단계 <단계> --후보 "<이름>=<중립 설명>" … --누가 <눈> (--고름 <이름>|없음 | --맹검 <결과.json>)]
- *        [--파일 <미리보기>] [--설명 "<중립 설명>"] [--경로 "<관련 파일 상대경로>"] [--무음] [--미리보기] [--대상 telegram:<id>]
+ *        [--파일 <미리보기>] [--설명 "<중립 설명>"] [--경로 "<관련 파일 상대경로>"] [--무음] [--미리보기] [--자동준비] [--대상 telegram:<id>]
+ *        --자동준비: 미리보기 파일이 텔레그램 한도를 넘으면 줄이거나 나눠 보낸다(기본은 글로 안내만, tools/lib/전송파일준비.js)
  *   node tools/시안승인.js 받기 [--json]                 버튼 · 답장을 한 번 주워 온다(하드 마감 30초)
  *   node tools/시안승인.js 예약받기 [--json]             대기 · 최근 7일 결정이 없으면 네트워크 0회로 건너뛴다(하드 마감 15초)
  *   node tools/시안승인.js 목록 [--json]
@@ -498,7 +499,7 @@ async function 보내기(o = {}) {
     // ② 발송(잠금 밖)
     const 보냄 = await tg.시안보내기(o.대상 || 기본대상, {
       text: 안내글(묶음, o.설명), filePath: o.파일 ? path.resolve(o.파일) : '', relPath: o.경로 || (o.파일 ? path.relative(뿌리, path.resolve(o.파일)).replace(/\\/g, '/') : ''),
-      replyMarkup: 버튼만들기(토큰, 이름들), silent: Boolean(o.무음), fetchImpl: o.fetchImpl, env, ...(o.uploadTimeout ? { uploadTimeout: o.uploadTimeout } : {}),
+      replyMarkup: 버튼만들기(토큰, 이름들), silent: Boolean(o.무음), 자동준비: Boolean(o.자동준비), fetchImpl: o.fetchImpl, env, ...(o.uploadTimeout ? { uploadTimeout: o.uploadTimeout } : {}),
     });
     // ③ 확정(pending + message_id) 또는 회수 — 확실히 안 간 발송(not-started · failed)만 예약을 지우고, uncertain은 sending으로 두어 5분 뒤 정리한다
     const 지움 = !보냄.ok && 보냄.delivery !== 'uncertain';
@@ -1161,6 +1162,7 @@ function 인자(argv) {
     const a = argv[i];
     if (a === '--무음') { o.무음 = true; continue; }
     if (a === '--미리보기') { o.미리보기 = true; continue; }
+    if (a === '--자동준비') { o.자동준비 = true; continue; }
     if (a === '--json') { o.json = true; continue; }
     if (a === '--뒤늦게') { o.뒤늦게 = true; continue; }
     if (a === '--예약') { o.예약 = true; continue; }

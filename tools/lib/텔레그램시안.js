@@ -6,6 +6,8 @@
  *   시안보내기(target, { text, filePath, relPath, replyMarkup, silent, timeout, uploadTimeout, fetchImpl, env })
  *     이미지 sendPhoto(≤10MB) · 영상 sendVideo · 소리 sendAudio · 음성 sendVoice(400이면 sendDocument 1회) · wav sendDocument(≤50MB).
  *     파일 없음 · 미지원 확장자 · 크기 초과 · HTTP 400 거절은 sendMessage(상대경로와 사유 한 줄) + 같은 버튼으로 폴백한다.
+ *     자동준비: true면 크기 초과 파일을 tools/lib/전송파일준비.js로 줄이거나(한 통) 나눠(앞 조각부터 차례로, 버튼은 마지막 조각에) 보내고
+ *     임시 폴더는 끝에 지운다. 준비에 실패하면 기존처럼 글로 폴백한다. 기본(false)은 바로 글 폴백(2026-12-06).
  *     업로드 중 시간 초과 · 끊김 · HTTP 5xx는 서버 도달 여부를 모르므로 폴백하지 않고 { ok: false, delivery: 'uncertain' }을 돌려준다(중복 발송 방지).
  *   업데이트받기({ offset, limit, timeout, requestTimeout, fetchImpl, env })   HTTP 409 → code CONFLICT_OTHER_POLLER_OR_WEBHOOK
  *   콜백응답 · 버튼지우기 · 답장보내기 — best-effort(던지지 않는다)
@@ -15,6 +17,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { 설정읽기, 대상확인, 본문다듬기, 기본대상 } = require('./텔레그램보내기.js');
+const { 전송파일준비, 준비정리 } = require('./전송파일준비.js');
 
 const JSON한도ms = 15_000;
 const 업로드한도ms = 120_000;
@@ -105,7 +108,7 @@ function 성공(r, chatId, method, 더 = {}) {
 }
 
 /** 시안 한 통(미디어 + 설명 + 버튼). 실패 사유가 확실할 때만 글 + 같은 버튼으로 폴백한다. */
-async function 시안보내기(target = 기본대상, { text = '', filePath = '', relPath = '', replyMarkup = null, silent = false, timeout = JSON한도ms, uploadTimeout = 업로드한도ms, fetchImpl = fetch, env = process.env } = {}) {
+async function 시안보내기(target = 기본대상, { text = '', filePath = '', relPath = '', replyMarkup = null, silent = false, timeout = JSON한도ms, uploadTimeout = 업로드한도ms, fetchImpl = fetch, env = process.env, 자동준비 = false, 준비함수 = 전송파일준비 } = {}) {
   const p = 준비(target, env);
   if (!p.ok) return p;
   const 글 = 본문다듬기(text);
@@ -126,22 +129,68 @@ async function 시안보내기(target = 기본대상, { text = '', filePath = ''
   let 크기;
   try { 크기 = fs.statSync(filePath).size; } catch { return 글로('파일이 없어요'); }
   if (!종류) return 글로(`지원하지 않는 형식(${path.extname(filePath) || '확장자 없음'})`);
-  if (크기 > 종류.max) return 글로(`파일이 너무 커요(${(크기 / MB).toFixed(1)}MB > ${종류.max / MB}MB)`);
-  // 파일은 한 번만 읽어 sendVoice → sendDocument 폴백에 그대로 쓴다. 읽지 못하면 던지지 않고 글로 폴백한다(GA3)
-  let 내용;
-  try { 내용 = fs.readFileSync(filePath); } catch (e) { return 글로(`파일을 읽지 못했어요(${e.code || '읽기 오류'})`); }
-  const 한번 = (method, field) => 올리기(p.cfg, method, field, filePath, 글, { chatId: p.chatId, replyMarkup, silent, timeout: uploadTimeout, fetchImpl, 내용 });
-  let r = await 한번(종류.method, 종류.field);
-  let method = 종류.method;
-  if (!r.ok && 불확실인가(r)) return { ok: false, status: r.status, delivery: 'uncertain', error: r.error, method };
-  if (!r.ok && r.status === 400 && method === 'sendVoice') {
-    method = 'sendDocument';
-    r = await 한번('sendDocument', 'document');
-    if (!r.ok && 불확실인가(r)) return { ok: false, status: r.status, delivery: 'uncertain', error: r.error, method };
+  if (크기 > 종류.max) {
+    const 넘음 = `파일이 너무 커요(${(크기 / MB).toFixed(1)}MB > ${종류.max / MB}MB)`;
+    if (!자동준비) return 글로(넘음);
+    return 준비해보내기(넘음);
   }
-  if (r.ok) return 성공(r, p.chatId, method);
-  if (r.status === 400) return 글로(`텔레그램이 파일을 받지 않았어요(${r.error})`);
-  return { ok: false, status: r.status, error: r.error, delivery: 'failed', method };
+  return 한통보내기(filePath, 글, replyMarkup, 종류);
+
+  /** 파일 한 통 업로드(ogg sendVoice 400 → sendDocument 1회) → { r, method } 또는 { 결과 }(이미 끝난 답) */
+  async function 올려보기(경로, 설명, 버튼, 종류값) {
+    // 파일은 한 번만 읽어 sendVoice → sendDocument 폴백에 그대로 쓴다. 읽지 못하면 던지지 않고 글로 폴백한다(GA3)
+    let 내용;
+    try { 내용 = fs.readFileSync(경로); } catch (e) { return { 결과: await 글로(`파일을 읽지 못했어요(${e.code || '읽기 오류'})`) }; }
+    const 한번 = (method, field) => 올리기(p.cfg, method, field, 경로, 설명, { chatId: p.chatId, replyMarkup: 버튼, silent, timeout: uploadTimeout, fetchImpl, 내용 });
+    let method = 종류값.method;
+    let r = await 한번(method, 종류값.field);
+    if (!r.ok && 불확실인가(r)) return { 결과: { ok: false, status: r.status, delivery: 'uncertain', error: r.error, method } };
+    if (!r.ok && r.status === 400 && method === 'sendVoice') {
+      method = 'sendDocument';
+      r = await 한번('sendDocument', 'document');
+      if (!r.ok && 불확실인가(r)) return { 결과: { ok: false, status: r.status, delivery: 'uncertain', error: r.error, method } };
+    }
+    return { r, method };
+  }
+
+  async function 한통보내기(경로, 설명, 버튼, 종류값, 더 = {}) {
+    const u = await 올려보기(경로, 설명, 버튼, 종류값);
+    if (u.결과) return u.결과;
+    const { r, method } = u;
+    if (r.ok) return 성공(r, p.chatId, method, 더);
+    if (r.status === 400) return 글로(`텔레그램이 파일을 받지 않았어요(${r.error})`);
+    return { ok: false, status: r.status, error: r.error, delivery: 'failed', method };
+  }
+
+  /** 크기 초과 파일을 줄이거나 나눠 보낸다. 준비가 안 되면 글 폴백, 만든 임시 폴더는 반드시 지운다 */
+  async function 준비해보내기(넘음) {
+    let 준비;
+    try { 준비 = await 준비함수(filePath, { 매체: 'telegram', 최대바이트: 종류.max }); } catch (e) { 준비 = { ok: false, 이유: String(e?.message || e) }; }
+    try {
+      if (!준비?.ok || !Array.isArray(준비.파일들) || !준비.파일들.length) return await 글로(`${넘음} — 줄이지 못했어요(${가림(준비?.이유 || '준비 실패')})`);
+      const 조각 = 준비.파일들;
+      const 종류들 = 조각.map((f) => 종류표[path.extname(f.경로).toLowerCase()] || { method: 'sendDocument', field: 'document', max: 50 * MB });
+      const 큰것 = 조각.find((f, i) => { try { return fs.statSync(f.경로).size > 종류들[i].max; } catch { return true; } });
+      if (큰것) return await 글로(`${넘음} — 줄인 파일도 보낼 수 없어요(${path.basename(큰것.경로)})`);
+      if (조각.length === 1) return await 한통보내기(조각[0].경로, 글, replyMarkup, 종류들[0], { 준비: 준비.상태 });
+      const N = 조각.length;
+      const 앞아이디 = [];
+      for (let i = 0; i < N - 1; i++) {
+        const u = await 올려보기(조각[i].경로, `(${i + 1}/${N}) ${보일경로}`, null, 종류들[i]);
+        if (u.결과) return { ...u.결과, partsSent: i };
+        if (!u.r.ok) {
+          if (u.r.status === 400) return await 글로(`${i + 1}/${N}번째 조각을 텔레그램이 받지 않았어요(${u.r.error})`);
+          return { ok: false, status: u.r.status, error: u.r.error, delivery: 'failed', method: u.method, partsSent: i };
+        }
+        앞아이디.push(u.r.result?.message_id);
+      }
+      const 끝글 = `${글}${글 ? '\n\n' : ''}(${N}/${N} — ${N}개로 나눠 보냈어요)`;
+      const 끝 = await 한통보내기(조각[N - 1].경로, 끝글, replyMarkup, 종류들[N - 1], { 준비: 준비.상태, parts: N, partMessageIds: 앞아이디 });
+      return 끝.ok || 끝.method === 'sendMessage' ? 끝 : { ...끝, partsSent: N - 1 };
+    } finally {
+      try { 준비정리(준비); } catch { /* 정리 실패는 발송 결과를 바꾸지 않는다 */ }
+    }
+  }
 }
 
 /** getUpdates — offset이 없으면 칸을 빼고 부른다. 409면 상태를 건드리지 말라는 뜻으로 code를 단다. */
