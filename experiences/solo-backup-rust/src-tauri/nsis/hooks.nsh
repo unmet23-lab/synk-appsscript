@@ -183,6 +183,14 @@ FunctionEnd
   ${If} $SwbBlockedTool != ""
     Call SwbRestoreHeldTools
     Delete "$INSTDIR\.installing"
+    ; /P is unattended but not NSIS silent. Leave before the retry dialog and the failure page.
+    ClearErrors
+    ${GetOptions} $CMDLINE "/P" $0
+    ${IfNot} ${Errors}
+    ${OrIf} ${Silent}
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
     ${If} $SwbHeldInventory == ""
     ${AndIf} $SwbHeldPlanner == ""
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "백업 도우미 파일을 교체할 수 없습니다. 사용 중인 작업이 끝나면 다시 시도를 눌러 주세요.$\r$\n$SwbBlockedTool" /SD IDCANCEL IDRETRY ${retryLabel}

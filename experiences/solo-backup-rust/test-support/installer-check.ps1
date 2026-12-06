@@ -253,11 +253,22 @@ $canRename = [IO.FileShare]::Read -bor [IO.FileShare]::Delete
 $inventory = [IO.File]::Open($toolPaths[0], 'Open', 'Read', $canRename)
 try {
   $planner = [IO.File]::Open($toolPaths[1], 'Open', 'Read', 'Read')
-  try { $code = Run $Setup @('/S') } finally { $planner.Dispose() }
+  try {
+    $code = Run $Setup @('/S')
+    $passive = Start-Process -FilePath $Setup -ArgumentList '/P','/UPDATE' -PassThru
+    try {
+      $finished = $passive.WaitForExit(60000)
+      Expect ($finished -and $passive.ExitCode -eq 2) 'explicit passive update returns the lock error without a dialog'
+      if (-not $finished) { throw 'passive update did not exit unattended' }
+    } finally {
+      if (-not $passive.HasExited) { $passive.Kill(); $passive.WaitForExit() }
+      $passive.Dispose()
+    }
+  } finally { $planner.Dispose() }
   Expect ($code -ne 0) 'a helper that denies a rename stops the install before extraction'
   Expect (-not (Compare-Object $previousHashes @($toolPaths | Get-FileHash | ForEach-Object Hash))) 'both previous helper images survived the stopped install'
   Unchanged 'after the second helper denied a rename'
-  $planner = [IO.File]::Open($toolPaths[1], 'Open', 'Read', $canRename)
+  $planner = [IO.File]::Open($toolPaths[1], 'Open', 'ReadWrite', ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
   try {
     Expect ((Run $Setup @('/S')) -eq 0) 'reinstall completed with both previous helpers still open'
     Expect ((Run $Setup @('/S')) -eq 0) 'another repair completed before the old handles closed'
