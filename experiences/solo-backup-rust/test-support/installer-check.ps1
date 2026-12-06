@@ -255,14 +255,16 @@ try {
   $planner = [IO.File]::Open($toolPaths[1], 'Open', 'Read', 'Read')
   try {
     $code = Run $Setup @('/S')
-    $passive = Start-Process -FilePath $Setup -ArgumentList '/P','/UPDATE' -PassThru
-    try {
-      $finished = $passive.WaitForExit(60000)
-      Expect ($finished -and $passive.ExitCode -eq 2) 'explicit passive update returns the lock error without a dialog'
-      if (-not $finished) { throw 'passive update did not exit unattended' }
-    } finally {
-      if (-not $passive.HasExited) { $passive.Kill(); $passive.WaitForExit() }
-      $passive.Dispose()
+    foreach ($mode in @('/P', '/P /UPDATE')) {
+      $passive = Start-Process -FilePath $Setup -ArgumentList $mode -PassThru
+      try {
+        $finished = $passive.WaitForExit(60000)
+        Expect ($finished -and $passive.ExitCode -eq 2) "$mode returns the lock error without a dialog"
+        if (-not $finished) { throw "$mode did not exit unattended" }
+      } finally {
+        if (-not $passive.HasExited) { $passive.Kill(); $passive.WaitForExit() }
+        $passive.Dispose()
+      }
     }
   } finally { $planner.Dispose() }
   Expect ($code -ne 0) 'a helper that denies a rename stops the install before extraction'
