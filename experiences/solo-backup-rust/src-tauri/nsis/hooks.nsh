@@ -122,15 +122,17 @@ AllowSkipFiles off
 ; rename. Each install holds its own name, even if another old image is waiting for a reboot.
 Var SwbHeldInventory
 Var SwbHeldPlanner
+Var SwbBlockedTool
 !macro SWB_PREPARE_TOOL name held
   ${If} ${FileExists} "$INSTDIR\resources\${name}"
-    System::Call 'kernel32::CreateFileW(w "$INSTDIR\resources\${name}", i 0x40000000, i 7, p 0, i 3, i 0, p 0) p.r0'
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\resources\${name}", i 0x40000000, i 1, p 0, i 3, i 0, p 0) p.r0'
     ${If} $0 P<> -1
       System::Call 'kernel32::CloseHandle(p r0)'
     ${Else}
       StrCpy $1 ""
       ClearErrors
-      GetTempFileName $1 "$INSTDIR\resources"
+      CreateDirectory "$INSTDIR\.previous-tools"
+      GetTempFileName $1 "$INSTDIR\.previous-tools"
       ${IfNot} ${Errors}
         System::Call 'kernel32::MoveFileExW(w "$INSTDIR\resources\${name}", w r1, i 1) i.r0'
         ${If} $0 <> 0
@@ -140,10 +142,7 @@ Var SwbHeldPlanner
         ${EndIf}
       ${EndIf}
       ${If} ${held} == ""
-        Call SwbRestoreHeldTools
-        Delete "$INSTDIR\.installing"
-        MessageBox MB_OK|MB_ICONSTOP "백업 도우미 ${name}을(를) 교체할 수 없습니다. 사용 중인 작업이 끝난 뒤 설치를 다시 실행해 주세요." /SD IDOK
-        Abort
+        StrCpy $SwbBlockedTool "${name}"
       ${EndIf}
     ${EndIf}
   ${EndIf}
@@ -163,16 +162,43 @@ Var SwbHeldPlanner
 Function SwbRestoreHeldTools
   !insertmacro SWB_RESTORE_TOOL "WorkBackupInventory.exe" $SwbHeldInventory
   !insertmacro SWB_RESTORE_TOOL "WorkBackupPlanner.exe" $SwbHeldPlanner
+  RMDir "$INSTDIR\.previous-tools"
 FunctionEnd
+
+; Only installer-owned temporary images go here. Reap an earlier mapped copy too if its scan has
+; since ended; Windows handles the remaining open images at the next normal restart.
+!macro SWB_CLEAN_OLD_TOOLS
+  ${If} ${FileExists} "$INSTDIR\.previous-tools\*.*"
+    Delete /REBOOTOK "$INSTDIR\.previous-tools\*.tmp"
+    RMDir /REBOOTOK "$INSTDIR\.previous-tools"
+  ${EndIf}
+!macroend
+
+!macro SWB_PREPARE_TOOLS retryLabel
+  StrCpy $SwbBlockedTool ""
+  !insertmacro SWB_PREPARE_TOOL "WorkBackupInventory.exe" $SwbHeldInventory
+  ${If} $SwbBlockedTool == ""
+    !insertmacro SWB_PREPARE_TOOL "WorkBackupPlanner.exe" $SwbHeldPlanner
+  ${EndIf}
+  ${If} $SwbBlockedTool != ""
+    Call SwbRestoreHeldTools
+    Delete "$INSTDIR\.installing"
+    ${If} $SwbHeldInventory == ""
+    ${AndIf} $SwbHeldPlanner == ""
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "백업 도우미 파일을 교체할 수 없습니다. 사용 중인 작업이 끝나면 다시 시도를 눌러 주세요.$\r$\n$SwbBlockedTool" /SD IDCANCEL IDRETRY ${retryLabel}
+    ${EndIf}
+    Abort "백업 도우미 파일을 교체할 수 없습니다. $SwbBlockedTool"
+  ${EndIf}
+!macroend
 
 ; Install (always passive): marker, everything closed (never asks), then both executables moved aside
 ; before the template writes the new ones. The template's own check of the window app after this hook
 ; then finds nothing: its name is moved aside and the marker keeps it from starting.
 !macro NSIS_HOOK_PREINSTALL
+  swb_retry_scan_tools:
   !insertmacro SWB_MARK_INSTALLING
   !insertmacro SWB_CLOSE
-  !insertmacro SWB_PREPARE_TOOL "WorkBackupInventory.exe" $SwbHeldInventory
-  !insertmacro SWB_PREPARE_TOOL "WorkBackupPlanner.exe" $SwbHeldPlanner
+  !insertmacro SWB_PREPARE_TOOLS swb_retry_scan_tools
   ${If} ${FileExists} "$INSTDIR\resources\manifest.json"
   ${AndIfNot} ${FileExists} "$INSTDIR\.prior-workbackup-manifest.json"
     System::Call 'kernel32::CopyFileW(w "$INSTDIR\resources\manifest.json", w "$INSTDIR\.prior-workbackup-manifest.json", i 1) i.r0'
@@ -206,12 +232,7 @@ FunctionEnd
   ${EndIf}
   Delete /REBOOTOK "$INSTDIR\WorkBackupRun.exe.old"
   Delete /REBOOTOK "$INSTDIR\${MAINBINARYNAME}.exe.old"
-  ${If} $SwbHeldInventory != ""
-    Delete /REBOOTOK "$SwbHeldInventory"
-  ${EndIf}
-  ${If} $SwbHeldPlanner != ""
-    Delete /REBOOTOK "$SwbHeldPlanner"
-  ${EndIf}
+  !insertmacro SWB_CLEAN_OLD_TOOLS
   Delete "$INSTDIR\.installing"
 !macroend
 
@@ -262,6 +283,7 @@ FunctionEnd
 ; location Tauri records (our install folder is fixed, so nothing reads it) go too.
 !macro NSIS_HOOK_POSTUNINSTALL
   StrCpy $PassiveMode $SwbPassiveMode
+  !insertmacro SWB_CLEAN_OLD_TOOLS
   Delete "$INSTDIR\.prior-workbackup-manifest.json"
   Delete "$INSTDIR\.installing"
   Delete /REBOOTOK "$INSTDIR\WorkBackupRun.exe.old"

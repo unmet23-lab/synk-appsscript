@@ -269,6 +269,17 @@ try {
   } finally { $planner.Dispose() }
 } finally { $inventory.Dispose() }
 Unchanged 'after replacing two open helpers'
+# A native PE mapping also prevents deletion of the old image until exit. This disposable
+# Windows executable keeps running from the previous image while the installer replaces its path.
+Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\ping.exe') -Destination $toolPaths[0] -Force
+$image = Start-Process -FilePath $toolPaths[0] -ArgumentList '-t','127.0.0.1' -WindowStyle Hidden -PassThru
+try {
+  Expect ((Run $Setup @('/S')) -eq 0) 'a running inventory image can be replaced'
+  Expect (-not $image.HasExited -and (Get-FileHash -LiteralPath $toolPaths[0]).Hash -eq $originalHashes[0]) 'the old process stays alive and the new path matches the receipt'
+} finally {
+  if (-not $image.HasExited) { $image.Kill(); $image.WaitForExit() }
+  $image.Dispose()
+}
 # A file something outside SYNK holds while the template writes it: the silent install stops instead of skipping it
 # (AllowSkipFiles off), and the failure callback puts the moved executables back, drops a moved copy whose new file was
 # written and takes the marker away at once (Fable 5.2 design review 1 · 3 — the only failure after the executables move).
@@ -280,6 +291,7 @@ Unchanged 'after the install stopped at a file it could not write'
 $ownHeld = Hold
 Expect ((Run $Setup @('/S')) -eq 0) 'second silent install exits 0'
 Expect (Gone $ownHeld) 'the installer closed the running process from its files'
+Expect (-not (Test-Path -LiteralPath (Join-Path $dir '.previous-tools'))) 'a later repair collected the released image and its staging folder'
 # The executables were moved aside and replaced, not overwritten; nothing of that or of the marker is left.
 $aside = @(Get-ChildItem -LiteralPath $dir -Force -Filter '*.old') + @(Get-ChildItem -LiteralPath $dir -Force -Filter '.installing')
 Expect ($aside.Count -eq 0) "nothing moved aside or marked is left ($(@($aside | ForEach-Object Name) -join ', '))"
