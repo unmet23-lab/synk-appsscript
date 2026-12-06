@@ -121,7 +121,7 @@ export function createVrSfx() {
     g.gain.setValueAtTime(0.09, now);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
     o.connect(g);
-    g.connect(c.destination);
+    g.connect(outNode());
     o.start(now);
     o.stop(now + 0.06);
   }
@@ -146,7 +146,7 @@ export function createVrSfx() {
     g.gain.value = 0.08;
     src.connect(filt);
     filt.connect(g);
-    g.connect(c.destination);
+    g.connect(outNode());
     src.start(now);
   }
 
@@ -184,7 +184,7 @@ export function createVrSfx() {
     g.gain.setValueAtTime(0.055, now);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
     o.connect(g);
-    g.connect(c.destination);
+    g.connect(outNode());
     o.start(now);
     o.stop(now + 0.14);
 

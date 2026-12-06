@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "id": "hotel-front-cinema-pilot",
+  "notice": "체험 시안 | 2027년 2월 정식 출시 예정",
+  "room": { "width": 3.2, "height": 1.8, "depth": 3.2, "center": [0, 1.5, 0] },
+  "posters": {
+    "eunjeong": "assets/cinema/poster_eunjeong.webp",
+    "junho": "assets/cinema/poster_junho.webp"
+  },
+  "walls": {
+    "front": "assets/cinema/poster_eunjeong.webp",
+    "left": "assets/cinema/wall_left.webp",
+    "right": "assets/cinema/wall_right.webp",
+    "rear": "assets/cinema/wall_rear.webp"
+  },
+  "clips": {
+    "c01_orient": {
+      "src": "assets/cinema/c01_orient.mp4",
+      "poster": "eunjeong",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "어서 오세요, 첫 출근이시죠? 주변을 둘러보시고, 먼저 오른쪽 황동 벨을 한 번 눌러 보실까요?"
+    },
+    "c02_handover": {
+      "src": "assets/cinema/c02_handover.mp4",
+      "poster": "eunjeong",
+      "seconds": 6,
+      "loop": false,
+      "muted": false,
+      "caption": "좋아요, 감각이 빠르시네요. 지금 첫 손님이 오시니 여권 확인하고 빈방 배정한 뒤 직접 말씀해 보세요."
+    },
+    "c03_junho_in": {
+      "src": "assets/cinema/c03_junho_in.mp4",
+      "poster": "junho",
+      "seconds": 7,
+      "loop": false,
+      "muted": false,
+      "caption": "안녕하세요, 김준호로 예약했습니다. 15분 뒤에 화상회의가 있어서 조용한 고층 방으로 빨리 될까요?"
+    },
+    "c03b_junho_listen": {
+      "src": "assets/cinema/c03b_junho_listen.mp4",
+      "poster": "junho",
+      "seconds": 4,
+      "loop": true,
+      "muted": true,
+      "caption": ""
+    },
+    "c04_junho_happy": {
+      "src": "assets/cinema/c04_junho_happy.mp4",
+      "poster": "junho",
+      "seconds": 5,
+      "loop": false,
+      "muted": false,
+      "caption": "와, 정말 빠르네요! 조용한 고층 방 감사합니다. 회의 잘 마치겠습니다."
+    }
+  },
+  "props": {
+    "pms": { "u": 0.088, "v": 0.585, "w": 0.18, "h": 0.42, "label": "객실 모니터" },
+    "passport": { "u": 0.285, "v": 0.815, "w": 0.19, "h": 0.15, "label": "여권" },
+    "encoder": { "u": 0.745, "v": 0.81, "w": 0.12, "h": 0.13, "label": "키카드 발급기" },
+    "bell": { "u": 0.878, "v": 0.775, "w": 0.13, "h": 0.17, "label": "프런트 벨" }
+  },
+  "guest": {
+    "name": "김준호",
+    "nameLatin": "KIM JUNHO",
+    "nationality": "대한민국",
+    "passportNo": "M1234****",
+    "nights": "1박",
+    "request": "조용한 고층 방, 15분 뒤 화상회의"
+  },
+  "rooms": [
+    { "no": "604", "status": "정비 중", "note": "", "selectable": false, "reason": "정비 중이라 지금은 배정할 수 없어요" },
+    { "no": "701", "status": "투숙 중", "note": "", "selectable": false, "reason": "다른 손님이 머물고 계신 방이에요" },
+    { "no": "802", "status": "빈방", "note": "고층 안쪽", "selectable": true, "correct": true, "reason": "" },
+    { "no": "805", "status": "빈방", "note": "승강기 앞", "selectable": true, "correct": false, "reason": "승강기 앞이라 회의 중 소음이 들릴 수 있어요" }
+  ],
+  "voice": {
+    "prompt": "802호 안내를 직접 말씀해 주세요",
+    "sample": "김준호 고객님, 조용한 고층 안쪽 802호로 준비했습니다. 키 카드 여기 있습니다.",
+    "keywords": [
+      "802", "팔공이", "팔백이", "조용", "고층", "안쪽", "키", "카드", "체크인", "객실", "방", "안내",
+      "준비", "김준호", "손님", "고객님", "안녕하세요", "회의", "편안", "감사", "여기", "드릴게요", "올라가"
+    ],
+    "minHangul": 4
+  },
+  "complete": {
+    "title": "첫 체크인을 마쳤습니다",
+    "methodVoice": "직접 음성 안내",
+    "methodKey": "현장 키카드 전달"
+  }
+}
