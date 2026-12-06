@@ -24,7 +24,7 @@ function 가짜도구(줄들, 메모 = async () => {}) {
   return { 부름, 의뢰도구: {
     connect: async () => { 부름.push('connect'); return {}; },
     목록: async () => { 부름.push('목록'); return typeof 줄들 === 'function' ? 줄들() : 줄들; },
-    받기: async (ws, 번호) => { 부름.push(`받기 ${번호}`); return { 방: path.join(os.tmpdir(), 'pulse-orders-fake', 번호), 파일: 0 }; },
+    받기: async (ws, 번호) => { 부름.push(`받기 ${번호}`); return { 방: path.join(os.tmpdir(), 'pulse-orders-fake', 번호), 파일: 0, 핵심지문: '0123456789abcdef' }; },
     메모: async (ws, 번호, 메모글) => { 부름.push(`메모 ${번호}`); return 메모(번호, 메모글); },
   } };
 }
@@ -726,4 +726,46 @@ test('v4 진단서 — 서버와 지문 표본 일치 · 괄호 · 해외 전화
   assert.deepEqual(의뢰.진단서만({ strengths: ['누적 15000000개', '1588-1234로 전화 주세요', '상담 15881234 바로 연결'] }).strengths, ['누적 15000000개', '로 전화 주세요', '상담 바로 연결']);
   assert.deepEqual(카드.risks.map((v) => v.why), ['', '「100% 보장」은 과장 광고로 보일 수 있어요.', '']);
   assert.equal(의뢰.진단서만({ risks: [{ word: '보장', why: '법적으로 문제없어요. 다만 100%라고 쓰지 마세요.' }] }).risks[0].why, '다만 100%라고 쓰지 마세요.');
+});
+
+// v4-r2 GA25 · GA26: 받기가 돌려준 지문을 먼저 쓰고, 분석 뒤 공용 의뢰서.json은 다시 읽지 않으며, 지문이 없으면 자동 진단서를 올리지 않는다.
+test('v4-r2 진단서 — 받기가 돌려준 지문 우선 · 사후에 공용 파일 재읽기 없음 · 지문 없으면 건너뜀', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const 방 = 방만들기(), 주문 = 방만들기();
+  const { 알림 } = 알림모음();
+  const 받은지문 = 의뢰.핵심지문({ name: '바삭칩' }), 다른지문 = 의뢰.핵심지문({ name: '다른 회차' });
+  const { 부름, 의뢰도구 } = 가짜도구([줄('P-1207-0021')]);
+  의뢰도구.받기 = async () => { fs.writeFileSync(path.join(주문, '의뢰서.json'), JSON.stringify({ 핵심지문: 다른지문 })); return { 방: 주문, 파일: 0, 핵심지문: 받은지문 }; };
+  const 보낸지문 = [];
+  의뢰도구.진단서 = async (ws, 번호, 카드, 옵션 = {}) => { 부름.push(`진단서 ${번호}`); 보낸지문.push(옵션.기준지문 || ''); };
+  const ctx = { 방, 알림, 의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  const 자료 = await 작업.사전확인(ctx);
+  assert.equal(자료.기준, 받은지문, '공용 폴더를 다른 회차가 덮어도 받기가 돌려준 지문');
+  assert.deepEqual(await 작업.사후(답({ auditCard: { strengths: ['바삭한 소리'] } }), 자료, ctx), { 메모: true, 진단서: true });
+  assert.deepEqual(보낸지문, [받은지문]);
+  // 지문이 없는 자료(옛 대기 파일 · 빈 지문)는 자동 진단서를 올리지 않는다 — 사후도 공용 의뢰서.json을 다시 읽지 않는다.
+  const 방2 = 방만들기();
+  const 둘 = 가짜도구([줄('P-1207-0022')]);
+  let 불림 = 0; 둘.의뢰도구.진단서 = async () => { 불림 += 1; };
+  const ctx2 = { 방: 방2, 알림, 의뢰도구: 둘.의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  const 자료2 = { ...(await 작업.사전확인(ctx2)), 방: 주문, 기준: '' };
+  assert.deepEqual(await 작업.사후(답({ auditCard: { strengths: ['바삭한 소리'] } }), 자료2, ctx2), { 메모: true, 진단서: false });
+  assert.equal(불림, 0);
+});
+
+// v4-r2 GA4 · GA11 · GA27 · GA28: PC와 서버(normalizeAuditCard)가 같은 표본에서 같은 연락처 제거 · 인용 밖 단정 제거를 한다.
+test('v4-r2 진단서 — 대표번호 뒤 한글 낱말 · 인용 속 단정 표본이 PC와 서버에서 같다', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const { normalizeAuditCard } = await import('../docs/마케팅/온라인마케팅지도/engagement/company/pulse-audit.mjs');
+  const 강점 = [['상담 1588-1234 일요일에도 가능해요.', '상담 일요일에도 가능해요.'], ['1588-1234로 전화', '로 전화'], ['15881234 바로', '바로'], ['(02) 1234-5678 문의', '문의'], ['+1 (202) 555-0147 지점', '지점'], ['1500-2000mAh', '1500-2000mAh'], ['1800-2000W', '1800-2000W'], ['15000000개', '15000000개']];
+  for (const [넣음, 나옴] of 강점) {
+    assert.deepEqual(의뢰.진단서만({ strengths: [넣음] }).strengths, [나옴], `PC ${넣음}`);
+    assert.deepEqual(normalizeAuditCard({ strengths: [넣음] }).strengths, [나옴], `서버 ${넣음}`);
+  }
+  const 이유 = [['「법적으로 안전」이라는 표현은 소비자를 오인하게 할 수 있어요.', '「법적으로 안전」이라는 표현은 소비자를 오인하게 할 수 있어요.'], ['법적으로 문제가 없는 표현이라 그대로 쓰세요.', ''], ['법적으로 문제없어요. 다만 100%라고 쓰지 마세요.', '다만 100%라고 쓰지 마세요.'], ['This is legally safe to use.', '']];
+  for (const [넣음, 나옴] of 이유) {
+    assert.equal(의뢰.진단서만({ risks: [{ word: '표현', why: 넣음 }] }).risks[0].why, 나옴, `PC ${넣음}`);
+    assert.equal(normalizeAuditCard({ risks: [{ word: '표현', why: 넣음 }] }).risks[0].why, 나옴, `서버 ${넣음}`);
+  }
+  assert.deepEqual(normalizeAuditCard({ strengths: ['법적으로 문제없는 성분', '문의 help@shop.example 바삭'], hooks: ['www.shop.kr 첫 장면'] }), { ...normalizeAuditCard({ strengths: ['문의 바삭'], hooks: ['첫 장면'] }) }, '서버도 단정 줄을 버리고 연락처를 지운다');
 });

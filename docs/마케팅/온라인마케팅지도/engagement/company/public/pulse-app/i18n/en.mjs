@@ -1611,7 +1611,7 @@ export default {
   "코드 받기":"Get a code",
   "어느 의뢰를 열까요?":"Which brief should we open?",
   "안내를 확인했다고 체크해 주세요.":"Please tick the box to confirm you have read the note.",
-  "수정 {total}회 중 {used}회째를 써요.":"This uses revision {used} of {total}.",
+  "약정 수정은 {total}회예요 (제작상 오류 정정은 횟수에서 빼지 않아요).":{"one":"Your plan includes one agreed revision (fixes for our production errors don’t count).","other":"Your plan includes {total} agreed revisions (fixes for our production errors don’t count)."},
   "정한 수정 {total}회를 다 썼어요. 이번 의견은 담당자와 범위를 정한 뒤 반영해요.":{"one":"You have used your one agreed revision. We will confirm the scope with you before incorporating these notes.","other":"You have used your {total} agreed revisions. We will confirm the scope with you before incorporating these notes."},
   "빠진 게 있으면 그 칸만 다시 여쭤요. 같은 말을 두 번 묻지 않아요. 방향 두 안과 값 · 받으실 날을 함께 보내 드리고, 결제는 글 콘티를 보신 뒤에 해요.":"If anything is missing, we only ask about that item, never the same thing twice. We send two directions with the price and delivery date, and payment happens after you have seen the script.",
   "의뢰서에 적은 메일":"The email on your brief",

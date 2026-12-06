@@ -768,11 +768,23 @@ test('v4 GD3: 중계가 구판으로 내려가 광고 제목 머리를 거부하
   f.advance(60*24*3+1);await f.service.tick();
   const held=f.outbox().find(item=>item.projectId===row.id);
   assert.deepEqual([held.state,held.reason,held.attempts],['pending','relay_upgrade_needed',0]);
-  const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',1,[]]);
+  /* GA5(v4-r2): 거부된 ad-kr만 내리고 en · ad-en은 남긴다. */ const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',2,['en','ad-en']]);
   const progress=f.project();f.event(progress,'preview_ready');f.advance(4);await f.service.tick();
   assert.equal(f.outbox().find(item=>item.projectId===progress.id).state,'sent','진행 메일은 그대로');
   f.override=null;await f.service.ping(f.admin);f.advance(61);await f.service.tick();
   assert.equal(f.outbox().find(item=>item.id===held.id).state,'sent','중계가 다시 올라오면 저절로 보낸다');
+});
+
+// GA5(v4-r2): 영어 광고 머리(ad-en)만 거부한 중계에서도 같은 회차의 한국어 광고 후속 메일(ad-kr)은 그대로 간다.
+test('v4-r2 GA5: ad-en만 거부되면 그 기능만 내리고 같은 회차의 한국어 후속 메일은 보낸다',async t=>{
+  const english=new Set();const f=await fixture(t,{localeOf:row=>english.has(row.id)?'en':'ko'});await f.connect();f.advance(1);
+  const en=receipted(f,v4Consented(f));english.add(en.id);const ko=receipted(f,v4Consented(f));
+  f.override=(url,init)=>init.method==='POST'&&String(JSON.parse(init.body).subject||'').startsWith('(광고) [SYNK PULSE]')?answer({ok:false,status:'rejected',code:'subject'}):null;
+  f.advance(60*24*3+1);await f.service.tick();
+  const enItem=f.outbox().find(item=>item.projectId===en.id),koItem=f.outbox().find(item=>item.projectId===ko.id);
+  assert.deepEqual([enItem.state,enItem.reason],['pending','relay_upgrade_needed']);
+  assert.equal(koItem.state,'sent','한국어 광고 후속 메일은 ad-kr로 간다');assert.ok(f.relay.sent.some(mail=>mail.subject.startsWith('(광고) 〔SYNK PULSE〕 ')));
+  const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',2,['ad-kr','en']]);
 });
 
 test('v4 GD4: 후속 안내는 48시간 만료가 아니라 발송 창을 따른다 — 3일째 보류된 줄이 6일째 중계 복구에 나간다',async t=>{

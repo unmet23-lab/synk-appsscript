@@ -284,9 +284,12 @@ test('v4 무료 진단: 지문 아홉 칸 · 긴 글 일부 점검 · 제목만 
   const big=buildProductAudit({productName:'칩',industry:'food',pageText:'바삭한 감자칩이에요. '.repeat(3000)});
   assert.equal(big.unchecked,true);assert.equal(big.fetchNote,AUDIT_PARTIAL_NOTE);assert.match(big.summary,/일부만 읽어/);
   const store={all:()=>[],transaction:fn=>fn(),put(){},remove(){}};
-  const longPage=createPulseAuditService({store,fetchPage:async()=>({ok:true,title:'칩'.repeat(100),description:'설명 '.repeat(200),text:'바삭한 감자칩이에요. '.repeat(1820)})});
+  /* GA12(v4-r2): 본문 하나는 상한 안이고 제목 · 설명을 합쳐야 넘는 경계 — 끝의 「다이어트에 좋아요.」가 잘려 일부 점검으로 선다. */ const longText='바삭한 감자칩이에요. '.repeat(1660)+'다이어트에 좋아요.';assert.ok(longText.length<=20000&&longText.length>19900,String(longText.length));
+  const longPage=createPulseAuditService({store,fetchPage:async()=>({ok:true,title:'칩'.repeat(100),description:'설명 '.repeat(200),text:longText})});
   const cut=await longPage.run({productName:'칩',industry:'food',pageUrl:'https://big.example/a'},{client:'8.8.8.1'});
   assert.equal(cut.audit.unchecked,true);assert.equal(cut.audit.fetchNote,AUDIT_PARTIAL_NOTE,'제목 · 설명까지 합쳐 상한을 넘으면 일부 점검');
+  assert.ok(!JSON.stringify(cut.audit.risks).includes('다이어트'),'상한 밖으로 밀린 끝 문장은 읽지 않는다');
+  assert.ok(buildProductAudit({productName:'칩',industry:'food',pageText:longText}).risks.some(item=>/다이어트/.test(item.found||item.word)),'본문만이면 끝까지 읽는다');
   // GC5: 제목만 읽혔는데 손님 설명이 있으면 설명 기준으로 진단했다고 알린다.
   const titleOnly=createPulseAuditService({store,fetchPage:async()=>({ok:true,title:'쇼핑몰',description:'',text:''})});
   const fetched=await titleOnly.run({productName:'칩',industry:'food',pageUrl:'https://menu.example/a',productText:'국내산 감자 칩이에요. 한 봉지 30g이라 가볍게 먹기 좋아요.'},{client:'8.8.8.2'});
@@ -306,4 +309,15 @@ test('v4 무료 진단: 지문 아홉 칸 · 긴 글 일부 점검 · 제목만 
   // GC9: 본문 밖 header는 건너뛰고, article · main 안의 header는 제목으로 읽는다.
   const doc=extractPageText('<header>로그인 장바구니</header><article><header><h1>아토피 치료 크림</h1></header><p>순한 크림이에요.</p></article><header>바닥 메뉴</header>');
   assert.match(doc.text,/아토피 치료 크림/);assert.doesNotMatch(doc.text,/로그인|바닥 메뉴/);
+});
+
+// v4-r2(GA9 · GA10 · GA18): 「불가리아산」은 금지가 아니고, 따옴표는 「=」 뒤에서만 속성값을 열며, section 안의 header는 본문 제목이다.
+test('v4-r2 무료 진단: 불가리아산 강점 · O\'Reilly 속성 · 따옴표 속 > · section 안 header',()=>{
+  const audit=buildProductAudit({productName:'요거트',industry:'food',productText:'불가리아산 원유를 12시간 발효해 진한 풍미를 살렸어요.\n피하지방 걱정 없이 매일 한 컵 산뜻해요.\n세탁 불가 제품이에요. 가볍게 들고 다녀요.'});
+  assert.ok(audit.strengths.includes('불가리아산 원유를 12시간 발효해 진한 풍미를 살렸어요.'),audit.strengths.join(' / '));
+  assert.ok(audit.strengths.every(line=>!/세탁 불가/.test(line)));
+  assert.equal(extractPageText('<p data-maker=O\'Reilly>국내산 원유 100%</p><p>둘째 줄</p>').text,'국내산 원유 100%\n둘째 줄');
+  assert.equal(extractPageText('<p data-track="목록 > 1위 버튼">본문</p>').text,'본문');
+  assert.equal(extractPageText('<header><nav>로그인</nav><p>장바구니</p></header><section><header><h2>본문 제목</h2></header><p>본문 글</p></section>').text,'본문 제목\n본문 글');
+  const started=Date.now();extractPageText('<p a="x>'.repeat(20000)+'<p a=\'y>'.repeat(20000));assert.ok(Date.now()-started<1000,'닫히지 않은 따옴표가 많아도 1초 안');
 });

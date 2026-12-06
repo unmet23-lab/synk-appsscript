@@ -13,9 +13,11 @@ export function kmongPaidRequest(request){
   const pay=request?.payment;if(pay?.status!=='confirmed'||pay.channel!=='kmong')return false;
   if(pay.prepaid===true||!!pay.kmongOrderNo||pay.kmongExplicit===true)return true;
   const log=Array.isArray(request?.paymentLog)?request.paymentLog:[];
-  const guided=typeof pay.guide==='string'&&!!pay.guide.trim()||Array.isArray(pay.guides)&&pay.guides.length>0||!!pay.requestedAt||log.some(entry=>entry?.kind==='requested'||entry?.kind==='request');
+  /* GA7 · GA23(v4-r2): 실제 받는 계좌 안내가 있으면 계좌이체다 — 메모에 크몽 낱말이 있어도 크몽으로 보지 않는다. */ const hasGuide=typeof pay.guide==='string'&&!!pay.guide.trim()||Array.isArray(pay.guides)&&pay.guides.length>0||log.some(entry=>typeof entry?.guide==='string'&&!!entry.guide.trim());
+  if(hasGuide)return false;
+  const requested=!!pay.requestedAt||log.some(entry=>entry?.kind==='requested'||entry?.kind==='request');
   const ref=typeof pay.ref==='string'?pay.ref:'';
-  /* GE4(v4): 안내를 거친 옛 크몽 결제라도 메모에 크몽 · 주문 번호가 함께 적혀 있으면(은행 낱말 없이) 크몽 결제로 본다. */ if(guided)return /(?:크몽|kmong)/i.test(ref)&&KMONG_REF.test(ref)&&!BANK_REF.test(ref);
+  /* GE4(v4): 요청만 거친 옛 크몽 결제는 메모에 크몽 · 주문 번호가 함께 적혀 있으면(은행 · 상담 낱말 없이) 크몽 결제로 본다. */ if(requested)return /(?:크몽|kmong)/i.test(ref)&&!/상담/.test(ref)&&KMONG_REF.test(ref)&&!BANK_REF.test(ref);
   return KMONG_REF.test(ref)&&!BANK_REF.test(ref)&&!DATE_ONLY_REF.test(ref);
 }
 

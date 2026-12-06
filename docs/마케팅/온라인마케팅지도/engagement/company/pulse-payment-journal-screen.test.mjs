@@ -118,7 +118,7 @@ test('남은 수정: 확인 창의 횟수와 같은 정한 횟수를 쓴다(사�
   const p=project({answers:{...emptyAnswers(),package:'photo',contactName:'김합성'}},{stage:'review'});
   p.studio.feedbackRounds={drafts:[{id:'d1',versionId:'v9',versionLabel:'1차',current:true,canSubmit:true,items:[{id:'i1',text:'더 밝게',seconds:2}]}],rounds:[],latestVersionId:'v9',latestVersionLabel:'1차',canDraft:true,maxItems:20,nextNumber:1};
   const html=feedbackRoundsColumn({project:p,versionId:''});
-  assert.match(html,/수정 2회 중 1회째를 써요\./);assert.equal(leftLine(html),'보낸 의견 0회 · 약정 수정 2회 (제작상 오류 정정은 횟수에서 빼지 않아요)');
+  assert.match(html,/약정 수정은 2회예요 \(제작상 오류 정정은 횟수에서 빼지 않아요\)\./);assert.equal(leftLine(html),'보낸 의견 0회 · 약정 수정 2회 (제작상 오류 정정은 횟수에서 빼지 않아요)');
 });
 
 test('남은 수정 · 영어',async()=>{
@@ -138,7 +138,7 @@ test('확인 창: 다 쓴 뒤 보내는 의견에는 약속 문장이 잇고, �
     return feedbackRoundsColumn({project:p,versionId:''});};
   assert.match(sheet(2,2),/정한 수정 2회를 다 썼어요. 이번 의견은 담당자와 범위를 정한 뒤 반영해요. 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요./);
   // 아직 횟수가 남은 판(맨 위 줄 · 확인 창 모두)에는 약속 문장이 없다 — 화면 어디에도(Fable 다시 검수 FA1: 앞 판의 단언은 늘 통과했다).
-  assert.match(sheet(2,1),/수정 2회 중 2회째를 써요\./);assert.doesNotMatch(sheet(2,1),/바로잡아요/);
+  assert.match(sheet(2,1),/약정 수정은 2회예요/);assert.doesNotMatch(sheet(2,1),/바로잡아요/);
   assert.equal((sheet(2,2).match(/바로잡아요/g)||[]).length,2,'다 쓴 판은 맨 위 줄과 확인 창에 한 번씩');
   await setLocale('en');
   try{
@@ -164,10 +164,14 @@ test('남은 수정: 정정만 든 묶음은 횟수에 세지 않는다',()=>{
     return feedbackRoundsColumn({project:p,versionId:''});};
   for(const revisions of [1,2]){
     const html=column(revisions,Array.from({length:revisions},()=>[correction]));
-    assert.equal(leftLine(html),`보낸 의견 0회 · 약정 수정 ${revisions}회 (제작상 오류 정정은 횟수에서 빼지 않아요)`);
-    assert.match(html,new RegExp(`수정 ${revisions}회 중 1회째를 써요\.`));assert.doesNotMatch(html,/다 썼어요/);
+    assert.equal(leftLine(html),`보낸 의견 ${revisions}회 · 약정 수정 ${revisions}회 (제작상 오류 정정은 횟수에서 빼지 않아요)`,'GA8(v4-r2): 보낸 수는 실제 보낸 묶음 수');
+    assert.match(html,new RegExp(`약정 수정은 ${revisions}회예요`));assert.doesNotMatch(html,/다 썼어요/);
   }
   // 정정과 다른 의견이 섞인 묶음 · 미분류 묶음은 한 회로 센다.
   const mixed=column(2,[[correction,{id:'c2',text:'더 밝게',seconds:2,classification:{classification:'change'}}],[]]);
   assert.match(leftLine(mixed),/정한 수정 2회를 다 썼어요/);assert.match(mixed,/정한 수정 2회를 다 썼어요\. 이번 의견은/);
+  // GA14 · GA20(v4-r2): 담당자가 아직 분류하지 않은 묶음은 약정 수정 차감이 확정되지 않아 다 썼다고 단정하지 않는다.
+  const pending=column(1,[[{id:'u1',text:'더 밝게',seconds:2}]]);
+  assert.equal(leftLine(pending),'보낸 의견 1회 · 약정 수정 1회 (제작상 오류 정정은 횟수에서 빼지 않아요)');assert.doesNotMatch(pending,/다 썼어요/);assert.match(pending,/약정 수정은 1회예요/);
+  assert.match(leftLine(column(1,[[{id:'u2',text:'더 밝게',seconds:2,classification:{classification:'included'}}]])),/정한 수정 1회를 다 썼어요/,'정정 아닌 분류가 서면 한 회로 센다');
 });

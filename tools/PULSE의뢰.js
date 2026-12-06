@@ -58,8 +58,8 @@ async function 받기(ws, 번호, { 폴더 = 보관 } = {}) {
   const { project } = await 찾기(ws, 번호);
   const 방 = path.join(폴더, 번호), 자료 = path.join(방, '손님자료');
   fs.mkdirSync(자료, { recursive: true });
-  const r = project.studio.request;
-  fs.writeFileSync(path.join(방, '의뢰서.json'), JSON.stringify({ 번호: r.number, 받은때: r.submittedAt, 핵심지문: 핵심지문(r.answers), 제목: project.title, 고객: project.customerName, 연락처: project.contact, 답: r.answers, 파일: r.files, 물음: r.asks }, null, 2));
+  const r = project.studio.request, 지문 = 핵심지문(r.answers);
+  fs.writeFileSync(path.join(방, '의뢰서.json'), JSON.stringify({ 번호: r.number, 받은때: r.submittedAt, 핵심지문: 지문, 제목: project.title, 고객: project.customerName, 연락처: project.contact, 답: r.answers, 파일: r.files, 물음: r.asks }, null, 2));
   let 수 = 0;
   for (const asset of project.studio.assets || []) {
     await 내려받기(ws, `/api/client-projects/${project.id}/studio/media/${asset.id}`, path.join(자료, `${asset.id.slice(0, 8)}_${안전한이름(asset.fileName)}`));
@@ -69,7 +69,8 @@ async function 받기(ws, 번호, { 폴더 = 보관 } = {}) {
     await 내려받기(ws, `/api/client-projects/${project.id}/intake-files/${file.id}`, path.join(자료, `${file.id.slice(0, 8)}_${안전한이름(file.fileName)}`));
     수++;
   }
-  return { 방, 파일: 수 };
+  // GA26(v4-r2): 쓴 지문을 그대로 돌려준다 — 부른 쪽이 공용 폴더의 의뢰서.json을 다시 읽다 다른 회차의 덮어쓰기를 집지 않게.
+  return { 방, 파일: 수, 핵심지문: 지문 };
 }
 // ── PC 사본 정리(11-18) ──
 // 의뢰서 동의 줄 「제작으로 이어지지 않으면 90일 뒤 지워요」는 회사 서버가 지킨다(판 4 설계 11-7 — 예고 뒤 「지운 의뢰」, studio.request.status 'retired').
@@ -245,7 +246,8 @@ const 단정경고 = /단정하면\s*안|단정하지\s*마|라고\s*쓰지\s*�
 const 단정 = /법적\s*(으로)?\s*(문제[가은는도]?\s*(없|안\s*됨|되지\s*않)|안전|괜찮)|100\s*%\s*(보장|안전|합법)|완벽(하게|히)?\s*(보장|합법)|무조건\s*(안전|합법|통과)|심의\s*(통과\s*)?보장|100%\s*guarante|legally\s*safe|guaranteed\s*results/i;
 // GE3(v3): 유니코드 줄표 · 전각 숫자를 먼저 ASCII로 바꾼 뒤 전화번호 꼴만 지운다(「2024-2025」 · 「1000000개」 같은 수는 그대로).
 // GF4: 괄호 지역번호 · 0505/0507 · 해외 번호도 지우고, 「1500-2000mAh」 · 「15000000개」 같은 수치는 그대로 둔다.
-const 전화 = /(?<!\d)(?:\+?82[\s.-]*\(?0?\)?|\(?0)(?:1[016789]|2|[3-6]\d|50\d?|70|80)\)?[\s.-]*\d{3,4}[\s.-]*\d{4}(?!\d)|(?<!\d)\+[1-9]\d{0,2}[\s.-]*(?:\(\d{1,4}\)|\d{1,4})[\s.-]*\d{2,4}[\s.-]*\d{3,4}(?!\d)|(?<!\d)1[568]\d{2}[\s.-]?\d{4}(?!\d|\s*(?:mAh|Wh|kW|mL|ml|mg|kg|cm|mm|km|Hz|[WVAgL])(?![A-Za-z])|\s*[원개장명건회년월일시분초%배])/g;
+// GA4(v4-r2): 「1588-1234 일요일」처럼 빈칸 뒤 한글 낱말은 단위가 아니다 — 숫자 바로 뒤에 붙은 한 글자 단위만 수치로 본다(서버 pulse-audit.mjs AUDIT_PHONE과 같다).
+const 전화 = /(?<!\d)(?:\+?82[\s.-]*\(?0?\)?|\(?0)(?:1[016789]|2|[3-6]\d|50\d?|70|80)\)?[\s.-]*\d{3,4}[\s.-]*\d{4}(?!\d)|(?<!\d)\+[1-9]\d{0,2}[\s.-]*(?:\(\d{1,4}\)|\d{1,4})[\s.-]*\d{2,4}[\s.-]*\d{3,4}(?!\d)|(?<!\d)1[568]\d{2}[\s.-]\d{4}(?!\d|\s*(?:mAh|Wh|kW|mL|ml|mg|kg|cm|mm|km|Hz|[WVAgL])(?![A-Za-z])|[원개장명건회년월일시분초%배](?![가-힣]))|(?<!\d)1[568]\d{2}\d{4}(?!\d|\s*(?:mAh|Wh|kW|mL|ml|mg|kg|cm|mm|km|Hz|[WVAgL])(?![A-Za-z])|\s*[원개장명건회년월일시분초%배](?![가-힣]))/g;
 function 연락처빼기(글) {
   return 글
     .replace(/[‐-―−﹘﹣－]/g, '-')
@@ -262,7 +264,8 @@ function 진단서만(카드) {
   const 이름 = (값, 길이) => 다듬기(값, 길이);
   const 목록 = (값) => (Array.isArray(값) ? 값 : []);
   const strengths = 목록(카드.strengths).map((v) => 글(typeof v === 'string' ? v : v?.text, 160)).filter(Boolean).slice(0, 3);
-  const 이유 = (값, 길이) => 이름(값, 길이).split(/(?<=[.!?。])\s+/).filter((문장) => 문장 && !(안전단정.test(문장) && !단정경고.test(문장))).join(' ').trim();
+  // GA11(v4-r2): 「…」 · '…' · "…" 인용 안의 표현은 설명하려고 든 것이라, 인용을 걷어 낸 문장에 안전 단정이 있을 때만 버린다(서버 auditWhy와 같다).
+  const 이유 = (값, 길이) => 이름(값, 길이).split(/(?<=[.!?。])\s+/).filter((문장) => 문장 && !(안전단정.test(문장.replace(/[「"'‘“][^」"'’”]{1,40}[」"'’”]/g, ' ')) && !단정경고.test(문장))).join(' ').trim();
   const risks = 목록(카드.risks).map((v) => (typeof v === 'string' ? { word: 이름(v, 40), why: '', suggest: '' } : { word: 이름(v?.word, 40), why: 이유(v?.why, 200), suggest: 글(v?.suggest, 200) })).filter((v) => v.word).slice(0, 5);
   const hooks = 목록(카드.hooks).map((v, i) => (typeof v === 'string' ? { type: 진단꼴[i] || 'empathy', line: 글(v, 200) } : { type: 진단꼴.includes(v?.type) ? v.type : 진단꼴[i] || 'empathy', line: 글(v?.line, 200) })).filter((v) => v.line).slice(0, 3);
   if (!strengths.length && !risks.length && !hooks.length) return null;

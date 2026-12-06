@@ -104,7 +104,7 @@ const STRENGTH_DEFAULTS={
   brand:['브랜드가 지켜 온 기준 하나를 장면으로 만들 수 있어요','같은 모델과 색으로 이어 가면 기억에 남기 쉬워요','마지막 화면의 로고와 한 줄로 정리하기 좋아요'],
 };
 const BENEFIT=/편하|간편|빠르|빨리|오래|가볍|부드럽|촉촉|바삭|쫄깃|신선|국내산|수제|유기농|무첨가|저당|한\s?번에|간단|깔끔|산뜻|든든|고소|진한|은은|넉넉|튼튼|가성비|휴대|접이|세척|분리|대용량|소량|맞춤|직접|당일|매일|하루|초간단|1분|3분|5분|\d+\s?(?:g|kg|ml|L|개|겹|시간|분|일|가지|%|도|cm|mm)/i;
-/* 불편 · 단점을 말하는 문장(GC9)은 강점 후보에서 뺀다 — 「세척이 불편하고 오래 걸려요」가 「세척 · 오래」로 강점이 되지 않게. */ /* 사용상 주의 · 손상 문맥(GC7 v3)도 뺀다. */ const NEGATIVE=/주의|피해|금지|휘어|변형|손상|파손|고장|불편|어렵|오래\s*걸|아쉽|별로|단점|안\s*좋|힘들|복잡|부족|느리|비싸|무겁|최악|실망|하지\s*마|마세요|삼가|피하|넣지\s*마|사용\s*금지|불가|주의사항/; /* 메타 문장(GC6 v4) — 리뷰 수 · 할부 · 배송 · 날짜만 있는 줄은 강점이 아니다. */ const META_NOISE=/(?:리뷰|후기|평점|할부|무이자|택배|영업일|고객센터|교환|반품|환불|20\d{2}년\s*\d{1,2}월\s*\d{1,2}일)/; const splitSentences=text=>String(text||'').split(/(?<=[.!?。…])\s+|[\n\r]+|\s*[·•|/]\s*|(?<=요)\s+|(?<=다)\s+/).map(item=>clean(item,120)).filter(item=>item.length>=6&&item.length<=90);
+/* 불편 · 단점을 말하는 문장(GC9)은 강점 후보에서 뺀다 — 「세척이 불편하고 오래 걸려요」가 「세척 · 오래」로 강점이 되지 않게. */ /* 사용상 주의 · 손상 문맥(GC7 v3)도 뺀다. */ const NEGATIVE=/주의|피해|금지|휘어|변형|손상|파손|고장|불편|어렵|오래\s*걸|아쉽|별로|단점|안\s*좋|힘들|복잡|부족|느리|비싸|무겁|최악|실망|하지\s*마|마세요|삼가|피하(?:세요|십시오|기|는\s*게)|넣지\s*마|사용\s*금지|(?:사용|이용|섭취|가열|세탁|반품|교환|환불)\s*불가|불가(?:능|합니다)|주의사항/; /* GA9(v4-r2): 「불가리아산」 · 「피하지방」은 금지 · 단점이 아니다. */ /* 메타 문장(GC6 v4) — 리뷰 수 · 할부 · 배송 · 날짜만 있는 줄은 강점이 아니다. */ const META_NOISE=/(?:리뷰|후기|평점|할부|무이자|택배|영업일|고객센터|교환|반품|환불|20\d{2}년\s*\d{1,2}월\s*\d{1,2}일)/; const splitSentences=text=>String(text||'').split(/(?<=[.!?。…])\s+|[\n\r]+|\s*[·•|/]\s*|(?<=요)\s+|(?<=다)\s+/).map(item=>clean(item,120)).filter(item=>item.length>=6&&item.length<=90);
 // 받침에 맞는 조사. 「으로/로」는 ㄹ 받침(가 · 숫자 1 · 7 · 8 · 영문 l)에도 「로」를 쓴다(CB4: 올리브 오일로).
 const josa=(word,pair)=>{const last=String(word).trim().slice(-1),code=last.charCodeAt(0)-0xac00,hangul=code>=0&&code<=11171;const batchim=hangul?code%28!==0:/[0-9a-zA-Z]/.test(last)?/[013678lmnr]$/i.test(last):false;
   if(pair[0]==='으로'&&batchim&&(hangul?code%28===8:/[178l]$/i.test(last)))return pair[1];return batchim?pair[0]:pair[1];};
@@ -150,15 +150,23 @@ export function buildProductAudit({productName='',industry='',productText='',pag
   return {version:1,source:'auto',productName:product,industry:kind,industryLabel:AUDIT_INDUSTRIES[kind],strengths,risks,hooks,summary,disclaimer:AUDIT_DISCLAIMER,...(url?{pageUrl:url}:{}),...(note?{fetchNote:note}:{}),...(empty||isPartial?{unchecked:true}:{})};
 }
 // 직원 · 자동화가 올린 진단서(request_audit — AI 정밀판). 강점 셋 · 주의 다섯 · 첫 3초 셋, 면책 고지는 늘 서버 문장.
+/* GA27 · GA28 · GA4 · GA11(v4-r2): 손님 방에 보이는 칸이라 서버도 tools/PULSE의뢰.js 진단서만과 같은 기준으로 연락처를 지우고 단정을 거른다(신뢰 경계).
+   대표번호(1588-1234)는 숫자 바로 뒤에 붙은 단위만 수치로 보고, risks.why는 문장마다 인용 부호 밖의 안전 · 합법 단정만 버린다. */
+const AUDIT_ASSERT=/법적\s*(으로)?\s*(문제[가은는도]?\s*(없|안\s*됨|되지\s*않)|안전|괜찮)|100\s*%\s*(보장|안전|합법)|완벽(하게|히)?\s*(보장|합법)|무조건\s*(안전|합법|통과)|심의\s*(통과\s*)?보장|100%\s*guarante|legally\s*safe|guaranteed\s*results/i;
+const AUDIT_SAFE_ASSERT=/법적\s*(으로)?\s*(문제[가은는도]?\s*(없|안\s*됨|되지\s*않)|안전|괜찮)|완벽(하게|히)?\s*합법|무조건\s*(안전|합법|통과)|심의\s*(통과\s*)?보장|legally\s*safe|guaranteed\s*results/i,AUDIT_WARN=/단정하면\s*안|단정하지\s*마|라고\s*쓰지\s*마|다고\s*쓰지\s*마/,AUDIT_QUOTED=/[「"'‘“][^」"'’”]{1,40}[」"'’”]/g;
+const AUDIT_PHONE=/(?<!\d)(?:\+?82[\s.-]*\(?0?\)?|\(?0)(?:1[016789]|2|[3-6]\d|50\d?|70|80)\)?[\s.-]*\d{3,4}[\s.-]*\d{4}(?!\d)|(?<!\d)\+[1-9]\d{0,2}[\s.-]*(?:\(\d{1,4}\)|\d{1,4})[\s.-]*\d{2,4}[\s.-]*\d{3,4}(?!\d)|(?<!\d)1[568]\d{2}[\s.-]\d{4}(?!\d|\s*(?:mAh|Wh|kW|mL|ml|mg|kg|cm|mm|km|Hz|[WVAgL])(?![A-Za-z])|[원개장명건회년월일시분초%배](?![가-힣]))|(?<!\d)1[568]\d{2}\d{4}(?!\d|\s*(?:mAh|Wh|kW|mL|ml|mg|kg|cm|mm|km|Hz|[WVAgL])(?![A-Za-z])|\s*[원개장명건회년월일시분초%배](?![가-힣]))/g;
+const withoutContact=value=>typeof value==='string'?value.replace(/[‐-―−﹘﹣－]/g,'-').replace(/[０-９]/g,digit=>String.fromCharCode(digit.charCodeAt(0)-0xFEE0)).replace(/\S*@\S*/g,' ').replace(/(?:https?:\/\/|www\.)\S*/gi,' ').replace(/[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.(?:kr|com|net|org|co|io|me|shop|store|site|xyz|kim)\b\S*/gi,' ').replace(AUDIT_PHONE,' '):value;
+const auditText=(value,max)=>clean(withoutContact(value),max),auditLine=(value,max)=>{const line=auditText(value,max);return AUDIT_ASSERT.test(line)?'':line;};
+const auditWhy=(value,max)=>auditText(value,max).split(/(?<=[.!?。])\s+/).filter(sentence=>sentence&&!(AUDIT_SAFE_ASSERT.test(sentence.replace(AUDIT_QUOTED,' '))&&!AUDIT_WARN.test(sentence))).join(' ').trim();
 export function normalizeAuditCard(input,{source='ai',at='',by='',manual=false}={}){
   if(!input||typeof input!=='object'||Array.isArray(input))throw Object.assign(new Error('진단서 항목을 확인해 주세요.'),{status:400});
   const list=(value,max)=>{if(value===undefined)return [];if(!Array.isArray(value)||value.length>max*2)throw Object.assign(new Error('진단서 항목을 확인해 주세요.'),{status:400});return value;};
-  const strengths=list(input.strengths,3).map(item=>clean(typeof item==='string'?item:item?.text,160)).filter(Boolean).slice(0,3);
-  const risks=list(input.risks,5).map(item=>typeof item==='string'?{word:clean(item,40),why:'',suggest:''}:{word:clean(item?.word,40),...(clean(item?.found,30)?{found:clean(item.found,30)}:{}),why:clean(item?.why,200),suggest:clean(item?.suggest,200)}).filter(item=>item.word).slice(0,5);
-  const hooks=list(input.hooks,3).map((item,index)=>typeof item==='string'?{type:HOOK_TYPES[index]||'empathy',line:clean(item,200)}:{type:HOOK_TYPES.includes(item?.type)?item.type:HOOK_TYPES[index]||'empathy',line:clean(item?.line,200)}).filter(item=>item.line).slice(0,3);
+  const strengths=list(input.strengths,3).map(item=>auditLine(typeof item==='string'?item:item?.text,160)).filter(Boolean).slice(0,3);
+  const risks=list(input.risks,5).map(item=>typeof item==='string'?{word:auditText(item,40),why:'',suggest:''}:{word:auditText(item?.word,40),...(auditText(item?.found,30)?{found:auditText(item.found,30)}:{}),why:auditWhy(item?.why,200),suggest:auditLine(item?.suggest,200)}).filter(item=>item.word).slice(0,5);
+  const hooks=list(input.hooks,3).map((item,index)=>typeof item==='string'?{type:HOOK_TYPES[index]||'empathy',line:auditLine(item,200)}:{type:HOOK_TYPES.includes(item?.type)?item.type:HOOK_TYPES[index]||'empathy',line:auditLine(item?.line,200)}).filter(item=>item.line).slice(0,3);
   if(!strengths.length&&!risks.length&&!hooks.length)throw Object.assign(new Error('진단서에 강점 · 주의 표현 · 첫 3초 가운데 하나는 있어야 해요.'),{status:400});
   const kind=input.industry?auditIndustry(input.industry):'';
-  return {version:1,source,...(manual===true?{manual:true}:{}),...(clean(input.productName,60)?{productName:clean(input.productName,60)}:{}),...(kind?{industry:kind,industryLabel:AUDIT_INDUSTRIES[kind]}:{}),strengths,risks,hooks,summary:clean(input.summary,300),disclaimer:AUDIT_DISCLAIMER,...(at?{at}:{}),...(by?{by:clean(by,40)}:{})};
+  return {version:1,source,...(manual===true?{manual:true}:{}),...(clean(input.productName,60)?{productName:clean(input.productName,60)}:{}),...(kind?{industry:kind,industryLabel:AUDIT_INDUSTRIES[kind]}:{}),strengths,risks,hooks,summary:auditLine(input.summary,300),disclaimer:AUDIT_DISCLAIMER,...(at?{at}:{}),...(by?{by:clean(by,40)}:{})};
 }
 // 의뢰서 답에서 자동 진단서(접수 직후 작업방에 바로 보이는 1차판).
 // 진단 핵심 입력 지문(GD6 · GE1 v3): 제품 이름 · 업종 · 강조점 · 사실 · 페이지 주소. 진단서가 어느 입력으로 만든 것인지 가린다.
@@ -229,6 +237,7 @@ const decode=text=>text.replace(/&(#x[0-9a-f]{1,8}|#\d{1,8}|[a-z]{1,12});/gi,(al
 // 닫는 「>」가 더 없으면 나머지를 글로 본다(같은 자리를 다시 훑지 않는다). meta는 속성만 손으로 읽는다.
 /* 머리 · 메뉴 · 바닥(GC4 v3)도 본문이 아니라 건너뛴다 — 로그인 · 장바구니 · 배송 메뉴 글만 있는 빈 페이지를 본문으로 읽지 않게. */ const RAW_TAGS=new Set(['script','style','noscript','svg','template','iframe','title','textarea','nav','footer']); /* GC9(v4): header는 본문(article · main) 밖에서만 건너뛰고, 안에서는 제목 블록으로 읽는다. */
 /* 글 안 꾸밈 태그(GC6 v3)는 띄우지 않고 잇는다 — 「업계 <b>1</b>위」가 「업계 1위」로 읽히게. */ const INLINE_TAGS=new Set(['b','strong','span','em','i','u','small','mark','a','sub','sup']);
+/* GA18(v4-r2): section 안의 header도 본문 제목으로 읽는다 — 사이트 맨 위 머리(메뉴)만 건너뛴다. */ const CONTENT_CONTAINERS=new Set(['article','main','section']);
 const BLOCK_TAGS=new Set(['br','p','div','li','h1','h2','h3','h4','h5','h6','tr','section','article','header']);
 const isNameStart=code=>code>=65&&code<=90||code>=97&&code<=122;
 const isNameChar=code=>isNameStart(code)||code>=48&&code<=57||code===45||code===58;
@@ -255,7 +264,7 @@ function closingTag(source,name,from){
 }
 /* GC8(v4): 따옴표 안의 「>」를 건너뛰어 태그 끝을 찾는다(앞으로만 한 번). 닫히지 않은 따옴표로 끝까지 가면 state.broken을 세워 그 뒤로는 단순 「>」 찾기로 돌린다(반복 끝까지 훑기로 O(n²)이 되지 않게). */
 function tagEnd(source,from,state={}){
-  if(!state.broken){let quote=0;for(let k=from,n=source.length;k<n;k++){const c=source.charCodeAt(k);if(quote){if(c===quote)quote=0;}else if(c===34||c===39)quote=c;else if(c===62)return k;}if(!quote)return -1;state.broken=true;}
+  /* GA10(v4-r2): 따옴표는 「=」 바로 뒤(빈칸 허용)에 올 때만 속성값을 연다 — 「O'Reilly」 속 '는 따옴표가 아니다. */ if(!state.broken){let quote=0,prev=0;for(let k=from,n=source.length;k<n;k++){const c=source.charCodeAt(k);if(quote){if(c===quote)quote=0;continue;}if((c===34||c===39)&&prev===61)quote=c;else if(c===62)return k;if(!isSpace(c))prev=c;}if(!quote)return -1;state.broken=true;}
   return source.indexOf('>',from);
 }
 export function extractPageText(html){
@@ -273,7 +282,7 @@ export function extractPageText(html){
     let nameEnd=lt+(closing?2:1);while(nameEnd<gt&&isNameChar(source.charCodeAt(nameEnd)))nameEnd++;
     const name=source.slice(lt+(closing?2:1),nameEnd).toLowerCase();
     i=gt+1;
-    if((name==='article'||name==='main')&&source[gt-1]!=='/')mainDepth=closing?Math.max(0,mainDepth-1):mainDepth+1;
+    if(CONTENT_CONTAINERS.has(name)&&source[gt-1]!=='/')mainDepth=closing?Math.max(0,mainDepth-1):mainDepth+1;
     if(!closing&&(RAW_TAGS.has(name)||name==='header'&&mainDepth===0)&&source[gt-1]!=='/'){
       const end=closingTag(source,name,i),inner=source.slice(i,end<0?n:end);
       if(name==='title'&&!title)title=inner;

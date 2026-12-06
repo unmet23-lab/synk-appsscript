@@ -213,3 +213,16 @@ test('회사 설정 API: contactPhone · businessAddress를 저장(꼴 · 길이
   const item=f.app.store.all('pulseMailOutbox').find(entry=>entry.moment==='followup_3d');assert.equal(item?.state,'sent');
   const mail=f.fake.sent.at(-1);assert.match(mail.subject,/^\(광고\) 〔SYNK PULSE〕 /);assert.match(mail.body,/전화: 02-1111-2222\n주소: 서울시 합성구 설정로 2/);
 });
+
+// GA19(v4-r2): 메일 설정 응답이 광고 메일 법정 표시(보낸 곳 전화 · 주소)가 갖춰졌는지 알리고, 회사 설정 화면이 두 칸을 저장한다.
+test('v4-r2 GA19: 메일 설정의 sender.ready는 회사 설정에 전화 · 주소를 넣으면 선다 · 설정 화면이 두 칸을 함께 보낸다',async t=>{
+  const f=await fixture(t);
+  const {contactPhone,businessAddress,...rest}=f.app.store.get('settings','company');f.app.store.put('settings','company',rest);
+  const before=await f.staff('/api/settings/pulse-mail');assert.equal(before.status,200);assert.deepEqual(before.data.sender,{phone:'',address:'',ready:false});
+  assert.equal((await f.staff('/api/settings',{body:{contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'}})).status,200);
+  assert.deepEqual((await f.staff('/api/settings/pulse-mail')).data.sender,{phone:'02-1111-2222',address:'서울시 합성구 설정로 2',ready:true});
+  const appSrc=await readFile(new URL('./public/app.js',import.meta.url),'utf8');
+  assert.ok(appSrc.includes(`<input name="contactPhone" value="$`+`{escape(schedule.contactPhone || '')}" maxlength="40"`));
+  assert.ok(appSrc.includes(`<input name="businessAddress" value="$`+`{escape(schedule.businessAddress || '')}" maxlength="200"`));
+  assert.ok(appSrc.includes("enabled: values.enabled === 'on', contactPhone: values.contactPhone ?? '', businessAddress: values.businessAddress ?? '' });"));
+});
