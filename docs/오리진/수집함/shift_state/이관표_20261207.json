@@ -1,0 +1,378 @@
+{
+  "version": 1,
+  "appliedAt": "2026-12-07",
+  "reason": "2026-12-07 SYNK 2줄기 개편: 구 SHIFT(AI 교육·출강·강사 채널) 원천을 SYNK 엔터테인먼트 교육 부서(LAB)로 물리 이관하고 SHIFT는 새 설계 제품 기록만 유지",
+  "backupPath": ".tmp/오리진/이관백업_20261207_SHIFT.jsonl",
+  "backupSha256": "cb123ad5fc69f199cc0dfa8e104b0efa03984f4b386c3df39ae325ca48c5fb24",
+  "beforeShiftCount": 45,
+  "afterShiftCount": 1,
+  "migratedToLabCount": 44,
+  "afterLabCount": 112,
+  "keptInShift": [
+    {
+      "날짜": "2026-12-04",
+      "제목": "Granola, 회의가 끝나면 할 일과 다음 브리프",
+      "출처": "https://www.granola.ai/",
+      "수집카드": "benchmark:d0de5d9448def1df429bd9c7",
+      "수집순번": 4
+    }
+  ],
+  "boardCardsNoted": [
+    "261202-SHIFT-ai-one-task",
+    "261206-SHIFT-site-doors-to-try-screens"
+  ],
+  "migratedItems": [
+    {
+      "날짜": "2026-12-02",
+      "제목": "n8n과 LangGraph 실무 강의를 끝낸 수강생",
+      "출처": "https://www.inflearn.com/community/reviews/228353",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "내 도메인에 직접 설치한 n8n",
+      "출처": "https://www.inflearn.com/community/reviews/221918",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "영국 직장인의 AI 교육 뒤 사용 빈도",
+      "출처": "https://blog.google/company-news/inside-google/around-the-globe/google-europe/united-kingdom/ais-potential-to-tackle-the-uks-productivity-puzzle/",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "ChatGPT 안내서로 과학 수업 준비하기",
+      "출처": "https://educationendowmentfoundation.org.uk/news/teachers-using-chatgpt-alongside-a-guide-to-support-them-to-use-it-effectively-can-cut-lesson-planning-time-by-over-30-per-cent/",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "네이트 허크의 n8n 강의를 자기 업무 흐름으로 확장한 시청자",
+      "출처": "https://www.youtube.com/watch?v=Ey18PDiaAYI&lc=UgyjUcuetxN-b8f9eH14AaABAg",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "제프 수의 NotebookLM 강의로 만든 세금 자료 노트",
+      "출처": "https://www.youtube.com/watch?v=EOmgC3-hznM&lc=UgwYj6STZFEF6w26CuN4AaABAg",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Power Automate 실습에서 처음 확인한 표",
+      "출처": "https://www.youtube.com/watch?v=B0cHOdBv7Jg&lc=UgxkSC6zII5DN5AsZlJ4AaABAg",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "전기자재 매입 명세서를 AI로 읽은 유통 실무자",
+      "출처": "https://www.gpters.org/dev/post/transaction-statement-which-hit",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "유튜브 자막 요약에서 중복 입력 없애기",
+      "출처": "https://www.gpters.org/nocode/post/youtube-video-subtitles-summarized",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "생산관리 컨설턴트가 만든 구글 캘린더 비서",
+      "출처": "https://www.gpters.org/nocode/post/n8n-mcp-use-business",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "교육 안내 문자와 메일의 발송 결과 기록",
+      "출처": "https://www.gpters.org/nocode/post/automation-hrd-work-guideannouncepromote",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Zapier로 주문 접수와 승인 요청 연결하기",
+      "출처": "https://www.trustradius.com/reviews/zapier-2025-05-16-08-37-43",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "고객 정보를 모으는 Zapier 작업 하나의 절감 시간",
+      "출처": "https://www.trustradius.com/reviews/zapier-2025-04-24-11-17-24",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Make로 출고와 입고 주문을 ClickUp 작업으로 전환",
+      "출처": "https://www.trustradius.com/reviews/make-2025-05-15-10-06-21",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Make로 고객 업무 흐름을 설계한 컨설턴트",
+      "출처": "https://www.trustradius.com/reviews/make-2024-12-23-07-22-58",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "영국 공무원의 Copilot 문서 작성 시험",
+      "출처": "https://www.gov.uk/government/publications/microsoft-365-copilot-experiment-cross-government-findings-report/microsoft-365-copilot-experiment-cross-government-findings-report-html",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Vendasta 영업 통화 요약",
+      "출처": "https://zapier.com/blog/vendasta-uses-automation-to-boost-revenue/",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Klue의 Slack 안에서 재사용하는 영업 자동화",
+      "출처": "https://zapier.com/blog/klue-built-automation-powerhouse-with-zapier/",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Remote의 사내 IT 문의 자동 처리",
+      "출처": "https://zapier.com/blog/remote-automates-millions-of-tasks-with-ai-automation/",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "올랜도 토요타 딜러의 고객 문의 접수",
+      "출처": "https://zapier.com/blog/toyota-orlando-automation-crm-lead-workflows/",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "FranklinCovey의 재무 소프트웨어 구매비 절감",
+      "출처": "https://www.make.com/success-stories/franklin-covey-make-success-story",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Greyt 고객사의 투자 제안서 정리",
+      "출처": "https://www.make.com/success-stories/greyt-make-success-ai-powered-automation",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Bookbot의 임시 직원 입사 처리",
+      "출처": "https://www.make.com/success-stories/make-helps-bookbot-cut-employee-onboarding-time",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Vodafone의 모니터링 중단 알림",
+      "출처": "https://n8n.io/case-studies/vodafone/",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Techflow.ai 고객사의 아마존 주문 처리",
+      "출처": "https://www.make.com/success-stories/techflow-ai-saves-time-cuts-errors",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "스탠퍼드·MIT 고객상담 화면 실시간 답변 카드 지원 연구",
+      "출처": "https://www.nber.org/papers/w31161",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Coursera · Google AI Essentials",
+      "출처": "https://www.coursera.org/specializations/ai-essentials-google/reviews",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "패스트캠퍼스 · 직장인 업무자동화 환급챌린지",
+      "출처": "https://fastcampus.co.kr/community/101371",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "콜로소 · AI와 UE를 활용한 3D 모델링",
+      "출처": "https://babelai.tistory.com/58",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Disco · Agentic Learning Labs 코호트",
+      "출처": "https://www.disco.co/customer-stories/agentic-learning-labs",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "세계은행 · 페루 교사 AI 교육 무작위 실험",
+      "출처": "https://documents1.worldbank.org/curated/en/099309210012625906/pdf/IDU-c261aadb-6c32-48af-a07c-9cff5e86c716.pdf#page=4",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "개발 유튜버의 한 번 보여주면 자동화하는 에이전트 쇼츠",
+      "출처": "https://ai.metaldragon.co.kr/videos/397aae9c-292c-4b80-a9ef-fe9ebd18130e",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "메인비즈협회 · 국내 중소기업 견적 자동화",
+      "출처": "https://www.mt.co.kr/amp/living/2026/12/01/2026120109140535949",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Marker.io · 자체 AI 상담 도구로 교체",
+      "출처": "https://marker.io/blog/we-built-our-own-ai-support-agent",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Coursera · 2024년 인기 과정 1위 Google AI Essentials",
+      "출처": "https://blog.coursera.org/2024s-rising-content-and-fastest-growing-skills-for-2025/",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "OpenAI 사례 · 프랜차이즈 식당 사장의 현금 대사",
+      "출처": "https://openai.com/index/ted-taylor-restaurant/?from=bd_signal",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Microsoft·LinkedIn 글로벌 업무 AI 루틴 조사",
+      "출처": "https://www.microsoft.com/en-us/worklab/work-trend-index/ai-at-work-is-here-now-comes-the-hard-part",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "DeepLearning.AI · AI for Everyone",
+      "출처": "https://www.coursera.org/learn/ai-for-everyone/reviews",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "LinkedIn Learning · Career Essentials in Generative AI",
+      "출처": "https://www.linkedin.com/posts/vanessajbaker_career-essentials-in-generative-ai-by-microsoft-activity-7203676081613094915-suWv",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Section · AI Crash Course",
+      "출처": "https://www.linkedin.com/posts/melissagweiss_i-took-the-section-ai-crash-course-eight-activity-7265195883854540800-QSle",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "인프런 · 퇴근 2시간 당기는 자동화",
+      "출처": "https://www.inflearn.com/course/increase-my-work-pro?cid=337849",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "오빠두엑셀 · ChatGPT로 만드는 엑셀 자동 입력 폼",
+      "출처": "https://www.oppadu.com/lesson/%EC%97%91%EC%85%80-%EC%9E%90%EB%8F%99%ED%99%94-%ED%8F%BC/",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "일잘러 장피엠 · 직장인의 Claude Code 시작 가이드",
+      "출처": "https://www.gpters.org/nocode/post/challenge-creating-resume-automation",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    },
+    {
+      "날짜": "2026-12-02",
+      "제목": "Tina Huang · n8n으로 첫 AI 에이전트 만들기",
+      "출처": "https://www.linkedin.com/posts/florian-m%C3%BCller-0a830a18_n8n-models-tools-activity-7397178127061360640-9zdB",
+      "옛키": "SHIFT",
+      "새키": "LAB",
+      "갈래": "AI교육"
+    }
+  ]
+}
