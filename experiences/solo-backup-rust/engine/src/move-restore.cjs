@@ -9,9 +9,7 @@ const { createReadStream } = require('node:fs');
 const path = require('node:path').win32;
 const crypto = require('node:crypto');
 const { StringDecoder } = require('node:string_decoder');
-const { Transform } = require('node:stream');
-const { pipeline } = require('node:stream/promises');
-const tar = require('tar-stream');
+const { readArchive } = require('./data-worker.cjs');
 const plan = require('./move-plan.cjs');
 
 const MAX_NODES = 1000000;
@@ -138,13 +136,7 @@ class Ledger {
 
 const code = e => (typeof e?.message === 'string' && /^[A-Z][A-Z_]+(?::\d+)?$/.test(e.message) ? e.message : e?.code) || 'FAILED';
 async function hashFile(file) { const h = crypto.createHash('sha256'); for await (const chunk of createReadStream(file)) h.update(chunk); return h.digest('hex'); }
-const zeroEnding = () => {
-  let tail = Buffer.alloc(0), total = 0;
-  return new Transform({
-    transform(chunk, _e, done) { total += chunk.length; tail = chunk.length >= 1024 ? Buffer.from(chunk.subarray(-1024)) : Buffer.concat([tail, chunk]).subarray(-1024); done(null, chunk); },
-    flush(done) { done(total % 512 || tail.length !== 1024 || tail.some(b => b !== 0) ? new Error('복구 데이터의 끝이 잘렸습니다.') : null); }
-  });
-};
+
 
 /**
  * One move. `engine` is the BackupEngine holding the repository (read credentials are enough), `host(method, args)`
@@ -287,34 +279,27 @@ class Move {
   /** Extracts one tar stream whose entries are `prefix` + their name inside the folder, writing what `wants(name)`
    *  says and checking the stream against the listing like restore-tar's extractVerified. */
   async extract(input, folder, listing, prefix, wanted) {
-    const extract = tar.extract(); let active = Promise.resolve(), failure = null; const seen = new Set();
-    extract.on('entry', (header, stream, next) => {
-      stream.on('error', () => {});
-      active = (async () => {
-        const inner = header.name.replace(/\/$/, '');
-        if (!inner || inner === '.') { for await (const _ of stream) {} return; }
-        const name = prefix ? `${prefix}/${inner}` : inner, lower = name.toLowerCase();
-        const node = listing.aside.get(name) || listing.nodes.get(lower);
-        const known = node && node.name === name;
-        if (!known) {
-          // A link, special node or unsafe name the listing set aside: never written, only read past.
-          if (listing.skippedNames.has(name) || listing.merged.has(name) || aboveSkipped(listing.skippedDirs, name)) { for await (const _ of stream) {} return; }
-          throw new Error('복구 내용이 사전에 확인한 파일 목록과 다릅니다.');
-        }
-        if (seen.has(name) || node.type !== (header.type === 'directory' ? 'dir' : header.type === 'file' ? 'file' : '?') || (node.type === 'file' && node.size !== header.size)) throw new Error('복구 내용이 사전에 확인한 파일 목록과 다릅니다.');
-        seen.add(name);
-        const job = wanted(name, node);
-        if (node.type === 'dir') { for await (const _ of stream) {} if (job && !job.skip) await this.ensureDir(job.path); return; }
-        if (!job) { for await (const _ of stream) {} return; }
-        if (job.skip) { for await (const _ of stream) {} await this.record(folder.original, name, 'skip', { c: job.skip }); return; }
-        await this.writeFile(stream, { original: folder.original, name, size: node.size, mtime: node.mtime, target: job, check: job.check });
-        this.onProgress({ bytes: this.bytes, total: this.total });
-      })();
-      active.then(() => next(), e => { failure ||= e; stream.destroy(e); extract.destroy(e); });
+    const seen = new Set();
+    await readArchive(input, async (header, stream) => {
+      const inner = header.name.replace(/\/$/, '');
+      if (!inner || inner === '.') { for await (const _ of stream) {} return; }
+      const name = prefix ? `${prefix}/${inner}` : inner, lower = name.toLowerCase();
+      const node = listing.aside.get(name) || listing.nodes.get(lower);
+      const known = node && node.name === name;
+      if (!known) {
+        // A link, special node or unsafe name the listing set aside: never written, only read past.
+        if (listing.skippedNames.has(name) || listing.merged.has(name) || aboveSkipped(listing.skippedDirs, name)) { for await (const _ of stream) {} return; }
+        throw new Error('복구 내용이 사전에 확인한 파일 목록과 다릅니다.');
+      }
+      if (seen.has(name) || node.type !== (header.type === 'directory' ? 'dir' : header.type === 'file' ? 'file' : '?') || (node.type === 'file' && node.size !== header.size)) throw new Error('복구 내용이 사전에 확인한 파일 목록과 다릅니다.');
+      seen.add(name);
+      const job = wanted(name, node);
+      if (node.type === 'dir') { for await (const _ of stream) {} if (job && !job.skip) await this.ensureDir(job.path); return; }
+      if (!job) { for await (const _ of stream) {} return; }
+      if (job.skip) { for await (const _ of stream) {} await this.record(folder.original, name, 'skip', { c: job.skip }); return; }
+      await this.writeFile(stream, { original: folder.original, name, size: node.size, mtime: node.mtime, target: job, check: job.check });
+      this.onProgress({ bytes: this.bytes, total: this.total });
     });
-    try { await pipeline(input, zeroEnding(), extract); } catch (e) { failure ||= e; }
-    await active.catch(e => { failure ||= e; });
-    if (failure) throw failure;
     return seen;
   }
   /** How a folder is moved: as chosen, else its default; a folder whose listing is too big is not moved (화면 세션 E25). */

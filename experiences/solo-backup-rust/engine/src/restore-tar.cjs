@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const { StringDecoder } = require('node:string_decoder');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
-const tar = require('tar-stream');
+const { readArchive } = require('./data-worker.cjs');
 const { contains, directory } = require('./paths.cjs');
 
 function entryPath(root, name) {
@@ -75,48 +75,31 @@ async function hashFile(file, size) {
 async function extractVerified(input, destination, manifest) {
   const root = await directory(destination);
   if ((await fs.readdir(root)).length) throw new Error('비어 있는 새 복구 폴더가 필요합니다.');
-  const extract = tar.extract(); const seen = new Set();
-  let active = Promise.resolve(), total = 0, count = 0, failure;
-  let tail = Buffer.alloc(0), archiveBytes = 0;
-  // tar-stream parses headers; this additionally requires restic's two ending
-  // zero blocks. A separate manifest catches missing whole entries as well.
-  const ending = new Transform({ transform(chunk, _encoding, callback) {
-    archiveBytes += chunk.length;
-    tail = chunk.length >= 1024 ? Buffer.from(chunk.subarray(-1024)) : Buffer.concat([tail, chunk]).subarray(-1024);
-    callback(null, chunk);
-  }, flush(callback) {
-    callback(archiveBytes % 512 || tail.length !== 1024 || tail.some(b => b !== 0) ? new Error('복구 데이터의 끝이 잘렸습니다.') : null);
-  } });
-  extract.on('entry', (header, stream, next) => {
-    stream.on('error', () => {});
-    active = (async () => {
-      // What the listing left out is left out here too, never made: no link is created, and a name Windows cannot hold
-      // is not written. Every file and folder the listing has must still arrive (the count below).
-      if (!['file', 'directory'].includes(header.type) || nameIssue(header.name)) { for await (const _ of stream) {} return; }
-      const target = entryPath(root, header.name);
-      if (!target) { if (header.type !== 'directory' || header.size !== 0) throw new Error('복구 루트 형식이 잘못되었습니다.'); for await (const _ of stream) {} return; }
-      const identity = key(header.name), expected = manifest.nodes.get(identity);
-      if (!expected || seen.has(identity) || expected.type !== (header.type === 'directory' ? 'dir' : 'file') || expected.size !== header.size) throw new Error('복구 내용이 사전에 확인한 파일 목록과 다릅니다.');
-      seen.add(identity);
-      if (header.type === 'directory') { await fs.mkdir(target, { recursive: true }); await directory(target); for await (const _ of stream) {} return; }
-      await fs.mkdir(path.dirname(target), { recursive: true }); await directory(path.dirname(target));
-      const digest = crypto.createHash('sha256'); let written = 0;
-      const measure = new Transform({ transform(chunk, _encoding, callback) {
-        written += chunk.length;
-        if (written > expected.size) return callback(new Error('복구 파일 크기가 기록을 넘습니다.'));
-        digest.update(chunk); callback(null, chunk);
-      } });
-      // Fresh files inherit the destination user's ACL; original SID/DACL is ignored.
-      await pipeline(stream, measure, createWriteStream(target, { flags: 'wx', mode: 0o600 }));
-      if (written !== expected.size || await hashFile(target, written) !== digest.digest('hex')) throw new Error('저장한 복구 파일의 크기 또는 SHA-256이 일치하지 않습니다.');
-      total += written; count++;
-      if (Number.isFinite(header.mtime?.getTime())) await fs.utimes(target, header.mtime, header.mtime);
-    })();
-    active.then(() => next(), e => { failure ||= e; stream.destroy(e); extract.destroy(e); });
+  const seen = new Set();
+  let total = 0, count = 0;
+  await readArchive(input, async (header, stream) => {
+    // What the listing left out is left out here too, never made: no link is created, and a name Windows cannot hold
+    // is not written. Every file and folder the listing has must still arrive (the count below).
+    if (!['file', 'directory'].includes(header.type) || nameIssue(header.name)) { for await (const _ of stream) {} return; }
+    const target = entryPath(root, header.name);
+    if (!target) { if (header.type !== 'directory' || header.size !== 0) throw new Error('복구 루트 형식이 잘못되었습니다.'); for await (const _ of stream) {} return; }
+    const identity = key(header.name), expected = manifest.nodes.get(identity);
+    if (!expected || seen.has(identity) || expected.type !== (header.type === 'directory' ? 'dir' : 'file') || expected.size !== header.size) throw new Error('복구 내용이 사전에 확인한 파일 목록과 다릅니다.');
+    seen.add(identity);
+    if (header.type === 'directory') { await fs.mkdir(target, { recursive: true }); await directory(target); for await (const _ of stream) {} return; }
+    await fs.mkdir(path.dirname(target), { recursive: true }); await directory(path.dirname(target));
+    const digest = crypto.createHash('sha256'); let written = 0;
+    const measure = new Transform({ transform(chunk, _encoding, callback) {
+      written += chunk.length;
+      if (written > expected.size) return callback(new Error('복구 파일 크기가 기록을 넘습니다.'));
+      digest.update(chunk); callback(null, chunk);
+    } });
+    // Fresh files inherit the destination user's ACL; original SID/DACL is ignored.
+    await pipeline(stream, measure, createWriteStream(target, { flags: 'wx', mode: 0o600 }));
+    if (written !== expected.size || await hashFile(target, written) !== digest.digest('hex')) throw new Error('저장한 복구 파일의 크기 또는 SHA-256이 일치하지 않습니다.');
+    total += written; count++;
+    if (Number.isFinite(header.mtime?.getTime())) await fs.utimes(target, header.mtime, header.mtime);
   });
-  try { await pipeline(input, ending, extract); } catch (e) { failure ||= e; }
-  await active.catch(e => { failure ||= e; });
-  if (failure) throw failure;
   if (seen.size !== manifest.nodes.size || total !== manifest.bytes) throw new Error('복구에서 빠진 파일·폴더가 있습니다. 완료되지 않았습니다.');
   return { files: count, bytes: total };
 }

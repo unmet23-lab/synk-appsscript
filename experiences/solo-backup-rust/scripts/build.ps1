@@ -22,12 +22,23 @@ if ($Toolchain) { $inventoryArgs += "+$Toolchain" }
 $inventoryArgs += @('build','--release','--locked','--manifest-path',(Join-Path $appRoot 'inventory/Cargo.toml'),'--target-dir',(Split-Path -Parent $inventoryBin))
 & $cargo @inventoryArgs
 if ($LASTEXITCODE -ne 0) { throw 'Inventory source build failed.' }
+$wasmTarget = 'wasm32-unknown-unknown'
+$targetArgs = @('target','add',$wasmTarget)
+$cargoArgs = @()
+if ($Toolchain) { $targetArgs += @('--toolchain',$Toolchain); $cargoArgs += "+$Toolchain" }
+& rustup @targetArgs
+if ($LASTEXITCODE -ne 0) { throw 'Rust WebAssembly target unavailable.' }
+$wasmBuild = Join-Path (Split-Path -Parent $inventoryBin) 'data-worker'
+$cargoArgs += @('build','--locked','--release','--target',$wasmTarget,'--manifest-path',(Join-Path $appRoot 'data-worker/Cargo.toml'),'--target-dir',$wasmBuild)
+& $cargo @cargoArgs
+if ($LASTEXITCODE -ne 0) { throw 'Data worker build failed.' }
+$dataWorker = Join-Path $wasmBuild "$wasmTarget/release/work_backup_data.wasm"
 & $NodePath (Join-Path $PSScriptRoot 'stage-ui.cjs')
 if ($LASTEXITCODE -ne 0) { throw 'UI staging failed.' }
 New-Item -ItemType Directory -Path $outputRoot | Out-Null
 $stageArgs = @((Join-Path $PSScriptRoot 'stage-resources.cjs'), $NodePath, $ResticPath, (Join-Path $outputRoot 'resources'))
 if ($PublicOAuthClient) { $stageArgs += $PublicOAuthClient } else { $stageArgs += '--none' }
-$stageArgs += $InventoryBinDirectory
+$stageArgs += @($InventoryBinDirectory, $dataWorker)
 $receipt = & $NodePath @stageArgs
 if ($LASTEXITCODE -ne 0) { throw 'Resource staging failed.' }
 $resourceResult = $receipt | ConvertFrom-Json

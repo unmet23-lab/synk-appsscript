@@ -123,6 +123,10 @@ AllowSkipFiles off
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro SWB_MARK_INSTALLING
   !insertmacro SWB_CLOSE
+  ${If} ${FileExists} "$INSTDIR\resources\manifest.json"
+  ${AndIfNot} ${FileExists} "$INSTDIR\.prior-workbackup-manifest.json"
+    System::Call 'kernel32::CopyFileW(w "$INSTDIR\resources\manifest.json", w "$INSTDIR\.prior-workbackup-manifest.json", i 1) i.r0'
+  ${EndIf}
   !insertmacro SWB_SET_ASIDE "WorkBackupRun.exe"
   !insertmacro SWB_SET_ASIDE "${MAINBINARYNAME}.exe"
 !macroend
@@ -145,6 +149,7 @@ AllowSkipFiles off
   ; the one that confirmed the administrator prompt, or the folder is not ours, it says so and exits 0, and a failure
   ; is only written down — that account is then kept by the partial-backup rule. The helper makes its own
   ; %ProgramData%\SynkWorkBackup with no inherited rights; the installer does not create it.
+  Delete "$INSTDIR\.prior-workbackup-manifest.json"
   ExecWait '"$INSTDIR\WorkBackupRun.exe" --register-helper' $0
   ${If} $0 <> 0
     DetailPrint "SYNK: --register-helper exit $0"
@@ -200,6 +205,7 @@ FunctionEnd
 ; location Tauri records (our install folder is fixed, so nothing reads it) go too.
 !macro NSIS_HOOK_POSTUNINSTALL
   StrCpy $PassiveMode $SwbPassiveMode
+  Delete "$INSTDIR\.prior-workbackup-manifest.json"
   Delete "$INSTDIR\.installing"
   Delete /REBOOTOK "$INSTDIR\WorkBackupRun.exe.old"
   Delete /REBOOTOK "$INSTDIR\${MAINBINARYNAME}.exe.old"

@@ -99,3 +99,63 @@ test('existing files are never overwritten', async () => {
   await assert.rejects(extractVerified(Readable.from([await archive(entries)]), root, manifest(entries)), /비어 있는/);
   assert.equal(await fs.readFile(path.join(root, 'file.txt'), 'utf8'), 'original');
 });
+
+test('older PAX archives cross arbitrary pipe boundaries and reject a damaged header or terminator', async () => {
+  const name = '자료'.repeat(38) + '.txt';
+  const entries = [{ name, data: '이전 판' }, { name: 'zero', data: '' }];
+  const bytes = await archive(entries);
+  const chunks = [];
+  for (let i = 0; i < bytes.length; i += 17) chunks.push(bytes.subarray(i, i + 17));
+  const root = await fixture();
+  const report = await extractVerified(Readable.from(chunks), root, manifest(entries));
+  assert.equal(report.files, 2);
+  assert.equal(await fs.readFile(path.join(root, name), 'utf8'), entries[0].data);
+  const corrupt = Buffer.from(bytes);
+  corrupt[35] ^= 1;
+  for (const bad of [corrupt, bytes.subarray(0, -512), Buffer.concat([bytes, Buffer.alloc(512, 1)])]) {
+    await assert.rejects(extractVerified(Readable.from([bad]), await fixture(), manifest(entries)));
+  }
+});
+
+test('a header-only visitor drains the file and PAX timestamps survive subsecond and pre-epoch dates', async () => {
+  const { readArchive } = require('../src/data-worker.cjs');
+  const pack = tar.pack(), chunks = [];
+  const collected = (async () => { for await (const part of pack) chunks.push(part); })();
+  pack.entry({ name: 'skip', mtime: new Date(0), pax: { mtime: '-1.25' } }, Buffer.alloc(512, 7));
+  pack.entry({ name: 'keep' }, 'kept');
+  pack.finalize();
+  await collected;
+  const seen = [];
+  await readArchive(Readable.from(chunks), async (header, stream) => {
+    seen.push(header.name);
+    if (header.name === 'skip') { assert.equal(header.mtime.getTime(), -1250); return; }
+    const content = [];
+    for await (const part of stream) content.push(part);
+    assert.equal(Buffer.concat(content).toString(), 'kept');
+  });
+  assert.deepEqual(seen, ['skip', 'keep']);
+});
+
+test('a legacy tar link with a non-UTF-8 PAX name cannot prevent restoring the other files', async () => {
+  const good = [{ name: 'keep', data: 'verified' }];
+  const bytes = await archive([{ name: '이름'.repeat(35), type: 'symlink', linkname: 'elsewhere' }, ...good]);
+  const start = bytes.indexOf(Buffer.from(' path='));
+  assert.ok(start >= 512, 'fixture has a PAX path record');
+  bytes[start + 6] = 0xff;
+  const root = await fixture();
+  await extractVerified(Readable.from([bytes]), root, manifest(good));
+  assert.deepEqual(await fs.readdir(root), ['keep']);
+  assert.equal(await fs.readFile(path.join(root, 'keep'), 'utf8'), 'verified');
+});
+
+test('a truncated multibyte filename in a legacy PAX archive matches the restic JSON listing', async () => {
+  const prefix = 'a'.repeat(101), expected = prefix + '��';
+  const bytes = await archive([{ name: prefix + 'XY', data: 'kept' }]);
+  const record = Buffer.from(' path=' + prefix + 'XY\n');
+  const start = bytes.indexOf(record);
+  assert.ok(start >= 512, 'fixture has a PAX path record');
+  bytes.set([0xe1, 0x80], start + record.length - 3);
+  const root = await fixture();
+  await extractVerified(Readable.from([bytes]), root, manifest([{ name: expected, data: 'kept' }]));
+  assert.equal(await fs.readFile(path.join(root, expected), 'utf8'), 'kept');
+});

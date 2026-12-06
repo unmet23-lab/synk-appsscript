@@ -2,11 +2,13 @@
 // Private inherited stdio, not a listening socket. Boot arrives only after the
 // native parent has assigned this process to its Windows kill-on-close job.
 const {StringDecoder}=require('node:string_decoder');
-const contract=require('../contract/methods.json');
+const { createDispatcher } = require('../engine/src/data-worker.cjs');
+const router = createDispatcher(process.env.SWB_MODE || 'app');
 const MAX_IN=131072,MAX_OUT=2*1024*1024;
-const pending=new Map();let nextCall=0,buffer=Buffer.alloc(0),application=null,runner=null,mcp=null,ran=false,filled=false,runWork=Promise.resolve(),shutdownIds=null,booting=false,stopping=false,terminating=false;
+const pending = new Map(), shutdownIds = [];
+let nextCall = 0, buffer = Buffer.alloc(0), service, runWork = Promise.resolve(), terminating = false;
 function send(value){const text=JSON.stringify({v:1,...value});if(Buffer.byteLength(text)+1>MAX_OUT)fatal('PAYLOAD_TOO_LARGE');else process.stdout.write(text+'\n');}
-function fatal(code){if(terminating)return;terminating=true;stopping=true;process.stdout.write(JSON.stringify({v:1,fatal:code})+'\n',()=>process.exit(1));setTimeout(()=>process.exit(1),1000).unref();}
+function fatal(code){if(terminating)return;terminating=true;process.stdout.write(JSON.stringify({v:1,fatal:code})+'\n',()=>process.exit(1));setTimeout(()=>process.exit(1),1000).unref();}
 // How long a host call is waited for (0: no limit). 「새 PC로 옮겨 오기」's host calls take longer (4.6 · 4.6b): placing a
 // large file compares it by SHA-256, the elevated reinstall waits for each machine-wide program (20 min each, 2 h in all,
 // plus its own margin). An open (openExternal · openPath) waits longer than the windowless host's `ask` to SYNK 솔리오
@@ -33,60 +35,48 @@ async function message(value){
     if(value.ok===true)entry.resolve(value.value);else entry.reject(new Error(typeof value.code==='string'?value.code:'HOST_FAILED'));return;
   }
   if(!Number.isSafeInteger(value.id)||value.id<1||!Array.isArray(value.args)||value.args.length>2||typeof value.method!=='string')throw Error('INVALID_REQUEST');
-  if(value.method==='$boot'&&process.env.SWB_MODE==='run'){
-    // Scheduled-run mode: profile engines only, one `$run` per boot (runner.cjs).
-    if(booting||runner)throw Error('DUPLICATE_BOOT');booting=true;
-    const {createRunner}=require('./runner.cjs');
-    runner=await createRunner({host,root:process.env.SWB_ROOT,workRoot:process.env.SWB_CACHE_ROOT||null,resticPath:process.env.SWB_RESTIC,publish:state=>send({event:'state',value:state})});
-    send({id:value.id,ok:true,value:{mode:'run'}});return;
+  const reply = result => send({ id: value.id, ok: true, value: result });
+  const options = { host, root: process.env.SWB_ROOT, workRoot: process.env.SWB_CACHE_ROOT || null,
+    resticPath: process.env.SWB_RESTIC, publish: state => send({ event: 'state', value: state }) };
+  switch (router.action(value.method)) {
+    case 'boot-run':
+      service = await require('./runner.cjs').createRunner(options);
+      router.ready(); reply({ mode: 'run' }); return;
+    case 'boot-mcp':
+      service = await require('./mcp.cjs').createMcp(options);
+      router.ready(); reply({ mode: 'mcp' }); return;
+    case 'boot-app':
+      service = await require('./handlers.cjs').createApplication({ ...options,
+        clientPath: process.env.SWB_CLIENT || null, testMode: process.env.SWB_TEST === '1' });
+      router.ready(); reply(service.state()); return;
+    case 'run':
+    case 'fill': {
+      const work = value.method === '$run' ? service.runOnce(value.args[0]) : service.fillOnce(value.args[0]);
+      runWork = work.catch(() => {});
+      const result = await work;
+      if (value.method === '$run') router.finishRun();
+      reply(result); return;
+    }
+    case 'shutdown':
+      shutdownIds.push(value.id);
+      await runWork;
+      await service.stop();
+      for (const id of shutdownIds) send({ id, ok: true, value: null });
+      process.stdin.pause(); process.stdout.end(() => process.exit(0)); return;
+    case 'stopping': send({ id: value.id, ok: false, code: 'WORKER_STOPPING' }); return;
+    case 'run-busy': send({ id: value.id, ok: false, code: 'RUN_BUSY' }); return;
+    case 'join-shutdown':
+      shutdownIds.push(value.id); return;
+    case 'mcp':
+      try { reply({ ok: true, value: await service[value.method](value.args[0]) }); }
+      catch (e) { reply({ ok: false, code: typeof e?.code === 'string' && /^[A-Z][A-Z_]{1,31}$/.test(e.code) ? e.code : 'FAILED' }); }
+      return;
+    case 'ending': await service.ending(); reply(null); return;
+    case 'handoff': reply(service.takeFirstBackupHandoff()); return;
+    case 'activity': reply({ active: service.active(), busy: service.busy() }); return;
+    case 'app': reply(await service.call(value.method, value.args)); return;
+    default: throw Error('INVALID_METHOD');
   }
-  if(value.method==='$boot'&&process.env.SWB_MODE==='mcp'){
-    // MCP 보기 도구 모드(STAGE1_DESIGN.md 4.16): 읽기 전용 엔진 하나와 짧은 허용 목록(mcp.cjs METHODS)뿐이다.
-    if(booting||mcp)throw Error('DUPLICATE_BOOT');booting=true;
-    const {createMcp}=require('./mcp.cjs');
-    mcp=await createMcp({host,root:process.env.SWB_ROOT,workRoot:process.env.SWB_CACHE_ROOT||null,resticPath:process.env.SWB_RESTIC});
-    send({id:value.id,ok:true,value:{mode:'mcp'}});return;
-  }
-  if(mcp){
-    if(value.method==='$shutdown'){stopping=true;await mcp.stop();send({id:value.id,ok:true,value:null});process.stdin.pause();process.stdout.end(()=>process.exit(0));return;}
-    if(stopping||!mcp.METHODS.includes(value.method))throw Error('INVALID_METHOD');
-    // 실패는 낱말 부호로만 돌려준다(경로가 든 엔진 글은 나가지 않는다).
-    let result;try{result={ok:true,value:await mcp[value.method](value.args[0])};}catch(e){result={ok:false,code:typeof e?.code==='string'&&/^[A-Z][A-Z_]{1,31}$/.test(e.code)?e.code:'FAILED'};}
-    send({id:value.id,ok:true,value:result});return;
-  }
-  if(value.method==='$run'){
-    if(!runner||ran)throw Error('NOT_READY');ran=true;
-    // A $shutdown that arrives meanwhile waits for this answer, then stops (review E1).
-    const work=runner.runOnce(value.args[0]);runWork=work.catch(()=>{});
-    const result=await work;send({id:value.id,ok:true,value:result});return;
-  }
-  if(value.method==='$fill'){
-    // After the run, at most once: what the helper's shadow copy links let the partial snapshots fill (4.2 「도우미」).
-    if(!runner||!ran||filled)throw Error('NOT_READY');filled=true;
-    const work=runner.fillOnce(value.args[0]);runWork=work.catch(()=>{});
-    const result=await work;send({id:value.id,ok:true,value:result});return;
-  }
-  if(value.method==='$shutdown'&&runner){
-    // One stop for every $shutdown: later ones join it and all are answered before the exit (review E1).
-    if(shutdownIds){shutdownIds.push(value.id);return;}
-    shutdownIds=[value.id];stopping=true;await runWork;await runner.stop();
-    for(const id of shutdownIds)send({id,ok:true,value:null});
-    process.stdin.pause();process.stdout.end(()=>process.exit(0));return;
-  }
-  if(value.method==='$boot'){
-    if(booting||application)throw Error('DUPLICATE_BOOT');booting=true;
-    const {createApplication}=require('./handlers.cjs');
-    application=await createApplication({host,root:process.env.SWB_ROOT,workRoot:process.env.SWB_CACHE_ROOT||null,resticPath:process.env.SWB_RESTIC,clientPath:process.env.SWB_CLIENT||null,testMode:process.env.SWB_TEST==='1',publish:state=>send({event:'state',value:state})});
-    send({id:value.id,ok:true,value:application.state()});return;
-  }
-  if(!application)throw Error('NOT_READY');
-  if(value.method==='$shutdown'){stopping=true;await application.stop();send({id:value.id,ok:true,value:null});process.stdin.pause();process.stdout.end(()=>process.exit(0));return;}
-  // The windowless host's end (host.rs, SOLIO_ONE_CLIENT.md 2.1 「끝」): stop taking up new work, end the waits on a person.
-  if(value.method==='$ending'){await application.ending();send({id:value.id,ok:true,value:null});return;}
-  if(value.method==='$takeFirstBackupHandoff'){send({id:value.id,ok:true,value:application.takeFirstBackupHandoff()});return;}
-  if(value.method==='$activity'){send({id:value.id,ok:true,value:{active:application.active(),busy:application.busy()}});return;}
-  if(stopping||!Object.hasOwn(contract,value.method))throw Error('INVALID_METHOD');
-  const result=await application.call(value.method,value.args);send({id:value.id,ok:true,value:result});
 }
 process.stdin.on('data',chunk=>{
   buffer=Buffer.concat([buffer,chunk]);
@@ -99,7 +89,7 @@ process.stdin.on('data',chunk=>{
   }
   if(buffer.length>MAX_IN)fatal('PAYLOAD_TOO_LARGE');
 });
-process.stdin.on('end',()=>{if(!stopping)fatal('PARENT_CLOSED');});
+process.stdin.on('end',()=>{if(!terminating && !router.stopping())fatal('PARENT_CLOSED');});
 process.stdin.on('error',()=>fatal('PIPE_FAILED'));
 process.stdout.on('error',()=>process.exit(1));
 process.on('uncaughtException',()=>fatal('WORKER_FAILED'));

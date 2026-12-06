@@ -9,6 +9,7 @@ const { ProcessOutput } = require('./process-output.cjs');
 const { extractVerified, readManifest, entryPath } = require('./restore-tar.cjs');
 const { directory, overlap, atomic, validateSources } = require('./paths.cjs');
 const b2 = require('./b2.cjs');
+const { decideRun } = require('./data-worker.cjs');
 const { normalizeProtection, schedule, time } = require('./protection.cjs');
 const { selectSample, consumeSample, issue: probeIssue } = require('./probe.cjs');
 const selection = require('./restore-select.cjs');
@@ -3692,26 +3693,20 @@ class BackupEngine extends EventEmitter {
   }
   async runOnceBody({ skipCloud = null, force = false, dueMs = 55 * 60000 } = {}) {
     const c = this.config;
-    if (!c?.repositoryId) return { outcome: 'skipped', reason: 'not-configured' };
-    if (c.mode !== 'backup' || c.readOnly) return { outcome: 'skipped', reason: 'read-only' };
-    if (!this.secret) return { outcome: 'skipped', reason: 'credential' };
-    if (c.serverRestore) return { outcome: 'skipped', reason: 'restore' };
-    // The server status this run read (accountHold): a restore is running or waits for the choice, or the account is
-    // over its limit. A PC whose seat moved rests until it takes it back.
-    if (c.movedTo) return { outcome: 'skipped', reason: 'moved' };
-    if (this.accountHold) return { outcome: 'skipped', reason: this.accountHold };
-    if (!c.automatic && !force && !c.firstBackupCheckpoint?.oneShot) return { outcome: 'skipped', reason: 'off' };
-    if (this.job || this.stopping || this.vaultSettingBusy) return { outcome: 'busy', reason: 'job' };
-    if (skipCloud && this.isCloud() && !force) return { outcome: 'skipped', reason: String(skipCloud).slice(0, 40) };
-    if (!force) {
-      const timing = schedule(c, Math.min(this.intervalMs, dueMs), this.now(), this.lastAttempt);
-      if (timing.clockHold) return { outcome: 'skipped', reason: 'clock' };
-      if (timing.paused) return { outcome: 'skipped', reason: 'paused' };
-      // The handed-off first attempt bypasses only the ordinary interval. All rest/clock/account gates still apply.
-      if (timing.dueAt > this.now() && !(c.firstBackupCheckpoint?.immediate && time(c.retryAfter) <= this.now())) return { outcome: 'not-due', nextAt: new Date(timing.dueAt).toISOString() };
-      // An expired pause is cleared as tick() does; a person-started run leaves a pause alone (review B1).
-      if (c.pausedUntil) c.pausedUntil = null;
-    }
+    const now = this.now();
+    const timing = schedule(c, Math.min(this.intervalMs, dueMs), now, this.lastAttempt);
+    const gate = decideRun({
+      configured: !!c?.repositoryId, writable: c?.mode === 'backup' && !c.readOnly, hasCredential: !!this.secret,
+      restoring: !!c?.serverRestore, moved: !!c?.movedTo, hold: this.accountHold || null,
+      automatic: !!c?.automatic, force: !!force, oneShot: !!c?.firstBackupCheckpoint?.oneShot,
+      busy: !!(this.job || this.stopping || this.vaultSettingBusy),
+      cloudRest: skipCloud && this.isCloud() ? String(skipCloud).slice(0, 40) : null,
+      clockHold: timing.clockHold, paused: timing.paused, dueMs: timing.dueAt, nowMs: now,
+      immediate: !!c?.firstBackupCheckpoint?.immediate, retryMs: time(c?.retryAfter)
+    });
+    if (gate?.outcome === 'not-due') return { outcome: 'not-due', nextAt: new Date(gate.nextMs).toISOString() };
+    if (gate) return gate;
+    if (!force && c.pausedUntil) c.pausedUntil = null;
     this.resticStartedAt = null; this.lastSummary = null;
     const unlock = await this.unlockStale();
     const before = c.lastBackup?.id || null, started = this.now();

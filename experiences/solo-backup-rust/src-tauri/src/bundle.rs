@@ -15,7 +15,7 @@ pub const RUN_SKIP: &[&str] = &["restic.exe"];
 /// folder by this manifest, so a bundle without them is not whole — its page, the bridge it loads first and the module
 /// it starts (`app.js`, which brings the rest; stage-ui.cjs checks index.html loads exactly these two, GPT
 /// workbackup-solio-one-be-20261127 C6).
-const REQUIRED: [&str; 10] = ["node.exe", "restic.exe", "worker/dispatcher.cjs", "worker/handlers.cjs", "worker/runner.cjs", "contract/methods.json", "engine/package.json", "ui/index.html", "ui/bridge.js", "ui/app.js"];
+const REQUIRED: [&str; 11] = ["node.exe", "restic.exe", "worker/dispatcher.cjs", "worker/handlers.cjs", "worker/runner.cjs", "contract/methods.json", "engine/package.json", "engine/src/data-worker.wasm", "ui/index.html", "ui/bridge.js", "ui/app.js"];
 
 /// Where the window app (and its host mode) finds its resources: beside it, or in a debug build SWB_RESOURCES when set.
 pub fn resources_dir(exe: &Path) -> PathBuf {
@@ -112,3 +112,5 @@ pub fn verify(root: &Path, skip: &[&str]) -> Result<(), String> {
         fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+pub mod prior_modules;

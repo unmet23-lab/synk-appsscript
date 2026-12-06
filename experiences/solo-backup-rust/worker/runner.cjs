@@ -14,9 +14,7 @@ const { applyStatus, telemetryRun, APP_VERSION } = require(path.join(engineRoot,
 const kits = require(path.join(engineRoot, 'src/move-kit.cjs'));
 const solio = require(path.join(engineRoot, 'src/solio.cjs'));
 
-// `network`: 손님이 쉬도록 고른 Wi-Fi(4.14 「쉬는 회선」). `request`: 솔리오가 깨운 요청 작업(4.13).
-const SKIP = new Set(['battery', 'saver', 'metered', 'network']);
-const TRIGGERS = new Set(['hourly', 'logon', 'wake', 'unlock', 'manual', 'request', 'test']);
+const { planRun } = require('../engine/src/data-worker.cjs');
 
 // The provisioning server's measurement queue (서버API.md 「측정 받는 꼴」): runs not sent yet, 7 days and 200 at most.
 const QUEUE = 'telemetry-queue.json', WEEK = 7 * 86400000, QUEUE_MAX = 200, SERVER_MS = 20000;
@@ -103,15 +101,8 @@ async function createRunner({ host, root, workRoot = null, resticPath, publish =
   let running = false, closing = false, stopped = null;
   return {
     async runOnce(input) {
-      if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('RUN_INPUT');
-      const trigger = TRIGGERS.has(input.trigger) ? input.trigger : null;
-      if (!trigger) throw Error('RUN_TRIGGER');
-      const skipCloud = input.skipCloud == null ? null : SKIP.has(input.skipCloud) ? input.skipCloud : null;
-      if (input.skipCloud != null && !skipCloud) throw Error('RUN_SKIP');
-      // 계기와 상관없이 본 쉼 판단: 요청으로 온 「지금 백업」은 화면에서 누른 것과 달리 이것을 지킨다(4.13).
-      // `rest`를 주지 않은 호출은 `skipCloud`를 쉼 판단으로 쓴다(카본 끝판 CC5).
-      const rest = input.rest == null ? skipCloud : SKIP.has(input.rest) ? input.rest : null;
-      if (input.rest != null && !rest) throw Error('RUN_SKIP');
+      const plan = planRun(input);
+      const { trigger, skipCloud, rest } = plan;
       if (running || closing) throw Error('RUN_BUSY');
       running = true;
       let ended = false;
@@ -124,17 +115,17 @@ async function createRunner({ host, root, workRoot = null, resticPath, publish =
         server = await connect();
         // Only an answer that came in time is applied: a late one must not change the settings under the run (GPT
         // workbackup-runstatus GA2).
-        if (server && trigger !== 'test') {
+        if (server && plan.refreshAccount) {
           let status = null;
           try { status = await bounded(server.status(), serverMs); } catch { /* last known state */ }
           if (status) await applyStatus(profiles.engines.b2, status, server.state().deviceId).catch(() => {});
         }
         // A run started by the person ("지금 백업") is the only forced one; the
         // scheduler never forces.
-        const results = await profiles.runOnce({ skipCloud, force: trigger === 'manual' });
+        const results = await profiles.runOnce({ skipCloud, force: plan.force });
         // 솔리오의 요청(4.13): 어느 계기로 돌든 백업 뒤에 요청 폴더를 읽는다. 요청 처리가 실패해도 회차 결과는 그대로다.
         let requests = [];
-        if (trigger !== 'test' || input.requests === true) {
+        if (plan.handleRequests) {
           try {
             // 공간 비우기 2판: 확인 · 지우기는 실행기(host `space.free` · `space.resume`)가 한다. 모든 프로필의 백업 폴더를 넘겨
             // 겹치는 자리를 건드리지 않게 한다(넘기기만 하고 적지 않는다).
@@ -146,7 +137,7 @@ async function createRunner({ host, root, workRoot = null, resticPath, publish =
           } catch { requests = [{ kind: 'all', result: 'failed', reason: 'error' }]; }
         }
         if (ownCloud(server) && results.b2) measured = { trigger, startedAt, result: results.b2, skipCloud, cpu, fill: null };
-        if (trigger !== 'test') await dailyKit({ engine: profiles.engines.b2, host, dir: workRoot || root, resticPath, result: results.b2 }).catch(() => {});
+        if (plan.makeDailyKit) await dailyKit({ engine: profiles.engines.b2, host, dir: workRoot || root, resticPath, result: results.b2 }).catch(() => {});
         // When each profile last backed up — a partial snapshot counts — as a time only: the run executable judges
         // 「사흘 넘게」 from it (2.2).
         for (const [name, engine] of Object.entries(profiles.engines)) {

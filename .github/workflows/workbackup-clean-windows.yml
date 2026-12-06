@@ -24,6 +24,11 @@ on:
       - 'docs/브랜드_폰트/SUIT/SUIT-Variable.woff2'
       - '.github/workflows/workbackup-clean-windows.yml'
   workflow_dispatch:
+    inputs:
+      footprint_base:
+        description: 'Optional baseline commit for an installed-size comparison on a fresh Windows runner'
+        type: string
+        required: false
   schedule:
     - cron: '23 18 * * 0'
 
@@ -271,3 +276,43 @@ jobs:
           name: workbackup-restore-results
           path: ${{ runner.temp }}/restore-work/restore-results.json
           if-no-files-found: warn
+
+  footprint:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.footprint_base != '' }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            experiences/solo-backup-rust
+            experiences/solo-backup/ui
+            tools/lib
+            docs/브랜드_폰트/SUIT
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: ./experiences/solo-backup-rust/test-support/build-tools
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.footprint_base }}
+          path: baseline
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            experiences/solo-backup-rust
+            experiences/solo-backup/ui
+            tools/lib
+            docs/브랜드_폰트/SUIT
+      - name: measure both installations and their setup files
+        shell: pwsh
+        env:
+          BASE_REVISION: ${{ inputs.footprint_base }}
+        run: |
+          & 'experiences/solo-backup-rust/test-support/compare-install.ps1' -BaseCheckout 'baseline' -BaseRevision $env:BASE_REVISION
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workbackup-footprint
+          path: ${{ runner.temp }}/workbackup-footprint/result.json

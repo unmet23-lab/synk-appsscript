@@ -1,4 +1,5 @@
 'use strict';
+const { scheduleWorker } = require('./data-worker.cjs');
 const MINUTE = 60000;
 const time = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? Date.parse(value) : 0;
 const iso = value => time(value) ? new Date(time(value)).toISOString() : null;
@@ -84,8 +85,7 @@ function schedule(c, intervalMs, now, inMemoryAttempt = 0) {
   const pausedUntil = time(c?.pausedUntil);
   const paused = pausedUntil > now;
   const eligible = !!c?.repositoryId && c.mode === 'backup' && !c.readOnly && !!c.automatic;
-  const last = attempt || time(c?.lastBackup?.at);
-  const dueAt = Math.max(last ? last + intervalMs : now, pausedUntil, time(c?.retryAfter));
+  const dueAt = scheduleWorker.due_at(attempt, time(c?.lastBackup?.at), pausedUntil, time(c?.retryAfter), intervalMs, now);
   return { paused, clockHold, dueAt, nextBackupAt: eligible && !clockHold ? new Date(Math.max(now, dueAt)).toISOString() : null };
 }
 function protection(s, { now = Date.now(), startupRegistered = false } = {}) {
