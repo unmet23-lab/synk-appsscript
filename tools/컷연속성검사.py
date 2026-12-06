@@ -1234,12 +1234,19 @@ def _견줌열린줄(편폴더, 관문, 컷표컷=None):
         견줌칸 = 결과.get("견줌")
         # 실림이 없거나 깨졌는데 결과에 「견줌」 기록이 있다(겉의 결 항목만이어도 — 감정 자리가 이어감으로만 실렸을 수 있다, GE6), 또는 실림이 깨졌다(GB11)
         # 결과에 감정 자리 견줌 기록이 있는데 실림에 감정 자리 칸이 통째로 없어도 실림이 없는 것과 같다(GA15)
-        감정빠짐 = 실림 is not None and not 감정칸들 and isinstance(견줌칸, list) and any(isinstance(x, dict) and _견붙임(x.get("칸")) == 감정 for x in 견줌칸)
+        # 「견줌」이 빈 목록인 이어감 회차는 결과에 감정 자리 흔적이 없다 — 견줌결과에 감정 자리 줄 · 묶음이 있는데 지금 실림에 감정 자리 칸이 없어도
+        # 실림이 바뀐(겉의 결만 남은) 것이라 그 회차의 감정 자리 판정을 잃는다. 앞 회차의 옛 판정이 되살아나지 않게 견줌 파일 없음으로 덮는다(GPT 마감 검수 GE1)
+        견결감정컷 = {_견컷(z.get("컷")) for z in 결과줄 if _견붙임(z.get("칸")) == 감정 and _견컷(z.get("컷"))}
+        견결감정 = bool(견결감정컷) or any(isinstance(m, dict) and _견붙임(m.get("칸")) == 감정 for m in (견결.get("묶음") if 견결 is not None and isinstance(견결.get("묶음"), list) else []))
+        감정빠짐 = 실림 is not None and not 감정칸들 and (
+            (isinstance(견줌칸, list) and any(isinstance(x, dict) and _견붙임(x.get("칸")) == 감정 for x in 견줌칸)) or 견결감정)
         if (실림 is None and (isinstance(견줌칸, list) or 실림깨짐)) or 감정빠짐:
             for x in (결과.get("컷별") if isinstance(결과.get("컷별"), list) else []):
                 if isinstance(x, dict) and x.get("cut"):
                     c = _견컷(x.get("cut"))
                     if c: 자리(c)["O"] = "견줌 파일 없음"
+            if 감정빠짐:
+                for c in 견결감정컷: 자리(c)["O"] = "견줌 파일 없음"
         if 감정칸들 and 결과.get("다시") is not True:
             for s in 상태.values():
                 if s["O"] == "견줌 파일 없음": s["O"] = None
@@ -1251,9 +1258,20 @@ def _견줌열린줄(편폴더, 관문, 컷표컷=None):
             줄 = [m for m in 묶음들 if _견붙임(m.get("칸")) == _견붙임(칸) and _견정수(m.get("묶음")) == 묶음]
             return not any(m.get("받음") is True or (isinstance(m.get("버린갈래"), str) and m.get("버린갈래") not in ("답 없음", "못 연 그림", "옛 답", "받지 않는 모델")) for m in 줄)
 
+        결과줄 = [z for z in (견결.get("줄") if 견결 is not None and isinstance(견결.get("줄"), list) else []) if isinstance(z, dict)]
+
         def 두차림(칸, 묶음, 수):
             if 묶음 is None: return False
             return all(any(_견붙임(m.get("칸")) == _견붙임(칸) and _견정수(m.get("묶음")) == 묶음 and _견차림(m.get("차림")) == str(c) and m.get("받음") is True for m in 묶음들) for c in range(1, 수 + 1))
+
+        def 두차림같음(컷, 지문):
+            for z in 결과줄:
+                if _견붙임(z.get("칸")) == 감정 and _견컷(z.get("컷")) == 컷 and z.get("장지문") == 지문 and isinstance(z.get("가린쪽"), list):
+                    쪽 = z["가린쪽"]
+                    받은 = [v for v in 쪽 if v is not None]
+                    return bool(받은) and len(받은) == len(쪽) and (all(v == "좋은 쪽" for v in 받은) or all(v == "나쁜 쪽" for v in 받은))
+            return False
+
         for k in 감정칸들:
             n = _견정수(k.get("차림수"))
             수 = n if n is not None and n >= 1 else 2
@@ -1262,8 +1280,13 @@ def _견줌열린줄(편폴더, 관문, 컷표컷=None):
                 c = _견컷(j.get("컷"))
                 if not c or c in 적힌: continue
                 s = 자리(c)
+                둘받음 = 두차림(k.get("칸"), _견정수(j.get("묶음")), 수)
+                둘같음 = 둘받음 and 두차림같음(c, j.get("지문"))
                 if not 채점됨 or 답없음(k.get("칸"), _견정수(j.get("묶음"))): s["O"] = "채점 전"
-                elif 두차림(k.get("칸"), _견정수(j.get("묶음")), 수): s["O"] = None; s["확정지문"] = j.get("지문")
+                elif 둘같음: s["O"] = None; s["확정지문"] = j.get("지문")
+                # 두 차림을 다 받아 갈린(참고) 장은 확정지문을 세우지 않는다(GB1) — 앞 닫힌 상태가 다른 장의 것이면 채점 전으로 세워 앞 닫힘이 새 장에 이어지지 않게 한다.
+                elif 둘받음:
+                    if s["O"] is None and s["S"] in ("기각", "닫힘", "고쳐짐") and s["S지문"] != j.get("지문"): s["O"] = "채점 전"
                 # 두 차림을 다 받지 못했는데 판정이 하나도 없는 컷은 채점 전이다(GPT 6.2 재검수 GC4). 앞 닫힌 상태(기각 · 닫힘 · 고쳐짐)가 다른 장에 내린 것이어도
                 # 이 장은 아무도 가리지 않았으니 채점 전이다(GPT 검수 GC3) — 관문본보기.js 못가린장채점전과 같다
                 elif s["O"] is None and (s["S"] is None or (s["S"] in ("기각", "닫힘", "고쳐짐") and s["S지문"] != j.get("지문"))): s["O"] = "채점 전"

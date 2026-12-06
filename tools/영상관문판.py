@@ -820,15 +820,21 @@ def 깃뿌리(폴더):
 def 안올라가는지(파일들):
     """쓸 파일이 모두 저장소 밖이거나 git 무시 규칙에 걸리는지 → (참 | 거짓, 까닭). 아직 없는 폴더는 무시 규칙(「판/」처럼 폴더 꼴)에 걸리지 않으니 파일 경로로 묻는다."""
     뿌리별, 기억 = {}, {}
+    물을것 = []
     for 원래 in 파일들:
         절대 = Path(os.path.abspath(원래))
-        # 쓸 파일이 이미 있거나 심볼릭 링크(깨진 링크 포함)면 끝까지 풀어 실제로 쓰일 파일을 묻는다 — 무시되는 폴더 안의 링크가
+        # 링크 자리(풀기 전 경로) 자체도 묻는다 — git이 추적하는 심볼릭 링크 · 정션이면 대상이 저장소 밖이어도 그 링크를 지우거나 덮지 않는다(GPT 마감 검수 GE2)
+        물을것.append(절대)
+        # 쓸 파일이 이미 있거나 심볼릭 링크(깨진 링크 포함)면 끝까지 풀어 실제로 쓰일 파일도 묻는다 — 무시되는 폴더 안의 링크가
         # 추적 파일을 가리키면 링크 자리만 물어서는 그 추적 파일을 덮어쓴다(GPT 검수 GC1). realpath는 깨진 링크도 가리키는 자리까지 편다
         if os.path.lexists(절대):
             try:
-                절대 = Path(os.path.realpath(절대))
+                풀린 = Path(os.path.realpath(절대))
             except (OSError, RuntimeError) as e:
                 return False, f"쓸 파일이 실제로 가리키는 자리를 풀지 못함({type(e).__name__}) — 올라가는 자리일 수 있음"
+            if 풀린 != 절대:
+                물을것.append(풀린)
+    for 절대 in dict.fromkeys(물을것):
         조상, 나머지 = 절대.parent, [절대.name]
         while not 조상.exists() and 조상.parent != 조상:
             나머지.insert(0, 조상.name)
@@ -880,6 +886,15 @@ def 메모자리(자리, 판폴더, 견줌=None, 맹검=True, 등급=None):
     메모들 = list(dict.fromkeys(메모들))
     # 판목록만이 아니라 판 폴더에 놓일 그림 · 귀.json도 묻는다 — 판목록.json만 무시되고 그림이 올라가는 규칙을 놓치지 않게(GA10)
     판파일 = [Path(판폴더).resolve() / x for x in ("판목록.json", "판_검사견본.png", "귀.json")]
+    # 판 도구가 실제로 지은 판 그림(그림_<컷>.jpg · 띠_<컷>.jpg · 전체_<n>.jpg · 얼굴_… 따위)과 숫자.json도 하나하나 묻는다 — 판목록.json 같은 몇 이름만
+    # 개별로 무시되는 폴더에서 미공개 그림이 올라가지 않게(GPT 마감 검수 GE3). 아직 안 지은 자리를 위해 jpg 견본 이름도 함께 묻는다
+    판파일.append(Path(판폴더).resolve() / "판_검사견본.jpg")
+    try:
+        판파일.extend(sorted(p for p in Path(판폴더).resolve().iterdir()
+                           if p.suffix.lower() in (*그림확장자, ".json") and (p.is_file() or p.is_symlink())))
+    except OSError:
+        pass   # 판 폴더가 아직 없다 — 위 이름들로 묻는다
+    판파일 = list(dict.fromkeys(판파일))
     if 등급:   # 등급 본보기가 실린 회차 — 실제로 뜬 그림과 견본 이름까지 묻는다(창고 사본이 공개 저장소에 올라가지 않게)
         그림들 = [Path(x["그림"]).resolve() for x in (등급.get("다시굽기") or []) + (등급.get("그대로마감") or [])]
         # 이번 회차의 등급 폴더(판/등급본보기/등급_<회차>/) 견본 이름과 실제로 뜬 그림을 묻는다(GA1)

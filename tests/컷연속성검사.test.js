@@ -3494,3 +3494,35 @@ test('내기 관문 — 실림 지문이 다른 견줌결과의 자동 판정(�
   assert.equal(노드.ok, true, 노드.까닭);
   assert.deepEqual(Object.fromEntries(노드.줄.map((z) => [z.컷, z.상태])), { C1: '채점 전', C2: '채점 전', C3: '견줌 파일 없음', C4: '견줌 파일 없음' });
 });
+
+test('GE1(마감 검수) — 「견줌」이 빈 목록인 이어감 회차의 실림이 겉의 결만 든 파일로 바뀌어도 최신 확인을 버리고 옛 닫힘을 되살리지 않는다(견줌 파일 없음)', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 뿌리 = 임시();
+  const 감정 = '감정 자리';
+  const 편 = 견줌나무.편짓기(뿌리, { 컷: ['C1'] });
+  const A = 'a'.repeat(64), B = 'b'.repeat(64);
+  // 테스트가 쓴 실림은 BOM · CR이 없어 그대로 해시하면 파이썬 _견실림지문과 같다
+  const 실림지문 = (글) => require('node:crypto').createHash('sha256').update(글, 'utf8').digest('hex');
+  const 받은묶음 = ['1', '2'].map((차림) => ({ 칸: 감정, 묶음: 1, 차림, 받음: true, 버린갈래: null }));
+  const 회차쓰기 = (이름, 다시, 견줌칸, 실림, 줄) => {
+    const f = 견줌나무.회차(편, { 이름, 다시, 컷별: ['C1'], 견줌칸 });
+    const 글 = JSON.stringify(실림);
+    fs.writeFileSync(path.join(f, '견줌실림.json'), 글);
+    fs.writeFileSync(path.join(f, '견줌결과.json'), JSON.stringify({ 판: 1, 실림지문: 실림지문(글), 묶음: 받은묶음, 줄, 못가린줄: [] }));
+    return f;
+  };
+  const 줄 = (상태, 장지문) => [{ 이름: '견줌-감정자리-C1', 칸: 감정, 컷: 'C1', 장지문, 가린쪽: ['나쁜 쪽', '나쁜 쪽'], 상태, 붙임: null }];
+  // 그림 A에서 확인, 그림 B에서 닫힘, 다시 A를 이어간 회차(견줌: [])에서 확인
+  회차쓰기('굽기전_20261206-1000', false, 견줌나무.견줌칸(감정), { 판: 1, 칸: [{ 칸: 감정, 잴장: [{ 컷: 'C1', 지문: A, 묶음: 1 }] }] }, 줄('확인', A));
+  회차쓰기('굽기전_20261206-1100', true, 견줌나무.견줌칸(감정), { 판: 1, 칸: [{ 칸: 감정, 잴장: [{ 컷: 'C1', 지문: B, 묶음: 1 }] }] }, 줄('닫힘', B));
+  const f3 = 회차쓰기('굽기전_20261206-1200', true, [], { 판: 1, 칸: [{ 칸: 감정, 잴장: [], 이어감: [{ 컷: 'C1', 지문: A }] }] }, 줄('확인', A));
+  const 파이썬열린 = () => {
+    const 스크립트 = ['import sys, json', 'sys.path.insert(0, sys.argv[1])', 'import 컷연속성검사 as k', 'print(json.dumps(k._견줌열린줄(sys.argv[2], "굽기전", ["C1"]), ensure_ascii=False))'].join('\n');
+    const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', 스크립트, path.dirname(도구), 편], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  assert.deepEqual(파이썬열린(), { C1: '확인' });
+  // 셋째 회차 실림을 겉의 결만 든 유효한 파일로 바꿨다 — 지문이 달라 확인을 잇지 못해도 B의 닫힘으로 돌아가지 않는다
+  fs.writeFileSync(path.join(f3, '견줌실림.json'), JSON.stringify({ 판: 1, 칸: [{ 칸: '겉의 결', 잴장: [{ 컷: 'C1', 지문: A, 묶음: 1 }] }] }));
+  assert.deepEqual(파이썬열린(), { C1: '견줌 파일 없음' });
+});

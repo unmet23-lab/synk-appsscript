@@ -2361,3 +2361,46 @@ test('GA3(r4) — 전체 판 30장 + 끝 판 1장 + 등급 본보기 4장(마감
   assert.ok(결과2.빠짐.some(x => /이야기 관점 · 판 5장을/.test(x)), 결과2.빠짐.join('\n'));
   assert.match(이야기2[0].prompt, /전체 판 35장 가운데 시간 순서와 처음 · 끝 판을 지켜 30장으로 줄였다 — 사이 판 5장은 이 묶음에 없다/);
 });
+
+/* ── GPT 마감 검수(origin-261205-전체-video-gate-hear-and-compare-close) 회귀 — GA1 · GA2 · GA4 (GA3은 설계상 유지: 결과.json · 보고.md는 편과 함께 올라간다) ── */
+test('GA1(close) — 다시 검수에서 고친 컷(args.컷)이 판목록에 없으면 빠짐에 적고 모델 확인이 맞음이 아니다', async () => {
+  const 판 = 가짜판(2); // C1 · C2
+  const 덧 = { 다시: true, 컷: ['C1', 'C5'], 앞결과: 'C:/편/검수/마감_0/결과.json' };
+  const 빠진 = await 견줌모의({ 판, 덧 });
+  assert.equal(빠진.결과.모델확인.맞음, false);
+  assert.deepEqual(빠진.결과.모델확인.판에없는컷, ['C5']);
+  assert.ok(빠진.결과.빠짐.some(x => /판목록에 없음.*C5/.test(x)), 빠진.결과.빠짐.join('\n'));
+  const 한칸 = await 견줌모의({ 판, 덧: { ...덧, 컷: ['C1,C5'] } });
+  assert.deepEqual(한칸.결과.모델확인.판에없는컷, ['C5']);
+  const 다있음 = await 견줌모의({ 판, 덧: { ...덧, 컷: ['C1', 'C2'] } });
+  assert.equal(다있음.결과.모델확인.맞음, true);
+  assert.equal('판에없는컷' in 다있음.결과.모델확인, false);
+});
+
+test('GA2(close) — 마감을 막지 않는 겉의 결의 한 차림만 응답이 없으면 회차는 맞음이고 그 차림만 버린다(감정 자리는 그대로 엄격)', async () => {
+  const 겉 = await 견줌모의({ 판: 견줌실은판(), 빈: '견줌 겉의 결 2-1' });
+  assert.equal(겉.반환.모델확인.맞음, true);
+  assert.deepEqual(겉.반환.모델확인.견줌버림, ['겉의 결 2-1']);
+  assert.equal('견줌응답없음' in 겉.반환.모델확인, false);
+  assert.deepEqual(겉.결과.견줌.find(x => x.칸 === '겉의 결' && x.차림 === '2'), { 칸: '겉의 결', 차림: '2', 묶음: 1, 모델: '', 답한장수: 0, 못연그림수: 1, 응답없음: true });
+  const 감정 = await 견줌모의({ 판: 견줌실은판(), 빈: l => l === '견줌 감정 자리 1-1' || l === '견줌 겉의 결 1-1' });
+  assert.equal(감정.반환.모델확인.맞음, false);
+  assert.deepEqual(감정.반환.모델확인.견줌응답없음, ['감정 자리 1-1']);
+  assert.deepEqual(감정.반환.모델확인.견줌버림, ['겉의 결 1-1']);
+  const 기본빔 = await 견줌모의({ 판: 견줌실은판(), 빈: l => l.startsWith('견줌 겉의 결') || /^컷 전수|^컷 사이|^얼굴|^이야기/.test(l) });
+  assert.equal(기본빔.반환.모델확인.맞음, false, '기본 관점이 비면 겉의 결만 빠졌어도 맞음이 아니다');
+});
+
+test('GA4(close) — 「C2 현재 그림을 열었음. 대조용 이전 판 없음.」은 C2를 못 본 것으로 치지 않고, 그림을 못 열었다는 문장은 그대로 못 본 컷이다', async () => {
+  const 판 = 가짜판(2);
+  for (const 글 of ['C2 현재 그림을 열었음. 대조용 이전 판 없음.', 'C2 대조용 이전 판 없음', 'C2 그림을 열었음; 앞 판과 비교할 판 누락']) {
+    const r = await 견줌모의({ 판, 본컷답: () => ['C1 · C2'], 못본것답: () => [글] });
+    assert.equal(r.결과.모델확인.맞음, true, 글);
+    assert.equal('못본컷' in r.결과.모델확인, false, 글);
+  }
+  for (const 글 of ['C2 그림 없음', 'C2 그림을 열었음. C2 끝 그림은 열지 못함.', 'C2 그림 누락', 'C2를 열지 못함', 'C2']) {
+    const r = await 견줌모의({ 판, 본컷답: () => ['C1 · C2'], 못본것답: () => [글] });
+    assert.deepEqual(r.결과.모델확인.못본컷, ['C2'], 글);
+    assert.equal(r.결과.컷별.find(x => x.cut === 'C2').판정, '확인', 글);
+  }
+});

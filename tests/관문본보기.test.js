@@ -2026,7 +2026,7 @@ test('GB5(재검수) — 뽑기는 회차 자물쇠를 쥐고 돌며, 판을 뜨
   fs.writeFileSync(답2, '차이\n장01: ㄱ | 새 답이지만 꼴이 모자라다\n');
   const 옛때 = new Date(열쇠.실림시각 - 60_000);
   fs.utimesSync(답1, 옛때, 옛때);
-  fs.writeFileSync(path.join(검, '결과.json'), JSON.stringify({ 관문: '굽기전', 컷별: [{ cut: 'C1', 판정: '그대로' }], 견줌: [] }));
+  fs.writeFileSync(path.join(검, '결과.json'), JSON.stringify({ 관문: '굽기전', 컷별: [{ cut: 'C1', 판정: '그대로' }], 견줌: 나무.견줌칸(감정칸이름) }));
   const r = 본보기.채점({ 출력: 검, 창고 });
   assert.equal(r.코드, 0, r.글.join('\n'));
   const 묶 = 견결읽기(검).묶음.map((m) => [m.차림, m.받음, m.버린갈래]);
@@ -2461,19 +2461,20 @@ test('GC3(e) — 이어감만 뽑는 요청도 앞 뽑기가 있는 검수 폴�
   assert.equal(fs.readFileSync(요청.실림, 'utf8'), 실림전);
 });
 
-test('GC4(e) — 오래된 자물쇠의 넘겨받기는 .takeover 자물쇠로 줄 세운다(다른 실행이 넘겨받는 중이면 빼앗지 않고, 끝나면 .takeover를 남기지 않는다)', () => {
+test('GC4(e) — 오래된 자물쇠의 넘겨받기는 토큰별 .takeover 문지기로 줄 세운다(다른 실행이 넘겨받는 중이면 빼앗지 않고, 끝나면 .takeover를 남기지 않는다)', () => {
   const 폴더 = 새폴더('자물쇠');
   const 자물쇠 = path.join(폴더, 'x.lock');
   const 옛때 = new Date(Date.now() - 3600_000);
   fs.writeFileSync(자물쇠, '끊긴실행.토큰 t\n');
   fs.utimesSync(자물쇠, 옛때, 옛때);
-  fs.writeFileSync(`${자물쇠}.takeover`, '');   // 다른 실행이 넘겨받는 중
+  const 문지기 = `${자물쇠}.${sha256('끊긴실행.토큰').slice(0, 16)}.takeover`;
+  fs.writeFileSync(문지기, '다른실행.토큰 t\n');   // 다른 실행이 넘겨받는 중
   assert.throws(() => 본보기.자물쇠쥐기(자물쇠, '시험'), /쥐고 있다/);
   assert.equal(fs.readFileSync(자물쇠, 'utf8'), '끊긴실행.토큰 t\n', '넘겨받는 중인 자물쇠를 건드리지 않는다');
-  fs.rmSync(`${자물쇠}.takeover`);
+  fs.rmSync(문지기);
   const 풀기 = 본보기.자물쇠쥐기(자물쇠, '시험');
   assert.match(fs.readFileSync(자물쇠, 'utf8'), new RegExp(`^${process.pid}\\.`));
-  assert.equal(fs.existsSync(`${자물쇠}.takeover`), false);
+  assert.equal(fs.existsSync(문지기), false);
   풀기();
 });
 
@@ -2554,17 +2555,24 @@ test('GA11(e-r2) — 결과.json 「견줌」에 받지 않는 모델 · 빈 모
   }
 });
 
-test('GA13(e-r2) — 오래된 .takeover도 지우지 않는다(다른 실행의 새 .takeover를 걷는 경쟁이 없다)', () => {
+test('GA13(e-r2)·GB5(close) — 새 .takeover 문지기는 건드리지 않되, 10분 넘은 끊긴 .takeover(빈 파일 포함)는 같은 길로 걷어 영구 막힘을 푼다', () => {
   const 폴더 = 새폴더('자물쇠');
   const 자물쇠 = path.join(폴더, 'x.lock');
   const 옛때 = new Date(Date.now() - 3600_000);
   fs.writeFileSync(자물쇠, '끊긴실행.토큰 t\n');
   fs.utimesSync(자물쇠, 옛때, 옛때);
-  fs.writeFileSync(`${자물쇠}.takeover`, '');
-  fs.utimesSync(`${자물쇠}.takeover`, 옛때, 옛때);
+  const 문지기 = `${자물쇠}.${sha256('끊긴실행.토큰').slice(0, 16)}.takeover`;
+  // (1) 방금 만든 .takeover는 걷지 않는다
+  fs.writeFileSync(문지기, '');
   assert.throws(() => 본보기.자물쇠쥐기(자물쇠, '시험'), /쥐고 있다/);
-  assert.equal(fs.existsSync(`${자물쇠}.takeover`), true);
+  assert.equal(fs.existsSync(문지기), true);
   assert.equal(fs.readFileSync(자물쇠, 'utf8'), '끊긴실행.토큰 t\n');
+  // (2) 10분 넘게 남은 끊긴 .takeover(빈 파일 포함)는 걷고 새 자물쇠를 쥔다(GB5)
+  fs.utimesSync(문지기, 옛때, 옛때);
+  const 풀기 = 본보기.자물쇠쥐기(자물쇠, '시험');
+  assert.match(fs.readFileSync(자물쇠, 'utf8'), new RegExp(`^${process.pid}\\.`));
+  assert.equal(fs.existsSync(문지기), false);
+  풀기();
 });
 
 test('GA14(e-r2) — 물려받은 GIT_CEILING_DIRECTORIES가 있어도 저장소 안의 무시되지 않는 자리를 저장소 밖으로 읽지 않는다', () => {
