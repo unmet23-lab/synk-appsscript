@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-// 목록.json에서 systemd 단위(synk-auto.slice · 서비스 11 · 타이머 11 · 경로 1 = 24파일)를 만든다. PC에서만 쓴다.
+// 목록.json에서 systemd 단위(synk-auto.slice · 서비스 11 · 타이머 · 경로)를 만든다. PC에서만 쓴다.
+// paused: true인 단위(12-06 앱 · 서버 중복 정리)는 .service만 남기고 .timer · .path를 만들지 않는다 — 서버준비.sh의 remove_stale_units가
+// 서버에 남은 그 타이머를 끄고 지운다. 손으로 돌릴 때만 `실행.mjs <id> --강제`로 돈다(lib/작업.mjs 실행()).
+// 파일은 늘 LF로 쓴다(설치.mjs가 tools/자동화서버/ 안의 CRLF를 막는다).
 //   node tools/자동화서버/단위만들기.mjs [--쓰기]  systemd/를 다시 쓰고, 목록에 없는 synk-auto 단위는 지운다
 //   node tools/자동화서버/단위만들기.mjs --검사    지금 파일과 다르거나 남는 파일이 있으면 끝 코드 1
 import fs from 'node:fs';
@@ -143,6 +146,7 @@ export function 단위들(목록 = JSON.parse(fs.readFileSync(path.join(HERE, '�
   const files = { 'synk-auto.slice': 슬라이스글 };
   for (const u of 목록.units) {
     files[`${u.unit}.service`] = 서비스글(u);
+    if (u.paused === true) continue;
     files[`${u.unit}.timer`] = 타이머글(u);
     if (u.pathChanged) files[`${u.unit}.path`] = 경로글(u);
   }
@@ -159,14 +163,14 @@ export function 잉여단위(files, dir = OUT) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const files = 단위들();
   if (process.argv.includes('--검사')) {
-    const bad = Object.entries(files).filter(([n, t]) => { try { return fs.readFileSync(path.join(OUT, n), 'utf8') !== t; } catch { return true; } }).map(([n]) => n);
+    const bad = Object.entries(files).filter(([n, t]) => { try { return fs.readFileSync(path.join(OUT, n), 'utf8') !== t.replace(/\r\n?/g, '\n'); } catch { return true; } }).map(([n]) => n);
     const extra = 잉여단위(files);
     if (bad.length) console.error(`목록.json과 다른 단위: ${bad.join(', ')}`);
     if (extra.length) console.error(`목록.json에 없는 단위가 남아 있다(--쓰기로 지운다): ${extra.join(', ')}`);
     if (bad.length || extra.length) process.exitCode = 1; else console.log(`단위 ${Object.keys(files).length}개 같음`);
   } else {
     fs.mkdirSync(OUT, { recursive: true });
-    for (const [n, t] of Object.entries(files)) fs.writeFileSync(path.join(OUT, n), t);
+    for (const [n, t] of Object.entries(files)) fs.writeFileSync(path.join(OUT, n), t.replace(/\r\n?/g, '\n'));
     const extra = 잉여단위(files);
     for (const n of extra) fs.rmSync(path.join(OUT, n), { force: true });
     console.log(`단위 ${Object.keys(files).length}개 씀: ${OUT}${extra.length ? ` · 잉여 ${extra.length}개 지움(${extra.join(', ')})` : ''}`);

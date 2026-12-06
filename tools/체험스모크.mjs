@@ -1,0 +1,436 @@
+#!/usr/bin/env node
+/**
+ * 체험스모크 — 공개 체험 화면을 실제 브라우저(Playwright)로 모바일(390x844) · 데스크톱(1440x900)에서 눌러 보며
+ * 객관 결함 네 가지만 빠르게 잡는다(2026-12-06, 아스트라 · 페이블 축소안). 줄 맞춤 · 여백 같은 주관 계측은 하지 않는다.
+ *
+ *   node tools/체험스모크.mjs [--대상 <shift-one-task|shift-lectures|lab-idioms|pulse-fit|path-check|전부>] [--url <직접 주소>]
+ *                            [--로컬 <폴더>] [--뷰포트 <mobile|desktop|both>] [--시간 <초>] [--json]
+ *
+ *   잡는 것: ① 런타임 오류(pageerror · console.error — 클립보드 권한 거부 같은 무해한 외부 원인은 「참고」로 따로)
+ *           ② 네트워크 오류(필수 HTML · JS · CSS · 글꼴의 4xx/5xx — 그 밖의 자원은 「참고」)
+ *           ③ 무반응 클릭 · 흐름 단절(기대한 다음 요소나 상태 변화가 시간 안에 안 나타남)
+ *           ④ 넘침 · 잘림(문서 가로 넘침, 또는 overflow: hidden으로 글자가 잘린 보이는 button · a)
+ *   --로컬 <폴더>: 127.0.0.1 임시 정적 서버로 그 폴더를 바로 본다(공개 전 사전 점검). 끝나면 서버를 닫는다.
+ *   --url · --로컬을 대상 하나와 함께 주면 그 대상의 시나리오로, 대상 없이(또는 전부로) 주면 기본 시나리오(첫 버튼을 눌러 화면이 바뀌나)로 본다.
+ *   공개 주소에는 ?nocount=1을 붙여 방문 집계를 늘리지 않는다. 읽기 요청(GET · HEAD · OPTIONS)만 보내고 POST · PUT · PATCH · DELETE는 막는다
+ *   (운영 양식을 실제로 제출하지 않게). 결과의 url에는 쿼리 · 아이디 · 비밀번호를 빼고 남긴다.
+ *   브라우저: SYNK_SMOKE_BROWSER_PATH → Playwright 기본 chromium → chrome 채널 → msedge 채널 → 표준 Chrome · Chromium 경로 차례로 찾는다.
+ *   전체 시간 한도(기본 180초)를 넘으면 브라우저 · 서버를 닫고 끝낸다(tools/lib/화면시험.cjs).
+ *   끝 코드: 0 결함 없음 · 1 결함 있음 · 2 쓰는 법 · 도구 오류(브라우저를 못 띄움 포함) · 124 시간 한도.
+ */
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { 화면시험, 닫기 } = require('./lib/화면시험.cjs');
+
+export const 대상주소 = Object.freeze({
+  'shift-one-task': 'https://synk.im/shift/ai-one-task/',
+  'shift-lectures': 'https://synk.im/shift/lectures/',
+  'lab-idioms': 'https://synk.im/korean/idioms/',
+  'pulse-fit': 'https://synk.im/studio/fit/',
+  'path-check': 'https://synk.im/study-abroad/check/',
+});
+export const 뷰포트들 = Object.freeze({ mobile: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } });
+export const 기본한도초 = 180;
+const 단계한도ms = 8000;
+const 쓰는법 = '쓰는 법: node tools/체험스모크.mjs [--대상 <shift-one-task|shift-lectures|lab-idioms|pulse-fit|path-check|전부>] [--url <주소>] [--로컬 <폴더>] [--뷰포트 <mobile|desktop|both>] [--시간 <초>] [--json]';
+
+class 쓰는법오류 extends Error {}
+
+/** 인자를 읽는다. 돌려줌: { 대상: [이름…] | ['기본'], url, 로컬, 뷰포트: ['mobile', 'desktop'], 한도초, json } */
+export function 인자읽기(argv) {
+  const o = { 대상이름: '전부', url: null, 로컬: null, 뷰포트이름: 'both', 한도초: 기본한도초, json: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    const 값 = () => { const v = argv[i + 1]; i += 1; if (v === undefined || v === '' || String(v).startsWith('--')) throw new 쓰는법오류(`${a} 뒤에 값을 준다\n${쓰는법}`); return String(v); };
+    if (a === '--대상') o.대상이름 = 값();
+    else if (a === '--url') o.url = 값();
+    else if (a === '--로컬') o.로컬 = 값();
+    else if (a === '--뷰포트') o.뷰포트이름 = 값();
+    else if (a === '--시간') { const n = Number(값()); if (!Number.isFinite(n) || n <= 0 || n > 3600) throw new 쓰는법오류('--시간은 1~3600초'); o.한도초 = n; }
+    else if (a === '--json') o.json = true;
+    else throw new 쓰는법오류(`모르는 인자: ${a}\n${쓰는법}`);
+  }
+  if (o.대상이름 !== '전부' && !Object.hasOwn(대상주소, o.대상이름)) throw new 쓰는법오류(`--대상은 ${Object.keys(대상주소).join(' · ')} · 전부 가운데 하나: ${o.대상이름}`);
+  if (!['mobile', 'desktop', 'both'].includes(o.뷰포트이름)) throw new 쓰는법오류(`--뷰포트는 mobile · desktop · both: ${o.뷰포트이름}`);
+  if (o.url && o.로컬) throw new 쓰는법오류('--url과 --로컬은 하나만 준다');
+  if (o.url) {
+    let u; try { u = new URL(o.url); } catch { throw new 쓰는법오류(`--url이 주소가 아니다: ${o.url}`); }
+    if (!/^https?:$/.test(u.protocol)) throw new 쓰는법오류('--url은 http · https 주소만');
+  }
+  const 하나 = o.대상이름 !== '전부';
+  const 대상 = (o.url || o.로컬) ? [하나 ? o.대상이름 : '기본'] : (하나 ? [o.대상이름] : Object.keys(대상주소));
+  const 뷰포트 = o.뷰포트이름 === 'both' ? ['mobile', 'desktop'] : [o.뷰포트이름];
+  return { 대상, url: o.url, 로컬: o.로컬, 뷰포트, 한도초: o.한도초, json: o.json };
+}
+
+/** 공개 주소에 ?nocount=1을 붙인다(방문 집계를 늘리지 않게). 로컬 · 127.0.0.1 주소는 그대로. */
+export function 시험주소(주소) {
+  const u = new URL(주소);
+  if (['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) return u.href;
+  if (!u.searchParams.has('nocount')) u.searchParams.set('nocount', '1');
+  return u.href;
+}
+
+/** 결과에 남길 주소 — 아이디 · 비밀번호 · 쿼리 · 프래그먼트(토큰이 들 수 있다)를 빼고 origin + pathname만. 주소가 아니면 빈 글(r2 GA13). */
+export function 주소정리(주소) {
+  try { const u = new URL(주소); return `${u.origin}${u.pathname}`; } catch { return ''; }
+}
+
+/** 보내도 되는 읽기 요청 메서드. 그 밖(POST · PUT · PATCH · DELETE …)은 막는다. */
+export const 읽기메서드 = Object.freeze(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * 무해한 외부 원인의 콘솔 오류인가(클립보드 권한 거부 · 문서 초점 없음 · 자원 실패 중복 줄). 무해면 그 까닭, 아니면 null.
+ * 권한 문구가 있어도 TypeError · ReferenceError · SyntaxError(예: navigator.clipboard가 없음)는 화면 코드 결함이라 무해로 보지 않는다.
+ */
+export function 콘솔오류무해(글) {
+  const t = String(글 || '');
+  if (/NotAllowedError|Write permission denied|Document is not focused|Permissions policy/i.test(t) && !/TypeError|ReferenceError|SyntaxError/.test(t)) return '클립보드 권한(브라우저 정책)';
+  // 자원 실패는 네트워크 검사가 따로 본다(필수 자원이면 거기서 결함).
+  if (/^Failed to load resource:/i.test(t)) return '자원 실패(네트워크 검사에서 따로 봄)';
+  return null;
+}
+
+/** 필수 자원(문서 · 스크립트 · 스타일 · 글꼴)인가. */
+export const 필수자원 = (종류) => ['document', 'script', 'stylesheet', 'font'].includes(종류);
+
+/**
+ * 넘침 · 잘림 판정(순수). 측정 = { scrollWidth, innerWidth, 요소들: [{ 태그, 글, scrollWidth, clientWidth, overflowX, overflow, textOverflow }] }
+ * 요소들은 브라우저에서 이미 「보이는 button · a」만 모은 것이다. 돌려줌: 결함 배열.
+ */
+export function 넘침판정(측정) {
+  const 결함 = [];
+  if (!측정) return 결함;
+  if (Number(측정.scrollWidth) > Number(측정.innerWidth) + 2) 결함.push({ 종류: '넘침', 글: `문서가 가로로 넘친다(scrollWidth ${측정.scrollWidth} > 창 ${측정.innerWidth})` });
+  for (const e of Array.isArray(측정.요소들) ? 측정.요소들 : []) {
+    const 숨김 = [e.overflowX, e.overflow].some(v => /hidden|clip/.test(String(v || '')));
+    if (숨김 && Number(e.scrollWidth) > Number(e.clientWidth) + 4) {
+      결함.push({ 종류: '넘침', 글: `${e.태그} 글자가 잘린다(scrollWidth ${e.scrollWidth} > clientWidth ${e.clientWidth}${/ellipsis/.test(String(e.textOverflow || '')) ? ' · 말줄임' : ''}): 「${String(e.글 || '').replace(/\s+/g, ' ').trim().slice(0, 40)}」` });
+    }
+  }
+  return 결함;
+}
+
+/** 결과 요약(순수). 결과들 = [{ 대상, 뷰포트, 결함: [...], 참고: [...] }] */
+export function 결과요약(결과들) {
+  const 종류들 = ['런타임', '네트워크', '흐름', '넘침'];
+  const 결함수 = Object.fromEntries(종류들.map(k => [k, 0]));
+  for (const r of 결과들) for (const d of r.결함 || []) if (d.종류 in 결함수) 결함수[d.종류] += 1;
+  const 실패 = 결과들.filter(r => (r.결함 || []).length);
+  return {
+    전체: 결과들.length, 통과: 결과들.length - 실패.length, 실패: 실패.length, 결함수,
+    끝코드: 실패.length ? 1 : 0,
+    줄: 결과들.map(r => `${(r.결함 || []).length ? '✗' : '✓'} ${r.대상} · ${r.뷰포트}${(r.결함 || []).length ? ` — ${r.결함.map(d => `[${d.종류}]${d.단계 ? ` ${d.단계}:` : ''} ${d.글}`).join(' / ')}` : ''}${(r.참고 || []).length ? ` (참고 ${r.참고.length})` : ''}`),
+  };
+}
+
+/* ── 브라우저 · 서버 ─────────────────────────────────────────────────── */
+
+const 표준경로 = ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'];
+
+/**
+ * 브라우저 프로세스의 환경. 리눅스 · 맥에서 임시 폴더 경로가 길면 Chromium이 「Socket path too long」(SingletonSocket, 유닉스 소켓 108바이트)으로
+ * 바로 죽는다(12-06 리눅스 워커 실측) — 그때만 브라우저 쪽 TMPDIR을 /tmp로 짧게 준다. 이 도구의 node 프로세스 환경은 건드리지 않는다.
+ */
+export function 브라우저환경({ env = process.env, 플랫폼 = process.platform, 임시 = os.tmpdir(), 있나 = fs.existsSync } = {}) {
+  if (플랫폼 === 'win32' || Buffer.byteLength(임시) <= 50 || !있나('/tmp')) return undefined;
+  return { ...env, TMPDIR: '/tmp' };
+}
+
+/** 띄워 볼 순서. 환경 변수 경로가 있으면 그것만 먼저. */
+export function 브라우저후보({ env = process.env, 있나 = fs.existsSync, 플랫폼 = process.platform, 임시 = os.tmpdir() } = {}) {
+  const 환경 = 브라우저환경({ env, 플랫폼, 임시, 있나 });
+  const 후보 = [];
+  if (env.SYNK_SMOKE_BROWSER_PATH) 후보.push({ 이름: 'SYNK_SMOKE_BROWSER_PATH', 옵션: { headless: true, executablePath: env.SYNK_SMOKE_BROWSER_PATH } });
+  후보.push({ 이름: 'playwright chromium', 옵션: { headless: true } });
+  후보.push({ 이름: 'chrome 채널', 옵션: { headless: true, channel: 'chrome' } });
+  후보.push({ 이름: 'msedge 채널', 옵션: { headless: true, channel: 'msedge' } });
+  for (const p of 표준경로) if (있나(p)) 후보.push({ 이름: path.basename(p), 옵션: { headless: true, executablePath: p } });
+  return 환경 ? 후보.map(c => ({ ...c, 옵션: { ...c.옵션, env: 환경 } })) : 후보;
+}
+
+/** 후보를 차례로 띄운다. 모두 실패하면 까닭을 모아 던진다. */
+export async function 브라우저열기(chromium, 덧 = {}) {
+  const 실패 = [];
+  for (const c of 브라우저후보(덧)) {
+    try { return { browser: await chromium.launch(c.옵션), 이름: c.이름 }; } catch (e) { 실패.push(`${c.이름}: ${String(e?.message || e).split('\n')[0].slice(0, 160)}`); }
+  }
+  throw new Error(`브라우저를 띄우지 못했다 — SYNK_SMOKE_BROWSER_PATH로 Chrome · Chromium 경로를 준다\n  ${실패.join('\n  ')}`);
+}
+
+const 형식 = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+  '.gif': 'image/gif', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8' };
+
+/** 폴더를 127.0.0.1 임의 포트로 낸다. 폴더 밖으로 나가는 경로는 막는다. 돌려줌: { url, 닫기() } */
+export async function 정적서버(폴더) {
+  const 뿌리 = fs.realpathSync(path.resolve(폴더));
+  if (!fs.statSync(뿌리).isDirectory()) throw new Error('--로컬은 폴더다');
+  const 서버 = http.createServer((req, res) => {
+    let 길;
+    try { 길 = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname); } catch { res.writeHead(400).end(); return; }
+    let 파일 = path.join(뿌리, 길);
+    if (길.endsWith('/')) 파일 = path.join(파일, 'index.html');
+    let 실제;
+    try { 실제 = fs.realpathSync(파일); } catch { res.writeHead(404, { 'content-type': 'text/plain' }).end('없음'); return; }
+    if (실제 !== 뿌리 && !실제.startsWith(뿌리 + path.sep)) { res.writeHead(403).end(); return; }
+    if (fs.statSync(실제).isDirectory()) {
+      // 한글 폴더 이름을 그대로 Location에 넣으면 ERR_INVALID_CHAR로 서버가 죽는다 — 조각마다 인코딩하고 쿼리는 잇는다.
+      const 쿼리 = new URL(req.url, 'http://127.0.0.1').search;
+      res.writeHead(301, { location: `${길.split('/').map(encodeURIComponent).join('/')}/${쿼리}` }).end(); return;
+    }
+    res.writeHead(200, { 'content-type': 형식[path.extname(실제).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
+    fs.createReadStream(실제).pipe(res);
+  });
+  await new Promise((ok, no) => { 서버.once('error', no); 서버.listen(0, '127.0.0.1', ok); });
+  const { port } = 서버.address();
+  return { url: `http://127.0.0.1:${port}/`, 닫기: () => new Promise(ok => { 서버.closeAllConnections?.(); 서버.close(() => ok()); }) };
+}
+
+/* ── 시나리오 ────────────────────────────────────────────────────────── */
+
+/** 화면 글의 짧은 지문 — 누른 뒤 상태가 바뀌었나를 본다. */
+const 화면지문 = (page) => page.evaluate(() => {
+  const b = document.body; if (!b) return '';
+  const 입력 = [...document.querySelectorAll('input, textarea, select')].map(e => e.value).join('|');
+  return `${b.innerText.length}:${b.querySelectorAll('*').length}:${b.innerText.slice(0, 400)}:${입력.slice(0, 200)}:${[...document.querySelectorAll('[aria-pressed="true"], [aria-checked="true"], .on, [open]')].length}`;
+});
+
+/** 누른 뒤 화면 지문이 바뀔 때까지 기다린다(무반응 클릭 잡기). */
+async function 바뀜기다리기(page, 누르기, ms = 단계한도ms) {
+  const 앞 = await 화면지문(page);
+  await 누르기();
+  await page.waitForFunction((a) => {
+    const b = document.body; if (!b) return false;
+    const 입력 = [...document.querySelectorAll('input, textarea, select')].map(e => e.value).join('|');
+    const 지금 = `${b.innerText.length}:${b.querySelectorAll('*').length}:${b.innerText.slice(0, 400)}:${입력.slice(0, 200)}:${[...document.querySelectorAll('[aria-pressed="true"], [aria-checked="true"], .on, [open]')].length}`;
+    return 지금 !== a;
+  }, 앞, { timeout: ms });
+}
+
+export const 시나리오 = {
+  async 기본(page, 단계, 맥락) {
+    await 단계('첫 화면', () => page.locator('body').waitFor());
+    // <form> 제출 단추(GET/POST)는 운영 양식 제출을 일으킬 수 있어 일반 단추만 누른다(r2 GA12).
+    const 버튼 = page.locator('[data-smoke-click]:visible, button[type="button"]:visible, [role="button"]:visible, button:not(form button):not([type="submit"]):visible').first();
+    if (await 버튼.count()) { await 단계('첫 버튼 누르기', () => 바뀜기다리기(page, () => 버튼.click())); return; }
+    // 단추가 없어도 보이는 링크나 양식 단추가 있으면 갈 곳이 있는 화면이다(양식 제출·외부 이동은 누르지 않는다).
+    if (await page.locator('a[href]:visible, form button:visible').count()) return;
+    // 빈 화면 · 「준비 중」 화면이 결함 0으로 통과하지 않게 흐름 결함으로 남긴다(12-06 GPT 검수 GA11).
+    맥락?.결함.push({ 종류: '흐름', 단계: '첫 버튼 찾기', 글: '화면에 누를 수 있는 단추나 링크가 없다' });
+  },
+  async 'shift-one-task'(page, 단계, 맥락) {
+    await 단계('첫 화면', () => page.getByRole('button', { name: '내 일로 해 보기' }).waitFor());
+    await 단계('「내 일로 해 보기」', async () => { await page.getByRole('button', { name: '내 일로 해 보기' }).click(); await page.getByRole('radio').first().waitFor(); });
+    await 단계('직군 고르기', async () => { await page.getByRole('radio').first().click(); await page.locator('button.task').first().waitFor(); });
+    await 단계('업무 고르기', async () => { await page.locator('button.task').first().click(); await page.getByRole('button', { name: '예시로 채워 보기' }).waitFor(); });
+    await 단계('「예시로 채워 보기」', async () => { await page.getByRole('button', { name: '예시로 채워 보기' }).click(); await page.getByRole('button', { name: '입력 비우기' }).waitFor(); });
+    await 단계('「요청문 복사하기」', async () => { await page.getByRole('button', { name: '요청문 복사하기' }).click(); await page.locator('#m-before').waitFor(); });
+    await 단계('시간 입력', async () => { await page.locator('#m-before').fill('40'); await page.locator('#m-after').fill('15'); });
+    await 단계('「줄인 시간 보기」', async () => { await page.getByRole('button', { name: '줄인 시간 보기' }).click(); await page.locator('section.done').waitFor(); });
+    // 앞 단계가 끊겼으면 단계가 건너뛰어 거짓 결함을 덧붙이지 않는다.
+    await 단계('다음 도움 링크', async () => {
+      const 링크 = await page.locator('section.done a[href*="shift/lectures"]').count();
+      맥락.확인.다음도움링크 = 링크 > 0;
+      // 신판(로컬 원본)에는 있어야 한다. 공개본이 아직 구판이면 유무만 남긴다.
+      if (!링크 && 맥락.로컬) throw new Error('완료 화면에 맞춤 강의(shift/lectures) 링크가 없다');
+    });
+  },
+  async 'shift-lectures'(page, 단계) {
+    await 단계('첫 화면', () => page.locator('#find').waitFor());
+    for (const [축, 칸] of [['누가 듣나요', '#a-org'], ['무엇을 배우나요', '#a-goal'], ['시간', '#a-duration']]) {
+      await 단계(`「${축}」 고르기`, async () => {
+        const 버튼 = page.locator(`${칸} button`);
+        await 버튼.first().waitFor();
+        const n = await 버튼.count();
+        await 바뀜기다리기(page, () => 버튼.nth(n > 1 ? 1 : 0).click());
+      });
+    }
+    await 단계('「몇 명」 적기', () => 바뀜기다리기(page, () => page.locator('#a-people').fill('20')));
+    await 단계('추천과 문의 글', async () => {
+      await page.waitForFunction(() => document.querySelector('#answer')?.children.length > 0 && (document.querySelector('#d-text')?.value || '').trim().length > 0, null, { timeout: 단계한도ms });
+    });
+    await 단계('「문의 글 복사」', async () => {
+      await page.locator('#copy').click();
+      await page.waitForFunction(() => (document.querySelector('#copy-note')?.textContent || '').trim().length > 0, null, { timeout: 단계한도ms });
+    });
+    await 단계('문의 링크', async () => { if (!(await page.locator('a[href*="docs.google.com/forms"]').count())) throw new Error('문의 양식 링크가 없다'); });
+  },
+  async 'lab-idioms'(page, 단계) {
+    await 단계('첫 화면', () => page.locator('button.pick').first().waitFor());
+    await 단계('답 고르기', () => 바뀜기다리기(page, () => page.locator('button.pick').first().click()));
+    await 단계('「다음 문제」', () => 바뀜기다리기(page, () => page.getByRole('button', { name: /다음 문제/ }).click()));
+  },
+  async 'pulse-fit'(page, 단계) {
+    await 단계('첫 화면', () => page.locator('[data-key="cat:product"]').waitFor());
+    for (const 칸 of ['cat:product', 'place:short', 'budget:b39', 'feel:hook']) {
+      await 단계(`진단 고르기 ${칸}`, () => 바뀜기다리기(page, () => page.locator(`[data-key="${칸}"]`).click()));
+    }
+    await 단계('준비 메모', () => page.locator('#memo').waitFor({ state: 'attached' }));
+  },
+  async 'path-check'(page, 단계) {
+    await 단계('첫 화면', () => page.getByRole('button', { name: /학부 신입/ }).waitFor());
+    await 단계('과정 고르기', () => 바뀜기다리기(page, () => page.getByRole('button', { name: /학부 신입/ }).click()));
+    await 단계('급수 고르기', () => 바뀜기다리기(page, () => page.getByRole('button', { name: '3급', exact: true }).click()));
+    await 단계('자금 고르기', () => 바뀜기다리기(page, () => page.locator('.seg.is-chips button').first().click()));
+    await 단계('결과 영역', () => page.locator('button[data-copy]').waitFor());
+  },
+};
+
+/** 보이는 button · a와 문서 폭을 잰다(판정은 넘침판정이). */
+const 넘침재기 = (page) => page.evaluate(() => {
+  const 보임 = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const 요소들 = [...document.querySelectorAll('button, a')].filter(보임).map(e => {
+    const s = getComputedStyle(e);
+    return { 태그: e.tagName.toLowerCase(), 글: e.innerText || e.getAttribute('aria-label') || '', scrollWidth: e.scrollWidth, clientWidth: e.clientWidth, overflowX: s.overflowX, overflow: s.overflow, textOverflow: s.textOverflow };
+  });
+  return { scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, 요소들 };
+});
+
+/** 대상 하나 · 뷰포트 하나를 본다. */
+async function 한번보기(browser, { 대상, 뷰포트, 주소, 로컬 }) {
+  const 크기 = 뷰포트들[뷰포트];
+  const 결과 = { 대상, 뷰포트, 크기: `${크기.width}x${크기.height}`, url: 주소정리(주소), 결함: [], 참고: [], 확인: {} };
+  const 시작 = Date.now();
+  const context = await browser.newContext({ viewport: 크기, isMobile: 뷰포트 === 'mobile', hasTouch: 뷰포트 === 'mobile', deviceScaleFactor: 1,
+    locale: 'ko-KR', timezoneId: 'Asia/Seoul', serviceWorkers: 'block', reducedMotion: 'reduce' });
+  try {
+    // 복사 단추가 있는 SYNK 시나리오에서만 쓰기 권한을 준다(임의 --url 출처에는 부여하지 않는다 — r2 GA14).
+    const 복사시나리오 = ['shift-one-task', 'shift-lectures', 'pulse-fit', 'path-check'].includes(대상);
+    if (복사시나리오) {
+      try { await context.grantPermissions(['clipboard-write'], { origin: new URL(주소).origin }); } catch { /* 권한을 못 주는 브라우저 — 거부는 무해로 가른다 */ }
+    }
+    const 막은요청 = new WeakSet();
+    await context.route('**/*', (route) => {
+      const q = route.request();
+      // 읽기 요청만 보낸다 — 운영 양식 제출(POST) · 수정 · 삭제 요청은 브라우저 밖으로 나가지 않는다.
+      if (!읽기메서드.includes(String(q.method()).toUpperCase())) {
+        막은요청.add(q);
+        결과.참고.push({ 종류: '차단', 까닭: '읽기 요청이 아님', 글: `${q.method()} ${주소정리(q.url())}` });
+        return route.abort('blockedbyclient');
+      }
+      const u = new URL(q.url());
+      // 공개 쪽 새 탭(문의 양식 · ChatGPT)은 열지 않는다
+      if (q.resourceType() === 'document' && u.origin !== new URL(주소).origin) return route.fulfill({ status: 204, body: '' });
+      return route.continue();
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(단계한도ms);
+    page.on('pageerror', (e) => 결과.결함.push({ 종류: '런타임', 글: `pageerror: ${String(e?.message || e).split('\n')[0].slice(0, 200)}` }));
+    page.on('console', (m) => {
+      if (m.type() !== 'error') return;
+      const 글 = m.text(); const 무해 = 콘솔오류무해(글);
+      if (무해) 결과.참고.push({ 종류: '콘솔', 까닭: 무해, 글: 글.slice(0, 200) }); else 결과.결함.push({ 종류: '런타임', 글: `console.error: ${글.split('\n')[0].slice(0, 200)}` });
+    });
+    page.on('response', (r) => {
+      if (r.status() < 400) return;
+      const 종류 = r.request().resourceType(); const u = new URL(r.url()); const 이름 = `${u.origin}${u.pathname}`;
+      if (필수자원(종류)) 결과.결함.push({ 종류: '네트워크', 글: `${r.status()} ${종류} ${이름}` });
+      else 결과.참고.push({ 종류: '네트워크', 까닭: '필수 아님', 글: `${r.status()} ${종류} ${이름}` });
+    });
+    page.on('requestfailed', (q) => {
+      if (막은요청.has(q)) return; // 읽기 전용으로 막은 요청은 위 참고에 이미 남겼다
+      const 종류 = q.resourceType(); const why = q.failure()?.errorText || '';
+      if (/ERR_ABORTED/.test(why)) return;
+      const u = new URL(q.url()); const 줄 = `${why} ${종류} ${u.origin}${u.pathname}`;
+      if (필수자원(종류)) 결과.결함.push({ 종류: '네트워크', 글: 줄 }); else 결과.참고.push({ 종류: '네트워크', 까닭: '필수 아님', 글: 줄 });
+    });
+    let 끊김 = false;
+    const 단계 = async (이름, 할일) => {
+      if (끊김) return;
+      try { await 할일(); } catch (e) {
+        끊김 = true;
+        const 가린글 = String(e?.message || e).split('\n')[0].replace(/https?:\/\/[^\s"'<>]+/g, (m) => 주소정리(m) || '[주소]').slice(0, 200);
+        결과.결함.push({ 종류: '흐름', 단계: 이름, 글: /Timeout|timeout/.test(String(e?.message)) ? `시간(${단계한도ms / 1000}초) 안에 다음 상태가 안 나왔다` : 가린글 });
+      }
+    };
+    await 단계('열기', () => page.goto(주소, { waitUntil: 'load', timeout: 단계한도ms * 2 }));
+    const 넘침들 = [];
+    // 넘침을 재지 못하면 결함 0으로 조용히 넘기지 않고 흐름 결함으로 남긴다(누락을 감추지 않는다).
+    const 넘침보기 = async (때) => {
+      try { return 넘침판정(await 넘침재기(page)); } catch (e) {
+        결과.결함.push({ 종류: '흐름', 단계: `넘침 측정(${때})`, 글: `넘침 측정을 끝내지 못했다: ${String(e?.message || e).split('\n')[0].slice(0, 160)}` });
+        return [];
+      }
+    };
+    if (!끊김) {
+      넘침들.push(...await 넘침보기('처음'));
+      await (시나리오[대상] || 시나리오.기본)(page, 단계, { 결함: 결과.결함, 확인: 결과.확인, 로컬 });
+      await page.waitForTimeout(150);
+      넘침들.push(...await 넘침보기('끝'));
+    }
+    for (const d of 넘침들) if (!결과.결함.some(x => x.종류 === d.종류 && x.글 === d.글)) 결과.결함.push(d);
+  } finally {
+    await 닫기(context, { 초: 10 });
+    결과.시간ms = Date.now() - 시작;
+  }
+  return 결과;
+}
+
+/**
+ * 스모크를 돌린다. o = 인자읽기 꼴. 덧: { chromium · 브라우저열기(시험 주입), 알리기 }
+ * 전체 한도를 넘으면 멈추고, 어떻게 끝나든 브라우저 · 서버를 닫는다.
+ */
+export async function 스모크실행(o, 덧 = {}) {
+  const 알리기 = 덧.알리기 || (() => {});
+  let browser = null, 서버 = null, 시계, 시간초과됨 = false;
+  const 열기 = 덧.브라우저열기 || 브라우저열기;
+  const 일 = (async () => {
+    const 열린서버 = o.로컬 ? await 정적서버(o.로컬) : null;
+    // 한도가 서버를 여는 도중에 터졌으면 바깥 finally가 이미 지나갔다 — 여기서 닫고 끝낸다.
+    if (시간초과됨) { if (열린서버) await 열린서버.닫기(); return []; }
+    서버 = 열린서버;
+    const chromium = 덧.chromium || (await import('playwright')).chromium;
+    const 열림 = await 열기(chromium);
+    // 브라우저를 띄우는 도중에 전체 한도가 터졌으면, 뒤늦게 뜬 브라우저는 바로 닫고 화면 검사로 가지 않는다(12-06 GPT 검수 GA12).
+    if (시간초과됨) { await 닫기(열림.browser, { 초: 10 }); return []; }
+    browser = 열림.browser; 알리기(`브라우저: ${열림.이름}`);
+    const 결과들 = [];
+    for (const 대상 of o.대상) {
+      const 바탕 = 서버 ? 서버.url : (o.url || 대상주소[대상]);
+      for (const 뷰포트 of o.뷰포트) {
+        if (시간초과됨) return 결과들;
+        결과들.push(await 한번보기(browser, { 대상, 뷰포트, 주소: 시험주소(바탕), 로컬: Boolean(서버) }));
+        알리기(결과요약([결과들[결과들.length - 1]]).줄[0]);
+      }
+    }
+    return 결과들;
+  })();
+  const 한도 = new Promise((_, no) => { 시계 = setTimeout(() => { 시간초과됨 = true; no(Object.assign(new Error(`전체 시간 한도 ${o.한도초}초를 넘겼다`), { 한도넘김: true })); }, o.한도초 * 1000); });
+  try {
+    const 결과들 = await Promise.race([일, 한도]);
+    return { 결과들, 요약: 결과요약(결과들), ...(o.로컬 ? { 로컬: path.basename(path.resolve(o.로컬)) } : {}) };
+  } finally {
+    clearTimeout(시계);
+    if (browser) await 닫기(browser, { 초: 10 });
+    if (서버) await 서버.닫기();
+    일.catch(() => {});
+  }
+}
+
+export async function main(argv, 덧 = {}) {
+  let o;
+  try { o = 인자읽기(argv); } catch (e) { console.error(e.message); return 2; }
+  try {
+    const r = await 스모크실행(o, { ...덧, 알리기: o.json ? () => {} : (m) => console.error(m) });
+    if (o.json) console.log(JSON.stringify(r, null, 2));
+    else console.log(`체험 스모크: ${r.요약.전체}판 중 통과 ${r.요약.통과} · 결함 ${Object.entries(r.요약.결함수).map(([k, v]) => `${k} ${v}`).join(' · ')}`);
+    return r.요약.끝코드;
+  } catch (e) {
+    console.error(`체험 스모크 실패: ${e.message}`);
+    return e.한도넘김 ? 124 : 2;
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const 한도 = (() => { try { return 인자읽기(process.argv.slice(2)).한도초; } catch { return 기본한도초; } })();
+  // 바깥 한도는 안쪽(스모크실행)보다 조금 길게 — 안쪽이 먼저 브라우저 · 서버를 닫고 끝 코드를 낸다.
+  화면시험({ 초: 한도 + 30 }, async () => { process.exitCode = await main(process.argv.slice(2)); });
+}

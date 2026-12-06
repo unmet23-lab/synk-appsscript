@@ -776,3 +776,102 @@ test('오리진 매일 동기화: 정상이면 0건이고, 오류 · 36시간 �
     환경.지우기();
   }
 });
+
+test('만료 D-7 · Claude 앱 계정 85%: 문제가 없으면 조용하고, 있으면 무음 1통에 한 줄씩 싣고, 주입이 없는 시험 실행과 끄기 옵션에서는 보지 않는다(12-06)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z'); // KST 12-08 09:00
+  try {
+    const 감시파일 = path.join(환경.dir, '만료감시.json');
+    fs.writeFileSync(감시파일, JSON.stringify({ 항목: [{ 별칭: 'acct1', 무엇: '무료 크레딧', 만료일: '2026-12-15', 조치: '소진' }] }));
+    const 먼감시 = path.join(환경.dir, '먼감시.json');
+    fs.writeFileSync(먼감시, JSON.stringify({ 항목: [{ 별칭: 'acct2', 만료일: '2027-03-05' }] }));
+    const 설정 = path.join(환경.dir, '.claude.json');
+    fs.writeFileSync(설정, JSON.stringify({ oauthAccount: { emailAddress: 'me@example.invalid' } }));
+    const 구독 = path.join(환경.dir, 'subs');
+    fs.mkdirSync(구독);
+    const 뒤 = 환경.now.getTime() + 86400_000;
+    const 보드 = (내사용률) => fs.writeFileSync(path.join(구독, 'board.json'), JSON.stringify([
+      { service: 'claude', source: 'auto', email: 'me@example.invalid', folder: 'claude-me', loginUntil: 뒤, live: { weekly: { usedPercent: 내사용률, resetsAt: 뒤 } } },
+      { service: 'claude', source: 'auto', email: 'spare@example.invalid', folder: 'claude-spare', loginUntil: 뒤, live: { weekly: { usedPercent: 20, resetsAt: 뒤 } } },
+    ]));
+
+    const sent = [];
+    const 공통 = { ...계기판공통(환경, sent), skipWorkflowBoardSync: true, openaiBudgetFile: null, claudeConfigFile: 설정, claudeSubsDir: 구독 };
+
+    보드(84);
+    assert.equal((await 아침점검.실행({ ...공통, expiryWatchFile: 먼감시 })).status, 'ok');
+    assert.equal(sent.length, 0);
+
+    보드(96);
+    const 마른 = await 아침점검.실행({ ...공통, dryRun: true, expiryWatchFile: 감시파일 });
+    assert.equal(마른.status, 'dryrun');
+    assert.deepEqual(마른.attentionIds, ['expiry-watch', 'claude-app-weekly-limit']);
+    assert.match(마른.text, /- 만료 임박 1건\n {2}acct1 무료 크레딧 D-7\(2026-12-15\): 소진/);
+    assert.match(마른.text, /- Claude 앱 계정 주간 한도 96% — 계정 전환 필요\n {2}현재 me\(96%\) · 전환 추천: spare\(20%\)/);
+    assert.ok(!마른.text.includes('example.invalid'));
+    assert.equal(sent.length, 0);
+
+    const r = await 아침점검.실행({ ...공통, expiryWatchFile: 감시파일 });
+    assert.equal(r.status, 'sent');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].opts.silent, true);
+
+    // 끄기 옵션과, 주입 없이 도는 시험 실행에서는 보지 않는다
+    const 끔 = await 아침점검.실행({ ...공통, dryRun: true, expiryWatchFile: 감시파일, skipExpiryCheck: true, skipAppAccountCheck: true });
+    assert.equal(끔.status, 'ok');
+    const 주입없음 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true });
+    assert.deepEqual(주입없음.attentionIds, []);
+
+    // 점검 함수가 예외를 던져도 아침 점검은 끝난다
+    const 예외 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      expiryCheck: () => { throw new Error('깨짐'); }, appAccountCheck: async () => { throw new Error('깨짐'); } });
+    assert.equal(예외.status, 'ok');
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('만료 임박 5건이면 다섯째 항목의 별칭과 만료일까지 아침 점검 글에서 잘리지 않는다(12-06 GA10)', async () => {
+  const 환경 = 임시장환경('2026-12-20T00:00:00.000Z'); // KST 12-20 09:00
+  try {
+    const sent = [];
+    // 저장소 감시 파일(12-20이면 다섯 건이 걸린다)을 그대로 쓴다
+    const 감시파일 = path.join(__dirname, '..', 'docs', '_ops', '만료감시.json');
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, openaiBudgetFile: null,
+      expiryWatchFile: 감시파일, skipAppAccountCheck: true });
+    assert.ok(r.attentionIds.includes('expiry-watch'));
+    const 줄 = r.text.split('\n');
+    const i = 줄.indexOf('- 만료 임박 5건');
+    assert.ok(i >= 0, r.text);
+    const 설명 = 줄[i + 1];
+    assert.match(설명, /lalamerrose [^·]*D-5\(12-25\)$/);
+    for (const 별칭 of ['q121235', 'unmet25', 'hoyoointernational', 'muse1', 'lalamerrose']) assert.ok(설명.includes(별칭), 별칭);
+    assert.ok(!설명.endsWith('…'));
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('만료 D-7 · Claude 85% 경보는 다른 알림이 8건 넘게 쌓여도 텔레그램 본문 앞에 실린다(2차 교차 검수 GB4)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const 오래전 = new Date(환경.now.getTime() - 10 * 86400_000).toISOString();
+    fs.writeFileSync(환경.backupFile, JSON.stringify({
+      schemaVersion: 1,
+      checkedAt: new Date(환경.now.getTime() - 5 * 60_000).toISOString(),
+      components: Array.from({ length: 10 }, (_, i) => ({ id: `part${i}`, label: `백업 조각 ${i}`, status: 'failed', lastSuccessAt: 오래전, codes: ['E_FAIL'] })),
+    }), 'utf8');
+    const sent = [];
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true,
+      docHealthCheck: () => ['문서 하나'], staleWorktreesCheck: () => [{ 이름: '사본', 경과일: 20 }],
+      expiryCheck: () => [{ 글: 'acct1 무료 크레딧 D-7(2026-12-15)', 짧은글: 'acct1 D-7(12-15)', 별칭: 'acct1', 만료일: '2026-12-15', 표시: 'D-7' }],
+      appAccountCheck: () => ({ 문제: { 제목: 'Claude 앱 계정 주간 한도 96% — 계정 전환 필요', 세부: '현재 me(96%)' } }) });
+    assert.ok(r.attentionIds.length > 8, r.attentionIds.join());
+    assert.deepEqual(r.attentionIds.slice(0, 2), ['expiry-watch', 'claude-app-weekly-limit']);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].text, /만료 임박 1건/);
+    assert.match(sent[0].text, /Claude 앱 계정 주간 한도 96%/);
+    assert.match(sent[0].text, /그 밖에 \d+건 더 있어요/);
+  } finally {
+    환경.지우기();
+  }
+});

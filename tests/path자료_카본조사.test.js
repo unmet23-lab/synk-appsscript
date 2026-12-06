@@ -216,3 +216,197 @@ test('보내기 --갈래 전부 — 갈래마다 연구 시작까지 띄우고, 
   ]);
   assert.equal(await 감.main(['보내기', '--갈래', '전부', '--회차', '05', '--사이', '-1'], { 카본: 가짜 }), 2);
 });
+
+// 12-06 빠른 실패 — 가짜 카본으로 전부 보내기를 돌린다. 각본 = 갈래 회차키 → [상태, 까닭, 코드]
+async function 전부각본(각본, 사이 = '30') {
+  const 뿌리 = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'path-carbon-early-'));
+  const 앞뿌리 = process.env.SYNK_PATH_REFRESH_ROOT;
+  process.env.SYNK_PATH_REFRESH_ROOT = 뿌리;
+  const 목록 = path.join(뿌리, '카본조사_보낸목록.jsonl');
+  let 때 = Date.parse('2026-12-06T04:30:00+09:00');
+  const 쉰 = [], 부름 = [], 로그 = [];
+  const 가짜 = {
+    기본설정: {},
+    보낸목록읽기: 카.보낸목록읽기,
+    main: async (argv) => {
+      const 키 = argv[argv.indexOf('--회차') + 1];
+      부름.push(`${argv[0]} ${키}`);
+      때 += 60_000;
+      const [상태, 까닭, 코드] = 각본[키] || ['보냄', null, 0];
+      fs.appendFileSync(목록, JSON.stringify({ 날짜: '2026-12-06', 회차: 키, 상태, ...(까닭 ? { 까닭 } : {}) }) + '\n');
+      return 코드;
+    },
+  };
+  const 앞log = console.log;
+  console.log = (s) => 로그.push(String(s));
+  let 코드;
+  try {
+    코드 = await 감.main(['보내기', '--갈래', '전부', '--회차', '05', '--날짜', '2026-12-06', '--사이', 사이], { 카본: 가짜, 지금: () => 때, 쉬기: async (ms) => { 쉰.push(ms / 60_000); 때 += ms; } });
+  } finally {
+    console.log = 앞log;
+    if (앞뿌리 === undefined) delete process.env.SYNK_PATH_REFRESH_ROOT; else process.env.SYNK_PATH_REFRESH_ROOT = 앞뿌리;
+    fs.rmSync(뿌리, { recursive: true, force: true });
+  }
+  return { 코드, 쉰, 부름, 로그, 끝: JSON.parse(로그[로그.length - 1]) };
+}
+
+test('보내기 --갈래 전부 — 「서버 용량이 부족합니다」 Gemini오류 한 번이면 남은 갈래를 기다리지 않고 조기 중단(12-06)', { skip: !설정있음 && '카본조사.js에 갈래 설정이 아직 없다' }, async () => {
+  const r = await 전부각본({ '대학-05': ['Gemini오류', 'Gemini 오류 답: 서버 용량이 부족합니다. 나중에 다시 시도해 보세요.', 1] });
+  assert.deepEqual(r.부름, ['보내기 대학-05'], '남은 갈래는 부르지 않는다');
+  assert.deepEqual(r.쉰, [], '30분씩 기다리지 않는다');
+  assert.equal(r.코드, 3);
+  assert.equal(r.끝.조기중단, true);
+  assert.match(r.끝.까닭, /용량/);
+  assert.deepEqual(r.끝.갈래, [
+    { 갈래: '대학', 코드: 1, 상태: 'Gemini오류' },
+    { 갈래: '비자', 코드: 3, 상태: '조기중단' },
+    { 갈래: '일자리', 코드: 3, 상태: '조기중단' },
+    { 갈래: '소식', 코드: 3, 상태: '조기중단' },
+  ]);
+  assert.ok(감.용량부족꼴.test('at capacity'));
+});
+
+test('보내기 --갈래 전부 — 용량 문구가 아닌 Gemini오류는 연달아 두 번에 조기 중단, 사이에 정상이 끼면 다시 센다(12-06)', { skip: !설정있음 && '카본조사.js에 갈래 설정이 아직 없다' }, async () => {
+  const 오류 = ['Gemini오류', 'Gemini 오류 답: 오류가 발생한 것 같습니다.', 1];
+  const 둘 = await 전부각본({ '대학-05': 오류, '비자-05': 오류 });
+  assert.deepEqual(둘.부름, ['보내기 대학-05', '보내기 비자-05']);
+  assert.deepEqual(둘.쉰, [29], '첫 오류 뒤에는 사이를 두고, 두 번째 오류 뒤에는 기다리지 않는다');
+  assert.equal(둘.끝.조기중단, true);
+  assert.match(둘.끝.까닭, /연달아 2번/);
+  assert.deepEqual(둘.끝.갈래.slice(2).map((g) => g.상태), ['조기중단', '조기중단']);
+  assert.equal(둘.코드, 3);
+  const 띄엄 = await 전부각본({ '대학-05': 오류, '일자리-05': 오류 }, '0');
+  assert.deepEqual(띄엄.부름, ['보내기 대학-05', '보내기 비자-05', '보내기 일자리-05', '보내기 소식-05'], '대학 · 일자리 사이에 비자가 정상이면 끝까지 보낸다');
+  assert.equal(띄엄.끝.조기중단, undefined);
+});
+
+// 12-06 GPT 검수 GA4 · GA5 — 앞 줄(이미 적힌 보낸목록)과 명령별 각본(보내기 · 읽기)을 받는 가짜 카본
+async function 각본돌리기({ 앞줄 = [], 각본 = {}, 사이 = '30' }) {
+  const 뿌리 = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'path-carbon-retry-'));
+  const 앞뿌리 = process.env.SYNK_PATH_REFRESH_ROOT;
+  process.env.SYNK_PATH_REFRESH_ROOT = 뿌리;
+  const 목록 = path.join(뿌리, '카본조사_보낸목록.jsonl');
+  const 적기 = (회차, 상태, 까닭) => fs.appendFileSync(목록, JSON.stringify({ 날짜: '2026-12-06', 회차, 상태, ...(까닭 ? { 까닭 } : {}) }) + '\n');
+  for (const [회차, 상태, 까닭] of 앞줄) 적기(회차, 상태, 까닭);
+  let 때 = Date.parse('2026-12-06T04:30:00+09:00');
+  const 쉰 = [], 부름 = [], 로그 = [];
+  const 가짜 = {
+    기본설정: {},
+    보낸목록읽기: 카.보낸목록읽기,
+    main: async (argv) => {
+      const 키 = argv[argv.indexOf('--회차') + 1];
+      부름.push(`${argv[0]} ${키}`);
+      때 += 60_000;
+      // 각본 값이 [[…], […]]이면 부를 때마다 차례로 쓴다(마지막 것은 남은 부름에 계속 쓴다)
+      const 값 = 각본[`${argv[0]} ${키}`];
+      const 한 = Array.isArray(값) && Array.isArray(값[0]) ? (값.length > 1 ? 값.shift() : 값[0]) : 값;
+      const [상태, 까닭, 코드] = 한 || ['보냄', null, 0];
+      if (상태) 적기(키, 상태, 까닭);
+      return 코드;
+    },
+  };
+  const 앞log = console.log;
+  console.log = (s) => 로그.push(String(s));
+  let 코드;
+  try {
+    코드 = await 감.main(['보내기', '--갈래', '전부', '--회차', '05', '--날짜', '2026-12-06', '--사이', 사이], { 카본: 가짜, 지금: () => 때, 쉬기: async (ms) => { 쉰.push(ms / 60_000); 때 += ms; } });
+  } finally {
+    console.log = 앞log;
+    if (앞뿌리 === undefined) delete process.env.SYNK_PATH_REFRESH_ROOT; else process.env.SYNK_PATH_REFRESH_ROOT = 앞뿌리;
+    fs.rmSync(뿌리, { recursive: true, force: true });
+  }
+  return { 코드, 쉰, 부름, 끝: JSON.parse(로그[로그.length - 1]) };
+}
+
+test('보내기 --갈래 전부 — 앞 실행의 Gemini오류 갈래를 다시 보내 또 용량 부족이면 바로 조기 중단한다(12-06 GA4)', { skip: !설정있음 && '카본조사.js에 갈래 설정이 아직 없다' }, async () => {
+  const r = await 각본돌리기({
+    앞줄: [['대학-05', 'Gemini오류', 'Gemini 오류 답: 오류가 발생한 것 같습니다.']],
+    각본: { '보내기 대학-05': ['Gemini오류', 'Gemini 오류 답: 서버 용량이 부족합니다.', 1] },
+  });
+  assert.deepEqual(r.부름, ['보내기 대학-05'], '다시 보낸 갈래의 용량 부족도 세어 남은 갈래를 부르지 않는다');
+  assert.deepEqual(r.쉰, []);
+  assert.equal(r.끝.조기중단, true);
+  assert.match(r.끝.까닭, /용량/);
+  assert.equal(r.코드, 3);
+  // 앞 Gemini오류 두 갈래를 다시 보내 둘 다 일반 Gemini오류면 연달아 2번으로 멈춘다
+  const 오류 = ['Gemini오류', 'Gemini 오류 답: 오류가 발생한 것 같습니다.', 1];
+  const 둘 = await 각본돌리기({
+    앞줄: [['대학-05', 'Gemini오류', 'x'], ['비자-05', 'Gemini오류', 'x']],
+    각본: { '보내기 대학-05': 오류, '보내기 비자-05': 오류 },
+  });
+  assert.deepEqual(둘.부름, ['보내기 대학-05', '보내기 비자-05']);
+  assert.match(둘.끝.까닭, /연달아 2번/);
+  // 다시 보내지 않고(새 줄 없음) 앞 상태만 남은 갈래는 세지 않는다
+  const 건너뜀 = await 각본돌리기({
+    앞줄: [['대학-05', 'Gemini오류', 'Gemini 오류 답: 서버 용량이 부족합니다.']],
+    각본: { '보내기 대학-05': [null, null, 0] },
+    사이: '0',
+  });
+  assert.equal(건너뜀.끝.조기중단, undefined);
+  assert.equal(건너뜀.부름.length, 4);
+  assert.deepEqual(건너뜀.끝.갈래[0], { 갈래: '대학', 코드: 0, 상태: 'Gemini오류', 이미: 'Gemini오류' });
+});
+
+test('보내기 --갈래 전부 — 마지막 갈래가 계획기다림 뒤 읽기에서 Gemini오류(코드 3)면 전체 코드가 3이다(12-06 GA5)', { skip: !설정있음 && '카본조사.js에 갈래 설정이 아직 없다' }, async () => {
+  const r = await 각본돌리기({
+    각본: {
+      '보내기 소식-05': ['계획기다림', null, 0],
+      '읽기 소식-05': ['Gemini오류', 'Gemini 오류 답: 오류가 발생한 것 같습니다.', 3],
+    },
+  });
+  assert.deepEqual(r.부름, ['보내기 대학-05', '보내기 비자-05', '보내기 일자리-05', '보내기 소식-05', '읽기 소식-05']);
+  assert.deepEqual(r.끝.갈래[3], { 갈래: '소식', 코드: 3, 상태: 'Gemini오류' });
+  assert.equal(r.코드, 3);
+  // 읽기가 0을 줘도 상태가 Gemini오류면 갈래 코드는 3 이상
+  const 영 = await 각본돌리기({
+    각본: { '보내기 소식-05': ['계획기다림', null, 0], '읽기 소식-05': ['Gemini오류', 'x', 0] },
+  });
+  assert.equal(영.끝.갈래[3].코드, 3);
+  assert.equal(영.코드, 3);
+  // 읽기가 연구를 띄워 4(아직)면 정상으로 본다
+  const 됨 = await 각본돌리기({
+    각본: { '보내기 소식-05': ['계획기다림', null, 0], '읽기 소식-05': ['보냄', null, 4] },
+  });
+  assert.equal(됨.코드, 0);
+});
+
+test('보내기 --갈래 전부 — 계획기다림 재읽기가 처음엔 일시 실패(5 · 3)여도 다음 읽기가 성공해 보냄 · 받음이면 갈래 코드는 0이다(2차 GA7 · CA2)', { skip: !설정있음 && '카본조사.js에 갈래 설정이 아직 없다' }, async () => {
+  for (const 첫코드 of [5, 3]) {
+    const r = await 각본돌리기({
+      각본: {
+        '보내기 소식-05': ['계획기다림', null, 0],
+        '읽기 소식-05': [[null, null, 첫코드], ['보냄', null, 4]],
+      },
+    });
+    assert.deepEqual(r.부름.filter((x) => x.startsWith('읽기')), ['읽기 소식-05', '읽기 소식-05'], `${첫코드}`);
+    assert.deepEqual(r.끝.갈래[3], { 갈래: '소식', 코드: 0, 상태: '보냄' }, `${첫코드}`);
+    assert.equal(r.코드, 0, `${첫코드}`);
+  }
+  const 받음 = await 각본돌리기({
+    각본: { '보내기 소식-05': ['계획기다림', null, 0], '읽기 소식-05': [[null, null, 5], ['받음', null, 0]] },
+  });
+  assert.equal(받음.끝.갈래[3].코드, 0);
+  assert.equal(받음.코드, 0);
+  // 회복하지 못하고 끝나면 앞 실패 코드가 남는다
+  const 못함 = await 각본돌리기({
+    각본: { '보내기 소식-05': ['계획기다림', null, 0], '읽기 소식-05': [[null, null, 5]] },
+  });
+  assert.equal(못함.끝.갈래[3].코드, 5);
+  assert.equal(못함.코드, 3);
+});
+
+test('보내기 --갈래 전부 — 조기 중단 뒤에도 이미 받음 · 보냄인 갈래는 조기중단으로 덮지 않고 코드 0으로 남긴다(2차 CA3)', { skip: !설정있음 && '카본조사.js에 갈래 설정이 아직 없다' }, async () => {
+  const r = await 각본돌리기({
+    앞줄: [['일자리-05', '받음'], ['소식-05', '보냄']],
+    각본: { '보내기 대학-05': ['Gemini오류', 'Gemini 오류 답: 서버 용량이 부족합니다.', 1] },
+  });
+  assert.equal(r.끝.조기중단, true);
+  assert.deepEqual(r.부름, ['보내기 대학-05']);
+  assert.deepEqual(r.끝.갈래, [
+    { 갈래: '대학', 코드: 1, 상태: 'Gemini오류' },
+    { 갈래: '비자', 코드: 3, 상태: '조기중단' },
+    { 갈래: '일자리', 코드: 0, 상태: '받음', 이미: '받음' },
+    { 갈래: '소식', 코드: 0, 상태: '보냄', 이미: '보냄' },
+  ]);
+  assert.equal(r.코드, 3);
+});

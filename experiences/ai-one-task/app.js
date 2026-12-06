@@ -1,8 +1,8 @@
 import { ROLES, TASKS, PAIR, TRIED_ON } from './data.mjs';
 import {
   localDateKey, roleById, tasksFor, examplesFor, fillPrompt, parseMinutes, compare, formatMinutes,
-  addRun, totals, streak, lastRunOf, setDraft, minutesSince, makeStore,
-} from './core.mjs';
+  addRun, totals, streak, lastRunOf, setDraft, minutesSince, makeStore, lectureLink,
+} from './core.mjs?v=2';
 
 const app = document.getElementById('app');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -373,8 +373,17 @@ function renderDone() {
           ? `이 쪽을 다시 열면 ${keepLabels.join(', ')} 칸은 오늘 쓴 그대로 채워져 있어요.`
           : '이 쪽을 다시 열면 오늘 고른 일로 바로 갈 수 있어요.')
         : h('p', { class: 'note center' }, '이 브라우저는 기록을 저장하지 못해요. 창을 닫으면 오늘 기록이 사라져요.'),
+      nextHelp(),
       h('button', { type: 'button', class: 'quiet', onclick: clearAll }, '이 기기의 기록 지우기')),
   );
+}
+
+/** 체험을 마친 뒤 팀 단위 도움(맞춤 강의 · 출강 문의)으로 가는 조용한 안내 하나 */
+function nextHelp() {
+  return h('div', { class: 'next-help' },
+    h('p', { class: 'next-help-head' }, '우리 팀 업무에 맞춰 AI 실습이나 자동화 도움을 받고 싶으신가요?'),
+    h('p', { class: 'next-help-text' }, 'SYNK SHIFT 대표 강사가 직접 진행하는 맞춤 강의와 문의 글을 1분 안에 확인해 볼 수 있어요.'),
+    h('a', { class: 'secondary next-help-link', href: lectureLink(location.search) }, '맞춤 AI 강의 · 출강 문의 보기'));
 }
 
 function clearAll() {

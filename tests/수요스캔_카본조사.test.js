@@ -78,8 +78,9 @@ test('끝남 판정 — 받음 · 불완전 · 버림 · 도는중', () => {
   assert.equal(r.보고서.n, 19208);
   assert.equal(카.끝남판정({ ...화면, 멈춤: true }, 보낸때, 지금).상태, '불완전', '보고서를 쓰는 중');
   const 도는 = { 덩이들: [덩이({ n: 2900, tables: 0, heads: 0 })], 멈춤: true, 진행: true, 시작중만: true };
-  assert.equal(카.끝남판정(도는, 보낸때, 지금).상태, '도는중');
-  assert.equal(카.끝남판정(도는, 보낸때, 보낸때 + 2 * 3600_000 + 1).상태, '버림', '「조사 시작 중」만 두 시간 넘게');
+  assert.equal(카.끝남판정(도는, 보낸때, 보낸때 + 10 * 60_000).상태, '도는중', '보낸 지 10분 — 버림시간(20분) 안');
+  assert.equal(카.끝남판정(도는, 보낸때, 보낸때 + 20 * 60_000 + 1).상태, '버림', '「조사 시작 중」만 20분 넘게(12-06 빠른 실패 — 옛 2시간)');
+  assert.equal(카.끝남판정(도는, 보낸때, 보낸때 + 19 * 60_000).상태, '도는중', '20분 안이면 아직 기다린다');
   assert.equal(카.끝남판정({ ...도는, 시작중만: false }, 보낸때, 보낸때 + 5 * 3600_000).상태, '도는중', '사이트를 모으는 중이면 오래여도 버리지 않는다');
   // 12-01: 마지막 답이 Gemini 오류 문장뿐이면 기다리지 않고 닫는다(보고서가 있으면 보고서가 먼저)
   const 오류 = { 덩이들: [], 멈춤: false, 진행: false, 시작중만: false, 오류: '오류가 발생한 것 같습니다. 다른 작업을 도와드릴까요?' };
@@ -248,4 +249,99 @@ test('읽기 --밀린 — 다른 계정으로 보낸 대화는 건너뛰고 막�
     if (옛 === undefined) delete process.env.SYNK_CHARYE_PY; else process.env.SYNK_CHARYE_PY = 옛;
     fs.rmSync(방, { recursive: true, force: true });
   }
+});
+
+test('빠른 실패(12-06) — 「조사 시작 중」 버림은 기본 20분, 환경 변수로 바꾸고 페이지 쪽에도 같은 값이 붙는다', () => {
+  assert.equal(카.버림시간, 20 * 60_000);
+  assert.match(카.판단머리(), /const 버림시간 = 1200000;/);
+  const { spawnSync } = require('node:child_process');
+  const r = spawnSync(process.execPath, ['-e', `process.stdout.write(String(require(${JSON.stringify(path.resolve(__dirname, '..', 'tools', '수요스캔', '카본조사.js'))}).버림시간))`], { env: { ...process.env, SYNK_CARBON_ABANDON_MIN: '45' }, encoding: 'utf8' });
+  assert.equal(r.stdout, String(45 * 60_000));
+  const 글 = fs.readFileSync(path.resolve(__dirname, '..', 'tools', '수요스캔', '카본조사.js'), 'utf8');
+  assert.match(글, /원문경로\(날짜, `보내기_\$\{회차\}`\), 15 \* 60_000/, '보내기 ego 상한 15분');
+  assert.match(글, /Number\(o\.차례기다림 \|\| 15\) \* 60_000/, '차례 기다림 기본 15분');
+});
+
+test('「연구 시작」 — 보내기 · 읽기 모두 단추를 가운데로 끌어와 누르고, 미시작일 때만 한 번 더 누른다(12-06)', () => {
+  for (const 파일 of [카.보내기글, 카.읽기글]) {
+    const 글 = fs.readFileSync(파일, 'utf8');
+    const 이름 = path.basename(파일);
+    assert.match(글, /scrollIntoView\(\{ block: 'center', inline: 'center' \}\)/, `${이름}: 가운데 정렬`);
+    // 가운데로 → 앞으로 → 400ms → 클릭 순서
+    const 몸 = 글.slice(글.indexOf('const 가운데로누름'));
+    const [s, f, w, c] = ['scrollIntoView', 'await front()', 'waitForTimeout(400)', "page.click('loc=css:[data-synk=\"go\"]'"].map((x) => 몸.indexOf(x));
+    assert.ok(s >= 0 && s < f && f < w && w < c, `${이름}: 스크롤 → front → 400ms → 클릭 순서`);
+    // 확인은 ~15초(1.5초 × 10), 재시도는 한 번만(가운데로누름 호출이 미시작 분기 안에 하나)
+    assert.match(글, /for \(let i = 0; i < 10; i\+\+\) \{ await page\.waitForTimeout\(1500\)/, `${이름}: 15초 확인`);
+    const 분기 = 글.slice(글.indexOf('연구시작 다시') - 1200, 글.indexOf('연구시작 다시') + 200);
+    assert.match(분기, /if \(!(ok|됨)\) \{/, `${이름}: 미시작일 때만 다시`);
+    assert.equal((글.match(/if \(남은단추\) await 가운데로누름\(\);/g) || []).length, 1, `${이름}: 재시도는 한 번`);
+    assert.ok(!/while\s*\(!(ok|됨)\)/.test(글), `${이름}: 무한 재시도 없음`);
+  }
+  const 읽 = fs.readFileSync(카.읽기글, 'utf8');
+  assert.match(읽, /if \(!됨\) \{[\s\S]{0,120}await fail\([^)]*진행 표시가 없음[^)]*"실패"\)/, '읽기는 두 번째도 미시작이면 실패로 넘긴다');
+});
+
+test('「연구 시작」 뒤 확인 — 보내기 · 읽기의 시작확인이 마지막 답의 오류답(용량 부족)을 보고 Gemini오류로 끝낸다(12-06 GA6)', () => {
+  const 몸 = (글) => { const i = 글.indexOf('const 시작확인'); return 글.slice(i, 글.indexOf('return false;', i)); };
+  const 보 = fs.readFileSync(카.보내기글, 'utf8');
+  const 보몸 = 몸(보);
+  assert.match(보몸, /const 답 = await 마지막답\(\);/, '보내기: 확인 루프 안에서 마지막 답을 읽는다');
+  assert.match(보몸, /if \(!진행답 && 오류답\(답\)\) await fail\([^\n]*"Gemini오류", \{ url \}\)/, '보내기: 오류답이면 Gemini오류로 끝낸다(보냄모름이 아니라, 진행 문구가 함께 들면 진행)');
+  assert.match(보몸, /if \(한도꼴\.test\(답\)\) await fail\([^\n]*"한도"/);
+  assert.match(보몸, /if \(거절꼴\.test\(답\)\) await fail\([^\n]*"거절"/);
+  assert.ok(보몸.indexOf('오류답(답)') < 보몸.indexOf('시작흔적.source'), '화면 전체 진행 표시를 보기 전에 마지막 답의 오류부터 본다');
+  assert.equal((보.match(/await 시작확인\(url\)/g) || []).length, 2, '보내기: 두 번 모두 대화 주소를 넘긴다');
+  const 읽 = fs.readFileSync(카.읽기글, 'utf8');
+  const 읽몸 = 몸(읽);
+  assert.match(읽, /const 오류답 = \(글\) =>[^\n]*서버 용량이 부족[^\n]*at capacity/, '읽기에도 보내기와 같은 오류답 꼴이 있다');
+  assert.match(읽몸, /const 답 = await 마지막답\(\);\s*const 오류 = 시작흔적\.test\(답\) \? "" : 오류답\(답\);/, '읽기: 확인 루프 안에서 마지막 답을 보고, 진행 문구가 함께 들면 오류로 보지 않는다');
+  assert.match(읽몸, /log\(\{ step: "판정", 상태: "Gemini오류", 까닭:/, '읽기: 일반 실패가 아니라 판정 Gemini오류로 남긴다');
+  assert.ok(!/await fail\(/.test(읽몸), '읽기: 오류답은 fail(실패)로 넘기지 않는다');
+  // 판정 줄이 끝 단계가 되어 카본조사.js가 Gemini오류(막힘)로 받는다
+  const 출력 = (...줄들) => 줄들.map((o) => `[log] ${JSON.stringify(o)}`).join('\n');
+  const 단 = 카.단계들(출력({ step: '열림' }, { step: '판정', 상태: 'Gemini오류', 까닭: '「연구 시작」 뒤 Gemini 오류 답: 서버 용량이 부족합니다.' }));
+  const 끝 = 단.filter((s) => s.step === '판정' || s.step === '실패' || s.step === '연구시작').pop();
+  assert.deepEqual([끝.step, 끝.상태], ['판정', 'Gemini오류']);
+  // 보내기 쪽 실패 kind Gemini오류는 보냄모름이 아닌 Gemini오류로 적힌다
+  const r = 카.보내기결과(카.단계들(출력({ step: '누름' }, { step: '보냄', url: 'https://gemini.google.com/u/2/app/0f1e' }, { step: '실패', kind: 'Gemini오류', why: '「연구 시작」 뒤 Gemini 오류 답 — 서버 용량이 부족합니다.', url: 'https://gemini.google.com/u/2/app/0f1e' })), true);
+  assert.equal(r.상태, 'Gemini오류');
+});
+
+// 페이지 스크립트의 한 줄 정의(const 이름 = …;)를 꺼내 Node에서 같은 판정을 돌린다
+function 정의꺼내기(파일, 이름들) {
+  const 글 = fs.readFileSync(파일, 'utf8');
+  const 줄 = 이름들.map((n) => { const m = new RegExp(`^const ${n} = .*;$`, 'm').exec(글); assert.ok(m, `${path.basename(파일)}: ${n}`); return m[0]; });
+  return new Function(`${줄.join('\n')}\nreturn { ${이름들.join(', ')} };`)();
+}
+
+test('「연구 시작」 뒤 확인 — 진행 문구가 함께 든 오류 문구는 Gemini오류가 아니라 진행으로 통과한다(2차 GB5)', () => {
+  const 섞임 = '일부 사이트에서 오류가 발생했지만 계속 조사하는 중입니다.';
+  for (const 파일 of [카.보내기글, 카.읽기글]) {
+    const { 시작흔적, 오류답 } = 정의꺼내기(파일, ['시작흔적', '오류답']);
+    const 오류로봄 = (답) => !시작흔적.test(답) && Boolean(오류답(답));
+    assert.ok(오류답(섞임), '오류 꼴은 맞지만');
+    assert.equal(오류로봄(섞임), false, `${path.basename(파일)}: 진행 문구가 함께 들면 진행`);
+    assert.equal(오류로봄('서버 용량이 부족합니다. 나중에 다시 시도해 보세요.'), true, `${path.basename(파일)}: 오류뿐이면 오류`);
+  }
+});
+
+test('끝남 판정 — 실제 조사 진행 문구가 보이면 시작중만이 거짓이라 20분 넘어도 버리지 않는다(2차 GB1) · 보내기는 시작때를 남긴다', () => {
+  const 읽 = fs.readFileSync(카.읽기글, 'utf8');
+  const m = /const 시작중만 = (\/[^\n]*\/)\.test\(body\) && !(\/[^\n]*\/)\.test\(body\);/.exec(읽);
+  assert.ok(m, '읽기.mjs 시작중만 줄');
+  const 시작꼴 = new Function(`return ${m[1]};`)(), 진행꼴 = new Function(`return ${m[2]};`)();
+  const 시작중만 = (body) => 시작꼴.test(body) && !진행꼴.test(body);
+  assert.equal(시작중만('조사 시작 중'), true);
+  for (const 문구 of ['조사 시작 중\n조사하는 중...', '조사 시작 중 연구 중...', '조사 시작 중 Researching', '조사 시작 중 심층 분석하고 정리하고 있습니다', '조사 시작 중 분석하고 정리하고 있습니다', '조사 시작 중 보고서를 작성하고 있습니다', '조사 시작 중 보고서를 만들고 있습니다']) {
+    assert.equal(시작중만(문구), false, 문구);
+  }
+  const 보낸때 = 시('2026-11-27T08:00:00');
+  const 도는 = { 덩이들: [], 멈춤: true, 진행: true, 시작중만: 시작중만('조사 시작 중 보고서를 작성하고 있습니다') };
+  assert.equal(카.끝남판정(도는, 보낸때, 보낸때 + 60 * 60_000).상태, '도는중');
+  // 보낸목록의 시작때가 있으면 읽기일감은 그것부터 잰다
+  const 일 = 카.읽기일감({ 날짜: '2026-12-06', 회차: '05', 보낸때: '2026-12-06T00:00:00Z', 시작때: '2026-12-06T00:12:00Z' }, { 계정: 'a', u: 0 }, 'abc');
+  assert.equal(일.보낸때, Date.parse('2026-12-06T00:12:00Z'));
+  const 글 = fs.readFileSync(path.resolve(__dirname, '..', 'tools', '수요스캔', '카본조사.js'), 'utf8');
+  assert.match(글, /시작때: 결과\.상태 === '보냄' \? new Date\(\)\.toISOString\(\) : null/, '보내기가 보냄이면 시작때를 적고 그 밖이면 앞 시작때를 비운다(r2 GA1)');
 });

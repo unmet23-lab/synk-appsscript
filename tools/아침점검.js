@@ -13,6 +13,8 @@
  *   결과는 반환 요약의 workflowBoardSync에만 남기고, 실패해도 점검과 알림을 막지 않는다.
  * - 12-04: 끝 보고 없이 멈췄거나 시작하지 못한 Claude 앱 예약 작업을 지난 하루치 한 줄로 싣는다(tools/예약멈춤.js --json).
  *   10분마다 보던 감시 예약이 12-02에 꺼진 뒤로 아무도 보지 않았다(유호님 12-04 「웅」).
+ * - 12-06: docs/_ops/만료감시.json과 OpenAI 검수조직 결제수단없음 확인(40일)의 만료 D-7과, 지금 Claude 앱 계정의
+ *   주간 사용률 85% 이상(전환 추천 두 계정)을 한 줄씩 싣는다(tools/lib/만료계정점검.js).
  *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
  *   node tools/아침점검.js --마른실행     되살리기·텔레그램 발송·상태 저장 없이 결과만 출력
@@ -30,6 +32,7 @@ const 현장주입 = require('./현장주입.js');
 const 기록닫기 = require('./기록닫기.js');
 const 현장노트닫기 = require('./현장노트닫기.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
+const 만료계정점검 = require('./lib/만료계정점검.js');
 
 const 대상 = 'telegram:6017495834';
 const 핵심문서상한 = [
@@ -624,6 +627,50 @@ async function 실행(옵션 = {}) {
       }
     } catch { /* 오리진 동기화 점검 실패가 아침 점검을 막지 않게 한다 */ }
   }
+
+  // 만료 D-7과 Claude 85% 경보는 본문만들기의 8건 자르기 뒤로 밀리지 않게 맨 앞에 싣는다(2차 교차 검수 GB4).
+  const 최우선이벤트 = [];
+
+  // 계정·크레딧·구독 만료 D-7 (없으면 0건, 12-06). 시험에서는 함수나 감시 파일을 넘겼을 때만 본다(이 PC의 보안 폴더를 읽지 않게).
+  if (옵션.skipExpiryCheck !== true && (옵션.expiryCheck || 옵션.expiryWatchFile || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 임박 = 옵션.expiryCheck
+        ? await 옵션.expiryCheck({ 지금: now })
+        : 만료계정점검.만료임박점검({ 지금: now, 감시파일: 옵션.expiryWatchFile, 오픈AI허용파일: 옵션.openaiBudgetFile });
+      if (Array.isArray(임박) && 임박.length > 0) {
+        최우선이벤트.push({
+          id: 'expiry-watch',
+          kind: 'expiry',
+          needs_attention: true,
+          notify: true,
+          title: `만료 임박 ${임박.length}건`,
+          // 2건 이상이면 짧은 꼴로 이어 다섯 건이 모두 240자 안에 들게 한다(12-06 GPT 검수 GA10).
+          detail: 만료계정점검.만료요약(임박, { 상한: 240, 최대: 5 }),
+        });
+      }
+    } catch { /* 만료 점검 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+
+  // Claude 앱 로그인 계정 주간 85% (넘지 않으면 0건, 12-06). 시험에서는 함수나 파일을 넘겼을 때만 본다.
+  if (옵션.skipAppAccountCheck !== true
+    && (옵션.appAccountCheck || 옵션.claudeConfigFile || 옵션.claudeSubsDir || 옵션.claudeAppConfigFile || 옵션.claudeEnv || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 한도 = 옵션.appAccountCheck
+        ? await 옵션.appAccountCheck({ 지금: now })
+        : 만료계정점검.앱계정한도점검({ 지금: now, 환경: 옵션.claudeEnv, 앱설정파일: 옵션.claudeAppConfigFile, 클로드설정파일: 옵션.claudeConfigFile, 구독폴더: 옵션.claudeSubsDir });
+      if (한도?.문제?.제목) {
+        최우선이벤트.push({
+          id: 'claude-app-weekly-limit',
+          kind: 'claude_app_limit',
+          needs_attention: true,
+          notify: true,
+          title: 한도.문제.제목,
+          detail: 한도.문제.세부 || '',
+        });
+      }
+    } catch { /* 앱 계정 점검 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+  수집이벤트.unshift(...최우선이벤트);
 
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');

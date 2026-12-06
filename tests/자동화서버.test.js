@@ -102,9 +102,12 @@ function 시험사본(w, id) {
 }
 
 /** 작업 맥락: 아무것도 밖으로 나가지 않는다. */
+// 작업 흐름 시험은 일시정지(paused)와 상관없이 그 작업의 흐름을 본다 — 일시정지는 아래 「paused」 시험이 따로 본다.
+const 풀린목록 = () => ({ units: JSON.parse(fs.readFileSync(path.join(AUTO, '목록.json'), 'utf8')).units.map(({ paused, pauseReason, ...u }) => u) });
 function 맥(w, o = {}) {
   const 보낸 = [], 부른 = [];
   const deps = {
+    목록: 풀린목록(),
     p: w.p, env: { ...process.env, CREDENTIALS_DIRECTORY: w.p.cred }, now: () => o.now ?? 지금ms, log: () => {}, heavyWaitMs: 0,
     send: async (x) => { 보낸.push(x); return { ok: true }; },
     sync: () => ({ ok: true, head: w.head }),
@@ -134,10 +137,10 @@ const 성공 = { code: 0, out: '', err: '', ms: 1, timedOut: false };
 
 // ---------- 단위 ----------
 
-test('단위: 24파일이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 세 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
+test('단위: 22파일(일시정지 둘은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 세 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /단위 24개 같음/);
+  assert.match(r.stdout, /단위 22개 같음/);
   const { 단위들, 잉여단위, 쓰기자리 } = await imp('단위만들기.mjs');
   const files = 단위들();
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
@@ -430,7 +433,9 @@ test('path-refresh: 모두 같으면 모델 없이 확인일만 올리고, 볼 �
   판정 = [{ id: 'r1', 같음: true }];
   모델 = null;
   assert.deepEqual(await 해({ now: 낮 + 3.6 * 3600e3 }), ['PATCH_EXPORTED', '17', 0]);
-  assert.match(읽(path.join(AUTO, 'systemd', 'synk-auto-path-refresh.timer')), /^Persistent=false$/m);
+  // path-refresh는 12-06부터 일시정지라 타이머 파일이 없다 — 다시 켤 때 쓰일 타이머 글로 본다
+  const { 타이머글 } = await imp('단위만들기.mjs');
+  assert.match(타이머글(JSON.parse(읽(path.join(AUTO, '목록.json'))).units.find((u) => u.id === 'path-refresh')), /^Persistent=false$/m);
   assert.match(읽(path.join(AUTO, 'systemd', 'synk-auto-seoul-day.timer')), /^Persistent=true$/m);
 });
 
@@ -4184,4 +4189,96 @@ test('답장 초안 r5 GA5 · GA10: 옛 초안을 대기열 · 복구 파일 어
   assert.equal(r2.status, 'ok');
   assert.ok(!fs.existsSync(옛예고));
   assert.ok(JSON.parse(읽(대기)).batches.some((b) => b.batchKey === 'old:d0'), '옛 초안이 증발하지 않는다');
+});
+
+// ---------- 일시정지(12-06 앱 · 서버 중복 정리) ----------
+
+test('paused: origin-build · path-refresh는 까닭과 함께 일시정지이고, 서비스만 남고 타이머 · 경로는 만들지 않는다', async () => {
+  const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
+  const 멈춤 = 목록.filter((u) => u.paused === true);
+  assert.deepEqual(멈춤.map((u) => u.id).sort(), ['origin-build', 'path-refresh']);
+  for (const u of 멈춤) assert.equal(u.pauseReason, '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)');
+  const { 단위들 } = await imp('단위만들기.mjs');
+  const files = 단위들();
+  for (const u of 목록) {
+    assert.ok(files[`${u.unit}.service`], `${u.id} 서비스는 남는다(손으로 --강제)`);
+    assert.equal(Boolean(files[`${u.unit}.timer`]), u.paused !== true, `${u.id} 타이머`);
+  }
+  // 경로 단위(pathChanged)가 있는 단위를 멈춰도 .path를 만들지 않는다
+  const 가짜 = { units: [{ ...목록.find((u) => u.id === 'tip-judge'), paused: true }] };
+  assert.deepEqual(Object.keys(단위들(가짜)).sort(), ['synk-auto-tip-judge.service', 'synk-auto.slice']);
+  for (const n of fs.readdirSync(path.join(AUTO, 'systemd'))) assert.ok(!fs.readFileSync(path.join(AUTO, 'systemd', n)).includes(13), `${n}은 LF`);
+  assert.ok(!fs.existsSync(path.join(AUTO, 'systemd', 'synk-auto-origin-build.timer')));
+  assert.ok(!fs.existsSync(path.join(AUTO, 'systemd', 'synk-auto-path-refresh.timer')));
+});
+
+test('paused: 건강판정은 일시정지 단위의 기한 초과 · 잇단 실패를 보지 않는다', async () => {
+  const { 건강판정 } = await imp('lib/작업.mjs');
+  const 옛 = new Date(지금ms - 100 * 3600e3).toISOString();
+  const units = [{ id: 'a', maxAgeHours: 4, paused: true }, { id: 'b', maxAgeHours: 4 }];
+  const runs = { a: { consecutiveFailures: 5, lastCode: 'X' }, b: { lastHealthyAt: 옛 } };
+  assert.deepEqual(건강판정(units, runs, { a: 옛, b: 옛 }, 지금ms).걸림.map((x) => x.id), ['b']);
+  assert.deepEqual(건강판정(units, { a: { lastHealthyAt: 옛 } }, { a: 옛 }, 지금ms).걸림, [], '기한 초과도 건너뛴다');
+  assert.deepEqual(건강판정([{ id: 'a', maxAgeHours: 4 }], runs, { a: 옛 }, 지금ms).걸림.map((x) => x.id), ['a'], '멈추지 않았으면 그대로 걸린다');
+});
+
+test('paused: 강제 없이 실행하면 아무것도 부르지 않고 PAUSED(끝 코드 3 — 성공으로 오인하지 않음) · 상태 기록 없음, --강제면 돈다', async (t) => {
+  const { 실행 } = await imp('lib/작업.mjs');
+  const w = await 세상(t);
+  const 멈춘목록 = { units: 풀린목록().units.map((u) => (u.id === 'origin-build' ? { ...u, paused: true, pauseReason: '시험' } : u)) };
+  const m = 맥(w, { deps: { 목록: 멈춘목록, run: async () => { throw new Error('부르면 안 됨'); }, 만들기: () => { throw new Error('사본을 만들면 안 됨'); } } });
+  const 멈춤 = await 실행('origin-build', {}, m.deps);
+  assert.deepEqual(멈춤, { 끝코드: 3, 결과: { status: 'paused', code: 'PAUSED' } });
+  assert.equal(멈춤.끝코드, 3, 'systemctl start · --지금실행이 성공(0)으로 보지 않는다');
+  assert.equal(m.부른.length, 0);
+  assert.ok(!fs.existsSync(path.join(w.p.state, 'runs', 'origin-build.json')) && !fs.readdirSync(w.p.state).some((n) => /origin-build/.test(n)), '상태를 적지 않는다(건강 점검에 흔적 없음)');
+  // 실제 목록.json의 origin-build도 강제 없이는 멈춘다
+  const 실제 = 맥(w, { deps: { 목록: undefined, run: async () => { throw new Error('부르면 안 됨'); } } });
+  delete 실제.deps.목록;
+  const 실제멈춤 = await 실행('origin-build', {}, 실제.deps);
+  assert.equal(실제멈춤.결과.code, 'PAUSED');
+  assert.equal(실제멈춤.끝코드, 3);
+  assert.equal((await 실행('path-refresh', {}, 실제.deps)).결과.code, 'PAUSED');
+  // --강제는 손으로 돌린다 — 일시정지를 지나 작업 본문까지 간다(여기서는 할 장이 없어 NO_CARD)
+  const run = async (cmd, args) => (args.includes('다음') ? { code: 0, out: JSON.stringify({ 장: [], 뺀것: [] }), err: '' } : { code: 0, out: '', err: '' });
+  const 강제 = await 실행('origin-build', { force: true }, 맥(w, { deps: { 목록: 멈춘목록, run } }).deps);
+  assert.notEqual(강제.결과.code, 'PAUSED');
+  assert.notEqual(강제.결과.status, 'paused');
+});
+
+test('paused(2차 GB2 · r2 GA2): 일시정지 안내는 --강제가 아니라 목록.json paused 해제와 설치.mjs --실행을 가리킨다', async (t) => {
+  const { 실행 } = await imp('lib/작업.mjs');
+  const w = await 세상(t);
+  const 로그 = [];
+  const 멈춘목록 = { units: 풀린목록().units.map((u) => (u.id === 'origin-build' ? { ...u, paused: true, pauseReason: '시험' } : u)) };
+  const m = 맥(w, { deps: { 목록: 멈춘목록, log: (s) => 로그.push(String(s)), run: async () => { throw new Error('부르면 안 됨'); } } });
+  assert.equal((await 실행('origin-build', {}, m.deps)).끝코드, 3);
+  const 글 = 로그.join('\n');
+  assert.match(글, /origin-build: 일시정지\(시험\) — 재개하려면 목록\.json의 paused를 해제하고 설치\.mjs --실행으로 반영한다/);
+  assert.doesNotMatch(글, /손으로 돌리려면 --강제|--켜기/);
+});
+
+test('2차 GB3: 켜진 서버에 새로 깔린(일시정지를 풀어 되살아난) 타이머는 resume_install이 enable --now로 켜고, 꺼져 있던 서버는 그대로 둔다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  // install_units: 설치 직전 $UNITS에 없던 .timer · .path만 목록에 적는다(서비스 · 이미 있던 타이머는 적지 않는다)
+  const d = tmp(t, 'newtimers');
+  const 원본 = path.join(d, 'opt', 'app', 'tools', '자동화서버', 'systemd'), 단위 = path.join(d, 'units'), 목록 = path.join(d, 'new-timers');
+  for (const n of ['synk-auto-a.service', 'synk-auto-a.timer', 'synk-auto-b.timer', 'synk-auto-c.path', 'synk-auto.slice']) write(path.join(원본, n), '[Unit]\n');
+  write(path.join(단위, 'synk-auto-a.timer'), '[Unit]\n');
+  const 설치 = 셸(d, `OPT='${길(path.join(d, 'opt'))}'\nUNITS='${길(단위)}'\nNEW_TIMERS='${길(목록)}'\nremove_stale_units() { :; }\ninstall() { cp "$7" "$8"; }\nsystemctl() { :; }\nsystemd-analyze() { :; }\n${셸함수('install_units')}\ninstall_units\ninstall_units`);
+  assert.equal(설치.status, 0, 설치.stderr);
+  assert.deepEqual(읽(목록).trim().split('\n'), ['synk-auto-b.timer', 'synk-auto-c.path'], '두 번 돌려도 한 번만 적는다');
+  // resume_install: 켜진 서버면 enabled 타이머는 start, 새 타이머는 enable --now
+  const 재개 = ({ 꺼짐 = false, 실패 = '' } = {}) => {
+    const e = tmp(t, 'resume-new');
+    write(path.join(e, 'off'), ''); write(path.join(e, 'off.install'), 꺼짐 ? 'was-off\n' : '');
+    const nt = write(path.join(e, 'new-timers'), 'b.timer\nc.path\n');
+    const r = 셸(e, `ETC='${길(e)}'\nNEW_TIMERS='${길(nt)}'\ntimers() { echo a.timer; echo b.timer; echo c.path; }\nmark_off() { for f in "$@"; do : > "$ETC/$f"; done; }\nsystemctl() { case "$1" in is-enabled) [ "$3" = a.timer ] ;; start) echo "start $2" ;; enable) echo "enable $2 $3"; [ "$3" != '${실패}' ] ;; stop) shift; echo "stop $*" ;; disable) shift; echo "disable $*" ;; esac; }\n${셸함수('resume_install')}\nresume_install`);
+    return [r.status, r.stdout.trim().split('\n').filter((x) => /^(start|stop|enable|disable)/.test(x)), ['off', 'off.install', 'new-timers'].map((f) => fs.existsSync(path.join(e, f)))];
+  };
+  assert.deepEqual(재개(), [0, ['start a.timer', 'enable --now b.timer', 'enable --now c.path'], [false, false, false]]);
+  assert.deepEqual(재개({ 꺼짐: true }), [0, [], [true, false, false]], '설치 전에 꺼져 있었으면 새 타이머도 켜지 않는다(--켜기가 모두 켠다)');
+  assert.deepEqual(재개({ 실패: 'c.path' }), [1, ['start a.timer', 'enable --now b.timer', 'enable --now c.path', 'stop a.timer b.timer c.path', 'disable b.timer'], [true, true, true]],
+    '새 타이머를 켜다 실패하면 켠 것을 멈추고 새로 enable한 것은 되돌리며 목록은 남긴다');
+  // 실제 원본은 모두 LF
+  assert.ok(!fs.readFileSync(path.join(AUTO, '서버준비.sh')).includes(13), '서버준비.sh는 LF');
 });

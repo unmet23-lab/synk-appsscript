@@ -1,6 +1,6 @@
 @font-face {
   font-family: "SHIFT One Task";
-  src: url(./assets/suit-one-task.woff2?v=1) format("woff2");
+  src: url(./assets/suit-one-task.woff2?v=2) format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -532,6 +532,29 @@ details.tried-box summary {
   font-weight: 700;
   text-align: center;
 }
+.next-help {
+  margin: 32px 0 8px;
+  padding: 22px 0 0;
+  border-top: 1px solid var(--line);
+}
+.next-help-head {
+  margin: 0 0 6px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.next-help-text {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.next-help-link {
+  max-width: 100%;
+  margin-bottom: 4px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .offscreen {
   position: fixed;
   top: 0;
@@ -585,6 +608,10 @@ details.tried-box summary {
   .tomorrow,
   .note.center {
     text-align: left;
+  }
+  .next-help-link {
+    display: inline-flex;
+    width: auto;
   }
   .done .quiet {
     width: auto;

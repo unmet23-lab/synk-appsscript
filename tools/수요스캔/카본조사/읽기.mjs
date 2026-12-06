@@ -16,6 +16,9 @@ let page = null, 새탭 = false;
 const shot = async (n) => { if (!page) return; try { await Promise.race([page.screenshot({ path: `${J.shots}/${J.piece}_읽기_${n}.png` }), new Promise((_, j) => setTimeout(() => j(new Error("4초 넘음")), 4000))]); } catch (e) { log({ step: "찍기 실패", n, e: String(e).slice(0, 100) }); } };
 const fail = async (why, kind = "실패", more = {}) => { await shot("실패"); log({ step: "실패", kind, why, ...more }); const e = new Error(why); e.done = true; throw e; };
 const front = () => (page ? page.cdp("Page.bringToFront", {}).catch(() => {}) : null);
+// 딥리서치 답이 오류 한두 문장뿐인 꼴(보내기.mjs와 같은 꼴, 12-01 「서버 용량이 부족합니다. 나중에 다시 시도해 보세요.」)
+const 오류답 = (글) => { const t = String(글 || "").replace(/^답:\s*/, "").replace(/Gemini의 응답/g, "").replace(/\s+/g, " ").trim(); return t.length > 0 && t.length < 160 && /오류가 발생|문제가 발생했습니다|서버 용량이 부족|Something went wrong|An error occurred|at capacity/i.test(t) ? t : ""; };
+const 마지막답 = () => page.evaluate(() => { const r = [...document.querySelectorAll("model-response")].pop(); return r ? r.innerText.slice(0, 2000) : ""; }).catch(() => "");
 const 시작흔적 = /연구를 진행하는 동안|조사 시작 중|조사하는 중|웹사이트 \d+개|보고서를 조사하는 동안|Researching|조사를 완료|completed your research/;
 
 // 큰 글 덩이 — 자식 하나가 글의 90% 넘게 품으면 그 자식으로 내려간다. 보고서가 들 만한 요소(이름)도 따로 모은다(10-27 9번). 덩이마다 data-synk-blk 번호
@@ -51,8 +54,11 @@ const survey = () => page.evaluate(() => {
   const 멈춤 = labs.some((t) => /대답 생성 중지|생성 중지|Stop/.test(t) && !/옵션 더보기$/.test(t));
   const tail = document.body.innerText.slice(-3000);
   const body = document.body.innerText;
-  const 진행 = /조사 시작 중|조사하는 중|연구 중\.\.\.|Researching|정리하고 있습니다|보고서를 (작성|만들)고 있/.test(tail);
-  const 시작중만 = /조사 시작 중|조사 계획 생성 중/.test(body) && !/웹사이트 \d+개|사이트 \d+개|Researching websites|조사를 완료|completed your research/.test(body);
+  const 진행 = /조사 시작 중|조사하는 중|연구 중\.\.\.|Researching|정리하고 있습니다|보고서를 (작성하|작성|만들)고 있/.test(tail);
+  // 시작중만: 「조사 시작 중」 · 「조사 계획 생성 중」뿐이고 조사가 실제로 나아간 흔적이 없을 때만 참이다. 사이트를 모았거나(웹사이트 N개)
+  // 실제 조사 진행 문구(조사하는 중... · 연구 중... · Researching · 분석하고 정리하고 있습니다 · 보고서를 작성(하)고/만들고 있습니다)가 보이면
+  // 거짓이라 20분 버림에 걸리지 않는다(2차 교차 검수 GB1).
+  const 시작중만 = /조사 시작 중|조사 계획 생성 중/.test(body) && !/웹사이트 \d+개|사이트 \d+개|Researching websites|조사를 완료|completed your research|조사하는 중\.\.\.|연구 중\.\.\.|Researching|심층 분석하고 정리하고 있습니다|분석하고 정리하고 있습니다|보고서를 (작성하|작성|만들)고 있습니다/.test(body);
   // 마지막 답이 오류 한두 문장뿐이면 그 글(12-01 「오류가 발생한 것 같습니다. 다른 작업을 도와드릴까요?」 — 연구가 시작되지 않은 대화 · 「서버 용량이 부족합니다. 나중에 다시 시도해 보세요.」)
   const 끝답 = ([...document.querySelectorAll("model-response")].pop() || {}).innerText || "";
   const 오류글 = 끝답.replace(/Gemini의 응답/g, "").replace(/\s+/g, " ").trim();
@@ -173,11 +179,52 @@ try {
     return el ? (el.innerText || "").trim() : null;
   }, 시작흔적.source).catch(() => null);
   if (go) {
-    const ok = await page.click('loc=css:[data-synk="go"]', { timeout: 8000, label: "start research (read)" }).then(() => true).catch(() => false);
+    // 단추를 화면 가운데로 끌어온 뒤 누른다(12-06 입력창에 가려 눌리지 않던 일)
+    const 가운데로누름 = async () => {
+      const 있음 = await page.evaluate(() => { const el = document.querySelector('[data-synk="go"]'); if (el) el.scrollIntoView({ block: 'center', inline: 'center' }); return !!el; }).catch(() => false);
+      if (!있음) return false;
+      await front();
+      await page.waitForTimeout(400);
+      return page.click('loc=css:[data-synk="go"]', { timeout: 8000, label: "start research (read)" }).then(() => true).catch(() => false);
+    };
+    // 진행 표시가 뜨는지 최대 ~15초 본다. 그 사이 마지막 답이 오류 꼴(「서버 용량이 부족합니다」)이면 일반 실패가 아니라
+    // 판정 Gemini오류로 끝낸다 — 카본조사.js가 보낸목록에 Gemini오류로 적고 막힘(끝 코드 3)으로 넘긴다(12-06 GPT 검수 GA6).
+    const 시작확인 = async () => {
+      for (let i = 0; i < 10; i++) { await page.waitForTimeout(1500);
+        // 진행 문구가 함께 든 답(「일부 사이트에서 오류가 발생했지만 계속 조사하는 중입니다.」)은 오류가 아니라 진행 중이다(2차 교차 검수 GB5)
+        const 답 = await 마지막답();
+        const 오류 = 시작흔적.test(답) ? "" : 오류답(답);
+        if (오류) {
+          await shot("오류답");
+          log({ step: "판정", 상태: "Gemini오류", 까닭: `「연구 시작」 뒤 Gemini 오류 답: ${오류}`, 제목: J.제목 || null });
+          if (새탭) await page.close().catch(() => {});
+          const e = new Error(오류); e.done = true; throw e;
+        }
+        if (await page.evaluate((시작) => new RegExp(시작).test(document.body.innerText), 시작흔적.source).catch(() => false)) return true;
+      }
+      return false;
+    };
+    const ok = await 가운데로누름();
     if (!ok) await fail("계획만 뜬 대화의 「연구 시작」을 못 누름", "실패");
-    let 됨 = false;
-    for (let i = 0; i < 20 && !됨; i++) { await page.waitForTimeout(1500); 됨 = await page.evaluate((시작) => new RegExp(시작).test(document.body.innerText), 시작흔적.source).catch(() => false); }
+    let 됨 = await 시작확인();
+    if (!됨) {
+      // 미시작이 확인됐을 때만 한 번 더(무한 재시도 없음)
+      const 남은단추 = await page.evaluate(() => {
+        document.querySelectorAll('[data-synk="go"]').forEach((e) => e.removeAttribute("data-synk"));
+        const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+        const el = [...document.querySelectorAll("button, [role=button]")].filter(vis).find((b) => /^(연구 시작|조사 시작|Start research)$/.test((b.innerText || "").trim()) && !b.disabled && b.getAttribute("aria-disabled") !== "true");
+        if (el) el.setAttribute("data-synk", "go");
+        return !!el;
+      }).catch(() => false);
+      log({ step: "연구시작 다시", 남은단추 });
+      if (남은단추) await 가운데로누름();
+      됨 = await 시작확인();
+    }
     await shot("연구시작");
+    if (!됨) {
+      if (새탭) await page.close().catch(() => {});
+      await fail("「연구 시작」을 두 번 눌러도 진행 표시가 없음 — 다음 회차에 다시 본다", "실패");
+    }
     log({ step: "연구시작", url: await page.url(), 진행표시: 됨, 제목: J.제목 || "" });
     if (새탭) await page.close().catch(() => {});
   } else {

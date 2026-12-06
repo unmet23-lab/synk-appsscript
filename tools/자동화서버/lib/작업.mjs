@@ -947,11 +947,11 @@ export function 기계상태(p) {
   return out;
 }
 
-/** 건강 판정(순수). 할 일이 없어 건너뛴 회차도 제대로 돈 것으로 센다. 처음 본 뒤 max(24시간, 기한)까지는 기다린다. */
+/** 건강 판정(순수). 할 일이 없어 건너뛴 회차도 제대로 돈 것으로 센다. 처음 본 뒤 max(24시간, 기한)까지는 기다린다. 일시정지(paused) 단위는 보지 않는다. */
 export function 건강판정(units, runs, firstSeen = {}, now = Date.now(), sys = {}, keyHealth = null) {
   const 걸림 = [], seen = { ...firstSeen };
   for (const u of units) {
-    if (u.id === 'health') continue;
+    if (u.id === 'health' || u.paused === true) continue;
     if (!seen[u.id]) seen[u.id] = new Date(now).toISOString();
     const r = runs[u.id] || null;
     if (r && r.consecutiveFailures >= 2) { 걸림.push({ id: u.id, 까닭: `${r.consecutiveFailures}번 잇달아 실패했어요(${r.lastCode || '까닭 코드 없음'})` }); continue; }
@@ -986,11 +986,21 @@ export const 작업표 = Object.freeze({
   'origin-plan': originPlan, 'origin-chief': originChief, 'origin-build': originBuild, 'path-refresh': pathRefresh, 'mail-sweep': mailSweep, health,
 });
 
-/** 작업 하나를 꺼짐 확인 · 잠금 · 상태 기록과 함께 돌린다 → { 끝코드, 결과 }. */
+/**
+ * 작업 하나를 꺼짐 확인 · 잠금 · 상태 기록과 함께 돌린다 → { 끝코드, 결과 }.
+ * 일시정지(목록 paused: true) 단위는 --강제일 때만 돈다 — 아니면 상태를 적지 않고 바로 PAUSED(끝 코드 3)로 끝난다(12-06 앱 · 서버 중복 정리).
+ * deps.목록은 시험용(목록.json 대신 쓸 { units }).
+ */
 export async function 실행(id, { force = false } = {}, deps = {}) {
-  const u = 목록읽기().units.find((x) => x.id === id);
+  const u = (deps.목록 || 목록읽기()).units.find((x) => x.id === id);
   if (!u || !Object.hasOwn(작업표, id)) throw new 작업오류('UNKNOWN_JOB', `모르는 작업: ${id}`);
   const c = 맥락({ ...deps, force });
+  if (u.paused === true && !force) {
+    // 일반 셸에는 LoadCredential 자격이 없어 --강제로 돌려도 실패한다 — 다른 비활성 타이머를 건드리지 않는 --실행 재개 절차를 안내한다(2차 교차 검수 GB2 · r2 GA2).
+    c.log(`${id}: 일시정지(${가리기(u.pauseReason || '까닭 없음', 200)}) — 재개하려면 목록.json의 paused를 해제하고 설치.mjs --실행으로 반영한다`);
+    // 끝 코드 3: --강제 없이 systemctl start · 설치.mjs --지금실행으로 누른 일시정지 작업을 성공(0)으로 오인하지 않게 막힘으로 끝낸다(12-06 GPT 검수 GA8).
+    return { 끝코드: 3, 결과: { status: 'paused', code: 'PAUSED' } };
+  }
   const off = 꺼짐(c.p);
   if (off) { c.log(`꺼져 있어 돌지 않음(${off})`); return { 끝코드: off === 'etc-unreadable' ? 1 : 0, 결과: { status: 'off', code: off } }; }
   const 풀기 = 잠그기(path.join(c.p.state, `${id}.lock`), { maxAgeMs: (u.timeoutMin + 10) * 분 });

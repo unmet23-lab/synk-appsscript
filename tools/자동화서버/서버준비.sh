@@ -18,6 +18,9 @@ EXPORT_GROUP=synk-auto-export
 PULL_USER=synk-auto-pull
 PULL_HOME=/var/lib/synk-auto-pull
 SECRETS=$ETC/secrets
+# install_units가 이번에 새로 깐(설치 직전 $UNITS에 없던) 타이머 · 경로 단위 목록. resume_install이 켜진 서버면 이것도 enable --now로 켠다.
+# /run에 두어 설치가 중간에 멈춰도 다음 --실행이 이어서 켜고, 재부팅하면 사라진다.
+NEW_TIMERS=/run/synk-auto-new-timers
 REPO_URL=https://github.com/unmet23-lab/synk-appsscript.git
 NODE_MAJOR=v24
 CRED_NAMES=(workspace.json telegram.env tip-ledger.json tip-ledger-status.json rsi-upload-token.json claude-keys.json mail-accounts.json)
@@ -265,11 +268,17 @@ remove_stale_units() {
 
 install_units() {
   local src="$OPT/app/tools/자동화서버/systemd" f name all=()
+  local nt=${NEW_TIMERS:-/run/synk-auto-new-timers}
   [ -d "$src" ] || die "단위 원본이 없다: $src"
   remove_stale_units "$src"
   for f in "$src"/*.service "$src"/*.timer "$src"/*.path "$src"/*.slice; do
     [ -e "$f" ] || continue
     name=$(basename "$f")
+    # 새로 들어오는 타이머 · 경로(일시정지를 풀어 되살아난 것 포함)는 적어 두었다가 resume_install이 켠다 — 안 그러면 꺼진 채 남는다(2차 GB3).
+    case "$name" in
+      *.timer|*.path)
+        if [ ! -e "$UNITS/$name" ] && ! grep -qxF -- "$name" "$nt" 2>/dev/null; then printf '%s\n' "$name" >> "$nt"; fi ;;
+    esac
     install -o root -g root -m 0644 "$f" "$UNITS/$name"
     case "$name" in *.slice) ;; *) all+=("$name") ;; esac
   done
@@ -488,23 +497,37 @@ pause_install() {
 }
 
 resume_install() {
+  local nt=${NEW_TIMERS:-/run/synk-auto-new-timers}
   if [ -e "$ETC/off.install" ] && grep -qx 'was-off' "$ETC/off.install" 2>/dev/null; then
-    rm -f "$ETC/off.install"
-    say "꺼진 채 둠($ETC/off — 설치 전에 꺼져 있었다)"
+    rm -f "$ETC/off.install" "$nt"
+    say "꺼진 채 둠($ETC/off — 설치 전에 꺼져 있었다, 새 타이머도 --켜기 때 함께 켠다)"
   elif [ -e "$ETC/off.install" ]; then
     rm -f "$ETC/off" "$ETC/off.install"
-    local u started=()
+    local u n started=() fresh=() enabled=()
+    if [ -s "$nt" ]; then
+      while IFS= read -r n; do [ -n "$n" ] && fresh+=("$n"); done < "$nt"
+    fi
     for u in $(timers); do
-      systemctl is-enabled --quiet "$u" 2>/dev/null || continue
-      started+=("$u")
-      systemctl start "$u" && continue
-      # 일부만 켜진 채 두지 않는다(GE11).
+      local new=0
+      for n in "${fresh[@]+"${fresh[@]}"}"; do if [ "$n" = "$u" ]; then new=1; fi; done
+      if [ "$new" = 1 ]; then
+        # 이번에 새로 깔린(일시정지를 풀어 되살아난) 타이머 — 켜진 서버이므로 함께 켠다(2차 GB3).
+        started+=("$u")
+        if systemctl enable --now "$u"; then enabled+=("$u"); continue; fi
+      else
+        systemctl is-enabled --quiet "$u" 2>/dev/null || continue
+        started+=("$u")
+        systemctl start "$u" && continue
+      fi
+      # 일부만 켜진 채 두지 않는다(GE11). 이번에 enable한 새 타이머는 disable로 되돌린다(목록은 남겨 다음 --실행이 다시 켠다).
       systemctl stop "${started[@]}" 2>/dev/null || true
+      if [ ${#enabled[@]} -gt 0 ]; then systemctl disable "${enabled[@]}" 2>/dev/null || true; fi
       mark_off off off.install
       die "다시 켜지 못했다: $u (켠 것도 다시 멈췄다 — 고친 뒤 --실행을 다시 하세요)"
     done
-    say "다시 켬(설치 전에 켜 둔 타이머)"
-  elif [ -e "$ETC/off" ]; then say "꺼진 채 둠($ETC/off)"; fi
+    rm -f "$nt"
+    say "다시 켬(설치 전에 켜 둔 타이머${enabled[0]+ · 새로 켬: ${enabled[*]}})"
+  elif [ -e "$ETC/off" ]; then rm -f "$nt"; say "꺼진 채 둠($ETC/off)"; fi
 }
 
 enable_all() {

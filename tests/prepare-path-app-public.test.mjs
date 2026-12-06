@@ -371,3 +371,18 @@ test('공식 안내가 디스크에서 잠시 새 판으로 바뀌어도 이미 
   assert.match(error.message, /backwards.*candidate-notice 2027-01-11 < 2027-01-12/);
   await assert.rejects(fs.access(path.join(root, '.tmp/raced')), { code: 'ENOENT' });
 });
+
+test('outputFiles: 핵심 화면 셋(app.mjs · index.html · styles.css)의 SHA-256을 이름 순으로 남기고, UTF-8 글로 받아도 같은 해시다(12-06 옛 manifest 장애)', async () => {
+  const out = built.manifest.outputFiles;
+  assert.deepEqual(out.map(x => x.file), ['app.mjs', 'index.html', 'styles.css']);
+  for (const { file, sha256 } of out) {
+    const bytes = await fs.readFile(path.join(built.output, file));
+    assert.equal(sha(bytes), sha256);
+    assert.equal(built.manifest.files.find(f => f.name === file).sha256, sha256, 'files 목록과 같은 해시');
+    // 공개본글()은 fetch().text()로 UTF-8 글을 준다. 그 글을 다시 UTF-8 바이트로 바꿔도 해시가 같아야 대조가 성립한다.
+    assert.equal(sha(Buffer.from(bytes.toString('utf8'), 'utf8')), sha256);
+  }
+  const written = JSON.parse(await fs.readFile(path.join(built.output, 'build-manifest.json'), 'utf8'));
+  assert.deepEqual(written.outputFiles, out, '디스크의 명세에도 같은 outputFiles');
+  assert.ok(Array.isArray(written.sourceFiles) && written.sourceFiles.length, 'sourceFiles는 그대로 남는다');
+});

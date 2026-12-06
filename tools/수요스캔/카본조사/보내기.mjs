@@ -19,6 +19,31 @@ let page = null, 누름 = false;
 const shot = async (n) => { if (!page) return; try { await Promise.race([page.screenshot({ path: `${SHOT}/${J.piece}_보내기_${n}.png` }), new Promise((_, j) => setTimeout(() => j(new Error("4초 넘음")), 4000))]); } catch (e) { log({ step: "찍기 실패", n, e: String(e).slice(0, 100) }); } };
 const fail = async (why, kind = "실패", more = {}) => { await shot("실패"); log({ step: "실패", kind, why, ...more }); const e = new Error(why); e.done = true; throw e; };
 const front = () => (page ? page.cdp("Page.bringToFront", {}).catch(() => {}) : null);
+const 시작흔적 = /연구를 진행하는 동안|조사 시작 중|조사하는 중|웹사이트 \d+개|Researching/;
+// 「연구 시작」 단추를 화면 가운데로 끌어온 뒤 누른다(12-06 입력창에 가려 눌리지 않던 일). 표식이 없으면 false
+const 가운데로누름 = async () => {
+  const 있음 = await page.evaluate(() => { const el = document.querySelector('[data-synk="go"]'); if (el) el.scrollIntoView({ block: 'center', inline: 'center' }); return !!el; }).catch(() => false);
+  if (!있음) return false;
+  await front();
+  await page.waitForTimeout(400);
+  return page.click('loc=css:[data-synk="go"]', { timeout: 5000, label: "start research" }).then(() => true).catch(() => false);
+};
+// 마지막 답(model-response) 글
+const 마지막답 = () => page.evaluate(() => { const r = [...document.querySelectorAll("model-response")].pop(); return r ? r.innerText.slice(0, 2000) : ""; }).catch(() => "");
+// 누른 뒤 진행 표시가 뜨는지 본다(최대 ~15초). 그 사이 마지막 답이 오류 · 한도 · 거절 꼴이면 「보냄모름」이 아니라 그 상태로 바로 멈춘다
+// (12-06 GPT 검수 GA6: 「연구 시작」을 누른 뒤 「서버 용량이 부족합니다」가 떠도 진행 표시가 없다는 보냄모름으로 적혀 조기 중단이 안 걸렸다)
+const 시작확인 = async (url) => {
+  for (let i = 0; i < 10; i++) { await page.waitForTimeout(1500);
+    const 답 = await 마지막답();
+    // 진행 문구가 함께 든 답(「일부 사이트에서 오류가 발생했지만 계속 조사하는 중입니다.」)은 오류가 아니라 진행 중이다(2차 교차 검수 GB5)
+    const 진행답 = 시작흔적.test(답);
+    if (!진행답 && 오류답(답)) await fail(`「연구 시작」 뒤 Gemini 오류 답 — ${오류답(답)}`, "Gemini오류", { url });
+    if (한도꼴.test(답)) await fail(`「연구 시작」 뒤 한도 문구: ${답.replace(/\s+/g, " ").slice(0, 120)}`, "한도", { url });
+    if (거절꼴.test(답)) await fail("「연구 시작」 뒤 딥리서치 거절(언어 모델 · 도울 수 없음)", "거절", { url });
+    if (await page.evaluate((src) => new RegExp(src).test(document.body.innerText), 시작흔적.source).catch(() => false)) return true;
+  }
+  return false;
+};
 const 거절꼴 = /저는 언어 모델이고|도와드릴 능력이 없습니다|언어 모델일 뿐이라|I'm a language model|can't help with that/;
 const 한도꼴 = /한도는 .*초기화|사용량 한도에 도달|한도에 도달했|limit.*reset/i;
 // 딥리서치 첫 답이 오류 한두 문장뿐인 꼴(12-01 「요청하신 작업을 처리하는 중에 오류가 발생했습니다. 다시 시도해 주시겠어요?」 · 「오류가 발생한 것 같습니다. 다른 작업을 도와드릴까요?」 · 「서버 용량이 부족합니다. 나중에 다시 시도해 보세요.」)
@@ -329,7 +354,6 @@ try {
     }
     return "";
   }).catch(() => "");
-  const 마지막답 = () => page.evaluate(() => { const r = [...document.querySelectorAll("model-response")].pop(); return r ? r.innerText.slice(0, 2000) : ""; }).catch(() => "");
   let started = null, 제목 = "";
   for (let i = 0; i < 90 && !started; i++) {
     await page.waitForTimeout(2000);
@@ -348,10 +372,10 @@ try {
     }).catch(() => null);
     // 표식을 달자마자 실제 클릭 — 사이에 스크린샷 · 다른 조작을 끼우지 않는다(10-26 2번)
     if (started) {
-      let ok = await page.click('loc=css:[data-synk="go"]', { timeout: 5000, label: "start research" }).then(() => true).catch(() => false);
+      let ok = await 가운데로누름();
       if (!ok) {
         await page.evaluate(() => { const el = [...document.querySelectorAll("button, [role=button]")].find((b) => /^(연구 시작|조사 시작|Start research)$/.test((b.innerText || "").trim()) && !b.disabled); if (el) el.setAttribute("data-synk", "go"); }).catch(() => {});
-        ok = await page.click('loc=css:[data-synk="go"]', { timeout: 5000, label: "start research" }).then(() => true).catch(() => false);
+        ok = await 가운데로누름();
       }
       if (!ok) await fail("「연구 시작」을 누르지 못함 — 읽기가 그 대화에서 다시 누른다", "계획", { url });
     }
@@ -360,8 +384,21 @@ try {
     제목 = await 계획제목();
     log({ step: "계획기다림", url, 제목, why: "「연구 시작」 단추가 3분 안에 안 뜸 — 읽기가 그 대화를 열어 누른다(탭은 두고 나간다)" });
   } else {
-    let ok = false;
-    for (let i = 0; i < 20 && !ok; i++) { await page.waitForTimeout(1500); ok = await page.evaluate(() => /연구를 진행하는 동안|조사 시작 중|조사하는 중|웹사이트 \d+개|Researching/.test(document.body.innerText)).catch(() => false); }
+    let ok = await 시작확인(url);
+    if (!ok) {
+      // 미시작이 확인됐을 때만 한 번 더 — 단추가 아직 눌리는 채로 남아 있으면 다시 가운데로 끌어와 누른다(무한 재시도 없음)
+      const 남은단추 = await page.evaluate(() => {
+        document.querySelectorAll('[data-synk="go"]').forEach((e) => e.removeAttribute("data-synk"));
+        const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+        const el = [...document.querySelectorAll("button, [role=button]")].filter(vis)
+          .find((b) => /^(연구 시작|조사 시작|Start research)$/.test((b.innerText || "").trim()) && !b.disabled && b.getAttribute("aria-disabled") !== "true");
+        if (el) el.setAttribute("data-synk", "go");
+        return !!el;
+      }).catch(() => false);
+      log({ step: "연구시작 다시", 남은단추 });
+      if (남은단추) await 가운데로누름();
+      ok = await 시작확인(url);
+    }
     제목 = await 계획제목();
     await shot("시작뒤");
     if (!ok) await fail("「연구 시작」 뒤 진행 표시가 없음 — 다시 보내지 않음", "보냄모름", { url, 제목 });

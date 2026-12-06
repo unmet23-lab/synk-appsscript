@@ -278,6 +278,14 @@ function publicHtml(html, files, config, { workspace = true } = {}) {
   return html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta name="synk-path-runtime" content="public-web">\n<meta name="referrer" content="no-referrer">\n<meta http-equiv="Content-Security-Policy" content="${pathContentSecurityPolicy(config, { workspace })}">`);
 }
 
+/** 공개본 대조용 핵심 출력 파일. build-manifest.json과 함께 올라가야 하는 화면 셋이다. */
+export const PATH_OUTPUT_FILES = Object.freeze(['app.mjs', 'index.html', 'styles.css']);
+
+/** files 지도에서 핵심 출력 파일의 SHA-256을 이름 순으로 낸다. */
+export function pathOutputFiles(files) {
+  return PATH_OUTPUT_FILES.filter(name => files.has(name)).sort().map(file => ({ file, sha256: sha(files.get(file)) }));
+}
+
 /** Produce a new isolated candidate only. Registration and deployment are separate. */
 export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLIC_URL, root = ROOT, publicApp } = {}) {
   const publicConfig = validatePathConfig(config, { targetUrl });
@@ -300,6 +308,8 @@ export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLI
     builder: { file: 'tools/prepare-path-app-public.mjs', sha256: sha(await fs.readFile(fileURLToPath(import.meta.url))), esbuildVersion: compiled.esbuildVersion },
     sourceFiles: [...sources].sort(([a], [b]) => a.localeCompare(b)).map(([file, sha256]) => ({ file, sha256 })),
     files: [...files].map(([name, bytes]) => ({ name, bytes: Buffer.byteLength(bytes), sha256: sha(bytes) })),
+    // 공개본과 명세가 같은 판인지 대조하는 핵심 출력 해시(2026-12-06: 화면 셋만 올리고 명세를 빠뜨린 장애 재발 방지).
+    outputFiles: pathOutputFiles(files),
     transformations: ['bundle complete PATH and canonical account module graph', 'relative approved font assets', 'self-only script and style CSP, configured account origins', 'entry cache tokens'],
     regression: regression ? { checkedAgainst: PATH_PUBLIC_URL + 'app.mjs', compared: regression.compared } : { skipped: process.env.SYNK_PATH_REGRESSION_SKIP || 'not requested' },
     limitations: { registrationVerified: false, realLoginVerified: false, browserVerified: false, deployed: false } };

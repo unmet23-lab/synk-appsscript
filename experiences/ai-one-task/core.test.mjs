@@ -104,3 +104,22 @@ test('여덟 가지 일의 요청문이 모두 적지 않은 사실과 숫자 ·
     }
   }
 });
+
+test('맞춤 강의 주소: 안전한 from만 출처에 잇고, 이상한 값은 버리고 기본 출처를 쓴다', async () => {
+  const { lectureLink } = await import('./core.mjs');
+  const 기본 = 'https://synk.im/shift/lectures/?from=ai-one-task#find';
+  assert.equal(lectureLink(''), 기본);
+  assert.equal(lectureLink(), 기본);
+  assert.equal(lectureLink('?utm_source=x'), 기본);
+  assert.equal(lectureLink('?from=threads'), 'https://synk.im/shift/lectures/?from=ai-one-task__threads#find');
+  assert.equal(lectureLink('?a=1&from=ig_reels-12'), 'https://synk.im/shift/lectures/?from=ai-one-task__ig_reels-12#find');
+  for (const 나쁨 of ['?from=javascript:alert(1)', '?from=a%20b', '?from=%3Cscript%3E', '?from=https://evil.example', '?from=', '?from=' + 'a'.repeat(41), '?from=한글', '?from=a%22onmouseover']) {
+    assert.equal(lectureLink(나쁨), 기본, 나쁨);
+  }
+  const 긴 = lectureLink('?from=' + 'b'.repeat(40));
+  const 출처 = new URL(긴).searchParams.get('from');
+  assert.ok(출처.length <= 60);
+  assert.match(출처, /^ai-one-task__b+$/);
+  assert.equal(new URL(긴).hash, '#find');
+  assert.equal(lectureLink(null), 기본);
+});

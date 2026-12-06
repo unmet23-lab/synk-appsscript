@@ -214,3 +214,19 @@ export function makeStore(getStorage, key = STORE_KEY) {
     },
   };
 }
+
+/* ── 다음 도움: 체험을 마친 사람을 맞춤 강의 · 문의 쪽으로 잇는다 ─────── */
+export const LECTURES_URL = 'https://synk.im/shift/lectures/';
+const LECTURE_SOURCE = 'ai-one-task';
+const SAFE_FROM = /^[a-zA-Z0-9_-]{1,40}$/;
+
+/**
+ * 맞춤 강의 쪽 주소. 지금 쪽의 ?from= 값이 안전한 글자로만 되어 있으면 출처에 이어 붙이고,
+ * 아니면(공백 · 프로토콜 · 특수문자 · 너무 긺) 버리고 기본 출처만 쓴다. from 값은 60자 안으로 자른다.
+ */
+export function lectureLink(search = '') {
+  let from = null;
+  try { from = new URLSearchParams(typeof search === 'string' ? search : '').get('from'); } catch { from = null; }
+  const source = from && SAFE_FROM.test(from) ? `${LECTURE_SOURCE}__${from}`.slice(0, 60) : LECTURE_SOURCE;
+  return `${LECTURES_URL}?from=${source}#find`;
+}
