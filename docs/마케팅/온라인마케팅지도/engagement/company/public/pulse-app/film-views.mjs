@@ -711,7 +711,7 @@ export function addonsCard(p,{openAddon='',compact=false}={}){
       ${req?`<div class="sx-addon-meta">${Number.isSafeInteger(req.amount)?`<p class="sx-small"><b>${esc(t('안내 금액'))}</b> ${esc(addonAmount(req.amount))}</p>`:''}${req.staffNote?`<p class="sx-small sx-addon-staff">${esc(req.staffNote)}</p>`:''}${req.note?`<p class="sx-small">${esc(t('남기신 말: {note}',{note:req.note}))}</p>`:''}</div>`:''}
       <div class="sx-addon-act">
         ${canCancel?`<button type="button" class="sx-quiet" data-room-do="addon-cancel" data-id="${esc(req.id)}" data-name="${esc(t(item.name))}" data-mutate>${esc(t('요청 취소'))}</button>`:''}
-        ${!isOpen?`<button type="button" class="sx-go${expanded?'':' is-solid'} sx-addon-go" data-room-do="addon-open" data-addon="${esc(item.id)}" aria-expanded="${expanded?'true':'false'}"><span>${esc(isDone?t('다시 요청하기'):t('요청하기'))}</span></button>`:''}
+        ${!isOpen&&!expanded?`<button type="button" class="sx-go is-solid sx-addon-go" data-room-do="addon-open" data-addon="${esc(item.id)}" aria-expanded="false"><span>${esc(isDone?t('다시 요청하기'):t('요청하기'))}</span></button>`:''}
       </div>
       ${expanded?`<form class="sx-addon-form" data-form="addon-request" data-addon="${esc(item.id)}">
         ${item.needsStore?`<label class="sx-field"><span class="sx-small">${esc(t('가게 주소 · 선택'))}</span><input type="url" name="storeUrl" maxlength="300" value="${esc(storeDefault)}" placeholder="https://"></label>`:''}
