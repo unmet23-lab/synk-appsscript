@@ -129,16 +129,16 @@
   "lang": "es",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.12,
-  "head1": "",
+  "head1": "A tu abue,",
   "head1Size": 60,
-  "head2": "",
+  "head2": "¿le dices “먹어”?",
   "head2Font": "'Inter Tight', 'SUIT', sans-serif",
   "head2Size": 84,
   "pills": [
-    "",
-    "",
-    "",
-    ""
+    "✗ Informal",
+    "¿Le di muy poco?",
+    "✓ Con los mayores",
+    "✓ Con los más chicos"
   ],
   "reads": [
     "hal-meo-ni, meo-geo!",
@@ -159,14 +159,14 @@
     54
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "¡Abue, come!",
+    "Hmm…",
+    "¡¡Come!!",
+    "¡¡¡Ándale, come!!!",
+    "¡Se dice “드세요”!",
+    "¡Abuelita, sírvase!",
+    "¡Ay, qué ternura!",
+    "¡Come tú también!"
   ],
   "meanSizes": [
     62,
@@ -178,9 +178,9 @@
     62,
     62
   ],
-  "endLine": "",
+  "endLine": "Con los mayores: 드세요 ✓",
   "endFont": "'Inter Tight', 'SUIT', sans-serif",
-  "endSize": 82,
+  "endSize": 58,
   "coverAt": 11.2,
   "hello": "¡Deuseyo,",
   "helloName": "멕시코!",
@@ -188,6 +188,21 @@
   "helloVo": "드세요, 멕시코!",
   "helloSec": 1.2,
   "_원문": {
-    "hello": "드세요 — 이 편의 낱말"
+    "hello": "드세요 — 이 편의 낱말",
+    "head1": "너희 할머니(애칭 줄임말)에게,",
+    "head2": "“먹어”라고 해?",
+    "pills.0": "✗ 격식 없는 말(너무 편한 말)",
+    "pills.1": "너무 적게 드렸나?(몽글의 속생각)",
+    "pills.2": "✓ 윗사람들에게",
+    "pills.3": "✓ 더 어린 사람들에게",
+    "means.0": "할머니(애칭 줄임말), 먹어!(tú 꼴 — 반말)",
+    "means.1": "흠…",
+    "means.2": "먹어!!",
+    "means.3": "어서, 먹어!!!(재촉)",
+    "means.4": "“드세요”라고 하는 거야!(바로잡는 말)",
+    "means.5": "할머니, 드세요!(usted 꼴 — 높임)",
+    "means.6": "아이고, 귀여워라!",
+    "means.7": "너도 먹어!(tú 꼴)",
+    "endLine": "윗사람들에게: 드세요 ✓"
   }
 }
