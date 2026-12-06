@@ -388,5 +388,10 @@ function main(argv) {
   return fail ? 1 : 0;
 }
 
+/** 크롬 경로 — 브랜드렌더린트의 판정을 그대로 내보낸다(발표물첫시안.js가 쪽을 뜰 때 같은 크롬을 쓴다). 부를 때만 그 파일을 읽는다 */
+function findChrome() {
+  return require('./브랜드렌더린트.js').findChrome();
+}
+
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { lint, 넘침, main, STUDENT_BANNED, STUDENT_PRINT_MARK, studentPrintViolations };
+module.exports = { lint, findChrome, 넘침, main, STUDENT_BANNED, STUDENT_PRINT_MARK, studentPrintViolations };

@@ -2576,3 +2576,299 @@ test('GA14(e-r2) — 물려받은 GIT_CEILING_DIRECTORIES가 있어도 저장소
     assert.equal(본보기.안올라가는지([path.join(저장소, '공개', '메모', '견줌_감정자리_1_1.txt')]).ok, false);
   } finally { if (옛 === undefined) delete process.env.GIT_CEILING_DIRECTORIES; else process.env.GIT_CEILING_DIRECTORIES = 옛; }
 });
+
+/* ── 화면 · 발표물 칸과 화면본보기 · 등급본보기(2026-12-06 회고 장부 15행) ── */
+
+/** 화면 칸 그림 한 장을 더한다 → 번호 */
+function 화면올리기(창고, 원천폴더, 판, { 칸 = '화면 시안', 쪽, 단계, 참고앱, 편 = 다른편, 컨셉 = '공통', 크기 = [40, 30], 시험용, 바뀐것 } = {}) {
+  const k = (셈 += 1);
+  const 파일 = 단색png(path.join(원천폴더, `원천-${k}.png`), 크기[0], 크기[1], 색(k), { 글덩이: 'PATHMARK-meta' });
+  const r = 본보기.더하기({ 창고, 칸, 쪽, ...(단계 ? { 단계 } : { 단계: 본보기.화면칸단계[칸] ?? 칸 }), 컨셉, 편, 출처: `만족-ZQX-${k}`, 그림: 파일, 바뀐것: 바뀐것 || 'QQ-바뀐것표지', ...(참고앱 != null ? { 참고앱 } : {}), ...(시험용 != null ? { 시험용 } : {}) });
+  assert.equal(r.ok, true);
+  판.set(`창고:${r.번호}`, 색(k));
+  return r.번호;
+}
+
+test('화면 칸 — 별칭(화면 · 발표물)과 제 단계만 받고, --참고앱은 좋은 줄에만 색인에 참고앱: true로 적으며, 고치기 --참고앱 참|거짓을 받는다', () => {
+  const 창고 = 새폴더('창고');
+  const 원천 = 단색png(path.join(새폴더('원천'), 'a.png'), 8, 6, 색(1));
+  const 바탕 = { 창고, 컨셉: '공통', 출처: '만족-1', 편: 편이름, 그림: 원천 };
+  const 가 = 본보기.더하기({ ...바탕, 칸: '화면', 쪽: '좋음', 단계: '완성 화면', 참고앱: true });
+  assert.equal(줄(창고, 가.번호).칸, '화면 시안');
+  assert.equal(줄(창고, 가.번호).참고앱, true);
+  const 원천2 = 단색png(path.join(새폴더('원천'), 'b.png'), 8, 6, 색(2));
+  const 나 = 본보기.더하기({ ...바탕, 그림: 원천2, 칸: '발표물', 쪽: '나쁨', 단계: '장표 첫 시안' });
+  assert.equal(줄(창고, 나.번호).칸, '발표물 첫 시안');
+  assert.equal('참고앱' in 줄(창고, 나.번호), false, '참고앱이 아닌 줄에는 칸을 더하지 않는다');
+  assert.throws(() => 본보기.더하기({ ...바탕, 그림: 원천2, 칸: '화면 시안', 쪽: '나쁨', 단계: '완성 화면', 참고앱: true }), /좋은 줄에만/);
+  assert.throws(() => 본보기.더하기({ ...바탕, 그림: 원천2, 칸: '감정 자리', 쪽: '좋음', 단계: '시작 그림', 참고앱: true }), /칸에만 단다/);
+  assert.throws(() => 본보기.더하기({ ...바탕, 그림: 원천2, 칸: '화면 시안', 쪽: '좋음', 단계: '시작 그림' }), /완성 화면 단계/);
+  assert.throws(() => 본보기.더하기({ ...바탕, 그림: 원천2, 칸: '화면 시안', 쪽: '좋음', 단계: '장표 첫 시안' }), /단계가 없다/);
+  assert.throws(() => 본보기.더하기({ ...바탕, 그림: 원천2, 칸: '감정 자리', 쪽: '좋음', 단계: '완성 화면' }), /단계가 없다/);
+  // 명령 줄 — --참고앱은 값 없이 받는다
+  const 원천3 = 단색png(path.join(새폴더('원천'), 'c.png'), 8, 6, 색(3));
+  const 명령 = 실행(['더하기', '--창고', 창고, '--칸', '화면', '--쪽', '좋음', '--단계', '완성 화면', '--컨셉', '공통', '--출처', '만족-3', '--편', 편이름, '--그림', 원천3, '--참고앱']);
+  assert.equal(명령.status, 0, 명령.stderr);
+  const 셋 = Number(/(\d+)번/.exec(명령.stdout)[1]);
+  assert.equal(줄(창고, 셋).참고앱, true);
+  const 나쁜참고 = 실행(['더하기', '--창고', 창고, '--칸', '화면', '--쪽', '나쁨', '--단계', '완성 화면', '--컨셉', '공통', '--출처', '지적-4', '--편', 편이름, '--그림', 원천3, '--참고앱']);
+  assert.equal(나쁜참고.status, 1);
+  assert.match(나쁜참고.stderr, /좋은 줄에만/);
+  // 고치기
+  본보기.고치기(셋, { 창고, 참고앱: '거짓' });
+  assert.equal('참고앱' in 줄(창고, 셋), false);
+  본보기.고치기(셋, { 창고, 참고앱: '참' });
+  assert.equal(줄(창고, 셋).참고앱, true);
+  assert.throws(() => 본보기.고치기(나.번호, { 창고, 참고앱: '참' }), /좋은 줄에만/);
+  const 고침명령 = 실행(['고치기', String(셋), '--창고', 창고, '--참고앱', '거짓']);
+  assert.equal(고침명령.status, 0, 고침명령.stderr);
+  assert.equal('참고앱' in 줄(창고, 셋), false);
+  assert.equal(본보기.점검({ 창고 }).ok, true, 본보기.점검({ 창고 }).흠.join('\n'));
+});
+
+test('수 · 점검 — 화면 칸 줄이 있을 때만 그 칸 · 단계를 싣고 참고 앱 수를 세며, 영상 칸의 줄 꼴은 그대로다. 참고앱 값이 틀리면 흠', () => {
+  const 창고 = 새폴더('창고');
+  손창고(창고, [
+    { 칸: '감정 자리', 쪽: '좋음' }, { 칸: '감정 자리', 쪽: '나쁨' },
+    { 칸: '화면 시안', 단계: '완성 화면', 쪽: '좋음' }, { 칸: '화면 시안', 단계: '완성 화면', 쪽: '좋음' }, { 칸: '화면 시안', 단계: '완성 화면', 쪽: '나쁨' },
+    { 칸: '화면 시안', 단계: '완성 화면', 쪽: '좋음', 시험용: true },
+  ]);
+  const 고친 = 색인(창고);
+  고친.줄[3].참고앱 = true;
+  fs.writeFileSync(path.join(창고, '색인.json'), JSON.stringify(고친));
+  const r = 본보기.수({ 창고 });
+  assert.equal(r.칸.length, 9, '영상 칸 여덟 + 화면 시안 · 완성 화면');
+  const 화면 = r.칸.find((x) => x.칸 === '화면 시안');
+  assert.deepEqual({ 단계: 화면.단계, 좋음: 화면.좋음, 참고앱: 화면.참고앱, 나쁨: 화면.나쁨, 시험용: 화면.시험용 }, { 단계: '완성 화면', 좋음: 2, 참고앱: 1, 나쁨: { 실제: 1, 만든: 0 }, 시험용: 1 });
+  assert.equal(r.칸.some((x) => x.칸 === '발표물 첫 시안'), false, '줄이 없는 화면 칸은 싣지 않는다');
+  assert.equal('참고앱' in r.칸.find((x) => x.칸 === '감정 자리' && x.단계 === '시작 그림'), false, '영상 칸의 꼴은 그대로다');
+  const 글 = 실행(['수', '--창고', 창고]);
+  assert.equal(글.status, 0, 글.stderr);
+  assert.match(글.stdout, /화면 시안 · 완성 화면: 좋음 2\(참고 앱 1\) · 나쁨 1/);
+  assert.match(글.stdout, /감정 자리 · 시작 그림: 좋음 1 · 나쁨 1\(실제 1/);
+  assert.equal(본보기.점검({ 창고 }).ok, true);
+  고친.줄[4].참고앱 = true;   // 나쁜 줄의 참고앱
+  고친.줄[0].참고앱 = '예';   // 영상 칸 · 참 · 거짓이 아님
+  fs.writeFileSync(path.join(창고, '색인.json'), JSON.stringify(고친));
+  const 흠 = 본보기.점검({ 창고 }).흠.join('\n');
+  assert.match(흠, /5번: 참고앱은 화면 칸의 좋은 줄에만/);
+  assert.match(흠, /1번: 참고앱이 참 · 거짓이 아니다/);
+});
+
+test('화면본보기뽑기 — 만족 사례 · 참고 앱 · 지적본을 하나씩, 시험용과 지금 편은 빼고, 중립 이름의 메타데이터 없는 png로 뜬다(같은 소금이면 같은 답)', ffmpeg필요, () => {
+  const 창고 = 새폴더('창고');
+  const 원천폴더 = 새폴더('원천-PATHMARK');
+  const 판 = new Map();
+  const 만족 = 화면올리기(창고, 원천폴더, 판, { 쪽: '좋음' });
+  const 참고 = 화면올리기(창고, 원천폴더, 판, { 쪽: '좋음', 참고앱: true });
+  const 지적 = 화면올리기(창고, 원천폴더, 판, { 쪽: '나쁨' });
+  const 시험 = 화면올리기(창고, 원천폴더, 판, { 쪽: '좋음', 시험용: true });
+  const 지금 = 화면올리기(창고, 원천폴더, 판, { 쪽: '나쁨', 편: path.join('/어딘가', 편이름) });
+  화면올리기(창고, 원천폴더, 판, { 칸: '발표물 첫 시안', 쪽: '좋음' });   // 다른 칸
+  const 판폴더 = path.join(새폴더('판뿌리'), '본보기판');
+  const r = 본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 편표식: 본보기.편표식(편이름), 소금: '가', 판폴더 });
+  assert.equal(r.ok, true, r.까닭);
+  assert.equal(r.칸, '화면 시안');
+  assert.equal(r.단계, '완성 화면');
+  assert.deepEqual(r.부족구분, []);
+  assert.deepEqual(r.항목.map((x) => x.구분).sort(), ['만족 사례', '지적본', '참고 앱'].sort());
+  const 번호 = Object.fromEntries(r.항목.map((x) => [x.구분, x.번호]));
+  assert.deepEqual(번호, { '만족 사례': 만족, '참고 앱': 참고, 지적본: 지적 });
+  assert.ok(![시험, 지금].some((n) => r.항목.some((x) => x.번호 === n)), '시험용 · 지금 편 줄은 쓰지 않는다');
+  assert.deepEqual(fs.readdirSync(판폴더).sort(), ['본보기_01.png', '본보기_02.png', '본보기_03.png']);
+  for (const x of r.항목) {
+    assert.equal(path.dirname(x.파일), path.resolve(판폴더));
+    const p = png읽기(x.파일);
+    assert.deepEqual(p.덩이들, ['IHDR', 'IDAT', 'IEND'], '메타데이터 덩이를 싣지 않는다');
+    assert.ok(!p.바이트.includes(Buffer.from('PATHMARK')));
+    assert.equal(x.방향, '가로');
+    assert.equal(색이름(p.첫화소, 판), `창고:${x.번호}`);
+  }
+  // 같은 소금이면 같은 차례
+  const 또 = 본보기.화면본보기뽑기({ 창고, 칸: '화면', 편표식: 본보기.편표식(편이름), 소금: '가', 판폴더: path.join(path.dirname(판폴더), '또') });
+  assert.deepEqual(또.항목.map((x) => [path.basename(x.파일), x.번호]), r.항목.map((x) => [path.basename(x.파일), x.번호]));
+  // 명령 줄(--json) — 끝 코드 0, 출처 · 원천 경로가 실리지 않는다
+  const 명령 = 실행(['화면본보기', '--창고', 창고, '--칸', '화면 시안', '--편', 편이름, '--소금', '가', '--판폴더', path.join(path.dirname(판폴더), '명령'), '--json']);
+  assert.equal(명령.status, 0, 명령.stderr);
+  for (const 낱 of ['ZQX', 'PATHMARK', 편이름]) assert.ok(!명령.stdout.includes(낱), `출력에 「${낱}」이(가) 있다`);
+  assert.equal(JSON.parse(명령.stdout).항목.length, 3);
+});
+
+test('화면본보기뽑기 — 모자란 구분은 부족구분에 적고, 쓸 본보기가 없으면 ok: false(명령 줄 2), 창고가 없어도 던지지 않는다', ffmpeg필요, () => {
+  const 창고 = 새폴더('창고');
+  const 원천폴더 = 새폴더('원천');
+  const 판 = new Map();
+  화면올리기(창고, 원천폴더, 판, { 칸: '발표물 첫 시안', 쪽: '나쁨' });
+  화면올리기(창고, 원천폴더, 판, { 칸: '발표물 첫 시안', 쪽: '좋음', 시험용: true });
+  화면올리기(창고, 원천폴더, 판, { 칸: '발표물 첫 시안', 쪽: '좋음', 참고앱: true, 편: 편이름 });
+  const 뿌리 = 새폴더('판뿌리');
+  const r = 본보기.화면본보기뽑기({ 창고, 칸: '발표물', 편표식: 본보기.편표식(편이름), 소금: 'x', 판폴더: path.join(뿌리, '가') });
+  assert.equal(r.ok, true, r.까닭);
+  assert.equal(r.단계, '장표 첫 시안');
+  assert.deepEqual(r.항목.map((x) => x.구분), ['지적본']);
+  assert.deepEqual(r.부족구분, ['만족 사례', '참고 앱']);
+  const 없음 = 본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 소금: 'x', 판폴더: path.join(뿌리, '나') });
+  assert.equal(없음.ok, false);
+  assert.deepEqual(없음.부족구분, ['만족 사례', '참고 앱', '지적본']);
+  assert.equal(fs.existsSync(path.join(뿌리, '나')), false, '판폴더를 만들지 않는다');
+  const 명령 = 실행(['화면본보기', '--창고', 창고, '--칸', '화면 시안', '--판폴더', path.join(뿌리, '다')]);
+  assert.equal(명령.status, 2);
+  const 빈창고 = 본보기.화면본보기뽑기({ 창고: path.join(바깥, '없는창고'), 칸: '화면 시안', 판폴더: path.join(뿌리, '라') });
+  assert.equal(빈창고.ok, false);
+  assert.equal(본보기.화면본보기뽑기({ 창고, 칸: '감정 자리', 판폴더: path.join(뿌리, '마') }).ok, false);
+  assert.equal(실행(['화면본보기', '--창고', 창고, '--칸', '감정 자리', '--판폴더', path.join(뿌리, '마')]).status, 1);
+  assert.equal(실행(['화면본보기', '--창고', 창고, '--칸', '화면 시안', '--방향', '비스듬', '--판폴더', path.join(뿌리, '마')]).status, 1);
+});
+
+test('화면본보기 · 등급본보기 — 판폴더가 저장소 안의 무시되지 않는 자리면 아무것도 쓰지 않고 거절한다(명령 줄 1)', ffmpeg필요, () => {
+  const 창고 = 새폴더('창고');
+  const 원천폴더 = 새폴더('원천');
+  const 판 = new Map();
+  화면올리기(창고, 원천폴더, 판, { 쪽: '좋음' });
+  const 등급 = 그림올리기(창고, 원천폴더, 판, { 쪽: '나쁨' });
+  본보기.고치기(등급, { 창고, 등급: '다시 굽기' });
+  const 저장소 = 임시저장소('무시됨/\n');
+  const 화면 = 본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 판폴더: path.join(저장소, '공개', '판') });
+  assert.equal(화면.ok, false);
+  assert.match(화면.까닭, /공개 저장소에 올라갈 수 있다/);
+  const 등 = 본보기.등급본보기뽑기({ 창고, 단계: '시작 그림', 판폴더: path.join(저장소, '공개', '등급') });
+  assert.equal(등.ok, false);
+  assert.match(등.까닭, /공개 저장소에 올라갈 수 있다/);
+  assert.deepEqual(fs.readdirSync(저장소).sort(), ['.git', '.gitignore'], '아무것도 쓰지 않는다');
+  assert.equal(실행(['등급본보기', '--창고', 창고, '--단계', '시작 그림', '--판폴더', path.join(저장소, '공개', '등급')]).status, 1);
+  // 무시되는 자리는 쓴다
+  const 됨 = 본보기.등급본보기뽑기({ 창고, 단계: '시작 그림', 판폴더: path.join(저장소, '무시됨', '등급') });
+  assert.equal(됨.ok, true, 됨.까닭);
+  assert.ok(fs.existsSync(path.join(저장소, '무시됨', '등급', '등급_다시굽기_1.png')));
+});
+
+test('등급본보기뽑기 — 등급이 적힌 지적본만, 시험용 · 지금 편 · 좋은 줄 · 다른 단계는 빼고, 서로 다른 칸 · 바뀐것을 먼저 고르며 출처 · 편 · 경로를 돌려주지 않는다', ffmpeg필요, () => {
+  const 창고 = 새폴더('창고');
+  const 원천폴더 = 새폴더('원천-PATHMARK');
+  const 판 = new Map();
+  const 올려 = (덧, 등급) => { const n = 그림올리기(창고, 원천폴더, 판, 덧); if (등급) 본보기.고치기(n, { 창고, 등급 }); return n; };
+  const 감정1 = 올려({ 쪽: '나쁨', 칸: '감정 자리', 바뀐것: '눈빛이 비었다' }, '다시 굽기');
+  const 감정2 = 올려({ 쪽: '나쁨', 칸: '감정 자리', 바뀐것: '눈빛이 비었다' }, '다시 굽기');
+  const 겉 = 올려({ 쪽: '나쁨', 칸: '겉의 결', 바뀐것: '손가락이 녹았다' }, '다시 굽기');
+  const 마감 = 올려({ 쪽: '나쁨', 칸: '글자의 결' }, '그대로 마감');
+  본보기.고치기(마감, { 창고, 바뀐것: '없음' });
+  const 시험 = 올려({ 쪽: '나쁨', 칸: '겉의 결', 시험용: true }, '그대로 마감');
+  const 지금 = 올려({ 쪽: '나쁨', 칸: '겉의 결', 편: 편이름 }, '그대로 마감');
+  const 좋음 = 올려({ 쪽: '좋음', 칸: '감정 자리' }, '그대로 마감');
+  const 다른단계 = 올려({ 쪽: '나쁨', 칸: '감정 자리', 단계: '영상에서 뜬 장' }, '다시 굽기');
+  올려({ 쪽: '나쁨', 칸: '감정 자리' }, null);   // 등급 없음
+  const 판폴더 = path.join(새폴더('판뿌리'), '등급본보기');
+  const r = 본보기.등급본보기뽑기({ 창고, 단계: '시작 그림', 편표식: 본보기.편표식(편이름), 소금: '굽기전_1', 판폴더 });
+  assert.equal(r.ok, true, r.까닭);
+  assert.equal(r.단계, '시작 그림');
+  assert.equal(r.다시굽기.length, 2);
+  assert.deepEqual(r.다시굽기.map((x) => x.칸).sort(), ['감정 자리', '겉의 결'], '서로 다른 칸을 먼저');
+  assert.deepEqual(r.다시굽기.map((x) => x.흠요약).sort(), ['눈빛이 비었다', '손가락이 녹았다'].sort());
+  assert.deepEqual(r.그대로마감, [{ 칸: '글자의 결', 단계: '시작 그림', 그림: path.join(판폴더, '등급_그대로마감_1.png'), 흠요약: '글자의 결 기준 흠' }]);
+  assert.deepEqual(r.부족등급, ['그대로 마감']);
+  assert.deepEqual(fs.readdirSync(판폴더).sort(), ['등급_그대로마감_1.png', '등급_다시굽기_1.png', '등급_다시굽기_2.png']);
+  const 쓴번호 = new Set();
+  for (const x of [...r.다시굽기, ...r.그대로마감]) {
+    assert.deepEqual(Object.keys(x), ['칸', '단계', '그림', '흠요약']);
+    const p = png읽기(x.그림);
+    assert.deepEqual(p.덩이들, ['IHDR', 'IDAT', 'IEND']);
+    쓴번호.add(Number(색이름(p.첫화소, 판).split(':')[1]));
+  }
+  for (const n of [시험, 지금, 좋음, 다른단계]) assert.equal(쓴번호.has(n), false, `${n}번은 쓰지 않는다`);
+  assert.ok(쓴번호.has(겉) && 쓴번호.has(마감) && (쓴번호.has(감정1) || 쓴번호.has(감정2)));
+  // 같은 소금이면 같은 답
+  const 또 = 본보기.등급본보기뽑기({ 창고, 단계: '시작 그림', 편표식: 본보기.편표식(편이름), 소금: '굽기전_1', 판폴더: path.join(path.dirname(판폴더), '또') });
+  assert.deepEqual(또.다시굽기.map((x) => x.흠요약), r.다시굽기.map((x) => x.흠요약));
+  // 명령 줄 — 출처 · 편 이름 · 원천 경로를 싣지 않는다
+  const 명령 = 실행(['등급본보기', '--창고', 창고, '--단계', '시작 그림', '--편', path.join('/편들', 편이름), '--소금', '굽기전_1', '--판폴더', path.join(path.dirname(판폴더), '명령'), '--상한', '1', '--json']);
+  assert.equal(명령.status, 0, 명령.stderr);
+  for (const 낱 of ['ZQX', 'PATHMARK', 편이름, '출처', '편표식']) assert.ok(!명령.stdout.includes(낱), `출력에 「${낱}」이(가) 있다`);
+  const j = JSON.parse(명령.stdout);
+  assert.deepEqual(Object.keys(j), ['ok', '단계', '다시굽기', '그대로마감', '부족등급']);
+  assert.equal(j.다시굽기.length, 1);
+  assert.deepEqual(j.부족등급, []);
+});
+
+test('등급본보기뽑기 — 창고가 없거나 등급 본보기가 없으면 두 등급 모두 비운 ok: false(명령 줄 2), 단계가 틀리면 1', () => {
+  const 뿌리 = 새폴더('판뿌리');
+  const 없음 = 본보기.등급본보기뽑기({ 창고: path.join(바깥, '없는창고'), 단계: '시작 그림', 판폴더: path.join(뿌리, '가') });
+  assert.equal(없음.ok, false);
+  assert.deepEqual({ 다시굽기: 없음.다시굽기, 그대로마감: 없음.그대로마감, 부족등급: 없음.부족등급 }, { 다시굽기: [], 그대로마감: [], 부족등급: ['다시 굽기', '그대로 마감'] });
+  const 창고 = 새폴더('창고');
+  손창고(창고, [{ 칸: '감정 자리', 쪽: '나쁨' }, { 칸: '감정 자리', 쪽: '나쁨', 등급: '다시 굽기', 시험용: true }, { 칸: '말소리', 쪽: '나쁨', 등급: '다시 굽기' }]);
+  const 빈 = 본보기.등급본보기뽑기({ 창고, 단계: '시작 그림', 판폴더: path.join(뿌리, '나') });
+  assert.equal(빈.ok, false);
+  assert.deepEqual(빈.부족등급, ['다시 굽기', '그대로 마감']);
+  assert.equal(fs.existsSync(path.join(뿌리, '나')), false);
+  const 명령 = 실행(['등급본보기', '--창고', 창고, '--단계', '시작 그림', '--판폴더', path.join(뿌리, '다'), '--json']);
+  assert.equal(명령.status, 2);
+  assert.equal(JSON.parse(명령.stdout).ok, false);
+  assert.equal(실행(['등급본보기', '--창고', 창고, '--단계', '완성 화면', '--판폴더', path.join(뿌리, '라')]).status, 1);
+  assert.equal(실행(['등급본보기', '--창고', 창고, '--단계', '시작 그림', '--판폴더', path.join(뿌리, '라'), '--상한', '둘']).status, 1);
+  assert.equal(본보기.등급본보기뽑기({ 창고, 단계: '섞기 전 목소리', 판폴더: path.join(뿌리, '라') }).ok, false);
+});
+
+test('GA1 — 같은 판폴더에 화면본보기 · 등급본보기를 다시 뽑으면 앞 회차의 본보기를 덮거나 지우지 않고 거절하며, 변환이 실패해도 기존 파일은 한 바이트도 바뀌지 않는다', ffmpeg필요, () => {
+  const 창고 = 새폴더('창고');
+  const 원천폴더 = 새폴더('원천');
+  const 판 = new Map();
+  화면올리기(창고, 원천폴더, 판, { 쪽: '좋음' });
+  화면올리기(창고, 원천폴더, 판, { 쪽: '좋음', 참고앱: true });
+  화면올리기(창고, 원천폴더, 판, { 쪽: '나쁨' });
+  const 등급 = 그림올리기(창고, 원천폴더, 판, { 쪽: '나쁨' });
+  본보기.고치기(등급, { 창고, 등급: '다시 굽기' });
+  const 판폴더 = path.join(새폴더('판뿌리'), '판');
+  const 첫 = 본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 소금: '가', 판폴더 });
+  assert.equal(첫.ok, true, 첫.까닭);
+  const 첫장 = path.join(판폴더, '본보기_01.png');
+  const 원래 = fs.readFileSync(첫장);
+  // 다시 뽑기 — 거절, 기존 파일은 그대로
+  const 또 = 본보기.화면본보기뽑기({ 창고, 칸: '화면 시안', 소금: '나', 판폴더 });
+  assert.equal(또.ok, false);
+  assert.match(또.까닭, /덮어쓰지 않는다/);
+  assert.ok(Buffer.compare(fs.readFileSync(첫장), 원래) === 0, '본보기_01.png가 그대로다');
+  assert.deepEqual(fs.readdirSync(판폴더).sort(), ['본보기_01.png', '본보기_02.png', '본보기_03.png']);
+  // 01만 남긴 채(02 · 03을 치운 뒤) ffmpeg 없이 다시 부르면 — 01이 있어 거절, 01은 그대로, 새 파일도 없다
+  fs.rmSync(path.join(판폴더, '본보기_02.png'));
+  fs.rmSync(path.join(판폴더, '본보기_03.png'));
+  // ffmpeg가 든 PATH 칸만 뺀다(git은 남겨 올라가는 자리 검사는 그대로 돈다) — 변환 자체가 실패하는 회차
+  const 경로키 = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
+  const ffmpeg없는 = String(process.env[경로키] || '').split(path.delimiter).filter((d) => d && !['ffmpeg', 'ffmpeg.exe'].some((f) => fs.existsSync(path.join(d, f)))).join(path.delimiter);
+  const 빈PATH = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH')), [경로키]: ffmpeg없는 };
+  const 명령 = 실행(['화면본보기', '--창고', 창고, '--칸', '화면 시안', '--소금', '가', '--판폴더', 판폴더], { env: 빈PATH });
+  assert.notEqual(명령.status, 0);
+  assert.ok(Buffer.compare(fs.readFileSync(첫장), 원래) === 0);
+  assert.deepEqual(fs.readdirSync(판폴더), ['본보기_01.png']);
+  // 변환이 실패하는 회차(ffmpeg 없음) — 남의 파일이 든 새 판폴더에 아무것도 쓰지 않고 남의 파일도 지우지 않는다
+  const 남폴더 = path.join(새폴더('판뿌리'), '남');
+  fs.mkdirSync(남폴더);
+  fs.writeFileSync(path.join(남폴더, '남의.png'), 'x');
+  const 실패 = 실행(['화면본보기', '--창고', 창고, '--칸', '화면 시안', '--판폴더', 남폴더], { env: 빈PATH });
+  assert.notEqual(실패.status, 0);
+  assert.match(실패.stderr + 실패.stdout, /ffmpeg/, '변환(ffmpeg) 단계에서 실패했다');
+  assert.deepEqual(fs.readdirSync(남폴더), ['남의.png']);
+  // 등급본보기도 같다
+  const 등폴더 = path.join(새폴더('판뿌리'), '등급');
+  assert.equal(본보기.등급본보기뽑기({ 창고, 단계: '시작 그림', 판폴더: 등폴더 }).ok, true);
+  const 등첫 = path.join(등폴더, '등급_다시굽기_1.png');
+  const 등원래 = fs.readFileSync(등첫);
+  const 등또 = 본보기.등급본보기뽑기({ 창고, 단계: '시작 그림', 소금: '다른', 판폴더: 등폴더 });
+  assert.equal(등또.ok, false);
+  assert.ok(Buffer.compare(fs.readFileSync(등첫), 등원래) === 0);
+});
+
+test('GA3 — --칸 constructor · toString 같은 원형 이름은 칸으로 받지 않고 색인도 바뀌지 않는다', () => {
+  const 창고 = 새폴더('창고');
+  const 원천 = 단색png(path.join(새폴더('원천'), 'a.png'), 8, 6, 색(1));
+  const 바탕 = { 창고, 컨셉: '공통', 출처: '만족-1', 편: 편이름, 그림: 원천, 쪽: '좋음' };
+  const 됨 = 본보기.더하기({ ...바탕, 칸: '화면', 단계: '완성 화면' });
+  assert.equal(됨.ok, true);
+  const 전 = fs.readFileSync(path.join(창고, '색인.json'), 'utf8');
+  for (const 칸 of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']) {
+    assert.throws(() => 본보기.더하기({ ...바탕, 칸, 단계: '시작 그림' }), /모르는 칸이다/, 칸);
+    const r = 실행(['더하기', '--창고', 창고, '--칸', 칸, '--쪽', '좋음', '--단계', '시작 그림', '--컨셉', '공통', '--출처', '만족-1', '--편', 편이름, '--그림', 원천]);
+    assert.equal(r.status, 1, `${칸}: ${r.stderr}`);
+    assert.equal(본보기.화면본보기뽑기({ 창고, 칸, 판폴더: path.join(바깥, 'x') }).ok, false);
+  }
+  assert.equal(fs.readFileSync(path.join(창고, '색인.json'), 'utf8'), 전, '색인이 바뀌지 않는다');
+});

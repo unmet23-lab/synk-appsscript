@@ -632,6 +632,8 @@ function 귀설정쓰기(폴더, 켬) {
   j.마감관문에서돌림 = 켬;
   // 견줌은 이 시험 밖이다 — 실제 설정에서 칸을 켜도 귀의 판이 고치기 전과 글자까지 같은지는 견줌을 끈 사본으로 본다
   if (j.견줌) for (const k of ['감정자리', '겉의결']) if (j.견줌[k]) j.견줌[k] = { ...j.견줌[k], 상태: '끔', 까닭: '시험 끔' };
+  // 등급 본보기도 이 시험 밖이다 — 이 PC의 실제 창고에 본보기가 있어도 판이 고치기 전과 글자까지 같게 끈다
+  if (j.등급본보기) j.등급본보기 = { ...j.등급본보기, 상태: '끔' };
   const p = path.join(폴더, `관문귀견줌_${켬 ? '참' : '거짓'}.json`);
   fs.writeFileSync(p, JSON.stringify(j, null, 1));
   return p;
@@ -915,8 +917,11 @@ test('견줌 — 견줌이 없는 옛 판목록으로 지은 모든 검수자 �
       if (b.opts.phase === '준비') {
         assert.ok(옵션.schema.properties.k_compare, `${이름}: 준비의 판목록 틀에 「견줌」 칸이 없다`);
         assert.ok(옵션.schema.properties.k_memo_place, `${이름}: 준비의 판목록 틀에 「메모자리」 칸이 없다`);
+        // 등급 본보기(12-06 회고 장부 15행)도 판목록 틀에 칸 하나만 는다 — 판에 없으면 지시문은 글자까지 같다
+        assert.ok(옵션.schema.properties.k_grade_examples, `${이름}: 준비의 판목록 틀에 「등급본보기」 칸이 없다`);
         delete 옵션.schema.properties.k_compare;
         delete 옵션.schema.properties.k_memo_place;
+        delete 옵션.schema.properties.k_grade_examples;
       }
       assert.deepEqual(옵션, JSON.parse(JSON.stringify(옛.opts)), `${이름}: ${b.opts.label} 옵션 · 답 틀`);
     });
@@ -1092,6 +1097,20 @@ if (인자[0] === '열린줄') {
   남김({ 명령: '열린줄', 인자 });
   const 파일 = process.env.SYNK_가짜열린줄;
   process.stdout.write(파일 ? fs.readFileSync(파일, 'utf8') : JSON.stringify({ 관문: 인자[3], 회차: 0, 줄: [], 열린컷: [], 가린장: {} }));
+  process.exit(0);
+}
+if (인자[0] === '등급본보기' && process.env.SYNK_가짜등급) {
+  // 등급 본보기 — SYNK_가짜등급을 준 시험만 답한다(다른 시험에서는 아래 「모르는 명령」으로 끝나 판 도구가 조용히 건넌다)
+  const 값 = (k) => 인자[인자.indexOf('--' + k) + 1];
+  남김({ 명령: '등급본보기', 인자 });
+  if (process.env.SYNK_가짜등급 === '없음') { fs.mkdirSync(값('판폴더'), { recursive: true }); process.stdout.write(JSON.stringify({ ok: false, 까닭: '창고가 없다(C:\\Users\\yuho\\창고)', 다시굽기: [], 그대로마감: [], 부족등급: ['다시 굽기', '그대로 마감'] })); process.exit(2); }
+  const 판 = 값('판폴더');
+  fs.mkdirSync(판, { recursive: true });
+  const 뜸 = (이름) => { const p = path.join(판, 이름); fs.writeFileSync(p, '그림'); return p; };
+  process.stdout.write(JSON.stringify({ ok: true, 단계: 값('단계'),
+    다시굽기: [{ 칸: '감정 자리', 단계: 값('단계'), 그림: 뜸('등급_다시굽기_1.png'), 흠요약: '눈동자가 컷마다 다른 쪽을 본다', 출처: '지적열쇠-비밀', 편: '남의편' },
+      { 칸: '겉의 결', 단계: 값('단계'), 그림: 'C:/창고/7.png', 흠요약: '창고 경로' }],
+    그대로마감: [], 부족등급: ['그대로 마감'] }));
   process.exit(0);
 }
 if (인자[0] !== '뽑기') { process.stderr.write('모르는 명령\n'); process.exit(1); }
@@ -1916,4 +1935,429 @@ test('GA10 · GA7(e-r2) — 판목록 「메모자리」가 판 폴더 그림(�
   견판.메모자리 = { 자리: 'C:/창고/되돌려/1', 됨: true, 까닭: '', 확인한것: 쓸메모(견판).filter(x => x !== '메모/이야기_맹검.md') };
   const 견됨 = await 견줌모의({ 판: 견판, 인자: { 견줌만: true, 출력: 'C:/창고/되돌려/1', 판폴더: 'C:/창고/되돌려/1/판' } });
   assert.equal(견됨.결과.견줌만, true);
+});
+
+/* ── 등급 본보기(12-06 회고 장부 15행) — 판 도구가 창고에서 뜬 다시 굽기 · 그대로 마감 기준 그림을 머리 · 반박 지시에만 붙인다 ── */
+
+const 등급판 = (덧 = {}) => ({ ...가짜판(8), 등급본보기: { 다시굽기: [{ 칸: '감정 자리', 단계: '영상에서 뜬 장', 그림: 'C:/편/검수/마감_1/판/등급본보기/등급_다시굽기_1.png', 흠요약: '눈동자가 컷마다 다른 쪽을 본다' }], 그대로마감: [], 부족등급: ['그대로 마감'], ...덧 } });
+
+test('등급 본보기 — 판목록에 실리면 훑기 검수자 머리(등급 줄 바로 아래)와 반박 지시에 붙고, 견줌 검수자 지시에는 붙지 않으며, 영문 틀로 받아도 같다', async () => {
+  for (const 영문답 of [false, true]) {
+    const { 부름 } = await 돌리기({ 판: { ...등급판(), 견줌: [견줌칸('감정 자리')] }, 영문답, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C1', 'P1', '확인', '가')] : []), 반박답: () => ({ 답: '맞음' }) });
+    const 훑기 = 부름.filter(b => b.opts.phase === '훑기' && !견줌인가(b));
+    const 견줌 = 부름.filter(견줌인가);
+    const 반박 = 부름.filter(b => b.opts.phase === '반박');
+    assert.ok(훑기.length && 견줌.length && 반박.length, `${영문답}: 훑기 · 견줌 · 반박이 모두 섰다`);
+    for (const b of [...훑기, ...반박]) {
+      assert.match(b.prompt, /등급 기준 실제 본보기\(P1과 P2 경계가 애매할 때 Read로 열어 견준다\. 아래 경로는 본보기 창고 사본이며 이 편의 컷이 아니다\):/, b.opts.label);
+      assert.ok(b.prompt.includes('- 다시 굽기 기준(P0 · P1 — 실제로 다시 굽기를 고르신 흠):\n  C:/편/검수/마감_1/판/등급본보기/등급_다시굽기_1.png | 눈동자가 컷마다 다른 쪽을 본다'), b.opts.label);
+      assert.ok(b.prompt.includes('- 그대로 마감 기준(P2 — 그대로 마감하신 흠. 이 수준은 P1로 올려 다시 굽기 회차를 늘리지 않는다):\n  (아직 그림 본보기 없음 — 눈에 띄지 않는 작은 결함은 P2로 둔다)'), b.opts.label);
+    }
+    for (const b of 훑기) assert.ok(/P3 의심\.\n등급 기준 실제 본보기/.test(b.prompt), `${b.opts.label}: 등급 줄 바로 아래`);
+    for (const b of 견줌) assert.ok(!b.prompt.includes('등급 기준 실제 본보기') && !b.prompt.includes('등급본보기'), `${b.opts.label}: 견줌 검수자에 붙었다`);
+  }
+});
+
+test('등급 본보기 — 판목록에 없거나 두 등급이 모두 비면 모든 지시문 · 답 틀이 없는 판과 글자까지 같고, 준비의 판목록 틀에는 영문 칸이 있다', async () => {
+  const 기준 = await 돌리기({ 판: 가짜판(8), 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C1', 'P1', '확인', '가')] : []), 반박답: () => ({ 답: '맞음' }) });
+  const 빈것 = await 돌리기({ 판: { ...가짜판(8), 등급본보기: { 다시굽기: [], 그대로마감: [], 부족등급: ['다시 굽기', '그대로 마감'] } }, 훑기답: l => (l.startsWith('컷 전수 1') ? [지적('C1', 'P1', '확인', '가')] : []), 반박답: () => ({ 답: '맞음' }) });
+  assert.equal(빈것.부름.length, 기준.부름.length);
+  빈것.부름.forEach((b, i) => {
+    if (b.opts.phase === '기록') return;   // 기록 JSON에는 판을 싣지 않지만 혹시 실어도 지시문 비교에서 뺀다
+    assert.equal(b.prompt, 기준.부름[i].prompt, b.opts.label);
+  });
+  assert.deepEqual(빈것.결과, 기준.결과);
+  const 준비 = 기준.부름.find(b => b.opts.phase === '준비');
+  const 틀 = JSON.parse(JSON.stringify(준비.opts.schema));
+  const 등급틀 = 틀.properties.k_grade_examples;
+  assert.ok(등급틀, '준비의 판목록 틀에 「등급본보기」 영문 칸');
+  assert.deepEqual(Object.keys(등급틀.properties), ['k_reencode', 'k_keep_finish', 'k_missing_grades']);
+  assert.deepEqual(Object.keys(등급틀.properties.k_reencode.items.properties), ['k_slot', 'k_stage', 'k_images', 'k_flaw_summary']);
+});
+
+test('등급 본보기 — 영문 칸표에 등급본보기 · 다시굽기 · 그대로마감 · 흠요약 · 부족등급이 있다', () => {
+  for (const [k, v] of [['등급본보기', 'k_grade_examples'], ['다시굽기', 'k_reencode'], ['그대로마감', 'k_keep_finish'], ['흠요약', 'k_flaw_summary'], ['부족등급', 'k_missing_grades']]) {
+    assert.ok(소스.includes(`${k}: '${v}'`), `${k} → ${v}`);
+  }
+  // CRLF로 체크아웃된 사본에서도 찾게 줄끝을 맞추고, 찾았는지 먼저 단언한다(GA4)
+  const m = /function 견줌글[\s\S]*?\n}\n/.exec(소스.replace(/\r\n/g, '\n'));
+  assert.ok(m, '견줌글 함수를 찾았다');
+  assert.ok(!m[0].includes('등급본보기'), '견줌글에는 등급 본보기를 붙이지 않는다');
+});
+
+test('등급 본보기 — 관문귀견줌.json의 「등급본보기」 절은 켬 · 등급별상한 2다', () => {
+  const j = JSON.parse(읽기('docs/마케팅/제작양식/영상양식/관문귀견줌.json'));
+  assert.equal(j.등급본보기.상태, '켬');
+  assert.equal(j.등급본보기.등급별상한, 2);
+  assert.match(j.등급본보기.까닭, /그대로 마감하신 흠\(P2\)/);
+});
+
+test('등급 본보기 — 판 도구: 설정 읽기(파일 · 절 없음은 꺼짐), 창고 도구 부름 인자, 판 폴더 밖 그림 · 출처를 버리고, 없으면 「못함」 없이 빈 폴더까지 걷으며, 메모자리가 뜬 그림을 묻는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 가짜임시 = fs.mkdtempSync(path.join(os.tmpdir(), '등급가짜-'));
+  const 가짜 = 가짜창고(가짜임시);
+  const 몸 = `
+from types import SimpleNamespace
+def 설정(값):
+    p = 임시 / "설정.json"
+    if 값 is None:
+        p.unlink(missing_ok=True)
+    else:
+        p.write_text(json.dumps(값, ensure_ascii=False), encoding="utf-8")
+    os.environ["SYNK_관문귀견줌"] = str(p)
+나감 = {}
+설정(None); 나감["파일없음"] = m.등급본보기설정읽기()
+설정({"견줌": {}}); 나감["절없음"] = m.등급본보기설정읽기()
+설정({"등급본보기": {"상태": "끔"}}); 나감["끔"] = m.등급본보기설정읽기()
+설정({"등급본보기": {"상태": "켬", "등급별상한": 3}}); 나감["켬"] = m.등급본보기설정읽기()
+설정({"등급본보기": {"상태": "켬", "등급별상한": True}}); 나감["틀린상한"] = m.등급본보기설정읽기()
+편 = 임시 / "편"
+검수 = 편 / "검수" / "마감_20261206-1200"
+출력 = 검수 / "판"
+출력.mkdir(parents=True)
+o = SimpleNamespace(관문="마감")
+못함, 화면 = [], []
+설정({"등급본보기": {"상태": "끔"}})
+나감["끈판"] = m.등급본보기싣기(o, {"컨셉": "뮤직"}, 편, 출력, 검수, 못함, 화면)
+설정({"등급본보기": {"상태": "켬", "등급별상한": 2}})
+os.environ["SYNK_가짜등급"] = "있음"
+등급 = m.등급본보기싣기(o, {"컨셉": "뮤직"}, 편, 출력, 검수, 못함, 화면)
+나감["실림"] = 등급
+나감["메모자리"] = m.메모자리(검수, 출력, None, 등급=등급)
+나감["화면"] = list(화면)
+os.environ["SYNK_가짜등급"] = "없음"
+화면.clear()
+import shutil; shutil.rmtree(출력 / "등급본보기")
+나감["없음"] = m.등급본보기싣기(o, {}, 편, 출력, 검수, 못함, 화면)
+나감["없음폴더"] = (출력 / "등급본보기").exists()
+del os.environ["SYNK_가짜등급"]
+나감["모르는명령"] = m.등급본보기싣기(SimpleNamespace(관문="굽기전"), {}, 편, 출력, 검수, 못함, 화면)
+나감["못함"] = 못함
+나감["없음화면"] = list(화면)
+나감["출력"] = str(출력)
+print(json.dumps(나감, ensure_ascii=False))
+`;
+  const { r, 임시 } = 판도구돌리기(몸, 가짜.환경);
+  try {
+    assert.equal(r.status, 0, r.stderr);
+    const 나감 = JSON.parse(r.stdout.trim().split('\n').at(-1));
+    assert.deepEqual(나감.파일없음, [false, 2]);
+    assert.deepEqual(나감.절없음, [false, 2]);
+    assert.deepEqual(나감.끔, [false, 2]);
+    assert.deepEqual(나감.켬, [true, 3]);
+    assert.deepEqual(나감.틀린상한, [true, 2]);
+    assert.equal(나감.끈판, null);
+    const 상위 = path.join(나감.출력, '등급본보기');
+    const 판 = path.dirname(나감.실림.다시굽기[0].그림);
+    assert.equal(path.dirname(판), 상위, '등급 그림은 판/등급본보기/ 아래 회차 폴더에 뜬다(GA1)');
+    assert.match(path.basename(판), /^등급_[0-9a-f]{8}$/);
+    assert.deepEqual(나감.실림, {
+      다시굽기: [{ 칸: '감정 자리', 단계: '영상에서 뜬 장', 그림: path.join(판, '등급_다시굽기_1.png'), 흠요약: '눈동자가 컷마다 다른 쪽을 본다' }],
+      그대로마감: [],
+      부족등급: ['그대로 마감'],
+    }, '판 폴더 밖 그림(창고 경로)과 출처 · 편 칸은 옮기지 않는다');
+    assert.ok(!JSON.stringify(나감.실림).includes('지적열쇠') && !JSON.stringify(나감.실림).includes('남의편'));
+    assert.ok(나감.메모자리.확인한것.includes(`판/등급본보기/${path.basename(판)}/등급_다시굽기_1.png`), '메모자리가 뜬 그림을 묻는다');
+    assert.ok(나감.메모자리.확인한것.includes(`판/등급본보기/${path.basename(판)}/등급_검사견본.png`));
+    assert.equal(나감.메모자리.됨, true);
+    assert.deepEqual(나감.화면, ['  등급 본보기 영상에서 뜬 장: 다시 굽기 1 · 그대로 마감 0 — 없는 등급 그대로 마감']);
+    assert.equal(나감.없음, null);
+    assert.equal(나감.없음폴더, false, '창고가 없으면 이 실행이 만든 빈 폴더를 걷는다');
+    assert.equal(나감.모르는명령, null);
+    assert.deepEqual(나감.못함, [], '창고가 없거나 부름이 실패해도 「못함」에 넣지 않는다');
+    assert.deepEqual(나감.없음화면, [], '빠질 때는 표준 출력 화면에 쓰지 않는다');
+    assert.match(r.stderr, /등급 본보기: 싣지 않았다/);
+    assert.ok(!/yuho/.test(r.stderr), '창고 도구의 까닭 속 경로를 가린다');
+    const 부름 = 가짜.기록().filter(x => x.명령 === '등급본보기');
+    assert.equal(부름.length, 2, '끈 설정 · 모르는 명령 부름은 기록에 없다');
+    const 인자 = 부름[0].인자;
+    const 값 = k => 인자[인자.indexOf(`--${k}`) + 1];
+    assert.equal(값('단계'), '영상에서 뜬 장');
+    assert.equal(값('컨셉'), '뮤직');
+    assert.equal(값('소금'), '마감_20261206-1200');
+    assert.equal(값('판폴더'), 판);
+    assert.equal(값('상한'), '2');
+    assert.ok(인자.includes('--json'));
+    assert.equal(path.basename(값('편')), '편');
+    assert.equal(부름[1].인자[부름[1].인자.indexOf('--컨셉') + 1], '공통', '컷표에 컨셉이 없으면 공통');
+  } finally {
+    fs.rmSync(임시, { recursive: true, force: true });
+    fs.rmSync(가짜임시, { recursive: true, force: true });
+  }
+});
+
+test('등급 본보기 — 판 도구: 출력이 공개 저장소에 올라가는 자리면 창고 도구를 부르지 않고 「못함」 없이 빠진다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 가짜임시 = fs.mkdtempSync(path.join(os.tmpdir(), '등급가짜-'));
+  const 가짜 = 가짜창고(가짜임시);
+  const { r, 임시 } = 판도구돌리기(`
+from types import SimpleNamespace
+저장소 = 임시 / "저장소"
+assert subprocess.run(["git", "init", "-q", str(저장소)]).returncode == 0
+설정 = 임시 / "설정.json"
+설정.write_text(json.dumps({"등급본보기": {"상태": "켬"}}), encoding="utf-8")
+os.environ["SYNK_관문귀견줌"] = str(설정)
+출력 = 저장소 / "편" / "검수" / "마감_1" / "판"
+출력.mkdir(parents=True)
+못함, 화면 = [], []
+값 = m.등급본보기싣기(SimpleNamespace(관문="마감"), {}, 저장소 / "편", 출력, 출력.parent, 못함, 화면)
+print(json.dumps({"값": 값, "못함": 못함, "화면": 화면, "폴더": (출력 / "등급본보기").exists()}, ensure_ascii=False))
+`, { ...가짜.환경, SYNK_가짜등급: '있음' });
+  try {
+    assert.equal(r.status, 0, r.stderr);
+    const 나감 = JSON.parse(r.stdout.trim().split('\n').at(-1));
+    assert.deepEqual(나감, { 값: null, 못함: [], 화면: [], 폴더: false });
+    assert.match(r.stderr, /등급 본보기: 출력이 공개 저장소에 올라갈 수 있어 싣지 않았다/);
+    assert.deepEqual(가짜.기록().filter(x => x.명령 === '등급본보기'), [], '창고 도구를 부르지 않는다');
+  } finally {
+    fs.rmSync(임시, { recursive: true, force: true });
+    fs.rmSync(가짜임시, { recursive: true, force: true });
+  }
+});
+
+test('GA2 — 등급 본보기 그림도 30장 한도와 그림 수 로그에 든다(컷 27 + 기준 3 + 등급 본보기 4에서 훑기 · 반박 모두 30장 이하)', async () => {
+  const 등급 = (k, n) => Array.from({ length: n }, (_, i) => ({ 칸: '감정 자리', 단계: '영상에서 뜬 장', 그림: `C:/편/검수/마감_1/판/등급본보기/등급_${k}_${i + 1}.png`, 흠요약: `흠 ${k} ${i + 1}` }));
+  const 판 = { ...가짜판(27), 등급본보기: { 다시굽기: 등급('다시굽기', 2), 그대로마감: 등급('그대로마감', 2), 부족등급: [] } };
+  const 근거지적 = (컷, k) => ({ 컷, 등급: 'P1', 무엇: `본 것 ${k}`, 근거: [0, 1, 2, 3].map(j => `C:/편/검수/마감_1/판/근거_${컷}_${k}_${j}.jpg`), 고칠곳: '확인', 고칠법: '다시' });
+  const { 부름, 로그 } = await 돌리기({ 판, 훑기답: l => (l.startsWith('컷 전수 1') ? Array.from({ length: 10 }, (_, k) => 근거지적('C1', k)) : []), 반박답: () => ({ 답: '맞음' }) });
+  const 모든그림 = prompt => new Set(prompt.match(/[A-Za-z]:[\\/][^\s"'`|]+?\.(?:jpe?g|png|webp)/g) || []);
+  const 훑기 = 부름.filter(b => b.opts.phase === '훑기');
+  const 컷전수 = 훑기.filter(b => b.opts.label.startsWith('컷 전수'));
+  assert.ok(컷전수.length >= 2, '컷 27 + 기준 3 + 본보기 4 = 34장이라 컷 전수를 둘 이상으로 나눈다');
+  const 관점로그 = 로그.find(x => x.startsWith('관점 '));
+  for (const b of 훑기) {
+    const 그림 = 모든그림(b.prompt);
+    assert.ok(그림.size <= 30, `${b.opts.label}: 그림 ${그림.size}장`);
+    for (const x of 판.등급본보기.다시굽기) assert.ok(그림.has(x.그림), `${b.opts.label}: 등급 본보기가 붙었다`);
+    if (b.opts.label.startsWith('컷 전수')) assert.ok(관점로그.includes(`${b.opts.label}(그림 ${그림.size})`), `${b.opts.label}: 로그 그림 수가 실제 ${그림.size}장과 같다 — ${관점로그}`);
+  }
+  const 반박 = 부름.filter(b => b.opts.phase === '반박');
+  assert.ok(반박.length >= 2, '근거 40장 + 본보기 4장이라 반박을 둘 이상으로 나눈다');
+  const 반박로그 = 로그.find(x => x.startsWith('반박 1: '));
+  assert.ok(반박로그, '반박 묶음 로그');
+  for (const b of 반박) {
+    const 그림 = 모든그림(b.prompt);
+    assert.ok(그림.size <= 30, `${b.opts.label}: 그림 ${그림.size}장`);
+    for (const x of 판.등급본보기.그대로마감) assert.ok(그림.has(x.그림), `${b.opts.label}: 등급 본보기가 붙었다`);
+    if (b.opts.label.startsWith('반박 1-')) assert.ok(반박로그.includes(`${b.opts.label.slice(3)}(지적 ${지적들(b.prompt).length} · 그림 ${그림.size})`), `${b.opts.label}: ${반박로그}`);
+  }
+});
+
+test('GB2 — 그림은 무시되지만 판목록.json이 git에 올라갈 수 있는 출력이면 창고 도구를 부르지 않고 등급 본보기를 판목록에 싣지 않는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 가짜임시 = fs.mkdtempSync(path.join(os.tmpdir(), '등급가짜-'));
+  const 가짜 = 가짜창고(가짜임시);
+  const { r, 임시 } = 판도구돌리기(`
+from types import SimpleNamespace
+저장소 = 임시 / "저장소"
+assert subprocess.run(["git", "init", "-q", str(저장소)]).returncode == 0
+설정 = 임시 / "설정.json"
+설정.write_text(json.dumps({"등급본보기": {"상태": "켬"}}), encoding="utf-8")
+os.environ["SYNK_관문본보기"] = str(임시 / "창고없음")
+os.environ["SYNK_관문귀견줌"] = str(설정)
+편 = 저장소 / "편"
+출력 = 편 / "검수" / "판_굽기전"
+출력.mkdir(parents=True)
+나감 = {}
+(저장소 / ".gitignore").write_text("*.png\\n", encoding="utf-8")
+못함, 화면 = [], []
+나감["png만"] = m.등급본보기싣기(SimpleNamespace(관문="굽기전"), {}, 편, 출력, None, 못함, 화면)
+(저장소 / ".gitignore").write_text("*.png\\n판목록.json\\n", encoding="utf-8")
+나감["둘다"] = m.등급본보기싣기(SimpleNamespace(관문="굽기전"), {}, 편, 출력, None, 못함, 화면)
+나감["못함"] = 못함
+print(json.dumps(나감, ensure_ascii=False))
+`, { ...가짜.환경, SYNK_가짜등급: '있음' });
+  try {
+    assert.equal(r.status, 0, r.stderr);
+    const 나감 = JSON.parse(r.stdout.trim().split('\n').at(-1));
+    assert.equal(나감.png만, null, '판목록.json이 올라가는 자리면 싣지 않는다');
+    assert.match(r.stderr, /등급 본보기: 출력이 공개 저장소에 올라갈 수 있어 싣지 않았다/);
+    assert.match(r.stderr, /판목록\.json/);
+    assert.deepEqual(나감.못함, []);
+    const 부름 = 가짜.기록().filter(x => x.명령 === '등급본보기');
+    assert.equal(부름.length, 1, '판목록.json까지 무시될 때만 창고 도구를 부른다');
+    assert.ok(나감.둘다 && 나감.둘다.다시굽기.length === 1, '둘 다 무시되면 싣는다');
+  } finally {
+    fs.rmSync(임시, { recursive: true, force: true });
+    fs.rmSync(가짜임시, { recursive: true, force: true });
+  }
+});
+
+/* ── GPT 6.2 2차 검수(retro-compare-grade-20261207-r2) 회귀 — GA1 · GA10 ── */
+test('GA1 · GA10(r2) — 같은 출력으로 판을 다시 지을 때 창고가 빈 답을 주거나 실패해도 앞 회차의 등급_다시굽기_1.png를 지우지 않고, 새 회차는 고유 하위 폴더로 뜬다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 가짜임시 = fs.mkdtempSync(path.join(os.tmpdir(), '등급가짜-'));
+  const 가짜 = 가짜창고(가짜임시);
+  const { r, 임시 } = 판도구돌리기(`
+from types import SimpleNamespace
+설정 = 임시 / "설정.json"
+설정.write_text(json.dumps({"등급본보기": {"상태": "켬", "등급별상한": 2}}), encoding="utf-8")
+os.environ["SYNK_관문귀견줌"] = str(설정)
+편 = 임시 / "편"
+출력 = 편 / "검수" / "판_굽기전"
+앞 = 출력 / "등급본보기" / "등급_다시굽기_1.png"
+앞.parent.mkdir(parents=True)
+앞.write_text("앞 회차 그림", encoding="utf-8")
+옛폴더 = 출력 / "등급본보기" / "등급_0000aaaa"
+옛폴더.mkdir()
+(옛폴더 / "등급_다시굽기_1.png").write_text("앞 회차 하위 그림", encoding="utf-8")
+나감 = {}
+for 답 in ("없음", "끈판"):
+    os.environ["SYNK_가짜등급"] = 답 if 답 == "없음" else ""
+    if 답 == "끈판":
+        del os.environ["SYNK_가짜등급"]
+    못함, 화면 = [], []
+    나감[답] = m.등급본보기싣기(SimpleNamespace(관문="굽기전"), {}, 편, 출력, None, 못함, 화면)
+os.environ["SYNK_가짜등급"] = "있음"
+나감["있음"] = m.등급본보기싣기(SimpleNamespace(관문="굽기전"), {}, 편, 출력, None, [], [])
+나감["앞"] = 앞.read_bytes().decode("utf-8") if 앞.exists() else None
+나감["옛"] = (옛폴더 / "등급_다시굽기_1.png").read_bytes().decode("utf-8") if (옛폴더 / "등급_다시굽기_1.png").exists() else None
+나감["폴더들"] = sorted(x.name for x in (출력 / "등급본보기").iterdir())
+나감["상위"] = str((출력 / "등급본보기").resolve())
+print(json.dumps(나감, ensure_ascii=False))
+`, 가짜.환경);
+  try {
+    assert.equal(r.status, 0, r.stderr);
+    const 나감 = JSON.parse(r.stdout.trim().split('\n').at(-1));
+    assert.equal(나감.없음, null);
+    assert.equal(나감.끈판, null);
+    assert.equal(나감.앞, '앞 회차 그림', '창고가 실패해도 앞 회차의 등급_다시굽기_1.png는 그대로');
+    assert.equal(나감.옛, '앞 회차 하위 그림', '앞 회차 하위 폴더도 그대로');
+    const 새 = 나감.있음.다시굽기[0].그림;
+    assert.equal(path.dirname(path.dirname(새)), 나감.상위);
+    assert.notEqual(path.basename(path.dirname(새)), '등급_0000aaaa');
+    assert.equal(나감.폴더들.length, 3, `빈 회차 폴더는 걷히고 앞 파일 · 앞 폴더 · 새 폴더만 남는다: ${나감.폴더들}`);
+    assert.ok(나감.폴더들.includes('등급_다시굽기_1.png') && 나감.폴더들.includes('등급_0000aaaa'));
+    const 부름 = 가짜.기록().filter(x => x.명령 === '등급본보기');
+    const 판폴더들 = 부름.map(b => b.인자[b.인자.indexOf('--판폴더') + 1]);
+    assert.equal(new Set(판폴더들).size, 판폴더들.length, '회차마다 다른 판폴더를 넘긴다');
+  } finally {
+    fs.rmSync(임시, { recursive: true, force: true });
+    fs.rmSync(가짜임시, { recursive: true, force: true });
+  }
+});
+
+test('GA2(r3) — 전체 판 26장 + 끝 판 1장 + 등급 본보기 4장이면 이야기 관점은 한 검수자가 27장을 다 보고 등급 본보기는 남은 3장만 붙어 그림 30장이다', async () => {
+  const 등급 = (k, n) => Array.from({ length: n }, (_, i) => ({ 칸: '감정 자리', 단계: '영상에서 뜬 장', 그림: `C:/편/검수/마감_1/판/등급본보기/등급_ab12cd34/등급_${k}_${i + 1}.png`, 흠요약: `흠 ${k} ${i + 1}` }));
+  const 바탕 = 가짜판(8);
+  const 전체 = Array.from({ length: 26 }, (_, i) => `C:/편/검수/마감_1/판/전체_${i + 1}.jpg`);
+  const 판 = { ...바탕, 판: { ...바탕.판, 전체 }, 등급본보기: { 다시굽기: 등급('다시굽기', 2), 그대로마감: 등급('그대로마감', 2), 부족등급: [] } };
+  const 모든그림 = prompt => prompt.match(/[A-Za-z]:[\\/][^\s"'`|]+?\.(?:jpe?g|png|webp)/g) || [];
+  const { 부름, 로그 } = await 돌리기({ 판 });
+  const 이야기 = 부름.filter(b => b.opts.phase === '훑기' && b.opts.label.startsWith('이야기'));
+  assert.equal(이야기.length, 1, `이야기 관점은 나누지 않는다: ${이야기.map(b => b.opts.label)}`);
+  const 그림 = new Set(모든그림(이야기[0].prompt));
+  assert.deepEqual(모든그림(이야기[0].prompt).filter(x => /전체_|끝\.jpg/.test(x)), [...전체, 판.판.끝], '판 27장이 시간 순서대로 모두 든다');
+  const 붙은등급 = [...그림].filter(x => /등급본보기/.test(x));
+  assert.equal(붙은등급.length, 3, `등급 본보기는 남은 자리 3장만: ${붙은등급}`);
+  assert.deepEqual(붙은등급.sort(), [판.등급본보기.다시굽기[0].그림, 판.등급본보기.다시굽기[1].그림, 판.등급본보기.그대로마감[0].그림].sort(), '다시굽기 · 그대로마감을 번갈아 고른다');
+  assert.equal(그림.size, 30, `그림수 30: ${그림.size}`);
+  assert.ok(이야기[0].prompt.includes('이야기_맹검.md'));
+  if (로그) assert.ok([].concat(로그).join('\n').includes('그림 30)'), '관점 로그의 그림수도 30이다');
+  // 본보기가 없으면 그 전 동작 그대로 — 한 검수자가 27장을 다 본다
+  const { 부름: 옛부름 } = await 돌리기({ 판: { ...판, 등급본보기: undefined } });
+  const 옛이야기 = 옛부름.filter(b => b.opts.phase === '훑기' && b.opts.label.startsWith('이야기'));
+  assert.equal(옛이야기.length, 1);
+  assert.equal(옛이야기[0].opts.label.includes('1/'), false);
+});
+
+/* ── GPT 6.2 3차 교차 검수(retro-compare-grade-20261207-r3) 회귀 — GA6 ── */
+test('GA6(r3) — 출력 폴더에 일반 파일 「등급본보기」가 있으면 등급 본보기만 건너뛰고 판 도구는 멈추지 않는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 가짜임시 = fs.mkdtempSync(path.join(os.tmpdir(), '등급가짜-'));
+  const 가짜 = 가짜창고(가짜임시);
+  const { r, 임시 } = 판도구돌리기(`
+from types import SimpleNamespace
+설정 = 임시 / "설정.json"
+설정.write_text(json.dumps({"등급본보기": {"상태": "켬", "등급별상한": 2}}), encoding="utf-8")
+os.environ["SYNK_관문귀견줌"] = str(설정)
+편 = 임시 / "편"
+출력 = 편 / "검수" / "판_굽기전"
+출력.mkdir(parents=True)
+(출력 / "등급본보기").write_text("일반 파일", encoding="utf-8")
+못함, 화면 = [], []
+값 = m.등급본보기싣기(SimpleNamespace(관문="굽기전"), {}, 편, 출력, None, 못함, 화면)
+print(json.dumps({"값": 값, "못함": 못함, "화면": 화면, "파일": (출력 / "등급본보기").read_text(encoding="utf-8")}, ensure_ascii=False))
+`, { ...가짜.환경, SYNK_가짜등급: '있음' });
+  try {
+    assert.equal(r.status, 0, r.stderr);
+    const 나감 = JSON.parse(r.stdout.trim().split('\n').at(-1));
+    assert.deepEqual(나감, { 값: null, 못함: [], 화면: [], 파일: '일반 파일' });
+    assert.match(r.stderr, /등급 본보기: 폴더를 만들지 못해 싣지 않았다/);
+    assert.deepEqual(가짜.기록().filter(x => x.명령 === '등급본보기'), [], '창고 도구를 부르지 않는다');
+  } finally {
+    fs.rmSync(임시, { recursive: true, force: true });
+    fs.rmSync(가짜임시, { recursive: true, force: true });
+  }
+});
+
+test('GA6(r3) — 실제 명령: 저장소 밖 출력에 일반 파일 「등급본보기」가 있어도 굽기 전 판목록을 정상으로 낸다', { skip: !그림라이브러리 && 'numpy · Pillow 없음', timeout: 600000 }, () => {
+  const 편 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-ga6-'));
+  const 가짜임시 = fs.mkdtempSync(path.join(os.tmpdir(), '등급가짜-'));
+  try {
+    const 가짜 = 가짜창고(가짜임시);
+    fs.mkdirSync(path.join(편, '정지'));
+    const 지음 = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import sys; from PIL import Image; Image.new("RGB", (90, 160), (200, 40, 40)).save(sys.argv[1])', path.join(편, '정지', 'C1.png')], { encoding: 'utf8' });
+    assert.equal(지음.status, 0, 지음.stderr);
+    fs.writeFileSync(path.join(편, '컷표.json'), JSON.stringify({ 편: { 비율: '9:16' }, 장면: { 방: { 시간대: '낮' } }, 인물: {}, detail: [{ cut: 'C1', t: 0, dur: 2, 장면: '방', 인물: [], 시작그림: '정지/C1.png' }], end: 2 }));
+    const 설정 = path.join(가짜임시, '설정.json');
+    fs.writeFileSync(설정, JSON.stringify({ 등급본보기: { 상태: '켬', 등급별상한: 2 } }));
+    const 출력 = path.join(편, '검수', '판');
+    fs.mkdirSync(출력, { recursive: true });
+    fs.writeFileSync(path.join(출력, '등급본보기'), '일반 파일');
+    const 돎 = spawnSync('python', ['-I', '-X', 'utf8', path.join(뿌리, 'tools', '영상관문판.py'), path.join(편, '컷표.json'), '--관문', '굽기전', '--출력', 출력],
+      { encoding: 'utf8', env: { ...process.env, ...가짜.환경, SYNK_가짜등급: '있음', SYNK_관문귀견줌: 설정, SYNK_검사이력: '끔' }, maxBuffer: 1 << 26, timeout: 600000 });
+    assert.ok(fs.existsSync(path.join(출력, '판목록.json')), `판목록을 못 냈다: ${돎.stderr.slice(-1500)}`);
+    const 판목록 = JSON.parse(fs.readFileSync(path.join(출력, '판목록.json'), 'utf8'));
+    assert.deepEqual(판목록.컷.map(c => c.cut), ['C1']);
+    assert.ok(!판목록.등급본보기, '등급 본보기만 빠진다');
+    assert.ok(!/Traceback/.test(돎.stderr), 돎.stderr.slice(-1500));
+    assert.match(돎.stderr, /등급 본보기: 폴더를 만들지 못해 싣지 않았다/, '등급 폴더 만들기에서 막힌 자리를 실제로 지났다');
+    assert.equal(fs.readFileSync(path.join(출력, '등급본보기'), 'utf8'), '일반 파일');
+  } finally {
+    fs.rmSync(편, { recursive: true, force: true });
+    fs.rmSync(가짜임시, { recursive: true, force: true });
+  }
+});
+
+/* ── GPT 6.2 4차 교차 검수(retro-compare-grade-20261207-r4) 회귀 — GA3 ── */
+test('GA3(r4) — 전체 판 30장 + 끝 판 1장 + 등급 본보기 4장(마감)이면 이야기 검수자 하나가 시간 순서 · 처음 · 끝 판을 지킨 30장만 열고 등급 본보기는 붙지 않으며, 굽기 전 35장도 30장으로 줄인다', async () => {
+  const 등급 = (k, n) => Array.from({ length: n }, (_, i) => ({ 칸: '감정 자리', 단계: '영상에서 뜬 장', 그림: `C:/편/검수/마감_1/판/등급본보기/등급_ab12cd34/등급_${k}_${i + 1}.png`, 흠요약: `흠 ${k} ${i + 1}` }));
+  const 모든그림 = prompt => prompt.match(/[A-Za-z]:[\\/][^\s"'`|]+?\.(?:jpe?g|png|webp)/g) || [];
+  const 차례 = x => (/끝\.jpg$/.test(x) ? Infinity : Number(x.match(/전체_(\d+)\.jpg$/)[1]));
+  const 바탕 = 가짜판(8);
+  const 전체 = Array.from({ length: 30 }, (_, i) => `C:/편/검수/마감_1/판/전체_${String(i + 1).padStart(2, '0')}.jpg`);
+  const 판 = { ...바탕, 판: { ...바탕.판, 전체 }, 등급본보기: { 다시굽기: 등급('다시굽기', 2), 그대로마감: 등급('그대로마감', 2), 부족등급: [] } };
+  const { 부름, 로그, 결과 } = await 돌리기({ 판 });
+  const 이야기 = 부름.filter(b => b.opts.phase === '훑기' && b.opts.label.startsWith('이야기'));
+  assert.equal(이야기.length, 1, '이야기 검수자는 하나');
+  const 그림 = new Set(모든그림(이야기[0].prompt));
+  assert.ok(그림.size <= 30, `한 검수자가 30장 넘게 연다: ${그림.size}`);
+  assert.equal(그림.size, 30);
+  const 판그림 = 모든그림(이야기[0].prompt).filter(x => /전체_|끝\.jpg/.test(x));
+  assert.equal(판그림.length, 30);
+  assert.equal(판그림[0], 전체[0], '첫 판 전체_01');
+  assert.equal(판그림[28], 전체[29], '마지막 전체 판 전체_30');
+  assert.equal(판그림[29], 판.판.끝, '끝 판이 맨 뒤');
+  for (let i = 1; i < 판그림.length; i += 1) assert.ok(차례(판그림[i - 1]) < 차례(판그림[i]), `시간 순서: ${판그림[i - 1]} → ${판그림[i]}`);
+  assert.equal([...그림].filter(x => /등급본보기/.test(x)).length, 0, '등급 본보기는 자리가 없어 붙지 않는다');
+  // 고른 전체 판 수(29)와 끝 판 1장을 따로 적는다 — 「전체 판 30장 가운데 … 30장으로 줄였다」 같은 모순 문구가 없다(GPT 6.2 5차 GA3)
+  assert.match(이야기[0].prompt, /전체 판 30장 가운데/);
+  assert.match(이야기[0].prompt, /29장을 고르고 끝 판 1장을 붙여 총 30장/);
+  // 모순 꼴 — 전체 판 30장에서 「지켜 30장(으로 줄였다)」 · 끝 판 없이 바로 「30장으로 줄였다」
+  assert.doesNotMatch(이야기[0].prompt, /전체 판 30장 가운데[^\n(]*?지켜 30장/);
+  assert.doesNotMatch(이야기[0].prompt, /전체 판 30장 가운데[^\n(]*?판을 지켜 30장으로 줄였다/);
+  assert.ok(결과.빠짐.some(x => /29장을 고름 \+ 끝 판 1장 = 총 30장/.test(x)), 결과.빠짐.join('\n'));
+  assert.ok([].concat(로그).join('\n').includes('전체 판 29장 + 끝 판 1장 = 30장으로 줄였다'), '로그도 고른 전체 판 수와 끝 판을 나눠 적는다');
+  assert.ok(결과.빠짐.some(x => /이야기 관점 · 판 1장을 그림 한도 30 안으로 줄여/.test(x)), 결과.빠짐.join('\n'));
+  assert.ok([].concat(로그).join('\n').includes('그림 30)'), '관점 로그의 그림수도 30이다');
+  // 굽기 전(끝 판 없음) · 전체 판 35장
+  const 전체35 = Array.from({ length: 35 }, (_, i) => `C:/편/검수/마감_1/판/전체_${String(i + 1).padStart(2, '0')}.jpg`);
+  const { 부름: 부름2, 결과: 결과2 } = await 돌리기({ 판: { ...바탕, 판: { ...바탕.판, 전체: 전체35 } }, 덧: { 관문: '굽기전' } });
+  const 이야기2 = 부름2.filter(b => b.opts.phase === '훑기' && b.opts.label.startsWith('이야기'));
+  assert.equal(이야기2.length, 1);
+  const 판그림2 = 모든그림(이야기2[0].prompt).filter(x => /전체_|끝\.jpg/.test(x));
+  assert.equal(new Set(모든그림(이야기2[0].prompt)).size, 30);
+  assert.equal(판그림2.length, 30);
+  assert.ok(!판그림2.some(x => /끝\.jpg$/.test(x)), '굽기 전에는 끝 판이 없다');
+  assert.equal(판그림2[0], 전체35[0]);
+  assert.equal(판그림2[29], 전체35[34]);
+  for (let i = 1; i < 판그림2.length; i += 1) assert.ok(차례(판그림2[i - 1]) < 차례(판그림2[i]));
+  assert.ok(결과2.빠짐.some(x => /이야기 관점 · 판 5장을/.test(x)), 결과2.빠짐.join('\n'));
+  assert.match(이야기2[0].prompt, /전체 판 35장 가운데 시간 순서와 처음 · 끝 판을 지켜 30장으로 줄였다 — 사이 판 5장은 이 묶음에 없다/);
 });

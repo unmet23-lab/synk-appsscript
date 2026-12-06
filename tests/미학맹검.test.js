@@ -145,7 +145,9 @@ test('인자: --영상 · --순간 · --의도 · --눈(Fable · 그록은 시�
   assert.throws(() => 맹검.인자(['a.png', '--눈', 'fable']), /언어 교정 몫/);
   assert.throws(() => 맹검.인자(['a.png', '--눈', '그록']), /무르다/);
   assert.throws(() => 맹검.인자(['--받기', 'x', '--편', 'y']), /--눈 opus와 함께/);
-  assert.throws(() => 맹검.인자(['--눈', 'opus', '--받기', 'x']), /--편/);
+  // --받기는 --편 없이도 읽는다(편 없는 화면 · 발표물 재료 — GB3). 편이 있는 재료면 opus받기가 --편을 요구하고, --막힘은 늘 --편과 함께
+  assert.equal(맹검.인자(['--눈', 'opus', '--받기', 'x']).받기, 'x');
+  assert.throws(() => 맹검.인자(['--눈', 'opus', '--막힘', 'x']), /--편/);
   assert.equal(맹검.인자(['--적중시험', 'd']).눈, 'gpt', '적중시험은 도구가 부르는 GPT');
   assert.ok(맹검.인자(['a.png', '--의도', 'x'.repeat(300)]).의도.length <= 200);
   assert.throws(() => 맹검.인자(['--영상', 'a.mp4', '--순간', '-1']), /0 이상/);
@@ -608,6 +610,7 @@ test('P1-4 ⓔ 대체 눈끼리 판정을 이어받지 않는다 — Opus 판정
   const 폴더 = path.join(손.작업뿌리, 'o');
   const 묶음 = JSON.parse(fs.readFileSync(path.join(폴더, '묶음.json'), 'utf8'));
   for (const w of 묶음.묶음) fs.writeFileSync(path.join(폴더, w.답), JSON.stringify({ 재료: w.꼬리, 낱장: w.번호들.map((n) => ({ 번호: n, 판정: '그대로 냄', 점수: 9 })), 쌍: [] }));
+  await assert.rejects(맹검.main(['--눈', 'opus', '--받기', 폴더], 손), /--편/, '편이 있는 재료는 --편 없이 받지 않는다(GB3)');
   assert.equal(await 맹검.main(['--눈', 'opus', '--받기', 폴더, '--편', 판.편], 손), 0);
   assert.deepEqual(판.기록(관문.대체이름).낱장.map((x) => x.눈), ['opus', 'opus']);
   assert.equal(await 맹검.main([...인자, '--이름', 'g', '--눈', 'gpt'], 손), 1);
@@ -1210,3 +1213,796 @@ test('12-06 --시안확인: 기록없음 · 기각남음(예외승인이면 경�
   assert.deepEqual([r4.코드, r4.반복약점.length, r4.경고.map((w) => w.까닭)], [0, 1, ['반복약점']]);
   assert.throws(() => 맹검.인자(['a.png', '--그림', 'b.png']), /--시안확인과 함께/);
 });
+
+/* ── 12-06 본보기 견주어 묻기 · 발표물 맹검 · 견줌 되돌려(회고 장부 15행) ── */
+
+// 가짜 눈 — 화면마다 점수of(h)로 판정 · 점수를 정하고, 지시문의 쌍마다 점수가 높은 쪽을 고른다(h.본보기로 본보기를 알 수 있다 — 실제 눈은 모른다)
+const 견줌아르곤 = (점수of, 부름 = []) => async (작업들) => {
+  부름.push(작업들);
+  for (const w of 작업들) {
+    const 낱장 = w.이.map((h) => ({ 번호: h.번호, 약점: [], 강점: '색', ...점수of(h) }));
+    const 쌍 = [...w.지시.matchAll(/\((\d\d), (\d\d)\)/g)].map((m) => {
+      const a = 낱장.find((x) => x.번호 === m[1]), b = 낱장.find((x) => x.번호 === m[2]);
+      return { 쌍: `${m[1]}-${m[2]}`, 고름: a.점수 >= b.점수 ? m[1] : m[2], 까닭: '더 단정하다' };
+    });
+    fs.writeFileSync(w.답, JSON.stringify({ 낱장, 쌍 }));
+  }
+  return '';
+};
+
+test('12-06 인자: --본보기 종류=그림::설명(만족 · 참고 · 지적 정규화) · --본보기창고(값 있음 · 없음) · --본보기없음 · --본보기컨셉 · --매체 발표물', () => {
+  const o = 맹검.인자(['a.png::앱 화면', '--매체', '화면', '--참고', '없음=시험', '--본보기', '만족=g.png', '--본보기', '참고=r.png::앱 화면', '--본보기', '지적=b.png', '--본보기컨셉', '컨셉가']);
+  assert.deepEqual(o.본보기.map((b) => [b.구분, b.파일, b.설명]), [['만족 사례', 'g.png', ''], ['참고 앱', 'r.png', '앱 화면'], ['지적본', 'b.png', '']]);
+  assert.equal(o.본보기컨셉, '컨셉가');
+  assert.equal(맹검.인자(['a.png', '--매체', '화면', '--참고', '없음=시험', '--본보기창고']).본보기창고, true);
+  assert.equal(맹검.인자(['--본보기창고', '--매체', '화면', '--참고', '없음=시험', 'a.png']).본보기창고, true, '다음 인자가 --로 시작하면 기본 창고');
+  assert.equal(맹검.인자(['a.png', '--매체', '화면', '--참고', '없음=시험', '--본보기창고', '/창고']).본보기창고, '/창고');
+  assert.equal(맹검.인자(['a.png', '--본보기없음', '창고가 비었다']).본보기없음, '창고가 비었다');
+  assert.throws(() => 맹검.인자(['a.png', '--본보기', '좋음=g.png']), /만족\|참고\|지적/);
+  assert.throws(() => 맹검.인자(['a.png', '--본보기', '만족=g.png', '--본보기없음', '까닭']), /따로/);
+  assert.throws(() => 맹검.인자(['a.png', '--본보기창고', '--본보기없음', '까닭']), /따로/);
+  assert.throws(() => 맹검.인자(['a.png', '--본보기없음', '']), /까닭/);
+  assert.throws(() => 맹검.인자(['a.png::만족 사례 화면', '--본보기', '지적=b.png']), /드러낸다/);
+  assert.throws(() => 맹검.인자(['a.png', '--본보기', '지적=b.png::고친 판']), /드러낸다/);
+  // 발표물 — 매체로 받고, 이해를 묻되 --참고는 꼭 받지 않는다(주면 남긴다)
+  assert.ok(맹검.매체들.includes('발표물'));
+  const p = 맹검.인자(['쪽01.png::발표 장표', '--매체', '발표물']);
+  assert.equal(맹검.발표물맹검(p), true);
+  assert.equal(맹검.화면맹검(p), false);
+  assert.deepEqual(맹검.인자(['쪽01.png', '--매체', '발표물', '--참고', '참고 시안 2장 → 카드 셋']).참고, ['참고 시안 2장 → 카드 셋']);
+  assert.equal(맹검.발표물맹검(맹검.인자(['a.png'])), false);
+  assert.deepEqual(맹검.매체가르기('발표물 · 첫 장'), { 매체: '발표물', 자리: '첫 장' });
+});
+
+test('12-06 본보기묶음나누기: 대상 1~2장 + 본보기 2장은 한 대화 3~4장, 넘치면 본보기를 복제하지 않고 대표 둘씩 — 한 대화 4장 한도, 묶음 안은 모두 쌍', () => {
+  const 하나 = 맹검.본보기묶음나누기(['01', '02', '03'], [], ['02', '03']);
+  assert.deepEqual(하나.묶음.map((b) => b.slice().sort()), [['01', '02', '03']]);
+  assert.deepEqual(하나.견줌쌍, [['01', '02'], ['01', '03'], ['02', '03']]);
+  const 둘 = 맹검.본보기묶음나누기(['01', '02', '03', '04'], [], ['01', '04']);
+  assert.equal(둘.묶음.length, 1);
+  assert.equal(둘.견줌쌍.length, 6);
+  const 많음 = 맹검.본보기묶음나누기(['01', '02', '03', '04', '05', '06', '07', '08'], [['01', '02']], ['06', '07', '08']);
+  assert.ok(많음.묶음.every((b) => b.length <= 맹검.한대화));
+  assert.deepEqual(많음.묶음.flat().sort(), ['01', '02', '03', '04', '05', '06', '07', '08'], '본보기도 대상도 한 번씩만');
+  assert.ok(많음.묶음.some((b) => b.includes('01') && b.includes('02')), '이미 쌍인 둘은 같은 대화');
+  for (const [a, b] of 많음.견줌쌍) assert.ok(많음.묶음.some((x) => x.includes(a) && x.includes(b)), '쌍은 같은 대화 안에서만');
+  assert.ok(많음.묶음.filter((b) => b.some((n) => ['06', '07', '08'].includes(n))).every((b) => b.some((n) => !['06', '07', '08'].includes(n))), '본보기만 든 대화가 없다');
+  // 본보기가 없으면 예전 나누기 그대로
+  assert.deepEqual(맹검.본보기묶음나누기(['01', '02'], [['01', '02']], []), { 묶음: 맹검.묶음나누기(['01', '02'], [['01', '02']]), 견줌쌍: [], 빠진쌍: [] });
+});
+
+test('12-06 --본보기는 중립 번호(화면NN) · 같은 중립 설명으로 대상과 한 대화에 섞이고 쌍으로 견주며, 지시문은 본보기를 알리지 않는다 — 결과는 「본보기목록」 · 「본보기견줌」에만', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, 'b1');
+  const 대상 = 판.그림('오늘.png', '대상판');
+  const 만족 = 판.그림('만족_사례_홈.png', '만족판'), 지적 = 판.그림('지적본_홈.png', '지적판');
+  const 부름 = [];
+  const 점수 = (h) => (h.본보기 === '지적본' ? { 판정: '기각', 점수: 3 } : h.본보기 === '만족 사례' ? { 판정: '그대로 냄', 점수: 9 } : { 판정: '그대로 냄', 점수: 8 });
+  const 손 = { ...판.손, 아르곤부르기: 견줌아르곤(점수, 부름) };
+  assert.equal(await 맹검.main([`${대상}::학습 앱의 오늘 화면`, ...화면인자, '--편', 판.편, '--이름', 'b1a', '--본보기', `만족=${만족}`, '--본보기', `지적=${지적}`], 손), 0, '본보기의 기각은 끝 코드에 넣지 않는다');
+  const 폴더 = path.join(판.손.작업뿌리, 'b1a');
+  assert.deepEqual(fs.readdirSync(폴더).filter((f) => /^화면\d\d\./.test(f)).sort(), ['화면01.png', '화면02.png', '화면03.png']);
+  assert.equal(부름[0].length, 1, '대상 하나 + 본보기 둘은 한 대화');
+  const 지시 = fs.readFileSync(path.join(폴더, fs.readdirSync(폴더).find((f) => f.startsWith('지시_'))), 'utf8');
+  assert.match(지시, /- 01: 학습 앱의 오늘 화면\n- 02: 학습 앱의 오늘 화면\n- 03: 학습 앱의 오늘 화면/, '모두 같은 중립 설명');
+  assert.match(지시, /쌍: \(01, 02\) · \(01, 03\) · \(02, 03\)/, '묶음 안은 모두 쌍(쌍의 모양으로 대상이 드러나지 않게)');
+  assert.doesNotMatch(지시, /본보기|만족|지적본|참고 앱|오늘\.png|홈\.png/);
+  assert.match(지시, /- 이해:/);
+  const 작업 = JSON.parse(fs.readFileSync(path.join(폴더, fs.readdirSync(폴더).find((f) => f.startsWith('작업_'))), 'utf8'));
+  assert.ok(작업.files.every((f) => /화면\d\d\.png$|유호님_기준\.md$/.test(f)), '보내는 파일 이름은 중립');
+  const 결과 = JSON.parse(fs.readFileSync(path.join(폴더, '결과.json'), 'utf8'));
+  assert.deepEqual(결과.낱장.map((x) => [x.판정, x.점수]), [['그대로 냄', 8]], '낱장은 대상만');
+  assert.deepEqual(결과.화면.map((h) => h.컷), ['오늘'], '결과 화면에도 본보기를 싣지 않는다(시안 확인이 본보기 그림을 새 판으로 받지 않게)');
+  assert.deepEqual(결과.본보기목록.map((x) => [x.구분, x.판정, x.점수]).sort(), [['만족 사례', '그대로 냄', 9], ['지적본', '기각', 3]]);
+  assert.deepEqual([결과.본보기견줌.대상수, 결과.본보기견줌.본보기수, 결과.본보기견줌.좋음대비우세, 결과.본보기견줌.좋음대비열세, 결과.본보기견줌.지적대비우세, 결과.본보기견줌.지적대비열세, 결과.본보기견줌.역전경고], [1, 2, 0, 1, 1, 0, false]);
+  assert.match(결과.본보기견줌.요약줄, /본보기 2장과 견줌/);
+  const P = 판.기록();
+  assert.deepEqual(P.화면.map((h) => h.컷), ['오늘']);
+  assert.equal(P.본보기목록.length, 2);
+  assert.ok(P.본보기견줌);
+  assert.match(fs.readFileSync(path.join(폴더, '결과.md'), 'utf8'), /본보기\(견줌용[\s\S]*본보기 2장과 견줌/);
+  assert.deepEqual(판.판정(), [], '⑱은 본보기의 기각으로 막지 않는다');
+});
+
+test('12-06 역전경고: 지적본이 만족 사례 · 참고 앱보다 높으면 경고하고, 대상이 지적본에 지거나 이하이면 결과.md · 콘솔에 뚜렷하게 경고한다', async (t) => {
+  const 찍힘 = [];
+  t.mock.method(console, 'log', (...a) => 찍힘.push(a.join(' ')));
+  const 판 = 시험판(t, 'b2');
+  const 대상 = 판.그림('오늘.png', '대상판');
+  const 참고 = 판.그림('r.png', '참고판'), 지적 = 판.그림('b.png', '지적판');
+  const 점수 = (h) => (h.본보기 === '지적본' ? { 판정: '그대로 냄', 점수: 9 } : h.본보기 ? { 판정: '기각', 점수: 4 } : { 판정: '고쳐서 냄', 점수: 6 });
+  const 손 = { ...판.손, 아르곤부르기: 견줌아르곤(점수) };
+  await 맹검.main([`${대상}::학습 앱의 오늘 화면`, ...화면인자, '--편', 판.편, '--이름', 'b2a', '--본보기', `참고=${참고}`, '--본보기', `지적=${지적}`], 손);
+  const 결과 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'b2a', '결과.json'), 'utf8'));
+  assert.equal(결과.본보기견줌.역전경고, true);
+  assert.ok(결과.본보기견줌.역전.some((x) => /지적본.*9점 > 참고 앱/.test(x)));
+  assert.ok(결과.본보기견줌.역전.some((x) => /그대로 냄 · 참고 앱.*기각/.test(x)));
+  assert.equal(결과.본보기견줌.지적대비열세, 1);
+  assert.deepEqual(결과.본보기견줌.지적본이하, [결과.낱장[0].번호]);
+  const md = fs.readFileSync(path.join(판.손.작업뿌리, 'b2a', '결과.md'), 'utf8');
+  assert.match(md, /⚠ 역전 경고/);
+  assert.match(md, /지적본보다 낫지 않다/);
+  assert.ok(찍힘.some((x) => /⚠ 역전 경고/.test(x)));
+  assert.ok(찍힘.some((x) => /지적본과의 견줌에서 졌거나 점수가 지적본 이하/.test(x)));
+  // 본보기견줌셈만 — 쌍에서 지적본을 골라도 역전이다
+  const r = 맹검.본보기견줌셈([{ 번호: '02', 구분: '만족 사례', 점수: 8 }, { 번호: '03', 구분: '지적본', 점수: 5 }], [{ 번호: '01', 점수: 7 }], [{ 쌍: '02-03', 고름: '03' }, { 쌍: '01-03', 고름: '01' }]);
+  assert.deepEqual([r.역전경고, r.지적대비우세, r.지적본이하], [true, 1, []]);
+});
+
+test('12-06 본보기 창고: --매체 발표물이면 「발표물 첫 시안」 칸을 뽑아 섞고, 시험 실행에서는 창고를 직접 줄 때만 부르며, 직접 준 창고에서 못 뽑으면 멈춘다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, 'b3');
+  const 쪽 = [판.그림('쪽01.png', '쪽1'), 판.그림('쪽02.png', '쪽2')];
+  const 받은 = [];
+  const 뽑기 = (옵션) => {
+    받은.push(옵션);
+    fs.mkdirSync(옵션.판폴더, { recursive: true });
+    const 항목 = [['만족 사례', '창고만족'], ['참고 앱', '창고참고'], ['지적본', '창고지적']].map(([구분, 내용], i) => {
+      const 파일 = path.join(옵션.판폴더, `본보기_0${i + 1}.png`); fs.writeFileSync(파일, 내용);
+      return { 구분, 파일, 방향: null, 바뀐것: null, 번호: i + 1 };
+    });
+    return { ok: true, 칸: 옵션.칸, 단계: '장표 첫 시안', 항목, 부족구분: [] };
+  };
+  const 점수 = (h) => (h.본보기 === '지적본' ? { 판정: '기각', 점수: 2 } : h.본보기 ? { 판정: '그대로 냄', 점수: 9 } : { 판정: '그대로 냄', 점수: 8, 이해: '예' });
+  // 시험 실행(NODE_TEST_CONTEXT)에서는 창고를 주지 않으면 자동 조회하지 않는다 — 기존 흐름 그대로
+  assert.equal(await 맹검.main([`${쪽[0]}::발표 장표 한 장`, '--매체', '발표물', '--이름', 'b3a'], { ...판.손, 본보기뽑기: 뽑기, 아르곤부르기: 견줌아르곤(점수) }), 0);
+  assert.equal(받은.length, 0);
+  // 창고를 주면 칸 「발표물 첫 시안」으로 뽑는다(판폴더는 작업 폴더 아래, 편표식 · 소금 · 컨셉을 넘긴다)
+  const 부름 = [];
+  assert.equal(await 맹검.main([...쪽.map((f) => `${f}::발표 장표 한 장`), '--매체', '발표물', '--이름', 'b3b', '--편', 판.편, '--본보기컨셉', '컨셉가'], { ...판.손, 본보기창고: true, 본보기뽑기: 뽑기, 아르곤부르기: 견줌아르곤(점수, 부름) }), 0);
+  assert.equal(받은.length, 1);
+  assert.equal(받은[0].칸, '발표물 첫 시안');
+  assert.equal(받은[0].컨셉, '컨셉가');
+  assert.equal(path.dirname(받은[0].판폴더), path.join(판.손.작업뿌리, 'b3b', '본보기'), '판폴더는 작업 폴더의 본보기/ 아래 회차 폴더(GA2)');
+  assert.match(path.basename(받은[0].판폴더), /^회차_\d+_[0-9a-f]{6}$/);
+  assert.match(받은[0].편표식, /^[0-9a-f]{12}$/);
+  assert.equal(받은[0].소금, 'b3b');
+  assert.ok(부름[0].every((w) => w.번호들.length <= 맹검.한대화));
+  assert.deepEqual(부름[0].flatMap((w) => w.번호들).sort(), ['01', '02', '03', '04', '05'], '본보기는 복제하지 않는다');
+  const 결과 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'b3b', '결과.json'), 'utf8'));
+  assert.deepEqual(결과.본보기목록.map((x) => x.구분).sort(), ['만족 사례', '지적본', '참고 앱']);
+  assert.equal(결과.낱장.length, 2);
+  assert.equal(결과.본보기견줌.역전경고, false);
+  for (const w of 부름[0]) assert.match(w.지시, /- 이해:/, '발표물 맹검도 이해를 묻는다');
+  // --본보기창고 <폴더>를 CLI로 주면 그 폴더를 창고로 넘긴다
+  await 맹검.main([`${쪽[0]}::발표 장표 한 장`, '--매체', '발표물', '--이름', 'b3c', '--본보기창고', '/어느/창고'], { ...판.손, 본보기뽑기: 뽑기, 아르곤부르기: 견줌아르곤(점수) });
+  assert.equal(받은[1].창고, '/어느/창고');
+  // 직접 준 창고에서 하나도 못 뽑으면 멈춘다(--본보기없음을 안내)
+  await assert.rejects(맹검.main([`${쪽[0]}::발표 장표 한 장`, '--매체', '발표물', '--이름', 'b3d', '--본보기창고'], { ...판.손, 본보기뽑기: () => ({ ok: false, 까닭: '창고가 없다', 부족구분: ['만족 사례'] }), 아르곤부르기: 견줌아르곤(점수) }), /못 뽑았다[\s\S]*--본보기없음/);
+  // --본보기없음은 까닭을 결과 · 편 기록에 남긴다
+  await 맹검.main([`${쪽[0]}::발표 장표 한 장`, '--매체', '발표물', '--이름', 'b3e', '--편', 판.편, '--본보기없음', '첫 발표물이라 창고가 비었다'], { ...판.손, 아르곤부르기: 견줌아르곤(점수) });
+  assert.equal(판.기록().본보기없음, '첫 발표물이라 창고가 비었다');
+  assert.match(fs.readFileSync(path.join(판.손.작업뿌리, 'b3e', '결과.md'), 'utf8'), /본보기 없이 맹검: 첫 발표물이라 창고가 비었다/);
+});
+
+test('12-06 --견줌되돌려: 답을 아는 대상을 본보기와 중립 번호로 섞어 쌍으로 묻고 지적본가림 · 만족통과 · 쌍정확도 · 오탐 · 역전을 되돌려결과.json에 낸다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, 'b4');
+  const 문제 = path.join(판.d, '되돌려'); fs.mkdirSync(path.join(문제, '그림'), { recursive: true });
+  const 쓰기 = (n, 내용) => { fs.writeFileSync(path.join(문제, '그림', n), 내용); return `그림/${n}`; };
+  fs.writeFileSync(path.join(문제, '문제.json'), JSON.stringify({
+    칸: '화면 시안',
+    대상: [{ 번호: 1, 파일: 쓰기('a.png', 'GOOD-대상'), 정답: '좋음', 설명: '학습 앱의 오늘 화면' }, { 번호: 2, 파일: 쓰기('b.png', 'BAD-대상'), 정답: '나쁨', 설명: '학습 앱의 오늘 화면' }],
+    본보기: [{ 구분: '만족', 파일: 쓰기('g.png', 'GOOD-본') }, { 구분: '지적', 파일: 쓰기('x.png', 'BAD-본') }, { 구분: '참고', 파일: 쓰기('r.png', 'GOOD-참고') }],
+  }));
+  const 글들 = [];
+  // 가짜 GPT — 그림 내용(GOOD · BAD)으로 판정하고 쌍마다 GOOD 쪽을 고른다
+  const GPT묻기 = async ({ 그림들, 글, 답파일 }) => {
+    글들.push({ 글, 그림들 });
+    const 점 = new Map(그림들.map((f) => [path.basename(f).match(/\d\d/)[0], fs.readFileSync(f, 'utf8').startsWith('GOOD') ? 8 : 3]));
+    const 낱장 = [...점].map(([번호, 점수]) => ({ 번호, 판정: 점수 > 5 ? '그대로 냄' : '기각', 점수, 이해: '예', 약점: [], 강점: '' }));
+    const 쌍 = [...글.matchAll(/\((\d\d), (\d\d)\)/g)].map((m) => ({ 쌍: `${m[1]}-${m[2]}`, 고름: 점.get(m[1]) >= 점.get(m[2]) ? m[1] : m[2], 까닭: 'x' }));
+    const 답 = JSON.stringify({ 낱장, 쌍 });
+    fs.writeFileSync(답파일, 답);
+    return { 결과: '받음', 답, 초: 1 };
+  };
+  const o = 맹검.인자(['--견줌되돌려', 문제, '--눈', 'gpt', '--이름', 'b4a']);
+  assert.equal(await 맹검.main(['--견줌되돌려', 문제, '--눈', 'gpt', '--이름', 'b4a'], { ...판.손, GPT묻기 }), 0);
+  assert.equal(o.견줌되돌려, 문제);
+  assert.equal(글들.length, 2, '대상마다 한 대화');
+  for (const { 글, 그림들 } of 글들) {
+    assert.equal(그림들.length, 4, '대상 하나 + 본보기 셋 = 한 대화 4장');
+    assert.ok(그림들.every((f) => /화면\d\d\.png$/.test(f)));
+    assert.doesNotMatch(글.split('[붙인 글 파일')[0], /본보기|만족|지적본|a\.png|g\.png|GOOD|BAD/);
+    assert.equal([...글.matchAll(/\((\d\d), (\d\d)\)/g)].length, 6, '모든 쌍');
+  }
+  const r = JSON.parse(fs.readFileSync(path.join(문제, '되돌려결과.json'), 'utf8'));
+  assert.deepEqual([r.지적본가림, r.만족통과, r.오탐수, r.역전수, r.답없음], ['1/1', '1/1', 0, 0, 0]);
+  // 정답을 아는 쌍(좋은 쪽과 나쁜 쪽이 갈리는 쌍)의 수 — 회차 1(좋음 대상): 대상 · 만족 · 참고 대 지적 = 3, 회차 2(나쁨 대상): 만족 · 참고 대 대상 · 지적 = 4 → 7(GA5 — 0/0이 지나가지 않게)
+  const 아는쌍 = 7;
+  assert.equal(r.쌍정확도, `${아는쌍}/${아는쌍}`, '정답을 아는 쌍은 모두 맞혔다');
+  assert.ok(!JSON.stringify(r).includes(판.d), '경로를 싣지 않는다');
+  // 거꾸로 보는 눈(BAD를 고른다)이면 가리지 못하고 역전이 잡힌다
+  const 거꾸로 = async (a) => { const x = await GPT묻기(a); const j = JSON.parse(x.답); for (const p of j.쌍) { const [m, n] = p.쌍.split('-'); p.고름 = p.고름 === m ? n : m; } for (const s of j.낱장) { s.점수 = 11 - s.점수; s.판정 = s.점수 > 5 ? '그대로 냄' : '기각'; } fs.writeFileSync(a.답파일, JSON.stringify(j)); return { ...x, 답: JSON.stringify(j) }; };
+  assert.equal(await 맹검.main(['--견줌되돌려', 문제, '--눈', 'gpt', '--이름', 'b4b'], { ...판.손, GPT묻기: 거꾸로 }), 0);
+  const 뒤 = JSON.parse(fs.readFileSync(path.join(문제, '되돌려결과.json'), 'utf8'));
+  assert.deepEqual([뒤.지적본가림, 뒤.만족통과, 뒤.오탐수, 뒤.역전수], ['0/1', '0/1', 1, 2]);
+  assert.equal(뒤.쌍정확도, `0/${아는쌍}`);
+  // 모듈 함수로도, 문제 꼴이 틀리면 멈춘다
+  assert.equal(typeof 맹검.견줌되돌려실행, 'function');
+  fs.writeFileSync(path.join(문제, '문제.json'), JSON.stringify({ 대상: [{ 파일: '그림/a.png', 정답: '모름' }], 본보기: [] }));
+  await assert.rejects(맹검.main(['--견줌되돌려', 문제, '--눈', 'gpt', '--이름', 'b4c'], { ...판.손, GPT묻기 }), /정답은 좋음 · 나쁨/);
+  assert.throws(() => 맹검.인자(['a.png', '--견줌되돌려', 문제]), /--견줌되돌려는/);
+});
+
+/* ── GPT 6.2 교차 검수(retro-compare-grade-20261207) 회귀 ── */
+
+test('GB3 — 발표물 --눈 opus 재료(편 없음)를 --편 없이 --받기로 받아 결과.json · 결과.md를 남기고, 답 표식 · 지문 · 이름이 틀리면 받지 않는다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, 'gb3');
+  const 쪽 = [판.그림('쪽01.png', '표지'), 판.그림('쪽02.png', '본문')];
+  const 인자들 = [...쪽.map((f) => `${f}::발표물 첫 시안의 한 쪽`), '--매체', '발표물', '--이름', 'gb3a', '--눈', 'opus'];
+  assert.equal(await 맹검.main(인자들, 판.손), 4, '재료만 만든다');
+  const 폴더 = path.join(판.손.작업뿌리, 'gb3a');
+  const 묶음 = JSON.parse(fs.readFileSync(path.join(폴더, '묶음.json'), 'utf8'));
+  assert.equal(묶음.편, null);
+  assert.deepEqual(묶음.매체, ['발표물']);
+  const 답쓰기 = (표식) => { for (const w of 묶음.묶음) fs.writeFileSync(path.join(폴더, w.답), JSON.stringify({ 재료: 표식 ?? w.꼬리, 낱장: w.번호들.map((n) => ({ 번호: n, 판정: '그대로 냄', 점수: 8, 이해: '예', 약점: [], 강점: '' })), 쌍: [] })); };
+  // 답 표식이 틀리면 거절
+  답쓰기('엉뚱한표식');
+  await assert.rejects(맹검.main(['--눈', 'opus', '--받기', 폴더], 판.손), /재료」 엉뚱한표식/);
+  // --편을 주면 거절(편 없는 재료), 다른 --이름도 거절
+  답쓰기();
+  await assert.rejects(맹검.main(['--눈', 'opus', '--받기', 폴더, '--편', 판.편], 판.손), /편이 없다/);
+  await assert.rejects(맹검.main(['--눈', 'opus', '--받기', 폴더, '--이름', '다른이름'], 판.손), /다른 이름/);
+  // 재료 지문이 바뀌면 거절
+  const 화면01 = path.join(폴더, '화면01.png'), 원래 = fs.readFileSync(화면01);
+  fs.writeFileSync(화면01, '바꿔치기');
+  await assert.rejects(맹검.main(['--눈', 'opus', '--받기', 폴더], 판.손), /재료 그림이 만든 뒤 바뀌었거나 없다/);
+  fs.writeFileSync(화면01, 원래);
+  assert.equal(fs.existsSync(path.join(폴더, '결과_opus.json')), false, '어긋난 받기는 결과를 쓰지 않았다');
+  // 맞는 답 — --편 없이(이름으로도) 받는다
+  assert.equal(await 맹검.main(['--눈', 'opus', '--받기', 'gb3a', '--이름', 'gb3a'], 판.손), 0);
+  const 결과 = JSON.parse(fs.readFileSync(path.join(폴더, '결과_opus.json'), 'utf8'));
+  assert.deepEqual(결과.낱장.map((x) => x.판정), ['그대로 냄', '그대로 냄']);
+  assert.match(fs.readFileSync(path.join(폴더, '결과_opus.md'), 'utf8'), /그대로 냄/);
+  assert.equal(판.있나(관문.대체이름), false, '편이 없으니 편 기록은 쓰지 않는다');
+  // 편 없는 영상 · SNS 재료(매체가 화면 · 발표물이 아님)는 여전히 --편이 없다고 거절
+  assert.equal(await 맹검.main([`${쪽[0]}::한 장`, '--이름', 'gb3b', '--눈', 'opus'], 판.손), 4);
+  await assert.rejects(맹검.main(['--눈', 'opus', '--받기', path.join(판.손.작업뿌리, 'gb3b')], 판.손), /편이 없다/);
+});
+
+test('GB3 — 발표물첫시안 --눈 opus는 --편 없는 --받기 길을 안내한다', async (t) => {
+  const 찍힘 = [];
+  t.mock.method(console, 'log', (...a) => 찍힘.push(a.join(' ')));
+  const 판 = 시험판(t, 'gb3c');
+  const 쪽 = 판.그림('쪽01.png', '표지');
+  assert.equal(await 맹검.main([`${쪽}::발표물 첫 시안의 한 쪽`, '--매체', '발표물', '--이름', 'gb3c', '--눈', 'opus'], 판.손), 4);
+  const 안내 = 찍힘.find((x) => /--받기/.test(x));
+  assert.ok(안내 && /--받기 \S+ --이름 gb3c/.test(안내) && !/--받기 \S+ --편/.test(안내), 안내);
+});
+
+test('GB6 — 대상 6장 + 본보기 3장은 세 대화(대상 둘 + 본보기 하나)로 모두 본보기와 견주고, 대상 10장 + 본보기 1장은 견주지 못한 대상을 결과 JSON · 결과.md에 적는다', async (t) => {
+  const 고르게 = 맹검.본보기묶음나누기(['01', '02', '03', '04', '05', '06', '07', '08', '09'], [], ['07', '08', '09']);
+  assert.equal(고르게.묶음.length, 3);
+  for (const b of 고르게.묶음) {
+    assert.equal(b.length, 3);
+    assert.equal(b.filter((n) => ['07', '08', '09'].includes(n)).length, 1, '묶음마다 본보기 하나');
+  }
+  assert.deepEqual(고르게.묶음.flat().sort(), ['01', '02', '03', '04', '05', '06', '07', '08', '09'], '본보기 복제 없음');
+  assert.deepEqual(고르게.미비교대상, []);
+  const 모자람 = 맹검.본보기묶음나누기(Array.from({ length: 11 }, (_, i) => String(i + 1).padStart(2, '0')), [], ['11']);
+  assert.ok(모자람.묶음.every((b) => b.length <= 맹검.한대화));
+  assert.equal(모자람.묶음.filter((b) => b.includes('11')).length, 1);
+  assert.equal(모자람.묶음.find((b) => b.includes('11')).length, 4, '본보기 하나에 대상 셋');
+  assert.equal(모자람.미비교대상.length, 7);
+  // main까지 — 결과 JSON의 본보기비교됨 · 미비교대상과 결과.md · 콘솔 경고
+  const 찍힘 = [];
+  t.mock.method(console, 'log', (...a) => 찍힘.push(a.join(' ')));
+  const 판 = 시험판(t, 'gb6');
+  const 대상 = Array.from({ length: 10 }, (_, i) => 판.그림(`화면${i + 1}.png`, `대상${i + 1}`));
+  const 본 = 판.그림('b.png', '본보기');
+  const 점수 = (h) => (h.본보기 ? { 판정: '그대로 냄', 점수: 9 } : { 판정: '그대로 냄', 점수: 7, 이해: '예' });
+  assert.equal(await 맹검.main([...대상.map((f) => `${f}::학습 앱의 오늘 화면`), ...화면인자, '--이름', 'gb6a', '--본보기', `만족=${본}`], { ...판.손, 아르곤부르기: 견줌아르곤(점수) }), 0);
+  const 결과 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'gb6a', '결과.json'), 'utf8'));
+  const 비교됨 = 결과.낱장.filter((x) => x.본보기비교됨 === true).map((x) => x.번호);
+  const 안됨 = 결과.낱장.filter((x) => x.본보기비교됨 === false).map((x) => x.번호);
+  assert.equal(비교됨.length, 3, '본보기 한 장은 대상 셋과만 한 대화에 든다');
+  assert.equal(안됨.length, 7);
+  assert.deepEqual(결과.미비교대상, 안됨);
+  assert.deepEqual(결과.본보기견줌.미비교대상, 안됨);
+  const md = fs.readFileSync(path.join(판.손.작업뿌리, 'gb6a', '결과.md'), 'utf8');
+  assert.ok(md.includes(`⚠ 본보기와 견주지 못한 대상 ${안됨.join(', ')}`), md);
+  assert.ok(찍힘.some((x) => x.includes(`본보기와 견주지 못한 대상 ${안됨.join(', ')}`)));
+  // 고르게 나뉘는 판(대상 6 + 본보기 3)은 미비교대상이 비고 모든 대상이 본보기비교됨
+  const 판2 = 시험판(t, 'gb6b');
+  const 대상2 = Array.from({ length: 6 }, (_, i) => 판2.그림(`화면${i + 1}.png`, `대상${i + 1}`));
+  const 본2 = [판2.그림('g.png', '만족'), 판2.그림('r.png', '참고'), 판2.그림('x.png', '지적')];
+  const 부름 = [];
+  await 맹검.main([...대상2.map((f) => `${f}::학습 앱의 오늘 화면`), ...화면인자, '--이름', 'gb6c', '--본보기', `만족=${본2[0]}`, '--본보기', `참고=${본2[1]}`, '--본보기', `지적=${본2[2]}`], { ...판2.손, 아르곤부르기: 견줌아르곤(점수, 부름) });
+  assert.equal(부름[0].length, 3);
+  assert.ok(부름[0].every((w) => w.번호들.length === 3 && w.이.filter((h) => h.본보기).length === 1));
+  const 결과2 = JSON.parse(fs.readFileSync(path.join(판2.손.작업뿌리, 'gb6c', '결과.json'), 'utf8'));
+  assert.deepEqual(결과2.미비교대상, []);
+  assert.equal(결과2.낱장.length, 6);
+  assert.ok(결과2.낱장.every((x) => x.본보기비교됨 === true));
+});
+
+test('GB7 — 발표물 맹검의 이해 질문은 「핵심 메시지」를 묻고(「무엇을 누르면」 없음) 표지가 이해 「예」면 그대로 냄, 「아니오」일 때만 기각한다. 앱 화면은 그대로 「무엇을 누르면」', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 화면 = [{ 번호: '01', 설명: '발표물 첫 시안의 한 쪽' }];
+  const 발표 = 맹검.지시문(화면, [], { 이해: '발표물' });
+  assert.doesNotMatch(발표, /무엇을 누르면/);
+  assert.match(발표, /이 장이 전하려는 핵심 메시지가 한눈에 들어오는지/);
+  assert.match(맹검.지시문(화면, [], { 이해: '화면' }), /나는 무엇을 누르면 되는지/);
+  assert.match(맹검.지시문(화면, [], { 이해: true }), /나는 무엇을 누르면 되는지/, '예전 참값은 앱 화면 질문');
+  for (const [이해, 판정] of [['예', '그대로 냄'], ['아니오', '기각']]) {
+    const 판 = 시험판(t, `gb7${이해 === '예' ? 'y' : 'n'}`);
+    const 표지 = 판.그림('쪽01.png', '표지');
+    const 지시들 = [];
+    const 아르곤부르기 = async (작업들) => { for (const w of 작업들) { 지시들.push(w.지시); fs.writeFileSync(w.답, JSON.stringify({ 낱장: w.이.map((h) => ({ 번호: h.번호, 판정: '그대로 냄', 점수: 8, 이해, 이해까닭: 이해 === '예' ? '' : '무슨 발표인지 모르겠다', 약점: [], 강점: '' })), 쌍: [] })); } return ''; };
+    await 맹검.main([`${표지}::발표물 첫 시안의 한 쪽`, '--매체', '발표물', '--이름', 'gb7'], { ...판.손, 아르곤부르기 });
+    assert.ok(지시들.length && 지시들.every((x) => !/무엇을 누르면/.test(x) && /핵심 메시지/.test(x)));
+    const 결과 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'gb7', '결과.json'), 'utf8'));
+    assert.equal(결과.낱장[0].판정, 판정, `이해 ${이해}`);
+  }
+  // 앱 화면 맹검은 「무엇을 누르면」을 그대로 묻는다
+  const 판 = 시험판(t, 'gb7app');
+  const 앱 = 판.그림('홈.png', '홈');
+  const 지시들 = [];
+  await 맹검.main([`${앱}::학습 앱의 오늘 화면`, ...화면인자, '--이름', 'gb7app'], { ...판.손, 아르곤부르기: async (작업들) => { for (const w of 작업들) { 지시들.push(w.지시); fs.writeFileSync(w.답, JSON.stringify({ 낱장: w.이.map((h) => ({ 번호: h.번호, 판정: '그대로 냄', 점수: 8, 이해: '예' })), 쌍: [] })); } return ''; } });
+  assert.ok(지시들.every((x) => /나는 무엇을 누르면 되는지/.test(x)));
+});
+
+test('GB8 — --견줌되돌려에서 본보기 낱장 · 쌍이 빠진 불완전한 답은 답없음으로 세고 가림 · 통과 · 쌍에 넣지 않으며, 다시 부르면 재사용하지 않고 새로 묻는다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, 'gb8');
+  const 문제 = path.join(판.d, '되돌려'); fs.mkdirSync(path.join(문제, '그림'), { recursive: true });
+  const 쓰기 = (n, 내용) => { fs.writeFileSync(path.join(문제, '그림', n), 내용); return `그림/${n}`; };
+  fs.writeFileSync(path.join(문제, '문제.json'), JSON.stringify({
+    칸: '화면 시안',
+    대상: [{ 번호: 1, 파일: 쓰기('b.png', 'BAD-대상'), 정답: '나쁨', 설명: '학습 앱의 오늘 화면' }],
+    본보기: [{ 구분: '만족', 파일: 쓰기('g.png', 'GOOD-본') }, { 구분: '지적', 파일: 쓰기('x.png', 'BAD-본') }],
+  }));
+  let 부름 = 0;
+  // 불완전 — 대상 낱장 하나만, 본보기 판정과 쌍은 통째로 없다(대상은 BAD이니 기각)
+  const 불완전 = async ({ 그림들, 답파일 }) => {
+    부름 += 1;
+    const 대상번호 = 그림들.map((f) => path.basename(f).match(/\d\d/)[0]).find((n, i) => fs.readFileSync(그림들[i], 'utf8') === 'BAD-대상');
+    const 답 = JSON.stringify({ 낱장: [{ 번호: 대상번호, 판정: '기각', 점수: 2, 이해: '예', 약점: [], 강점: '' }], 쌍: [] });
+    fs.writeFileSync(답파일, 답);
+    return { 결과: '받음', 답, 초: 1 };
+  };
+  assert.equal(await 맹검.main(['--견줌되돌려', 문제, '--눈', 'gpt', '--이름', 'gb8a'], { ...판.손, GPT묻기: 불완전 }), 2, '답 없음이 있으면 2');
+  const r = JSON.parse(fs.readFileSync(path.join(문제, '되돌려결과.json'), 'utf8'));
+  assert.deepEqual([r.지적본가림, r.만족통과, r.쌍정확도, r.답없음], ['0/0', '0/0', '0/0', 1], '불완전한 답은 가림 · 통과 · 쌍에 세지 않는다');
+  assert.equal(r.회차[0].답, '불완전');
+  // 같은 이름으로 다시 — 불완전한 앞 답을 재사용하지 않고 새로 묻는다
+  const 완전 = async ({ 그림들, 글, 답파일 }) => {
+    부름 += 1;
+    const 점 = new Map(그림들.map((f) => [path.basename(f).match(/\d\d/)[0], fs.readFileSync(f, 'utf8').startsWith('GOOD') ? 8 : 3]));
+    const 낱장 = [...점].map(([번호, 점수]) => ({ 번호, 판정: 점수 > 5 ? '그대로 냄' : '기각', 점수, 이해: '예', 약점: [], 강점: '' }));
+    const 쌍 = [...글.matchAll(/\((\d\d), (\d\d)\)/g)].map((m) => ({ 쌍: `${m[1]}-${m[2]}`, 고름: 점.get(m[1]) >= 점.get(m[2]) ? m[1] : m[2], 까닭: 'x' }));
+    const 답 = JSON.stringify({ 낱장, 쌍 });
+    fs.writeFileSync(답파일, 답);
+    return { 결과: '받음', 답, 초: 1 };
+  };
+  assert.equal(await 맹검.main(['--견줌되돌려', 문제, '--눈', 'gpt', '--이름', 'gb8a'], { ...판.손, GPT묻기: 완전 }), 0);
+  assert.equal(부름, 2, '불완전한 앞 답을 쓰지 않고 다시 물었다');
+  const r2 = JSON.parse(fs.readFileSync(path.join(문제, '되돌려결과.json'), 'utf8'));
+  // 나쁨 대상 + 만족 + 지적: 아는 쌍 = 대상-만족, 지적-만족 = 2
+  assert.deepEqual([r2.지적본가림, r2.만족통과, r2.쌍정확도, r2.답없음], ['1/1', '0/0', '2/2', 0]);
+  // 완전한 앞 답은 재사용한다(부르지 않는다)
+  assert.equal(await 맹검.main(['--견줌되돌려', 문제, '--눈', 'gpt', '--이름', 'gb8a'], { ...판.손, GPT묻기: 불완전 }), 0);
+  assert.equal(부름, 2);
+});
+
+test('GB9 — 본보기와 견줄 때 --의도의 판 · 본보기 단서는 직접 --본보기와 창고(직접 · 자동 조회) 모두에서 시작 전에 거절한다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 의도 = '새 판은 오늘 버튼을 강조했다';
+  assert.throws(() => 맹검.인자(['a.png::학습 앱의 오늘 화면', ...화면인자, '--본보기', '지적=b.png', '--의도', 의도]), /--의도가 어느 쪽인지 드러낸다/);
+  assert.throws(() => 맹검.인자(['a.png::학습 앱의 오늘 화면', ...화면인자, '--본보기창고', '--의도', '만족 사례처럼 정리했다']), /--의도가 어느 쪽인지 드러낸다/);
+  assert.equal(맹검.인자(['a.png', '--의도', 의도]).의도, 의도, '본보기 없이 보면 의도를 그대로 둔다');
+  const 판 = 시험판(t, 'gb9');
+  const 대상 = 판.그림('오늘.png', '대상');
+  let 뽑음 = 0;
+  const 뽑기 = (옵션) => { 뽑음 += 1; fs.mkdirSync(옵션.판폴더, { recursive: true }); const 파일 = path.join(옵션.판폴더, '본보기_01.png'); fs.writeFileSync(파일, '창고'); return { ok: true, 칸: 옵션.칸, 단계: '완성 화면', 항목: [{ 구분: '만족 사례', 파일, 번호: 1 }], 부족구분: [] }; };
+  const 아르곤부르기 = 견줌아르곤(() => ({ 판정: '그대로 냄', 점수: 8, 이해: '예' }));
+  // 자동 조회(창고를 주지 않은 화면 맹검) — 손.창고자동: true로 시험에서도 자동 길을 탄다
+  await assert.rejects(맹검.main([`${대상}::학습 앱의 오늘 화면`, ...화면인자, '--이름', 'gb9a', '--의도', 의도], { ...판.손, 창고자동: true, 본보기뽑기: 뽑기, 아르곤부르기 }), /--의도가 어느 쪽인지 드러낸다/);
+  assert.equal(fs.existsSync(path.join(판.손.작업뿌리, 'gb9a')), false, '시작 전에 멈춰 작업 폴더도 만들지 않는다');
+  // 손으로 준 창고도
+  await assert.rejects(맹검.main([`${대상}::학습 앱의 오늘 화면`, ...화면인자, '--이름', 'gb9b', '--의도', 의도], { ...판.손, 본보기창고: true, 본보기뽑기: 뽑기, 아르곤부르기 }), /--의도가 어느 쪽인지 드러낸다/);
+  assert.equal(뽑음, 0);
+  // 중립 의도면 자동 조회로 견준다
+  assert.equal(await 맹검.main([`${대상}::학습 앱의 오늘 화면`, ...화면인자, '--이름', 'gb9c', '--의도', '오늘 할 일을 먼저 보이게 했다'], { ...판.손, 창고자동: true, 본보기뽑기: 뽑기, 아르곤부르기 }), 0);
+  assert.equal(뽑음, 1);
+});
+
+/* ── GPT 6.2 2차 교차 검수(retro-compare-grade-20261207-r2) 회귀 — GA2 · GA3 · GA4 · GA6 · GA8 · GA9 ── */
+const { spawnSync } = require('node:child_process');
+
+test('GA2(r2) — 이미 본보기/본보기_01.png가 남은 작업 폴더에 같은 --이름으로 다시 돌려도 앞 파일을 덮거나 지우지 않고 새 회차 폴더로 뽑아 견준다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, 'ga2');
+  const 대상 = 판.그림('오늘.png', '대상');
+  const 옛 = path.join(판.손.작업뿌리, 'ga2', '본보기', '본보기_01.png');
+  fs.mkdirSync(path.dirname(옛), { recursive: true });
+  fs.writeFileSync(옛, '앞 회차 본보기');
+  const 받은 = [];
+  // 관문본보기.js처럼 같은 이름이 있으면 덮지 않고 입력 오류로 답한다
+  const 뽑기 = (옵션) => {
+    받은.push(옵션.판폴더);
+    const 파일 = path.join(옵션.판폴더, '본보기_01.png');
+    if (fs.existsSync(파일)) return { ok: false, 까닭: `이미 같은 이름의 본보기 파일이 있어 덮어쓰지 않는다: ${파일}`, 부족구분: [], 입력오류: true };
+    fs.mkdirSync(옵션.판폴더, { recursive: true }); fs.writeFileSync(파일, `창고-${받은.length}`);
+    return { ok: true, 칸: 옵션.칸, 단계: '완성 화면', 항목: [{ 구분: '만족 사례', 파일, 번호: 1 }], 부족구분: [] };
+  };
+  const 아르곤부르기 = 견줌아르곤((h) => (h.본보기 ? { 판정: '그대로 냄', 점수: 9 } : { 판정: '그대로 냄', 점수: 8, 이해: '예' }));
+  for (let i = 0; i < 2; i += 1) {
+    assert.equal(await 맹검.main([`${대상}::학습 앱의 오늘 화면`, ...화면인자, '--이름', 'ga2'], { ...판.손, 창고자동: true, 본보기뽑기: 뽑기, 아르곤부르기 }), 0);
+    const 결과 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'ga2', '결과.json'), 'utf8'));
+    assert.equal(결과.본보기목록.length, 1, `${i + 1}번째 실행도 본보기를 붙여 견준다`);
+    assert.equal(결과.본보기경고, undefined);
+  }
+  assert.equal(new Set(받은).size, 2, '실행마다 다른 회차 폴더');
+  for (const p of 받은) assert.equal(path.dirname(p), path.join(판.손.작업뿌리, 'ga2', '본보기'));
+  assert.equal(fs.readFileSync(옛, 'utf8'), '앞 회차 본보기', '앞 파일은 그대로');
+  assert.equal(fs.readFileSync(path.join(받은[0], '본보기_01.png'), 'utf8'), '창고-1', '앞 회차 폴더도 그대로');
+  // 자동 조회가 오류로 못 뽑으면 조용히 0으로 삼키지 않고 결과 JSON · 결과.md에 비교가 빠진 까닭을 남긴다
+  const 오류뽑기 = () => { throw new Error('창고 색인이 깨졌다'); };
+  assert.equal(await 맹검.main([`${대상}::학습 앱의 오늘 화면`, ...화면인자, '--이름', 'ga2b'], { ...판.손, 창고자동: true, 본보기뽑기: 오류뽑기, 아르곤부르기 }), 0);
+  const 결과 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'ga2b', '결과.json'), 'utf8'));
+  assert.match(결과.본보기경고, /오류로 .*본보기를 붙이지 못해 본보기와 견주지 않았다\(창고 색인이 깨졌다\)/);
+  assert.match(fs.readFileSync(path.join(판.손.작업뿌리, 'ga2b', '결과.md'), 'utf8'), /⚠ 본보기 창고 자동 조회가 오류로/);
+  // 창고에 그 칸의 본보기가 없을 뿐이면 조용히 건넌다(경고 없음)
+  const 빈뽑기 = () => ({ ok: false, 까닭: '본보기가 없다: 화면 시안', 부족구분: ['만족 사례'] });
+  assert.equal(await 맹검.main([`${대상}::학습 앱의 오늘 화면`, ...화면인자, '--이름', 'ga2c'], { ...판.손, 창고자동: true, 본보기뽑기: 빈뽑기, 아르곤부르기 }), 0);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'ga2c', '결과.json'), 'utf8')).본보기경고, undefined);
+});
+
+test('GA3 · GA11(r2) — 대상 1장 + 본보기 1장이 한 대화에 들어도 쌍 답이 비면(쌍: []) 본보기비교됨은 거짓이고 미비교대상 · 결과.md · 콘솔에 적는다', async (t) => {
+  const 찍힘 = [];
+  t.mock.method(console, 'log', (...a) => 찍힘.push(a.join(' ')));
+  const 판 = 시험판(t, 'ga3');
+  const 대상 = 판.그림('오늘.png', '대상');
+  const 본 = 판.그림('만족.png', '만족');
+  const 부름 = [];
+  const 쌍없는아르곤 = async (작업들) => {
+    부름.push(작업들);
+    for (const w of 작업들) fs.writeFileSync(w.답, JSON.stringify({ 낱장: w.이.map((h) => ({ 번호: h.번호, 판정: '그대로 냄', 점수: 8, 이해: '예', 약점: [], 강점: '색' })), 쌍: [] }));
+    return '';
+  };
+  assert.equal(await 맹검.main([`${대상}::학습 앱의 오늘 화면`, ...화면인자, '--본보기', `만족=${본}`, '--이름', 'ga3'], { ...판.손, 아르곤부르기: 쌍없는아르곤 }), 0);
+  assert.equal(부름[0].length, 1, '본보기와 한 대화에 들었다');
+  const 결과 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'ga3', '결과.json'), 'utf8'));
+  const 대상번호 = 결과.화면.find((h) => h.파일 === path.resolve(대상) || path.basename(h.파일) === '오늘.png').번호;
+  const 낱 = 결과.낱장.find((x) => x.번호 === 대상번호);
+  assert.equal(낱.본보기비교됨, false, '쌍 답이 없으면 같은 대화여도 견준 것이 아니다');
+  assert.deepEqual(결과.미비교대상, [대상번호]);
+  assert.deepEqual(결과.본보기견줌.미비교대상, [대상번호]);
+  assert.match(fs.readFileSync(path.join(판.손.작업뿌리, 'ga3', '결과.md'), 'utf8'), new RegExp(`본보기와 견주지 못한 대상 ${대상번호}`));
+  assert.ok(찍힘.some((x) => x.includes(`본보기와 견주지 못한 대상 ${대상번호}`)), '콘솔 경고');
+  // 유효한 쌍 답이 오면 견줬다
+  assert.equal(await 맹검.main([`${대상}::학습 앱의 오늘 화면`, ...화면인자, '--본보기', `만족=${본}`, '--이름', 'ga3b'], { ...판.손, 아르곤부르기: 견줌아르곤(() => ({ 판정: '그대로 냄', 점수: 8, 이해: '예' })) }), 0);
+  const 결과2 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'ga3b', '결과.json'), 'utf8'));
+  assert.equal(결과2.낱장.find((x) => x.번호 === 대상번호 || !결과2.본보기목록.some((b) => b.번호 === x.번호)).본보기비교됨, true);
+  assert.deepEqual(결과2.미비교대상, []);
+});
+
+test('GA4(r2) — 대상 A~E + 본보기 3장 + --쌍 D-E A-B B-C면 이어진 쌍을 한 대화에 두어 세 쌍이 모두 질문에 든다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, 'ga4');
+  const [A, B, C, D, E] = ['A', 'B', 'C', 'D', 'E'].map((k) => 판.그림(`${k}.png`, `대상${k}`));
+  const 본 = [['만족', '만족'], ['참고', '참고'], ['지적', '지적']].map(([k, 내용]) => `${k}=${판.그림(`본${k}.png`, 내용)}`);
+  const 부름 = [];
+  const 인자들 = [...[A, B, C, D, E].map((f) => `${f}::학습 앱의 오늘 화면`), ...화면인자, ...본.flatMap((b) => ['--본보기', b]), '--쌍', `${D},${E}`, '--쌍', `${A},${B}`, '--쌍', `${B},${C}`, '--이름', 'ga4'];
+  assert.equal(await 맹검.main(인자들, { ...판.손, 아르곤부르기: 견줌아르곤(() => ({ 판정: '그대로 냄', 점수: 8, 이해: '예' }), 부름) }), 0);
+  const 화면 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'ga4', '화면.json'), 'utf8'));
+  const 번호 = (f) => 화면.find((h) => h.파일 === path.resolve(f)).번호;
+  const 지시들 = 부름[0].map((w) => w.지시);
+  for (const [x, y] of [[D, E], [A, B], [B, C]]) {
+    const [a, b] = [번호(x), 번호(y)];
+    assert.ok(지시들.some((s) => s.includes(`(${a}, ${b})`) || s.includes(`(${b}, ${a})`)), `쌍 ${path.basename(x)}-${path.basename(y)}(${a}-${b})가 질문에 든다`);
+  }
+  assert.ok(부름[0].every((w) => w.번호들.length <= 맹검.한대화));
+  const 결과 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'ga4', '결과.json'), 'utf8'));
+  assert.equal(결과.빠진쌍, undefined, '빠진 쌍이 없다');
+  // 함수 단위 — 이어진 쌍은 한 덩이, 한 대화보다 큰 덩이는 갈라진 쌍을 빠진쌍에 적는다
+  const 나눔 = 맹검.본보기묶음나누기(['01', '02', '03', '04', '05', '06', '07', '08'], [['04', '05'], ['01', '02'], ['02', '03']], ['06', '07', '08']);
+  assert.ok(나눔.묶음.some((m) => ['01', '02', '03'].every((n) => m.includes(n))));
+  assert.ok(나눔.묶음.some((m) => ['04', '05'].every((n) => m.includes(n))));
+  assert.deepEqual(나눔.빠진쌍, []);
+  const 큰 = 맹검.묶음나누기(['01', '02', '03', '04', '05'], [['01', '02'], ['02', '03'], ['03', '04'], ['04', '05']]);
+  assert.ok(큰.every((m) => m.length <= 맹검.한대화));
+  // 5장 체인에서 갈라진 쌍(04-05)도 쌍 전용 대화로 따로 물어 빠진 쌍이 없다(GA4 r3)
+  const 체인 = 맹검.본보기묶음나누기(['01', '02', '03', '04', '05'], [['01', '02'], ['02', '03'], ['03', '04'], ['04', '05']], []);
+  assert.deepEqual(체인.빠진쌍, []);
+  assert.ok(체인.묶음.some((m) => m.length === 2 && m.includes('04') && m.includes('05')));
+  assert.ok(체인.묶음.every((m) => m.length <= 맹검.한대화));
+});
+
+test('GA6(r2) — --받기는 결과_opus.json · 결과_opus.md가 git에 올라갈 수 있거나 이미 추적 중인 자리면 쓰거나 덮지 않고 실패한다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 오류 = [];
+  t.mock.method(console, 'error', (...a) => 오류.push(a.join(' ')));
+  const 판 = 시험판(t, 'ga6');
+  const 저장소 = path.join(판.d, '저장소');
+  assert.equal(spawnSync('git', ['init', '-q', 저장소], { encoding: 'utf8' }).status, 0);
+  const 손 = { ...판.손, 작업뿌리: path.join(저장소, 'work') };
+  const 쪽 = [판.그림('쪽01.png', '표지')];
+  assert.equal(await 맹검.main([...쪽.map((f) => `${f}::발표물 첫 시안의 한 쪽`), '--매체', '발표물', '--이름', 'ga6', '--눈', 'opus'], 손), 4);
+  const 폴더 = path.join(손.작업뿌리, 'ga6');
+  const 묶음 = JSON.parse(fs.readFileSync(path.join(폴더, '묶음.json'), 'utf8'));
+  for (const w of 묶음.묶음) fs.writeFileSync(path.join(폴더, w.답), JSON.stringify({ 재료: w.꼬리, 낱장: w.번호들.map((n) => ({ 번호: n, 판정: '그대로 냄', 점수: 8, 이해: '예', 약점: [], 강점: '' })), 쌍: [] }));
+  // 1) 무시 규칙이 없다 — 올라갈 수 있는 자리
+  assert.equal(await 맹검.main(['--눈', 'opus', '--받기', 폴더], 손), 2);
+  assert.equal(fs.existsSync(path.join(폴더, '결과_opus.json')), false);
+  assert.equal(fs.existsSync(path.join(폴더, '결과_opus.md')), false);
+  assert.ok(오류.some((x) => /공개 저장소에 올라갈 수 있거나 이미 추적 중/.test(x)));
+  // 2) 폴더는 무시되지만 결과_opus.md가 이미 추적 중 — 덮지 않는다
+  fs.writeFileSync(path.join(저장소, '.gitignore'), 'work/\n');
+  fs.writeFileSync(path.join(폴더, '결과_opus.md'), '추적 중인 옛 결과');
+  assert.equal(spawnSync('git', ['-C', 저장소, 'add', '-f', path.join('work', 'ga6', '결과_opus.md')], { encoding: 'utf8' }).status, 0);
+  assert.equal(await 맹검.main(['--눈', 'opus', '--받기', 폴더], 손), 2);
+  assert.equal(fs.readFileSync(path.join(폴더, '결과_opus.md'), 'utf8'), '추적 중인 옛 결과');
+  assert.equal(fs.existsSync(path.join(폴더, '결과_opus.json')), false);
+  // 3) 검사 도구를 못 부르면 쓰지 않는다(fail-closed)
+  assert.equal(spawnSync('git', ['-C', 저장소, 'rm', '-q', '--cached', path.join('work', 'ga6', '결과_opus.md')], { encoding: 'utf8' }).status, 0);
+  assert.equal(await 맹검.main(['--눈', 'opus', '--받기', 폴더], { ...손, 검사불러오기: () => { throw new Error('모듈 없음'); } }), 2);
+  assert.equal(fs.existsSync(path.join(폴더, '결과_opus.json')), false);
+  // 4) 둘 다 무시되고 추적하지 않으면 받는다
+  assert.equal(await 맹검.main(['--눈', 'opus', '--받기', 폴더], 손), 0);
+  assert.ok(fs.existsSync(path.join(폴더, '결과_opus.json')));
+});
+
+test('GA8(r2) — 설명에 「이전 판」이 있어 자동 조회가 창고를 건너뛰면 --의도를 묻지 않고 낱장 검수로 진행한다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, 'ga8');
+  const 쪽 = 판.그림('쪽01.png', '표지');
+  let 뽑음 = 0;
+  const 뽑기 = () => { 뽑음 += 1; return { ok: false, 까닭: '부르면 안 된다', 부족구분: [] }; };
+  const 부름 = [];
+  const 끝 = await 맹검.main([`${쪽}::이전 판보다 제목을 키운 발표 장표`, '--매체', '발표물', '--이름', 'ga8', '--의도', '새 판은 제목 가독성을 본다'], { ...판.손, 창고자동: true, 본보기뽑기: 뽑기, 아르곤부르기: 견줌아르곤(() => ({ 판정: '그대로 냄', 점수: 8, 이해: '예' }), 부름) });
+  assert.equal(끝, 0, '중단하지 않는다');
+  assert.equal(뽑음, 0, '창고를 부르지 않는다');
+  assert.equal(부름[0].length, 1, '낱장 검수로 보냈다');
+  const 결과 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'ga8', '결과.json'), 'utf8'));
+  assert.equal(결과.낱장.length, 1);
+  assert.equal(결과.본보기목록, undefined);
+});
+
+test('GA9(r2) — 안내 명령의 값은 빈칸 · 특수 문자가 있으면 따옴표로 감싼다', () => {
+  assert.equal(맹검.인용('덱-p12'), '덱-p12');
+  assert.equal(맹검.인용('C:\\Users\\내 문서\\맹검'), '"C:\\Users\\내 문서\\맹검"', '역빗금은 그대로');
+  assert.equal(맹검.인용('a b'), '"a b"');
+  assert.equal(맹검.인용('$x y'), "'$x y'");
+});
+
+/* ── GPT 6.2 3차 교차 검수(retro-compare-grade-20261207-r3) 회귀 — GA1 · GA4 · GA7 · GA8 ── */
+
+test('GA1(r3) · GA5(r4) — 창고 오류 원문에 공백 든 윈도 경로 · UNC 경로 · POSIX 경로가 섞여도 --편 실행의 게시/미학맹검*.json에는 고정 요약 문구만 남고, 원문은 Git 밖 작업 폴더 결과에만 남는다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const 원문 = String.raw`ffmpeg 실패: C:\Users\Alice Doe\AppData\Local\Temp\ref.png: Invalid data (\\nas\share\team folder\ref.png · /Users/Alice Doe/본보기_02.png)`;
+  const 오류뽑기 = () => { throw new Error(원문); };
+  // JSON 글에서 역빗금은 둘로 적히므로 C:\\Users(JSON 꼴)와 C:\Users(날 꼴)를 모두 본다
+  const 금지들 = ['Alice', 'Doe', 'AppData', String.raw`C:\\Users`, String.raw`C:\Users`, '/Users/', 'nas', 'share', 'ref.png', 'Invalid data'];
+  const 고정문구 = /^본보기 창고 자동 조회가 오류로 화면 시안 본보기를 붙이지 못해 본보기와 견주지 않았다\(창고 호출 오류 · 상세 원문은 작업 폴더 결과 참고\)$/;
+  // ① 아르곤 --편
+  const 판 = 시험판(t, 'ga1r3');
+  const 대상 = 판.그림('오늘.png', '대상');
+  const 아르곤부르기 = 견줌아르곤(() => ({ 판정: '그대로 냄', 점수: 8, 이해: '예' }));
+  assert.equal(await 맹검.main([`${대상}::학습 앱의 오늘 화면`, ...화면인자, '--이름', 'ga1r3', '--편', 판.편], { ...판.손, 창고자동: true, 본보기뽑기: 오류뽑기, 아르곤부르기 }), 0);
+  const 글 = fs.readFileSync(path.join(판.편, '게시', 관문.기록이름), 'utf8');
+  assert.match(JSON.parse(글).본보기경고, 고정문구);
+  for (const 금지 of 금지들) assert.ok(!글.includes(금지), `게시 기록에 ${금지}가 남았다`);
+  // Git 밖 작업 폴더의 결과에는 원문 진단이 남는다(디버깅용)
+  const 결과 = fs.readFileSync(path.join(판.손.작업뿌리, 'ga1r3', '결과.json'), 'utf8');
+  assert.ok(JSON.parse(결과).본보기경고.includes('Invalid data'), '작업 폴더 결과에는 원문이 남는다');
+  assert.ok(JSON.parse(결과).본보기경고.includes('Alice Doe'));
+  assert.ok(fs.readFileSync(path.join(판.손.작업뿌리, 'ga1r3', '결과.md'), 'utf8').includes('Invalid data'));
+  // ② --눈 opus --받기 --편(카본은 막혔다)
+  const 판2 = 시험판(t, 'ga5r4');
+  const 대상2 = 판2.그림('오늘.png', '대상');
+  const 손2 = { ...판2.손, 창고자동: true, 본보기뽑기: 오류뽑기, 줄꺼짐: () => ({ 꼴: '줄 꺼짐', 끈때: '2026-12-07 03:00:00', 첫줄: 'a 줄 끔(시험)' }) };
+  const 인자2 = [`${대상2}::학습 앱의 오늘 화면`, ...화면인자, '--편', 판2.편];
+  await 맹검.main([...인자2, '--이름', 'p'], 손2);
+  assert.equal(await 맹검.main([...인자2, '--이름', 'o', '--눈', 'opus'], 손2), 4);
+  const 폴더 = path.join(손2.작업뿌리, 'o');
+  const 묶음 = JSON.parse(fs.readFileSync(path.join(폴더, '묶음.json'), 'utf8'));
+  assert.match(묶음.본보기공개경고, 고정문구);
+  for (const w of 묶음.묶음) fs.writeFileSync(path.join(폴더, w.답), JSON.stringify({ 재료: w.꼬리, 낱장: w.번호들.map((n) => ({ 번호: n, 판정: '그대로 냄', 점수: 9, 이해: '예' })), 쌍: [] }));
+  assert.equal(await 맹검.main(['--눈', 'opus', '--받기', 폴더, '--편', 판2.편], 손2), 0);
+  const 글2 = fs.readFileSync(path.join(판2.편, '게시', 관문.대체이름), 'utf8');
+  assert.match(JSON.parse(글2).본보기경고, 고정문구);
+  for (const 금지 of 금지들) assert.ok(!글2.includes(금지), `대체 게시 기록에 ${금지}가 남았다`);
+  assert.ok(fs.readFileSync(path.join(폴더, '결과_opus.json'), 'utf8').includes('Invalid data'), 'opus 작업 폴더 결과에는 원문이 남는다');
+  // 옛 묶음.json(공개경고 없음 · 손댄 값)이어도 원문을 옮기지 않고 칸만 뽑아 고정 문구를 짓는다
+  for (const 공개 of [null, `본보기 창고 자동 조회가 오류로 발표물 첫 시안 본보기를 붙이지 못해 본보기와 견주지 않았다(${원문})`]) {
+    const 짓기 = 맹검.공개본보기경고(`본보기 창고 자동 조회가 오류로 발표물 첫 시안 본보기를 붙이지 못해 본보기와 견주지 않았다(${원문})`, 공개);
+    assert.match(짓기, /^본보기 창고 자동 조회가 오류로 발표물 첫 시안 본보기를 붙이지 못해 본보기와 견주지 않았다\(오류 구분 모름 · 상세 원문은 작업 폴더 결과 참고\)$/);
+    for (const 금지 of 금지들) assert.ok(!짓기.includes(금지));
+  }
+  assert.equal(맹검.공개본보기경고(null, null), null);
+  // 함수 단위 — 경로가리기
+  assert.equal(맹검.경로가리기(String.raw`열기 실패 C:\Users\bob\a.png 와 /tmp/x/y.png, 상대 a/b.png`), '열기 실패 [경로] 와 [경로], 상대 a/b.png');
+  assert.equal(맹검.경로가리기(String.raw`C:\Users\Alice Doe\AppData\Local\Temp\ref.png 와 상대 a/b.png`), '[경로] 와 상대 a/b.png');
+  assert.equal(맹검.경로가리기(String.raw`\\nas\share\dir name\ref.png 가 없다`), '[경로] 가 없다');
+  assert.equal(맹검.경로가리기(String.raw`\\nas\share\team folder\ref.png`), '[경로]');
+  assert.equal(맹검.경로가리기(String.raw`(\\nas\share\ref.png)`), '([경로])');
+  assert.equal(맹검.경로가리기('C:/x/y.png, 끝'), '[경로], 끝');
+  assert.equal(맹검.경로가리기('/Users/Alice Doe/docs/ref.png 와 /tmp/x/y.png 둘'), '[경로] 와 [경로] 둘');
+  assert.equal(맹검.경로가리기('상대 a/b.png만'), '상대 a/b.png만');
+});
+
+/* ── GPT 6.2 4차 교차 검수(retro-compare-grade-20261207-r4) 회귀 — GA2 ── */
+
+test('GA2(r4) — 01-02 · 02-03 · 03-04 · 04-05를 이어 물었는데 04-05의 유효한 쌍 답이 없으면(빠짐 · 고름 99) 결과 「빠진쌍」과 결과.md에 04-05가 남는다(아르곤 · --눈 opus --받기 모두)', async (t) => {
+  const 찍힘 = [];
+  t.mock.method(console, 'log', (...a) => 찍힘.push(a.join(' ')));
+  const 판 = 시험판(t, 'ga2r4');
+  const 그림들 = ['A', 'B', 'C', 'D', 'E'].map((k) => 판.그림(`${k}.png`, `대상${k}`));
+  const [, , , D, E] = 그림들;
+  const 인자들 = (이름) => [...그림들.map((f) => `${f}::학습 앱의 오늘 화면`), ...화면인자, ...[0, 1, 2, 3].flatMap((i) => ['--쌍', `${그림들[i]},${그림들[i + 1]}`]), '--이름', 이름];
+  const DE쌍인가 = (w, a, b) => { const 파일 = new Set([a, b].map((n) => w.이.find((h) => h.번호 === n)?.파일)); return 파일.has(path.resolve(D)) && 파일.has(path.resolve(E)); };
+  // 낱장은 다섯 장 모두 답하고, D-E 쌍만 빼거나 고름을 엉뚱한 번호로 적는 눈
+  const 눈 = (꼴) => async (작업들) => {
+    for (const w of 작업들) {
+      const 낱장 = w.이.map((h) => ({ 번호: h.번호, 판정: '그대로 냄', 점수: 8, 이해: '예', 약점: [], 강점: '색' }));
+      const 쌍 = [...w.지시.matchAll(/\((\d\d), (\d\d)\)/g)].flatMap((m) => (DE쌍인가(w, m[1], m[2]) ? (꼴 === '빠짐' ? [] : [{ 쌍: `${m[1]}-${m[2]}`, 고름: '99', 까닭: '엉뚱' }]) : [{ 쌍: `${m[1]}-${m[2]}`, 고름: m[1], 까닭: '단정' }]));
+      fs.writeFileSync(w.답, JSON.stringify({ 낱장, 쌍 }));
+    }
+    return '';
+  };
+  for (const 꼴 of ['빠짐', '고름99']) {
+    const 이름 = `ga2r4-${꼴}`;
+    assert.equal(await 맹검.main(인자들(이름), { ...판.손, 아르곤부르기: 눈(꼴) }), 0);
+    const 화면 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 이름, '화면.json'), 'utf8'));
+    const 번호 = (f) => 화면.find((h) => h.파일 === path.resolve(f)).번호;
+    const 기대 = `${번호(D)}-${번호(E)}`;
+    const 결과 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 이름, '결과.json'), 'utf8'));
+    assert.equal(결과.낱장.length, 5, '낱장은 다섯 장 모두 받았다');
+    assert.deepEqual(결과.빠진쌍, [기대], `${꼴}: 요청한 쌍의 유효한 답이 없으면 빠진쌍에 적는다`);
+    assert.match(fs.readFileSync(path.join(판.손.작업뿌리, 이름, '결과.md'), 'utf8'), new RegExp(`답을 못 받은 쌍 ${기대}`));
+    assert.ok(찍힘.some((x) => x.includes(`답을 못 받은 쌍 ${기대}`)), '콘솔 경고');
+  }
+  // 모든 쌍 답이 오면 빠진쌍이 없다
+  assert.equal(await 맹검.main(인자들('ga2r4-온전'), { ...판.손, 아르곤부르기: 견줌아르곤(() => ({ 판정: '그대로 냄', 점수: 8, 이해: '예' })) }), 0);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 'ga2r4-온전', '결과.json'), 'utf8')).빠진쌍, undefined);
+  // --눈 opus --받기 — 묶음.json의 요청쌍과 받은 답을 댄다
+  assert.equal(await 맹검.main([...인자들('ga2r4-o'), '--눈', 'opus'], 판.손), 4);
+  const 폴더 = path.join(판.손.작업뿌리, 'ga2r4-o');
+  const 묶음 = JSON.parse(fs.readFileSync(path.join(폴더, '묶음.json'), 'utf8'));
+  const 화면o = JSON.parse(fs.readFileSync(path.join(폴더, '화면.json'), 'utf8'));
+  const 번호o = (f) => 화면o.find((h) => h.파일 === path.resolve(f)).번호;
+  const 기대o = `${번호o(D)}-${번호o(E)}`;
+  assert.equal(묶음.요청쌍.length, 4);
+  assert.ok(묶음.요청쌍.includes(기대o));
+  for (const w of 묶음.묶음) {
+    const 지시 = fs.readFileSync(path.join(폴더, `지시_${w.꼬리}.md`), 'utf8');
+    const 쌍 = [...지시.matchAll(/\((\d\d), (\d\d)\)/g)].filter((m) => [m[1], m[2]].sort().join('-') !== [번호o(D), 번호o(E)].sort().join('-')).map((m) => ({ 쌍: `${m[1]}-${m[2]}`, 고름: m[1], 까닭: '단정' }));
+    fs.writeFileSync(path.join(폴더, w.답), JSON.stringify({ 재료: w.꼬리, 낱장: w.번호들.map((n) => ({ 번호: n, 판정: '그대로 냄', 점수: 9, 이해: '예' })), 쌍 }));
+  }
+  assert.equal(await 맹검.main(['--눈', 'opus', '--받기', 폴더], 판.손), 0);
+  const 결과o = JSON.parse(fs.readFileSync(path.join(폴더, '결과_opus.json'), 'utf8'));
+  assert.deepEqual(결과o.빠진쌍, [기대o]);
+  assert.match(fs.readFileSync(path.join(폴더, '결과_opus.md'), 'utf8'), new RegExp(`답을 못 받은 쌍 ${기대o}`));
+});
+
+test('GA7 · GA8(r3) — 01-02-03처럼 번호가 셋인 쌍 답은 버려, 유효한 두 번호 쌍이 없으면 대상이 본보기비교됨: 거짓 · 미비교대상에 든다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  assert.equal(맹검.쌍번호풀기('01-02-03'), null);
+  assert.equal(맹검.쌍번호풀기('02-02'), null);
+  assert.deepEqual(맹검.쌍번호풀기('1-02'), ['01', '02']);
+  assert.deepEqual(맹검.답모으기([{ 낱장: [], 쌍: [{ 쌍: '01-02-03', 고름: '01' }, { 쌍: '01-02', 고름: '02' }] }], ['01', '02', '03']).쌍.map((p) => p.쌍), ['01-02']);
+  // 쌍마다 세 번호 글로만 답하는 눈
+  const 세번호아르곤 = async (작업들) => {
+    for (const w of 작업들) {
+      const 낱장 = w.이.map((h) => ({ 번호: h.번호, 판정: '그대로 냄', 점수: 8, 이해: '예', 약점: [], 강점: '색' }));
+      const 쌍 = [...w.지시.matchAll(/\((\d\d), (\d\d)\)/g)].map((m) => ({ 쌍: `${m[1]}-${m[2]}-${w.번호들.find((n) => n !== m[1] && n !== m[2]) || m[1]}`, 고름: m[1], 까닭: '셋' }));
+      fs.writeFileSync(w.답, JSON.stringify({ 낱장, 쌍 }));
+    }
+    return '';
+  };
+  const 판 = 시험판(t, 'ga7r3');
+  for (const [이름, 대상수, 본보기수] of [['ga7a', 1, 1], ['ga7b', 6, 3]]) {
+    const 대상들 = Array.from({ length: 대상수 }, (_, i) => 판.그림(`${이름}_대상${i}.png`, `${이름}-대상-${i}`));
+    const 본 = [['만족', '만족'], ['참고', '참고'], ['지적', '지적']].slice(0, 본보기수).map(([k, 내용]) => `${k}=${판.그림(`${이름}_본${k}.png`, `${이름}-${내용}`)}`);
+    assert.equal(await 맹검.main([...대상들.map((f) => `${f}::학습 앱의 오늘 화면`), ...화면인자, ...본.flatMap((b) => ['--본보기', b]), '--이름', 이름], { ...판.손, 아르곤부르기: 세번호아르곤 }), 0);
+    const 결과 = JSON.parse(fs.readFileSync(path.join(판.손.작업뿌리, 이름, '결과.json'), 'utf8'));
+    const 본번호 = new Set(결과.본보기목록.map((b) => b.번호));
+    const 대상낱장 = 결과.낱장.filter((x) => !본번호.has(x.번호));
+    assert.equal(대상낱장.length, 대상수);
+    assert.ok(대상낱장.every((x) => x.본보기비교됨 === false), `${이름}: 세 번호 쌍만으로 견줬다고 보지 않는다`);
+    assert.deepEqual([...결과.미비교대상].sort(), 대상낱장.map((x) => x.번호).sort());
+    assert.equal(결과.쌍.length, 0, '세 번호 쌍은 모으지 않는다');
+  }
+});
+
+test('GA4(r3) — --적중시험에 01-02 · 02-03 · 04-05 · 03-05를 주면 한 대화에 못 든 쌍도 쌍 전용 대화로 물어 4/4 · 답없음 0이다', async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), '맹검적중쌍-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  t.mock.method(console, 'log', () => {});
+  const 시험 = path.join(d, '눈가림'); fs.mkdirSync(path.join(시험, '그림'), { recursive: true });
+  const 번호들 = ['01', '02', '03', '04', '05'];
+  for (const n of 번호들) fs.writeFileSync(path.join(시험, '그림', `화면${n}.jpg`), `그림${n}`);
+  const 쌍들 = [['01', '02', '02'], ['02', '03', '02'], ['04', '05', '05'], ['03', '05', '03']].map(([A, B, 채택]) => ({ A, B, 채택 }));
+  fs.writeFileSync(path.join(시험, '문제.json'), JSON.stringify({ 낱장: 번호들.map((n) => ({ 번호: n, 무엇: `화면 ${n}` })), 쌍들: 쌍들.map(({ A, B }) => ({ A, B })) }));
+  fs.writeFileSync(path.join(시험, '답안.json'), JSON.stringify({ 답안: 번호들.map((n) => ({ 번호: n, 판정: '기각' })), 쌍들 }));
+  const 적중파일 = path.join(d, '적중.json'); fs.writeFileSync(적중파일, JSON.stringify({ 시험: {}, 눈: {} }));
+  const 물은쌍 = [], 대화 = [];
+  const GPT묻기 = async ({ 그림들, 글, 답파일 }) => {
+    const 번호 = [...글.matchAll(/^- (\d\d): /gm)].map((m) => m[1]);
+    대화.push(그림들.length);
+    const 쌍 = [...글.matchAll(/\((\d\d), (\d\d)\)/g)].map((m) => {
+      물은쌍.push(`${m[1]}-${m[2]}`);
+      const k = 쌍들.find((p) => (p.A === m[1] && p.B === m[2]) || (p.A === m[2] && p.B === m[1]));
+      return { 쌍: `${m[1]}-${m[2]}`, 고름: k.채택, 까닭: '맞힘' };
+    });
+    const 답 = JSON.stringify({ 낱장: 번호.map((n) => ({ 번호: n, 판정: '기각', 점수: 3 })), 쌍 });
+    fs.writeFileSync(답파일, 답);
+    return { 결과: '받음', 답, 초: 1, 코드: 0 };
+  };
+  assert.equal(await 맹검.main(['--적중시험', 시험, '--눈', 'gpt', '--이름', '쌍넷'], { 작업뿌리: path.join(d, 'tmp'), 적중파일, GPT묻기 }), 0);
+  assert.ok(대화.every((n) => n <= 맹검.한대화), `대화마다 4장 안: ${대화}`);
+  assert.deepEqual([...new Set(물은쌍)].sort(), ['01-02', '02-03', '03-05', '04-05']);
+  const 결과 = JSON.parse(fs.readFileSync(path.join(d, 'tmp', '쌍넷', '결과.json'), 'utf8'));
+  assert.equal(결과.점수.쌍맞음, 4);
+  assert.equal(결과.점수.쌍수, 4);
+  assert.equal(결과.점수.답없음, 0);
+  assert.equal(결과.점수.기각잡음, 5);
+});
+
+/* ── GPT 6.2 5차 교차 검수(retro-compare-grade-20261207-r5) 회귀 — GA2 · GA4 ── */
+
+{
+  const 원문 = String.raw`ffmpeg 실패: C:\Users\Alice Doe\AppData\Local\Temp\ref.png: Invalid data (\\nas\share\ref.png · C:\Users\bob\a.png)`;
+  const 오류뽑기 = () => { throw new Error(원문); };
+  const 금지들 = ['Alice', 'Doe', 'bob', 'AppData', String.raw`C:\\Users`, String.raw`C:\Users`, 'nas', 'share', 'ref.png', 'Invalid data'];
+  const 고정문구 = /^본보기 창고 자동 조회가 오류로 화면 시안 본보기를 붙이지 못해 본보기와 견주지 않았다\(창고 호출 오류 · 상세 원문은 작업 폴더 결과 참고\)$/;
+  // 시험 자체의 임시 폴더 경로(윈도에서는 C:\Users\…\AppData\…)는 원문과 상관없으니 지우고 본다
+  const 씻기 = (글, 뿌리) => [뿌리, JSON.stringify(뿌리).slice(1, -1), 뿌리.split(path.sep).join('/')].reduce((g, x) => g.split(x).join(''), 글);
+  const 원문없음 = (글, 뿌리, 뜻) => { const g = 씻기(글, 뿌리); for (const 금지 of 금지들) assert.ok(!g.includes(금지), `${뜻}에 ${금지}가 남았다`); };
+  // 판 d 아래에 Git 저장소를 만들고, 작업뿌리는 무시되는 .tmp/미학맹검, --이름은 무시되지 않는 docs/검수진단으로 풀리게 한다
+  const 저장소판 = (t, 이름, 무시글) => {
+    const 판 = 시험판(t, 이름);
+    const 저장소 = path.join(판.d, '저장소');
+    fs.mkdirSync(저장소, { recursive: true });
+    assert.equal(spawnSync('git', ['init', '-q', 저장소], { encoding: 'utf8' }).status, 0);
+    fs.writeFileSync(path.join(저장소, '.gitignore'), 무시글);
+    const 작업뿌리 = path.join(저장소, '.tmp', '미학맹검');
+    fs.mkdirSync(작업뿌리, { recursive: true });
+    return { 판, 저장소, 손: { ...판.손, 작업뿌리, 창고자동: true, 본보기뽑기: 오류뽑기, 아르곤부르기: 견줌아르곤(() => ({ 판정: '그대로 냄', 점수: 8, 이해: '예' })) }, 폴더: path.join(저장소, 'docs', '검수진단') };
+  };
+  const 돌리기 = async (판, 손) => 맹검.main([`${판.그림('오늘.png', '대상')}::학습 앱의 오늘 화면`, ...화면인자, '--이름', '../../docs/검수진단', '--편', 판.편], 손);
+  const 읽기 = (f) => fs.readFileSync(f, 'utf8');
+
+  test('GA2 · GA4(r5) — --이름이 저장소 안 무시되지 않는 docs/검수진단으로 풀리면 게시 기록 · 묶음.json · 결과.json · 결과.md 네 파일 모두 고정 요약만 쓴다', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    const { 판, 손, 폴더 } = 저장소판(t, 'ga2r5', '.tmp/\n');
+    assert.equal(await 돌리기(판, 손), 0);
+    const 파일들 = { '게시 기록': path.join(판.편, '게시', 관문.기록이름), '묶음.json': path.join(폴더, '묶음.json'), '결과.json': path.join(폴더, '결과.json'), '결과.md': path.join(폴더, '결과.md') };
+    for (const [뜻, f] of Object.entries(파일들)) { assert.ok(fs.existsSync(f), `${뜻}가 있다`); 원문없음(읽기(f), 판.d, 뜻); }
+    assert.match(JSON.parse(읽기(파일들['게시 기록'])).본보기경고, 고정문구);
+    assert.match(JSON.parse(읽기(파일들['묶음.json'])).본보기경고, 고정문구);
+    assert.match(JSON.parse(읽기(파일들['결과.json'])).본보기경고, 고정문구);
+    assert.match(읽기(파일들['결과.md']), /본보기 창고 자동 조회가 오류로 화면 시안 본보기를 붙이지 못해/);
+  });
+
+  test('GA2 · GA4(r5) — 결과.json만 무시되고 결과.md · 묶음.json은 무시되지 않으면 결과.json에만 원문, 나머지는 고정 요약', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    const { 판, 손, 폴더 } = 저장소판(t, 'ga4r5', '.tmp/\ndocs/검수진단/결과.json\n');
+    assert.equal(await 돌리기(판, 손), 0);
+    const 결과 = JSON.parse(읽기(path.join(폴더, '결과.json')));
+    assert.ok(결과.본보기경고.includes('Invalid data') && 결과.본보기경고.includes('Alice Doe'), '무시되는 결과.json에는 원문 진단이 남는다');
+    원문없음(읽기(path.join(폴더, '결과.md')), 판.d, '결과.md');
+    원문없음(읽기(path.join(폴더, '묶음.json')), 판.d, '묶음.json');
+    assert.match(JSON.parse(읽기(path.join(폴더, '묶음.json'))).본보기경고, 고정문구);
+    원문없음(읽기(path.join(판.편, '게시', 관문.기록이름)), 판.d, '게시 기록');
+  });
+
+  test('GA2 · GA4(r5) — 검사 도구를 못 부르면(던짐) Git 밖 폴더여도 묶음.json · 결과.json · 결과.md에 고정 요약만 쓴다(fail-closed)', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    const 판 = 시험판(t, 'ga2r5닫힘');
+    const 손 = { ...판.손, 창고자동: true, 본보기뽑기: 오류뽑기, 아르곤부르기: 견줌아르곤(() => ({ 판정: '그대로 냄', 점수: 8, 이해: '예' })), 검사불러오기: () => { throw new Error('검사 도구 없음'); } };
+    assert.equal(await 맹검.main([`${판.그림('오늘.png', '대상')}::학습 앱의 오늘 화면`, ...화면인자, '--이름', 'x', '--편', 판.편], 손), 0);
+    const 폴더 = path.join(판.손.작업뿌리, 'x');
+    for (const 이름 of ['묶음.json', '결과.json', '결과.md']) 원문없음(읽기(path.join(폴더, 이름)), 판.d, 이름);
+    assert.match(JSON.parse(읽기(path.join(폴더, '결과.json'))).본보기경고, 고정문구);
+    // 함수 단위 — 못 부름 · 함수 없음 · ok 거짓은 모두 거짓, ok 참만 참
+    assert.equal(맹검.파일이저장소밖인가(['a'], () => { throw new Error('x'); }), false);
+    assert.equal(맹검.파일이저장소밖인가(['a'], () => ({})), false);
+    assert.equal(맹검.파일이저장소밖인가(['a'], () => ({ 안올라가는지: () => { throw new Error('x'); } })), false);
+    assert.equal(맹검.파일이저장소밖인가(['a'], () => ({ 안올라가는지: () => ({ ok: false }) })), false);
+    assert.equal(맹검.파일이저장소밖인가(['a'], () => ({ 안올라가는지: () => ({ ok: true }) })), true);
+  });
+}
