@@ -56,3 +56,4 @@
 
 - 2026-12-07 01:08 총괄 · Fable: 기획됨 — 새로 만듦
 - 2026-12-07 02:52 구현 · sched-origin-build-1207-0242: 만드는중 — 설계 「3880c88c5612」 근거 「통과 2026-12-07」
+- 2026-12-07 04:29 구현 · sched-origin-build-1207-0242: 놓음 — 시간 한도로 놓음. 만들기(origin-builder · Opus 5.5)는 끝났고 검수 전이다: 새 tools/lib/희소읽기.cjs · tests/희소읽기.test.js(8/8), 관련시험.js · ci읽기대조.cjs · ci읽기기록.cjs · 일꾼 시험.sh · 일꾼시험.js와 카드 · 현장 노트 · 관문 한 장 고침. 빨강은 1eed1f453c가 이미 고침(run 47681949694 Windows 171/172, ENOENT 없음). 까닭이 다른 실패: conditional-qa tests/클로드예약.test.js S279(icacls 1332), syntax-check tests/텔레그램액션.test.js의 기록 전용 경로 docs/_ops/고르심기록.jsonl 읽기. 다음 첫 일: 공용 작업본 .tmp/오리진/이어받기/261207-전체-ci-sparse-read-guard/의 메모.md대로 변경.patch와 새 파일을 붙이고, 열었나 시험 공백을 고친 뒤, 검사를 켠 관련 시험 89개가 15분 한도에 걸린 까닭을 끈 판과 견줘 가른다. 그다음 GPT 백엔드 검수.
