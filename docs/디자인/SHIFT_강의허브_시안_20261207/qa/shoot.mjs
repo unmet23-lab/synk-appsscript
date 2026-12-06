@@ -174,10 +174,25 @@ async function main() {
           } catch (e) { rec('메일 주소 복사', false, e.message); }
           try {
             const ask = page.locator('#lectures [data-ask]:visible').first();
-            await ask.scrollIntoViewIfNeeded(); await ask.click(); await page.waitForTimeout(900);
+            await ask.scrollIntoViewIfNeeded(); await ask.click(); await page.waitForTimeout(500);
             const href = await page.locator('[data-qa=inq-mail]').first().getAttribute('href');
             rec('과정 선택 → 메일 연결', href.startsWith('mailto:hello@synk.im?') && href.includes('subject='), decodeURIComponent(href.split('&')[0]));
           } catch (e) { rec('과정 선택 → 메일 연결', false, e.message); }
+          try {
+            const audit = await page.evaluate(() => {
+              const txt = document.body.innerText;
+              const badCopy = ['가게', '수업 후 남는 것', '실제 가동 중인 자동화', '요청문 한 장', '한 벌'].filter((w) => txt.includes(w));
+              const blurs = [...document.querySelectorAll('*')].filter((el) => {
+                const cs = getComputedStyle(el);
+                return (cs.backdropFilter && cs.backdropFilter !== 'none') || (cs.webkitBackdropFilter && cs.webkitBackdropFilter !== 'none');
+              }).length;
+              const wm = !!document.querySelector('.wm');
+              return { badCopy, blurs, wm, sh: document.documentElement.scrollHeight };
+            });
+            rec('슬롭 문구·블러 없음·워드마크', !audit.badCopy.length && audit.blurs === 0 && audit.wm,
+              `금지표현 ${audit.badCopy.join(',') || '0'} · 블러 ${audit.blurs} · 워드마크 ${audit.wm} · 높이 ${audit.sh}px`);
+            if (w === 1440) rec('스크롤 길이 최적화(≤3800px)', audit.sh <= 3800, `${audit.sh}px`);
+          } catch (e) { rec('슬롭 문구·블러 없음·워드마크', false, e.message); }
         } else try {
           const inq = page.locator('[data-qa=inq]').first();
           await inq.evaluate((e) => e.scrollIntoView({ block: 'start' }));
