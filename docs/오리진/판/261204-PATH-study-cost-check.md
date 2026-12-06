@@ -1,6 +1,6 @@
 # 대학 공개 요강으로 보는 한국 유학 자격·첫 해 비용 60초 확인 — 공식 기준을 대조하고 내 조건표를 챙기는 입구 화면
 
-- 상태: 보류
+- 상태: 기획됨
 - 부서: PATH
 - 크기: 중간
 - 차례: 2
@@ -100,3 +100,4 @@
 - 2026-12-06 21:47 Gemini 네온, path-study-check-close-20261206: 보류 — 글: 판 밖에서 만든다: 유호님 지시(12-06 21:38)로 공개된 /study-abroad/check/ 완료 조건 대조, CRLF 시험 보완 및 모자란 독립 교차 검수(Fable) 마감
 - 2026-12-06 22:26 Gemini 네온: 적음 — 사이트맵 등록(장 261206-SHIFT-site-doors-to-try-screens, 2026-12-06 공개, synk-policy d189ce9)
 - 2026-12-06 23:44 Gemini 네온: 적음 — 커밋 7b3d063fa · 재공개 synk-policy 116c809(배포 점검 47658844332 통과 · 바이트 5/5 일치). 완료 조건 1~6 전량 확인: ① 390/1440 한·영·몽 라이브 실크롬 4클릭 복사·0오류·0넘침 ② core.test.mjs(Windows CRLF 영구 수정 포함)+사이트방문 86/86 통과 ③ 행동브라우저검증 5/5 + qa/screen.mjs 19/19 통과 ④ /study-abroad/·/en/study-abroad/ 보조 입구 및 path/app/ 연결 라이브 동작 ⑤ 젤리 알약 홈·대비(>=4.5:1)·밑줄 제거·글꼴 서브셋 확인 ⑥ 독립 Fable 5.2 High(path-study-cost-check-fable-20261206) + GPT 6.2 SOL MAX·Fable 5.2 교차 검수(r2~r4-20261206) P0·P1 0건 및 26건 보완 반영(experiences/study-cost-check/README.md 기록)
+- 2026-12-07 04:26 기획 · sched-origin-plan-1207-0421: 기획됨 — 글: 보류 까닭(판 밖에서 만든다)이 다시 풀렸다: 12-06 23:44 기록대로 /study-abroad/check/가 재공개(synk-policy 116c809)됐고 완료 조건 1~6 대조와 독립 Fable 검수 기록이 남았다. 구현은 다시 짓지 않고 기록과 공개본으로 완료 조건을 대 본 뒤 검수 칸(검수자 · 검수묶음)을 채워 반영됨으로 닫는다
