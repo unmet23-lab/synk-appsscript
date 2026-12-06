@@ -34,6 +34,17 @@
  *   허용 목록   tools/공개검사_허용.json의 {경로(glob), 규칙[], 까닭} — 경로·규칙만 적는다.
  * 출력과 결과는 값을 가린다(앞 세 자·길이·끝 두 자리, 메일은 도메인만 그대로).
  *
+ * 미발표 공모작(12-06, 11-26 발표 전 공모작이 공개 저장소에 올라가 지운 사고의 재발 방지) — 규칙 이름 미발표공모작
+ *   목록은 저장소 바깥에 둔다: SYNK_PRIVATE_CONTESTS_FILE(빈 글이 아니면) → Windows %LOCALAPPDATA%\synk\private-contests.json,
+ *   그 밖 ~/.local/share/synk/private-contests.json. 범위검사 옵션 미발표목록파일 · 미발표목록글로 줄 수도 있다.
+ *   파일이 없으면 이 규칙만 꺼진다(CI · 목록 없는 PC는 예전과 같다). 있는데 못 읽거나 JSON · 꼴이 틀리면 검사 전체가 오류로 멈춘다(fail-closed).
+ *   꼴: { version: 1, contests: [{ id, status?, terms: [글], allowPaths?: [glob] }] }. status가 announced · published면 건너뛰고 그 밖(없음 포함)은
+ *   미발표로 본다. terms는 앞뒤 공백을 걷어 두 글자 이상만 쓴다(한 글자 · 빈 글은 경고로 세고 버린다, 글이 아닌 값은 꼴 오류).
+ *   맞춤은 대소문자를 가리지 않고 띄어쓰기 차이(없음 · 여럿)를 같게 보며, ASCII 영숫자만으로 된 네 자 미만 낱말은 낱말 경계로만 잡는다.
+ *   더한 줄 · 더하거나 고친 파일 경로 · 커밋 메시지를 모두 본다. 허용은 그 항목의 allowPaths(glob정규식), 줄 표식, 허용 목록 규칙 미발표공모작.
+ *   「이미 공개」 허용은 쓰지 않는다(바탕에 이미 있던 줄이라도 새로 더하면 막는다). 걸림의 값 · 경로 · 콘솔 출력에는 작품명을 싣지 않고
+ *   「항목ID(길이N자 · 앞1자…)」로 가린다. 다른 규칙의 값(비공개표시 줄 등)에 작품명이 섞여도 같은 꼴로 가린다.
+ *
  * 함정과 재생 기록: docs/현장노트/git_줄끝_잠금.md. 시험: node --test tests/바로올리기_관문.test.js tests/내커밋.test.js
  */
 const fs = require('fs');
@@ -45,7 +56,7 @@ const { spawn, spawnSync } = require('child_process');
 
 const 정책경로 = 'tools/공개검사_허용.json';
 const 표식 = '공개허용';
-const 위치환경 = /^GIT_(DIR|WORK_TREE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
+const 위치환경 = /^GIT_(DIR|WORK_TREE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/i;
 const 규칙설명 = {
   주민번호: '주민등록번호 꼴',
   휴대폰: '휴대폰 번호',
@@ -54,6 +65,7 @@ const 규칙설명 = {
   비공개표시: '비공개 표시',
   명단표: '명단 꼴 표 머리(이름 열 + 연락처·생년월일·보호자 열)',
   파일이름: '명단·연락처·상담 기록·특허 이름의 자료·문서 파일',
+  미발표공모작: '발표 전 공모작 이름·키워드',
 };
 const 값규칙 = new Set(['주민번호', '휴대폰', '개인메일']);
 const 고치는법 = '실제 개인정보·학생 자료·미공개 특허면 그 줄(파일)을 빼고, 공개해도 되는 값(공개 업무 연락처·예시)이면 그 줄에 「공개허용」과 까닭을 쓰거나 '
@@ -267,11 +279,206 @@ function 정책풀기(글, 출처) {
   return { 출처, 허용 };
 }
 
+// ── 미발표 공모작 목록(저장소 바깥) ─────────────────────────────────────────
+
+const 미발표규칙 = '미발표공모작';
+const 발표된상태 = new Set(['announced', 'published']);
+
+/** 목록 파일의 기본 경로: SYNK_PRIVATE_CONTESTS_FILE(빈 글이 아니면) → OS별 사용자 데이터 폴더 */
+function 미발표목록경로기본(env = process.env, 플랫폼 = process.platform) {
+  const 지정 = env.SYNK_PRIVATE_CONTESTS_FILE;
+  if (typeof 지정 === 'string' && 지정.trim()) return path.resolve(지정.trim());
+  if (플랫폼 === 'win32') {
+    const 바탕 = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    return path.join(바탕, 'synk', 'private-contests.json');
+  }
+  return path.join(os.homedir(), '.local', 'share', 'synk', 'private-contests.json');
+}
+
+/**
+ * 낱말 하나 → 맞춤 정규식. 대소문자 무시, 글자 사이마다 \s*를 허용해 띄어쓰기 차이를 양쪽으로 같게 본다(Blue Moon ↔ BlueMoon, ZQ ↔ Z Q).
+ * - 공백을 뺀 낱말이 ASCII 알파벳으로만 되어 있으면(길이 무관) 앞뒤에 알파벳 경계를 건다. 숫자는 경계로 본다
+ *   (Moon은 Honeymoon · Moonlight에 걸리지 않고 Moon2026.md에는 걸린다. ZQ는 ZQX · aZQ에 걸리지 않고 docs/ZQ2026.md에는 걸린다).
+ * - 숫자가 섞인 세 자 이하 ASCII 영숫자 낱말(A1)은 앞뒤에 영숫자 경계를 건다.
+ * - 그 밖(한글 등 비-ASCII가 든 낱말, 네 자 이상 영숫자 혼합)은 경계 없이 맞춘다.
+ */
+function 낱말정규식(낱말) {
+  const 붙은 = 낱말.replace(/\s+/g, '');
+  const 알파벳만 = /^[A-Za-z]+$/.test(붙은);
+  const 짧은영숫자 = !알파벳만 && /^[A-Za-z0-9]+$/.test(붙은) && [...붙은].length < 4;
+  const s = [...붙은].map((c) => c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('\\s*');
+  if (알파벳만) return new RegExp(`(?<![A-Za-z])${s}(?![A-Za-z])`, 'iu');
+  return new RegExp(짧은영숫자 ? `(?<![A-Za-z0-9])${s}(?![A-Za-z0-9])` : s, 'iu');
+}
+
+/** 경계 없는 보수적 비교용 정규화: 공백을 모두 빼고 소문자로 */
+const 겹침정규화 = (글) => String(글).replace(/\s+/g, '').toLowerCase();
+
+/** 목록 글 → { 출처, 항목: [{id, 낱말: [{글, 맞춤}], 허용경로: [RegExp]}], 건넘(발표된 항목 수), 경고(버린 짧은 낱말 수) }. 꼴이 틀리면 던진다. */
+function 미발표목록풀기(글, 출처) {
+  const 틀림 = (이유) => new Error(`미발표 공모작 목록(${출처})의 꼴이 틀렸다 — ${이유}. 고치기 전에는 공개 검사가 통과하지 않는다`);
+  let v;
+  try { v = JSON.parse(String(글).replace(/^\uFEFF/, '')); } catch (_) { throw 틀림('JSON으로 풀리지 않는다'); }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw 틀림('맨 위가 객체가 아니다');
+  if (v.version !== 1) throw 틀림('version은 1이어야 한다');
+  if (!Array.isArray(v.contests)) throw 틀림('contests가 배열이 아니다');
+  const 결과 = { 출처, 항목: [], 건넘: 0, 경고: 0 };
+  const 본id = new Set();
+  v.contests.forEach((c, i) => {
+    const 자리 = `contests ${i + 1}번째`;
+    if (!c || typeof c !== 'object' || Array.isArray(c)) throw 틀림(`${자리}가 객체가 아니다`);
+    if (typeof c.id !== 'string' || !c.id.trim()) throw 틀림(`${자리}: id는 빈 글이 아닌 글이다`);
+    const id = c.id.trim();
+    if (본id.has(id)) throw 틀림(`${자리}: id가 앞 항목과 겹친다`);
+    본id.add(id);
+    if (c.status !== undefined && typeof c.status !== 'string') throw 틀림(`${자리}: status는 글이다`);
+    if (!Array.isArray(c.terms) || c.terms.some((t) => typeof t !== 'string')) throw 틀림(`${자리}: terms는 글 배열이다`);
+    if (c.allowPaths !== undefined && (!Array.isArray(c.allowPaths) || c.allowPaths.some((p) => typeof p !== 'string' || !p.trim()))) {
+      throw 틀림(`${자리}: allowPaths는 빈 글이 아닌 glob 글 배열이다`);
+    }
+    if (발표된상태.has(String(c.status || '').trim().toLowerCase())) { 결과.건넘++; return; }
+    const 낱말 = [];
+    for (const t of c.terms) {
+      const 다듬 = t.trim().replace(/\s+/g, ' ');
+      if ([...다듬.replace(/\s/g, '')].length < 2) { 결과.경고++; continue; }
+      낱말.push({ 글: 다듬, 맞춤: 낱말정규식(다듬) });
+    }
+    if (!낱말.length) return;
+    결과.항목.push({ id, 순번: i + 1, 낱말, 허용경로: (c.allowPaths || []).map((p) => glob정규식(p.trim().replace(/^\.\//, ''))) });
+  });
+  // 표시 ID: id가 목록의 어느 낱말이라도 품고 있으면(id에 작품명을 쓴 목록) 원문 대신 순번 표시를 쓰고 앞글자 힌트도 뺀다.
+  // 여기서는 낱말 경계를 보지 않고 대소문자 · 공백을 무시한 포함 비교로 보수적으로 판정한다(ZQ ↔ ZQ2026, Moon ↔ Honeymoon도 가린다).
+  const 모든낱말 = 결과.항목.flatMap((h) => h.낱말);
+  const 걸리나 = (글) => { const g = 겹침정규화(글); return 모든낱말.some((x) => g.includes(겹침정규화(x.글)) || x.맞춤.test(글)); };
+  for (const 항목 of 결과.항목) {
+    항목.가린id = 걸리나(항목.id);
+    항목.표시id = 항목.가린id
+      ? [`contest#${항목.순번}`, `공모#${항목.순번}`, `항목#${항목.순번}`].find((x) => !걸리나(x)) || '공모작'
+      : 항목.id;
+  }
+  return 결과;
+}
+
+/** 옵션(미발표목록글 · 미발표목록파일) → 풀린 목록 | null(파일 없음). 파일이 있는데 못 읽으면 던진다. */
+function 미발표목록읽기(옵션 = {}) {
+  if (옵션.미발표목록글 != null) return 미발표목록풀기(옵션.미발표목록글, 옵션.미발표목록출처 || '주어진 목록');
+  const 파일 = 옵션.미발표목록파일 ? path.resolve(옵션.미발표목록파일) : 미발표목록경로기본();
+  let 글;
+  try { 글 = fs.readFileSync(파일, 'utf8'); } catch (e) {
+    if (e && e.code === 'ENOENT') return null;
+    throw new Error(`미발표 공모작 목록(${파일})이 있는데 읽지 못했다(${e && e.code || e.message}). 고치기 전에는 공개 검사가 통과하지 않는다`);
+  }
+  return 미발표목록풀기(글, 파일);
+}
+
+/** 작품명을 싣지 않는 표시: 표시ID(길이N자 · 앞1자…). id가 작품명과 겹쳐 가린 항목은 앞글자 힌트도 뺀다. */
+function 미발표표시(항목, 낱말) {
+  const 표시id = 항목.표시id || 항목.id;
+  const 길이 = [...낱말.글].length;
+  return 항목.가린id ? `${표시id}(길이${길이}자)` : `${표시id}(길이${길이}자 · ${[...낱말.글][0]}…)`;
+}
+
+/** 한 글에서 걸린 [{항목, 낱말}] — 항목마다 처음 걸린 낱말 하나 */
+function 미발표찾기(목록, 글) {
+  const 결과 = [];
+  if (!목록 || !글) return 결과;
+  for (const 항목 of 목록.항목) {
+    const 낱말 = 항목.낱말.find((x) => x.맞춤.test(글));
+    if (낱말) 결과.push({ 항목, 낱말 });
+  }
+  return 결과;
+}
+
+/** 글 속의 작품명을 모두 가린 표시로 바꾼다(걸림의 값 · 경로가 다른 규칙으로 작품명을 싣지 않게). */
+function 미발표가리기(목록, 글) {
+  if (!목록 || typeof 글 !== 'string' || !글) return 글;
+  // 바꾼 표시가 다른 낱말에 다시 걸리지 않게 먼저 자리표(사용자 영역 글자만 — 어떤 낱말에도 걸리지 않는다)로 바꾸고 끝에 한 번에 되돌린다
+  const 표시들 = [];
+  const 자리표 = (n) => `\uE000${[...String(n)].map((d) => String.fromCharCode(0xE100 + Number(d))).join('')}\uE001`;
+  let s = 글;
+  for (const 항목 of 목록.항목) {
+    for (const 낱말 of 항목.낱말) {
+      s = s.replace(new RegExp(낱말.맞춤.source, 'giu'), () => { 표시들.push(미발표표시(항목, 낱말)); return 자리표(표시들.length - 1); });
+    }
+  }
+  return 표시들.length
+    ? s.replace(/\uE000([\uE100-\uE109]+)\uE001/g, (_, 칸) => 표시들[Number([...칸].map((c) => c.charCodeAt(0) - 0xE100).join(''))])
+    : s;
+}
+
+/** 여는 따옴표 → 닫는 따옴표 */
+const 따옴표짝 = { '「': '」', '『': '』', '“': '”', '‘': '’', '"': '"', "'": "'", '`': '`' };
+
+/** 영문자 사이 아포스트로피(Director's · don't)는 작은따옴표 인용으로 세지 않는다 */
+const 아포스트로피인가 = (글, i) => 글[i] === "'" && /[A-Za-z]/.test(글[i - 1] || '') && /[A-Za-z]/.test(글[i + 1] || '');
+
+/** 글의 인용 구간 [[시작, 끝)] — 짝이 없는 여는 따옴표는 인용으로 보지 않는다 */
+function 인용구간(글) {
+  const 구간 = [];
+  for (let i = 0; i < 글.length; i++) {
+    const 닫 = 따옴표짝[글[i]];
+    if (!닫 || 아포스트로피인가(글, i)) continue;
+    let j = i + 1;
+    for (; j < 글.length; j++) if (글[j] === 닫 && !아포스트로피인가(글, j)) break;
+    if (j >= 글.length) continue;
+    구간.push([i, j + 1]);
+    i = j;
+  }
+  return 구간;
+}
+
+/** 글[시작]이 「(」일 때 짝 맞는 닫는 「)」 자리(따옴표 안의 괄호는 무시, 중첩 괄호는 깊이로 센다) | -1(줄 끝까지 못 찾음) */
+function 짝괄호(글, 시작) {
+  let 깊이 = 0;
+  for (let i = 시작; i < 글.length; i++) {
+    const c = 글[i];
+    if (c === '\n') return -1;
+    const 닫 = 따옴표짝[c];
+    if (닫 && !아포스트로피인가(글, i)) {
+      let j = i + 1;
+      for (; j < 글.length && 글[j] !== '\n'; j++) if (글[j] === 닫 && !아포스트로피인가(글, j)) break;
+      if (j < 글.length && 글[j] === 닫) { i = j; continue; }
+      return -1;   // 줄 안에서 닫히지 않은 인용 — 괄호 끝을 믿을 수 없다
+    }
+    if (c === '(') 깊이++;
+    else if (c === ')' && --깊이 === 0) return i;
+  }
+  return -1;
+}
+
+/**
+ * 미발표 공모작 줄 표식: 인용(「」 · 『』 · “” · ‘’ · "" · '' · 백틱) 밖에서, 앞이 유니코드 글자 · 숫자가 아닌 자리(비공개허용 · 非공개허용은 안 된다)의
+ * 「공개허용」 바로 뒤에 괄호 까닭(바깥 여는 괄호와 짝 맞는 닫는 괄호가 있어야 한다) 또는 구분자(: — – -) 뒤 까닭이 붙고,
+ * 그 까닭에 글자·숫자가 두 자 이상 있어야 한다. 까닭 자체는 따옴표로 감싸도 된다(공개허용: “주최 측 승인 완료”).
+ */
+function 미발표표식(글) {
+  if (typeof 글 !== 'string' || !글.includes(표식)) return false;
+  const 인용 = 인용구간(글);
+  const 인용안 = (i) => 인용.some(([a, b]) => i >= a && i < b);
+  for (const m of 글.matchAll(/(?<![\p{L}\p{N}])공개허용/gu)) {
+    if (인용안(m.index)) continue;
+    const 끝 = m.index + m[0].length;
+    const 뒤 = 글.slice(끝);
+    let 까닭 = null;
+    const 괄호 = /^\s*\(/u.exec(뒤);
+    if (괄호) {
+      const 여는 = 끝 + 괄호[0].length - 1;
+      const 닫는 = 짝괄호(글, 여는);
+      if (닫는 > 여는) 까닭 = 글.slice(여는 + 1, 닫는);
+    } else {
+      const 맞 = /^\s*[:：—–-]+\s*([^\n]+)/u.exec(뒤);
+      if (맞) 까닭 = 맞[1];
+    }
+    if (까닭 && (까닭.match(/[\p{L}\p{N}]/gu) || []).length >= 2) return true;
+  }
+  return false;
+}
+
 // ── git ─────────────────────────────────────────────────────────────────────
 
 function 기본환경() {
   const env = {};
-  for (const [k, v] of Object.entries(process.env)) if (!위치환경.test(k) && k !== 'GIT_INDEX_FILE') env[k] = v;
+  for (const [k, v] of Object.entries(process.env)) if (!위치환경.test(k) && k.toUpperCase() !== 'GIT_INDEX_FILE') env[k] = v;
   return env;
 }
 
@@ -336,6 +543,7 @@ function 정책찾기(git, 머리, 바탕) {
 }
 
 function 경로풀기(글) {
+  글 = 글.replace(/\t+$/, '');   // 공백 든 파일 이름의 diff 머리(+++ b/my file.md\t) 끝 탭 — 진짜 탭은 C 인용 속 \t로 온다
   if (!글.startsWith('"')) return 글;
   const 바이트 = [];
   const 바꿈 = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 };
@@ -440,6 +648,7 @@ async function 범위검사(옵션 = {}) {
   if (!바탕) throw new Error('공개 검사에 바탕 판이 없다');
   const 정책 = 옵션.정책글 != null ? 정책풀기(옵션.정책글, 옵션.정책출처 || '주어진 정책') : 정책찾기(git, 머리, 바탕);
   if (!정책) return { 켜짐: false };
+  const 미발표 = 미발표목록읽기(옵션);
   const 이미공개 = 옵션.이미공개 !== false;
   const 공개판 = 옵션.공개판 || 있는판(git, 'refs/remotes/origin/master') && 'refs/remotes/origin/master' || 바탕;
   const 허용 = { 예시: 0, 이미공개: 0, 표식: 0, 목록: 0 };
@@ -456,8 +665,19 @@ async function 범위검사(옵션 = {}) {
   };
   const 넣기 = (곳, x) => {
     if (허용규칙(곳.경로).has(x.규칙)) { 허용.목록++; return; }
-    if (곳.표식) { 허용.표식++; return; }
-    후보.push({ ...x, 경로: 곳.경로, 줄: 곳.줄, 글: 곳.글, 메시지: 곳.메시지 || false });
+    if (x.규칙 === 미발표규칙 ? 미발표표식(곳.글) : 곳.표식) { 허용.표식++; return; }
+    후보.push({ ...x, 경로: 곳.표시경로 || 곳.경로, 줄: 곳.줄, 글: 곳.글, 메시지: 곳.메시지 || false });
+  };
+  /** 미발표 공모작: 항목의 allowPaths(파일 경로만 — 커밋 메시지에는 없다)를 먼저 보고 넣기로 넘긴다. 값은 처음부터 가린 표시다. */
+  const 미발표본 = new Set();   // 끝점 diff에서 본 (항목 · 경로 · 줄 글) — 커밋마다 훑을 때 같은 것을 두 번 보고하지 않는다
+  const 미발표넣기 = (곳, 글, 커밋 = null) => {
+    for (const { 항목, 낱말 } of 미발표찾기(미발표, 글)) {
+      const 열쇠 = `${항목.순번}\0${곳.메시지 ? '' : 곳.경로}\0${곳.글 === null ? '' : String(곳.글).trim()}`;
+      if (커밋) { if (미발표본.has(열쇠)) continue; } else if (!곳.메시지) 미발표본.add(열쇠);
+      if (!곳.메시지 && 항목.허용경로.some((re) => re.test(곳.경로))) { 허용.목록++; continue; }
+      넣기(커밋 ? { ...곳, 표시경로: `${곳.경로} (커밋 ${커밋.slice(0, 9)})` } : 곳, { 규칙: 미발표규칙, 값: 미발표표시(항목, 낱말) });
+      if (커밋) 미발표본.add(열쇠);
+    }
   };
   const 파일들 = [];
   await 차이훑기(git, 머리 ? [바탕, 머리] : ['--cached', 바탕], {
@@ -468,12 +688,34 @@ async function 범위검사(옵션 = {}) {
       const 곳 = { 경로: f.경로, 줄: 번호, 글, 표식: 글.includes(표식) };
       for (const x of 값찾기(글, 허용)) 넣기(곳, x);
       for (const x of 표지찾기(글, f.경로, 번호)) 넣기(곳, x);
+      if (미발표) 미발표넣기(곳, 글);
     },
   });
   for (const f of 파일들) {
     if (f.지움) continue;
     const 이름 = 파일이름규칙(f.경로);
     if (이름) 넣기({ 경로: f.경로, 줄: null, 글: null }, { 규칙: '파일이름', 값: 이름 });
+    if (미발표) 미발표넣기({ 경로: f.경로, 줄: null, 글: null }, f.경로);
+  }
+  // 커밋이 둘 이상인 범위: 중간 커밋이 더했다가 뒤 커밋이 지운 작품명도 공개 이력에 남는다 — 커밋마다(첫 부모 대비, 뿌리는 빈 트리 대비) 다시 훑는다
+  if (미발표 && 머리 && 옵션.범위메시지 !== false) {
+    const 커밋들 = git.글(['rev-list', '--reverse', `${바탕}..${머리}`]).split('\n').filter(Boolean);
+    if (커밋들.length >= 2) {
+      let 빈트리 = null;
+      for (const c of 커밋들) {
+        const 부모들 = git.글(['rev-list', '--parents', '-n', '1', c]).split(/\s+/).slice(1);
+        const 앞판 = 부모들[0] || (빈트리 = 빈트리 || git.글(['hash-object', '-t', 'tree', '--stdin'], { input: '' }));
+        const 커밋파일 = [];
+        await 차이훑기(git, [앞판, c], {
+          파일: (f) => 커밋파일.push(f),
+          줄: (f, 번호, 글) => {
+            if (읽지않을파일.test(f.경로)) return;
+            미발표넣기({ 경로: f.경로, 줄: 번호, 글, 표식: false }, 글, c);
+          },
+        });
+        for (const f of 커밋파일) if (!f.지움) 미발표넣기({ 경로: f.경로, 줄: null, 글: null }, f.경로, c);
+      }
+    }
   }
   const 메시지들 = (옵션.메시지들 || []).filter(Boolean).map((글) => ({ 이름: '커밋 메시지', 글 }));
   if (머리 && 옵션.범위메시지 !== false) {
@@ -485,6 +727,7 @@ async function 범위검사(옵션 = {}) {
     m.글.split('\n').forEach((글, i) => {
       const 곳 = { 경로: m.이름, 줄: i + 1, 글, 표식: 글.includes(표식), 메시지: true };
       for (const x of 값찾기(글, 허용)) 넣기(곳, x);
+      if (미발표) 미발표넣기(곳, 글);
     });
   }
 
@@ -501,7 +744,7 @@ async function 범위검사(옵션 = {}) {
       return 바탕판.get(경로);
     };
     남은 = 남은.filter((x) => {
-      if (x.메시지 || x.규칙 === '파일이름') return true;
+      if (x.메시지 || x.규칙 === '파일이름' || x.규칙 === 미발표규칙) return true;
       const 판 = 바탕글(x.경로);
       const 있음 = 판 && (값규칙.has(x.규칙) ? 판.값.has(x.정규) : 판.줄.has(String(x.글).trim()));
       if (있음) 허용.이미공개++;
@@ -517,8 +760,12 @@ async function 범위검사(옵션 = {}) {
       });
     }
   }
-  const 걸림 = 남은.map((x) => ({ 경로: x.경로, 줄: x.줄, 규칙: x.규칙, 설명: 규칙설명[x.규칙], 값: 가림(x.규칙, x.값) }));
-  return { 켜짐: true, 정책: 정책.출처, 공개판, 훑은, 걸림, 허용 };
+  const 걸림 = 남은.map((x) => ({
+    경로: 미발표가리기(미발표, x.경로), 줄: x.줄, 규칙: x.규칙, 설명: 규칙설명[x.규칙], 값: x.규칙 === 미발표규칙 ? x.값 : 미발표가리기(미발표, 가림(x.규칙, x.값)),
+  }));
+  const 결과 = { 켜짐: true, 정책: 정책.출처, 공개판, 훑은, 걸림, 허용 };
+  if (미발표) 결과.미발표 = { 출처: 미발표.출처, 항목: 미발표.항목.length, 발표됨: 미발표.건넘, 버린낱말: 미발표.경고 };
+  return 결과;
 }
 
 /** 걸림 하나를 사람이 읽는 줄로 */
@@ -540,7 +787,8 @@ const 사용법 = `사용법
   node tools/공개검사.js --바탕 <커밋> --머리 <커밋> [--공개판 <커밋>] [--json]
   node tools/공개검사.js --트리 <커밋> [--json]
   node tools/공개검사.js 재생 --부터 <날짜> [--까지 <날짜>] [--원격 origin/master] [--json]
-  공통: --저장소 <폴더>. 재생·--트리는 --정책 <파일>(기본 작업본의 ${정책경로})을 쓴다. 값은 가려서 보인다. 걸리면 종료 코드 1.`;
+  공통: --저장소 <폴더> · --미발표목록 <파일>(기본 SYNK_PRIVATE_CONTESTS_FILE 또는 사용자 데이터 폴더의 synk/private-contests.json).
+  재생·--트리는 --정책 <파일>(기본 작업본의 ${정책경로})을 쓴다. 값은 가려서 보인다(미발표 공모작은 항목ID와 길이만). 걸리면 종료 코드 1.`;
 
 function 인자읽기(argv) {
   const 옵션 = { 명령: argv[0] === '재생' ? '재생' : '검사', json: false };
@@ -557,6 +805,7 @@ function 인자읽기(argv) {
     else if (a === '--까지') 옵션.까지 = 값();
     else if (a === '--원격') 옵션.원격 = 값();
     else if (a === '--정책') 옵션.정책 = 값();
+    else if (a === '--미발표목록') 옵션.미발표목록파일 = 값();
     else if (a === '--json') 옵션.json = true;
     else if (a === '--help' || a === '-h') 옵션.도움말 = true;
     else throw new Error(`모르는 인자: ${a}`);
@@ -579,7 +828,7 @@ async function 재생(옵션) {
   const 결과 = { 커밋: 커밋들.length, 걸린커밋: 0, 줄: 0, 허용: { 예시: 0, 이미공개: 0, 표식: 0, 목록: 0 }, 규칙: {}, 걸림: [] };
   for (const c of 커밋들) {
     const 부모 = git.글(['rev-parse', `${c}^`]);
-    const r = await 범위검사({ 저장소, 바탕: 부모, 머리: c, 공개판: 부모, ...정책 });
+    const r = await 범위검사({ 저장소, 바탕: 부모, 머리: c, 공개판: 부모, 미발표목록파일: 옵션.미발표목록파일, ...정책 });
     if (!r.켜짐) continue;
     결과.줄 += r.훑은.줄;
     for (const [k, n] of Object.entries(r.허용)) 결과.허용[k] += n;
@@ -609,10 +858,10 @@ async function main(argv = process.argv.slice(2)) {
     let r;
     if (옵션.트리) {
       const 빈트리 = spawnSync('git', ['hash-object', '-t', 'tree', '--stdin'], { cwd: 옵션.저장소 || process.cwd(), input: '' }).stdout.toString().trim();
-      r = await 범위검사({ 저장소: 옵션.저장소, 바탕: 빈트리, 머리: 옵션.트리, 이미공개: false, 범위메시지: false, ...작업본정책(옵션) });
+      r = await 범위검사({ 저장소: 옵션.저장소, 바탕: 빈트리, 머리: 옵션.트리, 이미공개: false, 범위메시지: false, 미발표목록파일: 옵션.미발표목록파일, ...작업본정책(옵션) });
     } else {
       if (!옵션.바탕 || !옵션.머리) throw new Error('--바탕과 --머리(또는 --트리)를 준다');
-      r = await 범위검사({ 저장소: 옵션.저장소, 바탕: 옵션.바탕, 머리: 옵션.머리, 공개판: 옵션.공개판 });
+      r = await 범위검사({ 저장소: 옵션.저장소, 바탕: 옵션.바탕, 머리: 옵션.머리, 공개판: 옵션.공개판, 미발표목록파일: 옵션.미발표목록파일 });
     }
     if (옵션.json) console.log(JSON.stringify(r, null, 2));
     else if (!r.켜짐) console.log(`[꺼짐] ${정책경로}가 없는 저장소다`);
@@ -631,5 +880,6 @@ if (require.main === module) main().then((code) => { process.exitCode = code; })
 
 module.exports = {
   범위검사, 걸림글, 요약글, 고치는법, 정책경로, 표식, 규칙설명, main,
-  _시험: { 값찾기, 표지찾기, 파일이름규칙, 메일들, 예시값, 정규, 가림, 정책풀기, glob정규식, 경로풀기, 재생 },
+  미발표목록경로기본, 미발표목록읽기,
+  _시험: { 값찾기, 표지찾기, 파일이름규칙, 메일들, 예시값, 정규, 가림, 정책풀기, glob정규식, 경로풀기, 재생, 미발표목록풀기, 미발표찾기, 미발표가리기, 미발표표시, 미발표표식, 낱말정규식 },
 };
