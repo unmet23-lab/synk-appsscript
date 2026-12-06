@@ -27,6 +27,7 @@ const 동시 = 10;         // 32 vCPU(c2d-highcpu-32)에 자리 셋 — 이 PC(C
 const 자리기다림초 = 120;  // 서버 자리 셋이 다 차 있으면 이만큼만 기다리고 이 PC로 돌린다
 const 서버한도초 = 300;    // 이 PC에서 15분 걸리던 시험이 서버에서 수십 초다 — 5분을 넘기면 걸린 것으로 보고 이 PC로 돌린다
 const 환경셈초 = 150;      // 시험.sh가 몰이 뒤 이 PC가 봐야 할 파일을 셈하는 한도(120초)에 여유를 더한 것
+const 읽기셈초 = 30;       // 시험.sh가 그 뒤 시험별 읽음(CI 희소 체크아웃 대조용, 12-07)을 묶는 한도(25초)에 여유를 더한 것
 const 설치초 = 300;        // 자리의 npm ci(꾸러미 잠금이 바뀌었을 때) 몫
 const 마감여유초 = 60;     // 서버 마감과 SSH 한도 사이 — 결과를 보내는 몫(시험.sh가 gzip해 보낸다 — 30 MiB TAP이 수 MiB로 줄어 2 Mbps에서도 수십 초 안)
 const 우리저장소 = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)unmet23-lab\/synk-appsscript(?:\.git)?\/?$/i;
@@ -153,7 +154,7 @@ function 실행({ 주소, 작업, 머리, ssh인자, 시험, 이PC전용 = [], �
   const 한도초 = Math.max(30, Math.min(서버한도초, Math.floor(한도ms / 1000)));
   // SSH 한도 = 자리 기다림 · 설치 · 시험 · 몰이 끝 기다림 · 환경 셈 · 여유. 서버는 그보다 마감여유초 앞의 마감(DEADLINE, 스크립트 시작부터 초) 안에서
   // 설치 · 시험 · 환경 셈 한도를 줄여 결과가 SSH 한도 전에 닿게 한다(일꾼몰이-6 GA2 · -7 GA3)
-  const ssh한도초 = 자리기다림초 + 설치초 + 한도초 + 60 + 환경셈초 + 마감여유초;
+  const ssh한도초 = 자리기다림초 + 설치초 + 한도초 + 60 + 환경셈초 + 읽기셈초 + 마감여유초;
   const 머리말 = [`JOB=${홑따옴(작업)}`, `HEAD_SHA=${홑따옴(머리)}`, `TESTS_B64=${홑따옴(b64(시험))}`,
     `PC_TESTS_B64=${홑따옴(b64(이PC전용.map((p) => p.replace(/\\/g, '/'))))}`,
     `NEW_JSON=${홑따옴(JSON.stringify(새파일))}`, `CONC=${동시}`, `LIMIT=${한도초}`, `SLOT_WAIT=${자리기다림초}`, `DEADLINE=${ssh한도초 - 마감여유초}`].join('\n');
@@ -186,7 +187,15 @@ function 응답읽기(p, 초) {
     return { 되돌림: `일꾼 응답 자료의 꼴이 다르다${덧}` };
   }
   const 몰이 = 코드 === 124 ? { status: null, error: { code: 'ETIMEDOUT' } } : { status: 코드, signal: null };
-  return { 몰이, 장부글: 자료.장부, taps: 자료.taps, 환경: Array.isArray(자료.환경) ? 자료.환경 : null, 초 };
+  const 읽음 = 읽음꼴(자료.읽음) ? 자료.읽음 : null;
+  return { 몰이, 장부글: 자료.장부, taps: 자료.taps, 환경: Array.isArray(자료.환경) ? 자료.환경 : null, ...(읽음 ? { 읽음 } : {}), 초 };
+}
+
+/** 서버가 그 커밋의 tools/lib/희소읽기.cjs 시험읽음으로 묶은 시험별 읽음(12-07) — { 읽음, 인자: { 시험: [경로] }, 본: [시험] }.
+ *  꼴이 다르면 받지 않는다(null). 시험 결과는 그대로 쓰고, 관련시험.js 돌리기가 그 시험들의 희소 읽기를 못 봄으로 적는다. */
+function 읽음꼴(값) {
+  const 표 = (x) => x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every((v) => Array.isArray(v) && v.every((p) => typeof p === 'string'));
+  return Boolean(값 && typeof 값 === 'object' && 표(값.읽음) && 표(값.인자) && Array.isArray(값.본) && 값.본.every((p) => typeof p === 'string'));
 }
 
 // 사본의 .git에 복사해 시험 Node 프로세스에만 미리 읽힌다. 외부 준비물을 명시적으로 부르는 길은 그대로 쓴다.

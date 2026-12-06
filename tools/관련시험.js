@@ -885,13 +885,60 @@ const 몰이파일 = path.join(__dirname, 'lib', '관련시험몰이.cjs');
  *  (git-publish-core, 일꾼몰이-3 GA1 · GA6 · GA8).
  *  일꾼에서 시험이 안 돌았으면(되돌림) 이 PC에서 돈다. 결과의 일꾼 = { 결과, 초, 건너뜀, 이PC, 깨진시험 | 까닭 }.
  *  push가 거절돼 다시 쌓은 판은 여기서 다시 돌지 않는다 — git-publish-core가 첫 판의 결과로 올린다(일꾼 이전과 같다). */
-function 돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 60e3, 새파일 = [], 자리 = undefined, 일꾼 = null, 파일별셈 }) {
+function 돌리기(옵션) {
+  const { root, 시험, 새파일 = [] } = 옵션;
+  if (!시험.length || process.env.SYNK_희소읽기 === '끔') return 한판돌리기({ ...옵션, 읽기: null });
+  let 폴더 = null;
+  try { 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-희소읽기-')); } catch (e) {
+    // 기록 자리가 없으면 시험만 돌고, 못 본 것은 이유에 남긴다(막지 않는다 — CI가 다시 본다)
+    const r = 한판돌리기({ ...옵션, 읽기: null });
+    const 못봄글 = `CI 희소 읽기 못 봄(막지 않음): 읽기 기록 임시 폴더를 못 만들었다(${(e && (e.code || e.message)) || e})`;
+    return { ...r, 이유: [r.이유, 못봄글].filter(Boolean).join(' · ') };
+  }
+  const 읽기 = { 폴더, 서버: null };
+  try {
+    return 희소붙이기(한판돌리기({ ...옵션, 읽기 }), { root, 시험, 새파일, 읽기 });
+  } finally {
+    try { fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* 임시 폴더라 다음 정리에 맡긴다 */ }
+  }
+}
+
+/** CI가 받지 않는 파일을 읽었나(12-07, tools/lib/희소읽기.cjs) — 이 PC에서 돈 시험의 읽기 기록과 일꾼 서버가 보낸 시험별 읽음을 합쳐,
+ *  시험마다 그 시험이 도는 워크플로(syntax-check · wide-tests · conditional-qa)의 sparse-checkout에 댄다. 걸리면 그 시험을 실패로 더해
+ *  올리기를 막는다. 판정을 못 했으면(워크플로를 못 읽음 · git이 낡음 · 서버가 읽음을 안 보냄) 이유에 적기만 한다 — CI가 다시 본다. */
+function 희소붙이기(r, { root, 시험, 새파일, 읽기 }) {
+  const 희소 = require('./lib/희소읽기.cjs');
+  let 판;
+  try {
+    const 로컬 = 희소.시험읽음({ root, 시험, 폴더: 읽기.폴더, 더할추적: 새파일 });
+    const 읽음 = { ...로컬.읽음 }, 인자 = { ...로컬.인자 }, 모름 = [];
+    const 합치기 = (표, t, 목록) => { if (Array.isArray(목록) && 목록.length) 표[t] = [...new Set([...(표[t] || []), ...목록])].sort(); };
+    if (읽기.서버) {
+      const 서버 = 읽기.서버.읽음, 로컬본 = new Set(로컬.본);
+      const 서버본 = new Set(서버 && Array.isArray(서버.본) ? 서버.본 : []);
+      for (const t of 읽기.서버.시험) {
+        if (서버본.has(t)) { 합치기(읽음, t, 서버.읽음?.[t]); 합치기(인자, t, 서버.인자?.[t]); } else if (!로컬본.has(t)) 모름.push(t);
+      }
+    }
+    판 = 희소.희소판정({ root, 읽음, 인자, 모름, 흐름글읽기: (rel) => 흐름글(root, rel) });
+  } catch (e) {
+    판 = { 걸림: [], 못봄: [`읽기 기록을 묶지 못했다(${e.message})`] };
+  }
+  const 못봄글 = 판.못봄.length ? `CI 희소 읽기 못 봄(막지 않음): ${판.못봄.join(' · ')}` : null;
+  if (!판.걸림.length) return 못봄글 ? { ...r, 이유: [r.이유, 못봄글].filter(Boolean).join(' · ') } : r;
+  const 실패 = 판.걸림.map((x) => ({ 이름: `${x.시험} (${x.흐름} CI가 받지 않는 파일을 읽음: ${x.파일들.slice(0, 3).join(', ')}${x.파일들.length > 3 ? ` 외 ${x.파일들.length - 3}개` : ''})`, 위치: x.시험, 파일: x.시험 }));
+  const 걸림글 = 판.걸림.slice(0, 2).map(희소.걸림글).join(' · ') + (판.걸림.length > 2 ? ` · 그 밖에 ${판.걸림.length - 2}건` : '');
+  return { ...r, 통과함: false, 시험: (r.시험 || 0) + 실패.length, 실패수: (r.실패수 || 0) + 실패.length, 실패: [...(r.실패 || []), ...실패],
+    이유: [걸림글, r.이유, 못봄글].filter(Boolean).join(' · '), 희소: 판 };
+}
+
+function 한판돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 60e3, 새파일 = [], 자리 = undefined, 일꾼 = null, 파일별셈, 읽기 = null }) {
   if (!시험.length) return { 통과함: true, 시험: 0, 통과: 0, 실패수: 0, 실패: [], 초: 0 };
   if (일꾼 && typeof 일꾼.실행 === 'function') {
-    const 여기서 = (목록, 셈) => 돌리기({ root, 시험: 목록, 워크트리, 한도ms, 새파일, 자리, 파일별셈: 셈 });
+    const 여기서 = (목록, 셈) => 한판돌리기({ root, 시험: 목록, 워크트리, 한도ms, 새파일, 자리, 파일별셈: 셈, 읽기 });
     const 서버파일셈 = [];
     let 원격;
-    try { 원격 = 일꾼으로({ root, 시험, 새파일, 한도ms, 일꾼, 파일별셈: (파일, 셈) => 서버파일셈.push([파일, 셈]) }); } catch (e) { 원격 = { 되돌림: `일꾼 오류 — ${e.message}` }; }
+    try { 원격 = 일꾼으로({ root, 시험, 새파일, 한도ms, 일꾼, 파일별셈: (파일, 셈) => 서버파일셈.push([파일, 셈]), 읽기 }); } catch (e) { 원격 = { 되돌림: `일꾼 오류 — ${e.message}` }; }
     if (원격.되돌림) return { ...여기서(시험), 일꾼: { 결과: '못 씀', 까닭: 원격.되돌림 } };
     const 표 = { 결과: 판정글(원격), 초: 원격.초, ...(원격.건너뜀 ? { 건너뜀: 원격.건너뜀 } : {}) };
     if (원격.통과함) {
@@ -931,6 +978,8 @@ function 돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 60e3, �
   delete env.NODE_TEST_CONTEXT;
   if (워크트리) env.CI = '1';
   if (새파일.length) env.SYNK_새파일 = JSON.stringify(새파일);
+  // CI가 시험마다 붙이는 읽기 기록(tools/ci읽기기록.cjs)을 이 PC에서도 붙인다 — 돌리기가 CI 희소 체크아웃 밖 읽기를 가른다(12-07).
+  if (읽기 && 읽기.폴더) Object.assign(env, require('./lib/희소읽기.cjs').기록환경(읽기.폴더, env.NODE_OPTIONS));
   // 한 번에 도는 시험 파일 수 — 기본(CPU-1)이면 자리 둘이 함께 돌 때 CPU를 넘겨 서로 느려진다(현장노트 시험_화면확인 동시 실행).
   const 동시 = Math.max(2, Math.floor((os.availableParallelism ? os.availableParallelism() : os.cpus().length) / 3));
   const 설정 = 자리설정(root, 자리);
@@ -1008,7 +1057,7 @@ function 건너뜀있나(글) {
  *  서버는 자기 한도(일꾼.한도ms, 5분)로 끊는다 — 시간 넘김 까닭도 그 한도로 쓴다.
  *  몰이는 장부 끝 줄을 쓰고 종료 0으로 끝난다. 그 밖의 종료 · 신호나 끝 줄 없는 장부면 판정이 통과여도 통과로 치지 않는다(일꾼몰이 GPT GA1 · GA2).
  *  결과에 더하는 것: 건너뛴파일(서버에서 건너뛴 시험이 있는 파일), 서버환경(서버가 그 커밋에서 셈한 환경시험, 못 셈이면 null). */
-function 일꾼으로({ root, 시험, 새파일, 한도ms, 일꾼, 파일별셈 }) {
+function 일꾼으로({ root, 시험, 새파일, 한도ms, 일꾼, 파일별셈, 읽기 = null }) {
   const 쓴한도 = Number.isFinite(일꾼.한도ms) && 일꾼.한도ms > 0 ? Math.min(한도ms, 일꾼.한도ms) : 한도ms;
   const 이PC = [], 서버시험 = [];
   for (const 파일 of 시험) {
@@ -1018,6 +1067,8 @@ function 일꾼으로({ root, 시험, 새파일, 한도ms, 일꾼, 파일별셈 
   const 분기 = 이PC.length ? { 이PC전용: 이PC } : {};
   const 원격 = 일꾼.실행({ 시험: 서버시험, ...분기, 새파일, 한도ms: 쓴한도 });
   if (원격.되돌림) return 원격;
+  // 서버가 그 커밋의 tools/lib/희소읽기.cjs로 묶은 시험별 읽음(12-07). 없으면 null — 돌리기가 그 시험들을 못 봄으로 적는다.
+  if (읽기) 읽기.서버 = { 시험: 서버시험, 읽음: 원격.읽음 || null };
   const tap = (번호) => (Object.hasOwn(원격.taps || {}, String(번호)) ? 원격.taps[String(번호)] : null);
   const 몰이 = 원격.몰이 || {};
   const 판정 = 몰이판정({ 장부글: 원격.장부글, tap, 시험: 서버시험, root, 몰이, 한도ms: 쓴한도, 파일별셈 });

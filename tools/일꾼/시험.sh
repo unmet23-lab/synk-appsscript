@@ -14,7 +14,7 @@ export PATH="$HOME/py/bin:/usr/local/bin:$PATH" CI=1 SYNK_REQUIRE_TALK_SOURCE=0 
 log() { echo "[일꾼] $*" >&2; }
 : "${DEADLINE:=900}"
 남은() { echo $((DEADLINE - SECONDS)); }   # 마감까지 남은 초(SECONDS = 스크립트 시작부터)
-몰이몫() { echo $((LIMIT + 60 + 130)); }    # 시험 한도 · 몰이 끝 기다림 · 환경 셈(120초)과 여유 — 설치 전에 남겨 둘 몫
+몰이몫() { echo $((LIMIT + 60 + 130 + 30)); }    # 시험 한도 · 몰이 끝 기다림 · 환경 셈(120초) · 읽기 셈(25초)과 여유 — 설치 전에 남겨 둘 몫
 bundle=~/jobs/$JOB.bundle
 ref=refs/synk-worker/$JOB
 jd=~/jobs/$JOB.d
@@ -28,13 +28,14 @@ finish() {
       const [dir, n, slot] = process.argv.slice(1);
       const f = path.join(dir, "장부.jsonl");
       const 장부 = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null;
-      let 환경 = null;
+      let 환경 = null, 읽음 = null;
       try { const v = JSON.parse(fs.readFileSync(path.join(dir, "환경.json"), "utf8")); if (Array.isArray(v) && v.every((x) => typeof x === "string")) 환경 = v; } catch {}
+      try { 읽음 = JSON.parse(fs.readFileSync(path.join(dir, "읽음.json"), "utf8")); } catch {}
       const taps = {}, 앞 = slot.replace(/\/?$/, "/");
       for (let i = 0; i < Number(n); i++) { const t = path.join(dir, i + ".tap"); if (fs.existsSync(t)) taps[i] = fs.readFileSync(t, "utf8").split(앞).join(""); }
       // gzip해서 보낸다 — TAP은 잘 줄어 느린 회선에서도 SSH 한도 전에 닿는다(일꾼몰이-8 GA3). 상한은 두지 않는다 — 버리면 서버에서 본 실패까지
       // 잃는다(일꾼몰이-9 GA1). 그래도 한도를 넘기면 PC는 응답이 끊긴 것으로 보고 이 PC에서 돈다(일꾼 이전과 같다)
-      process.stdout.write(require("zlib").gzipSync(Buffer.from(JSON.stringify({ 장부, taps, 환경 }))).toString("base64") + "\n");
+      process.stdout.write(require("zlib").gzipSync(Buffer.from(JSON.stringify({ 장부, taps, 환경, 읽음 }))).toString("base64") + "\n");
     ' "$jd" "$ntests" "$d" || exit 1
   fi
   echo "@@끝"
@@ -83,8 +84,8 @@ if [ "$ntests" -gt 0 ]; then
   done
 fi
 rm -rf "$jd" && mkdir -p "$jd"
-# 마감 안에서 시험 한도를 줄인다 — 몰이 끝 기다림(50초) · 환경 셈(120초) · 여유를 남긴다
-l=$(( $(남은) - 60 - 130 )); [ "$l" -ge 30 ] || { log "마감 안에 시험할 시간이 없다"; finish 211; }
+# 마감 안에서 시험 한도를 줄인다 — 몰이 끝 기다림(50초) · 환경 셈(120초) · 읽기 셈(25초) · 여유를 남긴다
+l=$(( $(남은) - 60 - 130 - 30 )); [ "$l" -ge 30 ] || { log "마감 안에 시험할 시간이 없다"; finish 211; }
 [ "$l" -lt "$LIMIT" ] && LIMIT=$l
 TESTS_B64="$TESTS_B64" node -e '
   const fs = require("fs");
@@ -97,7 +98,13 @@ d=$s
 cd "$s"
 # 몰이는 한도에 닿으면 자기가 띄운 실행기만 끈다. 리눅스에서는 시험 파일이 그 실행기의 따로 된 자식이라 남을 수 있다 — 몰이가 끝나면
 # 이 작업 표(SYNK_일꾼작업)를 물려받은 프로세스를 다 끈다. 다음 시험이 같은 자리를 쓸 때 옛 시험이 돌지 않게(일꾼몰이 GPT GA9)
-env "SYNK_새파일=${NEW_JSON:-[]}" "SYNK_일꾼작업=$JOB" timeout --kill-after=10 "$((LIMIT + 40))" node tools/lib/관련시험몰이.cjs "$jd/일.json" >&2
+# CI가 시험마다 붙이는 읽기 기록(tools/ci읽기기록.cjs)을 여기서도 붙인다 — 시험이 CI 희소 체크아웃 밖 파일을 읽었는지 PC가 가른다(12-07).
+# 그 커밋에 묶는 도구(tools/lib/희소읽기.cjs)가 없으면 붙이지 않는다(PC는 읽음이 없으면 못 봄으로 적는다).
+trace=()
+if [ -f "$s/tools/lib/희소읽기.cjs" ] && [ -f "$s/tools/ci읽기기록.cjs" ]; then
+  mkdir -p "$jd/읽기" && trace=("SYNK_READ_TRACE_DIR=$jd/읽기" "NODE_OPTIONS=${NODE_OPTIONS:+$NODE_OPTIONS }--require=$s/tools/ci읽기기록.cjs")
+fi
+env "SYNK_새파일=${NEW_JSON:-[]}" "SYNK_일꾼작업=$JOB" ${trace[@]+"${trace[@]}"} timeout --kill-after=10 "$((LIMIT + 40))" node tools/lib/관련시험몰이.cjs "$jd/일.json" >&2
 rc=$?
 for p in $(pgrep -u "$(id -u)"); do
   [ "$p" = "$$" ] && continue
@@ -115,4 +122,16 @@ TESTS_B64="$TESTS_B64" timeout "$et" node -e '
   const 시험 = Buffer.from(process.env.TESTS_B64, "base64").toString("utf8").split("\n").filter(Boolean);
   require("fs").writeFileSync(process.argv[2], JSON.stringify(관련.환경시험(process.argv[1], 시험)));
 ' "$s" "$jd/환경.json" >&2 || { log "환경 셈 실패"; rm -f "$jd/환경.json"; }
+# 읽기 기록을 시험 파일별 읽음으로 묶는다(그 커밋의 tools/lib/희소읽기.cjs 시험읽음). 못 묶으면 파일을 쓰지 않는다(null)
+if [ -d "$jd/읽기" ]; then
+  rt=$(( $(남은) - 10 )); [ "$rt" -gt 25 ] && rt=25; [ "$rt" -ge 5 ] || rt=5
+  TESTS_B64="$TESTS_B64" NEW_JSON="${NEW_JSON:-[]}" timeout "$rt" node -e '
+    const 희소 = require(process.argv[1] + "/tools/lib/희소읽기.cjs");
+    const 시험 = Buffer.from(process.env.TESTS_B64, "base64").toString("utf8").split("\n").filter(Boolean);
+    // 이번 push의 새 파일(NEW_JSON)도 PC 쪽 돌리기처럼 더할추적으로 넘긴다. 못 읽으면 빈 목록이다
+    let 더할추적 = [];
+    try { const v = JSON.parse(process.env.NEW_JSON || "[]"); if (Array.isArray(v)) 더할추적 = v.filter((x) => typeof x === "string"); } catch {}
+    require("fs").writeFileSync(process.argv[2], JSON.stringify(희소.시험읽음({ root: process.argv[1], 시험, 폴더: process.argv[3], 더할추적 })));
+  ' "$s" "$jd/읽음.json" "$jd/읽기" >&2 || { log "읽기 셈 실패"; rm -f "$jd/읽음.json"; }
+fi
 finish $rc
