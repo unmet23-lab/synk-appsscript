@@ -2,9 +2,13 @@ extends Node
 ## Front Desk client: connects GameState logic, the 3D lobby stage and the mobile UI.
 
 const GameState := preload("res://scripts/game_state.gd")
-const Stage := preload("res://scripts/lobby_stage_3d.gd")
+const Stage := preload("res://scripts/lobby_stage_25d.gd")
 const Sfx := preload("res://scripts/sfx_synth.gd")
 const UiIcon := preload("res://scripts/ui_icon.gd")
+
+const ART_PROP := "res://assets/art/props/"
+const ART_AVATAR := "res://assets/art/avatars/"
+const ART_LOBBY := "res://assets/art/lobbies/"
 
 const F_REG := preload("res://assets/fonts/SUIT-Regular.otf")
 const F_MED := preload("res://assets/fonts/SUIT-Medium.otf")
@@ -25,7 +29,8 @@ const RED := Color(0.9, 0.29, 0.31)
 const SMALL_GOLD := Color(0.52, 0.33, 0.02)
 const PAT_RED := Color(0.73, 0.11, 0.11)
 const GREEN := Color(0.24, 0.72, 0.47)
-const GLASS := Color(0.07, 0.09, 0.14, 0.74)
+const GLASS := Color(0.11, 0.085, 0.075, 0.80)
+const GLASS_BORDER := Color(0.93, 0.72, 0.34, 0.30)
 const MUTED := Color(0.42, 0.44, 0.5)
 const STAT_COLORS := {"satisfaction": Color(1.0, 0.52, 0.5), "trust": Color(0.42, 0.64, 1.0), "mental": Color(0.36, 0.84, 0.62)}
 ## Badge colours carry white text, so each one keeps at least 4.5:1 contrast against white.
@@ -64,6 +69,10 @@ var pat_role: Label
 var pat_fill: ColorRect
 var pat_track: Control
 var pat_line: Label
+var step_lbl: Label
+var streak := 0
+var streak_pill: PanelContainer
+var streak_lbl: Label
 var bubble: PanelContainer
 var bubble_name: Label
 var bubble_text: Label
@@ -71,6 +80,8 @@ var bubble_tail: Polygon2D
 var lang_row: HBoxContainer
 var lang_btns: Dictionary = {}
 var note: PanelContainer
+var note_avatar_box: PanelContainer
+var note_avatar_tex: TextureRect
 var note_name: Label
 var note_text: Label
 var note_left := 0.0
@@ -86,6 +97,8 @@ var act_next: Control
 var act_next_lbl: Label
 var dock: Control
 var dock_btns: Dictionary = {}
+var dock_thumbs: Dictionary = {}
+var _art_cache: Dictionary = {}
 var modal_dim: ColorRect
 var modal: PanelContainer
 var modal_title: Label
@@ -111,8 +124,8 @@ var bubble_speaker := ""
 signal say_done
 
 # guest
-var cur_char: Node3D
-var queue_char: Node3D
+var cur_char: Node
+var queue_char: Node
 var at_counter := false
 var busy := false
 var resolved_ready := false
@@ -312,6 +325,42 @@ func _icon(kind: String, sz: float, col := INK, acc := GOLD) -> Control:
 	return i
 
 
+func _art(path_: String) -> Texture2D:
+	if _art_cache.has(path_):
+		return _art_cache[path_]
+	if ResourceLoader.exists(path_):
+		var res = load(path_)
+		if res is Texture2D:
+			_art_cache[path_] = res
+			return res
+	return null
+
+
+func _avatar_badge(key: String, sz := 92.0, border_col := GOLD) -> PanelContainer:
+	var box := PanelContainer.new()
+	box.custom_minimum_size = Vector2(sz, sz)
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_stylebox_override("panel", _pad(_sb(Color(0.99, 0.96, 0.90), int(sz * 0.5), 4, border_col), 4, 4))
+	var tr := TextureRect.new()
+	tr.texture = _art(ART_AVATAR + key + ".webp")
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(tr)
+	return box
+
+
+func _speaker_avatar_key(speaker: String) -> String:
+	if speaker.begins_with("민지"):
+		return "minji"
+	if speaker.begins_with("지훈"):
+		return "jihoon"
+	if speaker.begins_with("박 지배인") or speaker == "manager":
+		return "manager"
+	return ""
+
+
 func _speaker_name(sp: String) -> String:
 	match sp:
 		"player": return "나"
@@ -334,6 +383,7 @@ func tx(v) -> String:
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = 10
 	add_child(layer)
 	ui_root = Control.new()
 	ui_root.size = Vector2(W, H)
@@ -347,9 +397,23 @@ func _build_ui() -> void:
 	_build_bubble()
 	_build_actions()
 	_build_dock()
-	# modal
+	_build_hud()
+	# penalty flash
+	flash = Panel.new()
+	flash.size = Vector2(W, H)
+	var fs := _sb(Color(0.9, 0.1, 0.12, 0.16), 0, 34, Color(0.95, 0.15, 0.18, 0.95))
+	flash.add_theme_stylebox_override("panel", fs)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.modulate.a = 0.0
+	ui_root.add_child(flash)
+	floaters = _ctl(Vector2.ZERO, Vector2(W, H), ui_root)
+	screen = Control.new()
+	screen.size = Vector2(W, H)
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_root.add_child(screen)
+	# modal sits above full screens (e.g. title career roadmap) as well as play UI
 	modal_dim = ColorRect.new()
-	modal_dim.color = Color(0.03, 0.04, 0.07, 0.55)
+	modal_dim.color = Color(0.03, 0.04, 0.07, 0.62)
 	modal_dim.size = Vector2(W, H)
 	modal_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	modal_dim.visible = false
@@ -380,21 +444,6 @@ func _build_ui() -> void:
 	modal_foot = VBoxContainer.new()
 	modal_foot.add_theme_constant_override("separation", 12)
 	mv.add_child(modal_foot)
-
-	_build_hud()
-	# penalty flash
-	flash = Panel.new()
-	flash.size = Vector2(W, H)
-	var fs := _sb(Color(0.9, 0.1, 0.12, 0.16), 0, 34, Color(0.95, 0.15, 0.18, 0.95))
-	flash.add_theme_stylebox_override("panel", fs)
-	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	flash.modulate.a = 0.0
-	ui_root.add_child(flash)
-	floaters = _ctl(Vector2.ZERO, Vector2(W, H), ui_root)
-	screen = Control.new()
-	screen.size = Vector2(W, H)
-	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui_root.add_child(screen)
 	# the note sits above full screens so the shop can still show a bright, tappable note
 	_build_note()
 	toast = PanelContainer.new()
@@ -415,31 +464,38 @@ func _build_ui() -> void:
 func _build_hud() -> void:
 	hud = _ctl(Vector2.ZERO, Vector2(W, 380), ui_root)
 	var pill := PanelContainer.new()
-	pill.position = Vector2(24, 26)
-	pill.size = Vector2(W - 48, 104)
-	pill.add_theme_stylebox_override("panel", _pad(_sb(GLASS, 999), 34, 10, 14))
+	pill.position = Vector2(24, 18)
+	pill.size = Vector2(W - 48, 96)
+	pill.add_theme_stylebox_override("panel", _pad(_sb(GLASS, 999, 2, GLASS_BORDER, 6), 30, 8, 12))
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(pill)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 22)
+	row.add_theme_constant_override("separation", 18)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	pill.add_child(row)
-	day_lbl = _label("DAY 1", 44, GOLD, F_LATIN)
+	day_lbl = _label("DAY 1", 42, GOLD, F_LATIN)
 	row.add_child(day_lbl)
-	rank_lbl = _label("수습 프런트", 36, Color.WHITE, F_BOLD)
+	rank_lbl = _label("수습 프런트", 34, Color.WHITE, F_BOLD)
 	row.add_child(rank_lbl)
+	streak_pill = PanelContainer.new()
+	streak_pill.add_theme_stylebox_override("panel", _pad(_sb(Color(0.95, 0.72, 0.24, 0.96), 999), 16, 4))
+	streak_pill.visible = false
+	streak_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	streak_lbl = _label("", 24, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER)
+	streak_pill.add_child(streak_lbl)
+	row.add_child(streak_pill)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(sp)
-	rp_lbl = _label("0 RP", 34, Color(1.0, 0.86, 0.5), F_MONO)
+	rp_lbl = _label("0 RP", 32, Color(1.0, 0.86, 0.5), F_MONO)
 	row.add_child(rp_lbl)
-	clock_lbl = _label("08:05", 42, Color.WHITE, F_MONO)
+	clock_lbl = _label("08:05", 40, Color.WHITE, F_MONO)
 	row.add_child(clock_lbl)
 	var mute := _tap(_sb(Color(1, 1, 1, 0.14), 999), _toggle_mute, null, "소리 끄기")
-	mute.custom_minimum_size = Vector2(80, 80)
+	mute.custom_minimum_size = Vector2(76, 76)
 	mute_btn = mute
-	mute_icon = _icon("sound", 80, Color.WHITE)
+	mute_icon = _icon("sound", 76, Color.WHITE)
 	mute.add_child(mute_icon)
 	row.add_child(mute)
 	# gauges
@@ -447,42 +503,42 @@ func _build_hud() -> void:
 	var gw := (W - 48 - 2 * 16) / 3.0
 	for k in ["satisfaction", "trust", "mental"]:
 		var box := PanelContainer.new()
-		box.position = Vector2(gx, 142)
-		box.size = Vector2(gw, 96)
-		box.add_theme_stylebox_override("panel", _pad(_sb(GLASS, 30), 24, 12))
+		box.position = Vector2(gx, 124)
+		box.size = Vector2(gw, 86)
+		box.add_theme_stylebox_override("panel", _pad(_sb(GLASS, 26, 2, GLASS_BORDER), 22, 10))
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hud.add_child(box)
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 8)
+		v.add_theme_constant_override("separation", 6)
 		box.add_child(v)
 		var hr := HBoxContainer.new()
 		v.add_child(hr)
-		var nl := _label(gs.stat_label(k), 30, Color(1, 1, 1, 0.92), F_BOLD)
+		var nl := _label(gs.stat_label(k), 28, Color(1, 1, 1, 0.94), F_BOLD)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hr.add_child(nl)
-		var vl := _label("50", 30, STAT_COLORS[k], F_MONO)
+		var vl := _label("50", 28, STAT_COLORS[k], F_MONO)
 		hr.add_child(vl)
 		var track := Control.new()
-		track.custom_minimum_size = Vector2(gw - 48, 18)
+		track.custom_minimum_size = Vector2(gw - 44, 16)
 		track.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(track)
 		var bg := ColorRect.new()
 		bg.color = Color(1, 1, 1, 0.16)
-		bg.size = Vector2(gw - 48, 18)
+		bg.size = Vector2(gw - 44, 16)
 		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		track.add_child(bg)
 		var fillr := ColorRect.new()
 		fillr.color = STAT_COLORS[k]
-		fillr.size = Vector2((gw - 48) * 0.5, 18)
+		fillr.size = Vector2((gw - 44) * 0.5, 16)
 		fillr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		track.add_child(fillr)
-		gauges[k] = {"box": box, "fill": fillr, "val": vl, "w": gw - 48, "shown": -1}
+		gauges[k] = {"box": box, "fill": fillr, "val": vl, "w": gw - 44, "shown": -1}
 		gx += gw + 16
-	# guest patience
+	# guest patience + check-in step breadcrumb
 	pat_box = PanelContainer.new()
-	pat_box.position = Vector2(150, 252)
-	pat_box.size = Vector2(W - 300, 70)
-	pat_box.add_theme_stylebox_override("panel", _pad(_sb(Color(1, 1, 1, 0.94), 999, 0, Color(0, 0, 0, 0), 4), 30, 10))
+	pat_box.position = Vector2(90, 220)
+	pat_box.size = Vector2(W - 180, 68)
+	pat_box.add_theme_stylebox_override("panel", _pad(_sb(Color(1, 0.99, 0.96, 0.95), 34, 2, Color(0.88, 0.78, 0.60, 0.65), 6), 28, 10))
 	pat_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(pat_box)
 	var pv := VBoxContainer.new()
@@ -493,11 +549,11 @@ func _build_hud() -> void:
 	pv.add_child(ph)
 	pat_name = _label("", 32, INK, F_HEAVY)
 	ph.add_child(pat_name)
-	pat_role = _label("", 26, MUTED, F_MED)
+	pat_role = _label("", 25, MUTED, F_MED)
 	pat_role.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pat_role.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	ph.add_child(pat_role)
-	var wait_l := _label("기다림", 24, MUTED, F_BOLD)
+	var wait_l := _label("기다림", 23, MUTED, F_BOLD)
 	wait_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	ph.add_child(wait_l)
 	pat_track = Control.new()
@@ -506,26 +562,29 @@ func _build_hud() -> void:
 	ph.add_child(pat_track)
 	var ptb := ColorRect.new()
 	ptb.color = Color(0, 0, 0, 0.1)
-	ptb.size = Vector2(200, 16)
-	ptb.position.y = 10
+	ptb.size = Vector2(200, 14)
+	ptb.position.y = 8
 	pat_track.add_child(ptb)
 	pat_fill = ColorRect.new()
 	pat_fill.color = GREEN
-	pat_fill.size = Vector2(0, 16)
-	pat_fill.position.y = 10
+	pat_fill.size = Vector2(0, 14)
+	pat_fill.position.y = 8
 	pat_track.add_child(pat_fill)
-	pat_line = _label("", 26, PAT_RED, F_BOLD)
+	step_lbl = _label("", 23, SMALL_GOLD, F_BOLD)
+	step_lbl.visible = false
+	pv.add_child(step_lbl)
+	pat_line = _label("", 25, PAT_RED, F_BOLD)
 	pat_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	pat_line.custom_minimum_size.x = W - 380
+	pat_line.custom_minimum_size.x = W - 260
 	pat_line.visible = false
 	pv.add_child(pat_line)
 
 
 func _build_bubble() -> void:
 	bubble = PanelContainer.new()
-	bubble.position = Vector2(60, 340)
-	bubble.size = Vector2(W - 120, 10)
-	bubble.add_theme_stylebox_override("panel", _pad(_sb(Color(1, 1, 1, 0.97), 44, 0, Color(0, 0, 0, 0), 10), 40, 26))
+	bubble.position = Vector2(54, 338)
+	bubble.size = Vector2(W - 108, 10)
+	bubble.add_theme_stylebox_override("panel", _pad(_sb(Color(1, 0.992, 0.97, 0.97), 38, 3, Color(0.88, 0.78, 0.60, 0.7), 10), 36, 22))
 	bubble.mouse_filter = Control.MOUSE_FILTER_STOP
 	bubble.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and typing:
@@ -533,12 +592,12 @@ func _build_bubble() -> void:
 	)
 	ui_root.add_child(bubble)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 8)
 	bubble.add_child(v)
 	var hr := HBoxContainer.new()
 	hr.add_theme_constant_override("separation", 10)
 	v.add_child(hr)
-	bubble_name = _label("", 30, GOLD.darkened(0.25), F_HEAVY)
+	bubble_name = _label("", 29, SMALL_GOLD, F_HEAVY)
 	bubble_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hr.add_child(bubble_name)
 	lang_row = HBoxContainer.new()
@@ -553,12 +612,12 @@ func _build_bubble() -> void:
 		lang_row.add_child(b)
 		lang_btns[code] = b
 	lang_row.visible = false
-	bubble_text = _label("", 40, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
-	bubble_text.custom_minimum_size.x = W - 200
+	bubble_text = _label("", 38, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
+	bubble_text.custom_minimum_size.x = W - 188
 	v.add_child(bubble_text)
 	bubble_tail = Polygon2D.new()
-	bubble_tail.polygon = PackedVector2Array([Vector2(-26, -4), Vector2(26, -4), Vector2(0, 30)])
-	bubble_tail.color = Color(1, 1, 1, 0.97)
+	bubble_tail.polygon = PackedVector2Array([Vector2(-24, -4), Vector2(24, -4), Vector2(0, 26)])
+	bubble_tail.color = Color(1, 0.992, 0.97, 0.97)
 	bubble.add_child(bubble_tail)
 	bubble.resized.connect(func() -> void: bubble_tail.position = Vector2(bubble.size.x / 2, bubble.size.y))
 	bubble.visible = false
@@ -566,25 +625,38 @@ func _build_bubble() -> void:
 
 func _build_note() -> void:
 	note = PanelContainer.new()
-	note.position = Vector2(40, 1262)
-	note.size = Vector2(W - 80, 10)
-	note.add_theme_stylebox_override("panel", _pad(_sb(Color(1.0, 0.9, 0.52), 22, 0, Color(0, 0, 0, 0), 10), 34, 24))
+	note.position = Vector2(36, 1262)
+	note.size = Vector2(W - 72, 10)
+	note.add_theme_stylebox_override("panel", _pad(_sb(Color(1.0, 0.955, 0.835, 0.98), 28, 3, GOLD, 12), 26, 20))
 	note.mouse_filter = Control.MOUSE_FILTER_STOP
 	note.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed:
 			note_left = 0.0
 	)
-	note.rotation = deg_to_rad(-0.6)
+	note.rotation = deg_to_rad(-0.35)
 	ui_root.add_child(note)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 18)
 	note.add_child(h)
+	note_avatar_box = PanelContainer.new()
+	note_avatar_box.custom_minimum_size = Vector2(94, 94)
+	note_avatar_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	note_avatar_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	note_avatar_box.add_theme_stylebox_override("panel", _pad(_sb(Color(0.99, 0.97, 0.92), 47, 4, GOLD), 3, 3))
+	note_avatar_tex = TextureRect.new()
+	note_avatar_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	note_avatar_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	note_avatar_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	note_avatar_box.add_child(note_avatar_tex)
+	h.add_child(note_avatar_box)
 	var nv := VBoxContainer.new()
+	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(nv)
-	note_name = _label("민지", 30, Color(0.45, 0.3, 0.08), F_HEAVY)
+	note_name = _label("민지", 29, Color(0.50, 0.31, 0.06), F_HEAVY)
 	nv.add_child(note_name)
-	note_text = _label("", 34, Color(0.25, 0.18, 0.08), F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
-	note_text.custom_minimum_size.x = W - 190
+	note_text = _label("", 33, Color(0.20, 0.14, 0.07), F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
+	note_text.custom_minimum_size.x = W - 260
 	note_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nv.add_child(note_text)
 	note.visible = false
@@ -624,9 +696,12 @@ func _build_actions() -> void:
 
 func _build_dock() -> void:
 	dock = PanelContainer.new()
-	dock.position = Vector2(0, 1640)
-	dock.size = Vector2(W, 280)
-	dock.add_theme_stylebox_override("panel", _pad(_sb(Color(0.08, 0.1, 0.15, 0.9), 0), 16, 18, 16, 36))
+	dock.position = Vector2(0, 1638)
+	dock.size = Vector2(W, 282)
+	var ds := _pad(_sb(Color(0.10, 0.08, 0.07, 0.93), 0), 16, 18, 16, 32)
+	ds.border_width_top = 3
+	ds.border_color = Color(0.93, 0.72, 0.34, 0.45)
+	dock.add_theme_stylebox_override("panel", ds)
 	dock.mouse_filter = Control.MOUSE_FILTER_STOP
 	ui_root.add_child(dock)
 	var row := HBoxContainer.new()
@@ -635,16 +710,22 @@ func _build_dock() -> void:
 	dock.add_child(row)
 	for d in DOCK:
 		var key: String = d[0]
-		var b := _tap(_pad(_sb(Color(1, 1, 1, 0.08), 32, 4, Color(1, 1, 1, 0.0)), 6, 14), func() -> void: on_prop(key, true), row, str(d[1]))
+		var b := _tap(_pad(_sb(Color(1, 0.96, 0.9, 0.08), 30, 3, Color(1, 0.9, 0.7, 0.12)), 6, 12), func() -> void: on_prop(key, true), row, str(d[1]))
 		b.custom_minimum_size = Vector2(194, 214)
 		var v := VBoxContainer.new()
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.add_theme_constant_override("separation", 8)
 		b.add_child(v)
-		var ic := _icon(key, 118, Color(0.94, 0.94, 0.97), GOLD)
-		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		v.add_child(ic)
-		var l := _label(d[1], 29, Color(1, 1, 1, 0.92), F_BOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		var thumb := TextureRect.new()
+		thumb.texture = _art(ART_PROP + "prop_" + key + ".webp")
+		thumb.custom_minimum_size = Vector2(118, 118)
+		thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		thumb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(thumb)
+		dock_thumbs[key] = thumb
+		var l := _label(d[1], 28, Color(1, 0.97, 0.92, 0.95), F_BOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		v.add_child(l)
 		dock_btns[key] = b
 
@@ -731,11 +812,43 @@ func float_deltas(deltas: Dictionary) -> void:
 
 
 func penalty_fx() -> void:
+	streak = 0
+	if is_instance_valid(streak_pill):
+		streak_pill.visible = false
 	sfx.play("penalty")
 	stage.shake(0.2, 0.045)
 	flash.modulate.a = 1.0
 	var tw := create_tween()
 	tw.tween_property(flash, "modulate:a", 0.0, 0.7).set_delay(0.12)
+
+
+func _bump_streak() -> void:
+	streak += 1
+	if is_instance_valid(streak_pill):
+		streak_pill.visible = streak >= 2
+		if streak >= 2:
+			streak_lbl.text = "완벽 응대 x%d" % streak
+			streak_pill.pivot_offset = streak_pill.size / 2
+			streak_pill.scale = Vector2(0.7, 0.7)
+			var tw := create_tween()
+			tw.tween_property(streak_pill, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+			sfx.play("combo", 0.95 + minf(streak, 6) * 0.07)
+			_spawn_pop_text("완벽 응대 x%d!" % streak, Vector2(W * 0.5 - 140.0, 480.0), Color(1.0, 0.88, 0.38))
+
+
+func _spawn_pop_text(txt: String, pos: Vector2, col := GOLD) -> void:
+	var l := _label(txt, 48, col, F_HEAVY)
+	l.add_theme_color_override("font_outline_color", Color(0.12, 0.08, 0.04))
+	l.add_theme_constant_override("outline_size", 12)
+	l.position = pos
+	floaters.add_child(l)
+	l.pivot_offset = Vector2(60, 26)
+	l.scale = Vector2(0.5, 0.5)
+	var tw := create_tween()
+	tw.tween_property(l, "scale", Vector2(1.12, 1.12), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(l, "position:y", pos.y - 70.0, 0.85).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, 0.38)
+	tw.tween_callback(l.queue_free)
 
 
 func show_toast(text: String, sec := 2.4) -> void:
@@ -787,6 +900,23 @@ func _clear_notes() -> void:
 func _present_note(speaker: String, text: String, dur: float) -> void:
 	note_name.text = speaker
 	note_text.text = text
+	var av_key := _speaker_avatar_key(speaker)
+	if av_key == "minji" and (text.contains("깔끔") or text.contains("나이스") or text.contains("딱 그렇게") or text.contains("그거야") or text.contains("새 인코더") or text.contains("분위기부터 다르다")):
+		av_key = "minji_happy"
+	if av_key != "":
+		var av_tex := _art(ART_AVATAR + av_key + ".webp")
+		if av_tex == null and av_key == "minji_happy":
+			av_tex = _art(ART_AVATAR + "minji.webp")
+		if av_tex != null:
+			note_avatar_tex.texture = av_tex
+			note_avatar_box.visible = true
+			note_text.custom_minimum_size.x = W - 260
+		else:
+			note_avatar_box.visible = false
+			note_text.custom_minimum_size.x = W - 150
+	else:
+		note_avatar_box.visible = false
+		note_text.custom_minimum_size.x = W - 150
 	note.visible = true
 	note.reset_size()
 	note_left = dur
@@ -926,12 +1056,14 @@ func show_title() -> void:
 	stage.set_lighting("morning")
 	stage.set_staff(true, false, gs.campaign.cast)
 	var bg := _screen_bg(0.0)
+	if is_instance_valid(stage.minji):
+		stage.minji.set_face("happy")
 	var grad := TextureRect.new()
 	var gt := GradientTexture2D.new()
 	var gr := Gradient.new()
-	gr.set_color(0, Color(0.04, 0.05, 0.09, 0.0))
-	gr.set_color(1, Color(0.04, 0.05, 0.09, 0.92))
-	gr.add_point(0.45, Color(0.04, 0.05, 0.09, 0.25))
+	gr.set_color(0, Color(0.07, 0.05, 0.04, 0.12))
+	gr.set_color(1, Color(0.07, 0.05, 0.04, 0.88))
+	gr.add_point(0.62, Color(0.07, 0.05, 0.04, 0.08))
 	gt.gradient = gr
 	gt.fill_from = Vector2(0, 0)
 	gt.fill_to = Vector2(0, 1)
@@ -941,20 +1073,20 @@ func show_title() -> void:
 	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.add_child(grad)
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", _pad(_sb(Color(0.07, 0.09, 0.14, 0.78), 48), 50, 40))
-	top.position = Vector2(90, 150)
+	top.add_theme_stylebox_override("panel", _pad(_sb(Color(0.11, 0.085, 0.07, 0.82), 44, 3, Color(0.93, 0.72, 0.34, 0.55), 14), 48, 36))
+	top.position = Vector2(90, 120)
 	top.size = Vector2(W - 180, 10)
 	screen.add_child(top)
 	var tv := VBoxContainer.new()
 	tv.add_theme_constant_override("separation", 6)
 	top.add_child(tv)
 	tv.add_child(_label("HOTEL FRONT", 34, GOLD, F_LATIN, HORIZONTAL_ALIGNMENT_CENTER))
-	tv.add_child(_label("프런트 데스크", 118, Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
-	tv.add_child(_label("카운터 뒤에서 보내는 사흘 근무", 38, Color(1, 1, 1, 0.8), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
+	tv.add_child(_label("프런트 데스크", 116, Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
+	tv.add_child(_label("카운터 뒤에서 보내는 사흘 근무", 36, Color(1, 0.96, 0.88, 0.86), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 26)
-	box.position = Vector2(190, 1310)
-	box.size = Vector2(W - 380, 10)
+	box.add_theme_constant_override("separation", 20)
+	box.position = Vector2(180, 1485)
+	box.size = Vector2(W - 360, 10)
 	screen.add_child(box)
 	var has_save := FileAccess.file_exists(save_path)
 	if has_save:
@@ -966,25 +1098,76 @@ func show_title() -> void:
 			info = "사흘 근무 마침"
 		if typeof(sd) == TYPE_DICTIONARY and sd.get("phase", "") == "promotion":
 			info = "사흘 근무 마침, 승급 결과"
-		box.add_child(_button("이어하기", continue_game, "primary", 50))
-		box.add_child(_label(info, 30, Color(1, 1, 1, 0.75), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
-		box.add_child(_button("처음부터 다시", _ask_restart, "ghost", 42))
+		box.add_child(_button("이어하기", continue_game, "primary", 48))
+		box.add_child(_label(info, 28, Color(1, 0.96, 0.88, 0.82), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
+		var sub_row := HBoxContainer.new()
+		sub_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		sub_row.add_theme_constant_override("separation", 16)
+		box.add_child(sub_row)
+		sub_row.add_child(_button("처음부터 다시", _ask_restart, "ghost", 36, 340))
+		sub_row.add_child(_button("올라갈 길 보기", _show_roadmap_preview, "dark", 36, 340))
 	else:
-		box.add_child(_button("출근하기", new_game, "primary", 54))
-		box.add_child(_label("손님 아홉 명, 사흘 근무", 30, Color(1, 1, 1, 0.75), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
-	var foot := _label("소리를 켜고 하면 카운터 손맛이 살아나요", 28, Color(1, 1, 1, 0.55), F_REG, HORIZONTAL_ALIGNMENT_CENTER)
-	foot.position = Vector2(0, 1800)
-	foot.size = Vector2(W, 50)
+		box.add_child(_button("출근하기", new_game, "primary", 52))
+		box.add_child(_label("손님 아홉 명, 사흘 근무", 30, Color(1, 0.96, 0.88, 0.85), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
+		box.add_child(_button("이 건물에서 올라갈 길 보기", _show_roadmap_preview, "ghost", 34))
+	var foot := _label("카운터 위 황동 벨도 눌러 볼 수 있어요 (단축키 B)  |  소리 켜기 권장", 26, Color(1, 0.95, 0.86, 0.65), F_REG, HORIZONTAL_ALIGNMENT_CENTER)
+	foot.position = Vector2(0, 1848)
+	foot.size = Vector2(W, 46)
 	screen.add_child(foot)
+	var bell_rect: Rect2 = stage.prop_rects["bell"]
+	var bell_a11y := _tap(_sb(Color(0, 0, 0, 0), 28), _ring_bell, screen, "황동 벨 울리기")
+	bell_a11y.position = bell_rect.position
+	bell_a11y.size = bell_rect.size
+
+
+func _show_roadmap_preview() -> void:
+	var day_no: int = gs.day_number()
+	var is_promoted: bool = gs.promoted
+	if mode == "title" and FileAccess.file_exists(save_path):
+		var sd = GameState._read_json(save_path)
+		if typeof(sd) == TYPE_DICTIONARY:
+			day_no = int(sd.get("day_index", 0)) + 1
+			is_promoted = bool(sd.get("promoted", false))
+	var body := open_modal("이 건물에서 올라갈 길")
+	body.add_child(_label("수습 프런트부터 총지배인까지, 이 호텔에서 올라가는 네 층의 길이에요.", 30, Color(0.28, 0.30, 0.35), F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
+	var f3_rank := "당직지배인 (승급 완료)" if is_promoted else "당직지배인 (이번 승급 목표)"
+	var floors := [
+		{"floor": 4, "rank": "총지배인", "desc": "객실 판매와 직원 배치를 짜고, 호텔 전체 후기와 매출을 책임지는 자리예요.", "now": false},
+		{"floor": 3, "rank": f3_rank, "desc": "객실 업그레이드까지 직접 정하고, 밤사이 오버부킹 이관 여부를 판단해요.", "now": is_promoted},
+		{"floor": 2, "rank": "프런트 사원과 야간 책임 프런트", "desc": "영문 VIP 응대, 시재 점검, 야간 만실 위기까지 스스로 버텨 내는 핵심 실무예요.", "now": day_no >= 2 and not is_promoted},
+		{"floor": 1, "rank": "수습 프런트", "desc": "여권 확인, 객실 상태 코드 판독, 카드 당일 취소와 하우스키핑 무전을 익혀요.", "now": day_no == 1 and not is_promoted},
+	]
+	for f in floors:
+		var hi: bool = f.now
+		var fc := _card(NAVY if hi else Color(0.95, 0.92, 0.86), 26, 26)
+		body.add_child(fc)
+		var fh := HBoxContainer.new()
+		fh.add_theme_constant_override("separation", 20)
+		fc.add_child(fh)
+		fh.add_child(_label("%d층" % int(f.floor), 48, GOLD if hi else SMALL_GOLD, F_HEAVY))
+		var fv := VBoxContainer.new()
+		fv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fv.add_theme_constant_override("separation", 4)
+		fh.add_child(fv)
+		fv.add_child(_label(str(f.rank), 34, Color.WHITE if hi else INK, F_HEAVY, HORIZONTAL_ALIGNMENT_LEFT, true))
+		var dl := _label(str(f.desc), 28, Color(1, 1, 1, 0.88) if hi else Color(0.26, 0.28, 0.33), F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
+		dl.custom_minimum_size.x = 660
+		fv.add_child(dl)
 
 
 func new_game() -> void:
+	streak = 0
+	if is_instance_valid(streak_pill):
+		streak_pill.visible = false
 	gs.new_game()
 	_save("brief")
 	show_brief()
 
 
 func continue_game() -> void:
+	streak = 0
+	if is_instance_valid(streak_pill):
+		streak_pill.visible = false
 	var d: Dictionary = gs.load_from(save_path)
 	if d.is_empty():
 		new_game()
@@ -1068,6 +1251,8 @@ func _apply_day_scene() -> void:
 	stage.show_cash(false)
 	stage.show_receipt_paper(false)
 	stage.set_encoder_state("idle")
+	if dock_thumbs.has("encoder") and is_instance_valid(dock_thumbs["encoder"]):
+		(dock_thumbs["encoder"] as TextureRect).texture = _art(ART_PROP + ("prop_encoder_gold.webp" if gs.has_upgrade("fast_encoder") else "prop_encoder.webp"))
 
 
 func show_brief() -> void:
@@ -1107,17 +1292,24 @@ func show_brief() -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 18)
 		v.add_child(row)
-		var chip := PanelContainer.new()
+		var av_k := str(ln.speaker)
+		if av_k == "minji" or av_k == "manager" or av_k == "jihoon":
+			var bc := GOLD if av_k == "minji" else (NAVY if av_k == "manager" else CHIP_BLUE)
+			row.add_child(_avatar_badge(av_k, 88.0, bc))
+		var bv := VBoxContainer.new()
+		bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bv.add_theme_constant_override("separation", 6)
+		row.add_child(bv)
 		var cc := GOLD if ln.speaker == "minji" else (NAVY if ln.speaker == "manager" else CHIP_BLUE)
-		chip.add_theme_stylebox_override("panel", _pad(_sb(cc, 999), 22, 8))
-		chip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		chip.custom_minimum_size.x = 170
-		chip.add_child(_label(_speaker_name(ln.speaker), 30, INK if ln.speaker == "minji" else Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
-		row.add_child(chip)
-		var lt := _label(str(ln.line), 36, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var chip := PanelContainer.new()
+		chip.add_theme_stylebox_override("panel", _pad(_sb(cc, 999), 20, 4))
+		chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		chip.add_child(_label(_speaker_name(ln.speaker), 26, INK if ln.speaker == "minji" else Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
+		bv.add_child(chip)
+		var lt := _label(str(ln.line), 34, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
 		lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lt.custom_minimum_size.x = 640
-		row.add_child(lt)
+		lt.custom_minimum_size.x = 700
+		bv.add_child(lt)
 	var info := HBoxContainer.new()
 	info.add_theme_constant_override("separation", 14)
 	v.add_child(info)
@@ -1174,14 +1366,14 @@ func _start_guest(from_queue: bool) -> void:
 	busy = true
 	resolved_ready = false
 	_reset_guest_ui(gd)
-	var ch: Node3D
+	var ch: Node
 	if from_queue and is_instance_valid(queue_char):
 		ch = queue_char
 		queue_char = null
 		if not instant:
 			ch.walk_path(stage.queue_to_counter_path(), 1.9)
 	else:
-		ch = stage.make_character(gd.appearance)
+		ch = stage.make_character(gd.appearance, 0.022, str(gd.id))
 		ch.place_at(stage.DOOR_OUT, 0.0)
 		if not instant:
 			sfx.play("chime")
@@ -1212,7 +1404,7 @@ func _spawn_queue() -> void:
 	var ng: Dictionary = gs.next_guest()
 	if ng.is_empty() or is_instance_valid(queue_char):
 		return
-	queue_char = stage.make_character(ng.appearance)
+	queue_char = stage.make_character(ng.appearance, 0.022, str(ng.id))
 	if gs.has_upgrade("espresso_bar") and ng.appearance.get("prop", "") != "coffee":
 		queue_char.give_cup()
 	if instant:
@@ -1289,6 +1481,7 @@ func _refresh_highlights() -> void:
 	stage.set_highlights(names)
 	stage.set_radio_blink(names.has("radio"))
 	_update_dock_highlight(names)
+	_update_step_hint()
 	var talk_opts: Array = gs.choices_for_tools(["talk_only"])
 	var reply_open: bool = mode == "play" and at_counter and not busy and gs.g.awaiting_reply
 	if reply_open:
@@ -1351,16 +1544,50 @@ func _wanted_props() -> Array:
 	return []
 
 
+func _update_step_hint() -> void:
+	if not is_instance_valid(step_lbl):
+		return
+	var gd: Dictionary = gs.guest()
+	if gd.is_empty() or gs.g.resolved:
+		step_lbl.visible = false
+		return
+	var k: String = gd.kind
+	var g: Dictionary = gs.g
+	if k == "checkin" or k == "vip_english":
+		if g.awaiting_reply:
+			step_lbl.text = "[완료] 1~3 키 전달  >  [지금] 4 마무리 한마디"
+			step_lbl.visible = true
+			return
+		var s1 := "[완료] 1 여권" if g.passport_seen else "[지금] 1 여권 확인"
+		var s2 := "[완료] 2 방 선택" if g.selected_room != "" else ("[지금] 2 방 선택" if g.passport_seen else "2 방 선택")
+		var s3 := "[완료] 3 키 전달" if g.key_ready else ("[지금] 3 키 굽기" if g.selected_room != "" else "3 키 굽기")
+		step_lbl.text = "%s  >  %s  >  %s" % [s1, s2, s3]
+		step_lbl.visible = true
+	elif k == "radio_checkin":
+		if g.followup_ready:
+			var r3 := "[완료] 3 방 선택" if g.selected_room != "" else "[지금] 3 방 선택"
+			var r4 := "[완료] 4 키 전달" if g.key_ready else ("[지금] 4 키 굽기" if g.selected_room != "" else "4 키 굽기")
+			step_lbl.text = "[완료] 1~2 무전  >  %s  >  %s" % [r3, r4]
+		else:
+			var r1 := "[완료] 1 여권" if g.passport_seen else "[지금] 1 여권 확인"
+			var r2 := "[지금] 2 하우스키핑 무전" if g.passport_seen else "2 하우스키핑 무전"
+			step_lbl.text = "%s  >  %s" % [r1, r2]
+		step_lbl.visible = true
+	else:
+		step_lbl.visible = false
+
+
 func _update_dock_highlight(names: Array) -> void:
 	for k in dock_btns.keys():
 		var on := names.has(k)
 		var b: PanelContainer = dock_btns[k]
-		b.add_theme_stylebox_override("panel", _pad(_sb(Color(0.93, 0.7, 0.29, 0.3) if on else Color(1, 1, 1, 0.08), 32, 5 if on else 0, GOLD), 6, 14))
+		b.add_theme_stylebox_override("panel", _pad(_sb(Color(0.93, 0.7, 0.29, 0.34) if on else Color(1, 0.96, 0.9, 0.08), 30, 5 if on else 2, GOLD if on else Color(1, 0.9, 0.7, 0.12)), 6, 12))
 
 
 func on_prop(name_: String, from_dock := false) -> void:
 	if mode != "play" or not at_counter or busy or modal.visible:
 		return
+	stage.pulse_prop(name_)
 	if not from_dock:
 		sfx.play("tap")
 	match name_:
@@ -1371,14 +1598,29 @@ func on_prop(name_: String, from_dock := false) -> void:
 		"radio": open_radio()
 
 
+func _ring_bell() -> void:
+	stage.pulse_prop("bell")
+	sfx.play("bell")
+	_spawn_pop_text("딩~!", stage.prop_screen_pos("bell") + Vector2(-46.0, -96.0), Color(1.0, 0.9, 0.45))
+
+
 func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		if not modal.visible and (mode == "play" or mode == "title"):
+			var p: String = stage.pick_prop(ev.position)
+			if p == "bell":
+				_ring_bell()
+				return
+			if mode == "play" and p != "":
+				on_prop(p)
+				return
+	if ev is InputEventKey and ev.pressed and not ev.echo and not modal.visible:
+		if (mode == "play" or mode == "title") and (ev.keycode == KEY_B or ev.keycode == KEY_6):
+			_ring_bell()
+			return
 	if mode != "play":
 		return
-	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-		var p: String = stage.pick_prop(ev.position)
-		if p != "":
-			on_prop(p)
-	elif ev is InputEventKey and ev.pressed and not ev.echo:
+	if ev is InputEventKey and ev.pressed and not ev.echo:
 		var keys := {KEY_1: "passport", KEY_2: "pms", KEY_3: "encoder", KEY_4: "pay", KEY_5: "radio"}
 		if keys.has(ev.keycode):
 			on_prop(keys[ev.keycode], true)
@@ -2240,6 +2482,10 @@ func _on_resolved() -> void:
 	stage.set_highlights([])
 	stage.set_radio_blink(false)
 	_update_dock_highlight([])
+	_update_step_hint()
+	var guest_clean: bool = not bool(gs.g.get("bad", false)) and (gs.g.get("wrong_codes", []) as Array).is_empty()
+	if guest_clean and is_instance_valid(cur_char) and (cur_char.face == "happy" or cur_char.face == "relieved"):
+		_bump_streak()
 	act_talk.visible = false
 	pat_line.visible = false
 	var last: bool = gs.guest_index >= gs.guest_count() - 1
@@ -2431,15 +2677,25 @@ func show_promotion() -> void:
 	card.add_child(v)
 	if gs.promoted:
 		v.add_child(_label("승급", 40, GOLD.darkened(0.2), F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
-		v.add_child(_label("%d층 %s" % [int(p.toFloor), p.newRankTitle], 84, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
-		var ml := _label("박 지배인: " + str(p.managerLine), 34, INK, F_MED, HORIZONTAL_ALIGNMENT_CENTER, true)
-		ml.custom_minimum_size.x = 860
-		v.add_child(ml)
+		v.add_child(_label("%d층 %s" % [int(p.toFloor), p.newRankTitle], 80, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
+		var mrow := HBoxContainer.new()
+		mrow.add_theme_constant_override("separation", 20)
+		mrow.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_child(mrow)
+		mrow.add_child(_avatar_badge("manager", 108.0, GOLD))
+		var ml := _label("박 지배인: " + str(p.managerLine), 33, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
+		ml.custom_minimum_size.x = 710
+		mrow.add_child(ml)
 	else:
-		v.add_child(_label("오늘은 승급 없이 마감", 56, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
-		var ml2 := _label("박 지배인: " + str(p.missLine), 34, INK, F_MED, HORIZONTAL_ALIGNMENT_CENTER, true)
-		ml2.custom_minimum_size.x = 860
-		v.add_child(ml2)
+		v.add_child(_label("오늘은 승급 없이 마감", 54, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
+		var mrow2 := HBoxContainer.new()
+		mrow2.add_theme_constant_override("separation", 20)
+		mrow2.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_child(mrow2)
+		mrow2.add_child(_avatar_badge("manager", 108.0, MUTED))
+		var ml2 := _label("박 지배인: " + str(p.missLine), 33, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
+		ml2.custom_minimum_size.x = 710
+		mrow2.add_child(ml2)
 	v.add_child(_label("이 건물에서 올라갈 길", 32, NAVY, F_HEAVY))
 	var floors := [{"floor": 2, "rankTitle": "야간 책임 프런트", "unlocks": "사흘 동안 카운터를 지켜 낸 자리예요.", "done": true}]
 	for r in p.roadmap:
@@ -2524,11 +2780,27 @@ func show_shop(final := false) -> void:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 22)
 		c.add_child(h)
-		var ib := _card(Color(0.16, 0.2, 0.3), 24, 10)
+		var ib := _card(Color(0.97, 0.94, 0.88), 24, 8)
 		ib.custom_minimum_size = Vector2(150, 150)
 		ib.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(ib)
-		ib.add_child(_icon(UPGRADE_ICONS.get(id, "note"), 130, Color(0.9, 0.9, 0.95), GOLD))
+		var up_tex_path := ""
+		match id:
+			"fast_encoder": up_tex_path = ART_PROP + "prop_encoder_gold.webp"
+			"espresso_bar": up_tex_path = ART_PROP + "prop_espresso.webp"
+			"rookie_jihoon": up_tex_path = ART_AVATAR + "jihoon.webp"
+			"luxury_remodel": up_tex_path = ART_LOBBY + "lobby_luxury.webp"
+		var up_tex := _art(up_tex_path)
+		if up_tex != null:
+			var utr := TextureRect.new()
+			utr.texture = up_tex
+			utr.custom_minimum_size = Vector2(134, 134)
+			utr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			utr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if id != "luxury_remodel" else TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			utr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ib.add_child(utr)
+		else:
+			ib.add_child(_icon(UPGRADE_ICONS.get(id, "note"), 130, NAVY, GOLD))
 		var v := VBoxContainer.new()
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.add_theme_constant_override("separation", 6)
@@ -2618,6 +2890,8 @@ func _process(delta: float) -> void:
 			typing = false
 			bubble_text.visible_characters = -1
 			_typing_done()
+	if pat_box.visible and bubble.visible:
+		bubble.position.y = maxf(318.0, pat_box.position.y + pat_box.size.y + 10.0)
 	if note.visible:
 		note.position.y = (H - 24.0 - note.size.y) if modal.visible else (1500.0 - note.size.y)
 		note_age += delta

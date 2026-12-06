@@ -1,0 +1,633 @@
+extends Node2D
+## High-craft Pixar-3D 2.5D boutique hotel lobby and front counter stage.
+## Uses 3 pixel-locked depth layers (lobby backdrop -> characters -> marble desk foreground)
+## plus 5 independent tactile desk props, live PMS room tiles, clickable brass service bell,
+## ambient lighting modes (morning/afternoon/night/luxury), and mouse/camera 2.5D parallax.
+
+const Char25D := preload("res://scripts/pixar_character_25d.gd")
+
+const W := 1080.0
+const H := 1920.0
+const BG_SCALE := 1.48
+const PROP_NAMES := ["passport", "pms", "encoder", "pay", "radio"]
+
+const COUNTER_SPOT := Vector3(0.0, 0.0, -0.9)
+const QUEUE_SPOT := Vector3(1.05, 0.0, -4.5)
+const DOOR_OUT := Vector3(0.0, 0.0, -10.2)
+const DOOR_IN := Vector3(0.0, 0.0, -8.3)
+const JIHOON_SPOT := Vector3(1.72, 0.0, -2.15)
+const MINJI_SPOT := Vector3(-1.72, 0.0, -2.15)
+
+const STATUS_COLORS := {
+	"VC": Color("#22c55e"),
+	"VD": Color("#f59e0b"),
+	"OC": Color("#3b82f6"),
+	"OD": Color("#a855f7"),
+	"OOO": Color("#ef4444"),
+}
+
+const ART_LOBBY := "res://assets/art/lobbies/"
+const ART_PROP := "res://assets/art/props/"
+
+var stage_layer: CanvasLayer
+var room_bg_group: Node2D
+var char_layer: Node2D
+var room_fg_group: Node2D
+
+var lobby_bg: Sprite2D
+var lobby_tint: ColorRect
+var sun_motes: Node2D
+var lux_sparkles: Node2D
+var espresso_sprite: Sprite2D
+var espresso_steam: Node2D
+var desk_shadow: Polygon2D
+var desk_fg: Sprite2D
+
+var props: Dictionary = {}
+var prop_rects: Dictionary = {}
+var prop_base_pos: Dictionary = {}
+var prop_base_scale: Dictionary = {}
+var prop_halos: Dictionary = {}
+var prop_bounce: Dictionary = {}
+var highlighted: Array = []
+
+var pms_tiles: Array = []
+var encoder_sprite: Sprite2D
+var encoder_led: Polygon2D
+var encoder_card_glow: Polygon2D
+var encoder_state := "idle"
+var radio_led: Polygon2D
+var radio_ring: Node2D
+var radio_blink := false
+var receipt_paper: Polygon2D
+var cash_stack: Node2D
+var gift_cup: Node2D
+
+var lighting_mode := "morning"
+var luxury := false
+var fast_encoder := false
+var has_espresso := false
+
+var characters: Array = []
+var jihoon: Node = null
+var minji: Node = null
+
+var t := 0.0
+var shake_left := 0.0
+var shake_strength := 0.0
+var px := 0.0
+var py := 0.0
+var tx := 0.0
+var ty := 0.0
+var _motes_data: Array = []
+var _steam_data: Array = []
+var _lux_data: Array = []
+var _tex_cache: Dictionary = {}
+
+
+func _ready() -> void:
+	_build()
+
+
+func _tex(path_: String) -> Texture2D:
+	if _tex_cache.has(path_):
+		return _tex_cache[path_]
+	if ResourceLoader.exists(path_):
+		var res = load(path_)
+		if res is Texture2D:
+			_tex_cache[path_] = res
+			return res
+	return null
+
+
+func _ellipse_poly(rx: float, ry: float, col: Color, segs := 24) -> Polygon2D:
+	var p := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in segs:
+		var a := float(i) * TAU / float(segs)
+		pts.append(Vector2(cos(a) * rx, sin(a) * ry))
+	p.polygon = pts
+	p.color = col
+	return p
+
+
+func _build() -> void:
+	stage_layer = CanvasLayer.new()
+	stage_layer.layer = 0
+	add_child(stage_layer)
+
+	# 1. Background group (lobby + sunlit motes + espresso upgrade)
+	room_bg_group = Node2D.new()
+	room_bg_group.z_index = -50
+	stage_layer.add_child(room_bg_group)
+
+	lobby_bg = Sprite2D.new()
+	lobby_bg.position = Vector2(W * 0.5, H * 0.5)
+	lobby_bg.scale = Vector2(BG_SCALE, BG_SCALE)
+	lobby_bg.texture = _tex(ART_LOBBY + "lobby_morning.webp")
+	room_bg_group.add_child(lobby_bg)
+
+	lobby_tint = ColorRect.new()
+	lobby_tint.position = Vector2(-40, -40)
+	lobby_tint.size = Vector2(W + 80, H + 80)
+	lobby_tint.color = Color(0, 0, 0, 0)
+	lobby_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	room_bg_group.add_child(lobby_tint)
+
+	sun_motes = Node2D.new()
+	room_bg_group.add_child(sun_motes)
+	for i in 16:
+		var dot := _ellipse_poly(randf_range(3.0, 7.0), randf_range(3.0, 7.0), Color(1.0, 0.94, 0.76, 0.45), 10)
+		var base := Vector2(randf_range(120.0, 960.0), randf_range(320.0, 1180.0))
+		dot.position = base
+		sun_motes.add_child(dot)
+		_motes_data.append({"node": dot, "base": base, "spd": randf_range(0.35, 0.85), "ph": randf() * TAU, "amp": randf_range(14.0, 32.0)})
+
+	lux_sparkles = Node2D.new()
+	lux_sparkles.visible = false
+	room_bg_group.add_child(lux_sparkles)
+	for i in 12:
+		var sp := Polygon2D.new()
+		var pts := PackedVector2Array()
+		for k in 8:
+			var ang := k * PI / 4.0
+			var rad := 10.0 if k % 2 == 0 else 3.0
+			pts.append(Vector2(cos(ang) * rad, sin(ang) * rad))
+		sp.polygon = pts
+		sp.color = Color(1.0, 0.93, 0.68, 0.85)
+		sp.position = Vector2(randf_range(380.0, 700.0), randf_range(260.0, 560.0))
+		lux_sparkles.add_child(sp)
+		_lux_data.append({"node": sp, "ph": randf() * TAU, "spd": randf_range(2.2, 4.4)})
+
+	# Espresso bar upgrade on far-left lobby lounge
+	espresso_sprite = Sprite2D.new()
+	espresso_sprite.texture = _tex(ART_PROP + "prop_espresso.webp")
+	espresso_sprite.position = Vector2(142.0, 1175.0)
+	espresso_sprite.scale = Vector2(0.56, 0.56)
+	espresso_sprite.visible = false
+	room_bg_group.add_child(espresso_sprite)
+
+	espresso_steam = Node2D.new()
+	espresso_steam.position = Vector2(182.0, 1082.0)
+	espresso_steam.visible = false
+	room_bg_group.add_child(espresso_steam)
+	for i in 5:
+		var puff := _ellipse_poly(10.0, 10.0, Color(1.0, 0.98, 0.94, 0.35), 10)
+		espresso_steam.add_child(puff)
+		_steam_data.append({"node": puff, "phase": float(i) * 0.2, "x": randf_range(-12.0, 14.0)})
+
+	# 2. Middle character layer (sandwiched behind desk_fg for genuine 2.5D depth)
+	char_layer = Node2D.new()
+	char_layer.z_index = 0
+	stage_layer.add_child(char_layer)
+
+	# 3. Foreground group (pixel-locked to room_bg_group so marble counter edge NEVER splits!)
+	room_fg_group = Node2D.new()
+	room_fg_group.z_index = 200
+	stage_layer.add_child(room_fg_group)
+
+	desk_shadow = _ellipse_poly(255.0, 26.0, Color(0.18, 0.11, 0.06, 0.26), 28)
+	desk_shadow.position = Vector2(540.0, 1326.0)
+	desk_shadow.modulate.a = 0.0
+	room_fg_group.add_child(desk_shadow)
+
+	desk_fg = Sprite2D.new()
+	desk_fg.position = Vector2(W * 0.5, H * 0.5)
+	desk_fg.scale = Vector2(BG_SCALE, BG_SCALE)
+	desk_fg.texture = _tex(ART_LOBBY + "desk_fg_morning.webp")
+	room_fg_group.add_child(desk_fg)
+
+	_build_props()
+
+
+func _add_prop(key: String, tex_name: String, pos: Vector2, sc: float, hit_size: Vector2) -> Node2D:
+	var root := Node2D.new()
+	root.position = pos
+	room_fg_group.add_child(root)
+
+	# Soft marble contact shadow
+	var sh := _ellipse_poly(hit_size.x * 0.44, 18.0, Color(0.18, 0.11, 0.05, 0.28), 22)
+	sh.position = Vector2(0, hit_size.y * 0.36)
+	root.add_child(sh)
+
+	# Warm golden active-step glow ring
+	var halo := _ellipse_poly(hit_size.x * 0.54, hit_size.y * 0.28, Color(1.0, 0.82, 0.32, 0.0), 26)
+	halo.position = Vector2(0, hit_size.y * 0.24)
+	root.add_child(halo)
+	prop_halos[key] = halo
+
+	var sp := Sprite2D.new()
+	sp.texture = _tex(ART_PROP + tex_name)
+	sp.scale = Vector2(sc, sc)
+	root.add_child(sp)
+	root.set_meta("sprite", sp)
+
+	props[key] = root
+	prop_base_pos[key] = pos
+	prop_base_scale[key] = Vector2.ONE
+	prop_bounce[key] = 0.0
+	prop_rects[key] = Rect2(pos - hit_size * 0.5, hit_size)
+	return root
+
+
+func _build_props() -> void:
+	# Strictly disjoint Rect2 hitboxes sitting naturally across the creamy marble slab (y=1288..1490)
+	var pms := _add_prop("pms", "prop_pms.webp", Vector2(118.0, 1372.0), 0.48, Vector2(202.0, 168.0))
+	# Live glowing room status mini tiles inside the PMS monitor screen bezel
+	var screen_box := Node2D.new()
+	screen_box.position = Vector2(0, -18.0)
+	pms.add_child(screen_box)
+	pms_tiles.clear()
+	for i in 6:
+		var col_i := i % 3
+		var row_i := int(i / 3)
+		var tile := ColorRect.new()
+		tile.size = Vector2(44.0, 34.0)
+		tile.position = Vector2(-74.0 + col_i * 52.0, -38.0 + row_i * 42.0)
+		tile.color = STATUS_COLORS["VC"]
+		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		screen_box.add_child(tile)
+		pms_tiles.append(tile)
+
+	_add_prop("passport", "prop_passport.webp", Vector2(322.0, 1418.0), 0.42, Vector2(176.0, 129.0))
+
+	var radio := _add_prop("radio", "prop_radio.webp", Vector2(494.0, 1384.0), 0.38, Vector2(100.0, 186.0))
+	# Cover upper antenna & blinking radio ring cleanly while staying strictly disjoint from neighbors
+	prop_rects["radio"] = Rect2(Vector2(444.0, 1278.0), Vector2(100.0, 186.0))
+	radio_led = _ellipse_poly(6.0, 6.0, Color(1.0, 0.72, 0.22, 0.9), 12)
+	radio_led.position = Vector2(13.0, 20.0)
+	radio.add_child(radio_led)
+	radio_ring = _build_radio_ring()
+	radio_ring.position = Vector2(-8.0, -68.0)
+	radio_ring.visible = false
+	radio.add_child(radio_ring)
+
+	var enc := _add_prop("encoder", "prop_encoder.webp", Vector2(664.0, 1412.0), 0.42, Vector2(176.0, 150.0))
+	encoder_sprite = enc.get_meta("sprite")
+	encoder_led = _ellipse_poly(7.5, 7.5, Color(1.0, 0.65, 0.2, 0.9), 12)
+	encoder_led.position = Vector2(-24.0, 44.0)
+	enc.add_child(encoder_led)
+	encoder_card_glow = Polygon2D.new()
+	encoder_card_glow.polygon = PackedVector2Array([Vector2(-32, -26), Vector2(34, -18), Vector2(22, 26), Vector2(-42, 16)])
+	encoder_card_glow.color = Color(0.45, 1.0, 0.62, 0.0)
+	enc.add_child(encoder_card_glow)
+
+	var pay := _add_prop("pay", "prop_pay.webp", Vector2(852.0, 1410.0), 0.42, Vector2(176.0, 160.0))
+	# Animated printed receipt slip above POS terminal slot
+	receipt_paper = Polygon2D.new()
+	receipt_paper.polygon = PackedVector2Array([Vector2(-18, -96), Vector2(30, -88), Vector2(22, -46), Vector2(-26, -54)])
+	receipt_paper.color = Color(0.99, 0.97, 0.93, 0.98)
+	receipt_paper.visible = false
+	pay.add_child(receipt_paper)
+
+	# Cash bundle overlay on desk when cash_box is used
+	cash_stack = Node2D.new()
+	cash_stack.position = Vector2(780.0, 1475.0)
+	cash_stack.visible = false
+	for k in 3:
+		var bill := Polygon2D.new()
+		bill.polygon = PackedVector2Array([Vector2(-44, -14), Vector2(44, -14), Vector2(44, 14), Vector2(-44, 14)])
+		bill.color = Color(0.86, 0.78, 0.48) if k % 2 == 0 else Color(0.93, 0.85, 0.56)
+		bill.position = Vector2(k * 4.0, -k * 6.0)
+		cash_stack.add_child(bill)
+	room_fg_group.add_child(cash_stack)
+
+	# Clickable brass desk bell on far-right marble corner (bonus micro-delight!)
+	_add_prop("bell", "prop_bell.webp", Vector2(1008.0, 1365.0), 0.25, Vector2(106.0, 100.0))
+
+	# Thank-you gift coffee cup from Thuy revisit
+	gift_cup = Node2D.new()
+	gift_cup.position = Vector2(420.0, 1435.0)
+	gift_cup.visible = false
+	var gsh := _ellipse_poly(30.0, 10.0, Color(0.18, 0.11, 0.05, 0.28), 16)
+	gsh.position = Vector2(0, 26)
+	gift_cup.add_child(gsh)
+	var gbody := Polygon2D.new()
+	gbody.polygon = PackedVector2Array([Vector2(-24, -36), Vector2(24, -36), Vector2(18, 24), Vector2(-18, 24)])
+	gbody.color = Color(0.99, 0.95, 0.88)
+	gift_cup.add_child(gbody)
+	var gsleeve := Polygon2D.new()
+	gsleeve.polygon = PackedVector2Array([Vector2(-22, -12), Vector2(22, -12), Vector2(20, 10), Vector2(-20, 10)])
+	gsleeve.color = Color(0.84, 0.56, 0.26)
+	gift_cup.add_child(gsleeve)
+	var glid := Polygon2D.new()
+	glid.polygon = PackedVector2Array([Vector2(-27, -44), Vector2(27, -44), Vector2(25, -35), Vector2(-25, -35)])
+	glid.color = Color(0.24, 0.17, 0.12)
+	gift_cup.add_child(glid)
+	room_fg_group.add_child(gift_cup)
+
+
+func _build_radio_ring() -> Node2D:
+	var n := Node2D.new()
+	var outer := _ellipse_poly(26.0, 26.0, Color(1.0, 0.78, 0.28, 0.42), 20)
+	var inner := _ellipse_poly(14.0, 14.0, Color(1.0, 0.92, 0.55, 0.65), 16)
+	n.add_child(outer)
+	n.add_child(inner)
+	return n
+
+
+# ------------------------------------------------------------------ lighting & upgrades
+
+func set_lighting(mode: String) -> void:
+	lighting_mode = mode
+	_refresh_lobby_art()
+
+
+func apply_upgrades(owned: Array) -> void:
+	fast_encoder = owned.has("fast_encoder")
+	has_espresso = owned.has("espresso_bar")
+	luxury = owned.has("luxury_remodel")
+	if is_instance_valid(encoder_sprite):
+		encoder_sprite.texture = _tex(ART_PROP + ("prop_encoder_gold.webp" if fast_encoder else "prop_encoder.webp"))
+	if is_instance_valid(espresso_sprite):
+		espresso_sprite.visible = has_espresso
+		espresso_steam.visible = has_espresso
+	_refresh_lobby_art()
+	set_encoder_state(encoder_state)
+
+
+func _refresh_lobby_art() -> void:
+	var art_key := lighting_mode
+	if luxury:
+		art_key = "luxury_night" if lighting_mode == "night" else "luxury"
+	if art_key != "morning" and art_key != "afternoon" and art_key != "night" and art_key != "luxury" and art_key != "luxury_night":
+		art_key = "morning"
+	var bg_tex := _tex(ART_LOBBY + "lobby_" + art_key + ".webp")
+	var fg_tex := _tex(ART_LOBBY + "desk_fg_" + art_key + ".webp")
+	if bg_tex == null:
+		bg_tex = _tex(ART_LOBBY + "lobby_luxury.webp" if luxury else ART_LOBBY + "lobby_morning.webp")
+	if fg_tex == null:
+		fg_tex = _tex(ART_LOBBY + "desk_fg_luxury.webp" if luxury else ART_LOBBY + "desk_fg_morning.webp")
+	if bg_tex != null:
+		lobby_bg.texture = bg_tex
+	if fg_tex != null:
+		desk_fg.texture = fg_tex
+
+	# Ambient color grading for night / afternoon
+	var char_tint := Color.WHITE
+	var tint_overlay := Color(0, 0, 0, 0)
+	match lighting_mode:
+		"afternoon":
+			char_tint = Color(1.0, 0.94, 0.85)
+			if luxury:
+				tint_overlay = Color(0.95, 0.56, 0.16, 0.14)
+		"night":
+			char_tint = Color(0.92, 0.90, 0.96)
+		_:
+			char_tint = Color.WHITE
+	lobby_tint.color = tint_overlay
+	lux_sparkles.visible = luxury
+	for ch in characters:
+		if is_instance_valid(ch) and ch.has_method("set_ambient_tint"):
+			ch.set_ambient_tint(char_tint)
+
+
+# ------------------------------------------------------------------ props API
+
+func set_highlights(names: Array) -> void:
+	highlighted = names.duplicate()
+
+
+func pulse_prop(name_: String) -> void:
+	if prop_bounce.has(name_):
+		prop_bounce[name_] = 1.0
+
+
+func pick_prop(screen_pos: Vector2) -> String:
+	for k in prop_rects.keys():
+		var r: Rect2 = prop_rects[k]
+		if props.has(k) and prop_base_pos.has(k):
+			var delta_pos: Vector2 = (props[k] as Node2D).position - (prop_base_pos[k] as Vector2) + room_fg_group.position
+			var live_r := Rect2(r.position + delta_pos, r.size)
+			if live_r.has_point(screen_pos) or r.has_point(screen_pos):
+				return k
+		elif r.has_point(screen_pos):
+			return k
+	return ""
+
+
+func prop_screen_pos(name_: String) -> Vector2:
+	var r: Rect2 = prop_rects[name_]
+	return r.get_center()
+
+
+func set_room_tiles(rooms: Array) -> void:
+	for i in pms_tiles.size():
+		if i < rooms.size():
+			var c: Color = STATUS_COLORS.get(str(rooms[i].status), Color.GRAY)
+			(pms_tiles[i] as ColorRect).color = c
+
+
+func set_encoder_state(s: String) -> void:
+	encoder_state = s
+	if not is_instance_valid(encoder_led):
+		return
+	match s:
+		"busy":
+			encoder_led.color = Color(1.0, 0.78, 0.22, 1.0)
+			encoder_card_glow.color = Color(1.0, 0.85, 0.35, 0.28)
+		"done":
+			encoder_led.color = Color(0.25, 1.0, 0.45, 1.0)
+			encoder_card_glow.color = Color(0.35, 1.0, 0.55, 0.45)
+		_:
+			encoder_led.color = Color(0.3, 1.0, 0.45, 0.9) if fast_encoder else Color(1.0, 0.62, 0.2, 0.85)
+			encoder_card_glow.color = Color(0.35, 1.0, 0.55, 0.0)
+
+
+func set_radio_blink(on: bool) -> void:
+	radio_blink = on
+	if is_instance_valid(radio_ring):
+		radio_ring.visible = on
+
+
+func show_receipt_paper(on: bool) -> void:
+	if not is_instance_valid(receipt_paper):
+		return
+	receipt_paper.visible = on
+	if on:
+		receipt_paper.scale = Vector2(1.0, 0.1)
+		var tw := create_tween()
+		tw.tween_property(receipt_paper, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func show_cash(on: bool) -> void:
+	if is_instance_valid(cash_stack):
+		cash_stack.visible = on
+		if on:
+			cash_stack.scale = Vector2(0.7, 0.7)
+			var tw := create_tween()
+			tw.tween_property(cash_stack, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func show_gift(on: bool) -> void:
+	if is_instance_valid(gift_cup):
+		gift_cup.visible = on
+		if on:
+			gift_cup.scale = Vector2(0.6, 0.6)
+			var tw := create_tween()
+			tw.tween_property(gift_cup, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func shake(dur := 0.2, strength := 0.035) -> void:
+	shake_left = dur
+	shake_strength = strength
+
+
+# ------------------------------------------------------------------ characters API
+
+func make_character(app: Dictionary, wobble := 0.022, char_key := "") -> Node:
+	var ch = Char25D.new()
+	char_layer.add_child(ch)
+	ch.setup(app, wobble, char_key)
+	var tint := Color.WHITE
+	if lighting_mode == "afternoon":
+		tint = Color(1.0, 0.94, 0.85)
+	elif lighting_mode == "night":
+		tint = Color(0.9, 0.88, 0.94)
+	ch.set_ambient_tint(tint)
+	characters.append(ch)
+	return ch
+
+
+func remove_character(ch: Node) -> void:
+	characters.erase(ch)
+	if ch == jihoon:
+		jihoon = null
+	if ch == minji:
+		minji = null
+	if is_instance_valid(ch):
+		ch.queue_free()
+
+
+func set_staff(show_minji: bool, show_jihoon: bool, cast: Dictionary) -> void:
+	if show_minji and minji == null:
+		minji = make_character(cast.minji.appearance, 0.016, "minji")
+		minji.place_at(MINJI_SPOT, deg_to_rad(25))
+		minji.nod_enabled = true
+	elif not show_minji and minji != null:
+		remove_character(minji)
+	if show_jihoon and jihoon == null:
+		jihoon = make_character(cast.jihoon.appearance, 0.016, "jihoon")
+		jihoon.place_at(JIHOON_SPOT, deg_to_rad(-25))
+		jihoon.nod_enabled = true
+	elif not show_jihoon and jihoon != null:
+		remove_character(jihoon)
+
+
+func enter_path() -> Array:
+	return [DOOR_IN, Vector3(0, 0, -5.2), Vector3(0, 0, -2.6), COUNTER_SPOT]
+
+
+func queue_path() -> Array:
+	return [DOOR_IN, Vector3(0.35, 0, -5.6), QUEUE_SPOT]
+
+
+func queue_to_counter_path() -> Array:
+	return [Vector3(1.15, 0, -4.4), Vector3(0.2, 0, -4.4), Vector3(0.0, 0, -2.55), COUNTER_SPOT]
+
+
+func leave_path() -> Array:
+	return [Vector3(-0.35, 0, -2.4), Vector3(-0.5, 0, -5.6), DOOR_IN, DOOR_OUT]
+
+
+# ------------------------------------------------------------------ input & frame loop
+
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventMouseMotion:
+		tx = clampf((ev.position.x / W) * 2.0 - 1.0, -1.0, 1.0)
+		ty = clampf((ev.position.y / H) * 2.0 - 1.0, -1.0, 1.0)
+
+
+func _process(delta: float) -> void:
+	t += delta
+
+	# Smooth 2.5D pointer parallax + organic breathing sway
+	px = lerpf(px, tx, clampf(delta * 5.0, 0.0, 1.0))
+	py = lerpf(py, ty, clampf(delta * 5.0, 0.0, 1.0))
+	var sway := Vector2(sin(t * 0.65) * 2.4, cos(t * 0.5) * 1.6)
+	var shake_off := Vector2.ZERO
+	if shake_left > 0.0:
+		shake_left = maxf(0.0, shake_left - delta)
+		var k := clampf(shake_left / 0.2, 0.0, 1.0)
+		var px_amp := shake_strength * 380.0 * k
+		shake_off = Vector2(randf_range(-px_amp, px_amp), randf_range(-px_amp, px_amp))
+
+	# Keep room_bg_group and room_fg_group 100% pixel-locked AND clamped within BG_SCALE=1.48 margin
+	var raw_off := Vector2(-px * 8.0, -py * 5.0) + sway * 0.5 + shake_off
+	var room_off := Vector2(clampf(raw_off.x, -24.0, 24.0), clampf(raw_off.y, -34.0, 34.0))
+	room_bg_group.position = room_off
+	room_fg_group.position = room_off
+	# Characters glide slightly opposite for crisp 2.5D depth between lobby and marble counter
+	char_layer.position = Vector2(px * 6.0, py * 3.5) + sway * 0.25 + shake_off * 0.85
+
+	# Contact shadow fades in when an active guest stands near COUNTER_SPOT
+	var guest_close := false
+	for ch in characters:
+		if is_instance_valid(ch) and ch != minji and ch != jihoon:
+			if ch.world_pos.z > -2.4:
+				guest_close = true
+				break
+	desk_shadow.modulate.a = move_toward(desk_shadow.modulate.a, 1.0 if guest_close else 0.0, delta * 2.5)
+
+	# Floating sunlight dust motes
+	for m in _motes_data:
+		var nd: Polygon2D = m.node
+		var base: Vector2 = m.base
+		var ang := t * float(m.spd) + float(m.ph)
+		nd.position = base + Vector2(sin(ang) * float(m.amp), cos(ang * 0.8) * float(m.amp) * 0.7)
+		nd.modulate.a = (0.35 + 0.45 * absf(sin(ang * 0.9))) * (0.55 if lighting_mode == "night" else 1.0)
+
+	# Luxury chandelier sparkles
+	if luxury:
+		for s in _lux_data:
+			var sn: Polygon2D = s.node
+			var pulse := 0.35 + 0.65 * absf(sin(t * float(s.spd) + float(s.ph)))
+			sn.scale = Vector2(pulse, pulse)
+			sn.modulate.a = pulse * 0.85
+
+	# Espresso steam wisps
+	if has_espresso:
+		for st in _steam_data:
+			var sn: Polygon2D = st.node
+			var u := fmod(t * 0.45 + float(st.phase), 1.0)
+			sn.position = Vector2(float(st.x) + sin(u * TAU) * 8.0, -u * 78.0)
+			var sc := 0.6 + u * 1.1
+			sn.scale = Vector2(sc, sc)
+			sn.modulate.a = sin(u * PI) * 0.48
+
+	# Tactile prop hover/highlight levitation & tap bounce
+	for k in props.keys():
+		var nd: Node2D = props[k]
+		var base_p: Vector2 = prop_base_pos[k]
+		var is_hi := highlighted.has(k)
+		var lift := 0.0
+		var hi_sc := 1.0
+		if is_hi:
+			var pulse := absf(sin(t * 4.2))
+			lift = -8.0 - pulse * 10.0
+			hi_sc = 1.03 + pulse * 0.045
+			(prop_halos[k] as Polygon2D).color = Color(1.0, 0.84, 0.32, 0.25 + pulse * 0.30)
+		else:
+			(prop_halos[k] as Polygon2D).color = Color(1.0, 0.84, 0.32, 0.0)
+		var b_sc := Vector2(hi_sc, hi_sc)
+		if float(prop_bounce[k]) > 0.0:
+			prop_bounce[k] = maxf(0.0, float(prop_bounce[k]) - delta * 3.8)
+			var u := float(prop_bounce[k])
+			var sq := sin(u * PI * 2.0) * 0.14 * u
+			b_sc = Vector2(hi_sc + sq, hi_sc - sq)
+			lift -= sin(u * PI) * 14.0
+		nd.position = nd.position.lerp(base_p + Vector2(0, lift), clampf(delta * 16.0, 0.0, 1.0))
+		nd.scale = nd.scale.lerp(b_sc, clampf(delta * 18.0, 0.0, 1.0))
+
+	# Radio blink & sound wave pulse
+	if radio_blink:
+		var blink_on := fmod(t, 0.5) < 0.25
+		radio_led.color = Color(1.0, 0.35, 0.25, 1.0) if blink_on else Color(1.0, 0.78, 0.25, 0.35)
+		var rp := fmod(t * 1.8, 1.0)
+		radio_ring.scale = Vector2(0.5 + rp * 1.1, 0.5 + rp * 1.1)
+		radio_ring.modulate.a = 1.0 - rp
+	else:
+		radio_led.color = Color(1.0, 0.72, 0.22, 0.6)
+
+	if encoder_state == "busy":
+		encoder_led.color = Color(1.0, 0.85, 0.25, 1.0) if fmod(t, 0.16) < 0.08 else Color(1.0, 0.55, 0.15, 0.35)

@@ -45,6 +45,8 @@ func _make(name_: String, pitch: float) -> AudioStreamWAV:
 		"good": return _good()
 		"promote": return _promote()
 		"whoosh": return _whoosh()
+		"bell": return _desk_bell()
+		"combo": return _combo(pitch)
 	return null
 
 
@@ -222,4 +224,21 @@ func _whoosh() -> AudioStreamWAV:
 		var tt := float(i) / RATE
 		last = lerpf(rng.randf_range(-1, 1), last, 0.85)
 		b[i] = last * 0.5 * sin(PI * tt / 0.35)
+	return _wav(b)
+
+
+func _desk_bell() -> AudioStreamWAV:
+	var b := _buf(1.1)
+	_add_tone(b, 0.0, 1.05, 1760.0, 0.28, 3.6, "bell", 0.001)
+	_add_tone(b, 0.0, 0.65, 3520.0, 0.12, 6.2, "sine", 0.001)
+	_add_noise(b, 0.0, 0.015, 0.16, 160.0, 0.1, 31)
+	return _wav(b)
+
+
+func _combo(pitch: float) -> AudioStreamWAV:
+	var b := _buf(0.65)
+	var base := 587.33 * clampf(pitch, 0.9, 1.5)
+	_add_tone(b, 0.0, 0.25, base, 0.22, 7.0, "bell", 0.002)
+	_add_tone(b, 0.08, 0.32, base * 1.25, 0.24, 6.0, "bell", 0.002)
+	_add_tone(b, 0.16, 0.45, base * 1.5, 0.26, 4.5, "bell", 0.002)
 	return _wav(b)

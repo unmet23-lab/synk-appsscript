@@ -53,7 +53,7 @@ func _run() -> void:
 	await frames(6)
 	main.instant = false
 	await secs(0.9)
-	# picking sanity: every prop must be hit by a ray through its own screen centre
+	# picking sanity: every prop must be hit by its own screen centre and keep disjoint 2D hitboxes
 	var ok_pick := 0
 	for p in main.stage.PROP_NAMES:
 		var sp: Vector2 = main.stage.prop_screen_pos(p)
@@ -62,24 +62,30 @@ func _run() -> void:
 		if hit == p:
 			ok_pick += 1
 	print("pick ok ", ok_pick, "/5")
-	# the encoder's blank card stack and the terminal edge are the spots that used to share one box
 	var st = main.stage
-	var extra := {"encoder": st.props.encoder.to_global(Vector3(-0.16, 0.012, -0.05)), "pay": st.props.pay.to_global(Vector3(-0.05, 0.03, 0.06))}
+	var enc_r: Rect2 = st.prop_rects["encoder"]
+	var pay_r: Rect2 = st.prop_rects["pay"]
+	var extra := {
+		"encoder": enc_r.position + Vector2(8.0, enc_r.size.y * 0.5),
+		"pay": pay_r.position + Vector2(8.0, pay_r.size.y * 0.5),
+	}
 	var ok_extra := 0
 	for k in extra.keys():
-		var hit2: String = st.pick_prop(st.camera.unproject_position(extra[k]))
+		var hit2: String = st.pick_prop(extra[k])
 		print("pick edge ", k, " -> ", hit2)
 		if hit2 == k:
 			ok_extra += 1
+	var bell_ok: bool = st.pick_prop(st.prop_screen_pos("bell")) == "bell"
+	print("pick bell -> ", bell_ok)
 	var overlaps := 0
-	var ks: Array = st.prop_aabbs.keys()
+	var ks: Array = st.prop_rects.keys()
 	for i in ks.size():
 		for j in range(i + 1, ks.size()):
-			if st.prop_aabbs[ks[i]].intersects(st.prop_aabbs[ks[j]]):
+			if (st.prop_rects[ks[i]] as Rect2).intersects(st.prop_rects[ks[j]] as Rect2):
 				overlaps += 1
-				print("aabb overlap ", ks[i], " ", ks[j])
-	if ok_pick != 5 or ok_extra != 2 or overlaps != 0:
-		print("capture FAIL: pick %d/5, edge %d/2, overlaps %d" % [ok_pick, ok_extra, overlaps])
+				print("rect overlap ", ks[i], " ", ks[j])
+	if ok_pick != 5 or ok_extra != 2 or not bell_ok or overlaps != 0:
+		print("capture FAIL: pick %d/5, edge %d/2, bell %s, overlaps %d" % [ok_pick, ok_extra, str(bell_ok), overlaps])
 		quit(1)
 		return
 	await shot("03_day1_guest1_counter")
