@@ -10,7 +10,7 @@ const { clientConfig } = require(path.join(engineRoot, 'src/recovery-auth.cjs'))
 const { protection } = require(path.join(engineRoot, 'src/protection.cjs'));
 const fileSelection = require(path.join(engineRoot, 'src/restore-select.cjs'));
 const { RecommendedBackup } = require(path.join(engineRoot, 'src/recommended.cjs'));
-const { FirstRange } = require(path.join(engineRoot, 'src/first-range.cjs'));
+const { FirstRange, sourceDiff } = require(path.join(engineRoot, 'src/first-range.cjs'));
 const { Account, APP_VERSION } = require(path.join(engineRoot, 'src/account.cjs'));
 const { MoveService } = require(path.join(engineRoot, 'src/move-service.cjs'));
 const solio = require(path.join(engineRoot, 'src/solio.cjs'));
@@ -171,8 +171,12 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
     forbidden: () => [...profiles.engines.b2.forbidden(), ...Object.values(profiles.engines).flatMap(e => e.config && !e.isCloud() ? [e.config.repository] : []), path.join(root, 'recommended'), ...(workRoot ? [path.join(workRoot, 'recommended')] : [])] });
   await range.open(); range.onChange = () => push();
   const protectedHere = () => { const c = profiles.engines.b2.config; return c?.mode === 'backup' && !!c.repositoryId; };
+  // 이미 보호 중인 쓰는 기기면 지금 지키는 폴더를 범위에 넣음으로 심는다 — 「폴더 자동 추천」이 그 폴더를 말없이 빼서 30일 뒤 지워지게 하지 않게
+  // (Fable 설계 검토 P1 #2). 같은 목록이면 범위는 아무것도 하지 않는다. 쓰는 기기가 아니면 심지 않고 견주지도 않는다
+  const seedRange = () => { const c = profiles.engines.b2.config; range.syncCurrent(c?.mode === 'backup' && !c.readOnly && c.repositoryId ? (c.sources || []) : null); };
   // 창이 열릴 때의 저절로 찾기는 이 함수 끝(돌려주기 바로 앞)에서 띄운다 — 아래 「첫 보호 범위 찾기」.
   function state() {
+    seedRange();
     const value = {...profiles.getState(), version:APP_VERSION, recovery:recovery.getState(), account:account.state(), device:account.deviceName, launchAtLogin,recommended:recommended.state(), range:range.state(),
       solio:{ setup: solioSetup && Date.now() - Date.parse(solioSetup.at) < 1800000 ? { ...solioSetup } : null, restNetworks: [...restNetworks], aiTools, spaceFree },
       move:{ reinstall: reinstallJob ? { ...reinstallJob } : null, progress: moveProgress && cloud().job?.kind === 'move' ? { bytes: moveProgress.bytes, total: moveProgress.total, folder: moveProgress.folder, bytesPerSecond: moveProgress.bytesPerSecond } : null },
@@ -533,9 +537,19 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
     }, { codes: true });
     handle('continueBackup', async (_context, input) => { const v = objectInput(input); profiles.select('b2'); await account.continueBackup({ sources: await startSources(v), googleStepDone: v.googleStepDone === true }); return protect(); }, { codes: true });
     // 첫 보호 범위의 「다시 찾기」 · 「넣기」 · 「빼기」 · 「추가 보호」(4.17). 엔진 설정과 저장소를 건드리지 않아 엔진 잠금을 쥐지 않는다.
-    // 보호를 시작한 뒤에는 폴더를 설정 서랍(addSources · removeSource)에서 바꾼다.
-    const rangeOpen = () => { if (protectedHere()) throw Object.assign(new Error('이미 보호를 시작했습니다. 폴더는 설정에서 바꿔 주세요.'), { code: 'SET_UP' }); };
-    handle('rangeFind', () => { rangeOpen(); void range.find(); return state(); }, { lock: false, codes: true });
+    // 보호를 시작한 뒤에도 쓰는 기기(복구 전용이 아닌 클라우드 백업)는 설정 서랍의 「폴더 자동 추천」에서 같은 범위를 다시 고르고,
+    // 「이 목록으로 바꾸기」(rangeApply)로 지키는 폴더를 바꾼다(12-07). 복구 전용 연결이나 덜 만든 설정에서는 거절한다.
+    const backupWriter = () => { const c = cloud().config; return c?.mode === 'backup' && !c.readOnly && !!c.repositoryId; };
+    const rangeOpen = () => {
+      if (!protectedHere() || backupWriter()) return;
+      throw cloud().config?.readOnly ? Object.assign(new Error('복구 전용 연결입니다.'), { code: 'READ_ONLY' }) : Object.assign(new Error('이미 보호를 시작했습니다. 폴더는 설정에서 바꿔 주세요.'), { code: 'SET_UP' });
+    };
+    const rangeRefusal = { RANGE_BUSY: '지킬 자료를 아직 찾고 있습니다. 다 찾은 뒤 눌러 주세요.', RANGE_TOO_BIG: '지킬 폴더가 시범 용량의 1.5배를 넘습니다. 큰 폴더를 빼 주세요.', RANGE_FULL: '지킬 폴더는 30곳까지입니다. 몇 곳을 빼 주세요.',
+      RANGE_GONE: '찾을 수 없는 폴더를 목록에서 빼 두었습니다. 목록을 확인하고 다시 눌러 주세요.', RANGE_EMPTY: '지킬 폴더를 하나 이상 넣어 주세요.' };
+    // 모르는 부호도 빈 글로 내지 않는다
+    const rangeRefuse = code => Object.assign(new Error(rangeRefusal[code] || '지킬 폴더를 바꾸지 못했습니다. 목록을 다시 확인해 주세요.'), { code: rangeRefusal[code] ? code : 'RANGE_BUSY' });
+    // 이미 보호 중인 PC는 찾기 전에 지금 지키는 폴더를 범위에 알린다 — 다 찾은 뒤 넣음으로 심는다
+    handle('rangeFind', () => { rangeOpen(); seedRange(); void range.find(); return state(); }, { lock: false, codes: true });
     handle('rangeSet', async (_context, input) => { rangeOpen(); const v = objectInput(input); await range.set(v.path, v.on); return state(); }, { lock: false, codes: true });
     handle('rangeAdd', async () => {
       rangeOpen();
@@ -543,6 +557,59 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
       if (!picked) throw Object.assign(new Error('폴더를 고르지 않았습니다.'), { code: 'CANCELED' });
       const r = await range.add(picked);
       return { skipped: r.skipped, state: state() };
+    }, { lock: false, codes: true });
+    // 「이 목록으로 바꾸기」(12-07): 이미 보호 중인 쓰는 기기에서 범위의 넣은 폴더(서로 품으면 바깥 것)로 지키는 폴더를 바꾼다. 찾거나 세는 중이거나
+    // 시범 용량의 1.5배 · 30곳을 넘으면 거절한다. 지금 지키는 폴더 가운데 새 목록에 (같거나 품는 폴더로) 없는 것이 있으면 폴더 빼기처럼 한 번 묻는다 —
+    // 빠지는 폴더의 백업은 30일 뒤 지워진다. 확인 창이 떠 있는 동안 예약 백업을 막지 않도록 엔진 잠금은 바꿀 때만 쥐고, 쥔 뒤에 쓰는 기기인지 ·
+    // 범위가 막히지 않았는지 · 지키는 폴더와 새 목록이 확인 창을 띄울 때와 같은지 다시 본다 — 그사이 바뀌었으면 RANGE_CHANGED로 멈춘다(Fable 설계 검토 P1 #3).
+    // 답: 바꿨으면 { applied: true }, 확인 창에서 취소했으면 { canceled: true }, 바꿀 것이 없으면 { unchanged: true } — 모두 state를 품는다
+    let rangeApplying = false;
+    const sourceKeys = list => [...new Set((Array.isArray(list) ? list : []).filter(p => typeof p === 'string').map(p => path.resolve(p).toLowerCase()))].sort().join('\n');
+    const rangeChanged = () => Object.assign(new Error('확인하는 사이 백업 설정이 바뀌었습니다. 목록을 다시 확인해 주세요.'), { code: 'RANGE_CHANGED' });
+    const writerOrRefuse = () => {
+      const c = cloud().config;
+      if (c?.readOnly || c?.mode === 'restore') throw Object.assign(new Error('복구 전용 연결입니다.'), { code: 'READ_ONLY' });
+      if (!backupWriter()) throw Object.assign(new Error('백업을 설정한 뒤 폴더를 바꿀 수 있습니다.'), { code: 'SET_UP' });
+    };
+    /** 범위가 내는 새 목록 — 찾는 중이면 RANGE_BUSY, 넣은 폴더가 없으면 RANGE_EMPTY, 그사이 없어진 폴더가 있으면 RANGE_GONE */
+    async function rangeNext() {
+      if (!range.data || range.finding || range.status === 'scanning') throw rangeRefuse('RANGE_BUSY');
+      const why = range.blocker();
+      if (why) throw rangeRefuse(why);
+      let next;
+      try { next = await range.sources(); } catch (e) { throw e?.code === 'RANGE_GONE' ? rangeRefuse('RANGE_GONE') : e; }
+      if (Array.isArray(next) && next.length) return next;
+      throw rangeRefuse(!range.data || range.finding ? 'RANGE_BUSY' : 'RANGE_EMPTY');
+    }
+    handle('rangeApply', async () => {
+      if (rangeApplying) throw Object.assign(new Error('진행 중인 작업이 끝난 뒤 다시 눌러 주세요.'), { code: 'JOB_BUSY' });
+      rangeApplying = true;
+      try {
+        // 쓰는 기기인지 먼저 본다 — 복구 전용 연결에서 클라우드 프로필로 바꾸지 않는다
+        writerOrRefuse();
+        profiles.select('b2');
+        const next = await rangeNext();
+        const before = [...(cloud().config.sources || [])], beforeKeys = sourceKeys(before), nextKeys = sourceKeys(next);
+        const { removing, adding } = sourceDiff(before, next);
+        if (!removing.length && !adding.length) return { applied: false, unchanged: true, state: state() };
+        if (removing.length) {
+          const shown = [...removing.slice(0, 5), ...(removing.length > 5 ? [`외 ${removing.length - 5}곳`] : [])].join('\n');
+          const answer = await dialog.showMessageBox(null, { type: 'question', message: '지키는 폴더를 새 추천 목록으로 바꿀까요?', detail: `${shown}\n\n빠지는 폴더의 백업은 30일 뒤 지워집니다. 그때까지는 되살릴 수 있습니다. 폴더 안의 파일은 그대로 둡니다.`, buttons: ['취소', '바꾸기'], defaultId: 0, cancelId: 0 });
+          if (answer.response !== 1) return { applied: false, canceled: true, state: state() };
+        }
+        if (!await engineLock()) throw Object.assign(new Error('예약 백업이 도는 중입니다. 끝나면 다시 눌러 주세요.'), { code: 'RUN_ACTIVE' });
+        try {
+          // 잠금을 쥐며 설정을 다시 읽었다 — 확인 창이 떠 있던 사이 쓰는 자리를 넘겼거나 폴더가 바뀌었으면 멈춘다
+          if (!backupWriter() || sourceKeys(cloud().config.sources) !== beforeKeys) throw rangeChanged();
+          const why = range.blocker();
+          if (why) throw rangeRefuse(why);
+          let again;
+          try { again = await range.sources(); } catch (e) { throw e?.code === 'RANGE_GONE' ? rangeRefuse('RANGE_GONE') : e; }
+          if (sourceKeys(again) !== nextKeys) throw rangeChanged();
+          await cloud().changeSources(next);
+        } finally { engineUnlock(); }
+        return { applied: true, state: state() };
+      } finally { rangeApplying = false; }
     }, { lock: false, codes: true });
     // Folders chosen before the backup was opened go into its settings too, so they outlast the window (화면 세션 부탁 12).
     handle('openAccountBackup', async () => {
@@ -1278,7 +1345,7 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
     async stop() { if(closing)return;closing=true;forgetVaultWork();for(const t of timers)clearInterval(t);await range.stop();await recommended.stop();await Promise.all([recovery.stop(),profiles.stop()]);await lockCall('engine.unlock').catch(()=>{}); },
     active:()=>profiles.active()||!!recommended.engine?.config?.automatic||recommended.busy, busy:()=>profiles.busy()||recommended.busy,
     // The in-process worker tests reach the parts they stand in for (test mode only; never reached over the pipe).
-    ...(testMode ? { internals: { profiles, account, recovery, move, vaultMemory: () => ({ draft: codeDraft, kit: kitStash, draftTimer: Boolean(draftTimer), kitTimer: Boolean(kitTimer) }), pendingKit: () => ({ record: pendingKitRecord, timer: Boolean(pendingKitTimer) }), expireDraftIn: ms => { if (codeDraft) setDraft({ ...codeDraft, expiresAt: Date.now() + ms }); } } } : {})
+    ...(testMode ? { internals: { profiles, account, recovery, move, range, vaultMemory: () => ({ draft: codeDraft, kit: kitStash, draftTimer: Boolean(draftTimer), kitTimer: Boolean(kitTimer) }), pendingKit: () => ({ record: pendingKitRecord, timer: Boolean(pendingKitTimer) }), expireDraftIn: ms => { if (codeDraft) setDraft({ ...codeDraft, expiresAt: Date.now() + ms }); } } } : {})
   };
 }
 module.exports={createApplication,moveInput:{moveChoices,writerChoices},vaultInput:{toUiVaultKind,computeRecoveryKitStatus}};

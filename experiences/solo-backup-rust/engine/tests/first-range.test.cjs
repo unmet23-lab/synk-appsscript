@@ -27,6 +27,9 @@ const known = (name, bytes, more = {}) => cand(`${P}\\${name}`, 'irreplaceable',
 const inventory = (candidates, complete = true) => ({ schema_version: 1, scan_complete: complete, candidates });
 const measured = (rows, sizes = {}) => rows.map((r) => ({ ...r, measured: true, partial: false, ...(sizes[path.win32.basename(r.path)] !== undefined ? { bytes: sizes[path.win32.basename(r.path)] } : {}) }));
 const byName = (rows) => Object.fromEntries(rows.map((r) => [path.win32.basename(r.path), r]));
+const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+/** 큰 바탕화면 · 문서 안에서 세운 줄(다 센 것) */
+const kid = (core, name, bytes) => ({ path: path.win32.join(P, core, name), kind: 'work', bytes, files: 1, partial: false, measured: true, on: false, why: null, inner: null, grouped: 0, parentCore: path.win32.join(P, core) });
 
 test('범위 고르기: 알려진 폴더, 찾아낸 작업 폴더, AI 폴더, 넣지 않는 자리', { skip: windowsPaths }, () => {
   const inv = inventory([
@@ -71,15 +74,29 @@ test('넣기 규칙: 바탕화면 · 문서는 예산을 넘어도 넣고, 작�
   assert.equal(d.Documents.on, true);
   // 작은 것부터 채운다: 동영상 1GB(76) → 사진 3GB(79) → 음악은 예산을 넘는다
   assert.deepEqual([d.Videos.on, d.Pictures.on, d.Music.on, d.Music.why], [true, true, false, 'budget']);
-  // 문서만으로 예산을 넘어도 문서는 넣는다(하던 작업의 중심)
-  const big = byName(decide(measured(pickRange(inventory([known('Documents', 140 * GB), known('Pictures', 1 * GB)])).folders)));
-  assert.deepEqual([big.Documents.on, big.Pictures.why], [true, 'budget']);
-  // 손님이 큰 문서를 빼면 예산이 비어 작은 폴더가 들어오고, 손님이 넣은 큰 줄은 예산을 먼저 쓴다(11-25 실측 — 문서 350GB 넘는 PC)
-  const huge = pickRange(inventory([known('Documents', 350 * GB), known('Pictures', 1 * GB), known('Videos', 30 * GB)])).folders;
+  // 문서가 80GB를 넘으면(12-07) 안에 세운 폴더가 있을 때만 통째로 넣지 않고 big_core로 빼 둔다 — 그 자리에 작은 폴더가 들어온다.
+  // 안에 세운 폴더가 없으면(파일만 있음 · 읽지 못함) 그대로 넣어 시범 용량 안내가 뜬다(Fable 설계 검토 P0 #1). 세기 전에는 지금처럼 넣는다
+  const big = byName(decide([...measured(pickRange(inventory([known('Documents', 140 * GB), known('Pictures', 1 * GB)])).folders), kid('Documents', 'Client', 1 * GB)]));
+  assert.deepEqual([big.Documents.on, big.Documents.why, big.Pictures.on, big.Client.on], [false, 'big_core', true, true]);
+  const bare = byName(decide(measured(pickRange(inventory([known('Documents', 140 * GB), known('Pictures', 1 * GB)])).folders)));
+  assert.deepEqual([bare.Documents.on, bare.Documents.why, bare.Pictures.why], [true, null, 'budget']);
+  // 안의 줄이 열리지 않거나 손님이 넣기 전의 임시 폴더뿐이면 넣을 줄이 아니다
+  const dead = byName(decide([...measured(pickRange(inventory([known('Documents', 140 * GB)])).folders), { ...kid('Documents', 'gone', 1), why: 'unreadable' }, { ...kid('Documents', 'tmp', 1), temp: true }]));
+  assert.deepEqual([dead.Documents.on, dead.tmp.why], [true, 'temp']);
+  const unmeasured = byName(decide(pickRange(inventory([known('Documents', 140 * GB)])).folders));
+  assert.deepEqual([unmeasured.Documents.on, unmeasured.Documents.why], [true, null]);
+  // 80GB 이하의 문서는 예산을 거의 다 써도 지금처럼 통째로 넣는다
+  const edge = byName(decide(measured(pickRange(inventory([known('Documents', 80 * GB), known('Pictures', 1 * GB)])).folders)));
+  assert.deepEqual([edge.Documents.on, edge.Pictures.why], [true, 'budget']);
+  // 손님이 넣고 뺀 것이 먼저다: 넣은 큰 문서는 예산을 먼저 쓰고, 뺀 문서 자리에는 작은 폴더가 들어온다(11-25 실측 — 문서 350GB 넘는 PC)
+  // 안의 줄은 넣을 수 있는 크기여야 문서를 빼 둔다(40GB 넘는 줄뿐이면 문서를 그대로 넣는다, GPT GA7)
+  const huge = [...pickRange(inventory([known('Documents', 350 * GB), known('Pictures', 1 * GB), known('Videos', 30 * GB)])).folders, kid('Documents', 'Client', 10 * GB)];
   const docs = `${P}\\Documents`.toLowerCase(), vids = `${P}\\Videos`.toLowerCase();
-  assert.deepEqual(Object.values(byName(decide(measured(huge)))).map((r) => [r.kind, r.on, r.why]), [['documents', true, null], ['pictures', false, 'budget'], ['videos', false, 'big']]);
-  assert.deepEqual(Object.values(byName(decide(measured(huge), { [docs]: false }))).map((r) => [r.kind, r.on, r.why]), [['documents', false, 'user'], ['pictures', true, null], ['videos', false, 'big']]);
-  assert.deepEqual(Object.values(byName(decide(measured(huge), { [docs]: false, [vids]: true }))).map((r) => [r.kind, r.on]), [['documents', false], ['pictures', true], ['videos', true]]);
+  const kinds = (rows) => rows.filter((r) => !r.parentCore).map((r) => [r.kind, r.on, r.why]);
+  assert.deepEqual(kinds(decide(measured(huge))), [['documents', false, 'big_core'], ['pictures', true, null], ['videos', false, 'big']]);
+  assert.deepEqual(kinds(decide(measured(huge), { [docs]: true })), [['documents', true, null], ['pictures', false, 'budget'], ['videos', false, 'big']]);
+  assert.deepEqual(kinds(decide(measured(huge), { [docs]: false })), [['documents', false, 'user'], ['pictures', true, null], ['videos', false, 'big']]);
+  assert.deepEqual(kinds(decide(measured(huge), { [docs]: false, [vids]: true })).map((r) => r.slice(0, 2)), [['documents', false], ['pictures', true], ['videos', true]]);
   // 다 세지 못한 크기(하한)로는 넣지 않는다(Fable F2)
   const unsure = decide(pickRange(inventory([known('Videos', 6 * GB)])).folders.map((f) => ({ ...f, measured: true, partial: true })));
   assert.deepEqual([unsure[0].on, unsure[0].why], [false, 'unsure']);
@@ -125,7 +142,7 @@ async function sandbox() {
   return { base, home, state };
 }
 /** 가짜 진단: --output 폴더에 inventory.json을 쓴다. 가짜 계획기: 폴더 이름마다 정한 크기 */
-function fakeExec({ home, sizes = {}, fail = false, calls = [], hold = null, skip = [] }) {
+function fakeExec({ home, sizes = {}, fail = false, calls = [], hold = null, skip = [], more = [], holdOnly = null, also = [] }) {
   return async (exe, args, opts) => {
     calls.push(path.basename(exe));
     if (exe.endsWith('inv.exe')) {
@@ -139,18 +156,23 @@ function fakeExec({ home, sizes = {}, fail = false, calls = [], hold = null, ski
         cand(path.join(home, 'Pictures'), 'irreplaceable', 'known_folder_Pictures', 1),
         cand(path.join(home, 'Videos'), 'irreplaceable', 'known_folder_Videos', 1),
         cand(path.join(home, '.claude'), 'ai_settings', 'known_ai_or_developer_location', 1),
+        // more: 더 낼 알려진 폴더 이름(다운로드 따위)
+        ...more.map((n) => cand(path.join(home, n), 'irreplaceable', `known_folder_${n}`, 1)),
+        // also: 그대로 더할 진단 줄(문서 안의 로그인 자리 따위)
+        ...also,
       ].filter((c) => !skip.includes(path.basename(c.path.raw))))));
       await fs.writeFile(path.join(out, 'backup-plan.txt'), 'paths');
       return '{}';
     }
     const name = path.basename(opts.input.sources[0]);
-    if (hold) await hold;
+    // holdOnly: 그 이름의 줄만 hold가 풀릴 때까지 세지 않는다
+    if (hold && (!holdOnly || holdOnly.includes(name))) await hold;
     if (sizes[name] === 'fail') throw new Error('timeout');
     return JSON.stringify({ schema: 1, complete: true, sources: opts.input.sources, files: 3, bytes: sizes[name] ?? 1024, databases: 0, exclusions: [], errors: [] });
   };
 }
 // 바쁜 PC에서는 서른 줄을 세고 적는 데 1초를 넘긴다 — 끝날 때까지, 길어도 2분
-const settle = async (r) => { const until = Date.now() + 120000; while (Date.now() < until && (r.finding || r.active || r.queue.length)) { await r.finding; await new Promise((x) => setTimeout(x, 5)); } };
+const settle = async (r) => { const until = Date.now() + 120000; while (Date.now() < until && (r.finding || r.active || r.queue.length || r.measuring.size || r.expanding.size)) { await r.finding; await new Promise((x) => setTimeout(x, 5)); } };
 
 test('범위 찾기: 진단 뒤 계획기로 줄마다 세고, 보고서 폴더를 지우고, 사용자 폴더 맨 위 프로젝트를 더한다', { skip: windowsPaths }, async () => {
   const { base, home, state } = await sandbox();
@@ -598,6 +620,152 @@ test('0.7.5 GPT r2 GA1: 바깥 폴더를 더했다 빼도 손님이 뺀 안쪽�
   assert.deepEqual([byName(three.folders()).Videos.kind, byName(three.folders()).Videos.on], ['videos', true]);
 });
 
+test('임시 · 정리대기 · 워크트리 폴더는 범용 규칙으로만 가려 「빼 둔 폴더」에 까닭과 함께 보인다(Fable 설계 검토 P1 #7)', { skip: windowsPaths }, () => {
+  const { isTempOrTestName, isTempOrTestPath } = require('../src/first-range.cjs');
+  assert.deepEqual(['tmp', 'Temp', 'tmp-build', 'temp_2026', 'app-tmp', 'cache_temp', '정리대기', '사진_정리대기', 'SYNK-worktrees', 'worktrees'].map(isTempOrTestName).every(Boolean), true);
+  // 특정 PC의 폴더 이름(사내 도구 · 시험 폴더)은 규칙에 두지 않는다 — 손님의 같은 이름 폴더가 빠지지 않게
+  assert.deepEqual(['template', 'temples', 'contemporary', 'attempt', '업무백업', '정리', 'worktree-notes', 'myworktrees', '업무백업-시험', 'PC_공간정리_1207', 'pc_백업_old', 'contractguard-review', 'SYNK-canon-x'].map(isTempOrTestName).some(Boolean), false);
+  // 찾기 기준(사용자 폴더 · 드라이브 뿌리) 아래 마디만 본다 — 사용자 계정 이름이 temp여도 작업 폴더가 빠지지 않는다
+  assert.deepEqual([isTempOrTestPath('D:\\SYNK-worktrees\\a\\app'), isTempOrTestPath('D:\\work\\app'), isTempOrTestPath('C:\\Users\\temp\\code', 'C:\\Users\\temp'), isTempOrTestPath('C:\\Users\\temp\\tmp-x', 'C:\\Users\\temp')], [true, false, false, true]);
+  const home = 'C:\\Users\\temp';
+  const inv = inventory([cand(`${home}\\Documents`, 'irreplaceable', 'known_folder_Documents', 1),
+    cand('D:\\work\\app', 'irreplaceable', 'git_marker_name_only', 1),
+    cand('D:\\SYNK-worktrees\\feature\\app', 'irreplaceable', 'git_marker_name_only', 1),
+    cand('D:\\work\\tmp-build', 'irreplaceable', 'project_manifest_name_only', 1),
+    cand('D:\\work\\site-temp', 'irreplaceable', 'project_manifest_name_only', 1),
+    cand('D:\\정리대기\\old', 'irreplaceable', 'git_marker_name_only', 1),
+    cand('D:\\업무백업-t3-시험\\p', 'irreplaceable', 'git_marker_name_only', 1),
+    cand(`${home}\\projects\\site`, 'irreplaceable', 'git_marker_name_only', 1),
+    // AI 모델 폴더는 이 규칙과 상관없이 보이기만 한다
+    cand('D:\\tmp\\models', 'irreplaceable', 'ai_directory_name_hint', 1),
+  ]);
+  const r = pickRange(inv, { extra: [`${home}\\tmp_proj`, `${home}\\code`], home });
+  const work = Object.fromEntries(r.folders.filter((f) => f.kind === 'work').map((f) => [f.path, !!f.temp]));
+  assert.deepEqual(work, { 'C:\\Users\\temp\\code': false, 'C:\\Users\\temp\\projects\\site': false, 'C:\\Users\\temp\\tmp_proj': true, 'D:\\SYNK-worktrees\\feature\\app': true, 'D:\\work\\app': false, 'D:\\work\\site-temp': true, 'D:\\work\\tmp-build': true, 'D:\\업무백업-t3-시험\\p': false, 'D:\\정리대기\\old': true });
+  assert.ok(r.folders.some((f) => f.kind === 'ai' && f.path === 'D:\\tmp\\models'));
+  // 임시 폴더는 세지 않고 빼 둔 줄(temp)로 보이고, 손님이 넣으면 넣는다
+  const d = Object.fromEntries(decide(measured(r.folders)).map((f) => [f.path, f]));
+  assert.deepEqual([d['D:\\work\\tmp-build'].on, d['D:\\work\\tmp-build'].why, d['D:\\work\\app'].on, d['C:\\Users\\temp\\code'].on], [false, 'temp', true, true]);
+  const picked = Object.fromEntries(decide(measured(r.folders), { 'd:\\work\\tmp-build': true }).map((f) => [f.path, f]));
+  assert.deepEqual([picked['D:\\work\\tmp-build'].on, picked['D:\\work\\tmp-build'].why], [true, null]);
+});
+
+test('문서가 80GB를 넘으면 안의 업무 폴더를 저절로 세워 예산 안에서 넣고, 문서를 넣으면 함께 지킨다(12-07)', { skip: windowsPaths }, async () => {
+  const { BUDGET, CORE_CHILD_BIG } = require('../src/first-range.cjs');
+  const { home, state } = await sandbox();
+  await fs.mkdir(path.join(home, 'Downloads'));
+  const docs = path.join(home, 'Documents');
+  // 세울 것 넷과 세우지 않을 것들(임시 · 워크트리 · 숨은 폴더 · node_modules · 로그인 자리 · 파일)
+  for (const n of ['ClientA', 'ClientB', 'Notes', 'Archive', 'tmp-cache', 'SYNK-worktrees', '.hidden', 'node_modules', '.ssh']) await fs.mkdir(path.join(docs, n));
+  await fs.writeFile(path.join(docs, 'memo.txt'), 'x');
+  const sizes = { Documents: 470 * GB, ClientA: 21 * GB, ClientB: 20 * GB, Notes: Math.round(0.2 * GB), Archive: 400 * GB, Pictures: 2 * GB, Downloads: 3 * GB, Videos: 1 * GB };
+  let release; const hold = new Promise((y) => { release = y; });
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes, more: ['Downloads'], hold, holdOnly: ['ClientA'] }), home, forbidden: () => [state] });
+  // 문서를 다 센 뒤 안의 줄을 세는 줄에 올리기 전에 「세는 중」이 풀리면 그사이 「보호 시작」이 열린다 — 그런 때가 없어야 한다
+  let gap = false;
+  r.onChange = () => {
+    const s = r.state(); if (s.status !== 'ready') return;
+    // 임시 폴더 줄은 손님이 넣기 전에는 세지 않는다 — 넣기를 정하는 줄만 본다
+    const d = s.folders.find((f) => f.kind === 'documents'), kids = s.folders.filter((f) => f.parentCore && f.why !== 'temp');
+    if (!s.measuring && d?.measured && d.bytes > BUDGET && (!kids.length || kids.some((f) => !f.measured))) gap = true;
+  };
+  await r.open(); await r.find();
+  // ClientA를 세는 동안은 「세는 중」이라 시작을 막는다
+  const until = Date.now() + 60000;
+  while (Date.now() < until && !r.data.folders.some((f) => f.parentCore && f.measured)) await new Promise((y) => setTimeout(y, 5));
+  assert.deepEqual([r.state().measuring, r.blocker()], [true, 'RANGE_BUSY']);
+  release(); await settle(r);
+  assert.equal(gap, false, '안의 폴더를 세기 전에 「세는 중」이 풀렸다');
+  const f = byName(r.state().folders);
+  assert.deepEqual([f.Documents.on, f.Documents.why, f.Documents.bytes], [false, 'big_core', 470 * GB]);
+  // 임시 · 워크트리 폴더도 줄로 세우되 빼 둔 줄(temp)로 보인다. 숨은 폴더 · node_modules · 로그인 자리 · 파일은 세우지 않는다
+  assert.deepEqual(r.state().folders.filter((x) => x.parentCore).map((x) => path.basename(x.path)).sort(), ['Archive', 'ClientA', 'ClientB', 'Notes', 'SYNK-worktrees', 'tmp-cache']);
+  for (const n of ['ClientA', 'ClientB', 'Notes']) assert.deepEqual([f[n].kind, f[n].on, f[n].why, f[n].parentCore], ['work', true, null, docs], n);
+  for (const n of ['tmp-cache', 'SYNK-worktrees']) assert.deepEqual([f[n].on, f[n].why, f[n].measured], [false, 'temp', false], n);
+  assert.ok(f.ClientA.bytes > 20 * GB && f.ClientA.bytes <= CORE_CHILD_BIG, '20GB를 넘어도 40GB 이하의 안쪽 폴더는 넣는다');
+  assert.deepEqual([f.Archive.on, f.Archive.why], [false, 'big']);
+  // 바탕화면 · 사진 · 다운로드 · 동영상도 예산 안에 남는다
+  assert.deepEqual([f.Desktop.on, f.Pictures.on, f.Downloads.on, f.Videos.on], [true, true, true, true]);
+  const s = r.state();
+  assert.ok(s.total.bytes <= BUDGET, `넣은 합 ${s.total.bytes}`);
+  assert.equal(r.blocker(), null);
+  assert.deepEqual((await r.sources()).map((p) => path.basename(p)).sort(), ['ClientA', 'ClientB', 'Desktop', 'Downloads', 'Notes', 'Pictures', 'Videos', 'code']);
+  // 손님이 「추가 보호」나 「넣기」로 고른 임시 폴더는 막지 않는다
+  assert.deepEqual((await r.add([path.join(docs, 'tmp-cache')])).skipped, []);
+  assert.equal(r.data.choices[path.join(docs, 'tmp-cache').toLowerCase()], true);
+  await settle(r);
+  assert.equal(byName(r.state().folders)['tmp-cache'].on, true);
+  // 손님이 문서를 넣으면 안의 줄은 「함께 지킵니다」로 묶이고, 문서 전체가 합에 든다
+  await r.set(docs, true); await settle(r);
+  const g = byName(r.state().folders);
+  for (const n of ['ClientA', 'ClientB', 'Notes', 'Archive', 'tmp-cache', 'SYNK-worktrees']) assert.deepEqual([g[n].on, g[n].within], [true, docs], n);
+  assert.deepEqual([g.Documents.on, r.blocker()], [true, 'RANGE_TOO_BIG']);
+  // 손님이 고른 것을 지우고 다시 찾으면 지난 세움은 비우고 새로 세운다
+  delete r.data.choices[docs.toLowerCase()];
+  await r.find(); await settle(r);
+  const h2 = byName(r.state().folders);
+  assert.deepEqual([h2.Documents.why, h2.ClientA.on, h2.Archive.why, r.data.expandedCores.includes(docs.toLowerCase())], ['big_core', true, 'big', true]);
+  // 손님이 넣은 임시 폴더는 다시 찾아도 넣은 채로 남는다
+  assert.deepEqual([h2['tmp-cache'].on, r.state().folders.filter((x) => x.parentCore).length], [true, 6]);
+});
+
+test('80GB를 넘는 바탕화면은 최근에 고친 안쪽 폴더부터 16곳까지만 세운다', { skip: windowsPaths }, async () => {
+  const { CORE_EXPAND_MAX } = require('../src/first-range.cjs');
+  const { home, state } = await sandbox();
+  const desk = path.join(home, 'Desktop');
+  for (let i = 0; i < 20; i++) {
+    const d = path.join(desk, `d${String(i).padStart(2, '0')}`); await fs.mkdir(d);
+    const t = new Date(Date.parse('2026-12-01T00:00:00Z') + i * 3600000); await fs.utimes(d, t, t);
+  }
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Desktop: 90 * GB } }), home, forbidden: () => [state] });
+  await r.open(); await r.find(); await settle(r);
+  const kids = r.state().folders.filter((x) => x.parentCore).map((x) => path.basename(x.path)).sort();
+  assert.equal(kids.length, CORE_EXPAND_MAX);
+  assert.ok(!kids.includes('d00') && !kids.includes('d03') && kids.includes('d19'), kids.join(','));
+  assert.deepEqual([byName(r.state().folders).Desktop.why, byName(r.state().folders).Documents.on, r.blocker()], ['big_core', true, null]);
+  assert.ok(totals(r.state().folders).count <= 30);
+  // Fable F1: 16곳 밖으로 밀려 세우지 않은 넷은 바탕화면 줄의 more로 알리고 범위 파일에도 남는다. 상한 안이면 more가 없다
+  assert.equal(byName(r.state().folders).Desktop.more, 20 - CORE_EXPAND_MAX);
+  assert.equal(JSON.parse(await fs.readFile(r.file, 'utf8')).folders.find((f) => same(f.path, desk)).more, 20 - CORE_EXPAND_MAX);
+  assert.equal(byName(r.state().folders).Documents.more, undefined);
+  // 새로 찾으면 지난 수를 비우고 다시 센다
+  await r.find(); await settle(r);
+  assert.equal(byName(r.state().folders).Desktop.more, 20 - CORE_EXPAND_MAX);
+});
+
+test('Fable F1: 80GB 넘는 문서 안의 업무 폴더 20곳과 임시 폴더 6곳은 16곳 · 4곳만 세우고 나머지 수를 문서 줄에 적는다', { skip: windowsPaths }, async () => {
+  const { CORE_EXPAND_MAX, CORE_EXPAND_TEMP_MAX } = require('../src/first-range.cjs');
+  const { home, state } = await sandbox();
+  const docs = path.join(home, 'Documents');
+  for (let i = 0; i < 20; i++) await fs.mkdir(path.join(docs, `w${String(i).padStart(2, '0')}`));
+  for (let i = 0; i < 6; i++) await fs.mkdir(path.join(docs, `tmp-${i}`));
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Documents: 90 * GB } }), home, forbidden: () => [state] });
+  await r.open(); await r.find(); await settle(r);
+  const rows = r.state().folders.filter((x) => x.parentCore);
+  assert.deepEqual([rows.filter((x) => !x.temp).length, rows.filter((x) => x.temp).length], [CORE_EXPAND_MAX, CORE_EXPAND_TEMP_MAX]);
+  assert.deepEqual([byName(r.state().folders).Documents.why, byName(r.state().folders).Documents.more], ['big_core', 4 + 2]);
+});
+
+test('Fable F5: 큰 바탕화면 안을 세우는 사이 새로 찾아도, 끝난 뒤 그 바탕화면을 다시 센다', { skip: windowsPaths }, async () => {
+  const { home, state } = await sandbox();
+  const desk = path.join(home, 'Desktop');
+  await fs.mkdir(path.join(desk, 'work-a'), { recursive: true });
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Desktop: 90 * GB, 'work-a': 5 * GB } }), home, forbidden: () => [state] });
+  await r.open(); await r.find(); await settle(r);
+  assert.equal(byName(r.state().folders).Desktop.measured, true);
+  // 뒤에서 세우는 일(expandLater)이 「세는 중」을 쥔 채 멈춰 있게 한다
+  let release; const hold = new Promise((y) => { release = y; });
+  const real = r.expandCore.bind(r); let held = 0;
+  r.expandCore = async (core) => { if (!held++) await hold; return real(core); };
+  r.expandLater(r.data.folders.find((f) => same(f.path, desk)));
+  assert.equal(r.measuring.has(desk.toLowerCase()), true);
+  // 그사이 새로 찾으면 바탕화면의 measured가 지워지고, measure는 「세는 중」에 막혀 건너뛴다
+  await r.find();
+  assert.equal(r.data.folders.find((f) => same(f.path, desk)).measured, false);
+  release(); await settle(r);
+  assert.deepEqual([byName(r.state().folders).Desktop.measured, byName(r.state().folders).Desktop.why, r.measuring.size], [true, 'big_core', 0]);
+});
+
 test('빼기 규칙 한 곳(engine.cjs, Fable 설계 검토 자리 1): 채움 목록 거르기와 지킬 폴더로 받지 않는 자리', () => {
   const { inSkippedDir, skippedPlace, refuseSkipped } = require('../src/engine.cjs');
   // 채움 목록: 담지 않는 폴더의 안쪽만 — 같은 이름의 보통 파일은 남는다(r4 GA1 · GA2)
@@ -684,4 +852,327 @@ test('스스로 끝난 실행 파일은 그 자식이 출력 연결을 붙들고
   const took = Date.now() - at;
   assert.match(out, /started/);
   assert.ok(took < HOLD * 1000 / 4, `끝나는 데 ${took}ms — 남은 자식이 끝날 때까지 기다렸다`);
+});
+
+// ── Fable 5.2 설계 검토(12-07) 반영 시험 ──
+
+test('Fable P1 #4 · #5: 크기를 세는 사이 다시 찾아도 옛 답은 버리고 새 범위를 다시 센다 — 「세는 중」이 남지 않는다', { skip: windowsPaths }, async () => {
+  const { home, state } = await sandbox();
+  const docs = path.join(home, 'Documents');
+  for (const n of ['ClientA', 'ClientB']) await fs.mkdir(path.join(docs, n));
+  let release; const hold = new Promise((y) => { release = y; });
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Documents: 120 * GB }, hold, holdOnly: ['Documents'] }), home, forbidden: () => [state] });
+  await r.open(); await r.find();
+  const gen = r.scanGen;
+  // 문서를 세는 동안 다시 찾는다 — 새 찾기는 문서를 세는 중이라 건너뛴다
+  await r.find();
+  assert.equal(r.scanGen, gen + 1);
+  assert.equal(r.measuring.has(docs.toLowerCase()), true);
+  release(); await settle(r);
+  const f = byName(r.state().folders);
+  assert.deepEqual([f.Documents.measured, f.Documents.bytes, f.Documents.why], [true, 120 * GB, 'big_core']);
+  assert.deepEqual([r.measuring.size, r.active, r.state().measuring, r.blocker()], [0, 0, false, null]);
+  assert.deepEqual(r.state().folders.filter((x) => x.parentCore).map((x) => path.basename(x.path)).sort(), ['ClientA', 'ClientB']);
+  assert.ok(r.state().folders.filter((x) => x.why !== 'aitool').every((x) => x.measured), '세지 않은 채 남은 줄이 없다');
+});
+
+test('Fable P1 #5: 안의 폴더를 세우는 도중에 다시 찾아도 옛 세움은 버리고 새 범위에서 한 번만 세운다', { skip: windowsPaths }, async () => {
+  const { home, state } = await sandbox();
+  const docs = path.join(home, 'Documents');
+  for (const n of ['ClientA', 'ClientB']) await fs.mkdir(path.join(docs, n));
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Documents: 120 * GB } }), home, forbidden: () => [state] });
+  let entered, open; const inside = new Promise((y) => { entered = y; }), gate = new Promise((y) => { open = y; });
+  const opens = r.opens.bind(r);
+  r.opens = async (p) => { if (same(path.dirname(p), docs)) { entered(); await gate; } return opens(p); };
+  await r.open(); await r.find();
+  await inside;
+  // 세우는 도중에 다시 찾는다
+  await r.find();
+  open(); await settle(r);
+  const kids = r.state().folders.filter((x) => x.parentCore).map((x) => path.basename(x.path)).sort();
+  assert.deepEqual(kids, ['ClientA', 'ClientB']);
+  assert.deepEqual([byName(r.state().folders).Documents.why, r.data.expandedCores, r.measuring.size, r.expanding.size, r.active], ['big_core', [docs.toLowerCase()], 0, 0, 0]);
+});
+
+test('Fable P1 #4: 크기 세기 뒤의 일이 실패해도 「세는 중」과 동시 실행 수가 되돌아가고 처리하지 않은 거절이 없다', { skip: windowsPaths }, async () => {
+  const { home, state } = await sandbox();
+  const rejected = []; const onReject = (e) => rejected.push(e);
+  process.on('unhandledRejection', onReject);
+  try {
+    const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Desktop: 90 * GB } }), home, forbidden: () => [state] });
+    r.expandCore = async () => { throw new Error('boom'); };
+    await r.open(); await r.find(); await settle(r);
+    await new Promise((y) => setTimeout(y, 50));
+    assert.deepEqual([r.measuring.size, r.active, r.state().measuring], [0, 0, false]);
+    assert.deepEqual(rejected, []);
+  } finally { process.off('unhandledRejection', onReject); }
+});
+
+test('Fable P1 #6: 파일이 수백 개 먼저 나오는 80GB 넘는 문서도 그 뒤의 한글 폴더를 잘리지 않고 세운다', { skip: windowsPaths }, async () => {
+  const { home, state } = await sandbox();
+  const docs = path.join(home, 'Documents');
+  for (let i = 0; i < 260; i++) await fs.writeFile(path.join(docs, `a${String(i).padStart(3, '0')}.txt`), 'x');
+  for (const n of ['고객사 계약', '세무 자료', '프로젝트']) await fs.mkdir(path.join(docs, n));
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Documents: 300 * GB } }), home, forbidden: () => [state] });
+  await r.open(); await r.find(); await settle(r);
+  const f = byName(r.state().folders);
+  assert.deepEqual(r.state().folders.filter((x) => x.parentCore).map((x) => path.basename(x.path)).sort(), ['고객사 계약', '세무 자료', '프로젝트']);
+  assert.deepEqual([f.Documents.why, f['세무 자료'].on, f['세무 자료'].measured], ['big_core', true, true]);
+});
+
+test('Fable P0 #1: 안에 폴더 없이 파일만 있는 80GB 넘는 바탕화면은 빼 두지 않고 그대로 넣어 시범 용량을 정직하게 알린다', { skip: windowsPaths }, async () => {
+  const { home, state } = await sandbox();
+  const desk = path.join(home, 'Desktop');
+  for (let i = 0; i < 5; i++) await fs.writeFile(path.join(desk, `영상${i}.mp4`), 'x');
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Desktop: 110 * GB } }), home, forbidden: () => [state] });
+  await r.open(); await r.find(); await settle(r);
+  const f = byName(r.state().folders);
+  assert.deepEqual([f.Desktop.on, f.Desktop.why, f.Desktop.bytes], [true, null, 110 * GB]);
+  assert.equal(r.state().folders.filter((x) => x.parentCore).length, 0);
+  assert.ok(r.state().total.bytes > r.state().cap, '시범 용량을 넘는다고 알린다');
+  assert.deepEqual(r.data.expandedCores, [desk.toLowerCase()]);
+  // 160GB면 「보호 시작」을 막는다(1.5배)
+  const big = new FirstRange({ root: path.join(state, 'b'), inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Desktop: 160 * GB } }), home, forbidden: () => [state] });
+  await big.open(); await big.find(); await settle(big);
+  assert.deepEqual([byName(big.state().folders).Desktop.on, big.blocker()], [true, 'RANGE_TOO_BIG']);
+});
+
+test('Fable P0 #1: 안의 폴더를 다 세운 기록은 범위 파일에 남고, 세우기 전에 닫혔으면 다시 열 때 이어서 세운다', { skip: windowsPaths }, async () => {
+  const { home, state } = await sandbox();
+  const docs = path.join(home, 'Documents');
+  for (const n of ['ClientA', 'ClientB']) await fs.mkdir(path.join(docs, n));
+  const opts = { root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Documents: 120 * GB } }), home, forbidden: () => [state] };
+  const r = new FirstRange(opts);
+  await r.open(); await r.find(); await settle(r); await r.stop(); await r.saving;
+  // 다시 열면 그대로 — 다시 세우지 않는다
+  const again = new FirstRange(opts); await again.open(); await settle(again);
+  assert.deepEqual([byName(again.state().folders).Documents.why, again.state().folders.filter((x) => x.parentCore).length, again.data.expandedCores], ['big_core', 2, [docs.toLowerCase()]]);
+  await again.stop(); await again.saving;
+  // 문서를 다 센 뒤 안의 폴더를 세우기 전에 닫힌 범위 파일
+  const saved = JSON.parse(await fs.readFile(path.join(state, 'range.json'), 'utf8'));
+  saved.folders = saved.folders.filter((f) => !f.parentCore); saved.expandedCores = [];
+  await fs.writeFile(path.join(state, 'range.json'), JSON.stringify(saved));
+  const three = new FirstRange(opts); await three.open();
+  // 세우는 동안은 「세는 중」이라 시작을 막는다
+  assert.deepEqual([three.state().measuring, three.blocker()], [true, 'RANGE_BUSY']);
+  await settle(three);
+  assert.deepEqual([byName(three.state().folders).Documents.why, three.state().folders.filter((x) => x.parentCore).length, three.blocker()], ['big_core', 2, null]);
+});
+
+test('Fable P1 #6: 손님이 넣은 안쪽 폴더는 최근에 고친 16곳 밖으로 밀려도 남고 상한에 세지 않는다', { skip: windowsPaths }, async () => {
+  const { CORE_EXPAND_MAX } = require('../src/first-range.cjs');
+  const { home, state } = await sandbox();
+  const desk = path.join(home, 'Desktop');
+  const at = (d, h) => { const t = new Date(Date.parse('2026-12-01T00:00:00Z') + h * 3600000); return fs.utimes(d, t, t); };
+  for (let i = 0; i < 20; i++) { const d = path.join(desk, `d${String(i).padStart(2, '0')}`); await fs.mkdir(d); await at(d, i); }
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Desktop: 90 * GB } }), home, forbidden: () => [state] });
+  await r.open(); await r.find(); await settle(r);
+  const d04 = path.join(desk, 'd04');
+  await r.set(d04, true);
+  // 넷을 최근에 고쳐 d04를 16곳 밖으로 민다
+  for (let i = 0; i < 4; i++) await at(path.join(desk, `d${String(i).padStart(2, '0')}`), 100 + i);
+  await r.find(); await settle(r);
+  const kids = r.state().folders.filter((x) => x.parentCore).map((x) => path.basename(x.path));
+  assert.ok(kids.includes('d04') && kids.includes('d00'), kids.join(','));
+  assert.equal(kids.length, CORE_EXPAND_MAX + 1);
+  assert.equal(byName(r.state().folders).d04.on, true);
+});
+
+test('Fable P1 #2: 이미 보호 중인 PC는 지금 지키는 폴더를 넣음으로 심고, 빠질 폴더를 엔진이 센다', { skip: windowsPaths }, async () => {
+  const { sourceDiff } = require('../src/first-range.cjs');
+  const { base, home, state } = await sandbox();
+  const other = path.join(base, 'D', 'work'); await fs.mkdir(other, { recursive: true });
+  const pics = path.join(home, 'Pictures'), vids = path.join(home, 'Videos'), desk = path.join(home, 'Desktop');
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Pictures: 30 * GB } }), home, forbidden: () => [state] });
+  await r.open();
+  // 찾기 전에 받은 지금 폴더는 다 찾은 뒤 심는다
+  assert.equal(r.syncCurrent([desk, pics, other]), false);
+  await r.find(); await settle(r);
+  let f = byName(r.state().folders);
+  // 20GB가 넘어 저절로는 빠질 사진도, 미리 채운 목록에 없는 폴더도 지금 지키므로 넣는다
+  assert.deepEqual([f.Pictures.on, f.work.on, f.work.kind], [true, true, 'added']);
+  assert.deepEqual([r.state().removing, r.state().same], [[], false]);
+  assert.deepEqual(r.state().adding.map((p) => path.basename(p)).sort(), ['Documents', 'Videos', 'code']);
+  // 손님이 이번 편집에서 뺀 것만 빠진다 — 같은 목록으로 다시 심어도 그대로다
+  await r.set(pics, false);
+  assert.equal(r.syncCurrent([desk, pics, other]), false);
+  assert.deepEqual([byName(r.state().folders).Pictures.on, r.state().removing], [false, [pics]]);
+  // 설정에서 폴더를 뺐으면(지금 폴더가 바뀜) 심었던 더한 줄은 걷힌다. 예전에 뺀 동영상도 새로 지키게 되면 넣는다
+  await r.set(vids, false);
+  assert.equal(r.syncCurrent([desk, pics, vids]), true);
+  f = byName(r.state().folders);
+  assert.deepEqual([f.work, f.Videos.on, f.Pictures.on], [undefined, true, false]);
+  // 다시 찾아도 심은 것이 남는다
+  await r.find(); await settle(r);
+  f = byName(r.state().folders);
+  assert.deepEqual([f.Videos.on, f.Pictures.on, f.Desktop.on], [true, false, true]);
+  // 경로 견주기는 엔진과 같은 길(대소문자 · 품는 폴더)
+  assert.deepEqual(sourceDiff(['C:\\A\\b', 'C:\\X'], ['c:\\a', 'C:\\Y']), { removing: ['C:\\X'], adding: ['c:\\a', 'C:\\Y'] });
+  assert.deepEqual(sourceDiff(['C:\\A', 'C:\\A\\b'], ['c:\\a\\']), { removing: [], adding: [] });
+});
+
+// ── GPT 6.2 검수(12-07 자동 범위) 회귀 시험 ──
+// 넣기를 정하는 규칙(decide · folders)은 디스크를 보지 않으므로 이 운영체제의 경로로 어디서나 돈다
+const H = process.platform === 'win32' ? P : '/home/kim';
+const line = (p, kind, bytes, extra = {}) => ({ path: p, kind, bytes, files: 1, partial: false, measured: true, on: false, why: null, inner: null, grouped: 0, ...extra });
+/** 범위 파일을 곧바로 채운 범위(찾기 · 세기 없이 넣기 규칙만 본다) */
+function rangeOf({ folders, added = [], choices = {} }) {
+  const r = new FirstRange({ root: path.join(os.tmpdir(), 'swb-range-unused'), inventoryPath: 'x', plannerPath: 'x', home: H });
+  r.data = { v: 2, at: new Date().toISOString(), complete: true, failed: null, more: 0, folders, added, choices, expandedCores: folders.filter((f) => f.kind === 'documents' || f.kind === 'desktop').map((f) => f.path.toLowerCase()) };
+  r.status = 'ready';
+  return r;
+}
+
+test('GPT GA5: 이미 지키는 「추가 보호」 폴더도 80GB 예산에 들어, 새 후보가 저절로 들어와 150GB를 넘지 않는다', () => {
+  const { BUDGET, STOP } = require('../src/first-range.cjs');
+  const docs = path.join(H, 'Documents'), old = path.join(H, 'old-work');
+  const r = rangeOf({
+    folders: [line(path.join(H, 'Desktop'), 'desktop', 1 * GB), line(docs, 'documents', 300 * GB),
+      line(path.join(docs, 'A'), 'work', 38 * GB, { parentCore: docs }), line(path.join(docs, 'B'), 'work', 38 * GB, { parentCore: docs })],
+    added: [{ path: old, bytes: 75 * GB, files: 7, partial: false, measured: true, current: true }],
+    choices: { [path.resolve(old).toLowerCase()]: true },
+  });
+  const s = r.state(), f = byName(s.folders);
+  assert.deepEqual([f.A.on, f.A.why, f.B.on, f.B.why], [false, 'budget', false, 'budget']);
+  // 더한 줄은 넣기를 정해도 센 크기 · 파일 수 · 세기 표시를 그대로 갖는다
+  assert.deepEqual([f['old-work'].kind, f['old-work'].on, f['old-work'].bytes, f['old-work'].files, f['old-work'].measured, f['old-work'].partial, f['old-work'].unknown], ['added', true, 75 * GB, 7, true, false, false]);
+  assert.equal(s.total.bytes, 76 * GB);
+  assert.ok(s.total.bytes <= BUDGET && s.total.bytes <= STOP);
+  assert.equal(r.blocker(), null);
+  // 안의 줄이 모두 예산에 밀렸으므로 문서는 「안의 하위 폴더를 골랐습니다」가 아니다(GA7)
+  assert.equal(f.Documents.why, 'budget');
+});
+
+test('GPT GA6: 큰 문서 안의 폴더 하나만 지키던 PC — 문서를 통째로 다시 넣지 않는다', () => {
+  const { BUDGET, STOP } = require('../src/first-range.cjs');
+  const docs = path.join(H, 'Documents'), client = path.join(docs, '고객사'), report = path.join(client, '보고서');
+  const make = (clientGB) => rangeOf({
+    folders: [line(path.join(H, 'Desktop'), 'desktop', 1 * GB), line(docs, 'documents', 471 * GB), line(client, 'work', clientGB * GB, { parentCore: docs })],
+    added: [{ path: report, bytes: 2 * GB, files: 3, partial: false, measured: true, current: true }],
+    choices: { [path.resolve(report).toLowerCase()]: true },
+  });
+  // A: 고객사(12GB)가 들어오고 보고서는 그 안에서 함께 지킨다
+  const a = make(12), sa = a.state(), fa = byName(sa.folders);
+  assert.deepEqual([fa.Documents.on, fa.Documents.why, fa['고객사'].on, fa['보고서'].on, fa['보고서'].within], [false, 'big_core', true, true, client]);
+  assert.ok(sa.total.bytes <= BUDGET, `넣은 합 ${sa.total.bytes}`);
+  a.current = [report];
+  assert.deepEqual(a.state().removing, []);
+  // B: 고객사(52GB)는 커서 빠져도 보고서는 넣은 채로 남고, 문서가 다시 켜지지 않는다
+  const b = make(52), sb = b.state(), fb = byName(sb.folders);
+  assert.deepEqual([fb['고객사'].on, fb['고객사'].why, fb['보고서'].on, fb['보고서'].within, fb.Documents.on, fb.Documents.why], [false, 'big', true, null, false, 'big_core']);
+  assert.ok(sb.total.bytes <= STOP);
+  assert.equal(b.blocker(), null);
+  // C: 안에 세운 줄이 없어도 이미 지키는 안쪽 줄이 있으면 문서를 통째로 넣지 않는다(150GB 상한에 걸리지 않게)
+  const c = rangeOf({ folders: [line(docs, 'documents', 471 * GB)], added: [{ path: report, bytes: 2 * GB, files: 3, partial: false, measured: true, current: true }], choices: { [path.resolve(report).toLowerCase()]: true } });
+  assert.deepEqual([byName(c.state().folders).Documents.why, byName(c.state().folders)['보고서'].on, c.blocker()], ['big_core', true, null]);
+});
+
+test('GPT GA7: 큰 문서 안에 넣을 수 있는 하위 폴더가 없으면 「안의 하위 폴더를 골랐습니다」라고 하지 않는다', () => {
+  const docs = path.join(H, 'Documents');
+  // 471GB 문서 안에 440GB 보관함 하나뿐 — 문서를 그대로 넣어 시범 용량 안내가 정직하게 뜨고 「보호 시작」이 막힌다
+  const r = rangeOf({ folders: [line(path.join(H, 'Desktop'), 'desktop', 1 * GB), line(docs, 'documents', 471 * GB), line(path.join(docs, '보관함'), 'work', 440 * GB, { parentCore: docs })] });
+  const s = r.state(), f = byName(s.folders);
+  assert.deepEqual([f.Documents.on, f.Documents.why, f['보관함'].within], [true, null, docs]);
+  assert.ok(s.total.bytes > s.stop);
+  assert.equal(r.blocker(), 'RANGE_TOO_BIG');
+  // 안의 줄이 모두 예산에 밀려 하나도 들어오지 않으면 문서의 까닭은 예산이다
+  const rows = byName(decide([line(path.join(H, 'Desktop'), 'desktop', 75 * GB), line(docs, 'documents', 300 * GB), line(path.join(docs, 'A'), 'work', 10 * GB, { parentCore: docs })]));
+  assert.deepEqual([rows.A.on, rows.A.why, rows.Documents.on, rows.Documents.why], [false, 'budget', false, 'budget']);
+  // 손님이 안의 줄을 직접 뺐으면 문서를 멋대로 다시 넣지 않는다
+  const dropped = byName(decide([line(docs, 'documents', 300 * GB), line(path.join(docs, 'A'), 'work', 10 * GB, { parentCore: docs })], { [path.resolve(path.join(docs, 'A')).toLowerCase()]: false }));
+  assert.deepEqual([dropped.Documents.on, dropped.Documents.why, dropped.A.why], [false, 'big_core', 'user']);
+  // 아직 세는 중인 안의 줄은 들어올 수 있는 줄로 본다
+  const counting = byName(decide([line(docs, 'documents', 300 * GB), line(path.join(docs, 'A'), 'work', null, { parentCore: docs, measured: false })]));
+  assert.deepEqual([counting.Documents.why, counting.A.why], ['big_core', 'measuring']);
+});
+
+test('GPT GA2: 지키던 110GB 문서를 빼면 다시 찾지 않아도 안의 고객사 폴더를 세워 넣고, 다시 찾아도 그대로다', { skip: windowsPaths }, async () => {
+  const { home, state } = await sandbox();
+  const docs = path.join(home, 'Documents');
+  await fs.mkdir(path.join(docs, '고객사'));
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Documents: 110 * GB, '고객사': 31 * GB } }), home, forbidden: () => [state] });
+  await r.open();
+  r.syncCurrent([docs]);
+  await r.find(); await settle(r);
+  assert.deepEqual([byName(r.state().folders).Documents.on, r.state().folders.filter((x) => x.parentCore).length], [true, 0], '지키는 문서는 그대로 넣는다');
+  await r.set(docs, false); await settle(r);
+  let f = byName(r.state().folders);
+  assert.deepEqual([f.Documents.on, f.Documents.why, f['고객사']?.on, f['고객사']?.parentCore], [false, 'user', true, docs]);
+  await r.find(); await settle(r);
+  f = byName(r.state().folders);
+  assert.deepEqual([f.Documents.on, f['고객사']?.on, f['고객사']?.bytes], [false, true, 31 * GB]);
+});
+
+test('GPT GA3: 진단이 로그인 자리로 본 폴더를 품은 하위 폴더는 세우지 않고, node_modules를 품은 프로젝트는 세운다', { skip: windowsPaths }, async () => {
+  const { home, state } = await sandbox();
+  const docs = path.join(home, 'Documents');
+  await fs.mkdir(path.join(docs, '고객사', 'keys'), { recursive: true });
+  await fs.mkdir(path.join(docs, '정상프로젝트', 'node_modules'), { recursive: true });
+  const also = [cand(path.join(docs, '고객사', 'keys'), 'credential_location', 'sensitive_directory_name_hint', 1),
+    cand(path.join(docs, '정상프로젝트', 'node_modules'), 'regenerable', 'node_modules_with_package_json', 1)];
+  const opts = { root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, also, sizes: { Documents: 471 * GB, '고객사': 12 * GB, '정상프로젝트': 3 * GB } }), home, forbidden: () => [state] };
+  const r = new FirstRange(opts);
+  await r.open(); await r.find(); await settle(r);
+  const f = byName(r.state().folders);
+  // 로그인 · 설정 자리 때문에 빠진 고객사는 자동 목록에 넣지 않되, 문서 줄의 more에 세어 화면이 알린다(GPT GA3 · Fable F1)
+  assert.deepEqual([f.Documents.why, f.Documents.more, f['고객사'], f['정상프로젝트']?.on], ['big_core', 1, undefined, true]);
+  assert.ok(!(await r.sources()).some((p) => path.basename(p) === '고객사'));
+  // 예전 범위 파일(guard 없음)은 blocked로 대신 막는다
+  await r.stop(); await r.saving;
+  const saved = JSON.parse(await fs.readFile(path.join(state, 'range.json'), 'utf8'));
+  delete saved.guard; await fs.writeFile(path.join(state, 'range.json'), JSON.stringify(saved));
+  const again = new FirstRange(opts); await again.open();
+  assert.deepEqual(again.guard, again.blocked);
+});
+
+test('GPT GA4: 「추가 보호」로 넣고 적용한 폴더를 설정 서랍에서 빼면 범위에서도 걷혀 다시 켜지지 않는다', { skip: windowsPaths }, async () => {
+  const { base, home, state } = await sandbox();
+  const extra = path.join(base, 'extra'); await fs.mkdir(extra);
+  const desk = path.join(home, 'Desktop'), docs = path.join(home, 'Documents');
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home }), home, forbidden: () => [state] });
+  await r.open(); r.syncCurrent([desk, docs]); await r.find(); await settle(r);
+  await r.add([extra]); await settle(r);
+  // 적용 — 지키는 폴더가 바뀌었다
+  r.syncCurrent([desk, docs, extra]);
+  assert.equal(byName(r.state().folders).extra.on, true);
+  // 설정 서랍에서 뺐다
+  assert.equal(r.syncCurrent([desk, docs]), true);
+  const s = r.state();
+  assert.equal(byName(s.folders).extra, undefined);
+  assert.ok(!s.adding.some((p) => path.basename(p) === 'extra'));
+  assert.ok(!(await r.sources()).some((p) => path.basename(p) === 'extra'));
+});
+
+test('GPT GA6: 큰 문서 안의 폴더 하나만 지키던 PC는 그 부모 폴더를 세워 함께 지킨다', { skip: windowsPaths }, async () => {
+  const { BUDGET } = require('../src/first-range.cjs');
+  for (const clientGB of [12, 52]) {
+    const { home, state } = await sandbox();
+    const docs = path.join(home, 'Documents'), client = path.join(docs, '고객사'), report = path.join(client, '보고서');
+    await fs.mkdir(report, { recursive: true });
+    const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Documents: 471 * GB, '고객사': clientGB * GB, '보고서': 2 * GB } }), home, forbidden: () => [state] });
+    await r.open(); r.syncCurrent([report]); await r.find(); await settle(r);
+    const s = r.state(), f = byName(s.folders);
+    assert.equal(f.Documents.why, 'big_core', `${clientGB}GB`);
+    assert.equal(f['고객사']?.parentCore, docs, `${clientGB}GB`);
+    assert.equal(f['보고서'].on, true);
+    if (clientGB === 12) {
+      assert.deepEqual([f['고객사'].on, f['보고서'].within, s.removing], [true, client, []]);
+      assert.ok(s.total.bytes <= BUDGET);
+    } else assert.deepEqual([f['고객사'].on, f['고객사'].why, f['보고서'].within], [false, 'big', null]);
+    assert.equal(r.blocker(), null);
+  }
+});
+
+test('GPT GA8: 최근에 고친 임시 폴더가 많아도 업무 폴더 몫을 차지하지 않는다', { skip: windowsPaths }, async () => {
+  const { CORE_EXPAND_TEMP_MAX } = require('../src/first-range.cjs');
+  const { home, state } = await sandbox();
+  const docs = path.join(home, 'Documents');
+  const at = (d, h) => { const t = new Date(Date.parse('2026-12-01T00:00:00Z') + h * 3600000); return fs.utimes(d, t, t); };
+  await fs.mkdir(path.join(docs, '고객사')); await at(path.join(docs, '고객사'), 0);
+  for (let i = 1; i <= 18; i++) { const d = path.join(docs, `tmp-${String(i).padStart(2, '0')}`); await fs.mkdir(d); await at(d, 10 + i); }
+  const r = new FirstRange({ root: state, inventoryPath: 'C:\\x\\inv.exe', plannerPath: 'C:\\x\\plan.exe', exec: fakeExec({ home, sizes: { Documents: 471 * GB, '고객사': 24 * GB } }), home, forbidden: () => [state] });
+  await r.open(); await r.find(); await settle(r);
+  const f = byName(r.state().folders), kids = r.state().folders.filter((x) => x.parentCore);
+  assert.deepEqual([f['고객사']?.on, f['고객사']?.bytes, f.Documents.why], [true, 24 * GB, 'big_core']);
+  assert.equal(kids.filter((x) => x.temp).length, CORE_EXPAND_TEMP_MAX);
 });

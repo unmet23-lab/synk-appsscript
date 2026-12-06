@@ -53,9 +53,11 @@ test('bridge, worker and native method contract preserves all existing app actio
   const solio=['setRestNetworks','setAiTools','aiToolsState','wifiName','spaceFreeState','setPressFree','setStartLine'];
   // 첫 보호 범위(4.17): 「다시 찾기」 · 「넣기 · 빼기」 · 「추가 보호」. 보호 전에만 쓰고 엔진 설정을 건드리지 않는다.
   const range=['rangeFind','rangeSet','rangeAdd'];
+  // 이미 보호 중인 PC의 「폴더 자동 추천」(12-07): 범위의 넣은 폴더로 지키는 폴더를 바꾼다 — 폴더 빼기와 같은 계열(확인 창, 쓰는 기기에서만)
+  const rangeApply=['rangeApply'];
   // 마스터 복구 코드 · USB 키트 · 비밀 열쇠 금고 · 토큰 제외 이어 하기(RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md, Wave 3A).
   const vault={recoveryCodeDraft:[false,30000,false,false], recoveryCodeClear:[false,10000,false,true], saveUsbRecoveryKit:[true,0,true,false], pickUsbRecoveryKit:[true,0,true,true], openUsbRecoveryKit:[true,300000,false,true], secretVaultScan:[false,60000,false,false], secretVaultPickFiles:[true,0,true,false], secretVaultEnable:[true,30000,false,false], secretVaultSeal:[true,0,false,false], secretVaultSetAutoReseal:[true,30000,false,false], secretVaultMarkRotated:[true,30000,false,false], secretVaultList:[false,120000,false,true], secretVaultInspect:[false,180000,false,true], secretVaultRestore:[true,0,true,true], continuityStart:[false,10000,false,true], continuityCancel:[false,10000,false,true], continuityState:[false,10000,false,true]};
-  const expected=[...original,'previewRecommended','startRecommended','backupRecommended','restoreRecommended','addSources','removeSource',...account,...move,...oldBackup,...stop,...solio,...scope,...mass,...range,...Object.keys(vault)].sort();
+  const expected=[...original,'previewRecommended','startRecommended','backupRecommended','restoreRecommended','addSources','removeSource',...account,...move,...oldBackup,...stop,...solio,...scope,...mass,...range,...rangeApply,...Object.keys(vault)].sort();
   assert.deepEqual(Object.keys(contract).sort(),expected);
   assert.deepEqual(Object.keys(api).filter(x=>x!=='onState').sort(),expected);
   for(const name of ['backupNow','protectNow','startAutomatic','setupCloud','updateCloudCredentials','addSources','removeSource'])assert.equal(contract[name].allowedReadOnly,false);
@@ -73,6 +75,8 @@ test('bridge, worker and native method contract preserves all existing app actio
   assert.deepEqual([contract.cancelRestore.dialog,contract.cancelRestore.timeoutMs,contract.cancelRestore.allowedReadOnly],[false,10000,true]);
   // A restore-only connection to the account's backup chooses the folders it will back up (the action decides).
   assert.equal(contract.chooseSources.allowedReadOnly,true);
+  assert.deepEqual(['mutating','dialog','allowedReadOnly','timeoutMs'].map(k=>contract.rangeApply[k]),['mutating','dialog','allowedReadOnly','timeoutMs'].map(k=>contract.removeSource[k]));
+  assert.equal(typeof api.rangeApply,'function');
   for(const name of range)assert.deepEqual([contract[name].mutating,contract[name].allowedReadOnly,contract[name].dialog],[true,true,name==='rangeAdd'],name);
   // The account code decides what a restore-only PC may do (it takes the write seat from there).
   for(const name of account)assert.equal(contract[name].allowedReadOnly,true,name);
@@ -103,6 +107,9 @@ test('in SYNK 솔리오 every method goes over the host channel with the same en
   assert.deepEqual(Object.keys(api).sort(),Object.keys(load({})).sort());
   const error={ok:false,error:'fixture error',code:'READ_ONLY'};
   assert.equal(await loadInSolio({call:async()=>error,onState:async()=>()=>{}},tauri).backupNow(),error);
+  // 폴더 자동 추천의 「이 목록으로 바꾸기」가 확인 창 사이의 설정 바뀜으로 멈춘 부호도 그대로 지나간다(Fable 설계 검토 P1 #3)
+  const changed={ok:false,error:'fixture error',code:'RANGE_CHANGED'};
+  assert.equal(await loadInSolio({call:async()=>changed,onState:async()=>()=>{}},tauri).rangeApply(),changed);
   for(const response of [null,{},{ok:'true'},{ok:false}]){assert.equal((await loadInSolio({call:async()=>response,onState:async()=>()=>{}},tauri).getState()).ok,false);}
   const thrown=await loadInSolio({call:async()=>{throw Error('SECRET_DO_NOT_SHOW');},onState:async()=>()=>{}},tauri).getState();
   assert.equal(thrown.ok,false);assert.ok(!JSON.stringify(thrown).includes('SECRET_DO_NOT_SHOW'));
@@ -128,4 +135,12 @@ test('a host channel without call or onState is not taken: the bridge stays on T
     assert.deepEqual(await loadInSolio(host,tauri).getState(),{ok:true,value:0},JSON.stringify(host));
     assert.deepEqual(used,['invoke']);
   }
+});
+test('폴더 자동 추천의 거절 부호(RANGE_CHANGED · RANGE_EMPTY)는 화면이 제 글로 알린다(Fable 설계 검토 P1 #3)',async()=>{
+  const {failureText}=await import(require('node:url').pathToFileURL(path.join(root,'ui/state-store.js')).href);
+  assert.equal(failureText('RANGE_CHANGED'),'확인하는 사이 백업 설정이 바뀌었습니다. 목록을 다시 확인해 주세요.');
+  assert.equal(failureText('RANGE_EMPTY'),'지킬 폴더를 하나 이상 넣어 주세요.');
+  // 워커도 같은 글로 거절한다
+  const src=fs.readFileSync(path.join(root,'worker/handlers.cjs'),'utf8');
+  assert.match(src,/'확인하는 사이 백업 설정이 바뀌었습니다\. 목록을 다시 확인해 주세요\.'\), \{ code: 'RANGE_CHANGED' \}/);
 });

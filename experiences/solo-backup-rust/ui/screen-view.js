@@ -165,7 +165,7 @@ function start1(s, acct, now, fake) {
   // 상태에 계정 칸이 없는 예시 화면은 시안 A의 글 그대로
   const real = !!s?.account || !fake;
   const html = `<div class="in">${kick(real ? 'Google로 시작' : '설정할 것이 없습니다')}${say('업무 자료를', '매시간 저절로 지킵니다.')}
-    ${limit ? '' : then(real ? 'Google 계정으로 시작한 뒤 지킬 폴더를 고르면, 그 폴더를 암호화해 클라우드에 올리고 그다음부터 매시간 바뀐 것만 저절로 올립니다.' : 'Google 계정으로 시작하면 이 PC의 문서, 바탕화면, 사진과 찾아낸 작업 폴더를 암호화해 클라우드에 올립니다.')}
+    ${limit ? '' : then(real ? 'Google 계정으로 시작하면 이 PC의 문서, 바탕화면, 작업 폴더를 저절로 찾아 보여 줍니다. 다음 화면에서 확인하고 「보호 시작」을 누르면 암호화해 올리고, 그다음부터 매시간 바뀐 것만 올립니다.' : 'Google 계정으로 시작하면 이 PC의 문서, 바탕화면, 사진과 찾아낸 작업 폴더를 암호화해 클라우드에 올립니다.')}
     ${denied}${full || notes(['<b>SYNK도 백업 내용을 열 수 없습니다.</b> 여는 열쇠는 내 Google 계정에만 맡깁니다.', '그래서 Google 계정에 들어갈 수 있는 사람은 백업도 열 수 있습니다. <b>Google 2단계 인증을 켜 두세요.</b>'])}
     ${acts([{ id: 'google', label: signing ? '브라우저에서 계속해 주세요' : limit ? '다시 시작' : 'Google로 시작', kind: 'main', icon: 'google', disabled: signing || revoking }], `<span class="hint">${h(hint)}</span>${revoking ? '' : gcancel(acct)}<p class="alt"><span>Google 계정에 들어갈 수 없나요?</span><button class="lnk sm" type="button" data-act="code-in">복구 코드로 되살리기</button></p>`)}
     <p class="foot rise i6">${h(EX.telemetry)}</p></div>`;
@@ -174,7 +174,8 @@ function start1(s, acct, now, fake) {
 
 function start2Example() {
   const list = EX.folders.map((f) => `<div class="row share"><span class="k">${h(f.name)}<span class="sr"> · </span><br><span class="meta">${f.found ? '찾아낸 작업 폴더 · ' : ''}${h(f.path)}</span></span><span class="v">${gauge(f.pct)}</span><span class="w">${h(f.size)} · ${h(f.files)}개</span></div>`).join('');
-  const r = panel('보호 범위', `예상 ${EX.total.files}개 · ${EX.total.size}`, `<div class="rows">${list}</div>
+  // 주의 글은 첫 보호 범위 · 폴더 자동 추천과 같은 자리(오른쪽 판의 목록 위)에 둔다
+  const r = panel('보호 범위', `예상 ${EX.total.files}개 · ${EX.total.size}`, `${cautionFoot()}<div class="rows">${list}</div>
     <div class="act"><button class="lnk sm" type="button" data-act="add">다른 폴더 더하기 ${I.rarr}</button></div>
     <p class="foot">OneDrive에만 있는 파일 <b class="num">${EX.onedriveOnly}</b>개는 OneDrive가 지킵니다. 이 백업에는 담지 않습니다.</p>
     <div class="rows">${row('지키는 양', gauge(EX.capPct), `${EX.total.size} / ${EX.cap}까지`, 'share')}</div>`);
@@ -201,26 +202,42 @@ const RANGE_WHY = {
   unreadable: '열 수 없는 폴더라 넣지 않았습니다.',
   gone: '찾을 수 없어 빼 두었습니다. 다시 연결한 뒤 「넣기」를 누르세요.',
   full: '지킬 폴더 30곳이 다 차서 빼 두었습니다.',
+  big_core: '80GB가 넘어 전체 대신 안의 하위 폴더를 골랐습니다. 바로 아래에 둔 낱개 파일은 담기지 않으니, 전체를 지키려면 「넣기」를 누르세요.',
+  temp: '임시·정리 폴더로 보여 빼 두었습니다. 필요하면 「넣기」를 누르세요.',
   user: '',
 };
+/** 자동으로 찾은 목록을 한 번 직접 보게 하는 말(12-07 유호님 요청) — 첫 보호 범위 · 예시 화면 · 폴더 자동 추천 · 설정 서랍에 둔다 */
+export const AUTO_RANGE_CAUTION = '대부분의 업무 폴더를 저절로 찾아 채우지만, 빠지거나 다르게 잡히는 폴더가 있을 수 있으니 지키는 폴더 목록을 한 번 직접 확인해 주세요.';
+const cautionFoot = () => `<p class="foot caution">${h(AUTO_RANGE_CAUTION)}</p>`;
 /** 줄의 크기 글 — 세는 중 · 모름 · 다 세지 못한 크기에는 「약」 */
 function rangeSize(f) {
   if (f.measuring && !Number.isSafeInteger(f.bytes)) return '크기를 세는 중';
+  // 임시 · 정리 폴더는 넣기 전에는 세지 않는다
+  if (f.why === 'temp' && !f.measured) return '넣으면 크기를 셉니다';
   if (f.unknown || !Number.isSafeInteger(f.bytes)) return '크기를 세지 못함';
   const near = f.partial || !f.measured ? '약 ' : '';
   return `${near}${size(f.bytes)}${Number.isSafeInteger(f.files) && f.files > 0 ? ` · ${count(f.files)}개` : ''}`;
 }
 const rangeName = (f) => (RANGE_NAMED.has(f.kind) ? RANGE_KIND[f.kind] : folderName(f.path));
-function rangeRow(f, list, run, cap) {
+// 1.5배 상한을 넘는 바탕화면 · 문서는 「넣기」를 눌러도 시작할 수 없으므로 넣으라고 하지 않는다(GPT GB1)
+const BIG_CORE_OVER_STOP = '80GB가 넘어 전체 대신 안의 하위 폴더를 골랐습니다. 바로 아래에 둔 낱개 파일은 담기지 않으니, 지킬 파일은 하위 폴더로 옮겨 두세요.';
+function rangeRow(f, list, run, cap, stop) {
   const name = rangeName(f);
   const holder = f.within ? list.find((o) => o.path === f.within) : null;
-  const why = f.why === 'budget' ? `시범 용량 ${size(cap)}에 가까워 빼 두었습니다.` : RANGE_WHY[f.why] ?? '';
+  const why = f.why === 'budget' ? `시범 용량 ${size(cap)}에 가까워 빼 두었습니다.`
+    : f.why === 'big_core' && Number.isSafeInteger(f.bytes) && f.bytes > stop ? BIG_CORE_OVER_STOP
+    // 큰 바탕화면 · 문서 안의 줄은 40GB까지 넣으므로 그 기준으로 쓴다(Fable F2)
+    : f.why === 'big' && f.parentCore ? '40GB가 넘어 빼 두었습니다.' : RANGE_WHY[f.why] ?? '';
   const notes = [
     f.on ? (holder ? `「${rangeName(holder)}」 안에 있어 함께 지킵니다.` : '') : why,
     f.grouped ? `작업 폴더 ${count(f.grouped)}곳을 묶었습니다.` : '',
+    // 상한 밖이라 줄로 세우지 않은 안쪽 폴더 — 전체를 넣었으면 함께 들어가므로 알리지 않는다(Fable F1)
+    !f.on && f.more > 0 ? `${name} 안의 폴더 ${count(f.more)}곳은 목록에 넣지 않았습니다. 필요하면 「추가 보호」로 고르세요.` : '',
     f.inner && f.bytes > 20 * 1024 ** 3 ? `가장 큰 안쪽 폴더: ${f.inner.name} ${f.inner.partial ? '약 ' : ''}${size(f.inner.bytes)}` : '',
   ].filter(Boolean);
-  const kind = RANGE_NAMED.has(f.kind) || !RANGE_KIND[f.kind] ? '' : `${RANGE_KIND[f.kind]} · `;
+  // 큰 바탕화면 · 문서 안에서 저절로 세운 줄은 어느 폴더 안인지, 지금 지키는 폴더(current)는 「지금 지키는 폴더」로 쓴다(Fable F4)
+  const parent = f.parentCore ? list.find((o) => o.path === f.parentCore) : null;
+  const kind = parent ? `${rangeName(parent)} 안의 업무 폴더 · ` : f.kind === 'added' && f.current ? '지금 지키는 폴더 · ' : RANGE_NAMED.has(f.kind) || !RANGE_KIND[f.kind] ? '' : `${RANGE_KIND[f.kind]} · `;
   // 다른 넣은 줄 안의 줄은 그 줄과 함께 올라가 따로 뺄 수 없다(GPT GA5)
   const locked = (!f.on && (f.why === 'whole' || f.why === 'unreadable')) || !!holder;
   // 이름이 같은 줄이 둘 이상이면 화면 읽기 이름표에 경로를 붙인다(Fable F3)
@@ -228,40 +245,31 @@ function rangeRow(f, list, run, cap) {
   const btn = locked ? '' : `<button class="lnk sm" type="button" data-act="range-set" data-path="${h(f.path)}" data-on="${f.on ? '0' : '1'}" aria-label="${h(`${label} ${f.on ? '지킬 범위에서 빼기' : '지킬 범위에 넣기'}`)}"${run ? ' aria-disabled="true"' : ''}>${f.on ? '빼기' : '넣기'}</button>`;
   return `<div class="row rg${f.on ? '' : ' off'}"><span class="k">${h(name)}<span class="sr"> · </span><br><span class="meta">${h(kind)}${h(f.path)}</span>${notes.map((t) => `<br><span class="meta why">${h(t)}</span>`).join('')}</span><span class="v">${h(rangeSize(f))}</span><span class="w">${btn}</span></div>`;
 }
-/** 보호 범위(실제 상태 · 범위가 있을 때) — 다 찾았으면 넣은 폴더로 「보호 시작」(startProtection), 이 계정에 백업이 있으면 「이어서 백업」 */
-function start2Range(s, acct) {
-  const r = s.range, device = h(s?.device || '이 PC');
-  const needStep = !!s?.account?.googleStepRequired, ack = !!acct?.googleAck, run = acct?.running || null;
+/**
+ * 범위 화면이 함께 쓰는 것 — 첫 보호 범위(start-2)와 보호를 시작한 뒤의 「폴더 자동 추천」(range-edit). 범위의 줄 · 합 · 시범 용량 상자 ·
+ * 실패 상자 · 오른쪽 판(넣은 폴더 · 빼 둔 폴더 · 지키는 양 · 다시 찾기 · 주의 글)과, 단추를 막을 까닭(scanning · measuring · tooBig · 빈 목록)
+ */
+function rangeView(r, run, title, { refused = false, readOnly = false, hideAgain = false } = {}) {
   const list = Array.isArray(r.folders) ? r.folders : [];
   const on = list.filter((f) => f.on), off = list.filter((f) => !f.on);
   const t = r.total || { bytes: 0, files: 0, partial: false, count: 0 };
   const cap = Number(r.cap) || 100 * 1024 ** 3, stop = Number(r.stop) || cap * 1.5;
-  const scanning = r.status === 'scanning', measuring = !scanning && !!r.measuring, failed = r.status === 'failed';
+  // 보호를 시작한 PC는 범위가 아직 없을(idle) 수 있다 — 창이 곧 찾기를 부르므로 찾는 중으로 그린다. 찾기를 부르지 못했거나(refused) 되살리기만 하는 PC(readOnly)면 찾는 중이 아니다
+  const scanning = r.status === 'scanning' || (r.status === 'idle' && !list.length && !refused && !readOnly), measuring = !scanning && !!r.measuring, failed = r.status === 'failed';
   const tooBig = !scanning && t.bytes > stop, overCap = !scanning && !tooBig && t.bytes > cap;
   // 계획기가 끝까지 세지 못한 넣은 폴더(파일이 아주 많은 문서 따위) — 크기는 하한이다(Fable F3, 11-25 실측)
   // 세지 못한 줄(unknown)은 줄의 크기 칸이 「크기를 세지 못함」이라 이 상자에 넣지 않는다(Fable F4)
   const unsure = scanning || measuring ? [] : on.filter((f) => f.measured && f.partial && !f.within && !f.unknown);
-  const blocked = scanning || measuring || !t.count || tooBig || (needStep && !ack) || !!run;
   const near = t.partial ? '약 ' : '';
-  const stepBox = stepBoxOf(needStep, ack);
-  const noMove = acct?.solioNoMove ? `<div class="box rise i3"><b>옮겨 올 PC가 없습니다</b>솔리오에서 「이 PC로 옮겨 오기」를 고르셨지만, 이 계정을 지금 백업하는 다른 PC가 없어 옮겨 오기를 시작하지 않았습니다. ${acct.repoExists ? '이 계정의 백업에 이어서 이 PC가 백업할 수 있습니다.' : '목록의 폴더를 지키려면 「보호 시작」을 누르세요.'}</div>` : '';
   // 시범 용량(설계 4.5) — 100GB를 넘으면 미리 알리고, 1.5배를 넘으면 서버가 올리기를 멈추므로 시작하지 않는다(Fable F3)
   const capBox = tooBig ? `<div class="box rise i3"><b>시범 용량을 크게 넘습니다</b>넣은 폴더가 ${near}${size(t.bytes)}입니다. ${size(stop)}를 넘으면 새 파일 올리기가 멈춰 시작할 수 없습니다. 큰 폴더를 빼고, 그 안에서 지킬 폴더만 「추가 보호」로 고르세요.</div>`
     : overCap ? `<div class="box rise i3"><b>시범 용량 ${size(cap)}를 넘습니다</b>넣은 폴더가 ${near}${size(t.bytes)}입니다. ${size(stop)}를 넘으면 새 파일 올리기가 멈춥니다. 큰 폴더를 빼 두면 더 오래 지킬 수 있습니다.</div>`
     : unsure.length ? `<div class="box rise i3"><b>크기를 다 세지 못한 폴더가 있습니다</b>${h(unsure.map(rangeName).join(', '))}${pp(rangeName(unsure[unsure.length - 1]), '은/는')} 파일이 많아 일부만 셌습니다. 실제로는 더 클 수 있습니다. 넣은 폴더가 ${size(stop)}를 넘으면 새 파일 올리기가 멈춥니다.</div>` : '';
   const failBox = failed ? `<div class="box rise i3"><b>이 PC의 폴더를 다 찾지 못했습니다</b>${h(r.error || '')} 「추가 보호」로 지킬 폴더를 고르거나 「다시 찾기」를 눌러 주세요.</div>` : '';
-  const hint = scanning ? '다 찾으면 누를 수 있습니다.' : measuring ? '크기를 다 세면 누를 수 있습니다.' : tooBig ? '큰 폴더를 빼면 누를 수 있습니다.'
-    : !t.count ? '지킬 폴더를 하나 이상 넣어 주세요.' : needStep && !ack ? 'Google 계정을 정리한 뒤에 누를 수 있습니다.' : '';
-  const main = acct?.repoExists ? { id: 'continue', label: '이어서 백업', kind: 'main', disabled: blocked } : { id: 'protect', label: '보호 시작', kind: 'main', disabled: blocked };
-  const more = { id: 'range-add', label: '추가 보호', kind: 'line', disabled: !!run };
-  const head = acct?.repoExists
-    ? `${kick(`${device} · 이어서 백업`)}${say('이 계정에는', '이미 백업이 있습니다.')}${then('같은 PC를 다시 깔았거나 옛 PC의 연결을 끊었다면, 그 백업에 이어서 이 PC가 매시간 올립니다. 지금까지의 판은 그대로 둡니다. 올릴 폴더는 목록에 있습니다.')}`
-    : scanning ? `${kick(`${device} · 보호 범위`)}${say('지킬 자료를', '찾고 있습니다.')}${then('문서, 바탕화면, 사진과 이 PC의 작업 폴더를 찾습니다. 다 찾으면 「보호 시작」만 누르면 됩니다.')}`
-    : failed && !t.count ? `${kick(`${device} · 보호 범위`)}${say('지킬 폴더를 고르세요.')}`
-    : !t.count ? `${kick(`${device} · 보호 범위`)}${say('넣은 폴더가', '없습니다.')}${then('목록에서 「넣기」를 누르거나 「추가 보호」로 지킬 폴더를 고르세요.')}`
-    : `${kick(`${device} · 보호 범위`)}${say('이 폴더를 지킵니다.')}${then('앱이 골라 둔 그대로 두면 됩니다. 「보호 시작」을 누르면 목록의 폴더를 암호화해 올리기 시작합니다.')}`;
-  const l = `${head}${noMove}${failBox}${capBox}${stepBox}${acts([main, more], hint ? `<span class="hint">${h(hint)}</span>` : '')}`;
-  const rows = (fs) => fs.map((f) => rangeRow(f, list, run, cap)).join('');
+  const wait = scanning ? '다 찾으면 누를 수 있습니다.' : measuring ? '크기를 다 세면 누를 수 있습니다.' : tooBig ? '큰 폴더를 빼면 누를 수 있습니다.' : !t.count ? '지킬 폴더를 하나 이상 넣어 주세요.' : '';
+  // 하는 일이 있거나 되살리기만 하는 PC면 넣기 · 빼기 · 다시 찾기를 막는다(GPT GB3)
+  const lock = !!run || readOnly;
+  const rows = (fs) => fs.map((f) => rangeRow(f, list, lock, cap, stop)).join('');
   const body = scanning && !list.length ? '<p class="empty">이 PC를 읽는 중입니다.</p>'
     : `${on.length ? `<div class="rows">${rows(on)}</div>` : '<p class="empty">아직 넣은 폴더가 없습니다.</p>'}${off.length ? `<h3>빼 둔 폴더</h3><div class="rows">${rows(off)}</div>` : ''}`;
   const foot = [
@@ -270,12 +278,65 @@ function start2Range(s, acct) {
   ].filter(Boolean).map((x) => `<p class="foot">${h(x)}</p>`).join('');
   const pct = Math.max(0, Math.min(100, Math.round((t.bytes / cap) * 1000) / 10));
   const gaugeRow = t.count ? `<div class="rows">${row('지키는 양', gauge(pct), `${near}${size(t.bytes)} / ${size(cap)}까지`, 'share')}</div>` : '';
-  const again = scanning ? '' : `<div class="act"><button class="lnk sm" type="button" data-act="range-find"${run ? ' aria-disabled="true"' : ''}>다시 찾기 ${I.rarr}</button></div>`;
+  // 왼쪽 실패 상자에 「다시 찾기」가 있으면 오른쪽에는 두지 않는다(GPT GB4)
+  const again = scanning || hideAgain ? '' : `<div class="act"><button class="lnk sm" type="button" data-act="range-find"${lock ? ' aria-disabled="true"' : ''}>다시 찾기 ${I.rarr}</button></div>`;
   const meta = t.count ? `폴더 ${count(t.count)}곳 · ${near}${size(t.bytes)}` : '';
-  const right = panel(acct?.repoExists ? '이어서 지킬 폴더' : '보호 범위', meta, `${body}${gaugeRow}${again}${foot}`);
-  return { kind: 'flow', tone: 'setup', here: '보호 범위', top: [], html: flow(l, right),
-    acts: { protect: { id: 'protect', call: 'startProtection', account: true }, continue: { id: 'continue', call: 'continueBackup', account: true },
-      'range-add': { id: 'range-add', call: 'rangeAdd' }, 'range-find': { id: 'range-find', call: 'rangeFind' }, 'range-set': { id: 'range-set', call: 'rangeSet' }, 'google-ack': { id: 'google-ack' } } };
+  const right = panel(title, meta, `${cautionFoot()}${body}${gaugeRow}${again}${foot}`);
+  const blocked = scanning || measuring || !t.count || tooBig || !!run;
+  return { list, on, t, scanning, failed, capBox, failBox, wait, blocked, right };
+}
+const RANGE_ACTS = { 'range-add': { id: 'range-add', call: 'rangeAdd' }, 'range-find': { id: 'range-find', call: 'rangeFind' }, 'range-set': { id: 'range-set', call: 'rangeSet' } };
+
+/** 보호 범위(실제 상태 · 범위가 있을 때) — 다 찾았으면 넣은 폴더로 「보호 시작」(startProtection), 이 계정에 백업이 있으면 「이어서 백업」 */
+function start2Range(s, acct) {
+  const r = s.range, device = h(s?.device || '이 PC');
+  const needStep = !!s?.account?.googleStepRequired, ack = !!acct?.googleAck, run = acct?.running || null;
+  const v = rangeView(r, run, acct?.repoExists ? '이어서 지킬 폴더' : '보호 범위');
+  const { t, scanning, failed } = v;
+  const blocked = v.blocked || (needStep && !ack);
+  const stepBox = stepBoxOf(needStep, ack);
+  const noMove = acct?.solioNoMove ? `<div class="box rise i3"><b>옮겨 올 PC가 없습니다</b>솔리오에서 「이 PC로 옮겨 오기」를 고르셨지만, 이 계정을 지금 백업하는 다른 PC가 없어 옮겨 오기를 시작하지 않았습니다. ${acct.repoExists ? '이 계정의 백업에 이어서 이 PC가 백업할 수 있습니다.' : '목록의 폴더를 지키려면 「보호 시작」을 누르세요.'}</div>` : '';
+  const hint = v.wait || (needStep && !ack ? 'Google 계정을 정리한 뒤에 누를 수 있습니다.' : '');
+  const main = acct?.repoExists ? { id: 'continue', label: '이어서 백업', kind: 'main', disabled: blocked } : { id: 'protect', label: '보호 시작', kind: 'main', disabled: blocked };
+  const more = { id: 'range-add', label: '추가 보호', kind: 'line', disabled: !!run };
+  const head = acct?.repoExists
+    ? `${kick(`${device} · 이어서 백업`)}${say('이 계정에는', '이미 백업이 있습니다.')}${then('같은 PC를 다시 깔았거나 옛 PC의 연결을 끊었다면, 그 백업에 이어서 이 PC가 매시간 올립니다. 지금까지의 판은 그대로 둡니다. 올릴 폴더는 목록에 있습니다.')}`
+    : scanning ? `${kick(`${device} · 보호 범위`)}${say('지킬 자료를', '찾고 있습니다.')}${then('문서, 바탕화면, 사진과 이 PC의 작업 폴더를 찾습니다. 다 찾으면 「보호 시작」만 누르면 됩니다.')}`
+    : failed && !t.count ? `${kick(`${device} · 보호 범위`)}${say('지킬 폴더를 고르세요.')}`
+    : !t.count ? `${kick(`${device} · 보호 범위`)}${say('넣은 폴더가', '없습니다.')}${then('목록에서 「넣기」를 누르거나 「추가 보호」로 지킬 폴더를 고르세요.')}`
+    : `${kick(`${device} · 보호 범위`)}${say('이 폴더를 지킵니다.')}${then('앱이 골라 둔 그대로 두면 됩니다. 「보호 시작」을 누르면 목록의 폴더를 암호화해 올리기 시작합니다.')}`;
+  const l = `${head}${noMove}${v.failBox}${v.capBox}${stepBox}${acts([main, more], hint ? `<span class="hint">${h(hint)}</span>` : '')}`;
+  return { kind: 'flow', tone: 'setup', here: '보호 범위', top: [], html: flow(l, v.right),
+    acts: { protect: { id: 'protect', call: 'startProtection', account: true }, continue: { id: 'continue', call: 'continueBackup', account: true }, ...RANGE_ACTS, 'google-ack': { id: 'google-ack' } } };
+}
+
+/**
+ * 폴더 자동 추천(12-07) — 보호를 시작한 쓰는 PC가 설정 서랍에서 연다. 첫 보호 범위와 같은 범위를 다시 찾아 넣고 빼고, 「이 목록으로 바꾸기」(rangeApply)로
+ * 지키는 폴더를 바꾼다. 지금 지키는 폴더 가운데 새 목록에서 빠질 것은 미리 세어 보인다(바꿀 때 엔진이 확인 창으로 한 번 더 묻는다)
+ */
+function rangeEdit(s, acct) {
+  const r = s?.range && typeof s.range === 'object' ? s.range : { status: 'idle', folders: [] }, device = h(s?.device || '이 PC'), run = acct?.running || null;
+  // 이 PC가 그사이 복구 전용이 됐으면(쓰는 자리를 다른 PC로 넘김) 바꾸지 않는다 — 넣기 · 빼기 · 다시 찾기도 막는다(GPT GB3)
+  const readOnly = !!s?.readOnly || s?.mode === 'restore';
+  // 찾기를 부르지 못했으면(거절 · 실패) 「찾고 있습니다」에 갇히지 않게 실패 상자와 「다시 찾기」를 보인다(Fable 설계 검토 P1 #9). 되살리기만 하는 PC는 전용 안내(roBox)만 보인다
+  const refused = !!acct?.rangeError && r.status !== 'scanning' && !readOnly;
+  const v = rangeView(r, run, '새 추천 목록', { refused, readOnly, hideAgain: refused });
+  // 지금 지키는 폴더와의 차이는 엔진이 같은 경로 규칙으로 센 값(removing · adding · same)을 쓴다 — 화면이 경로를 따로 견주지 않는다
+  const gone = v.scanning || !Array.isArray(r.removing) ? [] : r.removing.filter((p) => typeof p === 'string');
+  const same = !v.scanning && !v.blocked && r.same === true;
+  // 이름이 같은 폴더가 둘 이상이면 경로를 함께 쓴다
+  const goneName = (p) => (gone.filter((o) => folderName(o) === folderName(p)).length > 1 ? `${folderName(p)}(${p})` : folderName(p));
+  const change = gone.length ? `<div class="box rise i3"><b>지금 지키는 폴더 ${count(gone.length)}곳이 빠집니다</b>${h(gone.slice(0, 3).map(goneName).join(', '))}${gone.length > 3 ? ` 외 ${count(gone.length - 3)}곳` : ''}. 빠지는 폴더의 백업은 30일 뒤 지워지고, 그때까지는 되살릴 수 있습니다. 폴더 안의 파일은 그대로 둡니다.</div>` : '';
+  const refuseBox = refused ? `<div class="box rise i3"><b>${acct.rangeError === 'JOB_BUSY' ? '진행 중인 작업이 끝난 뒤 찾을 수 있습니다' : '이 PC의 폴더를 찾지 못했습니다'}</b>${h(failureText(acct.rangeError))} 「다시 찾기」를 눌러 주세요.<div class="act"><button class="lnk sm" type="button" data-act="range-find"${run || readOnly ? ' aria-disabled="true"' : ''}>다시 찾기 ${I.rarr}</button></div></div>` : '';
+  const roBox = readOnly ? '<div class="box rise i3"><b>이 PC는 지금 되살리기만 합니다</b>백업하는 자리가 다른 PC로 넘어가 이 PC에서는 지키는 폴더를 바꿀 수 없습니다. 바꾸려면 이 PC를 다시 백업하는 PC로 정해 주세요.</div>' : '';
+  const head = v.scanning ? `${kick(`${device} · 폴더 자동 추천`)}${say('지킬 자료를', '찾고 있습니다.')}${then('문서, 바탕화면, 사진과 이 PC의 작업 폴더를 찾습니다. 다 찾으면 지금 지키는 폴더와 견주어 보여 드립니다.')}`
+    : `${kick(`${device} · 폴더 자동 추천`)}${say('이 폴더로', '지킬까요?')}${then(same ? '지금 지키는 폴더와 같은 목록입니다. 바꿀 것이 없습니다.' : '목록을 확인하고 「이 목록으로 바꾸기」를 누르면 다음 백업부터 이 폴더들을 지킵니다.')}`;
+  const main = { id: 'range-apply', label: '이 목록으로 바꾸기', kind: 'main', disabled: v.blocked || same || readOnly || refused };
+  const more = { id: 'range-add', label: '추가 보호', kind: 'line', disabled: !!run || readOnly };
+  const hint = readOnly ? '되살리기만 하는 PC에서는 바꿀 수 없습니다.' : v.wait || (same ? '지금 지키는 폴더와 같습니다.' : '');
+  const l = `${head}${refuseBox}${roBox}${v.failBox}${v.capBox}${change}${acts([main, more], hint ? `<span class="hint">${h(hint)}</span>` : '')}`;
+  return { kind: 'flow', tone: 'setup', here: '폴더 자동 추천', back: 'home', top: [{ id: 'home', label: '닫기' }], html: flow(l, v.right),
+    acts: { home: { id: 'home', to: 'home' }, 'range-apply': { id: 'range-apply', call: 'rangeApply' }, ...RANGE_ACTS } };
 }
 
 function start2(s, acct, fake, now) {
@@ -1296,11 +1357,16 @@ export function drawer(s, extra = {}) {
   const st = s || {};
   const folders = (st.sources || []).map((p) => `<div class="dr"><span class="nm">${h(folderName(p))}</span><span class="vl">${h(p)}${(st.missingSources || []).some((m) => m.toLowerCase() === p.toLowerCase()) ? ' · 찾을 수 없음' : ''}</span><button class="lnk sm" type="button" data-act="drop" data-path="${h(p)}" aria-label="「${h(folderName(p))}」 지키는 목록에서 빼기">빼기</button></div>`).join('');
   const automatic = !!st.automatic, kit = kitRow(st), vault = vaultRow(st);
+  // 폴더 자동 추천(12-07) — 클라우드에 백업하는 쓰는 PC에서만 연다(복구 전용 연결 · 이 PC 안의 백업은 아니다)
+  const writer = !!st.configured && st.mode === 'backup' && !st.readOnly && st.profile !== 'local';
+  // 주의 글은 「자동 찾기」 줄이 보이는 쓰는 PC에만, 그 줄 바로 아래에 둔다
+  const autoRange = writer ? `<div class="dr"><span class="nm">폴더 자동 추천</span><span class="vl">이 PC를 훑어 업무 폴더를 저절로 찾아 채웁니다</span><button class="lnk sm" type="button" data-act="range-edit" aria-label="폴더 자동 찾기">자동 찾기</button></div>${cautionFoot()}` : '';
   const G = (title, rows) => `<section class="dg"><h3>${h(title)}</h3>${rows}</section>`;
   const R = (nm, vl, a = null, nudge = false) => `<div class="dr"><span class="nm">${h(nm)}${nudge ? '<i aria-hidden="true"></i><span class="sr"> (권함)</span>' : ''}</span><span class="vl">${vl}</span>${a ? `<button class="lnk sm" type="button" data-act="${h(a.id)}" aria-label="${h(nm.includes(a.label) ? nm : `${nm} ${a.label}`)}">${h(a.label)}</button>` : ''}</div>`;
   return `<div class="dh"><h2>설정</h2><button class="tbtn" type="button" data-act="drawer-close">닫기</button></div>
     <p class="who">${h(mail(st))}${mail(st) ? ' · ' : ''}${h(st.device || '이 PC')} · <span class="num">${h(st.version || '0.7.0')}</span></p>
     ${G('지키는 것', `${folders || R('지키는 폴더', '아직 없음')}<div class="dr"><span class="nm">폴더 더하기</span><span class="vl">문서, 바탕화면 밖의 작업 폴더도 지킬 수 있습니다</span><button class="lnk sm" type="button" data-act="add">더하기</button></div>
+      ${autoRange}
       ${st.moveKit?.at ? R('프로그램 목록과 앱 설정', `앱 설정 ${h(count(Number(st.moveKit.apps) || 0))}개도 함께 지킵니다. 새 PC로 옮겨 올 때 씁니다. 로그인 정보와 열쇠는 담지 않습니다`) : ''}
       ${extra.moved ? R('프로그램과 설정', extra.moved.installing ? '옛 PC의 프로그램을 깔고 있습니다' : `옛 PC의 프로그램을 다시 깔고 설정을 되돌립니다${extra.moved.left ? ` · 다시 로그인할 곳 ${h(count(extra.moved.left))}곳 남음` : ''}`, { id: 'move-apps', label: '열기' }) : ''}
       ${R('쓰는 중인 파일', st.admin === false ? '표준 사용자 계정이라 그 프로그램을 닫았을 때 새로 담깁니다' : st.admin === true ? '관리자 계정이라 4시간에 한 번 따로 읽어 채웁니다' : '다른 프로그램이 쓰는 중인 파일은 그 프로그램을 닫은 뒤 첫 확인 때 담깁니다')}
@@ -1469,6 +1535,7 @@ export function renderScreen(id, ctx) {
     case 'start-1': return start1(s, ctx.acct, now, fake);
     case 'start-2': return start2(s, ctx.acct, fake, now);
     case 'start-3': return start3(s, fake, ctx.acct);
+    case 'range-edit': return rangeEdit(s, ctx.acct);
     case 'restore': return restore(s, now, ctx.catalog, ctx.ui, ctx.mv, ctx.acct);
     case 'restore-old': return restoreOld(s, ctx.mv, ctx.acct, ctx.old, now, ctx.ui);
     case 'partial': case 'partial-std': return partial(s, now, partialMode(id, s, fake));
@@ -1502,5 +1569,5 @@ export function renderScreen(id, ctx) {
 }
 
 /** 앱이 그리는 화면 이름 전부(시험 · tauri-driver · 캡처가 돈다) */
-export const SCREENS = ['home', 'start-1', 'start-2', 'start-3', 'restore', 'restore-old', 'partial', 'partial-std', 'move-0', 'move-1', 'move-2', 'move-3', 'move-apps', 'move-4', 'undo-1', 'undo-2', 'undo-3', 'lost', 'lost-2', 'code', 'code-open', 'vault', 'continuity', 'mass-list', 'left-out', 'rest-net', 'ai-tools', 'space-free'];
+export const SCREENS = ['home', 'start-1', 'start-2', 'start-3', 'restore', 'restore-old', 'partial', 'partial-std', 'move-0', 'move-1', 'move-2', 'move-3', 'move-apps', 'move-4', 'undo-1', 'undo-2', 'undo-3', 'lost', 'lost-2', 'code', 'code-open', 'vault', 'continuity', 'mass-list', 'left-out', 'rest-net', 'ai-tools', 'space-free', 'range-edit'];
 export { FAKE };

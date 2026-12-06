@@ -77,6 +77,20 @@ const RANGE = (v = {}) => ({ status: 'ready', measuring: false, at: '2026-11-13T
     rf('ai', 'D:\\ComfyUI\\models', 88, { partial: true, measured: false, on: false, why: 'ai' }),
   ],
   total: { bytes: Math.round(41.4 * GIB), files: 59480, partial: true, count: 4 }, ...v });
+// 문서가 80GB를 넘는 PC(12-07 실측 471GB) — 문서는 통째로 넣지 않고(big_core) 안의 업무 폴더를 저절로 세워 예산 안에서 넣은 범위
+const DOCS = 'C:\\Users\\studio\\Documents';
+const CORE_RANGE = RANGE({ folders: [
+  rf('desktop', 'C:\\Users\\studio\\Desktop', 1.1, { files: 420 }),
+  rf('documents', DOCS, 471, { files: 902310, on: false, why: 'big_core' }),
+  rf('work', `${DOCS}\\메모`, 0.2, { parentCore: DOCS }),
+  rf('work', `${DOCS}\\세무 자료`, 20, { parentCore: DOCS }),
+  rf('work', `${DOCS}\\고객사 계약`, 21, { parentCore: DOCS }),
+  rf('work', `${DOCS}\\영상 원본`, 400, { parentCore: DOCS, on: false, why: 'big' }),
+  // 임시 · 정리 폴더는 세지 않고 빼 둔 줄로 보인다(손님이 「넣기」로 넣는다)
+  rf('work', `${DOCS}\\tmp-내보내기`, 0, { parentCore: DOCS, on: false, why: 'temp', measured: false, bytes: null, files: null, partial: true }),
+  rf('pictures', 'C:\\Users\\studio\\Pictures', 6.9, { files: 4880 }),
+  rf('downloads', 'C:\\Users\\studio\\Downloads', 3.1, { files: 640 }),
+], total: { bytes: Math.round(52.3 * GIB), files: 9540, partial: false, count: 6 } });
 
 export const STATES = {
   home: base,
@@ -142,6 +156,11 @@ export const STATES = {
   'start-range-over': { ...first, account: acct(signed('write')), range: RANGE({ folders: RANGE().folders.map((f) => (f.kind === 'documents' ? { ...f, bytes: Math.round(116.2 * GIB), files: 334040, partial: false, inner: { name: '고객 영상 원본', bytes: Math.round(88.5 * GIB), partial: false } } : f)),
     total: { bytes: Math.round(126.4 * GIB), files: 341210, partial: false, count: 4 } }) },
   'start-range-fail': { ...first, account: acct(signed('write')), range: RANGE({ status: 'failed', error: '이 PC의 폴더를 다 읽지 못했습니다.', folders: [], total: { bytes: 0, files: 0, partial: false, count: 0 } }) },
+  'start-range-core': { ...first, account: acct(signed('write')), range: CORE_RANGE },
+  // 보호 중인 PC의 「폴더 자동 추천」(range-edit, 12-07) — 지금 지키는 넷 가운데 문서 · D:\Projects가 새 목록에서 빠진다
+  // 지금 지키는 폴더와의 차이(removing · adding · same)는 엔진이 같은 경로 규칙으로 세어 내려 준다
+  'home-range-edit': { ...base, range: { ...CORE_RANGE, current: SOURCES, removing: [SOURCES[0], SOURCES[3]], adding: [`${DOCS}\\메모`, `${DOCS}\\세무 자료`, `${DOCS}\\고객사 계약`, 'C:\\Users\\studio\\Downloads'], same: false } },
+  'home-range-scan': { ...base, range: { status: 'idle', measuring: false, at: null, complete: null, error: null, more: 0, folders: [], total: { bytes: 0, files: 0, partial: false, count: 0 }, cap: 100 * GIB, budget: 80 * GIB, stop: 150 * GIB } },
   // 솔리오의 「보호 시작」 · 「이 PC로 옮겨 오기」로 온 처음 시작(state.solio.setup, 30분)
   'start-solio': { ...first, account: acct(), solio: { ...SOLIO, setup: { mode: 'protect', hint: 'studio@example.com', at: '2026-11-17T04:00:00.000Z' } } },
   'start-solio-move': { ...first, account: acct(), solio: { ...SOLIO, setup: { mode: 'move', hint: null, at: '2026-11-17T04:00:00.000Z' } } },

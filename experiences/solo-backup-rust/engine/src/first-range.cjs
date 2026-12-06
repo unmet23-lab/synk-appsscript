@@ -12,6 +12,11 @@ const { LOGIN_DIRS, skippedPlace } = require('./engine.cjs');
 
 const GB = 1024 ** 3;
 const BIG = 20 * GB, BUDGET = 80 * GB, CAP = 100 * GB, INNER = 5 * GB;
+// 80GB가 넘는 바탕화면 · 문서는 통째로 넣지 않고 바로 아래 폴더를 줄로 세운다(12-07). 그 줄은 예산의 절반까지 저절로 넣고,
+// 바탕화면 · 문서마다 최근에 고친 것부터 CORE_EXPAND_MAX곳까지 세운다(미리 채우는 24곳과 따로 센다 — 넣는 곳은 folders()가 30곳에서 자른다)
+// 읽는 상한은 폴더만 거른 뒤에 센다 — 파일이 수백 개 먼저 나와도 그 뒤의 폴더가 잘리지 않게(Fable 설계 검토 P1 #6)
+// 임시 · 정리대기 · 워크트리 폴더는 업무 폴더의 몫을 쓰지 않고 따로 CORE_EXPAND_TEMP_MAX곳까지만 세운다(GPT GA8)
+const CORE_CHILD_BIG = BUDGET / 2, CORE_EXPAND_MAX = 16, CORE_EXPAND_TEMP_MAX = 4, CORE_EXPAND_READ = 500;
 // 서버는 보이는 양이 시범 용량의 1.5배를 넘으면 올리기를 멈춘다(4.5) — 미리 채운 합이 이것을 넘으면 「보호 시작」을 막는다(F3)
 const STOP = CAP * 1.5;
 // 미리 채우는 목록은 24곳까지, 엔진의 폴더 검사(validateSources)는 30곳까지다 — 6곳은 「추가 보호」 몫이다.
@@ -38,10 +43,24 @@ const LOGIN = new Set(LOGIN_DIRS);
 const MARK_FILES = new Set(['package.json', 'cargo.toml', 'pyproject.toml', 'requirements.txt', 'environment.yml']);
 const MARK_EXT = new Set(['.sln', '.code-workspace']);
 
+// 임시 · 정리대기 · 워크트리 폴더 — 어느 PC에나 맞는 범용 규칙만 둔다(특정 PC의 폴더 이름은 넣지 않는다, Fable 설계 검토 P1 #7).
+// 이런 폴더는 말없이 지우지 않고 「빼 둔 폴더」에 까닭(temp)과 함께 보여, 손님이 원하면 「넣기」로 넣는다
+const TEMP_NAMES = [/^(?:tmp|temp)(?:[-_].+)?$/i, /[-_](?:tmp|temp)$/i, /(?:^|[-_])worktrees$/i, /^(?:정리대기|.+_정리대기)$/];
+const isTempOrTestName = (name) => typeof name === 'string' && TEMP_NAMES.some((re) => re.test(name));
 const key = (p) => path.resolve(p).toLowerCase();
 const same = (a, b) => key(a) === key(b);
 const windowsPath = (p) => typeof p === 'string' && p.length <= 1024 && !p.includes('\0') && /^[A-Za-z]:\\/.test(p) && path.win32.isAbsolute(p);
 const segments = (p) => path.win32.normalize(p).split('\\').slice(1).filter(Boolean);
+/**
+ * 찾기 기준(사용자 폴더, 그 밖이면 드라이브 뿌리) 아래 마디 가운데 임시 · 정리대기 · 워크트리 이름이 있는가. 기준 위의 마디(사용자 계정 이름이
+ * temp인 PC 따위)는 보지 않는다 — 그러면 작업 폴더가 통째로 빠진다(Fable 설계 검토 P1 #7)
+ */
+function isTempOrTestPath(p, home = null) {
+  if (typeof p !== 'string') return false;
+  const under = typeof home === 'string' && home.length > 0 && windowsPath(home) && contains(home, p) && !same(home, p);
+  const parts = under ? path.win32.relative(home, p).split('\\').filter(Boolean) : segments(p);
+  return parts.some(isTempOrTestName);
+}
 // 숨은 폴더(점으로 시작) 안과 AppData 안은 손님 작업 폴더로 세우지 않는다
 const hiddenPlace = (p) => segments(p).some((s) => s.startsWith('.') || s.toLowerCase() === 'appdata');
 const bytesOf = (c) => (Number.isSafeInteger(c?.stats?.logical_bytes) && c.stats.logical_bytes >= 0 ? c.stats.logical_bytes : 0);
@@ -61,7 +80,7 @@ const row = (p, kind, c, extra = {}) => ({ path: p, kind, bytes: c ? bytesOf(c) 
  * 진단 결과(inventory.json)와 사용자 폴더 맨 위에서 찾은 프로젝트(extra)로 범위의 줄을 고른다. 디스크를 보지 않는 순수 함수다.
  * 크기는 진단이 센 하한이고 넣기는 아직 정하지 않는다(decide). 줄: { path, kind, bytes, files, partial, measured, on, why, inner, grouped }
  */
-function pickRange(inventory, { forbidden = [], extra = [] } = {}) {
+function pickRange(inventory, { forbidden = [], extra = [], home = null } = {}) {
   if (!inventory || !Array.isArray(inventory.candidates) || inventory.candidates.length > 5000) throw new Error('진단 결과를 읽지 못했습니다.'); // find()가 받아 「다 읽지 못했습니다」로 남긴다 — 부호를 내도 받는 곳이 없다(GPT P2)
   const all = inventory.candidates.filter((c) => windowsPath(c?.path?.raw) && typeof c.category === 'string' && Array.isArray(c.evidence));
   const blocked = [...all.filter((c) => BLOCKED.has(c.category)).map((c) => c.path.raw), ...forbidden.filter((p) => typeof p === 'string')];
@@ -88,20 +107,24 @@ function pickRange(inventory, { forbidden = [], extra = [] } = {}) {
   const fromHome = extra.filter((p) => windowsPath(p)).map((p) => ({ path: p, kind: 'work', c: null }));
   // 사용자 폴더 맨 위의 프로젝트는 homeProjects가 숨은 이름과 AppData를 이미 걸렀다 — 사용자 폴더가 놓인 자리로 다시 거르지 않는다(GA15)
   // 새 백업이 통째로 빼는 자리(node_modules 안 · 로그인 폴더)는 줄로 세우지 않는다 — 넣으면 빈 폴더로 성공한다(Fable 설계 검토 자리 1)
-  const found = outermost([...fromScan, ...fromHome].filter(({ path: p, c }) => segments(p).length >= 1 && (!c || !hiddenPlace(p)) && !skippedPlace(p) && !inKnown(p) && !near(p) && !blocked.some((b) => contains(b, p))));
+  // 임시 · 정리대기 · 워크트리 자리의 작업 폴더는 넣지 않고 「빼 둔 폴더」에 까닭(temp)과 함께 보인다 — 찾기 기준(사용자 폴더 · 드라이브 뿌리)
+  // 아래의 마디만 본다(사용자 계정 이름이 temp여도 작업 폴더가 통째로 빠지지 않게, Fable 설계 검토 P1 #7)
+  const scratch = ({ path: p, kind }) => kind === 'work' && isTempOrTestPath(p, home);
+  const found = outermost([...fromScan, ...fromHome].filter((e) => segments(e.path).length >= 1 && (!e.c || !hiddenPlace(e.path)) && !skippedPlace(e.path) && !inKnown(e.path) && !near(e.path) && !blocked.some((b) => contains(b, e.path))));
   // AI 도구 폴더(사용자 폴더 바로 아래의 .claude 등)
   const tools = present.filter((c) => c.category === 'ai_settings' && AI_TOOLS.has(path.win32.basename(c.path.raw).toLowerCase()) && !near(c.path.raw)).map((c) => ({ path: c.path.raw, kind: 'aitool', c }));
-  let rows = [...known, ...found, ...tools].map(({ path: p, kind, c, whole }) => row(p, kind, c, whole ? { why: 'whole' } : {}));
+  let rows = [...known, ...found, ...tools].map((e) => row(e.path, e.kind, e.c, e.whole ? { why: 'whole' } : scratch(e) ? { temp: true } : {}));
 
-  // 24곳 상한: 빼 둔 채 보이는 AI 폴더부터 큰 것을 덜고, 그래도 넘치면 작업 폴더를 같은 부모끼리 묶는다
+  // 24곳 상한: 빼 둔 채 보이는 AI 폴더부터 큰 것을 덜고, 다음은 임시 폴더, 그래도 넘치면 작업 폴더를 같은 부모끼리 묶는다
   let more = 0;
   const over = () => rows.length - LIST_MAX;
   while (over() > 0 && rows.some((r) => r.kind === 'ai')) { const ai = rows.filter((r) => r.kind === 'ai').sort((a, b) => b.bytes - a.bytes)[0]; rows = rows.filter((r) => r !== ai); more++; }
+  while (over() > 0 && rows.some((r) => r.temp)) { const t = rows.filter((r) => r.temp).sort((a, b) => (b.bytes || 0) - (a.bytes || 0))[0]; rows = rows.filter((r) => r !== t); more++; }
   while (over() > 0) {
     const groups = new Map();
-    for (const r of rows.filter((x) => x.kind === 'work')) {
+    for (const r of rows.filter((x) => x.kind === 'work' && !x.temp)) {
       const parent = path.win32.dirname(r.path);
-      if (segments(parent).length < 1 || hiddenPlace(parent) || inKnown(parent) || near(parent) || guard.some((b) => overlap(b, parent))) continue;
+      if (segments(parent).length < 1 || hiddenPlace(parent) || inKnown(parent) || near(parent) || guard.some((b) => overlap(b, parent)) || isTempOrTestPath(parent, home)) continue;
       // 사용자 폴더 뿌리(알려진 폴더의 부모)로는 묶지 않고, 작업 폴더가 아닌 줄을 품는 부모로도 묶지 않는다(F13)
       if (known.some((k) => same(path.win32.dirname(k.path), parent)) || rows.some((x) => x.kind !== 'work' && contains(parent, x.path))) continue;
       groups.set(key(parent), [...(groups.get(key(parent)) || []), r]);
@@ -121,7 +144,9 @@ function pickRange(inventory, { forbidden = [], extra = [] } = {}) {
       .sort((a, b) => bytesOf(b) - bytesOf(a))[0];
     if (inner) r.inner = { name: path.win32.basename(inner.path.raw), bytes: bytesOf(inner), partial: partialOf(inner) };
   }
-  return { folders: sortRows(rows), more, complete: inventory.scan_complete === true };
+  // blocked: 바탕화면 · 문서 안의 폴더를 세울 때도 넣지 않는 자리(로그인 · 설정 · 엔진 폴더)
+  // guard: 안쪽에 두어도 그 부모까지 세우지 않는 자리(로그인 · 설정 · 따로 내보낼 자리 — 다시 만들 수 있는 것은 빼고, GPT GA3)
+  return { folders: sortRows(rows), more, complete: inventory.scan_complete === true, blocked: [...new Set(blocked)], guard: [...new Set(guard)] };
 }
 const sortRows = (rows) => rows.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || ((a.kind === 'work' || a.kind === 'ai') ? (a.bytes || 0) - (b.bytes || 0) : 0) || a.path.localeCompare(b.path));
 
@@ -129,13 +154,16 @@ const sortRows = (rows) => rows.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.ind
 function ownReason(r) {
   if (r.kind === 'ai' || r.kind === 'aitool') return r.kind;
   if (!SMALL.includes(r.kind)) return null;
+  // 임시 · 정리대기 · 워크트리 폴더는 손님이 넣기 전에는 빼 둔다(세지도 않는다 — wantsMeasure)
+  if (r.temp) return 'temp';
   if (!r.measured) return 'measuring';
   if (r.partial) return 'unsure';
-  if (r.bytes > BIG) return 'big';
+  // 큰 바탕화면 · 문서 안의 폴더는 예산의 절반(40GB)까지 받는다 — 20 ~ 35GB 핵심 보관함 폴더도 저절로 들어오게
+  if (r.bytes > (r.parentCore ? CORE_CHILD_BIG : BIG)) return 'big';
   return null;
 }
 /**
- * 넣기를 정한다: 바탕화면 · 문서는 늘, 나머지는 계획기가 끝까지 세어 20GB 이하이고 80GB 예산 안일 때만(다 세지 못하면 빼 둔다, F2),
+ * 넣기를 정한다: 바탕화면 · 문서는 늘(끝까지 세어 80GB가 넘으면 빼 두고 안의 폴더 줄로 넣는다, big_core), 나머지는 계획기가 끝까지 세어 20GB 이하이고 80GB 예산 안일 때만(다 세지 못하면 빼 둔다, F2),
  * AI 모델 폴더와 AI 도구 폴더는 보이기만 한다. 손님이 넣고 뺀 것(choices — 경로를 소문자로 한 열쇠)이 먼저다: 뺀 줄은 예산에 들지 않고,
  * 넣은 줄은 먼저 예산에 든다. 그래서 큰 문서를 빼면 그 자리에 작은 폴더들이 들어온다. 새 줄을 돌려준다
  */
@@ -144,7 +172,20 @@ function decide(rows, choices = {}) {
   const chosen = (r) => choices[key(r.path)];
   const open = out.filter((r) => !r.why);
   for (const r of open.filter((x) => chosen(x) === false)) r.why = ownReason(r) || 'user';
-  for (const r of open.filter((x) => chosen(x) === true || (CORE.has(x.kind) && chosen(x) === undefined))) r.on = true;
+  // 큰 바탕화면 · 문서 안의 줄 — 그 안에서 세운 줄과, 이미 지키는 「추가 보호」 줄처럼 그 안에 있는 줄(드라이브 전체 · 열리지 않음은 빼고, GPT GA6)
+  const kidsOf = (core) => out.filter((c) => !same(c.path, core.path) && contains(core.path, c.path) && c.why !== 'whole' && c.why !== 'unreadable');
+  const userDropped = (c, core) => !!c.parentCore && same(c.parentCore, core.path) && chosen(c) === false;
+  // 안에 실제로 넣을 수 있는(또는 넣은 · 세는 중인) 줄이 있는가 — 큰 줄(big) · 다 세지 못한 줄 · 넣기 전의 임시 폴더뿐이면 아니다(GPT GA7).
+  // 손님이 안의 줄을 직접 뺀 것도 고른 것으로 본다 — 그 바탕화면 · 문서를 멋대로 다시 넣지 않게
+  const canHold = (core) => kidsOf(core).some((c) => chosen(c) === true || (c.kind === 'added' && chosen(c) !== false)
+    || (chosen(c) === undefined && (!ownReason(c) || ownReason(c) === 'measuring')) || userDropped(c, core));
+  // 이미 지키는 「추가 보호」 줄도 넣기를 함께 정해 예산에 든다(GPT GA5)
+  for (const r of open.filter((x) => chosen(x) === true || ((CORE.has(x.kind) || x.kind === 'added') && chosen(x) === undefined))) {
+    // 끝까지 세어 80GB가 넘는 바탕화면 · 문서는 손님이 넣기 전에는 통째로 넣지 않는다 — 안의 폴더가 줄로 서서 예산 안에서 들어온다.
+    // 안에 넣을 줄이 하나도 없으면(파일만 있거나 읽지 못함 · 큰 폴더뿐) 빼지 않는다 — 그대로 넣어 시범 용량 안내가 정직하게 뜨게(Fable 설계 검토 P0 #1 · GPT GA7)
+    if (chosen(r) === undefined && bigCore(r) && canHold(r)) { r.why = 'big_core'; continue; }
+    r.on = true;
+  }
   // 예산은 넣은 줄의 합으로 잰다 — 서로 품는 줄은 바깥 것만 센다(GA4)
   for (const kind of SMALL) {
     for (const r of open.filter((x) => x.kind === kind && chosen(x) === undefined).sort((a, b) => (a.bytes || 0) - (b.bytes || 0))) {
@@ -154,15 +195,31 @@ function decide(rows, choices = {}) {
       if (totals(out).bytes > BUDGET) { r.on = false; r.why = 'budget'; }
     }
   }
+  // 안의 줄이 모두 예산에 밀려 하나도 들어오지 않았으면 「안의 하위 폴더를 골랐습니다」가 거짓이 된다 — 예산 까닭으로 고친다(GPT GA7)
+  for (const r of out.filter((x) => x.why === 'big_core')) {
+    if (!kidsOf(r).some((c) => c.on === true || c.why === 'measuring' || userDropped(c, r))) r.why = 'budget';
+  }
   for (const r of open.filter((y) => (y.kind === 'ai' || y.kind === 'aitool') && chosen(y) === undefined)) r.why = r.kind;
   return out;
 }
+
+/** 계획기가 센 크기가 예산(80GB)을 넘는 바탕화면 · 문서 줄인가 */
+const bigCore = (r) => CORE.has(r.kind) && r.measured === true && Number.isSafeInteger(r.bytes) && r.bytes > BUDGET;
 
 /** 범위 줄의 합(넣은 것만, 서로 품으면 바깥 것만). partial이면 다 세지 못한 줄이 있다 */
 function totals(folders) {
   const on = outermost(folders.filter((f) => f.on));
   return { bytes: on.reduce((n, f) => n + (Number.isSafeInteger(f.bytes) ? f.bytes : 0), 0), files: on.reduce((n, f) => n + (Number.isSafeInteger(f.files) ? f.files : 0), 0),
     partial: on.some((f) => f.partial || !f.measured || !Number.isSafeInteger(f.bytes)), count: on.length };
+}
+
+/**
+ * 지금 지키는 폴더(current)를 새 목록(next)으로 바꿀 때의 차이 — removing: 새 목록의 어느 폴더에도(같거나 품는 폴더로) 들지 않는 지금 폴더,
+ * adding: 지금 폴더 어느 것에도 들지 않는 새 폴더. 경로는 엔진과 같은 길(contains, 대소문자 무시)로 견준다. 화면과 워커가 함께 쓴다(Fable 설계 검토 P2)
+ */
+function sourceDiff(current, next) {
+  const a = (Array.isArray(current) ? current : []).filter((p) => typeof p === 'string'), b = (Array.isArray(next) ? next : []).filter((p) => typeof p === 'string');
+  return { removing: a.filter((o) => !b.some((n) => contains(n, o))), adding: b.filter((n) => !a.some((o) => contains(o, n))) };
 }
 
 /** 실행 파일 하나를 창 없이 돌리고 표준 출력을 받는다(끝내기 · 시간 넘김 · 출력 상한) */
@@ -226,6 +283,12 @@ class FirstRange {
     Object.assign(this, { root: path.resolve(root), work: work ? path.resolve(work) : null, inventoryPath, plannerPath, forbidden, exec, now, home });
     this.file = path.join(this.root, 'range.json');
     this.data = null; this.status = 'idle'; this.error = null; this.children = new Set(); this.closing = false; this.finding = null; this.measuring = new Set(); this.queue = []; this.active = 0;
+    // 찾기 세대 — 찾기를 새로 띄우면 올린다. 그 전에 띄운 크기 세기의 답은 버리고 다시 센다(Fable 설계 검토 P1 #4 · #5)
+    this.scanGen = 0;
+    // 안의 폴더를 세우는 중인 큰 바탕화면 · 문서(다 세운 것은 범위 파일의 expandedCores에 적어 다시 열어도 남는다) · 진단이 넣지 말라고 한 자리
+    this.expanding = new Set(); this.blocked = []; this.guard = [];
+    // 이미 보호 중인 PC가 지금 지키는 폴더(syncCurrent) — 범위에 넣음으로 심고, 바꿀 때 빠질 폴더(removing)를 센다
+    this.current = null;
     // 「보호 시작」 때 없던 넣은 폴더(뽑은 외장 드라이브 따위) — 손님이 뺀 것이 아니므로 고른 것에 적지 않고, 다시 찾거나 다시 넣을 때까지 빼 둔다(GA13)
     this.gone = new Set();
     this.onChange = () => {};
@@ -245,21 +308,45 @@ class FirstRange {
     for (const base of new Set([this.work || this.root, this.root])) {
       try { for (const n of await fs.readdir(base)) if (/^range-scan-[0-9a-f-]{36}$/.test(n)) await fs.rm(path.join(base, n), { recursive: true, force: true }).catch(() => {}); } catch { }
     }
-    if (this.data) { this.settleChoices(await this.forbiddenNow()); this.status = this.data.failed ? 'failed' : 'ready'; this.error = this.data.failed || null; }
+    if (this.data) {
+      if (!Array.isArray(this.data.expandedCores)) this.data.expandedCores = [];
+      if (Array.isArray(this.data.blocked)) this.blocked = this.data.blocked.filter((p) => typeof p === 'string');
+      // 예전 범위 파일에는 guard가 없다 — blocked로 대신 막는다(다시 만들 수 있는 자리까지 막혀도 안전한 쪽이다)
+      this.guard = Array.isArray(this.data.guard) ? this.data.guard.filter((p) => typeof p === 'string') : this.blocked;
+      this.settleChoices(await this.forbiddenNow()); this.status = this.data.failed ? 'failed' : 'ready'; this.error = this.data.failed || null;
+    }
     // 세다 만 줄은 다시 센다
     for (const f of [...(this.data?.folders || []), ...(this.data?.added || [])]) if (this.wantsMeasure(f)) this.measure(f.path);
+    // 80GB가 넘는다고 다 센 바탕화면 · 문서인데 안의 폴더를 다 세우기 전에 창이 닫혔으면 이어서 세운다(Fable 설계 검토 P0 #1 — 다시 열어도 잃지 않게)
+    for (const f of this.data?.folders || []) {
+      if (bigCore(f) && this.data.choices[key(f.path)] !== true && !this.data.expandedCores.includes(key(f.path))) this.expandLater(f);
+    }
+  }
+  /** 큰 바탕화면 · 문서의 안 폴더를 뒤에서 세운다. 그동안은 그 줄을 「세는 중」으로 두어 「보호 시작」이 풀리지 않게 한다 */
+  expandLater(core) {
+    const k = key(core.path);
+    if (this.measuring.has(k) || this.closing) return;
+    this.measuring.add(k);
+    void this.expandCore(core).catch(() => {}).finally(() => {
+      this.measuring.delete(k);
+      // 세우는 사이 새로 찾아 이 줄의 measured가 지워졌으면 measure가 「세는 중」에 막혀 건너뛰었다 — pump처럼 다시 센다(Fable F5)
+      const again = this.closing || !this.data ? null : [...this.data.folders, ...this.data.added].find((f) => same(f.path, core.path) && this.wantsMeasure(f));
+      if (again) this.measure(again.path);
+      this.onChange();
+    });
   }
   /** 다시 찾을 때인가 — 범위가 없거나 하루가 지났거나 앞서 실패했다(찾는 중이면 아니다) */
   stale() { return !this.finding && (!this.data?.at || !(this.now() - Date.parse(this.data.at) < DAY) || !!this.data.failed); }
   /** 손님이 「넣기」를 누르기 전인 확인할 줄인가(settleChoices) — 같은 폴더가 미리 채운 줄로도 있으면 함께 세지 않는다 */
   asked(p) { return this.data?.choices[key(p)] === false && this.data.added.some((a) => a.asked && same(a.path, p)); }
-  wantsMeasure(f) { return !f.measured && f.why !== 'whole' && f.why !== 'unreadable' && !this.asked(f.path) && (f.kind !== 'ai' && f.kind !== 'aitool' || this.data?.choices[key(f.path)] === true); }
+  // AI 폴더와 임시 폴더는 손님이 넣은 뒤에만 센다
+  wantsMeasure(f) { return !f.measured && f.why !== 'whole' && f.why !== 'unreadable' && !this.asked(f.path) && (f.kind !== 'ai' && f.kind !== 'aitool' && !f.temp || this.data?.choices[key(f.path)] === true); }
   folders() {
     const d = this.data; if (!d) return [];
-    const added = d.added.map((a) => ({ path: a.path, kind: 'added', bytes: a.bytes ?? null, files: a.files ?? null, partial: !!a.partial, measured: !!a.measured, unknown: !!a.unknown, on: true, why: null, inner: null, grouped: 0 }));
+    const added = d.added.map((a) => ({ path: a.path, kind: 'added', bytes: a.bytes ?? null, files: a.files ?? null, partial: !!a.partial, measured: !!a.measured, unknown: !!a.unknown, ...(a.current ? { current: true } : {}), on: true, why: null, inner: null, grouped: 0 }));
     // 넣기는 손님이 넣고 뺀 것과 함께 정한다(decide). 「추가 보호」 줄은 늘 넣음이고 손님이 빼면 빠진다
-    const picked = decide(d.folders.filter((f) => !added.some((a) => same(a.path, f.path))), d.choices);
-    const list = [...picked, ...added.map((a) => (d.choices[key(a.path)] === false ? { ...a, on: false, why: 'user' } : a))]
+    // 「추가 보호」 줄도 함께 넘겨 이미 지키는 폴더의 크기가 80GB 예산에 들게 한다(GPT GA5)
+    const list = decide([...d.folders.filter((f) => !added.some((a) => same(a.path, f.path))), ...added], d.choices)
       .map((f) => ({ ...f, measuring: this.measuring.has(key(f.path)) }));
     for (const f of list) if (f.on && this.gone.has(key(f.path))) Object.assign(f, { on: false, why: 'gone' });
     // 엔진의 폴더 검사는 30곳까지다(GA8 · r2 GA5 · r3 GA3). 넘치면 손님이 고르지 않고 저절로 넣은 작은 것만 넣는 무리를 큰 것부터 뺀다.
@@ -282,8 +369,47 @@ class FirstRange {
     const folders = this.folders();
     // 넣기를 정하는 줄(바탕화면 · 문서 · 작은 것만 넣는 무리)과 넣은 줄을 세는 동안은 「세는 중」이다(진단이 실패한 뒤 더한 폴더도)
     const measuring = this.status !== 'scanning' && folders.some((f) => f.measuring && (f.on || CORE.has(f.kind) || SMALL.includes(f.kind)));
+    // 이미 보호 중인 PC면 지금 지키는 폴더와 견준 차이를 엔진이 센다 — 화면이 경로를 따로 견주지 않게(Fable 설계 검토 P2)
+    const diff = Array.isArray(this.current) && this.status !== 'scanning' && this.data?.at ? sourceDiff(this.current, outermost(folders.filter((f) => f.on)).map((f) => f.path)) : null;
     return { status: this.status, measuring, at: this.data?.at || null, complete: typeof this.data?.complete === 'boolean' ? this.data.complete : null, error: this.error, more: this.data?.more || 0,
-      folders, total: totals(folders), cap: CAP, budget: BUDGET, stop: STOP };
+      folders, total: totals(folders), cap: CAP, budget: BUDGET, stop: STOP,
+      ...(Array.isArray(this.current) ? { current: [...this.current], removing: diff ? diff.removing : [], adding: diff ? diff.adding : [], same: !!diff && !diff.removing.length && !diff.adding.length } : {}) };
+  }
+  /**
+   * 이미 보호 중인 PC가 지금 지키는 폴더(엔진 설정의 sources)를 범위에 넣음으로 심는다(Fable 설계 검토 P1 #2). 미리 채운 줄에 있으면 그 줄을 넣고,
+   * 없으면 더한 줄로 보인다. 이번 편집에서 손님이 「빼기」를 누른 폴더는 그대로 빼 둔다. 지키는 폴더가 바뀌면(설정 서랍의 더하기 · 빼기)
+   * 앞서 심은 것 가운데 더는 지키지 않는 것을 걷는다. 같은 목록이면 아무것도 하지 않는다. 범위를 아직 찾지 않았으면 다 찾은 뒤 심는다(find)
+   */
+  syncCurrent(sources) {
+    const list = Array.isArray(sources) ? [...new Map(sources.filter(windowsPath).map((p) => [key(p), p])).values()] : null;
+    this.current = list;
+    const d = this.data;
+    if (!list || !d?.at) return false;
+    const sig = list.map(key).sort().join('\n');
+    if (d.seededSig === sig) return false;
+    const before = d.seeded && typeof d.seeded === 'object' ? d.seeded : {}, seeded = {};
+    for (const k of Object.keys(before)) {
+      if (list.some((p) => key(p) === k)) continue;
+      // 더는 지키지 않는 폴더 — 심은 「넣음」과 심으며 더한 줄을 걷는다(손님이 그사이 뺐으면 그 「뺌」은 둔다)
+      if (d.choices[k] === true) delete d.choices[k];
+      // 「추가 보호」로 넣고 적용한 줄도 걷는다 — 남으면 넣음으로 되살아난다(GPT GA4)
+      d.added = d.added.filter((a) => key(a.path) !== k);
+    }
+    for (const p of list) {
+      const k = key(p); seeded[k] = true;
+      // 앞서 심은 폴더를 이번 편집에서 손님이 뺐으면 그대로 둔다. 새로 지키게 된 폴더는 예전의 「뺌」보다 지금 지키는 것이 앞선다
+      if (before[k] && d.choices[k] === false) continue;
+      d.choices[k] = true;
+      if (d.folders.some((f) => same(f.path, p) && f.why !== 'whole' && f.why !== 'unreadable') || d.added.some((a) => same(a.path, p))) {
+        for (const a of d.added) if (same(a.path, p)) delete a.asked;
+        continue;
+      }
+      d.added.push({ path: p, bytes: null, files: null, partial: true, measured: false, current: true });
+    }
+    d.seeded = seeded; d.seededSig = sig;
+    void this.save().catch(() => {});
+    for (const f of [...d.folders, ...d.added]) if (list.some((p) => same(p, f.path)) && this.wantsMeasure(f)) this.measure(f.path);
+    return true;
   }
   /** 범위 파일 쓰기는 한 줄로 세운다 — 더하기와 크기 세기가 함께 쓰면 Windows의 바꿔 넣기가 EPERM으로 실패한다. 쓸 때의 최신 범위를 쓴다 */
   save() {
@@ -312,6 +438,8 @@ class FirstRange {
   find() {
     if (this.finding) return this.finding;
     if (this.closing) return Promise.resolve(this.state());
+    // 새 세대 — 이보다 앞서 띄운 크기 세기의 답은 버린다(pump)
+    this.scanGen++;
     this.status = 'scanning'; this.error = null; this.onChange();
     this.finding = (async () => {
       const base = this.work || this.root, out = path.join(base, `range-scan-${crypto.randomUUID()}`);
@@ -325,17 +453,21 @@ class FirstRange {
         const inventory = JSON.parse(await fs.readFile(path.join(out, 'inventory.json'), 'utf8'));
         const forbidden = await this.forbiddenNow();
         const knownPaths = (inventory.candidates || []).filter((c) => c?.evidence?.some?.((e) => /^known_folder_/.test(e)) && windowsPath(c?.path?.raw)).map((c) => c.path.raw);
-        const picked = pickRange(inventory, { forbidden, extra: await homeProjects(this.home, knownPaths) });
+        const picked = pickRange(inventory, { forbidden, extra: await homeProjects(this.home, knownPaths), home: this.home });
         const folders = await this.checked(picked.folders, forbidden);
         // 손님이 넣은 줄을 이번 진단이 놓쳤으면(시간 제한 따위) 그 줄을 그대로 둔다(GA6)
         const kept = (this.data?.folders || []).filter((o) => this.data.choices[key(o.path)] === true && o.why !== 'whole' && !folders.some((n) => same(n.path, o.path)));
         folders.push(...await this.checked(kept.map((o) => ({ ...o, why: null })), forbidden));
         if (this.closing) return this.state();
         // 하루가 지났으므로 모든 줄의 크기를 다시 센다 — 「추가 보호」로 더한 줄도(GA7)
-        for (const f of folders) f.measured = false;
-        this.data = { ...(this.data || this.blank()), at: new Date(this.now()).toISOString(), complete: picked.complete, failed: null, more: picked.more, folders };
+        for (const f of folders) { f.measured = false; delete f.more; }
+        // 새로 찾았으므로 큰 바탕화면 · 문서의 안 폴더도 다시 세운다(expandedCores를 비운다). 넣지 말라고 한 자리는 범위 파일에도 적는다
+        this.blocked = picked.blocked || []; this.guard = picked.guard || [];
+        this.data = { ...(this.data || this.blank()), at: new Date(this.now()).toISOString(), complete: picked.complete, failed: null, more: picked.more, folders, expandedCores: [], blocked: this.blocked, guard: this.guard };
         for (const a of this.data.added) a.measured = false;
         this.gone.clear();
+        // 이미 보호 중인 PC면 지금 지키는 폴더를 넣음으로 심는다(Fable 설계 검토 P1 #2)
+        if (this.current) { this.data.seededSig = null; this.syncCurrent(this.current); }
         this.settleChoices(forbidden);
         await this.save(); this.status = 'ready';
         for (const f of [...folders, ...this.data.added]) if (this.wantsMeasure(f)) this.measure(f.path);
@@ -392,6 +524,8 @@ class FirstRange {
     await this.save();
     const stored = [...this.data.folders, ...this.data.added].find((y) => same(y.path, f.path));
     if (on && stored && this.wantsMeasure(stored)) this.measure(stored.path);
+    // 지키던 큰 바탕화면 · 문서를 빼면 「다시 찾기」를 기다리지 않고 바로 안의 폴더를 세운다(GPT GA2)
+    if (!on && stored && bigCore(stored) && !(this.data.expandedCores || []).includes(key(stored.path))) this.expandLater(stored);
     this.onChange(); return this.state();
   }
   /** 추가 보호 — 고른 폴더를 범위에 넣음으로 더하고 크기는 뒤에서 센다. 돌려주는 skipped는 더하지 않은 까닭 */
@@ -463,22 +597,124 @@ class FirstRange {
   }
   pump() {
     while (this.active < MEASURE_AT_ONCE && this.queue.length && !this.closing) {
-      const target = this.queue.shift(); this.active++;
-      (async () => {
-        let plan = null;
-        try { plan = JSON.parse(await this.exec(this.plannerPath, [], { input: { sources: [target], exclusions: [] }, timeoutMs: MEASURE_TIMEOUT, onChild: (c, alive) => this.track(c, alive) })); } catch { /* 다 세지 못함 */ }
-        this.measuring.delete(key(target));
-        // 같은 경로의 줄이 미리 채운 줄과 더한 줄에 함께 있을 수 있다 — 둘 다 적는다(GA3)
-        const matches = this.data ? [...this.data.folders, ...this.data.added].filter((y) => same(y.path, target)) : [];
-        if (matches.length && !this.closing) {
+      const target = this.queue.shift(), k = key(target), gen = this.scanGen; this.active++;
+      // 어떤 예외에서도 「세는 중」 표시와 동시 실행 수를 되돌린다 — 남으면 「보호 시작」이 영영 풀리지 않는다(Fable 설계 검토 P1 #4)
+      void (async () => {
+        try {
+          let plan = null;
+          try { plan = JSON.parse(await this.exec(this.plannerPath, [], { input: { sources: [target], exclusions: [] }, timeoutMs: MEASURE_TIMEOUT, onChild: (c, alive) => this.track(c, alive) })); } catch { /* 다 세지 못함 */ }
+          // 세는 사이 새로 찾았으면 옛 답은 버린다 — 아래 finally가 새 범위의 같은 줄을 다시 센다(P1 #5)
+          if (this.closing || gen !== this.scanGen || !this.data) return;
+          // 같은 경로의 줄이 미리 채운 줄과 더한 줄에 함께 있을 수 있다 — 둘 다 적는다(GA3)
+          const data = this.data, matches = [...data.folders, ...data.added].filter((y) => same(y.path, target));
+          if (!matches.length) return;
           for (const f of matches) {
             if (plan && plan.schema === 1 && Number.isSafeInteger(plan.bytes) && Number.isSafeInteger(plan.files)) Object.assign(f, { bytes: plan.bytes, files: plan.files, partial: plan.complete !== true, measured: true, unknown: false });
             else Object.assign(f, { partial: true, measured: true, unknown: f.bytes === null });
           }
           await this.save().catch(() => {});
+          if (this.closing || gen !== this.scanGen || this.data !== data) return;
+          // 80GB가 넘는 바탕화면 · 문서는 안의 폴더를 줄로 세운다. 그 줄들을 세는 줄에 올린 뒤에야 이 줄의 「세는 중」을 지워,
+          // 그사이 「보호 시작」이 풀리지 않게 한다
+          const core = data.folders.find((y) => same(y.path, target) && bigCore(y));
+          if (core) await this.expandCore(core);
+        } catch { /* 다음 찾기나 다시 열 때 다시 센다 */ } finally {
+          this.measuring.delete(k); this.active--;
+          // 이 줄이 아직 세지 않은 채 남았으면(세는 사이 새로 찾아 measured가 지워졌거나, 찾기가 measure를 건너뛰었으면) 다시 센다
+          const again = this.closing || !this.data ? null : [...this.data.folders, ...this.data.added].find((f) => same(f.path, target) && this.wantsMeasure(f));
+          if (again) this.measure(again.path);
+          this.onChange(); this.pump();
         }
-      })().finally(() => { this.active--; this.onChange(); this.pump(); });
+      })();
     }
+  }
+  /**
+   * 큰 바탕화면 · 문서(80GB 넘음) 바로 아래 폴더를 작업 폴더 줄(parentCore)로 세우고 계획기로 센다. 손님이 그 바탕화면 · 문서를 넣거나 뺐으면
+   * 하지 않고, 이번 찾기에서 한 번만 한다. 연결 폴더 · 정션 · 숨은 폴더 · node_modules · AppData · 로그인 자리 · 엔진 폴더 · 임시와 시험 폴더는
+   * 세우지 않고, 실제로 열리는 것만 최근에 고친 것부터 CORE_EXPAND_MAX곳까지 세운다. 그 바탕화면 · 문서를 손님이 넣으면 이 줄들은 「함께 지킵니다」가 된다
+   */
+  async expandCore(core) {
+    const data = this.data, k = key(core.path), gen = this.scanGen;
+    // 손님이 넣은 것만 건너뛴다 — 뺀 것(지키던 문서를 뺀 때 따위)은 안의 폴더를 세워야 그 자리를 채운다(open과 같다, GPT GA2)
+    if (!data || this.closing || data.choices[k] === true || this.expanding.has(k)) return;
+    if (!Array.isArray(data.expandedCores)) data.expandedCores = [];
+    if (data.expandedCores.includes(k)) return;
+    this.expanding.add(k);
+    try {
+      // 폴더만 먼저 거른 뒤 상한을 둔다 — 파일이 수백 개 먼저 나와도 뒤의 폴더가 잘리지 않게(Fable 설계 검토 P1 #6)
+      // 상한 밖으로 밀려 세우지 않은 폴더 수(skipped)는 그 줄의 more로 적어 화면이 「목록에 넣지 않았습니다」로 알린다(Fable F1)
+      let entries, skipped = 0;
+      try {
+        const dirs = (await fs.readdir(core.path, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.isSymbolicLink() && !d.name.startsWith('.'));
+        skipped = Math.max(0, dirs.length - CORE_EXPAND_READ); entries = dirs.slice(0, CORE_EXPAND_READ);
+      } catch { return; }
+      const forbidden = await this.forbiddenNow();
+      const rows = () => [...data.folders, ...data.added];
+      const stale = () => this.closing || this.data !== data || gen !== this.scanGen;
+      // 이미 있는 줄과 겹치는 폴더는 세우지 않는다 — 같거나 그 줄 안이면 늘, 그 줄을 품으면 그 줄이 AI 폴더 · 드라이브 전체 · 열리지 않는 줄이거나
+      // 손님이 뺀 줄일 때만. 이미 지키는 안쪽 줄(고객사\보고서 따위)은 그 부모(고객사)를 막지 않는다 — 부모가 들어오면 함께 지킨다(GPT GA6)
+      const clash = (f, p) => !same(f.path, core.path) && (contains(f.path, p)
+        || (contains(p, f.path) && (f.kind === 'ai' || f.kind === 'aitool' || f.why === 'whole' || f.why === 'unreadable' || data.choices[key(f.path)] === false)));
+      const fit = [];
+      for (const d of entries) {
+        const p = path.join(core.path, d.name);
+        if (!this.childAllowed(p, core.path, forbidden)) {
+          // 로그인 · 설정 이름으로 막힌 폴더도 말없이 빠지지 않게 more에 세어 화면이 알린다(Fable F1 — GPT GA3의 자동 제외는 그대로 유지)
+          if (this.childBaseAllowed(p, core.path, forbidden) && this.guard.some((g) => overlap(g, p))) skipped++;
+          continue;
+        }
+        if (rows().some((f) => clash(f, p))) continue;
+        let at = 0; try { at = (await fs.lstat(p)).mtimeMs; } catch { continue; }
+        fit.push({ p, at, temp: isTempOrTestPath(p, core.path) });
+      }
+      if (stale()) return;
+      fit.sort((a, b) => b.at - a.at || a.p.localeCompare(b.p));
+      // 손님이 넣은 안쪽 줄(다시 찾아도 남은 줄)은 상한과 상관없이 그대로 두고, 상한에도 세지 않는다 — 최근에 고친 16곳 밖으로 밀려도 남는다.
+      // 임시 폴더는 업무 폴더의 몫을 쓰지 않는다 — 업무 폴더를 먼저 세우고, 임시 폴더는 따로 CORE_EXPAND_TEMP_MAX곳까지만(GPT GA8)
+      const kids = rows().filter((f) => f.parentCore && same(f.parentCore, core.path) && data.choices[key(f.path)] !== true);
+      const made = [], room = { work: CORE_EXPAND_MAX - kids.filter((f) => !f.temp).length, temp: CORE_EXPAND_TEMP_MAX - kids.filter((f) => f.temp).length };
+      for (const { p, temp } of [...fit.filter((x) => !x.temp), ...fit.filter((x) => x.temp)]) {
+        const kind = temp ? 'temp' : 'work';
+        if (made.filter((m) => !!m.temp === temp).length >= room[kind]) { skipped++; continue; }
+        let real; try { real = await this.opens(p); } catch { continue; }
+        if (stale()) return;
+        // 연결을 따라 실제 자리가 달라졌을 수 있다 — 실제 경로로 넣지 않는 자리를 다시 본다(P1 #6)
+        const nowForbidden = await this.forbiddenNow();
+        if (!contains(core.path, real) || same(core.path, real)) continue;
+        if (!this.childAllowed(real, core.path, nowForbidden)) {
+          if (this.childBaseAllowed(real, core.path, nowForbidden) && this.guard.some((g) => overlap(g, real))) skipped++;
+          continue;
+        }
+        if (rows().some((f) => clash(f, real)) || made.some((m) => overlap(m.path, real))) continue;
+        // 임시 · 정리대기 폴더는 빼 둔 줄로 보인다(손님이 「넣기」로 넣는다). 새 줄은 모두 아직 세지 않은 줄이다
+        made.push(row(real, 'work', null, { parentCore: core.path, measured: false, ...(temp || isTempOrTestPath(real, core.path) ? { temp: true } : {}) }));
+      }
+      if (stale()) return;
+      data.folders.push(...made);
+      for (const f of data.folders) if (same(f.path, core.path)) { if (skipped) f.more = skipped; else delete f.more; }
+      // 다 세웠다고 범위 파일에 적는다 — 다시 열어도 다시 세우지 않고, 세우기 전에 닫혔으면 다시 열 때 이어서 세운다(open)
+      data.expandedCores.push(k);
+      await this.save().catch(() => {});
+      for (const m of made) if (this.wantsMeasure(m)) this.measure(m.path);
+      this.onChange();
+    } finally { this.expanding.delete(k); }
+  }
+  /**
+   * 큰 바탕화면 · 문서 안의 폴더로 세워도 되는 기본 자리인가 — 엔진 폴더 · 다른 백업 저장소, 로그인 자리, AppData, node_modules 같은 다시 만드는 자리가 아니다.
+   * 진단의 표시(blocked · guard)를 잃어도 이 검사만으로 안전하다(P1 #6)
+   */
+  childBaseAllowed(p, corePath, forbidden) {
+    const rel = path.win32.relative(corePath, p).split('\\').filter(Boolean).map((s) => s.toLowerCase());
+    if (!rel.length || rel.some((s) => s.startsWith('.') || s === 'node_modules' || s === 'appdata' || LOGIN.has(s))) return false;
+    if (segments(p).some((s) => LOGIN.has(s.toLowerCase())) || overlap(path.join(this.home, 'AppData'), p)) return false;
+    if (skippedPlace(p) || forbidden.some((f) => overlap(f, p))) return false;
+    return true;
+  }
+  childAllowed(p, corePath, forbidden) {
+    if (!this.childBaseAllowed(p, corePath, forbidden)) return false;
+    // 진단이 넣지 말라고 한 자리 안이 아니고, 로그인 · 설정 · 따로 내보낼 자리를 품지도 않는다(그 부모를 세우면 그 자리까지 올라간다, GPT GA3).
+    // 다시 만들 수 있는 자리(node_modules 따위)는 guard에 없어 그것을 품은 프로젝트 폴더는 막지 않는다
+    return !this.blocked.some((b) => contains(b, p)) && !this.guard.some((g) => overlap(g, p));
   }
   /**
    * 「보호 시작」 · 「이어서 백업」에 넘길 폴더 — 넣은 줄(서로 품으면 바깥 것만). 범위가 없거나 찾는 중이면 null(워커가 다른 길의 폴더를 쓴다).
@@ -521,4 +757,4 @@ class FirstRange {
   }
 }
 
-module.exports = { FirstRange, run, pickRange, decide, totals, outermost, homeProjects, hiddenPlace, GB, BIG, BUDGET, CAP, STOP, INNER, LIST_MAX, ON_MAX };
+module.exports = { FirstRange, run, pickRange, decide, totals, outermost, sourceDiff, homeProjects, hiddenPlace, isTempOrTestName, isTempOrTestPath, GB, BIG, BUDGET, CAP, STOP, INNER, LIST_MAX, ON_MAX, CORE_CHILD_BIG, CORE_EXPAND_MAX, CORE_EXPAND_TEMP_MAX };

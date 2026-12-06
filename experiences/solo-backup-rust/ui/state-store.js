@@ -165,6 +165,9 @@ export function failureText(code) {
     RANGE_TOO_BIG: '넣은 폴더가 시범 용량의 1.5배인 150GB를 넘습니다. 큰 폴더를 빼 주세요.',
     RANGE_FULL: '지킬 폴더는 30곳까지입니다. 몇 곳을 빼 주세요.',
     RANGE_GONE: '찾을 수 없는 폴더를 목록에서 빼 두었습니다. 목록을 확인하고 다시 눌러 주세요.',
+    // 폴더 자동 추천(12-07): 확인 창이 떠 있는 사이 지키는 폴더나 이 PC의 백업 설정이 바뀌었다 · 넣은 폴더가 없다
+    RANGE_CHANGED: '확인하는 사이 백업 설정이 바뀌었습니다. 목록을 다시 확인해 주세요.',
+    RANGE_EMPTY: '지킬 폴더를 하나 이상 넣어 주세요.',
     SOURCES_SKIPPED: 'node_modules 안이나 로그인 정보 폴더(.ssh · .aws 등)는 백업에 담지 않아 고를 수 없습니다. 그 바깥 폴더를 골라 주세요.',
     SET_UP: '이미 보호를 시작했습니다. 지키는 폴더는 설정에서 바꿔 주세요.',
     // 복구 코드 · 비상 복구 파일 · 비밀 열쇠 금고(RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md, 워커 handlers.cjs의 부호)

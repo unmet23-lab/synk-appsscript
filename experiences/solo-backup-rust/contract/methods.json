@@ -231,6 +231,7 @@
   "rangeFind": {"mutating":true,"timeoutMs":30000,"dialog":false,"allowedReadOnly":true},
   "rangeSet": {"mutating":true,"timeoutMs":30000,"dialog":false,"allowedReadOnly":true},
   "rangeAdd": {"mutating":true,"timeoutMs":0,"dialog":true,"allowedReadOnly":true},
+  "rangeApply": {"mutating":true,"timeoutMs":0,"dialog":true,"allowedReadOnly":false},
   "continueBackup": {"mutating":true,"timeoutMs":0,"dialog":false,"allowedReadOnly":true},
   "openAccountBackup": {"mutating":true,"timeoutMs":300000,"dialog":false,"allowedReadOnly":true},
   "devicesList": {"mutating":false,"timeoutMs":60000,"dialog":false,"allowedReadOnly":true},

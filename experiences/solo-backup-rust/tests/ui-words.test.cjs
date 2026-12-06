@@ -106,6 +106,26 @@ test('화면 원천: 손님이 보는 글(HTML · 화면 스크립트의 문자�
   }
 });
 
+test('모든 화면(폴더 자동 추천 range-edit 포함)과 설정 서랍: 범위 예시 상태의 보이는 글에 걸리는 말이 없다(12-07)', async () => {
+  const { findBanned, visibleText } = await load('banned-words.js');
+  const { renderScreen, drawer, SCREENS } = await load('screen-view.js');
+  const { homeModel } = await load('screen-model.js');
+  const { STATES, NOW } = await load('engine-fixtures.js');
+  assert.ok(SCREENS.includes('range-edit'));
+  const names = ['home', 'start', 'start-signin', 'start-write', 'start-range', 'start-range-scan', 'start-range-over', 'start-range-fail', 'start-range-core', 'home-range-edit', 'home-range-scan'];
+  for (const k of names) assert.ok(STATES[k], k);
+  for (const k of names) {
+    const s = STATES[k];
+    assert.deepEqual(findBanned(visibleText(drawer(s, { now: NOW }))), [], `drawer ${k}`);
+    for (const id of SCREENS) {
+      for (const fake of [true, false]) {
+        const html = renderScreen(id, { state: s, model: homeModel(s, { now: NOW }), now: NOW, fake, acct: {} }).html;
+        assert.deepEqual(findBanned(visibleText(html)), [], `${id} ${k} ${fake ? '예시' : '실제'}`);
+      }
+    }
+  }
+});
+
 test('복구 코드 · 금고 · 이어 하기 화면(Wave 3B): 모든 예시 상태의 보이는 글에 걸리는 말이 없다', async () => {
   const { findBanned, visibleText } = await load('banned-words.js');
   const { renderScreen, drawer } = await load('screen-view.js');

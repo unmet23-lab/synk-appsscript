@@ -272,6 +272,7 @@ function go(id, scope = null) {
   if (!fixture && screen === 'rest-net') void loadWifi();
   if (!fixture && screen === 'ai-tools') void loadAiTools();
   if (!fixture && screen === 'space-free') void loadSpaceFree();
+  if (!fixture && screen === 'range-edit') rangeFindOnEnter();
   if (screen !== 'home') acct = { ...acct, solioNoMove: false, solioBox: null };
   if (screen === 'restore') openCatalog();
   // 되돌리기 화면을 떠나면 찾은 시각을 버린다 — 다시 들어오면 새로 찾는다(서버가 5분 동안 같은 답을 준다)
@@ -288,6 +289,28 @@ function go(id, scope = null) {
   if (!fixture && screen === 'continuity') void contEnter();
   paint();
   room.focus({ preventScroll: true });
+}
+
+/**
+ * 폴더 자동 추천(range-edit, 12-07)에 들어올 때마다 이 PC를 다시 찾는다 — 마지막으로 찾은 지 하루가 안 됐어도 그사이 만든 업무 폴더가 빠지지 않게(GPT GA9).
+ * 찾는 중이면 겹쳐 부르지 않는다. 되살리기만 하는 PC는 찾지 않고, 범위가 없으면 그 까닭을 적어 「찾고 있습니다」에 갇히지 않게 한다.
+ * 창의 호출 줄이 바쁘면 잠깐 기다렸다 한 번 보낸다
+ */
+function rangeFindOnEnter() {
+  const s = state(), r = s?.range;
+  acct = { ...acct, rangeError: null };
+  if (r?.status === 'scanning') return;
+  if (s?.readOnly || s?.mode === 'restore') return;
+  // 찾기를 부르지 못하면(창이 계속 바쁨 · 읽기 전용 · 거절) 그 까닭을 적어 「찾고 있습니다」에 갇히지 않게 한다(Fable 설계 검토 P1 #9)
+  const fail = (code) => { acct = { ...acct, rangeError: code || 'FAILED' }; if (screen === 'range-edit') paint(); };
+  void (async () => {
+    if (store.busy && !(await untilFree(15000))) return fail('JOB_BUSY');
+    if (screen !== 'range-edit') return;
+    const res = await store.call('rangeFind');
+    if (!res.ok) return fail(res.code);
+    acct = { ...acct, rangeError: null };
+    if (screen === 'range-edit') paint();
+  })().catch(() => fail('FAILED'));
 }
 
 /* ── 개통(engine/src/account.cjs) ── */
@@ -1348,6 +1371,23 @@ async function send(a, el) {
     r = await store.call('rangeAdd');
     if (r.ok && Array.isArray(r.value?.skipped) && r.value.skipped.length) note(rangeSkipText(r.value.skipped), 12000);
   }
+  // 폴더 자동 추천의 「이 목록으로 바꾸기」(12-07) — 엔진의 답(applied · canceled · unchanged)을 그대로 읽는다(Fable 설계 검토 P1 #3).
+  // 바꿨으면 기본 화면으로 돌아가 알리고, 확인 창에서 취소했으면 이 화면에 남는다
+  else if (a.call === 'rangeApply') {
+    r = await store.call('rangeApply');
+    if (r.ok) {
+      if (r.value?.applied === true) { note('지키는 폴더를 새 추천 목록으로 바꿨습니다. 다음 백업부터 반영됩니다.', 9000); return go('home'); }
+      paint();
+      if (r.value?.unchanged === true) return note('지키는 폴더는 그대로입니다.');
+      return undefined;
+    }
+  }
+  // 「다시 찾기」 — 거절되면(복구 전용 · 이미 보호 중) 폴더 자동 추천 화면이 실패 상자를 보이게 적는다
+  else if (a.call === 'rangeFind') {
+    r = await store.call('rangeFind');
+    acct = { ...acct, rangeError: r.ok ? null : r.code || 'FAILED' };
+    if (!r.ok) paint();
+  }
   // 분실 신고 뒤에는 Google 걸음을 확인받아야 봉투를 올린다(설계 2.4 (5)(나)) — 확인했을 때만 googleStepDone
   else if (a.account) {
     if (state()?.account?.googleStepRequired && !acct.googleAck) return note(failureText('GOOGLE_STEP'));
@@ -1401,7 +1441,7 @@ const GLOBAL = {
   add: { call: 'addSources' }, drop: { call: 'removeSource' }, 'auto-on': { call: 'setAutomatic', arg: true }, 'auto-off': { call: 'setAutomatic', arg: false },
   code: { to: 'code' }, 'code-open': { to: 'code-open' }, vault: { to: 'vault' }, 'vault-restore-open': { to: 'vault' }, continuity: { to: 'continuity' }, lost: { to: 'lost' }, 'undo-1': { to: 'undo-1' }, 'move-apps': { to: 'move-apps' }, partial: { to: 'partial' }, 'partial-std': { to: 'partial-std' }, 'move-0': { to: 'move-0' }, 'mass-list': { to: 'mass-list' }, 'left-out': { to: 'left-out' },
   'move-count': { flow: 'moveCount' }, 'move-add': { flow: 'moveAdd' },
-  'rest-net': { to: 'rest-net' }, 'ai-tools': { to: 'ai-tools' }, 'space-free': { to: 'space-free' },
+  'rest-net': { to: 'rest-net' }, 'ai-tools': { to: 'ai-tools' }, 'space-free': { to: 'space-free' }, 'range-edit': { to: 'range-edit' },
   external: { pending: '외장 드라이브 사본' }, tray: { pending: '트레이 아이콘' }, telemetry: { pending: '시범 측정 내용 보기' }, help: { pending: '도움 요청' },
 };
 

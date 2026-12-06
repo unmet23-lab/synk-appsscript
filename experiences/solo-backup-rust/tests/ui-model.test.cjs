@@ -610,7 +610,9 @@ test('개통: 첫 시작 · 보호 범위 · 다른 PC가 쓰는 계정 · 되�
   // Fable F2 — 다른 PC가 쓰는 계정 화면에서 못 읽은 기기 목록은 다시 읽을 수 있다
   assert.match(failed, /data-act="devices-reload"/);
   // Fable F3 — 실제 상태의 첫 화면은 폴더를 고르는 흐름대로 말한다(예시 화면은 시안 글 그대로)
-  assert.match(draw('start-1', STATES['start-signin']).html, /지킬 폴더를 고르면/);
+  // 「Google로 시작」만으로 올리기가 시작되는 것이 아니다 — 다음 화면에서 확인하고 「보호 시작」을 눌러야 올린다(GPT GB2)
+  assert.match(draw('start-1', STATES['start-signin']).html, /이 PC의 문서, 바탕화면, 작업 폴더를 저절로 찾아 보여 줍니다\. 다음 화면에서 확인하고 「보호 시작」을 누르면 암호화해 올리고, 그다음부터 매시간 바뀐 것만 올립니다/);
+  assert.doesNotMatch(draw('start-1', STATES['start-signin']).html, /지킬 폴더를 고르면/);
   assert.match(draw('start-1', STATES.start).html, /찾아낸 작업 폴더를 암호화해/);
   // Fable F1 — 계정 PC의 보호 시작이 복구 정보 걸음에서 멈추면 옛 연결이 아니라 startProtection으로 잇는다
   const stuck = { ...STATES['start-write-picked'], configured: true, lastBackup: null, recoverySaved: false, protection: { level: 'attention', reason: 'recovery', nextAction: 'recovery' } };
@@ -2325,6 +2327,95 @@ test('첫 보호 범위(설계 4.17): 찾는 중 · 다 찾음 · 세는 중 · 
   assert.match(rangeSkipText([{ path: 'D:\\', why: 'drive' }]), /D: 드라이브 전체는 고를 수 없습니다/);
 });
 
+test('자동 탐색 주의 글 · 큰 문서의 안쪽 업무 폴더 · 설정 서랍의 「자동 찾기」 · 폴더 자동 추천(range-edit) 화면(12-07)', async () => {
+  const { renderScreen, drawer, SCREENS, AUTO_RANGE_CAUTION } = await load('screen-view.js');
+  const { homeModel } = await load('screen-model.js');
+  const { STATES, NOW } = await load('engine-fixtures.js');
+  const { findBanned, visibleText } = await load('banned-words.js');
+  const draw = (id, state, extra = {}) => renderScreen(id, { state, model: homeModel(state, { now: NOW }), now: NOW, fake: true, ...extra });
+  // 별표 · 과장 없이 앱 문체로(Fable 설계 검토)
+  const caution = '대부분의 업무 폴더를 저절로 찾아 채우지만, 빠지거나 다르게 잡히는 폴더가 있을 수 있으니 지키는 폴더 목록을 한 번 직접 확인해 주세요.';
+  assert.equal(AUTO_RANGE_CAUTION, caution);
+  assert.doesNotMatch(caution, /\*|원클릭|아주 드물게/);
+  const once = (html) => html.split(caution).length - 1;
+  // 첫 보호 범위 · 예시 화면 · 폴더 자동 추천은 모두 오른쪽 판의 목록 위(판 제목 바로 다음)에 한 번씩
+  const panelTop = (html) => new RegExp(`</div><p class="foot caution">${caution.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</p>(?:<div class="rows">|<p class="empty">)`).test(html);
+  for (const html of [draw('start-2', STATES['start-range']).html, draw('start-2', STATES['start-range-scan']).html, draw('start-2', STATES.start).html, draw('range-edit', STATES['home-range-edit']).html]) {
+    assert.equal(once(html), 1);
+    assert.ok(panelTop(html), '주의 글이 오른쪽 판의 목록 위에 있다');
+  }
+  // 설정 서랍은 「자동 찾기」 줄이 보이는 클라우드 백업 쓰는 PC에만, 그 줄 바로 아래
+  assert.equal(once(drawer(STATES.home, { now: NOW })), 1);
+  assert.match(drawer(STATES.home, { now: NOW }), /data-act="range-edit"[^>]*>자동 찾기<\/button><\/div><p class="foot caution">/);
+  assert.equal(once(drawer(STATES['home-restore-read'], { now: NOW })), 0, '복구 전용 연결에는 없다');
+  assert.equal(once(drawer(STATES['start-write'], { now: NOW })), 0, '보호 전에는 없다');
+  assert.equal(once(drawer({ ...STATES.home, profile: 'local' }, { now: NOW })), 0, '이 PC 안의 백업에는 없다');
+  // 큰 문서: 문서는 「80GB가 넘어 …」로 빼 두고, 안의 업무 폴더는 「문서 안의 업무 폴더」로 넣는다. 40GB 넘는 안쪽 폴더는 20GB 까닭으로 빠진다
+  const core = draw('start-2', STATES['start-range-core']).html;
+  // 낱개 파일이 담기지 않는다는 것을 정직하게 알린다(Fable 설계 검토 P0 #1). 471GB 문서는 넣어도 150GB 상한에 막히므로 넣으라고 하지 않는다(GPT GB1)
+  assert.match(core, /80GB가 넘어 전체 대신 안의 하위 폴더를 골랐습니다\. 바로 아래에 둔 낱개 파일은 담기지 않으니, 지킬 파일은 하위 폴더로 옮겨 두세요\./);
+  // 임시 · 정리 폴더는 빼 둔 줄로 까닭과 함께 보이고 「넣기」로 넣을 수 있다(P1 #7)
+  assert.match(core, /tmp-내보내기[\s\S]*?넣으면 크기를 셉니다[\s\S]*?data-act="range-set" data-path="C:\\Users\\studio\\Documents\\tmp-내보내기" data-on="1"/);
+  assert.match(core, /임시·정리 폴더로 보여 빼 두었습니다\. 필요하면 「넣기」를 누르세요\./);
+  assert.match(core, /문서 안의 업무 폴더 · C:\\Users\\studio\\Documents\\고객사 계약/);
+  assert.match(core, /data-path="C:\\Users\\studio\\Documents" data-on="1"/);
+  assert.doesNotMatch(core, /data-act="protect" aria-disabled/);
+  // 설정 서랍: 클라우드에 백업하는 쓰는 PC에만 「폴더 자동 추천」 줄과 「자동 찾기」 단추가 있다
+  const dr = drawer(STATES.home, { now: NOW });
+  assert.match(dr, /<span class="nm">폴더 자동 추천<\/span><span class="vl">이 PC를 훑어 업무 폴더를 저절로 찾아 채웁니다<\/span><button class="lnk sm" type="button" data-act="range-edit" aria-label="폴더 자동 찾기">자동 찾기<\/button>/);
+  // 화면 읽기 이름표가 줄 이름을 겹쳐 읽지 않는다
+  assert.doesNotMatch(dr, /aria-label="폴더 자동 추천 자동 찾기"/);
+  assert.doesNotMatch(drawer(STATES['home-restore-read'], { now: NOW }), /data-act="range-edit"/);
+  assert.doesNotMatch(drawer(STATES['start-write'], { now: NOW }), /data-act="range-edit"/, '보호 전에는 첫 보호 범위에서 고른다');
+  assert.doesNotMatch(drawer({ ...STATES.home, profile: 'local' }, { now: NOW }), /data-act="range-edit"/);
+  // 폴더 자동 추천 화면: 제목 · 주의 글 · 넣은 폴더 · 빼 둔 폴더 · 빠지는 지금 폴더 · 「이 목록으로 바꾸기」
+  assert.ok(SCREENS.includes('range-edit'));
+  const ed = draw('range-edit', STATES['home-range-edit']);
+  assert.match(ed.html, /이 폴더로[\s\S]*지킬까요\?/);
+  assert.equal(once(ed.html), 1);
+  assert.match(ed.html, /data-act="range-apply">이 목록으로 바꾸기/);
+  assert.doesNotMatch(ed.html, /data-act="range-apply" aria-disabled/);
+  assert.equal(ed.acts['range-apply'].call, 'rangeApply');
+  assert.deepEqual([ed.acts['range-set'].call, ed.acts['range-add'].call, ed.acts['range-find'].call, ed.acts.home.to, ed.back], ['rangeSet', 'rangeAdd', 'rangeFind', 'home', 'home']);
+  assert.match(ed.html, /data-act="range-find"/);
+  assert.match(ed.html, /data-act="range-add">추가 보호/);
+  assert.match(ed.html, /<h3>빼 둔 폴더<\/h3>/);
+  assert.match(ed.html, /<b>지금 지키는 폴더 2곳이 빠집니다<\/b>문서, Projects\. 빠지는 폴더의 백업은 30일 뒤 지워지고/);
+  assert.deepEqual(ed.top, [{ id: 'home', label: '닫기' }]);
+  // 찾는 중(아직 범위가 없는 PC 포함): 제목이 바뀌고 단추를 막는다
+  const scan = draw('range-edit', STATES['home-range-scan']);
+  assert.match(scan.html, /지킬 자료를[\s\S]*찾고 있습니다\./);
+  assert.match(scan.html, /data-act="range-apply" aria-disabled="true"/);
+  assert.match(scan.html, /이 PC를 읽는 중입니다/);
+  assert.doesNotMatch(scan.html, /빠집니다/);
+  // 지금 지키는 폴더와 같은 목록이면(엔진이 센 same) 바꿀 것이 없다 — 막힌 단추 옆에 까닭을 쓴다
+  const edit = STATES['home-range-edit'];
+  const same = draw('range-edit', { ...edit, range: { ...edit.range, removing: [], adding: [], same: true } });
+  assert.match(same.html, /지금 지키는 폴더와 같은 목록입니다/);
+  assert.match(same.html, /data-act="range-apply" aria-disabled="true"/);
+  assert.match(same.html, /<span class="hint">지금 지키는 폴더와 같습니다\.<\/span>/);
+  // 빠질 폴더는 화면이 따로 견주지 않고 엔진이 센 목록을 쓴다 — 이름이 같은 폴더는 경로를 함께 쓴다
+  const twins = draw('range-edit', { ...edit, range: { ...edit.range, removing: ['D:\\A\\보고서', 'E:\\B\\보고서'] } });
+  assert.match(twins.html, /<b>지금 지키는 폴더 2곳이 빠집니다<\/b>보고서\(D:\\A\\보고서\), 보고서\(E:\\B\\보고서\)\./);
+  // 시범 용량의 1.5배를 넘으면 막는다
+  const big = draw('range-edit', { ...edit, range: { ...edit.range, total: { bytes: 160 * 1024 ** 3, files: 1, partial: false, count: 6 } } });
+  assert.match(big.html, /시범 용량을 크게 넘습니다/);
+  assert.match(big.html, /data-act="range-apply" aria-disabled="true"/);
+  // 그사이 이 PC가 되살리기만 하는 PC가 됐으면 알리고 단추를 막는다
+  const ro = draw('range-edit', { ...edit, readOnly: true });
+  assert.match(ro.html, /<b>이 PC는 지금 되살리기만 합니다<\/b>/);
+  assert.match(ro.html, /data-act="range-apply" aria-disabled="true"/);
+  // 찾기를 부르지 못했으면(거절 · 실패) 「찾고 있습니다」에 갇히지 않고 실패 상자와 「다시 찾기」를 보인다(P1 #9)
+  const refused = draw('range-edit', STATES['home-range-scan'], { acct: { rangeError: 'READ_ONLY' } });
+  assert.doesNotMatch(refused.html, /찾고 있습니다/);
+  assert.match(refused.html, /<b>이 PC의 폴더를 찾지 못했습니다<\/b>이 PC는 파일을 되살리기만 하는 연결이라 이 일은 할 수 없습니다\. 「다시 찾기」를 눌러 주세요\.<div class="act"><button class="lnk sm" type="button" data-act="range-find">다시 찾기/);
+  assert.match(refused.html, /data-act="range-apply" aria-disabled="true"/);
+  // 다시 찾기 시작했으면(scanning) 실패 상자는 걷힌다
+  const rescanning = draw('range-edit', { ...STATES['home-range-scan'], range: { ...STATES['home-range-scan'].range, status: 'scanning' } }, { acct: { rangeError: 'READ_ONLY' } });
+  assert.doesNotMatch(rescanning.html, /찾지 못했습니다/);
+  for (const html of [ed.html, scan.html, same.html, twins.html, big.html, ro.html, refused.html, core, dr]) assert.deepEqual(findBanned(visibleText(html)), []);
+});
+
 test('복구 코드 · 비밀 열쇠 금고 · 이어 하기(Wave 3B): 화면 목록, 첫 화면 단추, 서랍 줄', async () => {
   const { renderScreen, drawer, SCREENS } = await load('screen-view.js');
   const { homeModel } = await load('screen-model.js');
@@ -2763,4 +2854,108 @@ test('Wave 3E 최종 검수: 금고와 비상 복구 파일 코드 불일치 안
   assert.match(code({ real: true, codeError: 'INVALID' }), /파일이나 금고 내용을 확인하지 못했습니다/);
   const generic = failureText('NOPE_NOT_A_CODE');
   for (const c of ['ALREADY_CONFIGURED', 'VAULT_NOT_STORED', 'ACL_FAILED', 'UNSAFE_TARGET', 'SNAPSHOT_LIST_TOO_LARGE', 'VAULT_INVALID']) assert.notEqual(failureText(c), generic, c);
+});
+
+// GPT 6.2 검수(12-07 자동 범위)의 화면 지적
+test('GPT GB1 ~ GB5 · GA9 · GA10: 큰 문서 안내, 첫 화면 글, 되살리기만 하는 PC, 「다시 찾기」 하나, 이름표, 들어올 때 다시 찾기, 예시 합', async () => {
+  const { renderScreen, drawer } = await load('screen-view.js');
+  const { homeModel } = await load('screen-model.js');
+  const { STATES, NOW } = await load('engine-fixtures.js');
+  const { findBanned, visibleText } = await load('banned-words.js');
+  const draw = (id, state, extra = {}) => renderScreen(id, { state, model: homeModel(state, { now: NOW }), now: NOW, fake: true, ...extra });
+  const GIB = 1024 ** 3;
+  const htmls = [];
+  // GB1 — 1.5배 상한(150GB)을 넘는 문서는 「넣기」를 권하지 않는다. 그 아래면 지금처럼 권한다
+  const coreState = STATES['start-range-core'];
+  const withDocs = (gb) => ({ ...coreState, range: { ...coreState.range, folders: coreState.range.folders.map((f) => (f.kind === 'documents' ? { ...f, bytes: gb * GIB } : f)) } });
+  const over = draw('start-2', withDocs(471)).html, under = draw('start-2', withDocs(95)).html;
+  assert.match(over, /80GB가 넘어 전체 대신 안의 하위 폴더를 골랐습니다\. 바로 아래에 둔 낱개 파일은 담기지 않으니, 지킬 파일은 하위 폴더로 옮겨 두세요\./);
+  assert.doesNotMatch(over, /전체를 지키려면 「넣기」를 누르세요/);
+  assert.match(under, /80GB가 넘어 전체 대신 안의 하위 폴더를 골랐습니다\. 바로 아래에 둔 낱개 파일은 담기지 않으니, 전체를 지키려면 「넣기」를 누르세요\./);
+  htmls.push(over, under);
+  // Fable F1 — 상한 밖이라 줄로 세우지 않은 안쪽 폴더 수를 문서 줄에 알린다. 문서를 통째로 넣으면 함께 들어가므로 알리지 않는다
+  const withMore = (on) => ({ ...coreState, range: { ...coreState.range, folders: coreState.range.folders.map((f) => (f.kind === 'documents' ? { ...f, bytes: 95 * GIB, more: 4, on, why: on ? null : 'big_core' } : f)) } });
+  const moreOff = draw('start-2', withMore(false)).html, moreOn = draw('start-2', withMore(true)).html;
+  assert.match(moreOff, /문서 안의 폴더 4곳은 목록에 넣지 않았습니다\. 필요하면 「추가 보호」로 고르세요\./);
+  assert.doesNotMatch(moreOn, /안의 폴더 4곳은 목록에 넣지 않았습니다/);
+  assert.doesNotMatch(draw('start-2', coreState).html, /안의 폴더 \d+곳은 목록에 넣지 않았습니다/);
+  htmls.push(moreOff, moreOn);
+  // Fable F2 — 큰 문서 안의 줄은 40GB까지 넣으므로 40GB 기준으로, 다른 큰 줄은 20GB 기준으로 쓴다
+  const bigRows = { ...coreState, range: { ...coreState.range, folders: [...coreState.range.folders, { path: 'D:\\Footage', kind: 'work', bytes: 30 * GIB, files: 10, partial: false, measured: true, on: false, why: 'big', inner: null, grouped: 0 }] } };
+  const bigHtml = draw('start-2', bigRows).html;
+  const rowOf = (html, name) => (html.match(/<div class="row rg[^"]*">[\s\S]*?<\/div>/g) || []).find((x) => x.includes(`>${name}<`)) || '';
+  assert.match(rowOf(bigHtml, '영상 원본'), /40GB가 넘어 빼 두었습니다\./);
+  assert.doesNotMatch(rowOf(bigHtml, '영상 원본'), /20GB가 넘어/);
+  assert.match(rowOf(bigHtml, 'Footage'), /20GB가 넘어 빼 두었습니다\./);
+  htmls.push(bigHtml);
+  // GB2 — 「Google로 시작」만으로 올리기가 시작되는 것처럼 쓰지 않는다
+  const s1 = renderScreen('start-1', { state: STATES['start-signin'], model: homeModel(STATES['start-signin'], { now: NOW }), now: NOW, acct: {} }).html;
+  assert.match(s1, /Google 계정으로 시작하면 이 PC의 문서, 바탕화면, 작업 폴더를 저절로 찾아 보여 줍니다\. 다음 화면에서 확인하고 「보호 시작」을 누르면 암호화해 올리고, 그다음부터 매시간 바뀐 것만 올립니다\./);
+  htmls.push(s1);
+  // GB3 — 되살리기만 하는 PC가 되면 넣기 · 빼기 · 다시 찾기도 막는다
+  const edit = STATES['home-range-edit'];
+  const ro = draw('range-edit', { ...edit, readOnly: true }).html;
+  const sets = ro.match(/<button[^>]*data-act="range-set"[^>]*>/g) || [], finds = ro.match(/<button[^>]*data-act="range-find"[^>]*>/g) || [];
+  assert.ok(sets.length > 0 && finds.length > 0);
+  for (const b of [...sets, ...finds]) assert.match(b, /aria-disabled="true"/, b);
+  const roIdle = draw('range-edit', { ...STATES['home-range-scan'], readOnly: true, range: { status: 'idle', folders: [] } }).html;
+  assert.match(roIdle, /이 PC는 지금 되살리기만 합니다/);
+  assert.doesNotMatch(roIdle, /이 PC를 읽는 중입니다/);
+  assert.doesNotMatch(roIdle, /이 PC의 폴더를 찾지 못했습니다/);
+  assert.match(roIdle, /data-act="range-find" aria-disabled="true"/);
+  // 쓰는 PC에서는 그대로 누를 수 있다
+  assert.doesNotMatch(draw('range-edit', edit).html, /data-act="range-(?:set|find)"[^>]*aria-disabled/);
+  htmls.push(ro, roIdle);
+  // GB4 — 찾기를 부르지 못했을 때 「다시 찾기」는 실패 상자에 하나만
+  const busy = draw('range-edit', { ...STATES['home-range-scan'], range: { ...STATES['home-range-scan'].range, status: 'idle' } }, { acct: { rangeError: 'JOB_BUSY' } }).html;
+  assert.equal((busy.match(/data-act="range-find"/g) || []).length, 1);
+  // Fable F4 — 작업 잠금으로 거절됐으면 찾아 보지도 않았으므로 「찾지 못했습니다」라고 하지 않는다
+  assert.match(busy, /<b>진행 중인 작업이 끝난 뒤 찾을 수 있습니다<\/b>[\s\S]*data-act="range-find"/);
+  assert.doesNotMatch(busy, /이 PC의 폴더를 찾지 못했습니다/);
+  const busyList = draw('range-edit', edit, { acct: { rangeError: 'JOB_BUSY' } }).html;
+  assert.equal((busyList.match(/data-act="range-find"/g) || []).length, 1);
+  assert.match(busyList, /<b>진행 중인 작업이 끝난 뒤 찾을 수 있습니다<\/b>/);
+  const failedFind = draw('range-edit', edit, { acct: { rangeError: 'FAILED' } }).html;
+  assert.match(failedFind, /<b>이 PC의 폴더를 찾지 못했습니다<\/b>/);
+  htmls.push(failedFind);
+  htmls.push(busy, busyList);
+  // GB5 — 화면 읽기 이름표가 보이는 이름 「자동 찾기」를 그대로 품는다
+  const dr = drawer(STATES.home, { now: NOW });
+  const label = dr.match(/data-act="range-edit" aria-label="([^"]*)"/)[1];
+  assert.ok(label.includes('자동 찾기'), label);
+  // Fable F4 — 지금 지키던 폴더(current)는 「지금 지키는 폴더」로, 수동 추가 폴더는 「더한 폴더」로 구분한다
+  const withCur = { ...edit, range: { ...edit.range, folders: [...edit.range.folders, { path: 'D:\\old-keep', kind: 'added', current: true, bytes: 1 * GIB, files: 10, partial: false, measured: true, on: true, why: null }, { path: 'D:\\manual-add', kind: 'added', bytes: 1 * GIB, files: 5, partial: false, measured: true, on: true, why: null }] } };
+  const curHtml = draw('range-edit', withCur).html;
+  assert.match(curHtml, /지금 지키는 폴더 · D:\\old-keep/);
+  assert.match(curHtml, /더한 폴더 · D:\\manual-add/);
+  htmls.push(dr, curHtml);
+  for (const html of htmls) assert.deepEqual(findBanned(visibleText(html)), []);
+  // GA10 — 큰 문서 예시의 합은 넣은 폴더의 합과 같다
+  const on = coreState.range.folders.filter((f) => f.on);
+  assert.deepEqual([coreState.range.total.files, coreState.range.total.count], [on.reduce((n, f) => n + f.files, 0), on.length]);
+  assert.equal(coreState.range.total.files, 9540);
+  assert.equal(coreState.range.total.bytes, on.reduce((n, f) => n + f.bytes, 0));
+});
+
+test('GPT GA9: 폴더 자동 추천에 들어오면 마지막으로 찾은 지 하루가 안 됐어도 다시 찾는다', async () => {
+  const src = require('node:fs').readFileSync(path.join(__dirname, '..', 'ui', 'app.js'), 'utf8');
+  assert.match(src, /if \(!fixture && screen === 'range-edit'\) rangeFindOnEnter\(\);/);
+  assert.doesNotMatch(src, /rangeFindIfOld/);
+  const body = src.match(/\nfunction rangeFindOnEnter\(\) \{[\s\S]*?\r?\n\}\r?\n/)[0];
+  // 창의 다른 것은 갈아 끼우고 이 함수만 돌린다
+  const enter = async (st) => {
+    const calls = [];
+    const env = { acct: {}, screen: 'range-edit' };
+    const run = new Function('env', 'state', 'store', 'untilFree', 'paint', `let acct = env.acct, screen = env.screen;\n${body}\nrangeFindOnEnter(); env.read = () => acct;`);
+    run(env, () => st, { busy: false, call: async (name) => { calls.push(name); return { ok: true }; } }, async () => true, () => {});
+    await new Promise((y) => setTimeout(y, 0));
+    return { calls, acct: env.read() };
+  };
+  const hourAgo = new Date(Date.now() - 3600000).toISOString();
+  const ready = { configured: true, mode: 'backup', range: { status: 'ready', at: hourAgo, folders: [{ path: 'C:\\Users\\kim\\Documents', on: true }] } };
+  assert.deepEqual((await enter(ready)).calls, ['rangeFind'], '한 시간 전에 찾았어도 다시 찾는다');
+  assert.deepEqual((await enter({ ...ready, range: { ...ready.range, status: 'scanning' } })).calls, [], '찾는 중이면 겹쳐 부르지 않는다');
+  const ro = await enter({ ...ready, readOnly: true, range: { status: 'idle', folders: [] } });
+  assert.deepEqual([ro.calls, ro.acct.rangeError], [[], null], '되살리기만 하는 PC는 찾지 않는다');
+  assert.deepEqual((await enter({ ...ready, mode: 'restore' })).calls, []);
 });

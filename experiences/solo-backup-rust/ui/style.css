@@ -121,6 +121,8 @@ a { color: inherit; }
 .hint { flex-basis: 100%; font: 400 13px/1.55 var(--sans); color: var(--dim); max-width: 46em; }
 .alt { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; font: 400 14px/1.5 var(--sans); color: var(--dim); }
 .foot { margin-top: clamp(18px, 3vh, 30px); font: 400 13px/1.55 var(--sans); color: var(--dim); max-width: 46em; }
+/* 자동으로 찾은 목록을 한 번 보게 하는 말 — 판 맨 위와 설정 서랍에서는 위 여백을 줄인다 */
+.panel-h + .foot.caution, .dg .foot.caution { margin-top: 12px; margin-bottom: 12px; }
 .pill:focus-visible, .lnk:focus-visible, .tbtn:focus-visible, #orb-btn:focus-visible, .pick:focus-visible, .fl:focus-visible, .find input:focus-visible { outline: 1px solid var(--ring); outline-offset: 5px; }
 
 /* ── 흐름 화면: 넓은 창에서는 왼쪽에 글 · 할 일, 오른쪽에 고를 것 · 대조할 것 ── */
