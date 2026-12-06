@@ -94,11 +94,12 @@ AllowSkipFiles off
   Pop $R3
   !insertmacro SWB_CLOSE_PASS 1
   !insertmacro SWB_CLOSE_PASS 0
-  !insertmacro SWB_CLOSE_HELPERS
 !macroend
 
 ; The read-only inventory and planner the worker starts (resources\WorkBackupInventory.exe, WorkBackupPlanner.exe), in a
-; Restart Manager session of their own, best effort: one left running after its worker ended once held its file through a
+; Restart Manager session of their own on uninstall only. An update can rename the mapped images and let both
+; scans finish. Registering their paths on update would close unrelated processes holding a file handle too.
+; One left running after its worker ended once held its file through a
 ; 0.8.0 → 0.9.0 update (silent install exit 2, 현장노트 백업_업로드 2026-12-07). Not in the passes above, where another
 ; user's session would stop the install over a helper that only reads (GPT GA2); one left there is moved aside instead
 ; (SWB_SET_ASIDE_HELPER). Registered only where they are: versions before them have none. Never asks, never stops.
@@ -195,7 +196,15 @@ AllowSkipFiles off
       !insertmacro SWB_UNDO_ASIDE "${MAINBINARYNAME}.exe"
       !insertmacro SWB_UNDO_ASIDE "WorkBackupRun.exe"
       Delete "$INSTDIR\.installing"
-      Abort "$R3"
+      ; /P shows progress but is unattended. Abort would leave NSIS waiting on its failure page.
+      ClearErrors
+      ${GetOptions} $CMDLINE "/P" $0
+      ${IfNot} ${Errors}
+      ${OrIf} ${Silent}
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+      Abort "백업 도우미 파일을 교체할 수 없습니다. 사용 중인 작업이 끝나면 설치를 다시 실행해 주세요. ${name}"
     ${EndIf}
   ${EndIf}
 !macroend
@@ -303,6 +312,7 @@ FunctionEnd
 Var SwbPassiveMode
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro SWB_CLOSE
+  !insertmacro SWB_CLOSE_HELPERS
   !insertmacro SWB_MARK_INSTALLING
   StrCpy $SwbPassiveMode $PassiveMode
   StrCpy $PassiveMode 1

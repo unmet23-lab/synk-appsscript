@@ -240,6 +240,57 @@ if ($closesSystem) {
   Unchanged 'after the install stopped by the SYSTEM process'
 }
 EndSystemHold $systemHeld
+# Exercise a previous helper generation, including rollback of the first helper when the second
+# denies renaming. The extra byte keeps each PE loadable and distinguishes the two generations.
+$toolPaths = @('WorkBackupInventory.exe', 'WorkBackupPlanner.exe') | ForEach-Object { Join-Path "$dir\resources" $_ }
+$originalHashes = @($toolPaths | Get-FileHash | ForEach-Object Hash)
+foreach ($path in $toolPaths) {
+  $stream = [IO.File]::Open($path, 'Append', 'Write', 'None')
+  try { $stream.WriteByte(0x5a) } finally { $stream.Dispose() }
+}
+$previousHashes = @($toolPaths | Get-FileHash | ForEach-Object Hash)
+$canRename = [IO.FileShare]::Read -bor [IO.FileShare]::Delete
+$inventory = [IO.File]::Open($toolPaths[0], 'Open', 'Read', $canRename)
+try {
+  $planner = [IO.File]::Open($toolPaths[1], 'Open', 'Read', 'Read')
+  try {
+    $code = Run $Setup @('/S')
+    $passive = Start-Process -FilePath $Setup -ArgumentList '/P','/UPDATE' -PassThru
+    try {
+      $finished = $passive.WaitForExit(60000)
+      Expect ($finished -and $passive.ExitCode -eq 2) 'explicit passive update returns the lock error without a dialog'
+      if (-not $finished) { throw 'passive update did not exit unattended' }
+    } finally {
+      if (-not $passive.HasExited) { $passive.Kill(); $passive.WaitForExit() }
+      $passive.Dispose()
+    }
+  } finally { $planner.Dispose() }
+  Expect ($code -ne 0) 'a helper that denies a rename stops the install before extraction'
+  Expect (-not (Compare-Object $previousHashes @($toolPaths | Get-FileHash | ForEach-Object Hash))) 'both previous helper images survived the stopped install'
+  Unchanged 'after the second helper denied a rename'
+  $planner = [IO.File]::Open($toolPaths[1], 'Open', 'ReadWrite', ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+  try {
+    Expect ((Run $Setup @('/S')) -eq 0) 'reinstall completed with both previous helpers still open'
+    Expect ((Run $Setup @('/S')) -eq 0) 'another repair completed before the old handles closed'
+    Expect (-not (Compare-Object $originalHashes @($toolPaths | Get-FileHash | ForEach-Object Hash))) 'both active paths contain the shipped images'
+    foreach ($stream in @($inventory, $planner)) {
+      $null = $stream.Seek(-1, 'End')
+      Expect ($stream.ReadByte() -eq 0x5a) 'the previous scan can still read its original image'
+    }
+  } finally { $planner.Dispose() }
+} finally { $inventory.Dispose() }
+Unchanged 'after replacing two open helpers'
+# A native PE mapping also prevents deletion of the old image until exit. This disposable
+# Windows executable keeps running from the previous image while the installer replaces its path.
+Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\ping.exe') -Destination $toolPaths[0] -Force
+$image = Start-Process -FilePath $toolPaths[0] -ArgumentList '-t','127.0.0.1' -WindowStyle Hidden -PassThru
+try {
+  Expect ((Run $Setup @('/S')) -eq 0) 'a running inventory image can be replaced'
+  Expect (-not $image.HasExited -and (Get-FileHash -LiteralPath $toolPaths[0]).Hash -eq $originalHashes[0]) 'the old process stays alive and the new path matches the receipt'
+} finally {
+  if (-not $image.HasExited) { $image.Kill(); $image.WaitForExit() }
+  $image.Dispose()
+}
 # A file something outside SYNK holds while the template writes it: the silent install stops instead of skipping it
 # (AllowSkipFiles off), and the failure callback puts the moved executables back, drops a moved copy whose new file was
 # written and takes the marker away at once (Fable 5.2 design review 1 · 3 — the only failure after the executables move).
@@ -251,6 +302,8 @@ Unchanged 'after the install stopped at a file it could not write'
 $ownHeld = Hold
 Expect ((Run $Setup @('/S')) -eq 0) 'second silent install exits 0'
 Expect (Gone $ownHeld) 'the installer closed the running process from its files'
+$releasedCopies = @(Get-ChildItem -LiteralPath (Join-Path $dir 'resources') -Filter 'WorkBackupInventory.exe.old*')
+Expect ($releasedCopies.Count -eq 0) 'a later repair collected the released image'
 # The executables were moved aside and replaced, not overwritten; nothing of that or of the marker is left.
 $aside = @(Get-ChildItem -LiteralPath $dir -Force -Filter '*.old') + @(Get-ChildItem -LiteralPath $dir -Force -Filter '.installing')
 Expect ($aside.Count -eq 0) "nothing moved aside or marked is left ($(@($aside | ForEach-Object Name) -join ', '))"

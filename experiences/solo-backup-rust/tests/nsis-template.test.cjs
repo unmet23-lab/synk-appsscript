@@ -189,8 +189,10 @@ test('the inventory and the planner are closed apart, moved aside with a check, 
   assert.equal(pass.split('IntOp $R4 $R4 | $0').length - 1, 4);
   for (const exe of CORE) assert.ok(pass.includes(`RestartManager_RegisterFile $R0 "$INSTDIR\\${exe}"`), exe);
   assert.doesNotMatch(pass, /WorkBackupInventory|WorkBackupPlanner/);
-  // Their own session right after the second pass, in an install and an uninstall alike.
-  assert.ok(inOrder(macro('SWB_CLOSE'), ['SWB_CLOSE_PASS 1', 'SWB_CLOSE_PASS 0\n', 'SWB_CLOSE_HELPERS\n']));
+  // Updates rename the helpers without stopping the scan or any unrelated process with a file
+  // handle. Uninstall still closes the helpers before removing their images.
+  assert.doesNotMatch(macro('SWB_CLOSE') + macro('NSIS_HOOK_PREINSTALL'), /SWB_CLOSE_HELPERS/);
+  assert.ok(inOrder(macro('NSIS_HOOK_PREUNINSTALL'), ['SWB_CLOSE\n', 'SWB_CLOSE_HELPERS\n', 'SWB_MARK_INSTALLING']));
   const helpers = macro('SWB_CLOSE_HELPERS');
   // Registered only where the file is (versions before them have none), and the list is read only if one was registered.
   for (const exe of HELPERS) {
@@ -218,15 +220,16 @@ test('the inventory and the planner are closed apart, moved aside with a check, 
     '${If} ${FileExists} "$R5"\n', '${For} $R6 1 99\n', 'StrCpy $R5 "$INSTDIR\\${name}.old.$R6"\n', '${ExitFor}', '${Next}',
     'Rename "$INSTDIR\\${name}" "$R5"', '${IfNot} ${FileExists} "$INSTDIR\\${name}"\n', 'StrCpy ${dest} "$R5"\n', '${Else}',
     '!if "${earlier}" != ""', '${If} ${earlierDest} != ""\n', 'Rename "${earlierDest}" "$INSTDIR\\${earlier}"', '!endif',
-    'SWB_UNDO_ASIDE "${MAINBINARYNAME}.exe"', 'SWB_UNDO_ASIDE "WorkBackupRun.exe"', 'Delete "$INSTDIR\\.installing"', 'Abort "$R3"']));
+    'SWB_UNDO_ASIDE "${MAINBINARYNAME}.exe"', 'SWB_UNDO_ASIDE "WorkBackupRun.exe"', 'Delete "$INSTDIR\\.installing"',
+    '${GetOptions} $CMDLINE "/P" $0', '${OrIf} ${Silent}', 'SetErrorLevel 2', 'Quit', 'Abort "백업 도우미']));
   // The numbered name is the first one free, and the rename is tried only into a name that is free, so a stale copy is never
   // overwritten or taken.
   assert.match(aside, /StrCpy \$R5 "\$INSTDIR\\\$\{name\}\.old\.\$R6"\n\s*\$\{IfNot\} \$\{FileExists\} "\$R5"\n\s*\$\{ExitFor\}\n/);
   assert.match(aside, /\$\{IfNot\} \$\{FileExists\} "\$R5"\n\s*Rename "\$INSTDIR\\\$\{name\}" "\$R5"\n/);
   assert.doesNotMatch(aside, /SWB_SET_ASIDE "|SWB_UNDO_ASIDE "\$\{earlier\}"|Delete[^\n]*\.old\./, 'an earlier update\'s numbered copy is never deleted here');
   const asideStops = [...aside.matchAll(STOP)].map((m) => m.index);
-  assert.equal(asideStops.length, 1);
-  for (const at of asideStops) assert.match(aside.slice(0, at), /Delete "\$INSTDIR\\\.installing"\n\s*$/, 'the stop takes the marker away first');
+  assert.equal(asideStops.length, 2);
+  assert.match(aside, /Delete "\$INSTDIR\\\.installing"\n\s+ClearErrors\n\s+\$\{GetOptions\} \$CMDLINE "\/P" \$0\n\s+\$\{IfNot\} \$\{Errors\}\n\s+\$\{OrIf\} \$\{Silent\}\n\s+SetErrorLevel 2\n\s+Quit\n\s+\$\{EndIf\}\n\s+Abort /, 'both exits release the marker, and unattended mode never opens the failure page');
   // Undo puts a moved copy back only where nothing is in its place.
   assert.ok(inOrder(macro('SWB_UNDO_ASIDE name'), ['${IfNot} ${FileExists} "$INSTDIR\\${name}"\n', '${AndIf} ${FileExists} "$INSTDIR\\${name}.old"\n',
     'Rename "$INSTDIR\\${name}.old" "$INSTDIR\\${name}"', '${EndIf}']));
