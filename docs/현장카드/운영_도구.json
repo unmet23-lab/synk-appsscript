@@ -305,6 +305,20 @@
       "수확": { "종류": "반복오류", "지문": "27563f6745d3ec8ff454496663f6457f1f0e6ba8", "횟수": 13, "세션수": 9, "합친후보": ["CAND-27563f67", "CAND-90186ddb"] }
     },
     {
+      "id": "OPS-CLI-10",
+      "단계": ["AI_CLI", "git"],
+      "도구": ["ExitWorktree", "EnterWorktree", "worktree"],
+      "스택": "barooligi+worktree",
+      "상태": "활성",
+      "중요도": "보통",
+      "확인일": "2026-12-07",
+      "유통일": 60,
+      "제목": "경로로 들어간 워크트리나 다른 세션이 만든 워크트리는 ExitWorktree remove가 「not the owner」로 거절한다",
+      "행동": "ExitWorktree는 action keep으로 사본을 두고 나온다. remove를 다시 부르지 말고, 지울 사본이면 보고 첫 줄에 경로를 적어 지울지 여쭌다.",
+      "원문": "docs/현장노트/git_줄끝_잠금.md",
+      "수확": { "종류": "반복오류", "지문": "da57242b265e8e0a081e406bc3ba8547d16c64ce", "횟수": 3, "세션수": 3, "합친후보": ["CAND-da57242b"] }
+    },
+    {
       "id": "OPS-RET-01",
       "단계": ["git", "AI_CLI"],
       "도구": ["master맞추기.js", "fable-5-1", "argon"],
