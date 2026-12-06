@@ -333,9 +333,13 @@ function loadSayBlock() {
   const played = [];
   const plan = new Map();
   plan.calls = [];
+  const removed = [];
+  let loadCount = 0;
   class FakeAudio {
     constructor() { this.src = ''; }
     pause() {}
+    removeAttribute(name) { removed.push(name); if (name === 'src') this.src = ''; }
+    load() { loadCount += 1; }
     play() {
       plan.calls.push(this.src);
       const how = plan.get(this.src) || 'ok';
@@ -344,10 +348,13 @@ function loadSayBlock() {
       return Promise.resolve();
     }
   }
+  const fakeDoc = { activeElement: null };
   class Node {
     constructor(tag, attrs, kids) { this.tag = tag; this.attrs = attrs || {}; this.kids = []; this.isConnected = true; this.replaceChildren(...kids); }
     replaceChildren(...kids) { this.kids = kids.flat().filter((x) => x != null && x !== false); }
     after() {}
+    focus() { fakeDoc.activeElement = this; }
+    contains(el) { if (el === this) return true; for (const n of this.walk()) if (n === el) return true; return false; }
     get classes() { return String(this.attrs.class || '').split(/\s+/); }
     *walk() { for (const k of this.kids) if (k instanceof Node) { yield k; yield* k.walk(); } }
     querySelector(sel) { const want = sel.split('.').filter(Boolean); for (const n of this.walk()) if (want.every((c) => n.classes.includes(c))) return n; return null; }
@@ -363,12 +370,13 @@ function loadSayBlock() {
   }
   const ctx = vm.createContext({
     Audio: FakeAudio, MediaRecorder: FakeRecorder, Blob: class {}, h, en: (text) => h('span', { class: 'en' }, text), icon: () => null,
+    document: fakeDoc,
     window: { MediaRecorder: FakeRecorder },
     navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } },
     URL: { createObjectURL: () => 'blob:mine', revokeObjectURL() {} }, setTimeout, clearTimeout,
   });
-  const api = vm.runInContext(`${appSource.slice(from, to)}\n;({ sayBlock, player })`, ctx);
-  return { ...api, played, plan };
+  const api = vm.runInContext(`${appSource.slice(from, to)}\n;({ sayBlock, resetSay, player })`, ctx);
+  return { ...api, played, plan, fakeDoc, removed, getLoadCount: () => loadCount };
 }
 
 test('막혔던 견주어 듣기에서 내 녹음을 못 불러와도 「다시 녹음」으로 돌아온다(GA1)', async () => {
@@ -424,6 +432,62 @@ test('녹음 시작이 실패하면 멈추기 화면과 6초 타이머 전에 �
   assert.ok(begin < body.indexOf("'멈추기'"), '「멈추기」가 녹음 시작보다 먼저 그려진다');
   assert.ok(begin < body.indexOf('setTimeout(stop, REC_MAX)'), '6초 타이머가 녹음 시작보다 먼저 걸린다');
   assert.ok(!/onpause/.test(appSource), 'onpause를 클립 끝으로 쓰면 안 된다');
+});
+
+test('다음 문제(resetSay)로 넘어가면 내 녹음의 player.src 연결을 끊고 load()로 비운다(UI-GA1)', async () => {
+  const { sayBlock, resetSay, player, removed, getLoadCount } = loadSayBlock();
+  const [, , , slot] = sayBlock({ example: { say: '가', audio: { normal: 'native.mp3' } } });
+  slot.button('내 목소리로 말해 보기').attrs.onclick();
+  await tick();
+  slot.button('멈추기').attrs.onclick();
+  await tick();
+  player.onended();
+  await tick();
+  assert.equal(player.src, 'blob:mine');
+  resetSay();
+  assert.equal(player.src, '');
+  assert.deepEqual(removed, ['src']);
+  assert.ok(getLoadCount() >= 1);
+});
+
+test('키보드로 녹음을 시작하면 「멈추기」 단추로 포커스가 이어지고, 멈춘 뒤에도 결과 단추로 이어진다(UI-GA2)', async () => {
+  const { sayBlock, fakeDoc } = loadSayBlock();
+  const [, , , slot] = sayBlock({ example: { say: '가', audio: { normal: 'native.mp3' } } });
+  const recBtn = slot.button('내 목소리로 말해 보기');
+  recBtn.focus();
+  recBtn.attrs.onclick();
+  await tick();
+  const stopBtn = slot.button('멈추기');
+  assert.equal(fakeDoc.activeElement, stopBtn, '녹음 시작 뒤 멈추기 단추로 포커스가 이어져야 한다');
+  stopBtn.attrs.onclick();
+  await tick();
+  const againBtn = slot.button('둘 다 다시 듣기');
+  assert.equal(fakeDoc.activeElement, againBtn, '멈춘 뒤 둘 다 다시 듣기 단추로 포커스가 이어져야 한다');
+});
+
+test('마이크 허락을 기다리는 동안 다른 단추로 포커스를 옮겼으면 멈추기로 뺏지 않는다(UI2-GA1)', async () => {
+  const { sayBlock, fakeDoc } = loadSayBlock();
+  const [, , , slot] = sayBlock({ example: { say: '가', audio: { normal: 'native.mp3' } } });
+  const recBtn = slot.button('내 목소리로 말해 보기');
+  recBtn.focus();
+  recBtn.attrs.onclick();
+  const outsideBtn = { tag: 'button', focus() { fakeDoc.activeElement = this; } };
+  outsideBtn.focus();
+  await tick();
+  assert.equal(fakeDoc.activeElement, outsideBtn, '기다리는 동안 옮긴 포커스를 뺏으면 안 된다');
+});
+
+test('녹음 중에 「천천히」나 「듣기」를 누르면 녹음을 취소하고 마이크를 닫아 재생이 끊기지 않는다(UI3-GA1)', async () => {
+  const { sayBlock, played } = loadSayBlock();
+  const [, listen, , slot] = sayBlock({ example: { say: '가', audio: { normal: 'native.mp3', slow: 'slow.mp3' } } });
+  slot.button('내 목소리로 말해 보기').attrs.onclick();
+  await tick();
+  assert.ok(slot.button('멈추기'), '녹음이 시작되어야 한다');
+  listen.button('천천히').attrs.onclick();
+  await tick();
+  assert.equal(slot.button('멈추기'), null, '녹음이 취소되어 멈추기가 사라져야 한다');
+  assert.ok(slot.button('내 목소리로 말해 보기'), '녹음 취소 후 원래 녹음 단추로 돌아와야 한다');
+  assert.deepEqual(played, ['slow.mp3'], '천천히 음원이 이어 듣기에 덮이지 않고 재생되어야 한다');
 });
 
 test('화면 문구에 가운뎃점과 줄표를 쓰지 않는다', () => {

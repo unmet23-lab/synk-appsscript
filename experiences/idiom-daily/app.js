@@ -80,6 +80,16 @@ function stopPlay() {
   cancelWait = null;
   if (cancel) cancel();
 }
+function releaseMyUrl() {
+  if (!myUrl) return;
+  if (player.src === myUrl || String(player.src || '').startsWith('blob:')) {
+    if (typeof player.removeAttribute === 'function') player.removeAttribute('src');
+    else player.src = '';
+    if (typeof player.load === 'function') player.load();
+  }
+  URL.revokeObjectURL(myUrl);
+  myUrl = null;
+}
 function resetSay() {
   sayGen += 1;
   stopPlay();
@@ -90,7 +100,7 @@ function resetSay() {
     stopStream(rec.stream);
     rec = null;
   }
-  if (myUrl) { URL.revokeObjectURL(myUrl); myUrl = null; }
+  releaseMyUrl();
 }
 // 차례대로 튼다. 다른 소리를 누르면 앞 차례는 멈춘다.
 // 한 곡이 끝났다고 보는 것은 ended와 error뿐이다. 휴대폰 잠금 화면이나 이어폰 단추로 잠깐 멈춘 것(pause)은 끝이 아니라서
@@ -151,13 +161,28 @@ function sayBlock(item) {
     if (how === 'error') sayNote.replaceChildren('소리를 불러오지 못했어요. 다시 눌러 주세요.', en('Couldn’t load the sound. Please tap again.'));
     return how;
   };
+  let cancelRec = () => {};
   const listen = h('div', { class: 'listen' },
-    h('button', { type: 'button', class: 'hear', onclick: () => listenTo([audio.normal]) },
+    h('button', { type: 'button', class: 'hear', onclick: () => { cancelRec(); listenTo([audio.normal]); } },
       icon('speaker'), '듣기', h('span', { class: 'en', lang: 'en' }, 'Listen')),
-    audio.slow ? h('button', { type: 'button', class: 'slow', onclick: () => listenTo([audio.slow]) },
+    audio.slow ? h('button', { type: 'button', class: 'slow', onclick: () => { cancelRec(); listenTo([audio.slow]); } },
       icon('quiet'), '천천히', h('span', { class: 'en', lang: 'en' }, 'Slower')) : null);
   if (!canRecord) return [sentence, listen, sayNote];
   const slot = h('div', { class: 'rec', 'aria-live': 'polite' });
+  let waitId = 0;
+  cancelRec = () => {
+    waitId += 1;
+    if (rec) {
+      clearTimeout(rec.timer);
+      rec.recorder.onstop = null;
+      if (rec.recorder.state !== 'inactive') { try { rec.recorder.stop(); } catch {} }
+      stopStream(rec.stream);
+      rec = null;
+      if (myUrl) showAfter(false); else showIdle();
+    } else if (slot.querySelector('.rec-wait')) {
+      if (myUrl) showAfter(false); else showIdle();
+    }
+  };
   const compare = async () => {
     const how = await listenTo([audio.normal, myUrl]);
     if (gen !== sayGen) return;
@@ -171,38 +196,43 @@ function sayBlock(item) {
   function showIdle() { slot.replaceChildren(recordButton('내 목소리로 말해 보기', 'Say it yourself'), note()); }
   // 견준 뒤: 무엇을 이어 들려주는지 한 줄로 알리고, 단추 둘을 나란히 둔다(듣기와 천천히 줄과 같은 두 칸)
   function showAfter(blocked) {
+    const keepFocus = typeof document !== 'undefined' && document.activeElement != null && typeof slot.contains === 'function' && slot.contains(document.activeElement);
+    const primaryBtn = blocked
+      ? h('button', { type: 'button', class: 'rec-go', onclick: compare },
+        icon('speaker'), '견주어 듣기', h('span', { class: 'en', lang: 'en' }, 'Play both'))
+      : h('button', { type: 'button', class: 'rec-go', onclick: compare }, icon('speaker'), '둘 다 다시 듣기', h('span', { class: 'en', lang: 'en' }, 'Play both again'));
     slot.replaceChildren(
       h('p', { class: 'rec-what' }, '원어민 목소리 다음에 내 목소리가 이어서 나와요', en('First the native speaker, then you.')),
       h('div', { class: `rec-again${blocked ? ' blocked' : ''}` },
-        blocked
-          ? h('button', { type: 'button', class: 'rec-go', onclick: compare },
-            icon('speaker'), '견주어 듣기', h('span', { class: 'en', lang: 'en' }, 'Play both'))
-          : h('button', { type: 'button', class: 'rec-go', onclick: compare }, icon('speaker'), '둘 다 다시 듣기', h('span', { class: 'en', lang: 'en' }, 'Play both again')),
+        primaryBtn,
         blocked ? null : h('button', { type: 'button', class: 'slow', onclick: start }, icon('mic'), '다시 녹음', h('span', { class: 'en', lang: 'en' }, 'Record again'))),
       note());
+    if (keepFocus && typeof primaryBtn.focus === 'function') primaryBtn.focus();
   }
   async function start() {
     if (gen !== sayGen) return;
+    const myWait = ++waitId;
+    const prevFocused = typeof document !== 'undefined' && document.activeElement != null && typeof slot.contains === 'function' && slot.contains(document.activeElement) ? document.activeElement : null;
     stopPlay();
     sayNote.replaceChildren();
     const wait = h('p', { class: 'rec-wait' }, '마이크 허락을 기다리고 있어요', en('Waiting for microphone permission.'));
     slot.replaceChildren(wait);
     // 허락 창을 천천히 읽는 손님이 많다. 시간이 지나도 기다림을 거두지 않고, 5초 뒤에 한 줄만 덧붙인다
     const hint = setTimeout(() => {
-      if (gen === sayGen && wait.isConnected) wait.after(h('p', { class: 'rec-hint' }, '이 앱 안에서 녹음이 안 되면 듣기만 해도 돼요', en('If recording doesn’t work in this app, just listen.')));
+      if (gen === sayGen && myWait === waitId && wait.isConnected) wait.after(h('p', { class: 'rec-hint' }, '이 앱 안에서 녹음이 안 되면 듣기만 해도 돼요', en('If recording doesn’t work in this app, just listen.')));
     }, 5000);
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
       clearTimeout(hint);
-      if (gen !== sayGen) return;
+      if (gen !== sayGen || myWait !== waitId) return;
       slot.replaceChildren(h('p', { class: 'rec-wait' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
       return;
     }
     clearTimeout(hint);
-    // 허락이 늦게 왔는데 이미 다음 문제로 갔으면 마이크를 곧바로 닫고 녹음하지 않는다
-    if (gen !== sayGen) { stopStream(stream); return; }
+    // 허락이 늦게 왔는데 이미 다음 문제로 갔거나 듣기를 눌렀으면 마이크를 곧바로 닫고 녹음하지 않는다
+    if (gen !== sayGen || myWait !== waitId) { stopStream(stream); return; }
     const type = recType();
     let recorder;
     try { recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined); } catch {
@@ -216,7 +246,7 @@ function sayBlock(item) {
       stopStream(stream);
       if (rec && rec.recorder === recorder) { clearTimeout(rec.timer); rec = null; }
       if (gen !== sayGen) return;
-      if (myUrl) URL.revokeObjectURL(myUrl);
+      releaseMyUrl();
       myUrl = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType || type || 'audio/webm' }));
       showAfter(false);
       compare();
@@ -229,10 +259,12 @@ function sayBlock(item) {
       return;
     }
     const stop = () => { if (recorder.state !== 'inactive') recorder.stop(); stopStream(stream); };
-    const bar = h('span', { class: 'rec-bar', 'aria-hidden': 'true' }, h('i', { style: `animation-duration:${REC_MAX}ms` }));
-    slot.replaceChildren(
-      h('button', { type: 'button', class: 'rec-go on', onclick: stop }, icon('stop'), '멈추기', h('span', { class: 'en', lang: 'en' }, 'Stop')),
-      bar, note());
+    const bar = h('span', { class: 'rec-bar', role: 'status', 'aria-label': '녹음 중, 6초 뒤에 자동으로 멈춰요' }, h('i', { style: `animation-duration:${REC_MAX}ms` }));
+    const stopBtn = h('button', { type: 'button', class: 'rec-go on', onclick: stop }, icon('stop'), '멈추기', h('span', { class: 'en', lang: 'en' }, 'Stop'));
+    slot.replaceChildren(stopBtn, bar, note());
+    const cur = typeof document !== 'undefined' ? document.activeElement : null;
+    const stillWaiting = !cur || cur === document.body || cur === prevFocused || (typeof slot.contains === 'function' && slot.contains(cur));
+    if (prevFocused && stillWaiting && typeof stopBtn.focus === 'function') stopBtn.focus();
     rec = { recorder, stream, timer: setTimeout(stop, REC_MAX) };
   }
   showIdle();
@@ -387,18 +419,29 @@ function renderDone() {
         }, h('span', { 'aria-hidden': 'true' }, WEEKDAY[d.weekday]),
         h('span', { class: 'tile', 'aria-hidden': 'true' }, d.day),
         d.today ? h('b', { 'aria-hidden': 'true' }, '오늘') : h('span', { 'aria-hidden': 'true' }, ' '))))),
-    h('div', { class: 'card' },
-      h('div', { class: 'card-head' }, h('h2', {}, '오늘 배운 세 관용구', en('Today’s three idioms'))),
-      h('ul', { class: 'learned' },
-        day.q.map((q, i) => {
-          const item = byId.get(q.id);
-          const audio = item.example.audio;
-          return h('li', {},
-            audio && audio.normal ? h('button', { type: 'button', class: 'mini', 'aria-label': `「${item.example.say}」 듣기`, onclick: () => playList([audio.normal]) }, icon('speaker'), '듣기') : null,
-            h('span', { class: 'w' }, item.idiom),
-            h('span', { class: 'm' }, item.answer),
-            day.a[i] === false ? h('span', { class: 'again' }, '곧 다시 나와요') : null);
-        }))),
+    (() => {
+      const endNote = h('p', { class: 'say-note', 'aria-live': 'polite' });
+      const endGen = sayGen;
+      const playEnd = async (url) => {
+        endNote.replaceChildren();
+        const how = await playList([url]);
+        if (endGen !== sayGen) return;
+        if (how === 'error') endNote.replaceChildren('소리를 불러오지 못했어요. 다시 눌러 주세요.', en('Couldn’t load the sound. Please tap again.'));
+      };
+      return h('div', { class: 'card' },
+        h('div', { class: 'card-head' }, h('h2', {}, '오늘 배운 세 관용구', en('Today’s three idioms'))),
+        h('ul', { class: 'learned' },
+          day.q.map((q, i) => {
+            const item = byId.get(q.id);
+            const audio = item.example.audio;
+            return h('li', {},
+              audio && audio.normal ? h('button', { type: 'button', class: 'mini', 'aria-label': `「${item.example.say}」 듣기`, onclick: () => playEnd(audio.normal) }, icon('speaker'), '듣기') : null,
+              h('span', { class: 'w' }, item.idiom),
+              h('span', { class: 'm' }, item.answer),
+              day.a[i] === false ? h('span', { class: 'again' }, '곧 다시 나와요') : null);
+          })),
+        endNote);
+    })(),
     shareBtn,
     shareNote,
     h('p', { class: 'tomorrow' }, '내일 세 문제가 기다려요', en('Three new ones tomorrow.')),
