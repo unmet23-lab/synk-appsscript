@@ -498,10 +498,12 @@ export function 화면HTML(문서, 파일들, 쪽) {
   if (스크립트.some(n => String(속성(n, 'type') || '').trim().toLowerCase() === 'importmap')) {
     throw new Error('공개 사본 HTML에는 importmap을 쓸 수 없습니다.');
   }
-  const 앱조건 = n => 속성(n,'type') === 'module' && /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'));
-  const 활성앱 = 활성스크립트.filter(앱조건);
-  const 전체앱 = 스크립트.filter(앱조건);
+  const 앱주소 = n => /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'));
+  const 모듈꼴 = n => String(속성(n,'type') || '').replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '').toLowerCase() === 'module';
+  const 활성앱 = 활성스크립트.filter(앱주소);
+  const 전체앱 = 스크립트.filter(앱주소);
   if (전체앱.length !== 활성앱.length) throw new Error('템플릿 안에 화면 앱 스크립트를 둘 수 없습니다.');
+  if (활성앱.some(n => !모듈꼴(n))) throw new Error('화면 앱 스크립트는 type="module"이어야 합니다.');
   const 앱 = 하나(활성앱, '화면 앱');
   const 방문 = 활성스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
   const 전체방문 = 스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
