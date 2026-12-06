@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24b72-0f36-75a0-b7c3-f4e27f675d8c"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt pharmacy scene with Mongle peeking over the blank bag, keeping the bag front and counter clear.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle peeks over a blank cream felt pharmacy bag above a clear, warmly lit counter."}}
+{"type":"turn.completed","usage":{"input_tokens":141834,"cached_input_tokens":123264,"cache_write_input_tokens":0,"output_tokens":2462,"reasoning_output_tokens":728}}

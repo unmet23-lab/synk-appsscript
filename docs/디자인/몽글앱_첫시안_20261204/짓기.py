@@ -113,6 +113,16 @@ SOUNDS = {
     "pisa": 자산 / "pisa.mp3",                   # 피사
     "chijeu": STAGE / "voice" / "14rc13t4.mp3", # 치즈(열째 날 혼자 읽기)
     "saja": STAGE / "voice" / "122413f4.mp3",   # 사자(열째 날 혼자 읽기)
+    # 열한째 날 약국(둘째 주 넷째 날). 야 · 약 · 국 · 야구 · 여우는 승인 목록에 있고, 약국 · 양파는 같은 목소리로 새로 굽고 청취 관문을 넘겼다
+    # (약국은 씨앗 1003: 1005는 국에서 끝이 올라 물음으로 들렸다. 양파는 씨앗 1004: 1003 · 1005 · 1006 · 1007은 파에서 끝이 올라 물음으로 들렸고,
+    #  받아쓰기가 영포로 적었지만 첫 모음 F1 · F2가 승인된 야와, 끝 모음이 승인된 파와 같았다. 1004는 「양파」로 받아썼다)
+    "ya": STAGE / "voice" / "130c.mp3",         # 야(ㅑ의 소리)
+    "yak": STAGE / "voice" / "130d.mp3",        # 약
+    "guk": STAGE / "voice" / "y99.mp3",         # 국
+    "yagu": STAGE / "voice" / "130cy98.mp3",    # 야구(간판을 잘못 읽은 소리)
+    "yakguk": 자산 / "yakguk.mp3",               # 약국
+    "yangpa": 자산 / "yangpa.mp3",               # 양파(열한째 날 혼자 읽기)
+    "yeou": STAGE / "voice" / "133g138w.mp3",   # 여우(열한째 날 혼자 읽기)
 }
 
 
@@ -621,7 +631,7 @@ def build_play():
                                ("mug", (50, 505, 866, 1060), 1095), ("pot", (90, 512, 934, 1060), 1095),
                                ("crate", (68, 528, 960, 1031), 1085), ("desk7", (68, 530, 953, 1029), 1088),
                                ("board8", (72, 527, 942, 1040), 1090), ("board9", (72, 524, 948, 1040), 1088),
-                               ("board10", (76, 523, 943, 1042), 1095)]:
+                               ("board10", (76, 523, 943, 1042), 1095), ("board11", (75, 517, 947, 1047), 1098)]:
         im = Image.open(latest(name)).convert("RGB")
         W, H = im.size
         c = im.crop((0, top, W, H))
@@ -636,6 +646,7 @@ def build_play():
     info["board8"]["bloom"] = build_bus(top)
     info["board9"]["bloom"] = build_milk(top)
     info["board10"]["bloom"] = build_pizza(top)
+    info["board11"]["bloom"] = build_med(top)
     merge_sign(play=info)
 
 
@@ -929,6 +940,46 @@ def build_pizza(top):
     side.paste(chk.convert("RGB"), (0, 0))
     side.paste(Image.fromarray(b.astype(np.uint8)), (W + 10, 0))
     side.crop((0, 220, W * 2 + 10, 620)).save(OUT.parent / "피자_확인.jpg", quality=90)
+    return [o]
+
+
+def build_med(top):
+    """약 봉투: 빈 봉투(board11)와 같은 구도로 봉투 왼쪽 위 끝에서 약상자 하나와 약병 둘이 한 덩이로 반쯤 솟은 그림(board11b)에서
+    봉투 위로 보이는 덩이만 오린다. 크림색 약상자는 뒤 벽과 빛깔이 가까워 윤곽만으로는 속이 빠지므로 피자처럼 볼록 껍질로 채운다.
+    화면에서는 다 만든 뒤 피자처럼 봉투 안에서 솟아오른다(봉투 위 가장자리 아래는 봉투가 가린다)."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(latest("board11")).convert("RGB")).astype(np.float32)
+    b = np.asarray(Image.open(latest("board11b")).convert("RGB")).astype(np.float32)
+    H, W = a.shape[:2]
+    edge = 494  # 봉투 앞면 숲빛 테두리의 위 끝(왼쪽 절반)
+    x0, y0, x1, y1 = 40, 300, 500, edge  # 봉투 위 가장자리 위, 몽글 왼쪽
+    A, B = a[y0:y1, x0:x1], b[y0:y1, x0:x1]
+    d = np.abs(cv2.GaussianBlur(A, (0, 0), 1.5) - cv2.GaussianBlur(B, (0, 0), 1.5)).sum(2)
+    m = cv2.morphologyEx((d > 50).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    big = max(range(1, n), key=lambda i: st[i, 4])
+    hull = cv2.convexHull(np.argwhere(lab == big)[:, ::-1].astype(np.int32))
+    fill = np.zeros_like(m)
+    cv2.fillConvexPoly(fill, hull, 1)
+    fill[y1 - y0 - 2:, :] = 0
+    al = cv2.GaussianBlur(fill.astype(np.float32), (0, 0), 1.0)
+    yy, xx = np.where(al > .03)
+    g = [int(xx.min()), int(yy.min()), int(xx.max()) + 1, int(yy.max()) + 1]
+    save_webp(Image.fromarray(np.dstack([B, al * 255])[g[1]:g[3], g[0]:g[2]].clip(0, 255).astype(np.uint8), "RGBA"), "med1", q=90)
+    print(f"  med1: {g[2] - g[0]}x{g[3] - g[1]} · 왼쪽 위 {g[0] + x0},{g[1] + y0}")
+    o = pct([g[0] + x0, g[1] + y0 - top, g[2] + x0, g[3] + y0 - top], W, H - top)
+    o["k"] = "med1"
+    o["c"] = "med"
+    # 확인용(커밋하지 않음): 빈 봉투 위에 약을 얹은 모습과 약이 솟은 그림의 실제 모습
+    chk = Image.fromarray(a.astype(np.uint8)).convert("RGBA")
+    chk.alpha_composite(Image.open(자산 / "med1.webp").convert("RGBA"), (g[0] + x0, g[1] + y0))
+    side = Image.new("RGB", (W * 2 + 10, H), "white")
+    side.paste(chk.convert("RGB"), (0, 0))
+    side.paste(Image.fromarray(b.astype(np.uint8)), (W + 10, 0))
+    side.crop((0, 260, W * 2 + 10, 620)).save(OUT.parent / "약_확인.jpg", quality=90)
     return [o]
 
 
@@ -1711,6 +1762,64 @@ def build_day10():
     save_webp(Image.open(latest("dayend10")).convert("RGB").resize((800, 1200), Image.LANCZOS), "dayend10")
 
 
+def build_day11():
+    """열한째 날 약국(둘째 주 넷째 날): 간판의 ㅑ만 끄는 조각과 빛(이미 아는 ㅇ · ㄱ · ㅜ는 늘 켜 둔다),
+    지하철역과 약 장면, 하루 끝."""
+    import numpy as np
+    from PIL import Image
+    print("[자산] 열한째 날 약국")
+    d11 = Image.open(latest("day11")).convert("RGB")
+    W, H = d11.size
+    save_webp(d11, "day11")
+    arr = np.asarray(d11).astype(np.float32)
+    box = (250, 228, 785, 512)
+    # 숲빛 판이라 빨강으로 잰다(초록 바탕 털이 글자에 섞이지 않게)
+    parts = letter_groups(d11, box, 470, 96, 60, 900, reach=12, green=True)
+    if len(parts) != 6:
+        sys.exit(f"약국 간판의 글자 덩이가 여섯이 아니다: {[p[0] for p in parts]}")
+    # 약의 세 조각(ㅇ, ㅑ, 받침 ㄱ) 가운데 왼쪽 끝이 가장 오른쪽인 것이 ㅑ다. 오늘 만나는 ㅑ만 끄고 나머지 다섯은 이미 안다
+    mid = (box[0] + box[2]) / 2
+    yak = [p for p in parts if (p[0][0] + p[0][2]) / 2 < mid]
+    if len(yak) != 3:
+        sys.exit(f"약의 조각이 셋이 아니다: {[p[0] for p in yak]}")
+    ya = max(yak, key=lambda p: p[0][0])
+
+    def join(ps):
+        return ([min(p[0][0] for p in ps), min(p[0][1] for p in ps), max(p[0][2] for p in ps), max(p[0][3] for p in ps)], np.max(np.stack([p[1] for p in ps]), 0))
+    names = {"dimYA": ya}
+    rest = join([p for p in parts if p is not ya])
+    # 꺼진 글자는 열째 날처럼 크림 글자를 판 쪽으로 섞은 바랜 펠트로, 판과의 대비 2.9:1 언저리
+    blanks = [(170, 230, 250, 510), (785, 230, 845, 510)]
+    board = np.median(np.concatenate([arr[b[1]:b[3], b[0]:b[2]].reshape(-1, 3) for b in blanks]), 0)
+    letter = np.median(np.concatenate([arr[bb[1]:bb[3], bb[0]:bb[2]][al[bb[1] - box[1]:bb[3] - box[1], bb[0] - box[0]:bb[2] - box[0]] > 200] for bb, al in parts]), 0)
+
+    def lum(c):
+        c = np.clip(np.asarray(c, np.float64) / 255, 0, 1)
+        c = np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+        return float(c @ [.2126, .7152, .0722])
+    a = next(a for a in np.arange(.1, .91, .01) if (lum(board * (1 - a) + letter * a) + .05) / (lum(board) + .05) >= 2.9)
+    faded = board * (1 - a) + letter * a
+    dark_k = tuple(float(v) for v in np.clip(faded / letter, .05, 1))
+    info = {"size": [W, H]}
+    info.update(sign_overlays(arr, box, names, rest, blanks, dark_k, (.72, .8, .66), "litPharmacy", "glowYakguk", (255, 190, 92)))
+    merge_sign(day11=info)
+    print("  판", board.round().tolist(), "글자", letter.round().tolist(), "섞음", round(float(a), 2), "꺼진 빛깔", faded.round().tolist(), "끈 글자 비율", [round(v, 3) for v in dark_k])
+    pv = Image.new("RGB", (716 * 2 + 10, 340), "white")
+    for j, keys in enumerate([("dimYA",), ("litPharmacy",)]):
+        q = d11.convert("RGBA")
+        for key in keys:
+            o = info[key]
+            q.alpha_composite(Image.open(자산 / f"{key}.webp").convert("RGBA"), (round(o["l"] * W / 100), round(o["t"] * H / 100)))
+        pv.paste(q.convert("RGB").crop((150, 200, 866, 540)), (j * 726, 0))
+    pv.save(OUT.parent / "약국간판_확인.jpg", quality=90)
+
+    # 지하철역과 약: 장면이 바뀌는 고침이라(일곱째 날 학 → 학교처럼) 그림마다 몽글이 가운데 들도록 따로 자른다(높이는 같다)
+    for nm, (t0, t1) in (("station11", (.2, .872)), ("gotmed11", (.26, .932))):
+        im = Image.open(latest(nm)).convert("RGB")
+        save_webp(im.crop((0, int(im.height * t0), im.width, int(im.height * t1))).resize((684, 460), Image.LANCZOS), nm)
+    save_webp(Image.open(latest("dayend11")).convert("RGB").resize((800, 1200), Image.LANCZOS), "dayend11")
+
+
 def build_first():
     """첫날: 첫 화면 가 · 가방 가게 간판 · 몽글 도와주기 · 하루 끝."""
     from PIL import Image
@@ -1730,7 +1839,7 @@ def build_first():
     merge_sign(**sign)
 
 
-PARTS = {"첫날": build_first, "길": build_street, "둘째길": build_street2, "둘째날": build_day2, "셋째날": build_day3, "넷째날": build_day4, "다섯째날": build_day5, "여섯째날": build_day6, "일곱째날": build_day7, "여덟째날": build_day8, "아홉째날": build_day9, "열째날": build_day10, "만들기": build_play, "물건": build_things}
+PARTS = {"첫날": build_first, "길": build_street, "둘째길": build_street2, "둘째날": build_day2, "셋째날": build_day3, "넷째날": build_day4, "다섯째날": build_day5, "여섯째날": build_day6, "일곱째날": build_day7, "여덟째날": build_day8, "아홉째날": build_day9, "열째날": build_day10, "열한째날": build_day11, "만들기": build_play, "물건": build_things}
 
 
 def build_assets(names):

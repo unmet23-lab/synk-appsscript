@@ -112,6 +112,19 @@ TAIL_PIJA = (TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign"
              .replace("(every other sign, window and board is blank)", "(every other sign, window and board is blank, and every pizza box and menu is plain, with no writing)")
              .replace("no sesame seeds, ", "no pepperoni slices, no olives, no corn kernels, "))
 
+# 11일째 약국. (3)은 둘째 주 길 그림에서 오린 약국이다. 십자 표시는 상징이라 넣지 않고, 알약은 점 무늬가 되니 상자와 병만 쓴다
+REF_PHARMACY = REFS + " (3) the pharmacy — this is the same shop on our app's map: copy its terracotta felt roof, deep forest-green signboard colour, thick sage-green felt awning, cream felt walls, its wide warm window with two wooden shelves of small plain pastel felt boxes (cream, rose, sky-blue and sage-green, with no labels), its wooden door with warm lit square panes, and the small round green bush in a cream pot by the door; ignore the writing on its sign."
+REF_PHARMSIGN = REF_PHARMACY + " (4) the exact word for the sign — copy the shape, position and spacing of its six separate pieces, but make them out of thick cream felt. (5) another place in our app — match ONLY its camera height, distance, framing and sign size, so the scenes feel like one world; do not copy its pizza place, pizza, colours or letters."
+REF_BAG11 = REF_PHARMACY + " (4) the same kind of scene in another place of our app — match ONLY its camera and layout: the exact position and size of the big flat empty front and of the empty counter in front of it; do not copy its pizza box, its wine-red edge, its pizza boxes or its colours."
+TAIL_YAKGUK = (TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign", "the two Korean syllables 약국 on the pharmacy sign")
+               .replace("(every other sign, window and board is blank)", "(every other sign, window and board is blank, and every box, bottle and bag is plain, with no labels or writing)")
+               .replace("symbols, ", "symbols, crosses, ")
+               .replace("no sesame seeds, ", "no pills, no tablets, no blister packs, "))
+TAIL_STATION = (TAIL_NO_TEXT.replace("(every sign, window, board and tag is blank)", "(every sign, window, board and tag is blank: no station names, no route maps, no line numbers, no arrows, no screens)")
+                .replace("no perforated panels", "no tactile paving bumps, no tiles, no perforated panels"))
+TAIL_MED = (TAIL_NO_TEXT.replace("symbols, ", "symbols, crosses, ")
+            .replace("no speckles, ", "no speckles, no pills, no tablets, no blister packs, "))
+
 PORTRAIT = "portrait 2:3"
 SQUARE = "square 1:1"
 LAND = "landscape 3:2"
@@ -445,6 +458,33 @@ LAYOUT, from top to bottom of the image: the top 28% is the soft background with
 LIGHT: soft warm morning light.
 SCENE: MONGLE in close-up, left of the centre, filling about a third of the frame, standing on the counter with its whole dome leaning back in surprise, eyes round. On the counter right next to Mongle, to the right, exactly where a pizza should be, stands one needle-felted souvenir model of the LEANING TOWER OF PISA, a little taller than Mongle: a round cream-white felt tower of six stacked round tiers with a slightly narrower round bell chamber on top, clearly leaning to one side at a steep angle, on a small round felt base. Its walls are smooth and solid, with only soft thin bands between the tiers and faint upright seams like columns: no windows, no arches, no openings, no holes and no dots. It must read at once as the Leaning Tower of Pisa handed over at the counter instead of a pizza. Mongle stares at the tower, baffled, as if it had asked for something else. No other objects on the counter.
 LAYOUT: Mongle and the tower both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_PIZZASHOP),
+
+    # ── 열한째 날, 약국(둘째 주 넷째 날). 약을 사러 가며 쪽지에 약 대신 역이라고 써서 지하철역에 와 버린다 ──
+    # 오늘의 장면(11일째) — 간판 「약국」. 약의 ㅇ, ㅑ, 받침 ㄱ과 국의 ㄱ, ㅜ, 받침 ㄱ이 따로 떨어진 여섯 조각(오늘 배우는 ㅑ만 끈다).
+    # 길 그림의 약국 옆에도 작은 분홍 꽃이 있어(빽빽한 점 금지) 꽃 없는 초록 덤불로 둔다
+    "day11": (PORTRAIT, TAIL_YAKGUK, """PLACE: the little pharmacy in the pharmacy reference image, seen straight from the street in front of it: terracotta felt roof, cream felt walls, a thick sage-green felt awning over a wide warm window with two wooden shelves of small plain pastel felt boxes (cream, rose, sky-blue and sage-green, with no labels), a wooden door with warm lit square panes, a small round green bush in a cream pot by the door, and plain round green felt bushes at both sides with no flowers.
+LIGHT: bright late-morning sun, a clear pale blue sky, short soft shadows, the shop window glowing warm.
+SIGN: above the awning hangs one big flat felt signboard, facing the camera straight on (not tilted, no perspective), placed in the upper middle of the image, fully visible and in sharp focus, with wide margins around it. On the board, exactly TWO large Korean Hangul syllables made of thick cream felt: 약국 (the Korean word for 'pharmacy'). Copy them exactly from the word reference image: 약 on the left, made of the round consonant ㅇ on the upper left (one plain round felt circle), ㅑ to the right of it (one tall upright stroke with TWO short strokes pointing RIGHT from it, one above the other), and ㄱ underneath both of them (one flat bar whose right end bends straight down); 국 on the right, made of ㄱ on top (one flat bar whose right end bends down), ㅜ under it (one long flat bar with one short stroke hanging straight down from its middle), and ㄱ at the bottom (one flat bar whose right end bends straight down). They are six separate pieces of felt: leave a clear narrow gap of dark board around every piece, so that no piece touches another. Nothing else on the board. The board itself is deep forest-green felt.
+SCENE: MONGLE stands on the pavement in front of the pharmacy, in the lower middle of the image, its whole dome leaning back a little as it looks up at the sign, eyes round.
+LAYOUT: the sign high, Mongle low, clearly apart. Keep the BOTTOM 24% of the image calm and plain (soft out-of-focus pavement) — buttons will sit there.""", REF_PHARMSIGN),
+
+    # 글자 만들기(11일째) — 약국 계산대에 세워 둔 커다란 약 봉투. 약국을 다 만들면 봉투의 열린 위 끝에서 약상자와 약병이 반쯤 솟는다(board11b.txt로 약만 그린다)
+    "board11": (PORTRAIT, TAIL_NO_TEXT, """PLACE: the wooden counter inside the same little pharmacy. On the counter stands one big flat felt pharmacy paper bag, much bigger than the mascot, standing UPRIGHT on its bottom edge, wider than it is tall, so that its flat front faces the camera. The bag is only a little thicker than an envelope, and its top edge is open and straight, like the mouth of a big envelope. The front is one flat panel of warm oatmeal-cream felt, the colour of a paper bag, with one thin deep forest-green felt edge around it. Its front faces the camera perfectly straight on: no tilt, no perspective, sides vertical, bottom edge horizontal. The camera is exactly level with its top edge, so the top edge is one straight line and the inside of the bag cannot be seen at all. The front is completely EMPTY — plain even felt with no letters, logos, crosses, pictures, patches, buttons, stitches or marks. Behind the bag, the warm shop window and wooden shelves of small plain pastel felt boxes, softly out of focus.
+LIGHT: soft warm late-morning light from the left, even across the whole front of the bag.
+SCENE: MONGLE peeks over the top edge of the bag from BEHIND it, right of the centre: only the upper half of its dome and its two round eyes show above the edge, nothing in front of its face, looking down at the empty front, curious and eager. Nothing else is in or around the bag: no medicine in sight yet.
+LAYOUT, from top to bottom of the image: the top 28% is the soft background with Mongle's head, with calm empty space on the LEFT half; the flat front of the bag fills from 28% to 72% of the height and about 84% of the width; the bottom 28% is the plain wooden counter top in front of the bag, a broad, calm, completely empty, evenly lit surface in honey-coloured felt-wood. Loose letters will be laid on the counter and on the front by the app, so keep both perfectly clear.""", REF_BAG11),
+
+    # 몽글 도와주기(11일째) — 약을 사러 가며 쪽지에 약 대신 역이라고 써서 지하철역 승강장에 와 버렸다. 점자 블록은 점 무늬라 매끈한 노란 띠로, 타일과 노선도와 글은 없다
+    "station11": (SQUARE, TAIL_STATION, """PLACE: a calm little felt subway platform: a plain smooth pale-grey felt floor with one plain smooth soft-yellow felt stripe along the platform edge (a flat solid stripe with no bumps and no dots), smooth plain cream felt walls with no tiles, no posters and no signs, and long soft light strips along the ceiling. Behind the platform waits a little rounded felt subway train in soft sky-blue and cream, its wide doors open, warm light inside, softly out of focus.
+LIGHT: cool soft platform light with warm light spilling from the open train doors.
+SCENE: MONGLE in close-up, left of the centre, filling about a third of the frame, standing on the platform with its whole dome leaning back in surprise, eyes round. Behind Mongle, to the right, the little train waits with its doors open. It must read at once as a subway station. Mongle stares at the train, baffled, as if it had wanted to go somewhere else.
+LAYOUT: Mongle sits in the middle band of the image, between 25% and 80% of its height, with the train behind it; leave calm space all around Mongle."""),
+
+    # 쪽지를 약으로 고치면 약국 계산대에서 약을 받는다(장면이 바뀌는 고침: 일곱째 날 학 → 학교와 같다)
+    "gotmed11": (SQUARE, TAIL_MED, """PLACE: at the counter of the same little pharmacy: a wide plain wooden counter in front, and behind it wooden shelves of small plain pastel felt boxes (cream, rose, sky-blue and sage-green, with no labels) and the warm shop window, softly out of focus.
+LIGHT: soft warm late-morning light.
+SCENE: MONGLE in close-up, left of the centre, filling about a third of the frame, caught in a small happy hop just above the counter, its dome squashed a little wider, with a soft shadow on the counter under it. Mongle keeps its normal plain glossy black bead eyes, open and round — NOT stars, NOT hearts, NOT closed, and no mouth. The joy shows only in the hop and the squash. On the counter right next to Mongle, to the right, stand the medicine it came for: one small plain cream felt medicine box, upright, and beside it one small amber felt medicine bottle with a smooth cream cap, both with no labels, letters, crosses or marks. They must read at once as medicine from the pharmacy. No other objects on the counter.
+LAYOUT: Mongle and the medicine both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_PHARMACY),
 }
 
 
@@ -554,6 +594,14 @@ Keep Image 1 exactly as it is — the same square frame, camera, counter, shop, 
     "dayend10": """Image 1 is the finished picture to edit. Image 2 shows the felt souvenir tower.
 
 Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips and the coffee cup on the tray, the felt ball, the ramen bowl, the book, the burger and the milk bottle on the floor, the same sleeping mascot with its graduation cap and closed eyes, the same colours and evening light — and change ONE thing only: on the wooden floor just right of the milk bottle there now stands the small felt souvenir tower from Image 2, about as tall as the milk bottle: a round cream-white tower of stacked round tiers, clearly leaning to one side, with smooth solid walls and no windows, arches, holes or dots.""",
+    # 약 봉투의 열린 위 끝에서 약상자 하나와 약병 둘이 한 덩이로 반쯤 솟는다(이 차이만 오려 화면이 봉투에서 밀어 올린다. 여럿이 떨어지면 큰 덩이만 오려지니 맞닿게 한다)
+    "board11b": """Image 1 is the finished picture to edit. Image 2 shows the pharmacy of this street and its shelves of medicine boxes.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, bag, empty front, forest-green edge, counter, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: a small bundle of medicine has risen halfway up out of the open top edge of the bag in its LEFT half: one plain cream felt medicine box standing upright in the middle and two small amber felt medicine bottles with smooth cream caps, one on each side of it, all three pressed close together so they touch and form one group. About half of the bundle shows above the top edge of the bag; the lower half is still hidden inside the bag. The bundle stays on the left half: it does not touch or cover any part of the mascot and does not hang over the front of the bag. No labels, no crosses, no pills and no dots on anything.""",
+    # 하루 끝(11일째): 같은 방 바닥에 약병이 늘었다(탑은 오른쪽 끝이라 그 앞, 버거 오른쪽에 둔다)
+    "dayend11": """Image 1 is the finished picture to edit. Image 2 shows the amber felt medicine bottle.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips and the coffee cup on the tray, the felt ball, the ramen bowl, the book, the burger, the milk bottle and the leaning souvenir tower on the floor, the same sleeping mascot with its graduation cap and closed eyes, the same colours and evening light — and change ONE thing only: on the wooden floor in front of the milk bottle and the souvenir tower, to the right of the burger, there now stands one small amber felt medicine bottle with a smooth cream cap, like the one in Image 2, about half as tall as the milk bottle, with no label, letters, crosses or marks.""",
 }
 
 
