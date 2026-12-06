@@ -708,7 +708,7 @@ $('#people').innerHTML = INSTRUCTORS.map((p) => `<article class="person" data-re
   </div></article>`).join('');
 const AW = INSTRUCTORS.flatMap((p) => p.awards);
 const honMeta = ([, , m, org]) => `<p class="hon-meta"><span class="mono">${esc(m)}</span><span>${esc(org)}</span></p>`;
-$('#honors').innerHTML = `<div class="honors-h"><p>2026 주요 수상 및 공식 선정</p><span>양유호</span></div>
+$('#honors').innerHTML = `<div class="honors-h"><p>SYNK 강사진 최근 수상 및 공식 선정</p><span>2026년 기준</span></div>
   <div class="hon-top">${AW.slice(0, 2).map((a) => `<article class="plaque">${honMeta(a)}<h3>${esc(a[4])}</h3><p>${esc(a[5])}</p></article>`).join('')}</div>
   <div class="hon-sub">${AW.slice(2).map((a) => `<article class="tile">${honMeta(a)}<h4>${esc(a[4])}</h4><p>${esc(a[5])}</p></article>`).join('')}</div>`;
 $('#ops').innerHTML = [0, 2, 4, 6].map((i) => SCHEDULE[i]).map(([t, w, f]) => `<li><span class="mono">${esc(t)}</span><span>${esc(w)}</span><small>${esc(f || '상시')}</small></li>`).join('');
