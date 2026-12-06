@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24904-2bd0-7171-82c6-1e5633b123d8"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt-diorama panel, keeping the reference room and lighting with Mongle bowing on the right and Marin on the left.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle bows to a touched Marin beside warm tteokguk in the snowy felt classroom."}}
+{"type":"turn.completed","usage":{"input_tokens":159911,"cached_input_tokens":119552,"cache_write_input_tokens":0,"output_tokens":1273,"reasoning_output_tokens":140}}

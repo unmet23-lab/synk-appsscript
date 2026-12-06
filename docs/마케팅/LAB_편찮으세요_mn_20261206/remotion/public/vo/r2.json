@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r2",
+ "text": "에, 에취!!",
+ "dur": 1.4,
+ "words": [
+  {
+   "text": "에,",
+   "start": 0.02,
+   "end": 0.04
+  },
+  {
+   "text": "에취!!",
+   "start": 0.831,
+   "end": 1.4
+  }
+ ],
+ "source": {
+  "key": "b8156107295e4cc7df50b2aff0b2a4eb",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5208,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "학생이 반말로 묻자 살짝 언짢아 고개를 돌린 선생님이, 아까보다 더 크게 재채기를 한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 278
+ }
+}

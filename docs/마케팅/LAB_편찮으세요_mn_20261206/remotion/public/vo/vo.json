@@ -1,0 +1,147 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+  "name": "우니"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 5207,
+  "lufs": -16
+ },
+ "made": "2026-12-06T00:58:29.432Z",
+ "lines": [
+  {
+   "id": "r1",
+   "text": "에취!",
+   "dur": 0.733,
+   "syllablesPerSec": 2.73,
+   "src": "r1.wav",
+   "key": "2867e654b04b98e8b5517e1b2e8b5c8f",
+   "words": 1
+  },
+  {
+   "id": "m1",
+   "text": "선생님, 아파?",
+   "dur": 1.008,
+   "syllablesPerSec": 4.96,
+   "src": "m1.wav",
+   "key": "96a4ae18f3e69d75e6e8bb092d0c37ce",
+   "words": 2
+  },
+  {
+   "id": "r2",
+   "text": "에, 에취!!",
+   "dur": 1.4,
+   "syllablesPerSec": 2.14,
+   "src": "r2.wav",
+   "key": "b8156107295e4cc7df50b2aff0b2a4eb",
+   "words": 2
+  },
+  {
+   "id": "m2",
+   "text": "선생님, 아파요?",
+   "dur": 1.325,
+   "syllablesPerSec": 4.53,
+   "src": "m2.wav",
+   "key": "bfcd79f9b7d07bdeff36642afa0e05ba",
+   "words": 2
+  },
+  {
+   "id": "r3",
+   "text": "에, 에, 에취이!!!",
+   "dur": 1.861,
+   "syllablesPerSec": 2.69,
+   "src": "r3.wav",
+   "key": "a872ed4fa86b20f99e055d48c19a4bb0",
+   "words": 3
+  },
+  {
+   "id": "m3",
+   "text": "선생님, 편찮으세요?",
+   "dur": 1.701,
+   "syllablesPerSec": 4.7,
+   "src": "m3.wav",
+   "key": "0d4bbb24c78773b08891d07629b18324",
+   "words": 2
+  },
+  {
+   "id": "m3b",
+   "text": "선생님, 편찮으세요?",
+   "dur": 1.804,
+   "syllablesPerSec": 4.43,
+   "src": "m3b.wav",
+   "key": "18d7fd3067384f92cd1eaebeb91469f6",
+   "words": 2
+  },
+  {
+   "id": "r4",
+   "text": "어머, 고마워요~",
+   "dur": 1.461,
+   "syllablesPerSec": 4.11,
+   "src": "r4.wav",
+   "key": "189ec49fcf49089372a14fb6873c92d1",
+   "words": 2
+  },
+  {
+   "id": "r5",
+   "text": "아, 후추 때문이네요.",
+   "dur": 1.965,
+   "syllablesPerSec": 4.07,
+   "src": "r5.wav",
+   "key": "8f322ec6ff66cd63d32da038600844d7",
+   "words": 3
+  },
+  {
+   "id": "m4",
+   "text": "에, 에, 에에취이!!!",
+   "dur": 1.614,
+   "syllablesPerSec": 3.72,
+   "src": "m4.wav",
+   "key": "f91b4f60ee4ccfe061084cb23c0309b4",
+   "words": 3
+  },
+  {
+   "id": "r6",
+   "text": "몽글 씨, 아파요?",
+   "dur": 1.528,
+   "syllablesPerSec": 3.93,
+   "src": "r6.wav",
+   "key": "51ae7a2b339715e995a7eb27efa8ecca",
+   "words": 3
+  },
+  {
+   "id": "m5",
+   "text": "네! 저 편찮으세요!",
+   "dur": 1.535,
+   "syllablesPerSec": 4.56,
+   "src": "m5.wav",
+   "key": "fc861bddd911de6819ff13b87ebe2a00",
+   "words": 3
+  },
+  {
+   "id": "r7",
+   "text": "하하하!",
+   "dur": 0.732,
+   "syllablesPerSec": 4.1,
+   "src": "r7.wav",
+   "key": "50587f822bb1857d6c19d455b3a55b3d",
+   "words": 1
+  },
+  {
+   "id": "m6",
+   "text": "아… 아파요.",
+   "dur": 1.303,
+   "syllablesPerSec": 3.07,
+   "src": "m6.wav",
+   "key": "98eb291224f3d3a3f338f240859529a3",
+   "words": 2
+  }
+ ]
+}

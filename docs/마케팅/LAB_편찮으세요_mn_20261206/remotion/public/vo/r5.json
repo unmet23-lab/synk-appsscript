@@ -1,0 +1,50 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r5",
+ "text": "아, 후추 때문이네요.",
+ "dur": 1.965,
+ "words": [
+  {
+   "text": "아,",
+   "start": 0.02,
+   "end": 0.04
+  },
+  {
+   "text": "후추",
+   "start": 0.563,
+   "end": 0.865
+  },
+  {
+   "text": "때문이네요.",
+   "start": 0.965,
+   "end": 1.965
+  }
+ ],
+ "source": {
+  "key": "8f322ec6ff66cd63d32da038600844d7",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5655,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 335
+ }
+}

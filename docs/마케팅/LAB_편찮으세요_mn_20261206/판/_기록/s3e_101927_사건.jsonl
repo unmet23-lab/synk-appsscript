@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a248ef-3bba-7cd3-aa84-98fa0e6550d2"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"이미지 생성 도구로 시작 패널의 구도와 질감을 유지하고, 마린이 재채기하는 순간을 한 장 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"마린이 눈을 꼭 감고 고개를 뒤로 젖혀 재채기하는 순간입니다."}}
+{"type":"turn.completed","usage":{"input_tokens":167050,"cached_input_tokens":138368,"cache_write_input_tokens":0,"output_tokens":1233,"reasoning_output_tokens":202}}

@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r4",
+ "text": "어머, 고마워요~",
+ "dur": 1.461,
+ "words": [
+  {
+   "text": "어머,",
+   "start": 0.03,
+   "end": 0.292
+  },
+  {
+   "text": "고마워요~",
+   "start": 0.674,
+   "end": 1.461
+  }
+ ],
+ "source": {
+  "key": "189ec49fcf49089372a14fb6873c92d1",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5210,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "학생의 공손한 걱정에 선생님이 감동해 다정하고 따뜻하게 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 337
+ }
+}

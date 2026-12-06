@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m6",
+ "text": "아… 아파요.",
+ "dur": 1.303,
+ "words": [
+  {
+   "text": "아…",
+   "start": 0.12,
+   "end": 0.141
+  },
+  {
+   "text": "아파요.",
+   "start": 0.425,
+   "end": 1.303
+  }
+ ],
+ "source": {
+  "key": "98eb291224f3d3a3f338f240859529a3",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1213,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "웃는 선생님 앞에서 실수를 깨달은 학생이 볼이 빨개져 머쓱하고 작은 목소리로 고쳐 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 484
+ }
+}

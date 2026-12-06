@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "에, 에, 에에취이!!!",
+ "dur": 1.614,
+ "words": [
+  {
+   "text": "에,",
+   "start": 0.02,
+   "end": 0.04
+  },
+  {
+   "text": "에,",
+   "start": 0.201,
+   "end": 0.221
+  },
+  {
+   "text": "에에취이!!!",
+   "start": 0.663,
+   "end": 1.614
+  }
+ ],
+ "source": {
+  "key": "f91b4f60ee4ccfe061084cb23c0309b4",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1248,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "후추 통에 가까이 다가간 학생이 참지 못하고 아주 크고 우렁차게 재채기를 터뜨린다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 462
+ }
+}

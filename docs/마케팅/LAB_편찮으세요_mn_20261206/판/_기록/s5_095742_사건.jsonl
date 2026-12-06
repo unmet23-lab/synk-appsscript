@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a248db-55f2-7550-83fe-a4efde752327"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"이미지 생성 도구로 두 캐릭터의 모습을 유지해, 요청하신 겨울 요리 교실 장면 한 장을 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Marin braces for a sneeze while Mongle watches worriedly in the cozy felt cooking classroom."}}
+{"type":"turn.completed","usage":{"input_tokens":136602,"cached_input_tokens":106752,"cache_write_input_tokens":0,"output_tokens":1377,"reasoning_output_tokens":153}}

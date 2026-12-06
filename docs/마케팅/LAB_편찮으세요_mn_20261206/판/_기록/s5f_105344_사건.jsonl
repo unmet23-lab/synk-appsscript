@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2490e-a0da-7272-87f6-a38d95ec3b37"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"같은 구도와 조명을 유지해, 재채기 직후 몽글과 마린이 멍해진 장면을 한 장 생성하겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"재채기 직후, 흩어진 그릇 사이로 마린과 오른쪽 끝의 몽글이 멍해진 펠트 교실 장면입니다."}}
+{"type":"turn.completed","usage":{"input_tokens":94793,"cached_input_tokens":64000,"cache_write_input_tokens":0,"output_tokens":1039,"reasoning_output_tokens":0}}

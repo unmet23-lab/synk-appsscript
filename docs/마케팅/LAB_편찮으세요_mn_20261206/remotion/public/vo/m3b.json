@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m3b",
+ "text": "선생님, 편찮으세요?",
+ "dur": 1.804,
+ "words": [
+  {
+   "text": "선생님,",
+   "start": 0.02,
+   "end": 0.685
+  },
+  {
+   "text": "편찮으세요?",
+   "start": 0.825,
+   "end": 1.804
+  }
+ ],
+ "source": {
+  "key": "18d7fd3067384f92cd1eaebeb91469f6",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.85,
+   "seed": 3210,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "외국인 친구도 따라 할 수 있게, 공손한 목소리 그대로 한 마디씩 천천히, 자연스럽게 한 번 더 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 547
+ }
+}

@@ -1,0 +1,127 @@
+{
+  "_예산": 260,
+  "_배우는말": [
+    {
+      "말": "편찮으세요",
+      "한글": "선생님, 편찮으세요?",
+      "읽기": "сонсэнним, пёнчанысэё?",
+      "뜻": "Багш аа, бие тань тавгүй юу?",
+      "초": 5,
+      "칸": [
+        "s6"
+      ],
+      "음성": [
+        "m3",
+        "m3b"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "its whole body jolts backward once with its navy helmet tipping back"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "asks a short worried question"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "its whole body jolts backward and its navy helmet tips far back"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "tilts its whole dome a little further forward in a small polite bow"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "rolls backward along the top of the counter like a soft ball"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "lowers its whole dome a little deeper into the bow"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "sways its helmet gently from side to side twice"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "tilts its helmet down toward the pepper mill as if it has just realised something"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "its whole coral dome stretches tall and then bounces high up into the air above the counter"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s10v2",
+    "key": "bends a little further down toward the lower right, its small hand reaching out softly"
+  },
+  "s11": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s11",
+    "key": "puffs its whole dome up a little taller and rounder"
+  },
+  "s12": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s12",
+    "key": "its whole body bobs gently up and down several times with both small hands pressed to its tummy"
+  }
+}

@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "선생님, 아파요?",
+ "dur": 1.325,
+ "words": [
+  {
+   "text": "선생님,",
+   "start": 0.14,
+   "end": 0.623
+  },
+  {
+   "text": "아파요?",
+   "start": 0.724,
+   "end": 1.325
+  }
+ ],
+ "source": {
+  "key": "bfcd79f9b7d07bdeff36642afa0e05ba",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1320,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "외국인 학생이 이번에는 조금 공손하게, 차분하고 낮은 목소리로 다시 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 496
+ }
+}

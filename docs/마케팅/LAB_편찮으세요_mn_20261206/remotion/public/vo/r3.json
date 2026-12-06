@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r3",
+ "text": "에, 에, 에취이!!!",
+ "dur": 1.861,
+ "words": [
+  {
+   "text": "에,",
+   "start": 0.02,
+   "end": 0.04
+  },
+  {
+   "text": "에,",
+   "start": 0.485,
+   "end": 0.505
+  },
+  {
+   "text": "에취이!!!",
+   "start": 0.949,
+   "end": 1.861
+  }
+ ],
+ "source": {
+  "key": "a872ed4fa86b20f99e055d48c19a4bb0",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5431,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "선생님이 고개를 갸웃하다가 참지 못하고 지금까지 중 가장 크게 우렁차게 재채기를 터뜨린다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 527
+ }
+}

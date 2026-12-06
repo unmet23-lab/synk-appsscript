@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r6",
+ "text": "몽글 씨, 아파요?",
+ "dur": 1.528,
+ "words": [
+  {
+   "text": "몽글",
+   "start": 0.03,
+   "end": 0.393
+  },
+  {
+   "text": "씨,",
+   "start": 0.473,
+   "end": 0.594
+  },
+  {
+   "text": "아파요?",
+   "start": 0.997,
+   "end": 1.528
+  }
+ ],
+ "source": {
+  "key": "51ae7a2b339715e995a7eb27efa8ecca",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1.05,
+   "seed": 5286,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "학생이 재채기하자 선생님이 다정하게, 보통 빠르기로 묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 353
+ }
+}
