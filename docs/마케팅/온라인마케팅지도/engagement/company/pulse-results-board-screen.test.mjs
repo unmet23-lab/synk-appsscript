@@ -199,12 +199,12 @@ test('받은편지함 화면: 불러오는 중 · 실패 · 읽지 못한 프로
 
 test('앱 잇기: 머리 「결과」 → 받은편지함(늦게 불러오는 직원 모듈), 서버 · 초기화 · 그리기 분기, 주소 저장은 보낸 날을 지킨다',()=>{
   const app=read('app.mjs'),views=read('views.mjs'),server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),sw=read('sw.js'),css=read('staff.css');
-  assert.match(views,/results:'결과'/);
-  assert.match(views,/\$\{btn\(STAFF_HEAD\.results,'results-board',s\.board\?'aria-current="page"':'','quiet staff-tab'\)\}/);
-  assert.match(views,/const home=!s\.project&&!s\.brands&&!s\.ledger&&!s\.board&&!s\.roster,/);
+  assert.match(views,/performance:'성과 · 매출'/);
+  assert.match(views,/\$\{btn\(STAFF_HEAD\.performance,'results-board',perf\?'aria-current="page"':'','quiet staff-tab'\)\}/);
+  assert.match(views,/const home=!s\.project&&!s\.brands&&!s\.ledger&&!s\.board&&!s\.roster&&!s\.admin,/);
   assert.match(app,/if\(action==='results-board'&&s\.mode==='staff'\)\{withLeave\(async\(\)=>\{resetContext\(\);await openBoard\(\);\}\);return;\}/);
   assert.match(app,/boardLoading\|\|=import\('\.\/results-board-view\.mjs'\)/);
-  assert.match(app,/\(s\.user\?\(s\.board\?boardView\(\):\(s\.brands\?brandsView\(\)/);
+  assert.match(app,/\(s\.user\?\(s\.admin\?adminView\(\):s\.board\?boardView\(\):\(s\.brands\?brandsView\(\)/);
   assert.match(app,/pendingRemote=null;s\.board=null;s\.ledger=null;/);
   assert.match(app,/request\('\/api\/pulse\/results'\+\(month\?'\?month='\+encodeURIComponent\(month\):''\),options\(\)\)/);
   assert.match(app,/places:film\.places\.map\(place=>\(\{name:String\(place\.name\|\|''\)\.trim\(\),medium:String\(place\.medium\|\|''\)\.trim\(\)\}\)\),\.\.\.\(film\.sentOn\?\{sentOn:film\.sentOn\}:\{\}\)\}\)\)\};/,'결과 칸에서 주소를 고쳐도 보낸 날이 남는다');

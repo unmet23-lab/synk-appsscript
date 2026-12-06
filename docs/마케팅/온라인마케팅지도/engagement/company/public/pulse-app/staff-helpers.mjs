@@ -1,0 +1,162 @@
+// PULSE 직원 실무 도우미(2026-12-07): 카톡 1클릭 안내문 · 방향 2안 초안 자동 채우기 · 빠진 것 정리 · 통계 업로드 초안 적용.
+// 직원 화면에서만 늦게 불러온다(손님 오프라인 셸 sw.js에 넣지 않는다).
+import {PACKAGES,MODEL_LINES,KINDS} from './request-data.mjs';
+import {CASTING_MODELS} from './casting-catalog.mjs';
+
+export const KAKAO_STAGES=Object.freeze([
+  {key:'direction',label:'방향 제안',hint:'방향 두 안을 보낸 뒤'},
+  {key:'payment',label:'결제 안내',hint:'글 콘티 확인 뒤 계좌 안내'},
+  {key:'draft',label:'1차안 도착',hint:'글 콘티 · 장면 이미지 전송 뒤'},
+  {key:'preview',label:'시안 도착',hint:'영상 시안을 올린 뒤'},
+  {key:'final',label:'최종 전달',hint:'완성본 납품 + 판매 추적 안내'},
+  {key:'results',label:'월간 성과',hint:'판매 결과 리포트 올린 뒤'},
+  {key:'nudge',label:'안부 리마인드',hint:'손님 확인이 3일 넘게 멈췄을 때'},
+]);
+
+export const DEFAULT_KAKAO_TEMPLATES=Object.freeze({
+  direction:'안녕하세요 {customer}님, SYNK PULSE입니다. 보내 주신 의뢰서를 바탕으로 방향 두 안을 준비해 두었어요. 아래 전용 링크에서 편한 쪽을 골라 주시면 바로 글 콘티를 써서 보내 드릴게요.\n{link}',
+  payment:'안녕하세요 {customer}님, SYNK PULSE입니다. 글 콘티 확인 감사해요. 방 안에 결제 안내(금액과 계좌)를 적어 두었어요. 입금 시 접수 번호 {number}을 함께 적어 주시면 확인 후 바로 제작에 들어갈게요.\n{link}',
+  draft:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 1차안(장면 확인)을 올려 두었어요. 컷마다 보시고 고칠 곳이 있으면 편하게 남겨 주세요.\n{link}',
+  preview:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 시안 영상이 도착했어요. 재생해 보시다가 바꿀 장면에 의견을 남겨 주시거나, 괜찮으면 승인 버튼을 눌러 주세요.\n{link}',
+  final:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 최종 완성본을 올려 두었어요. 바로 내려받으실 수 있고, 원하시면 무료 판매 추적 링크도 바로 세팅해 드릴게요.\n{link}',
+  results:'안녕하세요 {customer}님, SYNK PULSE입니다. 이번 달 영상 판매 결과 리포트를 방에 올려 두었어요. 영상 링크로 들어와 결제한 손님 숫자를 한눈에 보실 수 있어요.\n{link}',
+  nudge:'안녕하세요 {customer}님, SYNK PULSE입니다. 바쁘실 텐데 혹시 {title} 확인하실 시간이 있으실까요? 애매하거나 고민되는 부분이 있으면 톡으로 편하게 말씀해 주세요.\n{link}',
+});
+
+export const ADDON_META=Object.freeze({
+  'sales-tracking':{name:'무료 판매 추적 세팅',badge:'무료 기본 포함',priceHint:'무료 포함'},
+  'detail-boost':{name:'상세페이지 상단 전환 보강',badge:'전환 보강',priceHint:'협의 안내'},
+  'influencer-spread':{name:'인플루언서 채널 확산',badge:'채널 확산',priceHint:'채널별 안내'},
+  'monthly-hooks':{name:'월간 숏폼 훅 변형과 성과 점검',badge:'월간 관리',priceHint:'월간 협의'},
+});
+
+export const ADDON_STATUS_LABEL=Object.freeze({
+  sent:'요청 도착 · 검토 전',
+  reviewing:'검토 중',
+  quoted:'견적 · 안내 보냄',
+  active:'진행 중',
+  done:'완료',
+  closed:'닫힘',
+});
+
+export function recommendedKakaoStage(state=''){
+  if(state==='direction'||state==='redirect')return 'direction';
+  if(state==='pay')return 'payment';
+  if(state==='script'||state==='images')return 'draft';
+  if(state==='review')return 'preview';
+  if(state==='deliver'||state==='done')return 'final';
+  return 'nudge';
+}
+
+export function renderKakaoMessage(stageKey,project,{templates=null,inviteUrl=''}={}){
+  const key=Object.hasOwn(DEFAULT_KAKAO_TEMPLATES,stageKey)?stageKey:'nudge';
+  const raw=(templates&&typeof templates[key]==='string'&&templates[key].trim())?templates[key]:DEFAULT_KAKAO_TEMPLATES[key];
+  const r=project?.studio?.request||{};
+  const customer=String(r.answers?.contactName||project?.customerName||r.answers?.company||'고객').trim()||'고객';
+  const title=String(project?.title||'프로젝트').trim()||'프로젝트';
+  const number=String(r.number||'접수 번호').trim()||'접수 번호';
+  const link=String(inviteUrl||'').trim();
+  const filled=raw
+    .replaceAll('{customer}',customer)
+    .replaceAll('{title}',title)
+    .replaceAll('{number}',number)
+    .replaceAll('{link}',link?link:'(초대 링크를 발급해 붙여 주세요)');
+  return filled.trim();
+}
+
+export function autoDraftAskItems(checks=[]){
+  const missing=(Array.isArray(checks)?checks:[]).filter(item=>item&&!item.ok);
+  const lines=[];
+  for(const item of missing){
+    const label=String(item.label||'').trim();
+    const note=String(item.note||'').trim();
+    if(!label)continue;
+    if(/없어요$/.test(label)){
+      const itemName=label.replace(/[이가]? ?없어요$/,'').trim();
+      if(itemName)lines.push(`${itemName} — ${note||'장면 구성에 꼭 필요해서 미리 받아 두고 싶어요.'}`);
+    }else if(label.includes('사실 확인')){
+      lines.push(`${label} — ${note||'화면에 그대로 들어갈 문구라 확정 여부를 확인해 주세요.'}`);
+    }else if(label.includes('피할 말')){
+      lines.push(`피할 표현 정리 — ${note?`「${note}」 표현을 다른 말로 바꿀까요?`:'화면 문구에 피할 말이 들어 있어 표현을 맞추고 싶어요.'}`);
+    }
+  }
+  return lines.slice(0,6).join('\n');
+}
+
+export function autoDraftDirection(project){
+  const r=project?.studio?.request||{};
+  const a=r.answers||{};
+  const note=(r.notes||[]).at(-1)||null;
+  const pkg=PACKAGES.find(item=>item.id===a.package)||PACKAGES[0];
+  const kindInfo=KINDS.find(item=>item.id===a.kind);
+  const product=String(a.product||project?.title||'제품').trim();
+  const oneThing=String(a.oneThing||a.screenText||`${product}의 가장 확실한 매력`).trim().slice(0,90);
+  const proof=String(a.proof||'실제 사용 장면과 디테일').trim().slice(0,80);
+  const bold=a.bold||'twist';
+  const sec=pkg?.id==='s60'?60:pkg?.id==='s30'?30:15;
+  const mid=Math.max(3,Math.round(sec*0.35));
+  const end=Math.max(mid+3,sec-3);
+  const ts=s=>`0:${String(Math.min(59,Math.max(0,s))).padStart(2,'0')}`;
+
+  const sortedModels=[...CASTING_MODELS].sort((x,y)=>Number(MODEL_LINES[y.id]?.fits?.includes(a.kind)||0)-Number(MODEL_LINES[x.id]?.fits?.includes(a.kind)||0));
+  const modelId=a.models?.[0]||r.modelProposal?.modelId||sortedModels[0]?.id||'';
+  const firstLine=note?.lines?.[0]||`${product}, 한 번 보면 바로 고르게 되는 이유`;
+  const secondLine=note?.lines?.[1]||(bold==='safe'?`${oneThing} — 군더더기 없이 바로 보여 주는 정석 구성`:`기대했던 장면에서 한 번 비틀어 ${product}만 남기는 훅 구성`);
+
+  const opt1={
+    name:bold==='wild'?'한 방에 각인되는 반전 훅':'첫 3초 집중 · 정석 매력',
+    sentence:firstLine.slice(0,150),
+    flow:[
+      {at:'0:00',text:`${product}의 가장 인상적인 순간을 클로즈업으로 바로 열어 시선을 붙잡아요`},
+      {at:ts(mid),text:`${oneThing}을 눈으로 확인하게 보여 주고 ${proof}으로 신뢰를 채워요`},
+      {at:ts(end),text:`핵심 문구와 구매 행동 유도로 깔끔하게 마무리해요`},
+    ],
+    why:`${kindInfo?.label||'해당 업종'} 고객이 가장 빠르게 이해하고 반응하는 구조로, 의뢰하신 핵심 강점을 놓치지 않아요.`,
+    recommended:true,
+  };
+
+  const opt2={
+    name:bold==='safe'?'생활 속 공감 스토리':'시선 강탈 · 의외의 한 컷',
+    sentence:secondLine.slice(0,150),
+    flow:[
+      {at:'0:00',text:bold==='safe'?`일상에서 누구나 겪는 작은 불편을 2초 안에 공감되게 꺼내요`:`평범한 광고처럼 시작하다가 2초 만에 예상을 깨는 장면으로 시선을 멈춰요`},
+      {at:ts(mid),text:`${product}이 등장하며 분위기가 단번에 바뀌고 ${oneThing}이 또렷하게 드러나요`},
+      {at:ts(end),text:`여운이 남는 한 줄과 제품 컷으로 다시 보고 싶게 닫아요`},
+    ],
+    why:bold==='safe'?'친근한 생활 맥락에 녹여 저장과 공유가 자연스럽게 일어나게 설계했어요.':'피드 스크롤을 멈추게 하는 첫 3초 변주를 넣어 기억에 오래 남기도록 설계했어요.',
+    recommended:false,
+  };
+
+  return {
+    lead:`${product}의 핵심 강점은 그대로 두고, 첫 3초 시선을 잡는 방식만 두 가지로 나눠 제안해 드려요.`,
+    options:[opt1,opt2],
+    modelId,
+    price:(pkg?.price||0)*10000||'',
+    revisions:pkg?.revisions??3,
+  };
+}
+
+export function applySalesUploadToDraft(draft,upload,film){
+  if(!draft||!upload?.parsedDraft?.ok)return null;
+  const parsed=upload.parsedDraft;
+  const places=Array.isArray(film?.places)?film.places:[];
+  const channels=Array.isArray(parsed.channels)?parsed.channels:[];
+  const nextRows=draft.names.map((name,i)=>{
+    const place=places[i];
+    const med=String(place?.medium||'').toLowerCase();
+    const hit=channels.find(c=>(med&&String(c.medium||'').toLowerCase()===med)||String(c.name||'').trim()===String(name||'').trim())||channels[i]||null;
+    if(!hit)return ['0','0','0'];
+    return [String(hit.buyers??0),String(hit.items??0),String(hit.amount??0)];
+  });
+  const totalBuyers=parsed.total?.buyers??0;
+  const totalItems=nextRows.reduce((s,r)=>s+Number(r[1]||0),0);
+  const totalAmount=nextRows.reduce((s,r)=>s+Number(r[2]||0),0);
+  const maxRowBuyers=Math.max(0,...nextRows.map(r=>Number(r[0]||0)));
+  const sumRowBuyers=nextRows.reduce((s,r)=>s+Number(r[0]||0),0);
+  const safeBuyers=Math.max(maxRowBuyers,Math.min(sumRowBuyers,Number(totalBuyers)||0));
+  return {
+    ...draft,
+    total:[String(safeBuyers),String(totalItems),String(totalAmount)],
+    rows:nextRows,
+  };
+}

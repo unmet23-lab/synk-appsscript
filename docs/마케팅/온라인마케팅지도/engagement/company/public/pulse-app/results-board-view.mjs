@@ -91,6 +91,19 @@ export function boardLiveHtml(b,item,draft,film){
     ${b.sendError?`<p class="rb-error" role="alert">${esc(b.sendError)} <button type="button" class="rb-text" data-rb-do="reload" data-key="send">다시 불러오기</button></p>`:''}
     <p class="rb-hint"${just?' role="status" tabindex="-1" data-rb-sent':''}>${esc(hint)}${next?` <button type="button" class="rb-text" data-rb-do="pick" data-key="${esc(boardKey(next))}">다음 차례 열기</button>`:''}</p>`;
 }
+function boardUploadsHtml(project,draft,open){
+  const list=(Array.isArray(project?.uploads)?project.uploads:[]).filter(item=>item?.status==='pending');
+  if(!list.length)return '';
+  return `<div class="rb-uploads" aria-label="손님이 올린 통계 파일">
+    <p class="rb-up-h"><b>손님이 올린 통계 파일 ${list.length}건</b> · CSV는 버튼 한 번으로 아래 표에 바로 채워져요.</p>
+    <ul>${list.slice(0,4).map(item=>{
+      const sum=item.parsedSummary;
+      const canFill=open&&!!draft&&item.kind==='csv'&&item.parsedDraft?.ok;
+      const img=item.kind==='image'&&item.mediaUrl?safeUrl(item.mediaUrl,{media:true}):'';
+      return `<li><span><b>${esc(item.fileName)}</b>${sum?` · 결제고객 ${fmt(sum.buyers)}명 · ${fmt(sum.amount)}원`:''}</span><span class="rb-up-acts">${canFill?`<button type="button" class="rb-copy" data-rb-do="apply-upload" data-id="${esc(item.id)}" data-project="${esc(project.id||'')}">표에 채우기</button>`:''}${img?`<button type="button" class="rb-copy" data-action="image" data-src="${esc(img)}" data-label="${esc(item.fileName)}">캡처 보기</button>`:''}</span></li>`;
+    }).join('')}</ul>
+  </div>`;
+}
 function numbersHtml(b,item,film,draft){
   const project=b.data.projects[item.projectId],month=monthNo(b.data.month);
   if(!draft)return `<section class="rb-num" aria-labelledby="rb-num-h"><h3 id="rb-num-h">${month}월 숫자</h3><p class="rb-note">내일부터 이 달 숫자를 옮길 수 있어요.</p></section>`;
@@ -103,7 +116,7 @@ function numbersHtml(b,item,film,draft){
   const cell=(name,key,value,what)=>{const odd=String(value??'').trim()!==''&&num(value)==null;return `<td><input type="text" inputmode="numeric" data-rb-n="${key}" value="${esc(value)}" aria-label="${esc(name)} ${what}"${odd?' aria-invalid="true"':''}${open?'':' disabled'}></td>`;};
   const table=`<div class="rb-table-box"><table class="rb-table"><thead><tr><th scope="col">줄</th><th scope="col">결제고객수</th><th scope="col">상품결제건수</th><th scope="col">판매금액(원)</th></tr></thead><tbody>${rows.map(([name,vals,key],i)=>`<tr${i?'':' class="is-total"'}><th scope="row">${esc(name)}</th>${cell(name,key+'.0',vals[0],'결제고객수')}${cell(name,key+'.1',vals[1],'상품결제건수')}${cell(name,key+'.2',vals[2],'판매금액')}</tr>`).join('')}</tbody></table></div>`;
   return `<section class="rb-num" aria-labelledby="rb-num-h"><div class="rb-sec-head"><h3 id="rb-num-h">${month}월 숫자 · ${esc(period)}</h3><span class="rb-mono">방문 리포트 › 사용자 정의</span></div>
-    <p class="rb-note">가게 판매 통계 › ${esc(SALES_MENU_PATH)}에서 기간을 ${esc(period)}로 두고 줄마다 그대로 옮겨요.</p>${lockBox}${table}
+    <p class="rb-note">가게 판매 통계 › ${esc(SALES_MENU_PATH)}에서 기간을 ${esc(period)}로 두고 줄마다 그대로 옮겨요.</p>${lockBox}${boardUploadsHtml({...project,id:item.projectId},draft,open)}${table}
     <div class="rb-live" data-rb-live tabindex="-1">${boardLiveHtml(b,item,draft,film)}</div></section>`;
 }
 function detailHtml(b){

@@ -1,0 +1,173 @@
+// PULSE 직원 통합 작업실(2026-12-07): 3탭 머리 · 프로젝트 3탭 · 카톡 1클릭 · 방향 자동 채우기 · 휴면 안부 · CRM · 운영 설정 · 추가 서비스 · CSV 적용 테스트.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.location??=new URL('http://localhost/pulse-app/?mode=staff');
+const {renderKakaoMessage,autoDraftDirection,autoDraftAskItems,applySalesUploadToDraft,recommendedKakaoStage}=await import('./public/pulse-app/staff-helpers.mjs');
+const {staffCrmView}=await import('./public/pulse-app/staff-crm-view.mjs');
+const {staffAdminView}=await import('./public/pulse-app/staff-admin-view.mjs');
+const {deskView,resultsDeskView,newSalesDraft}=await import('./public/pulse-app/desk-view.mjs');
+const {picker,projectView,dialogContent}=await import('./public/pulse-app/views.mjs');
+const {staffBoard,deskModel}=await import('./public/pulse-app/room-view.mjs');
+
+const NOW=Date.parse('2026-12-07T03:00:00Z');
+const ago=hours=>new Date(NOW-hours*3600000).toISOString();
+const reqProject=(extra={})=>({
+  id:'p-unify-1',
+  title:'봄 로스팅 15초 광고',
+  customerName:'합성 로스터리',
+  stage:'planning',
+  updatedAt:ago(96),
+  createdAt:ago(120),
+  pendingSalesUploads:1,
+  versions:[],
+  messages:[],
+  studio:{
+    assets:[],
+    scenes:[],
+    request:{
+      number:'P-2026-077',
+      status:'confirmed',
+      submittedAt:ago(120),
+      paymentFlow:true,
+      paymentGuide:true,
+      answers:{kind:'food',package:'s15',channels:['shorts'],product:'콜드브루 캔',oneThing:'3초 만에 꺼내는 진짜 원두 향',proof:'당일 로스팅 100%',bold:'twist',contactName:'김사장'},
+      files:[],
+      asks:[],
+      rounds:[],
+      notes:[{by:'네온',at:ago(110),summary:'제품 포커스 좋음',lines:['아침 3초, 로스터리 원두 한 캔']}],
+    },
+    addons:{
+      requests:[
+        {id:'11111111-1111-4111-8111-111111111111',addonId:'sales-tracking',name:'무료 판매 추적 세팅',status:'sent',note:'스마트스토어 링크 부탁해요',storeUrl:'https://smartstore.naver.com/synth',at:ago(2)},
+      ],
+    },
+  },
+  ...extra,
+});
+
+test('staff-helpers: 카톡 1클릭 치환 · 방향 2안 자동 채우기 · CSV 초안 표 채우기',()=>{
+  const p=reqProject();
+  const msg=renderKakaoMessage('payment',p,{inviteUrl:'https://workspace.synk.im/pulse-app/#invite=tok123'});
+  assert.match(msg,/김사장님/);
+  assert.match(msg,/P-2026-077/);
+  assert.match(msg,/https:\/\/workspace\.synk\.im\/pulse-app\/#invite=tok123/);
+  assert.equal(recommendedKakaoStage('review'),'preview');
+  assert.equal(recommendedKakaoStage('pay'),'payment');
+
+  const dir=autoDraftDirection(p);
+  assert.equal(dir.options.length,2);
+  assert.ok(dir.lead.includes('콜드브루 캔'));
+  assert.ok(dir.options[0].sentence.includes('아침 3초'));
+  assert.ok(dir.options[0].flow.length>=3);
+
+  const askText=autoDraftAskItems([{ok:false,label:'제품 정면 사진이 없어요',note:'배경이 깔끔한 사진이 필요해요.'},{ok:true,label:'올릴 곳 있음'}]);
+  assert.match(askText,/제품 정면 사진 — 배경이 깔끔한 사진이 필요해요\./);
+
+  const film={title:'봄 영상',source:'spring-ad',postedAt:'2026-11-01',places:[{name:'인스타 릴스',medium:'reels'},{name:'유튜브 쇼츠',medium:'shorts'}]};
+  const draft=newSalesDraft(film,NOW);
+  const applied=applySalesUploadToDraft(draft,{
+    parsedDraft:{
+      ok:true,
+      total:{buyers:25,items:30,amount:900000},
+      channels:[{name:'인스타 릴스',medium:'reels',buyers:15,items:18,amount:540000},{name:'유튜브 쇼츠',medium:'shorts',buyers:12,items:12,amount:360000}],
+    },
+  },film);
+  assert.deepEqual(applied.total,['25','30','900000']);
+  assert.deepEqual(applied.rows,[['15','18','540000'],['12','12','360000']]);
+});
+
+test('제작 보드 휴면 감지 · 안부 톡 복사 · 추가 서비스 및 통계 도착 배지',t=>{
+  t.mock.timers.enable({apis:['Date'],now:NOW});
+  const dormantProj=reqProject({
+    id:'p-dormant',
+    updatedAt:ago(100), // 4일 대기
+    studio:{
+      ...reqProject().studio,
+      request:{
+        ...reqProject().studio.request,
+        rounds:[{round:1,kind:'script',oneLine:'한 문장',sentAt:ago(100),scenes:[]}],
+      },
+    },
+  });
+  const board=staffBoard([dormantProj],NOW);
+  assert.equal(board.dormant.length,1);
+  assert.equal(board.theirs[0].dormant,true);
+  assert.equal(board.theirs[0].addons,1);
+  assert.equal(board.theirs[0].uploads,1);
+
+  const html=picker({mode:'staff',user:{id:'u1',name:'담당자'},workspace:{projects:[dormantProj],canWrite:true}});
+  assert.match(html,/확인 대기 3일\+ 1건/);
+  assert.match(html,/추가 서비스 1/);
+  assert.match(html,/통계 도착 1/);
+  assert.match(html,/data-action="board-nudge" data-id="p-dormant">안부 톡 복사/);
+});
+
+test('의뢰 흐름 직원 프로젝트 통합 3탭(진행·소통 / 컷·영상 / 마케팅·결과) 및 기본 계좌 자동 채움',()=>{
+  const p=reqProject();
+  const stateBase={mode:'staff',user:{id:'u1',name:'담당자'},project:p,canEdit:true,workspace:{projects:[p]},deskView,resultsView:resultsDeskView,opsSettings:{bankGuide:{formatted:'기업은행 111-222-333 (예금주: 싱크)'}}};
+
+  const deskHtml=projectView({...stateBase,tab:'desk'});
+  assert.match(deskHtml,/class="staff-proj-nav"/);
+  assert.match(deskHtml,/진행 · 소통/);
+  assert.match(deskHtml,/컷 · 영상/);
+  assert.match(deskHtml,/마케팅 · 결과/);
+  assert.match(deskHtml,/data-desk-kakao/);
+  assert.match(deskHtml,/data-desk-access/);
+  assert.match(deskHtml,/data-desk-addons-banner/);
+  assert.match(deskHtml,/고급 · 프로젝트 설정과 제작 설계/);
+
+  const studioHtml=projectView({...stateBase,tab:'studio'});
+  assert.match(studioHtml,/class="staff-studio"/);
+  assert.match(studioHtml,/id="studio-scenes"/);
+  assert.match(studioHtml,/id="studio-review"/);
+  assert.match(studioHtml,/id="studio-history"/);
+
+  const resultsHtml=projectView({...stateBase,tab:'results',salesDesk:{projectId:p.id,status:'ready',links:null,sales:[],uploads:[{id:'u1',kind:'csv',fileName:'11월.csv',status:'pending',at:ago(1),parsedSummary:{buyers:14,items:16,amount:480000,matchedFilm:true},parsedDraft:{ok:true}}],editing:false}});
+  assert.match(resultsHtml,/data-form="desk-addon-update"/);
+  assert.match(resultsHtml,/무료 판매 추적 세팅/);
+  assert.match(resultsHtml,/11월\.csv/);
+
+  const payDialog=dialogContent('desk-pay-request',{guided:true,amount:290000,defaultGuide:'기업은행 111-222-333 (예금주: 싱크)'});
+  assert.match(payDialog,/받는 계좌: 기업은행 111-222-333 \(예금주: 싱크\)/);
+  const dirDialog=dialogContent('desk-direction',{round:1,models:[],price:290000,dueDate:'2026-12-20',revisions:2});
+  assert.match(dirDialog,/data-action="desk-direction-autofill"/);
+});
+
+test('고객 CRM · 브랜드 킷 및 통합 관리 허브 화면이 XSS 없이 렌더링된다',()=>{
+  const crmHtml=staffCrmView({
+    status:'ready',
+    query:'',
+    filter:'all',
+    selected:'합성 로스터리',
+    clients:[{
+      clientKey:'합성 로스터리',
+      company:'합성 로스터리 <script>',
+      contactName:'김사장',
+      phone:'010-0000-0000',
+      email:'owner@synth.test',
+      storeUrl:'https://smartstore.naver.com/synth',
+      brandKit:{tone:'따뜻한 아침 톤',avoidWords:'과장 금지',mustInclude:'당일 로스팅',logoNote:'우상단',visualNote:'자연광'},
+      nextFollowUp:{date:'2026-12-01',note:'연말 훅 제안'},
+      staffNote:'답장 빠름',
+      stats:{projectCount:2,activeCount:1,deliveredCount:1,totalPaidAmount:880000,totalMinBuyers:42},
+      projects:[{id:'p1',title:'봄 영상',stage:'delivered',number:'P-1',paidAmount:290000,minBuyers:42}],
+      canEdit:true,
+    }],
+  });
+  assert.match(crmHtml,/합성 로스터리 &lt;script&gt;/);
+  assert.doesNotMatch(crmHtml,/<script>/);
+  assert.match(crmHtml,/제안일 도래/);
+  assert.match(crmHtml,/data-form="crm-save"/);
+  assert.match(crmHtml,/88만원/);
+
+  const adminHtml=staffAdminView({
+    user:{id:'u1',name:'관리자',role:'admin'},
+    staffIntake:{canEdit:true,seats:{video:3,photo:2,queue:5},held:[],seatsNow:{video:{state:'open',used:1,total:3},photo:{state:'open',used:0,total:2},queue:{used:0,total:5}}},
+    admin:{tab:'ops',ops:{status:'ready',data:{canEdit:true,bankGuide:{bank:'기업은행',account:'111-222',holder:'싱크',formatted:'기업은행 111-222 (예금주: 싱크)'},kakaoTemplates:{},features:{marketing:true,people:true,myModels:false,personaRequest:false,personaReal:false}}}},
+  });
+  assert.match(adminHtml,/data-form="ops-bank"/);
+  assert.match(adminHtml,/data-form="ops-features"/);
+  assert.match(adminHtml,/data-form="ops-kakao"/);
+  assert.match(adminHtml,/data-form="pulse-seats"/);
+});

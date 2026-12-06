@@ -538,10 +538,13 @@ export function staffBoard(projects=[],now=Date.now(),{legacyTurn=null}={}){
     const due=promised||(/^\d{4}-\d{2}-\d{2}$/.test(p.dueDate||'')?p.dueDate:''),left=due?dayGap(today,due):null;
     const moved=Date.parse(p.updatedAt||p.createdAt||''),waited=Number.isFinite(moved)?Math.max(0,dayGap(kstDay(moved),today)):null;
     const missing=r&&state==='check'?deskChecks(p).filter(check=>!check.ok):[];
+    const dormant=turn==='them'&&waited!==null&&waited>=3;
+    const addons=archived?0:(Array.isArray(p?.studio?.addons?.requests)?p.studio.addons.requests:[]).filter(item=>['sent','reviewing','quoted','active'].includes(item?.status)).length;
+    const uploads=archived?0:Number(p?.pendingSalesUploads||0);
     const item={id:p.id,title:p.title||'',who:p.customerName||'',owner:p.ownerName||'',number:r?.number||'',at:r?.submittedAt||p.createdAt||'',
       kind:KINDS.find(item=>item.id===a.kind)?.label||'',pkg:r?(pkgOf(a)?`${pkgOf(a).label} ${pkgOf(a).title}`:''):'',
       state:r?deskState(p,state):LEGACY_STATE[p.stage]||'',note:String(p.nextStep||'').trim(),stage,step:STAFF_STAGES.findIndex(s=>s.id===stage)+1,turn,
-      fresh:!!r&&state==='check'&&!archived,due,left,waited,missing:missing.map(check=>check.label),picture:staffPicture(p,stage),...careOf(p,now)};
+      fresh:!!r&&state==='check'&&!archived,due,left,waited,dormant,dormantHot:dormant&&waited>=7,addons,uploads,missing:missing.map(check=>check.label),picture:staffPicture(p,stage),...careOf(p,now)};
     if(archived)rows.archived.push(item);else if(item.fresh)rows.fresh.push(item);else if(turn==='done')rows.done.push(item);else if(turn==='us')rows.ours.push(item);else rows.theirs.push(item);
   }
   const at=item=>String(item.at||'');
@@ -556,7 +559,8 @@ export function staffBoard(projects=[],now=Date.now(),{legacyTurn=null}={}){
   // 단계 칸: 답할 문의가 있는 건을 맨 위에(오래된 문의부터), 나머지는 전 순서 그대로. 머리 숫자의 문의는 끝난 건까지 센다(보관은 뺀다).
   const shown=[...rows.fresh,...rows.ours,...rows.theirs,...rows.done],asking=shown.filter(item=>item.asks>0).sort((x,y)=>String(x.askSince).localeCompare(String(y.askSince)));
   const column=id=>[...asking.filter(item=>item.stage===id),...shown.filter(item=>item.stage===id&&!item.asks)];
-  return {...rows,stages:STAFF_STAGES.map(s=>({...s,items:column(s.id)})),soon,total:live.length,asking,asks:asking.reduce((sum,item)=>sum+item.asks,0)};
+  const dormant=rows.theirs.filter(item=>item.dormant);
+  return {...rows,stages:STAFF_STAGES.map(s=>({...s,items:column(s.id)})),soon,dormant,total:live.length,asking,asks:asking.reduce((sum,item)=>sum+item.asks,0)};
 }
 // 내부 확인 화면: 답을 그대로 믿지 않고 빠진 칸을 코드가 먼저 짚는다. 판단(묻기 · 넘기기)은 사람이 한다.
 export function deskChecks(p){
@@ -611,6 +615,10 @@ export function deskModel(p){
     talk:deskTalk(p),
     // 인플루언서 광고 의뢰(조각 ②): 직원 보기의 의뢰 그대로(paid.ref 포함). 납품한 프로젝트에서도 desk가 이 칸을 그린다.
     people:peopleRequests(p),
+    // 추가 서비스 요청(2026-12-07) · 현재 방 상태(카톡 안내 추천 단계) · 통계 대기 수.
+    addons:Array.isArray(p?.studio?.addons?.requests)?p.studio.addons.requests:[],
+    roomState:roomState(p),
+    pendingSalesUploads:Number(p?.pendingSalesUploads||0),
     // 사진 상품: 내부 확인 화면이 판 이름 · 단계 이름 · 결제 안내를 사진 말로 쓴다(영상 상품은 키가 없다).
     ...(a.package==='photo'?{photo:true}:{})};
 }

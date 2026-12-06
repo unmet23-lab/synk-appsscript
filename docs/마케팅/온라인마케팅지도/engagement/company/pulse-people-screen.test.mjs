@@ -98,7 +98,7 @@ test('잇는 자리: 손님 칸은 결제 뒤 · 스위치가 켜진 방에서�
   assert.match(app,/const want=!demo&&projectFeatures\?\.people===true,p=peopleNow\(\);/);
   assert.match(app,/if\(error\?\.status===404\)\{p\.on=false;p\.status='off';if\(roomTab\(s\.tab\)==='people'&&!peopleSent\(\)\)s\.tab='overview';\}/);
   assert.match(app,/s\.brands\?brandsView\(\):s\.ledger\?ledgerView\(\):s\.roster\?rosterView\(\):picker\(s\)/);
-  assert.match(app,/s\.ledger=null;s\.roster=null;closeDialog\(\);/);
+  assert.match(app,/s\.ledger=null;s\.roster=null;s\.admin=null;s\.projectShare=null;s\.kakaoStage='';closeDialog\(\);/);
   assert.match(app,/request\('\/api\/pulse-people\/roster',\{\.\.\.options\(\),body:\{version:s\.roster\.version,entries\}\}\)/);
   assert.match(app,/if\(error\.status===409\)\{try\{await loadRoster\(\);\}catch\{\}\}/);
   assert.match(app,/request\('\/api\/settings\/pulse-features',\{\.\.\.options\(\),body:\{people:button\.dataset\.on==='1'\}\}\)/);
@@ -112,7 +112,7 @@ test('잇는 자리: 손님 칸은 결제 뒤 · 스위치가 켜진 방에서�
   assert.match(views,/const peopleOn=s=>isCustomerRoom\(s\)&&s\.people\?\.projectId===s\.project\?\.id&&\(s\.people\.on===true&&\['make','review'\]\.includes\(roomModel\(s\.project\)\.stage\)\|\|peopleRequests\(s\.project\)\.length>0\);/);
   assert.match(views,/if\(view==='people'&&peopleOn\(s\)\)return peopleRoom\(s\);/);
   assert.match(views,/\$\{info\.people\?peopleEntry\(s\):''\}/);
-  assert.match(views,/\$\{s\.staffIntake\?\.canEdit\?btn\(STAFF_HEAD\.roster,'people-roster'/);
+  assert.match(read('staff-admin-view.mjs'),/isAdmin\?\[\['roster','채널 명단'\]\]:\[\]/,'통합 관리 허브의 채널 명단 서브탭은 관리자만 본다');
   // 2판 ①: 머리의 입구는 단계 줄 밑이 아니라 「더 보기」 차림이다(조건 info.people 그대로).
   assert.match(views,/info\.people&&go\('people',t\('인플루언서 광고'\)\)/);assert.doesNotMatch(film,/\['people',t\('인플루언서 광고'\)\]/);
   assert.match(film,/\$\{p\?\.people\?`<p class="sx-done-next"><button type="button" class="sx-quiet" data-room-go="people">/);

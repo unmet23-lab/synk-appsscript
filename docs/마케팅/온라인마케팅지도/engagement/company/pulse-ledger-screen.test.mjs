@@ -125,11 +125,11 @@ test('건별 표: 칸마다 이름표(좁은 화면 카드), 결제 상태 · �
   assert.match(html,/<p class="ledger-note">볼 수 있는 프로젝트만 세어요 · 오늘 11월 14일 \(토\)<\/p>/);
 });
 
-test('직원 머리의 「운영판」 탭: 열면 aria-current가 운영판으로 옮고 제작 보드는 풀린다',()=>{
+test('직원 머리의 「성과 · 매출」 통합 탭: 운영판을 열면 aria-current가 성과 · 매출로 옮고 제작 보드는 풀린다',()=>{
   const base={mode:'staff',user:{id:'u1',name:'담당자'},workspace:{projects:[],canWrite:true}};
-  const tabs=html=>[...html.matchAll(/<button type="button" class="button quiet staff-tab" data-action="(\w+)" ([^>]*)>([^<]*)<\/button>/g)].map(m=>[m[1],m[2].includes('aria-current="page"'),m[3]]);
-  assert.deepEqual(tabs(header(base)),[['projects',true,'제작 보드'],['ledger',false,'운영판'],['brands',false,'고객 브랜드']]);
-  assert.deepEqual(tabs(header({...base,ledger:{month:'',data:null}})),[['projects',false,'제작 보드'],['ledger',true,'운영판'],['brands',false,'고객 브랜드']]);
+  const tabs=html=>[...html.matchAll(/<button type="button" class="button quiet staff-tab" data-action="([\w-]+)" ([^>]*)>([^<]*)<\/button>/g)].map(m=>[m[1],m[2].includes('aria-current="page"'),m[3]]);
+  assert.deepEqual(tabs(header(base)),[['projects',true,'제작 보드'],['results-board',false,'성과 · 매출'],['admin',false,'관리']]);
+  assert.deepEqual(tabs(header({...base,ledger:{month:'',data:null}})),[['projects',false,'제작 보드'],['results-board',true,'성과 · 매출'],['admin',false,'관리']]);
   assert.equal(header({mode:'customer'}).includes('data-action="ledger"'),false,'손님 머리에는 없다');
 });
 
@@ -160,10 +160,10 @@ test('앱 연결: 운영판은 직원만 늦게 불러오고(목록 밖), 결제
   assert.match(app,/if\(!data\|\|s\.ledger!==seen\|\|JSON\.stringify\(data\)===JSON\.stringify\(seen\.data\)\)return;\r?\n  if\(!canApplyRemote\(\)\)\{ledgerAt=0;return;\}\r?\n  const at=document\.activeElement,keep=at&&main\.querySelector\('\.staff-ledger'\)\?\.contains\(at\)\?at\.dataset\?\.month\?\?\(at\.matches\?\.\('\.ledger-month h1'\)\?'':null\):null;\r?\n  s\.ledger=\{month:data\.month,data\};render\(\{remote:true\}\);if\(keep!==null&&keep!==undefined\)focusLedger\(keep,!!at\.matches\?\.\('\.ledger-step'\)\);/,'조용히 다시 그려도 보던 달 단추(앞 · 다음 달 단추는 그 단추) · 머리에 초점(다시 검수 FB1 · FC1)');
   assert.doesNotMatch(css,/data-pay-requested/,'쓰지 않는 규칙은 남기지 않는다(FB2)');
   // 쉬기(화면 검수 F1): 운영판에서도 첫 화면으로 돌아가 쉬는 칸을 연다.
-  assert.ok(app.includes('if(s.project||s.brands||s.ledger)withLeave(async()=>{resetContext();'));
+  assert.ok(app.includes('if(s.project||s.brands||s.ledger||s.board||s.admin||s.roster)withLeave(async()=>{resetContext();'));
   assert.match(app,/if\(action==='ledger-month'&&s\.ledger&&\/\^\\d\{4\}-\(0\[1-9\]\|1\[0-2\]\)\$\/\.test\(button\.dataset\.month\|\|''\)\)/);
   assert.match(app,/ledgerViewLoading\|\|=import\('\.\/ledger-view\.mjs'\)\.then\(module=>\{s\.ledgerView=module\.ledgerDesk;s\.ledgerPlace=module\.placeLedger;\},error=>\{ledgerViewLoading=null;throw error;\}\);/,'모듈을 못 받으면 다음에 다시 받는다(카본 A1)');
-  assert.match(app,/:s\.error\?`<section class="staff-home staff-ledger" aria-label="운영판">\$\{ledgerAlert\(\)\}<div class="ledger-retry"><button type="button" class="button" data-action="ledger">운영판 다시 불러오기<\/button><\/div><\/section>`:/,'모듈 없이도 오류 · 다시 불러오기');
+  assert.match(app,/:s\.error\?`<section class="staff-home staff-ledger" aria-label="운영판">\$\{perfSubBar\('ledger'\)\}\$\{ledgerAlert\(\)\}<div class="ledger-retry"><button type="button" class="button" data-action="ledger">운영판 다시 불러오기<\/button><\/div><\/section>`:/,'모듈 없이도 오류 · 다시 불러오기');
   assert.match(app,/if\(s\.ledger===ask\)\{s\.error=error\.message;if\(ask\.data\)s\.ledger=\{month:ask\.data\.month,data:ask\.data\};\}/,'다른 달이 실패하면 보던 달로 되돌린다(카본 A2)');
   // 화면을 다시 그린 바로 뒤다. 「채널 명단」의 그림 줄 맞추기(인플루언서 조각 ③)는 그 사이에 올 수 있다.
   assert.match(app,/mountScreens\(\);(?:syncRosterShots\(main\);)?placeTimeline\(\);if\(s\.ledger\)s\.ledgerPlace\?\.\(main\);/,'그릴 때마다 막대 · 띠 자리를 넣는다');
