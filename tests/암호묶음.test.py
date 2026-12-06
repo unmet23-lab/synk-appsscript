@@ -757,6 +757,203 @@ class Incremental(Base):
         self.assertTrue(rows[0][1].endswith('바깥/글.md'))
 
 
+
+def link_dir(link, target):
+    """디렉터리 링크. 심볼릭 링크 권한이 없으면 junction으로 만든다."""
+    try:
+        os.symlink(target, link, target_is_directory=True)
+    except OSError:
+        if os.name != 'nt':
+            raise
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(target)], check=True, capture_output=True)
+
+
+def can_symlink_file(base):
+    probe, aim = Path(base) / '심링크시험', Path(base) / '심링크대상'
+    aim.write_text('x', encoding='utf-8')
+    try:
+        os.symlink(aim, probe)
+    except OSError:
+        return False
+    finally:
+        aim.unlink()
+    probe.unlink()
+    return True
+
+
+class FollowTargets(Base):
+    """.claude/projects 아래 D:로 옮긴 대화 기록 링크는 따라가고, 그 밖으로 가는 링크는 안 따라간다."""
+
+    def setUp(self):
+        super().setUp()
+        self.archive = self.base / 'D' / 'SYNK-claude-history' / 'projects'
+        self.archive.mkdir(parents=True)
+        self.projects = self.home / '.claude' / 'projects'
+        self.projects.mkdir(parents=True)
+
+    def root(self):
+        return M.Root(self.projects, skip_dirs=('memory',), follow_targets=(self.archive,))
+
+    def arcs(self, problems=None):
+        return sorted(r[1] for r in M.walk_root(self.root(), self.home, problems))
+
+    def test_default_is_empty_and_real_bundle_uses_archive_constant(self):
+        self.assertEqual(M.Root(self.projects).follow_targets, ())
+        root = next(r for r in M.define_bundles(self.home)['대화기록'].roots if Path(r.path) == self.projects)
+        self.assertEqual(root.follow_targets, (M.CLAUDE_HISTORY_ARCHIVE,))
+
+    def test_follows_dir_and_file_links_into_archive_and_restores_to_logical_place(self):
+        old = self.archive / '옛프로젝트'
+        (old / '하위').mkdir(parents=True)
+        (old / 'a.jsonl').write_text('옛 대화', encoding='utf-8')
+        (old / '하위' / 'b.jsonl').write_text('옛 하위', encoding='utf-8')
+        (old / 'memory').mkdir()
+        (old / 'memory' / '메모.md').write_text('메모는 작업 방식 층', encoding='utf-8')
+        self.write('.claude/projects/새프로젝트/c.jsonl', '새 대화')
+        link_dir(self.projects / '옛프로젝트', old)
+        expected = ['.claude/projects/새프로젝트/c.jsonl', '.claude/projects/옛프로젝트/a.jsonl', '.claude/projects/옛프로젝트/하위/b.jsonl']
+        if can_symlink_file(self.base):
+            (self.archive / '단독.jsonl').write_text('단독 파일', encoding='utf-8')
+            os.symlink(self.archive / '단독.jsonl', self.projects / '단독.jsonl')
+            expected.append('.claude/projects/단독.jsonl')
+        problems = []
+        self.assertEqual(self.arcs(problems), sorted(expected))
+        self.assertEqual(problems, [])
+        bundle = M.Bundle('대화기록', 'incremental', ('77yuhbs',), roots=[self.root()])
+        self.assertEqual(M.run_bundle(self.ctx, bundle)['files'], len(expected))
+        home2 = self.base / 'home2'
+        home2.mkdir()
+        self.restore(self.base / 'b' / '대화기록', home2)
+        self.assertEqual((home2 / '.claude/projects/옛프로젝트/a.jsonl').read_text(encoding='utf-8'), '옛 대화')
+        self.assertEqual((home2 / '.claude/projects/옛프로젝트/하위/b.jsonl').read_text(encoding='utf-8'), '옛 하위')
+        self.assertEqual((home2 / '.claude/projects/새프로젝트/c.jsonl').read_text(encoding='utf-8'), '새 대화')
+        self.assertFalse((home2 / '.claude/projects/옛프로젝트/memory').exists())
+        self.assertFalse((home2 / 'D').exists())
+        if '.claude/projects/단독.jsonl' in expected:
+            self.assertEqual((home2 / '.claude/projects/단독.jsonl').read_text(encoding='utf-8'), '단독 파일')
+            self.assertFalse((home2 / '.claude/projects/단독.jsonl').is_symlink())
+
+    def test_link_outside_allowed_targets_is_not_followed(self):
+        outside = self.base / '바깥'
+        outside.mkdir()
+        (outside / '비밀.txt').write_text('x', encoding='utf-8')
+        # 이름이 비슷한 이웃 폴더(projects-other)도 허용 대상의 하위가 아니다
+        neighbour = self.archive.parent / 'projects-other'
+        neighbour.mkdir()
+        (neighbour / '이웃.jsonl').write_text('x', encoding='utf-8')
+        self.write('.claude/projects/a.jsonl', '내용')
+        link_dir(self.projects / '바깥연결', outside)
+        link_dir(self.projects / '이웃연결', neighbour)
+        if can_symlink_file(self.base):
+            os.symlink(outside / '비밀.txt', self.projects / '비밀.txt')
+        self.assertEqual(self.arcs(), ['.claude/projects/a.jsonl'])
+        # 따라간 폴더 안의 다른 바깥 링크도 건너뛴다
+        old = self.archive / '옛'
+        old.mkdir()
+        (old / 'x.jsonl').write_text('x', encoding='utf-8')
+        link_dir(old / '바깥', outside)
+        link_dir(self.projects / '옛', old)
+        self.assertEqual(self.arcs(), ['.claude/projects/a.jsonl', '.claude/projects/옛/x.jsonl'])
+
+    def test_cyclic_links_finish_without_loop(self):
+        old = self.archive / '옛'
+        old.mkdir()
+        (old / 'a.jsonl').write_text('x', encoding='utf-8')
+        link_dir(old / '고리', self.archive)   # 보관 뿌리로 되돌아간다
+        link_dir(old / '제자리', old)          # 자기 자신
+        link_dir(self.projects / '옛', old)
+        done = []
+        worker = __import__('threading').Thread(target=lambda: done.append(self.arcs()), daemon=True)
+        worker.start()
+        worker.join(20)
+        self.assertTrue(done, '순환 링크에서 끝나지 않았다')
+        arcs = done[0]
+        self.assertIn('.claude/projects/옛/a.jsonl', arcs)
+        self.assertEqual(len(arcs), len(set(arcs)))
+        self.assertLessEqual(len(arcs), 2)
+
+    def test_broken_link_is_skipped_without_error(self):
+        gone = self.archive / '사라짐'
+        gone.mkdir()
+        link_dir(self.projects / '사라짐', gone)
+        if can_symlink_file(self.base):
+            os.symlink(self.archive / '없는파일.jsonl', self.projects / '없는파일.jsonl')
+        gone.rmdir()
+        self.write('.claude/projects/a.jsonl', '내용')
+        problems = []
+        self.assertEqual(self.arcs(problems), ['.claude/projects/a.jsonl'])
+        self.assertEqual(problems, [])
+
+    def test_missing_follow_target_root_is_reported_once(self):
+        # 대상 뿌리(D:/SYNK-claude-history/projects) 자체가 사라지면 조용히 넘어가지 않고 한 번만 적는다
+        for name in ('옛1', '옛2'):
+            (self.archive / name).mkdir()
+            link_dir(self.projects / name, self.archive / name)
+        self.write('.claude/projects/a.jsonl', '내용')
+        shutil.rmtree(self.archive)
+        self.assertFalse(self.archive.exists())
+        problems = []
+        self.assertEqual(self.arcs(problems), ['.claude/projects/a.jsonl'])
+        self.assertEqual(problems, ['FOLLOW_TARGET_MISSING'])
+        self.assertEqual(self.arcs(), ['.claude/projects/a.jsonl'])  # problems 없이 불러도 터지지 않는다
+
+    def test_single_broken_link_inside_existing_target_is_not_reported(self):
+        (self.archive / '남음').mkdir()
+        (self.archive / '남음' / 'b.jsonl').write_text('x', encoding='utf-8')
+        link_dir(self.projects / '남음', self.archive / '남음')
+        gone = self.archive / '사라짐'
+        gone.mkdir()
+        link_dir(self.projects / '사라짐', gone)
+        shutil.rmtree(gone)
+        self.assertTrue(self.archive.exists())
+        problems = []
+        self.assertEqual(self.arcs(problems), ['.claude/projects/남음/b.jsonl'])
+        self.assertEqual(problems, [])
+
+
+class KeyBundleScope(Base):
+    """열쇠 묶음에 새로 든 제미나이 · 추가 Claude 계정 · 솔리오 AI 구독 폴더는 인증 · 설정 파일만 고른다."""
+
+    def test_new_key_roots_pick_only_auth_and_settings(self):
+        subs = 'AppData/Roaming/SYNK Desktop/im.synk.platform.preview/AiSubscriptions'
+        wanted = [
+            '.gemini/oauth_creds.json', '.gemini/google_accounts.json', '.gemini/installation_id', '.gemini/settings.json',
+            # 하위 어느 자리에 놓여도 제미나이 인증 · 설정 파일은 열쇠 묶음이 맡는다(평문 층은 settings.json을 고르지 않는다)
+            '.gemini/profiles/work/google_accounts.json', '.gemini/config/oauth_creds.json', '.gemini/skills/installation_id', '.gemini/config/settings.json',
+            '.gemini/antigravity/antigravity_state.pbtxt', '.gemini/antigravity/installation_id',
+            '.solio/accounts/claude-a/.credentials.json', '.solio/accounts/claude-a/.claude.json',
+            '.claude-accounts/work/.credentials.json', '.claude-accounts/work/settings.json',
+            f'{subs}/board.json', f'{subs}/prices.json', f'{subs}/opus-worker-active.sqlite', f'{subs}/history.jsonl',
+            f'{subs}/accounts/claude-x/.credentials.json', f'{subs}/accounts/claude-x/.claude.json', f'{subs}/accounts/claude-x/settings.json',
+            f'{subs}/accounts/gemini-y/oauth/antigravity-oauth-token', f'{subs}/accounts/gemini-y/installation_id',
+            f'{subs}/accounts/gpt-z/auth.json', f'{subs}/accounts/gpt-z/config.toml', f'{subs}/accounts/gpt-z/synk-account.json',
+            f'{subs}/accounts/higgsfield-abc/.config/higgsfield/credentials.json', f'{subs}/accounts/higgsfield-abc/.config/higgsfield/config.json',
+            f'{subs}/accounts/gemini-cli/.gemini/oauth_creds.json', f'{subs}/accounts/gemini-cli/.gemini/google_accounts.json',
+            f'{subs}/accounts/gemini-cli/.gemini/antigravity_state.pbtxt',
+        ]
+        unwanted = [
+            '.gemini/GEMINI.md', '.gemini/antigravity/brain/x.json', '.gemini/history/a.json',
+            '.gemini/projects.json', '.gemini/skills/x/SKILL.md', '.gemini/antigravity/cache/settings.json', '.gemini/antigravity/cache/oauth_creds.json',
+            '.gemini/history/oauth_creds.json', '.gemini/tmp/installation_id', '.gemini/sandbox/settings.json',
+            '.solio/accounts/claude-a/projects/p/s.jsonl', '.solio/accounts/claude-a/skills/x/settings.json',
+            '.claude-accounts/work/logs/settings.json', '.claude-accounts/work/debug.log',
+            f'{subs}/token-usage.json', f'{subs}/board.json.bak-20261201', f'{subs}/run/board.json',
+            f'{subs}/accounts/claude-x/projects/p/settings.json', f'{subs}/accounts/claude-x/skills/s/settings.json',
+            f'{subs}/accounts/claude-x/logs/auth.json', f'{subs}/accounts/claude-x/x.log', f'{subs}/accounts/claude-x/history.jsonl',
+            f'{subs}/accounts/claude-x/AppData/Roaming/settings.json', f'{subs}/accounts/gpt-z/sandbox/auth.json',
+            f'{subs}/accounts/gemini-y/presence/settings.json', f'{subs}/accounts/gpt-z/backups/auth.json',
+        ]
+        for rel in wanted + unwanted:
+            self.write(rel, '{}')
+        self.write(f'{subs}/accounts/claude-x/big/.credentials.json', 'x' * (3 << 20))  # 2MiB 넘는 파일은 안 넣는다
+        prefixes = ('.gemini', '.solio', '.claude-accounts', 'AppData')
+        roots = [r for r in M.define_bundles(self.home)['열쇠'].roots
+                 if Path(r.path).relative_to(self.home).as_posix().startswith(prefixes)
+                 and not Path(r.path).relative_to(self.home).as_posix().startswith('AppData/Roaming/postgresql')]
+        picked = sorted(r[1] for r in M.select(M.Bundle('열쇠', 'whole', ('77yuhbs',), roots=roots), self.home))
+        self.assertEqual(picked, sorted(wanted))
+
+
 class Extract(Base):
     def archive(self, entries, name='x.tar.zst'):
         out = self.base / name

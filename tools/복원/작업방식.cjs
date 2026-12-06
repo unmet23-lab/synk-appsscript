@@ -62,10 +62,14 @@ function 범위표(자리) {
   const md = (rel) => /\.md$/i.test(rel);
   const 저장소안봄 = new Set(['node_modules', '.git', '.tmp', 'worktrees', 'output', 'artifacts', 'dist', 'build', 'builds', '.expo', '.next', 'coverage', '__pycache__', '.venv', 'venv', '.cache', 'public-site']);
   const 표 = [
-    { 곳: 'claude', 뿌리: path.join(집, '.claude'), 고름: (r) => ['CLAUDE.md', 'settings.json', 'keybindings.json'].includes(r) || /^(?:skills|scheduled-tasks|plans|agents|commands)\//.test(r) || /^plugins\/(?:known_marketplaces|installed_plugins)\.json$/.test(r),
+    { 곳: 'claude', 뿌리: path.join(집, '.claude'), 고름: (r) => ['CLAUDE.md', '공통작업선호.md', 'settings.json', 'keybindings.json'].includes(r) || /^(?:skills|scheduled-tasks|plans|agents|commands)\//.test(r) || /^plugins\/(?:known_marketplaces|installed_plugins)\.json$/.test(r),
       안봄: new Set(['synced', '.trash', 'node_modules', '__pycache__', '.venv', 'cache', 'projects', 'file-history', 'shell-snapshots', 'sessions', 'session-env', 'telemetry', 'downloads', 'backups', 'daemon', 'spares', 'marketplaces', 'store', 'scheduled-tasks-orphans-20261017']), 검사: '설정', 필수: true },
     { 곳: 'codex', 뿌리: path.join(집, '.codex'), 고름: (r) => ['AGENTS.md', 'hooks.json', 'keybindings.json', 'config.toml'].includes(r) || /^(?:rules|skills|memories|memories_v2|automations)\//.test(r),
       안봄: new Set(['worktrees', 'generated_images', 'sessions', 'archived_sessions', 'plugins', 'vendor_imports', 'logs', 'tmp', '.tmp', 'cache', 'artifact-backups', 'visualizations', 'scratch', 'sqlite', 'secrets', '.sandbox', '.sandbox-bin', '.sandbox-secrets', 'runtime']), 검사: '설정' },
+    // 제미나이 지침 · 스킬. settings.json(base64 덩어리)은 처음부터 고르지 않고 암호묶음.py 열쇠 묶음만 맡는다 — 평문과 열쇠가 같은 파일을 두고 다투지 않는다.
+    // 하위 폴더의 oauth_creds.json · google_accounts.json · installation_id · settings.json은 판정이 평문에서 빼고 작업방식_제외.json(갈곳 열쇠)에 적는다.
+    { 곳: 'gemini', 뿌리: path.join(집, '.gemini'), 고름: (r) => ['GEMINI.md', 'projects.json'].includes(r) || (/^(?:skills|config)\//.test(r) && !/\.bak(?:[-.]|$)/.test(r)),
+      안봄: new Set(['antigravity', 'antigravity-cli', 'history', 'sandbox', 'tmp', 'node_modules', '__pycache__', '.venv']), 검사: '설정' },
     { 곳: 'agents', 뿌리: path.join(집, '.agents'), 고름: (r) => /^skills\//.test(r), 안봄: new Set(['node_modules', '__pycache__', '.venv']), 검사: '설정' },
     { 곳: 'ai-accounts', 뿌리: path.join(집, '.ai-accounts'), 고름: (r) => /^[^/]+\.(?:mjs|ps1|json)$/.test(r) && !/\.bak|account-hook\.log/.test(r),
       안봄: new Set(['board', 'claude-session-backups', 'claude-unmet23', 'codex-synk.yuh', 'higgsfield-founder', 'higgsfield-unmet23', 'typecast-unmet23']), 검사: '설정' },
@@ -128,7 +132,7 @@ function 열쇠토큰모음(자리) {
   const { 집, 문서 } = 자리;
   // 서버 드라이브 폴더의 목록 · 영수증(.manifest · proof)은 뺀다 — 해시 · 알고리즘 이름이 문서에도 나와 오탐만 낸다(11-09 재기에서 암호.js · README가 걸렸다).
   const 뿌리들 = [path.join(집, 'SYNK_보안'), path.join(집, '.clasprc.json'), path.join(집, '.synk-drive-77yuhbs', '.clasprc.json'),
-    path.join(집, '.codex', 'auth.json'), path.join(집, '.synk-vertex-oauth.json'), path.join(집, '.synk-vertex-oauth.77yuhbs.json'), path.join(집, '.grok', 'auth.json'),
+    path.join(집, '.codex', 'auth.json'), path.join(집, '.synk-vertex-oauth.json'), path.join(집, '.synk-vertex-oauth.77yuhbs.json'), path.join(집, '.grok', 'auth.json'), path.join(집, '.gemini', 'oauth_creds.json'),
     path.join(문서, 'SYNK-talk', '.env'), path.join(집, '.synk-backup-key', 'talk-pgpass.conf')];
   const 모음 = new Set();
   const 지문 = crypto.createHash('sha256');
@@ -182,6 +186,8 @@ function 판정(줄, 파일, 도구, 모음, 받은데이터) {
   const 경로 = `${줄.곳}/${rel}`;
   if (안올림이름.test(rel)) return { 까닭: 'not-for-plain', 갈곳: '' };
   if (도구.금지인가(rel) || 도구.금지인가(경로)) return { 까닭: 'credential-path', 갈곳: '열쇠' };
+  // 제미나이 · 구글 계정 인증 파일과 .gemini 아래 settings.json은 이름만으로 열쇠 쪽이다(내용 검사가 놓쳐도 평문으로 안 나간다).
+  if (/(?:^|\/)(?:oauth_creds\.json|google_accounts\.json|installation_id)$/i.test(rel) || (줄.곳 === 'gemini' && /(?:^|\/)settings\.json$/i.test(rel))) return { 까닭: 'credential-path', 갈곳: '열쇠' };
   if ((받은데이터 ? 받은데이터.length : 크기) > 큰파일) return { 까닭: 'over-10MiB', 갈곳: '작업기록' };
   let 데이터 = 받은데이터;
   if (!데이터) { try { 데이터 = fs.readFileSync(절대); } catch { return { 까닭: 'unreadable', 갈곳: '' }; } }

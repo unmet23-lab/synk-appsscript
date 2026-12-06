@@ -493,3 +493,66 @@ test('실제 범위표: 공개 저장소에서 온 파일 경로가 .tmp · work
   assert.ok(!표.find((r) => r.곳 === 'codex').고름('auth.json'));
   assert.ok(!표.find((r) => r.곳 === 'ai-accounts').고름('codex-synk.yuh/auth.json'));
 });
+
+test('실제 범위표: 공통 작업 선호와 제미나이 지침 · 스킬은 고르고, 제미나이 settings.json · 인증 · 백업 · 내부 폴더는 뺀다(열쇠 묶음 전담)', () => {
+  const 자리 = 도구.집자리({ SYNK_복원_집: path.join(os.tmpdir(), '없는집') });
+  const 표 = 도구.범위표(자리);
+  assert.ok(표.find((r) => r.곳 === 'claude').고름('공통작업선호.md'));
+  const 제미나이 = 표.find((r) => r.곳 === 'gemini');
+  assert.ok(제미나이);
+  assert.equal(제미나이.뿌리, path.join(자리.집, '.gemini'));
+  for (const rel of ['GEMINI.md', 'projects.json', 'skills/x/SKILL.md', 'config/hooks.json']) assert.ok(제미나이.고름(rel), rel);
+  for (const rel of ['settings.json', 'oauth_creds.json', 'google_accounts.json', 'installation_id', 'config/hooks.json.bak', 'config/hooks.json.bak-20261201', 'config/a.bak.json', 'antigravity/installation_id']) assert.ok(!제미나이.고름(rel), rel);
+  // 하위 폴더의 인증 사본은 고르되(열쇠 묶음이 맡게 제외 목록에 오르도록) 판정이 평문에서 빼 열쇠로 보낸다
+  for (const rel of ['config/google_accounts.json', 'config/oauth_creds.json', 'skills/installation_id', 'skills/x/OAUTH_CREDS.JSON', 'config/settings.json', 'skills/x/Settings.JSON']) {
+    assert.ok(제미나이.고름(rel), rel);
+    assert.deepEqual(도구.판정(제미나이, { rel, 절대: path.join(자리.집, '.gemini', rel), 크기: 2 }, 정책, new Set(), Buffer.from('{}')), { 까닭: 'credential-path', 갈곳: '열쇠' }, rel);
+  }
+  for (const 이름 of ['antigravity', 'antigravity-cli', 'history', 'sandbox', 'tmp']) assert.ok(제미나이.안봄.has(이름), 이름);
+});
+
+test('제미나이 범위표로 돌리면 지침 · 스킬만 원격에 가고, oauth_creds.json의 실제 토큰이 든 문서는 열쇠 쪽으로 빠진다', () => {
+  const t = 판();
+  try {
+    const 토큰 = '1//0gAbCdEfGhIjKlMnOpQr7StUvWxYz0123456789zz';
+    const 접근 = 'ya29.Zq8Wm3Kd7Lp2Nx5Rt9Vb4Hc6Jf1Gs0Ae';
+    t.쓰기('.gemini/oauth_creds.json', JSON.stringify({ access_token: 접근, refresh_token: 토큰, plain_id: 'Pz7Qk2Lm9Xw4Rt8Nv3Bc6Hd1Fg5Js0' }));
+    t.쓰기('.gemini/google_accounts.json', '{"active":"someone"}');
+    t.쓰기('.gemini/settings.json', '{"security":{"auth":{"selectedType":"oauth-personal"}}}');
+    t.쓰기('.gemini/GEMINI.md', '# 제미나이 지침\n');
+    t.쓰기('.gemini/skills/a/SKILL.md', '스킬\n');
+    t.쓰기('.gemini/config/hooks.json.bak', '{}');
+    t.쓰기('.gemini/antigravity/brain/x.md', '내부\n');
+    // 하위 폴더에 놓인 인증 · 계정 사본도 평문으로 가지 않는다
+    t.쓰기('.gemini/config/google_accounts.json', '{"active":"someone"}');
+    t.쓰기('.gemini/config/oauth_creds.json', '{"note":"사본"}');
+    t.쓰기('.gemini/skills/installation_id', 'abc-def');
+    t.쓰기('.gemini/config/settings.json', '{"note":"하위 설정"}');
+    // 서명 규칙이 모르는 꼴의 값도 실제 열쇠 값 대조로 걸린다
+    t.쓰기('Documents/repo/토큰옮김.md', '메모: Pz7Qk2Lm9Xw4Rt8Nv3Bc6Hd1Fg5Js0\n');
+    t.쓰기('Documents/repo/정상.md', '평범한 글\n');
+    const 제미나이 = 도구.범위표(t.자리).find((r) => r.곳 === 'gemini');
+    const 값 = 도구.돌리기({}, t.의존({ 표: [...t.표, 제미나이] }));
+    assert.equal(값.status, 'success', JSON.stringify(값));
+    const 목록 = t.맨목록();
+    assert.ok(목록.includes('gemini/GEMINI.md'));
+    assert.ok(목록.includes('gemini/skills/a/SKILL.md'));
+    for (const 빠짐 of ['gemini/settings.json', 'gemini/config/settings.json', 'gemini/oauth_creds.json', 'gemini/google_accounts.json', 'gemini/config/hooks.json.bak', 'gemini/antigravity/brain/x.md', 'gemini/config/google_accounts.json', 'gemini/config/oauth_creds.json', 'gemini/skills/installation_id', '문서/repo/토큰옮김.md']) assert.ok(!목록.includes(빠짐), 빠짐);
+    assert.ok(목록.includes('문서/repo/정상.md'));
+    const 제외 = JSON.parse(fs.readFileSync(path.join(t.자리.상태, '작업방식_제외.json'), 'utf8'));
+    assert.ok(제외.파일.some((r) => r.경로.endsWith('토큰옮김.md') && r.갈곳 === '열쇠' && r.까닭 === 'known-secret-value'), JSON.stringify(제외));
+    // 맨 위 settings.json은 평문 범위에 아예 없다(고르지 않으니 제외 목록에도 없다) — 열쇠 묶음의 .gemini 규칙이 맡는다
+    assert.ok(!제외.파일.some((r) => r.경로 === 'gemini/settings.json'), JSON.stringify(제외));
+    // 하위 폴더의 제미나이 인증 · 설정 파일은 평문에 없고, 제외 목록에 갈곳 열쇠로 오른다
+    for (const rel of ['config/oauth_creds.json', 'config/google_accounts.json', 'skills/installation_id', 'config/settings.json']) {
+      const 줄 = 제외.파일.find((r) => r.경로 === `gemini/${rel}`);
+      assert.ok(줄, rel);
+      assert.equal(줄.갈곳, '열쇠', rel);
+      assert.equal(줄.까닭, 'credential-path', rel);
+      assert.equal(path.resolve(줄.source), path.resolve(t.집, '.gemini', ...rel.split('/')), rel);
+    }
+    const 전부 = execFileSync('git', ['--git-dir', t.원격, 'log', '--all', '-p', '--format=%H'], { encoding: 'utf8', maxBuffer: 16 << 20 });
+    for (const 값하나 of [토큰, 접근, 'Pz7Qk2Lm9Xw4Rt8Nv3Bc6Hd1Fg5Js0']) assert.ok(!전부.includes(값하나));
+    assert.ok(!JSON.stringify(제외).includes('Pz7Qk2Lm9Xw4Rt8Nv3Bc6Hd1Fg5Js0'));
+  } finally { t.끝(); }
+});

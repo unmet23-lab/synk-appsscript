@@ -68,7 +68,7 @@ function 점검(값, 돌림 = 돌려보기) {
   let 꾸러미메모 = 0;
   try { 꾸러미메모 = 파일수(path.join(꾸러미, '메모')); } catch {}
   칸('작업 방식', '메모', 메모파일 > 0 && 메모파일 >= 꾸러미메모, `프로젝트 ${메모폴더}곳 · 파일 ${메모파일}개(꾸러미 ${꾸러미메모}개)`);
-  for (const [이름, 곳] of [['Claude 설정', '.claude/settings.json'], ['Claude 지침', '.claude/CLAUDE.md'], ['GPT 지침', '.codex/AGENTS.md'], ['창고 도구', 'Documents/SYNK_원본창고/창고.py'], ['복호화 도구', 'Documents/SYNK_원본창고/암호.js']]) {
+  for (const [이름, 곳] of [['Claude 설정', '.claude/settings.json'], ['Claude 지침', '.claude/CLAUDE.md'], ['공통 작업 선호', '.claude/공통작업선호.md'], ['Gemini 지침', '.gemini/GEMINI.md'], ['GPT 지침', '.codex/AGENTS.md'], ['창고 도구', 'Documents/SYNK_원본창고/창고.py'], ['복호화 도구', 'Documents/SYNK_원본창고/암호.js']]) {
     칸('작업 방식', 이름, fs.existsSync(path.join(집, 곳)));
   }
   칸('작업 방식', 'Claude 스킬', 파일수(path.join(집, '.claude', 'skills')) > 0, `${파일수(path.join(집, '.claude', 'skills'))}개`);
@@ -96,7 +96,7 @@ function 점검(값, 돌림 = 돌려보기) {
 /** 꾸러미 파일이 제자리와 다르면 보관 폴더에 복사한다. 제자리에 없는 파일은 복원이 이미 넣었다. 다른 수를 준다. */
 function 차이모으기(값) {
   const { 집, 꾸러미, 차이보관 } = 값;
-  const 짝 = [['claude', '.claude'], ['codex', '.codex']];
+  const 짝 = [['claude', '.claude'], ['codex', '.codex'], ['gemini', '.gemini']];
   for (const r of ['SYNK-appsscript', 'SYNK-talk', 'SYNK-website', 'synk-tips', 'claude-session-share']) 짝.push([path.join('문서', r), path.join('Documents', r)]);
   짝.push([path.join('문서', 'SYNK-appsscript-설정'), path.join('Documents', 'SYNK-appsscript')]);
   const 해시 = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');

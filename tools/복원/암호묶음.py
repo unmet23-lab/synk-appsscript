@@ -64,6 +64,8 @@ WHOLE_DAILY_DAYS = 90
 WHOLE_MIN_HOURS = 3
 OTHER_PC_MARKER = '다른PC가앞섬'
 OUTSIDE_HOME = 'SYNK복원_집밖'
+# 디스크를 비우려고 D:로 옮긴 오래된 대화 기록. .claude/projects 아래 junction이 이리로 가리킨다.
+CLAUDE_HISTORY_ARCHIVE = Path('D:/SYNK-claude-history/projects')
 MANIFEST_DIR = '.synk-복원/조각목록/'
 CREATE_NO_WINDOW = 0x08000000 if os.name == 'nt' else 0
 # 뒤의 여섯 자리는 두 PC가 같은 초에 만들어도 이름이 안 겹치게 한다(11-09 첫 판 조각에는 없다).
@@ -172,6 +174,7 @@ class Root:
     only_files: object = None   # 정규식(이것만)
     max_file: int = 0           # 0이면 제한 없음
     required: bool = False      # 없거나 비면 문제로 친다(열쇠 묶음이 조용히 줄어들지 않게)
+    follow_targets: tuple = ()  # 이 아래로 가는 junction · 심볼릭 링크만 따라간다(arcname은 링크가 있던 원래 자리). 비면 하위 링크는 안 따라간다
 
 
 @dataclass
@@ -251,6 +254,11 @@ def define_bundles(home):
     claude_data = local / 'Claude-Data' / 'claude_pzs8sxrjxfjjc'
     small = 2 << 20
     config_skip = ('node_modules', 'bin', 'bundled', 'logs', 'sessions', 'downloads', 'worktrees', 'installed-plugins')
+    # 추가 Claude 계정 · 솔리오 AI 구독 계정 폴더는 인증 · 설정 파일만 넣는다(대화 · 스킬 · 캐시 · 기록은 빼서 1MB 안팎으로 둔다).
+    account_skip = config_skip + ('projects', 'file-history', 'shell-snapshots', 'telemetry', 'plugins', 'skills', 'cache', 'statsig', 'todos', 'paste-cache', 'backups', 'debug', 'session-env', 'sessions', 'plans', 'presence', 'builtin', 'crashes', 'log', 'logs', 'conversations', 'brain')
+    # Higgsfield(.config/higgsfield/credentials.json · config.json)와 Gemini CLI(.gemini/oauth_creds.json · google_accounts.json · antigravity_state.pbtxt) 계정 파일도 넣는다.
+    account_auth_files = re.compile(r'(^|[\\/])(\.claude\.json|\.credentials\.json|credentials\.json|config\.json|auth\.json|config\.toml|synk-account\.json|antigravity-oauth-token|oauth_creds\.json|google_accounts\.json|antigravity_state\.pbtxt|settings\.json|installation_id)$', re.I)
+    ai_subs = home / 'AppData' / 'Roaming' / 'SYNK Desktop' / 'im.synk.platform.preview' / 'AiSubscriptions'
     return {b.name: b for b in [
         Bundle('열쇠', 'whole', ('unmet23', '77yuhbs'), keep=30, roots=[
             Root(home / 'SYNK_보안', required=True), Root(home / '.ssh', required=True), Root(home / '.synk-backup-key', required=True),
@@ -266,7 +274,16 @@ def define_bundles(home):
             Root(home / '.ai-accounts' / 'higgsfield-founder'), Root(home / '.ai-accounts' / 'higgsfield-unmet23'), Root(home / '.ai-accounts' / 'typecast-unmet23'),
             Root(home / '.ai-accounts' / 'claude-unmet23', max_file=small, skip_dirs=config_skip + ('projects', 'file-history', 'shell-snapshots', 'telemetry', 'plugins', 'skills', 'cache', 'statsig', 'todos', 'paste-cache'), only_files=re.compile(r'[^\\/]+\.json$')),
             Root(home / '.grok' / 'auth.json'), Root(home / '.grok' / 'config.toml'), Root(home / '.agy-77yuhbs', max_file=small),
-            Root(home / '.gemini' / 'antigravity-cli', max_file=small, only_files=re.compile(r'(^|[\\/])(antigravity-oauth-token|settings\.json|installation_id)$')),
+            Root(home / '.gemini' / 'antigravity-cli', max_file=small, only_files=re.compile(r'(^|[\\/])(antigravity-oauth-token|oauth_creds\.json|google_accounts\.json|settings\.json|installation_id)$', re.I)),
+            Root(home / '.gemini' / 'settings.json', max_file=16 << 20), Root(home / '.gemini' / 'oauth_creds.json', max_file=small),
+            Root(home / '.gemini' / 'google_accounts.json', max_file=small), Root(home / '.gemini' / 'installation_id', max_file=small),
+            Root(home / '.gemini', max_file=small, skip_dirs=('antigravity', 'antigravity-cli', 'history', 'sandbox', 'tmp', 'node_modules', '__pycache__', '.venv'), only_files=re.compile(r'(^|[\\/])(settings\.json|oauth_creds\.json|google_accounts\.json|installation_id)$', re.I)),
+            Root(home / '.gemini' / 'antigravity' / 'antigravity_state.pbtxt', max_file=small), Root(home / '.gemini' / 'antigravity' / 'installation_id', max_file=small),
+            Root(home / '.solio' / 'accounts', max_file=small, skip_dirs=account_skip, only_files=account_auth_files),
+            Root(home / '.claude-accounts', max_file=small, skip_dirs=account_skip, only_files=account_auth_files),
+            # 솔리오 AI 구독: 보드 · 가격 · 고정 계정(25MB token-usage.json과 .bak-*는 뺀다), 계정마다 인증 · 설정만.
+            Root(ai_subs, max_file=small, skip_dirs=('accounts', 'run'), only_files=re.compile(r'(^|[\\/])(board\.json|prices\.json|opus-worker-active\.sqlite|history\.jsonl)$')),
+            Root(ai_subs / 'accounts', max_file=small, skip_dirs=account_skip + ('AppData', 'sandbox'), only_files=account_auth_files),
             Root(home / '.cache' / 'huggingface' / 'token'), Root(home / '.cache' / 'huggingface' / 'stored_tokens'),
             Root(home / '.hf77home', max_file=small, skip_dirs=config_skip + ('AppData',)), Root(home / '.hffounderhome', max_file=small, skip_dirs=config_skip + ('AppData',)),
             Root(local / 'Packages' / 'Claude_pzs8sxrjxfjjc' / 'LocalCache' / 'Roaming' / 'postgresql'), Root(home / 'AppData' / 'Roaming' / 'postgresql'),
@@ -293,7 +310,7 @@ def define_bundles(home):
         Bundle('릴리스계보', 'incremental', ('77yuhbs',), quiet=3600, dynamic=lineage_roots),
         Bundle('대화기록', 'incremental', ('77yuhbs',), quiet=3 * 3600, force_after=72 * 3600, roots=[
             # 메모 폴더는 작업 방식 층이 맡고, memory_보관_*.zip은 평문 층에 안 올리므로 여기로 온다.
-            Root(home / '.claude' / 'projects', skip_dirs=('memory',)),
+            Root(home / '.claude' / 'projects', skip_dirs=('memory',), follow_targets=(CLAUDE_HISTORY_ARCHIVE,)),
             Root(home / '.claude' / 'history.jsonl'),
             Root(claude_data / 'claude-code-sessions'), Root(claude_data / 'side-session-notes'), Root(claude_data / 'local-agent-mode-sessions'),
             Root(claude_data / 'ccd-session-presets.json'), Root(claude_data / 'claude_desktop_config.json'), Root(claude_data / 'config.json'),
@@ -313,6 +330,7 @@ def state_root(home):
 
 def walk_root(root, home, problems=None):
     """(절대 경로, arcname, 크기, 수정 시각 ns). 뿌리가 junction이면 따라가고(D:로 옮긴 폴더), 그 아래 junction · 심볼릭 링크 · 클라우드 자리표시자는 안 따라간다.
+    다만 root.follow_targets 안(자신 또는 하위)으로 가는 링크는 따라가고 arcname은 링크가 있던 원래 자리로 둔다(D:로 옮긴 옛 대화 기록). 같은 폴더는 한 번만 걷는다.
     사라진 파일은 정상이고, 그 밖에 못 읽은 곳은 problems에 센다(조용히 빠지면 줄어든 묶음을 온전한 판으로 치게 된다).
     집 밖 파일(C:\\SYNK-LoRA 등)은 SYNK복원_집밖/<드라이브>/ 아래 이름으로 넣는다 — 빠뜨리지 않고, 새 노트북에서 원래 자리를 덮지도 않는다."""
     def note(error):
@@ -354,9 +372,43 @@ def walk_root(root, home, problems=None):
         if accept(base, top):
             yield base, rel_base.as_posix(), top.st_size, top.st_mtime_ns
         return
-    stack = [real]
+
+    def norm_target(p):
+        s = str(p)
+        if os.name == 'nt' and s.startswith('\\\\?\\') and not s.startswith('\\\\?\\UNC\\'):
+            s = s[4:]
+        return os.path.normcase(os.path.normpath(s))
+
+    allowed_pairs = [(Path(t), norm_target(os.path.realpath(t))) for t in root.follow_targets]
+    allowed = [norm for _, norm in allowed_pairs]
+
+    def matched_target(target):
+        """target이 들어 있는 follow_targets의 원래 대상 뿌리(Path). 없으면 None."""
+        norm = norm_target(target)
+        for original, item in allowed_pairs:
+            try:
+                if os.path.commonpath([item, norm]) == item:
+                    return original
+            except ValueError:  # 드라이브가 다르다
+                continue
+        return None
+
+    def inside_allowed(target):
+        return matched_target(target) is not None
+
+    def dir_key(path, st):
+        return (st.st_dev, st.st_ino) if st.st_ino else os.path.normcase(os.path.realpath(path))
+
+    visited_dirs = set()
+    if allowed:
+        try:
+            visited_dirs.add(dir_key(real, os.stat(real)))
+        except OSError:
+            pass
+    # (실제로 읽을 폴더, 뿌리 기준 논리 경로) — 따라간 링크 아래도 arcname은 링크가 있던 원래 자리로 남는다.
+    stack = [(real, Path())]
     while stack:
-        here = stack.pop()
+        here, here_rel = stack.pop()
         try:
             entries = list(os.scandir(here))
         except OSError as error:
@@ -364,20 +416,57 @@ def walk_root(root, home, problems=None):
             continue
         for entry in entries:
             path = Path(entry.path)
+            arc_rel = here_rel / entry.name
             try:
                 st = entry.stat(follow_symlinks=False)
             except OSError as error:
                 note(error)
                 continue
             if is_reparse(st) or entry.is_symlink():
+                if not allowed:
+                    continue
+                real_target = os.path.realpath(path)
+                if not inside_allowed(real_target):
+                    continue
+                try:
+                    target_st = os.stat(real_target, follow_symlinks=True)
+                except OSError as error:
+                    target_root = matched_target(real_target)
+                    if isinstance(error, FileNotFoundError) and target_root is not None and not target_root.exists():
+                        # 허용 대상 뿌리 자체가 없다(D: 드라이브가 빠졌거나 보관 폴더가 통째로 사라짐) — 줄어든 묶음을 온전한 판으로 치지 않게 적는다
+                        if problems is not None and 'FOLLOW_TARGET_MISSING' not in problems:
+                            problems.append('FOLLOW_TARGET_MISSING')
+                    else:
+                        note(error)  # 뿌리는 있는데 그 안 하나만 사라진 깨진 링크(FileNotFoundError)는 조용히 넘어간다
+                    continue
+                if stat.S_ISDIR(target_st.st_mode):
+                    rel = arc_rel.as_posix()
+                    if entry.name in SKIP_DIR_NAMES or entry.name in root.skip_dirs or rel in root.skip_dirs:
+                        continue
+                    key = dir_key(real_target, target_st)
+                    if key in visited_dirs:
+                        continue
+                    visited_dirs.add(key)
+                    stack.append((Path(real_target), arc_rel))
+                elif stat.S_ISREG(target_st.st_mode) and accept(path, target_st):
+                    yield Path(real_target), (rel_base / arc_rel).as_posix(), target_st.st_size, target_st.st_mtime_ns
                 continue
             if entry.is_dir(follow_symlinks=False):
-                rel = path.relative_to(real).as_posix()
+                rel = arc_rel.as_posix()
                 if entry.name in SKIP_DIR_NAMES or entry.name in root.skip_dirs or rel in root.skip_dirs:
                     continue
-                stack.append(path)
+                if allowed:  # 따라가는 뿌리는 보통 폴더도 적어 둔다 — 링크가 이미 걸은 폴더로 돌아오면 다시 걷지 않는다(순환)
+                    try:
+                        key = dir_key(path, os.stat(path, follow_symlinks=False))
+                    except OSError as error:
+                        note(error)
+                        continue
+                    if key in visited_dirs:
+                        continue
+                    visited_dirs.add(key)
+                stack.append((path, arc_rel))
             elif entry.is_file(follow_symlinks=False) and accept(path, st):
-                yield path, (rel_base / path.relative_to(real)).as_posix(), st.st_size, st.st_mtime_ns
+                yield path, (rel_base / arc_rel).as_posix(), st.st_size, st.st_mtime_ns
 
 
 def select(bundle, home, problems=None):

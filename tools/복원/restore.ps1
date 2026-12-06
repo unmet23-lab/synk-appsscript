@@ -178,7 +178,7 @@ foreach ($r in $저장소들) {
 # ── 5. 작업 방식 제자리 ──
 Step '5. 메모 · 설정 · 스킬 제자리에(없는 것만)'
 $짝 = @(
-  @('claude', '.claude'), @('codex', '.codex'), @('agents', '.agents'), @('ai-accounts', '.ai-accounts'),
+  @('claude', '.claude'), @('codex', '.codex'), @('agents', '.agents'), @('ai-accounts', '.ai-accounts'), @('gemini', '.gemini'),
   @('창고도구\PC_백업_20261003', 'Documents\PC_백업_20261003'), @('창고도구', 'Documents\SYNK_원본창고', 'PC_백업_20261003'), @('문서\Videos', 'Videos')
 )
 foreach ($p in $짝) { $n = CopyMissing (Join-Path $Root $p[0]) (Join-Path $집 $p[1]) @($p | Select-Object -Skip 2); Say "  $($p[0]) → $($p[1]): 새 파일 $n" }

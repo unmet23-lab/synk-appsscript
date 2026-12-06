@@ -24,7 +24,7 @@ try:
  data=encode(raw);need(data==encode(raw_after) and 0<len(data)<=8*1024*1024,'WORKSPACE_DOCS_RAW_CHANGED_OR_TOO_LARGE')
  # read_document/flatten rejects multiple tabs, embedded objects, footnotes,
  # headers/footers, suggestions, tables and every non-text body element.
- proof={'schemaVersion':1,'documentId':target,'sourceAccount':'unmet23@gmail.com','serverNodeId':'8318146427425792493','reader':'existing-server-gws','format':'Google Docs API JSON','includeTabsContent':True,'embeddedObjects':0,'bodyKind':'single-tab-text-with-formatting','startedAt':started,'finishedAt':finished,'revisionHash':digest(before['revisionId'].encode()),'plaintextSha256':before['sha256'],'bytes':len(data),'sha256':digest(data),'twoReadsMatched':True}
+ proof={'schemaVersion':1,'documentId':target,'sourceAccount':'unmet23@gmail.com','serverNodeId':'2686786313402650558','reader':'existing-server-gws','format':'Google Docs API JSON','includeTabsContent':True,'embeddedObjects':0,'bodyKind':'single-tab-text-with-formatting','startedAt':started,'finishedAt':finished,'revisionHash':digest(before['revisionId'].encode()),'plaintextSha256':before['sha256'],'bytes':len(data),'sha256':digest(data),'twoReadsMatched':True}
  print(json.dumps({'proof':proof,'bodyBase64':base64.b64encode(data).decode('ascii')},separators=(',',':')))
 except Exception as error:
  code=str(error) if str(error).startswith('WORKSPACE_') and str(error).replace('_','').isalnum() else 'WORKSPACE_DOCS_REMOTE_READ_FAILED'
