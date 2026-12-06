@@ -36,10 +36,22 @@ for (const path of [
 }
 
 test('quoted URLs have the same credential policy in a label and in a notice', () => {
-  for (const wrap of [u => "'" + u + "'", u => "('" + u + "')", u => '[공지](' + u + ')']) {
+  for (const wrap of [u => "'" + u + "'", u => "('" + u + "')", u => '[공지](' + u + ')',
+    u => '"' + u + '"를 확인하세요', u => "'" + u + "'를 확인하세요"]) {
     const label = '안내 ' + wrap(base + '/board?token=');
     assert.equal(register('/board', label).label, label);
     assert.equal(privateText(label), false);
     assert.equal(privateText('안내 ' + wrap(base + '/board?token=value')), true);
   }
+});
+
+test('a nested URL keeps its own query when it appears in prose', () => {
+  const publicLabel = '공지 ' + base + '/view?target=' + base + '/board?code=board1&state=published';
+  assert.equal(privateText(publicLabel), false);
+  const shortLabel = publicLabel.replaceAll(base, 'https://a.test');
+  assert.equal(register('/board', shortLabel).label, shortLabel);
+  for (const label of [
+    '안내 /account?sessionid=fixture&returnTo=' + base + '/board',
+    '안내 ' + base + '/view?target=' + encodeURIComponent(base + '/oauth/callback?code=fixture')
+  ]) assert.throws(() => register('/board', label), {code:'SECRET_DETECTED'});
 });

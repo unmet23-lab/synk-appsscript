@@ -70,21 +70,26 @@ function privateAddress(word) {
   return false;
 }
 const closing = new Map([["'", "'"], ['"', '"'], ['(', ')'], ['[', ']'], ['<', '>'], ['“', '”'], ['‘', '’']]);
+function proseAddress(word) {
+  const scheme = word.search(/https?:\/\//i);
+  // In "/page?next=https://…" the relative URL owns the query. Its value is parsed by privateParams.
+  const outer = scheme < 0 || /[?#;][^\s]*=/.test(word.slice(0, scheme));
+  const relativeStart = outer ? word.search(/[^('"\[<“‘]/u) : -1;
+  const start = outer ? Math.max(0, relativeStart) : scheme;
+  const close = closing.get(word[start - 1]);
+  if (close) {
+    const end = word.lastIndexOf(close);
+    // A closing quote can be followed by punctuation and a Korean particle, as in 'URL'를.
+    if (end > start && /^[)\]}'"”’>.,!?…\p{L}\p{M}]*$/u.test(word.slice(end + 1))) return word.slice(start, end);
+  }
+  return word.slice(start);
+}
 function textAddresses(text) {
   if (!/[?#@;]/.test(text)) return false;
   if (/^https?:\/\/\S+$/i.test(text)) return privateAddress(text);
   for (const [word] of text.matchAll(/\S+/g)) {
     if (!/[?#@;]/.test(word)) continue;
-    let absolute = false;
-    for (const start of word.matchAll(/https?:\/\//gi)) {
-      absolute = true;
-      const close = closing.get(word[start.index - 1]);
-      const end = close ? word.lastIndexOf(close) : -1;
-      // Strip paired prose delimiters, including the quote in ('URL'). Apostrophes inside a URL are data.
-      const wrapped = end > start.index && /^[)\]}'"”’>.,!?…]*$/u.test(word.slice(end + 1));
-      if (privateAddress(word.slice(start.index, wrapped ? end : undefined))) return true;
-    }
-    if (!absolute && privateAddress(word)) return true;
+    if (privateAddress(proseAddress(word))) return true;
   }
   return false;
 }
