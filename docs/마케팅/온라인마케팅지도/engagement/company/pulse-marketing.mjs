@@ -301,7 +301,7 @@ const reportId=(projectId,kind,runId)=>`${projectId}:${kind}:${runId}`;
 const order=(a,b)=>Date.parse(b.measuredAt.to)-Date.parse(a.measuredAt.to)||Date.parse(b.uploadedAt)-Date.parse(a.uploadedAt)||(a.kind<b.kind?-1:a.kind>b.kind?1:0)||(a.runId<b.runId?-1:a.runId>b.runId?1:0);
 const goodHead=head=>isObject(head)&&MARKETING_KINDS.includes(head.kind)&&typeof head.runId==='string'&&RUN_ID.test(head.runId)&&typeof head.title==='string'&&isObject(head.measuredAt)&&typeof head.measuredAt.from==='string'&&typeof head.measuredAt.to==='string'&&typeof head.summaryLine==='string'&&typeof head.uploadedAt==='string'&&(!Object.hasOwn(head,'film')||typeof head.film==='string');
 
-export function createPulseMarketing({store,clientProjects,features,clock=()=>new Date().toISOString()}){
+export function createPulseMarketing({store,clientProjects,features,salesUploads=null,clock=()=>new Date().toISOString()}){
   if(!store||!clientProjects||!features)throw new TypeError('마케팅 성과 설정이 이상해요.');
   const enabled=()=>features.read().marketing===true;
   // 색인 읽기. 문서가 없으면 빈 목록이다. 깨져 있으면(객체가 아니거나 heads가 배열이 아니거나 머리 하나라도 꼴이 틀리면) 닫힌 쪽으로 읽는다.
@@ -374,7 +374,8 @@ export function createPulseMarketing({store,clientProjects,features,clock=()=>ne
     const row=clientProjects.project(user,id),{heads,broken}=indexOf(row.id),{links,broken:linksBroken}=linksOf(row.id);
     // 판매 결과는 본문까지 준다(담당자 「결과」 칸이 지난 회차를 고칠 때 그 숫자를 칸에 채운다). 본문 문서가 없거나 어긋나면 뺀다.
     const sales=heads.filter(head=>head.kind==='sales').map(head=>{const report=salesBody(row.id,head.runId);return report?{runId:head.runId,report}:null;}).filter(Boolean);
-    return {projectId:row.id,project:projectOf(row),visible:enabled()&&heads.length>0,broken,reports:heads.map(staffHead),links,linksBroken,linksRevision:linksStamp(store.get(PULSE_SALES_LINKS,row.id)),sales};
+    const uploads=salesUploads?salesUploads.staffList(row.id):[];
+    return {projectId:row.id,project:projectOf(row),visible:enabled()&&heads.length>0,broken,reports:heads.map(staffHead),links,linksBroken,linksRevision:linksStamp(store.get(PULSE_SALES_LINKS,row.id)),sales,...(salesUploads?{uploads}:{})};
   }
   // 전용 주소 묶음 저장: 통째로 덮는다(화면이 지금 묶음 전체를 보낸다). 손님에게는 보이지 않으므로 스위치와 상관없다.
   // base는 화면이 고치기 시작한 판 번호(직원 목록의 linksRevision, 없으면 null)다. 그사이 다른 창이 저장했으면 409로 막아 그 저장을 덮지 않는다(GPT 검수 11-30).
@@ -473,7 +474,9 @@ export function createPulseMarketing({store,clientProjects,features,clock=()=>ne
       for(const head of index.heads){const report=salesBody(row.id,head.runId);if(report)reports.set(head.runId,{report,uploadedAt:head.uploadedAt});}
       let canEdit=true;try{clientProjects.project(user,row.id,true);}catch{canEdit=false;}
       const film=(row.versions||[]).filter(v=>v.kind==='final'&&v.media?.id&&typeof v.media.mimeType==='string'&&v.media.mimeType.startsWith('video/')).at(-1);
-      projects[row.id]={title:row.title||'',customer:row.customerName||'',canEdit,links,filmSrc:film?'/api/client-media/'+film.media.id:''};
+      const uploads=salesUploads?salesUploads.staffList(row.id):null;
+      const pendingUploads=uploads?uploads.filter(item=>item.status==='pending').length:0;
+      projects[row.id]={title:row.title||'',customer:row.customerName||'',canEdit,links,filmSrc:film?'/api/client-media/'+film.media.id:'',...(uploads?{uploads,pendingUploads}:{})};
       const tiedFilms=boundFilms(row.id,index.heads);
       links.films.forEach((item,filmIndex)=>{
         // 이 이름표에 다른 영상의 결과가 있으면(옛 판에서 올렸거나 손으로 고친 자료) 그 영상은 차례를 세지 않고 알린다. 쓰는 길도 409로 막는다(GPT 검수 11-30 GA1).

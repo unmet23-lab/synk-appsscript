@@ -175,6 +175,8 @@ const EN=Object.freeze({
   '「{channel}」 채널에 광고가 올라갔어요.':'Your ad is now live on “{channel}”.',
   '채널에 광고가 올라갔어요.':'Your ad is now live on the channel.',
   '다음 할 일: 앱의 「인플루언서 광고」에서 게시물을 확인해 주세요.':'Next: open “Influencer ads” in the app to see the post.',
+  '추가 서비스 진행 상태가 바뀌었어요':'Your add-on service status was updated',
+  '요청하신 추가 마케팅 서비스의 안내가 올라왔어요. 방에서 확인해 주세요.':'Your producer left an update on your marketing add-on request. Check your room for details.',
 });
 export const SERVER_DICTIONARIES=Object.freeze({en:EN});
 // 서버 문구를 그 언어로. 사전에 없거나 한국어면 원문.

@@ -1,0 +1,165 @@
+// PULSE 읽기 전용 팀원 · 대표님 공유 링크(2026-12-07).
+// 최종 영상(없으면 최신 시안 1편)과 공개된 판매 성과 리포트만 안전하게 보여 주고,
+// 연락처 · 계좌 안내 · 내부 메모 · 대화 · 수정/승인 권한은 절대 노출하지 않는다.
+// 토큰은 해시만 저장하고 프로젝트의 inviteRevision에 묶어 초대 해지/재발급/보관 시 자동 무효화된다.
+import {createHash,randomBytes} from 'node:crypto';
+import {PULSE_SALES_INDEX,PULSE_MARKETING_INDEX,PULSE_MARKETING_REPORTS} from './pulse-marketing.mjs';
+import {PACKAGES} from './public/pulse-app/request-data.mjs';
+
+export const PULSE_SHARE_KIND='pulseShareLinks';
+const SHARE_DAYS=30;
+const fail=(message,status=400)=>Object.assign(new Error(message),{status});
+const sha256=value=>createHash('sha256').update(String(value||''),'utf8').digest('hex');
+const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
+
+function activeRow(store,projectId){
+  const row=store.get('clientProjects',projectId);
+  if(!row||row.stage==='archived'||!row.inviteHash)return null;
+  return row;
+}
+
+export function createPulseShare({store,features=null,clock=()=>new Date().toISOString()}){
+  if(!store)throw new TypeError('공유 링크 저장소가 필요해요.');
+
+  function status(projectId){
+    const row=activeRow(store,projectId);
+    const doc=row?store.get(PULSE_SHARE_KIND,projectId):null;
+    const nowMs=Date.parse(clock());
+    const valid=!!doc&&!doc.revokedAt&&doc.inviteRevision===row.inviteRevision&&Date.parse(doc.expiresAt)>nowMs;
+    if(!valid)return {active:false,createdAt:null,expiresAt:null};
+    return {active:true,createdAt:doc.createdAt,expiresAt:doc.expiresAt};
+  }
+
+  function issue(projectId,{byKind='customer',byName=''}={}){
+    const row=activeRow(store,projectId);
+    if(!row)throw fail('공유 링크를 만들 수 없는 프로젝트예요.',409);
+    const rawToken=randomBytes(32).toString('base64url');
+    const now=clock();
+    const expiresAt=new Date(Date.parse(now)+SHARE_DAYS*86400000).toISOString();
+    store.put(PULSE_SHARE_KIND,projectId,{
+      projectId,
+      tokenHash:sha256(rawToken),
+      inviteRevision:row.inviteRevision,
+      createdAt:now,
+      expiresAt,
+      createdByKind:byKind,
+      createdByName:String(byName||'').slice(0,80),
+      revokedAt:null,
+    });
+    return {token:rawToken,createdAt:now,expiresAt};
+  }
+
+  function revoke(projectId){
+    const doc=store.get(PULSE_SHARE_KIND,projectId);
+    if(!doc)return {ok:true,active:false};
+    store.put(PULSE_SHARE_KIND,projectId,{...doc,revokedAt:clock()});
+    return {ok:true,active:false};
+  }
+
+  function verify(rawToken){
+    if(typeof rawToken!=='string'||!/^[A-Za-z0-9_-]{24,120}$/.test(rawToken))throw fail('공유 링크가 만료되었거나 닫혔어요.',404);
+    const digest=sha256(rawToken);
+    const nowMs=Date.parse(clock());
+    const docs=store.all(PULSE_SHARE_KIND);
+    const doc=docs.find(item=>object(item)&&item.tokenHash===digest&&!item.revokedAt&&Date.parse(item.expiresAt)>nowMs);
+    if(!doc)throw fail('공유 링크가 만료되었거나 닫혔어요.',404);
+    const row=activeRow(store,doc.projectId);
+    if(!row||doc.inviteRevision!==row.inviteRevision)throw fail('공유 링크가 만료되었거나 닫혔어요.',404);
+    return {doc,row};
+  }
+
+  function shareMediaVersions(row){
+    const versions=Array.isArray(row.versions)?row.versions:[];
+    const finals=versions.filter(v=>v?.kind==='final'&&v.media?.diskName);
+    if(finals.length)return {finals,latestPreview:null};
+    const previews=versions.filter(v=>v?.kind==='preview'&&v.media?.diskName);
+    return {finals:[],latestPreview:previews.at(-1)||null};
+  }
+
+  function readSharedMarketing(projectId){
+    const marketingOn=features?features.read().marketing===true:true;
+    if(!marketingOn)return {sales:[],memo:null};
+    const sales=[];
+    const salesIdx=store.get(PULSE_SALES_INDEX,projectId);
+    if(object(salesIdx)&&Array.isArray(salesIdx.heads)){
+      for(const head of salesIdx.heads.slice(0,6)){
+        if(head?.kind!=='sales'||typeof head.runId!=='string')continue;
+        const doc=store.get(PULSE_MARKETING_REPORTS,`${projectId}:sales:${head.runId}`);
+        if(object(doc?.report)&&doc.report.kind==='sales'){
+          const r=doc.report;
+          sales.push({
+            runId:r.runId,
+            title:r.title,
+            measuredAt:r.measuredAt,
+            store:{name:r.store?.name||'',hours:r.store?.hours||24,path:r.store?.path||''},
+            film:{title:r.film?.title||'',postedAt:r.film?.postedAt||null},
+            total:r.total,
+            channels:r.channels||[],
+            checkedAt:r.checkedAt||null,
+          });
+        }
+      }
+    }
+    let memo=null;
+    const mkIdx=store.get(PULSE_MARKETING_INDEX,projectId);
+    if(object(mkIdx)&&Array.isArray(mkIdx.heads)){
+      const head=mkIdx.heads.find(item=>item?.kind==='memo'&&typeof item.runId==='string');
+      if(head){
+        const doc=store.get(PULSE_MARKETING_REPORTS,`${projectId}:memo:${head.runId}`);
+        if(object(doc?.report)&&doc.report.kind==='memo'){
+          memo={
+            runId:doc.report.runId,
+            title:doc.report.title,
+            measuredAt:doc.report.measuredAt,
+            headline:doc.report.headline,
+            body:doc.report.body||[],
+            nextActions:doc.report.nextActions||[],
+          };
+        }
+      }
+    }
+    return {sales,memo};
+  }
+
+  function publicView(rawToken){
+    const {doc,row}=verify(rawToken);
+    const {finals,latestPreview}=shareMediaVersions(row);
+    const pkgId=row.studio?.request?.answers?.package||'';
+    const pkg=PACKAGES.find(item=>item.id===pkgId)||null;
+    const owner=store.get('users',row.ownerId);
+    const {sales,memo}=readSharedMarketing(row.id);
+    const mapVersion=v=>({
+      id:v.id,
+      label:v.label||'',
+      guide:v.guide||'',
+      mimeType:v.media?.mimeType||'',
+      mediaUrl:`/pulse/api/shared/media/${encodeURIComponent(v.id)}`,
+    });
+    return {
+      project:{
+        id:row.id,
+        title:row.title||'',
+        stage:row.stage||'',
+        packageLabel:pkg?`${pkg.label} ${pkg.title}`:'',
+        ownerName:owner?.name||'SYNK PULSE',
+        finals:finals.map(mapVersion),
+        latestPreview:latestPreview?mapVersion(latestPreview):null,
+        sales,
+        memo,
+        expiresAt:doc.expiresAt,
+      },
+    };
+  }
+
+  function mediaDoc(rawToken,versionId){
+    if(typeof versionId!=='string'||!/^[a-f0-9-]{36}$/i.test(versionId))throw fail('파일을 찾지 못했어요.',404);
+    const {row}=verify(rawToken);
+    const {finals,latestPreview}=shareMediaVersions(row);
+    const allowed=[...finals,...(latestPreview?[latestPreview]:[])];
+    const match=allowed.find(v=>v.id===versionId);
+    if(!match?.media)throw fail('파일을 찾지 못했어요.',404);
+    return match.media;
+  }
+
+  return {status,issue,revoke,verify,publicView,mediaDoc};
+}

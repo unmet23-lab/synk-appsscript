@@ -40,6 +40,7 @@ export function staffSources(studio,row=null,{inline=false}={}){
   for(const item of Array.isArray(studio?.progress)?studio.progress:[])if(object(item)&&typeof item.id==='string'&&item.state!=='withdrawn')put(`progress:${item.id}:text`,item.text,600);
   // 인플루언서 광고 의뢰(조각 ② · studio.people): 값 안내의 포함된 것 · 결과 한 줄 · 담당자가 닫은 까닭. 손님이 거둔 까닭은 손님 글이라 번역하지 않는다. 키 꼴은 pulse-people-requests.mjs와 같다.
   for(const item of Array.isArray(studio?.people?.requests)?studio.people.requests:[])if(object(item)&&typeof item.id==='string'){put(`people:${item.id}:includes`,item.quote?.includes,200);put(`people:${item.id}:result`,item.result,300);if(item.closed?.by==='staff')put(`people:${item.id}:why`,item.closed.why,300);}
+  for(const item of Array.isArray(studio?.addons?.requests)?studio.addons.requests:[])if(object(item)&&typeof item.id==='string'){put(`addon:${item.id}:staffNote`,item.staffNote,400);}
   if(row){
     for(const field of Object.keys(PROJECT_MAX))put(`project:${field}`,row[field],PROJECT_MAX[field]);
     for(const message of row.messages||[])if(message.author==='staff'&&message.visibility==='customer'&&!message.automated)put(`message:${message.id}:text`,message.text,3000);
@@ -145,6 +146,10 @@ export function localizeCustomerProject(project,{map,locale,text:tx,producer,sta
       if(typeof item.result==='string')r.result=pick(`people:${item.id}:result`,item.result);
       if(object(item.closed)&&item.closed.by==='staff')r.closed={...item.closed,why:pick(`people:${item.id}:why`,item.closed.why)};
       return r;
+    })};
+    if(object(studio.addons)&&Array.isArray(studio.addons.requests))next.addons={...studio.addons,requests:studio.addons.requests.map(item=>{
+      if(!object(item))return item;
+      return {...item,...(typeof item.staffNote==='string'?{staffNote:pick(`addon:${item.id}:staffNote`,item.staffNote)}:{})};
     })};
     out.studio=next;
   }

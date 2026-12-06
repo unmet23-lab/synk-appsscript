@@ -79,10 +79,18 @@ export function applyFeedbackRoundAction({studio,row,input,staff,stamp}){
   return studio;
 }
 
+/** Rounds consisting exclusively of 제작 오류 정정(correction) items do not consume contractual revision count. */
+export function isCorrectionOnlyRound(round){
+  const items=list(round?.items);
+  return items.length>0&&items.every(item=>list(item?.classifications).at(-1)?.classification==='correction');
+}
+
 /** Customer drafts are deliberately absent from the staff projection. */
 export function feedbackRoundsView(studio,row,staff=false){
   const state=stateOf(studio),preview=latestPreview(row),open=!!preview&&!preview.approvedAt&&row.stage!=='archived';
-  return {latestVersionId:preview?.id||'',latestVersionLabel:preview?.label||'',canDraft:open,nextNumber:state.rounds.length+1,maxItems:LIMITS.items,
+  const rounds=state.rounds.map(round=>({id:round.id,number:round.number,versionId:round.versionId,versionLabel:round.versionLabel,representativeName:round.representativeName,confirmed:round.confirmed===true,submittedAt:round.submittedAt,correctionOnly:isCorrectionOnlyRound(round),items:round.items.map(item=>publicItem(item,row))}));
+  const countedRounds=rounds.filter(round=>!round.correctionOnly).length;
+  return {latestVersionId:preview?.id||'',latestVersionLabel:preview?.label||'',canDraft:open,nextNumber:state.rounds.length+1,countedRounds,maxItems:LIMITS.items,
     ...(!staff?{drafts:state.drafts.map(draft=>({id:draft.id,versionId:draft.versionId,versionLabel:draft.versionLabel,createdAt:draft.createdAt,updatedAt:draft.updatedAt,current:draft.versionId===preview?.id,canSubmit:open&&draft.versionId===preview?.id&&draft.items.length>0,items:draft.items.map(item=>({id:item.id,text:item.text,seconds:item.seconds??null}))}))}:{}),
-    rounds:state.rounds.map(round=>({id:round.id,number:round.number,versionId:round.versionId,versionLabel:round.versionLabel,representativeName:round.representativeName,confirmed:round.confirmed===true,submittedAt:round.submittedAt,items:round.items.map(item=>publicItem(item,row))}))};
+    rounds};
 }
