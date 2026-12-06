@@ -22,6 +22,56 @@ AllowSkipFiles off
   ${EndIf}
 !macroend
 
+; /P shows progress but is unattended. Abort alone leaves a failure page waiting for someone.
+; Both callers have finished their rollback before releasing the marker here.
+!macro SWB_FAIL_BUSY message
+  Delete "$INSTDIR\.installing"
+  ClearErrors
+  ${GetOptions} $CMDLINE "/P" $0
+  ${IfNot} ${Errors}
+  ${OrIf} ${Silent}
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  Abort "${message}"
+!macroend
+
+Var SwbExplicitPassive
+Var SwbFileTarget
+; SetOverwrite on clears the read-only bit before writing. Keep that behavior on the checked
+; extraction path too, including for a read-only file that needs repairing.
+Function SwbPrepareFileAttributes
+  System::Call 'kernel32::GetFileAttributesW(w "$SwbFileTarget") i.r0'
+  ${If} $0 != -1
+    IntOp $1 $0 & 1
+    ${If} $1 != 0
+      IntOp $0 $0 & 0xFFFFFFFE
+      System::Call 'kernel32::SetFileAttributesW(w "$SwbFileTarget", i r0)'
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+; NSIS File ordinarily prompts on a sharing violation. For /P the progress window stays
+; visible but every failed open must roll back and return an error without waiting for input.
+!macro SWB_INSTALL_FILE attributes name source
+  ${If} $SwbExplicitPassive == 1
+    StrCpy $SwbFileTarget "$INSTDIR\${name}"
+    Call SwbPrepareFileAttributes
+    ClearErrors
+    SetOverwrite try
+    File ${attributes} "/oname=${name}" "${source}"
+    SetOverwrite lastused
+    ${If} ${Errors}
+      DetailPrint "SYNK: 파일 교체 실패 $SwbFileTarget"
+      Call .onInstFailed
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+  ${Else}
+    File ${attributes} "/oname=${name}" "${source}"
+  ${EndIf}
+!macroend
+
 ; One pass of Restart Manager over the four images an installed version runs — the window app, the run
 ; executable, the worker (resources\node.exe) and restic — in one session, so there is one question at
 ; most. `ask` is 1 on the first pass only; an install is always passive and closes at once, an uninstall
@@ -70,8 +120,7 @@ AllowSkipFiles off
             ${If} $3 <> 0
               StrCpy $R3 "다른 사용자가 이 컴퓨터에 로그인해 ${PRODUCTNAME}을 쓰고 있습니다. 그 사용자가 로그아웃한 뒤 다시 해 주세요."
             ${EndIf}
-            Delete "$INSTDIR\.installing"
-            Abort "$R3"
+            !insertmacro SWB_FAIL_BUSY "$R3"
           !if "${ask}" == "1"
           ${EndIf}
           !endif
@@ -195,16 +244,7 @@ AllowSkipFiles off
       !endif
       !insertmacro SWB_UNDO_ASIDE "${MAINBINARYNAME}.exe"
       !insertmacro SWB_UNDO_ASIDE "WorkBackupRun.exe"
-      Delete "$INSTDIR\.installing"
-      ; /P shows progress but is unattended. Abort would leave NSIS waiting on its failure page.
-      ClearErrors
-      ${GetOptions} $CMDLINE "/P" $0
-      ${IfNot} ${Errors}
-      ${OrIf} ${Silent}
-        SetErrorLevel 2
-        Quit
-      ${EndIf}
-      Abort "백업 도우미 파일을 교체할 수 없습니다. 사용 중인 작업이 끝나면 설치를 다시 실행해 주세요. ${name}"
+      !insertmacro SWB_FAIL_BUSY "백업 도우미 파일을 교체할 수 없습니다. 사용 중인 작업이 끝나면 설치를 다시 실행해 주세요. ${name}"
     ${EndIf}
   ${EndIf}
 !macroend
@@ -233,6 +273,11 @@ Var SwbPlanOld
 ; before the template writes the new ones. The template's own check of the window app after this hook
 ; then finds nothing: its name is moved aside and the marker keeps it from starting.
 !macro NSIS_HOOK_PREINSTALL
+  ClearErrors
+  ${GetOptions} $CMDLINE "/P" $0
+  ${IfNot} ${Errors}
+    StrCpy $SwbExplicitPassive 1
+  ${EndIf}
   !insertmacro SWB_MARK_INSTALLING
   !insertmacro SWB_CLOSE
   ${If} ${FileExists} "$INSTDIR\resources\manifest.json"

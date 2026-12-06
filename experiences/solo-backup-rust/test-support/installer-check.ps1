@@ -29,6 +29,16 @@ New-Item -ItemType Directory -Force -Path $Work | Out-Null
 $script:bad = @()
 function Expect($ok, [string]$what) { if ($ok) { "ok: $what" } else { $script:bad += $what; "MISMATCH: $what" } }
 function Run([string]$file, [string[]]$arguments) { (Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru -NoNewWindow).ExitCode }
+function PassiveExit([string]$mode) {
+  $process = Start-Process -FilePath $Setup -ArgumentList $mode -PassThru
+  try {
+    if (-not $process.WaitForExit(90000)) { throw "$mode did not exit unattended" }
+    $process.ExitCode
+  } finally {
+    if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    $process.Dispose()
+  }
+}
 function Service() { $s = New-Object -ComObject Schedule.Service; $s.Connect(); $s }
 function FolderExists() { try { $null = (Service).GetFolder($folderPath); $true } catch { $false } }
 # The helper's task folder and its own data folder (4.2 「도우미」 — the run executable's --register-helper makes both).
@@ -237,6 +247,7 @@ if ($closesSystem) {
 } else {
   "the installer could not close the SYSTEM process and stopped (exit $code)"
   Expect ($code -ne 0) 'an install that cannot close a running process stops'
+  Expect ((PassiveExit '/P /UPDATE') -eq 2) 'the passive updater returns the error when another session keeps the worker running'
   Unchanged 'after the install stopped by the SYSTEM process'
 }
 EndSystemHold $systemHeld
@@ -256,15 +267,7 @@ try {
   try {
     $code = Run $Setup @('/S')
     foreach ($mode in @('/P', '/P /UPDATE')) {
-      $passive = Start-Process -FilePath $Setup -ArgumentList $mode -PassThru
-      try {
-        $finished = $passive.WaitForExit(60000)
-        Expect ($finished -and $passive.ExitCode -eq 2) "$mode returns the lock error without a dialog"
-        if (-not $finished) { throw "$mode did not exit unattended" }
-      } finally {
-        if (-not $passive.HasExited) { $passive.Kill(); $passive.WaitForExit() }
-        $passive.Dispose()
-      }
+      Expect ((PassiveExit $mode) -eq 2) "$mode returns the lock error without a dialog"
     }
   } finally { $planner.Dispose() }
   Expect ($code -ne 0) 'a helper that denies a rename stops the install before extraction'
@@ -297,7 +300,12 @@ try {
 # (AllowSkipFiles off), and the failure callback puts the moved executables back, drops a moved copy whose new file was
 # written and takes the marker away at once (Fable 5.2 design review 1 · 3 — the only failure after the executables move).
 $held = [IO.File]::Open($manifestPath, 'Open', 'Read', 'None')
-try { $code = Run $Setup @('/S') } finally { $held.Close() }
+try {
+  $scanner = [IO.File]::Open($toolPaths[0], 'Open', 'Read', $canRename)
+  try { Expect ((PassiveExit '/P /UPDATE') -eq 2) 'a passive update rolls back when the manifest and the inventory are held together' }
+  finally { $scanner.Dispose() }
+  $code = Run $Setup @('/S')
+} finally { $held.Close() }
 "an install that could not write one file ended with exit $code"
 Expect ($code -ne 0) 'an install that cannot write a file stops instead of skipping it'
 Unchanged 'after the install stopped at a file it could not write'

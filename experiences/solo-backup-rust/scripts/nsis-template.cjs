@@ -10,6 +10,13 @@ const crypto = require('node:crypto'), fs = require('node:fs'), path = require('
 const UPSTREAM = path.resolve(__dirname, '../src-tauri/nsis/upstream-installer.nsi');
 const UPSTREAM_SHA256 = 'd00089d3b1a2c4a30d7b6e098079100cb8f25e980f84d4515aca4597b95e967d';
 
+const payload = [
+  '  ; Copy main executable', '  File "${MAINBINARYSRCPATH}"', '',
+  '  ; Copy resources', '  {{#each resources_dirs}}', '    CreateDirectory "$INSTDIR\\\\{{this}}"', '  {{/each}}',
+  '  {{#each resources}}', '    File /a "/oname={{this.[1]}}" "{{no-escape @key}}"', '  {{/each}}', '',
+  '  ; Copy external binaries', '  {{#each binaries}}', '    File /a "/oname={{this}}" "{{no-escape @key}}"', '  {{/each}}',
+].join('\n');
+
 const CHANGES = [
   {
     why: 'no wizard pages: every interactive install runs like /P, the progress window only — one administrator prompt and done',
@@ -47,6 +54,14 @@ const CHANGES = [
     why: 'the finish page is never shown (every install is passive), but its run button would use RunAsUser too',
     find: 'Function RunMainBinary\n  nsis_tauri_utils::RunAsUser "$INSTDIR\\${MAINBINARYNAME}.exe" ""\nFunctionEnd\n',
     replace: 'Function RunMainBinary\n  ; SYNK: as .onInstSuccess — the shell\'s token only (review GA4)\n  Exec \'"$INSTDIR\\WorkBackupRun.exe" --open-app\'\nFunctionEnd\n',
+  },
+  {
+    why: 'explicit passive updates keep the progress window and return a locked payload error without a retry dialog',
+    find: payload,
+    replace: '  ; SYNK: handle sharing violations during passive extraction\n' + payload
+      .replace('File "${MAINBINARYSRCPATH}"', '!insertmacro SWB_INSTALL_FILE "" "${MAINBINARYNAME}.exe" "${MAINBINARYSRCPATH}"')
+      .replace('File /a "/oname={{this.[1]}}"', '!insertmacro SWB_INSTALL_FILE "/a" "{{this.[1]}}"')
+      .replace('File /a "/oname={{this}}"', '!insertmacro SWB_INSTALL_FILE "/a" "{{this}}"'),
   },
 ];
 
