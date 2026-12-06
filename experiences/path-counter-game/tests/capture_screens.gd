@@ -110,6 +110,10 @@ func _run() -> void:
 	await secs(0.3)
 	await shot("03b_hotel_day4_pms_suite")
 	main.close_modal()
+	# Day 4 Sarah with the VIP tablet: gold frame, request memo tag and the memo note
+	await goto_guest(3, 1, ["fast_encoder", "vip_concierge_tablet"])
+	await secs(1.2)
+	await shot("03c_hotel_day4_vip_tablet")
 
 	# Day 5, chairman Yoon: status board and phone
 	await goto_guest(4, 2, ["fast_encoder", "rookie_jihoon"], {"han_honest_report": true})
@@ -123,6 +127,10 @@ func _run() -> void:
 	await secs(2.4)
 	await shot("04c_hotel_day5_phone")
 	main.close_modal()
+	# Day 5 with the executive lounge bought: lounge backdrop and gold accents
+	await goto_guest(4, 0, ["fast_encoder", "luxury_remodel", "executive_lounge_kit"])
+	await secs(1.2)
+	await shot("04e_hotel_day5_exec_lounge")
 	# Day 5 audit modal
 	await goto_guest(4, 1)
 	await secs(0.8)
@@ -191,6 +199,10 @@ func _run() -> void:
 	await secs(1.0)
 	await shot("08b_trade_day1_stamp")
 	main.close_modal()
+	# Day 1 with the three trade upgrades: ERP auto match badge, world clock board, sample showroom
+	await goto_guest(0, 0, ["erp_macro_sheet", "world_clock_dashboard", "vip_sample_showroom"])
+	await secs(1.4)
+	await shot("07c_trade_day1_upgrades")
 	# Day 1 quote screen for the verbal discount
 	await goto_guest(0, 1)
 	await secs(0.8)

@@ -75,12 +75,12 @@
       "art": "props/prop_pms.webp",
       "placedToast": "%s 들여놨어요. 카운터에 바로 놓였어요",
       "unlockDay": 3,
-      "pitch": "VIP 예약과 요청 메모가 태블릿에 먼저 떠요. 기다리는 손님 짜증이 천천히 올라와요.",
+      "pitch": "카운터 모니터 옆에 VIP 태블릿이 서요. VIP 손님이 오면 금색 테두리와 요청 메모가 먼저 떠서, 기다리는 손님 짜증이 천천히 올라와요.",
       "minjiLine": "태블릿에 요청 메모가 먼저 뜨니까 저자극 침구 같은 건 안 놓치겠다.",
       "effect": { "patienceDecayMultiplier": 0.8 },
       "scene3d": {
         "anchor": "counter.pms",
-        "change": "카운터 모니터 옆에 VIP 우선 체크인 태블릿이 서고, VIP 예약이 들어오면 금색 테두리가 켜져요.",
+        "change": "카운터 모니터 옆에 VIP 우선 체크인 태블릿이 서고, VIP 손님이 오면 금색 테두리와 요청 메모 표가 켜지며 메모 내용이 쪽지로 떠요.",
         "assetKey": "vip_concierge_tablet"
       }
     },
@@ -90,12 +90,12 @@
       "costRp": 95,
       "art": "lobbies/lobby_hotel_gm.webp",
       "unlockDay": 4,
-      "pitch": "4층에 이그제큐티브 라운지가 열려요. 들어오는 손님 기분이 세 칸 올라가서 시작해요.",
+      "pitch": "다음 근무부터 로비가 4층 이그제큐티브 라운지로 바뀌고 금빛 조명과 간판이 켜져요. 들어오는 손님 기분이 세 칸 올라가서 시작해요.",
       "minjiLine": "라운지 열리니까 VIP들이 로비에서 안 기다리고 바로 위로 올라가네.",
       "effect": { "satisfactionBonusPerGuest": 3, "hotelLook": "5성급" },
       "scene3d": {
         "anchor": "lobby.all",
-        "change": "로비 위층에 유리 난간 라운지가 열리고, 샹들리에 빛이 카운터까지 번져요.",
+        "change": "배경이 이그제큐티브 라운지로 바뀌고, 위층 난간을 따라 금빛 조명 띠와 EXECUTIVE LOUNGE 간판이 켜져요.",
         "assetKey": "executive_lounge_set"
       }
     }

@@ -91,6 +91,29 @@ var side_key := ""
 var luxury := false
 var fast_encoder := false
 var has_espresso := false
+## upgrade looks: trade ERP auto match, trade world clock board, trade sample showroom,
+## hotel VIP tablet (gold frame when a VIP is at the desk), hotel executive lounge (Day 4~5)
+var erp_auto := false
+var world_clock := false
+var showroom := false
+var vip_tablet := false
+var vip_alert := false
+var lounge := false
+var art_key_now := "morning"
+
+var erp_overlay: Node2D
+var erp_frame: Line2D
+var vip_tablet_node: Node2D
+var vip_frame: Line2D
+var vip_memo_tag: Node2D
+var clock_board: Node2D
+var clock_labels: Array = []
+var showroom_fx: Node2D
+var lounge_fx: Node2D
+var lounge_rim: Node2D
+var _show_data: Array = []
+var _lounge_data: Array = []
+var _colon_on := true
 
 var characters: Array = []
 var jihoon: Node = null
@@ -200,6 +223,8 @@ func _build() -> void:
 		espresso_steam.add_child(puff)
 		_steam_data.append({"node": puff, "phase": float(i) * 0.2, "x": randf_range(-12.0, 14.0)})
 
+	_build_upgrade_backdrops()
+
 	# 2. Middle character layer (sandwiched behind desk_fg for genuine 2.5D depth)
 	char_layer = Node2D.new()
 	char_layer.z_index = 0
@@ -220,6 +245,13 @@ func _build() -> void:
 	desk_fg.scale = Vector2(BG_SCALE, BG_SCALE)
 	desk_fg.texture = _tex(ART_LOBBY + "desk_fg_morning.webp")
 	room_fg_group.add_child(desk_fg)
+
+	# executive lounge gold rim along the counter edge (drawn over the desk, under the props)
+	lounge_rim = Node2D.new()
+	lounge_rim.visible = false
+	room_fg_group.add_child(lounge_rim)
+	lounge_rim.add_child(_rect_poly(Rect2(0, 1274, W, 18), Color(1.0, 0.8, 0.36, 0.28)))
+	lounge_rim.add_child(_rect_poly(Rect2(0, 1280, W, 5), Color(1.0, 0.88, 0.5, 0.95)))
 
 	_build_props()
 
@@ -366,7 +398,9 @@ func _build_props() -> void:
 	glid.color = Color(0.24, 0.17, 0.12)
 	gift_cup.add_child(glid)
 	prop_root.add_child(gift_cup)
+	_build_upgrade_props(pms)
 	set_encoder_state(encoder_state)
+	_refresh_upgrade_fx()
 
 
 ## Switches desk props, backdrop family and staff to "hotel" or "trade".
@@ -411,9 +445,17 @@ func set_lighting(mode: String) -> void:
 func apply_upgrades(owned: Array) -> void:
 	var trade := job_theme == "trade"
 	fast_encoder = owned.has("fast_encoder") or owned.has("erp_macro_sheet")
-	# hotel espresso bar, or the trade world clock board hung on the same left wall spot
-	has_espresso = owned.has("espresso_bar") if not trade else owned.has("world_clock_dashboard")
-	luxury = owned.has("luxury_remodel") or owned.has("executive_lounge_kit") or owned.has("vip_sample_showroom")
+	has_espresso = owned.has("espresso_bar") and not trade
+	# the chandelier remodel is a hotel look; the trade office gets its own showroom light instead
+	luxury = owned.has("luxury_remodel") and not trade
+	erp_auto = trade and owned.has("erp_macro_sheet")
+	world_clock = trade and owned.has("world_clock_dashboard")
+	showroom = trade and owned.has("vip_sample_showroom")
+	vip_tablet = not trade and owned.has("vip_concierge_tablet")
+	lounge = not trade and owned.has("executive_lounge_kit")
+	if not vip_tablet:
+		vip_alert = false
+	_refresh_upgrade_fx()
 	if is_instance_valid(encoder_sprite) and not trade:
 		encoder_sprite.texture = _tex(ART_PROP + ("prop_encoder_gold.webp" if fast_encoder else "prop_encoder.webp"))
 	if is_instance_valid(espresso_sprite):
@@ -429,12 +471,18 @@ func _refresh_lobby_art() -> void:
 		if not TRADE_LIGHTS.has(art_key):
 			art_key = "trade_morning"
 	elif lighting_mode == "hotel_gm":
-		art_key = "hotel_gm"
+		# Day 4~5: the executive lounge backdrop only once the lounge is bought; before that the
+		# shift runs in the ordinary lobby (the remodelled one if the chandeliers are in)
+		if lounge:
+			art_key = "hotel_gm"
+		else:
+			art_key = "luxury" if luxury else "afternoon"
 	else:
 		if luxury:
 			art_key = "luxury_night" if lighting_mode == "night" else "luxury"
 		if art_key != "morning" and art_key != "afternoon" and art_key != "night" and art_key != "luxury" and art_key != "luxury_night":
 			art_key = "morning"
+	art_key_now = art_key
 	var bg_tex := _tex(ART_LOBBY + "lobby_" + art_key + ".webp")
 	var fg_tex := _tex(ART_LOBBY + "desk_fg_" + art_key + ".webp")
 	if bg_tex == null:
@@ -449,17 +497,27 @@ func _refresh_lobby_art() -> void:
 	# Ambient color grading for night / afternoon
 	var char_tint := _char_tint()
 	var tint_overlay := Color(0, 0, 0, 0)
-	if lighting_mode == "afternoon" and luxury:
+	if _tint_light() == "afternoon" and luxury:
 		tint_overlay = Color(0.95, 0.56, 0.16, 0.14)
+	if showroom:
+		tint_overlay = Color(1.0, 0.66, 0.30, 0.07)
 	lobby_tint.color = tint_overlay
-	lux_sparkles.visible = luxury
+	lux_sparkles.visible = art_key == "luxury" or art_key == "luxury_night"
+	_refresh_upgrade_fx()
 	for ch in characters:
 		if is_instance_valid(ch) and ch.has_method("set_ambient_tint"):
 			ch.set_ambient_tint(char_tint)
 
 
+## Day 4~5 without the lounge reads as an ordinary afternoon lobby.
+func _tint_light() -> String:
+	if lighting_mode == "hotel_gm" and not lounge:
+		return "afternoon"
+	return lighting_mode
+
+
 func _char_tint() -> Color:
-	match lighting_mode:
+	match _tint_light():
 		"afternoon", "trade_afternoon":
 			return Color(1.0, 0.94, 0.85)
 		"night", "trade_evening":
@@ -467,6 +525,217 @@ func _char_tint() -> Color:
 		"hotel_gm":
 			return Color(1.0, 0.96, 0.9)
 	return Color.WHITE
+
+
+# ------------------------------------------------------------------ upgrade looks
+
+func _label2d(text: String, pos: Vector2, size_: Vector2, fs: int, col: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.position = pos
+	l.size = size_
+	l.horizontal_alignment = align
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _rect_poly(r: Rect2, col: Color) -> Polygon2D:
+	var p := Polygon2D.new()
+	p.polygon = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	p.color = col
+	return p
+
+
+func _frame_line(r: Rect2, col: Color, w: float) -> Line2D:
+	var ln := Line2D.new()
+	ln.points = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	ln.closed = true
+	ln.width = w
+	ln.default_color = col
+	ln.joint_mode = Line2D.LINE_JOINT_ROUND
+	return ln
+
+
+func _star(rad: float, col: Color) -> Polygon2D:
+	var sp := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for k in 8:
+		var ang := k * PI / 4.0
+		var r := rad if k % 2 == 0 else rad * 0.3
+		pts.append(Vector2(cos(ang) * r, sin(ang) * r))
+	sp.polygon = pts
+	sp.color = col
+	return sp
+
+
+## Wall and room effects that live behind the characters: trade world clock board, trade sample
+## showroom light and shelves, hotel executive lounge gold accents.
+func _build_upgrade_backdrops() -> void:
+	# world clock board: on the left office wall below the speech bubble, clear of the clock prop on the desk corner
+	clock_board = Node2D.new()
+	clock_board.position = Vector2(180.0, 700.0)
+	clock_board.visible = false
+	room_bg_group.add_child(clock_board)
+	clock_board.add_child(_rect_poly(CLOCK_BOARD_RECT, Color(0.05, 0.08, 0.14, 0.94)))
+	clock_board.add_child(_frame_line(CLOCK_BOARD_RECT, Color(0.55, 0.85, 1.0, 0.9), 4.0))
+	clock_board.add_child(_label2d("글로벌 시차 보드", Vector2(-150, -112), Vector2(300, 34), 22, Color(0.62, 0.86, 1.0)))
+	clock_labels.clear()
+	var cities := ["서울", "호치민", "함부르크", "LA"]
+	clock_board.add_child(_rect_poly(Rect2(-1, -74, 2, 180), Color(0.55, 0.85, 1.0, 0.3)))
+	clock_board.add_child(_rect_poly(Rect2(-140, 15, 280, 2), Color(0.55, 0.85, 1.0, 0.3)))
+	for i in 4:
+		var cx := -150.0 + 150.0 * (i % 2)
+		var cy := -76.0 + 90.0 * int(i / 2)
+		clock_board.add_child(_label2d(cities[i], Vector2(cx, cy), Vector2(150, 30), 21, Color(1, 1, 1, 0.85)))
+		var tl := _label2d("00:00", Vector2(cx, cy + 28), Vector2(150, 54), 40, Color(0.98, 0.86, 0.42))
+		clock_board.add_child(tl)
+		clock_labels.append(tl)
+
+	# sample showroom: warm spot light and lit shelves by the office window (trade only)
+	showroom_fx = Node2D.new()
+	showroom_fx.visible = false
+	room_bg_group.add_child(showroom_fx)
+	var cone := Polygon2D.new()
+	cone.polygon = PackedVector2Array([Vector2(860, 640), Vector2(950, 640), Vector2(1070, 1190), Vector2(740, 1190)])
+	cone.color = Color(1.0, 0.78, 0.42, 0.16)
+	showroom_fx.add_child(cone)
+	var lamp := _ellipse_poly(70.0, 16.0, Color(1.0, 0.86, 0.55, 0.9), 20)
+	lamp.position = Vector2(905, 642)
+	showroom_fx.add_child(lamp)
+	for row in 2:
+		var y := 1010.0 + row * 110.0
+		showroom_fx.add_child(_rect_poly(Rect2(768, y, 284, 14), Color(0.55, 0.36, 0.2, 0.96)))
+		showroom_fx.add_child(_rect_poly(Rect2(768, y - 3, 284, 4), Color(1.0, 0.84, 0.5, 0.95)))
+		for k in 4:
+			var x := 800.0 + k * 68.0
+			if row == 0:
+				# stainless tumblers
+				showroom_fx.add_child(_rect_poly(Rect2(x - 16, y - 70, 32, 70), Color(0.78, 0.84, 0.88)))
+				showroom_fx.add_child(_rect_poly(Rect2(x - 16, y - 70, 9, 70), Color(1, 1, 1, 0.7)))
+				showroom_fx.add_child(_rect_poly(Rect2(x - 18, y - 80, 36, 11), Color(0.22, 0.42, 0.5)))
+			else:
+				# amber ampoule bottles
+				showroom_fx.add_child(_rect_poly(Rect2(x - 12, y - 52, 24, 52), Color(0.86, 0.5, 0.16, 0.92)))
+				showroom_fx.add_child(_rect_poly(Rect2(x - 5, y - 68, 10, 17), Color(0.92, 0.88, 0.8)))
+	var tag := Rect2(778, 862, 264, 40)
+	showroom_fx.add_child(_rect_poly(tag, Color(0.2, 0.12, 0.05, 0.85)))
+	showroom_fx.add_child(_frame_line(tag, Color(1.0, 0.8, 0.45, 0.9), 2.0))
+	showroom_fx.add_child(_label2d("SAMPLE SHOWROOM", tag.position, tag.size, 21, Color(1.0, 0.86, 0.5)))
+	_show_data.clear()
+	for i in 10:
+		var sp := _star(9.0, Color(1.0, 0.8, 0.45, 0.9))
+		sp.position = Vector2(randf_range(780.0, 1040.0), randf_range(900.0, 1110.0))
+		showroom_fx.add_child(sp)
+		_show_data.append({"node": sp, "ph": randf() * TAU, "spd": randf_range(1.6, 3.2)})
+
+	# executive lounge: gold light strips along the upper gallery and a lit sign (hotel Day 4~5)
+	lounge_fx = Node2D.new()
+	lounge_fx.visible = false
+	room_bg_group.add_child(lounge_fx)
+	lounge_fx.add_child(_rect_poly(Rect2(40, 763, 1000, 14), Color(1.0, 0.8, 0.36, 0.30)))
+	lounge_fx.add_child(_rect_poly(Rect2(40, 768, 1000, 4), Color(1.0, 0.9, 0.55, 0.95)))
+	var sign_r := Rect2(36, 600, 330, 60)
+	lounge_fx.add_child(_rect_poly(sign_r, Color(0.12, 0.08, 0.04, 0.9)))
+	lounge_fx.add_child(_frame_line(sign_r, Color(1.0, 0.8, 0.36, 0.95), 3.0))
+	lounge_fx.add_child(_label2d("EXECUTIVE LOUNGE  4F", sign_r.position, sign_r.size, 26, Color(1.0, 0.86, 0.48)))
+	_lounge_data.clear()
+	for i in 16:
+		var sp := _star(11.0, Color(1.0, 0.84, 0.4, 0.9))
+		var x := randf_range(40.0, 300.0) if i % 2 == 0 else randf_range(800.0, 1040.0)
+		sp.position = Vector2(x, randf_range(680.0, 1150.0))
+		lounge_fx.add_child(sp)
+		_lounge_data.append({"node": sp, "ph": randf() * TAU, "spd": randf_range(1.8, 3.8)})
+
+
+## Desk props that belong to one job: ERP auto match badge (trade) or the VIP tablet (hotel).
+func _build_upgrade_props(pms: Node2D) -> void:
+	erp_overlay = null
+	erp_frame = null
+	vip_tablet_node = null
+	vip_frame = null
+	vip_memo_tag = null
+	if job_theme == "trade":
+		erp_overlay = Node2D.new()
+		pms.add_child(erp_overlay)
+		var box := Rect2(-92, -90, 184, 172)
+		erp_frame = _frame_line(box, Color(0.3, 1.0, 0.55, 0.9), 6.0)
+		erp_overlay.add_child(erp_frame)
+		var badge := Rect2(-70, -170, 220, 70)
+		erp_overlay.add_child(_rect_poly(badge, Color(0.05, 0.3, 0.16, 0.95)))
+		erp_overlay.add_child(_frame_line(badge, Color(0.4, 1.0, 0.6, 1.0), 3.0))
+		erp_overlay.add_child(_label2d("자동 대조 ON", Vector2(-70, -170), Vector2(220, 36), 22, Color.WHITE))
+		var docs := ["C/I", "P/L", "B/L"]
+		for i in 3:
+			var x := -62.0 + i * 70.0
+			var dot := _ellipse_poly(6.0, 6.0, Color(0.35, 1.0, 0.5), 10)
+			dot.position = Vector2(x + 8, -117)
+			erp_overlay.add_child(dot)
+			erp_overlay.add_child(_label2d(docs[i], Vector2(x + 16, -132), Vector2(46, 30), 17, Color(0.85, 1.0, 0.9), HORIZONTAL_ALIGNMENT_LEFT))
+	else:
+		vip_tablet_node = Node2D.new()
+		vip_tablet_node.position = Vector2(228.0, 1286.0)
+		vip_tablet_node.rotation = deg_to_rad(-6)
+		prop_root.add_child(vip_tablet_node)
+		var stand := _rect_poly(Rect2(-8, 40, 16, 22), Color(0.2, 0.18, 0.16))
+		vip_tablet_node.add_child(stand)
+		var body := Rect2(-38, -48, 76, 92)
+		vip_tablet_node.add_child(_rect_poly(body, Color(0.1, 0.1, 0.13)))
+		vip_tablet_node.add_child(_rect_poly(Rect2(-32, -42, 64, 80), Color(0.12, 0.2, 0.34)))
+		vip_tablet_node.add_child(_label2d("VIP", Vector2(-32, -40), Vector2(64, 30), 22, Color(1.0, 0.84, 0.4)))
+		for k in 3:
+			vip_tablet_node.add_child(_rect_poly(Rect2(-24, -4 + k * 12, 48 - k * 10, 5), Color(0.8, 0.88, 1.0, 0.7)))
+		vip_frame = _frame_line(body, Color(1.0, 0.8, 0.32, 0.55), 4.0)
+		vip_tablet_node.add_child(vip_frame)
+		vip_memo_tag = Node2D.new()
+		vip_memo_tag.position = Vector2(0, -86)
+		vip_memo_tag.visible = false
+		vip_tablet_node.add_child(vip_memo_tag)
+		vip_memo_tag.add_child(_rect_poly(Rect2(-74, -24, 148, 46), Color(1.0, 0.82, 0.36, 0.97)))
+		vip_memo_tag.add_child(_label2d("요청 메모", Vector2(-74, -24), Vector2(148, 46), 22, Color(0.2, 0.13, 0.04)))
+
+
+func _refresh_upgrade_fx() -> void:
+	var trade := job_theme == "trade"
+	if is_instance_valid(erp_overlay):
+		erp_overlay.visible = erp_auto and trade
+	if is_instance_valid(vip_tablet_node):
+		vip_tablet_node.visible = vip_tablet and not trade
+		vip_memo_tag.visible = vip_tablet and vip_alert
+	if is_instance_valid(clock_board):
+		clock_board.visible = world_clock and trade
+		_update_clock_board()
+	if is_instance_valid(showroom_fx):
+		showroom_fx.visible = showroom and trade
+	if is_instance_valid(lounge_fx):
+		lounge_fx.visible = lounge and not trade and lighting_mode == "hotel_gm"
+		lounge_rim.visible = lounge_fx.visible
+
+
+## VIP tablet gold frame and request memo tag while a VIP guest is at the desk.
+func set_vip_alert(on: bool, _memo := "") -> void:
+	vip_alert = on and vip_tablet
+	_refresh_upgrade_fx()
+
+
+const CLOCK_OFFSETS := [0, -2, -8, -17]
+const CLOCK_BOARD_RECT := Rect2(-150, -114, 300, 228)
+
+
+func _update_clock_board() -> void:
+	if clock_labels.is_empty():
+		return
+	var base := 9
+	match lighting_mode:
+		"trade_afternoon":
+			base = 13
+		"trade_evening":
+			base = 18
+	for i in clock_labels.size():
+		var h := posmod(base + int(CLOCK_OFFSETS[i]), 24)
+		(clock_labels[i] as Label).text = "%02d%s00" % [h, ":" if _colon_on else " "]
 
 
 # ------------------------------------------------------------------ props API
@@ -668,7 +937,7 @@ func _process(delta: float) -> void:
 		nd.modulate.a = (0.35 + 0.45 * absf(sin(ang * 0.9))) * (0.55 if lighting_mode == "night" or lighting_mode == "trade_evening" else 1.0)
 
 	# Luxury chandelier sparkles
-	if luxury:
+	if lux_sparkles.visible:
 		for s in _lux_data:
 			var sn: Polygon2D = s.node
 			var pulse := 0.35 + 0.65 * absf(sin(t * float(s.spd) + float(s.ph)))
@@ -718,6 +987,35 @@ func _process(delta: float) -> void:
 		radio_ring.modulate.a = 1.0 - rp
 	else:
 		radio_led.color = Color(1.0, 0.72, 0.22, 0.6)
+
+	# Upgrade looks: ERP auto match glow, VIP tablet frame, world clock colon, showroom and lounge sparkles
+	if is_instance_valid(erp_frame) and erp_overlay.visible:
+		erp_frame.default_color = Color(0.3, 1.0, 0.55, 0.55 + 0.4 * absf(sin(t * 2.4)))
+	if is_instance_valid(vip_frame) and vip_tablet_node.visible:
+		if vip_alert:
+			var vp := absf(sin(t * 4.0))
+			vip_frame.default_color = Color(1.0, 0.82, 0.3, 0.6 + 0.4 * vp)
+			vip_frame.width = 5.0 + vp * 4.0
+		else:
+			vip_frame.default_color = Color(1.0, 0.8, 0.32, 0.45)
+			vip_frame.width = 4.0
+	if is_instance_valid(clock_board) and clock_board.visible:
+		var colon := fmod(t, 1.0) < 0.5
+		if colon != _colon_on:
+			_colon_on = colon
+			_update_clock_board()
+	if showroom_fx.visible:
+		for s in _show_data:
+			var sn: Polygon2D = s.node
+			var sp := 0.3 + 0.7 * absf(sin(t * float(s.spd) + float(s.ph)))
+			sn.scale = Vector2(sp, sp)
+			sn.modulate.a = sp
+	if lounge_fx.visible:
+		for s in _lounge_data:
+			var sn: Polygon2D = s.node
+			var lp := 0.3 + 0.7 * absf(sin(t * float(s.spd) + float(s.ph)))
+			sn.scale = Vector2(lp, lp)
+			sn.modulate.a = lp * 0.9
 
 	if encoder_state == "busy":
 		encoder_led.color = Color(1.0, 0.85, 0.25, 1.0) if fmod(t, 0.16) < 0.08 else Color(1.0, 0.55, 0.15, 0.35)

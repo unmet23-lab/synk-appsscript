@@ -62,6 +62,9 @@ var job := "hotel"
 ## the single save from before the job split; tests point it elsewhere
 var legacy_save_path := "user://save.json"
 var instant := false
+const VIP_TABLET_NOTE := "VIP 태블릿 요청 메모"
+## true while the title job tab fade runs; start and continue wait for it
+var _switching_job := false
 var mode := "title"
 var lang := "en"
 var token := 0
@@ -140,6 +143,8 @@ signal say_done
 
 # guest
 var cur_char: Node
+## the guest walking out after proceed(), until a new guest replaces it
+var leaving_char: Node
 var queue_char: Node
 var at_counter := false
 var busy := false
@@ -192,14 +197,39 @@ func _migrate_legacy_save() -> void:
 	if not save_paths.has("hotel"):
 		return
 	var hotel_slot: String = save_paths.hotel
-	if FileAccess.file_exists(legacy_save_path) and not FileAccess.file_exists(hotel_slot):
-		var d := DirAccess.rename_absolute(ProjectSettings.globalize_path(legacy_save_path), ProjectSettings.globalize_path(hotel_slot))
-		if d != OK:
-			var txt := FileAccess.get_file_as_string(legacy_save_path)
-			var f := FileAccess.open(hotel_slot, FileAccess.WRITE)
-			if f != null:
-				f.store_string(txt)
-				f.close()
+	if not FileAccess.file_exists(legacy_save_path) or FileAccess.file_exists(hotel_slot):
+		return
+	var d := DirAccess.rename_absolute(ProjectSettings.globalize_path(legacy_save_path), ProjectSettings.globalize_path(hotel_slot))
+	if d == OK:
+		return
+	# a second window may have moved it a moment ago: then the hotel slot is already the real save
+	if FileAccess.file_exists(hotel_slot):
+		return
+	_copy_legacy_save(legacy_save_path, hotel_slot)
+
+
+## Fallback copy when the rename fails. Writes a temp file and renames it into place, and only
+## when the old save still reads as a save, so an empty or half read file never replaces progress.
+static func _copy_legacy_save(src: String, dst: String) -> bool:
+	if not FileAccess.file_exists(src) or FileAccess.file_exists(dst):
+		return false
+	var txt := FileAccess.get_file_as_string(src)
+	if txt.strip_edges() == "" or typeof(JSON.parse_string(txt)) != TYPE_DICTIONARY:
+		return false
+	var tmp := dst + ".migrating"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(txt)
+	f.close()
+	var tmp_abs := ProjectSettings.globalize_path(tmp)
+	if FileAccess.file_exists(dst):
+		DirAccess.remove_absolute(tmp_abs)
+		return false
+	if DirAccess.rename_absolute(tmp_abs, ProjectSettings.globalize_path(dst)) != OK:
+		DirAccess.remove_absolute(tmp_abs)
+		return false
+	return true
 
 
 ## Switches the whole client to a job: its campaign, save slot, desk props, dock and labels.
@@ -1228,13 +1258,13 @@ func show_title() -> void:
 		sub_row.add_child(_button("올라갈 길 보기", _show_roadmap_preview, "dark", 36, 340))
 	else:
 		box.add_child(_button("출근하기", new_game, "primary", 52))
-		box.add_child(_label("손님 아홉 명, 사흘 근무", 30, Color(1, 0.96, 0.88, 0.85), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
+		box.add_child(_label(_u("startHint", "손님 열다섯 명, 닷새 근무"), 30, Color(1, 0.96, 0.88, 0.85), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
 		box.add_child(_button("이 건물에서 올라갈 길 보기", _show_roadmap_preview, "ghost", 34))
 	var rel := _label("체험 시안  |  2027년 2월 정식 출시 예정", 28, GOLD, F_BOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	rel.position = Vector2(0, 1808)
 	rel.size = Vector2(W, 42)
 	screen.add_child(rel)
-	var foot := _label("카운터 위 황동 벨도 눌러 볼 수 있어요 (단축키 B)  |  소리 켜기 권장", 23, Color(1, 0.95, 0.86, 0.65), F_REG, HORIZONTAL_ALIGNMENT_CENTER)
+	var foot := _label(_u("titleFoot", "카운터 위 황동 벨도 눌러 볼 수 있어요 (단축키 B)  |  소리 켜기 권장"), 23, Color(1, 0.95, 0.86, 0.65), F_REG, HORIZONTAL_ALIGNMENT_CENTER)
 	foot.position = Vector2(0, 1854)
 	foot.size = Vector2(W, 40)
 	screen.add_child(foot)
@@ -1245,10 +1275,14 @@ func show_title() -> void:
 
 
 ## Title tab: switch job, then fade the stage over so the change reads as a scene cut.
+## While the fade runs, the fade layer swallows clicks and start or continue waits, so a tap
+## in the first 0.12 seconds cannot open the job the player just left.
 func _pick_job(j: String) -> void:
-	if mode != "title" or j == job:
+	if mode != "title" or j == job or _switching_job:
 		return
 	if not instant:
+		_switching_job = true
+		fade.mouse_filter = Control.MOUSE_FILTER_STOP
 		fade.modulate.a = 0.0
 		var tw := create_tween()
 		tw.tween_property(fade, "modulate:a", 0.85, 0.12)
@@ -1257,8 +1291,14 @@ func _pick_job(j: String) -> void:
 				set_job(j)
 		)
 		tw.tween_property(fade, "modulate:a", 0.0, 0.28)
+		tw.tween_callback(_end_job_switch)
 	else:
 		set_job(j)
+
+
+func _end_job_switch() -> void:
+	_switching_job = false
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 ## Floors of the career ladder for this job, top floor first, marked against the reached floor.
@@ -1307,6 +1347,8 @@ func _show_roadmap_preview() -> void:
 
 
 func new_game() -> void:
+	if _switching_job:
+		return
 	streak = 0
 	if is_instance_valid(streak_pill):
 		streak_pill.visible = false
@@ -1316,6 +1358,8 @@ func new_game() -> void:
 
 
 func continue_game() -> void:
+	if _switching_job:
+		return
 	streak = 0
 	if is_instance_valid(streak_pill):
 		streak_pill.visible = false
@@ -1416,10 +1460,15 @@ func _refresh_staff(rookie: bool) -> void:
 	var side := _side_key()
 	var show_side: bool = bool(d.get("sidekickOnFloor", gs.day_number() < 3))
 	var gd: Dictionary = gs.guest()
+	var side_art := str(gs.campaign.cast.get(side, {}).get("avatar", side))
 	if show_side and not gd.is_empty():
-		var side_art := str(gs.campaign.cast.get(side, {}).get("avatar", side))
 		if Stage.char_key_for(str(gd.get("id", ""))) == side_art:
 			show_side = false
+	# the sidekick just finished their own incident and is still walking out: clear that copy
+	# before the desk-corner sidekick appears, so the same person is never on screen twice
+	if show_side and is_instance_valid(leaving_char) and leaving_char != stage.minji and str(leaving_char.char_key) == side_art:
+		stage.remove_character(leaving_char)
+		leaving_char = null
 	stage.set_staff(show_side, rookie, gs.campaign.cast, side)
 
 
@@ -1626,6 +1675,7 @@ func _reset_guest_ui(gd: Dictionary) -> void:
 	stage.show_receipt_paper(false)
 	stage.show_cash(false)
 	stage.set_radio_blink(false)
+	stage.set_vip_alert(false)
 	stage.set_highlights([])
 	_update_dock_highlight([])
 
@@ -1662,6 +1712,10 @@ func _guest_opening(gd: Dictionary, my: int) -> void:
 				stage.jihoon.set_face("shocked")
 			show_note(_rookie_name(), gs.rookie_line(), 6.0)
 		"vip_english":
+			var memo: String = gs.vip_memo()
+			if memo != "":
+				stage.set_vip_alert(true, memo)
+				show_note(VIP_TABLET_NOTE, memo, 6.0)
 			if gd.has("openingNote"):
 				show_note(str(gd.openingNote.speaker), str(gd.openingNote.line), 6.0)
 			else:
@@ -2849,6 +2903,7 @@ func proceed() -> void:
 	_clear_notes()
 	toast.visible = false
 	var leaving := cur_char
+	leaving_char = leaving
 	cur_char = null
 	at_counter = false
 	stage.show_gift(false)
@@ -3308,8 +3363,8 @@ func _on_patience(e: String) -> void:
 	var gd: Dictionary = gs.guest()
 	match e:
 		"at50", "at80":
-			var ln: String = gs.patience_line(e)
-			if ln == "":
+			var ln = gs.patience_line(e)
+			if tx(ln) == "":
 				return
 			var warm: bool = gs.patience_warm()
 			pat_line.text = tx(ln)

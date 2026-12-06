@@ -316,7 +316,7 @@
               "guestFace": "shocked",
               "managerLine": "안 된다고 끊으면 일이 멈춘다. 확인하고 처리하는 길이 있잖아.",
               "effect": { "satisfaction": -4, "trust": -6, "mental": -4, "rp": 2 },
-              "setFlag": { "kang_email_habit": false },
+              "setFlag": { "kang_email_habit": false, "kang_quote_delayed": true },
               "review": { "stars": 3, "author": "강 팀장 메모", "text": "견적 지시를 거절만 하고 대안이 없었음. 오후 발송이 하루 밀림" }
             }
           ],
@@ -337,7 +337,7 @@
           "kind": "radio_checkin",
           "openingFace": "angry",
           "giveLabel": "공장과 포워더에 전달",
-          "openingLine": "원자재가 사흘 늦게 들어와서 15일 배에 1,200개를 다 못 실어요. 1,000개는 되는데 200개가 문제야. 바이어한테 뭐라고 할 거요?",
+          "openingLine": "원자재가 사흘 늦게 들어와서 15일까지 1,200개를 다 못 만들어요. 1,000개는 되는데 나머지 200개는 다음 주요. 바이어한테 뭐라고 할 거요?",
           "passport": {
             "docTitle": "생산 일정표",
             "headerLabel": "PRODUCTION PLAN",
@@ -347,7 +347,7 @@
             "fields": [
               ["주문 수량", "1,200개"],
               ["15일까지 생산", "1,000개"],
-              ["늦는 수량", "200개 (원자재 입고 사흘 지연)", "hi"],
+              ["늦는 수량", "200개, 다음 주 2차 생산 (원자재 입고 사흘 지연)", "hi"],
               ["반입 마감", "13일 오전"],
               ["바이어 사정", "매장 오픈용 200개가 가장 급함", "hi"]
             ]
@@ -356,31 +356,31 @@
           "expectedRoomStatus": "VC",
           "expectedRoomType": "호치민행 텀블러 FOB",
           "radioDialog": [
-            { "speaker": "player", "line": "윤 대리님, 15일 배에는 1,000개만 싣고 급한 200개를 항공으로 나눌 수 있을까요?" },
-            { "speaker": "forwarder", "line": "13일 인천 출발 항공에 자리 있어요. 운임은 해상의 4배쯤이고, 분할 서류는 30분이면 준비돼요." },
+            { "speaker": "player", "line": "윤 대리님, 다 만든 1,000개 중 급한 200개는 13일 항공으로, 800개는 15일 배로, 늦는 200개는 다음 주 배로 나눌 수 있을까요?" },
+            { "speaker": "forwarder", "line": "13일 인천 출발 항공에 자리 있고, 다음 주 22일 배도 잡을 수 있어요. 항공 운임은 해상의 4배쯤이고, 분할 서류는 30분이면 준비돼요." },
             { "speaker": "player", "line": "알겠습니다. 바이어 동의 받는 대로 바로 진행할게요." }
           ],
           "choices": [
             {
               "id": "split_air",
               "tool": "radio",
-              "say": "1,000개는 15일 배로, 급한 200개는 13일 항공으로 나눠요.",
-              "followLine": "바이어에게 오늘 안에 새 일정과 항공 운임을 같이 알리겠습니다.",
-              "guestLine": "그래, 쪼개면 되겠네. 200개는 내가 13일 아침까지 포장 끝내 놓을게.",
+              "say": "급한 200개 항공, 800개 15일 배, 늦는 200개는 다음 주 배로요.",
+              "followLine": "바이어에게 오늘 안에 세 갈래 새 일정과 항공 운임을 같이 알리고 동의를 받겠습니다.",
+              "guestLine": "그래, 쪼개면 되겠네. 항공 200개는 13일 아침까지 먼저 포장하고, 나머지 200개는 다음 주 배에 맞출게.",
               "guestFace": "relieved",
               "followUp": {
                 "waitMin": 30,
                 "radioTitle": "포워더 윤 대리 전화",
-                "radioLine": "분할 서류 나왔어요. EX-1203을 해상 1,000개, 항공 200개로 나눠 ERP에 올렸습니다.",
+                "radioLine": "분할 서류 나왔어요. EX-1203을 13일 항공 200개, 15일 해상 800개로 나누고, 남은 200개는 22일 2차 선적으로 ERP에 올렸습니다.",
                 "roomStatusChange": { "room": "EX-1203", "from": "OD", "to": "VC" },
-                "roomNote": "분할 서류 일치, 해상 1,000개와 항공 200개",
+                "roomNote": "분할 서류 일치, 항공 200개와 해상 800개, 2차 선적 200개",
                 "issueKey": true,
                 "guestLine": "도장 찍었으면 됐어. 바이어도 오픈 날짜 지킬 수 있겠네.",
                 "guestFace": "happy"
               },
               "minjiLine": "그거야. 전부 아니면 전무가 아니라, 쪼갠 선택지를 들고 가는 거야.",
               "effect": { "satisfaction": 8, "trust": 8, "mental": 2, "rp": 15 },
-              "review": { "stars": 5, "author": "민 대표, 베트남", "text": "원자재가 늦었다는 소식을 먼저 알려 주고, 급한 200개는 항공으로 먼저 보내 줌. 매장 오픈 날짜 지켰어요" }
+              "review": { "stars": 5, "author": "민 대표, 베트남", "text": "원자재가 늦었다는 소식을 먼저 알려 주고, 급한 200개는 항공으로 먼저, 늦는 200개는 다음 주 배로 정리해 줌. 매장 오픈 날짜 지켰어요" }
             },
             {
               "id": "promise_all",
@@ -403,7 +403,44 @@
               "review": { "stars": 1, "author": "민 대표, 베트남", "text": "선적이 늦는 걸 출항 전날에야 알았음. 미리 말해 줬으면 항공이라도 탔을 텐데" }
             }
           ],
-          "minjiHint": "포워더한테 항공 자리부터 물어봐. 1,000개는 배로, 200개는 항공으로 쪼개는 길이 있어.",
+          "wrongRoomFeedback": {
+            "VD": {
+              "guestLine": "그건 수하인 오타 난 건이잖아요. 우리 분할 건은 EX-1203이에요.",
+              "guestFace": "angry",
+              "minjiLine": "EX-1202는 수하인 오타 건이야. 오늘 분할한 건은 EX-1203이고.",
+              "penalty": { "satisfaction": -10, "trust": -8, "mental": -5 },
+              "review": { "stars": 1, "author": "최 공장장 메모", "text": "분할 선적 건 대신 수하인 오타 건에 도장이 찍혀 포워더가 서류를 되돌려 보냄" }
+            },
+            "OC": {
+              "guestLine": "그건 이미 처리 끝난 건이에요. 분할 서류는 EX-1203으로 나왔잖아요.",
+              "guestFace": "shocked",
+              "minjiLine": "끝난 건에 또 도장 찍으면 서류가 두 벌이 돼. 분할 건 번호부터 봐.",
+              "penalty": { "satisfaction": -10, "trust": -8, "mental": -5 },
+              "review": { "stars": 1, "author": "최 공장장 메모", "text": "처리 끝난 건에 승인이 다시 나가 분할 선적 서류가 늦어짐" }
+            },
+            "OD": {
+              "guestLine": "그건 아직 수량이 안 맞는 건이에요. 이대로 나가면 통관에서 멈춰요.",
+              "guestFace": "angry",
+              "minjiLine": "수량 불일치 건은 분할 서류가 올라와 일치로 바뀐 다음에 찍어.",
+              "penalty": { "satisfaction": -12, "trust": -10, "mental": -6 },
+              "review": { "stars": 1, "author": "최 공장장 메모", "text": "수량이 맞지 않는 서류에 도장이 찍혀 포워더가 반입을 멈춤" }
+            },
+            "OOO": {
+              "guestLine": "HS코드 보류 건이잖아요. 관세사 회신도 안 왔는데 왜 그걸 보내요?",
+              "guestFace": "shocked",
+              "minjiLine": "EX-1206은 관세사 회신 대기야. 오늘 분할한 건은 EX-1203.",
+              "penalty": { "satisfaction": -10, "trust": -8, "mental": -5 },
+              "review": { "stars": 1, "author": "최 공장장 메모", "text": "보류 중인 건이 승인돼 관세사가 급히 연락함" }
+            },
+            "wrong_type": {
+              "guestLine": "그건 다른 건이에요. 이번 분할은 FOB 조건 EX-1203이라니까요. 운임 조건이 다르면 선적이 꼬여요.",
+              "guestFace": "shocked",
+              "minjiLine": "주문 조건이 FOB야. CIF 건이나 다른 건 말고 분할 서류가 올라온 EX-1203에 도장 찍어.",
+              "penalty": { "satisfaction": -8, "trust": -6, "mental": -4 },
+              "review": { "stars": 1, "author": "최 공장장 메모", "text": "분할 선적 건 대신 조건이 다른 건에 승인이 나가 포워더가 다시 물어봄" }
+            }
+          },
+          "minjiHint": "포워더한테 항공 자리부터 물어봐. 다 만든 1,000개 중 급한 200개는 항공, 800개는 배, 늦는 200개는 다음 주 배로 쪼개는 길이 있어.",
           "patienceLines": {
             "at50": "생산 라인 세워 두고 왔어요. 빨리 정합시다.",
             "at80": "바이어 답 기다리다 반입 마감 놓치겠어요."
@@ -608,6 +645,37 @@
               "openingLine": "그런데 견적 단가가 메일마다 달라서 본사에서 계속 물어봐요. 게다가 원산지증명서도 반려될 것 같대요.",
               "guestFace": "angry",
               "minjiLine": "단가가 흔들린 게 이렇게 돌아오네. 일단 C/O부터 바로잡아.",
+              "openingLineIfFlag": {
+                "kang_quote_delayed": "그런데 추가 주문 견적이 하루 늦게 와서 본사 결재가 밀렸어요. 게다가 원산지증명서도 반려될 것 같대요."
+              },
+              "minjiLineIfFlag": {
+                "kang_quote_delayed": "그때 견적을 멈춰 둔 하루가 이렇게 돌아오네. 늦어진 사정부터 말하고 C/O를 바로잡아."
+              },
+              "choicesIfFlag": {
+                "kang_quote_delayed": [
+                  {
+                    "id": "fix_co",
+                    "tool": "pms",
+                    "say": "견적이 하루 늦어 죄송해요. C/O도 오늘 바로 고쳐서 재발급할게요.",
+                    "followLine": "확정 견적은 오늘 메일로 드리고, HS코드와 인증수출자 번호도 바로잡겠습니다.",
+                    "guestLine": "...늦은 이유를 먼저 말해 주니 좀 낫네요. 다음엔 늦어질 것 같으면 그날 바로 알려 주세요.",
+                    "guestFace": "relieved",
+                    "minjiLine": "그래, 일이 멈출 땐 멈춘다고 먼저 알리는 거야. 거절만 하고 말없이 두면 하루가 그냥 사라져.",
+                    "effect": { "satisfaction": 3, "trust": 6, "mental": -2, "rp": 9 },
+                    "review": { "stars": 3, "author": "민 대표, 베트남", "text": "견적이 하루 늦어 결재가 밀렸지만, 늦은 사정을 먼저 설명하고 C/O까지 바로 고쳐서 재발급해 줌" }
+                  },
+                  {
+                    "id": "send_as_is",
+                    "tool": "talk_only",
+                    "say": "견적은 팀장님 회신 오면 드릴게요. C/O는 그대로 보내도 돼요.",
+                    "guestLine": "견적은 또 언제 올지 모르고, 서류는 그대로라니요. 본사에 다른 거래처도 알아보라고 할게요.",
+                    "guestFace": "angry",
+                    "minjiLine": "견적은 기약 없고 C/O도 그대로면 바이어를 잃어.",
+                    "effect": { "satisfaction": -14, "trust": -12, "mental": -6, "rp": 0 },
+                    "review": { "stars": 1, "author": "민 대표, 베트남", "text": "견적은 하루 늦고 언제 올지도 모른다고 함. 원산지증명서는 그대로 보내서 결국 반려됨" }
+                  }
+                ]
+              },
               "pmsForm": {
                 "tab": "원산지증명서 점검",
                 "title": "FTA 원산지증명서 (C/O) 초안",
@@ -809,9 +877,10 @@
               "guestLine": "그래, 빨리 보내. 디머리지 붙는 것보단 낫지.",
               "guestFace": "happy",
               "managerLine": "(다음 달 결산) THC가 두 번 나갔네. 송금 결재 올린 사람이 누구야?",
-              "effect": { "satisfaction": 0, "trust": -12, "mental": -6, "rp": 5, "cashDelta": -180000 },
+              "effect": { "satisfaction": 0, "trust": -12, "mental": -6, "rp": 5, "cashDelta": 0 },
               "ledgerResolved": false,
-              "shiftLog": "18:30 포워더 청구서대로 송금 결재. (실제로는 THC 18만 원 중복)"
+              "auditGap": -180000,
+              "shiftLog": "18:30 포워더 청구서대로 송금 결재. THC 18만 원이 두 번 나가 정산 차이 -180,000원."
             },
             {
               "id": "delay_month",

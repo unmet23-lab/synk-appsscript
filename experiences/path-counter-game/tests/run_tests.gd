@@ -14,7 +14,7 @@ var passed := 0
 var failed := 0
 var section := ""
 var groups_done := 0
-const GROUPS := 24
+const GROUPS := 25
 
 
 func _initialize() -> void:
@@ -44,6 +44,8 @@ func _initialize() -> void:
 	t_trade_branches()
 	t_trade_upgrades_and_saves()
 	t_art_and_faces()
+	# the last group drives real nodes, so it waits for their _ready on the next frames
+	await t_gpt_review_fixes()
 	print("")
 	if groups_done != GROUPS:
 		failed += 1
@@ -508,7 +510,7 @@ func t_trade_branches() -> void:
 	ok(gs.flags.get("rachel_claim_pro") == false, "책임 부인은 클레임 플래그 꺼짐")
 	gs.finish_guest(); gs.end_day(); gs.advance_day()
 	pick(gs, "pay_as_billed")
-	ok(gs.cash_diff_today() == 0 and gs.day_log.clue == "", "청구서대로 송금하면 숫자는 0원, 단서는 못 찾음")
+	ok(gs.cash_diff_today() == -180000 and gs.day_log.clue == "", "청구서대로 송금하면 중복 지급 -180,000원이 남고, 단서는 못 찾음")
 	gs.finish_guest()
 	pick(gs, "blame_intern")
 	ok(gs.flags.get("intern_hurt") == true, "인턴 탓 플래그")
@@ -955,4 +957,208 @@ func t_second_review_fixes() -> void:
 	ok(s1.reviews.size() == 3, "Day 1 영수증 후기 3건 (손님당 1건)")
 	# campaign data is not mutated by the guest_id tag
 	ok(not gr.campaign.days[0].guests[0].correctFeedback.review.has("guest_id"), "원본 후기 데이터는 그대로")
+	groups_done += 1
+
+
+func _find_label(n: Node, want: String) -> Label:
+	if n is Label and (n as Label).text.find(want) >= 0:
+		return n
+	for c in n.get_children():
+		var hit := _find_label(c, want)
+		if hit != null:
+			return hit
+	return null
+
+
+func hotel_at(day_no: int, guest_id: String) -> Object:
+	var gs = fresh()
+	gs.day_index = day_no - 1
+	gs.start_day()
+	for i in gs.guest_count():
+		if str(gs.day().guests[i].id) == guest_id:
+			gs.guest_index = i
+	gs.begin_guest(false)
+	return gs
+
+
+func t_gpt_review_fixes() -> void:
+	sec("GPT 교차 검수 P1 12건과 P2 3건")
+	# GA1: Sarah's VD line fits both unmade rooms
+	for num in ["2002", "2004"]:
+		var gs = hotel_at(4, "d4_vip_sarah")
+		var r: Dictionary = checkin(gs, num)
+		var ml := str(r.feedback.minjiLine)
+		ok(r.code == "VD" and ml.find("2002") < 0 and ml.find("스위트") < 0 and str(r.review.text).find("suite") < 0, "GA1 사라에게 %s(VD)를 주면 방 번호와 타입을 틀리게 말하지 않음" % num)
+	# GA2 GB4: {en, ko} waiting lines stay a dictionary until the screen picks the language
+	var gp = hotel_at(4, "d4_vip_sarah")
+	var at50 = gp.patience_line("at50")
+	ok(typeof(at50) == TYPE_DICTIONARY and GameState.line(at50, "en") == "Is something wrong with the booking?" and GameState.line(at50, "ko") == "예약에 무슨 문제 있나요?", "GA2 영문 인내 대사는 사전 그대로 돌려줌")
+	ok(typeof(hotel_at(4, "d4_inspector_han").patience_line("at80")) == TYPE_STRING, "GA2 한국어 인내 대사는 글자 그대로")
+	# GB1: paying the doubled invoice leaves the overpayment on the receipt; matching it closes to 0
+	var gb = fresh_trade()
+	gb.day_index = 2
+	gb.start_day()
+	pick(gb, "pay_as_billed")
+	ok(gb.cash_diff_today() == -180000, "GB1 청구서대로 송금하면 정산 차이 -180,000원")
+	gb.finish_guest(); gb.finish_guest(); gb.finish_guest()
+	ok(int(gb.end_day().cash_diff) == -180000, "GB1 퇴근 정산에도 -180,000원")
+	var gm = fresh_trade()
+	gm.day_index = 2
+	gm.start_day()
+	pick(gm, "match_invoice")
+	ok(gm.cash_diff_today() == 0, "GB1 수정 청구서로 맞추면 0원")
+	# GB2: the factory can make 1,000 by the 15th, and the split never ships more than that
+	var gt = fresh_trade()
+	checkin(gt, "EX-1205"); gt.finish_guest()
+	pick(gt, "refuse_verbal"); gt.finish_guest()
+	var choi: Dictionary = gt.guest()
+	var fu: Dictionary = gt._choice("split_air").followUp
+	ok(str(fu.radioLine).find("항공 200개") >= 0 and str(fu.radioLine).find("해상 800개") >= 0 and str(fu.radioLine).find("200개는 22일 2차 선적") >= 0, "GB2 분할은 항공 200 + 해상 800 = 생산 1,000개, 남은 200개는 2차 선적")
+	ok(str(choi.openingLine).find("15일 배에 1,200개") < 0 and str(gt._choice("split_air").say).find("800개") >= 0, "GB2 첫마디와 선택지도 같은 숫자")
+	# GB5: a wrong document at the factory incident talks about shipments, not hotel rooms
+	pick(gt, "split_air")
+	gt.complete_followup()
+	var w: Dictionary = checkin(gt, "EX-1204")
+	var wl := str(w.feedback.minjiLine) + str(w.feedback.guestLine)
+	ok(w.code == "wrong_type" and wl.find("EX-1203") >= 0 and wl.find("하우스키핑") < 0 and wl.find("구워") < 0, "GB5 공장장 건 CIF 오답은 무역 선적 문맥")
+	var fb_t: Dictionary = gt.generic_wrong_feedback("EX-1202", "VD")
+	ok(str(fb_t.minjiLine).find("오류") >= 0 and str(fb_t.minjiLine).find("호") < 0 and str(fb_t.minjiLine).find("키") < 0, "GB5 무역 기본 폴백은 건과 도장 말")
+	ok(str(fresh().generic_wrong_feedback("1201", "VD").minjiLine).find("1201호") >= 0, "GB5 호텔 기본 폴백은 그대로 객실 말")
+	# GB3: refusing the verbal order is a one-day delay, not a price mix-up
+	ok(gt.flags.get("kang_quote_delayed") == true and gt.flags.get("kang_email_habit") == false, "GB3 거절은 지연 플래그를 따로 세움")
+	gt.finish_guest(); gt.end_day(); gt.advance_day()
+	checkin(gt, "QT-2201"); gt.reply("natural_en"); gt.finish_guest()
+	var b: Dictionary = gt.revisit_branch()
+	ok(str(b.openingLine).find("하루 늦게") >= 0 and str(b.openingLine).find("메일마다 달라서") < 0, "GB3 Day 2 민 대표는 견적 지연을 말함")
+	var fix: Dictionary = gt._choice("fix_co")
+	ok(str(fix.say).find("하루 늦어") >= 0 and str(fix.say).find("단가 혼선") < 0 and str(b.minjiLine).find("단가") < 0, "GB3 사과와 강 팀장 한마디도 지연 대응")
+	# GB6 GB7 GB8: every bought upgrade shows on the stage
+	var st = Stage.new()
+	root.add_child(st)
+	await process_frame
+	st.set_job_theme("trade")
+	st.set_lighting("trade_morning")
+	st.apply_upgrades([])
+	ok(not st.erp_overlay.visible and not st.clock_board.visible and not st.showroom_fx.visible, "GB6 무역 업그레이드가 없으면 표시 없음")
+	st.apply_upgrades(["erp_macro_sheet"])
+	ok(st.erp_overlay.visible and _find_label(st.erp_overlay, "자동 대조") != null, "GB6 자동 대조 서식: ERP에 초록 테두리와 자동 대조 배지")
+	st.apply_upgrades(["erp_macro_sheet", "world_clock_dashboard"])
+	var board_r := Rect2(st.clock_board.position + st.CLOCK_BOARD_RECT.position, st.CLOCK_BOARD_RECT.size)
+	ok(st.clock_board.visible and not board_r.intersects(st.prop_rects["bell"]) and _find_label(st.clock_board, "함부르크") != null, "GB6 시차 보드가 벽 위쪽에 뜨고 책상 시계 소품과 겹치지 않음")
+	ok((st.clock_labels[0] as Label).text.begins_with("09") and (st.clock_labels[3] as Label).text.begins_with("16"), "GB6 아침 9시 서울, LA는 전날 16시")
+	st.apply_upgrades(["erp_macro_sheet", "world_clock_dashboard", "vip_sample_showroom"])
+	ok(st.showroom_fx.visible and not st.lux_sparkles.visible and st.lobby_tint.color.a > 0.0, "GB6 샘플 쇼룸: 무역 전용 따뜻한 조명, 호텔 샹들리에 반짝이는 꺼짐")
+	st.set_job_theme("hotel")
+	st.set_lighting("morning")
+	st.apply_upgrades(["erp_macro_sheet", "world_clock_dashboard", "vip_sample_showroom"])
+	ok(not st.clock_board.visible and not st.showroom_fx.visible, "GB6 호텔로 돌아오면 무역 표시가 꺼짐")
+	st.apply_upgrades(["vip_concierge_tablet"])
+	ok(st.vip_tablet_node.visible and not st.vip_memo_tag.visible, "GB7 VIP 태블릿이 카운터에 섬")
+	st.set_vip_alert(true)
+	ok(st.vip_memo_tag.visible, "GB7 VIP 손님이 오면 요청 메모 표가 켜짐")
+	st.set_vip_alert(false)
+	ok(not st.vip_memo_tag.visible, "GB7 손님이 바뀌면 메모 표가 꺼짐")
+	var gv = hotel_at(4, "d4_vip_sarah")
+	ok(gv.vip_memo() == "", "GB7 태블릿이 없으면 메모 없음")
+	gv.owned.append("vip_concierge_tablet")
+	ok(gv.vip_memo().find("저자극 침구") >= 0, "GB7 태블릿이 있으면 사라의 저자극 침구 메모가 뜸")
+	ok(str(gv.upgrade("vip_concierge_tablet").pitch).find("요청 메모") >= 0 and str(gv.upgrade("vip_concierge_tablet").pitch).find("금색 테두리") >= 0, "GB7 상점 문구가 화면 변화와 같음")
+	st.set_lighting("hotel_gm")
+	st.apply_upgrades(["luxury_remodel"])
+	var tex_no = st.lobby_bg.texture
+	ok(st.art_key_now == "luxury" and not st.lounge_fx.visible, "GB8 라운지 없는 Day 4~5는 리모델링 로비")
+	st.apply_upgrades(["luxury_remodel", "executive_lounge_kit"])
+	ok(st.art_key_now == "hotel_gm" and st.lounge_fx.visible and st.lounge_rim.visible and st.lobby_bg.texture != tex_no, "GB8 라운지를 사면 이그제큐티브 라운지 배경과 골드 조명")
+	st.apply_upgrades([])
+	ok(st.art_key_now == "afternoon" and not st.lounge_fx.visible, "GB8 아무것도 없으면 기본 로비")
+	st.set_lighting("morning")
+	st.apply_upgrades(["executive_lounge_kit"])
+	ok(not st.lounge_fx.visible, "GB8 라운지 조명은 Day 4~5 근무에서만")
+	var tu = fresh_trade()
+	ok(str(tu.upgrade("erp_macro_sheet").pitch).find("자동 대조 배지") >= 0 and str(tu.upgrade("world_clock_dashboard").pitch).find("시각 보드") >= 0 and str(tu.upgrade("vip_sample_showroom").pitch).find("샘플 선반") >= 0, "GB6 무역 상점 문구가 화면 변화와 같음")
+	st.queue_free()
+	# GC1: the fallback copy never writes an empty or broken old save over progress
+	var MainScript = load("res://scripts/main.gd")
+	var src := "user://test_legacy_src.json"
+	var dst := "user://test_legacy_dst.json"
+	for pth in [src, dst, dst + ".migrating"]:
+		if FileAccess.file_exists(pth):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(pth))
+	ok(not MainScript._copy_legacy_save(src, dst) and not FileAccess.file_exists(dst), "GC1 옛 저장이 이미 옮겨져 없으면 아무것도 안 씀")
+	var f := FileAccess.open(src, FileAccess.WRITE)
+	f.store_string("")
+	f.close()
+	ok(not MainScript._copy_legacy_save(src, dst) and not FileAccess.file_exists(dst), "GC1 빈 옛 저장으로 호텔 칸을 만들지 않음")
+	f = FileAccess.open(dst, FileAccess.WRITE)
+	f.store_string("{\"day_index\": 3}")
+	f.close()
+	f = FileAccess.open(src, FileAccess.WRITE)
+	f.store_string("{\"day_index\": 1}")
+	f.close()
+	ok(not MainScript._copy_legacy_save(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 3}", "GC1 이미 있는 호텔 칸은 덮어쓰지 않음")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(dst))
+	ok(MainScript._copy_legacy_save(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 1}" and not FileAccess.file_exists(dst + ".migrating"), "GC1 정상 옛 저장은 임시 파일을 거쳐 옮김")
+	for pth in [src, dst]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(pth))
+	# GA2 GB4 GC2 GC3 GC4 through the real client
+	var main = load("res://scenes/main.tscn").instantiate()
+	main.save_paths = {"hotel": "user://test_rt_hotel.json", "trade": "user://test_rt_trade.json"}
+	main.save_path = main.save_paths.hotel
+	main.legacy_save_path = "user://test_rt_legacy.json"
+	for pth in main.save_paths.values():
+		if FileAccess.file_exists(pth):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(pth))
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	ok(_find_label(main.screen, "손님 열다섯 명, 닷새 근무") != null and _find_label(main.screen, "손님 아홉 명") == null, "GC3 호텔 타이틀은 손님 열다섯 명, 닷새 근무")
+	ok(_find_label(main.screen, "황동 벨") != null, "GC3 호텔 타이틀 안내는 황동 벨")
+	main.instant = false
+	main._pick_job("trade")
+	ok(main._switching_job and main.fade.mouse_filter == Control.MOUSE_FILTER_STOP, "GC2 탭 전환 페이드 동안 입력을 막음")
+	main.new_game()
+	main.continue_game()
+	ok(main.mode == "title" and main.job == "hotel", "GC2 페이드 중 출근하기와 이어하기는 기다림")
+	main.set_job("trade")
+	main._end_job_switch()
+	ok(not main._switching_job and main.fade.mouse_filter == Control.MOUSE_FILTER_IGNORE, "GC2 페이드가 끝나면 입력 원복")
+	ok(_find_label(main.screen, "세계 시계") != null and _find_label(main.screen, "황동 벨") == null, "GC3 무역 타이틀 안내는 세계 시계")
+	main.instant = true
+	main.set_job("hotel")
+	main.gs = hotel_at(4, "d4_vip_sarah")
+	main.mode = "play"
+	main.lang = "en"
+	main._on_patience("at50")
+	ok(main.pat_line.text == "Is something wrong with the booking?", "GA2 GB4 영문 모드 인내 대사가 영어 문장으로 보임")
+	main.lang = "ko"
+	main._on_patience("at80")
+	ok(main.pat_line.text == "위층에 사진작가가 기다리고 있어요. 조금만 서둘러 주실래요?" and main.pat_line.text.find("{") < 0, "GA2 GB4 한글 모드 인내 대사도 사전 원문이 아님")
+	main.set_job("trade")
+	var gk = fresh_trade()
+	checkin(gk, "EX-1205"); gk.finish_guest()
+	pick(gk, "confirm_by_mail"); gk.finish_guest()
+	main.gs = gk
+	main.stage.set_staff(false, false, gk.campaign.cast, "lead")
+	var leaving = main.stage.make_character(gk.campaign.days[0].guests[1].appearance, 0.022, "t1_verbal_discount")
+	main.leaving_char = leaving
+	main._refresh_staff(false)
+	var kangs := 0
+	for c in main.stage.characters:
+		if is_instance_valid(c) and str(c.char_key) == "trade_lead_kang":
+			kangs += 1
+	ok(is_instance_valid(main.stage.minji) and main.stage.side_key == "trade_lead_kang" and kangs == 1 and not main.stage.characters.has(leaving), "GC4 퇴장 중인 강 팀장을 치우고 책상 옆 강 팀장 한 명만")
+	main.mode = "title"
+	main.queue_free()
+	# GC5: the fallback tint tween is kept, replaces the previous one and ends fully opaque
+	var ch = Char25D.new()
+	root.add_child(ch)
+	ch.setup({}, 0.02, "trade_lead_kang")
+	ch.set_face("angry")
+	var first = ch._fade_tween
+	ch.sprite_front.modulate.a = 0.4
+	ch.set_face("shocked")
+	ok(first != null and not first.is_valid() and ch._fade_tween != first and ch._fade_tween.is_valid(), "GC5 틴트 트윈을 저장하고 다시 부르면 앞 트윈을 끔")
+	ch._fade_tween.custom_step(1.0)
+	ok(is_equal_approx(ch.sprite_front.modulate.a, 1.0), "GC5 틴트가 끝나면 알파는 1.0")
+	ch.queue_free()
 	groups_done += 1

@@ -308,10 +308,15 @@ func set_face(f: String) -> void:
 			sprite_front.texture = next_tex
 			sprite_front.modulate = _tinted()
 	elif next_tex != null:
-		# same cutout (fallback): only the colour grade changes, eased so it does not pop
+		# same cutout (fallback): only the colour grade changes, eased so it does not pop.
+		# The tween replaces any running cross fade or tint, and always ends fully opaque.
 		var c1 := _tinted()
-		var tw := create_tween()
-		tw.tween_property(sprite_front, "modulate", Color(c1.r, c1.g, c1.b, sprite_front.modulate.a), 0.22)
+		if _fade_tween and _fade_tween.is_valid():
+			_fade_tween.kill()
+			if is_instance_valid(sprite_back):
+				sprite_back.visible = false
+		_fade_tween = create_tween()
+		_fade_tween.tween_property(sprite_front, "modulate", Color(c1.r, c1.g, c1.b, 1.0), 0.22)
 	if prev != f:
 		if f == "happy" or f == "relieved":
 			react_bounce = 1.0

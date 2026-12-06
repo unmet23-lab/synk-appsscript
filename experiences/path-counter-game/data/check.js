@@ -30,6 +30,7 @@ const JOBS = [
       vip_concierge_tablet: { patienceDecayMultiplier: 0.8 },
       executive_lounge_kit: { satisfactionBonusPerGuest: 3, hotelLook: '5성급' },
     },
+    auditCover: true,
     flags: ['thuy_honest_refund', 'thuy_cash_unlogged', 'jihoon_protected', 'jihoon_hurt', 'suite_overpromise'],
     dayMeta: { 4: [3, '당직지배인', 'hotel_gm'], 5: [3, '총지배인 후보', 'hotel_gm'] },
     statLabels: ['손님 기분', '호텔 믿음', '내 멘탈'],
@@ -51,7 +52,7 @@ const JOBS = [
       junior_intern_support: { assistCheckinFromDay: 3, queuePressureMultiplier: 0.8 },
       vip_sample_showroom: { satisfactionBonusPerGuest: 2, hotelLook: '글로벌 쇼룸' },
     },
-    flags: ['kang_email_habit', 'rachel_claim_pro'],
+    flags: ['kang_email_habit', 'kang_quote_delayed', 'rachel_claim_pro'],
     dayMeta: { 1: [1, '해외영업 신입', 'trade_morning'], 2: [2, '해외영업 대리', 'trade_afternoon'], 3: [2, '해외영업 과장 후보', 'trade_evening'] },
     statLabels: ['바이어 신뢰', '회사 실적', '내 멘탈'],
     order: ['t1_minh_bl_draft', 't1_verbal_discount', 't1_choi_delay', 't2_lukas_incoterms', 't2_minh_fta_co', 't2_rachel_claim', 't3_demurrage_audit', 't3_rollover_emergency', 't3_rachel_annual_contract'],
@@ -142,7 +143,12 @@ for (const job of JOBS) {
         if (av.ledgerAmount !== cl.ledgerExpected || av.countAmount !== cl.countedActual || av.gapAmount !== Math.abs(cl.diff)) bad(`${tag} ${audit.id} 감사 화면 숫자가 정산 내역과 다름`);
         const rev = audit.choices.find((c) => c.id === clue.revealedBy);
         if (!rev || !rev.ledgerResolved) bad(`${tag} ${audit.id} 단서를 여는 선택지가 정산을 맞추지 않음`);
-        if (!audit.choices.some((c) => !c.ledgerResolved && c.effect.cashDelta === -cl.diff)) bad(`${tag} ${audit.id} 숫자만 덮는 선택지의 cashDelta가 차이를 메우지 않음`);
+        // 호텔은 사비로 숫자만 덮는 선택지가 있고, 무역은 맞추지 않은 선택지가 모두 차이를 남겨야 함
+        const gapAfter = (c) => (c.ledgerResolved ? 0 : c.auditGap !== undefined ? c.auditGap : cl.diff + (c.effect.cashDelta || 0));
+        if (job.auditCover && !audit.choices.some((c) => !c.ledgerResolved && gapAfter(c) === 0)) bad(`${tag} ${audit.id} 숫자만 덮는 선택지의 cashDelta가 차이를 메우지 않음`);
+        if (!job.auditCover) for (const c of audit.choices) if (!c.ledgerResolved && gapAfter(c) === 0) bad(`${tag} ${audit.id}.${c.id} 대조 없이 정산 차이가 0원으로 사라짐`);
+        const resolvedGap = audit.choices.filter((c) => c.ledgerResolved).map(gapAfter);
+        if (!resolvedGap.length || resolvedGap.some((v) => v !== 0)) bad(`${tag} ${audit.id} 대조 선택지의 정산 차이가 0원이 아님`);
       }
       // 단서에 적힌 금액 글자도 같은 숫자
       if (clue && !clue.text.includes(clue.amount.toLocaleString('en-US'))) bad(`${tag} Day ${d.day} 단서 글에 ${clue.amount.toLocaleString('en-US')}원이 없음`);

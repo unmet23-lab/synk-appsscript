@@ -11,12 +11,12 @@
       "art": "props/prop_trade_erp.webp",
       "placedToast": "%s 만들었어요. 책상 모니터에 바로 떠요",
       "unlockDay": 1,
-      "pitch": "C/I, P/L, B/L이 한 화면에서 한 줄씩 맞춰져요. 도장 찍는 시간이 절반으로 줄어요.",
+      "pitch": "책상 무역 ERP에 초록 테두리와 자동 대조 배지가 켜지고, C/I, P/L, B/L이 한 줄씩 맞춰져요. 도장 찍는 시간이 절반으로 줄어요.",
       "minjiLine": "오, 대조 서식 만들었네? 이제 세 장 펴 놓고 눈 빠지게 안 봐도 된다.",
       "effect": { "encodeTimeMultiplier": 0.5 },
       "scene3d": {
         "anchor": "counter.encoder",
-        "change": "책상 왼쪽 무역 ERP 화면에 서류 세 장이 나란히 뜨고, 맞는 줄마다 초록 불이 들어와요.",
+        "change": "책상 왼쪽 무역 ERP에 초록 테두리가 켜지고, 위에 뜬 자동 대조 배지의 C/I, P/L, B/L 옆에 초록 불이 들어와요.",
         "assetKey": "trade_erp_macro"
       }
     },
@@ -27,12 +27,12 @@
       "art": "props/prop_trade_clock.webp",
       "placedToast": "%s 달았어요. 사무실 벽에 바로 걸렸어요",
       "unlockDay": 1,
-      "pitch": "바이어 나라 시각이 한눈에 보여서 답장 약속을 지키기 쉬워요. 기다리는 쪽 짜증이 천천히 올라와요.",
+      "pitch": "사무실 벽 위쪽에 서울, 호치민, 함부르크, LA 시각 보드가 걸려요. 답장 약속을 지키기 쉬워서 기다리는 쪽 짜증이 천천히 올라와요.",
       "minjiLine": "시계판 하나 달았는데 함부르크랑 LA 답장 시간이 딱 보이네.",
       "effect": { "patienceDecayMultiplier": 0.75 },
       "scene3d": {
         "anchor": "office.wall",
-        "change": "사무실 왼쪽 벽에 서울, 호치민, 함부르크, LA 시계가 나란히 걸려요.",
+        "change": "사무실 벽 위쪽에 서울, 호치민, 함부르크, LA 시각이 나란히 뜨는 시차 보드가 걸려요.",
         "assetKey": "trade_world_clock"
       }
     },
@@ -60,12 +60,12 @@
       "costRp": 65,
       "art": "props/prop_trade_sample.webp",
       "unlockDay": 2,
-      "pitch": "회의실 옆에 샘플 쇼룸이 생겨요. 들어오는 바이어 신뢰가 한 칸 올라가서 시작해요.",
+      "pitch": "사무실 창가에 따뜻한 조명을 받은 샘플 선반이 생겨요. 들어오는 바이어 신뢰가 한 칸 올라가서 시작해요.",
       "minjiLine": "쇼룸 보여 주니까 바이어들이 사진부터 찍더라.",
       "effect": { "satisfactionBonusPerGuest": 2, "hotelLook": "글로벌 쇼룸" },
       "scene3d": {
         "anchor": "office.all",
-        "change": "사무실 창가에 조명 받은 샘플 선반이 생기고, 텀블러와 앰플 병이 반짝여요.",
+        "change": "사무실 창가에 따뜻한 쇼룸 조명이 켜지고, 선반 위 텀블러와 앰플 병이 반짝여요.",
         "assetKey": "trade_sample_showroom"
       }
     }

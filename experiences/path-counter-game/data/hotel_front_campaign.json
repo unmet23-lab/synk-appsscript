@@ -1040,9 +1040,9 @@
             "VD": {
               "guestLine": { "en": "The room hasn't been made up. There's still a tray from the last guest.", "ko": "방 정리가 안 됐어요. 전 손님 쟁반이 그대로예요." },
               "guestFace": "angry",
-              "minjiLine": "2002는 퇴실하고 정비 전(VD)이야. 매체 에디터한테 이건 바로 기사감이라고;;",
+              "minjiLine": "퇴실하고 아직 정비 전(VD)인 방이야. 매체 에디터한테 이건 바로 기사감이라고;;",
               "penalty": { "satisfaction": -12, "trust": -8, "mental": -6 },
-              "review": { "stars": 1, "author": "Sarah, 프랑스", "text": "Sent to an unmade suite. For a press stay, that says a lot.", "textKo": "정리 안 된 스위트로 보냈어요. 취재 투숙인데 많은 걸 말해 주네요." }
+              "review": { "stars": 1, "author": "Sarah, 프랑스", "text": "Sent to an unmade room. For a press stay, that says a lot.", "textKo": "정리 안 된 방으로 보냈어요. 취재 투숙인데 많은 걸 말해 주네요." }
             },
             "OC": {
               "guestLine": { "en": "Someone is already staying here. Their coat is on the chair!", "ko": "이미 누가 묵고 있어요. 의자에 코트가 걸려 있어요!" },

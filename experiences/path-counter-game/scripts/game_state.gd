@@ -240,6 +240,17 @@ func jihoon_in_scene() -> bool:
 	return false
 
 
+## The VIP tablet's request memo for the guest at the desk: shown only when the tablet is owned
+## and the guest is a VIP booking with a special request on file. Empty otherwise.
+func vip_memo() -> String:
+	if not has_upgrade("vip_concierge_tablet"):
+		return ""
+	var gd := guest()
+	if gd.get("kind", "") != "vip_english":
+		return ""
+	return str(gd.get("passport", {}).get("specialNote", ""))
+
+
 func patience_multiplier() -> float:
 	var m := upgrade_effect_mult("patienceDecayMultiplier")
 	if jihoon_on_shift():
@@ -374,10 +385,7 @@ func give_key() -> Dictionary:
 		if gd.has("wrongRoomFeedback") and gd.wrongRoomFeedback.has(code):
 			fb = gd.wrongRoomFeedback[code]
 		else:
-			fb = {"guestLine": "여기 제 방 맞아요? 들어가 보니 뭔가 이상한데요.", "guestFace": "angry",
-				"minjiLine": ("그 방 말고 하우스키핑이 막 정비해 준 %s호로 구워야지." % target_room()) if code == "wrong_type" else ("%s호는 %s 방이야. VC 뜬 방에만 키 구워." % [num, code]),
-				"penalty": GENERIC_WRONG_PENALTY,
-				"review": {"stars": 1, "author": "%s**" % str(gd.name).substr(0, 1), "text": "엉뚱한 방 키를 받아서 다시 내려왔어요."}}
+			fb = generic_wrong_feedback(num, code, gd)
 		res.ok = false
 		res.feedback = fb
 		res.deltas = apply_effect(fb.penalty)
@@ -418,6 +426,23 @@ func give_key() -> Dictionary:
 	else:
 		g.resolved = true
 	return res
+
+
+## Fallback when a guest has no wrongRoomFeedback entry for this code: shipment words at the trade desk, room words at the hotel.
+func generic_wrong_feedback(num: String, code: String, gd: Dictionary = {}) -> Dictionary:
+	if gd.is_empty():
+		gd = guest()
+	var initial := "%s**" % str(gd.get("name", "")).substr(0, 1)
+	if job_id() == "trade-office":
+		var badge := str(campaign.get("statusBadges", {}).get(code, code))
+		return {"guestLine": "이 건 맞아요? 우리 주문 조건이랑 서류가 안 맞는데요.", "guestFace": "angry",
+			"minjiLine": ("그 건 말고 %s 건에 도장 찍어야지. 주문 조건과 수량부터 다시 봐." % target_room()) if code == "wrong_type" else ("%s 건은 지금 %s 상태야. 일치 뜬 건에만 도장 찍어." % [num, badge]),
+			"penalty": GENERIC_WRONG_PENALTY,
+			"review": {"stars": 1, "author": initial, "text": "다른 건 서류에 승인이 나서 선적 서류를 다시 받았어요."}}
+	return {"guestLine": "여기 제 방 맞아요? 들어가 보니 뭔가 이상한데요.", "guestFace": "angry",
+		"minjiLine": ("그 방 말고 하우스키핑이 막 정비해 준 %s호로 구워야지." % target_room()) if code == "wrong_type" else ("%s호는 %s 방이야. VC 뜬 방에만 키 구워." % [num, code]),
+		"penalty": GENERIC_WRONG_PENALTY,
+		"review": {"stars": 1, "author": initial, "text": "엉뚱한 방 키를 받아서 다시 내려왔어요."}}
 
 
 func reply(choice_id: String) -> Dictionary:
@@ -524,6 +549,9 @@ func choose(choice_id: String) -> Dictionary:
 	if gd.kind == "cash_audit":
 		var cl: Dictionary = day().cashLedger
 		var gap := int(cl.countedActual) - int(cl.ledgerExpected) + cd
+		# paying a doubled invoice: the gap is the overpayment that left the company, not a closed ledger
+		if c.has("auditGap"):
+			gap = int(c.auditGap)
 		if c.get("ledgerResolved", false):
 			gap = 0
 			var clue: Dictionary = cl.get("hiddenClue", {})
@@ -615,7 +643,8 @@ func hint_text() -> String:
 
 
 ## Patience line for at50/at80, preferring the current revisit branch's own lines.
-func patience_line(ev: String) -> String:
+## Returns the raw value: a String, or an {en, ko} Dictionary the caller reads in the current language.
+func patience_line(ev: String) -> Variant:
 	var gd := guest()
 	if gd.is_empty():
 		return ""
@@ -624,7 +653,8 @@ func patience_line(ev: String) -> String:
 		var b := revisit_branch()
 		if b.has("patienceLines"):
 			lines = b.patienceLines
-	return str(lines.get(ev, ""))
+	var v = lines.get(ev, "")
+	return v if typeof(v) == TYPE_DICTIONARY else str(v)
 
 
 ## True when the guest's waiting lines are warm (no angry face on at80).
