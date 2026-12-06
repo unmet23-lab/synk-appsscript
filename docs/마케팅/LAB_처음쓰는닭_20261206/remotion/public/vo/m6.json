@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m6",
+ "text": "닭갈비 먹자!",
+ "dur": 1.006,
+ "words": [
+  {
+   "text": "닭갈비",
+   "start": 0.02,
+   "end": 0.443
+  },
+  {
+   "text": "먹자!",
+   "start": 0.504,
+   "end": 1.006
+  }
+ ],
+ "source": {
+  "key": "fb253bed86cfe9878b6fcef587086e3f",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5929,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "작은 친구가 책상 위 맛있는 요리 전단을 보고 배고프고 신나서 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 473
+ }
+}

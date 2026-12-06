@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24a18-27e4-7bd2-83e0-3e9a71dbacd2"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one close-up felt diorama using the attached character references.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"A cozy felt close-up of startled Mongle and the chicken watching the crescent moon emerge above the notebook."}}
+{"type":"turn.completed","usage":{"input_tokens":78398,"cached_input_tokens":68224,"cache_write_input_tokens":0,"output_tokens":1604,"reasoning_output_tokens":196}}

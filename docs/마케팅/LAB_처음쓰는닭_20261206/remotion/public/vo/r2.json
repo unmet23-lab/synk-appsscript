@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r2",
+ "text": "이건 빼고, 닥!",
+ "dur": 1.545,
+ "words": [
+  {
+   "text": "이건",
+   "start": 0.04,
+   "end": 0.284
+  },
+  {
+   "text": "빼고,",
+   "start": 0.365,
+   "end": 0.71
+  },
+  {
+   "text": "닥!",
+   "start": 1.177,
+   "end": 1.522
+  }
+ ],
+ "source": {
+  "key": "a4db723480ba610b15147e9edfe790a4",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5905,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "한국 친구가 지우개로 한 글자를 가리며, 남은 글자 소리를 짧고 또렷하게 들려준다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 305
+ }
+}

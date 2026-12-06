@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24a18-27e4-7161-904c-607029832696"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"이미지 생성 도구로 닭이 실눈을 뜬 채 지우개를 미는 장면을 한 장 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"기절한 척 지우개를 미는 닭과 갸웃하며 바라보는 몽글의 포근한 펠트 장면입니다."}}
+{"type":"turn.completed","usage":{"input_tokens":188109,"cached_input_tokens":154752,"cache_write_input_tokens":0,"output_tokens":2415,"reasoning_output_tokens":598}}

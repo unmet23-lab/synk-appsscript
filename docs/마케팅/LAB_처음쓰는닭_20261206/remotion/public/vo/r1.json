@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r1",
+ "text": "아니, 하나만!",
+ "dur": 1.011,
+ "words": [
+  {
+   "text": "아니,",
+   "start": 0.02,
+   "end": 0.221
+  },
+  {
+   "text": "하나만!",
+   "start": 0.482,
+   "end": 1.011
+  }
+ ],
+ "source": {
+  "key": "7fffdad2a07a98e6646acfab96f4433e",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5904,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "한국 친구가 책상 위 소동을 손을 뻗어 막아서며, 단호하지만 다정하게 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 498
+ }
+}
