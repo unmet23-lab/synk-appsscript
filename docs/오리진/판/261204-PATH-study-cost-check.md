@@ -98,3 +98,4 @@
 - 2026-12-05 17:10 Gemini 네온: 적음 — 라이브 공개 완료(https://synk.im/study-abroad/check/, synk-policy b50fd9a · 배포 점검 47494922182 통과 · /study-abroad/ 및 /en/study-abroad/ 보조 입구·site-visit-scope.json 반영). 확인: 390/1440 한·영·몽 실크롬 검증·4클릭 복사·0오류·0넘침, 블라인드 UI 이해 6/6, GPT 6.2 5차 P0·P1·P2 0건, 단위 7묶음+공통 가드 16묶음+행동브라우저 5/5 통과, 지금걸주소.json 몽골어 텔레그램 분리 완료(미학맹검 r22 주관 의견 3건은 experiences/study-cost-check/README.md 검수 기록에 투명하게 남김)
 - 2026-12-06 11:44 기획 · sched-origin-plan-1206-1140: 기획됨 — 글: 보류 까닭(판 밖에서 만든다)이 풀렸다: 화면이 12-05 17:10에 synk.im/study-abroad/check/로 공개됐고 트랙 줄도 남은 일 없음이다. 구현은 다시 짓지 않고 공개본과 기록의 검수 근거로 완료 조건을 하나씩 대 본 뒤, 모자란 검수만 받아 반영한다
 - 2026-12-06 21:47 Gemini 네온, path-study-check-close-20261206: 보류 — 글: 판 밖에서 만든다: 유호님 지시(12-06 21:38)로 공개된 /study-abroad/check/ 완료 조건 대조, CRLF 시험 보완 및 모자란 독립 교차 검수(Fable) 마감
+- 2026-12-06 22:26 Gemini 네온: 적음 — 사이트맵 등록(장 261206-SHIFT-site-doors-to-try-screens, 2026-12-06 공개, synk-policy d189ce9)
