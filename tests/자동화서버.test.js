@@ -18,7 +18,7 @@ const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: tr
 const 읽 = (f) => fs.readFileSync(f, 'utf8');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 function git(dir, ...args) {
-  const r = spawnSync('git', ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '-c', 'user.name=t', '-c', 'user.email=t@invalid', '-C', dir, ...args], { encoding: 'utf8', windowsHide: true });
+  const r = spawnSync('git', ['-c', 'init.templateDir=', '-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '-c', 'user.name=t', '-c', 'user.email=t@invalid', '-C', dir, ...args], { encoding: 'utf8', windowsHide: true });
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
   return r.stdout.trim();
 }
@@ -31,24 +31,74 @@ const 지금ms = Date.parse('2026-12-05T01:00:00Z'); // 토요일 10:00 KST
 const 가짜키 = (n) => `sk-ant-api03-${n}${'x'.repeat(24)}`;
 const 번들 = (o = {}) => ({ schema: 'synk-claude-keys-bundle/v1', list: { 키: [{ 이름: 'A', 키파일: 'a.txt', 갱신일: 17 }, { 이름: 'B', 키파일: 'b.txt', 갱신일: 20 }], ...o.list }, keys: { 'a.txt': Buffer.from(가짜키('A')).toString('base64'), 'b.txt': Buffer.from(가짜키('B')).toString('base64'), ...o.keys } });
 
-/** origin(맨 저장소) · 서버 리포 · 서버 뿌리를 만든다. */
-async function 세상(t, 파일들 = {}) {
+async function 서버폴더(t) {
   const d = tmp(t, 'world');
   const 공 = await imp('lib/공통.mjs');
   const p = 공.경로({ SYNK_AUTO_ROOT: path.join(d, 'srv'), SYNK_AUTO_ETC: path.join(d, 'etc'), CREDENTIALS_DIRECTORY: path.join(d, 'cred') });
-  const seed = path.join(d, 'seed'), origin = path.join(d, 'origin.git');
-  fs.mkdirSync(seed);
+  for (const x of [p.runs, p.exports, p.data, p.etc, p.cred]) fs.mkdirSync(x, { recursive: true });
+  for (const [n, v] of Object.entries({ 'claude-keys.json': JSON.stringify(번들()), 'telegram.env': 'TELEGRAM_BOT_TOKEN=x\n', 'tip-ledger.json': '{}', 'tip-ledger-status.json': '{}', 'workspace.json': '{}', 'rsi-upload-token.json': '{}' })) write(path.join(p.cred, n), v);
+  return { d, p, 공 };
+}
+
+function 시드만들기(seed, 파일들) {
   git(seed, 'init', '-q', '-b', 'master');
   const 기본 = { 'AGENTS.md': '# 안내\n', 'docs/참고카드/README.md': '# 카드\n', 'docs/오리진/작업장부.md': '# 장부\n\n| 날짜 | 회차 |\n|---|---|\n| 12-04 | 총괄 |\n', 'docs/오리진/판/old.md': '# 옛 장\n줄1\n', 'src/a.js': 'const a = 1;\n', '.gitignore': '.tmp/\n' };
   for (const [k, v] of Object.entries({ ...기본, ...파일들 })) write(path.join(seed, ...k.split('/')), v);
   git(seed, 'add', '-A'); git(seed, 'commit', '-q', '-m', 'seed');
-  git(d, 'clone', '-q', '--bare', seed, origin);
-  fs.mkdirSync(p.root, { recursive: true });
-  git(d, 'clone', '-q', origin, p.repo);
-  for (const x of [p.runs, p.exports, p.data, p.etc, p.cred]) fs.mkdirSync(x, { recursive: true });
-  for (const [n, v] of Object.entries({ 'claude-keys.json': JSON.stringify(번들()), 'telegram.env': 'TELEGRAM_BOT_TOKEN=x\n', 'tip-ledger.json': '{}', 'tip-ledger-status.json': '{}', 'workspace.json': '{}', 'rsi-upload-token.json': '{}' })) write(path.join(p.cred, n), v);
+}
+
+// 기본 파일과 같은 Git 이력을 파일마다 한 번 만들고, 시험에는 색인과 참조까지 독립된 사본을 준다.
+let 기본판, 기본머리;
+test.before((t) => {
+  기본판 = tmp(t, 'seed');
+  // Git for Windows의 cmd/git.exe는 매번 git.exe를 하나 더 띄운다. 이 시험 프로세스에서만 같은 설치본을 바로 찾게 한다.
+  if (process.platform !== 'win32' || process.env.GIT_EXEC_PATH) return;
+  const r = spawnSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true });
+  const dir = r.stdout?.trim();
+  if (!dir || !path.isAbsolute(dir) || !fs.existsSync(path.join(dir, 'git.exe'))) return;
+  const 원래 = process.env.PATH;
+  process.env.PATH = dir + path.delimiter + 원래;
+  t.after(() => { process.env.PATH = 원래; });
+});
+
+function 저장소준비(seed, origin, repo, 파일들) {
+  fs.mkdirSync(seed);
+  시드만들기(seed, 파일들);
+  git(seed, 'clone', '-q', '--bare', seed, origin);
+  git(seed, 'clone', '-q', origin, repo);
+  return git(repo, 'rev-parse', 'HEAD');
+}
+
+/** Git을 쓰는 작업만 seed, origin과 서버 리포를 만든다. */
+async function 세상(t, 파일들) {
+  const { d, p, 공 } = await 서버폴더(t);
+  const seed = path.join(d, 'seed'), origin = path.join(d, 'origin.git');
+  let head;
+  if (파일들) {
+    head = 저장소준비(seed, origin, p.repo, 파일들);
+  } else {
+    const 원본시드 = path.join(기본판, 'seed'), 원본원격 = path.join(기본판, 'origin.git'), 원본사본 = path.join(기본판, 'repo');
+    if (!기본머리) {
+      기본머리 = 저장소준비(원본시드, 원본원격, 원본사본, {});
+      git(원본원격, 'remote', 'set-url', 'origin', '../seed');
+    }
+    fs.cpSync(원본시드, seed, { recursive: true });
+    fs.cpSync(원본원격, origin, { recursive: true });
+    fs.cpSync(원본사본, p.repo, { recursive: true });
+    git(p.repo, 'remote', 'set-url', 'origin', origin);
+    head = 기본머리;
+  }
   const 커밋 = (rel, text, msg) => { git(seed, 'pull', '-q', '--ff-only', origin, 'master'); write(path.join(seed, ...rel.split('/')), text); git(seed, 'add', '-A'); git(seed, 'commit', '-q', '-m', msg); git(seed, 'push', '-q', origin, 'master'); return git(seed, 'rev-parse', 'HEAD'); };
-  return { d, p, 공, origin, seed, 커밋, head: git(p.repo, 'rev-parse', 'HEAD') };
+  return { d, p, 공, origin, seed, 커밋, head };
+}
+
+// 작업 · 패치 시험에는 같은 origin의 독립된 로컬 클론이면 충분하다.
+// 공용 리포에서 가져오는 동작과 격리는 아래 임시워크트리만들기 통합 시험에서 직접 확인한다.
+function 시험사본(w, id) {
+  const dir = path.join(w.p.work, id + '-' + crypto.randomBytes(5).toString('hex'));
+  fs.mkdirSync(w.p.work, { recursive: true });
+  git(w.d, 'clone', '-q', w.origin, dir);
+  return { dir, baseSha: git(dir, 'rev-parse', 'HEAD'), warning: null };
 }
 
 /** 작업 맥락: 아무것도 밖으로 나가지 않는다. */
@@ -58,6 +108,7 @@ function 맥(w, o = {}) {
     p: w.p, env: { ...process.env, CREDENTIALS_DIRECTORY: w.p.cred }, now: () => o.now ?? 지금ms, log: () => {}, heavyWaitMs: 0,
     send: async (x) => { 보낸.push(x); return { ok: true }; },
     sync: () => ({ ok: true, head: w.head }),
+    만들기: (id) => 시험사본(w, id),
     sandbox: (cmd, args) => ({ cmd, args }),
     selectTests: () => ({ 시험: ['tests/a.test.js'], 기록전용: false }),
     claude: async (a) => { 부른.push(a); return o.모델 ? (await o.모델(a)) || { 글: '요약' } : { 글: '요약' }; },
@@ -168,11 +219,12 @@ test('패치 내보내기: 허용 밖 파일 · 삭제 · 링크 · 글 아님 �
   const w = await 세상(t);
   const { 패치내보내기 } = await imp('lib/패치.mjs');
   const 해보기 = (jobId, 꾸미기) => {
-    const wt = w.공.임시워크트리만들기(w.p, jobId, { now: 지금ms });
+    const dir = path.join(w.d, crypto.randomUUID());
+    fs.cpSync(w.p.repo, dir, { recursive: true });
+    꾸미기(dir);
     try {
-      꾸미기(wt.dir);
-      return 패치내보내기(wt.dir, { jobId, targetKey: crypto.randomUUID(), baseSha: wt.baseSha, commitMessage: 'x 시험', exportsDir: w.p.exports, stateDir: w.p.state, now: 지금ms }).code || 'OK';
-    } catch (e) { return e.code; } finally { w.공.임시워크트리지우기(w.p, wt.dir); }
+      return 패치내보내기(dir, { jobId, targetKey: crypto.randomUUID(), baseSha: w.head, commitMessage: 'x 시험', exportsDir: w.p.exports, stateDir: w.p.state, now: 지금ms }).code || 'OK';
+    } catch (e) { return e.code; }
   };
   const 쓰 = (rel, text = '글 한 줄\n') => (d) => write(path.join(d, ...rel.split('/')), text);
   assert.equal(해보기('tip-judge', 쓰('docs/참고카드/카드/ok.md')), 'OK');
@@ -252,7 +304,7 @@ test('대기 패치: 있으면 같은 일을 막고, master에 들어가거나 7
   const w = await 세상(t);
   const { 패치내보내기 } = await imp('lib/패치.mjs');
   const 냄 = (jobId, key, rel, text) => {
-    const wt = w.공.임시워크트리만들기(w.p, jobId, { now: 지금ms });
+    const wt = 시험사본(w, jobId);
     write(path.join(wt.dir, ...rel.split('/')), text);
     const r = 패치내보내기(wt.dir, { jobId, targetKey: key, baseSha: wt.baseSha, commitMessage: 'x 시험', exportsDir: w.p.exports, stateDir: w.p.state, now: 지금ms });
     w.공.임시워크트리지우기(w.p, wt.dir);
@@ -545,7 +597,7 @@ test('tip-sync: 서버 자리와 자격 파일을 환경변수로 넘기고, 무
 // ---------- 공통 ----------
 
 test('공통: 무거운 잠금은 하나만 잡히고, 죽은 실행 · 두 시간 지난 잠금은 치우며, 정리는 산 잠금을 건드리지 않는다', async (t) => {
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const f = path.join(w.p.state, 'heavy.lock');
   const 풀기 = await w.공.무거운잠금(w.p, { maxWaitMs: 0 });
   assert.equal(await w.공.무거운잠금(w.p, { maxWaitMs: 20, 사이ms: 5 }), null);
@@ -589,7 +641,7 @@ test('공통: 꺼짐이면 돌지 않고, 격리 사본은 공용 리포에 흔�
 
 test('health: 잇단 실패 · 기한 초과 · 디스크 · 스왑 · 키를 보고, 할 일 없는 건너뜀은 건강한 것으로 세며, 문제가 있을 때만 한 통 보낸다', async (t) => {
   const { 실행, 건강판정 } = await imp('lib/작업.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const at = (h) => new Date(지금ms - h * 3600e3).toISOString();
   const units = [{ id: 'a', maxAgeHours: 4 }, { id: 'b', maxAgeHours: 4 }, { id: 'c', maxAgeHours: 4 }];
   const 걸 = (runs, sys, key, seen = { a: at(1), b: at(1), c: at(1) }) => 건강판정(units, runs, seen, 지금ms, sys, key).걸림.map((x) => x.id);
@@ -711,7 +763,7 @@ function 가짜메일(편지, { 실패 = [], 쪽크기 = 100, 늦춤ms = 0 } = {
 const 계정들 = (p, 이메일들) => write(path.join(p.cred, 'mail-accounts.json'), JSON.stringify({ schema: 'synk-auto-mail-accounts/v1', client: { id: 'cid', secret: 's' }, accounts: 이메일들.map((email) => ({ email, refreshToken: `rt-${email}` })) }));
 
 test('메일훑기: 자격이 없거나 계정이 0개면 NO_ACCOUNTS로 조용히 끝난다', async (t) => {
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
   const fetch = async () => { throw new Error('부르면 안 됨'); };
   assert.deepEqual(await 메일훑기({ p: w.p, fetch, now: 지금ms }), { status: 'skipped', code: 'NO_ACCOUNTS' });
@@ -722,7 +774,7 @@ test('메일훑기: 자격이 없거나 계정이 0개면 NO_ACCOUNTS로 조용�
 });
 
 test('메일훑기 커서: 처음은 24시간 전, 다음은 10분 겹침, 7일을 넘지 않고, 같은 편지는 한 번만 본다(CA5)', async (t) => {
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const { 메일훑기, 시작초 } = await imp('bin/메일훑기.mjs');
   const n = Math.floor(지금ms / 1000);
   assert.equal(시작초(null, n), n - 86400 - 600);
@@ -751,7 +803,7 @@ test('메일훑기 커서: 처음은 24시간 전, 다음은 10분 겹침, 7일�
 });
 
 test('메일훑기: founder는 건수와 종류만 세고 제목 · 본문을 받지도 않으며, 실패한 계정 · 요약 실패는 커서를 올리지 않는다', async (t) => {
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const { 메일훑기, 보낸곳종류 } = await imp('bin/메일훑기.mjs');
   assert.deepEqual(['x@seoul.go.kr', 'a@snu.ac.kr', 'noreply@shop.com', 'b@accounts.google.com', '김 <kim@example.com>'].map(보낸곳종류), ['기관', '기관', '플랫폼', '플랫폼', '손님']); // 공개허용: 메일 도메인 분류 시험용 합성 예시
   const n = Math.floor(지금ms / 1000);
@@ -790,7 +842,7 @@ test('메일훑기: founder는 건수와 종류만 세고 제목 · 본문을 �
 });
 
 test('메일훑기: 한 번에 다 못 읽은 날은 커서를 읽은 데까지만 올려 나머지를 다음 회차가 읽는다', async (t) => {
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['a@x.com']);
@@ -807,7 +859,7 @@ test('메일훑기: 한 번에 다 못 읽은 날은 커서를 읽은 데까지�
 
 test('mail-sweep 작업: 실패하면 무음 한 통을 보내고, 성공 · 계정 없음은 조용하다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const 조용 = 맥(w);
   assert.equal((await 실행('mail-sweep', {}, 조용.deps)).결과.code, 'NO_ACCOUNTS');
   assert.equal(조용.보낸.length, 0);
@@ -835,7 +887,7 @@ test('요약파싱: JSON(울타리 있든 없든)은 요약 · 중요로 나누�
 });
 
 test('메일훑기: 깨진 요약 JSON은 SUMMARY_INVALID로 커서를 올리지 않고, 중요 줄은 요약 파일의 중요 알림에도 남는다', async (t) => {
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['a@x.com']);
@@ -854,7 +906,7 @@ test('메일훑기: 깨진 요약 JSON은 SUMMARY_INVALID로 커서를 올리지
 test('mail-sweep 작업: 광고 · 영수증뿐이면 조용하고, 중요 메일 · founder 기관 메일은 무음 한 통, 같은 묶음은 한 번만 보낸다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['founder@synk.im', 'a@x.com']);
   const 편지 = {
@@ -901,7 +953,7 @@ test('mail-sweep 작업: 광고 · 영수증뿐이면 조용하고, 중요 메�
 test('mail-sweep 작업: founder 손님 메일만 와도 한 통, 알림이 실패하면 기록하지 않고 다음에 다시 보낸다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['founder@synk.im']);
   const g = 가짜메일({ 'rt-founder@synk.im': [{ id: 'f1', t: n - 50, from: '김 <kim@example.com>', subject: '비밀', snippet: '비밀' }, { id: 'f2', t: n - 40, from: 'lee@example.com', subject: '비밀', snippet: '비밀' }] });
@@ -922,7 +974,7 @@ test('mail-sweep 작업: founder 손님 메일만 와도 한 통, 알림이 실�
 test('mail-sweep 작업: 한 계정이 실패해도 다른 계정의 중요 메일 알림과 실패 알림을 둘 다 보낸다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['a@x.com', 'bad@x.com']);
   const g = 가짜메일({ 'rt-a@x.com': [{ id: 'a1', t: n - 30, from: 'office@contest.org', subject: '심사 결과', snippet: '본선 진출' }] }, { 실패: ['rt-bad@x.com'] });
@@ -937,7 +989,7 @@ test('mail-sweep 작업: 한 계정이 실패해도 다른 계정의 중요 메�
 test('GA1 · CA1 mail-sweep 작업: 텔레그램이 실패하면 대기열에 남겨 새 메일이 없는 다음 회차에 다시 보내고, 그다음은 조용하다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['a@x.com']);
   const g = 가짜메일({ 'rt-a@x.com': [{ id: 'a1', t: n - 30, from: 'jury@contest.org', subject: '수상 안내', snippet: '최우수상' }] });
@@ -969,7 +1021,7 @@ test('GA1 · CA1 mail-sweep 작업: 텔레그램이 실패하면 대기열에 �
 test('GA1 · CA2 메일훑기: 요약 파일을 쓰고 커서 · 알림 전에 끊긴 회차는 다음 회차가 모델 없이 커서를 복구하고 중요 알림을 한 번 보낸다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['a@x.com']);
   const g = 가짜메일({ 'rt-a@x.com': [{ id: 'a1', t: n - 30, from: 'office@contest.org', subject: '서류 보완', snippet: '12월 10일까지' }] });
@@ -1031,7 +1083,7 @@ test('GA3 · CA3 요약파싱: 잘린 코드 울타리는 SUMMARY_INVALID로 커
   assert.deepEqual(요약파싱(`아래는 요약입니다.\n${몸}`), 기대);
   assert.deepEqual(요약파싱(`${몸}\n이상입니다.`), 기대);
   assert.throws(() => 요약파싱('```\n오늘은 광고뿐이에요\n```'), (e) => e.code === 'SUMMARY_INVALID', 'JSON이 아닌 울타리 평문도 받지 않는다');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['a@x.com']);
   const g = 가짜메일({ 'rt-a@x.com': [{ id: 'a1', t: n - 30, from: 'jury@contest.org', subject: '수상 안내', snippet: '최우수상' }] });
@@ -1045,7 +1097,7 @@ test('GA4 보낸곳종류: 자동 발신자는 기관 도메인이어도 플랫�
   const { 실행 } = await imp('lib/작업.mjs');
   const { 메일훑기, 보낸곳종류 } = await imp('bin/메일훑기.mjs');
   assert.deepEqual(['noreply@agency.go.kr', 'billing@seoul.go.kr', 'newsletter@example.com', 'contact@seoul.go.kr', 'kim@example.com'].map(보낸곳종류), ['플랫폼', '플랫폼', '플랫폼', '기관', '손님']); // 공개허용: 메일 도메인 분류 시험용 합성 예시
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['founder@synk.im']);
   const g = 가짜메일({ 'rt-founder@synk.im': [{ id: 'f1', t: n - 50, from: 'noreply@agency.go.kr', subject: '영수증', snippet: '접수 완료' }] }); // 공개허용: 합성 예시
@@ -1070,7 +1122,7 @@ test('GA5 민감가리기: 인증 안내 속 마감 날짜 · 연도는 남기�
 
 test('Fable #1 mail-sweep 작업: 대기 묶음이 한 통에 다 안 들어가면 앞 묶음만 보내고 기록하며, 못 실은 묶음은 남겨 다음 회차에 이어 보낸다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const dir = path.join(w.p.state, 'mail');
   const 대기 = path.join(dir, 'pending-alerts.json'), 기록 = path.join(dir, 'notified-batches.json');
   // 5줄씩 6묶음 = 30줄: 꼬리 안내를 빼고 19줄 예산이라 앞 3묶음(15줄)만 실린다
@@ -1104,7 +1156,7 @@ test('Fable #1 mail-sweep 작업: 대기 묶음이 한 통에 다 안 들어가�
 
 test('Fable #1 mail-sweep 작업: 전송이 계속 실패하면 건강 신호를 남기고, 3번째 실패 뒤 안전 평문으로 낮춰 보내며, 5번 실패하면 대기열에서 뺀다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const dir = path.join(w.p.state, 'mail');
   const 대기 = path.join(dir, 'pending-alerts.json'), 기록 = path.join(dir, 'notified-batches.json');
   write(대기, JSON.stringify({ schema: 'synk-auto-mail-pending/v1', batches: [{ batchKey: 'tox', at: 지금ms - 2 * 3600e3, lines: ['a@x.com: 공모전 서류 보완 요청', 'a@x.com: 협업 제안 회신 필요'] }] }));
@@ -1137,7 +1189,7 @@ test('Fable #1 mail-sweep 작업: 전송이 계속 실패하면 건강 신호를
 test('Fable #1 mail-sweep 작업: 대기열 파일이 깨지면 격리하고 안내를 보내며, 7일 지나 빠진 묶음도 침묵하지 않는다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
   const { 대기읽기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const dir = path.join(w.p.state, 'mail');
   const 대기 = path.join(dir, 'pending-alerts.json');
   const 빈회차 = async () => ({ status: 'ok', important: [], batchKey: null, detail: {} });
@@ -1164,7 +1216,7 @@ test('Fable #1 mail-sweep 작업: 대기열 파일이 깨지면 격리하고 안
 test('Fable #2 · #3 메일훑기: 평문은 SUMMARY_INVALID이고, 큰 묶음은 같은 회차에 절반으로 한 번 다시 묻는다', async (t) => {
   const { 메일훑기, 요약파싱 } = await imp('bin/메일훑기.mjs');
   assert.throws(() => 요약파싱('공모전 수상 메일이 왔어요'), (e) => e.code === 'SUMMARY_INVALID');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   계정들(w.p, ['a@x.com']);
   const g = 가짜메일({ 'rt-a@x.com': Array.from({ length: 12 }, (_, i) => 통(`m${i}`, 초 - 1000 + i)) });
   const 받은 = [];
@@ -1184,7 +1236,7 @@ test('Fable #2 · #3 메일훑기: 평문은 SUMMARY_INVALID이고, 큰 묶음�
 test('Fable #3 mail-sweep 작업: 같은 묶음이 두 번 연속 SUMMARY_INVALID면 커서를 올리고 메일함을 직접 보라고 알린다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   계정들(w.p, ['a@x.com']);
   const g = 가짜메일({ 'rt-a@x.com': [통('m1', 초 - 100, { from: 'jury@contest.org', subject: '수상 안내' }), 통('m2', 초 - 90)] });
   const dir = path.join(w.p.state, 'mail'), cf = path.join(dir, 'cursors.json'), 실패파일 = path.join(dir, 'summary-failures.json');
@@ -1211,7 +1263,7 @@ test('Fable #3 mail-sweep 작업: 같은 묶음이 두 번 연속 SUMMARY_INVALI
 test('Fable #4 mail-sweep 작업: 일반 계정의 noreply@agency.go.kr 수상 메일은 Claude가 보고 알리고, founder의 같은 발신자만 플랫폼으로 조용하다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   계정들(w.p, ['founder@synk.im', 'a@x.com']);
   const g = 가짜메일({ // 공개허용: 합성 예시
     'rt-a@x.com': [통('a1', 초 - 50, { from: 'noreply@agency.go.kr', subject: '공모전 수상 안내', snippet: '최우수상 선정' })],
@@ -1386,7 +1438,7 @@ test('설치: 서버 몫만 묶고(PC 도구 · 일꾼 밖 코드 없음), sha25
   const { 텔레그램도구, 텔레그램보내기 } = await imp('lib/작업.mjs');
   assert.equal(텔레그램도구, path.join(REPO, 'tools', 'lib', '텔레그램보내기.js'));
   assert.equal(spawnSync(process.execPath, [path.join(d, 'tools', 'lib', '텔레그램보내기.js')], { encoding: 'utf8' }).status, 2, '쓰는 법까지 뜬다');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   let 준 = null;
   await 텔레그램보내기({ p: w.p, node: 'node', childEnv: (x) => x, run: async (cmd, args, o) => { 준 = [args[0], o.cwd]; return { ...성공, out: '{"ok":true}' }; } }, 'x');
   assert.equal(준[0], 텔레그램도구);
@@ -1491,7 +1543,7 @@ function PC(w, 더 = {}) {
 }
 async function 냄(w, jobId, rel, text, key = crypto.randomUUID()) {
   const { 패치내보내기 } = await imp('lib/패치.mjs');
-  const wt = w.공.임시워크트리만들기(w.p, jobId, { now: 지금ms });
+  const wt = 시험사본(w, jobId);
   write(path.join(wt.dir, ...rel.split('/')), text);
   const r = 패치내보내기(wt.dir, { jobId, targetKey: key, baseSha: wt.baseSha, commitMessage: `docs: ${jobId} 시험`, exportsDir: w.p.exports, stateDir: w.p.state, now: 지금ms });
   w.공.임시워크트리지우기(w.p, wt.dir);
@@ -1642,9 +1694,10 @@ test('받기: 상한을 넘는 것은 누락으로 적고 패치 두 파일은 �
   assert.match(x.알림[0], /NODE_NOT_RUNNING/);
 });
 
-const 파이썬 = () => ['python3', 'python'].find((x) => spawnSync(x, ['-I', '-c', 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)'], { encoding: 'utf8' }).status === 0) || null;
+function 파이썬찾기() {
+  return ['python3', 'python'].find((x) => spawnSync(x, ['-I', '-c', 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)'], { windowsHide: true }).status === 0);
+}
 const 읽기글 = path.join(AUTO, 'bin', '내보내기읽기.py');
-const 내보내기읽기 = (뿌리, 입력) => { const r = spawnSync(파이썬(), ['-I', 읽기글], { input: typeof 입력 === 'string' ? 입력 : JSON.stringify(입력), encoding: 'utf8', env: { ...process.env, SYNK_AUTO_EXPORTS_DIR: 뿌리 } }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
 
 test('받기: 서버 읽기 프로그램은 JSON 요청만 받고, 링크를 따라가지 않으며, 정한 네 칸만 읽는다(GC2 · GE1 · CB3 · GB7)', async (t) => {
   const src = 읽(읽기글);
@@ -1653,7 +1706,16 @@ test('받기: 서버 읽기 프로그램은 JSON 요청만 받고, 링크를 따
   assert.deepEqual(JSON.parse(원격요청({ mode: 'list', root: '/etc', code: 'x' })), { mode: 'list' });
   assert.deepEqual(JSON.parse(원격요청({ mode: 'read', root: '/etc', rels: ['a'], fileLimit: 1, cap: 2, maxFiles: 3 })), { mode: 'read', rels: ['a'], fileLimit: 1, cap: 2, maxFiles: 3 });
   assert.throws(() => 원격요청({ mode: 'exec' }), /BAD_REQUEST/);
-  assert.ok(파이썬(), '이 시험에는 python이 있어야 한다');
+  const python = 파이썬찾기();
+  assert.ok(python, '이 시험에는 python이 있어야 한다');
+  function 내보내기읽기(뿌리, 입력) {
+    const r = spawnSync(python, ['-I', 읽기글], {
+      input: typeof 입력 === 'string' ? 입력 : JSON.stringify(입력), encoding: 'utf8',
+      env: { ...process.env, SYNK_AUTO_EXPORTS_DIR: 뿌리 },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  }
   const d = tmp(t, 'remote'), 뿌리 = path.join(d, 'exports'), 비밀 = path.join(d, 'secret');
   const P = 'patches/tip-judge-20261205010000-00000000';
   assert.deepEqual(내보내기읽기(뿌리, { mode: 'list' }), { present: false, entries: [] });
@@ -1679,7 +1741,7 @@ test('받기: 서버 읽기 프로그램은 JSON 요청만 받고, 링크를 따
   assert.equal(Buffer.from(c.body, 'base64').toString(), 'diff\r\n');
   if (파일링크) assert.equal(읽어(['design/2026-12-04/실측.json'])[0].error, 'UNREADABLE', '최종 파일 링크');
   // 최종 파일과 폴더를 여는 깃발에 링크 거부가 들어 있다(파일 링크를 못 만드는 PC에서도 본다)
-  const 깃발 = spawnSync(파이썬(), ['-I', '-c', `import os, runpy
+  const 깃발 = spawnSync(python, ['-I', '-c', `import os, runpy
 os.O_NOFOLLOW, os.O_DIRECTORY, os.O_NONBLOCK = 1 << 20, 1 << 21, 1 << 22
 m = runpy.run_path(${JSON.stringify(읽기글)})
 assert m['FLAGS'] & os.O_NOFOLLOW and m['FLAGS'] & os.O_NONBLOCK and not m['FLAGS'] & 3
@@ -1708,7 +1770,7 @@ assert calls == [('a', m['FLAGS'], {'dir_fd': 5}), ('b', m['DIRFLAGS'], {'dir_fd
   write(path.join(w.p.exports, 'mail-sweep', '2026-12-05.md'), '# 이음\n');
   const 열쇠 = write(path.join(d, 'key'), 'x'), 부름 = [];
   const 노드 = { currentAddress: async () => '1.2.3.4', pullSshArgs: (x) => ['-i', 'k', `synk-auto-pull@${x}`], PULL_KEY: 열쇠, KNOWN: 열쇠 };
-  const r = await PC(w, { 읽기: null, 노드, 실행: (cmd, args, o) => { 부름.push([cmd, args.at(-1), o.input]); return spawnSync(파이썬(), ['-I', 읽기글], { ...o, env: { ...process.env, SYNK_AUTO_EXPORTS_DIR: w.p.exports } }); } }).받기();
+  const r = await PC(w, { 읽기: null, 노드, 실행: (cmd, args, o) => { 부름.push([cmd, args.at(-1), o.input]); return spawnSync(python, ['-I', 읽기글], { ...o, env: { ...process.env, SYNK_AUTO_EXPORTS_DIR: w.p.exports } }); } }).받기();
   assert.equal(r.코드, 0, JSON.stringify(r));
   assert.equal(읽(path.join(w.d, 'local', 'synk', 'mail-sweep', '2026-12-05.md')), '# 이음\n');
   assert.deepEqual(부름.map((x) => x.slice(0, 2)), [['ssh', 'synk-auto-pull@1.2.3.4'], ['ssh', 'synk-auto-pull@1.2.3.4']], '원격 명령을 붙이지 않는다');
@@ -1743,7 +1805,7 @@ test('회귀 GA1: 인증번호 · 비밀번호 · 토큰 · 전화번호는 Clau
     ['482910 is your code', '482910'], ['G-123456 인증', '123456'], ['비밀번호는 hunter2!', 'hunter2'], ['임시 비밀번호: Ab12cd', 'Ab12cd'], ['API키 xyz12345', 'xyz12345'], ['010-1234-5678', '1234-5678'], ['+82 10 1234 5678', '5678'], ['인증 코드 12 34 56', '34'], ['확인코드 ４８２９', '4829'], ['확인코드 ４８２９', '４８２９'], ['aB12cD is your verification code', 'aB12cD'], ['your code is x7Kp2q', 'x7Kp2q'], ['OTP ab12-CD34', 'ab12'], ['로그인 코드 AB1234', 'AB'], ['인증 코드 1a2B3c4D5e', '1a2B3c4D5e'], [`열쇠 ${가짜키('K')}`, 'sk-ant'], ['https://x.com/verify/AbCdEf123456789012345678', '789012']]) assert.ok(!민감가리기(글).includes(값), `${글} → ${민감가리기(글)}`);
   assert.equal(민감가리기('회의 12월 5일 오후 3시'), '회의 12월 5일 오후 3시');
   assert.equal(민감가리기('결제 금액 123456원'), '결제 금액 123456원');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   계정들(w.p, ['a@x.com']);
   const g = 가짜메일({ 'rt-a@x.com': [통('m1', 초 - 50, { subject: '로그인 인증번호 안내', snippet: '4829 를 입력하세요 https://x.com/?key=SEKRET' }), 통('m2', 초 - 40, { subject: 'OTP 730155', snippet: `${'가'.repeat(236)} 123456` })] });
   let 준 = null;
@@ -1754,7 +1816,7 @@ test('회귀 GA1: 인증번호 · 비밀번호 · 토큰 · 전화번호는 Clau
 
 test('회귀 GA2 · CA1: 계정 순서와 상관없이 오래된 것부터 150통을 요약하고, 요약하지 못한 편지의 커서는 올리지 않는다', async (t) => {
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   계정들(w.p, ['a@x.com', 'b@x.com', 'founder@synk.im']);
   const cf = path.join(w.p.state, 'mail', 'cursors.json');
   const 옛 = { lastEpoch: 초 - 80000, ids: [{ id: 'old', t: 초 - 80000 }] };
@@ -1774,7 +1836,7 @@ test('회귀 GA2 · CA1: 계정 순서와 상관없이 오래된 것부터 150�
   c = JSON.parse(읽(cf)).accounts;
   assert.equal(c['a@x.com'].backlogSince, undefined);
   // 나뉘어 요약된 계정: 요약된 마지막 편지까지만
-  const w2 = await 세상(t);
+  const w2 = await 서버폴더(t);
   계정들(w2.p, ['a@x.com', 'b@x.com']);
   const g2 = 가짜메일({ 'rt-a@x.com': Array.from({ length: 100 }, (_, i) => 통(`a${i}`, 초 - 9000 + i * 10)), 'rt-b@x.com': Array.from({ length: 150 }, (_, i) => 통(`b${i}`, 초 - 9000 + i * 10)) });
   const 본 = new Set();
@@ -1787,7 +1849,7 @@ test('회귀 GA3: 복구 구간이 한 회차를 넘으면 다음 날 7일 하�
   assert.equal(시작초({ lastEpoch: 초 - 30 * 86400, backlogSince: 초 - 8 * 86400 }, 초), 초 - 8 * 86400);
   assert.equal(시작초({ lastEpoch: 초 - 30 * 86400, backlogSince: 초 - 40 * 86400 }, 초), 초 - 14 * 86400);
   assert.equal(시작초({ lastEpoch: 초 - 3600, backlogSince: 초 - 6 * 86400 }, 초), 초 - 4200);
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   계정들(w.p, ['a@x.com']);
   const cf = path.join(w.p.state, 'mail', 'cursors.json');
   write(cf, JSON.stringify({ accounts: { 'a@x.com': { lastEpoch: 초 - 20 * 86400, ids: [] } } }));
@@ -1809,7 +1871,7 @@ test('회귀 GA4: 상세 조회는 여섯 통씩 나란히 하고, 예산을 넘
   const out = await 병렬실행(Array.from({ length: 20 }, (_, i) => i), 6, async (x) => { 지금 += 1; 최대 = Math.max(최대, 지금); await new Promise((r) => setTimeout(r, 3)); 지금 -= 1; return x * 2; });
   assert.deepEqual([최대, out[19], out.length], [6, 38, 20]);
   await assert.rejects(병렬실행([1, 2, 3], 2, async () => { throw new Error('x'); }), /x/);
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const 이름들 = Array.from({ length: 9 }, (_, i) => `a${i}@x.com`);
   계정들(w.p, 이름들);
   // 편지 하나가 0.5초: 여섯씩 나란히라 계정 하나(150통)에 12.5초. 가짜 시계로 잰다.
@@ -1820,12 +1882,12 @@ test('회귀 GA4: 상세 조회는 여섯 통씩 나란히 하고, 예산을 넘
   assert.deepEqual([r.status, r.detail.read, r.detail.deferred], ['ok', 9, 0]);
   assert.ok(시 < 4 * 60e3, `9계정 따라잡기 ${Math.round(시 / 1000)}초`);
   // 실제로 나란히 물었는지 센다. 하나씩 읽게 바뀌면 바로 실패한다(GB3).
-  const w3 = await 세상(t);
+  const w3 = await 서버폴더(t);
   계정들(w3.p, ['a@x.com']);
   const g3 = 가짜메일({ 'rt-a@x.com': Array.from({ length: 30 }, (_, i) => 통(`p${i}`, 초 - 100 + i)) }, { 늦춤ms: 5 });
   await 메일훑기({ p: w3.p, fetch: g3.fetch, now: 지금ms, 요약: async () => '{"요약":["x"],"중요":[]}' });
   assert.ok(g3.재기.maxInFlight >= 2 && g3.재기.maxInFlight <= 6, `동시 ${g3.재기.maxInFlight}`);
-  const w2 = await 세상(t);
+  const w2 = await 서버폴더(t);
   계정들(w2.p, ['a@x.com', 'b@x.com']);
   const g2 = 가짜메일({ 'rt-a@x.com': [통('a1', 초 - 10)], 'rt-b@x.com': [통('b1', 초 - 10)] });
   let 시2 = 0;
@@ -1844,7 +1906,7 @@ test('회귀 GA6 · GA8: founder만 새 메일이면 모순 없이 쓰고, 보�
   assert.equal(보낸곳종류('"team@example.org" <contact@seoul.go.kr>'), '기관');
   assert.equal(보낸곳종류('"a@seoul.go.kr" <kim@example.com>'), '손님');
   assert.equal(보낸곳종류('noreply@synk.im 손님 <kim@example.com>'), '손님');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   계정들(w.p, ['founder@synk.im']);
   const g = 가짜메일({ 'rt-founder@synk.im': [통('f1', 초 - 50)] });
   const out = path.join(w.p.exports, 'mail-sweep', '2026-12-05.md');
@@ -1857,7 +1919,7 @@ test('회귀 GA6 · GA8: founder만 새 메일이면 모순 없이 쓰고, 보�
 
 test('회귀 GA7: 요약을 쓰고 커서를 적기 전에 끊겨도 모델을 다시 부르거나 요약을 두 번 붙이지 않는다', async (t) => {
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   계정들(w.p, ['a@x.com']);
   const 함 = [통('m1', 초 - 100), 통('m2', 초 - 90)];
   const g = 가짜메일({ 'rt-a@x.com': 함 });
@@ -1971,26 +2033,20 @@ test('회귀 GB2: AGENTS.md 같은 운영 문서는 자동 반영 작업을 포�
 });
 
 test('회귀 GB3 · CA4: 줄 순서만 바꾼 패치와 지우기만 한 패치도 반영 전에는 남고 반영 뒤에만 풀린다', async (t) => {
-  const { 패치내보내기 } = await imp('lib/패치.mjs');
   for (const [이름, 앞, 뒤, 딴커밋] of [
     ['순서', 'const aaaa = 1;\nconst bbbb = 2;\n끝줄입니다\n', 'const bbbb = 2;\nconst aaaa = 1;\n끝줄입니다\n', null],
     ['삭제', '남길 줄 하나\n지울 줄 하나\n남길 줄 둘\n', '남길 줄 하나\n남길 줄 둘\n', '남길 줄 하나 고침\n새로 낀 줄\n남길 줄 둘\n'],
     ['바꿈', '앞줄입니다\n옛 줄입니다\n뒷줄입니다\n', '앞줄입니다\n새 줄입니다\n뒷줄입니다\n', '앞줄 고침\n새 줄입니다\n뒷줄 고침\n'],
   ]) {
     const w = await 세상(t, { 'src/x.js': 앞 });
-    const wt = w.공.임시워크트리만들기(w.p, 'origin-build', { now: 지금ms });
-    write(path.join(wt.dir, 'src', 'x.js'), 뒤);
-    const r = 패치내보내기(wt.dir, { jobId: 'origin-build', targetKey: 'k', baseSha: wt.baseSha, commitMessage: 'x 시험', exportsDir: w.p.exports, stateDir: w.p.state, now: 지금ms });
+    const patchId = await 냄(w, 'origin-build', 'src/x.js', 뒤);
     const e = JSON.parse(읽(w.p.pending)).patches[0];
     assert.equal(e.files[0].reordered, 이름 === '순서');
-    const 새사본 = () => w.공.임시워크트리만들기(w.p, 'origin-plan', { now: 지금ms });
-    const a = 새사본();
-    assert.deepEqual(w.공.대기패치정리(w.p, { headSha: a.baseSha, repo: a.dir, now: 지금ms }), [], `${이름}: 반영 전`);
-    assert.equal(w.공.반영됐나({ ...e, exportPath: null }, a.baseSha, a.dir), false, `${이름}: 패치 파일이 없어도 반영 전에는 남긴다`);
-    w.커밋('src/x.js', 딴커밋 || 뒤, '반영');
-    const b = 새사본();
-    if (딴커밋) assert.equal(w.공.반영됐나({ ...e, exportPath: null }, b.baseSha, b.dir), true, `${이름}: 둘레가 바뀌어도 안다`);
-    assert.deepEqual(w.공.대기패치정리(w.p, { headSha: b.baseSha, repo: b.dir, now: 지금ms }), [r.patchId], `${이름}: 반영 뒤`);
+    assert.deepEqual(w.공.대기패치정리(w.p, { headSha: w.head, repo: w.seed, now: 지금ms }), [], `${이름}: 반영 전`);
+    assert.equal(w.공.반영됐나({ ...e, exportPath: null }, w.head, w.seed), false, `${이름}: 패치 파일이 없어도 반영 전에는 남긴다`);
+    const 반영 = w.커밋('src/x.js', 딴커밋 || 뒤, '반영');
+    if (딴커밋) assert.equal(w.공.반영됐나({ ...e, exportPath: null }, 반영, w.seed), true, `${이름}: 둘레가 바뀌어도 안다`);
+    assert.deepEqual(w.공.대기패치정리(w.p, { headSha: 반영, repo: w.seed, now: 지금ms }), [patchId], `${이름}: 반영 뒤`);
   }
 });
 
@@ -2423,7 +2479,7 @@ test('r2 GC4: 처음 연결한 날 실패하거나 요약에 실패해도, 다�
   assert.equal(시작초({ lastEpoch: null, backlogSince: 초 - 86400, ids: [] }, 초 + 3 * 86400), 초 - 86400 - 600);
   assert.equal(시작초({ lastEpoch: null, backlogSince: 초 - 86400, ids: [] }, 초 + 60 * 86400), 초 + 46 * 86400, '14일보다 옛날로는 가지 않는다');
   for (const 까닭 of ['실패', '요약']) {
-    const w = await 세상(t);
+    const w = await 서버폴더(t);
     계정들(w.p, ['a@x.com']);
     const 함 = { 'rt-a@x.com': [통('early', 초 - 4 * 3600, { subject: '첫날 편지' })] };
     const 첫 = 가짜메일(함, 까닭 === '실패' ? { 실패: ['rt-a@x.com'] } : {});
@@ -2441,7 +2497,7 @@ test('r2 GC4: 처음 연결한 날 실패하거나 요약에 실패해도, 다�
 test('r2 CC2 · CC3: 네이버 · 카카오 · 다음 개인 메일은 손님이고, 빈 요약은 거절해 파일도 커서도 그대로다', async (t) => {
   const { 메일훑기, 보낸곳종류 } = await imp('bin/메일훑기.mjs');
   assert.deepEqual(['홍길동 <hong@naver.com>', 'a@kakao.com', 'b@daum.net', 'noreply@naver.com', 'do-not-reply@kakao.com', 'x@navercorp.com', 'y@kakaocorp.com'].map(보낸곳종류), ['손님', '손님', '손님', '플랫폼', '플랫폼', '플랫폼', '플랫폼']); // 공개허용: 메일 도메인 분류 시험용 합성 예시
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   계정들(w.p, ['a@x.com']);
   const g = 가짜메일({ 'rt-a@x.com': [통('m1', 초 - 50)] });
   for (const 답 of ['', '  \n \n', undefined, null, 5, {}]) {
@@ -2454,7 +2510,7 @@ test('r2 CC2 · CC3: 네이버 · 카카오 · 다음 개인 메일은 손님이
 
 test('r2 GC5: 일부 계정이 실패하고 일부가 밀리면 SOME_ACCOUNTS_FAILED다', async (t) => {
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   계정들(w.p, ['a@x.com', 'b@x.com', 'c@x.com']);
   const g = 가짜메일({ 'rt-b@x.com': [통('b1', 초 - 10)] }, { 실패: ['rt-a@x.com'] });
   let 시 = 0;
@@ -2463,22 +2519,17 @@ test('r2 GC5: 일부 계정이 실패하고 일부가 밀리면 SOME_ACCOUNTS_FA
 });
 
 test('r2 GC6: 같은 줄이 이미 있던 파일에 한 줄 더한 패치는, 횟수가 늘어야 반영된 것으로 본다', async (t) => {
-  const { 패치내보내기 } = await imp('lib/패치.mjs');
   const w = await 세상(t, { 'src/x.js': '# 장부\n어제 항목\n처리 상태: 대기\n끝\n' });
-  const wt = w.공.임시워크트리만들기(w.p, 'origin-build', { now: 지금ms });
-  write(path.join(wt.dir, 'src', 'x.js'), '# 장부\n처리 상태: 대기\n어제 항목\n처리 상태: 대기\n끝\n');
-  패치내보내기(wt.dir, { jobId: 'origin-build', targetKey: 'k', baseSha: wt.baseSha, commitMessage: 'x 시험', exportsDir: w.p.exports, stateDir: w.p.state, now: 지금ms });
+  await 냄(w, 'origin-build', 'src/x.js', '# 장부\n처리 상태: 대기\n어제 항목\n처리 상태: 대기\n끝\n');
   const e = JSON.parse(읽(w.p.pending)).patches[0];
   assert.deepEqual(Object.values(e.files[0].addedCounts), [2]);
   // 다른 커밋이 둘레를 바꿔 거꾸로 걸 수 없다
-  w.커밋('src/x.js', '# 장부 고침\n어제 항목 고침\n처리 상태: 대기\n끝 고침\n', '딴 일');
-  const a = w.공.임시워크트리만들기(w.p, 'origin-plan', { now: 지금ms });
-  assert.equal(w.공.반영됐나(e, a.baseSha, a.dir), false, '한 번뿐이면 아직이다');
-  w.커밋('src/x.js', '# 장부 고침\n처리 상태: 대기\n어제 항목 고침\n처리 상태: 대기\n끝 고침\n', '반영');
-  const b = w.공.임시워크트리만들기(w.p, 'origin-plan', { now: 지금ms });
-  assert.equal(w.공.반영됐나(e, b.baseSha, b.dir), true);
+  const 앞 = w.커밋('src/x.js', '# 장부 고침\n어제 항목 고침\n처리 상태: 대기\n끝 고침\n', '딴 일');
+  assert.equal(w.공.반영됐나(e, 앞, w.seed), false, '한 번뿐이면 아직이다');
+  const 반영 = w.커밋('src/x.js', '# 장부 고침\n처리 상태: 대기\n어제 항목 고침\n처리 상태: 대기\n끝 고침\n', '반영');
+  assert.equal(w.공.반영됐나(e, 반영, w.seed), true);
   const 옛 = { ...e, files: e.files.map(({ addedCounts, ...f }) => f) };
-  assert.equal(w.공.반영됐나(옛, b.baseSha, b.dir), true, '횟수를 적기 전의 장부도 읽는다');
+  assert.equal(w.공.반영됐나(옛, 반영, w.seed), true, '횟수를 적기 전의 장부도 읽는다');
 });
 
 test('r2 GC8: 쓰다가 디스크가 가득 차도(ENOSPC) 임시 파일을 남기지 않고 옛 파일을 지킨다', async (t) => {
@@ -2755,7 +2806,7 @@ test('GPT GA1: 손으로 돌린 메일훑기도 mail-sweep.lock을 잡고, 보�
   assert.match(원문, /잠그기\(path\.join\(p\.state, 'mail-sweep\.lock'\)/);
   assert.match(원문, /mail-sweep: 다른 실행이 돌고 있어 건너뜀/);
   const { 실행 } = await imp('lib/작업.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const dir = path.join(w.p.state, 'mail');
   const 대기 = path.join(dir, 'pending-alerts.json'), 기록 = path.join(dir, 'notified-batches.json');
   const 묶 = (batchKey, line) => ({ batchKey, at: 지금ms - 60e3, lines: [line] });
@@ -2788,7 +2839,7 @@ test('GPT GA3 · GA8 메일훑기: founder 새 메일이 와도 형식 오류 �
   const 평문 = async () => '공모전 수상 메일이 왔어요';
   // (a) founder에 매 회차 새 메일
   {
-    const w = await 세상(t);
+    const w = await 서버폴더(t);
     계정들(w.p, ['founder@synk.im', 'a@x.com']);
     const 함 = { 'rt-a@x.com': [통('a1', 초 - 100), 통('a2', 초 - 90)], 'rt-founder@synk.im': [통('f1', 초 - 80)] }; // 공개허용: 합성 예시
     const g = 가짜메일(함);
@@ -2800,7 +2851,7 @@ test('GPT GA3 · GA8 메일훑기: founder 새 메일이 와도 형식 오류 �
   }
   // (b) SUMMARY_INVALID → EMPTY_SUMMARY → SUMMARY_INVALID
   {
-    const w = await 세상(t);
+    const w = await 서버폴더(t);
     계정들(w.p, ['a@x.com']);
     const g = 가짜메일({ 'rt-a@x.com': [통('b1', 초 - 100), 통('b2', 초 - 90)] });
     const 답들 = ['평문 답', '{"요약":[],"중요":[]}', '평문 답'];
@@ -2811,7 +2862,7 @@ test('GPT GA3 · GA8 메일훑기: founder 새 메일이 와도 형식 오류 �
   }
   // (c) 151통 가운데 150통이 형식 오류로 탈출
   {
-    const w = await 세상(t);
+    const w = await 서버폴더(t);
     // 한 계정은 한 회차에 150통까지 읽으니 두 계정에 나눠 151통을 만든다
     계정들(w.p, ['a@x.com', 'b@x.com']);
     const g = 가짜메일({ 'rt-a@x.com': Array.from({ length: 100 }, (_, i) => 통(`c${i}`, 초 - 2000 + i)), 'rt-b@x.com': Array.from({ length: 51 }, (_, i) => 통(`d${i}`, 초 - 1500 + i)) });
@@ -2831,7 +2882,7 @@ test('GPT GA4 보낸곳종류: 자동 발신자는 로컬 파트 전체가 같�
 
 test('GPT GA5 mail-sweep 작업: 서로 다른 두 묶음이 낮춰져도 한 줄로 합쳐지지 않고 둘 다 보낸다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const 대기 = path.join(w.p.state, 'mail', 'pending-alerts.json');
   write(대기, JSON.stringify({ schema: 'synk-auto-mail-pending/v1', batches: [
     { batchKey: 'aaaaaa11', at: 지금ms - 120e3, lines: ['a@x.com: 공모전 결과', 'a@x.com: 서류 보완'], tries: 2 },
@@ -2848,7 +2899,7 @@ test('GPT GA5 mail-sweep 작업: 서로 다른 두 묶음이 낮춰져도 한 �
 
 test('GPT GA6 mail-sweep 작업: 만료 안내만 있는 회차에 전송이 실패해도 대기열에 남아 다음 회차에 다시 보낸다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const dir = path.join(w.p.state, 'mail');
   const 대기 = path.join(dir, 'pending-alerts.json');
   write(대기, JSON.stringify({ schema: 'synk-auto-mail-pending/v1', batches: [{ batchKey: 'old', at: 지금ms - 8 * 86400e3, lines: ['a@x.com: 공모전 결과'] }] }));
@@ -2916,7 +2967,7 @@ test('GPT 3차 GA2 · GA8 mail-sweep 작업: 문구가 같은 만료 안내 두 
   const 빈회차 = async () => ({ status: 'ok', important: [], batchKey: null, detail: {} });
   const 안내 = '중요 알림 일부(만료 1묶음)를 보내지 못했어요 — 요약 파일을 확인해 주세요';
   {
-    const w = await 세상(t);
+    const w = await 서버폴더(t);
     write(path.join(w.p.state, 'mail', 'pending-alerts.json'), JSON.stringify({ schema: 'synk-auto-mail-pending/v1', batches: [
       { batchKey: 'sys-loss-1', system: true, at: 지금ms - 120e3, lines: [안내], tries: 1 },
       { batchKey: 'sys-loss-2', system: true, at: 지금ms - 60e3, lines: [안내], tries: 1 },
@@ -2927,7 +2978,7 @@ test('GPT 3차 GA2 · GA8 mail-sweep 작업: 문구가 같은 만료 안내 두 
     assert.equal(m.보낸[0].split('\n').filter((l) => l === `- ${안내}`).length, 2, m.보낸[0]);
   }
   {
-    const w = await 세상(t);
+    const w = await 서버폴더(t);
     const 대기 = path.join(w.p.state, 'mail', 'pending-alerts.json');
     write(대기, JSON.stringify({ schema: 'synk-auto-mail-pending/v1', batches: [
       { batchKey: 'abcdef011111', at: 지금ms - 120e3, lines: ['a@x.com: 공모전 결과', 'a@x.com: 서류 보완'], tries: 2 },
@@ -3130,7 +3181,7 @@ test('답장 초안 초안파싱: 후보표의 번호만 받고 계정 · 대상
 
 /** 두 계정 · 세 통(심사 서류 보완 · 광고 · 강연 의뢰) 세상과, 답장필요를 제목으로 고르는 가짜 요약. */
 async function 초안세상(t, { 계정 = ['a@x.com', 'b@y.com'], 없음 = [] } = {}) {
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, 계정);
   const 편지 = {
@@ -3249,7 +3300,7 @@ test('답장 초안 실패 격리: 본문 404는 앞글로 대신하고, 초안 
 
 test('답장 초안 아웃박스 GA6: 3,000자를 넘으면 한 회차에 2통까지 이어 보내고 나머지는 다음 회차로, 실패는 다시 · 3번 낮춤 · 5번 뺌, 같은 묶음은 한 번만', async (t) => {
   const { 실행, 초안묶음고르기, 초안메일글 } = await imp('lib/작업.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const dir = path.join(w.p.state, 'mail');
   const 대기 = path.join(dir, 'pending-drafts.json'), 기록 = path.join(dir, 'notified-draft-batches.json');
   const 초안 = (i, j) => ({ 계정: 'a@x.com', 대상: `p${i}@partner.com`, 제목: `Re: 묶음${i}-${j}`, 본문: `안녕하세요. 묶음${i} 초안${j}입니다.\n${'가'.repeat(500)}`, 확인필요: [] });
@@ -3317,7 +3368,7 @@ test('답장 초안 아웃박스 GA6: 3,000자를 넘으면 한 회차에 2통�
 test('답장 초안 아웃박스: 대기열이 깨지면 격리하고 안내하며, 7일 지난 묶음도 알리고, 요약 뒤 끊긴 회차의 초안은 last-batch로 되살린다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
   const { 메일훑기, 초안대기읽기, 초안대기쓰기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const dir = path.join(w.p.state, 'mail');
   const 대기 = path.join(dir, 'pending-drafts.json');
   const 빈회차 = async () => ({ status: 'ok', important: [], drafts: [], batchKey: null, detail: {} });
@@ -3443,7 +3494,7 @@ test('답장 초안 GA4 민감가리기: 국가번호 없는 북미식 전화번
 
 test('답장 초안 GA5: Reply-To가 있으면 답장 대상으로 쓰고(목록 머리 · 본문 머리), 모델 입력 칸은 그대로이며 founder에는 Reply-To를 묻지 않는다', async (t) => {
   const { 메일훑기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['founder@synk.im', 'a@x.com']);
   const g = 초안메일({
@@ -3712,7 +3763,7 @@ test('답장 초안 r3 GA2: 대기열 쓰기가 실패하면 last-draft-batch.js
 test('답장 초안 r3 GA1 · GA8: 옛 다건 묶음은 건별 열쇠로 펼쳐 앞 두 건을 보낸 뒤 끊겨도 세 번째 건을 되살리고, 부모 열쇠는 기록하지 않는다', async (t) => {
   const { 실행 } = await imp('lib/작업.mjs');
   const { 초안대기읽기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const dir = path.join(w.p.state, 'mail');
   const 대기 = path.join(dir, 'pending-drafts.json'), 기록 = path.join(dir, 'notified-draft-batches.json');
   const 초안 = (j) => ({ 계정: 'a@x.com', 대상: `p${j}@partner.com`, 제목: `Re: 옛${j}`, 본문: `안녕하세요. 옛 초안${j}입니다.`, 확인필요: [] });
@@ -3750,7 +3801,7 @@ test('답장 초안 r3 GA1 · GA8: 옛 다건 묶음은 건별 열쇠로 펼쳐 
 
 test('답장 초안 r3 GA4: 옛 1건 묶음(legacy)이 대기 중이면 복구가 legacy:d0을 넣어도 겹치지 않고, 부모를 보냈으면 넣지 않는다', async (t) => {
   const { 초안대기더하기, 초안들대기더하기, 초안대기읽기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const dir = path.join(w.p.state, 'mail');
   const 대기 = path.join(dir, 'pending-drafts.json');
   const d0 = { 계정: 'a@x.com', 대상: 'k@example.com', 제목: 'Re: 협업', 본문: '안녕하세요. 회신드립니다.', 확인필요: [] };
@@ -3800,7 +3851,7 @@ test('답장 초안 r3 GA3 · GA7: Reply-To 표시 이름이 길어도 <주소>�
   assert.ok(글.includes(다듬) && 글.includes('<Partner@Example.net>'), 글);
   assert.ok(글.includes('<reply+123456@example.net>'), 글);
   // E2E: 목록 머리 · 본문 머리 Reply-To 모두
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['a@x.com']);
   const g = 초안메일({ 'rt-a@x.com': [
@@ -3850,7 +3901,7 @@ test('답장 초안 r3 CA3: 초안 건별 대기열은 60건(20회차 × 3), 보
   const { 초안대기최대, 초안알린묶음최대, 초안대기쓰기 } = await imp('bin/메일훑기.mjs');
   const { 실행 } = await imp('lib/작업.mjs');
   assert.deepEqual([초안대기최대, 초안알린묶음최대], [60, 600]);
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const dir = path.join(w.p.state, 'mail');
   const d = { 계정: 'a@x.com', 대상: 'k@example.com', 제목: 'Re: x', 본문: '회신드립니다.', 확인필요: [] };
   assert.deepEqual(초안대기쓰기(dir, Array.from({ length: 61 }, (_, i) => ({ batchKey: `q${i}:d0`, at: 지금ms, drafts: [d] }))), { 밀린수: 1 });
@@ -3968,7 +4019,7 @@ test('답장 초안 r4 GA4 · GA9 · GA10 · CA1: 회신 주소는 원문 대소
   assert.equal((await 본문읽기({ email: 'a@x.com', id: 'm1', token: 't', fetch: 가짜([{ name: 'From', value: "팀 <O'Connor@Example.net>" }]) })).답장대상, "팀 <O'Connor@Example.net>");
   assert.equal((await 본문읽기({ email: 'a@x.com', id: 'm1', token: 't', fetch: 가짜([{ name: 'From', value: 'x@y.com' }, { name: 'Reply-To', value: 'Desk@Example.com' }]) })).답장대상, 'Desk@Example.com');
   // E2E: 목록 머리 From의 표시 이름이 길어 보낸곳(120자)이 주소 중간에서 잘려도 대상은 온전하다
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const n = Math.floor(지금ms / 1000);
   계정들(w.p, ['a@x.com']);
   const 긴From = `"${'심사위원회 사무국 '.repeat(15)}" <Partner@Example.com>`;
@@ -4089,7 +4140,7 @@ test('답장 초안 r5 GA4: last-draft-batch.json이 두 회차 연달아 깨져
 
 test('답장 초안 r5 GA6: 최신 60건이 대기 중일 때 오래된 복구분을 합쳐도 시각 순으로 늘어놓아 가장 오래된 것부터 빠진다', async (t) => {
   const { 초안대기쓰기, 초안대기더하기, 초안들대기더하기 } = await imp('bin/메일훑기.mjs');
-  const w = await 세상(t);
+  const w = await 서버폴더(t);
   const dir = path.join(w.p.state, 'mail');
   const d = { 계정: 'a@x.com', 대상: 'k@example.com', 제목: 'Re: x', 본문: '회신드립니다.', 확인필요: [] };
   const 대기키 = () => JSON.parse(읽(path.join(dir, 'pending-drafts.json'))).batches.map((b) => b.batchKey);

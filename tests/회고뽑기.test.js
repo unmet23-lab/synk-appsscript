@@ -171,7 +171,7 @@ test('사람 줄만 고르고 도구 결과 · 알림 · 하위 에이전트 · 
   assert.match(path.basename(r.목록경로), /^목록-\d{8}-\d{6}-\d+\.json$/);
   const 목록 = JSON.parse(fs.readFileSync(r.목록경로, 'utf8'));
   assert.equal(목록.판, 6);
-  // 목록에는 그 목록을 뽑은 도구의 지문(도구 파일 글의 sha256)이 있다. 마침은 지금 도구의 지문과 같은 목록만 받는다.
+  // 목록에는 그 목록을 뽑은 도구의 지문(도구와 판독 모듈의 sha256)이 있다. 마침은 지금 도구의 지문과 같은 목록만 받는다.
   assert.match(목록.도구지문, /^[0-9a-f]{64}$/);
   assert.deepEqual(목록.막힌세션, []);
   for (const 칸 of ['꼴모름줄수', '꼴모름못실은줄수', '꼴모름머리만줄수']) assert.ok(!(칸 in 목록.세션[0]), `목록 항목에 ${칸}이 남음`);
@@ -2433,7 +2433,7 @@ test('캐시는 판 · 도구 지문 · 알던 목록의 지문 · 줄 상한이
   assert.deepEqual(꼴(회고.대기(옵션)), [1, true, 크기]);
   const 캐시p = 회고.캐시경로(진행경로);
   const 캐시 = JSON.parse(fs.readFileSync(캐시p, 'utf8'));
-  // 캐시 머리에는 그 캐시를 쓴 도구의 지문(도구 파일 글의 sha256)도 있다.
+  // 캐시 머리에는 그 캐시를 쓴 도구의 지문(도구와 판독 모듈의 sha256)도 있다.
   assert.deepEqual([캐시.판, /^[0-9a-f]{64}$/.test(캐시.도구지문), /^[0-9a-f]{16}$/.test(캐시.알던지문), 캐시.줄최대], [16, true, true, 64 * 1024 * 1024]);
   assert.deepEqual(꼴(회고.대기(옵션)), [1, true, 0], '같은 알던 목록이면 캐시를 쓴다');
   assert.deepEqual(꼴(회고.대기({ ...옵션, 알던: 넓은 })), [1, false, 크기], '알던 목록이 바뀌면 캐시를 버린다');
@@ -4632,15 +4632,13 @@ test('대기 --json의 모르는종류는 막고 있는 줄을 하나도 빼지 
 const 사본원본 = 도구;
 
 /**
- * 도구 사본을 폴더에 이름으로 쓴다(사본마다 이름을 달리해 require 캐시가 겹치지 않게). 저장소 안의 require 둘을 절대 경로로 바꾸고,
- * 두 자리가 실제로 바뀌었는지 본다(도구의 require 글이 바뀌면 이 시험이 조용히 지나가지 않게).
+ * 도구 사본을 폴더에 이름으로 쓴다(사본마다 이름을 달리해 require 캐시가 겹치지 않게). 공용 작업본 참조를 절대 경로로 바꾸고 실행할 판독 모듈을 사본 곁에 둔다(도구의 require 글이 바뀌면 이 시험이 조용히 지나가지 않게).
  * 사본은 「저장소」를 제 폴더의 위로 셈해 그 안에 발췌를 쓰지 않으므로, 폴더는 <임시>/사본/tools처럼 출력 폴더와 갈래가 다른 곳에 둔다.
  */
 function 도구사본(폴더, 이름) {
   let 글 = fs.readFileSync(사본원본, 'utf8');
   const 바꿀 = [
     ["require('./lib/공용작업본.js')", path.join(저장소, 'tools', 'lib', '공용작업본.js')],
-    ["require('./현장주입.js')", path.join(저장소, 'tools', '현장주입.js')],
   ];
   for (const [앞, 절대] of 바꿀) {
     const 뒤 = `require(${JSON.stringify(절대)})`;
@@ -4648,13 +4646,19 @@ function 도구사본(폴더, 이름) {
     글 = 글.replace(앞, () => 뒤);
     assert.ok(!글.includes(앞) && 글.includes(뒤), `도구 사본: 「${앞}」 자리를 바꾸지 못했다`);
   }
-  fs.mkdirSync(폴더, { recursive: true });
+  fs.mkdirSync(path.join(폴더, 'lib'), { recursive: true });
+  for (const 이름 of ['공용작업본', '세션기록', '회고어댑터']) {
+    fs.copyFileSync(path.join(저장소, 'tools', 'lib', 이름 + '.js'), path.join(폴더, 'lib', 이름 + '.js'));
+  }
   const p = path.join(폴더, 이름);
   fs.writeFileSync(p, 글);
   return p;
 }
-/** 도구 파일의 지문(도구가 셈하는 것과 같게 줄 끝을 \n으로 고른 글의 sha256). */
-const 파일지문 = (p) => crypto.createHash('sha256').update(fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')).digest('hex');
+/** 도구와 두 판독 모듈의 LF 원문을 NUL로 구분해 계산한다. */
+function 파일지문(p, 글 = fs.readFileSync(p, 'utf8')) {
+  const 본문들 = [글, ...['세션기록', '회고어댑터'].map((이름) => fs.readFileSync(path.join(path.dirname(p), 'lib', 이름 + '.js'), 'utf8'))];
+  return crypto.createHash('sha256').update(본문들.map((x) => x.replace(/\r\n/g, '\n')).join('\0')).digest('hex');
+}
 /** 사본을 「바꾼다」: 끝에 주석 한 줄을 덧붙인다. 동작은 같고 지문만 달라진다. */
 const 사본바꾸기 = (p) => fs.appendFileSync(p, '\r\n// 바뀜\r\n');
 
@@ -5026,7 +5030,7 @@ test('주 스레드는 제 지문과 다른 일꾼의 답을 받지 않는다: �
   }
 });
 
-test('도구 지문은 돌고 있는 도구 파일의 글 그대로다: 도구지문()이 원본과 사본 모두 그 파일의 지문과 같다', (t) => {
+test('도구 지문은 원본과 사본 모두 실제 도구와 함께 띄운 판독 모듈의 글로 결정된다', (t) => {
   assert.match(회고.도구지문(), /^[0-9a-f]{64}$/);
   assert.equal(회고.도구지문(), 파일지문(도구));
   const 임시 = 임시폴더(t, 'tool-print-self');
@@ -5072,7 +5076,7 @@ test('도구 지문은 Node가 도구 파일을 읽어 띄우는 사이 파일�
   const 돌림 = spawnSync(process.execPath, [끼움, 사본, B파일], { encoding: 'utf8' });
   assert.equal(돌림.status, 0, 돌림.stderr);
   const 답 = JSON.parse(돌림.stdout);
-  const 지문 = (글) => crypto.createHash('sha256').update(글.replace(/\r\n/g, '\n')).digest('hex');
+  const 지문 = (글) => 파일지문(사본, 글);
   assert.notEqual(지문(A글), 지문(B글));
   assert.equal(파일지문(사본), 지문(B글), '사본 파일이 B로 바뀌지 않았다');
   // 열째 판은 Node가 띄운 A가 돌면서 파일을 다시 읽어 B의 지문을 셈해, 돌고 있는 코드(A)와 지문(B)이 갈렸다.
@@ -6573,4 +6577,265 @@ test('늦음 9: 조용한 기록의 세션 항목(세션 id, 사람 말 수, 시
   // 차례: 늦은 기록은 가장 이른 안 읽은 말씀(사흘 전)으로 재어, 마지막 줄이 사흘 전에서 3분 뒤인 조용한 기록보다 앞에 선다
   // (마지막 줄로 쟀다면 1분 전이라 맨 뒤에 섰다).
   assert.deepEqual(새.세션.map((x) => x.세션.slice(0, 8)), ['b6b6b692', 'b6b6b691']);
+});
+
+test('Codex와 Antigravity의 가상 원문을 같은 발췌로 뽑고 파일의 실제 바이트로 이어 읽는다', (t) => {
+  const { DatabaseSync } = require('node:sqlite');
+  const { pathToFileURL } = require('node:url');
+  const 임시 = 임시폴더(t, 'multi');
+  const 옵션 = {
+    저장소: path.join(임시, '작업'), 기록뿌리: path.join(임시, 'claude'),
+    코덱스홈: path.join(임시, 'codex'), 제미나이홈: path.join(임시, 'gemini'),
+    진행경로: path.join(임시, 'state', '진행.json'), 출력: path.join(임시, 'out'), 조용: 0,
+  };
+  const 시각 = new Date().toISOString();
+  const 다른곳 = 옵션.저장소 + '2';
+  const id = (n) => 'aaaaaaaa-0000-0000-0000-' + String(n).padStart(12, '0');
+  const jsonl = (행) => 행.map((o) => JSON.stringify(o)).join('\n') + '\n';
+  const 쓰기 = (파일, 행) => {
+    fs.mkdirSync(path.dirname(파일), { recursive: true });
+    fs.writeFileSync(파일, jsonl(행));
+    return 파일;
+  };
+  const 사건 = (type, payload) => ({ timestamp: 시각, type, payload });
+  const 완료 = (item) => 사건('event_msg', { type: 'item_completed', item });
+  const 사용자 = (text, n) => 완료({ type: 'UserMessage', id: 'turn-' + n, content: [{ type: 'text', text }] });
+  const 코덱스답 = (text) => 완료({ type: 'AgentMessage', content: [{ type: 'Text', text }] });
+  function rollout(n, cwd, 행, 추가 = {}, 보관 = false) {
+    const 폴더 = 보관 ? 'archived_sessions' : path.join('sessions', '2026', '12', '06');
+    return 쓰기(path.join(옵션.코덱스홈, 폴더, 'rollout-day-' + id(n) + '.jsonl'), [
+      사건('session_meta', { id: id(n), cwd, source: 'vscode', ...추가 }), ...행,
+    ]);
+  }
+
+  const 말 = '아니 가상 목록의 정렬이 틀렸어 다시 고쳐줘';
+  const 코덱스 = rollout(1, 옵션.저장소, [
+    코덱스답('정렬 기준을 골랐습니다.'), 사용자(말, 1),
+    사건('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: 말 }] }),
+    사건('response_item', { type: 'function_call_output', output: '제외할 도구 출력' }),
+    사건('response_item', { type: 'reasoning', summary: '제외할 추론' }),
+    사건('response_item', { type: 'custom_tool_call', name: 'apply_patch', input: '제외할 원본 수정문' }),
+    완료({ type: 'FileChange', status: 'completed', changes: {
+      '가상.js': { type: 'update', unified_diff: '제외할 수정 내용', move_path: '가상이동.js' },
+      '가상추가.js': { type: 'add', content: '제외할 파일 내용' },
+    } }),
+    완료({ type: 'FileChange', status: 'failed', changes: { '제외할실패.js': { type: 'delete' } } }),
+    완료({ type: 'CommandExecution', command: ['node', 'fixture.js'] }), 코덱스답('정렬을 바꿨습니다. password=fixtureValue'),
+  ]);
+  const 이웃기록 = rollout(2, 다른곳, [사용자('다른 작업 가상 입력', 2)]);
+  rollout(3, 옵션.저장소, [사용자('가상 하위 작업', 3)], { source: { subagent: 'review' } });
+  rollout(4, 옵션.저장소, [사용자(말, 4), 완료({ type: 'FutureMessage' })]);
+  const 그림기록 = rollout(5, 옵션.저장소, [
+    사건('event_msg', { type: 'user_message', message: '', local_images: ['가상그림경로.png'] }),
+  ], {}, true);
+
+  function gemini(앱, n, 작업들, 행, 부모 = '') {
+    const 홈 = path.join(옵션.제미나이홈, 앱);
+    const 폴더 = path.join(홈, 'brain', id(n), '.system_generated', 'logs');
+    const 파일 = 쓰기(path.join(폴더, 'transcript_full.jsonl'), 행);
+    쓰기(path.join(폴더, 'transcript.jsonl'), [{ type: '읽지않을축약판' }]);
+    const db = new DatabaseSync(path.join(홈, 'conversation_summaries.db'));
+    try {
+      db.exec('CREATE TABLE IF NOT EXISTS conversation_summaries(conversation_id TEXT, workspace_uris TEXT, parent_conversation_id TEXT)');
+      db.prepare('INSERT INTO conversation_summaries VALUES (?, ?, ?)').run(id(n), JSON.stringify(작업들.map((p) => pathToFileURL(p).href)), 부모);
+    } finally { db.close(); }
+    return 파일;
+  }
+  const 단계 = (type, source, i, 덧) => ({ type, source, step_index: i, created_at: 시각, ...덧 });
+  const 입력 = (text, i) => 단계('USER_INPUT', 'USER_EXPLICIT', i, {
+    content: '<USER_REQUEST>\n' + text + '\n</USER_REQUEST>\n<ADDITIONAL_METADATA>제외할 메타</ADDITIONAL_METADATA>',
+  });
+  const 답 = (content, i, 덧 = {}) => 단계('PLANNER_RESPONSE', 'MODEL', i, { content, thinking: '제외할 추론', ...덧 });
+  const 제미나이 = gemini('antigravity-cli', 6, [옵션.저장소], [
+    답('앞선 색상입니다.', 0), 입력('아니 가상 도형 색이 틀렸어 다시 바꿔줘', 1),
+    답('색을 바꿨습니다. password=fixtureValue', 2, { tool_calls: [{ name: 'run_command', args: { CommandLine: 'node fixture.js' } }] }),
+  ]);
+  gemini('antigravity', 7, [옵션.저장소], [입력('가상 편집기 입력', 0)]);
+  gemini('antigravity', 8, [옵션.저장소, 다른곳], [입력('가상 혼합 작업', 0)]);
+  gemini('antigravity', 9, [옵션.저장소], [입력('하위 작업', 0)], id(7));
+  gemini('antigravity', 10, [옵션.저장소], [입력('가상 잘린 메시지', 0), 단계('USER_INPUT', '새출처', 1, {})]);
+
+  assert.throws(() => 회고.뽑기({ ...옵션, 세션들: [이웃기록] }), /이 저장소/);
+  const { 저장소, ...수확옵션 } = 옵션;
+  const 수확 = require('../tools/현장주입.js').수확({ ...수확옵션, 뿌리: 저장소, 상태폴더: path.join(임시, 'cards') });
+  assert.equal(수확.읽은파일, 6);
+  assert.equal(수확.지적수, 2);
+  const 대기 = 회고.대기({ ...옵션, 일꾼: 2, 일꾼문턱: 0 });
+  const 셈 = 대기.세션.map((x) => [x.세션, x.사람말수, x.막힘]).sort();
+  assert.deepEqual(셈, [[1, 1, false], [4, 1, true], [5, 1, false], [6, 1, false], [7, 1, false], [10, 1, true]].map(([n, ...v]) => [id(n), ...v]));
+  assert.deepEqual(대기.못오름, []);
+  assert.ok(!JSON.stringify(대기).includes(말));
+  const 첫 = 회고.뽑기({ ...옵션, 다음: 10 });
+  assert.equal(첫.세션.length, 4);
+  const 그림발췌 = 첫.세션.find((x) => x.기록 === 그림기록).발췌[0];
+  const 그림글 = fs.readFileSync(path.join(옵션.출력, 그림발췌.이름), 'utf8');
+  assert.match(그림글, /사람 말\*\* \(그림 1장\)/);
+  assert.doesNotMatch(그림글, /가상그림경로/);
+  for (const [파일, 앞, 말씀, 뒤, 도구] of [
+    [코덱스, '정렬 기준을 골랐습니다.', 말, '정렬을 바꿨습니다.', 'exec_command'],
+    [제미나이, '앞선 색상입니다.', '아니 가상 도형 색이 틀렸어 다시 바꿔줘', '색을 바꿨습니다.', 'run_command'],
+  ]) {
+    const 항목 = 첫.세션.find((x) => x.기록 === 파일);
+    const 원문 = fs.readFileSync(파일);
+    assert.equal(항목.끝바이트, 원문.length);
+    assert.equal(항목.범위sha256, crypto.createHash('sha256').update(원문).digest('hex'));
+    const 글 = fs.readFileSync(path.join(옵션.출력, 항목.발췌[0].이름), 'utf8');
+    for (const 단어 of [앞, 말씀, 뒤, 도구]) assert.ok(글.includes(단어), 단어);
+    assert.equal(글.match(/^## .*말씀 열쇠 [0-9a-f]{12}/gm).length, 1);
+    assert.doesNotMatch(글, /제외할|ADDITIONAL_METADATA|fixtureValue/);
+    assert.match(글, /password=\[지움\]/);
+    if (파일 === 코덱스) {
+      assert.ok(글.includes('가상추가.js (1번)') && 글.includes('가상이동.js (1번)'));
+      assert.match(글, /도구 2번/); // 패치 호출과 명령 실행. 완료 결과가 호출 수를 부풀리지 않는다.
+    }
+    const 열린파일 = [];
+    const 원래열기 = fs.openSync;
+    fs.openSync = function (p, ...args) {
+      열린파일.push(p);
+      return 원래열기.call(this, p, ...args);
+    };
+    try {
+      // Windows에서는 드라이브와 폴더 이름 대소문자를 달리 줘도 기존 기록 경로와 진행 키를 사용한다.
+      const 직접경로 = process.platform === 'win32' ? 파일.toUpperCase() : 파일;
+      const 직접 = 회고.뽑기({ ...옵션, 출력: path.join(임시, '직접', 항목.세션), 세션들: [파일, 직접경로] });
+      assert.deepEqual(직접.세션.map((x) => [x.기록, x.세션, x.사람말수]), [[파일, 항목.세션, 1]]);
+    } finally { fs.openSync = 원래열기; }
+    assert.ok(!열린파일.includes(이웃기록), '지정하지 않은 rollout까지 열었다');
+  }
+  const 막힘 = 회고.뽑기({ ...옵션, 세션들: [id(4), id(10)] });
+  assert.deepEqual(막힘.막힌세션.map((x) => x.세션), [id(4), id(10)]);
+  assert.deepEqual(막힘.세션, []);
+  assert.deepEqual(회고.마침({ ...옵션, 무인: true, 실행: true }).바꿈, []);
+  assert.equal(회고.마침({ ...옵션, 목록: 첫.목록경로, 실행: true }).바꿈.length, 4);
+  fs.appendFileSync(코덱스, jsonl([사용자('새 가상 정렬 입력', 2)]));
+  fs.appendFileSync(제미나이, jsonl([입력('새 가상 색상 입력', 3)]));
+  const 다음 = 회고.뽑기({ ...옵션, 다음: 10 });
+  assert.equal(다음.세션.length, 2);
+  for (const 항목 of 다음.세션) {
+    assert.equal(항목.시작바이트, 첫.세션.find((x) => x.기록 === 항목.기록).끝바이트);
+    assert.equal(항목.사람말수, 1);
+  }
+});
+
+test('회고 모듈만 달라져도 옛 목록과 캐시를 새 판독기로 넘기지 않는다', (t) => {
+  const 임시 = 임시폴더(t, 'adapter-fingerprint');
+  const 사본 = 도구사본(path.join(임시, '사본', 'tools'), '회고.js');
+  const 부품 = path.join(path.dirname(사본), 'lib', '회고어댑터.js');
+  const 옛도구 = require(사본);
+  const 옵션 = 기본옵션(path.join(임시, 'projects'), path.join(임시, 'state', '진행.json'));
+  const 가 = 기록짓기('cccccccc-0000-0000-0000-000000000000', Date.now());
+  가.사람(0, '가상의 진행 호환 확인');
+  가.쓰기(옵션.기록뿌리);
+  옛도구.대기(옵션);
+  const r = 옛도구.뽑기({ ...옵션, 세션들: ['cccccccc'], 출력: path.join(임시, 'out') });
+  fs.appendFileSync(부품, '\n// 다른 판독기 사본\n');
+  delete require.cache[사본];
+  const 새도구 = require(사본);
+  assert.notEqual(새도구.도구지문(), 옛도구.도구지문());
+  assert.throws(() => 새도구.마침({ ...옵션, 목록: r.목록경로, 실행: true }), /지문/);
+  assert.equal(새도구.대기(옵션).모르는종류근거.캐시로이은기록, 0);
+  assert.ok(!fs.existsSync(옵션.진행경로));
+});
+
+test('기존 Claude 진행 파일에서 이어 읽어 같은 대기열 말씀 열쇠를 내고 이전 도구의 캐시는 다시 계산한다', (t) => {
+  const 임시 = 임시폴더(t, 'legacy-progress');
+  const 옵션 = 기본옵션(path.join(임시, 'projects'), path.join(임시, 'state', '진행.json'));
+  const id = 'cccccccc-1111-2222-3333-444444444444';
+  const 가 = 기록짓기(id, Date.now() - 3600000);
+  가.사람(0, '이미 읽은 가상 말씀');
+  가.글(1, '이전 가상 답변입니다.');
+  const 시작 = Buffer.byteLength(가.글모음());
+  가.대기열(2, '대기열에 덧붙인 가상 말씀');
+  const 파일 = 가.쓰기(옵션.기록뿌리);
+  const 마지막 = JSON.parse(가.줄들.at(-1));
+  const 열쇠 = crypto.createHash('sha256').update([id, 마지막.uuid, 마지막.timestamp].join('|')).digest('hex').slice(0, 12);
+  fs.mkdirSync(path.dirname(옵션.진행경로));
+  const 옛진행 = JSON.stringify({ 판: 1, 파일: { [파일]: { bytes: 시작, mtimeMs: Date.now(), 마침시각: 마지막.timestamp } } });
+  fs.writeFileSync(옵션.진행경로, 옛진행);
+  const 캐시 = 회고.캐시경로(옵션.진행경로);
+  fs.writeFileSync(캐시, JSON.stringify({ 판: 16, 도구지문: '0'.repeat(64), 파일: { [파일]: {} } }));
+  const 대기 = 회고.대기(옵션);
+  assert.equal(대기.세션[0].시작바이트, 시작);
+  assert.equal(대기.세션[0].사람말수, 1);
+  assert.equal(JSON.parse(fs.readFileSync(캐시)).도구지문, 회고.도구지문());
+  const r = 회고.뽑기({ ...옵션, 다음: 1, 출력: path.join(임시, 'out') });
+  const 글 = fs.readFileSync(path.join(r.출력, r.세션[0].발췌[0].이름), 'utf8');
+  assert.ok(글.includes('말씀 열쇠 ' + 열쇠));
+  assert.match(글, /이전 가상 답변입니다/);
+  assert.doesNotMatch(글, /이미 읽은 가상 말씀/);
+  assert.equal(fs.readFileSync(옵션.진행경로, 'utf8'), 옛진행);
+  assert.equal(회고.마침({ ...옵션, 목록: r.목록경로, 실행: true }).바꿈.length, 1);
+  assert.equal(JSON.parse(fs.readFileSync(옵션.진행경로)).파일[파일].bytes, fs.statSync(파일).size);
+});
+
+test('다른 AI의 낯선 입력 블록과 잘린 요청은 Claude의 알던줄로도 넘길 수 없다', () => {
+  const 알던 = 회고.기본알던();
+  const 판정 = (o, 형식) => 회고.줄가르기(Buffer.from(JSON.stringify(o)), 알던, false, 형식).종류;
+  const 사건 = (content) => ({ type: 'event_msg', payload: { type: 'item_completed', item: { type: 'UserMessage', content } } });
+  assert.equal(판정(사건([{ type: 'image', url: '가상 그림' }]), 'Codex'), '사람말');
+  const 옛입력 = (p) => ({ type: 'event_msg', payload: { type: 'user_message', message: '', ...p } });
+  assert.equal(판정(옛입력({ images: ['가상 그림 자료'], local_images: [] }), 'Codex'), '사람말');
+  assert.equal(판정(옛입력({ images: null, local_images: ['가상 경로'] }), 'Codex'), '사람말');
+  assert.equal(판정(옛입력({ images: [{ future: '새 첨부 형식' }] }), 'Codex'), '모름');
+  assert.equal(판정(사건([{ type: 'new_input', text: '가상 글' }]), 'Codex'), '모름');
+  assert.equal(판정({ type: 'system' }, 'Codex'), '모름');
+  const 전달표지 = (payload) => ({ timestamp: '2026-12-06T00:00:00Z', ordinal: 3, type: 'inter_agent_communication_metadata', payload });
+  assert.equal(판정(전달표지({ trigger_turn: true }), 'Codex'), '건넘');
+  assert.equal(판정(전달표지({ trigger_turn: false }), 'Codex'), '건넘');
+  assert.equal(판정(전달표지({ trigger_turn: true, message: '가상' }), 'Codex'), '모름');
+  assert.equal(판정(전달표지({ trigger_turn: 'yes' }), 'Codex'), '모름');
+  assert.equal(판정(전달표지({}), 'Codex'), '모름');
+  const 요청 = { type: 'USER_INPUT', source: 'USER_EXPLICIT', content: '<USER_REQUEST>가상 글</USER_REQUEST>' };
+  assert.equal(판정({ ...요청, truncated_fields: ['content'] }, 'Antigravity'), '모름');
+  assert.equal(판정({ ...요청, content: '<USER_REQUEST>끝이 잘림' }, 'Antigravity'), '모름');
+  assert.equal(판정({ ...요청, source: 'SYSTEM' }, 'Antigravity'), '모름');
+});
+
+test('Antigravity 색인에만 남은 지워진 대화는 건너뛰고 폴더만 있고 원문이 없는 대화는 누락으로 표시한다', (t) => {
+  const { DatabaseSync } = require('node:sqlite');
+  const { pathToFileURL } = require('node:url');
+  const 임시 = 임시폴더(t, 'gemini-missing');
+  const 저장소 = path.join(임시, 'repo');
+  const 제미나이홈 = path.join(임시, 'gemini');
+  const 홈 = path.join(제미나이홈, 'antigravity');
+  const id = (n) => 'bbbbbbbb-0000-0000-0000-' + String(n).padStart(12, '0');
+  const 있음 = path.join(홈, 'brain', id(1), '.system_generated', 'logs', 'transcript.jsonl');
+  fs.mkdirSync(path.dirname(있음), { recursive: true });
+  fs.writeFileSync(있음, JSON.stringify({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: '<USER_REQUEST>가상</USER_REQUEST>' }) + '\n');
+  fs.mkdirSync(path.join(홈, 'brain', id(3), '.system_generated', 'logs'), { recursive: true });
+  const db = new DatabaseSync(path.join(홈, 'conversation_summaries.db'));
+  try {
+    db.exec('CREATE TABLE conversation_summaries(conversation_id TEXT, workspace_uris TEXT, parent_conversation_id TEXT)');
+    const 넣기 = db.prepare('INSERT INTO conversation_summaries VALUES (?, ?, ?)');
+    for (const n of [1, 2, 3]) 넣기.run(id(n), JSON.stringify([pathToFileURL(저장소).href]), '');
+  } finally { db.close(); }
+
+  const 못오름 = [];
+  const 목록 = 회고.세션기록목록({ 저장소, 기록뿌리: path.join(임시, 'claude'), 코덱스홈: path.join(임시, 'codex'), 제미나이홈 }, 못오름);
+  assert.deepEqual(목록.map((x) => [x.경로, x.세션]), [[있음, id(1)]]);
+  // id(2)는 brain 폴더 자체가 없어 담지 않고, id(3)은 폴더만 있고 원문이 없어 누락으로 남는다.
+  assert.deepEqual(못오름, [{ 자리: path.join(홈, 'brain', id(3), '.system_generated', 'logs', 'transcript.jsonl'), 까닭: 'ENOENT' }]);
+});
+
+test('Codex 머리말은 버퍼를 넘어도 작업 폴더를 판별하고 깨진 머리말은 누락으로 표시한다', (t) => {
+  const 임시 = 임시폴더(t, 'rollout-header');
+  const 기록뿌리 = path.join(임시, 'claude');
+  const 코덱스홈 = path.join(임시, 'codex');
+  const 폴더 = path.join(코덱스홈, 'archived_sessions');
+  const 저장소 = path.join(임시, 'repo');
+  fs.mkdirSync(폴더, { recursive: true });
+  const id = 'cccccccc-0000-0000-0000-000000000001';
+  const 큰머리 = JSON.stringify({ type: 'session_meta', payload: { id, base_instructions: '가'.repeat(31000), cwd: 저장소 } });
+  const 파일 = path.join(폴더, 'rollout-A.jsonl');
+  fs.writeFileSync(파일, 큰머리 + '\n');
+  fs.writeFileSync(path.join(폴더, 'rollout-B.jsonl'), 큰머리.replace(JSON.stringify(저장소), JSON.stringify(저장소 + '2')) + '\n');
+  const 깨짐 = path.join(폴더, 'rollout-C.jsonl');
+  const raw = Buffer.from(큰머리 + '\n');
+  raw[raw.indexOf(Buffer.from('가'))] = 0xff;
+  fs.writeFileSync(깨짐, raw);
+
+  const 못오름 = [];
+  const 목록 = 회고.세션기록목록({ 저장소, 기록뿌리, 코덱스홈 }, 못오름);
+  assert.deepEqual(목록.map((x) => [x.경로, x.세션]), [[파일, id]]);
+  assert.deepEqual(못오름.map((x) => x.자리), [깨짐]);
 });

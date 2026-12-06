@@ -42,6 +42,17 @@ function 저장소(t) {
   return { 공용, 옛본, 표, 원본, 읽기 };
 }
 
+test('공용 클론에 파일을 체크아웃하지 않은 일꾼은 자리 워크트리에서 기준을 읽는다', t => {
+  const { 공용 } = 저장소(t);
+  const 부모 = path.dirname(공용);
+  const 클론 = path.join(부모, 'repo'), 자리 = path.join(부모, 'slot', '0');
+  git(부모, ['clone', '--no-checkout', 공용, 클론]);
+  git(클론, ['worktree', 'add', '--detach', 자리, 'HEAD']);
+  const 읽기 = 작업본 => 기준읽기('그래픽', { 작업본, 편이력: false });
+  assert.ok(!fs.existsSync(path.join(클론, 출처.점검표)));
+  assert.equal(읽기(자리).기준판, 읽기(공용).기준판);
+});
+
 test('오래된 작업본에서 기존 1번 지적 한 줄을 보완하면 새 편과 재개의 근거·기준판이 즉시 바뀐다', t => {
   const { 공용, 옛본, 원본, 표, 읽기 } = 저장소(t);
   const 전 = 읽기();

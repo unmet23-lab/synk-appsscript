@@ -19,12 +19,48 @@
 #
 # 끝 코드: 0 걸림 · 확인 없음 / 1 걸림 있음 / 2 걸림은 없고 눈으로 볼 것(확인)이 있음 — 통과로 치지 않는다.
 import json
+import math
 import re
+import runpy
 import sys
+from bisect import bisect_right
 from pathlib import Path
+from statistics import median
 
 강조 = re.compile(r"<i>(.*?)</i>", re.S)
 맨글 = lambda t: re.sub(r"</?i>", "", t)
+
+
+# SRT를 첫 인자로 주거나 기존 원고에 --자막시각 <SRT>를 붙인다.
+# --영상 <최종본>은 VAD, --말구간 <JSON>은 영상 초 단위 [[시작, 끝], ...]를 쓴다.
+def 말자막누락(말, 큐):
+    """겹치는 자막을 합쳐도 연속 0.5초 이상 비어 있는 실제 발화 부분만 낸다."""
+    덮임 = []
+    for 시작, 끝, lines in sorted(큐, key=lambda cue: cue[0]):
+        if 끝 <= 시작 or not any(re.sub(r"<[^>]+>", "", s).strip() for s in lines):
+            continue
+        if 덮임 and 시작 <= 덮임[-1][1]:
+            덮임[-1] = (덮임[-1][0], max(끝, 덮임[-1][1]))
+        else:
+            덮임.append((시작, 끝))
+    끝들 = [끝 for _, 끝 in 덮임]
+    out = []
+    for a, b in 말:
+        if not (math.isfinite(a) and math.isfinite(b) and 0 <= a < b):
+            raise ValueError("말 구간은 시작과 끝이 증가하는 영상 초여야 한다")
+        남은 = a
+        for i in range(bisect_right(끝들, a), len(덮임)):
+            시작, 끝 = 덮임[i]
+            if 시작 >= b:
+                break
+            if 시작 - 남은 >= 0.5:
+                out.append((남은, 시작))
+            남은 = max(남은, 끝)
+            if 남은 >= b:
+                break
+        if b - 남은 >= 0.5:
+            out.append((남은, b))
+    return [("확인", f"{a:.2f}~{b:.2f}초", "말이 들리는 동안 말자막이 비어 있다") for a, b in out]
 
 
 def 글읽기(p: Path):
@@ -88,8 +124,10 @@ def 그림검사(화면들, 폴더: Path, 화면화소=None):
     from PIL import Image
     import numpy as np
     out, 잰것 = [], []
+    아래자리 = {}
     for 이름, t in 화면들:
-        d = 폴더 / f"S{int(이름.split('_')[0]):02d}_{이름.split('_')[1]}" if "_" in 이름 else 폴더 / 이름
+        순번 = re.fullmatch(r"(\d+)_(\d+)", 이름)
+        d = 폴더 / f"S{int(순번[1]):02d}_{순번[2]}" if 순번 else 폴더 / 이름
         if not d.is_dir():
             d2 = 폴더 / 이름
             if not d2.is_dir():
@@ -107,6 +145,8 @@ def 그림검사(화면들, 폴더: Path, 화면화소=None):
         왼, 오 = int(xs.min()), im.width - 1 - int(xs.max())
         높이 = int(ys.max() - ys.min()) + 1
         잰것.append((이름, 왼, 오, 높이, im.width))
+        # 두 줄 자막도 마지막 줄의 위치로 견준다. 한 컷의 화면 여러 장은 한 표다.
+        아래자리.setdefault(순번[1] if 순번 else 이름, []).append((이름, (int(ys.max()) + 1) / im.height))
         if abs(왼 - 오) > max(12, im.width * 0.01):
             out.append(("걸림", 이름, f"글자가 가운데에 있지 않다 — 왼쪽 여백 {왼}px · 오른쪽 {오}px(글이 화면보다 넓으면 한쪽으로만 넘친다 · flex 가운데 맞춤)"))
         if 왼 < 0 or 오 < 0 or xs.min() == 0 or xs.max() == im.width - 1:
@@ -124,6 +164,14 @@ def 그림검사(화면들, 폴더: Path, 화면화소=None):
                     out.append(("걸림", 이름, f"실제 화면({W}×{H})에서 글자 높이가 {h}줄뿐이다 — 한글은 8줄 아래면 획이 뭉개진다"))
                 elif h < 12:
                     out.append(("확인", 이름, f"실제 화면({W}×{H})에서 글자 높이 {h}줄 — 획 많은 글자를 눈으로 본다"))
+    if len(아래자리) >= 3:
+        기준들 = [median(y for _, y in rows) for rows in 아래자리.values()]
+        기준 = median(기준들)
+        if sum(abs(y - 기준) <= 0.025 for y in 기준들) >= len(기준들) * 2 / 3:
+            for rows in 아래자리.values():
+                for 이름, y in rows:
+                    if abs(y - 기준) > 0.06:
+                        out.append(("확인", 이름, f"말자막 높이가 다른 컷과 다르다. 아래쪽 끝이 화면 높이의 {y:.0%}이고 보통은 {기준:.0%}다"))
     if 잰것:
         hs = [h for *_, h, _ in 잰것]
         print(f"  글자 높이 {min(hs)}~{max(hs)}px · 좌우 여백 차이 최대 {max(abs(l - r) for _, l, r, *_ in 잰것)}px · 화면 {잰것[0][4]}px", file=sys.stderr)
@@ -153,9 +201,34 @@ def main(argv):
         return argv[argv.index(k) + 1] if k in argv else 기본
     if len(argv) < 2 or argv[1].startswith("--"):
         print(__doc__ or "사용법은 이 파일 맨 위 주석", file=sys.stderr); return 1
-    화면들 = 글읽기(Path(argv[1]))
+    원고 = Path(argv[1])
+    srt = str(원고) if 원고.suffix.lower() == ".srt" else 값("--자막시각")
+    큐 = None
+    if srt:
+        읽기 = runpy.run_path(str(Path(__file__).with_name("자막맞추기.py")))["read_srt"]
+        큐 = 읽기(srt)
+    화면들 = ([(str(i), " ".join(lines)) for i, (_, _, lines) in enumerate(큐, 1)]
+           if 원고.suffix.lower() == ".srt" else 글읽기(원고))
     장면글 = [s.strip() for s in (값("--장면글") or "").split(";") if s.strip()]
     out = 글검사(화면들, 장면글)
+    if "--말구간" in argv or "--영상" in argv:
+        if 큐 is None:
+            print("말자막의 시각이 필요하다. SRT를 주거나 --자막시각으로 지정한다", file=sys.stderr)
+            return 1
+        if "--말구간" in argv:
+            try:
+                말 = json.loads(Path(값("--말구간")).read_text(encoding="utf-8-sig"))
+                out += 말자막누락(말, 큐)
+            except (OSError, ValueError, TypeError):
+                out.append(("확인", "-", "말 구간을 읽지 못했다. 영상 초 단위의 [시작, 끝] 목록을 확인한다"))
+        else:
+            검사 = runpy.run_path(str(Path(__file__).with_name("최종본검사.py")))
+            확률, 이유 = 검사["vad_probs"](값("--영상"), timeline=True)
+            if 확률 is None:
+                if 이유 != 검사["NO_AUDIO_TRACK"]:
+                    out.append(("확인", "-", f"말자막 누락을 재지 못했다. {이유}"))
+            else:
+                out += 말자막누락(검사["speech_runs"](확률, join=0.05), 큐)
     크기 = int(값("--크기", 0) or 0)
     out += 크기검사(화면들, 값("--글꼴"), 크기, float(값("--pt", 0) or 0), int(값("--폭", 0) or 0))
     if "--그림" in argv:

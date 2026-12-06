@@ -428,6 +428,56 @@ test('귀 — 마감 편은 가장 최근 귀결과의 걸림 · 먼저 들어 �
   } finally { 치우기(); }
 });
 
+test('같은 판의 P2 승급만 분리하고 실제로 본 컷을 회차마다 한 번 센다', () => {
+  const { 자리, 쓰기, 치우기 } = 사슬();
+  try {
+    for (const 관문 of ['마감', '굽기전']) {
+      const 컷 = ['동일', '변경', '누락', '여러판'];
+      const 지문쓰기 = (회, c, 값들) => {
+        const dir = path.dirname(자리(회));
+        if (관문 === '굽기전') {
+          const f = path.join(dir, '그림지문.json');
+          const data = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f)) : { 컷: {} };
+          data.컷[c] = Object.fromEntries(값들.map((v, i) => [i, String(v).repeat(16)]));
+          fs.writeFileSync(f, JSON.stringify(data));
+        } else {
+          const 판 = path.join(dir, '판');
+          fs.mkdirSync(판, { recursive: true });
+          const f = path.join(판, '판목록.json');
+          const data = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f)) : { 컷: [] };
+          const 그림 = 값들.map((v, i) => {
+            const p = path.join(판, c + i + '.jpg');
+            fs.writeFileSync(p, Buffer.from([v]));
+            return p;
+          });
+          data.컷.push({ cut: c, 그림 });
+          fs.writeFileSync(f, JSON.stringify(data));
+        }
+      };
+      const 앞 = 관문 + '1', 뒤 = 관문 + '2', 끝 = 관문 + '3';
+      쓰기(앞, '', { 관문, 컷별: 컷들(...컷, '첫판만'), 지적: 컷.map((c, i) => 지적('F' + i, c, 'P2', '유지')) });
+      쓰기(뒤, 앞, { 관문, 판폴더: path.join(path.dirname(자리(뒤)), '판'), 컷별: 컷들(...컷, '동일'),
+        다시결과: 컷.map((c, i) => 다시본('F' + i, c, 'P1', '그대로')) });
+      for (const c of 컷) {
+        지문쓰기(앞, c, [1, 2]);
+        if (c !== '누락') 지문쓰기(뒤, c, c === '변경' ? [2, 3] : c === '여러판' ? [1, 3] : [1, 2]);
+      }
+      const report = 실행([자리(뒤), '--json']);
+      const json = JSON.parse(report.줄[0]);
+      assert.equal(report.코드, 2);
+      assert.deepEqual(json.같은화면승급.map(x => x.컷), ['동일']);
+      assert.equal(json.따져볼것.length, 4);
+      assert.deepEqual(json.컷별회차수, { 동일: 2, 변경: 2, 누락: 2, 여러판: 2, 첫판만: 1 });
+      assert.match(실행([자리(뒤)]).줄.join('\n'), /같은 화면에서 P2 → P1: 동일/);
+      쓰기(끝, 뒤, { 관문, 컷별: 컷들('동일'), 다시결과: [다시본('지난 F0', '동일', 'P1', '그대로')] });
+      지문쓰기(끝, '동일', [1, 2]);
+      const legacy = JSON.parse(실행([자리(끝), '--순환', '--json']).줄[0]);
+      assert.deepEqual(legacy.같은화면승급, []);
+      assert.equal(legacy.컷별회차수.동일, 3);
+    }
+  } finally { 치우기(); }
+});
+
 // ── GPT 백엔드 검수(origin-261205-video-gate-b) 회귀 — GE3 · GE4 ──
 
 test('GE3 — 대조는 결과.json에 적힌 컷표로 열린 줄을 거른다(다른 사본의 절대 경로면 편 폴더의 같은 이름 표, 그것도 없으면 통과로 치지 않는다)', () => {

@@ -8,7 +8,8 @@
  *   11-17 두 편의 다시 검수 세 번을 대조하니 100줄 가운데 4줄이 지난 결과와 달랐다. P2를 P1로 올려 적은 줄은 반박 없이 컷 판정에 들어갔고,
  *   P1을 P2로 낮춰 적은 줄은 「P2 · P3」 칸으로 빠진다. 이 도구는 그 줄을 찾아 알린다. 검수자를 부르지 않고 파일만 읽는다.
  *
- *   node tools/영상관문대조.js <다시 검수 결과.json> [--앞결과 <지난 결과.json>] [--json]
+ *   node tools/영상관문대조.js <다시 검수 결과.json> [--앞결과 <지난 결과.json>] [--순환] [--json]
+ *   판폴더가 기록된 다시 회차는 컷별 회차 수와 같은 화면의 승급을 함께 낸다. 옛 결과도 --순환으로 같은 표를 본다.
  *   node tools/영상관문대조.js <다시 검수 결과.json> --적기 "<이름>=고쳐짐:<본 것>" [--적기 "<이름>=그대로:<본 것>" …]
  *
  *   대조는 읽기만 한다. --적기만 그 결과.json의 「다시결과」에 줄을 더한다. 검수 세션이 「넣을 것」 · 「다시 보지 않은 것」을 직접 보고 정한 것을 남기는 길이다.
@@ -41,6 +42,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const 관문본보기 = require('./관문본보기.js');
+const { createHash } = require('node:crypto');
 
 const 무거운등급 = g => g === 'P0' || g === 'P1';
 const 등급순 = ['P0', 'P1', 'P2', 'P3'];
@@ -154,7 +156,53 @@ function 뿌리정보(회차, 열쇠) {
   return f ? { 등급: f.등급 || '', 상태: f.상태 || '', 고칠곳: f.고칠곳 || '' } : null;
 }
 
-function 대조(결과파일, 앞결과파일) {
+// 같은 컷의 모든 판을 비교한다. 파일 이름이나 검수자의 「그대로」는 화면 증거가 아니다.
+function 화면목록({ 파일, r }) {
+  const 폴더 = path.dirname(파일);
+  const 로컬판 = path.join(폴더, '판');
+  // 회차 폴더 밖에서 덮어쓴 최신 판을 지난 판의 증거로 읽지 않는다.
+  const 보관판 = typeof r.판폴더 === 'string' && path.resolve(path.dirname(r.판폴더)) === path.resolve(폴더);
+  const 판폴더 = 보관판 && !fs.existsSync(path.join(로컬판, '판목록.json')) ? r.판폴더 : 로컬판;
+  const 표 = JSON읽기(path.join(판폴더, '판목록.json'))?.컷;
+  if (!Array.isArray(표) && r.관문 === '굽기전') {
+    const 표 = JSON읽기(path.join(폴더, '그림지문.json'))?.컷 || {};
+    return 컷 => {
+      const 판 = Object.entries(표[컷] || {}).sort(([a], [b]) => a.localeCompare(b));
+      return 판.length && 판.every(([, h]) => /^[0-9a-f]{16}$/i.test(h)) ? '시작 그림 지문 ' + JSON.stringify(판) : null;
+    };
+  }
+  if (!Array.isArray(표)) return () => null;
+  const 기억 = new Map();
+  return 컷 => {
+    if (기억.has(컷)) return 기억.get(컷);
+    const 행 = 표.find(x => x.cut === 컷);
+    if (!Array.isArray(행?.그림) || !행.그림.length) return null;
+    const 파일들 = 행.움직임 ? [...행.그림, 행.움직임] : 행.그림;
+    let 지문 = null;
+    try {
+      // 사본 이동 뒤에도 각 회차 자기 판만 본다.
+      const 해시들 = 파일들.map(f => {
+        const bytes = fs.readFileSync(path.join(판폴더, path.win32.basename(f)));
+        return bytes.length ? createHash('sha256').update(bytes).digest('hex') : null;
+      });
+      if (해시들.every(Boolean)) 지문 = '컷 그림 ' + JSON.stringify(해시들);
+    } catch { /* 증거가 없는 회차 */ }
+    기억.set(컷, 지문);
+    return 지문;
+  };
+}
+
+function 회차별컷수(회차) {
+  const 수 = new Map();
+  for (const { r } of 회차) {
+    const 컷들 = Array.isArray(r.컷별) ? r.컷별.map(x => x.cut)
+      : [...r.지적, ...(r.다시결과 || [])].flatMap(x => 컷나눔(x.컷 || ''));
+    for (const 컷 of new Set(컷들.filter(x => x && x !== '전체'))) 수.set(컷, (수.get(컷) || 0) + 1);
+  }
+  return Object.fromEntries(수);
+}
+
+function 대조(결과파일, 앞결과파일, 순환 = true) {
   const { 회차, 끊김 } = 사슬읽기(결과파일, 앞결과파일);
   const 끝 = 회차.length - 1;
   const r = 회차[끝].r;
@@ -166,6 +214,13 @@ function 대조(결과파일, 앞결과파일) {
   const 본열쇠 = new Set();
   const 본줄 = new Set();
   const 들어간열쇠 = new Set();
+  const 지난 = 회차[끝 - 1].r;
+  const 같은화면승급 = [];
+  let 앞그림, 이그림;
+  const 지난줄 = 이름 => {
+    const 새줄 = 지난.지적.find(x => x.id === 이름);
+    return 새줄 ? [새줄] : (지난.다시결과 || []).filter(x => 줄이름(x) === 이름 && x.상태 === '그대로');
+  };
   for (const f of r.다시결과 || []) {
     const 풀 = f.상태 === '그대로' && 들어갔나(f) ? 풀기(회차, 끝 - 1, 적힌번호(f)) : null;
     if (풀) 들어간열쇠.add(풀.열쇠);
@@ -190,6 +245,19 @@ function 대조(결과파일, 앞결과파일) {
     줄.지난등급 = 뿌리.등급 || '';
     줄.지난상태 = 뿌리.상태 || '';
     if (f.상태 !== '그대로') continue; // 「고쳐짐」 줄은 컷 판정에 쓰이지 않는다
+    if (적힌등급 === 'P1' && f.등급 === 'P1' && !풀.꼴다름 && f.컷 && 지난.관문 === r.관문) {
+      const 전 = 지난줄(적힌번호(f));
+      const 컷들 = 컷나눔(f.컷);
+      if (전.length && 전.every(x => x.등급 === 'P2' && x.상태 !== '기각' && x.컷 === f.컷 && x.고칠곳 === f.고칠곳)) {
+        앞그림 ??= 화면목록(회차[끝 - 1]);
+        이그림 ??= 화면목록(회차[끝]);
+        const 증거 = 컷들.map(c => 이그림(c));
+        if (증거.length && 증거.every((v, i) => v && v === 앞그림(컷들[i]))) {
+          const 비교근거 = 증거[0].startsWith('시작 그림 지문 ') ? '시작 그림 지문' : '검수 판의 컷별 그림';
+          같은화면승급.push({ ...줄, 지난등급: 'P2', 비교근거 });
+        }
+      }
+    }
     const 들어감 = 들어갔나(f);
     const 들어가야 = !!장부줄; // 장부에 있는 지적 = 처음 나온 관문에서 P0 · P1 유지 · 확인
     if (들어가야 && !들어감) {
@@ -208,7 +276,8 @@ function 대조(결과파일, 앞결과파일) {
     const 낱 = { 번호: 지금이름(줄), 컷: 줄.컷, 등급: 줄.등급, 상태: 줄.상태, 고칠곳: 줄.고칠곳 };
     (걸림(줄.컷) ? 안본것 : 판밖열림).push(낱);
   }
-  return { 다시: true, 앞결과: 회차[끝 - 1].파일, 줄수: (r.다시결과 || []).length, 사슬: 회차.length, 끊김, 넣을것, 따져볼것, 번호확인, 안본것, 판밖열림, 참고 };
+  return { 다시: true, 앞결과: 회차[끝 - 1].파일, 줄수: (r.다시결과 || []).length, 사슬: 회차.length, 끊김, 넣을것, 따져볼것, 번호확인, 안본것, 판밖열림, 참고,
+    ...(순환 || r.판폴더 || 같은화면승급.length ? { 같은화면승급, 컷별회차수: 회차별컷수(회차) } : {}) };
 }
 
 const 세션관점 = '검수 세션(대조)';
@@ -249,6 +318,9 @@ function 적기(결과파일, 항목들) {
 function 보고글(d) {
   if (!d.다시) return ['첫 관문 결과라 대조할 지난 지적이 없다.'];
   const 줄 = [`다시결과 ${d.줄수}줄을 앞 결과 ${d.사슬 - 1}개와 대조했다. 바로 앞 결과: ${d.앞결과}`];
+  const 회수 = Object.entries(d.컷별회차수 || {}).map(([컷, 수]) => `${컷} ${수}회`);
+  if (회수.length) 줄.push(`컷별 관문 회차 수(읽은 회차 기준): ${회수.join(', ')}`);
+  for (const x of d.같은화면승급 || []) 줄.push(`같은 화면에서 P2 → P1: ${x.컷} ${x.번호} (${x.비교근거} 일치)`);
   if (d.끊김) 줄.push('', `앞 결과를 첫 관문까지 읽지 못했다 — ${d.끊김}`, '읽은 데까지만 장부로 썼다. 그 앞에서 열린 P0 · P1이 빠졌을 수 있으니 통과로 치지 않는다. 앞 결과 파일을 제자리에 두고 다시 돌린다.');
   const 한줄 = x => `  ${x.번호} · ${x.컷} · ${x.상태} · 적힌 등급 ${x.적힌등급 || '(없음)'}${'지난등급' in x ? ` · 처음 나온 관문 ${x.지난등급 || '(없음)'}(${x.지난상태 || '상태 없음'})` : ''} · 고칠곳 ${x.고칠곳 || '(없음)'}`;
   const 열린줄 = x => `  ${x.번호} · ${x.컷} · 처음 나온 관문 ${x.등급 || '(없음)'}(${x.상태}) · 고칠곳 ${x.고칠곳 || '(없음)'}`;
@@ -420,15 +492,16 @@ function 덧붙임글(덧) {
 function 실행(argv) {
   const 인자 = argv.slice();
   const json = 인자.includes('--json');
+  const 순환 = 인자.includes('--순환');
   const 앞자리 = 인자.indexOf('--앞결과');
   const 앞결과 = 앞자리 >= 0 ? 인자[앞자리 + 1] : '';
   const 적을것 = [];
   const 뺄자리 = new Set();
   if (앞자리 >= 0) { 뺄자리.add(앞자리); 뺄자리.add(앞자리 + 1); }
   인자.forEach((x, i) => { if (x === '--적기') { 뺄자리.add(i); 뺄자리.add(i + 1); 적을것.push(인자[i + 1]); } });
-  const 나머지 = 인자.filter((x, i) => x !== '--json' && !뺄자리.has(i));
+  const 나머지 = 인자.filter((x, i) => x !== '--json' && x !== '--순환' && !뺄자리.has(i));
   if (나머지.length !== 1 || (앞자리 >= 0 && !앞결과) || 적을것.some(x => !x)) {
-    return { 코드: 1, 줄: ['쓰는 법: node tools/영상관문대조.js <다시 검수 결과.json> [--앞결과 <지난 결과.json>] [--json] [--적기 "<이름>=고쳐짐:<본 것>" …]'] };
+    return { 코드: 1, 줄: ['쓰는 법: node tools/영상관문대조.js <다시 검수 결과.json> [--앞결과 <지난 결과.json>] [--json] [--순환] [--적기 "<이름>=고쳐짐:<본 것>" …]'] };
   }
   const 결과파일 = path.resolve(나머지[0]);
   const 앞 = 앞결과 ? path.resolve(앞결과) : '';
@@ -437,7 +510,7 @@ function 실행(argv) {
   let 적은 = [];
   try {
     if (적을것.length) 적은 = 적기(결과파일, 적을것);
-    d = 대조(결과파일, 앞);
+    d = 대조(결과파일, 앞, 순환);
   } catch (e) { return { 코드: 1, 줄: [e.message] }; }
   // 끊긴 사슬은 열린 지적을 다 읽지 못한 것이라 통과(0)로 치지 않는다
   const 걸림 = d.넣을것.length + d.따져볼것.length + d.번호확인.length + d.안본것.length + (d.끊김 ? 1 : 0);

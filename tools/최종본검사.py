@@ -7,6 +7,8 @@
 #   올리기 전 검사 ⑳이 부르고(재연 · 진행자 편), 혼자 불러도 된다.
 #
 #   python -I -X utf8 tools/최종본검사.py <최종.mp4> [--json] [--항목 굳음,같은판,되풀이,끝,화소,조용,멈춤,첫머리,말넘김[,흐름][,말]] [--컷초 3.9,5.87,…] [--받아쓰기 <낱말 JSON>]
+#   원본 전환 1~2장, 컷 앞뒤 말 시각과 말보다 짧은 컷은 기본에서 확인한다. --자막 <SRT> 또는
+#   --컷표의 소리.줄파일(SRT)·컷에 배정된 말자막으로 읽을 시간을 재고, 소리사건.t에서 실제 믹스의 20ms 크기를 본다.
 #   「흐름」은 기본 항목이 아니다. 영상 마감 관문(tools/영상관문판.py)이 붙여 부른다. 맞춘 자료가 애니 공모전 한 편뿐이라 SNS 올리기 전 검사에는 아직 넣지 않았다.
 #   「말」도 기본 항목이 아니다(알림만 낸다). 최종 확인 묶음이 「--항목 기본,말」로 부르고, 만드는 세션은 렌더 뒤 「--항목 말」로 표를 본다(제작 절차 「순서」 2).
 #
@@ -111,6 +113,7 @@ import json
 import math
 import os
 import re
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -154,8 +157,9 @@ SPEECH_GAP = 1.0       # 「말 없는 자리」 표에 적는 가장 짧은 빈
 LINE_QUIET_DB = 13.0   # 작은 줄: 받아쓰기 줄 하나가 그 편 줄 크기 가운데 값보다 이만큼 넘게 작다(최종 확인 묶음이 짚는다 — 이 도구 걸림이 아니다).
                        # 묶음과 같은 셈으로 50편을 재니 필라테스예약 「되돌려 놔」 15.5dB만 넘고 나머지는 11.2dB(무료체험 「됐다」) 아래다 — 12~15 어디서도 같다
 LINE_MIN_SEC = 0.3     # 이보다 짧은 받아쓰기 구간은 줄 크기에서 뺀다
-SOFT = {"조용구간", "화면멈춤", "흐름갈림", "멈췄다감", "제자리바퀴", "첫머리굳음", "말넘김"}     # 끝 코드를 바꾸지 않는 걸림 — 검사이력에도 등급 「확인」으로 남는다
+SOFT = {"조용구간", "화면멈춤", "흐름갈림", "멈췄다감", "제자리바퀴", "첫머리굳음", "말넘김", "전환깜빡임", "컷뒤첫말", "컷앞말", "말보다짧은컷", "자막보다짧은컷", "소리사건"}     # 끝 코드를 바꾸지 않는 걸림 — 검사이력에도 등급 「확인」으로 남는다
 DEFAULT_ITEMS = "굳음,같은판,되풀이,끝,화소,조용,멈춤,첫머리,말넘김"
+MECHANICAL_ITEMS = {"전환", "말자리", "자막읽기", "소리사건"}
 # 흐름(컷 안 탈것 · 배경 움직임) — 값은 모두 「화면 너비 1000 기준 px/s」다
 FLOW_LONG = 1000       # 특징점 추적은 긴 변 1000으로 푼다
 FLOW_EDGE = 2          # 컷 앞뒤 2장(경계 · 전환)은 뺀다
@@ -226,41 +230,37 @@ def pick(path, size, idxs):
     w, h = size
     want, last, out = set(idxs), idxs[-1], {}
     proc = subprocess.Popen(["ffmpeg", "-v", "error", "-i", path, "-an", "-vf", f"fps={FPS:g},scale={w}:{h}",
-                             "-f", "rawvideo", "-pix_fmt", "gray", "-"], stdout=subprocess.PIPE)
+                             "-frames:v", str(last + 1), "-f", "rawvideo", "-pix_fmt", "gray", "-"], stdout=subprocess.PIPE)
     try:
-        k = 0
-        while k <= last:
+        for k in range(last + 1):
             raw = proc.stdout.read(w * h)
             if len(raw) < w * h:
                 break
             if k in want:
                 out[k] = np.frombuffer(raw, np.uint8).reshape(h, w)
-            k += 1
     finally:
         proc.stdout.close()
-        if proc.poll() is None:
-            proc.kill()
         proc.wait()
     return out
 
 
 # ── 컷 ──
-def find_cuts(small, fps):
+def find_cuts(small, fps, dd=None):
     """이웃 장 차이가 앞뒤 반 초의 가운데 값보다 크게 튀고 화면의 CUT_AREA 넘게 바뀐 장 — 새 컷의 첫 장 번호. 3장 안에 붙은 둘은 큰 쪽 하나"""
-    f = small.astype(np.float32)
-    dd = np.abs(np.diff(f, axis=0)).mean(axis=(1, 2))
+    if dd is None:
+        dd = frame_diffs(small)
     half = max(6, int(round(fps / 2)))
     hits = []
-    for i in range(len(dd)):
+    for i in np.flatnonzero(dd > 6).tolist():
         nb = np.concatenate([dd[max(0, i - half):i], dd[i + 1:i + 1 + half]])
         med = float(np.median(nb)) if len(nb) else 0.0
-        if dd[i] > 6 and dd[i] > 4 * max(med, 0.8):
-            area = float((np.abs(f[i + 1] - f[i]) > 25).mean())
+        if dd[i] > 4 * max(med, 0.8):
+            area = float((cv2.absdiff(small[i + 1], small[i]) > 25).mean())
             if area >= CUT_AREA:                # 화면 캡처의 글자 · 스크롤처럼 한 자리만 바뀐 것은 컷이 아니다(y한도 0.05~0.28 · 실제 컷 0.32~0.84)
                 hits.append((i + 1, float(dd[i])))
     cuts = []
     for k, v in hits:
-        if k < 2 or k > len(f) - 2:
+        if k < 2 or k > len(small) - 2:
             continue
         if cuts and k - cuts[-1][0] <= 3:
             if v > cuts[-1][1]:
@@ -702,7 +702,8 @@ def quiet_runs(db):
 
 def frame_diffs(small):
     """이웃 장 평균 절대 차이 — dd[i] = |장 i+1 − 장 i|의 평균(회색 0~255). 장마다 따로 빼서 큰 float 사본을 만들지 않는다"""
-    return np.array([float(np.abs(small[i + 1].astype(np.int16) - small[i]).mean()) for i in range(len(small) - 1)], np.float32)
+    return np.fromiter((cv2.norm(a, b, cv2.NORM_L1) / a.size for a, b in zip(small, small[1:])),
+                       dtype=np.float32, count=max(0, len(small) - 1))
 
 
 def frozen_runs(dd, fps, th=FROZEN_DIFF):
@@ -1870,11 +1871,128 @@ def speech_cut_hits(segs, fps, runs, source, bounds=None, only=None):
     return hits
 
 
+def native_frames(path, size):
+    """전환만 원본 PTS로 잰다. fps 필터가 만든 중복이나 버린 한 장을 세지 않는다."""
+    w, h = size
+    proc = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-loglevel", "info", "-i", path,
+                           "-map", "0:v:0", "-an", "-vf", f"scale={w}:{h},format=gray,showinfo=checksum=0",
+                           "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True)
+    frames = np.frombuffer(proc.stdout, np.uint8).reshape(-1, h, w)
+    times = np.array([float(t) for t in re.findall(rb"\bn:\s*\d+\s+pts:\s*-?\d+\s+pts_time:\s*([-+.\deE]+)", proc.stderr)])
+    if proc.returncode or not len(times) or len(times) != len(frames):
+        raise ValueError("원본 프레임 시각을 읽지 못했다")
+    return frames, times
+
+
+def transition_hits(frames, times, boundaries):
+    light = frames.mean(axis=(1, 2))
+    candidates = set()
+    for t in boundaries:
+        k = int(np.searchsorted(times, t))
+        candidates.update(range(k - 3, k + 4))
+    # 24fps로 찾은 경계 사이에서 사라지는 한 장짜리 섬광도 양 끝의 밝기 변화로 찾는다.
+    jumps = np.flatnonzero(np.abs(np.diff(light)) >= 45) + 1
+    candidates.update(int(a) for a, b in zip(jumps, jumps[1:]) if b - a <= 2)
+    found = []
+    used = set()
+    def diff(i):
+        return float(cv2.absdiff(frames[i - 1], frames[i]).mean())
+    for k in sorted(candidates):
+        if k < 2 or k + 3 >= len(times) or k in used:
+            continue
+        for width in (2, 1):
+            before, after = light[k - 1], light[k + width]
+            middle = light[k:k + width]
+            if middle.min() - max(before, after) >= 45 or min(before, after) - middle.max() >= 45:
+                kind = "검은 장" if np.percentile(frames[k:k + width], 95) <= 12 else "밝기 튐"
+            elif (frames[k].std() >= HEAD_FLAT and diff(k - 1) > 1.5 and diff(k) > 1.5
+                  and all(diff(j) <= 0.12 for j in range(k + 1, k + width + 1))
+                  and k + width + 2 < len(times) and min(diff(k + width + 1), diff(k + width + 2)) > 1.5):
+                # k가 원본, k+1부터 width장 복제. 움직이던 장면에서 다시 움직일 때만.
+                kind = "정지 중복"
+            else:
+                continue
+            start = k + (kind == "정지 중복")
+            t = round(float(times[start]), 4)
+            found.append({"항목": "전환깜빡임", "초": t, "값": {"종류": kind, "프레임수": width},
+                          "글": f"{t:g}초 전환에 {kind} {width}프레임이 있다"})
+            used.update(range(k, k + width + 1))
+            break
+    return found
+
+
+def cut_speech_timing(spans, runs, fps, source):
+    hits = []
+    for a, b in spans:
+        start, end = a / fps, b / fps
+        overlap = sorted((s, e) for s, e in runs if s < end and e > start)
+        if not overlap:
+            continue
+        onset, stop = overlap[0]
+        delta = onset - start
+        if a and (delta >= 0.8 or (delta <= -0.12 and stop - start >= max(0.16, -delta))):
+            kind = "컷뒤첫말" if delta > 0 else "컷앞말"
+            text = f"첫 말까지 {delta:.2f}초 비어 있다" if delta > 0 else f"말이 컷보다 {-delta:.2f}초 먼저 시작한다"
+            hits.append({"항목": kind, "초": round(start, 3), "값": {"말시작초": onset, "차이초": round(delta, 3), "근거": source},
+                         "글": f"{start:.2f}초 컷에서 {text}"})
+        for s, e in overlap:
+            if start <= s and e - s > end - start + 0.15:
+                hits.append({"항목": "말보다짧은컷", "초": round(start, 3), "값": {"컷초": round(end - start, 3), "말초": round(e - s, 3), "근거": source},
+                             "글": f"{start:.2f}초 컷은 {end - start:.2f}초인데 이 컷에서 시작한 말은 {e - s:.2f}초 이어진다"})
+                break
+    return hits
+
+
+def reading_hits(spans, fps, cues):
+    """컷과 자막 표시 시간 모두 읽기보다 짧은 경우. 다음 컷에서 충분히 읽을 수 있으면 넘긴다."""
+    hits = []
+    for a, b in spans:
+        start, end = a / fps, b / fps
+        for s, e, lines in cues:
+            if not start - 0.5 / fps <= s < end - 0.5 / fps:
+                continue
+            chars = len(re.sub(r"<[^>]+>|\s+", "", " ".join(lines)))
+            need = chars / 15
+            if chars >= 4 and e > s and need > max(end - start, e - s) + 0.15:
+                hits.append({"항목": "자막보다짧은컷", "초": round(start, 3),
+                             "값": {"자막시작초": s, "자막끝초": e, "글자수": chars, "읽기초": round(need, 2)},
+                             "글": f"{start:.2f}초 컷은 {end - start:.2f}초인데 자막 {chars}자를 읽는 데 약 {need:.2f}초가 든다"})
+    return hits
+
+
+def sound_event_hits(path, events, duration):
+    planned = [ev for ev in events if isinstance(ev, dict) and not ev.get("소리없음") and type(ev.get("t")) in (float, int)
+               and 0 <= ev["t"] < duration]
+    if not planned:
+        return []
+    # 20ms 창, 영상 재생 초. 늦게 시작하는 트랙과 소리가 먼저 끝나는 영상도 처리한다.
+    run = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-af",
+                          "aresample=16000:async=1:min_hard_comp=0.001:first_pts=0", "-ar", "16000", "-f", "f32le", "-"], capture_output=True)
+    if run.returncode and audio_indices(path) != []:
+        raise ValueError("소리사건의 소리를 읽지 못했다")
+    pcm = np.frombuffer(run.stdout, np.float32)
+    padded = np.pad(pcm, (0, (-len(pcm)) % 320))
+    db = 10 * np.log10(np.mean(padded.reshape(-1, 320) ** 2, axis=1) + 1e-12)
+    hits = []
+    for ev in planned:
+        t = ev["t"]
+        window = db[max(0, int((t - .12) * 50)):math.ceil((t + .12) * 50)]
+        peak = round(float(np.max(window, initial=-120)), 1)
+        base = db[max(0, int((t - .8) * 50)):max(0, int((t - .15) * 50))]
+        flat = len(base) >= 8 and peak < float(np.median(base)) + 3
+        if peak < -48 or flat:
+            name = ev.get("이름", "")
+            hits.append({"항목": "소리사건", "초": t, "값": {"이름": name, "최대dBFS": peak},
+                         "글": f"{t:g}초 {name} 자리에서 {'소리가 거의 들리지 않는다' if peak < -48 else '배경과 구별되는 소리 변화가 없다'} ({peak}dBFS)"})
+    return hits
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="최종본 검사 — 굳음 · 같은 판 · 되풀이 · 끝 · 화소 · 조용 · 멈춤 (+ 흐름: 관문이 붙여 부른다)")
     ap.add_argument("mp4")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--항목", default=DEFAULT_ITEMS)
+    ap.add_argument("--항목", help="기본 검사 또는 쉼표 목록. 전환, 말자리, 자막읽기, 소리사건을 각각 선택할 수 있다")
+    ap.add_argument("--자막", help="최종 말자막 SRT. 컷표의 소리.줄파일이 SRT면 자동으로 사용한다")
     ap.add_argument("--컷초", default="", help="흐름 · 첫머리 · 말넘김이 쓸 컷 경계 초(쉼표). 영상에서 찾은 경계에 더한다")
     ap.add_argument("--받아쓰기", help="이 최종 영상 재생 시각 기준의 낱말 JSON. 지문 없는 기존 자료도 지정 가능")
     ap.add_argument("--받아쓰기형식", choices=("자동", "단일", "모음"), default="자동",
@@ -1882,11 +2000,17 @@ def main(argv=None):
     ap.add_argument("--말입력지문", action="store_true", help=argparse.SUPPRESS)  # 올리기 전 검사의 캐시도 같은 입력을 대조한다
     ap.add_argument("--컷표", default="", help="컷표(틀 2)로 마감 관문 판 도구와 같은 값을 잰다 — 항목 기본+흐름 · 컷초는 컷표 경계(--항목 · --컷초를 주면 그 값)")
     o = ap.parse_args(argv)
+    default_run = o.항목 is None
+    if default_run:
+        o.항목 = "기본"
     if o.받아쓰기형식 != "자동" and not o.받아쓰기:
         ap.error("--받아쓰기형식은 --받아쓰기로 지정한 파일에만 쓸 수 있다")
+    sheet, sheet_times = {}, []
     if o.컷표:
         try:
-            o.컷초 = o.컷초 or 컷표컷초(o.컷표)
+            sheet = json.loads(Path(o.컷표).read_text(encoding="utf-8-sig"))
+            sheet_times = cut_sheet_times(sheet)
+            o.컷초 = o.컷초 or ",".join(f"{t:.3f}" for t, _ in sheet_times[1:] if t is not None)
         except Exception as e:  # noqa: BLE001 — 끝 코드 2로 알린다
             print(json.dumps({"파일": o.mp4, "오류": f"컷표를 못 읽음: {error_text(e)}"}, ensure_ascii=False) if o.json else f"컷표를 못 읽음: {error_text(e)}")
             return 2
@@ -1894,22 +2018,55 @@ def main(argv=None):
             o.항목 = 관문항목
     want = set(o.항목.split(","))
     if "기본" in want:     # 「기본,말」 — 기본 항목에 더해 부른다(최종 확인 묶음)
-        want |= set(DEFAULT_ITEMS.split(","))
+        want |= set(DEFAULT_ITEMS.split(",")) | MECHANICAL_ITEMS
+        if o.컷표 and default_run:
+            want.add("흐름")
     try:
         w, h, src_fps, dur = probe(o.mp4)
     except Exception as e:  # noqa: BLE001 — 끝 코드 2로 알린다
         print(json.dumps({"파일": o.mp4, "오류": error_text(e)}, ensure_ascii=False) if o.json else f"잴 수 없음: {error_text(e)}")
         return 2
+    cues, subtitle_error = [], None
+    if "자막읽기" in want:
+        srt = o.자막
+        sound_plan = sheet.get("소리")
+        line_file = sound_plan.get("줄파일") if isinstance(sound_plan, dict) else None
+        if not srt and isinstance(line_file, str) and line_file.lower().endswith(".srt"):
+            srt = Path(o.컷표).parent / line_file
+        if srt:
+            try:
+                cues = runpy.run_path(os.path.join(HERE, "자막맞추기.py"))["read_srt"](srt)
+            except (OSError, ValueError) as e:
+                msg = f"자막을 읽지 못했다 ({error_text(e)})"
+                if o.자막:
+                    print(json.dumps({"파일": o.mp4, "오류": msg}, ensure_ascii=False) if o.json else msg)
+                    return 2
+                subtitle_error = msg
+        else:
+            # 「어디」가 정확히 한 컷을 가리킬 때만 그 컷의 표시 시간으로 본다.
+            for cut, (start, length) in zip(sheet.get("detail", []), sheet_times):
+                if start is None or not length or not cut.get("cut"):
+                    continue
+                for caption in sheet.get("글자") or []:
+                    if (isinstance(caption, dict) and caption.get("종류") == "말자막"
+                            and caption.get("어디") == cut["cut"] and isinstance(caption.get("글"), str)):
+                        cues.append((start, start + length, [caption["글"]]))
+    events = (sheet.get("소리사건") or []) if "소리사건" in want else []
     speech_stamp = None
-    if want & {"말", "말넘김"} or o.말입력지문:
+    check_timing = bool(want & {"말자리", "말넘김"})
+    if "말" in want or check_timing or o.말입력지문:
         model, vad_error = load_vad()
-        words, word_error, compare_vad = (transcript_timing(o.mp4, o.받아쓰기, dur, o.받아쓰기형식)
-                                          if model is not None and ("말넘김" in want or o.말입력지문) else ([], None, False))
+        words, word_error, compare_vad = [], None, False
+        use_words = model is not None or ("말자리" in want and os.environ.get("SYNK_말시각") != "끔")
+        if use_words and (check_timing or o.말입력지문):
+            words, word_error, compare_vad = transcript_timing(o.mp4, o.받아쓰기, dur, o.받아쓰기형식)
         speech_stamp = speech_input_stamp(model, vad_error, [words, word_error, compare_vad])
     if o.말입력지문:
         print(speech_stamp or "")
         return 0
-    캐시 = 캐시자리(o.mp4, want, o.컷초, speech_stamp)
+    캐시 = 캐시자리(o.mp4, want, o.컷초, speech_stamp, [events, cues])
+    if subtitle_error:
+        캐시 = None
     if 캐시 and os.path.isfile(캐시):
         try:
             with open(캐시, encoding="utf-8") as f:
@@ -1924,7 +2081,8 @@ def main(argv=None):
         return 2
     n = len(small)
     fps = FPS
-    cuts = find_cuts(small, fps)
+    dd = frame_diffs(small)
+    cuts = find_cuts(small, fps, dd)
     bounds = [0] + cuts + [n]
     segs = [(bounds[i], bounds[i + 1]) for i in range(len(bounds) - 1)]
 
@@ -1937,6 +2095,8 @@ def main(argv=None):
         return merged_segs(cuts, extra_frames(), n)
     t = lambda k: round(k / fps, 2)  # noqa: E731
     hits, notes, failed = [], [], []
+    if subtitle_error:
+        notes.append({"항목": "자막읽기", "못잼": subtitle_error})
 
     def guard(name, fn):
         """항목 하나가 죽어도 앞서 잰 것은 낸다 — 못 잰 항목은 「못잼」에(Fable 검수 2)"""
@@ -2062,17 +2222,9 @@ def main(argv=None):
 
     guard("조용", _quiet)
 
-    diffs = {}
-
-    def small_diffs():
-        """긴 변 192 장의 이웃 장 차이 — 멈춤 · 첫머리가 함께 쓰도록 한 번만 잰다(장은 컷 찾기에서 이미 풀었다)"""
-        if "dd" not in diffs:
-            diffs["dd"] = frame_diffs(small)
-        return diffs["dd"]
-
     def _frozen():
         if "멈춤" in want:
-            runs = frozen_runs(small_diffs(), fps)
+            runs = frozen_runs(dd, fps)
             body = [r for r in runs if not r[2]]
             for a_, b_, _end in body:
                 n_ = round(b_ - a_, 2)
@@ -2087,7 +2239,7 @@ def main(argv=None):
 
     def _head():
         if "첫머리" in want:
-            rows = head_freeze(small_diffs(), msegs(), fps, small_camera(small), lambda i: float(small[i].std()))
+            rows = head_freeze(dd, msegs(), fps, small_camera(small), lambda i: float(small[i].std()))
             for r in sorted((x for x in rows if x["걸림"]), key=lambda x: x["a"]):
                 a_, b_ = t(r["a"]), t(r["b"])
                 hits.append({"항목": "첫머리굳음", "초": a_, "끝초": b_,
@@ -2099,17 +2251,29 @@ def main(argv=None):
                           "낮은컷": [{"초": t(r["a"]), "비": r["비"], **({"카메라출발": r["카메라"]} if r["카메라"] and not r["걸림"] else {})} for r in low]})
 
     guard("첫머리", _head)
+    if "전환" in want:
+        def _transition():
+            frames, times = native_frames(o.mp4, fit_size(w, h, 96))
+            hits.extend(transition_hits(frames, times, [a / fps for a, _ in msegs()[1:]]))
+        guard("전환", _transition)
+    if events:
+        guard("소리사건", lambda: hits.extend(sound_event_hits(o.mp4, events, dur)))
+    if cues:
+        guard("자막읽기", lambda: hits.extend(reading_hits(msegs(), fps, cues)))
 
     def _speech():
         """말 없는 자리 표는 요청할 때만 내고, 말이 컷을 넘은 자리는 기본 검사에서도 확인한다."""
         nonlocal speech_stamp
-        if not want & {"말", "말넘김"}:
+        if not (check_timing or "말" in want):
             return
-        skip = ". 말넘김을 건너뛰었다." if "말넘김" in want else ""
+        timing_item = "말넘김" if "말넘김" in want else "말자리"
+        skip = ""
+        if check_timing:
+            skip = ". 말넘김을 건너뛰었다." if timing_item == "말넘김" else ". 말자리를 건너뛰었다."
         if word_error:
             skip += f" 낱말 제외 사유: {word_error}."
 
-        paired_vad = "말" in want and "말넘김" in want and (not words or compare_vad)
+        paired_vad = "말" in want and check_timing and (not words or ("말넘김" in want and compare_vad))
         previous = {} if paired_vad else None
 
         def read_vad(timeline):
@@ -2139,32 +2303,37 @@ def main(argv=None):
                     speech_stamp = None
                 if not words:
                     return
-        if "말넘김" not in want:
+        if not check_timing:
             return
         supplement_error = None
         try:
             source = "받아쓰기 낱말 시각" if words else "silero VAD v6"
             bounds = merged_bounds(cuts, extra_frames(), n)
             spans = merged_segs(cuts, extra_frames(), n)
-            found = speech_cut_hits(spans, fps, words, source, bounds) if words else []
+            found = speech_cut_hits(spans, fps, words, source, bounds) if words and "말넘김" in want else []
             # 전사가 빠진 자리를 특정했으면(GA2) 그 자리와 겹치는 경계만 VAD로 보완한다. True면 모든 경계
             only = None
             if isinstance(compare_vad, list):
                 # 왼쪽 a는 word_runs가 이미 앞 낱말 도중(0.45초 안쪽)까지 넓히고 그 낱말의 연속 발화 시작에서 멈춘 값이다(GA1 · GA2 · CA1)
                 only = {f for f, _, _ in bounds if any(a - 1e-9 <= f / fps <= b + 1e-9 for a, b in compare_vad)}
-            if compare_vad or paired_vad:
+            if (compare_vad and "말넘김" in want) or (paired_vad and not words):
                 probs, why = read_vad(True)
                 if probs is None and not words:
                     # 기본 「말」 표는 이미 냈다. 영상 시각을 얻지 못한 검사는 「말넘김」뿐이다.
-                    miss = {"항목": "말넘김", "못잼": why}
+                    miss = {"항목": timing_item, "못잼": why}
                     if word_error:
                         miss["낱말제외사유"] = word_error
                     notes.append(miss)
                     speech_stamp = None
                     return
                 supplement_error = why
+            runs = words or speech_runs(probs, join=SPEECH_CUT_JOIN, digits=None)
+            if "말자리" in want:
+                hits.extend(cut_speech_timing(spans, runs, fps, source))
+            if "말넘김" not in want:
+                return
             if not words:
-                found = speech_cut_hits(spans, fps, speech_runs(probs, join=SPEECH_CUT_JOIN, digits=None), source, bounds)
+                found = speech_cut_hits(spans, fps, runs, source, bounds)
             elif compare_vad and not supplement_error:
                 try:
                     vad_hits = speech_cut_hits(spans, fps, speech_runs(probs, join=SPEECH_CUT_JOIN, digits=None), "silero VAD v6", bounds, only)
@@ -2185,7 +2354,7 @@ def main(argv=None):
                 note["낱말제외사유"] = word_error
             notes.append(note)
         except (ValueError, OverflowError) as e:
-            notes.append({"항목": "말넘김", "못잼": f"컷 경계를 읽지 못했다({error_text(e)})"})
+            notes.append({"항목": timing_item, "못잼": f"컷 경계를 읽지 못했다({error_text(e)})"})
             speech_stamp = None
 
     guard("말", _speech)
@@ -2217,8 +2386,8 @@ def main(argv=None):
 
     notes, failed = mask_paths_in(notes), mask_paths_in(failed)   # 어떤 항목의 오류 글에도 이 PC 절대 경로를 남기지 않는다(GB4)
     out = {"파일": o.mp4, "길이": round(dur, 2), "fps": fps, "원본fps": round(src_fps, 3), "컷": [t(c) for c in cuts], "걸림": hits, "알림": notes,
-           **({"말입력지문": speech_stamp} if want & {"말", "말넘김"} else {}), **({"못잼": failed} if failed else {})}
-    if 캐시 and not failed and (speech_stamp or not want & {"말", "말넘김"}):
+           **({"말입력지문": speech_stamp} if check_timing or "말" in want else {}), **({"못잼": failed} if failed else {})}
+    if 캐시 and not failed and (speech_stamp or not (check_timing or "말" in want)):
         try:
             os.makedirs(os.path.dirname(캐시), exist_ok=True)
             with open(캐시 + ".임시", "w", encoding="utf-8") as f:
@@ -2236,17 +2405,20 @@ def main(argv=None):
 관문항목 = DEFAULT_ITEMS + ",흐름"   # 마감 관문 판 도구가 쓰는 항목 — 멈춤(화면멈춤)을 빠뜨리지 않게 기본 항목에 흐름을 더한다(설계 검토 GA7)
 
 
-def 컷표컷초(컷표파일):
-    """컷표(틀 2)의 컷 경계 초 — 판 도구(영상관문판.py 컷시간)와 같은 셈이다. 첫 컷의 시작(0)은 뺀다."""
+def cut_sheet_times(sheet):
     spec = importlib.util.spec_from_file_location("영상관문판", os.path.join(HERE, "영상관문판.py"))
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    with open(컷표파일, encoding="utf-8-sig") as f:
-        표 = json.load(f)
-    return ",".join(f"{t:.3f}" for t, _ in m.컷시간(표)[1:] if t is not None)
+    return m.컷시간(sheet)
 
 
-def 캐시자리(mp4, want, 컷초, speech_stamp=None):
+def 컷표컷초(컷표파일):
+    """컷표(틀 2)의 컷 경계 초. 첫 컷의 시작은 뺀다."""
+    sheet = json.loads(Path(컷표파일).read_text(encoding="utf-8-sig"))
+    return ",".join(f"{t:.3f}" for t, _ in cut_sheet_times(sheet)[1:] if t is not None)
+
+
+def 캐시자리(mp4, want, 컷초, speech_stamp=None, 판자료=None):
     if os.environ.get("SYNK_최종본캐시") == "끔":
         return None
     try:
@@ -2258,9 +2430,9 @@ def 캐시자리(mp4, want, 컷초, speech_stamp=None):
                     도구.update(f.read())
             except OSError:
                 도구.update(b"none")
-        쓰는컷초 = 컷초 if want & {"흐름", "첫머리", "말", "말넘김"} else ""
+        쓰는컷초 = 컷초 if want & {"흐름", "첫머리", "말", "말넘김", "전환", "말자리", "자막읽기"} else ""
         # 결과를 바꾸는 환경(사람움직임 도구 자리 · 말 시각 끄기)도 열쇠에 넣는다 — 시험이 같은 영상을 다른 환경으로 잴 때 앞 결과를 쓰지 않게
-        환경 = [os.path.abspath(MOTION_PY), os.environ.get("SYNK_말시각", ""), speech_stamp]
+        환경 = [os.path.abspath(MOTION_PY), os.environ.get("SYNK_말시각", ""), speech_stamp, 판자료]
         열쇠 = hashlib.sha1(json.dumps([도구.hexdigest(), sorted(want), 쓰는컷초, 환경], ensure_ascii=False).encode()).hexdigest()[:12]
         return os.path.join(HERE, "..", ".tmp", "최종본검사캐시", f"{영상지문[:16]}-{열쇠}.json")
     except OSError:
@@ -2282,6 +2454,8 @@ def 내기(o, out, 캐시씀=False):
         for line in speech_text(next((x for x in notes if x.get("항목") == "말"), None)):
             print(f"  {line}")
         for note in notes:
+            if note["항목"] in ("자막읽기", "말자리") and "못잼" in note:
+                print(f"  [{note['항목']}] {note['못잼']}")
             if note["항목"] == "말넘김":
                 detail = note.get("못잼") or f"{note['근거']}으로 컷 경계 {note['잰경계']}곳을 확인했다(문턱 {note['문턱초']}초)."
                 if note.get("낱말제외사유"):

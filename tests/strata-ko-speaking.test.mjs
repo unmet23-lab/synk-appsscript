@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import ep01 from '../experiences/drama/s1/ep01.mjs';
+import { readEpisodes } from '../tools/build-world-speaking-talk.mjs';
+import { dramaReviewRows } from '../tools/lib/drama-spec-review-unit.mjs';
 
 const require = createRequire(import.meta.url);
 const { createMap, validateMap } = require('../strata');
@@ -15,11 +16,20 @@ const topik2 = require('../strata/maps/topik-ii.json');
 const topik1 = require('../strata/topik-i').topikMap();
 const map = createMap(speaking);
 const nodes = new Map(speaking.nodes.map(node => [node.id, node]));
-const lines = [...ep01.촬영일.flatMap(day => (day.줄 || []).filter(row => row.누가 === '학생').map(row => ({ ...row, kind: 'scene' }))),
-  ...ep01.처음보는대사.map(row => ({ ...row, kind: 'unseen' }))];
+const episodes = await readEpisodes();
+const linesByEpisode = episodes.map(ep => dramaReviewRows(ep).map(({ row, kind }) => ({ ...row, kind })));
+const lines = linesByEpisode.flat();
 
 test('말하기 지도: 유효한 지도이고 TOPIK II 능력 15칸을 같은 이름 · 이름표로 싣는다', () => {
   assert.equal(validateMap(speaking), true);
+  assert.equal(nodes.size, speaking.nodes.length, '지도에 같은 ID가 두 번 들어갔다');
+  const content = speaking.nodes.filter(node => ['grammar_point', 'word'].includes(node.kind));
+  assert.equal(new Set(content.map(node => node.label_ko)).size, content.length, '문법과 어휘 이름 충돌');
+  const ask = nodes.get('ko.speaking.ask');
+  assert.match(ask.label_ko, /부탁.*제안/);
+  for (const id of ['request-juseyo', 'casual-request-jwo', 'suggest-kkayo']) {
+    assert.ok(speaking.edges.some(edge => edge.from === 'ko.speaking.grammar.' + id && edge.to === ask.id), id);
+  }
   assert.match(speaking.map_ver, /^ko-speaking-1-[0-9a-f]{12}$/);
   for (const node of topik2.nodes) assert.deepEqual(nodes.get(node.id), node, node.id);
   const own = speaking.nodes.filter(node => !topik2.nodes.some(t => t.id === node.id));
@@ -57,8 +67,10 @@ test('대본의 모든 줄이 지도의 말하기 능력을 가리키고, 「문
   }
   assert.deepEqual([...grammarByLabel.values(), ...wordByLabel.values()].filter(id => !used.has(id)), [], '대본이 쓰지 않는 문형·낱말이 지도에 남아 있다');
   // 처음 보는 대사는 같은 목적의 장면 대사와 같은 능력이다 — 다시 확인(Temper)이 같은 능력의 다른 줄을 본다.
-  const sceneSkills = new Set(lines.filter(line => line.kind === 'scene').map(line => line.능력));
-  for (const line of lines.filter(line => line.kind === 'unseen')) assert.ok(sceneSkills.has(line.능력), `${line.id} ${line.능력}`);
+  for (const rows of linesByEpisode) {
+    const sceneSkills = new Set(rows.filter(line => line.kind === 'scene').map(line => line.능력));
+    for (const line of rows.filter(line => line.kind === 'unseen')) assert.ok(sceneSkills.has(line.능력), line.id);
+  }
 });
 
 test('이 지도로 만든 코치가 장면 테이크(채점 안 함)와 처음 보는 대사(규칙이 확신한 통과)를 spoken으로 받는다', () => {

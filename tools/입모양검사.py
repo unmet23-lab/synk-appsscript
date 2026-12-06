@@ -14,6 +14,7 @@
 #   ③ 목소리(노래는 Demucs로 뗀 것)의 로그 멜 26칸 × 앞뒤 6장으로 입을 어림하는 선형 모델(tools/lib/입모양모델.npz)을 돌려, 컷 안에서 잰 입과의 상관을 본다.
 #      자리 점수 = 그 자리에서의 상관(벌림 · 턱 · 오므림 평균), 최고 = 앞뒤 0.6초로 밀어 본 가운데 가장 높은 상관, 밀림 = 그때의 초(+면 입이 목소리보다 이르다).
 #   ④ 입 굳음 = 목소리가 나오는데 입 움직임이 거의 없는 가장 긴 구간.
+#   목소리가 -50dBFS 아래인 구간에서 정면 한 얼굴의 입이 반복해 열리고 닫히면 「무음입」에 영상 초를 적고 확인한다.
 #   ⑤ --판표([[영상 안 초, 길이, 판 파일, 판 안 시작초], …])와 --곡을 주면 판에 딸린 소리와 곡의 시각 차이도 본다 — 남은 구간을 다른 구절에 붙인 컷을 잡는다.
 # 판정: 걸림(--노래컷에 든 컷만) · 확인(그 밖의 컷, 짧거나 얼굴이 여럿이거나 값이 문턱 언저리) · 통과 · 입 안 움직임(알림) · 못 잼(얼굴 없음 · 작음 · 옆모습).
 #   끝 코드 0 = 걸림 · 확인 없음, 2 = 확인만, 1 = 걸림 있음, 3 = 못 돌림.
@@ -75,9 +76,10 @@ def 재기(video, out):
     np.savez_compressed(out, rows=np.array(rows, np.float32).reshape(-1, 12), n=n)
 
 
-def 소리(f, rate=SR):
+def 소리(f, rate=SR, 영상시각=False):
     import numpy as np
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-vn", "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"], capture_output=True)
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-vn",
+                        *(["-af", f"aresample={rate}:async=1:first_pts=0"] if 영상시각 else []), "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"], capture_output=True)
     return np.frombuffer(r.stdout, np.float32)
 
 
@@ -107,14 +109,25 @@ def 특징(x):
 def 입줄(npz):
     """장마다 가장 큰 얼굴의 [벌림, 턱, 오므림, 얼굴 높이, yaw, 얼굴 수, x, y, w, h]."""
     import numpy as np
-    z = np.load(npz)
-    r, n = z["rows"], int(z["n"])
+    with np.load(npz) as z:
+        r, n = z["rows"], int(z["n"])
     out = np.full((n, 10), np.nan)
-    for k in range(n if len(r) else 0):
-        q = r[r[:, 0] == k]
-        if len(q):
-            b = q[np.argmax(q[:, 4] * q[:, 5])]
-            out[k] = [b[6], b[8], b[9] + b[10], b[5], b[11], len(q), b[2], b[3], b[4], b[5]]
+    if not len(r):
+        return out
+    frames = r[:, 0]
+    valid = (frames >= 0) & (frames < n) & (frames == np.floor(frames))
+    if not valid.all():
+        r = r[valid]
+    if not len(r):
+        return out
+    if np.any(r[1:, 0] < r[:-1, 0]):
+        r = r[np.argsort(r[:, 0], kind="stable")]
+    # 같은 장의 얼굴만 비교한다. 같은 넓이에서는 먼저 기록된 얼굴을 쓴다.
+    bounds = np.r_[0, np.flatnonzero(r[1:, 0] != r[:-1, 0]) + 1, len(r)]
+    areas = r[:, 4] * r[:, 5]
+    for start, end in zip(bounds, bounds[1:]):
+        b = r[start + np.argmax(areas[start:end])]
+        out[int(b[0])] = [b[6], b[8], b[9] + b[10], b[5], b[11], end - start, b[2], b[3], b[4], b[5]]
     return out
 
 
@@ -139,6 +152,43 @@ def 점수(P, tr, g, l=0):
         return float("nan")
     v = [np.corrcoef(P[j[q], i], tr[g[q], c])[0, 1] if tr[g[q], c].std() > 1e-4 else 0.0 for i, c in enumerate(CH)]
     return float(np.mean(v))
+
+
+def 무음장(x):
+    """각 영상 장에 해당하는 목소리 RMS(dBFS). 파일 전체가 무음이어도 기준이 바뀌지 않는다."""
+    import numpy as np
+    n = len(x) * FPS // SR
+    edges = np.arange(n + 1) * SR // FPS
+    power = np.r_[0., np.cumsum(x[:edges[-1]] ** 2, dtype=np.float64)]
+    dbfs = 10 * np.log10(np.diff(power[edges]) / np.diff(edges) + 1e-12)
+    return dbfs < -50
+
+
+def 무음입(seg, quiet, start):
+    """한 얼굴을 연속으로 잰 무음에서 입이 눈에 띄게 열렸다 닫힌 구간만 확인한다."""
+    import numpy as np
+    seg = seg[:len(quiet)]
+    valid = quiet[:len(seg)] & (seg[:, 3] >= FACE_MIN) & (np.abs(seg[:, 4]) < .6) & (seg[:, 5] == 1)
+    edges = np.flatnonzero(np.diff(np.r_[False, valid, False]))
+    rows = []
+    for a, b in edges.reshape(-1, 2):
+        if b - a < FPS // 2:
+            continue
+        # 떨어진 한 장이나 웃으며 한 번 입을 여는 것과 구별한다.
+        for left in range(a, b - FPS // 2 + 1, FPS // 5):
+            right = min(left + FPS, b)
+            v = seg[left:right, 0]
+            low, high = np.percentile(v, [15, 85])
+            if high - low < MOVE_MIN:
+                continue
+            extremes = v[(v <= low + .2 * (high - low)) | (v >= high - .2 * (high - low))]
+            if np.count_nonzero(np.diff(extremes > (low + high) / 2)) < 3:
+                continue
+            if rows and left <= rows[-1][1]:
+                rows[-1][1] = right
+            else:
+                rows.append([left, right])
+    return [[round((start + left) / FPS, 3), round((start + right) / FPS, 3)] for left, right in rows]
 
 
 def 굳음(tr, on):
@@ -242,15 +292,28 @@ def 검사(o):
             raise SystemExit(f"입 재는 환경이 없다: {FACE_PY} (SYNK_FACE_PY)")
         subprocess.run([FACE_PY, "-X", "utf8", os.path.abspath(__file__), "--재기", o.영상, npz], check=True, stderr=subprocess.DEVNULL)
     목소리 = o.목소리
-    if not 목소리 and o.종류 == "노래":
+    tr, 경계 = 입줄(npz), 컷경계(o.영상)
+    무트랙 = False
+    if not 목소리 and not o.곡:
+        streams = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+                                  "-of", "csv=p=0", o.영상], capture_output=True, check=True)
+        무트랙 = not streams.stdout.strip()
+    if not 목소리 and not 무트랙 and o.종류 == "노래":
         wav = os.path.join(밖, "소리.wav")
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", o.곡 or o.영상, "-vn", "-ac", "2", "-ar", "44100", wav], check=True)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", o.곡 or o.영상, "-vn", "-af",
+                        "aresample=44100:async=1:min_hard_comp=0.001:first_pts=0", "-ac", "2", "-ar", "44100", wav], check=True)
         목소리 = os.path.join(밖, "소리_목소리.wav")
         if not os.path.exists(목소리):
             subprocess.run([sys.executable, "-X", "utf8", os.path.join(HERE, "노래검수.py"), "떼기", 밖, wav], check=True)
-    X, db = 특징(소리(목소리 or o.영상))
+    길이 = (len(tr) * SR + FPS - 1) // FPS
+    x = np.zeros(길이, np.float32) if 무트랙 else 소리(목소리 or o.영상, 영상시각=True)
+    if len(x) and len(x) < 길이 and not o.목소리 and not o.곡:
+        x = np.pad(x, (0, 길이 - len(x)))   # 최종 영상에서 오디오 트랙만 먼저 끝난 꼬리
+    if len(x) * FPS < SR:
+        raise ValueError("목소리 시료를 읽지 못했다")
+    quiet = 무음장(x)
+    X, db = 특징(x)
     P = np.c_[X, np.ones(len(X))] @ np.load(MODEL)[o.종류]
-    tr, 경계 = 입줄(npz), 컷경계(o.영상)
     모두 = o.노래컷 == "모두"
     본것 = [float(v) for v in (o.본것 or "").split(",") if v.strip()]
     정한 = [] if 모두 else [float(v) for v in (o.노래컷 or "").split(",") if v.strip()]
@@ -269,10 +332,28 @@ def 검사(o):
         r["벌림폭"] = round(float(np.percentile(seg[ok, 0], 95) - np.percentile(seg[ok, 0], 5)), 3)
         r["얼굴"], r["옆"] = int(np.nanmedian(seg[:, 5])), bool(abs(np.nanmedian(seg[:, 4])) > .6)
         노래컷 = 모두 or any(t - .1 <= s < b / FPS - .1 for s in 정한)
-        if r["벌림폭"] < MOVE_MIN:
+        무음 = quiet[a:b]
+        무음자리 = 무음입(seg, 무음, a)
+        if 무음자리:
+            r["무음입"] = 무음자리
+        if len(무음) == b - a and 무음.all():
+            r["판정"] = "입 안 움직임" if r["벌림폭"] < MOVE_MIN else "통과"
+            if 무음자리:
+                r["판정"] = "확인"
+            r["까닭"] = ["목소리가 없는 동안 입이 반복해서 움직인다"] if 무음자리 else ["목소리가 없는 구간"]
+            if 무음자리:
+                r["띠"] = f"띠_{t:06.2f}.jpg"
+                띠(o.영상, tr, db, a, b, os.path.join(밖, r["띠"]))
+            줄.append(r)
+            continue
+        if r["벌림폭"] < MOVE_MIN and not 무음자리:
             줄.append({**r, "판정": "걸림" if 노래컷 and not 모두 and on.mean() > .6 else "입 안 움직임", "까닭": ["입을 거의 움직이지 않는다"]})
             continue
         c = np.array([점수(P, tr, g, l) for l in range(-18, 19)])
+        if not np.isfinite(c[18]):
+            줄.append({**r, "판정": "확인" if 무음자리 else "못 잼",
+                       "까닭": ["목소리가 없는 동안 입이 반복해서 움직인다"] if 무음자리 else ["목소리와 입을 함께 잰 장이 모자라거나 소리가 일정하다"]})
+            continue
         i = int(np.nanargmax(c))
         r["자리"], r["최고"], r["밀림"] = round(float(c[18]), 2), round(float(c[i]), 2), round((i - 18) / FPS, 2)
         r["굳음"], r["움직임"] = (round(v, 2) for v in 굳음(seg, on))
@@ -283,6 +364,10 @@ def 검사(o):
             elif abs(v) > .08:
                 r["판어긋남"] = f"판에 딸린 소리가 곡보다 {abs(v):.2f}초 {'이르다' if v > 0 else '늦다'}"
         r["판정"], r["까닭"] = 판정(r, 노래컷)
+        if 무음자리:
+            if r["판정"] == "통과":
+                r["판정"] = "확인"
+            r["까닭"].append("목소리가 없는 동안 입이 반복해서 움직인다")
         if r["판정"] == "걸림" and any(t - .1 <= s < b / FPS - .1 for s in 본것):
             r["판정"], r["까닭"] = "확인", r["까닭"] + ["눈으로 보고 넘김"]
         if r["판정"] in ("걸림", "확인"):
@@ -393,7 +478,7 @@ def main(argv=None):
         ap.error("영상 파일이 없다")
     try:
         return 검사(o)
-    except (subprocess.CalledProcessError, KeyError) as e:
+    except (subprocess.CalledProcessError, KeyError, ValueError) as e:
         print("입모양 검사를 못 돌렸다:", e)
         return 3
 

@@ -5,7 +5,7 @@
  *
  * 왜: 회고 에이전트가 앱의 세션 목록(200개, 절반은 무인 예약 회차)과 대화 읽기 도구(40개씩, 도구 호출은 「(called Bash)」뿐이고
  *   시스템 알림이 사람 말처럼 섞임)로만 읽으면 밀린 세션, 오래 열어 둔 고정 세션, 다시 열려 새 말씀을 받은 세션을 놓친다.
- *   이 도구는 AI 없이 이 PC의 Claude Code 세션 기록(~/.claude/projects/<폴더>/*.jsonl)에서 사람이 직접 친 말과 그 앞뒤
+ *   이 도구는 AI 없이 이 PC의 Claude Code, Codex, Antigravity 세션 기록에서 사람이 직접 친 말과 그 앞뒤
  *   (직전 AI 글, 직후 AI 글, 그 뒤에 AI가 부른 도구 요약)만 뽑아 저장소 밖 폴더에 발췌로 쓰고, 기록 파일마다 어디까지 읽었는지를
  *   바이트 자리로 기억한다. 회고의 읽기 하위 에이전트는 이 발췌만 읽는다.
  *   약속은 하나다: 읽지 않은 말씀을 읽은 것으로 넘기지 않는다. 도구가 알아보지 못한 줄(모르는 줄)이 있는 세션은 뽑지도 넘기지도 않고
@@ -95,17 +95,16 @@
  *
  * 목록 파일(판 6): { 판: 6, 설명, 도구지문, 만든시각, 출력, 가르친종류: [{ 칸, 이름 }], 세션: [{ 세션, 기록, 시작바이트, 끝바이트, 범위sha256,
  *   크기, mtimeMs, 사람말수, 옛말수, 갈래, 늦음, 발췌: [{ 이름, 바이트 }] }], 막힌세션: [{ 세션, 모름수, 모름까닭 }], 못읽은세션: [{ 세션, 기록, 까닭 }] }.
- *   도구지문은 그 목록을 뽑은 도구 파일(tools/회고뽑기.js) 글의 sha256이다(줄 끝을 \n으로 고른 뒤). 이 파일은 뜰 때 제 글을 한 번
- *   읽어 그 글의 지문을 셈하고 바로 그 글을 띄우므로(아래 「제 글로 띄우기」), 지문은 돌고 있는 코드의 글 그대로다. 도는 사이
- *   파일이 바뀌어도 값은 그대로다. 뽑은 뒤 도구가 한 글자라도 바뀌면
- *   마침이 그 목록을 받지 않는다. 범위sha256은 기록 파일의 [시작바이트, 끝바이트) 바이트의 sha256(소문자 16진수)이다. 가르친종류는 그
+ *   도구지문은 이 도구와 기록 탐색·어댑터 모듈을 띄울 때 그 소스의 줄 끝을 LF로 맞추고 NUL로 이어 계산한 sha256이다.
+ *   마침은 지금 실행 중인 코드와 지문이 같은 목록만 받는다. 범위sha256은 기록 파일의 [시작바이트, 끝바이트) 바이트의 sha256(소문자 16진수)이다. 가르친종류는 그
  *   뽑기가 쓴 알던 목록에서 코드의 상수 밖에 더해진 쌍이다. 마침은 세션 배열만 넘기고 막힌세션 · 못읽은세션은 알리기만 하는 칸이다.
  *
- * 읽는 곳: ~/.claude/projects 아래 이 저장소의 폴더(C--Users-<나>-Documents-SYNK-appsscript)와 같은 접두 + -로 이어지는
+ * Claude 기록은 ~/.claude/projects 아래 이 저장소의 폴더(C--Users-<나>-Documents-SYNK-appsscript)와 같은 접두 + -로 이어지는
  *   .claude\worktrees 폴더들, D:\SYNK-worktrees\SYNK-appsscript\<이름> 워크트리 폴더(D--SYNK-worktrees-SYNK-appsscript-<이름>),
  *   ~/.codex/worktrees/<이름>/SYNK-appsscript 폴더(C--Users-<나>--codex-worktrees-<이름>-SYNK-appsscript). 폴더 바로 아래 *.jsonl만 읽는다.
  *   옛 기록은 D:\SYNK-claude-history\projects로 옮기고 폴더 정션 · 파일 연결만 남긴 것이 많아 연결도 따라간다.
- *   <세션>/subagents 아래 하위 에이전트 기록과 본 기록 안의 isSidechain 줄은 읽지 않는다.
+ *   D:/SYNK-worktrees/codex/<이름>/SYNK-appsscript 워크트리도 포함한다. <세션>/subagents와 isSidechain 줄은 건너뛴다.
+ * Codex는 sessions와 archived_sessions의 session_meta에서 작업 폴더를 확인한다. Antigravity는 편집기와 CLI의 작업공간 색인에서 원문을 찾는다.
  * 진행 기록: %LOCALAPPDATA%\synk\회고\진행.json = { 판: 1, 파일: { <기록 경로>: { bytes, mtimeMs, 마침시각 } } }. bytes는 줄이 끝난 자리다.
  *   기록이 bytes보다 줄었거나 bytes 바로 앞 바이트가 줄바꿈이 아니면(파일이 바뀜) 0부터 다시 본다. 임시 파일에 쓴 뒤 이름을 바꾼다.
  * 훑기 캐시: 진행 기록 옆 훑기캐시.json = { 판, 도구지문, 알던지문, 줄최대, 설명, 파일: { <기록 경로>: { 시작, 끝바이트, 요약 } } }. 대기를
@@ -223,7 +222,7 @@
  * 큰 기록(수백 MB, 그림이 든 수십 MB 줄)이 있어 통째로 읽지 않는다. 8MB 조각으로 읽어 줄마다 가르고, 줄 상한을 넘는 줄은 담지 않는다.
  *   14일치를 처음 훑으면 20GB를 넘어 양이 많을 때는 일꾼 스레드 넷이 나눠 읽고, 훑은 셈은 캐시에 둔다.
  * 시험: node --test tests/회고뽑기.test.js (시험용 환경 변수 SYNK_RETRO_PROJECTS = 세션 기록 뿌리, SYNK_RETRO_STATE = 진행 기록 파일,
- *   SYNK_RETRO_KNOWN = 알던줄 파일. 시험 파일은 맨 위에서 SYNK_RETRO_KNOWN을 없는 임시 경로로 덮는다)
+ *   SYNK_RETRO_CODEX_HOME = Codex 홈, SYNK_RETRO_GEMINI_HOME = 두 Antigravity 앱을 담은 .gemini 폴더, SYNK_RETRO_KNOWN = 알던줄 파일. 시험 파일은 맨 위에서 SYNK_RETRO_KNOWN을 없는 임시 경로로 덮는다)
  *
  * 제 글로 띄우기: 바로 아래 몇 줄이 이 파일의 글을 한 번 읽어 그 글의 지문을 셈하고, 바로 그 글을 띄운다. Node가 이 파일을 읽어 띄운
  *   뒤에 제 글을 다시 읽어 지문을 셈하면, 두 읽기 사이에 파일이 바뀐 날에 돌고 있는 코드와 지문이 가리키는 글이 갈린다(옛 코드로
@@ -233,7 +232,20 @@
  */
 if (!module.회고본문) {
   const 글 = require('node:fs').readFileSync(__filename, 'utf8');
-  module.회고본문 = { 지문: require('node:crypto').createHash('sha256').update(글.replace(/\r\n/g, '\n')).digest('hex') };
+  const 해시 = require('node:crypto').createHash('sha256').update(글.replace(/\r\n/g, '\n'));
+  const 부품 = {};
+  for (const 이름 of ['세션기록', '회고어댑터']) {
+    const 파일 = require.resolve('./lib/' + 이름 + '.js');
+    const 본문 = require('node:fs').readFileSync(파일, 'utf8');
+    해시.update('\0').update(본문.replace(/\r\n/g, '\n'));
+    // 지문을 낸 바로 그 바이트를 실행한다. require 캐시나 두 번째 디스크 읽기로 판이 갈리지 않는다.
+    const m = new module.constructor(파일, module);
+    m.filename = 파일;
+    m.paths = module.paths;
+    m._compile(본문, 파일);
+    부품[이름] = m.exports;
+  }
+  module.회고본문 = { 지문: 해시.digest('hex'), ...부품 };
   // Node는 파일을 띄울 때 맨 앞의 BOM을 걷고, 그 뒤의 첫 줄이 #!로 시작하면 그 줄을 주석으로 본다. 여기서도 같게 한다(줄 수는 그대로다).
   module._compile(글.replace(/^\uFEFF/, '').replace(/^#!/, '//'), __filename);
   return;
@@ -244,7 +256,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { 공용작업본 } = require('./lib/공용작업본.js');
-const { 프로젝트폴더이름 } = require('./현장주입.js');
+const { 기본폴더규칙, 폴더맞음, 기록목록, 세션기록목록, 사용자입력자리 } = module.회고본문.세션기록;
+const { 어댑터판정 } = module.회고본문.회고어댑터;
 
 const 저장소 = path.resolve(__dirname, '..');
 const 기본조용 = 6;
@@ -287,7 +300,7 @@ const 캐시판 = 16;
 const 목록판 = 6;
 // 목록의 범위sha256 꼴. 마침은 이 꼴이 아닌 항목을 적지 않고 건너뛴다(빈 글이면 지문 대조를 건너뛰는 길이 생기던 것, GPT 셋째 검수 GA1).
 const 지문꼴 = /^[0-9a-f]{64}$/;
-// 이 도구 파일의 지문: 파일 글(줄 끝을 \n으로 고른 것)의 sha256. 뽑기가 목록에 적고 마침이 지금 값과 같은지 본다. 도구가 한 글자라도
+// 이 도구와 기록 탐색·어댑터 모듈의 지문: 실행할 글을 LF로 고르고 NUL로 이어 낸 sha256. 뽑기가 목록에 적고 마침이 지금 값과 같은지 본다. 도구가 한 글자라도
 // 바뀌면 그 전에 뽑은 목록을 받지 않는다. 줄을 가르는 답을 바꾸고 목록 판을 올리는 것을 잊어도 옛 목록이 넘어가지 않게 하려는 것이다.
 // 값은 이 파일 맨 위의 「제 글로 띄우기」가 셈해 둔 것이다. 그 글이 바로 지금 돌고 있는 이 본문이므로, 지문과 코드가 갈리는 사이가
 // 없다. 처음 쓸 때(뽑기가 목록을 쓸 때) 파일을 읽으면 뽑기가 도는 사이 도구 파일이 바뀐 날에, 뜰 때 본문에서 다시 읽으면 Node가
@@ -352,10 +365,6 @@ const 갈래표 = [
 
 // ── 자리와 파일 ─────────────────────────────────────────────────────────
 
-function 기록뿌리기본() {
-  return process.env.SYNK_RETRO_PROJECTS || path.join(os.homedir(), '.claude', 'projects');
-}
-
 function 진행경로기본() {
   if (process.env.SYNK_RETRO_STATE) return path.resolve(process.env.SYNK_RETRO_STATE);
   const base = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -364,68 +373,6 @@ function 진행경로기본() {
 
 function 캐시경로(진행경로) {
   return path.join(path.dirname(진행경로), '훑기캐시.json');
-}
-
-function 정규식글(s) {
-  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/** 이 저장소와 그 워크트리들의 프로젝트 폴더 규칙: 접두(같거나 접두 + -) 또는 꼴. */
-function 기본폴더규칙() {
-  const 접두 = new Set();
-  try { 접두.add(프로젝트폴더이름(공용작업본(저장소))); } catch { /* ignore */ }
-  접두.add(프로젝트폴더이름(path.join(os.homedir(), 'Documents', 'SYNK-appsscript')));
-  접두.add('D:\\SYNK-worktrees\\SYNK-appsscript'.replace(/[^A-Za-z0-9]/g, '-'));
-  const 코덱스 = 프로젝트폴더이름(path.join(os.homedir(), '.codex', 'worktrees'));
-  return { 접두: [...접두], 꼴: [new RegExp(`^${정규식글(코덱스)}-.+-SYNK-appsscript$`)] };
-}
-
-function 폴더맞음(이름, 규칙) {
-  return (규칙.접두 || []).some((p) => 이름 === p || 이름.startsWith(`${p}-`)) || (규칙.꼴 || []).some((re) => re.test(이름));
-}
-
-/**
- * 규칙에 맞는 폴더 바로 아래의 *.jsonl 기록들. 못오름 배열을 주면 목록에 올리지 못한 자리를 { 자리, 까닭 }으로 담는다. 읽지 못한
- * 기록 뿌리, 따라가지 못한 폴더 정션, 열지 못한 폴더, 크기를 읽지 못한 기록(끊긴 파일 연결)이다. 그런 자리의 기록은 목록에 없어
- * 대기가 어느 줄에도 세지 못하니, 대기가 그 수를 따로 드러내고 모르는 종류의 근거를 온전하지 않다고 본다. 이름까지 사라진 것
- * (뿌리가 아예 없거나, 목록을 읽은 뒤 지워진 폴더 · 기록)은 기록이 없는 것이라 담지 않는다.
- */
-function 기록목록(뿌리, 규칙, 못오름 = null) {
-  const 결과 = [];
-  const 못 = (자리, e) => {
-    if (!못오름) return;
-    if (e && e.code === 'ENOENT') {
-      // 따라간 끝이 없는 연결은 이름이 남아 있다(lstat이 된다). 이름까지 없으면 사라진 것이다.
-      try { fs.lstatSync(자리); } catch (e2) { if (e2 && e2.code === 'ENOENT') return; }
-    }
-    못오름.push({ 자리, 까닭: 오류이름(e) });
-  };
-  let 폴더들;
-  try { 폴더들 = fs.readdirSync(뿌리, { withFileTypes: true }); } catch (e) { 못(뿌리, e); return 결과; }
-  for (const d of 폴더들) {
-    if (!폴더맞음(d.name, 규칙)) continue;
-    const 폴더 = path.join(뿌리, d.name);
-    // 옛 워크트리 폴더는 D:\SYNK-claude-history\projects로 옮기고 정션으로 이어 둔 것이 많다(12-02 실측 147개). 연결도 따라간다.
-    if (!d.isDirectory()) {
-      if (!d.isSymbolicLink()) continue;
-      try { if (!fs.statSync(폴더).isDirectory()) continue; } catch (e) { 못(폴더, e); continue; }
-    }
-    let 파일들;
-    try { 파일들 = fs.readdirSync(폴더, { withFileTypes: true }); } catch (e) { 못(폴더, e); continue; }
-    for (const f of 파일들) {
-      // 기록 파일도 D:로 옮기고 연결만 남긴 것이 많다(12-02 메인 폴더 1,418개 가운데 1,231개). statSync가 연결을 따라간다.
-      if (!(f.isFile() || f.isSymbolicLink()) || !f.name.endsWith('.jsonl')) continue;
-      const 경로 = path.join(폴더, f.name);
-      try {
-        const st = fs.statSync(경로);
-        if (!st.isFile()) continue;
-        // 생긴ms: 기록이 생긴 시각(대기의 「조용하지 않아 건너뛴 기록」이 진행 기록에 넘긴 시각이 없을 때 쓴다). 못 읽는 파일 체계면 수정 · 바뀐 시각 가운데 이른 것.
-        const 생긴ms = st.birthtimeMs > 0 ? st.birthtimeMs : Math.min(st.ctimeMs, st.mtimeMs);
-        결과.push({ 경로, 세션: f.name.slice(0, -'.jsonl'.length), 폴더: d.name, 크기: st.size, mtimeMs: st.mtimeMs, 생긴ms });
-      } catch (e) { 못(경로, e); }
-    }
-  }
-  return 결과.sort((a, b) => a.경로.localeCompare(b.경로));
 }
 
 // Windows에서는 백신이나 색인기처럼 다른 프로세스가 파일을 잠깐 열고 있으면 이름 바꾸기와 지우기가 EPERM · EBUSY · EACCES로
@@ -859,17 +806,14 @@ function 모름판(o, 까닭, 이름, 표식) {
  *   칸이나 블록 type)이다. 알던 꼴이면 내용거르기로 사람 말이나 걸러냄이 된다.
  * origin에 kind 말고 다른 칸이 붙어도(덧칸), 첨부의 commandMode가 prompt가 아니어도(모드) 말씀으로 뽑고 그 이름만 함께 돌려준다.
  */
-function 후보판정(o, 사용자줄, 원, 표식) {
+function 후보판정(o, 입력, 표식) {
+  const { 사용자줄, 원, 본문 } = 입력;
   const 꼴 = (이름) => 모름판(o, '꼴', 이름, 표식);
   if (o.isSidechain !== undefined && o.isSidechain !== false) return 꼴('isSidechain');
   if (o.isMeta !== undefined && o.isMeta !== false) return 꼴('isMeta');
   if (o.isCompactSummary !== undefined && o.isCompactSummary !== false) return 꼴('isCompactSummary');
-  let 본문;
   const 본문이름 = 사용자줄 ? 'content' : 'prompt';
-  if (사용자줄) {
-    if (!객체인가(o.message)) return 꼴('message');
-    본문 = o.message.content;
-  } else 본문 = o.attachment.prompt;
+  if (사용자줄 && !객체인가(o.message)) return 꼴('message');
   let 글 = '';
   let 그림 = 0;
   if (typeof 본문 === 'string') 글 = 본문;
@@ -887,7 +831,7 @@ function 후보판정(o, 사용자줄, 원, 표식) {
     글 = 글들.join('\n');
   } else return 꼴(본문이름);
   const 덧칸 = Object.keys(원).filter((k) => k !== 'kind').map(이름보기);
-  const 모드 = 사용자줄 || o.attachment.commandMode === 'prompt' ? null : 이름보기(o.attachment.commandMode);
+  const 모드 = 사용자줄 || 입력.모드 === 'prompt' ? null : 이름보기(입력.모드);
   const 걸러 = 내용거르기(글, 그림);
   if (걸러.까닭) return { 종류: '걸러냄', o, 까닭: 걸러.까닭, 덧칸, 모드, 표식 };
   return { 종류: '사람말', o, 말: 걸러.말, 덧칸, 모드, 표식 };
@@ -984,9 +928,8 @@ function 줄판정(o, 알던 = 기본알던()) {
   const 표식 = Object.values(자리).some(Boolean);
   const T = o.type;
   const a = 객체인가(o.attachment) ? o.attachment : null;
-  const 사용자줄 = T === 'user';
-  const 대기열 = T === 'attachment' && a !== null && a.type === 'queued_command';
-  if (!사용자줄 && !대기열) {
+  const 입력 = 사용자입력자리(o);
+  if (!입력) {
     if (표식) return 모름판(o, '표식', 이름보기(T === 'attachment' ? (a ? a.type : undefined) : T), 표식);
     if (T === 'assistant') return { 종류: '답', o, 표식 };
     if (T === 'attachment') {
@@ -995,8 +938,8 @@ function 줄판정(o, 알던 = 기본알던()) {
     }
     return typeof T === 'string' && 알던.종류.has(T) ? { 종류: '건넘', o, 표식 } : 모름판(o, '종류', 이름보기(T), 표식);
   }
-  const 원 = 사용자줄 ? o.origin : a.origin;
-  if (객체인가(원) && 원.kind === 'human') return 후보판정(o, 사용자줄, 원, 표식);
+  const { 사용자줄, 원 } = 입력;
+  if (객체인가(원) && 원.kind === 'human') return 후보판정(o, 입력, 표식);
   if (원 === undefined || (객체인가(원) && 사람아닌종류.has(원.kind))) {
     const 다른 = 사용자줄 ? ['turnOrigin', 'attachment.origin', 'attachment.humanTurn'] : ['attachment.humanTurn', 'origin', 'turnOrigin'];
     const 압축요약 = 사용자줄 && 원 === undefined && o.isCompactSummary === true;
@@ -1016,7 +959,7 @@ function 줄판정(o, 알던 = 기본알던()) {
  * 그 밖에는 JSON.parse 한 번으로 푼 값을 줄판정(o, 알던)이 가른다(겹친 열쇠, 이스케이프된 열쇠, 열쇠 차례, 띄어 쓴 줄이 모두
  * JSON.parse의 답 하나로 정해진다).
  */
-function 줄가르기(줄, 알던 = 기본알던(), 큼 = false) {
+function 줄가르기(줄, 알던 = 기본알던(), 큼 = false, 형식) {
   if (큼 || !줄) return 모름판(null, '큼', '', false);
   if (빈바이트만(줄)) return { 종류: '건넘', o: null, 표식: false };
   // 올바른 UTF-8이 아닌 줄은 깨진 줄이다. 그대로 글로 바꾸면 틀린 바이트가 U+FFFD로 바뀐 채 JSON으로 풀려, 열쇠 이름의 바이트 하나가
@@ -1025,6 +968,7 @@ function 줄가르기(줄, 알던 = 기본알던(), 큼 = false) {
   if (!isUtf8(줄)) return 모름판(null, '깨짐', '', false);
   let o;
   try { o = JSON.parse(줄.toString('utf8')); } catch { return 모름판(null, '깨짐', '', false); }
+  if (형식) return 어댑터판정(o, 형식, (행) => 줄판정(행, 알던), 이름보기);
   return 줄판정(o, 알던);
 }
 
@@ -1127,7 +1071,7 @@ function 요약훑기(fd, 시작, 크기, 옵션 = {}) {
   const 칸시각 = (t) => (Number.isFinite(t) ? t : null);
   const 지문 = 옵션.지문 ? {} : null;
   const 끝바이트 = 줄훑기(fd, 시작, 크기, (줄, 줄시작, 큼) => {
-    const 판 = 줄가르기(줄, 알던, 큼);
+    const 판 = 줄가르기(줄, 알던, 큼, 옵션.형식);
     const { o } = 판;
     const t = 줄시각(o);
     if (판.표식 && Number.isFinite(t) && (요약.표식끝 == null || t > 요약.표식끝)) 요약.표식끝 = t;
@@ -1140,7 +1084,7 @@ function 요약훑기(fd, 시작, 크기, 옵션 = {}) {
     시각넣기(t);
     if (o.cwd) 요약.cwd = String(o.cwd);
     if (판.종류 === '답') {
-      for (const p of 고친경로들(o)) 점더하기(요약.경로점, 갈래점수(p, 1, 1));
+      for (const p of 판.고친경로 || 고친경로들(o)) 점더하기(요약.경로점, 갈래점수(p, 1, 1));
       return;
     }
     for (const 이름 of 판.덧칸) 요약.덧칸.push([칸시각(t), 이름, 줄시작]);
@@ -1159,7 +1103,7 @@ function 요약훑기(fd, 시작, 크기, 옵션 = {}) {
 /** 일감 하나를 훑는다. 공통: { 조각바이트, 알던, 줄최대 }(일꾼 스레드와 주 스레드가 같은 값을 쓴다). */
 function 한기록훑기(j, 공통) {
   const fd = fs.openSync(j.경로, 'r');
-  try { return 요약훑기(fd, j.시작, j.크기, { ...공통, 지문: j.지문 }); } finally { fs.closeSync(fd); }
+  try { return 요약훑기(fd, j.시작, j.크기, { ...공통, 형식: j.형식, 지문: j.지문 }); } finally { fs.closeSync(fd); }
 }
 
 /**
@@ -1413,8 +1357,6 @@ function 대기(옵션 = {}) {
   const 지금 = typeof 옵션.현재ms === 'number' ? 옵션.현재ms : Date.now();
   const 조용 = 숫자옵션(옵션.조용, 기본조용);
   const 일수 = 숫자옵션(옵션.일수, 기본일수);
-  const 뿌리 = 옵션.기록뿌리 || 기록뿌리기본();
-  const 규칙 = 옵션.폴더규칙 || 기본폴더규칙();
   const 진행p = 옵션.진행경로 || 진행경로기본();
   const 진행 = 진행읽기(진행p);
   const 알던 = 옵션.알던 || 알던만들기(옵션.알던줄);
@@ -1446,7 +1388,7 @@ function 대기(옵션 = {}) {
   // 1) 기록마다 읽을 시작 자리와 캐시를 보고 새로 훑을 범위를 정한다.
   const 대상 = [];
   const 기본선 = 지금 - 기본일수 * 일MS;
-  for (const f of 기록목록(뿌리, 규칙, 못오름)) {
+  for (const f of 세션기록목록(옵션, 못오름, Math.min(이후, 기본선))) {
     if (f.mtimeMs < 이후) {
       // 좁힌 --일수 밖이라 이번에 보지 않은 기록도 수정 시각이 기본 기간(14일) 안이면 앞 칸을 그대로 옮긴다(조용하지 않아
       // 건너뛴 기록과 같다). 누가 좁혀 들여다본 뒤의 기본 대기가 그 기록들을 처음부터 다시 훑지 않게. 14일보다 오래된 칸은 버린다.
@@ -1517,7 +1459,7 @@ function 대기(옵션 = {}) {
   // 줄의 판정은 그 줄만 보므로 캐시에서 이어 훑어도 앞 범위에서 넘겨받을 상태가 없다.
   // 캐시를 쓰는 대기는 훑는 도중에도 캐시를 쓴다(훑기모음의 중간저장). 끊기면 아무것도 돌려주지 않고, 다시 돌리면 이어서 훑는다.
   const 일감 = 대상.filter((x) => x.훑을시작 < x.크기)
-    .map((x) => ({ 경로: x.f.경로, 시작: x.훑을시작, 크기: x.크기, 지문 }));
+    .map((x) => ({ 경로: x.f.경로, 형식: x.f.형식, 시작: x.훑을시작, 크기: x.크기, 지문 }));
   const 훑기통계 = {};
   const 훑음 = 훑기모음(일감, { ...옵션, 알던, 줄최대, 중간저장: 옵션.캐시쓰기 !== false ? 중간저장 : undefined }, 훑기통계);
 
@@ -1597,6 +1539,7 @@ function 대기(옵션 = {}) {
       세션: f.세션,
       기록: f.경로,
       폴더: f.폴더,
+      ...(f.형식 ? { 형식: f.형식 } : {}),
       // 사람말수는 말씀과 물음답 줄을 합친 수(뽑기가 싣는 절 수)다. 사람 표식이 선 말씀만의 수는 사람말수 - 물음답수다.
       사람말수: 새말.length,
       물음답수: 물음답줄.size,
@@ -1625,7 +1568,7 @@ function 대기(옵션 = {}) {
       첫말: 말시각.length ? ISO(말시각.reduce((m, t) => Math.min(m, t), Infinity)) : null,
       끝말: 말시각.length ? ISO(말시각.reduce((m, t) => Math.max(m, t), -Infinity)) : null,
       // 기록의 cwd다. 캐시에는 그대로 두고 밖으로 나가는 이 자리에서 한 줄로 고른 뒤 가린다.
-      작업폴더: 요약.cwd ? 가린한줄(요약.cwd) : '',
+      작업폴더: 가린한줄(요약.cwd || f.cwd || ''),
       시작바이트: 시작,
       끝바이트: 늦음 ? 범위끝 : 끝바이트,
       안읽은바이트: (늦음 ? 범위끝 : 끝바이트) - 시작,
@@ -2344,13 +2287,13 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
     const 크기 = fs.fstatSync(fd).size;
     const 읽을끝 = Number.isInteger(옵션.끝바이트) && 옵션.끝바이트 >= 0 ? Math.min(옵션.끝바이트, 크기) : 크기;
     let 직전글 = '';
-    let cwd = '';
+    let cwd = 옵션.cwd || '';
     // 첫 토막의 직전 AI 글은 이미 읽은 쪽에 있으니 시작 앞 창을 거꾸로 넓혀 가며 찾는다(답 줄만 본다).
     if (시작 > 0) {
       for (const 창 of 뒤돌아보기) {
         const 창시작 = Math.max(0, 시작 - 창);
         줄훑기(fd, 창시작, 시작, (줄, 줄시작, 큼) => {
-          const 판 = 줄가르기(줄, 알던, 큼);
+          const 판 = 줄가르기(줄, 알던, 큼, 옵션.형식);
           if (판.종류 !== '답' || 판.o.isSidechain === true) return;
           const { o } = 판;
           if (o.cwd) cwd = String(o.cwd);
@@ -2384,7 +2327,7 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
     const 지문 = {};
     const 끝바이트 = 줄훑기(fd, 시작, 읽을끝, (줄, 줄시작, 큼) => {
       // 대기와 같은 판정(줄가르기 = 줄판정)이다. 대기가 사람 말로 센 줄은 여기서도 토막이 되고, 모르는 줄로 센 줄은 여기서도 센다.
-      const 판 = 줄가르기(줄, 알던, 큼);
+      const 판 = 줄가르기(줄, 알던, 큼, 옵션.형식);
       const { o } = 판;
       const t = 줄시각(o);
       if (판.종류 === '모름') {
@@ -2410,6 +2353,11 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
         편넣기(말.글);
         return;
       }
+      for (const p of 판.고친경로 || 고친경로들(o)) {
+        const 상대 = 상대경로(p, o.cwd || cwd);
+        if (!임시경로꼴.test(상대)) 고친.set(상대, (고친.get(상대) || 0) + 1);
+        점더하기(점, 갈래점수(p, 1, 1));
+      }
       const 내용 = o.message && o.message.content;
       if (!Array.isArray(내용)) return;
       for (const b of 내용) {
@@ -2424,15 +2372,6 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
           try { 입력글 = JSON.stringify(입력).slice(0, 20000); } catch { /* ignore */ }
           for (const w of 관문낱말) if (입력글.includes(w) || 이름.includes(w)) 관문.set(w, (관문.get(w) || 0) + 1);
           편넣기(입력글);
-          if (고침도구.has(이름)) {
-            const p = 입력.file_path || 입력.notebook_path;
-            if (typeof p === 'string' && p) {
-              const 상대 = 상대경로(p, o.cwd || cwd);
-              // scratchpad · 임시 폴더의 커밋 메시지 같은 파일은 「가장 많이 고친 파일」에 넣지 않는다(「그 뒤 한 일」에는 보인다).
-              if (!임시경로꼴.test(상대)) 고친.set(상대, (고친.get(상대) || 0) + 1);
-              점더하기(점, 갈래점수(p, 1, 1));
-            }
-          }
           if (기록용도구.test(이름)) continue;
           도구수 += 1;
           if (지금토막) {
@@ -2737,6 +2676,11 @@ function 세션찾기(파일들, 인자들) {
     const a = String(인자 || '').trim();
     if (/\.jsonl$/i.test(a)) {
       const 경로 = path.resolve(a);
+      const 찾음 = 파일들.find((f) => path.relative(f.경로, 경로) === '');
+      if (찾음) { 결과.push(찾음); continue; }
+      if (/^(?:rollout-.*|transcript(?:_full)?)\.jsonl$/i.test(path.basename(경로)) && fs.existsSync(경로)) {
+        throw Error('이 저장소의 세션 목록에서 해당 기록을 찾지 못했다');
+      }
       결과.push({ 경로, 세션: path.basename(경로).replace(/\.jsonl$/i, ''), 폴더: path.basename(path.dirname(경로)) });
       continue;
     }
@@ -2832,10 +2776,10 @@ function 뽑기(옵션 = {}) {
     // 늦은 기록은 대기가 정한 끊는 자리(끝바이트)까지만 읽는다. 조용선 뒤 말씀이 없어 끝까지 읽는 늦은 기록도 대기가 본 끝을 넘겨,
     // 대기와 뽑기 사이에 막 들어온 말씀이 뒷일 없이 실리지 않게 한다.
     고른 = r.세션.filter((x) => !x.막힘 && x.사람말수 > 0).slice(0, 옵션.다음)
-      .map((x) => ({ 경로: x.기록, 세션: x.세션, 끝바이트: x.늦음 ? x.끝바이트 : undefined, 늦음: Boolean(x.늦음) }));
+      .map((x) => ({ 경로: x.기록, 세션: x.세션, 형식: x.형식, cwd: x.작업폴더, 끝바이트: x.늦음 ? x.끝바이트 : undefined, 늦음: Boolean(x.늦음) }));
     이후ms = 지금 - 일수 * 일MS;
   } else if (Array.isArray(옵션.세션들) && 옵션.세션들.length) {
-    고른 = 세션찾기(기록목록(옵션.기록뿌리 || 기록뿌리기본(), 옵션.폴더규칙 || 기본폴더규칙()), 옵션.세션들);
+    고른 = 세션찾기(세션기록목록(옵션, null, -Infinity, 옵션.세션들), 옵션.세션들);
     이후ms = 옵션.일수지정 ? 지금 - 일수 * 일MS : -Infinity;
   } else {
     throw Error('--다음 N이나 세션 id를 준다');
@@ -2862,7 +2806,7 @@ function 뽑기(옵션 = {}) {
         시작 = 시작자리(fd, fs.fstatSync(fd).size, 진행.파일[f.경로]).시작;
       } finally { if (fd !== undefined) 닫기(fd); }
       const mtimeMs = fs.statSync(f.경로).mtimeMs;
-      const r = 세션훑기(f.경로, 시작, { 이후ms, 조각바이트: 옵션.조각바이트, 세션: f.세션, 알던, 줄최대, 끝바이트: f.끝바이트, 늦음: f.늦음 });
+      const r = 세션훑기(f.경로, 시작, { 이후ms, 조각바이트: 옵션.조각바이트, 세션: f.세션, 형식: f.형식, cwd: f.cwd, 알던, 줄최대, 끝바이트: f.끝바이트, 늦음: f.늦음 });
       // 막힌 세션: 아무것도 뽑지 않고, 목록의 세션 배열에 넣지 않아 마침이 읽은 자리를 옮기지 못한다.
       if (r.모름수 > 0) { 막힌세션.push({ 세션: f.세션, 모름수: r.모름수, 모름까닭: r.모름까닭 }); continue; }
       const 항목 = {
@@ -3000,11 +2944,10 @@ function 옮김판정(대상, 진행파일, { 지문대조 = true } = {}) {
 function 목록에서고르기(항목들, 인자들) {
   const 고른 = new Set();
   const 없음 = [];
-  const 같은경로 = (가, 나) => (process.platform === 'win32' ? path.resolve(가).toLowerCase() === path.resolve(나).toLowerCase() : path.resolve(가) === path.resolve(나));
   for (const 인자 of 인자들) {
     const a = String(인자 || '').trim();
     let 맞음;
-    if (/\.jsonl$/i.test(a)) 맞음 = 항목들.filter((x) => x && typeof x.기록 === 'string' && 같은경로(x.기록, a));
+    if (/\.jsonl$/i.test(a)) 맞음 = 항목들.filter((x) => x && typeof x.기록 === 'string' && path.relative(x.기록, a) === '');
     else {
       if (a.length < 8) throw Error(`세션 ${a}: id 앞 8자 이상을 준다`);
       맞음 = 항목들.filter((x) => x && typeof x.세션 === 'string' && x.세션.toLowerCase().startsWith(a.toLowerCase()));
@@ -3356,7 +3299,7 @@ const 스레드 = require('node:worker_threads');
 if (!스레드.isMainThread && 스레드.workerData && 스레드.workerData.회고일꾼) 일꾼돌기(스레드.workerData);
 else if (require.main === module) process.exitCode = main();
 module.exports = {
-  대기, 뽑기, 마침, 비밀만지우기, 줄훑기, 기본폴더규칙, 폴더맞음, 기록목록, git안인가, 진행경로기본, 캐시경로,
+  대기, 뽑기, 마침, 비밀만지우기, 줄훑기, 세션기록목록, 기본폴더규칙, 폴더맞음, 기록목록, git안인가, 진행경로기본, 캐시경로,
   긴말줄이기, 사람말앞글자, 사람말끝글자, 줄판정, 줄가르기, 기본알던, 알던기록종류, 알던첨부종류, 이름보기, 줄시각,
   알던줄경로기본, 알던줄읽기, 알던만들기, 가르친쌍, 못가르칠이름, 세션훑기, 발췌짓기, 문지난글, 인용, 열쇠값범위, 도구지문, 가리는식,
   값꼴식, 가릴범위, 가리기되풀이상한,

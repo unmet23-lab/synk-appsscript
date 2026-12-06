@@ -7,7 +7,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
-const { 공용작업본 } = require('./lib/공용작업본.js');
+const { 원문작업본 } = require('./lib/공용작업본.js');
 const 장부 = require('./흠장부.js');
 const 현장주입 = require('./현장주입.js');
 
@@ -55,7 +55,7 @@ function git(뿌리, 인자, 옵션 = {}) {
 }
 
 function 원문읽기(작업본, 더할 = {}) {
-  const 뿌리 = 공용작업본(작업본);
+  const 뿌리 = 원문작업본(작업본);
   // origin을 따라가기 전인 공용본에서도 이미 받아 놓은 최신 기준을 쓴다.
   // 같은 원문을 양쪽에서 고쳤으면 어느 쪽의 지적도 조용히 잃지 않는다.
   // 「더할」은 있을 때만 읽는 원문(컨셉 팩)이다. 공용본과 받은 원격 어디에도 없으면 읽지 않고 넘어간다.

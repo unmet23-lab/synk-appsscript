@@ -610,3 +610,56 @@ test('CLI 수확은 환경 변수로 받은 가짜 기록만 읽고, 기본은 �
   assert.match(진.stdout, /후보 \d+/);
   assert.match(진.stdout, /발동\(30일\)/);
 });
+
+test('수확과 회고가 정션 뒤의 대기열, D: 워크트리, 연결한 기록 파일에서 같은 사람 말을 읽는다', (t) => {
+  const 회고 = require('../tools/회고뽑기.js');
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'field-retro-shared-'));
+  t.after(() => fs.rmSync(임시, { recursive: true, force: true }));
+  const 기록뿌리 = path.join(임시, 'projects');
+  const 이관 = path.join(임시, 'history');
+  const 원장 = path.join(임시, 'repo');
+  가짜원장(원장, []);
+  fs.mkdirSync(기록뿌리);
+  fs.mkdirSync(이관);
+  const 기록폴더 = path.join(기록뿌리, 'D--SYNK-worktrees-SYNK-appsscript-sample');
+  fs.symlinkSync(이관, 기록폴더, 'junction');
+  const 시각 = new Date().toISOString();
+  const 답 = { type: 'assistant', message: { content: [{ type: 'text', text: '가상 결과를 만들었습니다.' }] }, timestamp: 시각 };
+  const 첨부 = (글, kind) => ({
+    attachment: { origin: { kind }, type: 'queued_command', prompt: [{ type: 'text', text: 글 }], timestamp: 시각 },
+    type: 'attachment',
+  });
+  const 글 = '아니 가상 표의 숫자가 틀렸어 다시 고쳐줘';
+  const 줄들 = [답, 첨부('다른 AI가 보낸 가상 알림', 'peer'), 첨부(글, 'human')];
+  const 파일 = path.join(이관, 'aaaaaaaa-sample.jsonl');
+  fs.writeFileSync(파일, 줄들.map((o) => JSON.stringify(o, null, 1).replace(/\n/g, ' ')).join('\r\n') + '\r\n');
+
+  const 코덱스자리 = path.join(기록뿌리, 'D--SYNK-worktrees-codex-sample-SYNK-appsscript');
+  fs.mkdirSync(코덱스자리);
+  const 원본 = path.join(임시, 'old.jsonl');
+  const 둘째 = [답, 첨부('아니 가상 표의 제목이 틀렸어 다시 고쳐줘', 'human')];
+  fs.writeFileSync(원본, 둘째.map((o) => JSON.stringify(o)).join('\n') + '\n');
+  const 연결 = path.join(코덱스자리, 'bbbbbbbb-sample.jsonl');
+  // 파일 심볼릭 링크 권한이 없는 Windows에서도 같은 파일을 두 이름으로 연다.
+  try { fs.symlinkSync(원본, 연결, 'file'); }
+  catch (e) { if (e.code !== 'EPERM') throw e; fs.linkSync(원본, 연결); }
+  const 이웃 = path.join(기록뿌리, 'D--SYNK-worktrees-codex-sample-other');
+  fs.mkdirSync(이웃);
+  fs.copyFileSync(원본, path.join(이웃, 'other.jsonl'));
+
+  const 옵션 = { 기록뿌리, 뿌리: 원장, 상태폴더: path.join(임시, 'state'), 진행경로: path.join(임시, 'retro', '진행.json'),
+    알던줄: path.join(임시, '없는파일'), 출력: path.join(임시, 'out'), 조용: 0 };
+  const 발췌 = 회고.뽑기({ ...옵션, 다음: 10 });
+  const r = 수확(옵션);
+  assert.equal(r.읽은파일, 2);
+  assert.equal(r.지적수, 2);
+  assert.deepEqual(r.못오름, []);
+  assert.deepEqual(발췌.세션.map((x) => x.사람말수), [1, 1]);
+  for (const x of 발췌.세션) {
+    const 본문 = fs.readFileSync(path.join(옵션.출력, x.발췌[0].이름), 'utf8');
+    const 기대 = x.세션.startsWith('aaaaaaaa') ? 글 : 둘째[1].attachment.prompt[0].text;
+    assert.ok(본문.includes(기대));
+    assert.ok(r.후보.some((c) => c.제목.includes(기대) && 본문.includes(c.수확.직전행동)));
+    assert.doesNotMatch(본문, /다른 AI가 보낸/);
+  }
+});

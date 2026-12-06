@@ -115,7 +115,7 @@ namespace Synk.SignalInstaller
             do { try { if(Empty(job))return true; } catch(Win32Exception) { return false; } Thread.Sleep(50); } while(watch.ElapsedMilliseconds<15000);
             return false;
         }
-        internal static int Run(string executable,string directory,int deadline,Action stopping)
+        internal static int Run(string executable,string directory,int deadline,Action stopping, bool automatic, bool desktopExists)
         {
             if(deadline<=0)throw new ArgumentOutOfRangeException("deadline");
             IntPtr job=CreateJobObject(IntPtr.Zero,null); if(job==IntPtr.Zero)throw new Win32Exception();
@@ -125,7 +125,11 @@ namespace Synk.SignalInstaller
                 var limits=new ExtendedLimits();limits.Basic.Flags=KillOnClose;
                 if(!SetInformationJobObject(job,9,ref limits,Marshal.SizeOf(typeof(ExtendedLimits))))throw new Win32Exception();
                 var startup=new Startup();startup.Size=Marshal.SizeOf(typeof(Startup));
-                if(!CreateProcess(executable,new StringBuilder("\""+executable+"\" /S /currentuser"),IntPtr.Zero,IntPtr.Zero,false,Suspended|NoWindow,IntPtr.Zero,directory,ref startup,out process))throw new Win32Exception();
+                var command = new StringBuilder("\"" + executable + "\" /S /currentuser");
+                // NSIS evaluates --updated when it reaches the shortcut step, so a
+                // deletion during extraction also survives an in-place update.
+                if (automatic) command.Append(desktopExists ? " --updated" : " --updated --no-desktop-shortcut");
+                if(!CreateProcess(executable,command,IntPtr.Zero,IntPtr.Zero,false,Suspended|NoWindow,IntPtr.Zero,directory,ref startup,out process))throw new Win32Exception();
                 if(!AssignProcessToJobObject(job,process.Process))throw new Win32Exception();
                 assigned=true;
                 if(ResumeThread(process.Thread)==UInt32.MaxValue)throw new Win32Exception();

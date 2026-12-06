@@ -107,6 +107,7 @@ namespace Synk.SignalInstaller
         // 거래를 연 설치기가 바꾸려던 판과 그 설치기 프로세스. 설치기가 거래 도중 꺼졌을 때 다음 설치기가 결과를 가리는 데 쓴다(InstallTransaction.cs)
         [DataMember] public string TargetVersion;
         [DataMember] public List<InstallFile> TargetFiles;
+        [DataMember(EmitDefaultValue=false)] public bool? RequireDesktopShortcut;
         [DataMember] public int OwnerProcessId;
         [DataMember] public long OwnerStartTicks;
         [DataMember] public string SettledAt;
@@ -179,10 +180,26 @@ namespace Synk.SignalInstaller
         {
             if ((attributes & FileAttributes.ReparsePoint) != 0 && !IsCloudPlaceholderTag(tag)) throw new IOException("바로가기가 가리키는 곳을 확인하지 못했어요.");
         }
-        string[] KnownShortcutPaths()
+        string ShortcutPath(Environment.SpecialFolder folder)
         {
             if (String.IsNullOrWhiteSpace(spec.ShortcutName) || Path.GetFileName(spec.ShortcutName) != spec.ShortcutName) throw new IOException("바로가기 이름이 맞지 않아요.");
-            return new [] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),spec.ShortcutName+".lnk"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),spec.ShortcutName+".lnk") };
+            string root = Environment.GetFolderPath(folder, Environment.SpecialFolderOption.DoNotVerify);
+            if (String.IsNullOrWhiteSpace(root) || !Path.IsPathRooted(root)) throw new IOException("바로가기 위치를 확인하지 못했어요.");
+            return Path.Combine(root, spec.ShortcutName + ".lnk");
+        }
+        string DesktopShortcutPath() { return ShortcutPath(Environment.SpecialFolder.DesktopDirectory); }
+        string[] KnownShortcutPaths() { return new[] { ShortcutPath(Environment.SpecialFolder.Programs), DesktopShortcutPath() }; }
+        bool ShortcutExists(string shortcut)
+        {
+            ValidateShortcutPath(shortcut);
+            try
+            {
+                if ((File.GetAttributes(shortcut) & FileAttributes.Directory) != 0)
+                    throw new IOException("바로가기 위치에 폴더가 있어요.");
+                return true;
+            }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
         }
         internal void ValidateShortcutPath(string shortcut)
         {
@@ -368,32 +385,34 @@ namespace Synk.SignalInstaller
 
         public AutomaticUpdateResult InstallAutomaticUpdate(AutomaticUpdateSession session, Action<InstallProgress> progress)
         {
-            return InstallAutomaticUpdateCore(session, progress, InstallPayload, delegate(string executable,string arguments) {
+            return InstallAutomaticUpdateCore(session, progress, report => RunPayloadBackend(report, BackendProcess.DeadlineMilliseconds, true), delegate(string executable,string arguments) {
                 InstallFile incoming = spec.Files.Find(item => String.Equals(item.Path,spec.ExecutableName,StringComparison.OrdinalIgnoreCase));
                 if(incoming==null)throw new IOException("업데이트 실행 파일 정보가 없어요.");
                 StartVerifiedProcess(executable,arguments,arguments.Length==0 ? incoming.SHA256 : session.ExecutableSHA256);
             });
         }
 
-        internal AutomaticUpdateResult InstallAutomaticUpdateCore(AutomaticUpdateSession session, Action<InstallProgress> progress, Func<Action<InstallProgress>,string> install, Action<string,string> launch)
+        internal AutomaticUpdateResult InstallAutomaticUpdateCore(AutomaticUpdateSession session, Action<InstallProgress> progress, Action<Action<InstallProgress>> install, Action<string,string> launch)
         {
             ClaimAutomaticSession(session);
+            var breadcrumb = new InstallBreadcrumb(spec.Guid);
+            progress = breadcrumb.Track(progress);
             progress(WaitingForAppProgress());
             if (!session.Parent.WaitForExit(60000)) throw FailureKind.Tag(new InvalidOperationException("SYNK가 아직 켜져 있어요.\n작업을 저장하고 앱을 끈 뒤 다시 해 주세요."), FailureKind.AppStillRunning);
             UpdateBackup backup = null;
             bool mutationStarted = false;
-            string stage = "waiting-for-processes";
+            string stage = breadcrumb.Mark("waiting-for-processes");
             try
             {
                 WaitForApplicationProcesses(ProcessExitGraceMilliseconds);
-                stage = "verify-previous";
+                stage = breadcrumb.Mark("verify-previous");
                 VerifyPrevious(session);
-                stage = "preflight";
+                stage = breadcrumb.Mark("preflight");
                 Preflight();
-                stage = "backup";
-                backup = BackupPrevious(session, progress);
+                stage = breadcrumb.Mark("backup");
+                backup = BackupPrevious(session, progress, breadcrumb);
                 // 장치 2(1-가 구현 설계 2절): 백업하는 동안 사람이 앱을 켰으면 파일을 바꾸기 전에 끝낸다. 장치 1로 켜진 앱은 여유 시간 안에 스스로 끝나므로 그만큼 기다린다
-                stage = "second-check";
+                stage = breadcrumb.Mark("second-check");
                 if (!ApplicationsClosed(ProcessExitGraceMilliseconds))
                 {
                     TryCleanupBackupPayload(backup);
@@ -401,20 +420,20 @@ namespace Synk.SignalInstaller
                     RecordUpdateFailure(session.Version, stage, "unchanged", running, null);
                     return new AutomaticUpdateResult { UserAppRunning = true, Message = running.Message };
                 }
-                stage = "begin-transaction";
-                BeginTransaction(backup);
+                stage = breadcrumb.Mark("begin-transaction");
+                BeginTransaction(backup, false);
                 mutationStarted = true;
-                stage = "install";
+                stage = breadcrumb.Mark("install");
                 install(progress);
-                stage = "verify-installed";
+                stage = breadcrumb.Mark("verify-installed");
                 VerifyInstalled(progress);
                 // The verified new version is committed before it is opened. Once
                 // it runs, its files are in use and can no longer be rolled back,
                 // so a failure after this point must never start a restore.
-                stage = "commit";
+                stage = breadcrumb.Mark("commit");
                 EndTransaction(backup,"updated");
                 mutationStarted = false;
-                stage = "relaunch";
+                stage = breadcrumb.Mark("relaunch");
                 Arrive("updated", spec.Version);
                 try { launch(Path.Combine(session.Directory,spec.ExecutableName),""); }
                 catch (Exception launchFailure)
@@ -425,6 +444,7 @@ namespace Synk.SignalInstaller
                 }
                 // Retain the compact transaction receipt. Verified old application
                 // files are removed only from this invocation's private cache.
+                breadcrumb.Mark("updated");
                 TryCleanupBackupPayload(backup);
                 return new AutomaticUpdateResult { Updated=true, Relaunched=true, Message="업데이트를 마치고 앱을 다시 열었어요." };
             }
@@ -444,7 +464,7 @@ namespace Synk.SignalInstaller
                 RecordUpdateFailure(session.Version,stage,mutationStarted?"rolling-back":"unchanged",failure,null);
                 try
                 {
-                    if (mutationStarted) RestorePrevious(backup, progress);
+                    if (mutationStarted) { breadcrumb.Mark("Restoring"); RestorePrevious(backup, progress); }
                     VerifyPrevious(session);
                     if(pendingBeforeMutation)
                     {
@@ -456,6 +476,7 @@ namespace Synk.SignalInstaller
                     }
                     string marker = WriteRecoveryMarker(session, mutationStarted ? "rolled-back" : "unchanged");
                     if (backup != null&&mutationStarted) EndTransaction(backup,"restored");
+                    breadcrumb.Mark(mutationStarted ? "restored" : "unchanged");
                     // The verified previous version is settled here: failing only to open
                     // it must not turn into a recovery barrier that blocks later updates.
                     if(!pendingBeforeMutation)Arrive("restored", session.Version);
@@ -575,6 +596,11 @@ namespace Synk.SignalInstaller
 
         internal UpdateBackup BackupPrevious(AutomaticUpdateSession session, Action<InstallProgress> progress)
         {
+            return BackupPrevious(session, progress, null);
+        }
+
+        UpdateBackup BackupPrevious(AutomaticUpdateSession session, Action<InstallProgress> progress, InstallBreadcrumb breadcrumb)
+        {
             progress(new InstallProgress(InstallStage.BackingUp, "되돌릴 파일을 준비해요", "지금 앱과 설치 정보를 그대로 보관해요.", 0));
             bool existed=Directory.Exists(session.Directory);
             var files = existed?Inventory(session.Directory):new List<BackupFile>();
@@ -583,6 +609,7 @@ namespace Synk.SignalInstaller
             foreach (string drive in new HashSet<string>(new [] { Path.GetPathRoot(session.Directory),Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),Path.GetPathRoot(Path.GetTempPath()) },StringComparer.OrdinalIgnoreCase))
                 if (new DriveInfo(drive).AvailableFreeSpace < required) throw FailureKind.Tag(new IOException("업데이트하고 되돌릴 공간이 모자라요. 지금 앱을 다시 열게요."), FailureKind.Space);
             var backup = new UpdateBackup { Directory=CreatePrivateCache(), OriginalDirectory=session.Directory, DirectoryExisted=existed, State="preparing", Files=files, Registry=new List<RegistrySnapshot>(), Shortcuts=new List<ShortcutSnapshot>() };
+            if (breadcrumb != null) breadcrumb.BeginBackup(backup.Directory);
             using (var hive = Microsoft.Win32.RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64))
                 foreach (string key in new [] { RegistryKey,UninstallKey,"Software\\Classes\\AppUserModelId\\"+spec.AppId }) backup.Registry.Add(ReadRegistryTree(hive,key));
             WriteJournal(backup);
@@ -595,8 +622,7 @@ namespace Synk.SignalInstaller
             }
             foreach (string shortcut in KnownShortcutPaths())
             {
-                ValidateShortcutPath(shortcut);
-                var item = new ShortcutSnapshot { Path=shortcut, Exists=File.Exists(shortcut), BackupPath=Path.Combine(backup.Directory,"shortcut-"+backup.Shortcuts.Count+".lnk") };
+                var item = new ShortcutSnapshot { Path=shortcut, Exists=ShortcutExists(shortcut), BackupPath=Path.Combine(backup.Directory,"shortcut-"+backup.Shortcuts.Count+".lnk") };
                 if (item.Exists) { VerifyShortcut(shortcut,Path.Combine(session.Directory,spec.ExecutableName)); item.SHA256=HashFile(shortcut); File.Copy(shortcut,item.BackupPath,false); if (HashFile(item.BackupPath)!=item.SHA256) throw new IOException("바로가기를 보관하지 못했어요."); }
                 backup.Shortcuts.Add(item);
             }

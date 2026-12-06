@@ -17,6 +17,7 @@ const MAX_SYLLABLES_PER_SECOND=9;
 // 실제로 말한 시간에 비해 받아 적은 음절이 이보다 적으면 받아 적기가 말을 놓친 것일 수 있다 — 길이 노트를 주지 않는다(시범값).
 const MIN_SYLLABLES_PER_SPEECH_SECOND=1.5;
 export const ENDINGS=Object.freeze(['formal','polite','plain']);
+const literal=value=>String(value??'').normalize('NFC').replace(/[\s\p{P}]/gu,'');
 const text=(value,max=400)=>typeof value==='string'?value.replace(/\s+/g,' ').trim().slice(0,max):'';
 
 const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
@@ -49,6 +50,30 @@ function similarEnough(a,b,threshold){
  const length=Math.max(a.length,b.length);
  return 1-Math.abs(a.length-b.length)/length>=threshold&&near(a,b)>=threshold;
 }
+// 31자모 이하는 Myers의 비트 벡터로 편집 거리의 한 열을 정수 하나에 담는다.
+// 첫 행의 거리는 어느 시작 위치에서나 0이다. 따라서 전역 거리 알고리즘의 하위 비트 1을 넣지 않는다.
+function shortSubstringDistance(pattern,heard){
+ const masks=new Map();
+ for(let i=0;i<pattern.length;i++){
+  const letter=pattern[i];
+  masks.set(letter,(masks.get(letter)||0)|(1<<i));
+ }
+ const last=1<<(pattern.length-1);
+ let positive=~0,negative=0,distance=pattern.length,best=distance;
+ for(let i=0;i<heard.length;i++){
+  const same=masks.get(heard[i])||0;
+  const vertical=same|negative;
+  const horizontal=(((same&positive)+positive)^positive)|same;
+  const up=negative|~(horizontal|positive),down=positive&horizontal;
+  if(up&last)distance++;
+  if(down&last)distance--;
+  best=Math.min(best,distance);
+  positive=(down<<1)|~(vertical|(up<<1));
+  negative=(up<<1)&vertical;
+ }
+ return best;
+}
+
 /** 두 말의 자모 닮음(0~1). */
 export function similarity(a,b){return near(jamo(a),jamo(b));}
 /**
@@ -56,8 +81,11 @@ export function similarity(a,b){return near(jamo(a),jamo(b));}
  * 닮음 = 1 − (그 자리까지 고친 수 / 낱말의 자모 수).
  */
 export function findIn(word,heard){
- const w=jamo(word),t=jamo(heard);
+ return findJamo(jamo(word),jamo(heard));
+}
+function findJamo(w,t){
  if(t.includes(w))return 1;
+ if(w.length<=31)return 1-shortSubstringDistance(w,t)/w.length;
  // 앞줄의 대각선 한 칸을 따로 보관하면 같은 배열에서 다음 줄을 채울 수 있다.
  const row=new Array(t.length+1).fill(0);
  for(let i=1;i<=w.length;i++){
@@ -74,7 +102,7 @@ export function findIn(word,heard){
 const chunks=phrase=>String(phrase).split(/\s+/).filter(Boolean);
 
 // 끝맺음은 합쇼체 → 해요체 → 반말 순으로 본다 — 「합니다」의 「다」, 「합니까」의 「까」를 반말로 읽지 않게 높임부터.
-const FORMAL=/(니다|니까|십시오|시오)$/,POLITE=/(요|죠)$/,PLAIN=/(다|어|아|여|해|야|지|니|냐|자|래|줘|봐|라|게|걸|까|구나|군|네)$/;
+const FORMAL=/(니다|십시오|시오)$/,POLITE=/(요|죠)$/,PLAIN=/(다|어|아|여|해|야|지|니|냐|자|래|줘|봐|라|게|걸|까|구나|군|네)$/;
 // 받아 적기에 문장 부호가 없어도, 어른에게 쓰면 틀리는 반말 덩어리는 어디서든 본다 — 홀로 선 낱말일 때만(「잘 몰라서」·「안녕하세요」·띄어 쓴 「안녕 하세요」는 아니다).
 // 「어·응」은 머뭇거리는 소리와 헷갈려 넣지 않는다.
 const PLAIN_CHUNK=/(^|[\s,.!?~…])(안녕|고마워|감사해|미안해|미안|죄송해|반가워|괜찮아|알았어|몰라|뭐야)(?=$|[\s,.!?~…])(?!\s*(요|하|히))/;
@@ -89,7 +117,7 @@ const isCall=(w,names)=>CALLS.test(w)||names.some(n=>n&&(w===n||w===n+'씨'||w==
 export function endingOf(word){
  const w=String(word??'').replace(/[^가-힣]/g,'');
  if(!w)return {form:'unclear',sure:false};
- if(FORMAL.test(w))return {form:'formal',sure:true};
+ if(FORMAL.test(w)||(w.endsWith('니까')&&jongOf(w.at(-3)??'')===17))return {form:'formal',sure:true};
  if(POLITE.test(w)||w==='네'||w==='예')return {form:'polite',sure:true};
  if(PLAIN.test(w))return {form:'plain',sure:false};
  return {form:'unclear',sure:false};
@@ -173,9 +201,10 @@ const after=(word,rest)=>word.replace(/^[\s\S]*[가-힣]/,'')+' '+rest;
 function midPlains(heard){
  const words=heard.split(/\s+/),out=[];
  for(let i=0;i<words.length-1;i++){
-  const s=[...words[i].replace(/[^가-힣]/g,'')],rest=after(words[i],words.slice(i+1).join(' '));
-  if(s.length<2||/[.?!…~]$/.test(words[i])||continues(rest))continue;
-  if(/[어아]/.test(s[s.length-1])&&jongOf(s[s.length-2])===JONG_SS&&s[s.length-2]!=='있')out.push({at:s.join(''),rest});
+  const word=words[i],s=word.replace(/[^가-힣]/g,'');
+  if(s.length<2||/[.?!…~]$/.test(word)||!/[어아]$/.test(s)||jongOf(s.at(-2))!==JONG_SS||s.at(-2)==='있')continue;
+  const rest=after(word,words.slice(i+1).join(' '));
+  if(!continues(rest))out.push({at:s,rest});
  }
  return out;
 }
@@ -189,8 +218,26 @@ function endingCheck(spec,heard){
  const sentences=heard.split(/[.?!…~\n]+/).map(s=>s.trim()).filter(s=>/[가-힣]/.test(s));
  const lineEnd=lastWord(text(spec.line).split(/[.?!…~\n]+/).filter(s=>/[가-힣]/.test(s)).pop()||'',names).replace(/[^가-힣]/g,'');
  const lineForm=endingOf(lineEnd).form,dropped=lineEnd.replace(/(요|죠)$/,'');
+ const references=[spec.line,...(spec.variants||[])].map(line=>text(line));
+ const referenceWords=new Set(references.flatMap(line=>line.match(/[가-힣]+/g)||[]));
+ const phrases=(spec.keys||[]).flatMap(key=>[key.word,...(key.alts||[])]);
+ const keyWords=new Set(phrases.flatMap(phrase=>hangulWords(phrase)));
+ // 제안(-자), 확인(-지?), 약속(-ㄹ게)을 그대로 말한 변형만 보강한다. 짧은 서술형 변형의 기존 보류는 유지한다.
+ const plainVariant=allowed.includes('plain')&&references.some(line=>literal(line)===literal(heard));
  const forms=sentences.map((s,i)=>{
-  const word=lastWord(s,names),own=endingOf(word),w=word.replace(/[^가-힣]/g,''),rest=after(word,sentences.slice(i+1).join(' '));
+  let word=lastWord(s,names);
+  // 뒤로 옮긴 부사(「안 먹었어요 아직」)의 앞 서술어가 높임을 결정한다. 홀로 답한 「아직」은 그대로 본다.
+  if(word==='아직'&&referenceWords.has(word)){
+   const before=hangulWords(s).at(-2);
+   if(before&&['polite','formal'].includes(endingOf(before).form)&&before!=='네'&&before!=='예')word=before;
+  }
+  const own=endingOf(word),w=word.replace(/[^가-힣]/g,''),rest=after(word,sentences.slice(i+1).join(' '));
+  if(i===sentences.length-1&&plainVariant&&own.form==='plain'&&/(자|지|게)$/.test(w))return {...own,sure:true,at:word};
+  // 받아쓰기의 마침표로 갈라진 이음말. 명세가 「있어서요」만 허락한 자리는 계속 요 탈락을 잡는다.
+  if(i<sentences.length-1&&((/서$/.test(w)&&(keyWords.has(w)||!plainForms.includes(w)&&/[아어여봐]서$/.test(w)))||
+    (/만$/.test(w)&&keyWords.has(w)&&referenceWords.has(w))))return {form:'unclear',sure:false,at:word};
+  if(!allowed.includes('plain')&&i===sentences.length-1&&!own.sure&&w.endsWith('니까')&&keyWords.has(w))
+   return hold({form:'plain',sure:true,at:word},rest);
   // 모범 대사의 끝말을 끝 음절까지 그대로 말했으면 그 대사의 끝맺음으로 확신한다(반말 대사 「내일 봐」의 「봐」).
   if(!own.sure&&lineEnd&&w.slice(-1)===lineEnd.slice(-1)&&similarEnough(jamo(w),jamo(lineEnd),HIT))return {form:lineForm,sure:lineForm!=='unclear',at:word};
   // 대사의 끝말에서 「요」만 뺀 꼴(「있어요」 → 「있어」, 「궁금해서요」 → 「궁금해서」)이면 반말로 확신한다 — 가장 흔한 실수다.
@@ -205,7 +252,24 @@ function endingCheck(spec,heard){
  // 반말 덩어리는 뒤에 이어지는 말(「몰라 가지고 · 괜찮아 보여요」)이 오지 않는 첫 낱말을 본다(12-05 Fable 설계 검토 다).
  const chunkRest=m=>heard.slice(m.index+m[0].length);
  const chunk=[...heard.matchAll(new RegExp(PLAIN_CHUNK.source,'g'))].find(m=>!continues(chunkRest(m))&&!AUX_NEXT.test(chunkRest(m)));
+ // 문장부호가 없는 중간 서술어도 대본에 있는 같은 서술어로 확인한다. 명사 끝의 요(필요)나 부름말(민수야)은 제외한다.
+ const mixed=[];
+ if(!lineQuotes){
+  for(const match of heard.matchAll(/(?:^|\s)([가-힣]+)(?=\s+[가-힣])/g)){
+   const w=match[1],rest=heard.slice(match.index+match[0].length);
+   if(!allowed.includes('polite')&&w.endsWith('요')&&referenceWords.has(w.slice(0,-1))&&/(?:어|아|워|해|지|네|게|자|야|래|줘|봐)요$/.test(w)){
+    if(!quotedAfter(rest))mixed.push({form:'polite',sure:true,at:w});
+   }else if(byShape&&w.endsWith('야')){
+    // 받침 있는 명사의 반말은 「유학생이야」다. 「이」까지 뗀 어간(유학생)으로도 「유학생입니다 · 유학생이에요」를 찾는다.
+    // 받침 없는 「이야기야」는 한 글자만 뗀 「이야기」로 기존처럼 찾는다.
+    const noun=w.slice(0,-1),stem=w.endsWith('이야')?w.slice(0,-2):'';
+    const forms=[noun+'입니다',noun+'예요',noun+'이에요',...(stem?[stem+'입니다',stem+'이에요']:[])];
+    if(forms.some(form=>referenceWords.has(form)))mixed.push(hold({form:'plain',sure:true,at:w},rest));
+   }
+  }
+ }
  const inside=[
+  ...mixed,
   ...(chunk?[hold({form:'plain',sure:true,at:chunk[2]},chunkRest(chunk))]:[]),
   ...(byShape?midPlains(heard).map(m=>hold({form:'plain',sure:true,at:m.at},m.rest)):[])
  ];
@@ -571,8 +635,10 @@ const saysOne=spec=>specTerms(spec).some(term=>ONE_WORD.test(term)||/(?<![\d.])1
 const specTerms=spec=>[spec.line,...(spec.variants||[]),...(spec.keys||[]).flatMap(key=>[key.word,...(key.alts||[])]),...(Array.isArray(spec.orderedPairs)?spec.orderedPairs.flat(2):[])].map(term=>String(term??''));
 const saysNumber=spec=>specTerms(spec).some(term=>/\d/.test(numberText(term))||ONE_WORD.test(term)||term.search(predicateAmount)!==-1);
 function withoutIdleOne(spec,transcript){
- const cut=saysOne(spec)?transcript:transcript.replace(ASKING_ONE,'');
- return saysNumber(spec)?cut:cut.replace(SPACED_HANAYO,'');
+ const withoutPreface=transcript.replace(ASKING_ONE,'');
+ const cut=withoutPreface!==transcript&&!saysOne(spec)?withoutPreface:transcript;
+ const joined=cut.replace(SPACED_HANAYO,'');
+ return joined!==cut&&!saysNumber(spec)?joined:cut;
 }
 function numberReader(spec,transcript=''){
  let units,onlyOnce,ageFollowers,counts;
@@ -657,10 +723,20 @@ function numberReader(spec,transcript=''){
  return reader;
 }
 const digitsOf=value=>String(value??'').match(/\d+(?:\.\d+)?/g)||[];
-const said=(word,heard,read=numberText)=>{
- const normalized=read(word);
- return digitsOf(normalized).every(d=>digitsOf(heard).includes(d))&&findIn(normalized,heard)>=HIT;
-};
+// 같은 답을 여러 핵심 말과 대조할 때 전사의 자모와 숫자는 한 번만 읽는다.
+function phraseMatcher(heard,read){
+ const letters=jamo(heard),digits=new Set(digitsOf(heard)),scores=new Map();
+ const score=word=>{
+  if(!scores.has(word))scores.set(word,findJamo(jamo(word),letters));
+  return scores.get(word);
+ };
+ const said=word=>{
+  const normalized=read(word);
+  return digitsOf(normalized).every(d=>digits.has(d))&&score(normalized)>=HIT;
+ };
+ return {said,score};
+}
+const said=(word,heard,read)=>phraseMatcher(heard,read).said(word);
 // 숫자는 「숫자+붙은 꼬리」 덩이로 견준다(Fable 설계 검토 A′, experiences/drama/review/설계검토_숫자판정_20261103.md). 숫자의 역할은 바로 붙은 꼬리가 든다 —
 // 「30명에서 · 110명으로 · 110명이나 · 80명」. 퍼센트 꼴 셋은 하나로, 숫자와 꼬리 사이 띄움은 붙이고, 격조사 · 서술 끝만 뗀다(뜻을 바꾸는 꼬리 에서 · 으로 · 이나 · 부터 · 까지 · 쯤은 남긴다).
 // 그래서 변형에 숫자를 넣을 때는 역할 조사가 붙은 꼴을 우선한다 — 맨 숫자(「110명이에요」) 변형 하나가 그 숫자의 틀린 자리(「110명 더 많아요」)를 모두 연다.
@@ -1402,7 +1478,8 @@ function compareNumberChunks(spec,heard,models,read,pairMissing){
  const chunksFor=m=>table?allocationChunks(m,views?.get(m)):positiveChunks(m,views?.get(m));
  const rows=models.map(m=>({m,chunks:chunksFor(m)}));
  if(!heardChunks.length&&(table||rows.some(row=>!row.chunks.length)))return countMatch;
- const heardSlots=(spec.keys||[]).map(key=>({key,words:[key.word,...(key.alts||[])]})).map(slot=>({...slot,heard:slot.words.filter(word=>said(word,heard,read))})).filter(slot=>slot.heard.length);
+ const match=phraseMatcher(heard,read);
+ const heardSlots=(spec.keys||[]).map(key=>({key,words:[key.word,...(key.alts||[])]})).map(slot=>({...slot,heard:slot.words.filter(match.said)})).filter(slot=>slot.heard.length);
  const spoken=new Set(heardSlots.flatMap(({key,heard:words})=>[...words,...(words.some(word=>!digitsOf(read(word)).length)?[key.word]:[])].flatMap(word=>chunksOf(read(word)))));
  // 들린 칸과는 앞부분으로 견준다 — 허용 표현 「8시부터 10시」가 들렸으면 받아 적은 「10시까지」도 그 칸의 덩이다.
  const inSlot=(chunk,set)=>set.has(chunk)||[...set].some(head=>chunk.startsWith(head)&&slotSuffix.test(chunk.slice(head.length)));
@@ -1460,16 +1537,81 @@ function compareNumberChunks(spec,heard,models,read,pairMissing){
  }
  return best;
 }
+// 인칭을 명시한 짧은 어구는 자모로만 맞추지 않는다. 나머지 어구에는 기존 발음 대조를 쓴다.
+function speakerKey(phrase,clauses,objects,read){
+ const tokens=chunks(phrase.replace(/[,!?….]/g,' '));
+ if(tokens.length===1&&['니가','네가'].includes(tokens[0])){
+  return clauses.some(words=>words.some((w,i)=>['니가','네가','너가'].includes(w)||(['네','니'].includes(w)&&words[i+1]==='가')));
+ }
+ const at=tokens.findIndex(w=>w==='내'||w==='나의');
+ if(at>=0&&tokens[at+1]){
+  const head=tokens[at+1],noun=head.length>1?head.replace(/[을를은는]$/,''):head;
+  return clauses.some(words=>words.some((word,i)=>{
+   if(i<at)return false;
+   for(const owner of ['내','나의','제','저의']){
+    const joined=word!==owner;
+    if(joined&&!word.startsWith(owner+noun))continue;
+    const owned=joined?word.slice(owner.length):words[i+1];
+    if(!owned?.startsWith(noun)||!slotSuffix.test(owned.slice(noun.length)))continue;
+    // 소유자·명사가 확인된 자리에서만 나머지 어구를 대조한다. 조사와 받아쓰기의 띄어쓰기는 달라도 된다.
+    const rest=words.slice(i+(joined?1:2),i+tokens.length-at-(joined?1:0));
+    const span=[...words.slice(i-at,i),tokens[at],tokens[at+1],...rest];
+    if(said(phrase,span.join(' '),read))return true;
+   }
+   return false;
+  }));
+ }
+ if(!['내가','제가'].includes(tokens[0])||tokens.length<2||!/(?:게|게요)$/.test(tokens.at(-1)))return undefined;
+ const promise=tokens.slice(1).join('');
+ return clauses.some(words=>words.some((word,i)=>{
+  if(!word.startsWith('내가')&&!word.startsWith('제가'))return false;
+  const joinedVerb=word.slice(2);
+  // 약속의 주어와 동사 사이에는 목적어나 강조 부사가 올 수 있다. 조사와 띄어쓰기를 옮겨도 -ㄹ래와 -ㄹ게는 구별한다.
+  let start=i+1;
+  if(!joinedVerb){
+   for(;start<words.length&&start<=i+3;start++){
+    const modifier=words[start];
+    if(promise.startsWith(modifier))break;
+    if(!objects.has(modifier.replace(/[은는을를]$/,''))&&!/^(?:꼭|바로|직접|먼저|다|또|그냥|오늘)$/.test(modifier))break;
+   }
+  }
+  let heardPromise=joinedVerb;
+  for(let k=start;k<words.length&&heardPromise.length<promise.length;k++)heardPromise+=words[k];
+  return heardPromise===promise||heardPromise===promise+'요';
+ }));
+}
+
+function pastWeekend(heard,spec){
+ // 「주말에 경복궁에 갔어요」에서 때와 과거 사건이 한 절이어야 한다. 다른 때나 서술어가 끼면 추측하지 않는다.
+ const phrases=spec.keys.flatMap(key=>[key.word,...(key.alts||[])]);
+ const modelWords=new Set([...phrases,...[spec.line,...(spec.variants||[])].flatMap(line=>line.match(/[가-힣]+/g)||[])]);
+ return heard.split(/[.!?…]/).some(clause=>{
+  const words=chunks(clause);
+  if(!/^주말(?:에|에는|엔),?$/.test(words[0]))return false;
+  const verb=words.at(-1),past=verb.match(/^([가-힣]+)(?:어요|습니다)$/);
+  if(!past||jongOf(past[1].at(-1))!==JONG_SS)return false;
+  const event=words.slice(1).join(' ');
+  return phrases.some(phrase=>{
+   if(!phrase.endsWith(verb)||!(' '+event).endsWith(' '+phrase))return false;
+   const modifiers=words.slice(1,words.length-chunks(phrase).length);
+   return modifiers.every(w=>modelWords.has(w)||modelWords.has(w.replace(/(?:에서|에|을|를)$/,'')));
+  });
+ });
+}
 function keyCheck(spec,heard,read){
- const missing=[],unsure=[],names=spec.names||[];
- for(const key of spec.keys||[]){
+ const missing=[],unsure=[],names=spec.names||[],keys=spec.keys||[];
+ const objects=new Set(keys.flatMap(key=>[key.word,...(key.alts||[])]));
+ const clauses=heard.split(/[.?!…]/).map(clause=>clause.match(/[가-힣a-zA-Z0-9]+/g)||[]);
+ const match=phraseMatcher(heard,read);
+ for(const key of keys){
   const words=[key.word,...(key.alts||[])].filter(Boolean);
   if(!words.length||names.some(n=>n&&words.some(w=>w.includes(n))))continue;
-  if(words.some(w=>said(w,heard,read)))continue;
+  if(words.some(w=>speakerKey(w,clauses,objects,read)??match.said(w)))continue;
+  if(key.word==='지난 주말'&&spec.free&&pastWeekend(heard,spec))continue;
   // 없다고 보는 것: 한 어절이면 덜 닮았을 때. 여러 어절이면 세 음절 이상 어절 하나가 없거나 어절이 모두 없을 때 — 「있어요」 같은 끝말이 닮아
   // 「질문이 있어요」가 남아 보이는 일을 막고, 「제출 기한」에서 짧은 「제출」만 빠진 것은 단정하지 않는다.
   const absent=w=>{
-   const parts=chunks(w),miss=c=>findIn(c,heard)<MISS;
+   const parts=chunks(w),miss=c=>match.score(c)<MISS;
    return parts.length<2?miss(w):parts.some(c=>syllables(c)>=3&&miss(c))||parts.every(miss);
   };
   // 짧은 낱말은 받아 적기가 자주 빠뜨리고 바꿔 쓴다 — 빠졌다고 단정하지 않는다.
@@ -1486,6 +1628,9 @@ const NEGATIONS=Object.freeze([
  ['못',/(^|[\s,.!?~…])못(\s|[가-힣])/],
  ['지 않',/[지진](는|도|만)?\s*않/],  // -지 않- · -지는 않- · -진 않- · -지도 않- (GPT GA1)
  ['지 못',/[지진](는|도|만)?\s*못/],
+ // 홀로 선 금지(「마세요 · 맙시다」)와 「-지」 뒤의 금지(반말 「가지 마」, 「하지 말라고 · 하지 마시고」)를 센다.
+ // 「마시-」는 동사 「마시다」(커피 마시고)와 겹치므로 「-지」 뒤에서만 센다. 「마지막 · 마음 · 가지마다 · 하지만 · 말씀」과 명사 「말」(누군지 말 안 할게요)은 금지가 아니다.
+ ['지 말',/(?:^|[\s,.!?…])(?:마세요|마십시오|마요|마라|말자|맙시다)(?![가-힣])|[가-힣]지\s*(?:마(?:세요|십시오|요|라)(?:고|요)?(?![가-힣])|마시(?:고|면|지|는|죠|길)요?(?![가-힣])|맙시다(?![가-힣])|마(?![가-힣])|말(?:까|자|아|고|기|았|래|죠|라))/],
  ['없',/없(어|습|는|다|으|었|네|죠|음)/],
  ['아니',/아니(에|예|었)|아닙니|아닌/],
 ]);
@@ -1503,6 +1648,138 @@ function negationsIn(value){
  }
  return NEGATIONS.filter(([,re])=>re.test(line)).map(([name])=>name);
 }
+// ‘네가 늦으면 내가 시작할게’의 두 주어는 각자의 서술어에 붙는다.
+// 시간·부사만 건너뛰고 새 명사나 다른 동작이 나오면 그 조건의 주어를 추측하지 않는다.
+function statedCondition(words,at){
+ const who=/^(?:내가|제가|나는|저는|난|나)$/.test(words[at])?'화자':
+  /^(?:네가|니가|너가|너는|넌|너)$/.test(words[at])?'청자':null;
+ if(!who)return null;
+ // 도착 시각 조건은 '나 늦으면'처럼 조사 없이도 주어가 드러난다. '내가 너 보면'의 너는 목적어일 수 있다.
+ for(let i=at+1;i<Math.min(words.length,at+8);i++){
+  const word=words[i];
+  if(/^(?:조금|좀|많이|또|혹시|먼저|다시|오늘|내일|안|못|늦게|[0-9]+(?:시|분)(?:까지)?|[0-9]+|시|분까지)$/.test(word))continue;
+  const before=words[i-1];
+  if(/^(?:늦으면|늦는다면|늦어도)$/.test(word)||before==='늦게'&&/^(?:오면|온다면|와도)$/.test(word))return ['조건 주어 늦',who];
+  if(/^(?:오면|온다면|와도)$/.test(word)&&['안','못'].includes(before))return ['조건 주어 '+before+' 오',who];
+  break;
+ }
+ return null;
+}
+
+// 둘을 함께 밝혀 옮긴 질문만 대조한다. ‘엄마가 밥 먹었냐고’ 하나로는 엄마가 물었는지 먹었는지 알 수 없다.
+// 주격과 여격의 순서는 자유지만, 다른 절에 있는 사람이나 호칭은 한 쌍으로 묶지 않는다.
+function reportedPair(words){
+ const report=words.findIndex(w=>/^(?:물어(?:봐|보|본|볼|봅|봤)|물어(?:요)?$|물었|물으|묻)/.test(w));
+ if(report<0)return null;
+ const quote=words.slice(0,report).findLastIndex(w=>/(?:냐고|는지)$/.test(w));
+ if(quote<0)return null;
+ const participant=word=>{
+  const part=/^([가-힣]+?)(께서는|께서|에게는|한테는|한테|에게|께|이|가|은|는)$/.exec(word);
+  if(!part)return null;
+  const name=part[1],recipient=/^(?:에게|한테|께(?!서))/.test(part[2]);
+  const person=['나','저'].includes(name)||part[2]==='가'&&['내','제'].includes(name)?'화자':
+   name==='너'||part[2]==='가'&&['네','니'].includes(name)?'청자':name;
+  return {name:person,recipient};
+ };
+ const pairAt=i=>{
+  if(i<0)return null;
+  const a=participant(words[i]),b=participant(words[i+1]);
+  if(!a||!b||a.recipient===b.recipient||a.name===b.name)return null;
+  return ['옮긴 질문 '+[a.name,b.name].sort().join(' '),a.recipient?b.name:a.name];
+ };
+ // 인용 뒤에 밝힌 두 사람은 '물어봐'에 붙는다. 인용 안의 주어·상대와 자리를 바꾸지 않는다.
+ if(report-quote===3)return pairAt(report-2);
+ if(report-quote!==1)return null;
+ let pair=null;
+ for(let i=Math.max(0,quote-6);i<quote;i++){
+  if(/(?:고|면|서|는데|지만|다가|니)$/.test(words[i])&&!participant(words[i]))pair=null;
+  if(i+1===quote)break;
+  const next=pairAt(i);
+  if(!next)continue;
+  if(pair)return null; // 인용 앞에서 두 쌍이 겹치면 질문자를 특정할 수 없다.
+  pair=next;
+ }
+ return pair;
+}
+
+// 같은 명사나 서술어에 붙은 뜻만 대조한다. 예를 들어 「이쪽은 출구, 저쪽 문」에서는 '문'의 방향을 본다.
+// 명세가 실제로 허용한 쪽은 유지하고, 발음만으로 구분할 수 없는 다른 쪽은 노트 없이 보류한다.
+function localReadings(line){
+ const facts=[];
+ for(const clause of line.split(/[,.!?…]/)){
+  const words=clause.match(/[가-힣]+/g)||[];
+  if(/(?:냐고|는지)/.test(clause)){
+   const roles=reportedPair(words);
+   if(roles)facts.push(roles);
+  }
+  if(/(?:늦|오면|온다면|와도)/.test(clause)){
+   const timedWords=clause.match(/[가-힣0-9]+/g)||[];
+   for(let i=0;i<timedWords.length;i++){
+    const condition=statedCondition(timedWords,i);
+    if(condition)facts.push(condition);
+   }
+  }
+  for(let i=0;i<words.length;i++){
+   const w=words[i],next=words[i+1]||'';
+   const noun=next.replace(/(?:으로|에게|한테|께|로|을|를|이|가|은|는|에)$/,'');
+   if(/^[이그저]쪽$/.test(w)&&noun)facts.push(['방향 '+noun,w]);
+   if(['더','덜'].includes(w)&&next)facts.push(['정도 '+next,w]);
+   if(/(?:한|할)$/.test(w)&&noun)facts.push(['관형 '+w.slice(0,-1)+' '+noun,w.at(-1)]);
+   if(['준','주신'].includes(w)&&noun.endsWith('님'))facts.push(['주다 '+noun,w]);
+   if(w==='어떻게'&&/^(?:아|하)(?:셨|세|십|신)/.test(next))facts.push(['어떻게 '+next.slice(1),next[0]]);
+   const desire=/^(.+)(?:기(?:는|가)?|고)$/.exec(w);
+   if(desire&&((w.endsWith('고')&&/^싶(?:어|다|습|었|은|네|지)/.test(next))||
+     (!w.endsWith('고')&&/^싫(?:어|다|습|었|은|네|지)/.test(next))))facts.push(['바람 '+desire[1],next[0]]);
+   const resolve=w.match(/^(.+)(하겠|했)(?:습니다|어요)$/);
+   if(resolve)facts.push(['다짐 '+resolve[1],resolve[2]]);
+   const meal=w.match(/^(아침|점심|저녁)(?:을|은|도)?$/);
+   if(meal&&/^(?:식사하|식사를?$|진지|드셨|먹었)/.test(next))facts.push(['끼니 '+next,meal[1]]);
+   // 같은 통화의 약속에서 '걸어 두다'와 '끊다'. 과거 통화를 끊고 새 통화를 걸겠다는 서술은 다른 약속이다.
+   if(/^통화(?:를|는)?$/.test(w)){
+    if(next==='걸어'&&/^(?:둘게|둘게요)$/.test(words[i+2]))facts.push(['통화 약속','연결']);
+    if(/^(?:끊을게|끊을게요)$/.test(next))facts.push(['통화 약속','종료']);
+   }
+  }
+ }
+ return facts;
+}
+function changedReading(spec,heard){
+ const references=[spec.line,...(spec.variants||[])].map(line=>String(line??''));
+ const facts=localReadings(heard);
+ if(facts.length){
+  const expected=new Map();
+  const add=([slot,value])=>{
+   if(!expected.has(slot))expected.set(slot,new Set());
+   expected.get(slot).add(value);
+  };
+  const keyFacts=(spec.keys||[]).flatMap(key=>[key.word,...(key.alts||[])].flatMap(localReadings));
+  for(const fact of keyFacts)add(fact);
+  for(const ref of references)for(const fact of localReadings(ref)){
+   // 표 설명의 「모집합니다」는 인원을 묻는다. 허용 변형 한 줄의 「모집하겠습니다」를 필수 다짐으로 해석하지 않는다.
+   if(fact[0].startsWith('다짐 '))continue;
+   if(spec.free&&fact[0].startsWith('끼니 ')&&!(spec.keys||[]).some(key=>[key.word,...(key.alts||[])].includes(fact[1])))continue;
+   add(fact);
+  }
+  // 다른 절의 과거형(「주소는 확인했습니다」)은 같은 다짐을 따로 말했을 때만 봐준다. 다짐은 「-하겠습니다」뿐 아니라
+  // 그 다짐을 기대값에 올린 핵심 말의 다른 허용 표현(「확인할게요」)으로도 말할 수 있다.
+  const promised=slot=>facts.some(([other,form])=>other===slot&&expected.get(slot).has(form))||
+   (spec.keys||[]).some(key=>{
+    const words=[key.word,...(key.alts||[])].map(w=>String(w??''));
+    if(!words.some(w=>localReadings(w).some(([other])=>other===slot)))return false;
+    return words.some(w=>literal(w).length>=2&&
+     localReadings(w).every(([other,form])=>!expected.has(other)||expected.get(other).has(form))&&
+     jamo(literal(heard)).includes(jamo(literal(w))));
+   });
+  if(facts.some(([slot,value])=>expected.has(slot)&&!expected.get(slot).has(value)&&
+    !(slot.startsWith('다짐 ')&&promised(slot))))return true;
+ }
+ // -ㄹ게요는 보통 약속이다. 같은 끝말을 명세에서도 물음으로 썼는지 확인한다.
+ if(!/[?？]$/.test(heard))return false;
+ const ending=heard.match(/[가-힣]+/g)?.at(-1);
+ if(!ending?.endsWith('게요')||jongOf(ending.at(-3)??'')!==8)return false;
+ const sameEnding=references.filter(line=>(line.match(/[가-힣]+/g)||[]).at(-1)===ending);
+ return sameEnding.length>0&&!sameEnding.some(line=>/[?？]$/.test(line.trim()));
+}
 /**
  * 들은 말과 모범의 부정이 어긋나는가. 들은 말의 부정이 모범 · 허용 변형에도, 들은 말 안에서 찾은 허용 표현에도 없거나, 모범과 허용 변형이 모두 부정인데 들은 말에 부정이 없으면 어긋난다.
  * 허용 표현의 부정은 그 표현을 실제로 말했을 때만 받는다 — 「선생님이 아니었으면」을 허용했다고 「덕분이 아니에요」의 「아니」까지 받지 않는다(11-03 아르곤 drama-ep01-r14).
@@ -1511,9 +1788,27 @@ function negationsIn(value){
 function negationOff(spec,heard){
  const said=negationsIn(heard);
  const models=[spec.line,...(spec.variants||[])];
- const spoken=(spec.keys||[]).flatMap(key=>[key.word,...(key.alts||[])]).filter(word=>negationsIn(word).length&&findIn(word,heard)>=HIT);
- const allowed=new Set([...models,...spoken].flatMap(negationsIn));
- return said.some(name=>!allowed.has(name))||(!said.length&&models.every(model=>negationsIn(model).length));
+ // ‘걱정 마세요’의 붙여쓰기와 ‘걱정하지 마세요’는 같은 금지다. 다른 명사의 ‘마’까지 부정으로 만들지 않는다.
+ if(/[마맙말]/.test(heard)){
+  const prohibition=line=>literal(line).replace(/하지(?=[마맙말])/g,'');
+  if(models.some(line=>prohibition(line)===prohibition(heard)))return false;
+ }
+ // 「밥 말고 만두」에서 거절한 대상은 밥뿐이다. 명세에 나온 목적어를 거절했을 때만 뒤집힌 뜻으로 본다.
+ if(heard.includes('말고')){
+  const rejected=line=>Array.from(line.matchAll(/(?:^|[^가-힣])([가-힣]+)\s*말고(?:요)?(?![가-힣])/g),m=>m[1].replace(/[을를은는]$/,''));
+  const permitted=new Set(models.flatMap(rejected));
+  for(const object of rejected(heard)){
+   if(!permitted.has(object)&&models.some(line=>(line.match(/[가-힣]+/g)||[]).some(w=>w.replace(/[을를은는]$/,'')===object)))return true;
+  }
+ }
+ if(!said.length)return models.every(model=>negationsIn(model).length);
+ const allowed=new Set(models.flatMap(negationsIn));
+ if(said.every(name=>allowed.has(name)))return false;
+ for(const key of spec.keys||[])for(const word of [key.word,...(key.alts||[])]){
+  const marks=negationsIn(word);
+  if(marks.some(name=>!allowed.has(name))&&findIn(word,heard)>=HIT)for(const name of marks)allowed.add(name);
+ }
+ return said.some(name=>!allowed.has(name));
 }
 // 자모가 닮은 활용형을 뜻까지 같다고 보지 않는다. 어절 전체를 읽어 「닫다」와 「깨닫다」,
 // 「작은」과 「작년」을 가르고, 「열 명」의 열은 수사 정규화 뒤에 대조한다.
@@ -5113,10 +5408,9 @@ export function judgeLine(spec,heard={},{whole=true}={}){
  // 순서쌍이 이미 어느 행의 수가 틀렸는지 밝혔으면 일반 수량 추론을 덧씌우지 않는다.
  const counts=numberComparison(spec,evidence.line,modelBodies,read,pair);
  const numbers=counts===countConflict||Boolean(read.vehicles?.wrong);
- const flipped=Boolean(counts===countUnclear||read.ambiguousTurn||read.vehicles?.missing||evidence.uncertain||polarity||pair||numbers||negationOff(spec,evidence.negationLine||transcript));
+ const flipped=Boolean(counts===countUnclear||read.ambiguousTurn||read.vehicles?.missing||evidence.uncertain||polarity||pair||numbers||changedReading(spec,transcript)||negationOff(spec,evidence.negationLine||transcript));
  // 명시한 허용 변형을 그대로 말한 경우는 원문과 다른 핵심 어휘도 허용한다.
  // 근사 일치는 이 예외가 아니다 — 「정문」을 「후문」으로 바꾸는 오통과를 다시 열지 않는다.
- const literal=value=>String(value??'').normalize('NFC').replace(/[\s\p{P}]/gu,'');
  const exactVariant=models.slice(1).some(v=>literal(v)&&literal(v)===literal(normalized));
  // 통째로 닮아도 끝맺음은 먼저 본다 — 긴 대사에서 「요」 하나 빠진 것은 자모 한두 개 차이라 통째 닮음에 묻힌다.
  // 끝맺음이 애매하면(「…아세요」 대신 「…알아?」) 노트 없이 통과하되 혼자 해냄으로 세지 않는다(10-30 Fable 실측).

@@ -61,6 +61,44 @@ test('자모: 연음·받침·소리 없는 ㅇ·ㅔ와 ㅐ를 같게 본다',()
  assert.equal(similarity('교수님','교수님'),1);
 });
 
+test('부분 문자열 자모 점수는 빈 입력과 31비트 경계에서도 편집 거리와 같다',()=>{
+ function reference(word,heard){
+  const w=jamo(word),h=jamo(heard);
+  if(!w.length)return 1;
+  let row=Array(h.length+1).fill(0);
+  for(const ch of w){
+   const next=[row[0]+1];
+   for(let j=0;j<h.length;j++)next.push(Math.min(row[j+1]+1,next[j]+1,row[j]+Number(ch!==h[j])));
+   row=next;
+  }
+  return 1-Math.min(...row)/w.length;
+ }
+ for(const n of [0,1,2,7,15,30,31,32,33,60]){
+  for(const w of ['abc3'.repeat(15).slice(0,n),'a'.repeat(n),'밥'.repeat(n)]){
+   for(const h of ['',w,'5'+w+'나','가나ABC123',w.slice(2)+'xyz','a'.repeat(75)]){
+    assert.equal(findIn(w,h),reference(w,h),JSON.stringify([w,h]));
+   }
+  }
+ }
+});
+
+test('인용한 질문 속 인물과 질문을 옮기는 인물을 구별한다',()=>{
+ const flipped=(line,answer)=>say({line,to:'friend',ending:['plain'],keys:[]},answer).checks.flipped;
+ for(const [subject,recipient] of [['내가','나한테'],['제가','저한테'],['니가','너에게']]){
+  const line='엄마가 '+recipient+' 밥 먹었냐고 물어봤어.';
+  assert.equal(flipped(line,subject+' 엄마한테 밥 먹었냐고 물어봤어.'),true);
+  assert.equal(flipped(line,'밥 먹었냐고 '+recipient+' 엄마가 물어봤어.'),false);
+ }
+ for(const verb of ['물어봐','물었어','물어요','물어본 거야']){
+  const line='이모가 엄마에게 밥 먹었냐고 '+verb;
+  assert.equal(flipped(line,'엄마가 이모에게 밥 먹었냐고 '+verb),true);
+ }
+ const frame='민수가 지호한테 지호가 민수한테 화났냐고 물어봤어.';
+ assert.equal(flipped(frame,'지호가 민수한테 화났냐고 민수가 지호한테 물어봤어.'),false);
+ assert.equal(flipped('너 출발 전 늦으면 연락해.','출발 전 너 늦으면 연락해.'),false);
+ assert.equal(flipped('내가 너 보면 인사할게.','너 내가 보면 인사할게.'),false);
+});
+
 test('빠진 말 문턱: 말했지만 잘못 받아 적힌 말은 HIT 위, 정말 빠진 말은 MISS 아래(10-29 재보기)',()=>{
  const said=[['질문이 있어서','과제에 대해 지문이 이써서 왔어요'],['몽골에서','저는 몽고에서 온 바야르예요'],['언제까지','제출 기하니 언제가지예요'],
   ['안녕하세요','교수님 안녕하세여'],['감사합니다','감사함니다 다음 주에 뵙겠습니다'],['도서관','도서과네 가요'],['여쭤볼 게 있어서','여쭈어 볼 게 있어서 왔어요']];
@@ -3532,4 +3570,95 @@ test('기준과 값에 중괄호 같은 정규식 글자가 있어도 글자 그
  const pairs=[['가{반','두 개'],['나}반','세 개']];
  const line='가{반 두 개, 나}반 세 개를 준비합니다.';
  assert.equal(say({line,to:'staff',keys:[],orderedPairs:pairs},line).verdict,'pass');
+});
+
+test('소유자와 약속의 주어는 같은 절에서 찾고 조사와 띄어쓰기를 허용한다',()=>{
+ const promise={line:'간식은 내가 살게요.',keys:[{word:'내가 살게요'},{word:'간식'}]};
+ for(const transcript of ['제가 바로 간식을 살게요.','내가 간식 살 게요.','간식은 내가 꼭 살게요.']){
+  assert.equal(say(promise,transcript).sure,true,transcript);
+ }
+ for(const transcript of ['간식은 네가 살래요?','내가 먹을게요. 간식은 네가 살게요.','간식은 내가 살래요?']){
+  assert.equal(say(promise,transcript).sure,false,transcript);
+ }
+ const bag={line:'내 가방을 가져와요.',keys:[{word:'내 가방을'}]};
+ for(const [transcript,sure] of [['제 가방은 가져와요.',true],['제가방을 가져와요.',true],['네 가방을 가져와요.',false],['언니 가방을 가져와요.',false]]){
+  assert.equal(say(bag,transcript).sure,sure,transcript);
+ }
+});
+
+test('다짐과 거절의 대상을 확인하고 명세가 허용한 변형과 다른 절의 과거형을 보존한다',()=>{
+ const resolve={line:'이제 확인하겠습니다.',keys:[{word:'확인하겠습니다'}]};
+ assert.equal(say(resolve,'이제 확인했습니다.').sure,false);
+ assert.equal(say(resolve,'주소는 확인했습니다. 파일도 확인하겠습니다.').sure,true);
+ const question={line:'제가 먼저 갈게요.',keys:[],variants:['제가 먼저 갈게요?']};
+ assert.equal(say(question,question.variants[0]).sure,true);
+ const wish={line:'신청하고 싶어요.',keys:[]};
+ assert.equal(say(wish,'신청하기 싫어요.').sure,false);
+ assert.equal(say(wish,'고기는 싫어요. 신청하고 싶어요.').sure,true);
+ for(const [line,heard] of [['걱정 마세요.','걱정하지 마세요.'],['걱정하지 마세요.','걱정 마세요.'],
+  ['걱정하지 마세요.','걱정마세요.'],['걱정 마세요.','걱정하지마세요.'],
+  ['그거 말고 이거 주세요.','그거는 말고 이거 주세요.']]){
+  assert.equal(say({line,keys:[],minSyllables:1},heard).sure,true,heard);
+ }
+});
+
+test('연결어미를 합쇼체 물음과 구분하고, 다른 문장의 과거형으로 주말을 추정하지 않는다',()=>{
+ for(const w of ['합니까','있습니까','아십니까'])assert.deepEqual(endingOf(w),{form:'formal',sure:true},w);
+ for(const w of ['보이니까','먹으니까','크니까'])assert.notEqual(endingOf(w).form,'formal',w);
+ const spec={line:'지난 주말에 친구를 만났어요.',free:true,keys:[{word:'지난 주말'},{word:'만났어요'}]};
+ for(const [heard,sure] of [['주말에 친구를 만났어요.',true],['다음 주말에 친구를 만났어요.',false],
+  ['주말에 만날 거예요. 어제도 만났어요.',false],['주말에 갈 곳을 고르려고 지난달에 친구를 만났어요.',false]]){
+  assert.equal(say(spec,heard).sure,sure,heard);
+ }
+});
+
+test('입력 상한까지 한 단어 또는 짧은 어절을 반복해도 대사 판정이 끝난다',()=>{
+ const spec={line:'내 이름은 내가 쓸게요.',keys:[{word:'내 이름'},{word:'내가 쓸게요'}]};
+ for(const phrase of ['가','내가 ','예약할 자리 ','이쪽 문으로 ','말고 ','네가 조금 늦으면 ','누가 누구에게 먹었냐고 물어봐. ']){
+  const heard=phrase.repeat(Math.ceil(1200/phrase.length)).slice(0,1199)+'?';
+  const start=performance.now();
+  assert.equal(say(spec,heard).status,'ok');
+  assert.ok(performance.now()-start<1000,phrase);
+ }
+});
+
+// Claude 교차 검수 drama-judge-limits-20261206 P2 세 건(CA1 · CA2 · CA3).
+test('CA1: 받침 있는 명사의 가운데 반말 서술격(유학생이야)도 대본의 높임 서술격과 대조한다',()=>{
+ const intro={line:'저는 유학생이에요. 잘 부탁드립니다.',to:'professor',keys:[{word:'유학생'},{word:'잘 부탁드립니다'}]};
+ const off=judgeLine(intro,{transcript:'저는 유학생이야 잘 부탁드립니다'});
+ assert.equal(off.note?.kind,'ending');
+ assert.equal(off.checks.ending.got,'plain');
+ assert.equal(judgeLine(intro,{transcript:'저는 유학생이에요 잘 부탁드립니다'}).sure,true);
+ // 받침 없는 명사(이야기야)는 기존대로 한 글자만 뗀 어간으로 잡는다.
+ const story={line:'이것은 제 이야기입니다. 잘 들어 주세요.',to:'group',keys:[]};
+ assert.equal(judgeLine(story,{transcript:'이것은 제 이야기야 잘 들어 주세요'}).note?.kind,'ending');
+ // 부름말은 대본에 같은 서술격이 없으므로 말투 어긋남이 아니다.
+ const call={line:'민수야, 같이 가자.',to:'friend',ending:['plain'],keys:[]};
+ assert.notEqual(judgeLine(call,{transcript:'민수야 같이 가자'}).note?.kind,'ending');
+});
+test('CA2: 다짐을 허용 표현(확인할게요)으로 말하면 다른 절의 과거형을 봐주고, 과거형만이면 보류한다',()=>{
+ const spec={line:'이제 확인하겠습니다.',to:'staff',keys:[{word:'확인하겠습니다',alts:['확인할게요']}]};
+ const both=judgeLine(spec,{transcript:'주소는 확인했습니다. 파일도 확인할게요.'});
+ assert.equal(both.checks.flipped,false);
+ assert.equal(both.sure,true);
+ const past=judgeLine(spec,{transcript:'주소는 확인했습니다.'});
+ assert.equal(past.checks.flipped,true);
+ assert.equal(past.sure,false);
+});
+test('CA3: 반말 금지와 여러 활용의 「-지 말-」을 부정으로 세고, 마시다 · 하지만 · 마지막은 세지 않는다',()=>{
+ const flipped=(spec,t)=>judgeLine(spec,{transcript:t}).checks.flipped;
+ const go={line:'같이 가.',to:'friend',ending:['plain'],keys:[]};
+ assert.equal(flipped(go,'같이 가.'),false);
+ assert.equal(flipped(go,'같이 가지 마.'),true);
+ assert.equal(flipped(go,'같이 가지마'),true);
+ const join={line:'같이 해요.',to:'friend',keys:[]};
+ for(const t of ['같이 하지 맙시다.','같이 하지 말라고요.','같이 하지 마시고요.'])assert.equal(flipped(join,t),true,t);
+ for(const line of ['커피 마시고 갈게요.','하지만 괜찮아요.','마지막으로 확인했어요.','가지마다 열매가 있어요.','어떻게 하는지 말씀해 주세요.']){
+  const r=judgeLine({line,to:'friend',keys:[]},{transcript:line});
+  assert.equal(r.checks.flipped,false,line);
+  assert.equal(r.sure,true,line);
+ }
+ // 「걱정 마」와 「걱정하지 마」는 같은 금지다.
+ assert.equal(flipped({line:'걱정 마세요.',to:'friend',keys:[]},'걱정하지 마세요.'),false);
+ assert.equal(flipped({line:'걱정 마.',to:'friend',ending:['plain'],keys:[]},'걱정하지 마.'),false);
 });

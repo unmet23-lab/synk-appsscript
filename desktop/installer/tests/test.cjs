@@ -72,15 +72,23 @@ class Fixture { [STAThread] static int Main(string[] args) {
   fs.writeFileSync(path.join(payload, 'LICENSE.fixture.txt'), 'Disposable test payload; no account or application data.\n');
   const safetyInclude = path.resolve(get('safety-include') || path.join(installerRoot, 'signal-safety.nsh'));
   assert(fs.existsSync(safetyInclude), 'Production NSIS safety include missing: ' + safetyInclude);
+  const fixtureInclude = path.join(directory, 'fixture-shortcut.nsh');
+  // Remove only this fixture's link, after the native backend has actually
+  // started. The parent can no longer observe this deletion when choosing flags.
+  fs.writeFileSync(fixtureInclude, [
+    '!include "' + safetyInclude + '"', '!macro customInit', '  Push $R0',
+    '  ReadEnvStr $R0 SYNK_FIXTURE_REMOVE_DESKTOP', '  ${If} $R0 == "' + token + '"',
+    '    Delete "$DESKTOP\\' + name + '.lnk"', '  ${EndIf}', '  Pop $R0', '!macroend', ''
+  ].join('\n'));
   const { build, Platform, Arch } = dependencies('electron-builder');
   const config = {
     appId: metadata.appId, productName: name, executableName: name,
     electronVersion: '44.10.0', npmRebuild: false, forceCodeSigning: false,
     directories: { app: project, output }, artifactName: 'signal-fixture-backend.exe',
     win: { target: [{ target: 'nsis', arch: ['x64'] }], signExecutable: false },
-    nsis: { guid, include: safetyInclude, oneClick: false, perMachine: false, allowElevation: false,
+    nsis: { guid, include: fixtureInclude, oneClick: false, perMachine: false, allowElevation: false,
       allowToChangeInstallationDirectory: false, runAfterFinish: false,
-      deleteAppDataOnUninstall: false, createDesktopShortcut: true, createStartMenuShortcut: true,
+      deleteAppDataOnUninstall: false, createDesktopShortcut: 'always', createStartMenuShortcut: true,
       shortcutName: name },
     publish: null
   };
@@ -203,15 +211,22 @@ async function main() {
       'FlushDirectory(pendingDirectory, FileAddFile)', 'FlushDirectory(installerDirectory, FileAddSubdirectory, FileAddFile)',
       'FlushDirectory(Path.GetDirectoryName(installerDirectory), FileAddSubdirectory, FileAddFile)'
     ].every(sync => transaction.includes(sync)), 'A transaction must confirm its journal and Pending directory entries before app mutation.');
-  const fixture = get('fixture') ? JSON.parse(fs.readFileSync(path.resolve(get('fixture')), 'utf8')) : await prepare();
+  let fixture = get('fixture') ? JSON.parse(fs.readFileSync(path.resolve(get('fixture')), 'utf8')) : await prepare();
   assert(fixture.fixture === true && /^SYNKSignalFixture[0-9a-f]{12}$/.test(fixture.name), 'Not an isolated fixture manifest.');
   assert(fixture.appId.startsWith('im.synk.signal.fixture.') && fixture.guid !== 'im.synk.platform.preview', 'Refusing a production application identity.');
-  const fixtureFile = path.join(fixture.directory, 'fixture.json');
-  if (get('fixture') && fixture.upgradeSpec) {
-    // Reuse the isolated NSIS payload, always exercise the current C# wrapper.
-    buildFixtureWrappers(fixture);
-    json(fixtureFile, fixture);
+  if (get('fixture')) {
+    const configFile = path.join(fixture.directory, 'build-config.json');
+    const config = fs.existsSync(configFile) && JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    if (fixture.upgradeSpec && config?.nsis?.createDesktopShortcut === 'always' &&
+      path.basename(config.nsis.include) === 'fixture-shortcut.nsh') {
+      buildFixtureWrappers(fixture);
+      json(path.join(fixture.directory, 'fixture.json'), fixture);
+    } else {
+      console.log('Preparing a new fixture with the current NSIS shortcut policy.');
+      fixture = await prepare();
+    }
   }
+  const fixtureFile = path.join(fixture.directory, 'fixture.json');
   if (process.argv.includes('--prepare-only')) { console.log(JSON.stringify({ prepared: true, fixtureFile })); return; }
   const testExe = path.join(fixture.directory, 'SignalInstallerTests.exe');
   execute(fixture.csc, ['/nologo', '/target:exe', '/platform:x64', '/out:' + testExe,

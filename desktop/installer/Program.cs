@@ -30,8 +30,9 @@ namespace Synk.SignalInstaller
                 using (Stream stream = assembly.GetManifestResourceStream("install.json"))
                     spec = (InstallSpec)new DataContractJsonSerializer(typeof(InstallSpec)).ReadObject(stream);
                 if (curtain) return Curtain.Run(assembly, spec, curtainToken);
-                if (automatic == null) WaitForUpdatingApplication(args, spec.ExecutableName);
-                else automatic.Trace("manifest", "end");
+                bool recover = args.Length == 1 && args[0] == "--recover";
+                if (automatic == null && !recover) WaitForUpdatingApplication(args, spec.ExecutableName);
+                if (automatic != null) automatic.Trace("manifest", "end");
                 // The window's theme constructs WPF colors. Only the normalized product ID is
                 // needed to take the lock and validate the handoff.
                 string productId = spec.Product == "world" || spec.Product == "messenger" ? spec.Product : "platform";
@@ -53,6 +54,7 @@ namespace Synk.SignalInstaller
                     // 앱이 뒤에서 띄운 자동 업데이트는 사람이 연 설치 파일이 아니다. 10초를 기다려도 뮤텍스를 얻지 못하면 창 보이기 요청도 대화 상자도 없이
                     // 실패로 끝난다(앱은 READY 없이 끝난 것을 넘김 실패로 받는다). 요청을 쓰면 사람이 열지 않은 설치기 창이 앞으로 나왔다(0.4.96 검수 B2)
                     if (!created && automatic != null) return 1;
+                    if (!created && recover) return RecoveryResult(false, "실행 중인 설치기를 닫은 뒤 다시 시도해 주세요.");
                     // Platform: 도는 설치기(조용히 도는 것 포함)에 창을 보이라고 청하고 끝난다(5절 「설치 화면이 이미 열려 있음」). 청하지 못하면 지금처럼 알린다
                     if (!created && productId == "platform" && ShowRequest.Write(spec.AppId, UpdatingMarker.ReadPid(spec.AppId))) return 0;
                     if (!created) return AlreadyOpen(productId);
@@ -63,6 +65,12 @@ namespace Synk.SignalInstaller
                     try
                     {
                         engine = new InstallerEngine(spec, delegate { return assembly.GetManifestResourceStream("backend.exe"); });
+                        if (recover)
+                        {
+                            bool cleared = engine.RecoverInterruptedTransaction();
+                            return RecoveryResult(cleared, cleared ? "설치를 다시 진행할 수 있어요." :
+                                "거래가 안전하게 끝났는지 확인하지 못했어요. 앱과 설치기를 닫고 다시 시도해 주세요. 계속 막히면 복구 사본을 보관하고 SYNK에 알려 주세요.");
+                        }
                         if (automatic != null)
                         {
                             automatic.Timing.MutexMs = startup.ElapsedMilliseconds - mutexStart;
@@ -110,6 +118,14 @@ namespace Synk.SignalInstaller
                 return 1;
             }
             finally { if (cache != null) try { Directory.Delete(cache, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+
+        static int RecoveryResult(bool ok, string message)
+        {
+            if (Console.OpenStandardOutput() == Stream.Null)
+                MessageBox.Show(message, "SYNK 설치 복구", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            else Console.WriteLine(message);
+            return ok ? 0 : 1;
         }
 
         static int AlreadyOpen(string productId)
@@ -303,15 +319,14 @@ namespace Synk.SignalInstaller
                 if (note.CurtainEvent != null || note.Behind) window.ShowActivated = false;
                 window.SourceInitialized += delegate { window.PlacePhysical(note, curtainWindow); };
             }
-            bool rendered = false, readySeen = automatic != null && automatic.ReadyWritten, curtainReleased = false;
+            bool rendered = false;
             Action releaseCurtain = delegate
             {
-                if (curtainReleased || !rendered || !readySeen) return;
-                curtainReleased = true;
-                if (note == null || note.CurtainEvent == null) return;
-                try { using (EventWaitHandle done = EventWaitHandle.OpenExisting(note.CurtainEvent)) if (done.Set()) automatic.Trace("curtain", "released"); } catch (Exception) { }
-                if (!note.Behind) { try { window.Activate(); } catch (InvalidOperationException) { } }
+                bool minimized = window.WindowState == WindowState.Minimized;
+                if (automatic != null && automatic.ReleasePresentedCurtain(rendered, minimized) && !minimized && note != null && !note.Behind)
+                    try { window.Activate(); } catch (InvalidOperationException) { }
             };
+            window.StateChanged += delegate { if (window.WindowState == WindowState.Minimized) releaseCurtain(); };
             window.ContentRendered += delegate
             {
                 if (note != null) window.StackBelow(curtainWindow);
@@ -377,7 +392,7 @@ namespace Synk.SignalInstaller
                                 {
                                     presentWaiting();
                                     automatic.AcceptPlatform(spec.AppId, request);
-                                    window.Dispatcher.BeginInvoke(new Action(delegate { window.Orb.AwaitingReady = false; readySeen = true; releaseCurtain(); }));
+                                    window.Dispatcher.BeginInvoke(new Action(delegate { window.Orb.AwaitingReady = false; releaseCurtain(); }));
                                 }
                                 kept = request;
                                 return engine.InstallAutomaticUpdate(request, delegate(InstallProgress progress)
@@ -472,6 +487,7 @@ namespace Synk.SignalInstaller
             }
             finally
             {
+                if (automatic != null) automatic.SignalCurtain("shutdown");
                 requests.Stop();
                 if (engineWork != null && !engineWork.IsCompleted)
                 {
@@ -637,6 +653,28 @@ namespace Synk.SignalInstaller
             internal bool HasUnclaimedSession { get { return accepted != null; } }
             System.Runtime.ExceptionServices.ExceptionDispatchInfo validationFailure;
             UpdatingMarker marker;
+            bool curtainSignaled;
+
+            internal bool ReleasePresentedCurtain(bool rendered, bool minimized)
+            {
+                if (!ReadyWritten || curtainSignaled || Note == null || Note.CurtainEvent == null || (!rendered && !minimized)) return false;
+                SignalCurtain(minimized ? "minimized" : "released");
+                // An exited curtain no longer owns the event, but the presented
+                // installer still needs to take its normal foreground position.
+                return !minimized;
+            }
+
+            internal bool SignalCurtain(string reason)
+            {
+                if (!ReadyWritten || curtainSignaled || Note == null || Note.CurtainEvent == null) return false;
+                try
+                {
+                    using (var done = EventWaitHandle.OpenExisting(Note.CurtainEvent)) curtainSignaled = done.Set();
+                    if (curtainSignaled) Trace("curtain", reason);
+                    return curtainSignaled;
+                }
+                catch (Exception) { return false; } // Cosmetic only, including during dispatcher teardown.
+            }
 
             internal void AcceptBeforeWindow(InstallerEngine engine, InstallSpec spec)
             {
@@ -668,6 +706,7 @@ namespace Synk.SignalInstaller
 
             internal void FinishStartup(InstallerEngine engine, string appId, Exception failure)
             {
+                SignalCurtain("shutdown");
                 AutomaticUpdateSession unused = Interlocked.Exchange(ref accepted, null);
                 try
                 {

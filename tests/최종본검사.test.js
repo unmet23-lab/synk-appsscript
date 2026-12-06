@@ -24,7 +24,9 @@ function synthetic(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const video = path.join(dir, 'syn.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-y',
-    '-f', 'lavfi', '-i', 'testsrc2=s=540x960:r=24:d=4', '-f', 'lavfi', '-i', 'cellauto=s=540x960:r=24:rule=110', '-f', 'lavfi', '-i', 'sine=f=440:d=3:sample_rate=48000',
+    // 같은 정지 장면을 두 크기로 내보낸다. 움직이는 시험 무늬의 서로 다른 시각을 비교하면 배율의 참값이 없다.
+    '-f', 'lavfi', '-i', 'life=s=108x192:r=24:ratio=0.3:seed=73,scale=540:960:flags=neighbor,trim=end_frame=1,loop=loop=95:size=1:start=0,setpts=N/(24*TB)',
+    '-f', 'lavfi', '-i', 'cellauto=s=540x960:r=24:rule=110:random_seed=11', '-f', 'lavfi', '-i', 'sine=f=440:d=3:sample_rate=48000',
     '-filter_complex', '[0:v]split[a][b];[a]trim=0:2,setpts=PTS-STARTPTS[v1];[b]trim=2:4,setpts=PTS-STARTPTS,crop=iw/1.4:ih/1.4,scale=540:960,setsar=1[v2];'
       + '[1:v]trim=0:2,setpts=PTS-STARTPTS,format=yuv420p,setsar=1[v3];[v1][v2][v3]concat=n=3:v=1:a=0,format=yuv420p[v]',
     '-map', '[v]', '-map', '2:a', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', video]);
@@ -2817,10 +2819,10 @@ function headClip(t) {
     '-f', 'lavfi', '-i', 'life=s=320x568:r=24:ratio=0.3:seed=7:mold=8', '-f', 'lavfi', '-i', 'testsrc2=s=640x568:r=24:d=1',
     '-f', 'lavfi', '-i', 'mandelbrot=s=320x568:r=24:start_x=-0.75:start_y=0.1',
     '-filter_complex', ['[0:v]trim=0:1.5,setpts=PTS-STARTPTS,format=yuv420p[a]',
-      '[1:v]trim=0:1.5,setpts=PTS-STARTPTS,tpad=start_duration=0.35:start_mode=clone,format=yuv420p[b]',
+      '[1:v]trim=end_frame=36,tpad=start=8:start_mode=clone,setpts=N/(24*TB),format=yuv420p[b]',
       '[2:v]trim=0:1.6,setpts=PTS-STARTPTS,format=yuv420p[c]',
       "[3:v]trim=start_frame=0:end_frame=1,loop=loop=47:size=1:start=0,setpts=N/24/TB,crop=320:568:'if(lt(t,0.4),0,(t-0.4)*240)':0,format=yuv420p[d]",
-      '[4:v]trim=0:1.6,setpts=PTS-STARTPTS,fade=in:st=0:d=0.6,tpad=start_duration=0.35:color=black,format=yuv420p[e]',
+      '[4:v]trim=0:1.6,fade=in:st=0:d=0.6,tpad=start=8:color=black,setpts=N/(24*TB),format=yuv420p[e]',
       '[a][b][c][d][e]concat=n=5:v=1:a=0[v]'].join(';'),
     '-map', '[v]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '24', video]);
   return { dir, video };
@@ -2857,4 +2859,22 @@ test('없는 파일은 끝 코드 2와 오류 한 줄', { skip: 없음 }, () => 
   const r = spawnSync(py, ['-I', '-X', 'utf8', tool, path.join(os.tmpdir(), '없는영상.mp4'), '--json'], { encoding: 'utf8', timeout: 60000 });
   assert.equal(r.status, 2, r.stderr || r.error?.message);
   assert.ok(JSON.parse(r.stdout).오류);
+});
+
+test('원본 전환, 말과 컷, 소리사건, 말자막, 무음 중 입 움직임의 정상과 결함을 구분한다', { skip: 없음 }, () => {
+  execFileSync(py, ['-I', '-X', 'utf8', path.join(__dirname, 'video_mech_checks.py')], { encoding: 'utf8', timeout: 120000 });
+});
+
+test('실제 영상의 VAD로 SRT의 빠진 발화를 찾고 자막이 덮은 발화는 통과한다', { skip: 없음 || !VAD있음 }, (t) => {
+  const video = 말영상(t);
+  const srt = path.join(path.dirname(video), 'speech.srt');
+  function check(end, status) {
+    fs.writeFileSync(srt, `1\n00:00:00,000 --> 00:00:0${end},000\n한 줄\n`);
+    const r = spawnSync(py, ['-I', '-X', 'utf8', path.join(path.dirname(tool), '자막검사.py'), srt,
+      '--영상', video, '--json'], { encoding: 'utf8', env: { ...process.env, SYNK_말시각: '' } });
+    assert.equal(r.status, status, r.stderr || r.stdout);
+    return JSON.parse(r.stdout).항목;
+  }
+  assert.deepEqual(check(5, 0), []);
+  assert.ok(check(1, 2).some(x => x.글.includes('말자막이 비어 있다')));
 });

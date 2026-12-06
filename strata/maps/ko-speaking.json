@@ -1,5 +1,5 @@
 {
-  "map_ver": "ko-speaking-1-6703a8fbbd8e",
+  "map_ver": "ko-speaking-1-670a14b552ea",
   "subject": "ko",
   "sources": {
     "practice-taxonomy": {
@@ -8,7 +8,7 @@
     },
     "speaking-items": {
       "path": "strata/ko-speaking.json",
-      "sha256": "c7d20e345c4751bf4c4a9422493256ac0b7e368c3ae1ca742d83a7de39f103f6"
+      "sha256": "2d13383a5c0bbded41d05d28993d63adda85d86ac2e526eafab7f0b6a3b876dd"
     }
   },
   "nodes": [
@@ -339,7 +339,7 @@
     {
       "id": "ko.speaking.ask",
       "kind": "skill",
-      "label_ko": "알고 싶은 것을 공손하게 묻기",
+      "label_ko": "알고 싶은 것을 공손하게 묻고, 상대에게 부탁하거나 함께 할 일을 제안하기",
       "domain": "speaking",
       "level": null,
       "difficulty": {
@@ -645,6 +645,1362 @@
       ]
     },
     {
+      "id": "ko.speaking.grammar.word-yo",
+      "kind": "grammar_point",
+      "label_ko": "낱말+요(짧게 높여 묻기)",
+      "forms": [
+        "낱말+요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.word-yo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.do-for",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 드리다(해 드리기)",
+      "forms": [
+        "-아 드리다",
+        "-어 드리다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-for"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.want-ask",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ래요(뜻 묻기)",
+      "forms": [
+        "-(으)ㄹ래요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.want-ask"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.purpose-come",
+      "kind": "grammar_point",
+      "label_ko": "-(으)러 오다(목적)",
+      "forms": [
+        "-(으)러 오다",
+        "-(으)러 가다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.purpose-come"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.confirm-jyo",
+      "kind": "grammar_point",
+      "label_ko": "-죠?(확인하며 묻기)",
+      "forms": [
+        "-죠",
+        "-지요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.confirm-jyo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.plain-ending",
+      "kind": "grammar_point",
+      "label_ko": "반말로 맺기(-아/어)",
+      "forms": [
+        "-아",
+        "-어",
+        "-야"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.plain-ending"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.suggest-ja",
+      "kind": "grammar_point",
+      "label_ko": "-자(같이 하자고 권하기)",
+      "forms": [
+        "-자"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.suggest-ja"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.intend-plain",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ 거야(할 생각)",
+      "forms": [
+        "-(으)ㄹ 거야"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.intend-plain"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.past",
+      "kind": "grammar_point",
+      "label_ko": "-았/었-(지난 일)",
+      "forms": [
+        "-았-",
+        "-었-"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.past"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.honorific-si",
+      "kind": "grammar_point",
+      "label_ko": "-(으)시-(높임)",
+      "forms": [
+        "-(으)시-"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.honorific-si"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.resolve-formal",
+      "kind": "grammar_point",
+      "label_ko": "-겠습니다(다짐)",
+      "forms": [
+        "-겠습니다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.resolve-formal"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.time-since",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄴ 지(지난 시간)",
+      "forms": [
+        "-(으)ㄴ 지"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.time-since"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.want-to",
+      "kind": "grammar_point",
+      "label_ko": "-고 싶다(바라는 것)",
+      "forms": [
+        "-고 싶다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.want-to"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.like-doing",
+      "kind": "grammar_point",
+      "label_ko": "-는 걸 좋아하다",
+      "forms": [
+        "-는 것을 좋아하다",
+        "-는 걸 좋아하다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.like-doing"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.reason-noun",
+      "kind": "grammar_point",
+      "label_ko": "-(이)라서(까닭)",
+      "forms": [
+        "-(이)라서"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.reason-noun"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.alike",
+      "kind": "grammar_point",
+      "label_ko": "같다(닮음)",
+      "forms": [
+        "같다",
+        "같아요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.alike"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.guess-jyo",
+      "kind": "grammar_point",
+      "label_ko": "-겠죠(짐작)",
+      "forms": [
+        "-겠죠",
+        "-겠지요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guess-jyo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.polite-request",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 주시겠어요?(정중한 부탁)",
+      "forms": [
+        "-아 주시겠어요",
+        "-어 주시겠어요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.polite-request"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.hesitant-neundeyo",
+      "kind": "grammar_point",
+      "label_ko": "-는데요(머뭇거리며 말하기)",
+      "forms": [
+        "-는데요",
+        "-(으)ㄴ데요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.hesitant-neundeyo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.counter",
+      "kind": "grammar_point",
+      "label_ko": "수+세는 말(두 잔 · 한 그릇 · 한 장)",
+      "forms": [
+        "수+잔",
+        "수+그릇",
+        "수+장"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.counter"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.honor-person",
+      "kind": "grammar_point",
+      "label_ko": "높임 고르기(사람은 높이고 물건은 높이지 않기)",
+      "forms": [
+        "나왔습니다",
+        "드세요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.honor-person"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.janha",
+      "kind": "grammar_point",
+      "label_ko": "-잖아(이미 아는 것 짚기)",
+      "forms": [
+        "-잖아",
+        "-잖아요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.janha"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.promise-plain",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ게(반말 약속)",
+      "forms": [
+        "-(으)ㄹ게"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.promise-plain"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.since-buteo",
+      "kind": "grammar_point",
+      "label_ko": "명사+부터(언제부터)",
+      "forms": [
+        "부터"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.since-buteo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.and-go",
+      "kind": "grammar_point",
+      "label_ko": "-고(이어 말하기)",
+      "forms": [
+        "-고"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.and-go"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.contrast-neunde",
+      "kind": "grammar_point",
+      "label_ko": "-는데(맞서는 두 가지)",
+      "forms": [
+        "-는데",
+        "-(으)ㄴ데"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.contrast-neunde"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.when-ttae",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ 때",
+      "forms": [
+        "-(으)ㄹ 때"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.when-ttae"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.condition-myeon",
+      "kind": "grammar_point",
+      "label_ko": "-(으)면(조건)",
+      "forms": [
+        "-(으)면"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.condition-myeon"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.do-and-come",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 오다(해 오기)",
+      "forms": [
+        "-아 오다",
+        "-어 오다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-and-come"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.must",
+      "kind": "grammar_point",
+      "label_ko": "-아/어야 하다(해야 하는 일)",
+      "forms": [
+        "-아야 하다",
+        "-어야 하다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.must"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.suggest-eottaeyo",
+      "kind": "grammar_point",
+      "label_ko": "-은/는 어때요?(제안하며 묻기)",
+      "forms": [
+        "어때요",
+        "어때"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.suggest-eottaeyo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.call-a-ya",
+      "kind": "grammar_point",
+      "label_ko": "이름+아/야(친구 부르기)",
+      "forms": [
+        "-아",
+        "-야"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.call-a-ya"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.intend-polite",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ 거예요(할 생각)",
+      "forms": [
+        "-(으)ㄹ 거예요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.intend-polite"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.tried",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 보다(해 본 일)",
+      "forms": [
+        "-아 보다",
+        "-어 보다",
+        "-아/어 본 적이 있다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.tried"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.thought-wrongly",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄴ/는 줄 알았다(잘못 안 것)",
+      "forms": [
+        "-는 줄 알았다",
+        "-(으)ㄴ 줄 알았다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.thought-wrongly"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.even-if",
+      "kind": "grammar_point",
+      "label_ko": "-아/어도(그래도)",
+      "forms": [
+        "-아도",
+        "-어도"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.even-if"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.modifier-present",
+      "kind": "grammar_point",
+      "label_ko": "-는(지금 하는 일로 꾸미기)",
+      "forms": [
+        "-는"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.modifier-present"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.try-suggest",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 보세요(권하기)",
+      "forms": [
+        "-아 보세요",
+        "-어 보세요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.try-suggest"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.guide-myeon-dwae",
+      "kind": "grammar_point",
+      "label_ko": "-(으)시면 되다(안내하기)",
+      "forms": [
+        "-(으)시면 돼요",
+        "-(으)시면 됩니다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guide-myeon-dwae"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.escort-honorific",
+      "kind": "grammar_point",
+      "label_ko": "모시다(데리고 가다의 높임)",
+      "forms": [
+        "모셔다 드리다",
+        "모시다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.escort-honorific"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.instead",
+      "kind": "grammar_point",
+      "label_ko": "대신(바꾸어)",
+      "forms": [
+        "대신"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.instead"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.so-geuraeseo",
+      "kind": "grammar_point",
+      "label_ko": "그래서(앞 말이 까닭)",
+      "forms": [
+        "그래서"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.so-geuraeseo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.still-geuraedo",
+      "kind": "grammar_point",
+      "label_ko": "그래도(앞 말과 달리 이어 가기)",
+      "forms": [
+        "그래도"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.still-geuraedo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.compare-boda",
+      "kind": "grammar_point",
+      "label_ko": "-보다(견주기)",
+      "forms": [
+        "-보다",
+        "-보다는"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.compare-boda"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.by-means",
+      "kind": "grammar_point",
+      "label_ko": "-(으)로(수단)",
+      "forms": [
+        "-로",
+        "-으로"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.by-means"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.experience-jeok",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄴ 적이 있다(겪은 일)",
+      "forms": [
+        "-(으)ㄴ 적이 있다",
+        "-(으)ㄴ 적이 없다",
+        "-은 적이 있다",
+        "-ㄴ 적이 있다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.experience-jeok"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.suggest-kkayo",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ까요?(같이 하자고 제안하기)",
+      "forms": [
+        "-(으)ㄹ까요?",
+        "-을까요",
+        "-ㄹ까요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.suggest-kkayo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.name-plus-call",
+      "kind": "grammar_point",
+      "label_ko": "이름+부르는 말(한 사람만 부르기)",
+      "forms": [
+        "이름+선배",
+        "이름+누나",
+        "이름+언니",
+        "이름+형",
+        "이름+오빠"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.name-plus-call"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.only-man",
+      "kind": "grammar_point",
+      "label_ko": "명사+만(그것뿐)",
+      "forms": [
+        "-만",
+        "-로만",
+        "-에서만"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.only-man"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.which-unknown",
+      "kind": "grammar_point",
+      "label_ko": "-인지 -(으)ㄴ지 모르다(어느 쪽인지 모르기)",
+      "forms": [
+        "-인지 모르다",
+        "-(으)ㄴ지 모르다",
+        "-는지 모르다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.which-unknown"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.notice-neyo",
+      "kind": "grammar_point",
+      "label_ko": "-네요(지금 알게 된 것)",
+      "forms": [
+        "-네요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.notice-neyo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.reason-geodeunyo",
+      "kind": "grammar_point",
+      "label_ko": "-거든요(까닭 덧붙이기)",
+      "forms": [
+        "-거든요",
+        "-거든"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.reason-geodeunyo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.as-soon-as",
+      "kind": "grammar_point",
+      "label_ko": "-자마자(바로 뒤에)",
+      "forms": [
+        "-자마자"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.as-soon-as"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.request-juseyo",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 주세요(부탁하기)",
+      "forms": [
+        "-아 주세요",
+        "-어 주세요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.request-juseyo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.say-that",
+      "kind": "grammar_point",
+      "label_ko": "-다고 하다(한 말 옮기기)",
+      "forms": [
+        "-다고 하다",
+        "-ㄴ다고 하다",
+        "-는다고 하다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.say-that"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.go-to-do",
+      "kind": "grammar_point",
+      "label_ko": "-(으)러 가다(하러 가기)",
+      "forms": [
+        "-(으)러 가다",
+        "-러 가다",
+        "-으러 가다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.go-to-do"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.intent-rae",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ래?(반말로 뜻 묻기)",
+      "forms": [
+        "-(으)ㄹ래?",
+        "-을래",
+        "-ㄹ래"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.intent-rae"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.try-suggest-plain",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 봐(반말로 권하기)",
+      "forms": [
+        "-아 봐",
+        "-어 봐"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.try-suggest-plain"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.can-do",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ 수 있다(할 수 있는 것)",
+      "forms": [
+        "-(으)ㄹ 수 있다",
+        "-을 수 있다",
+        "-ㄹ 수 있다",
+        "-(으)ㄹ 수 있는 게 있다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.can-do"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.ask-kkayo",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ까요?(조심스럽게 여쭙기)",
+      "forms": [
+        "-(으)ㄹ까요?",
+        "-을까요",
+        "-ㄹ까요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.ask-kkayo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.until-kkaji",
+      "kind": "grammar_point",
+      "label_ko": "명사+까지(마감)",
+      "forms": [
+        "-까지"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.until-kkaji"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.okay-if",
+      "kind": "grammar_point",
+      "label_ko": "-(으)면 되다(해도 되는지 묻기)",
+      "forms": [
+        "-(으)면 될까요?",
+        "-(으)면 돼요?",
+        "-면 되다",
+        "-으면 되다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.okay-if"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.quote-nyago",
+      "kind": "grammar_point",
+      "label_ko": "-냐고(물은 말 옮기기)",
+      "forms": [
+        "-냐고",
+        "-(느)냐고",
+        "-냐는"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.quote-nyago"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.negation-an",
+      "kind": "grammar_point",
+      "label_ko": "안+동사(하지 않음)",
+      "forms": [
+        "안 + 동사",
+        "안 -았/었어"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.negation-an"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.alternative-eotteolkkayo",
+      "kind": "grammar_point",
+      "label_ko": "-(으)면 어떨까요?(대안 내기)",
+      "forms": [
+        "-(으)면 어떨까요?",
+        "-으면 어떨까요",
+        "-면 어떨까요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.alternative-eotteolkkayo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.guess-geot-gatda",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ 것 같다(짐작)",
+      "forms": [
+        "-(으)ㄹ 것 같다",
+        "-을 것 같아요",
+        "-ㄹ 것 같아요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guess-geot-gatda"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.formal-request",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 주십시오(격식 있게 부탁하기)",
+      "forms": [
+        "-아/어 주십시오",
+        "-아 주십시오",
+        "-어 주십시오"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.formal-request"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.add-goyo",
+      "kind": "grammar_point",
+      "label_ko": "-고요(덧붙여 말하기)",
+      "forms": [
+        "-고요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.add-goyo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.embedded-past-question",
+      "kind": "grammar_point",
+      "label_ko": "-았/었는지(지난 일을 문장 안에 넣기)",
+      "forms": [
+        "-았는지",
+        "-었는지",
+        "왜 -았/었는지"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.embedded-past-question"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.because-busy-neura",
+      "kind": "grammar_point",
+      "label_ko": "-느라(고)(하느라 못 한 일)",
+      "forms": [
+        "-느라",
+        "-느라고"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.because-busy-neura"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.long-negation",
+      "kind": "grammar_point",
+      "label_ko": "-지 않다(긴 부정)",
+      "forms": [
+        "-지 않다",
+        "-지 않습니다",
+        "-지 않을게요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.long-negation"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.reported-daeyo",
+      "kind": "grammar_point",
+      "label_ko": "-대요/-래요(들은 말 전하기)",
+      "forms": [
+        "-대요",
+        "-래요",
+        "-(ㄴ/는)대요",
+        "-(이)래요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.reported-daeyo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.permission-ado-doeda",
+      "kind": "grammar_point",
+      "label_ko": "-아/어도 되다(해도 되는 것)",
+      "forms": [
+        "-아도 되다",
+        "-어도 되다",
+        "-아/어도 된대요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.permission-ado-doeda"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.embedded-ask",
+      "kind": "grammar_point",
+      "label_ko": "-는지 묻다(묻는 말을 문장 안에 넣기)",
+      "forms": [
+        "-는지 묻다",
+        "-(으)ㄴ지 묻다",
+        "-았/었는지 묻다"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.embedded-ask"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.rhetorical-kkayo",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ까요?(발표에서 던지는 물음)",
+      "forms": [
+        "-(으)ㄹ까요?",
+        "-을까요",
+        "-ㄹ까요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.rhetorical-kkayo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.do-in-advance",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 두다(미리 해 두기)",
+      "forms": [
+        "-아 두다",
+        "-어 두다",
+        "-아/어 둘게"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-in-advance"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.casual-request-jwo",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 줘(반말로 부탁하기)",
+      "forms": [
+        "-아 줘",
+        "-어 줘",
+        "-아/어 줄래"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.casual-request-jwo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.also-do",
+      "kind": "grammar_point",
+      "label_ko": "명사+도(하나 더 보태기)",
+      "forms": [
+        "-도"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.also-do"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.not-that",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄴ 게 아니다(바로잡기)",
+      "forms": [
+        "-(으)ㄴ 게 아니다",
+        "-ㄴ 게 아니에요",
+        "-은 게 아니에요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.not-that"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.do-for-someone",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 주다(해 주기)",
+      "forms": [
+        "-아 주다",
+        "-어 주다",
+        "-아/어 준"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-for-someone"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.guess-geoyeyo",
+      "kind": "grammar_point",
+      "label_ko": "-(으)ㄹ 거예요(짐작)",
+      "forms": [
+        "-(으)ㄹ 거예요",
+        "-을 거예요",
+        "-ㄹ 거예요"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guess-geoyeyo"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.thanks-for",
+      "kind": "grammar_point",
+      "label_ko": "-아/어 주셔서 감사합니다(고마움의 까닭)",
+      "forms": [
+        "-아/어 주셔서 감사합니다",
+        "-아 주셔서",
+        "-어 주셔서"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.thanks-for"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.realize-nikka",
+      "kind": "grammar_point",
+      "label_ko": "-(으)니까(해 보니 알게 된 것)",
+      "forms": [
+        "-(으)니까",
+        "-으니까",
+        "-니까"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.realize-nikka"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.grammar.honorific-kke",
+      "kind": "grammar_point",
+      "label_ko": "명사+께(에게의 높임)",
+      "forms": [
+        "-께"
+      ],
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.honorific-kke"
+        }
+      ]
+    },
+    {
       "id": "ko.speaking.word.this-semester",
       "kind": "word",
       "label_ko": "이번 학기",
@@ -797,6 +2153,1241 @@
         {
           "source": "speaking-items",
           "selector": "ko.speaking.word.library"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.when",
+      "kind": "word",
+      "label_ko": "언제",
+      "pos": "부",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.when"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.eat-honorific",
+      "kind": "word",
+      "label_ko": "드시다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.eat-honorific"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.note",
+      "kind": "word",
+      "label_ko": "쪽지",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.note"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.club",
+      "kind": "word",
+      "label_ko": "동아리",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.club"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.join",
+      "kind": "word",
+      "label_ko": "가입",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.join"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.subway",
+      "kind": "word",
+      "label_ko": "지하철",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.subway"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.speak-casually",
+      "kind": "word",
+      "label_ko": "말을 놓다",
+      "pos": "구",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.speak-casually"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.submit",
+      "kind": "word",
+      "label_ko": "내다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.submit"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.sorry",
+      "kind": "word",
+      "label_ko": "죄송하다",
+      "pos": "형",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.sorry"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.have-meal",
+      "kind": "word",
+      "label_ko": "식사하다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.have-meal"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.check",
+      "kind": "word",
+      "label_ko": "확인하다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.check"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.take-on",
+      "kind": "word",
+      "label_ko": "맡다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.take-on"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.lyrics",
+      "kind": "word",
+      "label_ko": "가사",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.lyrics"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.role",
+      "kind": "word",
+      "label_ko": "역",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.role"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.nervous",
+      "kind": "word",
+      "label_ko": "떨리다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.nervous"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.menu",
+      "kind": "word",
+      "label_ko": "메뉴",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.menu"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.cup",
+      "kind": "word",
+      "label_ko": "잔",
+      "pos": "의",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.cup"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.hot",
+      "kind": "word",
+      "label_ko": "뜨겁다",
+      "pos": "형",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.hot"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.moment",
+      "kind": "word",
+      "label_ko": "잠시",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.moment"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.soon",
+      "kind": "word",
+      "label_ko": "금방",
+      "pos": "부",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.soon"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.order",
+      "kind": "word",
+      "label_ko": "주문하다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.order"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.we",
+      "kind": "word",
+      "label_ko": "우리",
+      "pos": "대",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.we"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.thankful",
+      "kind": "word",
+      "label_ko": "고맙다",
+      "pos": "형",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.thankful"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.have-fever",
+      "kind": "word",
+      "label_ko": "열이 나다",
+      "pos": "구",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.have-fever"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.throat",
+      "kind": "word",
+      "label_ko": "목",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.throat"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.cough",
+      "kind": "word",
+      "label_ko": "기침",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.cough"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.swallow",
+      "kind": "word",
+      "label_ko": "삼키다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.swallow"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.rice-meal",
+      "kind": "word",
+      "label_ko": "밥",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.rice-meal"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.part",
+      "kind": "word",
+      "label_ko": "부분",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.part"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.memorize",
+      "kind": "word",
+      "label_ko": "외우다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.memorize"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.hospital",
+      "kind": "word",
+      "label_ko": "병원",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.hospital"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.exam",
+      "kind": "word",
+      "label_ko": "시험",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.exam"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.alone",
+      "kind": "word",
+      "label_ko": "혼자",
+      "pos": "부",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.alone"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.noraebang",
+      "kind": "word",
+      "label_ko": "노래방",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.noraebang"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.hometown",
+      "kind": "word",
+      "label_ko": "고향",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.hometown"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.postpone-yeongi",
+      "kind": "word",
+      "label_ko": "연기(미룸)",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.postpone-yeongi"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.acting-yeongi",
+      "kind": "word",
+      "label_ko": "연기(배우의 연기)",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.acting-yeongi"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.holiday",
+      "kind": "word",
+      "label_ko": "명절",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.holiday"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.ledger",
+      "kind": "word",
+      "label_ko": "장부",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.ledger"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.ticket",
+      "kind": "word",
+      "label_ko": "표",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.ticket"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.elevator",
+      "kind": "word",
+      "label_ko": "엘리베이터",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.elevator"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.measure",
+      "kind": "word",
+      "label_ko": "소절",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.measure"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.greeting",
+      "kind": "word",
+      "label_ko": "인사",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.greeting"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.voice",
+      "kind": "word",
+      "label_ko": "목소리",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.voice"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.line",
+      "kind": "word",
+      "label_ko": "대사",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.line"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.awkward",
+      "kind": "word",
+      "label_ko": "어색하다",
+      "pos": "형",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.awkward"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.short",
+      "kind": "word",
+      "label_ko": "짧다",
+      "pos": "형",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.short"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.drama",
+      "kind": "word",
+      "label_ko": "드라마",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.drama"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.decline-gwaenchanta",
+      "kind": "word",
+      "label_ko": "괜찮다(사양)",
+      "pos": "형",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.decline-gwaenchanta"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.get-wet",
+      "kind": "word",
+      "label_ko": "젖다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.get-wet"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.grocery",
+      "kind": "word",
+      "label_ko": "장을 보다",
+      "pos": "구",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.grocery"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.finish",
+      "kind": "word",
+      "label_ko": "끝나다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.finish"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.get-angry",
+      "kind": "word",
+      "label_ko": "화나다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.get-angry"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.jang-sheet",
+      "kind": "word",
+      "label_ko": "장(종이를 세는 말)",
+      "pos": "의",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.jang-sheet"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.festival",
+      "kind": "word",
+      "label_ko": "축제",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.festival"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.schedule",
+      "kind": "word",
+      "label_ko": "일정",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.schedule"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.class",
+      "kind": "word",
+      "label_ko": "수업",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.class"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.miss-class",
+      "kind": "word",
+      "label_ko": "빠지다(수업에)",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.miss-class"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.oversleep",
+      "kind": "word",
+      "label_ko": "늦잠",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.oversleep"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.excuse-letter",
+      "kind": "word",
+      "label_ko": "사유서",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.excuse-letter"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.nobody",
+      "kind": "word",
+      "label_ko": "아무도",
+      "pos": "대",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.nobody"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.sorry-mian",
+      "kind": "word",
+      "label_ko": "미안하다",
+      "pos": "형",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.sorry-mian"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.rookie",
+      "kind": "word",
+      "label_ko": "신인",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.rookie"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.stage",
+      "kind": "word",
+      "label_ko": "무대",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.stage"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.lead-role",
+      "kind": "word",
+      "label_ko": "주연",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.lead-role"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.clumsy",
+      "kind": "word",
+      "label_ko": "서툴다",
+      "pos": "형",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.clumsy"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.screening",
+      "kind": "word",
+      "label_ko": "상영",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.screening"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.blocking",
+      "kind": "word",
+      "label_ko": "동선",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.blocking"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.reduce",
+      "kind": "word",
+      "label_ko": "줄이다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.reduce"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.emotion",
+      "kind": "word",
+      "label_ko": "감정",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.emotion"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.scene",
+      "kind": "word",
+      "label_ko": "장면",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.scene"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.reschedule",
+      "kind": "word",
+      "label_ko": "옮기다(때를)",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.reschedule"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.recording",
+      "kind": "word",
+      "label_ko": "녹음",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.recording"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.speak-humbly",
+      "kind": "word",
+      "label_ko": "말씀드리다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.speak-humbly"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.absence",
+      "kind": "word",
+      "label_ko": "결석",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.absence"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.prepare",
+      "kind": "word",
+      "label_ko": "준비하다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.prepare"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.get-paid",
+      "kind": "word",
+      "label_ko": "돈을 받다",
+      "pos": "구",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.get-paid"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.demolition",
+      "kind": "word",
+      "label_ko": "철거",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.demolition"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.postponement",
+      "kind": "word",
+      "label_ko": "유예",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.postponement"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.make-a-call",
+      "kind": "word",
+      "label_ko": "전화하다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.make-a-call"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.be-well",
+      "kind": "word",
+      "label_ko": "잘 지내다",
+      "pos": "구",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.be-well"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.phone-call",
+      "kind": "word",
+      "label_ko": "통화",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.phone-call"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.very-front",
+      "kind": "word",
+      "label_ko": "맨 앞",
+      "pos": "구",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.very-front"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.middle",
+      "kind": "word",
+      "label_ko": "가운데",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.middle"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.put-down",
+      "kind": "word",
+      "label_ko": "놓다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.put-down"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.mother-polite",
+      "kind": "word",
+      "label_ko": "어머니(남 앞에서 내 엄마를 높여 부르기)",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.mother-polite"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.seat",
+      "kind": "word",
+      "label_ko": "자리",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.seat"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.pronunciation",
+      "kind": "word",
+      "label_ko": "발음",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.pronunciation"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.cohort-mate",
+      "kind": "word",
+      "label_ko": "동기",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.cohort-mate"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.fix",
+      "kind": "word",
+      "label_ko": "고치다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.fix"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.thank-humbly",
+      "kind": "word",
+      "label_ko": "감사드리다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.thank-humbly"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.believe",
+      "kind": "word",
+      "label_ko": "믿다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.believe"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.practice",
+      "kind": "word",
+      "label_ko": "연습하다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.practice"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.screen",
+      "kind": "word",
+      "label_ko": "화면",
+      "pos": "명",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.screen"
+        }
+      ]
+    },
+    {
+      "id": "ko.speaking.word.thank-gamsa",
+      "kind": "word",
+      "label_ko": "감사하다",
+      "pos": "동",
+      "level": null,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.word.thank-gamsa"
         }
       ]
     }
@@ -1215,6 +3806,2632 @@
         {
           "source": "speaking-items",
           "selector": "ko.speaking.grammar.promise"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.word-yo",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.word-yo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.word-yo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.word-yo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.do-for",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-for"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.do-for",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-for"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.do-for",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-for"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.want-ask",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.want-ask"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.want-ask",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.want-ask"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.purpose-come",
+      "to": "ko.speaking.purpose",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.purpose-come"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.purpose-come",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.purpose-come"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.confirm-jyo",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.confirm-jyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.confirm-jyo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.confirm-jyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.plain-ending",
+      "to": "ko.speaking.greet",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.plain-ending"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.plain-ending",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.plain-ending"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.plain-ending",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.plain-ending"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.suggest-ja",
+      "to": "ko.speaking.greet",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.suggest-ja"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.suggest-ja",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.suggest-ja"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.suggest-ja",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.suggest-ja"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.intend-plain",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.intend-plain"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.intend-plain",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.intend-plain"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.past",
+      "to": "ko.speaking.greet",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.past"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.past",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.past"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.past",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.past"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.honorific-si",
+      "to": "ko.speaking.greet",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.honorific-si"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.honorific-si",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.honorific-si"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.honorific-si",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.honorific-si"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.resolve-formal",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.resolve-formal"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.resolve-formal",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.resolve-formal"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.time-since",
+      "to": "ko.speaking.greet",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.time-since"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.time-since",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.time-since"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.want-to",
+      "to": "ko.speaking.greet",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.want-to"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.want-to",
+      "to": "ko.speaking.purpose",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.want-to"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.want-to",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.want-to"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.like-doing",
+      "to": "ko.speaking.greet",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.like-doing"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.like-doing",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.like-doing"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.reason-noun",
+      "to": "ko.speaking.greet",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.reason-noun"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.reason-noun",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.reason-noun"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.reason-noun",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.reason-noun"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.alike",
+      "to": "ko.speaking.greet",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.alike"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.alike",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.alike"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.alike",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.alike"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.guess-jyo",
+      "to": "ko.speaking.status",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guess-jyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.guess-jyo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guess-jyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.polite-request",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.polite-request"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.polite-request",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.polite-request"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.hesitant-neundeyo",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.hesitant-neundeyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.hesitant-neundeyo",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.hesitant-neundeyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.hesitant-neundeyo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.hesitant-neundeyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.counter",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.counter"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.counter",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.counter"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.counter",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.counter"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.honor-person",
+      "to": "ko.speaking.thank",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.honor-person"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.honor-person",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.honor-person"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.janha",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.janha"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.janha",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.janha"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.janha",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.janha"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.promise-plain",
+      "to": "ko.speaking.thank",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.promise-plain"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.promise-plain",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.promise-plain"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.promise-plain",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.promise-plain"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.since-buteo",
+      "to": "ko.speaking.status",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.since-buteo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.since-buteo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.since-buteo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.and-go",
+      "to": "ko.speaking.status",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.and-go"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.and-go",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.and-go"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.and-go",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.and-go"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.contrast-neunde",
+      "to": "ko.speaking.status",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.contrast-neunde"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.contrast-neunde",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.contrast-neunde"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.contrast-neunde",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.contrast-neunde"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.when-ttae",
+      "to": "ko.speaking.status",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.when-ttae"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.when-ttae",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.when-ttae"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.when-ttae",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.when-ttae"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.condition-myeon",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.condition-myeon"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.condition-myeon",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.condition-myeon"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.condition-myeon",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.condition-myeon"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.do-and-come",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-and-come"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.do-and-come",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-and-come"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.must",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.must"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.must",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.must"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.must",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.must"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.suggest-eottaeyo",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.suggest-eottaeyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.suggest-eottaeyo",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.suggest-eottaeyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.suggest-eottaeyo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.suggest-eottaeyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.call-a-ya",
+      "to": "ko.speaking.thank",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.call-a-ya"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.call-a-ya",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.call-a-ya"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.call-a-ya",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.call-a-ya"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.intend-polite",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.intend-polite"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.intend-polite",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.intend-polite"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.tried",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.tried"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.tried",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.tried"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.thought-wrongly",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.thought-wrongly"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.thought-wrongly",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.thought-wrongly"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.even-if",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.even-if"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.even-if",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.even-if"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.modifier-present",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.modifier-present"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.modifier-present",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.modifier-present"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.try-suggest",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.try-suggest"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.try-suggest",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.try-suggest"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.try-suggest",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.try-suggest"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.guide-myeon-dwae",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guide-myeon-dwae"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.guide-myeon-dwae",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guide-myeon-dwae"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.escort-honorific",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.escort-honorific"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.escort-honorific",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.escort-honorific"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.escort-honorific",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.escort-honorific"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.instead",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.instead"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.instead",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.instead"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.so-geuraeseo",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.so-geuraeseo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.so-geuraeseo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.so-geuraeseo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.still-geuraedo",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.still-geuraedo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.still-geuraedo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.still-geuraedo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.compare-boda",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.compare-boda"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.compare-boda",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.compare-boda"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.by-means",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.by-means"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.by-means",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.by-means"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.experience-jeok",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.experience-jeok"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.experience-jeok",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.experience-jeok"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.suggest-kkayo",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.suggest-kkayo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.suggest-kkayo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.suggest-kkayo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.name-plus-call",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.name-plus-call"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.name-plus-call",
+      "to": "ko.speaking.greet",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.name-plus-call"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.name-plus-call",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.name-plus-call"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.only-man",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.only-man"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.only-man",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.only-man"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.only-man",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.only-man"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.which-unknown",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.which-unknown"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.which-unknown",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.which-unknown"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.notice-neyo",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.notice-neyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.notice-neyo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.notice-neyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.reason-geodeunyo",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.reason-geodeunyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.reason-geodeunyo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.reason-geodeunyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.as-soon-as",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.as-soon-as"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.as-soon-as",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.as-soon-as"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.as-soon-as",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.as-soon-as"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.request-juseyo",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.request-juseyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.request-juseyo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.request-juseyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.say-that",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.say-that"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.say-that",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.say-that"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.go-to-do",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.go-to-do"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.go-to-do",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.go-to-do"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.go-to-do",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.go-to-do"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.intent-rae",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.intent-rae"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.intent-rae",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.intent-rae"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.try-suggest-plain",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.try-suggest-plain"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.try-suggest-plain",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.try-suggest-plain"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.try-suggest-plain",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.try-suggest-plain"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.can-do",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.can-do"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.can-do",
+      "to": "ko.speaking.status",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.can-do"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.can-do",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.can-do"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.ask-kkayo",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.ask-kkayo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.ask-kkayo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.ask-kkayo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.until-kkaji",
+      "to": "ko.speaking.promise",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.until-kkaji"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.until-kkaji",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.until-kkaji"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.okay-if",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.okay-if"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.okay-if",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.okay-if"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.quote-nyago",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.quote-nyago"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.quote-nyago",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.quote-nyago"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.negation-an",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.negation-an"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.negation-an",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.negation-an"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.alternative-eotteolkkayo",
+      "to": "ko.speaking.status",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.alternative-eotteolkkayo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.alternative-eotteolkkayo",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.alternative-eotteolkkayo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.alternative-eotteolkkayo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.alternative-eotteolkkayo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.guess-geot-gatda",
+      "to": "ko.speaking.status",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guess-geot-gatda"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.guess-geot-gatda",
+      "to": "ko.speaking.thank",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guess-geot-gatda"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.guess-geot-gatda",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guess-geot-gatda"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.formal-request",
+      "to": "ko.speaking.greet",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.formal-request"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.formal-request",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.formal-request"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.formal-request",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.formal-request"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.add-goyo",
+      "to": "ko.speaking.status",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.add-goyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.add-goyo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.add-goyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.embedded-past-question",
+      "to": "ko.speaking.purpose",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.embedded-past-question"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.embedded-past-question",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.embedded-past-question"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.embedded-past-question",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.embedded-past-question"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.because-busy-neura",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.because-busy-neura"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.because-busy-neura",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.because-busy-neura"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.long-negation",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.long-negation"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.long-negation",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.long-negation"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.reported-daeyo",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.reported-daeyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.reported-daeyo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.reported-daeyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.permission-ado-doeda",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.permission-ado-doeda"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.permission-ado-doeda",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.permission-ado-doeda"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.permission-ado-doeda",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.permission-ado-doeda"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.embedded-ask",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.embedded-ask"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.embedded-ask",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.embedded-ask"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.rhetorical-kkayo",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.rhetorical-kkayo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.rhetorical-kkayo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.rhetorical-kkayo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.do-in-advance",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-in-advance"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.do-in-advance",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-in-advance"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.casual-request-jwo",
+      "to": "ko.speaking.ask",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.casual-request-jwo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.casual-request-jwo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.casual-request-jwo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.also-do",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.also-do"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.also-do",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.also-do"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.not-that",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.not-that"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.not-that",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.not-that"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.do-for-someone",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-for-someone"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.do-for-someone",
+      "to": "ko.speaking.thank",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-for-someone"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.do-for-someone",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.do-for-someone"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.guess-geoyeyo",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guess-geoyeyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.guess-geoyeyo",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.guess-geoyeyo"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.thanks-for",
+      "to": "ko.speaking.thank",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.thanks-for"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.thanks-for",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.thanks-for"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.realize-nikka",
+      "to": "ko.speaking.thank",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.realize-nikka"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.realize-nikka",
+      "to": "ko.speaking.explain",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.realize-nikka"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.realize-nikka",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.realize-nikka"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.honorific-kke",
+      "to": "ko.speaking.thank",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.honorific-kke"
+        }
+      ]
+    },
+    {
+      "from": "ko.speaking.grammar.honorific-kke",
+      "to": "ko2.reading.grammar",
+      "type": "part_of",
+      "confidence": "ai_draft",
+      "reviewed": false,
+      "source_refs": [
+        {
+          "source": "speaking-items",
+          "selector": "ko.speaking.grammar.honorific-kke"
         }
       ]
     }

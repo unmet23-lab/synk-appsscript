@@ -55,7 +55,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { 공용작업본 } = require('./lib/공용작업본.js');
+const { 원문작업본 } = require('./lib/공용작업본.js');
 const 이력 = require('./lib/검사이력.js');
 
 const REPO = path.resolve(__dirname, '..');
@@ -533,7 +533,7 @@ function 끔() { return String(process.env.SYNK_FLAW_LEDGER || '').trim().toLowe
 function 자료자리(폴더) {
   if (폴더) return path.resolve(폴더);
   if (process.env.SYNK_FLAW_LEDGER_DIR) return path.resolve(process.env.SYNK_FLAW_LEDGER_DIR);
-  return path.join(공용작업본(REPO), 'docs', '마케팅');
+  return path.join(원문작업본(REPO), 'docs', '마케팅');
 }
 // docs/마케팅/<무엇> 아래인가 — 장부는 docs/마케팅의 편만 센다. 시험의 임시 폴더나 .tmp의 공모 폴더에는 아무것도 내지 않는다
 function 마케팅아래(p) {
@@ -691,7 +691,7 @@ function 시작길(입력, 편들) {
 }
 
 // 시작 — { 길, 근거, 편?, 편수, 줄: [...] } 또는 { 줄: [], 까닭 }. 던지지 않는다(못 읽은 것은 「까닭」에)
-function 시작(입력, { 폴더 = '', 최근 = 20, 상한 = 시작상한, 기준뿌리 = 공용작업본(REPO), 원문 = {}, 범위밖허용 = false } = {}) {
+function 시작(입력, { 폴더 = '', 최근 = 20, 상한 = 시작상한, 기준뿌리 = 원문작업본(REPO), 원문 = {}, 범위밖허용 = false } = {}) {
   try {
     if (끔()) return { 줄: [], 까닭: 'SYNK_FLAW_LEDGER=off' };
     const s = String(입력 || '').trim();
@@ -781,7 +781,7 @@ function main(argv) {
   const 거르기 = argv.find((a, i) => !값자리.has(i) && !a.startsWith('--')) || '';
   const 일수 = Number(opt('--일수')) > 0 ? Number(opt('--일수')) : 0;
   const 최근 = Number(opt('--최근')) > 0 ? Math.floor(Number(opt('--최근'))) : 20;
-  const root = opt('--폴더') ? path.resolve(opt('--폴더')) : path.join(공용작업본(REPO), 'docs', '마케팅');
+  const root = opt('--폴더') ? path.resolve(opt('--폴더')) : path.join(원문작업본(REPO), 'docs', '마케팅');
   const 기준 = 기준읽기();
   const 부터 = 일수 ? new Date(Date.now() - 일수 * 86400000).toISOString() : '';
   let 편들 = 모으기(root, 기준, { 부터 });

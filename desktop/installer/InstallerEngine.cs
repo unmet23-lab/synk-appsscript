@@ -372,8 +372,7 @@ namespace Synk.SignalInstaller
             return code == 32 || code == 33;
         }
 
-        string InstallPayload(Action<InstallProgress> progress) { return InstallPayload(progress,BackendProcess.DeadlineMilliseconds); }
-        internal string InstallPayload(Action<InstallProgress> progress,int deadline)
+        internal void RunPayloadBackend(Action<InstallProgress> progress, int deadline, bool automatic)
         {
             Preflight();
             string cache = CreatePrivateCache();
@@ -402,12 +401,12 @@ namespace Synk.SignalInstaller
                     if (held.Length != spec.BackendBytes || !String.Equals(HashFile(backend), spec.BackendSHA256, StringComparison.OrdinalIgnoreCase))
                         throw FailureKind.Tag(new IOException("설치 파일이 온전하지 않아요. synk.im에서 다시 받아 주세요."), FailureKind.Damaged);
                     Preflight();
+                    bool desktopExists = ShortcutExists(DesktopShortcutPath());
                     progress(new InstallProgress(InstallStage.Installing, Short + "를 설치해요", "잠시만 기다려 주세요. 설치하는 동안에는 창을 닫을 수 없어요.", null));
-                    int exitCode=BackendProcess.Run(backend,cache,deadline,delegate { progress(new InstallProgress(InstallStage.Stopping, "설치를 멈춰요","설치 제한 시간을 넘겼어요. 설치를 멈춘 뒤 이전 상태를 확인해요.",null)); });
+                    int exitCode=BackendProcess.Run(backend,cache,deadline,delegate { progress(new InstallProgress(InstallStage.Stopping, "설치를 멈춰요","설치 제한 시간을 넘겼어요. 설치를 멈춘 뒤 이전 상태를 확인해요.",null)); }, automatic, desktopExists);
                     if (exitCode == 20) throw FailureKind.Tag(new InvalidOperationException(Short + "가 켜져 있거나, 켜져 있는지 확인하지 못했어요. " + Short + "를 닫고 다시 해 주세요."), FailureKind.AppRunning);
                     if (exitCode != 0) throw new IOException("설치를 마치지 못했어요. 다시 해 주세요. (코드 " + exitCode + ")");
                 }
-                return VerifyInstalled(progress);
             }
             finally
             {

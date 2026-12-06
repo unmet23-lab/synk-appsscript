@@ -274,6 +274,10 @@ function PC커밋시험(root, 머리, 시험) {
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (/^GIT_|^NODE_(?:OPTIONS|PATH)$/i.test(k)) delete env[k];
   delete env.NODE_TEST_CONTEXT;
+  // 독립 클론으로 들어가기 전에 원래 작업본에서 형제 저장소를 찾는다.
+  if (!env.SYNK_TALK_ROOT && 시험.includes('tests/synk-id-provision-guard.test.cjs')) {
+    env.SYNK_TALK_ROOT = require('../.claude/hooks/lib/형제저장소.js').형제경로(원본);
+  }
   const 확인 = (p, 단계) => {
     if (p.status !== 0 || p.error) throw Error(`PC 시험 ${단계} 실패 — ${(p.error?.message || String(p.stderr || '').trim()).slice(-500)}`);
     return p.stdout;

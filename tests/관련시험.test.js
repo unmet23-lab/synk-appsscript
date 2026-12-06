@@ -1266,36 +1266,37 @@ test('일꾼에 준비물이 없는 세 파일만 PC에 맡기고, 서버 전용
   assert.deepEqual([중복실패.시험, 중복실패.통과, 중복실패.실패수, 중복실패.건너뜀], [2, 1, 1, 0], '실패한 PC 판의 셈에 양쪽이 본 파일을 다시 더하지 않는다');
 });
 
-test('일꾼 — 새편 시험은 서버로 보내지 않고 처음부터 이 PC에 맡긴다(서버 자리의 공용 ~/repo에는 영상 기준 원문이 없어 명령줄 시험 둘이 서버에서만 늘 깨졌다, 12-05)', (t) => {
+test('일꾼은 현재 워크트리에서 영상 기준을 읽는 새편 시험을 실행한다', (t) => {
   const 새편 = 'tests/새편.test.js', 보통 = 'tests/다른.test.js';
   const root = 저장소(t, { [새편]: "require('node:test')('새편', () => {});\n", [보통]: "require('node:test')('됨', () => {});\n" });
   const 기록 = [];
   const 일꾼 = { 실행: (입력) => {
-    기록.push([입력.시험, 입력.이PC전용]);
+    기록.push(입력.시험);
+    assert.equal(입력.이PC전용, undefined);
     return 일꾼답(입력.시험.map(() => [일꾼TAP([['서버 시험', true]]), 0]));
   } };
   const r = 관련.돌리기({ root, 시험: [새편, 보통], 자리: false, 일꾼 });
-  assert.deepEqual(기록, [[[보통], [새편]]], '새편은 서버 목록에 없고 이 PC 몫으로만 넘어간다');
+  assert.deepEqual(기록, [[새편, 보통]]);
   assert.equal(r.통과함, true, JSON.stringify(r));
-  assert.equal(r.일꾼.이PC.파일, 1);
+  assert.deepEqual([r.시험, r.통과, r.건너뜀], [2, 2, 0]);
 });
 
-test('일꾼 — WORLD 저장 시험 셋은 서버로 보내지 않고 처음부터 이 PC에 맡긴다(맨 위에서 형제 SYNK-talk의 play-fixture를 require해 서버에서는 1번 줄에서 깨졌다, 12-05)', (t) => {
-  const 저장 = ['experiences/synk-world-app/qa/daily-tutor-store.test.mjs', 'experiences/synk-world-app/qa/life-progress-store.test.mjs',
-    'experiences/synk-world-app/qa/tutor-selection-store.test.mjs'];
-  const 보통 = 'tests/다른.test.js';
-  const root = 저장소(t, { ...Object.fromEntries(저장.map((파일) => [파일, "import test from 'node:test';\ntest('저장', () => {});\n"])),
-    [보통]: "require('node:test')('됨', () => {});\n" });
-  const 기록 = [];
+test('일꾼은 흠장부와 최종본검사를 실행하고 형제 SYNK-talk 원문이 필요한 시험은 PC에서 실행한다', (t) => {
+  const 형제필요 = ['experiences/synk-world-app/qa/daily-tutor-store.test.mjs', 'experiences/synk-world-app/qa/life-progress-store.test.mjs',
+    'experiences/synk-world-app/qa/tutor-selection-store.test.mjs', 'tests/synk-id-provision-guard.test.cjs'];
+  const 서버시험 = ['tests/흠장부.test.js', 'tests/최종본검사.test.js'];
+  const 시험 = [...서버시험, ...형제필요];
+  const root = 저장소(t, Object.fromEntries(시험.map(파일 => [파일, 파일.endsWith('.mjs')
+    ? "import test from 'node:test'; test('저장', () => {});\n" : "require('node:test')('됨', () => {});\n"])));
   const 일꾼 = { 실행: (입력) => {
-    기록.push([입력.시험, 입력.이PC전용]);
+    assert.deepEqual(입력.시험, 서버시험);
+    assert.deepEqual(입력.이PC전용, 형제필요);
     return 일꾼답(입력.시험.map(() => [일꾼TAP([['서버 시험', true]]), 0]));
   } };
-  const r = 관련.돌리기({ root, 시험: [저장[0], 보통, ...저장.slice(1)], 자리: false, 일꾼 });
-  assert.deepEqual(기록, [[[보통], 저장]], '저장 시험 셋은 서버 목록에 없고 이 PC 몫으로만 넘어간다');
+  const r = 관련.돌리기({ root, 시험, 자리: false, 일꾼 });
   assert.equal(r.통과함, true, JSON.stringify(r));
-  assert.equal(r.일꾼.이PC.파일, 3);
-  assert.deepEqual([r.시험, r.통과], [4, 4], '서버의 한 파일과 이 PC가 실제로 돈 세 파일을 함께 센다');
+  assert.equal(r.일꾼.이PC.파일, 4);
+  assert.deepEqual([r.시험, r.통과, r.건너뜀], [6, 6, 0]);
 });
 
 test('일꾼 — 학교 화면 브라우저 시험은 서버로 보내지 않고 처음부터 이 PC에 맡긴다(서버는 브라우저를 못 띄워 29건이 모두 깨졌다, 12-05)', (t) => {

@@ -2,7 +2,9 @@
 const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
 const { createProvider, credentialMode } = require('../tools/synk-id/provision-apply.cjs');
 // Load the actual existing guard without executing its credential-file reader.
-const moduleFixture = { exports: {} }, talkRoot = process.env.SYNK_TALK_ROOT || path.resolve(__dirname, '../../SYNK-talk');
+const { 형제경로 } = require('../.claude/hooks/lib/형제저장소.js');
+const moduleFixture = { exports: {} };
+const talkRoot = process.env.SYNK_TALK_ROOT || 형제경로(path.resolve(__dirname, '..'));
 vm.runInNewContext(fs.readFileSync(path.join(talkRoot, 'lib/자격증명.js'), 'utf8'), { module: moduleFixture, exports: moduleFixture.exports, require, __dirname: path.join(talkRoot, 'lib'), process, console });
 const guard = moduleFixture.exports;
 

@@ -44,4 +44,11 @@ function 미디어경로(p) {
   }
 }
 
-module.exports = { 공용작업본, 미디어경로 };
+// --no-checkout 클론에는 공용 색인도 원문도 없다. 그 경우에만 현재 워크트리에서 읽는다.
+// 색인이 있는 공용본에서 일부러 지운 원문은 워크트리의 옛 파일로 되살리지 않는다.
+function 원문작업본(뿌리) {
+  const 공용 = 공용작업본(뿌리);
+  return 공용 !== path.resolve(뿌리) && !fs.existsSync(path.join(공용, '.git', 'index')) ? path.resolve(뿌리) : 공용;
+}
+
+module.exports = { 공용작업본, 원문작업본, 미디어경로 };
