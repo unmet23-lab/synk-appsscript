@@ -1340,7 +1340,7 @@ test('메일연결: 계정마다 나눠 자격 보관소에만 저장하고(한 
   assert.equal(자식.status, 0, 자식.stderr);
   assert.deepEqual(파일들(집).filter((f) => !/\.lock$/.test(f)), 앞, '평문 파일을 쓰지 않는다');
   for (const f of 파일들(집)) assert.doesNotMatch(읽(f), /PLAIN-/, f);
-  assert.match(읽(path.join(REPO, 'tools', 'sns-자격.ps1')), /\^SYNK\/\(SNS\|RSI\|AUTO\)\//);
+  assert.match(읽(path.join(REPO, 'tools', 'sns-자격.ps1')), /\^SYNK\/\(SNS\|RSI\|AUTO\|SALES\)\//);
 });
 
 // ---------- 설치 ----------

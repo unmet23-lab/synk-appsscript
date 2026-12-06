@@ -1,4 +1,4 @@
-param(
+﻿param(
   [Parameter(Mandatory = $true, Position = 0)]
   [ValidateSet('get', 'set', 'has', 'delete')]
   [string]$Mode,
@@ -13,8 +13,8 @@ if (-not $IsWindows -and $env:OS -ne 'Windows_NT') {
   throw 'Windows 자격 증명 보관소는 Windows에서만 사용할 수 있습니다.'
 }
 
-if ($Target -notmatch '^SYNK/(SNS|RSI|AUTO)/[A-Za-z0-9._/-]+$') {
-  throw '자격 이름은 SYNK/SNS/ · SYNK/RSI/ · SYNK/AUTO/ 아래만 사용할 수 있습니다.'
+if ($Target -notmatch '^SYNK/(SNS|RSI|AUTO|SALES)/[A-Za-z0-9._/-]+$') {
+  throw '자격 이름은 SYNK/SNS/ · SYNK/RSI/ · SYNK/AUTO/ · SYNK/SALES/ 아래만 사용할 수 있습니다.'
 }
 
 if (-not ('SynkCredentialNative' -as [type])) {
