@@ -74,7 +74,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s5",
-    "key": "its whole dome sags down a little lower, deflated"
+    "key": "its whole dome sinks down a little lower, deflated"
   },
   "s6": {
     "model": "Omni 1.2 Flash",
@@ -118,7 +118,7 @@
     "cost": "9",
     "dur": "3초",
     "proj": "omni",
-    "start": "s10",
+    "start": "s10v2",
     "key": "a deep pink blush spreads across both sides of its dome"
   },
   "s11": {

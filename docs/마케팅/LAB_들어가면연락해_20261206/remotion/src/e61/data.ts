@@ -18,16 +18,16 @@ export const CUTS: Cut[] = [
   { at: 6.2, len: 2.4, vid: 's4.mp4', from: 0, 크기: '가깝게', 일: '배우는 말 ① 「들어가면 연락해.」 첫 번 — 마린의 담담한 손 인사' },
   { at: 8.6, len: 2.4, vid: 's4.mp4', from: 2.2, zoom: 1.25, ox: 50, oy: 35, 크기: '아주 가깝게', 일: '① 천천히 한 번 더 — 마린 얼굴로 다가간다' },
   { at: 11, len: 1.8, vid: 's5.mp4', from: 0, 크기: '아주 가깝게', 일: '쌓임 둘 — 굳어 버린 몽글 「…사랑해는?」' },
-  { at: 12.8, len: 1.8, vid: 's6.mp4', from: 0, oy: 80, ox: 82, 크기: '넓게', 일: '쌓임 셋 — 뒤도 안 보고 가는 마린, 혼자 남은 몽글 앞으로 낙엽 하나 「차갑다…」' },
+  { at: 12.8, len: 1.8, vid: 's6.mp4', from: 0, zoom: 1.45, oy: 92, ox: 4, 크기: '넓게', 일: '쌓임 셋 — 뒤도 안 보고 가는 마린, 혼자 남은 몽글 앞으로 낙엽 하나 「차갑다…」' },
   { at: 14.6, len: 1.6, vid: 's7.mp4', from: 0, 크기: '가깝게', 일: '지하철 — 옆자리 폰은 깜깜(연락 없음), 몽글 한숨 「하아…」' },
   { at: 16.2, len: 1.8, vid: 's8.mp4', from: 0, 크기: '넓게', 일: '기숙사 방 — 침대에 내려앉자 폰이 부르르 빛난다' },
   { at: 18, len: 2.0, vid: 's9.mp4', from: 0, 크기: '아주 가깝게', 일: '배우는 말 ② 문자 「도착했어?」 첫 번 — 빛나는 폰 너머 몽글 눈' },
-  { at: 20, len: 2.4, vid: 's10.mp4', from: 0, 크기: '가깝게', 일: '반전 — ② 천천히 한 번 더, 마음 씀이었다는 걸 알아채 볼이 빨개지는 몽글' },
+  { at: 20, len: 2.4, vid: 's10.mp4', from: 0, oy: 70, 크기: '가깝게', 일: '반전 — ② 천천히 한 번 더, 마음 씀이었다는 걸 알아채 볼이 빨개지는 몽글' },
   { at: 22.4, len: 2.0, vid: 's11.mp4', from: 0, 크기: '아주 가깝게', 일: '폰 앞에서 녹아내리는 몽글 「드라마보다 좋아…」' },
   { at: 24.4, len: 2.6, vid: 's12.mp4', from: 0, 크기: '가깝게', 일: '끝 새 사건 — 몸으로 폰을 눌러 드라마처럼 「응! 사랑해!!」 답장' },
-  { at: 27, len: 3.5, vid: 's13.mp4', from: 0, 크기: '가깝게', 일: '끝 반응 — 이불 속 마린이 붉어져 이불을 끌어올리며 「…나도. 잘 자!」' },
+  { at: 27, len: 3.0, vid: 's13.mp4', from: 0, 크기: '가깝게', 일: '끝 반응 — 이불 속 마린이 붉어져 이불을 끌어올리며 「…나도. 잘 자!」' },
 ];
-export const FILM = 30.5; // 이해 시험 v1(haiku · GPT 「12~16초 늘어짐」) — 7 · 8칸을 0.6초 줄임
+export const FILM = 30.0; // 최종 확인(Fable 5.2) P2 「끝 칸 앞 1.2초가 비어 보임」 — 마린 목소리를 말풍선에 맞춰 당기고 끝 칸 3.0초
 // 한 장면 먼저(장면 심사 6초) — 지하철 꺼진 폰 → 방에 들어오자 폰이 부르르 → 빛나는 폰 너머 몽글 눈
 export const SCENE_FROM = 14.6;
 export const SCENE_TO = 20;
@@ -39,13 +39,13 @@ export const VO: [number, string, number?][] = [
   [6.55, 'r1'], // 들어가면 연락해.(배우는 말 첫 번)
   [8.85, 'r1b'], // 들어가면, 연락해.(천천히)
   [11.35, 'm2'], // …사랑해는?(이해 시험 v1 「왜 차가운지」 — 기대한 말을 묻는다)
-  [13.75, 'm3'], // 차갑다…
+  [13.2, 'm3'], // 차갑다…
   [14.85, 'm4'], // 하아…
   [18.35, 'm5'], // 도착했어?(문자를 소리 내 읽음 — 첫 번)
   [20.35, 'm5b'], // 도착, 했어?(천천히)
   [22.75, 'm6'], // 드라마보다 좋아…
   [24.9, 'm7'], // 응! 사랑해!!
-  [28.2, 'r2'], // …나도. 잘 자!
+  [27.6, 'r2'], // …나도. 잘 자!
 ];
 export const SFX: [number, string, number][] = [
   [0.2, 'drama.wav', 0.5], // 드라마 두둥
@@ -68,11 +68,11 @@ export const SFX: [number, string, number][] = [
 // 머리 글 — 두 판 꼬리표(원본 「… vs. Korean drama:」 꼴). 드라마 판은 자홍 금테, 현실 판은 지하철 초록(교훈 L02 — 지난 편의 물음 상자와 다른 꼴)
 export const HEADS: { at: number; to: number; t: string; 꼴: '드라마' | '현실'; 둘째?: string }[] = [
   { at: 0, to: 2.2, t: 'K-drama goodbye:', 꼴: '드라마' as const },
-  { at: 4.2, to: 6.2, t: 'Real Korea goodbye:', 꼴: '현실' as const, 둘째: 'with Marin, my Korean friend' }, // 이해 시험 v1 「마린 이름이 20초에야」 — 이름을 머리 글 둘째 줄로(따로 띄우면 화면 글 검사 0.83초 걸림)
+  { at: 4.2, to: 6.2, t: 'Real-life goodbye:', 꼴: '현실' as const, 둘째: 'with Marin, my Korean friend' }, // 이해 시험 v1 「마린 이름이 20초에야」 — 이름을 머리 글 둘째 줄로(따로 띄우면 화면 글 검사 0.83초 걸림)
 ];
 // 뜻 줄 — 반전 칸에서 겉뜻과 속뜻을 잇는다(교훈 L03 — 「들어가면 연락해 = I care about you」)
 // 이해 시험 v1 haiku 「앞의 Text me when you get home과 다른 뜻으로 나와 헷갈림」 → 겉뜻 위에 속뜻임을 「really means」로 밝히고 두 줄로
-export const MEANING = { at: 20.7, to: 24, ko: '들어가면 연락해', en: 'really means “I care about you”', y: 1230 };
+export const MEANING = { at: 21.4, to: 24.0, ko: '들어가면 연락해', en: 'really means “I care about you”', y: 1230 };
 
 // 문자 상자 — 폰 화면에 뜬 문자(머리 줄에 보낸 사람 — 교훈 L21). 배우는 말 칸(key)은 중괄호 한 겹으로 두어야 플로우영상 점검이 at · to를 잰다
 export type Chat = { key?: string; at: number; to: number; 머리: string; ko: string; read: string; mean: string; top: number; 꼬리x: number; 나: boolean; 표정먼저?: number };
@@ -87,8 +87,8 @@ export const SAYS: 말풍선말[] = [
   { at: 2.2, to: 4.2, ko: ['꺄아~!'], mean: 'So romantic~!', x: 560, y: 690, 꼬리x: 560, 크기: 92, 뜻크기: 58 },
   { key: '들어가면 연락해', at: 6.2, to: 11, 표정먼저: 0.2, ko: ['들어가면 연락해.'], read: 'deureogamyeon yeollakhae', mean: 'Text me when you get home.', x: 540, y: 600, 꼬리x: 560, 크기: 86, 뜻크기: 54, 읽크기: 50 },
   { at: 11, to: 12.8, ko: ['…사랑해는?'], mean: 'No “I love you”...?', x: 540, y: 650, 꼬리x: 540, 크기: 92, 뜻크기: 58 },
-  { at: 12.8, to: 14.6, ko: ['차갑다…'], mean: 'So cold...', x: 330, y: 1225, 꼬리x: 230, 크기: 88, 뜻크기: 56 },
+  { at: 12.8, to: 14.6, ko: ['차갑다…'], mean: 'So cold...', x: 360, y: 1010, 꼬리x: 300, 크기: 88, 뜻크기: 56 },
   { at: 14.6, to: 16.2, ko: ['하아…'], mean: '(sigh)', x: 420, y: 840, 꼬리x: 400, 크기: 86, 뜻크기: 54 },
   { at: 22.4, to: 24.4, ko: ['드라마보다 좋아…'], mean: 'Better than any K-drama...', x: 540, y: 620, 꼬리x: 520, 크기: 82, 뜻크기: 52 },
-  { at: 27, to: 30.5, ko: ['…나도. 잘 자!'], mean: '...Me too. Good night!', x: 540, y: 560, 꼬리x: 560, 크기: 80, 뜻크기: 52 },
+  { at: 27, to: 30, ko: ['…나도. 잘 자!'], mean: '...Me too. Good night!', x: 540, y: 560, 꼬리x: 560, 크기: 80, 뜻크기: 52 },
 ];

@@ -84,17 +84,13 @@ const ChatBox: React.FC<{ c: Chat }> = ({ c }) => {
   return (
     <div style={{ position: 'absolute', left: 0, right: 0, top: c.top, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o, transform: `translateX(-48px) scale(${0.85 + 0.15 * p})`, transformOrigin: '50% 100%' }}>
       <div style={{ position: 'relative', filter: 'drop-shadow(0 12px 16px rgba(0,0,0,0.38))' }}>
-        <div style={{ background: 바탕, border: `5px solid ${INK}`, borderRadius: 34, padding: '14px 44px 18px', textAlign: 'center', minWidth: 520 }}>
-          <div style={{ fontFamily: EN, fontWeight: 700, fontSize: 48, color: '#6B5647', lineHeight: 1.25, whiteSpace: 'nowrap' }}>{c.머리}</div>
+        <div style={{ background: 바탕, border: `5px solid ${INK}`, borderRadius: 26, padding: '14px 44px 18px', textAlign: 'center', minWidth: 520 }}>
+          <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 54, color: '#6B5647', lineHeight: 1.25, whiteSpace: 'nowrap' }}>{c.머리}</div>
           <div style={{ height: 3, background: 'rgba(43,27,18,0.18)', borderRadius: 2, margin: '8px 6px 10px' }} />
           <div style={{ fontFamily: KO, fontWeight: 800, fontSize: 92, color: INK, lineHeight: 1.12, whiteSpace: 'nowrap' }}>{c.ko}</div>
           <div style={{ fontFamily: EN, fontWeight: 700, fontSize: 52, color: '#4A3A30', lineHeight: 1.2, whiteSpace: 'nowrap' }}>{c.read}</div>
           <div style={{ fontFamily: EN, fontWeight: 700, fontSize: 56, color: MEAN, lineHeight: 1.18, whiteSpace: 'nowrap' }}>{c.mean}</div>
         </div>
-        <svg width={60} height={44} style={{ position: 'absolute', left: `calc(50% - 30px + ${c.꼬리x - 540}px)`, bottom: -38 }}>
-          <path d="M 4 0 L 30 40 L 56 0 Z" fill={바탕} stroke={INK} strokeWidth={5} strokeLinejoin="round" />
-          <rect x={6} y={0} width={48} height={6} fill={바탕} />
-        </svg>
       </div>
     </div>
   );

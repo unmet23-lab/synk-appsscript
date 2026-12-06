@@ -7,7 +7,8 @@ const fs = require('fs');
 const path = require('path');
 const here = __dirname;
 const 판기본 = process.argv[2] || 'a';
-const START = {};
+// 12-06 최종 확인(Fable 5.2) P2 「11칸에서 폰이 사라짐」 → 시작 그림 s10v2(폰이 앞에 보임)
+const START = { s10: 's10v2' };
 const B판 = (process.env.B || '').split(',').filter(Boolean);
 const C판 = (process.env.C || '').split(',').filter(Boolean);
 const CK = {};
