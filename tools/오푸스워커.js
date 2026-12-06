@@ -874,19 +874,31 @@ function 원격전확인(옵션, env, 덧) {
   return { 원격, 저장소 };
 }
 
-/** 켜진 서버만 본다(켜기: false) — { 주소 } 또는 { 까닭 }. 상한을 넘기면 더 기다리지 않는다. */
+/** 켜진 서버만 본다(켜기: false) — { 주소 } 또는 { 까닭 }. 상한을 넘기면 더 기다리지 않는다.
+ * 상한을 넘기거나 어떤 까닭으로든 끝나면 조회를 AbortSignal로 끊는다 — 남은 fetch · 타이머 · ssh 자식이 프로세스 종료를 붙잡지 않게(GA4).
+ * signal을 무시하는 주소얻기도 그대로 동작한다. */
 async function 서버켜짐확인(일꾼서버, 상한ms) {
-  const 프로브 = Promise.resolve().then(() => 일꾼서버.주소얻기({ 켜기: false, 최대기다림초: 20 }));
-  프로브.catch(() => {}); // 시간 초과 뒤 늦게 오는 거절을 흡수한다
+  const ac = new AbortController();
+  const 프로브 = Promise.resolve().then(() => 일꾼서버.주소얻기({ 켜기: false, 최대기다림초: 20, signal: ac.signal }));
+  프로브.catch(() => {}); // 시간 초과 뒤 늦게 오는 거절(중단 포함)을 흡수한다
   let timer = null;
+  let 성공 = false;
   const 시간초과 = new Promise(resolve => {
-    timer = setTimeout(() => resolve({ 까닭: `${Math.round(상한ms / 100) / 10}초 안에 답이 없다` }), 상한ms);
+    timer = setTimeout(() => {
+      ac.abort();
+      resolve({ 까닭: `${Math.round(상한ms / 100) / 10}초 안에 답이 없다` });
+    }, 상한ms);
   });
   try {
-    return await Promise.race([프로브.then(주소 => (주소 ? { 주소 } : { 까닭: '꺼져 있다' })), 시간초과]);
+    const 결과 = await Promise.race([프로브.then(주소 => (주소 ? { 주소 } : { 까닭: '꺼져 있다' })), 시간초과]);
+    성공 = Boolean(결과.주소);
+    return 결과;
   } catch (e) {
     return { 까닭: 짧게(e?.message || e, 120) };
-  } finally { clearTimeout(timer); }
+  } finally {
+    clearTimeout(timer);
+    if (!성공) ac.abort();
+  }
 }
 
 /** 덧(시험용): { 원래글, 원격, 원격덧, 일꾼서버, 열쇠있음, 원본주소, 미커밋한도, 프로브상한ms, 잠금대기초, 실행로컬 }. */

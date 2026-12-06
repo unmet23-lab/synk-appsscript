@@ -1382,7 +1382,11 @@ test('라우팅 auto · 켜진 서버면 --로컬대체 · 잠금 5초 · 받은
   const r = await stderr잡기(() => 오푸스워커.실행(['--model', 'm', '--작업폴더', 뿌리], {}, 판값.덧));
   assert.equal(r.값, 0);
   assert.match(r.글, /일꾼 서버\(synk-worker-1\)가 켜져 있어 원격으로 실행한다/);
-  assert.deepEqual(판값.기록.주소, [{ 켜기: false, 최대기다림초: 20 }]);
+  assert.equal(판값.기록.주소.length, 1);
+  const { signal: 조회신호, ...조회옵션 } = 판값.기록.주소[0];
+  assert.deepEqual(조회옵션, { 켜기: false, 최대기다림초: 20 });
+  assert.ok(조회신호 instanceof AbortSignal);
+  assert.equal(조회신호.aborted, false, '켜진 서버를 받으면 조회를 끊지 않는다');
   assert.equal(판값.기록.원격.length, 1);
   const { argv, 덧 } = 판값.기록.원격[0];
   assert.deepEqual(argv, ['--로컬대체', '--model', 'm', '--작업폴더', 뿌리]);
@@ -1449,6 +1453,45 @@ test('라우팅 auto · 영영 답하지 않는 서버 확인(활성 핸들 없�
   const 자식 = spawnSync(process.execPath, ['-e', 글], { env, encoding: 'utf8', timeout: 30000 });
   assert.equal(자식.stdout, '로컬실행', 자식.stderr);
   assert.equal(자식.status, 7, 자식.stderr);
+});
+
+test('라우팅 auto · 확인 시간 초과면 주소얻기에 넘긴 signal을 중단하고, 실패 · 꺼짐에도 끝난 뒤 중단한다', async t => {
+  const 뿌리 = 저장소만들기(t);
+  const 받은 = [];
+  const 판값 = 라우팅판({ 주소: o => { 받은.push(o.signal); return new Promise(() => {}); } });
+  const r = await stderr잡기(() => 오푸스워커.실행(['--작업폴더', 뿌리], {}, { ...판값.덧, 프로브상한ms: 30 }));
+  assert.equal(r.값, 0);
+  assert.match(r.글, /답이 없다/);
+  assert.equal(받은.length, 1);
+  assert.ok(받은[0] instanceof AbortSignal);
+  assert.equal(받은[0].aborted, true);
+  for (const 답 of [null, () => Promise.reject(new Error('API 거절'))]) {
+    const 신호들 = [];
+    const 판 = 라우팅판({ 주소: o => { 신호들.push(o.signal); return typeof 답 === 'function' ? 답() : 답; } });
+    await stderr잡기(() => 오푸스워커.실행(['--작업폴더', 뿌리], {}, { ...판.덧, 프로브상한ms: 1000 }));
+    assert.equal(신호들[0].aborted, true);
+  }
+});
+
+test('라우팅 auto · signal을 존중하는 느린 확인(5초)에 상한 30ms면 자식 프로세스가 이 PC 실행 뒤 곧바로(1초 안) 끝난다', async t => {
+  const 뿌리 = 저장소만들기(t);
+  const 글 = `const w = require(${JSON.stringify(워커)}); const 원격 = require(${JSON.stringify(path.join(__dirname, '..', 'tools', '원격오푸스워커.js'))});
+    const 느린 = ({ signal }) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve('1.2.3.4'), 5000);
+      signal?.addEventListener('abort', () => { clearTimeout(timer); const e = new Error('중단'); e.name = 'AbortError'; reject(e); }, { once: true });
+    });
+    const 시작 = Date.now();
+    w.실행(['--작업폴더', ${JSON.stringify(뿌리)}], {}, { 원격, 열쇠있음: () => true, 원래글: '지시',
+      일꾼서버: { 서버이름: 'synk-worker-1', 주소얻기: 느린 }, 프로브상한ms: 30,
+      실행로컬: async () => { process.stdout.write('로컬실행'); return 7; } }).then(c => { process.exitCode = c; });
+    process.on('exit', () => process.stderr.write('걸린ms=' + (Date.now() - 시작)));`;
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const 자식 = spawnSync(process.execPath, ['-e', 글], { env, encoding: 'utf8', timeout: 30000 });
+  assert.equal(자식.stdout, '로컬실행', 자식.stderr);
+  assert.equal(자식.status, 7, 자식.stderr);
+  const 걸린 = Number((자식.stderr.match(/걸린ms=(\d+)/) || [])[1]);
+  assert.ok(Number.isFinite(걸린) && 걸린 < 1000, `5초 타이머를 기다리지 않아야 한다: ${자식.stderr}`);
 });
 
 test('라우팅 auto · --resume · SYNK_일꾼=끔 · 열쇠 없음 · 비 git · 다른 origin · 긴 인자 · 큰 미커밋 변경은 서버를 묻지 않고 이 PC에서 돈다', async t => {

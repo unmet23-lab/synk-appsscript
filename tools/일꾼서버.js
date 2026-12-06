@@ -25,7 +25,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const 자격경로 = path.join(os.homedir(), '.clasprc.json'); // unmet23 — cloud-platform 범위가 들어 있다
 const 결제 = '0161FA-7C996C-F1B948';                      // unmet23 결제 계정 · 개발자 프로그램 크레딧이 들어오는 곳
@@ -352,26 +352,67 @@ fi
 exit $rc
 `;
 
-const 잠깐 = (ms) => new Promise((r) => setTimeout(r, ms));
+function abortError(signal) {
+  const 까닭 = signal?.reason;
+  if (까닭 instanceof Error && 까닭.name === 'AbortError') return 까닭;
+  const e = new Error('중단했다(AbortSignal)');
+  e.name = 'AbortError';
+  e.code = 'ABORT_ERR';
+  if (까닭 !== undefined) e.cause = 까닭;
+  return e;
+}
+function 중단확인(signal) { if (signal?.aborted) throw abortError(signal); }
+
+/** ms만큼 쉰다. signal이 중단되면 타이머를 치우고 곧바로 AbortError로 거절한다(정상 종료 때는 리스너를 뗀다). */
+function 잠깐(ms, signal) {
+  if (signal?.aborted) return Promise.reject(abortError(signal));
+  return new Promise((resolve, reject) => {
+    let 끝남 = false;
+    const 그만 = () => {
+      if (끝남) return;
+      끝남 = true;
+      clearTimeout(timer);
+      reject(abortError(signal));
+    };
+    const timer = setTimeout(() => {
+      if (끝남) return;
+      끝남 = true;
+      signal?.removeEventListener?.('abort', 그만);
+      resolve();
+    }, ms);
+    signal?.addEventListener?.('abort', 그만, { once: true });
+  });
+}
 const 기본 = `https://compute.googleapis.com/compute/v1/projects/${프로젝트}`;
 
-async function 토큰() {
-  const j = JSON.parse(fs.readFileSync(자격경로, 'utf8'));
+async function 토큰({ signal, fetchImpl = fetch, 자격 = null } = {}) {
+  중단확인(signal);
+  const j = 자격 || JSON.parse(fs.readFileSync(자격경로, 'utf8'));
   const t = (j.tokens && j.tokens.default) || j;
-  const r = await fetch('https://oauth2.googleapis.com/token', {
+  const r = await fetchImpl('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: t.client_id, client_secret: t.client_secret, refresh_token: t.refresh_token, grant_type: 'refresh_token' }),
+    ...(signal ? { signal } : {}),
   });
-  const 답 = await r.json().catch(() => ({}));
+  // 본문을 읽는 도중 중단되면 AbortError를 그대로 던진다. JSON 파싱 오류일 때만 빈 답으로 본다(GPT GA5).
+  let 답;
+  try { 답 = await r.json(); } catch (e) {
+    중단확인(signal);
+    if (e?.name === 'AbortError') throw e;
+    답 = {};
+  }
   if (!답.access_token) throw new Error(`토큰 갱신 실패 ${r.status} — unmet23로 npx clasp login`);
   return 답.access_token;
 }
 
-async function 부르기(tok, 방법, url, 몸) {
+async function 부르기(tok, 방법, url, 몸, { signal } = {}) {
+  중단확인(signal);
   const h = { authorization: `Bearer ${tok}`, 'content-type': 'application/json', 'x-goog-user-project': 청구지 };
-  const r = await fetch(url, { method: 방법, headers: h, body: 몸 ? JSON.stringify(몸) : undefined });
-  const txt = await r.text();
+  const r = await fetch(url, { method: 방법, headers: h, body: 몸 ? JSON.stringify(몸) : undefined, ...(signal ? { signal } : {}) });
+  let txt;
+  try { txt = await r.text(); } catch (e) { 중단확인(signal); throw e; }
+  중단확인(signal);
   let j; try { j = JSON.parse(txt); } catch { j = { _raw: txt.slice(0, 300) }; }
   return { ok: r.ok, 코드: r.status, j };
 }
@@ -389,10 +430,11 @@ async function 작업기다림(tok, op, 한도초 = 180) {
   throw new Error('작업이 제한 시간 안에 끝나지 않았다');
 }
 
-async function 서버찾기(tok) {
+async function 서버찾기(tok, { signal, 부르기: 부르기함수 = 부르기 } = {}) {
   const 오류 = [];
   for (const 존 of 존후보) {
-    const r = await 부르기(tok, 'GET', `${기본}/zones/${존}/instances/${서버이름}`);
+    중단확인(signal);
+    const r = await 부르기함수(tok, 'GET', `${기본}/zones/${존}/instances/${서버이름}`, undefined, signal ? { signal } : undefined);
     if (r.ok) return { 존, j: r.j };
     // 404만 「그 존에 없다」다 — 권한 · 할당 · 일시 오류를 「서버가 없다」로 읽으면 켜진 서버를 못 끈다(GPT 11-26 GA11).
     // 한 존의 일시 오류가 다른 존의 서버 찾기를 막지 않게 끝까지 본 뒤 던진다(다시 검수 GA2).
@@ -429,21 +471,23 @@ function 원자쓰기(p, 글) {
 }
 
 /** <고정자리>.lock(wx)을 쥔 채로 일을 한다. 10초 넘은 낡은 잠금은 치우고, 15초 안에 못 쥐면 던진다. */
-async function 고정잠금(고정자리, 일) {
+async function 고정잠금(고정자리, 일, { signal } = {}) {
   const 잠금 = `${고정자리}.lock`;
   const 끝 = Date.now() + 15000;
   for (;;) {
+    중단확인(signal);
     try { fs.writeFileSync(잠금, `${process.pid}\n`, { flag: 'wx' }); break; } catch (e) {
       if (e.code !== 'EEXIST') throw e;
       try { if (Date.now() - fs.statSync(잠금).mtimeMs > 10000) { fs.rmSync(잠금, { force: true }); continue; } } catch (e2) { if (e2.code === 'ENOENT') continue; throw e2; }
       if (Date.now() > 끝) throw new Error(`열쇠 고정 잠금을 쥐지 못했다(${잠금})`);
-      await 잠깐(50 + Math.floor(Math.random() * 100));
+      await 잠깐(50 + Math.floor(Math.random() * 100), signal);
     }
   }
   try { return 일(); } finally { fs.rmSync(잠금, { force: true }); }
 }
 
-async function 열쇠지문고정(tok, s, { 부르기: 부르기함수 = 부르기, 주소장: 고정자리 = 주소장 } = {}) {
+async function 열쇠지문고정(tok, s, { 부르기: 부르기함수 = 부르기, 주소장: 고정자리 = 주소장, signal } = {}) {
+  중단확인(signal);
   const id = String(s.j.id || '');
   if (!id) return false;
   const id자리 = `${고정자리}.id`;
@@ -451,7 +495,8 @@ async function 열쇠지문고정(tok, s, { 부르기: 부르기함수 = 부르�
   // 같은 인스턴스의 열쇠가 이미 고정돼 있으면 게스트 속성을 다시 읽지 않는다 — 서버 안의 비관리자 프로세스가 게스트 속성을 바꿔도
   // 정상 접속이 막히지 않고(고정한 열쇠는 ssh의 StrictHostKeyChecking이 그대로 대조한다) API 호출도 준다(remote-opus-worker v2 GPT GD4).
   if (처음.있던 !== null && 처음.있던id === id) return true;
-  const r = await 부르기함수(tok, 'GET', `${기본}/zones/${s.존}/instances/${서버이름}/getGuestAttributes?queryPath=hostkeys/`);
+  const r = await 부르기함수(tok, 'GET', `${기본}/zones/${s.존}/instances/${서버이름}/getGuestAttributes?queryPath=hostkeys/`, undefined, signal ? { signal } : undefined);
+  중단확인(signal);
   const ed = (r.ok ? (r.j.queryValue?.items || []) : []).find((x) => x.key === 'ssh-ed25519');
   if (!ed) return false;
   const 줄 = `${별칭} ssh-ed25519 ${ed.value.trim()}\n`;
@@ -468,7 +513,7 @@ async function 열쇠지문고정(tok, s, { 부르기: 부르기함수 = 부르�
     원자쓰기(고정자리, 줄);
     원자쓰기(id자리, `${id}\n`);
     return true;
-  });
+  }, { signal });
 }
 
 /** 접속 인자. 사용자를 주지 않으면 runner다. */
@@ -478,23 +523,74 @@ function ssh인자(주소, { 사용자: 대상사용자 = 사용자 } = {}) {
     '-o', `HostKeyAlias=${별칭}`, '-o', 'CheckHostIP=no', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=30', `${대상사용자}@${주소}`];
 }
 
-/* 다른 도구용: 켜져 있으면 주소, 아니면 null. 켜기 = true면 꺼진 서버를 켜고 sshd가 받을 때까지 기다린다. */
-async function 주소얻기({ 켜기: 켤까 = false, 최대기다림초 = 150 } = {}) {
-  const tok = await 토큰();
-  let s = await 서버찾기(tok);
+/** 비동기 SSH 준비 확인(`ssh … true`). 종료 0이면 true다. timeoutMs가 지나거나 signal이 중단되면 자식을 곧바로 죽이고
+ * 타이머 · 리스너를 모두 치운다 — spawnSync처럼 이벤트 루프를 막지 않아 부른 쪽의 시간 초과가 실제로 끝을 낸다(GA4).
+ * signal 중단이면 AbortError로 거절하고, 시간 초과 · 실행 실패는 false다. */
+function ssh확인(주소, { timeoutMs = 20000, signal = null, spawnImpl = spawn, 인자 = null } = {}) {
+  if (signal?.aborted) return Promise.reject(abortError(signal));
+  return new Promise((resolve, reject) => {
+    let 끝남 = false;
+    let 자식 = null;
+    let timer = null;
+    const 정리 = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', 그만);
+    };
+    const 죽이기 = () => { try { if (자식 && 자식.exitCode === null && !자식.killed) 자식.kill(); } catch { /* 이미 끝났다 */ } };
+    const 마침 = (값, 오류) => {
+      if (끝남) return;
+      끝남 = true;
+      정리();
+      if (오류) reject(오류); else resolve(값);
+    };
+    function 그만() { 죽이기(); 마침(null, abortError(signal)); }
+    signal?.addEventListener?.('abort', 그만, { once: true });
+    try {
+      자식 = spawnImpl('ssh', 인자 || [...ssh인자(주소), 'true'], { stdio: 'ignore', windowsHide: true });
+    } catch { 마침(false); return; }
+    timer = setTimeout(() => { 죽이기(); 마침(false); }, Math.max(1, timeoutMs));
+    자식.once?.('error', () => 마침(false));
+    자식.once?.('exit', (code) => 마침(code === 0));
+  });
+}
+
+/* 다른 도구용: 켜져 있으면 주소, 아니면 null. 켜기 = true면 꺼진 서버를 켜고 sshd가 받을 때까지 기다린다.
+ * signal이 중단되면 단계마다 곧바로 AbortError로 멈춘다(진행 중인 fetch · 대기 · ssh 자식도 함께 끊는다).
+ * 덧(시험용): { 토큰, 서버찾기, 부르기, 열쇠지문고정, ssh확인, 잠깐 } 갈아끼우기. */
+async function 주소얻기({ 켜기: 켤까 = false, 최대기다림초 = 150, signal = null } = {}, 덧 = {}) {
+  const 토큰함수 = 덧.토큰 || 토큰;
+  const 부르기함수 = 덧.부르기 || 부르기;
+  const 찾기 = 덧.서버찾기 || ((tok, o) => 서버찾기(tok, { ...o, 부르기: 부르기함수 }));
+  const 고정 = 덧.열쇠지문고정 || ((tok, s, o) => 열쇠지문고정(tok, s, { ...o, 부르기: 부르기함수 }));
+  const 확인 = 덧.ssh확인 || ssh확인;
+  const 쉬기 = 덧.잠깐 || 잠깐;
+  const sig = signal ? { signal } : {};
+  중단확인(signal);
+  const tok = await 토큰함수(sig);
+  중단확인(signal);
+  let s = await 찾기(tok, sig);
+  중단확인(signal);
   if (!s) return null;
   const 끝 = Date.now() + 최대기다림초 * 1000;
   if (s.j.status !== 'RUNNING' && 켤까) {
-    if (s.j.status === 'TERMINATED' || s.j.status === 'STOPPED') await 부르기(tok, 'POST', `${기본}/zones/${s.존}/instances/${서버이름}/start`, {});
-    while (Date.now() < 끝) { await 잠깐(5000); s = await 서버찾기(tok); if (s?.j.status === 'RUNNING') break; }
+    if (s.j.status === 'TERMINATED' || s.j.status === 'STOPPED') await 부르기함수(tok, 'POST', `${기본}/zones/${s.존}/instances/${서버이름}/start`, {}, sig);
+    while (Date.now() < 끝) {
+      await 쉬기(5000, signal);
+      s = await 찾기(tok, sig);
+      중단확인(signal);
+      if (s?.j.status === 'RUNNING') break;
+    }
   }
   if (!s || s.j.status !== 'RUNNING') return null;
-  while (!(await 열쇠지문고정(tok, s)) && Date.now() < 끝) await 잠깐(4000);
+  while (!(await 고정(tok, s, sig)) && Date.now() < 끝) { 중단확인(signal); await 쉬기(4000, signal); }
+  중단확인(signal);
   const 주소 = 서버요약(s).주소;
   while (Date.now() < 끝) {
-    const r = spawnSync('ssh', [...ssh인자(주소), 'true'], { encoding: 'utf8', timeout: 20000, windowsHide: true });
-    if (r.status === 0) return 주소;
-    await 잠깐(4000);
+    const timeoutMs = Math.min(20000, Math.max(1000, 끝 - Date.now()));
+    if (await 확인(주소, { timeoutMs, signal })) return 주소;
+    중단확인(signal);
+    if (Date.now() >= 끝) break;
+    await 쉬기(4000, signal);
   }
   return null;
 }
@@ -787,5 +883,5 @@ if (require.main === module) {
   })().catch((e) => { console.error(`\n🔴 ${e.message}\n`); process.exit(1); });
 }
 
-module.exports = { 주소얻기, ssh인자, 열쇠지문고정, 사용자, 클로드사용자, 클로드로그인뿌리, 클로드잠금뿌리, 클로드작업뿌리, 클로드저장소미러, 클로드노드캐시,
+module.exports = { 주소얻기, 잠깐, 토큰, ssh확인, abortError, ssh인자, 열쇠지문고정, 사용자, 클로드사용자, 클로드로그인뿌리, 클로드잠금뿌리, 클로드작업뿌리, 클로드저장소미러, 클로드노드캐시,
   클로드슬롯수, 클로드슬롯사용자목록, 클로드슬롯잠금뿌리, 클로드슬롯작업뿌리, 클로드슬롯로그인뿌리, 클로드슬롯준비표식,프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 시작스크립트, 머신검증 };
