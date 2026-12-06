@@ -806,3 +806,13 @@ test('[4차 B6] 몽골어 2번 질문은 짧은 제목과 시험 이름 부제�
   assert.doesNotMatch(app, /L\('q2'\) \+ ' \(' \+ L\('q2Hint'\) \+ '\)' \}\)/);
   assert.match(app, /L\('q2'\), el\('small', \{ class: 'label-sub', text: L\('q2Hint'\) \}\)/);
 });
+
+test('[마감 P1] 화면과 복사표 일치, popstate 앞으로 가기 복원, 과정·급수 선택 시 needFirst 해제, 1,000원 기준 환율 안내', () => {
+  const app = readText('app.js');
+  assert.match(app, /const summaryText = buildSummary\(lastResult \|\| evaluate\(state\), state\.lang\);/);
+  assert.match(app, /ev\.state && ev\.state\.studyCheck === 'result' && isReady\(state\)/);
+  assert.match(app, /if \(next\.track && next\.topik !== null\) needFirst = false;/);
+  assert.match(t('ko', 'fxHint'), /1,000원 기준[\s\S]*2720/);
+  assert.match(t('en', 'fxHint'), /₩1,000[\s\S]*2720/);
+  assert.match(t('mn', 'fxHint'), /₩1,000[\s\S]*2720/);
+});

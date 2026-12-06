@@ -27,6 +27,7 @@ let actsBox = null;
 let notesBox = null;
 let listBox = null;
 let mineLine = null;
+let lastResult = null;
 // 복사 시도 번호와 조건 변경 번호. 늦게 끝난 복사가 더 새 복사나 바뀐 조건을 덮지 않게 견준다.
 let copySeq = 0;
 let stateRev = 0;
@@ -188,7 +189,7 @@ function picked(patch) {
     chooseFunds(next.fundsManwon);
     return;
   }
-  if (isReady(next)) needFirst = false;
+  if (next.track && next.topik !== null) needFirst = false;
   setState(patch);
 }
 
@@ -631,6 +632,7 @@ function listContent(r) {
 
 function resultScreen() {
   const r = evaluate(state);
+  lastResult = r;
   heroBox = el('section', { class: 'hero', 'aria-live': 'polite' }, heroContent(r));
   actsBox = el('div', { class: 'acts' }, actsContent(r));
   notesBox = el('div', { class: 'side-notes', 'data-side-notes': '' }, notesContent(r));
@@ -681,6 +683,7 @@ window.addEventListener('resize', () => { if (WIDE.matches) syncWide(); });
 function refresh() {
   if (state.screen !== 'result' || !heroBox) return;
   const r = evaluate(state);
+  lastResult = r;
   heroBox.replaceChildren(...clean(heroContent(r)));
   actsBox.replaceChildren(...clean(actsContent(r)));
   notesBox.replaceChildren(...clean(notesContent(r)));
@@ -694,7 +697,7 @@ function render() {
   const activeId = active ? null : document.activeElement?.id || null;
   document.documentElement.lang = HTML_LANG[state.lang];
   document.title = L('pageTitle');
-  heroBox = actsBox = notesBox = listBox = mineLine = null;
+  heroBox = actsBox = notesBox = listBox = mineLine = lastResult = null;
   root.replaceChildren(state.screen === 'result' ? resultScreen() : inputScreen());
   if (active) {
     const again = [...root.querySelectorAll('[data-key]')].find((n) => n.getAttribute('data-key') === active);
@@ -752,7 +755,7 @@ function copyDone(seq, rev, ok, summaryText, startedOnCopyBtn = false) {
   const active = document.activeElement;
   const hadCopyFocus = active?.id === 'btn-copy' || (startedOnCopyBtn && (!active || active === document.body));
   const hadAppFocus = active?.classList?.contains('cta-2') === true;
-  actsBox.replaceChildren(...clean(actsContent(evaluate(state))));
+  actsBox.replaceChildren(...clean(actsContent(lastResult || evaluate(state))));
   if (ok && hadCopyFocus) root.querySelector('#btn-copy')?.focus({ preventScroll: true });
   else if (ok && hadAppFocus) root.querySelector('.cta-2')?.focus({ preventScroll: true });
   if (!ok) {
@@ -768,7 +771,7 @@ async function doCopy() {
   const seq = ++copySeq;
   const rev = stateRev;
   const startedOnCopyBtn = document.activeElement?.id === 'btn-copy';
-  const summaryText = buildSummary(evaluate(state), state.lang);
+  const summaryText = buildSummary(lastResult || evaluate(state), state.lang);
   // 대체 복사(execCommand) 직전에 묻는다: 더 새 복사가 없고 조건도 그대로인가.
   const isStillCurrent = () => seq === copySeq && rev === stateRev;
   const ok = await copyText(summaryText, isStillCurrent);
@@ -779,8 +782,12 @@ async function doCopy() {
   }
 }
 
-window.addEventListener('popstate', () => {
-  if (state.screen === 'result') { copyStatus = null; fundsDraft = null; setState({ screen: 'input' }); }
+window.addEventListener('popstate', (ev) => {
+  if (ev.state && ev.state.studyCheck === 'result' && isReady(state)) {
+    if (state.screen !== 'result') { copyStatus = null; fundsDraft = null; setState({ screen: 'result' }); }
+  } else if (state.screen === 'result') {
+    copyStatus = null; fundsDraft = null; setState({ screen: 'input' });
+  }
 });
 
 save();
