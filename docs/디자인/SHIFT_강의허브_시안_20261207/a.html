@@ -8,7 +8,8 @@
 <meta name="description" content="기업, 기관, 학교, 소상공인을 위한 AI 실무 출강. 이론이 아니라 실무 결과물까지 완성합니다. 2027년 2월부터 출강하며 대상과 일정에 맞춰 개별 견적합니다.">
 <!-- 시안 A(2026-12-07 3차): 순흑 옵시디언 위에 무대 조명의 샴페인 빛을 잇는 에디토리얼. 매트 실크 프레임과 1px 샴페인 선으로만 입체를 준다.
      강의 사실은 ./data-adapter.mjs(정본 experiences/shift-lectures/data.mjs)에서만 가져온다.
-     의뢰 접수는 시안이라 서버로 보내지 않는다. 접수 완료 뒤 요약 복사와 메일 보내기만 실제로 동작한다. -->
+     출강 문의는 입력 양식 없이 메일 직통이다. 가능 범위를 세 칸으로 보이고 hello@synk.im을 큰 글자로 세운다.
+     과정이나 포맷의 「문의하기」를 누르면 그 선택이 메일 제목과 본문에 들어간다. -->
 <style>
 @font-face{font-family:'SUIT Variable';src:url('../../브랜드_폰트/SUIT/SUIT-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Inter Tight';src:url('../../브랜드_폰트/플랫폼_웹/InterTight-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
@@ -238,50 +239,34 @@ img{display:block;max-width:100%}
 .ops li .mono{font-family:var(--f-lat);font-weight:400;font-size:clamp(26px,2.4vw,34px);line-height:1;letter-spacing:-.02em;color:var(--ink)}
 .ops li small{font-size:13px;color:var(--cap)}
 
-/* 출강 문의 */
-.studio{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr);gap:clamp(32px,5vw,72px);align-items:start}
-.stepper{display:flex;flex-wrap:wrap;gap:6px 0;margin-bottom:clamp(28px,3vw,40px);font-size:14px}
-.stepper button{border:0;background:none;padding:0;cursor:pointer;color:var(--dim);font-weight:550;transition:color .2s}
-.stepper button+button::before{content:"/";margin:0 14px;color:var(--dim);font-weight:400}
-.stepper button b{font-family:var(--f-mono);font-weight:500;font-size:12.5px;margin-right:8px}
-.stepper button:disabled{cursor:default}
-.stepper button.done{color:var(--cap)}
-.stepper button.now{color:var(--ink)}
-.pane[hidden]{display:none}
-.pane h3{font-size:clamp(22px,2vw,28px);line-height:1.3;font-weight:700;letter-spacing:-.02em}
-.pane > p.sub{margin-top:8px;font-size:15px;color:var(--ink2)}
-.q{margin-top:28px}
-.q > .ql{display:block;font-size:14px;font-weight:600;margin-bottom:10px}
-.q > .ql small{font-weight:500;color:var(--cap);margin-left:8px}
-.lecs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.lecs button{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;align-items:baseline;text-align:left;cursor:pointer;padding:14px 16px;border-radius:10px;background:var(--surf);border:1px solid var(--line);color:var(--ink2);transition:border-color .2s}
-.lecs button:hover{border-color:var(--line2)}
-.lecs button .n{font-family:var(--f-mono);font-size:12px;color:var(--cap);grid-row:span 2}
-.lecs button b{font-size:15px;line-height:1.4;color:var(--ink);font-weight:600}
-.lecs button small{font-size:12.5px;color:var(--cap)}
-.lecs button[aria-checked=true]{border-color:var(--ivory)}
-.lecs button[data-lec=""]{grid-column:1/-1}
-.inp{width:100%;height:50px;border-radius:10px;padding:0 16px;background:var(--surf);border:1px solid var(--line);font-size:16px;color:var(--ink);transition:border-color .2s}
-.inp::placeholder{color:var(--dim)}
-.inp:focus{outline:none;border-color:var(--ivory)}
-textarea.inp{height:110px;padding:14px 16px;resize:vertical;line-height:1.6}
-.ppl{display:flex;align-items:center;gap:10px}
-.ppl .inp{width:130px;font-size:19px;font-weight:600;text-align:center}
-.ppl span{color:var(--ink2)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.err{display:none;margin-top:8px;font-size:13.5px;color:var(--ink)}
-.bad .err{display:block}
-.bad .inp{border-color:rgba(242,241,236,.7)}
-.nav{margin-top:clamp(32px,3vw,44px);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.done-card pre{margin-top:22px;white-space:pre-wrap;font-family:var(--f-sans);font-size:14.5px;line-height:1.8;padding:18px 20px;border-radius:10px;background:var(--surf);border:1px solid var(--line);color:var(--ink)}
-.done-card .acts{margin-top:22px;display:flex;flex-wrap:wrap;gap:10px}
-.rail{position:sticky;top:96px;border-left:1px solid var(--line);padding-left:32px}
-.rail .rh{font-size:13px;font-weight:600;color:var(--cap);margin-bottom:16px}
-.rail dl{display:grid;gap:12px}
-.rail dt{font-size:12.5px;color:var(--cap)}
-.rail dd{margin-top:2px;font-size:15px;font-weight:600;color:var(--ink);line-height:1.45}
-.rail dd.empty{color:var(--dim);font-weight:500}
-.rail .rf{margin-top:28px;padding-top:18px;border-top:1px solid var(--line);display:grid;gap:4px;font-size:13.5px;color:var(--cap)}
+/* 출강 문의: 가능 범위 세 칸과 메일 한 통 */
+.inq-scope{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:clamp(20px,2.4vw,32px);border-top:1px solid var(--gold-line);border-bottom:1px solid var(--line)}
+.inq-scope div{padding:22px clamp(16px,2vw,28px) 24px 0}
+.inq-scope div+div{padding-left:clamp(16px,2vw,28px);border-left:1px solid var(--line)}
+.inq-scope dt{font-size:12px;font-weight:600;color:var(--cap);letter-spacing:.08em}
+.inq-scope dd{margin-top:10px;font-size:16px;line-height:1.6;color:var(--ink)}
+.mail-stage{position:relative;isolation:isolate;background:var(--silk),var(--frame);border:1px solid var(--line);border-radius:14px;padding:clamp(28px,4.2vw,64px)}
+.mail-stage::before{content:"";position:absolute;left:clamp(28px,4.2vw,64px);right:clamp(28px,4.2vw,64px);top:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--gold) 50%,transparent)}
+.mail-stage::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:0;background:radial-gradient(420px circle at var(--mx,50%) var(--my,0%),rgba(213,190,151,.07),transparent 65%);transition:opacity .6s var(--ease)}
+@media (hover:hover){.mail-stage:hover::after{opacity:1}}
+.mail-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 24px;font-size:13px}
+.mail-head b{font-weight:600;color:var(--gold);letter-spacing:.08em}
+.mail-head span{color:var(--cap)}
+.mail-ctx{margin-top:22px;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 20px;padding:12px 0;border-top:1px solid var(--gold-line);border-bottom:1px solid var(--line);font-size:14.5px;line-height:1.55;color:var(--ink2)}
+.mail-ctx[hidden]{display:none}
+.mail-ctx b{color:var(--ink);font-weight:600}
+.mail-ctx button{border:0;background:none;padding:0;cursor:pointer;font-size:13px;color:var(--cap);transition:color .2s}
+.mail-ctx button:hover{color:var(--ink)}
+.mail-hero{display:inline-flex;align-items:flex-start;gap:.14em;max-width:100%;margin-top:clamp(40px,5.6vw,80px);font-family:var(--f-lat);font-weight:400;font-size:clamp(28px,6.8vw,96px);line-height:1.04;letter-spacing:-.04em;white-space:nowrap;color:var(--ink);background:linear-gradient(180deg,#F8F6F1 18%,#D5BE97 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;transition:filter .45s var(--ease)}
+.mail-hero .arr{display:inline-block;font-size:.56em;line-height:1;margin-top:.1em;letter-spacing:0;background:linear-gradient(180deg,#F8F6F1 0%,#D5BE97 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;transition:transform .45s var(--ease)}
+.mail-hero:hover{filter:brightness(1.22) saturate(.6)}
+.mail-hero:hover .arr{transform:translate(4px,-4px)}
+.mail-hero:focus-visible{outline-offset:8px}
+.mail-foot{margin-top:clamp(40px,5.6vw,80px);padding-top:24px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px 28px}
+.mail-note{flex:1 1 300px;max-width:28em}
+.mail-note p{font-size:15px;line-height:1.65;color:var(--ink2)}
+.mail-note .hint{margin-top:6px}
+.mail-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
 
 /* 끝 */
 .foot{padding:56px 0 48px;border-top:1px solid var(--line)}
@@ -296,8 +281,6 @@ textarea.inp{height:110px;padding:14px 16px;resize:vertical;line-height:1.6}
 
 @media (max-width:1100px){
   .stage-in{grid-template-columns:1fr}
-  .studio{grid-template-columns:1fr}
-  .rail{position:static;border-left:0;border-top:1px solid var(--line);padding:28px 0 0}
   .people{grid-template-columns:1fr}
   .plan-grid{grid-template-columns:1fr}
 }
@@ -336,17 +319,18 @@ textarea.inp{height:110px;padding:14px 16px;resize:vertical;line-height:1.6}
   .stat{padding:20px 0}
   .stat+.stat{border-left:0;border-top:1px solid var(--line)}
   .person{grid-template-columns:88px 1fr}
-  .lecs{grid-template-columns:1fr}
-  .two{grid-template-columns:1fr}
-  .part{grid-template-columns:1fr auto}
-  .part b{grid-column:1/-1}
   .spec{grid-template-columns:1fr 1fr}
   .spec div:first-child{grid-column:1/-1;border-bottom:1px solid var(--line)}
   .spec div:nth-child(2){padding-left:0;border-left:0}
   .plaque{min-height:0}
   .plaque h3{padding-top:28px}
-  .stepper{font-size:13px}
-  .stepper button+button::before{margin:0 8px}
+  .inq-scope{grid-template-columns:1fr}
+  .inq-scope div,.inq-scope div+div{padding:18px 0 20px;border-left:0}
+  .inq-scope div+div{border-top:1px solid var(--line)}
+  .mail-hero{margin-top:32px;font-size:clamp(28px,9.6vw,44px)}
+  .mail-foot{margin-top:32px}
+  .mail-acts{width:100%}
+  .mail-acts .btn{flex:1 1 auto}
   .facts div{grid-template-columns:1fr;gap:0}
   .fp-spec{grid-template-columns:1fr}
   .fp-spec div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}
@@ -354,7 +338,7 @@ textarea.inp{height:110px;padding:14px 16px;resize:vertical;line-height:1.6}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
-  .fmt-stage::after{display:none}
+  .fmt-stage::after,.mail-stage::after{display:none}
   [data-reveal]{opacity:1;transform:none}
 }
 </style>
@@ -444,87 +428,31 @@ textarea.inp{height:110px;padding:14px 16px;resize:vertical;line-height:1.6}
     <div class="wrap">
       <header class="sec-head" data-reveal>
         <p class="eyebrow">출강 문의</p>
-        <h2>과정과 일정만 남기시면 견적을 회신합니다</h2>
+        <h2>강의 문의는 메일 한 통으로 충분합니다</h2>
+        <p>어떤 강의 문의든 대상과 일정에 맞춰 출강을 편성합니다.</p>
       </header>
-      <!-- 시안: 접수는 서버로 보내지 않는다. 라이브에 올릴 때 접수 주소를 잇는다. -->
-      <div class="studio" data-qa="inq" id="inq" data-step="1">
-        <div class="desk">
-          <div class="stepper" id="stepper">
-            <button type="button" data-go="1"><b>01</b>과정 선택</button>
-            <button type="button" data-go="2"><b>02</b>인원 및 일정</button>
-            <button type="button" data-go="3"><b>03</b>담당자 연락처</button>
-          </div>
-
-          <div class="pane" data-pane="1">
-            <h3>과정 선택</h3>
-            <p class="sub">교육 대상과 희망 과정을 선택합니다.</p>
-            <div class="q"><span class="ql">교육 대상</span>
-              <div class="jl sm" id="fAud" role="radiogroup" aria-label="교육 대상"><span class="jl-pill" aria-hidden="true"></span></div>
-            </div>
-            <div class="q"><span class="ql">과정</span>
-              <div class="lecs" id="fLecs" role="radiogroup" aria-label="과정"></div>
-            </div>
-            <div class="nav"><span></span><button class="btn btn-ivory" type="button" data-qa="inq-next">다음</button></div>
-          </div>
-
-          <div class="pane" data-pane="2" hidden>
-            <h3>인원 및 일정</h3>
-            <p class="sub">확정 전이라면 예상 수치로 충분합니다.</p>
-            <div class="q"><label class="ql" for="fPeople">예상 인원</label>
-              <div class="ppl"><input class="inp" id="fPeople" type="number" inputmode="numeric" min="1" max="2000" placeholder="20"><span>명</span></div>
-              <p class="hint" id="pplHint"></p>
-            </div>
-            <div class="q"><span class="ql">희망 시기</span>
-              <div class="jl sm" id="fMonth" role="radiogroup" aria-label="희망 시기"><span class="jl-pill" aria-hidden="true"></span></div>
-            </div>
-            <div class="q"><span class="ql">소요 시간</span>
-              <div id="fDurWrap"></div>
-              <p class="hint" id="durHint"></p>
-            </div>
-            <div class="nav"><button class="btn btn-line" type="button" data-back>이전</button><button class="btn btn-ivory" type="button" data-qa="inq-next">다음</button></div>
-          </div>
-
-          <div class="pane" data-pane="3" hidden>
-            <h3>담당자 연락처</h3>
-            <p class="sub" id="replyLine"></p>
-            <div class="two">
-              <div class="q" id="qOrg"><label class="ql" for="fOrg" id="orgLabel">회사 이름</label>
-                <input class="inp" id="fOrg" data-qa="inq-org" autocomplete="organization">
-                <p class="err">필수 항목입니다.</p>
-              </div>
-              <div class="q"><label class="ql" for="fName">담당자 <small>선택</small></label>
-                <input class="inp" id="fName" autocomplete="name" placeholder="예: 교육팀 김 과장">
-              </div>
-            </div>
-            <div class="q" id="qEmail"><label class="ql" for="fEmail">회신 이메일</label>
-              <input class="inp" id="fEmail" data-qa="inq-email" type="email" autocomplete="email" placeholder="name@company.kr">
-              <p class="err">이메일 형식이 올바르지 않습니다. 예: name@company.kr</p>
-            </div>
-            <div class="q"><label class="ql" for="fMemo">요청 사항 <small>선택</small></label>
-              <textarea class="inp" id="fMemo" placeholder="수강생 직무, 사용 중인 AI 도구, 교육 후 자동화 필요 여부 등"></textarea>
+      <div class="inq" data-qa="inq" id="inq">
+        <dl class="inq-scope" data-reveal>
+          <div><dt>문의 대상</dt><dd>기업과 회사, 공공기관, 학교, 소상공인</dd></div>
+          <div><dt>가능한 강의 시간</dt><dd>90분에서 2시간 특강, 4시간 워크숍, 7시간에서 8시간 하루 과정, 2차시에서 4주 맞춤</dd></div>
+          <div><dt>출강 일정과 견적</dt><dd>2027년 2월부터 출강, 대상과 일정에 맞춰 개별 견적</dd></div>
+        </dl>
+        <div class="mail-stage" id="mailStage">
+          <p class="mail-head"><b>강의 문의 전용 메일</b><span>진행 여부와 일정, 견적을 메일로 회신합니다</span></p>
+          <p class="mail-ctx" id="mailCtx" aria-live="polite" hidden><span id="mailCtxText"></span><button type="button" id="ctxClear">선택 해제</button></p>
+          <a class="mail-hero" id="mailHero" data-qa="inq-mail" href="mailto:hello@synk.im">hello@synk.im<span class="arr" aria-hidden="true">↗</span></a>
+          <div class="mail-foot">
+            <div class="mail-note">
+              <p>메일에 대상(기업, 회사, 학교 등), 희망 시간, 예상 인원과 일정을 간단히 적어 보내 주십시오.</p>
               <p class="hint" id="privacy"></p>
             </div>
-            <div class="nav"><button class="btn btn-line" type="button" data-back>이전</button><button class="btn btn-ivory" type="button" data-qa="inq-submit">문의 접수</button></div>
-          </div>
-
-          <div class="pane done-card" data-pane="done" data-qa="inq-done" hidden>
-            <h3>출강 문의가 접수되었습니다.</h3>
-            <p class="sub" id="doneLine"></p>
-            <pre id="doneSum"></pre>
-            <div class="acts">
-              <button class="btn btn-ivory" type="button" data-qa="inq-copy" id="copyBtn">내용 복사</button>
-              <a class="btn btn-line" id="mailBtn" href="#">이메일로 보내기</a>
-              <a class="btn btn-line" id="pdfBtn" href="#" download>강사 소개서 PDF</a>
-              <button class="btn btn-line" type="button" id="againBtn">다시 작성</button>
+            <div class="mail-acts">
+              <a class="btn btn-ivory" id="mailBtn" href="mailto:hello@synk.im">메일 바로 쓰기</a>
+              <button class="btn btn-line" type="button" id="copyBtn" data-qa="inq-copy" aria-live="polite">메일 주소 복사</button>
+              <a class="txt" id="pdfBtn" href="#" download>강사 소개서 PDF</a>
             </div>
           </div>
         </div>
-
-        <aside class="rail" aria-live="polite">
-          <p class="rh">문의 요약</p>
-          <dl id="sumList"></dl>
-          <div class="rf"><span>2027년 2월부터 출강</span><span>개별 맞춤 견적</span></div>
-        </aside>
       </div>
     </div>
   </section>
@@ -540,16 +468,15 @@ textarea.inp{height:110px;padding:14px 16px;resize:vertical;line-height:1.6}
 
 <script type="module">
 import {
-  AUDIENCES, DURATIONS, MONTHS,
+  AUDIENCES,
   lectureById, lecturesFor, WORRY, PROGRAM_FORMATS, INSTRUCTORS, PROOF, SCHEDULE,
-  FACTS, LINKS, buildSummary, mailtoFor, okEmail,
+  FACTS, LINKS,
 } from './data-adapter.mjs';
 import { mountJelly, copyText, reveal, reduced, esc } from './jelly.mjs';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const two = (n) => String(n).padStart(2, '0');
-let inqReady = false;
 
 /* ---------- 고정 글 ---------- */
 const linkHtml = (cls) => ([h, b, d]) => `<a class="${cls}" href="${esc(h)}" ${d}>${esc(b)}</a>`;
@@ -564,7 +491,6 @@ $('#footLinks').innerHTML = [
   [LINKS.ai, 'AI 강의 홈', ''],
   [`mailto:${FACTS.email}`, FACTS.email, ''],
 ].map(linkHtml('')).join('');
-$('#replyLine').textContent = FACTS.reply;
 $('#privacy').textContent = FACTS.privacy;
 $('#pdfBtn').href = LINKS.pdf;
 
@@ -608,9 +534,12 @@ function showLecture(id) {
   current = id;
   const swap = () => { drawStage(id); stageIn.classList.remove('out'); if (!reduced() && stageIn.animate) stageIn.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' }); };
   if (reduced() || !stageIn.childElementCount) swap(); else { stageIn.classList.add('out'); setTimeout(swap, 150); }
-  syncInquiryLecture(id);
 }
-stageIn.addEventListener('click', (e) => { const a = e.target.closest('[data-ask]'); if (a) syncInquiryLecture(a.dataset.ask, true); });
+stageIn.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-ask]'); if (!a) return;
+  const l = lectureById(a.dataset.ask);
+  if (l) setInquiryContext('과정', `${l.no ? two(l.no) : '시범'} ${l.title}`);
+});
 
 /* ---------- 대상과 과정 고르기 ---------- */
 const AUD_ALL = [{ id: '', label: '전체' }, ...AUDIENCES];
@@ -656,7 +585,7 @@ fmtStage.innerHTML = PROGRAM_FORMATS.map((f, i) => `<div class="fp${i === 0 ? ' 
     <dl class="fp-spec"><div><dt>대상</dt><dd>${esc(f.audience)}</dd></div><div><dt>규모</dt><dd>${esc(f.capacity)}</dd></div></dl>
     <div class="fp-hl"><p class="fp-k">${esc(f.highlightLabel)}</p><p>${esc(f.highlight)}</p></div>
     <div class="fp-links"><p class="fp-k">연계 과정 바로 보기</p><ul>${f.links.map((k) => `<li><button type="button" data-go-lec="${esc(k.from)}"><span>${esc(k.label)}</span><span class="arr" aria-hidden="true">↑</span></button></li>`).join('')}</ul></div>
-    <div class="fp-cta"><a class="txt" href="#inquiry" data-fmt-ask="${f.id}">이 포맷으로 문의하기 <span class="arr" aria-hidden="true">→</span></a><small>대상과 소요 시간을 문의 양식에 미리 맞춥니다.</small></div>
+    <div class="fp-cta"><a class="txt" href="#inquiry" data-fmt-ask="${f.id}">이 포맷으로 문의하기 <span class="arr" aria-hidden="true">→</span></a><small>선택한 포맷을 메일 문의에 바로 연결합니다.</small></div>
   </div>`).join('');
 function showFormat(id, focus = false) {
   $$('.fmt-row', fmtIndex).forEach((b) => {
@@ -687,16 +616,16 @@ fmtStage.addEventListener('click', (e) => {
   const lec = e.target.closest('[data-go-lec]');
   if (lec) { openLecture(lec.dataset.goLec); return; }
   const ask = e.target.closest('[data-fmt-ask]');
-  if (ask) askWithFormat(PROGRAM_FORMATS.find((f) => f.id === ask.dataset.fmtAsk));
+  const fm = ask && PROGRAM_FORMATS.find((f) => f.id === ask.dataset.fmtAsk);
+  if (fm) setInquiryContext('포맷', `${fm.no} ${fm.title} (${fm.duration})`);
 });
 // 빛 결: 포인터를 따라 아주 옅은 샴페인 빛이 흐른다(움직임 줄이기에서는 CSS가 끈다).
-if (!reduced()) {
-  fmtStage.addEventListener('pointermove', (e) => {
-    const r = fmtStage.getBoundingClientRect();
-    fmtStage.style.setProperty('--mx', `${e.clientX - r.left}px`);
-    fmtStage.style.setProperty('--my', `${e.clientY - r.top}px`);
-  });
-}
+const glow = (el) => el.addEventListener('pointermove', (e) => {
+  const r = el.getBoundingClientRect();
+  el.style.setProperty('--mx', `${e.clientX - r.left}px`);
+  el.style.setProperty('--my', `${e.clientY - r.top}px`);
+});
+if (!reduced()) [fmtStage, $('#mailStage')].forEach(glow);
 
 /* ---------- 강사 ---------- */
 $('#stats').innerHTML = PROOF.map((n) => `<div class="stat"><b>${esc(n.n)}</b><span>${esc(n.label)}</span></div>`).join('');
@@ -713,128 +642,30 @@ $('#honors').innerHTML = `<div class="honors-h"><p>SYNK 강사진 최근 수상 
   <div class="hon-sub">${AW.slice(2).map((a) => `<article class="tile">${honMeta(a)}<h4>${esc(a[4])}</h4><p>${esc(a[5])}</p></article>`).join('')}</div>`;
 $('#ops').innerHTML = [0, 2, 4, 6].map((i) => SCHEDULE[i]).map(([t, w, f]) => `<li><span class="mono">${esc(t)}</span><span>${esc(w)}</span><small>${esc(f || '상시')}</small></li>`).join('');
 
-/* ---------- 출강 문의 ---------- */
-const inq = $('#inq');
-const F = { audience: 'company', lecture: 'talk', duration: '2h', people: '', month: '', org: '', name: '', email: '', memo: '' };
-let touched = false;
-const allowedDur = () => {
-  const l = lectureById(F.lecture);
-  if (!l) return DURATIONS;
-  return DURATIONS.filter((d) => l.durations.includes(d.id) || (d.id === 'day' && l.durations.includes('4h')));
-};
-const EMPTY_VALS = ['-', '미정', '협의'];
-function updateSummary() {
-  $('#sumList').innerHTML = buildSummary(F).split('\n').slice(1).map((line) => {
-    const at = line.indexOf(': ');
-    const k = line.slice(0, at), v = line.slice(at + 2);
-    return `<div><dt>${esc(k)}</dt><dd class="${EMPTY_VALS.includes(v) ? 'empty' : ''}">${esc(v)}</dd></div>`;
-  }).join('');
+/* ---------- 출강 문의: 메일 직통 ---------- */
+// 과정이나 포맷의 「문의하기」를 눌렀을 때만 선택을 보이고 메일 제목과 본문에 넣는다. 탭만 넘길 때는 건드리지 않는다.
+let inqCtx = null;
+const mailto = (subject, body) => `mailto:${FACTS.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+function drawMail() {
+  const lines = ['대상(기업, 회사, 학교 등): ', '희망 시간: ', '예상 인원: ', '희망 일정: ', '기관명과 담당자: '];
+  const subject = inqCtx ? `SHIFT 출강 문의: ${inqCtx.label}` : 'SHIFT 출강 문의';
+  const body = (inqCtx ? [`선택한 ${inqCtx.kind}: ${inqCtx.label}`, ''] : []).concat(lines).join('\n');
+  $('#mailHero').href = inqCtx ? mailto(subject, body) : `mailto:${FACTS.email}`;
+  $('#mailBtn').href = mailto(subject, body);
+  $('#mailCtx').hidden = !inqCtx;
+  $('#mailCtxText').innerHTML = inqCtx ? `선택한 ${esc(inqCtx.kind)}: <b>${esc(inqCtx.label)}</b>` : '';
 }
-const fAud = $('#fAud');
-fAud.insertAdjacentHTML('beforeend', AUDIENCES.map((a) => `<button role="radio" data-v="${a.id}">${esc(a.label)}</button>`).join(''));
-const audJ = mountJelly(fAud, { value: F.audience, onPick: (v) => { touched = true; F.audience = v; if (F.lecture && !lecturesFor(v).some((l) => l.id === F.lecture)) F.lecture = ''; drawLecs(); drawDur(); drawOrg(); updateSummary(); } });
-function drawLecs() {
-  const list = lecturesFor(F.audience);
-  $('#fLecs').innerHTML = list.map((l) => `<button type="button" role="radio" aria-checked="${F.lecture === l.id}" data-lec="${l.id}"><span class="n">${l.no ? two(l.no) : '시범'}</span><b>${esc(l.title)}</b><small>${esc(l.durationText)}, ${esc(l.capacityText)}</small></button>`).join('')
-    + `<button type="button" role="radio" aria-checked="${F.lecture === ''}" data-lec=""><span class="n">?</span><b>과정 추천 요청</b><small>대상과 목적에 맞는 과정을 제안합니다.</small></button>`;
-}
-$('#fLecs').addEventListener('click', (e) => { const b = e.target.closest('[data-lec]'); if (!b) return; touched = true; F.lecture = b.dataset.lec; drawLecs(); drawDur(); pplHint(); updateSummary(); });
-const fMonth = $('#fMonth');
-fMonth.insertAdjacentHTML('beforeend', MONTHS.map((m) => `<button role="radio" data-v="${m.id}">${esc(m.id ? m.label : '미정')}</button>`).join(''));
-const monthJ = mountJelly(fMonth, { value: '', onPick: (v) => { F.month = v; updateSummary(); } });
-let durJ = null;
-function drawDur() {
-  const list = allowedDur();
-  if (!list.some((d) => d.id === F.duration)) F.duration = list[0].id;
-  $('#fDurWrap').innerHTML = `<div class="jl sm" id="fDur" role="radiogroup" aria-label="소요 시간"><span class="jl-pill" aria-hidden="true"></span>${list.map((d) => `<button role="radio" data-v="${d.id}">${esc(d.label)}</button>`).join('')}</div>`;
-  durJ = mountJelly($('#fDur'), { value: F.duration, onPick: (v) => { F.duration = v; durHint(); updateSummary(); } });
-  durHint();
-}
-function durHint() {
-  const l = lectureById(F.lecture);
-  $('#durHint').textContent = F.duration === 'day' ? '하루 과정은 4시간 과정 두 개를 묶어 구성합니다.' : l ? `${l.title} 과정의 소요 시간은 ${l.durationText}입니다.` : '소요 시간은 회신 시 협의합니다.';
-}
-function pplHint() {
-  const l = lectureById(F.lecture), n = Number(F.people);
-  let t = l ? `권장 인원은 ${l.capacityText}입니다.` : '인원에 맞는 과정 규모를 함께 제안합니다.';
-  if (l && l.capacity && n > l.capacity) t += l.scalable ? ` ${l.capacityNote}` : ' 권장 인원을 넘으면 분반으로 제안합니다.';
-  $('#pplHint').textContent = t;
-}
-function drawOrg() {
-  const a = AUDIENCES.find((x) => x.id === F.audience);
-  $('#orgLabel').textContent = a ? a.nameLabel : '기관명';
-  $('#fOrg').placeholder = a ? a.nameExample : '';
-}
-[['#fPeople', 'people'], ['#fOrg', 'org'], ['#fName', 'name'], ['#fEmail', 'email'], ['#fMemo', 'memo']].forEach(([s, k]) => {
-  $(s).addEventListener('input', (e) => { F[k] = e.target.value.trim(); if (k === 'people') pplHint(); if (k === 'org') $('#qOrg').classList.remove('bad'); if (k === 'email' && okEmail(F.email)) $('#qEmail').classList.remove('bad'); updateSummary(); });
-});
-function syncInquiryLecture(id, force = false) {
-  if (!inqReady || (touched && !force)) return;
-  const l = lectureById(id); if (!l) return;
-  F.lecture = id;
-  if (!l.audiences.includes(F.audience)) { F.audience = l.audiences[0]; audJ.pick(F.audience, { silent: true }); }
-  drawLecs(); drawDur(); drawOrg(); pplHint(); updateSummary();
-}
-/** 「이 포맷으로 문의하기」: 포맷의 기본 대상과 소요 시간을 양식에 맞추고, 그 둘에 맞는 첫 연계 과정을 고른다. */
-let autoMemo = '';
-function askWithFormat(fm) {
-  if (!inqReady || !fm) return;
-  touched = true;
-  F.audience = fm.inquiryAud;
-  audJ.pick(F.audience, { silent: true });
-  const fits = (id) => {
-    const l = lectureById(id);
-    return l && l.audiences.includes(F.audience) && (l.durations.includes(fm.inquiryDur) || (fm.inquiryDur === 'day' && l.durations.includes('4h')));
-  };
-  F.lecture = fm.links.map((k) => k.from).find(fits) || '';
-  F.duration = fm.inquiryDur;
-  if (!F.memo || F.memo === autoMemo) {
-    autoMemo = `희망 진행 형태: ${fm.title}`;
-    F.memo = autoMemo; $('#fMemo').value = autoMemo;
-  }
-  drawLecs(); drawDur(); drawOrg(); pplHint(); updateSummary();
-  if (inq.dataset.step === 'done') go('1');
-}
-
-const order =['1', '2', '3', 'done'];
-function go(step) {
-  inq.dataset.step = step;
-  $$('.pane', inq).forEach((p) => { p.hidden = p.dataset.pane !== step; });
-  const idx = order.indexOf(step);
-  $$('#stepper button').forEach((b, i) => { b.classList.toggle('now', i === idx); b.classList.toggle('done', i < idx); b.disabled = step === 'done' || i > idx; });
-  [audJ, monthJ, durJ].forEach((j) => j && j.refit());
-  const pane = $(`.pane[data-pane="${step}"]`, inq);
-  if (!reduced() && pane.animate) pane.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' });
-  if ($('#stepper').getBoundingClientRect().top < 60) inq.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
-}
-$$('[data-qa=inq-next]', inq).forEach((b) => b.addEventListener('click', () => { touched = true; go(String(Number(inq.dataset.step) + 1)); }));
-$$('[data-back]', inq).forEach((b) => b.addEventListener('click', () => go(String(Number(inq.dataset.step) - 1))));
-$('#stepper').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b && !b.disabled) go(b.dataset.go); });
-$('[data-qa=inq-submit]', inq).addEventListener('click', () => {
-  const orgOk = !!F.org, mailOk = okEmail(F.email);
-  $('#qOrg').classList.toggle('bad', !orgOk);
-  $('#qEmail').classList.toggle('bad', !mailOk);
-  if (!orgOk) { $('#fOrg').focus(); return; }
-  if (!mailOk) { $('#fEmail').focus(); return; }
-  $('#doneSum').textContent = buildSummary(F);
-  $('#doneLine').textContent = `${F.org}의 문의를 받았습니다. ${FACTS.reply}`;
-  $('#mailBtn').href = mailtoFor(F);
-  go('done');
-});
+function setInquiryContext(kind, label) { inqCtx = { kind, label }; drawMail(); }
+$('#ctxClear').addEventListener('click', () => { inqCtx = null; drawMail(); $('#mailHero').focus(); });
+let copyTimer = 0;
 $('#copyBtn').addEventListener('click', async (e) => {
   const btn = e.currentTarget;
-  const ok = await copyText(buildSummary(F));
+  const ok = await copyText(FACTS.email);
   btn.textContent = ok ? '복사했습니다' : '복사할 수 없습니다';
-  setTimeout(() => { $('#copyBtn').textContent = '내용 복사'; }, 2200);
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => { btn.textContent = '메일 주소 복사'; }, 2200);
 });
-$('#againBtn').addEventListener('click', () => {
-  Object.assign(F, { people: '', month: '', org: '', name: '', email: '', memo: '' });
-  ['#fPeople', '#fOrg', '#fName', '#fEmail', '#fMemo'].forEach((s) => { $(s).value = ''; });
-  monthJ.pick('', { silent: true });
-  touched = false; updateSummary(); go('1');
-});
-drawLecs(); drawDur(); drawOrg(); pplHint(); updateSummary(); go('1');
-inqReady = true;
+drawMail();
 
 // 페이지 안 이동은 부드럽게(움직임 줄이기면 바로)
 document.addEventListener('click', (e) => {
