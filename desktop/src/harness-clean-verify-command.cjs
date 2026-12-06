@@ -213,7 +213,13 @@ async function windowsChildren(pid, sinceMs) {
   return parseWindowsChildren(output, sinceMs);
 }
 
-async function taskkillTree(pids) {
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function processAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code !== 'ESRCH'; }
+}
+
+async function taskkillTree(pids, { settleMs = 2000, pollMs = 100 } = {}) {
   if (!pids.length) return;
   try {
     await execTool(windowsTool('taskkill.exe'), ['/T', '/F', ...pids.flatMap(pid => ['/PID', String(pid)])]);
@@ -221,18 +227,30 @@ async function taskkillTree(pids) {
     // An exit status (128: the process already ended) is checked by the next listing; a missing tool is not.
     if (typeof error.code !== 'number') throw error;
   }
+  // TerminateProcess signals exit asynchronously; wait briefly for killed PIDs to disappear from the kernel
+  // so the immediate WMI Win32_Process listing does not flag an already-dying descendant on a busy runner.
+  const deadline = Date.now() + settleMs;
+  while (Date.now() < deadline && pids.some(processAlive)) await sleep(pollMs);
 }
 
 async function stopWindowsDescendants(pid, sinceMs, tools = { list: windowsChildren, kill: taskkillTree }) {
+  const wait = tools.wait || sleep;
   await tools.kill([pid]);
   let children = await tools.list(pid, sinceMs);
   if (!children.length) return false;
   // Same grace as the Unix path: a helper may still be draining work as its parent exits.
-  await new Promise(resolve => setTimeout(resolve, 250));
+  await wait(250);
   children = await tools.list(pid, sinceMs);
   if (!children.length) return false;
   await tools.kill(children);
-  const remaining = await tools.list(pid, sinceMs);
+  let remaining = await tools.list(pid, sinceMs);
+  // WMI Win32_Process can briefly lag behind taskkill /T /F on a busy Windows runner; retry a few times
+  // before treating the descendant as a true survivor.
+  for (let attempt = 0; remaining.length && attempt < 3; attempt += 1) {
+    await wait(250);
+    await tools.kill(remaining);
+    remaining = await tools.list(pid, sinceMs);
+  }
   if (remaining.length) throw new Error('Windows descendants survived cleanup: ' + remaining.join(', '));
   return true;
 }

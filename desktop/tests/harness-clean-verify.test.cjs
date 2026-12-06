@@ -407,6 +407,7 @@ test('Windows descendant cleanup ignores an already-ended root and reclaims surv
       tools: {
         kill: async pids => { calls.push(['kill', pids]); },
         list: async (pid, since) => { calls.push(['list', pid, since]); return lists.shift() ?? []; },
+        wait: async () => {},
       },
     };
   };
@@ -422,8 +423,12 @@ test('Windows descendant cleanup ignores an already-ended root and reclaims surv
   const orphan = fake([[7, 8], [7, 8], []]);
   assert.equal(await stopWindowsDescendants(42, 1000, orphan.tools), true);
   assert.deepEqual(orphan.calls.filter(x => x[0] === 'kill'), [['kill', [42]], ['kill', [7, 8]]]);
+  // A child that lags briefly in WMI after taskkill is retried and cleared cleanly.
+  const lagged = fake([[7], [7], [7], []]);
+  assert.equal(await stopWindowsDescendants(42, 1000, lagged.tools), true);
+  assert.deepEqual(lagged.calls.filter(x => x[0] === 'kill'), [['kill', [42]], ['kill', [7]], ['kill', [7]]]);
   // A survivor cannot be hidden behind a successful exit status.
-  const stubborn = fake([[7], [7], [7]]);
+  const stubborn = fake([[7], [7], [7], [7], [7], [7]]);
   await assert.rejects(stopWindowsDescendants(42, 1000, stubborn.tools), /survived cleanup: 7/);
 });
 
