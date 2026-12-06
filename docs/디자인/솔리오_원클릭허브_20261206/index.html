@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>솔리오 원클릭 허브 시안 비교</title>
+<style>
+@font-face{font-family:"SUIT";src:url("../../../desktop/assets/launcher/SUIT.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Inter Tight";src:url("../../../desktop/assets/launcher/InterTight.woff2") format("woff2");font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:400 13px/1.5 "SUIT",system-ui,sans-serif;background:#1B1C20;color:#ECEAE4;word-break:keep-all;display:flex;flex-direction:column;overflow:hidden}
+button{appearance:none;border:0;background:none;font:inherit;color:inherit;cursor:pointer;margin:0;padding:0}
+:focus-visible{outline:2px solid #E6C78A;outline-offset:2px;border-radius:8px}
+.num{font-family:"Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.bar{flex:none;display:flex;align-items:center;gap:20px;padding:10px 18px;border-bottom:1px solid rgba(255,255,255,.08);background:#141518;flex-wrap:wrap}
+.bar h1{margin:0;font-size:14px;font-weight:700;margin-right:4px}
+.grp{display:flex;align-items:center;gap:8px}
+.grp > span{font-size:12px;color:rgba(236,234,228,.5)}
+.seg{display:inline-flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+.seg button{height:28px;padding:0 13px;border-radius:999px;font-weight:600;color:rgba(236,234,228,.62);transition:background .2s,color .2s}
+.seg button[aria-pressed=true]{background:#ECEAE4;color:#141518}
+.seg button:hover:not([aria-pressed=true]){color:#ECEAE4}
+.sp{flex:1}
+.ref{height:32px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.16);font-weight:600}
+.ref:hover{background:rgba(255,255,255,.06)}
+.run{height:32px;padding:0 14px;border-radius:10px;background:#E6C78A;color:#17120A;font-weight:700}
+.wrap{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:18px;overflow:hidden}
+.frame{position:absolute;left:50%;top:50%;transform-origin:center;border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.1),0 30px 80px rgba(0,0,0,.5)}
+.frame iframe{display:block;border:0;width:100%;height:100%;background:#000}
+.fill .frame{inset:0;left:0;top:0;transform:none;border-radius:0;width:100%!important;height:100%!important}
+.fill{padding:0}
+.cap{position:absolute;left:18px;bottom:10px;font-size:12px;color:rgba(236,234,228,.5)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:9;padding:24px}
+.modal.on{display:flex}
+.sheet{background:#17181C;border:1px solid rgba(255,255,255,.1);border-radius:18px;max-width:980px;width:100%;max-height:86vh;overflow:auto;padding:24px 26px}
+.sheet h2{margin:0 0 4px;font-size:18px}
+.sheet p{margin:0 0 16px;color:rgba(236,234,228,.6)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-top:1px solid rgba(255,255,255,.08)}
+th{color:rgba(236,234,228,.55);font-weight:600;font-size:12px}
+td b{font-weight:700}
+.x{float:right;height:30px;padding:0 12px;border-radius:9px;border:1px solid rgba(255,255,255,.16)}
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>솔리오 원클릭 허브</h1>
+  <div class="grp"><span>시안</span><div class="seg" id="segV">
+    <button data-v="A" aria-pressed="true">A 새틴 블랙</button><button data-v="B" aria-pressed="false">B 스튜디오 화이트</button><button data-v="C" aria-pressed="false">C 미드나잇 글래스</button></div></div>
+  <div class="grp"><span>화면</span><div class="seg" id="segT">
+    <button data-v="oneclick" aria-pressed="true">원클릭</button><button data-v="office" aria-pressed="false">사무실</button><button data-v="settings" aria-pressed="false">설정</button></div></div>
+  <div class="grp"><span>창 크기</span><div class="seg" id="segS">
+    <button data-v="1440x900" aria-pressed="true" class="num">1440×900</button><button data-v="1280x800" aria-pressed="false" class="num">1280×800</button><button data-v="fill" aria-pressed="false">꽉 차게</button></div></div>
+  <span class="sp"></span>
+  <button class="run" id="runBtn">원클릭 실행 보기</button>
+  <button class="ref" id="refBtn">참고 실측 보기</button>
+</div>
+<div class="wrap" id="wrap">
+  <div class="frame" id="frame"><iframe id="ifr" title="솔리오 시안"></iframe></div>
+  <div class="cap" id="cap"></div>
+</div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="refT">
+  <div class="sheet">
+    <button class="x" id="refX">닫기</button>
+    <h2 id="refT">참고 사이트에서 가져온 것</h2>
+    <p>남의 화면을 옮기지 않고, 원리만 솔리오의 색과 서체로 다시 지었습니다.</p>
+    <table>
+      <tr><th>참고</th><th>실측과 원리</th><th>이번 시안에 쓴 곳</th></tr>
+      <tr><td><b>CleanMyMac Smart Care</b></td><td>가운데 둥근 점검 무대 하나와 주 버튼 하나, 둘레에 영역별 요약 네 개</td><td>원형 게이지 무대와 네 가지 모듈 카드, 누르면 차례로 점검되는 흐름</td></tr>
+      <tr><td><b>Kokonut UI 링 게이지</b></td><td>끊김 없는 원호 한 줄, 끝이 둥근 선, 큰 숫자</td><td>한 줄짜리 원호와 끝점 빛망울, 고정폭 숫자 퍼센트</td></tr>
+      <tr><td><b>Linear, Raycast, Vercel</b></td><td>제목 600에서 700, 1px 헤어라인, 색은 결정 단추에만, 화면마다 꽉 찬 주 버튼 하나</td><td>화면당 꽉 찬 버튼은 원클릭 하나, 나머지는 테두리 버튼</td></tr>
+      <tr><td><b>Recent 젤리 탭</b></td><td>가는 쪽 끝이 먼저 닿고 뒤 끝이 따라오는 알약, 240ms cubic-bezier(.22,1,.36,1)</td><td>원클릭과 사무실 탭, 사업계획서와 일감 확인, 설정의 보고 방식과 실행 권한</td></tr>
+      <tr><td><b>Liquid Glass</b></td><td>유리 가장자리의 밝은 반사가 두께를 만든다</td><td>시안 C의 카드 가장자리 빛과 흐림 효과</td></tr>
+    </table>
+  </div>
+</div>
+
+<script>
+(function(){
+  var FILES = { A: '시안A_새틴블랙콕핏.html', B: '시안B_스튜디오화이트.html', C: '시안C_미드나잇글래스.html' };
+  var q = new URLSearchParams(location.search);
+  var st = { v: FILES[q.get('v')] ? q.get('v') : 'A', t: q.get('t') || 'oneclick', s: q.get('s') || '1440x900' };
+  var ifr = document.getElementById('ifr'), frame = document.getElementById('frame'), wrap = document.getElementById('wrap');
+
+  function press(id, v){ Array.prototype.forEach.call(document.querySelectorAll('#' + id + ' button'), function(b){ b.setAttribute('aria-pressed', b.dataset.v === v ? 'true' : 'false'); }); }
+  function view(){ return st.t === 'settings' ? { tab: 'oneclick', drawer: 'settings' } : { tab: st.t, drawer: null }; }
+  function send(extra){
+    var m = view(); m.type = 'solio-view';
+    if (extra) for (var k in extra) m[k] = extra[k];
+    try { ifr.contentWindow.postMessage(m, '*'); } catch (e) {}
+  }
+  function load(){
+    var v = view();
+    ifr.src = FILES[st.v] + '?tab=' + v.tab + (v.drawer ? '&drawer=' + v.drawer : '');
+  }
+  function fit(){
+    if (st.s === 'fill') { wrap.classList.add('fill'); frame.style.transform = 'none'; document.getElementById('cap').textContent = ''; return; }
+    wrap.classList.remove('fill');
+    var p = st.s.split('x'), w = +p[0], h = +p[1];
+    frame.style.width = w + 'px'; frame.style.height = h + 'px';
+    var sc = Math.min((wrap.clientWidth - 36) / w, (wrap.clientHeight - 36) / h, 1);
+    frame.style.transform = 'translate(-50%,-50%) scale(' + sc + ')';
+    document.getElementById('cap').textContent = w + '×' + h + (sc < 1 ? ', ' + Math.round(sc * 100) + '% 크기로 보는 중' : '');
+  }
+  function sync(){
+    try { var u = new URLSearchParams({ v: st.v, t: st.t, s: st.s }); history.replaceState(null, '', '?' + u.toString()); } catch (e) {}
+  }
+  document.getElementById('segV').addEventListener('click', function(e){ var b = e.target.closest('button'); if (!b) return; st.v = b.dataset.v; press('segV', st.v); load(); sync(); });
+  document.getElementById('segT').addEventListener('click', function(e){ var b = e.target.closest('button'); if (!b) return; st.t = b.dataset.v; press('segT', st.t); send(); sync(); });
+  document.getElementById('segS').addEventListener('click', function(e){ var b = e.target.closest('button'); if (!b) return; st.s = b.dataset.v; press('segS', st.s); fit(); sync(); });
+  document.getElementById('runBtn').addEventListener('click', function(){ st.t = 'oneclick'; press('segT', 'oneclick'); send({ tab: 'oneclick', drawer: null, run: true }); sync(); });
+  var modal = document.getElementById('modal');
+  document.getElementById('refBtn').addEventListener('click', function(){ modal.classList.add('on'); });
+  document.getElementById('refX').addEventListener('click', function(){ modal.classList.remove('on'); });
+  modal.addEventListener('click', function(e){ if (e.target === modal) modal.classList.remove('on'); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') modal.classList.remove('on'); });
+  window.addEventListener('message', function(e){
+    var d = e.data; if (!d || d.type !== 'solio-state') return;
+    st.t = d.drawer === 'settings' ? 'settings' : d.tab; press('segT', st.t); sync();
+  });
+  window.addEventListener('resize', fit);
+  press('segV', st.v); press('segT', st.t); press('segS', st.s);
+  load(); fit();
+})();
+</script>
+</body>
+</html>
