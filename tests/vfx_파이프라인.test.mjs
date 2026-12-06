@@ -455,3 +455,44 @@ test('aerender 인자와 자막 추적: 컴프 · 출력 · 템플릿을 넘기�
   near(evalExpr(tr.x, 0), tr.points[0].x, 0.01);
   near(evalExpr(tr.y, 7), tr.points[7].y, 0.01);
 });
+
+test('JSX: 한국어 AE 2027 대응(Lens Blur matchName 우선 · 템플릿 별칭 해석 · 대기열 출력 기록)이 ES3 검사를 통과한다', () => {
+  const dir = tmp('ko');
+  makeFixture(path.join(dir, 'pass'), { frames: 3 });
+  const ctx = loadContext({ planPath: writePlan(dir), passDir: path.join(dir, 'pass'), outDir: path.join(dir, 'out') });
+  const jsx = buildJsx(ctx);
+  const v = validateJsx(jsx);
+  assert.equal(v.ok, true, v.errors.join('\n'));
+  for (const needle of ['["ADBE Camera Lens Blur-0013", "Blur Focal Distance", "흐려진 피사체 거리", "흐림 초점 거리"]', '"ADBE Camera Lens Blur-0010"', '"ADBE Camera Lens Blur-0014"', 'function resolveTemplate(target, wanted, aliasTable)', '"_HIDDEN"', 'om.file.fsName', '"queued":true', '"outputPath":', '"rsTemplate":', '"omTemplate":']) {
+    assert.ok(jsx.includes(needle), `없음: ${needle}`);
+  }
+  assert.deepEqual(v.data.templateAliases.renderSettings['Best Settings'], ['최고 설정', '최상 설정']);
+  assert.deepEqual(v.data.templateAliases.outputModule['High Quality'], ['고품질']);
+
+  // resolveTemplate를 떼어 내 가짜 대상에서 돌린다: 정확 일치 → 별칭 → 못 찾으면 경고와 목록
+  const src = /function resolveTemplate[\s\S]*?\n}\n/.exec(jsx)[0];
+  const logs = [], warns = [];
+  const run = vm.runInNewContext(`${src}; resolveTemplate`, { say: (m) => logs.push(m), warn: (m) => warns.push(m), String });
+  const target = (templates) => ({ templates, applied: [], applyTemplate(n) { if (!templates.includes(n)) throw new Error('없음'); this.applied.push(n); } });
+  const ko = target(['_HIDDEN X', '최고 설정', '초안 설정', '현재 설정']);
+  assert.equal(run(ko, 'Best Settings', v.data.templateAliases.renderSettings), '최고 설정');
+  assert.deepEqual(ko.applied, ['최고 설정']);
+  const om = target(['고품질', '고품질(알파 포함)', '손실 없음', 'H.264 - 렌더링 일치 설정 - 15Mbps']);
+  assert.equal(run(om, 'High Quality', v.data.templateAliases.outputModule), '고품질');
+  assert.equal(run(om, 'H.264 - Match Render Settings - 15 Mbps', v.data.templateAliases.outputModule), 'H.264 - 렌더링 일치 설정 - 15Mbps');
+  const en = target(['Best Settings', '최고 설정']);
+  assert.equal(run(en, 'Best Settings', v.data.templateAliases.renderSettings), 'Best Settings', '영문 이름이 있으면 그대로 쓴다');
+  assert.equal(warns.length, 0);
+  assert.equal(run(target(['_HIDDEN Best Settings', '기타']), 'Best Settings', v.data.templateAliases.renderSettings), null);
+  assert.equal(warns.length, 1);
+  assert.ok(logs.some((m) => m.includes('기타') && !m.includes('_HIDDEN')), '숨김을 뺀 목록을 남긴다');
+});
+
+test('aerender 인자: useQueued면 .aep 렌더 대기열을 그대로 렌더하도록 프로젝트만 넘긴다', () => {
+  const dir = tmp('aerq');
+  makeFixture(path.join(dir, 'pass'), { frames: 2 });
+  const data = buildJsxData(loadContext({ planPath: writePlan(dir), passDir: path.join(dir, 'pass'), outDir: path.join(dir, 'out') }));
+  assert.deepEqual(aerenderArgs(data, { useQueued: true }), ['-project', data.paths.aep]);
+  assert.deepEqual(aerenderArgs(data, { useQueued: false }), aerenderArgs(data));
+  assert.ok(aerenderArgs(data).includes('-RStemplate'));
+});

@@ -75,12 +75,17 @@ test('만료임박점검: 파일이 없거나 깨져도 예외 없이 빈 목록
   const 원문 = fs.readFileSync(기본감시파일, 'utf8');
   assert.doesNotMatch(원문, /@|sk-|AIza/);
   const 감시 = JSON.parse(원문);
-  assert.equal(감시.항목.length, 7);
+  assert.equal(감시.항목.length, 10);
   // 12-08 아침이면 12-15 만료(q121235)만 D-7로 잡힌다
   const r = 만료임박점검({ 지금: 아침('2026-12-08'), 오픈AI허용파일: null });
   assert.deepEqual(r.map((x) => `${x.별칭} ${x.표시}`), ['q121235 D-7']);
   const 연말 = 만료임박점검({ 지금: 아침('2026-12-20'), 오픈AI허용파일: null });
-  assert.deepEqual(연말.map((x) => x.별칭), ['q121235', 'unmet25', 'hoyoointernational', 'muse1', 'lalamerrose']);
+  assert.deepEqual(연말.map((x) => x.별칭), ['q121235', 'unmet25', 'yuhobuilds', 'hoyoointernational', 'muse1', 'lalamerrose']);
+  // Adobe CC 할인 종료 사전 경보: 3주 전 확인(11-15)과 종료일(12-07)이 각각 D-7부터 잡힌다
+  const 어도비 = (날) => 만료임박점검({ 지금: 아침(날), 오픈AI허용파일: null }).map((x) => `${x.별칭} ${x.표시} ${x.만료일}`);
+  assert.deepEqual(어도비('2027-11-07'), []);
+  assert.deepEqual(어도비('2027-11-08'), ['yuhobuilds D-7 2027-11-15']);
+  assert.deepEqual(어도비('2027-11-30'), ['yuhobuilds D-7 2027-12-07']);
 });
 
 function 보드자리({ 로그인 = `unmet23@${도메인}`, 줄들 }) {
@@ -262,7 +267,14 @@ test('만료임박점검: 허용 파일의 확인유효일수(7~90 정수)를 �
 
 test('만료요약: 2건 이상이면 짧은 꼴(별칭 무엇 표시(MM-DD))로 잇고 다섯 건도 240자 안에 든다(GA10)', () => {
   const { 만료요약 } = require('../tools/lib/만료계정점검.js');
-  const r = 만료임박점검({ 지금: 아침('2026-12-20'), 오픈AI허용파일: null });
+  const 실제 = 만료임박점검({ 지금: 아침('2026-12-20'), 오픈AI허용파일: null });
+  assert.equal(실제.length, 6);
+  // 실제 감시 파일 6건은 다섯 건까지 잇고 나머지는 「외 1건」으로 접는다
+  const 여섯 = 만료요약(실제);
+  assert.ok([...여섯].length <= 240, `${[...여섯].length}자: ${여섯}`);
+  assert.match(여섯, /muse1 [^·]*D-2\(12-22\) 외 1건$/);
+  // 다섯 건 짧은꼴 검증은 Adobe 환불 마감 줄을 뺀 다섯 건으로 유지한다
+  const r = 실제.filter((x) => x.별칭 !== 'yuhobuilds');
   assert.equal(r.length, 5);
   const 글 = 만료요약(r);
   assert.ok([...글].length <= 240, `${[...글].length}자: ${글}`);

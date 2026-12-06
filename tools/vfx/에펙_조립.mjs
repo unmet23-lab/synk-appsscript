@@ -307,6 +307,22 @@ export function jsLiteral(value) {
   return JSON.stringify(value).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')).replace(/</g, '\\u003c').replace(/\//g, '\\/');
 }
 
+/** 영문 템플릿 이름 → 현지화된 AE(한국어 2027 등)의 실제 이름 후보. 조립.jsx가 target.templates에서 순서대로 찾는다. */
+export const AE_TEMPLATE_ALIASES = {
+  renderSettings: {
+    'Best Settings': ['최고 설정', '최상 설정'],
+    'Draft Settings': ['초안 설정'],
+    'Current Settings': ['현재 설정'],
+  },
+  outputModule: {
+    'High Quality': ['고품질'],
+    'High Quality with Alpha': ['고품질(알파 포함)'],
+    'Lossless': ['손실 없음'],
+    'Lossless with Alpha': ['알파 포함 무손실'],
+    'H.264 - Match Render Settings - 15 Mbps': ['H.264 - 렌더링 일치 설정 - 15Mbps'],
+  },
+};
+
 export function buildJsxData(ctx) {
   const { comp, camera, effects, texts } = ctx;
   const out = ctx.outDir;
@@ -338,6 +354,7 @@ export function buildJsxData(ctx) {
     texts,
     effects,
     output: ctx.output,
+    templateAliases: AE_TEMPLATE_ALIASES,
     quitWhenDone: true,
   };
 }
@@ -350,6 +367,7 @@ export function buildJsx(ctx) {
 (function () {
 /*DATA*/var DATA = ${jsLiteral(data)};/*END DATA*/
 var warnings = [];
+var queuedInfo = null;
 var logFile = new File(DATA.paths.log);
 logFile.encoding = "UTF-8";
 logFile.open("w");
@@ -363,8 +381,34 @@ function writeResult(ok, err) {
   f.open("w");
   var w = [];
   for (var i = 0; i < warnings.length; i++) { w.push(q(warnings[i])); }
-  f.write('{"ok":' + (ok ? "true" : "false") + ',"aep":' + q(DATA.paths.aep) + ',"comp":' + q(DATA.comp.name) + ',"error":' + (err ? q(err) : "null") + ',"warnings":[' + w.join(",") + "]}");
+  var extra = "";
+  if (queuedInfo) { extra = ',"queued":true,"outputPath":' + q(queuedInfo.outputPath) + ',"rsTemplate":' + (queuedInfo.rsTemplate ? q(queuedInfo.rsTemplate) : "null") + ',"omTemplate":' + (queuedInfo.omTemplate ? q(queuedInfo.omTemplate) : "null"); }
+  f.write('{"ok":' + (ok ? "true" : "false") + ',"aep":' + q(DATA.paths.aep) + ',"comp":' + q(DATA.comp.name) + ',"error":' + (err ? q(err) : "null") + extra + ',"warnings":[' + w.join(",") + "]}");
   f.close();
+}
+// 렌더 설정 · 출력 모듈 템플릿을 정확한 이름, 현지화 별칭 순으로 찾아 적용하고 실제로 적용한 이름을 돌려준다.
+function resolveTemplate(target, wanted, aliasTable) {
+  if (!wanted) { return null; }
+  var list = null, visible = [], i, j;
+  try { list = target.templates; } catch (e) { list = null; }
+  if (!list || !list.length) {
+    try { target.applyTemplate(wanted); return wanted; } catch (e0) { warn("템플릿 없음: " + wanted); return null; }
+  }
+  for (i = 0; i < list.length; i++) { if (String(list[i]).indexOf("_HIDDEN") !== 0) { visible.push(String(list[i])); } }
+  var cands = [wanted];
+  var aliases = aliasTable && aliasTable.hasOwnProperty(wanted) ? aliasTable[wanted] : null;
+  if (aliases) { for (j = 0; j < aliases.length; j++) { cands.push(aliases[j]); } }
+  for (j = 0; j < cands.length; j++) {
+    for (i = 0; i < visible.length; i++) {
+      if (visible[i] === cands[j]) {
+        try { target.applyTemplate(visible[i]); if (j > 0) { say("템플릿 별칭 적용: " + wanted + " -> " + visible[i]); } return visible[i]; }
+        catch (e1) { warn("템플릿 적용 실패: " + visible[i] + " - " + e1.toString()); return null; }
+      }
+    }
+  }
+  warn("템플릿 없음: " + wanted);
+  say("쓸 수 있는 템플릿: " + visible.join(" | "));
+  return null;
 }
 // 효과 칸을 matchName · 영어 이름 · 한국어 이름 순으로 찾는다(하위 묶음까지). 숫자 열쇠는 순번.
 function findProp(group, keys) {
@@ -483,9 +527,16 @@ try {
     var lens = addEffect(beauty, ["ADBE Camera Lens Blur"]);
     if (lens) {
       setParam(lens, ["ADBE Camera Lens Blur-0001", "Blur Radius", "흐림 반경"], E.depthBlur.radius, "Blur Radius");
-      setParam(lens, ["Layer", "레이어"], depthLayer.index, "Blur Map Layer");
-      setParam(lens, ["Blur Focal Distance", "흐림 초점 거리"], Math.round(E.depthBlur.focalDistance * 255), "Blur Focal Distance");
-      setParam(lens, ["Invert Blur Map", "흐림 맵 반전"], E.depthBlur.invert ? 1 : 0, "Invert Blur Map");
+      setParam(lens, ["ADBE Camera Lens Blur-0010", "Layer", "레이어"], depthLayer.index, "Blur Map Layer");
+      var focalProp = findProp(lens, ["ADBE Camera Lens Blur-0013", "Blur Focal Distance", "흐려진 피사체 거리", "흐림 초점 거리"]);
+      if (focalProp) {
+        var focalMax = (typeof focalProp.maxValue === "number" && focalProp.maxValue > 1.01) ? focalProp.maxValue : 1;
+        var focalVal = focalMax > 1.01 ? Math.round(E.depthBlur.focalDistance * focalMax) : E.depthBlur.focalDistance;
+        try { focalProp.setValue(focalVal); } catch (ef2) { warn(lens.name + ": 'Blur Focal Distance' 값 넣기 실패 - " + ef2.toString()); }
+      } else {
+        warn(lens.name + ": 'Blur Focal Distance' 칸을 찾지 못함");
+      }
+      setParam(lens, ["ADBE Camera Lens Blur-0014", "Invert Blur Map", "흐림 맵 반전"], E.depthBlur.invert ? 1 : 0, "Invert Blur Map");
     }
   }
   if (E.chromaticAberration) {
@@ -607,10 +658,14 @@ try {
 
   // ── 저장과 렌더 대기열 ──
   var rq = proj.renderQueue.items.add(main);
-  if (DATA.output.renderSettingsTemplate) { try { rq.applyTemplate(DATA.output.renderSettingsTemplate); } catch (et) { warn("렌더 설정 템플릿 없음: " + DATA.output.renderSettingsTemplate); } }
+  var rsUsed = resolveTemplate(rq, DATA.output.renderSettingsTemplate, DATA.templateAliases.renderSettings);
   var om = rq.outputModule(1);
-  if (DATA.output.outputModuleTemplate) { try { om.applyTemplate(DATA.output.outputModuleTemplate); } catch (eo) { warn("출력 모듈 템플릿 없음: " + DATA.output.outputModuleTemplate); } }
+  var omUsed = resolveTemplate(om, DATA.output.outputModuleTemplate, DATA.templateAliases.outputModule);
   om.file = new File(DATA.paths.output);
+  var outPath = DATA.paths.output;
+  try { if (om.file) { outPath = om.file.fsName; } } catch (ef) {}
+  queuedInfo = { outputPath: outPath, rsTemplate: rsUsed, omTemplate: omUsed };
+  say("렌더 대기열: " + outPath + " (렌더 설정 " + rsUsed + ", 출력 모듈 " + omUsed + ")");
   proj.save(new File(DATA.paths.aep));
   say("저장: " + DATA.paths.aep);
   ok = true;
@@ -836,7 +891,7 @@ export function buildPreviewArgs(ctx, { fontFile, workDir }) {
     const [r, g, b] = comp.bgColor.map((c) => Math.round(c * 255));
     const hex = (x) => x.toString(16).padStart(2, '0');
     const c0 = `0x${hex(Math.min(255, r + 26))}${hex(Math.min(255, g + 22))}${hex(Math.min(255, b + 46))}`;
-    args.push('-f', 'lavfi', '-i', `gradients=s=${W}x${H}:r=${fps}:d=${dur}:c0=${c0}:c1=0x${hex(r)}${hex(g)}${hex(b)}:x0=${W / 2}:y0=${Math.round(H * 0.35)}:x1=${W / 2}:y1=${H}:speed=0`);
+    args.push('-f', 'lavfi', '-i', `gradients=s=${W}x${H}:r=${fps}:d=${dur}:c0=${c0}:c1=0x${hex(r)}${hex(g)}${hex(b)}:x0=${W / 2}:y0=${Math.round(H * 0.35)}:x1=${W / 2}:y1=${H}:speed=0.00001`);
   }
   args.push('-framerate', String(fps), '-start_number', String(manifest.frameStart), '-i', passFiles.beauty.pattern);
   const useDepth = !!(effects.depthBlur && passFiles.depth);
@@ -926,7 +981,9 @@ function runProc(cmd, args, { cwd, quiet = false, timeoutSec = 0 } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function aerenderArgs(data) {
+/** aerender 인자. useQueued면 조립.jsx가 .aep 렌더 대기열에 적용한 템플릿과 출력 경로를 그대로 렌더한다(한국어 템플릿 이름을 CLI로 넘기지 않는다). */
+export function aerenderArgs(data, opts) {
+  if (opts && opts.useQueued) return ['-project', data.paths.aep];
   const a = ['-project', data.paths.aep, '-comp', data.comp.name, '-output', data.paths.output];
   if (data.output.renderSettingsTemplate) a.push('-RStemplate', data.output.renderSettingsTemplate);
   if (data.output.outputModuleTemplate) a.push('-OMtemplate', data.output.outputModuleTemplate);
@@ -950,9 +1007,10 @@ async function runAfterEffects(ae, jsxPath, data, timeoutSec, quiet) {
   if (!res.ok) throw new VfxError(`AE 조립 실패: ${res.error}\n로그: ${data.paths.log}`, 1);
   const buildSec = Math.round((Date.now() - t0) / 100) / 10;
   const t1 = Date.now();
-  await runProc(ae.aerender, aerenderArgs(data), { quiet, timeoutSec });
-  if (!fs.existsSync(data.paths.output)) throw new VfxError(`aerender가 끝났지만 출력 파일이 없습니다: ${data.paths.output}`, 1);
-  return { aep: data.paths.aep, output: data.paths.output, warnings: res.warnings || [], buildSec, renderSec: Math.round((Date.now() - t1) / 100) / 10 };
+  await runProc(ae.aerender, aerenderArgs(data, { useQueued: !!res.queued }), { quiet, timeoutSec });
+  const output = [data.paths.output, res.outputPath].find((p) => p && fs.existsSync(p));
+  if (!output) throw new VfxError(`aerender가 끝났지만 출력 파일이 없습니다: ${[data.paths.output, res.outputPath].filter(Boolean).join(' 또는 ')}`, 1);
+  return { aep: data.paths.aep, output, rsTemplate: res.rsTemplate || null, omTemplate: res.omTemplate || null, warnings: res.warnings || [], buildSec, renderSec: Math.round((Date.now() - t1) / 100) / 10 };
 }
 
 // ─────────────────────────────── CLI ───────────────────────────────

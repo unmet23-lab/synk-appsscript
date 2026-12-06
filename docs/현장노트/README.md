@@ -23,6 +23,7 @@
 | [Gemini 사진](gemini_사진.md) | Gemini 앱(Ultra)으로 사진·딥리서치·영상 검수 — 사고 수준(Carbon·Neon), 참조 올리기, 원본 받기, 아르곤 웹 실행기(`tools/아르곤웹.js`) |
 | [LoRA 학습·검증](LoRA_학습.md) | AI-Toolkit·ComfyUI·측정 도구 — 설치, 큰 파일 받기, 잠자기, 학습 속도, 트리거 없는 얼굴 새기, 옆모습 측정 |
 | [영상·소리](영상_ffmpeg_자막.md) | ffmpeg xfade·자르기·음량, 자막, Remotion·Playwright 렌더, 시댄스·TTS·받아쓰기, 렌더 장비, 블렌더 장면·회색 미리보기 (HyperFrames·로컬 H3는 지난 기록으로 이관) |
+| [어도비(CC 2027)](어도비.md) | 한국어 AE 2027 템플릿(`최고 설정`·`고품질`)·Camera Lens Blur matchName, `D:\AdobeCache` 디스크 캐시·자동 업데이트 끄기, Photoshop·Illustrator·ME 무인 배제, Adobe Fonts 로컬 전용, Firefly·Frame.io·Acrobat 수칙 |
 | [배포·공개](배포_공개.md) | talk 함수 배포·설정값·마이그레이션, 깨끗한 사본 빌드, synk.im(synk-policy)·배포 점검, LAB·WORLD 공개 묶음, GCS, 회사 VM SSH·릴리스, Platform Mac DMG, SNS 지도 대시보드 빌드 |
 | [브라우저·게시](브라우저_게시.md) | ego-browser·aside 자동화, 드리미나, Meta·인스타·스레드·블로그 게시, 유튜브 스튜디오·API 한도, Suno, Google Flow(Omni 1.2 Flash·Veo Lite), 특허로 (구 크롬 확장·Veo Quality는 지난 기록으로 이관) |
 | [AI CLI·구독 통로](AI_CLI.md) | agy(Gemini 구독)·몽골어 검문 429·훅 UTF-8·아르곤에게 블렌더 맡기기, Hermes 팁 봇(64K 창·Git Bash 경로·yaml), Codex 세션 기록(수정 시각·보관·한글 경로), Codex 데스크톱 앱 멈춤 |

@@ -864,10 +864,12 @@ test('만료 임박 5건이면 다섯째 항목의 별칭과 만료일까지 아
   const 환경 = 임시장환경('2026-12-20T00:00:00.000Z'); // KST 12-20 09:00
   try {
     const sent = [];
-    // 저장소 감시 파일(12-20이면 다섯 건이 걸린다)을 그대로 쓴다
-    const 감시파일 = path.join(__dirname, '..', 'docs', '_ops', '만료감시.json');
+    // 저장소 감시 파일에서 5건(Adobe 12-21 환불 마감 제외)을 골라 다섯 건이 잘리지 않는지 본다
+    const 원본감시 = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', '_ops', '만료감시.json'), 'utf8'));
+    const 오건감시 = path.join(환경.dir, '만료감시_5건.json');
+    fs.writeFileSync(오건감시, JSON.stringify({ ...원본감시, 항목: 원본감시.항목.filter((x) => !(x.별칭 === 'yuhobuilds' && x.만료일 === '2026-12-21')) }));
     const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, openaiBudgetFile: null,
-      expiryWatchFile: 감시파일, skipAppAccountCheck: true });
+      expiryWatchFile: 오건감시, skipAppAccountCheck: true });
     assert.ok(r.attentionIds.includes('expiry-watch'));
     const 줄 = r.text.split('\n');
     const i = 줄.indexOf('- 만료 임박 5건');
