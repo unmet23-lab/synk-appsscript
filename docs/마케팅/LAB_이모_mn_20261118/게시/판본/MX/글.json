@@ -218,7 +218,7 @@
       "id": "means.0",
       "칸": "뜻",
       "글": "Disculpe…",
-      "원문": "실례합니다…",
+      "원문": "실례합니다…(아주 작은 목소리)",
       "초": [
         4,
         5.5
@@ -311,8 +311,8 @@
     {
       "id": "means.3",
       "칸": "뜻",
-      "글": "¡Ya voy, ya voy!",
-      "원문": "가요, 가요!",
+      "글": "¡Ya voy!",
+      "원문": "가요!",
       "초": [
         7.1,
         8.05
@@ -359,7 +359,7 @@
       "id": "means.4",
       "칸": "뜻",
       "글": "¿“이모”? ¿Es tu tía?",
-      "원문": "「이모」? 네 이모야?(친척이야?)",
+      "원문": "「이모」? 네 이모야?(친척이야? — 카드 뜻 「tía materna」와 같은 낱말 tía로 묻는다)",
       "초": [
         8.75,
         10.35
@@ -469,8 +469,8 @@
     {
       "id": "card.mean",
       "칸": "뜻",
-      "글": "hermana de mamá",
-      "원문": "엄마의 자매",
+      "글": "Literal: tía materna",
+      "원문": "글자 그대로의 뜻: 엄마 쪽 이모(엄마의 자매)",
       "초": [
         10.6,
         13.5
@@ -704,14 +704,14 @@
     {
       "id": "게시글.tiktok.본문.1",
       "칸": "게시글",
-      "글": "En México decimos «¡Señorita!», pero en los restaurantes de Corea a la señora que atiende le dicen «이모~!» (i-mo) 😄",
-      "원문": "멕시코에서 우리는 「아가씨(Señorita)!」라고 부르지만, 한국 식당에서는 일하는 아주머니를 「이모~!」(i-mo)라고 부른다 😄"
+      "글": "En México a la mesera le decimos «¡Señorita!», tenga la edad que tenga, pero en los restaurantes de Corea a la señora que atiende le dicen «이모!» (i-mo) 😄",
+      "원문": "멕시코에서 우리는 여자 직원을 나이와 상관없이 「아가씨(Señorita)!」라고 부르지만, 한국 식당에서는 일하는 아주머니를 「이모!」(i-mo)라고 부른다 😄"
     },
     {
       "id": "게시글.tiktok.본문.2",
       "칸": "게시글",
-      "글": "«이모» quiere decir «hermana de mamá». Aunque no sea de la familia, todos le dicen así.",
-      "원문": "「이모」는 「엄마의 자매」라는 뜻이다. 가족이 아니어도 다들 이렇게 부른다."
+      "글": "Literalmente, «이모» es «tía materna», la hermana de tu mamá. Le dicen así con cariño, aunque no sea de la familia.",
+      "원문": "글자 그대로 「이모」는 「엄마 쪽 이모」, 곧 엄마의 자매다. 가족이 아니어도 정답게 그렇게 부른다."
     },
     {
       "id": "게시글.tiktok.본문.3",
