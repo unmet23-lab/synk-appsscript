@@ -36,6 +36,12 @@ fn text(bytes: &[u8]) -> Result<&str, ()> {
     let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
     std::str::from_utf8(&bytes[..end]).map_err(|_| ())
 }
+/// restic ls uses JSON replacement characters for non-UTF-8 names. Use those same names
+/// for the archive comparison. The manifest still rejects any resulting collisions.
+fn archive_name(bytes: &[u8]) -> String {
+    let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+    String::from_utf8_lossy(&bytes[..end]).into_owned()
+}
 fn number(bytes: &[u8]) -> Result<i64, ()> {
     if bytes[0] & 128 != 0 {
         let mut n: i128 = match bytes[0] {
@@ -69,11 +75,16 @@ fn pax(mut bytes: &[u8], into: &mut Fields) -> Result<(), ()> {
         let eq = pair.iter().position(|b| *b == b'=').ok_or(())?;
         if matches!(&pair[..eq], b"path" | b"size" | b"mtime") {
             let k = std::str::from_utf8(&pair[..eq]).map_err(|_| ())?;
-            let v = std::str::from_utf8(&pair[eq + 1..]).map_err(|_| ())?;
+            let raw = &pair[eq + 1..];
+            let v = if k == "path" {
+                String::from_utf8_lossy(raw).into_owned()
+            } else {
+                std::str::from_utf8(raw).map_err(|_| ())?.to_owned()
+            };
             if v.contains('\0') {
                 return Err(());
             }
-            into.insert(k.into(), v.into());
+            into.insert(k.into(), v);
         }
         bytes = &bytes[n..];
     }
@@ -118,11 +129,15 @@ impl Worker {
             self.pending |= flag != b'g';
             return Ok(json!({"metadata":true,"size":size}));
         }
-        let basic = text(&b[..100])?;
-        let prefix = if posix { text(&b[345..500])? } else { "" };
+        let basic = archive_name(&b[..100]);
+        let prefix = if posix {
+            archive_name(&b[345..500])
+        } else {
+            String::new()
+        };
         let mut name = self.long_name.take().unwrap_or_else(|| {
             if prefix.is_empty() {
-                basic.to_owned()
+                basic
             } else {
                 format!("{prefix}/{basic}")
             }
@@ -164,7 +179,7 @@ impl Worker {
         match self.meta {
             b'g' => pax(&self.input, &mut self.global)?,
             b'x' => pax(&self.input, &mut self.next)?,
-            b'L' => self.long_name = Some(text(&self.input)?.to_owned()),
+            b'L' => self.long_name = Some(archive_name(&self.input)),
             b'K' => (), // Restore never follows archive links.
             _ => return Err(()),
         }

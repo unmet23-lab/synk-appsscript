@@ -135,3 +135,15 @@ test('a header-only visitor drains the file and PAX timestamps survive subsecond
   });
   assert.deepEqual(seen, ['skip', 'keep']);
 });
+
+test('a legacy tar link with a non-UTF-8 PAX name cannot prevent restoring the other files', async () => {
+  const good = [{ name: 'keep', data: 'verified' }];
+  const bytes = await archive([{ name: '이름'.repeat(35), type: 'symlink', linkname: 'elsewhere' }, ...good]);
+  const start = bytes.indexOf(Buffer.from(' path='));
+  assert.ok(start >= 512, 'fixture has a PAX path record');
+  bytes[start + 6] = 0xff;
+  const root = await fixture();
+  await extractVerified(Readable.from([bytes]), root, manifest(good));
+  assert.deepEqual(await fs.readdir(root), ['keep']);
+  assert.equal(await fs.readFile(path.join(root, 'keep'), 'utf8'), 'verified');
+});
