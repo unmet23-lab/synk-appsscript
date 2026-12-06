@@ -9,6 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { Writable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { UA, proxyEnv: hasProxy } = require('./oss-collect.cjs');
+const { privateText } = require('./office-page-privacy.cjs');
 
 const MAX_BYTES = 3 * 1024 * 1024;
 const REQUEST_MS = 15_000;
@@ -54,6 +55,13 @@ function validatePageUrl(value) {
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (net.isIP(host) && !publicAddress(host)) throw problem('blocked');
   url.hash = '';
+  return url;
+}
+
+// Keep syntax validation separate so a legacy list can still be opened to remove an old URL.
+function publicReadUrl(value) {
+  const url = validatePageUrl(value);
+  if (privateText(value)) throw problem('error');
   return url;
 }
 
@@ -287,7 +295,7 @@ function createPageFetcher({ resolver = (host, options) => dns.lookup(host, opti
         for (let hop = 0; ; hop++) {
           const response = await one(next, signal, true);
           if (REDIRECT.has(response.http) && response.location && hop < 3) {
-            next = validatePageUrl(new URL(response.location, next).href);
+            next = publicReadUrl(new URL(response.location, next).href);
             continue;
           }
           let rules;
@@ -318,7 +326,7 @@ function createPageFetcher({ resolver = (host, options) => dns.lookup(host, opti
     async function read(value, { signal } = {}) {
       let finalUrl = '', lastHttp = 0;
       try {
-        let url = validatePageUrl(value);
+        let url = publicReadUrl(value);
         for (let hop = 0; ; hop++) {
           signal?.throwIfAborted();
           finalUrl = url.href;
@@ -328,7 +336,7 @@ function createPageFetcher({ resolver = (host, options) => dns.lookup(host, opti
           const response = await one(url, signal, false);
           lastHttp = response.http;
           if (REDIRECT.has(lastHttp) && response.location && hop < 3) {
-            url = validatePageUrl(new URL(response.location, url).href);
+            url = publicReadUrl(new URL(response.location, url).href);
             continue;
           }
           if (lastHttp === 401) throw problem('login', lastHttp);

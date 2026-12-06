@@ -452,7 +452,7 @@ function feedKeys(entries, base) {
 
 function feedItems(xml, base) {
   const parser = new SaxesParser({xmlns: true}), stack = [], entries = [];
-  let item, part, dialect, atomNamespace;
+  let item, part, dialect, atomNamespace, hasContainer = false, sawEntry = false;
   parser.on('doctype', () => { throw Error('unsupported doctype'); });
   parser.on('opentag', tag => {
     const name = tag.local.toLowerCase(), depth = stack.length;
@@ -466,9 +466,11 @@ function feedItems(xml, base) {
     if (!dialect) throw Error('not a feed');
     const core = dialect === 'feed' ? tag.uri === atomNamespace :
       dialect === 'rdf' ? tag.uri === 'http://purl.org/rss/1.0/' : !tag.uri;
+    if (dialect === 'feed' || core && depth === 1 && name === 'channel') hasContainer = true;
     if (core && !item && (name === 'entry' && dialect === 'feed' && depth === 1 ||
         name === 'item' && (stack.at(-1) === 'channel' || dialect === 'rdf' && depth === 1))) {
       item = {depth};
+      sawEntry = true;
     } else if (core && item && depth === item.depth + 1 && ['title', 'guid', 'id', 'link'].includes(name)) {
       const rel = tag.attributes.rel?.value || 'alternate';
       if (name !== 'link' || rel === 'alternate') {
@@ -494,7 +496,10 @@ function feedItems(xml, base) {
   });
   try {
     parser.write(xml).close();
-    return dialect ? feedKeys(entries, base) : null;
+    if (!hasContainer && !(dialect === 'rdf' && sawEntry)) return null;
+    const posts = feedKeys(entries, base);
+    // An empty channel is observable. Entries without a usable identity cannot establish a baseline.
+    return sawEntry && !posts.items.length ? null : posts;
   } catch { return null; }
 }
 

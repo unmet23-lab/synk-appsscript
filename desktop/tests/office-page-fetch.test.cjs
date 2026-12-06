@@ -116,6 +116,22 @@ test('follows at most three redirects and rechecks the target even for a literal
   assert.equal((await f.read(url + '/hop-1')).status, 'ok');
 });
 
+test('credential URLs are refused before requests, including robots and page redirects', async t => {
+  const signed = '/private?refresh_token=fixture';
+  for (const where of ['input','robots','page']) {
+    const f = await site(t, (req,res) => {
+      if (req.url === (where === 'robots' ? '/robots.txt' : '/product')) {
+        return res.writeHead(302, {Location:signed}).end();
+      }
+    });
+    const r = await f.read(url + (where === 'input' ? signed : '/product'));
+    assert.equal(r.status, 'error');
+    assert.ok(!JSON.stringify(r).includes('fixture'));
+    assert.deepEqual(f.seen.map(x => x.path), where === 'input' ? [] :
+      where === 'robots' ? ['/robots.txt'] : ['/robots.txt','/product']);
+  }
+});
+
 test('GET uses its declared identity, no cookies, and rejects unsupported media, challenge and login pages', async t => {
   const f = await site(t, (req, res) => {
     if (req.url === '/start') return res.writeHead(302, { Location: '/next', 'Set-Cookie': 'demo=1' }).end();

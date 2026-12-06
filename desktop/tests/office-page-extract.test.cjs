@@ -814,6 +814,19 @@ test('피드 글은 자신의 GUID나 링크로 식별하고 새 글이 추가�
   assert.deepEqual(linked(['/notice#toc?utm_source=before','/notice#comments']),['https://shop.example/notice']);
 });
 
+test('빈 RSS 채널과 Atom 피드는 관측값이고, 항목을 해석할 수 없는 피드는 기준이 될 수 없다', () => {
+  const read = text => extractPage({...base, kind:'posts', contentType:'application/xml', text});
+  for (const text of ['<rss><channel/></rss>', '<feed xmlns="http://www.w3.org/2005/Atom"/>']) {
+    assert.deepEqual(read(text).fields.posts.items, []);
+    assert.equal(read(text).status, 'ok');
+  }
+  for (const text of ['<rss/>','<rss><channel><item><title>링크 없는 글</title></item></channel></rss>',
+    '<feed><entry><id>title-missing</id></entry></feed>']) {
+    assert.equal(read(text).status, 'not_html');
+    assert.equal(read(text).fields.posts, undefined);
+  }
+});
+
 test('RSS와 Atom의 제목과 식별자는 피드 본문에서 읽고 미디어 확장 요소를 건너뛴다', () => {
   const rss='<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel>'+
     '<item><title>본문 제목</title><guid>RSS-31</guid><media:title>그림 제목</media:title><media:guid>img-1</media:guid></item>'+

@@ -405,6 +405,10 @@ test('Claude 추가 사용량으로 미룬 뒤 수동 복구에서 실제 확인
 
 test('깊이와 주기: 옛 목록은 2단계와 매주 주기로 읽히고, 잘못된 값은 거절하며 깨진 값은 BROKEN이다',async t=>{
   const f=await setup(t);await f.add();
+  const listPath=path.join(f.folder,'list.json');
+  const legacy=JSON.parse(await fs.readFile(listPath));
+  delete legacy.schedule;
+  await fs.writeFile(listPath,JSON.stringify(legacy));
   const s=await f.snap();
   assert.equal(s.level,2);assert.deepEqual(s.schedule,{on:false,intervalDays:7,hour:9,since:0});
   assert.deepEqual(s.levels.map(x=>[x.level,x.name]),[[1,'빠른 확인'],[2,'표준 비교'],[3,'심층 분석']]);
@@ -461,6 +465,74 @@ test('3일 주기는 사흘 뒤 한 번 예약되고, 예약된 읽기가 그 �
   at=+new Date(2026,11,10,9,1);await due();assert.equal(jobs.length,3);
   await f.act('schedule',{on:false,intervalDays:3,hour:9});
   await assert.rejects(feature.run({...f.spec,trigger:'weekly',slot:jobs[2].slot},{signal:new AbortController().signal,checkpoint:async()=>true,current:()=>true},{store:f.ctx.store,now:f.ctx.now}),{code:'CANCELLED'});
+});
+
+test('새 목록은 3일 주기가 꺼져 있고, 읽을 수 없는 공지는 기준과 예약을 소모하지 않는다', async t => {
+  const f = await setup(t);
+  const at = day => new Date(2026, 11, day, 9).getTime();
+  const jobs = [];
+  let now = at(4) - 1;
+  f.ctx.now = () => now;
+  f.ctx.quota = () => ({weekly:{left:100}, session:{left:100}});
+  const due = () => feature.due({...f.ctx, env:{}, submitFeature:async (_, job) => {
+    jobs.push(job);
+    return {ok:true};
+  }});
+  await f.add();
+  const {schedule} = await f.snap();
+  assert.deepEqual(schedule, {on:false, intervalDays:3, hour:9, since:0});
+  await due();
+  assert.equal(jobs.length, 0);
+  await f.act('schedule', {on:true, intervalDays:schedule.intervalDays, hour:schedule.hour});
+  now = at(4);
+  const first = await f.run(() => f.rss(), {}, {now:f.ctx.now});
+  now = at(7) - 1;
+  await due();
+  assert.equal(jobs.length, 0);
+  now++;
+  await due();
+  assert.deepEqual(jobs.map(j => j.slot), [at(7)]);
+  const empty = {...f.rss(), text:'<rss><channel><item><title>식별자가 없는 공지</title></item></channel></rss>'};
+  const job = jobs[0];
+  const bad = await feature.run({...f.spec, ...job}, {signal:new AbortController().signal, checkpoint:async () => true},
+    {store:f.ctx.store, now:f.ctx.now, fetcher:{newRun:() => ({read:() => empty})}});
+  assert.equal(bad.counted, false);
+  const saved = await f.snap();
+  assert.equal(saved.state.lastSlotDone, at(4));
+  assert.equal(saved.read.retryPlanned, true);
+  assert.equal(Object.values(saved.state.pages)[0].lastGood.readId, first.ref);
+  const recovered = await f.run(() => f.rss('새 공지', 'second'), {}, {now:f.ctx.now});
+  assert.equal(recovered.alert, true);
+  assert.equal((await f.snap()).read.changes[0].baseline, first.ref);
+});
+
+test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소식, 저장 파일로 넘어가지 않는다', async t => {
+  const f = await setup(t);
+  const key = 'ghp_' + 'Synthetic'.repeat(4);
+  const secretUrl = 'https://shop.example/news?%61ccess_token=sample';
+  for (const args of [{url:secretUrl}, {url:'https://shop.example/news', label:key}]) {
+    await assert.rejects(f.act('page-add', args), {code:'SECRET_DETECTED'});
+  }
+  assert.deepEqual((await f.snap()).list.rivals, []);
+  await f.add();
+  await assert.rejects(f.act('response-submit', {confirm:true, text:'Bearer ' + key}), {code:'SECRET_DETECTED'});
+  let calls = 0;
+  const hooks = {progress: value => assert.ok(!JSON.stringify(value).includes(key))};
+  const tools = {turn: () => { calls++; throw Error('unexpected model call'); }};
+  for (const result of [
+    f.rss('노출된 키 ' + key), f.rss('글 안내', secretUrl),
+    {...f.rss(), contentType:'text/html', text:'<p>공지 내용 ' + key + '</p><a href="/post/1">이번 주 공지 내용입니다</a>'},
+    {...f.rss(), status:'error', finalUrl:secretUrl}
+  ]) {
+    assert.equal((await f.run(() => result, hooks, tools)).counted, false);
+    const snap = await f.snap();
+    assert.deepEqual(snap.read.changes, []);
+    assert.equal(snap.read.usage.aiPages, 0);
+    assert.deepEqual(snap.state.pages, {});
+    const json = JSON.stringify(snap);
+    for (const value of [key, secretUrl]) assert.ok(!json.includes(value));
+  }
+  assert.equal(calls, 0);
 });
 test('단계마다 정해진 모델로 부르고 Claude는 별칭이 아닌 정식 이름을 쓴다',async t=>{
   const want={1:{claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}},2:{claude:{model:'old'},codex:{model:'old',effort:'medium'}},3:{claude:{model:'claude-opus-5-5'},codex:{model:'gpt-6.2-sol',effort:'max'}}};
