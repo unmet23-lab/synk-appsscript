@@ -33,6 +33,8 @@ const 기록닫기 = require('./기록닫기.js');
 const 현장노트닫기 = require('./현장노트닫기.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const 만료계정점검 = require('./lib/만료계정점검.js');
+const { 야간QA점검 } = require('./lib/야간QA점검.js');
+const { GCS백업점검 } = require('./lib/GCS백업점검.js');
 
 const 대상 = 'telegram:6017495834';
 const 핵심문서상한 = [
@@ -754,10 +756,12 @@ async function 실행(옵션 = {}) {
     } catch { /* 오리진 동기화 점검 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
-  // Claude 로컬 예약 자동 순환 · 티스토리 세션 유지 (미설치 · 건강하면 0건). 시험에서는 함수나 파일을 넘겼을 때만 본다.
+  // Claude 로컬 예약 자동 순환 · 티스토리 세션 유지 · 클라우드 야간 QA · 2차 GCS 암호 백업 (미설치/미실행 · 건강하면 0건). 시험에서는 함수나 파일을 넘겼을 때만 본다.
   for (const 점검 of [
     { 끔: 옵션.skipClaudeSchedCheck, 함수: 옵션.claudeSchedCheck, 파일: 옵션.claudeSchedStateFile, 기본: 클로드예약건강점검, id: 'claude-sched-health', kind: 'claude_sched', 이름: '클로드 예약 자동 순환' },
     { 끔: 옵션.skipTistoryKeepaliveCheck, 함수: 옵션.tistoryKeepaliveCheck, 파일: 옵션.tistoryKeepaliveStateFile, 기본: 티스토리세션건강점검, id: 'tistory-keepalive-health', kind: 'tistory_keepalive', 이름: '티스토리 세션 유지' },
+    { 끔: 옵션.skipNightlyQaCheck, 함수: 옵션.nightlyQaCheck, 파일: 옵션.nightlyQaFile, 기본: ({ 상태파일, 지금 }) => 야간QA점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'nightly-qa-health', kind: 'nightly_qa', 이름: '클라우드 야간 QA' },
+    { 끔: 옵션.skipGcsBackupCheck, 함수: 옵션.gcsBackupCheck, 파일: 옵션.gcsBackupFile, 기본: ({ 상태파일, 지금 }) => GCS백업점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'gcs-backup-health', kind: 'gcs_backup', 이름: '2차 GCS 암호 백업' },
   ]) {
     if (점검.끔 === true || !(점검.함수 || 점검.파일 || !process.env.NODE_TEST_CONTEXT)) continue;
     try {

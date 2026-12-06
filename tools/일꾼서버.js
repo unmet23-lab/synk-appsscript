@@ -18,6 +18,7 @@
  *   node tools/일꾼서버.js --결제옮기기     이 프로젝트의 결제를 unmet23 결제 계정(0161FA)으로 옮긴다(12-05부터 · 그 전에는 --지금을 더해야 옮긴다)
  *   node tools/일꾼서버.js --시작글         서버의 시작 스크립트(다음 부팅부터)와 SSH 열쇠 줄(사용자 · 공개키, 곧바로)을 이 파일의 판으로 바꾼다
  *   node tools/일꾼서버.js --지우기         서버만 지운다(프로젝트 · 문은 남긴다)
+ *   node tools/일꾼서버.js --상시유지 <YYYY-MM-DD|끔|상태>  그 날 23:59:59 KST까지 쉬어도 끄지 않는다(지나면 저절로 30분 쉬면 끄기로 돌아간다)
  * 다른 도구는 require('./일꾼서버.js')의 { 주소얻기, ssh인자 }를 쓴다.
  */
 'use strict';
@@ -35,9 +36,15 @@ const 프로젝트 = 'synk-radio-live';
 const 존후보 = ['asia-northeast3-a', 'asia-northeast3-b', 'asia-northeast3-c'];
 const 머신후보 = ['c2d-highcpu-32', 'c2d-highcpu-16', 'n2d-highcpu-16'];
 const 머신 = 머신후보[0];
-const 디스크GB = 120;
+const 디스크GB = 200;
 const 쉬면끄기분 = 30;
 const 서버이름 = 'synk-worker-1';
+// 상시 유지(12-07 · 31일 환영 크레딧 기간): 이 파일에 적힌 Unix epoch 초까지는 쉬어도 끄지 않는다. 그 시각이 지나면 저절로 예전 30분 쉬면 끄기로 돌아간다(Fail-safe).
+// root 것(644) 일반 파일이어야 하고, 링크 · 숫자 아닌 값 · 지난 시각이면 없는 것으로 본다. 쉬면끄기의 RAM 로그인 정리는 상시 유지 중에도 2분마다 그대로 돈다.
+const 상시유지파일 = '/opt/synk-worker/상시유지.until';
+const 상시유지최대일 = 92; // 오타로 몇 해 뒤 날짜를 적어 영영 켜 두는 일을 막는다
+const 블렌더판 = '5.2.3';   // PC(C:/Program Files/Blender Foundation/Blender 5.2)와 같은 LTS 판
+const 러스트판 = '1.99.1';  // tools/synkbrief-radio-render의 빌드 도구 판(BUILD_COMMAND)과 같게
 const 허용머신꼴 = /^(?:c2d|c3|n2d|n2|e2)-(?:highcpu|standard|highmem)-(?:2|4|8|16|22|32)$/;
 // GitHub CI의 실행 사용자와 같은 이름이다 — 이 PC 사용자 이름을 가리는 시험이 경로 속 SYNK 폴더까지 가리지 않게(11-26 tests/크레딧작업-알림고침.test.js GA10이
 // 사용자 synk에서만 깨졌다). 바꾸면 --시작글로 서버의 열쇠 줄을 맞추고, 서버 안 집 폴더를 옮긴다(현장 노트 worker-tests).
@@ -103,7 +110,18 @@ wipe_auth() { wipe_auth_one ${클로드잠금뿌리}/coding.lock ${클로드로�
 wipe_slots() { for s in ${슬롯번호들}; do wipe_auth_one ${클로드슬롯잠금뿌리}/slot-$s/coding.lock ${클로드슬롯로그인뿌리}/slot-$s "$1"; done; }
 wipe_auth
 wipe_slots
-if [ $(( $(date +%s) - $(cat "$f") )) -gt ${쉬면끄기분 * 60} ] && ! any_session; then
+# 상시 유지 — ${상시유지파일}이 root 것 일반 파일(링크 아님)이고 숫자 epoch이며 지금이 그보다 앞이면 끄지 않는다.
+# 위의 로그인 정리는 이 판정과 상관없이 매번 돈다. 만료 시각이 지나면 참이 아니게 되어 아래 쉬면 끄기가 예전대로 끈다(Fail-safe).
+keep_alive() {
+  k=${상시유지파일}
+  [ -f "$k" ] && [ ! -L "$k" ] || return 1
+  [ "$(stat -c %u "$k" 2>/dev/null)" = 0 ] || return 1
+  u=$(head -c 32 "$k" 2>/dev/null | tr -d '[:space:]')
+  case "$u" in ""|*[!0-9]*) return 1;; esac
+  [ \${#u} -le 12 ] || return 1
+  [ "$(date +%s)" -lt "$u" ]
+}
+if [ $(( $(date +%s) - $(cat "$f") )) -gt ${쉬면끄기분 * 60} ] && ! any_session && ! keep_alive; then
   # 끄기 전에 코딩 잠금을 배타로 쥔다 — 쥔 채로(fd 9) 세션을 다시 보고 정리부터 끄기까지 하므로, 그 사이 새 코딩 작업이 잠금을 쥐고 로그인을 쓸 수 없다.
   # 잠금이 이미 쥐여 있으면(돌고 있는 작업) 끄지 않는다. 새로 만든 잠금 파일은 ${사용자} 것(600)으로 맞춰 다음 작업이 열 수 있게 한다.
   # 8슬롯 작업은 슬롯을 쥐는 내내 이 잠금에 공유 잠금을 함께 쥔다 — 하나라도 돌면 이 배타 잠금이 먼저 거절된다(아래 슬롯 잠금과 이중 보호).
@@ -181,6 +199,29 @@ if [ ! -f /opt/synk-worker/준비_렌더도커.txt ]; then
     && { resize2fs /dev/sda1 || true; } \
     && echo "렌더·도커 준비 끝 $(date -Is)" > /opt/synk-worker/준비_렌더도커.txt \
     || { echo "렌더·도커 설치 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
+fi
+# 원격 Blender 헤드리스 렌더(tools/일꾼블렌더.js) — PC와 같은 ${블렌더판} LTS 공식 Linux 판을 /opt/synk-worker/blender에 우선 깔고,
+# 받지 못하면 배포판 blender로 대신한다(일꾼블렌더가 주 버전이 다르면 --버전무시 없이 렌더하지 않는다). 처음 한 번만 하고, 실패하면 다음 켤 때 다시 한다.
+if [ ! -f /opt/synk-worker/준비_블렌더.txt ]; then
+  export DEBIAN_FRONTEND=noninteractive
+  bv=${블렌더판}; bd=/opt/synk-worker/blender
+  apt-get update -y \\
+    && apt-get install -y curl xz-utils libxi6 libxkbcommon0 libsm6 libgl1 libegl1 libxrender1 libxxf86vm1 libxfixes3 \\
+    && { [ -x "$bd/blender" ] || { rm -rf "$bd.new" && mkdir -p "$bd.new" && curl -fsSL "https://download.blender.org/release/Blender\${bv%.*}/blender-$bv-linux-x64.tar.xz" | tar -xJ --strip-components=1 -C "$bd.new" && [ -x "$bd.new/blender" ] && rm -rf "$bd" && mv -T "$bd.new" "$bd" && chown -R root:root "$bd" && chmod -R u=rwX,go=rX "$bd"; } || { rm -rf "$bd.new"; command -v blender >/dev/null 2>&1 || apt-get install -y blender; }; } \\
+    && { [ -x "$bd/blender" ] || command -v blender >/dev/null 2>&1; } \\
+    && echo "블렌더 준비 끝 $(date -Is) $({ [ -x "$bd/blender" ] && "$bd/blender" --version || blender --version; } 2>/dev/null | head -n 1)" > /opt/synk-worker/준비_블렌더.txt \\
+    || { echo "블렌더 설치 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
+fi
+# 라디오 원격 렌더(tools/라디오제작/lib/원격렌더.mjs)가 부를 Rust 렌더러를 서버에서 빌드할 도구다. 빌드한 판은 /opt/synk-worker/bin에 root 것으로 둔다.
+if [ ! -f /opt/synk-worker/준비_러스트.txt ]; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -y \\
+    && apt-get install -y build-essential pkg-config curl \\
+    && install -d -m 755 -o root -g root /opt/synk-worker/bin /opt/synk-worker/rust \\
+    && { [ -x /opt/synk-worker/rust/cargo/bin/cargo ] || curl -fsSL https://sh.rustup.rs | env RUSTUP_HOME=/opt/synk-worker/rust/rustup CARGO_HOME=/opt/synk-worker/rust/cargo sh -s -- -y --no-modify-path --profile minimal --default-toolchain ${러스트판}; } \\
+    && chmod -R go=rX /opt/synk-worker/rust \\
+    && echo "러스트 준비 끝 $(date -Is) $(RUSTUP_HOME=/opt/synk-worker/rust/rustup /opt/synk-worker/rust/cargo/bin/cargo --version 2>/dev/null)" > /opt/synk-worker/준비_러스트.txt \\
+    || { echo "러스트 설치 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
 fi
 # 원격 코딩 워커(tools/원격오푸스워커.js)의 실행 주체와 Claude Code CLI. 로그인 정보는 두지 않는다(작업마다 RAM으로 보내고 바로 지운다).
 # 켤 때마다 맞춘다 — ${클로드사용자}는 SSH 없는 순수 비특권 실행 주체다(${사용자}가 sudo -n -u로만 내려 보낸다). 홈은 root 것(555)으로 비워
@@ -595,6 +636,77 @@ async function 주소얻기({ 켜기: 켤까 = false, 최대기다림초 = 150, 
   return null;
 }
 
+/** KST 날짜 글(YYYY-MM-DD) → 그 날 23:59:59+09:00의 Unix epoch 초. 없는 날짜 · 지난 날짜 · 최대일보다 먼 날짜는 거부한다. */
+function 상시유지초계산(날짜글, 지금초 = Math.floor(Date.now() / 1000)) {
+  const s = String(날짜글 ?? '').trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) throw new Error(`상시 유지 날짜는 YYYY-MM-DD 꼴이어야 한다: ${s}`);
+  // 2027-02-30처럼 없는 날짜가 다음 달로 넘어가지 않게 되읽어 맞춘다.
+  const 날 = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (날.getUTCFullYear() !== Number(m[1]) || 날.getUTCMonth() !== Number(m[2]) - 1 || 날.getUTCDate() !== Number(m[3])) throw new Error(`없는 날짜다: ${s}`);
+  const 초 = Math.floor(Date.parse(`${s}T23:59:59+09:00`) / 1000);
+  if (!Number.isSafeInteger(초)) throw new Error(`날짜를 읽지 못했다: ${s}`);
+  if (초 <= 지금초) throw new Error(`이미 지난 날짜다(KST 23:59:59 기준): ${s}`);
+  if (초 - 지금초 > 상시유지최대일 * 86400) throw new Error(`상시 유지는 ${상시유지최대일}일 안쪽 날짜만 받는다: ${s}`);
+  return 초;
+}
+
+/** epoch 초 → 'YYYY-MM-DD HH:MM:SS KST' */
+function KST글(초) {
+  return `${new Date(초 * 1000 + 9 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19)} KST`;
+}
+
+/** 서버의 상시유지.until 값(글 · 숫자 · null)을 판정한다 — 쉬면끄기.sh의 keep_alive와 같은 규칙(숫자 12자리 이하 · 지금보다 뒤). */
+function 상시유지판정(epoch값, 지금초 = Math.floor(Date.now() / 1000)) {
+  if (epoch값 === null || epoch값 === undefined) return { 켜짐: false, 만료초: null, 만료KST: null, 남은초: 0, 까닭: '설정 없음' };
+  const 글 = String(epoch값).trim();
+  if (!글) return { 켜짐: false, 만료초: null, 만료KST: null, 남은초: 0, 까닭: '설정 없음' };
+  if (!/^\d{1,12}$/.test(글)) return { 켜짐: false, 만료초: null, 만료KST: null, 남은초: 0, 까닭: `숫자가 아닌 값(${글.slice(0, 20)})` };
+  const 만료초 = Number(글);
+  const 남은초 = Math.max(0, 만료초 - 지금초);
+  return { 켜짐: 지금초 < 만료초, 만료초, 만료KST: KST글(만료초), 남은초, 까닭: 지금초 < 만료초 ? null : '만료됨' };
+}
+
+/** 판정 → 한 줄 글 */
+function 상시유지요약(판정) {
+  if (판정.켜짐) return `상시 유지 켜짐 — ${판정.만료KST}까지(${Math.floor(판정.남은초 / 86400)}일 ${Math.floor((판정.남은초 % 86400) / 3600)}시간 남음)`;
+  if (판정.만료초) return `상시 유지 꺼짐(${판정.만료KST}에 만료 · 30분 쉬면 끈다)`;
+  return `상시 유지 꺼짐(${판정.까닭} · 30분 쉬면 끈다)`;
+}
+
+/** 서버에 상시유지.until을 원자적으로 쓰는 명령 — 같은 폴더의 임시 파일(root 것 644)에 쓰고 mv로 한 번에 바꾼다. */
+function 상시유지쓰기명령(초) {
+  if (!Number.isSafeInteger(초) || 초 <= 0 || String(초).length > 12) throw new Error(`상시 유지 epoch 값이 올바르지 않다: ${초}`);
+  return `sudo -n sh -c 'set -e; t=$(mktemp /opt/synk-worker/.상시유지.XXXXXX); printf "%s\\n" ${초} > "$t"; chown root:root "$t"; chmod 644 "$t"; mv -fT "$t" ${상시유지파일}' && cat ${상시유지파일}`;
+}
+const 상시유지지우기명령 = () => `sudo -n rm -f ${상시유지파일} && echo 지움`;
+const 상시유지읽기명령 = () => `if [ -f ${상시유지파일} ] && [ ! -L ${상시유지파일} ]; then head -c 32 ${상시유지파일}; fi`;
+
+async function 상시유지명령(tok, 값) {
+  const v = String(값 ?? '').trim();
+  if (!v) throw new Error('--상시유지 뒤에 YYYY-MM-DD · 끔 · 상태 중 하나를 적어 주세요');
+  if (v === '상태') {
+    const s = await 서버찾기(tok);
+    if (!s) { console.log('서버가 없다'); return; }
+    const 요약 = 서버요약(s);
+    if (요약.상태 !== 'RUNNING' || !요약.주소) { console.log(`서버가 ${요약.상태}라 상시 유지 파일을 읽지 못했다(켜지면 쉬면끄기가 그 파일을 다시 본다)`); return; }
+    await 열쇠지문고정(tok, s);
+    const r = spawnSync('ssh', [...ssh인자(요약.주소), 상시유지읽기명령()], { encoding: 'utf8', timeout: 40000, windowsHide: true });
+    if (r.status !== 0) throw new Error(`상시 유지 상태 읽기 실패: ${(r.stderr || '').trim().slice(0, 200)}`);
+    console.log(상시유지요약(상시유지판정(r.stdout.trim() || null)));
+    return;
+  }
+  const 초 = v === '끔' ? null : 상시유지초계산(v);
+  const 주소 = await 주소얻기({ 켜기: true });
+  if (!주소) throw new Error('서버를 켜지 못했다(스팟 자리 없음일 수 있다)');
+  const r = spawnSync('ssh', [...ssh인자(주소), 초 === null ? 상시유지지우기명령() : 상시유지쓰기명령(초)], { encoding: 'utf8', timeout: 40000, windowsHide: true });
+  if (r.status !== 0) throw new Error(`상시 유지 ${초 === null ? '끄기' : '쓰기'} 실패: ${(r.stderr || r.stdout || '').trim().slice(0, 300)}`);
+  if (초 === null) { console.log('상시 유지를 껐다 — 30분 쉬면 다시 스스로 꺼진다'); return; }
+  const 판정 = 상시유지판정(r.stdout.trim());
+  if (판정.만료초 !== 초) throw new Error(`서버에 적힌 값(${r.stdout.trim().slice(0, 20)})이 보낸 값(${초})과 다르다`);
+  console.log(상시유지요약(판정));
+}
+
 async function 점검(tok) {
   console.log(`\n일꾼 서버 — ${프로젝트}/${서버이름}\n${'─'.repeat(56)}`);
   const b = await 부르기(tok, 'GET', `https://cloudbilling.googleapis.com/v1/projects/${프로젝트}/billingInfo`);
@@ -608,9 +720,13 @@ async function 점검(tok) {
   console.log(`  열쇠 지문: ${fs.existsSync(주소장) ? '고정됨' : '아직'} · 비밀키: ${fs.existsSync(열쇠) ? '있음' : '없음'}`);
   if (v.상태 === 'RUNNING' && v.주소) {
     await 열쇠지문고정(tok, s);
-    const r = spawnSync('ssh', [...ssh인자(v.주소), 'cat /opt/synk-worker/준비.txt 2>/dev/null || echo 준비 중; echo "$(nproc)코어 $(free -g | awk \'/Mem/{print $2}\')GB"; df -h / | tail -1; systemctl is-active synk-idle-stop.timer'],
+    const r = spawnSync('ssh', [...ssh인자(v.주소), 'cat /opt/synk-worker/준비.txt 2>/dev/null || echo 준비 중; echo "$(nproc)코어 $(free -g | awk \'/Mem/{print $2}\')GB"; df -h / | tail -1; systemctl is-active synk-idle-stop.timer; echo "@@KEEP $(' + 상시유지읽기명령() + ')"'],
       { encoding: 'utf8', timeout: 40000, windowsHide: true });
-    console.log(`  들어가 보기: ${r.status === 0 ? r.stdout.trim().replace(/\n/g, ' · ') : '실패 ' + (r.stderr || '').trim().slice(0, 200)}`);
+    const 줄들 = String(r.stdout || '').trim().split('\n');
+    const 유지줄 = 줄들.find((l) => l.startsWith('@@KEEP'));
+    const 보통 = 줄들.filter((l) => !l.startsWith('@@KEEP')).join(' · ');
+    console.log(`  들어가 보기: ${r.status === 0 ? 보통 : '실패 ' + (r.stderr || '').trim().slice(0, 200)}`);
+    if (r.status === 0) console.log(`  ${상시유지요약(상시유지판정(유지줄 ? 유지줄.slice(6).trim() || null : null))}`);
   }
   console.log('─'.repeat(56));
   return s;
@@ -865,6 +981,11 @@ if (require.main === module) {
       await 점검(tok);
       return;
     }
+    const ki = a.indexOf('--상시유지');
+    if (ki >= 0) {
+      await 상시유지명령(tok, a[ki + 1]);
+      return;
+    }
     const si = a.indexOf('--사양변경');
     if (si >= 0) {
       if (!a[si + 1]) throw new Error('--사양변경 뒤에 머신 사양(예: c2d-highcpu-32)을 적어 주세요');
@@ -884,4 +1005,5 @@ if (require.main === module) {
 }
 
 module.exports = { 주소얻기, 잠깐, 토큰, ssh확인, abortError, ssh인자, 열쇠지문고정, 사용자, 클로드사용자, 클로드로그인뿌리, 클로드잠금뿌리, 클로드작업뿌리, 클로드저장소미러, 클로드노드캐시,
-  클로드슬롯수, 클로드슬롯사용자목록, 클로드슬롯잠금뿌리, 클로드슬롯작업뿌리, 클로드슬롯로그인뿌리, 클로드슬롯준비표식,프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 시작스크립트, 머신검증 };
+  클로드슬롯수, 클로드슬롯사용자목록, 클로드슬롯잠금뿌리, 클로드슬롯작업뿌리, 클로드슬롯로그인뿌리, 클로드슬롯준비표식,프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 시작스크립트, 머신검증,
+  상시유지파일, 상시유지최대일, 상시유지초계산, 상시유지판정, 상시유지요약, 상시유지쓰기명령, 상시유지지우기명령, 상시유지읽기명령, 블렌더판, 러스트판 };

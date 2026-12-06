@@ -1,0 +1,12 @@
+# 클라우드 야간 공개 화면 QA: KST 매일 03:30
+[Unit]
+Description=SYNK auto nightly-qa timer
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Asia/Seoul
+AccuracySec=1min
+Persistent=true
+Unit=synk-auto-nightly-qa.service
+
+[Install]
+WantedBy=timers.target

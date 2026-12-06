@@ -50,9 +50,12 @@ export function parseInvite(value){
   const text=String(value||'').trim();if(/^[A-Za-z0-9_-]{16,500}$/.test(text))return text;
   try{const url=new URL(text);if(!['https:','http:'].includes(url.protocol))return '';const token=new URLSearchParams(url.hash.slice(1)).get('invite');return /^[A-Za-z0-9_-]{16,500}$/.test(token||'')?token:'';}catch{return '';}
 }
+// 미디어(media:true)는 이 서비스 주소 말고는 SYNK 공개 미디어 CDN만 받는다(12-07): cdn.synk.im 전체와, GCS 공개 버킷 둘의 경로 접두사.
+// 사용자정보 · http · 다른 호스트 · 다른 버킷은 그대로 막는다. 접두사는 URL이 정규화한 href(점 경로가 풀린 뒤)에 맞춘다.
+export const MEDIA_CDN_PREFIXES=Object.freeze(['https://cdn.synk.im/','https://storage.googleapis.com/synk-cdn-media-unmet25/','https://storage.googleapis.com/synk-public-cdn-media/']);
 export function safeUrl(value,{media=false}={}){
   if(typeof value!=='string'||!value||/[\u0000-\u0020]/.test(value))return '';
-  try{const url=new URL(value,location.origin);if(url.username||url.password)return '';if(url.origin===location.origin&&['http:','https:'].includes(url.protocol))return url.href;if(!media&&url.protocol==='https:')return url.href;return '';}catch{return '';}
+  try{const url=new URL(value,location.origin);if(url.username||url.password)return '';if(url.origin===location.origin&&['http:','https:'].includes(url.protocol))return url.href;if(!media&&url.protocol==='https:')return url.href;if(media&&url.protocol==='https:'&&MEDIA_CDN_PREFIXES.some(prefix=>url.href.startsWith(prefix)))return url.href;return '';}catch{return '';}
 }
 import {t,k,locale,intlLocale} from './i18n.mjs';
 export const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));

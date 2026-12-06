@@ -131,23 +131,24 @@ const EXPECTED_CREDS = {
   'origin-build': ['claude-keys.json', 'telegram.env'],
   'path-refresh': ['claude-keys.json', 'telegram.env'],
   'mail-sweep': ['mail-accounts.json', 'claude-keys.json', 'telegram.env'],
+  'nightly-qa': [],
   health: ['telegram.env'],
 };
 const 성공 = { code: 0, out: '', err: '', ms: 1, timedOut: false };
 
 // ---------- 단위 ----------
 
-test('단위: 20파일(일시정지 넷은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 세 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
+test('단위: 22파일(일시정지 넷은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 세 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /단위 20개 같음/);
+  assert.match(r.stdout, /단위 22개 같음/);
   const { 단위들, 잉여단위, 쓰기자리 } = await imp('단위만들기.mjs');
   const files = 단위들();
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
-  assert.equal(목록.length, 11);
+  assert.equal(목록.length, 12);
   assert.deepEqual(fs.readdirSync(path.join(AUTO, 'systemd')).sort(), Object.keys(files).sort());
   assert.deepEqual(목록.map((u) => u.id).sort(), Object.keys(EXPECTED_CREDS).sort());
-  const 사용자 = { 'tip-sync': 'synk-auto', 'design-ref': 'synk-auto', health: 'synk-auto', 'mail-sweep': 'synk-auto-mail' };
+  const 사용자 = { 'tip-sync': 'synk-auto', 'design-ref': 'synk-auto', 'nightly-qa': 'synk-auto', health: 'synk-auto', 'mail-sweep': 'synk-auto-mail' };
   for (const u of 목록) {
     const s = files[`synk-auto-${u.id}.service`];
     assert.doesNotMatch(s, /LoadCredentialDirectory/);
@@ -175,7 +176,7 @@ test('단위 목록은 설계 표 그대로다(시각 · 시한 · 자격 · 기
   const 표 = {
     'tip-sync': ['*:05,35:00', 15, 3, 2], 'tip-judge': ['*:20:00', 45, 5, 4], 'design-ref': ['*-*-* 06:30:00', 30, 1, 48], 'rsi-health': ['*-*-* 03:40:00', 45, 3, 36],
     'seoul-day': ['*-*-* 10:30:00', 60, 2, 36], 'origin-plan': ['*-*-* 05:20:00', 75, 2, 36], 'origin-chief': ['*-*-* 21:10:00', 45, 2, 36], 'origin-build': ['*-*-* 02,10,18:40:00', 90, 2, 36],
-    'path-refresh': ['*-*-* 04,16:30:00', 75, 2, 24], 'mail-sweep': ['*-*-* 18:30:00', 20, 3, 36], health: ['*-*-* 09:10:00', 5, 1, 36],
+    'path-refresh': ['*-*-* 04,16:30:00', 75, 2, 24], 'mail-sweep': ['*-*-* 18:30:00', 20, 3, 36], 'nightly-qa': ['*-*-* 03:30:00', 15, 0, 36], health: ['*-*-* 09:10:00', 5, 1, 36],
   };
   for (const [id, [cal, min, creds, age]] of Object.entries(표)) assert.deepEqual([u[id].calendar[0], u[id].timeoutMin, u[id].credentials.length, u[id].maxAgeHours], [`${cal} Asia/Seoul`, min, creds, age], id);
   for (const x of Object.values(u)) assert.deepEqual(x.credentials, EXPECTED_CREDS[x.id], x.id);
@@ -1956,6 +1957,24 @@ test('회귀 GA13: 실행.mjs는 --강제와 --정리를 함께 받지 않는다
   const 없 = path.join(os.tmpdir(), 'synk-auto-없음');
   const r = spawnSync(process.execPath, [path.join(AUTO, 'bin', '실행.mjs'), 'tip-sync', '--강제', '--정리'], { encoding: 'utf8', env: { ...process.env, SYNK_AUTO_ROOT: 없, SYNK_AUTO_ETC: 없 } });
   assert.equal(r.status, 2);
+  assert.match(r.stderr, /쓰는 법/);
+});
+
+test('회귀 심볼릭 링크: /opt/synk-auto/app 같은 링크 경로로 띄워도 실행.mjs가 직접 실행으로 판정된다', async (t) => {
+  const { 직접실행인가 } = await imp('bin/실행.mjs');
+  const 진짜 = path.join(AUTO, 'bin', '실행.mjs');
+  assert.equal(직접실행인가(진짜, 진짜), true);
+  assert.equal(직접실행인가(undefined, 진짜), false);
+  assert.equal(직접실행인가(path.join(AUTO, 'bin', '없는파일.mjs'), 진짜), false);
+  const d = tmp(t, 'symlink');
+  const 링크 = path.join(d, 'app');
+  try { fs.symlinkSync(AUTO, 링크, process.platform === 'win32' ? 'junction' : 'dir'); } catch (e) { t.skip(`링크를 만들 수 없음: ${e.code}`); return; }
+  const 링크파일 = path.join(링크, 'bin', '실행.mjs');
+  assert.equal(직접실행인가(링크파일, 진짜), true);
+  // 고치기 전에는 링크로 띄우면 가드가 거짓이 되어 아무것도 안 하고 끝 코드 0으로 끝났다 — 이제는 쓰는 법(끝 코드 2)이 나온다.
+  const 없 = path.join(os.tmpdir(), 'synk-auto-없음');
+  const r = spawnSync(process.execPath, [링크파일], { encoding: 'utf8', env: { ...process.env, SYNK_AUTO_ROOT: 없, SYNK_AUTO_ETC: 없 } });
+  assert.equal(r.status, 2, r.stderr);
   assert.match(r.stderr, /쓰는 법/);
 });
 
@@ -4313,4 +4332,62 @@ test('답장 초안 r5 GA4: 대기열 EACCES와 복구 파일 EISDIR이 겹치�
   assert.equal(new Set(r.detail.draftQueueError.split('; ')).size, r.detail.draftQueueError.split('; ').length, '같은 오류는 한 번만 적는다');
   assert.ok(r.detail.draftQueueError.length <= 160);
   assert.equal(r.detail.legacyDraftsHeld, 1);
+});
+
+// GPT-B P1: 야간QA는 회차마다 고유 임시 파일로 영수증을 받고, 도구 안쪽 시간 넘김은 서버 상태를 실패로 남긴다.
+async function 야간QA마당(t, 자식) {
+  const { p } = await 서버폴더(t);
+  const { 야간QA작업 } = await imp('bin/실행.mjs');
+  const 방 = path.join(p.exports, 'qa');
+  const 지금 = Date.parse('2026-12-06T18:30:00Z'); // 12-07 03:30 KST
+  const 받은인자 = [];
+  const c = {
+    p, now: () => 지금, node: process.execPath, log: () => {}, heavyWaitMs: 0,
+    sync: () => ({ head: 'abc123', warning: null }), childEnv: (e = {}) => e,
+    run: async (cmd, args) => { 받은인자.push(args); const 출력 = args[args.indexOf('--출력') + 1]; return 자식(출력); },
+  };
+  return { c, 방, 지금, 받은인자, 야간QA작업 };
+}
+
+test('회귀 GPT-B P1 #1: 같은 날 앞 회차 영수증이 있어도 이번 자식이 아무것도 안 쓰고 죽으면 REPORT_MISSING이고 latest.json은 그대로다', async (t) => {
+  const { c, 방, 지금, 받은인자, 야간QA작업 } = await 야간QA마당(t, () => ({ code: 1, out: '', err: 'boom' }));
+  const 앞 = JSON.stringify({ schema: 'synk-nightly-qa/v1', ranAt: new Date(지금 - 30_000).toISOString(), summary: { total: 3, failed: 0 } });
+  write(path.join(방, '2026-12-07.json'), 앞);
+  write(path.join(방, 'latest.json'), '{"old":true}');
+  const r = await 야간QA작업(c);
+  assert.equal(r.status, 'failed');
+  assert.equal(r.code, 'REPORT_MISSING');
+  const 출력 = 받은인자[0][받은인자[0].indexOf('--출력') + 1];
+  assert.notEqual(출력, path.join(방, '2026-12-07.json'), '날파일을 직접 넘기면 안 된다');
+  assert.match(path.basename(출력), /^\.run-\d+-[a-z0-9]+-[a-z0-9]+\.json$/);
+  assert.equal(읽(path.join(방, 'latest.json')), '{"old":true}');
+  assert.equal(읽(path.join(방, '2026-12-07.json')), 앞);
+  assert.deepEqual(fs.readdirSync(방).filter((n) => n.startsWith('.run-')), [], '임시 파일이 남으면 안 된다');
+});
+
+test('회귀 GPT-B P1 #2: 야간QA가 timeout 영수증을 쓰고 끝 코드 1이면 날파일과 latest.json은 갱신되지만 상태는 failed/TIMEOUT이다', async (t) => {
+  let 영수증;
+  const { c, 방, 지금, 야간QA작업 } = await 야간QA마당(t, (출력) => {
+    영수증 = JSON.stringify({ schema: 'synk-nightly-qa/v1', ranAt: new Date(지금 + 5_000).toISOString(), summary: { total: 5, failed: 1, skipped: 2 }, failures: [{ kind: 'timeout', page: '/x' }] });
+    fs.writeFileSync(출력, 영수증);
+    return { code: 1, out: 'partial', err: '' };
+  });
+  const r = await 야간QA작업(c);
+  assert.equal(r.status, 'failed');
+  assert.equal(r.code, 'TIMEOUT');
+  assert.equal(r.detail.total, 5);
+  assert.equal(읽(path.join(방, '2026-12-07.json')), 영수증);
+  assert.equal(읽(path.join(방, 'latest.json')), 영수증);
+  assert.deepEqual(fs.readdirSync(방).filter((n) => n.startsWith('.run-')), []);
+});
+
+test('야간QA: 새 영수증이 시간 넘김 없이 나오면 ok로 날파일과 latest.json에 베낀다', async (t) => {
+  const { c, 방, 지금, 야간QA작업 } = await 야간QA마당(t, (출력) => {
+    fs.writeFileSync(출력, JSON.stringify({ schema: 'synk-nightly-qa/v1', ranAt: new Date(지금).toISOString(), summary: { total: 2, failed: 0 }, failures: [] }));
+    return { code: 0, out: '', err: '' };
+  });
+  const r = await 야간QA작업(c);
+  assert.equal(r.status, 'ok');
+  assert.equal(r.code, null);
+  assert.ok(fs.existsSync(path.join(방, '2026-12-07.json')) && fs.existsSync(path.join(방, 'latest.json')));
 });

@@ -12,7 +12,7 @@ import stat
 import sys
 
 ROOT = os.environ.get('SYNK_AUTO_EXPORTS_DIR') or '/srv/synk-auto/exports'
-DIRS = {'patches': 2, 'design': 2, 'mail-sweep': 1, 'rsi': 1}
+DIRS = {'patches': 2, 'design': 2, 'mail-sweep': 1, 'rsi': 1, 'qa': 1}
 DIRFLAGS = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0) | getattr(os, 'O_NOFOLLOW', 0)
 FLAGS = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
 DIR_FD = os.open in os.supports_dir_fd and os.listdir in os.supports_fd
@@ -29,6 +29,23 @@ class Link(Exception):
 
 def hidden(n):
     return n.startswith('.') or n.endswith(('.tmp', '.part', '~'))
+
+
+def qa_name(n):
+    """야간 QA(nightly-qa) 칸은 latest.json과 <YYYY-MM-DD>.json만 내보낸다."""
+    if n == 'latest.json':
+        return True
+    d = n[:-5] if n.endswith('.json') else ''
+    return len(d) == 10 and d[4] == '-' and d[7] == '-' and all(c in '0123456789' for c in d[:4] + d[5:7] + d[8:])
+
+
+# 이름까지 엄격히 정한 칸.
+NAMES = {'qa': qa_name}
+
+
+def name_ok(parts):
+    rule = NAMES.get(parts[0]) if parts else None
+    return rule is None or rule(parts[-1])
 
 
 # dir_fd가 없는 Windows(시험)에서는 핸들 자리에 경로를 쓰고, 열기 전에 링크인지 본다. 서버(Linux)는 늘 dir_fd로 내려간다.
@@ -82,7 +99,7 @@ def walk(h, parts, depth, out):
                 walk(sub, parts + [n], depth - 1, out)
             finally:
                 close_dir(sub)
-        elif stat.S_ISREG(st.st_mode):
+        elif stat.S_ISREG(st.st_mode) and name_ok(parts + [n]):
             out.append({'rel': '/'.join(parts + [n]), 'size': st.st_size, 'mtime': int(st.st_mtime * 1000)})
         if len(out) > MAX_ENTRIES:
             raise RuntimeError('TOO_MANY_ENTRIES')
@@ -113,7 +130,7 @@ def listing():
 
 def read_one(rel, file_limit, budget):
     parts = rel.split('/') if isinstance(rel, str) else []
-    if not parts or parts[0] not in DIRS or len(parts) != DIRS[parts[0]] + 1 or any(x in ('', '.', '..') or '\\' in x or ':' in x or '\x00' in x or hidden(x) for x in parts):
+    if not parts or parts[0] not in DIRS or len(parts) != DIRS[parts[0]] + 1 or any(x in ('', '.', '..') or '\\' in x or ':' in x or '\x00' in x or hidden(x) for x in parts) or not name_ok(parts):
         return {'rel': rel if isinstance(rel, str) else None, 'error': 'BAD_PATH'}
     try:
         cur = open_dir(ROOT)

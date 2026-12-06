@@ -3,10 +3,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const 일꾼서버 = require('../tools/일꾼서버.js');
 
-test('일꾼서버 기본 사양이 32코어 c2d-highcpu-32와 120GB 디스크로 확장됐다', () => {
+test('일꾼서버 기본 사양이 32코어 c2d-highcpu-32와 200GB 디스크로 확장됐다', () => {
   assert.equal(일꾼서버.머신, 'c2d-highcpu-32');
   assert.deepEqual(일꾼서버.머신후보, ['c2d-highcpu-32', 'c2d-highcpu-16', 'n2d-highcpu-16']);
-  assert.equal(일꾼서버.디스크GB, 120);
+  assert.equal(일꾼서버.디스크GB, 200);
   assert.equal(일꾼서버.서버이름, 'synk-worker-1');
 });
 

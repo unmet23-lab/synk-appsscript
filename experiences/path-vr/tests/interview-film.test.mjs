@@ -739,6 +739,23 @@ test('a bucket closed by the monthly cap, unreachable or silent switches every f
   }
 });
 
+test('each trusted host is probed on its own and only the failing host falls back', async () => {
+  const cdn = 'https://cdn.synk.im/path/v2/interview/film/';
+  const manifest = hostedManifest();
+  const listening = manifest.clips[1];
+  const move = (media) => ({ ...media, src: cdn + media.src.split('/').slice(-2).join('/') });
+  manifest.clips[1] = { ...move(listening), variants: Object.fromEntries(Object.entries(listening.variants).map(([q, m]) => [q, move(m)])) };
+  const requests = [], timers = fakeTimers();
+  const chosen = await chooseFilmSources(manifest, { timers, fetchImpl: async (url) => { requests.push(url); return url.startsWith(cdn) ? { ok: false, status: 503 } : { ok: true, status: 200 }; } });
+  assert.equal(requests.length, 2, 'one HEAD per host');
+  assert.ok(requests.some((url) => url.startsWith(cdn)) && requests.some((url) => url.startsWith('https://storage.googleapis.com/')));
+  const [question, listen] = chosen.clips;
+  for (const media of [question, ...Object.values(question.variants)]) assert.ok(media.src.startsWith('https://storage.googleapis.com/synk-path-media/path/'), 'the answering bucket keeps its URLs');
+  for (const media of [listen, ...Object.values(listen.variants)]) assert.equal(media.src, media.fallbackSrc, 'the failing CDN clip and its variants fall back');
+  assert.ok(manifest.clips[1].src.startsWith(cdn), 'the loaded manifest object is not mutated');
+  assert.equal(timers.pending.size, 0);
+});
+
 test('manifests without a hosted copy are never probed', async () => {
   let requests = 0;
   const fetchImpl = async () => { requests += 1; return { ok: false }; };

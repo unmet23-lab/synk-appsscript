@@ -110,6 +110,7 @@ d $ROOT/exports/patches 2750 $AGENT $EXPORT_GROUP 60d
 d $ROOT/exports/design 2750 $BASE $EXPORT_GROUP 60d
 d $ROOT/exports/rsi 2750 $AGENT $EXPORT_GROUP -
 d $ROOT/exports/mail-sweep 2750 $MAIL $EXPORT_GROUP 30d
+d $ROOT/exports/qa 2750 $BASE $EXPORT_GROUP 60d
 d $ETC 0750 root $SHARED -
 d $SECRETS 0700 root root -
 # 전원이 꺼져 남은 잠금은 켤 때 치운다.

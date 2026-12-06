@@ -9,8 +9,9 @@
 //   node tools/라디오제작/index.mjs 자료받기 <회차>               assets_manifest.json · SSRF 방어 받기 · 정규화
 //   node tools/라디오제작/index.mjs 큐시트 <회차>                 cue_sheet.json
 //   node tools/라디오제작/index.mjs 매니페스트 <회차> [--클래식]   render_manifest.json(16x9, 기본 실사 스튜디오 studio3d) · shorts/*_render_manifest.json(9x16, 세로 플레이트가 있으면 studio3d)
-//   node tools/라디오제작/index.mjs 렌더 <회차> [--인코더 auto|nvenc|x264] [--미리보기없음] [--쇼츠제외] [--덮어쓰기] [--바이너리 <경로>] [--시간제한분 <분>] [--인트로없음] [--장작소리없음] [--인트로나레이션없음 | --인트로나레이션 <문구>]
+//   node tools/라디오제작/index.mjs 렌더 <회차> [--인코더 auto|nvenc|x264] [--미리보기없음] [--쇼츠제외] [--덮어쓰기] [--바이너리 <경로>] [--시간제한분 <분>] [--인트로없음] [--장작소리없음] [--인트로나레이션없음 | --인트로나레이션 <문구>] [--원격 [--로컬대체]]
 //       studio3d 명세면 7.2초 회차 인트로 + 장작불 소리를 붙이고 자막 · 챕터는 패키지에서 +6.75초 민다
+//       --원격(또는 SYNK_RADIO_REMOTE=1)이면 몸통 렌더를 일꾼 서버(32코어 · x264)에서 하고 지문을 대조해 받아 온다. --로컬대체면 서버를 못 쓸 때 이 PC에서 한다
 //   node tools/라디오제작/index.mjs 패키지 <회차> [--초안] [--영상 <mp4>] [--쇼츠제외] [--본편영상ID <id>]   --영상이 없으면 render/episode_16x9.mp4 · 발행/01-synkbrief-youtube(원고.json · subtitles-ko/en.srt)
 //       렌더된 쇼츠가 있으면 발행/02~04-synkbrief-youtube-hlN(원고.json · video.mp4 · subtitles-en.srt)도 만든다. 본편 영상 ID가 있으면 설명에 본편 시각 링크를 넣는다
 //   node tools/라디오제작/index.mjs 전체실행 <회차> [--카드 <파일…>] [--수집일 YYYY-MM-DD] [--자동번역] [--인코더 …] [--초안] [--예비추가] [--렌더생략] [--덮어쓰기] [--클래식] [--인트로없음] [--장작소리없음] [--인트로나레이션없음 | --인트로나레이션 <문구>]
@@ -25,11 +26,12 @@ import { runSubtitles, readElevenKey, chaptersDurationSec, translateCues, toSrt,
 import { createHfSpaceFallback, isHfDisabled, isPrivatePath, translateBatchWithHf, maskSecrets } from './lib/허깅페이스연동.mjs';
 import { translateCuesWithHf, translatePublishInfoWithHf, sameChapterTimes, clipTitle, isUsableEnglish, TRANSLATE_MODELS, generateShortsMetaWithHf, fallbackShortMeta, generateFriendlyDisplayWithHf, fallbackFriendlyDisplay, FRIENDLY_TITLE_TAIL, FRIENDLY_POINT_MAX } from './lib/번역.mjs';
 import { renderEpisode, ENCODERS } from './lib/렌더.mjs';
+import { renderEpisodeRemote, remoteRequested, fallbackRequested } from './lib/원격렌더.mjs';
 import { initAssetsManifest, fetchAssets, normalizeBroll, buildCueSheet } from './lib/자료큐시트.mjs';
 import { buildRenderManifest16x9, buildShortsManifest, validateRenderManifest, buildPublishBundle, buildShortPublishBundle, sliceSrt, composeDescription, EN_REVIEW_HINT, shiftSrt, shiftChapterDescription } from './lib/발행패키지.mjs';
 import { resolveStudioAssets } from './스튜디오/경로.mjs';
 
-const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--영어자동', '--영어자동끄기', '--허깅페이스안씀', '--자동번역', '--덮어쓰기', '--미리보기없음', '--쇼츠제외', '--렌더생략', '--클래식', '--인트로없음', '--장작소리없음', '--인트로나레이션없음', '--승인자료만', '--도움', '--help']);
+const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--영어자동', '--영어자동끄기', '--허깅페이스안씀', '--자동번역', '--덮어쓰기', '--미리보기없음', '--쇼츠제외', '--렌더생략', '--클래식', '--인트로없음', '--장작소리없음', '--인트로나레이션없음', '--승인자료만', '--원격', '--로컬대체', '--도움', '--help']);
 const VALUES = new Set(['--회차', '--수집일', '--번역파일', '--영상', '--썸네일', '--번역모델', '--제목', '--소개', '--인코더', '--바이너리', '--시간제한분', '--인트로나레이션', '--본편영상ID']);
 const LISTS = new Set(['--카드']); // 다음 깃발이 나올 때까지 여러 값을 받는다
 export function parseArgs(argv) {
@@ -286,10 +288,13 @@ export const commands = {
     const dir = episodeOf(o);
     return withAssembly(dir, () => buildManifests(dir, o, deps));
   },
-  async 렌더(o, { log, renderSpawnImpl, renderIntroImpl, mixHearthImpl, spliceImpl, studioAssetsImpl } = {}) {
-    const r = renderEpisode({ episodeDir: episodeOf(o), encoder: encoderOf(o), preview: !o['--미리보기없음'], includeShorts: !o['--쇼츠제외'], overwrite: !!o['--덮어쓰기'], timeoutMs: timeoutOf(o), bin: o['--바이너리'], spawnImpl: renderSpawnImpl,
+  async 렌더(o, { log, renderSpawnImpl, renderIntroImpl, mixHearthImpl, spliceImpl, studioAssetsImpl, renderEpisodeRemoteImpl = renderEpisodeRemote, env = process.env } = {}) {
+    const opts = { episodeDir: episodeOf(o), encoder: encoderOf(o), preview: !o['--미리보기없음'], includeShorts: !o['--쇼츠제외'], overwrite: !!o['--덮어쓰기'], timeoutMs: timeoutOf(o), bin: o['--바이너리'], spawnImpl: renderSpawnImpl,
       withIntro: o['--인트로없음'] || o['--클래식'] ? false : 'auto', withHearth: o['--장작소리없음'] || o['--클래식'] ? false : 'auto', ...introNarrationOf(o),
-      ...(renderIntroImpl ? { renderIntroImpl } : {}), ...(mixHearthImpl ? { mixHearthImpl } : {}), ...(spliceImpl ? { spliceImpl } : {}), ...(studioAssetsImpl ? { studioAssetsImpl } : {}) });
+      ...(renderIntroImpl ? { renderIntroImpl } : {}), ...(mixHearthImpl ? { mixHearthImpl } : {}), ...(spliceImpl ? { spliceImpl } : {}), ...(studioAssetsImpl ? { studioAssetsImpl } : {}) };
+    // --원격이 없으면 예전 로컬 렌더 그대로다.
+    const r = remoteRequested(o, env) ? await renderEpisodeRemoteImpl({ ...opts, fallbackLocal: fallbackRequested(o, env), log }) : renderEpisode(opts);
+    if (r.worker) log(r.worker === 'local-fallback' ? `원격 대신 이 PC에서 렌더했습니다(${r.fallbackReason}).` : `일꾼 서버(${r.worker})에서 몸통을 렌더하고 지문을 대조해 받아 왔습니다.`);
     if (r.main.skipped) log('본편은 소리 · 명세 · 렌더 선택 · 영상 지문이 모두 같아 렌더를 건너뜁니다(새로 만들려면 --덮어쓰기).');
     if (!r.main.skipped && r.meta.studioTheme === 'studio3d') log(`실사 스튜디오 · 인트로 ${r.meta.introOffsetSec > 0 ? `있음(+${r.meta.introOffsetSec}초, 나레이션 ${r.meta.introNarration?.enabled ? '있음' : '없음'})` : '없음'} · 장작불 ${r.meta.hearthMixed ? '있음' : '없음'}`);
     log(`본편 ${r.meta.encoder} · ${r.main.result.frames ?? '?'}프레임 · ${(r.main.bytes / 1e6).toFixed(1)}MB · 쇼츠 ${r.shorts.length}편 → ${r.main.outputPath}`);

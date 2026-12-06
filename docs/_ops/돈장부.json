@@ -333,13 +333,13 @@
      "id": "project-ca6bc991-c9d4-42ba-8b2",
      "이름": "My First Project",
      "결제": "활성(무료 체험판, 01EEE4-09F127-F69636 연결)",
-     "쓰임": "unmet25 기본 프로젝트(unmet25-org)"
+     "쓰임": "글로벌 Cloud CDN·HTTPS 부하분산기(cdn.synk.im · 8.233.44.157 · synk-cdn-media-unmet25), 격리 스테이징 서버 synk-staging-1(34.64.176.79 · e2-standard-2 · 50GB), 2차 암호 백업 비공개 버킷 synk-vault-backup-unmet25(서울 · 버전관리 · 30일/5세대)"
     },
     {
      "id": "synk-radio-live",
      "이름": "SYNK Radio Live",
      "결제": "활성(01EEE4-09F127-F69636 · 2026-12-07 이전 완료, 프로젝트 소유 unmet23 유지)",
-     "쓰임": "32코어 일꾼 서버 synk-worker-1(c2d-highcpu-32 스팟 · 64GB · 120GB) 및 정지된 synk-contest-media-1"
+     "쓰임": "32코어 일꾼 서버 synk-worker-1(c2d-highcpu-32 스팟 · 64GB · 200GB · Blender 5.2.5 LTS · synkbrief-radio-render · 2027-01-06까지 상시 가동 후 30분 자동종료 복귀) 및 정지된 synk-contest-media-1"
     }
    ],
    "쥔 것": [
@@ -458,13 +458,22 @@
    "⚠ 열고 나면": "이 장부의 «지금 나가는 돈»을 실제 값으로 고치고, `node tools/돈점검.js` 가 그 VM 을 잡는지 확인한다(그 도구는 도는 서버를 찾는다)."
   },
   {
-   "무엇": "일꾼 서버(push 전 시험 · 원격 32코어 Remotion 렌더 · 격리 도커 회사 시험 · 원격 오푸스 워커)",
-   "어디": "구글 클라우드 · unmet25 결제(01EEE4-09F127-F69636 · 12-07 이전 완료 · 31일 환영 ₩403,070 ~2027-01-07 + 월 $100 크레딧) · 프로젝트 `synk-radio-live`(unmet23 소유) · 서버 `synk-worker-1` · 서울 asia-northeast3-a · c2d-highcpu-32 스팟(32 vCPU · 64GB RAM) · 디스크 pd-balanced 120GB",
-   "값": "12-04 증설: c2d-highcpu-32 스팟(켜진 시간당 약 $0.34) + 120GB pd-balanced(월 약 $15.6). 30분 쉬면 자동 종료하므로 하루 3~4시간 켜면 월 약 $55~65(unmet25 환영 ₩403,070 우선 소진 + 월 $100 크레딧 안).",
-   "상태": "✅ 11-26 세움 · ✅ 12-04 c2d-highcpu-32(32코어 64GB) · 120GB 증설 및 Chromium 156 · Docker 26(`synk-company-qa:node24` Node 24 + FFmpeg 7.1.5) · Remotion 4.0.535 캐시 · Noto/SUIT 폰트 · Claude Code 2.1.336 · 쉬면 끄기 30분 · ✅ 12-05 13GB 저장소 미러(`claude-repo.git`)·`node_modules` 캐시·8슬롯 원격 오푸스 워커 구축 · ✅ 12-07 결제 unmet25(01EEE4-09F127-F69636) 이전 및 C2D_CPUS 32/100 쿼터·무중단 가동 검증 완료(2027-01-07 무료 체험 만료 전 유료 전환 필요)",
+   "무엇": "일꾼 서버(push 전 시험 · 원격 32코어 Remotion/Blender/라디오 렌더 · 격리 도커 회사 시험 · 원격 오푸스 워커)",
+   "어디": "구글 클라우드 · unmet25 결제(01EEE4-09F127-F69636 · 12-07 이전 완료 · 31일 환영 ₩403,070 ~2027-01-07 + 월 $100 크레딧) · 프로젝트 `synk-radio-live`(unmet23 소유) · 서버 `synk-worker-1` · 서울 asia-northeast3-a · c2d-highcpu-32 스팟(32 vCPU · 64GB RAM) · 디스크 pd-balanced 200GB(12-07 증설)",
+   "값": "12-07 증설·상시 전환: c2d-highcpu-32 스팟(시간당 약 $0.34) + 200GB pd-balanced(월 약 $26). 2027-01-06까지 31일 상시 가동(약 $250~270)으로 만료 예정 환영 ₩403,070 우선 소진 후, 2027-01-07 00:00 KST부터 자동으로 30분 쉬면 끄기 복귀(월 약 $55~75, 월 $100 크레딧 안).",
+   "상태": "✅ 11-26 세움 · ✅ 12-04 c2d-highcpu-32(32코어 64GB) · Chromium 156 · Docker 26 · Remotion 4.0.535 · Claude Code 2.1.336 · ✅ 12-05 8슬롯 원격 오푸스 워커 · ✅ 12-07 결제 unmet25 이전 · 디스크 200GB 온라인 확장 · Blender 5.2.5 LTS(Cycles 전용 가드) 및 Linux `synkbrief-radio-render` 설치 · `2027-01-06 23:59:59 KST`까지 상시 가동 활성(만료 시 30분 자동 종료 복귀)",
    "지금 나가는 돈": 0,
-   "근거": "유호님 11-26 「네, 서버부터」 · 12-04 「전부 다 부탁해」 · 12-05 「웅 전부 이어서 해줘」. 실측(12-04): 회사 공식 시험 5,435개(367파일) 2코어 1,063.1초 → 32코어 격리 도커 147.2초(7.2배 단축, 5,435/5,435 통과), Remotion 1080x1920 26초 영상 원격 렌더 194초(PC 부하 0%). 실측(12-05): 32코어 원격 오푸스 워커 실작업(4분 50초 · PC 부하 0% · 파일 3개 회수). 도구: `tools/일꾼서버.js`, `tools/일꾼렌더.js`, `tools/일꾼회사시험.js`, `tools/오푸스워커.js`, `tools/원격오푸스워커.js`.",
-   "끄는 법": "`node tools/일꾼서버.js --지우기`(서버와 디스크를 지운다). 잠깐만 끌 때는 `SYNK_일꾼=끔`."
+   "근거": "유호님 11-26 「네, 서버부터」 · 12-04 「전부 다 부탁해」 · 12-05 「웅 전부 이어서 해줘」 · 12-07 「1~4 전부 진행하자.」. 도구: `tools/일꾼서버.js`, `tools/일꾼렌더.js`, `tools/일꾼블렌더.js`, `tools/라디오제작/lib/원격렌더.mjs`, `tools/일꾼회사시험.js`, `tools/오푸스워커.js`, `tools/원격오푸스워커.js`.",
+   "끄는 법": "`node tools/일꾼서버.js --상시유지 끔`(즉시 30분 자동종료 복귀) 또는 `node tools/일꾼서버.js --지우기`. 잠깐만 끌 때는 `SYNK_일꾼=끔`."
+  },
+  {
+   "무엇": "글로벌 Cloud CDN · HTTPS 부하분산기 (`cdn.synk.im`) · 격리 스테이징 서버 (`synk-staging-1`) · 2차 암호 백업 버킷 (`synk-vault-backup-unmet25`)",
+   "어디": "구글 클라우드 · unmet25 결제(01EEE4-09F127-F69636 · 31일 환영 ₩403,070 ~2027-01-07 + 월 $100 크레딧) · 프로젝트 `project-ca6bc991-c9d4-42ba-8b2` · 서울(asia-northeast3)",
+   "값": "① Cloud CDN + HTTPS LB(`8.233.44.157`, `synk-cdn-media-unmet25`): 월 약 $20~25(전달규칙 ~$18 + 캐시/송신). ② 스테이징 VM `synk-staging-1`(e2-standard-2 · 2코어 8GB · 50GB): 2027-01-06까지 상시(약 $75), 이후 2시간 유휴 자동 종료(월 약 $10~15). ③ 2차 비공개 암호 백업 버킷 `synk-vault-backup-unmet25`: 월 약 $1~3. 합계 12월 환영 크레딧 소진 구간 ₩0, 2027-01-07 이후 월 $100 크레딧 안 ₩0(만료 전 유료 계정 전환 필요).",
+   "상태": "✅ 12-07 구축·실검증 완료 — ① Cloud CDN 10종 리소스(`8.233.44.157` · PULSE 16편+`health/ping.json` 동기화 · Managed SSL `cdn.synk.im` PROVISIONING · Cloudflare DNS A 레코드 등록 대기), ② `synk-staging-1`(`34.64.176.79` · `serviceAccounts: []` 운영 완전 격리 · Node 24 · Docker · `/api/health` 200 OK · SSH 지문 고정 완료), ③ `synk-vault-backup-unmet25`(공개 차단 enforced · 균일 접근 · 버전관리 · 30일/5세대 수명주기 · `SYNK-ENC-1` 3중 fail-closed · 열쇠 51건 50.3MB 실업로드 및 0.68초 멱등 재실행 검증).",
+   "지금 나가는 돈": 0,
+   "근거": "유호님 12-07 「1~4 전부 진행하자.」. 도구: `tools/클라우드CDN세우기.mjs`, `tools/미디어CDN올리기.mjs`, `tools/스테이징서버.js`, `tools/복원/GCS백업.mjs`, `tools/복원/GCS백업예약설치.ps1`, `tools/lib/GCS백업점검.js`.",
+   "끄는 법": "`node tools/스테이징서버.js --끄기`(또는 `--지우기`), CDN은 `tools/클라우드CDN세우기.mjs` 리소스 삭제, PC 예약은 `GCS백업예약설치.ps1 -Remove`."
   },
   {
    "무엇": "서울 공개 미디어 버킷 · Cloud Run · 글로벌 Uptime 감시 (`synk-id-unmet23`)",
@@ -478,7 +487,7 @@
    "무엇": "전용 24시간 자동화 서버 (`synk-auto-1`, Claude 헤드리스 · Playwright 캡처 · 메일 훑기)",
    "어디": "구글 클라우드 · yuhobuilds 결제(010D9D-044499-AC5283 · 무료 체험판 환영 ₩403,070 + 월 $100 크레딧) · 프로젝트 `project-8e081299-8708-4cc1-9aa` · 서버 `synk-auto-1`(IP `34.47.95.47`, ID `2686786313402650558`) · 서울 `asia-northeast3-a` · 표준 비선점형 `e2-standard-4`(4 vCPU · 16GB RAM + 4GB `/swapfile`) · 디스크 `pd-balanced` 80GB",
    "값": "월 약 $125(VM·80GB 디스크·외부 IP 합산). 90일간 yuhobuilds 환영 크레딧 ₩403,070 + 월 $100로 전액 무료(₩0), 2027-03-05 전 e2-standard-2(월 약 $75)로 낮춰 월 $100 안 영구 ₩0 유지.",
-   "상태": "✅ 12-04 yuhobuilds 4코어 16GB 무중단 증설 이관 완료(기존 synk-id-unmet23 e2-medium 삭제, unmet23 월 $39 절감) — 4개 UID 격리 · `bwrap` 커널 샌드박스 · Playwright 1440px · 11개 타이머 + `tip-judge.path` 활성. 기본 `default-allow-ssh` 재사용.",
+   "상태": "✅ 12-04 yuhobuilds 4코어 16GB 무중단 증설 이관 완료(기존 synk-id-unmet23 e2-medium 삭제, unmet23 월 $39 절감) — 4개 UID 격리 · `bwrap` 커널 샌드박스 · Playwright 1440px · 12개 단위(`nightly-qa` 매일 03:30 KST 공개 화면·헬스 야간 QA 12-07 추가) + `tip-judge.path` 활성. 기본 `default-allow-ssh` 재사용.",
    "지금 나가는 돈": 0,
    "근거": "유호님 12-04 「3번은 기존재로 유지하고 나머지 (1,2) 전부 진행해 /goal」. 도구: `tools/자동화서버/`, 설계: `docs/자동화서버_24시간_설계.md`.",
    "끄는 법": "`node tools/자동화서버/설치.mjs --끄기`(일시 정지) 또는 `node tools/자동화서버/노드.mjs --끄기`(VM 중지)."

@@ -5,6 +5,12 @@
  *
  * 사용법:
  *   node tools/미디어CDN올리기.mjs --목록 <로컬 폴더> --접두사 <예: pulse/v1> [--최소KB 256] [--매니페스트 <JSON>] [--미리보기] [--점검]
+ *   대상 바꾸기(기본은 위 unmet23 버킷 — 하위 호환):
+ *     [--프로젝트 project-ca6bc991-c9d4-42ba-8b2] [--버킷 synk-cdn-media-unmet25] [--도메인 https://cdn.synk.im]
+ *   다른 버킷에서 옮겨 담기(서버 쪽 rewrite, 로컬로 내려받지 않음):
+ *     --동기화원본버킷 synk-public-cdn-media --접두사 pulse/v1 --프로젝트 … --버킷 … [--도메인 …]
+ *   --도메인을 주면 매니페스트 항목마다 cdnUrl(도메인)과 gcsUrl(버킷 공개 주소)을 함께 적고 url은 cdnUrl이 된다.
+ *   앱은 cdnUrl이 안 열리면 gcsUrl로 물러설 수 있다. 모든 Storage 호출의 x-goog-user-project는 대상 프로젝트다.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -36,6 +42,56 @@ export const ALLOWED_MEDIA_TYPES = Object.freeze({
 });
 
 const PREFIX_RE = /^[a-z0-9][a-z0-9/_-]{0,80}[a-z0-9]$/i;
+const PROJECT_RE = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
+const BUCKET_RE = /^[a-z0-9][a-z0-9_-]{1,61}[a-z0-9]$/;
+const HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+export function normalizeProject(value) {
+  const s = String(value || '').trim();
+  if (!PROJECT_RE.test(s)) throw new Error(`유효하지 않은 GCP 프로젝트 ID다: ${value}`);
+  return s;
+}
+
+export function normalizeBucket(value) {
+  const s = String(value || '').trim();
+  if (!BUCKET_RE.test(s) || s.startsWith('goog') || s.includes('google')) {
+    throw new Error(`유효하지 않은 버킷 이름이다: ${value}`);
+  }
+  return s;
+}
+
+/** --도메인 검증: https만, 사용자정보·포트·경로·쿼리·프래그먼트 금지, 점으로 나뉜 DNS 호스트 이름만(IP 금지). 끝 / 없는 origin을 돌려준다. */
+export function normalizeDomain(value) {
+  const raw = String(value || '').trim();
+  if (!raw || /[\u0000-\u0020\\?#@]/.test(raw)) throw new Error(`유효하지 않은 CDN 도메인이다: ${value}`);
+  let url;
+  try { url = new URL(raw); } catch { throw new Error(`유효하지 않은 CDN 도메인이다: ${value}`); }
+  if (url.protocol !== 'https:') throw new Error(`CDN 도메인은 https://만 쓴다: ${value}`);
+  if (url.username || url.password || url.port || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) {
+    throw new Error(`CDN 도메인에는 사용자정보·포트·경로·쿼리·프래그먼트를 넣지 않는다: ${value}`);
+  }
+  const host = url.hostname;
+  const labels = host.split('.');
+  if (labels.length < 2 || host.length > 253 || !labels.every((l) => HOST_LABEL_RE.test(l)) || /^\d+$/.test(labels[labels.length - 1])) {
+    throw new Error(`CDN 도메인 호스트 형식이 맞지 않는다: ${value}`);
+  }
+  return `https://${host}`;
+}
+
+export const gcsBaseFor = (bucket) => `https://storage.googleapis.com/${bucket}/`;
+const encodeObject = (object) => object.split('/').map(encodeURIComponent).join('/');
+
+/** 대상 설정(기본은 unmet23 버킷)으로 공개 주소를 만든다. domain이 있으면 url=cdnUrl, 없으면 url=gcsUrl. */
+export function urlsFor(object, { bucket = BUCKET, domain = null } = {}) {
+  const gcsUrl = gcsBaseFor(bucket) + encodeObject(object);
+  if (!domain) return { url: gcsUrl };
+  const cdnUrl = `${domain}/${encodeObject(object)}`;
+  return { url: cdnUrl, cdnUrl, gcsUrl };
+}
+
+export function storageHeaders(token, project = PROJECT) {
+  return { Authorization: `Bearer ${token}`, 'x-goog-user-project': project };
+}
 
 export function normalizePrefix(prefix) {
   const s = String(prefix || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
@@ -67,7 +123,7 @@ export function fileHashes(filePath) {
 }
 
 /** 폴더를 재귀 탐색해 허용된 미디어 확장자 + 최소 용량 이상 파일만 수집(비밀/설정 파일 원천 배제) */
-export function scanMediaFiles(rootDir, { minBytes = 256 * 1024, prefix = 'pulse/v1' } = {}) {
+export function scanMediaFiles(rootDir, { minBytes = 256 * 1024, prefix = 'pulse/v1', bucket = BUCKET, domain = null } = {}) {
   const absRoot = path.resolve(rootDir);
   if (!fs.existsSync(absRoot) || !fs.statSync(absRoot).isDirectory()) {
     throw new Error(`미디어 폴더를 찾지 못했다: ${absRoot}`);
@@ -101,7 +157,7 @@ export function scanMediaFiles(rootDir, { minBytes = 256 * 1024, prefix = 'pulse
         md5,
         contentType,
         object,
-        url: PUBLIC_BASE + object.split('/').map(encodeURIComponent).join('/'),
+        ...urlsFor(object, { bucket, domain }),
       });
     }
   };
@@ -118,6 +174,11 @@ export function parseArgs(argv) {
     manifest: null,
     preview: false,
     checkOnly: false,
+    project: PROJECT,
+    bucket: BUCKET,
+    bucketExplicit: false,
+    domain: null,
+    syncSrcBucket: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -134,10 +195,18 @@ export function parseArgs(argv) {
     } else if (a === '--매니페스트') opt.manifest = path.resolve(val());
     else if (a === '--미리보기') opt.preview = true;
     else if (a === '--점검') opt.checkOnly = true;
+    else if (a === '--프로젝트') opt.project = normalizeProject(val());
+    else if (a === '--버킷') { opt.bucket = normalizeBucket(val()); opt.bucketExplicit = true; }
+    else if (a === '--도메인') opt.domain = normalizeDomain(val());
+    else if (a === '--동기화원본버킷') opt.syncSrcBucket = normalizeBucket(val());
     else throw new Error(`알 수 없는 인자: ${a}`);
   }
-  if (!opt.dir && !(opt.checkOnly && opt.manifest)) {
-    throw new Error('--목록 <폴더> 또는 --점검 --매니페스트 <JSON>을 지정해 주세요');
+  if (opt.dir && opt.syncSrcBucket) throw new Error('--목록과 --동기화원본버킷은 함께 쓸 수 없다');
+  if (opt.syncSrcBucket && opt.syncSrcBucket === opt.bucket) {
+    throw new Error(`--동기화원본버킷이 대상 버킷과 같다(${opt.bucket}) — --버킷으로 다른 대상을 지정해 주세요`);
+  }
+  if (!opt.dir && !opt.syncSrcBucket && !(opt.checkOnly && opt.manifest)) {
+    throw new Error('--목록 <폴더>, --동기화원본버킷 <버킷> 또는 --점검 --매니페스트 <JSON>을 지정해 주세요');
   }
   return opt;
 }
@@ -157,15 +226,17 @@ async function getAccessToken() {
     }),
   });
   const d = await r.json().catch(() => ({}));
-  if (!d.access_token) throw new Error(`unmet23 OAuth 토큰 갱신 실패(${r.status})`);
+  if (!d.access_token) throw new Error(`OAuth 토큰 갱신 실패(${r.status}) — ~/.clasprc.json을 확인해 주세요`);
   return d.access_token;
 }
 
 const ALLOWED_ORIGINS = ['https://synk.im', 'https://www.synk.im', 'https://workspace.synk.im'];
 
-async function uploadOne(token, item) {
+export async function uploadOne(token, item, { project = PROJECT, bucket = BUCKET, fetchImpl = fetch } = {}) {
+  const fetch = fetchImpl;
+  const BUCKET = bucket;
   const base = 'https://storage.googleapis.com/storage/v1';
-  const authHeaders = { Authorization: `Bearer ${token}`, 'x-goog-user-project': PROJECT };
+  const authHeaders = storageHeaders(token, project);
   const existing = await fetch(`${base}/b/${BUCKET}/o/${encodeURIComponent(item.object)}`, { headers: authHeaders });
   let precondQuery = '&ifGenerationMatch=0';
   if (existing.status === 200) {
@@ -251,6 +322,80 @@ async function uploadOne(token, item) {
   return 'uploaded';
 }
 
+/** 원본 버킷의 접두사 아래 미디어 객체 목록(허용 확장자만). 요청 비용은 x-goog-user-project(대상 프로젝트)가 진다. */
+export async function listSourceObjects(token, { srcBucket, prefix, project = PROJECT, bucket = BUCKET, domain = null, fetchImpl = fetch }) {
+  const cleanPrefix = normalizePrefix(prefix);
+  const items = [];
+  let pageToken = '';
+  for (let page = 0; page < 1000; page++) {
+    const q = new URLSearchParams({ prefix: `${cleanPrefix}/`, maxResults: '1000', fields: 'items(name,size,md5Hash,contentType,metadata),nextPageToken' });
+    if (pageToken) q.set('pageToken', pageToken);
+    const r = await fetchImpl(`https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(srcBucket)}/o?${q}`, { headers: storageHeaders(token, project) });
+    if (!r.ok) throw new Error(`원본 버킷 목록 조회 실패 ${srcBucket} (${r.status})`);
+    const d = await r.json();
+    for (const o of d.items || []) {
+      const name = String(o.name || '');
+      if (!name.startsWith(`${cleanPrefix}/`) || name.split('/').some((s) => !s || s === '.' || s === '..')) continue;
+      const contentType = ALLOWED_MEDIA_TYPES[path.posix.extname(name).toLowerCase()];
+      if (!contentType || !o.md5Hash) continue;
+      items.push({
+        rel: (o.metadata && typeof o.metadata.rel === 'string' && o.metadata.rel) || name.slice(cleanPrefix.length + 1),
+        object: name,
+        bytes: Number(o.size) || 0,
+        sha256: (o.metadata && o.metadata.sha256) || null,
+        md5: o.md5Hash,
+        contentType,
+        srcBucket,
+        ...urlsFor(name, { bucket, domain }),
+      });
+    }
+    pageToken = d.nextPageToken || '';
+    if (!pageToken) break;
+  }
+  items.sort((a, b) => a.rel.localeCompare(b.rel));
+  return items;
+}
+
+/** 원본 버킷 → 대상 버킷 서버 쪽 rewrite. 같은 md5·캐시 머리가 이미 있으면 kept. */
+export async function syncOne(token, item, { project = PROJECT, bucket = BUCKET, fetchImpl = fetch } = {}) {
+  const base = 'https://storage.googleapis.com/storage/v1';
+  const headers = storageHeaders(token, project);
+  const obj = encodeURIComponent(item.object);
+  const existing = await fetchImpl(`${base}/b/${bucket}/o/${obj}`, { headers });
+  let precond = 'ifGenerationMatch=0';
+  if (existing.status === 200) {
+    const meta = await existing.json();
+    if (meta.md5Hash === item.md5 && meta.cacheControl === CACHE_CONTROL) return 'kept';
+    if (!meta.generation) throw new Error(`기존 객체 generation 누락: ${item.rel}`);
+    precond = `ifGenerationMatch=${encodeURIComponent(meta.generation)}`;
+  } else if (existing.status !== 404) {
+    throw new Error(`대상 객체 조회 실패 ${item.rel} (${existing.status})`);
+  }
+  const body = JSON.stringify({
+    contentType: item.contentType,
+    cacheControl: CACHE_CONTROL,
+    metadata: { ...(item.sha256 ? { sha256: item.sha256 } : {}), rel: item.rel },
+  });
+  let rewriteToken = '';
+  for (let round = 0; round < 200; round++) {
+    const q = `${precond}${rewriteToken ? `&rewriteToken=${encodeURIComponent(rewriteToken)}` : ''}`;
+    const r = await fetchImpl(`${base}/b/${encodeURIComponent(item.srcBucket)}/o/${obj}/rewriteTo/b/${bucket}/o/${obj}?${q}`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json; charset=UTF-8' },
+      body,
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`rewrite 실패 ${item.rel} (${r.status})`);
+    if (d.done) {
+      if (d.resource && d.resource.md5Hash && d.resource.md5Hash !== item.md5) throw new Error(`rewrite md5 불일치: ${item.rel}`);
+      return 'uploaded';
+    }
+    rewriteToken = d.rewriteToken || '';
+    if (!rewriteToken) throw new Error(`rewrite 토큰 누락: ${item.rel}`);
+  }
+  throw new Error(`rewrite가 끝나지 않았다: ${item.rel}`);
+}
+
 export async function verifyPublicItem(item, fetchImpl = fetch) {
   const t0 = Date.now();
   let primaryHead = null;
@@ -295,7 +440,9 @@ export async function verifyPublicItem(item, fetchImpl = fetch) {
   };
 }
 
-export function validateManifest(manifestObj, sourceLabel = 'manifest') {
+export function validateManifest(manifestObj, sourceLabel = 'manifest', { bucket = BUCKET } = {}) {
+  const BUCKET = bucket;
+  const PUBLIC_BASE = gcsBaseFor(bucket);
   if (!manifestObj || typeof manifestObj !== 'object') {
     throw new Error(`유효하지 않은 매니페스트 JSON이다: ${sourceLabel}`);
   }
@@ -314,32 +461,90 @@ export function validateManifest(manifestObj, sourceLabel = 'manifest') {
       throw new Error(`매니페스트 항목의 object 경로가 유효하지 않다: ${JSON.stringify(o)}`);
     }
     const expectedUrl = `${PUBLIC_BASE.replace(/\/+$/, '')}/${segs.map(encodeURIComponent).join('/')}`;
-    if (o.url !== expectedUrl) {
+    if (o.cdnUrl !== undefined || manifestObj.cdnBase) {
+      // CDN 매니페스트: url=cdnUrl(검증된 도메인 + 같은 객체), gcsUrl=버킷 공개 주소(물러설 자리)
+      const domain = normalizeDomain(manifestObj.cdnBase);
+      const expectedCdn = `${domain}/${segs.map(encodeURIComponent).join('/')}`;
+      if (o.gcsUrl !== expectedUrl) {
+        throw new Error(`매니페스트 항목의 gcsUrl이 대상 버킷/객체와 일치하지 않는다(기대 ${expectedUrl}, 실제 ${o.gcsUrl})`);
+      }
+      if (o.cdnUrl !== expectedCdn || o.url !== expectedCdn) {
+        throw new Error(`매니페스트 항목의 cdnUrl/url이 CDN 도메인/객체와 일치하지 않는다(기대 ${expectedCdn}, 실제 ${o.cdnUrl} / ${o.url})`);
+      }
+    } else if (o.url !== expectedUrl) {
       throw new Error(`매니페스트 항목의 URL이 대상 버킷/객체와 일치하지 않는다(기대 ${expectedUrl}, 실제 ${o.url})`);
     }
   }
   return manifestObj.objects;
 }
 
+export const KNOWN_BUCKETS = Object.freeze([BUCKET, 'synk-cdn-media-unmet25']);
+
+/** 매니페스트 객체(순수). domain이 있으면 각 항목에 cdnUrl·gcsUrl을 함께 적고 cdnBase를 남긴다. 없으면 예전 꼴 그대로. */
+export function buildManifest(items, { project = PROJECT, bucket = BUCKET, domain = null, prefix, uploaded = 0, kept = 0, checks = [], at = new Date().toISOString(), syncSrcBucket = null } = {}) {
+  const totalBytes = items.reduce((s, x) => s + (x.bytes || 0), 0);
+  return {
+    schema: 'synk-public-cdn-manifest/v1',
+    at,
+    project,
+    bucket,
+    location: LOCATION,
+    publicBase: gcsBaseFor(bucket),
+    ...(domain ? { cdnBase: domain } : {}),
+    ...(syncSrcBucket ? { syncedFrom: syncSrcBucket } : {}),
+    prefix,
+    count: items.length,
+    totalBytes,
+    uploaded,
+    kept,
+    avgVerifyMs: checks.length ? Math.round(checks.reduce((s, c) => s + c.latencyMs, 0) / checks.length) : 0,
+    objects: items.map((x) => {
+      const urls = urlsFor(x.object, { bucket, domain });
+      return {
+        rel: x.rel,
+        object: x.object,
+        url: urls.url,
+        ...(domain ? { cdnUrl: urls.cdnUrl, gcsUrl: urls.gcsUrl } : {}),
+        bytes: x.bytes,
+        sha256: x.sha256,
+        contentType: x.contentType,
+      };
+    }),
+  };
+}
+
 async function main(argv) {
   const opt = parseArgs(argv);
+  const target = { project: opt.project, bucket: opt.bucket, domain: opt.domain };
   let items;
-  if (opt.checkOnly && !opt.dir && opt.manifest) {
+  let token = null;
+  if (opt.checkOnly && !opt.dir && !opt.syncSrcBucket && opt.manifest) {
     const m = JSON.parse(fs.readFileSync(opt.manifest, 'utf8'));
-    items = validateManifest(m, opt.manifest);
+    // --버킷을 안 주면 매니페스트에 적힌 버킷을 알려진 두 버킷 안에서만 믿는다
+    const bucket = opt.bucketExplicit ? opt.bucket : (KNOWN_BUCKETS.includes(m?.bucket) ? m.bucket : BUCKET);
+    target.bucket = bucket;
+    if (!opt.domain && m?.cdnBase) target.domain = normalizeDomain(m.cdnBase);
+    items = validateManifest(m, opt.manifest, { bucket });
+  } else if (opt.syncSrcBucket) {
+    token = await getAccessToken();
+    items = await listSourceObjects(token, { srcBucket: opt.syncSrcBucket, prefix: opt.prefix, ...target });
+    items = items.filter((x) => x.bytes >= opt.minBytes);
   } else {
-    items = scanMediaFiles(opt.dir, { minBytes: opt.minBytes, prefix: opt.prefix });
+    items = scanMediaFiles(opt.dir, { minBytes: opt.minBytes, prefix: opt.prefix, bucket: opt.bucket, domain: opt.domain });
   }
   const totalBytes = items.reduce((s, x) => s + (x.bytes || 0), 0);
 
   if (opt.preview) {
     console.log(JSON.stringify({
       mode: 'preview',
-      bucket: BUCKET,
+      project: target.project,
+      bucket: target.bucket,
+      domain: target.domain,
+      syncFrom: opt.syncSrcBucket,
       prefix: opt.prefix,
       count: items.length,
       totalMB: Number((totalBytes / 1048576).toFixed(2)),
-      sample: items.slice(0, 10).map((x) => ({ rel: x.rel, MB: Number((x.bytes / 1048576).toFixed(2)), object: x.object })),
+      sample: items.slice(0, 10).map((x) => ({ rel: x.rel, MB: Number((x.bytes / 1048576).toFixed(2)), object: x.object, url: x.url })),
     }, null, 2));
     return 0;
   }
@@ -350,48 +555,41 @@ async function main(argv) {
   let uploaded = 0;
   let kept = 0;
   if (!opt.checkOnly) {
-    const token = await getAccessToken();
+    token = token || await getAccessToken();
     for (const item of items) {
-      const status = await uploadOne(token, item);
+      const status = opt.syncSrcBucket
+        ? await syncOne(token, item, { project: target.project, bucket: target.bucket })
+        : await uploadOne(token, item, { project: target.project, bucket: target.bucket });
       item.status = status;
       if (status === 'uploaded') {
         uploaded++;
-        console.error(`[미디어CDN] 올림 ${item.rel} (${(item.bytes / 1048576).toFixed(2)}MB)`);
+        console.error(`[미디어CDN] ${opt.syncSrcBucket ? '옮김' : '올림'} ${item.rel} (${(item.bytes / 1048576).toFixed(2)}MB)`);
       } else {
         kept++;
       }
     }
   }
 
+  // 원본(GCS 공개 주소)은 반드시 통과해야 한다. CDN 주소는 DNS·인증서가 아직일 수 있어 결과만 적고 경고한다.
   const checks = [];
+  let cdnOk = 0;
+  let cdnFail = 0;
   for (const item of items) {
-    const v = await verifyPublicItem(item);
+    const urls = urlsFor(item.object, target);
+    const v = await verifyPublicItem({ rel: item.rel, url: urls.gcsUrl || urls.url });
     checks.push(v);
     if (!v.ok) throw new Error(`공개 검증 실패 ${item.rel}: ${JSON.stringify(v)}`);
+    if (urls.cdnUrl) {
+      const c = await verifyPublicItem({ rel: item.rel, url: urls.cdnUrl }).catch((e) => ({ ok: false, error: e.message }));
+      if (c.ok) cdnOk++;
+      else {
+        cdnFail++;
+        console.error(`[미디어CDN] ⚠ CDN 주소 검증 실패(원본 버킷 주소로 물러설 수 있음) ${urls.cdnUrl}: ${JSON.stringify(c)}`);
+      }
+    }
   }
 
-  const manifestObj = {
-    schema: 'synk-public-cdn-manifest/v1',
-    at: new Date().toISOString(),
-    project: PROJECT,
-    bucket: BUCKET,
-    location: LOCATION,
-    publicBase: PUBLIC_BASE,
-    prefix: opt.prefix,
-    count: items.length,
-    totalBytes,
-    uploaded,
-    kept,
-    avgVerifyMs: checks.length ? Math.round(checks.reduce((s, c) => s + c.latencyMs, 0) / checks.length) : 0,
-    objects: items.map((x) => ({
-      rel: x.rel,
-      object: x.object,
-      url: x.url,
-      bytes: x.bytes,
-      sha256: x.sha256,
-      contentType: x.contentType,
-    })),
-  };
+  const manifestObj = buildManifest(items, { ...target, prefix: opt.prefix, uploaded, kept, checks, syncSrcBucket: opt.syncSrcBucket });
   if (opt.manifest && !opt.checkOnly) {
     fs.mkdirSync(path.dirname(opt.manifest), { recursive: true });
     const tmpManifest = `${opt.manifest}.${process.pid}.tmp`;
@@ -400,12 +598,15 @@ async function main(argv) {
   }
   console.log(JSON.stringify({
     ok: true,
-    bucket: BUCKET,
+    project: target.project,
+    bucket: target.bucket,
+    domain: target.domain,
     count: items.length,
     totalMB: Number((totalBytes / 1048576).toFixed(2)),
     uploaded,
     kept,
     verified: checks.length,
+    ...(target.domain ? { cdnVerified: cdnOk, cdnFailed: cdnFail } : {}),
     avgVerifyMs: manifestObj.avgVerifyMs,
     manifest: opt.manifest || null,
   }, null, 2));

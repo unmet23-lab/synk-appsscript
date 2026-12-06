@@ -14,6 +14,7 @@
  *   mail-sweep/<날짜>.md   → %LOCALAPPDATA%\synk\mail-sweep\ (git 밖)
  *   rsi/<날짜>.json        → %LOCALAPPDATA%\synk\rsi\snapshots\ (없을 때만)
  *   rsi/workspace-decisions.json → 자기개선동기.js의 잠금 안에서 PC 판단과 합친다
+ *   qa/latest.json · qa/<날짜>.json → %LOCALAPPDATA%\synk\nightly-qa\ (git 밖. 서버가 더 새로울 때 원자적으로 바꾼다 — 아침 점검이 latest.json을 읽는다)
  *   patches/<patchId>/     → 글만 바꾸는 auto-doc 패치는 임시 작업본에 적용해 바로올리기로 올린다. 패치 속 코드는 한 줄도 실행하지 않는다.
  *                            코드가 든 staged-review 패치는 .tmp/자동화서버/대기패치/에 두기만 한다(적용 · 실행 안 함).
  *                            네트워크처럼 잠깐의 실패는 다음 회차에 다시 하고(연속 세 번까지), 못 올린 패치는 .tmp/자동화서버/충돌/에 두고 텔레그램 무음 한 통을 한 번만 보낸다.
@@ -48,7 +49,8 @@ const 패치칸 = new RegExp(`^patches/(${ID})/(manifest\\.json|patch\\.diff)$`)
 const 디자인칸 = /^design\/(\d{4}-\d{2}-\d{2})\/(모음\.json|실측\.json|판\.json|shot__([A-Za-z0-9가-힣_-][A-Za-z0-9가-힣_.-]{0,119}\.jpg))$/;
 const 메일칸 = /^mail-sweep\/(\d{4}-\d{2}-\d{2}\.md)$/;
 const RSI칸 = /^rsi\/(\d{4}-\d{2}-\d{2}\.json|workspace-decisions\.json)$/;
-const 받을칸인가 = (rel) => typeof rel === 'string' && [패치칸, 디자인칸, 메일칸, RSI칸].some((r) => r.test(rel));
+const QA칸 = /^qa\/(latest\.json|\d{4}-\d{2}-\d{2}\.json)$/;
+const 받을칸인가 = (rel) => typeof rel === 'string' && [패치칸, 디자인칸, 메일칸, RSI칸, QA칸].some((r) => r.test(rel));
 
 /**
  * 서버의 강제 명령(bin/내보내기읽기.py)에 보낼 JSON 글(순수). 코드도 뿌리 경로도 보내지 않는다(GC2 · GE1).
@@ -68,7 +70,7 @@ function 설정(옵션 = {}) {
     미리보기: 옵션.미리보기 === true, 작업본, 방,
     잠금: 옵션.잠금 || path.join(방, '받기.lock'),
     자리: {
-      디자인: path.join(집, 'Documents', 'SYNK-보관함', '디자인수집'), 메일: path.join(로컬, 'synk', 'mail-sweep'), RSI: path.join(로컬, 'synk', 'rsi'),
+      디자인: path.join(집, 'Documents', 'SYNK-보관함', '디자인수집'), 메일: path.join(로컬, 'synk', 'mail-sweep'), RSI: path.join(로컬, 'synk', 'rsi'), QA: path.join(로컬, 'synk', 'nightly-qa'),
       재시도: path.join(방, '재시도'), 로그: path.join(방, '로그'), 적용: path.join(방, '적용'), 충돌: path.join(방, '충돌'), 대기: path.join(방, '대기패치'), 거절: path.join(방, '거절'), 사본: path.join(방, '사본'), 판단지문: path.join(방, 'rsi-판단.json'),
     },
     읽기: 옵션.읽기 || null, // 시험: (짐) => 응답
@@ -157,12 +159,13 @@ function PC자리(rel, c) {
   if ((m = 디자인칸.exec(rel))) return m[3] ? path.join(c.자리.디자인, m[1], 'shots', m[3]) : path.join(c.자리.디자인, m[1], m[2]);
   if ((m = 메일칸.exec(rel))) return path.join(c.자리.메일, m[1]);
   if ((m = RSI칸.exec(rel)) && m[1] !== 'workspace-decisions.json') return path.join(c.자리.RSI, 'snapshots', m[1]);
+  if ((m = QA칸.exec(rel))) return path.join(c.자리.QA, m[1]);
   return null;
 }
 
-/** 받을 순서(패치 → 메일 → 건강 → 디자인, 새 날짜부터)와 상한. 패치 두 파일은 함께만 고른다. */
+/** 받을 순서(패치 → 메일 → 건강 → 야간 QA → 디자인, 새 날짜부터)와 상한. 패치 두 파일은 함께만 고른다. */
 function 받을목록(entries, c, { 파일상한 = 기본.파일상한, 예산 = 기본.상한바이트, 파일수상한 = 기본.파일수상한 } = {}) {
-  const 순위 = (r) => ['patches/', 'mail-sweep/', 'rsi/', 'design/'].findIndex((x) => r.startsWith(x));
+  const 순위 = (r) => ['patches/', 'mail-sweep/', 'rsi/', 'qa/', 'design/'].findIndex((x) => r.startsWith(x));
   const list = entries.filter((e) => e && 받을칸인가(e.rel) && Number.isSafeInteger(e.size) && e.size >= 0)
     .sort((a, b) => 순위(a.rel) - 순위(b.rel) || (a.rel.startsWith('patches/') ? (a.rel < b.rel ? -1 : 1) : (a.rel < b.rel ? 1 : -1)));
   const 짝수 = new Map();
@@ -418,7 +421,7 @@ function 자료하나(c, rel, buf, 때, 요약) {
   const 지금 = 있으면(자리);
   if (지금 && (지금.equals(buf) || RSI칸.test(rel) || 때 <= (mtime(자리) || 0))) { 요약.그대로 += 1; return; }
   if (!c.미리보기) {
-    if (!지금 && !메일칸.test(rel)) { if (!보존쓰기(자리, buf)) { 요약.그대로 += 1; return; } } else if (디자인칸.test(rel)) { if (!디자인잠금에서(c, () => 새것만쓰기(자리, buf, 지금, 때, c.직전))) { 요약.그대로 += 1; return; } } else 원자쓰기(자리, buf);
+    if (!지금 && !메일칸.test(rel) && !QA칸.test(rel)) { if (!보존쓰기(자리, buf)) { 요약.그대로 += 1; return; } } else if (디자인칸.test(rel)) { if (!디자인잠금에서(c, () => 새것만쓰기(자리, buf, 지금, 때, c.직전))) { 요약.그대로 += 1; return; } } else 원자쓰기(자리, buf);
     const t = new Date(때); try { fs.utimesSync(자리, t, t); } catch { /* 시각만 */ }
   }
   요약.바꿈.push({ rel, 자리, 할일: 지금 ? '바꿈' : '둠' });
@@ -660,7 +663,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, 받을목록, PC자리, 설정, 기본, 올리기실패, 잠깐실패, 늘실패, 대기패치후크켜짐, 대기패치기동, 대기패치자식환경, 대기패치환경, 임시아래, 막힘코드, 검증결과줄 };
+module.exports = { 받기, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, QA칸, 받을목록, PC자리, 설정, 기본, 올리기실패, 잠깐실패, 늘실패, 대기패치후크켜짐, 대기패치기동, 대기패치자식환경, 대기패치환경, 임시아래, 막힘코드, 검증결과줄 };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }

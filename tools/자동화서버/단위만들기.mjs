@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 목록.json에서 systemd 단위(synk-auto.slice · 서비스 11 · 타이머 · 경로)를 만든다. PC에서만 쓴다.
+// 목록.json에서 systemd 단위(synk-auto.slice · 서비스 12 · 타이머 · 경로)를 만든다. PC에서만 쓴다.
 // paused: true인 단위(12-06 앱 · 서버 중복 정리)는 .service만 남기고 .timer · .path를 만들지 않는다 — 서버준비.sh의 remove_stale_units가
 // 서버에 남은 그 타이머를 끄고 지운다. 손으로 돌릴 때만 `실행.mjs <id> --강제`로 돈다(lib/작업.mjs 실행()).
 // 파일은 늘 LF로 쓴다(설치.mjs가 tools/자동화서버/ 안의 CRLF를 막는다).
@@ -28,6 +28,7 @@ export const 쓰기자리 = {
   'origin-build': ['work', 'exports/patches'],
   'path-refresh': ['work', 'data/path-refresh', 'exports/patches'],
   'mail-sweep': ['exports/mail-sweep'],
+  'nightly-qa': ['repo', 'exports/qa'],
   health: [],
 };
 
@@ -56,7 +57,7 @@ export function 서비스글(u) {
     `Environment=SYNK_AUTO_ROOT=${R}`,
     'Environment=SYNK_AUTO_ETC=/etc/synk-auto',
     'Environment=PATH=/opt/synk-auto/bin:/opt/synk-auto/venv/bin:/usr/local/bin:/usr/bin:/bin',
-    ...(u.id === 'design-ref' ? ['Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/synk-auto/playwright', 'Environment=NODE_PATH=/opt/synk-auto/cli/node_modules'] : []),
+    ...(['design-ref', 'nightly-qa'].includes(u.id) ? ['Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/synk-auto/playwright', 'Environment=NODE_PATH=/opt/synk-auto/cli/node_modules'] : []),
     `UnsetEnvironment=${비밀환경}`,
     ...u.credentials.map((c) => `LoadCredential=${c}:/etc/synk-auto/secrets/${c}`),
     // 세 사용자가 state와 팁 캐시를 그룹으로 나눠 쓴다. 다른 사용자(other)는 아무것도 못 읽는다.
