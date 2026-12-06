@@ -67,7 +67,7 @@ fn pax(mut bytes: &[u8], into: &mut Fields) -> Result<(), ()> {
         }
         let pair = &bytes[space + 1..n - 1];
         let eq = pair.iter().position(|b| *b == b'=').ok_or(())?;
-        if matches!(&pair[..eq], b"path" | b"size") {
+        if matches!(&pair[..eq], b"path" | b"size" | b"mtime") {
             let k = std::str::from_utf8(&pair[..eq]).map_err(|_| ())?;
             let v = std::str::from_utf8(&pair[eq + 1..]).map_err(|_| ())?;
             if v.contains('\0') {
@@ -142,6 +142,13 @@ impl Worker {
         if !(0..=MAX_SAFE).contains(&size) {
             return Err(());
         }
+        let mtime = match field("mtime") {
+            Some(value) => value.parse::<f64>().map_err(|_| ())?,
+            None => number(&b[136..148])? as f64,
+        };
+        if !mtime.is_finite() || mtime.abs() > 8.64e12 {
+            return Err(());
+        }
         self.next.clear();
         self.pending = false;
         let kind = match flag {
@@ -151,7 +158,7 @@ impl Worker {
             b'2' => "symlink",
             _ => "special",
         };
-        Ok(json!({"type":kind,"size":size,"name":name,"mtime":number(&b[136..148])?}))
+        Ok(json!({"type":kind,"size":size,"name":name,"mtime":mtime}))
     }
     fn metadata(&mut self) -> Result<Value, ()> {
         match self.meta {
@@ -272,6 +279,48 @@ pub extern "C" fn decide_run() -> usize {
             return 0;
         };
         memory.output = run_decision(&input).to_string().into_bytes();
+        memory.output.as_ptr() as usize
+    })
+}
+
+fn run_plan(input: &Value) -> Result<Value, &'static str> {
+    let fields = input.as_object().ok_or("RUN_INPUT")?;
+    let trigger = fields
+        .get("trigger")
+        .and_then(Value::as_str)
+        .ok_or("RUN_TRIGGER")?;
+    if !matches!(
+        trigger,
+        "hourly" | "logon" | "wake" | "unlock" | "manual" | "request" | "test"
+    ) {
+        return Err("RUN_TRIGGER");
+    }
+    let rest = |name| match fields.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s))
+            if matches!(s.as_str(), "battery" | "saver" | "metered" | "network") =>
+        {
+            Ok(Some(s.as_str()))
+        }
+        _ => Err("RUN_SKIP"),
+    };
+    let skip = rest("skipCloud")?;
+    let normal = trigger != "test";
+    Ok(
+        json!({"trigger":trigger, "skipCloud":skip, "rest":rest("rest")?.or(skip),
+        "force":trigger=="manual", "refreshAccount":normal, "makeDailyKit":normal,
+        "handleRequests":normal || fields.get("requests").and_then(Value::as_bool)==Some(true)}),
+    )
+}
+
+#[no_mangle]
+pub extern "C" fn plan_run() -> usize {
+    WORKER.with_borrow_mut(|memory| {
+        let plan = serde_json::from_slice(&memory.input)
+            .map_err(|_| "RUN_INPUT")
+            .and_then(|v| run_plan(&v));
+        let reply = plan.unwrap_or_else(|code| json!({"error":code}));
+        memory.output = reply.to_string().into_bytes();
         memory.output.as_ptr() as usize
     })
 }

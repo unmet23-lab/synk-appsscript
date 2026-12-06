@@ -23,6 +23,13 @@ function decideRun(input) {
     () => scheduleWorker.decide_run(), 'RUN_GATE'));
 }
 
+function planRun(input) {
+  const result = JSON.parse(exchange(scheduleWorker, Buffer.from(JSON.stringify(input ?? null)),
+    () => scheduleWorker.plan_run(), 'RUN_INPUT'));
+  if (result.error) throw Error(result.error);
+  return result;
+}
+
 class ArchiveInput {
   constructor(input) {
     this.source = input[Symbol.asyncIterator]();
@@ -76,7 +83,11 @@ async function readArchive(input, visit) {
       } else {
         header.mtime = new Date(header.mtime * 1000);
         const stream = Readable.from(reader.body(header.size), { objectMode: false });
-        try { await visit(header, stream); } finally { stream.destroy(); }
+        try {
+          await visit(header, stream);
+          // A visitor may inspect only the header. Finish its body before reading the next block.
+          if (!stream.readableEnded) for await (const _ of stream) { /* discard */ }
+        } finally { stream.destroy(); }
       }
       await reader.exact((512 - header.size % 512) % 512);
     }
@@ -98,4 +109,4 @@ function createDispatcher(mode) {
   };
 }
 
-module.exports = { readArchive, scheduleWorker, createDispatcher, decideRun };
+module.exports = { readArchive, scheduleWorker, createDispatcher, decideRun, planRun };

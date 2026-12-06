@@ -116,3 +116,22 @@ test('older PAX archives cross arbitrary pipe boundaries and reject a damaged he
     await assert.rejects(extractVerified(Readable.from([bad]), await fixture(), manifest(entries)));
   }
 });
+
+test('a header-only visitor drains the file and PAX timestamps survive subsecond and pre-epoch dates', async () => {
+  const { readArchive } = require('../src/data-worker.cjs');
+  const pack = tar.pack(), chunks = [];
+  const collected = (async () => { for await (const part of pack) chunks.push(part); })();
+  pack.entry({ name: 'skip', mtime: new Date(0), pax: { mtime: '-1.25' } }, Buffer.alloc(512, 7));
+  pack.entry({ name: 'keep' }, 'kept');
+  pack.finalize();
+  await collected;
+  const seen = [];
+  await readArchive(Readable.from(chunks), async (header, stream) => {
+    seen.push(header.name);
+    if (header.name === 'skip') { assert.equal(header.mtime.getTime(), -1250); return; }
+    const content = [];
+    for await (const part of stream) content.push(part);
+    assert.equal(Buffer.concat(content).toString(), 'kept');
+  });
+  assert.deepEqual(seen, ['skip', 'keep']);
+});

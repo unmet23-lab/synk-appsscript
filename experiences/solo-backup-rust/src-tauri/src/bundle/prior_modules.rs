@@ -20,6 +20,7 @@ fn manifest(file: &Path) -> Option<Value> {
     serde_json::from_slice(&bytes).ok()
 }
 fn retired(name: &str) -> bool {
+    if name == "engine/node_modules/.package-lock.json" { return true; }
     let parts: Vec<_> = name.split('/').collect();
     parts.len() >= 4 && parts[..2] == ["engine", "node_modules"] && RETIRED.contains(&parts[2]) &&
         parts.iter().all(|p| !p.is_empty() && !p.ends_with('.') &&

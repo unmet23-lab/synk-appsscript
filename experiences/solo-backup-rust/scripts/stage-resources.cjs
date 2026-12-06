@@ -26,7 +26,13 @@ async function stage({node,restic,output,client,inventoryBin,ui,dataWorker}) {
   for(const name of ['WorkBackupInventory.exe','WorkBackupPlanner.exe'])await put(name,await fs.readFile(path.join(inventoryBin,name)));
   await tree(path.join(self,'worker'),'worker');await tree(path.join(self,'contract'),'contract');
   // The engine's data files go too: 옮겨 오기's app table (move-apps.json) is read by the window and the run (4.6b).
-  for(const name of await fs.readdir(path.join(engine,'src'))){if(!/\.(cjs|json|wasm)$/.test(name)||['main.cjs','preload.cjs','startup.cjs'].includes(name))continue;const file=name==='data-worker.wasm' && dataWorker ? dataWorker : path.join(engine,'src',name);await put('engine/src/'+name,await fs.readFile(file));}
+  for (const name of await fs.readdir(path.join(engine, 'src'))) {
+    if (!/\.(cjs|json)$/.test(name) || ['main.cjs', 'preload.cjs', 'startup.cjs'].includes(name)) continue;
+    await put('engine/src/' + name, await fs.readFile(path.join(engine, 'src', name)));
+  }
+  const moduleBytes = await fs.readFile(dataWorker || path.join(engine, 'src', 'data-worker.wasm'));
+  if (!WebAssembly.validate(moduleBytes)) throw Error('Invalid Rust data worker');
+  await put('engine/src/data-worker.wasm', moduleBytes);
   for(const name of ['package.json','package-lock.json','THIRD_PARTY_NOTICES.txt'])await put('engine/'+name,await fs.readFile(path.join(engine,name)));
   const lock=JSON.parse(await fs.readFile(path.join(engine,'package-lock.json'),'utf8'));
   for(const [relative,entry] of Object.entries(lock.packages)){
