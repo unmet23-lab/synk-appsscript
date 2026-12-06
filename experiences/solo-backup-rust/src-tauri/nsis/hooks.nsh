@@ -94,6 +94,38 @@ AllowSkipFiles off
   Pop $R3
   !insertmacro SWB_CLOSE_PASS 1
   !insertmacro SWB_CLOSE_PASS 0
+  !insertmacro SWB_CLOSE_HELPERS
+!macroend
+
+; The read-only inventory and planner the worker starts (resources\WorkBackupInventory.exe, WorkBackupPlanner.exe), in a
+; Restart Manager session of their own, best effort: one left running after its worker ended once held its file through a
+; 0.8.0 → 0.9.0 update (silent install exit 2, 현장노트 백업_업로드 2026-12-07). Not in the passes above, where another
+; user's session would stop the install over a helper that only reads (GPT GA2); one left there is moved aside instead
+; (SWB_SET_ASIDE_HELPER). Registered only where they are: versions before them have none. Never asks, never stops.
+!macro SWB_CLOSE_HELPERS
+  !insertmacro RestartManager_StartSession $R0
+  ${If} $R0 != ""
+    StrCpy $R4 0
+    ${If} ${FileExists} "$INSTDIR\resources\WorkBackupInventory.exe"
+      !insertmacro RestartManager_RegisterFile $R0 "$INSTDIR\resources\WorkBackupInventory.exe"
+      ${If} $0 = 0
+        StrCpy $R4 1
+      ${EndIf}
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\resources\WorkBackupPlanner.exe"
+      !insertmacro RestartManager_RegisterFile $R0 "$INSTDIR\resources\WorkBackupPlanner.exe"
+      ${If} $0 = 0
+        StrCpy $R4 1
+      ${EndIf}
+    ${EndIf}
+    ${If} $R4 = 1
+      System::Call 'RSTRTMGR::RmGetList(p R0, *i .r1, *i .r2, p 0, *i .r3) i .r0'
+      ${If} $0 = ${ERROR_MORE_DATA}
+        System::Call 'RSTRTMGR::RmShutdown(p R0, i ${RmForceShutdown}, p 0) i .r0'
+      ${EndIf}
+    ${EndIf}
+    !insertmacro RestartManager_EndSession $R0
+  ${EndIf}
 !macroend
 
 ; The two executables are moved aside before the new ones are written, not overwritten: a run a trigger
@@ -117,6 +149,77 @@ AllowSkipFiles off
   Delete /REBOOTOK "$INSTDIR\${name}.old"
 !macroend
 
+; The inventory and the planner are moved aside like the executables: one left running in another session keeps its image
+; mapped, which can be renamed but not overwritten. A version without it skips it. A moved copy an earlier update left for the
+; next restart may still be running in another session too: its name cannot be taken, so this one goes under a numbered name
+; beside it (.old.1 to .old.99), and `dest` keeps where this attempt really put it ("" when it moved nothing), so only that
+; comes back on a failure and the older copy is never touched (GPT GA2). If it is still there, the rename failed and the
+; template could not write the new one: what was moved comes back (`earlier` is the helper moved before this one, if any, and
+; `earlierDest` where it went), the marker goes and the install stops before anything new is written.
+!macro SWB_UNDO_ASIDE name
+  ${IfNot} ${FileExists} "$INSTDIR\${name}"
+  ${AndIf} ${FileExists} "$INSTDIR\${name}.old"
+    Rename "$INSTDIR\${name}.old" "$INSTDIR\${name}"
+  ${EndIf}
+!macroend
+!macro SWB_SET_ASIDE_HELPER name dest earlier earlierDest
+  StrCpy ${dest} ""
+  ${If} ${FileExists} "$INSTDIR\${name}"
+    Delete "$INSTDIR\${name}.old"
+    StrCpy $R5 "$INSTDIR\${name}.old"
+    ${If} ${FileExists} "$R5"
+      ${For} $R6 1 99
+        StrCpy $R5 "$INSTDIR\${name}.old.$R6"
+        ${IfNot} ${FileExists} "$R5"
+          ${ExitFor}
+        ${EndIf}
+      ${Next}
+    ${EndIf}
+    ClearErrors
+    ${IfNot} ${FileExists} "$R5"
+      Rename "$INSTDIR\${name}" "$R5"
+    ${EndIf}
+    ${IfNot} ${FileExists} "$INSTDIR\${name}"
+      StrCpy ${dest} "$R5"
+    ${Else}
+      !if "${earlier}" != ""
+        ${If} ${earlierDest} != ""
+          ${IfNot} ${FileExists} "$INSTDIR\${earlier}"
+            Rename "${earlierDest}" "$INSTDIR\${earlier}"
+          ${EndIf}
+          ${IfNot} ${FileExists} "${earlierDest}"
+            StrCpy ${earlierDest} ""
+          ${EndIf}
+        ${EndIf}
+      !endif
+      !insertmacro SWB_UNDO_ASIDE "${MAINBINARYNAME}.exe"
+      !insertmacro SWB_UNDO_ASIDE "WorkBackupRun.exe"
+      Delete "$INSTDIR\.installing"
+      Abort "$R3"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; A stopped install puts a moved helper back even where a new one is there: the template may have stopped part way through
+; writing it (a full disk), and the moved copy is the one known whole (GPT GA3). Only what this attempt moved (`from`, empty
+; when it moved nothing): a stale copy an earlier update left never goes over the installed one (GPT GA2). The new one goes
+; first; if it cannot, or the rename fails, the moved copy stays rather than being lost.
+!macro SWB_PUT_BACK_HELPER name from
+  ${If} ${from} != ""
+  ${AndIf} ${FileExists} "${from}"
+    ${If} ${FileExists} "$INSTDIR\${name}"
+      Delete "$INSTDIR\${name}"
+    ${EndIf}
+    ${IfNot} ${FileExists} "$INSTDIR\${name}"
+      Rename "${from}" "$INSTDIR\${name}"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Where this attempt moved the inventory and the planner ("" until it did).
+Var SwbInvOld
+Var SwbPlanOld
+
 ; Install (always passive): marker, everything closed (never asks), then both executables moved aside
 ; before the template writes the new ones. The template's own check of the window app after this hook
 ; then finds nothing: its name is moved aside and the marker keeps it from starting.
@@ -129,6 +232,9 @@ AllowSkipFiles off
   ${EndIf}
   !insertmacro SWB_SET_ASIDE "WorkBackupRun.exe"
   !insertmacro SWB_SET_ASIDE "${MAINBINARYNAME}.exe"
+  ; The inventory and the planner too, checked: one that cannot be moved stops the install here, everything put back.
+  !insertmacro SWB_SET_ASIDE_HELPER "resources\WorkBackupInventory.exe" $SwbInvOld "" ""
+  !insertmacro SWB_SET_ASIDE_HELPER "resources\WorkBackupPlanner.exe" $SwbPlanOld "resources\WorkBackupInventory.exe" $SwbInvOld
 !macroend
 
 ; The Task Scheduler folder every user adds their own scheduled runs to, owned by Administrators, with
@@ -156,6 +262,16 @@ AllowSkipFiles off
   ${EndIf}
   Delete /REBOOTOK "$INSTDIR\WorkBackupRun.exe.old"
   Delete /REBOOTOK "$INSTDIR\${MAINBINARYNAME}.exe.old"
+  Delete /REBOOTOK "$INSTDIR\resources\WorkBackupInventory.exe.old"
+  Delete /REBOOTOK "$INSTDIR\resources\WorkBackupPlanner.exe.old"
+  Delete /REBOOTOK "$INSTDIR\resources\WorkBackupInventory.exe.old.*"
+  Delete /REBOOTOK "$INSTDIR\resources\WorkBackupPlanner.exe.old.*"
+  ${If} $SwbInvOld != ""
+    Delete /REBOOTOK "$SwbInvOld"
+  ${EndIf}
+  ${If} $SwbPlanOld != ""
+    Delete /REBOOTOK "$SwbPlanOld"
+  ${EndIf}
   Delete "$INSTDIR\.installing"
 !macroend
 
@@ -170,6 +286,8 @@ AllowSkipFiles off
 Function .onInstFailed
   !insertmacro SWB_PUT_BACK "WorkBackupRun.exe"
   !insertmacro SWB_PUT_BACK "WorkBackup.exe"
+  !insertmacro SWB_PUT_BACK_HELPER "resources\WorkBackupInventory.exe" $SwbInvOld
+  !insertmacro SWB_PUT_BACK_HELPER "resources\WorkBackupPlanner.exe" $SwbPlanOld
   Delete "$INSTDIR\.installing"
 FunctionEnd
 
@@ -201,6 +319,29 @@ Function un.onUninstFailed
   Delete "$INSTDIR\.installing"
 FunctionEnd
 
+; A helper the uninstall could not delete is renamed to an unused numbered name no install ever writes (.uninst.1 to
+; .uninst.99) and only that name is set to go at the next restart: never the original path, which a reinstall before the
+; restart fills with the new helper (GPT 3차 GA1). If it cannot be moved, nothing is set for the restart.
+!macro SWB_RETIRE_ON_UNINSTALL name
+  ${If} ${FileExists} "$INSTDIR\${name}"
+    StrCpy $R5 ""
+    ${For} $R6 1 99
+      ${IfNot} ${FileExists} "$INSTDIR\${name}.uninst.$R6"
+        StrCpy $R5 "$INSTDIR\${name}.uninst.$R6"
+        ${ExitFor}
+      ${EndIf}
+    ${Next}
+    ${If} $R5 != ""
+      ClearErrors
+      Rename "$INSTDIR\${name}" "$R5"
+      ${IfNot} ${FileExists} "$INSTDIR\${name}"
+      ${AndIf} ${FileExists} "$R5"
+        Delete /REBOOTOK "$R5"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 ; The marker, old executables an install left for the next restart, the folder they kept, and the install
 ; location Tauri records (our install folder is fixed, so nothing reads it) go too.
 !macro NSIS_HOOK_POSTUNINSTALL
@@ -209,6 +350,26 @@ FunctionEnd
   Delete "$INSTDIR\.installing"
   Delete /REBOOTOK "$INSTDIR\WorkBackupRun.exe.old"
   Delete /REBOOTOK "$INSTDIR\${MAINBINARYNAME}.exe.old"
+  Delete /REBOOTOK "$INSTDIR\resources\WorkBackupInventory.exe.old"
+  Delete /REBOOTOK "$INSTDIR\resources\WorkBackupPlanner.exe.old"
+  Delete /REBOOTOK "$INSTDIR\resources\WorkBackupInventory.exe.old.*"
+  Delete /REBOOTOK "$INSTDIR\resources\WorkBackupPlanner.exe.old.*"
+  Delete /REBOOTOK "$INSTDIR\resources\WorkBackupInventory.exe.uninst.*"
+  Delete /REBOOTOK "$INSTDIR\resources\WorkBackupPlanner.exe.uninst.*"
+  ; On an uninstall, an inventory or planner still running in another session (closing it there fails and the uninstall goes
+  ; on) kept its file through the template's plain Delete: it is moved to a name of its own and goes from there at the next
+  ; restart, so a reinstall before that restart is never removed with it (GPT GA1, 3차 GA1).
+  ${If} $UpdateMode <> 1
+    !insertmacro SWB_RETIRE_ON_UNINSTALL "resources\WorkBackupInventory.exe"
+    !insertmacro SWB_RETIRE_ON_UNINSTALL "resources\WorkBackupPlanner.exe"
+  ${EndIf}
+  ; The template removed the resources folder before this hook; a moved inventory or planner kept it, so it goes
+  ; here once empty, or at the next restart after the files above.
+  RMDir "$INSTDIR\resources"
+  ${If} $UpdateMode <> 1
+  ${AndIf} ${FileExists} "$INSTDIR\resources\*.*"
+    RMDir /REBOOTOK "$INSTDIR\resources"
+  ${EndIf}
   ${If} $UpdateMode <> 1
     ; What the administrator side of 「다시 깔기」 gave winget (4.6b). Only administrators can write the install
     ; folder, so nobody else can have put a link there.
@@ -216,6 +377,9 @@ FunctionEnd
   ${EndIf}
   RMDir "$INSTDIR"
   ${If} $UpdateMode <> 1
+    ${If} ${FileExists} "$INSTDIR\*.*"
+      RMDir /REBOOTOK "$INSTDIR"
+    ${EndIf}
     DeleteRegKey HKLM "${MANUPRODUCTKEY}"
     DeleteRegKey /ifempty HKLM "${MANUKEY}"
   ${EndIf}

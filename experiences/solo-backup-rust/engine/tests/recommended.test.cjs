@@ -63,3 +63,123 @@ test('native plan -> append-only backup -> fresh independent restore, original a
  const named=(await fresh.restoreLatest({parent:path.join(root,'restores'),named:true})).lastRestore;assert.equal(path.dirname(named.path),dated);assert.equal(named.files,5);
  assert.equal((await e.snapshots()).length,2);await m.stop();await fresh.stop();
 });
+// Waits for a condition, but never forever: a start that never comes fails the test instead of hanging it (GPT GA5).
+const until=async(ok,what,ms=5000)=>{const end=Date.now()+ms;while(!ok()){if(Date.now()>end)assert.fail(what+' did not happen within '+ms+' ms');await new Promise(r=>setTimeout(r,20));}};
+// A stand-in inventory or planner that never finishes by itself, started through the real native() so a real process is ended.
+const endless=(started,code='setInterval(()=>{},1000)')=>(_exe,_args,_input,options)=>native(process.execPath,['-e',code],undefined,{onChild:(c,alive)=>{if(alive)started.push(c);options?.onChild?.(c,alive);}});
+const ended=c=>c.exitCode!==null||c.signalCode!==null;
+test('closing ends a running inventory or planner instead of waiting out its limit, and one started while closing ends at once',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'recommend-close-'));const started=[];
+  const m=new RecommendedBackup({root,scan:endless(started)});
+ const finding=assert.rejects(m.discover(),/자료 진단을 마치지 못했습니다/);
+ await until(()=>m.children.size>0,'the inventory start');
+ const t0=Date.now();await m.stop();
+ assert.ok(Date.now()-t0<10000,'stop does not wait for the inventory to finish by itself');
+ await finding;
+ assert.equal(started.length,1);assert.notEqual(started[0].exitCode===null&&started[0].signalCode===null,true,'the inventory process ended');
+ assert.equal(m.children.size,0,'nothing is left tracked');
+ // One that starts after the window began closing is ended as it starts.
+ const late={killed:0,kill(){this.killed++;}};m.track(late,true);assert.equal(late.killed,1);m.track(late,false);assert.equal(m.children.size,0);
+ await fs.rm(root,{recursive:true,force:true});
+});
+test('closing ends a running planner that measure() started',async(t)=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'recommend-measure-'));const started=[];
+ // endless() keeps the handle of every stand-in it starts, so a failure below (nothing tracked) still ends it at once instead of
+ // leaving it to its 370-second limit: the clean-up is registered before anything can fail (GPT GA4). Never through a process id
+ // read from a file: an empty one gives process.kill(0), which ends this test process itself on Windows (GPT 3차 GA3).
+ const m=new RecommendedBackup({root,scan:endless(started)});
+ t.after(async()=>{
+  for(const c of started){try{c.kill();}catch{}}
+  await m.stop().catch(()=>{});await fs.rm(root,{recursive:true,force:true}).catch(()=>{});
+ });
+ const measuring=assert.rejects(m.measure({sources:['C:\work'],exclusions:[]}),/자료 진단을 마치지 못했습니다/);measuring.catch(()=>{});
+ // Without measure() telling its planner to the owner nothing is tracked and this fails.
+ await until(()=>m.children.size>0,'the planner being tracked');
+ const t0=Date.now();await m.stop();await measuring;
+ assert.ok(Date.now()-t0<5000,'stop does not wait for the planner to finish by itself');
+ assert.equal(started.length,1);await until(()=>ended(started[0]),'the planner process ending',2000);
+ assert.equal(m.children.size,0);
+});
+test('closing the window during the daily run leaves the daily backup on and records no failure (GPT GA1)',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'recommend-tick-'));const started=[],saves=[];let changes=0;
+ const m=new RecommendedBackup({root,scan:endless(started)});
+ m.engine={config:{automatic:true,lastBackup:{verifiedAt:new Date(Date.now()-3*86400000).toISOString()}},clean:x=>x,save:async()=>{saves.push(structuredClone(m.engine.config));},stop:async()=>{},backupPlan:async()=>assert.fail('nothing is backed up')};
+ m.saved={request:{sources:['C:\work'],exclusions:[]},permit:{}};m.onChange=()=>{changes++;};
+ const ticking=m.tick();
+ await until(()=>m.children.size>0,'the daily run starting its planner');
+ await m.stop();await ticking;
+ assert.equal(m.engine.config.automatic,true,'the daily backup stays on');
+ assert.equal(m.engine.config.lastError,undefined,'no failure is recorded');
+ assert.ok(!saves.some(c=>c.automatic===false),'nothing saves it off');
+ assert.equal(m.error,null,'no failure is shown');
+ assert.ok(ended(started[0]));
+ // A real failure, not while closing, still turns it off as before.
+ const failing=new RecommendedBackup({root,scan:async()=>{throw Error('자료 진단을 마치지 못했습니다. boom');}});
+ failing.engine={config:{automatic:true},clean:x=>x,save:async()=>{saves.push(structuredClone(failing.engine.config));},stop:async()=>{}};
+ failing.saved=m.saved;let told=0;failing.onChange=()=>{told++;};
+ await failing.tick();
+ assert.equal(failing.engine.config.automatic,false);assert.match(failing.engine.config.lastError,/자료 진단을 마치지 못했습니다/);
+ assert.equal(saves.at(-1).automatic,false);assert.ok(told>0);
+ await fs.rm(root,{recursive:true,force:true});
+});
+test('a real failure of the daily run turns it off even when closing begins while its lock is let go (GPT GA3)',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'recommend-tick-race-'));const saves=[];
+ // A planner that finishes and reports a partial reading: a real failure, not one closing caused.
+ const partial=JSON.stringify({schema:1,complete:false,bytes:0,files:0,sources:['C:\\work'],exclusions:[],errors:['unreadable']});
+ const m=new RecommendedBackup({root,scan:async()=>partial});
+ m.engine={config:{automatic:true,lastBackup:{verifiedAt:new Date(Date.now()-3*86400000).toISOString()}},clean:x=>x,save:async()=>{saves.push(structuredClone(m.engine.config));},stop:async()=>{},backupPlan:async()=>assert.fail('nothing is backed up')};
+ m.saved={request:{sources:['C:\\work'],exclusions:[]},permit:{sources:['C:\\work'],exclusions:[],sourceBytes:1,maxBytes:10,growth:1.2}};
+ // The window closes exactly while operation() lets its lock go, after the failure was already thrown.
+ const promises=require('node:fs/promises'),unlink=promises.unlink;let stopping=null;
+ promises.unlink=async(file,...rest)=>{if(String(file).endsWith('operation.lock')&&!stopping)stopping=m.stop();return unlink.call(promises,file,...rest);};
+ try{await m.tick();}finally{promises.unlink=unlink;}
+ assert.ok(stopping,'closing began during the lock release');assert.equal(m.closing,true);await stopping;
+ assert.equal(m.engine.config.automatic,false,'the daily backup is turned off');
+ assert.match(m.engine.config.lastError,/읽지 못한 자료가 있어 백업을 보류했습니다/);
+ assert.equal(saves.at(-1)?.automatic,false,'and saved off');
+ await fs.rm(root,{recursive:true,force:true});
+});
+test('closing waits for the daily run to save its failure, not only for the operation to let go (GPT 3차 GA2)',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'recommend-tick-save-'));const saved=[];let saving=false;
+ const partial=JSON.stringify({schema:1,complete:false,bytes:0,files:0,sources:['C:\\work'],exclusions:[],errors:['unreadable']});
+ const m=new RecommendedBackup({root,scan:async()=>partial});
+ // A slow disk: the failure takes 120 ms to save.
+ m.engine={config:{automatic:true,lastBackup:{verifiedAt:new Date(Date.now()-3*86400000).toISOString()}},clean:x=>x,
+  save:async()=>{saving=true;await new Promise(r=>setTimeout(r,120));saved.push(structuredClone(m.engine.config));saving=false;},
+  stop:async()=>{},backupPlan:async()=>assert.fail('nothing is backed up')};
+ m.saved={request:{sources:['C:\\work'],exclusions:[]},permit:{sources:['C:\\work'],exclusions:[],sourceBytes:1,maxBytes:10,growth:1.2}};
+ const ticking=m.tick();
+ // The operation has let go and the failure is being saved: the window closes now.
+ await until(()=>saving,'the failure being saved');
+ assert.equal(m.busy,false,'the operation already let go');
+ await m.stop();
+ assert.equal(saving,false,'stop returned only after the save finished');
+ assert.equal(saved.length,1);assert.equal(saved[0].automatic,false);assert.match(saved[0].lastError,/읽지 못한 자료가 있어 백업을 보류했습니다/);
+ assert.equal(m.engine.config.automatic,false);assert.equal(m.ticking,null);
+ await ticking;await fs.rm(root,{recursive:true,force:true});
+});
+test('closing does not wait for a grandchild that holds the inventory output open (GPT GA4)',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'recommend-grandchild-'));const started=[];const pidFile=path.join(root,'grandchild.pid');
+ // The inventory starts a process of its own on the same output (as its PowerShell does) that lives 4 seconds, then waits forever.
+ // Detached, so it outlives the stand-in as the real one does (Node puts what it starts in a job that ends with it).
+ const code=`const {spawn}=require('child_process');const g=spawn(process.execPath,['-e','setTimeout(()=>{},4000)'],{stdio:['ignore','inherit','inherit'],windowsHide:true,detached:true});require('fs').writeFileSync(${JSON.stringify(pidFile)},String(g.pid));setInterval(()=>{},1000);`;
+ const m=new RecommendedBackup({root,scan:endless(started,code)});
+ const finding=assert.rejects(m.discover(),/자료 진단을 마치지 못했습니다/);
+ await until(()=>m.children.size>0,'the inventory start');
+ await until(()=>{try{return require('node:fs').readFileSync(pidFile,'utf8').length>0;}catch{return false;}},'the grandchild start');
+ const grandchild=Number(await fs.readFile(pidFile,'utf8'));
+ assert.ok(Number.isInteger(grandchild)&&grandchild>0,'a real process id, never 0 (GPT 3차 GA3)');
+ const alive=()=>{try{process.kill(grandchild,0);return true;}catch{return false;}};
+ try{
+  assert.ok(alive(),'the grandchild holds the output while the inventory is ended');
+  const t0=Date.now();await m.stop();const took=Date.now()-t0;await finding;
+  assert.ok(took<1500,`stop took ${took} ms`);
+  assert.equal(m.children.size,0);
+ }finally{
+  // The grandchild and what it started go too, so nothing outlives the test.
+  if(process.platform==='win32')require('node:child_process').spawnSync('taskkill.exe',['/T','/F','/PID',String(grandchild)],{windowsHide:true,stdio:'ignore'});
+  else try{process.kill(grandchild);}catch{}
+ }
+ await until(()=>!alive(),'the grandchild ending',3000);
+ await fs.rm(root,{recursive:true,force:true});
+});

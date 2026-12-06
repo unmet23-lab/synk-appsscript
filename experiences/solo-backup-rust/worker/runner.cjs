@@ -14,7 +14,7 @@ const { applyStatus, telemetryRun, APP_VERSION } = require(path.join(engineRoot,
 const kits = require(path.join(engineRoot, 'src/move-kit.cjs'));
 const solio = require(path.join(engineRoot, 'src/solio.cjs'));
 
-const { planRun } = require('../engine/src/data-worker.cjs');
+const { planRun } = require(path.join(engineRoot, 'src/data-worker.cjs'));
 
 // The provisioning server's measurement queue (서버API.md 「측정 받는 꼴」): runs not sent yet, 7 days and 200 at most.
 const QUEUE = 'telemetry-queue.json', WEEK = 7 * 86400000, QUEUE_MAX = 200, SERVER_MS = 20000;

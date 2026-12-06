@@ -408,3 +408,22 @@ test('run mode: one $run per boot, person-started run is forced, app methods are
     await again.call('$shutdown'); assert.equal(await again.exited, 0);
   });
 });
+
+// Every worker part loads the engine at SWB_ENGINE_ROOT (worker.rs sets it to the installed resources\engine): the request
+// router and the run planner too, so one data worker module from that engine is used and none from beside the worker.
+test('the dispatcher and the runner load the data worker from SWB_ENGINE_ROOT only', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'swb-engine-root-'));
+  try {
+    const engine = path.join(root, 'engine');
+    fs.cpSync(path.join(pkg, 'engine', 'src'), path.join(engine, 'src'), { recursive: true });
+    fs.copyFileSync(path.join(pkg, 'engine', 'package.json'), path.join(engine, 'package.json'));
+    const probe = `require(${JSON.stringify(path.join(pkg, 'worker', 'runner.cjs'))});require(${JSON.stringify(path.join(pkg, 'worker', 'dispatcher.cjs'))});`
+      + `process.stdout.write(JSON.stringify(Object.keys(require.cache).filter(k=>/data-worker\.cjs$/.test(k))),()=>process.exit(0));`;
+    const child = spawn(process.execPath, ['-e', probe], { env: { ...process.env, SWB_ENGINE_ROOT: engine, SWB_MODE: 'run' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    let out = '', err = '';
+    child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { err += d; });
+    const code = await new Promise(resolve => child.once('close', resolve));
+    assert.equal(code, 0, err);
+    assert.deepEqual(JSON.parse(out), [path.join(engine, 'src', 'data-worker.cjs')]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

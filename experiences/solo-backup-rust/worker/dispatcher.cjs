@@ -2,7 +2,10 @@
 // Private inherited stdio, not a listening socket. Boot arrives only after the
 // native parent has assigned this process to its Windows kill-on-close job.
 const {StringDecoder}=require('node:string_decoder');
-const { createDispatcher } = require('../engine/src/data-worker.cjs');
+const path = require('node:path');
+// The same engine the handlers, the runner and the MCP mode load (SWB_ENGINE_ROOT, worker.rs), so one data worker module is used.
+const engineRoot = process.env.SWB_ENGINE_ROOT || path.resolve(__dirname, '../engine');
+const { createDispatcher } = require(path.join(engineRoot, 'src/data-worker.cjs'));
 const router = createDispatcher(process.env.SWB_MODE || 'app');
 const MAX_IN=131072,MAX_OUT=2*1024*1024;
 const pending = new Map(), shutdownIds = [];

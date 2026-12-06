@@ -21,11 +21,18 @@ function candidates(inventory,protectedPaths=[]){
   if(!sources.length||sources.length>200)throw Error('백업할 추천 경로를 확인하지 못했습니다.');
   return {sources,exclusions:minimal(exclusions),manual:inventory.candidates.filter(c=>valid(c)&&c.category==='external_manual').map(c=>c.path.raw),discoveryComplete:inventory.scan_complete===true};
 }
-function native(executable,args=[],input){return new Promise((resolve,reject)=>{
-  const child=spawn(executable,args,{windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});let output='',error='',large=false,bytes=0;const decoder=new StringDecoder('utf8');
+// `onChild(child, alive)`: the started inventory or planner is told to its owner and taken back when it ends, so closing the
+// window ends it instead of waiting out its 370-second limit (first-range.cjs run() does the same; an inventory left running
+// once held its file through a 0.8.0 → 0.9.0 update, 현장노트 백업_업로드 2026-12-07).
+function native(executable,args=[],input,{onChild}={}){return new Promise((resolve,reject)=>{
+  const child=spawn(executable,args,{windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});onChild?.(child,true);let output='',error='',large=false,bytes=0;const decoder=new StringDecoder('utf8');
   const timer=setTimeout(()=>child.kill(),370000);
   child.stdout.on('data',b=>{bytes+=b.length;output+=decoder.write(b);if(bytes>16*1024*1024){large=true;child.kill();}});child.stderr.setEncoding('utf8');child.stderr.on('data',b=>{error=(error+b).slice(-2000);});
-  child.on('error',reject);child.stdin.on('error',()=>{});child.on('close',code=>{clearTimeout(timer);output+=decoder.end();if(code!==0||large)return reject(Error('자료 진단을 마치지 못했습니다. '+error));resolve(output);});child.stdin.end(input?JSON.stringify(input):undefined);
+  // An ended process whose pipes stay open was inherited by a child of its own (the inventory's PowerShell): 'close' would wait
+  // for it, and so would closing the window. The pipes are closed a set time after the end — 0.2 seconds for one ended here
+  // (closing, time limit, output limit), 2 seconds for one that finished, to read what is left (first-range.cjs run(), GPT GA4).
+  let quiet=null;child.once('exit',()=>{quiet=setTimeout(()=>{child.stdout.destroy();child.stderr.destroy();},child.killed?200:2000);quiet.unref();});
+  child.on('error',e=>{clearTimeout(timer);clearTimeout(quiet);onChild?.(child,false);reject(e);});child.stdin.on('error',()=>{});child.on('close',code=>{clearTimeout(timer);clearTimeout(quiet);onChild?.(child,false);output+=decoder.end();if(code!==0||large)return reject(Object.assign(Error('자료 진단을 마치지 못했습니다. '+error),child._swbStopped===true?{stopping:true}:{}));resolve(output);});child.stdin.end(input?JSON.stringify(input):undefined);
 });}
 function validateScan(s){if(s?.schema!==1||typeof s.complete!=='boolean'||!Number.isSafeInteger(s.bytes)||s.bytes<0||!Number.isSafeInteger(s.files)||s.files<0||!Array.isArray(s.sources)||!s.sources.length||s.sources.length>200||!Array.isArray(s.exclusions)||s.exclusions.length>10000||!Array.isArray(s.errors))throw Error('용량 확인 결과를 읽지 못했습니다.');return s;}
 function estimate(bytes,changeRate=.1){return {rate:RATE,date:PRICE_DATE,logicalBytes:bytes,month1USD:bytes*1.1/1e12*RATE,month12USD:bytes*1.1*(1+11*changeRate)/1e12*RATE,changeRate,assumption:'압축·중복 제거 할인 없음, 부가 공간 10%, 이전 백업 삭제 없음. 세금·다운로드·기존 저장료 별도.'};}
@@ -113,7 +120,9 @@ async function restoreWhole(engine,parent,snapshot){
     }catch(e){if(e&&typeof e==='object'&&!e.restorePath)e.restorePath=target;throw e;}
 }
 class RecommendedBackup {
-  constructor({root,workRoot=null,resticPath,secretStore,plannerPath,inventoryPath,protectedPaths=[],cloudContext,registerStartup,scan=native}){Object.assign(this,{root:path.resolve(root),workRoot:workRoot?path.resolve(workRoot):null,resticPath,secretStore,plannerPath,inventoryPath,protectedPaths,cloudContext,registerStartup,scan});this.busy=false;this.error=null;this.preview=null;this.engine=null;this.closing=false;this.onChange=()=>{};}
+  constructor({root,workRoot=null,resticPath,secretStore,plannerPath,inventoryPath,protectedPaths=[],cloudContext,registerStartup,scan=native}){Object.assign(this,{root:path.resolve(root),workRoot:workRoot?path.resolve(workRoot):null,resticPath,secretStore,plannerPath,inventoryPath,protectedPaths,cloudContext,registerStartup,scan});this.busy=false;this.error=null;this.preview=null;this.engine=null;this.closing=false;this.children=new Set();this.ticking=null;this.onChange=()=>{};}
+  /** The inventory and planner this started; one that starts while the window closes is ended at once. */
+  track(child,alive){if(!alive){this.children.delete(child);return;}this.children.add(child);if(this.closing){child._swbStopped=true;try{child.kill();}catch{}}}
   // The folders as they really are, like the profiles' (an 8.3 short root would miss a place chosen by its real path — GPT GA1).
   async open(){await fs.mkdir(this.root,{recursive:true});this.root=await directory(this.root);
     if(this.workRoot){await fs.mkdir(this.workRoot,{recursive:true});this.workRoot=await directory(this.workRoot);}
@@ -134,10 +143,15 @@ class RecommendedBackup {
     // worker lifetime. Preserve a dead worker's receipt instead of deleting it.
     await fs.rename(file,path.join(this.root,`stale-operation-${crypto.randomUUID()}.json`));return fs.open(file,'wx');
   }
-  async operation(fn){if(this.busy||this.closing)throw Error('추천 자료 작업이 끝난 뒤 다시 눌러 주세요.');this.busy=true;this.error=null;this.onChange();let lock;const lockfile=path.join(this.root,'operation.lock');try{lock=await this.acquireLock();await lock.writeFile(JSON.stringify({pid:process.pid,at:new Date().toISOString()}));await lock.sync();return await fn();}catch(e){this.error=e.code==='EEXIST'?'다른 추천 작업의 잠금이 남아 있습니다. 기존 작업의 종료를 확인해 주세요.':this.engine?.clean(e.message)||e.message;throw Error(this.error);}finally{if(lock){await lock.close();await fs.unlink(lockfile);}this.busy=false;this.stage=null;this.onChange();}}
-  async measure(request){return validateScan(JSON.parse(await this.scan(this.plannerPath,[],{sources:request.sources,exclusions:request.exclusions})));}
+  async operation(fn){if(this.busy||this.closing)throw Error('추천 자료 작업이 끝난 뒤 다시 눌러 주세요.');this.busy=true;this.error=null;this.onChange();let lock;const lockfile=path.join(this.root,'operation.lock');try{lock=await this.acquireLock();await lock.writeFile(JSON.stringify({pid:process.pid,at:new Date().toISOString()}));await lock.sync();return await fn();}catch(e){
+    // Ended by closing the window (stop() ends the inventory or planner, and native() marks only that one's end as stopping): not
+    // a failure of the person's backup, so nothing is kept as one and the caller can tell (GPT GA1). A real failure that closing
+    // only happened to meet stays a failure (GPT GA3). The message stays as it was for whoever awaits it.
+    if(e?.stopping===true&&e?.code!=='EEXIST')throw Object.assign(Error(this.engine?.clean(e.message)||e.message),{stopping:true});
+    this.error=e.code==='EEXIST'?'다른 추천 작업의 잠금이 남아 있습니다. 기존 작업의 종료를 확인해 주세요.':this.engine?.clean(e.message)||e.message;throw Error(this.error);}finally{if(lock){await lock.close();await fs.unlink(lockfile);}this.busy=false;this.stage=null;this.onChange();}}
+  async measure(request){return validateScan(JSON.parse(await this.scan(this.plannerPath,[],{sources:request.sources,exclusions:request.exclusions},{onChild:(c,alive)=>this.track(c,alive)})));}
   async discover(){return this.operation(async()=>{
-    this.stage='프로그램과 AI 작업 자료 찾는 중';this.onChange();const out=path.join(this.root,`inventory-${crypto.randomUUID()}`);await this.scan(this.inventoryPath,['--output',out,'--seconds','300','--max-entries','1000000']);
+    this.stage='프로그램과 AI 작업 자료 찾는 중';this.onChange();const out=path.join(this.root,`inventory-${crypto.randomUUID()}`);await this.scan(this.inventoryPath,['--output',out,'--seconds','300','--max-entries','1000000'],undefined,{onChild:(c,alive)=>this.track(c,alive)});
     const inv=JSON.parse(await fs.readFile(path.join(out,'inventory.json'),'utf8'));return this.previewRequest(candidates(inv,[this.root,...this.protectedPaths]),inv.programs);
   });}
   async previewRequest(request,programs=[]){
@@ -168,9 +182,16 @@ class RecommendedBackup {
     this.engine.config.automatic=registered===true;this.engine.config.startupWarning=registered?null:'Windows 자동 실행을 확인하지 못했습니다. 앱 실행 중에만 사용할 수 있습니다.';await this.engine.save();return this.state();
   });}
   checkFresh(fresh,permit){if(!fresh.complete||fresh.errors.length)throw Error('읽지 못한 자료가 있어 백업을 보류했습니다.');if(digest(fresh.sources)!==digest(permit.sources)||digest(fresh.exclusions)!==digest(permit.exclusions))throw Error('포함·제외 경로가 바뀌었습니다. 추천 목록을 다시 확인해 주세요.');if(fresh.bytes>permit.sourceBytes*permit.growth||fresh.bytes*1.1>permit.maxBytes)throw Error('자료 용량이 승인 범위를 넘어 백업을 보류했습니다.');}
-  async tick(){if(this.busy||this.closing||!this.saved||!this.engine?.config?.automatic)return;if(Date.now()-Date.parse(this.engine.config.lastBackup?.verifiedAt||0)<DAY)return;try{await this.operation(async()=>{const fresh=await this.measure(this.saved.request);this.checkFresh(fresh,this.saved.permit);await this.engine.backupPlan(fresh,this.saved.permit);});}catch(e){this.engine.config.automatic=false;this.engine.config.lastError=this.engine.clean(e.message);await this.engine.save().catch(()=>{});this.onChange();}}
+  async tick(){if(this.busy||this.closing||!this.saved||!this.engine?.config?.automatic)return;if(Date.now()-Date.parse(this.engine.config.lastBackup?.verifiedAt||0)<DAY)return;
+    // The whole run, the save of a failure included, is kept so stop() waits for it, not only for the operation (GPT 3차 GA2).
+    const run=(async()=>{try{await this.operation(async()=>{const fresh=await this.measure(this.saved.request);this.checkFresh(fresh,this.saved.permit);await this.engine.backupPlan(fresh,this.saved.permit);});}catch(e){
+    // A run cut short by closing the window leaves the daily backup on; only a real failure turns it off, even when closing
+    // began while that failure was being let go (GPT GA1 · GA3).
+    if(e?.stopping)return;
+    this.engine.config.automatic=false;this.engine.config.lastError=this.engine.clean(e.message);await this.engine.save().catch(()=>{});this.onChange();}})();
+    this.ticking=run;try{await run;}finally{if(this.ticking===run)this.ticking=null;}}
   async backup(){return this.operation(async()=>{if(!this.saved||!this.engine?.config?.repositoryId)throw Error('추천 백업을 먼저 준비해 주세요.');const fresh=await this.measure(this.saved.request);this.checkFresh(fresh,this.saved.permit);return this.engine.backupPlan(fresh,this.saved.permit);});}
   async restore(parent){return this.operation(async()=>{if(!this.engine?.config?.lastBackup)throw Error('추천 백업을 먼저 완료해 주세요.');return this.engine.restoreAll(parent);});}
-  async stop(){this.closing=true;clearInterval(this.timer);while(this.busy)await new Promise(r=>setTimeout(r,100));await this.engine?.stop();}
+  async stop(){this.closing=true;clearInterval(this.timer);for(const c of this.children){c._swbStopped=true;try{c.kill();}catch{}}while(this.busy)await new Promise(r=>setTimeout(r,100));await this.ticking?.catch(()=>{});await this.engine?.stop();}
 }
 module.exports={RecommendedBackup,RecommendedEngine,candidates,minimal,estimate,approval,exclusionPattern,native,validateScan,VERIFIED,restoreWhole};

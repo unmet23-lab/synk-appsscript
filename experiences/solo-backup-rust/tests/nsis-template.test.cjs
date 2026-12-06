@@ -176,6 +176,117 @@ test('the hooks keep runs from starting, never overwrite a mapped executable, as
   assert.match(fs.readFileSync(path.join(__dirname, '../src-tauri/src/platform.rs'), 'utf8'), /pub const INSTALLING: &str = "\.installing";/);
 });
 
+// A 0.8.0 → 0.9.0 update stopped (silent install exit 2) on resources\WorkBackupInventory.exe that an inventory left
+// running after its worker had ended still held (현장노트 백업_업로드 2026-12-07). The inventory and the planner the
+// worker starts are closed apart from the four images, best effort; moved aside, checked, so one that cannot be moved stops
+// the install with everything put back; put back whole on a failure; and cleaned up after (GPT GA2 · GA3).
+test('the inventory and the planner are closed apart, moved aside with a check, put back whole on a failure and cleaned up', () => {
+  const HELPERS = ['resources\\WorkBackupInventory.exe', 'resources\\WorkBackupPlanner.exe'];
+  const CORE = ['${MAINBINARYNAME}.exe', 'WorkBackupRun.exe', 'resources\\node.exe', 'resources\\restic.exe'];
+  // The passes keep the four images only: another user's session holding a helper that only reads never stops the install there.
+  const pass = macro('SWB_CLOSE_PASS ask');
+  assert.equal(pass.split('RestartManager_RegisterFile').length - 1, 4);
+  assert.equal(pass.split('IntOp $R4 $R4 | $0').length - 1, 4);
+  for (const exe of CORE) assert.ok(pass.includes(`RestartManager_RegisterFile $R0 "$INSTDIR\\${exe}"`), exe);
+  assert.doesNotMatch(pass, /WorkBackupInventory|WorkBackupPlanner/);
+  // Their own session right after the second pass, in an install and an uninstall alike.
+  assert.ok(inOrder(macro('SWB_CLOSE'), ['SWB_CLOSE_PASS 1', 'SWB_CLOSE_PASS 0\n', 'SWB_CLOSE_HELPERS\n']));
+  const helpers = macro('SWB_CLOSE_HELPERS');
+  // Registered only where the file is (versions before them have none), and the list is read only if one was registered.
+  for (const exe of HELPERS) {
+    const guard = `\${If} \${FileExists} "$INSTDIR\\${exe}"\n      !insertmacro RestartManager_RegisterFile $R0 "$INSTDIR\\${exe}"\n      \${If} $0 = 0\n        StrCpy $R4 1\n      \${EndIf}\n    \${EndIf}\n`;
+    assert.ok(helpers.includes(guard), `${exe} registered only where it is`);
+  }
+  assert.equal(helpers.split('RestartManager_RegisterFile').length - 1, 2);
+  assert.doesNotMatch(helpers, /node\.exe|restic\.exe|WorkBackupRun\.exe|MAINBINARYNAME/, 'only the helpers');
+  assert.ok(inOrder(helpers, ['RestartManager_StartSession $R0', 'StrCpy $R4 0', ...HELPERS.map((exe) => `RestartManager_RegisterFile $R0 "$INSTDIR\\${exe}"`),
+    '${If} $R4 = 1', 'RmGetList', '${If} $0 = ${ERROR_MORE_DATA}', `RmShutdown(p R0, i \${RmForceShutdown}, p 0)`, 'RestartManager_EndSession $R0']));
+  // Best effort: never asks, never stops, never takes the marker away.
+  assert.equal([...helpers.matchAll(STOP)].length, 0);
+  assert.doesNotMatch(helpers, /MessageBox|\.installing|Sleep|\bGoto\b|^\s*\w+:\s*$/m);
+  // Moved aside after the marker, the closing and the two executables, before the template writes anything, each checked.
+  const pre = macro('NSIS_HOOK_PREINSTALL');
+  assert.ok(inOrder(pre, ['SWB_MARK_INSTALLING', 'SWB_CLOSE\n', 'SWB_SET_ASIDE "WorkBackupRun.exe"', 'SWB_SET_ASIDE "${MAINBINARYNAME}.exe"',
+    `SWB_SET_ASIDE_HELPER "${HELPERS[0]}" $SwbInvOld "" ""`, `SWB_SET_ASIDE_HELPER "${HELPERS[1]}" $SwbPlanOld "${HELPERS[0]}" $SwbInvOld`]));
+  assert.doesNotMatch(pre, /SWB_SET_ASIDE "resources\\/, 'the helpers only through the checked move');
+  // The checked move: where this attempt put it starts empty; only a helper that is there is moved; the plain .old name is
+  // freed if it can be, and where an earlier update's copy still holds it (running in another session), a numbered name that is
+  // free is taken instead, so the install does not stop over it (GPT GA2). If the file is still there the rename failed, so what
+  // was moved before comes back from where it really went, the marker goes, and only then the install stops.
+  const aside = macro('SWB_SET_ASIDE_HELPER name dest earlier earlierDest');
+  assert.ok(inOrder(aside, ['StrCpy ${dest} ""\n', '${If} ${FileExists} "$INSTDIR\\${name}"\n', 'Delete "$INSTDIR\\${name}.old"\n', 'StrCpy $R5 "$INSTDIR\\${name}.old"\n',
+    '${If} ${FileExists} "$R5"\n', '${For} $R6 1 99\n', 'StrCpy $R5 "$INSTDIR\\${name}.old.$R6"\n', '${ExitFor}', '${Next}',
+    'Rename "$INSTDIR\\${name}" "$R5"', '${IfNot} ${FileExists} "$INSTDIR\\${name}"\n', 'StrCpy ${dest} "$R5"\n', '${Else}',
+    '!if "${earlier}" != ""', '${If} ${earlierDest} != ""\n', 'Rename "${earlierDest}" "$INSTDIR\\${earlier}"', '!endif',
+    'SWB_UNDO_ASIDE "${MAINBINARYNAME}.exe"', 'SWB_UNDO_ASIDE "WorkBackupRun.exe"', 'Delete "$INSTDIR\\.installing"', 'Abort "$R3"']));
+  // The numbered name is the first one free, and the rename is tried only into a name that is free, so a stale copy is never
+  // overwritten or taken.
+  assert.match(aside, /StrCpy \$R5 "\$INSTDIR\\\$\{name\}\.old\.\$R6"\n\s*\$\{IfNot\} \$\{FileExists\} "\$R5"\n\s*\$\{ExitFor\}\n/);
+  assert.match(aside, /\$\{IfNot\} \$\{FileExists\} "\$R5"\n\s*Rename "\$INSTDIR\\\$\{name\}" "\$R5"\n/);
+  assert.doesNotMatch(aside, /SWB_SET_ASIDE "|SWB_UNDO_ASIDE "\$\{earlier\}"|Delete[^\n]*\.old\./, 'an earlier update\'s numbered copy is never deleted here');
+  const asideStops = [...aside.matchAll(STOP)].map((m) => m.index);
+  assert.equal(asideStops.length, 1);
+  for (const at of asideStops) assert.match(aside.slice(0, at), /Delete "\$INSTDIR\\\.installing"\n\s*$/, 'the stop takes the marker away first');
+  // Undo puts a moved copy back only where nothing is in its place.
+  assert.ok(inOrder(macro('SWB_UNDO_ASIDE name'), ['${IfNot} ${FileExists} "$INSTDIR\\${name}"\n', '${AndIf} ${FileExists} "$INSTDIR\\${name}.old"\n',
+    'Rename "$INSTDIR\\${name}.old" "$INSTDIR\\${name}"', '${EndIf}']));
+  assert.doesNotMatch(macro('SWB_UNDO_ASIDE name'), /Delete/);
+  // A stopped install puts back only what this attempt moved, from where it went, before runs may start again: a stale copy an
+  // earlier update left is never put over the installed one (no flag needed — an empty place means nothing was moved).
+  const failed = block(hooks, 'Function .onInstFailed\n', 'FunctionEnd');
+  assert.ok(inOrder(failed, ['SWB_PUT_BACK "WorkBackupRun.exe"', 'SWB_PUT_BACK "WorkBackup.exe"',
+    `SWB_PUT_BACK_HELPER "${HELPERS[0]}" $SwbInvOld`, `SWB_PUT_BACK_HELPER "${HELPERS[1]}" $SwbPlanOld`, 'Delete "$INSTDIR\\.installing"']));
+  assert.doesNotMatch(failed, /SWB_PUT_BACK "resources\\/, 'the helpers never through the put-back that drops the moved copy');
+  assert.doesNotMatch(hooks, /SwbHelpersMoved/);
+  assert.match(hooks, /^Var SwbInvOld$/m);
+  assert.match(hooks, /^Var SwbPlanOld$/m);
+  // The variables are declared before the failure callback that reads them.
+  assert.ok(hooks.indexOf('Var SwbPlanOld') < hooks.indexOf('Function .onInstFailed'));
+  // The new one may be cut short (a full disk): it goes first, the moved copy comes back where its place is free, and the moved
+  // copy is never deleted. Nothing when this attempt moved nothing.
+  const back = macro('SWB_PUT_BACK_HELPER name from');
+  assert.ok(inOrder(back, ['${If} ${from} != ""\n', '${AndIf} ${FileExists} "${from}"\n', '${If} ${FileExists} "$INSTDIR\\${name}"\n', 'Delete "$INSTDIR\\${name}"\n',
+    '${IfNot} ${FileExists} "$INSTDIR\\${name}"\n', 'Rename "${from}" "$INSTDIR\\${name}"']));
+  assert.doesNotMatch(back, /Delete[^\n]*(?:\.old|\$\{from\})/, 'the moved copy is kept if it cannot come back');
+  assert.doesNotMatch(back, /\.old/, 'never a fixed .old name: only where this attempt put it');
+  // The executables' put-back is unchanged.
+  assert.ok(inOrder(macro('SWB_PUT_BACK name'), ['${IfNot} ${FileExists} "$INSTDIR\\${name}"\n', '${AndIf} ${FileExists} "$INSTDIR\\${name}.old"\n',
+    'Rename "$INSTDIR\\${name}.old" "$INSTDIR\\${name}"', '${EndIf}', 'Delete /REBOOTOK "$INSTDIR\\${name}.old"']));
+  // A finished install drops the moved copies (at the next restart if one is still mapped), before the marker goes.
+  assert.ok(inOrder(macro('NSIS_HOOK_POSTINSTALL'), ['Delete /REBOOTOK "$INSTDIR\\WorkBackupRun.exe.old"', 'Delete /REBOOTOK "$INSTDIR\\${MAINBINARYNAME}.exe.old"',
+    ...HELPERS.map((exe) => `Delete /REBOOTOK "$INSTDIR\\${exe}.old"`), ...HELPERS.map((exe) => `Delete /REBOOTOK "$INSTDIR\\${exe}.old.*"`),
+    '${If} $SwbInvOld != ""\n', 'Delete /REBOOTOK "$SwbInvOld"', '${If} $SwbPlanOld != ""\n', 'Delete /REBOOTOK "$SwbPlanOld"', 'Delete "$INSTDIR\\.installing"']));
+  // An uninstall drops them too, numbered ones included, and on a real uninstall the helpers themselves at the next restart (one
+  // still running in another session kept its file through the template's plain Delete — GPT GA1); then the resources folder
+  // they kept (the template removed it before this hook), at the next restart if it is not empty yet, before the install folder,
+  // likewise.
+  const post = macro('NSIS_HOOK_POSTUNINSTALL');
+  assert.ok(inOrder(post, ['Delete /REBOOTOK "$INSTDIR\\${MAINBINARYNAME}.exe.old"',
+    ...HELPERS.map((exe) => `Delete /REBOOTOK "$INSTDIR\\${exe}.old"`), ...HELPERS.map((exe) => `Delete /REBOOTOK "$INSTDIR\\${exe}.old.*"`),
+    ...HELPERS.map((exe) => `Delete /REBOOTOK "$INSTDIR\\${exe}.uninst.*"`),
+    ...HELPERS.map((exe) => `!insertmacro SWB_RETIRE_ON_UNINSTALL "${exe}"\n`), 'RMDir "$INSTDIR\\resources"\n', 'RMDir /REBOOTOK "$INSTDIR\\resources"\n',
+    'RMDir /r "$INSTDIR\\reinstall-work"', 'RMDir "$INSTDIR"\n', 'RMDir /REBOOTOK "$INSTDIR"\n', 'DeleteRegKey HKLM "${MANUPRODUCTKEY}"']));
+  // The helpers themselves only on a real uninstall, never on an in-place update, and never at their own path: a reinstall
+  // before the restart would lose its new helper there (GPT 3차 GA1). They move to an unused .uninst.N name, and only that
+  // name is set for the restart, once the move really happened.
+  assert.match(post, /\$\{If\} \$UpdateMode <> 1\n(\s*;[^\n]*\n)*\s*!insertmacro SWB_RETIRE_ON_UNINSTALL "resources\\WorkBackupInventory\.exe"\n\s*!insertmacro SWB_RETIRE_ON_UNINSTALL "resources\\WorkBackupPlanner\.exe"\n\s*\$\{EndIf\}\n/);
+  for (const exe of HELPERS) assert.ok(!post.includes(`Delete /REBOOTOK "$INSTDIR\\${exe}"`), `${exe} is never set for the restart at its own path`);
+  const retire = macro('SWB_RETIRE_ON_UNINSTALL name');
+  assert.doesNotMatch(retire, /Delete[^\n]*"\$INSTDIR\\\$\{name\}"/, 'the original path is never deleted, now or at the restart');
+  assert.ok(inOrder(retire, ['${If} ${FileExists} "$INSTDIR\\${name}"', '${For} $R6 1 99', '${IfNot} ${FileExists} "$INSTDIR\\${name}.uninst.$R6"',
+    'StrCpy $R5 "$INSTDIR\\${name}.uninst.$R6"', '${ExitFor}', '${If} $R5 != ""', 'Rename "$INSTDIR\\${name}" "$R5"',
+    '${IfNot} ${FileExists} "$INSTDIR\\${name}"\n', '${AndIf} ${FileExists} "$R5"', 'Delete /REBOOTOK "$R5"']));
+  assert.equal(retire.split('/REBOOTOK').length - 1, 1, 'only the moved name goes at the restart');
+  // No install ever writes or moves anything to a .uninst name, so a reinstall's helper is never the one set to go.
+  assert.ok(!macro('NSIS_HOOK_PREINSTALL').includes('.uninst') && !macro('SWB_SET_ASIDE_HELPER name dest earlier earlierDest').includes('.uninst'));
+  assert.match(post, /RMDir "\$INSTDIR\\resources"\n\s*\$\{If\} \$UpdateMode <> 1\n\s*\$\{AndIf\} \$\{FileExists\} "\$INSTDIR\\resources\\\*\.\*"\n\s*RMDir \/REBOOTOK "\$INSTDIR\\resources"\n\s*\$\{EndIf\}\n/);
+  assert.match(post, /RMDir "\$INSTDIR"\n\s*\$\{If\} \$UpdateMode <> 1\n\s*\$\{If\} \$\{FileExists\} "\$INSTDIR\\\*\.\*"\n\s*RMDir \/REBOOTOK "\$INSTDIR"\n\s*\$\{EndIf\}\n/);
+  assert.doesNotMatch(post, /RMDir \/r \/REBOOTOK|RMDir \/REBOOTOK \/r/, 'never a whole tree at the next restart');
+  // The staged bundle really carries them at these places (stage-resources.cjs puts them at the resources root).
+  const stage = fs.readFileSync(path.join(__dirname, '../scripts/stage-resources.cjs'), 'utf8');
+  assert.match(stage, /for\(const name of \['WorkBackupInventory\.exe','WorkBackupPlanner\.exe'\]\)await put\(name,/);
+});
+
 test('the bundle is the machine-wide Korean NSIS installer without downgrades, its staged paths given by the build', () => {
   const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../src-tauri/tauri.conf.json'), 'utf8'));
   assert.equal(config.identifier, 'im.synk.workbackup');
