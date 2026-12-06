@@ -4,7 +4,8 @@ import {
   DEFAULT_STATE, TRACKS, MAX_TOPIK, MAX_FUNDS_MANWON, MAX_LIVING_MANWON, MAX_FX_RATE, APP_URL,
   createStore, detectLang, normalizeState, isReady, parseAmount, fundChips, evaluate, buildSummary,
   windowText, lineLabel, missingNames, conditionTexts, livingLine, localText, gapSentence, programNotes,
-  currencyPatch, proofText, hiddenText, scholarshipPendingText, dataNoteText, conditionsLine, glossaryText
+  currencyPatch, proofText, hiddenText, scholarshipPendingText, dataNoteText, conditionsLine, glossaryText,
+  hasConditionalScholarship, hasNextPublishedSchedule
 } from './core.mjs';
 import {
   LANGS, LANG_NAMES, HTML_LANG, CURRENCIES, t, pickData, dataLang, formatWon, formatWonShort, formatGap, regionName
@@ -532,7 +533,7 @@ function programCard(item, r) {
   kids.push(el('p', { class: 'status is-' + item.window.state, 'data-status': item.window.state, 'data-closed': item.closed ? '' : null },
     el('span', { class: 'status-chip' }, el('span', { class: 'vh', text: L('statusLabel') + ': ' }),
       closedNow ? L('closedShort') : nobrDates(windowText(item, state.lang))),
-    closedNow ? el('span', { class: 'status-sub', text: L('closedNext') }) : null));
+    closedNow ? el('span', { class: 'status-sub', text: L(hasNextPublishedSchedule(p) ? 'closedSeeSchedule' : 'closedNext') }) : null));
   // ② 대학명 · 지역 · 입학 시기
   kids.push(dataText('h4', 'pg-nm', p.name));
   kids.push(el('p', { class: 'pg-sub' }, dataText('span', '', p.place), ', ', dataText('span', '', p.majors)));
@@ -555,7 +556,7 @@ function programCard(item, r) {
   // 90일 경과 과정(stale)과 장학금 확인 대기(scholarshipPending)에는 붙이지 않는다(옛 자료로 없다고 단정하지 않는다).
   if (!item.stale && !item.costs.scholarshipPending && !item.costs.lines.some((x) => x.key === 'scholarship')) {
     dl.append(el('dt', { class: 'is-none', 'data-scholarship-none': '' }, L('scholarshipNoneLabel')),
-      el('dd', { class: 'is-none', text: L('scholarshipNone') }));
+      el('dd', { class: 'is-none', text: L(hasConditionalScholarship(p) ? 'scholarshipConditional' : 'scholarshipNone') }));
   }
   // 합계는 따로 묶어 비용 상자 아래쪽에 붙인다(장학금 줄이 없는 카드도 넓은 화면에서 합계 선이 같은 높이에 온다).
   const totalDl = el('dl', { class: 'cost-total' },
@@ -791,6 +792,15 @@ window.addEventListener('popstate', (ev) => {
     copyStatus = null; fundsDraft = null; setState({ screen: 'input' });
   }
 });
+
+// 한국 날짜 자정이 지나 탭으로 돌아오면 복사 전에도 접수 상태를 바로 다시 계산한다(GA1).
+function refreshIfDateChanged() {
+  if (state.screen !== 'result' || !lastResult) return;
+  const fresh = evaluate(state);
+  if (fresh.today !== lastResult.today) refresh();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshIfDateChanged(); });
+window.addEventListener('focus', refreshIfDateChanged);
 
 save();
 render();

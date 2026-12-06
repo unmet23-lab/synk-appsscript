@@ -19,7 +19,7 @@ import { chromium } from 'playwright';
 import { syncStudyData } from '../sync-data.mjs';
 
 syncStudyData();
-const { evaluate, fundChips, buildSummary, hiddenText, dataNoteText, conditionsLine, glossaryText, MAX_FUNDS_MANWON, RULES, PROGRAMS } = await import('../core.mjs');
+const { evaluate, fundChips, buildSummary, hiddenText, dataNoteText, conditionsLine, glossaryText, hasConditionalScholarship, hasNextPublishedSchedule, MAX_FUNDS_MANWON, RULES, PROGRAMS } = await import('../core.mjs');
 const { t, formatGap } = await import('../i18n.mjs');
 
 const source = path.resolve(import.meta.dirname, '..');
@@ -451,21 +451,23 @@ async function flow({ width, lang, clipboard }) {
       // 글자 줄 수: 숨김 라벨(.vh)을 뺀 배지 높이를 한 줄 높이로 나눈다.
       const cs = getComputedStyle(chip);
       const inner = chip.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-      return { chip: chip.textContent, sub: p.querySelector('.status-sub')?.textContent, lines: Math.round(inner / parseFloat(cs.lineHeight)),
+      const pid = p.closest('[data-program]')?.getAttribute('data-program') || '';
+      return { pid, chip: chip.textContent, sub: p.querySelector('.status-sub')?.textContent, lines: Math.round(inner / parseFloat(cs.lineHeight)),
         subSize: parseFloat(getComputedStyle(p.querySelector('.status-sub')).fontSize), nameSize: parseFloat(getComputedStyle(p.closest('.pg-in').querySelector('.pg-nm')).fontSize) };
     }));
     for (const c of closedLook) {
+      const prog = expected.programs.find((x) => x.id === c.pid)?.program;
       assert.equal(c.chip, t(lang, 'statusLabel') + ': ' + t(lang, 'closedShort'), name + ' 마감 배지 글');
-      assert.equal(c.sub, t(lang, 'closedNext'), name + ' 마감 보조 글');
+      assert.equal(c.sub, t(lang, hasNextPublishedSchedule(prog) ? 'closedSeeSchedule' : 'closedNext'), name + ' 마감 보조 글');
       assert.equal(c.lines, 1, name + ' 마감 배지 한 줄 ' + JSON.stringify(c));
       assert.ok(c.subSize < c.nameSize, name + ' 보조 글씨가 대학명보다 작다');
     }
-    // [6차 03] 장학금 감면이 없는 카드(만료 · 확인 대기 과정 제외)는 조용한 「장학금 | 해당 없음」 줄을 둔다.
+    // [6차 03] 장학금 감면이 없는 카드(만료 · 확인 대기 과정 제외)는 조용한 「장학금 | 해당 없음(또는 조건부 확인)」 줄을 둔다.
     for (const p of expected.programs) {
       const want = !p.stale && !p.costs.scholarshipPending && !p.costs.lines.some((x) => x.key === 'scholarship');
       const none = page.locator(`[data-program="${p.id}"] [data-scholarship-none]`);
       assert.equal(await none.count(), want ? 1 : 0, name + ' ' + p.id + ' 장학금 해당 없음 줄');
-      if (want) assert.equal(await page.locator(`[data-program="${p.id}"] dd.is-none`).innerText(), t(lang, 'scholarshipNone'));
+      if (want) assert.equal(await page.locator(`[data-program="${p.id}"] dd.is-none`).innerText(), t(lang, hasConditionalScholarship(p.program) ? 'scholarshipConditional' : 'scholarshipNone'));
     }
     // [6차 06] 지원 조건 · 비용 안내는 작은 인라인 라벨의 차분한 본문(12.5px, 비용 합계보다 작고 옅다).
     const brief = await page.evaluate(() => {
