@@ -3,12 +3,12 @@
 const {createHash} = require('node:crypto');
 const {parse} = require('./estimate-html5.cjs');
 const {SaxesParser} = require('./office-feed-xml.cjs');
-const {privateEvidence} = require('./office-page-privacy.cjs');
+const {privateEvidence, privateText} = require('./office-page-privacy.cjs');
 const {fold, moneyTokens, markedSales, priceCandidates, parsePrice, parseShipping, feeLabel, endsShippingThreshold} = require('./office-page-money.cjs');
 
 const block = new Set('address article aside blockquote br dd div dl dt figcaption footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table td th tr ul'.split(' '));
 const invisible = new Set(['script', 'style', 'noscript', 'template', 'svg', 'iframe', 'title']);
-const postParams = new Set(['id', 'no', 'idx', 'seq', 'wr_id', 'num', 'document_srl', 'article_no', 'articleid', 'board_no', 'p']);
+const postParams = new Set(['id', 'no', 'idx', 'seq', 'wr_id', 'num', 'document_srl', 'article_no', 'articleid', 'board_no', 'p', 'uid', 'nttid', 'bo_table']);
 const fieldsByKind = {product: ['price', 'shipping'], shipping: ['shipping'], posts: ['posts']};
 const unique = values => [...new Set(values)];
 // Korean shop tables often put a field label in a dt/th and the amount in the following dd/td.
@@ -221,7 +221,7 @@ function htmlParts(html, baseUrl) {
     let childAnchor = anchor;
     if (tag === 'a') {
       const url = httpUrl(attrs.href, baseUrl);
-      childAnchor = url ? {key:url.host === baseUrl.host && !attrs.href.startsWith('#') ? postKey(url) : '', text:[]} : null;
+      childAnchor = url ? {key:url.host === baseUrl.host && !attrs.href.startsWith('#') && !privateText(url.href) ? postKey(url) : '', text:[]} : null;
     }
     let oldNames;
     if (attrs['aria-labelledby'] && (regionTags.has(tag) || attrs.role === 'region' || attrs.role === 'group')) {
@@ -791,7 +791,7 @@ function applyAnswer(extraction, answer) {
   for (const key of extraction.missing) {
     if (key === 'posts') {
       const items = unique(answer.posts).map(n => extraction.candidates[n - 1]).filter(Boolean);
-      if (items.length) fields.posts = {items, source: 'ai', keyVersion: 2};
+      if (items.length) fields.posts = {items, source: 'ai', keyVersion: 3};
       continue;
     }
     const quote = fold(answer[key]);

@@ -763,6 +763,11 @@ test('공지 후보 번호는 유효한 같은 호스트 고리만 가리키고 
   assert.notEqual(x.candidates[0].key, board('신제품 출시를 안내합니다', 'no=18').candidates[0].key);
   const wordpress=page('<a href="/?p=31">첫 번째 행사 안내입니다</a><a href="/?p=32">두 번째 행사 안내입니다</a>','posts');
   assert.deepEqual(wordpress.candidates.map(item=>item.key), ['shop.example/?p=31','shop.example/?p=32']);
+  const koreanBoard = page(['mod=document&uid=1','mod=document&uid=2','nttId=3','bo_table=a&wr_id=4','bo_table=b&wr_id=4','token=fixture&uid=6']
+    .map(query => '<a href="/board?'+query+'">이번 주의 공개 공지입니다</a>').join(' '),'posts');
+  assert.deepEqual(koreanBoard.candidates.map(item=>item.key), ['shop.example/board?uid=1','shop.example/board?uid=2',
+    'shop.example/board?nttid=3','shop.example/board?bo_table=a&wr_id=4','shop.example/board?bo_table=b&wr_id=4']);
+  assert.equal(answer(koreanBoard,{posts:[1]}).fields.posts.keyVersion,3);
   assert.deepEqual(answer(x, {posts:[0,1,1,65]}).fields.posts.items, [x.candidates[0]]);
   assert.equal(answer(x, {posts:[2]}).fields.posts, undefined);
   assert.equal(page(Array.from({length:80},(_,i)=>'<a href="/post/'+i+'">이번 달의 새 소식 '+i+'</a>').join(''),'posts').candidates.length,60);

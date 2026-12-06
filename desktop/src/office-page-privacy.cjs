@@ -4,7 +4,7 @@ const {SECRET_RULES, hasCommunitySecret} = require('./solio-community-scanner.cj
 const {hasSecret} = require('./solio-member-file.cjs');
 
 // Public product/board IDs are useful evidence. Credential parameters have no place in a public read.
-const credentialName = /^(?:token|(?:access|id|refresh)[_-]?token|api[_-]?key|secret|client[_-]?secret|password|passwd|pwd|authorization|signature|session[_-]?id|x-amz-(?:signature|credential))$/i;
+const credentialName = /^(?:token|(?:access|auth|id|refresh)[_-]?token|api[_-]?key|secret|client[_-]?secret|password|passwd|pwd|authorization|signature|session[_-]?id|jsessionid|phpsessid|x-amz-(?:signature|credential|security-token)|x-goog-(?:signature|credential))$/i;
 const callbackPath = /\/(?:oauth2?|authorize|callback|signin-oidc)(?:\/|$)/i;
 function cookieHasValue(text) {
   for (const [, header, body] of text.matchAll(/\b(set-cookie|cookie):[ \t]*([^\r\n]+)/gi)) {
@@ -17,10 +17,17 @@ function cookieHasValue(text) {
 }
 
 function privateAddress(word) {
-  if (!/[?#@]/.test(word)) return false;
+  if (!/[?#@;]/.test(word)) return false;
   let url;
   try { url = new URL(word, 'https://example.invalid'); } catch { return false; }
   if (url.username || url.password) return true;
+  // A servlet may carry the session in a semicolon-delimited path parameter instead of a cookie.
+  if (url.pathname.split('/').some(segment => {
+    const start = segment.indexOf(';');
+    if (start < 0) return false;
+    const params = new URLSearchParams(segment.slice(start + 1).replaceAll(';', '&'));
+    return [...params].some(([name, value]) => value && credentialName.test(name));
+  })) return true;
   const fragment = url.hash.slice(1);
   const split = fragment.indexOf('?');
   const route = split < 0 ? '' : fragment.slice(0, split);

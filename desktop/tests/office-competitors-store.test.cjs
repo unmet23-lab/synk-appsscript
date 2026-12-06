@@ -522,7 +522,9 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
     '?key=' + Buffer.from(Array.from({length:48}, (_, i) => i)).toString('base64url'),
     '/oauth/callback?code=sample', '/signin-oidc?code=sample&state=fixture',
     '/Api/Member/Oauth2ClientCallback/kakao/?state=fixture&code=sample',
-    '/member?passwd=%3CgreenSky7', '/account#access_token=fixture']) {
+    '/member?passwd=%3CgreenSky7', '/account#access_token=fixture',
+    '/catalog;jsessionid=fixture/item', '/news?PHPSESSID=fixture', '/shop?auth_token=fixture',
+    '/feed?X-Amz-Security-Token=fixture', '/public?X-Goog-Signature=fixture']) {
     await assert.rejects(f.act('page-add', {url:'https://shop.example' + suffix}), {code:'SECRET_DETECTED'});
   }
   assert.deepEqual((await f.snap()).list.rivals, []);
