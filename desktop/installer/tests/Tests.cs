@@ -63,6 +63,8 @@ internal static class SignalInstallerTests
         Process held = null;
         string holdDirectory = null;
         string productionBefore = null;
+        // 시험 전부터 있던 설치기 캐시 폴더. 끝날 때 이 fixture가 새로 남긴 폴더만 골라 지운다(최상위 실행에서만)
+        HashSet<string> cacheBefore = missingFontOnly || interrupt ? null : InstallerCacheFolders();
         try
         {
             Assert(args.Length == 1 || missingFontOnly || interrupt, "Fixture manifest argument required.");
@@ -162,6 +164,11 @@ internal static class SignalInstallerTests
                 finally { Directory.Delete(Handoff.ArrivalFile(appId)); }
                 Assert(Directory.GetFiles(Handoff.Folder, "*.partial").Length == 0, "A failed arrival note left a temporary file.");
             });
+            Check("stale installer cache cleanup removes only old closed owner-less transactions and lone extracted backends", CheckStaleCacheCleanup);
+            Check("stale installer cache cleanup deletes through pinned handles and never reaches a junction, link or hard-linked target", CheckStaleCacheHandleDeletion);
+            Check("stale installer cache cleanup keeps a running or open setup.exe untouched and stops when a pinned folder turns into a junction", CheckStaleCacheRunningAndRace);
+            Check("stale installer cache cleanup compares child folder and file final paths case-exactly and tolerates only the cache root's spelling", CheckStaleCacheCaseExact);
+            Check("stale installer cache cleanup removes closed transaction files whose content writes are denied by ACL", CheckStaleCacheWriteDenied);
             Check("failed state writes preserve committed bytes and Pending publication never replaces another owner", delegate
             {
                 string folder = Path.Combine(Root, "state-publication-" + Guid.NewGuid().ToString("N"));
@@ -748,28 +755,33 @@ internal static class SignalInstallerTests
                         // A terminated disposable process satisfies the same parent-exit precondition.
                         using(var exited=Process.Start(new ProcessStartInfo(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName)){UseShellExecute=false,CreateNoWindow=true}))
                         {
-                            Assert(exited.WaitForExit(Patience),"Fixture parent did not exit.");
-                            var session=new AutomaticUpdateSession { Parent=exited,Directory=Spec.InstallDirectory,Version=Spec.Version,ExecutableSHA256=Hash(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName)),AsarSHA256=Hash(Path.Combine(Spec.InstallDirectory,"resources","app.asar")),Nonce=new string('a',64),InstallerSHA256=new string('b',64) };
-                            bool relaunched=false;var blocked=Engine(ReadSpec());
-                            var result=Task.Run(delegate { return blocked.InstallAutomaticUpdateCore(session,Progress,delegate(Action<InstallProgress> progress) { throw new InstallFailure("Synthetic stop confirmation failure",false,false); },delegate(string executable,string arguments){relaunched=true;}); }).GetAwaiter().GetResult();
-                            Assert(!result.Restored&&!result.Updated&&!relaunched,"Unconfirmed stop attempted recovery or launch.");
-                            Assert(result.Message.Contains("일부 바뀌었을 수")&&result.Message.Contains("되돌릴 원본"),"Uncertain state not disclosed.");
-                            // The record keeps only values (0.4.96 F4); the engine message keeps the recovery command.
-                            List<string> kept=FailureValues.Of(result.Message);string label="되돌릴 원본: ";
-                            Assert(kept.Count==2&&kept[0].StartsWith(label,StringComparison.Ordinal)&&Directory.Exists(kept[0].Substring(label.Length))&&kept[1]=="Synthetic stop confirmation failure","The record lost the backup folder or kept an engine sentence: "+String.Join(" | ",kept));
-                            AssertRecord(result.Message,kept.ToArray());
-                            Assert(result.Message.Contains(InstallerEngine.RecoveryHelp),"The uncertain-state message lost the recovery command.");
-                            InstallFailure failure=null;try { Engine(ReadSpec()).Preflight(); }catch(InstallFailure error){failure=error;}
-                            Assert(failure!=null&&!failure.CanRetry,"New installer did not respect unresolved transaction barrier.");
-                            Assert(FailureKind.Of(failure)==FailureKind.Pending,"The unfinished-install barrier carries no kind.");
-                            AssertRecord(failure.Message,new[] { "되돌리기 안내: "+Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt") });
-                            Assert(failure.Message.Contains(InstallerEngine.RecoveryHelp),"The unfinished-install barrier lost the recovery command.");
-                            failure=null;try { Engine(ReadSpec()).PrepareAutomaticUpdate(exited.Id,new string('a',64),new string('b',64)); }catch(InstallFailure error){failure=error;}
-                            Assert(failure!=null&&!failure.CanRetry&&FailureKind.Of(failure)==FailureKind.Pending,"Automatic update did not identify the unresolved transaction before READY.");
-                            string pending=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt");
-                            Assert(File.Exists(pending),"Recovery marker missing.");
-                            // Injected failure launched no backend, so this fixture alone can clear its barrier.
-                            File.Delete(pending);engine.VerifyInstalled();Assert(Hash(sentinel)==sentinelHash,"Uncertain branch changed account data.");
+                            try
+                            {
+                                Assert(exited.WaitForExit(Patience),"Fixture parent did not exit.");
+                                var session=new AutomaticUpdateSession { Parent=exited,Directory=Spec.InstallDirectory,Version=Spec.Version,ExecutableSHA256=Hash(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName)),AsarSHA256=Hash(Path.Combine(Spec.InstallDirectory,"resources","app.asar")),Nonce=new string('a',64),InstallerSHA256=new string('b',64) };
+                                bool relaunched=false;var blocked=Engine(ReadSpec());
+                                var result=Task.Run(delegate { return blocked.InstallAutomaticUpdateCore(session,Progress,delegate(Action<InstallProgress> progress) { throw new InstallFailure("Synthetic stop confirmation failure",false,false); },delegate(string executable,string arguments){relaunched=true;}); }).GetAwaiter().GetResult();
+                                Assert(!result.Restored&&!result.Updated&&!relaunched,"Unconfirmed stop attempted recovery or launch.");
+                                Assert(result.Message.Contains("일부 바뀌었을 수")&&result.Message.Contains("되돌릴 원본"),"Uncertain state not disclosed.");
+                                // The record keeps only values (0.4.96 F4); the engine message keeps the recovery command.
+                                List<string> kept=FailureValues.Of(result.Message);string label="되돌릴 원본: ";
+                                Assert(kept.Count==2&&kept[0].StartsWith(label,StringComparison.Ordinal)&&Directory.Exists(kept[0].Substring(label.Length))&&kept[1]=="Synthetic stop confirmation failure","The record lost the backup folder or kept an engine sentence: "+String.Join(" | ",kept));
+                                AssertRecord(result.Message,kept.ToArray());
+                                Assert(result.Message.Contains(InstallerEngine.RecoveryHelp),"The uncertain-state message lost the recovery command.");
+                                InstallFailure failure=null;try { Engine(ReadSpec()).Preflight(); }catch(InstallFailure error){failure=error;}
+                                Assert(failure!=null&&!failure.CanRetry,"New installer did not respect unresolved transaction barrier.");
+                                Assert(FailureKind.Of(failure)==FailureKind.Pending,"The unfinished-install barrier carries no kind.");
+                                AssertRecord(failure.Message,new[] { "되돌리기 안내: "+Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt") });
+                                Assert(failure.Message.Contains(InstallerEngine.RecoveryHelp),"The unfinished-install barrier lost the recovery command.");
+                                failure=null;try { Engine(ReadSpec()).PrepareAutomaticUpdate(exited.Id,new string('a',64),new string('b',64)); }catch(InstallFailure error){failure=error;}
+                                Assert(failure!=null&&!failure.CanRetry&&FailureKind.Of(failure)==FailureKind.Pending,"Automatic update did not identify the unresolved transaction before READY.");
+                                string pending=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt");
+                                Assert(File.Exists(pending),"Recovery marker missing.");
+                                // Injected failure launched no backend, so this fixture alone can clear its barrier.
+                                File.Delete(pending);engine.VerifyInstalled();Assert(Hash(sentinel)==sentinelHash,"Uncertain branch changed account data.");
+                            }
+                            // 실패로 끝나도 이 fixture가 만든 표시는 치운다(백업은 끝 정리에서 표시와 함께 다룬다)
+                            finally { ClearFixturePendingMarker(); }
                         }
                     }
                 });
@@ -1845,6 +1857,11 @@ internal static class SignalInstallerTests
                 string fixtureFailureRecord=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Diagnostics",Spec.AppId+".last-update-failure.json");
                 try { if(File.Exists(fixtureFailureRecord))File.Delete(fixtureFailureRecord); }
                 catch (Exception cleanupError) { Console.Error.WriteLine("Fixture cleanup: " + cleanupError.Message); }
+                if (cacheBefore != null)
+                {
+                    try { RemoveFixtureCacheFolders(cacheBefore); }
+                    catch (Exception cleanupError) { Console.Error.WriteLine("Fixture cache cleanup: " + cleanupError.Message); }
+                }
             }
         }
     }
@@ -2174,16 +2191,61 @@ internal static class SignalInstallerTests
         if (Directory.Exists(root)) foreach (string folder in Directory.GetDirectories(root)) names.Add(Path.GetFileName(folder));
         return names;
     }
+    private static string PendingMarkerRoot()
+    {
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SYNK", "Installer", "Pending");
+    }
+    // 살아 있는 Pending 표시(*.txt)가 가리키는 캐시 폴더. 그 폴더의 거래 기록과 백업은 복구에 쓰이므로 정리하지 않는다.
+    // 표시를 하나라도 읽지 못하면 null을 돌려준다(그러면 아무 캐시 폴더도 지우지 않는다)
+    private static HashSet<string> PendingMarkerTargets()
+    {
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string root = PendingMarkerRoot();
+        try
+        {
+            if (!Directory.Exists(root)) return targets;
+            foreach (string marker in Directory.GetFiles(root))
+            {
+                if (!marker.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
+                string target = File.ReadAllText(marker).Trim();
+                if (String.IsNullOrWhiteSpace(target) || !Path.IsPathRooted(target)) return null;
+                targets.Add(Path.GetFullPath(target).TrimEnd('\\'));
+            }
+            return targets;
+        }
+        catch (Exception error) { Note("could not read Pending markers: " + error.Message); return null; }
+    }
+    private static bool ProtectedByPending(HashSet<string> pendingTargets, string folder)
+    {
+        return pendingTargets == null || pendingTargets.Contains(Path.GetFullPath(folder).TrimEnd('\\'));
+    }
+    // 이 fixture의 Pending 표시만 치운다: 표시가 가리키는 거래 기록의 원래 폴더가 fixture 설치 폴더일 때다.
+    // 검사가 표시를 지우기 전에 실패해도 표시만 남고 백업이 지워지는 모순 상태가 생기지 않게, 표시와 백업을 함께 정리 대상으로 돌린다
+    private static void ClearFixturePendingMarker()
+    {
+        string pending = Path.Combine(PendingMarkerRoot(), Spec.Guid + ".txt");
+        try
+        {
+            if (!File.Exists(pending)) return;
+            string journal = Path.Combine(File.ReadAllText(pending).Trim(), "transaction.json");
+            var stored = File.Exists(journal) ? InstallerEngine.ReadJson<UpdateBackup>(journal) : null;
+            if (stored != null && stored.OriginalDirectory != null && Same(stored.OriginalDirectory, Spec.InstallDirectory)) File.Delete(pending);
+            else Note("left a Pending marker that does not point to this fixture's transaction: " + pending);
+        }
+        catch (Exception error) { Note("left the fixture Pending marker unverified: " + error.Message); }
+    }
     // 이 fixture의 것으로 확인된 폴더만 지운다. 시험 전부터 있던 폴더와 다른 설치의 폴더는 건드리지 않는다
     private static void RemoveInterruptLeftovers(HashSet<string> beforeCache, string transaction)
     {
         string root = InstallerCacheRoot();
         if (!Directory.Exists(root)) return;
+        HashSet<string> pendingTargets = PendingMarkerTargets();
         foreach (string folder in Directory.GetDirectories(root))
         {
             string name = Path.GetFileName(folder);
             if (beforeCache.Contains(name) || !Same(Path.GetDirectoryName(folder), root)) continue;
             if ((new DirectoryInfo(folder).Attributes & FileAttributes.ReparsePoint) != 0) continue;
+            if (ProtectedByPending(pendingTargets, folder)) { Note("left cache folder " + name + " protected by a Pending marker"); continue; }
             bool ours = false;
             try
             {
@@ -2204,6 +2266,565 @@ internal static class SignalInstallerTests
             Directory.Delete(folder, true);
         }
     }
+    // 이 fixture가 쓴 백엔드(기본 · 시간 초과 · 업그레이드)의 SHA-256과 크기
+    private static Dictionary<string, long> FixtureBackends()
+    {
+        var backends = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        backends[Spec.BackendSHA256] = Spec.BackendBytes;
+        if (Fixture.ContainsKey("timeoutBackend"))
+        {
+            string timeout = (string)Fixture["timeoutBackend"];
+            if (File.Exists(timeout)) backends[Hash(timeout)] = new FileInfo(timeout).Length;
+        }
+        if (Fixture.ContainsKey("upgradeSpec") && File.Exists((string)Fixture["upgradeSpec"]))
+        {
+            using (var stream = File.OpenRead((string)Fixture["upgradeSpec"]))
+            {
+                var upgrade = (InstallSpec)new DataContractJsonSerializer(typeof(InstallSpec)).ReadObject(stream);
+                if (!String.IsNullOrEmpty(upgrade.BackendSHA256)) backends[upgrade.BackendSHA256] = upgrade.BackendBytes;
+            }
+        }
+        return backends;
+    }
+    private static bool HasLinkBelow(DirectoryInfo directory)
+    {
+        foreach (FileSystemInfo entry in directory.GetFileSystemInfos())
+        {
+            if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) return true;
+            var child = entry as DirectoryInfo;
+            if (child != null && HasLinkBelow(child)) return true;
+        }
+        return false;
+    }
+    // 시험이 끝날 때: 시험 중 새로 생긴 캐시 폴더 가운데 이 fixture의 것으로 확인된 것만 지운다.
+    // 거래 기록의 원래 폴더가 fixture 설치 폴더이거나, 파일 하나만 든 폴더의 크기와 해시가 fixture 백엔드와 같을 때만이다.
+    // 시험 전부터 있던 폴더, 연결(정션 · 심볼릭 링크), 확인하지 못한 폴더는 그대로 둔다
+    private static void RemoveFixtureCacheFolders(HashSet<string> beforeCache)
+    {
+        string root = InstallerCacheRoot();
+        if (!Directory.Exists(root) || (new DirectoryInfo(root).Attributes & FileAttributes.ReparsePoint) != 0) return;
+        Dictionary<string, long> backends = FixtureBackends();
+        // Pending 표시가 살아 있는 거래는 복구 기록이다. 표시만 남고 백업이 사라지지 않게 그 폴더는 남긴다
+        HashSet<string> pendingTargets = PendingMarkerTargets();
+        int removed = 0, left = 0;
+        foreach (string folder in Directory.GetDirectories(root))
+        {
+            string name = Path.GetFileName(folder);
+            if (beforeCache.Contains(name) || !Same(Path.GetDirectoryName(folder), root)) continue;
+            if (ProtectedByPending(pendingTargets, folder)) { left++; Note("left cache folder " + name + " protected by a Pending marker"); continue; }
+            var directory = new DirectoryInfo(folder);
+            bool ours = false;
+            try
+            {
+                if ((directory.Attributes & FileAttributes.ReparsePoint) != 0 || HasLinkBelow(directory)) { left++; Note("left linked cache folder " + name); continue; }
+                string journal = Path.Combine(folder, "transaction.json");
+                if (File.Exists(journal))
+                {
+                    if ((File.GetAttributes(journal) & FileAttributes.ReparsePoint) == 0)
+                    {
+                        var stored = InstallerEngine.ReadJson<UpdateBackup>(journal);
+                        ours = stored != null && stored.OriginalDirectory != null && Same(stored.OriginalDirectory, Spec.InstallDirectory);
+                    }
+                }
+                else
+                {
+                    string[] entries = Directory.GetFileSystemEntries(folder);
+                    if (entries.Length == 1 && File.Exists(entries[0]))
+                    {
+                        long bytes = new FileInfo(entries[0]).Length, expected;
+                        ours = backends.TryGetValue(Hash(entries[0]), out expected) && expected == bytes;
+                    }
+                }
+            }
+            catch (Exception error) { left++; Note("left cache folder " + name + " unverified: " + error.Message); continue; }
+            if (!ours) { left++; Note("left unrecognised cache folder " + name); continue; }
+            try
+            {
+                foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+                Directory.Delete(folder, true);
+                removed++;
+            }
+            catch (Exception error) { left++; Note("could not remove fixture cache folder " + name + ": " + error.Message); }
+        }
+        Note("fixture cache cleanup removed " + removed + ", left " + left);
+    }
+    private static void Age(string path, DateTime utc)
+    {
+        // 안쪽부터 시각을 되돌린다. 바깥 폴더의 시각은 안쪽을 다 만든 뒤에 맞춘다
+        if (Directory.Exists(path))
+        {
+            foreach (string entry in Directory.GetFileSystemEntries(path))
+                if ((File.GetAttributes(entry) & FileAttributes.ReparsePoint) == 0) Age(entry, utc);
+            Directory.SetLastWriteTimeUtc(path, utc);
+        }
+        else File.SetLastWriteTimeUtc(path, utc);
+    }
+    private static void Junction(string link, string target)
+    {
+        using (var mklink = Process.Start(new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + link + "\" \"" + target + "\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true }))
+        { mklink.StandardOutput.ReadToEnd(); mklink.StandardError.ReadToEnd(); mklink.WaitForExit(10000); }
+        Assert((new DirectoryInfo(link).Attributes & FileAttributes.ReparsePoint) != 0, "Test junction was not made: " + link);
+    }
+    // 운영 설치기의 묵은 캐시 정리를 Root 아래 격리한 Cache · Pending에서만 시험한다. 실제 %LOCALAPPDATA% 캐시는 건드리지 않는다
+    private static void CheckStaleCacheCleanup()
+    {
+        HashSet<string> realBefore = InstallerCacheFolders();
+        string sandbox = Path.Combine(Root, "stale-cache-" + Guid.NewGuid().ToString("N"));
+        string cacheRoot = Path.Combine(sandbox, "Cache"), pendingRoot = Path.Combine(sandbox, "Pending");
+        Directory.CreateDirectory(cacheRoot);
+        Directory.CreateDirectory(pendingRoot);
+        DateTime old = DateTime.UtcNow.AddDays(-3);
+        TimeSpan day = TimeSpan.FromHours(24);
+        int liveId; long liveTicks;
+        using (var self = Process.GetCurrentProcess()) { liveId = self.Id; liveTicks = self.StartTime.ToUniversalTime().Ticks; }
+        Func<string, string, int, long, string> transaction = delegate(string name, string state, int owner, long ownerTicks)
+        {
+            string folder = Path.Combine(cacheRoot, name);
+            Directory.CreateDirectory(Path.Combine(folder, "application", "resources"));
+            File.WriteAllText(Path.Combine(folder, "application", "resources", "left.bin"), "backup copy");
+            File.WriteAllText(Path.Combine(folder, "stage.txt"), "installed");
+            InstallerEngine.WriteJson(Path.Combine(folder, "transaction.json"), new UpdateBackup {
+                Directory = folder, OriginalDirectory = Path.Combine(sandbox, "app"), State = state, Files = new List<BackupFile>(),
+                Registry = new List<RegistrySnapshot>(), Shortcuts = new List<ShortcutSnapshot>(), OwnerProcessId = owner, OwnerStartTicks = ownerTicks });
+            return folder;
+        };
+        // 끝난 설치기: 없는 프로세스 번호
+        const int gone = Int32.MaxValue - 7;
+        string installed = transaction("closed-installed", "installed", gone, 1);
+        string updated = transaction("closed-updated", "updated", gone, 1);
+        string restored = transaction("closed-restored", "restored", gone, 1);
+        string pendingProtected = transaction("closed-pending", "installed", gone, 1);
+        string installing = transaction("open-installing", "installing", gone, 1);
+        string recovery = transaction("open-recovery", "recovery-required", gone, 1);
+        string liveOwner = transaction("closed-live-owner", "installed", liveId, liveTicks);
+        string unknownOwner = transaction("closed-no-owner", "updated", 0, 0);
+        string broken = Path.Combine(cacheRoot, "broken-journal");
+        Directory.CreateDirectory(broken); File.WriteAllText(Path.Combine(broken, "transaction.json"), "{not json");
+        string mismatched = transaction("closed-other-directory", "installed", gone, 1);
+        var foreign = InstallerEngine.ReadJson<UpdateBackup>(Path.Combine(mismatched, "transaction.json"));
+        foreign.Directory = Path.Combine(cacheRoot, "elsewhere");
+        InstallerEngine.WriteJson(Path.Combine(mismatched, "transaction.json"), foreign);
+        string linkedInside = transaction("closed-link-inside", "installed", gone, 1);
+        string outside = Path.Combine(sandbox, "outside-target");
+        Directory.CreateDirectory(outside); File.WriteAllText(Path.Combine(outside, "keep.txt"), "must survive");
+        Junction(Path.Combine(linkedInside, "application", "linked"), outside);
+        string extracted = Path.Combine(cacheRoot, "old-setup"); Directory.CreateDirectory(extracted);
+        File.WriteAllText(Path.Combine(extracted, "setup.exe"), "old extracted backend");
+        string empty = Path.Combine(cacheRoot, "old-empty"); Directory.CreateDirectory(empty);
+        string mixed = Path.Combine(cacheRoot, "old-setup-and-other"); Directory.CreateDirectory(mixed);
+        File.WriteAllText(Path.Combine(mixed, "setup.exe"), "backend"); File.WriteAllText(Path.Combine(mixed, "notes.txt"), "unknown");
+        string notExe = Path.Combine(cacheRoot, "old-unknown-file"); Directory.CreateDirectory(notExe);
+        File.WriteAllText(Path.Combine(notExe, "data.bin"), "unknown");
+        string locked = Path.Combine(cacheRoot, "old-locked-setup"); Directory.CreateDirectory(locked);
+        File.WriteAllText(Path.Combine(locked, "setup.exe"), "still running");
+        string junctionFolder = Path.Combine(cacheRoot, "old-junction");
+        string junctionTarget = Path.Combine(sandbox, "junction-target"); Directory.CreateDirectory(junctionTarget);
+        File.WriteAllText(Path.Combine(junctionTarget, "setup.exe"), "behind a link");
+        Junction(junctionFolder, junctionTarget);
+        foreach (string folder in Directory.GetDirectories(cacheRoot))
+            if ((new DirectoryInfo(folder).Attributes & FileAttributes.ReparsePoint) == 0) Age(folder, old);
+        Age(junctionTarget, old);
+        // maxAge 안쪽의 최근 거래와 추출 폴더
+        string recent = transaction("recent-installed", "installed", gone, 1);
+        string recentSetup = Path.Combine(cacheRoot, "recent-setup"); Directory.CreateDirectory(recentSetup);
+        File.WriteAllText(Path.Combine(recentSetup, "setup.exe"), "fresh");
+        File.WriteAllText(Path.Combine(pendingRoot, Guid.NewGuid().ToString() + ".txt"), pendingProtected);
+        File.WriteAllText(Path.Combine(pendingRoot, Guid.NewGuid().ToString() + ".txt.settling"), "");
+        var sandboxNames = new HashSet<string>(Directory.GetDirectories(cacheRoot).Select(folder => Path.GetFileName(folder)), StringComparer.OrdinalIgnoreCase);
+
+        // Pending 안에 연결이 있으면 아무것도 지우지 않는다(fail-closed)
+        string pendingLink = Path.Combine(pendingRoot, "linked.txt");
+        Junction(pendingLink, junctionTarget);
+        Assert(InstallerEngine.CleanupStaleCache(cacheRoot, pendingRoot, day) == 0 && Directory.Exists(installed) && Directory.Exists(extracted),
+            "Cleanup ran although Pending held a link.");
+        Directory.Delete(pendingLink);
+        // Pending 폴더 자체가 연결이어도 지우지 않는다
+        string linkedPending = Path.Combine(sandbox, "PendingLink");
+        Junction(linkedPending, pendingRoot);
+        Assert(InstallerEngine.CleanupStaleCache(cacheRoot, linkedPending, day) == 0 && Directory.Exists(installed), "Cleanup trusted a linked Pending folder.");
+        Directory.Delete(linkedPending);
+        // Cache 폴더가 연결이어도 지우지 않는다
+        string linkedCache = Path.Combine(sandbox, "CacheLink");
+        Junction(linkedCache, cacheRoot);
+        Assert(InstallerEngine.CleanupStaleCache(linkedCache, pendingRoot, day) == 0 && Directory.Exists(installed), "Cleanup followed a linked cache root.");
+        Directory.Delete(linkedCache);
+
+        int removed;
+        using (new FileStream(Path.Combine(locked, "setup.exe"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            removed = InstallerEngine.CleanupStaleCache(cacheRoot, pendingRoot, day);
+        var gonePaths = new[] { installed, updated, restored, extracted, empty };
+        var kept = new[] { pendingProtected, installing, recovery, liveOwner, unknownOwner, broken, mismatched, linkedInside, mixed, notExe, locked, recent, recentSetup };
+        Assert(removed == gonePaths.Length, "Stale cache cleanup removed " + removed + " folders instead of " + gonePaths.Length + ".");
+        foreach (string folder in gonePaths) Assert(!Directory.Exists(folder), "A stale owner-less cache folder remains: " + folder);
+        foreach (string folder in kept) Assert(Directory.Exists(folder) && Directory.GetFileSystemEntries(folder).Length > 0, "Stale cache cleanup touched a protected folder: " + folder);
+        Assert(File.Exists(Path.Combine(pendingProtected, "transaction.json")) && File.Exists(Path.Combine(installing, "application", "resources", "left.bin")), "A protected transaction lost its files.");
+        Assert(File.Exists(Path.Combine(outside, "keep.txt")) && File.Exists(Path.Combine(linkedInside, "transaction.json")), "Cleanup reached through a link inside a transaction.");
+        Assert((new DirectoryInfo(junctionFolder).Attributes & FileAttributes.ReparsePoint) != 0 && File.Exists(Path.Combine(junctionTarget, "setup.exe")), "Cleanup removed a linked cache folder or its target.");
+        Assert(File.Exists(Path.Combine(locked, "setup.exe")), "A locked extracted backend was deleted.");
+        // 잠금이 풀린 뒤에는 오래된 단일 setup.exe 폴더로 지운다. 시각을 다시 되돌린다(지우기 실패가 폴더 시각을 바꾸지 않았더라도)
+        Age(locked, old);
+        Assert(InstallerEngine.CleanupStaleCache(cacheRoot, pendingRoot, day) == 1 && !Directory.Exists(locked), "An unlocked stale backend was kept.");
+        // 격리한 정리는 실제 설치기 캐시를 건드리지 않았다. 그사이 다른 설치기가 새 폴더를 만드는 것은 괜찮다:
+        // 시험 전 폴더가 하나도 사라지지 않았고, 격리 시험의 폴더 이름이 공유 캐시에 생기거나 사라지지 않았는지만 본다
+        HashSet<string> realAfter = InstallerCacheFolders();
+        Assert(realBefore.IsSubsetOf(realAfter), "The isolated cleanup check removed a real installer cache folder: " + String.Join(", ", realBefore.Except(realAfter)));
+        foreach (string name in sandboxNames)
+            Assert(realBefore.Contains(name) == realAfter.Contains(name), "The isolated cleanup check changed the real installer cache folder " + name + ".");
+        Directory.Delete(Path.Combine(linkedInside, "application", "linked"));
+        Directory.Delete(junctionFolder);
+        Directory.Delete(sandbox, true);
+    }
+    [DllImport("kernel32.dll", EntryPoint="CreateHardLinkW", CharSet=CharSet.Unicode, SetLastError=true)]
+    private static extern bool CreateHardLinkForTest(string newName, string existing, IntPtr security);
+    // GA1: 묵은 캐시 정리가 검사한 대상과 지우는 대상이 같도록 핸들로 붙잡고 지우는지 본다.
+    // 붙잡은 폴더는 이름을 바꿔 정션으로 바꿔치지 못하고, 지우는 도중 만난 정션 · 하드 링크는 따라가지 않으며 바깥 파일은 속성까지 그대로다
+    private static void CheckStaleCacheHandleDeletion()
+    {
+        HashSet<string> realBefore = InstallerCacheFolders();
+        string sandbox = Path.Combine(Root, "stale-cache-handles-" + Guid.NewGuid().ToString("N"));
+        string cacheRoot = Path.Combine(sandbox, "Cache"), pendingRoot = Path.Combine(sandbox, "Pending"), outside = Path.Combine(sandbox, "outside");
+        Directory.CreateDirectory(cacheRoot); Directory.CreateDirectory(pendingRoot); Directory.CreateDirectory(outside);
+        DateTime old = DateTime.UtcNow.AddDays(-3);
+        TimeSpan day = TimeSpan.FromHours(24);
+        string outsideFile = Path.Combine(outside, "keep.txt");
+        File.WriteAllText(outsideFile, "must survive");
+        File.SetLastWriteTimeUtc(outsideFile, old);
+        File.SetAttributes(outsideFile, FileAttributes.ReadOnly);
+        var links = new List<string>();
+        try
+        {
+            // 붙잡은 폴더는 다른 곳으로 옮겨지지 않는다(옮긴 자리에 정션을 세우는 바꿔치기가 막힌다)
+            string pinnedFolder = Path.Combine(cacheRoot, "pinned");
+            Directory.CreateDirectory(pinnedFolder);
+            File.WriteAllText(Path.Combine(pinnedFolder, "data.bin"), "kept");
+            using (InstallerEngine.PinCacheFolder(cacheRoot, Path.GetFileName(pinnedFolder)))
+            {
+                Exception moved = Caught(delegate { Directory.Move(pinnedFolder, Path.Combine(cacheRoot, "moved")); });
+                Assert(moved is IOException || moved is UnauthorizedAccessException, "A pinned cache folder could be renamed away: " + (moved == null ? "no error" : moved.GetType().Name));
+                Assert(Directory.Exists(pinnedFolder) && !Directory.Exists(Path.Combine(cacheRoot, "moved")), "A pinned cache folder moved.");
+            }
+            // 정션은 붙잡지 않는다(연결 자체를 열어 보고 거절한다)
+            string junctionHost = Path.Combine(cacheRoot, "junction-host");
+            Directory.CreateDirectory(Path.Combine(junctionHost, "deep"));
+            File.WriteAllText(Path.Combine(junctionHost, "deep", "own.bin"), "own");
+            string link = Path.Combine(junctionHost, "deep", "zz-link");
+            Junction(link, outside); links.Add(link);
+            Assert(Caught(delegate { InstallerEngine.PinCacheFolder(Path.GetDirectoryName(link), Path.GetFileName(link)).Dispose(); }) is IOException, "A junction was pinned as a cache folder.");
+            // 이름 검사를 건너뛰고 핸들 삭제만 돌려도 정션을 만나면 멈추고 바깥을 건드리지 않는다
+            Assert(Caught(delegate { InstallerEngine.DeletePinnedCacheFolder(cacheRoot, Path.GetFileName(junctionHost)); }) is IOException, "Handle deletion walked into a junction.");
+            Assert((new DirectoryInfo(link).Attributes & FileAttributes.ReparsePoint) != 0, "Handle deletion removed a junction.");
+            // 하드 링크로 바깥 파일을 가리키는 오래된 setup.exe: 지우지도, 바깥 파일의 속성을 바꾸지도 않는다
+            string hardHost = Path.Combine(cacheRoot, "old-hardlink-setup");
+            Directory.CreateDirectory(hardHost);
+            string hard = Path.Combine(hardHost, "setup.exe");
+            Assert(CreateHardLinkForTest(hard, outsideFile, IntPtr.Zero), "Test hard link was not made (Win32 " + Marshal.GetLastWin32Error() + ").");
+            // 심볼릭 링크(개발자 모드가 없으면 만들 수 없다)로 바깥을 가리키는 오래된 setup.exe도 지우지 않는다
+            string symbolicHost = Path.Combine(cacheRoot, "old-symlink-setup");
+            Directory.CreateDirectory(symbolicHost);
+            string symbolic = Path.Combine(symbolicHost, "setup.exe");
+            bool symbolicMade = CreateSymbolicLinkForTest(symbolic, outsideFile, 2);
+            if (!symbolicMade)
+            {
+                Note("file symbolic link not available (Win32 " + Marshal.GetLastWin32Error() + "); junction and hard link cases still ran");
+                // 링크를 못 만들면 빈 폴더만 남는다. 그 폴더는 정리 대상(빈 묵은 폴더)이 되어 지운 수를 바꾸므로 시험에서 뺀다
+                Directory.Delete(symbolicHost);
+            }
+            // 핸들로 지워야 하는 것: 읽기 전용 · 숨김 setup.exe만 든 오래된 폴더, 안쪽에 읽기 전용 파일이 있는 닫힌 거래
+            string hiddenSetup = Path.Combine(cacheRoot, "old-hidden-setup");
+            Directory.CreateDirectory(hiddenSetup);
+            File.WriteAllText(Path.Combine(hiddenSetup, "setup.exe"), "old backend");
+            string closed = Path.Combine(cacheRoot, "old-closed-transaction");
+            Directory.CreateDirectory(Path.Combine(closed, "application", "resources", "nested"));
+            File.WriteAllText(Path.Combine(closed, "application", "resources", "nested", "locked.bin"), "read only");
+            File.WriteAllText(Path.Combine(closed, "stage.txt"), "installed");
+            InstallerEngine.WriteJson(Path.Combine(closed, "transaction.json"), new UpdateBackup {
+                Directory = closed, OriginalDirectory = Path.Combine(sandbox, "app"), State = "installed", Files = new List<BackupFile>(),
+                Registry = new List<RegistrySnapshot>(), Shortcuts = new List<ShortcutSnapshot>(), OwnerProcessId = Int32.MaxValue - 7, OwnerStartTicks = 1 });
+            var sandboxNames = new HashSet<string>(Directory.GetDirectories(cacheRoot).Select(folder => Path.GetFileName(folder)), StringComparer.OrdinalIgnoreCase);
+            foreach (string folder in new[] { pinnedFolder, junctionHost, hiddenSetup, closed }) Age(folder, old);
+            File.SetAttributes(Path.Combine(hiddenSetup, "setup.exe"), FileAttributes.ReadOnly | FileAttributes.Hidden);
+            File.SetAttributes(Path.Combine(closed, "application", "resources", "nested", "locked.bin"), FileAttributes.ReadOnly);
+            Directory.SetLastWriteTimeUtc(hardHost, old);
+            if (symbolicMade) Directory.SetLastWriteTimeUtc(symbolicHost, old);
+
+            // 하드 링크를 만들면 바깥 파일에 보관(Archive) 표시가 붙는다. 정리 직전 속성과 같아야 한다
+            FileAttributes outsideAttributes = File.GetAttributes(outsideFile);
+            int removed = InstallerEngine.CleanupStaleCache(cacheRoot, pendingRoot, day);
+            Assert(removed == 2 && !Directory.Exists(hiddenSetup) && !Directory.Exists(closed),
+                "Handle cleanup removed " + removed + " folders; hidden setup gone " + !Directory.Exists(hiddenSetup) + ", closed transaction gone " + !Directory.Exists(closed) + ".");
+            Assert(File.Exists(outsideFile) && File.ReadAllText(outsideFile) == "must survive" && File.GetAttributes(outsideFile) == outsideAttributes && (outsideAttributes & FileAttributes.ReadOnly) != 0,
+                "Cleanup changed or removed a file outside the cache: " + File.GetAttributes(outsideFile));
+            Assert(File.Exists(hard), "Cleanup deleted a hard-linked setup.exe.");
+            if (symbolicMade) Assert((File.GetAttributes(symbolic) & FileAttributes.ReparsePoint) != 0, "Cleanup deleted a symbolic-link setup.exe.");
+            Assert(Directory.Exists(pinnedFolder) && File.Exists(Path.Combine(pinnedFolder, "data.bin")), "Cleanup removed a folder with an unknown file.");
+            Assert((new DirectoryInfo(link).Attributes & FileAttributes.ReparsePoint) != 0, "Cleanup removed a junction inside the cache.");
+            HashSet<string> realAfter = InstallerCacheFolders();
+            Assert(realBefore.IsSubsetOf(realAfter), "The isolated handle cleanup removed a real installer cache folder.");
+            foreach (string name in sandboxNames)
+                Assert(realBefore.Contains(name) == realAfter.Contains(name), "The isolated handle cleanup changed the real installer cache folder " + name + ".");
+        }
+        finally
+        {
+            foreach (string link in links) if (Directory.Exists(link)) Directory.Delete(link);
+            if (File.Exists(outsideFile)) File.SetAttributes(outsideFile, FileAttributes.Normal);
+            if (Directory.Exists(sandbox))
+            {
+                foreach (string file in Directory.GetFiles(sandbox, "*", SearchOption.AllDirectories))
+                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0) File.SetAttributes(file, FileAttributes.Normal);
+                Directory.Delete(sandbox, true);
+            }
+        }
+    }
+    [DllImport("kernel32.dll", EntryPoint="CreateFileW", CharSet=CharSet.Unicode, SetLastError=true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle OpenForTest(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", EntryPoint="DeviceIoControl", SetLastError=true)]
+    private static extern bool ControlForTest(Microsoft.Win32.SafeHandles.SafeFileHandle handle, uint code, byte[] input, int inputSize, IntPtr output, int outputSize, out int returned, IntPtr overlapped);
+    // 이미 있는 빈 폴더를 FILE_WRITE_ATTRIBUTES만 청한 핸들로 열어 정션(마운트 지점)으로 바꾼다. 붙잡힌 폴더에도 된다(공유 모드는 이 권한을 막지 않는다)
+    private static bool TurnIntoJunctionForTest(string folder, string target, out int error)
+    {
+        using (var handle = OpenForTest(folder, 0x100, 7, IntPtr.Zero, 3, 0x02000000 | 0x00200000, IntPtr.Zero))
+        {
+            if (handle.IsInvalid) { error = Marshal.GetLastWin32Error(); return false; }
+            byte[] substitute = Encoding.Unicode.GetBytes(@"\??\" + Path.GetFullPath(target));
+            int pathBuffer = substitute.Length + 2 + 2;
+            var buffer = new byte[16 + pathBuffer];
+            BitConverter.GetBytes(0xA0000003u).CopyTo(buffer, 0);
+            BitConverter.GetBytes((ushort)(8 + pathBuffer)).CopyTo(buffer, 4);
+            BitConverter.GetBytes((ushort)substitute.Length).CopyTo(buffer, 10);
+            BitConverter.GetBytes((ushort)(substitute.Length + 2)).CopyTo(buffer, 12);
+            substitute.CopyTo(buffer, 16);
+            int returned;
+            bool made = ControlForTest(handle, 0x000900A4, buffer, buffer.Length, IntPtr.Zero, 0, out returned, IntPtr.Zero);
+            error = made ? 0 : Marshal.GetLastWin32Error();
+            return made;
+        }
+    }
+    // r2 GA1 · GA3: 돌고 있거나 누가 연 setup.exe는 속성까지 그대로 두고, 지울 폴더로 붙잡은 폴더는 다른 핸들이 쓰기 · 삭제로 열지 못하며,
+    // 붙잡은 직후 폴더가 정션으로 바뀌어도(FILE_WRITE_ATTRIBUTES 핸들로는 공유 모드와 상관없이 바꿀 수 있다) 자식의 실제 경로 대조에서 멈춰 바깥은 그대로다
+    private static void CheckStaleCacheRunningAndRace()
+    {
+        HashSet<string> realBefore = InstallerCacheFolders();
+        string sandbox = Path.Combine(Root, "stale-cache-running-" + Guid.NewGuid().ToString("N"));
+        string cacheRoot = Path.Combine(sandbox, "Cache"), pendingRoot = Path.Combine(sandbox, "Pending");
+        Directory.CreateDirectory(cacheRoot); Directory.CreateDirectory(pendingRoot);
+        DateTime old = DateTime.UtcNow.AddDays(-3);
+        TimeSpan day = TimeSpan.FromHours(24);
+        var processes = new List<Process>();
+        var links = new List<string>();
+        FileStream openSetup = null;
+        try
+        {
+            // 1) 실행 중인 setup.exe 둘(보통 · 읽기 전용+숨김)과 FileShare.Read로 열린 setup.exe 하나
+            string ping = Path.Combine(Environment.SystemDirectory, "PING.EXE");
+            Func<string, FileAttributes, string> runningSetup = (name, attributes) =>
+            {
+                string folder = Path.Combine(cacheRoot, name); Directory.CreateDirectory(folder);
+                string exe = Path.Combine(folder, "setup.exe");
+                File.Copy(ping, exe);
+                File.SetLastWriteTimeUtc(exe, old);
+                if (attributes != FileAttributes.Normal) File.SetAttributes(exe, attributes);
+                processes.Add(Process.Start(new ProcessStartInfo(exe, "-n 600 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }));
+                return folder;
+            };
+            string running = runningSetup("old-running-setup", FileAttributes.Normal);
+            string runningReadOnly = runningSetup("old-running-readonly-setup", FileAttributes.ReadOnly | FileAttributes.Hidden);
+            string opened = Path.Combine(cacheRoot, "old-open-setup"); Directory.CreateDirectory(opened);
+            File.WriteAllText(Path.Combine(opened, "setup.exe"), "open backend");
+            File.SetLastWriteTimeUtc(Path.Combine(opened, "setup.exe"), old);
+            openSetup = new FileStream(Path.Combine(opened, "setup.exe"), FileMode.Open, FileAccess.Read, FileShare.Read);
+            Thread.Sleep(300);
+            foreach (Process process in processes) Assert(!process.HasExited, "The running setup.exe stand-in exited early.");
+            var guarded = new[] { running, runningReadOnly, opened };
+            foreach (string folder in guarded) Directory.SetLastWriteTimeUtc(folder, old);
+            var attributesBefore = guarded.ToDictionary(folder => folder, folder => File.GetAttributes(Path.Combine(folder, "setup.exe")));
+            var sizeBefore = guarded.ToDictionary(folder => folder, folder => new FileInfo(Path.Combine(folder, "setup.exe")).Length);
+            int removed = InstallerEngine.CleanupStaleCache(cacheRoot, pendingRoot, day);
+            Assert(removed == 0, "Cleanup removed " + removed + " folders while their setup.exe was running or open.");
+            foreach (string folder in guarded)
+            {
+                string exe = Path.Combine(folder, "setup.exe");
+                Assert(Directory.Exists(folder) && File.Exists(exe), "Cleanup removed a running or open setup.exe: " + folder);
+                Assert(File.GetAttributes(exe) == attributesBefore[folder], "Cleanup changed the attributes of a running or open setup.exe: " + folder + " " + attributesBefore[folder] + " -> " + File.GetAttributes(exe));
+                Assert(new FileInfo(exe).Length == sizeBefore[folder], "Cleanup changed a running or open setup.exe: " + folder);
+            }
+            foreach (Process process in processes) Assert(!process.HasExited, "A running setup.exe stand-in stopped during cleanup.");
+            // 끝나고 닫힌 뒤에는 묵은 단독 추출 폴더로 지운다(읽기 전용 · 숨김도)
+            foreach (Process process in processes) { try { process.Kill(); } catch (Exception) { } process.WaitForExit(10000); }
+            openSetup.Dispose(); openSetup = null;
+            foreach (string folder in guarded) Directory.SetLastWriteTimeUtc(folder, old);
+            removed = InstallerEngine.CleanupStaleCache(cacheRoot, pendingRoot, day);
+            Assert(removed == 3 && guarded.All(folder => !Directory.Exists(folder)), "Cleanup removed " + removed + " of 3 stale setup folders after their setup.exe stopped.");
+
+            // 2) 지울 폴더로 붙잡으면 다른 핸들이 쓰기(GENERIC_WRITE · FILE_WRITE_DATA)나 삭제로 열지 못한다
+            string pinnedFolder = Path.Combine(cacheRoot, "pinned-share");
+            Directory.CreateDirectory(pinnedFolder);
+            using (InstallerEngine.PinCacheFolder(cacheRoot, Path.GetFileName(pinnedFolder)))
+            {
+                foreach (uint access in new uint[] { 0x40000000, 0x2, 0x10000 })
+                    using (var other = OpenForTest(pinnedFolder, access, 7, IntPtr.Zero, 3, 0x02000000 | 0x00200000, IntPtr.Zero))
+                    {
+                        int error = other.IsInvalid ? Marshal.GetLastWin32Error() : 0;
+                        Assert(other.IsInvalid && error == 32, "A pinned cache folder opened for access 0x" + access.ToString("x") + " (Win32 " + error + ").");
+                    }
+                // 붙잡은 채로 안에 만들고 지우는 일은 된다
+                File.WriteAllText(Path.Combine(pinnedFolder, "inside.txt"), "x");
+                File.Delete(Path.Combine(pinnedFolder, "inside.txt"));
+            }
+            Directory.Delete(pinnedFolder);
+
+            // 3) 붙잡은 직후 폴더가 바깥을 가리키는 정션으로 바뀌는 경쟁: 바깥 파일은 지워지지도, 속성이 바뀌지도 않는다
+            string outside = Path.Combine(sandbox, "outside"), outsideDeep = Path.Combine(sandbox, "outside-deep");
+            Directory.CreateDirectory(outside); Directory.CreateDirectory(outsideDeep);
+            string victim = Path.Combine(outside, "victim.exe"), deepVictim = Path.Combine(outsideDeep, "data.bin");
+            File.WriteAllText(victim, "must survive"); File.WriteAllText(deepVictim, "must survive");
+            File.SetLastWriteTimeUtc(victim, old); File.SetLastWriteTimeUtc(deepVictim, old);
+            File.SetAttributes(victim, FileAttributes.ReadOnly); File.SetAttributes(deepVictim, FileAttributes.ReadOnly);
+            string raceEmpty = Path.Combine(cacheRoot, "old-race-empty"); Directory.CreateDirectory(raceEmpty);
+            string raceClosed = Path.Combine(cacheRoot, "old-race-closed");
+            Directory.CreateDirectory(Path.Combine(raceClosed, "application", "zz-turns-into-link"));
+            File.WriteAllText(Path.Combine(raceClosed, "stage.txt"), "installed");
+            InstallerEngine.WriteJson(Path.Combine(raceClosed, "transaction.json"), new UpdateBackup {
+                Directory = raceClosed, OriginalDirectory = Path.Combine(sandbox, "app"), State = "installed", Files = new List<BackupFile>(),
+                Registry = new List<RegistrySnapshot>(), Shortcuts = new List<ShortcutSnapshot>(), OwnerProcessId = Int32.MaxValue - 7, OwnerStartTicks = 1 });
+            Age(raceEmpty, old); Age(raceClosed, old);
+            FileAttributes victimAttributes = File.GetAttributes(victim), deepAttributes = File.GetAttributes(deepVictim);
+            var turned = new List<string>();
+            var hookErrors = new List<string>();
+            InstallerEngine.CachePinnedHookForTest = delegate(string folder)
+            {
+                string name = Path.GetFileName(folder);
+                string target = String.Equals(name, "old-race-empty", StringComparison.OrdinalIgnoreCase) ? outside
+                    : String.Equals(name, "zz-turns-into-link", StringComparison.OrdinalIgnoreCase) ? outsideDeep : null;
+                if (target == null) return;
+                int error;
+                if (TurnIntoJunctionForTest(folder, target, out error)) { links.Add(folder); turned.Add(folder); }
+                else hookErrors.Add(name + " Win32 " + error);
+            };
+            try { removed = InstallerEngine.CleanupStaleCache(cacheRoot, pendingRoot, day); }
+            finally { InstallerEngine.CachePinnedHookForTest = null; }
+            Assert(turned.Count == 2, "The race hook turned " + turned.Count + " pinned folders into junctions instead of 2: " + String.Join(", ", hookErrors));
+            Assert(removed == 0, "Cleanup counted " + removed + " folders as removed although a pinned folder turned into a junction.");
+            Assert(File.Exists(victim) && File.ReadAllText(victim) == "must survive" && File.GetAttributes(victim) == victimAttributes,
+                "Cleanup deleted or changed a file behind a junction made after pinning: " + (File.Exists(victim) ? File.GetAttributes(victim).ToString() : "missing"));
+            Assert(File.Exists(deepVictim) && File.ReadAllText(deepVictim) == "must survive" && File.GetAttributes(deepVictim) == deepAttributes,
+                "Cleanup deleted or changed a file behind a nested junction made after pinning: " + (File.Exists(deepVictim) ? File.GetAttributes(deepVictim).ToString() : "missing"));
+            Assert(File.Exists(Path.Combine(raceClosed, "transaction.json")), "A stopped cleanup removed the transaction journal.");
+
+            HashSet<string> realAfter = InstallerCacheFolders();
+            Assert(realBefore.IsSubsetOf(realAfter), "The isolated running-setup cleanup removed a real installer cache folder.");
+        }
+        finally
+        {
+            InstallerEngine.CachePinnedHookForTest = null;
+            if (openSetup != null) openSetup.Dispose();
+            foreach (Process process in processes) { try { if (!process.HasExited) process.Kill(); process.WaitForExit(10000); } catch (Exception) { } }
+            foreach (string link in links)
+                if (Directory.Exists(link) && (new DirectoryInfo(link).Attributes & FileAttributes.ReparsePoint) != 0) Directory.Delete(link);
+            if (Directory.Exists(sandbox))
+            {
+                foreach (string file in Directory.GetFiles(sandbox, "*", SearchOption.AllDirectories))
+                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0) File.SetAttributes(file, FileAttributes.Normal);
+                Directory.Delete(sandbox, true);
+            }
+        }
+    }
+    // r3 GA2: Cache 루트 아래의 폴더와 파일은 붙잡은 부모의 최종 경로 + 실제 이름과 대소문자까지 같아야 한다.
+    // 대소문자를 가리는 폴더(Cache와 cache)에서 정션 너머의 다른 대소문자 경로가 통과하지 못하게, 대소문자만 다른 기대 경로도 거절한다
+    private static void CheckStaleCacheCaseExact()
+    {
+        HashSet<string> realBefore = InstallerCacheFolders();
+        string sandbox = Path.Combine(Root, "stale-cache-case-" + Guid.NewGuid().ToString("N"));
+        string cacheRoot = Path.Combine(sandbox, "Cache"), pendingRoot = Path.Combine(sandbox, "Pending");
+        Directory.CreateDirectory(cacheRoot); Directory.CreateDirectory(pendingRoot);
+        try
+        {
+            string folder = Path.Combine(cacheRoot, "Case-Folder");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, "Data.bin");
+            File.WriteAllText(file, "kept");
+            // 루트 문자열의 대소문자 차이는 허용한다(호출자가 넘긴 C:\Users\... 표기)
+            using (InstallerEngine.PinCacheFolder(cacheRoot.ToUpperInvariant(), "Case-Folder")) { }
+            using (InstallerEngine.PinCacheFolder(cacheRoot.ToLowerInvariant(), "Case-Folder")) { }
+            // 루트 아래 이름은 대소문자만 달라도 거절한다
+            foreach (string spelling in new[] { "case-folder", "CASE-FOLDER", "Case-folder" })
+            {
+                Assert(Caught(delegate { InstallerEngine.PinCacheFolder(cacheRoot, spelling).Dispose(); }) is IOException,
+                    "A cache folder was pinned under a differently cased name: " + spelling);
+                Assert(Caught(delegate { InstallerEngine.DeletePinnedCacheFolder(cacheRoot, spelling); }) is IOException,
+                    "A cache folder was deleted under a differently cased name: " + spelling);
+                Assert(Directory.Exists(folder) && File.Exists(file), "A differently cased delete touched the cache folder.");
+            }
+            // 파일: 부모 최종 경로 + 실제 이름이면 통과, 이름이나 부모 폴더의 대소문자만 달라도 거절한다
+            string folderFinal = Path.GetDirectoryName(InstallerEngine.CacheFinalPathForTest(file));
+            Assert(Path.GetFileName(folderFinal) == "Case-Folder", "The kernel final path did not keep the folder's real name: " + folderFinal);
+            InstallerEngine.CheckCacheFileForTest(file, Path.Combine(folderFinal, "Data.bin"));
+            foreach (string expected in new[] { Path.Combine(folderFinal, "data.bin"), Path.Combine(folderFinal, "DATA.BIN"), Path.Combine(Path.Combine(cacheRoot, "case-folder"), "Data.bin") })
+                Assert(Caught(delegate { InstallerEngine.CheckCacheFileForTest(file, expected); }) is IOException,
+                    "A cache file passed a final path check that differs only in case: " + expected);
+            // 정리 전체 경로도 루트 표기의 대소문자와 상관없이 실제 이름으로 대조해 묵은 폴더를 지운다
+            string stale = Path.Combine(cacheRoot, "Old-Empty-Folder");
+            Directory.CreateDirectory(stale);
+            Age(folder, DateTime.UtcNow);
+            Directory.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddDays(-3));
+            int removed = InstallerEngine.CleanupStaleCache(cacheRoot.ToUpperInvariant(), pendingRoot, TimeSpan.FromHours(24));
+            Assert(removed == 1 && !Directory.Exists(stale) && File.Exists(file), "Case-insensitive root cleanup removed " + removed + " folders instead of the one stale folder.");
+            HashSet<string> realAfter = InstallerCacheFolders();
+            Assert(realBefore.IsSubsetOf(realAfter), "The isolated case check removed a real installer cache folder.");
+        }
+        finally { if (Directory.Exists(sandbox)) Directory.Delete(sandbox, true); }
+    }
+    // r3 GA1: 읽기 전용 표시 없이 내용 쓰기(FILE_WRITE_DATA)만 ACL로 막힌 닫힌 거래의 백업 파일과 기록도 정리된다
+    private static void CheckStaleCacheWriteDenied()
+    {
+        HashSet<string> realBefore = InstallerCacheFolders();
+        string sandbox = Path.Combine(Root, "stale-cache-write-denied-" + Guid.NewGuid().ToString("N"));
+        string cacheRoot = Path.Combine(sandbox, "Cache"), pendingRoot = Path.Combine(sandbox, "Pending");
+        Directory.CreateDirectory(cacheRoot); Directory.CreateDirectory(pendingRoot);
+        var user = WindowsIdentity.GetCurrent().User;
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(user,
+            System.Security.AccessControl.FileSystemRights.WriteData, System.Security.AccessControl.AccessControlType.Deny);
+        var denied = new List<string>();
+        try
+        {
+            string closed = Path.Combine(cacheRoot, "old-write-denied-transaction");
+            Directory.CreateDirectory(Path.Combine(closed, "application"));
+            string backup = Path.Combine(closed, "application", "backup.bin");
+            File.WriteAllText(backup, "backup");
+            File.WriteAllText(Path.Combine(closed, "stage.txt"), "installed");
+            string journal = Path.Combine(closed, "transaction.json");
+            InstallerEngine.WriteJson(journal, new UpdateBackup {
+                Directory = closed, OriginalDirectory = Path.Combine(sandbox, "app"), State = "installed", Files = new List<BackupFile>(),
+                Registry = new List<RegistrySnapshot>(), Shortcuts = new List<ShortcutSnapshot>(), OwnerProcessId = Int32.MaxValue - 7, OwnerStartTicks = 1 });
+            Age(closed, DateTime.UtcNow.AddDays(-3));
+            foreach (string file in new[] { backup, journal })
+            {
+                var acl = File.GetAccessControl(file);
+                acl.AddAccessRule(deny);
+                File.SetAccessControl(file, acl);
+                denied.Add(file);
+                Assert((File.GetAttributes(file) & FileAttributes.ReadOnly) == 0, "The write-denied test file is marked read-only.");
+                Exception write = Caught(delegate { using (new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { } });
+                Assert(write is UnauthorizedAccessException, "The ACL did not deny content writes: " + (write == null ? "opened" : write.GetType().Name));
+            }
+            Directory.SetLastWriteTimeUtc(Path.Combine(closed, "application"), DateTime.UtcNow.AddDays(-3));
+            Directory.SetLastWriteTimeUtc(closed, DateTime.UtcNow.AddDays(-3));
+            int removed = InstallerEngine.CleanupStaleCache(cacheRoot, pendingRoot, TimeSpan.FromHours(24));
+            Assert(removed == 1 && !Directory.Exists(closed), "Cleanup removed " + removed + " folders; a closed transaction with write-denied files " +
+                (Directory.Exists(closed) ? "remains: " + String.Join(", ", Directory.GetFileSystemEntries(closed, "*", SearchOption.AllDirectories)) : "is gone") + ".");
+            Assert(Directory.GetFileSystemEntries(cacheRoot).Length == 0, "Write-denied cleanup left entries in the sandbox cache.");
+            HashSet<string> realAfter = InstallerCacheFolders();
+            Assert(realBefore.IsSubsetOf(realAfter), "The isolated write-denied cleanup removed a real installer cache folder.");
+        }
+        finally
+        {
+            foreach (string file in denied)
+                if (File.Exists(file)) { var acl = File.GetAccessControl(file); acl.RemoveAccessRule(deny); File.SetAccessControl(file, acl); }
+            if (Directory.Exists(sandbox)) Directory.Delete(sandbox, true);
+        }
+    }
+    [DllImport("kernel32.dll", EntryPoint="CreateSymbolicLinkW", CharSet=CharSet.Unicode, SetLastError=true)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool CreateSymbolicLinkForTest(string link, string target, int flags);
     private static bool Same(string first, string second) { return string.Equals(Path.GetFullPath(first).TrimEnd('\\'), Path.GetFullPath(second).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }
     private static bool IsInside(string file, string parent) { return Path.GetFullPath(file).StartsWith(Path.GetFullPath(parent).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase); }
     // The fixture app overwrites its receipt. The job also counts a short-lived duplicate launch or backend.

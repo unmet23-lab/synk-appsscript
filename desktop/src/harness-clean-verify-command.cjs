@@ -213,43 +213,90 @@ async function windowsChildren(pid, sinceMs) {
   return parseWindowsChildren(output, sinceMs);
 }
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const EXIT_WAIT_MS = 3000;
+const EXIT_POLL_MS = 50;
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function processAlive(pid) {
+// ESRCH is the only proof a PID has ended: libuv reports it once the process has an exit code, even
+// while Win32_Process still lists the dying object. EPERM and every other answer count as running.
+function processRunning(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code !== 'ESRCH'; }
 }
 
-async function taskkillTree(pids, { settleMs = 2000, pollMs = 100 } = {}) {
+// A monotonic clock: a wall-clock adjustment during the wait cannot stretch or shrink the deadline.
+const monotonicMs = () => Number(process.hrtime.bigint() / 1000000n);
+
+// Returns the PIDs still running after up to timeoutMs of short polls. Elapsed time only accumulates
+// forward steps, and the poll count is capped, so even an injected clock that jumps back ends the wait.
+async function waitForExit(pids, { running = processRunning, timeoutMs = EXIT_WAIT_MS, intervalMs = EXIT_POLL_MS,
+  sleep = delay, now = monotonicMs } = {}) {
+  const maxPolls = Math.max(1, Math.ceil(timeoutMs / Math.max(1, intervalMs)));
+  let elapsed = 0;
+  let polls = 0;
+  let last = now();
+  let pending = pids.filter(pid => running(pid));
+  while (pending.length && elapsed < timeoutMs && polls < maxPolls) {
+    await sleep(intervalMs);
+    polls += 1;
+    const current = now();
+    elapsed += Number.isFinite(current - last) ? Math.max(0, current - last) : 0;
+    last = current;
+    pending = pending.filter(pid => running(pid));
+  }
+  return pending;
+}
+
+async function taskkillTree(pids, { run = execTool, wait = waitForExit, file, settleMs, pollMs } = {}) {
   if (!pids.length) return;
   try {
-    await execTool(windowsTool('taskkill.exe'), ['/T', '/F', ...pids.flatMap(pid => ['/PID', String(pid)])]);
+    await run(file ?? windowsTool('taskkill.exe'), ['/T', '/F', ...pids.flatMap(pid => ['/PID', String(pid)])]);
   } catch (error) {
     // An exit status (128: the process already ended) is checked by the next listing; a missing tool is not.
     if (typeof error.code !== 'number') throw error;
   }
-  // TerminateProcess signals exit asynchronously; wait briefly for killed PIDs to disappear from the kernel
-  // so the immediate WMI Win32_Process listing does not flag an already-dying descendant on a busy runner.
-  const deadline = Date.now() + settleMs;
-  while (Date.now() < deadline && pids.some(processAlive)) await sleep(pollMs);
+  // taskkill /F returns once termination is requested, not once the processes have ended.
+  if (wait === waitForExit && (settleMs !== undefined || pollMs !== undefined)) {
+    await waitForExit(pids, {
+      ...(settleMs !== undefined ? { timeoutMs: settleMs } : {}),
+      ...(pollMs !== undefined ? { intervalMs: pollMs } : {}),
+    });
+  } else {
+    await wait(pids);
+  }
 }
 
-async function stopWindowsDescendants(pid, sinceMs, tools = { list: windowsChildren, kill: taskkillTree }) {
-  const wait = tools.wait || sleep;
+// A busy runner can still list a child that taskkill already ended. Give the listed children a short
+// grace, list again (a child started after the kill is caught there), and count only PIDs that still run.
+async function settleWindowsChildren(pid, sinceMs, listed, { list = windowsChildren, running = processRunning,
+  wait = waitForExit } = {}) {
+  await wait(listed, { running });
+  return (await list(pid, sinceMs)).filter(child => running(child));
+}
+
+const WINDOWS_TOOLS = Object.freeze({ list: windowsChildren, kill: taskkillTree, settle: settleWindowsChildren });
+
+// Win32_Process can keep listing a child that already exited. With the default tools, or an injected
+// isAlive, only listed PIDs that are still running count, so an ended child is not reported as a leak.
+async function stopWindowsDescendants(pid, sinceMs, tools = WINDOWS_TOOLS) {
+  const wait = tools.wait || delay;
+  const checkAlive = typeof tools.isAlive === 'function' ? tools.isAlive : (tools === WINDOWS_TOOLS ? processRunning : null);
+  const living = pids => (checkAlive ? pids.filter(child => checkAlive(child)) : pids);
   await tools.kill([pid]);
-  let children = await tools.list(pid, sinceMs);
+  let children = living(await tools.list(pid, sinceMs));
   if (!children.length) return false;
   // Same grace as the Unix path: a helper may still be draining work as its parent exits.
   await wait(250);
-  children = await tools.list(pid, sinceMs);
+  children = living(await tools.list(pid, sinceMs));
   if (!children.length) return false;
   await tools.kill(children);
   let remaining = await tools.list(pid, sinceMs);
-  // WMI Win32_Process can briefly lag behind taskkill /T /F on a busy Windows runner; retry a few times
-  // before treating the descendant as a true survivor.
-  for (let attempt = 0; remaining.length && attempt < 3; attempt += 1) {
-    await wait(250);
-    await tools.kill(remaining);
-    remaining = await tools.list(pid, sinceMs);
+  if (remaining.length && tools.settle) remaining = await tools.settle(pid, sinceMs, remaining);
+  if (remaining.length && (tools === WINDOWS_TOOLS || (!tools.settle && tools.wait))) {
+    for (let attempt = 0; remaining.length && attempt < 3; attempt += 1) {
+      await wait(250);
+      await tools.kill(remaining);
+      remaining = living(await tools.list(pid, sinceMs));
+    }
   }
   if (remaining.length) throw new Error('Windows descendants survived cleanup: ' + remaining.join(', '));
   return true;
@@ -324,6 +371,6 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
 }
 
 module.exports = {
-  installedCommand, isWithin, parseWindowsChildren, runCommand, stageEnvironment, stopWindowsDescendants, toolPath,
-  windowsChildren, windowsChildrenScript,
+  installedCommand, isWithin, parseWindowsChildren, processRunning, runCommand, settleWindowsChildren, stageEnvironment,
+  stopWindowsDescendants, taskkillTree, toolPath, waitForExit, windowsChildren, windowsChildrenScript,
 };

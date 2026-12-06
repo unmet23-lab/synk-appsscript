@@ -10,7 +10,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const 수 = require('../tools/수집/오리진원천수집.js');
-const { 공용작업본 } = require('../tools/lib/공용작업본.js');
+const { 공용작업본, 원문작업본 } = require('../tools/lib/공용작업본.js');
 
 const 뿌리 = path.resolve(__dirname, '..');
 const 지금 = Date.parse('2026-12-02T03:00:00Z'); // 서울 2026-12-02 12:00
@@ -791,8 +791,10 @@ test('저장소 안에 아무것도 쓰지 않는다: 기본 저장 자리는 �
   const 기본 = 수.기본저장뿌리();
   if (!process.env.SYNK_COLLECT_DIR) {
     assert.ok(기본.startsWith(path.join(공용작업본(뿌리), '.tmp') + path.sep), 기본);
-    // 저장 자리는 공용 작업본 안에 있으므로 그 작업본에서 묻는다(회차 사본에서 물으면 「저장소 밖 경로」로 128이 난다).
-    const g = spawnSync('git', ['check-ignore', '-q', path.join(기본, 날짜, 'PULSE_줄.jsonl')], { cwd: 공용작업본(뿌리) });
+    // 저장 자리는 공용 작업본 안이다(회차 사본에서 절대 경로로 물으면 「저장소 밖 경로」로 128이 난다). 무시 규칙(.gitignore)은
+    // 체크아웃된 원문 작업본에서 상대 경로로 묻는다 — 평소엔 공용 작업본 그대로, --no-checkout 공용 클론(일꾼 서버)에선 이 워크트리.
+    const 상대 = path.relative(공용작업본(뿌리), path.join(기본, 날짜, 'PULSE_줄.jsonl'));
+    const g = spawnSync('git', ['check-ignore', '-q', 상대], { cwd: 원문작업본(뿌리) });
     if (g.status !== null && g.error == null) assert.equal(g.status, 0, '.tmp/수집/오리진은 git이 무시한다');
   }
   const 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-origin-dry-'));

@@ -4,6 +4,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace Synk.SignalInstaller
 {
@@ -427,5 +430,441 @@ namespace Synk.SignalInstaller
                 throw FailureKind.Tag(new InstallFailure(error.Message+"\n"+(backup.DirectoryExisted?"이전 앱 파일·설치 등록·바로가기를 되돌렸어요.":"덜 설치된 파일·설치 등록·바로가기를 지웠어요.")+" 계정과 앱 기록은 그대로예요. 다시 해 보거나 닫아도 돼요.",true,true),kind);
             }
         }
+
+        internal static readonly TimeSpan StaleCacheAge = TimeSpan.FromHours(24);
+
+        /// <summary>수동 설치를 열 때 설치를 기다리게 하지 않고 뒤에서 묵은 캐시를 치운다. 무슨 일이 나도 설치는 그대로 간다</summary>
+        internal static void CleanupStaleCacheInBackground()
+        {
+            try
+            {
+                var worker = new Thread(delegate() { try { CleanupStaleCache(); } catch (Exception) { } });
+                worker.IsBackground = true;
+                worker.Priority = ThreadPriority.BelowNormal;
+                worker.Name = "SYNK stale installer cache cleanup";
+                worker.Start();
+            }
+            catch (Exception) { }
+        }
+
+        internal static int CleanupStaleCache()
+        {
+            try
+            {
+                string installer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SYNK", "Installer");
+                return CleanupStaleCache(Path.Combine(installer, "Cache"), Path.Combine(installer, "Pending"), StaleCacheAge);
+            }
+            catch (Exception) { return 0; }
+        }
+
+        /// <summary>
+        /// Installer\Cache 아래에서 주인이 없고 오래된 폴더만 지운다(설치 시험과 지난 설치가 거래 기록 폴더와 풀어 둔 setup.exe를 쌓아 두었다).
+        /// 닫힌 거래(installed · updated · restored)이면서 연 설치기가 끝났고 폴더와 기록이 maxAge보다 오래된 것, 또는 기록 없이 비었거나
+        /// .exe 하나만 든 오래된 추출 폴더만 지운다. Pending 표시가 가리키는 폴더, 열린 거래, 읽지 못한 기록, 연결(ReparsePoint)은 건드리지 않는다.
+        /// Pending을 읽지 못하거나 그 안에 연결이 있으면 아무것도 지우지 않는다. 지운 폴더 수를 돌려준다.
+        /// 검사와 삭제가 같은 대상에 닿도록 Cache와 지울 폴더를 삭제 공유 없이 핸들로 붙잡고(바꿔치기 · 이름 바꾸기 · 정션 교체가 막힌다),
+        /// 핸들로 속성과 실제 경로를 확인한 뒤 그 핸들에서 지운다
+        /// </summary>
+        internal static int CleanupStaleCache(string cacheRoot, string pendingRoot, TimeSpan maxAge)
+        {
+            int removed = 0;
+            try
+            {
+                if (maxAge < TimeSpan.Zero || !Directory.Exists(cacheRoot)) return 0;
+                RejectReparsePoints(cacheRoot);
+                HashSet<string> protectedDirs = PendingTransactionDirectories(pendingRoot);
+                if (protectedDirs == null) return 0;
+                DateTime cutoff = DateTime.UtcNow - maxAge;
+                CacheHandleInfo rootInfo;
+                using (SafeFileHandle root = PinCacheDirectory(cacheRoot, LongCachePath(cacheRoot), false, out rootInfo))
+                {
+                    string rootFinal = CacheFinalPath(root);
+                    foreach (string folder in Directory.GetDirectories(rootFinal))
+                    {
+                        try { if (RemoveStaleCacheFolder(cacheRoot, rootFinal, Path.GetFileName(folder), protectedDirs, cutoff)) removed++; }
+                        catch (Exception) { }
+                    }
+                }
+            }
+            catch (Exception) { }
+            return removed;
+        }
+
+        /// <summary>시험 전용: 묵은 폴더나 그 하위 폴더를 붙잡은 직후에 불린다(붙잡은 뒤 폴더가 정션으로 바뀌는 경쟁을 재현한다). 운영에서는 늘 null</summary>
+        internal static Action<string> CachePinnedHookForTest;
+
+        static string CacheKey(string path) { return Path.GetFullPath(path).TrimEnd('\\'); }
+
+        /// <summary>Pending\*.txt가 가리키는 거래 폴더. 폴더가 없으면 빈 모음, 무엇이든 확인하지 못하면 null(지우지 않는다)</summary>
+        static HashSet<string> PendingTransactionDirectories(string pendingRoot)
+        {
+            var directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                FileAttributes attributes;
+                try { attributes = File.GetAttributes(pendingRoot); }
+                catch (FileNotFoundException) { return directories; }
+                catch (DirectoryNotFoundException) { return directories; }
+                if ((attributes & FileAttributes.ReparsePoint) != 0 || (attributes & FileAttributes.Directory) == 0) return null;
+                RejectReparsePoints(pendingRoot);
+                foreach (string entry in Directory.GetFileSystemEntries(pendingRoot))
+                {
+                    FileAttributes entryAttributes = File.GetAttributes(entry);
+                    if ((entryAttributes & FileAttributes.ReparsePoint) != 0) return null;
+                    if (!entry.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
+                    if ((entryAttributes & FileAttributes.Directory) != 0) return null;
+                    string target = File.ReadAllText(entry).Trim();
+                    if (String.IsNullOrWhiteSpace(target) || !Path.IsPathRooted(target)) return null;
+                    directories.Add(CacheKey(target));
+                    // 짧은 이름(8.3)으로 적힌 표시도 실제 경로와 맞춰 본다
+                    directories.Add(LongCachePath(target));
+                }
+                return directories;
+            }
+            catch (Exception) { return null; }
+        }
+
+        static bool RemoveStaleCacheFolder(string cacheRoot, string rootFinal, string name, HashSet<string> protectedDirs, DateTime cutoff)
+        {
+            string folder = rootFinal + "\\" + name;
+            if (protectedDirs.Contains(CacheKey(Path.Combine(cacheRoot, name))) || protectedDirs.Contains(CacheKey(folder))) return false;
+            CacheHandleInfo info;
+            SafeFileHandle pinned;
+            // 연결이거나 다른 곳으로 옮겨졌거나 누가 쓰고 있으면 열지 못한다. 그러면 건드리지 않는다
+            try { pinned = PinCacheDirectory(folder, folder, true, out info); }
+            catch (IOException) { return false; }
+            using (pinned)
+            {
+                if (CachePinnedHookForTest != null) CachePinnedHookForTest(folder);
+                if (info.LastWriteUtc > cutoff) return false;
+                FileSystemInfo[] journals = new DirectoryInfo(folder).GetFileSystemInfos("transaction.json");
+                // 대소문자를 가리는 폴더에 기록이 둘 이상 보이면 무엇이 진짜인지 모르므로 건드리지 않는다
+                if (journals.Length > 1) return false;
+                if (journals.Length == 1)
+                {
+                    // NTFS가 돌려준 실제 이름으로 경로를 만든다(최종 경로를 대소문자까지 그대로 대조한다)
+                    string journalName = journals[0].Name;
+                    string journal = folder + "\\" + journalName;
+                    UpdateBackup backup;
+                    try
+                    {
+                        CacheHandleInfo journalInfo;
+                        // 읽는 동안 기록을 바꾸거나 지우거나 바꿔치지 못하게 읽기 공유만 연다. 연결이나 폴더면 여기서 거절된다
+                        using (OpenCacheFile(journal, CacheReadAttributes, CacheShareRead, journal, out journalInfo))
+                        {
+                            if (journalInfo.LastWriteUtc > cutoff) return false;
+                            backup = ReadJson<UpdateBackup>(journal);
+                        }
+                    }
+                    catch (Exception) { return false; }
+                    if (backup == null || !ClosedStates.Contains(backup.State) || String.IsNullOrWhiteSpace(backup.Directory) ||
+                        !(SamePath(backup.Directory, folder) || SamePath(backup.Directory, Path.Combine(cacheRoot, name)) ||
+                          String.Equals(LongCachePath(backup.Directory), folder, StringComparison.OrdinalIgnoreCase)) ||
+                        OwnerMayBeRunning(backup)) return false;
+                    if (!NoLinksBelow(new DirectoryInfo(folder))) return false;
+                    // 기록은 마지막에 지운다. 도중에 꺼지면 기록이 남아 다음에 다시 가린다
+                    DeletePinnedContents(folder, journalName);
+                    DeleteCacheFile(journal);
+                    MarkForDeletion(pinned, info.Attributes);
+                    return true;
+                }
+                // 기록이 없는 폴더: 비었거나 setup.exe 같은 .exe 하나만 든 추출 폴더만 본다
+                FileSystemInfo[] entries = new DirectoryInfo(folder).GetFileSystemInfos();
+                if (entries.Length > 1) return false;
+                if (entries.Length == 1)
+                {
+                    FileSystemInfo executable = entries[0];
+                    if ((executable.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0 ||
+                        !String.Equals(Path.GetExtension(executable.Name), ".exe", StringComparison.OrdinalIgnoreCase)) return false;
+                    // 돌고 있거나 누가 연 .exe는 배타적으로 열리지 않는다(OpenCacheFileForDelete). 그러면 속성도 건드리지 않고 폴더째 남긴다
+                    try
+                    {
+                        CacheHandleInfo executableInfo;
+                        using (SafeFileHandle handle = OpenCacheFileForDelete(folder + "\\" + executable.Name, out executableInfo))
+                        {
+                            if (executableInfo.LastWriteUtc > cutoff) return false;
+                            MarkForDeletion(handle, executableInfo.Attributes);
+                        }
+                    }
+                    catch (IOException) { return false; }
+                    catch (UnauthorizedAccessException) { return false; }
+                }
+                MarkForDeletion(pinned, info.Attributes);
+                return true;
+            }
+        }
+
+        /// <summary>아래 어디에도 연결(정션 · 심볼릭 링크)이 없으면 참이다. 연결 안으로는 들어가지 않는다</summary>
+        static bool NoLinksBelow(DirectoryInfo directory)
+        {
+            foreach (FileSystemInfo entry in directory.GetFileSystemInfos())
+            {
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+                var child = entry as DirectoryInfo;
+                if (child != null && !NoLinksBelow(child)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 붙잡은 폴더 안을 비운다(skipName은 남긴다). 하위 폴더도 삭제 공유 없이 붙잡고 실제 경로를 확인한 뒤 그 핸들에서 지운다.
+        /// 연결 · 하드 링크 · 옮겨진 폴더를 만나면 IOException으로 멈춘다
+        /// </summary>
+        static void DeletePinnedContents(string directoryFinal, string skipName)
+        {
+            foreach (FileSystemInfo entry in new DirectoryInfo(directoryFinal).GetFileSystemInfos())
+            {
+                if (skipName != null && String.Equals(entry.Name, skipName, StringComparison.Ordinal)) continue;
+                if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Refusing to follow a link in the installer cache.");
+                string child = directoryFinal + "\\" + entry.Name;
+                if ((entry.Attributes & FileAttributes.Directory) != 0)
+                {
+                    CacheHandleInfo info;
+                    using (SafeFileHandle handle = PinCacheDirectory(child, child, true, out info))
+                    {
+                        if (CachePinnedHookForTest != null) CachePinnedHookForTest(child);
+                        DeletePinnedContents(child, null);
+                        MarkForDeletion(handle, info.Attributes);
+                    }
+                }
+                else DeleteCacheFile(child);
+            }
+        }
+
+        /// <summary>폴더를 삭제 공유 없이 붙잡는다(닫기 전까지 지우기 · 이름 바꾸기 · 정션 교체가 막힌다). 연결이면 IOException</summary>
+        internal static SafeFileHandle PinCacheFolder(string cacheRoot, string folderName)
+        {
+            CacheHandleInfo info;
+            string child = PinnedChildPath(cacheRoot, folderName);
+            return PinCacheDirectory(child, child, true, out info);
+        }
+
+        /// <summary>
+        /// 부모 폴더를 붙잡아 커널이 정한 최종 경로를 얻고 그 뒤에 이름을 붙인다. 부모(호출자가 넘긴 문자열)만 대소문자 차이를 허용하고,
+        /// 붙인 이름은 아래에서 대소문자까지 그대로(Ordinal) 대조된다
+        /// </summary>
+        static string PinnedChildPath(string parent, string name)
+        {
+            CacheHandleInfo parentInfo;
+            using (SafeFileHandle handle = PinCacheDirectory(parent, LongCachePath(parent), false, out parentInfo))
+                return CacheFinalPath(handle) + "\\" + name;
+        }
+
+        /// <summary>시험 전용: 파일을 연결을 따라가지 않고 열어 커널이 정한 최종 경로를 돌려준다</summary>
+        internal static string CacheFinalPathForTest(string path)
+        {
+            using (SafeFileHandle handle = CacheOpenFile(path, CacheReadAttributes, CacheShareRead | CacheShareWrite | CacheShareDelete, IntPtr.Zero, CacheOpenExisting, CacheOpenReparsePoint, IntPtr.Zero))
+            {
+                if (handle.IsInvalid) throw new IOException("Could not open a test path (Win32 " + Marshal.GetLastWin32Error() + ").");
+                return CacheFinalPath(handle);
+            }
+        }
+
+        /// <summary>시험 전용: 캐시 파일을 열어 실제 최종 경로가 expectedFinal과 대소문자까지 같은지 본다. 다르면 IOException</summary>
+        internal static void CheckCacheFileForTest(string path, string expectedFinal)
+        {
+            CacheHandleInfo info;
+            using (OpenCacheFile(path, CacheReadAttributes, CacheShareRead | CacheShareWrite | CacheShareDelete, expectedFinal, out info)) { }
+        }
+
+        /// <summary>붙잡은 핸들로 폴더와 그 안을 지운다. 연결 · 하드 링크를 만나면 따라가지 않고 IOException으로 멈춘다</summary>
+        internal static void DeletePinnedCacheFolder(string cacheRoot, string folderName)
+        {
+            CacheHandleInfo info;
+            string child = PinnedChildPath(cacheRoot, folderName);
+            using (SafeFileHandle handle = PinCacheDirectory(child, child, true, out info))
+            {
+                DeletePinnedContents(CacheFinalPath(handle), null);
+                MarkForDeletion(handle, info.Attributes);
+            }
+        }
+
+        static void DeleteCacheFile(string path)
+        {
+            CacheHandleInfo info;
+            using (SafeFileHandle handle = OpenCacheFileForDelete(path, out info))
+                MarkForDeletion(handle, info.Attributes);
+        }
+
+        /// <summary>
+        /// 지울 파일을 배타적으로(공유 0) 연다. 다른 프로그램이 연 파일은 ERROR_SHARING_VIOLATION으로 열리지 않는다.
+        /// 읽기 전용이 아니면 쓰기 권한도 청해, 실행 이미지로 매핑된 .exe(핸들을 닫고 돌고 있는 setup.exe)도 여기서 거절된다.
+        /// 읽기 전용 파일은 쓰기를 청할 수 없어 MarkForDeletion이 지우기에 실패하면 속성을 원래대로 되돌린다
+        /// </summary>
+        static SafeFileHandle OpenCacheFileForDelete(string path, out CacheHandleInfo info)
+        {
+            CacheHandleInfo probe;
+            using (OpenCacheFile(path, CacheReadAttributes, CacheShareRead | CacheShareWrite | CacheShareDelete, path, out probe)) { }
+            uint access = CacheReadAttributes | CacheWriteAttributes | CacheDeleteAccess;
+            SafeFileHandle handle;
+            if ((probe.Attributes & CacheAttributeReadOnly) == 0)
+            {
+                int code;
+                handle = TryOpenCacheFile(path, access | CacheWriteData, 0, path, out info, out code);
+                // 내용 쓰기만 ACL로 막힌 파일(ERROR_ACCESS_DENIED)은 쓰기를 빼고 한 번 더 연다. 실행 중이거나 누가 연 파일(ERROR_SHARING_VIOLATION)은
+                // 다시 열지 않고 그대로 거절한다. 쓰기 없이 열린 실행 이미지는 보통 삭제(MarkForDeletion)를 커널이 거절한다
+                if (handle == null)
+                {
+                    if (code != CacheErrorAccessDenied) throw new IOException("Could not open an installer cache file (Win32 " + code + ").");
+                    handle = OpenCacheFile(path, access, 0, path, out info);
+                }
+            }
+            else handle = OpenCacheFile(path, access, 0, path, out info);
+            if (info.IndexHigh != probe.IndexHigh || info.IndexLow != probe.IndexLow || info.VolumeSerial != probe.VolumeSerial ||
+                (info.Attributes & CacheAttributeReadOnly) != (probe.Attributes & CacheAttributeReadOnly))
+            {
+                handle.Dispose();
+                throw new IOException("An installer cache file changed while it was being opened.");
+            }
+            return handle;
+        }
+
+        /// <summary>
+        /// 폴더를 연결을 따라가지 않고 삭제 공유 없이 연다. 그 핸들이 열려 있는 동안 폴더를 지우거나 이름을 바꿀 수 없다.
+        /// 지울 폴더(forDelete)는 읽기 공유만 주어 다른 프로그램이 쓰기 · 삭제 권한으로 열지 못한다. Cache 루트는 다른 설치기가 새 폴더를 만들 수 있게 쓰기 공유를 둔다.
+        /// 공유 모드는 FILE_WRITE_ATTRIBUTES만 청한 핸들을 막지 못해 빈 폴더가 정션으로 바뀔 수는 있다. 그래서 이 안의 모든 자식은
+        /// 열자마자 GetFinalPathNameByHandleW가 붙잡은 부모 경로 + 이름과 같은지 보고, 다르면 아무것도 바꾸지 않고 멈춘다.
+        /// 폴더가 아니거나 연결이거나 실제 경로가 expectedFinal과 다르면 IOException
+        /// </summary>
+        static SafeFileHandle PinCacheDirectory(string path, string expectedFinal, bool forDelete, out CacheHandleInfo info)
+        {
+            uint access = CacheListDirectory | CacheReadAttributes | (forDelete ? CacheWriteAttributes | CacheDeleteAccess : 0);
+            uint share = forDelete ? CacheShareRead : CacheShareRead | CacheShareWrite;
+            SafeFileHandle handle = CacheOpenFile(path, access, share, IntPtr.Zero, CacheOpenExisting,
+                CacheBackupSemantics | CacheOpenReparsePoint, IntPtr.Zero);
+            if (handle.IsInvalid) { int code = Marshal.GetLastWin32Error(); handle.Dispose(); throw new IOException("Could not pin an installer cache folder (Win32 " + code + ")."); }
+            try
+            {
+                if (!CacheGetInfo(handle, out info)) throw new IOException("Could not read an installer cache folder (Win32 " + Marshal.GetLastWin32Error() + ").");
+                if ((info.Attributes & CacheAttributeDirectory) == 0 || (info.Attributes & CacheAttributeReparsePoint) != 0)
+                    throw new IOException("Refusing to follow a link in the installer cache.");
+                // Cache 루트(forDelete가 아님)만 호출자 문자열의 대소문자 차이를 허용한다. 그 아래는 붙잡은 부모의 최종 경로 + NTFS가 준
+                // 실제 이름이므로 대소문자까지 같아야 한다(대소문자를 가리는 폴더에서 정션 너머의 다른 대소문자 경로를 막는다)
+                if (!String.Equals(CacheFinalPath(handle), expectedFinal.TrimEnd('\\'), forDelete ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("An installer cache folder resolved outside its expected place.");
+                return handle;
+            }
+            catch { handle.Dispose(); throw; }
+        }
+
+        /// <summary>
+        /// 파일을 연결을 따라가지 않고 연다. 폴더 · 연결 · 다른 이름이 붙은 하드 링크이거나, 중간 폴더가 정션으로 바뀌어
+        /// 실제 경로(GetFinalPathNameByHandleW)가 expectedFinal과 다르면 IOException. 확인은 핸들로 무엇을 바꾸기 전에 끝난다
+        /// </summary>
+        static SafeFileHandle OpenCacheFile(string path, uint access, uint share, string expectedFinal, out CacheHandleInfo info)
+        {
+            int code;
+            SafeFileHandle handle = TryOpenCacheFile(path, access, share, expectedFinal, out info, out code);
+            if (handle == null) throw new IOException("Could not open an installer cache file (Win32 " + code + ").");
+            return handle;
+        }
+
+        /// <summary>OpenCacheFile과 같되 열기 자체가 실패하면 null과 Win32 오류 번호를 돌려준다. 열린 뒤의 확인 실패는 IOException</summary>
+        static SafeFileHandle TryOpenCacheFile(string path, uint access, uint share, string expectedFinal, out CacheHandleInfo info, out int code)
+        {
+            info = default(CacheHandleInfo);
+            SafeFileHandle handle = CacheOpenFile(path, access, share, IntPtr.Zero, CacheOpenExisting, CacheOpenReparsePoint, IntPtr.Zero);
+            if (handle.IsInvalid) { code = Marshal.GetLastWin32Error(); handle.Dispose(); return null; }
+            code = 0;
+            try
+            {
+                if (!CacheGetInfo(handle, out info)) throw new IOException("Could not read an installer cache file (Win32 " + Marshal.GetLastWin32Error() + ").");
+                if ((info.Attributes & (CacheAttributeDirectory | CacheAttributeReparsePoint)) != 0) throw new IOException("Refusing to delete a link in the installer cache.");
+                if (info.Links > 1) throw new IOException("Refusing to touch a hard-linked file in the installer cache.");
+                // 파일은 늘 붙잡은 부모의 최종 경로 + NTFS가 준 실제 이름으로 대조하므로 대소문자까지 같아야 한다
+                if (!String.Equals(CacheFinalPath(handle), expectedFinal.TrimEnd('\\'), StringComparison.Ordinal))
+                    throw new IOException("An installer cache file resolved outside its expected place.");
+                return handle;
+            }
+            catch { handle.Dispose(); throw; }
+        }
+
+        /// <summary>
+        /// 열린 핸들 자체에 보통 삭제(FileDispositionInfo)를 건다(핸들을 닫으면 사라진다). POSIX 삭제는 쓰지 않는다:
+        /// 보통 삭제는 실행 이미지로 매핑된 파일을 커널이 거절해 돌고 있는 setup.exe가 남는다.
+        /// 삭제를 막는 읽기 전용 속성만 잠깐 풀고, 그래도 지우지 못하면 원래 속성으로 되돌린 뒤 IOException
+        /// </summary>
+        static void MarkForDeletion(SafeFileHandle handle, uint attributes)
+        {
+            byte delete = 1;
+            if ((attributes & CacheAttributeReadOnly) == 0)
+            {
+                if (!CacheSetDisposition(handle, CacheFileDispositionInfo, ref delete, 1))
+                    throw new IOException("Could not delete an installer cache entry (Win32 " + Marshal.GetLastWin32Error() + ").");
+                return;
+            }
+            // SetFileInformationByHandle(FileBasicInfo)로 바꿀 수 있는 비트만 다룬다(압축 · 연결 같은 비트가 섞이면 설정이 거절된다)
+            uint settable = attributes & CacheSettableAttributes;
+            uint cleared = settable & ~CacheAttributeReadOnly;
+            var basic = new CacheBasicInfo { FileAttributes = cleared == 0 ? CacheAttributeNormal : cleared };
+            if (!CacheSetBasicInfo(handle, CacheFileBasicInfo, ref basic, Marshal.SizeOf(typeof(CacheBasicInfo))))
+                throw new IOException("Could not clear installer cache attributes (Win32 " + Marshal.GetLastWin32Error() + ").");
+            if (CacheSetDisposition(handle, CacheFileDispositionInfo, ref delete, 1)) return;
+            int code = Marshal.GetLastWin32Error();
+            var original = new CacheBasicInfo { FileAttributes = settable };
+            CacheSetBasicInfo(handle, CacheFileBasicInfo, ref original, Marshal.SizeOf(typeof(CacheBasicInfo)));
+            throw new IOException("Could not delete an installer cache entry (Win32 " + code + ").");
+        }
+
+        static string CacheFinalPath(SafeFileHandle handle)
+        {
+            var buffer = new System.Text.StringBuilder(1024);
+            uint length = CacheGetFinalPathName(handle, buffer, (uint)buffer.Capacity, 0);
+            if (length >= buffer.Capacity)
+            {
+                buffer = new System.Text.StringBuilder((int)length + 1);
+                length = CacheGetFinalPathName(handle, buffer, (uint)buffer.Capacity, 0);
+            }
+            if (length == 0 || length >= buffer.Capacity) throw new IOException("Could not resolve an installer cache path (Win32 " + Marshal.GetLastWin32Error() + ").");
+            return StripLongPathPrefix(buffer.ToString(0, (int)length)).TrimEnd('\\');
+        }
+
+        static string StripLongPathPrefix(string path)
+        {
+            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) return @"\\" + path.Substring(8);
+            if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) return path.Substring(4);
+            return path;
+        }
+
+        /// <summary>전체 경로를 긴 이름으로 바꾼다. 없는 경로이면 전체 경로 그대로</summary>
+        static string LongCachePath(string path)
+        {
+            string full = CacheKey(path);
+            var buffer = new System.Text.StringBuilder(1024);
+            uint length = CacheGetLongPathName(full, buffer, (uint)buffer.Capacity);
+            return length > 0 && length < buffer.Capacity ? StripLongPathPrefix(buffer.ToString(0, (int)length)).TrimEnd('\\') : full;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct CacheHandleInfo
+        {
+            public uint Attributes, CreationLow, CreationHigh, AccessLow, AccessHigh, WriteLow, WriteHigh, VolumeSerial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+            public DateTime LastWriteUtc { get { return DateTime.FromFileTimeUtc(((long)WriteHigh << 32) | WriteLow); } }
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct CacheBasicInfo { public long CreationTime, LastAccessTime, LastWriteTime, ChangeTime; public uint FileAttributes; }
+
+        const uint CacheListDirectory = 0x1, CacheWriteData = 0x2, CacheReadAttributes = 0x80, CacheWriteAttributes = 0x100, CacheDeleteAccess = 0x10000;
+        const int CacheErrorAccessDenied = 5;
+        const uint CacheShareRead = 1, CacheShareWrite = 2, CacheShareDelete = 4, CacheOpenExisting = 3;
+        const uint CacheBackupSemantics = 0x02000000, CacheOpenReparsePoint = 0x00200000;
+        const uint CacheAttributeReadOnly = 0x1, CacheAttributeHidden = 0x2, CacheAttributeSystem = 0x4, CacheAttributeDirectory = 0x10,
+            CacheAttributeNormal = 0x80, CacheAttributeReparsePoint = 0x400;
+        // 읽기 전용 · 숨김 · 시스템 · 보관 · 임시 · 오프라인 · 색인 제외
+        const uint CacheSettableAttributes = 0x1 | 0x2 | 0x4 | 0x20 | 0x100 | 0x1000 | 0x2000;
+        const int CacheFileBasicInfo = 0, CacheFileDispositionInfo = 4;
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern SafeFileHandle CacheOpenFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+        [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandle", SetLastError = true)]
+        static extern bool CacheGetInfo(SafeFileHandle handle, out CacheHandleInfo info);
+        [DllImport("kernel32.dll", EntryPoint = "SetFileInformationByHandle", SetLastError = true)]
+        static extern bool CacheSetBasicInfo(SafeFileHandle handle, int kind, ref CacheBasicInfo info, int size);
+        [DllImport("kernel32.dll", EntryPoint = "SetFileInformationByHandle", SetLastError = true)]
+        static extern bool CacheSetDisposition(SafeFileHandle handle, int kind, ref byte delete, int size);
+        [DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint CacheGetFinalPathName(SafeFileHandle handle, System.Text.StringBuilder path, uint size, uint flags);
+        [DllImport("kernel32.dll", EntryPoint = "GetLongPathNameW", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint CacheGetLongPathName(string shortPath, System.Text.StringBuilder longPath, uint size);
     }
 }

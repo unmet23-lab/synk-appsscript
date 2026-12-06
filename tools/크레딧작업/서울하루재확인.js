@@ -23,7 +23,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { 공용작업본 } = require('../lib/공용작업본.js');
+const { 공용작업본, 원문작업본 } = require('../lib/공용작업본.js');
 
 const 문턱 = 9;
 const 최대회차 = 3;
@@ -32,6 +32,8 @@ const 저장소뿌리 = path.resolve(__dirname, '..', '..');
 // 공개 허용 줄(자동 모드)은 공용 작업본에서 돌린 tools/공개.js만 덮는다. 운영 사본은 고치지 않는다.
 const 작업폴더 = 공용작업본(저장소뿌리);
 const 재확인폴더 = 'experiences/path-travel/qa';
+// 지난 회차 폴더는 원문을 읽는 일이다 — --no-checkout 공용 클론(일꾼 서버)이면 이 워크트리에서, 평소엔 공용 작업본에서 찾는다.
+const 원문폴더 = 원문작업본(저장소뿌리);
 
 const 만료모듈 = () => import(pathToFileURL(path.join(__dirname, '..', 'path자료만료.mjs')).href);
 
@@ -153,7 +155,7 @@ function 만들기({ fetch, 지금고정 } = {}) {
       저장();
       return {
         할일: true, 시작, 오늘, 회차: 돈.length + 1, 확인일: 잰.확인일, 달력끝: 잰.달력끝, 마지막날: 잰.마지막날, 남은날: 잰.남은날,
-        기준: 잰.기준, 공개본오류: 잰.공개본?.오류 || null, 저장소확인일: 잰.저장소확인일, 지난폴더: 최근재확인폴더(작업폴더),
+        기준: 잰.기준, 공개본오류: 잰.공개본?.오류 || null, 저장소확인일: 잰.저장소확인일, 지난폴더: 최근재확인폴더(원문폴더),
       };
     },
 

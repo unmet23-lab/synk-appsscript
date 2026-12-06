@@ -16,7 +16,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { 공용작업본 } = require('./lib/공용작업본.js');
+const { 원문작업본 } = require('./lib/공용작업본.js');
 
 const MARK = '〔압축 뒤 영상 입구〕';
 const TAIL_BYTES = 24 * 1024 * 1024;   // 세션 기록 끝 24MB만 본다(압축 직전까지의 일)
@@ -33,7 +33,8 @@ function synkRoot(cwd) {
   let dir = path.resolve(cwd || '.');
   while (true) {
     if (fs.existsSync(path.join(dir, '.git'))) {
-      const shared = 공용작업본(dir);
+      // --no-checkout 공용 클론(일꾼 서버)에는 원문이 없어 그때만 이 워크트리에서 읽는다(평소엔 공용 작업본).
+      const shared = 원문작업본(dir);
       const skill = path.join(shared, '.claude', 'skills', 'synk-video', 'SKILL.md');
       return fs.existsSync(skill) && fs.existsSync(path.join(shared, 'AGENTS.md')) ? shared : null;
     }

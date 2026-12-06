@@ -79,6 +79,8 @@ namespace Synk.SignalInstaller
                         }
                         if (automatic != null) automatic.Trace("fonts", "start");
                         long fontsStart = startup.ElapsedMilliseconds;
+                        // 사람이 연 설치에서만, 기다리지 않고 뒤에서 하루 넘은 주인 없는 캐시를 치운다(실패는 모두 삼킨다)
+                        if (automatic == null) InstallerEngine.CleanupStaleCacheInBackground();
                         cache = InstallerEngine.CreatePrivateCache();
                         ExtractFonts(assembly, cache, productId == "platform");
                         if (automatic != null)

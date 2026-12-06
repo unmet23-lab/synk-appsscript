@@ -9,7 +9,8 @@ const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { verifyCleanup } = require('../src/harness-clean-verify.cjs');
 const {
-  installedCommand, parseWindowsChildren, runCommand, stopWindowsDescendants, windowsChildren, windowsChildrenScript,
+  installedCommand, parseWindowsChildren, runCommand, settleWindowsChildren, stopWindowsDescendants, taskkillTree,
+  waitForExit, windowsChildren, windowsChildrenScript,
 } = require('../src/harness-clean-verify-command.cjs');
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -430,6 +431,141 @@ test('Windows descendant cleanup ignores an already-ended root and reclaims surv
   // A survivor cannot be hidden behind a successful exit status.
   const stubborn = fake([[7], [7], [7], [7], [7], [7]]);
   await assert.rejects(stopWindowsDescendants(42, 1000, stubborn.tools), /survived cleanup: 7/);
+  assert.equal(stubborn.calls.filter(x => x[0] === 'list').length, 6, 'injected tools with wait retry up to three times');
+  const strictLists = [[7], [7], [7]];
+  const strictCalls = [];
+  await assert.rejects(stopWindowsDescendants(42, 1000, {
+    kill: async pids => { strictCalls.push(['kill', pids]); },
+    list: async (pid, since) => { strictCalls.push(['list', pid, since]); return strictLists.shift() ?? []; },
+  }), /survived cleanup: 7/);
+  assert.equal(strictCalls.filter(x => x[0] === 'list').length, 3, 'injected tools without settle or wait list exactly three times');
+});
+
+test('Windows cleanup waits for killed PIDs to end and ignores a listing that still shows an ended child', async () => {
+  // A fake clock: every sleep advances time, so the 3000 ms deadline is reached without real waiting.
+  const clock = () => {
+    let t = 0;
+    return { now: () => t, sleep: async ms => { t += ms; } };
+  };
+  // taskkill returns before the process is gone; taskkillTree polls until ESRCH.
+  const exitsAfter = (polls) => {
+    const seen = new Map();
+    return pid => { const n = (seen.get(pid) ?? 0) + 1; seen.set(pid, n); return n <= polls; };
+  };
+  const c1 = clock();
+  assert.deepEqual(await waitForExit([8720], { running: exitsAfter(4), ...c1 }), []);
+  assert.equal(c1.now(), 4 * 50, 'polls every 50 ms until the PID reports ESRCH');
+  // A process that never ends is still reported after the 3000 ms deadline.
+  const c2 = clock();
+  assert.deepEqual(await waitForExit([7, 8720], { running: pid => pid === 7, ...c2 }), [7]);
+  assert.ok(c2.now() >= 3000 && c2.now() < 3100, String(c2.now()));
+
+  const ran = [];
+  const waited = [];
+  await taskkillTree([7, 8], {
+    file: 'taskkill.exe',
+    run: async (file, args) => { ran.push([file, args]); throw Object.assign(new Error('ended'), { code: 128 }); },
+    wait: async pids => { waited.push(pids); return []; },
+  });
+  assert.deepEqual(ran, [['taskkill.exe', ['/T', '/F', '/PID', '7', '/PID', '8']]]);
+  assert.deepEqual(waited, [[7, 8]], 'an exit status still waits for the PIDs to end');
+  await assert.rejects(taskkillTree([7], { file: 'taskkill.exe', run: async () => { throw new Error('spawn ENOENT'); } }),
+    /ENOENT/, 'a missing tool is not hidden');
+
+  // Default tools: Win32_Process still lists 8720 right after taskkill, but the PID has already ended.
+  const lingering = (lists, running) => {
+    const calls = [];
+    return {
+      calls,
+      tools: {
+        kill: async pids => { calls.push(['kill', pids]); },
+        list: async (pid, since) => { calls.push(['list', pid, since]); return lists.shift() ?? []; },
+        settle: (pid, since, listed) => settleWindowsChildren(pid, since, listed, {
+          running,
+          list: async (p, s) => { calls.push(['relist', p, s]); return lists.shift() ?? []; },
+          wait: (pids, opts) => waitForExit(pids, { ...opts, ...clock() }),
+        }),
+      },
+    };
+  };
+  const ended = lingering([[8720], [8720], [8720], [8720]], () => false);
+  assert.equal(await stopWindowsDescendants(42, 1000, ended.tools), true);
+  assert.deepEqual(ended.calls.map(x => x[0]), ['kill', 'list', 'list', 'kill', 'list', 'relist']);
+  // A child that is really still running fails after the grace, even behind a clean relisting of others.
+  const alive = lingering([[8720], [8720], [8720], [8720, 9000]], pid => pid === 8720);
+  await assert.rejects(stopWindowsDescendants(42, 1000, alive.tools), /survived cleanup: 8720$/);
+  // A child that appears after the kill and is running is caught by the relisting.
+  const late = lingering([[8720], [8720], [8720], [9000]], pid => pid === 9000);
+  await assert.rejects(stopWindowsDescendants(42, 1000, late.tools), /survived cleanup: 9000$/);
+});
+
+test('an already-ended child that Win32_Process keeps listing is not a leak and is not killed (GA2)', async t => {
+  const ghost = () => {
+    const calls = [];
+    const alive = [];
+    return {
+      calls,
+      alive,
+      tools: {
+        kill: async pids => { calls.push(['kill', pids]); },
+        list: async (pid, since) => { calls.push(['list', pid, since]); return [8720]; },
+        isAlive: pid => { alive.push(pid); return false; },
+      },
+    };
+  };
+  const direct = ghost();
+  assert.equal(await stopWindowsDescendants(42, 1000, direct.tools), false);
+  assert.deepEqual(direct.calls.filter(x => x[0] === 'kill'), [['kill', [42]]], 'only the root is asked to stop');
+  assert.ok(direct.alive.includes(8720));
+  // A real child that is still alive is reclaimed as before.
+  let killed = false;
+  const real = {
+    kill: async pids => { if (pids.includes(8720)) killed = true; },
+    list: async () => (killed ? [] : [8720]),
+    isAlive: pid => pid === 8720 && !killed,
+  };
+  assert.equal(await stopWindowsDescendants(42, 1000, real), true);
+  assert.equal(killed, true);
+
+  // End to end: a command that exits 0 while a stale listing still shows 8720 passes.
+  const { root } = fakeProject(t);
+  const options = { phase: 'baseline', index: 0, cwd: root, env: {}, timeoutMs: 20000 };
+  if (process.platform === 'win32') options.env.SystemRoot = process.env.SystemRoot;
+  const command = ghost();
+  const result = await runCommand(node('process.exitCode=0'), options, null,
+    (pid, since) => stopWindowsDescendants(pid, since, command.tools));
+  assert.equal(result.code, 0);
+  assert.equal(result.error, null, result.error);
+  assert.equal(result.leakedGroup, false);
+  assert.equal(result.passed, true);
+  assert.equal(command.calls.filter(x => x[0] === 'kill').length, 1, 'taskkill never runs for the ghost child');
+  assert.ok(command.calls.every(x => x[0] !== 'kill' || !x[1].includes(8720)));
+});
+
+test('waitForExit ends within the 3000 ms limit even when the clock jumps 60 s back (GA5)', async () => {
+  let t = 100_000;
+  let reads = 0;
+  let sleeps = 0;
+  const now = () => {
+    reads += 1;
+    // Right after the wait starts, the wall clock is set back by a minute.
+    if (reads === 2) t -= 60_000;
+    return t;
+  };
+  const sleep = async ms => { sleeps += 1; t += ms; };
+  const pending = await waitForExit([7], { running: () => true, now, sleep });
+  assert.deepEqual(pending, [7]);
+  assert.ok(sleeps <= 3000 / 50, 'finite polls: ' + sleeps);
+  assert.ok(sleeps * 50 <= 3050, 'virtual time spent: ' + sleeps * 50);
+  // A clock that never moves still stops after the poll cap instead of spinning forever.
+  let frozenSleeps = 0;
+  assert.deepEqual(await waitForExit([7], { running: () => true, now: () => 0, sleep: async () => { frozenSleeps += 1; } }), [7]);
+  assert.equal(frozenSleeps, 3000 / 50);
+  // The default clock is monotonic: real waiting is bounded near the 3000 ms limit.
+  const started = performance.now();
+  assert.deepEqual(await waitForExit([7], { running: () => true, intervalMs: 200 }), [7]);
+  const spent = performance.now() - started;
+  assert.ok(spent >= 2900 && spent < 6000, String(spent));
 });
 
 test('Windows child listing reads raw DMTF times and keeps only children created at or after the command start', () => {
