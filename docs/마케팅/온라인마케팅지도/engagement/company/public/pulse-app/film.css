@@ -1594,13 +1594,15 @@ button.sx-fold[aria-expanded=true]{background:var(--sky-fill-hover)}
 .sx-room[data-room-a] .sx-pay-more[open] summary::after{content:' −'}
 .sx-room[data-room-a] .sx-done-next{margin:0}
 /* 12-07 Track 1: 끝맺음의 크몽 구매확정 · 매체별 올리기 · 다음 주문 · 무료 실습 · 작품 소개 동의, 내 제품 광고 진단서 */
-.sx-done-kmong{margin:0;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.72);color:var(--sx-ink);font-weight:700}
+.sx-done-kmong{margin:0;padding:12px 14px;border-radius:12px;background:rgba(11,37,69,.06);color:var(--sx-ink);font-weight:700}
+:is(.sx-room[data-room-a],.sx-brief) .sx-done-kmong{background:#fff;color:var(--sky-navy)}
 .sx-done-guide{display:grid;gap:4px}
 .sx-done-guide p,.sx-done-guide ul{margin:0}
 .sx-done-guide ul{padding-left:1.1em;color:var(--sx-dim)}
 .sx-done-reorder,.sx-done-practice,.sx-done-portfolio p{margin:0;color:var(--sx-dim)}
 .sx-done-portfolio{display:grid;gap:6px}
-.sx-audit{display:grid;gap:8px;max-width:34em;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.72)}
+.sx-audit{display:grid;gap:8px;max-width:34em;padding:14px 16px;border-radius:16px;background:rgba(11,37,69,.05);color:var(--sx-ink)}
+:is(.sx-room[data-room-a],.sx-brief) .sx-audit{background:var(--sky-fill);box-shadow:inset 0 0 0 1px var(--sky-line);color:#fff}
 .sx-audit summary{display:grid;gap:2px;cursor:pointer;list-style:none}
 .sx-audit summary::-webkit-details-marker{display:none}
 .sx-audit summary .sx-small{color:var(--sx-dim)}

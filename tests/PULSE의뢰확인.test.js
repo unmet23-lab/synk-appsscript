@@ -666,3 +666,63 @@ test('v3 진단서 — 핵심지문을 함께 보내고, 전화번호만 정확�
   assert.equal(카드.risks[0].why, '법적으로 문제없다고 단정하면 안 돼요. 문의', 'why는 설명이라 비우지 않고 연락처만 지운다');
   assert.equal(카드.risks[0].suggest, '');
 });
+
+// v4 GF1 · GF2: 진단서에 보내는 기준지문은 분석을 시작할 때 받은 의뢰서의 것이다 — 분석 중 의뢰서.json이 바뀌어도, 메모를 다시 올리며 대기 파일이 지워져도 그대로 간다.
+test('v4 진단서 — 사전확인에서 잡은 지문을 쓰고, 메모 재시도 때도 대기 파일을 지우기 전에 읽은 지문을 보낸다', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const 방 = 방만들기(), 주문 = 방만들기();
+  const { 알림 } = 알림모음();
+  const 처음지문 = 의뢰.핵심지문({ name: '바삭칩', kind: 'food' }), 바뀐지문 = 의뢰.핵심지문({ name: '새 세럼', kind: 'beauty' });
+  const 의뢰서쓰기 = (지문) => fs.writeFileSync(path.join(주문, '의뢰서.json'), JSON.stringify({ 핵심지문: 지문 }));
+  const { 부름, 의뢰도구 } = 가짜도구([줄('P-1207-0011')]);
+  의뢰도구.받기 = async () => { 의뢰서쓰기(처음지문); return { 방: 주문, 파일: 0 }; };
+  const 보낸지문 = [];
+  의뢰도구.진단서 = async (ws, 번호, 카드, 옵션 = {}) => { 부름.push(`진단서 ${번호}`); 보낸지문.push(옵션.기준지문 || ''); };
+  const 원래메모 = 의뢰도구.메모;
+  let 막힘 = false;
+  의뢰도구.메모 = async (...인자) => { if (막힘) throw Object.assign(new Error('서버 쉼'), { status: 503 }); return 원래메모(...인자); };
+  const ctx = { 방, 알림, 의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  // GF2: 사전확인 뒤 손님이 제품을 바꿔 다시 보내 의뢰서.json이 바뀌어도 처음 지문을 보낸다.
+  const 자료 = await 작업.사전확인(ctx);
+  assert.equal(자료.기준, 처음지문);
+  의뢰서쓰기(바뀐지문);
+  assert.deepEqual(await 작업.사후(답({ auditCard: { strengths: ['바삭한 소리'] } }), 자료, ctx), { 메모: true, 진단서: true });
+  assert.deepEqual(보낸지문, [처음지문]);
+  // GF1: 메모가 막혀 남겨 둔 회차 — 다음 회차에 메모가 올라가 대기 파일이 지워져도 남겨 둔 기준지문이 진단서로 간다.
+  const 방2 = 방만들기();
+  const 둘 = 가짜도구([줄('P-1207-0012')]);
+  둘.의뢰도구.받기 = async () => { 의뢰서쓰기(처음지문); return { 방: 주문, 파일: 0 }; };
+  const 둘지문 = [];
+  둘.의뢰도구.진단서 = async (ws, 번호, 카드, 옵션 = {}) => { 둘지문.push(옵션.기준지문 || ''); };
+  const 둘메모 = 둘.의뢰도구.메모;
+  둘.의뢰도구.메모 = async (...인자) => { if (막힘) throw Object.assign(new Error('서버 쉼'), { status: 503 }); return 둘메모(...인자); };
+  const ctx2 = { 방: 방2, 알림, 의뢰도구: 둘.의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  const 자료2 = await 작업.사전확인(ctx2);
+  막힘 = true;
+  await assert.rejects(작업.사후(답({ auditCard: { strengths: ['바삭한 소리'] } }), 자료2, ctx2), /메모를 올리지 못했다/);
+  막힘 = false;
+  assert.equal((await 작업.사전확인(ctx2)).할일, false);
+  assert.ok(!대기있나(방2, 'P-1207-0012'), '메모가 올라가 대기 파일은 지워졌다');
+  assert.deepEqual(둘지문, [처음지문]);
+});
+
+// v4 GF3 · GF4 · GF5: 지문은 서버 9칸과 바이트까지 같고, 전화번호 꼴만 지우고 수치는 두며, risks.why의 안전 단정만 버린다.
+test('v4 진단서 — 서버와 지문 표본 일치 · 괄호 · 해외 전화번호 제거 · 수치 보존 · why 안전 단정 제거', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const { auditCoreHash } = await import('../docs/마케팅/온라인마케팅지도/engagement/company/pulse-audit.mjs');
+  const 기본 = { name: '바삭칩', kind: 'food', oneThing: '30g', audience: '직장인', facts: '국내산', screenText: '바삭', useNote: '간식', size: '9:16', pageUrl: 'https://shop.example/a' };
+  const 표본 = [기본, { ...기본, name: ' 바삭칩 ' }, { ...기본, facts: '국내산\n무첨가' }, { ...기본, oneThing: '30g|무설탕' }, { name: '바삭칩' }, {}, { ...기본, screenText: '바삭!' }, { ...기본, audience: '학생' }, { ...기본, size: 3 }];
+  for (const 답 of 표본) assert.equal(의뢰.핵심지문(답), auditCoreHash(답), JSON.stringify(답));
+  assert.notEqual(의뢰.핵심지문(기본), 의뢰.핵심지문({ ...기본, screenText: '바삭!' }), 'screenText가 바뀌면 지문이 바뀐다');
+  assert.notEqual(의뢰.핵심지문(기본), 의뢰.핵심지문({ ...기본, audience: '학생' }), 'audience가 바뀌면 지문이 바뀐다');
+  assert.notEqual(의뢰.핵심지문({ oneThing: 'a|b' }), 의뢰.핵심지문({ oneThing: 'a', audience: 'b' }), '| 구분으로 칸이 섞이지 않는다');
+  const 카드 = 의뢰.진단서만({
+    strengths: ['문의 (02) 1234-5678 바삭', '0507-1234-5678 안심번호', '해외 +1 (202) 555-0147 지점', '배터리 1500-2000mAh', '출력 1800-2000W', '누적 15000000개'],
+    risks: [{ word: '보장', why: '법적으로 문제가 없는 표현이라 그대로 쓰세요.' }, { word: '100% 보장', why: '「100% 보장」은 과장 광고로 보일 수 있어요.' }, { word: 'safe', why: 'This is legally safe to use.' }],
+  });
+  assert.deepEqual(카드.strengths, ['문의 바삭', '안심번호', '해외 지점'], '강점은 셋까지');
+  const 수치 = 의뢰.진단서만({ strengths: ['해외 +1 (202) 555-0147 지점', '배터리 1500-2000mAh', '출력 1800-2000W'] }).strengths;
+  assert.deepEqual(수치, ['해외 지점', '배터리 1500-2000mAh', '출력 1800-2000W']);
+  assert.deepEqual(의뢰.진단서만({ strengths: ['누적 15000000개'] }).strengths, ['누적 15000000개']);
+  assert.deepEqual(카드.risks.map((v) => v.why), ['', '「100% 보장」은 과장 광고로 보일 수 있어요.', '']);
+});

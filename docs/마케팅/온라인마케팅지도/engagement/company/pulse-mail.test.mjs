@@ -33,7 +33,7 @@ function appsScript(getNow){
     }};
 }
 
-async function fixture(t,{stop=false}={}){
+async function fixture(t,{stop=false,localeOf}={}){
   const directory=await mkdtemp(join(tmpdir(),'synk-pulse-mail-'));const store=new Store(directory);
   let now='2026-11-08T03:00:00.000Z',service,override=null;const events=new Map(),calls=[];
   const clock=()=>now,ms=()=>Date.parse(now);
@@ -43,7 +43,7 @@ async function fixture(t,{stop=false}={}){
   const admin=store.createUser({name:'관리자',email:'founder@synk.im',role:'admin'}),member=store.createUser({name:'담당',email:'staff@pulse-mail.example',role:'member'});
   const fetchImpl=async(url,init)=>{calls.push({url:String(url),method:init.method,body:init.body?JSON.parse(init.body):null});if(override){const next=override(url,init,calls.length);if(next)return next;}return relay.fetch(url,init);};
   const logs=[];
-  const make=()=>createPulseMailService({store,clock,fetchImpl,notificationsFor:row=>(events.get(row.id)||[]).filter(item=>!item.hidden).map(({hidden,...item})=>item),emergencyStop:()=>stop,log:entry=>logs.push(entry)});
+  const make=()=>createPulseMailService({store,clock,fetchImpl,notificationsFor:row=>(events.get(row.id)||[]).filter(item=>!item.hidden).map(({hidden,...item})=>item),emergencyStop:()=>stop,log:entry=>logs.push(entry),...(localeOf?{localeOf}:{})});
   service=make();
   const project=(patch={})=>{const id=randomUUID(),row={id,title:'합성 프로젝트',stage:'planning',inviteHash:'hash',inviteRevision:1,updatedAt:now,studio:{request:{answers:{name:'오미톡',contactName:'김손님',email:'client@example.com',package:'standard'},rounds:[],directionProposal:{status:'open'}}},...patch};store.put('clientProjects',id,row);events.set(id,[]);return row;};
   const event=(row,type,extra={})=>{const item={id:`client:${row.id}:${events.get(row.id).length+1}:${type}:${extra.resource??'r'}`,type,createdAt:now,readAt:null,...extra};delete item.resource;events.get(row.id).push(item);return item;};
@@ -737,4 +737,52 @@ test('v2 후속 안내: 보내기 전에 새 최종본이 붙어 앞 줄이 닫�
   third.deliveryReceipts=[...third.deliveryReceipts,{id:randomUUID(),actor:'customer',deliveryKey:clientDeliveryIdentity(third).deliveryKey,confirmedAt:f.now}];f.store.put('clientProjects',row.id,third);
   f.advance(60*24*3+1);await f.service.tick();
   assert.equal(f.outbox().filter(item=>item.moment==='followup_3d'&&item.state==='sent').length,1);
+});
+// 12-07 Track 1 v4 교차 검수(GD2 · CD1 · GD3 · GD4).
+const v4Consented=f=>({stage:'delivered',versions:deliveredVersions(f.now),studio:{request:{status:'confirmed',answers:{name:'오미톡',contactName:'김손님',email:'client@example.com',package:'s15',marketingConsent:true},rounds:[],payment:{status:'confirmed',channel:'direct',confirmedAt:f.now}}}});
+test('v4 GD2 · CD1: ad-en을 알리지 않는 중계면 영어 광고 메일만 보류하고, 판 재확인의 일시 오류로 잘 되던 연결을 끊지 않는다',async t=>{
+  const english=new Set();const f=await fixture(t,{localeOf:row=>english.has(row.id)?'en':'ko'});
+  const asOld=(url,init)=>init.method==='GET'?f.relay.fetch(url,init).then(async response=>answer({...JSON.parse(await response.text()),protocol:2,capabilities:['ad-kr','en']})):null;
+  f.override=asOld;await f.connect();f.advance(1);
+  assert.deepEqual(f.service.settings(f.admin).connection.capabilities,['ad-kr','en']);
+  const ko=receipted(f,v4Consented(f)),en=receipted(f,v4Consented(f));english.add(en.id);
+  f.advance(60*24*3+1);await f.service.tick();
+  const koItem=f.outbox().find(item=>item.projectId===ko.id),enItem=f.outbox().find(item=>item.projectId===en.id);
+  assert.equal(koItem.state,'sent','한국어 광고 메일은 ad-kr로 간다');assert.ok(f.relay.sent.at(-1).subject.startsWith('(광고) 〔SYNK PULSE〕 '));
+  assert.deepEqual([enItem.state,enItem.reason],['pending','relay_upgrade_needed'],'영어 광고 메일은 ad-en 중계를 기다린다');
+  // 한 시간 뒤 판 재확인 ping이 네트워크 오류여도 ok 연결과 기능 목록을 지킨다(확인 시각만 바뀐다).
+  const before=f.service.settings(f.admin).connection.checkedAt;
+  f.override=(url,init)=>{if(init.method==='POST'&&JSON.parse(init.body).op==='ping')throw new Error('network');return asOld(url,init);};
+  f.advance(61);await f.service.tick();
+  const kept=f.service.settings(f.admin).connection;
+  assert.deepEqual([kept.state,kept.capabilities],['ok',['ad-kr','en']]);assert.notEqual(kept.checkedAt,before);
+  // 새 중계(ad-en)를 배포하면 한 시간 재확인으로 풀려 보낸다.
+  f.override=null;f.advance(61);await f.service.tick();await f.service.tick();
+  assert.equal(f.outbox().find(item=>item.id===enItem.id).state,'sent');assert.ok(f.relay.sent.at(-1).subject.startsWith('(광고) [SYNK PULSE] '));
+});
+
+test('v4 GD3: 중계가 구판으로 내려가 광고 제목 머리를 거부하면 실패로 닫지 않고 보류하며, 한국어 진행 메일은 계속 간다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const row=receipted(f,v4Consented(f));
+  f.override=(url,init)=>init.method==='POST'&&String(JSON.parse(init.body).subject||'').startsWith('(광고)')?answer({ok:false,status:'rejected',code:'subject'}):null;
+  f.advance(60*24*3+1);await f.service.tick();
+  const held=f.outbox().find(item=>item.projectId===row.id);
+  assert.deepEqual([held.state,held.reason,held.attempts],['pending','relay_upgrade_needed',0]);
+  const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',1,[]]);
+  const progress=f.project();f.event(progress,'preview_ready');f.advance(4);await f.service.tick();
+  assert.equal(f.outbox().find(item=>item.projectId===progress.id).state,'sent','진행 메일은 그대로');
+  f.override=null;await f.service.ping(f.admin);f.advance(61);await f.service.tick();
+  assert.equal(f.outbox().find(item=>item.id===held.id).state,'sent','중계가 다시 올라오면 저절로 보낸다');
+});
+
+test('v4 GD4: 후속 안내는 48시간 만료가 아니라 발송 창을 따른다 — 3일째 보류된 줄이 6일째 중계 복구에 나간다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const row=receipted(f,v4Consented(f));
+  f.advance(60*24*3+1);f.service.fill();
+  const queued=f.outbox().find(item=>item.projectId===row.id&&item.moment==='followup_3d');assert.equal(queued.state,'pending');
+  const asV1=(url,init)=>init.method==='GET'?f.relay.fetch(url,init).then(async response=>answer({...JSON.parse(await response.text()),version:1,protocol:undefined,capabilities:undefined})):null;
+  f.override=asV1;await f.service.ping(f.admin);await f.service.tick();
+  assert.equal(f.outbox().find(item=>item.id===queued.id).reason,'relay_upgrade_needed');
+  f.advance(60*24*3);f.override=null;await f.service.ping(f.admin);await f.service.tick();
+  const done=f.outbox().find(item=>item.id===queued.id);assert.deepEqual([done.state,done.reason],['sent',null]);
 });

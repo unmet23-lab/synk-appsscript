@@ -133,7 +133,7 @@ export function kmongLines(r){
   if(r.photo){
     const first=(r.rounds||[]).filter(item=>item.kind==='images').at(-1);
     return [
-      {id:'direction',label:'방향 제안',ready:!!d,text:`[SYNK PULSE${no}] 방향 제안을 보내 드렸어요. 작업방에서 마음에 드는 방향 하나를 골라 주세요.`},
+      {id:'direction',label:'방향 제안',ready:!!d&&d.status!=='declined',text:`[SYNK PULSE${no}] 방향 제안을 보내 드렸어요. 작업방에서 마음에 드는 방향 하나를 골라 주세요.`},
       {id:'script',label:'첫 장 승인 확인',ready:!!first?.approvedAt,text:`[SYNK PULSE${no}] 첫 장을 승인해 주셔서 나머지 사진 제작을 시작해요. 첫 장을 승인하신 뒤 기획 방향을 바꾸실 때는 추가 주문으로 진행해요.`},
       {id:'revisions',label:'수정 횟수 안내',ready:revisions!==null,text:`[SYNK PULSE${no}] 사진이 나온 뒤 수정은 ${revisions}회예요. 첫 장 의견과, 합의와 다르게 만든 제작상 오류는 횟수에서 빼지 않고 바로잡아 드려요.`},
       {id:'final',label:'최종 사진 납품 완료',ready:!!r.delivered,text:`[SYNK PULSE${no}] 최종 사진 납품을 마쳤어요. 작업방에서 파일을 받아 보신 뒤 크몽에서 구매확정을 눌러 주세요.`},
@@ -141,7 +141,7 @@ export function kmongLines(r){
   }
   const round=(r.rounds||[]).filter(item=>item.kind==='script').at(-1);
   return [
-    {id:'direction',label:'방향 제안',ready:!!d,text:`[SYNK PULSE${no}] 방향 제안을 보내 드렸어요. 작업방에서 마음에 드는 방향 하나를 골라 주세요.`},
+    {id:'direction',label:'방향 제안',ready:!!d&&d.status!=='declined',text:`[SYNK PULSE${no}] 방향 제안을 보내 드렸어요. 작업방에서 마음에 드는 방향 하나를 골라 주세요.`},
     {id:'script',label:'글 콘티 승인 확인',ready:!!round?.approvedAt,text:`[SYNK PULSE${no}] 글 콘티를 승인해 주셔서 컷마다 장면 이미지 제작을 시작해요. 콘티와 대표 장면을 승인하신 뒤 기획 방향이나 대본을 바꾸실 때는 추가 주문으로 진행해요.`},
     {id:'revisions',label:'수정 횟수 안내',ready:revisions!==null,text:`[SYNK PULSE${no}] 영상이 나온 뒤 수정은 ${revisions}회예요. 글 콘티 · 장면 이미지 의견과, 합의와 다르게 만든 제작상 오류는 횟수에서 빼지 않고 바로잡아 드려요.`},
     {id:'final',label:'최종본 납품 완료',ready:!!r.delivered,text:`[SYNK PULSE${no}] 최종본 납품을 마쳤어요. 작업방에서 파일을 받아 보신 뒤 크몽에서 구매확정을 눌러 주세요.`},

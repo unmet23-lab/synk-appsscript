@@ -50,7 +50,7 @@ test('사진 의뢰의 결제 · 환불 글은 첫 장 기준이고, 받으실 �
   const views=read('film-views.mjs'),flow=read('request-flow.mjs'),en=read('i18n/en.mjs');
   assert.doesNotMatch(code(views),/다 모였을 때 기준/);assert.doesNotMatch(en,/다 모였을 때 기준/);
   assert.ok(views.includes("t('결제한 날부터 세요. 주말과 공휴일을 포함한 날이고, 확인이 늦어지면 그만큼 함께 미뤄요')"),'받으실 날 설명(A1)');
-  assert.ok(flow.includes(`<p class="sx-small sx-q-terms" data-in>\${esc(a.package==='photo'?t('결제는 첫 장을 보신 뒤에 해요.`),'의뢰서 약관 줄의 사진 갈래(A2)');
+  assert.ok(flow.includes(`:a.package==='photo'?t('결제는 첫 장을 보신 뒤에 해요.`),'의뢰서 약관 줄의 사진 갈래(A2)');
   const card=code(between(views,'function payCard(','function doneCard('));
   assert.ok(card.includes("p.photo?t('첫 장을 보시고 승인하시면 "),'결제 접기의 결제 글(A3)');
   assert.ok(card.includes("p.photo?t('첫 장까지는 값을 받지 않아 그만두셔도 비용이 없어요."),'결제 접기의 취소 · 환불 글(A3)');

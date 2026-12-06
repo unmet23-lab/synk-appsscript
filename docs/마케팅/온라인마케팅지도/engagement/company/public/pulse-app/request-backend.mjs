@@ -79,6 +79,9 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
     answers,step,personaPhotos:false,personaFlags:()=>personaFlagsOf(features()),
     // 크몽 선결제를 이미 확인한 의뢰서(GB6 v3): 확인 전 의뢰서를 다시 열어도 결제 안내 대신 크몽 결제 안내를 보인다.
     prepaid:request?.payment?.status==='confirmed'&&request.payment.channel==='kmong'&&request.payment.prepaid===true,
+    // GB3(v4): 결제 확인 때 정한 받으실 날과 구성 — 의뢰서가 오늘 기준 날을 새로 세거나 구성을 바꾸지 않게.
+    paidDue:request?.payment?.status==='confirmed'&&request.payment.dueDate?request.payment.dueDate:'',
+    paidPackage:request?.payment?.status==='confirmed'&&request.answers?.package&&request.answers.package!=='ask'?request.answers.package:'',
     async save(values){await act('request_save',{answers:answersForServer(values)});},
     async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},
     async remove(id){accept(await send(`/pulse/api/studio/request-file/${encodeURIComponent(id)}`,{method:'DELETE',csrf:csrf()}));},

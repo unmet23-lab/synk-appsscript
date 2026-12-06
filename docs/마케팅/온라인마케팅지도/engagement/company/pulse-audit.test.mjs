@@ -8,7 +8,7 @@ import {Readable} from 'node:stream';
 import {Store} from './store.mjs';
 import {createCompanyApp} from './server.mjs';
 import http from 'node:http';
-import {buildProductAudit,normalizeAuditCard,auditFromAnswers,isPublicAddress,checkPublicUrl,fetchPublicPageText,extractPageText,createPulseAuditService,charsetOf,pinnedGet,pinnedLookup,AUDIT_DISCLAIMER,AUDIT_FETCH_NOTE,AUDIT_UNREAD_NOTE,AUDIT_LEADS,AUDIT_LIMITS} from './pulse-audit.mjs';
+import {auditCoreHash,AUDIT_CORE_FIELDS,AUDIT_PARTIAL_NOTE,buildProductAudit,normalizeAuditCard,auditFromAnswers,isPublicAddress,checkPublicUrl,fetchPublicPageText,extractPageText,createPulseAuditService,charsetOf,pinnedGet,pinnedLookup,AUDIT_DISCLAIMER,AUDIT_FETCH_NOTE,AUDIT_UNREAD_NOTE,AUDIT_LEADS,AUDIT_LIMITS} from './pulse-audit.mjs';
 
 const lookupOf=table=>async host=>{if(!Object.hasOwn(table,host))throw Object.assign(new Error('ENOTFOUND'),{code:'ENOTFOUND'});return table[host].map(address=>({address,family:address.includes(':')?6:4}));};
 const page=(status,body='',headers={})=>({status,headers:{'content-type':'text/html; charset=utf-8',...headers},body:Readable.from([Buffer.from(body)])});
@@ -87,12 +87,12 @@ test('공개 페이지 읽기: 검사한 IP로만 연결, 리다이렉트 매 �
   assert.equal(extractPageText('<meta property="og:description" content="오지 설명">').description,'오지 설명');
 });
 
-test('공개 무료 진단 서비스: 허니팟은 빈 성공, 둘 다 비면 400, 동의한 연락처만 저장(90일 · 2000건), 주소별 시간당 10회, 메일 실패는 200 그대로',async t=>{
+test('공개 무료 진단 서비스: 허니팟은 빈 성공, 둘 다 비면 400, 동의한 연락처만 저장(90일 · 2000건), 주소별 시간당 10회, 공개 경로는 mailed:false만 반환하고 메일을 보내지 않는다(GB1)',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'synk-pulse-audit-'));const store=new Store(directory);
   t.after(async()=>{store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));await rm(directory,{recursive:true,force:true});});
-  let now='2026-12-07T01:00:00.000Z';const mails=[];
-  const pulseMail={active:()=>true,sendDirect:async mail=>{mails.push(mail);throw new Error('relay down');}};
-  const service=createPulseAuditService({store,clock:()=>now,pulseMail,fetchPage:async url=>url.includes('blank.example')?{ok:true,title:'',description:'',text:'   '}:{ok:false,reason:'http_403',note:AUDIT_FETCH_NOTE}});
+  let now='2026-12-07T01:00:00.000Z';
+  // 공개 경로는 메일 몸통(pulseMail)을 받지 않는다 — 결과는 응답(mailed:false)으로만 돌려준다(GB1).
+  const service=createPulseAuditService({store,clock:()=>now,fetchPage:async url=>url.includes('blank.example')?{ok:true,title:'',description:'',text:'   '}:{ok:false,reason:'http_403',note:AUDIT_FETCH_NOTE}});
   assert.deepEqual(await service.run({website:'http://spam',productText:'x'},{client:'1.1.1.1'}),{ok:true,audit:null});
   await assert.rejects(service.run({productName:'칩'},{client:'1.1.1.1'}),error=>error.status===400&&error.code==='SYNK_PULSE_AUDIT_EMPTY');
   await assert.rejects(service.run({productText:'x',evil:1},{client:'1.1.1.1'}),error=>error.status===400);
@@ -101,14 +101,12 @@ test('공개 무료 진단 서비스: 허니팟은 빈 성공, 둘 다 비면 40
   const noConsent=await service.run({productText:'칩',email:'buyer@pulse-synthetic.test',marketingConsent:false},{client:'1.1.1.1'});assert.equal('saved' in noConsent,false);assert.equal(store.all(AUDIT_LEADS).length,0);
   const saved=await service.run({productName:'바삭칩',industry:'food',productText:'국내산 감자 칩',email:'Buyer@Pulse-Synthetic.test',marketingConsent:true},{client:'1.1.1.1'});
   assert.deepEqual(Object.keys(saved).sort(),['audit','mailed','ok'],'GC1(v3): 저장 여부는 응답에 싣지 않는다');assert.deepEqual([saved.ok,saved.mailed],[true,false],'결과는 응답으로만 — 메일은 보내지 않는다');assert.equal(store.all(AUDIT_LEADS).length,1,'저장은 서버 안에서');
-  assert.equal(mails.length,0,'공개 경로는 주소 주인 확인이 없어 손님 글이 실린 메일을 보내지 않는다(GB1)');
   const [lead]=store.all(AUDIT_LEADS);assert.equal(lead.email,'buyer@pulse-synthetic.test');assert.match(lead.hash,/^[a-f0-9]{64}$/);assert.equal(lead.industry,'food');assert.equal(lead.productName,'바삭칩');
   // 같은 주소가 다시 오면 처음 기록(동의 시각 · 제품 정보)을 덮어쓰지 않는다.
   now='2026-12-07T01:30:00.000Z';
   await service.run({productName:'남의 제품',industry:'beauty',productText:'칩 둘',email:'buyer@pulse-synthetic.test',marketingConsent:true},{client:'1.1.1.1'});
   assert.equal(store.all(AUDIT_LEADS).length,1);assert.deepEqual([store.all(AUDIT_LEADS)[0].productName,store.all(AUDIT_LEADS)[0].industry,store.all(AUDIT_LEADS)[0].consentAt],['바삭칩','food','2026-12-07T01:00:00.000Z']);
   for(let i=0;i<5;i++)await service.run({productText:'칩',email:`lead${i}@pulse-synthetic.test`,marketingConsent:true},{client:`9.9.${i}.1`});
-  assert.equal(mails.length,0);
   // 페이지가 열렸어도 읽은 글이 없고 설명도 없으면 점검을 못 했다고 알린다(GB2).
   const unread=await service.run({productName:'바삭칩',industry:'food',pageUrl:'https://blank.example/a'},{client:'4.4.4.4'});
   assert.equal(unread.audit.fetchNote,AUDIT_UNREAD_NOTE);assert.equal(unread.audit.unchecked,true);assert.equal(unread.audit.strengths.length,0);assert.doesNotMatch(unread.audit.summary,/없었어요/);
@@ -202,8 +200,8 @@ test('HTTP POST /pulse/api/free-audit: synk.im에만 CORS(오류 답 포함), �
 test('HTTP POST /pulse/api/free-audit: 같은 주소(IP)는 시간당 10회 뒤 429(CORS · 코드 포함, CB6)',async t=>{
   const f=await serverFixture(t);
   const send=forward=>f.call('POST',{forward,body:{productText:'한 봉지 30g 감자칩'}});
-  const results=[];for(let i=0;i<AUDIT_LIMITS.perHour+1;i++)results.push(await send('203.0.113.9'));
-  // 시험 서버는 연결 주소(127.0.0.1)로 센다 — 열 번까지 받고 열한 번째는 429, 오류 답에도 CORS와 코드를 싣는다. 주소마다 따로 세는 것은 서비스 시험이 본다.
+  const results=[];for(let i=0;i<AUDIT_LIMITS.perHour+1;i++)results.push(await send(`203.0.113.${i+1}`));
+  // CC4(v4): 요청마다 X-Forwarded-For를 바꿔 보내도 시험 서버는 연결 주소(127.0.0.1)로 센다 — 열 번까지 받고 열한 번째는 429, 오류 답에도 CORS와 코드를 싣는다. 주소마다 따로 세는 것은 서비스 시험이 본다.
   assert.deepEqual(results.map(item=>item.status),[...Array(AUDIT_LIMITS.perHour).fill(200),429]);
   assert.equal(results.at(-1).data.code,'SYNK_PULSE_AUDIT_BUSY');assert.equal(results.at(-1).headers.get('access-control-allow-origin'),'https://synk.im');
 });
@@ -272,4 +270,40 @@ test('v3 무료 진단: 메뉴만 있는 빈 페이지 · 꾸밈 태그 「1위�
   const cut=createPulseAuditService({store,fetchPage:async()=>({ok:true,title:'칩',description:'',text:'국내산 감자를 얇게 썰어 바삭하게 구웠어요. 한 봉지 30g이라 가볍게 먹기 좋아요. 아이 간식으로도 든든하고 하루 한 봉지로 딱 맞는 양이라 부담 없이 즐기실 수 있어요.',truncated:true})});
   const partial=await cut.run({productName:'칩',industry:'food',pageUrl:'https://big.example/a'},{client:'7.7.7.2'});
   assert.equal(partial.audit.unchecked,true);assert.match(partial.audit.fetchNote,/페이지 일부만 읽어/);assert.doesNotMatch(partial.audit.summary,/없었어요/);assert.ok(partial.audit.strengths.length>0);
+});
+
+// v4(GC3 · GC4 · GC5 · GC6 · GC7 · GC8 · GC9): 진단 지문 아홉 칸 · 긴 페이지 직접 입력 · 제목만 읽힌 페이지 안내 · 금지 · 메타 문장 · 「No. 12」 · 따옴표 속 「>」 · 본문 머리말.
+test('v4 무료 진단: 지문 아홉 칸 · 긴 글 일부 점검 · 제목만 읽힘 안내 · 금지 · 메타 문장 · 순위 오탐 · 따옴표 속 > · 본문 header',async()=>{
+  const {createHash}=await import('node:crypto');
+  assert.deepEqual([...AUDIT_CORE_FIELDS],['name','kind','oneThing','audience','facts','screenText','useNote','size','pageUrl']);
+  const base={name:'바삭칩',kind:'food',oneThing:'바삭함',audience:'직장인',facts:'30g',screenText:'바삭',useNote:'',size:'9:16',pageUrl:'https://shop.example/a'};
+  assert.equal(auditCoreHash(base),createHash('sha256').update(JSON.stringify(AUDIT_CORE_FIELDS.map(key=>base[key]))).digest('hex').slice(0,16));
+  for(const key of ['audience','screenText','useNote','size'])assert.notEqual(auditCoreHash({...base,[key]:base[key]+'x'}),auditCoreHash(base),key+'도 지문에 든다');
+  assert.notEqual(auditCoreHash({name:'a|b',kind:''}),auditCoreHash({name:'a',kind:'b'}),'「|」가 칸 경계를 흐리지 않는다');
+  // GC4: pageText를 직접 넘겨도 상한을 넘으면 일부 점검으로 표시한다.
+  const big=buildProductAudit({productName:'칩',industry:'food',pageText:'바삭한 감자칩이에요. '.repeat(3000)});
+  assert.equal(big.unchecked,true);assert.equal(big.fetchNote,AUDIT_PARTIAL_NOTE);assert.match(big.summary,/일부만 읽어/);
+  const store={all:()=>[],transaction:fn=>fn(),put(){},remove(){}};
+  const longPage=createPulseAuditService({store,fetchPage:async()=>({ok:true,title:'칩'.repeat(100),description:'설명 '.repeat(200),text:'바삭한 감자칩이에요. '.repeat(1820)})});
+  const cut=await longPage.run({productName:'칩',industry:'food',pageUrl:'https://big.example/a'},{client:'8.8.8.1'});
+  assert.equal(cut.audit.unchecked,true);assert.equal(cut.audit.fetchNote,AUDIT_PARTIAL_NOTE,'제목 · 설명까지 합쳐 상한을 넘으면 일부 점검');
+  // GC5: 제목만 읽혔는데 손님 설명이 있으면 설명 기준으로 진단했다고 알린다.
+  const titleOnly=createPulseAuditService({store,fetchPage:async()=>({ok:true,title:'쇼핑몰',description:'',text:''})});
+  const fetched=await titleOnly.run({productName:'칩',industry:'food',pageUrl:'https://menu.example/a',productText:'국내산 감자 칩이에요. 한 봉지 30g이라 가볍게 먹기 좋아요.'},{client:'8.8.8.2'});
+  assert.equal(fetched.audit.fetchNote,AUDIT_FETCH_NOTE);assert.notEqual(fetched.audit.unchecked,true);
+  // GC6 · CC2: 금지 · 경고 문장과 메타 문장은 강점이 아니다.
+  const warn=buildProductAudit({productName:'국',industry:'food',productText:'전자레인지로 3분 이상 가열하지 마세요.\n리뷰 1,200개 · 평점 4.9\n무이자 할부 3개월 가능해요.\n2026년 12월 7일 출고 시작해요.\n국내산 사골로 12시간 끓여 진해요.'});
+  assert.ok(warn.strengths.includes('국내산 사골로 12시간 끓여 진해요.'));
+  assert.ok(warn.strengths.every(line=>!/가열하지|리뷰|할부|2026년/.test(line)),warn.strengths.join(' / '));
+  // GC7: 옵션 번호 · 11위는 「최고 · 1위」가 아니고, No.1 · 1위는 그대로 잡는다.
+  const risk=text=>buildProductAudit({productName:'틴트',industry:'beauty',productText:text}).risks.some(item=>item.word==='최고 · 1위');
+  assert.equal(risk('옵션 No. 12 라이트 베이지로 골라 보세요.'),false);assert.equal(risk('판매 순위 11위에 올랐어요.'),false);
+  assert.equal(risk('판매 No.1 틴트예요.'),true);assert.equal(risk('업계 1위 틴트예요.'),true);
+  // GC8: 따옴표 속 「>」에서 태그가 끝나지 않고, 닫히지 않은 따옴표는 안전하게 끝난다.
+  assert.equal(extractPageText('<p title="a > b">본문 글이에요.</p>').text,'본문 글이에요.');
+  assert.equal(typeof extractPageText('<p title="열림>글'+'<a title="x>'.repeat(5000)).text,'string');
+  const started=performance.now();extractPageText('<a title="x>'.repeat(20000));assert.ok(performance.now()-started<1000,'깨진 따옴표가 많아도 선형');
+  // GC9: 본문 밖 header는 건너뛰고, article · main 안의 header는 제목으로 읽는다.
+  const doc=extractPageText('<header>로그인 장바구니</header><article><header><h1>아토피 치료 크림</h1></header><p>순한 크림이에요.</p></article><header>바닥 메뉴</header>');
+  assert.match(doc.text,/아토피 치료 크림/);assert.doesNotMatch(doc.text,/로그인|바닥 메뉴/);
 });

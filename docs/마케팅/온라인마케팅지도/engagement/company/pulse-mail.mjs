@@ -31,7 +31,7 @@ const FIRST_MOMENTS=new Set(['request_received','request_asked','direction_propo
 const DIRECT_MOMENTS=new Set(['request_received','followup_3d','followup_14d']);
 const RECEIPT_DAILY=20,RECEIPT_PER_ADDRESS_MS=24*3600000,RECEIPT_DELAY_MS=30000;
 /* 중계 판(GC2): 2는 영어 머리 「[SYNK PULSE]」와 광고 머리 「(광고) 」 · 「[Ad] 」를 받는다. 1이 배포된 동안에도 진행 메일은 그대로 보내고, */ /* 광고 메일 · 영어 제목만 2로 다시 배포할 때까지 보류한다(relay_upgrade_needed). */ /* GD1(v3): 중계 판 번호는 1을 지킨다 — 구판 회사 서버(판 1만 앎)로 되돌려도 연결이 끊기지 않게. 새 기능은 중계가 알리는 protocol · capabilities로 가린다(판 2를 이미 배포한 중계도 받는다). */ export const PULSE_MAIL_RELAY_VERSION=1; const RELAY_VERSIONS=[1,2];
-const relayNeeds=(moment,subject)=>{const text=String(subject),needs=[];if(AD_MOMENTS.has(moment))needs.push('ad-kr');if(!text.startsWith('〔SYNK PULSE〕')&&!text.startsWith('(광고) 〔SYNK PULSE〕'))needs.push('en');return needs;};
+/* GD2(v4): 영어 광고 머리 「(광고) [SYNK PULSE]」는 ad-en을 알리는 중계만 받는다 — 구판(ad-kr · en)이면 relay_upgrade_needed로 보류한다. */ const relayNeeds=(moment,subject)=>{const text=String(subject),needs=[];if(AD_MOMENTS.has(moment)){if(text.startsWith('(광고) 〔SYNK PULSE〕'))needs.push('ad-kr');else if(text.startsWith('(광고) [SYNK PULSE]'))needs.push('ad-en');else needs.push('ad-kr','ad-en');}else if(!text.startsWith('〔SYNK PULSE〕'))needs.push('en');return needs;};
 const PROTOCOL_CAPABILITIES=Object.freeze({2:new Set(['ad-kr','en'])});
 const relayCan=(c,need)=>{const k=c?.connection||{};if(Array.isArray(k.capabilities))return k.capabilities.includes(need);const proto=Math.max(Number(k.protocol)||0,Number(k.version)||0);return PROTOCOL_CAPABILITIES[proto]?.has(need)===true;};
 export const PULSE_MAIL_SECRET='pulse-mail-relay-key';
@@ -359,7 +359,7 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     // 접수 확인은 넣을 때의 주소로만 보낸다 — 그사이 의뢰서 주소를 바꿔 주소마다 하루 한 통 한도를 우회하지 못하게(GPT 검수 GA3).
     if(item.moment==='request_received'&&recipientHash(email,key.salt)!==item.recipientHash)return put({state:'skipped',reason:'changed'});
     if(item.lastEventAt<=c.enabledAt)return put({state:'skipped',reason:'before_on'});
-    if(Date.parse(at)-Date.parse(item.lastEventAt)>EXPIRE_MS)return put({state:'skipped',reason:'expired'});
+    /* 후속 안내는 48시간 만료 대신 pulseFollowupReason의 발송 창(3~10일 · 14~35일)을 따른다(GD4). */ if(!PULSE_FOLLOWUP_MOMENTS[item.moment]&&Date.parse(at)-Date.parse(item.lastEventAt)>EXPIRE_MS)return put({state:'skipped',reason:'expired'});
     // 후속 제안은 보내기 직전에 한 번 더 본다(그사이 보관 · 환불 · 동의 거둠 · 메일 끔).
     // 지금 묶음의 수령 확인이 함에 넣을 때와 다르면(새 최종 파일) 보내지 않는다. 받는 주소는 의뢰서에서 동의한 주소만.
     if(PULSE_FOLLOWUP_MOMENTS[item.moment]){const why=pulseFollowupReason(row,item.moment,at,{sent:followupSent,sender:pulseMailSender(store)});if(why)return put({state:'skipped',reason:why});if(item.receiptAt&&pulseFollowupReceiptAt(row)!==item.receiptAt)return put({state:'skipped',reason:'no_receipt'});if(!pulseFollowupRecipient(row).email)return put({state:'skipped',reason:'not_consented_address'});}
@@ -388,6 +388,7 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     const verdict=judge(result),done=now();
     if(verdict.kind==='sent'){markFollowupSent(item,done.iso);return put({state:'sent',sentAt:done.iso,sendingAt:null,reason:null},done.iso);}
     if(verdict.kind==='unknown')return put({state:'unknown',reason:verdict.code,sendingAt:null},done.iso);
+    /* 중계가 구판으로 내려가 새 제목 머리를 거부하면(GD3) 영구 실패로 닫지 않는다 — 중계 기능을 판 1로 낮춰 한국어 진행 메일은 계속 보내고, 이 줄은 중계가 다시 올라올 때까지 보류한다. */ if(verdict.kind==='failed'&&verdict.code==='subject'&&relayNeeds(item.moment,subject).length>0){setConnection('ok',null,done.iso,1,c.relayGen||0,{protocol:1,capabilities:[]});return put({state:'pending',reason:'relay_upgrade_needed',sendingAt:null,attempts:Math.max(0,item.attempts-1),nextAttemptAt:iso(done.ms+CAP_RETRY_MS)},done.iso);}
     if(verdict.kind==='failed')return put({state:'failed',reason:verdict.code,sendingAt:null},done.iso);
     if(verdict.kind==='broken'){setConnection('broken',verdict.code,done.iso,null,c.relayGen||0);return put({state:'pending',reason:verdict.code,sendingAt:null,attempts:item.attempts-1,nextAttemptAt:done.iso},done.iso);}
     if(verdict.kind==='cap')return put({state:'pending',reason:'cap',sendingAt:null,attempts:item.attempts-1,nextAttemptAt:iso(done.ms+CAP_RETRY_MS)},done.iso);
@@ -428,7 +429,7 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     running=(async()=>{try{
       const c=config(),checked=Date.parse(c.connection?.checkedAt||'');
       if(!emergencyStop()&&c.enabled===true&&c.connection?.state==='broken'&&RELAY_URL.test(c.relayUrl||'')&&(!Number.isFinite(checked)||checked+REPING_MS<=now().ms))await checkConnection();
-      /* 판 1 중계에 붙어 있으면 한 시간마다 중계 판을 다시 본다 — 2로 다시 배포하면 미뤄 둔 메일과 후속 안내가 저절로 풀린다. */ else if(!emergencyStop()&&c.enabled===true&&c.connection?.state==='ok'&&!(relayCan(c,'ad-kr')&&relayCan(c,'en'))&&(!Number.isFinite(checked)||checked+CAP_RETRY_MS<=now().ms))await checkConnection(); const at=now(),added=fill(at.iso),sent=await send(at);return {added,sent,removed:prune(at)};
+      /* 판 1 중계에 붙어 있으면 한 시간마다 중계 판을 다시 본다 — 2로 다시 배포하면 미뤄 둔 메일과 후속 안내가 저절로 풀린다. */ else if(!emergencyStop()&&c.enabled===true&&c.connection?.state==='ok'&&!(relayCan(c,'ad-kr')&&relayCan(c,'en')&&relayCan(c,'ad-en'))&&(!Number.isFinite(checked)||checked+CAP_RETRY_MS<=now().ms))await checkConnection({probeOnly:true}); const at=now(),added=fill(at.iso),sent=await send(at);return {added,sent,removed:prune(at)};
     }finally{running=null;}})();
     return running;
   }
@@ -440,11 +441,13 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     const counts=Object.fromEntries(['pending','sending','sent','skipped','failed','unknown'].map(state=>[state,rows.filter(row=>row.state===state).length]));
     return {enabled:active(c),requested:c.enabled===true,enabledAt:c.enabledAt||null,relayUrl:c.relayUrl||'',connection:c.connection,emergencyStop:emergencyStop(),relayVersion:PULSE_MAIL_RELAY_VERSION,publicKeyN:key.n,publicKeyFingerprint:createHash('sha256').update(key.n).digest('hex').slice(0,16),candidates:{projects:candidates.length,domains},outbox:counts};
   }
-  async function checkConnection(){
+  async function checkConnection({probeOnly=false}={}){
     const at=now(),c=config(),url=c.relayUrl,gen=c.relayGen||0,seq=++checkSeq;
     let result=null;try{result=await relayCall(url,signedRequest({op:'ping',ts:at.ms},keys(at.iso)));}catch{result=null;}
     const verdict=judge(result),done=now().iso;
     // 그사이 다른 확인이 시작됐으면(같은 세대라도) 마지막으로 시작한 확인만 적는다.
+    // 판 재확인(probeOnly)에서 일시 오류(retry)면 잘 되던 연결을 끊긴 것으로 떨어뜨리지 않고 확인 시각만 고친다(CD1).
+    if(probeOnly&&verdict.kind==='retry'){const k=c.connection||{};if(seq===checkSeq)setConnection(k.state||'ok',k.code??null,done,k.version??null,gen,{protocol:k.protocol,capabilities:k.capabilities});return result;}
     if(seq===checkSeq)setConnection(verdict.kind==='sent'?'ok':'broken',verdict.kind==='sent'?null:verdict.code,done,result?.json?.version??null,gen,verdict.kind==='sent'?result?.json:null);
     return result;
   }

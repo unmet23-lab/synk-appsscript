@@ -15,7 +15,8 @@ export function kmongPaidRequest(request){
   const log=Array.isArray(request?.paymentLog)?request.paymentLog:[];
   const guided=typeof pay.guide==='string'&&!!pay.guide.trim()||Array.isArray(pay.guides)&&pay.guides.length>0||!!pay.requestedAt||log.some(entry=>entry?.kind==='requested'||entry?.kind==='request');
   const ref=typeof pay.ref==='string'?pay.ref:'';
-  return !guided&&KMONG_REF.test(ref)&&!BANK_REF.test(ref)&&!DATE_ONLY_REF.test(ref);
+  /* GE4(v4): 안내를 거친 옛 크몽 결제라도 메모에 크몽 · 주문 번호가 함께 적혀 있으면(은행 낱말 없이) 크몽 결제로 본다. */ if(guided)return /(?:크몽|kmong)/i.test(ref)&&KMONG_REF.test(ref)&&!BANK_REF.test(ref);
+  return KMONG_REF.test(ref)&&!BANK_REF.test(ref)&&!DATE_ONLY_REF.test(ref);
 }
 
 // 패키지(request-data.mjs PACKAGES의 서버 쪽 — 이름 · 기간 · 수정 횟수만). 기업은 기간 · 횟수가 협의라 없다.

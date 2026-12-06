@@ -15,7 +15,7 @@ import {personaHoldsProject,PERSONA_SLOTS,requestClock,backfillOriginActivity,st
 import {workspaceMediaNames,personaMediaNameSet} from './workspace-media.mjs';
 import {applyInlineTranslations,missingTranslations,inlineObject,freshTranslation} from './pulse-translations.mjs';
 import {PROGRESS_FIELDS,applyProgressAction,progressOf,progressCustomerView} from './pulse-progress.mjs';
-import {auditFromAnswers,normalizeAuditCard,auditCoreHash} from './pulse-audit.mjs';
+import {auditFromAnswers,normalizeAuditCard,auditCoreHash,AUDIT_CORE_FIELDS} from './pulse-audit.mjs';
 import {kmongPaidRequest} from './pulse-room-facts.mjs';
 
 // 초대 없이 시작하는 공개 의뢰서(2026-11-04, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/README.md 5절).
@@ -723,10 +723,11 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(request.status==='confirmed'||request.confirmedAt)throw fail('확인이 끝난 의뢰서예요. 바꿀 내용은 담당자에게 알려 주세요.',409);
     const strict=action==='request_submit',answers=normalizeRequestAnswers(input.answers,{strict}),{consent,rights,...kept}=answers;
     if(strict&&!(consent&&rights))throw fail('동의 칸을 확인해 주세요.');
-    /* GD5(v3): 결제를 확인한 의뢰는 확인 전이라도 패키지를 바꾸지 않는다 — 결제한 구성과 만드는 구성이 갈리지 않게. */ if(requestPaid(request)&&(kept.package??'')!==(request.answers?.package??''))throw fail('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.',409);
+    /* GD5(v3): 결제를 확인한 의뢰는 확인 전이라도 패키지를 바꾸지 않는다 — 결제한 구성과 만드는 구성이 갈리지 않게. */ const lockedPkg=request.answers?.package||''; /* GE6(v4): 미정('' · ask)으로 결제가 확인된 의뢰는 고객이 실제 구성을 채울 수 있고, 한 번 정해지면 잠근다. */ if(requestPaid(request)&&lockedPkg&&lockedPkg!=='ask'&&(kept.package??'')!==lockedPkg)throw fail('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.',409);
+    /* GE2(v4): 저장 중 이메일이 바뀌면 앞 주소에 받은 후속 안내 동의를 끈다 — 새 주소의 동의는 보낼 때 고객이 다시 체크해야 선다. */ if(!strict&&request.answers?.marketingConsent===true&&String(request.answers?.email||'').trim().toLowerCase()!==String(kept.email||'').trim().toLowerCase())kept.marketingConsent=false;
     // 판 4(설계 4-5 · 5판 D8): 방 안 의뢰서는 내 모델 다시 쓰기를 시작하지 않는다(스위치와 상관없이) — 다시 쓰기 의뢰로 생긴 프로젝트가 이미 고른 persona만 그대로 두고 카탈로그 모델 · 헤어를 비운다.
     if(kept.modelChoice==='persona'){if(!(object(row?.workspaceRequest)&&request.answers?.modelChoice==='persona'))throw fail('내 모델 다시 쓰기는 「내 모델」에서 시작해 주세요.',409);kept.models=[];kept.hair='';}
-    /* 진단서 1차판(12-07): 보낼 때마다 다시 만든다 — 담당자가 올린 정밀판(source ai)은 핵심 진단 입력이 그대로일 때만 둔다(GD7: 제품 · 강조점이 바뀌면 옛 정밀판이 새 의뢰를 설명하지 않게). */ const before=request.answers||{},/* GD6(v3): 진단서에 적힌 입력 지문으로 비교한다 — 보내기 전 자동 저장(request_save)이 답을 먼저 바꿔 놓아도 옛 정밀판이 남지 않게. 지문이 없는 옛 진단서만 앞 답과 비교한다. */ sameCore=request.auditCard?.coreHash?request.auditCard.coreHash===auditCoreHash(kept):['name','kind','oneThing','facts','pageUrl'].every(key=>(before[key]??'')===(kept[key]??''));
+    /* 진단서 1차판(12-07): 보낼 때마다 다시 만든다 — 담당자가 올린 정밀판(source ai)은 핵심 진단 입력이 그대로일 때만 둔다(GD7: 제품 · 강조점이 바뀌면 옛 정밀판이 새 의뢰를 설명하지 않게). */ const before=request.answers||{},/* GD6(v3): 진단서에 적힌 입력 지문으로 비교한다 — 보내기 전 자동 저장(request_save)이 답을 먼저 바꿔 놓아도 옛 정밀판이 남지 않게. 지문이 없는 옛 진단서만 앞 답과 비교한다. */ sameCore=request.auditCard?.coreHash?request.auditCard.coreHash===auditCoreHash(kept):AUDIT_CORE_FIELDS.every(key=>(before[key]??'')===(kept[key]??''));
     const audit=strict&&!(request.auditCard?.source==='ai'&&sameCore)?{auditCard:auditFromAnswers(kept,now)}:{};
     studio.request={...request,answers:kept,...(strict?{status:'submitted',number:request.number||requestNumber(now),submittedAt:request.submittedAt||now,consentAt:now}:{}),...audit,updatedAt:now};
     return;
@@ -750,7 +751,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     const withdrawn=input.marketingConsent===false||prev.marketingWithdrawn===true;
     const contact={email,mailOff:input.mailOff===undefined?prev.mailOff===true:input.mailOff,...(withdrawn?{marketingWithdrawn:true,marketingWithdrawnAt:prev.marketingWithdrawnAt||now}:{}),basedOn:answered,at:now,by:stamp.authorName};
     studio.request={...request,contact};
-    row.contact=[answers.contactName,email||answers.email,answers.phone].filter(Boolean).join(' · ').slice(0,300);
+    /* GA3(v4): 주소를 고칠 때만 프로젝트 연락처를 다시 쓴다 — 동의 철회 · 메일 끄기만 바꿀 때 담당자가 따로 적은 직통 번호를 덮지 않게. */ if(input.email!==undefined)row.contact=[answers.contactName,email||answers.email,answers.phone].filter(Boolean).join(' · ').slice(0,300);
     return;
   }
   if(action==='request_note'){
@@ -833,6 +834,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     // 제안에 seat:'queue'를 굳혀 둔다(볼 때마다 따지면 다른 손님의 결제에 따라 약속 날짜가 생겼다 사라진다 — 설계 S2 「언제쯤」). 자리가 있으면 전처럼 날짜가 꼭 든다.
     // 기간이 정해진 구성(PACKAGE_DAYS)만 — 기업 · 추천 구성은 「결제한 날부터 N일」로 보일 기간이 없어 대기여도 날이 꼭 든다(6-B 화면 Fable F1).
     const waiting=typeof seat==='function'&&Object.hasOwn(PACKAGE_DAYS,request.answers?.package??'')?seat(row):null,undated=!(requestPaid(request)&&request.payment.prepaid===true&&realDay(request.payment.dueDate))&&!!waiting&&(input.dueDate===undefined||input.dueDate===null||input.dueDate===''); /* 받으실 날이 정해진 크몽 선결제(GD4): 날을 비우면 결제 때 정한 날을 그대로 쓴다 — 요약과 방향 카드가 다른 두 날을 보이지 않게. */ const fixedDue=requestPaid(request)&&request.payment.prepaid===true&&realDay(request.payment.dueDate)?request.payment.dueDate:'',blank=input.dueDate===undefined||input.dueDate===null||input.dueDate==='';
+    /* GC2(v4): 선결제 받으실 날은 결제 카드의 날 하나뿐이다 — 다른 날을 적으면 받지 않는다. */ if(fixedDue&&!blank&&kstDay(input.dueDate,now)!==fixedDue)throw fail('이미 결제 확인에서 정한 받으실 날과 달라요. 날짜를 바꾸려면 결제 카드의 「받으실 날 고치기」를 써 주세요.',409);
     const dueDate=fixedDue&&blank?fixedDue:undated?'':kstDay(input.dueDate,now);
     const declined=prev?.status==='declined';
     const proposal={round:declined?prev.round+1:prev?.round||1,status:'open',at:now,by:stamp.authorName,lead:text(input.lead,200),options:directionOptions(input.options,studio),...(modelId?{modelId}:{}),price,dueDate,...(undated?{seat:'queue'}:{}),revisions,...(declined?{prior:{round:prev.round,names:prev.options.map(option=>option.name),ids:prev.options.map(option=>option.id),answer:prev.answer||'',...(prev.at?{at:prev.at}:{}),...(prev.by?{by:prev.by}:{}),...(prev.answeredAt?{answeredAt:prev.answeredAt}:{})}}:prev?.prior?{prior:prev.prior}:{})};
@@ -935,6 +937,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(input.channel!==undefined&&!['kmong','direct'].includes(input.channel))throw fail('결제를 받은 곳을 골라 주세요.');
     // 받은 곳을 비우면 차례에 결제 안내를 보냈을 때 직접(계좌이체), 아니면 크몽이다.
     const channel=prepaid?'kmong':input.channel||(cycle.guides.length?'direct':'kmong'),net=input.net;
+    /* GE1(v4): 번호 칸 없이 메모(ref)에 적은 크몽 주문 번호도 다른 의뢰의 확인 결제와 겹치면 받지 않는다. */ if(channel==='kmong'&&!kmongOrderNo&&ref&&typeof hasKmongOrderNo==='function'&&ref.split(/[\s,:/()]+/).filter(token=>/\d{4,}/.test(token)).some(token=>hasKmongOrderNo(token,row?.id)))throw fail('이미 다른 의뢰에 등록된 크몽 주문 번호예요.',409);
     if(net!==undefined&&(!amount||!Number.isSafeInteger(net)||net<0||net>amount))throw fail('실수령 금액은 결제 금액 안에서 원 단위로 적어 주세요.');
     const paid={...(amount?{amount}:{}),...(ref?{ref}:{}),paidOn,...(dueDate?{dueDate}:{}),channel,...(net!==undefined?{net}:{}),...(prepaid?{prepaid:true}:{}),...(kmongOrderNo?{kmongOrderNo}:{}),...(input.channel==='kmong'?{kmongExplicit:true}:{})};
     // 보낸 결제 안내는 확인한 결제와 확인 줄(결제 이력)에 남긴다(셋째 서버 검수 GB1, 넷째 GA6): 어느 계좌로 안내했는지 직원이 보고, 환불한 뒤 다시 요청해 지금 결제가 덮여도 남는다.

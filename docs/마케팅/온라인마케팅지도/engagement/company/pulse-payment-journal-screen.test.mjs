@@ -155,3 +155,19 @@ test('결제 줄의 「열기」는 고객 방에 결제 카드가 설 때만 �
   assert.equal(pay(journalModel(project({...requested,asks:[{id:'q1',label:'로고',status:'open',at:T(4)}]})))[0].go,null,'되묻기 차례(state ask)');
   assert.equal(pay(journalModel(project(requested,{versions:[{id:'v1',kind:'preview',label:'1차',createdAt:T(5)}]})))[0].go,null,'시안이 온 방(state review)');
 });
+
+// GA4 · GD5(v4): 제작상 오류 정정만 든 묶음은 약정 수정 횟수에서 빼지 않는다 — 맨 위 줄도, 확인 창도 다 썼다고 하지 않는다. 미분류 묶음은 예전처럼 한 회다.
+test('남은 수정: 정정만 든 묶음은 횟수에 세지 않는다',()=>{
+  const correction={id:'c1',text:'로고 철자가 틀렸어요',seconds:1,classification:{classification:'correction'}};
+  const column=(revisions,rounds)=>{const p=project({directionProposal:{round:1,status:'chosen',revisions,options:[]},answers:{...emptyAnswers(),package:'s15',contactName:'김합성'}},{stage:'review'});
+    p.studio.feedbackRounds={drafts:[{id:'d1',versionId:'v9',versionLabel:'3차',current:true,canSubmit:true,items:[{id:'i1',text:'더 밝게',seconds:2}]}],rounds:rounds.map((items,i)=>({id:'r'+i,number:i+1,versionId:'v'+i,versionLabel:(i+1)+'차',representativeName:'김합성',submittedAt:T(6+i),items})),latestVersionId:'v9',latestVersionLabel:'3차',canDraft:true,maxItems:20,nextNumber:rounds.length+1};
+    return feedbackRoundsColumn({project:p,versionId:''});};
+  for(const revisions of [1,2]){
+    const html=column(revisions,Array.from({length:revisions},()=>[correction]));
+    assert.equal(leftLine(html),`보낸 의견 0회 · 약정 수정 ${revisions}회 (제작상 오류 정정은 횟수에서 빼지 않아요)`);
+    assert.match(html,new RegExp(`수정 ${revisions}회 중 1회째를 써요\.`));assert.doesNotMatch(html,/다 썼어요/);
+  }
+  // 정정과 다른 의견이 섞인 묶음 · 미분류 묶음은 한 회로 센다.
+  const mixed=column(2,[[correction,{id:'c2',text:'더 밝게',seconds:2,classification:{classification:'change'}}],[]]);
+  assert.match(leftLine(mixed),/정한 수정 2회를 다 썼어요/);assert.match(mixed,/정한 수정 2회를 다 썼어요\. 이번 의견은/);
+});

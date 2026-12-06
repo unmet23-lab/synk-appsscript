@@ -181,3 +181,35 @@ test('후속 제안 메일 · 회사 서버 길: confirm_delivery 뒤 3일 · 14
   const ad=f.fake.sent.at(-1);assert.ok(ad.subject.startsWith('(광고) 〔SYNK PULSE〕 '),ad.subject);
   assert.ok(!followups().some(item=>item.projectId===changed.id),'앞 수령 확인으로는 어떤 후속 메일도 넣지 않는다');
 });
+// 12-07 Track 1 v4 GD1: 광고 메일의 보낸 곳 전화 · 주소를 관리자가 회사 설정 API로 넣고, 그 값으로 후속 메일이 나간다.
+test('회사 설정 API: contactPhone · businessAddress를 저장(꼴 · 길이 검사, 안 넘기면 그대로)하고 그 값으로 후속 메일이 나간다',async t=>{
+  const f=await fixture(t);
+  const {contactPhone,businessAddress,...rest}=f.app.store.get('settings','company');f.app.store.put('settings','company',rest);
+  assert.equal((await f.staff('/api/settings',{body:{contactPhone:'02-1111-2222'},as:'member'})).status,403);
+  assert.equal((await f.staff('/api/settings',{body:{contactPhone:1234}})).status,400);
+  assert.equal((await f.staff('/api/settings',{body:{contactPhone:'0'.repeat(41)}})).status,400);
+  assert.equal((await f.staff('/api/settings',{body:{businessAddress:'가'.repeat(201)}})).status,400);
+  assert.equal((await f.staff('/api/settings',{body:{contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'}})).status,200);
+  assert.equal((await f.staff('/api/settings',{body:{enabled:false}})).status,200);
+  assert.deepEqual([f.app.store.get('settings','company').contactPhone,f.app.store.get('settings','company').businessAddress],['02-1111-2222','서울시 합성구 설정로 2'],'넘기지 않으면 그대로');
+  assert.equal((await f.staff('/api/settings/pulse-mail',{body:{relayUrl:RELAY}})).status,200);
+  f.fake.props.set('SERVER_KEY_N',f.app.store.secret(PULSE_MAIL_SECRET).n);
+  assert.equal((await f.staff('/api/settings/pulse-mail/ping',{body:{}})).data.connection.state,'ok');
+  assert.equal((await f.staff('/api/settings/pulse-mail',{body:{enabled:true}})).status,200);
+  f.advance(1);
+  const projects=f.app.clientProjects,owner=f.admin;
+  let row=projects.save(owner,{title:'합성 설정 후속',customerName:'합성 고객'}).project;
+  row=projects.addVersion(owner,row.id,{revision:row.revision,kind:'preview',label:'승인 시안',url:'https://example.test/approved.mp4'}).project;
+  const invite=projects.invite(owner,row.id,{revision:row.revision}),customer=projects.open(invite.invite);
+  projects.customerAction(customer.session,customer.csrf,{revision:customer.project.revision,action:'approve',versionId:customer.project.versions.at(-1).id});
+  row=projects.project(owner,row.id);
+  row=projects.addVersion(owner,row.id,{revision:row.revision,kind:'final',label:'최종본',url:'https://example.test/final.mp4',guide:'사용 안내'}).project;
+  const stored=f.app.store.get('clientProjects',row.id);
+  f.app.store.put('clientProjects',row.id,{...stored,studio:{...emptyPulseStudio(),...(stored.studio||{}),request:{schemaVersion:1,number:'P-1207-SETS',status:'confirmed',answers:{...answers,marketingConsent:true},files:[],asks:[],notes:[],rounds:[],payment:{status:'confirmed',channel:'direct',confirmedAt:new Date().toISOString()}}}});
+  const customerCall=async body=>{const response=await fetch(f.base+'/pulse/api/'+(body?'action':'project'),{method:body?'POST':'GET',headers:{Cookie:'synk_pulse_session='+customer.session,Origin:f.app.origin,...(body?{'X-Pulse-CSRF':customer.csrf,'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});return {status:response.status,data:await response.json()};};
+  const view=(await customerCall()).data.project;
+  assert.equal((await customerCall({action:'confirm_delivery',revision:view.revision,deliveryKey:view.closeout.deliveryKey,confirmed:true})).status,200);
+  f.advance(60*24*3+5);await f.app.pulseMail.tick();await f.app.pulseMail.tick();
+  const item=f.app.store.all('pulseMailOutbox').find(entry=>entry.moment==='followup_3d');assert.equal(item?.state,'sent');
+  const mail=f.fake.sent.at(-1);assert.match(mail.subject,/^\(광고\) 〔SYNK PULSE〕 /);assert.match(mail.body,/전화: 02-1111-2222\n주소: 서울시 합성구 설정로 2/);
+});

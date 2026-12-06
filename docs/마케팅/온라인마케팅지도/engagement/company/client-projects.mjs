@@ -302,7 +302,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     const value=portfolioValue(input.value);
     return store.transaction(()=>{
       const {auth,row}=session(raw);if(csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);
-      /* GA1(v3): 화면이 본 판 번호를 함께 보내면 그 뒤에 저장된 고름(예: 거절)을 오래된 중복 요청이 덮지 못한다. */ if(Number.isInteger(input.revision)&&input.revision!==row.revision)throw fail('작품 소개 고름이 그 사이 바뀌었어요. 화면을 새로 보고 다시 골라 주세요.',409);
+      /* GA1(v4): 화면이 본 판 번호를 꼭 보낸다 — 그 뒤에 저장된 고름(예: 거절)을 오래된 중복 요청이 덮지 못한다. */ if(!Number.isInteger(input.revision))throw fail('화면 정보를 다시 불러온 뒤 골라 주세요.',400);if(input.revision!==row.revision)throw fail('작품 소개 고름이 그 사이 바뀌었어요. 화면을 새로 보고 다시 골라 주세요.',409);
       const deliveryKey=clientDeliveryIdentity(row).deliveryKey;
       if(!deliveryKey)throw fail('납품을 받은 뒤에 고를 수 있어요.',409);
       /* GA1(12-07): 화면이 본 납품 묶음과 지금 묶음이 같고, 그 묶음의 수령 확인이 있어야 한다 — 앞 납품 화면의 동의가 새 묶음에 붙지 않게. */ if(typeof input.deliveryKey!=='string'||input.deliveryKey!==deliveryKey)throw fail('납품 내용이 바뀌었어요. 최신 파일과 안내를 다시 확인해 주세요.',409); if(!(Array.isArray(row.deliveryReceipts)?row.deliveryReceipts:[]).some(entry=>entry?.deliveryKey===deliveryKey))throw fail('파일과 안내를 받았다고 확인한 뒤에 고를 수 있어요.',409); const consent=withPortfolio(row,value,clock(),deliveryKey);if(!consent.portfolioConsent)return {project:customerView(row)};
