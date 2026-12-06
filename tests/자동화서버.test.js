@@ -137,10 +137,10 @@ const 성공 = { code: 0, out: '', err: '', ms: 1, timedOut: false };
 
 // ---------- 단위 ----------
 
-test('단위: 22파일(일시정지 둘은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 세 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
+test('단위: 20파일(일시정지 넷은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 세 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /단위 22개 같음/);
+  assert.match(r.stdout, /단위 20개 같음/);
   const { 단위들, 잉여단위, 쓰기자리 } = await imp('단위만들기.mjs');
   const files = 단위들();
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
@@ -4193,11 +4193,12 @@ test('답장 초안 r5 GA5 · GA10: 옛 초안을 대기열 · 복구 파일 어
 
 // ---------- 일시정지(12-06 앱 · 서버 중복 정리) ----------
 
-test('paused: origin-build · path-refresh는 까닭과 함께 일시정지이고, 서비스만 남고 타이머 · 경로는 만들지 않는다', async () => {
+test('paused: origin-build · path-refresh · origin-plan · origin-chief는 까닭과 함께 일시정지이고, 서비스만 남고 타이머 · 경로는 만들지 않는다', async () => {
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
   const 멈춤 = 목록.filter((u) => u.paused === true);
-  assert.deepEqual(멈춤.map((u) => u.id).sort(), ['origin-build', 'path-refresh']);
-  for (const u of 멈춤) assert.equal(u.pauseReason, '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)');
+  assert.deepEqual(멈춤.map((u) => u.id).sort(), ['origin-build', 'origin-chief', 'origin-plan', 'path-refresh']);
+  const 까닭 = { 'origin-build': '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)', 'path-refresh': '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)', 'origin-plan': '2026-12-07 판단은 Fable이 한다(서버 회차는 Opus 혼자라 기획 · 총괄을 맡기지 않는다 — Claude 앱 정본 유지)', 'origin-chief': '2026-12-07 판단은 Fable이 한다(서버 회차는 Opus 혼자라 기획 · 총괄을 맡기지 않는다 — Claude 앱 정본 유지)' };
+  for (const u of 멈춤) assert.equal(u.pauseReason, 까닭[u.id]);
   const { 단위들 } = await imp('단위만들기.mjs');
   const files = 단위들();
   for (const u of 목록) {
@@ -4210,6 +4211,8 @@ test('paused: origin-build · path-refresh는 까닭과 함께 일시정지이�
   for (const n of fs.readdirSync(path.join(AUTO, 'systemd'))) assert.ok(!fs.readFileSync(path.join(AUTO, 'systemd', n)).includes(13), `${n}은 LF`);
   assert.ok(!fs.existsSync(path.join(AUTO, 'systemd', 'synk-auto-origin-build.timer')));
   assert.ok(!fs.existsSync(path.join(AUTO, 'systemd', 'synk-auto-path-refresh.timer')));
+  assert.ok(!fs.existsSync(path.join(AUTO, 'systemd', 'synk-auto-origin-plan.timer')));
+  assert.ok(!fs.existsSync(path.join(AUTO, 'systemd', 'synk-auto-origin-chief.timer')));
 });
 
 test('paused: 건강판정은 일시정지 단위의 기한 초과 · 잇단 실패를 보지 않는다', async () => {
