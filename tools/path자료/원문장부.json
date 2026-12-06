@@ -57,7 +57,12 @@
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "386350232cc2662aaf6936ceb889c159ad5508015b62db76e634ff06758a1368",
-   "첨부": {},
+   "첨부": {
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/down.do?brd_id=1631&seq=1339487&data_tp=A&file_seq=2": "50e5479b03b38a64aa535bcc2b40db0496c22ee0d57de8b75fdf0e98fdd0c7b3",
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/down.do?brd_id=1631&seq=1339487&data_tp=A&file_seq=3": "9ee370994b2ef189f5f9c0f7f2eb76f69b7d316c75c14b956de9911d1c58e860",
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/down.do?brd_id=1631&seq=1339487&data_tp=A&file_seq=4": "2dea39aa40546f0552fcc2c6fe1d1e927cf9a72793e19ab034bd6f6364ccf981",
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/down.do?brd_id=1631&seq=1339487&data_tp=A&file_seq=5": "606c0343accb29a014c0b4b57e2db1ac882ea7fe084d37120498ee38fdf2e97b"
+   },
    "확정": "2026-12-05T07:36:43.516Z"
   },
   "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339489": {
@@ -71,14 +76,20 @@
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "2aa1da660773273e8912587c1106be8df02f238d26bf64cb2d9f65aa33b92613",
-   "첨부": {},
+   "첨부": {
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/down.do?brd_id=1631&seq=1339551&data_tp=A&file_seq=1": "35645d5ede80ce9a7612588dc5b69f832b469d03060862581bef96a663f12bdb",
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/down.do?brd_id=1631&seq=1339551&data_tp=A&file_seq=2": "4bd03a9ec322caf36bf47a5a99f028b0980c31274e10210450b7d901f07b2f41"
+   },
    "확정": "2026-12-05T07:36:43.516Z"
   },
   "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339567": {
    "꼴": "글",
    "받기": "fetch",
    "본문해시": "1585393a52c84f9c5c18426a7c79c11bc2328b426eab2dfaaaf29c52ea32509f",
-   "첨부": {},
+   "첨부": {
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/down.do?brd_id=1631&seq=1339567&data_tp=A&file_seq=1": "43ed3f3eadf081e4fc57a64c0d932845c10736d972d9f87c734156a81fc06072",
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/down.do?brd_id=1631&seq=1339567&data_tp=A&file_seq=2": "81484064de7c4ee319e6ddd2d4171407636cb20b957d34e78e6787c8ef351030"
+   },
    "확정": "2026-12-05T07:36:43.516Z"
   },
   "https://topik.mn/Home/Content/3": {

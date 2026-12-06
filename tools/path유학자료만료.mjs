@@ -2,11 +2,9 @@
 // PATH 유학 앱 공식 자료 만료 검사 — AI 없이 남은 날만 잰다(2026-11-22).
 //
 // 앱(synk.im/path/app/)은 확인한 지 90일이 넘은 자료에 「다시 확인하세요」를 띄운다.
-//   글(channel-data.mjs POSTS): isStalePost가 한국 날짜로 센다 → 확인일 + 90일째까지 「확인됨」.
-//   규칙(study-data.mjs RULES) · 실제 과정(PROGRAMS, example: false): staleItems가 시각으로 센다 → 확인일 + 90일째 09:00(KST)에 넘어간다.
-//   내 길 서류(docs-data.mjs PROGRAM_DOCS · VISA_DOCS): 글과 같은 isStalePost로 센다.
-//   대학의 교육국제화역량 인증(study-data.mjs accreditation): 해마다 새 결과가 새 보도자료로 나온다. 앱은 표시를 띄우지 않고, 이 검사만 새 결과를 찾아보라고 알린다.
-//   그래서 하루 종일 「확인됨」인 마지막 날은 글 · 서류 = 확인일 + 90, 규칙 · 과정 = 확인일 + 89다.
+//   글(channel-data.mjs POSTS) · 규칙(study-data.mjs RULES) · 실제 과정(PROGRAMS, example: false) · 내 길 서류(docs-data.mjs PROGRAM_DOCS · VISA_DOCS) ·
+//   대학의 교육국제화역량 인증(study-data.mjs accreditation) 모두 한국 날짜로 세어 확인일 + 90일째 23:59:59 KST까지 「확인됨」, 91일째 00:00 KST부터 오래됨으로 본다.
+//   그래서 하루 종일 「확인됨」인 마지막 날은 글 · 규칙 · 과정 · 서류 · 인증 모두 확인일 + 90이다.
 // 실제 과정은 마지막 접수 차수(applyRounds, 없으면 applyCloses)가 끝나면 다음 요강으로 고쳐야 한다. 마지막 날 = 그 끝 날.
 // 남은 날 = 마지막 날 − 오늘(KST). 문턱(14일) 이하이거나 음수면 걸린다.
 //
@@ -29,7 +27,7 @@ import { 날짜인가, 날더하기, 날차이, 오늘KST, 기본뿌리 } from '
 export { 오늘KST, 기본뿌리 };
 export const 기본문턱 = 14;
 export const 공개주소 = 'https://synk.im/path/app/';
-export const 마지막날더함 = Object.freeze({ 글: 90, 규칙: 89, 과정: 89, 서류: 90, 인증: 89 });
+export const 마지막날더함 = Object.freeze({ 글: 90, 규칙: 90, 과정: 90, 서류: 90, 인증: 90 });
 const 자료폴더 = 'experiences/path-app';
 const 자료파일 = Object.freeze({ channel: 'channel-data.mjs', study: 'study-data.mjs', docs: 'docs-data.mjs' });
 
@@ -170,7 +168,7 @@ export function 항목글(x) {
     if (x.마지막날 === null) return `${x.이름}(${x.id}): 접수 날짜가 자료에 없어요${꼬리(x)}.`;
     return `${x.이름}(${x.id}): 마지막 접수 차수가 ${x.마지막날}에 ${x.남은날 < 0 ? '끝났어요' : '끝나요'}(${남은글(x.남은날)}). 다음 요강으로 고쳐야 해요${꼬리(x)}.`;
   }
-  if (x.종류 === '인증') return `${x.이름}(${x.id}): ${x.기준날}에 확인했어요. 교육부와 법무부가 새 결과를 냈는지 찾아보고 study-data.mjs의 인증 값을 고쳐야 해요${꼬리(x)}.`;
+  if (x.종류 === '인증') return `${x.이름}(${x.id}): ${x.기준날}에 확인했어요. 교육부와 법무부가 새 결과를 냈는지 찾아보고 study-data.mjs의 인증 값을 고쳐야 해요. ${x.마지막날}이 지나면 앱이 대학 인증 줄과 그 결과로 푼 비자 서류 결론에 「다시 확인」을 띄워요(${남은글(x.남은날)})${꼬리(x)}.`;
   return `${x.이름}(${x.id}): ${x.기준날}에 확인한 자료예요. ${x.마지막날}이 지나면 앱이 「다시 확인하세요」를 띄워요(${남은글(x.남은날)}). 출처를 다시 읽고 checkedAt을 고쳐야 해요${꼬리(x)}.`;
 }
 

@@ -5,7 +5,7 @@ import { buildAdmissionPlan } from './admission-plan.mjs';
 import { PREPARATION_DAYS, earlierRoundDocs, renderAdmissionControls, renderPlanDates } from './admission-plan-ui.mjs';
 import { renderServiceFeesPanel } from './service-fees-ui.mjs';
 import { INTERVIEW_PROGRAMS } from './interview-shape.mjs';
-import { programById } from './study-data.mjs';
+import { accreditationStale, programById } from './study-data.mjs';
 import { appliedRound } from './study-profile.mjs';
 import { nextDate, monthDay, isStalePost } from './channel-data.mjs';
 
@@ -80,7 +80,8 @@ export function pathTarget(view, T = ctx(view), markFirst = false) {
   const picked = form.roundStart, marked = appliedRound(T.profile, program);
   const open = (start) => (program.applyRounds || []).some(([from, to]) => from === start && to >= T.asOf);
   const roundStart = (markFirst ? marked ?? (open(picked) ? picked : '') : picked ?? marked) ?? '';
-  const plan = buildAdmissionPlan({ programId: id, targetTerm, asOf: T.asOf, profile: T.profile,
+  // 계획도 화면과 같은 과정 객체를 읽는다(인증 결과 · 확인일이 화면과 어긋나지 않게).
+  const plan = buildAdmissionPlan({ programId: id, targetTerm, asOf: T.asOf, profile: T.profile, programs: T.programs,
     roundStart: roundStart || null, prepareDaysBefore: lead ?? null,
     visaApplicationCountry: form.visaApplicationCountry || null, nationality: form.nationality || null });
   const all = plan.checklist;
@@ -129,7 +130,9 @@ function stageBlock(stage, t, T, done, counts) {
   const label = stage === 'visa' ? `${T.pick(STAGE.visa)} · ${T.pick(t.set.visa.name)}` : T.pick(STAGE[stage]);
   const head = `<div class="sx-stage-head"><h2 class="sx-h" id="sx-stage-${stage}">${esc(label)}</h2><span class="sx-stage-who">${T.pick(STAGE[stage].who)}</span></div>`;
   const meta = `<p class="sx-src"><b>${T.L('출처', 'Source')}</b> <a href="${esc(src.source.url)}" target="_blank" rel="noopener noreferrer">${esc(T.pick(src.source.title))}${newTab(T)}</a> · ${T.L('확인', 'checked')} ${esc(src.checkedAt)}${stage !== 'visa' && t.set.program.term ? ` · ${esc(T.pick(t.set.program.term))}` : ''}</p>`;
-  const stale = isStalePost({ checkedAt: src.checkedAt }, T.now) ? `<p class="sx-note is-box">${T.L('확인한 지 90일이 지났어요. 서류는 원문에서 다시 확인하세요.', 'This was checked more than 90 days ago. Check the documents in the original.')}</p>` : '';
+  const stale = (isStalePost({ checkedAt: src.checkedAt }, T.now) ? `<p class="sx-note is-box">${T.L('확인한 지 90일이 지났어요. 서류는 원문에서 다시 확인하세요.', 'This was checked more than 90 days ago. Check the documents in the original.')}</p>` : '')
+    // 비자 묶음이 대학 인증 결과로 「우수 인증 대학은 해당되지 않음」을 풀었으면(visaDocsFor) 그 결과도 따로 낡는다.
+    + (stage === 'visa' && accreditationStale(src.accreditation, T.now) ? `<p class="sx-note is-box" data-stale="accreditation">${T.L(`이 대학의 교육국제화역량 인증 결과는 ${src.accreditation.checkedAt}에 확인한 뒤 90일이 지났어요. 그사이 새 결과가 나왔을 수 있으니, 아래에서 인증 결과로 낸 결론은 KVAC에 다시 물어보세요.`, `This university’s accreditation result was last checked on ${src.accreditation.checkedAt}, more than 90 days ago. A newer result may be out, so confirm with KVAC any conclusion below that is based on it.`)}</p>` : '');
   // 과정의 공통 규칙은 첫 대학 묶음(원서와 함께)에만 둔다(합격 뒤 묶음에서 되풀이하지 않는다).
   const rules = stage !== 'admitted' && ((src.rules || []).length || (src.unclear || []).length)
     ? `<ul class="sx-rules">${(src.rules || []).map((r) => `<li>${esc(T.pick(r))}</li>`).join('')}${(src.unclear || []).map((r) => `<li class="is-unclear"><b>${askLabel(stage === 'visa', T)}</b> ${esc(T.pick(r))}</li>`).join('')}</ul>` : '';

@@ -12,7 +12,7 @@
 //   path/<과정 id>        → 그 과정을 고른 「내 길」(pathPick 뒤 nav path)
 //   path                  → 지금 고른 과정의 「내 길」(비자 서류 묶음은 고른 과정의 비자를 따른다)
 //   profile · help        → nav(data-page)
-import { RULES, PROGRAMS, accreditationLine, programsFor, daysUntil, scholarshipAmount, scholarshipPeriod } from './study-data.mjs';
+import { RULES, PROGRAMS, accreditationLine, accreditationStale, programsFor, daysUntil, scholarshipAmount, scholarshipPeriod } from './study-data.mjs';
 import { PROGRAM_DOCS, VISA_DOCS, visaFor, visaDocsFor } from './docs-data.mjs';
 import { POSTS } from './channel-data.mjs';
 import { ASK_HELP } from './ask-help.mjs';
@@ -41,8 +41,15 @@ const STAGE = {
 };
 
 /* ── 항목 짓기 ── */
+/**
+ * 항목이 언제 낡는지. 항목 모양(KEYS)과 서버 번들 바이트를 바꾸지 않으려고 항목 밖(WeakMap)에 둔다.
+ * 규칙(RULES, study-data staleItems · rulesAt · proofRule), 과정 요강(PROGRAMS · help-programs),
+ * 인증 결과, 대학 서류(PROGRAM_DOCS), 비자 서류(VISA_DOCS), 채널 글(POSTS) 모두 같은 한국 날짜 셈(accreditationStale · isStalePost)을 따른다.
+ * 항목을 짓는 곳마다 expires를 꼭 준다(빠지면 짓다가 멈춘다).
+ */
+const EXPIRES = new WeakMap();
 function entry(o) {
-  return {
+  const it = {
     id: o.id, kind: o.kind, title: L(o.title.ko, o.title.en),
     lines: { ko: o.ko.filter(Boolean), en: o.en.filter(Boolean) },
     source: o.source ?? null, checked: o.checked ?? null, program: o.program ?? null,
@@ -50,6 +57,10 @@ function entry(o) {
     dates: (o.dates || []).map((d) => ({ date: d.date, kind: DATE_KINDS.includes(d.kind) ? d.kind : 'event', label: L(d.label.ko, d.label.en) })),
     screen: o.screen ?? null, ask: o.ask ? L(o.ask.ko, o.ask.en) : null, unclear: o.unclear === true
   };
+  const ex = o.expires;
+  if (!ex) throw new TypeError('expires missing for ' + it.id);
+  EXPIRES.set(it, { utc: (ex.utc || []).filter(Boolean), kst: (ex.kst || []).filter(Boolean) });
+  return it;
 }
 /** 말 짝 여럿을 ko · en 배열 둘로. null은 뺀다. */
 const split = (pairs) => ({ ko: pairs.filter(Boolean).map((p) => p.ko), en: pairs.filter(Boolean).map((p) => p.en) });
@@ -75,7 +86,7 @@ function ruleItems(rules) {
       en = [`On ${r.basis} the Ministry of Justice announced a plan to waive the proof of funds for TOPIK level ${r.topik}.`, 'No start date has been set. For now the proof is required.'];
     } else throw new TypeError('Unknown rule kind ' + r.kind);
     // 재정 규칙의 금액 · 기간 · 계획은 「비자와 서류」 채널의 잔고 증명 글이 함께 보인다(channel-ui forYou: 'finance').
-    return entry({ id: 'rule-' + r.id, kind: 'rule', title, ko, en, source: r.source.url, checked: r.checkedAt, screen: 'post/visa-funds-proof' });
+    return entry({ id: 'rule-' + r.id, kind: 'rule', title, ko, en, source: r.source.url, checked: r.checkedAt, expires: { kst: [r.checkedAt] }, screen: 'post/visa-funds-proof' });
   });
 }
 
@@ -129,7 +140,7 @@ function afterLines(p) {
 
 function programItems(p) {
   const n = fullName(p), docs = PROGRAM_DOCS[p.id] || null, ask = docs && docs.ask ? docs.ask : null;
-  const base = { kind: 'program', program: p.id, source: p.source.url, checked: p.checkedAt, screen: 'univDetail/' + p.id, ask };
+  const base = { kind: 'program', program: p.id, source: p.source.url, checked: p.checkedAt, expires: { kst: [p.checkedAt] }, screen: 'univDetail/' + p.id, ask };
   const q = p.requires, v = VISA_NAME[p.visa], g = REGION[p.region];
   const lang = p.level === 'language';
   const overview = entry({
@@ -142,7 +153,6 @@ function programItems(p) {
       q.topik ? L(`필요한 한국어: TOPIK ${q.topik}급 이상.`, `Korean needed: TOPIK level ${q.topik} or higher.`) : L('한국어 성적이 없어도 지원할 수 있어요.', 'You can apply without a Korean test score.'),
       q.gradePct ? L(`고교 성적: 평균 ${q.gradePct}% 이상.`, `School grades: average of ${q.gradePct}% or higher.`) : null,
       p.requiresNote || null,
-      accreditationLine(p),
       p.partner ? null : L('SYNK와 협약한 대학은 아니에요. 대학이 공개한 모집 요강에서 옮겼어요.', 'Not a SYNK partner university. Taken from the university’s published admissions guide.')
     ])
   });
@@ -179,7 +189,13 @@ function programItems(p) {
     ...split([...(roundLines.length ? roundLines : [L('원서 접수 날짜는 아직 확인하지 못했어요.', 'Application dates have not been confirmed yet.')]), p.applyNote || null, ...afterLines(p)]),
     dates
   });
-  return [overview, costs, scholarship, apply];
+  // 인증 결과는 과정 요강과 따로 확인하고 따로 낡는다: 제 확인일과 출처를 단 항목으로 둔다(90일이 넘으면 근거에서 빠진다).
+  const accLine = accreditationLine(p);
+  const accreditation = accLine && entry({
+    ...base, id: 'prog-' + p.id + '-accreditation', title: L(`${n.ko} · 교육국제화역량 인증`, `${n.en}: accreditation`),
+    source: p.accreditation.source.url, checked: p.accreditation.checkedAt, expires: { kst: [p.accreditation.checkedAt] }, ...split([accLine])
+  });
+  return [overview, ...(accreditation ? [accreditation] : []), costs, scholarship, apply];
 }
 
 /** 서류 한 줄의 사실 문장. 화면(path-ui)의 「해당자 · 구하는 곳 · 날짜 조건」 이름을 그대로 쓴다. */
@@ -201,7 +217,7 @@ function programDocItems(p) {
   const pd = PROGRAM_DOCS[p.id];
   if (!pd) return [];
   const n = fullName(p), ask = pd.ask || null;
-  const base = { kind: 'doc', program: p.id, source: pd.source.url, checked: pd.checkedAt, screen: 'path/' + p.id, ask };
+  const base = { kind: 'doc', program: p.id, source: pd.source.url, checked: pd.checkedAt, expires: { kst: [pd.checkedAt] }, screen: 'path/' + p.id, ask };
   const set = entry({
     ...base, id: pd.id, title: L(`${n.ko} · 서류 내는 법`, `${n.en}: how to submit documents`), unclear: (pd.unclear || []).length > 0,
     ...split([
@@ -223,27 +239,59 @@ function programDocItems(p) {
 }
 
 const ALL_FOR_VISA = L('PATH에서 이 비자로 가는 대학은 모두', 'Every university in PATH for this visa is');
-/** 비자 서류 묶음. 그 비자로 가는 과정의 인증 결과가 모두 같으면 「우수 인증 대학은 해당되지 않음」 물음을 그 결과로 풀고, 하나라도 다르면 KVAC 원문의 물음을 그대로 둔다. */
-function visaSet(key, programs) {
+/** 한 대학이 주어인 말: 「전북대학교는」 · 「원광대학교 한국문화교육센터는」(받침이 있으면 「은」). */
+function subjectOf(p) {
+  const ko = p.name.ko, last = ko.charCodeAt(ko.length - 1);
+  const batchim = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0;
+  return L(`${ko}${batchim ? '은' : '는'}`, `${p.name.en} is`);
+}
+const accKey = (p) => JSON.stringify([p.accreditation?.status ?? null, p.accreditation?.round ?? null]);
+/**
+ * 비자 서류 줄은 비자 서류 확인일(한국 날짜 셈, path-ui의 isStalePost와 같다)로 낡는다.
+ * 그 줄을 지은 묶음(vd)이 인증 결과로 풀렸고(vd.accreditation) 우수 인증 물음이 걸린 줄(d.top)이면
+ * 그 과정(들)의 인증 확인일(한국 날짜 셈, accreditationStale과 같다)로도 낡는다. checked에는 그 가운데 이른 날을 적는다.
+ */
+const resolved = (vd, d, programs) => {
+  if (!d.top || !vd.accreditation) return { checked: vd.checkedAt, expires: { kst: [vd.checkedAt] } };
+  const acc = programs.map((p) => p.accreditation?.checkedAt).filter(Boolean);
+  return { checked: [vd.checkedAt, ...acc].sort()[0], expires: { kst: [vd.checkedAt, ...acc] } };
+};
+
+/**
+ * 비자 서류 묶음. 늘 visaDocsFor로 짓는다.
+ *  · 그 비자로 가는 과정이 하나면 그 대학 이름을 주어로 푼다.
+ *  · 여럿이고 인증 결과가 모두 같으면 「PATH에서 이 비자로 가는 대학은 모두」로 푼다.
+ *  · 결과가 섞이면 공통 묶음은 인증 값 없이 지어(KVAC 원문의 물음이 남는다), 인증으로 갈리는 서류만 과정마다 그 대학 이름으로 푼 줄을 더한다.
+ */
+function visaSets(key, programs) {
   const own = programs.filter((p) => visaFor(p) === key);
-  const same = new Set(own.map((p) => JSON.stringify([p.accreditation?.status ?? null, p.accreditation?.round ?? null]))).size === 1;
-  return same ? visaDocsFor(own[0], ALL_FOR_VISA) : VISA_DOCS[key];
+  if (!own.length) return { common: VISA_DOCS[key], own, perProgram: [] };
+  if (new Set(own.map(accKey)).size === 1) return { common: visaDocsFor(own[0], own.length === 1 ? subjectOf(own[0]) : ALL_FOR_VISA), own, perProgram: [] };
+  const common = visaDocsFor({ level: own[0].level, accreditation: null });
+  const perProgram = own.map((p) => ({ p, vd: visaDocsFor(p, subjectOf(p)) })).filter((x) => x.vd !== common);
+  return { common, own, perProgram };
 }
 
-function visaDocItems(programs) {
+/** 비자 서류 근거 항목(시험이 과정 묶음을 바꿔 부른다). */
+export function visaDocItems(programs) {
   return [...new Set(programs.map(visaFor))].sort().flatMap((key) => {
-    const vd = visaSet(key, programs);
+    const { common: vd, own, perProgram } = visaSets(key, programs);
     // 비자 서류의 물을 곳은 KVAC 몽골이다(서류 목록을 읽은 그 누리집). 전화 · 메일은 누리집에서 확인하게 한다.
-    const base = { kind: 'doc', program: null, source: vd.source.url, checked: vd.checkedAt, screen: 'path',
+    const base = { kind: 'doc', program: null, source: vd.source.url, checked: vd.checkedAt, expires: { kst: [vd.checkedAt] }, screen: 'path',
       ask: L(`KVAC 몽골(한국 비자 신청 센터) — ${vd.source.url}`, `KVAC Mongolia (Korea Visa Application Center) — ${vd.source.url}`) };
     const set = entry({
       ...base, id: vd.id, title: L(`${vd.name.ko} 비자 서류 · KVAC 몽골`, `${vd.name.en} visa documents · KVAC Mongolia`),
       ...split([L(`${vd.name.ko} 비자 서류는 KVAC 몽골 서류 목록에서 읽었어요.`, `The ${vd.name.en} visa documents are from the KVAC Mongolia list.`), ...(vd.rules || [])])
     });
     const rows = vd.docs.map((d) => entry({
-      ...base, id: 'doc-' + d.id, title: L(`${vd.name.ko} 비자 · ${d.name.ko}`, `${vd.name.en} visa: ${d.name.en}`), unclear: !!d.unclear, ...docLines(d)
+      ...base, id: 'doc-' + d.id, ...resolved(vd, d, own), title: L(`${vd.name.ko} 비자 · ${d.name.ko}`, `${vd.name.en} visa: ${d.name.en}`), unclear: !!d.unclear, ...docLines(d)
     }));
-    return [set, ...rows];
+    // 인증 결과가 섞일 때: 우수 인증 물음이 걸린 서류만 그 대학에 맞게 푼 줄(program을 달아 그 과정의 내 길로 잇는다).
+    const mine = perProgram.flatMap(({ p, vd: pv }) => pv.docs.filter((d) => d.top).map((d) => entry({
+      ...base, id: 'doc-' + d.id + '-' + p.id, program: p.id, screen: 'path/' + p.id, ...resolved(pv, d, [p]),
+      title: L(`${fullName(p).ko} · ${pv.name.ko} 비자 · ${d.name.ko}`, `${fullName(p).en}: ${pv.name.en} visa: ${d.name.en}`), unclear: !!d.unclear, ...docLines(d)
+    })));
+    return [set, ...rows, ...mine];
   });
 }
 
@@ -251,7 +299,7 @@ function postItems(posts) {
   return posts.map((p) => {
     const c = p.criteria;
     return entry({
-      id: 'post-' + p.id, kind: 'channel', title: p.title, source: p.source.url, checked: p.checkedAt, screen: 'post/' + p.id,
+      id: 'post-' + p.id, kind: 'channel', title: p.title, source: p.source.url, checked: p.checkedAt, expires: { kst: [p.checkedAt] }, screen: 'post/' + p.id,
       ...split([
         p.title,
         ...p.points,
@@ -267,7 +315,7 @@ function postItems(posts) {
 
 function helpItems(help) {
   // 도움말의 source는 앱 안 자리다. 근거 항목에서는 screen으로 옮기고 공식 출처는 비운다.
-  return help.map((h) => entry({ id: h.id, kind: 'help', title: h.title, ko: [...h.lines.ko], en: [...h.lines.en], checked: h.checked, screen: h.source }));
+  return help.map((h) => entry({ id: h.id, kind: 'help', title: h.title, ko: [...h.lines.ko], en: [...h.lines.en], checked: h.checked, expires: { kst: [h.checked] }, screen: h.source }));
 }
 
 /** 모든 근거 항목(신선도와 상관없이). 공개판 규칙(programsFor(…, true))으로 예시 과정은 싣지 않는다. */
@@ -289,8 +337,8 @@ function programListItem(programs) {
   const names = programs.map(fullName);
   return entry({
     id: 'help-programs', kind: 'help', title: L('PATH가 다루는 과정', 'Programs PATH covers'),
-    // 과정 자료와 함께 낡는다: 가장 이른 확인한 날을 단다.
-    checked: programs.map((p) => p.checkedAt).filter(Boolean).sort()[0] ?? null, screen: 'univDetail/' + programs[0].id,
+    // 과정 자료와 함께 낡는다: 가장 이른 확인한 날을 달고, 준비 탭 · 대학 소식 글(isStalePost)과 같은 한국 날짜 셈을 따른다.
+    checked: programs.map((p) => p.checkedAt).filter(Boolean).sort()[0] ?? null, expires: { kst: programs.map((p) => p.checkedAt) }, screen: 'univDetail/' + programs[0].id,
     ko: [`PATH 앱이 지금 자료를 갖춘 과정은 ${names.map((n) => n.ko).join(', ')}이에요.`, '이 밖의 대학 · 과정은 아직 PATH 자료에 없어요. 그 대학의 공식 모집 요강을 보거나 대학에 물어보세요.'],
     en: [`The programs PATH has data for right now are: ${names.map((n) => n.en).join(', ')}.`, 'Other universities and programs are not in PATH yet. Check that university’s official admissions guide or ask the university.']
   });
@@ -307,15 +355,25 @@ function fnv1a(text) {
 const deepFreeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; };
 const toTime = (now) => (now instanceof Date ? now.getTime() : new Date(now).getTime());
 
+/** 그 항목이 now에 낡았나. 규칙 · 과정 · 인증 · 서류 · 채널 글 모두 한국 날짜 셈(staleItems · accreditationStale · isStalePost)과 1ms도 어긋나지 않는다. */
+export function askSourceStale(it, now = new Date(), { days = ASK_STALE_DAYS } = {}) {
+  return expired(it, toTime(now), days);
+}
+function expired(it, t, days) {
+  const ex = EXPIRES.get(it);
+  if (!ex) throw new TypeError('Unknown ask source item (missing expiry metadata): ' + (it && it.id));
+  return ex.kst.some((d) => accreditationStale({ checkedAt: d }, t, days));
+}
+
 /**
- * 지금 쓸 근거 묶음. 확인한 날이 days보다 오래된 항목은 빼서 stale에 id로 둔다(checked가 null인 도움말은 늘 싣는다).
+ * 지금 쓸 근거 묶음. 확인한 날이 한국 날짜로 days일보다 오래된 항목은 빼서 stale에 id로 둔다(checked가 null인 도움말은 늘 싣는다).
+ * 규칙 · 과정 · 인증 결과 · 대학 서류 · 비자 서류 · 채널 글 모두 한국 날짜 셈(staleItems · accreditationStale · isStalePost)으로 통일했다.
  * version은 싣는 항목 배열 JSON의 FNV-1a 32비트 hex다(같은 항목이면 같은 값).
  */
 export function buildAskSources(now = new Date(), { days = ASK_STALE_DAYS } = {}) {
   const t = toTime(now);
-  const old = (d) => d !== null && (t - Date.parse(d + 'T00:00:00Z')) / 86400000 > days;
   const items = [], stale = [];
-  for (const it of allAskSources()) (old(it.checked) ? stale.push(it.id) : items.push(it));
+  for (const it of allAskSources()) (expired(it, t, days) ? stale.push(it.id) : items.push(it));
   return deepFreeze({ items, stale, version: fnv1a(JSON.stringify(items)) });
 }
 

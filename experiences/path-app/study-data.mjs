@@ -56,7 +56,7 @@ const ACCREDIT_2025 = Object.freeze({
   url: 'https://www.moj.go.kr/bbs/moj/182/603491/artclView.do'
 });
 // 이 확인일은 「2025년 결과가 아직 가장 새 결과인가」를 본 날이다. 다음 결과는 새 보도자료로 나와서 요강 대조가 이 날을 올리지 않는다.
-// 오래되면 tools/path유학자료만료.mjs가 알린다(id로 찾는다). 새 결과가 나오면 id · round · 과정마다의 status를 함께 고친다.
+// 오래되면 tools/path유학자료만료.mjs가 알리고, 90일이 넘으면 앱이 인증 줄과 인증으로 푼 비자 서류 문장에 다시 확인하라고 띄운다(accreditationStale). 새 결과가 나오면 id · round · 과정마다의 status를 함께 고친다.
 const accredited = (status) => Object.freeze({ id: 'accreditation-2025', status, round: 2025, source: ACCREDIT_2025, checkedAt: '2026-12-04' });
 const ACCREDIT_COURSE = Object.freeze({ language: L('어학연수과정', 'language program'), undergraduate: L('학위과정', 'degree program') });
 
@@ -69,6 +69,18 @@ export function accreditationLine(p) {
   if (a.status === 'certified') return L(`교육부와 법무부가 인증한 대학이에요(${a.round}년 평가, ${c.ko}). 우수 인증 대학은 아니에요.`, `Certified by the Ministries of Education and Justice (${a.round} review, ${c.en}). Not a top-certified university.`);
   if (a.status === 'restricted') return L(`${a.round}년 평가에서 비자정밀 심사대학으로 정해져 1년 동안 비자 발급이 원칙적으로 막혀요.`, `Named a visa-restricted university in the ${a.round} review: as a rule, no student visas are issued for one year.`);
   return L(`${a.round}년 인증 대학 명단(${c.ko})에 없어요. 비자 심사에서 대학의 관리 능력과 내 학력 · 재정을 더 따져요.`, `Not on the ${a.round} certified list (${c.en}). Visa screening looks more closely at the school and at your education and finances.`);
+}
+
+/**
+ * 인증 결과를 확인한 지 days일이 넘었는가(한국 날짜로 센다. 글과 서류의 isStalePost와 같은 셈이라 확인일 + 90일째까지는 새것이다).
+ * 인증 결과는 요강 대조가 확인일을 올리지 않으니, 넘으면 대학 화면 · 내 길 · 준비 탭 · 물어보기가 그 결과로 푼 문장을 믿지 않게 알린다.
+ * 인증 값이 없으면 false.
+ */
+export const ACCREDIT_STALE_DAYS = 90;
+export function accreditationStale(a, now = new Date(), days = ACCREDIT_STALE_DAYS) {
+  if (!a || typeof a.checkedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(a.checkedAt)) return false;
+  const t = now instanceof Date ? now.getTime() : new Date(now).getTime();
+  return Math.floor((t + 9 * 3600000) / 86400000) - Date.parse(a.checkedAt + 'T00:00:00Z') / 86400000 > days;
 }
 
 /** 나란히 보기 칸에 쓰는 짧은 말. 인증 값이 없으면 null. */
@@ -496,15 +508,15 @@ export function validateStudyData(rules, programs) {
   return true;
 }
 
-/** 확인한 날이 days보다 오래된 규칙과 실제 과정. 예시 과정은 세지 않는다. */
+/** 확인한 날이 한국 날짜로 days보다 오래된 규칙, 실제 과정과 그 과정의 인증 결과. 예시 과정은 세지 않는다(글 · 서류 · 인증의 한국 날짜 셈과 같다). */
 export function staleItems(rules, programs, now = new Date(), days = 90) {
   const t = now instanceof Date ? now.getTime() : new Date(now).getTime();
-  const old = (d) => (t - Date.parse(d + 'T00:00:00Z')) / 86400000 > days;
+  const old = (d) => accreditationStale({ checkedAt: d }, t, days);
   return [
     ...rules.filter((r) => old(r.checkedAt)).map((r) => ({ type: 'rule', id: r.id, checkedAt: r.checkedAt })),
     ...programs.filter((p) => !p.example && old(p.checkedAt)).map((p) => ({ type: 'program', id: p.id, checkedAt: p.checkedAt })),
-    // 인증 결과는 과정의 확인일과 따로 낡는다(같은 결과를 쓰는 과정이 여럿이라 결과마다 한 줄).
-    ...new Map(programs.filter((p) => !p.example && p.accreditation && old(p.accreditation.checkedAt))
+    // 인증 결과는 과정의 확인일과 따로 낡는다(같은 결과를 쓰는 과정이 여럿이라 결과마다 한 줄). 화면과 같은 셈(accreditationStale, 한국 날짜)이다.
+    ...new Map(programs.filter((p) => !p.example && p.accreditation && accreditationStale(p.accreditation, t, days))
       .map(({ accreditation: a }) => [a.id, { type: 'accreditation', id: a.id, checkedAt: a.checkedAt }])).values()
   ];
 }

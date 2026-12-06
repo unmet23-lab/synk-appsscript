@@ -7,9 +7,10 @@ import { ctx, pathTarget, renderPath, renderPathCard } from './path-ui.mjs';
 import { PROGRAMS, RULES, programsFor, validateStudyData } from './study-data.mjs';
 import { INTERVIEW_PROGRAMS } from './interview-shape.mjs';
 import { allPosts } from './channel-data.mjs';
-import { PROGRAM_DOCS } from './docs-data.mjs';
+import { PROGRAM_DOCS, VISA_DOCS, visaFor } from './docs-data.mjs';
 import { createProfile, normalizeProfile, toggleDoc, appliedRound, toggleApplied, isAppliedMark, MAX_DOCS } from './study-profile.mjs';
 import { askProfile } from './ask-flow.mjs';
+import { buildAdmissionPlan } from './admission-plan.mjs';
 
 const REAL = programsFor(PROGRAMS, true), POSTS = allPosts(REAL);
 const MN = { nationality: 'MN', visaApplicationCountry: 'MN' };
@@ -176,6 +177,65 @@ test('면접 연습은 면접이 남은 과정의 합격 발표 단계에만 있
     assert.equal(open(r.round), Object.hasOwn(INTERVIEW_PROGRAMS, program.id), program.id);
     assert.equal(open(addDays(r.result, 1)), false, program.id);
   }
+});
+
+// 인증만 낡은 날을 실제 자료의 날짜 순서(요강 확인일 > 인증 확인일)에 기대지 않고 만든다: 과정 요강 확인일을 원서 · 서류 · 비자 요강 가운데
+// 가장 이른 날로 두고, 인증 확인일을 그 하루 앞으로 둔 복제 과정(예: 요강 2026-12-05, 인증 2026-12-04). 자료를 같은 날로 갱신해도 깨지지 않는다.
+function accEarlier(program) {
+  const guideDay = [program.checkedAt, PROGRAM_DOCS[program.id].checkedAt, VISA_DOCS[visaFor(program)].checkedAt].sort()[0];
+  const accDay = addDays(guideDay, -1);
+  return { program: { ...program, checkedAt: guideDay, accreditation: { ...program.accreditation, checkedAt: accDay } }, guideDay, accDay };
+}
+
+test('비자: 인증 결과로 푼 서류의 근거(교육부 · 법무부 발표)를 출처에 두고, 인증 확인일이 90일을 넘으면 따로 알린다', () => {
+  const real = REAL.find((x) => x.id === 'jbnu-ug');
+  const { program, guideDay, accDay } = accEarlier(real);
+  assert.ok(accDay < guideDay && program.accreditation.checkedAt === accDay && program.checkedAt === guideDay, '복제 과정의 날짜');
+  const v = (day, extra = {}) => view(program, day, { programs: [program], ...extra });
+  const html = renderPrep(v(program.applyRounds[0][0]));
+  assert.ok(html.includes(`href="${program.accreditation.source.url}"`), '인증 발표가 출처 목록에 있다');
+  assert.doesNotMatch(textOf(html), /대학 인증 결과도 그사이/);
+  // 인증 확인일 + 90일째까지는 조용하고, 그다음 날 인증 말이 붙는다.
+  assert.doesNotMatch(textOf(renderPrep(v(addDays(accDay, 90)))), /대학 인증 결과/);
+  const ACC_ONLY = /대학 인증 결과를 확인한 지 90일이 지났어요\. 그사이 새 결과가 나왔을 수 있어서, 인증 결과로 낸 비자 서류의 결론은 KVAC에 다시 물어보세요\./;
+  const GUIDE = /확인한 지 90일이 지난 안내가 있어요|날짜와 서류는 아래 원문에서 다시 확인하세요/;
+  const accDay91 = addDays(accDay, 91);
+  const accOnly = textOf(renderPrep(v(accDay91)));
+  assert.match(accOnly, ACC_ONLY, '인증만 낡으면 인증 말만 띄운다');
+  assert.doesNotMatch(accOnly, GUIDE, '요강이 새것이면 날짜 · 서류를 다시 확인하라고 하지 않는다');
+  // 요강도 낡으면 두 말을 함께 띄운다.
+  const both = textOf(renderPrep(v(addDays(guideDay, 91))));
+  assert.match(both, /확인한 지 90일이 지난 안내가 있어요\. 날짜와 서류는 아래 원문에서 다시 확인하세요\. 대학 인증 결과도 그사이 새로 나왔을 수 있어서, 인증 결과로 낸 비자 서류의 결론은 KVAC에 다시 물어보세요\./);
+  // 비자를 몽골에서 신청하지 않으면(그 밖의 나라: visaGuide가 null) 인증으로 푼 비자 서류가 없으니 인증 말도, 요강 만료 경고도 없다.
+  for (const admission of [{ nationality: 'other', visaApplicationCountry: 'other' }, { nationality: 'KZ', visaApplicationCountry: 'KZ' }, { nationality: 'MN', visaApplicationCountry: 'other' }]) {
+    const other = renderPrep(v(accDay91, { admission }));
+    assert.doesNotMatch(textOf(other), /대학 인증 결과/, JSON.stringify(admission));
+    assert.doesNotMatch(textOf(other), GUIDE, '인증만 낡았을 때 원서 날짜 · 서류 만료 경고가 뜨지 않는다: ' + JSON.stringify(admission));
+    assert.doesNotMatch(other, /class="sx-note is-box"/, JSON.stringify(admission));
+  }
+  // 인증 확인일과 요강 확인일이 같은 날이면(자료를 함께 갱신) 인증만 낡는 날은 없고, 91일째에는 두 말이 함께 뜬다.
+  const same = { ...program, accreditation: { ...program.accreditation, checkedAt: guideDay } };
+  const sameText = textOf(renderPrep(view(same, addDays(guideDay, 91), { programs: [same] })));
+  assert.match(sameText, GUIDE);
+  assert.match(sameText, /대학 인증 결과도 그사이 새로 나왔을 수 있어서/);
+  assert.doesNotMatch(textOf(renderPrep(view(same, addDays(guideDay, 90), { programs: [same] }))), /90일이 지난|대학 인증 결과/);
+});
+
+test('계획: 인증 만료는 원서 · 서류 요강의 stale을 바꾸지 않고, 비자 안내에만 accreditationStale로 따로 둔다', () => {
+  const { program, accDay } = accEarlier(REAL.find((x) => x.id === 'jbnu-ug'));
+  const base = { programId: program.id, targetTerm: program.intake, asOf: addDays(accDay, 91), programs: [program] };
+  const mn = buildAdmissionPlan({ ...base, visaApplicationCountry: 'MN', nationality: 'MN' });
+  for (const g of [mn.applicationGuide, mn.documentGuide]) assert.deepEqual([g.stale, g.accreditationStale], [false, false]);
+  assert.deepEqual([mn.visaGuide.stale, mn.visaGuide.accreditationStale], [false, true]);
+  const other = buildAdmissionPlan({ ...base, visaApplicationCountry: 'other', nationality: 'other' });
+  assert.equal(other.visaGuide, null);
+  for (const g of [other.applicationGuide, other.documentGuide]) assert.deepEqual([g.stale, g.accreditationStale], [false, false], '그 밖의 나라: 인증 만료가 요강을 낡게 하지 않는다');
+  const fresh = buildAdmissionPlan({ ...base, asOf: addDays(accDay, 90), visaApplicationCountry: 'MN', nationality: 'MN' });
+  assert.equal(fresh.visaGuide.accreditationStale, false, '90일째는 아직 새것');
+  // programs를 주지 않으면 공개 자료(PROGRAMS)를 읽는다: 실제 과정의 인증 확인일 + 91일째에 비자 안내의 인증 만료가 선다.
+  const real = REAL.find((x) => x.id === 'jbnu-ug');
+  const pub = buildAdmissionPlan({ programId: real.id, targetTerm: real.intake, asOf: addDays(real.accreditation.checkedAt, 91), visaApplicationCountry: 'MN', nationality: 'MN' });
+  assert.equal(pub.visaGuide.accreditationStale, true);
 });
 
 test('비자: 몽골 학생 안내는 지금 단계가 아니면 접어 두고, 다른 나라를 고르면 확인할 곳을 알린다', () => {

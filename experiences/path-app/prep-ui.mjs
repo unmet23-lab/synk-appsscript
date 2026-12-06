@@ -181,7 +181,8 @@ function steps(t, stop, now, T) {
 /** 이 화면의 날짜와 서류를 옮긴 원문. 같은 주소는 한 번만 적는다. */
 function sources(view, { program, set }, T) {
   const embassy = set.visa && (view.posts || []).find((p) => p.id === 'visa-kvac-only-2027');
-  const list = new Map([program, set.program, set.visa, embassy].filter(Boolean).map((x) => [x.source.url, x]));
+  // 비자 서류의 결론을 대학 인증 결과로 풀었으면(visaDocsFor) 그 발표와 확인일도 출처에 둔다.
+  const list = new Map([program, set.program, set.visa, set.visa && set.visa.accreditation, embassy].filter(Boolean).map((x) => [x.source.url, x]));
   return `<ul class="pv-src" aria-label="${T.L('출처', 'Sources')}">${[...list.values()].map(({ source, checkedAt }) => `<li><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(T.pick(source.title))}<span class="sr-only"> (${T.L('새 탭에서 열림', 'opens in new tab')})</span></a> ${T.L(`${T.md(checkedAt)} 확인`, `checked ${T.md(checkedAt)}`)}</li>`).join('')}</ul>`;
 }
 
@@ -193,10 +194,14 @@ export function renderPrep(view) {
   const top = `<p class="pv-k">${T.L('고른 과정', 'Your program')}</p>`;
   if (t.plan.status !== 'available') return `<div class="sx jb pv">${top}${hero(t.program, [T.L('이 학기 모집요강은 아직 확인하지 못했어요', 'The guide for this intake is not confirmed yet'), ''], 0, T)}${row(T.L('내 길에서 학기 바꾸기', 'Change the intake in My path'))}</div>`;
   const stop = nextStop(t, T), now = stepNow(stop, t, T), open = view.step ?? now, { plan } = t;
-  const stale = [plan.applicationGuide, plan.documentGuide, plan.visaGuide].some((g) => g?.stale);
+  // 요강 만료(날짜 · 서류 다시 확인)와 인증 만료(인증으로 푼 비자 서류만 KVAC에 다시 물음)는 따로 알린다. 인증 만료는 비자 안내가 있을 때만 있다.
+  const stale = [plan.applicationGuide, plan.documentGuide, plan.visaGuide].some((g) => g?.stale), accOld = plan.visaGuide?.accreditationStale === true;
+  const staleNote = [stale && T.L('확인한 지 90일이 지난 안내가 있어요. 날짜와 서류는 아래 원문에서 다시 확인하세요.', 'Some guides were checked more than 90 days ago. Check dates and documents in the originals below.'),
+    accOld && (stale ? T.L('대학 인증 결과도 그사이 새로 나왔을 수 있어서, 인증 결과로 낸 비자 서류의 결론은 KVAC에 다시 물어보세요.', 'A newer university accreditation result may also be out, so confirm with KVAC the visa document conclusions based on it.')
+      : T.L('대학 인증 결과를 확인한 지 90일이 지났어요. 그사이 새 결과가 나왔을 수 있어서, 인증 결과로 낸 비자 서류의 결론은 KVAC에 다시 물어보세요.', 'The university accreditation result was checked more than 90 days ago. A newer result may be out, so confirm with KVAC the visa document conclusions based on it.'))].filter(Boolean).join(' ');
   const list = steps(t, stop, now, T).map((s) => `<li class="pv-step${s.id === now ? ' is-now' : s.done ? ' is-done' : ''}"${s.id === now ? ' aria-current="step"' : ''}><span class="pv-pin" aria-hidden="true"></span><h3><button type="button" class="pv-btn" id="pv-${s.id}" aria-expanded="${s.id === open}" aria-controls="pv-${s.id}-b" data-action="prepStep" data-id="${s.id}"><span>${esc(s.title)}${s.id === now ? ` <em>${T.L('지금', 'Now')}</em>` : ''}<small>${esc(s.sub)}</small></span>${DOWN}</button></h3><div class="pv-body" id="pv-${s.id}-b"${s.id === open ? '' : ' hidden'}>${s.id === open ? s.body() : ''}</div></li>`).join('');
   return `<div class="sx jb pv">${top}${hero(t.program, heroText(stop, t, T), stop.kind === 'interview' && stop.phase === 'during' ? 0 : stop.days, T)}
-${stale ? `<p class="sx-note is-box">${T.L('확인한 지 90일이 지난 안내가 있어요. 날짜와 서류는 아래 원문에서 다시 확인하세요.', 'Some guides were checked more than 90 days ago. Check dates and documents in the originals below.')}</p>` : ''}${view.docFull ? `<p class="sx-store is-warn">${T.L(...PATH_TEXT.full)}</p>` : ''}
+${staleNote ? `<p class="sx-note is-box">${staleNote}</p>` : ''}${view.docFull ? `<p class="sx-store is-warn">${T.L(...PATH_TEXT.full)}</p>` : ''}
 <section class="jb-card" aria-labelledby="pv-steps-h"><div class="jb-ch"><h2 id="pv-steps-h">${T.L('입학까지 다섯 단계', 'Five steps to your first class')}</h2></div><ol class="pv-steps">${list}</ol></section>
 ${row(T.L('서류 점검과 번역 초안은 내 길에서 해요', 'Check documents and draft translations in My path'))}
 <p class="sx-fine">${T.L('「냈어요」와 「준비했어요」는 내가 표시한 것이에요. 대학이나 비자신청센터(KVAC)가 확인한 것이 아니에요.', '“Applied” and “Ready” are your own marks, not a check by the university or the visa center (KVAC).')}</p>${storeNote(T)}${t.set.program.status ? `<p class="sx-fine">${esc(T.pick(t.set.program.status))}</p>` : ''}

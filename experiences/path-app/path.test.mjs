@@ -317,12 +317,33 @@ test('비자 서류: 인증 대학이지만 우수 인증이 아니면 「우수
   }
 });
 
+test('비자 서류: 인증 결과로 푼 묶음은 그 인증 값을 싣고, 인증 확인일이 90일을 넘으면 내 길 비자 단계가 따로 알린다', () => {
+  const ug = programById(REAL, 'jbnu-ug');
+  assert.equal(visaDocsFor(ug).accreditation, ug.accreditation);
+  assert.equal(VISA_DOCS['D-2'].accreditation, undefined, '풀지 않은 묶음에는 없다');
+  const accDay = ug.accreditation.checkedAt, visaDay = VISA_DOCS['D-2'].checkedAt;
+  // 비자 서류는 새로 확인했고(그 확인일을 지금으로 둔다) 인증 결과만 오래된 경우.
+  const oldAcc = REAL.map((p) => (p.id === 'jbnu-ug' ? { ...p, accreditation: { ...p.accreditation, checkedAt: '2026-08-01' } } : p));
+  const html = renderPath(view(withTarget('jbnu-ug'), { programs: oldAcc, now: new Date(visaDay + 'T12:00:00+09:00'), ...mongolianVisa }));
+  assert.match(html, /data-stale="accreditation"/);
+  assert.match(textOf(html), /이 대학의 교육국제화역량 인증 결과는 2026-08-01에 확인한 뒤 90일이 지났어요\. 그사이 새 결과가 나왔을 수 있으니, 아래에서 인증 결과로 낸 결론은 KVAC에 다시 물어보세요\./);
+  assert.doesNotMatch(textOf(html), /확인한 지 90일이 지났어요\. 서류는 원문에서/, '비자 서류 자체는 새것이다');
+  const fresh = renderPath(view(withTarget('jbnu-ug'), { now: new Date(accDay + 'T12:00:00+09:00'), ...mongolianVisa }));
+  assert.doesNotMatch(fresh, /data-stale="accreditation"/);
+});
+
 test('비자 서류: 신청하는 곳은 날짜 순서로 한 줄에 적고, 두 비자 묶음 모두 2027년부터 KVAC에서만 받는다고 알린다', () => {
   for (const vd of Object.values(VISA_DOCS)) {
     const place = vd.rules.filter((r) => /KVAC/.test(r.ko));
     assert.equal(place.length, 1, `${vd.id}: 앞뒤가 다른 두 줄로 적지 않는다`);
-    assert.match(place[0].ko, /2026년 12월 31일까지는 비자신청센터\(KVAC\)나 공인대행법인, 2027년 1월 1일부터는 KVAC에서만 받아요\. .*2026-11-23 공고/);
-    assert.match(place[0].en, /from Jan 1, 2027, only at KVAC\./);
+    assert.match(place[0].ko, /2026년 12월 31일까지는 비자신청센터\(KVAC\)나 공인대행법인이 받고, 2027년 1월 1일부터는 KVAC에서만 받아요\. 그때부터 남에게 맡길 때는 KVAC나 대사관에 등록한 업체만 .*2026-11-23 공고/);
+    assert.match(place[0].en, /from Jan 1, 2027, only KVAC does\. From then on, anyone filing for you must be an agency registered with KVAC or the embassy/);
+    assert.equal((place[0].ko.match(/2027년/g) || []).length, 1, '2027년을 한 번만 말한다');
+    // 날짜가 든 신청하는 곳이 먼저, 번역이 다음이다(준비 탭의 「신청하는 곳 → 번역」과 같은 순서).
+    assert.equal(vd.rules[0], vd.place.rule);
+    assert.equal(vd.rules.length, new Set(vd.rules.map((r) => r.ko)).size, `${vd.id}: 같은 줄을 두 번 두지 않는다`);
+    const days = vd.rules.flatMap((r) => [...r.ko.matchAll(/(\d{4})년 (\d{1,2})월 (\d{1,2})일/g)].map((m) => `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`));
+    assert.deepEqual(days, [...days].sort(), '규칙 줄의 날짜는 앞에서부터 날짜 순이다');
     assert.equal(vd.place.rule, place[0]);
     assert.match(vd.place.say.ko, /^2027년 1월 1일부터 비자신청센터\(KVAC\)에서만 받아요\./);
   }

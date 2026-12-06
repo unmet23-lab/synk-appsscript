@@ -11,7 +11,7 @@ const 저장소 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const 임시뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'path자료-'));
 process.env.SYNK_PATH_REFRESH_ROOT = path.join(임시뿌리, 'refresh');
 const 도구 = await import('../tools/path자료/원문대조.mjs');
-const { 본문뽑기, 껍데기인가, 줄차이, 항목판정, checkedAt자리, 확인일고친글, 확정, 장부글, 빈장부, 출처대조, 항목목록 } = 도구;
+const { 본문뽑기, 화면글뽑기, 스크립트첨부, 장부읽기, 껍데기인가, 줄차이, 항목판정, checkedAt자리, 확인일고친글, 확정, 장부글, 빈장부, 출처대조, 항목목록 } = 도구;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 test('본문 뽑기 — 스크립트 · 스타일 · 주석을 버리고 블록마다 줄을 나누며 첨부 링크를 절대 주소로 모은다', () => {
@@ -25,6 +25,60 @@ test('본문 뽑기 — 스크립트 · 스타일 · 주석을 버리고 블록�
   assert.ok(!r.줄들.some((l) => /숨은 글|주석|\.a\{\}/.test(l)), '스크립트 · 스타일 · 주석은 본문이 아니다');
   assert.ok(!r.줄들.includes('조회 1,234'), '조회수 줄은 값과 무관하게 바뀌어 뺀다');
   assert.deepEqual(r.첨부, ['https://univ.ac.kr/bbs/x/download.do?id=1', 'https://univ.ac.kr/bbs/guide.hwp']);
+});
+
+test('본문 뽑기 — 재외공관 누리집의 javascript:f_down 첨부는 안의 주소로 받고, 다른 스크립트 링크는 첨부가 아니다', () => {
+  const 쪽 = 'https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339567';
+  const html = `<html><body><p>주몽골대한민국대사관은 첨부와 같이 사증 대리신청 업체를 모집합니다.</p>
+<a href="javascript:f_down('./down.do?brd_id=1631&amp;seq=1339567&amp;data_tp=A&amp;file_seq=1');"><span>사증 대리 신청업체 모집 공고문_20261123.hwp</span></a>
+<a href="javascript:f_down('./down.do?brd_id=1631&amp;seq=1339567&amp;data_tp=A&amp;file_seq=2');">doc</a>
+<a href="javascript:goList('./download.do?x=1');">목록</a> <a href="javascript:void(0)">닫기</a></body></html>`;
+  const 첫 = 'https://overseas.mofa.go.kr/mn-ko/brd/m_373/down.do?brd_id=1631&seq=1339567&data_tp=A&file_seq=1';
+  const 둘 = 'https://overseas.mofa.go.kr/mn-ko/brd/m_373/down.do?brd_id=1631&seq=1339567&data_tp=A&file_seq=2';
+  assert.deepEqual(본문뽑기(html, 쪽).첨부, [첫, 둘]);
+  assert.equal(스크립트첨부("javascript:f_down('./a.pdf')"), './a.pdf');
+  assert.equal(스크립트첨부("javascript:goList('./a.pdf')"), null, 'f_down 말고는 풀지 않는다');
+  assert.equal(스크립트첨부('https://x.kr/a.pdf'), null);
+  // 브라우저 화면 글(a.href)도 같게 풀고, 풀지 못한 스크립트 링크를 첨부로 두지 않는다
+  const 화면 = 화면글뽑기({ 제목: '공고', 글: '본문', 최종주소: 쪽, 링크들: [`javascript:f_down('./down.do?brd_id=1631&seq=1339567&data_tp=A&file_seq=1');`, "javascript:fnDown('/x/download.do?id=3')"] });
+  assert.deepEqual(화면.첨부, [첫]);
+});
+
+test('원문장부 — 대사관 대리신청 공고(2026-11-23)는 첨부 두 개의 지문과 본문 닻을 갖고, 비자 서류 두 묶음이 같은 공고를 출처로 둔다', () => {
+  const 장 = 장부읽기(path.join(저장소, 'tools/path자료/원문장부.json'));
+  const 공고 = 'https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339567';
+  const 기준 = 장.출처[공고];
+  assert.ok(기준 && /^[0-9a-f]{64}$/.test(기준.본문해시), '본문 지문');
+  const 첨부 = Object.entries(기준.첨부);
+  assert.equal(첨부.length, 2, '한국어 hwp와 몽골어 doc');
+  for (const [u, h] of 첨부) {
+    assert.match(u, /^https:\/\/overseas\.mofa\.go\.kr\/mn-ko\/brd\/m_373\/down\.do\?brd_id=1631&seq=1339567&data_tp=A&file_seq=[12]$/);
+    assert.match(h, /^[0-9a-f]{64}$/);
+  }
+  const 닻 = 장.항목['visa-kvac-only-2027'];
+  assert.deepEqual(닻.출처, [공고]);
+  for (const x of ['사증 대리신청 업체 등록 공고', '사증 대리 신청업체 모집 공고문_20261123.hwp', '주몽골대한민국대사관은 첨부와 같이 사증 대리신청 업체를 모집합니다.']) assert.ok(닻.닻.includes(x), x);
+  for (const id of ['docs-visa-d2', 'docs-visa-d4-1']) {
+    assert.ok(장.항목[id].출처.includes(공고), `${id}의 출처에 공고`);
+    assert.ok(장.항목[id].닻.includes('사증 대리신청 업체 등록 공고'), `${id}의 공고 닻`);
+  }
+  // 재외공관 공지는 첨부를 f_down으로 건다: 첨부 기준이 빈 공지가 다시 생기지 않게, 공지마다 받은 첨부가 기준에 있다.
+  // 첨부가 {}이면 안쪽 반복이 돌지 않고 지나가므로, 첨부가 있는 공지는 비어 있지 않은 첨부 키가 1개 이상인지 따로 단언한다.
+  // 첨부가 원래 없는 공지(1339489 사증 사기 주의 안내)만 이름을 적어 빼 두고, 새 공지는 기본으로 첨부가 있어야 한다.
+  const 공지 = (seq) => `https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=${seq}`;
+  const 첨부있음 = ['1339487', '1339551', '1339567'].map(공지), 첨부없음 = new Set(['1339489'].map(공지));
+  for (const u of 첨부있음) assert.ok(장.출처[u], `장부에 ${u}`);
+  const 재외공관 = Object.entries(장.출처).filter(([u]) => /overseas\.mofa\.go\.kr\/.+view\.do/.test(u));
+  assert.ok(재외공관.length >= 첨부있음.length);
+  for (const [u, s] of 재외공관) {
+    const 키 = Object.keys(s.첨부 || {});
+    if (첨부없음.has(u)) { assert.deepEqual(키, [], `${u}는 첨부가 없는 공지`); continue; }
+    assert.ok(키.length >= 1, `${u}의 첨부 기준이 비어 있다`);
+    for (const a of 키) {
+      assert.ok(a.trim() && a.startsWith('https://overseas.mofa.go.kr/'), a);
+      assert.match(s.첨부[a], /^[0-9a-f]{64}$/, `${a}의 지문`);
+    }
+  }
 });
 
 test('껍데기 — 글이 거의 없는 쪽, 로봇 확인, 첫 화면으로 넘어간 쪽은 같음으로 치지 않는다', () => {

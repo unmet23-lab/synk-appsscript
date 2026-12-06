@@ -255,9 +255,10 @@ const visaTail = (p) => [
 const VISA_TRANSLATION = L('몽골어 서류는 번역본 원본에 번역자 신분증 사본과 번역자 확인서를 붙여요.', 'Mongolian documents need an original translation with the translator’s ID copy and the translator confirmation form.');
 // 신청하는 곳(KVAC 안내와 주몽골 한국대사관 「사증 대리신청 업체 등록 공고」 2026-11-23, 소식 글 visa-kvac-only-2027과 같은 원문).
 // rule은 내 길과 물어보기가 읽는 온 글이다. 준비 탭은 short와 say를 보인다: 고른 과정의 비자는 모두 2027년에 신청한다.
+// 비자 묶음의 rules는 준비 탭의 「신청하는 곳 → 번역」과 같은 순서로, 날짜가 든 신청하는 곳을 먼저 둔다.
 const VISA_PLACE = freeze({
-  rule: L('신청은 본인이 직접 가는 것이 원칙이에요. 2026년 12월 31일까지는 비자신청센터(KVAC)나 공인대행법인, 2027년 1월 1일부터는 KVAC에서만 받아요. 2027년부터 남에게 맡길 때는 KVAC나 대사관에 등록한 업체만 쓸 수 있어요(주몽골 한국대사관 2026-11-23 공고).',
-    'You apply in person as a rule. Until Dec 31, 2026 you can apply at the visa center (KVAC) or an authorized agency; from Jan 1, 2027, only at KVAC. From 2027, anyone filing for you must be an agency registered with KVAC or the embassy (Korean Embassy in Mongolia notice, 2026-11-23).'),
+  rule: L('신청은 본인이 직접 가는 것이 원칙이에요. 2026년 12월 31일까지는 비자신청센터(KVAC)나 공인대행법인이 받고, 2027년 1월 1일부터는 KVAC에서만 받아요. 그때부터 남에게 맡길 때는 KVAC나 대사관에 등록한 업체만 쓸 수 있어요(주몽골 한국대사관 2026-11-23 공고).',
+    'You apply in person as a rule. Until Dec 31, 2026 the visa center (KVAC) or an authorized agency takes applications; from Jan 1, 2027, only KVAC does. From then on, anyone filing for you must be an agency registered with KVAC or the embassy (Korean Embassy in Mongolia notice, 2026-11-23).'),
   short: L('비자신청센터(KVAC)에 직접 가서 내요', 'In person at the visa center (KVAC)'),
   say: L('2027년 1월 1일부터 비자신청센터(KVAC)에서만 받아요. 직접 가는 것이 원칙이고, 남에게 맡길 때는 KVAC나 대사관에 등록한 업체만 쓸 수 있어요.',
     'From Jan 1, 2027, only at the visa center (KVAC). You apply in person as a rule; anyone filing for you must be an agency registered with KVAC or the embassy.')
@@ -266,7 +267,7 @@ const VISA_PLACE = freeze({
 export const VISA_DOCS = freeze({
   'D-2': freeze({
     id: 'docs-visa-d2', name: L('유학(D-2)', 'Student (D-2)'), source: KVAC_D2, checkedAt: '2026-12-05',
-    rules: [VISA_TRANSLATION, VISA_PLACE.rule], place: VISA_PLACE,
+    rules: [VISA_PLACE.rule, VISA_TRANSLATION], place: VISA_PLACE,
     docs: [
       ...visaCommon('visa-d2'),
       doc('visa-d2-deposit', 'visa', L('예치증명서와 몽골 계좌 거래내역서', 'Deposit certificate and Mongolian bank statement'), {
@@ -278,7 +279,7 @@ export const VISA_DOCS = freeze({
   }),
   'D-4-1': freeze({
     id: 'docs-visa-d4-1', name: L('어학연수(D-4-1)', 'Language trainee (D-4-1)'), source: KVAC_D4, checkedAt: '2026-12-05',
-    rules: [VISA_TRANSLATION, VISA_PLACE.rule], place: VISA_PLACE,
+    rules: [VISA_PLACE.rule, VISA_TRANSLATION], place: VISA_PLACE,
     docs: [
       ...visaCommon('visa-d4'),
       doc('visa-d4-plan', 'visa', L('연수계획서와 연수과정 운영 현황', 'Training plan and program overview'), { from: L('대학이 준비해요.', 'Prepared by the university.') }),
@@ -319,6 +320,7 @@ const COURSE = freeze({ language: L('어학연수과정', 'language program'), u
 /**
  * 과정의 비자 서류 묶음. 과정의 인증 값(accreditation)이 인증 · 우수 인증이면 KVAC의 「우수 인증 대학은 해당되지 않음」 물음을
  * 그 대학에 맞게 풀어 준다. 인증 값이 없거나 명단에 없으면 VISA_DOCS 그대로다(KVAC에 물어보라는 글이 남는다).
+ * 푼 묶음에는 그 인증 값(accreditation)을 함께 싣는다(VISA_DOCS 그대로인 묶음에는 없다).
  * who는 그 문장의 주어다. 과정 하나의 화면은 「이 대학은」이고, 물어보기 근거처럼 여러 과정이 함께 쓰는 자리는 주어를 넘긴다.
  */
 export function visaDocsFor(program, who = THIS_UNIV) {
@@ -329,7 +331,7 @@ export function visaDocsFor(program, who = THIS_UNIV) {
   const why = (d) => (isTop
     ? L(`${who.ko} ${a.round}년 평가의 우수 인증 대학이라 KVAC 안내대로면 이 서류를 내지 않아요.`, `${who.en} top-certified in the ${a.round} review, so by the KVAC list you do not need this document.`)
     : d.top.scholar
-      ? L(`${who.ko} ${a.round}년 평가에서 ${course.ko} 인증 대학이지만 우수 인증 대학은 아니에요. 그래서 전액 장학생이 아니면 이 서류를 내야 해요.`, `${who.en} certified for its ${course.en} in the ${a.round} review but is not top-certified, so you need this document unless you have a full scholarship.`)
+      ? L(`${who.ko} ${a.round}년 평가에서 ${course.ko} 인증 대학이지만 우수 인증 대학은 아니라서, 전액 장학생이 아니면 이 서류를 내야 해요.`, `${who.en} certified for its ${course.en} in the ${a.round} review but is not top-certified, so you need this document unless you have a full scholarship.`)
       : L(`${who.ko} ${a.round}년 평가에서 ${course.ko} 인증 대학이지만 우수 인증 대학은 아니라서 이 서류를 내야 해요.`, `${who.en} certified for its ${course.en} in the ${a.round} review but is not top-certified, so you need this document.`));
   const docs = vd.docs.map((d) => (!d.top ? d : freeze({
     ...d,
@@ -339,7 +341,8 @@ export function visaDocsFor(program, who = THIS_UNIV) {
     ...(isTop ? { paper: null, due: null, brief: NOT_NEEDED } : d.top.scholar ? { brief: UNLESS_SCHOLAR } : {}),
     only: isTop ? (d.only || only('우수 인증 대학이 아닌 대학에 가는 사람만', 'Only if your university is not top-certified')) : d.only
   })));
-  return freeze({ ...vd, docs: freeze(docs) });
+  // 푼 문장의 근거인 인증 값을 묶음에 싣는다: 인증 확인일이 90일을 넘으면 내 길 · 준비 탭이 알린다(accreditationStale).
+  return freeze({ ...vd, docs: freeze(docs), accreditation: a });
 }
 
 /** 과정의 서류 묶음. 없으면 null. only가 달린 서류를 따로 둔다(빼지 않는다). */

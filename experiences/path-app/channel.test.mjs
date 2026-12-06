@@ -273,3 +273,27 @@ test('남은 날 글과 날짜 글', () => {
   assert.equal(monthDay('2027-01-13', false, 2026), '2027년 1월 13일');
   assert.equal(monthDay('2026-12-11', true, 2026), 'Dec 11');
 });
+
+test('비자 대리 신청: 주몽골 대사관 2026-11-23 공고 원문대로 「KVAC나 대사관에 등록한 업체」라고만 적는다', async () => {
+  // 공고 첨부(사증 대리 신청업체 모집 공고문_20261123.hwp)의 문장: 「KVAC 또는 대사관에 등록한 업체를 통해서만 대리신청이 가능합니다」.
+  const { VISA_DOCS } = await import('./docs-data.mjs');
+  const { allAskSources } = await import('./ask-sources.mjs');
+  // 자리마다 따로 모은다: 한 자리(예: 비자 규칙 줄)만으로 개수가 채워져 다른 자리에서 문구가 빠져도 지나가는 일이 없게.
+  const walk = (v, out = [], skip = null) => { if (typeof v === 'string') out.push(v); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== skip) walk(x, out, skip); return out; };
+  const visas = Object.values(VISA_DOCS);
+  const places = {
+    '채널 글': walk(POSTS),
+    '비자 규칙 줄(VISA_DOCS)': visas.flatMap((v) => walk(v, [], 'say')),
+    '준비 탭 한 줄(place.say)': visas.flatMap((v) => walk(v.place?.say)),
+    '물어보기 근거(allAskSources)': walk(allAskSources())
+  };
+  for (const [where, texts] of Object.entries(places)) {
+    const ko = texts.filter((t) => /등록한 업체/.test(t)), en = texts.filter((t) => /agency registered with/.test(t));
+    assert.ok(ko.length >= 1, `${where}에 한국어 대리 신청 문구가 있다`);
+    assert.ok(en.length >= 1, `${where}에 영어 대리 신청 문구가 있다`);
+    for (const t of ko) assert.match(t, /KVAC나 대사관에 등록한 업체/, `${where}: ${t}`);
+    for (const t of en) assert.match(t, /registered with KVAC or the embassy/, `${where}: ${t}`);
+  }
+  const post = POSTS.find((p) => p.id === 'visa-kvac-only-2027');
+  assert.ok(post.points.some((x) => /KVAC나 대사관에 등록한 업체를 통해야 해요/.test(x.ko)));
+});

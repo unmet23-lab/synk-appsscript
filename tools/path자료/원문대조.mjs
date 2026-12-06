@@ -97,6 +97,15 @@ export const 실체풀기 = (s) => String(s).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+)
 const 첨부꼴 = /\.(pdf|hwpx?|docx?|xlsx?|zip|pptx?)(?:[?#]|$)|down(?:load)?\.do|filedown|file\/download|atchfile|inline-files\//i; // etcResourceDown.do(전주대) · FileDown.do(Study in Korea)
 const 첨부아님 = /youtube\.com|youtu\.be|facebook\.com|instagram\.com|twitter\.com|x\.com\//i;
 /** 바뀌어도 값과 무관한 줄(조회수 · 방문자 · 접속 시각). */
+/**
+ * 첨부를 스크립트로 받는 링크의 진짜 주소. 재외공관 누리집(overseas.mofa.go.kr)은 첨부를
+ * `javascript:f_down('./down.do?brd_id=…&seq=…&file_seq=…')`로 걸어 두어, 그 안의 주소를 기준 주소에 붙여 받는다(12-05, 대사관 대리신청 공고).
+ * 다른 스크립트 링크는 첨부가 아니다(null).
+ */
+export function 스크립트첨부(href) {
+  const m = /^javascript:\s*f_down\(\s*(["'])([^"']+)\1\s*\)\s*;?\s*$/i.exec(String(href).trim());
+  return m ? m[2] : null;
+}
 const 흔들줄 = /^(조회(수)?|hits?|views?|방문자|오늘 방문|접속자)\s*[:：]?\s*[\d,]+$|^\d{4}[.-]\d{2}[.-]\d{2} \d{2}:\d{2}(:\d{2})?$/i;
 
 /** HTML → { 제목, 줄들, 첨부(절대 주소) }. 스크립트 · 스타일 · 주석은 버리고, 블록 경계에서 줄을 나눈다. */
@@ -106,7 +115,8 @@ export function 본문뽑기(html, 기준주소) {
   s = s.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1\s*>/gi, ' ');
   const 첨부 = [];
   for (const m of s.matchAll(/<a\b[^>]*?\bhref\s*=\s*(["'])(.*?)\1[^>]*>/gi)) {
-    const href = 실체풀기(m[2]).trim();
+    const 원href = 실체풀기(m[2]).trim();
+    const href = 스크립트첨부(원href) ?? 원href;
     if (!href || href.startsWith('#') || /^(javascript|mailto|tel):/i.test(href)) continue;
     let 절대;
     try { 절대 = new URL(href, 기준주소).href.replace(/;jsessionid=[^?#]*/i, ''); } catch { continue; }
@@ -251,7 +261,8 @@ await page.close().catch(() => {});
 /** 브라우저 화면 글 → 뽑음 꼴. */
 export function 화면글뽑기(v) {
   const 줄들 = String(v.글 || '').split(/\n/).map((l) => l.replace(/[\s ​]+/g, ' ').trim()).filter((l) => l && !흔들줄.test(l));
-  const 첨부 = [...new Set((v.링크들 || []).map((h) => h.replace(/;jsessionid=[^?#]*/i, '')).filter((h) => 첨부꼴.test(h) && !첨부아님.test(h)))];
+  const 풀기 = (h) => { const 안 = 스크립트첨부(h); if (안 === null) return h; try { return new URL(안, v.최종주소 || undefined).href; } catch { return ''; } };
+  const 첨부 = [...new Set((v.링크들 || []).map(풀기).filter((h) => h && !/^(javascript|mailto|tel):/i.test(h)).map((h) => h.replace(/;jsessionid=[^?#]*/i, '')).filter((h) => 첨부꼴.test(h) && !첨부아님.test(h)))];
   return { 제목: String(v.제목 || '').trim(), 줄들, 첨부 };
 }
 

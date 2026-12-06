@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { RULES, PROGRAMS, ACCREDIT_STATUS, accreditationLine, accreditationShort, validateStudyData, staleItems, financeRule, announcedRules, daysUntil, programById, proofRule, rulesAt, programsFor, applyWindow } from './study-data.mjs';
+import { RULES, PROGRAMS, ACCREDIT_STATUS, accreditationLine, accreditationShort, accreditationStale, validateStudyData, staleItems, financeRule, announcedRules, daysUntil, programById, proofRule, rulesAt, programsFor, applyWindow } from './study-data.mjs';
 import { matchProgram, programCost, countFit, countNeeds, readyToCount, routes, MATCH_KEYS } from './match.mjs';
 import { STUDY_KEY, GUEST_OWNER, createProfile, normalizeProfile, setField, toggleCompare, isEmptyProfile, parseWhole, createProfileStore, MAX_FUNDS_WON } from './study-profile.mjs';
 import { renderUniv, renderUnivDetail, renderUnivCompare, renderCond, renderCondResult, renderStudyEntry, studyCountSay, filterPrograms, condHint } from './study-ui.mjs';
@@ -74,6 +74,24 @@ test('오래된 확인 날짜만 골라내고 예시 과정은 세지 않는다'
   const late = staleItems(RULES, EX, new Date('2027-06-01T00:00:00Z'));
   assert.equal(late.length, RULES.length);
   assert.ok(late.every((x) => x.type === 'rule'));
+});
+
+test('대학 인증 결과도 확인한 지 90일이 넘으면 오래된 것으로 센다(과정 요강의 확인일과 따로, 결과마다 한 줄)', () => {
+  const accDay = REAL[0].accreditation.checkedAt;
+  const kst = (d, n, hour) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000 + (hour - 9) * 3600000);
+  // 한국 날짜로 확인일 + 90일째까지는 새것, 그다음 날 0시부터 오래됐다(글 · 서류의 isStalePost와 같은 셈).
+  assert.equal(accreditationStale(REAL[0].accreditation, kst(accDay, 90, 23)), false);
+  assert.equal(accreditationStale(REAL[0].accreditation, kst(accDay, 91, 0)), true);
+  assert.equal(accreditationStale(null, kst(accDay, 400, 0)), false, '인증 값이 없으면 셀 것이 없다');
+  assert.equal(accreditationStale({ checkedAt: '어제' }, kst(accDay, 400, 0)), false);
+  // 과정 요강은 새로 확인했어도 인증 결과가 오래되면 그것만 걸린다.
+  const fresh = REAL.map((p) => ({ ...p, checkedAt: '2027-03-01', accreditation: { ...p.accreditation, checkedAt: '2026-12-01' } }));
+  const now = new Date('2027-03-02T12:00:00+09:00');
+  assert.deepEqual(staleItems([], fresh, now), [{ type: 'accreditation', id: 'accreditation-2025', checkedAt: '2026-12-01' }], '같은 결과를 쓰는 과정이 여럿이어도 한 줄');
+  assert.deepEqual(staleItems([], fresh.map((p) => ({ ...p, accreditation: { ...p.accreditation, checkedAt: '2027-02-01' } })), now), []);
+  // 지금 자료: 인증 확인일 + 91일째에는 인증 줄이 반드시 잡힌다.
+  assert.ok(staleItems(RULES, REAL, kst(accDay, 91, 0)).some((x) => x.type === 'accreditation' && x.id === 'accreditation-2025'));
+  assert.ok(!staleItems(RULES, EX, kst(accDay, 400, 0)).some((x) => x.type === 'accreditation'), '예시 과정은 세지 않는다');
 });
 
 test('남은 날은 그날 0, 지난 날과 없는 날은 null', () => {
@@ -647,4 +665,18 @@ test('대학 화면: 인증 줄과 출처를 보이고, 나란히 보기에 인�
   assert.match(cmp, /교육국제화역량 인증 인증 인증/);
   const en = textOf(renderUnivCompare(view(both, { programs: REAL, lang: 'en' })));
   assert.match(en, /Accreditation Certified Certified/);
+  assert.doesNotMatch(html + cmp, /data-stale="accreditation"|다시 확인 필요/, '확인한 지 90일 안이면 경고가 없다');
+});
+
+test('대학 화면: 인증 결과를 확인한 지 90일이 넘으면 상세와 나란히 보기에서 다시 확인하라고 알린다', () => {
+  const p = { ...createProfile(), compare: ['jbnu-ug', 'wku-lang'] };
+  const accDay = REAL[0].accreditation.checkedAt;
+  const later = new Date(Date.parse(accDay + 'T00:00:00Z') + 91 * 86400000 + 3600000);
+  const detail = renderUnivDetail(view(p, { programs: REAL, programId: 'jbnu-ug', now: later }));
+  assert.match(detail, /data-stale="accreditation"/);
+  assert.match(textOf(detail), /확인한 지 90일이 지났어요\. 그사이 새 결과가 나왔을 수 있으니 교육부와 법무부의 최근 발표에서 다시 확인하세요\./);
+  assert.match(textOf(renderUnivDetail(view(p, { programs: REAL, programId: 'jbnu-ug', now: later, lang: 'en' }))), /Checked more than 90 days ago\. A newer result may be out/);
+  assert.match(textOf(renderUnivCompare(view(p, { programs: REAL, now: later }))), /교육국제화역량 인증 인증 다시 확인 필요 인증 다시 확인 필요/);
+  const day90 = new Date(Date.parse(accDay + 'T00:00:00Z') + 90 * 86400000 + 3600000);
+  assert.doesNotMatch(renderUnivDetail(view(p, { programs: REAL, programId: 'jbnu-ug', now: day90 })), /data-stale="accreditation"/, '90일째까지는 알리지 않는다');
 });

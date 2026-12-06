@@ -1,6 +1,6 @@
 // 목표 학기의 대학 요강에서 원서, 서류 도착, 해당자 원본 기한을 고른다.
 // asOf는 한국 달력 날짜다. 준비 기간은 학생이 정하며 요강의 발급 유효기간과 다르다.
-import { PROGRAMS, programById } from './study-data.mjs';
+import { PROGRAMS, accreditationStale, programById } from './study-data.mjs';
 import { PROGRAM_DOCS, isIntake, visaFor, visaDocsFor } from './docs-data.mjs';
 import { dateStatus, dueDay, isStalePost, programDates } from './channel-data.mjs';
 import { isDay } from './study-shape.mjs';
@@ -13,9 +13,13 @@ function daysBefore(day, days) {
   return date.toISOString().slice(0, 10);
 }
 
-function guideInfo(data, asOf) {
+// stale은 그 요강 자체의 확인일만 본다. 대학 인증 결과의 만료는 따로 accreditationStale에 둔다:
+// 인증 값으로 KVAC 물음을 푼 비자 묶음(visaDocsFor가 accreditation을 싣는다)만 인증 만료를 알리고,
+// 원서 · 서류 요강(과정에 인증 값이 있어도)은 인증 만료로 낡지 않는다.
+function guideInfo(data, asOf, { accreditation = false } = {}) {
   return {
     source: data.source, checkedAt: data.checkedAt, stale: isStalePost(data, asOf),
+    accreditationStale: accreditation ? accreditationStale(data.accreditation, asOf) : false,
     term: data.term ?? null, note: data.status ?? null, rules: data.rules ?? [],
     unclear: data.unclear ?? [], how: data.how ?? null, ask: data.ask ?? null
   };
@@ -56,7 +60,9 @@ function planDates(events, round, asOf, prepareDaysBefore, applicationGuide, doc
  */
 export function buildAdmissionPlan({
   programId, targetTerm, asOf, roundStart = null, prepareDaysBefore = null,
-  visaApplicationCountry = null, nationality = null, profile = null
+  visaApplicationCountry = null, nationality = null, profile = null,
+  // 화면이 이미 고른 과정 목록(path-ui pathTarget은 그 화면의 programs를 넘긴다). 주지 않으면 공개 자료 PROGRAMS.
+  programs = PROGRAMS
 } = {}) {
   if (!isDay(asOf)) throw new RangeError('asOf');
   if (roundStart !== null && !isDay(roundStart)) throw new RangeError('roundStart');
@@ -68,7 +74,7 @@ export function buildAdmissionPlan({
     status: 'needs-confirmation', programId: id, targetTerm: targetTerm ?? null, round: null, rounds: [],
     checklist: [], timeline: [], applicationGuide: null, documentGuide: null, visaGuide: null, visa: null
   };
-  const program = programById(PROGRAMS, id);
+  const program = programById(programs, id);
   if (!program || program.example) return { ...empty, reason: 'no-published-program' };
   if (!targetTerm) return { ...empty, reason: 'target-term-required' };
   if (!isIntake(targetTerm)) throw new RangeError('targetTerm');
@@ -89,7 +95,7 @@ export function buildAdmissionPlan({
   const hasVisaGuide = visaApplicationCountry === 'MN' && nationality === 'MN';
   const visaType = visaFor(program);
   const visaDocs = hasVisaGuide ? visaDocsFor(program) : null;
-  const visaGuide = visaDocs ? guideInfo(visaDocs, asOf) : null;
+  const visaGuide = visaDocs ? guideInfo(visaDocs, asOf, { accreditation: true }) : null;
   const docs = visaDocs ? [...programDocs.docs, ...visaDocs.docs] : programDocs.docs;
   const marked = profileDocumentMarks(profile, docs);
   const checklist = docs.map(d => {

@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildAskSources, allAskSources, askSourceText, askSourceIndex, programDates, scholarshipLine, ASK_KINDS } from './ask-sources.mjs';
+import { buildAskSources, allAskSources, askSourceText, askSourceIndex, askSourceStale, programDates, scholarshipLine, visaDocItems, ASK_KINDS } from './ask-sources.mjs';
 import { ASK_HELP, HELP_CONTACT } from './ask-help.mjs';
-import { RULES, PROGRAMS, programsFor } from './study-data.mjs';
-import { PROGRAM_DOCS, VISA_DOCS } from './docs-data.mjs';
-import { POSTS } from './channel-data.mjs';
+import { RULES, PROGRAMS, programsFor, staleItems, rulesAt, proofRule, accreditationStale } from './study-data.mjs';
+import { PROGRAM_DOCS, VISA_DOCS, visaFor, visaDocsFor } from './docs-data.mjs';
+import { POSTS, isStalePost } from './channel-data.mjs';
+
+const addDay = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 
 const NOW = new Date('2026-11-27T12:00:00+09:00');
 const built = buildAskSources(NOW);
@@ -70,26 +72,119 @@ test('예시 과정은 싣지 않는다', () => {
   assert.ok(!askSourceText(items, 'ko').includes('예시대학'));
 });
 
+// 시각 짓기: 한국 날짜 d의 00:00 KST에서 n일 + ms 뒤.
+const H = 3600000;
+const kstAt = (d, n, ms = 0) => new Date(Date.parse(d + 'T00:00:00+09:00') + n * 86400000 + ms);
+/** 경계 시각들: 확인일 + 90일째 00:00 · 09:00(UTC 셈의 정확히 90일) · 09:00:00.001 · 09:01 KST, 23:59:59 KST, 91일째 00:00 KST. */
+const edges = (d) => [kstAt(d, 90), kstAt(d, 90, 9 * H), kstAt(d, 90, 9 * H + 1), kstAt(d, 90, 9 * H + 60000), kstAt(d, 91, -1000), kstAt(d, 91)];
+
+/**
+ * 비자 서류 줄의 기대값(근거 묶음 코드를 쓰지 않고 화면 셈으로 따로 낸다).
+ *  비자 서류 확인일은 isStalePost(한국 날짜, path-ui와 같다)로 낡는다.
+ *  우수 인증 물음이 걸린 줄(d.top)이 그 줄을 만든 묶음의 인증 결과로 풀렸을 때만 그 과정(들)의 accreditationStale로도 낡는다.
+ *  인증 결과가 섞이면 공통 줄은 인증 값 없이(accreditation: null) 지어지므로 인증 만료에 묶이지 않고, 과정마다 푼 줄만 묶인다.
+ */
+function expectedVisaStale(id, programId, programs, now) {
+  const key = Object.keys(VISA_DOCS).find((k) => VISA_DOCS[k].id === id || VISA_DOCS[k].docs.some((d) => id === 'doc-' + d.id || id.startsWith('doc-' + d.id + '-')));
+  if (!key) return null;
+  const vd = VISA_DOCS[key];
+  if (isStalePost(vd, now, 90)) return true;
+  const d = vd.docs.find((x) => id === 'doc-' + x.id || (programId && id === 'doc-' + x.id + '-' + programId));
+  if (!d || !d.top) return false;
+  const own = programs.filter((p) => visaFor(p) === key);
+  const mixed = new Set(own.map((p) => JSON.stringify([p.accreditation?.status ?? null, p.accreditation?.round ?? null]))).size > 1;
+  const makers = programId ? own.filter((p) => p.id === programId) : mixed ? [] : own;
+  const byAcc = makers.length > 0 && !!visaDocsFor(makers[0]).accreditation;
+  return byAcc && makers.some((p) => accreditationStale(p.accreditation, now, 90));
+}
+
+/**
+ * 화면 · 데이터 모듈의 셈으로 따로 낸 기대값(근거 묶음 코드를 쓰지 않는다).
+ * 규칙(staleItems · rulesAt) · 과정 · 인증(accreditationStale) · 서류 · 채널 글(isStalePost) 모두 한국 날짜 셈으로 통일됐다.
+ */
+function expectedStale(now) {
+  const real = programsFor(PROGRAMS, true);
+  const si = staleItems(RULES, real, now, 90);
+  const has = (type, id) => si.some((x) => x.type === type && x.id === id);
+  const progDocsOf = (id) => Object.values(PROGRAM_DOCS).find((pd) => pd.id === id || pd.docs.some((d) => id === 'doc-' + d.id));
+  const out = new Set();
+  for (const it of allAskSources()) {
+    let old;
+    const accP = real.find((p) => it.id === 'prog-' + p.id + '-accreditation');
+    const prog = it.id.startsWith('prog-') ? real.find((p) => it.id === 'prog-' + p.id || it.id.startsWith('prog-' + p.id + '-')) : null;
+    const visa = expectedVisaStale(it.id, it.program, real, now);
+    const pd = progDocsOf(it.id);
+    if (it.kind === 'rule') old = has('rule', it.id.slice(5));
+    else if (accP) old = accreditationStale(accP.accreditation, now, 90);
+    else if (prog) old = isStalePost(prog, now, 90);
+    else if (it.id === 'help-programs') old = real.some((p) => isStalePost(p, now, 90));
+    else if (it.id.startsWith('post-')) old = isStalePost(POSTS.find((p) => 'post-' + p.id === it.id), now, 90);
+    else if (visa !== null) old = visa;
+    else if (pd) old = isStalePost(pd, now, 90);
+    else { assert.equal(it.kind, 'help', '기대값을 정하지 못한 항목 ' + it.id); old = it.checked !== null && accreditationStale({ checkedAt: it.checked }, now, 90); }
+    if (old) out.add(it.id);
+  }
+  return [...out].sort();
+}
+
 test('확인한 지 90일이 지나면 빼서 stale에 둔다. 도움말은 늘 싣는다', () => {
   assert.deepEqual(built.stale, []);
   assert.equal(items.length, allAskSources().length);
-  // 확인일은 하루 두 번 오른다(2026-11-27 PATH 자료갱신). 경계는 고정 날짜가 아니라 지금 자료의 확인일에서 센다(study-data staleItems와 같은 셈).
+  // 확인일은 하루 두 번 오른다(2026-11-27 PATH 자료갱신). 경계는 고정 날짜가 아니라 지금 자료의 확인일에서 센다.
   const dated = allAskSources().filter((i) => i.checked);
-  const at = (d, days, ms = 0) => new Date(Date.parse(d + 'T00:00:00Z') + days * 86400000 + ms);
-  const checks = dated.map((i) => i.checked).sort();
-  const oldest = checks[0], newest = checks[checks.length - 1];
-  assert.deepEqual(buildAskSources(at(oldest, 90)).stale, [], '꼭 90일째는 아직 남는다');
-  const later = buildAskSources(at(oldest, 90, 60000));
-  assert.deepEqual([...later.stale].sort(), dated.filter((i) => i.checked === oldest).map((i) => i.id).sort(), '가장 이른 확인일의 항목만 빠진다');
-  assert.ok(dated.filter((i) => i.checked > oldest).every((i) => !later.stale.includes(i.id)), '하루라도 늦게 확인한 항목은 남는다');
-  const far = buildAskSources(at(newest, 91));
+  const checks = [...new Set(dated.map((i) => i.checked))].sort();
+  // 모든 확인일의 경계 시각에서 study-data · channel-data 셈(staleItems · accreditationStale · isStalePost)과 한 항목도, 1ms도 어긋나지 않는다.
+  for (const d of checks) for (const when of edges(d)) {
+    assert.deepEqual([...buildAskSources(when).stale].sort(), expectedStale(when), when.toISOString());
+  }
+  // 한국 날짜 셈(통일): 확인일 + 90일째 23:59:59 KST까지 남고, 91일째 00:00 KST부터 빠진다.
+  const rule = dated.find((i) => i.id === 'rule-finance-d2-local');
+  assert.ok(!buildAskSources(kstAt(rule.checked, 90, 23 * H + 59 * 60000 + 59000)).stale.includes(rule.id));
+  assert.ok(buildAskSources(kstAt(rule.checked, 91)).stale.includes(rule.id));
+  const far = buildAskSources(kstAt(checks.at(-1), 91));
   assert.deepEqual(far.items.map((i) => i.kind), ASK_HELP.map(() => 'help'));
   assert.equal(far.stale.length + far.items.length, allAskSources().length);
   assert.notEqual(far.version, built.version);
   // days를 바꿀 수 있다.
-  const rule = dated.find((i) => i.id === 'rule-finance-d2-local');
-  assert.ok(buildAskSources(at(rule.checked, 4), { days: 3 }).stale.includes('rule-finance-d2-local'));
-  assert.ok(!buildAskSources(at(rule.checked, 3), { days: 3 }).stale.includes('rule-finance-d2-local'));
+  assert.ok(buildAskSources(kstAt(rule.checked, 4), { days: 3 }).stale.includes('rule-finance-d2-local'));
+  assert.ok(!buildAskSources(kstAt(rule.checked, 3), { days: 3 }).stale.includes('rule-finance-d2-local'));
+});
+
+test('회귀: 과정 요강 항목은 준비 탭 · 대학 소식 글(isStalePost, 한국 날짜)과 같은 때 빠진다', () => {
+  const p = programsFor(PROGRAMS, true).find((x) => x.id === 'jbnu-ug');
+  const progIds = ['prog-jbnu-ug', 'prog-jbnu-ug-costs', 'prog-jbnu-ug-scholarship', 'prog-jbnu-ug-apply'];
+  const at12 = kstAt(p.checkedAt, 90, 12 * H);
+  const at91 = kstAt(p.checkedAt, 91);
+  assert.equal(isStalePost(p, at12, 90), false);
+  const s12 = buildAskSources(at12).stale;
+  for (const id of progIds) assert.equal(s12.includes(id), false, '90일째 12:00 KST에는 남는다: ' + id);
+  assert.equal(isStalePost(p, at91, 90), true);
+  const s91 = buildAskSources(at91).stale;
+  for (const id of progIds) assert.equal(s91.includes(id), true, '91일째 00:00 KST에는 빠진다: ' + id);
+  // 만료 메타가 없는 복제 객체는 조용히 UTC로 떨어지지 않고 오류를 낸다
+  const cloned = JSON.parse(JSON.stringify(allAskSources().find((x) => x.id === 'prog-jbnu-ug')));
+  assert.throws(() => askSourceStale(cloned, at12), /missing expiry metadata/);
+});
+
+test('회귀: 비자 규칙과 같은 출처의 채널 글은 모두 한국 날짜 셈(rulesAt · proofRule · isStalePost · buildAskSources)으로 같은 때 빠진다', () => {
+  const r = RULES.find((x) => x.id === 'finance-proof-mn-d2');
+  const w = RULES.find((x) => x.id === 'finance-topik4-waiver');
+  const p = POSTS.find((x) => x.id === 'visa-funds-proof');
+  const check = (when) => [
+    proofRule(rulesAt(RULES, when), 'D-2')?.id ?? null,
+    !buildAskSources(when).stale.includes('rule-' + r.id)
+  ];
+  assert.deepEqual(check(kstAt(r.checkedAt, 90, 9 * H + 60000)), [r.id, true], '90일째 09:01 KST: 양쪽 모두 남는다');
+  assert.deepEqual(check(kstAt(r.checkedAt, 91, -1000)), [r.id, true], '90일째 23:59:59 KST: 양쪽 모두 남는다');
+  assert.deepEqual(check(kstAt(r.checkedAt, 91)), [null, false], '91일째 00:00 KST: 양쪽 모두 빠진다');
+  if (w && p && w.checkedAt === p.checkedAt) {
+    const at0901 = kstAt(w.checkedAt, 90, 9 * H + 60000);
+    const at91 = kstAt(w.checkedAt, 91);
+    const s0901 = buildAskSources(at0901).stale;
+    const s91 = buildAskSources(at91).stale;
+    assert.deepEqual([s0901.includes('rule-' + w.id), s0901.includes('post-' + p.id), isStalePost(p, at0901, 90)], [false, false, false], '90일째 09:01 KST: 규칙과 채널 글이 함께 남는다');
+    assert.deepEqual([s91.includes('rule-' + w.id), s91.includes('post-' + p.id), isStalePost(p, at91, 90)], [true, true, true], '91일째 00:00 KST: 규칙과 채널 글이 함께 빠진다');
+  }
 });
 
 test('askSourceText와 version은 같은 입력에 같은 값이다', () => {
@@ -249,6 +344,125 @@ test('과정 목록 도움말: 근거 묶음의 실제 과정 이름이 모두 �
   for (const pr of progs) assert.ok(it.lines.ko[0].includes(pr.title.ko.split(' · ')[0]), pr.id);
 });
 
-test('상담 자료: 실제 과정 개요에 교육국제화역량 인증 한 줄이 들어간다', () => {
-  for (const id of ['jbnu-ug', 'wku-lang']) assert.match(allText(byId.get('prog-' + id), 'ko'), /교육부와 법무부가 인증한 대학이에요\(2025년 평가, (학위|어학연수)과정\)/, id);
+test('상담 자료: 실제 과정마다 교육국제화역량 인증 항목이 제 출처와 확인일로 따로 있다', () => {
+  for (const p of programsFor(PROGRAMS, true)) {
+    const it = byId.get('prog-' + p.id + '-accreditation');
+    assert.ok(it, p.id);
+    assert.match(allText(it, 'ko'), /교육부와 법무부가 인증한 대학이에요\(2025년 평가, (학위|어학연수)과정\)/, p.id);
+    assert.equal(it.source, p.accreditation.source.url);
+    assert.equal(it.checked, p.accreditation.checkedAt, '요강 확인일이 아니라 인증 결과를 확인한 날로 낡는다');
+    assert.doesNotMatch(allText(byId.get('prog-' + p.id), 'ko'), /교육부와 법무부/, '과정 개요는 요강 확인일로 낡으니 인증 줄을 싣지 않는다');
+  }
+});
+
+test('인증 결과를 확인한 지 90일이 넘으면 인증 항목과 인증으로 푼 비자 서류 줄만 근거에서 빠진다', () => {
+  const real = programsFor(PROGRAMS, true);
+  const old = (p, day) => ({ ...p, accreditation: { ...p.accreditation, checkedAt: day } });
+  const rows = visaDocItems(real.map((p) => old(p, '2026-08-01')));
+  const at = (d) => rows.find((r) => r.id === 'doc-' + d);
+  for (const id of ['visa-d2-deposit', 'visa-d2-sponsor', 'visa-d2-essay', 'visa-d4-deposit', 'visa-d4-essay']) assert.equal(at(id).checked, '2026-08-01', id);
+  for (const id of ['visa-d2-photo', 'visa-d4-tb']) assert.equal(at(id).checked, VISA_DOCS[id.startsWith('visa-d2') ? 'D-2' : 'D-4-1'].checkedAt, '인증과 상관없는 줄은 비자 서류 확인일 그대로');
+
+  // 지금 자료: 인증 항목은 인증 확인일(한국 날짜 셈)로만 낡는다. 화면의 accreditationStale과 경계 시각마다 같다.
+  for (const p of real) {
+    const id = 'prog-' + p.id + '-accreditation';
+    for (const when of [...edges(p.accreditation.checkedAt), ...edges(p.checkedAt)]) {
+      assert.equal(buildAskSources(when).stale.includes(id), accreditationStale(p.accreditation, when, 90), id + ' ' + when.toISOString());
+    }
+    // 예: 확인일 + 90일째 09:01 KST(UTC 자정 셈이면 이미 빠지던 때)와 23:59:59 KST에는 남고, 91일째 00:00 KST에 빠진다.
+    const d = p.accreditation.checkedAt;
+    assert.ok(!buildAskSources(kstAt(d, 90, 9 * H + 60000)).stale.includes(id) && !buildAskSources(kstAt(d, 91, -1000)).stale.includes(id), id);
+    assert.ok(buildAskSources(kstAt(d, 91)).stale.includes(id), id);
+  }
+
+  // 인증으로 푼 비자 서류 줄(doc-visa-d2-essay): 비자 서류 확인일(isStalePost)과 인증 확인일(accreditationStale) 가운데 하나라도 낡으면 빠진다. 둘 다 한국 날짜 셈이다.
+  const d2 = real.filter((p) => visaFor(p) === 'D-2'), vdDay = VISA_DOCS['D-2'].checkedAt;
+  const expectEssay = (when, progs) => isStalePost(VISA_DOCS['D-2'], when, 90) || progs.some((p) => accreditationStale(p.accreditation, when, 90));
+  for (const when of [...edges(vdDay), ...d2.flatMap((p) => edges(p.accreditation.checkedAt))]) {
+    assert.equal(buildAskSources(when).stale.includes('doc-visa-d2-essay'), expectEssay(when, d2), '지금 자료 ' + when.toISOString());
+  }
+  // 두 차례를 자료 날짜에 기대지 않고 합성 복제본으로 따로 본다.
+  const essay = (progs) => visaDocItems(progs).find((r) => r.id === 'doc-visa-d2-essay');
+  //  · 인증 확인일이 더 이르면(비자 서류 하루 앞): 인증 확인일 + 91일째 00:00 KST에 빠진다(그 전 09:01 · 23:59:59 KST에는 남는다).
+  const accFirst = addDay(vdDay, -1), early = d2.map((p) => old(p, accFirst)), rowA = essay(early);
+  assert.equal(rowA.checked, accFirst);
+  for (const when of [...edges(accFirst), ...edges(vdDay)]) assert.equal(askSourceStale(rowA, when), expectEssay(when, early), '인증 먼저 ' + when.toISOString());
+  assert.equal(askSourceStale(rowA, kstAt(accFirst, 90, 9 * H + 60000)), false);
+  assert.equal(askSourceStale(rowA, kstAt(accFirst, 91)), true);
+  //  · 인증 확인일이 더 늦으면: 비자 서류 확인일 + 91일째 00:00 KST에 빠진다(화면 isStalePost와 같은 때, 90일째 23:59:59 KST까지 남는다).
+  const accLater = addDay(vdDay, 5), late = d2.map((p) => old(p, accLater)), rowB = essay(late);
+  assert.equal(rowB.checked, vdDay);
+  for (const when of [...edges(vdDay), ...edges(accLater)]) assert.equal(askSourceStale(rowB, when), expectEssay(when, late), '인증 나중 ' + when.toISOString());
+  assert.equal(askSourceStale(rowB, kstAt(vdDay, 90, 9 * H + 60000)), false);
+  assert.equal(askSourceStale(rowB, kstAt(vdDay, 91, -1000)), false);
+  assert.equal(askSourceStale(rowB, kstAt(vdDay, 91)), true);
+  //  · 인증과 상관없는 사진 줄은 인증 확인일과 상관없이 비자 서류 확인일(isStalePost)로만 낡는다.
+  const photo = visaDocItems(early).find((r) => r.id === 'doc-visa-d2-photo');
+  assert.equal(askSourceStale(photo, kstAt(accFirst, 91)), false);
+  assert.equal(askSourceStale(photo, kstAt(vdDay, 90, 9 * H + 60000)), false);
+  assert.equal(askSourceStale(photo, kstAt(vdDay, 91)), isStalePost(VISA_DOCS['D-2'], kstAt(vdDay, 91), 90));
+  assert.equal(askSourceStale(photo, kstAt(vdDay, 91)), true);
+});
+
+test('회귀: 채널 글과 대학 서류는 화면 isStalePost와 같은 때(한국 날짜 셈)에 빠진다', () => {
+  const post = POSTS.find((p) => p.id === 'topik-mn-2026-results'), docs = PROGRAM_DOCS['jbnu-ug'];
+  for (const [src, id] of [[post, 'post-topik-mn-2026-results'], [docs, 'docs-jbnu-ug']]) {
+    const d = src.checkedAt;
+    if (d === '2026-12-05') {
+      assert.equal(kstAt(d, 90, 9 * H + 60000).toISOString(), new Date('2027-03-05T09:01:00+09:00').toISOString());
+      assert.equal(kstAt(d, 91).toISOString(), new Date('2027-03-06T00:00:00+09:00').toISOString());
+    }
+    const both = (when) => [isStalePost(src, when, 90), buildAskSources(when).stale.includes(id)];
+    assert.deepEqual(both(kstAt(d, 90, 9 * H + 60000)), [false, false], id + ': 90일째 09:01 KST에는 양쪽 모두 남는다');
+    assert.deepEqual(both(kstAt(d, 91, -1000)), [false, false], id + ': 90일째 23:59:59 KST에도 양쪽 모두 남는다');
+    assert.deepEqual(both(kstAt(d, 91)), [true, true], id + ': 91일째 00:00 KST에 양쪽 모두 빠진다');
+  }
+});
+
+test('회귀: 인증 결과가 섞이면 공통 비자 서류 줄은 인증 만료에 묶이지 않고, 과정마다 푼 줄만 묶인다', () => {
+  const real = programsFor(PROGRAMS, true), vdDay = VISA_DOCS['D-2'].checkedAt;
+  const accDay = addDay(vdDay, -30);
+  // 전북대 학부만 우수 인증(top), 다른 D-2 과정은 인증(certified)으로 바꾸고, 인증 확인일을 비자 서류보다 30일 앞으로 둔다.
+  const progs = real.map((p) => ({ ...p, accreditation: { ...p.accreditation, status: p.id === 'jbnu-ug' ? 'top' : 'certified', checkedAt: accDay } }));
+  const rows = askSourceIndex(visaDocItems(progs));
+  const common = rows.get('doc-visa-d2-essay'), mine = rows.get('doc-visa-d2-essay-jbnu-ug');
+  assert.ok(common && mine);
+  const when = kstAt(accDay, 91);
+  assert.equal(accreditationStale({ checkedAt: accDay }, when, 90), true, '인증은 낡았다');
+  assert.equal(isStalePost(VISA_DOCS['D-2'], when, 90), false, '비자 서류는 아직 새것이다');
+  assert.equal(askSourceStale(common, when), false, '공통 줄(인증 값 없이 지음)은 남는다');
+  assert.equal(askSourceStale(mine, when), true, '전북대 학부 줄은 인증 만료로 빠진다');
+  assert.equal(common.checked, vdDay);
+  assert.equal(askSourceStale(mine, kstAt(accDay, 91, -1000)), false);
+  for (const [id, row] of rows) for (const w of [...edges(accDay), ...edges(vdDay)]) {
+    const exp = expectedVisaStale(id, row.program, progs, w);
+    if (exp !== null) assert.equal(askSourceStale(row, w), exp, id + ' ' + w.toISOString());
+  }
+});
+
+test('비자 서류: 과정이 하나면 그 대학 이름으로, 인증 결과가 섞이면 공통 줄은 KVAC 물음을 두고 과정마다 푼 줄을 더한다', () => {
+  const real = programsFor(PROGRAMS, true);
+  const jbnu = real.find((p) => p.id === 'jbnu-ug'), wku = real.find((p) => p.id === 'wku-ug'), lang = real.find((p) => p.id === 'wku-lang');
+  // 하나: 「PATH에서 … 모두」가 아니라 그 대학이 주어다(받침에 따라 은 · 는).
+  const one = askSourceIndex(visaDocItems([jbnu]));
+  assert.match(allText(one.get('doc-visa-d2-deposit'), 'ko'), /전북대학교는 2025년 평가에서 학위과정 인증 대학이지만 우수 인증 대학은 아니라서 이 서류를 내야 해요/);
+  assert.match(allText(one.get('doc-visa-d2-deposit'), 'en'), /Jeonbuk National University is certified for its degree program/);
+  assert.match(allText(askSourceIndex(visaDocItems([lang])).get('doc-visa-d4-essay'), 'ko'), /원광대학교 한국문화교육센터는 2025년 평가에서 어학연수과정 인증 대학이지만 우수 인증 대학은 아니라서, 전액 장학생이 아니면 이 서류를 내야 해요\.$/);
+  // 섞임: 원광대만 우수 인증이라고 바꿔 본다.
+  const top = { ...wku, accreditation: { ...wku.accreditation, status: 'top' } };
+  const mixed = visaDocItems([jbnu, top]);
+  const m = askSourceIndex(mixed);
+  assert.equal(new Set(mixed.map((i) => i.id)).size, mixed.length, 'id가 겹치지 않는다');
+  assert.equal(m.get('doc-visa-d2-deposit').unclear, true, '공통 줄은 KVAC 원문의 물음을 그대로 둔다');
+  assert.match(allText(m.get('doc-visa-d2-deposit'), 'ko'), /KVAC에 물어볼 것: KVAC 누리집에 「우수 인증 대학은 해당되지 않음」/);
+  const j = m.get('doc-visa-d2-deposit-jbnu-ug'), w = m.get('doc-visa-d2-deposit-wku-ug');
+  assert.ok(j && w, '인증으로 갈리는 서류는 과정마다 푼 줄이 있다');
+  assert.match(allText(j, 'ko'), /전북대학교는 2025년 평가에서 학위과정 인증 대학이지만 우수 인증 대학은 아니라서 이 서류를 내야 해요/);
+  assert.match(allText(w, 'ko'), /원광대학교는 2025년 평가의 우수 인증 대학이라 KVAC 안내대로면 이 서류를 내지 않아요/);
+  assert.deepEqual([j.program, j.screen, w.program, w.screen], ['jbnu-ug', 'path/jbnu-ug', 'wku-ug', 'path/wku-ug']);
+  assert.match(allText(m.get('doc-visa-d2-essay-jbnu-ug'), 'ko'), /전액 장학생이 아니면 이 서류를 내야 해요\.$/);
+  assert.ok(!m.has('doc-visa-d2-photo-jbnu-ug'), '인증과 상관없는 서류는 과정마다 되풀이하지 않는다');
+  // 인증 값을 모르는 과정이 섞이면 그 과정은 푼 줄 없이 공통 줄(KVAC 물음)만 본다.
+  const unknown = askSourceIndex(visaDocItems([jbnu, { ...wku, accreditation: null }]));
+  assert.ok(unknown.has('doc-visa-d2-deposit-jbnu-ug') && !unknown.has('doc-visa-d2-deposit-wku-ug'));
 });

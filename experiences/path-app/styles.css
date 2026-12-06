@@ -492,6 +492,7 @@ button.pass:hover{transform:translateY(-3px)}
 .sx-note.is-box{margin-top:16px;padding:12px 14px;border-radius:14px;background:var(--soft)}
 .sx-note.is-box b{margin-right:6px;color:var(--ink)}
 .sx-note.is-small{font-size:13.5px;color:var(--gray)}
+.sx-stale{display:block;margin-top:6px;font-weight:600;color:var(--ink)}
 .sx-note.plan b{margin-right:4px;color:var(--butter-deep)}
 .sx-store{margin:0 0 4px;padding:11px 14px;border-radius:14px;background:var(--soft);font-size:13.5px;line-height:1.55;color:var(--ink-2)}
 .sx-store.is-warn{background:var(--butter-wash);color:var(--butter-deep)}
