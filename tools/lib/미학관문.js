@@ -519,4 +519,58 @@ function aestheticBlock(bundle, videoFiles, opts = {}) {
   return fix.length ? [...new Set(fix.map((f) => 짧은까닭[f.code] || f.code))].join(' · ') : null;
 }
 
-module.exports = { aestheticFindings, aestheticBlock, 막음모드, 제미나이편집인가, 편집참여회사들, 눈회사, 회사들뽑기, AESTHETIC_FROM, LAB_REJECT_FIX_FROM, 막힘됨, 막힘증거, 바뀐영상, 대체판정, 대체눈, 뺀눈, 막힘꼴, 기록이름, 대체이름, 눈이름 };
+/* ── 시안 전달 전 맹검 기록 확인(12-06) ─────────────────────────────
+ * 회고 장부 「기획이 장으로 올릴 것」 19행 — 화면 시안을 맹검 없이 보이는 것 · 기각 점수를 받은 판을 그대로 보이는 것 · 맹검 뒤 바꾼 시안을
+ * 맹검 없이 넘기는 것을 막는다. node tools/미학맹검.js --시안확인 과 시안을 보내는 도구(tools/시안승인.js 등)가 같이 부른다.
+ *   대상: 시안 폴더(게시/미학맹검.json → 미학맹검.json → 결과.json 차례) 또는 기록 JSON 파일.
+ *   그림들: 지금 보일 시안 그림 — SHA-256(기록 「해시」), 「해시」가 없는 옛 기록은 SHA-1 지문으로 기록의 새 판 그림과 댄다.
+ *   예외승인: 기각이 남았는데도 보일 까닭(경고로 통과). 해시불일치 · 기록없음은 예외승인으로 넘지 않는다.
+ * → { 통과, 코드(0 · 1), 기록파일, 새판, 막힘: [{ 까닭, 글 }], 경고: [{ 까닭, 글 }], 반복약점, 기각: [번호…], 예외승인 }
+ */
+const 시안기록이름들 = [path.join('게시', 기록이름), 기록이름, '결과.json'];
+function 시안맹검확인({ 대상, 그림들 = [], 예외승인 = null } = {}) {
+  const crypto = require('node:crypto');
+  const 막힘 = [], 경고 = [];
+  const 끝 = (덧) => ({ 통과: !막힘.length, 코드: 막힘.length ? 1 : 0, 막힘, 경고, 반복약점: [], 기각: [], 예외승인: 예외승인 || null, 기록파일: null, 새판: null, ...덧 });
+  const 자리 = 대상 ? path.resolve(String(대상)) : null;
+  let 기록파일 = null;
+  if (자리 && fs.existsSync(자리)) {
+    if (fs.statSync(자리).isDirectory()) 기록파일 = 시안기록이름들.map((n) => path.join(자리, n)).find((f) => fs.existsSync(f)) || null;
+    else 기록파일 = 자리;
+  }
+  const 기록 = 기록파일 ? 읽기(기록파일) : null;
+  if (!기록 || typeof 기록 !== 'object') {
+    막힘.push({ 까닭: '기록없음', 글: 기록파일 ? `맹검 기록을 읽을 수 없다: ${기록파일}` : `맹검 기록이 없다(${자리 || '대상 없음'}에서 ${시안기록이름들.join(' · ')}을 못 찾음) — 보이기 전에 node tools/미학맹검.js <그림> --매체 화면 --참고 "…" --편 <시안 폴더>로 맹검한다` });
+    return 끝({ 기록파일 });
+  }
+  const 옛판번호 = new Set(배열(기록.옛판목록).map((x) => String(x.번호)));
+  const 새화면 = 배열(기록.화면).filter((h) => h && !h.옛판 && !옛판번호.has(String(h.번호)));
+  const 새낱장 = 배열(기록.낱장).filter((x) => x && !옛판번호.has(String(x.번호)));
+  if (!새화면.length && !새낱장.length) {
+    막힘.push({ 까닭: '기록없음', 글: `맹검 기록에 판정한 화면이 없다: ${기록파일}` });
+    return 끝({ 기록파일, 새판: 0 });
+  }
+  const 컷 = new Map(새화면.map((h) => [String(h.번호), h.컷 || String(h.번호)]));
+  const 기각 = 새낱장.filter((x) => x.판정 === '기각');
+  if (기각.length) {
+    const 전장 = 기각.length === 새낱장.length;
+    const 글 = `${전장 ? `새 판 ${새낱장.length}장 모두 기각` : `새 판 ${새낱장.length}장 가운데 ${기각.length}장 기각`} — ${기각.map((x) => `${컷.get(String(x.번호)) || x.번호}(${x.점수 ?? '—'}점) ${짧게글((x.약점 || [])[0], 50)}`).join(' · ')}`;
+    if (예외승인) 경고.push({ 까닭: '기각남음', 글: `${글} — 예외승인으로 보인다: ${예외승인}` });
+    else 막힘.push({ 까닭: '기각남음', 글: `${글}. 고쳐 다시 맹검하거나(고친 화면은 --옛판), 그래도 보일 까닭이 있으면 --예외승인 "<까닭>"` });
+  }
+  const 빠짐 = 배열(기록.빠짐).map(String).filter((n) => !옛판번호.has(n));
+  if (빠짐.length) 경고.push({ 까닭: '답없음', 글: `답을 못 받은 화면 ${빠짐.map((n) => 컷.get(n) || n).join(', ')} — 대체 눈(게시/${대체이름})이 덮었는지 본다` });
+  for (const 그림 of 그림들) {
+    const f = path.resolve(String(그림));
+    let 바이트 = null;
+    try { 바이트 = fs.readFileSync(f); } catch { 막힘.push({ 까닭: '해시불일치', 글: `그림을 읽을 수 없다: ${그림}` }); continue; }
+    const s256 = crypto.createHash('sha256').update(바이트).digest('hex'), s1 = crypto.createHash('sha1').update(바이트).digest('hex');
+    const 맞음 = 새화면.find((h) => (h.해시 && h.해시 === s256) || (!h.해시 && h.지문 && h.지문 === s1));
+    if (!맞음) 막힘.push({ 까닭: '해시불일치', 글: `${path.basename(f)}(SHA-256 ${s256.slice(0, 12)}…)이 맹검 기록의 어느 새 판 그림과도 다르다 — 맹검 뒤 바뀐 시안이다. 이 그림으로 다시 맹검한다` });
+  }
+  const 반복약점 = 배열(기록.반복약점);
+  if (반복약점.length) 경고.push({ 까닭: '반복약점', 글: `같은 약점이 판을 넘어 이어 나왔다 ${반복약점.length}건 — 고친 판이나 짜임이 다른 판을 견준 뒤에 보인다` });
+  return 끝({ 기록파일, 새판: 새낱장.length, 반복약점, 기각: 기각.map((x) => String(x.번호)) });
+}
+
+module.exports = { 시안맹검확인, aestheticFindings, aestheticBlock, 막음모드, 제미나이편집인가, 편집참여회사들, 눈회사, 회사들뽑기, AESTHETIC_FROM, LAB_REJECT_FIX_FROM, 막힘됨, 막힘증거, 바뀐영상, 대체판정, 대체눈, 뺀눈, 막힘꼴, 기록이름, 대체이름, 눈이름 };
