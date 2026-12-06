@@ -5,7 +5,7 @@ const {hasSecret} = require('./solio-member-file.cjs');
 
 // Public product/board IDs are useful evidence. Credential parameters have no place in a public read.
 const credentialName = /^(?:token|(?:access|auth|id|refresh)[_-]?token|api[_-]?key|secret|client[_-]?secret|password|passwd|pwd|authorization|signature|session[_-]?id|jsessionid|phpsessid|x-amz-(?:signature|credential|security-token)|x-goog-(?:signature|credential))$/i;
-const callbackPath = /\/(?:oauth2?|authorize|callback|signin-oidc)(?:\/|$)/i;
+const callbackPath = /\/(?:oauth2?|authorize|callback|signin-oidc|(?:[\w-]+[_-])?login|reset(?:-password)?|password-reset)(?:\/|$)/i;
 function cookieHasValue(text) {
   for (const [, header, body] of text.matchAll(/\b(set-cookie|cookie):[ \t]*([^\r\n]+)/gi)) {
     const parts = body.split(';');
@@ -46,7 +46,10 @@ function privateAddress(word) {
 }
 function privateText(text) {
   if (typeof text !== 'string') return false;
-  if (/^https?:\/\/\S+$/i.test(text) && privateAddress(text)) return true;
+  // A pasted URL can follow a label or an opening parenthesis without a space.
+  for (const [address] of text.matchAll(/https?:\/\/[^\s<>"]+/gi)) {
+    if (privateAddress(address)) return true;
+  }
   // Decode URL escapes without losing the rest of a paragraph if it contains a literal percent sign.
   const decoded = text.replace(/%([0-7][\da-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
   return hasSecret(decoded) || cookieHasValue(decoded) ||

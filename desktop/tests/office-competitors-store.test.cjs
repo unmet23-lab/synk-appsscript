@@ -515,7 +515,8 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   const assertPublic = value => {
     for (const secret of privateValues) assert.ok(!JSON.stringify(value).includes(secret));
   };
-  for (const args of [{url:secretUrl}, {url:'https://shop.example/news', label:key}]) {
+  for (const args of [{url:secretUrl}, ...[key, '피드 주소(https://user:pw@shop.example/rss)',
+    "안내 https://shop.example/search?q=men's&token=abc123"].map(label => ({url:'https://shop.example/news',label}))]) {
     await assert.rejects(f.act('page-add', args), {code:'SECRET_DETECTED'});
   }
   for (const suffix of ['?sid=' + '0123456789abcdef'.repeat(2),
@@ -524,7 +525,9 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
     '/Api/Member/Oauth2ClientCallback/kakao/?state=fixture&code=sample',
     '/member?passwd=%3CgreenSky7', '/account#access_token=fixture',
     '/catalog;jsessionid=fixture/item', '/news?PHPSESSID=fixture', '/shop?auth_token=fixture',
-    '/feed?X-Amz-Security-Token=fixture', '/public?X-Goog-Signature=fixture']) {
+    '/feed?X-Amz-Security-Token=fixture', '/public?X-Goog-Signature=fixture',
+    '/login?returnUrl=%2Fmypage%3Faccess_token%3Dabc123', '/go?next=/mypage?token=abc123',
+    '/member/kakao_login?code=fixture', '/reset?code=fixture']) {
     await assert.rejects(f.act('page-add', {url:'https://shop.example' + suffix}), {code:'SECRET_DETECTED'});
   }
   assert.deepEqual((await f.snap()).list.rivals, []);
