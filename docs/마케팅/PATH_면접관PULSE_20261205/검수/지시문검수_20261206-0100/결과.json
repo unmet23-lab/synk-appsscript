@@ -1,0 +1,123 @@
+{
+ "판본": 2,
+ "판해시": "f508e5a29d3c5117",
+ "때": "2026-12-06T01:09:26+09:00",
+ "편": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205",
+ "컷표": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\컷표.json",
+ "꾸러미": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\꾸러미",
+ "검수자": {
+  "모델": "gpt-6.2-sol",
+  "모델들": [
+   "gpt-6.2-sol"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "Q": {
+   "컷들": [
+    "Q"
+   ],
+   "지문": "68d0479465f4a2fc",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "은정이 눈길을 내리는 1.4초와 렌즈로 돌아오는 2.1초 사이가 0.7초다. 눈길만으로 서류를 확인하는 박자가 읽히도록 복귀 목표를 2.4초로 옮긴다. 컷표 Q 연기도 바꾼다",
+     "고칠문장": "ACTION: At about 1.4 s, the woman at frame left lowers only her eyelids and gaze toward her papers. At about 2.4 s, her eyes return to the lens, with her head and chin at their first-frame angles."
+    },
+    {
+     "무엇": "태준에게 펜을 내려 한 줄을 쓰고 자세를 되돌리기까지 1.2초를 줬다. 컷표의 이전 실측처럼 복귀가 8초 안팎까지 밀리면 은정의 8.4초 깜빡임과 0.4초밖에 벌어지지 않는다. 손 앞에 드러난 종이에 짧은 획 한 번으로 메모를 줄이고, 펜과 눈길이 돌아온 뒤 은정이 한 번 깜빡이게 한다. 컷표 Q 연기·소품행동도 바꾼다",
+     "고칠문장": "ACTION: The note-taker makes a single short writing stroke on the exposed top sheet just below his left hand, then lifts the tip clear and returns his right hand, pen angle, head and gaze to their first-frame positions. Once he is back in that pose, the woman at frame left blinks once, with about 8.4 s as the target."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "Q\t0\t시작그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd",
+    "Q\t0\t끝그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+   }
+  },
+  "L": {
+   "컷들": [
+    "L"
+   ],
+   "지문": "f90891a6eaec8c1c",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "은정이 5.9초에 눈을 내리고 6.6초에 다시 들기까지 0.7초다. 그 안에 한 줄을 읽어야 하고 복귀와 함께 깜빡임도 붙는다. 눈길을 드는 목표를 6.9초로 옮긴다. 컷표 L 연기도 바꾼다",
+     "고칠문장": "ACTION: At about 5.9 s, the woman at frame left lowers only her eyelids and gaze to her papers. At about 6.9 s, she looks back into the lens and gives one quick blink, keeping her first-frame head and chin angles."
+    },
+    {
+     "무엇": "콘티대로 태준이 2.5초에 복귀하면 준호의 3.4초 깜빡임이 가운데 넘김 구간 안에 들어간다. 가운데는 두 사람이 모두 다시 눈을 뜬 뒤부터, 끝 구간은 은정이 마지막 깜빡임을 마치고 렌즈를 다시 본 뒤부터 고른다. 컷표 L 넘어옴도 바꾼다",
+     "고칠문장": "ACTION: After the lead interviewer and the note-taker have both reopened their eyes toward the lens and the note-taker has restored his first-frame hand positions and pen angle, all three breathe gently with open eyes and closed lips for at least 0.25 s before the woman looks down. After the woman reopens her eyes toward the lens following her final blink, all three resume their first-frame listening poses through the final frame."
+    },
+    {
+     "무엇": "SOUND의 1.3~2.5초 범위는 메모가 컷표의 실측 예상처럼 4.5초 안팎까지 늘면 펜촉이 닿아 있는 동안만 소리가 난다는 조건과 어긋난다.",
+     "고칠문장": "SOUND: The only sounds are very quiet office room tone and a faint scratch from the note-taker’s pen that starts when the tip touches the sheet and stops when it lifts clear."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "L\t0\t시작그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd",
+    "L\t0\t끝그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+   }
+  },
+  "E": {
+   "컷들": [
+    "E"
+   ],
+   "지문": "751406a980a100c0",
+   "판정": "고침",
+   "흠": [
+    "지4"
+   ],
+   "고칠것": [
+    {
+     "무엇": "5.3초가 준호의 깜빡임 시작과 눈을 다시 뜬 뒤의 꼬리 시작 목표에 함께 쓰였다. 꼬리 첫 장은 준호가 눈을 뜨고 태준의 눈길과 펜 각도도 공통 시작 그림으로 돌아온 뒤에 잡는다. 27음절을 5.9음절/초로 말하면 5.1초 목표와 맞는다. 실제 발화가 늦어지면 7.6초와 8.6초의 깜빡임도 밀릴 수 있으니 수정 뒤 480p에서 두 깜빡임이 자세 복귀 뒤에 들어가고 10초 끝 장 전에 끝나는지 본다. 컷표 E 연기·넘어옴도 바꾼다",
+     "고칠문장": "ACTION: The lead interviewer begins one quick blink about 0.2 s after his last syllable, with about 5.3 s as the target for the start of the blink. The settled listening beat begins once he has fully reopened his eyes toward the lens and the note-taker has restored his first-frame gaze, hand positions and pen angle."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "E\t0\t시작그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd",
+    "E\t0\t끝그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+   }
+  },
+  "P": {
+   "컷들": [
+    "P"
+   ],
+   "지문": "5621ed0086c9b93c",
+   "판정": "시험 먼저",
+   "흠": [
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "22음절을 0.5~4.1초에 말하는 셈은 초당 6.1음절로 맞는다. 시댄스가 초당 3~4음절로 말하면 0.5초에 시작해도 마지막 음절은 6.0~7.8초에 온다. 이 경우 태준이 메모를 마치고 준호가 입을 다문 뒤에 와야 할 6.4초 첫 깜빡임부터 밀릴 수 있다. 480p 한 판에서 마지막 음절, 펜과 눈길의 복귀, 준호가 다시 눈을 뜬 장을 실측한다. 그 뒤에 꼬리 머리를 잡을 수 있고 은정과 태준의 깜빡임이 서로 떨어진 채 10초 끝 장 전에 끝나는지 본다."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "P\t0\t시작그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd",
+    "P\t0\t끝그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+   }
+  }
+ },
+ "건너뜀": [],
+ "요약": {
+  "고침": 3,
+  "시험 먼저": 1
+ }
+}

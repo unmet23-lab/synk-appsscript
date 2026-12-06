@@ -1,0 +1,162 @@
+{
+ "판본": 2,
+ "판해시": "3e328e012da4f342",
+ "때": "2026-12-05T23:01:41+09:00",
+ "편": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205",
+ "컷표": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\컷표.json",
+ "꾸러미": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\꾸러미",
+ "검수자": {
+  "모델": "gpt-6.2-sol",
+  "모델들": [
+   "gpt-6.2-sol"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "Q": {
+   "컷들": [
+    "Q"
+   ],
+   "지문": "c5a4db83de8f4b41",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지16",
+    "지24"
+   ],
+   "고칠것": [
+    {
+     "무엇": "3.9초 복귀 목표에서 4.0초 꼬리 시작까지 여유가 0.1초다. 18음절이 초당 4음절로 나오면 마지막 음절은 5.0초다. 생성본에서 발화와 깜빡임이 끝난 뒤 메모 전에 세 사람의 눈길·입·손·펜이 시작 그림에 맞는 연속 0.25초를 찾아 꼬리의 시작으로 삼는다. 컷표 Q 넘어옴도 바꾼다",
+     "고칠문장": "ACTION: After the final syllable, the lead interviewer closes his lips, blinks once about 0.2 s later, and settles back to his first-frame posture. Before the note-taker looks down, all three breathe gently for at least 0.25 s with their eyes open toward the lens, lips closed, and head angles, hand positions and pen angles matching the first frame."
+    },
+    {
+     "무엇": "세 사람의 입꼬리를 계속 같은 높이에 두라는 지시가 준호의 발음 구간에도 걸린다.",
+     "고칠문장": "ACTION: The lead interviewer at frame center articulates the question naturally with his lips and jaw while the other two keep their lips closed and their cheeks relaxed."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "Q\t0\t시작그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1",
+    "Q\t0\t끝그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1"
+   }
+  },
+  "L": {
+   "컷들": [
+    "L"
+   ],
+   "지문": "6b26be63132ba3d6",
+   "판정": "고침",
+   "흠": [
+    "지13",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "낱말 하나를 쓰라는 지시가 화면에 드러난 종이에 새 글자를 그리게 할 수 있다. 이 판은 손가락의 짧은 필기 동작으로 메모를 전달한다.",
+     "고칠문장": "ACTION: With the pen tip on the exposed sheet, he makes one brief writing motion with his fingers while the visible page markings remain exactly as in the first frame."
+    },
+    {
+     "무엇": "1.4초는 태준이 눈과 고개를 내리는 때이고, 2.7초에는 펜을 떼고 시선까지 돌아온다. 펜 소리를 이 동작 전체에 걸면 펜촉이 공중에 있을 때도 소리가 날 수 있다. 컷표 L 소리도 바꾼다",
+     "고칠문장": "SOUND: The faint pen sound begins when the tip touches the paper and ends as the tip lifts clear."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "L\t0\t시작그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1",
+    "L\t0\t끝그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1"
+   }
+  },
+  "Lb": {
+   "컷들": [
+    "L"
+   ],
+   "지문": "643ddea8fc5ed7b3",
+   "판정": "시험 먼저",
+   "흠": [
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "시작 그림에서 화면 오른쪽 태준의 펜촉이 왼손 가까이에 있다. 480p 한 판에서 펜촉이 왼손을 건드리지 않고 드러난 종이의 같은 자리에 1.3초와 2.3초쯤 각각 닿는지, 두 접촉 사이에 펜촉이 종이에서 떨어지는지, 3.2초쯤 손·펜 각도·눈길이 시작 그림 자리로 돌아오는지 먼저 본다."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "L\t0\t시작그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1",
+    "L\t0\t끝그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1"
+   }
+  },
+  "E": {
+   "컷들": [
+    "E"
+   ],
+   "지문": "38c818228576f959",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지16",
+    "지24"
+   ],
+   "고칠것": [
+    {
+     "무엇": "은정의 복귀 목표 6.6초에서 꼬리 시작 7.0초까지 여유가 0.4초다. 27음절이 초당 4음절로 나오면 대사는 7.25초, 은정의 눈길 복귀는 약 8.75초다. 마지막 음절과 은정의 복귀를 생성본에서 재고, 세 사람의 시작 자세가 맞은 장부터 확보된 길이만큼 꼬리를 쓴다. 컷표 E 넘어옴도 바꾼다",
+     "고칠문장": "ACTION: About 0.9 s after the lead interviewer's final syllable, the woman at frame left lowers only her eyes to her papers for about 0.6 s, then looks back into the lens. From her return onward, all three breathe gently with their first-frame head angles, gaze, closed lips, hand positions and pen angles."
+    },
+    {
+     "무엇": "입꼬리 높이 지시를 준호의 발음에까지 적용하면 자연스러운 입 모양이 제한된다.",
+     "고칠문장": "ACTION: The lead interviewer at frame center articulates the question naturally with his lips and jaw while the other two keep their lips closed and their cheeks relaxed."
+    },
+    {
+     "무엇": "2.8초는 태준이 눈을 내리고 펜을 종이로 가져가기 시작하는 때다. 펜 소리는 펜촉의 접촉에 맞춘다. 컷표 E 소리도 바꾼다",
+     "고칠문장": "SOUND: The faint pen sound begins when the tip touches the paper and ends as the tip lifts clear."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "E\t0\t시작그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1",
+    "E\t0\t끝그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1"
+   }
+  },
+  "P": {
+   "컷들": [
+    "P"
+   ],
+   "지문": "5a94400c4f745f64",
+   "판정": "고침",
+   "흠": [
+    "지4",
+    "지16",
+    "지24"
+   ],
+   "고칠것": [
+    {
+     "무엇": "22음절이 초당 3음절로 나오면 마지막 음절은 약 7.83초다. 그 경우 7.0초에 자른 꼬리와 7.5초 재생 진입점에 질문이 남는다. 준호가 입을 다물고 태준의 펜과 눈길이 돌아온 장을 실측해 꼬리 시작을 정한다. 컷표 P 넘어옴도 바꾼다",
+     "고칠문장": "ACTION: Begin the settled listening beat once the lead interviewer has finished the last syllable and closed his lips, and the note-taker has completed his blink and returned his open eyes, hands and pen angle to their first-frame positions."
+    },
+    {
+     "무엇": "세 사람에게 공통으로 준 입꼬리 높이 지시가 준호의 발음 구간에도 이어진다.",
+     "고칠문장": "ACTION: The lead interviewer at frame center articulates the question naturally with his lips and jaw while the other two keep their lips closed and their cheeks relaxed."
+    },
+    {
+     "무엇": "3.4초는 태준이 눈을 내리고 펜을 종이로 옮기기 시작하는 때다. 펜 소리는 펜촉의 접촉에 맞춘다. 컷표 P 소리도 바꾼다",
+     "고칠문장": "SOUND: The faint pen sound begins when the tip touches the paper and ends as the tip lifts clear."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "P\t0\t시작그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1",
+    "P\t0\t끝그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1"
+   }
+  }
+ },
+ "건너뜀": [],
+ "요약": {
+  "고침": 4,
+  "시험 먼저": 1
+ }
+}

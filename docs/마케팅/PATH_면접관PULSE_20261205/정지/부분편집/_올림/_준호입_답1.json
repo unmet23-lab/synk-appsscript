@@ -1,0 +1,143 @@
+{
+ "schemaVersion": "1",
+ "ok": true,
+ "data": {
+  "consumptionSubject": {
+   "kind": "personal",
+   "userId": "7635885049866896404"
+  },
+  "node": {
+   "nodeId": "node_ercnnq0f0f",
+   "type": "image",
+   "title": "준호입",
+   "tags": [],
+   "status": "empty",
+   "upstreamNodeIds": [],
+   "downstreamNodeIds": [],
+   "executionDependencyNodeIds": [],
+   "resources": [],
+   "generation": {
+    "mode": "i2i",
+    "prompt": "Partial edit of {{res:7278972f-65e9-4bee-bbe9-b31d891ecfd2}}. {{res:7278972f-65e9-4bee-bbe9-b31d891ecfd2}} is a close crop of a seated Korean man in his late 30s, the lead interviewer of a panel, looking straight into the camera lens. {{res:f9b1d296-c1f6-42da-ad09-af31c760cbdd}} shows the same man with his neutral resting face.\n\nCHANGE ONLY his mouth and the cheeks right beside it. The slight lift at his mouth corners goes away: lips gently closed and relaxed, both mouth corners level (not raised), no smile creases beside the mouth corners, cheeks relaxed and not lifted. He looks calm, serious and attentive, a strict interviewer weighing an answer, not unfriendly. Copy the resting mouth shape of the man in {{res:f9b1d296-c1f6-42da-ad09-af31c760cbdd}}.\n\nKEEP EXACTLY THE SAME everything else in {{res:7278972f-65e9-4bee-bbe9-b31d891ecfd2}}: his identity and face shape, eyes and gaze straight into the lens, eyebrows, nose, ears, skin tone and skin texture, hair, head angle and head position, dark jacket, light blue shirt collar, lanyard, lighting direction and color, the background wall, the framing and crop, the sharpness and grain. Do not move, zoom, rotate or reframe anything. Do not take the lighting, background or clothes from {{res:f9b1d296-c1f6-42da-ad09-af31c760cbdd}}.\n\nPhotorealistic photo, natural skin texture, no retouching.",
+    "model": "seedream_5.5",
+    "ratio": "1:1",
+    "resolution": "2K",
+    "outputCount": 2,
+    "references": [
+     {
+      "kind": "resource",
+      "id": "7278972f-65e9-4bee-bbe9-b31d891ecfd2",
+      "type": "image",
+      "writebackSupported": true
+     },
+     {
+      "kind": "resource",
+      "id": "f9b1d296-c1f6-42da-ad09-af31c760cbdd",
+      "type": "image",
+      "writebackSupported": true
+     }
+    ],
+    "promptParts": [
+     {
+      "kind": "text",
+      "text": "Partial edit of "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": ". "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": " is a close crop of a seated Korean man in his late 30s, the lead interviewer of a panel, looking straight into the camera lens. "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": " shows the same man with his neutral resting face.\n\nCHANGE ONLY his mouth and the cheeks right beside it. The slight lift at his mouth corners goes away: lips gently closed and relaxed, both mouth corners level (not raised), no smile creases beside the mouth corners, cheeks relaxed and not lifted. He looks calm, serious and attentive, a strict interviewer weighing an answer, not unfriendly. Copy the resting mouth shape of the man in "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": ".\n\nKEEP EXACTLY THE SAME everything else in "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": ": his identity and face shape, eyes and gaze straight into the lens, eyebrows, nose, ears, skin tone and skin texture, hair, head angle and head position, dark jacket, light blue shirt collar, lanyard, lighting direction and color, the background wall, the framing and crop, the sharpness and grain. Do not move, zoom, rotate or reframe anything. Do not take the lighting, background or clothes from "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": ".\n\nPhotorealistic photo, natural skin texture, no retouching."
+     }
+    ],
+    "writebackSupported": true,
+    "writebackBlockers": []
+   },
+   "layout": {
+    "x": 60302.22900000005,
+    "y": 2000,
+    "width": 320,
+    "height": 320
+   },
+   "resourceObservedAtMs": 1796477359884
+  },
+  "mutation": {
+   "action": "create",
+   "savedDraftVersion": 1636,
+   "effectiveGeneration": {
+    "mode": "i2i",
+    "model": "5.5",
+    "ratio": "1:1",
+    "resolution": "2K",
+    "outputCount": 2
+   }
+  },
+  "quote": {
+   "maxCredits": 18,
+   "draftVersion": 1636,
+   "confirmable": true,
+   "confirmationRequired": false
+  },
+  "approval": {
+   "creditCeiling": 18
+  },
+  "submission": {
+   "submitId": "148a296d-fd03-40e1-8ecf-18f12915b56f",
+   "state": "succeeded",
+   "resources": [
+    {
+     "resourceId": "67c507f9-1f0f-4ddc-9199-9784f2556745",
+     "state": "succeeded"
+    },
+    {
+     "resourceId": "817d2b33-89e0-4023-b959-080ce0d05808",
+     "state": "succeeded"
+    }
+   ]
+  }
+ },
+ "meta": {
+  "requestId": "20261205213005279494CB5392370C23E0"
+ }
+}

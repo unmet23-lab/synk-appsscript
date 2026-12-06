@@ -194,7 +194,7 @@ def run_one(pack, out, b):
     ceiling = 판상한(b)
     with lock:
         print(f"냄 {b['id']:<14} {mode} {b['길이']}초 상한 {ceiling}", flush=True)
-    for k_try in range(3):   # 올린 그림의 크기를 서버가 아직 못 읽으면 견적 단계에서 끝난다(11-05 p7-1-32-새로 VIDEO_FIRST_FRAME_UNAVAILABLE, 차감 없음) — 잠시 뒤 다시 올려 다시 낸다
+    for k_try in range(3):   # 올린 그림의 크기를 서버가 아직 못 읽으면 견적 단계에서 끝난다(11-05 p7-1-32-새로 VIDEO_FIRST_FRAME_UNAVAILABLE, 12-06 PATH 면접관 E는 끝 그림의 VIDEO_LAST_FRAME_UNAVAILABLE, 차감 없음) — 잠시 뒤 다시 올려 다시 낸다
         image_ids = [upload(pack, b, f) for f in start + end + refs]
         audio_ids = [upload(pack, b, f) for f in audio]
         video_ids = [upload(pack, b, f) for f in video]
@@ -207,7 +207,7 @@ def run_one(pack, out, b):
                    "--run", "--credit-ceiling", str(ceiling), "--wait", "--timeout", "45m", check=False)
         data = made.get("data") or made.get("partialData") or {}
         node, submit, rid, state, raw = result_of(data)
-        if not ((raw.get("validation") or {}).get("reasonCode") == "VIDEO_FIRST_FRAME_UNAVAILABLE" and k_try < 2):
+        if not ((raw.get("validation") or {}).get("reasonCode") in ("VIDEO_FIRST_FRAME_UNAVAILABLE", "VIDEO_LAST_FRAME_UNAVAILABLE") and k_try < 2):
             break
         time.sleep(60)
     row = {"판": b["id"], "길": "드리미나 CLI", "모드": mode, "길이": b["길이"], "비율": b["비율"], "nodeId": node, "submitId": submit, "resourceId": rid,

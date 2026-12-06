@@ -1,0 +1,250 @@
+{
+ "schemaVersion": "1",
+ "ok": true,
+ "data": {
+  "consumptionSubject": {
+   "kind": "personal",
+   "userId": "7635885049866896404"
+  },
+  "node": {
+   "nodeId": "node_exy4vk98gb",
+   "type": "image",
+   "title": "시작",
+   "tags": [],
+   "status": "empty",
+   "upstreamNodeIds": [],
+   "downstreamNodeIds": [],
+   "executionDependencyNodeIds": [],
+   "resources": [],
+   "generation": {
+    "mode": "i2i",
+    "prompt": "Edit of {{res:210bbcb3-0353-4c27-88e6-526f312080f2}}, the same frame: a clean, true-to-life digital photograph shot on a full-frame camera from the seated applicant's chair. Keep everything in {{res:210bbcb3-0353-4c27-88e6-526f312080f2}} - room, camera, horizon, table, every object and the light - and replace only the three seated people with the people from {{res:03b0c579-5905-4dc6-99a3-13d61bf0105a}}, {{res:5ed70b4e-33c4-44bd-b464-459680ea03f1}} and {{res:1ccb405a-37e2-4a0d-beec-a318021adb95}}, in the same places, upright posture and hand positions. Take only face and hair from {{res:03b0c579-5905-4dc6-99a3-13d61bf0105a}}, {{res:5ed70b4e-33c4-44bd-b464-459680ea03f1}} and {{res:1ccb405a-37e2-4a0d-beec-a318021adb95}}; clothes are as written below.\n\nSETTING: A bright Korean corporate meeting room seen from the seated applicant's chair: a long warm-brown wooden table fills the foreground, three interviewers sit side by side behind its far edge, a wall of windows with half-lowered horizontal blinds runs along the left edge of the frame, pale greige wall panels stand behind them, a low wooden cabinet with a small potted plant and a few binders sits behind the gap between the center interviewer and the interviewer at the right of the frame, and a wooden door with a narrow glass strip is at the right edge of the frame.\n\nLIGHT: Daytime. Soft daylight through the half-lowered blinds at the left edge of the frame is the key light, so the sides of faces turned toward the windows are brighter and the far sides fall into a gentle shadow; flat white ceiling panels give an even fill; no hard shadows.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to the room's own muted greige wall panels, warm medium-brown wood and soft white daylight, with navy, charcoal and cream clothing and no other strong colours.\n\nWHO:\n- The woman at the left of the frame is 44 years old - a mature adult Korean woman. Shoulder-length dark brown wavy hair swept to one side, small pearl stud earrings, fine smile lines at the outer corners of the eyes, the first soft lines beside the nose and slight fullness under the eyes; real skin texture with visible pores, not retouched, not made to look younger. A charcoal-grey fine-knit cardigan buttoned over a cream silk blouse with a soft pointed collar. Moles: only the ones exactly as in {{res:03b0c579-5905-4dc6-99a3-13d61bf0105a}}, none added. Face and hair: {{res:03b0c579-5905-4dc6-99a3-13d61bf0105a}}.\n- The man in the center of the frame is 38 years old - an adult Korean man. Short black hair neatly side-parted, a broad forehead, double eyelids, a clean-shaven jaw and warm-toned skin with real texture. A navy single-breasted blazer over a light sky-blue dress shirt with an open collar and no tie, a navy lanyard with a plain white ID card resting on the shirt. Moles: only the ones exactly as in {{res:5ed70b4e-33c4-44bd-b464-459680ea03f1}}, none added. Face and hair: {{res:5ed70b4e-33c4-44bd-b464-459680ea03f1}}.\n- The man at the right of the frame is 35 years old - an adult Korean man. Black hair falling forward over the forehead, straight thick dark eyebrows, deep-set eyes, an angular jaw, high cheekbones and short dark stubble; real skin texture. A dark charcoal wool jacket over a pale grey dress shirt with an open collar and no tie. Moles: only the ones exactly as in {{res:1ccb405a-37e2-4a0d-beec-a318021adb95}}, none added. Face and hair: {{res:1ccb405a-37e2-4a0d-beec-a318021adb95}}, no glasses.\n\nMOMENT: The first second of a strict job interview. All three sit upright and look straight at the applicant with calm, attentive faces, lips gently closed - no smile. The woman holds her pen in her right hand, both hands together on her papers; the center man holds his pen in both clasped hands on his folder; the man at the right of the frame holds his pen in his right hand, both hands resting on his papers.\n\nFRAME: Waist-up, three people side by side, frontal, at the seated applicant's eye level, 24mm lens - exactly the framing of {{res:210bbcb3-0353-4c27-88e6-526f312080f2}}.\n\nPROPS: Each interviewer holds or rests one slim ballpoint pen with a matte black barrel and a silver clip. In front of each interviewer lies an open dark navy document folder with a few white A4 sheets on it. A plain straight-sided clear drinking glass about two-thirds full of water stands on a round white coaster in front of each interviewer. These are the ones already in {{res:210bbcb3-0353-4c27-88e6-526f312080f2}} - keep them, add none.\n\nNOT: Exactly three people - no one else. No text, letters, logos or watermark anywhere; the ID card is plain white. Indoors: the air is clear, no drifting specks. Change nothing but the three people.",
+    "model": "seedream_5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 4,
+    "references": [
+     {
+      "kind": "resource",
+      "id": "210bbcb3-0353-4c27-88e6-526f312080f2",
+      "type": "image",
+      "writebackSupported": true
+     },
+     {
+      "kind": "resource",
+      "id": "03b0c579-5905-4dc6-99a3-13d61bf0105a",
+      "type": "image",
+      "writebackSupported": true
+     },
+     {
+      "kind": "resource",
+      "id": "5ed70b4e-33c4-44bd-b464-459680ea03f1",
+      "type": "image",
+      "writebackSupported": true
+     },
+     {
+      "kind": "resource",
+      "id": "1ccb405a-37e2-4a0d-beec-a318021adb95",
+      "type": "image",
+      "writebackSupported": true
+     }
+    ],
+    "promptParts": [
+     {
+      "kind": "text",
+      "text": "Edit of "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": ", the same frame: a clean, true-to-life digital photograph shot on a full-frame camera from the seated applicant's chair. Keep everything in "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": " - room, camera, horizon, table, every object and the light - and replace only the three seated people with the people from "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": ", "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 2
+     },
+     {
+      "kind": "text",
+      "text": " and "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 3
+     },
+     {
+      "kind": "text",
+      "text": ", in the same places, upright posture and hand positions. Take only face and hair from "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": ", "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 2
+     },
+     {
+      "kind": "text",
+      "text": " and "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 3
+     },
+     {
+      "kind": "text",
+      "text": "; clothes are as written below.\n\nSETTING: A bright Korean corporate meeting room seen from the seated applicant's chair: a long warm-brown wooden table fills the foreground, three interviewers sit side by side behind its far edge, a wall of windows with half-lowered horizontal blinds runs along the left edge of the frame, pale greige wall panels stand behind them, a low wooden cabinet with a small potted plant and a few binders sits behind the gap between the center interviewer and the interviewer at the right of the frame, and a wooden door with a narrow glass strip is at the right edge of the frame.\n\nLIGHT: Daytime. Soft daylight through the half-lowered blinds at the left edge of the frame is the key light, so the sides of faces turned toward the windows are brighter and the far sides fall into a gentle shadow; flat white ceiling panels give an even fill; no hard shadows.\nGRADE: Colour grade: clean high-end commercial look; true-to-life colours, clean neutral whites, bright airy exposure, gentle contrast with clean deep shadows, crisp fine detail, no haze, no grain, no colour cast.\nPALETTE: The picture holds to the room's own muted greige wall panels, warm medium-brown wood and soft white daylight, with navy, charcoal and cream clothing and no other strong colours.\n\nWHO:\n- The woman at the left of the frame is 44 years old - a mature adult Korean woman. Shoulder-length dark brown wavy hair swept to one side, small pearl stud earrings, fine smile lines at the outer corners of the eyes, the first soft lines beside the nose and slight fullness under the eyes; real skin texture with visible pores, not retouched, not made to look younger. A charcoal-grey fine-knit cardigan buttoned over a cream silk blouse with a soft pointed collar. Moles: only the ones exactly as in "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": ", none added. Face and hair: "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": ".\n- The man in the center of the frame is 38 years old - an adult Korean man. Short black hair neatly side-parted, a broad forehead, double eyelids, a clean-shaven jaw and warm-toned skin with real texture. A navy single-breasted blazer over a light sky-blue dress shirt with an open collar and no tie, a navy lanyard with a plain white ID card resting on the shirt. Moles: only the ones exactly as in "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 2
+     },
+     {
+      "kind": "text",
+      "text": ", none added. Face and hair: "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 2
+     },
+     {
+      "kind": "text",
+      "text": ".\n- The man at the right of the frame is 35 years old - an adult Korean man. Black hair falling forward over the forehead, straight thick dark eyebrows, deep-set eyes, an angular jaw, high cheekbones and short dark stubble; real skin texture. A dark charcoal wool jacket over a pale grey dress shirt with an open collar and no tie. Moles: only the ones exactly as in "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 3
+     },
+     {
+      "kind": "text",
+      "text": ", none added. Face and hair: "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 3
+     },
+     {
+      "kind": "text",
+      "text": ", no glasses.\n\nMOMENT: The first second of a strict job interview. All three sit upright and look straight at the applicant with calm, attentive faces, lips gently closed - no smile. The woman holds her pen in her right hand, both hands together on her papers; the center man holds his pen in both clasped hands on his folder; the man at the right of the frame holds his pen in his right hand, both hands resting on his papers.\n\nFRAME: Waist-up, three people side by side, frontal, at the seated applicant's eye level, 24mm lens - exactly the framing of "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": ".\n\nPROPS: Each interviewer holds or rests one slim ballpoint pen with a matte black barrel and a silver clip. In front of each interviewer lies an open dark navy document folder with a few white A4 sheets on it. A plain straight-sided clear drinking glass about two-thirds full of water stands on a round white coaster in front of each interviewer. These are the ones already in "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": " - keep them, add none.\n\nNOT: Exactly three people - no one else. No text, letters, logos or watermark anywhere; the ID card is plain white. Indoors: the air is clear, no drifting specks. Change nothing but the three people."
+     }
+    ],
+    "writebackSupported": true,
+    "writebackBlockers": []
+   },
+   "layout": {
+    "x": 60302.22900000005,
+    "y": 800,
+    "width": 568.889,
+    "height": 320
+   },
+   "resourceObservedAtMs": 1796462247757
+  },
+  "mutation": {
+   "action": "create",
+   "savedDraftVersion": 1625,
+   "effectiveGeneration": {
+    "mode": "i2i",
+    "model": "5.5",
+    "ratio": "16:9",
+    "resolution": "1.5K",
+    "outputCount": 4
+   },
+   "generationDiff": [
+    {
+     "fieldPath": "params.resolution",
+     "from": "1K",
+     "to": "1.5K"
+    }
+   ]
+  },
+  "quote": {
+   "maxCredits": 24,
+   "draftVersion": 1625,
+   "confirmable": true,
+   "confirmationRequired": false
+  },
+  "approval": {
+   "creditCeiling": 30
+  },
+  "submission": {
+   "submitId": "981b81d2-54cc-468b-9b0a-3aec80fd456b",
+   "state": "succeeded",
+   "resources": [
+    {
+     "resourceId": "90c6c1bf-9f6c-47ed-acdd-dda81bb125d1",
+     "state": "succeeded"
+    },
+    {
+     "resourceId": "91793785-62be-4681-b639-5e6143ada6e7",
+     "state": "succeeded"
+    },
+    {
+     "resourceId": "90c00c6b-d1b8-440a-b0b5-a920b3936626",
+     "state": "succeeded"
+    },
+    {
+     "resourceId": "fd3cc6ff-d8ea-4a41-8e1c-c26d0b4adcc6",
+     "state": "succeeded"
+    }
+   ]
+  }
+ },
+ "meta": {
+  "requestId": "20261205171812FC96A2C238352A6FCBD0"
+ }
+}

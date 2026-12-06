@@ -1,0 +1,159 @@
+{
+ "검수자": {
+  "모델": "gpt-6.2-sol",
+  "모델들": [
+   "gpt-6.2-sol"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "Q": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지10",
+    "지19"
+   ],
+   "고칠것": [
+    {
+     "무엇": "태준이 6.2초에 펜과 시선을 돌려놓은 뒤 0.1초 만에 은정이 서류를 본다. 은정의 박자를 7.1초로 옮기고 7.7초에 끝 자세로 돌아와 앱의 8.75초 전환까지 1.05초를 둔다. 인물표의 은정 반복 시각도 맞춘다. 컷표 Q 연기도 바꾼다",
+     "고칠문장": "ACTION: At 7.1 s, Eun-jeong at frame left lowers only her eyes to her papers and looks back into the lens by 7.7 s. From 7.7 s onward, all three match the first frame's head angles, gaze, closed lips, hand positions and pen angles while breathing quietly."
+    },
+    {
+     "무엇": "시작 그림에서 태준의 펜촉은 손 밖으로 드러나 있다. 손 밑에 한 줄을 쓰라는 지시를 펜촉이 닿을 수 있는 종이 면과 짧은 손목 동작으로 구체화한다.",
+     "고칠문장": "ACTION: At about 5.0 s, as he listens to the answer, Tae-jun at frame right lowers his gaze and pivots the pen in its original grip onto a reachable patch of his own sheet, screened from the lens by his knuckles. He makes a short note with compact wrist and finger movements. By 6.2 s, he lifts the tip clear, restores the first-frame hand position and pen angle, and looks back into the lens."
+    },
+    {
+     "무엇": "화면 자리에 배역 이름을 붙여 가운데 준호와 오른쪽 태준의 얼굴과 소품을 각각 첫 장에 연결한다.",
+     "고칠문장": "WHO: Eun-jeong at frame left retains her first-frame face, hair and clothes. Jun-ho at frame center retains his first-frame face, hair, clothes and lanyard. Tae-jun at frame right retains his first-frame face, hair, stubble and clothes."
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "18음절을 0.5초부터 3.3초까지 말하려면 초당 약 6.4음절이 필요하다. 초당 6음절이면 3.5초에 끝나 3.6초 수음까지 0.1초만 남는다. 발화 속도를 맞추고 실제 마지막 음절 뒤에 수음 여유를 적용한다. 컷표 Q 넘어옴도 바꾼다",
+     "고칠문장": "ACTION: Jun-ho at frame center delivers the 18 syllables at about 6.4 syllables per second, beginning at 0.5 s and finishing by 3.3 s. 넘어옴: 앱은 생성본에서 실측한 준호의 마지막 음절 끝보다 0.30초 뒤부터 답을 받는다."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "L": {
+   "판정": "고침",
+   "흠": [
+    "지10",
+    "지16",
+    "지19"
+   ],
+   "고칠것": [
+    {
+     "무엇": "태준의 펜촉이 시작 그림에서 손 밖으로 보여 손가락만으로 손 밑을 쓰라는 지시의 접촉점이 모호하다. 손가락으로 닿는 종이 면과 펜촉을 떼는 순서를 적는다.",
+     "고칠문장": "ACTION: At 1.4 s, Tae-jun at frame right tips his eyes and head toward his paper and flexes his fingers to lower the pen tip onto the nearby part of his own sheet screened by his knuckles. He makes a compact writing motion. By 2.7 s, he lifts the tip clear, returns his hands and pen to their first-frame positions, looks back into the lens and blinks once."
+    },
+    {
+     "무엇": "첫 0.25초를 첫 장과 완전히 같게 보이게 하라는 말이 각자의 호흡까지 멎게 할 수 있다. 앱 전환에 필요한 자세와 호흡을 함께 적는다.",
+     "고칠문장": "ACTION: Through 0.25 s, all three keep the first frame's head angles, gaze, closed lips, hand positions and pen angles as they breathe gently on their own timing."
+    },
+    {
+     "무엇": "세 배역을 이름과 화면 자리로 연결해 두 남성의 외형과 소품을 각각 고정한다.",
+     "고칠문장": "WHO: Eun-jeong at frame left retains her first-frame face, hair and clothes. Jun-ho at frame center retains his first-frame face, hair, clothes and lanyard. Tae-jun at frame right retains his first-frame face, hair, stubble and clothes."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "Lb": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지10",
+    "지14",
+    "지16",
+    "지19"
+   ],
+   "고칠것": [
+    {
+     "무엇": "0.4초 호흡과 0.8초 필기 시작이 붙고, 은정은 태준의 필기가 끝나기 0.5초 전에 서류를 본다. 두 획을 유지하면서 태준은 1.3~3.2초, 은정은 4.1~5.1초로 벌린다. 펜촉은 시작 그림의 쥔 손에서 닿는 종이 면으로 내린다. 수정 뒤 480p 한 판에서 두 번의 접촉과 마지막 펜 복귀가 모두 보이는지 확인한다. 컷표 Lb 연기·소품행동도 바꾼다",
+     "고칠문장": "ACTION: At 1.3 s, Tae-jun at frame right tips his eyes and head toward his own sheet and pivots the pen onto a patch within reach, screened by his knuckles. He makes one short stroke at about 1.3 s and a second at about 2.3 s, lifting the tip between them. By 3.2 s, he lifts the tip clear, returns his hands and pen to the first-frame positions, looks into the lens and blinks once. At 4.1 s, Eun-jeong at frame left lowers only her eyes to her papers, then looks back into the lens and blinks once at 5.1 s."
+    },
+    {
+     "무엇": "첫 0.25초의 전환 자세를 명시하면서 호흡이 이어지게 한다.",
+     "고칠문장": "ACTION: Through 0.25 s, all three keep the first frame's head angles, gaze, closed lips, hand positions and pen angles as they breathe gently on their own timing."
+    },
+    {
+     "무엇": "세 배역을 이름과 화면 자리로 연결해 필기와 서류 확인의 주체를 고정한다.",
+     "고칠문장": "WHO: Eun-jeong at frame left retains her first-frame face, hair and clothes. Jun-ho at frame center retains his first-frame face, hair, clothes and lanyard. Tae-jun at frame right retains his first-frame face, hair, stubble and clothes."
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "판 Lb는 컷 L에 연결돼 있다. 컷 L은 1.4~2.7초 한 낱말과 4.0~5.0초 서류 확인을 지정하지만 Lb의 ACTION과 SOUND는 0.8~3.8초 두 번 필기를, ACTION은 3.3~5.5초 서류 확인을 지정한다. 두 획이 있는 반복용 변형으로 쓰려면 컷표에 Lb를 별도 등재하고 판 Lb의 컷들에 연결한다. 컷표 Lb 연기·소품행동·소리도 바꾼다",
+     "고칠문장": "SOUND: Use quiet office room tone with one faint pen sound during each of Tae-jun's two strokes, at about 1.3 s and 2.3 s."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "E": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지10",
+    "지19"
+   ],
+   "고칠것": [
+    {
+     "무엇": "준호가 말을 마치는 5.1초에 은정이 서류를 보고, 0.5초 뒤 준호가 깜빡인다. 준호의 깜빡임을 질문 마무리에 묶고 은정의 서류 확인은 6.0~6.8초로 옮긴다. 인물표의 은정 반복 시각도 맞춘다. 컷표 E 연기도 바꾼다",
+     "고칠문장": "ACTION: At the end of the question, by 5.1 s, Jun-ho at frame center closes his lips and blinks once as he settles. At 6.0 s, Eun-jeong at frame left lowers only her eyes to her papers and looks back into the lens by 6.8 s. From 6.8 s onward, all three listen with the first frame's head angles, gaze, closed lips, hand positions and pen angles while breathing quietly."
+    },
+    {
+     "무엇": "준호가 말하는 동안 태준이 필기한다. 시작 그림에서 손 밖에 보이는 펜촉이 종이에 닿고 떨어지는 경로를 정해 필기 손이 종이나 손을 통과하는 일을 막는다.",
+     "고칠문장": "ACTION: At 2.8 s, Tae-jun at frame right lowers his eyes and pivots the pen in its original grip onto a reachable patch of his own sheet screened by his knuckles. He finishes the note on the previous answer with small wrist and finger movements. By 4.2 s, he lifts the tip clear, restores the first-frame hand positions and pen angle, looks into the lens and blinks once."
+    },
+    {
+     "무엇": "질문하는 준호와 필기하는 태준을 이름과 화면 자리로 구별한다.",
+     "고칠문장": "WHO: Eun-jeong at frame left retains her first-frame face, hair and clothes. Jun-ho at frame center retains his first-frame face, hair, clothes and lanyard. Tae-jun at frame right retains his first-frame face, hair, stubble and clothes."
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "5.45초 수음은 목표 발화 종료 5.1초 뒤 0.35초에 열린다. 발화가 밀리면 질문 끝과 수음이 겹친다. 컷표 E 넘어옴도 바꾼다",
+     "고칠문장": "넘어옴: 앱은 생성본에서 실측한 준호의 마지막 음절 끝보다 0.35초 뒤부터 답을 받는다."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "P": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지10",
+    "지19"
+   ],
+   "고칠것": [
+    {
+     "무엇": "은정의 4.5초 깜빡임이 태준의 5.0초 복귀와 깜빡임에 0.5초 간격으로 붙어 있다. 준호의 깜빡임은 1.4초, 은정의 깜빡임은 2.4초로 지정해 태준의 3.4초 필기까지 박자를 벌린다. 컷표 P 연기도 바꾼다",
+     "고칠문장": "ACTION: Jun-ho at frame center blinks once at about 1.4 s while asking the question. At about 2.4 s, Eun-jeong at frame left blinks once as she looks into the lens with her lips closed."
+    },
+    {
+     "무엇": "태준의 펜촉이 시작 그림에서 손 밖으로 보인다. 펜을 쥔 손이 닿는 범위에서 짧게 적고 펜촉이 종이에서 떨어진 뒤 첫 각도로 돌아오게 한다.",
+     "고칠문장": "ACTION: At 3.4 s, Tae-jun at frame right lowers his eyes and pivots the pen in its original grip onto a reachable patch of his own sheet screened by his knuckles. He finishes the note on the previous answer with small wrist and finger movements. By 5.0 s, he lifts the tip clear, restores the first-frame hand positions and pen angle, looks into the lens and blinks once."
+    },
+    {
+     "무엇": "질문하는 준호와 필기하는 태준을 이름과 화면 자리로 구별한다.",
+     "고칠문장": "WHO: Eun-jeong at frame left retains her first-frame face, hair and clothes. Jun-ho at frame center retains his first-frame face, hair, clothes and lanyard. Tae-jun at frame right retains his first-frame face, hair, stubble and clothes."
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "4.4초 수음은 목표 발화 종료 4.1초 뒤 0.30초에 열린다. 생성본에서 질문이 조금만 늦어져도 마지막 음절과 수음이 겹친다. 컷표 P 넘어옴도 바꾼다",
+     "고칠문장": "넘어옴: 앱은 생성본에서 실측한 준호의 마지막 음절 끝보다 0.30초 뒤부터 답을 받는다."
+    },
+    {
+     "무엇": "검수 자료는 E의 뒤컷과 P의 앞컷을 서로 연결하지만, 컷표의 재생 조건은 첫 답을 들은 뒤 둘 중 하나를 고른다. P의 연속성은 L과 Lb의 실제 전환 자세에서 대조한다.",
+     "고칠문장": "연결: L 또는 Lb에서 들은 첫 답에 직접 해 본 일이 나오면 E로, 직접 해 본 일이 없거나 다짐에 가까우면 P로 이어진다."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  }
+ }
+}

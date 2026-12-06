@@ -1,0 +1,180 @@
+{
+ "판본": 2,
+ "판해시": "ce3c44f57ac7f6e4",
+ "때": "2026-12-05T22:48:14+09:00",
+ "편": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205",
+ "컷표": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\컷표.json",
+ "꾸러미": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\꾸러미",
+ "검수자": {
+  "모델": "gpt-6.2-sol",
+  "모델들": [
+   "gpt-6.2-sol"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "Q": {
+   "컷들": [
+    "Q"
+   ],
+   "지문": "a016c605526f2a05",
+   "판정": "고침",
+   "흠": [
+    "지4",
+    "지10",
+    "지16",
+    "지24"
+   ],
+   "고칠것": [
+    {
+     "무엇": "18음절을 0.5~3.3초에 말하는 목표는 초당 6.4음절이다. 초당 3~4음절로 나오면 질문 끝은 5.0~6.5초여서 4.0~4.25초 꼬리 접합부에 발화가 남는다. 꼬리 시작도 실측한 마지막 음절 이후 세 사람의 입·눈길·손·펜이 시작 자세로 돌아온 0.25초 구간에서 잡는다. 거기서 필요한 꼬리 길이가 확보되지 않으면 질문 길이나 생성 길이를 조정한다. 컷표 Q 연기·넘어옴·소리도 바꾼다",
+     "고칠문장": "ACTION: Aim for the final syllable at about 3.3 s. After that syllable, the lead interviewer closes his lips, blinks once and returns to his first-frame posture. All three breathe in their first-frame positions for at least 0.25 s before the note begins, targeting about 4.6 s.\nSOUND: The faint pen scratch begins when the tip touches the paper and ends when it lifts."
+    },
+    {
+     "무엇": "시작 그림에서 태준의 펜촉이 왼손 윤곽과 겹쳐 보인다. 손 앞 화면 아래쪽에 드러난 흰 종이를 접촉점으로 지정해 펜촉이 왼손을 가로지르는 동작을 피한다.",
+     "고칠문장": "ACTION: Keeping his left hand in its first-frame position, the note-taker guides the tip toward the bottom of the frame, just past the near edge of his left hand, and lowers it onto the exposed top sheet with the same right-hand grip."
+    },
+    {
+     "무엇": "종이가 첫 장과 똑같이 보여야 한다는 지시는 필기 중 손과 펜이 종이를 가리는 동작까지 억제할 수 있다. 종이의 자리와 인쇄 내용을 고정하고 손과 펜에 의한 가림을 허용한다.",
+     "고칠문장": "ACTION: The hand and pen briefly cover part of the page during the stroke. No new marks are visible at this framing.\nPHYSICS: Each sheet keeps its first-frame position, shape and printed markings."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "Q\t0\t시작그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1",
+    "Q\t0\t끝그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1"
+   },
+   "새흠": [
+    {
+     "무엇": "앱이 답 입력을 여는 시점과 지원자가 첫 말을 하는 시점은 따로 움직인다. 되풀이하는 Q 꼬리에 첫마디 반응을 넣으면 답이 시작되기 전이나 답변 중간에도 그 반응이 재생된다. 컷표 Q 연기·넘어옴도 바꾼다",
+     "고칠문장": "ACTION: During the listening beat, the note-taker looks down to make one brief note, then looks back at the applicant."
+    }
+   ]
+  },
+  "L": {
+   "컷들": [
+    "L"
+   ],
+   "지문": "36a0d5c905d32d16",
+   "판정": "고침",
+   "흠": [
+    "지10",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "태준의 펜촉은 시작 그림에서 왼손 윤곽과 겹쳐 보인다. 손 앞의 드러난 종이까지 가는 경로를 지정하고, 종이를 첫 장처럼 보이게 하라는 문장에는 필기 중 가림을 허용한다.",
+     "고칠문장": "ACTION: Keeping his left hand in its first-frame position, the note-taker guides the pen tip just past the near edge of that hand toward the bottom of the frame, lowers it onto the exposed top sheet and makes the short strokes with his fingers. The moving hand and pen briefly cover the writing area. No new marks are visible at this framing.\nPHYSICS: Each sheet keeps its first-frame position, shape and printed markings."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "L\t0\t시작그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1",
+    "L\t0\t끝그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1"
+   }
+  },
+  "Lb": {
+   "컷들": [
+    "L"
+   ],
+   "지문": "487653424e62c1eb",
+   "판정": "고침",
+   "흠": [
+    "지10",
+    "지14",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "태준의 펜촉이 왼손 윤곽과 겹쳐 보이므로 두 번 닿을 자리를 손 앞의 노출된 종이로 지정한다. 고친 뒤 480p 한 판에서 1.3초와 2.3초에 각각 닿고 그 사이 펜촉이 실제로 떨어지는지 본다. 접촉 두 번이 한 획으로 합쳐지기 쉬운 구간이다.",
+     "고칠문장": "ACTION: Keeping his left hand on the page in its first-frame position, the note-taker guides the pen tip just past the near edge of that hand toward the bottom of the frame. Both contacts land on the same exposed patch of the top sheet."
+    },
+    {
+     "무엇": "두 차례 필기할 때 손과 펜이 종이를 가린다. 종이 외관을 첫 장처럼 고정하는 문장을 종이 자체의 상태와 필기 자국에 한정한다.",
+     "고칠문장": "ACTION: The moving hand and pen briefly cover the writing area during both strokes. No new marks are visible at this framing.\nPHYSICS: Each sheet keeps its first-frame position, shape and printed markings."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "L\t0\t시작그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1",
+    "L\t0\t끝그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1"
+   }
+  },
+  "E": {
+   "컷들": [
+    "E"
+   ],
+   "지문": "72395d9ed1135d19",
+   "판정": "고침",
+   "흠": [
+    "지4",
+    "지10",
+    "지16",
+    "지24"
+   ],
+   "고칠것": [
+    {
+     "무엇": "27음절을 0.5~5.1초에 말하는 목표는 초당 5.9음절이다. 초당 3~4음절이면 질문 끝이 7.25~9.5초까지 밀려 7초 꼬리 원본과 7.75초 재생점에 발화나 은정의 복귀가 걸릴 수 있다. 마지막 음절 뒤 은정까지 시작 자세에 돌아온 장에서 꼬리를 잡고, 필요한 길이가 확보되지 않으면 질문 길이나 생성 길이를 조정한다. 컷표 E 연기·넘어옴도 바꾼다",
+     "고칠문장": "ACTION: About 0.9 s after the final syllable, the woman at frame left lowers only her eyes to her papers. About 0.6 s later she looks back into the lens. From that return, all three breathe with closed lips and their first-frame head angles, gaze, hand positions and pen angles through the final frame."
+    },
+    {
+     "무엇": "시작 그림의 펜촉이 태준의 왼손 윤곽에 겹쳐 보인다. 왼손 앞에 드러난 종이를 접촉점으로 삼고 필기 중 손과 펜의 가림을 허용한다.",
+     "고칠문장": "ACTION: The note-taker keeps his left hand in its first-frame position, guides the tip just past its near edge toward the bottom of the frame, and writes on the exposed top sheet. The moving hand and pen briefly cover the page. No new marks are visible at this framing.\nPHYSICS: Each sheet keeps its first-frame position, shape and printed markings."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "E\t0\t시작그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1",
+    "E\t0\t끝그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1"
+   },
+   "새흠": [
+    {
+     "무엇": "Q와 E를 따로 생성하면 같은 나이와 말투를 지시해도 준호의 음색이 달라질 수 있다. Q 승인본에서 뗀 목소리 견본을 결 참조로 붙인다.",
+     "고칠문장": "VOICE: Use the attached approved Q voice sample for timbre, pitch range and Korean accent only."
+    }
+   ]
+  },
+  "P": {
+   "컷들": [
+    "P"
+   ],
+   "지문": "901ca6793c16c92f",
+   "판정": "고침",
+   "흠": [
+    "지4",
+    "지10",
+    "지16",
+    "지24"
+   ],
+   "고칠것": [
+    {
+     "무엇": "22음절을 0.5~4.1초에 말하는 목표는 초당 6.1음절이다. 초당 3~4음절이면 질문 끝은 6.0~7.83초여서 7초 꼬리 원본과 7.5초 재생점에 발화가 남을 수 있다. 실측 마지막 음절이 지나고 태준의 눈길과 펜까지 복귀한 장에서 꼬리를 잡는다. 필요한 길이가 확보되지 않으면 질문 길이나 생성 길이를 조정한다. 컷표 P 연기·넘어옴도 바꾼다",
+     "고칠문장": "ACTION: Once the lead interviewer has finished the last syllable and the note-taker has returned his hands, gaze and pen angle to their first-frame positions, all three look into the lens with closed lips and breathe gently to the final frame. Aim for this return at about 5.3 s."
+    },
+    {
+     "무엇": "시작 그림의 펜촉이 태준의 왼손 윤곽에 겹쳐 보인다. 왼손 앞에 드러난 종이를 접촉점으로 삼고 필기 중 손과 펜의 가림을 허용한다.",
+     "고칠문장": "ACTION: The note-taker keeps his left hand in its first-frame position, guides the tip just past its near edge toward the bottom of the frame, and writes on the exposed top sheet. The moving hand and pen briefly cover the page. No new marks are visible at this framing.\nPHYSICS: Each sheet keeps its first-frame position, shape and printed markings."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "P\t0\t시작그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1",
+    "P\t0\t끝그림\t0\t정지/시작.png": "757cd358d6293e1847e871dd53c851873228f7e1"
+   },
+   "새흠": [
+    {
+     "무엇": "P에서도 준호의 목소리가 Q에서 이어져야 한다. Q 승인본에서 뗀 목소리 견본을 결 참조로 붙인다.",
+     "고칠문장": "VOICE: Use the attached approved Q voice sample for timbre, pitch range and Korean accent only."
+    }
+   ]
+  }
+ },
+ "건너뜀": [],
+ "요약": {
+  "고침": 5,
+  "새흠": 3
+ }
+}

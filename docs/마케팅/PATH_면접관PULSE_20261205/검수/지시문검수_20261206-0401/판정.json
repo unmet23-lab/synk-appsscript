@@ -1,0 +1,47 @@
+{
+ "검수자": {
+  "모델": "gpt-6.2-sol",
+  "모델들": [
+   "gpt-6.2-sol"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "Q": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지10",
+    "지24"
+   ],
+   "고칠것": [
+    {
+     "무엇": "은정의 마지막 깜빡임에 컷표의 8.4초 목표가 빠졌다. 태준의 복귀가 실측처럼 8~9초로 밀려도 준호의 7.4초 깜빡임은 제때 나오고, 은정은 복귀와 0.9초 간격을 모두 채운 뒤 10.0초까지 눈을 떠야 한다.",
+     "고칠문장": "ACTION: At about 7.4 s, the lead interviewer blinks once while looking into the lens, even if the note-taker is still writing. The woman interviewer targets 8.4 s for her final blink. She blinks once, after the note-taker has returned to his first-frame pose and at least 0.9 s has passed since the lead interviewer's blink, then reopens her eyes toward the lens by 10.0 s."
+    },
+    {
+     "무엇": "시작 그림에서 태준의 펜촉이 왼손 윤곽에 겹쳐 보인다. 펜촉을 그 자리에서 바로 내리면 왼손을 가로지를 수 있다. L의 시작 그림도 같으므로 Q에서도 손 앞 화면 아래쪽에 드러난 종이를 목표로 잡는다. 컷표 Q 연기·소품행동도 바꾼다",
+     "고칠문장": "ACTION: The note-taker keeps his first-frame grip in his right hand and his left hand in its first-frame position. He guides the tip clear of his left fingers toward the bottom edge of the frame, touches the exposed edge of the top sheet just in front of his hands, and makes one short stroke with his right fingers."
+    },
+    {
+     "무엇": "18음절을 초당 6.4음절로 말하면 3.3초 목표에 맞는다. 시댄스가 초당 3~4음절로 말하면 0.5초에 시작해도 마지막 음절이 5.0~6.5초에 온다. 메모 시작은 그에 따라 밀릴 수 있게 썼지만 복귀는 6.5초에 묶여 있어, 입을 다문 뒤의 숨 구간과 꼬리 머리 0.25초가 밀릴 수 있다. 6.5초는 5.3초에 메모를 시작했을 때의 복귀 목표로 적는다. 컷표 Q 연기·소품행동도 바꾼다",
+     "고칠문장": "ACTION: After the final audible syllable, targeted at 3.3 s, the lead interviewer lets his lips come softly together. From lip closure, all three breathe gently for at least 1.2 s with their eyes open toward the lens and their head angles, hands and pens as in the first frame. The note-taker begins only after this window, targeting 5.3 s when the question ends on schedule. By about 1.2 s after he begins, he has lifted the tip clear of the sheet and returned his head, gaze, right hand and pen to their first-frame positions and angles."
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "쓰는 구간과 굽는 길이가 모두 11.0초여서 작성 틀의 0.8초 여유가 없다. 쓰는 구간은 11.0초로 두고 굽는 길이를 12초로 잡는다. 컷표 Q 카메라도 바꾼다",
+     "고칠문장": "샷 머리: ONE SINGLE CONTINUOUS SHOT, horizontal 16:9, 12 seconds, at natural real-time speed.\nCAMERA: Movement — the camera stays locked at the seated applicant's eye level from 0 s to 12.0 s. End — at 12.0 s the framing exactly matches the first frame."
+    },
+    {
+     "무엇": "기존 생성본에서 준호가 마지막 음절 뒤 0.3~0.7초에 입술을 다물며 입꼬리가 미세하게 오른다. 12-06 승인에 따라 기록만 한다.",
+     "고칠문장": ""
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  }
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "도구": "tools/영상관문판.py",
+ "컷": {
+  "L": {
+   "strict-listening": "c77ecf6c3d1a8ab0"
+  },
+  "E": {
+   "strict-followup-experience": "c77ecf6c3d1a8ab0"
+  },
+  "P": {
+   "strict-followup-plan": "c77ecf6c3d1a8ab0"
+  }
+ }
+}

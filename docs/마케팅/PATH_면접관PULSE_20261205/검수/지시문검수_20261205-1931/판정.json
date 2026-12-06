@@ -1,0 +1,146 @@
+{
+ "검수자": {
+  "모델": "gpt-6.2-sol",
+  "모델들": [
+   "gpt-6.2-sol"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "Q": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지5",
+    "지13",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "태준이 7.4초에 돌아오고 0.4초 뒤 준호의 어깨와 세 사람의 깜빡임이 이어진다. 7.8초 박자에서 앱의 가장 이른 전환인 8.75초까지 0.95초라, 동작이 늦으면 L이나 Lb 첫 장에서 자세가 튄다. 어깨와 깜빡임을 앞당기고 7.0초까지 공용 그림의 자세로 돌아온다. 컷표 Q 연기도 바꾼다",
+     "고칠문장": "ACTION: The man at frame right blinks once at about 1.4 s, and the woman at frame left blinks once at about 2.4 s. The man in the center blinks once and lets his shoulders settle as he finishes the question. By 7.0 s all three have returned to their first-frame head angles, gaze and hand positions, with lips closed and gentle breathing through the last frame."
+    },
+    {
+     "무엇": "대사 종료 목표 3.3초와 앱 수음 시작 3.6초 사이가 0.3초다. 마지막 음절과 입 닫힘의 마감 시각을 명시하고, 수음 시작은 완성본의 실제 발화 끝에서 0.3초 뒤로 잡는다. 컷표 Q 넘어옴도 바꾼다",
+     "고칠문장": "ACTION: By 3.3 s the man in the center has finished the final syllable and closed his lips."
+    },
+    {
+     "무엇": "펜이 종이에 닿으면 PHYSICS의 ‘everything else on the table’ 고정 지시가 필기와 충돌할 수 있다. 새 필기 자국이 보이면 LOOK의 글자 금지와 공용 끝 그림에도 어긋난다. 필기 자리는 두 손에 가려지는 곳으로 잡고, 펜촉을 들어 첫 그림의 쥔 모양으로 돌아오는 박자를 적는다. 컷표 Q 연기·소품행동도 바꾼다",
+     "고칠문장": "ACTION: At 5.0 s the man at frame right tips his head and eyes toward his paper and makes a brief note on the part of the sheet that stays hidden beneath his hands. By 6.2 s he lifts the tip off the sheet, restores both hands and the pen to their first-frame positions and grip, and looks back into the lens.\nPHYSICS: The folders, sheets, three glasses and their coasters keep their first-frame positions. The pen at frame right travels with the hand holding it during the note."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "L": {
+   "판정": "고침",
+   "흠": [
+    "지1",
+    "지3",
+    "지4",
+    "지5",
+    "지13",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "0.0초는 시작 자세 묘사이고 첫 시각이 잡힌 동작은 1.0초 필기다. 앱이 처음 0.25초 안에 전환할 수 있으므로 그 구간이 지난 0.4초에 보이는 호흡 박자를 주고, 필기까지 1초를 둔다. 컷표 L 연기도 바꾼다",
+     "고칠문장": "ACTION: Through 0.25 s all three keep their first-frame gaze and hand positions with lips closed. At 0.4 s the man in the center takes a quiet breath that lifts his shoulders slightly, then lets them settle."
+    },
+    {
+     "무엇": "복귀를 ‘약 9.0초부터’로 두면 앱이 9.0초에 넘길 때 세 사람의 시선과 눈꺼풀이 다음 판의 첫 그림에 맞을 여유가 없다. 깜빡임을 듣는 구간에 흩어 놓고 7.4초까지 자세를 맞춘다. 컷표 L 연기도 바꾼다",
+     "고칠문장": "ACTION: Spread the three blinks across the listening beats at different moments. By 7.4 s all three have finished their blinks and returned to their first-frame head angles, gaze and hand positions, with lips closed and gentle breathing through the last frame."
+    },
+    {
+     "무엇": "컷표의 태준은 눈과 고개를 함께 숙이지만 지시문에는 눈만 내려간다. 낱말이 화면에 남으면 글자 금지와 같은 끝 그림에 어긋나고, 물건 전체를 고정하는 문장은 필기와 충돌할 수 있다. 1.4~2.7초에 고개와 펜의 복귀를 주고 SOUND와 인물표의 반복 시각도 맞춘다. 컷표 L 연기·소품행동·소리도 바꾼다",
+     "고칠문장": "ACTION: At 1.4 s the man at frame right tips his head and eyes toward his sheet and writes a short word in the area that stays hidden beneath his hands. By 2.7 s he lifts the pen tip, restores both hands and the pen to their first-frame positions and grip, and raises his head and eyes to the lens.\nPHYSICS: The folders, sheets, three glasses and their coasters keep their first-frame positions. The pen at frame right travels with the hand holding it during the note."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "Lb": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지5",
+    "지13",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "은정이 3.3초에 눈을 내린 뒤 0.5초 만에 태준이 복귀하고, 은정이 5.5초에 돌아온 뒤 0.5초 만에 준호가 눈을 내린다. 태준 복귀, 은정의 서류 확인, 준호의 시선 이동이 차례대로 읽히도록 간격을 벌린다. 컷표 L 연기도 바꾼다",
+     "고칠문장": "ACTION: At 4.2 s the woman at frame left lowers only her eyes to her papers and looks into the lens again at 5.2 s. At 6.2 s the man in the center glances down at his own paper and returns his gaze to the lens by 6.8 s."
+    },
+    {
+     "무엇": "이 판도 앱이 처음 0.25초 안이나 9초부터 넘길 수 있다. 앞쪽의 공용 자세를 명시하고 뒤쪽 복귀는 9초보다 앞에서 끝낸다. 컷표 L 연기도 바꾼다",
+     "고칠문장": "ACTION: Through 0.25 s all three look into the lens with their first-frame hand positions and closed lips. All three finish their staggered blinks by 7.4 s and match the first-frame head angles, gaze and hand positions from then through the final frame, breathing gently."
+    },
+    {
+     "무엇": "두 줄의 필기 자국이 드러나면 같은 끝 그림으로 바뀔 때 사라진다. 필기는 계속 손에 가려지는 부분에 두고, 종이와 펜에 걸리는 고정 지시를 구체화한다.",
+     "고칠문장": "ACTION: Keep both writing passes within the part of the sheet that stays hidden beneath the right interviewer's hands through the last frame.\nPHYSICS: The folders, sheets, three glasses and their coasters keep their first-frame positions. The pen at frame right travels with the hand holding it during the two passes."
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "Lb는 L의 컷표를 물고 있지만, L 표의 낱말 하나 1.0~2.3초와 은정의 4.0~5.0초 확인이 Lb 본문의 두 줄 0.8~3.8초와 3.3~5.5초 확인에 대응하지 않는다. Lb의 두 번 적는 동작을 살려 변형 시각을 따로 기록하고 SOUND의 펜 소리도 0.8~3.2초에 맞춘다. 컷표 L 연기·소품행동·소리도 바꾼다",
+     "고칠문장": "ACTION: At 0.8 s the man at frame right tips his head and eyes toward his own sheet and makes two brief writing passes with the pen already in his right hand. By 3.2 s he lifts the tip, returns both hands and the pen to the first-frame positions and grip, and raises his head and eyes to the lens."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "E": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지5",
+    "지13",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "세 사람의 깜빡임이 6.8초부터 시작하고 앱은 8.0초부터 전환할 수 있다. 표에 적힌 지연 범위에서는 눈을 감거나 자세를 정리하는 중에 잘릴 수 있다. 깜빡임을 앞 구간에 배치하고 6.2초까지 시작 자세로 돌아온다. 컷표 E 연기도 바꾼다",
+     "고칠문장": "ACTION: Stagger the three blinks across the question and reactions, with the final blink complete by 6.2 s. By then all three match the first-frame head angles, gaze and hand positions, with lips closed and gentle breathing through the last frame."
+    },
+    {
+     "무엇": "질문이 약 5.1초에 끝나고 앱이 5.45초부터 답을 받는다. 0.35초 여유로는 발화가 늦어졌을 때 꼬리음이 수음에 걸릴 수 있다. 완성본의 발화 끝을 기준으로 수음 시각을 맞춘다. 컷표 E 넘어옴도 바꾼다",
+     "고칠문장": "ACTION: By 5.1 s the man in the center has finished the final syllable and closed his lips."
+    },
+    {
+     "무엇": "앞 답을 적는 자국이 보이면 글자 금지와 공용 끝 그림에 어긋난다. 펜의 종이 접촉은 필기에 필요한 움직임이므로 고정할 책상 물건을 따로 명시하고, 4.2초에 펜촉과 쥔 각도까지 복귀시킨다.",
+     "고칠문장": "ACTION: At 2.8 s the man at frame right finishes his short note in the part of his sheet that stays hidden beneath his hands. By 4.2 s he lifts the pen tip, restores both hands and the pen to their first-frame positions and grip, and looks back into the lens.\nPHYSICS: The folders, sheets, three glasses and their coasters keep their first-frame positions. The pen at frame right travels with the hand holding it during the note."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "P": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지5",
+    "지13",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "5.8초부터 세 사람의 깜빡임을 흩어 놓으면 7.0초 전환점까지 1.2초다. 은정의 4.5초 깜빡임은 살리고, 준호와 태준의 깜빡임을 앞 박자에 배치해 5.3초까지 공용 그림의 자세에 닿게 한다. 컷표 P 연기도 바꾼다",
+     "고칠문장": "ACTION: The man in the center blinks once during the question, the woman at frame left once at 4.5 s, and the man at frame right once as he looks back up at 5.0 s. By 5.3 s all three match their first-frame head angles, gaze and hand positions, with lips closed and gentle breathing through the last frame."
+    },
+    {
+     "무엇": "질문 종료 목표 4.1초에서 앱 수음 시작 4.4초까지 0.3초다. 마지막 음절과 입 닫힘의 시각을 명시하고, 수음 시작은 완성본의 실제 발화 끝에서 0.3초 뒤로 잡는다. 컷표 P 넘어옴도 바꾼다",
+     "고칠문장": "ACTION: By 4.1 s the man in the center has finished the final syllable and closed his lips."
+    },
+    {
+     "무엇": "태준의 필기가 보이는 종이에 새 자국을 남기면 글자 금지와 공용 끝 그림에 어긋난다. 물건 전체를 고정하는 문장이 펜촉까지 멈출 수 있으므로, 고정할 소품과 움직이는 펜을 명시하고 5.0초에 첫 그림의 손과 펜으로 복귀시킨다.",
+     "고칠문장": "ACTION: At 3.4 s the man at frame right finishes his short note in the part of his sheet that stays hidden beneath his hands. By 5.0 s he lifts the pen tip, restores both hands and the pen to their first-frame positions and grip, and looks back into the lens.\nPHYSICS: The folders, sheets, three glasses and their coasters keep their first-frame positions. The pen at frame right travels with the hand holding it during the note."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  }
+ }
+}

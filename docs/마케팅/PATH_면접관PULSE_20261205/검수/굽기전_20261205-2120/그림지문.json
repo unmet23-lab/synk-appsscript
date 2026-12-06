@@ -1,0 +1,17 @@
+{
+ "도구": "tools/영상관문판.py",
+ "컷": {
+  "Q": {
+   "strict-question": "c3f0322c9b05efe6"
+  },
+  "L": {
+   "strict-listening": "c3f0322c9b05efe6"
+  },
+  "E": {
+   "strict-followup-experience": "c3f0322c9b05efe6"
+  },
+  "P": {
+   "strict-followup-plan": "c3f0322c9b05efe6"
+  }
+ }
+}

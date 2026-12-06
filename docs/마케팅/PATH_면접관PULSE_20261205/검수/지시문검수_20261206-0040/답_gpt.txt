@@ -1,0 +1,60 @@
+{
+  "검수자": {
+    "모델": "gpt-6.2-sol",
+    "작성자": "claude"
+  },
+  "판": {
+    "Q": {
+      "판정": "고침",
+      "흠": ["지3", "지4", "지14", "지16", "지24"],
+      "고칠것": [
+        {
+          "무엇": "은정의 2.1초 시선 복귀와 태준의 2.4초 깜빡임이 0.3초 간격이다. 태준의 이 깜빡임을 빼고, 은정의 서류 확인 중에도 앞에서 주문한 작은 어깨 호흡을 이어 간다. 컷표 Q 연기도 바꾼다",
+          "고칠문장": "ACTION: At about 1.4 s, the woman at the left lowers only her eyelids and gaze toward her papers, then brings her gaze back to the lens by about 2.1 s. Her head and chin keep their first-frame angles as her shoulders move slightly with her breathing."
+        },
+        {
+          "무엇": "질문이나 준호의 깜빡임이 늦어지면 4.6초 메모가 꼬리 머리에 필요한 0.25초를 잠식한다. 준호가 눈을 다시 뜬 실제 박자부터 그 구간을 확보한다. 기존 720p에서 메모 복귀가 8초 안팎까지 늘어난 만큼 수정본 480p에서 메모 뒤 펜 각도와 8.4초 깜빡임 뒤 열린 눈까지 확인한다.",
+          "고칠문장": "ACTION: After the center interviewer's last syllable and once his eyes reopen after his blink, all three breathe gently for at least 0.25 s with open eyes on the lens, closed lips, and their first-frame head angles, hand positions and pen angles. Only after that interval does the note-taker tip his head and gaze toward the sheet to begin the note, with 4.6 s as the target onset."
+        },
+        {
+          "무엇": "ACTION의 4.6초는 태준이 시선을 내리기 시작하는 때다. SOUND에서는 그 초가 펜촉이 종이에 닿는 때로도 지정돼 펜 소리가 먼저 날 수 있다. 컷표 Q 소리도 바꾼다",
+          "고칠문장": "SOUND: The faint pen-on-paper sound starts when the tip contacts the sheet and ends when the tip lifts clear."
+        }
+      ]
+    },
+    "L": {
+      "판정": "고침",
+      "흠": ["지3", "지4", "지14", "지16"],
+      "고칠것": [
+        {
+          "무엇": "Q 실측처럼 메모가 길어지면 5.3초 서류 확인이 태준의 펜과 시선이 돌아온 뒤의 전환 구간을 잠식한다. 태준이 눈을 다시 뜬 뒤 0.25초를 확보하고 은정이 서류를 보게 한다. 촬영 중 어깨 호흡도 이어 간다. 480p에서 이 구간에 세 사람의 눈과 펜 각도가 시작 그림과 맞는지 본다. 컷표 L 연기도 바꾼다",
+          "고칠문장": "ACTION: After the note-taker has lifted the pen, restored his first-frame hand positions and pen angle, and reopened his eyes toward the lens, all three breathe gently in their first-frame poses with closed lips and open eyes on the lens for at least 0.25 s. The woman at the left then lowers only her gaze and eyelids to her papers, targeting 5.3 s, and looks back to the lens and blinks once about 0.7 s later. Her head and chin keep their first-frame angles as her shoulders move slightly with her breathing."
+        }
+      ]
+    },
+    "E": {
+      "판정": "고침",
+      "흠": ["지4", "지14"],
+      "고칠것": [
+        {
+          "무엇": "‘From the lead interviewer's blink … onward’는 준호의 눈이 감긴 장에서도 꼬리 자세가 시작될 수 있게 읽힌다. 태준의 메모 복귀가 늦으면 펜도 시작 그림 각도에 아직 닿지 않는다. 27음절이 초당 4음절로 나오면 0.5초 시작 기준 7.25초에 끝나므로, 수정본 480p에서 두 사람의 복귀와 후반 깜빡임을 거쳐 열린 눈으로 닿는 끝 구간이 남는지 잰다.",
+          "고칠문장": "ACTION: Begin the settled listening beat once the center interviewer has finished the question, closed his lips and reopened his eyes after his blink, and the note-taker has lifted the pen, restored his first-frame hand positions and pen angle, and reopened his eyes toward the lens. All three then breathe gently with their first-frame head angles, closed lips and their gaze on the lens between the scheduled blinks."
+        }
+      ]
+    },
+    "P": {
+      "판정": "고침",
+      "흠": ["지3", "지14", "지16"],
+      "고칠것": [
+        {
+          "무엇": "은정의 3.4초 깜빡임과 태준의 3.6초 복귀 깜빡임은 0.2초 간격이고 후반 7.8초와 8.6초는 0.8초 간격이다. 은정의 이른 깜빡임을 빼고 후반 세 박자를 1초씩 띄운다. 컷표 P 연기도 바꾼다",
+          "고칠문장": "ACTION: During settled listening, the center interviewer blinks once at about 6.4 s, the woman at the left blinks once at about 7.4 s, and the note-taker at the right blinks once at about 8.4 s. Each reopens their eyes directly toward the lens."
+        },
+        {
+          "무엇": "질문 뒤 준호가 뜬 눈을 계속 렌즈에 둔다는 문장이 6.4초 깜빡임과 부딪친다. 수정본 480p에서는 태준의 펜이 복귀하고 준호가 이 깜빡임을 마친 뒤에 세 사람 모두 시작 그림 자세인 꼬리 머리를 잡을 수 있는지 본다.",
+          "고칠문장": "ACTION: After his last syllable, the center interviewer closes his lips, keeps his first-frame head and hand positions, and breathes gently with his gaze on the lens between blinks."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+ "판본": 2,
+ "판해시": "b3e4fd3867084b1d",
+ "때": "2026-12-06T21:59:13+09:00",
+ "편": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205",
+ "컷표": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\컷표.json",
+ "꾸러미": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\꾸러미",
+ "검수자": {
+  "모델": "gpt-6.2-sol",
+  "모델들": [
+   "gpt-6.2-sol"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "E": {
+   "컷들": [
+    "E"
+   ],
+   "지문": "4d526f444b171706",
+   "판정": "고침",
+   "흠": [
+    "지10",
+    "지14",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "시작 그림에서 태준의 펜촉은 왼손 윤곽과 겹쳐 보인다. ‘near edge’와 ‘below it’은 어느 쪽으로 펜촉을 빼는지 모호하다. 컷표대로 화면 아래쪽의 드러난 종이 띠를 짚는다. 이전 720p 판에서는 메모가 4.6초 안팎까지 늘어났다. 고친 뒤 480p 한 판에서 펜촉 접촉과 소리가 맞는지, 태준이 듣기 박자 전에 손·펜·눈길을 되돌리는지, 뒤의 두 몸짓과 끝 자세가 모두 나오는지 확인한다.",
+     "고칠문장": "ACTION: At about 1.4 s, while the lead interviewer is speaking, the note-taker at screen right looks down at the exposed strip of the top sheet and lifts the pen tip clear of his left hand with his right hand, the screen-left one of his two hands. He guides the tip in a short arc around the camera-facing edge of his left hand, toward the bottom of the frame, and makes one short stroke on that strip."
+    },
+    {
+     "무엇": "도입부의 ‘each person at a different moment’는 세 사람 모두에게 별도 듣기 동작을 주문한다. 은정은 시작 그림의 고개 각도와 손 자리로 지원자를 보며 자연스럽게 숨 쉬는 연기다.",
+     "고칠문장": "ACTION: The interviewers breathe naturally during the quiet listening beats. The woman interviewer at screen left listens with her head at its first-frame angle, her hands and pen resting on her papers, and her eyes open on the applicant."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "E\t0\t시작그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd",
+    "E\t0\t끝그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+   }
+  }
+ },
+ "건너뜀": [],
+ "요약": {
+  "고침": 1
+ }
+}

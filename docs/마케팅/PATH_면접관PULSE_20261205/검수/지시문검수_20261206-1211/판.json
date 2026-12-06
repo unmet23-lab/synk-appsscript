@@ -1,0 +1,645 @@
+{
+ "판본": 2,
+ "편": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205",
+ "컷표": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\컷표.json",
+ "꾸러미": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\꾸러미",
+ "컨셉": null,
+ "편날짜": "20261205",
+ "컷표작성원천": [],
+ "명시작성자있음": true,
+ "때": "2026-12-06T12:11:14+09:00",
+ "작성자": "claude",
+ "작성자들": [
+  "claude"
+ ],
+ "흠표": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\제작양식\\영상양식\\지시문_흠표.md",
+ "흠": {
+  "지1": "사람이 굳거나 카메라만 움직인다(26)",
+  "지2": "둘레 무리가 굳는다(26)",
+  "지3": "주문한 동작을 안 하거나 늦게 한다",
+  "지4": "컷 사이에 자세 · 손 · 시선이 순간이동한다(41)",
+  "지5": "끝 그림과 영상 끝이 안 맞아 손 · 물건이 한 장 만에 사라진다",
+  "지6": "화면 밖이어야 할 얼굴 · 몸이 들어오거나 카메라가 정한 틀을 벗어난다",
+  "지7": "새 사람이 생기거나 배경 사람의 생김새 · 가는 쪽이 바뀐다",
+  "지8": "소품의 생김새 · 색 · 차림이 바뀐다(41)",
+  "지9": "손짓 · 몸짓이 다른 뜻으로 읽힌다(29)",
+  "지10": "좌우가 반대로 되거나 팔이 늘어난다(43)",
+  "지11": "빛 · 시간대 · 장소가 바뀐다(51 · 12)",
+  "지12": "물리가 가짜다(17 · 35 · 37 · 38)",
+  "지13": "글자가 생긴다(G01)",
+  "지14": "모델이 해내기 어려운 판",
+  "지15": "두 사람이 말하는 판에서 말하지 않는 사람의 입이 움직이거나 대사 주인이 바뀐다(11-25 검수에서)",
+  "지16": "한 지시문 안에서 줄끼리 부딪친다(11-25 검수에서)",
+  "지17": "컷표에 적은 카메라 기법이 판에서 나오지 않는다 — 다른 움직임, 순서가 뒤바뀐 두 샷, 사람의 동작을 카메라 움직임으로 쓴 문장(11-25 카메라 기법)",
+  "지18": "시작 그림을 다시 구운 뒤 CAMERA의 구도 묘사가 그림과 다르다 — 글은 뒤에서 본 구도를 말하고 그림은 옆이다(11-25 검수에서)",
+  "지19": "여럿이 나오는 판에서 한 사람의 묘사가 다른 사람에게 옮겨 간다(11-26 검수에서)",
+  "지20": "컷 사이에 얼굴 방향 · 들고 있는 물건의 자리가 뒤집혀 보인다(11-26 관문에서)",
+  "지21": "얼굴 클로즈업에서 짧은 사이에 여러 번 깜빡인다 — 카메라가 움직이는 판은 편집으로 장을 빼면 배경이 튄다(11-27 관문에서)",
+  "지22": "「slow motion」 같은 느린 화면 낱말이 사람을 굳힌다(11-25 시험에서)",
+  "지23": "카메라가 도는 판에서 뒤에 앉은 사람이 다시 나타나거나 흐린 자국이 남는다(11-26 관문에서)",
+  "지24": "대사가 적은 초보다 늦게 끝나 다음 박자나 그 끝에 묶인 일(답 받기, 컷 자리)을 먹는다(12-05 검수에서)",
+  "지25": "대안 판(C2b)이 일부러 컷 줄과 다른 박자를 쓰는데, 검수가 읽는 컷 줄에는 그 차이가 없다(12-05 검수에서)",
+  "지26": "적은 깜빡임이 0.4~1초 감은 눈으로 늘어난다. 처음에는 한 인물에게서만 봤는데, 그 박자를 옮겨 받은 다른 두 인물의 깜빡임도 똑같이 늘었다. 같은 그림과 같은 화질이면 저절로 깜빡이는 때가 판마다 같아서, 적은 깜빡임이 그 앞뒤의 저절로 하는 깜빡임과 이어진다(12-06 받은 판 실측)"
+ },
+ "판": [
+  {
+   "id": "E",
+   "컷들": [
+    "E"
+   ],
+   "지시문파일": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\꾸러미\\003_E\\지시문.txt",
+   "지문": "f2217cf9f7eeef5f",
+   "지시문": "@이미지 1 is the exact first frame of this video. @이미지 2 is the exact last frame — the same picture as @이미지 1.\n\nONE SINGLE CONTINUOUS SHOT, horizontal 16:9, 11 seconds, at natural real-time speed — a real moment of a strict interview: three interviewers face the applicant seated across the table, and the camera is the applicant's eyes. Documentary realism, real skin texture.\n\nWHO: Exactly three people, the same as in the first frame and in the same seats: the woman interviewer, at the left of the frame, with the same face, hair and clothes as in the first frame; the lead interviewer, the man at the center of the frame, with the same face, hair, clothes and lanyard as in the first frame; the note-taker, the man at the right of the frame, with the same face, hair, stubble and clothes as in the first frame. The applicant is the camera and never appears in the frame.\n\nACTION: Small, restrained acting in a strict interview — all three keep serious, neutral expressions, nobody smiles and nobody gives a nod of agreement; calm, attentive faces that stay alive through small listening movements, each person at a different moment. From 0.0 s all three look straight at the applicant — straight into the lens — with their hands where they are in the first frame: the woman interviewer, at the left of the frame, with her pen in her right hand (the hand toward the left of the frame) and both hands together on her papers; the lead interviewer, at the center of the frame, with his pen held between his two hands, resting together on his folder; the note-taker, at the right of the frame, with his pen in his right hand (the hand toward the left of the frame) resting together with his left hand on his papers. The lead interviewer looks at the applicant with no word or sign of praise or agreement, his lips softly closed and still exactly as in the first frame, and the other two keep their lips closed too. At about 0.5 s the lead interviewer, alone, asks once in his low, calm voice, in Korean: \"그 경험에서 직접 맡았던 일과 그 결과를 구체적으로 말씀해 주세요.\" His lips stay closed until that first sound and part only as it comes out. He delivers it in one breath at an average of about 5.9 Korean syllables per second, articulating it naturally with his lips and jaw, with his eyes open on the applicant the whole time he speaks, and finishes the last syllable at about 5.1 s; he then lets his lips come softly together, relaxed and unpressed, just as in the first frame. From then on his jaw rests relaxed behind his closed lips; his mouth corners stay level and do not rise, and his cheeks stay relaxed and do not lift. The woman interviewer and the note-taker keep their lips closed throughout, with both mouth corners level and their cheeks relaxed. At about 1.4 s, while the lead interviewer is speaking, the note-taker looks down and lifts the pen tip clear of his left hand, the screen-right one of his two hands. His right hand, the screen-left one, takes the tip in a short arc around the near edge of that hand to make one short stroke on the exposed paper below it, finishing his note on the applicant's answer to the opening question. His left hand stays in its first-frame place. He lifts the tip off the paper and restores his right hand, pen angle and gaze to their first-frame positions by about 2.6 s. The hand and pen briefly cover part of the page during the stroke. No new marks are visible at this framing. Once the lead interviewer has finished the last syllable and closed his lips, and the note-taker has restored his hand, pen angle and gaze, all three look at the applicant quietly for at least 0.9 s, listening to the applicant's answer (the applicant is never seen or heard). The lead interviewer then lowers his eyes and visibly dips his chin for one quick glance down at the folder under his hands, directing his brief chin dip and gaze toward that folder, and returns his head and gaze to their first-frame positions — aim for about 6.4 to 7.2 s; he keeps both hands together on the folder, with his fingers and the pen angle matching the first frame. After the lead interviewer has been back at his first-frame head angle and gaze for at least 0.9 s, the woman interviewer, keeping her eyes on the applicant, tilts her head slightly farther toward the center of the frame from her first-frame angle as she weighs the answer, then returns to that angle — aim for about 8.1 to 8.9 s; her face stays neutral with her lips closed, and her hands and pen stay on her papers. Apart from the note-taker's note and the lead interviewer's glance, their eyes stay open on the applicant. After the woman interviewer returns to her first-frame head angle, all three breathe quietly at their own pace while looking at the applicant, with their lips softly closed and their hands and pens in their first-frame positions, through the final frame.\n\nCAMERA: Locked-off. No zoom, no shake, no reframing. Movement — a locked-off camera at the seated applicant's eye level, from 0 s to 11.0 s. Speed — the framing stays the same the whole time. Framing — waist-up, the three interviewers side by side behind the far edge of the long wooden table, straight on, exactly as in the first frame; the whole face of each of the three stays in frame. The camera stays locked at this framing and never pulls back or tilts. End — at 11.0 s exactly the same framing as the first frame.\n\nLOOK: Daytime. Soft daylight through the half-lowered blinds at the left edge of the frame is the key light, so the sides of faces turned toward the windows are brighter and the far sides fall into a gentle shadow; flat white ceiling panels give an even fill; no hard shadows. Keep the clean commercial grade of the first frame: true-to-life colour, clean whites, no haze, no grain. The light and colour stay exactly like this to the last frame. No new people, no new text.\n\nPHYSICS: The three clear tumblers and their round coasters keep their first-frame shapes and positions, and each glass keeps its original waterline. The flat objects on the table keep their first-frame outlines and positions, including the portions visible at both frame edges. Nobody touches the phones or tablets. Each sheet keeps its first-frame position, shape and printed markings. The pen of the note-taker, at the right of the frame, travels with his hand during the note and returns to its first-frame grip and angle; the other two pens travel only with the hands that hold them. Every pen keeps its slim matte black barrel and silver clip exactly as in the first frame. The door at the right edge of the frame stays exactly where it is — it never swings, opens or closes. Indoors: the air is clear and still, nothing falls or drifts anywhere.\n\nSOUND: Only the natural speaking voice of the lead interviewer, at the center of the frame, saying this one Korean line once, over quiet office room tone, and the faint small sound of a pen on paper from the note-taker, at the right of the frame, during the note that starts at about 1.4 s — no music, no other voices, no other sound effects. The faint pen sound begins when the tip touches the paper and ends as the tip lifts clear.\nVOICE: The lead interviewer, the man at the center of the frame — a 38-year-old Korean man's own natural voice: low, calm and measured, formal and polite, matter-of-fact, neither warm nor hostile; his lips clearly form each Korean syllable: \"그 경험에서 직접 맡았던 일과 그 결과를 구체적으로 말씀해 주세요.\"\n",
+   "그림지문": {
+    "E\t0\t시작그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd",
+    "E\t0\t끝그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+   },
+   "길이": 11,
+   "소리": "켬",
+   "인물": [
+    "은정",
+    "준호",
+    "태준"
+   ],
+   "인물표": {
+    "은정": {
+     "묘사": "The woman at the left of the frame is 44 years old - a mature adult Korean woman. Shoulder-length dark brown wavy hair swept to one side, small pearl stud earrings, fine lines at the outer corners of the eyes, the first soft lines beside the nose and slight fullness under the eyes; real skin texture with visible pores, not retouched, not made to look younger.",
+     "옷": "A charcoal-grey fine-knit cardigan worn open over a cream silk blouse with a soft pointed collar.",
+     "점": "Moles: only the ones exactly as in Image 1, none added.",
+     "기준그림": "ref/인물_은정.jpg",
+     "설정": {
+      "믿음": "서류에 적힌 것과 지금 하는 말이 맞는지 보면 사람이 보인다",
+      "버릇": "궁금한 대목에서 눈만 내려 서류를 확인하고 다시 지원자를 본다",
+      "바라는것": "준비해 온 말보다 겪은 일을 듣는 것",
+      "두려운것": "말만 번듯한 사람을 뽑는 것",
+      "이편에서": "말없이 서류와 지원자를 견주는 사람",
+      "반복장치": "지원자를 똑바로 본 채 혼자 하는 짧은 깜빡임(Q 2.4초 · L 5.6초 · E 3.5초 · P 7.4초, 서류로 눈길을 내리는 동작은 시댄스가 6초 넘게 늘려 뺐다)"
+     }
+    },
+    "준호": {
+     "묘사": "The man in the center of the frame is 38 years old - an adult Korean man. Short black hair neatly side-parted, a broad forehead, double eyelids, a clean-shaven jaw and warm-toned skin with real texture.",
+     "옷": "A navy single-breasted blazer over a light sky-blue dress shirt with an open collar and no tie, a navy lanyard with a plain white ID card resting on the shirt.",
+     "점": "Moles: only the ones exactly as in Image 2, none added.",
+     "기준그림": "ref/인물_준호.jpg",
+     "설정": {
+      "믿음": "짧게 묻고 오래 들어야 진짜 답이 나온다",
+      "버릇": "질문 뒤에는 표정을 풀지 않고 그대로 지원자를 본다",
+      "바라는것": "지원자가 자기 경험을 구체적으로 말하는 것",
+      "두려운것": "질문이 길어져 답을 대신 정해 주는 것",
+      "이편에서": "면접을 이끄는 사람, 질문하는 유일한 목소리",
+      "반복장치": "질문 끝에 입을 다물고 이어지는 무게 있는 침묵(Q · E · P)"
+     }
+    },
+    "태준": {
+     "묘사": "The man at the right of the frame is 35 years old - an adult Korean man. Thick black hair parted near the center and swept up and back off the forehead, the forehead bare, with a few loose strands falling across one eyebrow; straight thick dark eyebrows, narrow deep-set eyes, a long lean face, an angular jaw, high cheekbones and short dark stubble; real skin texture.",
+     "옷": "A dark charcoal wool jacket over a pale grey dress shirt with an open collar and no tie.",
+     "점": "Moles: only the ones exactly as in Image 3, none added.",
+     "기준그림": "ref/인물_태준.jpg",
+     "설정": {
+      "믿음": "말은 흘러가도 적어 둔 한 줄은 남는다",
+      "버릇": "들은 말 가운데 한 대목만 짧게 적고 바로 고개를 든다",
+      "바라는것": "적을 만한 한 줄이 나오는 답",
+      "두려운것": "적을 것이 없는 답",
+      "이편에서": "짧은 메모로 평가를 남기는 사람",
+      "반복장치": "눈을 내려 한 줄 남짓 적고 다시 드는 메모(Q 4.6초 · L 1.3초 · E 1.4초 · P 2.4초)"
+     }
+    }
+   },
+   "장면표": {
+    "면접실": {
+     "장소": "A bright Korean corporate meeting room seen from the seated applicant's chair: a long warm-brown wooden table fills the foreground, three interviewers sit side by side behind its far edge, a wall of windows with half-lowered horizontal blinds runs along the left edge of the frame, pale greige wall panels stand behind them, a low wooden cabinet with a small potted plant and a few binders sits behind the gap between the center interviewer and the interviewer at the right of the frame, and a wooden door with a narrow glass strip is at the right edge of the frame.",
+     "빛": "Daytime. Soft daylight through the half-lowered blinds at the left edge of the frame is the key light, so the sides of faces turned toward the windows are brighter and the far sides fall into a gentle shadow; flat white ceiling panels give an even fill; no hard shadows.",
+     "빛이름": [
+      "Window light",
+      "Soft light"
+     ],
+     "시간대": "낮",
+     "실내": true,
+     "기준그림": "ref/장면_면접실_원판.jpg"
+    }
+   },
+   "소품표": {
+    "펜": {
+     "종류": "소품",
+     "낱말": [
+      "pen"
+     ],
+     "색": "matte black barrel with a silver clip",
+     "생김새": "Each interviewer holds or rests one slim ballpoint pen with a matte black barrel and a silver clip.",
+     "기준그림": "ref/장면_면접실_원판.jpg"
+    },
+    "서류": {
+     "종류": "소품",
+     "낱말": [
+      "papers",
+      "document folder"
+     ],
+     "색": "white paper on a black document folder",
+     "생김새": "In front of each interviewer lies an open black document folder with a few white A4 sheets on it.",
+     "기준그림": "ref/장면_면접실_원판.jpg"
+    },
+    "물컵": {
+     "종류": "소품",
+     "낱말": [
+      "glass of water"
+     ],
+     "색": "transparent glass on a pale beige cork-coloured coaster",
+     "생김새": "A plain straight-sided clear drinking glass about two-thirds full of water stands on a round pale beige cork-coloured coaster in front of each interviewer.",
+     "기준그림": "ref/장면_면접실_원판.jpg"
+    }
+   },
+   "컷표": [
+    {
+     "cut": "E",
+     "in": 0.0,
+     "out": 11.0,
+     "장면": "면접실",
+     "인물": [
+      "은정",
+      "준호",
+      "태준"
+     ],
+     "실내": true,
+     "구도": "허리 위 세 사람 · 정면 · 앉은 지원자의 눈높이",
+     "앵글": {
+      "크기": "허리 위",
+      "높이": "눈높이",
+      "방향": "시점 — 앉은 지원자의 눈",
+      "렌즈": 24,
+      "기법": [
+       "고정"
+      ],
+      "까닭": "같은 자리에서 첫 답을 들은 위원이 한 번 더 묻는다"
+     },
+     "카메라": "0~11.0s 고정 — 줌 · 흔들림 · 다시 잡기 없음",
+     "연기": [
+      {
+       "t": 0.0,
+       "무엇": "세 사람이 시작 그림의 손 자리로 있고, 준호가 칭찬이나 맞장구 없이 시작 그림처럼 입술을 부드럽게 다문 채 0.5초에 묻기 전까지 잠깐 지원자를 본다, 나머지 둘도 입을 다문다"
+      },
+      {
+       "t": 0.5,
+       "무엇": "준호 혼자 같은 낮은 목소리로 한 번 묻는다 — 「그 경험에서 직접 맡았던 일과 그 결과를 구체적으로 말씀해 주세요.」 입술은 첫 소리가 나올 때에야 열린다. 스물일곱 음절을 초당 5.9음절 안팎으로 한숨에 이어 묻는 내내 눈을 뜨고 지원자를 보고, 5.1초쯤 마지막 음절을 마친 뒤 입술을 힘을 뺀 채 시작 그림처럼 부드럽게 다문다(말 끝의 옅은 입꼬리는 12-06 유호님이 받은 판마다 말이 끝난 뒤 0.3~0.7초에 입술을 다물며 입꼬리가 아주 조금 올라가는 이 표정을 「이대로 두기」로 정하셨다 — 흠으로 적되 이것 때문에 다시 굽지 않는다). 그 뒤로 턱에 힘을 뺀 채 입술을 다물고, 입꼬리는 수평으로 두어 올라가지 않으며 볼도 들리지 않는다. 묻는 내내 은정과 태준은 입을 다문다(12-06 마감 관문 F5 · F17: 6.4초 · 7.3초에 적은 준호와 태준의 깜빡임이 0.5초와 0.62초 감김으로 늘어 이어졌다 — 흠표 지26대로 누구에게도 깜빡임을 적지 않는다. F24: 말 0.6~0.7초 전에 입이 벌어져 서 있어 「첫 소리에야 입술이 열린다」를 적었다)"
+      },
+      {
+       "t": 1.4,
+       "무엇": "태준이 눈을 내리고 펜촉을 왼손에서 띄운 뒤, 오른손이 촉을 왼손 가장자리 둘레로 짧게 돌려 그 아래 드러난 맨 위 종이에 첫 질문의 답을 마무리하는 짧은 획 하나를 긋는다. 왼손은 첫 장 자리에 두고, 촉을 떼어 2.6초까지 오른손 · 펜 각도 · 눈길을 시작 그림대로 돌린다(시댄스는 이 메모를 2.5~3배로 늘려 받은 판에서는 4.6초 안팎에 끝난다 — 12-05 Q 720p 실측. 시작 그림에서 펜촉이 왼손 윤곽에 겹쳐 보여 먼저 띄우게 했다 — GPT 지시문 검수 12-06 11:25 · 11:35)"
+      },
+      {
+       "t": 5.3,
+       "무엇": "듣기 시작 — 준호가 마지막 음절을 마치고 입술을 다물고, 태준이 손 · 펜 각도 · 눈길을 시작 그림대로 돌린 뒤(콘티로는 5.3초 안팎) 세 사람이 입을 다문 채 적어도 0.9초 지원자를 보며 답을 듣고 나서 첫 몸짓에 들어간다"
+      },
+      {
+       "t": 6.4,
+       "무엇": "준호가 눈을 내리며 턱을 눈에 띄게 살짝 당겨 모은 두 손 아래 폴더를 한 번 빠르게 보고(동의의 끄덕임이 아니라 폴더로 향한 고개 숙임이다), 7.2초까지 고개와 눈길을 시작 그림 자리로 돌린다. 펜을 사이에 두고 모은 두 손은 폴더 위에 두어 손가락과 펜 각도가 시작 그림과 같다(12-06 마감 관문 F22: 경험 꼬리에서 세 사람의 눈꺼풀만 움직였다. 시댄스는 고정 얼굴의 숨을 그리지 않으니(현장 카드 VID-SDC-03) 눈에 보이는 고개와 몸 움직임으로 적는다. 말 끝 입꼬리(「이대로 두기」)와 겹치지 않게 질문 뒤 0.9초를 둔다 — GPT 지시문 검수 12-06 11:25. 12-06 480p 시험에서 「고개를 앞으로 숙여」만 쓰니 고개만 숙이고 눈은 지원자를 치켜봐 노려보는 얼굴이 되어, P의 은정 줄처럼 눈길까지 폴더로 내리게 고쳤다)"
+      },
+      {
+       "t": 8.1,
+       "무엇": "준호가 시작 그림 자리로 돌아온 지 0.9초 넘게 지난 뒤 은정이 지원자를 본 채 답을 가늠하듯 고개를 시작 그림 각도에서 화면 가운데 쪽으로 조금 더 기울였다가 8.9초까지 그 각도로 돌린다. 얼굴은 담담하게 입술을 다물고, 손과 펜은 서류 위 제자리에 둔다(12-06 마감 관문 F23: 은정은 네 판 내내 눈만 움직였다. 두 몸짓 사이가 0.4초라 8.1초로 옮겼다 — GPT 지시문 검수 12-06 11:35)"
+      },
+      {
+       "t": 8.9,
+       "무엇": "끝 모습 — 은정이 시작 그림 각도로 돌아온 뒤 마지막 장까지 세 사람이 저마다 조용히 숨 쉬며 입술을 부드럽게 다물고, 손과 펜은 시작 그림 자리에 둔 채 눈을 뜨고 지원자를 본다. 태준의 메모와 준호의 폴더 보기 말고는 누구도 눈길을 지원자에게서 떼지 않는다(앱이 넘기는 때와 경험 꼬리 자리는 받은 판에서 세 사람의 눈길과 자세가 시작 그림에 돌아온 장을 재어 정한다)"
+      }
+     ],
+     "소품": {
+      "펜": "손에",
+      "서류": "책상",
+      "물컵": "책상"
+     },
+     "소품행동": {
+      "펜": "태준이 1.4~2.6s 펜촉을 왼손에서 살짝 띄운 뒤 왼손 앞(화면 아래쪽)에 드러난 맨 위 종이 띠에(긋는 동안 손과 펜이 종이 일부를 잠깐 가리고, 이 거리에서는 새 자국이 보이지 않는다) 짧은 획 하나를 긋는다"
+     },
+     "넘어옴": "L을 되풀이하는 동안 들은 첫 답에 지원자가 직접 해 본 일이 나오면 앱이 P 대신 이 꼬리 질문을 고른다(남이 한 일이나 결과만 말한 답은 고르지 않는다) — 앱은 생성본에서 실측한 준호의 마지막 음절 끝보다 0.35초 뒤(콘티로는 5.45초)부터 답을 받는다. 답을 듣는 동안 앱은 이 판의 뒤쪽을 잘라 경험 꼬리 판으로 쓰니 꼬리 머리와 끝은 세 사람 모두 시작 그림 자세여야 한다. 자르는 장은 받은 판에서 잰다 — 준호가 입술을 다물고 태준이 메모에서 돌아온 뒤, 준호가 폴더를 보기 전부터 은정이 고개를 바로 세운 뒤까지(콘티로는 5.9~9.4초 안팎, 시댄스가 박자를 늦추니 받은 판에서 다시 잰다)를 잘라 두 몸짓이 꼬리에 다 들게 하고, 깜빡임이 겹친 장은 피한다(12-06 마감 관문 F22). 마감 검수가 이 자리를 본다",
+     "감정자리": false,
+     "타당성": "첫 답을 들은 위원장이 같은 자리에서 꼬리 질문을 이어 하는 실제 면접의 흐름이다",
+     "소리": "준호의 질문 한 번, 조용한 사무실 공기, 1.4초쯤 시작하는 메모에서 펜촉이 종이에 닿아 있는 동안만 나는 작은 펜 소리",
+     "line": "꼬리 질문 — 준호가 경험의 구체를 묻는다",
+     "시작그림": {
+      "경로": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\정지\\시작.png",
+      "있음": true,
+      "지문": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+     },
+     "끝그림": {
+      "경로": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\정지\\시작.png",
+      "있음": true,
+      "지문": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+     }
+    }
+   ],
+   "앞컷": {
+    "cut": "L",
+    "in": 0.0,
+    "out": 11.0,
+    "장면": "면접실",
+    "인물": [
+     "은정",
+     "준호",
+     "태준"
+    ],
+    "실내": true,
+    "구도": "허리 위 세 사람 · 정면 · 앉은 지원자의 눈높이",
+    "앵글": {
+     "크기": "허리 위",
+     "높이": "눈높이",
+     "방향": "시점 — 앉은 지원자의 눈",
+     "렌즈": 24,
+     "기법": [
+      "고정"
+     ],
+     "까닭": "같은 자리에서 답을 듣는 동안 되풀이되는 판이라 첫 판과 한 카메라를 쓴다"
+    },
+    "카메라": "0~11.0s 고정 — 줌 · 흔들림 · 다시 잡기 없음",
+    "연기": [
+     {
+      "t": 0.0,
+      "무엇": "세 사람이 시작 그림의 손 자리로 지원자를 본다(은정은 펜 쥔 오른손과 왼손을 종이 위에 모으고, 준호는 펜 쥔 두 손을 서류철 위에 모으고, 태준은 펜 쥔 오른손을 왼손과 함께 종이 위에 둔다), 아무도 말하지 않고 입을 다문다 — 0.25초까지는 세 사람 모두 시작 그림의 머리 각도 · 눈길 · 다문 입 · 손 자리 · 펜 각도 그대로 저마다 조용히 숨 쉰다"
+     },
+     {
+      "t": 0.4,
+      "무엇": "준호가 조용히 숨을 한 번 들이쉬어 어깨가 살짝 올라갔다가 내려앉는다"
+     },
+     {
+      "t": 1.3,
+      "무엇": "태준이 눈과 고개를 종이 쪽으로 살짝 숙이고, 시작 그림처럼 쥔 펜의 촉을 왼손은 첫 장 자리에 둔 채 왼손 윤곽을 가로지르지 않게 화면 아래쪽, 손 앞에 드러난 맨 위 종이 가장자리로 짧게 내려 낱말 하나를 손가락만 움직여 적고, 2.5초에 펜촉을 떼어 두 손과 펜을 시작 그림의 자리와 각도로 두고 고개와 눈을 들어 지원자를 본다(시댄스는 이 메모를 2.5~3배로 늘려 받은 판에서는 4.5초 안팎에 끝난다 — 12-05 Q 720p 실측)"
+     },
+     {
+      "t": 5.6,
+      "무엇": "태준이 펜촉을 떼어 두 손과 펜 각도를 시작 그림대로 돌리고 눈을 든 뒤부터 끝까지 세 사람이 시작 그림 자세로 입을 다문 채 숨만 쉰다. 준호와 태준도 은정처럼 지원자를 본 채 눈을 뜨고 있고, 깜빡임은 따로 적지 않고 저절로 하는 짧은 깜빡임에 맡긴다 — 12-06 720p(받음/720d)에서 준호에게 적은 3.4초 · 5.6초 깜빡임과 태준의 메모 뒤 · 7.4초 깜빡임이 길게 늘었다 — 원본 기준 준호 3.95~4.57 · 6.19~6.57 · 6.98~7.53 · 9.85~10.56초, 태준 6.69~7.23초를 감았고, 앱 판 끝 0.42초(9.67~10.08초)가 준호의 감은 눈이라 L이 끝날 때마다 감은 눈이 뜬 눈으로 튀었다. 같은 그림 · 같은 화질에서 깜빡임을 적지 않은 Q의 준호는 0.25~0.29초 짧은 깜빡임뿐이었다(흠표 지26). 은정은 판 내내 눈을 뜬 채 지원자를 보고, 고개와 턱은 시작 그림 각도로 두며 끄덕이지 않는다(서류 한 줄을 읽는 눈길은 Q 480p 두 판에서 6초 넘게 늘어나 끝까지 돌아오지 않아 뺐다 — 12-06 실측. 그 자리에 둔 은정의 깜빡임도 12-06 480p에서 4.0~6.0초 감은 눈으로 늘어 준호에게 옮겼다)"
+     },
+     {
+      "t": 7.4,
+      "무엇": "끝 모습 — 메모가 끝난 뒤(받은 판에서는 4.5초 안팎)부터 끝까지 세 사람이 시작 그림의 머리 각도 · 눈길 · 손 자리 · 펜 각도로 입을 다문 채 숨에 따라 어깨만 아주 조금 오르내리며 지원자를 보고, 깜빡이는 장을 뺀 나머지가 모두 앱이 넘길 수 있는 구간이 된다. 준호는 판 내내 지원자에게서 눈을 떼지 않는다(앱이 넘기는 구간은 받은 판에서 세 사람의 눈길과 펜 각도가 시작 그림에 돌아온 장을 재어 정한다, 콘티로는 처음 0.25초와 메모가 끝난 뒤)"
+     }
+    ],
+    "소품": {
+     "펜": "손에",
+     "서류": "책상",
+     "물컵": "책상"
+    },
+    "소품행동": {
+     "펜": "태준이 1.3~2.5s 왼손 앞(화면 아래쪽)에 드러난 맨 위 종이 가장자리에(적는 동안 손과 펜이 종이 일부를 잠깐 가리고, 이 거리에서는 새 자국이 보이지 않는다) 낱말 하나를 적는다"
+    },
+    "넘어옴": "질문이 끝나고 지원자가 답하는 동안 앱이 되풀이해 이어 붙인다 — 답이 끝나면 앱은 이 판의 처음 0.25초 안, 태준이 눈을 들고 펜이 시작 그림 각도로 돌아온 뒤부터 끝까지(깜빡이는 장은 뺀다)처럼 자세가 시작 그림과 같은 자리에서만 다음 판으로 넘긴다",
+    "감정자리": false,
+    "타당성": "지원자가 화면 밖에서 답하는 동안 위원들이 듣고 짧게 적는 실제 면접의 순간이다 — 가운데 준호는 판 내내 지원자에게서 눈을 떼지 않고 저절로 짧게 깜빡일 뿐이다",
+    "소리": "말 없음 — 아주 조용한 사무실 공기와 태준의 메모에서 펜촉이 종이에 닿아 있는 동안만 나는 작은 펜 소리(쓰는 곳에서는 소리를 끈다)",
+    "line": "답을 듣는 동안 — 세 사람이 말없이 재고 태준이 적는다",
+    "시작그림": {
+     "경로": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\정지\\시작.png",
+     "있음": true,
+     "지문": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+    },
+    "끝그림": {
+     "경로": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\정지\\시작.png",
+     "있음": true,
+     "지문": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+    }
+   },
+   "뒤컷": {
+    "cut": "P",
+    "in": 0.0,
+    "out": 11.0,
+    "장면": "면접실",
+    "인물": [
+     "은정",
+     "준호",
+     "태준"
+    ],
+    "실내": true,
+    "구도": "허리 위 세 사람 · 정면 · 앉은 지원자의 눈높이",
+    "앵글": {
+     "크기": "허리 위",
+     "높이": "눈높이",
+     "방향": "시점 — 앉은 지원자의 눈",
+     "렌즈": 24,
+     "기법": [
+      "고정"
+     ],
+     "까닭": "같은 자리에서 위원이 앞으로의 준비를 따진다"
+    },
+    "카메라": "0~11.0s 고정 — 줌 · 흔들림 · 다시 잡기 없음",
+    "연기": [
+     {
+      "t": 0.0,
+      "무엇": "세 사람이 시작 그림의 손 자리로 있고, 준호가 칭찬이나 맞장구 없이 시작 그림처럼 입술을 부드럽게 다문 채 0.5초에 묻기 전까지 잠깐 지원자를 본다, 나머지 둘도 입을 다문다"
+     },
+     {
+      "t": 0.5,
+      "무엇": "준호 혼자 같은 낮은 목소리로 한 번 묻는다 — 「현장에 투입되기 전에 무엇을 어떻게 준비하실 겁니까.」 입술은 첫 소리가 나올 때에야 열린다. 스물두 음절을 초당 6.1음절 안팎으로 한숨에 이어 묻는 내내 눈을 뜨고 지원자를 보고, 4.1초까지 마지막 음절을 마친 뒤 입술을 힘을 뺀 채 시작 그림처럼 부드럽게 다문다. 그 뒤로 턱에 힘을 뺀 채 입술을 다물고, 입꼬리는 수평으로 두어 올라가지 않으며 볼도 들리지 않는다. 묻는 내내 은정과 태준은 입을 다문다(12-06 마감 관문 F1 · F14: 1.4초에 적은 깜빡임이 받은 판에서 질문 3.8초 가운데 2.3~2.5초 감은 눈으로 늘어, 흠표 지26대로 누구에게도 깜빡임을 적지 않는다. F24: 말 0.6~0.7초 전에 입이 벌어져 서 있어 「첫 소리에야 입술이 열린다」를 적었다)"
+     },
+     {
+      "t": 1.4,
+      "무엇": "태준이 눈을 내리고 펜촉을 왼손에서 띄운 뒤, 오른손이 촉을 왼손 가장자리 둘레로 짧게 돌려 그 아래 드러난 맨 위 종이에 첫 질문의 답을 마무리하는 짧은 획 하나를 긋는다. 왼손은 첫 장 자리에 두고, 촉을 떼어 2.6초까지 오른손 · 펜 각도 · 눈길을 시작 그림대로 돌린다(시댄스는 이 메모를 2.5~3배로 늘려 받은 판에서는 4.6초 안팎에 끝난다 — 12-05 Q 720p 실측. 시작 그림에서 펜촉이 왼손 윤곽에 겹쳐 보여 먼저 띄우게 했다 — GPT 지시문 검수 12-06 11:25 · 11:35. 12-06 마감 관문 F22로 듣는 구간에 몸짓 둘을 넣을 자리를 내려고 2.4초에서 E와 같은 1.4초로 당겼다)"
+     },
+     {
+      "t": 4.4,
+      "무엇": "듣기 시작 — 준호가 마지막 음절을 마치고 입술을 다물고, 태준이 손 · 펜 각도 · 눈길을 시작 그림대로 돌린 뒤(콘티로는 4.4초, 받은 판에서는 메모가 늘어 4.6초 안팎) 세 사람이 입을 다문 채 적어도 0.9초 지원자를 보며 답을 듣고 나서 첫 몸짓에 들어간다"
+     },
+     {
+      "t": 5.6,
+      "무엇": "은정이 턱을 눈에 띄게 살짝 내려 맨 위 종이의 드러난 곳을 한 번 빠르게 보고(동의의 끄덕임이 아니라 종이로 향한 고개 숙임이다), 6.4초까지 고개와 눈길을 시작 그림 자리로 돌린다. 손과 펜은 시작 그림대로 종이 위에 둔다(12-06 마감 관문 F22 · F23: 듣는 꼬리에서 세 사람의 눈꺼풀만 움직였고 은정은 네 판 내내 눈만 움직였다. 시댄스는 고정 얼굴의 숨을 그리지 않으니(현장 카드 VID-SDC-03) 눈에 보이는 고개와 몸 움직임으로 적고, 「읽는다」는 Q 시험에서 은정의 서류 보기를 6초 넘게 늘려 「한 번 빠르게 본다」로 썼다)"
+     },
+     {
+      "t": 7.3,
+      "무엇": "은정이 시작 그림 자리로 돌아온 지 0.9초 넘게 지난 뒤 준호가 등을 펴며 가슴과 두 어깨가 함께 올라가게 고쳐 앉았다가 8.1초까지 시작 그림 자세로 내려앉는다. 펜을 사이에 두고 모은 두 손은 폴더 위에 두어 손가락과 펜 각도가 시작 그림과 같고(「깍지」로 쓰면 손가락이 맞물린다 — GPT 지시문 검수 12-06 11:35), 얼굴은 담담하게 입술을 다문다"
+     },
+     {
+      "t": 8.1,
+      "무엇": "끝 모습 — 준호가 시작 그림 자세로 내려앉은 뒤 마지막 장까지 세 사람이 저마다 조용히 숨 쉬며 입술을 부드럽게 다물고, 손과 펜은 시작 그림 자리에 둔 채 눈을 뜨고 지원자를 본다. 태준의 메모와 은정의 서류 보기 말고는 누구도 눈길을 지원자에게서 떼지 않는다(앱이 넘기는 때와 계획 꼬리 자리는 받은 판에서 세 사람의 눈길과 자세가 시작 그림에 돌아온 장을 재어 정한다. 마지막 1초는 12-06 마감 관문 F2 · F10 · F25의 은정 세 번 깜빡임과 덜 뜬 눈이 다시 나오는지 본다)"
+     }
+    ],
+    "소품": {
+     "펜": "손에",
+     "서류": "책상",
+     "물컵": "책상"
+    },
+    "소품행동": {
+     "펜": "태준이 1.4~2.6s 펜촉을 왼손에서 살짝 띄운 뒤 왼손 앞(화면 아래쪽)에 드러난 맨 위 종이 띠에(긋는 동안 손과 펜이 종이 일부를 잠깐 가리고, 이 거리에서는 새 자국이 보이지 않는다) 짧은 획 하나를 긋는다"
+    },
+    "넘어옴": "L을 되풀이하는 동안 들은 첫 답에 직접 해 본 일이 없거나 다짐에 가까우면 앱이 E 대신 이 꼬리 질문을 고른다(E 다음에 오는 판이 아니다) — 앱은 생성본에서 실측한 준호의 마지막 음절 끝보다 0.30초 뒤(콘티로는 4.4초)부터 답을 받는다. 답을 듣는 동안 앱은 이 판의 뒤쪽을 잘라 계획 꼬리 판으로 쓰니 꼬리 머리와 끝은 세 사람 모두 시작 그림 자세여야 한다. 자르는 장은 받은 판에서 잰다 — 태준이 메모에서 돌아오고 은정이 서류를 보기 전부터 준호가 고쳐 앉은 자세에서 내려앉은 뒤까지(콘티로는 5.0~8.6초 안팎, 시댄스가 박자를 늦추니 받은 판에서 다시 잰다)를 잘라 두 몸짓이 꼬리에 다 들게 하고, 세 사람의 깜빡임이 겹친 장은 피한다(12-06 마감 관문 F15 · F22). 마감 검수가 이 자리를 본다",
+    "감정자리": false,
+    "타당성": "첫 답을 들은 위원장이 같은 자리에서 준비를 따지는 실제 면접의 흐름이다",
+    "소리": "준호의 질문 한 번, 조용한 사무실 공기, 1.4초쯤 시작하는 메모에서 펜촉이 종이에 닿아 있는 동안만 나는 작은 펜 소리",
+    "line": "꼬리 질문 — 준호가 준비 계획을 묻는다",
+    "시작그림": {
+     "경로": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\정지\\시작.png",
+     "있음": true,
+     "지문": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+    },
+    "끝그림": {
+     "경로": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\정지\\시작.png",
+     "있음": true,
+     "지문": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+    }
+   },
+   "기계": []
+  },
+  {
+   "id": "P",
+   "컷들": [
+    "P"
+   ],
+   "지시문파일": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\꾸러미\\004_P\\지시문.txt",
+   "지문": "da49a3bf0c2f7328",
+   "지시문": "@이미지 1 is the exact first frame of this video. @이미지 2 is the exact last frame — the same picture as @이미지 1.\n\nONE SINGLE CONTINUOUS SHOT, horizontal 16:9, 11 seconds, at natural real-time speed — a real moment of a strict interview: three interviewers face the applicant seated across the table, and the camera is the applicant's eyes. Documentary realism, real skin texture.\n\nWHO: Exactly three people, the same as in the first frame and in the same seats: the woman interviewer, at the left of the frame, with the same face, hair and clothes as in the first frame; the lead interviewer, the man at the center of the frame, with the same face, hair, clothes and lanyard as in the first frame; the note-taker, the man at the right of the frame, with the same face, hair, stubble and clothes as in the first frame. The applicant is the camera and never appears in the frame.\n\nACTION: Small, restrained acting in a strict interview — all three keep serious, neutral expressions, nobody smiles and nobody gives a nod of agreement; calm, attentive faces that stay alive through small listening movements, each person at a different moment. From 0.0 s all three look straight at the applicant — straight into the lens — with their hands where they are in the first frame: the woman interviewer, at the left of the frame, with her pen in her right hand (the hand toward the left of the frame) and both hands together on her papers; the lead interviewer, at the center of the frame, with his pen held between his two hands, resting together on his folder; the note-taker, at the right of the frame, with his pen in his right hand (the hand toward the left of the frame) resting together with his left hand on his papers. The lead interviewer looks at the applicant with no word or sign of praise or agreement, his lips softly closed and still exactly as in the first frame, and the other two keep their lips closed too. At about 0.5 s the lead interviewer, alone, asks once in his low, calm voice, in Korean: \"현장에 투입되기 전에 무엇을 어떻게 준비하실 겁니까.\" His lips stay closed until that first sound and part only as it comes out. He says it at an average of about 6.1 Korean syllables per second, in one breath, articulating it naturally with his lips and jaw, with his eyes open on the applicant the whole time he speaks; the woman interviewer and the note-taker keep their lips closed throughout, with both mouth corners level and their cheeks relaxed. He finishes the last syllable at about 4.1 s and then lets his lips come softly together, relaxed and unpressed, just as in the first frame; from then on his jaw rests relaxed behind his closed lips; his mouth corners stay level and do not rise, and his cheeks stay relaxed and do not lift. At about 1.4 s, while the lead interviewer is speaking, the note-taker looks down and lifts the pen tip clear of his left hand, the screen-right one of his two hands. His right hand, the screen-left one, takes the tip in a short arc around the near edge of that hand to make one short stroke on the exposed paper below it, finishing his note on the applicant's answer to the opening question. His left hand stays in its first-frame place. He lifts the tip off the paper and restores his right hand, pen angle and gaze to their first-frame positions by about 2.6 s. The hand and pen briefly cover part of the page during the stroke. No new marks are visible at this framing. Once the lead interviewer has finished the last syllable and closed his lips, and the note-taker has restored his hand, pen angle and gaze, all three look at the applicant quietly for at least 0.9 s, listening to the applicant's answer (the applicant is never seen or heard). The woman interviewer then visibly dips her chin for one quick glance at the exposed part of her top sheet, directing her brief chin dip and gaze toward that paper, and returns her head and gaze to their first-frame positions — aim for about 5.6 to 6.4 s; her hands and pen rest on her papers exactly as in the first frame. The lead interviewer starts to straighten after she has been back in that position for at least 0.9 s — aim for about 7.3 to 8.1 s: he straightens his back so his chest and both shoulders rise together, then settles back into his first-frame posture; he keeps both hands together on the folder as he straightens and settles back, with his fingers and the pen angle matching the first frame, and his face stays neutral with his lips closed. Apart from the note-taker's note and the woman interviewer's glance, their eyes stay open on the applicant. After the lead interviewer settles back into his first-frame posture, all three breathe quietly at their own pace while looking at the applicant, with their lips softly closed and their hands and pens in their first-frame positions, through the final frame.\n\nCAMERA: Locked-off. No zoom, no shake, no reframing. Movement — a locked-off camera at the seated applicant's eye level, from 0 s to 11.0 s. Speed — the framing stays the same the whole time. Framing — waist-up, the three interviewers side by side behind the far edge of the long wooden table, straight on, exactly as in the first frame; the whole face of each of the three stays in frame. The camera stays locked at this framing and never pulls back or tilts. End — at 11.0 s exactly the same framing as the first frame.\n\nLOOK: Daytime. Soft daylight through the half-lowered blinds at the left edge of the frame is the key light, so the sides of faces turned toward the windows are brighter and the far sides fall into a gentle shadow; flat white ceiling panels give an even fill; no hard shadows. Keep the clean commercial grade of the first frame: true-to-life colour, clean whites, no haze, no grain. The light and colour stay exactly like this to the last frame. No new people, no new text.\n\nPHYSICS: The three clear tumblers and their round coasters keep their first-frame shapes and positions, and each glass keeps its original waterline. The flat objects on the table keep their first-frame outlines and positions, including the portions visible at both frame edges. Nobody touches the phones or tablets. Each sheet keeps its first-frame position, shape and printed markings. The pen of the note-taker, at the right of the frame, travels with his hand during the note and returns to its first-frame grip and angle; the other two pens travel only with the hands that hold them. Every pen keeps its slim matte black barrel and silver clip exactly as in the first frame. The door at the right edge of the frame stays exactly where it is — it never swings, opens or closes. Indoors: the air is clear and still, nothing falls or drifts anywhere.\n\nSOUND: Only the natural speaking voice of the lead interviewer, at the center of the frame, saying this one Korean line once, over quiet office room tone, and the faint small sound of a pen on paper from the note-taker, at the right of the frame, during the note that starts at about 1.4 s — no music, no other voices, no other sound effects. The faint pen sound begins when the tip touches the paper and ends as the tip lifts clear.\nVOICE: The lead interviewer, the man at the center of the frame — a 38-year-old Korean man's own natural voice: low, calm and measured, formal and polite, matter-of-fact, neither warm nor hostile; his lips clearly form each Korean syllable: \"현장에 투입되기 전에 무엇을 어떻게 준비하실 겁니까.\"\n",
+   "그림지문": {
+    "P\t0\t시작그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd",
+    "P\t0\t끝그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+   },
+   "길이": 11,
+   "소리": "켬",
+   "인물": [
+    "은정",
+    "준호",
+    "태준"
+   ],
+   "인물표": {
+    "은정": {
+     "묘사": "The woman at the left of the frame is 44 years old - a mature adult Korean woman. Shoulder-length dark brown wavy hair swept to one side, small pearl stud earrings, fine lines at the outer corners of the eyes, the first soft lines beside the nose and slight fullness under the eyes; real skin texture with visible pores, not retouched, not made to look younger.",
+     "옷": "A charcoal-grey fine-knit cardigan worn open over a cream silk blouse with a soft pointed collar.",
+     "점": "Moles: only the ones exactly as in Image 1, none added.",
+     "기준그림": "ref/인물_은정.jpg",
+     "설정": {
+      "믿음": "서류에 적힌 것과 지금 하는 말이 맞는지 보면 사람이 보인다",
+      "버릇": "궁금한 대목에서 눈만 내려 서류를 확인하고 다시 지원자를 본다",
+      "바라는것": "준비해 온 말보다 겪은 일을 듣는 것",
+      "두려운것": "말만 번듯한 사람을 뽑는 것",
+      "이편에서": "말없이 서류와 지원자를 견주는 사람",
+      "반복장치": "지원자를 똑바로 본 채 혼자 하는 짧은 깜빡임(Q 2.4초 · L 5.6초 · E 3.5초 · P 7.4초, 서류로 눈길을 내리는 동작은 시댄스가 6초 넘게 늘려 뺐다)"
+     }
+    },
+    "준호": {
+     "묘사": "The man in the center of the frame is 38 years old - an adult Korean man. Short black hair neatly side-parted, a broad forehead, double eyelids, a clean-shaven jaw and warm-toned skin with real texture.",
+     "옷": "A navy single-breasted blazer over a light sky-blue dress shirt with an open collar and no tie, a navy lanyard with a plain white ID card resting on the shirt.",
+     "점": "Moles: only the ones exactly as in Image 2, none added.",
+     "기준그림": "ref/인물_준호.jpg",
+     "설정": {
+      "믿음": "짧게 묻고 오래 들어야 진짜 답이 나온다",
+      "버릇": "질문 뒤에는 표정을 풀지 않고 그대로 지원자를 본다",
+      "바라는것": "지원자가 자기 경험을 구체적으로 말하는 것",
+      "두려운것": "질문이 길어져 답을 대신 정해 주는 것",
+      "이편에서": "면접을 이끄는 사람, 질문하는 유일한 목소리",
+      "반복장치": "질문 끝에 입을 다물고 이어지는 무게 있는 침묵(Q · E · P)"
+     }
+    },
+    "태준": {
+     "묘사": "The man at the right of the frame is 35 years old - an adult Korean man. Thick black hair parted near the center and swept up and back off the forehead, the forehead bare, with a few loose strands falling across one eyebrow; straight thick dark eyebrows, narrow deep-set eyes, a long lean face, an angular jaw, high cheekbones and short dark stubble; real skin texture.",
+     "옷": "A dark charcoal wool jacket over a pale grey dress shirt with an open collar and no tie.",
+     "점": "Moles: only the ones exactly as in Image 3, none added.",
+     "기준그림": "ref/인물_태준.jpg",
+     "설정": {
+      "믿음": "말은 흘러가도 적어 둔 한 줄은 남는다",
+      "버릇": "들은 말 가운데 한 대목만 짧게 적고 바로 고개를 든다",
+      "바라는것": "적을 만한 한 줄이 나오는 답",
+      "두려운것": "적을 것이 없는 답",
+      "이편에서": "짧은 메모로 평가를 남기는 사람",
+      "반복장치": "눈을 내려 한 줄 남짓 적고 다시 드는 메모(Q 4.6초 · L 1.3초 · E 1.4초 · P 2.4초)"
+     }
+    }
+   },
+   "장면표": {
+    "면접실": {
+     "장소": "A bright Korean corporate meeting room seen from the seated applicant's chair: a long warm-brown wooden table fills the foreground, three interviewers sit side by side behind its far edge, a wall of windows with half-lowered horizontal blinds runs along the left edge of the frame, pale greige wall panels stand behind them, a low wooden cabinet with a small potted plant and a few binders sits behind the gap between the center interviewer and the interviewer at the right of the frame, and a wooden door with a narrow glass strip is at the right edge of the frame.",
+     "빛": "Daytime. Soft daylight through the half-lowered blinds at the left edge of the frame is the key light, so the sides of faces turned toward the windows are brighter and the far sides fall into a gentle shadow; flat white ceiling panels give an even fill; no hard shadows.",
+     "빛이름": [
+      "Window light",
+      "Soft light"
+     ],
+     "시간대": "낮",
+     "실내": true,
+     "기준그림": "ref/장면_면접실_원판.jpg"
+    }
+   },
+   "소품표": {
+    "펜": {
+     "종류": "소품",
+     "낱말": [
+      "pen"
+     ],
+     "색": "matte black barrel with a silver clip",
+     "생김새": "Each interviewer holds or rests one slim ballpoint pen with a matte black barrel and a silver clip.",
+     "기준그림": "ref/장면_면접실_원판.jpg"
+    },
+    "서류": {
+     "종류": "소품",
+     "낱말": [
+      "papers",
+      "document folder"
+     ],
+     "색": "white paper on a black document folder",
+     "생김새": "In front of each interviewer lies an open black document folder with a few white A4 sheets on it.",
+     "기준그림": "ref/장면_면접실_원판.jpg"
+    },
+    "물컵": {
+     "종류": "소품",
+     "낱말": [
+      "glass of water"
+     ],
+     "색": "transparent glass on a pale beige cork-coloured coaster",
+     "생김새": "A plain straight-sided clear drinking glass about two-thirds full of water stands on a round pale beige cork-coloured coaster in front of each interviewer.",
+     "기준그림": "ref/장면_면접실_원판.jpg"
+    }
+   },
+   "컷표": [
+    {
+     "cut": "P",
+     "in": 0.0,
+     "out": 11.0,
+     "장면": "면접실",
+     "인물": [
+      "은정",
+      "준호",
+      "태준"
+     ],
+     "실내": true,
+     "구도": "허리 위 세 사람 · 정면 · 앉은 지원자의 눈높이",
+     "앵글": {
+      "크기": "허리 위",
+      "높이": "눈높이",
+      "방향": "시점 — 앉은 지원자의 눈",
+      "렌즈": 24,
+      "기법": [
+       "고정"
+      ],
+      "까닭": "같은 자리에서 위원이 앞으로의 준비를 따진다"
+     },
+     "카메라": "0~11.0s 고정 — 줌 · 흔들림 · 다시 잡기 없음",
+     "연기": [
+      {
+       "t": 0.0,
+       "무엇": "세 사람이 시작 그림의 손 자리로 있고, 준호가 칭찬이나 맞장구 없이 시작 그림처럼 입술을 부드럽게 다문 채 0.5초에 묻기 전까지 잠깐 지원자를 본다, 나머지 둘도 입을 다문다"
+      },
+      {
+       "t": 0.5,
+       "무엇": "준호 혼자 같은 낮은 목소리로 한 번 묻는다 — 「현장에 투입되기 전에 무엇을 어떻게 준비하실 겁니까.」 입술은 첫 소리가 나올 때에야 열린다. 스물두 음절을 초당 6.1음절 안팎으로 한숨에 이어 묻는 내내 눈을 뜨고 지원자를 보고, 4.1초까지 마지막 음절을 마친 뒤 입술을 힘을 뺀 채 시작 그림처럼 부드럽게 다문다. 그 뒤로 턱에 힘을 뺀 채 입술을 다물고, 입꼬리는 수평으로 두어 올라가지 않으며 볼도 들리지 않는다. 묻는 내내 은정과 태준은 입을 다문다(12-06 마감 관문 F1 · F14: 1.4초에 적은 깜빡임이 받은 판에서 질문 3.8초 가운데 2.3~2.5초 감은 눈으로 늘어, 흠표 지26대로 누구에게도 깜빡임을 적지 않는다. F24: 말 0.6~0.7초 전에 입이 벌어져 서 있어 「첫 소리에야 입술이 열린다」를 적었다)"
+      },
+      {
+       "t": 1.4,
+       "무엇": "태준이 눈을 내리고 펜촉을 왼손에서 띄운 뒤, 오른손이 촉을 왼손 가장자리 둘레로 짧게 돌려 그 아래 드러난 맨 위 종이에 첫 질문의 답을 마무리하는 짧은 획 하나를 긋는다. 왼손은 첫 장 자리에 두고, 촉을 떼어 2.6초까지 오른손 · 펜 각도 · 눈길을 시작 그림대로 돌린다(시댄스는 이 메모를 2.5~3배로 늘려 받은 판에서는 4.6초 안팎에 끝난다 — 12-05 Q 720p 실측. 시작 그림에서 펜촉이 왼손 윤곽에 겹쳐 보여 먼저 띄우게 했다 — GPT 지시문 검수 12-06 11:25 · 11:35. 12-06 마감 관문 F22로 듣는 구간에 몸짓 둘을 넣을 자리를 내려고 2.4초에서 E와 같은 1.4초로 당겼다)"
+      },
+      {
+       "t": 4.4,
+       "무엇": "듣기 시작 — 준호가 마지막 음절을 마치고 입술을 다물고, 태준이 손 · 펜 각도 · 눈길을 시작 그림대로 돌린 뒤(콘티로는 4.4초, 받은 판에서는 메모가 늘어 4.6초 안팎) 세 사람이 입을 다문 채 적어도 0.9초 지원자를 보며 답을 듣고 나서 첫 몸짓에 들어간다"
+      },
+      {
+       "t": 5.6,
+       "무엇": "은정이 턱을 눈에 띄게 살짝 내려 맨 위 종이의 드러난 곳을 한 번 빠르게 보고(동의의 끄덕임이 아니라 종이로 향한 고개 숙임이다), 6.4초까지 고개와 눈길을 시작 그림 자리로 돌린다. 손과 펜은 시작 그림대로 종이 위에 둔다(12-06 마감 관문 F22 · F23: 듣는 꼬리에서 세 사람의 눈꺼풀만 움직였고 은정은 네 판 내내 눈만 움직였다. 시댄스는 고정 얼굴의 숨을 그리지 않으니(현장 카드 VID-SDC-03) 눈에 보이는 고개와 몸 움직임으로 적고, 「읽는다」는 Q 시험에서 은정의 서류 보기를 6초 넘게 늘려 「한 번 빠르게 본다」로 썼다)"
+      },
+      {
+       "t": 7.3,
+       "무엇": "은정이 시작 그림 자리로 돌아온 지 0.9초 넘게 지난 뒤 준호가 등을 펴며 가슴과 두 어깨가 함께 올라가게 고쳐 앉았다가 8.1초까지 시작 그림 자세로 내려앉는다. 펜을 사이에 두고 모은 두 손은 폴더 위에 두어 손가락과 펜 각도가 시작 그림과 같고(「깍지」로 쓰면 손가락이 맞물린다 — GPT 지시문 검수 12-06 11:35), 얼굴은 담담하게 입술을 다문다"
+      },
+      {
+       "t": 8.1,
+       "무엇": "끝 모습 — 준호가 시작 그림 자세로 내려앉은 뒤 마지막 장까지 세 사람이 저마다 조용히 숨 쉬며 입술을 부드럽게 다물고, 손과 펜은 시작 그림 자리에 둔 채 눈을 뜨고 지원자를 본다. 태준의 메모와 은정의 서류 보기 말고는 누구도 눈길을 지원자에게서 떼지 않는다(앱이 넘기는 때와 계획 꼬리 자리는 받은 판에서 세 사람의 눈길과 자세가 시작 그림에 돌아온 장을 재어 정한다. 마지막 1초는 12-06 마감 관문 F2 · F10 · F25의 은정 세 번 깜빡임과 덜 뜬 눈이 다시 나오는지 본다)"
+      }
+     ],
+     "소품": {
+      "펜": "손에",
+      "서류": "책상",
+      "물컵": "책상"
+     },
+     "소품행동": {
+      "펜": "태준이 1.4~2.6s 펜촉을 왼손에서 살짝 띄운 뒤 왼손 앞(화면 아래쪽)에 드러난 맨 위 종이 띠에(긋는 동안 손과 펜이 종이 일부를 잠깐 가리고, 이 거리에서는 새 자국이 보이지 않는다) 짧은 획 하나를 긋는다"
+     },
+     "넘어옴": "L을 되풀이하는 동안 들은 첫 답에 직접 해 본 일이 없거나 다짐에 가까우면 앱이 E 대신 이 꼬리 질문을 고른다(E 다음에 오는 판이 아니다) — 앱은 생성본에서 실측한 준호의 마지막 음절 끝보다 0.30초 뒤(콘티로는 4.4초)부터 답을 받는다. 답을 듣는 동안 앱은 이 판의 뒤쪽을 잘라 계획 꼬리 판으로 쓰니 꼬리 머리와 끝은 세 사람 모두 시작 그림 자세여야 한다. 자르는 장은 받은 판에서 잰다 — 태준이 메모에서 돌아오고 은정이 서류를 보기 전부터 준호가 고쳐 앉은 자세에서 내려앉은 뒤까지(콘티로는 5.0~8.6초 안팎, 시댄스가 박자를 늦추니 받은 판에서 다시 잰다)를 잘라 두 몸짓이 꼬리에 다 들게 하고, 세 사람의 깜빡임이 겹친 장은 피한다(12-06 마감 관문 F15 · F22). 마감 검수가 이 자리를 본다",
+     "감정자리": false,
+     "타당성": "첫 답을 들은 위원장이 같은 자리에서 준비를 따지는 실제 면접의 흐름이다",
+     "소리": "준호의 질문 한 번, 조용한 사무실 공기, 1.4초쯤 시작하는 메모에서 펜촉이 종이에 닿아 있는 동안만 나는 작은 펜 소리",
+     "line": "꼬리 질문 — 준호가 준비 계획을 묻는다",
+     "시작그림": {
+      "경로": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\정지\\시작.png",
+      "있음": true,
+      "지문": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+     },
+     "끝그림": {
+      "경로": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\정지\\시작.png",
+      "있음": true,
+      "지문": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+     }
+    }
+   ],
+   "앞컷": {
+    "cut": "E",
+    "in": 0.0,
+    "out": 11.0,
+    "장면": "면접실",
+    "인물": [
+     "은정",
+     "준호",
+     "태준"
+    ],
+    "실내": true,
+    "구도": "허리 위 세 사람 · 정면 · 앉은 지원자의 눈높이",
+    "앵글": {
+     "크기": "허리 위",
+     "높이": "눈높이",
+     "방향": "시점 — 앉은 지원자의 눈",
+     "렌즈": 24,
+     "기법": [
+      "고정"
+     ],
+     "까닭": "같은 자리에서 첫 답을 들은 위원이 한 번 더 묻는다"
+    },
+    "카메라": "0~11.0s 고정 — 줌 · 흔들림 · 다시 잡기 없음",
+    "연기": [
+     {
+      "t": 0.0,
+      "무엇": "세 사람이 시작 그림의 손 자리로 있고, 준호가 칭찬이나 맞장구 없이 시작 그림처럼 입술을 부드럽게 다문 채 0.5초에 묻기 전까지 잠깐 지원자를 본다, 나머지 둘도 입을 다문다"
+     },
+     {
+      "t": 0.5,
+      "무엇": "준호 혼자 같은 낮은 목소리로 한 번 묻는다 — 「그 경험에서 직접 맡았던 일과 그 결과를 구체적으로 말씀해 주세요.」 입술은 첫 소리가 나올 때에야 열린다. 스물일곱 음절을 초당 5.9음절 안팎으로 한숨에 이어 묻는 내내 눈을 뜨고 지원자를 보고, 5.1초쯤 마지막 음절을 마친 뒤 입술을 힘을 뺀 채 시작 그림처럼 부드럽게 다문다(말 끝의 옅은 입꼬리는 12-06 유호님이 받은 판마다 말이 끝난 뒤 0.3~0.7초에 입술을 다물며 입꼬리가 아주 조금 올라가는 이 표정을 「이대로 두기」로 정하셨다 — 흠으로 적되 이것 때문에 다시 굽지 않는다). 그 뒤로 턱에 힘을 뺀 채 입술을 다물고, 입꼬리는 수평으로 두어 올라가지 않으며 볼도 들리지 않는다. 묻는 내내 은정과 태준은 입을 다문다(12-06 마감 관문 F5 · F17: 6.4초 · 7.3초에 적은 준호와 태준의 깜빡임이 0.5초와 0.62초 감김으로 늘어 이어졌다 — 흠표 지26대로 누구에게도 깜빡임을 적지 않는다. F24: 말 0.6~0.7초 전에 입이 벌어져 서 있어 「첫 소리에야 입술이 열린다」를 적었다)"
+     },
+     {
+      "t": 1.4,
+      "무엇": "태준이 눈을 내리고 펜촉을 왼손에서 띄운 뒤, 오른손이 촉을 왼손 가장자리 둘레로 짧게 돌려 그 아래 드러난 맨 위 종이에 첫 질문의 답을 마무리하는 짧은 획 하나를 긋는다. 왼손은 첫 장 자리에 두고, 촉을 떼어 2.6초까지 오른손 · 펜 각도 · 눈길을 시작 그림대로 돌린다(시댄스는 이 메모를 2.5~3배로 늘려 받은 판에서는 4.6초 안팎에 끝난다 — 12-05 Q 720p 실측. 시작 그림에서 펜촉이 왼손 윤곽에 겹쳐 보여 먼저 띄우게 했다 — GPT 지시문 검수 12-06 11:25 · 11:35)"
+     },
+     {
+      "t": 5.3,
+      "무엇": "듣기 시작 — 준호가 마지막 음절을 마치고 입술을 다물고, 태준이 손 · 펜 각도 · 눈길을 시작 그림대로 돌린 뒤(콘티로는 5.3초 안팎) 세 사람이 입을 다문 채 적어도 0.9초 지원자를 보며 답을 듣고 나서 첫 몸짓에 들어간다"
+     },
+     {
+      "t": 6.4,
+      "무엇": "준호가 눈을 내리며 턱을 눈에 띄게 살짝 당겨 모은 두 손 아래 폴더를 한 번 빠르게 보고(동의의 끄덕임이 아니라 폴더로 향한 고개 숙임이다), 7.2초까지 고개와 눈길을 시작 그림 자리로 돌린다. 펜을 사이에 두고 모은 두 손은 폴더 위에 두어 손가락과 펜 각도가 시작 그림과 같다(12-06 마감 관문 F22: 경험 꼬리에서 세 사람의 눈꺼풀만 움직였다. 시댄스는 고정 얼굴의 숨을 그리지 않으니(현장 카드 VID-SDC-03) 눈에 보이는 고개와 몸 움직임으로 적는다. 말 끝 입꼬리(「이대로 두기」)와 겹치지 않게 질문 뒤 0.9초를 둔다 — GPT 지시문 검수 12-06 11:25. 12-06 480p 시험에서 「고개를 앞으로 숙여」만 쓰니 고개만 숙이고 눈은 지원자를 치켜봐 노려보는 얼굴이 되어, P의 은정 줄처럼 눈길까지 폴더로 내리게 고쳤다)"
+     },
+     {
+      "t": 8.1,
+      "무엇": "준호가 시작 그림 자리로 돌아온 지 0.9초 넘게 지난 뒤 은정이 지원자를 본 채 답을 가늠하듯 고개를 시작 그림 각도에서 화면 가운데 쪽으로 조금 더 기울였다가 8.9초까지 그 각도로 돌린다. 얼굴은 담담하게 입술을 다물고, 손과 펜은 서류 위 제자리에 둔다(12-06 마감 관문 F23: 은정은 네 판 내내 눈만 움직였다. 두 몸짓 사이가 0.4초라 8.1초로 옮겼다 — GPT 지시문 검수 12-06 11:35)"
+     },
+     {
+      "t": 8.9,
+      "무엇": "끝 모습 — 은정이 시작 그림 각도로 돌아온 뒤 마지막 장까지 세 사람이 저마다 조용히 숨 쉬며 입술을 부드럽게 다물고, 손과 펜은 시작 그림 자리에 둔 채 눈을 뜨고 지원자를 본다. 태준의 메모와 준호의 폴더 보기 말고는 누구도 눈길을 지원자에게서 떼지 않는다(앱이 넘기는 때와 경험 꼬리 자리는 받은 판에서 세 사람의 눈길과 자세가 시작 그림에 돌아온 장을 재어 정한다)"
+     }
+    ],
+    "소품": {
+     "펜": "손에",
+     "서류": "책상",
+     "물컵": "책상"
+    },
+    "소품행동": {
+     "펜": "태준이 1.4~2.6s 펜촉을 왼손에서 살짝 띄운 뒤 왼손 앞(화면 아래쪽)에 드러난 맨 위 종이 띠에(긋는 동안 손과 펜이 종이 일부를 잠깐 가리고, 이 거리에서는 새 자국이 보이지 않는다) 짧은 획 하나를 긋는다"
+    },
+    "넘어옴": "L을 되풀이하는 동안 들은 첫 답에 지원자가 직접 해 본 일이 나오면 앱이 P 대신 이 꼬리 질문을 고른다(남이 한 일이나 결과만 말한 답은 고르지 않는다) — 앱은 생성본에서 실측한 준호의 마지막 음절 끝보다 0.35초 뒤(콘티로는 5.45초)부터 답을 받는다. 답을 듣는 동안 앱은 이 판의 뒤쪽을 잘라 경험 꼬리 판으로 쓰니 꼬리 머리와 끝은 세 사람 모두 시작 그림 자세여야 한다. 자르는 장은 받은 판에서 잰다 — 준호가 입술을 다물고 태준이 메모에서 돌아온 뒤, 준호가 폴더를 보기 전부터 은정이 고개를 바로 세운 뒤까지(콘티로는 5.9~9.4초 안팎, 시댄스가 박자를 늦추니 받은 판에서 다시 잰다)를 잘라 두 몸짓이 꼬리에 다 들게 하고, 깜빡임이 겹친 장은 피한다(12-06 마감 관문 F22). 마감 검수가 이 자리를 본다",
+    "감정자리": false,
+    "타당성": "첫 답을 들은 위원장이 같은 자리에서 꼬리 질문을 이어 하는 실제 면접의 흐름이다",
+    "소리": "준호의 질문 한 번, 조용한 사무실 공기, 1.4초쯤 시작하는 메모에서 펜촉이 종이에 닿아 있는 동안만 나는 작은 펜 소리",
+    "line": "꼬리 질문 — 준호가 경험의 구체를 묻는다",
+    "시작그림": {
+     "경로": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\정지\\시작.png",
+     "있음": true,
+     "지문": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+    },
+    "끝그림": {
+     "경로": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\정지\\시작.png",
+     "있음": true,
+     "지문": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+    }
+   },
+   "뒤컷": null,
+   "기계": []
+  }
+ ],
+ "건너뜀": []
+}

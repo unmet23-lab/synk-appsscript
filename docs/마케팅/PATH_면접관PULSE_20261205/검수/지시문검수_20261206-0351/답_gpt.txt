@@ -1,0 +1,40 @@
+{
+  "검수자": {
+    "모델": "gpt-6.2-sol",
+    "작성자": "claude"
+  },
+  "판": {
+    "Q": {
+      "판정": "고침",
+      "흠": ["지3", "지14", "지16", "지24"],
+      "고칠것": [
+        {
+          "무엇": "지3. 받은 판에서 태준은 8~9초에 시작 자세로 돌아왔다. 준호의 7.4초 깜빡임을 메모 뒤에 묶으면 같이 밀리고, 은정의 8.4초 깜빡임은 복귀보다 앞설 수 있다. 7.4초의 선행 조건을 빼고 은정의 박자는 복귀에 맞춘다. 컷표 Q 연기도 바꾼다.",
+          "고칠문장": "ACTION: At about 7.4 s, the lead interviewer at frame center blinks once while looking into the lens. In the closing beat, the woman interviewer at frame left blinks once after the note-taker has returned to his first-frame pose and at least 0.9 s has passed since the lead interviewer's blink. Her blink finishes by 10.0 s."
+        },
+        {
+          "무엇": "지14. 메모가 받은 판에서 2.5~3배로 늘었다. 시작 그림에서 태준의 펜촉 바로 아래에 종이가 드러나 있으므로 접촉점을 그곳으로 잡고, 왼손 가장자리를 기준으로 펜을 옮기는 설명을 덜어낸다.",
+          "고칠문장": "ACTION: The note-taker at frame right dips his head and eyes slightly toward the paper and makes one short stroke on the exposed sheet directly below the pen tip's starting position, keeping his first-frame grip and left-hand position. By about 6.5 s, he lifts the tip clear, returns his right hand and pen to their starting position and angle, and raises his head and eyes back toward the lens."
+        },
+        {
+          "무엇": "지16. 끝에서 은정이 깜빡일 때의 ‘nothing else changes’가 바로 뒤에 주문한 어깨 호흡까지 멈추라는 뜻으로 읽힐 수 있다. 유지할 대상을 머리와 손, 펜으로 좁힌다.",
+          "고칠문장": "ACTION: Her eyes reopen toward the lens. Her head, hands and pen keep their first-frame positions and angles while all three continue to breathe gently."
+        },
+        {
+          "무엇": "지24. 18음절을 0.5~3.3초에 말하면 초당 약 6.4음절로 셈은 맞다. 발화가 밀리면 3.9~5.1초 표기가 입을 다문 뒤 1초 남짓 듣는 박자와 충돌할 수 있다. 꼬리 머리 0.25초를 고를 수 있도록 입술이 다물린 순간부터 듣는 구간을 센다. 컷표 Q 연기도 바꾼다.",
+          "고칠문장": "ACTION: Once the lead interviewer softly closes his lips after the final syllable, all three look into the lens and breathe gently for a little over one second with their first-frame head angles, hand positions and pen angles. The note-taker begins his note after that full listening beat, with 5.3 s as the target when the question ends on schedule."
+        }
+      ],
+      "새흠": [
+        {
+          "무엇": "사용 구간 0.0~11.0초가 생성 길이 11.0초를 전부 쓴다. 작성 틀의 여유 0.8초를 확보하도록 판 길이와 샷 머리에 11.8초 이상을 잡고, 11.0초 사용 끝 장에서도 L의 첫 장과 자세가 이어지게 한다.",
+          "고칠문장": "CAMERA: Movement — the camera stays locked at the seated applicant's eye level through the last frame. End — the framing at 11.0 s and through the last frame matches the first frame.\nACTION: From 11.0 s through the last frame, all three look into the lens with their eyes open, lips softly closed, and their first-frame head angles, hand positions and pen angles as they breathe gently."
+        },
+        {
+          "무엇": "준호가 마지막 음절을 마치고 0.3~0.7초 뒤 입술을 다물 때 입꼬리가 아주 조금 올라간다. 12-06에 그대로 쓰기로 정한 표정이다.",
+          "고칠문장": ""
+        }
+      ]
+    }
+  }
+}

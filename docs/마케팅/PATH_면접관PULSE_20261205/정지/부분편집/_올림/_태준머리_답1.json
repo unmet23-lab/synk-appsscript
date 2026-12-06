@@ -1,0 +1,23 @@
+{
+ "schemaVersion": "1",
+ "ok": false,
+ "error": {
+  "code": "service.1",
+  "serviceCode": 1,
+  "class": "retryable_failure",
+  "message": "The service is temporarily unavailable. Retry this command.",
+  "retryable": true,
+  "requiredAction": "retry",
+  "requestId": "20261205213044FA8445BF09665447169B",
+  "traceId": "20261205213044FA8445BF09665447169B",
+  "operationRef": "ce9c7dca-acd0-4043-bcee-9b3949eada72"
+ },
+ "partialData": {
+  "items": [
+   {
+    "nodeId": "node_dnad92faq9",
+    "submitId": "ce9c7dca-acd0-4043-bcee-9b3949eada72"
+   }
+  ]
+ }
+}

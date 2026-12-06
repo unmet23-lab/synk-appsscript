@@ -1,0 +1,128 @@
+{
+ "검수자": {
+  "모델": "gpt-6.2-sol",
+  "모델들": [
+   "gpt-6.2-sol"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "Q": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지10",
+    "지14",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "태준의 복귀 목표 5.8초와 준호의 깜빡임 6.6초 사이가 정확히 0.8초다. 준호의 깜빡임을 6.8초로 옮기고 질문 뒤의 꼬리 머리 구간이 끝난 다음에 둔다. 컷표 Q 연기도 바꾼다",
+     "고칠문장": "ACTION: At about 6.8 s, after the quiet interval following the question, the lead interviewer blinks once while looking into the lens."
+    },
+    {
+     "무엇": "입술을 다문 직후부터 최소 0.25초를 확보해도, 그보다 뒤에서 꼬리 머리를 자르면 머리부터 온전한 0.25초가 남지 않을 수 있다. 입술을 다문 뒤 시작 자세로 숨 쉬는 구간을 최소 0.60초로 늘리고, 실측본에서 꼬리 머리부터 0.25초 동안 세 사람의 눈·입·손·펜 자세가 맞는 자리를 고른다. 컷표 Q 연기·넘어옴도 바꾼다",
+     "고칠문장": "ACTION: Once the lead interviewer's lips have closed softly, all three breathe gently for at least 0.60 s with eyes open toward the lens and with first-frame head angles, hand positions and pen angles. The note-taker looks down only after this interval."
+    },
+    {
+     "무엇": "붙어 있는 태준의 두 손을 기준으로 화면 좌우를 적는다. 이전 판처럼 메모가 8초 안팎까지 늘어날 수 있으므로, 고친 뒤 480p 한 판에서 펜촉의 접촉과 이탈, 펜 각도 복귀, 그 뒤 은정이 다시 눈을 뜨는 장까지 확인한다.",
+     "고칠문장": "ACTION: The note-taker keeps his left hand, the screen-right one of his two hands, in its first-frame position. His right hand, the screen-left one, lowers the pen tip to the exposed paper just below his hands in the frame."
+    },
+    {
+     "무엇": "복귀 뒤 끝까지 첫 장의 눈길을 유지하라는 문장에 예정된 깜빡임의 예외를 넣는다. 첨부 끝그림에서 세 사람은 모두 눈을 뜨고 지원자를 본다.",
+     "고칠문장": "ACTION: After the note-taker returns to the first-frame pose, all three breathe gently and look into the lens between the scheduled blinks. All three have their eyes open toward the lens in the final frame."
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "사용 구간과 생성 길이가 모두 10초여서 작성 틀의 편집 여유 0.8초가 없다. 생성 길이와 샷 머리를 10.8초 이상으로 맞추고, 사용 끝 장의 눈·손·펜이 시작 자세에 돌아왔는지 확인한다.",
+     "고칠문장": "CAMERA: The camera stays locked at the first-frame framing from the first frame through the final generated frame."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "L": {
+   "판정": "고침",
+   "흠": [
+    "지10",
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "태준의 왼손은 붙어 있는 두 손 중 화면 오른쪽이다. 종이 가까이에서 두 손과 펜촉이 겹치는 동작이므로, 고친 뒤 480p 한 판에서 펜촉을 떼고 다시 눈을 뜬 장과 5.6초 은정의 깜빡임 사이에 넘길 수 있는 장이 있는지 확인한다.",
+     "고칠문장": "ACTION: The note-taker writes with his right hand, the screen-left one of his two hands. His left hand, the screen-right one, stays in its first-frame position beside the exposed strip of paper."
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "컷표에는 낱말 하나를 적는다고 되어 있고 지시문은 마지막에 이를 한 획으로 부른다. 짧게 낱말 하나를 적는 손동작을 명시하고 글씨는 현재 거리에서 읽히지 않게 한다.",
+     "고칠문장": "ACTION: With the tip on the sheet, he makes the compact finger movements of jotting one word. Any new ink is too small to read at this framing."
+    },
+    {
+     "무엇": "사용 구간과 생성 길이가 모두 10초여서 작성 틀의 편집 여유 0.8초가 없다. 생성 길이와 샷 머리를 10.8초 이상으로 맞추고, 반복에 쓸 끝 장의 눈·손·펜 자세를 확인한다.",
+     "고칠문장": "CAMERA: The camera stays locked at the first-frame framing from the first frame through the final generated frame."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "E": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지10",
+    "지14",
+    "지24"
+   ],
+   "고칠것": [
+    {
+     "무엇": "0.5초 발화, 1.0초 준호 깜빡임, 1.4초 태준 메모가 0.5초와 0.4초 간격으로 몰린다. 1.0초 깜빡임을 빼면 첫 두 동작 사이가 0.9초가 된다. 8.6초의 마지막 깜빡임도 1.5초 늦으면 10.1초에 시작하므로 끝쪽 세 박자를 조금 앞당긴다. 컷표 E 연기도 바꾼다",
+     "고칠문장": "ACTION: During settled listening the lead interviewer blinks once at about 6.4 s, the note-taker once at about 7.3 s and the woman interviewer once at about 8.2 s. Each reopens their eyes directly toward the lens."
+    },
+    {
+     "무엇": "태준이 종이를 보는 동안 붙어 있는 두 손의 화면 좌우를 고정한다. 480p 한 판에서 준호의 발화와 태준의 메모가 겹치는 동안 펜촉이 종이에 닿고, 듣기 구간이 시작되기 전에 태준의 눈과 펜이 첫 장 자리로 돌아오는지 확인한다.",
+     "고칠문장": "ACTION: The note-taker keeps his left hand, the screen-right one of his two hands, on its first-frame spot. His right hand, the screen-left one, guides the pen tip down to the exposed page immediately in front of his hands."
+    },
+    {
+     "무엇": "27음절을 4.6초에 말하면 지시한 5.9음절/초가 된다. 표의 시댄스 범위인 초당 3~4음절에서는 마지막 음절이 약 7.25~9.5초에 와서 질문 뒤의 깜빡임과 꼬리 머리를 밀어낸다. 직접 한 일과 결과를 자세히 묻는 뜻을 살려 16음절로 줄이고 ACTION과 VOICE의 대사를 함께 맞춘다. 컷표 E 연기도 바꾼다",
+     "고칠문장": "ACTION: At about 0.5 s the lead interviewer at the center of the frame asks once in a low, calm voice, “직접 한 일과 결과를 자세히 말해 주세요.” He says the 16 syllables in one breath at about 3.5 Korean syllables per second, finishes at about 5.1 s and lets his lips come softly together.\nVOICE: “직접 한 일과 결과를 자세히 말해 주세요.”"
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "사용 구간과 생성 길이가 모두 10초여서 작성 틀의 편집 여유 0.8초가 없다. 생성 길이와 샷 머리를 10.8초 이상으로 맞추고, 마지막 깜빡임이 끝나 세 사람이 다시 렌즈를 보는 장을 확인한다.",
+     "고칠문장": "CAMERA: The camera stays locked at the first-frame framing from the first frame through the final generated frame."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "P": {
+   "판정": "고침",
+   "흠": [
+    "지10",
+    "지14",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "태준의 왼손을 두 손 중 화면 오른쪽으로 명시한다. 480p 한 판에서 메모를 마친 태준의 펜과 눈이 복귀하고 준호가 마지막 음절 뒤 입술을 다문 다음에 첫 듣기 깜빡임이 오는지 확인한다. 22음절이 표의 초당 3~4음절로 발화되면 실제 끝은 약 6.0~7.8초가 될 수 있다.",
+     "고칠문장": "ACTION: The note-taker keeps his left hand, the screen-right one of his two hands, in its first-frame position. His right hand, the screen-left one, lowers the pen tip to the exposed paper immediately below his hands in the frame."
+    },
+    {
+     "무엇": "끝까지 첫 장의 눈길을 유지하라는 문장에 6.4·7.4·8.4초 깜빡임의 예외가 빠져 있다. 깜빡임 사이와 마지막 장에 눈이 열린 자세를 명시한다.",
+     "고칠문장": "ACTION: During settled listening, all three breathe gently with first-frame head angles, closed lips, hand positions and pen angles. Their eyes are open toward the lens between the scheduled blinks and in the final frame."
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "사용 구간과 생성 길이가 모두 10초여서 작성 틀의 편집 여유 0.8초가 없다. 생성 길이와 샷 머리를 10.8초 이상으로 맞추고, 사용 끝 장에서 태준의 마지막 깜빡임이 끝났는지 확인한다.",
+     "고칠문장": "CAMERA: The camera stays locked at the first-frame framing from the first frame through the final generated frame."
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  }
+ }
+}

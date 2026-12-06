@@ -1,0 +1,184 @@
+{
+ "영상": "이어보기_720h.mp4",
+ "판": [
+  {
+   "판": "strict-question",
+   "시작초": 0.0,
+   "끝초": 10.083,
+   "장": 242,
+   "소리": true
+  },
+  {
+   "판": "strict-listen-breath-tail",
+   "시작초": 10.083,
+   "끝초": 12.333,
+   "장": 54,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-plan-tail",
+   "시작초": 12.333,
+   "끝초": 18.042,
+   "장": 137,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-pause-tail",
+   "시작초": 18.042,
+   "끝초": 19.667,
+   "장": 39,
+   "소리": false
+  },
+  {
+   "판": "strict-listening",
+   "시작초": 19.667,
+   "끝초": 29.75,
+   "장": 242,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-breath-tail",
+   "시작초": 29.75,
+   "끝초": 32.0,
+   "장": 54,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-pause-tail",
+   "시작초": 32.0,
+   "끝초": 33.333,
+   "장": 32,
+   "소리": false,
+   "자름": true
+  },
+  {
+   "판": "strict-followup-experience",
+   "시작초": 33.333,
+   "끝초": 43.375,
+   "장": 241,
+   "소리": true
+  },
+  {
+   "판": "strict-listen-breath-tail",
+   "시작초": 43.375,
+   "끝초": 45.625,
+   "장": 54,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-plan-tail",
+   "시작초": 45.625,
+   "끝초": 51.333,
+   "장": 137,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-pause-tail",
+   "시작초": 51.333,
+   "끝초": 52.958,
+   "장": 39,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-breath-tail",
+   "시작초": 52.958,
+   "끝초": 55.208,
+   "장": 54,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-question-tail",
+   "시작초": 55.208,
+   "끝초": 60.125,
+   "장": 118,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-pause-tail",
+   "시작초": 60.125,
+   "끝초": 61.75,
+   "장": 39,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-breath-tail",
+   "시작초": 61.75,
+   "끝초": 64.0,
+   "장": 54,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-pause-tail",
+   "시작초": 64.0,
+   "끝초": 64.875,
+   "장": 21,
+   "소리": false,
+   "자름": true
+  },
+  {
+   "판": "strict-followup-plan",
+   "시작초": 64.875,
+   "끝초": 74.917,
+   "장": 241,
+   "소리": true
+  },
+  {
+   "판": "strict-listen-breath-tail",
+   "시작초": 74.917,
+   "끝초": 77.167,
+   "장": 54,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-pause-tail",
+   "시작초": 77.167,
+   "끝초": 78.792,
+   "장": 39,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-experience-tail",
+   "시작초": 78.792,
+   "끝초": 83.167,
+   "장": 105,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-breath-tail",
+   "시작초": 83.167,
+   "끝초": 85.417,
+   "장": 54,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-question-tail",
+   "시작초": 85.417,
+   "끝초": 90.333,
+   "장": 118,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-pause-tail",
+   "시작초": 90.333,
+   "끝초": 91.958,
+   "장": 39,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-breath-tail",
+   "시작초": 91.958,
+   "끝초": 94.208,
+   "장": 54,
+   "소리": false
+  },
+  {
+   "판": "strict-listen-pause-tail",
+   "시작초": 94.208,
+   "끝초": 95.417,
+   "장": 29,
+   "소리": false,
+   "자름": true
+  }
+ ],
+ "길이초": 95.417
+}

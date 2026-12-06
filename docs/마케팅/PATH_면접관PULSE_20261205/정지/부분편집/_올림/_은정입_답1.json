@@ -1,0 +1,143 @@
+{
+ "schemaVersion": "1",
+ "ok": true,
+ "data": {
+  "consumptionSubject": {
+   "kind": "personal",
+   "userId": "7635885049866896404"
+  },
+  "node": {
+   "nodeId": "node_rg7vav9z8w",
+   "type": "image",
+   "title": "은정입",
+   "tags": [],
+   "status": "empty",
+   "upstreamNodeIds": [],
+   "downstreamNodeIds": [],
+   "executionDependencyNodeIds": [],
+   "resources": [],
+   "generation": {
+    "mode": "i2i",
+    "prompt": "Partial edit of {{res:f6e72247-f608-484c-b09a-9c61914c8357}}. {{res:f6e72247-f608-484c-b09a-9c61914c8357}} is a close crop of a seated Korean woman in her late 40s on an interview panel, looking straight into the camera lens. {{res:f8fc507d-0b0a-40a6-97ff-b0c6cc4e2cb1}} shows the same woman with her neutral resting face.\n\nCHANGE ONLY her mouth and the cheeks right beside it. Her faint closed-mouth smile becomes a neutral, attentive resting face: lips gently closed and relaxed, both mouth corners level (not raised, not curled up), no smile creases beside the mouth corners, cheeks relaxed and not lifted, lower eyelids relaxed. She looks calm and serious, a strict interviewer listening closely, not unfriendly. Copy the resting mouth shape of the woman in {{res:f8fc507d-0b0a-40a6-97ff-b0c6cc4e2cb1}}.\n\nKEEP EXACTLY THE SAME everything else in {{res:f6e72247-f608-484c-b09a-9c61914c8357}}: her identity and face shape, eyes and gaze straight into the lens, eyebrows, nose, skin tone and skin texture, hair, earrings, head angle and head position, clothes, lighting direction and color, the background wall, the framing and crop, the sharpness and grain. Do not move, zoom, rotate or reframe anything. Do not take the lighting, background or clothes from {{res:f8fc507d-0b0a-40a6-97ff-b0c6cc4e2cb1}}.\n\nPhotorealistic photo, natural skin texture, no retouching, no makeup change.",
+    "model": "seedream_5.5",
+    "ratio": "1:1",
+    "resolution": "2K",
+    "outputCount": 2,
+    "references": [
+     {
+      "kind": "resource",
+      "id": "f6e72247-f608-484c-b09a-9c61914c8357",
+      "type": "image",
+      "writebackSupported": true
+     },
+     {
+      "kind": "resource",
+      "id": "f8fc507d-0b0a-40a6-97ff-b0c6cc4e2cb1",
+      "type": "image",
+      "writebackSupported": true
+     }
+    ],
+    "promptParts": [
+     {
+      "kind": "text",
+      "text": "Partial edit of "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": ". "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": " is a close crop of a seated Korean woman in her late 40s on an interview panel, looking straight into the camera lens. "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": " shows the same woman with her neutral resting face.\n\nCHANGE ONLY her mouth and the cheeks right beside it. Her faint closed-mouth smile becomes a neutral, attentive resting face: lips gently closed and relaxed, both mouth corners level (not raised, not curled up), no smile creases beside the mouth corners, cheeks relaxed and not lifted, lower eyelids relaxed. She looks calm and serious, a strict interviewer listening closely, not unfriendly. Copy the resting mouth shape of the woman in "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": ".\n\nKEEP EXACTLY THE SAME everything else in "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": ": her identity and face shape, eyes and gaze straight into the lens, eyebrows, nose, skin tone and skin texture, hair, earrings, head angle and head position, clothes, lighting direction and color, the background wall, the framing and crop, the sharpness and grain. Do not move, zoom, rotate or reframe anything. Do not take the lighting, background or clothes from "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": ".\n\nPhotorealistic photo, natural skin texture, no retouching, no makeup change."
+     }
+    ],
+    "writebackSupported": true,
+    "writebackBlockers": []
+   },
+   "layout": {
+    "x": 60302.22900000005,
+    "y": 1600,
+    "width": 320,
+    "height": 320
+   },
+   "resourceObservedAtMs": 1796477292851
+  },
+  "mutation": {
+   "action": "create",
+   "savedDraftVersion": 1633,
+   "effectiveGeneration": {
+    "mode": "i2i",
+    "model": "5.5",
+    "ratio": "1:1",
+    "resolution": "2K",
+    "outputCount": 2
+   }
+  },
+  "quote": {
+   "maxCredits": 18,
+   "draftVersion": 1633,
+   "confirmable": true,
+   "confirmationRequired": false
+  },
+  "approval": {
+   "creditCeiling": 18
+  },
+  "submission": {
+   "submitId": "b0f6a0d7-1429-44d2-8f2e-3a3c3ba1f6fd",
+   "state": "succeeded",
+   "resources": [
+    {
+     "resourceId": "117425eb-ec61-4b12-935e-e693ac749968",
+     "state": "succeeded"
+    },
+    {
+     "resourceId": "6b3a0597-65a7-4b41-ae3d-4feb6db88720",
+     "state": "succeeded"
+    }
+   ]
+  }
+ },
+ "meta": {
+  "requestId": "20261205212848BF31A086B32C98509CDD"
+ }
+}

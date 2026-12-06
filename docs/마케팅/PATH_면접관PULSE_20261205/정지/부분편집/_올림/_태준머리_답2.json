@@ -1,0 +1,189 @@
+{
+ "schemaVersion": "1",
+ "ok": true,
+ "data": {
+  "consumptionSubject": {
+   "kind": "personal",
+   "userId": "7635885049866896404"
+  },
+  "node": {
+   "nodeId": "node_d6xnss3d72",
+   "type": "image",
+   "title": "태준머리",
+   "tags": [],
+   "status": "empty",
+   "upstreamNodeIds": [],
+   "downstreamNodeIds": [],
+   "executionDependencyNodeIds": [],
+   "resources": [],
+   "generation": {
+    "mode": "i2i",
+    "prompt": "Partial edit of {{res:f83b5641-b91f-4791-8a9a-017115cf53f5}}. {{res:f83b5641-b91f-4791-8a9a-017115cf53f5}} is a close crop of a seated Korean man in his mid 30s, the note-taker of an interview panel, looking straight into the camera lens. {{res:3fe1ffdf-6d85-46dd-b74f-92afa4df43d3}} and {{res:71cec8f6-bb25-416d-aaa7-b9b90c512f93}} show the real look of this same man.\n\nCHANGE his hair and face so he is clearly the man in {{res:3fe1ffdf-6d85-46dd-b74f-92afa4df43d3}} and {{res:71cec8f6-bb25-416d-aaa7-b9b90c512f93}}.\nHair: thick black hair parted near the center and swept back and out to both sides, with only a few thin loose strands falling over the forehead; the forehead is clearly visible between those strands and both eyebrows are fully visible; natural, slightly tousled texture. No heavy fringe, no bangs covering the forehead or eyebrows.\nFace: the long, lean face of {{res:3fe1ffdf-6d85-46dd-b74f-92afa4df43d3}} and {{res:71cec8f6-bb25-416d-aaa7-b9b90c512f93}} with defined cheekbones and a defined jaw, narrow sharp eyes with a calm, steady gaze straight into the lens, a straight nose, thin light stubble on the upper lip and chin.\nExpression: neutral and serious, lips closed and relaxed, mouth corners level, no smile.\n\nKEEP EXACTLY THE SAME from {{res:f83b5641-b91f-4791-8a9a-017115cf53f5}}: the head position, head size, head tilt and head turn, the gaze into the lens, the neck, shoulders, dark jacket and light shirt collar, the lighting direction and color, the background wall, the framing and crop, the sharpness and grain. Do not move, zoom, rotate or reframe anything. Do not take the lighting, background or clothes from {{res:3fe1ffdf-6d85-46dd-b74f-92afa4df43d3}} and {{res:71cec8f6-bb25-416d-aaa7-b9b90c512f93}}.\n\nPhotorealistic photo, natural skin texture, no retouching.",
+    "model": "seedream_5.5",
+    "ratio": "1:1",
+    "resolution": "2K",
+    "outputCount": 2,
+    "references": [
+     {
+      "kind": "resource",
+      "id": "f83b5641-b91f-4791-8a9a-017115cf53f5",
+      "type": "image",
+      "writebackSupported": true
+     },
+     {
+      "kind": "resource",
+      "id": "3fe1ffdf-6d85-46dd-b74f-92afa4df43d3",
+      "type": "image",
+      "writebackSupported": true
+     },
+     {
+      "kind": "resource",
+      "id": "71cec8f6-bb25-416d-aaa7-b9b90c512f93",
+      "type": "image",
+      "writebackSupported": true
+     }
+    ],
+    "promptParts": [
+     {
+      "kind": "text",
+      "text": "Partial edit of "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": ". "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": " is a close crop of a seated Korean man in his mid 30s, the note-taker of an interview panel, looking straight into the camera lens. "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": " and "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 2
+     },
+     {
+      "kind": "text",
+      "text": " show the real look of this same man.\n\nCHANGE his hair and face so he is clearly the man in "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": " and "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 2
+     },
+     {
+      "kind": "text",
+      "text": ".\nHair: thick black hair parted near the center and swept back and out to both sides, with only a few thin loose strands falling over the forehead; the forehead is clearly visible between those strands and both eyebrows are fully visible; natural, slightly tousled texture. No heavy fringe, no bangs covering the forehead or eyebrows.\nFace: the long, lean face of "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": " and "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 2
+     },
+     {
+      "kind": "text",
+      "text": " with defined cheekbones and a defined jaw, narrow sharp eyes with a calm, steady gaze straight into the lens, a straight nose, thin light stubble on the upper lip and chin.\nExpression: neutral and serious, lips closed and relaxed, mouth corners level, no smile.\n\nKEEP EXACTLY THE SAME from "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 0
+     },
+     {
+      "kind": "text",
+      "text": ": the head position, head size, head tilt and head turn, the gaze into the lens, the neck, shoulders, dark jacket and light shirt collar, the lighting direction and color, the background wall, the framing and crop, the sharpness and grain. Do not move, zoom, rotate or reframe anything. Do not take the lighting, background or clothes from "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 1
+     },
+     {
+      "kind": "text",
+      "text": " and "
+     },
+     {
+      "kind": "reference",
+      "referenceIndex": 2
+     },
+     {
+      "kind": "text",
+      "text": ".\n\nPhotorealistic photo, natural skin texture, no retouching."
+     }
+    ],
+    "writebackSupported": true,
+    "writebackBlockers": []
+   },
+   "layout": {
+    "x": 60302.22900000005,
+    "y": 2800,
+    "width": 320,
+    "height": 320
+   },
+   "resourceObservedAtMs": 1796477498686
+  },
+  "mutation": {
+   "action": "create",
+   "savedDraftVersion": 1640,
+   "effectiveGeneration": {
+    "mode": "i2i",
+    "model": "5.5",
+    "ratio": "1:1",
+    "resolution": "2K",
+    "outputCount": 2
+   }
+  },
+  "quote": {
+   "maxCredits": 18,
+   "draftVersion": 1640,
+   "confirmable": true,
+   "confirmationRequired": false
+  },
+  "approval": {
+   "creditCeiling": 18
+  },
+  "submission": {
+   "submitId": "541bfbde-1c75-4c60-b117-c1f3f4d59dbe",
+   "state": "succeeded",
+   "resources": [
+    {
+     "resourceId": "28a92fc5-1d5b-4e28-8753-dc3a1ed7df1d",
+     "state": "succeeded"
+    },
+    {
+     "resourceId": "a0524483-bcb3-4197-acc3-d90ad6d91dd7",
+     "state": "succeeded"
+    }
+   ]
+  }
+ },
+ "meta": {
+  "requestId": "20261205213223948B5D41D38541A4DD70"
+ }
+}

@@ -1,0 +1,85 @@
+{
+ "판본": 2,
+ "판해시": "4c3ecdcb625adda9",
+ "때": "2026-12-06T13:02:26+09:00",
+ "편": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205",
+ "컷표": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\컷표.json",
+ "꾸러미": "D:\\SYNK-worktrees\\SYNK-appsscript\\stoic-poitras-c6aa21\\docs\\마케팅\\PATH_면접관PULSE_20261205\\꾸러미",
+ "검수자": {
+  "모델": "gpt-6.2-sol",
+  "모델들": [
+   "gpt-6.2-sol"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "E": {
+   "컷들": [
+    "E"
+   ],
+   "지문": "f2217cf9f7eeef5f",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지10",
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "은정이 8.9초에 돌아온 뒤 경험 꼬리의 예정 끝인 9.4초까지 0.5초뿐이다. 꼬리 끝 예시를 9.9초 이후로 옮기고, 받은 판에서 은정이 복귀한 뒤 1초 이상 지난 장 가운데 세 사람의 눈과 손·펜 자리가 시작 그림에 맞는 장을 고른다. 컷표 E 넘어옴도 바꾼다",
+     "고칠문장": "ACTION: Treat 6.4 s and 8.1 s as target start times. Begin each listening gesture only after its preceding 0.9 s of quiet eye contact. After the woman interviewer returns to her first-frame head angle, all three breathe quietly for at least one full second through the final frame, with their eyes open on the applicant, their lips softly closed and their hands and pens in their first-frame positions."
+    },
+    {
+     "무엇": "시작 그림에서 태준의 펜촉이 왼손 윤곽에 겹쳐 보인다. 'below it'을 왼손 앞, 화면 아래쪽에 드러난 맨 위 종이 띠로 명시한다. Q에서 메모가 2.5~3배로 늘어난 이력이 있으므로 고친 뒤 480p 한 판에서 펜촉이 왼손을 피해 종이에 닿는지, 닿아 있는 동안만 소리가 나는지, 손·펜·눈길이 듣기 전에 돌아오는지 본다.",
+     "고칠문장": "ACTION: With his right hand, the screen-left hand of the pair, the note-taker guides the lifted nib around the camera-facing edge of his stationary left hand to the exposed strip of the top sheet immediately in front of that hand, toward the bottom of the frame, and makes one short stroke."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "E\t0\t시작그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd",
+    "E\t0\t끝그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+   },
+   "새흠": [
+    {
+     "무엇": "기존 수령본에서 마지막 음절 뒤 0.3~0.7초 사이 준호가 입술을 다물며 입꼬리가 살짝 오른다. 유호님이 수용한 표정으로 기록한다.",
+     "고칠문장": "고치지 않는다 — 유호님 12-06 「이대로 두기」(준호의 말 끝 입꼬리는 받아들인 표정이다)"
+    }
+   ]
+  },
+  "P": {
+   "컷들": [
+    "P"
+   ],
+   "지문": "da49a3bf0c2f7328",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지10",
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "준호가 8.1초에 내려앉은 뒤 계획 꼬리의 예정 끝인 8.6초까지 0.5초뿐이다. 꼬리 끝 예시를 9.1초 이후로 옮기고, 받은 판에서 준호가 복귀한 뒤 1초 이상 지난 장 가운데 세 사람의 눈과 손·펜 자리가 시작 그림에 맞는 장을 고른다. 컷표 P 넘어옴도 바꾼다",
+     "고칠문장": "ACTION: Treat 5.6 s and 7.3 s as target start times. Begin each listening gesture only after its preceding 0.9 s of quiet eye contact. After the lead interviewer settles into his first-frame seated posture, all three breathe quietly for at least one full second through the final frame, with their eyes open on the applicant, their lips softly closed and their hands and pens in their first-frame positions."
+    },
+    {
+     "무엇": "시작 그림에서 태준의 펜촉이 왼손 윤곽에 겹쳐 보인다. 획을 긋는 자리를 왼손 앞, 화면 아래쪽에 드러난 종이 띠로 명시한다. Q에서처럼 메모 복귀가 4.6초까지 늘어나면 은정의 5.6초 몸짓 전에 0.9초 듣기를 확보하고 남는 여유는 0.1초다. 고친 뒤 480p 한 판에서 펜촉의 경로와 복귀, 은정이 종이를 보기 전 듣는 간격을 잰다.",
+     "고칠문장": "ACTION: With his right hand, the screen-left hand of the pair, the note-taker guides the lifted nib around the camera-facing edge of his stationary left hand to the exposed strip of the top sheet immediately in front of that hand, toward the bottom of the frame, and makes one short stroke."
+    }
+   ],
+   "모델": "gpt-6.2-sol",
+   "그림지문": {
+    "P\t0\t시작그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd",
+    "P\t0\t끝그림\t0\t정지/시작.png": "c77ecf6c3d1a8ab088778930d301c44337dce2bd"
+   }
+  }
+ },
+ "건너뜀": [],
+ "요약": {
+  "고침": 2,
+  "새흠": 1
+ }
+}

@@ -1,0 +1,81 @@
+{
+ "검수자": {
+  "모델": "gpt-6.2-sol",
+  "모델들": [
+   "gpt-6.2-sol"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "E": {
+   "판정": "고침",
+   "흠": [
+    "지1",
+    "지3",
+    "지4",
+    "지10",
+    "지14",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "8.0초부터 마지막 장까지 세 사람의 자세를 시작 그림과 똑같이 유지하라는 문장이 몸 전체를 굳힐 수 있다. 이어 붙일 때 필요한 머리 각도와 손 자리를 맞추면서 조용한 호흡을 이어 간다.",
+     "고칠문장": "ACTION: After the woman interviewer returns to her first-frame head angle, all three breathe quietly at their own pace while looking at the applicant, with their lips softly closed and their hands and pens in their first-frame positions."
+    },
+    {
+     "무엇": "콘티에서 꼬리 첫 장인 5.4초와 준호의 폴더 동작인 5.6초 사이는 0.2초다. 마지막 음절 뒤 입술이 닫히기까지 기록된 0.7초가 걸리면 5.8초가 되어 첫 동작과 겹친다. 두 동작 사이도 0.9초로 벌리고 은정의 복귀 자세는 시작 그림의 머리 각도로 지정한다. 꼬리의 콘티 기준은 6.2~10.2초로 옮기고, 양 끝은 생성본에서 세 사람의 자세와 뜬 눈이 시작 그림과 맞는 장으로 고른다. 컷표 E 연기·넘어옴도 바꾼다",
+     "고칠문장": "ACTION: At about 6.7 s, the lead interviewer tips his head visibly forward for a quick glance at his folder and returns his head and gaze to their first-frame positions by about 7.5 s. At about 8.4 s, the woman interviewer tilts her head slightly toward the center of the frame while looking at the applicant and returns to her first-frame head angle by about 9.2 s. Both keep their hands and pens in their first-frame positions."
+    },
+    {
+     "무엇": "시작 그림에서 태준의 펜촉이 왼손 윤곽에 겹쳐 보인다. 종이 쪽으로 내리기 전에 촉을 손에서 띄우는 동작이 빠져 있다. Q에서 메모가 2.5~3배로 늘어난 기록도 있으므로 종이에 닿는 동작을 짧은 한 획으로 지정한다.",
+     "고칠문장": "ACTION: At about 1.4 s, the note-taker at the right of the frame looks down and lifts the pen tip slightly clear of his left hand. Keeping that hand in place, he guides the tip around its near edge onto the nearest exposed strip of the top sheet toward the bottom of the frame. He makes one short stroke to finish his note on the opening answer, lifts the tip clear, and restores his right hand, pen angle and gaze to their first-frame positions by about 2.6 s."
+    },
+    {
+     "무엇": "메모 복귀 바로 뒤의 `Then all three listen`은 2.6초부터 세 사람이 듣는다는 뜻으로 읽힌다. 그때 준호는 질문 중이다. 질문과 입술 닫힘, 메모 복귀를 모두 마친 시점에 세 사람이 함께 듣기 시작하도록 쓴다.",
+     "고칠문장": "ACTION: Once the lead interviewer has finished the question and softly closed his lips, and the note-taker has returned his hands, pen and gaze to their first-frame positions, all three look at the applicant with their lips closed for about 0.9 s before the first listening gesture."
+    }
+   ],
+   "새흠": [
+    {
+     "무엇": "받은 E 판에서 마지막 음절 뒤 0.3~0.7초에 준호가 입술을 다물며 입꼬리가 아주 조금 올라갔다. 컷표에서 수용한 표정 편차다.",
+     "고칠문장": "(고치지 않는다 — 유호님 12-06 「이대로 두기」로 받아들인 편차. 작성자 claude가 빈 칸만 채웠다)"
+    }
+   ],
+   "모델": "gpt-6.2-sol"
+  },
+  "P": {
+   "판정": "고침",
+   "흠": [
+    "지1",
+    "지3",
+    "지4",
+    "지10",
+    "지14",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "7.4초부터 마지막 장까지 세 사람의 자세를 시작 그림과 똑같이 유지하라는 문장이 몸 전체를 굳힐 수 있다. 준호가 원래 자세로 돌아온 뒤에도 조용한 호흡을 이어 간다.",
+     "고칠문장": "ACTION: After the lead interviewer settles back into his first-frame posture, all three breathe quietly at their own pace while looking at the applicant, with their lips softly closed and their hands and pens in their first-frame positions."
+    },
+    {
+     "무엇": "태준이 메모에서 4.6초에 돌아오면 은정의 4.8초 동작까지 0.2초만 남는다. `as she reads`는 Q에서 은정의 서류 시선이 6초 넘게 이어졌던 동작도 다시 부른다. 은정에게는 고개가 보이게 움직이는 짧은 확인을 한 번 주고, 복귀 뒤 준호가 움직일 때까지 0.9초를 둔다. 꼬리의 콘티 기준은 5.4~9.6초로 옮기고, 양 끝은 생성본에서 세 사람 모두의 자세와 뜬 눈이 시작 그림과 맞는 장으로 고른다. 컷표 P 연기·넘어옴도 바꾼다",
+     "고칠문장": "ACTION: At about 6.0 s, the woman interviewer visibly dips her chin for one quick glance at the exposed part of her top sheet and returns her head and gaze to their first-frame positions by about 6.8 s. At about 7.7 s, the lead interviewer straightens his back so his chest and both shoulders rise together, then settles into his first-frame posture by about 8.5 s. Both keep their hands and pens in their first-frame positions."
+    },
+    {
+     "무엇": "시작 그림에서 태준의 펜촉이 왼손 윤곽에 겹쳐 보인다. 촉을 먼저 띄워 손을 벗어난 뒤 드러난 종이에 닿게 하고, Q에서 늘어진 메모 동작은 짧은 한 획으로 지정한다.",
+     "고칠문장": "ACTION: At about 1.4 s, the note-taker at the right of the frame looks down and lifts the pen tip slightly clear of his left hand. Keeping that hand in place, he guides the tip around its near edge onto the nearest exposed strip of the top sheet toward the bottom of the frame. He makes one short stroke to finish his note on the opening answer, lifts the tip clear, and restores his right hand, pen angle and gaze to their first-frame positions by about 2.6 s."
+    },
+    {
+     "무엇": "메모 복귀 바로 뒤의 `Then all three listen`은 콘티상 준호의 질문이 이어지는 2.6초에 듣기를 시작한다는 뜻으로 읽힌다. 실제 판에서는 반대로 질문이 끝난 뒤에도 메모가 이어질 수 있으므로 두 동작이 모두 끝난 시점을 기준으로 쓴다.",
+     "고칠문장": "ACTION: Once the lead interviewer has finished the question and softly closed his lips, and the note-taker has returned his hands, pen and gaze to their first-frame positions, all three look at the applicant with their lips closed for about 0.9 s before the first listening gesture."
+    }
+   ],
+   "새흠": [],
+   "모델": "gpt-6.2-sol"
+  }
+ }
+}
