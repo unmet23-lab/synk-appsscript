@@ -338,6 +338,7 @@ export const INSTRUCTORS = Object.freeze([
       ['법인 운영', 'AI 자동화 회사 SYNK 대표, 웹 서비스와 AI 광고 스튜디오 직접 구축'],
       ['한국어 SNS', '매일 자동으로 제작하고 발행하는 한국어 학습 채널 운영'],
       ['자동화 규모', '매일 60건 이상의 예약 업무와 20건 이상의 공개 전 자동 검수'],
+      ['특강 경력', '인천외고, 분당대진고, 수성고등학교, 한국보육원 외 다수 특강'],
     ]),
     // [짧은 레이블, 요약 문장, 월, 기관, 명패 제목, 명패 부제]. b.html과 c.html은 [0], [1]만 읽는다.
     awards: Object.freeze([
@@ -410,7 +411,7 @@ export const LINKS = Object.freeze({
 });
 
 export const ASSETS = Object.freeze({
-  hall: '../synk.im_새로짓기_20261119/시안/assets/hall.webp',
+  hall: './assets/hall-front.webp',
   sceneShift: '../워크스페이스_다시짓기_20261124/시안/img/scene-shift.jpg',
   logoShift: '../../마케팅/SHIFT_강사소개서_20261118/src/logo-shift-800.webp',
 });
