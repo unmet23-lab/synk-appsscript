@@ -3336,7 +3336,9 @@ test('GA2 · GB1: 받기는 계획 뒤 --적기가 더한 손 줄을 채널 잠�
   fs.rmSync(채널대기, { force: true });
   const 요약때잠금 = [];
   let 올린수 = 0;
-  const 옵션 = { 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 채널잠금기다림ms: 0, 읽기: 채널받기판(t, 'ga2b', { 'channel-followers/delta.jsonl': `${A('2026-12-06T01:34:00Z', 15)}\n` }).읽기,
+  // 2에서 --적기가 현재 시각(new Date())으로 기록하므로, 시간순병합에서 기존 줄 뒤에 붙도록 그보다 늦은 시각을 쓴다(12-06 이후 고정 시각 2026-12-06T01:34:00Z가 과거가 되며 깨짐 방지).
+  const 나중 = new Date(Date.now() + 60_000).toISOString();
+  const 옵션 = { 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 채널잠금기다림ms: 0, 읽기: 채널받기판(t, 'ga2b', { 'channel-followers/delta.jsonl': `${A(나중, 15)}\n` }).읽기,
     채널요약다시: () => { 요약때잠금.push(fs.existsSync(채널.장부잠금자리(작업본))); return { ok: true }; }, 올리기: async () => { 올린수 += 1; return { 결과: '올림' }; } };
   const 잠긴회차 = await 받기.받기(옵션);
   assert.ok(잠긴회차.요약.미룸.some((x) => x.startsWith('channel-followers/delta.jsonl(')), JSON.stringify(잠긴회차.요약));
