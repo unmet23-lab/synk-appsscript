@@ -1,8 +1,8 @@
 // SHIFT 대표 과정 7개와 시범 수업, 출강 안내 화면의 정본 자료. 원문은 담당 문서 「SHIFT 대표 강의」이고 여기서 새 사실을 더하지 않는다.
 // minutes가 null인 단계는 원문에 분 단위 시간이 없는 것이다. 어림으로 채우지 않는다.
 // 화면에 나오는 글은 담백한 합니다체와 명사형으로 쓰고, 가운뎃점과 줄표를 쓰지 않는다.
-// 결과물 예시(PREVIEWS)는 모두 가상 예시다. 강사 사실은 강사 소개서와 라이브 AI 강의 화면의 강사 카드에 있는 것만 옮긴다.
-// 하루 과정 둘은 하루 7시간 강의계획서의 짜임만 옮기고 금액은 옮기지 않는다.
+// 요청 비교, 틀린 문장, 완성물 견본은 모두 가상 예시이며 출강 운영 도구와 추천 로직이 쓴다. 강사 사실은 강사 소개서와 라이브 AI 강의 화면의 강사 카드에 있는 것만 옮긴다.
+// 진행 형태 넷(PROGRAM_FORMATS)은 2026-12-07 확정 시안 A 3차의 출강 포맷을 옮기고 금액은 옮기지 않는다.
 
 export const AUDIENCES = Object.freeze([
   { id: 'company', label: '기업', long: '기업 직원', nameLabel: '회사 이름', nameExample: '예: 우리 회사 교육팀' },
@@ -329,137 +329,93 @@ export const WORRY = Object.freeze({
   pilot: '학생이 AI로 직접 기획하고 만들어 보는 수업이 필요할 때',
 });
 
-/** 4번 과정의 견본 도구: 교육 물품 상자 계산기(SAMPLES의 tool과 같은 숫자). */
-export const CALC = Object.freeze({
-  title: '교육 물품 상자 계산기',
-  peopleLabel: '신청 인원', perLabel: '한 상자에 드는 수', resultLabel: '주문할 상자',
-  people: 27, per: 10,
-  checks: Object.freeze([{ people: 10, per: 10, boxes: 1 }, { people: 11, per: 10, boxes: 2 }, { people: 27, per: 10, boxes: 3 }].map(Object.freeze)),
-});
-
-const preview = (type, title, body) => Object.freeze({ type, title, sample: true, ...body });
+/**
+ * 진행 형태 넷(「진행 형태」 구역). 단일 특강, 4시간 워크숍, 하루 과정, 기관 맞춤과 4주 과정.
+ * 사실은 도서 조직도, 대표 강의 문서, 하루 7시간 강의계획서, 채널 문안, 기관용 소개서에서 옮겼고 금액은 옮기지 않는다.
+ * inquiryDur와 inquiryAud는 「이 포맷으로 문의하기」가 문의 양식에 미리 맞출 소요 시간과 대상이다.
+ * links의 from은 대표 과정 id 또는 시범 수업 'pilot'이다.
+ */
+export const PROGRAM_FORMATS = Object.freeze([
+  {
+    id: 'special', no: '01', title: '단일 특별강의', duration: '90분에서 2시간', tag: '도서 연계 특강',
+    inquiryDur: '2h', inquiryAud: 'company',
+    summary: '기업 전 직원, 기관, 학교를 대상으로 실제 AI 업무 방식을 시연하고 현장에서 내 업무 하나를 완성합니다.',
+    audience: '기업 전 직원, 공공기관, 대학, 교직원',
+    capacity: '30명 이내 실습, 강당형 다인원 시연 가능',
+    highlightLabel: '도서 연계',
+    highlight: 'SYNK 실전 AI 도서 시리즈(『실전 AI & 바이브 코딩 매뉴얼』 등)의 핵심 방법론을 저자 직강 특강으로 편성할 수 있습니다.',
+    links: [
+      { from: 'talk', label: '01 비개발자가 AI 셋과 일하는 법' },
+      { from: 'literacy', label: '07 AI 리터러시와 진로' },
+    ],
+  },
+  {
+    id: 'workshop', no: '02', title: '실무 집중 워크숍', duration: '4시간', tag: '핵심 결과물 완성',
+    inquiryDur: '4h', inquiryAud: 'company',
+    summary: '보고서, 업무 자동화, 바이브코딩 도구 제작, AI 광고 영상, 가게 홍보물 중 조직에 가장 시급한 과제 하나를 끝까지 완성합니다.',
+    audience: '실무 팀, 기획자, 마케터, 창업자, 소상공인',
+    capacity: '과정별 6명에서 20명 소규모 밀착 실습',
+    highlightLabel: '수업 방식',
+    highlight: '사전 설문으로 직무와 허용 도구를 확인한 뒤, 실습 과제를 조직의 실제 업무 형태로 맞춰 진행합니다.',
+    links: [
+      { from: 'report', label: '02 AI 문서와 보고서' },
+      { from: 'automation', label: '03 AI 업무 자동화 입문' },
+      { from: 'maker', label: '04 코딩 없이 내 도구 만들기' },
+      { from: 'video', label: '05 AI 영상, 싸 보이지 않게' },
+      { from: 'promo', label: '06 AI로 가게 홍보물 한 벌' },
+    ],
+  },
+  {
+    id: 'oneday', no: '03', title: '하루 종일 마스터 과정', duration: '7시간에서 8시간', tag: '하루 완성 트랙',
+    inquiryDur: 'day', inquiryAud: 'company',
+    summary: '오전에 기본기와 문서 설계를 끝내고, 오후에 반복 업무 자동화나 나만의 웹 도구 제작까지 하루 만에 마무리합니다.',
+    audience: '사무직, 공무원, 팀장, 비개발 직군, 창업자',
+    capacity: '12명 이내 집중 실습 (점심시간 별도)',
+    highlightLabel: '추천 연계',
+    highlight: '문서와 자동화 트랙(2번과 3번 연계) 또는 업무 활용과 도구 제작 트랙(1번과 4번 연계) 가운데 선택해 편성합니다.',
+    links: [
+      { from: 'report', label: '오전 02 AI 문서와 보고서' },
+      { from: 'automation', label: '오후 03 AI 업무 자동화 입문' },
+      { from: 'maker', label: '오후 04 코딩 없이 내 도구 만들기' },
+    ],
+  },
+  {
+    id: 'custom', no: '04', title: '기관 맞춤 및 4주 집중 과정', duration: '2차시에서 4주', tag: '학교, 공공, 팀 심화',
+    inquiryDur: '2h', inquiryAud: 'school',
+    summary: '학교 2차시와 4교시 수업, 교육청과 평생학습관 연수, 팀 단위 4주(매주 1회) 현업 적용 집중반을 목적에 맞게 설계합니다.',
+    audience: '중고등학생, 학부모, 교직원, 공무원, 기업 실무 팀',
+    capacity: '학교 학급 단위 또는 팀별 8명에서 12명',
+    highlightLabel: '편성 범위',
+    highlight: '학생 계정 없이 진행하는 학교 2차시 진로 수업, 4교시 창작 수업, 매주 업무 하나씩 자동화하는 4주 과정을 모두 지원합니다.',
+    links: [
+      { from: 'literacy', label: '07 AI 리터러시와 진로' },
+      { from: 'pilot', label: '학교 시범 수업' },
+    ],
+  },
+].map((f) => Object.freeze({ ...f, links: Object.freeze(f.links.map(Object.freeze)) })));
 
 /**
- * 과정마다 수업 뒤 남는 실습 결과물 견본. 모두 가상 예시다.
- * type: compare | report | automation | calculator | storyboard | promo | literacy | pilot
+ * 강사 둘. AI와 직접 관련된 자동화 회사, 자동화 SNS, 검증된 2026년 수상과 선정 실적만 싣는다.
+ * awards의 month, result, text는 출강 운영 도구(tools/shift-ops)의 강사 증거 카드가 쓰고, org, title, sub는 화면의 수상 명판이 쓴다.
  */
-export const PREVIEWS = Object.freeze({
-  talk: preview('compare', '한 줄 요청과 다섯 칸 요청 비교', {
-    note: '같은 업무를 두 가지 방식으로 요청한 결과입니다.',
-    jobs: COMPARE_JOBS,
-    slots: SLOTS,
-  }),
-  report: preview('report', '1쪽 보고서와 수치 대조표', {
-    note: '원자료와 한 줄씩 대조하면 그럴듯하지만 틀린 문장 3개가 드러납니다. 문장을 눌러 확인합니다.',
-    source: TRAP.source,
-    sentences: TRAP.sentences,
-    checklist: TRAP.checklist,
-  }),
-  automation: preview('automation', '중단 조건을 갖춘 자동화 설계서', {
-    note: '매주 반복하는 업무 하나를 AI가 먼저 처리하고, 이상이 있으면 멈춘 뒤 담당자에게 알립니다.',
-    card: Object.freeze([
-      ['맡긴 업무', '지난주 문의 기록을 유형별로 집계해 세 줄로 요약합니다.'],
-      ['실행 시점', '매주 월요일 오전 9시, 휴대폰 반복 알림에 맞춰 저장해 둔 요청을 실행합니다.'],
-      ['멈출 때', '숫자 칸이 비어 있거나 유형별 합계가 전체 건수와 다르면 요약을 멈추고 알립니다.'],
-      ['하지 않는 일', '고객에게 답장을 보내지 않고, 고객 이름과 연락처를 옮겨 적지 않습니다.'],
-      ['확인 담당', '팀 실무자 한 명이 원자료를 확인해 빈칸을 채운 뒤 다시 실행합니다.'],
-    ].map(Object.freeze)),
-    stopKey: '멈출 때',
-    test: '숫자 하나를 일부러 지운 자료를 넣자, 요약하지 않고 「3월 칸이 비어 있습니다」라고 알리며 멈췄습니다.',
-  }),
-  maker: preview('calculator', '설명 없이 바로 쓰는 업무 도구', {
-    note: '숫자를 바꿔 직접 확인할 수 있습니다. 수업에서는 이런 도구를 직접 만들어 공유 링크로 배포합니다.',
-    calc: CALC,
-  }),
-  video: preview('storyboard', '15초 세로 광고 4컷 콘티와 점검표', {
-    note: '동네 국숫집을 예로 든 콘티입니다. 인물이 나오는 컷에는 「가상인물」을 표시합니다.',
-    cuts: Object.freeze([
-      { sec: '0~3초', shot: '이른 아침, 사장님이 가게 셔터를 올린다.', role: '끝까지 보게 만드는 첫 장면', person: true },
-      { sec: '3~7초', shot: '손으로 뽑은 면을 끓는 물에 넣는다.', role: '인물, 장소, 조명을 끝까지 유지', person: true },
-      { sec: '7~12초', shot: '혼자 온 직장인이 첫 젓가락을 들고 웃는다.', role: '굳지 않은 자연스러운 연기', person: true },
-      { sec: '12~15초', shot: '김이 오르는 멸치국수 한 그릇과 가게 이름.', role: '마지막 3초는 제품이 주인공', person: false },
-    ].map(Object.freeze)),
-    checksTitle: '완성도 점검 다섯 원칙',
-    checks: SAMPLES[2].checks,
-  }),
-  promo: preview('promo', '가게 홍보물 세트', {
-    note: '동네 국숫집을 예로 든 세트입니다. 가게 말투에 맞게 다듬어 휴대폰에 저장합니다.',
-    intro: COMPARE_JOBS[2].five.result,
-    sns: Object.freeze([
-      '오늘 점심은 멸치국수 어떠세요? 11시에 문을 엽니다.',
-      '비빔국수는 말씀하시면 덜 맵게 준비합니다.',
-      '혼자 오셔도 편한 창가 자리가 있습니다. 2시까지 영업합니다.',
-    ]),
-    replies: Object.freeze([
-      { kind: '좋은 리뷰', text: '찾아 주셔서 감사합니다. 말씀하신 멸치국수 국물, 내일도 같은 맛으로 준비하겠습니다.' },
-      { kind: '아쉬운 리뷰', text: '오래 기다리시게 해서 죄송합니다. 점심 12시대가 가장 붐비니 11시 반 전에 오시면 바로 드실 수 있습니다.' },
-    ].map(Object.freeze)),
-  }),
-  literacy: preview('literacy', '기관 점검표와 학생 진로 설계지', {
-    note: '기관은 AI 활용 점검표를, 학생은 진로 설계지를 작성합니다.',
-    tabs: Object.freeze([{ id: 'org', label: '기관 점검표' }, { id: 'career', label: '학생 진로 설계지' }].map(Object.freeze)),
-    org: Object.freeze([
-      ['입력 금지 자료', '고객 개인정보, 공개 전 계약과 재무 자료, 내부 기밀'],
-      ['답변 확인 순서', '출처를 묻고, 원문을 확인하고, 다른 AI에 다시 묻습니다.'],
-      ['수치와 근거', `${TRAP.checklist[0]} ${TRAP.checklist[1]}`],
-      ['표시 기준', 'AI 활용 이미지와 가상인물에는 표시를 남깁니다.'],
-    ].map(Object.freeze)),
-    career: Object.freeze([
-      ['관심 분야', '동물병원'],
-      ['AI가 바꾸는 일', '예약 안내와 진료 기록 정리는 AI가 먼저 돕게 됩니다.'],
-      ['사람이 맡는 일', '아픈 동물을 직접 살피고 보호자를 안심시키는 일'],
-      ['준비할 역량', '관찰한 내용을 정확히 기록하는 능력, AI 답변을 검증하는 습관'],
-    ].map(Object.freeze)),
-  }),
-  pilot: preview('pilot', '요청을 다듬을수록 달라지는 그림 3장', {
-    note: '한 학생이 요청을 두 번 다듬은 기록입니다.',
-    rounds: Object.freeze([
-      { label: '처음', ask: '우주 고양이 그려 줘.' },
-      { label: '1차 수정', ask: '헬멧을 쓴 주황 고양이가 달 위에서 지구를 보는 그림.' },
-      { label: '2차 수정', ask: '같은 고양이를 그림책처럼 부드러운 색으로, 지구는 왼쪽 위에 작게.' },
-    ].map(Object.freeze)),
-  }),
-});
-
-/** 하루 7시간 연계 과정 둘. 대표 과정 두 개를 묶은 안이며, 날짜와 지역은 문의 시 협의한다. */
-export const DAY_COURSES = Object.freeze([
-  {
-    id: 'day-office', title: '보고서 작성부터 반복 업무 자동화까지',
-    audienceText: '보고서와 공문을 매주 작성하고 반복 업무가 많은 사무직, 공무원, 팀장',
-    hours: 7, capacityText: '12명 이내',
-    parts: Object.freeze([
-      { when: '오전 3시간', from: 'report', text: '2번 「AI 문서와 보고서」. 조직 양식에 맞춘 1쪽 보고서와 검토 점검표를 만듭니다.' },
-      { when: '오후 4시간', from: 'automation', text: '3번 「AI 업무 자동화 입문」. 매주 반복하는 업무 하나를 AI가 먼저 처리하도록 설계합니다.' },
-    ].map(Object.freeze)),
-  },
-  {
-    id: 'day-maker', title: '업무 활용부터 나만의 업무 도구 제작까지',
-    audienceText: '개발 경험이 없는 직장인, 기획자, 창업자, 소기업 대표',
-    hours: 7, capacityText: '12명 이내',
-    parts: Object.freeze([
-      { when: '오전 3시간', from: 'talk', text: '1번 특강과 요청문 실습. 실제 업무 하나를 AI로 끝내고 다시 쓸 요청문을 남깁니다.' },
-      { when: '오후 4시간', from: 'maker', text: '4번 「코딩 없이 내 도구 만들기」. 동료에게 바로 공유할 수 있는 웹 도구를 만듭니다.' },
-    ].map(Object.freeze)),
-  },
-].map(Object.freeze));
-
-/** 강사 둘. AI와 직접 관련된 자동화 회사, 자동화 SNS, 검증된 2026년 수상과 선정 실적만 싣는다. */
 export const INSTRUCTORS = Object.freeze([
   {
     id: 'yuho', name: '양유호', role: 'SYNK 대표, AI 자동화 회사 운영',
-    lead: '비개발자로서 AI 에이전트와 60건 이상의 예약 자동화로 회사를 운영합니다. 웹 서비스와 PC 앱 개발부터 AI 광고 영상 제작, 매일 자동 발행되는 한국어 학습 SNS까지 직접 구축해 실무에 쓰고 있습니다.',
+    lead: 'AI 에이전트로 웹 서비스, 영상 스튜디오, 한국어 자동화 SNS까지 회사 전체를 직접 운영합니다.',
     facts: Object.freeze([
-      ['자동화 회사', 'SYNK 운영. 웹 서비스, PC 앱, AI 광고 스튜디오를 직접 개발하고 무인으로 운영합니다.'],
-      ['자동화 SNS', '매일 자동으로 제작하고 발행하는 한국어 학습 SNS 운영(인스타그램 @synk.mn, 페이스북 SYNK)'],
-      ['자동화 규모', '매일 60건 이상 예약 자동화 업무, 공개 전 20건 이상 자동 검수 가동'],
+      ['법인 운영', 'AI 자동화 회사 SYNK 대표, 웹 서비스와 AI 광고 스튜디오 직접 구축'],
+      ['한국어 SNS', '매일 자동으로 제작하고 발행하는 한국어 학습 채널 운영'],
+      ['자동화 규모', '매일 60건 이상의 예약 업무와 20건 이상의 공개 전 자동 검수'],
+      ['특강 경력', '인천외고, 분당대진고, 수성고등학교, 한국보육원 외 다수 특강'],
     ].map(Object.freeze)),
-    awardsTitle: '2026년 수상과 선정',
+    awardsTitle: 'SYNK 강사진 최근 수상 및 공식 선정',
+    awardsAsOf: '2026년 기준',
     awards: Object.freeze([
-      { month: '12월', result: '우수상', text: '용산국제업무지구 AI 스마트도시 아이디어 공모전 「첫 100일 동행」' },
-      { month: '11월', result: '당선', text: '서울로미디어캔버스 단편 애니메이션 공모 「다리가 기억하는 것」(전시 중)' },
-      { month: '11월', result: '본선', text: '의왕시 청년 e-Room 창업아이디어 공모전 본선 진출' },
-      { month: '10월', result: '진출', text: '중소벤처기업부 모두의 창업 프로젝트 1라운드 진출(AI 한국어 교육)' },
-      { month: '9월', result: '선정', text: '소셜벤처 프렙스쿨 14기 선정' },
+      { month: '12월', result: '우수상', text: '용산국제업무지구 AI 스마트도시 아이디어 공모전 「첫 100일 동행」', org: '서울특별시', title: '서울시 용산 AI 스마트도시 수상작', sub: '용산국제업무지구 아이디어 공모 우수상, 「첫 100일 동행」' },
+      { month: '11월', result: '당선', text: '서울로미디어캔버스 단편 애니메이션 공모 「다리가 기억하는 것」(전시 중)', org: '서울특별시', title: '서울로미디어캔버스 공식 전시작', sub: '단편 애니메이션 공모 당선작 「다리가 기억하는 것」, 공공 미디어 상영 중' },
+      { month: '11월', result: '본선', text: '의왕시 청년 e-Room 창업아이디어 공모전 본선 진출', org: '의왕시', title: '의왕시 창업아이디어 파이널리스트', sub: '청년 e-Room 최종 본선' },
+      { month: '10월', result: '진출', text: '중소벤처기업부 모두의 창업 프로젝트 1라운드 진출(AI 한국어 교육)', org: '중소벤처기업부', title: '중소벤처기업부 모두의 창업 선정', sub: 'AI 한국어 교육 부문 1라운드' },
+      { month: '9월', result: '선정', text: '소셜벤처 프렙스쿨 14기 선정', org: '유원대 충남 앵커사업단', title: '소셜벤처 프렙스쿨 공식 선발', sub: '14기 창업 육성 과정' },
     ].map(Object.freeze)),
     channels: Object.freeze([
       { label: '인스타그램 @synk.mn', href: 'https://www.instagram.com/synk.mn/' },
@@ -473,6 +429,7 @@ export const INSTRUCTORS = Object.freeze([
     lead: '자신의 업무를 AI로 자동화해 운영하며, 그 실전 과정을 채널에 공개하고 있습니다.',
     facts: Object.freeze([]),
     awardsTitle: '',
+    awardsAsOf: '',
     awards: Object.freeze([]),
     channels: Object.freeze([
       { label: '페이스북 Korea with Zeo', href: 'https://www.facebook.com/profile.php?id=61596436391833' },
@@ -489,7 +446,7 @@ export const PROOF = Object.freeze([
   { n: '7', label: '90분 특강부터 하루 7시간 과정까지 준비한 대표 과정' },
 ].map(Object.freeze));
 
-/** 강사 회사의 실제 예약표 가운데 화면에 싣는 네 줄(서울 시각). */
+/** 강사 회사의 실제 예약표 가운데 화면에 싣는 네 줄(서울 시각). when이 없으면 상시다. */
 export const SCHEDULE = Object.freeze([
   { time: '05:00', what: '반응 좋은 공개 콘텐츠 조사', when: '매일' },
   { time: '07:00', what: '당일 게시 영상 제작', when: '하루 2회' },

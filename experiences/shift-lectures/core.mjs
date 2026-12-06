@@ -1,6 +1,6 @@
-// 과정 고르기, 추천, 문의 글과 요약서, 실습 견본 채점. 화면과 저장소를 쓰지 않는 순수 함수만 둔다.
+// 과정 고르기, 추천, 진행 형태, 문의 글과 요약서, 틀린 문장 채점. 화면과 저장소를 쓰지 않는 순수 함수만 둔다.
 // 화면에 나오는 글은 담백한 합니다체로 쓰고, 가운뎃점과 줄표를 쓰지 않는다.
-import { AUDIENCES, DURATIONS, GOALS, MONTHS, NAME_LABEL, LECTURES, PILOT, TRAP, COMPARE_JOBS, LINKS } from './data.mjs?v=2';
+import { AUDIENCES, DURATIONS, GOALS, MONTHS, NAME_LABEL, LECTURES, PILOT, TRAP, COMPARE_JOBS, PROGRAM_FORMATS, LINKS } from './data.mjs?v=3';
 
 export const MAX_PEOPLE = 500;
 const labelOf = (list, id, key = 'label') => list.find((x) => x.id === id)?.[key] ?? '';
@@ -236,7 +236,7 @@ export function evaluateTrapQuiz(answers = {}) {
   };
 }
 
-/* ---------- 출강 안내 화면(시안 A)에서 쓰는 순수 함수 ---------- */
+/* ---------- 출강 안내 화면(시안 A 3차)에서 쓰는 순수 함수 ---------- */
 
 /** 과정 번호로 찾기. 시범 수업도 찾는다. 없으면 null. */
 export const lectureById = (id) => LECTURES.find((l) => l.id === id) ?? (id === PILOT.id ? PILOT : null);
@@ -245,20 +245,6 @@ export const lectureById = (id) => LECTURES.find((l) => l.id === id) ?? (id === 
 export function lecturesFor(audience) {
   const list = LECTURES.filter((l) => !audience || l.audiences.includes(audience));
   return audience === 'school' ? [...list, PILOT] : list;
-}
-
-/** 상자 수 계산. 숫자가 아니거나 0 이하면 null. */
-export function calcBoxes(people, per) {
-  const p = Math.floor(Number(String(people ?? '').trim() || NaN));
-  const q = Math.floor(Number(String(per ?? '').trim() || NaN));
-  if (!Number.isFinite(p) || !Number.isFinite(q) || p <= 0 || q <= 0) return null;
-  return Math.ceil(p / q);
-}
-
-/** 지금 입력이 미리 적어 둔 정답 줄과 일치하는지(줄마다 true, false). */
-export function calcMatches(people, per, checks) {
-  const n = calcBoxes(people, per);
-  return checks.map((c) => n != null && c.people === Math.floor(Number(people)) && c.per === Math.floor(Number(per)) && c.boxes === n);
 }
 
 /** 고른 과정이 받는 소요 시간. 하루는 4시간 판이 있는 과정만 받는다. 과정이 없으면 모두. */
@@ -332,9 +318,80 @@ export function mailtoFor(f) {
   return `${LINKS.mail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(buildSummary(f))}`;
 }
 
+/** 메일 직통 문의 본문에 미리 적는 칸들. */
+export const DIRECT_MAIL_LINES = Object.freeze(['대상(기업, 회사, 학교 등): ', '희망 시간: ', '예상 인원: ', '희망 일정: ', '기관명과 담당자: ']);
+
+/** 메일 직통 문의에 넣을 선택 하나. 과정이면 번호와 제목, 진행 형태면 번호와 제목, 시간. 없으면 null. */
+export function directMailContext(kind, id) {
+  if (kind === '과정') {
+    const l = lectureById(id);
+    return l ? { kind, label: `${l.no ? String(l.no).padStart(2, '0') : '시범'} ${l.title}` } : null;
+  }
+  if (kind === '포맷') {
+    const fm = formatById(id);
+    return fm ? { kind, label: `${fm.no} ${fm.title} (${fm.duration})` } : null;
+  }
+  return null;
+}
+
+/**
+ * 메일 직통 문의의 제목, 본문, mailto 주소. ctx는 { kind, label } 또는 null이다.
+ * href는 제목과 본문을 늘 담고, hero는 선택이 있을 때만 제목과 본문을 담는다(선택이 없으면 주소만).
+ */
+export function buildDirectMail(ctx, email = LINKS.mail.replace(/^mailto:/, '')) {
+  const sel = ctx && ctx.label ? { kind: String(ctx.kind ?? '선택'), label: cleanLine(ctx.label, 80) } : null;
+  const subject = sel ? `SHIFT 출강 문의: ${sel.label}` : 'SHIFT 출강 문의';
+  const body = (sel ? [`선택한 ${sel.kind}: ${sel.label}`, ''] : []).concat(DIRECT_MAIL_LINES).join('\n');
+  // 허용한 메일 주소(LINKS.mail)에서 받는 주소만 바꾼다. 공개 파일 점검이 mailto 글자 그대로를 허용 목록과 대 보기 때문이다.
+  const to = LINKS.mail.replace(/:.*$/, `:${cleanLine(email, 120)}`);
+  const href = `${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return { subject, body, href, hero: sel ? href : to };
+}
+
 /** 문의 단계 표시줄의 상태. 단계: '1' | '2' | '3' | 'done'. */
 export function stepperState(step) {
   const order = ['1', '2', '3', 'done'];
   const at = Math.max(0, order.indexOf(step));
   return order.slice(0, 3).map((s, i) => ({ step: s, now: i === at, done: i < at, disabled: step === 'done' || i > at }));
+}
+
+/** 다른 구역에서 과정 하나를 열 때 고를 대상 필터. 전체 목록에 있으면 전체(''), 시범 수업처럼 없으면 그 과정의 첫 대상. */
+export function filterToShow(id) {
+  if (LECTURES.some((l) => l.id === id)) return '';
+  return lectureById(id)?.audiences[0] ?? '';
+}
+
+/** 커리큘럼 상세 접힘 줄의 시간 안내. 모든 단계에 분이 있으면 수업 합계와 휴식을 붙인다. */
+export function planInfo(l) {
+  const timed = l.steps.length > 0 && l.steps.every((s) => s.minutes != null);
+  if (!timed) return l.planLabel;
+  const sum = l.steps.reduce((a, s) => a + s.minutes, 0);
+  return `${l.planLabel}, 수업 ${sum}분${l.breakMinutes ? `, 휴식 ${l.breakMinutes}분 별도` : ''}`;
+}
+
+/** 진행 형태 하나. 없으면 null. */
+export const formatById = (id) => PROGRAM_FORMATS.find((f) => f.id === id) ?? null;
+
+/** 과정이 진행 형태의 대상과 소요 시간에 맞는지. 하루는 4시간 판이 있는 과정만 맞는다. */
+export function fitsFormat(id, audience, duration) {
+  const l = lectureById(id);
+  return !!l && l.audiences.includes(audience) && fitsTime(l, duration);
+}
+
+/** 「이 포맷으로 문의하기」가 미리 적는 요청 사항 한 줄. */
+export const formatMemo = (fm) => `희망 진행 형태: ${fm.title}`;
+
+/**
+ * 「이 포맷으로 문의하기」: 포맷의 대상과 소요 시간을 문의 양식에 맞추고, 둘에 맞는 첫 연계 과정을 고른다.
+ * 맞는 과정이 없으면 과정 추천 요청('')으로 둔다. 요청 사항은 비어 있거나 앞서 자동으로 적은 글일 때만 바꾼다.
+ * 돌려주는 값: 양식에 덮어쓸 { audience, lecture, duration, memo }와 다음에 비교할 autoMemo.
+ */
+export function applyFormat(fm, form = {}, prevAutoMemo = '') {
+  const audience = fm.inquiryAud;
+  const duration = fm.inquiryDur;
+  const lecture = fm.links.map((k) => k.from).find((id) => fitsFormat(id, audience, duration)) ?? '';
+  const memoNow = String(form.memo ?? '');
+  const autoMemo = formatMemo(fm);
+  const replace = !memoNow.trim() || memoNow === prevAutoMemo;
+  return { fields: { audience, lecture, duration, memo: replace ? autoMemo : memoNow }, autoMemo: replace ? autoMemo : prevAutoMemo, memoChanged: replace };
 }

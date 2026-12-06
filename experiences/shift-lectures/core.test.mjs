@@ -6,16 +6,17 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   AUDIENCES, DURATIONS, GOALS, MONTHS, LECTURES, PILOT, TRAP, COMPARE_JOBS, SLOTS, SAMPLES,
-  WORRY, CALC, PREVIEWS, DAY_COURSES, INSTRUCTORS, PROOF, SCHEDULE, FACTS, LINKS,
-} from './data.mjs?v=2';
+  WORRY, PROGRAM_FORMATS, INSTRUCTORS, PROOF, SCHEDULE, FACTS, LINKS,
+} from './data.mjs?v=3';
 import {
   filterLectures, parsePeople, recommendLectures, buildInquiryDraft, evaluateTrapQuiz, checklistFor, fitNotes, cleanLine, detailFor,
-  audienceFor, durationFor, studentsOnly, lectureById, lecturesFor, calcBoxes, calcMatches, allowedDurations, durationHint, peopleHint,
+  audienceFor, durationFor, studentsOnly, lectureById, lecturesFor, allowedDurations, durationHint, peopleHint,
   okEmail, contactErrors, summaryRows, buildSummary, mailtoFor, stepperState, MAX_PEOPLE,
-} from './core.mjs?v=2';
+  filterToShow, planInfo, formatById, fitsFormat, formatMemo, applyFormat, buildDirectMail, directMailContext, DIRECT_MAIL_LINES,
+} from './core.mjs?v=3';
 
 const {
-  inspect, inspectTone, inspectLinks, inspectPages, inspectCsp, inspectData, inspectLicense, inspectWoff2, inspectFonts, missingChars, FONTS, ASSETS, OUT_DIR,
+  inspect, inspectTone, inspectLinks, inspectPages, inspectCsp, inspectData, inspectFormats, inspectLicense, inspectWoff2, inspectFonts, missingChars, FONTS, ASSETS, OUT_DIR,
 } = createRequire(import.meta.url)('../../tools/build-shift-lectures.js');
 const ids = (list) => list.map((l) => l.id);
 const rec = (input) => recommendLectures(LECTURES, input);
@@ -23,7 +24,7 @@ const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
 const SHOWN = ['index.html', 'app.js', 'core.mjs', 'data.mjs'];
 /** 화면에 나올 수 있는 모든 자료 글을 하나로 모은다. */
 const allStrings = (v) => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(allStrings) : v && typeof v === 'object' ? Object.values(v).flatMap(allStrings) : []);
-const DATA_TEXT = allStrings({ AUDIENCES, DURATIONS, GOALS, MONTHS, LECTURES, PILOT, TRAP, COMPARE_JOBS, SAMPLES, WORRY, CALC, PREVIEWS, DAY_COURSES, INSTRUCTORS, PROOF, SCHEDULE, FACTS }).join('\n');
+const DATA_TEXT = allStrings({ AUDIENCES, DURATIONS, GOALS, MONTHS, LECTURES, PILOT, TRAP, COMPARE_JOBS, SAMPLES, WORRY, PROGRAM_FORMATS, INSTRUCTORS, PROOF, SCHEDULE, FACTS }).join('\n');
 const TONE = /해요|드려요|봐요|돼요|거예요|예요|이에요|강의 일곱|듣는 분|쪽 안 길|어디로 답드릴지|손에 남아요|챙겨 드려요|견줘/;
 
 /* ---------- 자료 ---------- */
@@ -35,41 +36,41 @@ test('대표 과정 7개와 시범 수업의 칸이 모두 차 있고 시간 합
   assert.equal(PILOT.totalMinutes, 90);
 });
 
-test('시안 A 자료가 data.mjs 한 곳에 모두 있다', () => {
-  for (const id of [...ids(LECTURES), PILOT.id]) {
-    assert.ok(WORRY[id], `고민 ${id}`);
-    assert.ok(PREVIEWS[id]?.sample && PREVIEWS[id].title && PREVIEWS[id].note, `견본 ${id}`);
+test('시안 A 3차 자료가 data.mjs 한 곳에 모두 있고 실습 예시 견본은 없다', async () => {
+  for (const id of [...ids(LECTURES), PILOT.id]) assert.ok(WORRY[id], `고민 ${id}`);
+  const data = await import('./data.mjs?v=3');
+  for (const gone of ['PREVIEWS', 'CALC', 'DAY_COURSES']) assert.ok(!(gone in data), `${gone}는 시안 A 3차에서 뺐다`);
+  // 진행 형태 넷: 단일 특강, 4시간 워크숍, 하루 과정, 기관 맞춤과 4주 과정.
+  assert.deepEqual(PROGRAM_FORMATS.map((f) => [f.no, f.id, f.inquiryAud, f.inquiryDur]), [
+    ['01', 'special', 'company', '2h'], ['02', 'workshop', 'company', '4h'], ['03', 'oneday', 'company', 'day'], ['04', 'custom', 'school', '2h'],
+  ]);
+  assert.deepEqual(PROGRAM_FORMATS.map((f) => f.title), ['단일 특별강의', '실무 집중 워크숍', '하루 종일 마스터 과정', '기관 맞춤 및 4주 집중 과정']);
+  for (const f of PROGRAM_FORMATS) {
+    assert.ok(Object.isFrozen(f) && Object.isFrozen(f.links), f.id);
+    for (const k of f.links) assert.ok(lectureById(k.from), `${f.id} ${k.from}`);
   }
-  assert.deepEqual(Object.values(PREVIEWS).map((p) => p.type), ['compare', 'report', 'automation', 'calculator', 'storyboard', 'promo', 'literacy', 'pilot']);
-  assert.equal(PREVIEWS.talk.jobs.length, 3);
-  assert.equal(PREVIEWS.report.sentences.filter((s) => s.trap).length, 3);
-  assert.equal(PREVIEWS.report.sentences.length, 6);
-  assert.ok(PREVIEWS.automation.card.some(([k]) => k === PREVIEWS.automation.stopKey));
-  assert.equal(PREVIEWS.video.cuts.length, 4);
-  assert.equal(PREVIEWS.video.checks.length, 5);
-  assert.deepEqual([PREVIEWS.promo.sns.length, PREVIEWS.promo.replies.length], [3, 2]);
-  assert.deepEqual(PREVIEWS.literacy.tabs.map((t) => t.id), ['org', 'career']);
-  for (const t of PREVIEWS.literacy.tabs) assert.ok(PREVIEWS.literacy[t.id].length >= 4);
-  assert.equal(PREVIEWS.pilot.rounds.length, 3);
-  // 하루 과정은 대표 과정 둘을 오전 3시간, 오후 4시간으로 묶는다.
-  for (const d of DAY_COURSES) {
-    assert.equal(d.hours, 7);
-    assert.deepEqual(d.parts.map((p) => p.when), ['오전 3시간', '오후 4시간']);
-    for (const p of d.parts) assert.ok(lectureById(p.from), p.from);
-  }
+  assert.deepEqual(PROGRAM_FORMATS.find((f) => f.id === 'workshop').links.map((k) => k.from), ['report', 'automation', 'maker', 'video', 'promo']);
+  assert.ok(PROGRAM_FORMATS.find((f) => f.id === 'custom').links.some((k) => k.from === 'pilot'));
   assert.deepEqual(PROOF.map((p) => p.n), ['60+', '20+', '7']);
-  assert.equal(SCHEDULE.length, 4);
+  assert.deepEqual(SCHEDULE.map((s) => s.time), ['05:00', '07:00', '14:00', '5분마다']);
+  assert.ok(SCHEDULE.every((s) => s.what && s.when));
   assert.deepEqual(INSTRUCTORS.map((p) => p.name), ['양유호', '김재헌']);
   assert.equal(`${FACTS.doneTitle} ${FACTS.done}`, '문의 요약서가 준비되었습니다. 아래 「이메일로 보내기」로 바로 발송하시거나 내용을 복사해 hello@synk.im으로 보내 주시면 일정과 견적을 회신합니다.');
   assert.ok(!fs.existsSync(new URL('./data-adapter.mjs', import.meta.url)));
 });
 
-test('강사 소개는 AI와 직접 관련된 이력만 싣는다', () => {
+test('강사 소개는 AI와 직접 관련된 이력만 싣고, 수상 명판과 운영 도구가 같은 수상 자료를 쓴다', () => {
   const yuho = INSTRUCTORS[0];
   const text = allStrings(INSTRUCTORS).join('\n');
-  assert.ok(/60건 이상/.test(yuho.lead) && yuho.facts.some(([k]) => k === '자동화 SNS'));
+  assert.ok(yuho.facts.some(([k, v]) => k === '자동화 규모' && /60건 이상/.test(v)));
+  assert.deepEqual(yuho.facts.map(([k]) => k), ['법인 운영', '한국어 SNS', '자동화 규모', '특강 경력']);
   assert.ok(text.includes('@synk.mn') && text.includes('페이스북 SYNK'));
   assert.deepEqual(yuho.awards.map((a) => a.month), ['12월', '11월', '11월', '10월', '9월']);
+  // 명판(org, title, sub)과 출강 운영 도구의 증거 카드(month, result, text)가 같은 줄을 쓴다.
+  for (const a of yuho.awards) for (const k of ['month', 'result', 'text', 'org', 'title', 'sub']) assert.ok(a[k], `${a.title} ${k}`);
+  assert.deepEqual(yuho.awards.slice(0, 2).map((a) => a.title), ['서울시 용산 AI 스마트도시 수상작', '서울로미디어캔버스 공식 전시작']);
+  assert.equal(yuho.awardsTitle, 'SYNK 강사진 최근 수상 및 공식 선정');
+  assert.equal(yuho.awardsAsOf, '2026년 기준');
   assert.ok(!/학력|대학교|졸업|배우|무대|연기|몽골|학원|뮤지컬/.test(text), '과거 이력');
   assert.equal(INSTRUCTORS[1].awards.length, 0);
 });
@@ -119,7 +120,7 @@ test('금지어 검사기가 실제로 나쁜 글을 잡는다', () => {
 test('완성도 점검과 강사 이미지 문구가 금지어에 걸리지 않게 정리돼 있다', () => {
   const all = SHOWN.map(read).join('\n');
   assert.ok(!/AI로 만든|AI가 만든|AI ?생성/.test(all));
-  assert.ok(all.includes('AI 활용 이미지') && all.includes('가상인물'));
+  assert.ok(all.includes('AI를 활용한 이미지') && all.includes('가상인물'));
   assert.ok(!/\d ?원칙/.test(all), '숫자 뒤 원칙은 강의료 숫자 검사에 걸린다');
 });
 
@@ -131,10 +132,14 @@ test('공개 파일에 금지어, 컴퓨터 경로, 인라인 코드가 없다',
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|\beval\(|new Function|cssText|setAttribute\(\s*['"]style/.test(js));
   const html = read('index.html');
   assert.ok(!/<style\b|\sstyle\s*=|\son[a-z]+\s*=/i.test(html));
-  assert.deepEqual([...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]), ['<script type="module" src="./app.js?v=2">']);
+  assert.deepEqual([...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]), ['<script type="module" src="./app.js?v=3">']);
   assert.ok(html.includes('<meta name="synk-visit-scope" content="excluded">') && !html.includes('visit-count.js'));
-  // 젤리 알약은 transform, width, height만 직접 칠하고, 복사용 글 칸은 클래스로 화면 밖에 둔다.
-  assert.deepEqual([...new Set([...read('app.js').matchAll(/\.style\.(\w+)/g)].map((m) => m[1]))].sort(), ['height', 'transform', 'width']);
+  // 젤리 알약은 transform, width, height만 직접 칠하고, 아틀리에 무대의 빛은 CSS 변수 --mx, --my만 CSSOM으로 적는다.
+  // (CSSOM은 style-src 'self'를 어기지 않는다. style 속성 글이나 cssText는 쓰지 않는다.) 복사용 글 칸은 클래스로 화면 밖에 둔다.
+  const app = read('app.js');
+  assert.deepEqual([...new Set([...app.matchAll(/\.style\.(\w+)/g)].map((m) => m[1]))].sort(), ['height', 'setProperty', 'transform', 'width']);
+  assert.deepEqual([...app.matchAll(/\.style\.setProperty\(\s*'([^']+)'/g)].map((m) => m[1]), ['--mx', '--my']);
+  assert.ok(/radial-gradient\(360px circle at var\(--mx,50%\) var\(--my,0%\)/.test(read('style.css')));
   assert.ok(read('app.js').includes("class: 'sr-copy'") && /\.sr-copy\{position:fixed;left:-9999px/.test(read('style.css')));
 });
 
@@ -152,7 +157,7 @@ test('보안 정책이 정확하고, 비거나 느슨하면 점검에 걸린다'
 test('링크와 그림은 폴더 안 파일이나 허용한 바깥 주소만 가리키고 모두 있다', () => {
   assert.deepEqual(inspectLinks(), []);
   for (const f of [...SHOWN, 'style.css']) assert.ok(!/['"(]\.\.\//.test(read(f)), `${f}: 폴더 밖 상대 경로`);
-  for (const f of ['img/hall.webp', 'img/t-yuho.webp', 'img/t-jaeheon.webp', 'files/shift-instructor-intro.pdf']) {
+  for (const f of ['img/hall-front.webp', 'img/t-yuho.webp', 'img/t-jaeheon.webp', 'files/shift-instructor-intro.pdf']) {
     const buf = fs.readFileSync(path.join(OUT_DIR, f));
     assert.ok(buf.length > 1000, f);
     assert.equal(buf.subarray(0, 4).toString('latin1'), f.endsWith('.pdf') ? '%PDF' : 'RIFF', f);
@@ -174,7 +179,7 @@ test('링크와 그림은 폴더 안 파일이나 허용한 바깥 주소만 가
 test('파일 버전이 index.html, app.js, core.mjs, 시험 사이에서 같다', () => {
   const html = read('index.html');
   const want = /app\.js(\?v=\d+)/.exec(html)[1];
-  assert.equal(want, '?v=2');
+  assert.equal(want, '?v=3');
   assert.ok(html.includes(`style.css${want}`) && html.includes(`SUIT-Variable.woff2${want}`));
   for (const [f, n] of [['app.js', 2], ['core.mjs', 1], ['core.test.mjs', 2]]) {
     const found = [...read(f).matchAll(/from '\.\/\w+\.mjs([^']*)'/g)].map((m) => m[1]);
@@ -186,12 +191,15 @@ test('파일 버전이 index.html, app.js, core.mjs, 시험 사이에서 같다'
 test('첫 화면, 내비게이션, 문의 단계 문구가 확정 시안과 맞다', () => {
   const html = read('index.html');
   for (const s of ['기업, 기관, 학교, 소상공인 맞춤 출강', '이론 말고,<br>실무 결과물까지 끝냅니다', '>출강 문의하기<', '>강사 소개서 PDF<', '>3분 무료 체험<', '>AI 강의 홈<',
-    '>커리큘럼<', '>하루 과정<', '>강사<', '>출강 문의<', '7개 대표 과정', '하루 7시간 집중 과정', '>과정 선택<', '>인원 및 일정<', '>담당자 연락처<', '>요약서 복사<', '>이메일로 보내기<', '>다시 작성<']) {
+    '>커리큘럼<', '>진행 형태<', '>강사<', '>출강 문의<', '7개 대표 과정', '목적과 일정에 맞춘 4가지 출강 포맷', '실제 가동 중인 자동화',
+    '강의 문의는 메일 한 통으로 충분합니다', '어떤 강의 문의든 대상과 일정에 맞춰 출강을 편성합니다.', '>강의 문의 전용 메일<', '진행 여부와 일정, 견적을 메일로 회신합니다',
+    '>문의 대상<', '>가능한 강의 시간<', '>출강 일정과 견적<', '>hello@synk.im<', '>선택 해제<', '>메일 바로 쓰기<', '>메일 주소 복사<']) {
     assert.ok(html.includes(s), s);
   }
   // 서버로 보낸 것처럼 말하지 않는다.
   assert.ok(!/접수되었습니다|접수했습니다|전송되었습니다|받았습니다/.test(SHOWN.map(read).join('\n')));
-  assert.ok(html.includes('문의 요약서가 준비되었습니다.'));
+  // 3단계 입력 양식의 글은 남지 않는다.
+  for (const s of ['>과정 선택<', '>인원 및 일정<', '>담당자 연락처<', '>요약서 복사<', '>다시 작성<', '문의 요약서 만들기']) assert.ok(!html.includes(s), s);
   // 하단 플로팅 바, 다크 위 흰 요약판, 초록 단추를 쓰지 않는다.
   const css = read('style.css');
   assert.ok(!/position:\s*fixed;[^}]*bottom:\s*0/.test(css));
@@ -272,20 +280,42 @@ test('글꼴 저작권 안내는 전문이 같아야 통과한다', () => {
 test('대상이나 길이가 빈 과정은 점검에 걸린다', async () => {
   for (const hole of [{ audiences: [] }, { durations: [] }, { audiences: undefined }, { durations: undefined }]) {
     const bad = await inspectData({ LECTURES: LECTURES.map((l, i) => (i ? l : { ...l, ...hole })) });
-    assert.deepEqual(bad, ['talk: 대상이나 길이가 비었음']);
+    // 특강 포맷이 이을 수 있는 유일한 과정이 비어 진행 형태 점검도 함께 걸린다.
+    assert.deepEqual(bad, ['talk: 대상이나 길이가 비었음', '진행 형태 special: 문의 대상과 소요 시간에 맞는 연계 과정 없음']);
   }
 });
 
-test('고민 한 줄, 견본, 견본 종류, 하루 과정 연결, 목표 id가 어긋나면 점검에 걸린다', async () => {
+test('고민 한 줄, 목표 id, 수상 칸이 어긋나면 점검에 걸린다', async () => {
   const { talk: _w, ...noWorry } = WORRY;
   assert.deepEqual(await inspectData({ WORRY: noWorry }), ['talk: WORRY 없음']);
-  const { report: _p, ...noPreview } = PREVIEWS;
-  assert.deepEqual(await inspectData({ PREVIEWS: noPreview }), ['report: PREVIEWS 없음']);
-  assert.deepEqual(await inspectData({ PREVIEWS: { ...PREVIEWS, maker: { ...PREVIEWS.maker, type: 'calc' } } }), ['maker: 모르는 견본 종류 calc']);
-  const badDay = DAY_COURSES.map((d, i) => (i ? d : { ...d, parts: [{ ...d.parts[0], from: 'nope' }, d.parts[1]] }));
-  assert.deepEqual(await inspectData({ DAY_COURSES: badDay }), [`${DAY_COURSES[0].id}: 모르는 과정 nope`]);
   const badGoal = LECTURES.map((l, i) => (i ? l : { ...l, goals: ['nope'], related: ['talk'] }));
   assert.deepEqual(await inspectData({ LECTURES: badGoal }), ['talk: 모르는 목표 nope', 'talk: 모르는 목표 talk']);
+  const noOrg = INSTRUCTORS.map((p, i) => (i ? p : { ...p, awards: p.awards.map((a, j) => (j ? a : { ...a, org: '' })) }));
+  assert.deepEqual(await inspectData({ INSTRUCTORS: noOrg }), [`수상 ${INSTRUCTORS[0].awards[0].title}: org 비었음`]);
+});
+
+test('진행 형태의 연계 과정, 문의 대상과 소요 시간이 어긋나면 점검에 걸린다', async () => {
+  const ctx = { PROGRAM_FORMATS, LECTURES, PILOT, AUDIENCES, DURATIONS };
+  assert.deepEqual(inspectFormats(ctx), []);
+  const with0 = (patch) => PROGRAM_FORMATS.map((f, i) => (i ? f : { ...f, ...patch }));
+  const first = PROGRAM_FORMATS[0];
+  assert.deepEqual(inspectFormats({ ...ctx, PROGRAM_FORMATS: with0({ links: [{ from: 'nope', label: '01 없음' }] }) }),
+    ['진행 형태 special: 모르는 과정 nope', '진행 형태 special: 문의 대상과 소요 시간에 맞는 연계 과정 없음']);
+  assert.deepEqual(inspectFormats({ ...ctx, PROGRAM_FORMATS: with0({ inquiryDur: '3h' }) }),
+    ['진행 형태 special: 모르는 소요 시간 3h', '진행 형태 special: 문의 대상과 소요 시간에 맞는 연계 과정 없음']);
+  assert.deepEqual(inspectFormats({ ...ctx, PROGRAM_FORMATS: with0({ inquiryAud: 'army' }) }),
+    ['진행 형태 special: 모르는 문의 대상 army', '진행 형태 special: 문의 대상과 소요 시간에 맞는 연계 과정 없음']);
+  // 특강(2시간)에 4시간 과정만 이으면 양식이 과정을 미리 고를 수 없다.
+  assert.deepEqual(inspectFormats({ ...ctx, PROGRAM_FORMATS: with0({ links: [{ from: 'automation', label: '03 AI 업무 자동화 입문' }] }) }),
+    ['진행 형태 special: 문의 대상과 소요 시간에 맞는 연계 과정 없음']);
+  assert.deepEqual(inspectFormats({ ...ctx, PROGRAM_FORMATS: with0({ links: [{ from: 'talk', label: '01 엉뚱한 이름' }, ...first.links.slice(1)] }) }),
+    ['진행 형태 special: talk 이름표가 과정 제목과 다름']);
+  assert.deepEqual(inspectFormats({ ...ctx, PROGRAM_FORMATS: with0({ no: '05', summary: '' }) }), ['진행 형태 special: 번호 05', '진행 형태 special: summary 비었음']);
+  assert.deepEqual(inspectFormats({ ...ctx, PROGRAM_FORMATS: PROGRAM_FORMATS.slice(1) }), ['진행 형태가 넷이 아니다: 3']);
+  assert.deepEqual(inspectFormats({ ...ctx, PROGRAM_FORMATS: PROGRAM_FORMATS.map((f, i) => (i === 1 ? { ...f, id: 'special' } : f)) }), ['진행 형태 special: id가 비었거나 겹침']);
+  // 데이터 점검(inspectData)도 진행 형태를 함께 본다.
+  assert.deepEqual(await inspectData({ PROGRAM_FORMATS: with0({ inquiryAud: 'army' }) }),
+    ['진행 형태 special: 모르는 문의 대상 army', '진행 형태 special: 문의 대상과 소요 시간에 맞는 연계 과정 없음']);
 });
 
 /* ---------- 기존 추천과 문의 글 로직 ---------- */
@@ -483,8 +513,6 @@ test('견본 숫자가 실제 계산과 맞다', () => {
     const [n, box] = c.match(/\d+/g).map(Number);
     assert.equal(Math.ceil(n / 10), box);
   }
-  for (const k of CALC.checks) assert.equal(calcBoxes(k.people, k.per), k.boxes);
-  assert.equal(calcBoxes(CALC.people, CALC.per), 3);
 });
 
 test('고른 과정에 맞춰 문의 대상을 정한다', () => {
@@ -590,17 +618,8 @@ test('과정 찾기와 대상별 과정 줄: 전체는 7개, 학교는 시범 �
   assert.deepEqual([...seen].sort(), [...ids(LECTURES), 'pilot'].sort());
 });
 
-test('상자 계산기: 올림 계산, 잘못된 입력, 정답 줄 일치', () => {
-  for (const [p, q, want] of [[27, 10, 3], ['45', '10', 5], ['31', '8', 4], [10, 10, 1], [11, 10, 2], [1, 1, 1], ['7.9', '2', 4]]) assert.equal(calcBoxes(p, q), want, `${p}/${q}`);
-  for (const [p, q] of [['', 10], [10, ''], [0, 10], [10, 0], [-5, 2], ['abc', 2], [null, 2], [undefined, undefined], ['  ', 3]]) assert.equal(calcBoxes(p, q), null, `${p}/${q}`);
-  assert.deepEqual(calcMatches(27, 10, CALC.checks), [false, false, true]);
-  assert.deepEqual(calcMatches('11', '10', CALC.checks), [false, true, false]);
-  assert.deepEqual(calcMatches('45', '10', CALC.checks), [false, false, false]);
-  assert.deepEqual(calcMatches('', '10', CALC.checks), [false, false, false]);
-});
-
-test('보고서 견본: 오류 문장 3개를 눌러야 3/3이 되고 맞는 문장은 세지 않는다', () => {
-  const traps = PREVIEWS.report.sentences.filter((s) => s.trap).map((s) => s.id);
+test('틀린 문장 채점: 오류 문장 3개를 골라야 3/3이 되고 맞는 문장은 세지 않는다', () => {
+  const traps = TRAP.sentences.filter((s) => s.trap).map((s) => s.id);
   assert.equal(evaluateTrapQuiz({ picked: [] }).score, 0);
   assert.equal(evaluateTrapQuiz({ picked: ['s1', 's3', 's5'] }).score, 0);
   assert.equal(evaluateTrapQuiz({ picked: traps.slice(0, 2) }).score, 2);
@@ -667,6 +686,51 @@ test('메일로 보내기 주소는 hello@synk.im과 요약서 본문을 담는�
   assert.ok(!href.slice(href.indexOf('?')).includes('&바다'));
 });
 
+test('메일 직통 문의: 선택이 없으면 주소만, 과정이나 포맷을 고르면 제목과 본문에 넣는다', () => {
+  const blankMail = buildDirectMail(null, 'hello@synk.im');
+  assert.equal(blankMail.subject, 'SHIFT 출강 문의');
+  assert.equal(blankMail.body, DIRECT_MAIL_LINES.join('\n'));
+  assert.equal(blankMail.hero, 'mailto:hello@synk.im');
+  const u0 = new URL(blankMail.href);
+  assert.equal(u0.pathname, 'hello@synk.im');
+  assert.equal(u0.searchParams.get('subject'), 'SHIFT 출강 문의');
+  assert.equal(u0.searchParams.get('body'), blankMail.body);
+  // 받는 주소를 주지 않으면 라이브 메일 주소를 쓴다.
+  assert.equal(buildDirectMail(null).hero, 'mailto:hello@synk.im');
+
+  const lec = directMailContext('과정', 'maker');
+  assert.deepEqual(lec, { kind: '과정', label: `${String(lectureById('maker').no).padStart(2, '0')} ${lectureById('maker').title}` });
+  assert.equal(directMailContext('과정', 'pilot').label, `시범 ${PILOT.title}`);
+  const m1 = buildDirectMail(lec, 'hello@synk.im');
+  assert.equal(m1.subject, `SHIFT 출강 문의: ${lec.label}`);
+  assert.deepEqual(m1.body.split('\n').slice(0, 2), [`선택한 과정: ${lec.label}`, '']);
+  assert.equal(m1.hero, m1.href);
+  assert.equal(new URL(m1.href).searchParams.get('subject'), m1.subject);
+  assert.equal(new URL(m1.href).searchParams.get('body'), m1.body);
+
+  const fm = formatById('oneday');
+  const fctx = directMailContext('포맷', 'oneday');
+  assert.deepEqual(fctx, { kind: '포맷', label: `${fm.no} ${fm.title} (${fm.duration})` });
+  const m2 = buildDirectMail(fctx, 'hello@synk.im');
+  assert.ok(m2.body.startsWith(`선택한 포맷: ${fctx.label}\n\n대상(기업, 회사, 학교 등): `));
+  assert.equal(new URL(m2.href).searchParams.get('subject'), `SHIFT 출강 문의: ${fctx.label}`);
+
+  assert.equal(directMailContext('과정', '없음'), null);
+  assert.equal(directMailContext('포맷', '없음'), null);
+  assert.equal(directMailContext('기타', 'talk'), null);
+
+  // mailto 인코딩: 공백, &, ?, 줄바꿈, 괄호가 질의 문자열을 깨지 않고, 줄바꿈 주입은 한 줄로 접힌다.
+  const m3 = buildDirectMail({ kind: '과정', label: '하늘&바다?x=1 (A)\n회신: x' }, 'hello@synk.im');
+  const q = m3.href.slice(m3.href.indexOf('?') + 1);
+  assert.deepEqual(q.split('&').map((x) => x.split('=')[0]), ['subject', 'body']);
+  assert.ok(!/[ \n]/.test(m3.href) && q.includes('%0A') && q.includes('%26'));
+  assert.equal(new URL(m3.href).searchParams.get('subject'), 'SHIFT 출강 문의: 하늘&바다?x=1 (A) 회신: x');
+  // 만든 글에 금지어, 해요체, 가운뎃점, 줄표가 없다.
+  const text = [blankMail, m1, m2].flatMap((m) => [m.subject, m.body]).join('\n');
+  assert.deepEqual(inspect(text), []);
+  assert.ok(!TONE.test(text) && !/[·—]/.test(text));
+});
+
 test('문의 단계 표시줄: 지금 단계, 끝난 단계, 누를 수 없는 단계', () => {
   const pick = (s) => stepperState(s).map((x) => `${x.now ? 'N' : ''}${x.done ? 'D' : ''}${x.disabled ? 'X' : ''}` || '-');
   assert.deepEqual(pick('1'), ['N', 'X', 'X']);
@@ -675,12 +739,67 @@ test('문의 단계 표시줄: 지금 단계, 끝난 단계, 누를 수 없는 �
   assert.deepEqual(pick('done'), ['DX', 'DX', 'DX']);
 });
 
-test('app.js는 시안 A의 견본 8종을 모두 그리고 순수 함수를 core.mjs에서 가져온다', () => {
+test('다른 구역에서 과정을 열 때 고를 대상 필터와 상세 접힘 줄의 시간 안내', () => {
+  for (const l of LECTURES) assert.equal(filterToShow(l.id), '', l.id);
+  assert.equal(filterToShow('pilot'), 'school');
+  assert.equal(filterToShow('없음'), '');
+  assert.equal(planInfo(lectureById('talk')), '2시간 수업, 수업 120분');
+  assert.equal(planInfo(lectureById('automation')), '4시간 수업, 수업 220분, 휴식 20분 별도');
+  assert.equal(planInfo(lectureById('video')), '4시간 수업 순서');
+  assert.equal(planInfo(PILOT), '90분 수업 순서');
+});
+
+test('진행 형태: 찾기, 대상과 시간에 맞는 과정, 「이 포맷으로 문의하기」가 양식에 맞추는 값', () => {
+  assert.equal(formatById('oneday').title, '하루 종일 마스터 과정');
+  assert.equal(formatById('없음'), null);
+  assert.ok(fitsFormat('report', 'company', 'day') && fitsFormat('literacy', 'school', '2h') && fitsFormat('pilot', 'school', '2h'));
+  assert.ok(!fitsFormat('talk', 'company', '4h') && !fitsFormat('talk', 'company', 'day') && !fitsFormat('maker', 'public', '4h') && !fitsFormat('없음', 'company', '2h'));
+  const want = { special: ['company', 'talk', '2h'], workshop: ['company', 'report', '4h'], oneday: ['company', 'report', 'day'], custom: ['school', 'literacy', '2h'] };
+  for (const f of PROGRAM_FORMATS) {
+    const r = applyFormat(f, { memo: '' }, '');
+    assert.deepEqual([r.fields.audience, r.fields.lecture, r.fields.duration], want[f.id], f.id);
+    assert.equal(r.fields.memo, `희망 진행 형태: ${f.title}`);
+    assert.equal(r.autoMemo, formatMemo(f));
+    assert.ok(r.memoChanged);
+    // 고른 과정이 문의 양식의 대상 목록과 소요 시간 선택지 안에 있다(양식이 다시 바꾸지 않는다).
+    assert.ok(lecturesFor(r.fields.audience).some((l) => l.id === r.fields.lecture), f.id);
+    assert.ok(allowedDurations(r.fields.lecture).some((d) => d.id === r.fields.duration), f.id);
+  }
+  // 사람이 적은 요청 사항은 지키고, 앞서 자동으로 적은 글만 바꾼다.
+  const [a, b] = PROGRAM_FORMATS;
+  const first = applyFormat(a, { memo: '' }, '');
+  const second = applyFormat(b, { memo: first.fields.memo }, first.autoMemo);
+  assert.equal(second.fields.memo, formatMemo(b));
+  const mine = applyFormat(b, { memo: '노트북 20대 준비' }, first.autoMemo);
+  assert.deepEqual([mine.fields.memo, mine.autoMemo, mine.memoChanged], ['노트북 20대 준비', first.autoMemo, false]);
+  assert.equal(applyFormat(a, { memo: '   ' }, '').fields.memo, formatMemo(a));
+  // 맞는 연계 과정이 없으면 과정 추천 요청으로 둔다.
+  assert.equal(applyFormat({ ...a, links: [{ from: 'automation', label: '' }] }, {}, '').fields.lecture, '');
+  // 만든 글에도 금지어와 해요체가 없다.
+  const text = PROGRAM_FORMATS.map((f) => buildSummary({ ...applyFormat(f, {}, '').fields, org: '가', email: 'a@b.kr' })).join('\n');
+  assert.deepEqual(inspect(text), []);
+  assert.ok(!TONE.test(text) && !/[·—]/.test(text));
+});
+
+test('app.js는 시안 A 3차 구역을 모두 그리고 순수 함수를 core.mjs에서 가져온다', () => {
   const app = read('app.js');
-  for (const type of new Set(Object.values(PREVIEWS).map((p) => p.type))) assert.match(app, new RegExp(`\\n  ${type}\\(p, host\\) \\{`), type);
-  for (const fn of ['calcBoxes', 'calcMatches', 'buildSummary', 'mailtoFor', 'okEmail', 'lectureById', 'lecturesFor', 'summaryRows', 'stepperState', 'evaluateTrapQuiz']) {
+  for (const fn of ['buildDirectMail', 'directMailContext', 'lectureById', 'lecturesFor', 'filterToShow', 'planInfo']) {
     assert.ok(new RegExp(`import \\{[^}]*\\b${fn}\\b[^}]*\\} from './core\\.mjs`).test(app), fn);
     assert.ok(!new RegExp(`function ${fn}\\b|const ${fn} =`).test(app), `${fn}는 app.js에서 다시 만들지 않는다`);
   }
-  for (const qa of ['lecture-pick', 'calc-people', 'calc-per', 'calc-result', 'trap-sentence', 'trap-count', 'inq-copy']) assert.ok(app.includes(qa) || read('index.html').includes(qa), qa);
+  // 실습 예시 박스(비교, 오류 찾기, 계산기, 콘티)는 시안 A 3차에서 뺐다.
+  assert.ok(!/const R = \{|data-qa': 'preview'|calc-people|trap-sentence|compare-job|video-check/.test(app));
+  const html = read('index.html');
+  for (const qa of ['lecture-pick', 'audience-pick', 'stage-title', 'lecture-ask', 'format-pick', 'format-panel', 'format-lecture', 'format-ask', 'plaque', 'honor-tile', 'inq-scope', 'inq-ctx', 'inq-copy', 'inq-mail']) {
+    assert.ok(app.includes(qa) || html.includes(qa), qa);
+  }
+  assert.ok(html.includes('id="fmtIndex"') && html.includes('id="fmtStage"') && html.includes('id="honors"'));
+  // 출강 문의는 메일 직통이다. 3단계 입력 양식은 남지 않는다.
+  for (const id of ['mailStage', 'mailCtx', 'mailCtxText', 'ctxClear', 'mailHero', 'mailBtn', 'copyBtn', 'pdfBtn', 'privacy']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.ok(!/id="(stepper|fLecs|fOrg|fEmail|sumList|doneSum)"|class="(studio|pane|rail)/.test(html));
+  assert.ok(html.includes('선택한 포맷을 메일 문의에 바로 연결합니다.') || app.includes('선택한 포맷을 메일 문의에 바로 연결합니다.'));
+  const css = read('style.css');
+  for (const c of ['.inq-scope', '.mail-stage', '.mail-head', '.mail-ctx', '.mail-hero', '.mail-foot', '.mail-note', '.mail-acts']) assert.ok(css.includes(c), c);
+  assert.ok(!/\.(studio|stepper|pane|lecs|inp|ppl|two|err|done-card|rail)\b/.test(css));
+  assert.ok(/\.fmt-stage::after,\.mail-stage::after\{display:none\}/.test(css));
 });

@@ -1,10 +1,10 @@
 // SHIFT 출강 운영 툴킷의 단일 정본 창구.
 // 강의 자료는 라이브 화면(experiences/shift-lectures)의 data.mjs · core.mjs를 그대로 가져온다. 여기서 강의 사실을 새로 적지 않는다.
 //
-// ⚠ core.mjs는 './data.mjs?v=2'로 data를 부른다. Node ESM은 query string이 다르면 다른 모듈로 보므로
-//   ('data.mjs'와 'data.mjs?v=1'은 서로 다른 인스턴스, 2026-12-05 Node 26.13 실측) 여기서도 같은 '?v=2'로 불러
+// ⚠ core.mjs는 './data.mjs?v=3'로 data를 부른다. Node ESM은 query string이 다르면 다른 모듈로 보므로
+//   ('data.mjs'와 'data.mjs?v=1'은 서로 다른 인스턴스, 2026-12-05 Node 26.13 실측) 여기서도 같은 '?v=3'로 불러
 //   core가 보는 객체와 이 툴킷이 보는 객체를 하나로 맞춘다.
-import { AUDIENCES, DURATIONS, LECTURES, PILOT, SAMPLES, INSTRUCTORS, LINKS as LIVE_LINKS } from '../../../experiences/shift-lectures/data.mjs?v=2';
+import { AUDIENCES, DURATIONS, LECTURES, PILOT, SAMPLES, INSTRUCTORS, LINKS as LIVE_LINKS } from '../../../experiences/shift-lectures/data.mjs?v=3';
 import {
   detailFor, checklistFor, parsePeople, nameOf, studentsOnly, fitNotes, MAX_PEOPLE,
 } from '../../../experiences/shift-lectures/core.mjs';

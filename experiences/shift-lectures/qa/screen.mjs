@@ -99,155 +99,146 @@ async function run() {
       rec('가로 넘침 0(처음)', o.sw <= o.iw, `${o.sw} / ${o.iw}`);
       await shot('01-hero');
 
-      // 1) 과정 8개(7개 과정과 시범 수업) 전환과 견본 위젯
-      const want = { talk: 'compare', report: 'report', automation: 'automation', maker: 'calculator', video: 'storyboard', promo: 'promo', literacy: 'literacy' };
-      for (const [id, type] of Object.entries(want)) {
+      // 1) 과정 8개(7개 과정과 시범 수업) 전환: 왼쪽 과정명과 고민, 오른쪽 대상, 시간, 인원과 남는 것. 실습 예시 박스는 없다.
+      const titles = { talk: '비개발자가 AI 셋과 일하는 법', report: 'AI 문서와 보고서', automation: 'AI 업무 자동화 입문', maker: '코딩 없이 내 도구 만들기', video: 'AI 영상, 싸 보이지 않게', promo: 'AI로 가게 홍보물 한 벌', literacy: 'AI 리터러시와 진로' };
+      for (const [id, title] of Object.entries(titles)) {
         await step(`과정 전환 ${id}`, async () => {
           const b = page.locator(`[data-qa=lecture-pick][data-v=${id}]`);
           await b.scrollIntoViewIfNeeded();
           await b.click();
           await page.waitForTimeout(550);
-          const got = await page.locator('[data-qa=preview]').getAttribute('data-type');
-          rec(`과정 전환 ${id}`, (await lectureNow()) === id && got === type && (await b.getAttribute('aria-selected')) === 'true', `${await lectureNow()} ${got}`);
+          const got = await page.locator('[data-qa=stage-title]').innerText();
+          const spec = await page.locator('#stageIn .spec dt').allInnerTexts();
+          const tk = await page.locator('[data-qa=takeaways] li').count();
+          const ask = await page.locator(`[data-qa=lecture-ask][data-ask=${id}]`).count();
+          rec(`과정 전환 ${id}`, (await lectureNow()) === id && got === title && spec.join() === '대상,시간,인원' && tk >= 1 && ask === 1 && (await b.getAttribute('aria-selected')) === 'true', `${await lectureNow()} ${got} ${spec.join()} ${tk}`);
         });
       }
+      await step('실습 예시 박스 없음', async () => {
+        const n = await page.locator('[data-qa=preview], .screen, .cmp, .calc, .cuts, [data-qa=trap-sentence], [data-qa=calc-people]').count();
+        rec('실습 예시 박스 없음', n === 0, `${n}개`);
+      });
       await step('시범 수업(학교 필터)', async () => {
         await page.locator('[data-qa=audience-pick][data-v=school]').click();
         await page.waitForTimeout(550);
         const picks = await page.locator('[data-qa=lecture-pick]').evaluateAll((els) => els.map((e) => e.dataset.v));
         await page.locator('[data-qa=lecture-pick][data-v=pilot]').click();
         await page.waitForTimeout(550);
-        const rounds = await page.locator('.rounds li').count();
-        rec('시범 수업(학교 필터)', picks.join() === 'literacy,pilot' && (await lectureNow()) === 'pilot' && rounds === 3, `${picks.join()} ${rounds}`);
+        const kind = await page.locator('#stageIn .st-kind').innerText();
+        rec('시범 수업(학교 필터)', picks.join() === 'literacy,pilot' && (await lectureNow()) === 'pilot' && kind.includes('시범'), `${picks.join()} ${kind}`);
         await page.locator('[data-qa=audience-pick][data-v=""]').click();
         await page.waitForTimeout(550);
         rec('전체 필터 복귀', (await page.locator('[data-qa=lecture-pick]').count()) === 7);
       });
 
-      // 1번 한 줄 요청과 다섯 칸 요청: 직무 3종 전환
-      await step('1번 직무 탭 3종', async () => {
-        await page.locator('[data-qa=lecture-pick][data-v=talk]').click();
-        await page.waitForTimeout(550);
-        const seen = [];
-        for (const job of ['minutes', 'reply', 'shop']) {
-          await page.locator(`[data-qa=compare-job][data-v=${job}]`).click();
-          await page.waitForTimeout(150);
-          seen.push(await page.locator('.cmp .ask1').innerText());
-        }
-        rec('1번 직무 탭 3종', new Set(seen).size === 3, seen.join(' | '));
-        await stage.scrollIntoViewIfNeeded();
-        await shot('02-stage-talk');
-      });
-
-      // 2번 보고서: 오류 3개 클릭
-      await step('2번 오류 3개 찾기', async () => {
-        await page.locator('[data-qa=lecture-pick][data-v=report]').click();
-        await page.waitForTimeout(550);
-        await page.locator('[data-qa=trap-sentence][data-s=s1]').click();
-        const afterOk = await page.locator('[data-qa=trap-count]').innerText();
-        for (const s of ['s2', 's4', 's6']) await page.locator(`[data-qa=trap-sentence][data-s=${s}]`).click();
-        const cnt = await page.locator('[data-qa=trap-count]').innerText();
-        const open = await page.locator('.sents button.open .v').count();
-        rec('2번 오류 3개 찾기', afterOk === '0' && cnt === '3' && open === 4, `맞는 문장 뒤 ${afterOk}, 끝 ${cnt}/3, 펼친 해설 ${open}`);
-        await shot('03-stage-report');
-      });
-
-      // 3번 자동화 설계서
-      await step('3번 자동화 설계서', async () => {
+      // 커리큘럼 상세 접힘: 사전 준비, 권장 인원 상세, 자가 점검과 차시별 진행 순서
+      await step('커리큘럼 상세 펼침', async () => {
         await page.locator('[data-qa=lecture-pick][data-v=automation]').click();
         await page.waitForTimeout(550);
-        const rows = await page.locator('.auto .row').count();
-        const stop = await page.locator('.auto .row.stop dt').innerText();
-        const test = await page.locator('.test').innerText();
-        rec('3번 자동화 설계서', rows === 5 && stop === '멈출 때' && test.includes('시험 결과'), `${rows}줄 ${stop}`);
-      });
-
-      // 4번 상자 계산기
-      await step('4번 계산기 입력 반응', async () => {
-        await page.locator('[data-qa=lecture-pick][data-v=maker]').click();
-        await page.waitForTimeout(550);
-        const people = page.locator('[data-qa=calc-people]');
-        const per = page.locator('[data-qa=calc-per]');
-        const out = page.locator('[data-qa=calc-result]');
-        const hitsAt = () => page.locator('[data-qa=calc-check]').evaluateAll((els) => els.map((e) => e.classList.contains('hit')));
-        const r0 = await out.innerText();
-        const h0 = await hitsAt();
-        await people.fill('45'); await per.fill('10');
-        const r1 = await out.innerText();
-        await people.fill('31'); await per.fill('8');
-        const r2 = await out.innerText();
-        await people.fill('11'); await per.fill('10');
-        const h3 = await hitsAt();
-        await people.fill('');
-        const r4 = await out.innerText();
-        await people.fill('27'); await per.fill('10');
-        rec('4번 계산기 입력 반응', r0 === '3상자' && h0.join() === 'false,false,true' && r1 === '5상자' && r2 === '4상자' && h3.join() === 'false,true,false' && r4.includes('숫자'),
-          `${r0} ${r1} ${r2} ${h3.join()} ${r4}`);
-        await stage.scrollIntoViewIfNeeded();
-        await shot('04-stage-maker');
-      });
-
-      // 5번 콘티와 점검표 토글
-      await step('5번 콘티와 점검 토글', async () => {
-        await page.locator('[data-qa=lecture-pick][data-v=video]').click();
-        await page.waitForTimeout(550);
-        const cuts = await page.locator('.cut').count();
-        const who = await page.locator('.frame .who').count();
-        const checks = page.locator('[data-qa=video-check]');
-        await checks.nth(0).click(); await checks.nth(2).click(); await checks.nth(2).click();
-        const pressed = await checks.evaluateAll((els) => els.map((e) => e.getAttribute('aria-pressed')));
-        rec('5번 콘티와 점검 토글', cuts === 4 && who === 3 && (await checks.count()) === 5 && pressed.join() === 'true,false,false,false,false', `${cuts}컷 ${pressed.join()}`);
-      });
-
-      // 6번 홍보물 세트
-      await step('6번 홍보물 세트', async () => {
-        await page.locator('[data-qa=lecture-pick][data-v=promo]').click();
-        await page.waitForTimeout(550);
-        const sns = await page.locator('.sns li').count();
-        const reps = await page.locator('.rep2 > div').count();
-        rec('6번 홍보물 세트', sns === 3 && reps === 2 && (await page.locator('.promo .intro').innerText()).includes('국숫집'), `SNS ${sns} 답글 ${reps}`);
-      });
-
-      // 7번 점검표와 진로 설계지 탭
-      await step('7번 탭 전환', async () => {
-        await page.locator('[data-qa=lecture-pick][data-v=literacy]').click();
-        await page.waitForTimeout(550);
-        const a = await page.locator('[data-qa=literacy-rows]').innerText();
-        await page.locator('[data-qa=literacy-tab][data-v=career]').click();
-        await page.waitForTimeout(150);
-        const b = await page.locator('[data-qa=literacy-rows]').innerText();
-        rec('7번 탭 전환', a.includes('입력 금지 자료') && b.includes('관심 분야') && a !== b);
-      });
-
-      // 커리큘럼 상세 접힘
-      await step('커리큘럼 상세 펼침', async () => {
         const sum = page.locator('[data-qa=plan] summary');
         await sum.scrollIntoViewIfNeeded();
+        const label = await sum.innerText();
         await sum.click();
         const open = await page.locator('[data-qa=plan]').evaluate((d) => d.open);
         const rows = await page.locator('.steps tr').count();
-        rec('커리큘럼 상세 펼침', open && rows === 4, `${rows}단계`);
+        const pre = await page.locator('.pre b').allInnerTexts();
+        rec('커리큘럼 상세 펼침', open && rows === 6 && pre.join() === '사전 준비,권장 인원 상세,자가 점검' && label.includes('수업 220분, 휴식 20분 별도'), `${rows}단계 ${pre.join()} ${label.replace(/\s+/g, ' ')}`);
+        await stage.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
+        await shot('02-stage-automation');
       });
 
-      // 하루 과정 → 해당 과정으로 전환
-      await step('하루 과정 → 과정 전환', async () => {
-        await page.locator('[data-qa=audience-pick][data-v=school]').click();
+      // 2) 진행 형태 4포맷: 탭 전환, 키보드, 연계 과정 바로 보기, 이 포맷으로 문의하기
+      await step('진행 형태 4포맷 전환', async () => {
+        const rows = page.locator('[data-qa=format-pick]');
+        await page.locator('#days').scrollIntoViewIfNeeded();
+        await page.evaluate(() => document.querySelectorAll('#days [data-reveal]').forEach((e) => e.classList.add('in')));
+        const seen = [];
+        for (const id of ['special', 'workshop', 'oneday', 'custom']) {
+          await page.locator(`[data-qa=format-pick][data-fmt=${id}]`).click();
+          await page.waitForTimeout(650);
+          const on = await page.evaluate(() => [...document.querySelectorAll('[data-qa=format-panel]')].filter((p) => p.classList.contains('on') && !p.inert && getComputedStyle(p).visibility === 'visible').map((p) => p.id));
+          const sel = await rows.evaluateAll((els) => els.filter((e) => e.getAttribute('aria-selected') === 'true').map((e) => e.dataset.fmt));
+          seen.push(`${id}:${on.join('|')}:${sel.join('|')}`);
+          if (id === 'oneday') await shot('03-formats-oneday');
+        }
+        rec('진행 형태 4포맷 전환', (await rows.count()) === 4 && seen.every((x) => { const [id, on, sel] = x.split(':'); return on === `fmt-panel-${id}` && sel === id; }), seen.join(' '));
+        // 키보드: 위아래 화살표와 처음, 끝
+        await page.locator('[data-qa=format-pick][data-fmt=custom]').focus();
+        await page.keyboard.press('ArrowDown');
+        const k1 = await page.evaluate(() => document.activeElement?.dataset.fmt);
+        await page.keyboard.press('End');
+        const k2 = await page.evaluate(() => document.activeElement?.dataset.fmt);
+        await page.keyboard.press('ArrowUp');
+        const k3 = await page.evaluate(() => document.activeElement?.dataset.fmt);
+        const sel = await rows.evaluateAll((els) => els.filter((e) => e.getAttribute('aria-selected') === 'true').map((e) => e.dataset.fmt));
+        rec('진행 형태 키보드 이동', k1 === 'special' && k2 === 'custom' && k3 === 'oneday' && sel.join() === 'oneday', `${k1} ${k2} ${k3} ${sel}`);
+      });
+      await step('진행 형태 → 연계 과정(시범 수업)', async () => {
+        await page.locator('[data-qa=format-pick][data-fmt=custom]').click();
         await page.waitForTimeout(500);
-        await page.locator('[data-qa=day-part][data-go-lec=automation]').click();
-        await page.waitForTimeout(1200);
-        const sel = await page.locator('[data-qa=audience-pick][aria-selected=true]').getAttribute('data-v');
+        await page.locator('#fmt-panel-custom [data-qa=format-lecture][data-go-lec=pilot]').click();
+        await page.waitForTimeout(1300);
+        const aud = await page.locator('[data-qa=audience-pick][aria-selected=true]').getAttribute('data-v');
         const top = await stage.evaluate((e) => e.getBoundingClientRect().top);
-        rec('하루 과정 → 과정 전환', (await lectureNow()) === 'automation' && sel === '' && top < 200, `${await lectureNow()} 필터 「${sel}」 위치 ${Math.round(top)}`);
+        rec('진행 형태 → 연계 과정(시범 수업)', (await lectureNow()) === 'pilot' && aud === 'school' && top < 200, `${await lectureNow()} 필터 「${aud}」 위치 ${Math.round(top)}`);
+      });
+      await step('진행 형태 → 연계 과정(전체 목록)', async () => {
+        await page.locator('#days').scrollIntoViewIfNeeded();
+        await page.locator('[data-qa=format-pick][data-fmt=workshop]').click();
+        await page.waitForTimeout(500);
+        await page.locator('#fmt-panel-workshop [data-qa=format-lecture][data-go-lec=video]').click();
+        await page.waitForTimeout(1300);
+        const aud = await page.locator('[data-qa=audience-pick][aria-selected=true]').getAttribute('data-v');
+        rec('진행 형태 → 연계 과정(전체 목록)', (await lectureNow()) === 'video' && aud === '' && (await page.locator('[data-qa=lecture-pick]').count()) === 7, `${await lectureNow()} 필터 「${aud}」`);
+      });
+      // 「이 포맷으로 문의하기」: 메일 직통 무대로 옮기고, 고른 포맷을 선택 배너와 메일 제목, 본문에 넣는다.
+      const mailOf = async () => {
+        const href = await page.locator('#mailHero').getAttribute('href');
+        const u = new URL(href);
+        return { href, subject: u.searchParams.get('subject') ?? '', body: u.searchParams.get('body') ?? '' };
+      };
+      await step('이 포맷으로 문의하기', async () => {
+        const note = await page.locator('#fmt-panel-oneday .fp-cta small').textContent();
+        const got = [];
+        for (const [id, label] of [['oneday', '03 하루 종일 마스터 과정'], ['custom', '04 ']]) {
+          await page.locator('#days').scrollIntoViewIfNeeded();
+          await page.locator(`[data-qa=format-pick][data-fmt=${id}]`).click();
+          await page.waitForTimeout(500);
+          await page.locator(`#fmt-panel-${id} [data-qa=format-ask]`).click();
+          await page.waitForTimeout(1100);
+          const ctxShown = await page.locator('#mailCtx').isVisible();
+          const ctxText = await page.locator('#mailCtxText').innerText();
+          const m = await mailOf();
+          const btn = new URL(await page.locator('#mailBtn').getAttribute('href'));
+          const top = await page.locator('#inquiry').evaluate((e) => Math.abs(e.getBoundingClientRect().top));
+          got.push({ id, ok: ctxShown && ctxText.startsWith(`선택한 포맷: ${label}`) && m.subject.startsWith(`SHIFT 출강 문의: ${label}`) && m.body.startsWith(`선택한 포맷: ${label}`) && btn.searchParams.get('subject') === m.subject && top < 100, detail: `${ctxShown} ${ctxText} | ${m.subject} | ${Math.round(top)}` });
+        }
+        rec('이 포맷으로 문의하기', note === '선택한 포맷을 메일 문의에 바로 연결합니다.' && got.every((g) => g.ok), `${note} / ${got.map((g) => g.detail).join(' / ')}`);
+        if (w === 1440) await shot('04-format-ask');
       });
 
-      // 강사와 운영 업무
+      // 강사, 대형 숫자, 전시 도록 수상 명판, 운영 지표
       await step('강사 구역', async () => {
+        await page.evaluate(() => document.querySelectorAll('#teachers [data-reveal]').forEach((e) => e.classList.add('in')));
         const t = await page.locator('#teachers').innerText();
-        const ok = ['60+', '20+', '양유호', '김재헌', '@synk.mn', '페이스북 SYNK', '우수상', '실제 운영 중인 AI 업무'].every((s) => t.includes(s));
-        rec('강사 구역', ok && (await page.locator('#ops li').count()) === 4 && (await page.locator('.person img').count()) === 2);
+        const ok = ['60+', '20+', '양유호', '김재헌', '@synk.mn', '페이스북 SYNK', '특강 경력', 'SYNK 강사진 최근 수상 및 공식 선정', '2026년 기준', '서울시 용산 AI 스마트도시 수상작', '실제 가동 중인 자동화'].every((s) => t.includes(s));
+        const counts = [await page.locator('.stat').count(), await page.locator('[data-qa=plaque]').count(), await page.locator('[data-qa=honor-tile]').count(), await page.locator('#ops li').count(), await page.locator('.person img').count()];
+        // 대형 숫자 3열은 넓은 화면에서 한 줄, 좁은 화면에서 세로로 쌓인다.
+        const statTops = await page.locator('.stat').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+        const oneRow = new Set(statTops).size === 1;
+        const plaqueTops = await page.locator('[data-qa=plaque]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+        const layout = w === 1440 ? oneRow && new Set(plaqueTops).size === 1 : !oneRow && new Set(plaqueTops).size === 2;
+        rec('강사 구역', ok && counts.join() === '3,2,3,4,2' && layout, `${counts.join()} 숫자 한 줄 ${oneRow} 명판 ${plaqueTops.join()}`);
         await page.locator('#teachers').scrollIntoViewIfNeeded();
         await page.waitForTimeout(400);
         await shot('05-teachers');
+        // 위 막대에 가리지 않게 수상 머리글(제목과 기준 연도)을 막대 아래로 내려 찍는다.
+        await page.locator('#honors .honors-h').evaluate((e) => { e.scrollIntoView({ block: 'start' }); scrollBy(0, -96); });
+        await page.waitForTimeout(300);
+        const head = await page.locator('#honors .honors-h').evaluate((e) => ({ top: Math.round(e.getBoundingClientRect().top), bar: Math.round(document.getElementById('top').getBoundingClientRect().bottom), text: e.innerText.replace(/\s+/g, ' ') }));
+        rec('수상 머리글', head.text === 'SYNK 강사진 최근 수상 및 공식 선정 2026년 기준' && head.top >= head.bar, `${head.text} ${head.top}/${head.bar}`);
+        await shot('06-honors');
       });
 
       // 이미지가 모두 실제로 그려지는지(지연 로드 포함)
@@ -270,86 +261,81 @@ async function run() {
         rec('링크와 PDF', outside.length === 0 && pdf === '200 application/pdf %PDF' && dl.length === 3 && dl.every((d) => d === './files/shift-instructor-intro.pdf|SYNK_SHIFT_양유호_AI강사소개서.pdf'), `${outside.join(',')} ${pdf}`);
       });
 
-      // 2) 출강 문의 3단계
-      await step('문의 3단계와 요약 복사', async () => {
+      // 3) 출강 문의: 가능 범위 세 칸과 대형 메일 주소(메일 직통)
+      await step('메일 직통 문의', async () => {
         const inq = page.locator('[data-qa=inq]');
         await page.locator('.ask').click().catch(() => {});
-        await inq.scrollIntoViewIfNeeded();
-        await page.locator('[data-qa=inq-audience][data-v=public]').click();
-        await page.locator('[data-qa=inq-lecture][data-lec=report]').click();
-        await page.waitForTimeout(250);
-        if (w === 1440) await shot('06-inquiry-step1');
-        await page.locator('[data-pane="1"] [data-qa=inq-next]').click();
-        await page.waitForTimeout(350);
-        const s2 = await inq.getAttribute('data-step');
-        const durs = await page.locator('#fDur [role=radio]').evaluateAll((els) => els.map((e) => e.dataset.v));
-        await page.locator('[data-qa=inq-people]').fill('25');
-        const hint = await page.locator('#pplHint').innerText();
-        await page.locator('#fMonth [data-v="2027-03"]').click();
-        await page.locator('#fDur [data-v="4h"]').click();
-        await page.locator('[data-pane="2"] [data-qa=inq-next]').click();
-        await page.waitForTimeout(350);
-        const s3 = await inq.getAttribute('data-step');
-        const label = await page.locator('#orgLabel').innerText();
-        await page.locator('[data-qa=inq-submit]').click();
-        const bothBad = (await page.locator('#qOrg.bad').count()) === 1 && (await page.locator('#qEmail.bad').count()) === 1;
-        await page.locator('[data-qa=inq-org]').fill('하늘시청 교육팀');
-        await page.locator('[data-qa=inq-email]').fill('edu@haneul');
-        await page.locator('[data-qa=inq-submit]').click();
-        const emailBad = (await page.locator('#qOrg.bad').count()) === 0 && (await page.locator('#qEmail.bad').count()) === 1 && (await inq.getAttribute('data-step')) === '3';
-        await page.locator('[data-qa=inq-email]').fill('edu@haneul.go.kr');
-        await page.locator('#fMemo').fill('2개 반 진행 희망');
-        if (w === 1440) await shot('07-inquiry-step3');
-        // 입력 단계에서는 오른쪽 실시간 요약이 보이고, 완료 화면에서는 왼쪽 요약서와 겹치지 않게 접힌다.
-        const railBefore = await page.locator('.rail').isVisible();
-        const rail = await page.locator('#sumList').innerText();
-        await page.locator('[data-qa=inq-submit]').click();
         await page.waitForTimeout(400);
-        const done = await inq.getAttribute('data-step');
-        const railAfter = await page.locator('.rail').isVisible();
-        const sum = await page.locator('[data-qa=inq-summary]').innerText();
-        const line = await page.locator('#doneLine').innerText();
-        const primary = () => page.evaluate(() => [...document.querySelectorAll('[data-pane=done] .acts .btn-ivory')].map((e) => e.dataset.qa));
-        const primaryBefore = await primary();
-        const copyLabelBefore = await page.locator('[data-qa=inq-copy]').innerText();
-        const mail = await page.locator('[data-qa=inq-mail]').getAttribute('href');
-        const wantSum = ['SHIFT 출강 문의', '교육 대상: 공공기관 직원과 교직원', '과정: 2번 「AI 문서와 보고서」', '소요 시간: 4시간', '예상 인원: 25명', '희망 시기: 2027년 3월', '기관 이름: 하늘시청 교육팀', '회신 이메일: edu@haneul.go.kr', '요청 사항: 2개 반 진행 희망'];
-        await page.locator('[data-qa=inq-copy]').click();
-        await page.waitForTimeout(300);
-        // Windows 클립보드는 줄바꿈을 CRLF로 담는다.
-        const clip = (await page.evaluate(() => navigator.clipboard.readText())).split('\r\n').join('\n');
-        const pre = await page.locator('[data-qa=inq-summary]').textContent();
-        const btn = await page.locator('[data-qa=inq-copy]').innerText();
-        const state = await page.locator('[data-qa=inq-copy-state]').innerText();
-        const primaryAfter = await primary();
-        await page.waitForTimeout(2600);
-        const btnLater = await page.locator('[data-qa=inq-copy]').innerText();
-        await inq.scrollIntoViewIfNeeded();
-        await shot('08-inquiry-done');
-        rec('문의 1→2단계, 시간 선택지', s2 === '2' && durs.join() === '2h,4h,day' && hint.includes('분반'), `${s2} ${durs.join()} ${hint}`);
-        rec('문의 2→3단계, 이름 칸', s3 === '3' && label === '기관 이름', `${s3} ${label}`);
-        rec('필수값과 이메일 형식 검증', bothBad && emailBad);
-        rec('접수 완료 요약서', done === 'done' && wantSum.every((s) => sum.includes(s)) && wantSum.slice(1).every((s) => rail.includes(s.split(': ')[1])), sum);
-        rec('서버 전송으로 오해 없는 안내', line.includes('이메일로 보내기') && line.includes('hello@synk.im') && !/접수되었|전송되었/.test(line), line);
-        rec('이메일로 보내기 주소', mail.startsWith('mailto:hello@synk.im?subject=') && decodeURIComponent(mail).includes('기관 이름: 하늘시청 교육팀'));
-        rec('완료 화면은 오른쪽 요약 열을 접는다', railBefore && !railAfter, `${railBefore} → ${railAfter}`);
-        rec('복사 전 주 단추는 요약서 복사, 복사 뒤에는 이메일로 보내기', primaryBefore.join() === 'inq-copy' && copyLabelBefore === '요약서 복사' && primaryAfter.join() === 'inq-mail' && btnLater === '복사 완료', `${primaryBefore} ${copyLabelBefore} → ${primaryAfter} ${btnLater}`);
-        rec('요약서 복사', clip === pre && clip.startsWith('SHIFT 출강 문의\n') && btn === '복사 완료' && state.includes('복사했습니다'), `${btn} / ${state} / ${JSON.stringify(clip).slice(0, 80)}`);
-        await page.locator('#againBtn').click();
-        await page.waitForTimeout(300);
-        rec('다시 작성', (await inq.getAttribute('data-step')) === '1' && (await page.locator('[data-qa=inq-org]').inputValue()) === '' && (await page.locator('.rail').isVisible()) && (await primary()).join() === 'inq-copy');
+        await page.evaluate(() => document.querySelectorAll('#inquiry [data-reveal]').forEach((e) => e.classList.add('in')));
+        const scope = await page.locator('#inquiry .inq-scope dt').allInnerTexts();
+        const t = await inq.innerText();
+        const need = ['hello@synk.im', '기업', '학교', '90분', '4시간', '7시간', '4주', '2027년 2월'].filter((x) => !t.includes(x));
+        const heroText = (await page.locator('#mailHero').innerText()).replace(/\s+/g, '');
+        rec('가능 범위 세 칸', scope.join() === '문의 대상,가능한 강의 시간,출강 일정과 견적', scope.join());
+        rec('메일 직통 주소', !need.length && heroText === 'hello@synk.im↗', need.length ? `빠짐 ${need.join(', ')}` : heroText);
+        // 대형 메일 주소가 자기 칸과 화면 안에 들어온다.
+        const hero = await page.locator('#mailHero').evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          const s = e.closest('.mail-stage').getBoundingClientRect();
+          return { sw: e.scrollWidth, cw: e.clientWidth, right: Math.round(r.right), stageRight: Math.round(s.right), fs: getComputedStyle(e).fontSize };
+        });
+        rec('대형 메일 주소 넘침 0', hero.sw <= hero.cw && hero.right <= hero.stageRight && hero.stageRight <= w, `${hero.sw}/${hero.cw} 오른쪽 ${hero.right}/${hero.stageRight} 글자 ${hero.fs}`);
+        await inq.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+        await page.waitForTimeout(500);
+        await shot('07-inquiry');
       });
 
-      // 과정에서 「이 과정으로 문의하기」 → 문의 1단계가 그 과정으로
-      await step('과정에서 문의로 이어짐', async () => {
+      // 과정에서 「이 과정으로 문의하기」 → 선택 배너와 메일 제목, 본문
+      await step('과정에서 메일 문의로 이어짐', async () => {
+        await page.locator('#ctxClear').click().catch(() => {});
         await page.locator('[data-qa=lecture-pick][data-v=video]').scrollIntoViewIfNeeded();
         await page.locator('[data-qa=lecture-pick][data-v=video]').click();
         await page.waitForTimeout(550);
+        // 탭만 넘길 때는 선택이 생기지 않는다.
+        const hiddenBefore = await page.locator('#mailCtx').isHidden();
         await page.locator('[data-ask=video]').click();
-        await page.waitForTimeout(900);
-        const checked = await page.locator('[data-qa=inq-lecture][aria-checked=true]').getAttribute('data-lec');
-        const aud = await page.locator('[data-qa=inq-audience][aria-checked=true]').getAttribute('data-v');
-        rec('과정에서 문의로 이어짐', checked === 'video' && aud === 'shop', `${checked} ${aud}`);
+        // 모바일은 문의 구역까지 거리가 길어 부드러운 이동이 끝날 때까지 기다린다.
+        await page.waitForFunction(() => Math.abs(document.getElementById('inquiry').getBoundingClientRect().top) < 100, null, { timeout: 4000 }).catch(() => {});
+        await page.waitForTimeout(300);
+        const ctxText = await page.locator('#mailCtxText').innerText();
+        const m = await mailOf();
+        const label = '05 AI 영상, 싸 보이지 않게';
+        const top = await page.locator('#inquiry').evaluate((e) => Math.abs(e.getBoundingClientRect().top));
+        rec('과정에서 메일 문의로 이어짐', hiddenBefore && ctxText === `선택한 과정: ${label}` && m.href.startsWith('mailto:hello@synk.im?subject=') && m.subject === `SHIFT 출강 문의: ${label}` && m.body.startsWith(`선택한 과정: ${label}\n\n대상(기업, 회사, 학교 등): `) && top < 100, `${hiddenBefore} ${ctxText} | ${m.subject} | ${Math.round(top)}`);
+        await page.locator('#mailStage').scrollIntoViewIfNeeded();
+        await page.waitForTimeout(300);
+        await shot('08-inquiry-selected');
+        // 포맷 문의를 누르면 선택이 그 포맷으로 바뀐다.
+        await page.locator('#days').scrollIntoViewIfNeeded();
+        await page.locator('[data-qa=format-pick][data-fmt=workshop]').click();
+        await page.waitForTimeout(500);
+        await page.locator('#fmt-panel-workshop [data-qa=format-ask]').click();
+        await page.waitForTimeout(1100);
+        const swapped = await page.locator('#mailCtxText').innerText();
+        const m2 = await mailOf();
+        rec('포맷 문의로 선택 갱신', swapped === '선택한 포맷: 02 실무 집중 워크숍 (4시간)' && m2.subject === 'SHIFT 출강 문의: 02 실무 집중 워크숍 (4시간)', `${swapped} | ${m2.subject}`);
+        // 선택 해제: 배너가 사라지고 큰 주소는 주소만, 메일 바로 쓰기는 기본 제목으로 돌아간다.
+        await page.locator('#ctxClear').click();
+        await page.waitForTimeout(200);
+        const hiddenAfter = await page.locator('#mailCtx').isHidden();
+        const heroHref = await page.locator('#mailHero').getAttribute('href');
+        const btn = new URL(await page.locator('#mailBtn').getAttribute('href'));
+        const focused = await page.evaluate(() => document.activeElement?.id);
+        rec('선택 해제', hiddenAfter && heroHref === 'mailto:hello@synk.im' && btn.searchParams.get('subject') === 'SHIFT 출강 문의' && !btn.searchParams.get('body').startsWith('선택한') && focused === 'mailHero', `${hiddenAfter} ${heroHref} ${btn.searchParams.get('subject')} ${focused}`);
+      });
+
+      // 메일 주소 복사: hello@synk.im, 단추 글은 「복사했습니다」에서 2.2초 뒤 「메일 주소 복사」로 돌아온다.
+      await step('메일 주소 복사', async () => {
+        const copy = page.locator('[data-qa=inq-copy]');
+        await copy.scrollIntoViewIfNeeded();
+        const before = await copy.innerText();
+        await copy.click();
+        await page.waitForTimeout(300);
+        const clip = await page.evaluate(() => navigator.clipboard.readText());
+        const now = await copy.innerText();
+        await page.waitForTimeout(2300);
+        const later = await copy.innerText();
+        rec('메일 주소 복사', clip === 'hello@synk.im' && before === '메일 주소 복사' && now === '복사했습니다' && later === '메일 주소 복사', `${JSON.stringify(clip)} ${before} → ${now} → ${later}`);
       });
 
       // 화면 글 점검: 해요체, 가운뎃점, 금지어
@@ -374,7 +360,7 @@ async function run() {
       await page.evaluate(() => document.querySelectorAll('[data-reveal]').forEach((e) => e.classList.add('in')));
       await page.evaluate(() => scrollTo(0, 0));
       await page.waitForTimeout(400);
-      await shot('09-full', { fullPage: true });
+      await shot('10-full', { fullPage: true });
 
       rec('콘솔 오류 0', errs.console.length === 0, errs.console.join(' | '));
       rec('페이지 오류 0', errs.page.length === 0, errs.page.join(' | '));

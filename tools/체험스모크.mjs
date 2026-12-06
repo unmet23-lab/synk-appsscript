@@ -243,39 +243,79 @@ export const 시나리오 = {
       if (!링크 && 맥락.로컬) throw new Error('완료 화면에 맞춤 강의(shift/lectures) 링크가 없다');
     });
   },
-  // 2026-12-07 시안 A 판: 과정 고르기 → 견본 조작 → 문의 3단계 → 요약서 → 복사 → 이메일 링크. data-qa 표식만 따라간다.
+  // 2026-12-07 시안 A 메일 직통 판: 과정 고르기 → 진행 형태 4종 전환 → 출강 문의 가능 범위와 대형 메일 주소 → 「이 과정으로 문의하기」 → 「이 포맷으로 문의하기」 → 선택 해제 → 메일 주소 복사.
+  // data-qa 표식과 문의 구역의 id만 따라간다.
   async 'shift-lectures'(page, 단계) {
     const 과정 = (id) => page.locator(`[data-qa=lecture-pick][data-v=${id}]`);
-    const 문의 = page.locator('[data-qa=inq]');
-    const 단계값 = (v) => page.waitForFunction((want) => document.querySelector('[data-qa=inq]')?.dataset.step === want, v, { timeout: 단계한도ms });
+    const 무대과정 = (id) => page.waitForFunction((want) => document.querySelector('#stageIn')?.dataset.lecture === want, id, { timeout: 단계한도ms });
+    // 선택 배너 글과 큰 메일 주소의 제목이 함께 바뀔 때까지 기다린다.
+    const 메일선택 = (글) => page.waitForFunction((want) => {
+      const ctx = document.querySelector('#mailCtx');
+      const href = document.querySelector('#mailHero')?.getAttribute('href') || '';
+      if (!ctx || ctx.hidden || (document.querySelector('#mailCtxText')?.textContent || '') !== want) return false;
+      try { const u = new URL(href); return href.startsWith('mailto:hello@synk.im?') && u.searchParams.get('body').startsWith(want) && u.searchParams.get('subject').startsWith('SHIFT 출강 문의: '); } catch { return false; }
+    }, 글, { timeout: 단계한도ms });
     await 단계('첫 화면', async () => { await page.locator('[data-qa=hero]').waitFor(); await 과정('talk').waitFor(); });
-    await 단계('과정 고르기(도구 만들기)', async () => { await 과정('maker').click(); await page.locator('[data-qa=calc-people]').waitFor(); });
-    await 단계('계산기 숫자 바꾸기', async () => {
-      await page.locator('[data-qa=calc-people]').fill('35');
-      await page.waitForFunction(() => (document.querySelector('[data-qa=calc-result]')?.textContent || '').includes('4상자'), null, { timeout: 단계한도ms });
+    await 단계('과정 고르기(도구 만들기)', async () => { await 과정('maker').click(); await 무대과정('maker'); await page.locator('[data-qa=takeaways] li').first().waitFor(); });
+    await 단계('커리큘럼 상세 펼치기', async () => {
+      await page.locator('[data-qa=plan] summary').click();
+      await page.waitForFunction(() => document.querySelector('[data-qa=plan]')?.open === true, null, { timeout: 단계한도ms });
     });
-    await 단계('과정 고르기(문서와 보고서)', async () => { await 과정('report').click(); await page.locator('[data-qa=trap-sentence]').first().waitFor(); });
-    await 단계('틀린 문장 눌러 보기', async () => {
-      const 문장 = page.locator('[data-qa=trap-sentence]').first();
-      await 문장.click();
-      await page.waitForFunction(() => document.querySelector('[data-qa=trap-sentence]')?.getAttribute('aria-expanded') === 'true', null, { timeout: 단계한도ms });
+    await 단계('진행 형태 4종 전환', async () => {
+      for (const id of ['workshop', 'oneday', 'custom', 'special']) {
+        await page.locator(`[data-qa=format-pick][data-fmt=${id}]`).click();
+        await page.waitForFunction((want) => document.querySelector(`#fmt-panel-${want}`)?.classList.contains('on') && document.querySelector(`[data-fmt=${want}]`)?.getAttribute('aria-selected') === 'true', id, { timeout: 단계한도ms });
+      }
     });
-    await 단계('문의 1→2단계', async () => { await 문의.scrollIntoViewIfNeeded(); await page.locator('[data-pane="1"] [data-qa=inq-next]').click(); await 단계값('2'); });
-    await 단계('문의 2→3단계', async () => { await page.locator('[data-pane="2"] [data-qa=inq-next]').click(); await 단계값('3'); });
-    await 단계('연락처 적고 요약서 만들기', async () => {
-      await page.locator('[data-qa=inq-org]').fill('스모크 시험 기관');
-      await page.locator('[data-qa=inq-email]').fill('smoke@example.com');
-      await page.locator('[data-qa=inq-submit]').click();
-      await 단계값('done');
-      await page.waitForFunction(() => (document.querySelector('[data-qa=inq-summary]')?.textContent || '').startsWith('SHIFT 출강 문의'), null, { timeout: 단계한도ms });
+    await 단계('진행 형태에서 연계 과정 열기', async () => {
+      await page.locator('[data-qa=format-pick][data-fmt=custom]').click();
+      await page.locator('#fmt-panel-custom [data-qa=format-lecture][data-go-lec=pilot]').click();
+      await 무대과정('pilot');
     });
-    await 단계('「요약서 복사」', async () => {
-      await page.locator('[data-qa=inq-copy]').click();
-      await page.waitForFunction(() => (document.querySelector('[data-qa=inq-copy-state]')?.textContent || '').trim().length > 0, null, { timeout: 단계한도ms });
+    await 단계('출강 문의 가능 범위와 메일 주소', async () => {
+      const 문의 = page.locator('#inquiry [data-qa=inq]');
+      await 문의.scrollIntoViewIfNeeded();
+      const 칸 = await page.locator('#inquiry .inq-scope dt').allInnerTexts();
+      if (칸.join() !== '문의 대상,가능한 강의 시간,출강 일정과 견적') throw new Error(`가능 범위 세 칸이 다르다: ${칸.join()}`);
+      const href = (await page.locator('#mailHero').getAttribute('href')) || '';
+      if (href !== 'mailto:hello@synk.im') throw new Error(`큰 메일 주소의 링크가 다르다: ${href.slice(0, 40)}`);
+      if (!(await page.locator('#mailCtx').isHidden())) throw new Error('아무것도 고르지 않았는데 선택 배너가 보인다');
+      // 큰 메일 주소가 자기 칸 안에 들어온다(390px에서도 가로로 넘치지 않는다).
+      const 폭 = await page.locator('#mailHero').evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth, right: e.getBoundingClientRect().right, iw: innerWidth }));
+      if (폭.sw > 폭.cw || 폭.right > 폭.iw + 1) throw new Error(`큰 메일 주소가 넘친다: ${폭.sw}/${폭.cw}, 오른쪽 ${Math.round(폭.right)}/${폭.iw}`);
     });
-    await 단계('이메일로 보내기 링크', async () => {
-      const href = (await page.locator('[data-qa=inq-mail]').getAttribute('href')) || '';
-      if (!href.startsWith('mailto:hello@synk.im')) throw new Error(`이메일 링크가 hello@synk.im이 아니다: ${href.slice(0, 40)}`);
+    await 단계('「이 과정으로 문의하기」', async () => {
+      // 앞 단계에서 시범 수업을 열어 대상이 학교로 바뀌었으니 전체 목록으로 돌린다.
+      await page.locator('[data-qa=audience-pick][data-v=""]').click();
+      await 과정('video').scrollIntoViewIfNeeded();
+      await 과정('video').click();
+      await 무대과정('video');
+      await page.locator('[data-qa=lecture-ask][data-ask=video]').click();
+      await 메일선택('선택한 과정: 05 AI 영상, 싸 보이지 않게');
+    });
+    await 단계('「이 포맷으로 문의하기」', async () => {
+      await page.locator('[data-qa=format-pick][data-fmt=oneday]').click();
+      await page.locator('#fmt-panel-oneday [data-qa=format-ask]').click();
+      await 메일선택('선택한 포맷: 03 하루 종일 마스터 과정 (7시간에서 8시간)');
+    });
+    await 단계('「선택 해제」', async () => {
+      await page.locator('#ctxClear').click();
+      await page.waitForFunction(() => document.querySelector('#mailCtx')?.hidden === true && document.querySelector('#mailHero')?.getAttribute('href') === 'mailto:hello@synk.im', null, { timeout: 단계한도ms });
+    });
+    await 단계('「메일 주소 복사」', async () => {
+      // 클립보드 읽기 권한은 주지 않으므로 화면이 넘긴 글을 가로채 본다(쓰기가 막혀도 화면은 대체 복사로 넘어간다).
+      await page.evaluate(() => {
+        const 원래 = navigator.clipboard?.writeText?.bind(navigator.clipboard);
+        if (navigator.clipboard) navigator.clipboard.writeText = (t) => { window.__스모크복사 = t; return 원래 ? 원래(t) : Promise.reject(new Error('없음')); };
+        const 원래명령 = document.execCommand.bind(document);
+        document.execCommand = (c, ...a) => { if (c === 'copy') window.__스모크복사 ??= document.activeElement?.value; return 원래명령(c, ...a); };
+      });
+      const 단추 = page.locator('[data-qa=inq-copy]');
+      await 단추.scrollIntoViewIfNeeded();
+      await 단추.click();
+      await page.waitForFunction(() => /복사했습니다|복사할 수 없습니다/.test(document.querySelector('[data-qa=inq-copy]')?.textContent || ''), null, { timeout: 단계한도ms });
+      const 복사 = await page.evaluate(() => window.__스모크복사);
+      if (복사 !== 'hello@synk.im') throw new Error(`복사한 글이 메일 주소가 아니다: ${String(복사).slice(0, 40)}`);
     });
   },
   async 'lab-idioms'(page, 단계) {

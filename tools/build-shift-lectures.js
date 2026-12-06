@@ -56,14 +56,6 @@ function inspect(text) {
 
 const read = (f) => fs.readFileSync(path.join(OUT_DIR, f), 'utf8');
 
-/** app.js의 견본 그리기 표(const R = { 종류(p, host) { … } })가 실제로 아는 견본 종류. 화면 코드와 점검이 따로 놀지 않게 원본에서 읽는다. */
-function previewTypes(src = read('app.js')) {
-  const at = src.indexOf('const R = {');
-  if (at < 0) return [];
-  const body = src.slice(at, src.indexOf('\n};', at));
-  return [...body.matchAll(/^ {2}([a-z]\w*)\(p, host\) \{/gm)].map((m) => m[1]);
-}
-
 const CSP_NEED = {
   'default-src': "'none'", 'img-src': "'self' data:", 'script-src': "'self'", 'style-src': "'self'", 'font-src': "'self'", 'base-uri': "'none'", 'form-action': "'none'",
 };
@@ -158,15 +150,13 @@ function inspectPages() {
 
 /** 강의 자료의 흠. 시험에서는 바꾼 자료를 넘겨 본다. */
 async function inspectData(changed = {}) {
-  const { LECTURES, PILOT, TRAP, COMPARE_JOBS, SLOTS, AUDIENCES, DURATIONS, GOALS, WORRY, PREVIEWS, DAY_COURSES } = { ...await import(pathToFileURL(path.join(OUT_DIR, 'data.mjs')).href), ...changed };
+  const { LECTURES, PILOT, TRAP, COMPARE_JOBS, SLOTS, AUDIENCES, DURATIONS, GOALS, WORRY, PROGRAM_FORMATS, INSTRUCTORS } = { ...await import(pathToFileURL(path.join(OUT_DIR, 'data.mjs')).href), ...changed };
   const bad = [];
-  const PREVIEW_TYPES = previewTypes();
-  if (PREVIEW_TYPES.length < 8) bad.push(`app.js 견본 종류를 읽지 못했다: ${PREVIEW_TYPES.join(', ') || '없음'}`);
   if (LECTURES.length !== 7) bad.push(`강의가 일곱이 아니다: ${LECTURES.length}`);
   const ids = (list) => new Set(list.map((x) => x.id));
   LECTURES.forEach((l, i) => { if (l.no !== i + 1) bad.push(`${l.id}: 번호`); });
   for (const l of [...LECTURES, PILOT]) {
-    for (const k of ['title', 'kind', 'takeaway', 'selfCheck', 'durationText', 'capacityText', 'audienceText', 'accountText']) if (!l[k]) bad.push(`${l.id}: ${k} 비었음`);
+    for (const k of ['title', 'kind', 'takeaway', 'selfCheck', 'durationText', 'capacityText', 'audienceText', 'accountText', 'planLabel']) if (!l[k]) bad.push(`${l.id}: ${k} 비었음`);
     for (const k of ['takeaways', 'steps', 'hostPrepare', 'boundaries']) if (!l[k]?.length) bad.push(`${l.id}: ${k} 비었음`);
     // 수강생은 빈손으로 와도 되는 수업이 있다. 빈 목록은 되지만 목록 자체는 있어야 한다.
     if (!Array.isArray(l.attendeePrepare)) bad.push(`${l.id}: attendeePrepare 없음`);
@@ -175,22 +165,55 @@ async function inspectData(changed = {}) {
     else if (l.audiences.some((a) => !ids(AUDIENCES).has(a)) || l.durations.some((d) => !ids(DURATIONS).has(d))) bad.push(`${l.id}: 모르는 대상이나 길이`);
     const mins = l.steps.map((s) => s.minutes);
     if (mins.every((m) => m !== null) && mins.reduce((a, b) => a + b, 0) + l.breakMinutes !== l.totalMinutes) bad.push(`${l.id}: 수업 시간 합이 ${l.totalMinutes}분이 아니다`);
-    // 화면이 과정마다 고민 한 줄과 결과물 견본을 그린다. 없거나 모르는 견본 종류면 그 과정을 누르는 순간 화면이 깨진다.
+    // 화면이 과정마다 고민 한 줄을 그린다. 없으면 그 과정을 누르는 순간 빈 줄이 나온다.
     if (!WORRY?.[l.id]) bad.push(`${l.id}: WORRY 없음`);
-    const pv = PREVIEWS?.[l.id];
-    if (!pv) bad.push(`${l.id}: PREVIEWS 없음`);
-    else if (!PREVIEW_TYPES.includes(pv.type)) bad.push(`${l.id}: 모르는 견본 종류 ${pv.type}`);
     if (!Array.isArray(l.goals) || !Array.isArray(l.related)) bad.push(`${l.id}: goals나 related 없음`);
     else {
       // goals와 related는 둘 다 목표(GOALS) id다(core의 추천 점수가 l.related.includes(goal)로 본다).
       for (const g of [...l.goals, ...l.related]) if (!ids(GOALS).has(g)) bad.push(`${l.id}: 모르는 목표 ${g}`);
     }
   }
-  for (const d of DAY_COURSES || []) {
-    for (const p of d.parts || []) if (!ids(LECTURES).has(p.from)) bad.push(`${d.id}: 모르는 과정 ${p.from}`);
+  bad.push(...inspectFormats({ PROGRAM_FORMATS, LECTURES, PILOT, AUDIENCES, DURATIONS }));
+  const lead = INSTRUCTORS?.[0];
+  for (const a of lead?.awards ?? []) {
+    // month, result, text는 출강 운영 도구의 증거 카드가, org, title, sub는 화면의 수상 명판이 쓴다.
+    for (const k of ['month', 'result', 'text', 'org', 'title', 'sub']) if (!a[k]) bad.push(`수상 ${a.title || a.text || '?'}: ${k} 비었음`);
   }
   if (TRAP.sentences.filter((s) => s.trap).length !== 3) bad.push('틀린 문장이 셋이 아니다');
   if (COMPARE_JOBS.length !== 3 || COMPARE_JOBS.some((j) => j.five.ask.length !== SLOTS.length)) bad.push('요청 비교 예시');
+  return bad;
+}
+
+/**
+ * 진행 형태 넷의 흠. 연계 과정(from)은 대표 과정 id나 시범 수업이어야 하고, 이름표에 그 과정 제목이 있어야 한다.
+ * 「이 포맷으로 문의하기」가 쓰는 대상(inquiryAud)과 소요 시간(inquiryDur)은 문의 양식에 있는 값이어야 하고,
+ * 그 둘에 맞는 연계 과정이 하나는 있어야 양식이 과정을 미리 고를 수 있다(하루는 4시간 판이 있는 과정이 맞는다).
+ */
+function inspectFormats({ PROGRAM_FORMATS, LECTURES, PILOT, AUDIENCES, DURATIONS }) {
+  const bad = [];
+  if (!Array.isArray(PROGRAM_FORMATS) || PROGRAM_FORMATS.length !== 4) return [`진행 형태가 넷이 아니다: ${PROGRAM_FORMATS?.length ?? '없음'}`];
+  const all = [...LECTURES, PILOT];
+  const seen = new Set();
+  PROGRAM_FORMATS.forEach((f, i) => {
+    const at = f.id || `#${i + 1}`;
+    if (!f.id || seen.has(f.id)) bad.push(`진행 형태 ${at}: id가 비었거나 겹침`);
+    seen.add(f.id);
+    if (f.no !== String(i + 1).padStart(2, '0')) bad.push(`진행 형태 ${at}: 번호 ${f.no}`);
+    for (const k of ['title', 'duration', 'tag', 'summary', 'audience', 'capacity', 'highlightLabel', 'highlight']) if (!f[k]) bad.push(`진행 형태 ${at}: ${k} 비었음`);
+    if (!AUDIENCES.some((a) => a.id === f.inquiryAud)) bad.push(`진행 형태 ${at}: 모르는 문의 대상 ${f.inquiryAud}`);
+    if (!DURATIONS.some((d) => d.id === f.inquiryDur)) bad.push(`진행 형태 ${at}: 모르는 소요 시간 ${f.inquiryDur}`);
+    if (!f.links?.length) { bad.push(`진행 형태 ${at}: 연계 과정 없음`); return; }
+    for (const k of f.links) {
+      const l = all.find((x) => x.id === k.from);
+      if (!l) bad.push(`진행 형태 ${at}: 모르는 과정 ${k.from}`);
+      else if (!k.label?.includes(l.no ? l.title : '시범')) bad.push(`진행 형태 ${at}: ${k.from} 이름표가 과정 제목과 다름`);
+    }
+    const fits = f.links.some((k) => {
+      const l = all.find((x) => x.id === k.from);
+      return l?.audiences?.includes(f.inquiryAud) && l.durations?.includes(f.inquiryDur === 'day' ? '4h' : f.inquiryDur);
+    });
+    if (!fits) bad.push(`진행 형태 ${at}: 문의 대상과 소요 시간에 맞는 연계 과정 없음`);
+  });
   return bad;
 }
 
@@ -356,10 +379,10 @@ async function check() {
     process.exitCode = 1;
     return;
   }
-  console.log('점검 통과: 과정 7개와 시범 수업 1개, 공개 금지어 0건, 말투와 문장 부호 0건, 인라인 코드 0건, 링크 정상, 글꼴 정상');
+  console.log('점검 통과: 과정 7개와 시범 수업 1개, 진행 형태 4개, 공개 금지어 0건, 말투와 문장 부호 0건, 인라인 코드 0건, 링크 정상, 글꼴 정상');
 }
 
-module.exports = { previewTypes, inspect, inspectTone, inspectLinks, TONE_RULES, EXTERNAL_LINKS, inspectPages, inspectCsp, inspectData, inspectLicense, inspectWoff2, inspectFonts, missingChars, FONTS, PAGES, ASSETS, OUT_DIR };
+module.exports = { inspect, inspectTone, inspectLinks, TONE_RULES, EXTERNAL_LINKS, inspectPages, inspectCsp, inspectData, inspectFormats, inspectLicense, inspectWoff2, inspectFonts, missingChars, FONTS, PAGES, ASSETS, OUT_DIR };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

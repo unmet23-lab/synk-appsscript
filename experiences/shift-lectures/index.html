@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; script-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <title>SHIFT AI 출강 | 기업, 기관, 학교, 소상공인 맞춤 AI 실무 교육</title>
-<meta name="description" content="기업, 기관, 학교, 소상공인을 위한 AI 실무 출강입니다. 이론 대신 실무 결과물까지 완성하며, 2027년 2월부터 출강하고 대상과 일정에 맞춰 개별 견적합니다.">
+<meta name="description" content="기업, 기관, 학교, 소상공인을 위한 AI 실무 출강입니다. 이론이 아니라 실무 결과물까지 완성하며, 2027년 2월부터 출강하고 대상과 일정에 맞춰 개별 견적합니다.">
 <meta property="og:title" content="SHIFT AI 출강 | 실무 결과물까지 끝내는 AI 교육">
-<meta property="og:description" content="7개 대표 과정과 하루 7시간 집중 과정. 대상과 일정에 맞춰 개별 견적합니다.">
+<meta property="og:description" content="7개 대표 과정과 4가지 출강 포맷. 대상과 일정에 맞춰 개별 견적합니다.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://synk.im/shift/lectures/">
 <link rel="canonical" href="https://synk.im/shift/lectures/">
 <meta name="synk-visit-scope" content="excluded">
 <meta name="theme-color" content="#050608">
 <link rel="icon" href="data:,">
-<link rel="preload" href="./assets/SUIT-Variable.woff2?v=2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./style.css?v=2">
-<script type="module" src="./app.js?v=2"></script>
+<link rel="preload" href="./assets/SUIT-Variable.woff2?v=3" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css?v=3">
+<script type="module" src="./app.js?v=3"></script>
 </head>
 <body>
 <a class="skip" href="#lectures">본문으로 바로 가기</a>
@@ -26,7 +26,7 @@
     <a class="mark" href="#hero" aria-label="SHIFT AI 출강 맨 위로"><span lang="en">SHIFT</span> <small>AI 출강</small></a>
     <nav aria-label="페이지 안내">
       <a href="#lectures">커리큘럼</a>
-      <a href="#days">하루 과정</a>
+      <a href="#days">진행 형태</a>
       <a href="#teachers">강사</a>
       <a class="ask" href="#inquiry">출강 문의</a>
     </nav>
@@ -36,15 +36,15 @@
 <main id="main">
   <section class="hero" id="hero" data-qa="hero" aria-labelledby="hero-title">
     <div class="scene" aria-hidden="true">
-      <img src="./img/hall.webp" alt="" width="1920" height="1280" fetchpriority="high">
+      <img src="./img/hall-front.webp" alt="" width="1536" height="1024" fetchpriority="high">
     </div>
     <div class="hero-copy">
       <p class="eyebrow">기업, 기관, 학교, 소상공인 맞춤 출강</p>
       <h1 id="hero-title">이론 말고,<br>실무 결과물까지 끝냅니다</h1>
-      <p class="lead">비개발자 강사가 실제 회사 운영에 쓰는 AI 방식을 그대로 시연하고, 수강생이 자기 업무에 바로 적용할 수 있도록 실습합니다. 2027년 2월부터 출강합니다.</p>
+      <p class="lead">실제 회사를 운영하는 AI 자동화 방식을 그대로 시연하고, 현장 실습으로 실무 결과물까지 완성합니다.</p>
       <div class="cta">
         <a class="btn btn-ivory" href="#inquiry">출강 문의하기</a>
-        <small>대상과 일정에 맞춰 개별 견적합니다.</small>
+        <small>2027년 2월부터 출강, 개별 맞춤 견적</small>
       </div>
       <div class="ways">
         <a class="way" href="./files/shift-instructor-intro.pdf" download="SYNK_SHIFT_양유호_AI강사소개서.pdf">강사 소개서 PDF</a>
@@ -75,12 +75,15 @@
   <section class="sec" id="days" aria-labelledby="days-title">
     <div class="wrap">
       <header class="sec-head" data-reveal>
-        <p class="eyebrow">하루 과정</p>
-        <h2 id="days-title">하루 7시간 집중 과정</h2>
-        <p>오전에 핵심을 익히고 오후에 실무 자동화나 도구 제작까지 마칩니다.</p>
+        <p class="eyebrow">진행 형태</p>
+        <h2 id="days-title">목적과 일정에 맞춘 4가지 출강 포맷</h2>
+        <p>단일 특별강의부터 하루 마스터, 학교와 기관 맞춤, 4주 현업 적용반까지 유연하게 편성합니다.</p>
       </header>
-      <div class="days" id="dayList"></div>
-      <p class="days-note">7시간에는 점심시간이 포함되지 않습니다. 날짜, 지역, 연계 과정 구성은 문의 시 협의합니다.</p>
+      <div class="fmt" data-reveal>
+        <div class="fmt-index" id="fmtIndex" role="tablist" aria-label="출강 포맷" aria-orientation="vertical"></div>
+        <div class="fmt-stage" id="fmtStage" data-qa="format-stage"></div>
+      </div>
+      <p class="days-note">모든 과정의 시간과 구성, 도서 연계 여부, 지역 일정은 사전 협의를 거쳐 조직에 맞게 조정합니다.</p>
     </div>
   </section>
 
@@ -93,8 +96,9 @@
       </header>
       <div class="stats" id="stats" data-reveal></div>
       <div class="people" id="people"></div>
+      <div class="honors" id="honors" data-qa="honors" data-reveal></div>
       <div class="ops" data-reveal>
-        <div class="ops-h"><b>실제 운영 중인 AI 업무</b><span>서울 기준</span></div>
+        <div class="ops-h"><b>실제 가동 중인 자동화</b><span>서울 기준</span></div>
         <ul id="ops"></ul>
       </div>
     </div>
@@ -104,87 +108,31 @@
     <div class="wrap">
       <header class="sec-head" data-reveal>
         <p class="eyebrow">출강 문의</p>
-        <h2 id="inquiry-title">과정과 일정만 남기시면 견적을 회신합니다</h2>
+        <h2 id="inquiry-title">강의 문의는 메일 한 통으로 충분합니다</h2>
+        <p>어떤 강의 문의든 대상과 일정에 맞춰 출강을 편성합니다.</p>
       </header>
-      <div class="studio" data-qa="inq" id="inq" data-step="1">
-        <div class="desk">
-          <div class="stepper" id="stepper">
-            <button type="button" data-go="1"><b>01</b>과정 선택</button>
-            <button type="button" data-go="2"><b>02</b>인원 및 일정</button>
-            <button type="button" data-go="3"><b>03</b>담당자 연락처</button>
-          </div>
-
-          <div class="pane" data-pane="1">
-            <h3>과정 선택</h3>
-            <p class="sub">교육 대상과 희망 과정을 선택합니다.</p>
-            <div class="q"><span class="ql">교육 대상</span>
-              <div class="jl sm" id="fAud" role="radiogroup" aria-label="교육 대상"><span class="jl-pill" aria-hidden="true"></span></div>
-            </div>
-            <div class="q"><span class="ql">과정</span>
-              <div class="lecs" id="fLecs" role="radiogroup" aria-label="과정"></div>
-            </div>
-            <div class="nav"><span></span><button class="btn btn-ivory" type="button" data-qa="inq-next">다음</button></div>
-          </div>
-
-          <div class="pane" data-pane="2" hidden>
-            <h3>인원 및 일정</h3>
-            <p class="sub">확정 전이라면 예상 수치로 충분합니다.</p>
-            <div class="q"><label class="ql" for="fPeople">예상 인원</label>
-              <div class="ppl"><input class="inp" id="fPeople" data-qa="inq-people" type="number" inputmode="numeric" min="1" max="500" placeholder="20"><span>명</span></div>
-              <p class="hint" id="pplHint"></p>
-            </div>
-            <div class="q"><span class="ql">희망 시기</span>
-              <div class="jl sm" id="fMonth" role="radiogroup" aria-label="희망 시기"><span class="jl-pill" aria-hidden="true"></span></div>
-            </div>
-            <div class="q"><span class="ql">소요 시간</span>
-              <div id="fDurWrap"></div>
-              <p class="hint" id="durHint"></p>
-            </div>
-            <div class="nav"><button class="btn btn-line" type="button" data-back>이전</button><button class="btn btn-ivory" type="button" data-qa="inq-next">다음</button></div>
-          </div>
-
-          <div class="pane" data-pane="3" hidden>
-            <h3>담당자 연락처</h3>
-            <p class="sub" id="replyLine">진행 여부와 일정, 견적을 이메일로 회신합니다.</p>
-            <div class="two">
-              <div class="q" id="qOrg"><label class="ql" for="fOrg" id="orgLabel">회사 이름</label>
-                <input class="inp" id="fOrg" data-qa="inq-org" autocomplete="organization" maxlength="60">
-                <p class="err">필수 항목입니다.</p>
-              </div>
-              <div class="q"><label class="ql" for="fName">담당자 <small>선택</small></label>
-                <input class="inp" id="fName" autocomplete="name" maxlength="40" placeholder="예: 교육팀 김 과장">
-              </div>
-            </div>
-            <div class="q" id="qEmail"><label class="ql" for="fEmail">회신 이메일</label>
-              <input class="inp" id="fEmail" data-qa="inq-email" type="email" autocomplete="email" maxlength="120" placeholder="name@company.kr">
-              <p class="err">이메일 형식이 올바르지 않습니다. 예: name@company.kr</p>
-            </div>
-            <div class="q"><label class="ql" for="fMemo">요청 사항 <small>선택</small></label>
-              <textarea class="inp" id="fMemo" maxlength="500" placeholder="수강생 직무, 사용 중인 AI 도구, 교육 후 자동화 필요 여부 등"></textarea>
+      <div class="inq" data-qa="inq" id="inq">
+        <dl class="inq-scope" data-qa="inq-scope" data-reveal>
+          <div><dt>문의 대상</dt><dd>기업과 회사, 공공기관, 학교, 소상공인</dd></div>
+          <div><dt>가능한 강의 시간</dt><dd>90분에서 2시간 특강, 4시간 워크숍, 7시간에서 8시간 하루 과정, 2차시에서 4주 맞춤</dd></div>
+          <div><dt>출강 일정과 견적</dt><dd>2027년 2월부터 출강, 대상과 일정에 맞춰 개별 견적</dd></div>
+        </dl>
+        <div class="mail-stage" id="mailStage">
+          <p class="mail-head"><b>강의 문의 전용 메일</b><span>진행 여부와 일정, 견적을 메일로 회신합니다</span></p>
+          <p class="mail-ctx" id="mailCtx" data-qa="inq-ctx" aria-live="polite" hidden><span id="mailCtxText"></span><button type="button" id="ctxClear">선택 해제</button></p>
+          <a class="mail-hero" id="mailHero" data-qa="inq-mail" href="mailto:hello@synk.im">hello@synk.im<span class="arr" aria-hidden="true">↗</span></a>
+          <div class="mail-foot">
+            <div class="mail-note">
+              <p>메일에 대상(기업, 회사, 학교 등), 희망 시간, 예상 인원과 일정을 간단히 적어 보내 주십시오.</p>
               <p class="hint" id="privacy">학생이나 직원의 개인정보는 문의 내용에서 제외해 주십시오.</p>
             </div>
-            <div class="nav"><button class="btn btn-line" type="button" data-back>이전</button><button class="btn btn-ivory" type="button" data-qa="inq-submit">문의 요약서 만들기</button></div>
-          </div>
-
-          <div class="pane done-card" data-pane="done" data-qa="inq-done" hidden>
-            <h3 id="doneTitle" tabindex="-1">문의 요약서가 준비되었습니다.</h3>
-            <p class="sub" id="doneLine"></p>
-            <pre id="doneSum" data-qa="inq-summary"></pre>
-            <div class="acts">
-              <button class="btn btn-ivory" type="button" data-qa="inq-copy" id="copyBtn">요약서 복사</button>
-              <a class="btn btn-line" id="mailBtn" data-qa="inq-mail" href="mailto:hello@synk.im">이메일로 보내기</a>
-              <a class="btn btn-line" href="./files/shift-instructor-intro.pdf" download="SYNK_SHIFT_양유호_AI강사소개서.pdf">강사 소개서 PDF</a>
-              <button class="btn btn-line" type="button" id="againBtn">다시 작성</button>
+            <div class="mail-acts">
+              <a class="btn btn-ivory" id="mailBtn" href="mailto:hello@synk.im?subject=SHIFT%20%EC%B6%9C%EA%B0%95%20%EB%AC%B8%EC%9D%98">메일 바로 쓰기</a>
+              <button class="btn btn-line" type="button" id="copyBtn" data-qa="inq-copy" aria-live="polite">메일 주소 복사</button>
+              <a class="txt" id="pdfBtn" href="./files/shift-instructor-intro.pdf" download="SYNK_SHIFT_양유호_AI강사소개서.pdf">강사 소개서 PDF</a>
             </div>
-            <p class="copy-state" id="copyState" role="status" data-qa="inq-copy-state"></p>
           </div>
         </div>
-
-        <aside class="rail" aria-label="문의 요약">
-          <p class="rh">문의 요약</p>
-          <dl id="sumList"></dl>
-          <div class="rf"><span>2027년 2월부터 출강</span><span>개별 맞춤 견적</span></div>
-        </aside>
       </div>
     </div>
   </section>
@@ -202,6 +150,6 @@
     <p class="copy">© 2026 SYNK SHIFT</p>
   </div>
 </footer>
-<noscript><p class="noscript">과정 목록과 문의 양식을 보려면 자바스크립트를 켜 주십시오. 출강 문의는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 보내 주십시오.</p></noscript>
+<noscript><p class="noscript">과정 목록을 보려면 자바스크립트를 켜 주십시오. 출강 문의는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 보내 주십시오.</p></noscript>
 </body>
 </html>

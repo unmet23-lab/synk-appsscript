@@ -1,11 +1,10 @@
-// SHIFT AI 출강 안내 화면(2026-12-07 확정 시안 A). 글은 글자 그대로 넣고 HTML 조각을 만들지 않는다.
+// SHIFT AI 출강 안내 화면(2026-12-07 확정 시안 A 3차). 글은 글자 그대로 넣고 HTML 조각을 만들지 않는다.
 import {
-  AUDIENCES, MONTHS, WORRY, PREVIEWS, DAY_COURSES, INSTRUCTORS, PROOF, SCHEDULE, FACTS,
-} from './data.mjs?v=2';
+  AUDIENCES, WORRY, PROGRAM_FORMATS, INSTRUCTORS, PROOF, SCHEDULE, FACTS, LINKS,
+} from './data.mjs?v=3';
 import {
-  lectureById, lecturesFor, calcBoxes, calcMatches, allowedDurations, durationHint, peopleHint,
-  contactErrors, summaryRows, buildSummary, mailtoFor, okEmail, evaluateTrapQuiz, stepperState,
-} from './core.mjs?v=2';
+  lectureById, lecturesFor, filterToShow, planInfo, buildDirectMail, directMailContext,
+} from './core.mjs?v=3';
 
 document.documentElement.classList.remove('no-js');
 
@@ -28,6 +27,7 @@ function h(tag, props = {}, ...kids) {
   return node;
 }
 const pillSpan = () => h('span', { class: 'jl-pill', 'aria-hidden': 'true' });
+const arrow = (ch) => h('span', { class: 'arr', 'aria-hidden': 'true', text: ch });
 const noLabel = (l) => (l.no ? two(l.no) : '시범');
 
 /* ---------- 젤리 고르는 줄: 앞쪽 끝이 먼저 닿는 0.48초 움직임, 키보드 화살표 ---------- */
@@ -121,178 +121,46 @@ const solid = () => top.classList.toggle('solid', scrollY > 40);
 addEventListener('scroll', solid, { passive: true });
 solid();
 
-/* ---------- 실습 결과물 견본 ---------- */
-const R = {
-  compare(p, host) {
-    const bar = h('div', { class: 'jl sm', role: 'tablist', 'aria-label': '예시 업무' }, pillSpan(),
-      p.jobs.map((j) => h('button', { type: 'button', role: 'tab', 'data-v': j.id, 'data-qa': 'compare-job', text: j.label })));
-    const box = h('div', { class: 'cmp-box' });
-    const draw = (id) => {
-      const j = p.jobs.find((x) => x.id === id) ?? p.jobs[0];
-      box.replaceChildren(h('div', { class: 'cmp' },
-        h('div', { class: 'card one' },
-          h('p', { class: 'lbl', text: '한 줄 요청' }),
-          h('p', { class: 'ask1', text: `“${j.one.ask}”` }),
-          h('p', { class: 'res', text: j.one.result }),
-          h('p', { class: 'why', text: j.one.why })),
-        h('div', { class: 'paper' },
-          h('p', { class: 'lbl', text: '다섯 칸 요청' }),
-          h('ul', { class: 'slots' }, p.slots.map((s, i) => h('li', {}, h('b', { text: s }), h('span', { text: j.five.ask[i] })))),
-          h('p', { class: 'res strong', text: j.five.result }),
-          h('p', { class: 'why', text: j.five.why }))));
-    };
-    host.replaceChildren(bar, box);
-    draw(p.jobs[0].id);
-    mountJelly(bar, { value: p.jobs[0].id, pickFn: draw });
-  },
-  report(p, host) {
-    const total = p.sentences.filter((s) => s.trap).length;
-    const cnt = h('b', { 'data-qa': 'trap-count', text: '0' });
-    const list = h('ul', { class: 'sents' }, p.sentences.map((s) => h('li', {},
-      h('button', { type: 'button', class: s.trap ? 'trap' : 'ok', 'data-s': s.id, 'data-qa': 'trap-sentence', 'aria-expanded': 'false' },
-        s.text,
-        h('span', { class: 'v', text: s.trap ? `오류. ${s.name}: ${s.why}` : `일치. ${s.why}` })))));
-    host.replaceChildren(
-      h('div', { class: 'rep' },
-        h('div', { class: 'card' },
-          h('p', { class: 'lbl', text: '원자료' }),
-          h('table', { class: 'src' }, h('tbody', {}, p.source.map(([k, v]) => h('tr', {}, h('td', { text: k }), h('td', { text: v })))))),
-        h('div', {},
-          h('p', { class: 'lbl', text: '초안 보고서 문장' }),
-          list,
-          h('p', { class: 'found' }, '찾은 오류 ', cnt, ` / ${total}`))),
-      h('ul', { class: 'chk' }, p.checklist.map((c) => h('li', { text: c }))));
-    list.addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-s]');
-      if (!b) return;
-      const open = b.classList.toggle('open');
-      b.setAttribute('aria-expanded', String(open));
-      const picked = $$('button.open', list).map((x) => x.dataset.s);
-      cnt.textContent = String(evaluateTrapQuiz({ picked }).score);
-    });
-  },
-  automation(p, host) {
-    host.replaceChildren(
-      h('div', { class: 'paper auto' },
-        h('p', { class: 'lbl', text: '자동화 설계서' }),
-        h('dl', {}, p.card.map(([k, v]) => h('div', { class: k === p.stopKey ? 'row stop' : 'row' }, h('dt', { text: k }), h('dd', { text: v }))))),
-      h('p', { class: 'test' }, h('b', { text: '시험 결과' }), p.test));
-  },
-  calculator(p, host) {
-    const c = p.calc;
-    const a = h('input', { id: 'cPeople', 'data-qa': 'calc-people', type: 'number', inputmode: 'numeric', min: 1, value: c.people });
-    const b = h('input', { id: 'cPer', 'data-qa': 'calc-per', type: 'number', inputmode: 'numeric', min: 1, value: c.per });
-    const out = h('b', { 'data-qa': 'calc-result', 'aria-live': 'polite' });
-    const rows = c.checks.map((k) => h('li', { 'data-qa': 'calc-check' },
-      h('span', { text: `${k.people}명, 상자당 ${k.per}개, ${k.boxes}상자` }), h('em', { text: '일치' })));
-    host.replaceChildren(h('div', { class: 'calc' },
-      h('div', { class: 'paper' },
-        h('p', { class: 'lbl m0', text: c.title }),
-        h('div', { class: 'fld' }, h('label', { for: 'cPeople', text: c.peopleLabel }), a),
-        h('div', { class: 'fld' }, h('label', { for: 'cPer', text: c.perLabel }), b),
-        h('div', { class: 'out' }, h('span', { text: c.resultLabel }), out)),
-      h('div', {},
-        h('p', { class: 'lbl', text: '검증용 정답 3개' }),
-        h('ul', { class: 'checks' }, rows),
-        h('p', { class: 'hint', text: '정답을 먼저 정해 두고, 만든 도구가 모두 맞히는지 확인합니다.' }))));
-    const run = () => {
-      const n = calcBoxes(a.value, b.value);
-      out.textContent = n == null ? '숫자를 입력해 주십시오' : `${n}상자`;
-      out.classList.toggle('bad', n == null);
-      calcMatches(a.value, b.value, c.checks).forEach((hit, i) => rows[i].classList.toggle('hit', hit));
-    };
-    a.addEventListener('input', run);
-    b.addEventListener('input', run);
-    run();
-  },
-  storyboard(p, host) {
-    const ticks = h('ul', { class: 'tick' }, p.checks.map((c) => h('li', {},
-      h('button', { type: 'button', 'aria-pressed': 'false', 'data-qa': 'video-check' }, h('i', { 'aria-hidden': 'true' }), h('span', { text: c })))));
-    host.replaceChildren(
-      h('div', { class: 'cuts' }, p.cuts.map((c, i) => h('div', { class: 'cut' },
-        h('div', { class: 'frame' },
-          h('span', { class: 'fsec mono', text: c.sec }),
-          c.person && h('span', { class: 'who', text: '가상인물' }),
-          h('span', { class: 'cn', 'aria-hidden': 'true', text: String(i + 1) }),
-          h('p', { text: c.shot })),
-        h('small', { text: c.role })))),
-      h('p', { class: 'lbl gap', text: p.checksTitle }),
-      ticks);
-    ticks.addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      if (b) b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
-    });
-  },
-  promo(p, host) {
-    host.replaceChildren(h('div', { class: 'promo' },
-      h('div', { class: 'paper intro' }, h('p', { class: 'lbl', text: '지도와 동네 앱용 가게 소개글' }), p.intro),
-      h('div', {}, h('p', { class: 'lbl', text: 'SNS 게시글' }), h('ul', { class: 'sns' }, p.sns.map((s) => h('li', { text: s })))),
-      h('div', {}, h('p', { class: 'lbl', text: '리뷰 답글' }), h('div', { class: 'rep2' }, p.replies.map((r) => h('div', {}, h('b', { text: r.kind }), r.text))))));
-  },
-  literacy(p, host) {
-    const bar = h('div', { class: 'jl sm', role: 'tablist', 'aria-label': '결과물 종류' }, pillSpan(),
-      p.tabs.map((t) => h('button', { type: 'button', role: 'tab', 'data-v': t.id, 'data-qa': 'literacy-tab', text: t.label })));
-    const rows = h('div', { class: 'rows', 'data-qa': 'literacy-rows' });
-    const draw = (v) => rows.replaceChildren(...(p[v] ?? p.org).map(([k, d]) => h('div', {}, h('b', { text: k }), h('span', { text: d }))));
-    host.replaceChildren(bar, h('div', { class: 'paper mt' }, rows));
-    draw(p.tabs[0].id);
-    mountJelly(bar, { value: p.tabs[0].id, pickFn: draw });
-  },
-  pilot(p, host) {
-    host.replaceChildren(h('ol', { class: 'rounds' }, p.rounds.map((r) => h('li', {}, h('b', { text: r.label }), h('span', { text: `“${r.ask}”` })))));
-  },
-};
-
-/* ---------- 과정 상세 ---------- */
+/* ---------- 과정 상세: 왼쪽 과정명과 고민, 오른쪽 스펙과 남는 것, 아래 접힘 상세 ---------- */
 const stageIn = $('#stageIn');
 const planHost = $('#planHost');
 let current = '';
 
-function metaList(l) {
-  const rows = [
-    ['교육 대상', l.audienceText],
-    ['소요 시간', l.durationText],
-    ['권장 인원', l.capacityText, l.capacityNote],
-    ['사전 준비', l.accountText],
-  ];
-  return h('dl', { class: 'st-meta' }, rows.map(([k, v, note]) => [h('dt', { text: k }), h('dd', {}, v, note && h('small', { text: note }))]));
-}
+const specOf = (l) => h('dl', { class: 'spec' },
+  [['대상', l.audienceText], ['시간', l.durationText], ['인원', l.capacityText]].map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v }))));
 
 function planOf(l) {
-  const timed = l.steps.every((s) => s.minutes != null);
-  const sum = timed ? l.steps.reduce((a, s) => a + s.minutes, 0) : 0;
-  const info = timed ? `수업 ${sum}분${l.breakMinutes ? `, 휴식 ${l.breakMinutes}분 별도` : ''}` : '';
+  const pre = [
+    ['사전 준비', l.accountText],
+    ['권장 인원 상세', l.capacityText + (l.capacityNote ? `. ${l.capacityNote}` : '')],
+    ['자가 점검', l.selfCheck],
+  ];
   return h('details', { class: 'plan', 'data-qa': 'plan' },
-    h('summary', {}, '커리큘럼 상세', h('span', { text: info ? `${l.planLabel}, ${info}` : l.planLabel })),
-    h('div', { class: 'plan-body' },
-      h('table', { class: 'steps' }, h('tbody', {}, l.steps.map((s, i) => h('tr', {},
-        h('td', { text: two(i + 1) }), h('td', { text: s.text }), h('td', { text: s.minutes != null ? `${s.minutes}분` : '' }))))),
-      l.extra && h('p', { class: 'plan-extra', text: l.extra }),
-      h('p', { class: 'plan-sub', text: '진행 원칙' }),
-      h('ul', { class: 'bounds' }, l.boundaries.map((b) => h('li', { text: b })))));
+    h('summary', {}, '커리큘럼 및 운영 상세', h('span', { text: planInfo(l) })),
+    h('div', { class: 'plan-body plan-grid' },
+      h('div', { class: 'pre' }, pre.map(([k, v]) => h('div', {}, h('b', { text: k }), h('span', { text: v })))),
+      h('div', {},
+        h('p', { class: 'plan-sub first', text: '차시별 진행 순서' }),
+        h('table', { class: 'steps' }, h('tbody', {}, l.steps.map((s, i) => h('tr', {},
+          h('td', { text: two(i + 1) }), h('td', { text: s.text }), h('td', { text: s.minutes != null ? `${s.minutes}분` : '' }))))),
+        l.extra && h('p', { class: 'plan-extra', text: l.extra }),
+        h('p', { class: 'plan-sub', text: '진행 원칙' }),
+        h('ul', { class: 'bounds' }, l.boundaries.map((b) => h('li', { text: b }))))));
 }
 
 function drawStage(id) {
   const l = lectureById(id);
-  const p = PREVIEWS[id];
-  const pv = h('div', { class: 'pv' });
   stageIn.dataset.lecture = id;
   stageIn.replaceChildren(
     h('div', {},
       h('p', { class: 'st-kind' }, h('span', { class: 'mono', text: noLabel(l) }), l.kind),
-      h('h3', { class: 'st-title', text: l.title }),
+      h('h3', { class: 'st-title', 'data-qa': 'stage-title', text: l.title }),
       h('p', { class: 'st-worry', text: WORRY[id] }),
-      metaList(l),
-      h('div', { class: 'st-block' }, h('h4', { text: '실습 결과물' }), h('ul', { class: 'tk' }, l.takeaways.map((t) => h('li', { text: t })))),
-      h('div', { class: 'st-block st-check' }, h('h4', { text: '자가 점검' }), h('p', { text: l.selfCheck })),
-      h('div', { class: 'st-go' }, h('a', { class: 'txt', href: '#inquiry', 'data-ask': id }, '이 과정으로 문의하기 ', h('span', { class: 'arr', 'aria-hidden': 'true', text: '→' })))),
-    h('div', { class: 'screen', 'data-qa': 'preview', 'data-type': p.type },
-      h('div', { class: 'scr-head' }, h('span', { text: '실습 결과물 예시' }), h('span', { class: 'sample', text: '가상 예시' })),
-      h('h4', { text: p.title }),
-      h('p', { class: 'note', text: p.note }),
-      pv));
+      h('div', { class: 'st-go' }, h('a', { class: 'txt', href: '#inquiry', 'data-ask': id, 'data-qa': 'lecture-ask' }, '이 과정으로 문의하기 ', arrow('→')))),
+    h('div', {},
+      specOf(l),
+      h('div', { class: 'st-block' }, h('h4', { text: '수업 후 남는 것' }), h('ul', { class: 'tk', 'data-qa': 'takeaways' }, l.takeaways.map((t) => h('li', { text: t }))))));
   planHost.replaceChildren(planOf(l));
-  R[p.type](p, pv);
 }
 
 function showLecture(id) {
@@ -305,48 +173,106 @@ function showLecture(id) {
   };
   if (reduced() || !stageIn.childElementCount) swap();
   else { stageIn.classList.add('out'); setTimeout(swap, 150); }
-  syncInquiryLecture(id);
 }
 stageIn.addEventListener('click', (e) => {
   const a = e.target.closest('[data-ask]');
-  if (a) syncInquiryLecture(a.dataset.ask, true);
+  if (a) setInquiryContext(directMailContext('과정', a.dataset.ask));
 });
 
 /* ---------- 대상과 과정 고르기 ---------- */
 const audBar = $('#audBar');
 audBar.append(...[{ id: '', label: '전체' }, ...AUDIENCES].map((a) => h('button', { type: 'button', role: 'tab', 'data-v': a.id, 'data-qa': 'audience-pick', text: a.label })));
 let lecJelly = null;
-function buildLecBar(aud) {
+function buildLecBar(aud, want) {
   const list = lecturesFor(aud || null);
   const bar = h('div', { class: 'jl jl-lec', id: 'lecBar', role: 'tablist', 'aria-label': '과정' }, pillSpan(),
     list.map((l) => h('button', { type: 'button', role: 'tab', 'data-qa': 'lecture-pick', 'data-v': l.id },
       h('span', { class: 'n', text: noLabel(l) }), l.title)));
   $('#lecBar').replaceWith(bar);
   const ids = list.map((l) => l.id);
-  const pick = ids.includes(current) ? current : ids[0];
+  const pick = want && ids.includes(want) ? want : ids.includes(current) ? current : ids[0];
   lecJelly = mountJelly(bar, { value: pick, pickFn: (v) => showLecture(v) });
   if (pick !== current) showLecture(pick);
 }
 const audJelly = mountJelly(audBar, { value: '', pickFn: (v) => buildLecBar(v) });
 
-/* ---------- 하루 과정 ---------- */
-$('#dayList').append(...DAY_COURSES.map((d) => h('article', { class: 'day', 'data-reveal': true },
-  h('p', { class: 'h' }, h('span', { text: `하루 ${d.hours}시간` }), h('span', { text: d.capacityText })),
-  h('h3', { text: d.title }),
-  h('p', { class: 'aud', text: d.audienceText }),
-  h('div', { class: 'parts' }, d.parts.map((p) => h('button', { type: 'button', class: 'part', 'data-go-lec': p.from, 'data-qa': 'day-part' },
-    h('b', { text: p.when }), h('span', { text: p.text }), h('span', { class: 'arr', 'aria-hidden': 'true', text: '↑' })))))));
-$('#dayList').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-go-lec]');
-  if (!b) return;
-  const id = b.dataset.goLec;
-  if (!$$('#lecBar [data-v]').some((x) => x.dataset.v === id)) {
-    audJelly.pick('', { silent: true });
-    buildLecBar('');
+/** 다른 구역에서 과정 하나를 열고 그 무대로 옮긴다. 시범 수업처럼 전체 목록에 없는 과정은 그 대상 목록으로 바꿔 연다. */
+function openLecture(id) {
+  if (!lectureById(id)) return;
+  if ($$('#lecBar [data-v]').some((x) => x.dataset.v === id)) lecJelly.pick(id);
+  else {
+    const aud = filterToShow(id);
+    audJelly.pick(aud, { silent: true });
+    buildLecBar(aud, id);
   }
-  lecJelly.pick(id);
   $('#lectures .stage').scrollIntoView({ behavior: smooth(), block: 'start' });
+}
+
+/* ---------- 진행 형태: 헤어라인 인덱스와 아틀리에 무대 ---------- */
+const fmtIndex = $('#fmtIndex');
+const fmtStage = $('#fmtStage');
+fmtIndex.append(...PROGRAM_FORMATS.map((f, i) => h('button', {
+  type: 'button', class: 'fmt-row', role: 'tab', id: `fmt-tab-${f.id}`, 'aria-controls': `fmt-panel-${f.id}`,
+  'aria-selected': String(i === 0), tabindex: i === 0 ? 0 : -1, 'data-fmt': f.id, 'data-qa': 'format-pick',
+},
+h('span', { class: 'fr-no', text: f.no }),
+h('span', { class: 'fr-main' }, h('span', { class: 'fr-title', text: f.title }), h('span', { class: 'fr-tag', text: f.tag })),
+h('span', { class: 'fr-dur' }, f.duration, arrow('→')))));
+fmtStage.append(...PROGRAM_FORMATS.map((f, i) => h('div', {
+  class: i === 0 ? 'fp on' : 'fp', role: 'tabpanel', id: `fmt-panel-${f.id}`, 'aria-labelledby': `fmt-tab-${f.id}`, inert: i !== 0, 'data-qa': 'format-panel',
+},
+h('p', { class: 'fp-meta' }, h('span', { class: 'mono', text: f.no }), h('span', { text: f.duration }), h('span', { class: 'fp-tag', text: f.tag })),
+h('h3', { class: 'fp-title', text: f.title }),
+h('p', { class: 'fp-sum', text: f.summary }),
+h('dl', { class: 'fp-spec' }, h('div', {}, h('dt', { text: '대상' }), h('dd', { text: f.audience })), h('div', {}, h('dt', { text: '규모' }), h('dd', { text: f.capacity }))),
+h('div', { class: 'fp-hl' }, h('p', { class: 'fp-k', text: f.highlightLabel }), h('p', { text: f.highlight })),
+h('div', { class: 'fp-links' },
+  h('p', { class: 'fp-k', text: '연계 과정 바로 보기' }),
+  h('ul', {}, f.links.map((k) => h('li', {}, h('button', { type: 'button', 'data-go-lec': k.from, 'data-qa': 'format-lecture' }, h('span', { text: k.label }), arrow('↑')))))),
+h('div', { class: 'fp-cta' },
+  h('a', { class: 'txt', href: '#inquiry', 'data-fmt-ask': f.id, 'data-qa': 'format-ask' }, '이 포맷으로 문의하기 ', arrow('→')),
+  h('small', { text: '선택한 포맷을 메일 문의에 바로 연결합니다.' })))));
+
+function showFormat(id, focus = false) {
+  for (const b of $$('.fmt-row', fmtIndex)) {
+    const on = b.dataset.fmt === id;
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+    if (on && focus) b.focus();
+  }
+  for (const p of $$('.fp', fmtStage)) {
+    const on = p.id === `fmt-panel-${id}`;
+    p.classList.toggle('on', on);
+    p.inert = !on;
+  }
+}
+fmtIndex.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fmt]');
+  if (b) showFormat(b.dataset.fmt);
 });
+fmtIndex.addEventListener('keydown', (e) => {
+  const rows = $$('.fmt-row', fmtIndex);
+  const i = rows.indexOf(document.activeElement);
+  if (i < 0) return;
+  const k = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  const to = k ? rows[(i + k + rows.length) % rows.length] : e.key === 'Home' ? rows[0] : e.key === 'End' ? rows[rows.length - 1] : null;
+  if (!to) return;
+  e.preventDefault();
+  showFormat(to.dataset.fmt, true);
+});
+fmtStage.addEventListener('click', (e) => {
+  const lec = e.target.closest('[data-go-lec]');
+  if (lec) { openLecture(lec.dataset.goLec); return; }
+  const ask = e.target.closest('[data-fmt-ask]');
+  if (ask) setInquiryContext(directMailContext('포맷', ask.dataset.fmtAsk));
+});
+// 빛 결: 포인터를 따라 아주 옅은 샴페인 빛이 흐른다. CSS 변수 둘만 CSSOM으로 적는다(움직임 줄이기에서는 CSS가 끈다).
+const glow = (el) => el.addEventListener('pointermove', (e) => {
+  const r = el.getBoundingClientRect();
+  el.style.setProperty('--mx', `${Math.round(e.clientX - r.left)}px`);
+  el.style.setProperty('--my', `${Math.round(e.clientY - r.top)}px`);
+});
+if (!reduced()) [fmtStage, $('#mailStage')].forEach(glow);
 
 /* ---------- 강사 ---------- */
 $('#stats').append(...PROOF.map((n) => h('div', { class: 'stat' }, h('b', { text: n.n }), h('span', { text: n.label }))));
@@ -357,166 +283,51 @@ $('#people').append(...INSTRUCTORS.map((p) => h('article', { class: 'person', 'd
     h('p', { class: 'role', text: p.role }),
     h('p', { class: 'lead', text: p.lead }),
     p.facts.length > 0 && h('div', { class: 'facts' }, p.facts.map(([k, v]) => h('div', {}, h('b', { text: k }), h('span', { text: v })))),
-    p.awards.length > 0 && h('div', { class: 'awards' },
-      h('p', { class: 'aw-h', text: p.awardsTitle }),
-      p.awards.map((a) => h('div', {}, h('span', { class: 'aw-m', text: a.month }), h('b', { text: a.result }), h('span', { text: a.text })))),
     h('div', { class: 'chans' }, p.channels.map((c) => h('a', { class: 'txt', href: c.href, target: '_blank', rel: 'noopener noreferrer' },
-      `${c.label} `, h('span', { class: 'arr', 'aria-hidden': 'true', text: '↗' }))))))));
-$('#ops').append(...SCHEDULE.map((s) => h('li', {}, h('span', { class: 'mono', text: s.time }), h('span', { text: s.what }), h('small', { text: s.when }))));
-
-/* ---------- 출강 문의 ---------- */
-const inq = $('#inq');
-const F = { audience: 'company', lecture: 'talk', duration: '2h', people: '', month: '', org: '', name: '', email: '', memo: '' };
-let touched = false;
-let inqReady = false;
-
-function updateSummary() {
-  $('#sumList').replaceChildren(...summaryRows(F).map(([k, v, empty]) => h('div', {}, h('dt', { text: k }), h('dd', { class: empty ? 'empty' : null, text: v }))));
+      `${c.label} `, arrow('↗'))))))));
+// 수상 명판: 위 두 개는 큰 명판, 나머지는 아래 한 줄 타일.
+const lead = INSTRUCTORS.find((p) => p.awards.length);
+if (lead) {
+  const meta = (a) => h('p', { class: 'hon-meta' }, h('span', { class: 'mono', text: a.month }), h('span', { text: a.org }));
+  $('#honors').append(
+    h('div', { class: 'honors-h' }, h('p', { text: lead.awardsTitle }), h('span', { text: lead.awardsAsOf })),
+    h('div', { class: 'hon-top' }, lead.awards.slice(0, 2).map((a) => h('article', { class: 'plaque', 'data-qa': 'plaque' }, meta(a), h('h3', { text: a.title }), h('p', { text: a.sub })))),
+    h('div', { class: 'hon-sub' }, lead.awards.slice(2).map((a) => h('article', { class: 'tile', 'data-qa': 'honor-tile' }, meta(a), h('h4', { text: a.title }), h('p', { text: a.sub })))));
 }
+$('#ops').append(...SCHEDULE.map((s) => h('li', {}, h('span', { class: 'big', text: s.time }), h('span', { text: s.what }), h('small', { text: s.when }))));
 
-const fAud = $('#fAud');
-fAud.append(...AUDIENCES.map((a) => h('button', { type: 'button', role: 'radio', 'data-v': a.id, 'data-qa': 'inq-audience', text: a.label })));
-const audJ = mountJelly(fAud, {
-  value: F.audience,
-  pickFn: (v) => {
-    touched = true;
-    F.audience = v;
-    if (F.lecture && !lecturesFor(v).some((l) => l.id === F.lecture)) F.lecture = '';
-    drawLecs(); drawDur(); drawOrg(); drawPeopleHint(); updateSummary();
-  },
-});
-
-function drawLecs() {
-  const list = lecturesFor(F.audience);
-  $('#fLecs').replaceChildren(
-    ...list.map((l) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(F.lecture === l.id), 'data-lec': l.id, 'data-qa': 'inq-lecture' },
-      h('span', { class: 'n', text: noLabel(l) }), h('b', { text: l.title }), h('small', { text: `${l.durationText}, ${l.capacityText}` }))),
-    h('button', { type: 'button', role: 'radio', class: 'wide', 'aria-checked': String(F.lecture === ''), 'data-lec': '', 'data-qa': 'inq-lecture' },
-      h('span', { class: 'n', text: '?' }), h('b', { text: '과정 추천 요청' }), h('small', { text: '대상과 목적에 맞는 과정을 제안합니다.' })));
+/* ---------- 출강 문의: 메일 직통 ---------- */
+// 과정이나 포맷의 「문의하기」를 눌렀을 때만 선택을 보이고 메일 제목과 본문에 넣는다. 탭만 넘길 때는 건드리지 않는다.
+let inqCtx = null;
+function drawMail() {
+  const m = buildDirectMail(inqCtx, FACTS.email);
+  $('#mailHero').href = m.hero;
+  $('#mailBtn').href = m.href;
+  $('#mailCtx').hidden = !inqCtx;
+  $('#mailCtxText').replaceChildren(...(inqCtx ? [`선택한 ${inqCtx.kind}: `, h('b', { text: inqCtx.label })] : []));
 }
-$('#fLecs').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-lec]');
-  if (!b) return;
-  touched = true;
-  F.lecture = b.dataset.lec;
-  drawLecs(); drawDur(); drawPeopleHint(); updateSummary();
-});
-
-const fMonth = $('#fMonth');
-fMonth.append(...MONTHS.map((m) => h('button', { type: 'button', role: 'radio', 'data-v': m.id, text: m.label })));
-const monthJ = mountJelly(fMonth, { value: '', pickFn: (v) => { F.month = v; updateSummary(); } });
-
-let durJ = null;
-function drawDur() {
-  const list = allowedDurations(F.lecture);
-  if (!list.some((d) => d.id === F.duration)) F.duration = list[0].id;
-  const bar = h('div', { class: 'jl sm', id: 'fDur', role: 'radiogroup', 'aria-label': '소요 시간' }, pillSpan(),
-    list.map((d) => h('button', { type: 'button', role: 'radio', 'data-v': d.id, text: d.label })));
-  $('#fDurWrap').replaceChildren(bar);
-  durJ = mountJelly(bar, { value: F.duration, pickFn: (v) => { F.duration = v; drawDurHint(); updateSummary(); } });
-  drawDurHint();
+function setInquiryContext(ctx) {
+  if (!ctx) return;
+  inqCtx = ctx;
+  drawMail();
 }
-const drawDurHint = () => { $('#durHint').textContent = durationHint(F); };
-const drawPeopleHint = () => { $('#pplHint').textContent = peopleHint(F); };
-function drawOrg() {
-  const a = AUDIENCES.find((x) => x.id === F.audience);
-  $('#orgLabel').textContent = a ? a.nameLabel : '기관 이름';
-  $('#fOrg').placeholder = a ? a.nameExample : '';
-}
-
-for (const [sel, key] of [['#fPeople', 'people'], ['#fOrg', 'org'], ['#fName', 'name'], ['#fEmail', 'email'], ['#fMemo', 'memo']]) {
-  $(sel).addEventListener('input', (e) => {
-    F[key] = e.target.value;
-    if (key === 'people') drawPeopleHint();
-    if (key === 'org' && F.org.trim()) $('#qOrg').classList.remove('bad');
-    if (key === 'email' && okEmail(F.email)) $('#qEmail').classList.remove('bad');
-    updateSummary();
-  });
-}
-
-function syncInquiryLecture(id, force = false) {
-  if (!inqReady || (touched && !force)) return;
-  const l = lectureById(id);
-  if (!l) return;
-  F.lecture = id;
-  if (!l.audiences.includes(F.audience)) { F.audience = l.audiences[0]; audJ.pick(F.audience, { silent: true }); }
-  drawLecs(); drawDur(); drawOrg(); drawPeopleHint(); updateSummary();
-}
-
-function go(step) {
-  inq.dataset.step = step;
-  for (const p of $$('.pane', inq)) p.hidden = p.dataset.pane !== step;
-  const state = stepperState(step);
-  $$('#stepper button').forEach((b, i) => {
-    b.classList.toggle('now', state[i].now);
-    b.classList.toggle('done', state[i].done);
-    b.disabled = state[i].disabled;
-    if (state[i].now) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
-  });
-  [audJ, monthJ, durJ].forEach((j) => j && j.refit());
-  const pane = $(`.pane[data-pane="${step}"]`, inq);
-  if (!reduced() && pane.animate) pane.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' });
-  if (inqReady && $('#stepper').getBoundingClientRect().top < 60) inq.scrollIntoView({ behavior: smooth(), block: 'start' });
-}
-$$('[data-qa=inq-next]', inq).forEach((b) => b.addEventListener('click', () => { touched = true; go(String(Number(inq.dataset.step) + 1)); }));
-$$('[data-back]', inq).forEach((b) => b.addEventListener('click', () => go(String(Number(inq.dataset.step) - 1))));
-$('#stepper').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-go]');
-  if (b && !b.disabled) go(b.dataset.go);
-});
-$('[data-qa=inq-submit]', inq).addEventListener('click', () => {
-  const bad = contactErrors(F);
-  $('#qOrg').classList.toggle('bad', bad.org);
-  $('#qEmail').classList.toggle('bad', bad.email);
-  if (bad.org) { $('#fOrg').focus(); return; }
-  if (bad.email) { $('#fEmail').focus(); return; }
-  $('#doneSum').textContent = buildSummary(F);
-  $('#doneTitle').textContent = FACTS.doneTitle;
-  $('#doneLine').textContent = FACTS.done;
-  $('#mailBtn').href = mailtoFor(F);
-  setCopied(null);
-  go('done');
-  $('#doneTitle').focus({ preventScroll: true });
-});
-/**
- * 완료 화면의 주 단추는 하나다. 복사 전에는 「요약서 복사」, 복사를 마쳤거나 복사할 수 없으면 다음 행동인 「이메일로 보내기」가 주 단추가 된다.
- * state: null(복사 전) | true(복사 완료) | false(복사 실패)
- */
-function setCopied(state) {
-  const copyBtn = $('#copyBtn');
-  const mailBtn = $('#mailBtn');
-  const next = state !== null;
-  copyBtn.classList.toggle('btn-ivory', !next);
-  copyBtn.classList.toggle('btn-line', next);
-  mailBtn.classList.toggle('btn-ivory', next);
-  mailBtn.classList.toggle('btn-line', !next);
-  copyBtn.textContent = state === true ? '복사 완료' : state === false ? '복사 실패' : '요약서 복사';
-  inq.dataset.copied = state === true ? 'yes' : state === false ? 'no' : '';
-  $('#copyState').textContent = state === true
-    ? `요약서를 복사했습니다. 「이메일로 보내기」를 누르거나 메일에 붙여 ${FACTS.email}으로 보내 주십시오.`
-    : state === false
-      ? '이 브라우저에서는 복사할 수 없습니다. 요약서를 직접 선택해 복사하거나 「이메일로 보내기」를 눌러 주십시오.'
-      : '';
-}
-$('#copyBtn').addEventListener('click', async () => {
-  setCopied(await copyText(buildSummary(F)));
-});
-$('#againBtn').addEventListener('click', () => {
-  Object.assign(F, { people: '', month: '', org: '', name: '', email: '', memo: '' });
-  for (const s of ['#fPeople', '#fOrg', '#fName', '#fEmail', '#fMemo']) $(s).value = '';
-  $('#qOrg').classList.remove('bad');
-  $('#qEmail').classList.remove('bad');
-  monthJ.pick('', { silent: true });
-  setCopied(null);
-  touched = false;
-  drawPeopleHint(); updateSummary(); go('1');
+$('#ctxClear').addEventListener('click', () => { inqCtx = null; drawMail(); $('#mailHero').focus(); });
+$('#privacy').textContent = FACTS.privacy;
+$('#pdfBtn').href = LINKS.pdf;
+$('#pdfBtn').setAttribute('download', LINKS.pdfName);
+let copyTimer = 0;
+$('#copyBtn').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  const ok = await copyText(FACTS.email);
+  btn.textContent = ok ? '복사했습니다' : '복사할 수 없습니다';
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => { btn.textContent = '메일 주소 복사'; }, 2200);
 });
 
 /* ---------- 시작 ---------- */
 buildLecBar('');
 showLecture('talk');
-drawLecs(); drawDur(); drawOrg(); drawPeopleHint(); updateSummary(); go('1');
-inqReady = true;
+drawMail();
 
 // 페이지 안 이동은 부드럽게(움직임 줄이기면 바로)
 document.addEventListener('click', (e) => {

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   LECTURE_IDS, LECTURES, PILOT, INSTRUCTOR_CARD, PRICING_GUIDE, LINKS, addDays, lectureById,
 } from '../tools/shift-ops/lib/catalog.mjs';
-import { LECTURES as LIVE_LECTURES, INSTRUCTORS as LIVE_INSTRUCTORS, LINKS as LIVE_LINKS } from '../experiences/shift-lectures/data.mjs?v=2';
+import { LECTURES as LIVE_LECTURES, INSTRUCTORS as LIVE_INSTRUCTORS, LINKS as LIVE_LINKS } from '../experiences/shift-lectures/data.mjs?v=3';
 import { buildProposalData, renderProposalHtml, quoteFor } from '../tools/shift-ops/lib/proposal.mjs';
 import { parseCsv, esc, findBrowser, renderPdfFromHtml, htmlDocument, removeDirWithRetry } from '../tools/shift-ops/lib/html-pdf.mjs';
 import {
