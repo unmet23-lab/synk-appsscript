@@ -263,30 +263,30 @@ export const DAY_COURSES = Object.freeze([
   }),
 ]);
 
-/** 강사 둘. 라이브 /ai/ 강사 카드와 강사 소개서에 있는 사실만 쓴다. */
+/** 강사 둘. AI와 직접 관련된 자동화 회사, 자동화 SNS, 검증된 수상 실적만 싣는다. */
 export const INSTRUCTORS = Object.freeze([
   Object.freeze({
-    id: 'yuho', name: '양유호', role: '1인 기업 전문 강사',
-    lead: '건축과 심리학을 공부하고 무대와 영상 분야에서 일했습니다. 몽골의 학원에서 학생 상담과 수업 운영을 맡았고, 지금은 AI와 함께 회사를 운영합니다.',
+    id: 'yuho', name: '양유호', role: 'SYNK 대표, AI 자동화 회사 운영',
+    lead: '비개발자로서 AI 에이전트와 60건 이상의 예약 자동화로 회사 전체를 운영합니다. 웹 서비스와 PC 앱 개발부터 AI 광고 영상 제작, 매일 자동 발행되는 다채널 SNS까지 직접 구축해 실전에 쓰고 있습니다.',
     facts: Object.freeze([
-      ['2026', '몽골 울란바토르 Skyline Edu 전 부원장'],
-      ['10년', '엔터테인먼트와 광고 업계, 넷플릭스 「보라! 데보라」 오프닝 시퀀스 출연'],
-      ['학력', '중앙대학교 심리학과'],
+      ['자동화 회사', 'SYNK 운영 (웹 서비스, PC 앱, AI 광고 스튜디오 직접 개발과 무인 운영)'],
+      ['자동화 SNS', '매일 자동 제작과 발행이 도는 다채널 AI SNS 운영 (@yuhobuilds, @synkbrief 등)'],
+      ['자동화 규모', '매일 60건 이상 예약 자동화 업무, 공개 전 20건 이상 자동 검수 가동'],
     ]),
     awards: Object.freeze([
-      ['당선', '서울로미디어캔버스 단편 애니메이션 공모 「다리가 기억하는 것」'],
-      ['본선', '의왕시 청년 e-Room 창업아이디어 공모전'],
-      ['진출', '모두의 창업 프로젝트 1라운드'],
-      ['선정', '소셜벤처 프렙스쿨 14기'],
+      ['당선', '2026 서울로미디어캔버스 단편 애니메이션 공모 「다리가 기억하는 것」 (전시 중)'],
+      ['진출', '2026 중소벤처기업부 모두의 창업 프로젝트 1라운드 진출 (AI 한국어 교육)'],
+      ['본선', '2026 의왕시 청년 e-Room 창업아이디어 공모전 본선 진출'],
+      ['선정', '2026 소셜벤처 프렙스쿨 14기 선정'],
     ]),
-    channel: Object.freeze({ label: '인스타그램 synk.mn', href: 'https://www.instagram.com/synk.mn/' }),
+    channel: Object.freeze({ label: '인스타그램 @yuhobuilds', href: 'https://www.instagram.com/yuhobuilds/' }),
     img3d: '../synk.im_새로짓기_20261119/시안/assets/d/t-yuho.webp',
     photo: '../../마케팅/SHIFT_강사소개서_20261118/src/founder-480.webp',
     alt3d: '양유호 강사를 3D로 그린 인물',
   }),
   Object.freeze({
-    id: 'jaeheon', name: '김재헌', role: '강사',
-    lead: '자신의 업무를 AI로 운영하고, 그 과정을 채널에 공개해 왔습니다.',
+    id: 'jaeheon', name: '김재헌', role: 'AI 실무 강사',
+    lead: '자신의 업무를 AI로 자동화해 운영하며, 그 실전 과정을 채널에 공개하고 있습니다.',
     facts: Object.freeze([]), awards: Object.freeze([]),
     channel: Object.freeze({ label: '페이스북 Korea with Zeo', href: 'https://www.facebook.com/profile.php?id=61596436391833' }),
     img3d: '../synk.im_줄이기_20261125/AI강의_강사_20261127/t-jaeheon.webp',

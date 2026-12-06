@@ -252,10 +252,14 @@ img{display:block;max-width:100%}
 .person h3{font-size:24px;font-weight:700;letter-spacing:-.02em}
 .person .role{margin-top:2px;font-size:14px;color:var(--cap)}
 .person p.lead{margin-top:12px;font-size:15px;line-height:1.65;color:var(--ink2)}
-.facts{margin-top:14px;display:grid;gap:4px}
-.facts div{display:grid;grid-template-columns:3.4em 1fr;gap:12px;font-size:14px;line-height:1.55;color:var(--ink2)}
+.facts{margin-top:16px;display:grid;gap:6px}
+.facts div{display:grid;grid-template-columns:5.6em 1fr;gap:12px;font-size:14px;line-height:1.55;color:var(--ink2)}
 .facts b{color:var(--ink);font-weight:600}
-.chan{margin-top:16px}
+.awards{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);display:grid;gap:6px}
+.awards .aw-h{font-size:12.5px;font-weight:600;color:var(--cap);margin-bottom:2px}
+.awards div{display:grid;grid-template-columns:3.2em 1fr;gap:10px;font-size:13.5px;line-height:1.55;color:var(--ink2)}
+.awards b{color:var(--ink);font-weight:600}
+.chan{margin-top:18px}
 .ops{margin-top:clamp(64px,7vw,96px)}
 .ops-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:14px}
 .ops-h b{font-size:15.5px;font-weight:600}
@@ -725,6 +729,7 @@ $('#people').innerHTML = INSTRUCTORS.map((p) => `<article class="person" data-re
   <div class="ph"><img src="${esc(p.img3d)}" alt="${esc(p.alt3d)}" loading="lazy" width="560" height="560"></div>
   <div><h3>${esc(p.name)}</h3><p class="role">${esc(p.role)}</p><p class="lead">${esc(p.lead)}</p>
   ${p.facts.length ? `<div class="facts">${p.facts.map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div>` : ''}
+  ${p.awards.length ? `<div class="awards"><p class="aw-h">수상 및 선정 실적</p>${p.awards.map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div>` : ''}
   <a class="txt chan" href="${esc(p.channel.href)}" target="_blank" rel="noopener">${esc(p.channel.label)} <span class="arr" aria-hidden="true">↗</span></a>
   </div></article>`).join('');
 $('#ops').innerHTML = [0, 2, 4, 6].map((i) => SCHEDULE[i]).map(([t, w, f]) => `<li><span class="mono">${esc(t)}</span><span>${esc(w)}</span><small>${esc(f)}</small></li>`).join('');
