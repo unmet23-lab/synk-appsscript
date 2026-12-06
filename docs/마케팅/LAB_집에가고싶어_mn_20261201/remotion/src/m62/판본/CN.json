@@ -174,9 +174,9 @@
   "lang": "zh-Hans",
   "font": "'Inter Tight', 'Microsoft YaHei', 'SUIT', sans-serif",
   "lineH": 1.2,
-  "head": "",
+  "head": "这句话是说想回蒙古老家吗？",
   "headSize": 54,
-  "thought": "",
+  "thought": "我在首尔租的房间",
   "thoughtSize": 36,
   "reads": [
     "ji-be ga-go si-peo…",
@@ -190,23 +190,23 @@
   ],
   "readSizes": [
     54,
+    50,
     54,
     54,
     54,
-    54,
-    54,
+    50,
     54,
     54
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "想回家……",
+    "你是想念蒙古了吧……",
+    "你一直很辛苦吧！",
+    "送你一张回蒙古的机票！",
+    "不是……是我房间的床……",
+    "……也想回老家",
+    "到老家啦！",
+    "……想回首尔的家了……"
   ],
   "meanSizes": [
     62,
@@ -218,12 +218,12 @@
     62,
     50
   ],
-  "ticket": "",
+  "ticket": "首尔 → 蒙古国",
   "ticketSize": 52,
-  "band": "",
+  "band": "回蒙古国过年",
   "bandSize": 64,
-  "endLine": "",
-  "endSub": "",
+  "endLine": "집 = 家，现在住的地方",
+  "endSub": "고향 = 老家，出生的地方",
   "endFont": "'Inter Tight', 'Microsoft YaHei', 'SUIT', sans-serif",
   "endSize": 52,
   "endSubSize": 52,
@@ -232,5 +232,21 @@
   "helloName": "",
   "helloRead": "",
   "helloVo": "",
-  "helloSec": 1
+  "helloSec": 1,
+  "_원문": {
+    "head": "이 말은 몽골 고향으로 돌아가고 싶다는 뜻이야?",
+    "thought": "서울에서 내가 세 들어 사는 방",
+    "means.0": "집에 가고 싶어…",
+    "means.1": "너 몽골이 그리운 거구나…",
+    "means.2": "(너) 그동안 쭉 힘들었지!",
+    "means.3": "몽골 돌아가는 비행기 표, 너한테 한 장 줄게!",
+    "means.4": "아니… 내 방 침대 말이야…",
+    "means.5": "…고향에도 가고 싶어",
+    "means.6": "고향에 왔다!",
+    "means.7": "…서울에 있는 집에 가고 싶어졌어…",
+    "ticket": "서울 → 몽골(나라)",
+    "band": "몽골(나라)로 돌아가 새해(설)를 쇤다",
+    "endLine": "집 = 집, 지금 사는 곳",
+    "endSub": "고향 = 고향, 태어난 곳"
+  }
 }
