@@ -35,6 +35,7 @@ function properties(out) {
     // Right after the WiX case, unconditionally: the existing version's uninstaller (which removes every user's runs) never runs.
     inPlace: /\$\{If\} \$WixMode = 1\n\s+Goto reinst_uninstall\n\s+\$\{EndIf\}\n(?: *;[^\n]*\n)* {2}Goto reinst_done\n/.test(block(out, 'Function PageLeaveReinstall', 'FunctionEnd')),
     noDesktop: !/CreateOrUpdateDesktopShortcut/.test(block(out, 'Section Install', 'SectionEnd')),
+    checkedPayload: ['"" "${MAINBINARYNAME}.exe"', '"/a" "{{this.[1]}}"', '"/a" "{{this}}"'].every(args => install.includes('!insertmacro SWB_INSTALL_FILE ' + args)),
     // The app opens only through WorkBackupRun.exe --open-app (the shell's token, no fallback — review GA4), a silent install only with /R.
     openApp: /ClearErrors\n {2}\$\{GetOptions\} \$CMDLINE "\/R" \$R0\n {2}\$\{IfNot\} \$\{Silent\}\n {2}\$\{OrIfNot\} \$\{Errors\}\n {4}Exec '"\$INSTDIR\\WorkBackupRun\.exe" --open-app'\n {2}\$\{EndIf\}\n/.test(success)
       && !/nsis_tauri_utils::RunAsUser/.test(success),
@@ -54,16 +55,16 @@ test('the upstream template is the pinned one and every change applies exactly o
 
 test('an install shows only progress, lands in Program Files, updates in place and opens the app only as the person at the desktop', () => {
   const out = patched(upstream);
-  assert.deepEqual(properties(out), { passive: true, programFiles: true, inPlace: true, noDesktop: true, openApp: true, finishPage: true, noStartMenu: REMOVE_START_MENU });
+  assert.deepEqual(properties(out), { passive: true, programFiles: true, inPlace: true, noDesktop: true, checkedPayload: true, openApp: true, finishPage: true, noStartMenu: REMOVE_START_MENU });
   assert.doesNotMatch(out, /nsis_tauri_utils::RunAsUser/, 'no start that can fall back to the installer token is left');
   // Upstream has none of them, so each property is the change's own doing.
-  assert.deepEqual(properties(upstream), { passive: false, programFiles: false, inPlace: false, noDesktop: false, openApp: false, finishPage: false, noStartMenu: false });
+  assert.deepEqual(properties(upstream), { passive: false, programFiles: false, inPlace: false, noDesktop: false, checkedPayload: false, openApp: false, finishPage: false, noStartMenu: false });
 });
 
 test('taking out any one change fails a property', () => {
-  const names = { 0: 'passive', 1: 'programFiles', 2: 'inPlace', 3: 'noDesktop', 4: 'openApp', 5: 'finishPage', 6: 'noStartMenu' };
+  const names = ['passive', 'programFiles', 'inPlace', 'noDesktop', 'openApp', 'finishPage', 'checkedPayload', 'noStartMenu'];
   const all = changes(true);
-  assert.equal(all.length, 7);
+  assert.equal(all.length, names.length);
   all.forEach((change, index) => {
     let out = upstream;
     all.forEach((other, at) => { if (at !== index) out = out.replace(other.find, () => other.replace); });
@@ -124,7 +125,11 @@ test('the hooks keep runs from starting, never overwrite a mapped executable, as
   // A file the installer cannot write is never skipped (NSIS skips it by default — a silent install then reports success over
   // mixed files; Fable 5.2 design review 1): set before any macro, and nothing turns overwriting off.
   assert.ok(hooks.indexOf('\nAllowSkipFiles off\n') > 0 && hooks.indexOf('\nAllowSkipFiles off\n') < hooks.indexOf('!macro '), 'AllowSkipFiles off at the top');
-  assert.doesNotMatch(hooks + patched(upstream), /^\s*SetOverwrite\b/m);
+  const checked = macro('SWB_INSTALL_FILE attributes name source');
+  assert.ok(inOrder(checked, ['${If} $SwbExplicitPassive == 1', 'Call SwbPrepareFileAttributes', 'ClearErrors', 'SetOverwrite try',
+    'SetOverwrite lastused', '${If} ${Errors}', 'Call .onInstFailed', 'SetErrorLevel 2', 'Quit', '${Else}']));
+  assert.equal(checked.split('File ${attributes} "/oname=${name}" "${source}"').length, 3);
+  assert.doesNotMatch(hooks.replace(checked, '') + patched(upstream), /^\s*SetOverwrite\b/m);
   const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../src-tauri/tauri.conf.json'), 'utf8'));
   assert.equal(`${config.mainBinaryName}.exe`, 'WorkBackup.exe', 'the name written out in .onInstFailed is the window app');
   // Uninstall: everything closed first (the one question there is — a cancel stops before anything changed), then the marker,
@@ -154,15 +159,15 @@ test('the hooks keep runs from starting, never overwrite a mapped executable, as
   assert.equal(pass.split('MessageBox').length - 1, 1);
   assert.match(block(pass, '!if "${ask}" == "1"', '!endif'), /\$\{IfNot\} \$\{Silent\}\n\s+\$\{AndIf\} \$PassiveMode != 1\n\s+\$\{AndIf\} \$\{Cmd\} `MessageBox MB_OKCANCEL/, 'asks only on the first pass, never silent or passive');
   const stops = [...pass.matchAll(STOP)].map((m) => m.index);
-  assert.equal(stops.length, 2);
+  assert.equal(stops.length, 1, 'only a user cancellation stops directly');
   assert.equal([...macro('SWB_CLOSE').matchAll(STOP)].length, 0, 'the passes are the only stops');
   for (const at of stops) assert.match(pass.slice(0, at), /Delete "\$INSTDIR\\\.installing"\n\s*$/, 'every stop takes the marker away first');
   // When another session holds the files, the message says so (Restart Manager cannot close another session's processes — review 4).
-  assert.match(pass, /\n\s+\$\{If\} \$3 <> 0\n\s+StrCpy \$R3 "다른 사용자가 [^"]+"\n\s+\$\{EndIf\}\n\s+Delete "\$INSTDIR\\\.installing"\n\s+Abort "\$R3"/);
+  assert.match(pass, /\n\s+\$\{If\} \$3 <> 0\n\s+StrCpy \$R3 "다른 사용자가 [^"]+"\n\s+\$\{EndIf\}\n\s+!insertmacro SWB_FAIL_BUSY "\$R3"/);
   // Except on the first pass: there another session leaves the marker 3 seconds, so an MCP server there can see it and
   // end, and the second pass tries again (엔진 쪽 세션 제안, 11-18). It is the pass's only wait, and its other failures stop.
   assert.match(pass, /IntOp \$3 \$3 & \$\{RmRebootReasonSessionMismatch\}\n\s+!if "\$\{ask\}" == "1"\n(\s*;[^\n]*\n)*\s+\$\{If\} \$3 <> 0\n\s+Sleep 3000\n\s+\$\{Else\}\n\s+!endif\n\s+!insertmacro RestartManager_EndSession \$R0\n/);
-  assert.match(pass, /Abort "\$R3"\n\s+!if "\$\{ask\}" == "1"\n\s+\$\{EndIf\}\n\s+!endif\n\s+\$\{EndIf\}/);
+  assert.match(pass, /SWB_FAIL_BUSY "\$R3"\n\s+!if "\$\{ask\}" == "1"\n\s+\$\{EndIf\}\n\s+!endif\n\s+\$\{EndIf\}/);
   assert.equal(pass.split('Sleep').length - 1, 1);
   assert.doesNotMatch(macro('SWB_CLOSE') + pass, /\bGoto\b|^\s*\w+:\s*$/m, 'no hand-written labels: the pass goes in twice');
   // The template's own check (a session and a question per file, its stop after our marker) is not used by the hooks.
@@ -189,8 +194,10 @@ test('the inventory and the planner are closed apart, moved aside with a check, 
   assert.equal(pass.split('IntOp $R4 $R4 | $0').length - 1, 4);
   for (const exe of CORE) assert.ok(pass.includes(`RestartManager_RegisterFile $R0 "$INSTDIR\\${exe}"`), exe);
   assert.doesNotMatch(pass, /WorkBackupInventory|WorkBackupPlanner/);
-  // Their own session right after the second pass, in an install and an uninstall alike.
-  assert.ok(inOrder(macro('SWB_CLOSE'), ['SWB_CLOSE_PASS 1', 'SWB_CLOSE_PASS 0\n', 'SWB_CLOSE_HELPERS\n']));
+  // Updates rename the helpers without stopping the scan or any unrelated process with a file
+  // handle. Uninstall still closes the helpers before removing their images.
+  assert.doesNotMatch(macro('SWB_CLOSE') + macro('NSIS_HOOK_PREINSTALL'), /SWB_CLOSE_HELPERS/);
+  assert.ok(inOrder(macro('NSIS_HOOK_PREUNINSTALL'), ['SWB_CLOSE\n', 'SWB_CLOSE_HELPERS\n', 'SWB_MARK_INSTALLING']));
   const helpers = macro('SWB_CLOSE_HELPERS');
   // Registered only where the file is (versions before them have none), and the list is read only if one was registered.
   for (const exe of HELPERS) {
@@ -218,15 +225,15 @@ test('the inventory and the planner are closed apart, moved aside with a check, 
     '${If} ${FileExists} "$R5"\n', '${For} $R6 1 99\n', 'StrCpy $R5 "$INSTDIR\\${name}.old.$R6"\n', '${ExitFor}', '${Next}',
     'Rename "$INSTDIR\\${name}" "$R5"', '${IfNot} ${FileExists} "$INSTDIR\\${name}"\n', 'StrCpy ${dest} "$R5"\n', '${Else}',
     '!if "${earlier}" != ""', '${If} ${earlierDest} != ""\n', 'Rename "${earlierDest}" "$INSTDIR\\${earlier}"', '!endif',
-    'SWB_UNDO_ASIDE "${MAINBINARYNAME}.exe"', 'SWB_UNDO_ASIDE "WorkBackupRun.exe"', 'Delete "$INSTDIR\\.installing"', 'Abort "$R3"']));
+    'SWB_UNDO_ASIDE "${MAINBINARYNAME}.exe"', 'SWB_UNDO_ASIDE "WorkBackupRun.exe"', 'SWB_FAIL_BUSY "백업 도우미']));
   // The numbered name is the first one free, and the rename is tried only into a name that is free, so a stale copy is never
   // overwritten or taken.
   assert.match(aside, /StrCpy \$R5 "\$INSTDIR\\\$\{name\}\.old\.\$R6"\n\s*\$\{IfNot\} \$\{FileExists\} "\$R5"\n\s*\$\{ExitFor\}\n/);
   assert.match(aside, /\$\{IfNot\} \$\{FileExists\} "\$R5"\n\s*Rename "\$INSTDIR\\\$\{name\}" "\$R5"\n/);
   assert.doesNotMatch(aside, /SWB_SET_ASIDE "|SWB_UNDO_ASIDE "\$\{earlier\}"|Delete[^\n]*\.old\./, 'an earlier update\'s numbered copy is never deleted here');
-  const asideStops = [...aside.matchAll(STOP)].map((m) => m.index);
-  assert.equal(asideStops.length, 1);
-  for (const at of asideStops) assert.match(aside.slice(0, at), /Delete "\$INSTDIR\\\.installing"\n\s*$/, 'the stop takes the marker away first');
+  assert.doesNotMatch(aside, STOP, 'all helper failures use the common exit');
+  const busy = macro('SWB_FAIL_BUSY message');
+  assert.match(busy, /Delete "\$INSTDIR\\\.installing"\n\s+ClearErrors\n\s+\$\{GetOptions\} \$CMDLINE "\/P" \$0\n\s+\$\{IfNot\} \$\{Errors\}\n\s+\$\{OrIf\} \$\{Silent\}\n\s+SetErrorLevel 2\n\s+Quit\n\s+\$\{EndIf\}\n\s+Abort "\$\{message\}"/, 'both exits release the marker, and unattended mode never opens the failure page');
   // Undo puts a moved copy back only where nothing is in its place.
   assert.ok(inOrder(macro('SWB_UNDO_ASIDE name'), ['${IfNot} ${FileExists} "$INSTDIR\\${name}"\n', '${AndIf} ${FileExists} "$INSTDIR\\${name}.old"\n',
     'Rename "$INSTDIR\\${name}.old" "$INSTDIR\\${name}"', '${EndIf}']));
