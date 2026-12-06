@@ -12,6 +12,7 @@
 //   node tools/라디오제작/index.mjs 렌더 <회차> [--인코더 auto|nvenc|x264] [--미리보기없음] [--쇼츠제외] [--덮어쓰기] [--바이너리 <경로>] [--시간제한분 <분>] [--인트로없음] [--장작소리없음] [--인트로나레이션없음 | --인트로나레이션 <문구>] [--원격 [--로컬대체]]
 //       studio3d 명세면 7.2초 회차 인트로 + 장작불 소리를 붙이고 자막 · 챕터는 패키지에서 +6.75초 민다
 //       --원격(또는 SYNK_RADIO_REMOTE=1)이면 몸통 렌더를 일꾼 서버(32코어 · x264)에서 하고 지문을 대조해 받아 온다. --로컬대체면 서버를 못 쓸 때 이 PC에서 한다
+//   node tools/라디오제작/index.mjs 영상검수 <회차> [--영상 <mp4>]   본편 자막 표본, 줄바꿈, 돌리 글자 크기와 도입부 전환을 확인합니다.
 //   node tools/라디오제작/index.mjs 패키지 <회차> [--초안] [--영상 <mp4>] [--쇼츠제외] [--본편영상ID <id>]   --영상이 없으면 render/episode_16x9.mp4 · 발행/01-synkbrief-youtube(원고.json · subtitles-ko/en.srt)
 //       렌더된 쇼츠가 있으면 발행/02~04-synkbrief-youtube-hlN(원고.json · video.mp4 · subtitles-en.srt)도 만든다. 본편 영상 ID가 있으면 설명에 본편 시각 링크를 넣는다
 //   node tools/라디오제작/index.mjs 전체실행 <회차> [--카드 <파일…>] [--수집일 YYYY-MM-DD] [--자동번역] [--인코더 …] [--초안] [--예비추가] [--렌더생략] [--덮어쓰기] [--클래식] [--인트로없음] [--장작소리없음] [--인트로나레이션없음 | --인트로나레이션 <문구>]
@@ -25,6 +26,8 @@ import { normalizeCorner, assembleEpisode, DURATION_LIMITS } from './lib/합본.
 import { runSubtitles, readElevenKey, chaptersDurationSec, translateCues, toSrt, hasManualEnglish, writeEnglishSubtitles } from './lib/자막.mjs';
 import { createHfSpaceFallback, isHfDisabled, isPrivatePath, translateBatchWithHf, maskSecrets } from './lib/허깅페이스연동.mjs';
 import { translateCuesWithHf, translatePublishInfoWithHf, sameChapterTimes, clipTitle, isUsableEnglish, TRANSLATE_MODELS, generateShortsMetaWithHf, fallbackShortMeta, generateFriendlyDisplayWithHf, fallbackFriendlyDisplay, FRIENDLY_TITLE_TAIL, FRIENDLY_POINT_MAX } from './lib/번역.mjs';
+import { inspectLongform } from './lib/영상검수.mjs';
+import { checkToolVersion } from './lib/도구판.mjs';
 import { renderEpisode, ENCODERS } from './lib/렌더.mjs';
 import { renderEpisodeRemote, remoteRequested, fallbackRequested } from './lib/원격렌더.mjs';
 import { initAssetsManifest, fetchAssets, normalizeBroll, buildCueSheet } from './lib/자료큐시트.mjs';
@@ -343,6 +346,17 @@ export const commands = {
     }
     log('전체실행을 마쳤습니다.');
     return 0;
+  },
+  async 영상검수(o, { log }) {
+    const dir = episodeOf(o);
+    return withAssembly(dir, () => {
+      const videoPath = o['--영상'] ? path.resolve(o['--영상']) : defaultVideoOf(dir);
+      const isDefault = fs.existsSync(videoPath) && fs.existsSync(defaultVideoOf(dir)) && fs.realpathSync.native(videoPath) === fs.realpathSync.native(defaultVideoOf(dir));
+      inspectLongform({ episodeDir: dir, videoPath, manifest: readJson(path.join(dir, 'render_manifest.json')),
+        meta: isDefault ? readJson(renderMetaOf(dir)) : {},
+        koText: fs.readFileSync(path.join(dir, 'subtitles-ko.srt'), 'utf8'), enText: fs.readFileSync(path.join(dir, 'subtitles-en.srt'), 'utf8'), log });
+      return 0;
+    });
   },
   async 패키지(o, deps) {
     const dir = episodeOf(o);
@@ -755,23 +769,28 @@ function buildPackage(dir, o, { log, probeDuration = probeVideoDuration }) {
   const { wavSha, manifestFile, koText, enText, durationSec, info, chaptersKo, hasFactMismatch, publishBlockedReason, enReviewNeeded } = checkPackageInputs(dir);
   const defaultVideo = defaultVideoOf(dir);
   const videoPath = o['--영상'] ? path.resolve(o['--영상']) : fs.existsSync(defaultVideo) ? defaultVideo : null;
-  if (o['--영상'] && fs.existsSync(videoPath)) {
-    const sec = probeDuration(videoPath);
-    if (sec !== null && !(Math.abs(sec - durationSec) <= 2)) throw new Error(`--영상 파일 길이(${Number.isFinite(sec) ? `${sec.toFixed(1)}초` : '읽을 수 없음'})가 이 회차(${durationSec.toFixed(1)}초)와 맞지 않습니다 — 다른 회차 영상인지 확인하세요.`);
-  }
   // 기본 렌더는 계보 파일(meta)이 있고 세 지문이 모두 맞아야 쓴다. meta가 없으면 반쯤 쓴 영상으로 본다.
   const real = (f) => fs.realpathSync.native(f);
-  let introOffsetSec = 0;
+  let introOffsetSec = 0, renderMeta = {};
   if (videoPath && fs.existsSync(videoPath) && fs.existsSync(defaultVideo) && real(videoPath) === real(defaultVideo)) {
     if (!fs.existsSync(renderMetaOf(dir))) throw new Error('render/episode_16x9.meta.json이 없어 렌더가 끝까지 됐는지 알 수 없습니다 — 렌더 단계를 다시 하세요.');
     const meta = readJson(renderMetaOf(dir));
+    renderMeta = meta;
     if (meta?.episodeWavSha256 !== wavSha) throw new Error('render/episode_16x9.mp4가 지금 합본과 다른 소리로 렌더됐습니다 — 렌더 단계를 다시 하세요.');
     if (!meta.manifestSha256 || !fs.existsSync(manifestFile) || meta.manifestSha256 !== sha256File(manifestFile)) throw new Error('render/episode_16x9.mp4가 옛 렌더 매니페스트로 만들어졌습니다 — 렌더 단계를 다시 하세요.');
     if (meta.mp4Sha256 !== sha256File(videoPath)) throw new Error('render/episode_16x9.mp4가 렌더한 뒤 바뀌었습니다 — 렌더 단계를 다시 하세요.');
     const off = Number(meta.introOffsetSec);
     if (Number.isFinite(off) && off > 0) introOffsetSec = off;
   }
+  if (o['--영상'] && fs.existsSync(videoPath)) {
+    const sec = probeDuration(videoPath);
+    const expectedSec = durationSec + introOffsetSec;
+    if (sec !== null && !(Math.abs(sec - expectedSec) <= 2)) throw new Error(`--영상 파일 길이(${Number.isFinite(sec) ? `${sec.toFixed(1)}초` : '읽을 수 없음'})가 이 회차(${expectedSec.toFixed(1)}초)와 맞지 않습니다 — 다른 회차 영상인지 확인하세요.`);
+  }
   // 인트로가 붙은 영상이면 발행 묶음의 자막 · 챕터 · 길이만 인트로만큼 민다(회차 폴더의 원본 자막은 그대로).
+  if (videoPath && fs.existsSync(videoPath)) {
+    inspectLongform({ episodeDir: dir, videoPath, manifest: readJson(manifestFile, {}), meta: renderMeta, koText, enText, log });
+  }
   const shiftMs = Math.round(introOffsetSec * 1000);
   const descKo = shiftChapterDescription(composeDescription(info.intro, chaptersKo), introOffsetSec, { introLabel: INTRO_LABEL.ko });
   const descEn = shiftChapterDescription(composeDescription(info.en.intro, info.en.chapters), introOffsetSec, { introLabel: INTRO_LABEL.en });
@@ -788,7 +807,7 @@ function buildPackage(dir, o, { log, probeDuration = probeVideoDuration }) {
     if (error.code === 'PUBLISH_BLOCKED' && enReviewNeeded) error.message += EN_REVIEW_HINT;
     throw error;
   }
-  if (o['--영상'] && real(videoPath) !== (fs.existsSync(defaultVideo) ? real(defaultVideo) : null)) log('⚠ --영상으로 준 파일은 길이만 보고 렌더 지문은 확인하지 않았습니다 — 이 회차 영상인지 직접 확인하세요.');
+  if (o['--영상'] && real(videoPath) !== (fs.existsSync(defaultVideo) ? real(defaultVideo) : null)) log('⚠ --영상으로 준 파일의 렌더 지문은 확인하지 않았습니다 — 이 회차 영상인지 직접 확인하세요.');
   if (!videoPath) log('⚠ 영상 파일이 없어 묶음에 넣지 못했습니다 — 렌더한 뒤 다시 하거나 --영상으로 지정하세요.');
   if (introOffsetSec > 0) log(`인트로 ${introOffsetSec}초만큼 발행 묶음의 자막 · 챕터 · 길이를 밀었습니다.`);
   log(`${r.draft ? '비공개 초안' : '발행'} 묶음 → ${r.dir}${r.reasons.length ? ` (보류 사유 ${r.reasons.join(', ')})` : ''}`);
@@ -947,5 +966,6 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!process.env.SYNK_RADIO_PARENT_CHECKED && process.argv[2] && !process.argv.includes('--help') && !process.argv.includes('--도움')) checkToolVersion();
   main().then((code) => { process.exitCode = code; }).catch((e) => { console.error(`\n❌ ${e.message}\n`); process.exitCode = 1; });
 }

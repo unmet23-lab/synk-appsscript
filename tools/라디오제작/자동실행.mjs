@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { readJson, writeJsonAtomic, withFileLock } from './lib/공용.mjs';
 import { maskSecrets } from './lib/허깅페이스연동.mjs';
 import { chaptersDurationSec } from './lib/자막.mjs';
+import { checkToolVersion } from './lib/도구판.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -636,5 +637,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!process.argv.includes('--help') && !process.argv.includes('--도움')) {
+    checkToolVersion();
+    process.env.SYNK_RADIO_PARENT_CHECKED = '1';
+  }
   main().then((code) => { process.exitCode = code; }).catch((e) => { console.error(`\n❌ ${maskAll(e.message)}\n`); process.exitCode = 1; });
 }

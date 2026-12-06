@@ -12,6 +12,11 @@ export const MAX_CORNERS = 5;
 export const CORNER_TIMEOUT_MS = 25 * 60 * 1000;
 export const MAX_RETRIES = 2;
 export const MIN_CORNER_SEC = 3 * 60; // 이보다 짧은 코너는 한 번만 다시 만든다(설계 §2)
+// NotebookLM은 로그인을 마친 뒤에도 계정 표식을 늦게 채울 수 있다.
+export function accountWaitMs(value = process.env.SYNK_RADIO_ACCOUNT_WAIT_MS) {
+  const ms = Number(value);
+  return Number.isSafeInteger(ms) && ms > 0 && ms <= 30 * 60_000 ? ms : 120_000;
+}
 export const EGO_PROFILE = 'Profile 7';
 /** 받기 스크립트 안의 대기 상한. 바깥 실행기 제한(file + RUNNER_SLACK)보다 합이 1분 넘게 짧아야 받기 설정을 되돌릴 시간이 남는다. */
 export const DOWNLOAD_WAIT_MS = Object.freeze({ play: 40000, more: 30000, menu: 15000, file: 150000 });
@@ -177,10 +182,12 @@ const openPage = async (url) => {
   await page.goto(url);
   if (J.expectedEmail) {
     let label = '';
-    for (let i = 0; i < 20 && !label; i += 1) {
+    const deadline = Date.now() + J.accountWaitMs;
+    do {
       label = await page.evaluate(() => document.querySelector('[aria-label*="@"]')?.getAttribute('aria-label') || '');
-      if (!label) await sleep(500);
-    }
+      if (!label) await sleep(Math.min(500, Math.max(0, deadline - Date.now())));
+    } while (!label && Date.now() < deadline);
+    if (!label) throw new Error('Notebook 계정 표시를 제한 시간 안에 확인하지 못했습니다.');
     // 이메일에 쓸 수 있는 글자(' · + 등)에서 자르지 않고 구분 기호로만 나눠 주소 전체를 견준다.
     const emails = String(label || '').toLowerCase().split(/[\s()<>\[\],;:"：（）]+/).map((x) => x.replace(/[.]+$/, '')).filter((x) => x.includes('@'));
     if (!emails.includes(String(J.expectedEmail).toLowerCase())) throw new Error('Notebook 계정이 기대한 계정이 아닙니다.');
@@ -394,7 +401,7 @@ try { await page?.close(); } catch {}`;
 export function buildEgoScript(action, job) {
   const body = { submit: SUBMIT, check: CHECK, download: DOWNLOAD }[action];
   if (!body) throw new Error(`모르는 ego 작업: ${action}`);
-  return `globalThis.JOB = ${JSON.stringify(job)};\nconst J = globalThis.JOB;\nconst log = (o) => console.log(JSON.stringify(o));\ntry {${OPEN_TASK}try {${body}\n} finally {${CLEANUP}\n}\n} catch (e) { log({ result: { error: String(e && e.message || e) } }); }\n`;
+  return `globalThis.JOB = ${JSON.stringify({ ...job, accountWaitMs: accountWaitMs(job.accountWaitMs) })};\nconst J = globalThis.JOB;\nconst log = (o) => console.log(JSON.stringify(o));\ntry {${OPEN_TASK}try {${body}\n} finally {${CLEANUP}\n}\n} catch (e) { log({ result: { error: String(e && e.message || e) } }); }\n`;
 }
 
 export const MIN_AUDIO_BYTES = 10 * 1024;
@@ -501,15 +508,17 @@ export function notebookEmail(profile, { env = process.env, accountsFile = path.
 }
 
 /** 실행기: submit · waitReady · download. executor(script, opts)를 주입하면 시험에서 실제 브라우저 없이 돈다. */
-export function createEgoRunner({ executor = spawnEgo, profile = EGO_PROFILE, space = `${profile.toLowerCase().replace(/[^a-z0-9]+/g, '')}-synkbrief-radio`, baseDir = '.', expectedEmail = notebookEmail(profile) } = {}) {
+export function createEgoRunner({ executor = spawnEgo, profile = EGO_PROFILE, space = `${profile.toLowerCase().replace(/[^a-z0-9]+/g, '')}-synkbrief-radio`, baseDir = '.', expectedEmail = notebookEmail(profile), connectionWaitMs = accountWaitMs() } = {}) {
+  const connectionMs = accountWaitMs(connectionWaitMs);
   const run = async (action, job, timeoutMs, { signal, onProgress } = {}) => {
-    const { out } = await executor(buildEgoScript(action, { ...job, profile, space, ...(expectedEmail ? { expectedEmail } : {}) }), { timeoutMs, signal, onProgress });
+    const { out } = await executor(buildEgoScript(action, { ...job, accountWaitMs: connectionMs, profile, space, ...(expectedEmail ? { expectedEmail } : {}) }), { timeoutMs: timeoutMs + connectionMs, signal, onProgress });
     try { return parseEgoResult(out); } catch (error) {
       const { notebookUrl, generateClicked } = parseEgoProgress(out);
       throw Object.assign(error, notebookUrl ? { notebookUrl, generateClicked: !!generateClicked } : {});
     }
   };
   return {
+    connectionWaitMs: connectionMs,
     async submit({ corner, sources, prompt, onProgress }) { return run('submit', { format: corner.format, length: corner.length, sources: sources.map((f) => path.resolve(f)), prompt, timeoutMs: 5 * 60 * 1000 }, 10 * 60 * 1000, { onProgress }); },
     async waitReady({ corner, timeoutMs, signal }) { return run('check', { notebookUrl: corner.notebookUrl, timeoutMs }, timeoutMs + 60 * 1000, { signal }); },
     async download({ corner, saveAs }) {
@@ -636,7 +645,7 @@ async function runCorners({ episodeDir, stateFile = path.join(episodeDir, 'episo
         if (action === 'generate' || action === 'check_submitted') {
           if (corner.state !== 'ready') {
             stage = 'wait';
-            const { ready, failed } = await withTimeout((signal) => runner.waitReady({ corner, timeoutMs, signal }), timeoutMs + WAIT_BUFFER_MS, `코너 ${corner.index} 생성 대기`);
+            const { ready, failed } = await withTimeout((signal) => runner.waitReady({ corner, timeoutMs, signal }), timeoutMs + WAIT_BUFFER_MS + (runner.connectionWaitMs || 0), `코너 ${corner.index} 생성 대기`);
             if (failed) throw Object.assign(new Error('Notebook이 생성 실패를 알렸습니다.'), { deadNotebook: true });
             if (!ready) throw Object.assign(new Error('생성이 끝나지 않았습니다.'), { deadNotebook: !!corner.generateClicked }); // 눌렀다고만 적힌 Notebook은 한 번 기다려 안 되면 버린다
             advance(state, corner.index, 'ready');

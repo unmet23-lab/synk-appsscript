@@ -432,13 +432,30 @@ export function mergeTimeline(perCorner, chapters) {
   return out.sort((a, b) => a.startMs - b.startMs);
 }
 
-export function wrapLines(text, maxLineChars) {
+export function isOrphanLine(lines) {
+  return lines.length === 2 && /^\S+$/u.test(lines[1].trim());
+}
+
+export function wrapLines(text, maxLineChars = 22) {
   const t = String(text).trim();
   if (t.length <= maxLineChars) return [t];
-  const mid = t.length / 2;
-  let best = -1;
-  for (let i = 0; i < t.length; i += 1) if (t[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
-  return best < 0 ? [t] : [t.slice(0, best).trim(), t.slice(best + 1).trim()];
+  const words = t.split(/\s+/u);
+  if (words.length < 2) return [t];
+  const length = words.join(' ').length;
+  let left = 0, best = 1, distance = Infinity, fitting = 0, fittingDistance = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    left += words[i - 1].length + (i > 1 ? 1 : 0);
+    const right = length - left - 1;
+    const difference = Math.abs(left - right);
+    if (difference < distance) { best = i; distance = difference; }
+    if (i < words.length - 1 && Math.max(left, right) <= maxLineChars && difference < fittingDistance) {
+      fitting = i;
+      fittingDistance = difference;
+    }
+  }
+  // 두 줄 모두 폭 안에 들고 둘째 줄에도 두 낱말 이상 남는 자리부터 쓴다.
+  const cut = fitting || best;
+  return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
 }
 
 /** 1~2줄 가독성 자막 꾸러미(화자 바뀜 · 틈 · 글자 수 · 길이 · 문장 끝에서 끊는다). */
