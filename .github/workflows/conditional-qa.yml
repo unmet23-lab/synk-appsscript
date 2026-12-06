@@ -84,6 +84,7 @@ jobs:
             !*.[gG][lL][bB]
             !*.[bB][lL][eE][nN][dD]
             /experiences/solo-backup/ui/tray.png
+            /experiences/solo-backup-rust/engine/src/data-worker.wasm
             /desktop/assets/**
             /docs/마케팅/맞춤도구/voice/samples/**
       - uses: actions/setup-node@v5

@@ -174,6 +174,7 @@ test('S129–S137 run on the Windows host with the forked engine, the run execut
   assert.match(workflow, /cargo build --locked --bin WorkBackupRun --bin WorkBackup /);
   assert.ok(workflow.includes('node experiences/solo-backup-rust/scripts/stage-ui.cjs'));
   assert.ok(workflow.includes('/experiences/solo-backup/ui/tray.png'));
+  assert.ok(workflow.includes('/experiences/solo-backup-rust/engine/src/data-worker.wasm'));
   assert.match(workflow, /cargo build --locked --release --bin WorkBackupPlanner /);
   for (const [name, file] of [['SWB_HOST_EXE', 'WorkBackup.exe'], ['SWB_RUN_EXE', 'WorkBackupRun.exe'], ['SWB_RECOMMENDED_PLANNER', 'WorkBackupPlanner.exe']]) {
     assert.ok(workflow.includes(`${name}: \${{ runner.os == 'Windows' && format('{0}\\work-backup-exes\\${file}', runner.temp) || '' }}`), name);
