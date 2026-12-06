@@ -1,7 +1,7 @@
 import {createHash,createHmac,generateKeyPairSync,randomBytes,sign} from 'node:crypto';
 import {serverText} from './pulse-locale.mjs';
 import {peopleOf} from './pulse-people-requests.mjs';
-import {ROOM_PACKAGES,roomPayPhase} from './pulse-room-facts.mjs';
+import {ROOM_PACKAGES,roomPayPhase,kmongPaidRequest} from './pulse-room-facts.mjs';
 import {clientDeliveryIdentity} from './client-closeout.mjs';
 
 // PULSE 고객 메일 알림(판 2 · 설계 docs/마케팅/PULSE_의뢰흐름_20261104/판2_메일_설계.md, 판 4에서 여덟 순간으로 — 판4_판매전_설계.md 3절).
@@ -30,8 +30,14 @@ const FIRST_MOMENTS=new Set(['request_received','request_asked','direction_propo
 // 접수 확인은 손님 대상 알림 사건이 없어 접수 때 함에 바로 넣는다(receipt). 묶지 않고, 읽음 · 이미 함으로 거르지 않는다(주소 확인 몫).
 const DIRECT_MOMENTS=new Set(['request_received','followup_3d','followup_14d']);
 const RECEIPT_DAILY=20,RECEIPT_PER_ADDRESS_MS=24*3600000,RECEIPT_DELAY_MS=30000;
-/* 중계 판(GC2): 2는 영어 머리 「[SYNK PULSE]」와 광고 머리 「(광고) 」 · 「[Ad] 」를 받는다. 1이 배포된 동안에도 진행 메일은 그대로 보내고, */ /* 광고 메일 · 영어 제목만 2로 다시 배포할 때까지 보류한다(relay_upgrade_needed). */ export const PULSE_MAIL_RELAY_VERSION=2; const RELAY_VERSIONS=[1,2]; const needsRelay2=(moment,subject)=>AD_MOMENTS.has(moment)||!String(subject).startsWith('〔SYNK PULSE〕');
+/* 중계 판(GC2): 2는 영어 머리 「[SYNK PULSE]」와 광고 머리 「(광고) 」 · 「[Ad] 」를 받는다. 1이 배포된 동안에도 진행 메일은 그대로 보내고, */ /* 광고 메일 · 영어 제목만 2로 다시 배포할 때까지 보류한다(relay_upgrade_needed). */ /* GD1(v3): 중계 판 번호는 1을 지킨다 — 구판 회사 서버(판 1만 앎)로 되돌려도 연결이 끊기지 않게. 새 기능은 중계가 알리는 protocol · capabilities로 가린다(판 2를 이미 배포한 중계도 받는다). */ export const PULSE_MAIL_RELAY_VERSION=1; const RELAY_VERSIONS=[1,2];
+const relayNeeds=(moment,subject)=>{const text=String(subject),needs=[];if(AD_MOMENTS.has(moment))needs.push('ad-kr');if(!text.startsWith('〔SYNK PULSE〕')&&!text.startsWith('(광고) 〔SYNK PULSE〕'))needs.push('en');return needs;};
+const PROTOCOL_CAPABILITIES=Object.freeze({2:new Set(['ad-kr','en'])});
+const relayCan=(c,need)=>{const k=c?.connection||{};if(Array.isArray(k.capabilities))return k.capabilities.includes(need);const proto=Math.max(Number(k.protocol)||0,Number(k.version)||0);return PROTOCOL_CAPABILITIES[proto]?.has(need)===true;};
 export const PULSE_MAIL_SECRET='pulse-mail-relay-key';
+export const PULSE_UNSUBSCRIBE_LINE='수신 거부: 이 메일에 답장 또는 hello@synk.im / To unsubscribe: reply to this email or write to hello@synk.im';
+// 광고 메일의 보낸 곳 전화 · 주소(GD2 v3): 회사 설정 settings:company의 contactPhone · businessAddress.
+export const pulseMailSender=store=>{const s=store?.get?.('settings','company')||{};return {phone:clean(s.contactPhone,40),address:clean(s.businessAddress,200)};};
 export const PULSE_MAIL_APP_URL='https://workspace.synk.im/pulse-app/';
 // 메일의 앱 주소는 다시 열기 판을 연다(열린 세션 · 기억한 기기가 있으면 그대로 방으로). 주소창에 메일 주소는 싣지 않는다.
 export const PULSE_MAIL_OPEN_URL=PULSE_MAIL_APP_URL+'?open=mail';
@@ -144,7 +150,8 @@ export function pulseFollowupRecipient(row){
 }
 // 보낼 수 있는지(넣을 때 · 보낼 때 같은 판정): 보관 · 환불(결제 취소) 아님, 지금 묶음의 수령 확인 있음, 후속 안내 동의(담당자가 거두지 않음), 메일 끔 아님,
 // 동의한 주소, 수령 확인에서 그 순간의 창 안, 이미 보낸 기록 없음(sent — 영구 기록).
-export function pulseFollowupReason(row,moment,at,{sent=null}={}){
+// sender(GD2 v3): 서비스가 회사 설정(settings:company)의 전화 · 주소를 넘긴다. 둘 중 하나라도 비면 광고 메일에 법정 기재를 다 못 하므로 보내지 않는다.
+export function pulseFollowupReason(row,moment,at,{sent=null,sender}={}){
   const days=PULSE_FOLLOWUP_MOMENTS[moment];if(!days)return 'moment';
   if(!row?.studio?.request)return 'not_request';
   if(row.stage==='archived'||row.stage==='cancelled')return 'archived';
@@ -153,6 +160,7 @@ export function pulseFollowupReason(row,moment,at,{sent=null}={}){
   if(request.answers?.marketingConsent!==true||request.contact?.marketingWithdrawn===true)return 'no_consent';
   if(request.contact?.mailOff===true||row.mailOff===true)return 'mail_off';
   if(!pulseFollowupRecipient(row).email)return 'not_consented_address';
+  if(sender!==undefined&&!(sender?.phone&&sender?.address))return 'sender_info_missing';
   const receipt=pulseFollowupReceiptAt(row);if(!receipt)return 'no_receipt';
   const [from,until]=PULSE_FOLLOWUP_WINDOWS[moment],passed=Date.parse(at)-Date.parse(receipt);
   if(passed<from*86400000)return 'early';
@@ -180,16 +188,16 @@ const DUE_REASON_TEXT={waiting:'확인을 기다린 날만큼 날을 옮겼어�
 const lastDueReason=request=>{const entry=currentDueChange(request);return Object.hasOwn(DUE_REASON_TEXT,entry?.reason??'')?entry.reason:'';};
 // loc: 프로젝트 소통 언어(다국어 판 2, pulse-locale.mjs). 문장은 통째로 서버 사전 키이고 한국어는 지금 글자 그대로다.
 // latest: 그 메일의 마지막 알림 사건(판 순간에서 어느 판인지 본다). 접수 확인에는 없다.
-// 크몽 주문(CC6): 크몽 채널이면서 선결제이거나 크몽 주문 번호가 있는 확인한 결제만 — 12-03 전에 받은 곳만 크몽으로 적힌 직접 결제를 크몽으로 보지 않는다.
-const kmongOrderOf=request=>request?.payment?.status==='confirmed'&&request.payment.channel==='kmong'&&(request.payment.prepaid===true||!!request.payment.kmongOrderNo||request.payment.kmongExplicit===true);
-export function pulseMailCompose(row,moment,loc='ko',latest=null){
+// 크몽 주문: 잎 모듈 pulse-room-facts.mjs의 단일 공용 판정(kmongPaidRequest)을 그대로 쓴다(Fable 설계 검토 12-07).
+export function pulseMailCompose(row,moment,loc='ko',latest=null,sender=null){
+  if(AD_MOMENTS.has(moment)&&!(sender?.phone&&sender?.address))throw fail('광고성 메일 보낸 곳 전화번호와 주소가 비어 있어요.',409);
   const request=row?.studio?.request||{},a=request.answers||{},product=clean(a.name,40),who=clean(a.contactName,40),photo=a.package==='photo';
   const tx=(text,vars)=>serverText(loc,text,vars);
   const links=[tx('PULSE 앱에서 확인해 주세요: {url}',{url:PULSE_MAIL_OPEN_URL}),tx('이 기기를 기억해 두셨다면 바로 열려요. 다른 기기에서는 「메일로 다시 열기」에 이 메일 주소를 넣으시면 코드를 보내 드려요.')];
   // 접수 확인은 사람 손 없이 손님이 적은 주소로 바로 나가는 메일이라 손님이 적은 글(이름 · 제품 이름)을 넣지 않는다(판 4 Fable 설계 검토 2).
   if(moment==='request_received'){
     const number=/^P-\d{4}-[0-9A-F]{4}$/.test(request.number||'')?request.number:'';
-    return {subject:number?tx('〔SYNK PULSE〕 의뢰를 받았어요 · {number}',{number}):tx('〔SYNK PULSE〕 의뢰를 받았어요'),body:[tx('안녕하세요, SYNK PULSE입니다.'),'',tx('보내 주신 광고 의뢰를 받았어요.'),...(number?[tx('접수 번호: {number}',{number})]:[]),tx(kmongOrderOf(request)?(photo?'평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 크몽에서 먼저 결제하신 주문이라 첫 장을 확인하신 뒤 바로 나머지 사진을 만들어요.':'평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 크몽에서 먼저 결제하신 주문이라 글 콘티를 확인하신 뒤 바로 장면 이미지를 만들어요.'):photo?'평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 결제는 첫 장을 보신 뒤에 해요.':'평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 결제는 글 콘티를 보신 뒤에 해요.'),'',...links,'',tx('의뢰하신 적이 없으면 이 메일은 지우셔도 돼요. 궁금한 점은 이 메일에 답장해 주세요.')].join('\n')};
+    return {subject:number?tx('〔SYNK PULSE〕 의뢰를 받았어요 · {number}',{number}):tx('〔SYNK PULSE〕 의뢰를 받았어요'),body:[tx('안녕하세요, SYNK PULSE입니다.'),'',tx('보내 주신 광고 의뢰를 받았어요.'),...(number?[tx('접수 번호: {number}',{number})]:[]),tx(kmongPaidRequest(request)?(photo?'평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 크몽에서 먼저 결제하신 주문이라 첫 장을 확인하신 뒤 바로 나머지 사진을 만들어요.':'평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 크몽에서 먼저 결제하신 주문이라 글 콘티를 확인하신 뒤 바로 장면 이미지를 만들어요.'):/* GD3(v3): 크몽 선결제 기록 전에도 크몽 손님에게 모순되지 않게 두 경우를 함께 말한다. */photo?'평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 아직 결제 전이시라면 첫 장을 보신 뒤에 안내해 드리고, 크몽에서 먼저 결제하신 주문은 확인 뒤 별도 결제 없이 바로 이어서 진행해요.':'평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 아직 결제 전이시라면 글 콘티를 보신 뒤에 안내해 드리고, 크몽에서 먼저 결제하신 주문은 확인 뒤 별도 결제 없이 바로 이어서 진행해요.'),'',...links,'',tx('의뢰하신 적이 없으면 이 메일은 지우셔도 돼요. 궁금한 점은 이 메일에 답장해 주세요.')].join('\n')};
   }
   const title=product?tx('{product} 광고',{product}):tx('요청하신 광고');
   const entry=moment==='draft_ready'||moment==='images_ready'?roundOf(row,latest):null,revised=revisedRound(row,entry);
@@ -208,7 +216,7 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null){
     final_ready:[tx('{title} 최종 파일이 준비됐어요',{title}),[tx('최종 파일을 받아 보시고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.'),photo?tx('상세페이지와 배너에 바로 쓰실 수 있는 원본 사진 파일이에요. 받아 보시고 따로 보관해 주세요.'):tx('올리실 매체의 화면 비율에 맞춰 바로 업로드하실 수 있어요. 자막 없는 클린본이 함께 있다면 상세페이지나 편집 소스로 활용해 보세요.')].join(' '),tx('다음 할 일: 파일을 받아 보시고 「수령 확인 남기기」를 눌러 주세요.')],
     // 후속 제안(12-07 Track 1): 수령 확인 3일 뒤 안부 · 14일 뒤 새로 보여 줄 때. 크몽 주문은 크몽 안전결제로, 직접 건은 작업방으로 다시 이어 간다.
     followup_3d:[tx('{title}, 광고는 잘 올리셨나요?',{title}),tx('받으신 광고를 올리시면서 막힌 곳은 없으셨나요? 궁금한 점이 있으면 이 메일에 답장으로 알려 주세요.'),tx('소비자가 댓글이나 문의로 가장 자주 물어본 질문 하나가 있다면 알려 주세요. 기존 모델 그대로 답하는 짧은 후속편으로 바로 이어 만들 수 있어요.')],
-    followup_14d:[tx('{title}, 첫 3초를 바꿔 새로 보여 줄 때예요',{title}),tx('같은 광고를 두 주쯤 보여 주면 보는 분들이 익숙해져 반응이 줄기 쉬워요. 이미 만들어 둔 모델과 제품 자료를 재사용해 첫 3초 도입부만 바꾸거나 단골 질문에 답하는 후속 편집팩을 부담 없는 구성으로 이어 갈 수 있어요.'),kmongOrderOf(request)?tx('크몽에서 안전결제로 편하게 재주문하실 수 있어요. 주문 메시지에 접수 번호를 적어 주시면 같은 자료로 바로 시작해요.'):tx('이어 만들고 싶으시면 앱의 「내 광고 방」에서 담당자에게 한 줄 남겨 주세요.')],
+    followup_14d:[tx('{title}, 첫 3초를 바꿔 새로 보여 줄 때예요',{title}),tx('같은 광고를 두 주쯤 보여 주면 보는 분들이 익숙해져 반응이 줄기 쉬워요. 이미 만들어 둔 모델과 제품 자료를 재사용해 첫 3초 도입부만 바꾸거나 단골 질문에 답하는 후속 편집팩을 부담 없는 구성으로 이어 갈 수 있어요.'),kmongPaidRequest(request)?tx('크몽에서 안전결제로 편하게 재주문하실 수 있어요. 주문 메시지에 접수 번호를 적어 주시면 같은 자료로 바로 시작해요.'):tx('이어 만들고 싶으시면 앱의 「내 광고 방」에서 담당자에게 한 줄 남겨 주세요.')],
     // 담당자 답(운영 조각 2-B): 답 글은 메일에 넣지 않는다(다른 순간처럼 앱으로 부른다 — 번역 · 고친 글이 앱 한곳에 있다).
     staff_reply:[tx('{title}, 담당자가 답을 남겼어요',{title}),tx('보내 주신 말씀에 담당자가 답을 남겼어요. 앱의 「담당자와 나눈 말」에서 보실 수 있어요.'),tx('다음 할 일: 답을 읽어 보시고, 더 궁금한 점이 있으면 앱에서 답해 주세요.')],
     // 받으실 날 고침(운영 조각 6-A): 지금 받으실 날 + 까닭 한 문장. 날을 읽을 수 없으면 날 없이 앱으로 부른다(보낼 때는 pulseMailActed가 먼저 거른다).
@@ -225,7 +233,7 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null){
   // 운영 조각 6-B: 자리가 모자란 때 날짜 없이 보낸 방향 제안(seat 'queue')은 그 까닭을 한 줄 — 보낼 때 굳힌 값만 읽는다(볼 때마다 따지지 않는다).
   const queued=moment==='direction_proposed'&&request.directionProposal?.seat==='queue'&&!request.directionProposal?.dueDate;
   // 꼬리: 담당자 답 메일은 「앱에서 답해 주세요」 — 메일 답장은 앱 대화로 들어가지 않는다(설계 S1 ③).
-  const tail=moment==='staff_reply'?tx('이 메일은 담당자 답 알림이에요. 대화가 한곳에 남도록 답은 앱에서 해 주세요.'):PULSE_FOLLOWUP_MOMENTS[moment]?[tx('후속 활용 안내 수신에 동의하신 분께 보내 드리는 안내예요.'),tx('보낸 곳: 싱크(SYNK) · hello@synk.im'),tx('더 받지 않으시려면 이 메일에 답장하시거나 hello@synk.im으로 수신 거부를 알려 주세요.')].join('\n'):tx('이 메일은 보내 주신 의뢰의 진행 알림이에요. 궁금한 점은 이 메일에 답장해 주세요.');
+  const tail=moment==='staff_reply'?tx('이 메일은 담당자 답 알림이에요. 대화가 한곳에 남도록 답은 앱에서 해 주세요.'):PULSE_FOLLOWUP_MOMENTS[moment]?[tx('후속 활용 안내 수신에 동의하신 분께 보내 드리는 안내예요.'),tx('보낸 곳: 싱크(SYNK) · hello@synk.im'),...(sender?.phone?[tx('전화: {phone}',{phone:sender.phone})]:[]),...(sender?.address?[tx('주소: {address}',{address:sender.address})]:[]),/* 수신 거부는 두 언어로 함께(GD2 v3 · 시행령 별표 6). */PULSE_UNSUBSCRIBE_LINE].join('\n'):tx('이 메일은 보내 주신 의뢰의 진행 알림이에요. 궁금한 점은 이 메일에 답장해 주세요.');
   const subject=tx('〔SYNK PULSE〕 {subject}',{subject:copy[0]});
   return {subject:AD_MOMENTS.has(moment)?tx('(광고) {subject}',{subject}):subject,body:[who?tx('{who}님, SYNK PULSE입니다.',{who}):tx('안녕하세요, SYNK PULSE입니다.'),'',copy[1],copy[2],...(payDays?[tx('받으실 날은 결제한 날부터 {days}일이에요.',{days:payDays})]:due?[tx('받으실 날({date})은 확인을 기다리는 날만큼 늦어져요.',{date:dayText(due,loc)})]:[]),...(queued?[tx('지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 드려요. 기간은 결제한 날부터 세요.')]:[]),'',...links,'',tail].join('\n')};
 }
@@ -289,7 +297,7 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     if(http===429||http>=500)return {kind:'retry',code:`http_${http}`};
     return {kind:'broken',code:result.code||(http===200?'not_json':`http_${http}`)};
   }
-  function setConnection(state,code,at,version=null,gen=null){const c=config();if(gen!==null&&(c.relayGen||0)!==gen)return false;saveConfig({...c,connection:{state,checkedAt:at,code,version}},at);return true;}
+  function setConnection(state,code,at,version=null,gen=null,json=null){const c=config();if(gen!==null&&(c.relayGen||0)!==gen)return false;const protocol=Number.isSafeInteger(json?.protocol)?json.protocol:null,capabilities=Array.isArray(json?.capabilities)?json.capabilities.filter(item=>typeof item==='string'&&/^[a-z0-9-]{1,20}$/.test(item)).slice(0,10):null;saveConfig({...c,connection:{state,checkedAt:at,code,version,...(protocol!==null?{protocol}:{}),...(capabilities?{capabilities}:{})}},at);return true;}
 
   function fill(at){
     const c=config();if(!active(c))return 0;
@@ -325,11 +333,11 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
   // 이 판을 올리기 전의 수령 확인은 since[moment](이 서버가 그 순간을 처음 안 때) 뒤의 것만 본다(오래된 납품에 몰려 나가지 않게). 켜기 전(enabledAt)의 수령 확인도 보지 않는다.
   const followupSent=(projectId,moment)=>!!store.get(PULSE_FOLLOWUP_SENT,`${projectId}|${moment}`);
   function fillFollowups(at,c,since){
-    /* 후속 안내는 광고 메일이라 판 2 중계에서만 넣는다(GC2) — 판 1 동안 넣으면 보류된 채 만료되어 창 안에서 다시 넣을 수 없다. */ if(!(Number(c.connection?.version)>=2))return 0; let added=0;
+    /* 후속 안내는 광고 메일이라 판 2 중계에서만 넣는다(GC2) — 판 1 동안 넣으면 보류된 채 만료되어 창 안에서 다시 넣을 수 없다. */ if(!relayCan(c,'ad-kr'))return 0; let added=0;
     for(const row of store.all('clientProjects')){
       if(pulseMailEligibility(row)||!pulseMailRecipient(row).email)continue;
       for(const moment of Object.keys(PULSE_FOLLOWUP_MOMENTS)){
-        if(pulseFollowupReason(row,moment,at,{sent:followupSent}))continue;
+        if(pulseFollowupReason(row,moment,at,{sent:followupSent,sender:pulseMailSender(store)}))continue;
         const receipt=pulseFollowupReceiptAt(row);
         if(receipt<=c.enabledAt||since[moment]&&receipt<=since[moment])continue;
         const deliveryKey=clientDeliveryIdentity(row).deliveryKey,eventId=`followup:${row.id}:${moment}:${deliveryKey}`,id=`${row.id}:${moment}:${createHash('sha256').update(eventId).digest('hex').slice(0,12)}`;
@@ -354,7 +362,7 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     if(Date.parse(at)-Date.parse(item.lastEventAt)>EXPIRE_MS)return put({state:'skipped',reason:'expired'});
     // 후속 제안은 보내기 직전에 한 번 더 본다(그사이 보관 · 환불 · 동의 거둠 · 메일 끔).
     // 지금 묶음의 수령 확인이 함에 넣을 때와 다르면(새 최종 파일) 보내지 않는다. 받는 주소는 의뢰서에서 동의한 주소만.
-    if(PULSE_FOLLOWUP_MOMENTS[item.moment]){const why=pulseFollowupReason(row,item.moment,at,{sent:followupSent});if(why)return put({state:'skipped',reason:why});if(item.receiptAt&&pulseFollowupReceiptAt(row)!==item.receiptAt)return put({state:'skipped',reason:'no_receipt'});if(!pulseFollowupRecipient(row).email)return put({state:'skipped',reason:'not_consented_address'});}
+    if(PULSE_FOLLOWUP_MOMENTS[item.moment]){const why=pulseFollowupReason(row,item.moment,at,{sent:followupSent,sender:pulseMailSender(store)});if(why)return put({state:'skipped',reason:why});if(item.receiptAt&&pulseFollowupReceiptAt(row)!==item.receiptAt)return put({state:'skipped',reason:'no_receipt'});if(!pulseFollowupRecipient(row).email)return put({state:'skipped',reason:'not_consented_address'});}
     let latest=null;
     if(!DIRECT_MOMENTS.has(item.moment)){
       const known=notificationsFor(row);
@@ -372,9 +380,9 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     }
     // 조립이 던지면(이 서버가 모르는 순간 — 새 순간이 함에 남은 채 서버를 한 판 되돌렸을 때 등) 그 줄만 failed로 닫는다.
     // 닫지 않으면 같은 줄이 회차마다 맨 먼저 집혀 던지고, 그 줄이 만료될 때까지(48시간) 뒤의 모든 손님 메일이 선다.
-    let mail;try{mail=pulseMailCompose(row,item.moment,localeOf(row),latest);}catch{return put({state:'failed',reason:'compose'});}
+    let mail;try{mail=pulseMailCompose(row,item.moment,localeOf(row),latest,pulseMailSender(store));}catch{return put({state:'failed',reason:'compose'});}
     const {subject,body}=mail,ts=now().ms;
-    /* 광고 메일 · 영어 제목은 판 2 중계만 받는다(GC2): 1이 배포돼 있으면 버리지 않고 미뤄 두었다가 다시 배포한 뒤 보낸다. */ if(needsRelay2(item.moment,subject)&&!(Number(c.connection?.version)>=2))return put({state:'pending',reason:'relay_upgrade_needed',nextAttemptAt:iso(Date.parse(at)+CAP_RETRY_MS)}); item=put({state:'sending',sendingAt:at,attempts:item.attempts+1,recipientHash:recipientHash(email,key.salt),reason:null});
+    /* 광고 메일 · 영어 제목은 판 2 중계만 받는다(GC2): 1이 배포돼 있으면 버리지 않고 미뤄 두었다가 다시 배포한 뒤 보낸다. */ if(relayNeeds(item.moment,subject).some(need=>!relayCan(c,need)))return put({state:'pending',reason:'relay_upgrade_needed',nextAttemptAt:iso(Date.parse(at)+CAP_RETRY_MS)}); item=put({state:'sending',sendingAt:at,attempts:item.attempts+1,recipientHash:recipientHash(email,key.salt),reason:null});
     let result=null;
     try{result=await relayCall(c.relayUrl,signedRequest({op:'send',key:pulseMailRelayKey(item.id),ts,to:email,subject,body},key));}catch{result=null;}
     const verdict=judge(result),done=now();
@@ -420,7 +428,7 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     running=(async()=>{try{
       const c=config(),checked=Date.parse(c.connection?.checkedAt||'');
       if(!emergencyStop()&&c.enabled===true&&c.connection?.state==='broken'&&RELAY_URL.test(c.relayUrl||'')&&(!Number.isFinite(checked)||checked+REPING_MS<=now().ms))await checkConnection();
-      /* 판 1 중계에 붙어 있으면 한 시간마다 중계 판을 다시 본다 — 2로 다시 배포하면 미뤄 둔 메일과 후속 안내가 저절로 풀린다. */ else if(!emergencyStop()&&c.enabled===true&&c.connection?.state==='ok'&&!(Number(c.connection.version)>=2)&&(!Number.isFinite(checked)||checked+CAP_RETRY_MS<=now().ms))await checkConnection(); const at=now(),added=fill(at.iso),sent=await send(at);return {added,sent,removed:prune(at)};
+      /* 판 1 중계에 붙어 있으면 한 시간마다 중계 판을 다시 본다 — 2로 다시 배포하면 미뤄 둔 메일과 후속 안내가 저절로 풀린다. */ else if(!emergencyStop()&&c.enabled===true&&c.connection?.state==='ok'&&!(relayCan(c,'ad-kr')&&relayCan(c,'en'))&&(!Number.isFinite(checked)||checked+CAP_RETRY_MS<=now().ms))await checkConnection(); const at=now(),added=fill(at.iso),sent=await send(at);return {added,sent,removed:prune(at)};
     }finally{running=null;}})();
     return running;
   }
@@ -437,7 +445,7 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     let result=null;try{result=await relayCall(url,signedRequest({op:'ping',ts:at.ms},keys(at.iso)));}catch{result=null;}
     const verdict=judge(result),done=now().iso;
     // 그사이 다른 확인이 시작됐으면(같은 세대라도) 마지막으로 시작한 확인만 적는다.
-    if(seq===checkSeq)setConnection(verdict.kind==='sent'?'ok':'broken',verdict.kind==='sent'?null:verdict.code,done,result?.json?.version??null,gen);
+    if(seq===checkSeq)setConnection(verdict.kind==='sent'?'ok':'broken',verdict.kind==='sent'?null:verdict.code,done,result?.json?.version??null,gen,verdict.kind==='sent'?result?.json:null);
     return result;
   }
   async function ping(user){

@@ -59,7 +59,7 @@ async function 받기(ws, 번호, { 폴더 = 보관 } = {}) {
   const 방 = path.join(폴더, 번호), 자료 = path.join(방, '손님자료');
   fs.mkdirSync(자료, { recursive: true });
   const r = project.studio.request;
-  fs.writeFileSync(path.join(방, '의뢰서.json'), JSON.stringify({ 번호: r.number, 받은때: r.submittedAt, 제목: project.title, 고객: project.customerName, 연락처: project.contact, 답: r.answers, 파일: r.files, 물음: r.asks }, null, 2));
+  fs.writeFileSync(path.join(방, '의뢰서.json'), JSON.stringify({ 번호: r.number, 받은때: r.submittedAt, 핵심지문: 핵심지문(r.answers), 제목: project.title, 고객: project.customerName, 연락처: project.contact, 답: r.answers, 파일: r.files, 물음: r.asks }, null, 2));
   let 수 = 0;
   for (const asset of project.studio.assets || []) {
     await 내려받기(ws, `/api/client-projects/${project.id}/studio/media/${asset.id}`, path.join(자료, `${asset.id.slice(0, 8)}_${안전한이름(asset.fileName)}`));
@@ -238,13 +238,18 @@ async function 메모(ws, 번호, note) {
 const 진단꼴 = ['empathy', 'visual', 'twist'];
 // 손님에게 보이는 칸이라(GE1) 전화번호(숫자 7자리 이상) · 이메일(@) · 주소(http · www · 이름.kr 꼴)는 지우고, 「법적으로 문제없다」 · 「100% 보장」 같은 단정이 든 줄은 버린다.
 // 조심할 표현의 이름(risks.word)은 그 표현 자체라 단정 검사는 하지 않는다(「100% · 완벽」을 짚는 줄이 사라지지 않게).
-const 단정 = /법적\s*(으로)?\s*(문제\s*(없|안\s*됨|되지\s*않)|안전|괜찮)|100\s*%\s*(보장|안전|합법)|완벽(하게|히)?\s*(보장|합법)|무조건\s*(안전|합법|통과)|심의\s*(통과\s*)?보장/;
+// GE3(v3): 조사가 붙은 「법적으로 문제가 없」과 영어 단정(100% guaranteed · legally safe · guaranteed results)도 거른다.
+const 단정 = /법적\s*(으로)?\s*(문제[가은는도]?\s*(없|안\s*됨|되지\s*않)|안전|괜찮)|100\s*%\s*(보장|안전|합법)|완벽(하게|히)?\s*(보장|합법)|무조건\s*(안전|합법|통과)|심의\s*(통과\s*)?보장|100%\s*guarante|legally\s*safe|guaranteed\s*results/i;
+// GE3(v3): 유니코드 줄표 · 전각 숫자를 먼저 ASCII로 바꾼 뒤 전화번호 꼴만 지운다(「2024-2025」 · 「1000000개」 같은 수는 그대로).
+const 전화 = /(?<!\d)(?:\+?82[\s.-]*0?|0)(?:1[016789]|2|[3-6]\d|70|80)[\s.-]*\d{3,4}[\s.-]*\d{4}(?!\d)|(?<!\d)1[568]\d{2}[\s.-]*\d{4}(?!\d)/g;
 function 연락처빼기(글) {
   return 글
+    .replace(/[‐-―−﹘﹣－]/g, '-')
+    .replace(/[０-９]/g, (숫자) => String.fromCharCode(숫자.charCodeAt(0) - 0xFEE0))
     .replace(/\S*@\S*/g, ' ')
     .replace(/(?:https?:\/\/|www\.)\S*/gi, ' ')
     .replace(/[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.(?:kr|com|net|org|co|io|me|shop|store|site|xyz|kim)\b\S*/gi, ' ')
-    .replace(/\+?\d[\d\s().-]{5,}\d/g, (뭉치) => ((뭉치.match(/\d/g) || []).length >= 7 ? ' ' : 뭉치));
+    .replace(전화, ' ');
 }
 function 진단서만(카드) {
   if (!카드 || typeof 카드 !== 'object' || Array.isArray(카드)) return null;
@@ -253,19 +258,22 @@ function 진단서만(카드) {
   const 이름 = (값, 길이) => 다듬기(값, 길이);
   const 목록 = (값) => (Array.isArray(값) ? 값 : []);
   const strengths = 목록(카드.strengths).map((v) => 글(typeof v === 'string' ? v : v?.text, 160)).filter(Boolean).slice(0, 3);
-  const risks = 목록(카드.risks).map((v) => (typeof v === 'string' ? { word: 이름(v, 40), why: '', suggest: '' } : { word: 이름(v?.word, 40), why: 글(v?.why, 200), suggest: 글(v?.suggest, 200) })).filter((v) => v.word).slice(0, 5);
+  const risks = 목록(카드.risks).map((v) => (typeof v === 'string' ? { word: 이름(v, 40), why: '', suggest: '' } : { word: 이름(v?.word, 40), why: 이름(v?.why, 200), suggest: 글(v?.suggest, 200) })).filter((v) => v.word).slice(0, 5);
   const hooks = 목록(카드.hooks).map((v, i) => (typeof v === 'string' ? { type: 진단꼴[i] || 'empathy', line: 글(v, 200) } : { type: 진단꼴.includes(v?.type) ? v.type : 진단꼴[i] || 'empathy', line: 글(v?.line, 200) })).filter((v) => v.line).slice(0, 3);
   if (!strengths.length && !risks.length && !hooks.length) return null;
   return { strengths, risks, hooks, ...(글(카드.summary, 300) ? { summary: 글(카드.summary, 300) } : {}) };
 }
 // 직접(담당자가 손 명령으로 올림)이면 「담당자 확인판」(manual)으로 덮어 올리고, 자동화는 ifUnset으로 이미 있는 정밀판을 지킨다(GE1 · GE2).
-async function 진단서(ws, 번호, 카드, { 직접 = false } = {}) {
+// 핵심지문(GE1 v3): 서버 pulse-audit.mjs auditCoreHash와 같은 지문 — 분석을 시작할 때 받은 의뢰서의 제품 이름 · 업종 · 강조점 · 사실 · 페이지 주소.
+const 핵심지문 = (답 = {}) => require('crypto').createHash('sha256').update(['name', 'kind', 'oneThing', 'facts', 'pageUrl'].map((칸) => (typeof 답?.[칸] === 'string' ? 답[칸] : '')).join('|')).digest('hex').slice(0, 16);
+// 기준지문(GE1 v3): 자동화는 분석을 시작할 때의 지문을 함께 보내, 그사이 손님이 제품을 바꿔 다시 보냈으면 서버가 409로 옛 분석을 막는다.
+async function 진단서(ws, 번호, 카드, { 직접 = false, 기준지문 = '' } = {}) {
   const auditCard = 진단서만(카드);
   if (!auditCard) throw new Error('진단서에 강점 · 조심할 표현 · 첫 3초 가운데 하나는 있어야 합니다.');
   const { project } = await 찾기(ws, 번호);
   if (!project.studio?.request?.auditCards) throw new Error('이 서버는 아직 진단서를 모릅니다 — 회사 판이 오른 뒤 쓰세요.');
   // ifUnset(GE2): 담당자가 이미 올린 정밀판이 있으면 서버가 409로 지킨다 — 자동화가 덮지 않는다.
-  await 스튜디오(ws, project, { action: 'request_audit', auditCard, ...(직접 ? { manual: true } : { ifUnset: true }) });
+  await 스튜디오(ws, project, { action: 'request_audit', auditCard, ...(직접 ? { manual: true } : { ifUnset: true, ...(기준지문 ? { expectedCoreHash: 기준지문 } : {}) }) });
   return { 번호, 진단서: true };
 }
 async function 묻기(ws, 번호, items) {
@@ -333,4 +341,4 @@ async function main(argv) {
   console.log('쓰는 법: node tools/PULSE의뢰.js 목록 | 받기 <번호> | 정리 [--실행 [--없는것 <번호…>]] | 메모 <번호> <메모.json> | 묻기 <번호> <묻기.json> | 진단서 <번호> <진단서.json> | 소식 <번호> --글 "…" [--단계 …] [--그림 …] [--영어 "…"]');
 }
 if (require.main === module) main(process.argv.slice(2)).catch((error) => { console.error(error.message); process.exit(error.status === 401 ? 3 : 1); });
-module.exports = { 의뢰줄, 목록, 찾기, 받기, 메모, 묻기, 진단서, 진단서만, 소식, 소식인자, 안전한이름, 보관, 번호꼴, 주문폴더들, 번호묶음, 모두지운의뢰, 정리계획, PC사본정리, 정리장부표시, 다시알림날수, 없는번호읽기, 손정리, 기본작업방들 };
+module.exports = { 의뢰줄, 목록, 찾기, 받기, 메모, 묻기, 진단서, 진단서만, 핵심지문, 소식, 소식인자, 안전한이름, 보관, 번호꼴, 주문폴더들, 번호묶음, 모두지운의뢰, 정리계획, PC사본정리, 정리장부표시, 다시알림날수, 없는번호읽기, 손정리, 기본작업방들 };

@@ -133,6 +133,11 @@ test('portfolio consent stays separate from the receipt and a repeated receipt w
   assert.equal((await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'yes',deliveryKey:project.closeout.deliveryKey}})).status,400);
   assert.equal((await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'allow',extra:1,deliveryKey:project.closeout.deliveryKey}})).status,400);
   assert.ok(changed.data.project.revision>project.revision);
+  // GA1(v3): 화면이 본 판 번호를 실은 오래된 「허락」 중복 요청은 그 뒤 저장된 거절을 덮지 못한다(409).
+  const stale=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'allow',deliveryKey:project.closeout.deliveryKey,revision:project.revision}});
+  assert.equal(stale.status,409,stale.text);assert.equal((await f.staff()).closeout.portfolioConsent,'decline','거절이 그대로');
+  const fresh=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'allow',deliveryKey:project.closeout.deliveryKey,revision:changed.data.project.revision}});
+  assert.equal(fresh.status,200,fresh.text);assert.equal(fresh.data.project.closeout.portfolioConsent,'allow');
 });
 
 // GA1 · GA2 · GA3 · CA1 · CA5: 거절로 바꾼 동의가 처음 수령 요청의 재전송으로 되살아나지 않고, 동의는 그 납품 묶음에만 묶이며, 값 · CSRF · 납품 전 상태를 서버가 가려낸다.

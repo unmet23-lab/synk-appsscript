@@ -6,7 +6,7 @@ import {join,dirname,resolve} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import vm from 'node:vm';
 import {Store} from './store.mjs';
-import {createPulseMailService,pulseMailActed,pulseMailCompose,pulseMailMoment,pulseMailRecipient,pulseMailRelayKey,staffReplyPick,pulseFollowupReceiptAt,pulseFollowupReason,PULSE_MAIL_MOMENTS,PULSE_MAIL_OUTBOX,PULSE_MAIL_SECRET,PULSE_MAIL_SETTINGS,PULSE_FOLLOWUP_SENT} from './pulse-mail.mjs';
+import {PULSE_UNSUBSCRIBE_LINE,createPulseMailService,pulseMailActed,pulseMailCompose,pulseMailMoment,pulseMailRecipient,pulseMailRelayKey,staffReplyPick,pulseFollowupReceiptAt,pulseFollowupReason,PULSE_MAIL_MOMENTS,PULSE_MAIL_OUTBOX,PULSE_MAIL_SECRET,PULSE_MAIL_SETTINGS,PULSE_FOLLOWUP_SENT} from './pulse-mail.mjs';
 import {clientDeliveryIdentity} from './client-closeout.mjs';
 
 const RELAY='https://script.google.com/macros/s/AKfycbTESTrelay0123456789abcdef/exec';
@@ -39,6 +39,7 @@ async function fixture(t,{stop=false}={}){
   const clock=()=>now,ms=()=>Date.parse(now);
   const relay=appsScript(ms);
   t.after(async()=>{await service?.stop();store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));await rm(directory,{recursive:true,force:true});});
+  /* GD2(v3): 광고 메일에 적을 회사 전화 · 주소(합성 값). */ store.put('settings','company',{...store.get('settings','company'),contactPhone:'02-0000-0000',businessAddress:'서울시 합성구 시험로 1'});
   const admin=store.createUser({name:'관리자',email:'founder@synk.im',role:'admin'}),member=store.createUser({name:'담당',email:'staff@pulse-mail.example',role:'member'});
   const fetchImpl=async(url,init)=>{calls.push({url:String(url),method:init.method,body:init.body?JSON.parse(init.body):null});if(override){const next=override(url,init,calls.length);if(next)return next;}return relay.fetch(url,init);};
   const logs=[];
@@ -65,7 +66,9 @@ test('메일 글: 제목 · 본문에 프로젝트 이름과 순간 줄, 줄바�
   assert.match(body,/\n다음 할 일: 마음에 드는 방향 하나를 골라 주세요/);
   assert.match(pulseMailCompose({studio:{request:{answers:{package:'photo'}}}},'preview_ready').subject,/요청하신 광고 사진을 확인해 주세요$/);
   assert.match(pulseMailCompose({studio:{request:{answers:{}}}},'final_ready').body,/^안녕하세요, SYNK PULSE입니다/);
-  for(const moment of PULSE_MAIL_MOMENTS)assert.ok(pulseMailCompose(row,moment).subject.startsWith(moment.startsWith('followup_')?'(광고) 〔SYNK PULSE〕 ':'〔SYNK PULSE〕 '),moment);
+  const testSender={phone:'02-0000-0000',address:'서울시 합성구 시험로 1'};
+  for(const moment of PULSE_MAIL_MOMENTS)assert.ok(pulseMailCompose(row,moment,'ko',null,testSender).subject.startsWith(moment.startsWith('followup_')?'(광고) 〔SYNK PULSE〕 ':'〔SYNK PULSE〕 '),moment);
+  assert.throws(()=>pulseMailCompose(row,'followup_3d'),/전화번호와 주소/,'광고성 메일은 보낸 곳 전화 · 주소 없으면 조립 단계에서 차단(fail-closed)');
   // 접수 확인은 손님이 적은 글을 넣지 않는다(공개 의뢰서로 남의 주소에 임의 문장을 보내는 길이 되지 않게 — 판 4 Fable 설계 검토 2).
   const receipt=pulseMailCompose({...row,studio:{request:{...row.studio.request,number:'P-1110-AD6B'}}},'request_received');
   assert.equal(receipt.subject,'〔SYNK PULSE〕 의뢰를 받았어요 · P-1110-AD6B');assert.doesNotMatch(receipt.subject+receipt.body,/오미톡|Bcc|손님님|evil/);
@@ -566,9 +569,9 @@ test('12-03 서버 검수 GA5 · GA6: 결제 안내 메일의 받으실 날은 �
   const corp={studio:{request:{answers:{name:'오미톡',package:'corp'},payment:{status:'requested',amount:2900000},directionProposal:{dueDate:'2026-11-20'}}}};
   assert.match(pulseMailCompose(corp,'payment_requested').body,/받으실 날\(11월 20일\)은 확인을 기다리는 날만큼 늦어져요/,'기간이 협의인 구성은 정한 날 그대로');
   const received=pkg=>pulseMailCompose({studio:{request:{number:'P-1203-AB12',answers:{package:pkg}}}},'request_received');
-  assert.match(received('photo').body,/결제는 첫 장을 보신 뒤에 해요\./);assert.doesNotMatch(received('photo').body,/글 콘티/);
-  assert.match(received('s15').body,/결제는 글 콘티를 보신 뒤에 해요\./);
-  assert.match(pulseMailCompose({studio:{request:{number:'P-1203-AB12',answers:{package:'photo'}}}},'request_received','en').body,/Payment happens after you have seen the first photo\./);
+  assert.match(received('photo').body,/아직 결제 전이시라면 첫 장을 보신 뒤에 안내해 드리고/);assert.doesNotMatch(received('photo').body,/글 콘티/);
+  assert.match(received('s15').body,/아직 결제 전이시라면 글 콘티를 보신 뒤에 안내해 드리고, 크몽에서 먼저 결제하신 주문은 확인 뒤 별도 결제 없이 바로 이어서 진행해요\./,'GD3(v3)');
+  assert.match(pulseMailCompose({studio:{request:{number:'P-1203-AB12',answers:{package:'photo'}}}},'request_received','en').body,/after you’ve seen the first photo/);
 });
 
 // 지금 납품 묶음(승인한 시안 + 최종 파일)과 그 묶음의 수령 확인(deliveryKey) — 마감 · 손님 화면과 같은 판정(GC2).
@@ -597,7 +600,7 @@ test('후속 제안 메일: 동의한 프로젝트만 수령 확인 3일 · 14�
   assert.deepEqual(three.map(item=>item.projectId),[yes.id],'동의 · 수령 확인 · 보관 아님 · 환불 아님 · 메일 켬인 프로젝트 하나만');
   assert.equal(three[0].state,'sent');
   for(const row of [old,no,archived,refunded,off,noReceipt,other,withdrawn])assert.ok(!f.outbox().some(item=>item.projectId===row.id&&item.moment.startsWith('followup')),row.id);
-  const sent3=f.relay.sent.at(-1);assert.match(sent3.subject,/광고는 잘 올리셨나요/);assert.match(sent3.body,/가장 자주 물어본 질문 하나/);assert.match(sent3.body,/후속 활용 안내 수신에 동의하신 분께/);assert.match(sent3.body,/보낸 곳: 싱크\(SYNK\) · hello@synk\.im/);assert.match(sent3.body,/hello@synk\.im으로 수신 거부를 알려 주세요/);assert.match(sent3.subject,/^\(광고\) 〔SYNK PULSE〕 /);
+  const sent3=f.relay.sent.at(-1);assert.match(sent3.subject,/광고는 잘 올리셨나요/);assert.match(sent3.body,/가장 자주 물어본 질문 하나/);assert.match(sent3.body,/후속 활용 안내 수신에 동의하신 분께/);assert.match(sent3.body,/보낸 곳: 싱크\(SYNK\) · hello@synk\.im/);assert.ok(sent3.body.includes(PULSE_UNSUBSCRIBE_LINE),'GD2(v3): 수신 거부 두 언어');assert.match(sent3.body,/전화: 02-0000-0000\n주소: 서울시 합성구 시험로 1/,'보낸 곳 전화 · 주소');assert.match(sent3.subject,/^\(광고\) 〔SYNK PULSE〕 /);
   // 다시 돌아도 같은 순간을 두 번 넣지 않는다.
   f.advance(60);await f.service.tick();assert.equal(f.outbox().filter(item=>item.moment==='followup_3d').length,1);
   f.advance(60*24*11);await f.service.tick();await f.service.tick();
@@ -616,8 +619,9 @@ test('후속 제안 메일: 넣은 뒤 보내기 전에 동의를 거두거나 �
   const stored=f.store.get('clientProjects',row.id);f.store.put('clientProjects',row.id,{...stored,studio:{...stored.studio,request:{...stored.studio.request,answers:{...stored.studio.request.answers,marketingConsent:false}}}});
   await f.service.tick();
   const item=f.outbox().find(entry=>entry.moment==='followup_3d');assert.equal(item.state,'skipped');assert.equal(item.reason,'no_consent');
-  assert.match(pulseMailCompose(row,'followup_14d').body,/앱의 「내 광고 방」에서 담당자에게 한 줄 남겨 주세요/);
-  assert.doesNotMatch(pulseMailCompose(row,'followup_14d').body,/크몽/);
+  const testSender={phone:'02-0000-0000',address:'서울시 합성구 시험로 1'};
+  assert.match(pulseMailCompose(row,'followup_14d','ko',null,testSender).body,/앱의 「내 광고 방」에서 담당자에게 한 줄 남겨 주세요/);
+  assert.doesNotMatch(pulseMailCompose(row,'followup_14d','ko',null,testSender).body,/크몽/);
 });
 
 test('결제 요청 메일: 확인한 결제 · 크몽 선결제에는 어떤 경우에도 보내지 않는다',()=>{
@@ -636,7 +640,7 @@ test('납품 메일: 영상은 받은 파일의 비율에 맞춰 올리라는 �
   const photo=pulseMailCompose({studio:{request:{answers:{name:'오미톡',package:'photo'}}}},'final_ready').body;
   assert.match(photo,/상세페이지와 배너에 바로 쓰실 수 있는 원본 사진 파일이에요\. 받아 보시고 따로 보관해 주세요\./);assert.doesNotMatch(photo,/클린본|화면 비율/);
   assert.match(pulseMailCompose(row,'final_ready','en').body,/aspect ratio/);assert.match(pulseMailCompose({studio:{request:{answers:{package:'photo'}}}},'final_ready','en').body,/original photo files/);
-  assert.equal(pulseMailCompose(row,'followup_14d','en').subject.startsWith('[Ad] [SYNK PULSE] '),true);
+  assert.equal(pulseMailCompose(row,'followup_14d','en',null,{phone:'02-0000-0000',address:'1 Test-ro, Seoul'}).subject.startsWith('(광고) [SYNK PULSE] '),true,'GD2(v3): 영어 광고 메일도 (광고)');
   assert.ok(PULSE_MAIL_MOMENTS.includes('followup_3d')&&PULSE_MAIL_MOMENTS.includes('followup_14d'));
 });
 
@@ -686,7 +690,7 @@ test('후속 제안 메일: 새 최종 파일이 붙어 수령 대기가 되면 
 // 12-07 Track 1 v2 교차 검수(GC2 · GC4): 판 1 중계 동안 진행 메일은 그대로, 광고 메일은 버리지 않고 판 2를 기다린다. 영구 기록은 실제로 보낸 때만, 새 묶음은 다시 넣는다.
 test('v2 후속 안내: 판 1 중계에서는 광고 메일을 미뤘다가 판 2로 다시 배포하면 보내고, 새 묶음 수령 뒤에는 다시 넣는다',async t=>{
   const f=await fixture(t);
-  const asV1=(url,init)=>init.method==='GET'?f.relay.fetch(url,init).then(async response=>answer({...JSON.parse(await response.text()),version:1})):null;
+  const asV1=(url,init)=>init.method==='GET'?f.relay.fetch(url,init).then(async response=>answer({...JSON.parse(await response.text()),version:1,protocol:undefined,capabilities:undefined})):null;
   f.override=asV1;await f.connect();f.advance(1);
   assert.deepEqual([f.service.settings(f.admin).connection.state,f.service.settings(f.admin).connection.version],['ok',1],'판 1 중계도 유효한 연결이다');
   const consented={stage:'delivered',versions:deliveredVersions(f.now),studio:{request:{status:'confirmed',answers:{name:'오미톡',contactName:'김손님',email:'client@example.com',package:'s15',marketingConsent:true},rounds:[],payment:{status:'confirmed',channel:'direct',confirmedAt:f.now}}}};
@@ -698,7 +702,7 @@ test('v2 후속 안내: 판 1 중계에서는 광고 메일을 미뤘다가 판 
   assert.equal(f.store.get(PULSE_FOLLOWUP_SENT,row.id+'|followup_3d'),null);
   // 판 2로 다시 배포하면(한 시간마다 판을 다시 본다) 그 창 안에서 보낸다.
   f.override=null;f.advance(61);await f.service.tick();
-  assert.equal(f.service.settings(f.admin).connection.version,2);
+  assert.deepEqual([f.service.settings(f.admin).connection.version,f.service.settings(f.admin).connection.protocol],[1,2],'GD1(v3): 판 번호 1 그대로 · protocol 2로 새 기능을 연다');
   const sent=f.outbox().find(item=>item.moment==='followup_3d');assert.equal(sent.state,'sent');
   assert.ok(f.relay.sent.at(-1).subject.startsWith('(광고) 〔SYNK PULSE〕 '));
   assert.ok(f.store.get(PULSE_FOLLOWUP_SENT,row.id+'|followup_3d'),'보낸 뒤에 영구 기록');

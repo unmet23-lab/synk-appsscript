@@ -645,3 +645,24 @@ test('진단서 정밀판 — 메모가 막히면 카드도 남겨 두었다가 
   // 영어 의뢰는 진단서를 영어로 쓰라고 알린다(GE4).
   assert.match(작업.지시문({ 번호: 'P-1207-0004', 방: 'C:/orders/P-1207-0004' }), /contactLocale이 en이거나[^\n]*영어로 씁니다/);
 });
+
+// v3 GE1: 분석을 시작할 때의 의뢰서 핵심지문을 request_audit에 함께 보내고, 서버(pulse-audit.mjs auditCoreHash)와 같은 지문이다.
+// v3 GE3: 유니코드 줄표 · 전각 숫자 전화번호도 지우고 「2024-2025」 · 「1000000개」는 그대로, 조사 붙은 · 영어 단정은 버리고 risks.why는 비우지 않는다.
+test('v3 진단서 — 핵심지문을 함께 보내고, 전화번호만 정확히 지우고, 단정을 더 넓게 거른다', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const 답 = { name: '바삭칩', kind: 'food', oneThing: '30g', facts: '국내산', pageUrl: '' };
+  const { auditCoreHash } = await import('../docs/마케팅/온라인마케팅지도/engagement/company/pulse-audit.mjs');
+  assert.equal(의뢰.핵심지문(답), auditCoreHash(답));
+  const 보냄 = [];
+  const 프로젝트 = { id: 'p1', revision: 4, studio: { request: { number: 'P-1207-0009', status: 'submitted', notes: [], rounds: [], auditCards: true } } };
+  const ws = { get: async (주소) => (주소 === '/api/client-projects' ? { projects: [프로젝트] } : { project: 프로젝트 }), post: async (주소, 몸) => { 보냄.push(몸); return {}; } };
+  await 의뢰.진단서(ws, 'P-1207-0009', { strengths: ['a'] }, { 기준지문: 의뢰.핵심지문(답) });
+  assert.equal(보냄[0].expectedCoreHash, 의뢰.핵심지문(답));assert.equal(보냄[0].ifUnset, true);
+  const 카드 = 의뢰.진단서만({
+    strengths: ['문의 010‑0000‑0000 바삭', '２０２４-2025 시즌 1000000개 판매', '법적으로 문제가 없는 성분', '100% guaranteed results'],
+    risks: [{ word: '보장', why: '법적으로 문제없다고 단정하면 안 돼요. 문의 ０１０-００００-００００', suggest: 'legally safe라고 쓰지 마세요' }],
+  });
+  assert.deepEqual(카드.strengths, ['문의 바삭', '2024-2025 시즌 1000000개 판매']);
+  assert.equal(카드.risks[0].why, '법적으로 문제없다고 단정하면 안 돼요. 문의', 'why는 설명이라 비우지 않고 연락처만 지운다');
+  assert.equal(카드.risks[0].suggest, '');
+});

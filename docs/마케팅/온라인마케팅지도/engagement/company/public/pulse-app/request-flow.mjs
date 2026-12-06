@@ -287,7 +287,7 @@ const views={
       whenBlock(a,ctx)+
       `${dueLine(a)}${a.modelChoice==='custom'?`<p class="sx-small sx-q-due" data-in>${esc(t('맞춤 인물 값은 검토한 뒤 따로 견적을 보내 드려요. 견적을 확인하시기 전에는 비용이 생기지 않아요.'))}</p>`:a.modelChoice==='persona'?`<p class="sx-small sx-q-due" data-in>${esc(t('내 모델로 의뢰하면 사진을 다시 보내지 않아도 돼요. 이번 광고에 쓸 범위는 담당자가 정리해 따로 확인받아요.'))}</p>`:''}`+
       `<label class="sx-tick" data-in><input type="checkbox" data-bind="consent" ${a.consent?'checked':''}><span>${esc(t('이 내용과 연락처를 의뢰 확인과 제작에 쓰는 데 동의해요'))}</span><small class="sx-small">${esc(t('제작으로 이어지지 않으면 90일 뒤 지워요.'))}</small></label>`+
-      `<label class="sx-tick" data-in><input type="checkbox" data-bind="rights" ${a.rights?'checked':''}><span>${esc(t('보내는 사진 · 로고 · 음악 · 문구를 쓸 권리가 있어요'))}</span><small class="sx-small">${esc(ctx.flags?.real?t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실제 인물은 출연하실 분의 동의를 확인한 뒤에만 만들어요.'):t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실존 인물을 닮게 만드는 요청은 받지 않아요.'))}</small></label><label class="sx-tick is-optional" data-in><input type="checkbox" data-bind="marketingConsent" ${a.marketingConsent?'checked':''}><span>${esc(t('제작 완료 후 후속 활용 안내와 새 소식을 메일로 받아 볼게요 (선택)'))}</span><small class="sx-small">${esc(t('고르지 않으셔도 접수와 제작은 똑같이 진행돼요.'))}</small></label><p class="sx-small sx-q-terms" data-in>${esc(a.package==='photo'?t('결제는 첫 장을 보신 뒤에 해요. 결제 안내는 그때 담당자가 「내 광고 방」에 남겨 드려요. 첫 장을 승인하시기 전에 결제하셨다면 그만두실 때 전액 돌려드리고, 나머지 장을 만들기 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 사진은 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'):t('결제는 글 콘티를 보신 뒤에 해요. 결제 안내는 그때 담당자가 「내 광고 방」에 남겨 드려요. 결제 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드리고, 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'))}</p>${(()=>{const items=trustItems({real:!!ctx.flags?.real});return items.length?`<details class="sx-trust-box" data-trust-box data-in><summary class="sx-small">${esc(t('권리와 안전 안내 보기'))}</summary><dl class="sx-trust-list">${items.map(item=>`<div class="sx-trust-item" data-trust-id="${esc(item.id)}"><dt>${esc(t(item.q))}</dt><dd>${esc(t(item.a))}</dd></div>`).join('')}</dl></details>`:'';})()}`);
+      `<label class="sx-tick" data-in><input type="checkbox" data-bind="rights" ${a.rights?'checked':''}><span>${esc(t('보내는 사진 · 로고 · 음악 · 문구를 쓸 권리가 있어요'))}</span><small class="sx-small">${esc(ctx.flags?.real?t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실제 인물은 출연하실 분의 동의를 확인한 뒤에만 만들어요.'):t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실존 인물을 닮게 만드는 요청은 받지 않아요.'))}</small></label><label class="sx-tick is-optional" data-in><input type="checkbox" data-bind="marketingConsent" ${a.marketingConsent?'checked':''}${ctx.sending?' disabled':''}><span>${esc(t('제작 완료 후 후속 활용 안내와 새 소식을 메일로 받아 볼게요 (선택)'))}</span><small class="sx-small">${esc(t('고르지 않으셔도 접수와 제작은 똑같이 진행돼요.'))}</small></label><p class="sx-small sx-q-terms" data-in>${esc(a.package==='photo'?t('결제는 첫 장을 보신 뒤에 해요. 결제 안내는 그때 담당자가 「내 광고 방」에 남겨 드려요. 첫 장을 승인하시기 전에 결제하셨다면 그만두실 때 전액 돌려드리고, 나머지 장을 만들기 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 사진은 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'):ctx.prepaid?t('크몽에서 먼저 결제하신 주문이라 글 콘티를 확인하신 뒤 바로 장면 이미지를 만들어요.')+' '+t('장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드리고, 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'):t('결제는 글 콘티를 보신 뒤에 해요. 결제 안내는 그때 담당자가 「내 광고 방」에 남겨 드려요. 결제 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드리고, 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'))}</p>${(()=>{const items=trustItems({real:!!ctx.flags?.real});return items.length?`<details class="sx-trust-box" data-trust-box data-in><summary class="sx-small">${esc(t('권리와 안전 안내 보기'))}</summary><dl class="sx-trust-list">${items.map(item=>`<div class="sx-trust-item" data-trust-id="${esc(item.id)}"><dt>${esc(t(item.q))}</dt><dd>${esc(t(item.a))}</dd></div>`).join('')}</dl></details>`:'';})()}`);
   },
 };
 // 시험이 단계 화면을 그려 보는 창(읽기 전용). 앱은 쓰지 않는다.
@@ -378,7 +378,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const a=backend.answers||emptyAnswers();if(!a.refs?.length)a.refs=[{url:'',points:[],why:''}];
   // 맞춤 인물 스위치(판 3, 서버가 허락한 값 — request-backend). 꺼져 있으면 저장돼 있던 「맞춤 인물」 고름은 비운다(서버가 보내기를 409로 막는다).
   // 실제 인물 출연은 그 스위치가 켜져 있을 때만 — 꺼져 있으면 새 가상 인물로 돌린다. photos: 인물 사진을 받는 길(공개 의뢰서)인가.
-  const ctx={flags:backend.personaFlags?.()||{request:false,real:false,models:false},photos:!!backend.personaPhotos};
+  const ctx={flags:backend.personaFlags?.()||{request:false,real:false,models:false},photos:!!backend.personaPhotos,prepaid:!!backend.prepaid};
   if(!a.personaRequest||typeof a.personaRequest!=='object')a.personaRequest=emptyAnswers().personaRequest;
   // 꺼진 스위치로 비우는 것은 공개 초안 길(photos)뿐이다 — 프로젝트 길 의뢰서는 진행 중인 인물 요청 · 내 모델 다시 쓰기를 그대로 둔다(판 3 화면 검수 F3, 판 4 D8).
   if(ctx.photos&&a.modelChoice==='custom'&&!ctx.flags.request)a.modelChoice='';
@@ -455,7 +455,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(s.id==='who'||s.id==='review')defaultContactLocale();
     if(s.id==='files')view.hadPage=hasPage(a);
     host.dataset.act=String(s.act||1);
-    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null});
+    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
     // 제작 자리 한 줄: 확인 화면은 받고 싶은 날 아래에 그 줄이 있어(whenBlock) 머리에 다시 얹지 않는다.
     if(index===seatAt&&backend.seat&&s.id!=='review')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-q-seat" data-seat data-in>${esc(seatText(backend.seat))}</p>`);
     // 휴대폰은 질문 칸이 아니라 바깥 칸(.sx-q-stage)이 스크롤된다 — 단계를 바꾸면 그것도 처음으로(모델 단계에서 내린 채 「이전」을 누르면 제목이 위 막대 밑에 있었다).
@@ -715,10 +715,16 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   }
   const loadImage=url=>new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=url;});
   async function submit(){
-    /* 보내는 동안(GB1)에는 후속 안내 동의 칸도 잠근다 — 보낸 값과 화면의 값이 갈리지 않게. 실패하면 다시 푼다. */ const button=$('[data-do="next"]'),marketing=form.querySelector('[data-bind="marketingConsent"]');button.disabled=true;if(marketing)marketing.disabled=true;$('[data-next-label]').textContent=t('보내는 중');showError('');clearTimeout(saveTimer);saveTimer=0;
+    /* 보내는 동안(GB1)에는 후속 안내 동의 칸도 잠근다 — 보낸 값과 화면의 값이 갈리지 않게. 잠금은 화면 상태(view.sending)라 언어를 바꿔 다시 그려도 그대로다(GB1 v3). */ const button=$('[data-do="next"]'),lock=on=>{view.sending=on;const marketing=form.querySelector('[data-bind="marketingConsent"]');if(marketing)marketing.disabled=on;};button.disabled=true;lock(true);$('[data-next-label]').textContent=t('보내는 중');showError('');clearTimeout(saveTimer);saveTimer=0;
     defaultContactLocale();
     try{const receipt=await backend.submit(a);sent=receipt;rememberSent(a.name,receipt.at);showReceipt(receipt);}
-    catch(error){$('[data-next-label]').textContent=t('다시 보내기');button.disabled=false;if(marketing)marketing.disabled=false;showError(error.message||t('보내지 못했어요. 다시 시도해 주세요.'));}
+    catch(error){
+      // 응답이 끊긴 실패(GB2 v3 — 서버 상태 코드 없음)는 서버가 이미 받았는지 먼저 본다: 받았으면 같은 보내기를 한 번 더 해 접수증을 받고(서버가 같은 접수로 잇는다),
+      // 아직이라고 확인될 때만 동의 칸을 푼다. 알 수 없으면 동의 칸은 잠근 채 「다시 보내기」만 연다(보낸 값과 같은 값으로 다시 보낸다).
+      const state=!error?.status&&backend.sentState?await backend.sentState():'draft';
+      if(state==='sent')try{const receipt=await backend.submit(a);sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);showReceipt(receipt);return;}catch{}
+      $('[data-next-label]').textContent=t('다시 보내기');button.disabled=false;if(state==='draft')lock(false);showError(error.message||t('보내지 못했어요. 다시 시도해 주세요.'));
+    }
   }
   // 접수증(언어를 바꾸면 같은 틀로 다시 그린다 — 접수 시각은 처음 연 때 값).
   let sentAt=null;

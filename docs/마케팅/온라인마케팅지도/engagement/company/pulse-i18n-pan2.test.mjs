@@ -10,7 +10,7 @@ import {randomUUID} from 'node:crypto';
 import {SERVER_DICTIONARIES,serverText,staffDisplayName,createStaffNames} from './pulse-locale.mjs';
 import {clientNotificationTitle} from './client-notifications.mjs';
 import {groupCustomerNotifications} from './pulse-live.mjs';
-import {pulseMailCompose,PULSE_MAIL_MOMENTS} from './pulse-mail.mjs';
+import {pulseMailCompose,PULSE_MAIL_MOMENTS,PULSE_UNSUBSCRIBE_LINE} from './pulse-mail.mjs';
 import {CLIENT_STAGES} from './client-projects.mjs';
 import {applyRequestAction,emptyRequestAnswers} from './pulse-requests.mjs';
 import {emptyPulseStudio} from './pulse-studio.mjs';
@@ -67,9 +67,10 @@ test('메일: 한국어는 판 1 글자 그대로, 영어 프로젝트는 영어
   const receipt=pulseMailCompose(row,'request_received','en');
   assert.equal(receipt.subject,'〔SYNK PULSE〕 We received your brief');assert.doesNotMatch(receipt.body,/[가-힣]/);
   for(const moment of PULSE_MAIL_MOMENTS.filter(moment=>moment!=='request_received')){
-    const en=pulseMailCompose(row,moment,'en');
-    assert.match(en.subject,moment.startsWith('followup_')?/^\[Ad\] \[SYNK PULSE\] Your 봄 세럼 ad: /:/^\[SYNK PULSE\] Your 봄 세럼 ad: /,moment);
-    assert.doesNotMatch(en.body.replace('봄 세럼','').replace('김하나',''),/[가-힣]/,moment+' 영어 본문에 한글이 남지 않는다');
+    const en=pulseMailCompose(row,moment,'en',null,{phone:'02-0000-0000',address:'1 Test-ro, Seoul'});
+    assert.match(en.subject,moment.startsWith('followup_')?/^\(광고\) \[SYNK PULSE\] Your 봄 세럼 ad: /:/^\[SYNK PULSE\] Your 봄 세럼 ad: /,moment);
+    // 광고 메일의 수신 거부 줄은 두 언어를 함께 적는다(GD2 v3) — 그 줄만 빼고 본다.
+    assert.doesNotMatch(en.body.replace('봄 세럼','').replace('김하나','').replace(PULSE_UNSUBSCRIBE_LINE,''),/[가-힣]/,moment+' 영어 본문에 한글이 남지 않는다');
   }
 });
 

@@ -46,6 +46,8 @@ export async function publicBackend({personaPick=null}={}){
     upload(slot,file,onProgress){return again(async()=>{const current=await ensure(),result=await uploadWithProgress('/pulse/api/request/media',file,{csrf:current.csrf,slot,onProgress});return {...result.file,preview:draftPreview(result.file)};});},
     // 지우려던 파일이 초안과 함께 이미 사라졌으면 더 할 일이 없다.
     async remove(id){const current=await ensure();try{await send(`/pulse/api/request/media/${encodeURIComponent(id)}`,{method:'DELETE',csrf:current.csrf});}catch(error){if(error.status!==401)throw error;expired(current);}},
+    // 보내다 응답이 끊겼을 때(GB2 v3): 서버가 이미 받았는지 본다 — 'sent'(받음) · 'draft'(아직) · ''(알 수 없음).
+    async sentState(){try{const result=await send('/pulse/api/request');return result.draft?.status==='submitted'?'sent':result.draft?.status==='draft'?'draft':'';}catch{return '';}},
     // 자료가 사라진 채 조용히 접수하지 않는다. 글을 새 초안에 담아 두고, 손님이 알고 나서 다시 보내게 한다. 사라진 자료가 없으면 그대로 잇는다.
     async submit(values){
       const write=async()=>{const current=await ensure();return send('/pulse/api/request/submit',{csrf:current.csrf,body:{answers:answersForServer(values)}});};
@@ -75,6 +77,8 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
   };
   return {
     answers,step,personaPhotos:false,personaFlags:()=>personaFlagsOf(features()),
+    // 크몽 선결제를 이미 확인한 의뢰서(GB6 v3): 확인 전 의뢰서를 다시 열어도 결제 안내 대신 크몽 결제 안내를 보인다.
+    prepaid:request?.payment?.status==='confirmed'&&request.payment.channel==='kmong'&&request.payment.prepaid===true,
     async save(values){await act('request_save',{answers:answersForServer(values)});},
     async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},
     async remove(id){accept(await send(`/pulse/api/studio/request-file/${encodeURIComponent(id)}`,{method:'DELETE',csrf:csrf()}));},

@@ -15,6 +15,7 @@ export const AUDIT_DISCLAIMER='이 진단서는 광고 기획을 돕기 위한 �
 export const AUDIT_FETCH_NOTE='페이지 자동 읽기가 제한되어 입력하신 설명 기준으로 진단했어요.';
 // 페이지는 열렸지만(HTTP 200) 글을 하나도 읽지 못했고 손님 설명도 없을 때(GB2): 「주의 표현이 없었다」는 거짓 안심 대신 이 안내를 붙인다.
 export const AUDIT_UNREAD_NOTE='판매 페이지를 자동으로 읽지 못해 표현 점검을 마치지 못했어요. 제품 설명 3~5줄을 함께 넣어 다시 확인해 주세요.';
+/* GC5(v3): 페이지가 커서 일부만 읽었을 때. */ export const AUDIT_PARTIAL_NOTE='페이지 일부만 읽어 뒷부분 표현이 빠졌을 수 있어요. 핵심 설명을 아래 칸에 직접 붙여 넣어 다시 확인해 주세요.';
 export const AUDIT_LIMITS=Object.freeze({perHour:10,perDay:30,allPerDay:1500,mailsPerDay:20,leadDays:90,leads:2000,leadsPerDay:100,fetchMs:5000,dnsMs:5000,fetchBytes:1024*1024,redirects:3,textChars:20000});
 export const AUDIT_INDUSTRIES=Object.freeze({beauty:'화장품',food:'식품',health:'건강기능식품',living:'생활용품',fashion:'패션',app:'앱 · 서비스',place:'매장',brand:'브랜드'});
 const INDUSTRY_ALIAS={화장품:'beauty',뷰티:'beauty',식품:'food',음식:'food',건기식:'health',건강기능식품:'health',생활:'living',생활용품:'living',패션:'fashion',의류:'fashion',옷:'fashion',앱:'app',서비스:'app',매장:'place',가게:'place',브랜드:'brand'};
@@ -103,7 +104,7 @@ const STRENGTH_DEFAULTS={
   brand:['브랜드가 지켜 온 기준 하나를 장면으로 만들 수 있어요','같은 모델과 색으로 이어 가면 기억에 남기 쉬워요','마지막 화면의 로고와 한 줄로 정리하기 좋아요'],
 };
 const BENEFIT=/편하|간편|빠르|빨리|오래|가볍|부드럽|촉촉|바삭|쫄깃|신선|국내산|수제|유기농|무첨가|저당|한\s?번에|간단|깔끔|산뜻|든든|고소|진한|은은|넉넉|튼튼|가성비|휴대|접이|세척|분리|대용량|소량|맞춤|직접|당일|매일|하루|초간단|1분|3분|5분|\d+\s?(?:g|kg|ml|L|개|겹|시간|분|일|가지|%|도|cm|mm)/i;
-/* 불편 · 단점을 말하는 문장(GC9)은 강점 후보에서 뺀다 — 「세척이 불편하고 오래 걸려요」가 「세척 · 오래」로 강점이 되지 않게. */ const NEGATIVE=/불편|어렵|오래\s*걸|아쉽|별로|단점|안\s*좋|힘들|복잡|부족|느리|비싸|무겁|최악|실망/; const splitSentences=text=>String(text||'').split(/(?<=[.!?。…])\s+|[\n\r]+|\s*[·•|/]\s*|(?<=요)\s+|(?<=다)\s+/).map(item=>clean(item,120)).filter(item=>item.length>=6&&item.length<=90);
+/* 불편 · 단점을 말하는 문장(GC9)은 강점 후보에서 뺀다 — 「세척이 불편하고 오래 걸려요」가 「세척 · 오래」로 강점이 되지 않게. */ /* 사용상 주의 · 손상 문맥(GC7 v3)도 뺀다. */ const NEGATIVE=/주의|피해|금지|휘어|변형|손상|파손|고장|불편|어렵|오래\s*걸|아쉽|별로|단점|안\s*좋|힘들|복잡|부족|느리|비싸|무겁|최악|실망/; const splitSentences=text=>String(text||'').split(/(?<=[.!?。…])\s+|[\n\r]+|\s*[·•|/]\s*|(?<=요)\s+|(?<=다)\s+/).map(item=>clean(item,120)).filter(item=>item.length>=6&&item.length<=90);
 // 받침에 맞는 조사. 「으로/로」는 ㄹ 받침(가 · 숫자 1 · 7 · 8 · 영문 l)에도 「로」를 쓴다(CB4: 올리브 오일로).
 const josa=(word,pair)=>{const last=String(word).trim().slice(-1),code=last.charCodeAt(0)-0xac00,hangul=code>=0&&code<=11171;const batchim=hangul?code%28!==0:/[0-9a-zA-Z]/.test(last)?/[013678lmnr]$/i.test(last):false;
   if(pair[0]==='으로'&&batchim&&(hangul?code%28===8:/[178l]$/i.test(last)))return pair[1];return batchim?pair[0]:pair[1];};
@@ -122,7 +123,7 @@ function strengthsIn(texts,industry,riskWords){
   for(const sentence of texts.flatMap(splitSentences)){
     if(NEGATIVE.test(sentence)||INDUSTRY_RISKS[industry]?.some(([pattern])=>pattern.test(sentence))||COMMON_RISKS.some(([pattern])=>pattern.test(sentence)))continue;
     let score=0;if(BENEFIT.test(sentence))score+=3;if(/\d/.test(sentence))score+=1;if(sentence.length>=12&&sentence.length<=60)score+=1;if(/[?？]$/.test(sentence))score-=2;
-    if(score>0&&!scored.some(item=>item.text===sentence))scored.push({text:sentence,score});
+    /* 긍정 표현(BENEFIT)이 있는 문장만 강점 후보다(GC7 v3) — 길이 · 숫자 점수만으로 뽑히지 않게. */ if(score>=3&&!scored.some(item=>item.text===sentence))scored.push({text:sentence,score});
   }
   const picked=scored.sort((a,b)=>b.score-a.score).slice(0,3).map(item=>item.text),found=picked.length;
   for(const line of STRENGTH_DEFAULTS[industry]||STRENGTH_DEFAULTS.brand){if(picked.length>=3)break;if(!picked.includes(line))picked.push(line);}
@@ -140,13 +141,13 @@ function hooksFor(product,industry,found){
 }
 // 제품 이름 · 업종 · 설명 · 페이지 글로 진단서 한 장. 같은 입력이면 늘 같은 결과다(시험 · 캐시 가능).
 // 점검할 글(손님 설명 · 페이지 글)이 하나도 없으면 unchecked — 「조심할 표현이 없었다」고 하지 않고, 업종 기본 문장을 찾은 강점처럼 내지 않는다(GB2).
-export function buildProductAudit({productName='',industry='',productText='',pageText='',pageUrl='',fetchNote='',unchecked=false}={}){
+export function buildProductAudit({productName='',industry='',productText='',pageText='',pageUrl='',fetchNote='',unchecked=false,partial=false}={}){
   const product=clean(productName,60),kind=auditIndustry(industry),own=cleanLines(productText,4000),page=cleanLines(pageText,AUDIT_LIMITS.textChars),all=`${product}\n${own}\n${page}`;
   const empty=unchecked===true||!own&&!page;
   const risks=risksIn(all,kind),picked=strengthsIn([own,page],kind,risks.map(item=>item.word)),strengths=empty?[]:picked.strengths,hooks=hooksFor(product,kind,empty?[]:picked.found);
-  const summary=empty?(risks.length?`제품 이름에서 조심할 표현 ${risks.length}가지가 보였지만, 설명 글이 없어 표현 점검을 다 마치지 못했어요. 제품 설명 3~5줄을 넣어 다시 확인해 주세요.`:'설명 글이 없어 표현 점검을 마치지 못했어요. 제품 설명 3~5줄을 넣어 다시 확인해 주세요.'):risks.length?`강점 ${strengths.length}가지와 조심할 표현 ${risks.length}가지를 찾았어요. 첫 3초는 세 갈래로 시작해 볼 수 있어요.`:`강점 ${strengths.length}가지를 찾았고 눈에 띄는 조심할 표현은 없었어요. 첫 3초는 세 갈래로 시작해 볼 수 있어요.`;
+  const summary=empty?(risks.length?`제품 이름에서 조심할 표현 ${risks.length}가지가 보였지만, 설명 글이 없어 표현 점검을 다 마치지 못했어요. 제품 설명 3~5줄을 넣어 다시 확인해 주세요.`:'설명 글이 없어 표현 점검을 마치지 못했어요. 제품 설명 3~5줄을 넣어 다시 확인해 주세요.'):partial===true?(risks.length?`강점 ${strengths.length}가지와 조심할 표현 ${risks.length}가지를 찾았어요. 페이지 일부만 읽어 다른 표현이 더 있을 수 있어요.`:`강점 ${strengths.length}가지를 찾았어요. 페이지 일부만 읽어 조심할 표현 점검을 다 마치지 못했어요.`):risks.length?`강점 ${strengths.length}가지와 조심할 표현 ${risks.length}가지를 찾았어요. 첫 3초는 세 갈래로 시작해 볼 수 있어요.`:`강점 ${strengths.length}가지를 찾았고 눈에 띄는 조심할 표현은 없었어요. 첫 3초는 세 갈래로 시작해 볼 수 있어요.`;
   let url='';try{const parsed=new URL(clean(pageUrl,1000));if(['http:','https:'].includes(parsed.protocol)&&!parsed.username&&!parsed.password)url=parsed.href;}catch{}
-  return {version:1,source:'auto',productName:product,industry:kind,industryLabel:AUDIT_INDUSTRIES[kind],strengths,risks,hooks,summary,disclaimer:AUDIT_DISCLAIMER,...(url?{pageUrl:url}:{}),...(clean(fetchNote,200)?{fetchNote:clean(fetchNote,200)}:{}),...(empty?{unchecked:true}:{})};
+  return {version:1,source:'auto',productName:product,industry:kind,industryLabel:AUDIT_INDUSTRIES[kind],strengths,risks,hooks,summary,disclaimer:AUDIT_DISCLAIMER,...(url?{pageUrl:url}:{}),...(clean(fetchNote,200)?{fetchNote:clean(fetchNote,200)}:{}),...(empty||partial===true?{unchecked:true}:{})};
 }
 // 직원 · 자동화가 올린 진단서(request_audit — AI 정밀판). 강점 셋 · 주의 다섯 · 첫 3초 셋, 면책 고지는 늘 서버 문장.
 export function normalizeAuditCard(input,{source='ai',at='',by='',manual=false}={}){
@@ -160,9 +161,11 @@ export function normalizeAuditCard(input,{source='ai',at='',by='',manual=false}=
   return {version:1,source,...(manual===true?{manual:true}:{}),...(clean(input.productName,60)?{productName:clean(input.productName,60)}:{}),...(kind?{industry:kind,industryLabel:AUDIT_INDUSTRIES[kind]}:{}),strengths,risks,hooks,summary:clean(input.summary,300),disclaimer:AUDIT_DISCLAIMER,...(at?{at}:{}),...(by?{by:clean(by,40)}:{})};
 }
 // 의뢰서 답에서 자동 진단서(접수 직후 작업방에 바로 보이는 1차판).
+// 진단 핵심 입력 지문(GD6 · GE1 v3): 제품 이름 · 업종 · 강조점 · 사실 · 페이지 주소. 진단서가 어느 입력으로 만든 것인지 가린다.
+export const auditCoreHash=(answers={})=>createHash('sha256').update(['name','kind','oneThing','facts','pageUrl'].map(key=>typeof answers?.[key]==='string'?answers[key]:'').join('|')).digest('hex').slice(0,16);
 export function auditFromAnswers(answers={},at=''){
   const text=[answers.oneThing,answers.audience,answers.facts,answers.screenText,answers.useNote,answers.size].filter(value=>typeof value==='string'&&value.trim()).join('\n');
-  return {...buildProductAudit({productName:answers.name,industry:answers.kind,productText:text,pageUrl:answers.pageUrl}),...(at?{at}:{})};
+  return {...buildProductAudit({productName:answers.name,industry:answers.kind,productText:text,pageUrl:answers.pageUrl}),...(at?{at}:{}),coreHash:auditCoreHash(answers)};
 }
 
 // ── 공개 주소 안전 읽기 ──
@@ -223,7 +226,8 @@ const entities={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',middot:'·',hel
 const decode=text=>text.replace(/&(#x[0-9a-f]{1,8}|#\d{1,8}|[a-z]{1,12});/gi,(all,code)=>{if(code[0]==='#'){const n=code[1].toLowerCase()==='x'?parseInt(code.slice(2),16):parseInt(code.slice(1),10);return Number.isFinite(n)&&n>0&&n<0x110000?String.fromCodePoint(n):' ';}return entities[code.toLowerCase()]??all;});
 // HTML 글 뽑기(CB1): 정규식 역추적 없이 한 번만 훑는다(O(n)). 태그 이름만 읽고, script · style 같은 날글 칸은 닫는 태그까지 건너뛰며,
 // 닫는 「>」가 더 없으면 나머지를 글로 본다(같은 자리를 다시 훑지 않는다). meta는 속성만 손으로 읽는다.
-const RAW_TAGS=new Set(['script','style','noscript','svg','template','iframe','title','textarea']);
+/* 머리 · 메뉴 · 바닥(GC4 v3)도 본문이 아니라 건너뛴다 — 로그인 · 장바구니 · 배송 메뉴 글만 있는 빈 페이지를 본문으로 읽지 않게. */ const RAW_TAGS=new Set(['script','style','noscript','svg','template','iframe','title','textarea','nav','header','footer']);
+/* 글 안 꾸밈 태그(GC6 v3)는 띄우지 않고 잇는다 — 「업계 <b>1</b>위」가 「업계 1위」로 읽히게. */ const INLINE_TAGS=new Set(['b','strong','span','em','i','u','small','mark','a','sub','sup']);
 const BLOCK_TAGS=new Set(['br','p','div','li','h1','h2','h3','h4','h5','h6','tr','section','article']);
 const isNameStart=code=>code>=65&&code<=90||code>=97&&code<=122;
 const isNameChar=code=>isNameStart(code)||code>=48&&code<=57||code===45||code===58;
@@ -270,10 +274,11 @@ export function extractPageText(html){
       const close=source.indexOf('>',end+2);i=close<0?n:close+1;continue;
     }
     if(!closing&&name==='meta'){const attrs=tagAttributes(source.slice(nameEnd,gt),0),key=String(attrs.name||attrs.property||'').toLowerCase();if(key&&!Object.hasOwn(metas,key)&&Object.hasOwn(attrs,'content'))metas[key]=attrs.content;}
-    parts.push(BLOCK_TAGS.has(name)?'\n':' ');
+    parts.push(BLOCK_TAGS.has(name)?'\n':INLINE_TAGS.has(name)?'':' ');
   }
   const meta=name=>clean(decode(metas[name]||''),400);
-  return {title:clean(decode(title.split('<').join(' ')),200),description:meta('description')||meta('og:description'),text:cleanLines(decode(parts.join('')),AUDIT_LIMITS.textChars)};
+  const all=cleanLines(decode(parts.join('')),Infinity),text=all.slice(0,AUDIT_LIMITS.textChars).trim();
+  return {title:clean(decode(title.split('<').join(' ')),200),description:meta('description')||meta('og:description'),text,...(all.length>AUDIT_LIMITS.textChars?{truncated:true}:{})};
 }
 // 글자 인코딩(GB4): Content-Type의 charset(따옴표 있어도) → 문서 앞 4KB의 <meta charset> · http-equiv → utf-8.
 export function charsetOf(type,bytes){
@@ -286,7 +291,7 @@ export function charsetOf(type,bytes){
 async function readBody(body,maxBytes){
   const chunks=[];let size=0;
   for await(const chunk of body){size+=chunk.length;if(size>maxBytes){chunks.push(chunk.subarray(0,chunk.length-(size-maxBytes)));body.destroy?.();break;}chunks.push(chunk);}
-  return Buffer.concat(chunks);
+  /* 상한에서 잘랐는지(GC5 v3). */ const out=Buffer.concat(chunks);out.cut=size>maxBytes;return out;
 }
 // 공개 페이지 글 읽기. 실패해도 던지지 않는다 — {ok:false, reason, note}로 돌려 진단은 손님이 적은 설명으로 이어 간다.
 export async function fetchPublicPageText(raw,{lookup=lookupAll,get=pinnedGet,timeoutMs=AUDIT_LIMITS.fetchMs,maxBytes=AUDIT_LIMITS.fetchBytes,redirects=AUDIT_LIMITS.redirects}={}){
@@ -310,7 +315,7 @@ export async function fetchPublicPageText(raw,{lookup=lookupAll,get=pinnedGet,ti
       /* identity를 부탁해도 압축해 보내는 서버가 있다(GC7): gzip · deflate · br만 상한 안에서 풀고, 풀지 못하거나 상한을 넘으면 읽기 실패로 둔다. */ const encoding=String(response.headers?.['content-encoding']||'').trim().toLowerCase(); if(encoding&&encoding!=='identity'){const unzip={gzip:gunzipSync,'x-gzip':gunzipSync,deflate:inflateSync,br:brotliDecompressSync}[encoding];if(!unzip)return blocked('encoding');try{bytes=unzip(bytes,{maxOutputLength:maxBytes});}catch{return blocked('encoding');}} const label=charsetOf(type,bytes);let html;
       try{html=new TextDecoder(label,{fatal:false}).decode(bytes);}catch{html=new TextDecoder('utf-8').decode(bytes);}
       const page=extractPageText(type.includes('text/plain')?html.replace(/</g,' '):html);
-      return {ok:true,url:checked.url.href,...page};
+      return {ok:true,url:checked.url.href,...page,...(bytes.cut||page.truncated?{truncated:true}:{})};
     }
     return blocked('redirects');
   }finally{clearTimeout(timer);}
@@ -351,15 +356,16 @@ export function createPulseAuditService({store,clock=()=>new Date().toISOString(
     if(!pageUrl&&!productText)throw fail('상품 페이지 주소나 제품 설명 중 하나는 적어 주세요.',400,'SYNK_PULSE_AUDIT_EMPTY');
     const who=digest(client||'unknown');
     count('hour:'+who,AUDIT_LIMITS.perHour,3600000);count('day:'+who,AUDIT_LIMITS.perDay,86400000);count('all',AUDIT_LIMITS.allPerDay,86400000);
-    let pageText='',fetchNote='',unreadable=false;
+    let pageText='',fetchNote='',unreadable=false,partial=false;
     if(pageUrl){
       const candidate=/^[a-z][a-z0-9+.-]*:/i.test(pageUrl)?pageUrl:'https://'+pageUrl;
       const page=await fetchPage(candidate).catch(()=>({ok:false,note:AUDIT_FETCH_NOTE}));
       if(page?.ok)pageText=[page.title,page.description,page.text].map(value=>typeof value==='string'?value.trim():'').filter(Boolean).join('\n');else fetchNote=page?.note||AUDIT_FETCH_NOTE;
       // 열렸지만(자바스크립트로 그리는 페이지 등) 읽은 글이 없거나 읽지 못했는데 손님 설명도 없으면 점검을 못 한 것이다(GB2).
-      /* 제목만 있거나(설명 · 본문 없음) 읽은 글이 25자도 안 되면(GC8) 본문을 읽지 못한 것으로 본다 — 「조심할 표현이 없었다」 · 강점 셋을 단정하지 않는다. */ const thin=!!page?.ok&&(!String(page.description||'').trim()&&!String(page.text||'').trim()||pageText.replace(/\s/g,'').length<25); if(!productText&&(!pageText||thin)){fetchNote=AUDIT_UNREAD_NOTE;unreadable=true;}
+      /* 제목만 있거나(설명 · 본문 없음) 읽은 글이 25자도 안 되면(GC8) 본문을 읽지 못한 것으로 본다 — 「조심할 표현이 없었다」 · 강점 셋을 단정하지 않는다. */ /* GC4(v3): 주소만 냈으면 설명 · 본문을 합쳐 공백 빼고 60자 미만이거나 읽을 만한 문장이 없으면 본문을 못 읽은 것으로 본다(제목은 세지 않는다). */ const body=[page?.description,page?.text].map(value=>typeof value==='string'?value:'').join('\n'),thin=!!page?.ok&&(body.replace(/\s/g,'').length<60||!splitSentences(body).length); if(!productText&&(!pageText||thin)){fetchNote=AUDIT_UNREAD_NOTE;unreadable=true;}
+      /* GC5(v3): 일부만 읽었으면 「조심할 표현이 없다」고 단정하지 않는다. */ else if(page?.ok&&page.truncated===true){fetchNote=AUDIT_PARTIAL_NOTE;partial=true;}
     }
-    const audit=buildProductAudit({productName,industry,productText,pageText,pageUrl,fetchNote,unchecked:unreadable});
+    const audit=buildProductAudit({productName,industry,productText,pageText,pageUrl,fetchNote,unchecked:unreadable,partial});
     const email=clean(input.email,254).toLowerCase(),consent=input.marketingConsent===true,lead=consent&&EMAIL.test(email);
     // 공개 경로는 주소 주인 확인이 없다(GB1 · CB3): 남의 주소로 손님이 적은 글이 실린 메일을 보내지 않는다 — 결과는 이 응답으로 화면에 바로 보이고 손님이 복사해 둔다.
     /* 리드(GC1 · GC6): 주소 주인 확인 전이라 verified:false로, 신청마다 따로(주소 해시 + 무작위) 적는다 — 남이 한 번 넣은 주소가 그 주소를 영구히 차지하거나 덮지 못하게. */ /* 같은 주소는 24시간에 한 건, 90일이 지난 같은 주소 기록은 지우고 새로 적는다. 하루 저장 상한 · 전체 상한에 닿으면 새 미확인 신청은 적지 않는다(있던 기록을 밀어내지 않는다). */ let saved=false;
@@ -368,7 +374,8 @@ export function createPulseAuditService({store,clock=()=>new Date().toISOString(
       });
       try{pruneLeads();}catch{}
     }
-    return {ok:true,audit,mailed:false,...(saved?{saved:true}:{})};
+    /* GC1 · GE2(v3): 인증 없는 공개 응답이라 저장 여부(saved)를 싣지 않는다 — 남의 주소가 최근에 등록됐는지 드러나지 않게. 저장 · 중복 방지 · 만료는 서버 안에서만. */ void saved;
+    return {ok:true,audit,mailed:false};
   }
   // 정기 정리(GB7): 요청이 없어도 지난 문턱 세기와 90일 지난 리드를 지운다(server.mjs가 시간마다 부른다).
   function prune(){const stamp=now();for(const [name,row]of counters)if(row.until<=stamp)counters.delete(name);return pruneLeads();}

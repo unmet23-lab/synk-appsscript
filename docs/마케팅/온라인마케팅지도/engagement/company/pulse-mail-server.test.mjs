@@ -34,6 +34,7 @@ async function fixture(t){
   const clock=()=>new Date(Date.now()+offset).toISOString(),fake=relay(()=>Date.now()+offset);
   const options={dataDir:join(directory,'server'),clientIntakeDir:join(directory,'inbox'),host:'127.0.0.1',port:0,origin:'http://127.0.0.1:0',allowTestHost:true,schedule:false,workNotificationsEnabled:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,pulseRequestFreeBytes:async()=>100*1024**3,clock,pulseMailFetch:fake.fetch};
   const app=createCompanyApp(options),address=await app.start(),base='http://127.0.0.1:'+address.port;
+  /* GD2(v3): 광고 메일에 적을 회사 전화 · 주소(합성 값). */ app.store.put('settings','company',{...app.store.get('settings','company'),contactPhone:'02-0000-0000',businessAddress:'서울시 합성구 시험로 1'});
   const admin=app.store.createUser({name:'관리자',email:'founder@pulse-synthetic.test',role:'admin'}),member=app.store.createUser({name:'담당',email:'member@pulse-synthetic.test',role:'member'});
   const tokens={admin:app.store.mint('session',admin.id,{csrfToken:'staff-csrf'},120),member:app.store.mint('session',member.id,{csrfToken:'staff-csrf'},120)};
   t.after(async()=>{await app.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));await rm(directory,{recursive:true,force:true});});

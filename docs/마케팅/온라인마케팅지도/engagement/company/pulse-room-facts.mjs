@@ -6,6 +6,18 @@
 
 import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
 
+// 크몽 결제 단일 공용 판정(Fable 설계 검토 12-07): pulse-requests · pulse-mail · pulse-auto-reply가 모두 이 한 함수를 쓴다.
+// 옛 판 ref 추정은 은행명 · 단순 날짜 메모를 제외해 일반 계좌 입금 메모가 크몽으로 섞이지 않게 한다.
+const KMONG_REF=/(?:^|[^0-9A-Za-z])[0-9A-Za-z-]*\d{4,}[0-9A-Za-z-]*/,BANK_REF=/계좌|무통장|이체|입금|송금|은행|뱅크|신한|국민|우리|하나|농협|기업|카카오|토스|케이뱅크|씨티|대구|부산|광주|전북|수협|우체국|새마을|신협|bank|transfer/i,DATE_ONLY_REF=/^\s*20\d{6}(?:\s|$)/;
+export function kmongPaidRequest(request){
+  const pay=request?.payment;if(pay?.status!=='confirmed'||pay.channel!=='kmong')return false;
+  if(pay.prepaid===true||!!pay.kmongOrderNo||pay.kmongExplicit===true)return true;
+  const log=Array.isArray(request?.paymentLog)?request.paymentLog:[];
+  const guided=typeof pay.guide==='string'&&!!pay.guide.trim()||Array.isArray(pay.guides)&&pay.guides.length>0||!!pay.requestedAt||log.some(entry=>entry?.kind==='requested'||entry?.kind==='request');
+  const ref=typeof pay.ref==='string'?pay.ref:'';
+  return !guided&&KMONG_REF.test(ref)&&!BANK_REF.test(ref)&&!DATE_ONLY_REF.test(ref);
+}
+
 // 패키지(request-data.mjs PACKAGES의 서버 쪽 — 이름 · 기간 · 수정 횟수만). 기업은 기간 · 횟수가 협의라 없다.
 export const ROOM_PACKAGES=Object.freeze({
   s15:{label:'15초',title:'한 편',days:10,revisions:2},
@@ -128,6 +140,7 @@ function dueOf(r,pkg,seat=null){
   if(!r.submittedAt||!r.answers?.package)return '';
   const due=r.directionProposal?.dueDate,paidDue=r.payment?.status==='confirmed'?r.payment.dueDate||'':'',paying=roomPayState(r)&&pkg?.days;
   if(paidDue)return r.payment.dueChangedAt?`${longDay(paidDue)} · 담당자가 다시 정한 날`:`${longDay(paidDue)} · 결제 확인 때 정한 날`;
+  /* GD8(v3): 필수 자료 확인 전에 먼저 결제한 크몽 선결제는 날을 아직 정하지 않았다 — 두 가지가 다 끝난 날부터 센다. */ if(r.payment?.status==='confirmed'&&r.payment.prepaid===true&&pkg?.days)return `결제와 필수 자료 확인이 모두 끝난 날부터 ${pkg.days}일`;
   if(paying)return `결제한 날부터 ${pkg.days}일`;
   if(due)return `${longDay(due)} · 방향 제안에 적힌 날`;
   if(r.directionProposal?.seat==='queue'&&pkg?.days)return seat?`결제한 날부터 ${pkg.days}일 · 결제 안내는 자리가 나는 대로 드려요`:`결제한 날부터 ${pkg.days}일`;

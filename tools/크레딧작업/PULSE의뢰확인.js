@@ -199,13 +199,17 @@ function 대기읽기(ctx, 번호) {
 function 대기카드읽기(ctx, 번호) {
   try { return 의뢰.진단서만(JSON.parse(fs.readFileSync(대기파일(ctx, 번호), 'utf8'))?.auditCard); } catch { return null; }
 }
-function 대기쓰기(ctx, 번호, 메모, 카드 = null) {
-  try { fs.mkdirSync(path.dirname(대기파일(ctx, 번호)), { recursive: true }); fs.writeFileSync(대기파일(ctx, 번호), JSON.stringify(카드 ? { ...메모, auditCard: 카드 } : 메모, null, 2) + '\n'); return true; } catch { return false; }
+function 대기쓰기(ctx, 번호, 메모, 카드 = null, 기준 = '') {
+  try { fs.mkdirSync(path.dirname(대기파일(ctx, 번호)), { recursive: true }); fs.writeFileSync(대기파일(ctx, 번호), JSON.stringify(카드 ? { ...메모, auditCard: 카드, ...(기준 ? { 기준지문: 기준 } : {}) } : 메모, null, 2) + '\n'); return true; } catch { return false; }
+}
+// 분석을 시작할 때 받은 의뢰서의 핵심지문(GE1 v3 — PULSE의뢰.js 받기가 의뢰서.json에 적는다). 없으면 빈 글자(지문 없이 올린다).
+function 지문읽기(파일) {
+  try { const 값 = JSON.parse(fs.readFileSync(파일, 'utf8'))?.[파일.endsWith('의뢰서.json') ? '핵심지문' : '기준지문']; return typeof 값 === 'string' && /^[0-9a-f]{16}$/.test(값) ? 값 : ''; } catch { return ''; }
 }
 /** 메모가 올라간 뒤 손님 방 진단서를 올린다. 못 올려도 1차판이 이미 방에 있어 메모 흐름을 막지 않는다. → 올렸나(카드가 없으면 null) */
-async function 진단서올리기(ctx, ws, 번호, 카드) {
+async function 진단서올리기(ctx, ws, 번호, 카드, 기준 = '') {
   if (!카드 || typeof 도구(ctx).진단서 !== 'function') return null;
-  try { await 도구(ctx).진단서(ws, 번호, 카드); return true; } catch { return false; }
+  try { await (기준 ? 도구(ctx).진단서(ws, 번호, 카드, { 기준지문: 기준 }) : 도구(ctx).진단서(ws, 번호, 카드)); return true; } catch { return false; }
 }
 /** 그 의뢰를 멈춘다(장부에 포기) — 처음 멈출 때만 한 번 알린다. */
 async function 멈추기(ctx, 새것, 까닭글) {
@@ -288,7 +292,7 @@ module.exports = {
     const 대기 = 대기읽기(ctx, 새것.번호);
     if (대기) {
       const 카드 = 대기카드읽기(ctx, 새것.번호), 올림 = await 메모올리기(ctx, ws, 새것, 대기);
-      if (올림) await 진단서올리기(ctx, ws, 새것.번호, 카드);
+      if (올림) await 진단서올리기(ctx, ws, 새것.번호, 카드, 지문읽기(대기파일(ctx, 새것.번호)));
       return { 할일: false, 이유: 이유붙이기(올림 ? '남겨 둔 메모를 올림' : '남겨 둔 메모 올리기 실패', 정리글) };
     }
     // Claude가 이미 돌 만큼 돌았는데 메모가 없으면(답이 메모 꼴이 아니었다) 더 부르지 않는다.
@@ -351,13 +355,14 @@ module.exports = {
     const 답 = JSON뽑기(결과.글);
     const 메모 = 메모만(답), 카드 = 의뢰.진단서만(답 && 답.auditCard);
     // 올리기 전에 남긴다 — 올리기가 막혀도 다음 회차는 AI 없이 이 메모(와 진단서 카드)만 다시 올린다.
-    대기쓰기(ctx, 자료.번호, 메모, 카드);
+    const 기준 = 자료.방 ? 지문읽기(path.join(자료.방, '의뢰서.json')) : '';
+    대기쓰기(ctx, 자료.번호, 메모, 카드, 기준);
     // 자료 한 장도 올리기 전에 주문 폴더에 쓴다(작업실 메모가 막혀도 PC에는 남는다). 못 써도 메모는 올린다.
     try { 자료도구.자료한장쓰기(자료.방, { 번호: 자료.번호, 제목: 한줄제목(자료), 목록: 자료도구.목록읽기(자료.방), 시트: 답 && 답.sheet, 메모, 때: 때(ctx) }); } catch { /* 주문 폴더를 못 쓰면 한 장 없이 간다 */ }
     const ws = await 도구(ctx).connect();
     if (!(await 메모올리기(ctx, ws, { 번호: 자료.번호, 제목: 자료.제목 }, 메모))) throw new Error('1차 확인 메모를 올리지 못했다 — 작업 방에 남겨 두었고 다음 회차에 그 메모만 다시 올린다');
     // 진단서 정밀판(12-07): 메모가 올라간 뒤 손님 방의 진단서를 바꾼다. 못 올려도 1차판이 이미 방에 있어 메모 흐름을 막지 않는다.
-    const 올림 = await 진단서올리기(ctx, ws, 자료.번호, 카드);
+    const 올림 = await 진단서올리기(ctx, ws, 자료.번호, 카드, 기준);
     return 올림 === null ? { 메모: true } : { 메모: true, 진단서: 올림 };
   },
 };

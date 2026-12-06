@@ -122,7 +122,7 @@ const won=value=>Number.isSafeInteger(value)?(value&&value%10000===0?`${value/10
 // 크몽 선결제(12-07 Track 1): 크몽 손님은 먼저 결제하고 들어온다. 의뢰서 확인 전에도 크몽 주문 번호로 결제를 확인해 두면 글 콘티를 승인해도 결제 안내 · 결제 메일이 다시 뜨지 않는다.
 // 이 서버가 안다고 알릴 때만(kmongPrepaid), 확인한 결제가 없을 때만(GA3 · CA5 — 의뢰서를 먼저 확인했거나 잘못 적은 결제를 취소한 뒤에도).
 function prepaidBlock(r){
-  if(!r.kmongPrepaid||r.payment&&r.payment.status!=='cancelled'||!['submitted','asking','confirmed'].includes(r.status))return '';
+  /* GA4(v3): 계좌 안내가 대기 중이거나 취소된 결제도 크몽 선결제로 바로잡을 수 있다 — 확인한 결제만 막는다. */ if(!r.kmongPrepaid||r.payment?.status==='confirmed'||!['submitted','asking','confirmed'].includes(r.status))return '';
   return `<section class="desk-pay" data-kmong-prepaid><h2>크몽 선결제</h2><p class="desk-at">크몽에서 먼저 결제하고 들어온 주문이면 지금 크몽 주문 번호로 결제를 확인해 두세요. 그러면 글 콘티를 승인해도 손님 방에 결제 안내가 다시 뜨지 않고 결제 메일도 나가지 않아요.</p><div class="desk-actions">${line('크몽 선결제 확인','desk-kmong-prepaid')}</div></section>`;
 }
 // 크몽 메시지 한 줄(12-07 Track 1 — 이중 장부 방어): 크몽 주문은 크몽 대화창에도 같은 매듭이 남아야 분쟁 때 근거가 된다. 네 매듭(방향 제안 · 글 콘티 승인 · 수정 횟수 · 최종본 납품)을
@@ -155,10 +155,10 @@ function kmongBlock(r){
 function paymentBlock(r){
   // 결제 상태를 아는 서버(paymentFlow)에서만 — 옛 서버에는 결제 동작이 없다.
   // 의뢰서 확인 전(submitted · asking)이라도 크몽 선결제처럼 결제 기록이 이미 있으면 결제 상태 · 크몽 주문 번호 · 취소 길을 보인다(CA3).
-  if(!r.paymentFlow||!r.confirmed&&r.status!=='confirmed'&&!r.payment)return '';
+  /* GA4 · GA10(v3): 의뢰서 확인 전에는 확인한 결제(크몽 선결제)만 보인다 — 취소한 선결제 뒤에 일반 「결제 안내 보냄」 · 「결제 확인」이 뜨지 않게. */ if(!r.paymentFlow||!(r.confirmed||r.status==='confirmed')&&r.payment?.status!=='confirmed')return '';
   const p=r.payment;
   const guided=!!r.paymentGuide,phase=r.payPhase||'';
-  const state=!p?(r.payWaiting?(guided?'손님 화면에 결제 차례가 떠 있어요 · 「결제 안내 보냄」에서 받는 계좌를 적어 보내요':'손님 화면에 결제 차례가 떠 있어요 · 「나눈 말」에 금액과 계좌를 남긴 뒤 「결제 안내 보냄」을 눌러요'):'결제 안내 전 · 손님이 글 콘티(사진은 첫 장)를 승인하면 결제 안내가 떠요'):p.status==='requested'?`결제 안내 보냄 · ${won(p.amount)} · ${mailAt(p.requestedAt)}${guided&&p.revised&&p.guideAt?` · 고침 ${mailAt(p.guideAt)}`:''}`:p.status==='confirmed'?`결제 확인 · ${mailAt(p.confirmedAt)}${p.channel==='kmong'?` · 크몽${p.prepaid?' 선결제':''}${p.kmongOrderNo?` 주문 ${p.kmongOrderNo}`:''}`:''}${p.ref?` · ${p.ref}`:''}${p.dueDate?` · 받으실 날 ${p.dueDate}${p.dueChangedAt?' (다시 정함)':''}`:''}`:`결제 취소 · ${mailAt(p.cancelledAt)}${p.note?` · ${p.note}`:''}`;
+  const state=!p?(r.payWaiting?(guided?'손님 화면에 결제 차례가 떠 있어요 · 「결제 안내 보냄」에서 받는 계좌를 적어 보내요':'손님 화면에 결제 차례가 떠 있어요 · 「나눈 말」에 금액과 계좌를 남긴 뒤 「결제 안내 보냄」을 눌러요'):'결제 안내 전 · 손님이 글 콘티(사진은 첫 장)를 승인하면 결제 안내가 떠요'):p.status==='requested'?`결제 안내 보냄 · ${won(p.amount)} · ${mailAt(p.requestedAt)}${guided&&p.revised&&p.guideAt?` · 고침 ${mailAt(p.guideAt)}`:''}`:p.status==='confirmed'?`결제 확인 · ${mailAt(p.confirmedAt)}${r.kmongOrder?` · 크몽${p.prepaid?' 선결제':''}${p.kmongOrderNo?` 주문 ${p.kmongOrderNo}`:''}`:''}${p.ref?` · ${p.ref}`:''}${p.dueDate?` · 받으실 날 ${p.dueDate}${p.dueChangedAt?' (다시 정함)':''}`:''}`:`결제 취소 · ${mailAt(p.cancelledAt)}${p.note?` · ${p.note}`:''}`;
   // 손님 방에 보이는 결제 안내(12-03 결제 카드): 열린 요청의 안내를 한 줄로 보이고, 받는 계좌 없이 열린 요청이면 다시 보내라는 줄을 둔다.
   const guideLine=guided&&p?.status==='requested'?(phase==='open'?`<p class="desk-at">손님 방 결제 안내: ${esc(String(p.guide||'').trim().replace(/\s*\n\s*/g,' / '))}</p>`:'<p class="desk-at desk-pay-warn"><b>받는 계좌가 아직 손님 방에 없어요.</b> 「결제 안내 다시 적기」로 받는 계좌를 적어 보내 주세요.</p>'):'';
   // 받으실 날 고치기(운영 조각 6-A): 확인한 결제에서만, 이 서버가 안다고 알릴 때만(dueChange).

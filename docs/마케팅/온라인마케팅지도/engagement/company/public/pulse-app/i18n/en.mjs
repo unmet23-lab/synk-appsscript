@@ -2029,7 +2029,6 @@ export default {
   "대화만 보기":"Show messages only",
   "나눈 말이 아직 없어요":"No messages yet",
   "합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요.":"Anything that differs from what we agreed on will still be corrected, even with no revisions left.",
-  "수정 {total}회 중 {left}회 남았어요.":{"one":"Your one revision is still available.","other":"You have {left} of {total} revisions left."},
   "정한 수정 {total}회를 다 썼어요. 더 고칠 곳은 담당자와 범위를 정한 뒤 반영해요.":{"one":"You have used your one agreed revision. We will confirm the scope with you before making further changes.","other":"You have used your {total} agreed revisions. We will confirm the scope with you before making further changes."},
   // 사진 상품의 확인 · 납품(11-12): 사진이 도착한 뒤 화면 — 꼬리표 · 안내 · 의견 칸 · 일지 줄(담당자 · 「나」 이름 뒤 — 동사로 시작) · 납품 · 끝맺음 · 결제가 먼저 확인된 첫 장 승인 창
   "사진 확인":"Photo review",
@@ -2476,4 +2475,12 @@ export default {
   "납품을 받은 뒤에 고를 수 있어요.":"You can choose this after the delivery arrives.",
   "파일과 안내를 받았다고 확인한 뒤에 고를 수 있어요.":"You can choose this after you confirm you received the files and notes.",
   "내 제품 광고 진단서 · 1차 분석판":"My product ad check · first analysis",
+  "결제와 필수 자료 확인이 모두 끝난 날부터 {days}일":"{days} days from the day both payment and the required materials are confirmed",
+  "이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.":"You can’t change the package once payment has been confirmed.",
+  "작품 소개 고름이 그 사이 바뀌었어요. 화면을 새로 보고 다시 골라 주세요.":"Your choice about featuring the ad changed in the meantime. Refresh the page and choose again.",
+  "어느 방향이든 값은 같고, 모델 · 목소리 · 음악 · 자막이 모두 들어 있어요.":"Every direction costs the same and includes the model, voice, music and captions.",
+  "크몽에서 먼저 결제하신 주문이라 글 콘티를 확인하신 뒤 바로 장면 이미지를 만들어요.":"You already paid for this order on Kmong, so we start the still images as soon as you approve the script.",
+  "주문 결제와 필수 자료 확인이 모두 끝난 날부터 세요. 주말과 공휴일을 포함한 날이고, 확인이 늦어지면 그만큼 함께 미뤄요":"Counted from the day your order payment and all required materials are confirmed. Weekends and holidays count, and any delay in confirmations pushes the date back by the same amount",
+  "장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드리고, 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.":"If you stop before the still images are final, we refund you in full. Once production starts, the work is custom-made, so instead of a refund we fix things within your revisions. After you publish the finished ad, we may feature it as SYNK PULSE work. Let your producer know if you’d rather we didn’t.",
+  "보낸 의견 {used}회 · 약정 수정 {total}회 (제작상 오류 정정은 횟수에서 빼지 않아요)":{"one":"Feedback sent: {used} · 1 agreed revision (fixes for our production errors don’t count)","other":"Feedback sent: {used} · {total} agreed revisions (fixes for our production errors don’t count)"},
 };

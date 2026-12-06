@@ -40,7 +40,7 @@ const at=(r,now=NOW)=>{const realNow=Date.now;Date.now=()=>now;try{return r();}f
 
 test('중계: 서명한 ping은 판 번호와 남은 몫을 돌려준다',()=>{
   const r=relay();const answer=at(()=>r.post(request({op:'ping'})));
-  assert.deepEqual(answer,{ok:true,status:'ok',remaining:100,version:2});
+  assert.deepEqual(answer,{ok:true,status:'ok',remaining:100,version:1,protocol:2,capabilities:['ad-kr','en']},'GD1(v3): 판 번호 1 · 새 기능은 protocol · capabilities');
 });
 
 test('중계: 서명한 메일은 한 번만 보내고, 보낼 이름 · 답장 주소는 중계가 박는다',()=>{
@@ -92,7 +92,7 @@ test('중계: 받는 사람 하나 · 제목 머리 · 제어 문자 · 길이�
 
 test('중계: 보내다 끊긴 열쇠는 unknown, 보내기 예외는 열쇠를 지워 다시 보낼 수 있다',()=>{
   const r=relay();r.props.set('k:p1:preview_ready:0123456789ab','sending:'+(NOW-1000));
-  assert.deepEqual(at(()=>r.post(request({key:'p1:preview_ready:0123456789ab'}))),{ok:false,status:'unknown',code:'interrupted',version:2});
+  assert.deepEqual(at(()=>r.post(request({key:'p1:preview_ready:0123456789ab'}))),{ok:false,status:'unknown',code:'interrupted',version:1,protocol:2,capabilities:['ad-kr','en']});
   const failing=relay({mailFails:true});
   assert.equal(at(()=>failing.post(request())).status,'failed');
   assert.equal(failing.props.has('k:p1:direction_proposed:0123456789ab'),false);
@@ -101,7 +101,7 @@ test('중계: 보내다 끊긴 열쇠는 unknown, 보내기 예외는 열쇠를 
 
 test('중계: 하루 상한 · 잠금 실패는 busy(서버가 나중에 같은 열쇠로 다시)',()=>{
   const r=relay();r.props.set('d:20261108','200');
-  assert.deepEqual(at(()=>r.post(request())),{ok:false,status:'busy',code:'cap',version:2});
+  assert.deepEqual(at(()=>r.post(request())),{ok:false,status:'busy',code:'cap',version:1,protocol:2,capabilities:['ad-kr','en']});
   assert.equal(at(()=>relay({quota:0}).post(request())).code,'cap');
   assert.equal(at(()=>relay({lock:false}).post(request())).code,'lock');
   assert.equal(r.props.has('k:p1:direction_proposed:0123456789ab'),false);
@@ -122,10 +122,10 @@ test('중계: BigInt 확인이 Node 서명을 여러 글에서 받아들인다',
 });
 
 // 판 2(12-07 v2 GC2): 한국어 · 영어 머리와 두 광고 머리를 받는다. 머리 사이 붙임 · 섞인 머리는 받지 않는다.
-test('중계 판 2: 제목 머리 네 가지를 받고 판 번호 2를 돌려준다',()=>{
+test('중계 판 2: 제목 머리 다섯 가지를 받고 판 번호 1 · protocol 2를 돌려준다',()=>{
   const r=relay();
-  const heads=['〔SYNK PULSE〕 진행 알림','(광고) 〔SYNK PULSE〕 후속 안내','[SYNK PULSE] Progress update','[Ad] [SYNK PULSE] Follow-up tips'];
-  heads.forEach((subject,i)=>{const answer=at(()=>r.post(request({key:`p1:followup_3d:0123456789a${i}`,subject})));assert.equal(answer.status,'sent',subject);assert.equal(answer.version,2);});
+  const heads=['〔SYNK PULSE〕 진행 알림','(광고) 〔SYNK PULSE〕 후속 안내','[SYNK PULSE] Progress update','(광고) [SYNK PULSE] Follow-up tips','[Ad] [SYNK PULSE] Follow-up tips'];
+  heads.forEach((subject,i)=>{const answer=at(()=>r.post(request({key:`p1:followup_3d:0123456789a${i}`,subject})));assert.equal(answer.status,'sent',subject);assert.equal(answer.version,1);assert.equal(answer.protocol,2);});
   assert.deepEqual(r.sent.map(item=>item.subject),heads);
-  for(const subject of ['[Ad]〔SYNK PULSE〕 a','(광고) [SYNK PULSE] a','[Ad] 〔SYNK PULSE〕 a','SYNK PULSE a','[SYNK PULSE]a'.replace(']a',']\u0007a')])assert.equal(at(()=>r.post(request({key:'p1:followup_14d:0123456789ff',subject}))).code,'subject',subject);
+  for(const subject of ['[Ad]〔SYNK PULSE〕 a','(광고)[SYNK PULSE] a','[Ad] 〔SYNK PULSE〕 a','SYNK PULSE a','[SYNK PULSE]a'.replace(']a',']\u0007a')])assert.equal(at(()=>r.post(request({key:'p1:followup_14d:0123456789ff',subject}))).code,'subject',subject);
 });

@@ -428,7 +428,7 @@ function paymentFacts(r,state,photo,seat){
   // 크몽 결제(12-07): 손님 보기가 받은 곳 크몽을 실어 오면 그대로 말한다 — 계좌 · 다른 금액을 안내하지 않게.
   // 크몽 주문 판정은 손님 화면과 같다(CC6): 받은 곳이 크몽이면서 선결제이거나 크몽 주문 번호가 있는 결제만.
   // 크몽 주문에 금액이 비어 있으면 패키지 정가 · 방향 제안 값으로 채우지 않고 크몽 주문서가 기준이라고만 둔다(CB10).
-  const kmong=pay.channel==='kmong'&&(pay.prepaid===true||!!pay.kmongOrderNo);
+  const kmong=pay.channel==='kmong'&&(pay.prepaid===true||!!pay.kmongOrderNo||pay.kmongExplicit===true); // GC3(v3): 손님 보기의 kmongExplicit(이전 판 크몽 결제 포함 — 서버 kmongPaidRequest가 판정)도 크몽으로 본다.
   if(pay.status==='confirmed')return {상태:kmong?(pay.prepaid===true?'크몽에서 먼저 결제하신 주문이라 결제 확인을 마쳤어요. 이 방에서 따로 결제하실 일은 없어요.':'크몽 결제를 확인했어요. 이 방에서 따로 결제하실 일은 없어요.'):'결제를 확인했어요.',...money,...(kmong&&!amount?{금액안내:'결제 금액은 크몽 주문서에 적힌 금액이 기준이에요. 정가나 제안 값으로 따로 말하지 않아요.'}:{}),...at('확인한때',pay.confirmedAt)};
   // 요청만 한 결제를 거둔 것(12-03 서버 검수 GA2): 계좌이체라 서버는 그 사이 입금했는지 모른다 — 「낸 돈이 없다」고 단정하지 않는다.
   return pay.confirmedAt?{상태:'확인했던 결제를 취소했어요. 환불과 다시 진행은 담당자가 안내해요.',...money,...at('취소한때',pay.cancelledAt)}:{상태:'결제 요청을 거뒀어요. 이미 입금하셨다면 담당자가 확인해 따로 안내해 드려요.',...at('취소한때',pay.cancelledAt),...wait,...how};
