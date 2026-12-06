@@ -24,6 +24,7 @@ const REPO = path.resolve(APP, '..', '..');
 const SOURCE = 'unmet23-lab/SYNK-appsscript', SITE = 'unmet23-lab/synk-policy';
 const WORKFLOW = '.github/workflows/workbackup-clean-windows.yml';
 const JOBS = ['build', 'install', 'update', 'backup', 'restore'];
+const OPTIONAL_JOBS = ['footprint'];
 const FEED_URL = 'https://synk.im/desktop/releases/workbackup.json';
 const VERSION = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 /** SYNK 솔리오's deadline for the whole installer download (solio-backup.cjs). */
@@ -49,7 +50,9 @@ function checkRun(run, jobs, onMaster) {
   if (run.status !== 'completed' || run.conclusion !== 'success') fail(`run ${run.id} did not succeed (${run.status} ${run.conclusion})`);
   const by = new Map(jobs.map(j => [j.name, j.conclusion]));
   const off = JOBS.filter(n => by.get(n) !== 'success');
-  if (off.length || jobs.length !== JOBS.length) fail(`run ${run.id}: every job must be green (${JOBS.map(n => `${n} ${by.get(n) ?? 'missing'}`).join(', ')})`);
+  const unknown = jobs.filter(j => !JOBS.includes(j.name) && !OPTIONAL_JOBS.includes(j.name));
+  const badOpt = jobs.filter(j => OPTIONAL_JOBS.includes(j.name) && !['success', 'skipped'].includes(j.conclusion));
+  if (off.length || unknown.length || badOpt.length || jobs.length !== by.size) fail(`run ${run.id}: every job must be green (${JOBS.map(n => `${n} ${by.get(n) ?? 'missing'}`).join(', ')})`);
   if (!onMaster) fail(`run ${run.id}'s commit ${run.head_sha} is not on origin/master`);
 }
 

@@ -21,6 +21,9 @@ test('only a green run of the clean-Windows workflow on master, every job includ
   assert.throws(() => P.checkRun(good, green.map(j => j.name === 'update' ? { ...j, conclusion: 'skipped' } : j), true), /update skipped/);
   assert.throws(() => P.checkRun(good, green.slice(1), true), /build missing/);
   assert.throws(() => P.checkRun(good, [...green, { name: 'extra', conclusion: 'success' }], true), /every job/);
+  assert.doesNotThrow(() => P.checkRun(good, [...green, { name: 'footprint', conclusion: 'skipped' }], true), 'optional footprint job skipped on push');
+  assert.doesNotThrow(() => P.checkRun(good, [...green, { name: 'footprint', conclusion: 'success' }], true), 'optional footprint job succeeded');
+  assert.throws(() => P.checkRun(good, [...green, { name: 'footprint', conclusion: 'failure' }], true), /every job/);
   assert.throws(() => P.checkRun(good, green, false), /not on origin\/master/);
 });
 
