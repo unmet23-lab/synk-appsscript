@@ -135,15 +135,28 @@
       "보이는초": 2.2
     }
   },
-  "_원문": {},
+  "_원문": {
+    "hello": "한입만 — 이 편의 낱말",
+    "head": "진짜(neta)? 딱 한 입만?",
+    "gauges.0": "남은 라면(한국 인스턴트 라면)",
+    "gauges.1": "남은 치킨",
+    "means.0": "딱 한 입만, 제발(조르는 말)",
+    "means.1": "딱 하나만 더!",
+    "means.2": "네가 다 먹었잖아!!",
+    "means.3": "헤헤… 미안",
+    "means.4": "자, 프라이드치킨!",
+    "means.5": "딱 한 입 먹은 것뿐인데…",
+    "endLine": "“한 입만” = 딱 한 입만",
+    "endSub": "…절대 한 입으로 안 끝나"
+  },
   "lang": "es",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
+  "head": "¿Neta, solo una mordida?",
   "headSize": 58,
   "gauges": [
-    "",
-    ""
+    "Ramen restante",
+    "Pollo restante"
   ],
   "gaugeSizes": [
     44,
@@ -163,15 +176,15 @@
     54,
     54,
     54,
-    54
+    42
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Una mordidita, porfa",
+    "¡Nomás una más!",
+    "¡Te lo comiste todo!",
+    "Jeje… perdón",
+    "¡Ten, pollo frito!",
+    "Nomás fue una mordidita…"
   ],
   "meanSizes": [
     62,
@@ -181,15 +194,15 @@
     62,
     56
   ],
-  "endLine": "",
+  "endLine": "“한 입만” = solo una mordida",
   "endFont": "'Inter Tight', 'SUIT', sans-serif",
   "endSize": 56,
-  "endSub": "",
+  "endSub": "…nunca es solo una",
   "endSubSize": 41,
-  "coverAt": 17.8,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 19.15,
+  "hello": "¡Han-nim-man,",
+  "helloName": "멕시코!",
+  "helloRead": "mek-si-ko",
+  "helloVo": "한입만, 멕시코!",
+  "helloSec": 1.35
 }
