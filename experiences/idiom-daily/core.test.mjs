@@ -242,7 +242,9 @@ test('오래된 날은 정리하고, 없는 문제의 헷갈린 말은 건너뛴
 test('소리: 문제마다 보통과 천천히 소리 주소가 있고, 소리 칸이 없는 옛 data.json으로도 세 문제가 풀린다', () => {
   for (const it of items) {
     assert.match(it.example.audio.normal, /^assets\/say\/[0-9a-f]{10}\.mp3$/, it.idiom);
-    assert.equal(it.example.audio.slow, it.example.audio.normal.replace(/\.mp3$/, '-slow.mp3'), it.idiom);
+    // 천천히는 따로 구운 소리라 이름(굽기 설정의 해시)이 보통과 다르다
+    assert.match(it.example.audio.slow, /^assets\/say\/[0-9a-f]{10}-slow\.mp3$/, it.idiom);
+    assert.notEqual(it.example.audio.slow.replace('-slow', ''), it.example.audio.normal, it.idiom);
   }
   // 같은 글이면 같은 열쇠, 다른 글이면 다른 열쇠
   const bySay = new Map();

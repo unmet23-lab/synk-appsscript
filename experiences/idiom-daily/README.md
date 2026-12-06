@@ -35,6 +35,6 @@ TOPIK 3~4급을 준비하는 학생이 SNS에서 눌러 들어와 로그인 없�
 
 1. `node tools/build-idiom-daily.js`로 `data.json`을 만들고, `node tools/build-idiom-daily.js --say`로 굽기 계획 둘을 `qa/say/`에 쓴다. 보통은 승인 설정 그대로(tempo 0.9 · seed 1003), 천천히는 tempo 0.8로 따로 굽는다. 구운 소리를 ffmpeg atempo로 늦추거나 tempo를 0.8 아래로 내리지 않는다(현장 카드 VID-AUD-01).
 2. `node tools/나레이션굽기.mjs experiences/idiom-daily/qa/say/plan-normal.json`으로 살 글자 수를 먼저 보고, 잔량 안이면 `--굽기`를 붙인다. 천천히 계획도 같게 한다. 같은 글과 설정은 캐시에서 꺼내 다시 사지 않는다.
-3. 이어 붙인 두 판(`.tmp/idiom-say/take-normal.wav` · `take-slow.wav`)을 `python -X utf8 tools/자막맞추기.py 정렬 <wav> --계획 <계획> --받아쓰기시각`으로 받아써서 문장마다 견주고, 판정을 `qa/say-check.md`에 적는다. 다른 말로 들리는 줄은 빌드 대본의 `SAY_SEED`에 seed를 바꿔 적고 그 줄만 다시 굽는다. 두 판을 `node tools/lib/오디오청취관문.js <wav>`에 하나씩 넣는다.
+3. 이어 붙인 두 판(`.tmp/idiom-say/take-normal.wav` · `take-slow.wav`)을 `python -X utf8 tools/자막맞추기.py 정렬 <wav> --계획 <계획> --받아쓰기시각`으로 받아써서 문장마다 견주고, 판정을 `qa/say-check.md`에 적는다. 다른 말로 들리는 줄은 빌드 대본의 `SAY_SEED`에 seed를 바꿔 적고 그 줄만 다시 굽는다. 표기대로 읽어 발음이 틀리는 줄(예: 「오지랖이」를 「오지라츠」로 읽음)은 `SAY_READ`에 소리 나는 대로 적은 읽기 글(「오지라피 넓어요」)을 넣고 다시 굽는다. 열쇠와 화면 글은 원래 표기 그대로라 `--check`는 바뀌지 않는다. 끝나면 꼭 귀로 들어 확인한다. 두 판을 `node tools/lib/오디오청취관문.js <wav>`에 하나씩 넣는다.
 4. `node tools/build-idiom-daily.js --say`를 다시 실행하면 줄 wav를 mp3로 싸서 `assets/say/`에 두고, 가리키지 않는 옛 파일은 지운다(`-map_metadata -1`로 다시 싸서 꼬리표에 도구 이름이 남지 않는다).
 5. `node tools/build-idiom-daily.js --check`는 문제마다 두 소리가 있는지, 글이 바뀌었는데 옛 소리가 남았는지까지 본다. 공개 사본(`tools/사이트방문/공개사본.mjs`의 `필수폴더`)도 `assets/say`가 `data.json`과 정확히 맞을 때만 싣는다.

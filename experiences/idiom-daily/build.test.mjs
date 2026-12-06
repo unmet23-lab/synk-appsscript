@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -76,14 +77,17 @@ test('빌드는 줄바꿈만 다른 파일을 보존하고 변경된 보기를 �
   run(0, '--check');
 });
 
-test('소리 열쇠는 따라 말할 글에서 정해지고 --check는 빠진 소리와 옛 소리를 잡는다', (t) => {
+test('소리 이름은 따라 말할 글과 굽기 설정에서 정해지고 --check는 빠진 소리와 옛 소리를 잡는다', (t) => {
   const { work, run } = setup(t);
   run(0);
   const dir = join(work, 'experiences/idiom-daily');
   const data = JSON.parse(readFileSync(join(dir, 'data.json'), 'utf8'));
+  const build = createRequire(import.meta.url)('../../tools/build-idiom-daily.js');
   for (const it of data.items) {
-    const key = createHash('sha256').update(it.example.say.normalize('NFC').trim(), 'utf8').digest('hex').slice(0, 10);
-    assert.deepEqual(it.example.audio, { normal: `assets/say/${key}.mp3`, slow: `assets/say/${key}-slow.mp3` }, it.idiom);
+    const normal = build.sayLine(it.example.say, 'normal').id, slow = build.sayLine(it.example.say, 'slow').id;
+    assert.match(normal, /^[0-9a-f]{10}$/);
+    assert.notEqual(normal, slow, it.idiom);
+    assert.deepEqual(it.example.audio, { normal: `assets/say/${normal}.mp3`, slow: `assets/say/${slow}-slow.mp3` }, it.idiom);
   }
   // 소리가 하나도 없으면 막는다
   assert.match(run(1, '--check').stderr, /소리 없음/);

@@ -9,7 +9,11 @@
  *   node tools/build-idiom-daily.js --say      「따라 말해 봐요」 문장의 굽기 계획 둘(보통 · 천천히)을 qa/say/에 쓰고,
  *                                              구운 줄 wav가 다 있으면 assets/say/<열쇠>.mp3 · <열쇠>-slow.mp3(64k 모노, 꼬리표 없음)로 싼다
  *
- * 소리 열쇠는 example.say 글에서 정해지는 짧은 고정 값이다. 글이 바뀌면 열쇠가 바뀌어 --check가 옛 소리를 잡는다.
+ * 열쇠(sayKey)는 example.say 글에서 정해지는 짧은 고정 값으로, SAY_READ · SAY_SEED를 찾는 데만 쓴다.
+ * 소리 이름(sayLine().id = 싼 mp3 이름 = 굽기 계획의 줄 id = wav 이름)은 화면 글, 실제로 읽을 글(SAY_READ), 목소리,
+ * 판(보통 · 천천히)의 tempo, 기본 seed와 줄마다 바꾼 seed(SAY_SEED), 그 밖의 굽기 설정을 모두 넣은 해시다.
+ * 그래서 이 중 하나만 바꿔도 이름이 바뀌어 --check와 공개 사본(tools/사이트방문/공개사본.mjs)이 옛 mp3를 거절하고,
+ * --say는 옛 wav를 묶지 않고 「아직 굽지 않은 줄」로 잡는다.
  * 보통은 승인된 목소리 「하나」의 설정 그대로(tempo 0.9 · seed 1003), 천천히는 tempo 0.8로 따로 굽는다(ffmpeg로 늦추지 않는다).
  *
  * 은행 파일은 읽기만 한다. 「상태」가 「쓸 수 있음」 또는 「씀」이고, 쓰는 칸(관용구 · 글자그대로 · 보기 · 사전 · 예문)이
@@ -38,13 +42,31 @@ const SAY = {
   normal: { suffix: '', tempo: 0.9 },
   slow: { suffix: '-slow', tempo: 0.8 },
 };
+// 두 판이 함께 쓰는 굽기 설정(판마다 tempo, 줄마다 seed만 바뀐다)
+const SAY_BASE = { model: 'ssfm-v30', lang: 'ko', emotion: 'normal', intensity: 1, seed: 1003, lufs: -17 };
+const SAY_TRIM = 'both';
 // 받아쓰기에서 다른 말로 들린 줄만 seed를 바꿔 다시 굽는다(열쇠: 판 → 소리 열쇠 → seed). 판정은 qa/say-check.md
 const SAY_SEED = { normal: {}, slow: {} };
-const sayKey = (text) => crypto.createHash('sha256').update(String(text).normalize('NFC').trim(), 'utf8').digest('hex').slice(0, 10);
-const sayAudio = (text) => {
-  const key = sayKey(text);
-  return { normal: `assets/say/${key}${SAY.normal.suffix}.mp3`, slow: `assets/say/${key}${SAY.slow.suffix}.mp3` };
-};
+// Typecast가 표기대로 읽으면 다른 말로 나는 문장만 소리 나는 대로 적어 굽는다(열쇠: 원래 표기의 소리 열쇠).
+// data.json의 example.say는 원래 표기 그대로라 화면 글은 바뀌지 않는다(소리 이름은 바뀐다). 귀 확인은 qa/say-check.md
+const SAY_READ = { '3e5d0245d0': '오지라피 넓어요', 'a1e8832049': '수박 겉 할끼였어요' };
+// 소리를 정하는 설정 전부. 시험은 이 중 하나만 바꾼 사본을 넘긴다
+const SAY_CONFIG = { voice: VOICE, kinds: SAY, base: SAY_BASE, trim: SAY_TRIM, read: SAY_READ, seeds: SAY_SEED };
+const sha = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+const sayKey = (text) => sha(String(text).normalize('NFC').trim()).slice(0, 10);
+// 한 문장의 한 판을 어떻게 굽는지와 그 소리 이름. 이름은 굽기에 들어가는 값을 모두 넣은 해시라 하나만 바뀌어도 달라진다
+function sayLine(say, name, cfg = SAY_CONFIG) {
+  const kind = cfg.kinds[name];
+  if (!kind) throw new Error(`모르는 소리 판: ${name}`);
+  const key = sayKey(say);
+  const text = (cfg.read || {})[key] || say;
+  const own = ((cfg.seeds || {})[name] || {})[key];
+  const settings = { ...cfg.base, tempo: kind.tempo, ...(own != null ? { seed: own } : {}) };
+  const id = sha(JSON.stringify({ say, text, voice: cfg.voice.id, kind: name, trim: cfg.trim, settings })).slice(0, 10);
+  return { key, id, text, ...(own != null ? { seed: own } : {}) };
+}
+const sayAudio = (say, cfg = SAY_CONFIG) => Object.fromEntries(Object.entries(cfg.kinds)
+  .map(([name, kind]) => [name, `assets/say/${sayLine(say, name, cfg).id}${kind.suffix}.mp3`]));
 
 // 다의어에서 보기 「정답」과 맞는 사전 뜻의 차례(0부터). 적지 않은 관용구는 첫 뜻을 쓴다.
 const SENSE = { '도토리 키 재기': 1, '하늘이 노랗다': 1 };
@@ -188,20 +210,63 @@ function fonts() {
   }
 }
 
-// 소리 칸이 가리키는 파일이 다 있는지, 가리키지 않는 파일이 남았는지 본다(글이 바뀌면 열쇠가 바뀌어 옛 소리가 남는 것으로 잡힌다)
-function sayProblems(items) {
-  const want = new Set();
+// SAY_READ · SAY_SEED에 지금 은행의 문장과 맞지 않는 열쇠가 남았는지 본다(문장이 바뀌면 덮어 읽기가 조용히 빠지는 것을 막는다)
+function sayOrphans(items, cfg = SAY_CONFIG) {
+  const { read, seeds } = cfg;
+  const keys = new Set(items.map((it) => sayKey(it.example.say)));
   const problems = [];
+  for (const key of Object.keys(read || {})) if (!keys.has(key)) problems.push(`SAY_READ의 열쇠 ${key}가 지금 은행의 어느 문장과도 맞지 않아요`);
+  for (const [name, table] of Object.entries(seeds || {})) {
+    if (!cfg.kinds[name]) { problems.push(`SAY_SEED에 모르는 판 ${name}이 있어요`); continue; }
+    for (const key of Object.keys(table || {})) if (!keys.has(key)) problems.push(`SAY_SEED.${name}의 열쇠 ${key}가 지금 은행의 어느 문장과도 맞지 않아요`);
+  }
+  return problems;
+}
+
+// 소리 칸이 지금 소리 설정의 이름인지, 가리키는 파일이 다 있는지, 가리키지 않는 파일이 남았는지 본다
+// (글 · 읽기 · seed · 목소리 · tempo가 바뀌면 이름이 바뀌어 옛 소리는 설정과 맞지 않거나 남는 파일로 잡힌다)
+function sayProblems(items, { dir = SAY_DIR, base = OUT_DIR, cfg = SAY_CONFIG } = {}) {
+  const want = new Set();
+  const problems = sayOrphans(items, cfg);
   for (const it of items) {
+    const expect = sayAudio(it.example.say, cfg);
+    if (JSON.stringify(it.example.audio || {}) !== JSON.stringify(expect)) {
+      problems.push(`소리 이름이 지금 소리 설정과 맞지 않아요: ${it.idiom} 「${it.example.say}」 ${JSON.stringify(it.example.audio)} → ${JSON.stringify(expect)}`);
+    }
     for (const rel of Object.values(it.example.audio || {})) {
       want.add(path.basename(rel));
-      const file = path.join(OUT_DIR, rel);
+      const file = path.join(base, rel);
       if (!fs.existsSync(file) || fs.statSync(file).size === 0) problems.push(`소리 없음: ${rel} (${it.idiom} 「${it.example.say}」)`);
     }
   }
-  const have = fs.existsSync(SAY_DIR) ? fs.readdirSync(SAY_DIR) : [];
+  const have = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
   for (const name of have) if (!want.has(name)) problems.push(`옛 소리 또는 남는 파일: assets/say/${name}`);
   return problems;
+}
+
+// 한 판(보통 · 천천히)의 굽기 줄. id는 소리 이름이라 굽기 설정이 하나라도 바뀌면 다른 wav를 기다린다
+function sayLines(items, name, cfg = SAY_CONFIG) {
+  const seen = new Set();
+  const lines = [];
+  for (const it of items) {
+    const { id, text, seed } = sayLine(it.example.say, name, cfg);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    lines.push({ id, text, ...(seed != null ? { seed } : {}) });
+  }
+  return lines;
+}
+
+// 계획의 줄 id와 같은 이름의 wav만 구운 것으로 친다(설정이 바뀌기 전의 wav는 이름이 달라 빠진 것으로 본다)
+function missingWavs(plans) {
+  const missing = [];
+  for (const [name, p] of Object.entries(plans)) {
+    for (const l of p.lines) {
+      const wav = path.join(p.out, `${l.id}.wav`);
+      if (!fs.existsSync(wav) || fs.statSync(wav).size === 0) missing.push(`${name}/${l.id}`);
+    }
+  }
+  return missing;
 }
 
 function sayPlans(items) {
@@ -209,20 +274,12 @@ function sayPlans(items) {
   const plans = {};
   for (const [name, v] of Object.entries(SAY)) {
     const out = path.join(LINE_DIR, name);
-    const seen = new Set();
-    const lines = [];
-    for (const it of items) {
-      const id = sayKey(it.example.say);
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const seed = SAY_SEED[name][id];
-      lines.push({ id, text: it.example.say, ...(seed ? { seed } : {}) });
-    }
+    const lines = sayLines(items, name);
     const plan = {
       voice: VOICE,
-      defaults: { model: 'ssfm-v30', lang: 'ko', emotion: 'normal', intensity: 1, tempo: v.tempo, seed: 1003, lufs: -17 },
+      defaults: { ...SAY_BASE, tempo: v.tempo },
       out: path.relative(PLAN_DIR, out).split(path.sep).join('/'),
-      trim: 'both',
+      trim: SAY_TRIM,
       lines,
       // 받아쓰기 대조용으로 문장 사이를 넉넉히 띄운 이어 붙인 판
       take: { lead: 0.5, gap: 1.2, tail: 0.8, wav: path.relative(PLAN_DIR, path.join(LINE_DIR, `take-${name}.wav`)).split(path.sep).join('/') },
@@ -236,27 +293,33 @@ function sayPlans(items) {
 }
 
 function packSay(items) {
-  const plans = sayPlans(items);
-  const missing = [];
-  for (const [name, p] of Object.entries(plans)) {
-    for (const l of p.lines) if (!fs.existsSync(path.join(p.out, `${l.id}.wav`))) missing.push(`${name}/${l.id}`);
+  const orphans = sayOrphans(items);
+  if (orphans.length) {
+    console.error(`소리 덮어 읽기 표가 은행과 맞지 않아요(${orphans.length}건). tools/build-idiom-daily.js의 SAY_READ · SAY_SEED를 고치세요.`);
+    for (const p of orphans) console.error(`  - ${p}`);
+    process.exitCode = 1;
+    return;
   }
+  const plans = sayPlans(items);
+  const missing = missingWavs(plans);
   for (const p of Object.values(plans)) console.log(`굽기 계획: ${path.relative(ROOT, p.file)} (${p.lines.length}줄)`);
   if (missing.length) {
+    for (const m of missing.slice(0, 10)) console.log(`  - ${m}`);
     console.log(`아직 굽지 않은 줄 ${missing.length}개. 미리보기: node tools/나레이션굽기.mjs <계획>  굽기: --굽기 를 붙인다. 다 구운 뒤 --say 를 다시 실행하면 mp3로 싼다.`);
     return;
   }
   fs.mkdirSync(SAY_DIR, { recursive: true });
   const want = new Set();
   for (const it of items) {
-    const key = sayKey(it.example.say);
     for (const [name, v] of Object.entries(SAY)) {
+      const { id } = sayLine(it.example.say, name);
       const rel = it.example.audio[name];
+      if (rel !== `assets/say/${id}${v.suffix}.mp3`) throw new Error(`${it.idiom}: 소리 칸 ${rel}이 지금 굽기 설정의 이름과 달라요`);
       const out = path.join(OUT_DIR, rel);
       want.add(path.basename(rel));
-      const wav = path.join(plans[name].out, `${key}.wav`);
-      const temp = path.join(SAY_DIR, `.${key}${v.suffix}.tmp.mp3`);
-      const packed = path.join(SAY_DIR, `.${key}${v.suffix}.pack.mp3`);
+      const wav = path.join(plans[name].out, `${id}.wav`);
+      const temp = path.join(SAY_DIR, `.${id}${v.suffix}.tmp.mp3`);
+      const packed = path.join(SAY_DIR, `.${id}${v.suffix}.pack.mp3`);
       try {
         execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-nostdin', '-i', wav, '-ac', '1', '-ar', '44100',
           '-c:a', 'libmp3lame', '-b:a', '64k', temp], { stdio: 'inherit' });
@@ -271,7 +334,14 @@ function packSay(items) {
       }
     }
   }
-  for (const name of fs.readdirSync(SAY_DIR)) if (!want.has(name)) fs.rmSync(path.join(SAY_DIR, name), { force: true });
+  // 옛 소리를 지우기 직전에 디스크의 data.json을 다시 읽어, 그 사이 다른 판이 가리키게 된 소리는 남긴다
+  const keep = new Set(want);
+  try {
+    for (const it of JSON.parse(fs.readFileSync(OUT, 'utf8')).items || []) {
+      for (const rel of Object.values(it?.example?.audio || {})) if (typeof rel === 'string') keep.add(path.basename(rel));
+    }
+  } catch {}
+  for (const name of fs.readdirSync(SAY_DIR)) if (!keep.has(name)) fs.rmSync(path.join(SAY_DIR, name), { force: true });
   console.log(`소리: ${want.size}개를 assets/say/에 쌌어요.`);
 }
 
@@ -310,4 +380,5 @@ function main() {
   console.log(`썼어요: ${path.relative(ROOT, OUT)}`);
 }
 
-main();
+if (require.main === module) main();
+else module.exports = { sayKey, sayLine, sayAudio, sayOrphans, sayProblems, sayLines, missingWavs, SAY, SAY_READ, SAY_SEED, SAY_CONFIG };

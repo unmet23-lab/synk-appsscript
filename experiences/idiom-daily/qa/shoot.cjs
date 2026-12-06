@@ -76,11 +76,25 @@ async function newPage(browser, base, seed, opts = {}) {
 // ── 듣기 · 천천히 · 내 목소리 녹음과 이어 듣기(가짜 마이크) ─────────────────
 // getUserMedia를 감싸 받은 스트림을 모으고(살아 있는 트랙 셈), 허락을 늦추거나 거절하게 바꿔 끼운다.
 // 크로미움 가짜 마이크에는 허락 창이 없으니, 허락을 5초 넘게 늦춘 경우는 getUserMedia를 늦게 답하게 바꿔 끼워 시험한다(설계 검토 P3 ②).
-const SAY_INIT = ({ delay, deny, noRecorder }) => {
+// __played에는 play()가 실제로 성공한 소리만 쌓는다(NotSupportedError 같은 실패는 __playFailed로 따로 센다).
+// blockFirst가 참이면 첫 play() 한 번을 브라우저가 막은 것처럼 NotAllowedError로 거절한다.
+const SAY_INIT = ({ delay, deny, noRecorder, blockFirst }) => {
   window.__played = [];
+  window.__playFailed = [];
   window.__streams = [];
+  window.__blockNext = !!blockFirst;
   const play = HTMLMediaElement.prototype.play;
-  HTMLMediaElement.prototype.play = function playSpy() { window.__played.push(this.src); return play.call(this); };
+  HTMLMediaElement.prototype.play = function playSpy() {
+    const src = this.src;
+    if (window.__blockNext) {
+      window.__blockNext = false;
+      window.__playFailed.push({ src, name: 'NotAllowedError' });
+      return Promise.reject(new DOMException('play() blocked', 'NotAllowedError'));
+    }
+    return play.call(this).then(
+      (v) => { window.__played.push(src); return v; },
+      (e) => { window.__playFailed.push({ src, name: e && e.name }); throw e; });
+  };
   if (noRecorder) { delete window.MediaRecorder; window.MediaRecorder = undefined; }
   const md = navigator.mediaDevices;
   if (!md) return;
@@ -99,7 +113,9 @@ const SAY_BANNED = /점수|정답|오답|틀렸|맞았|score|correct|wrong/i;
 async function sayChecks(base, data, problems) {
   fs.mkdirSync(SAY_OUT, { recursive: true });
   const result = {};
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+  const launchArgs = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'];
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: launchArgs })
+    .catch(() => chromium.launch({ channel: 'msedge', headless: true, args: launchArgs }));
   const open = async (name, init = {}, opts = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR', permissions: ['microphone'] });
     const page = await ctx.newPage();
@@ -112,11 +128,19 @@ async function sayChecks(base, data, problems) {
     }
     const errors = [], requests = [], audio = [];
     page.on('pageerror', (e) => errors.push(String(e)));
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    // 크롬이 따로 묻는 /favicon.ico 404만 거른다(위 newPage와 같은 까닭). 이 요청은 response로 오지 않고 콘솔에만 남는다.
+    // 쪽이 부르는 소리 · 자산 · 스크립트의 실패는 아래 response에서 경로와 함께 세고, 그 밖의 콘솔 오류는 모두 센다
+    page.on('console', (m) => {
+      if (m.type() !== 'error') return;
+      const from = (m.location() && m.location().url) || '';
+      if (m.text().startsWith('Failed to load resource') && /\/favicon\.ico(?:[?#]|$)/.test(from)) return;
+      errors.push(m.text());
+    });
     page.on('request', (r) => requests.push({ url: r.url(), method: r.method(), body: r.postDataBuffer() }));
     page.on('response', (r) => {
-      if (r.url().includes('/assets/say/')) audio.push({ path: new URL(r.url()).pathname, status: r.status() });
-      else if (r.status() >= 400) errors.push(`${r.status()} ${new URL(r.url()).pathname}`);
+      const at = new URL(r.url()).pathname;
+      if (r.url().includes('/assets/say/')) audio.push({ path: at, status: r.status() });
+      if (r.status() >= 400) errors.push(`${r.status()} ${at}`);
     });
     await page.goto(base, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);
@@ -194,7 +218,37 @@ async function sayChecks(base, data, problems) {
       await page.locator('.learned .mini').nth(2).click();
       await page.waitForFunction((k) => window.__played.length === k + 1, n);
       t.errors.forEach((e) => fail(`오류 ${e}`));
+      const failedPlays = await page.evaluate(() => window.__playFailed);
+      if (failedPlays.length) fail(`재생에 실패한 소리 ${JSON.stringify(failedPlays)}`);
       result.허락 = { 소리요청: t.audio.length, 이어듣기: played.slice(0, 2).map((u) => (u.startsWith('blob:') ? 'blob(내 녹음)' : new URL(u).pathname)), 살아있는트랙: live, 녹음뒤바깥요청: outside.length, sayText: sayText.slice(0, 0) };
+      await t.ctx.close();
+    }
+    // 1-2) 녹음 뒤 이어 듣기를 브라우저가 막음: 「견주어 듣기」가 보이고, 누르면 원어민 다음 내 녹음이 나오고 보통 단추로 돌아온다
+    {
+      const t = await open('이어 듣기 막힘');
+      const { page, fail } = t;
+      await answerFirst(page);
+      const item = await itemOf(page);
+      await page.click('.rec-go');
+      await page.waitForSelector('.rec-go.on');
+      await page.waitForTimeout(800);
+      await page.evaluate(() => { window.__blockNext = true; });
+      await page.click('.rec-go.on');
+      await page.waitForSelector('.rec-again.blocked');
+      const label = await page.textContent('.rec-again.blocked .rec-go');
+      if (!label.includes('견주어 듣기')) fail(`막힌 뒤 단추 글이 다르다 ${label}`);
+      if (await page.evaluate(() => window.__played.length)) fail('막혔는데 소리가 났다고 센다');
+      await page.screenshot({ path: path.join(SAY_OUT, 'say-blocked-390.png'), fullPage: true });
+      problems.push(...(await page.evaluate(MEASURE)).map((p) => `이어 듣기 막힘: ${p}`));
+      await page.click('.rec-again.blocked .rec-go');
+      await page.waitForFunction(() => window.__played.length >= 2, null, { timeout: 15000 });
+      const played = await page.evaluate(() => window.__played.slice(0, 2));
+      if (!(played[0].endsWith(item.example.audio.normal) && played[1].startsWith('blob:'))) fail(`다시 누른 뒤 이어 듣기 차례가 다르다 ${JSON.stringify(played)}`);
+      await page.waitForSelector('.rec-again:not(.blocked) .slow', { timeout: 15000 });
+      const failed = await page.evaluate(() => window.__playFailed.filter((x) => x.name !== 'NotAllowedError'));
+      if (failed.length) fail(`재생에 실패한 소리 ${JSON.stringify(failed)}`);
+      t.errors.forEach((e) => fail(`오류 ${e}`));
+      result.이어듣기막힘 = { 견주어듣기단추: true, 다시누른뒤: played.map((u) => (u.startsWith('blob:') ? 'blob(내 녹음)' : new URL(u).pathname)), 보통단추로돌아옴: true };
       await t.ctx.close();
     }
     // 2) 거절: 안내 한 줄, 듣기는 그대로

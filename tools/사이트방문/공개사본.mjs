@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { parse } from 'acorn';
 import { buildSync } from 'esbuild';
 import { parse as parseHtml } from 'parse5';
@@ -10,6 +11,8 @@ import 행동목록 from './핵심행동목록.json' with { type: 'json' };
 import { FILES as 유학자료, SOURCE_DIR as 유학정본, sha256 } from '../../experiences/study-cost-check/sync-data.mjs';
 
 const 도구폴더 = import.meta.dirname;
+// 관용구 소리 이름의 정본. 굽기 설정(읽을 글 · seed · 목소리 · tempo)이 바뀌면 이름이 바뀌어 옛 mp3를 싣지 않는다
+const { sayAudio: 관용구소리이름 } = createRequire(import.meta.url)('../build-idiom-daily.js');
 const 임시루트 = path.resolve(도구폴더, '../../.tmp');
 const 방문자산 = '/assets/v10/visit-count.js?v=37cff7e301e4';
 const 관용구 = '/korean/idioms/';
@@ -107,6 +110,8 @@ export const 화면규칙 = new Map([
     필수파일: ['index.html', 'app.js', 'core.mjs', 'style.css', 'data.json', 'assets/suit-idiom.woff2', 'assets/InterTight-700.woff2'],
     // 따라 말할 문장의 소리. 폴더 바로 아래 .mp3만, data.json의 example.audio가 가리키는 이름과 정확히 같은 집합일 때만 싣는다
     필수폴더: ['assets/say'],
+    // data.json의 소리 주소가 지금 굽기 설정으로 정해지는 이름(tools/build-idiom-daily.js)과 글자 그대로 같아야 한다
+    소리이름: 관용구소리이름,
     앱주입: 관용구주입,
     // 직역 문제의 보조 영문만 같은 상자에서 이미 쓰는 보조 글자색으로 맞춘다.
     스타일보강: '.literal>.en[lang=en]{color:var(--muted)}',
@@ -190,18 +195,34 @@ function 스크립트참조(노드, 이름, 확인, 부모 = null) {
 
 // 필수폴더: 그 폴더 바로 아래의 .mp3만 싣는다. 이름들이 data.json의 example.audio가 가리키는 이름과 정확히 같은 집합이어야 하고,
 // 남는 파일 · 빠진 파일 · mp3가 아닌 파일 · 하위 폴더가 있으면 멈춘다.
-function 소리폴더읽기(원본, 폴더, 파일들) {
+// data.json의 소리 주소 하나가 정확히 「<폴더>/<이름>.mp3」 꼴인지 본다. 끝 슬래시, 역슬래시, ./ · ../ 같은 우회는 dirname · basename이
+// 걸러 주지 않으므로(「assets/say/a.mp3/」는 dirname이 assets/say가 된다) 다시 이어 붙인 값과 글자 그대로 같아야 통과한다.
+export function 소리주소이름(값, 폴더) {
+  if (typeof 값 !== 'string' || 값.endsWith('/') || 값.includes('\\')) return null;
+  const 이름 = path.posix.basename(값);
+  if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*\.mp3$/.test(이름) || 값 !== `${폴더}/${이름}`) return null;
+  return 이름;
+}
+
+// 소리이름(say → { 판: 주소 })을 주면 data.json의 소리 주소가 그 값과 같아야 한다(설정이 바뀐 뒤의 옛 mp3를 거절한다)
+export function 소리폴더읽기(원본, 폴더, 파일들, 소리이름) {
   const 자리 = path.join(원본, 폴더);
   if (!fs.existsSync(자리) || fs.realpathSync(자리) !== 자리 || !fs.statSync(자리).isDirectory()) throw new Error('공개에 필요한 폴더를 읽을 수 없습니다: ' + 폴더);
   const 자료 = 파일들.get('data.json');
   if (!자료) throw new Error(폴더 + '와 대 볼 data.json이 없습니다.');
   const 가리킴 = new Set();
   for (const 문제 of JSON.parse(자료.toString('utf8')).items || []) {
-    for (const 값 of Object.values(문제?.example?.audio || {})) {
-      if (typeof 값 !== 'string' || path.posix.dirname(값) !== 폴더 || !/^[A-Za-z0-9._-]+\.mp3$/.test(path.posix.basename(값))) {
-        throw new Error('data.json의 소리 주소가 ' + 폴더 + ' 바로 아래 mp3가 아닙니다: ' + JSON.stringify(값));
+    if (소리이름) {
+      const 기대 = 소리이름(문제?.example?.say);
+      if (JSON.stringify(문제?.example?.audio || {}) !== JSON.stringify(기대)) {
+        throw new Error('data.json의 소리 주소가 지금 굽기 설정과 맞지 않습니다(옛 소리입니다): ' + JSON.stringify(문제?.example?.say) +
+          ' ' + JSON.stringify(문제?.example?.audio) + ' → ' + JSON.stringify(기대) + '. node tools/build-idiom-daily.js --say로 다시 구워 싸세요.');
       }
-      가리킴.add(path.posix.basename(값));
+    }
+    for (const 값 of Object.values(문제?.example?.audio || {})) {
+      const 이름 = 소리주소이름(값, 폴더);
+      if (!이름) throw new Error('data.json의 소리 주소가 ' + 폴더 + ' 바로 아래 mp3가 아닙니다: ' + JSON.stringify(값));
+      가리킴.add(이름);
     }
   }
   const 있음 = fs.readdirSync(자리);
@@ -234,7 +255,7 @@ function 모아읽기(원본, 쪽) {
     없음.push(이름);
   }
   if (없음.length) throw new Error('공개에 필요한 파일을 읽을 수 없습니다: ' + 없음.join(', '));
-  for (const 폴더 of 규칙(쪽).필수폴더 || []) 소리폴더읽기(원본, 폴더, 파일들);
+  for (const 폴더 of 규칙(쪽).필수폴더 || []) 소리폴더읽기(원본, 폴더, 파일들, 규칙(쪽).소리이름);
   // 소스가 새 정적 자산을 참조하면 목록에도 함께 추가한 뒤에만 공개한다.
   const 기준주소 = new URL(쪽, 'https://synk.im');
   const 확인 = (url, 이름, 모듈 = false, 상대기준 = false) => {
