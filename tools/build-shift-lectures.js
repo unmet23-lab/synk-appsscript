@@ -56,6 +56,14 @@ function inspect(text) {
 
 const read = (f) => fs.readFileSync(path.join(OUT_DIR, f), 'utf8');
 
+/** app.js의 견본 그리기 표(const R = { 종류(p, host) { … } })가 실제로 아는 견본 종류. 화면 코드와 점검이 따로 놀지 않게 원본에서 읽는다. */
+function previewTypes(src = read('app.js')) {
+  const at = src.indexOf('const R = {');
+  if (at < 0) return [];
+  const body = src.slice(at, src.indexOf('\n};', at));
+  return [...body.matchAll(/^ {2}([a-z]\w*)\(p, host\) \{/gm)].map((m) => m[1]);
+}
+
 const CSP_NEED = {
   'default-src': "'none'", 'img-src': "'self' data:", 'script-src': "'self'", 'style-src': "'self'", 'font-src': "'self'", 'base-uri': "'none'", 'form-action': "'none'",
 };
@@ -150,8 +158,10 @@ function inspectPages() {
 
 /** 강의 자료의 흠. 시험에서는 바꾼 자료를 넘겨 본다. */
 async function inspectData(changed = {}) {
-  const { LECTURES, PILOT, TRAP, COMPARE_JOBS, SLOTS, AUDIENCES, DURATIONS } = { ...await import(pathToFileURL(path.join(OUT_DIR, 'data.mjs')).href), ...changed };
+  const { LECTURES, PILOT, TRAP, COMPARE_JOBS, SLOTS, AUDIENCES, DURATIONS, GOALS, WORRY, PREVIEWS, DAY_COURSES } = { ...await import(pathToFileURL(path.join(OUT_DIR, 'data.mjs')).href), ...changed };
   const bad = [];
+  const PREVIEW_TYPES = previewTypes();
+  if (PREVIEW_TYPES.length < 8) bad.push(`app.js 견본 종류를 읽지 못했다: ${PREVIEW_TYPES.join(', ') || '없음'}`);
   if (LECTURES.length !== 7) bad.push(`강의가 일곱이 아니다: ${LECTURES.length}`);
   const ids = (list) => new Set(list.map((x) => x.id));
   LECTURES.forEach((l, i) => { if (l.no !== i + 1) bad.push(`${l.id}: 번호`); });
@@ -165,6 +175,19 @@ async function inspectData(changed = {}) {
     else if (l.audiences.some((a) => !ids(AUDIENCES).has(a)) || l.durations.some((d) => !ids(DURATIONS).has(d))) bad.push(`${l.id}: 모르는 대상이나 길이`);
     const mins = l.steps.map((s) => s.minutes);
     if (mins.every((m) => m !== null) && mins.reduce((a, b) => a + b, 0) + l.breakMinutes !== l.totalMinutes) bad.push(`${l.id}: 수업 시간 합이 ${l.totalMinutes}분이 아니다`);
+    // 화면이 과정마다 고민 한 줄과 결과물 견본을 그린다. 없거나 모르는 견본 종류면 그 과정을 누르는 순간 화면이 깨진다.
+    if (!WORRY?.[l.id]) bad.push(`${l.id}: WORRY 없음`);
+    const pv = PREVIEWS?.[l.id];
+    if (!pv) bad.push(`${l.id}: PREVIEWS 없음`);
+    else if (!PREVIEW_TYPES.includes(pv.type)) bad.push(`${l.id}: 모르는 견본 종류 ${pv.type}`);
+    if (!Array.isArray(l.goals) || !Array.isArray(l.related)) bad.push(`${l.id}: goals나 related 없음`);
+    else {
+      // goals와 related는 둘 다 목표(GOALS) id다(core의 추천 점수가 l.related.includes(goal)로 본다).
+      for (const g of [...l.goals, ...l.related]) if (!ids(GOALS).has(g)) bad.push(`${l.id}: 모르는 목표 ${g}`);
+    }
+  }
+  for (const d of DAY_COURSES || []) {
+    for (const p of d.parts || []) if (!ids(LECTURES).has(p.from)) bad.push(`${d.id}: 모르는 과정 ${p.from}`);
   }
   if (TRAP.sentences.filter((s) => s.trap).length !== 3) bad.push('틀린 문장이 셋이 아니다');
   if (COMPARE_JOBS.length !== 3 || COMPARE_JOBS.some((j) => j.five.ask.length !== SLOTS.length)) bad.push('요청 비교 예시');
@@ -336,7 +359,7 @@ async function check() {
   console.log('점검 통과: 과정 7개와 시범 수업 1개, 공개 금지어 0건, 말투와 문장 부호 0건, 인라인 코드 0건, 링크 정상, 글꼴 정상');
 }
 
-module.exports = { inspect, inspectTone, inspectLinks, TONE_RULES, EXTERNAL_LINKS, inspectPages, inspectCsp, inspectData, inspectLicense, inspectWoff2, inspectFonts, missingChars, FONTS, PAGES, ASSETS, OUT_DIR };
+module.exports = { previewTypes, inspect, inspectTone, inspectLinks, TONE_RULES, EXTERNAL_LINKS, inspectPages, inspectCsp, inspectData, inspectLicense, inspectWoff2, inspectFonts, missingChars, FONTS, PAGES, ASSETS, OUT_DIR };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

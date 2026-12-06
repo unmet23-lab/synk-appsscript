@@ -300,12 +300,18 @@ async function run() {
         await page.locator('[data-qa=inq-email]').fill('edu@haneul.go.kr');
         await page.locator('#fMemo').fill('2개 반 진행 희망');
         if (w === 1440) await shot('07-inquiry-step3');
+        // 입력 단계에서는 오른쪽 실시간 요약이 보이고, 완료 화면에서는 왼쪽 요약서와 겹치지 않게 접힌다.
+        const railBefore = await page.locator('.rail').isVisible();
+        const rail = await page.locator('#sumList').innerText();
         await page.locator('[data-qa=inq-submit]').click();
         await page.waitForTimeout(400);
         const done = await inq.getAttribute('data-step');
+        const railAfter = await page.locator('.rail').isVisible();
         const sum = await page.locator('[data-qa=inq-summary]').innerText();
         const line = await page.locator('#doneLine').innerText();
-        const rail = await page.locator('#sumList').innerText();
+        const primary = () => page.evaluate(() => [...document.querySelectorAll('[data-pane=done] .acts .btn-ivory')].map((e) => e.dataset.qa));
+        const primaryBefore = await primary();
+        const copyLabelBefore = await page.locator('[data-qa=inq-copy]').innerText();
         const mail = await page.locator('[data-qa=inq-mail]').getAttribute('href');
         const wantSum = ['SHIFT 출강 문의', '교육 대상: 공공기관 직원과 교직원', '과정: 2번 「AI 문서와 보고서」', '소요 시간: 4시간', '예상 인원: 25명', '희망 시기: 2027년 3월', '기관 이름: 하늘시청 교육팀', '회신 이메일: edu@haneul.go.kr', '요청 사항: 2개 반 진행 희망'];
         await page.locator('[data-qa=inq-copy]').click();
@@ -315,6 +321,9 @@ async function run() {
         const pre = await page.locator('[data-qa=inq-summary]').textContent();
         const btn = await page.locator('[data-qa=inq-copy]').innerText();
         const state = await page.locator('[data-qa=inq-copy-state]').innerText();
+        const primaryAfter = await primary();
+        await page.waitForTimeout(2600);
+        const btnLater = await page.locator('[data-qa=inq-copy]').innerText();
         await inq.scrollIntoViewIfNeeded();
         await shot('08-inquiry-done');
         rec('문의 1→2단계, 시간 선택지', s2 === '2' && durs.join() === '2h,4h,day' && hint.includes('분반'), `${s2} ${durs.join()} ${hint}`);
@@ -323,10 +332,12 @@ async function run() {
         rec('접수 완료 요약서', done === 'done' && wantSum.every((s) => sum.includes(s)) && wantSum.slice(1).every((s) => rail.includes(s.split(': ')[1])), sum);
         rec('서버 전송으로 오해 없는 안내', line.includes('이메일로 보내기') && line.includes('hello@synk.im') && !/접수되었|전송되었/.test(line), line);
         rec('이메일로 보내기 주소', mail.startsWith('mailto:hello@synk.im?subject=') && decodeURIComponent(mail).includes('기관 이름: 하늘시청 교육팀'));
-        rec('내용 복사', clip === pre && clip.startsWith('SHIFT 출강 문의\n') && btn === '복사 완료' && state.includes('복사했습니다'), `${btn} / ${state} / ${JSON.stringify(clip).slice(0, 80)}`);
+        rec('완료 화면은 오른쪽 요약 열을 접는다', railBefore && !railAfter, `${railBefore} → ${railAfter}`);
+        rec('복사 전 주 단추는 요약서 복사, 복사 뒤에는 이메일로 보내기', primaryBefore.join() === 'inq-copy' && copyLabelBefore === '요약서 복사' && primaryAfter.join() === 'inq-mail' && btnLater === '복사 완료', `${primaryBefore} ${copyLabelBefore} → ${primaryAfter} ${btnLater}`);
+        rec('요약서 복사', clip === pre && clip.startsWith('SHIFT 출강 문의\n') && btn === '복사 완료' && state.includes('복사했습니다'), `${btn} / ${state} / ${JSON.stringify(clip).slice(0, 80)}`);
         await page.locator('#againBtn').click();
         await page.waitForTimeout(300);
-        rec('다시 작성', (await inq.getAttribute('data-step')) === '1' && (await page.locator('[data-qa=inq-org]').inputValue()) === '');
+        rec('다시 작성', (await inq.getAttribute('data-step')) === '1' && (await page.locator('[data-qa=inq-org]').inputValue()) === '' && (await page.locator('.rail').isVisible()) && (await primary()).join() === 'inq-copy');
       });
 
       // 과정에서 「이 과정으로 문의하기」 → 문의 1단계가 그 과정으로

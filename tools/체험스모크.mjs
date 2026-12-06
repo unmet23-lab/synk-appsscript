@@ -243,25 +243,40 @@ export const 시나리오 = {
       if (!링크 && 맥락.로컬) throw new Error('완료 화면에 맞춤 강의(shift/lectures) 링크가 없다');
     });
   },
+  // 2026-12-07 시안 A 판: 과정 고르기 → 견본 조작 → 문의 3단계 → 요약서 → 복사 → 이메일 링크. data-qa 표식만 따라간다.
   async 'shift-lectures'(page, 단계) {
-    await 단계('첫 화면', () => page.locator('#find').waitFor());
-    for (const [축, 칸] of [['누가 듣나요', '#a-org'], ['무엇을 배우나요', '#a-goal'], ['시간', '#a-duration']]) {
-      await 단계(`「${축}」 고르기`, async () => {
-        const 버튼 = page.locator(`${칸} button`);
-        await 버튼.first().waitFor();
-        const n = await 버튼.count();
-        await 바뀜기다리기(page, () => 버튼.nth(n > 1 ? 1 : 0).click());
-      });
-    }
-    await 단계('「몇 명」 적기', () => 바뀜기다리기(page, () => page.locator('#a-people').fill('20')));
-    await 단계('추천과 문의 글', async () => {
-      await page.waitForFunction(() => document.querySelector('#answer')?.children.length > 0 && (document.querySelector('#d-text')?.value || '').trim().length > 0, null, { timeout: 단계한도ms });
+    const 과정 = (id) => page.locator(`[data-qa=lecture-pick][data-v=${id}]`);
+    const 문의 = page.locator('[data-qa=inq]');
+    const 단계값 = (v) => page.waitForFunction((want) => document.querySelector('[data-qa=inq]')?.dataset.step === want, v, { timeout: 단계한도ms });
+    await 단계('첫 화면', async () => { await page.locator('[data-qa=hero]').waitFor(); await 과정('talk').waitFor(); });
+    await 단계('과정 고르기(도구 만들기)', async () => { await 과정('maker').click(); await page.locator('[data-qa=calc-people]').waitFor(); });
+    await 단계('계산기 숫자 바꾸기', async () => {
+      await page.locator('[data-qa=calc-people]').fill('35');
+      await page.waitForFunction(() => (document.querySelector('[data-qa=calc-result]')?.textContent || '').includes('4상자'), null, { timeout: 단계한도ms });
     });
-    await 단계('「문의 글 복사」', async () => {
-      await page.locator('#copy').click();
-      await page.waitForFunction(() => (document.querySelector('#copy-note')?.textContent || '').trim().length > 0, null, { timeout: 단계한도ms });
+    await 단계('과정 고르기(문서와 보고서)', async () => { await 과정('report').click(); await page.locator('[data-qa=trap-sentence]').first().waitFor(); });
+    await 단계('틀린 문장 눌러 보기', async () => {
+      const 문장 = page.locator('[data-qa=trap-sentence]').first();
+      await 문장.click();
+      await page.waitForFunction(() => document.querySelector('[data-qa=trap-sentence]')?.getAttribute('aria-expanded') === 'true', null, { timeout: 단계한도ms });
     });
-    await 단계('문의 링크', async () => { if (!(await page.locator('a[href*="docs.google.com/forms"]').count())) throw new Error('문의 양식 링크가 없다'); });
+    await 단계('문의 1→2단계', async () => { await 문의.scrollIntoViewIfNeeded(); await page.locator('[data-pane="1"] [data-qa=inq-next]').click(); await 단계값('2'); });
+    await 단계('문의 2→3단계', async () => { await page.locator('[data-pane="2"] [data-qa=inq-next]').click(); await 단계값('3'); });
+    await 단계('연락처 적고 요약서 만들기', async () => {
+      await page.locator('[data-qa=inq-org]').fill('스모크 시험 기관');
+      await page.locator('[data-qa=inq-email]').fill('smoke@example.com');
+      await page.locator('[data-qa=inq-submit]').click();
+      await 단계값('done');
+      await page.waitForFunction(() => (document.querySelector('[data-qa=inq-summary]')?.textContent || '').startsWith('SHIFT 출강 문의'), null, { timeout: 단계한도ms });
+    });
+    await 단계('「요약서 복사」', async () => {
+      await page.locator('[data-qa=inq-copy]').click();
+      await page.waitForFunction(() => (document.querySelector('[data-qa=inq-copy-state]')?.textContent || '').trim().length > 0, null, { timeout: 단계한도ms });
+    });
+    await 단계('이메일로 보내기 링크', async () => {
+      const href = (await page.locator('[data-qa=inq-mail]').getAttribute('href')) || '';
+      if (!href.startsWith('mailto:hello@synk.im')) throw new Error(`이메일 링크가 hello@synk.im이 아니다: ${href.slice(0, 40)}`);
+    });
   },
   async 'lab-idioms'(page, 단계) {
     await 단계('첫 화면', () => page.locator('button.pick').first().waitFor());

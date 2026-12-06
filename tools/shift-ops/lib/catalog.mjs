@@ -4,7 +4,7 @@
 // ⚠ core.mjs는 './data.mjs?v=2'로 data를 부른다. Node ESM은 query string이 다르면 다른 모듈로 보므로
 //   ('data.mjs'와 'data.mjs?v=1'은 서로 다른 인스턴스, 2026-12-05 Node 26.13 실측) 여기서도 같은 '?v=2'로 불러
 //   core가 보는 객체와 이 툴킷이 보는 객체를 하나로 맞춘다.
-import { AUDIENCES, DURATIONS, LECTURES, PILOT, SAMPLES } from '../../../experiences/shift-lectures/data.mjs?v=2';
+import { AUDIENCES, DURATIONS, LECTURES, PILOT, SAMPLES, INSTRUCTORS, LINKS as LIVE_LINKS } from '../../../experiences/shift-lectures/data.mjs?v=2';
 import {
   detailFor, checklistFor, parsePeople, nameOf, studentsOnly, fitNotes, MAX_PEOPLE,
 } from '../../../experiences/shift-lectures/core.mjs';
@@ -58,31 +58,33 @@ export function modeFor(lecture, people) {
   return { kind: 'split', detail, groups, note };
 }
 
-/** 강사 증거 카드. 정본 문서에서 확인된 사실만 적는다(수강생 수 · 고객사 · 절감률 주장 없음). */
+/**
+ * 강사 증거 카드. 라이브 화면의 강사(INSTRUCTORS)와 과정(LECTURES) 정본에서 끌어 쓴다(이름 · 소개 · 수상 · 정원을 여기서 새로 적지 않는다).
+ * 수강생 수 · 고객사 · 절감률 주장은 없다.
+ */
+const LEAD = INSTRUCTORS[0];
+const TALK = LECTURES.find((l) => l.id === 'talk');
+const awardLine = (a) => `2026년 ${a.month} ${a.result}, ${a.text}`;
 export const INSTRUCTOR_CARD = Object.freeze({
-  name: '유호',
-  title: 'SYNK 대표 / SHIFT 책임 강사',
-  display: '유호 · SYNK 대표 / SHIFT 책임 강사',
-  evidence: Object.freeze([
-    '비개발자 입장에서 AI와 함께 회사 홈페이지(synk.im), 한국어 학습 앱, 업무 자동화 도구를 직접 만들고 운영하는 실무자',
-    '2026 서울로미디어캔버스 전시작 「다리가 기억하는 것」 선정(2027-02-28까지 상영)',
-    '7대 대표 과정 강사안·실습 활동지·가상 연습 자료 자체 제작 완료 (synk.im/shift/lectures/ · synk.im/shift/ai-one-task 공개 운영)',
-  ]),
+  name: LEAD.name,
+  title: LEAD.role,
+  display: `${LEAD.name} 강사 (${LEAD.role})`,
+  evidence: Object.freeze([LEAD.lead, ...LEAD.awards.slice(0, 2).map(awardLine)]),
   safety: Object.freeze([
-    '고객 개인정보, 공개 전 계약·재무 자료, 사내 비밀은 AI에 입력하지 않습니다.',
+    '고객 개인정보, 공개 전 계약과 재무 자료, 사내 기밀은 AI에 입력하지 않습니다.',
     '실습에는 강사가 준비한 가상 연습 자료를 기본으로 사용합니다.',
     '조직에서 허용한 AI 도구와 사내 보안 기준을 먼저 확인해 그대로 따릅니다.',
-    'AI 생성물·가상인물 표시 규정과 공정위 추천·보증 심사지침을 실습 전에 안내합니다.',
+    'AI 활용 이미지와 가상인물 표시 기준, 공정위 추천과 보증 심사지침을 실습 전에 안내합니다.',
   ]),
   fitsWell: Object.freeze([
-    '듣기만 하는 특강이 아니라 끝날 때 실제 업무 산출물 1개를 들고 가고 싶은 조직',
-    '우리 회사 문서·반복 업무에 맞춰 실습 예시를 조율하고 싶은 팀',
-    '수업 뒤 30일 질의응답과 2주 뒤 현업 적용도 1페이지 보고서가 필요한 교육 담당자',
+    '듣기만 하는 특강이 아니라 끝날 때 실제 업무 결과물 하나를 들고 가고 싶은 조직',
+    '우리 회사 문서와 반복 업무에 맞춰 실습 예시를 조율하고 싶은 팀',
+    '수업 뒤 30일 질의응답과 2주 뒤 현업 적용도 1쪽 보고서가 필요한 교육 담당자',
   ]),
   fitsPoorly: Object.freeze([
-    '개발자 대상 모델 파인튜닝·엔지니어링 심화 과정',
-    '수백 명 대형 강당에서 전원 개인 노트북 심화 실습을 기대하는 경우(31명 이상은 강사 시연형으로 전환)',
-    '사내 업무 자동화 시스템 전체를 강의 시간 안에 외주 구축해 달라는 요청(구축은 별도 진단·계약 범위)',
+    '개발자 대상 모델 파인튜닝과 엔지니어링 심화 과정',
+    `수백 명 대형 강당에서 전원 개인 노트북 심화 실습을 기대하는 경우(${TALK.capacity + 1}명 이상은 강사 시연으로 진행)`,
+    '사내 업무 자동화 시스템 전체를 강의 시간 안에 외주 구축해 달라는 요청(구축은 별도 진단과 계약 범위)',
   ]),
 });
 
@@ -119,7 +121,7 @@ export const AFTERCARE_POLICY = Object.freeze({
 
 export const LINKS = Object.freeze({
   lectures: 'https://synk.im/shift/lectures/',
-  oneTask: 'https://synk.im/shift/ai-one-task',
+  oneTask: LIVE_LINKS.trial,
 });
 
 /** 오늘 날짜(한국 시간) YYYY-MM-DD. */

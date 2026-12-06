@@ -186,7 +186,7 @@ test('파일 버전이 index.html, app.js, core.mjs, 시험 사이에서 같다'
 test('첫 화면, 내비게이션, 문의 단계 문구가 확정 시안과 맞다', () => {
   const html = read('index.html');
   for (const s of ['기업, 기관, 학교, 소상공인 맞춤 출강', '이론 말고,<br>실무 결과물까지 끝냅니다', '>출강 문의하기<', '>강사 소개서 PDF<', '>3분 무료 체험<', '>AI 강의 홈<',
-    '>커리큘럼<', '>하루 과정<', '>강사<', '>출강 문의<', '7개 대표 과정', '하루 7시간 집중 과정', '>과정 선택<', '>인원 및 일정<', '>담당자 연락처<', '>내용 복사<', '>이메일로 보내기<', '>다시 작성<']) {
+    '>커리큘럼<', '>하루 과정<', '>강사<', '>출강 문의<', '7개 대표 과정', '하루 7시간 집중 과정', '>과정 선택<', '>인원 및 일정<', '>담당자 연락처<', '>요약서 복사<', '>이메일로 보내기<', '>다시 작성<']) {
     assert.ok(html.includes(s), s);
   }
   // 서버로 보낸 것처럼 말하지 않는다.
@@ -274,6 +274,18 @@ test('대상이나 길이가 빈 과정은 점검에 걸린다', async () => {
     const bad = await inspectData({ LECTURES: LECTURES.map((l, i) => (i ? l : { ...l, ...hole })) });
     assert.deepEqual(bad, ['talk: 대상이나 길이가 비었음']);
   }
+});
+
+test('고민 한 줄, 견본, 견본 종류, 하루 과정 연결, 목표 id가 어긋나면 점검에 걸린다', async () => {
+  const { talk: _w, ...noWorry } = WORRY;
+  assert.deepEqual(await inspectData({ WORRY: noWorry }), ['talk: WORRY 없음']);
+  const { report: _p, ...noPreview } = PREVIEWS;
+  assert.deepEqual(await inspectData({ PREVIEWS: noPreview }), ['report: PREVIEWS 없음']);
+  assert.deepEqual(await inspectData({ PREVIEWS: { ...PREVIEWS, maker: { ...PREVIEWS.maker, type: 'calc' } } }), ['maker: 모르는 견본 종류 calc']);
+  const badDay = DAY_COURSES.map((d, i) => (i ? d : { ...d, parts: [{ ...d.parts[0], from: 'nope' }, d.parts[1]] }));
+  assert.deepEqual(await inspectData({ DAY_COURSES: badDay }), [`${DAY_COURSES[0].id}: 모르는 과정 nope`]);
+  const badGoal = LECTURES.map((l, i) => (i ? l : { ...l, goals: ['nope'], related: ['talk'] }));
+  assert.deepEqual(await inspectData({ LECTURES: badGoal }), ['talk: 모르는 목표 nope', 'talk: 모르는 목표 talk']);
 });
 
 /* ---------- 기존 추천과 문의 글 로직 ---------- */

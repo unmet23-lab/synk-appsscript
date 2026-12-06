@@ -26,10 +26,10 @@
  */
 
 var SEND_MODE = 'DRAFT'; // 'DRAFT' = 임시보관함에만 쌓기(기본), 'SEND' = 실제로 보내기
-var SENDER_NAME = 'SYNK SHIFT 유호';
+var SENDER_NAME = 'SYNK SHIFT 양유호';
 var TIMEZONE = 'Asia/Seoul';
 var LINK_LECTURES = 'https://synk.im/shift/lectures/';
-var LINK_ONE_TASK = 'https://synk.im/shift/ai-one-task';
+var LINK_ONE_TASK = 'https://synk.im/shift/ai-one-task/';
 
 var SHEET_SCHEDULE = '일정';
 var SHEET_INTAKE = '사전점검_응답';

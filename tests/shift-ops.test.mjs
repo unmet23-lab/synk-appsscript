@@ -9,9 +9,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import {
-  LECTURE_IDS, LECTURES, PILOT, INSTRUCTOR_CARD, PRICING_GUIDE, addDays, lectureById,
+  LECTURE_IDS, LECTURES, PILOT, INSTRUCTOR_CARD, PRICING_GUIDE, LINKS, addDays, lectureById,
 } from '../tools/shift-ops/lib/catalog.mjs';
-import { LECTURES as LIVE_LECTURES } from '../experiences/shift-lectures/data.mjs?v=2';
+import { LECTURES as LIVE_LECTURES, INSTRUCTORS as LIVE_INSTRUCTORS, LINKS as LIVE_LINKS } from '../experiences/shift-lectures/data.mjs?v=2';
 import { buildProposalData, renderProposalHtml, quoteFor } from '../tools/shift-ops/lib/proposal.mjs';
 import { parseCsv, esc, findBrowser, renderPdfFromHtml, htmlDocument, removeDirWithRetry } from '../tools/shift-ops/lib/html-pdf.mjs';
 import {
@@ -65,6 +65,20 @@ test('강사 증거 카드에는 정본 사실만 있고 수강생 수 · 절감
   assert.ok(!/수강생\s?\d|\d+\s?명이?\s?(수강|들은)|누적/.test(all), '수강생 수 주장 없음');
 });
 
+test('강사 증거 카드와 링크는 라이브 화면 정본(INSTRUCTORS, LECTURES, LINKS)에서 끌어 쓴다', () => {
+  const all = JSON.stringify(INSTRUCTOR_CARD);
+  assert.equal(INSTRUCTOR_CARD.name, LIVE_INSTRUCTORS[0].name);
+  assert.equal(INSTRUCTOR_CARD.title, LIVE_INSTRUCTORS[0].role);
+  assert.equal(INSTRUCTOR_CARD.evidence[0], LIVE_INSTRUCTORS[0].lead);
+  const talk = LIVE_LECTURES.find((l) => l.id === 'talk');
+  assert.ok(INSTRUCTOR_CARD.fitsPoorly.some((x) => x.includes(`${talk.capacity + 1}명 이상`)), '정원은 talk 정본에서');
+  assert.ok(!all.includes('·'), '가운뎃점 없음');
+  assert.ok(!/AI 생성물/.test(all), '금지 표현 없음');
+  assert.equal(LINKS.oneTask, LIVE_LINKS.trial);
+  const gas = fs.readFileSync(new URL('../tools/shift-ops/gas/ShiftOps.gs', import.meta.url), 'utf8');
+  assert.ok(gas.includes(`var LINK_ONE_TASK = '${LIVE_LINKS.trial}';`), 'ShiftOps.gs 체험 링크가 정본과 같다');
+});
+
 test('일곱 강의와 시범 수업 모두 제안서 HTML이 나오고, SUIT가 심기고 바깥 자원이 없다', () => {
   for (const id of LECTURE_IDS) {
     const html = renderProposalHtml(buildProposalData({ lecture: id, org: '시험 기관', issuedAt: '2027-01-05' }));
@@ -72,7 +86,7 @@ test('일곱 강의와 시범 수업 모두 제안서 HTML이 나오고, SUIT가
     noExternal(html);
     assert.match(html, /@font-face\{font-family:'SUIT Variable'[^}]*data:font\/woff2;base64,/);
     assert.equal((html.match(/<section class="page/g) || []).length, 3, `${id}: A4 3쪽`);
-    assert.match(html, /유호 · SYNK 대표 \/ SHIFT 책임 강사/);
+    assert.match(html, /양유호 강사 \(SYNK 대표, AI 자동화 회사 운영\)/);
     assert.match(html, /@page \{ size: A4; margin: 14mm; \}/);
   }
 });

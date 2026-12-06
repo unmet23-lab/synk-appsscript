@@ -474,19 +474,32 @@ $('[data-qa=inq-submit]', inq).addEventListener('click', () => {
   $('#doneTitle').textContent = FACTS.doneTitle;
   $('#doneLine').textContent = FACTS.done;
   $('#mailBtn').href = mailtoFor(F);
-  $('#copyState').textContent = '';
+  setCopied(null);
   go('done');
   $('#doneTitle').focus({ preventScroll: true });
 });
-let copyTimer = 0;
+/**
+ * 완료 화면의 주 단추는 하나다. 복사 전에는 「요약서 복사」, 복사를 마쳤거나 복사할 수 없으면 다음 행동인 「이메일로 보내기」가 주 단추가 된다.
+ * state: null(복사 전) | true(복사 완료) | false(복사 실패)
+ */
+function setCopied(state) {
+  const copyBtn = $('#copyBtn');
+  const mailBtn = $('#mailBtn');
+  const next = state !== null;
+  copyBtn.classList.toggle('btn-ivory', !next);
+  copyBtn.classList.toggle('btn-line', next);
+  mailBtn.classList.toggle('btn-ivory', next);
+  mailBtn.classList.toggle('btn-line', !next);
+  copyBtn.textContent = state === true ? '복사 완료' : state === false ? '복사 실패' : '요약서 복사';
+  inq.dataset.copied = state === true ? 'yes' : state === false ? 'no' : '';
+  $('#copyState').textContent = state === true
+    ? `요약서를 복사했습니다. 「이메일로 보내기」를 누르거나 메일에 붙여 ${FACTS.email}으로 보내 주십시오.`
+    : state === false
+      ? '이 브라우저에서는 복사할 수 없습니다. 요약서를 직접 선택해 복사하거나 「이메일로 보내기」를 눌러 주십시오.'
+      : '';
+}
 $('#copyBtn').addEventListener('click', async () => {
-  const ok = await copyText(buildSummary(F));
-  $('#copyBtn').textContent = ok ? '복사 완료' : '복사 실패';
-  $('#copyState').textContent = ok
-    ? `요약서를 복사했습니다. 메일에 붙여 ${FACTS.email}으로 보내 주십시오.`
-    : '이 브라우저에서는 복사할 수 없습니다. 요약서를 직접 선택해 복사하거나 「이메일로 보내기」를 눌러 주십시오.';
-  clearTimeout(copyTimer);
-  copyTimer = setTimeout(() => { $('#copyBtn').textContent = '내용 복사'; }, 2200);
+  setCopied(await copyText(buildSummary(F)));
 });
 $('#againBtn').addEventListener('click', () => {
   Object.assign(F, { people: '', month: '', org: '', name: '', email: '', memo: '' });
@@ -494,6 +507,7 @@ $('#againBtn').addEventListener('click', () => {
   $('#qOrg').classList.remove('bad');
   $('#qEmail').classList.remove('bad');
   monthJ.pick('', { silent: true });
+  setCopied(null);
   touched = false;
   drawPeopleHint(); updateSummary(); go('1');
 });
