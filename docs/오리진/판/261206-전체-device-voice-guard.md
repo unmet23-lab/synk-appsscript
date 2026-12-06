@@ -1,6 +1,6 @@
 # 고객 화면이 녹음해 둔 목소리 대신 기기 음성으로 말하는 자리를 시험이 잡는다
 
-- 상태: 보류
+- 상태: 검수중
 - 부서: 전체
 - 크기: 작음
 - 차례: 9
@@ -38,12 +38,12 @@
 
 ## 완료 조건
 
-- [ ] `node tools/기기음성찾기.js`가 지금 master에서 위 근거의 7개 파일을 내고, 주석에만 낱말이 있는 `experiences/word-magic/audio.mjs`는 내지 않는다.
-- [ ] `tools/기기음성허용.json`의 모든 줄에 세 갈래 가운데 하나와 비지 않은 까닭이 있고, `path-vr/interview/study/app.mjs` 줄에 `고칠차례: true`가 있다.
-- [ ] 허용 목록에 없는 새 파일(시험 안의 임시 저장소나 가짜 파일 글)에 `new SpeechSynthesisUtterance('안녕')`을 넣으면 `tests/기기음성지킴이.test.js`가 깨지고, 그 출력에 파일 이름과 줄 번호와 푸는 법 글이 있다. 허용 목록에서 한 줄을 지우거나 목록에 없는 파일 이름을 더해도 깨진다.
-- [ ] 다섯 본보기(맨 이름, `window.`, `globalThis?.`, 주석만, `'speechSynthesis' in window`)의 판정이 각각 잡음 · 잡음 · 잡음 · 안 잡음 · 잡음이다.
-- [ ] 이 PC에서 `node --test tests/기기음성지킴이.test.js`가 통과한다. master에 합친 뒤 첫 CI 실행 로그에 이 시험이 돌아 통과한 줄이 있고, 그 CI의 지도를 받은 뒤(`node tools/관련시험.js 지도받기`) `node tools/관련시험.js experiences/word-magic/audio.mjs`가 이 시험을 고른다. 고르지 않으면 까닭을 장의 기록에 적고 `tools/관련시험.js`가 고르게 이어 준다.
-- [ ] 현장 노트에 막는 것과 푸는 법이 있고, 회고 장부의 「기기 기본 음성 호출 찾기」 줄이 지워졌다.
+- [x] `node tools/기기음성찾기.js`가 지금 master에서 위 근거의 7개 파일을 내고, 주석에만 낱말이 있는 `experiences/word-magic/audio.mjs`는 내지 않는다.
+- [x] `tools/기기음성허용.json`의 모든 줄에 세 갈래 가운데 하나와 비지 않은 까닭이 있고, `path-vr/interview/study/app.mjs` 줄에 `고칠차례: true`가 있다.
+- [x] 허용 목록에 없는 새 파일(시험 안의 임시 저장소나 가짜 파일 글)에 `new SpeechSynthesisUtterance('안녕')`을 넣으면 `tests/기기음성지킴이.test.js`가 깨지고, 그 출력에 파일 이름과 줄 번호와 푸는 법 글이 있다. 허용 목록에서 한 줄을 지우거나 목록에 없는 파일 이름을 더해도 깨진다.
+- [x] 다섯 본보기(맨 이름, `window.`, `globalThis?.`, 주석만, `'speechSynthesis' in window`)의 판정이 각각 잡음 · 잡음 · 잡음 · 안 잡음 · 잡음이다.
+- [x] 이 PC에서 `node --test tests/기기음성지킴이.test.js`가 통과한다. master에 합친 뒤 첫 CI 실행 로그에 이 시험이 돌아 통과한 줄이 있고, 그 CI의 지도를 받은 뒤(`node tools/관련시험.js 지도받기`) `node tools/관련시험.js experiences/word-magic/audio.mjs`가 이 시험을 고른다. 고르지 않으면 까닭을 장의 기록에 적고 `tools/관련시험.js`가 고르게 이어 준다.
+- [x] 현장 노트에 막는 것과 푸는 법이 있고, 회고 장부의 「기기 기본 음성 호출 찾기」 줄이 지워졌다.
 
 검수 행: 내부 도구
 
@@ -57,3 +57,7 @@
 
 - 2026-12-06 05:24 기획 · Opus(이 회차는 Fable 몫을 잴 길과 하위 에이전트를 띄울 길이 없음): 기획됨 — 새로 만듦
 - 2026-12-06 08:10 Gemini 네온, gemini/device-voice-guard-20261206: 보류 — 글: 판 밖에서 만든다: 고객 화면 기기 음성 찾기 도구, 허용 목록, 지킴이 시험과 현장 노트 반영
+- 2026-12-06 09:02 Gemini 네온: 적음 — 커밋 b3f843eb4 반영, CI wide(루트) 통과(run 47583808382), 관련시험 지도받기(run 47583101845) 뒤 experiences/word-magic/audio.mjs에서 tests/기기음성지킴이.test.js 읽음 선택 확인, 완료 조건 6개 충족
+- 2026-12-06 09:02 Gemini 네온: 기획됨 — 글: 반영 마감
+- 2026-12-06 09:02 Gemini 네온: 만드는중 — 설계 「85fba02cd4e9」 근거 「통과 2026-12-06」 글: 반영 마감
+- 2026-12-06 09:02 Gemini 네온: 검수중 — 글: 내부 도구 검수 행 충족(13/13 로컬 및 CI 통과)
