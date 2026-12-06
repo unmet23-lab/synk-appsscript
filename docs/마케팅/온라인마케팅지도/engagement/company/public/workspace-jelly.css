@@ -1664,6 +1664,10 @@ html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([
 .rsi-health .rh-tile-sub b.is-warn{color:var(--ws-warn)}
 .rsi-health .rh-trend-answer b.is-warn{color:var(--ws-warn)}
 .rsi-health .rh-run-state.is-warn{border-color:var(--ws-warn-line);color:var(--ws-warn)}
+/* ops-approvals.css */
+.ops-approvals .oa-status.is-warn{border-color:var(--ws-warn-line);background-color:var(--ws-warn-bg);color:var(--ws-warn)}
+.ops-approvals .oa-status.is-danger{color:var(--ws-danger)}
+.ops-approvals .oa-note.is-warn{border-color:var(--ws-warn-line);background-color:var(--ws-warn-bg);color:var(--ws-warn)}
 /* staff-stories.css */
 .ss-btn{background-color:var(--ws-surface-subtle, #11151e)}
 .ss-btn:hover:not(:disabled){background-color:#282D39}

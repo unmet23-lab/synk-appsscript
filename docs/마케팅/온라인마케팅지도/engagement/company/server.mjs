@@ -166,6 +166,10 @@ const createCollectedRoutes=collectedModules?.[1].createCollectedRoutes;
 const workflowBoardModules=await loadOptionalFeature('workflowBoardModules',[{file:'./workflow-board.mjs',exports:['createWorkflowBoardService']},{file:'./workflow-board-routes.mjs',exports:['createWorkflowBoardRoutes']},{file:'./public/workflow-board.js',kind:'asset'},{file:'./public/workflow-board.css',kind:'asset'}]);
 const createWorkflowBoardService=workflowBoardModules?.[0].createWorkflowBoardService;
 const createWorkflowBoardRoutes=workflowBoardModules?.[1].createWorkflowBoardRoutes;
+// 운영 승인함(2026-12-07): PC가 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인 대기를 올리고 관리자가 워크스페이스에서 결정한다. 화면은 public/ops-approvals.js, ops-approvals.css.
+const opsApprovalModules=await loadOptionalFeature('opsApprovalModules',[{file:'./ops-approvals.mjs',exports:['createOpsApprovalsService']},{file:'./ops-approval-routes.mjs',exports:['createOpsApprovalRoutes']},{file:'./public/ops-approvals.js',kind:'asset'},{file:'./public/ops-approvals.css',kind:'asset'}]);
+const createOpsApprovalsService=opsApprovalModules?.[0].createOpsApprovalsService;
+const createOpsApprovalRoutes=opsApprovalModules?.[1].createOpsApprovalRoutes;
 // 시스템 건강(2026-12-02, RSI-HEALTH.md): PC 자기 개선 동기화 도구가 계기판 판을 올리고 관리자가 재설계 제안을 고른다. 화면은 public/rsi-health.js와 rsi-health.css.
 const rsiHealthModules=await loadOptionalFeature('rsiHealthModules',[{file:'./rsi-health.mjs',exports:['createRsiHealthService']},{file:'./rsi-health-routes.mjs',exports:['createRsiHealthRoutes']},{file:'./public/rsi-health.js',kind:'asset'},{file:'./public/rsi-health.css',kind:'asset'}]);
 const createRsiHealthService=rsiHealthModules?.[0].createRsiHealthService;
@@ -575,6 +579,7 @@ export function createCompanyApp(options={}) {
   // 로컬 실행기(launch.mjs)와 dataDir을 따로 준 앱은 꺼진 채로 남는다(GPT collect-server-backend GB2 · b GB1).
   const collectedRoutes=collectedModules?createCollectedRoutes({service:createCollectedService({store,clock,push:options.collectedPush??{env:process.env,dataDir:store.directory,log:line=>console.error(line)}}),body,send,session,origin,isStopped:()=>stopRequested}):null;
   const workflowBoardRoutes=workflowBoardModules?createWorkflowBoardRoutes({service:createWorkflowBoardService({store,clock}),body,send,session,origin,isStopped:()=>stopRequested}):null;
+  const opsApprovalRoutes=opsApprovalModules?createOpsApprovalRoutes({service:createOpsApprovalsService({store,clock}),body,send,session,origin,isStopped:()=>stopRequested}):null;
   const rsiHealthRoutes=rsiHealthModules?createRsiHealthRoutes({service:createRsiHealthService({store,clock}),body,send,session,origin,isStopped:()=>stopRequested}):null;
   const pulseMarketingRoutes=pulseMarketing?createPulseMarketingRoutes({service:pulseMarketing,body,send,session,origin,audit,isStopped:()=>stopRequested}):null;
   // 명단 그림(조각 ③): 작업실 파일 자리(studio-media)에 두고 같은 내주기(serveStudioMedia — 버킷에서 받아 놓기 · nosniff · sandbox)를 쓴다.
@@ -1462,6 +1467,7 @@ export function createCompanyApp(options={}) {
     if(tipShareRoutes&&(path==='/api/tip-shares'||path.startsWith('/api/tip-shares/'))&&await tipShareRoutes(req,res,{url,demoRequest}))return;
     if(collectedRoutes&&(path==='/api/collected'||path.startsWith('/api/collected/'))&&await collectedRoutes(req,res,{url,demoRequest}))return;
     if(workflowBoardRoutes&&(path==='/api/workflow-board'||path.startsWith('/api/workflow-board/'))&&await workflowBoardRoutes(req,res,{url,demoRequest}))return;
+    if(opsApprovalRoutes&&(path==='/api/ops-approvals'||path.startsWith('/api/ops-approvals/'))&&await opsApprovalRoutes(req,res,{url,demoRequest}))return;
     if(rsiHealthRoutes&&(path==='/api/rsi-health'||path.startsWith('/api/rsi-health/'))&&await rsiHealthRoutes(req,res,{url,demoRequest}))return;
     if(staffStoryRoutes&&(path==='/api/my-stories'||path.startsWith('/api/my-stories/'))&&await staffStoryRoutes.staffRoutes(req,res,{url,demoRequest}))return;
     if(pulseMarketingRoutes&&(path==='/api/pulse/results'||path.startsWith('/api/client-projects/')&&/\/marketing(?:\/|$)/.test(path))&&await pulseMarketingRoutes(req,res,{url,demoRequest}))return;
@@ -2517,6 +2523,7 @@ export function createCompanyApp(options={}) {
     if(tipShareRoutes)Object.assign(files,{'/tip-shares.js':['public/tip-shares.js','text/javascript; charset=utf-8'],'/tip-shares.css':['public/tip-shares.css','text/css; charset=utf-8']});
     if(collectedRoutes)Object.assign(files,{'/collected.js':['public/collected.js','text/javascript; charset=utf-8'],'/collected.css':['public/collected.css','text/css; charset=utf-8']});
     if(workflowBoardRoutes)Object.assign(files,{'/workflow-board.js':['public/workflow-board.js','text/javascript; charset=utf-8'],'/workflow-board.css':['public/workflow-board.css','text/css; charset=utf-8']});
+    if(opsApprovalRoutes)Object.assign(files,{'/ops-approvals.js':['public/ops-approvals.js','text/javascript; charset=utf-8'],'/ops-approvals.css':['public/ops-approvals.css','text/css; charset=utf-8']});
     if(rsiHealthRoutes)Object.assign(files,{'/rsi-health.js':['public/rsi-health.js','text/javascript; charset=utf-8'],'/rsi-health.css':['public/rsi-health.css','text/css; charset=utf-8']});
     Object.assign(files,{'/admin-workspace.js':['public/admin-workspace.js','text/javascript; charset=utf-8'],'/admin-workspace.css':['public/admin-workspace.css','text/css; charset=utf-8'],'/admin-grants.js':['public/admin-grants.js','text/javascript; charset=utf-8'],'/admin-grants.css':['public/admin-grants.css','text/css; charset=utf-8'],'/admin-community.js':['public/admin-community.js','text/javascript; charset=utf-8'],'/admin-community.css':['public/admin-community.css','text/css; charset=utf-8']});
     Object.assign(files,{'/workspace.js':['public/workspace.js','text/javascript; charset=utf-8'],'/workspace.css':['public/workspace.css','text/css; charset=utf-8'],'/signal.css':['public/signal.css','text/css; charset=utf-8'],'/member-organization.js':['public/member-organization.js','text/javascript; charset=utf-8'],'/member-organization.css':['public/member-organization.css','text/css; charset=utf-8'],'/team-overview.js':['public/team-overview.js','text/javascript; charset=utf-8']});

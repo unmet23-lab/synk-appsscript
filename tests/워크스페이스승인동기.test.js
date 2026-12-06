@@ -1,0 +1,1967 @@
+'use strict';
+// 워크스페이스 운영 승인함 PC 동기화 · 채널 전환 회귀 시험(2026-12-07, docs/설계_워크스페이스_운영승인함_20261207.md).
+// 회사 서버 ops-approvals.mjs 서비스(실제 Store)와 PC 동기화를 메모리에서 이어 붙인 E2E까지 본다. 실제 네트워크 · 텔레그램은 0회다.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+
+const 뿌리 = path.resolve(__dirname, '..');
+const 액션 = require('../tools/lib/텔레그램액션.js');
+const 승인 = require('../tools/시안승인.js');
+const 장부도구 = require('../tools/고르심장부.js');
+const 동기 = require('../tools/lib/워크스페이스승인동기.js');
+const CLI = require('../tools/워크스페이스승인동기.js');
+
+const 회사 = path.join(뿌리, 'docs', '마케팅', '온라인마케팅지도', 'engagement', 'company');
+const 서버모듈 = () => import(pathToFileURL(path.join(회사, 'ops-approvals.mjs')).href);
+const 저장모듈 = () => import(pathToFileURL(path.join(회사, 'store.mjs')).href);
+
+function 자리(t) {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ws-sync-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const 액션상태 = path.join(폴더, 'act', 'actions.json');
+  const 시안상태 = path.join(폴더, 'pa', 'preview.json');
+  const env = {
+    LOCALAPPDATA: path.join(폴더, 'local'), SYNK_OPS_APPROVAL_CHANNEL: 'workspace',
+    SYNK_TELEGRAM_ACTIONS_STATE: 액션상태, SYNK_PREVIEW_APPROVAL_STATE: 시안상태,
+  };
+  return { 폴더, env, 액션상태, 시안상태, 장부: path.join(폴더, 'pa', '고르심기록.jsonl'), 피드백: path.join(폴더, 'pa', 'preview.feedback.jsonl') };
+}
+
+/** fetch를 세는 가짜 — 부르면 실패로 끝나게 한다(호출 수만 본다) */
+function 망세기() {
+  const 호출 = [];
+  return { 호출, fetchImpl: async (url) => { 호출.push(String(url)); throw new Error('네트워크를 부르면 안 된다'); } };
+}
+
+async function 서버(t) {
+  const [{ createOpsApprovalsService, normalizeOpsApprovalSnapshot }, { Store }] = await Promise.all([서버모듈(), 저장모듈()]);
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ws-store-'));
+  const store = new Store(폴더);
+  t.after(() => { store.close(); fs.rmSync(폴더, { recursive: true, force: true }); });
+  const service = createOpsApprovalsService({ store });
+  const admin = store.createUser({ email: 'ops-admin@example.test', name: 'Admin', role: 'admin' });
+  const robot = store.createUser({ email: 'ops-robot@example.test', name: 'Robot', role: 'admin' });
+  return { store, service, admin, robot, normalize: normalizeOpsApprovalSnapshot };
+}
+
+/** 회사 서버 서비스를 그대로 부르는 가짜 작업실 연결. 잃음(호출 목록) → true면 서버는 처리하지만 응답이 유실된다 */
+function 이음(s, { 잃음 } = {}) {
+  const 호출 = [];
+  const connect = async () => ({
+    post: async (p, body) => {
+      호출.push(p);
+      const 본문 = JSON.parse(JSON.stringify(body));
+      if (p === '/api/ops-approvals/sync') {
+        const r = s.service.sync(s.robot, 본문);
+        if (잃음 && 잃음(호출)) throw new Error('응답 유실');
+        return JSON.parse(JSON.stringify(r));
+      }
+      if (p === '/api/logout') return { ok: true };
+      throw new Error(`모르는 경로 ${p}`);
+    },
+  });
+  return { connect, 호출, 동기수: () => 호출.filter((x) => x === '/api/ops-approvals/sync').length };
+}
+
+const 동기옵션 = (판, 더 = {}) => ({ env: 판.env, dryRun: false, 시안장부: 판.장부, 전환점검포함: false, ...더 });
+const 액션항목 = (판, token) => JSON.parse(fs.readFileSync(판.액션상태, 'utf8')).items[token];
+const 시안항목 = (판, token) => JSON.parse(fs.readFileSync(판.시안상태, 'utf8')).items[token];
+const 줄들 = (파일) => (fs.existsSync(파일) ? fs.readFileSync(파일, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+async function 액션하나(판, 더 = {}) {
+  const r = await 액션.보내기({ kind: 'reels-dm', refId: 'ep1/item1/p1', fingerprint: 'plan-1', text: '「봄 편」 릴스 댓글 DM을 연결할까요?', okLabel: '✅ DM 등록 승인', noLabel: '⏭️ 건너뛰기',
+    meta: { episode: '봄 편', itemId: 'item1', account: 'synk_official', postId: 'p1', url: 'https://www.instagram.com/p/abc/?igsh=xyz', keyword: '자료', planFile: 'C:\\Users\\yuho\\plan.json', planHash: 'plan-1' },
+    env: 판.env, ...더 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  return r;
+}
+
+async function 시안하나(판, 묶음 = 'b1', 후보 = ['A=창가 옆빛 판', 'B=골목 저녁 판']) {
+  장부도구.예측({ 묶음, 편: '봄 편', 단계: '이미지', 후보, 누가: '아르곤', 고름: 'A' }, 판.장부);
+  const r = await 승인.보내기({ 묶음, 장부: 판.장부, env: 판.env });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  return r;
+}
+
+// ── 채널 ─────────────────────────────────────────────────────────────────────
+
+test('1. 전달채널 — 명시값을 따르고, 시험 자리 · fetchImpl 주입은 telegram(기존 시험 호환)', () => {
+  assert.equal(액션.전달채널({ SYNK_OPS_APPROVAL_CHANNEL: 'workspace' }), 'workspace');
+  assert.equal(액션.전달채널({ SYNK_OPS_APPROVAL_CHANNEL: 'BOTH' }), 'both');
+  assert.equal(액션.전달채널({ SYNK_OPS_APPROVAL_CHANNEL: 'telegram' }, async () => {}), 'telegram');
+  assert.equal(액션.전달채널({ SYNK_OPS_APPROVAL_CHANNEL: 'workspace' }, async () => {}), 'workspace', '명시한 채널이 fetchImpl보다 먼저다');
+  assert.equal(액션.전달채널({}), 'telegram', '시험 자리(NODE_TEST_CONTEXT)의 기본은 telegram');
+  assert.equal(액션.전달채널({ SYNK_OPS_APPROVAL_CHANNEL: '이상한값' }), 'telegram');
+});
+
+test('2. 운영(비시험) 기본 채널은 workspace — 자식 프로세스에서 텔레그램 API 0회로 pending이 생긴다(텔레그램액션)', (t) => {
+  const 판 = 자리(t);
+  const 대본 = `
+    globalThis.fetch = async () => { throw new Error('fetch 호출'); };
+    const a = require(${JSON.stringify(path.join(뿌리, 'tools', 'lib', '텔레그램액션.js'))});
+    (async () => {
+      const env = { LOCALAPPDATA: ${JSON.stringify(판.env.LOCALAPPDATA)}, SYNK_TELEGRAM_ACTIONS_STATE: ${JSON.stringify(판.액션상태)} };
+      const r = await a.보내기({ kind: 'server-patch', refId: 'p-1', fingerprint: 'fp-1', text: '서버 패치를 반영할까요?', env });
+      console.log(JSON.stringify({ 채널: a.전달채널({}), r }));
+    })().catch((e) => { console.log(JSON.stringify({ 오류: String(e.message) })); });`;
+  const env = { ...process.env }; delete env.NODE_TEST_CONTEXT; delete env.SYNK_OPS_APPROVAL_CHANNEL;
+  const r = spawnSync(process.execPath, ['-e', 대본], { encoding: 'utf8', env, timeout: 20000 });
+  const v = JSON.parse(r.stdout.trim().split('\n').pop());
+  assert.equal(v.채널, 'workspace');
+  assert.equal(v.r.ok, true, JSON.stringify(v));
+  assert.equal(v.r.channel, 'workspace');
+  assert.equal(v.r.status, 'pending');
+  const it = 액션항목(판, v.r.token);
+  assert.equal(it.status, 'pending'); assert.equal(it.channel, 'workspace'); assert.equal(it.message_id, undefined);
+});
+
+test('3. 운영(비시험) 기본 채널은 workspace — 시안승인 보내기도 텔레그램 0회로 pending과 후보 메타를 저장한다', (t) => {
+  const 판 = 자리(t);
+  장부도구.예측({ 묶음: 'c1', 편: '봄 편', 단계: '이미지', 후보: ['A=창가 판', 'B=골목 판'], 누가: '아르곤', 고름: 'A' }, 판.장부);
+  const 대본 = `
+    globalThis.fetch = async () => { throw new Error('fetch 호출'); };
+    const s = require(${JSON.stringify(path.join(뿌리, 'tools', '시안승인.js'))});
+    s.보내기({ 묶음: 'c1', 장부: ${JSON.stringify(판.장부)}, env: { LOCALAPPDATA: ${JSON.stringify(판.env.LOCALAPPDATA)}, SYNK_PREVIEW_APPROVAL_STATE: ${JSON.stringify(판.시안상태)} } })
+      .then((r) => console.log(JSON.stringify(r)), (e) => console.log(JSON.stringify({ 오류: String(e.message) })));`;
+  const env = { ...process.env }; delete env.NODE_TEST_CONTEXT; delete env.SYNK_OPS_APPROVAL_CHANNEL;
+  const r = spawnSync(process.execPath, ['-e', 대본], { encoding: 'utf8', env, timeout: 20000 });
+  const v = JSON.parse(r.stdout.trim().split('\n').pop());
+  assert.equal(v.ok, true, JSON.stringify(v));
+  assert.equal(v.channel, 'workspace');
+  const it = 시안항목(판, v.token);
+  assert.equal(it.status, 'pending'); assert.equal(it.channel, 'workspace');
+  assert.deepEqual(it.후보, ['A', 'B']); assert.deepEqual(it.후보설명, ['창가 판', '골목 판']);
+  assert.match(it.displayText, /첫 시안이에요/);
+});
+
+test('4. workspace 보내기(텔레그램액션) — fetch 0회, 화면 글 · 단추 저장, 중복은 그대로, 새 지문은 앞 대기를 superseded로', async (t) => {
+  const 판 = 자리(t); const 망 = 망세기();
+  const 긴글 = '가'.repeat(5000);
+  const r = await 액션.보내기({ kind: 'sales-followup', refId: 'v1:k1:followup1:1', fingerprint: 'f1', text: 긴글, okLabel: '📝 만들기', noLabel: '⏭️ 건너뛰기', env: 판.env, fetchImpl: 망.fetchImpl });
+  assert.equal(r.ok, true); assert.equal(r.channel, 'workspace'); assert.equal(망.호출.length, 0);
+  const it = 액션항목(판, r.token);
+  assert.equal(it.displayText.length, 4500); assert.equal(it.okLabel, '📝 만들기'); assert.equal(it.noLabel, '⏭️ 건너뛰기');
+  const 또 = await 액션.보내기({ kind: 'sales-followup', refId: 'v1:k1:followup1:1', fingerprint: 'f1', text: '다시', env: 판.env, fetchImpl: 망.fetchImpl });
+  assert.equal(또.duplicate, true); assert.equal(또.token, r.token);
+  const 새 = await 액션.보내기({ kind: 'sales-followup', refId: 'v1:k1:followup1:1', fingerprint: 'f2', text: '바뀐 초안', env: 판.env, fetchImpl: 망.fetchImpl });
+  assert.deepEqual(새.superseded, [r.token]);
+  assert.equal(액션항목(판, r.token).status, 'superseded');
+  assert.equal(액션항목(판, 새.token).status, 'pending');
+  assert.equal(망.호출.length, 0);
+  assert.equal(액션.대기있음({ env: 판.env }), false, '워크스페이스 항목만 있으면 텔레그램 수신(getUpdates)이 필요 없다');
+});
+
+test('5. both 채널 — 텔레그램으로도 보내고 화면 글 · 단추 · 채널을 항목에 함께 남긴다', async (t) => {
+  const 판 = 자리(t);
+  const 호출 = [];
+  const fetchImpl = async (url, init) => { 호출.push(String(url).split('/').pop()); return { ok: true, status: 200, json: async () => ({ ok: true, result: { message_id: 77 } }) }; void init; };
+  const env = { ...판.env, SYNK_OPS_APPROVAL_CHANNEL: 'both', SYNK_TELEGRAM_BOT_TOKEN: '999999:TEST-test-test-test-test-test', SYNK_TELEGRAM_ALLOWED_USERS: '12345' };
+  const r = await 액션.보내기({ kind: 'reels-dm', refId: 'x/y/z', fingerprint: 'f', text: '글', okLabel: '승인', noLabel: '건너뛰기', 대상: 'telegram:12345', env, fetchImpl });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(호출.length >= 1);
+  const it = 액션항목(판, r.token);
+  assert.equal(it.channel, 'both'); assert.equal(it.displayText, '글'); assert.equal(it.okLabel, '승인'); assert.equal(it.message_id, 77);
+});
+
+test('6. 외부결정적용(액션) — 승인 반영 · 같은 decisionId 멱등 · 다른 결정은 NOT_PENDING · 지문 불일치 · 잘못된 결정', async (t) => {
+  const 판 = 자리(t);
+  const r = await 액션하나(판);
+  const 공통 = { token: r.token, fingerprint: 'plan-1', decidedAt: '2026-12-07T01:00:00.000Z', decidedBy: 'u1' };
+  assert.deepEqual(액션.외부결정적용({ ...공통, decision: 'choose', decisionId: 'd0' }, { env: 판.env }), { ok: false, skipped: true, reason: 'INVALID_DECISION' });
+  assert.equal(액션.외부결정적용({ ...공통, fingerprint: 'plan-0', decision: 'approve', decisionId: 'd1' }, { env: 판.env }).reason, 'FINGERPRINT_MISMATCH');
+  const 첫 = 액션.외부결정적용({ ...공통, decision: 'approve', decisionId: 'd1' }, { env: 판.env });
+  assert.equal(첫.ok, true); assert.equal(첫.status, 'approved');
+  const it = 액션항목(판, r.token);
+  assert.equal(it.status, 'approved'); assert.equal(it.decidedSource, 'workspace'); assert.equal(it.decisionId, 'd1'); assert.equal(it.decidedBy, 'u1');
+  assert.deepEqual(액션.외부결정적용({ ...공통, decision: 'approve', decisionId: 'd1' }, { env: 판.env }), { ok: true, alreadyApplied: true, status: 'approved' });
+  const 둘 = 액션.외부결정적용({ ...공통, decision: 'reject', decisionId: 'd2' }, { env: 판.env });
+  assert.deepEqual(둘, { ok: false, skipped: true, reason: 'NOT_PENDING', status: 'approved' });
+  assert.equal(액션항목(판, r.token).status, 'approved', '이미 정한 결정을 덮지 않는다');
+});
+
+test('7. 외부결정적용(액션) — executing · done은 덮어쓰지 않고, 긴 지문은 해시 지문으로도 맞춘다', async (t) => {
+  const 판 = 자리(t);
+  const 긴지문 = `sha:${'a'.repeat(200)}`;
+  const r = await 액션.보내기({ kind: 'server-patch', refId: 'patch-1', fingerprint: 긴지문, text: '패치', env: 판.env });
+  const 해시 = 액션.워크스페이스지문(액션항목(판, r.token));
+  assert.match(해시, /^h:[0-9a-f]{40}$/);
+  assert.equal(액션.외부결정적용({ token: r.token, decision: 'approve', fingerprint: 해시, decisionId: 'd1' }, { env: 판.env }).status, 'approved');
+  const 클레임 = 액션.실행클레임(r.token, { kind: 'server-patch', refId: 'patch-1', fingerprint: 긴지문, env: 판.env });
+  assert.equal(클레임.ok, true);
+  assert.equal(액션.외부결정적용({ token: r.token, decision: 'reject', fingerprint: 해시, decisionId: 'd2' }, { env: 판.env }).reason, 'NOT_PENDING');
+  assert.equal(액션항목(판, r.token).status, 'executing');
+});
+
+test('8. 실행완료(workspace 항목) — 텔레그램 답장 없이 결과 · 오류 요약을 항목에 남긴다', async (t) => {
+  const 판 = 자리(t); const 망 = 망세기();
+  const r = await 액션하나(판);
+  액션.외부결정적용({ token: r.token, decision: 'approve', fingerprint: 'plan-1', decisionId: 'd1' }, { env: 판.env });
+  const c = 액션.실행클레임(r.token, { kind: 'reels-dm', refId: 'ep1/item1/p1', fingerprint: 'plan-1', env: 판.env });
+  const 끝 = await 액션.실행완료(r.token, { execId: c.execId, status: 'failed', error: 'token=abcdef123456 실패', replyText: '등록을 마치지 못했어요', env: 판.env, fetchImpl: 망.fetchImpl });
+  assert.equal(끝.ok, true); assert.equal(끝.답장, undefined); assert.equal(망.호출.length, 0);
+  const it = 액션항목(판, r.token);
+  assert.equal(it.resultSummary, '등록을 마치지 못했어요');
+  assert.ok(it.errorSummary.includes('[비밀값]') && !it.errorSummary.includes('abcdef123456'));
+});
+
+// ── 시안 결정 ────────────────────────────────────────────────────────────────
+
+test('9. 시안 workspace 보내기(시험 자리, 명시 채널) — 텔레그램 0회, 같은 묶음 다시 보내면 앞 대기는 superseded', async (t) => {
+  const 판 = 자리(t); const 망 = 망세기();
+  장부도구.예측({ 묶음: 'b1', 편: '봄 편', 단계: '이미지', 후보: ['A=창가 판'], 누가: '아르곤', 고름: 'A' }, 판.장부);
+  const r1 = await 승인.보내기({ 묶음: 'b1', 장부: 판.장부, env: 판.env, fetchImpl: 망.fetchImpl });
+  const r2 = await 승인.보내기({ 묶음: 'b1', 장부: 판.장부, env: 판.env, fetchImpl: 망.fetchImpl });
+  assert.equal(망.호출.length, 0);
+  assert.equal(r1.channel, 'workspace'); assert.deepEqual(r2.superseded, [r1.token]);
+  assert.equal(시안항목(판, r1.token).status, 'superseded'); assert.equal(시안항목(판, r2.token).status, 'pending');
+  assert.equal(시안항목(판, r2.token).편, '봄 편');
+});
+
+test('10. 시안 외부결정적용 choose — 공개 장부에는 정형 문구 고르심만, 항목은 closed, 같은 decisionId는 멱등', async (t) => {
+  const 판 = 자리(t);
+  const r = await 시안하나(판);
+  const 결정 = { token: r.token, decision: 'choose', choiceIndex: 1, decisionId: 'd-choose', decidedAt: '2026-12-07T02:00:00.000Z', decidedBy: 'u1' };
+  const a = await 승인.외부결정적용(결정, { env: 판.env, 장부: 판.장부 });
+  assert.equal(a.ok, true, JSON.stringify(a)); assert.equal(a.판정, '승인'); assert.deepEqual(a.고름, ['B']);
+  const 고르심 = 줄들(판.장부).filter((e) => e.종류 === '고르심');
+  assert.equal(고르심.length, 1);
+  assert.equal(고르심[0].말씀, '워크스페이스: B'); assert.deepEqual(고르심[0].고름, ['B']); assert.equal(고르심[0].출처id, 'ws:d-choose');
+  const it = 시안항목(판, r.token);
+  assert.equal(it.status, 'closed'); assert.equal(it.판정, '승인'); assert.equal(it.decisionId, 'd-choose'); assert.equal(it.pendingConfirm, undefined);
+  assert.deepEqual(await 승인.외부결정적용(결정, { env: 판.env, 장부: 판.장부 }), { ok: true, alreadyApplied: true, status: 'closed' });
+  assert.equal((await 승인.외부결정적용({ ...결정, decisionId: 'd-other' }, { env: 판.env, 장부: 판.장부 })).reason, 'NOT_PENDING');
+  assert.equal(줄들(판.장부).filter((e) => e.종류 === '고르심').length, 1, '두 번 적지 않는다');
+});
+
+test('11. 시안 외부결정적용 reject + 사유 — 사유는 비공개 feedback.jsonl에만, 공개 장부에는 정형 문구만', async (t) => {
+  const 판 = 자리(t);
+  const r = await 시안하나(판, 'b2', ['A=창가 판']);
+  const 사유 = '빛이 너무 세요. 010-1234-5678로 연락 주세요';
+  const a = await 승인.외부결정적용({ token: r.token, decision: 'reject', feedback: 사유, decisionId: 'd-rej' }, { env: 판.env, 장부: 판.장부 });
+  assert.equal(a.ok, true, JSON.stringify(a)); assert.equal(a.판정, '반려');
+  const 장부글 = fs.readFileSync(판.장부, 'utf8');
+  assert.ok(!장부글.includes('빛이 너무'), '공개 장부에 사유 원문이 없다');
+  const 고르심 = 줄들(판.장부).filter((e) => e.종류 === '고르심');
+  assert.equal(고르심[0].말씀, '워크스페이스: 다시'); assert.deepEqual(고르심[0].고름, []);
+  const 피드백 = 줄들(판.피드백);
+  assert.ok(피드백.some((x) => x.판정 === '반려' && String(x.지적).includes('빛이 너무 세요')), JSON.stringify(피드백));
+  assert.equal(시안항목(판, r.token).status, 'closed');
+});
+
+test('12. 시안 외부결정적용 — 후보가 여럿인데 approve면 CHOICE_REQUIRED, 지문이 다르면 FINGERPRINT_MISMATCH, 상태는 그대로', async (t) => {
+  const 판 = 자리(t);
+  const r = await 시안하나(판, 'b3');
+  assert.equal((await 승인.외부결정적용({ token: r.token, decision: 'approve', decisionId: 'd1' }, { env: 판.env, 장부: 판.장부 })).reason, 'CHOICE_REQUIRED');
+  assert.equal((await 승인.외부결정적용({ token: r.token, decision: 'choose', choiceIndex: 9, decisionId: 'd2' }, { env: 판.env, 장부: 판.장부 })).reason, 'INVALID_CHOICE');
+  assert.equal((await 승인.외부결정적용({ token: r.token, decision: 'choose', choiceIndex: 0, fingerprint: 'pv:틀림', decisionId: 'd3' }, { env: 판.env, 장부: 판.장부 })).reason, 'FINGERPRINT_MISMATCH');
+  assert.equal(시안항목(판, r.token).status, 'pending');
+});
+
+// ── 마스킹 · 스냅샷 ───────────────────────────────────────────────────────────
+
+test('13. 마스킹글 — 로컬 경로 · 이메일 · 전화번호 · 봇 토큰 · API 키 · vaultId를 모두 [가림]으로', () => {
+  const 비밀 = ['C:\\Users\\yuho\\AppData\\Local\\synk\\state.json', 'D:/SYNK/작업/a.txt', '\\\\nas\\share\\x', '/home/yuho/.ssh/id', '/Users/yuho/x', '%LOCALAPPDATA%\\synk\\x', '~/Documents/SYNK-보관함/영업',
+    'founder@synk.im', 'a.b+c@school.go.kr', '010-1234-5678', '01098765432', '02-123-4567', '123456789:AAbbccddeeffgghhiijjkkllmmnn', 'sk-proj-abcdefghijklmnop', 'GOCSPX-abcdefghijkl', 'ghp_abcdefghijklmnopqrst', 'AIzaSyabcdefghijklmnop'];
+  const 글 = `${비밀.join(' | ')} | vaultId: vault-1234 | "vaultId":"v-9" | https://www.instagram.com/p/abc/`;
+  const 가린 = 동기.마스킹글(글);
+  for (const x of 비밀) assert.ok(!가린.includes(x), `${x}가 남았다: ${가린}`);
+  assert.ok(!/vault-1234|v-9/.test(가린));
+  assert.ok(가린.includes('https://www.instagram.com/p/abc/'), '공개 주소는 남긴다');
+  assert.ok(가린.includes('[가림]'));
+});
+
+test('14. 스냅샷 — 민감 칸(vaultId · repoRoot · planFile · chat_id · 경로 · 메일 · 전화)이 1바이트도 없고 서버 스키마가 그대로 받는다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t);
+  await 액션하나(판);
+  await 액션.보내기({ kind: 'server-patch', refId: 'patch-1', fingerprint: 'sha-1', text: '변경 파일: C:\\Users\\yuho\\SYNK\\tools\\a.js\n담당 founder@synk.im',
+    meta: { patchId: 'patch-1', jobId: 'origin-plan', files: ['docs/a.md', 'C:\\Users\\yuho\\b.js', '../밖.txt'], repoRoot: '/home/yuho/SYNK', commitMessage: 'x' }, env: 판.env });
+  await 액션.보내기({ kind: 'sales-followup', refId: 'vault-xyz:k1:followup1:1', fingerprint: 'fu-1', text: '기관: 시험학교\n담당 010-2222-3333 · teacher@school.kr',
+    meta: { id: 'k1', org: '시험학교', orgEpoch: 1, stage: 'followup1', vaultId: 'vault-xyz', lastSentAt: '2026-12-01T00:00:00.000Z', fromEmailHash: 'abc' }, env: 판.env });
+  await 시안하나(판);
+  const r = 동기.스냅샷짓기({ env: 판.env, 전환점검포함: false });
+  const 글 = JSON.stringify(r.snapshot);
+  for (const x of ['vault-xyz', 'vaultId', 'repoRoot', '/home/yuho', 'C:\\\\Users', 'planFile', 'plan.json', 'chat_id', 'founder@synk.im', 'teacher@school.kr', '010-2222-3333', 'fromEmailHash', 'commitMessage', 'igsh', 판.폴더]) {
+    assert.ok(!글.includes(x), `${x}가 스냅샷에 남았다`);
+  }
+  const 받음 = s.normalize(r.snapshot, { now: Date.now() });
+  assert.equal(받음.items.length, 4);
+  const 종류 = Object.fromEntries(받음.items.map((x) => [x.kind, x]));
+  assert.deepEqual(Object.keys(종류).sort(), ['auto-patch', 'preview-approval', 'reels-dm', 'sales-followup']);
+  assert.deepEqual(종류['auto-patch'].meta.patchFiles, ['docs/a.md']);
+  assert.equal(종류['reels-dm'].url, 'https://www.instagram.com/p/abc/');
+  assert.equal(종류['reels-dm'].meta.keyword, '자료');
+  assert.equal(종류['sales-followup'].meta.daysSinceSent >= 0, true);
+  assert.deepEqual(종류['preview-approval'].meta.choices.map((c) => c.name), ['A', 'B']);
+  assert.ok(종류['preview-approval'].id.startsWith('pv:'));
+  // 화면에 그대로 나가는 제목과 요약에는 가운뎃점과 줄표를 쓰지 않는다(괄호 표기)
+  for (const x of r.snapshot.items) {
+    assert.ok(!/[·—]/.test(x.title), `제목에 가운뎃점이나 줄표: ${x.title}`);
+    assert.ok(!/[·—]/.test(x.summary || ''), `요약에 가운뎃점이나 줄표: ${x.summary}`);
+  }
+  assert.equal(종류['sales-followup'].title, '영업 팔로업 초안 (시험학교)');
+  assert.equal(종류['auto-patch'].title, '서버 변경 반영 승인 (origin-plan)');
+  assert.match(종류['preview-approval'].title, /^시안 고르기 \(.+\)$/);
+  assert.match(종류['reels-dm'].title, /^릴스 댓글 DM 연결 승인( \(.+\))?$/);
+});
+
+test('15. 스냅샷 — 최대 200건 · 850KB 이하로 자르고(진행 중 항목을 먼저 남김) 서버가 받는다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t);
+  const items = {};
+  const 지금 = Date.now();
+  for (let i = 0; i < 260; i++) {
+    const token = i.toString(16).padStart(10, '0');
+    items[token] = { token, seq: i, kind: 'server-patch', refId: `p${i}`, fingerprint: `f${i}`, channel: 'workspace', displayText: '긴 글 '.repeat(1500),
+      status: i < 30 ? 'pending' : 'done', sentAt: new Date(지금 - i * 1000).toISOString(), executedAt: new Date(지금 - i * 1000).toISOString() };
+  }
+  fs.mkdirSync(path.dirname(판.액션상태), { recursive: true });
+  fs.writeFileSync(판.액션상태, JSON.stringify({ version: 1, schema: 액션.상태스키마, items, processedKeys: [], seq: 260 }));
+  const r = 동기.스냅샷짓기({ env: 판.env, 전환점검포함: false });
+  assert.ok(r.snapshot.items.length <= 200);
+  assert.ok(r.bytes <= 850 * 1024, String(r.bytes));
+  assert.equal(r.snapshot.items.filter((x) => x.status === 'pending').length, 30, '대기 항목은 하나도 빠지지 않는다');
+  assert.doesNotThrow(() => s.normalize(r.snapshot, { now: Date.now() }));
+});
+
+test('16. 서버 넘김 점검 — 전환점검 표를 serverHandoff 꼴로 옮기고, 점검이 던져도 빈 배열', () => {
+  const 표 = [{ 작업: 'origin-plan', 적용24시간: 1, 적용7일: 3, 이미7일: 0, 충돌7일: 0, 거절7일: 1, 대기: 2, 판단: '아직 켜 두세요: 미해결 대기 2건', 끄기준비: false }];
+  assert.deepEqual(동기.넘김점검(() => ({ 표 }), { 저장소들: [] }), [{ job: 'origin-plan', applied24h: 1, applied7d: 3, already7d: 0, conflict7d: 0, rejected7d: 1, pending: 2, verdict: '아직 켜 두세요: 미해결 대기 2건', canDisableApp: false }]);
+  assert.deepEqual(동기.넘김점검(() => { throw new Error('읽기 실패'); }, { 저장소들: [] }), []);
+});
+
+// ── 동기화 ───────────────────────────────────────────────────────────────────
+
+test('17. 미리보기(dryRun) — 로그인 · 네트워크 0회, ack 파일도 쓰지 않는다', async (t) => {
+  const 판 = 자리(t);
+  await 액션하나(판);
+  let 열림 = 0;
+  const r = await 동기.동기화실행({ env: 판.env, connect: async () => { 열림++; return {}; }, 전환점검포함: false });
+  assert.equal(r.sent, false); assert.equal(열림, 0);
+  assert.equal(r.counts.pending, 1); assert.ok(r.bytes > 0); assert.equal(r.snapshot.version, 1);
+  assert.equal(fs.existsSync(동기.기본ack경로(판.env)), false);
+});
+
+test('18. 시험 자리 가드 — connect를 주입하지 않으면 실제 네트워크 0회(TEST_NO_CONNECT), 비차단동기화도 건너뜀', async (t) => {
+  const 판 = 자리(t);
+  const 원래 = globalThis.fetch; let 부름 = 0;
+  globalThis.fetch = async () => { 부름++; throw new Error('네트워크'); };
+  t.after(() => { globalThis.fetch = 원래; });
+  const r = await 동기.동기화실행({ env: 판.env, dryRun: false, 전환점검포함: false });
+  assert.equal(r.skipped, true); assert.equal(r.reason, 'TEST_NO_CONNECT');
+  const b = await 동기.비차단동기화({ env: 판.env });
+  assert.equal(b.reason, 'TEST_NO_CONNECT');
+  const b2 = await 동기.비차단동기화({ env: { ...판.env, NODE_TEST_CONTEXT: undefined } });
+  assert.equal(b2.skipped, true);
+  assert.equal(부름, 0);
+});
+
+test('19. ack 파일 자리 — 운영은 %LOCALAPPDATA%\\synk\\telegram-actions\\workspace-sync-ack.json, 격리면 액션 state 옆 .ws-ack.json', () => {
+  assert.equal(동기.기본ack경로({ LOCALAPPDATA: path.join('L') }), path.join('L', 'synk', 'telegram-actions', 'workspace-sync-ack.json'));
+  assert.equal(동기.기본ack경로({}, path.join('X', 'actions.json')), path.resolve('X', 'actions.ws-ack.json'));
+});
+
+test('20. E2E 승인 — 올림 → 워크스페이스 approve → PC approved + 두 번째 sync로 ack 정리 → 실행 완료 → 워크스페이스 done, 로그아웃', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  const r = await 액션하나(판);
+  const 첫 = await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  assert.equal(첫.ok, true, JSON.stringify(첫)); assert.deepEqual(첫.applied, []);
+  const 화면 = s.service.workspace(s.admin);
+  const 줄 = 화면.items.find((x) => x.id === `act:${r.token}`);
+  assert.equal(줄.status, 'pending'); assert.equal(줄.okLabel, '✅ DM 등록 승인');
+  const 결정 = s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' }).decision;
+  const 둘 = await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  assert.equal(둘.ok, true, JSON.stringify(둘));
+  assert.deepEqual(둘.applied.map((x) => [x.id, x.status]), [[줄.id, 'approved']]);
+  assert.equal(액션항목(판, r.token).status, 'approved');
+  assert.equal(둘.second.ok, true, '새 결정이 있으면 곧바로 두 번째 sync');
+  assert.equal(s.store.all('opsApprovalDecisions').length, 0, '두 번째 sync의 ackIds로 서버 대기 결정이 지워졌다');
+  assert.ok(s.store.get('opsApprovalMeta', 'meta').acked.some((x) => x.decisionId === 결정.decisionId));
+  assert.deepEqual(동기.ack읽기(동기.기본ack경로(판.env)), [], '확정된 ack는 파일에서 덜어 낸다');
+  assert.equal(s.service.workspace(s.admin).items.find((x) => x.id === 줄.id).status, 'approved');
+  // 트랙 실행기가 실행을 마친다
+  const c = 액션.실행클레임(r.token, { kind: 'reels-dm', refId: 'ep1/item1/p1', fingerprint: 'plan-1', env: 판.env });
+  await 액션.실행완료(r.token, { execId: c.execId, status: 'done', replyText: 'DM 등록을 마쳤어요', env: 판.env });
+  const 셋 = await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  assert.equal(셋.ok, true);
+  const 끝 = s.service.workspace(s.admin).items.find((x) => x.id === 줄.id);
+  assert.equal(끝.status, 'done'); assert.equal(끝.meta.resultSummary, 'DM 등록을 마쳤어요'); assert.equal(끝.meta.decidedSource, 'workspace');
+  assert.equal(선.호출.filter((x) => x === '/api/logout').length, 3, '회차마다 finally에서 로그아웃');
+});
+
+test('21. E2E 응답 유실 — 첫 sync 응답을 잃어도, 두 번째 sync가 실패해도 결정은 유실 · 중복 없이 다음 sync에서 마무리', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t);
+  const r = await 액션하나(판);
+  await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect }));
+  const 줄 = s.service.workspace(s.admin).items[0];
+  const 결정 = s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'reject' }).decision;
+  // ① 첫 sync 응답 유실 — PC는 아무것도 반영하지 않았고 서버 결정도 남는다
+  const 유실 = await 동기.동기화실행(동기옵션(판, { connect: 이음(s, { 잃음: (호출) => 호출.length === 1 }).connect }));
+  assert.equal(유실.ok, false);
+  assert.equal(액션항목(판, r.token).status, 'pending');
+  assert.equal(s.store.all('opsApprovalDecisions').length, 1);
+  // ② 다시 받음 → 반영, 그러나 두 번째 sync가 실패 → ack는 파일에 남는다
+  const 반쯤 = await 동기.동기화실행(동기옵션(판, { connect: 이음(s, { 잃음: (호출) => 호출.filter((x) => x.endsWith('/sync')).length === 2 }).connect }));
+  assert.equal(반쯤.ok, true); assert.equal(반쯤.second.ok, false);
+  assert.equal(액션항목(판, r.token).status, 'rejected');
+  assert.deepEqual(동기.ack읽기(동기.기본ack경로(판.env)), [결정.decisionId.toLowerCase()]);
+  // ③ 다음 sync — 밀린 ack를 보내 서버가 정리하고, 같은 결정이 다시 와도 멱등
+  const 끝 = await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect }));
+  assert.equal(끝.ok, true); assert.deepEqual(끝.applied, []);
+  assert.equal(s.store.all('opsApprovalDecisions').length, 0);
+  assert.deepEqual(동기.ack읽기(동기.기본ack경로(판.env)), []);
+  assert.equal(액션항목(판, r.token).status, 'rejected');
+  assert.equal(s.service.workspace(s.admin).items[0].status, 'rejected');
+});
+
+test('22. E2E 되돌리기 — 워크스페이스에서 cancel하면 PC sync 뒤에도 pending 그대로', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  const r = await 액션하나(판);
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  const 줄 = s.service.workspace(s.admin).items[0];
+  const 결정 = s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' }).decision;
+  assert.equal(s.service.cancel(s.admin, { id: 줄.id, decisionId: 결정.decisionId }).cancelled, true);
+  const 뒤 = await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  assert.equal(뒤.ok, true); assert.deepEqual(뒤.applied, []);
+  assert.equal(액션항목(판, r.token).status, 'pending');
+  assert.equal(s.service.workspace(s.admin).counts.pending, 1);
+});
+
+test('23. E2E 시안 — choose와 reject + 사유가 고르심기록.jsonl(정형 문구)과 feedback.jsonl(사유)로 나뉘어 저장되고 워크스페이스는 마감으로 보인다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  const 가 = await 시안하나(판, 'g1', ['A=창가 판', 'B=골목 판']);
+  const 나 = await 시안하나(판, 'g2', ['A=창가 판']);
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  const 줄들화면 = s.service.workspace(s.admin).items;
+  const 가줄 = 줄들화면.find((x) => x.id === `pv:${가.token}`); const 나줄 = 줄들화면.find((x) => x.id === `pv:${나.token}`);
+  assert.deepEqual(가줄.meta.choices.map((c) => c.index), [0, 1]);
+  s.service.decide(s.admin, { id: 가줄.id, fingerprint: 가줄.fingerprint, decision: 'choose', choiceIndex: 0 });
+  s.service.decide(s.admin, { id: 나줄.id, fingerprint: 나줄.fingerprint, decision: 'reject', feedback: '얼굴이 너무 어두워요' });
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.applied.length, 2, JSON.stringify(r));
+  const 고르심 = 줄들(판.장부).filter((e) => e.종류 === '고르심');
+  assert.deepEqual(고르심.map((e) => [e.묶음, e.말씀, e.고름]).sort(), [['g1', '워크스페이스: A', ['A']], ['g2', '워크스페이스: 다시', []]]);
+  assert.ok(!fs.readFileSync(판.장부, 'utf8').includes('어두워요'));
+  assert.ok(줄들(판.피드백).some((x) => x.묶음 === 'g2' && String(x.지적).includes('얼굴이 너무 어두워요')));
+  const 끝 = s.service.workspace(s.admin).items;
+  assert.equal(끝.find((x) => x.id === 가줄.id).status, 'done');
+  assert.equal(끝.find((x) => x.id === 나줄.id).status, 'done_rejected');
+  assert.equal(s.store.all('opsApprovalDecisions').length, 0);
+});
+
+test('24. 트리거 — 새로 반영한 트랙만 한 번 띄우고(주입한 spawn), 미리보기 · 결정 없음이면 띄우지 않는다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  const 띄움 = [];
+  const spawnImpl = (실행, 인자, 옵션) => { 띄움.push({ 인자, detached: 옵션.detached, 표지: 옵션.env.SYNK_OPS_APPROVAL_TRIGGERED }); return { on() {}, unref() {} }; };
+  await 액션하나(판);
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect, 트리거: true, spawnImpl }));
+  assert.equal(띄움.length, 0, '새 결정이 없으면 띄우지 않는다');
+  await 동기.동기화실행({ env: 판.env, 트리거: true, spawnImpl, 전환점검포함: false });
+  assert.equal(띄움.length, 0, '미리보기는 띄우지 않는다');
+  const 줄 = s.service.workspace(s.admin).items[0];
+  s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' });
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 선.connect, 트리거: true, spawnImpl }));
+  assert.equal(r.triggered.length, 1);
+  assert.equal(띄움.length, 1); assert.ok(띄움[0].인자[0].endsWith('릴스DM자동연결.js')); assert.deepEqual(띄움[0].인자.slice(1), ['--실행']);
+  assert.equal(띄움[0].detached, true); assert.equal(띄움[0].표지, '1');
+  // 시험 자리에서 spawnImpl 없이 트리거하면 실제 자식은 띄우지 않는다
+  const 판2 = 자리(t); const s2 = await 서버(t); const 선2 = 이음(s2);
+  await 액션하나(판2);
+  await 동기.동기화실행(동기옵션(판2, { connect: 선2.connect }));
+  const 줄2 = s2.service.workspace(s2.admin).items[0];
+  s2.service.decide(s2.admin, { id: 줄2.id, fingerprint: 줄2.fingerprint, decision: 'approve' });
+  const r2 = await 동기.동기화실행(동기옵션(판2, { connect: 선2.connect, 트리거: true }));
+  assert.deepEqual(r2.triggered, []);
+  assert.deepEqual(동기.트랙명령('auto-patch').slice(1), ['--승인반영']);
+  assert.deepEqual(동기.트랙명령('sales-followup').slice(1), ['동기화', '--실행']);
+});
+
+test('25. 결정 반영 영구 건너뜀 — 판을 올린 뒤 PC에서 먼저 처리된 결정(NOT_PENDING)은 ack해 서버 대기에서 지운다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  const r = await 액션하나(판);
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  const 줄 = s.service.workspace(s.admin).items[0];
+  s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' });
+  // 판을 올린 바로 뒤(서버는 아직 pending으로 본다) PC에서 텔레그램으로 먼저 거절됐다 — 경합
+  const 경합 = { connect: async () => {
+    const ws = await 선.connect();
+    return { post: async (p, body) => {
+      const r2 = await ws.post(p, body);
+      if (p.endsWith('/sync') && 선.동기수() === 2) 액션.외부결정적용({ token: r.token, decision: 'reject', fingerprint: 'plan-1', decisionId: 'local-1' }, { env: 판.env });
+      return r2;
+    } };
+  } };
+  const 뒤 = await 동기.동기화실행(동기옵션(판, 경합));
+  assert.equal(뒤.ok, true);
+  assert.deepEqual(뒤.skippedDecisions.map((x) => x.reason), ['NOT_PENDING']);
+  assert.equal(액션항목(판, r.token).status, 'rejected');
+  assert.equal(s.store.all('opsApprovalDecisions').length, 0);
+});
+
+test('26. CLI — 기본은 미리보기, --실행 · --트리거 · --저장소를 넘기고, 모르는 옵션은 끝 코드 2', async () => {
+  assert.deepEqual(CLI.인자([]), { 실행: false, 트리거: false, json: false, 저장소: null });
+  assert.equal(CLI.인자(['--실행', '--트리거', '--json']).트리거, true);
+  assert.throws(() => CLI.인자(['--실행', '--미리보기']));
+  const 받은 = [];
+  const 동기화 = async (o) => { 받은.push(o); return { ok: true, sent: !o.dryRun, bytes: 10, counts: { total: 1, pending: 1 }, warnings: [] }; };
+  const 찍음 = [];
+  assert.equal(await CLI.main([], { out: (x) => 찍음.push(x), 동기화 }), 0);
+  assert.equal(받은[0].dryRun, true);
+  assert.equal(await CLI.main(['--실행', '--트리거', '--저장소', 'X'], { out: () => {}, 동기화, 정본판정: () => true }), 0);
+  assert.equal(받은[1].dryRun, false); assert.equal(받은[1].트리거, true); assert.equal(받은[1].시안저장소, path.resolve('X'));
+  assert.equal(받은[1].repoRoot, path.resolve('X'));
+  assert.equal(await CLI.main(['--이상'], { out: () => {}, err: () => {}, 동기화 }), 2);
+  assert.match(찍음[0], /미리보기/);
+});
+
+// ── 1차 교차 검수 보완(12-07) ────────────────────────────────────────────────
+
+const 잠깐 = (ms) => new Promise((res) => setTimeout(res, ms));
+const 해시 = (파일) => require('node:crypto').createHash('sha256').update(fs.readFileSync(파일)).digest('hex');
+
+test('27. [PC GA1 · 회사 GA3] 1차 sync로 받아 간 결정은 PC가 ack하기 전에도 서버에서 되돌릴 수 없고, 같은 시각에도 두 sync가 모두 저장된다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t);
+  const 고정 = Date.now();
+  const clock = () => new Date(고정);
+  await 액션하나(판);
+  const 첫 = await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect, clock }));
+  assert.equal(첫.first.stored, true);
+  const 줄 = s.service.workspace(s.admin).items[0];
+  const 결정 = s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' }).decision;
+  // 1차 sync 응답을 받은 바로 뒤(PC가 아직 ack를 보내기 전) 관리자가 되돌리기를 누른다
+  const 되돌림 = [];
+  const 선 = 이음(s);
+  const 엿봄 = { connect: async () => {
+    const ws = await 선.connect();
+    return { post: async (p, body) => {
+      const r = await ws.post(p, body);
+      if (p.endsWith('/sync') && 선.동기수() === 1) {
+        try { s.service.cancel(s.admin, { id: 줄.id, decisionId: 결정.decisionId }); 되돌림.push('취소됨'); } catch (e) { 되돌림.push(e.code); }
+        되돌림.push(s.service.workspace(s.admin).items[0].pendingDecision?.canCancel);
+      }
+      return r;
+    } };
+  } };
+  const 둘 = await 동기.동기화실행(동기옵션(판, { ...엿봄, clock }));
+  assert.deepEqual(되돌림, ['SYNK_OPS_RECEIVED', false], '받아 간 결정은 되돌리지 못한다');
+  assert.equal(둘.ok, true, JSON.stringify(둘));
+  assert.deepEqual(둘.applied.map((x) => x.status), ['approved'], 'PC는 받은 결정을 그대로 반영한다');
+  // 시계가 멈춰 있어도(같은 밀리초) 두 판이 모두 저장된다 — generatedAt이 직전 판보다 1ms씩 늦다
+  assert.equal(둘.first.stored, true); assert.equal(둘.second.stored, true);
+  const 마지막 = 동기.ack판읽기(동기.기본ack경로(판.env)).lastGeneratedAt;
+  assert.ok(Date.parse(마지막) >= 고정 + 2, 마지막);
+  assert.equal(s.service.workspace(s.admin).items[0].status, 'approved');
+});
+
+test('28. [PC GA2] 상태 파일이 깨져 읽지 못하면 부분 판을 올리지 않는다(PARTIAL_READ, 업로드 0회) — 서버의 기존 판과 대기 결정이 그대로', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t);
+  // 파일이 아직 없는 첫 실행은 오류가 아니다
+  assert.equal(동기.스냅샷짓기({ env: 판.env, 전환점검포함: false }).partialRead, false);
+  await 액션하나(판);
+  await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect }));
+  const 줄 = s.service.workspace(s.admin).items[0];
+  s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' });
+  fs.writeFileSync(판.액션상태, '{ 깨진 json');
+  const 판짓기 = 동기.스냅샷짓기({ env: 판.env, 전환점검포함: false });
+  assert.equal(판짓기.partialRead, true); assert.equal(판짓기.warnings[0].source, 'telegram-actions');
+  let 올림 = 0; let 열림 = 0;
+  const r = await 동기.동기화실행(동기옵션(판, { connect: async () => { 열림++; return { post: async () => { 올림++; return { ok: true }; } }; } }));
+  assert.equal(r.ok, false); assert.equal(r.sent, false); assert.equal(r.reason, 'PARTIAL_READ');
+  assert.equal(올림, 0); assert.equal(열림, 0);
+  const 화면 = s.service.workspace(s.admin);
+  assert.equal(화면.items.length, 1); assert.equal(화면.items[0].id, 줄.id);
+  assert.equal(s.store.all('opsApprovalDecisions').length, 1, '대기 결정이 그대로 남는다');
+  // CLI도 실패(끝 코드 1)로 알린다
+  assert.equal(await CLI.main(['--실행'], { out: () => {}, 동기화: async () => r }), 1);
+});
+
+test('29. [PC GA3] 상세 본문의 링크 쿼리 · 조각을 떼고 해외 전화번호를 가린다(날짜 · 시각 · 버전은 그대로)', async (t) => {
+  const 판 = 자리(t);
+  const 본문 = [
+    '릴스: https://www.instagram.com/reel/abc/?igsh=secret123',
+    '자료: https://example.test/file#token=abc',
+    '로그인 주소: https://user:pw@example.test/x',
+    '연락: +1-415-555-0199, (415) 555-0199, 415-555-0199, +44 20 7946 0958, +81-3-1234-5678, +82 10-1234-5678',
+    '날짜 2026-12-07, 시각 2026-12-07T03:00:00.000+09:00, 버전 1.2.3, 수 1234567',
+  ].join('\n');
+  const r = await 액션.보내기({ kind: 'reels-dm', refId: 'ep9/item1/p9', fingerprint: 'plan-9', text: 본문, meta: { episode: '9화', keyword: '자료' }, env: 판.env });
+  assert.equal(r.ok, true);
+  const 줄 = 동기.스냅샷짓기({ env: 판.env, 전환점검포함: false }).snapshot.items[0];
+  assert.ok(줄.detail.includes('https://www.instagram.com/reel/abc/'), 줄.detail);
+  for (const x of ['igsh', 'secret123', 'token=abc', 'user:pw', '415-555-0199', '(415)', '7946', '1234-5678', '+1', '+44', '+81', '+82']) assert.ok(!줄.detail.includes(x), `${x}가 남았다: ${줄.detail}`);
+  for (const x of ['2026-12-07,', '2026-12-07T03:00:00.000+09:00', '1.2.3', '1234567']) assert.ok(줄.detail.includes(x), `${x}가 사라졌다: ${줄.detail}`);
+  assert.equal(동기.마스킹글('https://example.test/a/b'), 'https://example.test/a/b');
+});
+
+test('30. [PC GA4 · CA1 · R3 GA9] 첨부 파일 — 명시한 workspace는 코드 2로 거절(장부 · state 무변경), 운영 기본은 텔레그램 단독으로 파일을 보내고 워크스페이스 판에는 올리지 않는다, 파일 없으면 workspace 단독', async (t) => {
+  const 판 = 자리(t);
+  const 파일 = path.join(판.폴더, '시안.png'); fs.writeFileSync(파일, 'png');
+  // (1) 명시 workspace + 파일
+  const 액션거절 = await 액션.보내기({ kind: 'reels-dm', refId: 'f/1', fingerprint: 'f1', text: '글', filePath: 파일, env: 판.env });
+  assert.equal(액션거절.ok, false); assert.equal(액션거절.코드, 2); assert.match(액션거절.error, /워크스페이스 운영 승인함에 직접 올릴 수 없다/);
+  assert.equal(fs.existsSync(판.액션상태), false, '액션 state를 만들지 않는다');
+  const 시안거절 = await 승인.보내기({ 묶음: 'f1', 편: '봄 편', 단계: '이미지', 후보: ['A=창가 판'], 누가: '아르곤', 고름: 'A', 장부: 판.장부, env: 판.env, 파일 });
+  assert.equal(시안거절.ok, false); assert.equal(시안거절.코드, 2); assert.match(시안거절.error, /시안 파일\(--파일\)/);
+  assert.equal(fs.existsSync(판.장부), false, '예측도 장부에 쓰지 않는다'); assert.equal(fs.existsSync(판.시안상태), false);
+  // (2) 운영 기본(명시 없음) + 파일 → telegram 단독: 텔레그램으로 실물 파일을 보내고, 워크스페이스에는 껍데기 카드를 올리지 않는다
+  const 정보 = 액션.전달채널정보({ NODE_TEST_CONTEXT: '' });
+  assert.deepEqual(정보, { channel: 'workspace', explicit: false });
+  const tg = require('../tools/lib/텔레그램시안.js');
+  const 원래 = tg.시안보내기; const 보냄 = [];
+  tg.시안보내기 = async (대상, o) => { 보냄.push({ 대상, 파일: o.filePath }); return { ok: true, chat_id: '12345', message_id: 41, method: 'sendDocument' }; };
+  t.after(() => { tg.시안보내기 = 원래; });
+  const 기본env = { ...판.env, NODE_TEST_CONTEXT: '', SYNK_TELEGRAM_TEST_BOT_TOKEN: '999999:TEST-test-test-test-test-test', SYNK_TELEGRAM_ALLOWED_USERS: '12345' };
+  delete 기본env.SYNK_OPS_APPROVAL_CHANNEL;
+  const 둘 = await 액션.보내기({ kind: 'reels-dm', refId: 'f/2', fingerprint: 'f2', text: '시안 확인', filePath: 파일, 대상: 'telegram:12345', env: 기본env });
+  assert.equal(둘.ok, true, JSON.stringify(둘));
+  assert.equal(보냄.length, 1); assert.equal(보냄[0].파일, path.resolve(파일));
+  const 둘항목 = 액션항목(판, 둘.token);
+  assert.equal(둘항목.channel, 'telegram'); assert.equal(둘항목.hasFile, true); assert.equal(둘항목.displayText, '시안 확인'); assert.equal(둘항목.message_id, 41);
+  assert.equal(동기.스냅샷짓기({ env: 판.env, 전환점검포함: false }).snapshot.items.some((x) => x.id === `act:${둘.token}`), false, '파일이 붙은 항목은 워크스페이스 판에 오르지 않는다');
+  // (3) 운영 기본 + 파일 없음 → workspace 단독, 텔레그램 0회
+  보냄.length = 0;
+  const 셋 = await 액션.보내기({ kind: 'reels-dm', refId: 'f/3', fingerprint: 'f3', text: '파일 없는 요청', env: 기본env });
+  assert.equal(셋.ok, true); assert.equal(셋.channel, 'workspace'); assert.equal(보냄.length, 0);
+  // 시안도 운영 기본 + 파일이면 workspace로 저장하지 않고 텔레그램 단독으로 간다
+  const 시안둘 = await 승인.보내기({ 묶음: 'f2', 편: '봄 편', 단계: '이미지', 후보: ['A=창가 판'], 누가: '아르곤', 고름: 'A', 장부: 판.장부, env: 기본env, 파일, 대상: 'telegram:12345' });
+  assert.equal(시안둘.ok, true, JSON.stringify(시안둘));
+  assert.equal(시안항목(판, 시안둘.token).channel, 'telegram'); assert.equal(보냄.length, 1); assert.equal(보냄[0].파일, path.resolve(파일));
+  assert.equal(동기.스냅샷짓기({ env: 판.env, 전환점검포함: false }).snapshot.items.some((x) => x.id === `pv:${시안둘.token}`), false, '파일이 붙은 시안은 워크스페이스 판에 오르지 않는다');
+});
+
+/** 비격리(운영 사본 흉내) 시안 판 — 임시 LOCALAPPDATA의 기본 state + 임시 저장소 정본 장부 */
+function 운영흉내(t) {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ws-ops-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const 저장소 = path.join(폴더, 'repo');
+  const 장부 = path.join(저장소, 'docs', '_ops', '고르심기록.jsonl');
+  fs.mkdirSync(path.dirname(장부), { recursive: true });
+  const env = { LOCALAPPDATA: path.join(폴더, 'local'), SYNK_OPS_APPROVAL_CHANNEL: 'workspace' };
+  const 상태 = 승인.기본상태경로(env);
+  const 넣기 = (묶음, token, 후보 = ['A']) => {
+    장부도구.예측({ 묶음, 편: '봄 편', 단계: '이미지', 후보: 후보.map((x) => `${x}=판`), 누가: '아르곤', 고름: 후보[0] }, 장부);
+    const 예측 = 장부도구.묶음들(장부도구.읽기(장부)).get(묶음).예측.map((e) => ({ ...e }));
+    const s = fs.existsSync(상태) ? JSON.parse(fs.readFileSync(상태, 'utf8')) : { items: {} };
+    s.items[token] = { token, seq: Object.keys(s.items).length + 1, 묶음, 후보, predictionEvents: 예측, channel: 'workspace', displayText: '시안', status: 'pending', sentAt: new Date().toISOString() };
+    fs.mkdirSync(path.dirname(상태), { recursive: true }); fs.writeFileSync(상태, JSON.stringify(s));
+    return s.items[token];
+  };
+  return { 폴더, 저장소, 장부, env, 상태, 넣기, 항목: (token) => JSON.parse(fs.readFileSync(상태, 'utf8')).items[token] };
+}
+
+test('31. [PC GA5] 정본(비격리) 시안 결정은 원격 정본에 오르기 전까지 「처리 중」, ws:<decisionId> 행이 원격에서 보이면 그때 closed · done', async (t) => {
+  const o = 운영흉내(t);
+  const it = o.넣기('w1', 'a1b2c3d4e5');
+  const 남은 = [];
+  const 옵션 = { env: o.env, 저장소: o.저장소, _정본저장소인가: () => true, _게시: { 종류: '운영', 남은장부적기: (경로들) => { 남은.push(...경로들); } } };
+  const r = await 승인.외부결정적용({ token: it.token, decision: 'approve', fingerprint: 승인.시안지문(it), decisionId: 'd-ops-1', decidedBy: 'u1' }, 옵션);
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.status, 'approved');
+  assert.ok(남은.includes('docs/_ops/고르심기록.jsonl'), '운영 사본 갱신이 올리도록 남은장부에 적었다');
+  let 지금 = o.항목(it.token);
+  assert.equal(지금.status, 'approved'); assert.equal(지금.remotePublished, false); assert.equal(지금.decidedSource, 'workspace');
+  assert.equal(동기.시안항목(지금).status, 'executing', '원격에 오르기 전에는 done이 아니다');
+  // 원격 장부에 아직 그 행이 없으면 그대로
+  assert.deepEqual(승인.워크스페이스게시확정({ env: o.env, 저장소: o.저장소, 원격장부글: '' }).승격, []);
+  assert.equal(o.항목(it.token).status, 'approved');
+  // 원격 장부(방금 올린 정본)에 ws:d-ops-1 행이 보이면 closed로 올린다
+  const 원격 = fs.readFileSync(o.장부, 'utf8');
+  assert.ok(원격.includes('ws:d-ops-1'));
+  const 확정 = 승인.워크스페이스게시확정({ env: o.env, 저장소: o.저장소, 원격장부글: 원격 });
+  assert.deepEqual(확정.승격, [it.token]);
+  지금 = o.항목(it.token);
+  assert.equal(지금.status, 'closed'); assert.equal(지금.remotePublished, true); assert.equal(지금.판정, '승인');
+  assert.equal(동기.시안항목(지금).status, 'done');
+  // 다시 반영 요청이 와도 멱등
+  assert.deepEqual(await 승인.외부결정적용({ token: it.token, decision: 'approve', fingerprint: 승인.시안지문(it), decisionId: 'd-ops-1' }, 옵션), { ok: true, alreadyApplied: true, status: 'closed' });
+  // 반려도 원격 확인 전에는 executing_reject
+  const 둘 = o.넣기('w2', 'f0e1d2c3b4');
+  await 승인.외부결정적용({ token: 둘.token, decision: 'reject', feedback: '다시', decisionId: 'd-ops-2' }, 옵션);
+  assert.equal(동기.시안항목(o.항목(둘.token)).status, 'executing_reject');
+  승인.워크스페이스게시확정({ env: o.env, 저장소: o.저장소, 원격장부글: fs.readFileSync(o.장부, 'utf8') });
+  assert.equal(동기.시안항목(o.항목(둘.token)).status, 'done_rejected');
+});
+
+test('32. [PC GA6] 개발 워크트리를 시안 저장소로 주면 운영 시안 결정을 그 장부에 쓰지 않고 거절, CLI --저장소도 정본일 때만 시안 저장소로 넘긴다', async (t) => {
+  const o = 운영흉내(t);
+  const it = o.넣기('w3', '0a1b2c3d4e');
+  const 앞장부 = fs.readFileSync(o.장부, 'utf8');
+  const r = await 승인.외부결정적용({ token: it.token, decision: 'approve', decisionId: 'd-dev-1' }, { env: o.env, 저장소: o.저장소 });
+  assert.equal(r.ok, false); assert.equal(r.코드, 2); assert.match(r.error, /공용 작업본이나 등록된 운영 사본만/);
+  assert.equal(fs.readFileSync(o.장부, 'utf8'), 앞장부, '개발 워크트리 장부에 쓰지 않았다');
+  assert.equal(o.항목(it.token).status, 'pending');
+  assert.equal(승인.정본저장소인가(o.저장소), false);
+  // CLI: 정본이 아닌 --저장소는 실행기 위치(repoRoot)에만 쓴다
+  const 받은 = [];
+  const 동기화 = async (x) => { 받은.push(x); return { ok: true, sent: true, counts: {}, warnings: [] }; };
+  assert.equal(await CLI.main(['--실행', '--저장소', o.저장소], { out: () => {}, 동기화 }), 0);
+  assert.equal(받은[0].repoRoot, path.resolve(o.저장소)); assert.equal(받은[0].시안저장소, undefined);
+});
+
+test('33. [PC GA7 · R3 GA4] 영업 CLI — 임시 보관함 · 저장소 안 보관함이나 격리 state로 도는 회차는 운영 승인함 동기화를 0회 부른다', async (t) => {
+  const cli = await import(pathToFileURL(path.join(뿌리, 'tools', '영업자동화', 'cli.mjs')).href);
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ws-sales-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  // 시험은 임시 폴더 뿌리(임시뿌리)를 바꿔 넣어 「임시 폴더 밖 운영 보관함」을 흉내 낸다
+  const 가짜임시 = path.join(폴더, 'tmp'); fs.mkdirSync(가짜임시);
+  const 운영 = path.join(폴더, '운영보관함'); fs.mkdirSync(운영);
+  const 임시 = path.join(가짜임시, '임시보관함'); fs.mkdirSync(임시);
+  const 뿌리주입 = { 임시뿌리: 가짜임시 };
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, dir: 운영, env: { SYNK_SALES_DIR: 운영 }, ...뿌리주입 }), true);
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, env: { SYNK_SALES_DIR: 운영 }, ...뿌리주입 }), true);
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, dir: 운영, env: {}, ...뿌리주입 }), false, '기본 보관함과 다른 --보관폴더는 동기화하지 않는다(R4 GA4)');
+  assert.equal(cli.워크스페이스동기허용({ 실행: false, dir: 운영, env: {}, ...뿌리주입 }), false);
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, dir: 임시, env: { SYNK_SALES_DIR: 운영 }, ...뿌리주입 }), false);
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, dir: path.join(뿌리, 'docs', '영업보관'), env: {}, ...뿌리주입 }), false, '저장소 안 보관함은 격리');
+  // 임시뿌리를 주지 않으면 진짜 os.tmpdir()이 기준이라 임시 폴더 안의 보관함은 언제나 격리다
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, dir: 운영, env: {} }), false);
+  for (const 열쇠 of ['SYNK_SALES_VAULT_DIR', 'SYNK_TELEGRAM_ACTIONS_STATE', 'SYNK_PREVIEW_APPROVAL_STATE', 'NODE_TEST_CONTEXT']) {
+    assert.equal(cli.워크스페이스동기허용({ 실행: true, dir: 운영, env: { [열쇠]: '1' }, ...뿌리주입 }), false, 열쇠);
+  }
+  // 실제 main — 임시 보관함(--보관폴더)이면 앞쪽 동기화를 부르지 않는다
+  let 부름 = 0;
+  const 동기스파이 = async () => { 부름++; return { ok: true, skipped: true }; };
+  await assert.rejects(cli.main(['동기화', '--실행', '--보관폴더', 임시], { 출력: () => {}, env: { SYNK_SALES_DIR: 운영 }, 워크스페이스동기화: 동기스파이, ...뿌리주입 }));
+  assert.equal(부름, 0);
+  // 운영 보관함이면 앞쪽 동기화를 부른다(배선 확인 — 그 뒤 동기화는 시험 격리 주입이 없어 거절된다)
+  await assert.rejects(cli.main(['동기화', '--실행', '--보관폴더', 운영], { 출력: () => {}, env: { SYNK_SALES_DIR: 운영 }, 워크스페이스동기화: 동기스파이, ...뿌리주입 }));
+  assert.equal(부름, 1);
+});
+
+test('34. [PC GA8] 넘김 점검은 공용 작업본과 운영 사본의 큐를 모두 합친다 — 어느 쪽이든 대기가 있으면 끄지 말라고 한다', () => {
+  const 줄 = (대기, 끄기준비, 적용 = 0) => ({ 작업: 'origin-plan', 적용24시간: 적용, 적용7일: 적용, 이미7일: 0, 충돌7일: 0, 거절7일: 0, 대기, 판단: 끄기준비 ? '서버만으로 충분' : `아직 켜 두세요: 대기 ${대기}건`, 끄기준비 });
+  const 본 = [];
+  const 점검 = (o) => { 본.push(o.작업본); return { 표: [o.작업본 === '공용' ? 줄(0, true, 1) : 줄(1, false)] }; };
+  const r = 동기.넘김점검(점검, { 저장소들: ['공용', '운영'] });
+  assert.deepEqual(본, ['공용', '운영']);
+  assert.equal(r.length, 1);
+  assert.equal(r[0].pending, 1); assert.equal(r[0].applied24h, 1); assert.equal(r[0].canDisableApp, false); assert.match(r[0].verdict, /아직 켜 두세요/);
+  // 스냅샷도 repoRoot(운영 사본)의 대기를 반영한다
+  const 판 = 동기.스냅샷짓기({ env: { LOCALAPPDATA: os.tmpdir(), SYNK_TELEGRAM_ACTIONS_STATE: path.join(os.tmpdir(), 'no-such-actions.json'), SYNK_PREVIEW_APPROVAL_STATE: path.join(os.tmpdir(), 'no-such-preview.json') },
+    repoRoot: '운영', 전환점검: 점검, 점검저장소: ['공용', '운영'] });
+  assert.equal(판.snapshot.serverHandoff[0].pending, 1); assert.equal(판.snapshot.serverHandoff[0].canDisableApp, false);
+  // 양쪽 다 준비됐을 때만 끌 수 있다
+  assert.equal(동기.넘김점검(() => ({ 표: [줄(0, true, 2)] }), { 저장소들: ['공용', '운영'] })[0].canDisableApp, true);
+  // 기본 목록은 지정한 repoRoot를 먼저 넣고 실경로로 겹침을 뺀다
+  const 목록 = 동기.점검저장소들(뿌리);
+  assert.equal(목록[0], path.resolve(뿌리));
+  assert.equal(new Set(목록.map((p) => fs.realpathSync.native(p).toLowerCase())).size, 목록.length);
+});
+
+test('35. [PC GA9] 승인된 패치 카드의 meta.repoRoot(검증된 운영 사본)를 실행기에 --저장소로 넘기고, 허용 밖 경로는 띄우지 않는다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  const 운영 = path.join(판.폴더, '운영사본');
+  fs.mkdirSync(path.join(운영, 'tools', '자동화서버'), { recursive: true });
+  fs.writeFileSync(path.join(운영, 'tools', '자동화서버', '대기패치처리.cjs'), '');
+  fs.writeFileSync(path.join(운영, 'tools', '릴스DM자동연결.js'), '');
+  const 밖 = path.join(판.폴더, '임의경로'); fs.mkdirSync(밖);
+  await 액션.보내기({ kind: 'server-patch', refId: 'patch-a', fingerprint: 'pa', text: '패치 A', meta: { jobId: 'origin-plan', repoRoot: 운영 }, env: 판.env });
+  await 액션.보내기({ kind: 'server-patch', refId: 'patch-b', fingerprint: 'pb', text: '패치 B', meta: { jobId: 'origin-plan', repoRoot: 밖 }, env: 판.env });
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect, repoRoot: 운영 }));
+  for (const 줄 of s.service.workspace(s.admin).items) s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' });
+  const 띄움 = [];
+  const spawnImpl = (실행, 인자) => { 띄움.push(인자); return { on() {}, unref() {} }; };
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 선.connect, repoRoot: 운영, 트리거: true, spawnImpl }));
+  assert.equal(r.applied.length, 2);
+  assert.equal(띄움.length, 1, JSON.stringify(띄움));
+  assert.ok(띄움[0][0].endsWith(path.join('자동화서버', '대기패치처리.cjs')));
+  assert.deepEqual(띄움[0].slice(1), ['--승인반영', '--저장소', path.resolve(운영)]);
+  assert.ok(!띄움.flat().includes(밖), '임의 외부 경로는 넘기지 않는다');
+  assert.equal(동기.허용저장소(밖, 운영), null);
+  assert.equal(동기.허용저장소(path.join(판.폴더, '없는곳'), 운영), null);
+  // 릴스 DM은 지정한 repoRoot가 공용 작업본과 다르면 그 저장소를 넘긴다
+  assert.deepEqual(동기.트랙작업들([{ id: 'act:0000000000', kind: 'reels-dm' }], { env: 판.env, repoRoot: 운영, 지정됨: true }), [{ kind: 'reels-dm', 저장소: 운영, 실행뿌리: path.resolve(운영) }]);
+  assert.deepEqual(동기.트랙작업들([{ id: 'act:0000000000', kind: 'reels-dm' }], { env: 판.env, repoRoot: 운영, 지정됨: false }), [{ kind: 'reels-dm', 실행뿌리: path.resolve(운영) }]);
+});
+
+test('36. [PC GA10] 화면 글이 없는 구형 대기 카드 — 릴스 DM은 계획 파일에서 본문을 되살리고, 못 살리면 확인 필요로 올려 승인을 막는다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t);
+  const 계획 = path.join(판.폴더, '묶음', '계획.json');
+  fs.mkdirSync(path.dirname(계획), { recursive: true });
+  fs.writeFileSync(계획, JSON.stringify({ items: [{ id: 'item1', dm: { message: '자료 링크를 보내 드려요. 문의 010-1234-5678', public_reply_text: 'DM으로 보내 드렸어요!' } }] }));
+  const planHash = 해시(계획);
+  const 옛 = (token, meta, kind = 'reels-dm') => ({ token, seq: 1, kind, refId: `old/${token}`, fingerprint: `fp-${token}`, meta: kind === 'reels-dm' ? { planHash, ...meta } : meta, status: 'pending', sentAt: new Date().toISOString() });
+  const 살림 = 동기.액션항목(옛('aaaaaaaaaa', { episode: '옛 편', keyword: '자료', itemId: 'item1', planFile: 계획 }));
+  assert.equal(살림.status, 'pending');
+  assert.match(살림.detail, /DM 문구: 자료 링크를 보내 드려요/); assert.match(살림.detail, /공개 답글: DM으로 보내 드렸어요!/);
+  assert.ok(!살림.detail.includes('010-1234-5678'), '되살린 본문도 마스킹한다');
+  assert.equal(동기.액션항목(옛('bbbbbbbbbb', { planPath: 계획, itemId: 'item1' })).status, 'pending', 'planPath도 읽는다');
+  const 막힘 = 동기.액션항목(옛('cccccccccc', { episode: '옛 편', planFile: path.join(판.폴더, '없음', '계획.json') }));
+  assert.equal(막힘.status, 'needs_reconciliation'); assert.match(막힘.meta.errorSummary, /전환 전에 만들어진 요청이라/);
+  const 패치 = 동기.액션항목(옛('dddddddddd', { jobId: 'origin-plan' }, 'server-patch'));
+  assert.equal(패치.status, 'needs_reconciliation');
+  // 서버는 확인 필요 줄의 결정을 받지 않는다(승인 단추도 없다)
+  s.service.sync(s.robot, { version: 1, generatedAt: new Date().toISOString(), channel: 'workspace', items: [살림, 막힘, 패치] });
+  assert.throws(() => s.service.decide(s.admin, { id: 막힘.id, fingerprint: 막힘.fingerprint, decision: 'approve' }), { status: 409, code: 'SYNK_OPS_NOT_PENDING' });
+  assert.equal(s.service.decide(s.admin, { id: 살림.id, fingerprint: 살림.fingerprint, decision: 'approve' }).ok, true);
+});
+
+test('37. [PC GA11] 시안 기다리기 — 이미 정해진 워크스페이스 시안은 봇 없이 바로, 대기 시안은 운영 승인함 동기화로 결정을 받아 돌아온다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t);
+  const 가 = await 시안하나(판, 'k1', ['A=창가 판']);
+  await 승인.외부결정적용({ token: 가.token, decision: 'approve', decisionId: 'd-k1' }, { env: 판.env, 장부: 판.장부 });
+  const 시작 = Date.now();
+  const 바로 = await 승인.기다리기({ 묶음: 'k1', env: 판.env, 장부: 판.장부, 초: 3 });
+  assert.equal(바로.ok, true, JSON.stringify(바로)); assert.equal(바로.status, 'closed');
+  assert.ok(Date.now() - 시작 < 2000);
+  const 나 = await 시안하나(판, 'k2');
+  const 선 = 이음(s);
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  const 줄 = s.service.workspace(s.admin).items.find((x) => x.id === `pv:${나.token}`);
+  s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'choose', choiceIndex: 1 });
+  const 받음 = await 승인.기다리기({ 묶음: 'k2', env: 판.env, 장부: 판.장부, connect: 선.connect, 초: 5, 간격: 0.05 });
+  assert.equal(받음.ok, true, JSON.stringify(받음)); assert.equal(받음.status, 'closed'); assert.equal(받음.판정, '승인');
+  assert.equal(줄들(판.장부).filter((e) => e.종류 === '고르심' && e.묶음 === 'k2')[0].말씀, '워크스페이스: B');
+});
+
+test('38. [PC GA12 · CA4] 시간제한을 넘긴 동기화는 실제로 멈춘다 — 늦게 깨어난 연결이 결정을 반영하지 않는다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  const r = await 액션하나(판);
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  const 줄 = s.service.workspace(s.admin).items[0];
+  s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' });
+  let 받은신호 = null;
+  const 느림 = async (o) => { 받은신호 = o?.signal || null; await 잠깐(30); return 선.connect(); };
+  const 결과 = await 동기.비차단동기화({ env: 판.env, 시간제한ms: 5, connect: 느림, 시안장부: 판.장부, 전환점검포함: false });
+  assert.equal(결과.timeout, true, JSON.stringify(결과));
+  await 잠깐(60);
+  if (받은신호) assert.equal(받은신호.aborted, true);
+  assert.equal(액션항목(판, r.token).status, 'pending', '늦게 깨어나도 approved로 바꾸지 않는다');
+  // 연결까지 간 뒤에 시간이 넘는 경우 — connect에 AbortSignal을 넘기고, 신호를 무시하고 늦게 돌아와도 반영하지 않는다
+  받은신호 = null;
+  const 느림2 = async (o) => { 받은신호 = o?.signal || null; await 잠깐(400); return 선.connect(); };
+  const 결과2 = await 동기.비차단동기화({ env: 판.env, 시간제한ms: 200, connect: 느림2, 시안장부: 판.장부, 전환점검포함: false });
+  assert.equal(결과2.timeout, true, JSON.stringify(결과2));
+  assert.ok(받은신호, 'connect에 AbortSignal을 넘긴다'); assert.equal(받은신호.aborted, true);
+  await 잠깐(450);
+  assert.equal(액션항목(판, r.token).status, 'pending', '신호를 무시한 연결이 늦게 돌아와도 approved로 바꾸지 않는다');
+  assert.equal(s.store.all('opsApprovalDecisions').length, 1, '서버 결정은 다음 동기화가 받는다');
+  assert.deepEqual(동기.ack읽기(동기.기본ack경로(판.env)), []);
+  // 다음 정상 동기화가 마무리한다
+  const 다음 = await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  assert.deepEqual(다음.applied.map((x) => x.status), ['approved']);
+});
+
+test('39. [PC CA6] 시험이 운영 경로를 직접 밟는다 — NODE_TEST_CONTEXT를 비운 env로 격리 가드 · 끔 스위치 · 채널 오타 기본값', async (t) => {
+  const 판 = 자리(t);
+  const 원래 = globalThis.fetch; let 부름 = 0;
+  globalThis.fetch = async () => { 부름++; throw new Error('네트워크'); };
+  t.after(() => { globalThis.fetch = 원래; });
+  const 운영처럼 = { ...판.env, NODE_TEST_CONTEXT: '' };
+  assert.equal(동기.시험자리인가(운영처럼), false); assert.equal(동기.시험자리인가({}), Boolean(process.env.NODE_TEST_CONTEXT));
+  assert.deepEqual(await 동기.비차단동기화({ env: 운영처럼 }), { ok: true, skipped: true, reason: 'ISOLATED_STATE' });
+  assert.deepEqual(await 동기.비차단동기화({ env: { ...운영처럼, SYNK_OPS_APPROVAL_SYNC: 'off' } }), { ok: true, skipped: true, reason: 'OFF' });
+  assert.equal(부름, 0);
+  // 채널 오타는 기록하고 운영 기본값(workspace)으로
+  assert.deepEqual(액션.전달채널정보({ SYNK_OPS_APPROVAL_CHANNEL: 'typo', NODE_TEST_CONTEXT: '' }), { channel: 'workspace', explicit: false, invalidValue: 'typo' });
+  assert.equal(액션.전달채널({ SYNK_OPS_APPROVAL_CHANNEL: 'typo', NODE_TEST_CONTEXT: '' }), 'workspace');
+  assert.deepEqual(액션.전달채널정보({ SYNK_OPS_APPROVAL_CHANNEL: 'Both' }), { channel: 'both', explicit: true });
+});
+
+test('40. [PC CA5] 실행기 동기화 경고 — 실패 · 저장 안 됨은 한 줄 경고, 건너뜀은 조용히', () => {
+  assert.equal(동기.동기화경고('릴스 DM 앞', { ok: true, skipped: true, reason: 'OFF' }), '');
+  assert.equal(동기.동기화경고('릴스 DM 앞', null), '');
+  assert.equal(동기.동기화경고('릴스 DM 앞', { ok: true, first: { stored: true } }), '');
+  assert.match(동기.동기화경고('서버 패치 뒤', { ok: false, timeout: true }), /서버 패치 뒤.*실패: 시간제한/);
+  assert.match(동기.동기화경고('영업 팔로업 앞', { ok: true, first: { stored: false, reason: 'older' } }), /저장하지 않았다\(older\)/);
+  // 세 실행기가 앞뒤 결과를 workspaceSync로 남기고 경고를 찍는다(배선)
+  for (const [파일, 이름] of [['tools/릴스DM자동연결.js', '릴스 DM'], ['tools/자동화서버/대기패치처리.cjs', '서버 패치'], ['tools/영업자동화/cli.mjs', '영업 팔로업']]) {
+    const 글 = fs.readFileSync(path.join(뿌리, 파일), 'utf8');
+    assert.match(글, /workspaceSync = \{ before: 앞동기, after: 뒤동기 \}/, 파일);
+    assert.ok(글.includes(`동기경고('${이름} 앞'`) && 글.includes(`동기경고('${이름} 뒤'`), 파일);
+  }
+});
+
+// ── 2차 재검수(R2) 보완 ─────────────────────────────────────────────────────
+
+/** 서버를 그대로 부르되, sync 요청 본문을 모으고 n번째 sync 응답 직후 끼어들 일을 돌린다 */
+function 엿보는이음(s, 끼어들기 = {}) {
+  const 선 = 이음(s); const 본문들 = [];
+  const connect = async () => {
+    const ws = await 선.connect();
+    return { post: async (p, body) => {
+      if (p.endsWith('/sync')) 본문들.push(JSON.parse(JSON.stringify(body)));
+      const r = await ws.post(p, body);
+      if (p.endsWith('/sync') && 끼어들기[선.동기수()]) await 끼어들기[선.동기수()](r);
+      return r;
+    } };
+  };
+  return { connect, 본문들, 선 };
+}
+
+test('41. [PC R2 GA8 · 회사 R2 GA2] 두 번째(ACK 확정) sync는 pullDecisions:false — 그 사이 관리자가 내린 새 결정은 잠기지 않고 되돌릴 수 있으며 다음 sync에 전달된다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t);
+  const 가 = await 액션하나(판);
+  const 나 = await 액션하나(판, { refId: 'ep1/item2/p2', fingerprint: 'plan-2', meta: { episode: '봄 편', itemId: 'item2', keyword: '자료2' } });
+  await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect }));
+  const 줄 = (token) => s.service.workspace(s.admin).items.find((x) => x.id === `act:${token}`);
+  s.service.decide(s.admin, { id: 줄(가.token).id, fingerprint: 줄(가.token).fingerprint, decision: 'approve' });
+  let B = null;
+  const 엿봄 = 엿보는이음(s, { 1: () => { B = s.service.decide(s.admin, { id: 줄(나.token).id, fingerprint: 줄(나.token).fingerprint, decision: 'reject' }).decision; } });
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 엿봄.connect }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.applied.map((x) => x.id), [`act:${가.token}`]);
+  assert.equal(엿봄.본문들.length, 2);
+  assert.equal(엿봄.본문들[0].pullDecisions, undefined, '첫 sync는 결정을 받아 간다(기본)');
+  assert.equal(엿봄.본문들[1].pullDecisions, false, '두 번째 sync는 ACK 확인 전용');
+  assert.equal(r.second.ok, true);
+  // B는 PC에 전달되지 않았고 아직 되돌릴 수 있다
+  assert.equal(액션항목(판, 나.token).status, 'pending');
+  assert.equal(줄(나.token).pendingDecision.canCancel, true);
+  assert.equal(s.store.get('opsApprovalDecisions', `act:${나.token}`).dispatchedAt, undefined);
+  assert.deepEqual(s.service.cancel(s.admin, { id: `act:${나.token}`, decisionId: B.decisionId }), { ok: true, cancelled: true });
+  s.service.decide(s.admin, { id: 줄(나.token).id, fingerprint: 줄(나.token).fingerprint, decision: 'approve' });
+  // 다음 일반 sync가 받아 반영한다
+  const 다음 = await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect }));
+  assert.deepEqual(다음.applied.map((x) => [x.id, x.status]), [[`act:${나.token}`, 'approved']]);
+  assert.equal(s.store.all('opsApprovalDecisions').length, 0);
+});
+
+test('42. [PC R2 GA8] 전에 있던 상태 파일이 한 회차 사라지면 업로드를 막고(PARTIAL_READ), 결정 반영 중 사라져도 NOT_FOUND로 ack하지 않으며 복원 뒤 정상 반영한다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t);
+  const r = await 액션하나(판);
+  // 첫 실행 전에는 파일이 없어도 오류가 아니다
+  await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect }));
+  assert.deepEqual(동기.ack판읽기(동기.기본ack경로(판.env)).seenSources, { actions: true, preview: false }, '항목을 본 상태 파일을 기록한다');
+  const 줄 = s.service.workspace(s.admin).items[0];
+  s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' });
+  // (1) 파일이 한 회차 사라졌다 — 빈 판을 올리지 않는다
+  const 숨김 = `${판.액션상태}.moving`;
+  fs.renameSync(판.액션상태, 숨김);
+  const 판짓기 = 동기.스냅샷짓기({ env: 판.env, 전환점검포함: false, 본적있음: { actions: true } });
+  assert.equal(판짓기.partialRead, true); assert.equal(판짓기.warnings[0].source, 'telegram-actions');
+  let 열림 = 0;
+  const 막힘 = await 동기.동기화실행(동기옵션(판, { connect: async () => { 열림++; return 이음(s).connect(); } }));
+  assert.equal(막힘.ok, false); assert.equal(막힘.reason, 'PARTIAL_READ'); assert.equal(열림, 0);
+  assert.equal(s.service.workspace(s.admin).items.length, 1, '서버 판이 그대로');
+  fs.renameSync(숨김, 판.액션상태);
+  // (2) 판은 정상으로 올렸는데, 결정을 반영하기 직전에 파일이 사라졌다 — NOT_FOUND여도 ack하지 않고 미룬다
+  const 엿봄 = 엿보는이음(s, { 1: () => { fs.renameSync(판.액션상태, 숨김); } });
+  const 미룸 = await 동기.동기화실행(동기옵션(판, { connect: 엿봄.connect }));
+  assert.equal(미룸.ok, true, JSON.stringify(미룸));
+  assert.deepEqual(미룸.acked, []); assert.deepEqual(미룸.skippedDecisions, []);
+  assert.equal(미룸.deferred.length, 1); assert.match(미룸.deferred[0].error, /상태 파일이 보이지 않아/);
+  assert.equal(s.store.all('opsApprovalDecisions').length, 1, '서버 결정이 남아 있다');
+  // (3) 복원하면 다음 동기화가 정상 반영한다
+  fs.renameSync(숨김, 판.액션상태);
+  const 다음 = await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect }));
+  assert.deepEqual(다음.applied.map((x) => x.status), ['approved']);
+  assert.equal(액션항목(판, r.token).status, 'approved');
+  assert.equal(s.store.all('opsApprovalDecisions').length, 0);
+  // 결정이 적힐 상태 파일 경로(파일이 있어도 토큰이 없는 NOT_FOUND는 R5부터 무효로 회신하지 않고 보류한다)
+  assert.equal(동기.결정상태파일('act:0000000000', { env: 판.env }), path.resolve(판.액션상태));
+});
+
+test('43. [PC R2 GA9 · CA3] 대괄호 쿼리 · 1을 붙인 북미 번호 · 구분자 없는 북미 번호를 가리고, 날짜 · 유닉스 시각 · 해시 · 버전은 그대로 둔다', () => {
+  const 글 = 동기.마스킹글([
+    '자료: https://example.test/list?key[]=demo-protected-value&b=1, 끝.',
+    '목록 [https://example.test/a/b] 과 (https://example.test/c?x=1).',
+    '연락 1-415-555-0199 · 1.415.555.0199 · 1 415 555 0199',
+    '연락처 2025550146 또는 12025550146, 다른곳:2025550147',
+    '날짜 2026-12-07 · 유닉스 초 1765000000 · 밀리초 1765000000000 · 해시 a1b2c3d4e5 · 버전 1.2.3 · 날짜수 20261207',
+  ].join('\n'));
+  for (const x of ['demo-protected-value', 'key[]', '?x=1', '415', '555-0199', '2025550146', '12025550146', '2025550147']) assert.ok(!글.includes(x), `${x}가 남았다: ${글}`);
+  assert.ok(글.includes('https://example.test/list, 끝.'), 글);
+  assert.ok(글.includes('[https://example.test/a/b]'), '짝 맞는 대괄호 안 주소는 닫는 괄호를 꼬리로 남긴다');
+  assert.ok(글.includes('(https://example.test/c).'), 글);
+  for (const x of ['2026-12-07', '1765000000 ', '1765000000000', 'a1b2c3d4e5', '1.2.3', '20261207']) assert.ok(글.includes(x), `${x}가 사라졌다: ${글}`);
+});
+
+test('44. [PC R2 GA10 · R3 GA9] 시안 --파일 — 없는 파일은 장부 · state를 쓰지 않고 거절, 글 폴백이면 실패로 회수, 정상 전송은 텔레그램 단독으로 성공하고 워크스페이스 판에는 오르지 않는다', async (t) => {
+  const 판 = 자리(t);
+  const tg = require('../tools/lib/텔레그램시안.js');
+  const 원래 = { 보내기: tg.시안보내기, 지우기: tg.버튼지우기 };
+  const 보냄 = []; const 지움 = []; let 폴백 = '';
+  tg.시안보내기 = async (대상, o) => { 보냄.push(o.filePath); return { ok: true, chat_id: '12345', message_id: 50 + 보냄.length, method: 폴백 ? 'sendMessage' : 'sendVideo', ...(폴백 ? { fallback: 폴백 } : {}) }; };
+  tg.버튼지우기 = async (chat, mid) => { 지움.push(mid); return { ok: true }; };
+  t.after(() => { tg.시안보내기 = 원래.보내기; tg.버튼지우기 = 원래.지우기; });
+  const 기본env = { ...판.env, NODE_TEST_CONTEXT: '', SYNK_TELEGRAM_TEST_BOT_TOKEN: '999999:TEST-test-test-test-test-test', SYNK_TELEGRAM_ALLOWED_USERS: '12345' };
+  delete 기본env.SYNK_OPS_APPROVAL_CHANNEL;
+  const 보내 = (묶음, 파일) => 승인.보내기({ 묶음, 편: '봄 편', 단계: '영상', 후보: ['A=창가 판'], 누가: '아르곤', 고름: 'A', 장부: 판.장부, env: 기본env, 파일, 대상: 'telegram:12345' });
+  // (1) 없는 MP4 — 장부 · state 무변경, 텔레그램 0회
+  const 없음 = await 보내('v1', path.join(판.폴더, '없는영상.mp4'));
+  assert.equal(없음.ok, false); assert.equal(없음.코드, 1); assert.equal(없음.error, '시안 첨부 파일을 찾지 못했다');
+  assert.equal(fs.existsSync(판.장부), false); assert.equal(fs.existsSync(판.시안상태), false); assert.equal(보냄.length, 0);
+  // 폴더도 일반 파일이 아니라 거절한다
+  const 폴더 = path.join(판.폴더, '폴더.mp4'); fs.mkdirSync(폴더);
+  assert.equal((await 보내('v1', 폴더)).ok, false); assert.equal(fs.existsSync(판.장부), false);
+  // (2) 파일은 있지만 업로드가 400으로 글 폴백 — 실패로 회수하고 pending을 남기지 않는다
+  const 영상 = path.join(판.폴더, '봄편_시안.mp4'); fs.writeFileSync(영상, 'mp4');
+  폴백 = '텔레그램이 파일을 받지 않았어요';
+  const 실패 = await 보내('v2', 영상);
+  assert.equal(실패.ok, false); assert.equal(실패.코드, 1); assert.match(실패.error, /시안 첨부 파일을 텔레그램으로 보내지 못했다/); assert.equal(실패.fallback, 폴백);
+  assert.equal(Object.values(JSON.parse(fs.readFileSync(판.시안상태, 'utf8')).items).filter((x) => x.묶음 === 'v2').length, 0, 'pending을 저장하지 않는다');
+  assert.deepEqual(지움, [51], '글로 대체된 메시지의 버튼을 지운다');
+  assert.equal(동기.스냅샷짓기({ env: 판.env, 전환점검포함: false }).snapshot.items.length, 0);
+  // (3) 정상 전송 — 텔레그램 단독으로 성공하고(파일 이름만 남김), 실물을 볼 수 없는 워크스페이스 판에는 올리지 않는다
+  폴백 = '';
+  const 성공 = await 보내('v3', 영상);
+  assert.equal(성공.ok, true, JSON.stringify(성공));
+  const 항목 = Object.values(JSON.parse(fs.readFileSync(판.시안상태, 'utf8')).items).find((x) => x.묶음 === 'v3');
+  assert.equal(항목.channel, 'telegram'); assert.equal(항목.첨부이름, '봄편_시안.mp4'); assert.equal(항목.첨부전달, 'telegram'); assert.equal(항목.hasFile, true);
+  assert.ok(!JSON.stringify(항목).includes(판.폴더), 'state의 화면 칸에 로컬 경로가 없다');
+  assert.equal(동기.스냅샷짓기({ env: 판.env, 전환점검포함: false }).snapshot.items.some((x) => x.id === `pv:${항목.token}`), false);
+  // 명시한 both 채널로 보낸 파일 시안도 판에 오르지 않는다(실물은 텔레그램에만 있다)
+  const 둘env = { ...기본env, SYNK_OPS_APPROVAL_CHANNEL: 'both' };
+  const 둘 = await 승인.보내기({ 묶음: 'v3b', 편: '봄 편', 단계: '영상', 후보: ['A=창가 판'], 누가: '아르곤', 고름: 'A', 장부: 판.장부, env: 둘env, 파일: 영상, 대상: 'telegram:12345' });
+  assert.equal(둘.ok, true, JSON.stringify(둘));
+  assert.equal(동기.스냅샷짓기({ env: 판.env, 전환점검포함: false }).snapshot.items.some((x) => x.id === `pv:${둘.token}`), false);
+  // 명시 telegram 채널의 글 폴백은 예전처럼 성공으로 둔다(호환)
+  폴백 = '텔레그램이 파일을 받지 않았어요';
+  const tgenv = { ...기본env, SYNK_OPS_APPROVAL_CHANNEL: 'telegram' };
+  const 예전 = await 승인.보내기({ 묶음: 'v4', 편: '봄 편', 단계: '영상', 후보: ['A=창가 판'], 누가: '아르곤', 고름: 'A', 장부: 판.장부, env: tgenv, 파일: 영상, 대상: 'telegram:12345' });
+  assert.equal(예전.ok, true); assert.equal(예전.fallback, 폴백);
+});
+
+test('45. [PC R2 GA11] 원격 정본에 내 반려(ws:) 뒤로 PC 승인 B가 오른 묶음은 게시확정 · 공용 작업본 즉시 게시 모두 정본 최종 판정(승인 B)으로 맞춰 done으로 올린다', async (t) => {
+  const PC승인 = (묶음) => `${JSON.stringify({ 때: new Date(Date.now() + 1000).toISOString(), 묶음, 종류: '고르심', 고름: ['B'], 말씀: 'PC에서 B' })}\n`;
+  // (1) 운영 사본 경로 — 워크스페이스게시확정
+  const o = 운영흉내(t);
+  const it = o.넣기('r1', '1a2b3c4d5e', ['A', 'B']);
+  const 옵션 = { env: o.env, 저장소: o.저장소, _정본저장소인가: () => true, _게시: { 종류: '운영', 남은장부적기: () => {} } };
+  const r = await 승인.외부결정적용({ token: it.token, decision: 'reject', feedback: '다시', decisionId: 'd-r1' }, 옵션);
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(동기.시안항목(o.항목(it.token)).status, 'executing_reject');
+  const 원격 = fs.readFileSync(o.장부, 'utf8') + PC승인('r1');
+  assert.ok(원격.includes('ws:d-r1'));
+  assert.deepEqual(승인.원격최종판정(장부도구.묶음들(원격.split('\n').filter(Boolean).map((l) => JSON.parse(l))).get('r1')), { 판정: '승인', 고름: ['B'], 출처id: '' });
+  const 확정 = 승인.워크스페이스게시확정({ env: o.env, 저장소: o.저장소, 원격장부글: 원격 });
+  assert.deepEqual(확정.승격, [it.token]);
+  const 닫힘 = o.항목(it.token);
+  assert.equal(닫힘.status, 'closed'); assert.equal(닫힘.판정, '승인'); assert.deepEqual(닫힘.고름, ['B']); assert.equal(닫힘.닫은까닭, 'PC에서 먼저 결정');
+  assert.equal(동기.시안항목(닫힘).status, 'done', 'done_rejected가 아니다');
+  // (2) 공용 작업본 즉시 게시 경로 — 게시가 됐다는 것만으로 닫지 않고 원격 정본을 읽어 맞춘다
+  const o2 = 운영흉내(t);
+  const it2 = o2.넣기('r2', '5e4d3c2b1a', ['A', 'B']);
+  let 원격읽기 = () => fs.readFileSync(o2.장부, 'utf8') + PC승인('r2');
+  const 옵션2 = { env: o2.env, 저장소: o2.저장소, _정본저장소인가: () => true, _게시: { 종류: '일반', 장부올리기: async () => ({ 결과: '올림' }) }, _원격장부읽기: (ms) => 원격읽기(ms) };
+  const r2 = await 승인.외부결정적용({ token: it2.token, decision: 'reject', feedback: '다시', decisionId: 'd-r2' }, 옵션2);
+  assert.equal(r2.ok, true, JSON.stringify(r2)); assert.equal(r2.게시.결과, '올림');
+  assert.equal(r2.status, 'closed'); assert.equal(r2.판정, '승인'); assert.deepEqual(r2.고름, ['B']);
+  assert.equal(o2.항목(it2.token).판정, '승인'); assert.equal(동기.시안항목(o2.항목(it2.token)).status, 'done');
+  // 원격을 읽지 못하면 닫지 않고 remotePublished:false로 남겨 다음 회차가 확정한다
+  const it3 = o2.넣기('r3', '0f1e2d3c4b', ['A', 'B']);
+  원격읽기 = () => '';
+  const r3 = await 승인.외부결정적용({ token: it3.token, decision: 'reject', decisionId: 'd-r3' }, 옵션2);
+  assert.equal(r3.ok, true); assert.equal(r3.status, 'rejected');
+  assert.equal(o2.항목(it3.token).remotePublished, false); assert.equal(동기.시안항목(o2.항목(it3.token)).status, 'executing_reject');
+  // 원격 정본의 최종 판정이 내 결정이면 그대로 워크스페이스 결정으로 닫는다
+  assert.deepEqual(승인.워크스페이스게시확정({ env: o2.env, 저장소: o2.저장소, 원격장부글: fs.readFileSync(o2.장부, 'utf8') }).승격, [it3.token]);
+  assert.equal(o2.항목(it3.token).닫은까닭, '워크스페이스 결정'); assert.equal(동기.시안항목(o2.항목(it3.token)).status, 'done_rejected');
+});
+
+test('46. [PC R2 GA12] 영업 CLI — SYNK_SALES_DIR을 임시 폴더로 두고 --보관폴더 없이 동기화해도 운영 승인함 동기화를 0회 부른다', async (t) => {
+  const cli = await import(pathToFileURL(path.join(뿌리, 'tools', '영업자동화', 'cli.mjs')).href);
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ws-sales2-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  let 부름 = 0;
+  const 동기스파이 = async () => { 부름++; return { ok: true, skipped: true }; };
+  await cli.main(['동기화', '--실행'], { 출력: () => {}, env: { SYNK_SALES_DIR: 폴더 }, 워크스페이스동기화: 동기스파이 }).catch(() => null);
+  assert.equal(부름, 0);
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, env: { SYNK_SALES_DIR: 폴더 } }), false);
+});
+
+test('47. [PC R2 GA13 · CA1] 구형 릴스 카드 본문은 계획 지문(planHash)이 맞고 항목이 정확히 정해질 때만 되살린다', (t) => {
+  const 판 = 자리(t);
+  const 계획 = path.join(판.폴더, '묶음2', '계획.json');
+  fs.mkdirSync(path.dirname(계획), { recursive: true });
+  const 쓰기 = (items) => { fs.writeFileSync(계획, JSON.stringify({ items })); return 해시(계획); };
+  const 항목 = (id, 글) => ({ id, dm: { message: 글, public_reply_text: '보냈어요' } });
+  const 옛 = (token, meta, fingerprint = `fp-${token}`) => ({ token, seq: 1, kind: 'reels-dm', refId: `old/${token}`, fingerprint, meta, status: 'pending', sentAt: new Date().toISOString() });
+  const h1 = 쓰기([항목('item1', '첫 문구')]);
+  assert.equal(동기.액션항목(옛('aaaaaaaaaa', { planFile: 계획, planHash: h1, itemId: 'item1' })).status, 'pending');
+  assert.equal(동기.액션항목(옛('aaaaaaaaab', { planFile: 계획, planHash: h1 })).status, 'pending', '항목이 하나뿐이면 itemId 없이도 된다');
+  assert.equal(동기.액션항목(옛('aaaaaaaaac', { planFile: 계획 }, h1)).status, 'pending', '카드 지문이 계획 해시 꼴이면 그것으로 대조한다');
+  // (1) 승인 뒤 계획 파일이 바뀌었다 — 지문이 어긋나 되살리지 않는다
+  쓰기([항목('item1', '바뀐 문구')]);
+  const 바뀜 = 동기.액션항목(옛('bbbbbbbbbb', { planFile: 계획, planHash: h1, itemId: 'item1' }));
+  assert.equal(바뀜.status, 'needs_reconciliation'); assert.ok(!String(바뀜.detail || '').includes('바뀐 문구'));
+  // 지문을 모르면(planHash도 해시 꼴 지문도 없음) 되살리지 않는다
+  assert.equal(동기.액션항목(옛('bbbbbbbbbc', { planFile: 계획, itemId: 'item1' })).status, 'needs_reconciliation');
+  // (2) 항목 둘짜리 계획 — itemId가 없거나 맞지 않으면 첫 항목으로 넘겨짚지 않는다
+  const h2 = 쓰기([항목('item1', '첫째'), 항목('item2', '둘째')]);
+  assert.equal(동기.액션항목(옛('cccccccccc', { planFile: 계획, planHash: h2 })).status, 'needs_reconciliation');
+  assert.equal(동기.액션항목(옛('cccccccccd', { planFile: 계획, planHash: h2, itemId: 'item9' })).status, 'needs_reconciliation');
+  const 맞음 = 동기.액션항목(옛('ccccccccce', { planFile: 계획, planHash: h2, itemId: 'item2' }));
+  assert.equal(맞음.status, 'pending'); assert.match(맞음.detail, /DM 문구: 둘째/); assert.ok(!맞음.detail.includes('첫째'));
+});
+
+test('48. [PC R2 GA1] 운영 사본에서 릴스 DM 실행기를 띄울 때 실행기가 든 저장소와 대상이 같으면 --저장소를 넘기지 않는다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  const 운영 = path.join(판.폴더, '운영사본');
+  fs.mkdirSync(path.join(운영, 'tools'), { recursive: true });
+  fs.writeFileSync(path.join(운영, 'tools', '릴스DM자동연결.js'), '');
+  await 액션하나(판);
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect, repoRoot: 운영 }));
+  const 줄 = s.service.workspace(s.admin).items[0];
+  s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' });
+  const 띄움 = [];
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 선.connect, repoRoot: 운영, 트리거: true, spawnImpl: (실행, 인자, 옵션) => { 띄움.push({ 인자, cwd: 옵션.cwd }); return { on() {}, unref() {} }; } }));
+  assert.equal(r.triggered.length, 1, JSON.stringify(r));
+  assert.equal(띄움.length, 1);
+  assert.equal(띄움[0].인자[0], path.join(운영, 'tools', '릴스DM자동연결.js'));
+  assert.deepEqual(띄움[0].인자.slice(1), ['--실행'], '--저장소가 붙지 않는다');
+  assert.equal(띄움[0].cwd, path.resolve(운영));
+  // 허용 목록에 든 다른 저장소를 대상으로 줄 때는 그대로 넘기고, 허용 밖 저장소는 띄우지 않는다
+  const 다른 = path.join(판.폴더, '다른'); fs.mkdirSync(다른);
+  const 또 = [];
+  const 띄워 = (작업, 허용) => 동기.트랙기동(작업, { repoRoot: 운영, env: 판.env, _운영저장소들: () => 허용, spawnImpl: (실행, 인자) => { 또.push(인자); return { on() {}, unref() {} }; } });
+  const 허용됨 = await 띄워([{ kind: 'reels-dm', 저장소: 다른 }], [다른]);
+  assert.equal(허용됨[0].ok, true); assert.deepEqual(또[0].slice(1), ['--실행', '--저장소', 다른]);
+  const 밖 = await 띄워([{ kind: 'reels-dm', 저장소: 다른 }], []);
+  assert.equal(밖[0].ok, false); assert.match(밖[0].error, /허용되지 않은 대상 저장소/); assert.equal(또.length, 1);
+});
+
+test('49. [PC R2 GA2] 운영 사본 갱신의 마감 동기화(시안 장부 올린 뒤)는 트리거로 돌아 그 사이 새 결정의 실행기를 띄운다', () => {
+  const 글 = fs.readFileSync(path.join(뿌리, 'tools', '운영사본.js'), 'utf8');
+  const 마감 = 글.slice(글.indexOf("워크스페이스게시확정({ 저장소: f.운영사본, 운영상태폴더: 상태폴더 })"));
+  assert.ok(마감.length > 0);
+  const 호출 = 마감.slice(마감.indexOf('비차단동기화({'), 마감.indexOf('});', 마감.indexOf('비차단동기화({')));
+  assert.match(호출, /트리거: true/);
+  assert.doesNotMatch(글, /비차단동기화\(\{[^}]*트리거: false/, '운영 사본 갱신에는 트리거를 끈 동기화가 없다');
+});
+
+test('50. [PC R2 GA5] 결정을 반영했지만 마감으로 실행기를 못 띄웠으면 기동 대기에 남겨 다음 트리거 동기화가 띄운다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  await 액션하나(판);
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  const 줄 = s.service.workspace(s.admin).items[0];
+  s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' });
+  const ack = 동기.기본ack경로(판.env);
+  // 트리거 없는 회차(실행기 앞 동기화 등)가 결정을 반영했다 — 기동 대기에 남는다
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  assert.deepEqual(r.applied.map((x) => x.status), ['approved']); assert.deepEqual(r.triggered, []);
+  const 기대 = [{ kind: 'reels-dm', 실행뿌리: path.resolve(뿌리) }];
+  assert.deepEqual(동기.ack판읽기(ack).pendingTriggers, 기대);
+  // 띄우다 실패한 기동은 남는다
+  const 띄움 = [];
+  const spawnImpl = (실행, 인자) => { 띄움.push(인자); return { on() {}, unref() {} }; };
+  const 없음 = await 동기.동기화실행(동기옵션(판, { connect: 선.connect, 트리거: true, spawnImpl: () => { throw new Error('띄우기 실패'); } }));
+  assert.equal(없음.triggered[0].ok, false); assert.equal(띄움.length, 0);
+  assert.deepEqual(동기.ack판읽기(ack).pendingTriggers, 기대);
+  // 새 결정이 없어도 다음 트리거 동기화가 이어서 띄우고, 띄운 것만 지운다
+  const 다음 = await 동기.동기화실행(동기옵션(판, { connect: 선.connect, 트리거: true, spawnImpl }));
+  assert.deepEqual(다음.applied, []);
+  assert.equal(띄움.length, 1); assert.ok(띄움[0][0].endsWith('릴스DM자동연결.js'));
+  assert.deepEqual(동기.ack판읽기(ack).pendingTriggers, []);
+  // 한 번 더 돌아도 다시 띄우지 않는다
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect, 트리거: true, spawnImpl }));
+  assert.equal(띄움.length, 1);
+  // 결정 반영 중 마감에 걸려도 반영한 결정의 기동 대기는 남는다
+  assert.deepEqual(동기.기동합치기([{ kind: 'reels-dm' }, 'reels-dm', { kind: 'mail' }, { kind: 'auto-patch', 저장소: '상대경로', 실행뿌리: '상대' }]), [{ kind: 'reels-dm' }, { kind: 'auto-patch' }]);
+});
+
+test('51. [PC R2 GA6 · GA7 · R3 GA2] 구형 패치 안내는 실제 정리 길을, 두 번째 동기화 실패는 경고를, 파일만 보낸 요청은 가짜 안내 글 없이 텔레그램 단독으로', async (t) => {
+  const 패치 = 동기.액션항목({ token: 'dddddddddd', seq: 1, kind: 'server-patch', refId: 'old/p', fingerprint: 'fp', meta: { jobId: 'origin-plan' }, status: 'pending', sentAt: new Date().toISOString() });
+  assert.equal(패치.status, 'needs_reconciliation');
+  assert.equal(패치.meta.errorSummary, '전환 전에 만들어진 요청이라 본문을 확인할 수 없어요. PC에서 대기 패치 CLI(--거절)로 정리하거나 새 패치로 다시 올려 주세요.');
+  // GA7
+  assert.match(동기.동기화경고('릴스 DM 뒤', { ok: true, first: { stored: true }, second: { ok: false, error: '응답 유실' } }), /릴스 DM 뒤.*두 번째 확인 실패: 응답 유실/);
+  assert.match(동기.동기화경고('릴스 DM 뒤', { ok: true, first: { stored: true }, second: { ok: false, reason: 'PARTIAL_READ', error: '못 읽음' } }), /두 번째 확인 실패/);
+  assert.match(동기.동기화경고('서버 패치 뒤', { ok: true, first: { stored: true }, second: { ok: true, stored: false, reason: 'older' } }), /두 번째 확인 판을 서버가 저장하지 않았다\(older\)/);
+  assert.equal(동기.동기화경고('서버 패치 뒤', { ok: true, first: { stored: true }, second: { ok: true, stored: true } }), '');
+  assert.equal(동기.동기화경고('서버 패치 뒤', { ok: true, first: { stored: true }, second: null }), '');
+  // R3 GA2 — 글 없이 파일만 보낸 요청: 발송 전에 가짜 안내 글을 넣지 않고, 워크스페이스 판에 올리지 않는다
+  const 판 = 자리(t);
+  const 파일 = path.join(판.폴더, '시안표.png'); fs.writeFileSync(파일, 'png');
+  const tg = require('../tools/lib/텔레그램시안.js');
+  const 원래 = tg.시안보내기;
+  tg.시안보내기 = async () => ({ ok: true, chat_id: '12345', message_id: 77, method: 'sendPhoto' });
+  t.after(() => { tg.시안보내기 = 원래; });
+  const 기본env = { ...판.env, NODE_TEST_CONTEXT: '', SYNK_TELEGRAM_TEST_BOT_TOKEN: '999999:TEST-test-test-test-test-test', SYNK_TELEGRAM_ALLOWED_USERS: '12345' };
+  delete 기본env.SYNK_OPS_APPROVAL_CHANNEL;
+  const r = await 액션.보내기({ kind: 'reels-dm', refId: 'f/only', fingerprint: 'fo', filePath: 파일, 대상: 'telegram:12345', env: 기본env });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const 항목 = 액션항목(판, r.token);
+  assert.equal(항목.channel, 'telegram'); assert.equal(항목.displayText, ''); assert.equal(항목.hasFile, true);
+  assert.equal(동기.스냅샷짓기({ env: 판.env, 전환점검포함: false }).snapshot.items.some((x) => x.id === `act:${r.token}`), false);
+});
+
+test('52. [PC R2 GA3 · CA4] both 시안 기다리기 — 워크스페이스 동기화가 마감을 다 쓰면 텔레그램 받기를 부르지 않고 바로 코드 3', async (t) => {
+  const 판 = 자리(t);
+  const 가 = await 시안하나(판, 'm1', ['A=창가 판']);
+  const 상태 = JSON.parse(fs.readFileSync(판.시안상태, 'utf8'));
+  상태.items[가.token].channel = 'both';
+  fs.writeFileSync(판.시안상태, JSON.stringify(상태));
+  const 망 = 망세기();
+  const 느림 = async ({ signal } = {}) => new Promise((_, rej) => {
+    const 타이머 = setTimeout(() => rej(new Error('늦은 연결')), 1500);
+    타이머.unref?.();
+    if (signal) signal.addEventListener('abort', () => { clearTimeout(타이머); rej(new Error('중단됨')); }, { once: true });
+  });
+  const 시작 = Date.now();
+  const r = await 승인.기다리기({ 묶음: 'm1', env: 판.env, 장부: 판.장부, connect: 느림, fetchImpl: 망.fetchImpl, 초: 0.3, 간격: 0.05 });
+  assert.equal(r.코드, 3, JSON.stringify(r)); assert.equal(r.ok, false);
+  assert.equal(망.호출.length, 0, '텔레그램 받기(fetch)를 0회 부른다');
+  assert.ok(Date.now() - 시작 < 1200, '마감 바로 뒤에 끝난다');
+});
+
+// ── 3차 재검수(R3) · 독립 설계 검토 반영 ───────────────────────────────────────
+
+/** 운영 기본 채널(명시 없음)을 시험 자리에서 밟는 env — 텔레그램 시험 봇만 쓴다 */
+const 운영기본env = (판, 더 = {}) => {
+  const env = { ...판.env, NODE_TEST_CONTEXT: '', SYNK_TELEGRAM_TEST_BOT_TOKEN: '999999:TEST-test-test-test-test-test', SYNK_TELEGRAM_ALLOWED_USERS: '12345', ...더 };
+  if (!Object.hasOwn(더, 'SYNK_OPS_APPROVAL_CHANNEL')) delete env.SYNK_OPS_APPROVAL_CHANNEL;
+  return env;
+};
+/** 텔레그램 발송을 가로챈다 → { 보냄, 지움, 폴백(바꿀 수 있음) } */
+function 발송가로채기(t) {
+  const tg = require('../tools/lib/텔레그램시안.js');
+  const 원래 = { 보내기: tg.시안보내기, 지우기: tg.버튼지우기 };
+  const 판 = { 보냄: [], 지움: [], 폴백: '' };
+  tg.시안보내기 = async (대상, o) => { 판.보냄.push(o.filePath); return { ok: true, chat_id: '12345', message_id: 80 + 판.보냄.length, method: 판.폴백 ? 'sendMessage' : 'sendPhoto', ...(판.폴백 ? { fallback: 판.폴백 } : {}) }; };
+  tg.버튼지우기 = async (chat, mid) => { 판.지움.push(mid); return { ok: true }; };
+  t.after(() => { tg.시안보내기 = 원래.보내기; tg.버튼지우기 = 원래.지우기; });
+  return 판;
+}
+
+test('53. [PC R3 GA9 · GA2] 액션 첨부 — 운영 기본은 텔레그램 단독, 파일 대신 글만 가면 예약을 회수해 실패로, 가짜 안내 글 없음, 파일 없는 릴스 · 패치 · 영업은 워크스페이스 단독', async (t) => {
+  const 판 = 자리(t);
+  const 가로 = 발송가로채기(t);
+  const 파일 = path.join(판.폴더, '시안.png'); fs.writeFileSync(파일, 'png');
+  const env = 운영기본env(판);
+  // (1) 운영 기본 + 파일 + 글 대체(fallback) → 실패, 예약 회수, 보낸 메시지 버튼 지움
+  가로.폴백 = '텔레그램이 파일을 받지 않았어요';
+  const 실패 = await 액션.보내기({ kind: 'reels-dm', refId: 'g/1', fingerprint: 'g1', text: '확인', filePath: 파일, 대상: 'telegram:12345', env });
+  assert.equal(실패.ok, false); assert.equal(실패.코드, 1); assert.match(실패.error, /첨부 파일을 보내지 못했다 — 글 대체로 승인 가능 카드를 만들지 않는다/);
+  assert.equal(실패.fallback, 가로.폴백); assert.deepEqual(가로.지움, [81]);
+  assert.equal(Object.values(JSON.parse(fs.readFileSync(판.액션상태, 'utf8')).items).filter((x) => x.refId === 'g/1').length, 0, '예약이 남지 않는다');
+  // (2) 명시 both + 없는 파일 → 아무것도 쓰지 않고 거절, 발송 0회
+  가로.폴백 = '';
+  const 앞보냄 = 가로.보냄.length;
+  const 없음 = await 액션.보내기({ kind: 'reels-dm', refId: 'g/2', fingerprint: 'g2', text: '확인', filePath: path.join(판.폴더, '없는.png'), 대상: 'telegram:12345', env: 운영기본env(판, { SYNK_OPS_APPROVAL_CHANNEL: 'both' }) });
+  assert.equal(없음.ok, false); assert.equal(없음.코드, 1); assert.equal(가로.보냄.length, 앞보냄);
+  assert.equal(Object.values(JSON.parse(fs.readFileSync(판.액션상태, 'utf8')).items).some((x) => x.refId === 'g/2'), false);
+  // (3) 명시 both + 파일 정상 → 성공, 화면 글은 보낸 글 그대로(가짜 안내 없음), 워크스페이스 판에는 오르지 않는다
+  const 둘 = await 액션.보내기({ kind: 'reels-dm', refId: 'g/3', fingerprint: 'g3', filePath: 파일, 대상: 'telegram:12345', env: 운영기본env(판, { SYNK_OPS_APPROVAL_CHANNEL: 'both' }) });
+  assert.equal(둘.ok, true, JSON.stringify(둘));
+  const 둘항목 = 액션항목(판, 둘.token);
+  assert.equal(둘항목.channel, 'both'); assert.equal(둘항목.hasFile, true); assert.equal(둘항목.displayText, '');
+  assert.equal(동기.스냅샷짓기({ env: 판.env, 전환점검포함: false }).snapshot.items.some((x) => x.id === `act:${둘.token}`), false);
+  // (4) 명시 telegram 채널의 글 대체는 예전처럼 성공(호환)
+  가로.폴백 = '파일이 너무 커요';
+  const 예전 = await 액션.보내기({ kind: 'reels-dm', refId: 'g/4', fingerprint: 'g4', text: '확인', filePath: 파일, 대상: 'telegram:12345', env: 운영기본env(판, { SYNK_OPS_APPROVAL_CHANNEL: 'telegram' }) });
+  assert.equal(예전.ok, true); assert.equal(예전.fallback, '파일이 너무 커요');
+  // (5) 파일 없는 릴스 DM · 서버 대기 패치 · 영업 팔로업은 운영 기본에서 워크스페이스 단독(텔레그램 0회)
+  가로.폴백 = ''; const 전 = 가로.보냄.length;
+  for (const kind of ['reels-dm', 'server-patch', 'sales-followup']) {
+    const r = await 액션.보내기({ kind, refId: `w/${kind}`, fingerprint: 'w', text: `${kind} 본문`, env });
+    assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.channel, 'workspace');
+    assert.ok(동기.스냅샷짓기({ env: 판.env, 전환점검포함: false }).snapshot.items.some((x) => x.id === `act:${r.token}`), kind);
+  }
+  assert.equal(가로.보냄.length, 전, '텔레그램 0회');
+});
+
+test('54. [PC R3 GA9 · 설계 검토] 판에 올리는 항목은 허용 목록 — 실물을 워크스페이스에서 볼 수 있는 항목만', () => {
+  const 때 = new Date().toISOString();
+  const 액션줄 = (더) => ({ token: 'abcdefabcd', seq: 1, kind: 'reels-dm', refId: 'r', fingerprint: 'f', displayText: '본문', status: 'pending', sentAt: 때, ...더 });
+  assert.equal(동기.액션항목(액션줄({ channel: 'telegram' })), null);
+  assert.equal(동기.액션항목(액션줄({ channel: 'both', hasFile: true })), null);
+  assert.equal(동기.액션항목(액션줄({ hasFile: true })), null);
+  assert.equal(동기.액션항목(액션줄({ channel: 'workspace' })).status, 'pending');
+  assert.equal(동기.액션항목(액션줄({ channel: 'both' })).status, 'pending');
+  // 전환 전 카드(channel 없음 · 파일 없음)는 예전 규칙대로 — 본문이 없으면 확인 필요
+  assert.equal(동기.액션항목(액션줄({})).status, 'pending');
+  assert.equal(동기.액션항목(액션줄({ displayText: '' , kind: 'sales-followup' })).status, 'needs_reconciliation');
+  const 시안줄 = (더) => ({ token: 'abcdefabce', seq: 1, 묶음: 'b', 후보: ['A'], displayText: '시안', status: 'pending', sentAt: 때, ...더 });
+  assert.equal(동기.시안항목(시안줄({ channel: 'telegram' })), null);
+  assert.equal(동기.시안항목(시안줄({})), null, '채널 칸이 없는 전환 전 시안(텔레그램)');
+  assert.equal(동기.시안항목(시안줄({ channel: 'both', 첨부이름: 'a.mp4' })), null);
+  assert.equal(동기.시안항목(시안줄({ channel: 'workspace', hasFile: true })), null);
+  assert.equal(동기.시안항목(시안줄({ channel: 'workspace' })).status, 'pending');
+  assert.equal(동기.시안항목(시안줄({ channel: 'both' })).status, 'pending');
+});
+
+test('55. [PC R3 GA7] 외부결정적용 — 상태 파일이 없거나 비면 STATE_MISSING(보류), 깨진 파일은 오류(보류), 정상 파일에 토큰이 없을 때만 NOT_FOUND', async (t) => {
+  const 판 = 자리(t);
+  const 결정 = { token: 'abcdefabcd', decision: 'approve', fingerprint: 'f', decisionId: '11111111-1111-4111-8111-111111111111' };
+  // 액션
+  assert.deepEqual(액션.외부결정적용(결정, { env: 판.env }), { ok: false, skipped: true, reason: 'STATE_MISSING' });
+  assert.equal(fs.existsSync(판.액션상태), false, '없는 파일을 빈 상태로 만들지 않는다');
+  fs.mkdirSync(path.dirname(판.액션상태), { recursive: true }); fs.writeFileSync(판.액션상태, '');
+  // 빈 파일은 단일 읽기에서 READ_ERROR — 보류(영구 건너뜀이 아니다)
+  const 빈 = 액션.외부결정적용(결정, { env: 판.env });
+  assert.equal(빈.reason, 'READ_ERROR'); assert.equal(빈.ok, false); assert.equal(빈.skipped, undefined);
+  fs.writeFileSync(판.액션상태, '{깨짐');
+  const 깨짐 = 액션.외부결정적용(결정, { env: 판.env });
+  assert.equal(깨짐.ok, false); assert.equal(깨짐.skipped, undefined); assert.ok(깨짐.error);
+  fs.rmSync(판.액션상태);
+  await 액션하나(판);
+  assert.equal(액션.외부결정적용(결정, { env: 판.env }).reason, 'NOT_FOUND');
+  // 시안
+  const 시안결정 = (더 = {}) => 승인.외부결정적용({ ...결정, ...더 }, { env: 판.env, 장부: 판.장부 });
+  assert.deepEqual(await 시안결정(), { ok: false, skipped: true, reason: 'STATE_MISSING' });
+  fs.mkdirSync(path.dirname(판.시안상태), { recursive: true }); fs.writeFileSync(판.시안상태, '');
+  const 시안빈 = await 시안결정();
+  assert.equal(시안빈.reason, 'READ_ERROR'); assert.equal(시안빈.ok, false); assert.equal(시안빈.skipped, undefined);
+  fs.writeFileSync(판.시안상태, '[1,2');
+  const 시안깨짐 = await 시안결정();
+  assert.equal(시안깨짐.ok, false); assert.equal(시안깨짐.skipped, undefined); assert.ok(시안깨짐.error);
+  fs.rmSync(판.시안상태);
+  await 시안하나(판);
+  assert.equal((await 시안결정()).reason, 'NOT_FOUND');
+  // 영구 건너뜀 목록에 STATE_MISSING은 없다
+  assert.equal(동기.영구건너뜀.includes('STATE_MISSING'), false);
+});
+
+test('56. [PC R3 GA7 · 설계 검토 1] 확정 무효는 invalidAckIds로 — 서버는 대기만 지우고 「PC가 받음」으로 남기지 않는다, 상태 파일이 사라지면 아무것도 돌려주지 않는다', async (t) => {
+  const 판 = 자리(t);
+  const 가 = await 액션하나(판);
+  // 서버가 pendingDecisions로 준 결정이 로컬에서 이미 끝났다(NOT_PENDING) — 가짜 서버로 요청 본문을 본다
+  const 상태 = JSON.parse(fs.readFileSync(판.액션상태, 'utf8'));
+  상태.items[가.token].status = 'done'; fs.writeFileSync(판.액션상태, JSON.stringify(상태));
+  const 결정id = '22222222-2222-4222-8222-222222222222';
+  const 본문들 = [];
+  const connect = async () => ({ post: async (p, body) => {
+    if (p !== '/api/ops-approvals/sync') return { ok: true };
+    본문들.push(JSON.parse(JSON.stringify(body)));
+    return { ok: true, stored: true, reason: '', revision: 본문들.length, counts: {},
+      pendingDecisions: 본문들.length === 1 ? [{ decisionId: 결정id, id: `act:${가.token}`, kind: 'reels-dm', fingerprint: 'plan-1', decision: 'approve' }] : [], orphanedDecisions: [] };
+  } });
+  const r = await 동기.동기화실행(동기옵션(판, { connect }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.acked, []); assert.deepEqual(r.invalidAcked, [결정id]);
+  assert.equal(본문들.length, 2);
+  assert.deepEqual(본문들[1].invalidAckIds, [결정id]); assert.deepEqual(본문들[1].ackIds, []);
+  assert.deepEqual(동기.ack판읽기(동기.기본ack경로(판.env)).invalidAckIds, [], '전송이 확인되면 덜어 낸다');
+  // 두 번째 전송이 실패하면 ack 파일에 남아 다음 동기화 첫 요청에 실린다
+  const 판2 = 자리(t); const 나 = await 액션하나(판2);
+  const 상태2 = JSON.parse(fs.readFileSync(판2.액션상태, 'utf8')); 상태2.items[나.token].status = 'done'; fs.writeFileSync(판2.액션상태, JSON.stringify(상태2));
+  const 본문2 = []; let 번째 = 0;
+  const 끊김 = async () => ({ post: async (p, body) => {
+    if (p !== '/api/ops-approvals/sync') return { ok: true };
+    번째++; 본문2.push(JSON.parse(JSON.stringify(body)));
+    if (번째 === 2) throw new Error('응답 유실');
+    return { ok: true, stored: true, counts: {}, pendingDecisions: 번째 === 1 ? [{ decisionId: 결정id, id: `act:${나.token}`, kind: 'reels-dm', fingerprint: 'plan-1', decision: 'approve' }] : [], orphanedDecisions: [] };
+  } });
+  await 동기.동기화실행(동기옵션(판2, { connect: 끊김 }));
+  assert.deepEqual(동기.ack판읽기(동기.기본ack경로(판2.env)).invalidAckIds, [결정id]);
+  await 동기.동기화실행(동기옵션(판2, { connect: 끊김 }));
+  assert.deepEqual(본문2[2].invalidAckIds, [결정id]);
+  assert.deepEqual(동기.ack판읽기(동기.기본ack경로(판2.env)).invalidAckIds, []);
+  // 상태 파일이 통째로 사라진 회차(STATE_MISSING)는 ack도 무효도 돌려주지 않고 보류한다
+  const 판3 = 자리(t); const 다 = await 액션하나(판3);
+  const 본문3 = [];
+  const 셋 = async () => ({ post: async (p, body) => {
+    if (p !== '/api/ops-approvals/sync') return { ok: true };
+    본문3.push(JSON.parse(JSON.stringify(body)));
+    if (본문3.length === 1) fs.rmSync(판3.액션상태);   // 응답을 돌려주기 직전에 상태 파일이 사라진다
+    return { ok: true, stored: true, counts: {}, pendingDecisions: [{ decisionId: 결정id, id: `act:${다.token}`, kind: 'reels-dm', fingerprint: 'plan-1', decision: 'approve' }], orphanedDecisions: [] };
+  } });
+  const r3 = await 동기.동기화실행(동기옵션(판3, { connect: 셋 }));
+  assert.deepEqual(r3.acked, []); assert.deepEqual(r3.invalidAcked, []); assert.equal(r3.deferred.length, 1);
+  assert.equal(본문3.length, 1, '돌려줄 것이 없으니 두 번째 동기화도 없다');
+  assert.equal(fs.existsSync(판3.액션상태), false, '빈 상태 파일을 새로 만들지 않는다');
+});
+
+test('57. [PC R3 · 설계 검토 1 · R4 GA2] 서버가 알려 준 고아 결정 — 토큰이 단순히 사라졌으면 보존하고, 로컬에서 끝난 항목만 invalidAckIds로 정리하며, 다시 나타난 줄은 다시 결정할 수 있다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  const 가 = await 액션하나(판);
+  await 액션.보내기({ kind: 'server-patch', refId: 'keep/1', fingerprint: 'k1', text: '남는 줄', env: 판.env });
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  const 줄 = s.service.workspace(s.admin).items.find((x) => x.id === `act:${가.token}`);
+  const { decision } = s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' });
+  // 결정을 받아 가기 전에 로컬에서 그 카드가 사라졌다(파일은 정상) — 일시 누락일 수 있어 무효로 확정하지 않고 보존한다
+  const 원래 = fs.readFileSync(판.액션상태, 'utf8');
+  const 상태 = JSON.parse(원래); delete 상태.items[가.token]; fs.writeFileSync(판.액션상태, JSON.stringify(상태));
+  assert.equal(동기.고아무효인가({ id: `act:${가.token}`, fingerprint: 줄.fingerprint }, { env: 판.env }), false);
+  const 보존 = await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  assert.equal(보존.ok, true, JSON.stringify(보존));
+  assert.deepEqual(보존.invalidAcked, []);
+  assert.equal(s.store.get('opsApprovalDecisions', `act:${가.token}`)?.decisionId, decision.decisionId, '단순 부재는 서버 결정을 지운다고 돌려주지 않는다');
+  // 로컬에 항목이 실제로 있고 끝났다(명시적 종결) — 그때만 invalidAckIds로 정리한다
+  const 끝남 = JSON.parse(원래); 끝남.items[가.token].status = 'done'; fs.writeFileSync(판.액션상태, JSON.stringify(끝남));
+  assert.equal(동기.고아무효인가({ id: `act:${가.token}`, fingerprint: 줄.fingerprint }, { env: 판.env }), true);
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  // 끝난 줄은 판에 done으로 올라가 서버가 판 저장 때 정리한다(판 밖에 남은 경우는 아래 59-2에서 invalidAckIds로 정리됨을 본다)
+  assert.deepEqual(r.acked, []);
+  assert.equal(s.store.all('opsApprovalDecisions').length, 0, '서버 대기에서 정리됐다');
+  assert.equal((s.store.get('opsApprovalMeta', 'meta')?.acked || []).some((e) => e.decisionId === decision.decisionId), false, '「PC가 받음」으로 남기지 않는다');
+  // 같은 줄이 돌아오면 다시 결정할 수 있다
+  fs.writeFileSync(판.액션상태, 원래);
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  const 돌아옴 = s.service.workspace(s.admin).items.find((x) => x.id === `act:${가.token}`);
+  assert.equal(돌아옴.pcReceived, false);
+  assert.equal(s.service.decide(s.admin, { id: 돌아옴.id, fingerprint: 돌아옴.fingerprint, decision: 'reject' }).ok, true);
+  // 상태 파일이 없거나 깨졌으면 고아 결정을 확정하지 않는다(보류)
+  const 판2 = 자리(t);
+  assert.equal(동기.고아무효인가({ id: 'act:abcdefabcd', fingerprint: 'f' }, { env: 판2.env }), false);
+  fs.mkdirSync(path.dirname(판2.액션상태), { recursive: true }); fs.writeFileSync(판2.액션상태, '{깨짐');
+  assert.equal(동기.고아무효인가({ id: 'act:abcdefabcd', fingerprint: 'f' }, { env: 판2.env }), false);
+  // 정상 파일에서 아직 pending이고 지문이 같으면 무효가 아니다
+  assert.equal(동기.고아무효인가({ id: `act:${가.token}`, fingerprint: 돌아옴.fingerprint }, { env: 판.env }), false);
+  assert.equal(동기.고아무효인가({ id: `act:${가.token}`, fingerprint: '다른지문' }, { env: 판.env }), true);
+});
+
+test('58. [PC R3 GA10] 게시 확정용 원격장부읽기는 이번 호출 전용 임시 참조로만 읽고, fetch가 실패하면 로컬 추적 판으로 넘어가지 않는다', (t) => {
+  const 곳 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ws-remote-'));
+  t.after(() => fs.rmSync(곳, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(곳, '.git'));
+  const 장부 = path.join(곳, 'docs', '_ops', '고르심기록.jsonl');
+  const 부름 = [];
+  const 가짜 = (결과들) => (cmd, args, o) => { 부름.push(args.slice(2)); assert.equal(o.env.GIT_TERMINAL_PROMPT, '0'); const f = 결과들[args[2]]; return typeof f === 'function' ? f(args) : f || { status: 0, stdout: '' }; };
+  // fetch 실패 → null, show는 부르지 않는다(로컬 refs/remotes/origin/master로 넘어가지 않는다), 임시 참조는 지운다
+  assert.equal(승인.원격장부읽기(장부, 곳, { 시간ms: 5000, 폴백안함: true, spawn: 가짜({ fetch: { status: 128, stdout: '' } }) }), null);
+  assert.deepEqual(부름.map((x) => x[0]), ['fetch', 'update-ref']);
+  const 참조 = 부름[0].at(-1).split(':')[1];
+  assert.match(참조, /^refs\/synk\/preview-check-\d+-[0-9a-f]{8}$/);
+  assert.ok(부름[0].includes('--refmap=') && 부름[0].includes('--no-tags'));
+  assert.deepEqual(부름[1], ['update-ref', '-d', 참조]);
+  // 성공 → 그 참조의 SHA로 읽는다
+  부름.length = 0;
+  const sha = 'a'.repeat(40);
+  const 글 = 승인.원격장부읽기(장부, 곳, { 시간ms: 5000, 폴백안함: true, spawn: 가짜({ 'rev-parse': { status: 0, stdout: `${sha}\n` }, show: (a) => ({ status: 0, stdout: a.at(-1) === `${sha}:docs/_ops/고르심기록.jsonl` ? '원격 글' : '' }) }) });
+  assert.equal(글, '원격 글');
+  assert.deepEqual(부름.map((x) => x[0]), ['fetch', 'rev-parse', 'show', 'update-ref']);
+  assert.notEqual(부름[0].at(-1).split(':')[1], 참조, '호출마다 다른 임시 참조');
+  // 게시확정은 실제 git fetch가 실패하면(이 폴더는 저장소가 아니다) 아무것도 닫지 않는다
+  const o = 운영흉내(t);
+  const it = o.넣기('rp1', 'abcdefabcd');
+  const s = JSON.parse(fs.readFileSync(o.상태, 'utf8'));
+  Object.assign(s.items[it.token], { status: 'approved', decidedSource: 'workspace', remotePublished: false, decisionId: 'd-ga10', decidedAt: new Date().toISOString() });
+  fs.writeFileSync(o.상태, JSON.stringify(s));
+  fs.mkdirSync(path.join(o.저장소, '.git'), { recursive: true });
+  const 확정 = 승인.워크스페이스게시확정({ env: o.env, 저장소: o.저장소, 시간ms: 3000 });
+  assert.deepEqual(확정.승격, []); assert.match(확정.이유, /새로 받지 못했다/);
+  assert.equal(o.항목(it.token).remotePublished, false); assert.equal(o.항목(it.token).status, 'approved');
+});
+
+test('59. [PC R3 GA6] 원격 확인만 남은 워크스페이스 시안 결정은 밀린 게시가 없어도 받기 · 동기화가 다시 확인해 done으로 올린다', async (t) => {
+  // (1) 동기화실행 — 비격리(운영 기본 시안 state)에서 남은 항목이 있으면 판을 짓기 직전에 게시확정을 부른다
+  const o = 운영흉내(t); const s = await 서버(t); const 선 = 이음(s);
+  const it = o.넣기('rp2', 'abcdefabce');
+  const 상태 = JSON.parse(fs.readFileSync(o.상태, 'utf8'));
+  Object.assign(상태.items[it.token], { status: 'approved', decidedSource: 'workspace', remotePublished: false, decisionId: 'd-ga6', decidedAt: new Date().toISOString(), 판정: '승인', 고름: ['A'] });
+  fs.writeFileSync(o.상태, JSON.stringify(상태));
+  const 원격글 = `${JSON.stringify({ 때: new Date().toISOString(), 묶음: 'rp2', 종류: '고르심', 고름: ['A'], 말씀: '워크스페이스: 좋아', 출처id: 'ws:d-ga6' })}\n`;
+  const 부름 = [];
+  const 게시확정 = (opts) => { 부름.push(opts); return 승인.워크스페이스게시확정({ ...opts, 원격장부글: 원격글 }); };
+  const r = await 동기.동기화실행({ env: o.env, dryRun: false, connect: 선.connect, 전환점검포함: false, 게시확정 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(부름.length, 1); assert.ok(부름[0].시간ms >= 300 && 부름[0].시간ms <= 3000);
+  assert.equal(o.항목(it.token).status, 'closed'); assert.equal(o.항목(it.token).remotePublished, true);
+  assert.equal(s.service.workspace(s.admin).items.find((x) => x.id === `pv:${it.token}`).status, 'done');
+  // 남은 항목이 없으면 부르지 않는다. 격리(별도 시안 state) 판도 부르지 않는다
+  await 동기.동기화실행({ env: o.env, dryRun: false, connect: 선.connect, 전환점검포함: false, 게시확정 });
+  assert.equal(부름.length, 1);
+  const 판 = 자리(t);
+  await 동기.동기화실행({ ...동기옵션(판, { connect: 이음(await 서버(t)).connect }), 게시확정 });
+  assert.equal(부름.length, 1);
+  // (2) 받기 — 새 결정 · 밀린 게시가 없어도 원격 확인만 남은 항목을 확정한다
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ws-ga6-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 5 }));
+  const 토큰 = `123456789:${'A'.repeat(32)}`;
+  const 시험설정 = path.join(폴더, 'test-telegram.env');
+  fs.writeFileSync(시험설정, `TELEGRAM_BOT_TOKEN=${토큰}\nTELEGRAM_ALLOWED_USERS=9990001\n`);
+  const 받기상태 = path.join(폴더, 'pa', 'state.json'); const 받기장부 = path.join(폴더, '고르심.jsonl');
+  fs.mkdirSync(path.dirname(받기상태), { recursive: true }); fs.writeFileSync(받기장부, '');
+  fs.writeFileSync(받기상태, JSON.stringify({ items: { abcdefabcf: { token: 'abcdefabcf', seq: 1, 묶음: 'rp3', 후보: ['A'], channel: 'workspace', status: 'approved', decidedSource: 'workspace',
+    remotePublished: false, decisionId: 'd-ga6b', decidedAt: new Date().toISOString(), sentAt: new Date().toISOString() } } }));
+  const env = { SYNK_TELEGRAM_BOT_TOKEN: 토큰, SYNK_TELEGRAM_ALLOWED_USERS: '9990001', SYNK_TELEGRAM_ENV: 시험설정, SYNK_PREVIEW_APPROVAL_STATE: 받기상태, LOCALAPPDATA: path.join(폴더, 'local') };
+  const 받기원격 = `${JSON.stringify({ 때: new Date().toISOString(), 묶음: 'rp3', 종류: '고르심', 고름: ['A'], 말씀: '워크스페이스: 좋아', 출처id: 'ws:d-ga6b' })}\n`;
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, result: [] }) });
+  const 받음 = await 승인.받기({ 장부: 받기장부, env, _기본장부: 받기장부, _기본상태: 받기상태, _원격장부읽기: () => 받기원격, fetchImpl });
+  assert.equal(받음.ok, true, JSON.stringify(받음));
+  assert.deepEqual(받음.워크스페이스확정?.승격, ['abcdefabcf'], JSON.stringify(받음));
+  const 끝 = JSON.parse(fs.readFileSync(받기상태, 'utf8')).items.abcdefabcf;
+  assert.equal(끝.status, 'closed'); assert.equal(끝.remotePublished, true);
+});
+
+test('60. [PC R3 GA1 · GA8 · 설계 검토 4] 마스킹 불변식 — 아이디 · 비밀번호 붙은 주소는 대괄호 · 조사 사이에서도 통째로 가리고, 마침표 뒤 북미 번호도 가린다', () => {
+  const 줄 = [
+    '[https://reviewer:synthetic-value@192.0.2.1]에서 확인하세요',
+    '[https://user:pa]ss@192.0.2.1]',
+    '프로필 https://tiktok.com/@synkbrief 참고',
+    '연락처 2025550146.',
+    '번호 2025550146.2025550147 끝',
+    '쿼리 https://example.test/a?key[]=val&x=1 끝',
+    '보존 2026-12-07 1765000000 1765000000000 1.2.3 a1b2c3d4e5',
+  ].join('\n');
+  const 글 = 동기.마스킹글(줄);
+  for (const 비밀 of ['reviewer', 'synthetic-value', 'pa]ss', 'user:', '192.0.2.1', '2025550146', '2025550147', 'val', 'key[]']) assert.ok(!글.includes(비밀), `${비밀}가 남았다: ${글}`);
+  assert.ok(글.includes('[[가림]]에서 확인하세요'), 글);
+  assert.ok(글.includes('https://tiktok.com/@synkbrief'), 글);
+  assert.ok(글.includes('연락처 [가림].'), 글);
+  assert.ok(글.includes('번호 [가림].[가림] 끝'), 글);
+  assert.ok(글.includes('쿼리 https://example.test/a 끝'), 글);
+  for (const x of ['2026-12-07', '1765000000 ', '1765000000000', '1.2.3', 'a1b2c3d4e5']) assert.ok(글.includes(x), `${x}가 사라졌다: ${글}`);
+  // URL로 풀리지 않는 인증정보 주소도 가린다
+  assert.equal(동기.마스킹글('https://user:p@ss@host/x'), '[가림]');
+  assert.equal(동기.마스킹글('https://u:p@[::1/'), '[가림]');
+});
+
+test('61. [PC R3 GA3] 운영 사본에서 받은 릴스 결정의 기동 대기는 공용 작업본에서 --실행 --트리거를 돌려도 운영 사본 실행기를 --저장소 없이 띄운다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  const 운영 = path.join(판.폴더, '운영사본');
+  fs.mkdirSync(path.join(운영, 'tools'), { recursive: true });
+  fs.writeFileSync(path.join(운영, 'tools', '릴스DM자동연결.js'), '');
+  const 등록 = () => [운영];
+  await 액션하나(판);
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect, repoRoot: 운영, _운영저장소들: 등록 }));
+  const 줄 = s.service.workspace(s.admin).items[0];
+  s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' });
+  // 운영 사본 회차는 트리거 없이 결정만 반영했다 — 기동 대기에 실행뿌리(운영 사본)가 함께 남는다
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect, repoRoot: 운영, _운영저장소들: 등록 }));
+  const ack = 동기.기본ack경로(판.env);
+  assert.deepEqual(동기.ack판읽기(ack).pendingTriggers, [{ kind: 'reels-dm', 저장소: 운영, 실행뿌리: path.resolve(운영) }]);
+  // 공용 작업본(이 저장소)에서 트리거
+  const 띄움 = [];
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 선.connect, 트리거: true, _운영저장소들: 등록,
+    spawnImpl: (실행, 인자, 옵션) => { 띄움.push({ 실행, 인자, cwd: 옵션.cwd, shell: 옵션.shell }); return { on() {}, unref() {} }; } }));
+  assert.equal(r.triggered.length, 1, JSON.stringify(r)); assert.equal(r.triggered[0].ok, true);
+  assert.equal(띄움[0].실행, process.execPath); assert.equal(띄움[0].shell, false);
+  assert.equal(띄움[0].인자[0], path.join(path.resolve(운영), 'tools', '릴스DM자동연결.js'));
+  assert.deepEqual(띄움[0].인자.slice(1), ['--실행'], '--저장소 없이(공용 미디어 보조 경로 유지)');
+  assert.equal(띄움[0].cwd, path.resolve(운영));
+  assert.deepEqual(동기.ack판읽기(ack).pendingTriggers, []);
+  // 등록되지 않은 실행뿌리는 띄우지 않고 기동 대기에 남긴다
+  const 남김 = await 동기.트랙기동([{ kind: 'reels-dm', 실행뿌리: 운영 }], { repoRoot: 뿌리, env: 판.env, _운영저장소들: () => [], spawnImpl: () => { throw new Error('띄우면 안 된다'); } });
+  assert.equal(남김[0].ok, false); assert.match(남김[0].error, /허용되지 않은 실행 저장소/);
+});
+
+test('62. [PC R3 GA5 · 설계 검토 3] 실행기 자식이 비동기 error(EACCES)를 내면 기동 실패로 보고 기동 대기에서 지우지 않는다, spawn이 먼저 오면 지운다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  await 액션하나(판);
+  await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  const 줄 = s.service.workspace(s.admin).items[0];
+  s.service.decide(s.admin, { id: 줄.id, fingerprint: 줄.fingerprint, decision: 'approve' });
+  const { EventEmitter } = require('node:events');
+  const 자식만들기 = (이벤트) => () => {
+    const 자식 = new EventEmitter(); 자식.unref = () => {};
+    setImmediate(() => { if (이벤트 === 'error') 자식.emit('error', Object.assign(new Error('spawn EACCES'), { code: 'EACCES' })); else 자식.emit('spawn'); });
+    return 자식;
+  };
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 선.connect, 트리거: true, spawnImpl: 자식만들기('error') }));
+  assert.equal(r.triggered.length, 1); assert.equal(r.triggered[0].ok, false); assert.match(r.triggered[0].error, /EACCES/);
+  const ack = 동기.기본ack경로(판.env);
+  assert.equal(동기.ack판읽기(ack).pendingTriggers.length, 1, '기동 대기에 남는다');
+  const 다음 = await 동기.동기화실행(동기옵션(판, { connect: 선.connect, 트리거: true, spawnImpl: 자식만들기('spawn') }));
+  assert.equal(다음.triggered[0].ok, true);
+  assert.deepEqual(동기.ack판읽기(ack).pendingTriggers, []);
+  // EventEmitter가 아닌 단순 가짜는 예전처럼 곧바로 성공
+  assert.deepEqual(await 동기.기동판정({ on() {}, unref() {} }), { ok: true });
+});
+
+test('63. [PC R3 GA4] 영업 CLI와 팔로업 동기화는 같은 격리 판정 — 임시 폴더 SYNK_SALES_DIR은 0회, 임시 폴더 · 저장소 밖 운영 보관함은 정상 허용', async (t) => {
+  const cli = await import(pathToFileURL(path.join(뿌리, 'tools', '영업자동화', 'cli.mjs')).href);
+  const 팔로업 = await import(pathToFileURL(path.join(뿌리, 'tools', '영업자동화', 'lib', '팔로업.mjs')).href);
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ws-sales3-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  // (1) os.tmpdir() 안의 SYNK_SALES_DIR — 팔로업도 시험 자리로 본다, CLI는 동기화 0회
+  let 부름 = 0;
+  const 동기스파이 = async () => { 부름++; return { ok: true, skipped: true }; };
+  await cli.main(['동기화', '--실행'], { 출력: () => {}, env: { SYNK_SALES_DIR: 폴더 }, 워크스페이스동기화: 동기스파이 }).catch(() => null);
+  assert.equal(부름, 0);
+  assert.equal(cli.영업격리보관함인가(폴더), true);
+  assert.equal(팔로업.시험자리인가(폴더, {}), true);
+  // (2) 임시 폴더 · 저장소 밖의 합성 운영 보관함(임시뿌리를 바꿔 넣어 흉내) — 운영으로 보고 동기화를 허용한다
+  const 가짜임시 = path.join(폴더, 'tmp'); fs.mkdirSync(가짜임시);
+  const 외부 = path.join(폴더, '외부운영보관함'); fs.mkdirSync(외부);
+  assert.equal(cli.영업격리보관함인가(외부, { 임시뿌리: 가짜임시 }), false);
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, env: { SYNK_SALES_DIR: 외부 }, 임시뿌리: 가짜임시 }), true);
+  await cli.main(['동기화', '--실행'], { 출력: () => {}, env: { SYNK_SALES_DIR: 외부 }, 워크스페이스동기화: 동기스파이, 임시뿌리: 가짜임시 }).catch(() => null);
+  assert.equal(부름, 1, '운영 보관함 회차는 앞쪽 동기화를 부른다');
+  // 저장소 안 보관함은 팔로업의 보관폴더확인이 거절하는 자리라 격리다. 대소문자만 다른 임시 폴더 경로도 Windows에서는 같은 자리다
+  assert.equal(cli.영업격리보관함인가(path.join(뿌리, 'docs', '영업')), true);
+  if (process.platform === 'win32') assert.equal(cli.영업격리보관함인가(폴더.toUpperCase()), true);
+});
+
+// ── 4차 재검수(R4) 반영 ────────────────────────────────────────────────────────
+
+test('64. [PC R4 GA1] 마스킹 — 쿼리 · 조각 안의 한글이나 「[」 없이 온 「]」 뒤 글을 주소 밖 조사로 떼지 않는다, 「[주소]에서」만 꼬리를 남긴다', () => {
+  assert.equal(동기.마스킹글('https://u:p@example.test/a?token=합성비밀값'), '[가림]');
+  assert.equal(동기.마스킹글('https://example.test/a?key=abc]합성비밀값'), 'https://example.test/a');
+  assert.equal(동기.마스킹글('[https://reviewer:synthetic-value@192.0.2.1]에서 확인하세요'), '[[가림]]에서 확인하세요');
+  assert.equal(동기.마스킹글('https://u:p@example.test/a에서'), '[가림]');
+  assert.equal(동기.마스킹글('https://example.test/a#조각합성비밀값.'), 'https://example.test/a.');
+  assert.equal(동기.마스킹글('https://u:p@example.test/a]합성비밀값'), '[가림]');
+  // 쿼리 · 조각 · 인증정보가 없는 평범한 주소는 그대로, 끝 문장부호와 괄호 밖 글은 남긴다
+  assert.equal(동기.마스킹글('https://example.com/reel/abc/에서'), 'https://example.com/reel/abc/에서');
+  assert.equal(동기.마스킹글('(https://example.test/c?x=1).'), '(https://example.test/c).');
+  assert.equal(동기.마스킹글('[https://example.test/a?k=v]에서 봐요'), '[https://example.test/a]에서 봐요');
+  for (const x of ['https://u:p@example.test/a?token=합성비밀값', 'https://example.test/a?key=abc]합성비밀값', 'https://u:p@example.test/a]합성비밀값']) {
+    assert.equal(동기.마스킹글(x).includes('합성비밀값'), false, x);
+  }
+});
+
+/** 그 파일의 다음 readFileSync 한 번만 ENOENT로 실패시킨다(stat · exists로는 파일이 계속 보인다) */
+function 한번없음(t, 파일) {
+  const 원래 = fs.readFileSync; let 남음 = 1; const 대상 = path.resolve(파일);
+  fs.readFileSync = function (p, ...a) {
+    if (남음 > 0 && typeof p === 'string' && path.resolve(p) === 대상) { 남음--; throw Object.assign(new Error(`ENOENT: ${p}`), { code: 'ENOENT' }); }
+    return 원래.call(this, p, ...a);
+  };
+  const 풀기 = () => { fs.readFileSync = 원래; };
+  t.after(풀기);
+  return { 풀기, 남음: () => 남음 };
+}
+/** 첫 응답에 결정 · 고아 결정을 싣고, 응답 직전에 끼어들기를 부르는 가짜 서버 */
+function 가짜서버(첫응답, 끼어들기 = () => {}) {
+  const 본문들 = [];
+  const connect = async () => ({ post: async (p, body) => {
+    if (p !== '/api/ops-approvals/sync') return { ok: true };
+    본문들.push(JSON.parse(JSON.stringify(body)));
+    const 처음 = 본문들.length === 1;
+    if (처음) 끼어들기();
+    return { ok: true, stored: true, reason: '', revision: 본문들.length, counts: {},
+      pendingDecisions: 처음 ? (첫응답.pendingDecisions || []) : [], orphanedDecisions: 처음 ? (첫응답.orphanedDecisions || []) : [] };
+  } });
+  return { connect, 본문들 };
+}
+
+test('65. [PC R4 GA7 · GA2 · 회사 R4 GA1] 단일 읽기 — readFileSync가 한 번 ENOENT면 stat에 파일이 보여도 STATE_MISSING으로 보류, 고아 결정은 단순 부재면 보존하고 로컬에서 끝난 항목만 무효로 돌려준다', async (t) => {
+  // (1) 외부결정적용 — 액션 · 시안 모두 한 번의 ENOENT를 NOT_FOUND로 확정하지 않는다
+  const 판 = 자리(t);
+  const 가 = await 액션하나(판);
+  const 결정 = { token: 가.token, decision: 'approve', fingerprint: 'plan-1', decisionId: '65656565-6565-4565-8565-656565656565' };
+  let 막음 = 한번없음(t, 판.액션상태);
+  assert.ok(fs.statSync(판.액션상태).size > 0, 'stat으로는 파일이 있다');
+  assert.deepEqual(액션.외부결정적용(결정, { env: 판.env }), { ok: false, skipped: true, reason: 'STATE_MISSING' });
+  막음.풀기();
+  assert.equal(액션항목(판, 가.token).status, 'pending', '아무것도 바꾸지 않았다');
+  const 시 = await 시안하나(판);
+  막음 = 한번없음(t, 판.시안상태);
+  assert.deepEqual(await 승인.외부결정적용({ token: 시.token, decision: 'choose', choiceIndex: 0, decisionId: '65656565-6565-4565-8565-656565656566' }, { env: 판.env, 장부: 판.장부 }),
+    { ok: false, skipped: true, reason: 'STATE_MISSING' });
+  막음.풀기();
+  // 직접 읽기 도우미도 같은 판정이다
+  assert.deepEqual(액션.상태엄격읽기(path.join(판.폴더, '없는.json')), { ok: false, reason: 'STATE_MISSING' });
+  assert.equal(액션.상태엄격읽기(판.액션상태).ok, true);
+  fs.writeFileSync(path.join(판.폴더, '빈.json'), '');
+  assert.equal(액션.상태엄격읽기(path.join(판.폴더, '빈.json')).reason, 'READ_ERROR');
+  assert.equal(승인.상태엄격읽기(path.join(판.폴더, '빈.json')).reason, 'READ_ERROR');
+  assert.equal(승인.상태엄격읽기(path.join(판.폴더, '없는.json')).reason, 'STATE_MISSING');
+  // 동기화 흐름 — 결정을 받은 순간 한 번 ENOENT면 ack도 invalidAckIds도 보내지 않고 보류한다
+  const 판1 = 자리(t); const 나 = await 액션하나(판1);
+  const 결정id = '65656565-6565-4565-8565-656565656567';
+  const 서1 = 가짜서버({ pendingDecisions: [{ decisionId: 결정id, id: `act:${나.token}`, kind: 'reels-dm', fingerprint: 'plan-1', decision: 'approve' }] }, () => 한번없음(t, 판1.액션상태));
+  const r1 = await 동기.동기화실행(동기옵션(판1, { connect: 서1.connect }));
+  assert.equal(r1.ok, true, JSON.stringify(r1));
+  assert.deepEqual(r1.acked, []); assert.deepEqual(r1.invalidAcked, []); assert.equal(r1.deferred.length, 1);
+  assert.equal(서1.본문들.length, 1, '돌려줄 것이 없어 두 번째 요청도 없다');
+  assert.deepEqual(동기.ack판읽기(동기.기본ack경로(판1.env)).invalidAckIds, []);
+  // (2) 고아 결정 — 읽기 ENOENT · 단순 부재는 보존, 실제로 있는 항목이 끝났을 때만 무효
+  const 고아 = (판x, token, id) => ({ orphanedDecisions: [{ decisionId: id, id: `act:${token}`, kind: 'reels-dm', fingerprint: 'plan-1', decidedAt: new Date().toISOString() }] });
+  const 판2 = 자리(t); const 둘 = await 액션하나(판2);
+  const 고아id = '65656565-6565-4565-8565-656565656568';
+  const 서2 = 가짜서버(고아(판2, 둘.token, 고아id), () => 한번없음(t, 판2.액션상태));
+  const r2 = await 동기.동기화실행(동기옵션(판2, { connect: 서2.connect }));
+  assert.deepEqual(r2.invalidAcked, [], '읽기 ENOENT는 보류'); assert.equal(서2.본문들.length, 1);
+  const 상태 = JSON.parse(fs.readFileSync(판2.액션상태, 'utf8'));
+  const 지운 = JSON.parse(JSON.stringify(상태)); delete 지운.items[둘.token]; fs.writeFileSync(판2.액션상태, JSON.stringify(지운));
+  const 서3 = 가짜서버(고아(판2, 둘.token, 고아id));
+  const r3 = await 동기.동기화실행(동기옵션(판2, { connect: 서3.connect }));
+  assert.deepEqual(r3.invalidAcked, [], '단순 부재(일시 누락)는 보존'); assert.equal(서3.본문들.length, 1);
+  assert.deepEqual(동기.ack판읽기(동기.기본ack경로(판2.env)).invalidAckIds, []);
+  const 끝남 = JSON.parse(JSON.stringify(상태)); 끝남.items[둘.token].status = 'done'; fs.writeFileSync(판2.액션상태, JSON.stringify(끝남));
+  const 서4 = 가짜서버(고아(판2, 둘.token, 고아id));
+  const r4 = await 동기.동기화실행(동기옵션(판2, { connect: 서4.connect }));
+  assert.deepEqual(r4.invalidAcked, [고아id], '로컬에서 실제로 끝난 항목만 무효로 정리한다');
+  assert.deepEqual(서4.본문들[1].invalidAckIds, [고아id]);
+  // 지문이 바뀐 항목도 명시적 무효다
+  const 바뀜 = JSON.parse(JSON.stringify(상태)); 바뀜.items[둘.token].fingerprint = 'plan-2'; fs.writeFileSync(판2.액션상태, JSON.stringify(바뀜));
+  assert.equal(동기.고아무효인가({ id: `act:${둘.token}`, fingerprint: 'plan-1' }, { env: 판2.env }), true);
+});
+
+test('66. [PC R4 GA3 · GA9] 로컬 장부의 ws: 반려가 아직 원격에 없으면 원격의 PC 승인 B로 먼저 닫지 않는다, pendingPush · 남은장부도 보류, 원격에 오른 뒤에만 정본 최종 판정으로 확정', async (t) => {
+  const PC승인 = (묶음) => `${JSON.stringify({ 때: new Date(Date.now() + 1000).toISOString(), 묶음, 종류: '고르심', 고름: ['B'], 말씀: 'PC에서 B' })}\n`;
+  const o = 운영흉내(t);
+  const it = o.넣기('g3', '6a6b6c6d6e', ['A', 'B']);
+  const 앞장부 = fs.readFileSync(o.장부, 'utf8');
+  const 옵션 = { env: o.env, 저장소: o.저장소, _정본저장소인가: () => true, _게시: { 종류: '운영', 남은장부적기: () => {} } };
+  const r = await 승인.외부결정적용({ token: it.token, decision: 'reject', feedback: '다시', decisionId: 'd-g3' }, 옵션);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(fs.readFileSync(o.장부, 'utf8').includes('ws:d-g3'), '로컬 장부에는 내 반려 행이 있다');
+  // 원격 정본에는 PC 승인 B만 — 내 행은 아직 안 올라갔다
+  const 원격앞 = 앞장부 + PC승인('g3');
+  const 보류 = 승인.워크스페이스게시확정({ env: o.env, 저장소: o.저장소, 원격장부글: 원격앞 });
+  assert.deepEqual(보류.승격, []);
+  assert.equal(o.항목(it.token).status, 'rejected'); assert.equal(o.항목(it.token).remotePublished, false);
+  assert.equal(동기.시안항목(o.항목(it.token)).status, 'executing_reject', 'done으로 조기 마감하지 않는다');
+  // 동기화 사전 확인 경로도 같다
+  const s = await 서버(t); const 선 = 이음(s);
+  const 부름 = [];
+  const 게시확정 = (opts) => { 부름.push(opts); return 승인.워크스페이스게시확정({ ...opts, 저장소: o.저장소, 원격장부글: 원격앞 }); };
+  const 동 = await 동기.동기화실행({ env: o.env, dryRun: false, connect: 선.connect, 전환점검포함: false, 게시확정 });
+  assert.equal(동.ok, true, JSON.stringify(동)); assert.equal(부름.length, 1);
+  assert.equal(동기.시안항목(o.항목(it.token)).status, 'executing_reject');
+  assert.equal(s.service.workspace(s.admin).items.find((x) => x.id === `pv:${it.token}`).status, 'executing_reject');
+  // pendingPush가 남아 있으면 원격에 내 행이 보여도 아무것도 닫지 않는다
+  const 원격뒤 = fs.readFileSync(o.장부, 'utf8') + PC승인('g3');
+  const 상태 = JSON.parse(fs.readFileSync(o.상태, 'utf8')); 상태.pendingPush = true; fs.writeFileSync(o.상태, JSON.stringify(상태));
+  assert.deepEqual(승인.워크스페이스게시확정({ env: o.env, 저장소: o.저장소, 원격장부글: 원격뒤 }), { ok: true, skipped: true, reason: 'PENDING_PUSH', 승격: [], 남음: 1 });
+  상태.pendingPush = false; fs.writeFileSync(o.상태, JSON.stringify(상태));
+  // 운영 사본의 남은장부에 고르심 장부가 남아 있어도 보류한다(주입 · 실제 상태 폴더 둘 다)
+  assert.equal(승인.워크스페이스게시확정({ env: o.env, 저장소: o.저장소, 원격장부글: 원격뒤, _남은장부읽기: () => ({ 'docs/_ops/고르심기록.jsonl': { 시각: new Date().toISOString() } }) }).reason, 'PENDING_PUSH');
+  const 상태폴더 = path.join(o.폴더, 'ops');
+  fs.mkdirSync(상태폴더, { recursive: true });
+  fs.writeFileSync(path.join(상태폴더, '남은장부.json'), JSON.stringify({ paths: { 'docs/_ops/고르심기록.jsonl': { 시각: new Date().toISOString(), 표: 'x' } } }));
+  assert.equal(승인.워크스페이스게시확정({ env: o.env, 저장소: o.저장소, 운영상태폴더: 상태폴더, 원격장부글: 원격뒤 }).reason, 'PENDING_PUSH');
+  assert.equal(o.항목(it.token).remotePublished, false);
+  // 남은장부가 비고 원격에 ws:d-g3가 오른 뒤에만 정본 최종 판정(PC 승인 B)으로 확정한다
+  fs.writeFileSync(path.join(상태폴더, '남은장부.json'), JSON.stringify({ paths: {} }));
+  const 확정 = 승인.워크스페이스게시확정({ env: o.env, 저장소: o.저장소, 운영상태폴더: 상태폴더, 원격장부글: 원격뒤 });
+  assert.deepEqual(확정.승격, [it.token]);
+  const 닫힘 = o.항목(it.token);
+  assert.equal(닫힘.status, 'closed'); assert.equal(닫힘.판정, '승인'); assert.deepEqual(닫힘.고름, ['B']);
+  assert.equal(동기.시안항목(닫힘).status, 'done');
+  // 로컬 장부에 내 행이 없는(지연 응답 등) 항목은 예전처럼 원격의 다른 결정으로 닫을 수 있다
+  const 둘 = o.넣기('g4', '7a7b7c7d7e', ['A', 'B']);
+  const s2 = JSON.parse(fs.readFileSync(o.상태, 'utf8'));
+  Object.assign(s2.items[둘.token], { status: 'rejected', decidedSource: 'workspace', remotePublished: false, decisionId: 'd-g4', decidedAt: new Date().toISOString() });
+  fs.writeFileSync(o.상태, JSON.stringify(s2));
+  assert.deepEqual(승인.워크스페이스게시확정({ env: o.env, 저장소: o.저장소, 원격장부글: fs.readFileSync(o.장부, 'utf8') + PC승인('g4') }).승격, [둘.token]);
+});
+
+test('67. [PC R4 GA4] 영업 CLI — SYNK_SALES_DIR 임시 폴더는 차단, 외부 운영 보관함은 허용, 그 위에 다른 --보관폴더를 따로 주면 차단', async (t) => {
+  const cli = await import(pathToFileURL(path.join(뿌리, 'tools', '영업자동화', 'cli.mjs')).href);
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ws-sales4-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+  const 가짜임시 = path.join(폴더, 'tmp'); fs.mkdirSync(가짜임시);
+  const 임시보관 = path.join(가짜임시, '영업'); fs.mkdirSync(임시보관);
+  const 운영 = path.join(폴더, '운영보관함'); fs.mkdirSync(운영);
+  const 다른 = path.join(폴더, '다른보관함'); fs.mkdirSync(다른);
+  const 주입 = { 임시뿌리: 가짜임시 };
+  // ① SYNK_SALES_DIR이 임시 폴더 → 차단
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, env: { SYNK_SALES_DIR: 임시보관 }, ...주입 }), false);
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, dir: 임시보관, env: { SYNK_SALES_DIR: 임시보관 }, ...주입 }), false);
+  // ② 임시 폴더 밖 외부 운영 보관함 — --보관폴더 생략 · 같은 경로면 허용
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, env: { SYNK_SALES_DIR: 운영 }, ...주입 }), true);
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, dir: 운영, env: { SYNK_SALES_DIR: 운영 }, ...주입 }), true);
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, dir: `${운영}${path.sep}`, env: { SYNK_SALES_DIR: 운영 }, ...주입 }), true);
+  // ③ 외부 운영 보관함 위에 다른 --보관폴더 → 차단
+  assert.equal(cli.워크스페이스동기허용({ 실행: true, dir: 다른, env: { SYNK_SALES_DIR: 운영 }, ...주입 }), false);
+  let 부름 = 0;
+  const 스파이 = async () => { 부름++; return { ok: true, skipped: true }; };
+  await cli.main(['동기화', '--실행', '--보관폴더', 다른], { 출력: () => {}, env: { SYNK_SALES_DIR: 운영 }, 워크스페이스동기화: 스파이, ...주입 }).catch(() => null);
+  assert.equal(부름, 0, '다른 --보관폴더 회차는 운영 승인함을 동기화하지 않는다');
+  await cli.main(['동기화', '--실행'], { 출력: () => {}, env: { SYNK_SALES_DIR: 운영 }, 워크스페이스동기화: 스파이, ...주입 }).catch(() => null);
+  assert.equal(부름, 1, '외부 운영 보관함 회차는 부른다');
+});
+
+test('68. [PC R4 GA6] 첨부 전용(both) 요청 — 파일 업로드가 400이든 네트워크 오류든 글 대체 sendMessage는 0회, 400이면 예약을 회수해 나중 버튼 승인도 없다', async (t) => {
+  const 판 = 자리(t);
+  const 파일 = path.join(판.폴더, '시안.png'); fs.writeFileSync(파일, 'png');
+  const 부름 = [];
+  let 업로드 = 'bad';
+  const fetchImpl = async (url) => {
+    const 방법 = String(url).split('/').pop();
+    부름.push(방법);
+    if (방법 === 'sendMessage') return new Response(JSON.stringify({ ok: true, result: { message_id: 9, chat: { id: 12345 } } }), { status: 200 });
+    if (업로드 === 'net') throw new TypeError('fetch failed');
+    return new Response(JSON.stringify({ ok: false, description: 'Bad Request: wrong file' }), { status: 400 });
+  };
+  const env = 운영기본env(판, { SYNK_OPS_APPROVAL_CHANNEL: 'both' });
+  const r = await 액션.보내기({ kind: 'reels-dm', refId: 'f/1', fingerprint: 'f1', text: '확인', filePath: 파일, 대상: 'telegram:12345', env, fetchImpl });
+  assert.equal(r.ok, false, JSON.stringify(r)); assert.equal(r.코드, 1);
+  assert.match(r.error, /첨부 파일을 보내지 못했다 — 글 대체로 승인 가능 카드를 만들지 않는다/);
+  assert.equal(부름.filter((x) => x === 'sendMessage').length, 0, '글 대체를 망에 보내지 않는다');
+  assert.ok(부름.includes('sendPhoto'));
+  assert.equal(Object.values(JSON.parse(fs.readFileSync(판.액션상태, 'utf8')).items).some((x) => x.refId === 'f/1'), false, '예약을 회수했다');
+  // 5분 뒤 누가 그 토큰 버튼을 눌러도 받을 항목이 없다(조회 0건)
+  assert.equal(액션.대기있음({ env: 판.env, 지금: Date.now() + 5 * 60000 + 1 }), false);
+  // 네트워크 오류도 글 대체는 0회(사진이 갔을 수 있어 24시간 복구 창의 sending으로만 남는다)
+  업로드 = 'net'; 부름.length = 0;
+  const n = await 액션.보내기({ kind: 'reels-dm', refId: 'f/2', fingerprint: 'f2', text: '확인', filePath: 파일, 대상: 'telegram:12345', env, fetchImpl });
+  assert.equal(n.ok, false); assert.equal(n.delivery, 'uncertain');
+  assert.equal(부름.filter((x) => x === 'sendMessage').length, 0);
+  // 명시 telegram 채널은 예전처럼 글 대체로 성공한다(호환)
+  업로드 = 'bad'; 부름.length = 0;
+  const 예전 = await 액션.보내기({ kind: 'reels-dm', refId: 'f/3', fingerprint: 'f3', text: '확인', filePath: 파일, 대상: 'telegram:12345', env: 운영기본env(판, { SYNK_OPS_APPROVAL_CHANNEL: 'telegram' }), fetchImpl });
+  assert.equal(예전.ok, true, JSON.stringify(예전)); assert.ok(예전.fallback);
+  assert.equal(부름.filter((x) => x === 'sendMessage').length, 1);
+});
+
+test('69. [PC R4 GA5] 기동 대기 — 실경로(링크 · Windows 대소문자)만 다른 같은 저장소의 대기 2건은 한 번 띄운 뒤 모두 지워진다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t); const 선 = 이음(s);
+  const 운영 = path.join(판.폴더, 'OpsRepo');
+  fs.mkdirSync(path.join(운영, 'tools'), { recursive: true });
+  fs.writeFileSync(path.join(운영, 'tools', '릴스DM자동연결.js'), '');
+  let 다른표기;
+  if (process.platform === 'win32') 다른표기 = 운영.toUpperCase();
+  else { 다른표기 = path.join(판.폴더, 'opsrepo-link'); fs.symlinkSync(운영, 다른표기, 'dir'); }
+  assert.equal(동기.기동합치기([{ kind: 'reels-dm', 저장소: 운영, 실행뿌리: 운영 }, { kind: 'reels-dm', 저장소: 다른표기, 실행뿌리: 다른표기 }]).length, 1);
+  // ack 파일에 예전 회차가 남긴 두 줄을 그대로 적어 둔다
+  const ack = 동기.기본ack경로(판.env);
+  fs.mkdirSync(path.dirname(ack), { recursive: true });
+  fs.writeFileSync(ack, JSON.stringify({ version: 1, ackIds: [], invalidAckIds: [], pendingTriggers: [
+    { kind: 'reels-dm', 저장소: 운영, 실행뿌리: 운영 }, { kind: 'reels-dm', 저장소: 다른표기, 실행뿌리: 다른표기 }] }));
+  const 띄움 = [];
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 선.connect, 트리거: true, _운영저장소들: () => [운영],
+    spawnImpl: (실행, 인자) => { 띄움.push(인자); return { on() {}, unref() {} }; } }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(띄움.length, 1, '한 번만 띄운다');
+  assert.deepEqual(동기.ack판읽기(ack).pendingTriggers, [], '두 줄 모두 대기에서 지워졌다');
+});
+
+// ── 5차 재검수(R5) 반영 ────────────────────────────────────────────────────────
+
+test('70. [회사 R5 GA3 · GA4] 결정을 받은 직후 상태 파일에서 항목이 한 회차 빠져 NOT_FOUND가 나도 invalidAckIds로 회신하지 않고, ACK 확인 전용 요청 뒤에도 서버 결정이 남아 항목이 돌아오면 그대로 전해진다', async (t) => {
+  assert.equal(동기.영구건너뜀.includes('NOT_FOUND'), false);
+  assert.deepEqual([...동기.영구건너뜀], ['NOT_PENDING', 'FINGERPRINT_MISMATCH', 'INVALID_DECISION', 'INVALID_CHOICE', 'CHOICE_REQUIRED', 'UNKNOWN_KIND']);
+  const 판 = 자리(t); const s = await 서버(t);
+  const 가 = await 액션하나(판);
+  const 나 = await 액션하나(판, { refId: 'ep1/item2/p2', fingerprint: 'plan-2', meta: { episode: '봄 편', itemId: 'item2', keyword: '자료2' } });
+  await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect }));
+  const 줄 = (token) => s.service.workspace(s.admin).items.find((x) => x.id === `act:${token}`);
+  s.service.decide(s.admin, { id: 줄(가.token).id, fingerprint: 줄(가.token).fingerprint, decision: 'approve' });
+  const 나결정 = s.service.decide(s.admin, { id: 줄(나.token).id, fingerprint: 줄(나.token).fingerprint, decision: 'reject' }).decision;
+  // 첫 응답을 받은 직후 정상 상태 파일에서 「나」 항목만 한 회차 빠진다(파일은 그대로 있고 읽기도 정상이다)
+  let 빠진 = null;
+  const 엿봄 = 엿보는이음(s, { 1: () => {
+    const v = JSON.parse(fs.readFileSync(판.액션상태, 'utf8')); 빠진 = v.items[나.token]; delete v.items[나.token];
+    fs.writeFileSync(판.액션상태, JSON.stringify(v));
+  } });
+  const r = await 동기.동기화실행(동기옵션(판, { connect: 엿봄.connect }));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.applied.map((x) => [x.id, x.status]), [[`act:${가.token}`, 'approved']]);
+  assert.deepEqual(r.invalidAcked, [], 'NOT_FOUND는 무효로 회신하지 않는다');
+  assert.deepEqual(r.skippedDecisions, []);
+  assert.deepEqual(r.deferred.map((x) => [x.id, x.reason]), [[`act:${나.token}`, 'NOT_FOUND']]);
+  // 두 번째 요청은 ACK 확인 전용(pullDecisions:false)이고 invalidAckIds가 없다
+  assert.equal(엿봄.본문들.length, 2);
+  assert.equal(엿봄.본문들[1].pullDecisions, false);
+  assert.equal(엿봄.본문들.some((b) => (b.invalidAckIds || []).length), false, 'invalidAckIds를 보내지 않는다');
+  assert.deepEqual(동기.ack판읽기(동기.기본ack경로(판.env)).invalidAckIds, []);
+  // 서버의 「나」 결정은 그대로 남아 있다(판에서 빠진 줄의 결정으로 보존)
+  assert.equal(s.store.get('opsApprovalDecisions', `act:${나.token}`)?.decisionId, 나결정.decisionId);
+  // 다음 동기화가 항목 없이 한 번 더 돌아도(고아 결정 알림을 받아도) 지우지 않는다
+  const 또 = await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect }));
+  assert.deepEqual(또.invalidAcked, []);
+  assert.equal(s.store.get('opsApprovalDecisions', `act:${나.token}`)?.decisionId, 나결정.decisionId);
+  // 항목이 돌아오면 기존 결정이 그대로 전해져 반영된다
+  const v = JSON.parse(fs.readFileSync(판.액션상태, 'utf8')); v.items[나.token] = 빠진; fs.writeFileSync(판.액션상태, JSON.stringify(v));
+  const 복원 = await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect }));
+  assert.deepEqual(복원.applied.map((x) => [x.id, x.status]), [[`act:${나.token}`, 'rejected']]);
+  assert.equal(액션항목(판, 나.token).decisionId, 나결정.decisionId);
+  assert.equal(s.store.all('opsApprovalDecisions').length, 0);
+});
+
+test('71. [PC R5 GA1 · GA3] 마스킹 — 작은따옴표 · 대괄호가 든 인증정보 주소는 통째로 가리고, 쿼리 뒤 글은 남기지 않으며, 「[주소]에서」만 꼬리를 남긴다', () => {
+  const 표 = [
+    ["https://operator:review'sample@example.test/a", '[가림]'],
+    ['[https://u:p@example.test/a?token=[표기]합성비밀값', '[[가림]'],
+    ['https://u:p@example.test/a?token=합성비밀값', '[가림]'],
+    ['https://example.test/a?key=abc]합성비밀값', 'https://example.test/a'],
+    ['https://example.test/a?token=[표기]합성비밀값', 'https://example.test/a'],
+    ['[https://reviewer:synthetic-value@192.0.2.1]에서 확인하세요', '[[가림]]에서 확인하세요'],
+    ['https://www.tiktok.com/@synkbrief', 'https://www.tiktok.com/@synkbrief'],
+    ['[https://example.test/a?key=abc]합성비밀값', '[https://example.test/a'],
+    ['[https://u:p@example.test/a]합성비밀값', '[[가림]'],
+    ["주소 'https://example.test/a' 참고", "주소 'https://example.test/a' 참고"],
+    ["https://example.test/a'https://u:p@example.test/b", "https://example.test/a'[가림]"],
+    ['(https://u:p@example.test/a).', '([가림]).'],
+  ];
+  for (const [넣음, 기대] of 표) assert.equal(동기.마스킹글(넣음), 기대, 넣음);
+  for (const [넣음] of 표) for (const 비밀 of ['합성비밀값', 'review', 'sample', 'synthetic-value', 'operator', 'u:p']) {
+    assert.equal(동기.마스킹글(넣음).includes(비밀), false, `${비밀}가 남았다: ${넣음}`);
+  }
+  // 화면 칸(한줄 · 여러줄)으로 지어도 같다
+  const 글 = 동기.마스킹글("검토: https://operator:review'sample@example.test/a 와 [https://u:p@example.test/a?token=[표기]합성비밀값 끝");
+  assert.equal(글, '검토: [가림] 와 [[가림] 끝');
+});
+
+test('72. [PC R5 GA5] 스냅샷짓기는 상태 파일을 한 번만 읽는다 — 전에 본 파일이 그 읽기에서 ENOENT면 exists로 보여도 부분 읽기이고, 동기화실행은 /sync를 0회 부른다', async (t) => {
+  const 판 = 자리(t); const s = await 서버(t);
+  await 액션하나(판);
+  await 동기.동기화실행(동기옵션(판, { connect: 이음(s).connect }));
+  assert.equal(동기.ack판읽기(동기.기본ack경로(판.env)).seenSources.actions, true);
+  // (1) 한 번의 readFileSync만 ENOENT — existsSync는 계속 true다
+  const 막음 = 한번없음(t, 판.액션상태);
+  assert.equal(fs.existsSync(판.액션상태), true);
+  const 판짓기 = 동기.스냅샷짓기({ env: 판.env, 전환점검포함: false, 본적있음: { actions: true } });
+  assert.equal(막음.남음(), 0, '그 한 번의 읽기에서 ENOENT를 만났다');
+  막음.풀기();
+  assert.equal(판짓기.partialRead, true);
+  assert.equal(판짓기.warnings[0].source, 'telegram-actions');
+  // 처음 실행(본 적 없음)이면 같은 ENOENT도 빈 상태다
+  const 처음막음 = 한번없음(t, 판.액션상태);
+  assert.equal(동기.스냅샷짓기({ env: 판.env, 전환점검포함: false, 본적있음: {} }).partialRead, false);
+  처음막음.풀기();
+  // 빈 파일 · 깨진 JSON은 언제나 부분 읽기다
+  const 원래 = fs.readFileSync(판.액션상태, 'utf8');
+  for (const 깨짐 of ['', '{"items":']) {
+    fs.writeFileSync(판.액션상태, 깨짐);
+    assert.equal(동기.스냅샷짓기({ env: 판.env, 전환점검포함: false, 본적있음: {} }).partialRead, true, JSON.stringify(깨짐));
+  }
+  fs.writeFileSync(판.액션상태, 원래);
+  // (2) 동기화실행 — 그 파일의 모든 읽기가 ENOENT여도 existsSync는 true인 동안 업로드하지 않는다
+  const 본래 = fs.readFileSync; const 대상 = path.resolve(판.액션상태);
+  fs.readFileSync = function (p, ...a) {
+    if (typeof p === 'string' && path.resolve(p) === 대상) throw Object.assign(new Error(`ENOENT: ${p}`), { code: 'ENOENT' });
+    return 본래.call(this, p, ...a);
+  };
+  t.after(() => { fs.readFileSync = 본래; });
+  const 선 = 이음(s);
+  const 막힘 = await 동기.동기화실행(동기옵션(판, { connect: 선.connect }));
+  fs.readFileSync = 본래;
+  assert.equal(막힘.ok, false); assert.equal(막힘.reason, 'PARTIAL_READ');
+  assert.equal(선.동기수(), 0, '/sync를 부르지 않는다');
+  assert.equal(s.service.workspace(s.admin).items.length, 1, '서버 판이 그대로');
+});
+
+test('73. [PC R5 GA4 · GA6] 운영 사본에서 적은 미게시 워크스페이스 반려는 저장소 인자 없이 돌린 동기화에서도 조기 마감하지 않고, 원격에 합쳐진 뒤에만 최종 판정으로 닫는다', async (t) => {
+  const 운영사본 = require('../tools/운영사본.js');
+  const o = 운영흉내(t);
+  const 상태폴더 = path.join(o.폴더, 'ops-state');
+  fs.mkdirSync(상태폴더, { recursive: true });
+  const it = o.넣기('g5', '8a8b8c8d8e', ['A', 'B']);
+  const 앞장부 = fs.readFileSync(o.장부, 'utf8');
+  const 옵션 = { env: o.env, 저장소: o.저장소, 운영상태폴더: 상태폴더, _정본저장소인가: () => true,
+    _게시: { 종류: '운영', 남은장부적기: (경로들, 결과) => 운영사본.남은장부적기(경로들, 결과, 상태폴더) } };
+  const r = await 승인.외부결정적용({ token: it.token, decision: 'reject', feedback: '다시', decisionId: 'd-g5' }, 옵션);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const 적힘 = o.항목(it.token);
+  assert.equal(적힘.remotePublished, false);
+  assert.equal(path.resolve(적힘.장부경로), path.resolve(o.장부));
+  assert.equal(path.resolve(적힘.게시저장소), path.resolve(o.저장소));
+  assert.equal(적힘.운영상태폴더, 상태폴더);
+  assert.ok(운영사본.남은장부읽기(상태폴더)['docs/_ops/고르심기록.jsonl'], '운영 상태 폴더의 남은장부에 올릴 장부가 남았다');
+  // 원격 정본에는 PC 승인 B만 있다(내 반려 행은 운영 사본 장부에만 있다)
+  const PC승인 = `${JSON.stringify({ 때: new Date(Date.now() - 60000).toISOString(), 묶음: 'g5', 종류: '고르심', 고름: ['B'], 말씀: 'PC에서 B' })}\n`;
+  const 원격앞 = 앞장부 + PC승인;
+  // 영업 CLI처럼 저장소 · 운영상태폴더 없이(공용 작업본 기준) 게시 확정을 부른다
+  const s = await 서버(t); const 선 = 이음(s);
+  const 부름 = [];
+  const 게시확정 = (opts) => { 부름.push(opts); return 승인.워크스페이스게시확정({ ...opts, 원격장부글: 원격앞 }); };
+  const 동 = await 동기.동기화실행({ env: o.env, dryRun: false, connect: 선.connect, 전환점검포함: false, 게시확정 });
+  assert.equal(동.ok, true, JSON.stringify(동)); assert.equal(부름.length, 1);
+  assert.equal(부름[0].저장소, undefined); assert.equal(부름[0].운영상태폴더, undefined);
+  assert.equal(o.항목(it.token).status, 'rejected'); assert.equal(o.항목(it.token).remotePublished, false);
+  assert.equal(s.service.workspace(s.admin).items.find((x) => x.id === `pv:${it.token}`).status, 'executing_reject', 'done으로 조기 마감하지 않는다');
+  assert.equal(승인.워크스페이스게시확정({ env: o.env, 원격장부글: 원격앞 }).reason, 'PENDING_PUSH');
+  // 남은장부가 비어도(올림은 끝났다고 적혔지만) 원격에 내 행이 없으면 여전히 닫지 않는다 — 항목의 장부에 ws:d-g5가 남아 있다
+  운영사본.남은장부적기(['docs/_ops/고르심기록.jsonl'], { 결과: '올림' }, 상태폴더);
+  assert.equal(운영사본.남은장부읽기(상태폴더)['docs/_ops/고르심기록.jsonl'], undefined);
+  assert.equal(승인.워크스페이스게시확정({ env: o.env, 원격장부글: 원격앞 }).reason, 'PENDING_PUSH');
+  assert.equal(o.항목(it.token).status, 'rejected');
+  // 운영 사본 장부가 원격에 합쳐진 뒤에만 정본 최종 판정(마지막 결정인 내 반려)으로 닫는다
+  const 내행 = fs.readFileSync(o.장부, 'utf8').slice(앞장부.length);
+  assert.ok(내행.includes('ws:d-g5'));
+  const 원격뒤 = 원격앞 + 내행;
+  const 게시확정뒤 = (opts) => 승인.워크스페이스게시확정({ ...opts, 원격장부글: 원격뒤 });
+  const 동2 = await 동기.동기화실행({ env: o.env, dryRun: false, connect: 선.connect, 전환점검포함: false, 게시확정: 게시확정뒤 });
+  assert.equal(동2.ok, true, JSON.stringify(동2));
+  const 닫힘 = o.항목(it.token);
+  assert.equal(닫힘.status, 'closed'); assert.equal(닫힘.remotePublished, true); assert.equal(닫힘.판정, '반려');
+  assert.equal(동기.시안항목(닫힘).status, 'done_rejected');
+  assert.equal(s.service.workspace(s.admin).items.find((x) => x.id === `pv:${it.token}`).status, 'done_rejected');
+});
+
+test('74. [PC R5 GA2] 텔레그램액션.외부결정적용 — 잠금 파일을 열 수 없어도 예외를 던지지 않고 { ok: false, error }로 돌려준다', async (t) => {
+  const 판 = 자리(t);
+  const 가 = await 액션하나(판);
+  // 잠금 자리(actions.lock.sqlite)를 폴더로 막아 열기 오류를 낸다
+  const 잠금자리 = path.join(path.dirname(판.액션상태), 'actions.lock.sqlite');
+  fs.rmSync(잠금자리, { force: true, recursive: true });
+  fs.mkdirSync(잠금자리, { recursive: true });
+  let r;
+  assert.doesNotThrow(() => { r = 액션.외부결정적용({ token: 가.token, decision: 'approve', fingerprint: 'plan-1', decisionId: '72727272-7272-4272-8272-727272727272' }, { env: 판.env }); });
+  assert.equal(r.ok, false); assert.equal(typeof r.error, 'string'); assert.ok(r.error.length > 0);
+  assert.equal(r.busy, undefined);
+  assert.equal(액션항목(판, 가.token).status, 'pending', '아무것도 바꾸지 않았다');
+  fs.rmSync(잠금자리, { recursive: true, force: true });
+  assert.equal(액션.외부결정적용({ token: 가.token, decision: 'approve', fingerprint: 'plan-1', decisionId: '72727272-7272-4272-8272-727272727272' }, { env: 판.env }).ok, true);
+});
