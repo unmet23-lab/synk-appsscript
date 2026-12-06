@@ -483,22 +483,25 @@ export function srcset주소들(값) {
 }
 
 export function 화면HTML(문서, 파일들, 쪽) {
-  const 노드들 = [];
-  function 모으기(n) {
+  const 노드들 = [], 활성노드들 = [];
+  function 모으기(n, 템플릿안 = false) {
     노드들.push(n);
-    n.childNodes?.forEach(모으기);
-    if (n.content) 모으기(n.content);
+    if (!템플릿안) 활성노드들.push(n);
+    n.childNodes?.forEach(c => 모으기(c, 템플릿안));
+    if (n.content) 모으기(n.content, true);
   }
   모으기(parseHtml(문서, { sourceCodeLocationInfo: true }));
   const 스크립트 = 노드들.filter(n => n.tagName === 'script');
+  const 활성스크립트 = 활성노드들.filter(n => n.tagName === 'script');
   const 속성 = (n, k) => n.attrs?.find(a => a.name === k)?.value;
   if (노드들.some(n => n.tagName === 'base')) throw new Error('공개 사본 HTML에는 base 태그를 쓸 수 없습니다.');
   if (스크립트.some(n => String(속성(n, 'type') || '').trim().toLowerCase() === 'importmap')) {
     throw new Error('공개 사본 HTML에는 importmap을 쓸 수 없습니다.');
   }
-  const 앱 = 하나(스크립트.filter(n => 속성(n,'type') === 'module' && /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'))), '화면 앱');
-  const 방문 = 스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
-  if (방문.length > 1 || (방문.length && (속성(방문[0],'src') !== 방문자산 || 속성(방문[0],'type') !== 'module'))) throw new Error('방문 송신 파일의 판이나 로드 횟수가 달라졌습니다.');
+  const 앱 = 하나(활성스크립트.filter(n => 속성(n,'type') === 'module' && /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'))), '화면 앱');
+  const 방문 = 활성스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
+  const 전체방문 = 스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
+  if (전체방문.length !== 방문.length || 방문.length > 1 || (방문.length && (속성(방문[0],'src') !== 방문자산 || 속성(방문[0],'type') !== 'module'))) throw new Error('방문 송신 파일의 판이나 로드 횟수가 달라졌습니다.');
   const 화면 = 규칙(쪽);
   if (화면.방문필수 && !방문.length) throw new Error(화면.이름 + ' 원본의 방문 송신 파일을 찾을 수 없습니다.');
   const 자산확인 = url => {
