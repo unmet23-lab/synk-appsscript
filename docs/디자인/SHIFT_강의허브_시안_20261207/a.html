@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SHIFT AI 출강 | 시안 A 어두운 강의장</title>
 <meta name="description" content="기업, 기관, 학교, 소상공인을 위한 AI 실무 출강. 이론이 아니라 실무 결과물까지 완성합니다. 2027년 2월부터 출강하며 대상과 일정에 맞춰 개별 견적합니다.">
-<!-- 시안 A(2026-12-07 2차): 순흑 옵시디언 미니멀. 장식, 중첩 상자, 광택을 덜어 내고 여백과 가는 선으로만 구획한다.
+<!-- 시안 A(2026-12-07 3차): 순흑 옵시디언 위에 무대 조명의 샴페인 빛을 잇는 에디토리얼. 매트 실크 프레임과 1px 샴페인 선으로만 입체를 준다.
      강의 사실은 ./data-adapter.mjs(정본 experiences/shift-lectures/data.mjs)에서만 가져온다.
      의뢰 접수는 시안이라 서버로 보내지 않는다. 접수 완료 뒤 요약 복사와 메일 보내기만 실제로 동작한다. -->
 <style>
@@ -20,6 +20,9 @@
   --ink:#F4F4F2; --ink2:#B4B6BC; --cap:#7C808B; --dim:#4B4F59;
   --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.16);
   --ivory:#F2F1EC; --sumi:#08090B;
+  --gold:#D5BE97; --gold-soft:rgba(213,190,151,.14); --gold-line:rgba(213,190,151,.28);
+  --silk:linear-gradient(180deg,rgba(255,255,255,.032) 0%,rgba(255,255,255,.01) 100%);
+  --halo:radial-gradient(56% 240px at 50% 0%,rgba(213,190,151,.055),transparent 100%);
   --pad:clamp(20px,4.4vw,64px); --max:1240px;
   --ease:cubic-bezier(.2,.7,.2,1);
   --f-sans:'SUIT Variable',system-ui,sans-serif; --f-lat:'Inter Tight','SUIT Variable',sans-serif; --f-mono:'DM Mono',ui-monospace,monospace;
@@ -63,7 +66,7 @@ img{display:block;max-width:100%}
 .scene img{width:100%;height:100%;object-fit:cover}
 .scene::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,var(--bg) 0%,rgba(5,6,8,.6) 26%,rgba(5,6,8,0) 48%),linear-gradient(0deg,var(--bg) 0%,rgba(5,6,8,0) 30%),linear-gradient(180deg,rgba(5,6,8,.5) 0%,rgba(5,6,8,0) 18%)}
 .hero-copy{position:relative;width:min(620px,49vw);padding:120px 0;margin-left:max(var(--pad),calc((100vw - var(--max))/2 + var(--pad)))}
-.eyebrow{font-size:13.5px;font-weight:600;color:var(--cap);letter-spacing:.02em;margin-bottom:22px}
+.eyebrow{font-size:13px;font-weight:600;color:var(--gold);letter-spacing:.08em;margin-bottom:22px}
 .hero h1{font-size:clamp(36px,4vw,56px);line-height:1.18;font-weight:700;letter-spacing:-.03em}
 .hero .lead{margin-top:26px;font-size:clamp(16.5px,1.25vw,18px);line-height:1.75;color:var(--ink2);max-width:31em}
 .hero .cta{margin-top:40px;display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px}
@@ -75,7 +78,7 @@ img{display:block;max-width:100%}
 .way:hover{color:var(--ink)}
 
 /* 구역 */
-.sec{position:relative;padding:clamp(88px,10vw,136px) 0;border-top:1px solid var(--line)}
+.sec{position:relative;padding:clamp(96px,11vw,148px) 0;border-top:1px solid var(--line);background:var(--halo) no-repeat}
 .sec-head{max-width:720px;margin-bottom:clamp(40px,5vw,64px)}
 .sec-head .eyebrow{margin-bottom:14px}
 .sec-head h2{font-size:clamp(28px,3vw,42px);line-height:1.22;font-weight:700;letter-spacing:-.025em}
@@ -100,27 +103,26 @@ img{display:block;max-width:100%}
 #inq,.stage{scroll-margin-top:84px}
 .stage-in{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr);gap:clamp(32px,5vw,80px);align-items:start}
 .stage-in.out{opacity:0;transition:opacity .15s}
-.st-kind{font-size:13.5px;font-weight:600;color:var(--cap)}
-.st-kind .mono{color:var(--ink2);margin-right:10px}
+.st-kind{font-size:13.5px;font-weight:600;color:var(--cap);letter-spacing:.02em}
+.st-kind .mono{color:var(--gold);margin-right:12px}
 .st-title{margin-top:12px;font-size:clamp(28px,2.8vw,40px);line-height:1.2;font-weight:700;letter-spacing:-.025em}
 .st-worry{margin-top:14px;font-size:17px;line-height:1.6;color:var(--ink2)}
-.st-meta{margin-top:32px;display:grid;grid-template-columns:auto 1fr;border-top:1px solid var(--line)}
-.st-meta dt,.st-meta dd{padding:12px 0;border-bottom:1px solid var(--line);font-size:14.5px}
-.st-meta dt{color:var(--cap);padding-right:24px;white-space:nowrap}
-.st-meta dd{color:var(--ink)}
-.st-meta dd small{display:block;color:var(--cap);font-size:13px;margin-top:2px}
-.st-block{margin-top:28px}
+.spec{margin-top:34px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);border-top:1px solid var(--gold-line);border-bottom:1px solid var(--line)}
+.spec div{padding:16px 18px 16px 0}
+.spec div+div{padding-left:18px;border-left:1px solid var(--line)}
+.spec dt{font-size:12px;font-weight:600;color:var(--cap);letter-spacing:.08em}
+.spec dd{margin-top:6px;font-size:14.5px;line-height:1.5;color:var(--ink)}
+.st-block{margin-top:30px}
 .st-block h4{font-size:13px;font-weight:600;color:var(--cap);margin-bottom:10px;letter-spacing:.02em}
 .tk{list-style:none;display:grid;gap:6px}
 .tk li{position:relative;padding-left:20px;font-size:15.5px;line-height:1.55;color:var(--ink)}
 .tk li::before{content:"";position:absolute;left:2px;top:.72em;width:8px;height:1px;background:var(--ink2)}
-.st-check p{font-size:15px;color:var(--ink2)}
-.st-go{margin-top:32px}
+.st-go{margin-top:34px}
 
 /* 결과물 화면: 매트 프레임 하나 */
-.screen{background:var(--frame);border:1px solid var(--line);border-radius:14px;padding:clamp(20px,2.4vw,32px)}
+.screen{background:var(--silk),var(--frame);border:1px solid var(--line);border-radius:14px;box-shadow:inset 0 1px 0 rgba(213,190,151,.16);padding:clamp(22px,2.6vw,36px)}
 .scr-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
-.scr-head span:first-child{font-size:13px;font-weight:600;color:var(--cap)}
+.scr-head span:first-child{font-size:12.5px;font-weight:600;color:var(--gold);letter-spacing:.08em}
 .screen h4{font-size:clamp(19px,1.6vw,23px);line-height:1.35;font-weight:700;letter-spacing:-.015em}
 .screen .note{margin-top:6px;font-size:14.5px;color:var(--cap)}
 .pv{margin-top:22px}
@@ -211,30 +213,37 @@ img{display:block;max-width:100%}
 .plan{margin-top:clamp(36px,4vw,52px);border-top:1px solid var(--line)}
 .plan summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 0;cursor:pointer;list-style:none;font-size:15.5px;font-weight:600}
 .plan summary::-webkit-details-marker{display:none}
-.plan summary span{font-size:13.5px;font-weight:500;color:var(--cap)}
-.plan summary::after{content:"+";font-family:var(--f-lat);font-size:20px;font-weight:400;color:var(--cap)}
+.plan summary span{margin-left:auto;font-size:13.5px;font-weight:500;color:var(--cap)}
+.plan summary::after{content:"+";font-family:var(--f-lat);font-size:20px;font-weight:400;color:var(--gold)}
 .plan[open] summary::after{content:"\2212"}
 .plan-body{padding-bottom:8px}
+.plan-grid{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr);gap:clamp(32px,5vw,80px);align-items:start}
+.pre{display:grid;border-top:1px solid var(--line)}
+.pre div{padding:14px 0;border-bottom:1px solid var(--line)}
+.pre b{display:block;font-size:12.5px;font-weight:600;color:var(--cap);letter-spacing:.04em;margin-bottom:4px}
+.pre span{font-size:14.5px;line-height:1.6;color:var(--ink2)}
 .steps{width:100%;border-collapse:collapse;font-size:14.5px}
 .steps td{padding:11px 0;border-top:1px solid var(--line);vertical-align:top;line-height:1.55;color:var(--ink2)}
 .steps td:first-child{width:3em;font-family:var(--f-mono);font-size:12.5px;color:var(--cap)}
 .steps td:last-child{width:5em;text-align:right;font-family:var(--f-mono);font-size:12.5px;color:var(--cap)}
-.plan-sub{margin-top:24px;font-size:13px;font-weight:600;color:var(--cap)}
+.plan-sub{margin-top:24px;font-size:12.5px;font-weight:600;color:var(--cap);letter-spacing:.04em}
 .bounds{list-style:none;margin-top:8px;display:grid;gap:4px}
 .bounds li{position:relative;padding-left:20px;font-size:14.5px;line-height:1.55;color:var(--ink2)}
 .bounds li::before{content:"";position:absolute;left:2px;top:.75em;width:8px;height:1px;background:var(--cap)}
 .plan-extra{margin-top:14px;font-size:14.5px;color:var(--ink2)}
 
 /* 하루 과정 */
-.days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,5vw,72px)}
-.day{border-top:1px solid var(--line2);padding-top:24px}
-.day .h{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;color:var(--cap)}
+.days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2vw,28px)}
+.day{position:relative;background:var(--silk),var(--frame);border:1px solid var(--line);border-radius:14px;padding:clamp(26px,3vw,40px)}
+.day::before{content:"";position:absolute;left:clamp(26px,3vw,40px);right:clamp(26px,3vw,40px);top:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--gold) 50%,transparent)}
+.day .h{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--gold);letter-spacing:.06em}
+.day .h span:last-child{color:var(--cap);letter-spacing:0}
 .day h3{margin-top:12px;font-size:clamp(20px,1.8vw,25px);line-height:1.35;font-weight:700;letter-spacing:-.015em}
 .day p.aud{margin-top:8px;font-size:15px;color:var(--ink2)}
 .parts{margin-top:22px;display:grid}
 .part{display:grid;grid-template-columns:6.6em 1fr auto;gap:16px;align-items:baseline;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;cursor:pointer;padding:14px 0;font-size:14.5px;line-height:1.55;color:var(--ink2);transition:color .2s}
 .part:hover{color:var(--ink)}
-.part b{font-size:13.5px;color:var(--ink);font-weight:600}
+.part b{font-size:13px;color:var(--ink);font-weight:600;letter-spacing:.02em}
 .part .arr{color:var(--cap)}
 .days-note{margin-top:28px;font-size:14px;color:var(--cap)}
 
@@ -243,31 +252,46 @@ img{display:block;max-width:100%}
 .stat{padding:4px clamp(16px,3vw,40px)}
 .stat:first-child{padding-left:0}
 .stat+.stat{border-left:1px solid var(--line)}
-.stat b{display:block;font-family:var(--f-lat);font-weight:400;font-size:clamp(48px,5.4vw,72px);line-height:1;letter-spacing:-.04em;color:var(--ink)}
+.stat b{display:inline-block;font-family:var(--f-lat);font-weight:400;font-size:clamp(52px,5.8vw,80px);line-height:1.04;letter-spacing:-.045em;color:var(--ink);background:linear-gradient(180deg,#F8F6F1 20%,#C8B18B 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .stat span{display:block;margin-top:14px;font-size:14.5px;line-height:1.55;color:var(--ink2);max-width:18em}
 .people{margin-top:clamp(64px,7vw,96px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,5vw,72px)}
 .person{display:grid;grid-template-columns:clamp(112px,11vw,160px) 1fr;gap:clamp(18px,2.4vw,32px);align-items:start}
-.person .ph{border-radius:10px;overflow:hidden;aspect-ratio:1;background:var(--surf)}
+.person .ph{position:relative;border-radius:12px;overflow:hidden;aspect-ratio:1;background:var(--surf);border:1px solid rgba(213,190,151,.24)}
+.person .ph::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,rgba(5,6,8,.55) 0%,rgba(5,6,8,0) 42%),radial-gradient(120% 100% at 50% 40%,rgba(5,6,8,0) 58%,rgba(5,6,8,.45) 100%)}
 .person .ph img{width:100%;height:100%;object-fit:cover}
 .person h3{font-size:24px;font-weight:700;letter-spacing:-.02em}
-.person .role{margin-top:2px;font-size:14px;color:var(--cap)}
-.person p.lead{margin-top:12px;font-size:15px;line-height:1.65;color:var(--ink2)}
-.facts{margin-top:16px;display:grid;gap:6px}
-.facts div{display:grid;grid-template-columns:5.6em 1fr;gap:12px;font-size:14px;line-height:1.55;color:var(--ink2)}
-.facts b{color:var(--ink);font-weight:600}
-.awards{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);display:grid;gap:6px}
-.awards .aw-h{font-size:12.5px;font-weight:600;color:var(--cap);margin-bottom:2px}
-.awards div{display:grid;grid-template-columns:2.8em 3.4em 1fr;gap:8px;font-size:13.5px;line-height:1.55;color:var(--ink2)}
-.awards .aw-m{color:var(--cap);font-variant-numeric:tabular-nums}
-.awards b{color:var(--ink);font-weight:600}
-.chans{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px 20px}
-.ops{margin-top:clamp(64px,7vw,96px)}
-.ops-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:14px}
-.ops-h b{font-size:15.5px;font-weight:600}
+.person .role{margin-top:4px;font-size:13.5px;color:var(--gold);letter-spacing:.02em}
+.person p.lead{margin-top:14px;font-size:15.5px;line-height:1.7;color:var(--ink2);max-width:30em}
+.facts{margin-top:18px;display:grid;border-top:1px solid var(--line)}
+.facts div{display:grid;grid-template-columns:6.4em 1fr;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.55;color:var(--ink2)}
+.facts b{color:var(--cap);font-weight:600;letter-spacing:.02em}
+.chans{margin-top:20px;display:flex;flex-wrap:wrap;gap:10px 22px}
+
+/* 수상 및 공식 선정: 전시 도록 */
+.honors{margin-top:clamp(72px,8vw,112px)}
+.honors-h{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding-bottom:22px}
+.honors-h p{font-size:13px;font-weight:600;color:var(--gold);letter-spacing:.08em}
+.honors-h span{font-size:13px;color:var(--cap)}
+.hon-top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,1.6vw,20px)}
+.plaque{position:relative;background:var(--silk),var(--frame);border:1px solid var(--line);border-radius:14px;padding:clamp(28px,3.2vw,44px) clamp(24px,3vw,40px);min-height:220px;display:flex;flex-direction:column}
+.plaque::before{content:"";position:absolute;left:clamp(24px,3vw,40px);right:clamp(24px,3vw,40px);top:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--gold) 50%,transparent)}
+.hon-meta{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;color:var(--cap)}
+.hon-meta .mono{color:var(--gold);font-size:13px;letter-spacing:.04em}
+.plaque h3{margin-top:auto;padding-top:40px;font-size:clamp(22px,2.1vw,29px);line-height:1.3;font-weight:700;letter-spacing:-.02em}
+.plaque p{margin-top:10px;font-size:15px;line-height:1.6;color:var(--ink2)}
+.hon-sub{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:clamp(14px,1.6vw,20px);border-top:1px solid var(--gold-line);border-bottom:1px solid var(--line)}
+.tile{padding:22px clamp(16px,2vw,28px) 24px 0}
+.tile+.tile{padding-left:clamp(16px,2vw,28px);border-left:1px solid var(--line)}
+.tile h4{margin-top:16px;font-size:16.5px;line-height:1.4;font-weight:650;letter-spacing:-.01em}
+.tile p{margin-top:6px;font-size:14px;line-height:1.55;color:var(--cap)}
+.ops{margin-top:clamp(72px,8vw,112px)}
+.ops-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:22px}
+.ops-h b{font-size:13px;font-weight:600;color:var(--gold);letter-spacing:.08em}
 .ops-h span{font-size:13px;color:var(--cap)}
-.ops ul{list-style:none}
-.ops li{display:grid;grid-template-columns:6em 1fr auto;gap:16px;align-items:baseline;padding:14px 0;border-top:1px solid var(--line);font-size:15px}
-.ops li .mono{font-size:13px;color:var(--cap)}
+.ops ul{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--gold-line);border-bottom:1px solid var(--line)}
+.ops li{display:flex;flex-direction:column;gap:10px;padding:24px clamp(14px,2vw,28px) 26px 0;font-size:15px;line-height:1.5}
+.ops li+li{padding-left:clamp(14px,2vw,28px);border-left:1px solid var(--line)}
+.ops li .mono{font-family:var(--f-lat);font-weight:400;font-size:clamp(26px,2.4vw,34px);line-height:1;letter-spacing:-.02em;color:var(--ink)}
 .ops li small{font-size:13px;color:var(--cap)}
 
 /* 출강 문의 */
@@ -331,6 +355,7 @@ textarea.inp{height:110px;padding:14px 16px;resize:vertical;line-height:1.6}
   .studio{grid-template-columns:1fr}
   .rail{position:static;border-left:0;border-top:1px solid var(--line);padding:28px 0 0}
   .people{grid-template-columns:1fr}
+  .plan-grid{grid-template-columns:1fr}
 }
 @media (max-width:900px){
   .hero{display:block;min-height:0}
@@ -338,6 +363,13 @@ textarea.inp{height:110px;padding:14px 16px;resize:vertical;line-height:1.6}
   .scene::after{background:linear-gradient(0deg,var(--bg) 0%,rgba(5,6,8,0) 34%),linear-gradient(180deg,rgba(5,6,8,.6) 0%,rgba(5,6,8,0) 22%)}
   .hero-copy{width:auto;margin:-16vw var(--pad) 0;padding:0 0 72px}
   .days{grid-template-columns:1fr}
+  .hon-top{grid-template-columns:1fr}
+  .hon-sub{grid-template-columns:1fr}
+  .tile,.tile+.tile{padding:20px 0;border-left:0}
+  .tile+.tile{border-top:1px solid var(--line)}
+  .ops ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ops li:nth-child(3){padding-left:0;border-left:0}
+  .ops li:nth-child(n+3){border-top:1px solid var(--line)}
 }
 @media (max-width:640px){
   body{font-size:16px}
@@ -355,8 +387,11 @@ textarea.inp{height:110px;padding:14px 16px;resize:vertical;line-height:1.6}
   .auto dt{border-bottom:0;padding-bottom:0}
   .part{grid-template-columns:1fr auto}
   .part b{grid-column:1/-1}
-  .ops li{grid-template-columns:5em 1fr}
-  .ops li small{grid-column:2}
+  .spec{grid-template-columns:1fr 1fr}
+  .spec div:first-child{grid-column:1/-1;border-bottom:1px solid var(--line)}
+  .spec div:nth-child(2){padding-left:0;border-left:0}
+  .plaque{min-height:0}
+  .plaque h3{padding-top:28px}
   .stepper{font-size:13px}
   .stepper button+button::before{margin:0 8px}
   .facts div{grid-template-columns:1fr;gap:0}
@@ -389,10 +424,10 @@ textarea.inp{height:110px;padding:14px 16px;resize:vertical;line-height:1.6}
     <div class="hero-copy">
       <p class="eyebrow">기업, 기관, 학교, 소상공인 맞춤 출강</p>
       <h1>이론 말고,<br>실무 결과물까지 끝냅니다</h1>
-      <p class="lead">비개발자 강사가 실제 회사 운영에 쓰는 AI 방식을 그대로 시연하고, 수강생이 자기 업무에 바로 적용할 수 있도록 실습합니다. 2027년 2월부터 출강합니다.</p>
+      <p class="lead">실제 회사를 운영하는 AI 자동화 방식을 그대로 시연하고, 현장 실습으로 실무 결과물까지 완성합니다.</p>
       <div class="cta">
         <a class="btn btn-ivory" href="#inquiry">출강 문의하기</a>
-        <small>대상과 일정에 맞춰 개별 견적합니다.</small>
+        <small>2027년 2월부터 출강, 개별 맞춤 견적</small>
       </div>
       <div class="ways" id="heroWays"></div>
     </div>
@@ -437,8 +472,9 @@ textarea.inp{height:110px;padding:14px 16px;resize:vertical;line-height:1.6}
       </header>
       <div class="stats" id="stats" data-reveal></div>
       <div class="people" id="people"></div>
+      <div class="honors" id="honors" data-reveal></div>
       <div class="ops" data-reveal>
-        <div class="ops-h"><b>실제 운영 중인 AI 업무</b><span>서울 기준</span></div>
+        <div class="ops-h"><b>실제 가동 중인 자동화</b><span>서울 기준</span></div>
         <ul id="ops"></ul>
       </div>
     </div>
@@ -653,19 +689,19 @@ const R = {
 /* ---------- 과정 상세 ---------- */
 const stageIn = $('#stageIn'), planHost = $('#planHost');
 let current = 'talk';
-const meta = (l) => {
-  const rows = [['교육 대상', esc(l.audienceText)], ['소요 시간', esc(l.durationText)], ['권장 인원', esc(l.capacityText) + (l.capacityNote ? `<small>${esc(l.capacityNote)}</small>` : '')], ['사전 준비', esc(l.accountText)]];
-  return `<dl class="st-meta">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
-};
+const spec = (l) => `<dl class="spec">${[['대상', l.audienceText], ['시간', l.durationText], ['인원', l.capacityText]].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 const plan = (l) => {
   const timed = l.steps.every((s) => s.minutes != null);
   const sum = timed ? l.steps.reduce((a, s) => a + s.minutes, 0) : 0;
   const info = timed ? `수업 ${sum}분${l.breakMinutes ? `, 휴식 ${l.breakMinutes}분 별도` : ''}` : '';
   const rows = l.steps.map((s, i) => `<tr><td>${two(i + 1)}</td><td>${esc(s.text)}</td><td>${s.minutes != null ? `${s.minutes}분` : ''}</td></tr>`).join('');
-  return `<details class="plan"><summary>커리큘럼 상세 <span>${esc(l.planLabel)}${info ? `, ${info}` : ''}</span></summary>
-    <div class="plan-body"><table class="steps"><tbody>${rows}</tbody></table>
-    ${l.extra ? `<p class="plan-extra">${esc(l.extra)}</p>` : ''}
-    <p class="plan-sub">진행 원칙</p><ul class="bounds">${l.boundaries.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></div></details>`;
+  const pre = [['사전 준비', l.accountText], ['권장 인원 상세', l.capacityText + (l.capacityNote ? `. ${l.capacityNote}` : '')], ['자가 점검', l.selfCheck]];
+  return `<details class="plan"><summary>커리큘럼 및 운영 상세 <span>${esc(l.planLabel)}${info ? `, ${info}` : ''}</span></summary>
+    <div class="plan-body plan-grid">
+      <div class="pre">${pre.map(([k, v]) => `<div><b>${k}</b><span>${esc(v)}</span></div>`).join('')}</div>
+      <div><p class="plan-sub" style="margin-top:0;margin-bottom:8px">차시별 진행 순서</p><table class="steps"><tbody>${rows}</tbody></table>
+      ${l.extra ? `<p class="plan-extra">${esc(l.extra)}</p>` : ''}
+      <p class="plan-sub">진행 원칙</p><ul class="bounds">${l.boundaries.map((b) => `<li>${esc(b)}</li>`).join('')}</ul></div></div></details>`;
 };
 function drawStage(id) {
   const l = lectureById(id), p = PREVIEWS[id];
@@ -673,9 +709,8 @@ function drawStage(id) {
       <p class="st-kind"><span class="mono">${l.no ? two(l.no) : '시범'}</span>${esc(l.kind)}</p>
       <h3 class="st-title">${esc(l.title)}</h3>
       <p class="st-worry">${esc(WORRY[id])}</p>
-      ${meta(l)}
-      <div class="st-block"><h4>실습 결과물</h4><ul class="tk">${l.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
-      <div class="st-block st-check"><h4>자가 점검</h4><p>${esc(l.selfCheck)}</p></div>
+      ${spec(l)}
+      <div class="st-block"><h4>수업 후 남는 것</h4><ul class="tk">${l.takeaways.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>
       <div class="st-go"><a class="txt" href="#inquiry" data-ask="${id}">이 과정으로 문의하기 <span class="arr" aria-hidden="true">→</span></a></div>
     </div>
     <div class="screen"><div class="scr-head"><span>실습 결과물 예시</span>${SAMPLE}</div><h4>${esc(p.title)}</h4><p class="note">${esc(p.note)}</p><div class="pv"></div></div>`;
@@ -730,10 +765,14 @@ $('#people').innerHTML = INSTRUCTORS.map((p) => `<article class="person" data-re
   <div class="ph"><img src="${esc(p.img3d)}" alt="${esc(p.alt3d)}" loading="lazy" width="560" height="560"></div>
   <div><h3>${esc(p.name)}</h3><p class="role">${esc(p.role)}</p><p class="lead">${esc(p.lead)}</p>
   ${p.facts.length ? `<div class="facts">${p.facts.map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div>` : ''}
-  ${p.awards.length ? `<div class="awards"><p class="aw-h">2026년 수상 및 선정 실적</p>${p.awards.map(([k, v, m, r]) => `<div><span class="aw-m">${esc(m || '')}</span><b>${esc(r || k)}</b><span>${esc(v.replace(/^2026 /, ''))}</span></div>`).join('')}</div>` : ''}
   <div class="chans">${(p.channels || [p.channel]).map((c) => `<a class="txt" href="${esc(c.href)}" target="_blank" rel="noopener">${esc(c.label)} <span class="arr" aria-hidden="true">↗</span></a>`).join('')}</div>
   </div></article>`).join('');
-$('#ops').innerHTML = [0, 2, 4, 6].map((i) => SCHEDULE[i]).map(([t, w, f]) => `<li><span class="mono">${esc(t)}</span><span>${esc(w)}</span><small>${esc(f)}</small></li>`).join('');
+const AW = INSTRUCTORS.flatMap((p) => p.awards);
+const honMeta = ([, , m, org]) => `<p class="hon-meta"><span class="mono">${esc(m)}</span><span>${esc(org)}</span></p>`;
+$('#honors').innerHTML = `<div class="honors-h"><p>2026 주요 수상 및 공식 선정</p><span>양유호</span></div>
+  <div class="hon-top">${AW.slice(0, 2).map((a) => `<article class="plaque">${honMeta(a)}<h3>${esc(a[4])}</h3><p>${esc(a[5])}</p></article>`).join('')}</div>
+  <div class="hon-sub">${AW.slice(2).map((a) => `<article class="tile">${honMeta(a)}<h4>${esc(a[4])}</h4><p>${esc(a[5])}</p></article>`).join('')}</div>`;
+$('#ops').innerHTML = [0, 2, 4, 6].map((i) => SCHEDULE[i]).map(([t, w, f]) => `<li><span class="mono">${esc(t)}</span><span>${esc(w)}</span><small>${esc(f || '상시')}</small></li>`).join('');
 
 /* ---------- 출강 문의 ---------- */
 const inq = $('#inq');
