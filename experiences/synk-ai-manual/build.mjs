@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -71,6 +72,8 @@ const run = (cmd, args) => {
   if (r.status !== 0) fail(`${path.basename(args[0] || cmd)} 실패(${r.status}): ${(r.stderr || r.stdout || '').slice(0, 800)}`);
   return r.stdout;
 };
+// 킷 원본 폴더의 모든 파일: { name(NFC, 끝 .tmpl을 뗀 ZIP 항목 이름), fsPath(디스크 실제 경로) }. kit-files.cjs를 본다.
+const { kitFiles } = createRequire(import.meta.url)('./kit-files.cjs');
 const readJSON = (file, what) => {
   if (!fs.existsSync(file)) fail(`${what} 파일이 없어요: ${path.relative(HERE, file)} — 프로토타입의 글을 옮긴 뒤 짓는다(설계 「받지 못한 것」)`);
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { fail(`${what} JSON이 깨졌어요: ${e.message}`); }
@@ -88,7 +91,8 @@ if (!PRE) {
   if (bErr.length) fail('책 본문 꼴:\n  ' + bErr.join('\n  '));
 }
 
-// 2) 킷 ZIP. 저장소에는 원본 폴더(src/kit/하네스_스타터킷/ 여섯 파일)만 두고, ZIP은 빌드할 때마다 kit.py make로 짓는다.
+// 2) 킷 ZIP. 저장소에는 원본 폴더(src/kit/하네스_스타터킷/ 폴더 넷과 맨 위 파일, 모두 열하나)만 두고, ZIP은 빌드할 때마다 kit.py make로 짓는다.
+//   원본의 CLAUDE.md · AGENTS.md · GEMINI.md는 저장소 안 에이전트가 자기 규칙으로 읽지 않게 .tmpl을 붙여 두고, ZIP에는 .tmpl을 뗀 이름으로 싣는다.
 //   공개 저장소의 저장 용량 규칙(tools/git-storage-policy.json)이 ZIP 같은 이진 파일을 막고, kit.py make는 이름 순 · 날짜 · 권한을
 //   고정해 같은 글이면 같은 ZIP을 지으므로 커밋할 까닭이 없다(12-04). 지은 ZIP은 다시 풀어 원본 폴더와 이름 · 항목 바이트가 같은지 본다.
 //   항목은 압축을 푼 바이트 그대로(BOM · 줄끝 포함)의 sha256으로 견준다 — 독자가 받는 ZIP 속 파일이 원본과 한 바이트도 다르지 않다.
@@ -100,9 +104,9 @@ if (!PRE) {
   zipFile = path.join(tmp, 'kit.zip');
   run('python', [path.join(HERE, 'kit.py'), 'make', kitDir, zipFile]);
   kit = JSON.parse(run('python', [path.join(HERE, 'kit.py'), 'read', zipFile]));
-  if (kit.files.length !== 6) fail(`스타터 킷은 여섯 파일이어야 해요. 지금 ${kit.files.length}개: ${kit.files.map(f => f.path).join(', ')}`);
+  if (kit.files.length !== book.kit.files.length) fail(`스타터 킷은 ${book.kit.files.length}개 파일이어야 해요(book.json kit.files). 지금 ${kit.files.length}개: ${kit.files.map(f => f.path).join(', ')}`);
   if (!TEST) {
-    const want = fs.readdirSync(kitDir).filter(n => fs.statSync(path.join(kitDir, n)).isFile()).map(n => [n.normalize('NFC'), createHash('sha256').update(fs.readFileSync(path.join(kitDir, n))).digest('hex')]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    const want = kitFiles(kitDir).map(f => [f.name, createHash('sha256').update(fs.readFileSync(f.fsPath)).digest('hex')]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
     const got = kit.files.map(f => [f.name, f.sha256]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
     if (JSON.stringify(want) !== JSON.stringify(got)) fail('지은 ZIP을 풀어 보니 원본 파일과 달라요(kit.py make를 본다)');
   }

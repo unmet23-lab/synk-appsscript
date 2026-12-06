@@ -98,6 +98,8 @@ async function newPage(browser, w, opts = {}) {
   // 파이어폭스는 한 브라우저의 첫 새로 고침에서 받은 뒤 옛 쪽을 내리기까지 몇십 초를 멈출 때가 있다(요청은 모두 끝난 채). 쪽 이동만 60초까지 기다린다
   page.setDefaultNavigationTimeout(Number(process.env.SYNK_QA_NAV_MS) || 60000);
   const errors = [], reqs = [];
+  // 방문 측정 태그(/assets/v10/visit-count.js, 12-07)는 받는 것까지만 본다. 시험이 실제 방문 기록을 보내지 않게 빈 모듈로 대신 준다
+  await page.route(/\/assets\/v10\/visit-count\.js(\?|$)/, r => r.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: '' }));
   // 일부러 막은 요청(allowFail)이 남기는 「Failed to load resource」는 오류로 세지 않는다
   page.on('console', m => { if (m.type() === 'error' && !(opts.allowFail && /Failed to load resource/.test(m.text()))) errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
@@ -181,6 +183,7 @@ async function preFlow(browser, engName) {
     { const r = await layoutIssues(page); ok(engName, w, '넘침 · 잘림 없음', noIssues(r), JSON.stringify(r)); }
     { const f = await screenFit(page); ok(engName, w, '강의장 글 맞음', !f.over && !f.hand.length, JSON.stringify(f)); }
     ok(engName, w, '보충 글꼴 · 스크립트를 받지 않음', !reqs.some(u => /manual-sans-x|copy\.js|manual\.js|data\//.test(u)), reqs.filter(u => /manual-sans-x|\.js|data\//.test(u)).join(' '));
+    ok(engName, w, '방문 측정 태그를 한 번 받음', reqs.filter(u => /\/assets\/v10\/visit-count\.js\?v=[0-9a-f]{12}$/.test(u)).length === 1, reqs.filter(u => /visit-count/.test(u)).join(' '));
     await shot(page, page, path.join(SHOTS, `${engName}-${w}-사전예약.png`), { fullPage: true });
     ok(engName, w, '콘솔 · 요청 오류 없음', errors.length === 0, errors.join(' | '));
     await ctx.close();
@@ -585,7 +588,8 @@ async function fullFlow(browser, engName) {
       } else ok(engName, w, '지난 주가 없으면 안내', (await page.textContent('#archive-list')).includes(T.empty));
       // 킷 탭 · 파일 설명
       const tabs = await page.$$('#kit-body [role=tab]');
-      ok(engName, w, '킷 탭 여섯', tabs.length === 6);
+      ok(engName, w, '킷 탭 열하나(폴더 넷과 맨 위 파일)', tabs.length === BOOK.kit.files.length && tabs.length === 11, String(tabs.length));
+      ok(engName, w, '하위 폴더 파일 탭', (await Promise.all(tabs.map(t => t.textContent()))).map(x => x.normalize('NFC')).includes('02_rules/anti_patterns.md'));
       // 처음 펴는 파일(책 자료의 첫 파일, 작업실안내.md)이 첫 탭이고 처음 열린 글이다(Fable F3)
       {
         const first = BOOK.kit.files[0].name.normalize('NFC');
