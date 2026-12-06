@@ -9,7 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { Writable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { UA, proxyEnv: hasProxy } = require('./oss-collect.cjs');
-const { privateText } = require('./office-page-privacy.cjs');
+const { privateUrl } = require('./office-page-privacy.cjs');
 
 const MAX_BYTES = 3 * 1024 * 1024;
 const REQUEST_MS = 15_000;
@@ -61,7 +61,7 @@ function validatePageUrl(value) {
 // Keep syntax validation separate so a legacy list can still be opened to remove an old URL.
 function publicReadUrl(value) {
   const url = validatePageUrl(value);
-  if (privateText(value)) throw problem('error');
+  if (privateUrl(value)) throw problem('error');
   return url;
 }
 

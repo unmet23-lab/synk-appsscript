@@ -3,7 +3,7 @@
 const {createHash} = require('node:crypto');
 const {parse} = require('./estimate-html5.cjs');
 const {SaxesParser} = require('./office-feed-xml.cjs');
-const {privateEvidence, privateText} = require('./office-page-privacy.cjs');
+const {privateEvidence, privateUrl} = require('./office-page-privacy.cjs');
 const {fold, moneyTokens, markedSales, priceCandidates, parsePrice, parseShipping, feeLabel, endsShippingThreshold} = require('./office-page-money.cjs');
 
 const block = new Set('address article aside blockquote br dd div dl dt figcaption footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table td th tr ul'.split(' '));
@@ -221,7 +221,7 @@ function htmlParts(html, baseUrl) {
     let childAnchor = anchor;
     if (tag === 'a') {
       const url = httpUrl(attrs.href, baseUrl);
-      childAnchor = url ? {key:url.host === baseUrl.host && !attrs.href.startsWith('#') && !privateText(url.href) ? postKey(url) : '', text:[]} : null;
+      childAnchor = url ? {key:url.host === baseUrl.host && !attrs.href.startsWith('#') && !privateUrl(url.href) ? postKey(url) : '', text:[]} : null;
     }
     let oldNames;
     if (attrs['aria-labelledby'] && (regionTags.has(tag) || attrs.role === 'region' || attrs.role === 'group')) {

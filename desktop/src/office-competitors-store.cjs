@@ -3,7 +3,7 @@ const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const {validatePageUrl} = require('./office-page-fetch.cjs');
 const {scheduleOf} = require('./office-features-due.cjs');
-const {privateText} = require('./office-page-privacy.cjs');
+const {privateText, privateUrl} = require('./office-page-privacy.cjs');
 const REF = /^\d{8}T\d{6}Z-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const idOK = id => typeof id==='string' && /^[a-z0-9_-]{1,64}$/i.test(id) && !['__proto__','constructor','prototype'].includes(id);
 const fail = code => Object.assign(new Error(code),{code});
@@ -48,7 +48,7 @@ function urlKey(value){
   return u.href;
 }
 function updateList(list,action,a,at){
-  if ([a.name, a.label, a.url].some(privateText)) throw fail('SECRET_DETECTED');
+  if (privateText(a.name) || privateText(a.label) || privateUrl(a.url)) throw fail('SECRET_DETECTED');
   const owner=a.owner==='own'?list.own:list.rivals.find(r=>r.id===a.owner);
   const keys=k=>Object.keys(a).every(x=>k.includes(x));
   const requireValue=ok=>{if(!ok)throw fail('VALUE');};

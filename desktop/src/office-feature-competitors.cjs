@@ -6,7 +6,7 @@ const X = require('./office-page-extract.cjs');
 const {compareRead} = require('./office-competitors-compare.cjs');
 const schema = require('./office-competitors.schema.json');
 const {hasProxy} = require('./office-page-fetch.cjs');
-const {privateText,privateEvidence} = require('./office-page-privacy.cjs');
+const {privateText,privateUrl,privateEvidence} = require('./office-page-privacy.cjs');
 
 const id='competitors';
 const providerOf = dept => dept.tool === 'codex' ? 'codex' : 'claude';
@@ -212,13 +212,13 @@ const kindOf=(page,saved)=>KINDS.includes(page.kind)?page.kind:KINDS.includes(sa
 
 async function readPage(page,tools,reader,signal,usage,kind=page.kind){
   const missed = {owner:page.owner, page:page.id, finalUrl:'', http:null, status:'no_answer', reason:'SECRET_DETECTED'};
-  if(privateText(page.url))return missed;
+  if(privateUrl(page.url))return missed;
   const input=await reader.read(page.url,{signal});
   const meta={owner:page.owner,page:page.id,http:input.http||null,finalUrl:input.finalUrl||page.url};
-  if(privateText(meta.finalUrl))return missed;
+  if(privateUrl(meta.finalUrl))return missed;
   if(input.status!=='ok')return {...meta,status:input.status};
   let x=X.extractPage({...input,kind});
-  if(x.feedUrl && !privateText(x.feedUrl)){
+  if(x.feedUrl && !privateUrl(x.feedUrl)){
     const feed=await reader.read(x.feedUrl,{signal});
     x=X.attachFeed(x,feed);
   }
@@ -283,7 +283,7 @@ async function run(spec,hooks,tools){
   }}}:{...tools,model};
   for(const page of all){
     if(!await hooks.checkpoint())throw fail('CANCELLED');
-    const meta={owner:page.owner,page:page.id,finalUrl:privateText(page.url)?'':page.url,http:null};
+    const meta={owner:page.owner,page:page.id,finalUrl:privateUrl(page.url)?'':page.url,http:null};
     let row;
     if(deadline.aborted||now()-start>=budget)row={...meta,status:'timeout'};
     else if(stopped)row={...meta,status:'no_answer'};

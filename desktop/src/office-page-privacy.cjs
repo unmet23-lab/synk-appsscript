@@ -5,7 +5,9 @@ const {hasSecret} = require('./solio-member-file.cjs');
 
 // Public product/board IDs are useful evidence. Credential parameters have no place in a public read.
 const credentialName = /^(?:token|(?:access|auth|id|refresh)[_-]?token|api[_-]?key|secret|client[_-]?secret|password|passwd|pwd|authorization|signature|session[_-]?id|jsessionid|phpsessid|x-amz-(?:signature|credential|security-token)|x-goog-(?:signature|credential))$/i;
-const callbackPath = /\/(?:oauth2?|authorize|callback|signin-oidc|password-reset|reset-password)(?:\/|$)|\/(?:(?:[\w-]+[_-])?login|reset)\/?$/i;
+const callbackPath = /\/(?:oauth2?|authorize|callback|signin-oidc)(?:\/|$)|\/(?:[\w-]+[_-])?login\/?$/i;
+const resetAction = /^(?:(?:(?:account|member|user)[-_])?(?:password[-_]reset|reset[-_]password)|(?:(?:account|member|user)[-_])?reset)$/i;
+const resetStep = /^(?:verify|verification|confirm|confirmation|validate|complete|finish|challenge|step)(?:\.[a-z0-9]+)?$/i;
 function cookieHasValue(text) {
   for (const [, header, body] of text.matchAll(/\b(set-cookie|cookie):[ \t]*([^\r\n]+)/gi)) {
     const parts = body.split(';');
@@ -21,7 +23,11 @@ function authPath(path) {
     const character = String.fromCharCode(parseInt(hex, 16));
     return /[\w.~-]/.test(character) ? character : raw;
   });
-  return callbackPath.test(decodedPath);
+  if (callbackPath.test(decodedPath)) return true;
+  if (!/reset/i.test(decodedPath)) return false;
+  const parts = decodedPath.split('/').filter(Boolean);
+  // A reset endpoint or its verification step handles codes. A help article under that directory does not.
+  return parts.some((part, index) => resetAction.test(part) && (!parts[index + 1] || resetStep.test(parts[index + 1])));
 }
 
 // URLSearchParams decodes names and values exactly once per enclosing address.
@@ -69,42 +75,55 @@ function privateAddress(word) {
   }
   return false;
 }
-const closing = new Map([["'", "'"], ['"', '"'], ['(', ')'], ['[', ']'], ['<', '>'], ['“', '”'], ['‘', '’']]);
-function proseAddress(word) {
+function proseReference(word) {
   const scheme = word.search(/https?:\/\//i);
   // In "/page?next=https://…" the relative URL owns the query. Its value is parsed by privateParams.
   const outer = scheme < 0 || /[?#;][^\s]*=/.test(word.slice(0, scheme));
-  const relativeStart = outer ? word.search(/[^('"\[<“‘]/u) : -1;
+  const relativeStart = outer ? word.search(/[^\[(]/u) : -1;
   const start = outer ? Math.max(0, relativeStart) : scheme;
-  const close = closing.get(word[start - 1]);
-  if (close) {
-    const end = word.lastIndexOf(close);
-    // A closing quote can be followed by punctuation and a Korean particle, as in 'URL'를.
-    if (end > start && /^[)\]}'"”’>.,!?…\p{L}\p{M}]*$/u.test(word.slice(end + 1))) return word.slice(start, end);
+  const open = word[start - 1];
+  let end = word.length;
+  if (open === '(' || open === '[') {
+    const close = open === '(' ? ')' : ']';
+    let depth = 1;
+    for (let i = start; i < word.length; i++) {
+      if (word[i] === open) depth++;
+      if (word[i] === close && --depth === 0) { end = i; break; }
+    }
   }
-  return word.slice(start);
+  const address = word.slice(start, end);
+  return {address:address.startsWith('&') ? '?' + address.slice(1) : address, rest:word.slice(end + 1)};
 }
 function textAddresses(text) {
   if (!/[?#@;]/.test(text)) return false;
-  if (/^https?:\/\/\S+$/i.test(text)) return privateAddress(text);
-  for (const [word] of text.matchAll(/\S+/g)) {
-    if (!/[?#@;]/.test(word)) continue;
-    if (privateAddress(proseAddress(word))) return true;
+  if (/^https?:\/\/[^\s"'<>“”‘’]+$/i.test(text) && !/[,|]https?:\/\//i.test(text)) return privateAddress(text);
+  // Quotes and markup delimit URI references in prose. An apostrophe inside an ASCII word is URL data.
+  for (const [word] of text.matchAll(/[^\s"'<>“”‘’]+(?:(?<=[a-z0-9])'(?=[a-z0-9])[^\s"'<>“”‘’]+)*/gi)) {
+    if (!/[?#@;]/.test(word) && !word.startsWith('&')) continue;
+    for (let rest of word.split(/[,|](?=https?:\/\/)/i)) {
+      while (rest) {
+        const reference = proseReference(rest);
+        if (privateAddress(reference.address)) return true;
+        rest = reference.rest;
+      }
+    }
   }
   return false;
 }
-function privateText(text) {
+function privateValue(text, addressCheck) {
   if (typeof text !== 'string') return false;
   // Decode URL escapes without losing the rest of a paragraph if it contains a literal percent sign.
   const decoded = text.includes('%') ? text.replace(/%([0-7][\da-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))) : text;
   return hasSecret(decoded) || cookieHasValue(text) || (decoded !== text && cookieHasValue(decoded)) ||
     SECRET_RULES.some(([, , rule]) => decoded.search(rule) !== -1) ||
-    textAddresses(text);
+    addressCheck(text);
 }
+const privateText = text => privateValue(text, textAddresses);
+const privateUrl = url => privateValue(url, privateAddress);
 
 function privateEvidence(value) {
   if (value === null || typeof value !== 'object') return privateText(value);
   return Object.values(value).some(privateEvidence);
 }
 
-module.exports = {privateText, privateEvidence};
+module.exports = {privateText, privateUrl, privateEvidence};
