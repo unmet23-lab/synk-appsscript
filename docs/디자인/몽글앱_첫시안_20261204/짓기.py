@@ -123,6 +123,15 @@ SOUNDS = {
     "yakguk": 자산 / "yakguk.mp3",               # 약국
     "yangpa": 자산 / "yangpa.mp3",               # 양파(열한째 날 혼자 읽기)
     "yeou": STAGE / "voice" / "133g138w.mp3",   # 여우(열한째 날 혼자 읽기)
+    # 열두째 날 케이크 가게(둘째 주 다섯째 날). 크는 넷째 날의 k와 같은 녹음이다. 에 · 케 · 케이크 · 게 · 메뉴 · 머리는 승인 목록에 있고, 케이블은 같은 목소리로 새로 굽고 청취 관문을 넘겼다
+    # (씨앗 1003은 묶어 들은 판과 따로 들은 판이 갈려 확인으로 남았고, 1004 · 1005는 둘 다 통과했다. 끝 음높이가 내려가 물음으로 들리지 않는 1004를 쓴다)
+    "e": STAGE / "voice" / "132o.mp3",          # 에(ㅔ의 소리)
+    "ke": STAGE / "voice" / "14w0.mp3",         # 케
+    "keikeu": STAGE / "voice" / "14w013ec1564.mp3",  # 케이크
+    "keibeul": 자산 / "keibeul.mp3",             # 케이블(간판을 잘못 읽은 소리)
+    "ge": STAGE / "voice" / "y30.mp3",          # 게(쪽지 고치기)
+    "menyu": STAGE / "voice" / "10t0z90.mp3",   # 메뉴(열두째 날 혼자 읽기)
+    "meori": STAGE / "voice" / "10s810oc.mp3",  # 머리(열두째 날 혼자 읽기)
 }
 
 
@@ -631,7 +640,7 @@ def build_play():
                                ("mug", (50, 505, 866, 1060), 1095), ("pot", (90, 512, 934, 1060), 1095),
                                ("crate", (68, 528, 960, 1031), 1085), ("desk7", (68, 530, 953, 1029), 1088),
                                ("board8", (72, 527, 942, 1040), 1090), ("board9", (72, 524, 948, 1040), 1088),
-                               ("board10", (76, 523, 943, 1042), 1095), ("board11", (75, 517, 947, 1047), 1098)]:
+                               ("board10", (76, 523, 943, 1042), 1095), ("board11", (75, 517, 947, 1047), 1098), ("board12", (75, 514, 949, 1052), 1100)]:
         im = Image.open(latest(name)).convert("RGB")
         W, H = im.size
         c = im.crop((0, top, W, H))
@@ -647,6 +656,7 @@ def build_play():
     info["board9"]["bloom"] = build_milk(top)
     info["board10"]["bloom"] = build_pizza(top)
     info["board11"]["bloom"] = build_med(top)
+    info["board12"]["bloom"] = build_cake(top)
     merge_sign(play=info)
 
 
@@ -940,6 +950,45 @@ def build_pizza(top):
     side.paste(chk.convert("RGB"), (0, 0))
     side.paste(Image.fromarray(b.astype(np.uint8)), (W + 10, 0))
     side.crop((0, 220, W * 2 + 10, 620)).save(OUT.parent / "피자_확인.jpg", quality=90)
+    return [o]
+
+
+def build_cake(top):
+    """케이크 상자: 빈 상자(board12)와 같은 구도로 상자 왼쪽 위 끝에서 둥근 케이크가 반쯤 솟은 그림(board12b)에서
+    상자 위로 보이는 케이크만 오린다. 크림빛 케이크는 뒤 벽과 빛깔이 가까워 약처럼 볼록 껍질로 채운다."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(latest("board12")).convert("RGB")).astype(np.float32)
+    b = np.asarray(Image.open(latest("board12b")).convert("RGB")).astype(np.float32)
+    H, W = a.shape[:2]
+    edge = 491  # 상자 앞면 자두빛 테두리의 위 끝
+    x0, y0, x1, y1 = 40, 260, 520, edge  # 상자 위 가장자리 위, 몽글 왼쪽
+    A, B = a[y0:y1, x0:x1], b[y0:y1, x0:x1]
+    d = np.abs(cv2.GaussianBlur(A, (0, 0), 1.5) - cv2.GaussianBlur(B, (0, 0), 1.5)).sum(2)
+    m = cv2.morphologyEx((d > 50).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    big = max(range(1, n), key=lambda i: st[i, 4])
+    hull = cv2.convexHull(np.argwhere(lab == big)[:, ::-1].astype(np.int32))
+    fill = np.zeros_like(m)
+    cv2.fillConvexPoly(fill, hull, 1)
+    fill[y1 - y0 - 2:, :] = 0
+    al = cv2.GaussianBlur(fill.astype(np.float32), (0, 0), 1.0)
+    yy, xx = np.where(al > .03)
+    g = [int(xx.min()), int(yy.min()), int(xx.max()) + 1, int(yy.max()) + 1]
+    save_webp(Image.fromarray(np.dstack([B, al * 255])[g[1]:g[3], g[0]:g[2]].clip(0, 255).astype(np.uint8), "RGBA"), "cake1", q=90)
+    print(f"  cake1: {g[2] - g[0]}x{g[3] - g[1]} · 왼쪽 위 {g[0] + x0},{g[1] + y0}")
+    o = pct([g[0] + x0, g[1] + y0 - top, g[2] + x0, g[3] + y0 - top], W, H - top)
+    o["k"] = "cake1"
+    o["c"] = "cake"
+    # 확인용(커밋하지 않음): 빈 상자 위에 케이크를 얹은 모습과 케이크가 솟은 그림의 실제 모습
+    chk = Image.fromarray(a.astype(np.uint8)).convert("RGBA")
+    chk.alpha_composite(Image.open(자산 / "cake1.webp").convert("RGBA"), (g[0] + x0, g[1] + y0))
+    side = Image.new("RGB", (W * 2 + 10, H), "white")
+    side.paste(chk.convert("RGB"), (0, 0))
+    side.paste(Image.fromarray(b.astype(np.uint8)), (W + 10, 0))
+    side.crop((0, 220, W * 2 + 10, 620)).save(OUT.parent / "케이크_확인.jpg", quality=90)
     return [o]
 
 
@@ -1820,6 +1869,61 @@ def build_day11():
     save_webp(Image.open(latest("dayend11")).convert("RGB").resize((800, 1200), Image.LANCZOS), "dayend11")
 
 
+def build_day12():
+    """열두째 날 케이크 가게(둘째 주 다섯째 날): 간판의 ㅔ(두 획)만 끄는 조각과 빛(이미 아는 ㅋ 둘 · ㅇ · ㅣ · ㅡ는 늘 켜 둔다),
+    강아지와 꽃게 케이크, 하루 끝."""
+    import numpy as np
+    from PIL import Image
+    print("[자산] 열두째 날 케이크 가게")
+    d12 = Image.open(latest("day12")).convert("RGB")
+    W, H = d12.size
+    save_webp(d12, "day12")
+    arr = np.asarray(d12).astype(np.float32)
+    box = (170, 230, 860, 490)
+    # 자두빛 판은 초록이 낮아 초록으로 잰다(붉은 판과 같은 까닭)
+    parts = letter_groups(d12, box, 480, 96, 70, 60, reach=10, red=True)
+    if len(parts) != 7:
+        sys.exit(f"케이크 간판의 글자 덩이가 일곱이 아니다: {[p[0] for p in parts]}")
+    # 왼쪽부터 ㅋ, ㅔ의 왼쪽 획, ㅔ의 오른쪽 기둥 · 이 · 크. ㅔ는 왼쪽에서 둘째와 셋째 덩이다
+    bx = sorted(parts, key=lambda p: p[0][0])
+    e = bx[1:3]
+
+    def join(ps):
+        return ([min(p[0][0] for p in ps), min(p[0][1] for p in ps), max(p[0][2] for p in ps), max(p[0][3] for p in ps)], np.max(np.stack([p[1] for p in ps]), 0))
+    names = {"dimE": join(e)}
+    rest = join([p for p in parts if not any(p is q for q in e)])
+    # 꺼진 글자는 앞선 날처럼 크림 글자를 판 쪽으로 섞은 바랜 펠트로, 판과의 대비 2.9:1 언저리
+    blanks = [(148, 240, 196, 480), (834, 240, 866, 410)]
+    board = np.median(np.concatenate([arr[b[1]:b[3], b[0]:b[2]].reshape(-1, 3) for b in blanks]), 0)
+    letter = np.median(np.concatenate([arr[bb[1]:bb[3], bb[0]:bb[2]][al[bb[1] - box[1]:bb[3] - box[1], bb[0] - box[0]:bb[2] - box[0]] > 200] for bb, al in parts]), 0)
+
+    def lum(c):
+        c = np.clip(np.asarray(c, np.float64) / 255, 0, 1)
+        c = np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+        return float(c @ [.2126, .7152, .0722])
+    a = next(a for a in np.arange(.1, .91, .01) if (lum(board * (1 - a) + letter * a) + .05) / (lum(board) + .05) >= 2.9)
+    faded = board * (1 - a) + letter * a
+    dark_k = tuple(float(v) for v in np.clip(faded / letter, .05, 1))
+    info = {"size": [W, H]}
+    info.update(sign_overlays(arr, box, names, rest, blanks, dark_k, (1.0, .74, .72), "litCake", "glowKeikeu", (255, 190, 92)))
+    merge_sign(day12=info)
+    print("  판", board.round().tolist(), "글자", letter.round().tolist(), "섞음", round(float(a), 2), "꺼진 빛깔", faded.round().tolist(), "끈 글자 비율", [round(v, 3) for v in dark_k])
+    pv = Image.new("RGB", (756 * 2 + 10, 300), "white")
+    for j, keys in enumerate([("dimE",), ("litCake",)]):
+        q = d12.convert("RGBA")
+        for key in keys:
+            o = info[key]
+            q.alpha_composite(Image.open(자산 / f"{key}.webp").convert("RGBA"), (round(o["l"] * W / 100), round(o["t"] * H / 100)))
+        pv.paste(q.convert("RGB").crop((140, 210, 896, 510)), (j * 766, 0))
+    pv.save(OUT.parent / "케이크간판_확인.jpg", quality=90)
+
+    # 강아지와 꽃게 케이크: 같은 그림을 고쳐 그린 짝이라 같은 자리로 잘라 겹쳐 바꾼다
+    for nm in ("dogcake12", "gotcrab12"):
+        im = Image.open(latest(nm)).convert("RGB")
+        save_webp(im.crop((0, int(im.height * .2), im.width, int(im.height * .872))).resize((684, 460), Image.LANCZOS), nm)
+    save_webp(Image.open(latest("dayend12")).convert("RGB").resize((800, 1200), Image.LANCZOS), "dayend12")
+
+
 def build_first():
     """첫날: 첫 화면 가 · 가방 가게 간판 · 몽글 도와주기 · 하루 끝."""
     from PIL import Image
@@ -1839,7 +1943,7 @@ def build_first():
     merge_sign(**sign)
 
 
-PARTS = {"첫날": build_first, "길": build_street, "둘째길": build_street2, "둘째날": build_day2, "셋째날": build_day3, "넷째날": build_day4, "다섯째날": build_day5, "여섯째날": build_day6, "일곱째날": build_day7, "여덟째날": build_day8, "아홉째날": build_day9, "열째날": build_day10, "열한째날": build_day11, "만들기": build_play, "물건": build_things}
+PARTS = {"첫날": build_first, "길": build_street, "둘째길": build_street2, "둘째날": build_day2, "셋째날": build_day3, "넷째날": build_day4, "다섯째날": build_day5, "여섯째날": build_day6, "일곱째날": build_day7, "여덟째날": build_day8, "아홉째날": build_day9, "열째날": build_day10, "열한째날": build_day11, "열두째날": build_day12, "만들기": build_play, "물건": build_things}
 
 
 def build_assets(names):
