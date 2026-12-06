@@ -207,8 +207,9 @@ test('placement: exactly {shown, top}; sender check: that view, its main frame, 
   assert.deepEqual(V.VIEW_TOPICS, ['status', 'folders', 'changes', 'devices', 'restore', 'space', 'signin', 'update', 'move', 'settings', 'start']);
 });
 
-/* 문(door)의 대역들: 호스트 · 화면 파일 · 뷰 자리 · 세션 · ipcMain */
-function rig({ ui = 'ok' } = {}) {
+/* 문(door)의 대역들: 호스트 · 화면 파일 · 뷰 자리 · 세션 · ipcMain.
+   뷰는 만들 때마다 새로 낸다(space-view.cjs처럼). destroy는 closed를 바로 부른다. load는 싣기의 꼴을 바꾼다 */
+function rig({ ui = 'ok', loadWaitMs, load = null, createFails = () => false } = {}) {
   const log = [], handlers = new Map();
   let hostChange = null, phase = 'idle', version = null;
   const fakeHost = {
@@ -220,26 +221,50 @@ function rig({ ui = 'ok' } = {}) {
     state: () => ({ phase, version, code: null }),
   };
   const ready = (v = '0.8.0') => { phase = 'ready'; version = v; hostChange({ phase, version, code: null }); };
-  const listeners = {};
-  const mainFrame = { url: 'workbackup-ui://app/index.html' };
-  const contents = {
-    mainFrame, sent: [], destroyed: false, handlers: {},
-    setWindowOpenHandler: fn => { contents.openHandler = fn; },
-    on: (name, fn) => { (contents.handlers[name] ||= []).push(fn); },
-    getURL: () => mainFrame.url, send: (channel, value) => contents.sent.push([channel, value]), isDestroyed: () => contents.destroyed,
-    emit: (name, ...args) => { for (const fn of contents.handlers[name] || []) fn(...args); },
+  const surfaces = [];
+  const finish = contents => setTimeout(() => contents.emit('did-finish-load'), 0);
+  const loader = { fn: load || ((sf, contents) => { finish(contents); return Promise.resolve(); }) };
+  function makeSurface() {
+    const listeners = {};
+    const mainFrame = { url: 'workbackup-ui://app/index.html' };
+    const contents = {
+      mainFrame, sent: [], destroyed: false, handlers: {},
+      setWindowOpenHandler: fn => { contents.openHandler = fn; },
+      on: (name, fn) => { (contents.handlers[name] ||= []).push(fn); },
+      getURL: () => mainFrame.url, send: (channel, value) => contents.sent.push([channel, value]), isDestroyed: () => contents.destroyed,
+      emit: (name, ...args) => { for (const fn of contents.handlers[name] || []) fn(...args); },
+    };
+    let alive = true;
+    const surface = {
+      webContents: contents, listeners,
+      loadURL: url => { log.push(['load', url]); return loader.fn(surface, contents); },
+      isDestroyed: () => !alive,
+      destroy: () => { if (!alive) return; alive = false; contents.destroyed = true; log.push(['destroy']); const fn = listeners.closed; delete listeners.closed; fn?.(); },
+      once: (name, fn) => { listeners[name] = fn; },
+      // 화면 프로세스가 사라진 것처럼 닫는다(space-view의 render-process-gone → destroy → closed)
+      crash: () => surface.destroy(),
+    };
+    return surface;
+  }
+  const viewHost = {
+    createSurface: options => {
+      log.push(['surface', options.webPreferences]);
+      if (createFails()) throw Error('SPACE_VIEW_NO_WINDOW');
+      const sf = makeSurface(); surfaces.push(sf); return sf;
+    },
+    place: p => log.push(['place', p.visible, p.top]), focusView: () => log.push(['focus']),
   };
-  let surfaceAlive = false;
-  const surface = { webContents: contents, loadURL: url => { log.push(['load', url]); setTimeout(() => contents.emit('did-finish-load'), 0); return Promise.resolve(); }, isDestroyed: () => !surfaceAlive, destroy: () => { surfaceAlive = false; log.push(['destroy']); }, once: (name, fn) => { listeners[name] = fn; } };
-  const viewHost = { createSurface: options => { log.push(['surface', options.webPreferences]); surfaceAlive = true; return surface; }, place: p => log.push(['place', p.visible, p.top]), focusView: () => log.push(['focus']) };
-  const fakeUi = { load: async (loc, v) => { log.push(['ui', loc, v]); return ui; }, unload: () => log.push(['unload']), handle: () => null };
-  const ses = { protocol: { handle: (scheme) => log.push(['protocol', scheme]) }, webRequest: { onBeforeRequest: fn => { ses.filter = fn; } }, setPermissionRequestHandler: fn => { ses.perm = fn; }, setPermissionCheckHandler: fn => { ses.check = fn; }, on: (n, fn) => { ses.download = fn; } };
+  const fakeUi = { load: async (loc, v) => { log.push(['ui', loc, v]); return ui; }, unload: () => log.push(['unload']), handle: async () => new Response('ok', { status: 200 }) };
+  const ses = { protocol: { handle: (scheme, fn) => { log.push(['protocol', scheme]); ses.protocolHandler = fn; } }, webRequest: { onBeforeRequest: fn => { ses.filter = fn; } }, setPermissionRequestHandler: fn => { ses.perm = fn; }, setPermissionCheckHandler: fn => { ses.check = fn; }, on: (n, fn) => { ses.download = fn; } };
   const session = { fromPartition: name => { log.push(['partition', name]); return ses; } };
   const ipcMain = { removeHandler: () => {}, handle: (channel, fn) => handlers.set(channel, fn) };
   const win = { isDestroyed: () => false, getNativeWindowHandle: () => { const b = Buffer.alloc(8); b.writeBigUInt64LE(4242n); return b; } };
   const changes = [];
-  const door = V.createWorkbackupDoor({ session, ipcMain, getWindow: () => win, preload: 'P', viewHost, ui: fakeUi, createHost: options => { hostChange = options.onChange; fakeHost.options = options; return fakeHost; }, onChange: s => changes.push(s) });
-  return { door, log, handlers, ready, contents, ses, changes, fakeHost, surface };
+  const door = V.createWorkbackupDoor({ session, ipcMain, getWindow: () => win, preload: 'P', viewHost, ui: fakeUi, ...(loadWaitMs === undefined ? {} : { loadWaitMs }), createHost: options => { hostChange = options.onChange; fakeHost.options = options; return fakeHost; }, onChange: s => changes.push(s) });
+  return {
+    door, log, handlers, ready, ses, changes, fakeHost, fakeUi, surfaces, loader, finish,
+    get surface() { return surfaces.at(-1); }, get contents() { return surfaces.at(-1)?.webContents; },
+  };
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 5));
 const LOC = 'C:\\Program Files\\SYNK 업무 백업';
@@ -398,4 +423,263 @@ test('preload: exactly synkBackupHost with call · onState · onOpen · close, n
   off();
   on['workbackup:state']({}, { a: 2 });
   assert.deepEqual(states, [{ a: 1 }]);
+});
+
+/* ── 12-06 「백업 화면을 여는 중입니다.」 멈춤: 숨은 뷰 스로틀링, 싣기 실패 · 시간 넘김 · 프로세스 사라짐은 「열지 못했습니다」로 바뀌고 「다시 열기」가 새로 싣는다 ── */
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const ENTRY = 'workbackup-ui://app/index.html';
+/* 열고 호스트를 준비시킨다. 싣기가 끝나기를 기다리지 않는다 */
+async function opened(r, topic = 'restore') {
+  r.door.open({ account: 'acct-1', location: LOC, topic });
+  r.door.place({ shown: true, top: 104 });
+  r.ready('0.8.0');
+  await tick();
+}
+const look = r => { const s = r.door.state(); return [s.ui, s.ready]; };
+/* 실패한 뒤 「다시 열기」: 목록을 다시 읽고 새 뷰에 싣는다 */
+async function reopens(r, topic = 'restore') {
+  r.loader.fn = (sf, contents) => { r.finish(contents); return Promise.resolve(); };
+  const reads = r.log.filter(x => x[0] === 'ui').length, made = r.surfaces.length;
+  r.door.open({ account: 'acct-1', location: LOC, topic });
+  await tick(); await tick();
+  assert.equal(r.log.filter(x => x[0] === 'ui').length, reads + 1, 'the list is read again');
+  assert.equal(r.surfaces.length, made + 1, 'a fresh view');
+  assert.deepEqual(look(r), ['ok', true]);
+  assert.deepEqual(r.contents.sent.at(-1), ['workbackup:open', topic]);
+  assert.deepEqual(r.log.filter(x => x[0] === 'place').at(-1), ['place', true, 104]);
+}
+
+test('load: the hidden view is not throttled, and the security options stay', async () => {
+  const r = rig();
+  await opened(r); await tick();
+  const prefs = r.log.find(x => x[0] === 'surface')[1];
+  assert.equal(prefs.backgroundThrottling, false);
+  assert.deepEqual([prefs.partition, prefs.preload, prefs.sandbox, prefs.contextIsolation, prefs.nodeIntegration, prefs.nodeIntegrationInSubFrames, prefs.nodeIntegrationInWorker, prefs.webviewTag], ['persist:workbackup-ui', 'P', true, true, false, false, false, false]);
+  assert.equal(V.LOAD_WAIT, 15000);
+});
+
+test('load: a failed main frame load turns into load-failed, removes the view, and 「다시 열기」 loads again', async () => {
+  const r = rig({ load: (sf, contents) => { setTimeout(() => contents.emit('did-fail-load', {}, -105, 'NAME_NOT_RESOLVED', ENTRY, true), 0); return Promise.resolve(); } });
+  await opened(r); await tick();
+  assert.deepEqual(look(r), ['load-failed', false]);
+  assert.ok(r.surfaces[0].isDestroyed(), 'the broken view is gone');
+  assert.ok(r.log.filter(x => x[0] === 'place').every(x => x[1] === false));
+  assert.equal(r.changes.at(-1).ui, 'load-failed', 'the room is told');
+  await reopens(r);
+});
+
+test('load: an aborted load (-3) or a subframe failure is not a failure', async () => {
+  const r = rig();
+  await opened(r); await tick();
+  assert.deepEqual(look(r), ['ok', true]);
+  r.contents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', ENTRY, true);
+  r.contents.emit('did-fail-load', {}, -105, 'x', 'workbackup-ui://app/frame.html', false);
+  assert.deepEqual(look(r), ['ok', true]);
+  assert.equal(r.surfaces[0].isDestroyed(), false);
+  // 싣는 중의 -3도 그대로 기다린다
+  const q = rig({ load: (sf, contents) => { setTimeout(() => { contents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', ENTRY, true); contents.emit('did-finish-load'); }, 0); return Promise.resolve(); } });
+  await opened(q); await tick();
+  assert.deepEqual(look(q), ['ok', true]);
+});
+
+test('load: a rejected loadURL, a view that cannot be made and a page off the scheme each turn into load-failed', async () => {
+  const rejected = rig({ load: () => Promise.reject(Object.assign(new Error('ERR_FAILED (-2)'), { code: 'ERR_FAILED' })) });
+  await opened(rejected); await tick();
+  assert.deepEqual(look(rejected), ['load-failed', false]);
+  assert.ok(rejected.surfaces[0].isDestroyed());
+  await reopens(rejected);
+
+  // 새 싣기가 앞 싣기를 끊은 거절(ERR_ABORTED)은 실패가 아니다
+  const aborted = rig({ load: (sf, contents) => { setTimeout(() => contents.emit('did-finish-load'), 10); return Promise.reject(Object.assign(new Error('ERR_ABORTED (-3)'), { code: 'ERR_ABORTED' })); } });
+  await opened(aborted); await wait(30);
+  assert.deepEqual(look(aborted), ['ok', true]);
+
+  let fails = true;
+  const noWindow = rig({ createFails: () => fails });
+  await opened(noWindow);
+  assert.deepEqual(look(noWindow), ['load-failed', false]);
+  assert.equal(noWindow.surfaces.length, 0);
+  fails = false;
+  await reopens(noWindow);
+
+  const away = rig({ load: (sf, contents) => { contents.mainFrame.url = 'https://example.com/'; away.finish(contents); return Promise.resolve(); } });
+  await opened(away); await tick();
+  assert.deepEqual(look(away), ['load-failed', false]);
+  assert.ok(away.surfaces[0].isDestroyed());
+  assert.ok(!away.surfaces[0].webContents.sent.length, 'no topic to a page off the scheme');
+});
+
+test('load: a load that never finishes turns into load-failed after loadWaitMs, and 「다시 열기」 loads again', async () => {
+  const r = rig({ loadWaitMs: 20, load: () => new Promise(() => {}) });
+  await opened(r);
+  assert.deepEqual(look(r), ['ok', false]);
+  await wait(50);
+  assert.deepEqual(look(r), ['load-failed', false]);
+  assert.ok(r.surfaces[0].isDestroyed());
+  // 다시 누르는 동안 들어온 늦은 끝 알림은 치운 뷰에 아무것도 하지 않는다
+  r.surfaces[0].webContents.emit('did-finish-load');
+  assert.deepEqual(look(r), ['load-failed', false]);
+  await reopens(r);
+  await wait(50);
+  assert.deepEqual(look(r), ['ok', true], 'the earlier timer does not touch the new view');
+});
+
+test('load: pressing 「다시 열기」 while the view is still loading does not load it twice; the new topic waits for the finish', async () => {
+  let finishNow = null;
+  const r = rig({ load: (sf, contents) => { finishNow = () => contents.emit('did-finish-load'); return new Promise(() => {}); } });
+  await opened(r, 'restore');
+  r.door.open({ account: 'acct-1', location: LOC, topic: 'settings' });
+  assert.equal(r.log.filter(x => x[0] === 'load').length, 1);
+  finishNow();
+  assert.deepEqual(r.contents.sent, [['workbackup:open', 'settings']]);
+  assert.deepEqual(look(r), ['ok', true]);
+});
+
+test('load: a view that is there but never loaded (not loading either) is loaded again on 「다시 열기」', async () => {
+  const r = rig({ loadWaitMs: 20, load: () => new Promise(() => {}) });
+  await opened(r);
+  r.door.close();
+  await wait(50);
+  assert.equal(r.door.state().ui, 'ok', 'the timer ran while the screen was closed: no failure');
+  assert.equal(r.surfaces[0].isDestroyed(), false);
+  r.loader.fn = (sf, contents) => { r.finish(contents); return Promise.resolve(); };
+  r.door.open({ account: 'acct-1', location: LOC, topic: 'move' });
+  await tick();
+  assert.equal(r.log.filter(x => x[0] === 'load').length, 2, 'loaded again instead of waiting forever');
+  assert.deepEqual(look(r), ['ok', true]);
+  assert.deepEqual(r.contents.sent.at(-1), ['workbackup:open', 'move']);
+});
+
+test('load: a normal close, a host going idle or failing clears the timer, so nothing is recorded as load-failed', async () => {
+  const closed = rig({ loadWaitMs: 20, load: () => new Promise(() => {}) });
+  await opened(closed);
+  closed.door.reset();
+  await wait(50);
+  assert.deepEqual([closed.door.state().ui, closed.door.state().open], ['none', false]);
+  assert.ok(closed.surfaces[0].isDestroyed());
+  assert.ok(!closed.changes.some(c => c.ui === 'load-failed'), 'the closed listener did not come back in');
+
+  const idle = rig({ loadWaitMs: 20, load: () => new Promise(() => {}) });
+  await opened(idle);
+  idle.fakeHost.bye();
+  await wait(50);
+  assert.equal(idle.door.state().ui, 'none');
+  assert.ok(!idle.changes.some(c => c.ui === 'load-failed'));
+
+  const failed = rig({ loadWaitMs: 20, load: () => new Promise(() => {}) });
+  await opened(failed);
+  failed.fakeHost.state = () => ({ phase: 'failed', version: null, code: 'HOST_EXITED' });
+  failed.fakeHost.options.onChange({ phase: 'failed', version: null, code: 'HOST_EXITED' });
+  await wait(50);
+  assert.deepEqual([failed.door.state().host, failed.door.state().ui], ['failed', 'ok'], 'the room shows the host line, not load-failed');
+});
+
+test('load: the view closing on its own while open (a renderer crash) turns into load-failed; 「다시 열기」 brings it back', async () => {
+  const r = rig();
+  await opened(r); await tick();
+  assert.deepEqual(look(r), ['ok', true]);
+  r.surfaces[0].crash();
+  assert.deepEqual(look(r), ['load-failed', false]);
+  assert.deepEqual(r.log.filter(x => x[0] === 'place').at(-1), ['place', false, 104]);
+  await reopens(r);
+  // 닫힌 동안(방을 떠난 뒤)의 사라짐은 실패로 적지 않는다: 다음에 열 때 새로 싣는다
+  r.door.close();
+  r.surfaces.at(-1).crash();
+  assert.equal(r.door.state().ui, 'ok');
+  r.door.open({ account: 'acct-1', location: LOC, topic: 'status' });
+  await tick();
+  assert.deepEqual(look(r), ['ok', true]);
+});
+
+test('load: windowChanged sends the new window, resets placement, restores topic and moves an open view onto it; a closed screen is not loaded', async () => {
+  const r = rig();
+  await opened(r, 'restore'); await tick();
+  assert.deepEqual(r.contents.sent, [['workbackup:open', 'restore']]);
+  assert.deepEqual(r.log.filter(x => x[0] === 'place').at(-1), ['place', true, 104]);
+  const windows = r.log.filter(x => x[0] === 'window').length;
+  r.door.windowChanged();
+  assert.equal(r.log.filter(x => x[0] === 'window').length, windows + 1);
+  assert.ok(r.surfaces[0].isDestroyed(), 'the view on the old window is gone');
+  assert.equal(r.surfaces.length, 2);
+  await tick();
+  assert.deepEqual(look(r), ['ok', true]);
+  assert.ok(!r.changes.some(c => c.ui === 'load-failed'));
+  // GA1: 최초 전달 때 비워진 낱말을 새 뷰에 다시 넘겨 솔리오 경로 표시와 맞춘다
+  assert.deepEqual(r.contents.sent, [['workbackup:open', 'restore']], 'the new view receives the current topic again');
+  // GA2: 새 창이 place()를 부르기 전에는 옛 창의 top(104)으로 띄우지 않는다
+  assert.deepEqual(r.log.filter(x => x[0] === 'place').at(-1), ['place', false, 0]);
+  assert.deepEqual(r.log.filter(x => x[0] === 'visible').at(-1), ['visible', false]);
+  r.door.place({ shown: true, top: 108 });
+  assert.deepEqual(r.log.filter(x => x[0] === 'place').at(-1), ['place', true, 108]);
+  assert.deepEqual(r.log.filter(x => x[0] === 'visible').at(-1), ['visible', true]);
+
+  r.door.close();
+  r.door.windowChanged();
+  assert.ok(r.surfaces[1].isDestroyed());
+  assert.equal(r.surfaces.length, 2, 'no load for a closed screen');
+  r.door.open({ account: 'acct-1', location: LOC, topic: 'restore' });
+  await tick();
+  assert.equal(r.surfaces.length, 3);
+  assert.deepEqual(look(r), ['ok', true]);
+  // 앞 창이 먼저 닫혀 closed가 load-failed로 바꾼 뒤 새 창이 생겨 windowChanged가 불려도 목록을 다시 읽고 저절로 복구하며 같은 낱말을 넘긴다
+  r.surfaces.at(-1).crash();
+  assert.deepEqual(look(r), ['load-failed', false]);
+  r.door.windowChanged();
+  await tick(); await tick(); await tick();
+  assert.deepEqual(look(r), ['ok', true]);
+  assert.deepEqual(r.contents.sent, [['workbackup:open', 'restore']], 'load-failed recovery on windowChanged also restores topic');
+  assert.deepEqual(r.log.filter(x => x[0] === 'place').at(-1), ['place', false, 0]);
+});
+
+test('load: an essential script or stylesheet returning 404/503 turns did-finish-load into load-failed, while non-essential assets do not (GPT GA3)', async () => {
+  let appStatus = 404;
+  const r = rig({
+    load: (sf, contents) => {
+      // 실제 Chromium처럼 index.html(200) 뒤 app.js(404)를 받고 did-finish-load가 들어오는 순서를 재현한다
+      void (async () => {
+        await r.ses.protocolHandler({ url: ENTRY });
+        await r.ses.protocolHandler({ url: 'workbackup-ui://app/app.js' });
+        contents.emit('did-finish-load');
+      })();
+      return Promise.resolve();
+    },
+  });
+  r.fakeUi.handle = async req => new Response('', { status: req.url.endsWith('/app.js') ? appStatus : 200 });
+  await opened(r, 'restore'); await tick();
+  assert.deepEqual(look(r), ['load-failed', false]);
+  assert.ok(r.surfaces[0].isDestroyed(), 'the empty view with failed app.js is destroyed');
+  assert.ok(!r.surfaces[0].webContents.sent.length);
+
+  // 스타일시트(style.css)의 503 응답도 똑같이 load-failed로 전환한다(GPT r2 GA1)
+  r.fakeUi.handle = async req => new Response('', { status: req.url.endsWith('/style.css') ? 503 : 200 });
+  r.loader.fn = (sf, contents) => {
+    void (async () => {
+      await r.ses.protocolHandler({ url: ENTRY });
+      await r.ses.protocolHandler({ url: 'workbackup-ui://app/style.css' });
+      contents.emit('did-finish-load');
+    })();
+    return Promise.resolve();
+  };
+  r.door.open({ account: 'acct-1', location: LOC, topic: 'restore' });
+  await tick(); await tick();
+  assert.deepEqual(look(r), ['load-failed', false]);
+  assert.ok(r.surfaces[1].isDestroyed(), 'the view with 503 style.css is destroyed');
+
+  // 다시 열 때 app.js와 style.css가 200이면 정상 회복하고, favicon.ico 404 같은 비필수 자원은 실패로 치지 않는다
+  appStatus = 200;
+  r.fakeUi.handle = async req => new Response('', { status: req.url.endsWith('/favicon.ico') ? 404 : 200 });
+  r.loader.fn = (sf, contents) => {
+    void (async () => {
+      await r.ses.protocolHandler({ url: ENTRY });
+      await r.ses.protocolHandler({ url: 'workbackup-ui://app/app.js' });
+      await r.ses.protocolHandler({ url: 'workbackup-ui://app/style.css' });
+      await r.ses.protocolHandler({ url: 'workbackup-ui://app/favicon.ico' });
+      contents.emit('did-finish-load');
+    })();
+    return Promise.resolve();
+  };
+  r.door.open({ account: 'acct-1', location: LOC, topic: 'restore' });
+  await tick(); await tick();
+  assert.deepEqual(look(r), ['ok', true]);
+  assert.deepEqual(r.contents.sent.at(-1), ['workbackup:open', 'restore']);
 });

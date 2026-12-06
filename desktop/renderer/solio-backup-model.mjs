@@ -272,6 +272,7 @@ function doorScene(snap, base) {
   if (r.host === 'failed') return scene('백업 화면이 멈췄습니다.', '매시간 백업은 따로 돌아 멈추지 않았습니다. 「다시 열기」를 눌러 주세요.', [reopen({ primary: true })]);
   if (r.host === 'newer') return scene('솔리오를 업데이트해 주세요.', '백업 부품이 솔리오보다 새 판이라 이 방에서는 열 수 없습니다. 그동안은 「백업 창 따로 열기」로 씁니다.', [alone({ primary: true })]);
   if (r.host === 'refused') return scene('이 방에서는 백업 화면을 열 수 없습니다.', '「백업 창 따로 열기」로 이어서 해 주세요.', [alone({ primary: true })]);
+  if (r.host === 'ready' && r.ui === 'load-failed') return scene('백업 화면을 열지 못했습니다.', '「다시 열기」를 누르거나 「백업 창 따로 열기」로 이어서 해 주세요.', [reopen({ primary: true }), alone()]);
   if (r.host === 'ready' && r.ui === 'installing') return scene('백업 부품을 새 판으로 바꾸는 중입니다.', '끝나면 「다시 열기」를 눌러 주세요.', [reopen({ primary: true })]);
   if (r.host === 'ready' && ['missing', 'invalid', 'version'].includes(r.ui)) return scene('이 방에서는 백업 화면을 열 수 없습니다.', '백업 부품의 화면 파일이 맞지 않습니다. 「백업 창 따로 열기」로 이어서 해 주세요.', [alone({ primary: true }), reopen()]);
   return scene('백업 화면을 여는 중입니다.', '', [], true);

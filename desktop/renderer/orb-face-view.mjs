@@ -3453,7 +3453,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const onPageShow = event => { onAction('pageshow', event?.persisted === true); };
   const onPageHide = () => { if (ask.input) ask.input.value = ''; stage.pause(); };
   const onQaGuest = () => { onAction('qa-guest'); };
-  const resizeObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => { if (!app.backup.hidden) placeHelper(board.at); placeTodoBar(); if (app.workflows && !app.workflows.hidden) onAction('workflow-board-place'); placeWfTabs(); if (scene?.layer === 'switch') layoutSwitch(); if (fanShown()) layoutFan(); if (scene?.mode === 'app' || scene?.mode === 'legacy') syncDragGap(scene.mode === 'legacy'); }) : null;
+  const resizeObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => { if (!app.backup.hidden) placeHelper(board.at); placeTodoBar(); if (app.workflows && !app.workflows.hidden) onAction('workflow-board-place'); if (app.bakDoor && !app.backup.hidden && !app.bakDoor.hidden) onAction('backup-door-place'); placeWfTabs(); if (scene?.layer === 'switch') layoutSwitch(); if (fanShown()) layoutFan(); if (scene?.mode === 'app' || scene?.mode === 'legacy') syncDragGap(scene.mode === 'legacy'); }) : null;
 
   root.addEventListener('click', onClick);
   root.addEventListener('scroll', onRoomScroll, true);
@@ -3518,6 +3518,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   if (options.managePageShow !== true) win.addEventListener?.('pageshow', onPageShow);
   win.addEventListener?.('pagehide', onPageHide);
   resizeObserver?.observe(stageEl);
+  // 백업 방 길이 처음 서거나 높이가 바뀌면 엔진 화면 자리를 다시 잰다
+  if (app.bakDoor) resizeObserver?.observe(app.bakDoor);
 
   return {
     render,

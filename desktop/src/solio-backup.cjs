@@ -691,7 +691,7 @@ function createSolioBackup({
   let lastJob = false, pressAccount = null;
   let update = { phase: 'idle', code: null, version: null, at: 0 }, updating = false;
   const ROOM_PHASES = ['idle', 'starting', 'ready', 'busy', 'newer', 'refused', 'failed'];
-  const UI_STATES = ['none', 'loading', 'ok', 'missing', 'invalid', 'version', 'installing'];
+  const UI_STATES = ['none', 'loading', 'ok', 'missing', 'invalid', 'version', 'installing', 'load-failed'];
   function roomWords() {
     let d;
     try { d = door.state(); } catch { return null; }

@@ -1741,3 +1741,107 @@ test('한 몸 화면: the room screen shows its path and the host state; ready l
   const doneOld = solioBackupView({ ...base, view: 'no-engine', engine: { installed: false }, install: { phase: 'done', host: false, mode: 'protect' } }, now);
   assert.deepEqual(doneOld.acts[0], { label: '백업 창 열기', act: 'backup-open', arg: 'status', primary: true });
 });
+
+/* ── 12-06 「백업 화면을 여는 중입니다.」 멈춤: 화면 싣기 실패(load-failed)의 낱말 · 글 · 자리 다시 보내기 ── */
+test('load-failed: the room words pass it through, and the scene says it could not open with 「다시 열기」 and 「백업 창 따로 열기」', async () => {
+  const env = appdata(temp()), door = fakeDoor(), dir = engineDir();
+  door.state = () => ({ open: true, topic: 'restore', host: 'ready', code: null, ui: 'load-failed', ready: false });
+  const service = createBackup({ platform: 'win32', env, run: fakeEngineAt({ dir }, '0.8.0'), door, request: async () => { throw Error('no network'); }, previewAccounts: MINE });
+  const snap = await service.snapshot(ME);
+  assert.deepEqual(snap.room, { open: true, topic: 'restore', host: 'ready', code: null, ui: 'load-failed', ready: false });
+  door.state = () => ({ open: true, topic: 'restore', host: 'ready', code: null, ui: 'something-else', ready: false });
+  assert.equal((await service.snapshot(ME)).room.ui, 'invalid', 'an unknown state still folds into invalid');
+
+  const { solioBackupView } = await import('../renderer/solio-backup-model.mjs');
+  const status = B.normalizeStatus(sample()).status, now = Date.parse(status.writtenAt);
+  const base = { ok: true, available: true, view: 'status', status, engine: { installed: true, version: '0.8.0', host: true }, feed: {}, install: { phase: 'idle' } };
+  const failed = solioBackupView({ ...base, room: snap.room }, now);
+  assert.equal(failed.say, '백업 화면을 열지 못했습니다.');
+  assert.equal(failed.then, '「다시 열기」를 누르거나 「백업 창 따로 열기」로 이어서 해 주세요.');
+  assert.equal(failed.busy, false, 'no spinner: the person has something to press');
+  assert.deepEqual(failed.acts, [{ label: '다시 열기', act: 'backup-open', arg: 'restore', primary: true }, { label: '백업 창 따로 열기', act: 'backup-window', arg: '' }]);
+  assert.doesNotMatch(failed.say + failed.then, /[·—]|엔진/);
+  // 싣는 중은 그대로 「여는 중」이다
+  assert.equal(solioBackupView({ ...base, room: { ...snap.room, ui: 'ok' } }, now).say, '백업 화면을 여는 중입니다.');
+});
+
+/* 솔리오 얼굴의 백업 방 자리: 본체가 받지 않은 자리는 잊고 다시 보내며, backup-door-place는 마지막 장면으로 다시 잰다 */
+test('load-failed: a door placement main did not take is sent again, and backup-door-place measures again from the last scene', async t => {
+  const { createOrbFaceController, ORB_RETURNING_KEY } = await import('../renderer/orb-face.mjs');
+  const settle = async (n = 15) => { for (let i = 0; i < n; i++) { await new Promise(setImmediate); if (i % 3 === 2) await new Promise(resolve => setTimeout(resolve, 2)); } };
+  const view = {
+    scenes: [], top: 112,
+    render(scene) { view.scenes.push(scene); },
+    intro: () => Promise.resolve(), hurryIntro() {}, move: () => Promise.resolve(), dive: () => Promise.resolve(), arrive: () => Promise.resolve(),
+    getInviteValue: () => '', setInviteValue() {}, isHidden: () => false, prefersReducedMotion: () => false, emitState() {}, dispose() {},
+    backupDoorTop: () => view.top, last: () => view.scenes.at(-1),
+  };
+  const placed = [];
+  let answer = () => ({ ok: true });
+  const room = { open: true, topic: 'restore', host: 'ready', code: null, ui: 'ok', ready: true };
+  const snap = { ok: true, available: true, view: 'status', status: { state: 'safe', folders: 3, writer: true }, engine: { installed: true, version: '0.8.0', host: true }, install: { phase: 'idle' }, feed: {}, room };
+  const solioBackup = {
+    snapshot: async () => snap, place: async p => { placed.push(p); return answer(p); },
+    open: async () => ({ ok: true, view: true }), closeView: async () => ({ ok: true }), update: async () => ({ ok: true }), openWindow: async () => ({ ok: true }),
+    start: async () => ({ ok: true }), dismiss: async () => ({ ok: true }), oneClick: async () => ({ ok: true }), onChanged: () => () => {},
+  };
+  const store = new Map([[ORB_RETURNING_KEY, '1']]);
+  const storage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+  const ok = () => ({ ok: true });
+  const options = {
+    initialState: { status: 'restoring' }, solioBackup,
+    onSignIn: ok, onSignUp: ok, onCancelSignIn: ok, onRetry: ok, onSwitchAccount: ok, onEnterDefault: ok, onSelectWorkspace: ok, onRetryWorkspace: ok, onInvite: ok, onCancelInvite: ok, onOpenLegacy: ok, onSignOut: ok,
+    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onOpenSpace: dest => ({ ok: true, destination: dest }),
+  };
+  const env = { storage, setTimeout: fn => setTimeout(fn, 0), clearTimeout: id => clearTimeout(id), setInterval: () => 0, clearInterval: () => {} };
+  const f = createOrbFaceController({ view, options, env });
+  t.after(() => f.dispose());
+  await settle();
+  f.setState({ status: 'signed-in', accountKey: '20000000-0000-4000-8000-000000000002', generation: 1 });
+  await settle(25);
+
+  // 방에 들어가는 자리를 본체가 토큰 갱신 중이라 받지 않았다({ok:false})
+  answer = () => ({ ok: false, code: 'SIGN_IN_REQUIRED' });
+  f.handle('prog', 'backup');
+  await settle();
+  assert.deepEqual(placed.at(-1), { shown: true, top: 112 });
+  let before = placed.length;
+  answer = () => ({ ok: true });
+  assert.equal(f.handle('backup-door-place'), true);
+  await settle();
+  assert.equal(placed.length, before + 1, 'the refused placement is sent again');
+  assert.deepEqual(placed.at(-1), { shown: true, top: 112 });
+  // 받은 뒤 같은 자리는 다시 보내지 않는다
+  before = placed.length;
+  f.handle('backup-door-place');
+  await settle();
+  assert.equal(placed.length, before);
+  // 창 크기가 바뀌어 길 높이가 달라지면 마지막 장면으로 다시 잰다
+  view.top = 96;
+  f.handle('backup-door-place');
+  await settle();
+  assert.deepEqual(placed.at(-1), { shown: true, top: 96 });
+  // 끊긴 부름(거절된 약속)도 잊고 다시 보낸다
+  answer = () => { throw new Error('ipc gone'); };
+  view.top = 120;
+  f.handle('backup-door-place');
+  await settle();
+  before = placed.length;
+  answer = () => ({ ok: true });
+  f.handle('backup-door-place');
+  await settle();
+  assert.equal(placed.length, before + 1);
+  assert.deepEqual(placed.at(-1), { shown: true, top: 120 });
+  // 다른 방으로 가면 숨긴다
+  f.handle('prog', 'subs');
+  await settle();
+  assert.equal(placed.at(-1).shown, false);
+});
+
+test('load-failed: a resize measures the backup door again while the room and its path are shown', () => {
+  const viewSrc = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'orb-face-view.mjs'), 'utf8');
+  assert.match(viewSrc, /if \(app\.bakDoor && !app\.backup\.hidden && !app\.bakDoor\.hidden\) onAction\('backup-door-place'\);/);
+  assert.match(viewSrc, /if \(app\.bakDoor\) resizeObserver\?\.observe\(app\.bakDoor\);/);
+});

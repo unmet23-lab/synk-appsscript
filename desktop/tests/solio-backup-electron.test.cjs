@@ -6,6 +6,8 @@
 // 기본은 합성 설치 파일과 시험 안에서 만든 minisign 열쇠다. 네트워크 · 계정 · PowerShell · 설치기 · 관리자 창을 쓰지 않는다.
 // SYNK_SOLIO_BACKUP_LIVE=1이면 실제 피드와 게시된 설치 파일(37MB)을 받아 엔진의 운영 열쇠로 확인하고, 진짜 쥐기(PowerShell)까지 한다.
 // 그때도 설치기는 띄우지 않는다(쥔 핸들에 RUN을 보내지 않고 놓는다).
+// 비라이브에서는 방 안 엔진 화면 자리(src/workbackup-view.cjs)도 진짜 BrowserWindow · WebContentsView · space-view 자리 · 화면 파일 처리기로 띄운다.
+// 숨긴 뷰에 합성 화면 파일이 실려 ready가 되는지, 싣기 실패와 시간 넘김이 load-failed로 바뀌고 「다시 열기」로 돌아오는지 본다(12-06 「여는 중」 멈춤).
 const path = require('node:path');
 
 const ACCOUNT = { synk_user_id: 'electron-probe-0001' };
@@ -113,13 +115,124 @@ async function electronProbe() {
       assert.equal(result.live.heldSha256, result.live.feedSha256);
       check('live-install-path-to-admin-prompt');
     }
+    if (!input.live) await doorProbe(root, check, result);
     result.ok = true; write(); app.exit(0);
   } catch (error) {
     result.message = error.message; result.stack = error.stack; write(); app.exit(1);
   }
 }
 
-if (process.versions.electron) { void electronProbe(); }
+/* 방 안 엔진 화면 자리를 진짜 Electron으로 띄운다. 호스트(WorkBackup.exe)만 대역이고, 화면 파일은 임시 설치 폴더의 합성 번들이다 */
+async function doorProbe(root, check, result) {
+  const assert = require('node:assert/strict'), fs = require('node:fs'), crypto = require('node:crypto');
+  const { BrowserWindow, WebContentsView, session, ipcMain } = require('electron');
+  const { createWorkbackupDoor } = require('../src/workbackup-view.cjs');
+  const { createWorkbackupUi } = require('../src/workbackup-ui.cjs');
+  const { createSpaceViewHost } = require('../src/space-view.cjs');
+  // 합성 설치 폴더: resources\manifest.json과 ui\index.html · ui\app.js(엔진 stage-resources.cjs와 같은 꼴)
+  const location = path.join(root, 'WorkBackup'), res = path.join(location, 'resources');
+  fs.mkdirSync(path.join(res, 'ui'), { recursive: true });
+  const html = '<!doctype html><meta charset="utf-8"><title>업무 백업</title><link rel="icon" href="data:,"><script src="app.js"></script><p>synthetic</p>';
+  const appJs = 'window.__wbLoaded = true;';
+  const appFile = path.join(res, 'ui', 'app.js');
+  fs.writeFileSync(path.join(res, 'ui', 'index.html'), html);
+  fs.writeFileSync(appFile, appJs);
+  const digest = text => ({ size: Buffer.byteLength(text), sha256: crypto.createHash('sha256').update(text).digest('hex') });
+  fs.writeFileSync(path.join(res, 'manifest.json'), JSON.stringify({ version: 1, appVersion: '0.8.0', resticVersion: '0.19.1', files: { 'ui/index.html': digest(html), 'ui/app.js': digest(appJs) } }));
+
+  // 처리기의 꼴: ok는 진짜 화면 파일, fail은 처리기 거절(싣기 실패), hang은 답 없음(시간 넘김)
+  const real = createWorkbackupUi();
+  let mode = 'ok', hangHits = 0;
+  const pendingHangs = [];
+  const ui = {
+    load: (...a) => real.load(...a), unload: () => real.unload(),
+    handle: request => (mode === 'fail' ? Promise.reject(new Error('synthetic failure')) : mode === 'hang' ? (hangHits++, new Promise(resolve => pendingHangs.push(() => resolve(new Response(null, { status: 503 }))))) : real.handle(request)),
+  };
+  let phase = 'idle';
+  const createHost = options => ({
+    start() { phase = 'ready'; options.onChange({ phase, version: '0.8.0', code: null }); },
+    call: async () => ({ ok: true }), visible() {}, setWindow() {},
+    bye() { phase = 'idle'; options.onChange({ phase, version: null, code: null }); },
+    state: () => ({ phase, version: phase === 'ready' ? '0.8.0' : null, code: null }),
+  });
+  const win = new BrowserWindow({ show: false, width: 900, height: 700, webPreferences: { sandbox: true, contextIsolation: true } });
+  await win.loadURL('data:text/html,<title>platform</title>');
+  // 새 파티션의 첫 렌더러는 바쁜 PC에서 몇 초 걸린다(이 PC에서 1.5~10초). 정상 길은 넉넉히 기다리고, 시간 넘김은 답 없는 처리기와 짧은 기한의 문으로 따로 본다
+  const makeDoor = loadWaitMs => createWorkbackupDoor({
+    WebContentsView, session, ipcMain, getWindow: () => win, createSpaceViewHost, preload: path.join(__dirname, '..', 'src', 'workbackup-view-preload.cjs'),
+    createHost, ui, loadWaitMs,
+  });
+  const until = async (door, what, ms) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { if (what(door.state())) return door.state(); await new Promise(resolve => setTimeout(resolve, 50)); }
+    throw new Error(`door did not reach the state: ${JSON.stringify(door.state())}`);
+  };
+  result.door = [];
+  let door = makeDoor(30000);
+  try {
+    let at = Date.now();
+    door.open({ account: 'electron-probe-0001', location, topic: 'status' });
+    door.place({ shown: true, top: 100 });
+    let s = await until(door, s => s.ready === true || s.ui !== 'ok' && s.ui !== 'loading' && s.ui !== 'none', 35000);
+    result.door.push({ ...s, ms: Date.now() - at });
+    assert.deepEqual([s.ui, s.ready], ['ok', true]);
+    check('workbackup-door-load');
+
+    // 새 창에 다시 싣는데 처리기가 거절한다: 「열지 못했습니다」
+    mode = 'fail';
+    door.windowChanged();
+    s = await until(door, s => s.ui !== 'ok' || s.ready === true, 35000);
+    result.door.push(s);
+    assert.deepEqual([s.ui, s.ready, s.open], ['load-failed', false, true]);
+    check('workbackup-door-fail');
+
+    // 「다시 열기」: 목록을 다시 읽고 새 뷰에 싣는다
+    mode = 'ok'; at = Date.now();
+    door.open({ account: 'electron-probe-0001', location, topic: 'restore' });
+    s = await until(door, s => s.ready === true || s.ui === 'load-failed', 35000);
+    result.door.push({ ...s, ms: Date.now() - at });
+    assert.deepEqual([s.ui, s.ready, s.topic], ['ok', true, 'restore']);
+    check('workbackup-door-retry');
+
+    // 필수 스크립트(app.js) 해시가 달라 404가 나면 index.html이 끝나도 준비 완료로 치지 않는다(GPT GA3)
+    fs.writeFileSync(appFile, 'window.__wbLoaded = false;');
+    door.windowChanged();
+    s = await until(door, s => s.ui === 'load-failed' || s.ready === true, 35000);
+    result.door.push(s);
+    assert.deepEqual([s.ui, s.ready, s.open], ['load-failed', false, true]);
+    fs.writeFileSync(appFile, appJs);
+    check('workbackup-door-bad-asset');
+  } finally { try { door.dispose(); } catch {} }
+
+  // 답이 오지 않는 싣기는 loadWaitMs 뒤에 「열지 못했습니다」. 문마다 세션 처리기를 새로 다니 앞 문의 것을 내린다
+  try { session.fromPartition('persist:workbackup-ui').protocol.unhandle('workbackup-ui'); } catch {}
+  door = makeDoor(1500);
+  try {
+    mode = 'hang'; hangHits = 0;
+    door.open({ account: 'electron-probe-0001', location, topic: 'status' });
+    door.place({ shown: true, top: 100 });
+    const at = Date.now();
+    const s = await until(door, s => s.ui !== 'ok' && s.ui !== 'loading' && s.ui !== 'none' || s.ready === true, 10000);
+    const elapsed = Date.now() - at;
+    result.door.push({ ...s, ms: elapsed, hangHits });
+    assert.deepEqual([s.ui, s.ready, s.open], ['load-failed', false, true]);
+    // GA4: 요청이 응답 대기(hang)로 들어갔고 loadWaitMs(1500ms) 시계가 실패를 일으켰음을 확인한다
+    assert.ok(hangHits >= 1, 'hang handler must be invoked');
+    assert.ok(elapsed >= 1200, `expected timeout wait (>=1200ms), got ${elapsed}ms`);
+    check('workbackup-door-timeout');
+  } finally {
+    // 답이 없던 protocol.handle 약속을 닫아 Chromium 네트워크 프로세스가 종료 중 매달리지 않게 한다
+    for (const release of pendingHangs.splice(0)) { try { release(); } catch {} }
+    try { door.dispose(); } catch {}
+    try { win.destroy(); } catch {}
+  }
+}
+
+if (process.versions.electron) {
+  // 엔진 화면의 스킴은 앱 준비 전에 등록한다(main.cjs와 같은 권한)
+  require('electron').protocol.registerSchemesAsPrivileged([{ scheme: 'workbackup-ui', privileges: { standard: true, secure: true } }]);
+  void electronProbe();
+}
 else {
   const { test } = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), crypto = require('node:crypto'), { spawn } = require('node:child_process');
   const live = process.env.SYNK_SOLIO_BACKUP_LIVE === '1';
@@ -161,9 +274,20 @@ else {
     const child = spawn(require('electron'), [__filename, root], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '', killed = false;
     child.stdout.on('data', data => { output += data; }); child.stderr.on('data', data => { output += data; });
-    // 바쁜 PC에서 Electron이 뜨다 멈추면 시험 기한에 걸려 까닭 없이 취소된다. 그 전에 끄고 받은 출력을 보인다
-    const watchdog = setTimeout(() => { killed = true; try { child.kill(); } catch {} }, (live ? 600000 : 120000) - 10000);
-    const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', resolve); }).finally(() => clearTimeout(watchdog));
+    // 바쁜 PC에서 Electron이 뜨다 멈추면 시험 기한에 걸려 까닭 없이 취소된다. 그 전에 프로세스 트리째 끄고 받은 출력을 보인다
+    const watchdog = setTimeout(() => {
+      killed = true;
+      try { if (process.platform === 'win32' && child.pid) spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); else child.kill('SIGKILL'); } catch {}
+      try { child.stdout?.destroy(); child.stderr?.destroy(); } catch {}
+    }, (live ? 600000 : 120000) - 10000);
+    // 주 프로세스가 종료한 뒤 자손 프로세스가 파이프를 오래 쥐고 있어도 close 대기로 시험이 멈추지 않게 exit 뒤 짧게 정리한다
+    const code = await new Promise((resolve, reject) => {
+      let settled = false, drain = null;
+      const done = value => { if (settled) return; settled = true; if (drain) clearTimeout(drain); resolve(value); };
+      child.once('error', error => { if (!settled) { settled = true; if (drain) clearTimeout(drain); reject(error); } });
+      child.once('close', done);
+      child.once('exit', exitCode => { drain = setTimeout(() => done(exitCode), 1500); drain.unref?.(); });
+    }).finally(() => clearTimeout(watchdog));
     const resultFile = path.join(root, 'result.json');
     assert.ok(!killed || fs.existsSync(resultFile), `Electron did not finish in time\n${output.slice(-4000)}`);
     assert.ok(fs.existsSync(resultFile), output.slice(-4000));
@@ -173,6 +297,6 @@ else {
     assert.equal(result.ok, true);
     assert.deepEqual(result.checks, live
       ? ['blake2b-vectors', 'engine-keys-import', 'live-feed', 'live-install-path-to-admin-prompt']
-      : ['blake2b-vectors', 'engine-keys-import', 'digest-file', 'feed-and-signature', 'install-path-to-admin-prompt']);
+      : ['blake2b-vectors', 'engine-keys-import', 'digest-file', 'feed-and-signature', 'install-path-to-admin-prompt', 'workbackup-door-load', 'workbackup-door-fail', 'workbackup-door-retry', 'workbackup-door-bad-asset', 'workbackup-door-timeout']);
   });
 }

@@ -334,6 +334,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   const BACKUP_ALONE_FOR = 30 * 60000;
   /* 워크플로우 방 안 계기판 자리(12-02). boardSent는 마지막으로 보낸 자리, boardScene은 마지막으로 그린 장면이다(창 크기가 바뀌면 그 장면으로 자리를 다시 잰다) */
   let boardSent = '', boardScene = null;
+  /* 백업 방 엔진 화면 자리를 마지막으로 잰 장면. 창 크기나 길이 바뀌면(backup-door-place) 이 장면으로 다시 잰다 */
+  let doorSceneLast = null;
   if (typeof options.solioBackup?.onChanged === 'function') {
     try {
       const off = options.solioBackup.onChanged(value => {
@@ -1784,6 +1786,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function syncBackupDoor(scene) {
     const api = readApi.backup;
     if (!api || typeof api.place !== 'function') return;
+    doorSceneLast = scene || null;
     const roomOn = !!scene && !disposed && scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'backup' && !aside && !switchOpen && !legacyKind && !todo.open && !inbox.open && !talkAs
       && busyAction === null && !isHidden() && orbAt === 'home' && orbTarget === 'home' && !!scene.room?.backup?.visible;
     const door = roomOn ? scene.room?.backup?.door : null;
@@ -1793,7 +1796,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const key = JSON.stringify(next);
     if (key === doorSent) return;
     doorSent = key;
-    try { void Promise.resolve(api.place(next)).catch(() => { doorSent = ''; }); } catch { doorSent = ''; }
+    // 본체가 받지 않았으면(토큰 갱신 중 거절, 끊김) 보낸 값을 잊는다. 다음 그리기가 같은 자리를 다시 보낸다(워크플로우 계기판 GA3와 같다)
+    const forget = () => { if (doorSent === key) doorSent = ''; };
+    try { void Promise.resolve(api.place(next)).then(answer => { if (answer?.ok !== true) forget(); }, forget); } catch { doorSent = ''; }
   }
   /* 워크플로우 방 안 계기판 자리(12-02). 방이 화면에 있는지와 솔리오 머리 줄 아래 높이만 본체에 보낸다. 조건은 백업 방의 자리와 같다.
      다른 프로그램, 펼침, 곁방(설정 따위), 한 번에 처리 카드, PULSE와 Workspace, 옛 화면이 열리거나 창이 가려지면 곧바로 {shown:false}를 보내 계기판이 가리지 않게 한다.
@@ -3262,6 +3267,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'prog': if (todo.open) { todo.open = false; todo.paused = !!todo.current; } return showProgram(payload);
       // 창 크기가 바뀌어 머리 줄 아래 높이가 달라졌다(화면의 ResizeObserver). 마지막 장면으로 계기판 자리를 다시 잰다
       case 'workflow-board-place': syncWorkflowBoardDoor(boardScene); return true;
+      // 백업 방 길이 처음 서거나 창 크기가 바뀌었다. 마지막 장면으로 엔진 화면 자리를 다시 잰다
+      case 'backup-door-place': syncBackupDoor(doorSceneLast); return true;
       // 「한 번에 처리」(docs/디자인/솔리오_한번에처리_20261124/README.md 5절)
       case 'todo-start': return todoStart();
       case 'bizplan-back': return bizplanBack();
@@ -3443,7 +3450,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       for (const slot of Object.values(embeds)) { try { void Promise.resolve(slot.embed.place({ visible: false, top: PULSE_BAND })).catch(() => {}); } catch { /* 본체의 일이다 */ } }
       // 워크플로우 계기판 자리도 숨긴다. 자리와 캐시는 본체가 계정 알림에 맞춰 정리한다
       if (boardSent !== JSON.stringify({ shown: false, top: 0 })) { try { void Promise.resolve(readApi.workflows?.place?.({ shown: false, top: 0 })).catch(() => {}); } catch { /* 본체의 일이다 */ } }
-      boardSent = ''; boardScene = null;
+      boardSent = ''; boardScene = null; doorSceneLast = null;
       if (share) { const asked = share; share = null; try { void Promise.resolve(slotOf('workspace')?.embed.answerShare?.({ id: asked.id, pick: null })).catch(() => {}); } catch { /* 본체가 시간으로 거절한다 */ } }
       for (const off of embedOff.splice(0)) { try { off(); } catch { /* 무시 */ } }
       view.dispose?.();
