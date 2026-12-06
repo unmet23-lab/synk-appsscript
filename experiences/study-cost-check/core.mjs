@@ -276,8 +276,18 @@ export const hasConditionalScholarship = (program) => /예산 범위 안에서|w
 /** 요강 지원 조건에 TOPIK 대체 조건(어학당 수료 · 자체 시험 등)이 적혀 있는가(GA3). */
 export const hasTopikAlternative = (program) => /대체|자체\s*시험|없어도.*지원할 수 있|으로도 지원할 수 있|alternatives|also qualifies/i.test((program?.requiresNote?.ko || '') + ' ' + (program?.requiresNote?.en || ''));
 
-/** 요강 접수 일정 안내에 다음 학기 접수 기간이 이미 공개돼 있는가(GA4). */
-export const hasNextPublishedSchedule = (program) => /(?:여름|가을|겨울|봄|다음)\s*학기[^.]*\d{4}-\d{2}-\d{2}|takes applications from \d{4}-\d{2}-\d{2}/i.test((program?.applyNote?.ko || '') + ' ' + (program?.applyNote?.en || ''));
+/** 요강 접수 일정 안내에 이번 마지막 마감일 이후의 다음 학기 접수 기간이 이미 공개돼 있는가(GA4 · Fable F1). */
+export function hasNextPublishedSchedule(program) {
+  const ko = program?.applyNote?.ko || '';
+  const en = program?.applyNote?.en || '';
+  const rounds = Array.isArray(program?.applyRounds) ? program.applyRounds : [];
+  const lastClose = rounds.length ? rounds[rounds.length - 1][1] : (program?.applyCloses || '');
+  const koMatch = ko.match(/(?:이번 접수를 놓치면|다음\s*학기)[^.]*?접수[^.]*?(\d{4}-\d{2}-\d{2})/);
+  const enMatch = en.match(/(?:if you miss|next term)[^.]*?takes applications from (\d{4}-\d{2}-\d{2})/i);
+  const nextDate = koMatch?.[1] || enMatch?.[1] || null;
+  if (!nextDate) return false;
+  return !lastClose || nextDate > lastClose;
+}
 
 /** 접수 상태 한 줄. */
 export function windowText(item, lang) {
