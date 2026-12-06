@@ -18,6 +18,8 @@ const { spawnSync } = require('node:child_process');
 const 뿌리 = path.join(__dirname, '..');
 const 읽기 = rel => fs.readFileSync(path.join(뿌리, rel), 'utf8');
 const 워크플로 = '.claude/workflows/video-gate.js';
+// 판 도구가 판목록에 새로 싣는 칸(origin-261205-video-gate-d GA1 · GC6) — 고치기 전 판 도구와 견줄 때 뺀다
+const 새판칸빼기 = j => { const o = { ...j }; for (const k of ['메모자리', '최종지문', '마감귀']) delete o[k]; return o; };
 const 소스 = 읽기(워크플로);
 
 function 메타() {
@@ -78,14 +80,20 @@ function 영문으로(v, 틀) {
   return out;
 }
 
-async function 돌리기({ 판 = 가짜판(12), 훑기답 = () => [], 반박답 = () => ({}), 비평답 = () => [], 덧 = {}, 모델 = 'claude-fable-5-2', 빈관점 = null, 영문답 = false } = {}) {
+// 판 도구가 git으로 물은 메모 자리 판정(GA1 — origin-261205-video-gate-d) — 판이 「메모자리」를 따로 주지 않으면 args.출력이 무시되는 자리라고 답한다
+// 판 도구는 워크플로가 쓸 메모 파일을 하나하나 물어 「확인한것」에 적는다(origin-261205-video-gate-e GA3)
+const 쓸메모 = 판 => ['메모/이야기_맹검.md', '메모/관문메모.md', '판/판목록.json', '판/판_검사견본.png', ...(Array.isArray(판.견줌) ? 판.견줌 : []).flatMap(k => (k.차림 || []).flatMap(c => (c.묶음 || []).map(b => `메모/견줌_${String(k.칸).replace(/\s+/g, '')}_${c.차림}_${b.묶음}.txt`)))];
+const 받는자리 = (판, 출력) => ('메모자리' in 판 ? 판 : { 메모자리: { 자리: 출력, 됨: true, 까닭: '', 확인한것: 쓸메모(판) }, ...판 });
+// 기본 관점은 판의 컷을 모두 봤다고 답한다(GA2 — 본컷에 빠진 컷이 있으면 모델 확인이 맞음이 아니다)
+const 모든컷 = 판 => () => (Array.isArray(판 && 판.컷) ? 판.컷.map(c => c.cut) : []);
+async function 돌리기({ 판 = 가짜판(12), 훑기답 = () => [], 반박답 = () => ({}), 비평답 = () => [], 덧 = {}, 모델 = 'claude-fable-5-2', 빈관점 = null, 영문답 = false, 본컷답 = 모든컷(판) } = {}) {
   const 부름 = [];
   const 로그 = [];
   const agent = async (prompt, opts = {}) => { const r = await 답하기(prompt, opts); return 영문답 ? 영문으로(r, opts.schema) : r; };
   const 답하기 = async (prompt, opts = {}) => {
     부름.push({ prompt, opts });
-    if (opts.phase === '준비') return 판;
-    if (opts.phase === '훑기') return 빈관점 && opts.label.startsWith(빈관점) ? null : { 모델, 본컷: [], 지적: 훑기답(opts.label, prompt) };
+    if (opts.phase === '준비') return 받는자리(판, args.출력);
+    if (opts.phase === '훑기') return 빈관점 && opts.label.startsWith(빈관점) ? null : { 모델, 본컷: 본컷답(opts.label), 지적: 훑기답(opts.label, prompt) };
     if (opts.phase === '반박') {
       const 차례 = Number(opts.label.match(/반박 (\d)/)[1]);
       return { 모델, 판정: 지적들(prompt).map(f => ({ id: f.id, 까닭: '봄', ...반박답(f, 차례) })).filter(x => x.답) };
@@ -576,7 +584,9 @@ print(json.dumps({
   같은색(값.방, ['C1', 'C1_끝', 'C2', 'C3'], '장면_방');
   같은색(값.밖, ['C4', 'C4_끝', 'C5', 'C4_끝'], '장면_밖');
   같은색(값.전체, ['C1', 'C2', 'C3', 'C4', 'C5'], '전체(시작 그림만)');
-  const 검수 = await 돌리기({ 판: 판목록, 덧: { 관문: '굽기전' } });
+  // 판 도구가 git으로 물은 메모 자리(GA1 — origin-261205-video-gate-d) — 저장소 밖 임시 폴더라 됨이고, 워크플로는 그 자리를 args.출력으로 받아야 띄운다
+  assert.equal(판목록.메모자리.됨, true, JSON.stringify(판목록.메모자리));
+  const 검수 = await 돌리기({ 판: 판목록, 덧: { 관문: '굽기전', 출력: 판목록.메모자리.자리, 판폴더: `${판목록.메모자리.자리}/판` } });
   const 검수글 = 검수.부름.filter(b => b.opts.label.startsWith('컷 전수')).map(b => b.prompt).join('\n');
   for (const [컷, 판] of 단독) assert.ok(검수글.includes(숫자[컷].판들[판].끝판파일));
   assert.match(검수글, /「끝그림만_」.*끝 그림은 단독으로 보고 시작과의 대조는 「못본것」/);
@@ -677,7 +687,12 @@ test('마감의 귀 — 설정이 거짓이면 마감 판은 고치기 전 판 �
     assert.equal(새것.코드, 옛것.코드, '끝 코드');
     assert.equal(새것.화면, 옛것.화면, '화면 글(걸린 초만 뺌)');
     assert.deepEqual(Object.keys(새것.파일), Object.keys(옛것.파일), '판 파일 목록');
-    for (const [이름, 내용] of Object.entries(옛것.파일)) assert.ok(내용.equals(새것.파일[이름]), `${이름}이 고치기 전과 다르다`);
+    for (const [이름, 내용] of Object.entries(옛것.파일)) {
+      if (이름 === '판목록.json') continue;
+      assert.ok(내용.equals(새것.파일[이름]), `${이름}이 고치기 전과 다르다`);
+    }
+    // 판목록은 새 칸(메모자리 · 최종지문 · 마감귀 — origin-261205-video-gate-d GA1 · GC6)만 늘고 나머지는 같다
+    assert.deepEqual(새판칸빼기(JSON.parse(새것.파일['판목록.json'])), JSON.parse(옛것.파일['판목록.json'].toString('utf8')), '판목록이 새 칸 말고는 고치기 전과 다르다');
   } else {
     t.diagnostic(`고치기 전 판 도구(blob ${고치기전판도구.slice(0, 10)})를 git에서 못 읽어 견주지 못했다 — 얕은 사본`);
   }
@@ -691,6 +706,9 @@ test('마감의 귀 — 설정이 거짓이면 마감 판은 고치기 전 판 �
   const 판끔 = JSON.parse(새것.파일['판목록.json']);
   assert.deepEqual(판켬.도구.at(-1), { 이름: '마감귀', 끝코드: 0, 요약: '줄 0 · 걸림 0 · 확인 0 · 참고 0 · 못 맞춤 0 · 못 들음 0' }, '끝 코드와 수만 — 글 · 경로 없음');
   판켬.도구.pop();
+  assert.equal(판끔.마감귀.상태, '안 켬');
+  assert.equal(판켬.마감귀.상태, '받음');
+  delete 판켬.마감귀; delete 판끔.마감귀;
   assert.deepEqual(판켬, 판끔, '마감귀 줄 말고는 판목록이 같다');
   assert.deepEqual(Object.keys(켬.파일).filter(n => n !== '귀.json'), Object.keys(새것.파일));
   assert.ok(켬.파일['숫자.json'].equals(새것.파일['숫자.json']));
@@ -835,15 +853,15 @@ const 견줌라벨 = /^견줌 (.+) ([12])-(\d+)$/;
 const 견줌인가 = b => 견줌라벨.test(b.opts.label);
 
 // 모의 실행 — 하네스처럼 늘 영문 칸으로 답한다. 원천을 바꿔 고치기 전 워크플로도 같은 가짜로 돌린다.
-async function 견줌모의({ 원천 = 소스, 판 = 가짜판(8), 훑기답 = () => [], 반박답 = () => ({}), 비평답 = () => [], 덧 = {}, 인자 = null, 모델 = 'claude-fable-5-2', 견줌모델 = null, 빈 = null, 부름 = [] } = {}) {
+async function 견줌모의({ 원천 = 소스, 판 = 가짜판(8), 훑기답 = () => [], 반박답 = () => ({}), 비평답 = () => [], 덧 = {}, 인자 = null, 모델 = 'claude-fable-5-2', 견줌모델 = null, 빈 = null, 못연 = () => 0, 부름 = [], 본컷답 = 모든컷(판), 못본것답 = null } = {}) {
   const 로그 = [];
   const 답하기 = (prompt, opts) => {
-    if (opts.phase === '준비') return JSON.parse(JSON.stringify(판));
+    if (opts.phase === '준비') return JSON.parse(JSON.stringify(받는자리(판, args.출력)));
     if (opts.phase === '훑기') {
-      if (빈 && opts.label.startsWith(빈)) return null;
+      if (빈 && (typeof 빈 === 'function' ? 빈(opts.label) : opts.label.startsWith(빈))) return null;
       const m = 견줌라벨.exec(opts.label);
-      if (m) return { 모델: 견줌모델 || 모델, 칸: m[1], 차림: m[2], 묶음: Number(m[3]), 답한장수: 6, 못연그림수: 0 };
-      return { 모델, 본컷: [], 지적: 훑기답(opts.label, prompt) };
+      if (m) return { 모델: 견줌모델 || 모델, 칸: m[1], 차림: m[2], 묶음: Number(m[3]), 답한장수: 6, 못연그림수: 못연(opts.label) };
+      return { 모델, 본컷: 본컷답(opts.label), ...(못본것답 ? { 못본것: 못본것답(opts.label) } : {}), 지적: 훑기답(opts.label, prompt) };
     }
     if (opts.phase === '반박') {
       const 차례 = Number(opts.label.match(/반박 (\d)/)[1]);
@@ -896,7 +914,9 @@ test('견줌 — 견줌이 없는 옛 판목록으로 지은 모든 검수자 �
       const 옵션 = JSON.parse(JSON.stringify(b.opts));
       if (b.opts.phase === '준비') {
         assert.ok(옵션.schema.properties.k_compare, `${이름}: 준비의 판목록 틀에 「견줌」 칸이 없다`);
+        assert.ok(옵션.schema.properties.k_memo_place, `${이름}: 준비의 판목록 틀에 「메모자리」 칸이 없다`);
         delete 옵션.schema.properties.k_compare;
+        delete 옵션.schema.properties.k_memo_place;
       }
       assert.deepEqual(옵션, JSON.parse(JSON.stringify(옛.opts)), `${이름}: ${b.opts.label} 옵션 · 답 틀`);
     });
@@ -1051,10 +1071,12 @@ test('견줌 — 견줌 검수자도 같은 모델 확인 · 한도 대체를 �
   const 훑기답 = l => (l.startsWith('컷 전수 1') ? [지적('C1', 'P1', '확인', '가')] : []);
   const 없음 = await 견줌모의({ 판: 가짜판(8), 훑기답, 반박답: () => ({ 답: '맞음' }) });
   const 빠짐 = await 견줌모의({ 판: 견줌실은판(), 훑기답, 반박답: () => ({ 답: '맞음' }), 빈: '견줌 감정 자리 2-1' });
-  assert.deepEqual(빠짐.결과.견줌.find(x => x.차림 === '2' && x.묶음 === 1 && x.칸 === '감정 자리'), { 칸: '감정 자리', 차림: '2', 묶음: 1, 모델: '', 답한장수: 0, 못연그림수: 0 });
+  assert.deepEqual(빠짐.결과.견줌.find(x => x.차림 === '2' && x.묶음 === 1 && x.칸 === '감정 자리'), { 칸: '감정 자리', 차림: '2', 묶음: 1, 모델: '', 답한장수: 0, 못연그림수: 1, 응답없음: true });
   assert.ok(빠짐.결과.빠짐.includes('견줌 검수자 결과 없음: 감정 자리 차림 2 묶음 1'));
   assert.equal(빠짐.부름.find(b => b.opts.phase === '빠진 것').prompt, 없음.부름.find(b => b.opts.phase === '빠진 것').prompt, '빠진 것 찾기의 지시문은 그대로다');
-  assert.equal(빠짐.반환.모델확인.맞음, true, '결과 없는 검수자는 모델 확인을 흔들지 않는다');
+  // 답 틀을 돌려주지 못한 견줌 검수자는 못 연 그림 1장으로 적고 이 결과를 쓰지 않는다(origin-261205-video-gate-e GA4 — 예전에는 맞음이었다)
+  assert.equal(빠짐.반환.모델확인.맞음, false, '결과 없는 견줌 검수자가 있으면 모델 확인이 맞음이 아니다');
+  assert.deepEqual(빠짐.반환.모델확인.견줌응답없음, ['감정 자리 2-1']);
   assert.ok(빠짐.로그.some(l => /견줌 감정 자리 차림 2 묶음 1 결과 없음/.test(l)));
 });
 
@@ -1173,6 +1195,8 @@ function 검수파일(검수폴더) {
 // 판목록에서 견줌 칸 둘을 빼고 검수 폴더 이름을 가린 글 — 견줌을 켠 판과 끈 판의 나머지가 같은지 본다
 const 견줌뺀판목록 = (판목록, 검수폴더) => {
   const { 견줌, 견줌안실음, ...남 } = 판목록;
+  // 메모자리 「확인한것」은 실린 견줌 답 파일만큼 는다(origin-261205-video-gate-e GA3) — 견줌 칸과 함께 뺀다
+  if (남.메모자리 && Array.isArray(남.메모자리.확인한것)) 남.메모자리 = { ...남.메모자리, 확인한것: 남.메모자리.확인한것.filter(x => !/^메모\/견줌_/.test(x)) };
   return JSON.stringify(남).split(JSON.stringify(검수폴더).slice(1, -1)).join('<검수>');
 };
 
@@ -1189,7 +1213,11 @@ test('견줌 — 두 칸이 모두 꺼졌으면(꺼 둠 · 「견줌」 절 없�
     assert.equal(가.코드, 나.코드, `${이름}: 끝 코드`);
     assert.equal(가.화면, 나.화면, `${이름}: 화면 글(걸린 초만 뺌)`);
     assert.deepEqual(Object.keys(가.파일), Object.keys(나.파일), `${이름}: 파일 목록`);
-    for (const [n, 내용] of Object.entries(나.파일)) assert.ok(내용.equals(가.파일[n]), `${이름}: ${n}이 다르다`);
+    for (const [n, 내용] of Object.entries(나.파일)) {
+      // 판목록은 새 칸(메모자리 — origin-261205-video-gate-d GA1)을 빼고 견준다
+      if (/(^|[\\/])판목록\.json$/.test(n)) assert.deepEqual(새판칸빼기(JSON.parse(가.파일[n])), 새판칸빼기(JSON.parse(내용)), `${이름}: ${n}이 다르다`);
+      else assert.ok(내용.equals(가.파일[n]), `${이름}: ${n}이 다르다`);
+    }
   };
   const 꺼둠설정 = 견줌설정(임시, '꺼둠');
   const 꺼둠 = 돌림(꺼둠설정);
@@ -1426,7 +1454,8 @@ test('견줌 — --견줌만은 편 · 컷표 없이 되돌려 요청으로 뽑�
   assert.equal(path.relative(path.join(출력, '판', '견줌'), 요청.판폴더), '');
   assert.equal(path.relative(path.join(출력, '견줌실림.json'), 요청.실림), '');
   const 판목록 = JSON.parse(fs.readFileSync(path.join(출력, '판', '판목록.json'), 'utf8'));
-  assert.deepEqual(Object.keys(판목록), ['견줌']);
+  assert.deepEqual(Object.keys(판목록), ['견줌', '메모자리']);
+  assert.equal(판목록.메모자리.됨, true, '저장소 밖 임시 폴더는 받는 자리다');
   assert.deepEqual(판목록.견줌.map(x => Object.keys(x)), [['칸', '단계', '물음', '차림']]);
   assert.deepEqual(판목록.견줌[0].차림.map(c => [c.차림, c.묶음.map(b => [b.묶음, b.장.length, b.답파일])]), [['1', [[1, 4, '메모/견줌_감정자리_1_1.txt']]], ['2', [[1, 4, '메모/견줌_감정자리_2_1.txt']]]]);
   for (const 낱말 of ['출처', '쓴번호', '열쇠', '좋은쪽', '본보기번호']) assert.ok(!JSON.stringify(판목록).includes(낱말), `판목록에 「${낱말}」`);
@@ -1593,4 +1622,298 @@ print(json.dumps(나감, ensure_ascii=False))
   assert.ok(!/[A-Za-z]:[\\/]/.test(뽑.깨짐.못함[0]) && !뽑.깨짐.못함[0].includes('창고\\열쇠'), `창고 도구의 오류 글에 든 경로는 가린다: ${뽑.깨짐.못함[0]}`);
   assert.deepEqual(나감.명령, ['node', 가짜.환경.SYNK_관문본보기도구, '뽑기'], '창고 도구는 환경 변수로 바꿔 끼운다');
   fs.rmSync(임시, { recursive: true, force: true });
+});
+
+// ── GPT 백엔드 검수(origin-261205-video-gate-b) 회귀 — GA1~GA3 · GE1 · GE2 ──
+
+test('GA1 — 기본 관점이 모두 비고 견줌 검수자만 Fable로 답한 회차는 모델 확인이 맞음이 아니다(견줌 모델도 받는 모델로 본다)', async () => {
+  const 빈관점 = l => !견줌라벨.test(l);
+  const r = await 견줌모의({ 판: 견줌실은판(), 빈: 빈관점 });
+  assert.ok(r.부름.some(견줌인가), '견줌 검수자는 답했다');
+  assert.equal(r.결과.모델확인.맞음, false, '견줌 답만으로 「그대로」 결과를 쓰지 않는다');
+  assert.deepEqual(r.결과.모델확인.본것, ['claude-fable-5-2']);
+  assert.ok(r.로그.some(l => /기본 관점.*받는 모델로 답한 검수자가 없다/.test(l)), r.로그.join('\n'));
+  assert.equal(r.반환.모델확인.맞음, false);
+  // 기본 관점이 하나라도 Fable로 답하면 맞음이다
+  const 하나 = await 견줌모의({ 판: 견줌실은판(), 빈: l => !견줌라벨.test(l) && !l.startsWith('얼굴') });
+  assert.equal(하나.결과.모델확인.맞음, true);
+  // 견줌 검수자가 받지 않는 모델이면 맞음이 아니다
+  const 견줌틀림 = await 견줌모의({ 판: 견줌실은판(), 견줌모델: 'claude-sonnet-5-5' });
+  assert.equal(견줌틀림.결과.모델확인.맞음, false);
+  assert.ok(견줌틀림.결과.모델확인.본것.includes('claude-sonnet-5-5'));
+});
+
+test('GA2 — 견줌 검수자가 못 연 그림을 알리면 결과 「견줌」에 그 수가 남고 「빠짐」에 그 답은 채점에 쓰지 않는다고 적는다(채점이 그 답 파일을 버린다)', async () => {
+  const r = await 견줌모의({ 판: 견줌실은판(), 못연: l => (l === '견줌 감정 자리 1-2' ? 3 : 0) });
+  const 그것 = r.결과.견줌.find(x => x.칸 === '감정 자리' && x.차림 === '1' && x.묶음 === 2);
+  assert.equal(그것.못연그림수, 3);
+  assert.ok(r.결과.빠짐.some(x => /견줌 검수자가 그림 3장을 못 열었다\(그 답은 채점에 쓰지 않는다\): 감정 자리 차림 1 묶음 2/.test(x)), r.결과.빠짐.join('\n'));
+  assert.ok(r.로그.some(l => /못 연 그림 3장 — 이 답 파일은 채점에 쓰지 않는다/.test(l)));
+  // 채점 쪽 — 관문본보기.js가 결과.json 「견줌」의 못연그림수를 읽어 그 묶음 · 차림을 버린다
+  const 원천 = fs.readFileSync(path.join(뿌리, 'tools', '관문본보기.js'), 'utf8');
+  assert.match(원천, /못연그림수/);
+  assert.match(원천, /'못 연 그림'/);
+});
+
+test('GA3 — 견줌만은 판폴더가 출력 아래의 판이 아니거나 출력이 저장소에 올라가는 자리(docs/ 따위)면 검수자를 띄우지 않고 거절한다', async () => {
+  const 판 = { 견줌: [견줌칸('감정 자리', { 잴수: 2, 뿌리폴더: 'C:/창고/되돌려/1/판/견줌' })] };
+  for (const [인자, 글] of [
+    [{ 견줌만: true, 출력: 'C:/SYNK/docs/되돌려', 판폴더: 'C:/창고/되돌려/1/판' }, /args\.판폴더는 args\.출력 아래의 판이다/],
+    [{ 견줌만: true, 출력: 'C:/SYNK/docs/되돌려', 판폴더: 'C:/SYNK/docs/되돌려/판' }, /저장소에 올라가는 자리 같다/],
+    [{ 견줌만: true, 출력: 'D:\\SYNK\\tools\\되돌려', 판폴더: 'D:\\SYNK\\tools\\되돌려\\판' }, /저장소에 올라가는 자리 같다/],
+  ]) {
+    const 부름 = [];
+    await assert.rejects(견줌모의({ 판, 인자, 부름 }), 글);
+    assert.equal(부름.length, 0, `${JSON.stringify(인자)}: 거절하기 전에 에이전트를 띄웠다`);
+  }
+  // 경로 꼴(역슬래시 · 끝 빗금 · 드라이브 글자 크기)이 달라도 같은 자리면 받는다
+  const 됨 = await 견줌모의({ 판, 인자: { 견줌만: true, 출력: 'c:\\창고\\되돌려\\1\\', 판폴더: 'C:/창고/되돌려/1/판' } });
+  assert.equal(됨.결과.견줌만, true);
+});
+
+// 판 도구(파이썬)를 numpy · Pillow 없이 불러 견줌 · 귀 도우미만 돌린다 — 빈 꼴 모듈을 앞에 끼운다
+const 파이썬 = spawnSync('python', ['-I', '-X', 'utf8', '-c', 'import sys'], { encoding: 'utf8' }).status === 0;
+function 판도구돌리기(몸, 덧환경 = {}) {
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), '판도구-'));
+  for (const p of ['numpy/__init__.py', 'PIL/__init__.py', 'PIL/Image.py', 'PIL/ImageDraw.py', 'PIL/ImageFont.py']) {
+    fs.mkdirSync(path.dirname(path.join(임시, '빈모듈', p)), { recursive: true });
+    fs.writeFileSync(path.join(임시, '빈모듈', p), '');
+  }
+  const 머리 = ['import sys, json, os, pathlib, subprocess, importlib.util', 'sys.path.insert(0, sys.argv[2])',
+    'spec = importlib.util.spec_from_file_location("판도구", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)',
+    '임시 = pathlib.Path(sys.argv[3])'].join('\n');
+  const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', `${머리}\n${몸}`, 견줌판도구, path.join(임시, '빈모듈'), 임시],
+    { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 120000, env: { ...process.env, ...덧환경 } });
+  return { r, 임시 };
+}
+
+test('GE1 — 마감귀는 출력(--출력을 빼면 기본 <편>/검수/판_마감)이 git 무시 규칙에 걸리지 않는 자리면 띄우지 않고 까닭만 남긴다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const { r, 임시 } = 판도구돌리기(`
+저장소 = 임시 / "저장소"
+assert subprocess.run(["git", "init", "-q", str(저장소)]).returncode == 0
+(저장소 / ".gitignore").write_text("편/검수/*/판/\\n", encoding="utf-8")
+편 = 저장소 / "편"
+출력 = 편 / "검수" / "판_마감"
+출력.mkdir(parents=True)
+(출력 / "귀.json").write_text("{}", encoding="utf-8")
+못함 = []
+일 = m.귀띄우기(편, 편 / "최종.mp4", 출력, 임시 / "설정.json", 5, 못함)
+print(json.dumps({"일": 일 is None, "못함": 못함, "남은": sorted(p.name for p in 출력.iterdir())}, ensure_ascii=False))
+`);
+  try {
+    assert.equal(r.status, 0, r.stderr);
+    const 나감 = JSON.parse(r.stdout.trim().split('\n').at(-1));
+    assert.equal(나감.일, true, '마감귀를 띄우지 않는다');
+    assert.equal(나감.못함.length, 1);
+    assert.match(나감.못함[0], /^마감귀를 띄우지 않음: .*무시 규칙에 걸리지 않아/);
+    // 자리를 먼저 묻는다 — 올라가는 자리면 그곳의 파일(추적되는 파일일 수 있다)을 지우지 않고, 마감귀.오류.txt도 만들지 않는다(GPT 6.2 재검수 GC2)
+    assert.deepEqual(나감.남은, ['귀.json'], '올라가는 자리의 옛 귀.json은 지우지 않고 마감귀.오류.txt도 만들지 않는다');
+  } finally { fs.rmSync(임시, { recursive: true, force: true }); }
+});
+
+test('GE2 — 창고 도구의 실패 까닭을 「못함」에 옮길 때 이 PC 절대 경로(C:\\… · /Users/… · /opt/…)를 가린다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 가짜 = fs.mkdtempSync(path.join(os.tmpdir(), '가짜창고도구-'));
+  const 도구 = path.join(가짜, '가짜.js');
+  fs.writeFileSync(도구, `'use strict';
+const 방식 = process.env.SYNK_가짜까닭;
+if (방식 === '실패') { process.stdout.write(JSON.stringify({ ok: false, 까닭: '창고가 없다(C:\\\\Users\\\\yuho\\\\AppData\\\\Local\\\\synk\\\\관문본보기에 색인.json이 없다). 수확하는 세션이 더하기로 먼저 올린다' })); process.exit(1); }
+process.stdout.write(JSON.stringify({ ok: true, 실림: null, 견줌: [], 못뜬칸: [{ 칸: '감정 자리', 단계: '시작 그림', 까닭: '장을 뜨지 못했다: ENOENT /opt/synk/창고/3.png 와 /Users/yuho/창고/4.png' }], 알림: [] }));
+process.exit(2);
+`);
+  try {
+    for (const 방식 of ['실패', '일부']) {
+      const { r, 임시 } = 판도구돌리기(`
+못함 = []
+m.뽑기받기({"칸": []}, 임시 / "요청.json", 못함)
+print(json.dumps(못함, ensure_ascii=False))
+`, { SYNK_관문본보기도구: 도구, SYNK_가짜까닭: 방식 });
+      try {
+        assert.equal(r.status, 0, r.stderr);
+        const 못함 = JSON.parse(r.stdout.trim().split('\n').at(-1));
+        assert.equal(못함.length, 1, 방식);
+        assert.match(못함[0], 방식 === '실패' ? /^견줌: 판을 못 뜸 — 창고가 없다\(/ : /^견줌 감정 자리 · 시작 그림: 못 뜸 — 장을 뜨지 못했다: /);
+        for (const 샘 of [/[A-Za-z]:[\\/]/, /\/opt\//, /\/Users\//, /yuho/]) assert.ok(!샘.test(못함[0]), `${방식}: 경로가 샜다 — ${못함[0]}`);
+      } finally { fs.rmSync(임시, { recursive: true, force: true }); }
+    }
+  } finally { fs.rmSync(가짜, { recursive: true, force: true }); }
+});
+
+/* ── GPT 6.2 재검수(origin-261205-video-gate-c) 회귀 — GA1 · GA2 ── */
+test('GA1(재검수) — 일반 검수도 판폴더가 출력 아래의 판이 아니거나, 출력이 검수/ · .tmp/ 밖의 저장소 맨 위 폴더(Docs 같은 대소문자 섞임 포함)면 검수자를 띄우지 않는다', async () => {
+  const 기본 = { 관문: '마감', 편: 'C:/편', 컷표: 'C:/편/컷표.json', 최종: 'C:/편/최종.mp4' };
+  for (const [인자, 글] of [
+    [{ ...기본, 출력: 'D:/SYNK/docs', 판폴더: 'C:/편/검수/마감_1/판' }, /args\.판폴더는 args\.출력 아래의 판이다/],
+    [{ ...기본, 출력: 'D:/SYNK/Docs/메모자리', 판폴더: 'D:/SYNK/Docs/메모자리/판' }, /저장소에 올라가는 자리 같다/],
+    [{ ...기본, 출력: 'D:\\SYNK\\TOOLS\\x', 판폴더: 'D:\\SYNK\\TOOLS\\x\\판' }, /저장소에 올라가는 자리 같다/],
+  ]) {
+    const 부름 = [];
+    await assert.rejects(견줌모의({ 인자, 부름 }), 글);
+    assert.equal(부름.length, 0, `${JSON.stringify(인자)}: 거절하기 전에 에이전트를 띄웠다`);
+  }
+  // 편 폴더의 검수/ 아래(공개 폴더 안의 편이라도)와 .tmp/ 아래는 받는다
+  for (const 출력 of ['D:/SYNK/docs/편/검수/마감_1', 'D:/SYNK/.tmp/관문/마감_1', 'C:/편/검수/마감_1']) {
+    const r = await 견줌모의({ 인자: { ...기본, 출력, 판폴더: `${출력}/판` } });
+    assert.equal(r.결과.모델확인.맞음, true, 출력);
+  }
+  // 견줌만도 대소문자를 가리지 않는다
+  const 판 = { 견줌: [견줌칸('감정 자리', { 잴수: 2, 뿌리폴더: 'C:/창고/되돌려/1/판/견줌' })] };
+  await assert.rejects(견줌모의({ 판, 인자: { 견줌만: true, 출력: 'D:/SYNK/Docs/되돌려', 판폴더: 'D:/SYNK/Docs/되돌려/판' } }), /저장소에 올라가는 자리 같다/);
+  await assert.rejects(견줌모의({ 판, 인자: { 견줌만: true, 출력: 'D:/SYNK/.Claude/되돌려', 판폴더: 'D:/SYNK/.Claude/되돌려/판' } }), /저장소에 올라가는 자리 같다/);
+});
+
+test('GA2(재검수) — 기본 관점이 본 컷이 하나도 없으면(얼굴만 본컷: []로 답하고 나머지가 빔) 모델 이름이 맞아도 모델 확인이 맞음이 아니다', async () => {
+  const r = await 견줌모의({ 빈: l => !l.startsWith('얼굴'), 본컷답: () => [] });
+  assert.equal(r.결과.모델확인.맞음, false);
+  assert.ok(r.로그.some(l => /본컷.*적은 검수자가 없다/.test(l)), r.로그.join('\n'));
+  assert.equal(r.반환.모델확인.맞음, false);
+  // 모든 관점이 답했어도 본컷이 모두 비면 맞음이 아니다
+  const 모두빈 = await 견줌모의({ 본컷답: () => ['', '  '] });
+  assert.equal(모두빈.결과.모델확인.맞음, false);
+  // 한 관점이라도 컷을 봤으면 본컷없음은 아니다 — 판의 컷을 모두 덮었으면 맞음이다(빠진 컷이 있으면 아래 GA2(d)처럼 맞음이 아니다)
+  const 하나 = await 견줌모의({ 본컷답: l => (l.startsWith('얼굴') ? 가짜판(8).컷.map(c => c.cut) : []) });
+  assert.equal(하나.결과.모델확인.맞음, true);
+});
+
+test('GC2(재검수) — 마감귀를 띄울 자리가 무시되는 자리면 그때만 앞에 남은 귀.json을 지운다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const { r, 임시 } = 판도구돌리기(`
+저장소 = 임시 / "저장소"
+assert subprocess.run(["git", "init", "-q", str(저장소)]).returncode == 0
+(저장소 / ".gitignore").write_text("편/검수/*/판/\\n", encoding="utf-8")
+편 = 저장소 / "편"
+출력 = 편 / "검수" / "마감_1" / "판"
+출력.mkdir(parents=True)
+(출력 / "귀.json").write_text('{"옛": true}', encoding="utf-8")
+못함 = []
+m.마감귀도구 = 임시 / "없는도구.js"
+일 = m.귀띄우기(편, 편 / "최종.mp4", 출력, 임시 / "설정.json", 5, 못함)
+if 일 is not None:
+    일[0].wait(timeout=60)
+print(json.dumps({"띄움": 일 is not None, "못함": 못함, "옛귀": (출력 / "귀.json").exists()}, ensure_ascii=False))
+`);
+  try {
+    assert.equal(r.status, 0, r.stderr);
+    const 나감 = JSON.parse(r.stdout.trim().split('\n').at(-1));
+    assert.equal(나감.띄움, true, '무시되는 자리면 띄운다');
+    assert.deepEqual(나감.못함, []);
+    assert.equal(나감.옛귀, false, '받는 자리의 옛 귀.json은 지운다');
+  } finally { fs.rmSync(임시, { recursive: true, force: true }); }
+});
+
+/* ── GPT 검수(origin-261205-video-gate-d) 회귀 — GA1 · GA2 ── */
+test('GA1(d) — 판 도구가 git으로 물은 「메모자리」 판정이 없거나 · 자리가 args.출력과 다르거나 · 올라가는 자리(저장소 아래 review-output/ 같은 이름 목록 밖 폴더 포함)면 훑기 검수자를 띄우지 않는다', async () => {
+  const 기본 = { 관문: '마감', 편: 'D:/SYNK/review-output/편', 컷표: 'D:/SYNK/review-output/편/컷표.json', 최종: 'D:/SYNK/review-output/편/최종.mp4', 출력: 'D:/SYNK/review-output', 판폴더: 'D:/SYNK/review-output/판' };
+  const 판있음 = 덧 => ({ ...가짜판(4), ...덧 });
+  for (const [이름, 판, 인자, 글] of [
+    ['올라가는 자리(이름 목록 밖)', 판있음({ 메모자리: { 자리: 'D:/SYNK/review-output', 됨: false, 까닭: '판 폴더나 메모 아래 파일 3개가 git 작업 폴더 안인데 무시 규칙에 걸리지 않아' } }), 기본, /저장소에 올라가는 자리다\(D:\/SYNK\/review-output\) — 판 폴더나 메모 아래/],
+    ['판정 불가', 판있음({ 메모자리: { 자리: 'D:/SYNK/review-output', 됨: false, 까닭: '' } }), 기본, /저장소에 올라가는 자리다.*git 판정 불가/],
+    ['판정 없음(옛 판 도구)', 판있음({ 메모자리: undefined }), 기본, /「메모자리」 판정이 없다/],
+    ['됨이 글', 판있음({ 메모자리: { 자리: 'D:/SYNK/review-output', 됨: 'true' } }), 기본, /「메모자리」 판정이 없다/],
+    ['다른 출력의 판정', 판있음({ 메모자리: { 자리: 'C:/창고/다른', 됨: true } }), 기본, /자리\(C:\/창고\/다른\)가 args\.출력\(D:\/SYNK\/review-output\)과 다르다/],
+  ]) {
+    const 부름 = [];
+    await assert.rejects(견줌모의({ 판, 인자, 부름 }), 글, 이름);
+    assert.deepEqual(부름.map(b => b.opts.phase), ['준비'], `${이름}: 판목록을 받은 뒤 검수자를 띄웠다`);
+  }
+  // 견줌만도 같다 — 판 도구 --견줌만이 적은 판정을 강제한다
+  const 견판 = 덧 => ({ 견줌: [견줌칸('감정 자리', { 잴수: 2, 뿌리폴더: 'C:/창고/되돌려/1/판/견줌' })], ...덧 });
+  const 견인자 = { 견줌만: true, 출력: 'C:/창고/되돌려/1', 판폴더: 'C:/창고/되돌려/1/판' };
+  for (const [판, 글] of [[견판({ 메모자리: { 자리: 'C:/창고/되돌려/1', 됨: false, 까닭: '올라감' } }), /저장소에 올라가는 자리다/], [견판({ 메모자리: undefined }), /「메모자리」 판정이 없다/]]) {
+    const 부름 = [];
+    await assert.rejects(견줌모의({ 판, 인자: 견인자, 부름 }), 글);
+    assert.deepEqual(부름.map(b => b.opts.phase), ['준비']);
+  }
+  // 저장소 밖 · 무시되는 자리라는 판정이면 받는다 — 드라이브 글자 크기 · 빗금 꼴이 달라도 같은 자리다
+  const 됨 = await 견줌모의({ 판: 판있음({ 메모자리: { 자리: 'd:\\SYNK\\review-output\\', 됨: true, 까닭: '', 확인한것: 쓸메모({}) } }), 인자: 기본 });
+  assert.equal(됨.결과.모델확인.맞음, true);
+  const 견됨 = await 견줌모의({ 판: 견판({ 메모자리: { 자리: 'C:/창고/되돌려/1', 됨: true, 까닭: '', 확인한것: 쓸메모(견판({})) } }), 인자: 견인자 });
+  assert.equal(견됨.결과.견줌만, true);
+  // 워크플로 원천 — 이름 목록은 첫 거름일 뿐이고 판정은 판목록의 메모자리로 한다
+  assert.match(소스, /메모자리확인\(판\)/);
+  assert.match(소스, /메모자리확인\(견판\)/);
+});
+
+test('GA2(d) — 기본 관점이 판의 컷을 다 보지 않았거나(C1 · C2 가운데 C2를 아무도 안 봄) 본컷에 컷 이름이 아닌 글만 적으면 모델 확인이 맞음이 아니고 빠진 컷을 남긴다', async () => {
+  const 판 = 가짜판(2);
+  const 덧 = { 다시: true, 컷: ['C1', 'C2'], 앞결과: 'C:/편/검수/마감_0/결과.json' };
+  const 빠짐 = await 견줌모의({ 판, 덧, 본컷답: () => ['C1', '확인 못 함'] });
+  assert.equal(빠짐.결과.모델확인.맞음, false);
+  assert.deepEqual(빠짐.결과.모델확인.못본컷, ['C2']);
+  assert.ok(빠짐.결과.빠짐.some(x => /기본 관점이 본 컷에 없음.*C2/.test(x)), 빠짐.결과.빠짐.join('\n'));
+  assert.ok(빠짐.로그.some(l => /「본컷」에 적지 않은 컷이 있다\(C2\)/.test(l)), 빠짐.로그.join('\n'));
+  assert.equal(빠짐.반환.모델확인.맞음, false);
+  // 「확인 못 함」 같은 글만 적은 답은 본 컷으로 치지 않는다
+  const 글만 = await 견줌모의({ 판, 덧, 본컷답: () => ['확인 못 함', 'C 둘'] });
+  assert.equal(글만.결과.모델확인.맞음, false);
+  // 받지 않는 모델이 본 컷은 덮은 것으로 치지 않는다 — 대체 근거 없이 Opus가 C2를 봤다고 해도 C2는 못 본 컷이다
+  const 다른모델 = await 견줌모의({ 판, 덧, 모델: 'claude-opus-5-5' });
+  assert.equal(다른모델.결과.모델확인.맞음, false);
+  // 한 칸에 「C1,C2」로 적거나 관점마다 나눠 봐도 다 덮으면 맞음이다
+  const 붙임 = await 견줌모의({ 판, 덧, 본컷답: () => ['C1,C2'] });
+  assert.equal(붙임.결과.모델확인.맞음, true);
+  assert.equal('못본컷' in 붙임.결과.모델확인, false);
+  const 나눔 = await 견줌모의({ 판, 덧, 본컷답: l => (l.startsWith('얼굴') ? ['C2'] : ['C1']) }); // 설명이 붙은 「C2 (부분)」은 본 컷으로 치지 않는다(origin-261205-video-gate-e GA2)
+  assert.equal(나눔.결과.모델확인.맞음, true);
+});
+
+/* ── GPT 검수(origin-261205-video-gate-e) 회귀 — GA1 · GA2 · GA3 (GA4는 위 「결과 없는 검수자」 시험) ── */
+test('GA1 · GA2(e) — 「C2 (열지 못함)」처럼 설명이 붙은 본컷 · 못본것에 나온 컷은 본 컷으로 치지 않고, 아무도 보지 않은 컷은 「그대로」가 아니라 「확인」(미검수)이다', async () => {
+  const 판 = 가짜판(2);
+  const 괄호 = await 견줌모의({ 판, 본컷답: () => ['C1', 'C2 (열지 못함)'] });
+  assert.equal(괄호.결과.모델확인.맞음, false);
+  assert.deepEqual(괄호.결과.모델확인.못본컷, ['C2']);
+  const 줄 = c => 괄호.결과.컷별.find(x => x.cut === c);
+  assert.equal(줄('C2').판정, '확인');
+  assert.ok(줄('C2').미검수);
+  assert.equal(줄('C1').판정, '그대로');
+  const 못본것 = await 견줌모의({ 판, 본컷답: () => ['C1 · C2'], 못본것답: () => ['C2 그림을 열지 못함'] });
+  assert.deepEqual(못본것.결과.모델확인.못본컷, ['C2']);
+  assert.equal(못본것.결과.컷별.find(x => x.cut === 'C2').판정, '확인');
+  const 다봄 = await 견줌모의({ 판, 본컷답: () => ['C1 · C2'] });
+  assert.equal(다봄.결과.모델확인.맞음, true);
+});
+
+test('GA3(e) — 판목록 「메모자리」가 이번에 쓸 메모 파일(이야기 맹검 · 관문 메모 · 견줌 답 파일)을 git에 묻지 않았으면 「됨」이어도 검수자를 띄우지 않는다', async () => {
+  for (const [판, 글] of [
+    [{ ...가짜판(4), 메모자리: { 자리: 'C:/편/검수/마감_1', 됨: true, 까닭: '' } }, /이야기_맹검\.md/],
+    [{ ...가짜판(4), 메모자리: { 자리: 'C:/편/검수/마감_1', 됨: true, 까닭: '', 확인한것: ['메모/관문메모.md'] } }, /이야기_맹검\.md/],
+    [{ ...견줌실은판(), 메모자리: { 자리: 'C:/편/검수/마감_1', 됨: true, 까닭: '', 확인한것: ['메모/이야기_맹검.md', '메모/관문메모.md'] } }, /메모\/견줌_감정자리_1_1\.txt/],
+  ]) {
+    const 부름 = [];
+    await assert.rejects(견줌모의({ 판, 부름 }), 글);
+    assert.deepEqual(부름.map(b => b.opts.phase), ['준비']);
+  }
+});
+
+/* ── GPT 델타 검수(origin-261205-video-gate-e-r2) 회귀 — GA3 · GA7 · GA8 · GA9 · GA10 ── */
+test('GA3 · GA9(e-r2) — 「C2 시작 그림과 대조하지 못함」은 C2를 못 본 것으로 치지 않고, 「C2를 열지 못함」은 조사를 떼어 C2를 못 본 컷으로 센다', async () => {
+  const 판 = 가짜판(2);
+  const 대조 = await 견줌모의({ 판, 본컷답: () => ['C1 · C2'], 못본것답: () => ['C2 시작 그림과 대조하지 못함'] });
+  assert.equal(대조.결과.모델확인.맞음, true);
+  assert.equal('못본컷' in 대조.결과.모델확인, false);
+  for (const 글 of ['C2를 열지 못함', 'C2는 못 봄', 'C2']) {
+    const 못 = await 견줌모의({ 판, 본컷답: () => ['C1 · C2'], 못본것답: () => [글] });
+    assert.deepEqual(못.결과.모델확인.못본컷, ['C2'], 글);
+    assert.equal(못.결과.컷별.find(x => x.cut === 'C2').판정, '확인', 글);
+  }
+});
+
+test('GA8(e-r2) — 기본 관점이 한 컷도 보지 못한 회차는 모든 컷을 「그대로」가 아니라 「확인」(미검수)으로 적는다', async () => {
+  const 판 = 가짜판(3);
+  const 빈본컷 = await 견줌모의({ 판, 본컷답: () => [] });
+  assert.equal(빈본컷.결과.모델확인.맞음, false);
+  assert.deepEqual(빈본컷.결과.모델확인.못본컷, ['C1', 'C2', 'C3']);
+  assert.ok(빈본컷.결과.컷별.every(x => x.판정 === '확인' && x.미검수), JSON.stringify(빈본컷.결과.컷별));
+  const 관점없음 = await 견줌모의({ 판, 빈: () => true });
+  assert.ok(관점없음.결과.컷별.every(x => x.판정 === '확인'), JSON.stringify(관점없음.결과.컷별));
+});
+
+test('GA10 · GA7(e-r2) — 판목록 「메모자리」가 판 폴더 그림(판/판_검사견본.png)을 묻지 않았으면 띄우지 않고, 견줌만은 이야기 맹검을 묻지 않아도 띄운다', async () => {
+  const 판 = { ...가짜판(4), 메모자리: { 자리: 'C:/편/검수/마감_1', 됨: true, 까닭: '', 확인한것: ['메모/이야기_맹검.md', '메모/관문메모.md', '판/판목록.json'] } };
+  const 부름 = [];
+  await assert.rejects(견줌모의({ 판, 부름 }), /판\/판_검사견본\.png/);
+  assert.deepEqual(부름.map(b => b.opts.phase), ['준비']);
+  const 견판 = { 견줌: [견줌칸('감정 자리', { 잴수: 2, 뿌리폴더: 'C:/창고/되돌려/1/판/견줌' })] };
+  견판.메모자리 = { 자리: 'C:/창고/되돌려/1', 됨: true, 까닭: '', 확인한것: 쓸메모(견판).filter(x => x !== '메모/이야기_맹검.md') };
+  const 견됨 = await 견줌모의({ 판: 견판, 인자: { 견줌만: true, 출력: 'C:/창고/되돌려/1', 판폴더: 'C:/창고/되돌려/1/판' } });
+  assert.equal(견됨.결과.견줌만, true);
 });

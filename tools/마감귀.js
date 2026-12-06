@@ -11,9 +11,12 @@
 //       줄을 얻어(아래 네 길) 구간을 맞추고 기계 값을 재고, 설정에서 켠 모델의 귀 갈래가 있으면 듣는다. --출력을 주면 그 폴더에 귀.json을 쓴다
 //       (주지 않으면 화면과 캐시에만 남는다 — 제작 세션이 편집본으로 돌리는 길). --귀없이는 기계 값만 잰다. --자막 · --줄은 컷표를 고치지 않고
 //       옛 편을 재어 볼 때만 쓴다(컷표가 없으면 컷 없이 낸다). --컷표는 <편>/컷표.json이 아닌 표로 관문을 돌릴 때 판 도구가 제가 읽은 표를 넘기는 길이다
-//       (준 파일을 못 읽으면 3). 캐시 자리는 --캐시, 환경 변수 SYNK_마감귀캐시, 기본 %LOCALAPPDATA%\synk\마감귀캐시\ 차례다.
-//       끝 코드: 0 걸림 없음(모델의 귀가 들었거나 설정 · --귀없이로 꺼짐, 말 없음 포함) · 1 걸림 있음 · 2 일부 못 함(모델의 귀를 켰는데 못 들음 ·
-//       귀 못 믿음 · 기한 넘김 · 본보기 없음, 또는 못 맞춘 줄이 절반을 넘어 보이기만) · 3 사용법 · 입력 오류(귀.json 없음).
+//       (준 파일을 못 읽으면 3). --자막 · --줄로 준 파일에서 줄을 하나도 못 읽어도 3이다(빈 파일로 컷표 원고를 덮지 않는다).
+//       캐시 자리는 --캐시, 환경 변수 SYNK_마감귀캐시, 기본 %LOCALAPPDATA%\synk\마감귀캐시\ 차례다. 캐시와 --출력의 귀.json에는 받아 적은 대사와
+//       모델 답이 들어가므로 공개 Git 저장소 안에서 무시되지 않는 자리면 쓰지 않고 3으로 멈춘다(저장소 밖 · .tmp/ · 검수/…/판/처럼 무시되는 자리만).
+//       끝 코드: 0 걸림 없음(모델의 귀가 들었거나 설정 · --귀없이로 꺼짐, 원고 없는 편의 말 없음 포함) · 1 걸림 있음(대사가 있는데 최종본에 소리가 없는
+//       「소리 없음」, 앞 회차 걸림을 다시 재지 못한 줄 · 편 빠르기 포함) · 2 일부 못 함(모델의 귀를 켰는데 못 들음 — 들을 줄의 판정을 하나도 못 얻음 포함 ·
+//       귀 못 믿음 · 기한 넘김 · 본보기 없음, 못 맞춘 줄이 절반을 넘어 보이기만, 원고 없는 편에서 받아쓰기를 못 한 「못 잼」) · 3 사용법 · 입력 오류.
 //   node tools/마감귀.js 싣기 <검수 폴더>
 //       워크플로가 끝난 검수 폴더(<편>/검수/마감_<시각>, 판/ 폴더를 줘도 된다)의 판/귀.json으로 귀결과.json을 쓰고 보고.md에 「귀」 절과
 //       맨 위 「먼저 들어 보실 자리」 한 줄만 표식 사이에 쓴다(여러 번 돌려도 한 벌). 결과.json은 읽지도 고치지도 않는다.
@@ -23,7 +26,9 @@
 //
 // 줄을 얻는 네 길(처음 있는 것을 쓰고 귀.json 「줄얻은길」에 적는다): 인자(--자막 · --줄)가 있으면 그것 → ① 컷표 소리.원고([컷, 초…, 글] 또는 {컷, 글})
 //   → ② 컷표 소리.줄파일(편 폴더 기준 .srt · .txt(한 줄에 대사 하나) · .json(글 목록이나 {글, 컷?} 목록)) → ③ 컷 「소리」 칸의 따옴표 대사(그 컷의 줄)
-//   → ④ 로컬 받아쓰기의 토막(원고가 없어 글 닮음과 문장부호 대조를 하지 않고 보고 맨 위에 그렇게 적는다) → 받아쓰기도 말을 못 찾으면 「말 없음」.
+//   → ④ 로컬 받아쓰기의 토막(원고가 없어 글 닮음과 문장부호 대조를 하지 않고 보고 맨 위에 그렇게 적는다) → 받아쓰기도 말을 못 찾으면 「말 없음」
+//   (「네.」 같은 한 글자 말은 말로 잰다. 받아쓰기를 못 돌렸으면 「말 없음」이 아니라 「못 잼」).
+//   원고의 아라비아 숫자는 맞은편 글에 맞춰 한자어 · 고유어(매김꼴 「세 개」 「열두 시」 포함)로 읽어 맞춘다(수맞춤).
 //   컷 이름이 없는 줄은 구간의 가운데가 든 컷(컷표 detail의 t · dur)에 붙는다.
 // 줄 이름: 귀-<컷>-<줄 글 지문 6자>-<그 컷에서 같은 글의 몇 번째>(컷이 없으면 「컷없음」). 편 하나의 값은 귀-편-빠르기.
 // 구간: 대본 정렬기 시각이 바탕이고 받아쓰기가 줄의 가장자리를 확인한다(구간맞추기의 머리말 — 정렬기는 쉼 옆 가장자리 낱말을 옮기거나 늘리고,
@@ -38,7 +43,10 @@
 //   본보기는 tools/관문본보기.js의 고르기(칸 말소리 · 단계 최종본에서 자른 소리 · 좋음 둘 · 나쁨 하나)로 받는다. 나쁜 본보기는 설정의 나쁜본보기갈래(흠갈래)와
 //   나쁜본보기만든것(일부러 만든 줄만 · 실제 지적본만)으로 고른다 — 모델이 미묘한 실제 지적본을 나쁘다고 듣지 못하면 대조가 어긋나므로 재어 보고 정한다. 본보기를 틀리게 가린 회차는 버리고
 //   순서를 바꿔 한 번 더 듣고, 또 어긋나면 「귀 못 믿음」이다. 걸린 줄은 그 줄과 본보기만 다시 들어 두 번 다 같은 갈래로 걸릴 때만 「확인」, 갈리면 「참고」.
-//   캐시 열쇠는 자른 줄을 16kHz 모노로 푼 것의 지문 + 본보기 묶음지문 + 모델이다.
+//   좋은 본보기는 「통과」로 들어야만 맞다(「확인」도 어긋남). 앞 회차 모델 확인 줄은 같은 갈래로 또 걸릴 때만 확인 청취 없이 확인이다.
+//   들을 줄이 있는데 판정을 하나도 못 얻으면(답 빠짐 · 받아쓰기와 어긋나 버림) 「못 들음」이다. 부를 때마다 남은 기한을 timeoutMs로 넘기고(소리 풀기도),
+//   답이 온 뒤 기한을 넘겼으면 그 답은 쓰되 더 부르지 않는다.
+//   캐시 열쇠는 자른 줄을 16kHz 모노로 푼 것의 지문 + 본보기 묶음지문 + 모델 + 원고 글(문장부호 그대로) + 켠 갈래 설정의 지문이다.
 //
 // 내보내는 함수(시험 · 오리진 세션의 재기용)
 //   기계값재기(소리, 줄들, { 낱말들, 경계들, 원고있음 }) → 줄마다 { 이름, 값: { 빠르기, 첫머리잘림, 말끝잘림, 크기차, 대역, 닮음 }, 들은글, 잘림근거 }
@@ -175,11 +183,47 @@ function 한자어수(n) {
   return out.join('');
 }
 const 고유어수 = (n) => (n >= 1 && n <= 99 ? 고유열[Math.floor(n / 10)] + 고유하나[n % 10] : 한자어수(n));
-// 자막맞추기.py readings — 그대로, 숫자를 한자어로, 숫자를 고유어로(소문자 · 문장부호 뺌)
+// 고유어의 매김꼴(세는 말 앞) — 한 · 두 · 세 · 네 · 스무(3개 → 세 개, 12시 → 열두 시, 20명 → 스무 명)
+const 매김 = { 하나: '한', 둘: '두', 셋: '세', 넷: '네' };
+const 고유매김수 = (n) => (n >= 1 && n <= 99 ? 고유어수(n).replace(/(하나|둘|셋|넷)$/, (m) => 매김[m]).replace(/^스물$/, '스무') : 한자어수(n));
+// 고유어로 세는 말(99까지) — 그 밖은 한자어로 읽는 쪽을 먼저 둔다(5000명 → 오천 명은 99를 넘어 한자어)
+const 고유세는말 = /^(개|명|시(?!청|작|험|장|민|대)|마리|살|잔|권|장|사람|가지|달|군데|벌|켤레|그릇|병|대|채|곳|번째|번|척|송이|분(?=께|이|들)|통)/;
+// 자막맞추기.py readings — 그대로, 숫자를 한자어로, 숫자를 고유어로(소문자 · 문장부호 뺌). 고유어 매김꼴(세 개 · 열두 시)도 견준다
 function 읽기들(s) {
   const out = new Set([정리글(s)]);
-  for (const f of [한자어수, 고유어수]) out.add(정리글(String(s || '').replace(/,/g, '').replace(/\d+/g, (m) => f(Number(m)))));
+  for (const f of [한자어수, 고유어수, 고유매김수]) out.add(정리글(String(s || '').replace(/(\d),(?=\d{3})/g, '$1').replace(/\d+/g, (m) => f(Number(m)))));
   return out;
+}
+/* 숫자가 든 낱말 하나 → 견줄 글자(정리글). 맞은편 글(참고, 정리글)에 통째로 든 읽기를 고른다 — 그대로(5000명) · 한자어(오천명) · 고유어 매김꼴(세개 · 열두시) ·
+ * 고유어(셋). 어느 것도 통째로 들지 않으면 가장 길게 이어 맞는 읽기를, 그마저 같으면 세는 말로 고른 읽기를 쓴다(GD2 — 원고의 아라비아 숫자와 받아 적은
+ * 한글 수 표기를 다른 글자로 보아 줄을 통째로 빠뜨리지 않게). 숫자가 없으면 정리글 그대로다. */
+// 소수는 「점」을 넣어 읽는다 — 0.5 → 영점오(점을 빼 「05」 · 「오」로 세지 않게, origin-261205-video-gate-e GD4)
+const 소수읽기 = (s) => String(s || '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/(\d+)\.(\d+)/g, (_, a, b) => `${한자어수(Number(a))}점${[...b].map((d) => 한자어수(Number(d))).join('')}`);
+function 수맞춤(낱말, 참고 = '', { 앞 = '', 뒤 = '' } = {}) {
+  const 원 = 정리글(낱말);
+  if (!/\d/.test(원)) return 원;
+  const 글 = 소수읽기(String(낱말 || '').replace(/(\d),(?=\d{3})/g, '$1'));
+  const 앞글 = 정리글(앞), 뒤글 = 정리글(뒤);
+  // 세는 말이 낱말 안(3개)이나 띄어 쓴 뒤 낱말(3 개)에 있으면 고유어를 먼저 둔다
+  const 고유먼저 = (() => { const m = /(\d+)([^\d]*)$/.exec(글); return m && Number(m[1]) <= 99 && 고유세는말.test(정리글(m[2]) || 뒤글); })();
+  const 차례 = 고유먼저 ? [고유매김수, 고유어수, 한자어수] : [한자어수, 고유매김수, 고유어수];
+  const 후보 = [...new Set([원, ...차례.map((f) => 정리글(글.replace(/\d+/g, (m) => f(Number(m)))))])];
+  if (!참고) return 후보[1] || 원;
+  // 앞뒤 낱말을 붙인 문맥으로 먼저 찾는다 — 다른 대사의 「삼촌」 때문에 「3 개」를 「삼」으로 고르지 않게(GPT 6.2 재검수 GC8)
+  const 문맥들 = [];
+  if (앞글 && 뒤글) 문맥들.push([앞글, 뒤글]);
+  if (뒤글) 문맥들.push(['', 뒤글]);
+  if (앞글) 문맥들.push([앞글, '']);
+  for (const [가, 나] of 문맥들) for (const c of 후보) if (참고.includes(가 + c + 나)) return c;
+  // 문맥이 없는 낱말(줄에 홀로 선 숫자)만 맞은편 글 어디에든 통째로 든 읽기를 받는다
+  if (!문맥들.length) for (const c of 후보) if (참고.includes(c)) return c;
+  let 가장 = 후보[1] || 원; let 길이 = -1;
+  const R = [...참고];
+  for (const c of 후보.slice(1)) {
+    const k = Math.max(0, ...맞는덩이들([...(앞글 + c + 뒤글)], R).map((x) => x[2]));
+    if (k > 길이) { 가장 = c; 길이 = k; }
+  }
+  return 가장;
 }
 
 /* difflib.SequenceMatcher(None, a, b, autojunk=False)의 get_matching_blocks를 그대로 옮겼다 — 자막맞추기.py의 대조 · 정렬과 같은 셈이 나오게.
@@ -243,7 +287,7 @@ const 들은글 = (낱말들, a, z, pad = 0.25) => (낱말들 || []).filter(([, 
 
 // 음절 수 — 한글은 글자마다 하나, 숫자는 한자어 읽기의 글자 수, 로마자 낱말은 모음 덩어리 수(적어도 하나)
 function 음절수(글) {
-  const s = String(글 || '').replace(/\d+/g, (m) => 한자어수(Number(m)));
+  const s = 소수읽기(글).replace(/\d+/g, (m) => 한자어수(Number(m)));
   const 한 = (s.match(/[가-힣]/g) || []).length;
   const 영 = (s.match(/[A-Za-z]+/g) || []).reduce((n, w) => n + Math.max(1, (w.toLowerCase().match(/[aeiouy]+/g) || []).length), 0);
   return 한 + 영;
@@ -256,10 +300,12 @@ function ffmpeg있나() {
   try { return spawnSync(FFMPEG(), ['-version'], { stdio: 'ignore' }).status === 0; } catch { return false; }
 }
 
-// 소리 파일 → 모노 Float32Array(율). 소리 줄기가 없으면 빈 배열
-function 소리풀기(파일, 율 = 재는율) {
-  const r = spawnSync(FFMPEG(), ['-v', 'error', '-nostdin', '-i', 파일, '-vn', '-ac', '1', '-ar', String(율), '-f', 's16le', '-'], { maxBuffer: 1 << 31 >>> 0, stdio: ['ignore', 'pipe', 'pipe'] });
-  if (r.error) throw new Error(`ffmpeg를 못 띄웠다: ${r.error.message}`);
+// 소리 파일 → 모노 Float32Array(율). 소리 줄기가 없으면 빈 배열. 시간Ms를 주면 그 안에 끝나지 않는 ffmpeg를 멈추고 던진다(마감귀의 남은 기한)
+function 소리풀기(파일, 율 = 재는율, 시간Ms = null) {
+  const r = spawnSync(FFMPEG(), ['-v', 'error', '-nostdin', '-i', 파일, '-vn', '-ac', '1', '-ar', String(율), '-f', 's16le', '-'], {
+    maxBuffer: 1 << 31 >>> 0, stdio: ['ignore', 'pipe', 'pipe'], ...(Number.isFinite(시간Ms) ? { timeout: Math.max(1000, 시간Ms), killSignal: 'SIGKILL' } : {}),
+  });
+  if (r.error) throw new Error(r.error.code === 'ETIMEDOUT' ? '기한 안에 소리를 풀지 못했다' : `ffmpeg를 못 띄웠다: ${r.error.message}`);
   const 오류 = String(r.stderr || '');
   if (r.status !== 0) {
     if (/does not contain any stream|matches no streams|Output file is empty/i.test(오류)) return new Float32Array(0);
@@ -394,12 +440,23 @@ function 말인가(s) {
   if ([...글자].length < 2) return false;
   return !(/^[가-힣]+$/.test(글자) && [...글자].every((c) => 감탄음절.has(c)));
 }
+// 받아쓰기 토막이 말인가 — 두 글자 넘는 말, 또는 감탄음(음 · 아 · 어…)이 아닌 한 글자 말(「네.」 「예」 — GD5)
+function 말토막인가(글) {
+  const 정 = 정리글(글);
+  return 말인가(글) || 정.length >= 2 || (정.length === 1 && !감탄음절.has(정));
+}
+// 따옴표 안의 한 글자 대사 — 감탄음(음 · 어 · 아…)이 아닌 한 글자 말(「네.」 「예」 「왜?」 「뭐」)과 대답 「응」은 원고 대사다(GPT 6.2 재검수 GC6)
+const 한글자대답 = new Set(['응']);
+function 한글자말인가(s) {
+  const 글자 = [...String(s).replace(/[^가-힣A-Za-zÀ-ỹ]/g, '')];
+  return 글자.length === 1 && /^[가-힣]$/.test(글자[0]) && (!감탄음절.has(글자[0]) || 한글자대답.has(글자[0]));
+}
 function 따옴말들(글) {
   const s = String(글 || '');
   const out = [];
   for (const m of s.matchAll(따옴표)) {
     if (대신말.test(s.slice(Math.max(0, m.index - 24), m.index))) continue;
-    if (말인가(m[1])) out.push(m[1].trim());
+    if (말인가(m[1]) || 한글자말인가(m[1])) out.push(m[1].trim());
   }
   return out;
 }
@@ -434,8 +491,17 @@ function 줄파일읽기(파일) {
 /* 줄을 얻는다 → { 길, 줄: [{ 글, 컷, 힌트 }], 알림 }. 길이 「받아쓰기」면 줄은 비어 있고 받아쓰기 토막으로 채운다. */
 function 줄얻기({ 표 = null, 편 = null, 자막 = null, 줄파일 = null } = {}) {
   const 알림 = [];
-  if (자막) return { 길: '인자 --자막', 줄: srt읽기(fs.readFileSync(자막, 'utf8')), 알림 };
-  if (줄파일) return { 길: '인자 --줄', 줄: 줄파일읽기(줄파일), 알림 };
+  // 인자로 준 줄 파일이 0줄이면 멈춘다 — 빈 파일이 컷표 원고를 조용히 덮어 편 빠르기 통과 · 끝 코드 0을 내지 않게(GD6)
+  if (자막) {
+    const 줄 = srt읽기(fs.readFileSync(자막, 'utf8'));
+    if (!줄.length) throw new Error(`--자막으로 준 파일에서 줄을 하나도 읽지 못했다: ${path.basename(String(자막))}`);
+    return { 길: '인자 --자막', 줄, 알림 };
+  }
+  if (줄파일) {
+    const 줄 = 줄파일읽기(줄파일);
+    if (!줄.length) throw new Error(`--줄로 준 파일에서 줄을 하나도 읽지 못했다: ${path.basename(String(줄파일))}`);
+    return { 길: '인자 --줄', 줄, 알림 };
+  }
   const 소리 = 표 && 표.소리 && typeof 표.소리 === 'object' ? 표.소리 : {};
   const 원고 = (Array.isArray(소리.원고) ? 소리.원고 : []).map((x) => {
     if (Array.isArray(x) && x.length >= 2 && typeof x[0] === 'string' && typeof x[x.length - 1] === 'string') return { 글: x[x.length - 1], 컷: x[0], 힌트: null };
@@ -476,18 +542,30 @@ function 이름짓기(줄들) {
 /* ───────── 구간 ───────── */
 
 // 낱말 [[글, 시작, 끝]] → 글자 줄(정리한 글자마다 고르게 나눈 시각 t0 · t1, 그 글자가 든 낱말의 시작 · 끝 w0 · w1)
-function 글자시각(낱말들) {
+function 글자시각(낱말들, 참고 = '') {
   const R = []; const t0 = []; const t1 = []; const w0 = []; const w1 = [];
-  for (const [w, s, e] of 낱말들 || []) {
-    const cs = [...정리글(w)];
+  const ws = 낱말들 || [];
+  for (const [k, [w, s, e]] of ws.entries()) {
+    const cs = [...수맞춤(w, 참고, { 앞: ws[k - 1] ? ws[k - 1][0] : '', 뒤: ws[k + 1] ? ws[k + 1][0] : '' })];
     cs.forEach((ch, i) => { R.push(ch); t0.push(s + ((e - s) * i) / cs.length); t1.push(s + ((e - s) * (i + 1)) / cs.length); w0.push(s); w1.push(e); });
   }
   return { R, t0, t1, w0, w1 };
 }
-function 원고글자(줄들) {
-  const S = []; const 임자 = [];
-  줄들.forEach((z, zi) => String(z.글).split(/\s+/).filter(Boolean).forEach((tk, ti) => { for (const ch of 정리글(tk)) { S.push(ch); 임자.push([zi, ti]); } }));
-  return { S, 임자 };
+// 원고 줄들 → 글자 줄과 글자마다 [줄 번호, 낱말 번호], 줄마다 고른 읽기(낱말을 빈칸으로 이은 글 — 빠르기의 음절을 이 읽기로 센다, GC9).
+// 숫자가 든 낱말은 맞은편(참고) 글에 맞는 읽기로 편다(수맞춤 — 같은 줄의 앞뒤 낱말을 문맥으로)
+function 원고글자(줄들, 참고 = '') {
+  const S = []; const 임자 = []; const 읽기 = [];
+  줄들.forEach((z, zi) => {
+    const 토큰 = String(z.글).split(/\s+/).filter(Boolean);
+    const 읽은 = 토큰.map((tk, ti) => {
+      const r = 수맞춤(tk, 참고, { 앞: 토큰[ti - 1] || '', 뒤: 토큰[ti + 1] || '' });
+      for (const ch of r) { S.push(ch); 임자.push([zi, ti]); }
+      // 숫자 꼴 그대로 고른 읽기(0.5배 → 05배)는 소수점을 잃었으니 원 낱말로 센다(GD4)
+      return /\d/.test(tk) ? (/\d/.test(r) && /\d\.\d/.test(tk) ? tk : r) : tk;
+    });
+    읽기.push(읽은.join(' '));
+  });
+  return { S, 임자, 읽기 };
 }
 function 짝짓기(S, R) {
   const 짝 = new Array(S.length).fill(null);
@@ -505,6 +583,20 @@ function 짝짓기(S, R) {
  *   정렬기 끝이 받아쓰기 끝보다 정렬끝이른한계초 넘게 이름 · 받아쓰기가 듣지 못한 가장자리 낱말이 길게 늘어짐(글자마다 가장자리글자초 + 가장자리덧초 넘음) ·
  *   고친 구간 안에 줄안빈자리초 넘는 빈 자리 · 구간이 0.05초 이하이거나 빠르기한계(음절/초)를 넘게 짧음.
  * 정렬낱말이 null이면 받아쓰기 시각만 쓴다(시작이 이르게 틀리는 시각이라 재기는 그 편의 빠르기 · 잘림 · 크기 · 대역을 숫자만 보인다). */
+// 빠르기 음절을 셀 줄 읽기 — 정렬기 쪽 읽기를 바탕으로, 원고 숫자 낱말만 받아쓰기가 들은 한글 발음이 있으면 그 읽기로 바꾼다(GPT 검수 GC2).
+// 정렬기 읽기에 숫자가 그대로 남았거나(정렬기가 「5개」를 그대로 냄), 정렬기 글에 없는 기본(한자어) 읽기로 폈는데 받아쓰기 글에는 받아쓰기 읽기가 있을 때다.
+function 숫자읽기고름(정읽기, 받읽기, 정글 = '', 받글 = '') {
+  const 정 = String(정읽기 || '').split(' ');
+  const 받 = String(받읽기 || '').split(' ');
+  if (정.length !== 받.length) return 정읽기;
+  return 정.map((t, i) => {
+    const b = 받[i];
+    if (t === b || !b || /\d/.test(b)) return t;
+    if (/\d/.test(t)) return b;
+    if (!정글.includes(t) && 받글.includes(b)) return b;
+    return t;
+  }).join(' ');
+}
 function 구간맞추기({ 줄들, 받아쓴낱말, 정렬낱말 = null, 설정구간 = {} }) {
   const 최소 = Number(설정구간.받아쓰기최소맞음 ?? 0.5);
   const 이른 = Number(설정구간.정렬이른허용초 ?? 0.3);
@@ -515,26 +607,36 @@ function 구간맞추기({ 줄들, 받아쓴낱말, 정렬낱말 = null, 설정�
   const 늘어짐글자 = Number(설정구간.가장자리글자초 ?? 0.5);
   const 늘어짐덧 = Number(설정구간.가장자리덧초 ?? 0.5);
   const 빠르기한계 = Number(설정구간.빠르기한계 ?? 15);
-  const { S, 임자 } = 원고글자(줄들);
-  const 받 = 글자시각(받아쓴낱말 || []);
-  const 받짝 = 짝짓기(S, 받.R);
-  const 정 = 정렬낱말 ? 글자시각(정렬낱말) : null;
-  const 정짝 = 정 ? 짝짓기(S, 정.R) : null;
+  // 숫자는 맞은편 글에 맞는 읽기로 편다 — 원고 「5000명」과 받아 적은 「오천 명」, 받아 적은 「3개」와 원고 「세 개」(GD2).
+  // 받아쓰기 쪽과 정렬기 쪽이 서로 다른 읽기를 고를 수 있어 원고 글자 줄을 쪽마다 따로 짓는다
+  const 원고참고 = 정리글(줄들.map((z) => z.글).join(' '));
+  const 받 = 글자시각(받아쓴낱말 || [], 원고참고);
+  const 받원 = 원고글자(줄들, 받.R.join(''));
+  const 받짝 = 짝짓기(받원.S, 받.R);
+  const 정 = 정렬낱말 ? 글자시각(정렬낱말, 원고참고) : null;
+  const 정원 = 정 ? 원고글자(줄들, 정.R.join('')) : null;
+  const 정짝 = 정 ? 짝짓기(정원.S, 정.R) : null;
+  const 줄글자 = (원, zi) => { const out = []; for (let i = 0; i < 원.S.length; i += 1) if (원.임자[i][0] === zi) out.push(i); return out; };
   return 줄들.map((z, zi) => {
-    const idx = []; for (let i = 0; i < S.length; i += 1) if (임자[i][0] === zi) idx.push(i);
+    const idx = 줄글자(받원, zi);
     const 토큰수 = String(z.글).split(/\s+/).filter(Boolean).length;
-    const 기본 = { 시작: null, 끝: null, 길: 정 ? '정렬기' : '받아쓰기', 못맞춤: null, 고침: [], 받아쓰기: null, 첫낱말빠짐: false, 끝낱말빠짐: false, 음절: 음절수(z.글) };
+    // 빠르기의 음절은 구간을 맞춘 쪽이 고른 읽기로 센다 — 원고 「5개」를 「다섯 개」로 맞췄으면 3음절이다(GPT 6.2 재검수 GC9)
+    // 정렬기가 숫자 표기(5개)를 그대로 두면 정원의 읽기에 숫자가 남아 한자어(오개, 2음절)로 세어진다 — 받아쓰기가 실제 발음(다섯 개)을 들었으면
+    // 그 낱말은 받원의 읽기로 센다(GPT 검수 GC2). 정원 · 받원의 읽기는 같은 원고 토큰을 빈칸으로 이은 글이라 낱말 차례가 같다
+    const 줄음절 = 음절수(정원 ? 숫자읽기고름(정원.읽기[zi], 받원.읽기[zi], 정.R.join(''), 받.R.join('')) : 받원.읽기[zi]);
+    const 기본 = { 시작: null, 끝: null, 길: 정 ? '정렬기' : '받아쓰기', 못맞춤: null, 고침: [], 받아쓰기: null, 첫낱말빠짐: false, 끝낱말빠짐: false, 음절: 줄음절 };
     if (!idx.length) return { ...기본, 못맞춤: '견줄 글자가 없다' };
     const 받맞 = idx.filter((i) => 받짝[i] !== null);
     const 받찾음 = 받맞.length / idx.length >= 최소;
     const 받구간 = 받맞.length ? [받.t0[받짝[받맞[0]]], 받.t1[받짝[받맞[받맞.length - 1]]]] : null;
-    const 토큰맞음 = (ti) => idx.some((i) => 임자[i][1] === ti && 받짝[i] !== null);
+    const 토큰맞음 = (ti) => idx.some((i) => 받원.임자[i][1] === ti && 받짝[i] !== null);
     const 첫빠짐 = 토큰수 >= 2 && 받찾음 && !토큰맞음(0);
     const 끝빠짐 = 토큰수 >= 2 && 받찾음 && !토큰맞음(토큰수 - 1);
     const 덧 = { 받아쓰기: 받구간 && [반올림(받구간[0], 3), 반올림(받구간[1], 3)], 첫낱말빠짐: 첫빠짐, 끝낱말빠짐: 끝빠짐 };
     if (정) {
-      const 정맞 = idx.filter((i) => 정짝[i] !== null);
-      if (정맞.length / idx.length < 최소) return { ...기본, ...덧, 못맞춤: '정렬기가 줄을 맞추지 못했다' };
+      const 정idx = 줄글자(정원, zi);
+      const 정맞 = 정idx.filter((i) => 정짝[i] !== null);
+      if (!정idx.length || 정맞.length / 정idx.length < 최소) return { ...기본, ...덧, 못맞춤: '정렬기가 줄을 맞추지 못했다' };
       if (!받찾음) return { ...기본, ...덧, 못맞춤: '받아쓰기가 그 줄을 찾지 못했다' };
       let a = 정.t0[정짝[정맞[0]]]; let e = 정.t1[정짝[정맞[정맞.length - 1]]];
       // 두 쪽이 줄을 댄 자리가 겹치는가(짧은 쪽 기준) — 서로 다른 자리에 댔으면 어느 쪽도 믿지 않는다
@@ -543,8 +645,8 @@ function 구간맞추기({ 줄들, 받아쓴낱말, 정렬낱말 = null, 설정�
       if (겹침 < 겹침최소) return { ...기본, ...덧, 못맞춤: `정렬기와 받아쓰기가 줄을 다른 자리에 댔다(겹침 ${Math.round(겹침 * 100)}%)` };
       // 줄의 정렬기 낱말 [시작, 끝, 글자 수](토큰 차례)와 받아쓰기가 들은 가장자리 낱말의 시각
       const 낱말들 = [];
-      for (let ti = 0; ti < 토큰수; ti += 1) { const cs = 정맞.filter((i) => 임자[i][1] === ti); if (cs.length) 낱말들.push([정.w0[정짝[cs[0]]], 정.w1[정짝[cs[cs.length - 1]]], cs.length]); }
-      const 첫받 = 받맞.filter((i) => 임자[i][1] === 0); const 끝받 = 받맞.filter((i) => 임자[i][1] === 토큰수 - 1);
+      for (let ti = 0; ti < 토큰수; ti += 1) { const cs = 정맞.filter((i) => 정원.임자[i][1] === ti); if (cs.length) 낱말들.push([정.w0[정짝[cs[0]]], 정.w1[정짝[cs[cs.length - 1]]], cs.length]); }
+      const 첫받 = 받맞.filter((i) => 받원.임자[i][1] === 0); const 끝받 = 받맞.filter((i) => 받원.임자[i][1] === 토큰수 - 1);
       const 받첫 = 첫받.length ? 받.w0[받짝[첫받[0]]] : null;
       const 받끝 = 끝받.length ? 받.w1[받짝[끝받[끝받.length - 1]]] : null;
       const 늘어진 = (w) => w && w[1] - w[0] > 늘어짐글자 * w[2] + 늘어짐덧;
@@ -564,7 +666,7 @@ function 구간맞추기({ 줄들, 받아쓴낱말, 정렬낱말 = null, 설정�
       let 빈 = 0;
       for (let k = 1; k < 낱말들.length; k += 1) 빈 = Math.max(빈, Math.min(e, 낱말들[k][0]) - Math.max(a, 낱말들[k - 1][1]));
       if (빈 > 빈자리) return { ...기본, ...덧, 못맞춤: `줄 안에 ${빈.toFixed(2)}초의 빈 자리가 있다` };
-      if (음절수(z.글) / (e - a) > 빠르기한계) return { ...기본, ...덧, 못맞춤: `구간이 글자 수에 견줘 너무 짧다(${(음절수(z.글) / (e - a)).toFixed(1)}음절/초)` };
+      if (줄음절 / (e - a) > 빠르기한계) return { ...기본, ...덧, 못맞춤: `구간이 글자 수에 견줘 너무 짧다(${(줄음절 / (e - a)).toFixed(1)}음절/초)` };
       return { ...기본, ...덧, 시작: 반올림(a, 3), 끝: 반올림(e, 3), 고침 };
     }
     if (!받찾음) return { ...기본, ...덧, 못맞춤: '받아쓰기가 그 줄을 찾지 못했다' };
@@ -572,7 +674,7 @@ function 구간맞추기({ 줄들, 받아쓴낱말, 정렬낱말 = null, 설정�
     if (!(e - a > 0.05)) return { ...기본, ...덧, 못맞춤: '구간이 너무 짧다' };
     // 받아쓰기 시각은 맞은 글자의 처음부터 끝까지라 그 사이 글자의 음절만 센다
     const 몫 = (idx.indexOf(받맞[받맞.length - 1]) - idx.indexOf(받맞[0]) + 1) / idx.length;
-    return { ...기본, ...덧, 시작: 반올림(a, 3), 끝: 반올림(e, 3), 음절: 음절수(z.글) * 몫 };
+    return { ...기본, ...덧, 시작: 반올림(a, 3), 끝: 반올림(e, 3), 음절: 음절수(받원.읽기[zi]) * 몫 };
   });
 }
 
@@ -832,20 +934,22 @@ function 귀답읽기(결과, fileMap = {}) {
   for (const n of 이름들) if (!들은.has(n) && fileMap[n].ref) 기준.push({ id: fileMap[n].id, expect: fileMap[n].expect, 판정: null, 빠짐: true });
   return { 대상, 기준 };
 }
-// 본보기 대조 — 좋은 본보기가 불합격 · 나쁜 본보기가 통과 · 본보기 판정 빠짐이면 그 회차를 믿지 않는다
+// 본보기 대조 — 좋은 본보기가 통과가 아님(확인 · 불합격) · 나쁜 본보기가 통과 · 본보기 판정 빠짐이면 그 회차를 믿지 않는다.
+// 좋은 본보기는 「통과」일 때만 맞다(GD10 — 멀쩡한 줄을 「확인」으로 듣는 귀는 대상 줄의 확인도 믿을 수 없다)
 function 본보기검증(기준) {
   const 탈 = [];
   for (const x of 기준) {
     if (x.빠짐) 탈.push(`${x.id} 판정 빠짐`);
     else if (x.expect === 'broken' && x.판정 === '통과') 탈.push(`나쁜 본보기 ${x.id}를 통과로 들음`);
-    else if (x.expect !== 'broken' && x.판정 === '불합격') 탈.push(`좋은 본보기 ${x.id}를 불합격으로 들음`);
+    else if (x.expect !== 'broken' && x.판정 !== '통과') 탈.push(`좋은 본보기 ${x.id}를 ${x.판정 || '판정 없음'}으로 들음`);
   }
   return 탈.length ? 탈.join(' · ') : null;
 }
 
 /* 잘라 둔 소리 파일들과 본보기로 모델의 귀 한 묶음을 듣는다. 회차를 믿을 수 없으면(본보기 어긋남 · 답 꼴) 순서를 바꿔 다시만큼 더 듣는다.
  * → { ok: true, 믿음: true, 답, 회차, 호출, 버린회차 } | { ok: true, 믿음: false, 까닭, 호출, 버린회차 } | { ok: false, 까닭, 호출 }(부르기 실패 — 다시 부르지 않는다) */
-async function 귀한묶음듣기({ 대상, 본보기 = {}, 듣기, salt = '', 다시 = 1 }) {
+// 남은(→ ms)을 주면 부를 때마다 남은 기한(1초 아래로는 내리지 않는다)을 timeoutMs로 넘기고, 다시 부르기 전에 기한이 지났으면 { ok: false, 기한넘김: true }다
+async function 귀한묶음듣기({ 대상, 본보기 = {}, 듣기, salt = '', 다시 = 1, 남은 = null }) {
   const 확장 = (f) => (path.extname(f) || '.wav').toLowerCase();
   const items = [
     ...대상.map((x) => ({ id: x.이름, path: x.파일, rel: `${x.이름}${확장(x.파일)}` })),
@@ -856,8 +960,9 @@ async function 귀한묶음듣기({ 대상, 본보기 = {}, 듣기, salt = '', �
   let 호출 = 0; let 마지막 = null;
   for (let 시도 = 0; 시도 <= 다시; 시도 += 1) {
     const s = 시도 ? `${salt ? `${salt}-` : ''}retry-${시도}` : salt;
+    if (남은 && 남은() <= 0) return { ok: false, 기한넘김: true, 까닭: '기한을 넘겼다', 호출, 버린회차 };
     let r;
-    try { r = await 듣기({ items, salt: s, 지시문짓기: 귀지시문, 답틀: 귀답틀 }); } catch (e) { r = { error: String((e && e.message) || e) }; }
+    try { r = await 듣기({ items, salt: s, 지시문짓기: 귀지시문, 답틀: 귀답틀, ...(남은 ? { timeoutMs: Math.max(1000, 남은()) } : {}) }); } catch (e) { r = { error: String((e && e.message) || e) }; }
     호출 += 1;
     if (!r || r.error) return { ok: false, 까닭: String((r && r.error) || '답이 없다').slice(0, 300), 호출 };
     const p = 귀답읽기(r.결과, r.fileMap);
@@ -873,9 +978,11 @@ async function 귀한묶음듣기({ 대상, 본보기 = {}, 듣기, salt = '', �
 // 구독 통로 듣기 — 청취준비(계정 · 구독 설정 확인)를 지난 뒤에만 한판듣기를 부른다. 준비가 막히면 던진다(부른 쪽이 못 들음으로 받는다)
 function 구독듣기만들기({ runAgy = null, 계정 = null, 고르기 = null, model = 'gemini-4-neon', thinking = 'medium', timeoutMs = 150_000 } = {}) {
   let 준비 = null;
-  return async ({ items, salt, 지시문짓기, 답틀 }) => {
+  // 부를 때 timeoutMs(남은 기한)를 주면 한 번 부르기의 상한(timeoutMs)과 견줘 짧은 쪽을 쓴다
+  return async ({ items, salt, 지시문짓기, 답틀, timeoutMs: 이번 }) => {
     if (!준비) 준비 = 관문.청취준비({ 계정, 고르기, model, thinking });
-    return 관문.한판듣기({ ...준비, model, thinking, timeoutMs, runAgy, items, scriptText: '', salt, 지시문짓기, 답틀 });
+    const 시간 = Number.isFinite(이번) ? Math.max(1000, Math.min(timeoutMs, 이번)) : timeoutMs;
+    return 관문.한판듣기({ ...준비, model, thinking, timeoutMs: 시간, runAgy, items, scriptText: '', salt, 지시문짓기, 답틀 });
   };
 }
 
@@ -897,15 +1004,72 @@ function 답갈래(답, { 원고글 = null, 켠 = new Set() } = {}) {
 /* ───────── 캐시 · 앞 회차 ───────── */
 
 const 캐시자리 = (주어진) => 주어진 || process.env.SYNK_마감귀캐시 || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'synk', '마감귀캐시');
-const 캐시열쇠 = (소리지문, 묶음지문, 모델) => sha(`${소리지문}\n${묶음지문}\n${모델}`);
+// 귀 판정 캐시 열쇠 — 자른 소리 · 본보기 묶음 · 모델에 원고 글(문장부호 그대로 — 끝의 「?」가 말투 판정을 바꾼다)과 켠 갈래 설정의 지문을 더한다(GD8)
+const 캐시열쇠 = (소리지문, 묶음지문, 모델, 원고글 = '', 갈래지문 = '') => sha(`${소리지문}\n${묶음지문}\n${모델}\n${원고글 ?? ''}\n${갈래지문 ?? ''}`);
+const 갈래지문짓기 = (갈래설정 = {}, 켠 = []) => sha(JSON.stringify([...켠].sort().map((k) => [k, 갈래설정[k] || null]))).slice(0, 16);
 function 캐시읽기(자리, 열쇠) {
-  try { return JSON.parse(fs.readFileSync(path.join(자리, `귀-${열쇠}.json`), 'utf8')); } catch { return null; }
+  try { return JSON.parse(fs.readFileSync(캐시파일(자리, 열쇠), 'utf8')); } catch { return null; }
 }
+// 캐시 파일 하나의 실제 이름(귀-<열쇠>.json)
+const 캐시파일 = (자리, 열쇠) => path.join(자리, `귀-${열쇠}.json`);
 function 캐시쓰기(자리, 열쇠, 값) {
-  try { fs.mkdirSync(자리, { recursive: true }); fs.writeFileSync(path.join(자리, `귀-${열쇠}.json`), JSON.stringify(값), 'utf8'); } catch { /* 캐시를 못 써도 판정은 그대로다 */ }
+  // 고정 이름(귀-캐시.json)만 물으면 「귀-캐시.json」 한 줄만 무시하는 규칙에 뚫린다 — 실제로 쓸 파일마다 쓰기 직전에 묻는다(GPT 6.2 재검수 GC1).
+  // 막히면 쓰지 않고 던진다(받아 적은 대사 · 모델 답이 올라가지 않게). 디스크 실패 같은 다른 실패는 판정에 영향이 없어 삼킨다
+  공개자리막기(캐시파일(자리, 열쇠), '마감귀 캐시');
+  try { fs.mkdirSync(자리, { recursive: true }); fs.writeFileSync(캐시파일(자리, 열쇠), JSON.stringify(값), 'utf8'); } catch { /* 캐시를 못 써도 판정은 그대로다 */ }
 }
 
-// 편의 검수 폴더에서 가장 최근 귀결과.json(지금 쓰는 검수 폴더와 그 뒤 폴더는 뺀다) → 객체 | null
+/* 받아 적은 대사 · 모델 답 원문을 쓰는 파일(귀.json · 캐시)이 공개 Git 저장소에서 무시되지 않는 자리면 쓰지 않고 던진다(GD4).
+ * 저장소 밖이면 된다. 저장소 안이면 git check-ignore로 무시되는 자리(.tmp/ · 검수/…/판/ 따위)만 된다. git이 답하지 못하면 막는다(git을 못 띄우면 위로 .git을 찾아 있으면 막는다). */
+// 대상 파일이 심볼릭 링크면 끝까지 풀어 실제로 쓰일 파일을 돌려준다 — 깨진 링크도 readlink로 가리키는 자리를 따라간다(GPT 검수 GC1).
+// writeFileSync는 링크를 따라 쓰므로, 무시되는 폴더 안의 귀.json이 추적 파일을 가리키면 링크 자리가 아니라 그 추적 파일을 물어야 한다.
+function 링크푼자리(절대) {
+  let 지금 = 절대;
+  for (let 번 = 0; 번 < 40; 번 += 1) {
+    let st;
+    try { st = fs.lstatSync(지금); } catch { return 지금; }
+    if (!st.isSymbolicLink()) {
+      try { return fs.realpathSync(지금); } catch { return 지금; }
+    }
+    try { return fs.realpathSync(지금); } catch { /* 깨진 링크 — 한 칸씩 따라간다 */ }
+    지금 = path.resolve(path.dirname(지금), fs.readlinkSync(지금));
+  }
+  throw new Error(`심볼릭 링크가 너무 깊다(${절대})`);
+}
+function 공개자리막기(파일, 무엇) {
+  let 절대 = path.resolve(파일);
+  try { 절대 = 링크푼자리(절대); } catch (e) { throw new Error(`${무엇}(${절대})를 쓰지 않는다 — 실제로 쓰일 자리를 풀지 못했다(${e.message})`); }
+  let 있는 = path.dirname(절대);
+  while (!fs.existsSync(있는) && path.dirname(있는) !== 있는) 있는 = path.dirname(있는);
+  let 실있는 = 있는;
+  try { 실있는 = fs.realpathSync(있는); } catch { /* 그대로 */ }
+  const 실제 = path.join(실있는, path.relative(있는, 절대));
+  const 막음 = (까닭) => new Error(`${무엇}(${실제})를 쓰지 않는다 — ${까닭}. 저장소 밖이나 무시되는 자리(.tmp/ · 검수/…/판/)를 준다`);
+  // 물려받은 GIT_로 시작하는 변수(GIT_DIR · GIT_CEILING_DIRECTORIES 따위)를 모두 빼고 묻는다(GC5 · GA14)
+  const 깃환경 = (덧 = {}) => { const e = { ...process.env, ...덧 }; for (const k of Object.keys(e)) if (k.toUpperCase().startsWith('GIT_')) delete e[k]; return e; };
+  const top = spawnSync('git', ['-C', 실있는, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', timeout: 20_000, env: 깃환경() });
+  if (top.error) {
+    for (let d = 실있는; ; d = path.dirname(d)) {
+      if (fs.existsSync(path.join(d, '.git'))) throw 막음(`Git 저장소(${d}) 안인데 git을 못 띄워 무시되는 자리인지 확인하지 못했다`);
+      if (path.dirname(d) === d) break;
+    }
+    return;
+  }
+  if (top.status !== 0) {
+    if (/not a git repository/i.test(String(top.stderr || ''))) return;
+    throw 막음(`Git 저장소 안인지 확인하지 못했다(${String(top.stderr || '').trim().slice(0, 160)})`);
+  }
+  const c = spawnSync('git', ['-C', 실있는, 'check-ignore', '-q', '--', 실제], { encoding: 'utf8', timeout: 20_000, env: 깃환경() });
+  if (c.status === 0) return;
+  if (c.status === 1) throw 막음(`공개 Git 저장소(${String(top.stdout).trim()})에서 무시되지 않는 자리라 받아 적은 대사와 모델 답이 올라갈 수 있다`);
+  throw 막음(`무시되는 자리인지 확인하지 못했다(${String((c.error && c.error.message) || c.stderr || '').trim().slice(0, 160)})`);
+}
+
+// 줄을 재지 못하고 끝난 회차의 상태 — 그 귀결과에는 줄이 없어 앞 회차의 걸림을 잇지 못한다
+const 못잰회차상태 = new Set(['소리 없음', '못 잼']);
+// 편의 검수 폴더에서 가장 최근 귀결과.json(지금 쓰는 검수 폴더와 그 뒤 폴더는 뺀다) → 객체 | null.
+// 소리 줄기가 없거나(소리 없음) 받아쓰기를 못 해(못 잼) 줄을 재지 못한 회차는 건너뛰고 그 앞의 마지막으로 잰 회차를 고른다 — 그 회차를 고르면
+// 그보다 앞 회차의 편 빠르기 · 줄 걸림이 사라진다(GPT 6.2 재검수 GC7)
 function 앞귀결과찾기(편, 지금검수폴더 = null) {
   const 검수 = path.join(편, '검수');
   let 이름들;
@@ -913,7 +1077,11 @@ function 앞귀결과찾기(편, 지금검수폴더 = null) {
   const 지금 = 지금검수폴더 && path.resolve(path.dirname(지금검수폴더)) === path.resolve(검수) ? path.basename(지금검수폴더) : null;
   for (const n of 이름들.reverse()) {
     if (지금 && n >= 지금) continue;
-    try { return { 폴더: n, ...JSON.parse(fs.readFileSync(path.join(검수, n, '귀결과.json'), 'utf8')) }; } catch { /* 다음 */ }
+    let 값;
+    try { 값 = JSON.parse(fs.readFileSync(path.join(검수, n, '귀결과.json'), 'utf8')); } catch { continue; }
+    if (!값 || typeof 값 !== 'object') continue;
+    if (못잰회차상태.has(값.상태) && !(Array.isArray(값.줄) && 값.줄.length) && !값.편) continue;
+    return { 폴더: n, ...값 };
   }
   return null;
 }
@@ -964,12 +1132,19 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
   const 설정 = 설정읽기(설정파일 || 기본설정);
   const 기한Ms = Number(기한초 ?? 설정.기한초 ?? 900) * 1000;
   const 남은Ms = () => 기한Ms - (지금() - 시작);
-  const 풀기 = typeof deps.풀기 === 'function' ? deps.풀기 : 소리풀기;
+  // 소리 풀기(ffmpeg)에도 남은 기한을 넘긴다(GD9)
+  const 풀기원 = typeof deps.풀기 === 'function' ? deps.풀기 : 소리풀기;
+  const 풀기 = (f, 율) => 풀기원(f, 율, Math.max(1000, 남은Ms()));
   const 구간설정 = 설정.구간 || {};
   const 귀설정 = 설정.모델의귀 || {};
   const 모델이름 = `${귀설정.모델 || 관문.기본모델()}-${귀설정.생각 || 'medium'}`;
   const 경고 = [];
   편 = path.resolve(편);
+  // 받아 적은 대사와 모델 답 원문을 쓰는 자리는 재기 전에 본다 — 공개 저장소의 무시되지 않는 자리면 멈춘다(GD4)
+  const 캐시폴더 = 캐시자리(캐시);
+  if (출력) 공개자리막기(path.join(출력, '귀.json'), '--출력의 귀.json');
+  공개자리막기(path.join(캐시폴더, '귀-캐시.json'), '마감귀 캐시');
+  공개자리막기(캐시파일(캐시폴더, '0'.repeat(64)), '마감귀 캐시');   // 실제 캐시 이름 꼴(귀-<지문>.json)도 먼저 묻는다 — 쓰기 직전에도 파일마다 다시 묻는다(GC1)
   // 컷표는 --컷표로 준 파일(판 도구가 읽은 바로 그 표)이 먼저다. 준 파일을 못 읽으면 다른 표로 재지 않고 멈춘다. 안 주면 <편>/컷표.json이고 없어도 된다
   let 표 = null;
   if (컷표파일) {
@@ -994,25 +1169,28 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
     if (출력) { fs.mkdirSync(출력, { recursive: true }); fs.writeFileSync(path.join(출력, '귀.json'), JSON.stringify(귀, null, 1), 'utf8'); }
     const 걸림 = 귀.수.걸림 + 귀.수.다시재지못함;
     const 귀문제 = ['못 들음', '못 믿음', '기한 넘김', '본보기 없음'].includes(귀.모델의귀.상태);
-    return { 귀, 끝코드: 걸림 ? 1 : (귀문제 || 귀.상태 === '보이기만') ? 2 : 0 };
+    return { 귀, 끝코드: 걸림 ? 1 : (귀문제 || ['보이기만', '못 잼'].includes(귀.상태)) ? 2 : 0 };
   };
 
-  // 1. 소리
-  const x16 = 풀기(영상, 재는율);
-  const 길이초 = x16.length / 재는율;
-  if (!x16.length) { 귀.상태 = '말 없음'; 귀.상태까닭.push('최종본에 소리 줄기가 없다'); 귀.모델의귀.상태 = '들을 줄 없음'; return 끝내기(); }
-
-  // 2. 줄
+  // 1. 줄(소리보다 먼저 — 대사가 있는 편의 소리 없는 최종본을 「말 없음」으로 넘기지 않게)
   const 얻음 = 줄얻기({ 표, 편, 자막, 줄파일 });
   경고.push(...얻음.알림);
   귀.줄얻은길 = 얻음.길;
+
+  // 2. 소리 — 소리 줄기가 없으면 원고 없는 편은 「말 없음」, 대사가 있는 편은 「소리 없음」(걸림, 끝 코드 1 — GD5)
+  const x16 = 풀기(영상, 재는율);
+  const 길이초 = x16.length / 재는율;
+  if (!x16.length) {
+    귀.모델의귀.상태 = '들을 줄 없음';
+    if (얻음.길 !== '받아쓰기' && 얻음.줄.length) { 귀.상태 = '소리 없음'; 귀.상태까닭.push(`대사가 ${얻음.줄.length}줄 있는데 최종본에 소리 줄기가 없다`); } else { 귀.상태 = '말 없음'; 귀.상태까닭.push('최종본에 소리 줄기가 없다'); }
+    return 끝내기();
+  }
   const 원고있음 = 얻음.길 !== '받아쓰기';
   const 언어 = 원고있음 ? 언어고르기(얻음.줄) : null;
 
   // 3. 받아쓰기(낱말 파일 → 캐시 → 로컬 받아쓰기)
   const 받모델 = (설정.받아쓰기 && 설정.받아쓰기.모델) || 'large-v3-turbo';
   const 소리지문 = sha(pcm16(x16));
-  const 캐시폴더 = 캐시자리(캐시);
   let 받 = null;
   const 낱말파일 = 낱말파일찾기(영상, 영상지문);
   if (낱말파일) {
@@ -1026,24 +1204,33 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
       try {
         const wav = path.join(방, 'final16k.wav');
         wav쓰기(wav, x16, 재는율);
-        const r = await (deps.받아쓰기 || 기본받아쓰기)({ 소리: wav, 모델: 받모델, 언어, 시간Ms: 남은Ms() });
+        const r = await (deps.받아쓰기 || 기본받아쓰기)({ 소리: wav, 모델: 받모델, 언어, 시간Ms: Math.max(1000, 남은Ms()) });
+        if (!r || !Array.isArray(r.토막)) throw new Error('받아쓰기가 토막 목록을 내지 않았다');
         받 = { 토막: r.토막 || [], 낱말: (r.토막 || []).flatMap((s) => s.낱말 || []) };
         귀.받아쓰기 = { 길: '로컬 받아쓰기', 모델: 받모델 };
-        캐시쓰기(캐시폴더, 열쇠, { 판: 1, 토막: 받.토막 });
       } catch (e) {
         귀.받아쓰기 = { 길: '못 함', 모델: 받모델, 까닭: String(e.message || e).slice(0, 200) };
         경고.push(`받아쓰기를 못 했다: ${String(e.message || e).slice(0, 200)}`);
       } finally { fs.rmSync(방, { recursive: true, force: true }); }
+      // 캐시 자리가 막히면(GC1) 받아쓰기 실패로 삼키지 않고 멈춘다 — 받아쓰기 try 밖에서 쓴다
+      if (받) 캐시쓰기(캐시폴더, 열쇠, { 판: 1, 토막: 받.토막 });
     }
   }
 
   // 4. 줄 구간
   let 줄들;
   if (!원고있음) {
-    const 토막 = ((받 && 받.토막) || []).filter((s) => 말인가(s.글) || 정리글(s.글).length >= 2);
+    // 받아쓰기를 못 했으면 말이 없다고 할 수 없다 — 「못 잼」(끝 코드 2, GD5)
+    if (!받) {
+      귀.상태 = '못 잼';
+      귀.상태까닭.push(`원고가 없고 받아쓰기를 못 해 말을 재지 못했다(${(귀.받아쓰기 && 귀.받아쓰기.까닭) || '까닭 모름'})`);
+      귀.모델의귀.상태 = '들을 줄 없음';
+      return 끝내기();
+    }
+    const 토막 = (받.토막 || []).filter((s) => 말토막인가(s.글));
     if (!토막.length) {
       귀.상태 = '말 없음';
-      귀.상태까닭.push(받 ? '원고가 없고 받아쓰기도 말을 찾지 못했다' : '원고가 없고 받아쓰기를 못 했다');
+      귀.상태까닭.push('원고가 없고 받아쓰기도 말을 찾지 못했다');
       귀.모델의귀.상태 = '들을 줄 없음';
       return 끝내기();
     }
@@ -1148,9 +1335,16 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
   const 지금이름 = new Set(줄들.map((z) => z.이름));
   const 앞걸림 = 앞줄.filter((z) => /^걸림/.test(z.판정));
   const 앞귀확인 = 앞줄.filter((z) => /^확인/.test(z.판정) && Array.isArray(z.출처) && z.출처.includes('모델'));
-  const 앞확인이름 = new Set(앞귀확인.filter((z) => 지금이름.has(z.이름)).map((z) => z.이름));
+  // 앞 회차 모델 확인 — 이름 → 그때 모델이 걸은 갈래(다시 걸렸을 때 같은 갈래인지 견준다, GD11). 줄의 「갈래」에는 기계가 걸은 갈래가 섞여 있어
+  // 기계만 먹먹함을 걸었던 줄을 모델이 처음 먹먹함으로 걸었을 때 두 번 확인으로 읽지 않게 모델 갈래만 쓴다(GPT 6.2 재검수 GC11)
+  const 앞확인이름 = new Map(앞귀확인.filter((z) => 지금이름.has(z.이름)).map((z) => [z.이름, new Set(모델갈래읽기(z))]));
+  // 이름이 사라진 앞 회차 확인 줄 — 컷마다 모두 잇는다(한 컷에 둘 이상이어도 빠뜨리지 않게, GD12)
   const 앞확인사라진컷 = new Map();
-  for (const z of 앞귀확인) if (!지금이름.has(z.이름) && z.컷) 앞확인사라진컷.set(z.컷, z);
+  for (const z of 앞귀확인) {
+    if (지금이름.has(z.이름) || !z.컷) continue;
+    if (!앞확인사라진컷.has(z.컷)) 앞확인사라진컷.set(z.컷, []);
+    앞확인사라진컷.get(z.컷).push(z);
+  }
 
   // 7. 모델의 귀
   const 켠 = new Set(Object.entries(귀설정.갈래 || {}).filter(([, x]) => x.세기 !== '끔').map(([k]) => k));
@@ -1224,27 +1418,36 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
           return 맞는.length === 1 ? 맞는[0].파일 : null;
         };
         const 듣기 = deps.듣기 || 구독듣기만들기({ runAgy: deps.runAgy || null, 계정: deps.계정 || null, 고르기: deps.고르기 || null, model: 귀설정.모델 || 관문.기본모델(), thinking: 귀설정.생각 || 'medium', timeoutMs: 150_000 });
+        const 갈래지문 = 갈래지문짓기(귀설정.갈래 || {}, 켠);
         const 다시 = Math.max(0, Number(귀설정.다시듣기 ?? 1));
         const 닮음최소 = Number(귀설정.들린말닮음최소 ?? 0.5);
         const 묶음 = Math.max(1, Number(귀설정.묶음 ?? 3));
         const 원고글 = (z) => (원고있음 ? z.글 : null);
         const 기준받아쓰기 = (z) => z.들은글 || '';
+        // 캐시 열쇠에 지금의 들린 말 닮음 문턱을 넣는다 — 문턱을 올리면 옛 문턱으로 받은 캐시 판정을 다시 쓰지 않는다(GPT 6.2 재검수 GC10)
+        const 귀캐시열쇠 = (z) => 캐시열쇠(잘린.get(z.이름).지문, 고름.묶음지문, 모델이름, 원고글(z) ?? '', `${갈래지문}\n닮음최소=${닮음최소}`);
         let 멈춤 = null;
+        const 기한멈춤 = () => ({ 상태: '기한 넘김', 까닭: `기한 ${Math.round(기한Ms / 1000)}초를 넘겼다` });
+        // 부를 때마다 남은 기한을 넘기고, 답이 온 뒤에도 기한을 본다 — 넘겼으면 받은 답은 쓰되 더 부르지 않는다(GD9)
         const 한번듣기 = async (대상, salt) => {
-          if (남은Ms() <= 0) { 멈춤 = { 상태: '기한 넘김', 까닭: `기한 ${Math.round(기한Ms / 1000)}초를 넘겼다` }; return null; }
+          if (남은Ms() <= 0) { 멈춤 = 기한멈춤(); return null; }
           let r;
-          try { r = await 귀한묶음듣기({ 대상, 본보기: 고름, 듣기, salt, 다시 }); } catch (e) { r = { ok: false, 까닭: String(e.message || e), 호출: 0 }; }
+          try { r = await 귀한묶음듣기({ 대상, 본보기: 고름, 듣기, salt, 다시, 남은: 남은Ms }); } catch (e) { r = { ok: false, 까닭: String(e.message || e), 호출: 0 }; }
           귀.모델의귀.agy호출 += r.호출 || 0;
+          if (r.기한넘김 || (!r.ok && 남은Ms() <= 0)) { 멈춤 = 기한멈춤(); return null; }
           if (!r.ok) { 멈춤 = { 상태: '못 들음', 까닭: r.까닭 }; return null; }
-          if (!r.믿음) { 멈춤 = { 상태: '못 믿음', 까닭: r.까닭 }; return null; }
+          if (!r.믿음) { 멈춤 = { 상태: 남은Ms() <= 0 ? '기한 넘김' : '못 믿음', 까닭: r.까닭 }; return null; }
+          if (남은Ms() <= 0) 멈춤 = 기한멈춤();
           return r;
         };
         // 캐시
         const 남은 = [];
         for (const z of 들을차례) {
-          const 열쇠 = 캐시열쇠(잘린.get(z.이름).지문, 고름.묶음지문, 모델이름);
+          const 열쇠 = 귀캐시열쇠(z);
           const c = 캐시읽기(캐시폴더, 열쇠);
-          if (c && ['통과', '확인', '참고'].includes(c.결과)) 들음.set(z.이름, { ...c, 캐시: true });
+          // 캐시에서 꺼낸 답도 지금 받아쓰기와 지금 문턱으로 들린 말을 다시 견준다 — 하나라도 어긋나면 캐시를 쓰지 않고 다시 듣는다(GC10)
+          const 답닮음 = c && Array.isArray(c.답들) && c.답들.length && c.답들.every((d) => d && typeof d.들린말 === 'string' && 닮음셈(기준받아쓰기(z), d.들린말) >= 닮음최소);
+          if (c && ['통과', '확인', '참고'].includes(c.결과) && 답닮음) 들음.set(z.이름, { ...c, 캐시: true });
           else 남은.push(z);
         }
         for (let i = 0; i < 남은.length && !멈춤; i += 묶음) {
@@ -1257,9 +1460,11 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
             if (닮음셈(기준받아쓰기(z), 답.들린말) < 닮음최소) { 버림.set(z.이름, '들린 말이 로컬 받아쓰기와 어긋나 답을 버렸다'); continue; }
             const 갈래 = 답갈래(답, { 원고글: 원고글(z), 켠 });
             const 기록 = { 결과: '통과', 갈래: [], 답들: [답], 들은소리: '최종본', 들은횟수: 1, 캐시: false };
-            if (갈래.size && 앞확인이름.has(z.이름)) {
-              // 앞 회차에 확인으로 남은 줄을 다시 들어 또 걸렸다 — 앞 회차가 첫 들음이라 확인 그대로다(장 「귀의 줄을 다시 회차에서 잇는 법」)
-              Object.assign(기록, { 결과: '확인', 갈래: [...갈래], 앞회차와함께: true });
+            // 앞 회차에 확인으로 남은 줄이 같은 갈래로 또 걸렸으면 앞 회차가 첫 들음이라 확인 그대로다(장 「귀의 줄을 다시 회차에서 잇는 법」).
+            // 갈래가 다르면(앞 먹먹함 · 이번 억양) 두 번 확인된 것이 아니라 이번 갈래의 확인 청취를 한다(GD11)
+            const 앞같은 = 앞확인이름.has(z.이름) ? [...갈래].filter((g) => 앞확인이름.get(z.이름).has(g)) : [];
+            if (앞같은.length) {
+              Object.assign(기록, { 결과: '확인', 갈래: 앞같은, 앞회차와함께: true });
             } else if (갈래.size) {
               // 확인 청취 — 그 줄 하나와 본보기만 순서를 바꿔 다시 듣는다(억양 · 말투로만 걸렸으면 섞기 전 목소리가 맞을 때 그것으로)
               const 억양만 = [...갈래].every((g) => 귀갈래묶음.억양.includes(g));
@@ -1268,7 +1473,6 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
               const 답2 = c && c.답[z.이름];
               if (!c || !답2 || 닮음셈(기준받아쓰기(z), 답2.들린말) < 닮음최소) {
                 Object.assign(기록, { 결과: '참고', 갈래: [...갈래], 다시못들음: true });
-                if (c) 멈춤 = null; // 이 줄만 다시 못 들은 것(답 빠짐 · 들린 말 어긋남)
               } else {
                 const 갈래2 = 답갈래(답2, { 원고글: 원고글(z), 켠 });
                 const 같은 = [...갈래].filter((g) => 갈래2.has(g));
@@ -1276,10 +1480,12 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
               }
             }
             들음.set(z.이름, 기록);
-            if (!기록.다시못들음) 캐시쓰기(캐시폴더, 캐시열쇠(잘린.get(z.이름).지문, 고름.묶음지문, 모델이름), { 판: 1, 결과: 기록.결과, 갈래: 기록.갈래, 답들: 기록.답들, 들은소리: 기록.들은소리, 들은횟수: 기록.들은횟수 });
+            if (!기록.다시못들음) 캐시쓰기(캐시폴더, 귀캐시열쇠(z), { 판: 1, 결과: 기록.결과, 갈래: 기록.갈래, 답들: 기록.답들, 들은소리: 기록.들은소리, 들은횟수: 기록.들은횟수 });
           }
         }
         if (멈춤) 귀상태(멈춤.상태, String(멈춤.까닭 || '').slice(0, 300));
+        // 들을 줄이 있는데 판정을 하나도 얻지 못했으면(답에서 모두 빠짐 · 받아쓰기와 어긋나 모두 버림) 들은 것이 아니다(GD7)
+        else if (들을차례.length && !들음.size) 귀상태('못 들음', `들을 줄 ${들을차례.length}개의 판정을 하나도 얻지 못했다(답 빠짐 ${들을차례.length - 버림.size} · 받아쓰기와 어긋나 버림 ${버림.size})`);
         else 귀상태('들음', '');
       } finally { fs.rmSync(방, { recursive: true, force: true }); }
     }
@@ -1315,7 +1521,11 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
     let 이어온고칠 = null;
     if (앞걸린 && z.시작 === null) { 출처.push('기계'); 갈래 = 앞걸린.갈래 || []; 이어온고칠 = 고칠잇기(앞걸린); }
     if (/^확인\(다시/.test(판정) && !출처.includes('모델')) { 출처.push('모델'); 갈래 = ((앞귀확인.find((y) => y.이름 === z.이름) || {}).갈래) || 갈래; }
-    판정모음.push({ z, 판정, 출처, 갈래, 이어온고칠 });
+    // 모델이 걸은 갈래만 따로 남긴다 — 다음 회차가 「모델이 같은 갈래를 두 번」을 기계 갈래와 섞지 않고 견준다(GC11)
+    const d모델 = z.시작 === null ? null : 들음.get(z.이름);
+    const 앞모델갈래 = 앞확인 ? [...앞확인이름.get(z.이름)] : [];
+    const 모델갈래 = d모델 ? (d모델.결과 === '확인' ? [...d모델.갈래] : []) : 출처.includes('모델') ? 앞모델갈래 : [];
+    판정모음.push({ z, 판정, 출처, 갈래, 이어온고칠, 모델갈래 });
   }
   // 원고가 바뀌어 이름이 사라진 앞 회차 줄 — 걸림은 그 컷에 못 맞춘 줄이 있으면 그 줄로, 모델의 확인은 그 컷을 아무도 다시 듣지 못했으면 이어 남긴다
   const 이어온 = [];
@@ -1323,18 +1533,23 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
     const 못 = 판정모음.find((p) => p.z.컷 === y.컷 && p.z.시작 === null && p.판정 === '구간 못 맞춤');
     if (못) { 못.판정 = '걸림(다시 재지 못함)'; 못.출처.push('기계'); 못.갈래 = y.갈래 || []; 못.이어온이름 = y.이름; 못.이어온고칠 = 고칠잇기(y); }
   }
-  for (const [컷, y] of 앞확인사라진컷) {
-    if (!판정모음.some((p) => p.z.컷 === 컷 && 들음.has(p.z.이름))) 이어온.push({ 이름: y.이름, 컷, 시작: (y.초 || [])[0] ?? null, 끝: (y.초 || [])[1] ?? null, 판정: '확인(다시 듣지 못함)', 출처: ['모델'], 갈래: y.갈래 || [], 이어옴: '앞 회차의 모델 확인(줄 이름이 바뀜)' });
+  for (const [컷, ys] of 앞확인사라진컷) {
+    if (판정모음.some((p) => p.z.컷 === 컷 && 들음.has(p.z.이름))) continue;
+    for (const y of ys) {
+      const 모델갈래 = 모델갈래읽기(y);
+      이어온.push({ 이름: y.이름, 컷, 시작: (y.초 || [])[0] ?? null, 끝: (y.초 || [])[1] ?? null, 판정: '확인(다시 듣지 못함)', 출처: ['모델'], 갈래: y.갈래 || [], ...(모델갈래.length ? { 모델갈래 } : {}), 이어옴: '앞 회차의 모델 확인(줄 이름이 바뀜)' });
+    }
   }
   // 소리.귀판단 — 걸림은 확인으로 한 단계만, 확인은 그대로, 어느 쪽이든 「일부러」로 남는다
   const 귀판단 = 표 && 표.소리 && 표.소리.귀판단 && typeof 표.소리.귀판단 === 'object' ? 표.소리.귀판단 : {};
   const 일부러 = (이름, 판정) => {
-    const 까닭 = typeof 귀판단[이름] === 'string' && 귀판단[이름].trim() ? 귀판단[이름].trim().slice(0, 200) : null;
+    // 까닭은 한 줄로 편다 — 여러 줄이면 보고.md 맨 위 한 줄이 갈라져 다시 돌릴 때마다 남는다(GD3)
+    const 까닭 = typeof 귀판단[이름] === 'string' && 귀판단[이름].trim() ? 귀판단[이름].replace(/\s+/g, ' ').trim().slice(0, 200) : null;
     if (!까닭) return { 판정, 일부러: null };
     return { 판정: 판정 === '걸림' ? '확인' : 판정, 일부러: 까닭 };
   };
   귀.줄 = [
-    ...판정모음.map(({ z, 판정, 출처, 갈래, 이어온이름, 이어온고칠 }) => {
+    ...판정모음.map(({ z, 판정, 출처, 갈래, 이어온이름, 이어온고칠, 모델갈래 }) => {
       const 매김 = 일부러(z.이름, 판정);
       const d = 들음.get(z.이름);
       return {
@@ -1343,7 +1558,7 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
         값: z.값, 잘림근거: z.잘림근거, 보인: z.보인 || {}, 걸린항목: z.걸린항목 || [],
         모델: d ? { 결과: d.결과, 갈래: d.갈래, 답들: d.답들, 들은소리: d.들은소리, 들은횟수: d.들은횟수, 캐시: !!d.캐시, ...(d.다시못들음 ? { 다시못들음: true } : {}), ...(d.앞회차와함께 ? { 앞회차와함께: true } : {}) }
           : 버림.has(z.이름) ? { 결과: '버림', 까닭: 버림.get(z.이름) } : null,
-        판정: 매김.판정, 출처: [...new Set(출처)], 갈래, ...(매김.일부러 ? { 일부러: 매김.일부러 } : {}), ...(이어온이름 ? { 이어온이름 } : {}),
+        판정: 매김.판정, 출처: [...new Set(출처)], 갈래, ...(모델갈래.length ? { 모델갈래 } : {}), ...(매김.일부러 ? { 일부러: 매김.일부러 } : {}), ...(이어온이름 ? { 이어온이름 } : {}),
         ...(이어온고칠 ? { 이어온고칠 } : {}),
       };
     }),
@@ -1352,9 +1567,22 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
   // 편 하나의 값
   if (편매김) {
     const 걸린 = 편매김.걸린;
-    const 판정 = 걸린.some((x) => x.세기 === '걸림') ? '걸림' : 걸린.some((x) => x.세기 === '확인') ? '확인' : '통과';
+    let 판정 = 걸린.some((x) => x.세기 === '걸림') ? '걸림' : 걸린.some((x) => x.세기 === '확인') ? '확인' : '통과';
+    let 갈래 = 걸린.length ? ['편 빠르기'] : [];
+    let 이어온고칠 = null;
+    // 앞 회차에 편 빠르기가 걸렸는데 이번에 제대로 다시 재지 못했으면(정렬기 없음 · 보이기만 · 잰 줄 없음) 풀지 않고 잇는다(GD1).
+    // 문턱을 잰 컨셉 밖이라 숫자만 보인 것은 재지 못한 것이 아니라 이 편에 걸지 않는 것이다
+    const 앞편 = 앞걸림.find((y) => y.이름 === 편줄이름);
+    const 다시못잼 = 편값 == null || 보이기만 || 거친;
+    if (앞편 && 다시못잼 && !컨셉밖.includes('편빠르기') && 판정 === '통과') {
+      판정 = '걸림(다시 재지 못함)';
+      갈래 = Array.isArray(앞편.갈래) && 앞편.갈래.length ? 앞편.갈래.map(String) : ['편 빠르기'];
+      이어온고칠 = 고칠잇기(앞편);
+      경고.push(`앞 회차(${앞.폴더})의 편 빠르기 걸림을 이번에 다시 재지 못해(${편값 == null ? '잰 줄 없음' : 보이기만 ? '보이기만' : '정렬기로 구간을 맞추지 못함'}) 걸림으로 잇는다`);
+    }
     const 매김 = 일부러(편줄이름, 판정);
-    귀.편 = { 이름: 편줄이름, 컷: null, 값: { 편빠르기: 편값 == null ? null : 반올림(편값, 2) }, 보인: 편매김.보인, 걸린항목: 걸린, 판정: 매김.판정, 출처: 걸린.length ? ['기계'] : [], 갈래: 걸린.length ? ['편 빠르기'] : [], ...(매김.일부러 ? { 일부러: 매김.일부러 } : {}) };
+    귀.편 = { 이름: 편줄이름, 컷: null, 값: { 편빠르기: 편값 == null ? null : 반올림(편값, 2) }, 보인: 편매김.보인, 걸린항목: 걸린, 판정: 매김.판정, 출처: 걸린.length || 이어온고칠 ? ['기계'] : [], 갈래,
+      ...(이어온고칠 ? { 이어온고칠 } : {}), ...(매김.일부러 ? { 일부러: 매김.일부러 } : {}) };
   }
   // 편의 상태는 켠 귀가 막혔을 때만 내린다(설정 끔 · --귀없이는 「잼」 그대로 — 맨 위 글은 그래도 모델의 귀가 듣지 않았다고 적는다)
   if (귀.상태 === '잼' && 귀.모델의귀.상태 === '못 믿음') 귀.상태 = '귀 못 믿음';
@@ -1362,12 +1590,25 @@ async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없�
   return 끝내기();
 }
 
+/* 귀결과 줄에서 모델이 걸은 갈래만 → [갈래]. 「모델갈래」 칸(이 판부터 적는다)이 있으면 그것, 모델 답이 확인이면 그 답의 갈래,
+ * 둘 다 없는 옛 줄은 「갈래」에서 기계가 걸은 항목의 갈래를 뺀다(GPT 6.2 재검수 GC11) */
+function 모델갈래읽기(z) {
+  if (!z || typeof z !== 'object') return [];
+  if (Array.isArray(z.모델갈래)) return z.모델갈래.map(String);
+  if (z.모델 && z.모델.결과 === '확인' && Array.isArray(z.모델.갈래)) return z.모델.갈래.map(String);
+  // 기계 항목은 귀.json 줄의 걸린항목, 귀결과.json 줄의 세기(항목 → 세기) 칸에 있다
+  const 기계항목들 = [...(Array.isArray(z.걸린항목) ? z.걸린항목.map((x) => x && x.항목) : []), ...(z.세기 && typeof z.세기 === 'object' ? Object.keys(z.세기) : [])];
+  const 기계 = new Set(기계항목들.map((k) => 항목갈래[k]).filter(Boolean));
+  return (Array.isArray(z.갈래) ? z.갈래.map(String) : []).filter((g) => !기계.has(g));
+}
+
 function 줄셈(귀) {
   const 모두 = [...(귀.줄 || []), ...(귀.편 ? [귀.편] : [])];
   const 셈 = (f) => 모두.filter(f).length;
   return {
     줄: (귀.줄 || []).filter((z) => !z.이어옴).length,
-    걸림: 셈((z) => z.판정 === '걸림'),
+    // 대사가 있는데 소리 줄기가 없는 최종본은 걸림 하나로 센다 — 귀결과.json · 판 도구 요약 · 영상관문대조가 같은 수를 읽게(origin-261205-video-gate-e GD2)
+    걸림: 셈((z) => z.판정 === '걸림') + (귀.상태 === '소리 없음' ? 1 : 0),
     다시재지못함: 셈((z) => z.판정 === '걸림(다시 재지 못함)'),
     확인: 셈((z) => z.판정 === '확인'),
     다시듣지못함: 셈((z) => z.판정 === '확인(다시 듣지 못함)'),
@@ -1407,6 +1648,7 @@ function 귀결과만들기(귀) {
       세기: Object.fromEntries(항목들.map((x) => [x.항목, x.세기])),
       고칠곳: [...new Set([...걸린쪽.map((x) => x.고칠곳), ...이은.고칠곳].filter(Boolean))],
       고칠법: [...new Set([...걸린쪽.map((x) => x.고칠법), ...이은.고칠법].filter(Boolean))],
+      ...(Array.isArray(z.모델갈래) && z.모델갈래.length ? { 모델갈래: z.모델갈래 } : {}),
       ...(z.일부러 ? { 일부러: z.일부러 } : {}),
     };
   });
@@ -1425,15 +1667,17 @@ function 귀결과만들기(귀) {
 const 초글 = (초) => (초 && 초[0] != null ? `${Number(초[0]).toFixed(1)}초` : '초 모름');
 function 맨위글(결과) {
   const 조각 = [];
+  if (결과.상태 === '소리 없음') 조각.push('대사가 있는데 최종본에 소리가 없다');
+  if (결과.상태 === '못 잼') 조각.push('받아쓰기를 못 해 말을 재지 못했다');
   if (결과.줄얻은길 === '받아쓰기') 조각.push(원고없음글);
   if (결과.상태 === '보이기만') 조각.push('구간을 못 맞춘 줄이 절반을 넘어 귀는 숫자만 보였다');
   else if (결과.정렬 && !['정렬기', '못 함'].includes(결과.정렬) && 결과.상태 !== '말 없음' && 결과.수 && 결과.수.줄 > 결과.수.못맞춤) 조각.push(거친구간글);
-  if (결과.모델의귀 && 결과.모델의귀.상태 !== '들음' && 결과.상태 !== '말 없음') 조각.push(못들음글);
+  if (결과.모델의귀 && 결과.모델의귀.상태 !== '들음' && !['말 없음', '소리 없음', '못 잼'].includes(결과.상태)) 조각.push(못들음글);
   const 먼저 = 결과.먼저들어보실자리 || [];
   조각.push(먼저.length
     ? `먼저 들어 보실 자리 ${먼저.length}곳: ${먼저.map((z) => `${초글(z.초)} ${z.컷 || '컷 없음'} ${(z.갈래 || []).join(' · ') || z.판정}${z.일부러 ? `(일부러: ${z.일부러})` : ''}`).join(' / ')}`
     : '먼저 들어 보실 자리 없음');
-  return `귀 — ${조각.join('. ')} ${맨위표식}`;
+  return `귀 — ${조각.join('. ')} ${맨위표식}`.replace(/[\r\n]+/g, ' ');
 }
 function 귀절(결과) {
   const 수 = 결과.수;
@@ -1449,15 +1693,54 @@ function 귀절(결과) {
     : ['걸리거나 확인인 줄이 없다.'];
   return [절시작, ...머리, ...표, 절끝].join('\n');
 }
-// 보고.md에 제 절과 맨 위 한 줄만 쓴다(여러 번 돌려도 한 벌) → 새 글
+/* 보고.md에 제 절과 맨 위 한 줄만 쓴다(여러 번 돌려도 한 벌) → 새 글.
+ * 표식은 줄 단위로만 찾는다(GD3) — 절은 줄 전체가 절시작인 줄부터 줄 전체가 절끝인 줄까지(마지막 한 벌, 늘 맨 끝에 쓴다), 맨 위 글은 「귀 — 」로 시작해
+ * 맨위표식으로 끝나는 덩이(옛 판의 여러 줄 「일부러」 까닭으로 갈라진 덩이도 「귀 — 」 줄부터 표식 줄까지 함께)다. 검수자 메모가 표식을 글 안에 따와도 건드리지 않는다. */
 function 보고고치기(글, 결과) {
   let 줄들 = String(글).split('\n');
-  const 표식줄 = 줄들.findIndex((l) => l.includes(맨위표식));
-  if (표식줄 >= 0) 줄들.splice(표식줄, 표식줄 === 0 && /^\r?$/.test(줄들[1] ?? 'x') ? 2 : 1);
-  let 본 = 줄들.join('\n');
-  const a = 본.indexOf(절시작); const b = 본.indexOf(절끝);
-  if (a >= 0 && b > a) 본 = `${본.slice(0, a).replace(/[\r\n]+$/, '')}\n${본.slice(b + 절끝.length).replace(/^[\r\n]+/, '\n')}`;
-  본 = 본.replace(/[\r\n]+$/, '');
+  const 맨줄 = (l) => l.replace(/\r$/, '').trim();
+  // 코드 펜스(``` · ~~~) 안의 줄 — 맨 위 덩이와 절의 표식을 찾을 때 모두 건너뛴다(펜스 여닫는 줄도 안으로 센다)
+  const 펜스표 = (xs) => {
+    const 안 = [];
+    let 펜스 = null;
+    for (const l of xs) {
+      const m = /^(`{3,}|~{3,})/.exec(맨줄(l));
+      // 닫는 줄은 펜스 뒤에 빈칸 · 탭만 둔다(CommonMark) — 「~~~python」처럼 정보 글이 붙은 줄은 닫지 않는다(origin-261205-video-gate-e GD5)
+      const 닫음 = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(l.replace(/\r$/, ''));
+      if (펜스) { 안.push(true); if (닫음 && 닫음[1][0] === 펜스[0] && 닫음[1].length >= 펜스.length) 펜스 = null; continue; }
+      if (m) { 펜스 = m[1]; 안.push(true); continue; }
+      안.push(false);
+    }
+    return 안;
+  };
+  // 맨 위 덩이: 「귀 — 」로 시작하는 줄부터 맨위표식으로 끝나는 줄까지(사이에 빈 줄 · 제목이 없을 때만 — 옛 판의 여러 줄 「일부러」 까닭).
+  // 검수자 메모가 코드 블록으로 따온 맨 위 줄은 덩이로 보지 않는다 — 펜스 안 줄을 지우면 메모의 코드 블록이 깨진다(GPT 검수 GC5)
+  let 맨위펜스 = 펜스표(줄들);
+  for (let i = 줄들.length - 1; i >= 0; i -= 1) {
+    if (맨위펜스[i] || !맨줄(줄들[i]).endsWith(맨위표식)) continue;
+    let 첫 = -1;
+    for (let j = i; j >= Math.max(0, i - 30); j -= 1) {
+      if (맨위펜스[j]) break;
+      if (/^귀 — /.test(맨줄(줄들[j]))) { 첫 = j; break; }
+      if (j < i && (!맨줄(줄들[j]) || /^#/.test(맨줄(줄들[j])))) break;
+    }
+    if (첫 < 0) continue;
+    const 빈줄도 = 첫 === 0 && /^\r?$/.test(줄들[i + 1] ?? 'x') ? 1 : 0;
+    줄들.splice(첫, i - 첫 + 1 + 빈줄도);
+    맨위펜스 = 펜스표(줄들);
+    i = 첫;
+  }
+  // 절: 줄 전체가 절시작인 줄(뒤에서부터)과 그 아래에서 가장 먼저 나오는 줄 전체가 절끝인 줄 사이. 코드 펜스(``` · ~~~) 안의 줄은 표식으로 보지 않는다 —
+  // 마지막 절끝을 짝으로 잡으면 귀 절 뒤에 검수자가 코드 블록으로 따온 절끝까지 그 사이 글을 통째로 지운다(GPT 6.2 재검수 GC3)
+  const 펜스안 = 펜스표(줄들);
+  const 표식줄 = (i, 표식) => !펜스안[i] && 맨줄(줄들[i]) === 표식;
+  let 끝줄 = -1; let 시작줄 = -1;
+  for (let i = 줄들.length - 1; i >= 0 && 시작줄 < 0; i -= 1) {
+    if (!표식줄(i, 절시작)) continue;
+    for (let j = i + 1; j < 줄들.length; j += 1) if (표식줄(j, 절끝)) { 시작줄 = i; 끝줄 = j; break; }
+  }
+  if (시작줄 >= 0) 줄들.splice(시작줄, 끝줄 - 시작줄 + 1);
+  const 본 = 줄들.join('\n').replace(/[\r\n]+$/, '');
   줄들 = 본.split('\n');
   const 제목 = 줄들.findIndex((l) => /^#\s/.test(l));
   if (제목 >= 0) 줄들.splice(제목 + 1, 0, 맨위글(결과)); else 줄들.unshift(맨위글(결과), '');
@@ -1469,6 +1752,23 @@ function 싣기(폴더) {
   const 귀파일 = path.join(검수폴더, '판', '귀.json');
   let 귀;
   try { 귀 = JSON.parse(fs.readFileSync(귀파일, 'utf8')); } catch { return { 끝코드: 3, 까닭: '판/귀.json이 없다 — 마감 관문 판(영상관문판.py --관문 마감)이 마감귀를 돌렸는지 본다' }; }
+  // 같은 마감 폴더를 다시 쓴 회차에서 이번 마감귀가 막히거나 못 돌았는데 옛 귀.json이 남아 있으면 그 옛 결과를 싣지 않는다(GPT 검수 GC6).
+  // 판 도구가 판목록에 적은 이번 회차의 마감귀 상태와 최종본 지문으로 가린다 — 판목록이 없거나 그 칸이 없는 옛 판(귀.json만 단독으로 만든 경우)은 그대로 싣는다.
+  const 판목록파일 = path.join(검수폴더, '판', '판목록.json');
+  if (fs.existsSync(판목록파일)) {
+    let 판목록;
+    try { 판목록 = JSON.parse(fs.readFileSync(판목록파일, 'utf8')); } catch { return { 끝코드: 3, 까닭: '판/판목록.json을 읽지 못해 귀.json이 이번 회차 결과인지 가리지 못했다 — 싣지 않는다' }; }
+    const 귀상태 = 판목록 && typeof 판목록 === 'object' ? 판목록.마감귀 : undefined;
+    // 「안 켬」(관문이 마감귀를 띄우지 않게 설정된 회차)은 손으로 돌린 귀일 수 있어 막지 않고, 아래 최종본 지문이 이번 회차와 같을 때만 싣는다
+    if (귀상태 !== undefined && !(귀상태 && (귀상태.상태 === '받음' || 귀상태.상태 === '안 켬'))) {
+      return { 끝코드: 2, 까닭: `이번 회차의 마감귀가 결과를 내지 못했다(판목록 마감귀: ${(귀상태 && 귀상태.상태) || '모름'}${귀상태 && 귀상태.까닭 ? ` — ${String(귀상태.까닭).slice(0, 200)}` : ''}) — 남은 판/귀.json은 옛 결과일 수 있어 싣지 않는다` };
+    }
+    const 판지문 = 판목록 && typeof 판목록 === 'object' ? 판목록.최종지문 : undefined;
+    if (판지문 !== undefined) {
+      const 귀지문 = 귀.최종 && 귀.최종.지문;
+      if (!판지문 || 귀지문 !== 판지문) return { 끝코드: 2, 까닭: '판/귀.json의 최종본 지문이 이번 회차 판목록의 최종본 지문과 다르다 — 옛 최종본의 귀라 싣지 않는다' };
+    }
+  }
   const 결과 = 귀결과만들기(귀);
   fs.writeFileSync(path.join(검수폴더, '귀결과.json'), `${JSON.stringify(결과, null, 1)}\n`, 'utf8');
   const 보고 = path.join(검수폴더, '보고.md');
@@ -1544,7 +1844,8 @@ function 화면글(귀) {
     `마감귀 — 상태 ${귀.상태} · 줄 얻은 길 ${귀.줄얻은길 || '없음'} · 줄 ${수.줄}(구간 못 맞춤 ${수.못맞춤}) · 걸림 ${수.걸림 + 수.다시재지못함} · 확인 ${수.확인 + 수.다시듣지못함} · 참고 ${수.참고} · 못 들음 ${수.못들음} · ${귀.걸린초}초`,
     `받아쓰기 ${귀.받아쓰기 ? 귀.받아쓰기.길 : '-'} · 구간 ${귀.정렬 ? 귀.정렬.길 : '-'} · 모델의 귀 ${귀.모델의귀.상태}${귀.모델의귀.까닭 ? `(${귀.모델의귀.까닭})` : ''} · agy ${귀.모델의귀.agy호출}번`,
   ];
-  if (귀.모델의귀.상태 !== '들음' && 귀.상태 !== '말 없음') 줄.push(못들음글);
+  if (귀.상태 === '소리 없음' || 귀.상태 === '못 잼') 줄.push(...귀.상태까닭);
+  if (귀.모델의귀.상태 !== '들음' && !['말 없음', '소리 없음', '못 잼'].includes(귀.상태)) 줄.push(못들음글);
   if (귀.줄얻은길 === '받아쓰기') 줄.push(원고없음글);
   for (const z of 귀.줄) {
     const v = z.값 || {};
@@ -1587,7 +1888,7 @@ async function main(argv = process.argv.slice(2)) {
 
 module.exports = {
   기계값재기, 귀한묶음듣기, 세기매기기, 설정읽기, 문턱거리, 줄얻기, 줄파일읽기, srt읽기, 따옴말들, 이름짓기, 구간맞추기, 붙이기, 나눌자리, 컷구간들, 든컷,
-  닮음셈, 맞는덩이들, 음절수, 들은글, 한자어수, 고유어수, 귀지시문, 귀답틀, 귀답읽기, 본보기검증, 답갈래, 구독듣기만들기, 캐시열쇠, 캐시자리, 앞귀결과찾기,
+  닮음셈, 맞는덩이들, 음절수, 들은글, 한자어수, 고유어수, 고유매김수, 수맞춤, 공개자리막기, 갈래지문짓기, 귀지시문, 귀답틀, 귀답읽기, 본보기검증, 답갈래, 구독듣기만들기, 캐시열쇠, 캐시자리, 앞귀결과찾기,
   낱말파일찾기, 글롭찾기, wav쓰기, wav길이, 소리풀기, 세기띠, 대역재기, ffmpeg있나, 재기, 싣기, 귀결과만들기, 보고고치기, 망가뜨리기, 망가단계, main,
   기본설정, 절시작, 절끝, 맨위표식, 못들음글, 원고없음글, 거친구간글, 편줄이름,
 };

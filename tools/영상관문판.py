@@ -505,7 +505,7 @@ def 경로가림(글):
             spec.loader.exec_module(mod)
             _가림 = mod.mask_paths
         except Exception:  # noqa: BLE001 — cv2 등이 없는 PC
-            _가림 = lambda x: re.sub(r"(?:(?<!\w)[A-Za-z]:[\\/]|\\{2,}|(?<![\w.:/])/(?:Users|home|tmp|var|private|root|mnt|media|Volumes)/)[^\r\n]*", "<경로>", str(x))  # noqa: E731
+            _가림 = lambda x: re.sub(r"(?:(?<!\w)[A-Za-z]:[\\/]|\\{2,}|(?<![\w.:/])/(?:Users|home|tmp|var|private|root|mnt|media|Volumes|opt|srv|run|data|workspace|github)/)[^\r\n]*", "<경로>", str(x))  # noqa: E731
     return _가림(글)
 
 
@@ -586,6 +586,12 @@ def 귀설정읽기():
 def 귀띄우기(편, 최종, 출력, 설정, 기한, 못함, 컷표=None):
     """마감귀를 최종본검사와 나란히 띄운다 → (일, 끝 시각) | None. 앞에 남은 귀.json은 지운다 — 이번 회차가 못 쓰면 옛 귀를 받지 않게.
     컷표를 주면 귀도 그 표를 읽는다(이름이 컷표.json이 아닌 표로 관문을 돌려도 판과 귀가 같은 표를 본다)."""
+    # 귀.json에는 들린 말 · 원고 글이 든다 — 출력이 git 무시 규칙에 걸리지 않는 자리(--출력을 빼면 기본 <편>/검수/판_마감)면 귀를 띄우지 않는다(GPT 검수 GE1).
+    # 자리를 먼저 묻고, 받는 자리일 때만 앞에 남은 귀.json을 지운다 — 올라가는 자리(추적되는 파일일 수 있다)의 파일을 지우지 않는다(GPT 6.2 재검수 GC2)
+    됨, 까닭 = 안올라가는지([출력 / "귀.json", 출력 / "마감귀.오류.txt"])
+    if not 됨:
+        못함.append(f"마감귀를 띄우지 않음: {경로가림(까닭)} — 마감 판은 <편>/검수/마감_<YYYYMMDD-HHmm>/판(무시되는 자리)에 짓는다")
+        return None
     (출력 / "귀.json").unlink(missing_ok=True)
     try:
         with open(출력 / "마감귀.오류.txt", "w", encoding="utf-8") as 오류:
@@ -607,17 +613,18 @@ def 귀받기(일, 끝시각, 출력, 도구, 못함):
         일.wait()
         못함.append("마감귀가 제 기한과 여유를 넘겨 멈춤 — 귀.json을 못 받음")
         도구.append({"이름": "마감귀", "끝코드": None, "요약": "시간 넘김 — 못 받음"})
-        return
+        return {"상태": "못함", "까닭": "시간 넘김"}
     try:
         수 = json.loads((출력 / "귀.json").read_text(encoding="utf-8"))["수"]
         셈 = {k: int(수.get(k) or 0) for k in ("줄", "걸림", "다시재지못함", "확인", "다시듣지못함", "참고", "못맞춤", "못들음")}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         못함.append(f"마감귀 결과(귀.json)를 못 받음(끝 코드 {코드}) — 출력 폴더 마감귀.오류.txt를 본다")
         도구.append({"이름": "마감귀", "끝코드": 코드, "요약": "결과 없음"})
-        return
+        return {"상태": "못함", "까닭": f"결과 없음(끝 코드 {코드})"}
     도구.append({"이름": "마감귀", "끝코드": 코드,
                "요약": f"줄 {셈['줄']} · 걸림 {셈['걸림'] + 셈['다시재지못함']} · 확인 {셈['확인'] + 셈['다시듣지못함']} · 참고 {셈['참고']}"
                       f" · 못 맞춤 {셈['못맞춤']} · 못 들음 {셈['못들음']}"})
+    return {"상태": "받음", "까닭": ""}
 
 
 # ── 본보기 견줌(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 3부) ──
@@ -782,11 +789,16 @@ def 견줌놓일파일(판폴더, 메모뿌리, 칸, 잴수):
     return out
 
 
+# 물려받은 GIT_DIR · GIT_CEILING_DIRECTORIES 따위가 있으면 추적 저장소를 저장소 밖으로 잘못 읽는다 — git을 부를 때 GIT_로 시작하는 변수를 모두 뺀다(GC5 · GA14)
+def 깃환경():
+    return {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+
+
 def 깃뿌리(폴더):
     """그 폴더를 품은 git 작업 폴더의 뿌리 | None(저장소 밖) | {"모름": 까닭}(git을 못 불렀거나 답이 이상한데 위에 .git이 있다)"""
     try:
         r = subprocess.run(["git", "-C", str(폴더), "--no-optional-locks", "-c", "core.quotepath=off", "rev-parse", "--show-toplevel"],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+                           env=깃환경(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         까닭 = None if r.returncode == 0 else f"끝 코드 {r.returncode}"
     except (OSError, subprocess.TimeoutExpired) as e:
         r, 까닭 = None, type(e).__name__
@@ -803,6 +815,13 @@ def 안올라가는지(파일들):
     뿌리별, 기억 = {}, {}
     for 원래 in 파일들:
         절대 = Path(os.path.abspath(원래))
+        # 쓸 파일이 이미 있거나 심볼릭 링크(깨진 링크 포함)면 끝까지 풀어 실제로 쓰일 파일을 묻는다 — 무시되는 폴더 안의 링크가
+        # 추적 파일을 가리키면 링크 자리만 물어서는 그 추적 파일을 덮어쓴다(GPT 검수 GC1). realpath는 깨진 링크도 가리키는 자리까지 편다
+        if os.path.lexists(절대):
+            try:
+                절대 = Path(os.path.realpath(절대))
+            except (OSError, RuntimeError) as e:
+                return False, f"쓸 파일이 실제로 가리키는 자리를 풀지 못함({type(e).__name__}) — 올라가는 자리일 수 있음"
         조상, 나머지 = 절대.parent, [절대.name]
         while not 조상.exists() and 조상.parent != 조상:
             나머지.insert(0, 조상.name)
@@ -828,7 +847,7 @@ def 안올라가는지(파일들):
     for g, 목록 in 뿌리별.items():
         try:
             r = subprocess.run(["git", "-C", str(g), "--no-optional-locks", "-c", "core.quotepath=off", "check-ignore", "--stdin", "-z"],
-                               input="\0".join(목록) + "\0", capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+                               input="\0".join(목록) + "\0", env=깃환경(), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         except (OSError, subprocess.TimeoutExpired) as e:
             return False, f"git이 무시 규칙을 답하지 못함({type(e).__name__}) — 올라가는 자리일 수 있음"
         if r.returncode not in (0, 1):
@@ -838,6 +857,25 @@ def 안올라가는지(파일들):
         if 걸림:
             return False, f"판 폴더나 메모 아래 파일 {len(걸림)}개가 git 작업 폴더 안인데 무시 규칙에 걸리지 않아 공개 저장소에 올라갈 수 있음(예: {걸림[0]})"
     return True, None
+
+
+def 메모자리(자리, 판폴더, 견줌=None, 맹검=True):
+    """워크플로가 메모(견줌 답 파일 · 검수자 메모)를 쓸 <자리>/메모와 판 폴더가 공개 저장소에 올라가지 않는 자리인지 → 판목록 「메모자리」 칸.
+    워크플로는 git을 부르지 못해, 판 도구가 여기서 판정해 싣고 워크플로가 이 칸으로 검수자를 띄울지 가린다(GPT 검수 GA1).
+    저장소 밖이면 됨, 저장소 안이면 git check-ignore로 무시될 때만 됨, git을 못 부르거나 답이 이상하면 됨이 아니다."""
+    자리 = Path(자리).resolve()
+    # 워크플로가 실제로 쓸 메모 파일을 하나하나 묻고 「확인한것」에 적는다 — 워크플로는 이 목록에 쓸 파일이 다 있어야 띄운다(origin-261205-video-gate-e GA3)
+    메모들 = ["메모/견줌_감정자리_1_1.txt", *(["메모/이야기_맹검.md"] if 맹검 else []), "메모/관문메모.md"]
+    for x in 견줌 or []:
+        for c in x.get("차림") or []:
+            for b in c.get("묶음") or []:
+                메모들.append(f"메모/견줌_{붙여쓴(x.get('칸'))}_{c.get('차림')}_{b.get('묶음')}.txt")
+    메모들 = list(dict.fromkeys(메모들))
+    # 판목록만이 아니라 판 폴더에 놓일 그림 · 귀.json도 묻는다 — 판목록.json만 무시되고 그림이 올라가는 규칙을 놓치지 않게(GA10)
+    판파일 = [Path(판폴더).resolve() / x for x in ("판목록.json", "판_검사견본.png", "귀.json")]
+    됨, 까닭 = 안올라가는지([자리 / m for m in 메모들] + 판파일)
+    판상대 = [Path(os.path.relpath(p, 자리)).as_posix() for p in 판파일]
+    return {"자리": str(자리), "됨": bool(됨), "까닭": "" if 됨 else 경로가림(까닭 or "판정하지 못함"), "확인한것": 메모들 + 판상대}
 
 
 def 견줌판목록(답견줌, 넘침=None, 이어=None):
@@ -868,11 +906,11 @@ def 뽑기받기(요청, 요청파일, 못함, 앞="견줌"):
         못함.append(f"{앞}: 판 뜨기(관문본보기.js 뽑기)의 답을 못 읽음(끝 코드 {코드}) — {경로가림(오류)[:200]}")
         return None
     if 답.get("ok") is not True:
-        못함.append(f"{앞}: 판을 못 뜸 — {str(답.get('까닭') or '까닭 없음')[:400]}")
+        못함.append(f"{앞}: 판을 못 뜸 — {경로가림(str(답.get('까닭') or '까닭 없음'))[:400]}")
         return None
     for x in 답.get("못뜬칸") or []:
         if isinstance(x, dict):
-            못함.append(f"{앞} {x.get('칸')} · {x.get('단계')}: 못 뜸 — {str(x.get('까닭') or '')[:400]}")
+            못함.append(f"{앞} {x.get('칸')} · {x.get('단계')}: 못 뜸 — {경로가림(str(x.get('까닭') or ''))[:400]}")
     뜬 = [x for x in 답.get("견줌") or [] if isinstance(x, dict)]
     return 뜬 or None
 
@@ -1040,7 +1078,7 @@ def 견줌만판(argv):
         return 2
     판.mkdir(parents=True, exist_ok=True)
     목록 = 견줌판목록(뜬)
-    (판 / "판목록.json").write_text(json.dumps({"견줌": 목록}, ensure_ascii=False, indent=1), encoding="utf-8")
+    (판 / "판목록.json").write_text(json.dumps({"견줌": 목록, "메모자리": 메모자리(출력, 판, 목록, 맹검=False)}, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"판목록 {판 / '판목록.json'}")
     for x in 목록:
         print(f"견줌만 {x['칸']} · {x['단계']} · 돌림 {o.돌림}: 차림 {len(x['차림'])} · 검수자 {sum(len(c['묶음']) for c in x['차림'])}")
@@ -1129,12 +1167,19 @@ def 판만들기(argv, 사본폴더):
         except OSError as e:
             못함.append(f"최종본검사를 못 띄움: {e}")
     귀일 = None
+    귀상태 = {"상태": "안 켬", "까닭": "설정에서 마감관문에서돌림이 켜지지 않음"}
     if o.관문 == "마감":   # 마감의 귀 — 설정의 「마감관문에서돌림」이 참일 때만 띄운다(거짓이면 아무것도 쓰지 않는다)
         귀켬, 귀기한, 귀설정, 귀탈 = 귀설정읽기()
         if 귀탈:
             못함.append(귀탈)
+            귀상태 = {"상태": "못함", "까닭": 귀탈}
         if 귀켬:
+            앞못함 = len(못함)
             귀일 = 귀띄우기(편, 최종, 출력, 귀설정, 귀기한, 못함, 컷표=컷표)
+            if 귀일 is None:
+                귀상태 = {"상태": "못함", "까닭": 못함[-1] if len(못함) > 앞못함 else "마감귀를 띄우지 않음"}
+            else:
+                귀상태 = {"상태": "띄움", "까닭": "결과를 받기 전"}
     줄 = {c: 읽은.토막(c)[0] for c in 읽은.컷들}   # 컷의 장면 · 시각은 첫 토막에서
     순서 = [str(x.get("cut")) for x in detail]
     토막줄 = {c: [(i, d) for i, d in enumerate(detail) if str(d.get("cut")) == c] for c in 읽은.컷들}
@@ -1490,7 +1535,7 @@ def 판만들기(argv, 사본폴더):
         if 최종본일 is not None:
             최종본받기(최종본일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목록, 편항목, 도구, 못함)
         if 귀일 is not None:
-            귀받기(*귀일, 출력, 도구, 못함)
+            귀상태 = 귀받기(*귀일, 출력, 도구, 못함)
 
     # ── 쓰기 ──
     if o.관문 == "굽기전" and 검수폴더 is not None:   # 관문결과검사(내기 도구)가 이 파일만 읽어 낼 1_시작과 견준다 — 결과.json과 함께 올라간다(.gitignore는 판/만 뺀다)
@@ -1504,7 +1549,11 @@ def 판만들기(argv, 사본폴더):
         "컷": 컷목록, "기준": 기준목록, "판": 판,
         "숫자": str((출력 / "숫자.json").resolve()),
         "살펴볼움직임": 살펴볼, "도구": 도구, "못함": 못함,
+        "메모자리": 메모자리(출력.parent, 출력, 견줌목록),
     }
+    if 카본입력 is not None:   # 마감 — 이번 회차 최종본 지문과 마감귀 상태(마감귀.js 싣기가 옛 귀.json을 싣지 않게, GPT 검수 GC6)
+        판목록["최종지문"] = 카본입력["최종"]
+        판목록["마감귀"] = 귀상태
     if 견줌목록:   # 견줌이 실린 회차에만 — 없어도 되는 칸이다
         판목록["견줌"] = 견줌목록
     if 견줌안실음:   # 켠 칸이 있는 회차에만 — 꺼 둔 칸의 까닭(「못함」 · 끝 코드에는 넣지 않는다)

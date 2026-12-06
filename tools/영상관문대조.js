@@ -305,14 +305,41 @@ function 견줌흔적(편, 관문) {
   } catch { return false; }
 }
 
-/** 이번 다시 회차에 고친 컷으로 넘겨받은 컷 — 이 회차 실림의 감정 자리 컷(잴 장 · 이어감), 감정 자리를 싣지 않았으면 결과의 컷별 */
+/**
+ * 이번 다시 회차에 고친 컷으로 넘겨받은 컷 — 이 회차 실림의 감정 자리 컷(잴 장 · 이어감)과 결과의 컷별(이 회차가 다시 본 컷) · 「컷」을 합친다.
+ * 잴 장 상한 때문에 실림에서 빠진 고친 컷도 넘겨받은 컷이다 — 그 컷의 유지 줄이 닫히지 않았으면 끝 코드 2로 남긴다(GPT 검수 GE4).
+ */
 function 넘겨받은컷(자리, r) {
   const 실림 = JSON읽기(path.join(자리.폴더, '견줌실림.json'));
   const 붙임 = s => String(s ?? '').normalize('NFC').replace(/\s+/g, '');
   const 감정 = 실림 && Array.isArray(실림.칸) ? 실림.칸.filter(k => k && typeof k === 'object' && 붙임(k.칸) === '감정자리') : [];
   const 컷 = v => String(v ?? '').normalize('NFC').trim();
-  if (감정.length) return new Set(감정.flatMap(k => [...(Array.isArray(k.잴장) ? k.잴장 : []), ...(Array.isArray(k.이어감) ? k.이어감 : [])]).filter(j => j && typeof j === 'object').map(j => 컷(j.컷)).filter(Boolean));
-  return new Set((Array.isArray(r.컷별) ? r.컷별 : []).filter(c => c && typeof c === 'object' && c.cut).map(c => 컷(c.cut)));
+  return new Set([
+    ...감정.flatMap(k => [...(Array.isArray(k.잴장) ? k.잴장 : []), ...(Array.isArray(k.이어감) ? k.이어감 : [])]).filter(j => j && typeof j === 'object').map(j => 컷(j.컷)),
+    ...(Array.isArray(r.컷별) ? r.컷별 : []).filter(c => c && typeof c === 'object' && c.cut).map(c => 컷(c.cut)),
+    ...(Array.isArray(r.컷) ? r.컷 : []).map(컷),
+  ].filter(Boolean));
+}
+
+/**
+ * 결과.json에 적힌 컷표 — 그 회차가 실제로 읽은 표로 열린 줄을 거른다(GPT 검수 GE3). 적히지 않았으면 undefined(편의 컷표.json).
+ * 상대 경로는 결과.json 폴더에서 풀고, 없으면 그 경로를 그대로 넘겨 열린줄이 「컷표를 읽지 못했다」로 멈추게 한다 — 상대 경로는 사본이 달라도 같은 자리라
+ * 없으면 정말 없는 것이다(편의 같은 이름 표나 기본 컷표.json으로 조용히 바꾸지 않는다 · GPT 6.2 재검수 GC5).
+ * 절대 경로는 이 편 폴더 안이면 그대로 쓰고, 바깥(다른 사본 · 다른 PC)이면 적힌 경로에 이 편 폴더 이름 마디가 있을 때(…/<편 폴더 이름>/<나머지>)
+ * 이 편 폴더의 같은 자리(<편>/<나머지>)만 찾는다. 그 자리가 없으면 바깥 사본의 표나 편의 같은 이름 표로 바꾸지 않고 null(못 찾음)이다(GA1 · GA16).
+ */
+function 결과컷표(자리, r) {
+  const 표 = r && typeof r.컷표 === 'string' ? r.컷표.trim() : '';
+  if (!표) return undefined;
+  const 절대 = path.isAbsolute(표) || /^[A-Za-z]:[\\/]/.test(표);
+  if (!절대) return path.resolve(자리.폴더, 표);
+  const 편폴더 = path.resolve(자리.편);
+  const 안 = path.relative(편폴더, path.resolve(표));
+  if (안 && !안.startsWith('..') && !path.isAbsolute(안)) return path.resolve(표);
+  const 마디 = 표.split(/[\\/]+/).map(m => m.normalize('NFC'));
+  const k = 마디.lastIndexOf(path.basename(편폴더).normalize('NFC'));
+  const 옮긴 = k >= 0 && k < 마디.length - 1 ? path.join(편폴더, ...마디.slice(k + 1)) : null;
+  return 옮긴 && fs.existsSync(옮긴) ? 옮긴 : null;
 }
 
 /** 마감 귀 — 가장 최근 귀결과.json(읽히는 것)과 그보다 뒤에 판/귀.json만 있는 회차(싣기 전) */
@@ -341,7 +368,9 @@ function 덧붙임(결과파일, r) {
   const 자리 = 회차자리(결과파일);
   if (!자리) return null;
   const 덧 = { 볼것: 0 };
-  const 열린 = 관문본보기.열린줄({ 편: 자리.편, 관문: 자리.관문 });
+  const 표 = 결과컷표(자리, r);
+  const 열린 = 표 === null ? { ok: false, 까닭: `컷표를 읽지 못했다: ${r.컷표} — 이 편 폴더 안에 같은 자리 표가 없다` }
+    : 관문본보기.열린줄({ 편: 자리.편, 관문: 자리.관문, 컷표: 표 });
   if (!열린.ok) {
     if (견줌흔적(자리.편, 자리.관문)) { 덧.견줌 = { 못읽음: 열린.까닭 }; 덧.볼것 += 1; }
   } else if (열린.견줌있음) {

@@ -1164,11 +1164,32 @@ def _견실림지문(글):
     return hashlib.sha256(글.replace("\r\n", "\n").encode("utf-8")).hexdigest()
 
 
+def _견실림칸꼴(k):
+    """실림 칸 하나 — 칸 이름이 있고 잴장은 목록(이어감은 있으면 목록)이며 잴장이나 이어감에 장이 하나 이상 있다({칸}뿐인 껍데기는 깨짐 · GPT 6.2 재검수 GB2)"""
+    if not (isinstance(k, dict) and isinstance(k.get("칸"), str) and k.get("칸").strip()): return False
+    잴, 이어 = k.get("잴장"), k.get("이어감")
+    if not isinstance(잴, list) or (이어 is not None and not isinstance(이어, list)): return False
+    # 잴장 · 이어감의 장은 모두 컷이 빈 글이 아닌 객체다 — 잴장: [{}]는 깨짐(GPT 검수 GB2 · GC4, 관문본보기.js 실림장꼴인가와 같다)
+    if not all(_견실림장꼴(j) for j in 잴 + (이어 or [])): return False
+    return bool(잴) or bool(이어)
+
+
+def _견실림장꼴(j):
+    return isinstance(j, dict) and isinstance(j.get("컷"), str) and bool(j.get("컷").strip())
+
+
+def _견실림꼴(v):
+    """견줌실림.json의 꼴 — 판이 1이고 칸이 목록이며 칸마다 _견실림칸꼴이다(관문본보기.js 실림꼴인가와 같다 · GPT 검수 GB11 · 6.2 재검수 GB2)"""
+    return (isinstance(v, dict) and v.get("판") == 1 and not isinstance(v.get("판"), bool) and isinstance(v.get("칸"), list)
+            and len(v.get("칸")) > 0 and all(_견실림칸꼴(k) for k in v.get("칸")))   # 칸: [] 껍데기도 깨짐(origin-261205-video-gate-e GD1)
+
+
 def _견줌열린줄(편폴더, 관문, 컷표컷=None):
     """편의 검수/<관문>_* 폴더(결과.json이 객체로 읽히는 것, 이름 차례)를 읽어 감정 자리 줄의 지금 상태 → {컷: 상태}(상태가 있는 컷만, 컷표컷을 주면 그 컷만).
-    밑 상태(확인 · 유지 · 기각 · 고쳐짐 · 닫힘)를 덮는 상태(채점 전 · 견줌 파일 없음)가 있으면 덮는 상태가 지금 상태다. 폴더마다 (1) 실림이 없는데 결과의 「견줌」에
-    감정 자리 항목이 있거나 「견줌」이 빈 목록(잇기만 한 회차의 표식)이면 그 결과의 컷별을 견줌 파일 없음으로 덮고 (2) 감정 자리를 실은 전체 회차면 견줌 파일 없음 덮개를 모두 걷고 (3) 실렸는데 상태가 적히지 않은 컷은
-    그 실림으로 채점하지 않았으면 채점 전, 채점했으면 잴 장은 두 차림이 모두 받아졌을 때 · 이어감 컷은 그대로 덮개를 걷고 (4) 견줌결과에 적힌 상태가 밑 상태가 된다."""
+    밑 상태(확인 · 유지 · 기각 · 고쳐짐 · 닫힘)를 덮는 상태(채점 전 · 견줌 파일 없음)가 있으면 덮는 상태가 지금 상태다. 폴더마다 (1) 실림이 없거나 꼴이 깨졌는데
+    결과에 「견줌」 기록(빈 목록 · 어느 칸 항목이든)이 있거나 실림이 깨졌으면 그 결과의 컷별을 견줌 파일 없음으로 덮고 (2) 감정 자리를 실은 전체 회차면 견줌 파일 없음 덮개를 모두 걷고 (3) 실렸는데 상태가 적히지 않은 컷은
+    그 실림으로 채점하지 않았거나 그 묶음에 답이 하나도 없었으면 채점 전, 채점했으면 잴 장은 두 차림이 모두 받아졌을 때 · 이어감 컷은 그대로 덮개를 걷고 (4) 견줌결과에 적힌 상태가 밑 상태가 된다.
+    (4)의 적힌 상태는 그 실림으로 채점했을 때의 줄, 또는 정하기로 적은 줄 가운데 그 장이 지금 실린 장과 같은 것만 읽는다(GPT 검수 GB8 · GB10 · GB11 · GE5 · GE6)."""
     검수 = Path(편폴더) / "검수"
     try:
         이름들 = sorted(p.name for p in 검수.iterdir() if p.is_dir())
@@ -1178,7 +1199,8 @@ def _견줌열린줄(편폴더, 관문, 컷표컷=None):
     상태 = {}
 
     def 자리(c):
-        return 상태.setdefault(c, {"S": None, "O": None})
+        # 확정지문 — 마지막으로 정상 판정된 장의 지문(두 차림 모두 받아 상태 없이 끝난 장 포함, GA2 · GA12 · 관문본보기.js와 같다)
+        return 상태.setdefault(c, {"S": None, "S지문": None, "O": None, "확정지문": None})
     감정 = _견붙임("감정 자리")
     for 이름 in 이름들:
         if not unicodedata.normalize("NFC", 이름).startswith(f"{관문}_"):
@@ -1188,20 +1210,32 @@ def _견줌열린줄(편폴더, 관문, 컷표컷=None):
         if not 있음 or 깨짐 or not isinstance(결과, dict):
             continue
         있음, 실림글, 실림, 깨짐 = _견읽기(폴더 / "견줌실림.json")
-        실림 = 실림 if 있음 and not 깨짐 and isinstance(실림, dict) else None
+        실림 = 실림 if 있음 and not 깨짐 and _견실림꼴(실림) else None
+        실림깨짐 = 있음 and 실림 is None   # 꼴이 깨진 실림({} 따위)은 없는 것과 같게 읽는다(GB11)
         실림지문 = _견실림지문(실림글) if 실림 is not None else None
         있음, _, 견결, 깨짐 = _견읽기(폴더 / "견줌결과.json")
         견결 = 견결 if 있음 and not 깨짐 and isinstance(견결, dict) else None
         감정칸들 = [k for k in (실림.get("칸") if 실림 is not None and isinstance(실림.get("칸"), list) else []) if isinstance(k, dict) and _견붙임(k.get("칸")) == 감정]
         채점됨 = bool(견결 is not None and 실림지문 and isinstance(견결.get("실림지문"), str) and 견결.get("실림지문") == 실림지문)
         결과줄 = [z for z in (견결.get("줄") if 견결 is not None and isinstance(견결.get("줄"), list) else []) if isinstance(z, dict)]
+        실린지문 = {}
+        for k in 감정칸들:
+            for j in (k.get("잴장") if isinstance(k.get("잴장"), list) else []) + (k.get("이어감") if isinstance(k.get("이어감"), list) else []):
+                if isinstance(j, dict) and _견컷(j.get("컷")): 실린지문[_견컷(j.get("컷"))] = j.get("지문")
         적힌 = {}
         for z in 결과줄:
             if _견붙임(z.get("칸")) != 감정: continue
             c = _견컷(z.get("컷"))
-            if c and isinstance(z.get("상태"), str) and z.get("상태") in _견상태: 적힌[c] = z
+            if not (c and isinstance(z.get("상태"), str) and z.get("상태") in _견상태): continue
+            # 지금 실림으로 채점하지 않았으면 앞 채점의 자동 판정은 이번 실림의 상태가 아니다(GB8 · GE5). 정하기 줄은 지금 실린 장과 같을 때만 잇는다
+            정한 = isinstance(z.get("정한때"), str) and z.get("정한때")
+            if not 채점됨 and not (정한 and (c not in 실린지문 or 실린지문[c] == z.get("장지문"))): continue
+            적힌[c] = z
         견줌칸 = 결과.get("견줌")
-        if 실림 is None and isinstance(견줌칸, list) and (len(견줌칸) == 0 or any(isinstance(x, dict) and _견붙임(x.get("칸")) == 감정 for x in 견줌칸)):
+        # 실림이 없거나 깨졌는데 결과에 「견줌」 기록이 있다(겉의 결 항목만이어도 — 감정 자리가 이어감으로만 실렸을 수 있다, GE6), 또는 실림이 깨졌다(GB11)
+        # 결과에 감정 자리 견줌 기록이 있는데 실림에 감정 자리 칸이 통째로 없어도 실림이 없는 것과 같다(GA15)
+        감정빠짐 = 실림 is not None and not 감정칸들 and isinstance(견줌칸, list) and any(isinstance(x, dict) and _견붙임(x.get("칸")) == 감정 for x in 견줌칸)
+        if (실림 is None and (isinstance(견줌칸, list) or 실림깨짐)) or 감정빠짐:
             for x in (결과.get("컷별") if isinstance(결과.get("컷별"), list) else []):
                 if isinstance(x, dict) and x.get("cut"):
                     c = _견컷(x.get("cut"))
@@ -1210,6 +1244,12 @@ def _견줌열린줄(편폴더, 관문, 컷표컷=None):
             for s in 상태.values():
                 if s["O"] == "견줌 파일 없음": s["O"] = None
         묶음들 = [m for m in (견결.get("묶음") if 견결 is not None and isinstance(견결.get("묶음"), list) else []) if isinstance(m, dict)]
+
+        def 답없음(칸, 묶음):
+            """그 칸 · 묶음의 어느 차림에도 답이 없었나 — 묶음 줄이 없거나 모두 답 없음 · 못 연 그림으로 버려졌다(GB10)"""
+            if 묶음 is None: return True
+            줄 = [m for m in 묶음들 if _견붙임(m.get("칸")) == _견붙임(칸) and _견정수(m.get("묶음")) == 묶음]
+            return not any(m.get("받음") is True or (isinstance(m.get("버린갈래"), str) and m.get("버린갈래") not in ("답 없음", "못 연 그림", "옛 답", "받지 않는 모델")) for m in 줄)
 
         def 두차림(칸, 묶음, 수):
             if 묶음 is None: return False
@@ -1222,15 +1262,24 @@ def _견줌열린줄(편폴더, 관문, 컷표컷=None):
                 c = _견컷(j.get("컷"))
                 if not c or c in 적힌: continue
                 s = 자리(c)
-                if not 채점됨: s["O"] = "채점 전"
-                elif 두차림(k.get("칸"), _견정수(j.get("묶음")), 수): s["O"] = None
+                if not 채점됨 or 답없음(k.get("칸"), _견정수(j.get("묶음"))): s["O"] = "채점 전"
+                elif 두차림(k.get("칸"), _견정수(j.get("묶음")), 수): s["O"] = None; s["확정지문"] = j.get("지문")
+                # 두 차림을 다 받지 못했는데 판정이 하나도 없는 컷은 채점 전이다(GPT 6.2 재검수 GC4). 앞 닫힌 상태(기각 · 닫힘 · 고쳐짐)가 다른 장에 내린 것이어도
+                # 이 장은 아무도 가리지 않았으니 채점 전이다(GPT 검수 GC3) — 관문본보기.js 못가린장채점전과 같다
+                elif s["O"] is None and (s["S"] is None or (s["S"] in ("기각", "닫힘", "고쳐짐") and s["S지문"] != j.get("지문"))): s["O"] = "채점 전"
+            못이은 = {_견컷(x) for x in (견결.get("못이은컷") if 견결 is not None and isinstance(견결.get("못이은컷"), list) else []) if _견컷(x)}
             for j in (k.get("이어감") if isinstance(k.get("이어감"), list) else []):
                 if not isinstance(j, dict): continue
                 c = _견컷(j.get("컷"))
                 if not c or c in 적힌: continue
-                자리(c)["O"] = None if 채점됨 else "채점 전"
+                # 채점했어도 앞 판정을 찾지 못해 잇지 못한 컷(못이은컷)은 채점 전이다(GPT 검수 GB3 · 관문본보기.js와 같다)
+                # 앞 유효 판정(S)이 없는 컷의 덮개(견줌 파일 없음)는 이어감 채점만으로 걷지 않는다(origin-261205-video-gate-e GC2)
+                s = 자리(c)
+                같은장 = s["확정지문"] is not None and s["확정지문"] == j.get("지문")
+                if not (채점됨 and c not in 못이은): s["O"] = "채점 전"
+                elif (같은장 if s["O"] == "견줌 파일 없음" else (s["S"] is not None or 같은장)): s["O"] = None
         for c, z in 적힌.items():
-            s = 자리(c); s["S"] = z["상태"]; s["O"] = None
+            s = 자리(c); s["S"] = z["상태"]; s["S지문"] = z.get("장지문"); s["O"] = None; s["확정지문"] = z.get("장지문")
     표 = None if 컷표컷 is None else set(컷표컷)
     return {c: (s["O"] or s["S"]) for c, s in 상태.items() if (s["O"] or s["S"]) and (표 is None or c in 표)}
 

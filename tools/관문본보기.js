@@ -7,7 +7,8 @@
 //   답을 아는 본보기를 이름을 가려 섞으면 믿을 만했던 매일 판 오디오 청취 관문(tools/lib/오디오청취관문.js)의 방식을 그림과 마감의 귀에 옮긴다.
 //
 // 자리: 기본은 %LOCALAPPDATA%\synk\관문본보기\. 모든 명령이 --창고 <폴더>로, 그다음 환경 변수 SYNK_관문본보기로 자리를 바꾼다(인자가 먼저).
-//   발표 전 공모작의 장면과 지적받은 소리가 들어가므로 저장소에 올리지 않는다.
+//   발표 전 공모작의 장면과 지적받은 소리가 들어가므로 저장소에 올리지 않는다. 창고를 고치는 명령(더하기 · 고치기 · 빼기 · 뽑기)은 창고가 git 작업 폴더 안의
+//   무시되지 않는 자리이거나 git이 「저장소가 아니다」가 아닌 까닭으로 답하지 못하면(소유권 경고 따위) 쓰지 않는다.
 //   색인.json      줄마다 번호 · 칸 · 컨셉 · 쪽 · 단계 · 파일 · 지문 · 출처 · 편표식 · 뽑은자리 · 짝 · 바뀐것 · 등급 · 만든것 · 흠갈래 · 시험용 · 올린날
 //                  (번호는 1부터, 뺀 번호도 다시 쓰지 않는다. 임시 파일에 쓰고 이름을 바꿔 한 번에 갈아 끼운다. 꼴이 깨진 색인은 덮지 않고 멈춘다)
 //   <번호>.<확장자>  매체 사본(이름에 출처가 드러나지 않게). 그림은 받은 그대로, 영상에서 뜬 장은 png, 소리는 원본 표본율 그대로 wav(pcm_s16le)
@@ -31,6 +32,8 @@
 //        바꾼 것)과 잴 장 넷까지의 묶음으로 <판폴더>/<칸>/<차림>/<묶음>/ㄱ.png · ㄴ.png · 장01.png …를 뜬다. 모든 장을 같은 길로 다시 뜬다(ffmpeg가 긴 변을
 //        1568에 맞춰 풀고 이 도구가 IHDR · IDAT · IEND만 든 png로 쓴다 — 크기 · 형식 · 메타데이터로 숨은 장이 가려지지 않게). 쓰기 전에 판폴더 아래 파일과
 //        메모 답 파일(<실림 폴더>/메모/견줌_<칸>_<차림>_<묶음>.txt)의 경로가 저장소 밖이거나 git 무시 규칙에 걸리는지 파일 경로로 묻고, 아니면 아무것도 쓰지 않는다.
+//        메모에 앞 실림의 답 파일이 남아 있거나, 실림 자리에 견줌 실림이 아닌 파일(결과.json 따위)이 있거나, 창고가 올라가는 자리면 아무것도 쓰지 않는다.
+//        장을 뜨다 실패하면 이 실행이 새로 만든 파일과 폴더만 걷는다(같은 판 폴더에 겹친 다른 뽑기의 것은 그대로 둔다).
 //        열쇠는 창고의 열쇠\에만 쓰고 돌려주지 않는다. 견줌실림.json에는 칸 · 단계 · 잴 컷과 지문 · 컷마다 묶음 · 차림과 묶음 수 · 쓴 본보기 번호 · 답 파일만 있다.
 //        끝 코드: 0 모든 칸을 떴다 · 2 뜨지 못한 칸이 있다(까닭을 찍는다) · 1 요청 오류.
 //        같은 방향 먼저: 고르는 차례는 같은 컨셉 → 잴 장과 같은 방향(가로 · 세로 · 정사각, 잴 장의 다수 방향) → 짝 → 소금이다. 방향은 뽑을 때 창고 파일과
@@ -42,9 +45,11 @@
 //        저마다 한 번씩 잴 장이 된다). 열쇠에만 되돌려: true와 잴 장의 번호 · 쪽을 적는다. 판폴더나 실림이 「검수」 폴더 아래이면 거절한다.
 //   node tools/관문본보기.js 채점 <검수 폴더> [--json]
 //        워크플로가 끝난 뒤 검수 세션이 돌린다. 견줌실림.json · 창고의 열쇠\<실림 지문>.json · 메모/견줌_*.txt(검수자의 답) · 같은 편 같은 관문의 앞 회차
-//        견줌결과.json(줄의 앞 상태)을 읽어 견줌결과.json과 보고.md의 「견줌」 절 · 맨 위 한 줄(표식 사이)만 쓴다. 결과.json은 읽지도 고치지도 않는다.
+//        견줌결과.json(줄의 앞 상태)을 읽어 견줌결과.json과 보고.md의 「견줌」 절 · 맨 위 한 줄(표식 사이)만 쓴다. 결과.json은 「견줌」의 못 연 그림 수만 읽고
+//        고치지 않는다. 견줌결과.json을 읽고 쓰는 동안 검수 폴더의 메모/.견줌결과.lock을 쥔다(정하기도 같다).
 //        답 파일: 첫 줄은 ㄱ과 ㄴ의 차이 한 줄, 그 아래 줄마다 「장01: ㄱ | 까닭 한 줄」(쪽은 ㄱ · ㄴ · 가를 수 없음. 빈칸 · 전각 쌍점 · 전각 세로줄은
-//        너그럽게, 쪽 글자는 엄하게 읽는다). 없음 → 그 묶음의 그 차림만 「답 없음」, 꼴이 다르거나 물은 장과 답한 장이 다름 → 「꼴 깨짐」,
+//        너그럽게, 쪽 글자와 까닭(빈 까닭은 받지 않는다)은 엄하게 읽는다). 없음 → 그 묶음의 그 차림만 「답 없음」, 결과.json 「견줌」에 그 검수자가
+//        못 연 그림이 있다고 적혔으면 → 「못 연 그림」, 꼴이 다르거나 물은 장과 답한 장이 다름 → 「꼴 깨짐」,
 //        숨은 장을 틀렸거나 숨은 장에 「가를 수 없음」 → 「숨은 장 틀림」으로 버린다.
 //        감정 자리: 두 차림이 모두 받아졌고 둘 다 나쁜 쪽 → 확인, 앞 상태가 확인인데 둘 다 좋은 쪽 → 닫힘, 앞 상태가 유지면 유지를 다시 적고 둘 다 좋은 쪽이면
 //        붙임 「고쳐진 것으로 보임」만 단다. 한 차림만 남았거나 갈리면 참고, 두 차림이 다 버려지면 믿을 수 없음(둘 다 상태를 두지 않는다). 확인 · 유지 줄을
@@ -67,7 +72,9 @@
 //        (경로 · 번호 · 출처를 내지 않는다 — 장 기록에 옮겨 적는 출력이다).
 //   node tools/관문본보기.js 사본 <폴더>
 //        창고의 색인 · 매체 · 뺀것\을 그 폴더에 잇는다(없거나 지문이 다른 파일만 복사하고 그 폴더의 파일은 지우지 않는다. 열쇠\ · 되돌려\는 복사하지 않는다).
-//        그 폴더가 git 작업 폴더 안이고 무시 규칙에 걸리지 않으면 거절한다. 복사한 수 · 그대로인 수 · 그 폴더에만 있는 수를 찍는다(원본에서 못 읽은 파일이 있으면 2).
+//        그 폴더(임시 파일 이름까지)가 git 작업 폴더 안이고 무시 규칙에 걸리지 않으면 거절한다. 원본 창고의 색인 자물쇠를 쥔 채 색인 바이트와 매체 목록을
+//        한 번에 뜨고, 매체를 모두 놓은 뒤 색인을 마지막에 갈아 끼운다. 원본에서 못 읽은 파일이 있으면 그 폴더의 색인은 덮지 않고 2.
+//        복사한 수 · 그대로인 수 · 그 폴더에만 있는 수를 찍는다.
 //
 // 견줌 파일의 지문: 견줌실림.json의 지문은 글의 BOM을 떼고 줄끝 CRLF를 LF로 맞춘 글의 sha256이다(다른 사본의 git 체크아웃이 줄끝을 바꿔도 같은 값).
 //
@@ -175,12 +182,22 @@ function 이름바꾸기(가, 나) {
   }
 }
 
-/** 글을 임시 파일에 쓰고 이름을 바꿔 한 번에 갈아 끼운다 */
-function 통째쓰기(파일, 글) {
+/** 임시 파일 이름(쓸 파일과 같은 폴더) */
+const 임시이름 = (파일) => `${파일}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+
+/** 글(바이트)을 임시 파일에 쓰고 이름을 바꿔 한 번에 갈아 끼운다. 쓰기 · 이름 바꾸기가 실패하면 임시 파일을 바로 걷는다(GPT 검수 GC4) */
+function 통째쓰기(파일, 글, 임시 = 임시이름(파일)) {
   fs.mkdirSync(path.dirname(파일), { recursive: true });
-  const 임시 = `${파일}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  fs.writeFileSync(임시, 글, { flag: 'wx' });
-  try { 이름바꾸기(임시, 파일); } catch (e) { try { fs.rmSync(임시, { force: true }); } catch { /* 이미 없음 */ } throw e; }
+  let 만듦 = false, 옮김 = false;
+  try {
+    const fd = fs.openSync(임시, 'wx');   // 남의 임시 파일(같은 이름)이면 여기서 멈추고 걷지 않는다
+    만듦 = true;
+    try { fs.writeFileSync(fd, 글); } finally { fs.closeSync(fd); }
+    이름바꾸기(임시, 파일);
+    옮김 = true;
+  } finally {
+    if (만듦 && !옮김) { try { fs.rmSync(임시, { force: true }); } catch { /* 이미 없음 */ } }
+  }
 }
 
 function 불(값, 이름) {
@@ -265,30 +282,129 @@ function 색인읽기(창고) {
 function 색인쓰기(창고, 색인) {
   const 흠 = 색인꼴흠(색인);
   if (흠) throw new Error(`쓰려는 색인의 꼴이 틀렸다: ${흠}`);
-  통째쓰기(색인파일(창고), `${JSON.stringify(색인, null, 2)}\n`);
+  창고통째쓰기(창고, 색인파일(창고), `${JSON.stringify(색인, null, 2)}\n`);
 }
 
-/** 고치는 명령(더하기 · 고치기 · 빼기)이 색인을 쥔다. 10분 넘은 자물쇠는 끊긴 것이라 넘겨받는다. → 푸는 함수 */
-function 잠그기(창고) {
-  const 자물쇠 = path.join(창고, '색인.lock');
-  for (let i = 0; i < 2; i += 1) {
+/** 창고 안 파일을 통째로 갈아 끼운다 — 실제로 만들 임시 파일 이름(색인.json.<pid>.<nonce>.tmp)까지 올라가지 않는 자리인지 물은 뒤 그 이름으로 쓴다.
+ *  최종 파일 이름만 무시되는 창고에서 임시 파일이 추적될 수 있는 상태로 생기지 않게 한다(GPT 검수 GB9) */
+function 창고통째쓰기(창고, 파일, 글) {
+  const 임시 = 임시이름(파일);
+  창고파일확인(창고, [파일, 임시]);
+  통째쓰기(파일, 글, 임시);
+}
+
+/** 자물쇠 파일의 첫 낱말(소유 토큰) | null */
+function 자물쇠토큰(파일) {
+  try { return String(fs.readFileSync(파일, 'utf8')).split(/\s+/)[0] || null; } catch { return null; }
+}
+
+/**
+ * 자물쇠 파일 하나를 쥔다 → 푸는 함수. 자물쇠에는 이 실행만의 토큰(pid.nonce)을 적는다(GPT 검수 GB4).
+ * 오래된(10분 넘은) 자물쇠는 끊긴 것이라 넘겨받되, 본 토큰 그대로인 파일만 제 이름으로 옮겨 걷는다 — 그 사이 다른 실행이 새로 쥔 자물쇠는 되돌려 놓는다.
+ * 풀 때도 제 토큰인 자물쇠만 걷는다(남이 넘겨받아 새로 쥔 자물쇠를 지우지 않는다).
+ */
+function 자물쇠쥐기(자물쇠, 설명) {
+  const 토큰 = `${process.pid}.${crypto.randomBytes(8).toString('hex')}`;
+  const 옆이름 = (갈래) => `${자물쇠}.${토큰}.${갈래}`;
+  /** 자물쇠를 제 이름으로 옮긴 뒤 토큰이 기대와 같으면 걷고 참, 다르면 되돌려 놓고(이미 새 자물쇠가 섰으면 그대로 둔다) 거짓 */
+  const 옮겨걷기 = (기대, 갈래) => {
+    const 옆 = 옆이름(갈래);
+    try { 이름바꾸기(자물쇠, 옆); } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
+    if (자물쇠토큰(옆) === 기대) { try { fs.rmSync(옆, { force: true }); } catch { /* 이미 없음 */ } return true; }
+    try { fs.linkSync(옆, 자물쇠); } catch { /* 그 사이 다른 실행이 새로 쥐었다 — 그 자물쇠를 둔다 */ }
+    try { fs.rmSync(옆, { force: true }); } catch { /* 이미 없음 */ }
+    return false;
+  };
+  // 넘겨받기 자체를 「.takeover」 자물쇠로 줄 세운다 — 둘이 같은 오래된 자물쇠를 함께 넘겨받다 한쪽이 다른 쪽의 새 자물쇠를 걷지 않게,
+  // 인수 자물쇠 안에서 한 fd로 다시 읽어 토큰 · 시각이 그대로 오래된 것일 때만 옮겨 걷는다(origin-261205-video-gate-e GC4)
+  const 인수하기 = (본토큰) => {
+    const 인수 = `${자물쇠}.takeover`;
+    let 인수fd;
+    for (let i = 0; ; i += 1) {
+      try { 인수fd = fs.openSync(인수, 'wx'); break; } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+        // 오래된 .takeover도 지우지 않는다 — 지우는 실행끼리 서로의 새 .takeover를 걷는 경쟁이 생긴다. 잠깐 기다리다 양보한다(GA13 · GA5)
+        if (i >= 20) return false;
+        잠깐(50);
+      }
+    }
+    try {
+      let fd;
+      try { fd = fs.openSync(자물쇠, 'r'); } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
+      let 그대로 = false, 다시토큰 = null;
+      try {
+        그대로 = Date.now() - fs.fstatSync(fd).mtimeMs > 자물쇠오래됨Ms;
+        다시토큰 = String(fs.readFileSync(fd, 'utf8')).split(/\s+/)[0] || null;
+      } finally { fs.closeSync(fd); }
+      return 그대로 && 다시토큰 === 본토큰 && 옮겨걷기(본토큰, '넘겨받기');
+    } finally {
+      fs.closeSync(인수fd);
+      try { fs.rmSync(인수, { force: true }); } catch { /* 이미 없음 */ }
+    }
+  };
+  // 넘겨받기는 한 번만 한다. 자물쇠가 막 풀려 stat이 ENOENT면 오래된 것으로 치지 않고 wx로 다시 쥐어 본다(넘겨받기 수에 넣지 않는다)
+  let 넘겨받음 = false;
+  for (let 차례 = 0; 차례 < 50; 차례 += 1) {
     try {
       const fd = fs.openSync(자물쇠, 'wx');
-      fs.writeSync(fd, `${process.pid} ${new Date().toISOString()}\n`);
-      fs.closeSync(fd);
-      return () => { try { fs.rmSync(자물쇠, { force: true }); } catch { /* 이미 없음 */ } };
+      try { fs.writeSync(fd, `${토큰} ${new Date().toISOString()}\n`); } finally { fs.closeSync(fd); }
+      return () => { if (자물쇠토큰(자물쇠) === 토큰) { try { 옮겨걷기(토큰, '풀기'); } catch { /* 걷지 못함 — 10분 뒤 넘겨받는다 */ } } };
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
-      let 오래됨 = false;
-      try { 오래됨 = Date.now() - fs.statSync(자물쇠).mtimeMs > 자물쇠오래됨Ms; } catch { 오래됨 = true; }
-      if (!오래됨 || i) throw new 사용오류(`다른 고침이 창고 색인을 쥐고 있다(${자물쇠}). 그 일이 끝난 뒤 다시 돌린다. 10분 넘게 남으면 끊긴 것이라 다시 돌리면 넘겨받는다`);
-      try { fs.rmSync(자물쇠, { force: true }); } catch { /* 이미 없음 */ }
+      // 시각과 토큰을 같은 파일에서 읽는다 — 한 번 열어 둔 fd로 fstat · 읽기를 하니, stat 뒤 다른 실행이 새로 쥔 자물쇠의 토큰을
+      // 오래된 시각과 짝지어 빼앗지 않는다(GPT 검수 GB4)
+      let 오래됨 = false, 본토큰 = null;
+      let 읽는fd;
+      try { 읽는fd = fs.openSync(자물쇠, 'r'); } catch (e2) {
+        // 그 사이 풀렸다(ENOENT) — wx로 다시 쥔다(GPT 6.2 재검수 GB6)
+        if (e2.code === 'ENOENT') continue;
+        throw e2;
+      }
+      try {
+        오래됨 = Date.now() - fs.fstatSync(읽는fd).mtimeMs > 자물쇠오래됨Ms;
+        본토큰 = String(fs.readFileSync(읽는fd, 'utf8')).split(/\s+/)[0] || null;
+      } finally { fs.closeSync(읽는fd); }
+      if (!오래됨 || 넘겨받음 || !본토큰 || !인수하기(본토큰)) {
+        throw new 사용오류(`다른 일이 ${설명}을(를) 쥐고 있다(${자물쇠}). 그 일이 끝난 뒤 다시 돌린다. 10분 넘게 남으면 끊긴 것이라 다시 돌리면 넘겨받는다`);
+      }
+      넘겨받음 = true;
     }
   }
-  throw new 사용오류('창고 색인을 쥐지 못했다');
+  throw new 사용오류(`${설명}을(를) 쥐지 못했다`);
 }
 
-/** 더하기가 쓸 창고 — 없으면 폴더와 빈 색인을 만든다. 색인 없이 매체만 있으면 번호가 겹치니 멈춘다 */
+/** 고치는 명령(더하기 · 고치기 · 빼기 · 사본)이 색인을 쥔다. 10분 넘은 자물쇠는 끊긴 것이라 넘겨받는다. → 푸는 함수 */
+function 잠그기(창고) {
+  return 자물쇠쥐기(path.join(창고, '색인.lock'), '창고 색인');
+}
+
+/** 검수 폴더의 견줌결과.json을 읽고 고쳐 쓰는 동안 쥔다(채점 · 정하기가 서로의 줄을 덮지 않게 — GPT 검수 GB13 · GC3). 자물쇠는 올라가지 않는 메모/ 아래에 둔다 */
+function 회차잠그기(폴더) {
+  const 메모 = path.join(폴더, '메모');
+  fs.mkdirSync(메모, { recursive: true });
+  return 자물쇠쥐기(path.join(메모, '.견줌결과.lock'), `이 검수 폴더의 견줌결과(${폴더})`);
+}
+
+/**
+ * 창고가 공개 저장소에 올라가는 자리가 아닌지 본다(GPT 검수 GB1) — 창고를 고치거나 열쇠를 쓰는 명령(더하기 · 고치기 · 빼기 · 뽑기)이 쓰기 전에 부른다.
+ * --창고 · 환경 변수로 git 작업 폴더 안을 줬다면 그 아래 색인 · 매체 · 열쇠 · 뺀것 자리가 무시 규칙에 걸려야 한다. → { ok } | { ok: false, 까닭 }
+ */
+function 창고자리확인(창고) {
+  const 견본 = ['색인.json', '색인.lock', '1.png', '1.wav', path.join('열쇠', `${'0'.repeat(64)}.json`), path.join('뺀것', '1.json'), path.join('뺀것', '1.png'), path.join('되돌려', '1', '견줌실림.json')]
+    .map((x) => path.join(창고, x));
+  const r = 안올라가는지(견본);
+  if (r.ok) return r;
+  return { ok: false, 까닭: `본보기 창고 자리(${창고})가 저장소에 올라갈 수 있다 — ${r.까닭.replace('판 폴더와 메모는 무시되는 자리(편의 검수/<회차>/판/ · 메모/)나 저장소 밖에 둔다', '창고는 저장소 밖(기본 %LOCALAPPDATA%\\synk\\관문본보기)에 둔다')}` };
+}
+
+/** 창고에 실제로 쓸 파일(매체 · 색인 · 임시 · 열쇠 · 뺀것 줄)이 올라가지 않는 자리인지 쓰기 직전에 묻는다 — 견본 이름만 무시되고
+ *  실제 이름(1.jpg 따위)이 무시되지 않는 규칙을 막는다(GPT 6.2 재검수 GB1). 걸리면 사용오류를 던진다 */
+function 창고파일확인(창고, 파일들) {
+  const r = 안올라가는지(파일들);
+  if (!r.ok) throw new 사용오류(`본보기 창고 자리(${창고})가 저장소에 올라갈 수 있다 — ${r.까닭.replace('판 폴더와 메모는 무시되는 자리(편의 검수/<회차>/판/ · 메모/)나 저장소 밖에 둔다', '창고는 저장소 밖(기본 %LOCALAPPDATA%\\synk\\관문본보기)에 둔다')}`);
+}
+
+/** 더하기가 쓸 창고 — 없으면 폴더와 빈 색인을 만든다. 색인 없이 매체만 있으면 번호가 겹치니 멈춘다. 색인 자물쇠를 쥔 안에서만 부른다(GPT 검수 GB3) */
 function 창고준비(창고) {
   const 있던색인 = fs.existsSync(색인파일(창고));
   if (있던색인) {
@@ -589,17 +705,26 @@ function 고르기(옵션 = {}) {
 /* ── 올라가는 자리인지 ── */
 
 const git깃발 = ['--no-optional-locks', '-c', 'core.quotepath=off'];
+// 물려받은 GIT_DIR · GIT_CEILING_DIRECTORIES 따위가 있으면 추적 저장소를 저장소 밖으로 잘못 읽는다 — git을 부를 때 GIT_로 시작하는 변수를 모두 뺀다(GC5 · GA14)
+const 깃환경 = (덧 = {}) => { const e = { ...process.env, ...덧 }; for (const k of Object.keys(e)) if (k.toUpperCase().startsWith('GIT_')) delete e[k]; return e; };
 
-/** 그 폴더를 품은 git 작업 폴더의 뿌리 | null(저장소 밖) | { 모름 }(git을 못 불렀는데 위에 .git이 있다) */
+/**
+ * 그 폴더를 품은 git 작업 폴더의 뿌리 | null(저장소 밖) | { 모름 }(git을 못 불렀는데 위에 .git이 있거나, git이 「저장소가 아니다」가 아닌 까닭으로 실패했다).
+ * 소유권 경고(dubious ownership) 같은 다른 실패를 저장소 밖으로 읽으면 무시 규칙을 묻지 않고 쓰게 되므로 막는 쪽으로 돌려준다(GPT 검수 GB2).
+ */
 function 깃뿌리(폴더) {
-  const r = spawnSync('git', ['-C', 폴더, ...git깃발, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', windowsHide: true });
+  const r = spawnSync('git', ['-C', 폴더, ...git깃발, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', windowsHide: true, env: 깃환경({ LC_ALL: 'C', LANGUAGE: 'C', LANG: 'C' }) });
   if (r.error) {
     for (let d = 폴더; ; d = path.dirname(d)) {
       if (fs.existsSync(path.join(d, '.git'))) return { 모름: `git을 부르지 못했다(${r.error.code || r.error.message})` };
       if (path.dirname(d) === d) return null;
     }
   }
-  if (r.status !== 0) return null;
+  if (r.status !== 0) {
+    const 말 = String(r.stderr || '').trim();
+    if (/not a git repository/i.test(말)) return null;
+    return { 모름: `git rev-parse가 끝 코드 ${r.status}로 실패했다(${말.split(/\r?\n/)[0] || '까닭 없음'})` };
+  }
   const 뿌리 = String(r.stdout || '').trim();
   return 뿌리 ? path.resolve(뿌리) : null;
 }
@@ -608,10 +733,40 @@ function 깃뿌리(폴더) {
  * 쓸 파일들이 모두 저장소 밖이거나 git 무시 규칙에 걸리는지 본다. 아직 없는 폴더는 무시 규칙(「판/」처럼 폴더 꼴)에 걸리지 않으니 파일 경로로 묻는다.
  * → { ok: true } | { ok: false, 까닭 }
  */
+/** 경로 하나가 심볼릭 링크면 끝까지 푼 실제 경로(깨진 링크는 readlink로 따라간 마지막 대상)를, 아니면 null을 돌려준다 */
+function 링크끝(파일) {
+  let 지금 = path.resolve(String(파일));
+  let 링크였음 = false;
+  for (let 차례 = 0; 차례 < 40; 차례 += 1) {
+    let st;
+    try { st = fs.lstatSync(지금); } catch { return 링크였음 ? 지금 : null; }
+    if (!st.isSymbolicLink()) {
+      if (!링크였음) return null;
+      try { return fs.realpathSync.native(지금); } catch { return 지금; }
+    }
+    링크였음 = true;
+    try { return fs.realpathSync.native(지금); } catch { /* 깨진 링크 — 한 마디씩 따라간다 */ }
+    let 대상;
+    try { 대상 = fs.readlinkSync(지금); } catch { return 지금; }
+    지금 = path.resolve(path.dirname(지금), 대상);
+  }
+  return 지금;
+}
+
+/** path.relative의 답이 뿌리 밖인가 — 「..본보기」 같은 이름은 안이다(GPT 검수 GB8) */
+const 밖상대 = (상대) => 상대 === '..' || 상대.startsWith(`..${path.sep}`) || 상대.startsWith('../') || path.isAbsolute(상대);
+
 function 안올라가는지(파일들) {
   const 뿌리별 = new Map();
   const 뿌리기억 = new Map();
+  // 쓸 파일 자체가 (깨졌든 아니든) 심볼릭 링크면 실제로 쓰일 곳까지 함께 묻는다 — 무시되는 폴더 안의 링크가 추적 파일을 가리키면 막는다(GPT 검수 GC1)
+  const 물을 = [];
   for (const 원래 of 파일들) {
+    물을.push(원래);
+    const 끝 = 링크끝(원래);
+    if (끝 && 끝 !== path.resolve(원래)) 물을.push(끝);
+  }
+  for (const 원래 of 물을) {
     const 절대 = path.resolve(원래);
     let 조상 = path.dirname(절대);
     const 나머지 = [path.basename(절대)];
@@ -628,12 +783,12 @@ function 안올라가는지(파일들) {
     if (!뿌리) continue;
     if (뿌리.모름) return { ok: false, 까닭: `${원래}이(가) 저장소에 올라가는 자리인지 확인하지 못했다(${뿌리.모름}). 아무것도 쓰지 않았다` };
     const 상대 = path.relative(뿌리, path.join(실제조상, ...나머지));
-    if (!상대 || 상대.startsWith('..') || path.isAbsolute(상대)) continue;
+    if (!상대 || 밖상대(상대)) continue;
     if (!뿌리별.has(뿌리)) 뿌리별.set(뿌리, []);
     뿌리별.get(뿌리).push({ 원래, 상대: 상대.split(path.sep).join('/') });
   }
   for (const [뿌리, 목록] of 뿌리별) {
-    const r = spawnSync('git', ['-C', 뿌리, ...git깃발, 'check-ignore', '--stdin', '-z'], { input: `${목록.map((x) => x.상대).join('\0')}\0`, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    const r = spawnSync('git', ['-C', 뿌리, ...git깃발, 'check-ignore', '--stdin', '-z'], { input: `${목록.map((x) => x.상대).join('\0')}\0`, encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, env: 깃환경() });
     if (r.error || (r.status !== 0 && r.status !== 1)) {
       return { ok: false, 까닭: `git이 무시 규칙을 답하지 못했다(${r.error ? r.error.message : String(r.stderr || '').trim() || `끝 코드 ${r.status}`}). 올라가는 자리일 수 있어 아무것도 쓰지 않았다` };
     }
@@ -754,6 +909,18 @@ function 차림짓기(칸, 정리잴장, 숨은, 씨) {
 }
 
 const 검수아래 = (p) => path.resolve(String(p)).split(/[\\/]+/).some((x) => x.normalize('NFC') === '검수');
+/** 실림 자리로 받지 않는 이름 — 관문 · 창고의 다른 산출물(GPT 검수 GB6) */
+const 남의파일이름 = new Set(['결과.json', '견줌결과.json', '판목록.json', '그림지문.json', '판지음.json', '색인.json', '컷표.json', '귀.json', '귀결과.json', '최종본검사.json', '보고.md']);
+/** 견줌실림.json의 칸 하나의 꼴 — 칸 이름이 있고, 잴장은 목록이며(이어감은 있으면 목록), 잴장이나 이어감에 장이 하나 이상 있다.
+ *  { 칸: '감정 자리' }뿐인 껍데기는 장이 하나도 없어 열린 컷 0개로 지나가므로 깨짐으로 본다(GPT 6.2 재검수 GB2 · 컷연속성검사.py _견실림꼴과 같다) */
+/** 잴장 · 이어감의 장 하나 — 컷이 빈 글이 아닌 객체다. 잴장: [{}]처럼 컷 없는 장은 열린 줄에서 빠져 「견줌 파일 없음」을 놓치므로 깨짐으로 본다(GPT 검수 GB2 · GC4) */
+const 실림장꼴인가 = (j) => 객체(j) && typeof j.컷 === 'string' && !!j.컷.trim();
+const 실림칸꼴인가 = (k) => 객체(k) && typeof k.칸 === 'string' && !!k.칸.trim()
+  && Array.isArray(k.잴장) && (k.이어감 == null || Array.isArray(k.이어감))
+  && k.잴장.every(실림장꼴인가) && (k.이어감 == null || k.이어감.every(실림장꼴인가))
+  && (k.잴장.length > 0 || (Array.isArray(k.이어감) && k.이어감.length > 0));
+/** 견줌실림.json의 꼴 — 판이 맞고 칸이 목록이며 칸마다 위의 꼴이다 */
+const 실림꼴인가 = (v) => 객체(v) && v.판 === 색인판 && Array.isArray(v.칸) && v.칸.length > 0 && v.칸.every(실림칸꼴인가); // 칸: [] 껍데기도 깨짐(origin-261205-video-gate-e GC1)
 
 /**
  * 되돌려 재는 길(「견줌만」) — 칸 · 단계마다 창고의 좋음 셋 · 나쁨 셋(소금이 같으면 같은 여섯)을 좋음 하나 · 나쁨 하나씩 세 쌍으로 묶고,
@@ -843,6 +1010,25 @@ function 뽑기안(요청) {
   if (되돌려 && (검수아래(판폴더) || 검수아래(실림))) {
     return 실패('되돌려 재는 길의 판폴더와 실림은 편 폴더의 검수/ 아래에 두지 않는다(내기 관문이 검수/굽기전_*를 모두 읽는다) — 창고의 되돌려\\ 아래나 저장소의 .tmp/ 아래에 둔다');
   }
+  // 실림 자리에 다른 산출물이 있으면 덮지 않는다(GPT 검수 GB6) — 이름이 관문의 다른 파일이거나, 있는 파일이 견줌 실림 꼴이 아니면 거절한다
+  const 실림이름 = path.basename(실림).normalize('NFC');
+  if (남의파일이름.has(실림이름) || !/\.json$/i.test(실림이름)) return 실패(`실림 자리(${실림이름})는 관문의 다른 파일 이름이다 — 견줌실림.json 같은 제 이름을 준다. 아무것도 쓰지 않았다`);
+  if (fs.existsSync(실림)) {
+    const 있던 = json읽기(실림);
+    if (!있던.있음 || 있던.깨짐 || !실림꼴인가(있던.값)) return 실패(`실림 자리에 견줌 실림이 아닌 파일이 있다(${실림이름}) — 덮지 않는다. 아무것도 쓰지 않았다`);
+  }
+  // 검수자에게 답 파일을 받는 판은 한 검수 폴더(메모)에 한 번만 뽑는다(GPT 검수 GB1). 같은 폴더에 다시 뽑으면 답 파일 이름(메모/견줌_<칸>_<차림>_<묶음>.txt)과
+  // 숨은 장 자리가 앞 판과 같아(같은 소금 · 같은 컷 이름), 앞 판 검수자가 새 실림 뒤에 늦게 쓴 답이 새 그림의 답으로 채점된다 — 답 파일만으로는 어느 판의 답인지
+  // 가릴 수 없다. 그래서 앞 실림이 답 파일을 물었거나(실림의 「답파일」) 앞 뽑기의 표식(메모/.견줌뽑음.json — 실림을 지워도 남는다)이 있으면 새 검수 폴더를 받는다.
+  // 이어갈 장만 실은 실림(답 파일 없음)은 앞처럼 갈아 끼운다(GPT 검수 GB6)
+  const 메모뿌리 = path.dirname(실림);
+  const 뽑음표식 = path.join(메모뿌리, '메모', '.견줌뽑음.json');
+  const 앞뽑기글 = () => {
+    if (fs.existsSync(뽑음표식)) return '이 검수 폴더의 메모에 앞 뽑기의 표식(.견줌뽑음.json)이 있다';
+    const r = fs.existsSync(실림) ? json읽기(실림) : null;
+    const 물었음 = r && r.있음 && !r.깨짐 && 실림꼴인가(r.값) && r.값.칸.some((k) => Array.isArray(k.답파일) && k.답파일.length > 0);
+    return 물었음 ? `이 검수 폴더에 이미 검수자에게 답을 물은 실림이 있다(${실림이름})` : null;
+  };
   const 창고 = 창고자리({ 창고: 요청.창고 });
   const 읽음 = 색인읽기(창고);
   if (!읽음.색인) return 실패(읽음.까닭);
@@ -861,9 +1047,8 @@ function 뽑기안(요청) {
   const 뜰계획 = 계획들.filter((p) => !p.이어감만);
   if (뜰계획.length && !ffmpeg있음()) return 실패('ffmpeg가 없다(PATH). 견줌 판의 장을 다시 뜨지 못한다');
 
-  // 쓰기 전에: 판폴더 아래 놓일 모든 파일과 메모 답 파일이 올라가지 않는 자리인지, 칸 폴더가 비었는지
-  const 메모뿌리 = path.dirname(실림);
-  const 쓸파일 = [];
+  // 쓰기 전에: 판폴더 아래 놓일 모든 파일과 메모 답 파일(뽑음 표식도)이 올라가지 않는 자리인지, 칸 폴더가 비었는지
+  const 쓸파일 = [뽑음표식];
   for (const p of 뜰계획) {
     const 칸폴더 = path.join(판폴더, 칸이름(p.칸));
     if (fs.existsSync(칸폴더) && fs.readdirSync(칸폴더).length) return 실패(`${칸폴더}이(가) 이미 있다. 판 폴더는 회차마다 새로 준다 — 아무것도 쓰지 않았다`);
@@ -877,92 +1062,152 @@ function 뽑기안(요청) {
   }
   const 자리 = 안올라가는지(쓸파일);
   if (!자리.ok) return 실패(자리.까닭);
-
-  // 칸마다 장을 같은 길로 다시 뜨고 놓는다. 한 칸이 실패하면 그 칸 폴더만 걷고 다른 칸은 뜬다. 이어갈 장만 있는 칸은 뜨지 않고 싣기만 한다
-  const 뜬 = [];
-  for (const p of 계획들) {
-    if (p.이어감만) { 뜬.push({ 계획: p, 돌림: { 칸: p.칸, 단계: p.단계, 차림: [], 이어감: p.이어감 } }); continue; }
-    const 칸폴더 = path.join(판폴더, 칸이름(p.칸));
-    try {
-      const 뜬장 = new Map();
-      const 떠 = (열쇠, 원천) => { if (!뜬장.has(열쇠)) 뜬장.set(열쇠, 다시뜨기(원천)); return 뜬장.get(열쇠); };
-      const 창고장 = (줄) => 떠(`창고:${줄.번호}`, path.join(창고, 줄.파일));
-      const 돌림 = { 칸: p.칸, 단계: p.단계, 차림: [] };
-      for (const c of p.차림) {
-        const 쪽장 = c.좋은쪽 === 'ㄱ' ? { ㄱ: p.본보기[0], ㄴ: p.본보기[1] } : { ㄱ: p.본보기[1], ㄴ: p.본보기[0] };
-        const 차림돌림 = { 차림: c.차림, 묶음: [] };
-        for (const b of c.묶음) {
-          const 폴더 = path.join(칸폴더, c.차림, String(b.묶음));
-          fs.mkdirSync(폴더, { recursive: true });
-          const ㄱ = path.join(폴더, 'ㄱ.png'), ㄴ = path.join(폴더, 'ㄴ.png');
-          fs.writeFileSync(ㄱ, 창고장(쪽장.ㄱ), { flag: 'wx' });
-          fs.writeFileSync(ㄴ, 창고장(쪽장.ㄴ), { flag: 'wx' });
-          const 장경로 = b.장.map((x, i) => {
-            const 파일 = path.join(폴더, 장이름(i));
-            fs.writeFileSync(파일, x.줄 ? 창고장(x.줄) : 떠(`잴:${x.컷}`, x.경로), { flag: 'wx' });
-            return 파일;
-          });
-          차림돌림.묶음.push({ 묶음: b.묶음, ㄱ, ㄴ, 장: 장경로, 답파일: 답파일이름(p.칸, c.차림, b.묶음) });
-        }
-        돌림.차림.push(차림돌림);
-      }
-      // 되돌려 잰 잴 장의 지문은 다시 뜬 장의 sha256이다(창고 번호가 실림에 드러나지 않게)
-      if (p.되돌려) for (const j of p.잴장) j.지문 = sha256글(뜬장.get(`잴:${j.컷}`));
-      if (p.이어감 && p.이어감.length) 돌림.이어감 = p.이어감;
-      뜬.push({ 계획: p, 돌림 });
-    } catch (e) {
-      try { fs.rmSync(칸폴더, { recursive: true, force: true }); } catch { /* 걷지 못함 */ }
-      못뜬칸.push({ 칸: p.칸, 단계: p.단계, 까닭: `장을 뜨지 못했다: ${e.message}` });
-    }
-  }
-  if (!뜬.length) return { ok: true, 실림: null, 견줌: [], 못뜬칸, 알림: [] };
-
-  // 실림 — 본보기의 경로 · 출처 · 좋은 쪽 · 숨은 장은 없다. 회차는 차림이 다른 두 뽑기의 실림이 같은 글이 되어 열쇠가 덮이지 않게 하는 임의 값이다
-  const 실림글 = `${JSON.stringify({
-    판: 색인판,
-    회차: crypto.randomBytes(6).toString('hex'),
-    칸: 뜬.map(({ 계획: p }) => ({
-      칸: p.칸,
-      단계: p.단계,
-      차림수: p.차림.length,
-      묶음수: p.묶음들.length,
-      잴장: p.묶음들.flatMap((묶음잴장, bi) => 묶음잴장.map((j) => ({ 컷: j.컷, 지문: j.지문, 묶음: bi + 1 }))),
-      쓴번호: [...p.본보기, ...p.숨은].map((x) => x.번호).sort((a, b) => a - b),
-      답파일: p.차림.flatMap((c) => c.묶음.map((b) => ({ 차림: c.차림, 묶음: b.묶음, 파일: 답파일이름(p.칸, c.차림, b.묶음) }))),
-      ...(p.이어감 && p.이어감.length ? { 이어감: p.이어감 } : {}),
-    })),
-  }, null, 2)}\n`;
-  const 실림지문 = 실림글지문(실림글);
-  const 열쇠 = {
-    판: 색인판,
-    실림지문,
-    편표식: 표식,
-    소금,
-    만든때: new Date().toISOString(),
-    판폴더,
-    ...(되돌려 ? { 되돌려: true, 돌림 } : {}),
-    쓴번호: [...new Set(뜬.flatMap(({ 계획: p }) => [...p.본보기, ...p.숨은].map((x) => x.번호).concat(p.잴번호 || [])))].sort((a, b) => a - b),
-    칸: 뜬.map(({ 계획: p }) => ({
-      칸: p.칸,
-      단계: p.단계,
-      본보기: p.이어감만 ? null : { 좋음: p.본보기[0].번호, 나쁨: p.본보기[1].번호 },
-      숨은장: p.이어감만 ? null : { 좋음: p.숨은[0].번호, 나쁨: p.숨은[1].번호 },
-      차림: p.차림.map((c) => ({
-        차림: c.차림,
-        좋은쪽: c.좋은쪽,
-        묶음: c.묶음.map((b) => ({
-          묶음: b.묶음,
-          답파일: 답파일이름(p.칸, c.차림, b.묶음),
-          장: b.장.map((x, i) => (x.줄 ? { 이름: 장이름(i), 숨은장: x.숨은장, 번호: x.줄.번호 } : { 이름: 장이름(i), 컷: x.컷 })),
-        })),
-      })),
-      ...(p.되돌려 ? { 잴장쪽: p.잴장쪽 } : {}),
-    })),
+  const 창고됨 = 창고자리확인(창고);
+  if (!창고됨.ok) return 실패(창고됨.까닭);
+  // 같은 자리에 남은 답 파일은 앞 실림의 답이다 — 새 실림과 섞이지 않게 아무것도 쓰지 않고 멈춘다(GPT 검수 GB7)
+  const 답자리들 = 쓸파일.filter((p) => path.basename(p).startsWith('견줌_'));
+  const 남은답글 = () => {
+    const 남은답 = 답자리들.filter((p) => fs.existsSync(p));
+    return 남은답.length ? `메모에 앞 실림의 답 파일이 남아 있다(${path.basename(남은답[0])} 등 ${남은답.length}개) — 새 실림과 섞이지 않게 회차마다 새 검수 폴더를 준다` : null;
   };
-  통째쓰기(path.join(창고, '열쇠', `${실림지문}.json`), `${JSON.stringify(열쇠, null, 2)}\n`);
-  통째쓰기(실림, 실림글);
-  const 알림 = 뜬.filter(({ 계획: p }) => p.다른방향).map(({ 계획: p }) => `방향이 다른 본보기를 썼다(${p.칸})`);
-  return { ok: true, 실림, 견줌: 뜬.map((x) => x.돌림), 못뜬칸, 알림 };
+  const 앞남은 = 남은답글();
+  if (앞남은) return 실패(`${앞남은}. 아무것도 쓰지 않았다`);
+  // 이어감만 뽑아도 앞 뽑기를 본다 — 이미 뽑아 채점한 회차의 실림을 이어감 실림으로 덮지 않게(origin-261205-video-gate-e GC3)
+  const 앞뽑기 = 앞뽑기글();
+  if (앞뽑기) return 실패(`${앞뽑기} — 같은 폴더에 다시 뽑으면 앞 판 검수자의 늦은 답이 새 판에 붙는다. 회차마다 새 검수 폴더를 준다. 아무것도 쓰지 않았다`);
+  // 판을 뜨고 실림을 쓰기까지 이 검수 폴더를 쥔다 — 채점 · 정하기 · 겹친 뽑기와 섞이지 않게, 실림을 쓰기 직전에 답 파일을 한 번 더 본다(GPT 6.2 재검수 GB5)
+  const 회차풀기 = 회차잠그기(메모뿌리);
+  const 모든만든파일 = [], 모든만든폴더 = [];
+  const 걷기 = () => {
+    for (const x of 모든만든파일) { try { fs.rmSync(x, { force: true }); } catch { /* 걷지 못함 */ } }
+    for (const d of [...모든만든폴더].reverse()) { try { fs.rmdirSync(d); } catch { /* 비지 않았다 — 남의 것이 들었다 */ } }
+  };
+  try {
+    // 칸마다 장을 같은 길로 다시 뜨고 놓는다. 한 칸이 실패하면 그 칸 폴더만 걷고 다른 칸은 뜬다. 이어갈 장만 있는 칸은 뜨지 않고 싣기만 한다
+    const 뜬 = [];
+    for (const p of 계획들) {
+      if (p.이어감만) { 뜬.push({ 계획: p, 돌림: { 칸: p.칸, 단계: p.단계, 차림: [], 이어감: p.이어감 } }); continue; }
+      const 칸폴더 = path.join(판폴더, 칸이름(p.칸));
+      // 이 실행이 새로 만든 폴더와 파일만 적어 두고, 실패하면 그것만 걷는다 — 같은 판 폴더에 겹친 다른 뽑기가 만든 것은 건드리지 않는다(GPT 검수 GB5)
+      const 만든폴더 = [], 만든파일 = [];
+      const 폴더짓기 = (폴더) => {
+        const 없는 = [];
+        for (let d = 폴더; !fs.existsSync(d); d = path.dirname(d)) { 없는.unshift(d); if (path.dirname(d) === d) break; }
+        for (const d of 없는) { try { fs.mkdirSync(d); 만든폴더.push(d); } catch (e) { if (e.code !== 'EEXIST') throw e; } }
+      };
+      const 새파일 = (파일, 바이트) => {
+        const fd = fs.openSync(파일, 'wx');   // 이미 있으면 남의 파일이다 — 여기서 멈추고 적지 않는다
+        만든파일.push(파일);
+        try { fs.writeFileSync(fd, 바이트); } finally { fs.closeSync(fd); }
+      };
+      try {
+        const 뜬장 = new Map();
+        const 떠 = (열쇠, 원천) => { if (!뜬장.has(열쇠)) 뜬장.set(열쇠, 다시뜨기(원천)); return 뜬장.get(열쇠); };
+        const 창고장 = (줄) => 떠(`창고:${줄.번호}`, path.join(창고, 줄.파일));
+        const 돌림 = { 칸: p.칸, 단계: p.단계, 차림: [] };
+        for (const c of p.차림) {
+          const 쪽장 = c.좋은쪽 === 'ㄱ' ? { ㄱ: p.본보기[0], ㄴ: p.본보기[1] } : { ㄱ: p.본보기[1], ㄴ: p.본보기[0] };
+          const 차림돌림 = { 차림: c.차림, 묶음: [] };
+          for (const b of c.묶음) {
+            const 폴더 = path.join(칸폴더, c.차림, String(b.묶음));
+            폴더짓기(폴더);
+            const ㄱ = path.join(폴더, 'ㄱ.png'), ㄴ = path.join(폴더, 'ㄴ.png');
+            새파일(ㄱ, 창고장(쪽장.ㄱ));
+            새파일(ㄴ, 창고장(쪽장.ㄴ));
+            const 장경로 = b.장.map((x, i) => {
+              const 파일 = path.join(폴더, 장이름(i));
+              새파일(파일, x.줄 ? 창고장(x.줄) : 떠(`잴:${x.컷}`, x.경로));
+              return 파일;
+            });
+            차림돌림.묶음.push({ 묶음: b.묶음, ㄱ, ㄴ, 장: 장경로, 답파일: 답파일이름(p.칸, c.차림, b.묶음) });
+          }
+          돌림.차림.push(차림돌림);
+        }
+        // 되돌려 잰 잴 장의 지문은 다시 뜬 장의 sha256이다(창고 번호가 실림에 드러나지 않게)
+        if (p.되돌려) for (const j of p.잴장) j.지문 = sha256글(뜬장.get(`잴:${j.컷}`));
+        if (p.이어감 && p.이어감.length) 돌림.이어감 = p.이어감;
+        뜬.push({ 계획: p, 돌림 });
+        모든만든파일.push(...만든파일);
+        모든만든폴더.push(...만든폴더);
+      } catch (e) {
+        for (const x of 만든파일) { try { fs.rmSync(x, { force: true }); } catch { /* 걷지 못함 */ } }
+        for (const d of [...만든폴더].reverse()) { try { fs.rmdirSync(d); } catch { /* 비지 않았다 — 남의 것이 들었다 */ } }
+        못뜬칸.push({ 칸: p.칸, 단계: p.단계, 까닭: `장을 뜨지 못했다: ${e.message}` });
+      }
+    }
+    if (!뜬.length) return { ok: true, 실림: null, 견줌: [], 못뜬칸, 알림: [] };
+
+    // 실림 — 본보기의 경로 · 출처 · 좋은 쪽 · 숨은 장은 없다. 회차는 차림이 다른 두 뽑기의 실림이 같은 글이 되어 열쇠가 덮이지 않게 하는 임의 값이다
+    const 실림글 = `${JSON.stringify({
+      판: 색인판,
+      회차: crypto.randomBytes(6).toString('hex'),
+      칸: 뜬.map(({ 계획: p }) => ({
+        칸: p.칸,
+        단계: p.단계,
+        차림수: p.차림.length,
+        묶음수: p.묶음들.length,
+        잴장: p.묶음들.flatMap((묶음잴장, bi) => 묶음잴장.map((j) => ({ 컷: j.컷, 지문: j.지문, 묶음: bi + 1 }))),
+        쓴번호: [...p.본보기, ...p.숨은].map((x) => x.번호).sort((a, b) => a - b),
+        답파일: p.차림.flatMap((c) => c.묶음.map((b) => ({ 차림: c.차림, 묶음: b.묶음, 파일: 답파일이름(p.칸, c.차림, b.묶음) }))),
+        ...(p.이어감 && p.이어감.length ? { 이어감: p.이어감 } : {}),
+      })),
+    }, null, 2)}\n`;
+    const 실림지문 = 실림글지문(실림글);
+    const 열쇠파일 = path.join(창고, '열쇠', `${실림지문}.json`);
+    // 실제로 쓸 열쇠 파일 이름도 무시되는 자리인지 쓰기 직전에 묻는다(GPT 6.2 재검수 GB1)
+    const 열쇠임시 = 임시이름(열쇠파일);
+    const 열쇠자리 = 안올라가는지([열쇠파일, 열쇠임시]);
+    if (!열쇠자리.ok) { 걷기(); return 실패(`${열쇠자리.까닭}(열쇠 자리 — 창고는 저장소 밖에 둔다). 뜬 판을 걷었다`); }
+    // 실림을 쓰기 직전(회차 자물쇠 안)에 답 파일을 한 번 더 본다 — 판을 뜨는 사이 앞 판 검수자가 쓴 답을 새 채점이 읽지 않게(GPT 6.2 재검수 GB5)
+    const 뒤남은 = 남은답글();
+    if (뒤남은) { 걷기(); return 실패(`${뒤남은}(판을 뜨는 사이에 생겼다). 뜬 판을 걷었다 — 실림과 열쇠는 쓰지 않았다`); }
+    const 뒤앞뽑기 = 앞뽑기글();
+    if (뒤앞뽑기) { 걷기(); return 실패(`${뒤앞뽑기}(판을 뜨는 사이에 생겼다). 뜬 판을 걷었다 — 실림과 열쇠는 쓰지 않았다`); }
+    // 실림을 먼저 임시 파일로 써서 그 파일 시각(파일 시스템 시계)을 실림시각으로 적는다 — 채점이 이보다 앞선 답 파일을 옛 답으로 버린다
+    const 실림임시 = 임시이름(실림);
+    fs.mkdirSync(path.dirname(실림), { recursive: true });
+    { const fd = fs.openSync(실림임시, 'wx'); try { fs.writeFileSync(fd, 실림글); } finally { fs.closeSync(fd); } }
+    let 실림시각;
+    try { 실림시각 = fs.statSync(실림임시).mtimeMs; } catch (e) { try { fs.rmSync(실림임시, { force: true }); } catch { /* 없음 */ } throw e; }
+    const 열쇠 = {
+      판: 색인판,
+      실림지문,
+      편표식: 표식,
+      소금,
+      만든때: new Date().toISOString(),
+      실림시각,
+      판폴더,
+      ...(되돌려 ? { 되돌려: true, 돌림 } : {}),
+      쓴번호: [...new Set(뜬.flatMap(({ 계획: p }) => [...p.본보기, ...p.숨은].map((x) => x.번호).concat(p.잴번호 || [])))].sort((a, b) => a - b),
+      칸: 뜬.map(({ 계획: p }) => ({
+        칸: p.칸,
+        단계: p.단계,
+        본보기: p.이어감만 ? null : { 좋음: p.본보기[0].번호, 나쁨: p.본보기[1].번호 },
+        숨은장: p.이어감만 ? null : { 좋음: p.숨은[0].번호, 나쁨: p.숨은[1].번호 },
+        차림: p.차림.map((c) => ({
+          차림: c.차림,
+          좋은쪽: c.좋은쪽,
+          묶음: c.묶음.map((b) => ({
+            묶음: b.묶음,
+            답파일: 답파일이름(p.칸, c.차림, b.묶음),
+            장: b.장.map((x, i) => (x.줄 ? { 이름: 장이름(i), 숨은장: x.숨은장, 번호: x.줄.번호 } : { 이름: 장이름(i), 컷: x.컷 })),
+          })),
+        })),
+        ...(p.되돌려 ? { 잴장쪽: p.잴장쪽 } : {}),
+      })),
+    };
+    try {
+      통째쓰기(열쇠파일, `${JSON.stringify(열쇠, null, 2)}\n`, 열쇠임시);   // 위에서 물은 그 임시 이름으로 쓴다(GB9)
+      // 뽑음 표식 — 실림보다 먼저 놓는다(실림을 지워도 이 폴더에 다시 뽑지 못하게, GB1). 회차 자물쇠 안이라 겹친 뽑기와 부딪히지 않는다
+      if (뜬.some(({ 계획: p }) => !p.이어감만)) {
+        fs.mkdirSync(path.dirname(뽑음표식), { recursive: true });
+        const fd = fs.openSync(뽑음표식, 'wx'); try { fs.writeFileSync(fd, `${JSON.stringify({ 실림지문, 만든때: 열쇠.만든때 })}\n`); } finally { fs.closeSync(fd); }
+      }
+      이름바꾸기(실림임시, 실림);
+    } finally { try { fs.rmSync(실림임시, { force: true }); } catch { /* 이미 옮김 */ } }
+    const 알림 = 뜬.filter(({ 계획: p }) => p.다른방향).map(({ 계획: p }) => `방향이 다른 본보기를 썼다(${p.칸})`);
+    return { ok: true, 실림, 견줌: 뜬.map((x) => x.돌림), 못뜬칸, 알림 };
+  } catch (e) { 걷기(); throw e; } finally { 회차풀기(); }
 }
 
 /* ── 더하기 · 고치기 · 빼기 ── */
@@ -1042,13 +1287,22 @@ function 더하기(옵션 = {}) {
   if (종류 === '장' && 단계 !== '영상에서 뜬 장') throw new 사용오류('영상에서 뜬 장은 「영상에서 뜬 장」 단계다');
 
   const 창고 = 창고자리(옵션);
-  창고준비(창고);
+  const 자리 = 창고자리확인(창고);
+  if (!자리.ok) throw new 사용오류(자리.까닭);
+  // 자물쇠를 먼저 쥐고 그 안에서 창고를 준비한다 — 두 더하기가 겹쳐도 빈 색인이 남의 줄을 덮지 않는다(GPT 검수 GB3)
+  if (fs.existsSync(색인파일(창고))) {
+    const 앞읽음 = 색인읽기(창고);
+    if (!앞읽음.색인) throw new 사용오류(앞읽음.까닭);   // 깨진 색인이면 아무것도 만들지 않고 멈춘다
+  }
+  fs.mkdirSync(창고, { recursive: true });
   const 풀기 = 잠그기(창고);
   const 임시 = path.join(창고, `.더하기-${process.pid}-${crypto.randomBytes(4).toString('hex')}.${확장자}`);
   try {
+    창고준비(창고);
     const 읽음 = 색인읽기(창고);
     if (!읽음.색인) throw new 사용오류(읽음.까닭);
     const 색인 = 읽음.색인;
+    창고파일확인(창고, [임시, path.join(창고, `${색인.다음번호}.${확장자}`), 색인파일(창고), 임시이름(색인파일(창고))]);
     if (종류 === '그림') fs.copyFileSync(원천, 임시, fs.constants.COPYFILE_EXCL);
     else if (종류 === '장') fs.writeFileSync(임시, 장뜨기(원천, 초), { flag: 'wx' });
     else 소리자르기(원천, 시작, 끝, 임시);
@@ -1067,6 +1321,7 @@ function 더하기(옵션 = {}) {
       상대.짝 = 번호;
     }
     const 놓을 = path.join(창고, 파일);
+    창고파일확인(창고, [놓을, 색인파일(창고)]);
     if (fs.existsSync(놓을)) throw new 사용오류(`${파일}이(가) 이미 창고에 있다. 색인과 매체가 어긋났다 — 점검을 돌린다`);
     이름바꾸기(임시, 놓을);
     try {
@@ -1093,6 +1348,8 @@ function 고치기(번호값, 옵션 = {}) {
   if (!바꿀.length) throw new 사용오류(`고칠 칸을 준다(${[...고칠칸].map((k) => `--${k}`).join(' ')})`);
   const 창고 = 창고자리(옵션);
   if (!fs.existsSync(색인파일(창고))) throw new 사용오류(색인읽기(창고).까닭);
+  const 자리 = 창고자리확인(창고);
+  if (!자리.ok) throw new 사용오류(자리.까닭);
   const 풀기 = 잠그기(창고);
   try {
     const { 색인 } = 열기(옵션);
@@ -1137,6 +1394,7 @@ function 고치기(번호값, 옵션 = {}) {
       if (옵션.출처 === true || !String(옵션.출처 ?? '').trim()) throw new 사용오류('--출처에 값을 준다');
       줄.출처 = 한줄(옵션.출처, '출처', 출처상한);
     }
+    창고파일확인(창고, [색인파일(창고)]);
     색인쓰기(창고, 작업색인);
     return { ok: true, 번호 };
   } finally { 풀기(); }
@@ -1147,6 +1405,8 @@ function 빼기(번호값, 옵션 = {}) {
   const 번호 = 번호읽기(번호값);
   const 창고 = 창고자리(옵션);
   if (!fs.existsSync(색인파일(창고))) throw new 사용오류(색인읽기(창고).까닭);
+  const 자리 = 창고자리확인(창고);
+  if (!자리.ok) throw new 사용오류(자리.까닭);
   const 풀기 = 잠그기(창고);
   try {
     const { 색인 } = 열기(옵션);
@@ -1159,9 +1419,10 @@ function 빼기(번호값, 옵션 = {}) {
       for (let k = 1; ; k += 1) { const 후보 = path.join(뺀것, k === 1 ? 이름 : `${몸}_${k}${확}`); if (!fs.existsSync(후보)) return 후보; }
     };
     const 줄파일 = 빈이름(`${번호}.json`);
-    fs.writeFileSync(줄파일, `${JSON.stringify({ ...줄, 뺀날: 오늘KST() }, null, 2)}\n`, { flag: 'wx' });
     const 매체 = path.join(창고, 줄.파일);
     const 옮긴곳 = fs.existsSync(매체) ? 빈이름(줄.파일) : null;
+    창고파일확인(창고, [줄파일, ...(옮긴곳 ? [옮긴곳] : []), 색인파일(창고)]);
+    fs.writeFileSync(줄파일, `${JSON.stringify({ ...줄, 뺀날: 오늘KST() }, null, 2)}\n`, { flag: 'wx' });
     if (옮긴곳) 이름바꾸기(매체, 옮긴곳);
     const 풀린짝 = [];
     const 새줄 = 색인.줄.filter((x) => x.번호 !== 번호).map((x) => {
@@ -1278,12 +1539,14 @@ const 나쁨글 = (n) => `나쁨 ${n.실제 + n.만든}(실제 ${n.실제} · �
  *
  * 편의 검수/<관문>_* 폴더를 이름 차례로, 결과.json이 객체로 읽히는 폴더만 읽는다. 감정 자리 컷마다 밑 상태(확인 · 유지 · 기각 · 고쳐짐 · 닫힘)와
  * 덮는 상태(채점 전 · 견줌 파일 없음)를 둔다. 지금 상태 = 덮는 상태가 있으면 그것, 없으면 밑 상태. 폴더마다 차례로:
- *  (1) 실림(견줌실림.json)이 없거나 깨졌는데 결과.json의 「견줌」에 감정 자리 항목이 있거나 「견줌」이 빈 목록이다(워크플로가 검수자 없이 잇기만 한 회차에 두는
- *      「실은 회차」 표식) → 그 결과의 컷별 컷을 모두 견줌 파일 없음으로 덮는다. 겉의 결 항목만 있으면 덮지 않는다.
+ *  (1) 실림(견줌실림.json)이 없거나 꼴이 깨졌는데 결과.json에 「견줌」 기록이 있다(빈 목록 · 감정 자리 항목 · 겉의 결 항목만이어도 — 감정 자리가 이어감으로만
+ *      실렸을 수 있다, GPT 검수 GE6), 또는 실림 파일의 꼴이 깨졌다(GB11) → 그 결과의 컷별 컷을 모두 견줌 파일 없음으로 덮는다.
  *  (2) 감정 자리 칸을 실은 실림이 있고 결과가 다시 회차가 아니다(전체 회차) → 견줌 파일 없음 덮개를 모두 걷는다.
  *  (3) 그 실림의 감정 자리 잴 장 · 이어감 컷 가운데 이 폴더의 견줌결과에 상태가 적히지 않은 컷: 그 실림으로 채점하지 않았으면(실림 지문이 다르거나 없다)
- *      채점 전으로 덮는다. 채점했으면 잴 장은 제 묶음의 두 차림이 모두 받아졌을 때만, 이어감 컷은 그대로 덮개를 걷는다(밑 상태가 드러난다).
- *  (4) 이 폴더의 견줌결과에 감정 자리 줄의 상태가 적혔으면 그 상태가 밑 상태가 되고 덮개를 걷는다(정하기로 적은 줄도 같다).
+ *      채점 전으로 덮는다. 채점했어도 잴 장의 묶음에 답이 하나도 없었으면(답 없음 · 못 연 그림뿐) 채점 전이다(GB10). 그 밖에는 잴 장은 제 묶음의 두 차림이
+ *      모두 받아졌을 때만, 이어감 컷은 그대로 덮개를 걷는다(밑 상태가 드러난다).
+ *  (4) 이 폴더의 견줌결과에 감정 자리 줄의 상태가 적혔으면 그 상태가 밑 상태가 되고 덮개를 걷는다. 다만 지금 실림으로 채점한 견줌결과의 줄만 읽고, 정하기로 적은 줄은
+ *      그 장 지문이 지금 실린 장과 같을 때(또는 그 컷이 지금 실림에 없을 때)만 읽는다(GB8 · GE5).
  */
 function 회차자리(폴더) {
   const 절대 = path.resolve(String(폴더));
@@ -1308,12 +1571,14 @@ function 견줌파일읽기(폴더) {
   const 결과 = json읽기(path.join(폴더, '결과.json'));
   if (!결과.있음 || 결과.깨짐 || !객체(결과.값)) return null;
   const 실림 = json읽기(path.join(폴더, '견줌실림.json'));
-  const 실림값 = 실림.있음 && !실림.깨짐 && 객체(실림.값) ? 실림.값 : null;
+  // 꼴이 깨진 실림({} 따위)은 없는 것과 같게 읽고 깨짐을 적는다 — 열린 컷 0개로 지나가지 않게(GPT 검수 GB11)
+  const 실림값 = 실림.있음 && !실림.깨짐 && 실림꼴인가(실림.값) ? 실림.값 : null;
   const 견결 = json읽기(path.join(폴더, '견줌결과.json'));
   const 견결값 = 견결.있음 && !견결.깨짐 && 객체(견결.값) ? 견결.값 : null;
   return {
     결과: 결과.값,
     실림: 실림값,
+    실림깨짐: 실림.있음 && !실림값,
     실림지문: 실림값 ? 실림글지문(실림.글) : null,
     견줌결과: 견결값,
     흔적: 실림.있음 || 견결.있음 || Array.isArray(결과.값.견줌),
@@ -1323,6 +1588,23 @@ function 견줌파일읽기(폴더) {
 const 감정인가 = (칸) => 붙임(칸) === 붙임(감정칸);
 const 온가린쪽 = (g) => Array.isArray(g) && g.length >= 2 && g.every((v) => 가린쪽값.has(v));
 const 차림수읽기 = (k) => { const n = 정수(k && k.차림수); return n != null && n >= 1 ? n : 2; };
+
+/** 답을 받지 못한 갈래 — 이 둘로만 버려진 묶음은 아직 채점 전이다(GPT 검수 GB10 · GA2) */
+const 답못받음갈래 = new Set(['답 없음', '못 연 그림', '옛 답', '받지 않는 모델']);
+
+/** 그 칸 · 묶음의 어느 차림에도 답이 없었나(견줌결과의 「묶음」에 그 묶음 줄이 없거나 모두 답 없음 · 못 연 그림으로 버려졌다) */
+function 답없는묶음(견줌결과, 칸, 묶음) {
+  if (묶음 == null) return true;
+  const 줄 = 견줌결과 && Array.isArray(견줌결과.묶음) ? 견줌결과.묶음.filter((m) => 객체(m) && 붙임(m.칸) === 붙임(칸) && 정수(m.묶음) === 묶음) : [];
+  return !줄.some((m) => m.받음 === true || (typeof m.버린갈래 === 'string' && !답못받음갈래.has(m.버린갈래)));
+}
+
+const 닫힌상태 = new Set(['기각', '닫힘', '고쳐짐']);
+/** 두 차림을 다 받지 못해 판정 줄 없이 끝난 잴 장을 채점 전으로 세우나 — 앞 상태가 없거나, 앞 닫힌 상태가 다른 장(장 지문)에 내린 것일 때(GPT 6.2 재검수 GC4 · GPT 검수 GC3) */
+function 못가린장채점전(앞상태, 앞지문, 지금지문) {
+  if (!앞상태) return true;
+  return 닫힌상태.has(앞상태) && 앞지문 !== 지금지문;
+}
 
 /** 그 칸 · 묶음의 차림 1..차림수가 견줌결과의 「묶음」에 모두 받음: true로 적혔나 */
 function 두차림받음(견줌결과, 칸, 묶음, 차림수) {
@@ -1343,7 +1625,8 @@ function 줄상태읽기(회차들) {
   const 기록 = [];
   const 회차 = [];
   let 견줌있음 = false;
-  const 자리 = (c) => { if (!상태.has(c)) 상태.set(c, { S: null, S줄: null, S폴더: null, O: null, O폴더: null }); return 상태.get(c); };
+  // 확정지문 — 마지막으로 정상 판정된 장의 지문(두 차림 모두 받아 상태 없이 끝난 장 포함). 이어감이 같은 장일 때만 덮개를 걷는다(GA2 · GA12)
+  const 자리 = (c) => { if (!상태.has(c)) 상태.set(c, { S: null, S줄: null, S폴더: null, O: null, O폴더: null, 확정지문: null }); return 상태.get(c); };
   for (const { 이름, 폴더 } of 회차들) {
     const f = 견줌파일읽기(폴더);
     if (!f) continue;
@@ -1352,15 +1635,26 @@ function 줄상태읽기(회차들) {
     const 감정칸들 = f.실림 && Array.isArray(f.실림.칸) ? f.실림.칸.filter((k) => 객체(k) && 감정인가(k.칸)) : [];
     const 채점됨 = !!(f.견줌결과 && f.실림지문 && typeof f.견줌결과.실림지문 === 'string' && f.견줌결과.실림지문 === f.실림지문);
     const 결과줄 = f.견줌결과 && Array.isArray(f.견줌결과.줄) ? f.견줌결과.줄.filter(객체) : [];
+    // 지금 실림의 감정 자리 장 지문(잴 장 · 이어감) — 정하기로 적은 줄이 지금 실린 장의 것인지 가린다
+    const 실린지문 = new Map();
+    for (const k of 감정칸들) for (const j of [...(Array.isArray(k.잴장) ? k.잴장 : []), ...(Array.isArray(k.이어감) ? k.이어감 : [])]) if (객체(j) && 컷글(j.컷)) 실린지문.set(컷글(j.컷), j.지문 ?? null);
     const 적힌 = new Map();
     for (const z of 결과줄) {
       if (!감정인가(z.칸)) continue;
       const c = 컷글(z.컷);
-      if (c && 상태목록.includes(z.상태)) 적힌.set(c, z);
+      if (!c || !상태목록.includes(z.상태)) continue;
+      // 지금 실림으로 채점하지 않았으면(실림 지문이 다르거나 없다) 앞 채점의 자동 판정은 이번 실림의 상태가 아니다(GPT 검수 GB8 · GE5).
+      // 정하기로 적은 줄은 그 장이 지금 실린 장과 같을 때(또는 그 컷이 지금 실림에 없을 때)만 잇는다
+      const 정한 = typeof z.정한때 === 'string' && z.정한때;
+      if (!채점됨 && !(정한 && (!실린지문.has(c) || 실린지문.get(c) === (z.장지문 ?? null)))) continue;
+      적힌.set(c, z);
     }
-    // (1) 결과에 견줌 칸(감정 자리 항목, 또는 검수자 없이 잇기만 한 회차의 빈 목록)이 있는데 실림이 없다
-    const 견줌칸있음 = Array.isArray(f.결과.견줌) && (f.결과.견줌.length === 0 || f.결과.견줌.some((x) => 객체(x) && 감정인가(x.칸)));
-    if (!f.실림 && 견줌칸있음) {
+    // (1) 실림이 없거나 깨졌는데 결과에 「견줌」 기록이 있다(빈 목록 · 감정 자리 항목 · 겉의 결 항목만이어도 — 감정 자리가 이어감으로만 실렸을 수 있다, GPT 검수 GE6),
+    //     또는 실림 파일이 꼴이 깨졌다(GB11)
+    const 견줌칸있음 = Array.isArray(f.결과.견줌) || f.실림깨짐;
+    // 결과에 감정 자리 견줌 기록이 있는데 실림에 감정 자리 칸이 통째로 없어도 실림이 없는 것과 같다(GA15)
+    const 감정빠짐 = !!f.실림 && !감정칸들.length && Array.isArray(f.결과.견줌) && f.결과.견줌.some((x) => 객체(x) && 감정인가(x.칸));
+    if ((!f.실림 && 견줌칸있음) || 감정빠짐) {
       for (const x of Array.isArray(f.결과.컷별) ? f.결과.컷별 : []) {
         if (객체(x) && x.cut) { const c = 컷글(x.cut); if (c) { const s = 자리(c); s.O = '견줌 파일 없음'; s.O폴더 = 이름; } }
       }
@@ -1375,19 +1669,35 @@ function 줄상태읽기(회차들) {
         const c = 컷글(j.컷);
         if (!c || 적힌.has(c)) continue;
         const s = 자리(c);
-        if (!채점됨) { s.O = '채점 전'; s.O폴더 = 이름; } else if (두차림받음(f.견줌결과, k.칸, 정수(j.묶음), 차림수)) { s.O = null; s.O폴더 = null; }
+        if (!채점됨 || 답없는묶음(f.견줌결과, k.칸, 정수(j.묶음))) { s.O = '채점 전'; s.O폴더 = 이름; } else if (두차림받음(f.견줌결과, k.칸, 정수(j.묶음), 차림수)) { s.O = null; s.O폴더 = null; s.확정지문 = j.지문 ?? null; }
+        // 두 차림을 다 받지 못했는데(한 차림만 받음 · 둘 다 버림) 판정이 하나도 없는 컷은 채점 전이다 — 열린 줄에서 빠지지 않게(GPT 6.2 재검수 GC4).
+        // 앞 상태가 닫힌 상태(기각 · 닫힘 · 고쳐짐)라도 그 판정이 지금 실린 장과 다른 장에 내린 것이면 이 장은 아직 아무도 가리지 않았으니 채점 전이다(GPT 검수 GC3).
+        // 앞 상태가 열린 상태(확인 · 유지)이거나 같은 장에 내린 판정이면 못 가린 줄로 앞 상태를 그대로 둔다
+        else if (!s.O && 못가린장채점전(s.S, s.S줄 ? (s.S줄.장지문 ?? null) : null, j.지문 ?? null)) { s.O = '채점 전'; s.O폴더 = 이름; }
       }
+      const 못이은 = new Set(f.견줌결과 && Array.isArray(f.견줌결과.못이은컷) ? f.견줌결과.못이은컷.map(컷글).filter(Boolean) : []);
       for (const j of Array.isArray(k.이어감) ? k.이어감 : []) {
         if (!객체(j)) continue;
         const c = 컷글(j.컷);
         if (!c || 적힌.has(c)) continue;
         const s = 자리(c);
-        if (!채점됨) { s.O = '채점 전'; s.O폴더 = 이름; } else { s.O = null; s.O폴더 = null; }
+        // 채점했어도 앞 판정을 찾지 못해 잇지 못한 컷(못이은컷)은 덮개를 걷지 않고 채점 전으로 세운다(GPT 검수 GB3)
+        // 앞 유효 판정(S)이 없는 컷의 덮개(견줌 파일 없음)는 이어감 채점만으로 걷지 않는다(origin-261205-video-gate-e GC2 · 컷연속성검사.py와 같다)
+        // 견줌 파일 없음은 이 장이 앞에서 확정된 그 장일 때만, 채점 전은 앞 판정이 있거나 같은 장이 확정됐을 때 걷는다(GA2 · GA12)
+        const 같은장 = s.확정지문 != null && s.확정지문 === (j.지문 ?? null);
+        if (!채점됨 || 못이은.has(c)) { s.O = '채점 전'; s.O폴더 = 이름; } else if (s.O === '견줌 파일 없음' ? 같은장 : s.S || 같은장) { s.O = null; s.O폴더 = null; }
       }
     }
     // (4) 적힌 줄
-    for (const [c, z] of 적힌) { const s = 자리(c); s.S = z.상태; s.S줄 = z; s.S폴더 = 이름; s.O = null; s.O폴더 = null; }
-    for (const z of 결과줄) { const c = 컷글(z.컷); if (c) 기록.push({ 폴더: 이름, 칸키: 붙임(z.칸), 컷: c, 줄: z, 채점됨 }); }
+    for (const [c, z] of 적힌) { const s = 자리(c); s.S = z.상태; s.S줄 = z; s.S폴더 = 이름; s.O = null; s.O폴더 = null; s.확정지문 = z.장지문 ?? null; }
+    // 이력에도 지금 실림으로 채점한 줄과, 그 장이 지금 실린 장과 같은 정하기 줄만 남긴다 — 실림이 달라 상태에서 뺀 자동 판정이 뒤 회차의 이어감에서 되살아나지 않게(GPT 6.2 재검수 GB4)
+    for (const z of 결과줄) {
+      const c = 컷글(z.컷);
+      if (!c) continue;
+      const 정한 = typeof z.정한때 === 'string' && z.정한때;
+      if (!채점됨 && !(정한 && (!실린지문.has(c) || 실린지문.get(c) === (z.장지문 ?? null)))) continue;
+      기록.push({ 폴더: 이름, 칸키: 붙임(z.칸), 컷: c, 줄: z, 채점됨 });
+    }
   }
   return { 상태, 기록, 회차, 견줌있음 };
 }
@@ -1472,6 +1782,7 @@ function 답풀기(글, 물은장, 좋은쪽) {
     if (!m) return 깨짐;
     const 이름 = 장이름(Number(m[1]) - 1);
     if (쪽.has(이름)) return 깨짐;
+    if (!String(m[3] ?? '').trim()) return 깨짐;   // 까닭(「| 한 줄」)이 없거나 빈 답은 받지 않는다(GPT 검수 GB12)
     const s = m[2].replace(/\s+/g, '');
     const v = s === 'ㄱ' ? 'ㄱ' : s === 'ㄴ' ? 'ㄴ' : s === '가를수없음' ? '모름' : null;
     if (!v) return 깨짐;
@@ -1518,158 +1829,210 @@ function 채점({ 출력, 창고: 창고인자 } = {}) {
   if (!출력) throw new 사용오류('채점 <검수 폴더>');
   const 폴더 = path.resolve(String(출력));
   if (!폴더인가(폴더)) throw new 사용오류(`검수 폴더가 없다: ${폴더}`);
-  const 실림읽음 = json읽기(path.join(폴더, '견줌실림.json'));
-  if (!실림읽음.있음) return { 코드: 0, 글: ['실린 것이 없다 — 이 회차는 견줌을 싣지 않았다(견줌실림.json이 없다). 아무것도 쓰지 않았다'] };
-  if (실림읽음.깨짐 || !객체(실림읽음.값) || !Array.isArray(실림읽음.값.칸)) throw new 사용오류('견줌실림.json이 깨졌다 — 아무것도 쓰지 않았다');
-  const 실림 = 실림읽음.값;
-  const 실림지문 = 실림글지문(실림읽음.글);
-  const 창고 = 창고자리({ 창고: 창고인자 });
-  const 열쇠읽음 = json읽기(path.join(창고, '열쇠', `${실림지문}.json`));
-  const 열쇠 = 열쇠읽음.있음 && !열쇠읽음.깨짐 && 객체(열쇠읽음.값) && 열쇠읽음.값.실림지문 === 실림지문 && Array.isArray(열쇠읽음.값.칸) ? 열쇠읽음.값 : null;
-  if (!열쇠) {
-    return { 코드: 2, 글: [`열쇠가 없다(${열쇠읽음.있음 ? '창고의 열쇠 파일이 깨졌거나 이 실림의 것이 아니다' : '창고에 이 실림의 열쇠가 없다'}) — 견줌 판을 뜬 사본(검수 세션의 창고)에서 채점하거나, 검수 세션이 그 장을 열어 정하기로 컷마다 정한다. 아무것도 쓰지 않았다`] };
-  }
-  const 되돌려 = 열쇠.되돌려 === true;
-  if (되돌려 && 검수아래(폴더)) throw new 사용오류('되돌려 잰 회차를 편 폴더의 검수/ 아래에서 채점하지 않는다(내기 관문이 검수/굽기전_*를 모두 읽는다) — 아무것도 쓰지 않았다');
-  const 기존읽음 = json읽기(path.join(폴더, '견줌결과.json'));
-  if (기존읽음.있음 && (기존읽음.깨짐 || !객체(기존읽음.값))) throw new 사용오류('견줌결과.json이 깨졌다 — 정하기가 적은 줄을 잃지 않게 덮지 않는다. 파일을 고치거나 옮긴 뒤 다시 채점한다');
-  const 기존 = 기존읽음.있음 ? 기존읽음.값 : null;
+  // 실림이 없는 폴더는 쓸 것이 없다 — 자물쇠(메모/)를 만들지 않고 끝낸다
+  if (!fs.existsSync(path.join(폴더, '견줌실림.json'))) return { 코드: 0, 글: ['실린 것이 없다 — 이 회차는 견줌을 싣지 않았다(견줌실림.json이 없다). 아무것도 쓰지 않았다'] };
+  // 실림 · 열쇠를 읽기 전에 이 검수 폴더를 쥔다 — 읽은 뒤에 쥐면 그 사이 새 뽑기 · 채점이 끝낸 결과를 옛 실림 지문으로 덮는다(GPT 검수 GB6).
+  // 읽기 → 채점 → 쓰기가 모두 이 자물쇠 안에서 돈다. 견줌결과.json을 고쳐 쓰는 정하기와도 겹치지 않는다(GPT 검수 GB13)
+  const 풀기 = 회차잠그기(폴더);
+  try {
+    const 실림읽음 = json읽기(path.join(폴더, '견줌실림.json'));
+    if (!실림읽음.있음) return { 코드: 0, 글: ['실린 것이 없다 — 이 회차는 견줌을 싣지 않았다(견줌실림.json이 없다). 아무것도 쓰지 않았다'] };
+    if (실림읽음.깨짐 || !실림꼴인가(실림읽음.값)) throw new 사용오류('견줌실림.json이 깨졌다 — 아무것도 쓰지 않았다');
+    const 실림 = 실림읽음.값;
+    const 실림지문 = 실림글지문(실림읽음.글);
+    const 창고 = 창고자리({ 창고: 창고인자 });
+    const 열쇠읽음 = json읽기(path.join(창고, '열쇠', `${실림지문}.json`));
+    const 열쇠 = 열쇠읽음.있음 && !열쇠읽음.깨짐 && 객체(열쇠읽음.값) && 열쇠읽음.값.실림지문 === 실림지문 && Array.isArray(열쇠읽음.값.칸) ? 열쇠읽음.값 : null;
+    if (!열쇠) {
+      return { 코드: 2, 글: [`열쇠가 없다(${열쇠읽음.있음 ? '창고의 열쇠 파일이 깨졌거나 이 실림의 것이 아니다' : '창고에 이 실림의 열쇠가 없다'}) — 견줌 판을 뜬 사본(검수 세션의 창고)에서 채점하거나, 검수 세션이 그 장을 열어 정하기로 컷마다 정한다. 아무것도 쓰지 않았다`] };
+    }
+    const 되돌려 = 열쇠.되돌려 === true;
+    if (되돌려 && 검수아래(폴더)) throw new 사용오류('되돌려 잰 회차를 편 폴더의 검수/ 아래에서 채점하지 않는다(내기 관문이 검수/굽기전_*를 모두 읽는다) — 아무것도 쓰지 않았다');
+    const 기존읽음 = json읽기(path.join(폴더, '견줌결과.json'));
+    if (기존읽음.있음 && (기존읽음.깨짐 || !객체(기존읽음.값))) throw new 사용오류('견줌결과.json이 깨졌다 — 정하기가 적은 줄을 잃지 않게 덮지 않는다. 파일을 고치거나 옮긴 뒤 다시 채점한다');
+    const 기존 = 기존읽음.있음 ? 기존읽음.값 : null;
 
-  // 물음 — 열쇠의 칸 · 차림 · 묶음마다 답 파일 하나
-  const 물음 = [];
-  for (const k of 열쇠.칸) {
-    if (!객체(k)) continue;
-    for (const c of Array.isArray(k.차림) ? k.차림 : []) {
-      for (const b of Array.isArray(c && c.묶음) ? c.묶음 : []) {
-        if (!객체(b) || !답파일꼴.test(String(b.답파일 || ''))) continue;
-        물음.push({ 칸키: 붙임(k.칸), 칸: k.칸, 차림: 차림글(c.차림), 좋은쪽: c.좋은쪽, 묶음: 정수(b.묶음), 답파일: b.답파일, 장: Array.isArray(b.장) ? b.장.filter(객체) : [] });
+    // 물음 — 열쇠의 칸 · 차림 · 묶음마다 답 파일 하나
+    const 물음 = [];
+    for (const k of 열쇠.칸) {
+      if (!객체(k)) continue;
+      for (const c of Array.isArray(k.차림) ? k.차림 : []) {
+        for (const b of Array.isArray(c && c.묶음) ? c.묶음 : []) {
+          if (!객체(b) || !답파일꼴.test(String(b.답파일 || ''))) continue;
+          물음.push({ 칸키: 붙임(k.칸), 칸: k.칸, 차림: 차림글(c.차림), 좋은쪽: c.좋은쪽, 묶음: 정수(b.묶음), 답파일: b.답파일, 장: Array.isArray(b.장) ? b.장.filter(객체) : [] });
+        }
       }
     }
-  }
-  const 답자리 = (q) => path.join(폴더, ...q.답파일.split('/'));
-  if (물음.length && !물음.some((q) => 파일인가(답자리(q)))) {
-    return { 코드: 2, 글: ['답 파일이 하나도 없다(메모/견줌_*.txt) — 메모는 올라가지 않으니 검수가 돈 사본에서 채점한다. 메모를 잃었으면 검수 세션이 그 장을 열어 정하기로 컷마다 정하거나 다시 검수한다. 아무것도 쓰지 않았다'] };
-  }
-  const 답 = new Map();   // `${칸키}|${차림}|${묶음}` → 푼 답
-  for (const q of 물음) {
-    let 답글 = null;
-    try { 답글 = fs.readFileSync(답자리(q), 'utf8'); } catch { 답글 = null; }
-    const 풀 = 답글 == null ? { 받음: false, 갈래: '답 없음' } : (q.좋은쪽 === 'ㄱ' || q.좋은쪽 === 'ㄴ' ? 답풀기(답글, q.장, q.좋은쪽) : { 받음: false, 갈래: '꼴 깨짐' });
-    답.set(`${q.칸키}|${q.차림}|${q.묶음}`, { ...풀, q });
-  }
-  const 묶음기록 = 물음.map((q) => { const a = 답.get(`${q.칸키}|${q.차림}|${q.묶음}`); return { 칸: q.칸, 묶음: q.묶음, 차림: q.차림, 받음: a.받음, 버린갈래: a.받음 ? null : a.갈래 }; });
-  // 칸 차례는 열쇠 차례로 둔다(같은 칸 안에서 묶음 · 차림 차례)
-  const 칸차례 = 열쇠.칸.filter(객체).map((k) => 붙임(k.칸));
-  묶음기록.sort((a, b) => (칸차례.indexOf(붙임(a.칸)) - 칸차례.indexOf(붙임(b.칸))) || (a.묶음 - b.묶음) || 글비교(a.차림, b.차림));
-
-  // 잴 장마다 두 차림이 가린 쪽
-  const 장들 = [];   // { 칸, 단계, 칸키, 컷, 지문, 묶음, 가린쪽, 갈래 }
-  const 글 = [];
-  for (const k of 실림.칸) {
-    if (!객체(k)) continue;
-    const 열쇠칸 = 열쇠.칸.find((x) => 객체(x) && 붙임(x.칸) === 붙임(k.칸));
-    const 잴장 = Array.isArray(k.잴장) ? k.잴장.filter(객체) : [];
-    if (!열쇠칸) { if (잴장.length) 글.push(`알림: ${k.칸} 칸이 열쇠에 없어 채점하지 못했다(실림과 열쇠가 맞지 않는다)`); continue; }
-    const 차림목록 = (Array.isArray(열쇠칸.차림) ? 열쇠칸.차림 : []).map((c) => 차림글(c && c.차림));
-    for (const j of 잴장) {
-      const 컷 = 컷글(j.컷);
-      const 묶음 = 정수(j.묶음);
-      const 가린쪽 = 차림목록.map((c) => {
-        const a = 답.get(`${붙임(k.칸)}|${c}|${묶음}`);
-        if (!a || !a.받음) return null;
-        const 장 = a.q.장.find((x) => 컷글(x.컷) === 컷 && !x.숨은장);
-        const v = 장 ? a.쪽.get(장.이름) : null;
-        if (!v) return null;
-        return v === '모름' ? 쪽말.모름 : v === a.q.좋은쪽 ? 쪽말.좋음 : 쪽말.나쁨;
-      });
-      장들.push({ 칸: 값맞춤(칸목록, k.칸) || String(k.칸), 단계: k.단계, 칸키: 붙임(k.칸), 컷, 지문: j.지문 ?? null, 묶음, 가린쪽, 갈래: 가린갈래(가린쪽) });
+    const 답자리 = (q) => path.join(폴더, ...q.답파일.split('/'));
+    if (물음.length && !물음.some((q) => 파일인가(답자리(q)))) {
+      return { 코드: 2, 글: ['답 파일이 하나도 없다(메모/견줌_*.txt) — 메모는 올라가지 않으니 검수가 돈 사본에서 채점한다. 메모를 잃었으면 검수 세션이 그 장을 열어 정하기로 컷마다 정하거나 다시 검수한다. 아무것도 쓰지 않았다'] };
     }
-  }
-
-  if (되돌려) return 되돌려채점(폴더, 실림지문, 열쇠, 묶음기록, 장들, 글);
-
-  // 앞 상태 — 같은 편 같은 관문의 앞 회차들(이 폴더 이름보다 앞)
-  const 자리 = 회차자리(폴더);
-  const 앞읽음 = 자리 ? 줄상태읽기(회차폴더들(자리.편, 자리.관문).filter((x) => 글비교(x.이름, 자리.이름) < 0)) : 줄상태읽기([]);
-  const 줄 = [], 못가린줄 = [], P2 = [], 참고 = [], 믿을수없음 = [], 확인 = [];
-  for (const x of 장들) {
-    const 이름 = `견줌-${칸이름(x.칸)}-${x.컷}`;
-    const 항목 = { 이름, 칸: x.칸, 컷: x.컷, 장지문: x.지문, 가린쪽: x.가린쪽, 상태: null, 붙임: null };
-    if (x.갈래 === '한차림' || x.갈래 === '갈림') 참고.push(x);
-    if (x.갈래 === '믿을수없음') 믿을수없음.push(x);
-    if (x.칸키 === 붙임(감정칸)) {
-      const 앞 = 앞읽음.상태.get(x.컷);
-      const 판 = 감정판정(x.갈래, 앞 ? 앞.S : null, 앞 ? 앞.S줄 : null);
-      항목.상태 = 판.상태;
-      항목.붙임 = 판.붙임;
-      Object.assign(항목, 판.옮김 || {});
-      if (판.못가림) 못가린줄.push(이름);
-      if (판.상태 === '확인') 확인.push(x);
-    } else if (x.갈래 === '둘다나쁨') P2.push(x);
-    줄.push(항목);
-  }
-  // 이어감 — 그 지문에 내려진 가장 나중 판정을 앞 회차에서 찾아 잇는다(기록 「구현이 볼 것 4 (마)」)
-  for (const k of 실림.칸) {
-    if (!객체(k) || !감정인가(k.칸)) continue;
-    for (const j of Array.isArray(k.이어감) ? k.이어감.filter(객체) : []) {
-      const 컷 = 컷글(j.컷);
-      if (!컷 || 줄.some((z) => z.컷 === 컷 && 감정인가(z.칸))) continue;
-      const 지문 = j.지문 ?? null;
-      const R = [...앞읽음.기록].reverse().find((r) => r.칸키 === 붙임(감정칸) && r.컷 === 컷 && r.줄.장지문 === 지문 && (상태목록.includes(r.줄.상태) || 온가린쪽(r.줄.가린쪽)));
-      if (!R) { 글.push(`알림: 이어간 컷 ${컷}의 그 장에 내려진 앞 판정을 찾지 못했다 — 상태를 그대로 둔다`); continue; }
-      const 앞 = 앞읽음.상태.get(컷);
-      const 앞상태 = 앞 ? 앞.S : null;
-      let 판;
-      if (상태목록.includes(R.줄.상태)) 판 = { 상태: R.줄.상태, 붙임: typeof R.줄.붙임 === 'string' && R.줄.붙임 ? R.줄.붙임 : null, 옮김: 칸옮김(R.줄) };
-      else 판 = 감정판정(가린갈래(R.줄.가린쪽), 앞상태, 앞 ? 앞.S줄 : null);
-      if (!판.상태 || (판.상태 === 앞상태 && (판.붙임 || null) === ((앞 && 앞.S줄 && 앞.S줄.붙임) || null))) continue;
-      줄.push({ 이름: `견줌-${칸이름(감정칸)}-${컷}`, 칸: 감정칸, 컷, 장지문: 지문, 가린쪽: [], 상태: 판.상태, 붙임: 판.붙임 || null, ...(판.옮김 || {}) });
-      글.push(`이어간 컷 ${컷}: 그 장의 앞 판정(${판.상태}${판.붙임 ? ` · ${판.붙임}` : ''})을 이어 적었다`);
-      if (판.상태 === '확인') 확인.push({ 컷, 칸: 감정칸, 이어감: true });
+    // 워크플로가 결과.json 「견줌」에 못 연 그림이 있다고 적은 검수자의 답은 쓰지 않는다(GPT 검수 GA2 — 받은 그림을 다 열지 않고 쓴 답이다). 결과.json은 읽기만 한다
+    // 응답이 없었거나 모델이 비었거나 받는 모델(Fable 5.2 · 한도 대체 Opus 5.5 — 워크플로의 「받음」과 같다)이 아닌 검수자의 답도 쓰지 않는다(GA11)
+    const 못연 = new Map();
+    const 관문결과 = json읽기(path.join(폴더, '결과.json'));
+    if (관문결과.있음 && !관문결과.깨짐 && 객체(관문결과.값) && Array.isArray(관문결과.값.견줌)) {
+      for (const x of 관문결과.값.견줌) {
+        if (!객체(x)) continue;
+        const 까닭 = (정수(x.못연그림수) || 0) > 0 ? '못 연 그림' : x.응답없음 === true || !/fable-5-2|opus-5-5/.test(String(x.모델 ?? '')) ? '받지 않는 모델' : null;
+        if (까닭) 못연.set(`${붙임(x.칸)}|${차림글(x.차림)}|${정수(x.묶음)}`, 까닭);
+      }
     }
-  }
-  // 다시 돌려도 정하기가 적은 줄(정한때)은 지우지 않는다 — 상태 · 고칠 곳 · 고칠 법 · 본 것은 정하기의 값, 장 지문과 가린 쪽은 이번 채점의 값
-  const 정한 = 기존 && Array.isArray(기존.줄) ? 기존.줄.filter((z) => 객체(z) && typeof z.정한때 === 'string' && z.정한때) : [];
-  for (const z of 정한) {
-    const i = 줄.findIndex((x) => x.이름 === z.이름);
-    const 정 = { 상태: z.상태, 붙임: z.붙임 ?? null, ...칸옮김(z), 정한때: z.정한때, ...(z.정한길 ? { 정한길: z.정한길 } : {}) };
-    if (i >= 0) {
-      const 새 = { 이름: 줄[i].이름, 칸: 줄[i].칸, 컷: 줄[i].컷, 장지문: 줄[i].장지문, 가린쪽: 줄[i].가린쪽, ...정 };
-      줄[i] = 새;
-      const m = 못가린줄.indexOf(z.이름);
-      if (m >= 0) 못가린줄.splice(m, 1);
-    } else 줄.push(z);
-  }
-  const 결과 = { 판: 1, 실림지문, 묶음: 묶음기록, 줄, 못가린줄 };
-  통째쓰기(path.join(폴더, '견줌결과.json'), `${JSON.stringify(결과, null, 1)}\n`);
-
-  // 화면 — 칸마다 받은 차림, 확인 줄의 장(검수 세션이 열어 정하기로 유지나 기각을 적는다)
-  const 끝글 = [];
-  for (const 칸키 of [...new Set(묶음기록.map((m) => 붙임(m.칸)))]) {
-    const ms = 묶음기록.filter((m) => 붙임(m.칸) === 칸키);
-    const 버림 = {};
-    for (const m of ms) if (!m.받음) 버림[m.버린갈래] = (버림[m.버린갈래] || 0) + 1;
-    끝글.push(`채점했다: ${ms[0].칸} — 차림 받음 ${ms.filter((m) => m.받음).length}/${ms.length}${Object.keys(버림).length ? `(버림: ${Object.entries(버림).map(([g, n]) => `${g} ${n}`).join(' · ')})` : ''}`);
-  }
-  const 판폴더 = typeof 열쇠.판폴더 === 'string' && 열쇠.판폴더 ? 열쇠.판폴더 : null;
-  for (const x of 확인) {
-    if (x.이어감) { 끝글.push(`확인 ${x.컷}(이어간 장) — 앞 회차에서 그 장을 가린 판을 열어 본다`); continue; }
-    const 자리들 = [];
-    for (const q of 물음.filter((q) => q.칸키 === x.칸키 && q.묶음 === x.묶음)) {
-      const 장 = q.장.find((s) => 컷글(s.컷) === x.컷 && !s.숨은장);
-      if (!장) continue;
-      const 묶음폴더 = 판폴더 ? path.join(판폴더, 칸이름(x.칸), q.차림, String(q.묶음)) : `${칸이름(x.칸)}/${q.차림}/${q.묶음}`;
-      자리들.push(`${path.join(묶음폴더, 장.이름)}(견준 두 장은 같은 폴더의 ㄱ.png · ㄴ.png, 까닭은 ${q.답파일})`);
+    const 답 = new Map();   // `${칸키}|${차림}|${묶음}` → 푼 답
+    // 열쇠에 실림시각(뽑기가 실림을 쓴 파일 시각)이 있으면 그보다 앞서 쓰인 답 파일은 앞 실림의 옛 답이라 쓰지 않는다(GPT 6.2 재검수 GB5)
+    const 실림시각 = typeof 열쇠.실림시각 === 'number' && Number.isFinite(열쇠.실림시각) ? 열쇠.실림시각 : null;
+    const 옛답인가 = (파일) => { if (실림시각 == null) return false; try { return fs.statSync(파일).mtimeMs < 실림시각; } catch { return false; } };
+    for (const q of 물음) {
+      let 답글 = null;
+      try { 답글 = fs.readFileSync(답자리(q), 'utf8'); } catch { 답글 = null; }
+      const 풀 = 못연.has(`${q.칸키}|${q.차림}|${q.묶음}`) ? { 받음: false, 갈래: 못연.get(`${q.칸키}|${q.차림}|${q.묶음}`) }
+        : 답글 != null && 옛답인가(답자리(q)) ? { 받음: false, 갈래: '옛 답' }
+        : 답글 == null ? { 받음: false, 갈래: '답 없음' } : (q.좋은쪽 === 'ㄱ' || q.좋은쪽 === 'ㄴ' ? 답풀기(답글, q.장, q.좋은쪽) : { 받음: false, 갈래: '꼴 깨짐' });
+      답.set(`${q.칸키}|${q.차림}|${q.묶음}`, { ...풀, q });
     }
-    끝글.push(`확인 ${x.컷} — ${자리들.join(' / ')}`);
-  }
-  if (확인.length) 끝글.push(`확인 ${확인.length}줄은 검수 세션이 그 장과 견준 두 장, 메모의 까닭을 열어 보고 node tools/관문본보기.js 정하기 ${폴더} <줄 이름> 유지|기각으로 정한다(유지에는 --고칠곳 · --고칠법 · --본것).`);
-  if (못가린줄.length) 끝글.push(`다시 물었으나 못 가린 줄(앞 상태 그대로): ${못가린줄.join(' · ')}`);
-  if (P2.length) 끝글.push(`겉의 결 고칠 목록(P2): ${P2.map((x) => x.컷).join(' · ')}`);
-  끝글.push(`견줌결과.json을 썼다: ${path.join(폴더, '견줌결과.json')}`);
-  const 보고 = 견줌보고쓰기(폴더);
-  끝글.push(보고.씀 ? `보고.md의 견줌 절과 맨 위 한 줄을 고쳤다 — ${보고.맨위}` : '보고.md가 없어 견줌 절은 쓰지 않았다');
-  return { 코드: 0, 글: [...끝글, ...글], 결과 };
+    const 묶음기록 = 물음.map((q) => { const a = 답.get(`${q.칸키}|${q.차림}|${q.묶음}`); return { 칸: q.칸, 묶음: q.묶음, 차림: q.차림, 받음: a.받음, 버린갈래: a.받음 ? null : a.갈래 }; });
+    // 칸 차례는 열쇠 차례로 둔다(같은 칸 안에서 묶음 · 차림 차례)
+    const 칸차례 = 열쇠.칸.filter(객체).map((k) => 붙임(k.칸));
+    묶음기록.sort((a, b) => (칸차례.indexOf(붙임(a.칸)) - 칸차례.indexOf(붙임(b.칸))) || (a.묶음 - b.묶음) || 글비교(a.차림, b.차림));
+
+    // 잴 장마다 두 차림이 가린 쪽
+    const 장들 = [];   // { 칸, 단계, 칸키, 컷, 지문, 묶음, 가린쪽, 갈래 }
+    const 글 = [];
+    for (const k of 실림.칸) {
+      if (!객체(k)) continue;
+      const 열쇠칸 = 열쇠.칸.find((x) => 객체(x) && 붙임(x.칸) === 붙임(k.칸));
+      const 잴장 = Array.isArray(k.잴장) ? k.잴장.filter(객체) : [];
+      if (!열쇠칸) { if (잴장.length) 글.push(`알림: ${k.칸} 칸이 열쇠에 없어 채점하지 못했다(실림과 열쇠가 맞지 않는다)`); continue; }
+      const 차림목록 = (Array.isArray(열쇠칸.차림) ? 열쇠칸.차림 : []).map((c) => 차림글(c && c.차림));
+      for (const j of 잴장) {
+        const 컷 = 컷글(j.컷);
+        const 묶음 = 정수(j.묶음);
+        const 가린쪽 = 차림목록.map((c) => {
+          const a = 답.get(`${붙임(k.칸)}|${c}|${묶음}`);
+          if (!a || !a.받음) return null;
+          const 장 = a.q.장.find((x) => 컷글(x.컷) === 컷 && !x.숨은장);
+          const v = 장 ? a.쪽.get(장.이름) : null;
+          if (!v) return null;
+          return v === '모름' ? 쪽말.모름 : v === a.q.좋은쪽 ? 쪽말.좋음 : 쪽말.나쁨;
+        });
+        장들.push({ 칸: 값맞춤(칸목록, k.칸) || String(k.칸), 단계: k.단계, 칸키: 붙임(k.칸), 컷, 지문: j.지문 ?? null, 묶음, 가린쪽, 갈래: 가린갈래(가린쪽) });
+      }
+    }
+
+    if (되돌려) return 되돌려채점(폴더, 실림지문, 열쇠, 묶음기록, 장들, 글);
+
+    // 앞 상태 — 같은 편 같은 관문의 앞 회차들(이 폴더 이름보다 앞)
+    const 자리 = 회차자리(폴더);
+    const 앞읽음 = 자리 ? 줄상태읽기(회차폴더들(자리.편, 자리.관문).filter((x) => 글비교(x.이름, 자리.이름) < 0)) : 줄상태읽기([]);
+    const 줄 = [], 못가린줄 = [], P2 = [], 참고 = [], 믿을수없음 = [], 확인 = [];
+    for (const x of 장들) {
+      const 이름 = `견줌-${칸이름(x.칸)}-${x.컷}`;
+      const 항목 = { 이름, 칸: x.칸, 컷: x.컷, 장지문: x.지문, 가린쪽: x.가린쪽, 상태: null, 붙임: null };
+      if (x.갈래 === '한차림' || x.갈래 === '갈림') 참고.push(x);
+      if (x.갈래 === '믿을수없음') 믿을수없음.push(x);
+      if (x.칸키 === 붙임(감정칸)) {
+        const 앞 = 앞읽음.상태.get(x.컷);
+        const 판 = 감정판정(x.갈래, 앞 ? 앞.S : null, 앞 ? 앞.S줄 : null);
+        항목.상태 = 판.상태;
+        항목.붙임 = 판.붙임;
+        Object.assign(항목, 판.옮김 || {});
+        if (판.못가림) 못가린줄.push(이름);
+        if (판.상태 === '확인') 확인.push(x);
+      } else if (x.갈래 === '둘다나쁨') P2.push(x);
+      줄.push(항목);
+    }
+    // 이어감 — 그 지문에 내려진 가장 나중 판정을 앞 회차에서 찾아 잇는다(기록 「구현이 볼 것 4 (마)」)
+    // 앞 판정을 찾지 못한 이어감 컷은 「못이은컷」에 적는다 — 열린줄(Node · 파이썬)이 이 컷을 채점 전으로 세워, 앞 회차 실림이 빠져 「견줌 파일 없음」이던
+    // 컷의 대기가 실림 지문만으로 풀리지 않게 한다(GPT 검수 GB3)
+    const 못이은컷 = [];
+    for (const k of 실림.칸) {
+      if (!객체(k) || !감정인가(k.칸)) continue;
+      for (const j of Array.isArray(k.이어감) ? k.이어감.filter(객체) : []) {
+        const 컷 = 컷글(j.컷);
+        if (!컷 || 줄.some((z) => z.컷 === 컷 && 감정인가(z.칸))) continue;
+        const 지문 = j.지문 ?? null;
+        const R = [...앞읽음.기록].reverse().find((r) => r.칸키 === 붙임(감정칸) && r.컷 === 컷 && r.줄.장지문 === 지문 && (상태목록.includes(r.줄.상태) || 온가린쪽(r.줄.가린쪽)));
+        if (!R) {
+          if (!못이은컷.includes(컷)) 못이은컷.push(컷);
+          글.push(`알림: 이어간 컷 ${컷}의 그 장에 내려진 앞 판정을 찾지 못했다 — 채점 전으로 둔다(검수 세션이 그 장을 열어 정하기로 정한다)`);
+          continue;
+        }
+        const 앞 = 앞읽음.상태.get(컷);
+        const 앞상태 = 앞 ? 앞.S : null;
+        let 판;
+        if (상태목록.includes(R.줄.상태)) 판 = { 상태: R.줄.상태, 붙임: typeof R.줄.붙임 === 'string' && R.줄.붙임 ? R.줄.붙임 : null, 옮김: 칸옮김(R.줄) };
+        else 판 = 감정판정(가린갈래(R.줄.가린쪽), 앞상태, 앞 ? 앞.S줄 : null);
+        if (!판.상태 || (판.상태 === 앞상태 && (판.붙임 || null) === ((앞 && 앞.S줄 && 앞.S줄.붙임) || null))) continue;
+        줄.push({ 이름: `견줌-${칸이름(감정칸)}-${컷}`, 칸: 감정칸, 컷, 장지문: 지문, 가린쪽: [], 상태: 판.상태, 붙임: 판.붙임 || null, ...(판.옮김 || {}) });
+        글.push(`이어간 컷 ${컷}: 그 장의 앞 판정(${판.상태}${판.붙임 ? ` · ${판.붙임}` : ''})을 이어 적었다`);
+        if (판.상태 === '확인') 확인.push({ 컷, 칸: 감정칸, 이어감: true });
+      }
+    }
+    const 실린지문 = (칸, 컷, 갈래) => {
+      for (const k of 실림.칸) {
+        if (!객체(k) || 붙임(k.칸) !== 붙임(칸)) continue;
+        const j = (Array.isArray(k[갈래]) ? k[갈래] : []).find((x) => 객체(x) && 컷글(x.컷) === 컷글(컷));
+        if (j) return j.지문 ?? null;
+      }
+      return undefined;
+    };
+    const 이어간지문 = (칸, 컷) => 실린지문(칸, 컷, '이어감');
+    const 잰지문 = (칸, 컷) => 실린지문(칸, 컷, '잴장');
+    // 다시 돌려도 정하기가 적은 줄(정한때)은 지우지 않는다 — 상태 · 고칠 곳 · 고칠 법 · 본 것은 정하기의 값, 장 지문과 가린 쪽은 이번 채점의 값
+    const 정한 = 기존 && Array.isArray(기존.줄) ? 기존.줄.filter((z) => 객체(z) && typeof z.정한때 === 'string' && z.정한때) : [];
+    for (const z of 정한) {
+      const i = z.이름 ? 줄.findIndex((x) => x.이름 === z.이름) : -1;
+      const 정 = { 상태: z.상태, 붙임: z.붙임 ?? null, ...칸옮김(z), 정한때: z.정한때, ...(z.정한길 ? { 정한길: z.정한길 } : {}) };
+      // 정하기는 그때 본 장에 내린 판정이다 — 장 지문이 바뀐 새 장에는 잇지 않고 이번 채점 값을 둔다(GPT 검수 GB9)
+      if (i >= 0 && (z.장지문 ?? null) !== (줄[i].장지문 ?? null)) continue;
+      if (i >= 0) {
+        const 새 = { 이름: 줄[i].이름, 칸: 줄[i].칸, 컷: 줄[i].컷, 장지문: 줄[i].장지문, 가린쪽: 줄[i].가린쪽, ...정 };
+        줄[i] = 새;
+        const m = 못가린줄.indexOf(z.이름);
+        if (m >= 0) 못가린줄.splice(m, 1);
+      } else {
+        // 새 줄이 서지 않은 컷의 정하기 줄 — 지금 실림의 이어감 · 잴장에 든 컷이면 그 장(장지문이 같은 것)일 때만 잇는다(다른 장의 판정을
+        // 새 장 아래로 옮기지 않는다 — GPT 6.2 재검수 GB3). 이번 실림에 아예 없는 컷(앞 회차 컷을 이 폴더에 정하기로 기각한 줄 따위)은
+        // 이번 채점이 다시 볼 장이 없으니 그대로 둔다 — 다시 채점해도 수동 판정이 지워지지 않는다(GPT 검수 GB5)
+        const 이어 = 이어간지문(z.칸, z.컷), 잰 = 잰지문(z.칸, z.컷);
+        if (이어 !== undefined || 잰 !== undefined) {
+          if ((이어 !== undefined && 이어 === (z.장지문 ?? null)) || (잰 !== undefined && 잰 === (z.장지문 ?? null))) 줄.push(z);
+        } else 줄.push(z);
+      }
+    }
+    // 정하기로 정한 이어감 컷은 못이은컷에서 뺀다(그 줄이 상태를 적었다)
+    const 남은못이은 = 못이은컷.filter((c) => !줄.some((z) => 감정인가(z.칸) && 컷글(z.컷) === c && 상태목록.includes(z.상태)));
+    const 결과 = { 판: 1, 실림지문, 묶음: 묶음기록, 줄, 못가린줄, ...(남은못이은.length ? { 못이은컷: 남은못이은 } : {}) };
+    통째쓰기(path.join(폴더, '견줌결과.json'), `${JSON.stringify(결과, null, 1)}\n`);
+
+    // 화면 — 칸마다 받은 차림, 확인 줄의 장(검수 세션이 열어 정하기로 유지나 기각을 적는다)
+    const 끝글 = [];
+    for (const 칸키 of [...new Set(묶음기록.map((m) => 붙임(m.칸)))]) {
+      const ms = 묶음기록.filter((m) => 붙임(m.칸) === 칸키);
+      const 버림 = {};
+      for (const m of ms) if (!m.받음) 버림[m.버린갈래] = (버림[m.버린갈래] || 0) + 1;
+      끝글.push(`채점했다: ${ms[0].칸} — 차림 받음 ${ms.filter((m) => m.받음).length}/${ms.length}${Object.keys(버림).length ? `(버림: ${Object.entries(버림).map(([g, n]) => `${g} ${n}`).join(' · ')})` : ''}`);
+    }
+    const 판폴더 = typeof 열쇠.판폴더 === 'string' && 열쇠.판폴더 ? 열쇠.판폴더 : null;
+    for (const x of 확인) {
+      if (x.이어감) { 끝글.push(`확인 ${x.컷}(이어간 장) — 앞 회차에서 그 장을 가린 판을 열어 본다`); continue; }
+      const 자리들 = [];
+      for (const q of 물음.filter((q) => q.칸키 === x.칸키 && q.묶음 === x.묶음)) {
+        const 장 = q.장.find((s) => 컷글(s.컷) === x.컷 && !s.숨은장);
+        if (!장) continue;
+        const 묶음폴더 = 판폴더 ? path.join(판폴더, 칸이름(x.칸), q.차림, String(q.묶음)) : `${칸이름(x.칸)}/${q.차림}/${q.묶음}`;
+        자리들.push(`${path.join(묶음폴더, 장.이름)}(견준 두 장은 같은 폴더의 ㄱ.png · ㄴ.png, 까닭은 ${q.답파일})`);
+      }
+      끝글.push(`확인 ${x.컷} — ${자리들.join(' / ')}`);
+    }
+    if (확인.length) 끝글.push(`확인 ${확인.length}줄은 검수 세션이 그 장과 견준 두 장, 메모의 까닭을 열어 보고 node tools/관문본보기.js 정하기 ${폴더} <줄 이름> 유지|기각으로 정한다(유지에는 --고칠곳 · --고칠법 · --본것).`);
+    if (못가린줄.length) 끝글.push(`다시 물었으나 못 가린 줄(앞 상태 그대로): ${못가린줄.join(' · ')}`);
+    if (P2.length) 끝글.push(`겉의 결 고칠 목록(P2): ${P2.map((x) => x.컷).join(' · ')}`);
+    끝글.push(`견줌결과.json을 썼다: ${path.join(폴더, '견줌결과.json')}`);
+    const 보고 = 견줌보고쓰기(폴더);
+    끝글.push(보고.씀 ? `보고.md의 견줌 절과 맨 위 한 줄을 고쳤다 — ${보고.맨위}` : '보고.md가 없어 견줌 절은 쓰지 않았다');
+    return { 코드: 0, 글: [...끝글, ...글], 결과 };
+  } finally { 풀기(); }
 }
 
 /** 되돌려 잰 회차의 채점 — 줄의 상태를 만들지 않고 잴 장마다 쪽 · 가린 쪽 · 받음만 적는다 */
@@ -1847,59 +2210,70 @@ function 정하기({ 출력, 줄이름, 상태, 고칠곳, 고칠법, 본것 } =
   if (상태 === '유지' && !(글들.고칠곳 && 글들.고칠법 && 글들.본것)) throw new 사용오류('유지에는 --고칠곳 · --고칠법 · --본것(이 편의 장에서 본 것)을 함께 적는다');
   if (상태 !== '유지' && (글들.고칠곳 || 글들.고칠법)) throw new 사용오류('고칠 곳 · 고칠 법은 유지에만 적는다(고쳐짐은 유지에 적은 것을 옮겨 적는다)');
 
-  // 지금 상태 — 편 전체(같은 관문)의 줄 읽기. 편의 검수/ 아래가 아니면 이 폴더만
-  const 자리 = 회차자리(폴더);
-  const 이름 = 자리 ? 자리.이름 : path.basename(폴더);
-  const 읽음 = 줄상태읽기(자리 ? 회차폴더들(자리.편, 자리.관문) : [{ 이름, 폴더 }]);
-  const s = 읽음.상태.get(컷);
-  const 지금 = s ? (s.O || s.S) : null;
-  const 적은폴더 = s ? (s.O ? s.O폴더 : s.S폴더) : null;
-  if (적은폴더 && 글비교(적은폴더, 이름) > 0) throw new 사용오류(`${컷}의 지금 상태(${지금})는 뒤 회차 ${적은폴더}이(가) 적었다 — 그 회차 폴더에 정한다. 정하지 않았다`);
-  const 받는앞 = 상태 === '고쳐짐' ? ['유지'] : ['확인', '채점 전', '견줌 파일 없음'];
-  if (!받는앞.includes(지금)) throw new 사용오류(`${컷}의 지금 상태는 ${지금 || '없음'}이다 — ${상태}는 지금 상태가 ${받는앞.join(' · ')}일 때만 정한다. 정하지 않았다`);
-  const 정한길 = 지금 === '채점 전' || 지금 === '견줌 파일 없음' ? '그림만' : '채점 뒤';
+  // 지금 상태를 읽고 견줌결과.json을 고쳐 쓰는 동안 이 검수 폴더를 쥔다 — 같이 돈 채점이 이 줄을 덮지 않는다(GPT 검수 GC3)
+  const 풀기 = 회차잠그기(폴더);
+  try {
+    // 지금 상태 — 편 전체(같은 관문)의 줄 읽기. 편의 검수/ 아래가 아니면 이 폴더만
+    const 자리 = 회차자리(폴더);
+    const 이름 = 자리 ? 자리.이름 : path.basename(폴더);
+    const 읽음 = 줄상태읽기(자리 ? 회차폴더들(자리.편, 자리.관문) : [{ 이름, 폴더 }]);
+    const s = 읽음.상태.get(컷);
+    const 지금 = s ? (s.O || s.S) : null;
+    const 적은폴더 = s ? (s.O ? s.O폴더 : s.S폴더) : null;
+    if (적은폴더 && 글비교(적은폴더, 이름) > 0) throw new 사용오류(`${컷}의 지금 상태(${지금})는 뒤 회차 ${적은폴더}이(가) 적었다 — 그 회차 폴더에 정한다. 정하지 않았다`);
+    const 받는앞 = 상태 === '고쳐짐' ? ['유지'] : ['확인', '채점 전', '견줌 파일 없음'];
+    if (!받는앞.includes(지금)) throw new 사용오류(`${컷}의 지금 상태는 ${지금 || '없음'}이다 — ${상태}는 지금 상태가 ${받는앞.join(' · ')}일 때만 정한다. 정하지 않았다`);
+    const 정한길 = 지금 === '채점 전' || 지금 === '견줌 파일 없음' ? '그림만' : '채점 뒤';
 
-  const 기존읽음 = json읽기(path.join(폴더, '견줌결과.json'));
-  if (기존읽음.있음 && (기존읽음.깨짐 || !객체(기존읽음.값))) throw new 사용오류('그 폴더의 견줌결과.json이 깨졌다 — 덮지 않는다. 파일을 고치거나 옮긴 뒤 다시 정한다');
-  if (기존읽음.있음 && 기존읽음.값.되돌려 === true) throw new 사용오류('되돌려 잰 회차에는 정하지 않는다');
-  const 파일 = 기존읽음.있음 ? 기존읽음.값 : { 판: 1, 묶음: [], 줄: [], 못가린줄: [] };   // 새로 만들 때는 실림 지문을 적지 않는다(정하지 않은 컷의 채점 전은 풀리지 않는다)
-  if (!Array.isArray(파일.줄)) 파일.줄 = [];
-  const 줄이름값 = `견줌-${칸이름(감정칸)}-${컷}`;
-  const 있던 = 파일.줄.find((z) => 객체(z) && 감정인가(z.칸) && 컷글(z.컷) === 컷);
-  // 장 지문 · 가린 쪽 — 이 회차에 실린 컷이면 이 회차의 값, 아니면 지금 상태를 적은 줄의 장(가린 쪽은 이 회차에 묻지 않았으니 비운다)
-  const 실림 = json읽기(path.join(폴더, '견줌실림.json'));
-  const 실린 = 실림.있음 && !실림.깨짐 && 객체(실림.값) && Array.isArray(실림.값.칸)
-    ? 실림.값.칸.filter((k) => 객체(k) && 감정인가(k.칸)).flatMap((k) => (Array.isArray(k.잴장) ? k.잴장 : []).filter(객체).map((j) => ({ ...j, 차림수: 차림수읽기(k) }))).find((j) => 컷글(j.컷) === 컷)
-    : null;
-  let 장지문 = null, 가린쪽 = [];
-  if (있던) { 장지문 = 있던.장지문 ?? null; 가린쪽 = Array.isArray(있던.가린쪽) ? 있던.가린쪽 : []; }
-  else if (실린) { 장지문 = 실린.지문 ?? null; 가린쪽 = Array.from({ length: 실린.차림수 }, () => null); }
-  else if (s && s.S줄) 장지문 = s.S줄.장지문 ?? null;
-  const 새 = {
-    이름: 줄이름값, 칸: 감정칸, 컷, 장지문, 가린쪽, 상태, 붙임: null,
-    ...(상태 === '고쳐짐' ? 칸옮김(s && s.S줄) : {}),
-    ...Object.fromEntries(Object.entries(글들).filter(([, v]) => v)),
-    정한때: new Date().toISOString(),
-    정한길,
-  };
-  if (상태 === '고쳐짐') { delete 새.본것; if (글들.본것) 새.본것 = 글들.본것; }
-  const i = 파일.줄.indexOf(있던);
-  if (i >= 0) 파일.줄[i] = 새; else 파일.줄.push(새);
-  if (Array.isArray(파일.못가린줄)) 파일.못가린줄 = 파일.못가린줄.filter((n) => n !== 줄이름값);
-  통째쓰기(path.join(폴더, '견줌결과.json'), `${JSON.stringify(파일, null, 1)}\n`);
-  const 보고 = 견줌보고쓰기(폴더);
-  return {
-    코드: 0,
-    글: [`정했다: ${줄이름값} → ${상태}(${정한길 === '그림만' ? '채점 없이 그림만 보고' : '채점 뒤'}, 앞 상태 ${지금})`, 보고.씀 ? `보고.md의 견줌 절과 맨 위 한 줄을 고쳤다 — ${보고.맨위}` : '보고.md가 없어 견줌 절은 쓰지 않았다'],
-    줄: 새,
-  };
+    const 기존읽음 = json읽기(path.join(폴더, '견줌결과.json'));
+    if (기존읽음.있음 && (기존읽음.깨짐 || !객체(기존읽음.값))) throw new 사용오류('그 폴더의 견줌결과.json이 깨졌다 — 덮지 않는다. 파일을 고치거나 옮긴 뒤 다시 정한다');
+    if (기존읽음.있음 && 기존읽음.값.되돌려 === true) throw new 사용오류('되돌려 잰 회차에는 정하지 않는다');
+    const 파일 = 기존읽음.있음 ? 기존읽음.값 : { 판: 1, 묶음: [], 줄: [], 못가린줄: [] };   // 새로 만들 때는 실림 지문을 적지 않는다(정하지 않은 컷의 채점 전은 풀리지 않는다)
+    if (!Array.isArray(파일.줄)) 파일.줄 = [];
+    const 줄이름값 = `견줌-${칸이름(감정칸)}-${컷}`;
+    const 있던 = 파일.줄.find((z) => 객체(z) && 감정인가(z.칸) && 컷글(z.컷) === 컷);
+    // 장 지문 · 가린 쪽 — 이 회차에 실린 컷이면 이 회차의 값, 아니면 지금 상태를 적은 줄의 장(가린 쪽은 이 회차에 묻지 않았으니 비운다)
+    const 실림 = json읽기(path.join(폴더, '견줌실림.json'));
+    // 잴 장뿐 아니라 이어감으로 실린 장도 찾는다 — 이어간 컷에 앞 판정의 엉뚱한 지문을 적지 않는다(GPT 검수 GC1)
+    const 실린 = 실림.있음 && !실림.깨짐 && 실림꼴인가(실림.값)
+      ? 실림.값.칸.filter((k) => 객체(k) && 감정인가(k.칸)).flatMap((k) => [
+        ...(Array.isArray(k.잴장) ? k.잴장 : []).filter(객체).map((j) => ({ ...j, 차림수: 차림수읽기(k) })),
+        ...(Array.isArray(k.이어감) ? k.이어감 : []).filter(객체).map((j) => ({ ...j, 차림수: 0, 이어감: true })),
+      ]).find((j) => 컷글(j.컷) === 컷)
+      : null;
+    let 장지문 = null, 가린쪽 = [];
+    if (실린) {
+      장지문 = 실린.지문 ?? null;
+      // 이 회차에 이미 적힌 줄이 같은 장의 것이면 그 가린 쪽을 둔다(이어감 장은 이 회차에 묻지 않았다)
+      가린쪽 = 있던 && (있던.장지문 ?? null) === 장지문 && Array.isArray(있던.가린쪽) ? 있던.가린쪽 : Array.from({ length: 실린.차림수 }, () => null);
+    } else if (있던) { 장지문 = 있던.장지문 ?? null; 가린쪽 = Array.isArray(있던.가린쪽) ? 있던.가린쪽 : []; }
+    else if (s && s.S줄) 장지문 = s.S줄.장지문 ?? null;
+    const 새 = {
+      이름: 줄이름값, 칸: 감정칸, 컷, 장지문, 가린쪽, 상태, 붙임: null,
+      ...(상태 === '고쳐짐' ? 칸옮김(s && s.S줄) : {}),
+      ...Object.fromEntries(Object.entries(글들).filter(([, v]) => v)),
+      정한때: new Date().toISOString(),
+      정한길,
+    };
+    if (상태 === '고쳐짐') { delete 새.본것; if (글들.본것) 새.본것 = 글들.본것; }
+    const i = 파일.줄.indexOf(있던);
+    if (i >= 0) 파일.줄[i] = 새; else 파일.줄.push(새);
+    if (Array.isArray(파일.못가린줄)) 파일.못가린줄 = 파일.못가린줄.filter((n) => n !== 줄이름값);
+    통째쓰기(path.join(폴더, '견줌결과.json'), `${JSON.stringify(파일, null, 1)}\n`);
+    const 보고 = 견줌보고쓰기(폴더);
+    return {
+      코드: 0,
+      글: [`정했다: ${줄이름값} → ${상태}(${정한길 === '그림만' ? '채점 없이 그림만 보고' : '채점 뒤'}, 앞 상태 ${지금})`, 보고.씀 ? `보고.md의 견줌 절과 맨 위 한 줄을 고쳤다 — ${보고.맨위}` : '보고.md가 없어 견줌 절은 쓰지 않았다'],
+      줄: 새,
+    };
+  } finally { 풀기(); }
 }
 
 /* ── 사본 ── */
 
 function 안인가(바깥, 안) {
   const r = path.relative(path.resolve(바깥), path.resolve(안));
-  return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
+  return r === '' || !밖상대(r);
 }
 
 /** 사본 — 창고의 색인 · 매체 · 뺀것\을 그 폴더에 잇는다(없거나 다른 파일만 복사, 그 폴더의 파일은 지우지 않는다. 열쇠\ · 되돌려\는 복사하지 않는다) */
@@ -1909,38 +2283,80 @@ function 사본({ 폴더, 창고: 창고인자 } = {}) {
   const 대상 = path.resolve(String(폴더));
   const 같은자리 = process.platform === 'win32' ? (a, b) => 안인가(a.toLowerCase(), b.toLowerCase()) : 안인가;
   if (같은자리(창고, 대상) || 같은자리(대상, 창고)) throw new 사용오류('사본 자리가 창고 자신이거나 창고 안 · 바깥 폴더다 — 다른 자리를 준다');
-  const 읽음 = 색인읽기(창고);
-  if (!읽음.색인) throw new 사용오류(읽음.까닭);
-  const 옮길 = [];   // { 원천, 이름(대상 안 상대 경로), 지문? }
-  for (const 줄 of 읽음.색인.줄) 옮길.push({ 원천: path.join(창고, 줄.파일), 이름: 줄.파일, 지문: 줄.지문 });
-  const 뺀것 = path.join(창고, '뺀것');
-  if (폴더인가(뺀것)) for (const n of fs.readdirSync(뺀것)) if (파일인가(path.join(뺀것, n))) 옮길.push({ 원천: path.join(뺀것, n), 이름: `뺀것/${n}` });
-  const 자리 = 안올라가는지([...옮길.map((x) => path.join(대상, ...x.이름.split('/'))), path.join(대상, '색인.json')]);
-  if (!자리.ok) throw new 사용오류(자리.까닭.replace('판 폴더와 메모는 무시되는 자리(편의 검수/<회차>/판/ · 메모/)나 저장소 밖에 둔다', '본보기 사본은 저장소 밖에 둔다'));
+  if (!fs.existsSync(색인파일(창고))) throw new 사용오류(색인읽기(창고).까닭);
+  const 자리글 = (까닭) => 까닭.replace('판 폴더와 메모는 무시되는 자리(편의 검수/<회차>/판/ · 메모/)나 저장소 밖에 둔다', '본보기 사본은 저장소 밖에 둔다');
+  // 대상 폴더에 자물쇠를 세우기 전에 그 자리(자물쇠 · 색인 · 뺀것)가 올라가지 않는 자리인지 먼저 묻는다 — 거절할 자리에는 폴더 하나 만들지 않는다
+  const 앞자리 = 안올라가는지([path.join(대상, '색인.lock'), path.join(대상, '색인.json'), path.join(대상, '뺀것', '.사본-자리')]);
+  if (!앞자리.ok) throw new 사용오류(자리글(앞자리.까닭));
+  // 원본과 대상 창고를 함께 쥔다 — 대상의 동시 더하기 · 빼기를 덮지 않게(GPT 6.2 재검수 GB7). 교착을 막으려고 경로 차례로 쥔다
+  fs.mkdirSync(대상, { recursive: true });
+  const 쥘곳 = [창고, 대상].sort((a, b) => 글비교(a.toLowerCase(), b.toLowerCase()) || 글비교(a, b));
+  const 풀기들 = [];
+  try { for (const 곳 of 쥘곳) 풀기들.push(잠그기(곳)); } catch (e) { for (const f of 풀기들.reverse()) f(); throw e; }
+  const 풀기 = () => { for (const f of [...풀기들].reverse()) f(); };
   let 복사 = 0, 그대로 = 0;
   const 못읽음 = [];
-  const 놓기 = (목적, 바이트) => {
-    fs.mkdirSync(path.dirname(목적), { recursive: true });
-    const 임시 = `${목적}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-    fs.writeFileSync(임시, 바이트);
-    이름바꾸기(임시, 목적);
-  };
-  for (const x of 옮길) {
-    let 바이트;
-    try { 바이트 = fs.readFileSync(x.원천); } catch { 못읽음.push(x.이름); continue; }
-    const 지문 = crypto.createHash('sha256').update(바이트).digest('hex');
-    if (x.지문 && 지문 !== x.지문) { 못읽음.push(x.이름); continue; }
-    const 목적 = path.join(대상, ...x.이름.split('/'));
-    let 같음 = false;
-    try { 같음 = 파일인가(목적) && sha256파일(목적) === 지문; } catch { 같음 = false; }
-    if (같음) { 그대로 += 1; continue; }
-    놓기(목적, 바이트);
-    복사 += 1;
-  }
-  // 색인은 매체를 다 놓은 뒤 마지막에 갈아 끼운다
-  const 색인바이트 = fs.readFileSync(색인파일(창고));
-  const 색인목적 = path.join(대상, '색인.json');
-  if (파일인가(색인목적) && fs.readFileSync(색인목적).equals(색인바이트)) 그대로 += 1; else { 놓기(색인목적, 색인바이트); 복사 += 1; }
+  const 옮길 = [];   // { 원천, 이름(대상 안 상대 경로), 지문? }
+  const 임시표 = new Map();   // 목적 → 그 자리에 쓸 임시 파일 이름(무시 규칙도 이 이름으로 묻는다 — GPT 검수 GC4)
+  try {
+    let 색인바이트;
+    try { 색인바이트 = fs.readFileSync(색인파일(창고)); } catch (e) { throw new 사용오류(`색인.json을 읽지 못했다(${e.code || e.message})`); }
+    let 색인;
+    try { 색인 = JSON.parse(색인바이트.toString('utf8').replace(/^\uFEFF/, '')); } catch (e) { throw new 사용오류(`색인.json을 읽지 못했다(${e.message}). 덮지 않고 멈춘다`); }
+    const 흠 = 색인꼴흠(색인);
+    if (흠) throw new 사용오류(`색인.json의 꼴이 깨졌다: ${흠}. 덮지 않고 멈춘다`);
+    for (const 줄 of 색인.줄) 옮길.push({ 원천: path.join(창고, 줄.파일), 이름: 줄.파일, 지문: 줄.지문 });
+    const 뺀것 = path.join(창고, '뺀것');
+    if (폴더인가(뺀것)) for (const n of fs.readdirSync(뺀것)) if (파일인가(path.join(뺀것, n))) 옮길.push({ 원천: path.join(뺀것, n), 이름: `뺀것/${n}` });
+    const 목적들 = [...옮길.map((x) => path.join(대상, ...x.이름.split('/'))), path.join(대상, '색인.json')];
+    for (const p of 목적들) 임시표.set(p, 임시이름(p));
+    // 최종 파일과 임시 파일 모두, 그리고 대상 폴더 자체가 저장소 밖이거나 무시되는 자리여야 한다
+    const 자리 = 안올라가는지([...목적들, ...임시표.values(), path.join(대상, '뺀것', '.사본-자리')]);
+    if (!자리.ok) throw new 사용오류(자리글(자리.까닭));
+    // 원본 매체를 모두 먼저 읽고 지문을 맞춘다 — 하나라도 못 읽으면 대상 매체 · 색인을 한 바이트도 덮지 않는다(GPT 6.2 재검수 GB8)
+    const 읽은 = [];
+    for (const x of 옮길) {
+      let 바이트;
+      try { 바이트 = fs.readFileSync(x.원천); } catch { 못읽음.push(x.이름); continue; }
+      const 지문 = crypto.createHash('sha256').update(바이트).digest('hex');
+      if (x.지문 && 지문 !== x.지문) { 못읽음.push(x.이름); continue; }
+      읽은.push({ ...x, 바이트, 지문 });
+    }
+    if (!못읽음.length) {
+      // 덮기 전에 대상 파일마다 원래 바이트(없던 파일은 없음 표시)를 받아 두고, 매체나 색인 쓰기가 하나라도 실패하면 이미 쓴 대상 파일을 모두
+      // 원래대로 되돌린 뒤 실패를 돌려준다 — 대상 매체만 바뀌고 색인은 옛것으로 남아 어긋나지 않게(GPT 검수 GB7)
+      const 백업 = [];   // { 목적, 원래: Buffer | null }
+      const 놓기 = (목적, 바이트) => {
+        let 원래 = null;
+        if (fs.existsSync(목적)) 원래 = fs.readFileSync(목적);   // 못 읽으면 덮지 않고 여기서 멈춘다
+        백업.push({ 목적, 원래 });
+        통째쓰기(목적, 바이트, 임시표.get(목적) || 임시이름(목적));
+      };
+      try {
+        for (const x of 읽은) {
+          const 목적 = path.join(대상, ...x.이름.split('/'));
+          let 같음 = false;
+          try { 같음 = 파일인가(목적) && sha256파일(목적) === x.지문; } catch { 같음 = false; }
+          if (같음) { 그대로 += 1; continue; }
+          놓기(목적, x.바이트);
+          복사 += 1;
+        }
+        // 색인은 매체를 모두 놓은 뒤 마지막에 갈아 끼운다
+        const 색인목적 = path.join(대상, '색인.json');
+        if (파일인가(색인목적) && fs.readFileSync(색인목적).equals(색인바이트)) 그대로 += 1; else { 놓기(색인목적, 색인바이트); 복사 += 1; }
+      } catch (e) {
+        const 못되돌림 = [];
+        for (const { 목적, 원래 } of [...백업].reverse()) {
+          try {
+            if (원래 == null) fs.rmSync(목적, { force: true });
+            else 통째쓰기(목적, 원래, 임시표.get(목적) || 임시이름(목적));
+          } catch { 못되돌림.push(path.relative(대상, 목적)); }
+        }
+        const 꼬리 = 못되돌림.length ? ` 되돌리지 못한 파일: ${못되돌림.join(' · ')}` : ' 쓴 대상 파일은 모두 원래대로 되돌렸다';
+        throw new 사용오류(`사본을 쓰다 실패했다(${e.code || e.message}).${꼬리}`);
+      }
+    }
+  } finally { 풀기(); }
   const 아는 = new Set(['색인.json', ...옮길.map((x) => x.이름)]);
   let 대상에만 = 0;
   const 훑기 = (상대) => {
@@ -2135,7 +2551,7 @@ function 주(argv = process.argv.slice(2), 출력 = (s) => console.log(s), 오�
 module.exports = {
   고르기, 편표식, 창고자리, 뽑기, 더하기, 고치기, 빼기, 점검, 수, 주,
   열린줄, 채점, 정하기, 되돌려셈, 사본, 답풀기, 실림글지문, 그림크기, 방향,
-  색인읽기, png글, 칸목록, 단계목록, 흠목록, 등급목록, 긴변, 묶음상한, 사용오류,
+  색인읽기, png글, 칸목록, 단계목록, 흠목록, 등급목록, 긴변, 묶음상한, 사용오류, 자물쇠쥐기, 안올라가는지, 실림꼴인가,
 };
 
 if (require.main === module) process.exitCode = 주();

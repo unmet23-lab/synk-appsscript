@@ -26,13 +26,29 @@ const 견줌만 = A.견줌만 === true
 const 그림한도 = 30 // 검수자 하나가 여는 그림 — 10-06 Fable이 90여 장을 한 번에 받다 한도로 아무것도 못 남겼고, 30장 안쪽은 끝까지 갔다
 const 지적한도 = 8 // 반박 검수자 하나가 보는 지적 수
 const 검수아래 = p => String(p ?? '').split(/[\\/]+/).some(m => m.normalize('NFC') === '검수')
+const 경로꼴 = p => String(p ?? '').normalize('NFC').trim().replace(/[\\/]+/g, '/').replace(/\/+$/, '').replace(/^([A-Za-z]):/, (_, d) => `${d.toLowerCase()}:`)
+// Windows 파일 시스템은 대소문자를 가리지 않는다 — Docs · TOOLS도 같은 공개 자리다(GPT 6.2 재검수 GA1)
+// 이 이름 목록은 에이전트를 띄우기 전의 빠른 첫 거름일 뿐이다 — 저장소 아래 review-output/ 같은 다른 폴더는 못 막는다(GPT 검수 origin-261205-video-gate-d GA1).
+// 진짜 판정은 판 도구(영상관문판.py)가 git(rev-parse --show-toplevel · check-ignore)으로 <출력>/메모/견줌_*.txt · <판폴더>/…를 물어 판목록 「메모자리」에 싣고,
+// 아래 메모자리확인이 준비 바로 뒤(검수자를 띄우기 전)에 그 판정을 강제한다 — 판정이 없거나 자리가 다르거나 올라가는 자리 · 판정 불가면 거절한다.
+const 공개맨위 = ['docs', 'tools', 'tests', '.claude', 'experiences', 'desktop']
+const 공개마디 = p => 경로꼴(p).split('/').some(m => 공개맨위.includes(m.toLowerCase()))
 if (견줌만) {
   for (const k of ['출력', '판폴더']) if (!A[k]) throw new Error(`args.${k}가 없다`)
   if (다시) throw new Error('견줌만에는 args.다시를 주지 않는다 — 되돌려 재는 길은 돌림마다 새 출력으로 돈다')
   for (const k of ['출력', '판폴더']) if (검수아래(A[k])) throw new Error(`견줌만의 args.${k}가 편 폴더의 검수/ 아래다(${A[k]}) — 되돌려 잰 결과는 창고의 되돌려\\ 아래나 .tmp/ 아래에 둔다`)
+  // 메모/견줌_*.txt는 args.출력 아래에 쓴다. 워크플로는 git에 묻지 못하니, 판 도구(영상관문판.py --견줌만)가 그 메모 자리까지 무시 규칙을 물어 본 출력과
+  // 같은 출력인지(판폴더가 <출력>/판인지)로 가린다 — 다른 출력이면 공개 저장소에 올라가는 자리(docs/ 따위)일 수 있어 거절한다(GPT 검수 GA3)
+  if (경로꼴(A.판폴더) !== `${경로꼴(A.출력)}/판`) throw new Error(`견줌만의 args.판폴더는 args.출력 아래의 판이다(${A.출력}/판 — 받은 값 ${A.판폴더}). 판 도구 --견줌만에 준 --출력을 그대로 args.출력으로 준다`)
+  if (공개마디(A.출력)) throw new Error(`견줌만의 args.출력이 저장소에 올라가는 자리 같다(${A.출력}) — 창고의 되돌려\\ 아래나 .tmp/ 아래에 둔다`)
 } else {
   if (관문 !== '굽기전' && 관문 !== '마감') throw new Error('args.관문은 「굽기전」 · 「마감」 가운데 하나다')
   for (const k of ['편', '컷표', '출력', '판폴더']) if (!A[k]) throw new Error(`args.${k}가 없다`)
+  // 일반 검수도 메모/를 args.출력 아래에 쓴다 — 판폴더와 다른 출력(예: 공개 docs)을 주면 그 자리에 메모가 올라간다(GPT 6.2 재검수 GA1).
+  // 판 도구에 준 --출력 <출력>/판 그대로여야 하고, 출력이 편 폴더의 검수/ · .tmp/ 아래가 아니면서 저장소 맨 위 폴더(대소문자 무시) 아래면 받지 않는다.
+  if (경로꼴(A.판폴더) !== `${경로꼴(A.출력)}/판`) throw new Error(`args.판폴더는 args.출력 아래의 판이다(${A.출력}/판 — 받은 값 ${A.판폴더}). 판 도구에 준 --출력 <출력>/판의 <출력>을 그대로 args.출력으로 준다`)
+  const 마디들 = 경로꼴(A.출력).split('/').map(m => m.toLowerCase())
+  if (!마디들.includes('검수') && !마디들.includes('.tmp') && 공개마디(A.출력)) throw new Error(`args.출력이 저장소에 올라가는 자리 같다(${A.출력}) — 편 폴더의 검수/ 아래나 .tmp/ 아래에 둔다`)
   if (관문 === '마감' && !A.최종) throw new Error('마감에는 args.최종(최종 mp4 경로)이 필요하다')
   if (다시 && !(Array.isArray(A.컷) && A.컷.length && A.앞결과)) throw new Error('다시 검수에는 args.컷(고친 컷 목록)과 args.앞결과(지난 결과.json)가 필요하다')
 }
@@ -42,6 +58,26 @@ if (A.한도대체 !== undefined && !(typeof A.한도대체 === 'string' && A.�
 const 한도대체 = typeof A.한도대체 === 'string' ? A.한도대체.trim() : ''
 
 const 메모 = `${A.출력}/메모`
+// 판 도구가 git으로 물은 메모 자리 판정을 강제한다(GPT 검수 origin-261205-video-gate-d GA1) — 워크플로는 git · 파일을 못 쓰니 판목록의 판정만 믿되,
+// 판정이 없으면(옛 판 도구 · 옮기다 빠짐) 묻지 못한 것으로 보고 거절한다. 자리는 args.출력과 같은 폴더여야 한다(다른 출력의 판정을 빌려 쓰지 못하게).
+const 자리꼴 = p => { const x = 경로꼴(p); return /^[a-z]:\//.test(x) ? x.toLowerCase() : x }
+function 메모자리확인(판목록) {
+  const z = 판목록 && 판목록.메모자리
+  if (!z || typeof z !== 'object' || typeof z.됨 !== 'boolean' || !String(z.자리 ?? '').trim()) {
+    throw new Error(`판목록에 「메모자리」 판정이 없다(${A.판폴더}/판목록.json) — 메모 · 판이 공개 저장소에 올라가는 자리인지 묻지 못해 검수자를 띄우지 않는다. 지금의 tools/영상관문판.py로 판을 다시 짓는다`)
+  }
+  if (자리꼴(z.자리) !== 자리꼴(A.출력)) throw new Error(`판목록 「메모자리」의 자리(${z.자리})가 args.출력(${A.출력})과 다르다 — 판 도구에 준 --출력 <출력>/판의 <출력>을 그대로 args.출력으로 준다`)
+  if (z.됨 !== true) throw new Error(`args.출력이 저장소에 올라가는 자리다(${A.출력}) — ${String(z.까닭 || 'git 판정 불가')}. 저장소 밖이나 무시되는 자리(편 폴더의 검수/ 아래 · .tmp/ 아래)에 둔다`)
+  // 「됨」만 믿지 않는다 — 이 워크플로가 실제로 쓸 메모 파일(이야기 맹검 · 관문 메모 · 견줌 답 파일)을 판 도구가 git으로 하나하나 물었는지 본다(origin-261205-video-gate-e GA3)
+  const 물은것 = new Set((Array.isArray(z.확인한것) ? z.확인한것 : []).map(x => String(x).normalize('NFC')))
+  // 판 폴더의 그림도 함께 물었는지 본다(GA10) · 견줌만은 이야기 맹검을 쓰지 않는다(GA7)
+  const 쓸것 = [...(견줌만 ? [] : ['메모/이야기_맹검.md']), '메모/관문메모.md', '판/판목록.json', '판/판_검사견본.png']
+  for (const k of Array.isArray(판목록.견줌) ? 판목록.견줌 : []) {
+    for (const c of Array.isArray(k && k.차림) ? k.차림 : []) for (const b of Array.isArray(c && c.묶음) ? c.묶음 : []) 쓸것.push(`메모/견줌_${칸붙임(k.칸)}_${String(c.차림)}_${b && b.묶음}.txt`)
+  }
+  const 안물음 = 쓸것.filter(x => !물은것.has(x.normalize('NFC')))
+  if (안물음.length) throw new Error(`판목록 「메모자리」가 쓸 메모 파일을 git에 묻지 않았다(${안물음.join(', ')}) — 지금의 tools/영상관문판.py로 판을 다시 짓는다`)
+}
 const 고칠곳 = 관문 === '마감'
   ? ['시작 그림부터', '영상만', '편집', '확인']
   : ['그림 다시', '그림 지시문', '영상 지시문', '컷표', '확인']
@@ -113,6 +149,8 @@ const 견줌칸틀 = {
   },
   required: ['칸', '단계', '차림'],
 }
+// 판 도구가 git으로 물은 메모 자리 판정(GA1) — 자리: <출력> 절대 경로 · 됨: 저장소 밖이거나 무시되는 자리 · 까닭: 아닐 때 까닭
+const 메모자리틀 = { type: 'object', properties: { 자리: 글, 됨: { type: 'boolean' }, 까닭: 글, 확인한것: 글들 }, required: ['자리', '됨', '확인한것'] }
 const 판목록틀 = {
   type: 'object',
   properties: {
@@ -129,10 +167,11 @@ const 판목록틀 = {
     못함: 글들,
     현장주의: 글들,
     견줌: { type: 'array', items: 견줌칸틀 },
+    메모자리: 메모자리틀,
   },
   required: ['끝코드', '컷', '기준', '판', '숫자', '못함'],
 }
-const 견줌만판목록틀 = { type: 'object', properties: { 견줌: { type: 'array', items: 견줌칸틀 } }, required: ['견줌'] }
+const 견줌만판목록틀 = { type: 'object', properties: { 견줌: { type: 'array', items: 견줌칸틀 }, 메모자리: 메모자리틀 }, required: ['견줌'] }
 const 견줌만기록틀 = { type: 'object', properties: { 결과파일: 글 }, required: ['결과파일'] }
 const 기록틀 = {
   type: 'object',
@@ -157,6 +196,7 @@ const 칸표 = {
   견줌: 'k_compare', 칸: 'k_slot', 단계: 'k_stage', 물음: 'k_question', 차림: 'k_arrangement', 묶음: 'k_batch',
   ㄱ: 'k_ref_a', ㄴ: 'k_ref_b', 장: 'k_frames', 답파일: 'k_answer_file', 싣지않은컷: 'k_cuts_not_loaded', 이어간컷: 'k_cuts_carried',
   답한장수: 'k_answered_frames', 못연그림수: 'k_unopened_images',
+  메모자리: 'k_memo_place', 자리: 'k_place', 됨: 'k_ok', 확인한것: 'k_checked_memos',
 }
 const 칸거꾸로 = Object.fromEntries(Object.entries(칸표).map(([k, v]) => [v, k]))
 function 영문틀(s) {
@@ -193,16 +233,35 @@ async function 에이전트(글, opts) {
 }
 
 // 본 모델 확인 — 관문의 모든 검수자(견줌 검수자도)가 Fable 5.2인지, 한도 근거가 있을 때만 Opus 5.5 답도 받는다
-function 모델확인짓기(본모델) {
+// 기본관점모델을 주면(견줌만이 아닌 회차) 기본 관점(컷 전수 · 컷 사이 · 얼굴 · 이야기 · 고친 컷)이 낸 모델이 하나라도 받는 모델이어야 맞음이다 —
+// 견줌 검수자 답만 있는 회차는 컷을 아무도 보지 않았는데 「그대로」로 적히므로 쓰지 않는다(GPT 검수 GA1). 견줌 모델도 같은 받는 모델 목록으로 본다.
+// 본컷관점모델을 주면(견줌만이 아닌 회차) 「본컷」을 하나라도 적은 기본 관점의 모델 가운데 받는 모델이 있어야 맞음이다 — 얼굴 관점만 본컷: []로 답하고
+// 컷 전수 · 컷 사이가 비어도 모델 이름만으로 맞음이 되지 않게 한다(GPT 6.2 재검수 GA2).
+// 못본컷을 주면(견줌만이 아닌 회차) 판목록의 컷 가운데 받는 모델의 기본 관점이 「본컷」에 실제 컷 이름으로 적지 않은 컷이다 — 하나라도 있으면 맞음이 아니다.
+// 그 컷은 아무도 보지 않았는데 지적이 없어 「그대로」로 적히기 때문이다(GPT 검수 origin-261205-video-gate-d GA2).
+const 받는모델 = 한도대체 ? ['fable-5-2', 'opus-5-5'] : ['fable-5-2']
+const 받음 = m => !!m && 받는모델.some(k => String(m).includes(k))
+function 모델확인짓기(본모델, 기본관점모델 = null, 본컷관점모델 = null, 못본컷 = null, 안본컷 = null) {
   const 모델들 = [...new Set(본모델.filter(Boolean))]
-  const 받는모델 = 한도대체 ? ['fable-5-2', 'opus-5-5'] : ['fable-5-2']
-  const 어긋남 = 모델들.filter(m => !받는모델.some(k => String(m).includes(k)))
-  const 맞음 = 모델들.length > 0 && !어긋남.length
+  const 어긋남 = 모델들.filter(m => !받음(m))
+  const 관점없음 = Array.isArray(기본관점모델) && !기본관점모델.some(m => m && 받음(m))
+  if (관점없음 && !기본관점모델.some(Boolean)) log('⚠ 기본 관점(컷 전수 · 컷 사이 · 얼굴 · 이야기) 가운데 받는 모델로 답한 검수자가 없다 — 견줌 검수자 답만으로는 이 결과를 쓰지 않는다')
+  const 본컷없음 = !관점없음 && Array.isArray(본컷관점모델) && !본컷관점모델.some(m => m && 받음(m))
+  if (본컷없음) log('⚠ 기본 관점 가운데 「본컷」을 적은 검수자가 없다 — 컷을 아무도 보지 않은 결과는 쓰지 않는다')
+  // 받는 모델의 기본 관점이 한 컷도 보지 못한 회차는 어느 모델의 기본 관점도 본컷에 적지 않은 컷(안본컷)을 넘긴다 — 기록 단계가 그 컷을 「그대로」 대신 「확인」으로 적게(GA8)
+  const 빠진컷 = (관점없음 || 본컷없음 ? 안본컷 : 못본컷) || []
+  if (빠진컷.length && !관점없음 && !본컷없음) log(`⚠ 기본 관점 누구도 「본컷」에 적지 않은 컷이 있다(${빠진컷.join(', ')}) — 아무도 보지 않은 컷이 「그대로」로 적히니 이 결과는 쓰지 않는다`)
+  const 맞음 = 모델들.length > 0 && !어긋남.length && !관점없음 && !본컷없음 && !빠진컷.length
   // 「대체 검수」는 실제로 Opus 5.5가 답했고 결과를 쓸 수 있을 때만 적는다 — 근거 글만 넘어오고 Fable이 다 답한 판 · 쓰지 않을 판에는 남기지 않는다(11-14 카본 A3).
   const 대체함 = 맞음 && 모델들.some(m => String(m).includes('opus-5-5'))
-  if (!맞음) log(`⚠ ${한도대체 ? 'Fable 5.2 · Opus 5.5' : 'Fable 5.2'}가 아닌 답이 섞였다(${어긋남.join(', ') || '모델을 적은 답 없음'}) — 이 결과는 쓰지 않는다`)
+  if (!맞음 && !((관점없음 || 본컷없음 || 빠진컷.length) && !어긋남.length && 모델들.length)) log(`⚠ ${한도대체 ? 'Fable 5.2 · Opus 5.5' : 'Fable 5.2'}가 아닌 답이 섞였다(${어긋남.join(', ') || '모델을 적은 답 없음'}) — 이 결과는 쓰지 않는다`)
   else if (대체함) log(`Opus 5.5 대체 검수(Fable 한도) — 본 모델: ${모델들.join(', ')} · 근거: ${한도대체}`)
-  return { 맞음, 본것: 모델들, 대체: 대체함 ? `Opus 5.5 대체 검수 — 한도 근거: ${한도대체}` : '' }
+  return { 맞음, 본것: 모델들, 대체: 대체함 ? `Opus 5.5 대체 검수 — 한도 근거: ${한도대체}` : '', ...(빠진컷.length ? { 못본컷: 빠진컷 } : {}) }
+}
+// 답 틀을 돌려주지 못한 견줌 검수자가 있으면 이 결과는 쓰지 않는다(origin-261205-video-gate-e GA4)
+function 견줌응답확인(모델확인, 견줌답) {
+  const 없음 = 견줌답.filter(x => x.응답없음).map(x => `${x.칸} ${x.차림}-${x.묶음}`)
+  return 없음.length ? { ...모델확인, 맞음: false, 대체: '', 견줌응답없음: 없음 } : 모델확인
 }
 
 // ── 본보기 견줌(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 3부) ──
@@ -286,8 +345,10 @@ async function 견줌묻기(검수자들) {
   return 검수자들.map((v, i) => {
     const r = 답[i]
     if (!r) log(`⚠ 견줌 ${v.칸} 차림 ${v.차림} 묶음 ${v.묶음} 결과 없음 — 채점이 그 답 파일을 찾지 못하면 그 차림을 버린다`)
-    else if (수(r.못연그림수)) log(`⚠ 견줌 ${v.칸} 차림 ${v.차림} 묶음 ${v.묶음}: 못 연 그림 ${수(r.못연그림수)}장`)
-    return { 칸: v.칸, 차림: v.차림, 묶음: v.묶음, 모델: r ? String(r.모델 || '') : '', 답한장수: r ? 수(r.답한장수) : 0, 못연그림수: r ? 수(r.못연그림수) : 0 }
+    // 받은 그림을 다 열지 않고 쓴 답은 쓰지 않는다 — 결과.json 「견줌」에 못 연 그림 수가 남고, 관문본보기.js 채점이 그 묶음 · 차림의 답 파일을 「못 연 그림」으로 버린다(GPT 검수 GA2)
+    else if (수(r.못연그림수)) log(`⚠ 견줌 ${v.칸} 차림 ${v.차림} 묶음 ${v.묶음}: 못 연 그림 ${수(r.못연그림수)}장 — 이 답 파일은 채점에 쓰지 않는다`)
+    // 답 틀을 못 받은 검수자는 받은 그림을 열었는지 모른다 — 못 연 그림 1장 이상으로 적어 모델 확인과 채점이 그 차림을 버린다(origin-261205-video-gate-e GA4)
+    return { 칸: v.칸, 차림: v.차림, 묶음: v.묶음, 모델: r ? String(r.모델 || '') : '', 답한장수: r ? 수(r.답한장수) : 0, 못연그림수: r ? 수(r.못연그림수) : 1, ...(r ? {} : { 응답없음: true }) }
   })
 }
 
@@ -300,10 +361,11 @@ if (견줌만) {
   )
   const 검수자들 = 견줌검수자들(견판 && 견판.견줌)
   if (!검수자들.length) throw new Error(`견줌 판목록을 못 받았다(${A.판폴더}/판목록.json) — tools/영상관문판.py --견줌만을 먼저 돌린다`)
+  메모자리확인(견판)
   phase('훑기')
   log(`견줌만 — 견줌 검수자 ${검수자들.length}명: ${검수자들.map(v => `${v.칸} ${v.차림}-${v.묶음}`).join(' · ')}`)
   const 견줌답 = await 견줌묻기(검수자들)
-  const 모델확인 = 모델확인짓기(견줌답.map(x => x.모델))
+  const 모델확인 = 견줌응답확인(모델확인짓기(견줌답.map(x => x.모델)), 견줌답)
   const 결과 = { 견줌만: true, 출력: A.출력, 판폴더: A.판폴더, 모델확인, 견줌: 견줌답 }
   phase('기록')
   const 기록 = await 에이전트(
@@ -323,6 +385,7 @@ const 판 = await 에이전트(
 if (!판 || 판.끝코드 === -1 || !Array.isArray(판.컷) || !판.컷.length) {
   throw new Error(`판목록을 못 받았다(${A.판폴더}/판목록.json) — tools/영상관문판.py를 먼저 돌린다: ${판 ? (판.못함 || []).join(' / ') : '에이전트 없음'}`)
 }
+메모자리확인(판)
 const 빠짐 = (판.못함 || []).map(x => `판 · ${x}`)
 for (const x of 판.못함 || []) log(`판 못 만듦: ${x}`)
 const 숫자파일 = 판.숫자
@@ -562,7 +625,31 @@ const 다시결과 = []
   }
 })
 const 맹검읽기 = (훑기.find((r, i) => r && 관점들[i].key === '이야기') || {}).맹검읽기 || ''
-for (const x of 견줌답) if (x.모델) 본모델.push(x.모델) // 견줌 검수자도 같은 모델 확인을 지난다
+// 견줌 검수자 모델은 따로 모은다 — 기본 관점이 모두 비었는데 견줌 답만으로 모델 확인이 맞음이 되지 않게(GPT 검수 GA1)
+const 관점모델 = 본모델.filter(Boolean)
+// 「본컷」은 판목록의 실제 컷 이름만 센다 — 「확인 못 함」 같은 글은 버린다. 「C1,C2」처럼 한 칸에 여럿 적어도 나눠 맞춘다(GPT 검수 origin-261205-video-gate-d GA2)
+const 컷이름 = new Set(판.컷.map(c => String(c.cut)))
+// 한 칸은 컷 이름 그대로이거나 쉼표 · 가운뎃점으로만 가른 순수 컷 이름 목록일 때만 센다 — 「C2 (열지 못함)」처럼 설명이 붙은 칸은 버리고, 「못본것」에 나온 컷은 뺀다(origin-261205-video-gate-e GA2)
+const 낱말들 = x => String(x ?? '').normalize('NFC').split(/[^\p{L}\p{N}_-]+/u)
+// 「C2 시작 그림과 대조하지 못함」 같은 부분 대조 · 참고 메모는 컷을 못 연 것이 아니다(GA3). 「C2를 열지 못함」은 조사를 떼어 C2로 읽는다(GA9)
+const 부분메모 = /대조|비교|이전|앞\s*판|소리|참고/u
+const 못열었음 = /열지\s*못|못\s*열|안\s*열|못\s*봄|못\s*본|확인\s*못|누락|없음/u
+const 조사뗌 = w => (!컷이름.has(w) && /[을를은는이가의도와과에]$/u.test(w) && 컷이름.has(w.slice(0, -1)) ? w.slice(0, -1) : w)
+const 못본낱말 = x => { const s = String(x ?? '').normalize('NFC'); return 부분메모.test(s) && !못열었음.test(s) ? [] : 낱말들(s).map(조사뗌) }
+const 본컷들 = r => {
+  const 못본 = new Set((Array.isArray(r && r.못본것) ? r.못본것 : []).flatMap(못본낱말))
+  return (Array.isArray(r && r.본컷) ? r.본컷 : [])
+    .flatMap(x => { const t = String(x ?? '').normalize('NFC').trim().split(/\s*[,·]\s*/); return t.every(y => 컷이름.has(y)) ? t : [] })
+    .filter(x => !못본.has(x))
+}
+// 「본컷」에 실제 컷 이름을 하나라도 적은 기본 관점 답의 모델 — 본 컷이 0개인 회차는 모델 확인이 맞음이 되지 않는다(GPT 6.2 재검수 GA2)
+const 본컷관점모델 = 훑기.filter(r => r && 본컷들(r).length).map(r => r.모델).filter(Boolean)
+// 받는 모델의 기본 관점이 아무도 「본컷」에 적지 않은 컷(판목록 컷 전부 — 다시 검수면 판 도구가 --컷으로 지은 고친 컷과 이웃)
+const 본컷모음 = new Set(훑기.filter(r => r && 받음(r.모델)).flatMap(본컷들))
+const 못본컷 = [...컷이름].filter(c => !본컷모음.has(c))
+const 어느본컷 = new Set(훑기.filter(Boolean).flatMap(본컷들))
+const 안본컷 = [...컷이름].filter(c => !어느본컷.has(c))
+const 견줌모델 = 견줌답.map(x => x.모델).filter(Boolean)
 
 // ── 반박 ──
 const 그림경로 = s => (String(s).match(/[A-Za-z]:[\\/][^\s"'`]+?\.(?:jpe?g|png|webp)/gi) || [])
@@ -682,6 +769,7 @@ ${줄바꿈(요약.length ? 요약 : ['(없음)'])}
 }
 // 결과 없는 견줌 검수자는 빠진 것 찾기가 끝난 뒤에 적는다 — 빠진 것 찾기의 지시문은 견줌이 실려도 그대로다
 for (const x of 견줌답) if (!x.모델) 빠짐.push(`견줌 검수자 결과 없음: ${x.칸} 차림 ${x.차림} 묶음 ${x.묶음}`)
+for (const x of 견줌답) if (x.모델 && x.못연그림수 > 0) 빠짐.push(`견줌 검수자가 그림 ${x.못연그림수}장을 못 열었다(그 답은 채점에 쓰지 않는다): ${x.칸} 차림 ${x.차림} 묶음 ${x.묶음}`)
 
 // ── 컷별 표 ──
 // 이 구획(「컷별 표 셈」~「컷별 표 셈 끝」)은 시험이 통째로 떼어 돌린다(tests/영상관문.test.js) — 구획 밖 변수를 쓰지 않고 받은 값만 쓴다.
@@ -694,7 +782,7 @@ for (const x of 견줌답) if (!x.모델) 빠짐.push(`견줌 검수자 결과 �
 function 지난이름(f) {
   return `지난 ${String(f.지난 || '').trim() || '(번호 없음)'}`
 }
-function 컷별표짓기({ 컷목록, 지적, 다시결과, 고칠곳, 다시 }) {
+function 컷별표짓기({ 컷목록, 지적, 다시결과, 고칠곳, 다시, 못본컷 = [] }) {
   const 순위 = 고칠곳.filter(x => x !== '확인')
   const 걸림 = (f, cut) => String(f.컷).split(/[,\s]+/).includes(cut) || f.컷 === '전체'
   const 한번씩 = xs => [...new Set(xs)]
@@ -719,10 +807,13 @@ function 컷별표짓기({ 컷목록, 지적, 다시결과, 고칠곳, 다시 })
     const 지난무거움 = 지난걸린.filter(무거움)
     const 지난가벼움 = 지난걸린.filter(f => !무거움(f))
     const 할일 = 유지.concat(지난무거움)
-    const 판정 = 순위.find(k => 할일.some(f => f.고칠곳 === k)) || (할일.some(f => f.고칠곳 === '확인') || 확인.length ? '확인' : '그대로')
+    // 기본 관점 누구도 보지 않은 컷은 「그대로」로 적지 않는다 — 「확인」으로 두고 미검수를 남긴다(origin-261205-video-gate-e GA1)
+    const 안봄 = 못본컷.includes(cut)
+    const 판정 = 순위.find(k => 할일.some(f => f.고칠곳 === k)) || (할일.some(f => f.고칠곳 === '확인') || 확인.length || 안봄 ? '확인' : '그대로')
     const 줄 = {
       cut,
       판정,
+      ...(안봄 ? { 미검수: '기본 관점 누구도 이 컷을 보지 않았다' } : {}),
       유지: 유지.map(f => f.id).concat(한번씩(지난무거움.map(지난이름))),
       확인: 확인.map(f => f.id),
       가벼움: 가벼움.map(f => f.id).concat(한번씩(지난가벼움.map(지난이름))),
@@ -758,7 +849,8 @@ function 컷별표짓기({ 컷목록, 지적, 다시결과, 고칠곳, 다시 })
   return { 컷별, 셈판정, 지난셈, 무거운지난 }
 }
 // ── 컷별 표 셈 끝 ──
-const { 컷별, 셈판정, 지난셈, 무거운지난 } = 컷별표짓기({ 컷목록: 판.컷.map(c => c.cut), 지적, 다시결과, 고칠곳, 다시 })
+const 모델확인 = 견줌응답확인(모델확인짓기([...본모델, ...견줌모델], 관점모델, 본컷관점모델, 못본컷, 안본컷), 견줌답)
+const { 컷별, 셈판정, 지난셈, 무거운지난 } = 컷별표짓기({ 컷목록: 판.컷.map(c => c.cut), 지적, 다시결과, 고칠곳, 다시, 못본컷: 모델확인.못본컷 || [] })
 // 「그대로」인 지난 지적마다 컷 판정에 들어갔는지를 적어 둔다 — 보고서와 다음 다시 검수가 등급을 다시 따지지 않고 이 칸으로 고른다.
 // 컷 판정에 넣은 줄의 등급이 P0 · P1이 아니면(다른 관점이 P1로 적어 무겁게 센 P2 줄, 등급을 못 읽은 줄) 센 등급으로 바꿔 적고 검수자가 적은 값은 「옮겨적은등급」에 남긴다.
 // 그대로 두면 다음 다시 검수자가 그 줄의 P2를 옮겨 적어, 아직 「그대로」인 지적이 가벼움으로 빠진다(11-17 GPT 검수).
@@ -771,7 +863,7 @@ for (const f of 다시결과) {
     f.등급 = 센
   }
 }
-const 모델확인 = 모델확인짓기(본모델)
+if (모델확인.못본컷) 빠짐.push(`기본 관점이 본 컷에 없음(이 결과는 쓰지 않는다): ${모델확인.못본컷.join(', ')}`)
 const 셈상태 = {}
 for (const f of 지적) 셈상태[f.상태] = (셈상태[f.상태] || 0) + 1
 
