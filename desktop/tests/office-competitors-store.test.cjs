@@ -521,7 +521,8 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   for (const suffix of ['?sid=' + '0123456789abcdef'.repeat(2),
     '?key=' + Buffer.from(Array.from({length:48}, (_, i) => i)).toString('base64url'),
     '/oauth/callback?code=sample', '/signin-oidc?code=sample&state=fixture',
-    '/Api/Member/Oauth2ClientCallback/kakao/?state=fixture&code=sample']) {
+    '/Api/Member/Oauth2ClientCallback/kakao/?state=fixture&code=sample',
+    '/member?passwd=%3CgreenSky7', '/account#access_token=fixture']) {
     await assert.rejects(f.act('page-add', {url:'https://shop.example' + suffix}), {code:'SECRET_DETECTED'});
   }
   assert.deepEqual((await f.snap()).list.rivals, []);
@@ -558,9 +559,12 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   assert.equal(partial.read.pages[0].partialComparison, true);
   assert.deepEqual(partial.read.pages[0].fields.posts.items, [{key:'public-post',title:emptyCookie}]);
   assert.equal((await f.run(() => f.rss('지금은 볼 수 있는 제목', 'another-post'))).alert, false);
-  const publicUrl = 'https://shop.example/board?code=shop_board1&key=sale&sid=store1';
-  await f.act('page-add', {url:publicUrl});
-  assert.equal((await f.snap()).list.rivals[1].pages[0].url, publicUrl);
+  for (const query of ['code=shop_board1&key=sale&sid=store1',
+    'returnTo=%2Fcallback&code=shop_board1', 'code=507f1f77bcf86cd799439011']) {
+    const publicUrl = 'https://shop.example/board?' + query;
+    await f.act('page-add', {url:publicUrl});
+    assert.equal((await f.snap()).list.rivals.at(-1).pages[0].url, publicUrl);
+  }
 });
 
 test('상품 가격을 구조 자료로 확인하고 배송 문구에 인증 정보가 있으면 안전한 가격만 비교한다', async t => {
