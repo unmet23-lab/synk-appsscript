@@ -83,12 +83,12 @@
       "id": "공모자격",
       "이름": "공모 자격 확인",
       "무엇": "열린 공고의 응모 자격 · 마감 · 현장 참석 · 서류를 원문(첨부 포함)에서 읽는다",
-      "누가": "예비 노드(node) + 카본(agy 77yuhbs)",
-      "돌리는곳": { "종류": "회사 서버 예약", "이름": "예비 노드 systemd synk-ops-contest-elig.timer" },
+      "누가": "자동화 노드 synk-auto-1(node) + 카본(agy 77yuhbs)",
+      "돌리는곳": { "종류": "회사 서버 예약", "이름": "자동화 노드 synk-auto-1 systemd synk-ops-contest-elig.timer" },
       "주기": { "글": "매일 06:15 · 13:10(12-04 PC 예약에서 옮김)" },
-      "결과": "SYNK-보관함/지원사업/자격판정.json(예비 노드가 판정하고 Windows 예약 「SYNK 서버 자동화 받기」가 PC 파일에 합친다)",
+      "결과": "SYNK-보관함/지원사업/자격판정.json(자동화 노드 synk-auto-1이 판정하고 Windows 예약 「SYNK 서버 자동화 받기」가 PC 파일에 합친다)",
       "읽는곳": "공모 지도(「안 됨」은 빼고 「자격 확인 필요」를 단다)",
-      "마지막": { "보는곳": "예비 노드 synk-ops-contest-elig(PC에서는 node tools/서버자동화/설치.mjs --확인)" }
+      "마지막": { "보는곳": "자동화 노드 synk-auto-1 synk-ops-contest-elig(PC에서는 node tools/서버자동화/설치.mjs --확인)" }
     },
     {
       "id": "수요원천",
@@ -251,14 +251,14 @@
     },
     {
       "id": "예비서버-full",
-      "이름": "예비 서버 제작 양식 조사(full)",
-      "무엇": "유튜브 개별 영상 · 틱톡 Top Ads · 페이스북/인스타 광고 · 게시물 · 릴스에서 새 제작 참고 원본을 하루 10개까지 골라 회사 Workspace 제작 자료로 보낸다. 같은 서버의 yt-tt · meta-brand(12-01) · synkbrief(12-02)는 꺼 두었다. 정본 tools/argon-schedules/README.md",
+      "이름": "자동화 노드 제작 양식 조사(full)",
+      "무엇": "유튜브 개별 영상 · 틱톡 Top Ads · 페이스북/인스타 광고 · 게시물 · 릴스에서 새 제작 참고 원본을 하루 10개까지 골라 회사 Workspace 제작 자료로 보낸다. 같은 노드의 yt-tt · meta-brand(12-01) · synkbrief(12-02)는 꺼 두었고, 12-05 옛 예비 서버 synk-company-2 정지와 함께 synk-auto-1으로 이관했다. 정본 tools/argon-schedules/README.md",
       "누가": "카본(gemini-4-carbon-high, Antigravity CLI · 77yuhbs Google AI Ultra 구독)",
-      "돌리는곳": { "종류": "회사 서버 예약", "이름": "예비 서버 systemd synk-argon-ultra-full.timer" },
+      "돌리는곳": { "종류": "회사 서버 예약", "이름": "자동화 노드 synk-auto-1 systemd synk-argon-ultra-full.timer(12-05 이관)" },
       "주기": { "글": "매일 05:00" },
-      "결과": "unmet23 Google 문서(full 역할 전용)의 완료 JSON, 회차 기록은 예비 서버 run-status/full.json · history",
+      "결과": "unmet23 Google 문서(full 역할 전용)의 완료 JSON, 회차 기록은 자동화 노드 synk-auto-1 run-status/full.json · history",
       "읽는곳": "회사 Workspace 10분 자동 동기화(creativeResearchEntries, 하루 신규 가이드 10개 상한)",
-      "마지막": { "보는곳": "예비 서버 run-status/full.json(PC에서는 node tools/argon-schedules/scan-read.cjs --매일)" }
+      "마지막": { "보는곳": "자동화 노드 synk-auto-1 run-status/full.json(PC에서는 node tools/argon-schedules/scan-read.cjs --매일)" }
     },
     {
       "id": "팁받기",

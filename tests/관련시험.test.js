@@ -1557,3 +1557,53 @@ test('일꾼으로 — 서버 판정도 이 PC와 같은 몰이판정이다: 끊
   assert.equal(관련.시간만넘김(끊김), false, '깨진 파일이 보였으니 시간만 넘긴 것이 아니다');
   assert.deepEqual(끊김.실패.map((x) => [x.이름, x.파일]), [['일부러 깨짐', 'tests/깨짐.test.js']]);
 });
+
+test('고르기 최적화 — core.mjs · app.mjs · SKILL.md 과매칭은 막고 path.join 조각 · 변수 분리 · 동적 import · createRequire · __dirname 리터럴 모듈은 보존한다', (t) => {
+  const root = 저장소(t, {
+    'experiences/ai-one-task/core.mjs': 'export const ok = 1;\n',
+    'experiences/entry-check/core.mjs': 'export const other = 2;\n',
+    'experiences/genie/src/core.mjs': 'export const g = 3;\n',
+    'experiences/other-pkg/src/core.mjs': 'export const o = 4;\n',
+    'apps/feature/README.md': '# a\n',
+    'other/feature/README.md': '# b\n',
+    '.claude/skills/synk-video/SKILL.md': '# video\n',
+    '.claude/skills/qa/SKILL.md': '# qa\n',
+    '.claude/skills/deploy/SKILL.md': '# deploy\n',
+    'pkg/report-builder.mjs': 'export const r = 1;\n',
+    'pkg/보내기.mjs': 'export const s = 1;\n',
+    'pkg/anchor.cjs': 'module.exports = 1;\n',
+    'pkg/helper.cjs': 'module.exports = 2;\n',
+    'tests/helper.cjs': 'module.exports = 3;\n',
+    'tools/수요스캔/카본조사.js': "const path = require('node:path');\nconst 보내기글 = path.join(__dirname, '카본조사', '보내기.mjs');\nmodule.exports = { 보내기글 };\n",
+    'tools/수요스캔/카본조사/보내기.mjs': 'export default 1;\n',
+    'tools/wrapper.cjs': "const path = require('node:path');\nmodule.exports = (dir) => path.join(__dirname, dir, 'worker.mjs');\n",
+    'tools/worker.mjs': 'export default 1;\n',
+    'tests/ai-one-task-import.test.js': "import '../experiences/ai-one-task/core.mjs';\n",
+    'tests/ai-one-task-join.test.js': "const p = path.join(root, 'experiences', 'ai-one-task', 'core.mjs');\n",
+    'tests/entry-dyn-import.test.js': "const m = await import('../experiences/entry-check/core.mjs'); // core.mjs 주석\n",
+    'tests/other-src-core.test.js': "const p = path.join(root, 'experiences', 'other-pkg', 'src', 'core.mjs');\n",
+    'tests/genie-src-core.test.js': "const p = path.join(root, 'experiences', 'genie', 'src', 'core.mjs');\n",
+    'tests/other-readme.test.js': "const r = path.join(root, 'other', 'feature', 'README.md');\n",
+    'tests/video-skill-join.test.js': "const s = path.join(root, '.claude', 'skills', 'synk-video', 'SKILL.md');\n",
+    'tests/video-skill-split.test.js': "const dir = path.join(root, '.claude', 'skills', 'synk-video');\nconst s = path.join(dir, 'SKILL.md');\n",
+    'tests/qa-skill-split.test.js': "const dir = path.join(skillsRoot, 'qa');\nconst s = path.join(dir, 'SKILL.md');\n",
+    'tests/deploy-skill-join.test.js': "const s = path.join(root, '.claude', 'skills', 'deploy', 'SKILL.md');\n",
+    'tests/report-concat.test.js': "const m = await import('../pkg/' + 'report-builder' + '.mjs');\n",
+    'tests/ko-mjs-concat.test.js': "const m = await import('../pkg/' + '보내기' + '.mjs');\n",
+    'tests/rebased-req.test.js': "import { createRequire } from 'node:module';\nconst req = createRequire(new URL('../pkg/anchor.cjs', import.meta.url));\nconst h = req('./helper.cjs');\n",
+    'tests/carbon-read.test.js': "const c = require('../tools/수요스캔/카본조사.js');\nconsole.log(c.보내기글);\n",
+    'tests/wrapper-var.test.js': "const w = require('../tools/wrapper.cjs');\nconsole.log(w('providers'));\n",
+    'tests/korean-word-send.test.js': "const html = '<button aria-label=\"보내기\">보내기</button>';\n",
+  });
+  const 선택 = (p) => 관련.고르기({ root, 바뀐: [p], 지도: null }).시험;
+  assert.deepEqual(선택('experiences/ai-one-task/core.mjs'), ['tests/ai-one-task-import.test.js', 'tests/ai-one-task-join.test.js']);
+  assert.deepEqual(선택('experiences/genie/src/core.mjs'), ['tests/genie-src-core.test.js'], 'src 같은 흔한 폴더 뒤는 특유 부모(genie)로 구분해 다른 패키지를 섞지 않는다');
+  assert.deepEqual(선택('apps/feature/README.md'), [], '전체 세그먼트 조각경로식은 other/feature/README.md를 고르지 않는다');
+  assert.deepEqual(선택('.claude/skills/synk-video/SKILL.md'), ['tests/video-skill-join.test.js', 'tests/video-skill-split.test.js'], '변수 분리 path.join(dir, SKILL.md) 시험도 보존한다');
+  assert.deepEqual(선택('.claude/skills/qa/SKILL.md'), ['tests/qa-skill-split.test.js'], '짧은 스킬 폴더명(qa) 변수 분리 path.join(skillsRoot, qa) 시험도 보존한다');
+  assert.deepEqual(선택('pkg/report-builder.mjs'), ['tests/report-concat.test.js'], '영문 6자 이상 .mjs 문자열 조합 import를 놓치지 않는다');
+  assert.deepEqual(선택('pkg/보내기.mjs'), ['tests/ko-mjs-concat.test.js'], '짧은 한글 .mjs 문자열 조합 import를 놓치지 않으면서 일반 한글 단어(aria-label=보내기)는 오탐하지 않는다');
+  assert.deepEqual(선택('pkg/helper.cjs'), ['tests/rebased-req.test.js'], 'createRequire 기준 폴더가 다른 require(./helper.cjs)를 가리지 않는다');
+  assert.deepEqual(선택('tools/수요스캔/카본조사/보내기.mjs'), ['tests/carbon-read.test.js', 'tests/ko-mjs-concat.test.js'], '.mjs 3자 한글 단어 오탐은 막고 __dirname 리터럴 path.join 참조와 문자열 조합 import는 보존한다');
+  assert.deepEqual(선택('tools/worker.mjs'), [], '변수 인자가 섞인 path.join(__dirname, dir, worker.mjs)는 tools/worker.mjs로 오인하지 않는다');
+});

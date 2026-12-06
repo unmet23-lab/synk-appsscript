@@ -55,9 +55,11 @@ const 지도이름 = 'test-read-map';
 const 지도파일이름 = 'test-read-map.json';
 const 받기간격ms = 6 * 3600e3;
 const 받기쉼ms = 30 * 60e3; // 받기에 실패하면(아직 artifact가 없거나 gh가 안 되면) 이만큼은 다시 묻지 않는다
-const 흔한이름 = new Set(['index.html', 'index.js', 'index.mjs', 'index.cjs', 'README.md', 'package.json', 'package-lock.json', 'main.js', 'app.js',
-  'style.css', 'styles.css', 'config.json', 'server.mjs', '기획.md', '준비.json', '게시결과.json', '성과.json', 'manifest.json', '.gitignore',
+const 흔한이름 = new Set(['index.html', 'index.js', 'index.mjs', 'index.cjs', 'README.md', 'package.json', 'package-lock.json', 'main.js', 'app.js', 'app.mjs',
+  'core.mjs', 'SKILL.md', 'style.css', 'styles.css', 'config.json', 'server.mjs', '기획.md', '준비.json', '게시결과.json', '성과.json', 'manifest.json', '.gitignore',
   'paused.json', '목록.json', '상태.json', '결과.json', '기록.jsonl', '설계.md', 'settings.json', 'docs.json', 'policy.json', 'cases.json']);
+const 흔한폴더 = new Set(['src', 'lib', 'bin', 'tests', 'test', 'assets', 'public', 'dist', 'utils', 'kit', 'js', 'css', 'qa', 'scripts', 'docs']);
+const 변수분리허용 = new Set(['app.mjs', 'core.mjs', 'SKILL.md']);
 
 const 상대 = (full, root) => {
   const rel = path.relative(root, full);
@@ -293,15 +295,46 @@ function 읽나(칸, p) {
 const 이름문자 = '[\\p{L}\\p{M}\\p{N}_.-]';
 const 식문자 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const 온이름 = (s) => new RegExp(`(?<!${이름문자})${식문자(s)}(?!${이름문자})`, 'u');
+const 조각사이 = "(?:\\/|['\"`]\\s*,\\s*['\"`])";
 function 글판정(p) {
   const 이름 = path.posix.basename(p);
   const 경로식 = p.includes('/') || !흔한이름.has(이름) ? 온이름(p) : null;
+  const 세그 = p.split('/');
+  // 전체 경로 세그먼트를 슬래시 또는 path.join 문자열 구분자로 이어 매칭해 다른 앞 폴더(other/feature/README.md) 오탐을 막는다.
+  const 조각경로식 = 세그.length >= 2
+    ? new RegExp(`(?<!${이름문자})${세그.map(식문자).join(조각사이)}(?!${이름문자})`, 'u')
+    : null;
+  // app.mjs · core.mjs · SKILL.md는 dir 변수를 거쳐 path.join(dir, 'SKILL.md')로 나눠 읽는 시험도 놓치지 않게 부모 폴더와 파일명 동시 출현을 본다.
+  let 분리부모식 = null;
+  let 분리이름식 = null;
+  if (변수분리허용.has(이름) && 세그.length >= 2) {
+    // SKILL.md는 바로 위 폴더(qa 등 짧은 이름 포함) 자체가 스킬 이름이므로 그대로 쓰고, app.mjs · core.mjs는 src 같은 공용 폴더를 건너뛴다.
+    const 특유부모 = 이름 === 'SKILL.md'
+      ? 세그[세그.length - 2]
+      : [...세그.slice(0, -1)].reverse().find((s) => s.length >= 4 && !흔한폴더.has(s) && !s.startsWith('.'));
+    if (특유부모 && !특유부모.startsWith('.')) {
+      분리부모식 = 특유부모.length < 4
+        ? new RegExp(`['"\`/]${식문자(특유부모)}['"\`/]`, 'u')
+        : 온이름(특유부모);
+      분리이름식 = 온이름(이름);
+    }
+  }
   const 이름식 = !흔한이름.has(이름) && 온이름(이름);
+  const 확장자 = path.posix.extname(이름).toLowerCase();
   const 줄기 = path.posix.parse(이름).name;
-  const 줄기식 = 이름식 && 줄기.length >= (/[가-힣]/.test(줄기) ? 3 : 6)
-    && new RegExp("['\"`/]" + 식문자(줄기) + "(?=['\"`/]|\\.[${'\"`])");
+  // ESM(.mjs)은 확장자 없는 import가 불가하므로 3~4자 한글 일반어('보내기' 등)는 경로 구분자(/) 또는 '+ .mjs' 문자열 조합일 때만 잡고, 영문 6자 이상과 5자 이상 한글은 기존대로 유지한다.
+  const 짧은한글mjs = 확장자 === '.mjs' && /[가-힣]/.test(줄기) && 줄기.length >= 3 && 줄기.length < 5;
+  const 줄기식 = 이름식 && (짧은한글mjs
+    ? new RegExp(`(?:\\/${식문자(줄기)}(?=['"\`/]|\\.[${"'\"`"}])|['"\`/]${식문자(줄기)}['"\`]\\s*\\+\\s*['"\`]\\.mjs['"\`])`, 'u')
+    : (줄기.length >= (/[가-힣]/.test(줄기) ? 3 : 6)
+      && new RegExp("['\"`/]" + 식문자(줄기) + "(?=['\"`/]|\\.[${'\"`])")));
   return (글, 모듈밖, 의존) => {
     if (경로식 && 경로식.test(글) && (의존?.has(p) || 경로식.test(모듈밖()))) return `글에 경로: ${p}`;
+    if (조각경로식 && 조각경로식.test(글) && (의존?.has(p) || 조각경로식.test(모듈밖()))) return `글에 경로: ${p}`;
+    if (분리부모식 && 분리이름식 && 분리부모식.test(글) && 분리이름식.test(글)) {
+      const 밖 = 모듈밖();
+      if (분리부모식.test(밖) && 분리이름식.test(밖)) return `글에 경로: ${p}`;
+    }
     const 이름있나 = (본문) => (이름식 && 이름식.test(본문)) || (줄기식 && 줄기식.test(본문));
     if (이름있나(글) && 이름있나(모듈밖())) return `글에 이름: ${이름}`;
     return null;
@@ -511,7 +544,8 @@ function 구문참조(모드, 글) {
     if (값) {
       const s = 값.type === 'TemplateLiteral' && !값.expressions.length ? 값.quasis[0].value.cooked : 값.value;
       if (typeof s === 'string' && /^\.\.?(?:\/|$)/.test(s)) {
-        참조.push(정적 ? {s, esm, start:값.start, end:값.end} : {s, esm});
+        // createRequire로 기준 폴더가 달라질 수 있는 require()는 마스킹하지 않고, 현재 모듈 기준이 보장되는 ESM(import/export/import())만 가린다.
+        참조.push(esm ? {s, esm, start:값.start, end:값.end} : {s, esm});
       }
     }
     for (const key of Object.keys(n)) {
@@ -542,7 +576,18 @@ function 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, �
     }
     if (넣기(전체) && 참조.start !== undefined) 확정경로?.push(참조);
   }
-  if (!시험인가) return 찾음;
+  if (!시험인가) {
+    // 고르기(파일들 있음)에서만 모듈 안 __dirname · import.meta.dirname 기준 순수 리터럴 path.join/resolve 모듈 조합을 따른다(변수 인자가 섞이면 건너뛴다).
+    if (파일들) {
+      for (const [, 인자] of 글.matchAll(/(?:\bpath\.)?\b(?:join|resolve)\(\s*(?:__dirname|import\.meta\.dirname)\s*,([^()]{1,200})\)/g)) {
+        const 항목 = 인자.split(',').map((s) => s.trim()).filter((s, i, a) => s || i < a.length - 1);
+        if (!항목.length || !항목.every((s) => /^(['"`])[^'"`\n$,]*\1$/.test(s))) continue;
+        const 조각 = 항목.map((s) => s.slice(1, -1));
+        if (조각.length && 따라갈끝.test(조각.at(-1))) 넣기(path.resolve(폴더, ...조각));
+      }
+    }
+    return 찾음;
+  }
   for (const [, , s] of 글.matchAll(글자)) {
     if (/^\.\.?\//.test(s)) 넣기(path.resolve(폴더, s));
     else if (/^[^/:\s][^:\s]*\/[^:\s]*\.(?:[cm]?js|json)$/i.test(s)) 넣기(path.resolve(root, s));
