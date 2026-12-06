@@ -196,7 +196,7 @@ test('생성된 송신 모듈은 같은 방문 제외 조건을 지키고 익명
   assert.deepEqual(요청들.map(([, 옵션]) => JSON.parse(옵션.body.get('entry.test')).쪽), [관용구, 관용구, 관용구]);
 });
 
-const 진단필수 = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
+const 진단필수 = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
   'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt'];
 const 진단앱 = [
   "import { memoOf } from './core.mjs';",
@@ -207,6 +207,8 @@ const 진단앱 = [
   '  if (ok) { done(); } else { selectNode(memo); }',
   '}',
 ].join('\n');
+const 진단주소 = 'https://workspace.synk.im/pulse/api/free-audit';
+const 진단감사 = `export const AUDIT_URL = '${진단주소}';\nexport const AUDIT_TIMEOUT_MS = 8000;\n`;
 
 test('화면 등록표는 네 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
   const { 화면규칙, 화면앱, 행동모듈 } = await 공개도구;
@@ -244,7 +246,7 @@ test('광고 진단 공개 후보는 실제 원본에서 성공 분기 한 곳�
   for (const 파일 of 진단필수.filter(f => !['app.js', 'index.html'].includes(f))) {
     assert.deepEqual(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(원본, 파일)), 파일);
   }
-  assert.deepEqual(fs.readdirSync(화면).sort(), ['app.js', 'assets', 'core-action.mjs', 'core.mjs', 'data.mjs', 'index.html', 'style.css']);
+  assert.deepEqual(fs.readdirSync(화면).sort(), ['app.js', 'assets', 'audit.mjs', 'core-action.mjs', 'core.mjs', 'data.mjs', 'index.html', 'style.css']);
   assert.deepEqual(fs.readdirSync(path.join(화면, 'assets')).sort(), ['OFL.txt', 'dm-mono-studio-fit.woff2', 'inter-tight-studio-fit.woff2', 'suit-studio-fit.woff2']);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 진단]);
   assert.throws(() => 화면앱(진단, 사본), /이미/);
@@ -273,6 +275,7 @@ test('광고 진단은 doCopy의 복사 성공 · 실패 분기 구조가 달라
   적기('index.html', '<link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>');
   적기('app.js', 진단앱);
   for (const 이름 of ['core.mjs', 'data.mjs']) 적기(이름, 'export const memoOf = () => "";');
+  적기('audit.mjs', 진단감사);
   적기('style.css', 'body{}');
   assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /suit-studio-fit\.woff2, assets\/inter-tight-studio-fit\.woff2, assets\/dm-mono-studio-fit\.woff2, assets\/OFL\.txt/);
   assert.equal(fs.existsSync(출력), false);
@@ -292,6 +295,83 @@ test('광고 진단은 doCopy의 복사 성공 · 실패 분기 구조가 달라
   적기('index.html', '<script type="module" src="./app.js"></script>');
   공개사본({ 원본, 기준, 출력, 경로: 진단 });
   assert.match(fs.readFileSync(path.join(출력, 'studio/fit/app.js'), 'utf8'), /if \(ok\) \{\n    import\(/);
+});
+
+test('광고 진단의 바깥 fetch는 audit.mjs가 정확한 주소로 내보낸 AUDIT_URL을 가리지 않고 그대로 넘길 때만 된다', async t => {
+  const { 공개사본 } = await 공개도구;
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = path.join(폴더, '진단원본');
+  fs.mkdirSync(path.join(원본, 'assets'), { recursive: true });
+  const 적기 = (이름, 값) => fs.writeFileSync(path.join(원본, 이름), 값);
+  적기('index.html', '<link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>');
+  for (const 이름 of ['core.mjs', 'data.mjs']) 적기(이름, 'export const memoOf = () => "";\nexport const AUDIT_URL = "' + 진단주소 + '";');
+  적기('style.css', 'body{}');
+  for (const 이름 of ['suit-studio-fit.woff2', 'inter-tight-studio-fit.woff2', 'dm-mono-studio-fit.woff2', 'OFL.txt']) 적기('assets/' + 이름, 'fixture');
+  const 앱 = (머리, 몸) => 머리 + '\n' + 진단앱 + '\n' + 몸;
+  const 보내기 = 'async function send(body) { return fetch(AUDIT_URL, { method: "POST", body }); }';
+  let 차례 = 0;
+  const 만들기 = () => 공개사본({ 원본, 기준, 출력: `${출력}-${차례++}`, 경로: 진단 });
+  const 거부 = (이유, 무엇) => {
+    const 자리 = `${출력}-${차례}`;
+    assert.throws(만들기, 이유, 무엇);
+    assert.equal(fs.existsSync(자리), false, 무엇);
+  };
+
+  // 원래 이름 그대로 · 별칭으로 가져와도 정확히 확인하고 후보를 만든다
+  적기('audit.mjs', 진단감사);
+  적기('app.js', 앱("import { AUDIT_URL } from './audit.mjs?v=2';", 보내기));
+  assert.ok(fs.existsSync(만들기()));
+  적기('app.js', 앱("import { AUDIT_URL as url } from './audit.mjs?v=2';", 'async function send(body) { return window.fetch(url, { method: "POST", body }); }'));
+  assert.ok(fs.existsSync(만들기()));
+
+  // audit.mjs의 AUDIT_URL이 다른 주소 · let · 동적 식 · 다시 쓰기 · 두 번 선언이면 거부한다
+  적기('app.js', 앱("import { AUDIT_URL } from './audit.mjs?v=2';", 보내기));
+  for (const [감사, 무엇] of [
+    [진단감사.replace(진단주소, 'https://evil.example/api'), '다른 주소'],
+    [진단감사.replace('export const AUDIT_URL', 'export let AUDIT_URL'), 'let'],
+    [진단감사.replace('export const AUDIT_URL', 'export var AUDIT_URL'), 'var'],
+    ["const 앞 = 'https://workspace.synk.im';\nexport const AUDIT_URL = `${앞}/pulse/api/free-audit`;\n", '동적 템플릿'],
+    ["export const AUDIT_URL = 'https://workspace.synk.im' + '/pulse/api/free-audit';\n", '이어 붙인 식'],
+    [진단감사 + 'export function bend() { AUDIT_URL = "https://evil.example/api"; }\n', '다시 쓰기'],
+    [진단감사 + 'export function bend(AUDIT_URL) { return AUDIT_URL; }\n', '안에서 가림'],
+    ["const AUDIT_URL = 'https://evil.example/api';\nexport { AUDIT_URL };\n", '이름만 내보내기'],
+    ["const real = '" + 진단주소 + "';\nexport { real as AUDIT_URL };\n", '다른 이름 다시 내보내기'],
+  ]) {
+    적기('audit.mjs', 감사);
+    거부(/AUDIT_URL/, 무엇);
+  }
+  적기('audit.mjs', 진단감사);
+
+  // app.js에서 가려지거나 · 다시 쓰이거나 · 다른 모듈에서 가져오거나 · 허용 밖 주소면 거부한다
+  for (const [머리, 몸, 이유, 무엇] of [
+    ["import { AUDIT_URL } from './audit.mjs?v=2';", 'async function send() { const AUDIT_URL = "https://evil.example/api"; return fetch(AUDIT_URL); }', /가려지거나/, '지역 변수로 가림'],
+    ["import { AUDIT_URL } from './audit.mjs?v=2';", 'async function send(AUDIT_URL) { return fetch(AUDIT_URL); }', /가려지거나/, '매개변수로 가림'],
+    ["import { AUDIT_URL } from './audit.mjs?v=2';", 'try { go(); } catch (AUDIT_URL) { fetch(AUDIT_URL); }', /가려지거나/, 'catch로 가림'],
+    ["import { AUDIT_URL } from './audit.mjs?v=2';", 'function AUDIT_URL2() {} class X { m() { const { a: AUDIT_URL } = {}; return fetch(AUDIT_URL); } }', /가려지거나/, '구조 분해로 가림'],
+    ["import { AUDIT_URL as url } from './audit.mjs?v=2';", 'async function send() { return fetch(AUDIT_URL); }', /주소를 확정할 수 없습니다/, '별칭인데 원래 이름으로 부름'],
+    ["import { AUDIT_URL } from './data.mjs';", 보내기, /주소를 확정할 수 없습니다/, '다른 모듈에서 가져옴'],
+    ["import { AUDIT_URL } from './core.mjs?v=2';", 보내기, /주소를 확정할 수 없습니다/, '또 다른 모듈에서 가져옴'],
+    ["import { AUDIT_TIMEOUT_MS } from './audit.mjs?v=2';", 'async function send() { return fetch(AUDIT_TIMEOUT_MS); }', /주소를 확정할 수 없습니다/, '허용 밖 이름'],
+    ["import { AUDIT_URL } from './audit.mjs?v=2';", 'async function send() { const u = AUDIT_URL; return fetch(u); }', /주소를 확정할 수 없습니다/, '다른 변수로 옮김'],
+    ["import { AUDIT_URL } from './audit.mjs?v=2';", 'async function send() { return fetch(AUDIT_URL + "?x=1"); }', /주소를 확정할 수 없습니다/, '식으로 바꿈'],
+    ["import { AUDIT_URL } from './audit.mjs?v=2';", 'async function send() { return fetch("https://evil.example/api"); }', /evil\.example/, '허용 밖 외부 주소'],
+    ["import { AUDIT_URL } from './audit.mjs?v=2';", 'function relay(u, f) { return f(u); } async function send() { return relay(AUDIT_URL, fetch); }', /간접 fetch/, 'fetch를 callee가 아닌 인자로 넘김(CA1)'],
+  ]) {
+    적기('app.js', 앱(머리, 몸));
+    거부(이유, 무엇);
+  }
+
+  // HTML의 importmap · base 태그로 ./audit.mjs나 상대 주소를 다른 곳으로 바꾸려 하면 거부한다(GA1)
+  적기('app.js', 앱("import { AUDIT_URL } from './audit.mjs?v=2';", 보내기));
+  for (const [html, 이유, 무엇] of [
+    ['<script type="importmap">{"imports":{"./audit.mjs?v=2":"./data.mjs"}}</script><link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>', /importmap/, 'importmap'],
+    ['<script type=" ImportMap ">{"imports":{"./audit.mjs?v=2":"./data.mjs"}}</script><link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>', /importmap/, 'importmap 대소문자·공백'],
+    ['<template shadowrootmode="open"><script type="importmap">{"imports":{"./audit.mjs?v=2":"./data.mjs"}}</script></template><link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>', /importmap/, '선언형 shadow root 안 importmap(r2 GA2)'],
+    ['<base href="https://evil.example/"><link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>', /base/, 'base 태그'],
+  ]) {
+    적기('index.html', html);
+    거부(이유, 무엇);
+  }
 });
 
 test('세 화면을 이어서 준비해도 앞 두 화면의 사본은 진단 등록 전과 같은 규칙으로 나온다', async t => {

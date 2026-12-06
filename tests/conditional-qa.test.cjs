@@ -17,8 +17,8 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 279);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 172, linux: 17, local: 90 });
+  assert.equal(check(root), 301);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 194, linux: 17, local: 90 });
 });
 test('a red run names every case that did not pass in lines the CI report reads as broken tests', () => {
   // 12-04–05 the hosted Windows job stayed red as 「170/171」 with no case named: the ledger sat in a 70 MB artifact.
@@ -163,7 +163,10 @@ test('S129–S137 run on the Windows host with the forked engine, the run execut
   const oneClient = ['S243', 'S244', 'S258'];
   // S267–S277 are the unified recovery kit and secret vault Windows path/junction/subst/NTFS tests (12-05).
   const secretVault = Array.from({ length: 11 }, (_, i) => 'S' + (267 + i));
-  const rows = ['S129', 'S130', 'S131', 'S132', 'S133', 'S134', 'S137', 'S145', ...moveFiles, ...massHold, ...firstRange, ...oneClient, ...secretVault, 'S135', 'S136'].map(id => manifest.cases.find(item => item.id === id));
+  // S280–S301 are 12-07 `71b06ccdd2`'s first-range (S280–S297) and range-apply (S298–S301) Windows-only tests,
+  // which went in unregistered and counted as unregistered skips in wide-tests.
+  const rangeApply = Array.from({ length: 22 }, (_, i) => 'S' + (280 + i));
+  const rows = ['S129', 'S130', 'S131', 'S132', 'S133', 'S134', 'S137', 'S145', ...moveFiles, ...massHold, ...firstRange, ...oneClient, ...secretVault, ...rangeApply, 'S135', 'S136'].map(id => manifest.cases.find(item => item.id === id));
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/conditional-qa.yml'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(workflow, /npm ci --prefix experiences\/solo-backup-rust\/engine /);
   // The executables are cached only under a key of every tracked file they are built from; a miss builds them here.
@@ -193,12 +196,12 @@ test('S129–S137 run on the Windows host with the forked engine, the run execut
       }
     }
   }
-  assert.deepEqual(skipping.sort(), rows.slice(0, 8 + moveFiles.length + massHold.length + firstRange.length + oneClient.length + secretVault.length).map(row => `${row.file}\n${row.name}`).sort(), 'register every fork test that skips off the Windows host');
+  assert.deepEqual(skipping.sort(), rows.slice(0, 8 + moveFiles.length + massHold.length + firstRange.length + oneClient.length + secretVault.length + rangeApply.length).map(row => `${row.file}\n${row.name}`).sort(), 'register every fork test that skips off the Windows host');
   for (const row of rows) {
     assert.deepEqual([row.route, row.profile], ['windows', 'default'], row.id);
     const source = fs.readFileSync(path.join(root, row.file), 'utf8');
     const quoted = `('${row.name.replaceAll("'", "\\'")}'`;
-    assert.ok(source.includes(`test${quoted}`) || (moveFiles.includes(row.id) && source.includes(`windowsOnly${quoted}`)), `${row.id}: the registered name must stay the test name`);
+    assert.ok(source.includes(`test${quoted}`) || ((moveFiles.includes(row.id) || rangeApply.includes(row.id)) && source.includes(`windowsOnly${quoted}`)), `${row.id}: the registered name must stay the test name`);
   }
 });
 test('the local default profile reserves time for homework, client and the final receipt', () => {
@@ -859,7 +862,7 @@ test('the hosted run skips only records pushes, queues one commit per branch and
     'docs/AI_계정과_크레딧.md', 'docs/AI_운영원칙.md', 'docs/문서_지도.md', 'AGENTS.md', 'DESIGN.md', 'GEMINI.md', 'CLAUDE.md',
     'tools/argon-schedules/README.md', 'tools/argon-schedules/configuration/paused.json'], 'only records and operating notes; a new entry needs a read trace of the hosted tests first');
   const hosted = [...new Set(manifest.cases.filter(row => row.route !== 'local').map(row => row.file))];
-  assert.equal(hosted.length, 50);
+  assert.equal(hosted.length, 51);
   const own = fs.readdirSync(path.join(root, 'tools/conditional-qa')).map(name => `tools/conditional-qa/${name}`);
   // tests/판본글잇기.test.js (linux) probes every docs/마케팅/<folder>/ for these two files, the planning ledger included (12-03 read trace).
   const probed = ['판본렌더.mjs', '판본지도.json'].map(name => `docs/마케팅/기획장부/${name}`);

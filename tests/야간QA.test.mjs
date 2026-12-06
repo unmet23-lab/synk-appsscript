@@ -29,11 +29,11 @@ const 지금ms = Date.parse('2026-12-07T18:30:00Z'); // 12-08 03:30 KST
 
 /* ── 인자 · 순수 판정 ──────────────────────────────────────────────── */
 
-test('인자: 기본은 화면 10종 · 엔드포인트 2종 · cdn-probe(cdn.synk.im) · PC와 모바일, --빠르게는 모바일만 · 5초', () => {
+test('인자: 기본은 화면 11종 · 엔드포인트 2종 · cdn-probe(cdn.synk.im) · PC와 모바일, --빠르게는 모바일만 · 5초', () => {
   const o = 인자읽기([]);
   assert.deepEqual(o.화면, Object.keys(화면주소));
-  assert.equal(o.화면.length, 10);
-  for (const n of [...Object.keys(체험주소), 'home', 'korean', 'studio', 'path-workday', 'path-interview']) assert.ok(o.화면.includes(n), n);
+  assert.equal(o.화면.length, 11);
+  for (const n of [...Object.keys(체험주소), 'home', 'korean', 'studio', 'path-workday', 'path-interview', 'path-interview-study']) assert.ok(o.화면.includes(n), n);
   assert.deepEqual(o.엔드포인트, ['workspace-health', 'edge-gateway']);
   assert.equal(o.cdn, 'cdn.synk.im');
   assert.deepEqual(o.뷰포트, ['desktop', 'mobile']);
@@ -49,8 +49,8 @@ test('인자: 기본은 화면 10종 · 엔드포인트 2종 · cdn-probe(cdn.sy
   assert.throws(() => 인자읽기(['--모름']), /모르는 인자/);
 });
 
-test('주소: 진입 화면 5종과 헬스 엔드포인트가 정한 주소다', () => {
-  assert.deepEqual(진입주소, { home: 'https://synk.im/', korean: 'https://synk.im/korean/', studio: 'https://synk.im/studio/', 'path-workday': 'https://synk.im/path/workday/', 'path-interview': 'https://synk.im/path/interview/' });
+test('주소: 진입 화면 6종과 헬스 엔드포인트가 정한 주소다', () => {
+  assert.deepEqual(진입주소, { home: 'https://synk.im/', korean: 'https://synk.im/korean/', studio: 'https://synk.im/studio/', 'path-workday': 'https://synk.im/path/workday/', 'path-interview': 'https://synk.im/path/interview/film/rehearsal.html', 'path-interview-study': 'https://synk.im/path/interview/study/' });
   assert.deepEqual(엔드포인트주소, { 'workspace-health': 'https://workspace.synk.im/api/health', 'edge-gateway': 'https://synk-edge-gateway-m7mjzenl4q-du.a.run.app/health' });
 });
 
@@ -150,8 +150,8 @@ test('회차: 영수증 스키마와 요약 — 화면마다 두 뷰포트, 공�
   assert.equal(영수증.schema, 'synk-nightly-qa/v1');
   for (const k of ['ranAt', 'durationMs', 'host', 'summary', 'endpoints', 'pages', 'failures']) assert.ok(k in 영수증, k);
   assert.ok(Number.isFinite(Date.parse(영수증.ranAt)));
-  assert.deepEqual(영수증.summary, { total: 23, passed: 22, failed: 0, slowCount: 0, skipped: 1, targetFailed: 0, infraErrors: 0 });
-  assert.equal(영수증.pages.length, 20);
+  assert.deepEqual(영수증.summary, { total: 25, passed: 24, failed: 0, slowCount: 0, skipped: 1, targetFailed: 0, infraErrors: 0 });
+  assert.equal(영수증.pages.length, 22);
   assert.ok(본주소.every((u) => /[?&]nocount=1/.test(u)), '방문 집계를 늘리지 않는다');
   assert.deepEqual(영수증.endpoints.map((e) => e.target), ['workspace-health', 'edge-gateway', 'cdn-probe']);
 });

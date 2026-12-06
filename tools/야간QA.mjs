@@ -6,7 +6,7 @@
  *
  *   node tools/야간QA.mjs [--대상 <이름,이름…|전부>] [--출력 <파일.json>] [--json] [--빠르게] [--느림실패] [--시간 <초>] [--cdn도메인 <host>]
  *
- *   화면(각 PC 1440×900 · 모바일 390×844): 체험 5종(체험스모크 시나리오 그대로) + 진입 화면 5종(본문과 누를 곳이 있나)
+ *   화면(각 PC 1440×900 · 모바일 390×844): 체험 5종(체험스모크 시나리오 그대로) + 진입 화면 6종(본문과 누를 곳이 있나)
  *     잡는 것은 체험스모크와 같다 — 런타임 오류 · 필수 자원 4xx/5xx · 흐름 단절 · 넘침. 여기에 navigation 성능(ttfbMs · domContentLoadedMs · loadMs)을 잰다.
  *     ttfbMs > 3000 또는 loadMs > 10000이면 「느림」 경고(기본은 경고만, --느림실패면 실패로 센다 — 밤 네트워크가 잠깐 튀는 거짓 장애를 줄인다).
  *   엔드포인트(GET, 10초): workspace-health · edge-gateway는 HTTP 200 + ok: true여야 한다.
@@ -33,7 +33,8 @@ export const 진입주소 = Object.freeze({
   korean: 'https://synk.im/korean/',
   studio: 'https://synk.im/studio/',
   'path-workday': 'https://synk.im/path/workday/',
-  'path-interview': 'https://synk.im/path/interview/',
+  'path-interview': 'https://synk.im/path/interview/film/rehearsal.html',
+  'path-interview-study': 'https://synk.im/path/interview/study/',
 });
 export const 화면주소 = Object.freeze({ ...체험주소, ...진입주소 });
 export const 엔드포인트주소 = Object.freeze({

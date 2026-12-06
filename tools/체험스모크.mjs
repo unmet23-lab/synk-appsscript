@@ -270,7 +270,7 @@ export const 시나리오 = {
   },
   async 'pulse-fit'(page, 단계) {
     await 단계('첫 화면', () => page.locator('[data-key="cat:product"]').waitFor());
-    for (const 칸 of ['cat:product', 'place:short', 'budget:b39', 'feel:hook']) {
+    for (const 칸 of ['cat:product', 'place:short', 'budget:b29', 'feel:hook']) {
       await 단계(`진단 고르기 ${칸}`, () => 바뀜기다리기(page, () => page.locator(`[data-key="${칸}"]`).click()));
     }
     await 단계('준비 메모', () => page.locator('#memo').waitFor({ state: 'attached' }));
