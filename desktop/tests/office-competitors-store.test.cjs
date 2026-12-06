@@ -528,7 +528,9 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
     '/feed?X-Amz-Security-Token=fixture', '/public?X-Goog-Signature=fixture',
     '/login?returnUrl=%2Fmypage%3Faccess_token%3Dabc123', '/go?next=/mypage?token=abc123',
     '/member/kakao_login?code=fixture', '/reset?code=fixture', '/member/%63allback?code=fixture',
-    '/account#access_token=fixture&next=/catalog?sort=new', '/signin?returnTo=%2Faccount%3Fsessionid%3Dfixture']) {
+    '/account#access_token=fixture&next=/catalog?sort=new', '/signin?returnTo=%2Faccount%3Fsessionid%3Dfixture',
+    '/app#view?access_token=fixture', '/app#callback?code=abc&state=xyz', '/app#!view?token=example',
+    '/search?q="men"&token=abc123', '/search?q=a<b&access_token=abc123']) {
     await assert.rejects(f.act('page-add', {url:'https://shop.example' + suffix}), {code:'SECRET_DETECTED'});
   }
   assert.deepEqual((await f.snap()).list.rivals, []);

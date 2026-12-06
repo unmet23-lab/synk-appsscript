@@ -50,7 +50,7 @@ function privateAddress(word) {
     }
     const fragment = url.hash.slice(1);
     if (!fragment) continue;
-    if (/^(?:!\/|\/)/.test(fragment)) pending.push(fragment.replace(/^!/, ''));
+    if (/^(?:!\/|\/|[^?=&]+\?)/.test(fragment)) pending.push('/' + fragment.replace(/^!?\/?/, ''));
     else if (privateParams([...new URLSearchParams(fragment)], url.pathname, pending)) return true;
   }
   return false;
