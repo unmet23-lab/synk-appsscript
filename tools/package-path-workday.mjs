@@ -8,6 +8,8 @@
 // --jobs에는 유호님이 공개를 허락하신 직업만 적는다. 작업 사본에서 시험하느라 open으로 둔 다른 직업은
 // 묶음의 직업 목록에 「만드는 중」 카드로만 실리고, 그 장면표와 영상은 실리지 않는다. 사진은 직업 고르기
 // 카드에 쓰는 한 장(index.json의 poster, 그 직업의 places/ 안)만 실린다.
+// 직업 고르기의 큰 무대(workday/stage/)는 공개하는 직업의 방만 싣고, 무대 목록(manifest.json)도 그 방만 남겨
+// 적는다. 무대 클립(mp4)은 저장소 밖이라 묶기 전에 이 사본에서 stage/build.py를 한 번 돌린다.
 //
 // 일터 체험은 synk.im/path/workday/ 에 올라간다. 싣는 파일은 experiences/path-vr/server.mjs 의 허용
 // 목록(코드 파일 이름 목록 + 직업 목록이 가리키는 장면표, 영상 목록, 사진, 영상)뿐이다. 직업의
@@ -22,7 +24,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rm, writeFile, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { publicFiles, WORKDAY_PUBLIC, workdayCardPhotos, workdayJobFiles } from '../experiences/path-vr/server.mjs';
+import { publicFiles, stageNames, WORKDAY_PUBLIC, workdayCardPhotos, workdayJobFiles } from '../experiences/path-vr/server.mjs';
 import { pagesDocument, PAGES_CSP } from './package-path-interview.mjs';
 
 const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,6 +32,7 @@ const SOURCE = path.join(REPOSITORY, 'experiences/path-vr');
 export const WORKDAY_OUTPUT = path.join(REPOSITORY, '.tmp/path-workday-pages');
 const MANIFEST = 'workday-pages-manifest.json';
 const INDEX = 'workday/jobs/index.json';
+const STAGE = 'workday/stage/manifest.json';
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const GENERATOR = 'tools/package-path-workday.mjs';
 const SITE = 'https://synk.im/path/';
@@ -50,12 +53,15 @@ export function references(file, source) {
 }
 
 /** The job list as published: an open job that is not being published turns into a 「만드는 중」 card.
- * The card keeps its one place photograph (the picker shows a photograph for every job). */
+ * The card keeps its one place photograph and its short name (the picker names it in the 「곧 열려요」 line). */
 export function publicIndex(index, published) {
   return { ...index, jobs: (Array.isArray(index?.jobs) ? index.jobs : []).map((entry) => (entry?.status === 'open' && !published.has(entry.id)
-    ? { id: entry.id, status: 'making', title: entry.title, role: entry.role, summary: entry.summary, ...(entry.poster ? { poster: entry.poster, posterAlt: entry.posterAlt } : {}) }
+    ? { id: entry.id, status: 'making', title: entry.title, role: entry.role, summary: entry.summary, ...(entry.name ? { name: entry.name } : {}), ...(entry.poster ? { poster: entry.poster, posterAlt: entry.posterAlt } : {}) }
     : entry)) };
 }
+
+/** The stage list as published: only the rooms of the published jobs. */
+export const publicStage = (stage, published) => ({ ...stage, rooms: Object.fromEntries(Object.entries(stage?.rooms || {}).filter(([id]) => published.has(id))) });
 
 /**
  * jobs: the ids approved for synk.im. Nothing is published without naming them.
@@ -67,8 +73,19 @@ export async function prepareWorkdayPages({ jobs, output = WORKDAY_OUTPUT } = {}
   const index = JSON.parse(await readFile(path.join(SOURCE, INDEX), 'utf8'));
   for (const id of published) if (!index.jobs?.some((entry) => entry?.id === id && entry.status === 'open')) throw new Error(`Not an open job: ${id}`);
   const approved = new Set(await publicFiles());
-  const files = [...new Set([...WORKDAY_PUBLIC, ...(await workdayJobFiles()).filter((file) => published.has(file.split('/')[2])), ...(await workdayCardPhotos())])].sort();
+  // The picker stands each published job's room on the big stage: the page has nothing to show without it.
+  const stage = await readFile(path.join(SOURCE, STAGE), 'utf8').then(JSON.parse, () => null);
+  if (!stage?.rooms) throw new Error(`The job picker's stage is missing: ${STAGE}`);
+  const stageFiles = [STAGE];
+  for (const id of published) {
+    if (!stage.rooms[id]) throw new Error(`No stage room for a published job: ${id}`);
+    stageFiles.push(...stageNames(stage.rooms[id]).map((name) => `workday/stage/${name}`));
+  }
+  const files = [...new Set([...WORKDAY_PUBLIC, ...(await workdayJobFiles()).filter((file) => published.has(file.split('/')[2])), ...(await workdayCardPhotos()), ...stageFiles])].sort();
   for (const id of published) if (!files.includes(`workday/jobs/${id}/job.json`)) throw new Error(`Job does not pass its check: ${id}`);
+  // The stage clips are outside git: a missing one means build.py has not run in this copy. Asked before the general
+  // check below, which would otherwise name the missing clip only as an unapproved file.
+  for (const file of stageFiles) if (!approved.has(file)) throw new Error(`Stage file is missing (run python -X utf8 experiences/path-vr/workday/stage/build.py): ${file}`);
   for (const file of files) if (!approved.has(file) || !file.startsWith('workday/') || /(?:^|\/)(?:production|docs)\//.test(file)) throw new Error(`Not an approved workday file: ${file}`);
   // A film the list calls reviewed must be in the bundle: a missing file would only show up as a
   // silent fall back to the photograph on the public site.
@@ -81,6 +98,7 @@ export async function prepareWorkdayPages({ jobs, output = WORKDAY_OUTPUT } = {}
     let bytes = await readFile(path.join(SOURCE, file));
     if (file.endsWith('.html')) bytes = Buffer.from(pagesDocument(bytes.toString('utf8')));
     if (file === INDEX) bytes = Buffer.from(`${JSON.stringify(publicIndex(index, published), null, 2)}\n`);
+    if (file === STAGE) bytes = Buffer.from(`${JSON.stringify(publicStage(stage, published), null, 2)}\n`);
     if (TEXT.test(file)) for (const target of references(file, bytes.toString('utf8'))) {
       // A folder link (./ or ../) is a page address, not a file to ship.
       if (target === 'workday' || target === '.' || target.endsWith('/')) continue;

@@ -90,9 +90,11 @@ export function jobUnits(job) {
 /** The units every pack of a job carries. */
 export const packUnits = (job) => jobUnits(job);
 
-/** The catalogue card of one job, as units of the page words (i18n/ui): the name and summary the picked card shows. */
+/** The catalogue card of one job, as units of the page words (i18n/ui): what the picker shows of it. The title is on
+ * the start button and in the record, the short name under the job's object, over its day and in the 「곧 열려요」
+ * line, the summary and the people met beside the stage. */
 export function cardUnits(entry) {
-  return ['title', 'summary'].filter((field) => typeof entry?.[field] === 'string' && entry[field]).map((field) => ({ key: `card.${entry.id}.${field}`, kind: 'text', ko: entry[field] }));
+  return ['title', 'name', 'summary', 'meet'].filter((field) => typeof entry?.[field] === 'string' && entry[field]).map((field) => ({ key: `card.${entry.id}.${field}`, kind: 'text', ko: entry[field] }));
 }
 
 /** A short fingerprint (FNV-1a, 32 bits) of the Korean, and for a hint the English, a translation was made from. */

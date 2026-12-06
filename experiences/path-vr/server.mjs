@@ -45,6 +45,21 @@ export async function workdayCardPhotos(root=ROOT){
   }
   return [...new Set(out)].sort();
 }
+// The job picker's big stage: one baked miniature room per open job (workday/stage/manifest.json, made by
+// stage/build.py). Only the files the manifest names for an open job are listed, and only plain names inside stage/.
+export const STAGE_NAME=/^[a-z0-9]+(?:-[a-z0-9]+)*\.(?:webp|mp4)$/;
+export const stageNames=(room)=>[...Object.values(room?.end||{}),...Object.values(room?.clip||{}),room?.pick,room?.lit].filter(name=>typeof name==='string'&&STAGE_NAME.test(name));
+export async function workdayStageFiles(root=ROOT){
+  const out=[],folder=path.join(root,'workday','stage');
+  let manifest,index;try{manifest=JSON.parse(await readFile(path.join(folder,'manifest.json'),'utf8'));index=JSON.parse(await readFile(path.join(root,'workday','jobs','index.json'),'utf8'));}catch{return out;}
+  const open=new Set((Array.isArray(index?.jobs)?index.jobs:[]).filter(entry=>entry?.status==='open').map(entry=>entry.id));
+  out.push('workday/stage/manifest.json');
+  for(const [id,room] of Object.entries(manifest?.rooms||{})){
+    if(!open.has(id))continue;
+    for(const name of stageNames(room))try{if((await stat(path.join(folder,name))).isFile())out.push(`workday/stage/${name}`);}catch{}
+  }
+  return [...new Set(out)].sort();
+}
 // Explicit model assets only: a benchmark file placed beside a model must never
 // become public merely because its extension matches a runtime asset.
 export const WHISPER_PUBLIC_FILES=Object.freeze([
@@ -54,7 +69,7 @@ export const WHISPER_PUBLIC_FILES=Object.freeze([
 ]);
 const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.webp':'image/webp','.woff2':'font/woff2','.glb':'model/gltf-binary','.json':'application/json; charset=utf-8','.mp3':'audio/mpeg','.mp4':'video/mp4','.webm':'video/webm','.wav':'audio/wav','.gz':'application/gzip','.wasm':'application/wasm','.onnx':'application/octet-stream','.png':'image/png','.jpg':'image/jpeg','.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8'};
 export async function publicFiles(){
-  const list=[...PUBLIC,...INTERVIEW_PUBLIC,...WHISPER_PUBLIC_FILES,...WORKDAY_PUBLIC,...await workdayJobFiles(),...await workdayCardPhotos(),'assets/licenses/SUIT-OFL.txt','assets/licenses/InterTight-OFL.txt','assets/licenses/DMMono-OFL.txt','vendor/GLTFLoader.js','vendor/BufferGeometryUtils.js','vendor/HDRLoader.js','vendor/THREE-LICENSE.txt','vendor/vosk/vosk.mjs','vendor/vosk/vosk-worker.js','vendor/vosk/LICENSE.txt','vendor/vosk/NOTICE.txt','models/vosk-model-small-ko-0.22.tar.gz'];
+  const list=[...PUBLIC,...INTERVIEW_PUBLIC,...WHISPER_PUBLIC_FILES,...WORKDAY_PUBLIC,...await workdayJobFiles(),...await workdayCardPhotos(),...await workdayStageFiles(),'assets/licenses/SUIT-OFL.txt','assets/licenses/InterTight-OFL.txt','assets/licenses/DMMono-OFL.txt','vendor/GLTFLoader.js','vendor/BufferGeometryUtils.js','vendor/HDRLoader.js','vendor/THREE-LICENSE.txt','vendor/vosk/vosk.mjs','vendor/vosk/vosk-worker.js','vendor/vosk/LICENSE.txt','vendor/vosk/NOTICE.txt','models/vosk-model-small-ko-0.22.tar.gz'];
   for(const directory of ['assets/interview/actors','assets/interview/audio','assets/interview/room'])try{for(const f of await readdir(path.join(ROOT,directory),{withFileTypes:true}))if(f.isFile()&&!f.name.startsWith('.')&&/\.(glb|mp3|json|txt|jpg|hdr)$/.test(f.name))list.push(directory+'/'+f.name);}catch{}
   list.push('assets/interview/film/room-reference.png','assets/interview/film/room-reference-nanobanana.jpg','assets/interview/film/room-reference-4k.jpg','assets/interview/film/room-poster-4k.jpg','assets/interview/film/room-poster-1920.jpg','assets/interview/film/room-poster-1280.jpg','assets/interview/room/back-wall-photo.png','assets/interview/room/back-wall-elevation.png','assets/interview/room/front-room-extension.png','assets/interview/room/front-room-wide.png','assets/interview/room/left-wall-photo.png','assets/interview/room/right-wall-photo.png');
   try{for(const f of await readdir(path.join(ROOT,'assets/interview/film'),{withFileTypes:true}))if(f.isFile()&&/^[a-z0-9-]+\.(mp4|webm)$/.test(f.name))list.push('assets/interview/film/'+f.name);}catch{}

@@ -241,10 +241,10 @@ test('a fork changes the next line, and the evening report follows the morning c
 test('a scene waits for the scenes it depends on, and the next scene skips a locked one', () => {
   const session = createWorkdaySession(careHome);
   const evening = () => session.snapshot().progress.scenes.find((scene) => scene.id === 'evening');
-  assert.deepEqual(evening().waitsFor, ['아침 인사와 식사', '오후']);
+  assert.deepEqual(evening().waitsFor, ['아침 인사와 식사', '식당의 두 어르신']);
   assert.equal(session.startScene('evening').phase, 'idle', 'the report cannot open before the day it reports');
   playScene(session, 'morning');
-  assert.deepEqual(evening().waitsFor, ['오후']);
+  assert.deepEqual(evening().waitsFor, ['식당의 두 어르신']);
   playScene(session, 'afternoon');
   assert.deepEqual(evening().waitsFor, []);
   assert.equal(session.nextScene().scene.id, 'evening');
@@ -938,7 +938,7 @@ test('the desk panel cuts by whole letters and the cut row with its mark still f
 });
 
 test('the publish bundle holds only approved workday files, with the page policy written in', async () => {
-  const { prepareWorkdayPages, verifyWorkdayPages, references, publicIndex, WORKDAY_OUTPUT } = await import('../../../tools/package-path-workday.mjs');
+  const { prepareWorkdayPages, verifyWorkdayPages, references, publicIndex, publicStage, WORKDAY_OUTPUT } = await import('../../../tools/package-path-workday.mjs');
   // Its own folder: .tmp/path-workday-pages may hold the candidate a job session reviewed and is about to publish.
   const output = await mkdtemp(path.join(tmpdir(), 'workday-pages-'));
   const candidate = await stat(path.join(WORKDAY_OUTPUT, 'workday-pages-manifest.json')).then((info) => info.mtimeMs, () => null);
@@ -950,8 +950,16 @@ test('the publish bundle holds only approved workday files, with the page policy
     assert.deepEqual(publicIndex(index, new Set(['care-home'])).jobs, [index.jobs[0], { id: 'hotel-front', status: 'making', title: 'C', role: 'D', summary: 'E', poster: 'hotel-front/y.jpg', posterAlt: 'Y' }, index.jobs[2]]);
     assert.deepEqual(references('workday/play.mjs', "import a from './engine/a.mjs'; import('../interview/b.mjs'); new URL('./jobs/index.json', import.meta.url);").sort(), ['interview/b.mjs', 'workday/engine/a.mjs', 'workday/jobs/index.json']);
     assert.deepEqual(references('workday/index.html', '<a href="../">x</a><link href="./workday.css?v=1"><img src="../assets/logo.webp">').sort(), ['./', 'assets/logo.webp', 'workday/workday.css']);
-    // Films are outside git (*.mp4). Where the reviewed ones are not on this computer (a new copy, CI), the bundle
-    // must refuse rather than ship a page that silently falls back to photographs; the rest is checked where they are.
+    // Films and stage clips are outside git (*.mp4; stage/build.py makes the clips from the baked originals). Where
+    // they are not on this computer (a new copy, CI), the bundle must refuse rather than ship a page that silently
+    // falls back to photographs; the rest is checked where they are. The tool asks for the stage first, so does this.
+    const stage = JSON.parse(await readFile(path.join(WORKDAY, 'stage', 'manifest.json'), 'utf8'));
+    const room = stage.rooms['care-home'];
+    const stageReady = await Promise.all([...Object.values(room.end), ...Object.values(room.clip), room.pick, room.lit].map((name) => stat(path.join(WORKDAY, 'stage', name)).then(() => true, () => false)));
+    if (stageReady.includes(false)) {
+      await assert.rejects(prepareWorkdayPages({ jobs: ['care-home'], output }), /Stage file is missing/);
+      return;
+    }
     const careManifest = JSON.parse(await readFile(path.join(JOBS, 'care-home', 'manifest.json'), 'utf8'));
     const films = careManifest.clips.filter((clip) => clip.reviewed === true).map((clip) => path.join(JOBS, 'care-home', clip.file));
     const present = await Promise.all(films.map((file) => stat(file).then(() => true, () => false)));
@@ -959,6 +967,7 @@ test('the publish bundle holds only approved workday files, with the page policy
       await assert.rejects(prepareWorkdayPages({ jobs: ['care-home'], output }), /Reviewed film is missing from the bundle/);
       return;
     }
+    assert.deepEqual(Object.keys(publicStage(stage, new Set(['care-home'])).rooms), ['care-home']);
     const built = await prepareWorkdayPages({ jobs: ['care-home'], output });
     assert.deepEqual(built.jobs, ['care-home']);
     assert.ok(built.files >= 20);
@@ -971,6 +980,11 @@ test('the publish bundle holds only approved workday files, with the page policy
     assert.ok(names.every((file) => file.startsWith('workday/') && !/production|docs|\.txt$|\.md$/.test(file)));
     // A job still being made ships only its card photograph, never its scene table.
     assert.ok(names.includes('workday/jobs/medical-coordinator/places/desk-senior.jpg') && !names.some((file) => file.startsWith('workday/jobs/medical-coordinator/') && !file.endsWith('/places/desk-senior.jpg')));
+    // The stage ships the published job's room only, and its list names no other room.
+    assert.ok(names.includes('workday/stage/care-home-1200.mp4') && names.includes('workday/stage/care-home-end-1600.webp'));
+    assert.ok(!names.some((file) => file.startsWith('workday/stage/') && /^workday\/stage\/(?:hotel-front|trade-office|duty-free)-/.test(file)));
+    const shipped = JSON.parse(await readFile(path.join(output, 'public/path/workday/stage/manifest.json'), 'utf8'));
+    assert.deepEqual(Object.keys(shipped.rooms), ['care-home']);
     const page = await readFile(path.join(output, 'public/path/workday/play.html'), 'utf8');
     assert.match(page, /<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self';/);
     assert.match(page, /<meta name="referrer" content="no-referrer">/);
@@ -978,4 +992,22 @@ test('the publish bundle holds only approved workday files, with the page policy
     await rm(output, { recursive: true, force: true });
   }
   assert.equal(await stat(path.join(WORKDAY_OUTPUT, 'workday-pages-manifest.json')).then((info) => info.mtimeMs, () => null), candidate, 'the publish candidate is left as it was');
+});
+
+test('a broken address hash on the first screen still picks the first job', async () => {
+  const hub = await readFile(path.join(WORKDAY, 'hub.mjs'), 'utf8');
+  const reads = hub.split('\n').filter((line) => line.includes('decodeURIComponent(location.hash'));
+  assert.ok(reads.length > 0, 'the first screen reads the asked job from the address hash');
+  // A percent code cut short (#%E0%A4%A) throws a URIError; it must fall back to the first job, not blank the stage.
+  for (const line of reads) assert.match(line, /try\s*\{[^}]*decodeURIComponent\(location\.hash[^}]*\}\s*catch/, 'the hash is decoded inside its own try/catch');
+});
+
+test('when the job list does not arrive, the first screen says why the stage is empty', async () => {
+  const page = await readFile(path.join(WORKDAY, 'index.html'), 'utf8');
+  const intro = page.indexOf('class="hub-intro"'), title = page.indexOf('id="hub-title"'), notice = page.indexOf('id="hub-status"');
+  const language = page.indexOf('id="hub-language-box"'), stage = page.indexOf('class="hub-col-stage"');
+  // Under the page title, not below the first screen (which is a whole screen tall): a learner sees the notice, not a blank stage.
+  assert.ok(intro >= 0 && intro < title && title < notice && notice < stage, 'the notice stands in the page head, inside the first screen');
+  // Before the language box, as the page shows it: on a phone hub.mjs puts the language box back at the end of the head.
+  assert.ok(notice < language, 'the notice comes right under the title, before the language box');
 });

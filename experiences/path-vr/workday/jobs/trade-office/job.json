@@ -1128,7 +1128,7 @@
     },
     {
       "id": "afternoon",
-      "title": "오후",
+      "title": "선배의 부탁과 배 고르기",
       "minutes": 3,
       "place": "pantry",
       "requires": [

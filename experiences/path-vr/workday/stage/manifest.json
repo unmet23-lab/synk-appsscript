@@ -1,0 +1,132 @@
+{
+  "schema": "synk-workday-stage/1",
+  "w": 1600,
+  "h": 1200,
+  "bg": "#f7f7f4",
+  "rooms": {
+    "hotel-front": {
+      "end": {
+        "1600": "hotel-front-end-1600.webp",
+        "1200": "hotel-front-end-1200.webp"
+      },
+      "clip": {
+        "1600": "hotel-front-1600.mp4",
+        "1200": "hotel-front-1200.mp4"
+      },
+      "pick": "hotel-front-pick.webp",
+      "lit": "hotel-front-pick-lit.webp",
+      "alt": "불이 켜진 호텔 프런트 미니어처 방. 남색 프런트 데스크 위에 탁상등과 모니터, 종이 있고, 데스크 옆에 노란 여행 가방, 오른쪽에 로비 소파가 놓여 있다. 몽글이 데스크 앞에 서 있다.",
+      "color": "#3D6BC9",
+      "rect": [
+        0.11,
+        0.0546,
+        0.78,
+        0.8907
+      ],
+      "dots": [
+        0.8,
+        1.7,
+        2.8,
+        3.87,
+        4.9
+      ],
+      "act": {
+        "t": 0.73,
+        "sound": "bell"
+      }
+    },
+    "trade-office": {
+      "end": {
+        "1600": "trade-office-end-1600.webp",
+        "1200": "trade-office-end-1200.webp"
+      },
+      "clip": {
+        "1600": "trade-office-1600.mp4",
+        "1200": "trade-office-1200.mp4"
+      },
+      "pick": "trade-office-pick.webp",
+      "lit": "trade-office-pick-lit.webp",
+      "alt": "불이 켜진 해외영업과 무역 사무실 미니어처 방. 벽 화면에 크레인이 선 항구가 보이고, 책상 모니터에 뱃길 선이 그어져 있으며, 앞쪽에 둥근 회의 탁자와 의자 둘이 놓여 있다. 몽글이 책상 앞에 서 있다.",
+      "color": "#2A8C82",
+      "rect": [
+        0.11,
+        0.0546,
+        0.78,
+        0.8907
+      ],
+      "dots": [
+        1.2,
+        2.0,
+        2.9,
+        3.9,
+        4.9
+      ],
+      "act": {
+        "t": 1.13,
+        "sound": "thud"
+      }
+    },
+    "care-home": {
+      "end": {
+        "1600": "care-home-end-1600.webp",
+        "1200": "care-home-end-1200.webp"
+      },
+      "clip": {
+        "1600": "care-home-1600.mp4",
+        "1200": "care-home-1200.mp4"
+      },
+      "pick": "care-home-pick.webp",
+      "lit": "care-home-pick-lit.webp",
+      "alt": "불이 켜진 요양원 생활실 미니어처 방. 초록 이불을 덮은 침대와 창가의 찻잔, 책상 위의 작은 인쇄기, 안락의자가 있다. 몽글이 침대 앞에 서 있다.",
+      "color": "#7DB45A",
+      "rect": [
+        0.11,
+        0.0546,
+        0.78,
+        0.8907
+      ],
+      "dots": [
+        1.13,
+        1.87,
+        2.9,
+        3.9,
+        4.9
+      ],
+      "act": {
+        "t": 1.07,
+        "sound": "page"
+      }
+    },
+    "duty-free": {
+      "end": {
+        "1600": "duty-free-end-1600.webp",
+        "1200": "duty-free-end-1200.webp"
+      },
+      "clip": {
+        "1600": "duty-free-1600.mp4",
+        "1200": "duty-free-1200.mp4"
+      },
+      "pick": "duty-free-pick.webp",
+      "lit": "duty-free-pick-lit.webp",
+      "alt": "불이 켜진 면세점 화장품 매장 미니어처 방. 화장품이 놓인 진열장과 유리 진열대, 빨간 쇼핑백이 놓인 계산대가 있다. 몽글이 계산대 앞에 서 있다.",
+      "color": "#F96859",
+      "rect": [
+        0.11,
+        0.0546,
+        0.78,
+        0.8907
+      ],
+      "dots": [
+        1.17,
+        1.93,
+        2.97,
+        3.93,
+        4.9
+      ],
+      "act": {
+        "t": 1.1,
+        "sound": "page"
+      }
+    }
+  }
+}

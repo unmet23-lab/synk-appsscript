@@ -1,32 +1,57 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#fafaf8"><meta name="description" content="한국 일터의 하루를 미리 겪어 보는 SYNK PATH 일터 체험. 휴대폰과 PC에서 앉아서 하고, Quest에서도 같은 주소로 열려요."><title>SYNK PATH · 일터 체험</title><link rel="icon" href="../assets/logo-path-320.webp"><link rel="stylesheet" href="./workday.css?v=8"></head>
-<body data-phase="idle">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f7f4"><meta name="description" content="한국 일터의 하루를 미리 겪어 보는 SYNK PATH 일터 체험. 휴대폰과 PC에서 앉아서 하고, Quest에서도 같은 주소로 열려요."><meta name="synk-visit-scope" content="excluded"><title>SYNK PATH · 일터 체험</title><link rel="icon" href="../assets/logo-path-320.webp"><link rel="stylesheet" href="./workday.css?v=9"></head>
+<body class="hub-page" data-phase="idle">
   <header class="bar"><div class="bar-in">
     <a class="brand" href="/study-abroad/" aria-label="SYNK PATH 소개"><img src="../assets/logo-path-320.webp" alt="SYNK PATH" width="320" height="108"></a>
     <nav class="bar-nav" aria-label="체험"><a href="./" aria-current="page">일터 체험</a><a href="../interview/film/rehearsal.html">면접 연습</a></nav>
     <span class="beta">초기 시험판</span>
   </div></header>
-  <main class="room hub">
-    <section class="head" aria-labelledby="hub-title">
-      <h1 id="hub-title"><span class="thin">가기 전에,</span> <span>일터의 하루를 걸어 봐요</span></h1>
-      <p id="hub-title-gloss" class="gloss hub-title-gloss" hidden></p>
-      <p class="lead" data-ui="hub.lead">줄에 걸린 일터를 고르면 그곳 선배와 하루를 보내요. 장면마다 쉬었다가 이어서 할 수 있어요.</p>
-      <div class="field hub-language"><label for="hub-language" data-ui="setup.language">모국어 도움말</label><select id="hub-language"><option value="">한국어만</option></select></div>
-    </section>
-    <ul class="jobs" id="jobs" aria-label="일터 고르기"></ul>
-    <p id="hub-status" class="status-line" role="status" hidden></p>
-    <section class="pick" id="pick" aria-labelledby="pick-title" aria-live="polite" hidden>
-      <div class="pick-text"><h2 id="pick-title"></h2><p id="pick-summary" class="pick-summary"></p></div>
-      <div class="pick-day" id="pick-day" hidden><h3 id="pick-day-title"></h3><ol class="tags" id="pick-scenes" aria-labelledby="pick-day-title"></ol></div>
-      <div class="pick-act">
-        <a class="pill" id="pick-go" hidden><span id="pick-go-label">이 줄 따라가기</span><em id="pick-go-minutes"></em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
-        <p class="pick-note" id="pick-making" data-ui="hub.making" hidden>아직 만드는 중이에요. 열리면 이 줄에 장면이 걸려요.</p>
-        <p class="pick-note" id="pick-note" data-ui="hub.note" hidden>맞고 틀린 답을 가리지 않아요. 미리 알고 고르려는 체험이에요.</p>
+  <main class="hub" id="hub">
+    <div class="hub-first">
+      <div class="hub-top">
+        <div class="hub-intro">
+          <h1 id="hub-title"><span class="thin">가기 전에,</span> <span>일터의 하루를 걸어 봐요</span></h1>
+          <p id="hub-title-gloss" class="gloss hub-title-gloss" hidden></p>
+          <p id="hub-status" class="hub-status" role="status" hidden></p>
+          <div class="hub-language" id="hub-language-box"><label for="hub-language" data-ui="setup.language">모국어 도움말</label><select id="hub-language"><option value="">한국어만</option></select></div>
+        </div>
+        <div class="hub-col-stage">
+          <div class="hub-stage" id="hub-stage">
+            <img id="hub-still" alt="" decoding="async">
+            <video id="hub-clip" muted playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>
+          </div>
+          <div class="hub-pickbox">
+            <div class="hub-roster" id="jobs" role="group" aria-label="일터 고르기"><span class="hub-jelly" aria-hidden="true"></span></div>
+          </div>
+        </div>
+        <div class="hub-col-side" id="pick" hidden>
+          <div class="hub-job-head" aria-live="polite">
+            <p class="hub-occ" id="pick-occ"></p>
+            <h2 class="hub-name" id="pick-title"></h2>
+            <p class="hub-sum" id="pick-summary"></p>
+          </div>
+          <div class="hub-job-more">
+            <dl class="hub-spec" id="pick-spec"></dl>
+            <h3 class="hub-days-cap" id="pick-day-title"></h3>
+            <ol class="hub-days" id="pick-scenes" aria-labelledby="pick-day-title"></ol>
+          </div>
+          <div class="hub-acts"><a class="hub-go" id="pick-go"></a><p class="hub-go-note" id="pick-time"></p></div>
+        </div>
+      </div>
+    </div>
+    <p class="hub-soon" id="hub-soon"></p>
+    <section class="hub-band" aria-labelledby="band-title">
+      <div class="hub-band-in">
+        <h2 id="band-title" data-ui="hub.bandTitle">끝나면 기록 한 장을 받아요</h2>
+        <div>
+          <p data-ui="record.plain">점수나 등급이 없어요. 체험에서 일어난 일만 적어요. 본인이 받아서 지원할 때 직접 내요.</p>
+          <div class="hub-links"><a href="../interview/film/rehearsal.html">체험 뒤 면접 연습으로</a><a href="/path/app/">유학 앱 「내 길」로</a></div>
+        </div>
       </div>
     </section>
   </main>
   <footer><span data-ui="hub.footer">SYNK PATH · 일터 체험 · 앉아서 해요. 말한 내용은 이 기기 안에서만 글로 바꿔요.</span><a href="../interview/film/rehearsal.html">면접 연습</a></footer>
-  <script type="module" src="./hub.mjs?v=5"></script>
+  <script type="module" src="./hub.mjs?v=6"></script>
 </body>
 </html>
