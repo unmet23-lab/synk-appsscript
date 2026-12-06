@@ -59,10 +59,13 @@ const 흐름들 = Object.freeze([
   },
   {
     이름: 'conditional-qa',
-    시험: (root, yaml) => {
+    // 파일읽기(rel): 등록부를 어디서 읽나 — 올릴 커밋에서 읽게 넘긴다(12-07 GA1). 없으면 작업본 파일이다.
+    시험: (root, yaml, 파일읽기) => {
       const 길 = [...yaml.matchAll(/^\s*(?:-\s+)?route:\s*([\w-]+)\s*$/gm)].map((m) => m[1]);
       if (!길.length) throw new Error('matrix route 줄을 못 찾았다');
-      const 등록 = JSON.parse(fs.readFileSync(path.join(root, 'tools', 'conditional-qa', 'cases.json'), 'utf8'));
+      const 글 = typeof 파일읽기 === 'function' ? 파일읽기('tools/conditional-qa/cases.json')
+        : fs.readFileSync(path.join(root, 'tools', 'conditional-qa', 'cases.json'), 'utf8');
+      const 등록 = JSON.parse(String(글));
       const 파일 = new Set(등록.cases.filter((c) => 길.includes(c.route)).map((c) => c.file));
       return (p) => 파일.has(p);
     },
@@ -117,17 +120,48 @@ function 추적목록(root) {
   return String(r.stdout).split('\0').filter(Boolean);
 }
 
+/** 커밋의 추적 파일 목록 — 올릴 커밋 그대로 센다(작업본 색인이 아니라, 12-07 GA1). 못 읽으면 던진다. */
+function 커밋추적목록(root, 커밋) {
+  const r = spawnSync('git', ['-c', 'core.quotepath=false', 'ls-tree', '-r', '-z', '--name-only', String(커밋)],
+    { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 256 << 20, timeout: 60000 });
+  if (r.error || r.status !== 0) throw new Error(`커밋 ${커밋}의 파일 목록을 못 읽었다(${r.error ? r.error.code || r.error.message : String(r.stderr).trim().split('\n')[0]})`);
+  return String(r.stdout).split('\0').filter(Boolean);
+}
+
+/** 커밋 안 파일을 읽는 함수(rel → 글)를 만든다(12-07 GA1) — 워크플로 · 조건부 등록부를 작업본이 아니라 실제로 올릴 커밋에서 읽는다.
+ *  그 커밋에 파일이 없을 때만 ENOENT로 던진다(그 워크플로는 없는 것이다). 커밋 해시가 틀렸거나 git이 실패하면 일반 오류로 던져
+ *  부르는 쪽이 못봄에 적는다 — 파일 없음으로 착각해 조용히 건너뛰지 않게. */
+function 커밋파일읽기(root, 커밋) {
+  return (rel) => {
+    const p = String(rel).replace(/\\/g, '/');
+    const 덧 = (r) => (r.error ? r.error.code || r.error.message : `종료 ${r.status}: ${String(r.stderr).trim().split('\n')[0]}`);
+    const t = spawnSync('git', ['-c', 'core.quotepath=false', 'ls-tree', '-z', '--format=%(objecttype) %(objectname)', String(커밋), '--', p],
+      { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 10000 });
+    if (t.error || t.status !== 0) throw new Error(`커밋 ${커밋}의 ${p}를 못 찾았다(${덧(t)})`);
+    const 줄 = String(t.stdout).split('\0').filter(Boolean)[0];
+    if (!줄) throw Object.assign(new Error(`커밋 ${커밋}에 ${p}가 없다`), { code: 'ENOENT' });
+    const [종류, sha] = 줄.trim().split(' ');
+    if (종류 !== 'blob') throw new Error(`커밋 ${커밋}의 ${p}가 파일이 아니다(${종류})`);
+    const b = spawnSync('git', ['-c', 'core.quotepath=false', 'cat-file', 'blob', sha],
+      { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20, timeout: 10000 });
+    if (b.error || b.status !== 0) throw new Error(`커밋 ${커밋}의 ${p}를 못 읽었다(${덧(b)})`);
+    return String(b.stdout);
+  };
+}
+
 /** 읽기 기록을 고른 시험 파일별로 묶는다 → { 읽음: { 시험: [연 추적 파일] }, 인자: { 시험: [자식 명령에 건넨 추적 파일] }, 본: [기록이 있는 시험] }.
  *  주인: 프로세스와 그 조상 가운데 argv에 고른 시험 파일이 있는 맨 바깥 것(시험이 다른 시험 파일을 띄워도 몰이가 띄운 쪽이 주인이다).
  *  pid는 한 실행 안에서 다시 쓰이고, worker 스레드도 같은 pid로 기록을 따로 남긴다. 그래서 부모 후보는 자식이 시작할 때 살아 있던 같은 pid의
  *  기록이고, 후보들이 서로 다른 주인으로 이어지면 잇지 않는다(잘못 짚기보다 못 보는 쪽을 고른다).
- *  추적: 저장소 추적 파일(없으면 git ls-files). 더할추적: 이번 push로 처음 들어가는 파일(push 전 작업본에서는 아직 추적 밖이다).
+ *  추적: 저장소 추적 파일(없으면 커밋이 있으면 그 커밋의 파일, 없으면 git ls-files). 더할추적: 이번 push로 처음 들어가는 파일(push 전 작업본에서는 아직 추적 밖이다).
+ *  셸(cmd.exe · sh)이나 npm처럼 Node가 아닌 프로세스를 거쳐 뜬 자식은 ppid로 기록이 이어지지 않는다 — 기록기가 물려준 조상 Node pid
+ *  사슬(ancestors)을 뒤에서부터 보아 처음으로 살아 있던 후보가 있는 조상을 부모로 쓴다(12-07 CA2).
  *  임시 폴더 · node_modules · .tmp처럼 추적되지 않는 파일은 세지 않는다. */
-function 시험읽음({ root, 시험, 폴더, 추적 = null, 더할추적 = [] }) {
+function 시험읽음({ root, 시험, 폴더, 추적 = null, 더할추적 = [], 커밋 = null }) {
   const 고른 = new Set(시험.map((t) => String(t).replace(/\\/g, '/')));
   const 기록들 = 기록읽기(폴더);
   if (!기록들.length) return { 읽음: {}, 인자: {}, 본: [] };
-  const 추적들 = new Set([...(추적 || 추적목록(root)), ...더할추적.map((p) => String(p).replace(/\\/g, '/'))]);
+  const 추적들 = new Set([...(추적 || (커밋 ? 커밋추적목록(root, 커밋) : 추적목록(root))), ...더할추적.map((p) => String(p).replace(/\\/g, '/'))]);
   // 시험의 cwd는 실제 경로(getcwd)라, 저장소 자리가 링크를 거치면 글자가 다르다 — 둘 다 저장소로 본다.
   let 실제 = root;
   try { 실제 = fs.realpathSync.native(root); } catch { /* 그대로 */ }
@@ -150,8 +184,15 @@ function 시험읽음({ root, 시험, 폴더, 추적 = null, 더할추적 = [] }
     기억.set(r, null); // 고리를 끊는다
     const 자기 = 시험인가(r);
     let 위 = null;
-    if (깊이 < 64 && r.ppid !== r.pid) {
-      const 부모들 = (byPid.get(r.ppid) || []).filter((p) => p !== r && 살았나(p, r));
+    if (깊이 < 64) {
+      const 후보찾기 = (pid) => (pid === r.pid ? [] : (byPid.get(pid) || []).filter((p) => p !== r && 살았나(p, r)));
+      let 부모들 = 후보찾기(r.ppid);
+      if (!부모들.length && Array.isArray(r.ancestors)) {
+        for (let i = r.ancestors.length - 1; i >= 0 && !부모들.length; i--) {
+          if (Number.isInteger(r.ancestors[i])) 부모들 = 후보찾기(r.ancestors[i]);
+        }
+      }
+      // null(주인 없음)도 하나의 갈래로 센다 — 모호한 pid 재사용이면 잇지 않는다
       const 주인들 = new Set(부모들.map((p) => 주인(p, 깊이 + 1)));
       if (주인들.size === 1) 위 = [...주인들][0];
     }
@@ -181,22 +222,26 @@ function 시험읽음({ root, 시험, 폴더, 추적 = null, 더할추적 = [] }
 /** 시험별 읽음을 그 시험이 도는 워크플로의 희소 체크아웃에 댄다 → { 걸림: [{ 흐름, 흐름파일, 시험, 파일들 }], 못봄: [글] }.
  *  흐름글읽기(rel): 워크플로 글을 돌려준다. 파일이 없으면(ENOENT) 그 워크플로는 이 저장소에 없는 것이라 건너뛴다. 그 밖에 못 읽거나
  *  못 가르면 못봄에 적는다(막지 않는다 — CI가 다시 본다). 모름: 읽기 기록을 얻지 못한 시험(일꾼 서버가 읽음을 보내지 않음) —
- *  그 워크플로가 도는 시험이면 못봄에 적는다. */
-function 희소판정({ root, 읽음 = {}, 인자 = {}, 모름 = [], 흐름글읽기 }) {
+ *  그 워크플로가 도는 시험이면 못봄에 적는다. 로컬모름: 이 PC에서 돌았는데 읽기 기록이 없거나 빠진 시험(12-07 GA3) — 같이 못봄에 적는다.
+ *  파일읽기(rel): 워크플로 밖 기준 파일(conditional-qa 등록부)을 읽는다 — 흐름글읽기와 같은 곳(올릴 커밋)에서 읽게 넘긴다(12-07 GA1). */
+function 희소판정({ root, 읽음 = {}, 인자 = {}, 모름 = [], 로컬모름 = [], 흐름글읽기, 파일읽기 = null }) {
   const 걸림 = [], 못봄 = [];
   const 시험들 = [...new Set([...Object.keys(읽음), ...Object.keys(인자)])];
-  if (!시험들.length && !모름.length) return { 걸림, 못봄 };
+  if (!시험들.length && !모름.length && !로컬모름.length) return { 걸림, 못봄 };
+  const 읽기함수 = 흐름글읽기 || 파일읽기;
   for (const 흐름 of 흐름들) {
     let yaml;
-    try { yaml = 흐름글읽기(흐름.파일); } catch (e) {
+    try { yaml = 읽기함수(흐름.파일); } catch (e) {
       if (e && e.code === 'ENOENT') continue;
       못봄.push(`${흐름.이름}: 워크플로를 못 읽었다(${e && (e.code || e.message)})`);
       continue;
     }
     try {
-      const 도나 = 흐름.시험(root, String(yaml));
+      const 도나 = 흐름.시험(root, String(yaml), 파일읽기);
       const 못본 = 모름.filter(도나);
       if (못본.length) 못봄.push(`${흐름.이름}: 일꾼 서버가 읽기 기록을 보내지 않아 시험 ${못본.length}개(${못본.slice(0, 2).join(', ')}${못본.length > 2 ? ' …' : ''})의 읽기를 못 봤다`);
+      const 로컬못본 = 로컬모름.filter(도나);
+      if (로컬못본.length) 못봄.push(`${흐름.이름}: 이 PC에서 읽기 기록을 얻지 못해 시험 ${로컬못본.length}개(${로컬못본.slice(0, 2).join(', ')}${로컬못본.length > 2 ? ' …' : ''})의 읽기를 못 봤다`);
       const 판 = 시험들.filter(도나).map((t) => [t, [...new Set([...(읽음[t] || []), ...(흐름.자식명령 ? 인자[t] || [] : [])])]]);
       if (!판.length) continue;
       const 내려옴 = CI에내려오나({ root, 흐름글: String(yaml), 파일들: 판.flatMap(([, 파일들]) => 파일들) });
@@ -223,4 +268,4 @@ function 기록환경(폴더, 앞 = process.env.NODE_OPTIONS) {
   return { SYNK_READ_TRACE_DIR: 폴더, NODE_OPTIONS: [앞, `--require "${기록기}"`].filter(Boolean).join(' ') };
 }
 
-module.exports = { 흐름들, CI에내려오나, 시험읽음, 희소판정, 걸림글, 기록환경, 기록읽기 };
+module.exports = { 흐름들, CI에내려오나, 시험읽음, 희소판정, 걸림글, 기록환경, 기록읽기, 추적목록, 커밋추적목록, 커밋파일읽기 };

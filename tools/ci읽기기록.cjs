@@ -19,6 +19,9 @@ if (OUT) {
   const spawns = [];
   // 시작 · 끝 시각 — pid가 한 실행 안에서 다시 쓰여도 자식이 시작할 때 살아 있던 부모만 잇게 한다(tools/lib/희소읽기.cjs, 12-07).
   const 시작 = Date.now();
+  // 셸(cmd.exe · sh)이나 npm 같은 비-Node 프로세스를 거쳐 뜬 자식 Node도 원래 시험으로 이을 수 있게 조상 Node pid 사슬을 물려준다(12-07).
+  const 조상 = String(process.env.SYNK_READ_TRACE_PIDS || '').split(',').map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0 && n !== process.pid);
+  process.env.SYNK_READ_TRACE_PIDS = [...조상, process.pid].slice(-32).join(',');
   const note = (kind, p) => {
     try {
       if (Buffer.isBuffer(p)) p = p.toString('utf8');
@@ -90,7 +93,7 @@ if (OUT) {
       const { threadId } = require('node:worker_threads');
       const 파일 = path.join(OUT, `${process.pid}-${threadId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`);
       fs.writeFileSync(`${파일}.tmp`, JSON.stringify({ pid: process.pid, ppid: process.ppid, 시작, 끝: Date.now(),
-        argv: process.argv, cwd: process.cwd(), reads: [...reads].map(([p, kinds]) => [p, [...kinds]]), spawns }));
+        argv: process.argv, cwd: process.cwd(), ...(조상.length ? { ancestors: 조상 } : {}), reads: [...reads].map(([p, kinds]) => [p, [...kinds]]), spawns }));
       fs.renameSync(`${파일}.tmp`, 파일);
     } catch { /* 위와 같다 */ }
   });

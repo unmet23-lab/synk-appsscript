@@ -3,6 +3,7 @@
 # 받는 값(글 머리의 셸 변수): JOB(작업 이름) · HEAD_SHA(시험할 커밋) · TESTS_B64(시험 파일 목록, 줄마다 하나, base64)
 #   · NEW_JSON(이번 push의 새 파일 → SYNK_새파일) · CONC(동시 수) · LIMIT(시험 한도 초) · SLOT_WAIT(자리 기다림 초)
 #   · DEADLINE(이 스크립트 시작부터 초 — PC의 SSH 한도보다 앞선다. 설치 · 시험 · 환경 셈 한도를 그 안으로 줄인다)
+#   · SPARSE_TRACE(0이면 읽기 기록 수집·묶기 생략 — PC의 SYNK_희소읽기=끔)
 # 꾸러미는 ~/jobs/$JOB.bundle에 먼저 올라와 있다(refs/synk-worker/$JOB 하나 · 바탕은 origin/master에 있는 커밋).
 # 시험은 그 커밋의 tools/lib/관련시험몰이.cjs로 PC와 똑같이 파일마다 돈다. PC가 몰이 장부와 파일별 TAP을 받아 같은 몰이판정으로 가른다.
 # 표준 출력: 「@@결과 <몰이 종료 코드>」 한 줄, 장부 · TAP · 환경(이 PC가 봐야 할 파일 — 그 커밋의 관련시험.js 환경시험으로 셈, 못 셈이면 null)을
@@ -101,7 +102,7 @@ cd "$s"
 # CI가 시험마다 붙이는 읽기 기록(tools/ci읽기기록.cjs)을 여기서도 붙인다 — 시험이 CI 희소 체크아웃 밖 파일을 읽었는지 PC가 가른다(12-07).
 # 그 커밋에 묶는 도구(tools/lib/희소읽기.cjs)가 없으면 붙이지 않는다(PC는 읽음이 없으면 못 봄으로 적는다).
 trace=()
-if [ -f "$s/tools/lib/희소읽기.cjs" ] && [ -f "$s/tools/ci읽기기록.cjs" ]; then
+if [ "${SPARSE_TRACE:-1}" != "0" ] && [ -f "$s/tools/lib/희소읽기.cjs" ] && [ -f "$s/tools/ci읽기기록.cjs" ]; then
   mkdir -p "$jd/읽기" && trace=("SYNK_READ_TRACE_DIR=$jd/읽기" "NODE_OPTIONS=${NODE_OPTIONS:+$NODE_OPTIONS }--require=$s/tools/ci읽기기록.cjs")
 fi
 env "SYNK_새파일=${NEW_JSON:-[]}" "SYNK_일꾼작업=$JOB" ${trace[@]+"${trace[@]}"} timeout --kill-after=10 "$((LIMIT + 40))" node tools/lib/관련시험몰이.cjs "$jd/일.json" >&2

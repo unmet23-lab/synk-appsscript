@@ -142,27 +142,29 @@ async function 준비({ root, 머리, 바탕, 원격 = 'origin', 켜기기다림
     try { fs.rmSync(파일, { force: true }); } catch { /* 이미 없다 */ }
   }
   const 준비초 = Math.round((Date.now() - 시작) / 1000);
-  return { 주소, 작업, 준비초, 한도ms: 서버한도초 * 1000, 실행: (입력) => 실행({ ...입력, 주소, 작업, 머리, ssh인자: 서버.ssh인자 }) };
+  return { 주소, 작업, 머리, 준비초, 한도ms: 서버한도초 * 1000, 실행: (입력) => 실행({ ...입력, 주소, 작업, 머리, ssh인자: 서버.ssh인자 }) };
 }
 
 const b64 = (줄들) => Buffer.from(줄들.join('\n'), 'utf8').toString('base64');
 const 홑따옴 = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 /** 일꾼에서 한 판 → { 몰이, 장부글, taps, 초 } 또는 { 되돌림: 까닭 }(시험이 안 돌았다 — 이 PC에서 돈다).
- *  서버는 그 커밋의 tools/lib/관련시험몰이.cjs로 돈다. 판정은 관련시험.js 일꾼으로가 이 PC와 같은 몰이판정으로 한다. */
-function 실행({ 주소, 작업, 머리, ssh인자, 시험, 이PC전용 = [], 새파일 = [], 한도ms }) {
+ *  서버는 그 커밋의 tools/lib/관련시험몰이.cjs로 돈다. 판정은 관련시험.js 일꾼으로가 이 PC와 같은 몰이판정으로 한다.
+ *  희소읽기: 거짓이면(SYNK_희소읽기=끔) 서버도 읽기 기록기를 붙이지 않고 읽음을 묶지 않는다(SPARSE_TRACE=0, 12-07 GA4).
+ *  돌림: ssh를 부르는 함수(시험이 끼운다). */
+function 실행({ 주소, 작업, 머리, ssh인자, 시험, 이PC전용 = [], 새파일 = [], 한도ms, 희소읽기 = process.env.SYNK_희소읽기 !== '끔', 돌림 = spawnSync }) {
   const 한도초 = Math.max(30, Math.min(서버한도초, Math.floor(한도ms / 1000)));
   // SSH 한도 = 자리 기다림 · 설치 · 시험 · 몰이 끝 기다림 · 환경 셈 · 여유. 서버는 그보다 마감여유초 앞의 마감(DEADLINE, 스크립트 시작부터 초) 안에서
   // 설치 · 시험 · 환경 셈 한도를 줄여 결과가 SSH 한도 전에 닿게 한다(일꾼몰이-6 GA2 · -7 GA3)
   const ssh한도초 = 자리기다림초 + 설치초 + 한도초 + 60 + 환경셈초 + 읽기셈초 + 마감여유초;
   const 머리말 = [`JOB=${홑따옴(작업)}`, `HEAD_SHA=${홑따옴(머리)}`, `TESTS_B64=${홑따옴(b64(시험))}`,
     `PC_TESTS_B64=${홑따옴(b64(이PC전용.map((p) => p.replace(/\\/g, '/'))))}`,
-    `NEW_JSON=${홑따옴(JSON.stringify(새파일))}`, `CONC=${동시}`, `LIMIT=${한도초}`, `SLOT_WAIT=${자리기다림초}`, `DEADLINE=${ssh한도초 - 마감여유초}`].join('\n');
+    `NEW_JSON=${홑따옴(JSON.stringify(새파일))}`, `CONC=${동시}`, `LIMIT=${한도초}`, `SLOT_WAIT=${자리기다림초}`, `DEADLINE=${ssh한도초 - 마감여유초}`, `SPARSE_TRACE=${희소읽기 ? 1 : 0}`].join('\n');
   const 규칙 = fs.readFileSync(path.join(__dirname, 'lib', '일꾼자리희소.txt'), 'utf8').replace(/\r\n/g, '\n');
   const 셸글 = (이름) => fs.readFileSync(path.join(__dirname, '일꾼', 이름), 'utf8').replace(/\r\n/g, '\n');
   const 글 = [`LEGACY_SPARSE_B64=${홑따옴(b64([규칙]))}`, 셸글('자리.sh'), 셸글('시험.sh')].join('\n');
   const 시작 = Date.now();
-  const p = spawnSync('ssh', [...ssh인자(주소), 'bash -s'], { input: `${머리말}\n${글}`, encoding: 'utf8', windowsHide: true, timeout: ssh한도초 * 1000, maxBuffer: 256 << 20 });
+  const p = 돌림('ssh', [...ssh인자(주소), 'bash -s'], { input: `${머리말}\n${글}`, encoding: 'utf8', windowsHide: true, timeout: ssh한도초 * 1000, maxBuffer: 256 << 20 });
   return 응답읽기(p, Math.round((Date.now() - 시작) / 1000));
 }
 
