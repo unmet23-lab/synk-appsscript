@@ -16,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 $launcher = Join-Path $PSScriptRoot 'run-hidden.py'
 $pythonw = Join-Path $env:LOCALAPPDATA 'Python\pythoncore-3.14-64\pythonw.exe'
 $arguments = '-X utf8 -B "{0}"' -f $launcher
-$limit = New-TimeSpan -Minutes 110
+$limit = New-TimeSpan -Minutes 118
 $existing = Get-ScheduledTask -TaskPath '\' -TaskName $TaskName -ErrorAction SilentlyContinue
 if ($existing) {
     # The same launcher folder under the ops copy (tools/<ops copy tool>) or the main checkout is this task (2026-10-22).
@@ -56,7 +56,7 @@ $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $action = New-ScheduledTaskAction -Execute $pythonw -Argument $arguments -WorkingDirectory (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes $Minutes)
 $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
-# Four bounded steps can take 105 minutes in total; keep room for child-process cleanup and logging.
+# Five bounded steps can take 115 minutes in total (5+65+10+23+12); 118 keeps room for cleanup and logging inside the 120-minute interval.
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit $limit
 $task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description "SYNK daily-content queue every $Minutes minutes. No AI: schedules ready episodes that passed the pre-upload check and required final checks (episodes in scope) for automatic publishing in the company workspace (no review-link wait) and reads the server read-only for the reserve alert."
 Register-ScheduledTask -TaskPath '\' -TaskName $TaskName -InputObject $task -Force:$([bool]$existing) -ErrorAction Stop | Out-Null

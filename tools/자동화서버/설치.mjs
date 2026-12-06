@@ -23,7 +23,7 @@ import { 비밀있나 } from './lib/패치.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO = path.resolve(HERE, '..', '..');
 const PREP = path.join(HERE, '서버준비.sh');
-export const PC_ONLY = new Set(['설치.mjs', '서버준비.sh', '받기.cjs', '받기예약.ps1', '단위만들기.mjs', '메일연결.mjs', '노드.mjs', 'README.md']);
+export const PC_ONLY = new Set(['설치.mjs', '서버준비.sh', '받기.cjs', '대기패치처리.cjs', '받기예약.ps1', '단위만들기.mjs', '메일연결.mjs', '노드.mjs', 'README.md']);
 const CODE_EXT = /\.(c|m)?js$/;
 const MAX_BUNDLE = 12 * 1024 * 1024;
 const MAX_CREDS = 8 * 1024 * 1024;

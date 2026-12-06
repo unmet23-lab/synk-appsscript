@@ -414,6 +414,8 @@ function mergeResults(bundle, rows, opts = {}) {
       // 거둔 줄(보류 · 지움)은 서버가 무엇이든 상태를 그대로 둔다 — 상태 · 상태 --캐시가 지운 판을 「게시됨」으로 되살리지 않게(설계 검토 다시 보기 N1)
       const keep = (hit.p.상태 === '예약됨' && hit.p.승인 && row.상태 === '승인 대기') || (hit.p.상태 === '게시됨' && hit.p.게시물ID && row.상태 !== '게시됨')
         || WITHDRAWN.has(hit.p.상태);
+      // GB2 · GA2 · CA1 — 취소됨을 무조건 지키지 않는다(재예약된 예약됨 · 실제 공개된 게시됨은 반영한다).
+      // status()가 응답을 기다리는 사이 끼어든 취소만 status() 안에서 걸러낸다(취소중끼어듦)
       hit.rows[hit.i] = require('./lib/게시성과연결.js').identity(bundle.name, { ...hit.p, ...row, ...(keep ? { 상태: hit.p.상태 } : {}) });
     } else list.push(row);
   }
@@ -724,11 +726,60 @@ function jobOf(state, plate, jobs) {
 
 // ws 대신 jobs(예약큐 캐시의 서버 작업 목록)를 주면 서버에 묻지 않고 그것으로 옮긴다 — Claude 세션은 운영 서버를 직접 읽지 않는다.
 // 캐시 길은 원고 · 채널까지 맞는 작업만 쓰고(jobOf), 캐시에 없는 작업(14일 창 밖)은 「작업 없음」으로 쓰지 않고 막힘으로 돌려준다(설계 검토 D6).
+// GB2 · GA2 · CA1 — 게시결과.json의 작업ID별 상태(판 · 추가게시). 읽지 못하면 빈 Map. GA7(r2) — 취소됨 줄의 취소시각도 함께 모은다(취소시각들)
+function 작업상태들(bundle, 취소시각들 = null) {
+  const out = new Map();
+  try {
+    const file = path.join(bundle.dir, '게시', '게시결과.json');
+    if (!fs.existsSync(file)) return out;
+    const result = 묶음.readJson(file);
+    for (const r of [...(Array.isArray(result?.판) ? result.판 : []), ...(Array.isArray(result?.추가게시) ? result.추가게시 : [])]) {
+      if (!(r && typeof r === 'object' && r.작업)) continue;
+      out.set(String(r.작업), r.상태);
+      const t = Date.parse(r.취소시각 || '');
+      if (취소시각들 && r.상태 === '취소됨' && Number.isFinite(t)) 취소시각들.set(String(r.작업), Math.max(t, 취소시각들.get(String(r.작업)) ?? -Infinity));
+    }
+  } catch { /* 읽지 못하면 비교할 것이 없다 */ }
+  return out;
+}
+// GA7(r2) — 게시결과에 취소시각이 없는 옛 취소 줄은 cancel()이 남긴 작업실_취소_<시각>.json 이름의 가장 늦은 시각을 쓴다. 없으면 NaN
+function 작업실취소시각(bundle) {
+  let 늦은 = NaN;
+  try {
+    for (const name of fs.readdirSync(path.join(bundle.dir, '게시'))) {
+      const m = /^작업실_취소_(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z\.json$/.exec(name);
+      if (!m) continue;
+      const t = Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`);
+      if (Number.isFinite(t) && !(t <= 늦은)) 늦은 = t;
+    }
+  } catch { /* 폴더를 읽지 못하면 시각 근거가 없다 */ }
+  return 늦은;
+}
+// 응답을 기다리는 사이 다른 취소가 마감한 줄을 덮지 못하게 할 지연 응답 상태(게시됨은 실제 공개라 반영한다)
+const 지연응답상태 = new Set(['예약됨', '승인 대기', '보내는 중', '확인 필요', '작업 없음']);
+/**
+ * 지금 취소됨인 작업 줄에 대한 지연된 비-게시됨 응답인가.
+ * - GA4(r2) 캐시 길(캐시: true) — 취소 전에 읽어 둔 오래된 캐시일 수 있으니 요청 전 상태와 무관하게 지금 취소됨이면 막는다
+ * - 실시간 길 — 요청 전에는 취소됨이 아니었는데 지금 취소됨이면 막는다. GA7(r2) — 다만 서버 작업의 갱신 시각(응답시각)이 취소 시각보다
+ *   분명히 늦으면 취소 뒤의 재예약이라 반영한다(시각 근거가 없거나 이전이면 막는다)
+ */
+function 취소중끼어듦(row, 요청전상태, 지금상태, { 캐시 = false, 응답시각 = NaN, 취소시각 = NaN } = {}) {
+  const id = row?.작업 ? String(row.작업) : null;
+  if (!id || !지연응답상태.has(row.상태)) return false;
+  if (지금상태.get(id) !== '취소됨') return false;
+  if (캐시) return true;
+  if (요청전상태.get(id) === '취소됨') return false;
+  return !(Number.isFinite(응답시각) && Number.isFinite(취소시각) && 응답시각 > 취소시각);
+}
+
 async function status(bundle, ws, { save = true, jobs = null } = {}) {
   const state = readState(bundle);
   if (!state?.postId) return null;
+  // GB2 · GA2 — 서버에 묻기 전에 작업ID별 상태를 찍어 둔다(응답을 기다리는 사이 끼어든 취소를 가리려고)
+  const 요청전상태 = 작업상태들(bundle);
   const detail = jobs ? null : await ws.get(`/api/social/posts/${state.postId}`);
   const rows = [], 막힘 = [];
+  const 응답시각들 = new Map(); // 줄 → 서버 작업 갱신 시각(GA7 r2)
   for (const p of state.판 || []) {
     let job;
     if (jobs) {
@@ -739,8 +790,23 @@ async function status(bundle, ws, { save = true, jobs = null } = {}) {
     rows.push({ 계정: p.계정, 상태: job ? STATUS(job) : '작업 없음', 시각: job?.scheduledAt ? new Date(job.scheduledAt).toISOString() : p.시각, 방법: '작업실', 작업: job?.id || p.작업,
       원고ID: state.postId, ...(job?.publishedAt ? { 게시관측시각: job.publishedAt } : {}),
       ...(job?.publicationUrl ? { 주소: job.publicationUrl } : {}), ...(job?.message ? { 서버: String(job.message).slice(0, 200) } : {}) });
+    응답시각들.set(rows.at(-1), Date.parse(job?.updatedAt || job?.updated_at || ''));
   }
-  if (save && rows.length) mergeResults(bundle, rows);
+  // GA11 — 서버 조회는 잠금 밖에서 끝내고, 게시결과 병합만 편 잠금 안에서 한다(릴스 DM 흔적 기록 · 등록 · 취소와 같은 편 잠금)
+  // GB2 · GA2 · CA1 — 잠금 안에서 게시결과를 다시 읽어, 요청 뒤 다른 취소가 마감한 줄은 지연 응답(예약됨 · 승인 대기 등)으로 덮지 않는다.
+  // 요청 전부터 취소됨이던 줄의 재예약(예약됨)과 실제 공개(게시됨)는 그대로 반영한다
+  if (save && rows.length) {
+    await withBundleLock(bundle, () => {
+      const 취소시각들 = new Map();
+      const 지금상태 = 작업상태들(bundle, 취소시각들);
+      let 폴더취소시각;
+      const 취소시각 = (id) => 취소시각들.get(id) ?? (폴더취소시각 ??= 작업실취소시각(bundle));
+      // GA4(r2) — 캐시 길은 지금 취소됨이면 지연 응답 상태로 덮지 않는다. GA7(r2) — 실시간 길은 취소 뒤 서버 갱신만 반영한다
+      const 쓸줄 = rows.filter((row) => !취소중끼어듦(row, 요청전상태, 지금상태,
+        { 캐시: jobs != null, 응답시각: 응답시각들.get(row), 취소시각: row?.작업 ? 취소시각(String(row.작업)) : NaN }));
+      if (쓸줄.length) mergeResults(bundle, 쓸줄);
+    });
+  }
   return { postId: state.postId, rows, 막힘 };
 }
 
@@ -838,7 +904,8 @@ async function cancelLocked(bundle, ws) {
   const at = new Date().toISOString();
   fs.renameSync(stateFile(bundle), path.join(bundle.dir, '게시', `작업실_취소_${at.replace(/[:.]/g, '')}.json`));
   fs.rmSync(localLinkFile(bundle), { force: true });
-  mergeResults(bundle, (state.판 || []).map((p) => ({ 계정: p.계정, 상태: '취소됨', 방법: '작업실', 작업: p.작업 })));
+  // GA7(r2) — 취소 시각을 줄에 남겨, 그 뒤 서버가 실제로 다시 예약한 작업(갱신 시각이 더 늦음)만 status()가 반영하게 한다
+  mergeResults(bundle, (state.판 || []).map((p) => ({ 계정: p.계정, 상태: '취소됨', 방법: '작업실', 작업: p.작업, 취소시각: at })));
   return { postId: state.postId, at };
 }
 

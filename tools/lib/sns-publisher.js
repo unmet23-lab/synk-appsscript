@@ -8,9 +8,15 @@ const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { normalizeDm, instagramUrl } = require('./sns-dm.js');
 
-const REPO_ROOT = path.resolve(__dirname, '../..');
+// 코드 위치(CODE_ROOT)와 데이터 위치(REPO_ROOT)를 나눈다. 운영 사본의 코드가 공용 작업본에만 있는
+// git-ignored 영상·계획 파일을 읽을 때 SYNK_SNS_PUBLISHER_ROOT로 데이터 저장소를 가리킨다.
+const CODE_ROOT = path.resolve(__dirname, '../..');
+const REPO_ROOT = process.env.SYNK_SNS_PUBLISHER_ROOT ? path.resolve(process.env.SYNK_SNS_PUBLISHER_ROOT) : CODE_ROOT;
+// 운영 사본에서 돌 때 git 밖 파일(영상 최종.mp4 · .tmp/dm-* 과거 등록본)만 읽기 전용으로 찾는 보조 저장소(공용 작업본).
+// git 추적 파일(게시결과.json · 원고.json · 계획 번들)은 REPO_ROOT(운영 사본)에서 그대로 읽는다(GB1).
+const MEDIA_FALLBACK_ROOT = process.env.SYNK_SNS_MEDIA_FALLBACK_ROOT ? path.resolve(process.env.SYNK_SNS_MEDIA_FALLBACK_ROOT) : null;
 const DEFAULT_ACCOUNTS = path.join(REPO_ROOT, 'docs', '마케팅', 'sns-계정.json');
-const CREDENTIAL_SCRIPT = path.join(REPO_ROOT, 'tools', 'sns-자격.ps1');
+const CREDENTIAL_SCRIPT = path.join(CODE_ROOT, 'tools', 'sns-자격.ps1');
 const LEGACY_TALK_ENV = path.join(os.homedir(), 'Documents', 'SYNK-talk', '.env');
 const CREDENTIAL_PREFIX = 'SYNK/SNS/';
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
@@ -92,22 +98,43 @@ function sha256File(file) {
   return hash.digest('hex');
 }
 
-function relativeFromRepo(file) {
+function relativeFromRepo(file, repoRoot = REPO_ROOT) {
   const resolved = path.resolve(file);
-  const relative = path.relative(REPO_ROOT, resolved);
+  const relative = path.relative(repoRoot, resolved);
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
     throw new Error(`저장소 밖 파일은 발행 계획에 담지 않습니다: ${resolved}`);
   }
   return relative.replaceAll('\\', '/');
 }
 
-function resolveRepoPath(relative) {
-  const resolved = path.resolve(REPO_ROOT, relative);
-  const back = path.relative(REPO_ROOT, resolved);
+function resolveRepoPath(relative, repoRoot = REPO_ROOT) {
+  const resolved = path.resolve(repoRoot, relative);
+  const back = path.relative(repoRoot, resolved);
   if (back.startsWith('..') || path.isAbsolute(back)) {
     throw new Error(`잘못된 상대 경로입니다: ${relative}`);
   }
   return resolved;
+}
+
+/**
+ * 계획 속 상대 경로를 실제 파일로 푼다 — repoRoot에 있으면 그대로, 없고 mediaFallbackRoot 아래 같은 상대 경로에 일반 파일이 있으면
+ * (링크 · 정션 · 뿌리 밖 탈출이 아닐 때만) 그 파일을 읽기 전용으로 쓴다. 둘 다 없으면 repoRoot 쪽 경로를 돌려준다(사라짐 판정).
+ */
+function locateRepoFile(relative, repoRoot = REPO_ROOT, mediaFallbackRoot = MEDIA_FALLBACK_ROOT) {
+  const primary = resolveRepoPath(relative, repoRoot);
+  if (!mediaFallbackRoot || fs.existsSync(primary)) return primary;
+  const fallbackRoot = path.resolve(mediaFallbackRoot);
+  if (fallbackRoot === path.resolve(repoRoot)) return primary;
+  try {
+    const candidate = resolveRepoPath(relative, fallbackRoot);
+    const stat = fs.lstatSync(candidate);
+    if (!stat.isFile() || stat.isSymbolicLink()) return primary;
+    const realRoot = fs.realpathSync(fallbackRoot);
+    const real = fs.realpathSync(candidate);
+    // 중간 폴더가 링크 · 정션이면 실제 경로가 기대 경로와 달라진다 — 뿌리 안으로 돌아가더라도 쓰지 않는다
+    if (real !== path.join(realRoot, path.relative(fallbackRoot, candidate))) return primary;
+    return real;
+  } catch { return primary; }
 }
 
 function mimeFor(file) {
@@ -252,11 +279,11 @@ function accountKeyFromPackageId(id) {
   return String(id || '').replace(/^\d{2}-/, '');
 }
 
-function dependency(file, role) {
+function dependency(file, role, repoRoot = REPO_ROOT, relativePath = null) {
   const stat = fs.statSync(file);
   return {
     role,
-    path: relativeFromRepo(file),
+    path: relativePath ?? relativeFromRepo(file, repoRoot),
     bytes: stat.size,
     sha256: sha256File(file),
     mime: mimeFor(file),
@@ -378,10 +405,10 @@ function packageFromFolder(folder, accountConfig) {
     link,
     folder: relativeFromRepo(folder),
     video: video ? relativeFromRepo(video) : null,
-    images: images.map(relativeFromRepo),
+    images: images.map((file) => relativeFromRepo(file)),
     thumbnail: thumbnail ? relativeFromRepo(thumbnail) : null,
     document: document ? relativeFromRepo(document) : null,
-    subtitles: subtitles.map(relativeFromRepo),
+    subtitles: subtitles.map((file) => relativeFromRepo(file)),
     ...(playlist ? { playlist } : {}),
     ...(dm ? { dm } : {}),
     dependencies,
@@ -547,10 +574,28 @@ function renderPlanMarkdown(plan) {
   return `${lines.join('\n')}\n`;
 }
 
-function verifyDependencies(item) {
+// GA1 — 보조 저장소(mediaFallbackRoot) 폴백은 git 밖 대용량 미디어 역할에만 쓴다. 원고(metadata) · 문안 · 링크 같은 git 추적 텍스트는
+// 데이터 저장소(repoRoot)에서만 읽는다 — 운영 사본에서 원고.json이 사라졌으면 공용 작업본 원고로 통과시키지 않고 「사라짐」으로 막는다.
+const MEDIA_ROLES = Object.freeze(new Set(['video', 'image', 'thumbnail', 'cover', 'document', 'subtitle', 'audio']));
+function isMediaRole(role) { return MEDIA_ROLES.has(String(role || '')); }
+function locateDependencyFile(dep, repoRoot = REPO_ROOT, mediaFallbackRoot = MEDIA_FALLBACK_ROOT) {
+  return isMediaRole(dep?.role) ? locateRepoFile(dep.path, repoRoot, mediaFallbackRoot) : resolveRepoPath(dep.path, repoRoot);
+}
+// GA2 — 실제 업로드도 승인 검사와 같은 규칙(미디어만 보조 저장소)으로 파일을 연다. 어댑터는 미디어 파일에만 이 함수를 쓴다.
+function resolveMediaPath(relative, repoRoot = REPO_ROOT, mediaFallbackRoot = MEDIA_FALLBACK_ROOT) {
+  return locateRepoFile(relative, repoRoot, mediaFallbackRoot);
+}
+
+// GA4 · CA6 — 구형 릴스 DM 계획에만 남아 있는 곁 파일(dm-폴더.json) 의존 역할. 새 계획에는 싣지 않는다.
+// GA1(r2) — 기본은 이 역할도 바이트를 비교한다(수동 --게시확인 · --DM등록재개가 곁 파일 변경을 잡는다). 지금 원고 + 곁 파일로 푼 자료 폴더를
+// 직접 대조하는 자동 경로(릴스DM자동연결.js)만 ignoreLegacyDmFolderOverride: true를 넘겨 줄끝만 바뀐 곁 파일이 승인을 영구히 막지 않게 한다
+const LEGACY_DM_FOLDER_OVERRIDE_ROLE = 'dm-folder-override';
+
+function verifyDependencies(item, { repoRoot = REPO_ROOT, mediaFallbackRoot = MEDIA_FALLBACK_ROOT, ignoreLegacyDmFolderOverride = false } = {}) {
   const changed = [];
   for (const dep of item.dependencies) {
-    const file = resolveRepoPath(dep.path);
+    if (ignoreLegacyDmFolderOverride === true && dep?.role === LEGACY_DM_FOLDER_OVERRIDE_ROLE) continue;
+    const file = locateDependencyFile(dep, repoRoot, mediaFallbackRoot);
     if (!fs.existsSync(file)) { changed.push(`${dep.path}: 사라짐`); continue; }
     if (sha256File(file) !== dep.sha256) changed.push(`${dep.path}: 내용 변경`);
   }
@@ -558,7 +603,7 @@ function verifyDependencies(item) {
 }
 
 function stableJson(value) {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (Array.isArray(value)) return `[${value.map((entry) => stableJson(entry)).join(',')}]`;
   if (value && typeof value === 'object') {
     return `{${Object.keys(value).filter((key) => value[key] !== undefined).sort()
       .map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(',')}}`;
@@ -568,13 +613,14 @@ function stableJson(value) {
 
 // Only public routing/settings belong in the approval. Never include tokens or
 // secrets: rotating an access token must not change the reviewed publication.
-function publicationHash(item, account, credential = {}) {
+function publicationHash(item, account, credential = {}, { repoRoot = REPO_ROOT, mediaFallbackRoot = MEDIA_FALLBACK_ROOT } = {}) {
   const pick = (source, keys) => Object.fromEntries(keys.map((key) => [key, source?.[key] ?? null]));
   const media = [
     [item.video, 'video'], [item.thumbnail, 'thumbnail'], [item.document, 'document'],
     ...(item.images || []).map((file) => [file, 'image']),
     ...(item.subtitles || []).map((file) => [file, 'subtitle']),
-  ].filter(([file]) => file).map(([file, role]) => dependency(resolveRepoPath(file), role));
+  ].filter(([file]) => file).map(([file, role]) => dependency(locateRepoFile(file, repoRoot, mediaFallbackRoot), role, repoRoot,
+    relativeFromRepo(resolveRepoPath(file, repoRoot), repoRoot)));
   const itemPart = pick(item, ['id', 'accountKey', 'account', 'platform', 'publisher', 'language',
     'title', 'text', 'alt', 'link', 'folder', 'video', 'images', 'thumbnail', 'document',
     'subtitles', 'remoteMediaUrls', 'publish', 'dependencies']);
@@ -606,30 +652,37 @@ function publicationHash(item, account, credential = {}) {
   }));
 }
 
-function verifyPublication(item, account, credential) {
+function verifyPublication(item, account, credential, { repoRoot = REPO_ROOT, mediaFallbackRoot = MEDIA_FALLBACK_ROOT, ignoreLegacyDmFolderOverride = false } = {}) {
   if (!account || item.platform !== account.platform) throw new Error(`${item.id} 발행 계정/플랫폼이 다릅니다.`);
   const errors = validateItem(item);
   if (errors.length) throw new Error(`${item.id} 파일 검사 실패: ${errors.join(', ')}`);
-  const changed = verifyDependencies(item);
+  const changed = verifyDependencies(item, { repoRoot, mediaFallbackRoot, ignoreLegacyDmFolderOverride });
   if (changed.length) throw new Error(`${item.id} 원본이 계획 후 바뀌었습니다: ${changed.join(', ')}`);
-  return publicationHash(item, account, credential);
+  return publicationHash(item, account, credential, { repoRoot, mediaFallbackRoot });
 }
 
-function verifyApproval(item, account, credential) {
+function verifyApproval(item, account, credential, { repoRoot = REPO_ROOT, mediaFallbackRoot = MEDIA_FALLBACK_ROOT, ignoreLegacyDmFolderOverride = false } = {}) {
   if (item.approval?.version !== 2 || !item.approval.publicationHash
       || item.approval.contentHash !== item.contentHash) {
     throw new Error(`${item.id}는 현재 발행 설정으로 최종 승인되지 않았습니다. 기존 형식 승인은 다시 검수해야 합니다.`);
   }
-  const currentHash = verifyPublication(item, account, credential);
+  const currentHash = verifyPublication(item, account, credential, { repoRoot, mediaFallbackRoot, ignoreLegacyDmFolderOverride });
   if (item.approval.publicationHash !== currentHash) {
     throw new Error(`${item.id} 승인 후 본문·계정·미디어·발행 설정이 바뀌었습니다. 다시 검수해야 합니다.`);
   }
   return currentHash;
 }
 
-function approvePlan(planFile, ids, note = '', { accountsFile, readCredentialImpl = readCredential } = {}) {
-  const plan = readJson(planFile);
-  const config = loadAccounts(accountsFile || resolveRepoPath(plan.accountsFile));
+function approvePlan(planFile, ids, note = '', { accountsFile, readCredentialImpl = readCredential, repoRoot = REPO_ROOT, mediaFallbackRoot = MEDIA_FALLBACK_ROOT, expectedPlanHash, ignoreLegacyDmFolderOverride = false } = {}) {
+  // 선택 — 호출자가 검증한 계획 지문(sha256 원문 바이트)과 지금 파일이 다르면 승인 기록을 쓰지 않는다
+  if (expectedPlanHash !== undefined && !/^[a-f0-9]{64}$/.test(String(expectedPlanHash))) throw new Error('expectedPlanHash는 64자리 소문자 hex여야 합니다.');
+  const bytes = fs.readFileSync(planFile);
+  if (expectedPlanHash !== undefined && crypto.createHash('sha256').update(bytes).digest('hex') !== expectedPlanHash) {
+    throw new Error('계획 파일이 검증한 뒤 바뀌었습니다(계획 지문 불일치).');
+  }
+  // CA4 — UTF-8 BOM이 붙은 계획도 읽는다
+  const plan = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
+  const config = loadAccounts(accountsFile || resolveRepoPath(plan.accountsFile, repoRoot));
   const selected = new Set(ids && ids.length ? ids : plan.items.map((item) => item.id));
   const now = new Date().toISOString();
   for (const item of plan.items) {
@@ -637,7 +690,7 @@ function approvePlan(planFile, ids, note = '', { accountsFile, readCredentialImp
     const account = config.accounts[item.accountKey];
     const credential = account?.platform !== 'instagram' && account?.publisher.startsWith('direct')
       ? readCredentialImpl(item.accountKey, { allowLegacy: true }) : null;
-    const hash = verifyPublication(item, account, credential);
+    const hash = verifyPublication(item, account, credential, { repoRoot, mediaFallbackRoot, ignoreLegacyDmFolderOverride });
     item.approval = { version: 2, contentHash: item.contentHash, publicationHash: hash, approvedAt: now, note };
   }
   writeJsonAtomic(planFile, plan);
@@ -910,14 +963,14 @@ function saveResultItem(resultFile, base, itemId, value) {
 }
 
 // A browser publication is an explicit receipt, never an API-post claim.
-function recordInstagramPublication(planFile,itemId,url,note,{accountsFile}={}) {
+function recordInstagramPublication(planFile,itemId,url,note,{accountsFile,repoRoot=REPO_ROOT,mediaFallbackRoot=MEDIA_FALLBACK_ROOT,ignoreLegacyDmFolderOverride=false}={}) {
   if (!String(note||'').trim()) throw new Error('게시 확인 근거가 필요합니다.');
   const plan=readJson(planFile),item=plan.items.find(x=>x.id===itemId);
-  const config=loadAccounts(accountsFile||resolveRepoPath(plan.accountsFile));
+  const config=loadAccounts(accountsFile||resolveRepoPath(plan.accountsFile,repoRoot));
   if(!item||item.platform!=='instagram'||!item.dm)throw new Error('DM 설정을 승인한 Instagram 항목이 필요합니다.');
-  const approvedHash=verifyApproval(item,config.accounts[item.accountKey],null);
+  const approvedHash=verifyApproval(item,config.accounts[item.accountKey],null,{repoRoot,mediaFallbackRoot,ignoreLegacyDmFolderOverride});
   const canonical=instagramUrl(url),resultFile=resultFileFor(planFile);
-  const result=fs.existsSync(resultFile)?readJson(resultFile):{schema:'synk-sns-publish-result/v1',plan:relativeFromRepo(planFile),items:{}};
+  const result=fs.existsSync(resultFile)?readJson(resultFile):{schema:'synk-sns-publish-result/v1',plan:relativeFromRepo(planFile,repoRoot),items:{}};
   const previous=result.items[itemId];
   if(previous?.publicationHash&&previous.publicationHash!==approvedHash)throw new Error('이전 게시 결과와 현재 승인이 다릅니다.');
   if(previous?.url&&instagramUrl(previous.url)!==canonical)throw new Error('기록한 게시물 주소를 다른 게시물로 덮어쓸 수 없습니다.');
@@ -927,11 +980,11 @@ function recordInstagramPublication(planFile,itemId,url,note,{accountsFile}={}) 
   saveResultItem(resultFile,result,itemId,receipt);return {resultFile,item:receipt};
 }
 
-function dmPublicationHandoff(planFile,itemId,{accountsFile}={}) {
+function dmPublicationHandoff(planFile,itemId,{accountsFile,repoRoot=REPO_ROOT,mediaFallbackRoot=MEDIA_FALLBACK_ROOT,ignoreLegacyDmFolderOverride=false}={}) {
   const plan=readJson(planFile),item=plan.items.find(x=>x.id===itemId);
-  const config=loadAccounts(accountsFile||resolveRepoPath(plan.accountsFile));
+  const config=loadAccounts(accountsFile||resolveRepoPath(plan.accountsFile,repoRoot));
   if(!item||item.platform!=='instagram'||!item.dm)throw new Error('승인된 Instagram DM 항목이 필요합니다.');
-  const publicationHash=verifyApproval(item,config.accounts[item.accountKey],null);
+  const publicationHash=verifyApproval(item,config.accounts[item.accountKey],null,{repoRoot,mediaFallbackRoot,ignoreLegacyDmFolderOverride});
   const receipt=readJson(resultFileFor(planFile)).items?.[itemId];
   if(!receipt||receipt.state!=='browser-published'||receipt.publicationHash!==publicationHash||receipt.contentHash!==item.contentHash||receipt.account!==item.account)
     throw new Error('현재 승인과 일치하는 게시 확인 기록이 필요합니다.');
@@ -1119,25 +1172,32 @@ function openManualItem(planFile, itemId, accountsFile) {
   return { itemId, clipboard: '본문', editorUrl: account.editorUrl, folder };
 }
 
-const youtubeAdapter = require('./sns-adapters/youtube.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath, responseJson });
+const youtubeAdapter = require('./sns-adapters/youtube.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath: (relative) => resolveMediaPath(relative), responseJson });
 const { googleAccessToken, youtubeChannel, matchesYoutubeAccount, youtubeAddToPlaylist, retryYoutube401, subtitleLanguage, youtubeSetThumbnail, youtubeUploadCaption, youtubeUpload,
   parseSubtitleLanguage, hasForceSslScope, hasLocalizations, requiredCaptionLanguages, approvedSha256, youtubeUpdateLocalizations, youtubeTokenRefresher, normLang, youtubeUpdateCaption, youtubeEnsureCaption, youtubeFinalizeStatus, FORCE_SSL_SCOPE } = youtubeAdapter;
-const telegramAdapter = require('./sns-adapters/telegram.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath, responseJson });
+const telegramAdapter = require('./sns-adapters/telegram.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath: (relative) => resolveMediaPath(relative), responseJson });
 const { splitText, telegramPublish } = telegramAdapter;
-const pinterestAdapter = require('./sns-adapters/pinterest.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath, responseJson });
+const pinterestAdapter = require('./sns-adapters/pinterest.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath: (relative) => resolveMediaPath(relative), responseJson });
 const { pinterestPublish } = pinterestAdapter;
-const metaAdapter = require('./sns-adapters/meta.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath, responseJson });
+const metaAdapter = require('./sns-adapters/meta.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath: (relative) => resolveMediaPath(relative), responseJson });
 const { facebookPublish } = metaAdapter;
 const threadsAdapter = require('./sns-adapters/threads.cjs')({ apiMessage, fetchWithRetry, responseJson });
 const { threadsPublish } = threadsAdapter;
-const linkedinAdapter = require('./sns-adapters/linkedin.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath, responseJson });
+const linkedinAdapter = require('./sns-adapters/linkedin.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath: (relative) => resolveMediaPath(relative), responseJson });
 const { linkedinPublish } = linkedinAdapter;
-const tiktokAdapter = require('./sns-adapters/tiktok.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath, responseJson });
+const tiktokAdapter = require('./sns-adapters/tiktok.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath: (relative) => resolveMediaPath(relative), responseJson });
 const { tiktokPublish } = tiktokAdapter;
 const adapters = Object.freeze({ youtube: youtubeAdapter, telegram: telegramAdapter, pinterest: pinterestAdapter, facebook: metaAdapter.facebook, instagram: metaAdapter.instagram, threads: threadsAdapter, linkedin: linkedinAdapter, tiktok: tiktokAdapter });
 
 module.exports = {
+  CODE_ROOT,
   REPO_ROOT,
+  MEDIA_FALLBACK_ROOT,
+  locateRepoFile,
+  locateDependencyFile,
+  resolveMediaPath,
+  isMediaRole,
+  MEDIA_ROLES,
   DEFAULT_ACCOUNTS,
   readJson,
   writeJsonAtomic,
@@ -1150,6 +1210,7 @@ module.exports = {
   renderPlanMarkdown,
   approvePlan,
   verifyDependencies,
+  LEGACY_DM_FOLDER_OVERRIDE_ROLE,
   publicationHash,
   verifyApproval,
   hasCredential,

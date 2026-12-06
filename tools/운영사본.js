@@ -584,25 +584,36 @@ async function 갱신(옵션 = {}) {
     let 승인도구 = null;   // 수신을 실제로 부를 수 있었던 회차에만 채운다 — 아래 장부 push 뒤 확정알림을 이 회차에서만 부른다(GA9)
     if (옵션.실행 && !옵션.부른곳) {
       try {
-        // 시험 자리(node --test 자식이거나 운영 사본이 임시 폴더 아래)에서는 시험용 SYNK_PREVIEW_APPROVAL_STATE를 줬을 때만 받는다 —
-        // 시험 파일을 node로 바로 돌려도 실제 봇 토큰 · 기본 상태로 운영 텔레그램 수신이 돌지 않게(교차 검수 CB2)
+        // 시험 자리(node --test 자식이거나 운영 사본이 임시 폴더 아래)에서는 시험용 SYNK_PREVIEW_APPROVAL_STATE 또는
+        // SYNK_TELEGRAM_ACTIONS_STATE를 줬을 때만 받는다 — 시험 파일을 node로 바로 돌려도 실제 봇 토큰 · 기본 상태로 운영 텔레그램 수신이 돌지 않게(교차 검수 CB2).
+        // 텔레그램 액션(act:)도 같은 getUpdates 한 번에 받는다(설계 2.2 CA8) — 대기있음은 시안 대기 || 액션 대기를 본다
         const 시험자리 = Boolean(process.env.NODE_TEST_CONTEXT) || 임시폴더안(f.운영사본);
         const 시험상태 = process.env.SYNK_PREVIEW_APPROVAL_STATE;
-        if (!시험자리 || 시험상태) {
+        const 시험액션상태 = process.env.SYNK_TELEGRAM_ACTIONS_STATE;
+        if (!시험자리 || 시험상태 || 시험액션상태) {
           const 도구 = require('./시안승인.js');
+          const 액션도구 = require('./lib/텔레그램액션.js');
           // 운영 기본 상태는 이 모듈 · 시안승인 모듈을 불러온 때의 LOCALAPPDATA와 사용자 기본 폴더 기준으로 본다(GA11).
           // 지금 환경의 기본 경로는 빼다 — 시험은 시험용 LOCALAPPDATA 아래 기본 경로로 운영 판을 흉내 내고(예약받기는 별도 state를 거절, GB1),
           // 로드 뒤 LOCALAPPDATA를 바꿔 운영 설정을 물려받는 구성은 바로 아래 격리망검사가 막는다
           const 운영기본상태들 = [도구.기본상태경로({ LOCALAPPDATA: 시작로컬앱 }), ...도구.로드때운영상태경로들()];
-          if (시험자리 && 운영기본상태들.some((p) => 도구.같은실경로(시험상태, p))) {
+          const 운영액션상태들 = [액션도구.기본상태경로({ LOCALAPPDATA: 시작로컬앱 }), ...액션도구.로드때운영상태경로들()];
+          // 시험 자리에서는 실제로 쓰일 경로(명시하지 않았으면 지금 환경의 기본 경로)를 본다 — 하나만 명시해도 다른 하나가 운영 기본으로 새지 않게
+          const 쓸시안상태 = 도구.상태경로(process.env);
+          const 쓸액션상태 = 액션도구.상태경로(process.env);
+          if (시험자리 && 운영기본상태들.some((p) => 도구.같은실경로(쓸시안상태, p))) {
             // 시험 자리에서 그 변수가 운영 기본 상태(정션 · 링크로 같은 곳 포함)를 가리키면 절대 받지 않는다(GC1 · GA11)
             시안승인 = { ok: true, skipped: true, 이유: '시험 자리 — SYNK_PREVIEW_APPROVAL_STATE가 운영 기본 상태라 받지 않는다' };
-          } else if (시험자리 && 도구.격리망검사({ 격리: true }, process.env)) {
-            // 시험 자리인데 지금 봇 토큰이 운영 봇(모듈 로드 때 붙잡은 토큰 포함)과 같거나 별도 시험 토큰이 없다 — 운영 큐를 먹지 않게(GA11)
+          } else if (시험자리 && !액션도구.꺼짐인가(process.env) && 운영액션상태들.some((p) => 도구.같은실경로(쓸액션상태, p))) {
+            // 텔레그램 액션 state도 같다 — 시험 자리에서 운영 액션 state를 읽거나 쓰지 않는다(CA6)
+            시안승인 = { ok: true, skipped: true, 이유: '시험 자리 — SYNK_TELEGRAM_ACTIONS_STATE가 운영 기본 상태라 받지 않는다' };
+          } else if (시험자리 && (도구.격리망검사({ 격리: true }, process.env) || 액션도구.격리망검사({ 격리: true }, process.env))) {
+            // 시험 자리인데 지금 봇 토큰이 운영 봇(모듈 로드 때 붙잡은 토큰 포함)과 같거나 별도 시험 토큰이 없다 — 운영 큐를 먹지 않게(GA11).
+            // 액션 쪽 검사도 함께 본다(GC2) — 기본 설정 파일 없이 SYNK_TELEGRAM_ENV · 환경변수 토큰으로만 운영 봇을 쓰는 구성의 임시 사본도 막는다
             시안승인 = { ok: true, skipped: true, 이유: '시험 자리 — 운영 봇 토큰이라 받지 않는다' };
           } else if (!도구.대기있음({ env: process.env })) {
-            // 받을 시안(대기 · 최근 7일 결정)이 없거나 꺼져 있으면 추가 git fetch도 텔레그램도 부르지 않는다(교차 검수 telegram-preview-impl-r2 GA5)
-            const 끔 = String(process.env.SYNK_PREVIEW_APPROVAL_ENABLED || '').trim().toLowerCase() === 'off';
+            // 받을 시안(대기 · 최근 7일 결정)도 액션(sending · pending)도 없거나 꺼져 있으면 추가 git fetch도 텔레그램도 부르지 않는다(GA5 · CA8)
+            const 끔 = !도구.시안켬(process.env) && 액션도구.꺼짐인가(process.env);
             시안승인 = { ok: true, skipped: true, 이유: 끔 ? 'SYNK_PREVIEW_APPROVAL_ENABLED=off' : '대기 없음' };
           } else {
             // 원격 장부를 미리 읽어 넘기지 않는다 — 예약받기가 getUpdates로 처리할 새 결정이 있을 때만, 판정 직전에
@@ -654,7 +665,7 @@ async function 갱신(옵션 = {}) {
     }
     // 시안 승인 확인 답장(GA9) — 고르심 장부가 origin에 오른 직후(이번에 올렸거나, 고칠 것도 남은장부도 없어 이미 올라가 있음)에만
     // 최종 장부를 보고 보낸다. 확인 답장과 최종 집계가 어긋나지 않게. 무슨 일이 나도 갱신을 막지 않는다
-    if (승인도구 && 시안승인) {
+    if (승인도구 && 시안승인 && 승인도구.시안켬(process.env)) {
       const 고르심장부 = 'docs/_ops/고르심기록.jsonl';
       const 이번에올림 = Boolean(장부 && 장부.결과 === '올림' && 다시올릴.includes(고르심장부) && !(장부.남김 || []).includes(고르심장부));
       const 이미올라감 = !다시올릴.includes(고르심장부) && !기록.includes(고르심장부) && !남은[고르심장부];

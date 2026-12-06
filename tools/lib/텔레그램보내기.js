@@ -33,8 +33,29 @@ function 줄값풀기(원문) {
   return q ? q[2].trim() : s;
 }
 
-/** 설정 파일에서 TELEGRAM_BOT_TOKEN과 TELEGRAM_ALLOWED_USERS를 읽는다. 값 원문은 반환하되 밖으로 찍지 않는다. */
+/**
+ * 시험 전용 봇 토큰(SYNK_TELEGRAM_TEST_BOT_TOKEN) → 정규화한 토큰 또는 ''.
+ *   시험 자리(NODE_TEST_CONTEXT, 호출 env · 프로세스 환경)이거나 호출자가 격리(별도 state · 장부)라고 밝힌 호출에서만 쓴다 —
+ *   운영 기본 상태 비시험 프로세스에서는 이 값이 있어도 언제나 빈 값이다. 프로세스가 물려받은 SYNK_TELEGRAM_BOT_TOKEN은 운영 토큰으로
+ *   보호되므로(텔레그램액션.js 시작토큰), 시험 봇은 이 전용 변수나 SYNK_TELEGRAM_BOT_TOKEN을 비운 SYNK_TELEGRAM_ENV로만 넘긴다
+ */
+function 시험봇토큰(환경 = process.env, { 격리 = false } = {}) {
+  // 부모가 격리 판정 뒤 넘긴 표지(SYNK_TELEGRAM_ISOLATED=1)도 격리다(v6 GB1) — 비시험 자식 프로세스가 시험 토큰을 무시하고 운영 토큰으로 보내지 않게
+  if (!격리 && !격리표지(환경) && !(환경?.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT)) return '';
+  return 줄값풀기(String(환경?.SYNK_TELEGRAM_TEST_BOT_TOKEN || '').replace(/^\uFEFF/, '').replace(/\r/g, ''));
+}
+/** 부모가 격리라고 밝힌 표지 — SYNK_TELEGRAM_ISOLATED=1 */
+const 격리표지 = (환경) => String(환경?.SYNK_TELEGRAM_ISOLATED || '').trim() === '1';
+/** 시험 봇 토큰을 쓸 호출이면 그 토큰을 SYNK_TELEGRAM_BOT_TOKEN 자리에 넣은 환경 사본, 아니면 받은 환경 그대로 */
+function 시험토큰환경(환경 = process.env, { 격리 = false } = {}) {
+  const t = 시험봇토큰(환경, { 격리 });
+  return t ? { ...환경, SYNK_TELEGRAM_BOT_TOKEN: t } : 환경;
+}
+
+/** 설정 파일에서 TELEGRAM_BOT_TOKEN과 TELEGRAM_ALLOWED_USERS를 읽는다. 값 원문은 반환하되 밖으로 찍지 않는다.
+ *  시험 자리에서 SYNK_TELEGRAM_TEST_BOT_TOKEN을 주면 SYNK_TELEGRAM_BOT_TOKEN보다 먼저 그 시험 봇을 쓴다 */
 function 설정읽기(환경 = process.env) {
+  환경 = 시험토큰환경(환경 || {});
   if (환경.SYNK_TELEGRAM_BOT_TOKEN) {
     const allowed = String(환경.SYNK_TELEGRAM_ALLOWED_USERS || '')
       .split(/[\s,;]+/)
@@ -133,6 +154,57 @@ async function 보내기(target, text, { silent = false, timeout = 기본한도m
   return { ok: false, error: String(desc).replace(/\d{6,}:[A-Za-z0-9_-]{20,}/g, '[숨김]').slice(0, 200) };
 }
 
+/** 보내기동기 자식에게 넘길 환경 — 부모 판정(설정읽기)이 시험 토큰을 골랐으면 그 토큰을 SYNK_TELEGRAM_BOT_TOKEN에 싣고 시험 자리를 전파한다 */
+function 자식발송환경(env = process.env) {
+  const e = env || {};
+  const 시험 = 시험봇토큰(e);
+  if (!시험) return e;
+  const 자식 = { ...e, SYNK_TELEGRAM_BOT_TOKEN: 시험 };
+  if (!자식.NODE_TEST_CONTEXT && !격리표지(e) && process.env.NODE_TEST_CONTEXT) 자식.NODE_TEST_CONTEXT = process.env.NODE_TEST_CONTEXT;
+  return 자식;
+}
+
+/**
+ * CLI 직접 실행의 격리 판정(v6 GB1) — 격리 환경이면 시험 전용 봇(SYNK_TELEGRAM_TEST_BOT_TOKEN)으로만 보낸다 → { 격리, env } 또는 { 격리, error }.
+ *   격리 = SYNK_TELEGRAM_ISOLATED=1, 또는 SYNK_TELEGRAM_ACTIONS_STATE · SYNK_PREVIEW_APPROVAL_STATE가 운영 기본이 아닌 별도 state(판정 실패도 격리로 본다).
+ *   자식 프로세스는 프로세스 환경이 물려준 SYNK_TELEGRAM_BOT_TOKEN · SYNK_TELEGRAM_ENV가 시험 봇인지 운영 봇인지 가를 수 없으므로
+ *   격리에서는 그 둘을 믿지 않는다(fail-closed) — 시험 전용 토큰이 없거나 운영 설정 파일 토큰과 같으면 보내지 않는다
+ */
+const 시작액션기본상태 = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', 'telegram-actions', 'state.json');
+const 시작시안기본상태 = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', 'preview-approval', 'state.json');
+
+function 실경로풀기(p) {
+  const abs = path.resolve(String(p));
+  try { return fs.realpathSync.native ? fs.realpathSync.native(abs) : fs.realpathSync(abs); } catch { /* 아직 없는 파일 */ }
+  const dir = path.dirname(abs);
+  try { return path.join(fs.realpathSync.native ? fs.realpathSync.native(dir) : fs.realpathSync(dir), path.basename(abs)); } catch { return abs; }
+}
+function 같은경로인가(a, b) {
+  const ra = 실경로풀기(a), rb = 실경로풀기(b);
+  return process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
+}
+
+function CLI격리판정(env = process.env) {
+  const e = env || {};
+  const 로컬 = e.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  let 격리 = 격리표지(e);
+  if (!격리 && String(e.SYNK_TELEGRAM_ACTIONS_STATE || '').trim()) {
+    const 기본들 = [path.join(로컬, 'synk', 'telegram-actions', 'state.json'), 시작액션기본상태];
+    try { 격리 = !기본들.some((p) => 같은경로인가(e.SYNK_TELEGRAM_ACTIONS_STATE, p)); } catch { 격리 = true; }
+  }
+  if (!격리 && String(e.SYNK_PREVIEW_APPROVAL_STATE || '').trim()) {
+    const 기본들 = [path.join(로컬, 'synk', 'preview-approval', 'state.json'), 시작시안기본상태];
+    try { 격리 = !기본들.some((p) => 같은경로인가(e.SYNK_PREVIEW_APPROVAL_STATE, p)); } catch { 격리 = true; }
+  }
+  if (!격리) return { 격리: false, env: e };
+  const 시험 = 시험봇토큰(e, { 격리: true });
+  if (!시험) return { 격리: true, error: '격리 규칙: 격리 환경에서는 SYNK_TELEGRAM_TEST_BOT_TOKEN(시험 전용 봇)으로만 보낸다 — 운영 봇으로 보내지 않는다' };
+  const { SYNK_TELEGRAM_BOT_TOKEN: _토큰, SYNK_TELEGRAM_ENV: _설정, SYNK_TELEGRAM_TEST_BOT_TOKEN: _시험, ...기본env } = e;
+  const 운영 = 설정읽기(기본env).token;
+  if (운영 && 운영 === 시험) return { 격리: true, error: '격리 규칙: 시험 전용 봇 토큰이 운영 봇 토큰과 같다 — 보내지 않는다' };
+  return { 격리: true, env: { ...e, SYNK_TELEGRAM_BOT_TOKEN: 시험, SYNK_TELEGRAM_ISOLATED: '1' } };
+}
+
 /** 기존 동기 호출자(헤르메스보내기.js · 크레딧실행.js · 텔레그램승인.js)용 동기 발송 래퍼. */
 function 보내기동기(target, text, { silent = false, timeout = 기본한도ms, env = process.env, spawn = spawnSync } = {}) {
   const cfg = 설정읽기(env);
@@ -155,7 +227,10 @@ function 보내기동기(target, text, { silent = false, timeout = 기본한도m
   try {
     const args = [__filename, '--파일', file, '--대상', String(target), '--시간제한', String(timeout)];
     if (silent) args.push('--무음');
-    const r = spawn(process.execPath, args, { encoding: 'utf8', windowsHide: true, timeout: timeout + 5000, env });
+    // 부모가 시험 토큰으로 판정했으면 자식도 같은 토큰으로 보낸다(v6 GB3) — 치환한 SYNK_TELEGRAM_BOT_TOKEN을 싣고,
+    // 부모 프로세스의 시험 자리(NODE_TEST_CONTEXT)도 넘겨 자식의 판정이 부모와 갈리지 않게 한다
+    const 자식env = 자식발송환경(env);
+    const r = spawn(process.execPath, args, { encoding: 'utf8', windowsHide: true, timeout: timeout + 5000, env: 자식env });
     const out = String(r.stdout || '').trim();
     let parsed = null;
     for (const line of [out, ...out.split(/\r?\n/).reverse()]) {
@@ -170,7 +245,7 @@ function 보내기동기(target, text, { silent = false, timeout = 기본한도m
   }
 }
 
-module.exports = { 기본대상, 최대길이, 기본한도ms, 설정읽기, 대상확인, 본문다듬기, 보내기, 보내기동기 };
+module.exports = { 기본대상, 최대길이, 기본한도ms, 시험봇토큰, 시험토큰환경, 격리표지, 자식발송환경, CLI격리판정, 설정읽기, 대상확인, 본문다듬기, 보내기, 보내기동기 };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
@@ -183,7 +258,13 @@ if (require.main === module) {
     console.error('쓰는 법: node tools/lib/텔레그램보내기.js --파일 <보낼 글.txt> [--대상 telegram:6017495834] [--무음]');
     process.exit(2);
   }
-  보내기(대상, fs.readFileSync(파일, 'utf8'), { silent: 무음, timeout: 제한 })
+  // 격리 환경(SYNK_TELEGRAM_ISOLATED=1 · 별도 state)에서는 시험 전용 봇으로만 보낸다(v6 GB1)
+  const 판 = CLI격리판정(process.env);
+  if (판.error) {
+    console.log(JSON.stringify({ ok: false, error: 판.error, delivery: 'not-started', 코드: 2 }));
+    process.exit(2);
+  }
+  보내기(대상, fs.readFileSync(파일, 'utf8'), { silent: 무음, timeout: 제한, env: 판.env })
     .then((r) => {
       console.log(JSON.stringify(r));
       process.exit(r.ok ? 0 : 1);

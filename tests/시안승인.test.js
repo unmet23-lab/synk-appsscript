@@ -887,7 +887,11 @@ test('22. (GB3) 격리 모드는 주입 fetch나 별도 봇 설정 없이 운영
   // 운영과 다른 시험 봇 설정 파일(SYNK_TELEGRAM_ENV)을 주면 격리라도 부를 수 있다
   const 시험env = path.join(판.폴더, 'test.env'); fs.writeFileSync(시험env, `TELEGRAM_BOT_TOKEN=987654321:${'T'.repeat(32)}\n`);
   assert.equal(승인.격리망검사({ 격리: true }, { LOCALAPPDATA: 판.env.LOCALAPPDATA, SYNK_TELEGRAM_ENV: 시험env }), null);
-  assert.equal(승인.격리망검사({ 격리: false }, {}), null, '정본(운영) 받기는 그대로');
+  // 정본(운영) 받기는 그대로 — 시험 자리(NODE_TEST_CONTEXT)에서는 실제 운영 telegram.env를 보호하므로 비시험 자리에서 정본 동작을 확인한다
+  const 앞시험맥락 = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  try { assert.equal(승인.격리망검사({ 격리: false }, {}), null, '정본(운영) 받기는 그대로'); }
+  finally { if (앞시험맥락 !== undefined) process.env.NODE_TEST_CONTEXT = 앞시험맥락; }
 });
 
 test('23. (GB4 · CA3) 원격장부글 없는 정본 받기는 판정 직전에 origin 장부를 읽어 PC 결정이면 지연응답, 이미 origin에 있는 예측은 되살리지 않는다', async (t) => {

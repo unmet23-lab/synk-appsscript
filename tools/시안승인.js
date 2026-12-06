@@ -17,7 +17,8 @@
  *   node tools/시안승인.js 기다리기 <묶음> [--초 300] [--간격 15]
  *   node tools/시안승인.js 닫기 <묶음> --까닭 "<…>"     텔레그램 대기만 로컬에서 닫는다(공개 장부의 닫음은 tools/고르심장부.js 닫기)
  *   공통: --장부 <별도 장부> — 반드시 SYNK_PREVIEW_APPROVAL_STATE=<기본과 다른 state.json>과 함께(둘 중 하나만 별도이거나 state가 저장소 안이면 종료 2).
- *        격리(시험) 모드는 SYNK_TELEGRAM_BOT_TOKEN · SYNK_TELEGRAM_ENV로 시험 봇을 따로 줘야 텔레그램을 부른다(그 값이 운영 봇 토큰과 같으면 종료 2).
+ *        격리(시험) 모드는 시험 전용 SYNK_TELEGRAM_TEST_BOT_TOKEN이나 SYNK_TELEGRAM_BOT_TOKEN을 비운 SYNK_TELEGRAM_ENV로 시험 봇을 따로 줘야
+ *        텔레그램을 부른다(그 값이 운영 봇 토큰과 같으면 종료 2). 프로세스가 물려받은 SYNK_TELEGRAM_BOT_TOKEN은 언제나 운영 토큰으로 보호한다.
  *        별도 state는 운영 상태 폴더 밖에 둔다(정션 · 링크로 같은 폴더를 가리켜도 거절) — 피드백 · 잠금은 state 이름에 묶인다
  *        (state.json → feedback.jsonl · state.lock.sqlite, x.json → x.feedback.jsonl · x.lock.sqlite).
  *
@@ -30,7 +31,10 @@
  * 세션 워크트리에서 --장부 없이 받기 · 기다리기를 하면 공용 작업본의 장부에 쓰고 곧바로 origin에 올린다(보내기는 자기 작업본).
  *            게시는 자식 프로세스로 돌아 받기 마감을 지키고, 못 올리면 state의 pendingPush가 남아 다음 받기가 새 결정 없이도 다시 올린다.
  *            예약받기동기({ 시간제한ms }) — 동기 main용(자식 프로세스).
- * 상태: %LOCALAPPDATA%\synk\preview-approval\state.json(+ feedback.jsonl, state.lock.sqlite — node:sqlite OS 잠금, 프로세스가 죽으면 커널이 바로 푼다). SYNK_PREVIEW_APPROVAL_ENABLED=off면 받기를 건너뛴다.
+ * 상태: %LOCALAPPDATA%\synk\preview-approval\state.json(+ feedback.jsonl, state.lock.sqlite — node:sqlite OS 잠금, 프로세스가 죽으면 커널이 바로 푼다). SYNK_PREVIEW_APPROVAL_ENABLED=off면 시안(ap: · 답장)만 끈다.
+ * 텔레그램 액션(2026-12-06, docs/설계_자동화_3대파이프라인_20261206.md 2절): 같은 getUpdates에서 act:<토큰>:(ok|no) 버튼을 tools/lib/텔레그램액션.js 콜백수신으로 넘긴다.
+ *   SYNK_TELEGRAM_ACTIONS_ENABLED=off면 액션만 끈다. 둘 다 꺼야 받기를 건너뛴다. 대기있음 · 예약받기는 시안 대기 || 액션 대기(sending · pending)를 본다.
+ *   격리(시험) 시안 수신은 SYNK_TELEGRAM_ACTIONS_STATE(또는 액션상태파일)를 줬을 때만 액션을 다룬다 — 운영 액션 state를 건드리지 않게.
  * 끝 코드: 0 됨(바쁨 · 건너뜀 포함) · 1 받지 않음 · 전송 실패 · 409 · 잠금 잃음 · 2 격리 규칙 · 쓰는 법 · 3 기다리기 시간 끝.
  * 시험: node --test tests/시안승인.test.js
  */
@@ -42,9 +46,10 @@ const { spawnSync, spawn: spawn비동기 } = require('node:child_process');
 
 const 장부도구 = require('./고르심장부.js');
 const tg = require('./lib/텔레그램시안.js');
-const { 기본대상 } = require('./lib/텔레그램보내기.js');
+const { 기본대상, 시험봇토큰, 시험토큰환경 } = require('./lib/텔레그램보내기.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const { OS잠금, 잠금잃음 } = require('./lib/OS잠금.js');
+const 액션 = require('./lib/텔레그램액션.js');
 
 const 뿌리 = path.resolve(__dirname, '..');
 const 정본상대 = 'docs/_ops/고르심기록.jsonl';
@@ -89,9 +94,10 @@ function 기본상태경로(env = process.env) {
 const 시작로컬앱 = process.env.LOCALAPPDATA || '';
 // 운영 토큰은 로드 때 환경의 운영 설정 파일(telegram.env · hermes/.env)에서 읽는다 — 시험이 넘긴 SYNK_TELEGRAM_BOT_TOKEN · SYNK_TELEGRAM_ENV는
 // 운영 토큰이 아니므로 뺀다(그 값까지 운영으로 붙잡으면 시험 봇을 넘긴 CLI 시험이 모두 거절된다)
-const 시작운영토큰 = (() => {
-  try { const { SYNK_TELEGRAM_BOT_TOKEN: _t, SYNK_TELEGRAM_ENV: _e, ...기본 } = process.env; return String(tg.설정읽기(기본).token || ''); } catch { return ''; }
-})();
+// 토큰 판정은 텔레그램액션.js가 내보내는 공용 규칙을 그대로 쓴다(BOM · CRLF · 공백 · 따옴표 정규화, GA1 · CA1 · GB3 · CB1)
+const 시작운영토큰 = 액션.시작토큰.운영;
+// 로드 때 프로세스 환경의 SYNK_TELEGRAM_BOT_TOKEN은 시험 자리 여부와 상관없이 운영 토큰 후보다(액션과 같은 값, v5 GB1)
+const 시작환경토큰 = 액션.시작토큰.환경;
 /** 모듈 로드 때 기준의 운영 기본 상태 경로들 — 로드 때 LOCALAPPDATA · 사용자 기본 폴더(GA11) */
 function 로드때운영상태경로들() {
   return [기본상태경로({ LOCALAPPDATA: 시작로컬앱 }), 기본상태경로({ LOCALAPPDATA: path.join(os.homedir(), 'AppData', 'Local') })];
@@ -194,19 +200,35 @@ function 격리판정({ 장부, env = process.env, 기본장부 = 장부도구.�
  *  SYNK_TELEGRAM_BOT_TOKEN · SYNK_TELEGRAM_ENV로 넘겼더라도 그 값이 운영 토큰과 같으면 거절한다 — 운영 getUpdates 큐를 먹지 않게(GB3 · GA8).
  *  → null(허용) 또는 거절 결과 */
 function 격리망검사(판, env, fetchImpl) {
-  if (!판.격리 || fetchImpl) return null;
-  const { SYNK_TELEGRAM_BOT_TOKEN: _토큰, SYNK_TELEGRAM_ENV: _설정, ...기본env } = env || {};
-  const 운영토큰 = String(tg.설정읽기(기본env).token || '');
-  const 지금토큰 = String(tg.설정읽기(env || {}).token || '');
+  // fetchImpl을 주입했으면 실제 텔레그램을 부르지 않는다. 시험 자리(NODE_TEST_CONTEXT)는 운영 기본 상태(비격리)라도
+  // 전역 fetch로 운영 봇을 부르지 못하게 토큰을 대조한다(GA2) — 운영 getUpdates 큐를 먹지 않게
+  if (fetchImpl) return null;
+  const 시험 = Boolean(process.env.NODE_TEST_CONTEXT || env?.NODE_TEST_CONTEXT);
+  if (!판.격리 && !시험) return null;
+  // 시험 전용 봇(SYNK_TELEGRAM_TEST_BOT_TOKEN)을 줬으면 그 토큰으로 판정한다 — 발송도 같은 토큰을 쓴다(v5 GB1)
+  const 시험토큰 = 시험봇토큰(env || {}, { 격리: 판.격리 });
+  env = 시험토큰환경(env || {}, { 격리: 판.격리 });
+  const { SYNK_TELEGRAM_BOT_TOKEN: _토큰, SYNK_TELEGRAM_ENV: _설정, ...기본env } = env;
+  const 운영토큰 = 액션.기본설정토큰(기본env).token;
+  const 지금들 = 액션.지금토큰들(env);
+  const 운영인가 = (x) => x === 운영토큰 || x === 시작운영토큰 || x === 시작환경토큰 || 액션.시작토큰.운영들.includes(x);
+  if (!판.격리) {
+    // 시험 자리의 운영 기본 상태(정본) 호출(GA2 · GA1 · CA1) — 텔레그램액션.js의 공용 판정과 같다.
+    //   ① 지금 토큰이 운영 봇 토큰(지금 설정 파일 · 모듈 로드 때 붙잡은 토큰)이면 거절
+    //   ② 기본 설정 파일에서 운영 토큰을 못 읽는(없음 · 빈 값 · 읽기 실패) 환경변수 전용 호스트에서 프로세스 환경이 물려준
+    //      SYNK_TELEGRAM_BOT_TOKEN으로 부르면 거절 — 대조할 운영 토큰이 없으므로 운영 봇일 수 있다
+    // 호출 env로만 넘긴 다른 시험 토큰 · 토큰 없는 판은 예전처럼 허용한다
+    return 액션.기본상태토큰검사(env);
+  }
   // 설정 파일에서 운영 토큰을 하나도 찾지 못했다 — 운영 봇이 환경변수로만 들어온 구성일 수 있어 대조할 길이 없다.
   // 별도 시험 봇 설정 파일(SYNK_TELEGRAM_ENV)을 명시하지 않았으면 거절한다(fail-closed, final2 GC1)
-  if (!운영토큰 && !시작운영토큰 && !String(env?.SYNK_TELEGRAM_ENV || '').trim()) {
-    return { ok: false, 코드: 2, error: '격리 규칙: 운영 봇 토큰을 설정 파일에서 찾지 못해 대조할 수 없다 — 별도 장부 · 상태로 시험할 때는 SYNK_TELEGRAM_ENV로 시험 봇 설정 파일을 따로 준다' };
+  if (!운영토큰 && !시작운영토큰 && !시작환경토큰 && !시험토큰 && !String(env.SYNK_TELEGRAM_ENV || '').trim()) {
+    return { ok: false, 코드: 2, error: '격리 규칙: 운영 봇 토큰을 설정 파일에서 찾지 못해 대조할 수 없다 — 별도 장부 · 상태로 시험할 때는 SYNK_TELEGRAM_TEST_BOT_TOKEN이나 SYNK_TELEGRAM_ENV로 시험 봇을 따로 준다' };
   }
   // 지금 환경에서 운영 토큰을 못 찾아도(환경변수로만 운영 토큰이 들어온 구성, 로드 뒤 LOCALAPPDATA를 바꾼 경우) 모듈 로드 때 붙잡은
   // 운영 토큰과 같으면 거절한다 — 운영 getUpdates 큐를 먹지 않게(GA11)
-  if (지금토큰 && 지금토큰 !== 운영토큰 && 지금토큰 !== 시작운영토큰) return null;
-  return { ok: false, 코드: 2, error: '격리 규칙: 별도 장부 · 상태로 시험할 때는 운영 봇 토큰을 쓰지 않는다 — SYNK_TELEGRAM_BOT_TOKEN 또는 SYNK_TELEGRAM_ENV로 운영과 다른 시험 봇을 준다' };
+  if (지금들.length && !지금들.some(운영인가)) return null;
+  return { ok: false, 코드: 2, error: '격리 규칙: 별도 장부 · 상태로 시험할 때는 운영 봇 토큰을 쓰지 않는다 — SYNK_TELEGRAM_TEST_BOT_TOKEN 또는 SYNK_TELEGRAM_BOT_TOKEN을 비운 SYNK_TELEGRAM_ENV로 운영과 다른 시험 봇을 준다' };
 }
 
 /**
@@ -273,10 +295,22 @@ function 게시준비(판, opts = {}) {
 
 // ── 상태 파일 ────────────────────────────────────────────────────────────────
 
+/** 시안 state.json이 JSON으로는 읽히지만 상태 모양(일반 객체 · items 객체)이 아니다 — null · 배열 · 수 · items 배열 등(GA3) */
+class 상태모양오류 extends Error {
+  constructor(message) { super(message); this.code = 'INVALID_PREVIEW_STATE_SHAPE'; }
+}
+const 일반객체인가 = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
 function 상태읽기(파일) {
-  let 원문;
-  try { 원문 = fs.readFileSync(파일, 'utf8'); } catch (e) { if (e.code === 'ENOENT') 원문 = ''; else throw e; }
-  const v = 원문.trim() ? JSON.parse(원문) : {};
+  let 바이트;
+  try { 바이트 = 파일 ? fs.readFileSync(파일) : Buffer.alloc(0); } catch (e) { if (e.code === 'ENOENT') 바이트 = Buffer.alloc(0); else throw e; }
+  const 원문 = 바이트.toString('utf8');
+  // 파싱에 실패하면 방금 읽은 바로 그 바이트를 오류에 싣는다(v6 GA2) — 깨진상태보존이 파일을 다시 읽지 않고 이 바이트를 보존하게
+  const 깨짐 = (e) => { try { Object.defineProperty(e, 'rawBytes', { value: 바이트, enumerable: false, configurable: true }); } catch { /* 얼린 오류 */ } return e; };
+  let v;
+  try { v = 원문.trim() ? JSON.parse(원문) : {}; } catch (e) { throw 깨짐(e); }
+  if (!일반객체인가(v)) throw 깨짐(new 상태모양오류(`state.json 최상위가 객체가 아니다(${v === null ? 'null' : Array.isArray(v) ? '배열' : typeof v})`));
+  if (v.items !== undefined && !일반객체인가(v.items)) throw 깨짐(new 상태모양오류('state.json의 items가 객체가 아니다'));
   return {
     schemaVersion: 1,
     last_update_id: Number.isInteger(v.last_update_id) ? v.last_update_id : null,
@@ -304,6 +338,60 @@ function 원자쓰기(파일, 글) {
 }
 const 상태쓰기 = (파일, 상태) => 원자쓰기(파일, `${JSON.stringify(상태, null, 1)}\n`);
 
+/** 깨진 시안 state인가 — JSON 문법 오류이거나 상태 모양이 아닐 때만. 파일 I/O 오류(EBUSY · EPERM · EACCES …)는 깨짐이 아니다 */
+const 깨진상태인가 = (e) => e instanceof SyntaxError || e instanceof 상태모양오류;
+/**
+ * 깨진 시안 state 원문을 옆에 한 번만 보존한다(GA3 · CA2 · Fable #5 · v5 GB2 · v6 GA2 · GA3 · CA1) → 보존 경로.
+ *   보존할 바이트는 상태읽기가 파싱에 실패한 바로 그 버퍼(원오류.rawBytes)다 — 파일을 다시 읽지 않으므로, 두 읽기 사이에 정상본으로
+ *   복원된 파일을 .broken-*으로 잘못 보존하지 않는다(v6 GA2). rawBytes가 없는 오류만 예전처럼 파일을 한 번 읽는다.
+ *   이름은 그 바이트의 SHA-256 앞 8자리(state.json.broken-<sha8>)다. 같은 폴더의 임시 파일에 끝까지 쓴 뒤 fs.linkSync로 최종 이름에
+ *   원자 연결하고 임시 파일을 지운다 — 최종 이름에는 언제나 완전한 내용만 나타난다(v6 GA3 · CA1).
+ *   EEXIST면 기존 보존본을 본다: 같은 바이트면 조용히 넘어가고, 다르면 이전 프로세스가 중단하며 남긴 부분 파일(이름과 해시가 맞지 않음)이므로
+ *   임시 파일을 renameSync로 원자 덮어써 복구한다. 이름 해시까지 맞는 진짜 앞자리 충돌이면 덮어쓰지 않고 더 긴 해시 이름(16 · 64자리)으로 보존한다.
+ *   원본 state.json은 여기서 고치지 않는다. 보존하지 못하면 원래 오류를 던져 그 뒤의 저장(덮어쓰기)까지 가지 않게 한다
+ */
+function 깨진상태보존(파일, 원오류) {
+  let 바이트 = Buffer.isBuffer(원오류?.rawBytes) ? 원오류.rawBytes : null;
+  if (!바이트) { try { 바이트 = fs.readFileSync(파일); } catch { throw 원오류; } }
+  const 해시 = crypto.createHash('sha256').update(바이트).digest('hex');
+  for (const 길이 of [8, 16, 64]) {
+    const 보존 = `${파일}.broken-${해시.slice(0, 길이)}`;
+    const 임시 = `${보존}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+    try {
+      try { fs.writeFileSync(임시, 바이트, { flag: 'wx' }); } catch { throw 원오류; }
+      try { fs.linkSync(임시, 보존); return 보존; } catch (e) { if (e?.code !== 'EEXIST') throw 원오류; }
+      let 있던;
+      try { 있던 = fs.readFileSync(보존); } catch { throw 원오류; }
+      if (있던.equals(바이트)) return 보존;
+      const 있던해시 = crypto.createHash('sha256').update(있던).digest('hex');
+      if (있던해시.slice(0, 길이) !== 해시.slice(0, 길이)) {
+        // 이름과 내용이 맞지 않는 부분 파일 — 완전한 임시 파일로 원자 덮어쓴다
+        try { fs.renameSync(임시, 보존); return 보존; } catch { throw 원오류; }
+      }
+      // 앞자리 해시 충돌(다른 깨진 원문의 완전한 보존본) — 덮어쓰지 않고 더 긴 이름으로
+    } finally {
+      try { fs.rmSync(임시, { force: true }); } catch { /* 무시 */ }
+    }
+  }
+  throw 원오류;
+}
+
+/**
+ * 깨진 시안 state를 다룬다(v6 GA2) → 이어 쓸 상태와 보존 경로.
+ *   파싱에 실패한 바이트와 지금 파일이 다르고 지금 파일이 정상으로 읽히면(그 사이 복원됨) 보존본을 만들지 않고 복원본을 그대로 쓴다 —
+ *   기본값으로 복원본을 덮어쓰지 않게. 그 밖에는 실패한 바로 그 바이트를 보존하고 기본값으로 잇는다
+ */
+function 깨진상태다루기(파일, 원오류) {
+  if (Buffer.isBuffer(원오류?.rawBytes)) {
+    let 지금 = null;
+    try { 지금 = fs.readFileSync(파일); } catch { /* 없거나 읽기 실패 — 아래에서 보존 */ }
+    if (지금 && !지금.equals(원오류.rawBytes)) {
+      try { return { 상태: 상태읽기(파일), 보존: null }; } catch (e) { if (!깨진상태인가(e)) throw e; }
+    }
+  }
+  return { 상태: 상태읽기(''), 보존: 깨진상태보존(파일, 원오류) };
+}
+
 function 대기상태인가(상태, 지금 = Date.now()) {
   // 못 올린 결정(pendingPush)과 게시 확인을 기다리는 확인 답장(pendingConfirm)도 받을 일이다(GA1 · GA9)
   if (상태.pendingPush) return true;
@@ -311,10 +399,39 @@ function 대기상태인가(상태, 지금 = Date.now()) {
     || (['approved', 'rejected', 'closed'].includes(it.status) && 지금 - Date.parse(it.decidedAt || it.closedAt || it.sentAt || 0) < 최근결정ms)));
 }
 
-/** 받을 일이 있는가(운영사본 갱신이 git fetch · 예약받기 전에 본다 — GA5). 끔 스위치면 false, state를 못 읽으면 true(예약받기가 오류를 알린다) */
-function 대기있음({ env = process.env, 상태파일, 지금 = Date.now() } = {}) {
-  if (String(env.SYNK_PREVIEW_APPROVAL_ENABLED || '').trim().toLowerCase() === 'off') return false;
-  try { return 대기상태인가(상태읽기(상태파일 || 상태경로(env)), 지금); } catch { return true; }
+const 시험자리인가 = (env) => Boolean(process.env.NODE_TEST_CONTEXT || env?.NODE_TEST_CONTEXT);
+
+const 시안켬 = (env = process.env) => String(env.SYNK_PREVIEW_APPROVAL_ENABLED || '').trim().toLowerCase() !== 'off';
+
+/** 시안 state가 운영 기본이 아닌 별도(시험) 경로인가 — 대기있음 · 예약받기동기가 격리판정 없이 가린다 */
+function 시안격리인가(env = process.env, 상태파일) {
+  const 상태 = 상태파일 ? path.resolve(상태파일) : 상태경로(env);
+  return !운영기본상태경로들(env).some((p) => 같은실경로(상태, p));
+}
+
+/** 텔레그램 액션(act:)을 이 수신에서 다루는가(CA8) — 켜져 있고, 시안 수신이 격리(시험)면 액션 state를 명시했을 때만.
+ *  격리 시안 시험이 운영 액션 state를 읽지도 쓰지도 않게 한다 */
+function 액션사용인가({ env = process.env, 격리 = false, 액션상태파일 } = {}) {
+  if (액션.꺼짐인가(env)) return false;
+  return !격리 || Boolean(env.SYNK_TELEGRAM_ACTIONS_STATE || 액션상태파일);
+}
+
+/** 텔레그램 액션 대기 — 깨진 액션 state · 경로 오류가 예약받기 · 운영사본 갱신을 예외로 깨뜨리지 않게 감싼다(CA3).
+ *  예외면 true(받기가 오류를 알린다) */
+function 액션대기있음(opts) {
+  try { return 액션.대기있음(opts); } catch { return true; }
+}
+
+/** 받을 일이 있는가(운영사본 갱신이 git fetch · 예약받기 전에 본다 — GA5) — 시안 대기 || 텔레그램 액션 대기(sending · pending, CA8).
+ *  끔 스위치면 그쪽은 false, 시안 state를 못 읽으면 true(예약받기가 오류를 알린다) */
+function 대기있음({ env = process.env, 상태파일, 액션상태파일, 지금 = Date.now() } = {}) {
+  if (시안켬(env)) {
+    let 시안대기;
+    try { 시안대기 = 대기상태인가(상태읽기(상태파일 || 상태경로(env)), 지금); } catch { 시안대기 = true; }
+    if (시안대기) return true;
+  }
+  if (!액션사용인가({ env, 격리: 시안격리인가(env, 상태파일), 액션상태파일 })) return false;
+  return 액션대기있음({ env, 상태파일: 액션상태파일, 지금 });
 }
 
 /** 5분 넘게 sending으로 남은 예약(발송 결과를 모름)을 지운다 → 지운 수 */
@@ -349,8 +466,8 @@ const 해시 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex'
 // 「비밀 키 · 인증키 · API 키」처럼 비밀임이 분명한 꼴만 잡는다(GC9 · CC3)
 const 비밀키 = '(?<![A-Za-z0-9_])(?:[A-Za-z0-9_-]*(?:api[_-]?key|secret|password|passwd|token)|비밀번호|비번|암호|(?:비밀|인증|보안|접근|API)\\s*키)';
 
-/** 로컬 보관 전에 비밀값을 가리고 500자로 자른다 */
-function 가리기(글) {
+/** 로컬 보관 전에 비밀값을 가리고 500자(최대)로 자른다 — 텔레그램 액션의 완료 답장은 더 긴 최대를 넘긴다 */
+function 가리기(글, 최대 = 글최대) {
   let s = String(글 ?? '');
   s = s.replace(/bot\d{6,}:[A-Za-z0-9_-]{20,}/g, 'bot[비밀값]')
     .replace(/\d{6,}:[A-Za-z0-9_-]{20,}/g, '[비밀값]')
@@ -367,7 +484,7 @@ function 가리기(글) {
     //   큰따옴표 값은 이스케이프(\")를 건너 닫는 따옴표까지, 작은따옴표 값도 같게, 따옴표 없는 값은 공백 · 닫는 괄호 전까지(쉼표도 값으로 본다)
     .replace(new RegExp(`((["'\`]?)(?:${비밀키})\\2\\s*[:=]\\s*)(?:"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\`(?:\\\\.|[^\`\\\\])*\`|[^\\s}\\]]+)`, 'giu'),
       (전체, 앞) => { const 값 = 전체.slice(앞.length); const q = /^["'\`]/.test(값) && 값.length > 1 && 값.endsWith(값[0]) ? 값[0] : ''; return `${앞}${q}[비밀값]${q}`; });
-  return s.length > 글최대 ? `${s.slice(0, 글최대 - 1)}…` : s;
+  return s.length > 최대 ? `${s.slice(0, 최대 - 1)}…` : s;
 }
 
 const 만족식 = /(좋아|좋네|좋다|좋습니다|좋아요|마음에\s*들|맘에\s*들|최고|완벽|훌륭|딱이|딱 좋|예쁘|예뻐|멋지|멋있|대박|perfect|great|love)/i;
@@ -444,11 +561,11 @@ function 안내글(묶음, 설명) {
 const 대상채팅 = (대상) => ((/^(?:telegram:)?([1-9]\d*)$/.exec(String(대상 || '').trim()) || [])[1] || '');
 
 async function 보내기(o = {}) {
-  const env = o.env || process.env;
+  let env = o.env || process.env;
   const 판 = 격리판정({ 장부: o.장부, env, 기본장부: o._기본장부, 기본상태: o._기본상태 });
   if (!판.ok) return { ok: false, 코드: 2, error: 판.error };
+  env = 시험토큰환경(env, { 격리: 판.격리 });   // 격리 · 시험이면 시험 전용 봇으로 보낸다(v5 GB1)
   const 장부 = 판.장부경로;
-  if (!o.미리보기) { const 망 = 격리망검사(판, env, o.fetchImpl); if (망) return 망; }
   let 장부씀 = false; let 게시 = null; let 게시함 = false; let 게시결과 = null;
   const 게시하기 = async () => {
     if (게시함) return 게시결과;
@@ -466,6 +583,9 @@ async function 보내기(o = {}) {
     const 예측인자 = Boolean(o.누가 || o.맹검 || o.고름 !== undefined);
     if ((!지금 || !지금.예측.length) && !예측인자) throw new 받지않음(`묶음 ${o.묶음}에 예측이 없다 — --편 --단계 --후보 --누가 --고름(또는 --맹검)을 함께 준다`);
     후보검사(지금 && 지금.후보.length ? 지금.후보 : 새후보);
+    // 망 검사는 읽기 전용 입력 검사(묶음 · 후보 · 예측) 바로 뒤, 장부 · state를 쓰거나 텔레그램을 부르기 전에 한다 —
+    // 잘못된 입력은 토큰과 상관없이 코드 1로 알리고, 운영 토큰이면 아무것도 쓰지 않고 코드 2로 멈춘다
+    if (!o.미리보기) { const 망 = 격리망검사(판, env, o.fetchImpl); if (망) return 망; }
     게시 = 게시준비(판, o);
     if (o.미리보기) {
       const 묶음 = 지금 && 지금.후보.length ? 지금 : { 묶음: o.묶음, 편: o.편, 단계: o.단계, 후보: 새후보 };
@@ -697,6 +817,7 @@ async function 확정알림({ 저장소, 장부, env = process.env, fetchImpl, �
     }
   }
   if (!판.ok) return { ok: false, 코드: 2, error: 판.error };
+  env = 시험토큰환경(env, { 격리: 판.격리 });
   const 망 = 격리망검사(판, env, fetchImpl);
   if (망) return 망;
   // 저장소 없이 부르면 공용 작업본(일반) 판이다 — 밀린 게시(pendingPush)가 있으면 확정하지 않는다(final2 GC4)
@@ -775,11 +896,44 @@ async function 확정알림안(판, { env, fetchImpl, 마감, 원격가져오기
   return 결과;
 }
 
+const 꺼짐응답 = '지금은 이 승인 기능이 꺼져 있어요.';
+
 async function 콜백처리(ctx, u) {
   const cq = u.callback_query;
   const 키 = `cb:${cq.id}`;
   const msg = cq.message;
   if (!msg || !허용인가(ctx.cfg, msg.chat, cq.from)) return { 무시: '허용 밖' };
+  // 텔레그램 액션 버튼은 공용 액션 버스로 넘긴다(CA8) — 보류를 돌려주면 아래 받기안이 이 건부터 update_id를 전진하지 않는다
+  if (액션.콜백식.test(String(cq.data || ''))) {
+    if (!ctx.액션.사용) {
+      // 꺼진 쪽 버튼에도 응답해 텔레그램 로딩 표시가 멈추게 한다(CA1)
+      await 후속(ctx, (t) => tg.콜백응답(cq.id, 꺼짐응답, t));
+      return { 무시: '액션 승인 꺼짐' };
+    }
+    let r;
+    try {
+      r = await 액션.콜백수신(u, ctx.cfg, { t: ctx.t, fetchImpl: ctx.액션.fetchImpl, env: ctx.env, 상태파일: ctx.액션.상태파일, 마감: ctx.마감 });
+    } catch (e) {
+      // 격리 위반(코드 2)만 코드 2로 올린다. 파일 I/O · 깨진 JSON · 스키마 · 잠금 같은 일반 예외는 일시 오류(코드 1)로 보류한다(CA1)
+      r = { 보류: '액션 수신 오류', 코드: e?.코드 === 2 ? 2 : 1, error: tg.가림(e?.message || e) };
+    }
+    if (r.코드 === 2) {
+      // 격리 규칙 위반 — 이 update_id부터 전진하지 않고(보류) 받기 전체를 코드 2로 돌려준다(GA2 · CA2)
+      ctx.액션오류 = r.error;
+      return { 보류: '액션 격리 규칙' };
+    }
+    if (r.코드 === 1) {
+      // 일시 오류 — 이 update_id부터 전진하지 않고 다음 회차에 다시 받는다. 받기는 코드 1(ok: false)로 알린다
+      ctx.액션일시오류 = r.error;
+      return { 보류: '액션 수신 일시 오류' };
+    }
+    const { 코드: _코드, error: _오류, ...남김 } = r;
+    return 남김;
+  }
+  if (!ctx.시안켬) {
+    await 후속(ctx, (t) => tg.콜백응답(cq.id, 꺼짐응답, t));
+    return { 무시: '시안 승인 꺼짐' };
+  }
   const m = /^ap:([0-9a-f]{10}):(ok|no|c:([0-3]))$/.exec(String(cq.data || ''));
   if (!m) return { 무시: '모르는 버튼' };
   const it = ctx.상태.items[m[1]];
@@ -831,6 +985,7 @@ async function 메시지처리(ctx, u) {
   const msg = u.message;
   // 시안 메시지에 대한 답장이 아니면 본문을 읽지 않는다(일반 대화 비수집)
   if (!msg || !msg.reply_to_message) return { 무시: '일반 대화' };
+  if (!ctx.시안켬) return { 무시: '시안 승인 꺼짐' };
   if (!허용인가(ctx.cfg, msg.chat, msg.from)) return { 무시: '허용 밖' };
   const it = 항목찾기(ctx.상태, msg.chat.id, msg.reply_to_message.message_id);
   if (!it) {
@@ -937,34 +1092,83 @@ function 원격사건풀기(글) {
 }
 
 async function 받기(opts = {}) {
-  const env = opts.env || process.env;
-  if (String(env.SYNK_PREVIEW_APPROVAL_ENABLED || '').trim().toLowerCase() === 'off') return { ok: true, skipped: true, 이유: 'SYNK_PREVIEW_APPROVAL_ENABLED=off' };
+  let env = opts.env || process.env;
+  const 시안 = 시안켬(env);
+  const 둘다꺼짐 = !시안 && 액션.꺼짐인가(env);
   let 판 = opts._판;
   if (!판) {
     const 공용정본 = !opts.장부 && !opts._기본장부 ? 받기정본() : null;
     판 = 격리판정({ 장부: opts.장부, env, 기본장부: opts._기본장부 || 공용정본?.장부, 기본상태: opts._기본상태 });
     if (판.ok && 공용정본 && !판.격리) 판.저장소 = 공용정본.저장소;
   }
+  const 액션명시 = Boolean(env.SYNK_TELEGRAM_ACTIONS_STATE || opts.액션상태파일);
+  // 시안 · 액션이 모두 꺼졌으면 getUpdates를 건너뛴다(CA8) — 단 판정 실패와 「별도 액션 state + 운영 기본 시안 state」 설정 불일치는
+  // 건너뛰기보다 먼저 종료 2로 알린다(GA2). 둘 다 꺼진 판은 판정이 실패해도 아무것도 읽거나 쓰지 않으므로, 액션을 명시하지 않았으면 예전처럼 건너뛴다
+  if (둘다꺼짐 && !액션명시) return { ok: true, skipped: true, 이유: 'SYNK_PREVIEW_APPROVAL_ENABLED=off' };
   if (!판.ok) return { ok: false, 코드: 2, error: 판.error };
+  // 시험 자리(NODE_TEST_CONTEXT)에서 실제 운영 기본 시안 state(모듈 로드 때 LOCALAPPDATA · 사용자 기본 폴더)로 받으면 fetchImpl을 주입했어도
+  // 거절한다(v6 GA1) — 가짜 업데이트로 운영 state.json의 last_update_id를 옮기지 않게. _기본상태로 임시 폴더를 운영 흉내로 준 시험은 실제 운영 경로가 아니므로 그대로 돈다
+  if (시험자리인가(env) && !판.격리 && 로드때운영상태경로들().some((p) => 같은실경로(판.상태경로, p))) {
+    return { ok: false, 코드: 2, error: '격리 규칙: 시험 자리에서는 실제 운영 시안 승인 state로 받지 않는다 — SYNK_PREVIEW_APPROVAL_STATE와 --장부를 별도 경로로 준다' };
+  }
+  // _기본상태 · _기본장부 주입으로 일반 모드를 흉내 내는 시험이 액션 state를 명시하지 않았으면 액션을 다루지 않는다(CA4) —
+  // 개발 PC의 실제 기본 액션 state.json을 읽거나 쓰지 않게
+  const 모의 = Boolean(opts._기본상태 || opts._기본장부);
+  const 액션사용 = 액션사용인가({ env, 격리: 판.격리, 액션상태파일: opts.액션상태파일 }) && !(모의 && !액션명시);
+  // 별도(시험) 액션 state만 주고 시안 state는 운영 기본이면 거절한다(GA1 · GA2) — 시험 액션을 받으며 운영 시안 state.json의 last_update_id를
+  // 전진시켜 운영 getUpdates 위치를 옮기지 않게. 시안 켜짐 · 꺼짐, 액션 켜짐 · 꺼짐(SYNK_TELEGRAM_ACTIONS_ENABLED=off),
+  // 일반 CLI · 시험 자리, 두 스위치가 모두 꺼진 판까지 언제나 본다(GA2)
+  if (액션명시 && !판.격리) {
+    let 액션판;
+    try { 액션판 = 액션.격리판정({ env, 상태파일: opts.액션상태파일 }); } catch (e) { 액션판 = { ok: false, 코드: 2, error: tg.가림(e?.message || e) }; }
+    if (!액션판.ok) return { ok: false, 코드: 2, error: 액션판.error };
+    if (액션판.격리) {
+      return { ok: false, 코드: 2, error: '격리 규칙: 별도 텔레그램 액션 state만 주고 시안 승인 state는 운영 기본이다 — 운영 시안 state의 수신 위치를 옮기지 않게 SYNK_PREVIEW_APPROVAL_STATE와 --장부도 별도 경로로 준다' };
+    }
+  }
+  if (둘다꺼짐) return { ok: true, skipped: true, 이유: 'SYNK_PREVIEW_APPROVAL_ENABLED=off' };
+  // 시안이 꺼졌고 이 수신이 액션도 다루지 않으면(격리 시안 시험이 액션 state를 주지 않음) 예전처럼 건너뛴다
+  if (!시안 && !액션사용) return { ok: true, skipped: true, 이유: 'SYNK_PREVIEW_APPROVAL_ENABLED=off' };
+  env = 시험토큰환경(env, { 격리: 판.격리 });   // 격리 · 시험이면 시험 전용 봇으로 받는다(v5 GB1)
   const 망 = 격리망검사(판, env, opts.fetchImpl);
   if (망) return 망;
+  // 시안이 꺼진 수신은 깨진 시안 state.json 때문에 액션 수신이 멈추지 않게 한다(GA3) — 깨진 파일은 옆에 보존하고 기본값(last_update_id 없음)으로 잇는다
+  // 잠금 전 사전 읽기와 잠금 안 다시 읽기가 서로 다른 깨진 원문을 보면 둘 다 보존한다(GA1) — 이름이 내용 해시라 같은 원문은 한 파일이다.
+  // 보존한 경로는 받기 결과(깨진시안보존 · 깨진시안보존들)로 돌려 호출자가 알게 한다(CA1)
+  const 깨진시안보존들 = [];
+  const 시안상태읽기 = () => {
+    try { return 상태읽기(판.상태경로); } catch (e) {
+      if (시안 || !깨진상태인가(e)) throw e;   // EBUSY · EPERM · EACCES 같은 I/O 오류는 깨짐이 아니다 — 그대로 오류로 멈춘다(Fable #5)
+      // 파싱에 실패한 바로 그 바이트만 보존한다 — 그 사이 정상본으로 복원됐으면 복원본을 읽어 쓴다(v6 GA2)
+      const { 상태, 보존 } = 깨진상태다루기(판.상태경로, e);
+      if (보존 && !깨진시안보존들.includes(보존)) 깨진시안보존들.push(보존);
+      return 상태;
+    }
+  };
+  const 보존붙이기 = (r) => {
+    if (깨진시안보존들.length) { r.깨진시안보존 = 깨진시안보존들[깨진시안보존들.length - 1]; r.깨진시안보존들 = [...깨진시안보존들]; }
+    return r;
+  };
   if (opts.예약) {
     let s;
-    try { s = 상태읽기(판.상태경로); } catch (e) { return { ok: false, error: `state.json을 읽지 못했다: ${e.message}` }; }
-    if (!대기상태인가(s)) return { ok: true, skipped: true, 이유: '대기 없음' };
+    try { s = 시안상태읽기(); } catch (e) { return { ok: false, error: `state.json을 읽지 못했다: ${e.message}` }; }
+    const 시안대기 = 시안 && 대기상태인가(s);
+    if (!시안대기 && !(액션사용 && 액션대기있음({ env, 상태파일: opts.액션상태파일 }))) return 보존붙이기({ ok: true, skipped: true, 이유: '대기 없음' });
   }
   const cfg = tg.설정읽기(env);
-  if (!cfg.token) return { ok: false, error: 'TELEGRAM_BOT_TOKEN이 없다' };
+  if (!cfg.token) return 보존붙이기({ ok: false, error: 'TELEGRAM_BOT_TOKEN이 없다' });
   const 시작 = Date.now();
   const 한도 = Number(opts.한도ms) > 0 ? Number(opts.한도ms) : opts.예약 ? 예약한도ms : 받기한도ms;
   const 게시 = 게시준비(판, opts);
   // 받기는 기다리지 않는다 — 다른 수신 · 보내기가 OS 잠금을 쥐고 있으면 곧바로 건너뛴다(GA10)
   const 잠금 = 잠그기(잠금경로(판.상태경로), { 기다림ms: 받기잠금ms });
-  if (잠금.busy) return { ok: true, busy: true, reason: '다른 수신이 실행 중' };
+  if (잠금.busy) return 보존붙이기({ ok: true, busy: true, reason: '다른 수신이 실행 중' });
   const fetchImpl = opts.fetchImpl || fetch;
   const ctx = {
     env, cfg, fetchImpl, 잠금, 게시, 장부: 판.장부경로, 상태경로: 판.상태경로, 피드백: 피드백경로(판.상태경로),
-    마감: 시작 + 한도, 장부씀: false, 훅: opts.훅, 상태: null,
+    마감: 시작 + 한도, 장부씀: false, 훅: opts.훅, 상태: null, 시안켬: 시안,
+    // act: 버튼 — 주입한 fetchImpl만 넘긴다(전역 fetch면 액션 쪽 격리망검사가 시험 자리의 운영 봇 토큰을 다시 막는다)
+    액션: { 사용: 액션사용, 상태파일: opts.액션상태파일, fetchImpl: opts.fetchImpl },
     // 원격장부글을 받았거나 격리면 고정, 정본(비격리)인데 못 받았으면 결정 건마다 기록 직전에 origin/master를 새로 읽는다(GA12)
     원격고정: typeof opts.원격장부글 === 'string' || Boolean(판.격리),
     원격사건: typeof opts.원격장부글 === 'string' ? 원격사건풀기(opts.원격장부글) : null,
@@ -975,7 +1179,7 @@ async function 받기(opts = {}) {
   const 결과 = { ok: true, 격리: 판.격리, 게시방식: 게시.종류, 처리: [] };
   let 밀린게시 = false; let 게시세대 = 0; let 확인대기 = false;
   try {
-    ctx.상태 = 상태읽기(판.상태경로);
+    ctx.상태 = 시안상태읽기();
     ctx.정리저장 = 낡은발송정리(ctx.상태) > 0;
     await 받기안(ctx, 결과);
   } catch (e) {
@@ -983,7 +1187,14 @@ async function 받기(opts = {}) {
     if (e instanceof 잠금잃음) 결과.lockLost = true;
     결과.error = tg.가림(e?.message || e);
   } finally {
-    if (ctx.상태 && 게시.종류 === '일반') {
+    if (ctx.액션오류) {
+      결과.액션오류 = ctx.액션오류;
+      결과.ok = false; 결과.코드 = 2; 결과.error = 결과.error || ctx.액션오류;
+    } else if (ctx.액션일시오류) {
+      결과.액션오류 = ctx.액션일시오류;
+      결과.ok = false; 결과.코드 = 1; 결과.error = 결과.error || ctx.액션일시오류;
+    }
+    if (ctx.상태 && 게시.종류 === '일반' && 시안) {
       // 공용 작업본에 쓴 결정은 잠금을 풀기 전에 「못 올림」으로 표시한다 — 게시가 시간부족 · 시간초과 · 실패여도
       // 다음 받기가 새 결정 없이도 다시 올린다(GA1). 세대는 이 표시 뒤에 들어온 결정과 가리는 데 쓴다
       // 결정적기가 이미 표시해 offset과 함께 저장했으면 다시 올리지 않는다(final2 GC4) — 그 밖의 장부 쓰기만 여기서 표시한다
@@ -1012,7 +1223,7 @@ async function 받기(opts = {}) {
       결과.확정 = await 확정알림안(판, { env, fetchImpl, 마감: ctx.마감, 원격가져오기: opts._원격장부읽기, 게시완료확인: Boolean(밀린게시 && 반영됨), 일반: true });
     }
   }
-  return 결과;
+  return 보존붙이기(결과);
 }
 
 const 게시반영됨 = (r) => Boolean(r && (r.결과 === '올림' || r.결과 === '올릴 것 없음'));
@@ -1044,9 +1255,9 @@ async function 마감안게시(게시, 끝, 더 = {}) {
  * 저장소를 주면 그 저장소의 정본 장부(docs/_ops/고르심기록.jsonl)에 쓰고, 쓰기 전 · 후 운영사본.남은장부적기(운영상태폴더)에 등록한 뒤 바로 돌아온다.
  * git 게시는 하지 않는다 — 부른 갱신이 같은 회차에 남은장부를 올린다. 저장소가 없으면 CLI 「예약받기」와 같다.
  */
-async function 예약받기({ 시간제한ms = 예약한도ms, 저장소, 운영상태폴더, 원격장부글, 원격가져오기, fetchImpl, env = process.env, 장부경로, _기본상태 } = {}) {
+async function 예약받기({ 시간제한ms = 예약한도ms, 저장소, 운영상태폴더, 원격장부글, 원격가져오기, fetchImpl, env = process.env, 장부경로, _기본상태, 액션상태파일 } = {}) {
   // 원격가져오기(시간ms → 장부 글)를 주지 않으면 기본으로 결정 건마다 그 저장소에서 git fetch --refmap= 뒤 전용 참조 장부를 읽는다(GC4 · GA5 · GA12)
-  const 공통 = { 예약: true, 한도ms: 시간제한ms, env, ...(fetchImpl ? { fetchImpl } : {}), ...(typeof 원격장부글 === 'string' ? { 원격장부글 } : {}), ...(typeof 원격가져오기 === 'function' ? { _원격장부읽기: 원격가져오기 } : {}) };
+  const 공통 = { 예약: true, 한도ms: 시간제한ms, env, ...(fetchImpl ? { fetchImpl } : {}), ...(액션상태파일 ? { 액션상태파일 } : {}), ...(_기본상태 ? { _기본상태 } : {}), ...(typeof 원격장부글 === 'string' ? { 원격장부글 } : {}), ...(typeof 원격가져오기 === 'function' ? { _원격장부읽기: 원격가져오기 } : {}) };
   if (!저장소) return 받기({ ...공통, ...(장부경로 ? { 장부: 장부경로 } : {}), ...(_기본상태 ? { _기본상태 } : {}) });
   // 운영 사본 정본 장부도 격리 검사를 거친다(GB1) — 상태가 저장소 안이면 거절, 운영 기본이 아닌 별도 상태면 거절.
   // 시험 전용 장부경로(별도 장부)를 함께 줬고 둘 다 별도일 때만 게시 없이 격리로 돈다.
@@ -1061,10 +1272,36 @@ async function 예약받기({ 시간제한ms = 예약한도ms, 저장소, 운영
 /** 동기 main에서 부를 때(자식 프로세스로 예약받기 CLI를 돌린다).
  대기 · 최근 7일 결정이 없으면 자식 프로세스도 네트워크도 0회. */
 function 예약받기동기({ 시간제한ms = 예약한도ms, env = process.env, spawn = spawnSync, 장부 } = {}) {
-  if (String(env.SYNK_PREVIEW_APPROVAL_ENABLED || '').trim().toLowerCase() === 'off') return { ok: true, skipped: true, 이유: 'SYNK_PREVIEW_APPROVAL_ENABLED=off' };
+  const 시안 = 시안켬(env);
+  const 시안격리 = 시안격리인가(env);
+  const 액션사용 = 액션사용인가({ env, 격리: 시안격리 });
+  // 별도(시험) 액션 state + 운영 기본 시안 state 설정 불일치는 건너뛰기보다 먼저 종료 2로 알린다(v5 GA1 · CA1) — 비동기 받기와 같은 규칙.
+  // 두 스위치가 모두 꺼져도 본다(그 설정으로 켜는 순간 운영 시안 state의 수신 위치를 옮기게 되므로)
+  if (env.SYNK_TELEGRAM_ACTIONS_STATE && !시안격리) {
+    let 액션판;
+    try { 액션판 = 액션.격리판정({ env }); } catch (e) { 액션판 = { ok: false, 코드: 2, error: tg.가림(e?.message || e) }; }
+    if (!액션판.ok) return { ok: false, 코드: 2, error: 액션판.error };
+    if (액션판.격리) {
+      return { ok: false, 코드: 2, error: '격리 규칙: 별도 텔레그램 액션 state만 주고 시안 승인 state는 운영 기본이다 — 운영 시안 state의 수신 위치를 옮기지 않게 SYNK_PREVIEW_APPROVAL_STATE와 --장부도 별도 경로로 준다' };
+    }
+  }
+  if (!시안 && !액션사용) return { ok: true, skipped: true, 이유: 'SYNK_PREVIEW_APPROVAL_ENABLED=off' };
+  // 격리 불일치(별도 상태만 있고 별도 장부 없음 · 저장소 안 state 등)는 「대기 없음」 건너뛰기보다 먼저 코드 2로 알린다(v6 GA4) — 비동기 받기와 같은 판정
+  {
+    let 판;
+    try {
+      const 공용정본 = !장부 ? 받기정본() : null;
+      판 = 격리판정({ 장부, env, 기본장부: 공용정본?.장부 });
+    } catch (e) { 판 = { ok: false, 코드: 2, error: tg.가림(e?.message || e) }; }
+    if (!판.ok) return { ok: false, 코드: 2, error: 판.error };
+  }
   let s;
-  try { s = 상태읽기(상태경로(env)); } catch (e) { return { ok: false, error: `state.json을 읽지 못했다: ${String(e.message).slice(0, 160)}` }; }
-  if (!대기상태인가(s)) return { ok: true, skipped: true, 이유: '대기 없음' };
+  try { s = 상태읽기(상태경로(env)); } catch (e) {
+    // 시안이 꺼졌으면 깨진 시안 state로 액션 수신을 멈추지 않는다(GA3) — 자식 받기가 깨진 파일을 보존하고 기본값으로 잇는다
+    if (시안 || !깨진상태인가(e)) return { ok: false, error: `state.json을 읽지 못했다: ${String(e.message).slice(0, 160)}` };
+    s = 상태읽기('');
+  }
+  if (!(시안 && 대기상태인가(s)) && !(액션사용 && 액션대기있음({ env }))) return { ok: true, skipped: true, 이유: '대기 없음' };
   const args = [__filename, '예약받기', '--json', '--한도', String(Math.max(3000, 시간제한ms - 2000)), ...(장부 ? ['--장부', 장부] : [])];
   const r = spawn(process.execPath, args, { encoding: 'utf8', windowsHide: true, timeout: 시간제한ms, env });
   const out = String(r.stdout || '').trim();
@@ -1103,9 +1340,10 @@ function 상태보기(묶음, opts = {}) {
 }
 
 async function 닫기(o = {}) {
-  const env = o.env || process.env;
+  let env = o.env || process.env;
   const 판 = 격리판정({ 장부: o.장부, env, 기본장부: o._기본장부, 기본상태: o._기본상태 });
   if (!판.ok) return { ok: false, 코드: 2, error: 판.error };
+  env = 시험토큰환경(env, { 격리: 판.격리 });
   if (!o.묶음) return { ok: false, 코드: 1, error: '--묶음이 없다' };
   if (!o.까닭 || !String(o.까닭).trim()) return { ok: false, 코드: 1, error: '--까닭이 없다' };
   const 잠금 = 잠그기(잠금경로(판.상태경로), { 기다림ms: 보내기잠금ms });
@@ -1243,7 +1481,8 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 module.exports = {
-  공식문구, 승인말, 반려말, 답글, 기본상태경로, 운영기본상태경로들, 로드때운영상태경로들, 확정알림, 묶음항목들, 게시완료표시, 대기상태인가, 상태경로, 피드백경로, 잠금경로, 격리판정, 받기정본, 게시준비, 상태읽기, 상태쓰기, 대기있음, 낡은발송정리,
+  공식문구, 승인말, 반려말, 답글, 기본상태경로, 시안켬, 시안격리인가, 액션사용인가, 운영기본상태경로들, 로드때운영상태경로들, 확정알림, 묶음항목들, 게시완료표시, 대기상태인가, 상태경로, 피드백경로, 잠금경로, 격리판정, 받기정본, 게시준비, 상태읽기, 상태쓰기, 대기있음, 낡은발송정리,
+  상태모양오류, 깨진상태인가, 깨진상태보존, 깨진상태다루기,
   잠그기, 가리기, 단독판정, 실경로, 같은실경로, 마감안게시, 원격장부읽기, 격리망검사, 저장소안인가, 만족후보인가, 버튼만들기, 안내글, 보내기, 받기, 예약받기, 예약받기동기, 목록, 상태보기, 닫기, 기다리기, 인자, main, 받지않음, 잠금잃음,
 };
 

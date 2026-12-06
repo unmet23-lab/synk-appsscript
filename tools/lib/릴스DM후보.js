@@ -3,9 +3,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { instagramUrl, normalizeDm } = require('./sns-dm.js');
-const { readJson, sha256File, loadAccounts } = require('./sns-publisher.js');
+const { readJson, sha256File, loadAccounts, MEDIA_FALLBACK_ROOT } = require('./sns-publisher.js');
 const { resultRows } = require('./게시성과연결.js');
 const { SITE, pdfOf, pdfHref } = require('../../docs/마케팅/맞춤도구/prompts/page.js');
+const { 원고DM자료적용 } = require('./릴스DM폴더준비.js');
 
 function requireMatch(condition, message) {
   if (!condition) throw new Error(message);
@@ -23,6 +24,25 @@ function episodeFile(repo, folder, name) {
       '편 파일의 실제 위치가 다른 폴더입니다.');
   }
   return file;
+}
+
+/**
+ * repo에 없는 git 밖 파일(최종.mp4 · 배포 원본)을 읽기 전용 보조 저장소(mediaFallbackRoot)의 같은 상대 경로에서 찾는다(GB1).
+ * 링크 · 정션 · 중간 폴더 링크로 실제 위치가 기대 경로와 다르면 쓰지 않는다. 못 찾으면 받은 repo 쪽 경로 그대로.
+ */
+function withFallback(repo, mediaFallbackRoot, file) {
+  if (!mediaFallbackRoot || fs.existsSync(file)) return file;
+  const root = path.resolve(mediaFallbackRoot);
+  if (root === path.resolve(repo)) return file;
+  const relative = path.relative(path.resolve(repo), file);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return file;
+  const alt = path.join(root, relative);
+  try {
+    const stat = fs.lstatSync(alt);
+    if (!stat.isFile() || stat.isSymbolicLink()) return file;
+    const real = fs.realpathSync(alt);
+    return real === path.join(fs.realpathSync(root), relative) ? real : file;
+  } catch { return file; }
 }
 
 function observedTime(value, now) {
@@ -44,7 +64,7 @@ function commentRequests(caption) {
   return [...String(caption || '').matchAll(requests)];
 }
 
-function materials(repo, folder, episode, prep, draft, dm) {
+function materials(repo, folder, episode, prep, draft, dm, mediaFallbackRoot) {
   const first = draft._첫DM;
   const delivered = links(dm.message);
   if (first) {
@@ -55,7 +75,7 @@ function materials(repo, folder, episode, prep, draft, dm) {
   }
   if (dm.resource.kind === 'drive') {
     const source = prep.자료?.원본 || prep.자료?.PDF || prep.시험?.나눌자료;
-    const materialFile = episodeFile(repo, folder, source);
+    const materialFile = withFallback(repo, mediaFallbackRoot, episodeFile(repo, folder, source));
     requireMatch(sha256File(materialFile) === dm.resource.sha256, 'Drive 배포 파일과 이 편의 원본 지문이 다릅니다.');
     if (first?.자료ID || prep.자료?.자료ID) {
       requireMatch([first?.자료ID, prep.자료?.자료ID].filter(Boolean).every(id => id === dm.resource.file_id), 'Drive 파일 ID가 다릅니다.');
@@ -103,10 +123,11 @@ function materials(repo, folder, episode, prep, draft, dm) {
   return { resources: delivered };
 }
 
-function inspectRow(repo, episode, folder, prep, slot, rows, config, now) {
+function inspectRow(repo, episode, folder, prep, slot, rows, config, now, mediaFallbackRoot) {
   const account = slot.계정;
   const draftFile = episodeFile(repo, folder, slot.원고);
-  const draft = readJson(draftFile);
+  // GA10 — 자동화가 만든 전용 폴더는 원고.json이 아니라 곁 파일(dm-폴더.json)에 있다. 원고의 자료함 · 자료 폴더가 곁 파일을 쓸 때와 같을 때만 적용한다
+  const { draft, override: folderOverride } = 원고DM자료적용(repo, episode, path.basename(path.dirname(draftFile)), readJson(draftFile));
   const requests = commentRequests(draft.caption);
   const promisesDelivery = requests.some(match => {
     const paragraph = match.input.slice(match.index).split(/\n\s*\n/, 1)[0];
@@ -131,15 +152,18 @@ function inspectRow(repo, episode, folder, prep, slot, rows, config, now) {
   requireMatch(row.플랫폼 === 'instagram' && row.편ID === episode && typeof postId === 'string' &&
     instagramUrl(row.주소) === 'https://www.instagram.com/p/' + postId + '/', '게시물 주소·ID·플랫폼·편이 일치하지 않습니다.');
   requireMatch(/^[a-f0-9]{64}$/.test(row.지문), '게시 영상 지문이 없습니다.');
-  const files = [...new Set([slot.올리기판, slot.파일].filter(Boolean))].map(name => episodeFile(repo, folder, name));
+  // 영상(최종.mp4 등)은 git 밖이라 운영 사본에 없을 수 있다 — repo에 먼저, 없으면 읽기 전용 보조 저장소에서 찾는다
+  const files = [...new Set([slot.올리기판, slot.파일].filter(Boolean))]
+    .map(name => withFallback(repo, mediaFallbackRoot, episodeFile(repo, folder, name)));
   const present = files.filter(file => fs.existsSync(file));
   const videoFile = present.find(file => sha256File(file) === row.지문) || null;
   requireMatch(!present.length || videoFile, '게시한 영상의 지문과 편의 영상이 다릅니다.');
   return { episode, itemId, account, postId, url: row.주소, observedAt, draft, draftFile, videoFile,
-    videoHash: row.지문, keyword: dm.keyword, ...materials(repo, folder, episode, prep, draft, dm) };
+    videoHash: row.지문, keyword: dm.keyword, ...(folderOverride ? { folderOverrideFile: folderOverride } : {}),
+    ...materials(repo, folder, episode, prep, draft, dm, mediaFallbackRoot) };
 }
 
-function inspectEpisode(repo, episode, { now = Date.now() } = {}) {
+function inspectEpisode(repo, episode, { now = Date.now(), mediaFallbackRoot = MEDIA_FALLBACK_ROOT } = {}) {
   const candidates = [], issues = [];
   try {
     requireMatch(typeof episode === 'string' && /^[\p{L}\p{N}_. -]+$/u.test(episode) && !/^\.+$/.test(episode), '편 폴더 이름을 확인해 주세요.');
@@ -165,7 +189,7 @@ function inspectEpisode(repo, episode, { now = Date.now() } = {}) {
         const slots = prep.판.filter(slot => slot.계정 === account);
         requireMatch(slots.length === 1, '게시 계정에 맞는 준비표의 판을 하나로 확인할 수 없습니다.');
         if (!slots[0].원고?.endsWith('원고.json')) continue;
-        const candidate = inspectRow(repo, episode, folder, prep, slots[0], published.filter(row => row.계정 === account), config, now);
+        const candidate = inspectRow(repo, episode, folder, prep, slots[0], published.filter(row => row.계정 === account), config, now, mediaFallbackRoot);
         if (candidate) candidates.push(candidate);
       } catch (error) {
         issues.push({ episode, account, reason: error.message });
@@ -177,4 +201,4 @@ function inspectEpisode(repo, episode, { now = Date.now() } = {}) {
   return { candidates, issues };
 }
 
-module.exports = { inspectEpisode };
+module.exports = { inspectEpisode, withFallback };

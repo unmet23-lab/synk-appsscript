@@ -434,6 +434,53 @@ test('상태 맞추기는 「승인」을 적은 예약됨을 승인 대기로, 
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).판[0].상태, '취소됨');
 });
 
+test('GA11 — 상태 맞춤(상태 · 상태 --캐시)은 서버 조회를 잠금 밖에서 끝내고 게시결과 병합만 편 잠금 안에서 한다 — 릴스 DM 흔적 기록과 겹치면 쓰지 않고, 후속 칸은 보존한다', async (t) => {
+  const f = await fixture(t);
+  const bundle = 묶음.load(f.dir);
+  await f.예약.register(bundle, f.ws, f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {}), {});
+  const file = path.join(f.dir, '게시', '게시결과.json');
+  const lock = path.join(f.dir, '게시', '작업실_처리중.lock');
+  // 다른 도구(릴스 DM 흔적 기록)가 같은 줄에 적은 후속 칸
+  const result = JSON.parse(fs.readFileSync(file, 'utf8'));
+  result.판[0].후속 = ['DM 등록 완료: D0123 · registered · catchup_verified=true · https://www.instagram.com/p/X/'];
+  fs.writeFileSync(file, JSON.stringify(result, null, 2) + '\n');
+  const jobs = f.app.store.all('socialPublishJobs').map((j) => ({ ...j, status: 'published', publishedAt: '2026-12-06T00:00:00.000Z' }));
+  // ① 릴스 DM 자동 연결이 같은 편 잠금(작업실_처리중.lock)을 쥐고 있으면 상태 --캐시는 쓰지 않고 BUSY로 멈춘다
+  const 자동 = require('../tools/릴스DM자동연결.js');
+  const repo = f.root, episode = path.basename(f.dir);
+  const 쥠 = 자동.작업실잠금잡기(repo, episode);
+  const before = fs.readFileSync(file, 'utf8');
+  await assert.rejects(() => f.예약.status(묶음.load(f.dir), null, { jobs }), (e) => e.code === 'BUSY');
+  assert.equal(fs.readFileSync(file, 'utf8'), before, '잠금이 잡혀 있으면 게시결과를 쓰지 않는다');
+  assert.equal(JSON.parse(fs.readFileSync(lock, 'utf8')).주인, '릴스DM자동연결', '남의 잠금을 지우지 않는다');
+  쥠.풀기();
+  assert.equal(fs.existsSync(lock), false);
+  // ② 서버 조회(ws.get)는 잠금 밖에서 — 조회하는 동안 잠금 파일이 없다 · 병합 뒤 잠금을 남기지 않는다
+  let 조회 = 0;
+  const ws = { get: async (u) => { 조회++; assert.equal(fs.existsSync(lock), false, '네트워크 조회 중에는 편 잠금을 잡지 않는다'); return f.ws.get(u); } };
+  await f.예약.status(묶음.load(f.dir), ws);
+  assert.equal(조회, 1);
+  assert.equal(fs.existsSync(lock), false);
+  // ③ 캐시 길 — 병합 중에는 편 잠금이 잡혀 있고(그동안 릴스 DM 흔적 기록은 양보), 후속 칸은 그대로 남는다
+  const 진짜쓰기 = fs.renameSync;
+  let 병합중잠금 = null, 흔적막힘 = null;
+  t.mock.method(fs, 'renameSync', function (from, to, ...rest) {
+    if (path.basename(String(to)) === '게시결과.json' && 병합중잠금 === null) {
+      병합중잠금 = fs.existsSync(lock);
+      try { 자동.작업실잠금잡기(repo, episode).풀기(); 흔적막힘 = false; } catch (e) { 흔적막힘 = /작업실 예약/.test(e.message); }
+    }
+    return 진짜쓰기.call(fs, from, to, ...rest);
+  });
+  await f.예약.status(묶음.load(f.dir), null, { jobs });
+  fs.renameSync.mock.restore();
+  assert.equal(병합중잠금, true, '게시결과 병합은 편 잠금 안에서 쓴다');
+  assert.equal(흔적막힘, true, '병합하는 동안 릴스 DM 흔적 기록은 같은 편 잠금을 잡지 못한다');
+  const after = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(after.판[0].후속, result.판[0].후속, '상태 맞춤이 다른 도구의 후속 칸을 지우지 않는다');
+  assert.equal(after.판[0].상태, '게시됨');
+  assert.equal(fs.existsSync(lock), false);
+});
+
 test('자동 게시 예약을 거두면 예약 작업이 취소돼 시각이 돼도 보내지 않는다(12-04)', async (t) => {
   const f = await fixture(t);
   const bundle = 묶음.load(f.dir);
@@ -509,19 +556,35 @@ test('자동 등록은 모든 판이 5분 뒤면 조회를 건너뛰고, 한 판
   await assert.rejects(f.예약.handleOne(f.dir, ws, options), /채널 조회/);
 });
 
-test('Windows 실행기는 이전 로그가 잠겨도 다음 단계까지 실행하고 시간 초과를 보존한다', { skip: process.platform !== 'win32' }, (t) => {
+// Windows에서는 실제 Job Object · 읽기 공유 잠금(_winapi)으로, 그 밖에서는 같은 실행기 코드를 이식 가능한 대역(Job · 잠긴 로그의 PermissionError)으로 돌린다.
+// 어느 쪽에서도 건너뛰지 않는다 — 실행기의 「잠긴 이전 로그는 두고 옆에 쓴다 · 시간 초과(124) 보존 · 다음 단계 계속」을 본다.
+test('Windows 실행기는 이전 로그가 잠겨도 다음 단계까지 실행하고 시간 초과를 보존한다', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-queue-launcher-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const tools = path.resolve(here, '../tools');
   fs.mkdirSync(path.join(root, 'tools'));
-  fs.copyFileSync(path.join(tools, 'backup-command.py'), path.join(root, 'tools', 'backup-command.py'));
+  const windows = process.platform === 'win32';
+  if (windows) fs.copyFileSync(path.join(tools, 'backup-command.py'), path.join(root, 'tools', 'backup-command.py'));
+  else {
+    // Job Object가 없는 OS의 대역 — 자식을 그대로 두고, 시간 초과 때 프로세스를 끝낸다(실행기가 부르는 이름만 같다)
+    fs.writeFileSync(path.join(root, 'tools', 'backup-command.py'), [
+      'CREATE_SUSPENDED = 0',
+      'class Job:',
+      '    def start(self, child):',
+      '        return True',
+      'def stop(process, job):',
+      '    process.kill()',
+      '    process.wait()',
+      '',
+    ].join('\n'));
+  }
   const logDir = path.join(root, 'output', '예약큐');
   fs.mkdirSync(logDir, { recursive: true });
   const previous = path.join(logDir, '예약실행.log');
   fs.writeFileSync(previous, '이전 회차');
   fs.writeFileSync(path.join(root, 'slow.py'), 'import time\ntime.sleep(60)\n');
   fs.writeFileSync(path.join(root, 'ok.py'), 'print("next-step-ok")\n');
-  const script = `
+  const script = windows ? `
 import _winapi, pathlib, runpy, sys
 main = runpy.run_path(sys.argv[1])["main"]
 main.__globals__.update(ROOT=pathlib.Path(sys.argv[2]), NODE=sys.executable,
@@ -532,8 +595,23 @@ try:
     sys.exit(main())
 finally:
     _winapi.CloseHandle(handle)
+` : `
+import pathlib, runpy, subprocess, sys
+subprocess.CREATE_NO_WINDOW = 0
+main = runpy.run_path(sys.argv[1])["main"]
+main.__globals__.update(ROOT=pathlib.Path(sys.argv[2]), NODE=sys.executable,
+                        STEPS=[("slow", 0.01, ["slow.py"]), ("next", 1, ["ok.py"])])
+# 로그 뷰어가 이전 로그를 쓰기 금지로 쥐고 있는 상태 — 그 파일을 쓰기로 열면 Windows처럼 PermissionError
+locked = pathlib.Path(sys.argv[3]).resolve()
+real_open = pathlib.Path.open
+def guarded(self, mode="r", *args, **kwargs):
+    if "w" in mode and self.resolve() == locked:
+        raise PermissionError(13, "locked by viewer", str(self))
+    return real_open(self, mode, *args, **kwargs)
+pathlib.Path.open = guarded
+sys.exit(main())
 `;
-  const result = spawnSync('python', ['-B', '-c', script, path.join(tools, '예약큐예약', 'run-hidden.py'), root, previous],
+  const result = spawnSync(windows ? 'python' : 'python3', ['-B', '-c', script, path.join(tools, '예약큐예약', 'run-hidden.py'), root, previous],
     { encoding: 'utf8', timeout: 30000, windowsHide: true });
   assert.equal(result.status, 124, result.error?.message || result.stderr);
   assert.equal(fs.readFileSync(previous, 'utf8'), '이전 회차');
@@ -817,4 +895,122 @@ test('핸들 없이 /channel/UC… 주소로 등록한 유튜브도 직접 게�
   assert.equal(dup.reason, `작업실에 ${ID} 채널이 2개 있다`);
   // 핸들이 있는 계정은 사유에도 핸들을 쓴다
   assert.equal(matchChannel({ ...account, handle: '@lab_mx' }, 'youtube', [yt('ch-a'), yt('ch-b')]).reason, '작업실에 @lab_mx 채널이 2개 있다');
+});
+
+test('GB2 — status()가 서버 응답을 기다리는 사이 끼어든 취소(취소됨)는 늦게 도착한 응답(예약됨 · 승인 대기 · 보내는 중 · 확인 필요 · 작업 없음)이 덮지 못한다', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '작업실예약-취소-'));
+  try {
+    const { mergeResults, status } = require('../tools/작업실예약.js');
+    const dir = path.join(root, '편');
+    fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+    const file = path.join(dir, '게시', '게시결과.json');
+    const bundle = { dir, name: '편' };
+    fs.writeFileSync(path.join(dir, '게시', '작업실.json'), JSON.stringify({ postId: 'P1', 판: [{ 계정: 'a-youtube', 채널: 'ch1', 작업: 'job-1', 시각: '2026-12-07T00:00:00.000Z' }] }));
+    const 읽기 = () => JSON.parse(fs.readFileSync(file, 'utf8')).판.find((p) => p.작업 === 'job-1');
+    const 서버 = { '예약됨': { status: 'scheduled' }, '승인 대기': { status: 'scheduled', reviewWaiting: true }, '보내는 중': { status: 'publishing' },
+      '확인 필요': { status: 'unknown' }, '작업 없음': null };
+    for (const [늦은상태, job] of Object.entries(서버)) {
+      fs.writeFileSync(file, JSON.stringify({ 판: [{ 계정: 'a-youtube', 상태: '예약됨', 방법: '작업실', 작업: 'job-1' }] }, null, 2) + '\n');
+      // status()가 서버 응답을 기다리는 동안 cancel()이 먼저 취소됨으로 마감한다
+      const ws = { get: async () => {
+        mergeResults(bundle, [{ 계정: 'a-youtube', 상태: '취소됨', 방법: '작업실', 작업: 'job-1' }]);
+        return { jobs: job ? [{ id: 'job-1', channelId: 'ch1', ...job }] : [] };
+      } };
+      const r = await status(bundle, ws);
+      assert.equal(r.rows[0].상태, 늦은상태, '서버 응답 자체는 그 상태다');
+      assert.equal(읽기().상태, '취소됨', 늦은상태);
+      assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).판.length, 1);
+    }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('GA2 · CA1 — 요청 전부터 취소됨이던 줄의 재예약(예약됨)과 실제 공개(게시됨) 응답은 정상 반영하고, 끼어든 취소 뒤의 게시됨도 반영한다', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '작업실예약-재예약-'));
+  try {
+    const { mergeResults, status } = require('../tools/작업실예약.js');
+    const dir = path.join(root, '편');
+    fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+    const file = path.join(dir, '게시', '게시결과.json');
+    const bundle = { dir, name: '편' };
+    fs.writeFileSync(path.join(dir, '게시', '작업실.json'), JSON.stringify({ postId: 'P1', 판: [{ 계정: 'a-youtube', 채널: 'ch1', 작업: 'job-1', 시각: '2026-12-07T00:00:00.000Z' }] }));
+    const 읽기 = () => JSON.parse(fs.readFileSync(file, 'utf8')).판.find((p) => p.작업 === 'job-1');
+    const 취소된줄 = () => fs.writeFileSync(file, JSON.stringify({ 판: [{ 계정: 'a-youtube', 상태: '취소됨', 방법: '작업실', 작업: 'job-1' }] }, null, 2) + '\n');
+    // CA1 — mergeResults 자체는 취소됨을 무조건 지키지 않는다(같은 작업ID 재예약)
+    취소된줄();
+    mergeResults(bundle, [{ 계정: 'a-youtube', 상태: '예약됨', 방법: '작업실', 작업: 'job-1' }]);
+    assert.equal(읽기().상태, '예약됨');
+    // GA2 — 이미 취소됨이 된 뒤 status()가 본 재예약 · 실제 공개는 반영한다
+    for (const [job, 기대] of [[{ status: 'scheduled' }, '예약됨'], [{ status: 'scheduled', reviewWaiting: true }, '승인 대기'], [{ status: 'published', publishedAt: '2026-12-07T00:00:05.000Z' }, '게시됨']]) {
+      취소된줄();
+      await status(bundle, { get: async () => ({ jobs: [{ id: 'job-1', channelId: 'ch1', ...job }] }) });
+      assert.equal(읽기().상태, 기대, 기대);
+    }
+    // 요청 중에 취소가 끼어들었어도 실제 공개(게시됨)는 반영한다
+    fs.writeFileSync(file, JSON.stringify({ 판: [{ 계정: 'a-youtube', 상태: '예약됨', 방법: '작업실', 작업: 'job-1' }] }, null, 2) + '\n');
+    await status(bundle, { get: async () => {
+      mergeResults(bundle, [{ 계정: 'a-youtube', 상태: '취소됨', 방법: '작업실', 작업: 'job-1' }]);
+      return { jobs: [{ id: 'job-1', channelId: 'ch1', status: 'published' }] };
+    } });
+    assert.equal(읽기().상태, '게시됨');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('GA4(r2) — 상태 --캐시(jobs)는 지금 취소됨인 줄을 취소 전에 읽어 둔 오래된 캐시의 예약됨 · 승인 대기 등으로 되돌리지 않는다(게시됨은 반영)', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '작업실예약-캐시취소-'));
+  try {
+    const { status } = require('../tools/작업실예약.js');
+    const dir = path.join(root, '편');
+    fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+    const file = path.join(dir, '게시', '게시결과.json');
+    const bundle = { dir, name: '편' };
+    fs.writeFileSync(path.join(dir, '게시', '작업실.json'), JSON.stringify({ postId: 'P1', 판: [{ 계정: 'a-youtube', 채널: 'ch1', 작업: 'job-1', 시각: '2026-12-07T00:00:00.000Z' }] }));
+    const 읽기 = () => JSON.parse(fs.readFileSync(file, 'utf8')).판.find((p) => p.작업 === 'job-1');
+    for (const [job, 기대] of [[{ status: 'scheduled' }, '취소됨'], [{ status: 'scheduled', reviewWaiting: true }, '취소됨'], [{ status: 'publishing' }, '취소됨'],
+      [{ status: 'scheduled', updatedAt: '2099-01-01T00:00:00.000Z' }, '취소됨'], [{ status: 'published', publishedAt: '2026-12-07T00:00:05.000Z' }, '게시됨']]) {
+      // 요청 전부터 취소됨이던 줄(취소 전에 받아 둔 캐시)
+      fs.writeFileSync(file, JSON.stringify({ 판: [{ 계정: 'a-youtube', 상태: '취소됨', 방법: '작업실', 작업: 'job-1', 취소시각: '2026-12-06T00:00:00.000Z' }] }, null, 2) + '\n');
+      await status(bundle, null, { jobs: [{ id: 'job-1', postId: 'P1', channelId: 'ch1', ...job }] });
+      assert.equal(읽기().상태, 기대, JSON.stringify(job));
+    }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('GA7(r2) — 실시간 조회 중 끼어든 취소 뒤에는 서버 갱신 시각이 취소 시각보다 분명히 늦은 재예약만 반영하고, 시각 근거가 없거나 이전이면 거른다', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '작업실예약-취소시각-'));
+  try {
+    const { mergeResults, status } = require('../tools/작업실예약.js');
+    const dir = path.join(root, '편');
+    fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+    const file = path.join(dir, '게시', '게시결과.json');
+    const bundle = { dir, name: '편' };
+    fs.writeFileSync(path.join(dir, '게시', '작업실.json'), JSON.stringify({ postId: 'P1', 판: [{ 계정: 'a-youtube', 채널: 'ch1', 작업: 'job-1', 시각: '2026-12-07T00:00:00.000Z' }] }));
+    const 읽기 = () => JSON.parse(fs.readFileSync(file, 'utf8')).판.find((p) => p.작업 === 'job-1');
+    const 취소시각 = '2026-12-06T10:00:00.000Z';
+    const 경우 = [
+      [{ 취소시각 }, '2026-12-06T10:00:01.000Z', '예약됨'],   // 취소 뒤 서버 재예약
+      [{ 취소시각 }, '2026-12-06T09:59:59.000Z', '취소됨'],   // 취소 전 갱신 — 지연 응답
+      [{ 취소시각 }, 취소시각, '취소됨'],                      // 같은 시각은 분명히 늦지 않다
+      [{ 취소시각 }, null, '취소됨'],                          // 서버 시각 근거 없음
+      [{}, '2026-12-06T10:00:01.000Z', '취소됨'],              // 로컬 취소 시각 근거 없음
+    ];
+    for (const [취소칸, updatedAt, 기대] of 경우) {
+      fs.writeFileSync(file, JSON.stringify({ 판: [{ 계정: 'a-youtube', 상태: '예약됨', 방법: '작업실', 작업: 'job-1' }] }, null, 2) + '\n');
+      const ws = { get: async () => {
+        mergeResults(bundle, [{ 계정: 'a-youtube', 상태: '취소됨', 방법: '작업실', 작업: 'job-1', ...취소칸 }]);
+        return { jobs: [{ id: 'job-1', channelId: 'ch1', status: 'scheduled', ...(updatedAt ? { updatedAt } : {}) }] };
+      } };
+      await status(bundle, ws);
+      assert.equal(읽기().상태, 기대, `${JSON.stringify(취소칸)} ${updatedAt}`);
+    }
+    // 게시결과에 취소시각이 없는 옛 취소 줄은 cancel()이 남긴 작업실_취소_<시각>.json 이름의 시각을 쓴다
+    fs.writeFileSync(path.join(dir, '게시', '작업실_취소_2026-12-06T100000000Z.json'), '{}');
+    for (const [updatedAt, 기대] of [['2026-12-06T10:00:01.000Z', '예약됨'], ['2026-12-06T09:00:00.000Z', '취소됨']]) {
+      fs.writeFileSync(file, JSON.stringify({ 판: [{ 계정: 'a-youtube', 상태: '예약됨', 방법: '작업실', 작업: 'job-1' }] }, null, 2) + '\n');
+      await status(bundle, { get: async () => {
+        mergeResults(bundle, [{ 계정: 'a-youtube', 상태: '취소됨', 방법: '작업실', 작업: 'job-1' }]);
+        return { jobs: [{ id: 'job-1', channelId: 'ch1', status: 'scheduled', updatedAt }] };
+      } });
+      assert.equal(읽기().상태, 기대, updatedAt);
+    }
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

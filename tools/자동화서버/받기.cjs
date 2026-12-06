@@ -7,6 +7,7 @@
  *   node tools/자동화서버/받기.cjs --미리보기          무엇을 어디에 둘지만 보인다
  *   node tools/자동화서버/받기.cjs --패치목록          검토를 기다리는 패치와 막힌 패치
  *   node tools/자동화서버/받기.cjs --패치보기 <patchId>  패치 하나의 내용과 검사 결과
+ *   node tools/자동화서버/받기.cjs --대기패치안함      받은 뒤 대기 패치 처리(대기패치처리.cjs)를 부르지 않는다
  *
  * 자리:
  *   design/<날짜>/*        → ~/Documents/SYNK-보관함/디자인수집/<날짜>/ (shot__x.jpg → shots/x.jpg. 다르면 서버가 더 새로울 때만 바꾼다)
@@ -16,13 +17,19 @@
  *   patches/<patchId>/     → 글만 바꾸는 auto-doc 패치는 임시 작업본에 적용해 바로올리기로 올린다. 패치 속 코드는 한 줄도 실행하지 않는다.
  *                            코드가 든 staged-review 패치는 .tmp/자동화서버/대기패치/에 두기만 한다(적용 · 실행 안 함).
  *                            네트워크처럼 잠깐의 실패는 다음 회차에 다시 하고(연속 세 번까지), 못 올린 패치는 .tmp/자동화서버/충돌/에 두고 텔레그램 무음 한 통을 한 번만 보낸다.
+ *   받은 뒤(잠금을 푼 다음) 대기패치처리.cjs를 불러 대기 패치를 승인 전 무실행으로 검사하고 텔레그램 승인을 받는다(설계 4절).
+ *     운영 기본 길은 「대기패치처리.cjs --실행 --저장소 <작업본>」을 분리(detached) 자식으로 띄우고 곧바로 끝난다 — 승인 반영이 최악 45분이라
+ *     30분 IgnoreNew 예약의 디자인 · 메일 · RSI 받기를 막지 않는다(GC3). 자식은 자기 대기패치.lock으로 겹침을 막는다.
+ *     처리 함수를 주입하거나 옵션 대기패치동기: true면 같은 프로세스에서 기다린다(시험).
+ *     SYNK_AUTO_STAGE_ENABLED=off · --대기패치안함 · 미리보기면 부르지 않는다. 시험(NODE_TEST_CONTEXT)이나 OS 임시 폴더 아래 작업본 · 호출 위치에서는
+ *     옵션 대기패치실행: true 또는 대기패치처리 함수를 줄 때만 부른다(CA6 · GC2). 그 오류는 받기의 끝 코드를 바꾸지 않는다.
  * 끝 코드: 0 성공 · 2 서버에 못 붙음 · 1 그 밖. 시험: node --test tests/자동화서버.test.js
  */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { acquireLock } = require('../lib/backup-primitives.cjs');
 const { 공용작업본 } = require('../lib/공용작업본.js');
@@ -62,11 +69,12 @@ function 설정(옵션 = {}) {
     잠금: 옵션.잠금 || path.join(방, '받기.lock'),
     자리: {
       디자인: path.join(집, 'Documents', 'SYNK-보관함', '디자인수집'), 메일: path.join(로컬, 'synk', 'mail-sweep'), RSI: path.join(로컬, 'synk', 'rsi'),
-      재시도: path.join(방, '재시도'), 적용: path.join(방, '적용'), 충돌: path.join(방, '충돌'), 대기: path.join(방, '대기패치'), 사본: path.join(방, '사본'), 판단지문: path.join(방, 'rsi-판단.json'),
+      재시도: path.join(방, '재시도'), 로그: path.join(방, '로그'), 적용: path.join(방, '적용'), 충돌: path.join(방, '충돌'), 대기: path.join(방, '대기패치'), 거절: path.join(방, '거절'), 사본: path.join(방, '사본'), 판단지문: path.join(방, 'rsi-판단.json'),
     },
     읽기: 옵션.읽기 || null, // 시험: (짐) => 응답
     올리기: 옵션.올리기 || 바로올리기,
-    알림: 옵션.알림 || 텔레그램,
+    // 주입한 알림이 없으면 무음 경보 판정(대기패치처리.무음경보판정)을 지나야만 보낸다 — 시험 자리 · 격리 액션 state에서 운영 봇으로 새지 않게(t2-r2 GA12)
+    알림: 옵션.알림 || ((글) => 텔레그램(글, { env: 옵션.env || process.env, 상태파일: 옵션.액션상태파일, fetchImpl: 옵션.fetchImpl, 대상: 옵션.대상 })),
     판단합치기: 옵션.판단합치기 || ((방, 판단) => require('../크레딧작업/자기개선동기.js').판단쓰기(방, 판단)),
     노드: 옵션.노드 || null,
     실행: 옵션.실행 || spawnSync,
@@ -139,8 +147,9 @@ const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return nul
 const JSON글 = (v) => Buffer.from(JSON.stringify(v, null, 1) + '\n');
 const JSON파일 = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
-/** 이미 처리한 패치인가(올림 · 막힘 · 검토 대기). */
-const 처리됨 = (c, id) => fs.existsSync(path.join(c.자리.적용, `${id}.json`)) || fs.existsSync(path.join(c.자리.충돌, id, 'manifest.json')) || fs.existsSync(path.join(c.자리.대기, id, 'manifest.json'));
+/** 이미 처리한 패치인가(올림 · 막힘 · 검토 대기 · 거절해 보관함). */
+const 처리됨 = (c, id) => fs.existsSync(path.join(c.자리.적용, `${id}.json`)) || fs.existsSync(path.join(c.자리.충돌, id, 'manifest.json')) || fs.existsSync(path.join(c.자리.대기, id, 'manifest.json'))
+  || fs.existsSync(path.join(c.자리.거절, id, 'manifest.json'));
 
 /** 서버 rel → PC 자리(패치 · 판단 합치기는 null). */
 function PC자리(rel, c) {
@@ -199,15 +208,21 @@ function 바로올리기(사본, 파일들, 메시지) {
   return { ok: r.status === 0, error: r.status === 0 ? null : `${r.error?.code ? `${r.error.code} ` : ''}${String(r.stderr || r.stdout || '').trim().slice(-600)}`.trim() };
 }
 
-function 텔레그램(글) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-auto-recv-'));
-  try {
-    const f = path.join(dir, '글.txt');
-    fs.writeFileSync(f, 글);
-    const r = spawnSync(process.execPath, [path.join(저장소, 'tools', 'lib', '텔레그램보내기.js'), '--파일', f, '--무음'], { encoding: 'utf8', timeout: 90000, windowsHide: true });
-    let j = null; try { j = JSON.parse(String(r.stdout).trim().split(/\r?\n/).pop()); } catch { /* 아래 */ }
-    return { ok: r.status === 0 && j?.ok === true };
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+/**
+ * 무음 경보 한 통(t2-r2 GA12 · bus GB1). 대기패치처리.cjs와 같은 판정 · 같은 경보 함수를 쓴다:
+ *   시험 자리(NODE_TEST_CONTEXT)는 늘 막고, 액션 state가 격리(운영 기본과 다른 SYNK_TELEGRAM_ACTIONS_STATE · 상태파일)됐거나 격리 규칙을 어기면
+ *   운영 봇과 다른 시험 봇 토큰이 있을 때만 별도 프로세스로 보낸다. 주입한 fetchImpl이 있으면 그 fetch로만(이 프로세스 안에서) 보낸다 — 운영 봇으로 나가지 않는다.
+ */
+function 텔레그램(글, { env = process.env, 상태파일, fetchImpl, 대상 } = {}) {
+  if (typeof fetchImpl === 'function') {
+    let 판;
+    try { 판 = require('../lib/텔레그램액션.js').격리판정({ env, 상태파일 }); } catch { return { ok: false, skipped: true, 까닭: '격리 판정 실패' }; }
+    if (!판?.ok) return { ok: false, skipped: true, 까닭: 판?.error || '격리 규칙 위반' };
+    const tg = require('../lib/텔레그램보내기.js');
+    return tg.보내기(대상 || tg.기본대상, 글, { silent: true, fetchImpl, env }).then((r) => ({ ok: Boolean(r?.ok) }), () => ({ ok: false }));
+  }
+  // 판정 · 발송 환경(판정.env — 격리면 SYNK_TELEGRAM_ISOLATED=1 + 시험 전용 봇 토큰)은 대기패치처리.cjs의 공용 경보 함수 하나로 탄다(bus GB1)
+  return require('./대기패치처리.cjs').무음텔레그램(글, env, { 상태파일 });
 }
 
 // 글 시험이 읽는 파일은 다 있어야 하므로 큰 그림 폴더만 뺀다(바로올리기 「가볍게」와 같은 폴더).
@@ -279,17 +294,41 @@ function 패치두기(방, id, manifestBuf, buf, 더할 = {}) {
   원자쓰기(path.join(방, id, 'manifest.json'), manifestBuf); // 마지막에 둔다. 이 파일이 있으면 처리한 것이다.
 }
 
-/** 막힌 패치마다 텔레그램을 한 번만 보낸다. 못 보냈으면 다음 회차가 다시 보낸다. */
-function 막힘알리기(c) {
+// 텔레그램에 싣는 정형 코드(GC5 · CC3). 까닭.json의 code(정형 코드 칸)를 먼저 쓰고, code가 없는 옛 기록만 까닭 문구에서 알려진 코드를 꺼낸다 —
+// 자유 문구 앞머리가 대문자 낱말(비밀값 · 토큰 조각)이어도 알려진 코드가 아니면 싣지 않는다
+const 코드꼴 = /^[A-Z][A-Z0-9_]{1,40}$/;
+const 알려진코드 = new Set([
+  // lib/패치.mjs 패치검사
+  'BASE_SHA', 'BINARY', 'COMMIT_MESSAGE', 'DELETION', 'DIFF_HEADER', 'DIFF_HUNK', 'DIFF_SHAPE', 'DUPLICATE_FILE', 'EMPTY_FILE', 'EMPTY_PATCH', 'FILES', 'FILES_MISMATCH',
+  'FILE_MODE', 'GIT_FAILED', 'GIT_STATUS', 'MODE_MISMATCH', 'NEW_FILES_ONLY', 'NOT_FILE', 'NOT_UTF8', 'PATCH_ID', 'PATH_DENIED', 'PATH_ESCAPE', 'PATH_NOT_ALLOWED', 'PATH_SHAPE',
+  'SCHEMA', 'SECRET', 'SHA_MISMATCH', 'SYMLINK', 'TARGET_KEY', 'TOO_LARGE', 'UNKNOWN_JOB', 'NO_CHANGES', 'UNKNOWN_MODE',
+  // 받기 문서패치 · 대기패치처리
+  'PUSH_FAILED', 'PUSH_RETRY', 'APPLY_CONFLICT', 'APPLY_FAILED', 'APPLY_ERROR', 'APPLIED_FILES_MISMATCH', 'APPLIED_NOT_FILE', 'APPLY_OFFSET_SHIFTED', 'FETCH_FAILED', 'FETCH_REF',
+  'WORKTREE_FAILED', 'SPARSE_FAILED', 'CHECKOUT_FAILED', 'GATE_SELF_MODIFICATION', 'NO_EFFECTIVE_CHANGE', 'TEST_FAILED', 'TREE_MISMATCH', 'COMMIT_MISMATCH', 'COMMIT_FAILED',
+  'DUPLICATE_TRAILER', 'NEEDS_RECONCILIATION', 'TEST_INCOMPLETE_AT_PUSH', 'GIT_CONFIG_TAMPERED', 'REMOTE_MOVED', 'TRAILER_ID', 'FINGERPRINT_MISMATCH', 'BLOCKED',
+]);
+/** 까닭.json → 텔레그램에 실을 정형 코드 */
+function 막힘코드(원) {
+  const code = String(원?.code ?? '').trim();
+  if (코드꼴.test(code)) return code;
+  const 까닭 = String(원?.까닭 ?? '').trim();
+  const m = /^(?:검사에서 막힘:\s*)?([A-Z][A-Z0-9_]{1,40})(?=[\s:(]|$)/.exec(까닭);
+  if (m && 알려진코드.has(m[1])) return m[1];
+  return 까닭 ? '검사에서 막힘' : '까닭 모름';
+}
+
+/** 막힌 패치마다 텔레그램을 한 번만 보낸다. 못 보냈으면 다음 회차가 다시 보낸다. 까닭은 정형 코드만 싣는다(도구 출력 원문은 보내지 않는다, t2-r2 GA11 · GC5) */
+async function 막힘알리기(c) {
   let ids = [];
   try { ids = fs.readdirSync(c.자리.충돌); } catch { return 0; }
   let n = 0;
   for (const id of ids.filter((x) => new RegExp(`^${ID}$`).test(x))) {
     const 표 = path.join(c.자리.충돌, id, '알림.json');
     if (fs.existsSync(표) || !fs.existsSync(path.join(c.자리.충돌, id, 'manifest.json'))) continue;
-    const 까닭 = JSON파일(path.join(c.자리.충돌, id, '까닭.json'))?.까닭 || '까닭 모름';
+    const 원 = JSON파일(path.join(c.자리.충돌, id, '까닭.json'));
+    const 코드 = 막힘코드(원);
     let r = null;
-    try { r = c.알림(`[자동화 서버] 서버가 만든 문서 변경을 올리지 못해 따로 두었어요.\n${id}\n까닭: ${까닭.slice(0, 200)}\n보기: node tools/자동화서버/받기.cjs --패치보기 ${id}`); } catch { r = null; }
+    try { r = await c.알림(`[자동화 서버] 서버가 만든 변경을 올리지 못해 따로 두었어요.\n${id}\n까닭: ${코드}\n보기: node tools/자동화서버/받기.cjs --패치보기 ${id}`); } catch { r = null; }
     if (r?.ok) { 원자쓰기(표, JSON글({ at: new Date().toISOString() })); n += 1; }
   }
   return n;
@@ -303,7 +342,7 @@ async function 패치하나(c, id, manifestBuf, buf, 요약) {
   if (검.ok && m.patchId !== id) 검 = { ok: false, code: 'PATCH_ID', error: 'PATCH_ID: 폴더 이름과 다르다' };
   if (c.미리보기) { 요약.패치.push({ id, 할일: !검.ok ? `막음(${검.code})` : 검.mode === 'auto-doc' ? '올림' : 검.mode === 'staged-review' ? '검토 대기' : '막음(UNKNOWN_MODE)' }); return; }
   if (!검.ok) {
-    패치두기(c.자리.충돌, id, manifestBuf, buf, { '까닭.json': { 까닭: `검사에서 막힘: ${검.error}` } });
+    패치두기(c.자리.충돌, id, manifestBuf, buf, { '까닭.json': { 까닭: `검사에서 막힘: ${검.error}`, ...(코드꼴.test(String(검.code)) ? { code: 검.code } : {}) } });
     요약.패치.push({ id, 할일: `막음(${검.code})` });
     return;
   }
@@ -314,14 +353,18 @@ async function 패치하나(c, id, manifestBuf, buf, 요약) {
   }
   // 자동으로 올리는 것은 auto-doc뿐이다. 모르는 값은 올리지 않고 따로 둔다(CC4).
   if (검.mode !== 'auto-doc') {
-    패치두기(c.자리.충돌, id, manifestBuf, buf, { '까닭.json': { 까닭: `검사에서 막힘: UNKNOWN_MODE ${String(검.mode)}` } });
+    패치두기(c.자리.충돌, id, manifestBuf, buf, { '까닭.json': { 까닭: `검사에서 막힘: UNKNOWN_MODE ${String(검.mode)}`, code: 'UNKNOWN_MODE' } });
     요약.패치.push({ id, 할일: '막음(UNKNOWN_MODE)' });
     return;
   }
   const r = 문서패치(c, m, buf, 검.files);
   요약.패치.push({ id, 할일: r.까닭 ? `${r.결과}(${r.까닭})` : r.결과 });
   if (r.결과 === '미룸') { 요약.미룸.push(id); return; }
-  if (r.결과 === '막힘') { 패치두기(c.자리.충돌, id, manifestBuf, buf, { '까닭.json': { 까닭: r.까닭 } }); return; }
+  if (r.결과 === '막힘') {
+    const 앞 = /^([A-Z][A-Z0-9_]{1,40})(?=[\s:(]|$)/.exec(String(r.까닭 || ''))?.[1];
+    패치두기(c.자리.충돌, id, manifestBuf, buf, { '까닭.json': { 까닭: r.까닭, ...(앞 && 알려진코드.has(앞) ? { code: 앞 } : {}) } });
+    return;
+  }
   원자쓰기(path.join(c.자리.적용, `${id}.json`), JSON글({ id, 결과: r.결과, 파일: 검.files, at: new Date().toISOString() }));
 }
 
@@ -392,16 +435,108 @@ async function 받기(옵션 = {}) {
     풀기 = acquireLock(c.잠금);
     if (!풀기) return { 코드: 1, 요약, 알림: ['다른 받기가 돌고 있어 이번에는 받지 않았습니다.'] };
   }
+  let 코드 = 0;
   try {
-    let 코드 = 0;
     try { 코드 = await 본체(c, 요약, 알림); } catch (e) {
       if (!(e instanceof 받기오류)) throw e;
       알림.push(e.연결 ? `자동화 서버에 붙지 못했습니다(${e.message}).` : `자동화 서버 내보내기를 읽지 못했습니다(${e.message}).`);
       코드 = e.연결 ? 2 : 1;
     }
-    if (!c.미리보기) 요약.경보 = 막힘알리기(c);
-    return { 코드, 요약, 알림 };
+    if (!c.미리보기) 요약.경보 = await 막힘알리기(c);
   } finally { if (풀기) 풀기(); }
+  // 받기 잠금을 푼 뒤 대기 패치를 처리한다 — 오래 걸려도 다음 받기를 막지 않고, 실패해도 받기 결과를 바꾸지 않는다(비차단)
+  if (대기패치후크켜짐(c, 옵션)) {
+    try {
+      if (typeof 옵션.대기패치처리 === 'function' || 옵션.대기패치동기 === true) {
+        const 처리 = typeof 옵션.대기패치처리 === 'function' ? 옵션.대기패치처리 : require('./대기패치처리.cjs').실행;
+        // 받기가 받은 env · 액션 state · fetch를 그대로 넘긴다 — 격리된 받기가 운영 액션 state로 새지 않게(CC1)
+        요약.대기패치 = await 처리({
+          작업본: c.작업본, ...(옵션.env ? { env: 옵션.env } : {}), ...(옵션.액션상태파일 ? { 액션상태파일: 옵션.액션상태파일 } : {}),
+          ...(옵션.fetchImpl ? { fetchImpl: 옵션.fetchImpl } : {}), ...(옵션.대기패치옵션 || {}),
+        });
+      } else 요약.대기패치 = 대기패치기동(c, 옵션);
+    } catch (e) {
+      요약.대기패치 = { ok: false, error: String(e?.code || e?.message || e).split('\n')[0].slice(0, 200) };
+    }
+  }
+  return { 코드, 요약, 알림 };
+}
+
+/**
+ * 대기 패치 처리가 실제로 받을 env(t2-r3 GA7) — 동기 호출({ env: 옵션.env, ...대기패치옵션 })과 똑같이 대기패치옵션.env가 있으면 그것으로
+ *   통째로 갈아 끼운다(바깥 옵션.env와 섞지 않는다). 없으면 옵션.env, 그것도 없으면 process.env다.
+ */
+function 대기패치환경(옵션 = {}) {
+  const 더 = 옵션.대기패치옵션 && typeof 옵션.대기패치옵션 === 'object' ? 옵션.대기패치옵션 : {};
+  if (더.env && typeof 더.env === 'object') return 더.env;
+  return 옵션.env || process.env;
+}
+
+/** 분리 자식 환경(r2 GA4 · t2-r3 GA7): 대기패치환경(동기 길과 같은 env) 위에 액션 state(대기패치옵션.액션상태파일 → 옵션.액션상태파일)만 얹는다 */
+function 대기패치자식환경(옵션 = {}) {
+  const 더 = 옵션.대기패치옵션 && typeof 옵션.대기패치옵션 === 'object' ? 옵션.대기패치옵션 : {};
+  const 상태 = 더.액션상태파일 || 옵션.액션상태파일;
+  return { ...대기패치환경(옵션), ...(상태 ? { SYNK_TELEGRAM_ACTIONS_STATE: 상태 } : {}) };
+}
+
+/**
+ * 운영 기본 길(GC3): 대기패치처리.cjs --실행 --저장소 <작업본 절대 경로>를 분리 자식으로 띄우고 기다리지 않는다 → { ok, 분리: true, pid, 로그 }.
+ *   받기 프로세스는 곧바로 끝나 30분 IgnoreNew 예약을 막지 않는다. 겹침은 자식의 대기패치.lock이 막는다. 액션 state 경로 · 대기패치옵션.env는 환경 변수로 넘긴다(CC1 · r2 GA4).
+ *   자식의 표준 출력 · 오류는 .tmp/자동화서버/로그/대기패치자식.log에 덧붙인다(r2 GA6) — 기동 직후 거절 · 실패도 원인이 남는다. 로그를 못 열면 'ignore'.
+ */
+function 대기패치기동(c, 옵션 = {}) {
+  const env = 대기패치자식환경(옵션);
+  const 작업본 = path.resolve(c.작업본); // r2 GA5 — 자식 cwd와 --저장소가 같은 절대 경로를 보게(상대 경로 이중 해석 없음)
+  const 띄우기 = typeof 옵션.대기패치기동 === 'function' ? 옵션.대기패치기동 : spawn;
+  let fd = null; let 로그 = null;
+  try {
+    const 로그방 = path.resolve(c.자리?.로그 || path.join(작업본, '.tmp', '자동화서버', '로그'));
+    fs.mkdirSync(로그방, { recursive: true });
+    로그 = path.join(로그방, '대기패치자식.log');
+    fd = fs.openSync(로그, 'a');
+    fs.writeSync(fd, `[${new Date().toISOString()}] 대기패치처리 기동 --저장소 ${작업본}\n`);
+  } catch {
+    if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } }
+    fd = null; 로그 = null;
+  }
+  let 자식;
+  try {
+    자식 = 띄우기(process.execPath, [path.join(__dirname, '대기패치처리.cjs'), '--실행', '--저장소', 작업본],
+      { cwd: 작업본, env, detached: true, stdio: fd === null ? 'ignore' : ['ignore', fd, fd], windowsHide: true });
+  } finally {
+    // 자식은 fd를 물려받았으니 부모는 바로 닫는다 — 받기 프로세스가 로그 파일을 쥐고 있지 않게
+    if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } }
+  }
+  if (자식 && typeof 자식.on === 'function') 자식.on('error', () => { /* 띄우기 실패는 다음 회차에 다시 */ });
+  if (자식 && typeof 자식.unref === 'function') 자식.unref();
+  return { ok: Boolean(자식?.pid), 분리: true, ...(자식?.pid ? { pid: 자식.pid } : { error: 'SPAWN_FAILED' }), ...(로그 ? { 로그 } : {}) };
+}
+
+/** 작업본이 OS 임시 폴더 아래인가(시험 자리) */
+function 임시아래(dir) {
+  const 실 = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
+  const 뿌리 = 실(os.tmpdir()), 나 = 실(dir);
+  const r = path.relative(뿌리, 나);
+  return r === '' || (!!r && !r.startsWith('..') && !path.isAbsolute(r));
+}
+
+/**
+ * 받은 뒤 대기패치처리를 부를까(CA6 · GC2): 미리보기 · 끔 스위치(옵션.env · 대기패치옵션.env 또는 process.env) · --대기패치안함이면 안 부르고,
+ *   시험 자리이거나 작업본 · 호출자가 넘긴 원래 작업본 · 호출 위치(process.cwd()) · 이 스크립트가 놓인 곳(__dirname) 가운데 하나라도
+ *   OS 임시 폴더 아래면 명시했을 때만 부른다. 공용작업본()은 임시 연결 워크트리를 공용 작업본으로 올려 버리므로 변환 전 경로도 따로 보고,
+ *   임시 연결 워크트리의 받기.cjs를 임시 폴더 밖에서 직접 실행해도(옵션.작업본 없음) 켜지지 않게 스크립트 자리도 본다(r2 GA12).
+ */
+function 대기패치후크켜짐(c, 옵션 = {}, { 스크립트자리 = __dirname } = {}) {
+  if (c.미리보기 || 옵션.대기패치안함 === true) return false;
+  // 동기 호출 · 분리 자식이 실제로 받을 env 하나로 판정한다(t2-r3 GA7) — 대기패치옵션.env가 있으면 그것만 본다
+  const env = 대기패치환경(옵션);
+  const 꺼짐 = (e) => String(e?.SYNK_AUTO_STAGE_ENABLED || '').trim().toLowerCase() === 'off';
+  if (꺼짐(env)) return false;
+  const 명시 = 옵션.대기패치실행 === true || typeof 옵션.대기패치처리 === 'function';
+  if (명시) return true;
+  if (process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT) return false;
+  const 자리들 = [c.작업본, 옵션.작업본, (() => { try { return process.cwd(); } catch { return null; } })(), 스크립트자리].filter((x) => typeof x === 'string' && x);
+  return !자리들.some((d) => 임시아래(d));
 }
 
 async function 본체(c, 요약, 알림) {
@@ -460,6 +595,35 @@ function 패치목록(옵션 = {}) {
   return out;
 }
 
+/**
+ * 대기패치처리의 검증결과.json → 패치보기에 붙일 줄들(GC6). 구조화된 칸(문법 오류의 파일 · 줄 · 종류, 공개 검사 걸림 수 · 파일,
+ *   시험 실행 · 완주 · 실패 시험 이름, 승인 뒤 시험)만 읽어 씻어 보인다. 이 PC 화면에만 나온다.
+ */
+function 검증결과줄(v, 파일들 = []) {
+  if (!v || typeof v !== 'object') return [];
+  const 안 = new Set(Array.isArray(파일들) ? 파일들 : []);
+  const 줄 = [`검증: ${v.ok === true ? '통과' : v.ok === false ? (v.일시오류 ? '미룸(일시 오류)' : '실패') : '알 수 없음'}${v.originHead ? ` · 바탕 ${씻기(v.originHead).slice(0, 12)}` : ''}${v.at ? ` · ${씻기(v.at)}` : ''}`];
+  const 문 = v.문법;
+  if (문 && 문.ok === false) {
+    const 오류 = (Array.isArray(문.오류) ? 문.오류 : []).slice(0, 10).map((x) => `${안.has(x?.파일) ? 씻기(x.파일) : '(패치 밖 경로)'}${Number.isInteger(x?.줄) ? `:${x.줄}` : ''}${x?.일시 ? ' (검사 시간 초과)' : 코드꼴.test(String(x?.종류)) || /^[A-Za-z]{1,30}Error$/.test(String(x?.종류)) ? ` (${x.종류})` : ''}`);
+    줄.push(`  문법 실패: ${오류.join(', ') || '위치 모름'}`);
+  } else if (문 && 문.ok === true) 줄.push(`  문법 통과(파일 ${Array.isArray(문.파일) ? 문.파일.length : 0}개)`);
+  const 공 = v.공개;
+  if (공 && 공.ok === false) {
+    const 걸린 = (Array.isArray(공.걸린파일) ? 공.걸린파일 : []).filter((f) => 안.has(f)).slice(0, 10).map((f) => 씻기(f));
+    줄.push(`  공개 검사 걸림${Number.isInteger(공.걸림수) && 공.걸림수 > 0 ? ` ${공.걸림수}건` : ''}${코드꼴.test(String(공.오류)) ? ` (${공.오류})` : ''}${걸린.length ? `: ${걸린.join(', ')}` : ''}`);
+  } else if (공 && 공.ok === true) 줄.push(`  공개 검사 통과`);
+  const 시험줄 = (이름, t) => {
+    if (!t || (t.실행 === false && 이름 === '관련 시험')) return;
+    if (t.ok === true) { 줄.push(`  ${이름} 통과`); return; }
+    const 실패 = (Array.isArray(t.실패시험) ? t.실패시험 : []).slice(0, 3).map((x) => 씻기(x).slice(0, 160));
+    줄.push(`  ${이름} ${t.완주 === false ? '끝까지 못 돎' : '실패'}${코드꼴.test(String(t.오류).split(' ')[0]) ? ` (${String(t.오류).split(' ')[0]})` : ''}${실패.length ? `: ${실패.join(' / ')}` : ''}`);
+  };
+  시험줄('관련 시험', v.시험);
+  시험줄('승인 뒤 관련 시험', v.승인시험);
+  return 줄;
+}
+
 /** 패치 하나를 다시 검사해 글로 보인다. 적용하거나 실행하지 않는다. */
 async function 패치보기(id, 옵션 = {}) {
   if (!new RegExp(`^${ID}$`).test(String(id))) return null;
@@ -472,7 +636,8 @@ async function 패치보기(id, 옵션 = {}) {
   if (검.ok && m.patchId !== id) 검 = { ok: false, code: 'PATCH_ID', error: 'PATCH_ID: 폴더 이름과 다르다' };
   const 까닭 = JSON파일(path.join(방, '까닭.json'))?.까닭;
   const 파일들 = Array.isArray(m?.files) ? m.files : ['(files 형식 오류)'];
-  return [`${id}`, `작업 ${씻기(m?.jobId)} · 바탕 ${씻기(m?.baseSha).slice(0, 12)} · ${씻기(m?.createdAt)}`, `검사: ${검.ok ? '통과' : `막힘 ${씻기(검.error)}`}`, ...(까닭 ? [`까닭: ${씻기(까닭)}`] : []), ...파일들.map((f) => `  ${씻기(f)}`), '', 씻기(buf.toString('utf8'), true),
+  const 검증 = 검증결과줄(JSON파일(path.join(방, '검증결과.json')), 파일들);
+  return [`${id}`, `작업 ${씻기(m?.jobId)} · 바탕 ${씻기(m?.baseSha).slice(0, 12)} · ${씻기(m?.createdAt)}`, `검사: ${검.ok ? '통과' : `막힘 ${씻기(검.error)}`}`, ...(까닭 ? [`까닭: ${씻기(까닭)}`] : []), ...검증, ...파일들.map((f) => `  ${씻기(f)}`), '', 씻기(buf.toString('utf8'), true),
     '', `반영하려면 새 작업 사본에서 내용을 확인한 뒤: git apply --check "${path.join(방, 'patch.diff')}"`].join('\n');
 }
 
@@ -488,14 +653,14 @@ async function main(argv = process.argv.slice(2)) {
     console.log(t);
     return 0;
   }
-  if (argv.some((a) => a !== '--미리보기')) { console.error('쓰임: node tools/자동화서버/받기.cjs [--미리보기 | --패치목록 | --패치보기 <patchId>]'); return 1; }
-  const r = await 받기({ 미리보기: argv.includes('--미리보기') });
+  if (argv.some((a) => a !== '--미리보기' && a !== '--대기패치안함')) { console.error('쓰임: node tools/자동화서버/받기.cjs [--미리보기 | --패치목록 | --패치보기 <patchId>] [--대기패치안함]'); return 1; }
+  const r = await 받기({ 미리보기: argv.includes('--미리보기'), 대기패치안함: argv.includes('--대기패치안함') });
   console.log(JSON.stringify(r.요약, null, 2));
   for (const line of r.알림) console.error(line);
   return r.코드;
 }
 
-module.exports = { 받기, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, 받을목록, PC자리, 설정, 기본 };
+module.exports = { 받기, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, 받을목록, PC자리, 설정, 기본, 올리기실패, 잠깐실패, 늘실패, 대기패치후크켜짐, 대기패치기동, 대기패치자식환경, 대기패치환경, 임시아래, 막힘코드, 검증결과줄 };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }

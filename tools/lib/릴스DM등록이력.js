@@ -6,7 +6,7 @@ const os = require('node:os');
 const { createHash } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { instagramUrl } = require('./sns-dm');
-const { resultFileFor, sha256File, dmPublicationHandoff } = require('./sns-publisher');
+const { resultFileFor, sha256File, dmPublicationHandoff, MEDIA_FALLBACK_ROOT } = require('./sns-publisher');
 const { resultRows } = require('./게시성과연결');
 const { normalizedDirectDm } = require('./릴스DM계획');
 
@@ -23,31 +23,47 @@ function canonical(url) {
   try { return instagramUrl(url); } catch { return null; }
 }
 
-function pending(reason, planFile) {
-  return { state: 'needs_reconciliation', reason, ...(planFile ? { planFile } : {}) };
+function pending(reason, planFile, extra = {}) {
+  return { state: 'needs_reconciliation', reason, ...(planFile ? { planFile } : {}), ...extra };
+}
+// GA6 — 승인 기록도 게시 영수증도 없는 미실행 계획이 원고 · DM 설정만 다를 때만 「새 계획으로 바꿀 수 있는 불일치」로 표시한다
+const replaceable = (item, receipt) => (item && !item.approval && !receipt ? { replaceableDraftMismatch: true } : {});
+
+// 플랜 파일이 놓인 저장소 뿌리 — 계획 속 상대 경로와 게시결과 후속에 적힌 계획 경로의 기준이다
+function ownerRoot(planFile, roots) {
+  return roots.find(root => {
+    const relative = path.relative(root, planFile);
+    return relative && !relative.startsWith('..') && !path.isAbsolute(relative);
+  }) || roots[0];
 }
 
 // 개별 예약은 .tmp/<작업>/계획.json에 한 항목을 준비했다. 새 자동화의 비공개 장부는 별도다.
-function historyFiles(repo, knownPlans) {
-  const root = path.join(repo, '.tmp');
-  const paths = new Map();
+// 운영 사본에서 돌면 과거 .tmp/dm-* 등록본은 git 밖이라 공용 작업본(mediaFallbackRoot)에만 있다 — 두 곳을 합쳐 읽는다(GB1 · 중복 제거).
+function historyFiles(repo, knownPlans, roots = [repo]) {
+  // 실제 경로로 중복을 걸러 같은 계획을 두 번 세지 않는다(장부의 known 표시는 유지)
+  const byReal = new Map();
+  const realKey = file => { try { return fs.realpathSync(file); } catch { return path.resolve(file); } };
+  const add = (planFile, known) => {
+    const key = realKey(planFile), previous = byReal.get(key);
+    byReal.set(key, { planFile: previous?.planFile || planFile, known: Boolean(previous?.known || known) });
+  };
   for (const file of knownPlans) {
     if (!path.isAbsolute(file) || !/\.json$/i.test(file)) throw new Error('장부의 DM 계획은 절대 경로여야 합니다.');
-    paths.set(path.resolve(file), true);
+    add(path.resolve(file), true);
   }
-  for (const dir of fs.existsSync(root) ? fs.readdirSync(root, { withFileTypes: true }) : []) {
-    if (!dir.isDirectory() || !/^(?:dm|sns[-_]dm|comment[-_]dm)(?:[-_]|$)/i.test(dir.name)) continue;
-    for (const name of ['계획.json', 'plan.json']) {
-      const planFile = path.join(root, dir.name, name);
-      if (!paths.has(planFile)) paths.set(planFile, false);
+  for (const base of roots) {
+    const root = path.join(base, '.tmp');
+    for (const dir of fs.existsSync(root) ? fs.readdirSync(root, { withFileTypes: true }) : []) {
+      if (!dir.isDirectory() || !/^(?:dm|sns[-_]dm|comment[-_]dm)(?:[-_]|$)/i.test(dir.name)) continue;
+      for (const name of ['계획.json', 'plan.json']) add(path.join(root, dir.name, name), false);
     }
   }
   const files = [];
-  for (const [planFile, known] of paths) {
+  for (const { planFile, known } of byReal.values()) {
     const plan = optionalJson(planFile);
     const result = optionalJson(resultFileFor(planFile));
     if (plan?.schema === 'synk-sns-publish-plan/v1' || result?.schema === 'synk-sns-publish-result/v1') {
-      files.push({ planFile, plan, result, known });
+      files.push({ planFile, plan, result, known, root: ownerRoot(planFile, roots) });
     }
   }
   return files;
@@ -59,9 +75,10 @@ function privatePrefix(root, planFile, item) {
   return path.join(root, key);
 }
 
-function matchesPrivateHandoff(planFile, item, status) {
+function matchesPrivateHandoff(planRepo, planFile, item, status, mediaFallbackRoot = null) {
   try {
-    const handoff = dmPublicationHandoff(planFile, item.id);
+    // 계획의 영상·원고 상대 경로와 계정 설정은 그 계획이 놓인 저장소(planRepo) 기준이다(GB3). git 밖 미디어만 보조 저장소에서 찾는다.
+    const handoff = dmPublicationHandoff(planFile, item.id, { repoRoot: planRepo, mediaFallbackRoot });
     // private status.fingerprint는 승인한 원고·자료·공개 주소·확인 시각을 정렬해 계산한 지문이다.
     const sortKeys = (_, value) => value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value;
@@ -75,13 +92,13 @@ function existingManifest(journal) {
     journal.error === 'manifest_already_exists';
 }
 
-function statusFor(root, planFile, item, receipt) {
+function statusFor(repo, root, planFile, item, receipt, mediaFallbackRoot = null) {
   const prefix = privatePrefix(root, planFile, item);
   if (fs.existsSync(prefix + '.lock')) return pending('기존 계획의 등록 잠금이 남아 있습니다.', planFile);
   const status = optionalJson(prefix + '.status.json');
   const journal = optionalJson(prefix + '.journal.json');
   if (status?.state === 'registered' && /^D\d{4,}$/.test(status.routing_code) && journal?.stage === 'complete' &&
-      receipt && matchesPrivateHandoff(planFile, item, status)) {
+      receipt && matchesPrivateHandoff(repo, planFile, item, status, mediaFallbackRoot)) {
     return { state: 'registered', planFile, code: status.routing_code };
   }
   if (status || journal) {
@@ -120,15 +137,20 @@ function publicTrace(candidate, rows) {
   return null;
 }
 
-function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보안', 'sns-dm-publications'), knownPlans = []) {
+function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보안', 'sns-dm-publications'), knownPlans = [],
+  { mediaFallbackRoot = MEDIA_FALLBACK_ROOT } = {}) {
   repo = path.resolve(repo);
-  const files = historyFiles(repo, knownPlans);
+  const fallback = mediaFallbackRoot && path.resolve(mediaFallbackRoot) !== repo ? path.resolve(mediaFallbackRoot) : null;
+  const files = historyFiles(repo, knownPlans, fallback ? [repo, fallback] : [repo]);
+  // GB3 — 계획은 그 계획 파일이 놓인 저장소(planRepo)의 계정 설정 · 원고 · 상대 경로로 검증한다. 데이터 저장소(repo)의 계획만
+  // git 밖 미디어를 보조 저장소에서 찾고, 보조 저장소(공용 작업본)의 과거 계획은 그 저장소 하나만으로 본다.
+  const planFallback = planRepo => (path.resolve(planRepo) === repo ? fallback : null);
   // 같은 자료함(library_root)에는 여러 게시물을 둘 수 있다. manifest를 실제 확인한 게시물 폴더만 비교한다.
   const occupied = new Map();
   function folderInUse(folder, url) {
     if (!occupied.has(folder)) {
       const posts = new Set();
-      for (const { planFile, plan, result } of files) {
+      for (const { planFile, plan, result, root } of files) {
         for (const item of plan?.items || []) {
           if (item.dm?.resource?.folder_id !== folder) continue;
           const receipt = result?.items?.[item.id], post = canonical(receipt?.url);
@@ -137,7 +159,7 @@ function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보�
           const status = optionalJson(prefix + '.status.json'), journal = optionalJson(prefix + '.journal.json');
           const registered = status?.state === 'registered' && /^D\d{4,}$/.test(status.routing_code) && journal?.stage === 'complete';
           if ((registered || (status?.state === 'needs_reconciliation' && existingManifest(journal))) &&
-              matchesPrivateHandoff(planFile, item, status)) posts.add(post);
+              matchesPrivateHandoff(root, planFile, item, status, planFallback(root))) posts.add(post);
         }
       }
       occupied.set(folder, posts);
@@ -153,16 +175,16 @@ function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보�
     const sourceHash = candidate.videoHash || rows.find(row => row.지문)?.지문;
     const caption = candidate.draft.caption.trim();
     const matches = [];
-    for (const { planFile, plan, result, known } of files) {
+    for (const { planFile, plan, result, known, root } of files) {
       const receipts = Object.entries(result?.items || {}).filter(([, r]) => canonical(r?.url) === url);
       const item = plan?.items?.find(i => i?.id === candidate.itemId);
-      const relativePlan = path.relative(repo, planFile).split(path.sep).join('/');
+      const relativePlan = path.relative(root, planFile).split(path.sep).join('/');
       const namedPlan = notes.some(line => typeof line === 'string' && line.includes(relativePlan));
       if (!receipts.length && !namedPlan && (!item?.dm || item.accountKey !== candidate.account || item.text !== caption)) continue;
       const receipt = result?.items?.[candidate.itemId];
       if (receipt?.url && canonical(receipt.url) && canonical(receipt.url) !== url && !receipts.length) continue;
       if (!item?.dm || item.accountKey !== candidate.account || item.account !== candidate.draft.account || item.text !== caption) {
-        matches.push(pending('기존 게시 기록과 이번 원고가 다릅니다.', planFile));
+        matches.push(pending('기존 게시 기록과 이번 원고가 다릅니다.', planFile, replaceable(item, receipt)));
         continue;
       }
       if (receipts.length) {
@@ -188,10 +210,10 @@ function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보�
           isDeepStrictEqual(normalizedDirectDm(item.dm), normalizedDirectDm(candidate.draft.dm));
       } catch { /* 만료되거나 읽을 수 없는 설정을 새 요청으로 바꾸지 않는다. */ }
       if (!sameDm) {
-        matches.push(pending('기존 계획과 이번 원고의 키워드, 자료 또는 DM 설정을 대조해야 합니다.', planFile));
+        matches.push(pending('기존 계획과 이번 원고의 키워드, 자료 또는 DM 설정을 대조해야 합니다.', planFile, replaceable(item, receipt)));
         continue;
       }
-      const status = statusFor(registrationRoot, planFile, item, receipt);
+      const status = statusFor(root, registrationRoot, planFile, item, receipt, planFallback(root));
       if (!known || status.state !== 'previously_prepared') matches.push(status);
     }
     // 게시 전 시범 묶음과 게시 뒤 승인한 개별 예약 묶음이 함께 남기도 한다.
@@ -208,6 +230,16 @@ function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보�
     }
     if (trace && (trace.state !== existing.state || (trace.code && trace.code !== existing.code))) {
       return pending('편의 등록 흔적과 기존 계획의 상태를 함께 대조해야 합니다.', existing.planFile);
+    }
+    // GA6 — 게시결과 등록 흔적이 있으면 원고 불일치라도 바꿀 수 있는 미실행 계획으로 보지 않는다
+    if (trace && existing.replaceableDraftMismatch) {
+      const { replaceableDraftMismatch: _drop, ...rest } = existing;
+      return rest;
+    }
+    // GA2 — 미실행 옛 계획과만 다르더라도, 지금 후보의 자료 폴더를 기존 등록본이 쓰고 있으면(예: dm-폴더.json이 지워져 공용 폴더로 돌아감)
+    // 교체 가능으로 보지 않고 폴더 점유로 알린다 → 자동화가 전용 폴더 준비부터 다시 한다
+    if (existing.replaceableDraftMismatch && folderInUse(candidate.draft.dm.resource.folder_id, url)) {
+      return { state: 'resource_folder_in_use', reason: '기존 DM 등록본이 있는 폴더입니다. 이 편의 전용 자료 폴더를 확인해 주세요.' };
     }
     return existing;
   };
