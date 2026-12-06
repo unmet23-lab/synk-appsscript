@@ -6,7 +6,10 @@
  * 받은 줄을 저장소 밖에 쌓는다. 고르고 저장소(docs/오리진/수집함/)에 넣는 일은 기획 회차가 한다.
  * Windows 「SYNK 수집」(tools/수집/돌리기.js)이 목록.json의 「오리진원천-<부서>」 줄로 부른다. AI 세션 없이 돈다.
  *
- *   node tools/수집/오리진원천수집.js <LAB|SHIFT|PULSE|PATH> [--마른] [--다시] [--시간분 55]
+ *   node tools/수집/오리진원천수집.js <LAB|SHIFT|PULSE|PATH|ARTIST|CONTENTS|ACADEMY|LIFE|MARKETING> [--마른] [--다시] [--시간분 55]
+ *     2026-12-07 Wave 1 호환 브리지: 본질은 6영문 키(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING · SHIFT) 절로 바뀌었다. Wave 2 전까지 기본 목록(부서들)은
+ *     기존 4키 그대로이고, 신 6키도 인자로 받는다. 본질에 옛 절이 없으면 LAB → ACADEMY, PATH → LIFE, PULSE → ARTIST + CONTENTS + MARKETING(합친 절)으로 읽는다.
+ *     요청.md 초점과 수집함 출처는 새 키 절 · 파일이 없으면 옛 키(ACADEMY → LAB 등)의 것을 읽는다.
  *     --마른    요청문과 부를 명령만 보이고 부르지 않는다(아무것도 쓰지 않는다).
  *     --다시    같은 날 이미 받았어도 다시 받는다. 앞 회차 파일은 <날짜>/이전-<시각>/으로 옮겨 둔다.
  *     --시간분  부서 하나의 전체 한도(기본 55, 주소 열기까지). 부름마다 남은 시간을 한도로 준다. 넘긴 담당은 「시간 넘김」으로 적고 남은 답으로 끝낸다.
@@ -43,7 +46,13 @@ const { spawn, spawnSync } = require('node:child_process');
 const { 뿌리, 서울날짜, 공용임시 } = require('./원천공통.js');
 const 수집모델 = require('./모델.js');
 
-const 부서들 = Object.freeze(['LAB', 'SHIFT', 'PULSE', 'PATH']);
+const 부서들 = Object.freeze(['LAB', 'SHIFT', 'PULSE', 'PATH']); // 기본 목록 — Wave 2 전까지 4키 그대로
+const 신부서들 = Object.freeze(['ARTIST', 'CONTENTS', 'ACADEMY', 'LIFE', 'MARKETING', 'SHIFT']); // 2026-12-07 본질 정본 6키
+const 받는부서들 = Object.freeze([...new Set([...부서들, ...신부서들])]);
+/** 옛 키 → 본질의 새 절(Wave 1 호환 브리지). */
+const 옛키새절 = Object.freeze({ LAB: ['ACADEMY'], PATH: ['LIFE'], PULSE: ['ARTIST', 'CONTENTS', 'MARKETING'] });
+/** 새 키 → 요청.md 절 · 수집함 파일이 아직 옛 키로 있을 때 읽을 옛 키. */
+const 새키옛키 = Object.freeze({ ACADEMY: 'LAB', LIFE: 'PATH', ARTIST: 'PULSE', CONTENTS: 'PULSE', MARKETING: 'PULSE' });
 const 칸 = Object.freeze(['제목', '출처', '대상', '칭찬', '불만', '지표', '시험']);
 const 별칭 = Object.freeze({
   제목: ['제목', 'title', 'name', '이름'],
@@ -257,14 +266,37 @@ function 틀읽기(문서글) {
 
 const 절머리 = (부서) => new RegExp(`^##\\s+${부서}(?![A-Za-z])`);
 
-/** 본질 문서에서 「## <부서>」 절의 본문. */
-function 부서절(본질글, 부서) {
+/** 본질 문서에서 「## <부서>」 절의 본문. 없으면 null. */
+function 절찾기(본질글, 부서) {
   const 줄들 = 줄로(본질글).split('\n');
   const i = 줄들.findIndex((l) => 절머리(부서).test(l));
-  if (i < 0) throw new Error(`본질에 「## ${부서}」 절이 없다`);
+  if (i < 0) return null;
   let j = i + 1;
   while (j < 줄들.length && !/^##\s/.test(줄들[j])) j += 1;
   return 줄들.slice(i + 1, j).join('\n').trim();
+}
+
+/** 여러 새 절을 옛 키 하나의 절로 합친다 — 굵은 본질 문장 · 배경 점 · 「모을 인정 지표」(쉼표로 병합)를 절풀기()가 읽는 꼴로. */
+function 절합치기(절들) {
+  const 풀린 = 절들.map((절) => 절풀기(절));
+  return [
+    `**${풀린.map((x) => x.한줄.replace(/[.。]\s*$/, '')).filter(Boolean).join('. ')}.**`,
+    '',
+    ...풀린.filter((x) => x.배경).map((x) => `- ${x.배경}`),
+    `- 모을 인정 지표: ${풀린.flatMap((x) => x.갈래).join(', ')}.`,
+  ].join('\n');
+}
+
+/** 본질 문서에서 「## <부서>」 절의 본문. 정확히 맞는 절이 먼저이고, 없을 때만 옛 키를 새 절로 읽는다(Wave 1 호환 브리지). */
+function 부서절(본질글, 부서) {
+  const 그절 = 절찾기(본질글, 부서);
+  if (그절 != null) return 그절;
+  const 새절 = 옛키새절[부서];
+  if (새절) {
+    const 찾은 = 새절.map((k) => 절찾기(본질글, k));
+    if (찾은.every((x) => x != null)) return 찾은.length === 1 ? 찾은[0] : 절합치기(찾은);
+  }
+  throw new Error(`본질에 「## ${부서}」 절이 없다`);
 }
 
 /** 「모을 인정 지표」를 쉼표로 가른다. 괄호 · 낫표 안의 쉼표는 가르지 않는다. */
@@ -291,10 +323,15 @@ function 절풀기(절) {
   return { 한줄, 배경: 점들.filter((l) => l !== 지표점).join(' '), 지표, 갈래: 갈래나누기(지표) };
 }
 
-/** 요청.md 「## <부서>」 절에서 위에서부터 안 한 줄(- [ ]) 둘까지. 파일 · 절 · 줄이 없으면 []. */
+/** 요청.md 「## <부서>」 절에서 위에서부터 안 한 줄(- [ ]) 둘까지. 파일 · 절 · 줄이 없으면 [].
+ *  새 키(ACADEMY 등)의 절이 아직 없으면 옛 키(LAB 등) 절을 읽는다. 옛 키 LAB의 절이 없으면 ACADEMY 절을 읽는다(Wave 2 이관 뒤). */
 function 요청초점(요청글, 부서) {
   const 줄들 = 줄로(요청글).split('\n');
-  const i = 줄들.findIndex((l) => 절머리(부서).test(l));
+  let i = 줄들.findIndex((l) => 절머리(부서).test(l));
+  if (i < 0) {
+    const 대신 = 새키옛키[부서] ? [새키옛키[부서]] : (옛키새절[부서] || []);
+    for (const k of 대신) { i = 줄들.findIndex((l) => 절머리(k).test(l)); if (i >= 0) break; }
+  }
   if (i < 0) return [];
   const 결과 = [];
   for (let j = i + 1; j < 줄들.length && !/^##\s/.test(줄들[j]) && 결과.length < 2; j += 1) {
@@ -346,6 +383,7 @@ function 모은출처({ 문서뿌리, 저장뿌리, 부서, 날짜 }) {
     }
   };
   읽어넣기(path.join(문서뿌리, ...문서.수집함, `${부서}.jsonl`), '0000-00-00');
+  if (새키옛키[부서]) 읽어넣기(path.join(문서뿌리, ...문서.수집함, `${새키옛키[부서]}.jsonl`), '0000-00-00'); // Wave 2 이관 전에는 옛 키 수집함이 「이미 모은」 근거다
   let 날들 = [];
   try { 날들 = fs.readdirSync(저장뿌리).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d < 날짜).sort(); } catch { /* 첫 회차 */ }
   for (const d of 날들) 읽어넣기(path.join(저장뿌리, d, `${부서}_줄.jsonl`), d);
@@ -634,7 +672,7 @@ function 인자(argv) {
     else if (!a.startsWith('--') && !o.부서) o.부서 = a.toUpperCase();
     else throw new Error(`모르는 인자: ${a}`);
   }
-  if (!부서들.includes(o.부서)) throw new Error(`부서는 ${부서들.join(' · ')} 가운데 하나다`);
+  if (!받는부서들.includes(o.부서)) throw new Error(`부서는 ${받는부서들.join(' · ')} 가운데 하나다`);
   if (!(o.시간분 >= 5 && o.시간분 <= 180)) throw new Error('--시간분은 5에서 180 사이다');
   return o;
 }
@@ -781,7 +819,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  부서들, 인자, main, 요청준비, 요청문짓기, 틀읽기, 부서절, 절풀기, 갈래나누기, 요청초점, 오늘초점, 모은출처,
+  부서들, 신부서들, 받는부서들, 옛키새절, 새키옛키, 절합치기, 인자, main, 요청준비, 요청문짓기, 틀읽기, 부서절, 절풀기, 갈래나누기, 요청초점, 오늘초점, 모은출처,
   본문꺼내기, 객체들, 줄맞추기, 거르기, 주소꺼내기, 주소열쇠, 게시물단위, 판정, 담당돌리기, 앞회차옮기기,
   SOL인자, 카본인자, 카본글, 카본판정, 카본머리, 카본기본, agy실행, 카본모델, 수집이름, 기본저장뿌리,
   첫쪽으로갔나, 주소열기, 주소들열기, 다시내지말머리, 기다림기본,

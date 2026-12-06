@@ -814,3 +814,122 @@ test('저장소 안에 아무것도 쓰지 않는다: 기본 저장 자리는 �
     assert.deepEqual(찍어두기(path.join(뿌리, 'docs', '오리진', '수집함')), 문서전);
   } finally { fs.rmSync(집, { recursive: true, force: true }); }
 });
+
+/* ── Wave 1 호환 브리지(2026-12-07): 본질이 6영문 키 절로 바뀐 뒤에도 옛 4키가 그대로 돈다 ── */
+
+const 새본질문서 = `# 2줄기 본질
+
+## SHIFT (SYNK SHIFT — 설계자)
+
+**본질은 손과 맥락의 병목을 없애는 도구를 만드는 것이다.**
+
+- 가장 큰 적: 가짜 자동화.
+- 모을 인정 지표: 원클릭 자동화 도구 후기, 숏폼 정책 변화.
+
+## ARTIST (SYNK 엔터테인먼트 — 아티스트)
+
+**본질은 사람들이 우리 인물을 다시 찾게 하는 것이다.**
+
+- 가장 큰 적: 일관성 깨짐.
+- 모을 인정 지표: 버추얼 캐릭터의 팬 재방문, 캐릭터 IP 굿즈 사례.
+
+## CONTENTS (SYNK 엔터테인먼트 — 콘텐츠)
+
+**본질은 다음 회차를 다시 찾게 하는 것이다.**
+
+- 가장 큰 적: 저작권 침해.
+- 모을 인정 지표: 웹드라마의 다음 회차 유지 장치, 패러디 숏폼(원본 0%, 5중 검토) 사례.
+
+## ACADEMY (SYNK 엔터테인먼트 — 아카데미: 한국어 · AI 교육)
+
+**본질은 학생이 끝까지 해내게 하고 AI 교육은 입문 슬롭을 버리는 것이다.**
+
+- 가장 큰 적: 지루함과 얕은 입문 슬롭.
+- 모을 인정 지표: 언어 학습 앱 리뷰, TOPIK 합격 후기, AI 교육 — 7일 안 업무 적용 사례.
+
+## LIFE (SYNK 엔터테인먼트 — 라이프)
+
+**본질은 한국에서 삶이 안전하게 자리 잡았다고 느끼게 하는 것이다.**
+
+- 보안 경계: 여권 · 비자 서류는 T2 전 SHIFT 시험에 넣지 않는다.
+- 모을 인정 지표: 유학원 리뷰, 외국인 근로자 장기 근속 사례.
+
+## MARKETING (SYNK 엔터테인먼트 — 마케팅)
+
+**본질은 사람의 마음을 움직여서 실제 행동까지 이어지게 하는 것이다.**
+
+- 경계: 맞춤 캠페인은 마케팅, 셀프 도구는 SHIFT.
+- 모을 인정 지표: 에피 어워드 수상작, AI SaaS 고전환 퍼널(리드 마그넷, 이메일 온보딩) 사례, GEO · 프로그래매틱 SEO 사례.
+`;
+
+test('Wave 1 브리지: 인자는 신 6키도 받고 기본 목록은 옛 4키 그대로다', () => {
+  assert.deepEqual([...수.부서들], ['LAB', 'SHIFT', 'PULSE', 'PATH'], '기본 목록은 Wave 2 전까지 4키');
+  assert.deepEqual([...수.신부서들], ['ARTIST', 'CONTENTS', 'ACADEMY', 'LIFE', 'MARKETING', 'SHIFT']);
+  for (const 키 of [...수.부서들, ...수.신부서들]) assert.equal(수.인자([키.toLowerCase()]).부서, 키);
+  assert.throws(() => 수.인자(['EDU']), /부서/);
+});
+
+test('Wave 1 브리지: 새 본질의 6키 절을 바로 읽는다', () => {
+  for (const 키 of 수.신부서들) {
+    const r = 수.절풀기(수.부서절(새본질문서, 키));
+    assert.match(r.한줄, /^본질은 /, 키);
+    assert.ok(r.갈래.length >= 2, 키);
+  }
+  assert.deepEqual(수.절풀기(수.부서절(새본질문서, 'MARKETING')).갈래, ['에피 어워드 수상작', 'AI SaaS 고전환 퍼널(리드 마그넷, 이메일 온보딩) 사례', 'GEO · 프로그래매틱 SEO 사례']);
+});
+
+test('Wave 1 브리지: 옛 4키는 옛 절이 있으면 그대로, 없으면 새 절로 읽는다', () => {
+  // 옛 절이 있는 문서(기존 픽스처)는 정확히 맞는 절이 먼저다
+  assert.match(수.절풀기(수.부서절(본질문서, 'PULSE')).한줄, /^본질은 사람의 마음을 움직여서/);
+  assert.equal(수.부서절(본질문서, 'LAB'), 수.부서절(`${본질문서}\n## ACADEMY\n\n**다른 절.**\n\n- 모을 인정 지표: 가.\n`, 'LAB'));
+  // 옛 절이 없는 새 문서
+  assert.equal(수.부서절(새본질문서, 'LAB'), 수.부서절(새본질문서, 'ACADEMY'));
+  assert.equal(수.부서절(새본질문서, 'PATH'), 수.부서절(새본질문서, 'LIFE'));
+  assert.match(수.절풀기(수.부서절(새본질문서, 'SHIFT')).한줄, /손과 맥락의 병목/, 'SHIFT는 옛 키와 새 키가 같다');
+  const 펄스 = 수.절풀기(수.부서절(새본질문서, 'PULSE'));
+  const 셋 = ['ARTIST', 'CONTENTS', 'MARKETING'].map((k) => 수.절풀기(수.부서절(새본질문서, k)));
+  assert.deepEqual(펄스.갈래, 셋.flatMap((x) => x.갈래), 'PULSE는 세 절의 지표를 빠짐없이 차례대로 합친다');
+  for (const x of 셋) {
+    assert.ok(펄스.한줄.includes(x.한줄.replace(/[.。]$/, '')), x.한줄);
+    assert.ok(펄스.배경.includes(x.배경), x.배경);
+  }
+  assert.throws(() => 수.부서절('# 빈 문서\n', 'PULSE'), /PULSE/);
+  assert.throws(() => 수.부서절(새본질문서.replace(/## CONTENTS[\s\S]*?(?=## ACADEMY)/, ''), 'PULSE'), /PULSE/, '셋 가운데 하나라도 없으면 멈춘다');
+});
+
+test('Wave 1 브리지: 요청 초점은 새 키 절이 없으면 옛 키 절을, 옛 키 절이 없으면 새 키 절을 읽는다', () => {
+  assert.deepEqual(수.요청초점(요청문서, 'ACADEMY'), 수.요청초점(요청문서, 'LAB'));
+  assert.deepEqual(수.요청초점(요청문서, 'LIFE'), ['다른 부서 줄']);
+  assert.deepEqual(수.요청초점(요청문서, 'MARKETING'), []);
+  assert.deepEqual(수.요청초점('## ACADEMY\n- [ ] 새 줄\n', 'LAB'), ['새 줄']);
+  assert.deepEqual(수.요청초점('## ACADEMY\n- [ ] 새 줄\n## LAB\n- [ ] 옛 줄\n', 'ACADEMY'), ['새 줄'], '맞는 절이 먼저');
+});
+
+test('Wave 1 브리지: 새 본질 문서로 옛 4키와 신 6키 모두 요청문을 짓고, 새 키는 옛 수집함 출처도 다시 내지 않는다', () => {
+  const 판 = 가짜문서({ 수집함: { LAB: [줄({ 날짜: '2026-11-20', 부서: 'LAB', 출처: 'https://lab.example.com/old/1' })] } });
+  try {
+    fs.writeFileSync(path.join(판.문서뿌리, 'docs', '오리진', '본질.md'), 새본질문서);
+    for (const 부서 of 수.받는부서들) {
+      const r = 수.요청준비({ 부서, 날짜, 문서뿌리: 판.문서뿌리, 저장뿌리: 판.저장뿌리 });
+      assert.match(r.요청문, /^주제: 본질은 /m, 부서);
+      assert.match(r.요청문, /「모을 인정 지표」 갈래마다/, 부서);
+    }
+    const 펄스 = 수.요청준비({ 부서: 'PULSE', 날짜, 문서뿌리: 판.문서뿌리, 저장뿌리: 판.저장뿌리 }).요청문;
+    assert.match(펄스, /버추얼 캐릭터의 팬 재방문 \/ .*웹드라마의 다음 회차 유지 장치 \/ .*GEO · 프로그래매틱 SEO 사례/);
+    const 아카 = 수.요청준비({ 부서: 'ACADEMY', 날짜, 문서뿌리: 판.문서뿌리, 저장뿌리: 판.저장뿌리 });
+    assert.ok(아카.모은.최근.includes('https://lab.example.com/old/1'), 'ACADEMY는 이관 전 LAB 수집함도 이미 모은 것으로 본다');
+    assert.equal(아카.어디서, '요청', 'ACADEMY 초점은 요청.md의 LAB 절에서');
+  } finally { 판.치우기(); }
+});
+
+test('Wave 1 브리지: 실제 본질로 옛 4키와 신 6키 모두 요청문을 짓는다(읽기만)', () => {
+  for (const 부서 of 수.받는부서들) {
+    const r = 수.요청준비({ 부서, 날짜, 문서뿌리: 뿌리, 저장뿌리: path.join(os.tmpdir(), 'synk-origin-없는폴더') });
+    assert.match(r.요청문, /^주제: \S/m, 부서);
+    assert.ok(r.초점.length >= 1, 부서);
+  }
+  const 실제 = fs.readFileSync(path.join(뿌리, 'docs', '오리진', '본질.md'), 'utf8');
+  const 마케팅 = 수.절풀기(수.부서절(실제, 'MARKETING')).지표;
+  for (const 낱말 of ['에피 어워드', '마케팅 대행 리뷰', '고전환 마케팅 자동화 퍼널', 'GEO', '어필리에이트', 'PR']) assert.ok(마케팅.includes(낱말), 낱말);
+  assert.ok(수.절풀기(수.부서절(실제, 'PULSE')).지표.includes('프로그래매틱 SEO'), 'PULSE 폴백이 마케팅 지표까지 읽는다');
+});
