@@ -207,3 +207,50 @@ test('HTTP POST /pulse/api/free-audit: 같은 주소(IP)는 시간당 10회 뒤 
   assert.deepEqual(results.map(item=>item.status),[...Array(AUDIT_LIMITS.perHour).fill(200),429]);
   assert.equal(results.at(-1).data.code,'SYNK_PULSE_AUDIT_BUSY');assert.equal(results.at(-1).headers.get('access-control-allow-origin'),'https://synk.im');
 });
+
+// 12-07 Track 1 v2 교차 검수 보완(GC1 · GC6 · GC7 · GC8 · GC9 · GC10 · CC2).
+test('v2 무료 진단: 압축 응답 풀기 · 제목만 읽힌 페이지 · 불편 문장은 강점 아님 · 업종 별칭 · 기능성 안내 · 미확인 리드',async t=>{
+  const {gzipSync,brotliCompressSync}=await import('node:zlib');
+  const lookup=lookupOf({'shop.example':['93.184.216.34']});
+  const html='<html><title>바삭칩</title><body><p>국내산 감자로 만든 칩이에요. 다이어트에 최고!</p></body></html>';
+  // GC7: identity를 부탁하고, 그래도 압축해 오면 풀어서 읽는다. 풀지 못하면 읽기 실패로 둔다.
+  const zipped=await fetchPublicPageText('https://shop.example/a',{lookup,get:async()=>page(200,'',{'content-encoding':'gzip'})});
+  assert.equal(zipped.ok,false);assert.equal(zipped.reason,'encoding','빈 gzip은 풀지 못한다');
+  const gz=await fetchPublicPageText('https://shop.example/a',{lookup,get:async()=>({status:200,headers:{'content-type':'text/html; charset=utf-8','content-encoding':'gzip'},body:Readable.from([gzipSync(Buffer.from(html))])})});
+  assert.equal(gz.ok,true);assert.match(gz.text,/다이어트에 최고/);
+  assert.deepEqual(buildProductAudit({industry:'food',pageText:gz.text}).risks.map(item=>item.word),['다이어트 효과','최고 · 1위'],'gzip 페이지에서도 주의 표현을 찾는다');
+  const br=await fetchPublicPageText('https://shop.example/a',{lookup,get:async()=>({status:200,headers:{'content-type':'text/html','content-encoding':'br'},body:Readable.from([brotliCompressSync(Buffer.from(html))])})});
+  assert.match(br.text,/국내산 감자/);
+  const big=await fetchPublicPageText('https://shop.example/a',{lookup,maxBytes:1000,get:async()=>({status:200,headers:{'content-type':'text/html','content-encoding':'gzip'},body:Readable.from([gzipSync(Buffer.alloc(50000,97))])})});
+  assert.equal(big.ok,false,'풀어서 상한을 넘으면 읽기 실패');
+  const pinned=pinnedGet.toString();assert.match(pinned,/'accept-encoding':'identity'/);
+  // GC9: 불편 · 단점 문장은 강점과 첫 3초 자막에 오르지 않는다.
+  const negative=buildProductAudit({industry:'living',productText:'세척이 불편하고 사용 시간이 오래 걸려요.\n한 번에 두 장씩 빨리 말라요.'});
+  assert.ok(!negative.strengths.some(line=>/불편|오래 걸려/.test(line)));assert.ok(!negative.hooks.some(item=>/불편|오래 걸려/.test(item.line)));
+  assert.ok(negative.strengths.includes('한 번에 두 장씩 빨리 말라요.'));
+  // GC10 · CC2.
+  assert.equal(buildProductAudit({industry:'beauty',productText:'미백 크림이에요'}).risks.find(item=>item.word==='기능성 표현').why,'미백 · 주름 개선은 기능성 화장품 심사 또는 보고를 마친 제품만 쓸 수 있어요.');
+  for(const name of ['constructor','toString','__proto__','hasOwnProperty'])assert.equal(buildProductAudit({industry:name,productText:'튼튼한 가방'}).industry,'brand',name);
+  // GC8: 설명 없이 주소만 냈는데 제목만 읽혔으면(자바스크립트로 그리는 페이지) 점검을 마쳤다고 단정하지 않는다.
+  const directory=await mkdtemp(join(tmpdir(),'synk-pulse-audit-v2-'));const store=new Store(directory);
+  t.after(async()=>{store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));await rm(directory,{recursive:true,force:true});});
+  let now='2026-12-07T01:00:00.000Z';
+  const service=createPulseAuditService({store,clock:()=>now,fetchPage:async url=>url.includes('title-only')?{ok:true,title:'바삭칩 - 스마트스토어',description:'',text:''}:{ok:true,title:'짧음',description:'',text:'국내산 칩'}});
+  for(const pageUrl of ['https://title-only.example/a','https://short.example/a']){
+    const thin=await service.run({productName:'바삭칩',industry:'food',pageUrl},{client:'5.5.5.5'});
+    assert.equal(thin.audit.fetchNote,AUDIT_UNREAD_NOTE,pageUrl);assert.equal(thin.audit.unchecked,true);assert.equal(thin.audit.strengths.length,0);assert.doesNotMatch(thin.audit.summary,/없었어요/);
+  }
+  // GC1 · GC6: 리드는 미확인(verified:false)으로 신청마다 따로, 같은 주소는 하루 한 건, 90일 지난 같은 주소는 지우고 새로, 하루 상한을 넘으면 적지 않는다.
+  const lead=(email,client='6.6.6.6')=>service.run({productText:'칩',email,marketingConsent:true},{client});
+  assert.equal((await lead('a@pulse-synthetic.test')).saved,true);
+  const [first]=store.all(AUDIT_LEADS);assert.equal(first.verified,false);assert.match(first.id,/^[a-f0-9]{64}:[0-9a-f-]{36}$/);
+  assert.equal((await lead('A@pulse-synthetic.test')).saved,undefined,'같은 주소는 24시간에 한 건');
+  now='2026-12-08T02:00:00.000Z';assert.equal((await lead('a@pulse-synthetic.test','6.6.6.7')).saved,true,'하루가 지나면 새 신청으로 따로 적는다');
+  assert.equal(store.all(AUDIT_LEADS).filter(row=>row.email==='a@pulse-synthetic.test').length,2,'앞 기록을 덮지 않는다');
+  now='2027-03-10T00:00:00.000Z';assert.equal((await lead('a@pulse-synthetic.test','6.6.6.8')).saved,true);
+  assert.equal(store.all(AUDIT_LEADS).filter(row=>row.email==='a@pulse-synthetic.test').length,1,'90일 지난 같은 주소 기록은 지우고 새로 적는다');
+  for(let i=0;i<AUDIT_LIMITS.leadsPerDay;i++)store.put(AUDIT_LEADS,'fill'+i,{id:'fill'+i,hash:'h'+i,email:`f${i}@pulse-synthetic.test`,createdAt:now,updatedAt:now});
+  const before=store.all(AUDIT_LEADS).length;
+  assert.equal((await lead('late@pulse-synthetic.test','6.6.6.9')).saved,undefined,'하루 상한이면 적지 않는다');
+  assert.equal(store.all(AUDIT_LEADS).length,before,'있던 기록을 밀어내지 않는다');
+});

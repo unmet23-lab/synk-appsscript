@@ -2,12 +2,11 @@
 // 회사 서버가 RSA(2048, PKCS#1 v1.5, SHA-256)로 서명한 요청만 받고, 같은 열쇠의 메일은 한 번만 보낸다.
 // 이 스크립트에는 비밀값이 없다 — 스크립트 속성 SERVER_KEY_N에 서버 공개 열쇠의 n(16진)만 둔다.
 // 저장소 판과 배포 판은 RELAY_VERSION으로 맞춰 본다(회사 서버의 연결 확인이 다르면 멈춘다).
-var RELAY_VERSION = 1;
+var RELAY_VERSION = 2;
 var SENDER_NAME = 'SYNK PULSE';
 var REPLY_TO = 'hello@synk.im';
-var SUBJECT_HEAD = '〔SYNK PULSE〕';
-// 광고성 메일(정보통신망법 제50조 제4항)은 제목 맨 앞에 「(광고) 」를 붙인 뒤 머리가 온다 — 회사 서버의 14일 뒤 후속 제안(12-07).
-var AD_HEAD = '(광고) ';
+// 제목 머리(판 2): 한국어 〔SYNK PULSE〕 · 영어 [SYNK PULSE], 광고성 메일(정보통신망법 제50조 제4항)은 그 앞에 「(광고) 」 · 「[Ad] 」 — 회사 서버의 후속 안내(12-07).
+var SUBJECT_HEADS = ['〔SYNK PULSE〕', '(광고) 〔SYNK PULSE〕', '[SYNK PULSE]', '[Ad] [SYNK PULSE]'];
 var DAILY_CAP = 200;
 var SKEW_MS = 10 * 60 * 1000;
 var KEEP_MS = 7 * 24 * 3600 * 1000;
@@ -79,8 +78,8 @@ function relayHandle_(raw, now) {
 function relayCheck_(key, to, subject, body) {
   if (!/^[a-z0-9:_-]{8,160}$/.test(key)) return 'key';
   if (to.length > 254 || !/^[^\s@,;<>"'()\[\]\\]+@[^\s@,;<>"'()\[\]\\]+\.[^\s@,;<>"'()\[\]\\]+$/.test(to)) return 'to';
-  var head = subject.indexOf(AD_HEAD) === 0 ? subject.slice(AD_HEAD.length) : subject;
-  if (head.indexOf(SUBJECT_HEAD) !== 0 || subject.length > 150 || /[\u0000-\u001f\u007f]/.test(subject)) return 'subject';
+  var headed = SUBJECT_HEADS.some(function (head) { return subject.indexOf(head) === 0; });
+  if (!headed || subject.length > 150 || /[\u0000-\u001f\u007f]/.test(subject)) return 'subject';
   if (!body || body.length > 4000 || /[\u0000-\u0009\u000b-\u001f\u007f]/.test(body)) return 'body';
   return '';
 }

@@ -7,10 +7,12 @@ import {customerRoomFacts} from './pulse-room-facts.mjs';
 import {AUDIT_DISCLAIMER} from './pulse-audit.mjs';
 import {emptyPulseStudio} from './pulse-studio.mjs';
 import {PULSE_AUTO_REPLY_FALLBACK} from './pulse-auto-reply.mjs';
-import {pulseFollowupReason} from './pulse-mail.mjs';
+import {pulseFollowupReason,pulseMailCompose} from './pulse-mail.mjs';
+import {requestClock} from './pulse-personas.mjs';
 
 globalThis.location??=new URL('http://localhost/pulse-app/');
-const {roomModel,roomState,payState,deskModel}=await import('./public/pulse-app/room-view.mjs');
+const {roomModel,roomState,payState,deskModel,directionModel}=await import('./public/pulse-app/room-view.mjs');
+const {doneGuideLines}=await import('./public/pulse-app/film-views.mjs');
 const {roomView}=await import('./public/pulse-app/film-views.mjs');
 const {deskView,kmongLines}=await import('./public/pulse-app/desk-view.mjs');
 const {dialogContent}=await import('./public/pulse-app/views.mjs');
@@ -118,11 +120,11 @@ test('진단서: 접수하면 1차판이 생기고, 담당자 정밀판(request_
   applyRequestAction({studio,row:{stage:'received'},input:{action:'request_submit',answers:{...answers({facts:'다이어트에 최고'}),consent:true,rights:true}},staff:false,stamp});
   const auto=studio.request.auditCard;assert.equal(auto.source,'auto');assert.equal(auto.disclaimer,AUDIT_DISCLAIMER);assert.ok(auto.risks.some(item=>item.word==='다이어트 효과'));
   assert.throws(()=>act(studio,{action:'request_audit',auditCard:{strengths:['a']}},{staff:false}),error=>error.status===403);
-  act(studio,{action:'request_audit',auditCard:{strengths:['바삭한 소리','30g 한 봉지'],risks:[{word:'다이어트',why:'일반 식품',suggest:'가볍게 한 끼'}],hooks:[{type:'visual',line:'봉지를 여는 소리로 시작'}]}});
+  act(studio,{action:'request_audit',manual:true,auditCard:{strengths:['바삭한 소리','30g 한 봉지'],risks:[{word:'다이어트',why:'일반 식품',suggest:'가볍게 한 끼'}],hooks:[{type:'visual',line:'봉지를 여는 소리로 시작'}]}});
   assert.equal(studio.request.auditCard.source,'ai');assert.equal(studio.request.auditCard.by,'담당자');
   assert.equal(requestView(studio).auditCard.by,undefined,'담당자 이름은 손님 보기에 내리지 않는다(CC5)');assert.equal(requestView(studio,{staff:true}).auditCard.by,'담당자');
-  // 손님이 다시 저장 · 제출해도 정밀판은 덮지 않는다.
-  applyRequestAction({studio,row:{stage:'received'},input:{action:'request_submit',answers:{...answers(),consent:true,rights:true}},staff:false,stamp});
+  // 손님이 핵심 진단 입력을 그대로 두고 다시 제출하면 정밀판은 덮지 않는다.
+  applyRequestAction({studio,row:{stage:'received'},input:{action:'request_submit',answers:{...answers({facts:'다이어트에 최고'}),consent:true,rights:true}},staff:false,stamp});
   assert.equal(studio.request.auditCard.source,'ai');
   assert.deepEqual(requestView(studio).auditCard.strengths,['바삭한 소리','30g 한 봉지']);
   const p={id:'p1',title:'바삭칩',stage:'received',revision:1,versions:[],messages:[],studio:{assets:[],scenes:[],comments:[],request:requestView(studio)}};
@@ -215,4 +217,116 @@ test('담당자 연락처 고치기: 후속 안내 동의만 거두고 진행 �
   assert.equal(requestView(studio).contact,undefined,'손님 보기에는 내리지 않는다');
   const row={stage:'delivered',studio:{request:{...studio.request,contact:{...studio.request.contact,mailOff:false}}}};
   assert.equal(pulseFollowupReason(row,'followup_3d','2026-12-20T00:00:00.000Z'),'no_consent');
+});
+
+// 12-07 Track 1 v2 교차 검수(GPT 6.2 + Claude Fable 5.2) 보완.
+test('v2 납품 완료 카드: 지금 납품 묶음 파일만 · 쇼츠 9:16은 세로만 · 사진은 실습 다리 없음 · 크몽 도우미의 납품 판정 · 동의 단추 포커스',()=>{
+  const at='2026-12-07T05:00:00.000Z';
+  const project=(versions,extra={})=>({id:'p1',title:'바삭칩',stage:'delivered',revision:9,messages:[],versions,closeout:{deliveryKey:'k1',receipt:{confirmedAt:at},files:[],portfolioConsent:''},studio:{assets:[],scenes:[],comments:[],request:{status:'confirmed',number:'P-1207-ABCD',submittedAt:at,approvedAt:at,answers:{...emptyAnswers(),name:'바삭칩',kind:'food',package:'s30'},files:[],asks:[],rounds:[],payment:{status:'confirmed',channel:'direct'}}},...extra});
+  // GA4 · CA3: 앞 시안의 가로 최종본은 지금 묶음이 아니다.
+  const old=[{id:'v1',kind:'preview',label:'1차',createdAt:at,approvedAt:at},{id:'f0',kind:'final',label:'가로 16:9',createdAt:at,approvedPreviewId:'v1'},{id:'v2',kind:'preview',label:'2차',createdAt:at,approvedAt:at},{id:'f1',kind:'final',label:'세로 9:16',createdAt:at,approvedPreviewId:'v2'}];
+  assert.deepEqual(roomModel(project(old)).finals,['세로 9:16']);
+  // GB5: 「유튜브 쇼츠 9:16」 하나면 가로 안내가 없다. 가로는 세로가 아닌 파일에서만.
+  assert.deepEqual(doneGuideLines({finals:['유튜브 쇼츠 9:16'],pkg:'s30'}),['릴스 · 쇼츠: 9:16 세로 파일을 그대로 올려 주세요']);
+  assert.equal(doneGuideLines({finals:['유튜브 쇼츠 9:16','유튜브 16:9'],pkg:'s30'}).length,2);
+  assert.deepEqual(doneGuideLines({finals:['유튜브용'],pkg:'s30'}),[],'「유튜브」만으로는 가로라 하지 않는다');
+  // CA4 · GA6: 사진 상품에는 홍보 문구 실습 다리가 없다.
+  const photo=project([{id:'v1',kind:'preview',label:'1차',createdAt:at,approvedAt:at},{id:'f1',kind:'final',label:'사진',createdAt:at,approvedPreviewId:'v1'}]);photo.studio.request.answers.package='photo';
+  assert.doesNotMatch(unescape(roomView(roomModel(photo),{bar:false})),/data-done-practice/);
+  // GB2: 크몽 도우미는 지금 납품 묶음이 있을 때만 납품으로 본다(앞 시안의 최종본만 있고 새 시안이 마지막이면 아니다).
+  const staff=(versions,closeout)=>({...project(versions),stage:'producing',closeout,studio:{...project(versions).studio,request:{...project(versions).studio.request,schemaVersion:1,notes:[]}}});
+  const stale=[...old.slice(0,2),{id:'v3',kind:'preview',label:'3차',createdAt:at}];
+  assert.equal(deskModel(staff(stale)).delivered,false);
+  assert.equal(deskModel(staff(stale,{status:'no_delivery'})).delivered,false);
+  assert.equal(deskModel(staff(old,{status:'waiting_receipt'})).delivered,true);
+  assert.equal(deskModel(staff(old)).delivered,true);
+  // GA2: 실시간 갱신 포커스 복원은 data-value까지 맞춰 「소개하지 말아 주세요」에서 「소개해도 좋아요」로 튀지 않는다.
+  const app=readFileSync(new URL('./public/pulse-app/app.mjs',import.meta.url),'utf8');
+  assert.ok(app.includes("action:previousFocus.dataset.action,value:previousFocus.dataset.value,"));
+  assert.ok(app.includes("node.dataset.action===focusKey.action&&node.dataset.value===focusKey.value&&"));
+  // GA1: 동의 요청에는 지금 납품 묶음 열쇠를 함께 싣는다.
+  assert.ok(app.includes("body:{action:'portfolio_consent',value,deliveryKey:s.project.closeout.deliveryKey}"));
+  // GB1: 보내는 동안 후속 안내 동의 칸을 잠근다.
+  const flow=readFileSync(new URL('./public/pulse-app/request-flow.mjs',import.meta.url),'utf8');
+  assert.match(flow,/marketing=form\.querySelector\('\[data-bind="marketingConsent"\]'\);button\.disabled=true;if\(marketing\)marketing\.disabled=true;/);
+});
+
+test('v2 크몽 결제: 선결제 단추 · 명시 크몽 결제 · 주문 번호 중복 · 받으실 날 하나 · 방향 카드 날',()=>{
+  const at='2026-12-07T05:00:00.000Z';
+  const base=request=>({id:'p1',title:'바삭칩',stage:'planning',revision:3,versions:[],messages:[],studio:{assets:[],scenes:[],comments:[],request:{schemaVersion:1,number:'P-1207-ABCD',status:'submitted',submittedAt:at,answers:{...emptyAnswers(),name:'바삭칩',kind:'food',package:'s15'},files:[],asks:[],notes:[],rounds:[],paymentFlow:true,kmongPrepaid:true,...request}}});
+  const desk=p=>deskView({...deskModel(p),queue:[],canEdit:true},{bar:false});
+  // GA3 · CA5: 의뢰서를 먼저 확인했거나 결제를 취소한 뒤에도 선결제 단추가 보인다. 확인한 결제가 있으면 없다.
+  assert.match(desk(base({status:'confirmed',confirmedAt:at})),/data-kmong-prepaid/);
+  assert.match(desk(base({status:'confirmed',confirmedAt:at,payment:{status:'cancelled',cancelledAt:at}})),/data-kmong-prepaid/);
+  assert.doesNotMatch(desk(base({status:'confirmed',confirmedAt:at,payment:{status:'confirmed',channel:'kmong',confirmedAt:at}})),/data-kmong-prepaid/);
+  // GB3 · GD3: 일반 결제 확인에서 담당자가 크몽을 골랐으면 주문 번호가 없어도 손님 보기에 크몽 결제로 내린다(받은 곳이 비어 굳은 옛 건은 그대로 제외).
+  const explicit=studioOf({status:'confirmed',confirmedAt:stamp.at});act(explicit,{action:'payment_confirm',channel:'kmong',amount:290000});
+  assert.equal(explicit.request.payment.kmongExplicit,true);
+  assert.deepEqual(requestView(explicit).payment,{status:'confirmed',confirmedAt:stamp.at,amount:290000,dueDate:explicit.request.payment.dueDate,channel:'kmong',kmongExplicit:true});
+  assert.match(unescape(roomView(roomModel(base({status:'confirmed',payment:requestView(explicit).payment})),{bar:false})),/크몽 결제 확인됨/);
+  const blank=studioOf({status:'confirmed',confirmedAt:stamp.at});act(blank,{action:'payment_confirm',amount:290000});
+  assert.equal(blank.request.payment.channel,'kmong');assert.equal(requestView(blank).payment.channel,undefined,'받은 곳을 비운 확인은 크몽으로 내리지 않는다');
+  // GD2: 다른 의뢰의 확인 결제에 같은 크몽 주문 번호(대소문자 무시)가 있으면 409.
+  const taken=new Set(['ab-1234']);
+  const dup=studioOf();
+  assert.throws(()=>applyRequestAction({studio:dup,row:{id:'p2',stage:'received'},input:{action:'payment_confirm',prepaid:true,kmongOrderNo:'AB-1234'},staff:true,stamp,hasKmongOrderNo:(no,id)=>id!=='p1'&&taken.has(no.toLowerCase())}),error=>error.status===409&&/이미 다른 의뢰에 등록된 크몽 주문 번호예요/.test(error.message));
+  assert.equal(dup.request.payment,undefined,'저장하지 않는다');
+  applyRequestAction({studio:dup,row:{id:'p2',stage:'received'},input:{action:'payment_confirm',prepaid:true,kmongOrderNo:'AB-9999'},staff:true,stamp,hasKmongOrderNo:(no)=>taken.has(no.toLowerCase())});
+  assert.equal(dup.request.payment.kmongOrderNo,'AB-9999');
+  // GB4 · GD4 · GD5: 받으실 날은 결제일과 의뢰서 확인일 중 늦은 날 + 패키지 기간 — 어느 쪽을 먼저 적어도 같다.
+  const payFirst=studioOf();act(payFirst,{action:'payment_confirm',prepaid:true,kmongOrderNo:'2026-1',paidOn:'2026-12-05'});
+  act(payFirst,{action:'request_confirm'},{});assert.equal(payFirst.request.payment.dueDate,'2026-12-17','결제 12-05 · 확인 12-07 → 12-07 + 10일');
+  const confirmFirst=studioOf({status:'confirmed',confirmedAt:'2026-12-07T01:00:00.000Z'});act(confirmFirst,{action:'payment_confirm',prepaid:true,kmongOrderNo:'2026-2',paidOn:'2026-12-05'});
+  assert.equal(confirmFirst.request.payment.dueDate,'2026-12-17','의뢰서를 먼저 확인해도 같은 날');
+  const latePay=studioOf({status:'confirmed',confirmedAt:'2026-12-03T01:00:00.000Z'});act(latePay,{action:'payment_confirm',prepaid:true,kmongOrderNo:'2026-3',paidOn:'2026-12-05'});
+  assert.equal(latePay.request.payment.dueDate,'2026-12-15','결제일이 늦으면 결제일부터');
+  // 방향 제안에 날을 비우면 결제 때 정한 날을 쓴다.
+  const option=(name)=>({name,sentence:'한 문장이에요.',flow:[{at:'0:00',text:'시작'}],why:'까닭',assetId:'img1',recommended:false});
+  confirmFirst.assets=[{id:'img1',mimeType:'image/png',fileName:'a.png'}];
+  act(confirmFirst,{action:'propose_direction',lead:'두 방향',options:[option('가'),option('나')],modelId:'M06',price:290000,revisions:2});
+  assert.equal(confirmFirst.request.directionProposal.dueDate,'2026-12-17');
+  // 방향 카드도 결제 때 정한 날을 보인다(요약과 다른 날이 없게).
+  const card=directionModel(base({status:'confirmed',payment:{status:'confirmed',channel:'kmong',prepaid:true,kmongOrderNo:'2026-1',dueDate:'2026-12-17'},directionProposal:{round:1,status:'open',options:[{id:'o1',name:'가',sentence:'',flow:[]},{id:'o2',name:'나',sentence:'',flow:[]}],price:290000,dueDate:'2026-12-20',revisions:2}}));
+  assert.equal(card.dueDate,'2026-12-17');assert.equal(card.queued,false);
+  // 선결제 창 도움말.
+  assert.match(dialogContent('desk-kmong-prepaid',{}),/결제일과 필수 자료 확인일 중 늦은 날부터 패키지 기간을 세요\./);
+  // CD4: 결제를 확인한 의뢰는 멈춤 안내 · 자동 삭제 시계에 들지 않는다.
+  const store={all:()=>[]};
+  const row=(payment)=>({id:'p9',updatedAt:'2026-01-01T00:00:00.000Z',stage:'received',studio:{request:{status:'submitted',consentAt:'2026-01-01T00:00:00.000Z',...(payment?{payment}:{})}}});
+  assert.ok(requestClock(store,row(null),'2026-12-07T00:00:00.000Z'));
+  assert.equal(requestClock(store,row({status:'confirmed',channel:'kmong',prepaid:true}),'2026-12-07T00:00:00.000Z'),null);
+});
+
+test('v2 접수 메일 · 의뢰서 다시 보내기 · 후속 안내 끄기 · 진단서 판 · 사진 후속 메일',()=>{
+  // GD6: 크몽에서 먼저 결제한 주문의 접수 메일은 「결제는 글 콘티를 보신 뒤」가 아니다.
+  const paid={studio:{request:{number:'P-1207-ABCD',answers:{package:'s15'},payment:{status:'confirmed',channel:'kmong',prepaid:true,kmongOrderNo:'2026-1'}}}};
+  const mail=pulseMailCompose(paid,'request_received').body;
+  assert.match(mail,/크몽에서 먼저 결제하신 주문이라 글 콘티를 확인하신 뒤 바로 장면 이미지를 만들어요\./);assert.doesNotMatch(mail,/결제는 글 콘티를 보신 뒤에 해요/);
+  assert.match(pulseMailCompose(paid,'request_received','en').body,/You already paid on Kmong/);
+  assert.match(pulseMailCompose({studio:{request:{answers:{package:'s15'}}}},'request_received').body,/결제는 글 콘티를 보신 뒤에 해요/);
+  // GD7: 핵심 진단 입력이 바뀐 다시 보내기는 정밀판을 새 1차판으로 바꾼다.
+  const studio=studioOf({status:'writing',number:'',submittedAt:undefined});
+  applyRequestAction({studio,row:{stage:'received'},input:{action:'request_submit',answers:{...answers(),consent:true,rights:true}},staff:false,stamp});
+  act(studio,{action:'request_audit',auditCard:{strengths:['바삭한 소리']}});assert.equal(studio.request.auditCard.source,'ai');
+  applyRequestAction({studio,row:{stage:'received'},input:{action:'request_submit',answers:{...answers({name:'촉촉칩'}),consent:true,rights:true}},staff:false,stamp});
+  assert.equal(studio.request.auditCard.source,'auto');assert.equal(studio.request.auditCard.productName,'촉촉칩');
+  // GE2: 자동화(ifUnset)는 이미 있는 정밀판을 덮지 않는다. 담당자가 직접 올린 판(manual)만 「담당자 확인판」이다(GE1).
+  act(studio,{action:'request_audit',auditCard:{strengths:['자동 1']},ifUnset:true});assert.equal(studio.request.auditCard.source,'ai');
+  assert.throws(()=>act(studio,{action:'request_audit',auditCard:{strengths:['자동 2']},ifUnset:true}),error=>error.status===409);
+  assert.deepEqual(studio.request.auditCard.strengths,['자동 1']);
+  const room=card=>unescape(roomView(roomModel({id:'p1',title:'바삭칩',stage:'received',revision:1,versions:[],messages:[],studio:{assets:[],scenes:[],comments:[],request:{...requestView(studio),auditCard:card}}}),{bar:false}));
+  assert.match(room(requestView(studio).auditCard),/내 제품 광고 진단서 · 1차 분석판/);
+  act(studio,{action:'request_audit',auditCard:{strengths:['담당자 판']},manual:true});
+  assert.match(room(requestView(studio).auditCard),/내 제품 광고 진단서 · 담당자 확인판/);
+  assert.equal(en['내 제품 광고 진단서 · 1차 분석판'],'My product ad check · first analysis');
+  // GD8: 담당자 화면의 후속 안내만 끄기(동의했고 거두지 않았을 때) · 꺼짐 표시.
+  const at='2026-12-07T05:00:00.000Z';
+  const p=contact=>({id:'p1',title:'바삭칩',stage:'planning',revision:3,versions:[],messages:[],mail:{connection:'on',recipient:'set',moments:{}},studio:{assets:[],scenes:[],comments:[],request:{schemaVersion:1,number:'P-1207-ABCD',status:'confirmed',submittedAt:at,answers:{...emptyAnswers(),name:'바삭칩',kind:'food',package:'s15',marketingConsent:true},files:[],asks:[],notes:[],rounds:[],...(contact?{contact}:{})}}});
+  const desk=row=>deskView({...deskModel(row),queue:[],canEdit:true},{bar:false});
+  assert.match(desk(p()),/data-action="desk-marketing-off"/);
+  assert.match(desk(p({marketingWithdrawn:true})),/후속 안내 꺼짐/);assert.doesNotMatch(desk(p({marketingWithdrawn:true})),/desk-marketing-off/);
+  const app=readFileSync(new URL('./public/pulse-app/app.mjs',import.meta.url),'utf8');
+  assert.ok(app.includes("studioAction('request_contact',{marketingConsent:false})"));
+  // GC11 · CC5: 사진 상품은 영상 후속 안내 대상이 아니다.
+  assert.equal(pulseFollowupReason({stage:'delivered',studio:{request:{answers:{package:'photo',marketingConsent:true}}}},'followup_3d','2026-12-20T00:00:00.000Z'),'not_video');
 });

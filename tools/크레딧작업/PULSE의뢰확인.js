@@ -195,8 +195,17 @@ function 고르기(줄들, 장부 = {}) {
 function 대기읽기(ctx, 번호) {
   try { const 읽은 = JSON.parse(fs.readFileSync(대기파일(ctx, 번호), 'utf8')); return 읽은 && typeof 읽은 === 'object' && !Array.isArray(읽은) ? 메모만(읽은) : null; } catch { return null; }
 }
-function 대기쓰기(ctx, 번호, 메모) {
-  try { fs.mkdirSync(path.dirname(대기파일(ctx, 번호)), { recursive: true }); fs.writeFileSync(대기파일(ctx, 번호), JSON.stringify(메모, null, 2) + '\n'); return true; } catch { return false; }
+// 메모 곁에 진단서 카드도 남긴다(GE3) — 메모 올리기가 막혀 다음 회차에 메모만 올릴 때 진단서도 이어서 올린다.
+function 대기카드읽기(ctx, 번호) {
+  try { return 의뢰.진단서만(JSON.parse(fs.readFileSync(대기파일(ctx, 번호), 'utf8'))?.auditCard); } catch { return null; }
+}
+function 대기쓰기(ctx, 번호, 메모, 카드 = null) {
+  try { fs.mkdirSync(path.dirname(대기파일(ctx, 번호)), { recursive: true }); fs.writeFileSync(대기파일(ctx, 번호), JSON.stringify(카드 ? { ...메모, auditCard: 카드 } : 메모, null, 2) + '\n'); return true; } catch { return false; }
+}
+/** 메모가 올라간 뒤 손님 방 진단서를 올린다. 못 올려도 1차판이 이미 방에 있어 메모 흐름을 막지 않는다. → 올렸나(카드가 없으면 null) */
+async function 진단서올리기(ctx, ws, 번호, 카드) {
+  if (!카드 || typeof 도구(ctx).진단서 !== 'function') return null;
+  try { await 도구(ctx).진단서(ws, 번호, 카드); return true; } catch { return false; }
 }
 /** 그 의뢰를 멈춘다(장부에 포기) — 처음 멈출 때만 한 번 알린다. */
 async function 멈추기(ctx, 새것, 까닭글) {
@@ -277,7 +286,11 @@ module.exports = {
     // 「새 의뢰」 한 줄은 회사 서버가 이미 보냈다(11-14, tools/pulse-request-alert). 여기서는 다시 보내지 않는다.
     // 앞 회차에 Claude가 쓴 메모가 올리기에서 막혀 남아 있으면 AI를 다시 부르지 않고 그 메모부터 올린다.
     const 대기 = 대기읽기(ctx, 새것.번호);
-    if (대기) return { 할일: false, 이유: 이유붙이기((await 메모올리기(ctx, ws, 새것, 대기)) ? '남겨 둔 메모를 올림' : '남겨 둔 메모 올리기 실패', 정리글) };
+    if (대기) {
+      const 카드 = 대기카드읽기(ctx, 새것.번호), 올림 = await 메모올리기(ctx, ws, 새것, 대기);
+      if (올림) await 진단서올리기(ctx, ws, 새것.번호, 카드);
+      return { 할일: false, 이유: 이유붙이기(올림 ? '남겨 둔 메모를 올림' : '남겨 둔 메모 올리기 실패', 정리글) };
+    }
     // Claude가 이미 돌 만큼 돌았는데 메모가 없으면(답이 메모 꼴이 아니었다) 더 부르지 않는다.
     if ((장부[새것.번호]?.돌림 || 0) >= 최대돌림) {
       await 멈추기(ctx, 새것, `Claude가 ${최대돌림}번 돌았지만 메모를 만들지 못했어요.`);
@@ -325,6 +338,7 @@ module.exports = {
 - risks: 업종 기준으로 광고에서 조심할 표현 다섯까지 {"word":"표현","why":"왜 조심해야 하는지 한 문장","suggest":"대신 쓸 방향 한 문장"}. 걸리는 표현이 없으면 빈 배열.
 - hooks: 첫 3초 도입부 셋 {"type":"empathy","line":"공감형 한 줄"} · {"type":"visual","line":"시각 임팩트형 한 줄"} · {"type":"twist","line":"호기심 반전형 한 줄"}.
 - 내부 메모 · 담당자 이름 · 연락처 · 가격 · 다른 손님 이야기 · 「법적으로 문제없다」 같은 단정은 넣지 않습니다(법률 자문이 아닌 참고용입니다).
+- 의뢰서의 contactLocale이 en이거나 손님이 의뢰서를 영어로 썼으면 auditCard의 모든 글(strengths · risks의 word · why · suggest · hooks의 line)은 영어로 씁니다. 그 밖에는 한국어로 씁니다.
 
 해요체로 쓰고, 없는 사실을 지어내지 않습니다. 마지막 답은 다른 말 없이 JSON 하나만 냅니다:
 {"summary":"두 문장","lines":["후보1","후보2","후보3"],"model":"이름 — 까닭","ref":"한 줄","risks":["…"],"sheet":{"product":["…"],"mismatch":["…"],"voice":["…"],"brand":["…"],"refs":["…"],"unread":["…"]},"auditCard":{"strengths":["…"],"risks":[{"word":"…","why":"…","suggest":"…"}],"hooks":[{"type":"empathy","line":"…"},{"type":"visual","line":"…"},{"type":"twist","line":"…"}]}}`;
@@ -335,16 +349,15 @@ module.exports = {
     줄.돌림 += 1; 줄.마지막 = 때(ctx);
     장부[자료.번호] = 줄; 장부쓰기(파일, 장부);
     const 답 = JSON뽑기(결과.글);
-    const 메모 = 메모만(답);
-    // 올리기 전에 남긴다 — 올리기가 막혀도 다음 회차는 AI 없이 이 메모만 다시 올린다.
-    대기쓰기(ctx, 자료.번호, 메모);
+    const 메모 = 메모만(답), 카드 = 의뢰.진단서만(답 && 답.auditCard);
+    // 올리기 전에 남긴다 — 올리기가 막혀도 다음 회차는 AI 없이 이 메모(와 진단서 카드)만 다시 올린다.
+    대기쓰기(ctx, 자료.번호, 메모, 카드);
     // 자료 한 장도 올리기 전에 주문 폴더에 쓴다(작업실 메모가 막혀도 PC에는 남는다). 못 써도 메모는 올린다.
     try { 자료도구.자료한장쓰기(자료.방, { 번호: 자료.번호, 제목: 한줄제목(자료), 목록: 자료도구.목록읽기(자료.방), 시트: 답 && 답.sheet, 메모, 때: 때(ctx) }); } catch { /* 주문 폴더를 못 쓰면 한 장 없이 간다 */ }
     const ws = await 도구(ctx).connect();
     if (!(await 메모올리기(ctx, ws, { 번호: 자료.번호, 제목: 자료.제목 }, 메모))) throw new Error('1차 확인 메모를 올리지 못했다 — 작업 방에 남겨 두었고 다음 회차에 그 메모만 다시 올린다');
     // 진단서 정밀판(12-07): 메모가 올라간 뒤 손님 방의 진단서를 바꾼다. 못 올려도 1차판이 이미 방에 있어 메모 흐름을 막지 않는다.
-    const 카드 = 의뢰.진단서만(답 && 답.auditCard);
-    if (!카드 || typeof 도구(ctx).진단서 !== 'function') return { 메모: true };
-    try { await 도구(ctx).진단서(ws, 자료.번호, 카드); return { 메모: true, 진단서: true }; } catch { return { 메모: true, 진단서: false }; }
+    const 올림 = await 진단서올리기(ctx, ws, 자료.번호, 카드);
+    return 올림 === null ? { 메모: true } : { 메모: true, 진단서: 올림 };
   },
 };

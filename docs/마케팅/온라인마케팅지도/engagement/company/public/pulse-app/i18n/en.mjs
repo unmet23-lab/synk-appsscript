@@ -2474,4 +2474,6 @@ export default {
   "SYNK 화면에서 다시 시도해 주세요.":"Please try again from the SYNK page.",
   "작품 소개 동의를 다시 골라 주세요.":"Please choose again whether we may feature your ad.",
   "납품을 받은 뒤에 고를 수 있어요.":"You can choose this after the delivery arrives.",
+  "파일과 안내를 받았다고 확인한 뒤에 고를 수 있어요.":"You can choose this after you confirm you received the files and notes.",
+  "내 제품 광고 진단서 · 1차 분석판":"My product ad check · first analysis",
 };

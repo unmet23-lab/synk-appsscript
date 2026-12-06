@@ -678,7 +678,7 @@ export const DONE_PRACTICE_URL='https://synk.im/shift/ai-one-task/?role=shop&tas
 // 비율을 알 수 없으면 받은 파일의 비율에 맞춰 올리라는 한 문장으로 쓴다(받지 않은 세로 · 가로 · 클린본을 지칭하지 않는다).
 export function doneGuideLines(p){
   const labels=(Array.isArray(p?.finals)?p.finals:[]).map(label=>String(label||''));
-  const vertical=labels.some(label=>/9\s*:\s*16|세로|릴스|쇼츠|vertical/i.test(label)),horizontal=labels.some(label=>/16\s*:\s*9|가로|유튜브|horizontal|landscape/i.test(label)),clean=labels.some(label=>/클린|clean|자막\s*없/i.test(label));
+  /* 세로를 먼저 가른다(GB5): 「유튜브 쇼츠 9:16」은 세로이고, 가로는 세로가 아닌 파일에서만 「16:9 · 가로」로 읽는다(「유튜브」만으로는 가로라 하지 않는다). */ const isVertical=label=>/9\s*[:x×]\s*16|세로|릴스|쇼츠|shorts|reels|vertical/i.test(label); const vertical=labels.some(isVertical),horizontal=labels.some(label=>!isVertical(label)&&/16\s*:\s*9|가로|horizontal|landscape/i.test(label)),clean=labels.some(label=>/클린|clean|자막\s*없/i.test(label));
   const lines=[];
   if(vertical||p?.pkg==='s15'&&!horizontal)lines.push(t('릴스 · 쇼츠: 9:16 세로 파일을 그대로 올려 주세요'));
   if(horizontal)lines.push(t('유튜브: 16:9 가로 파일을 올리고, 첫 3초 장면을 썸네일로 써 보세요'));
@@ -697,7 +697,7 @@ function doneCard(p){
   const next=photo?'':`<p class="sx-small sx-done-reorder" data-done-reorder>${esc(kmong?t('다음 편은 크몽에서 안전결제로 다시 주문해 주시면 같은 자료로 바로 시작해요.'):t('다음 편이 필요하시면 아래 「다음 편 묻기」로 담당자에게 알려 주세요.'))}</p>`;
   // 작품 소개 공개 동의(12-07): 수령 확인과 따로 고른다. 고르지 않았으면 두 단추, 골랐으면 지금 고름과 바꾸기.
   const portfolio=p?.portfolio===null||p?.portfolio===undefined?'':p.portfolio?`<p class="sx-small sx-done-portfolio" data-done-portfolio>${esc(p.portfolio==='allow'?t('작품 소개: 공개하신 뒤에 소개해도 좋다고 하셨어요'):t('작품 소개: 소개하지 않을게요'))} <button type="button" class="sx-link" data-action="portfolio-consent" data-value="${p.portfolio==='allow'?'decline':'allow'}">${esc(p.portfolio==='allow'?t('소개하지 말아 주세요'):t('공개하신 뒤에 소개해도 좋아요'))}</button></p>`:`<div class="sx-done-portfolio" data-done-portfolio><p class="sx-small">${esc(t('완성한 광고를 SYNK PULSE 작품으로 소개해도 될까요? (선택)'))}</p><p class="sx-done-next"><button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="allow">${esc(t('공개하신 뒤에 소개해도 좋아요'))}</button> <button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="decline">${esc(t('소개하지 말아 주세요'))}</button></p></div>`;
-  const practice=`<p class="sx-small sx-done-practice" data-done-practice>${esc(t('받은 영상으로 인스타 · 상세페이지 홍보 문구를 직접 써 보고 싶다면'))} <a class="sx-link" href="${DONE_PRACTICE_URL}" target="_blank" rel="noopener noreferrer">${esc(t('무료 1분 실습 열기'))}</a></p>`;
+  const practice=photo?'':`<p class="sx-small sx-done-practice" data-done-practice>${esc(t('받은 영상으로 인스타 · 상세페이지 홍보 문구를 직접 써 보고 싶다면'))} <a class="sx-link" href="${DONE_PRACTICE_URL}" target="_blank" rel="noopener noreferrer">${esc(t('무료 1분 실습 열기'))}</a></p>`;
   return `<section class="sx-done" data-room-in>${lead}<ol class="sx-pay-steps sx-body"><li><span>${esc(t('받은 파일이 잘 열리는지 확인해 주세요. 문제가 있으면 바로 알려 주세요'))}</span></li><li><span>${esc(photo?t('같은 모델로 다음 사진을 이어 만들 수 있어요. 담당자에게 알려 주세요'):t('이미 만들어 둔 모델과 제품 자료 그대로, 첫 3초 도입부 교체나 단골 구매 질문에 답하는 후속편을 이어 만들 수 있어요.'))}</span></li></ol>${next}${guide}${practice}${portfolio}${p?.people?`<p class="sx-done-next"><button type="button" class="sx-quiet" data-room-go="people">${esc(t('이 영상을 다른 채널에도 실어 보기'))}</button></p>`:''}<p class="sx-done-next"><button type="button" class="sx-quiet" data-room-do="journal" data-journal-say="${esc(p?.photo?t('다음 사진을 이어 만들고 싶어요.'):t('다음 편을 이어 만들고 싶어요.'))}">${esc(p?.photo?t('다음 사진 묻기'):t('다음 편 묻기'))}</button></p><p class="sx-small">${esc(p?.peopleOpen?t('광고가 끝날 때까지 이 방은 열려 있어요. 받은 파일은 따로 보관해 주세요.'):t('프로젝트를 마치면 이 방이 닫혀요. 받은 파일은 따로 보관해 주세요.'))}</p></section>`;
 }
 // 내 제품 광고 진단서 1장(12-07 Track 1): 접수 직후 서버가 만든 1차판, 담당자가 올린 정밀판. 접어 둔 채 요약 한 줄만 보이고 펼치면 세 칸.
@@ -705,7 +705,7 @@ function doneCard(p){
 const HOOK_LABEL={empathy:()=>t('공감형'),visual:()=>t('시각 임팩트형'),twist:()=>t('호기심 반전형')};
 function auditCard(a){
   const summary=a.risks.length?t('살릴 강점 {strong}가지 · 조심할 표현 {risk}가지 · 첫 3초 {hook}가지',{strong:a.strengths.length,risk:a.risks.length,hook:a.hooks.length}):t('살릴 강점 {strong}가지 · 첫 3초 {hook}가지',{strong:a.strengths.length,hook:a.hooks.length});
-  return `<details class="sx-audit" data-room-in data-audit><summary><span class="sx-small">${esc(a.ai?t('내 제품 광고 진단서 · 담당자 확인판'):t('내 제품 광고 진단서'))}</span><b class="sx-body">${esc(summary)}</b></summary>
+  return `<details class="sx-audit" data-room-in data-audit><summary><span class="sx-small">${esc(a.ai?(a.manual?t('내 제품 광고 진단서 · 담당자 확인판'):t('내 제품 광고 진단서 · 1차 분석판')):t('내 제품 광고 진단서'))}</span><b class="sx-body">${esc(summary)}</b></summary>
     ${a.strengths.length?`<h3 class="sx-small">${esc(t('살릴 강점'))}</h3><ol class="sx-body">${a.strengths.map(item=>`<li>${esc(item)}</li>`).join('')}</ol>`:''}
     ${a.risks.length?`<h3 class="sx-small">${esc(t('조심할 표현'))}</h3><ul class="sx-small sx-audit-risks">${a.risks.map(item=>`<li><b>${esc(item.word)}</b>${item.why?` ${esc(item.why)}`:''}${item.suggest?` <span>${esc(item.suggest)}</span>`:''}</li>`).join('')}</ul>`:''}
     ${a.hooks.length?`<h3 class="sx-small">${esc(t('첫 3초 도입부'))}</h3><ul class="sx-body sx-audit-hooks">${a.hooks.map(item=>`<li><span class="sx-small">${esc((HOOK_LABEL[item.type]||HOOK_LABEL.empathy)())}</span> ${esc(item.line)}</li>`).join('')}</ul>`:''}

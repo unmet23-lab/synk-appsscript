@@ -173,7 +173,7 @@ test('후속 제안 메일 · 회사 서버 길: confirm_delivery 뒤 3일 · 14
   projects.addVersion(owner,row.id,{revision:row.revision,kind:'final',label:'추가 최종본',url:'https://example.test/extra.mp4',guide:'추가 안내'});
   f.advance(60*24+5);await f.app.pulseMail.tick();await f.app.pulseMail.tick();
   assert.deepEqual(followups().map(item=>[item.projectId,item.moment,item.state]),[[kept.id,'followup_3d','sent']],'새 최종 파일이 붙은 프로젝트는 멈춘다');
-  const three=f.fake.sent.at(-1);assert.equal(three.to,'buyer@pulse-synthetic.test');assert.match(three.subject,/^〔SYNK PULSE〕 .*광고는 잘 올리셨나요/);
+  const three=f.fake.sent.at(-1);assert.equal(three.to,'buyer@pulse-synthetic.test');assert.match(three.subject,/^\(광고\) 〔SYNK PULSE〕 .*광고는 잘 올리셨나요/);
   f.advance(60*24*11);await f.app.pulseMail.tick();await f.app.pulseMail.tick();
   const fourteen=followups().filter(item=>item.moment==='followup_14d');
   assert.deepEqual(fourteen.map(item=>[item.projectId,item.state]),[[kept.id,'sent']]);

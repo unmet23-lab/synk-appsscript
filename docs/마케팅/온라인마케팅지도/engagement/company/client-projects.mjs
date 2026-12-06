@@ -297,14 +297,14 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   }
   // 수령 확인 뒤에 작품 소개 동의만 고르거나 바꾼다(같은 값이면 아무것도 쓰지 않는다). value는 'allow' · 'decline' · ''(미선택으로 되돌림)만 받는다 — 빠지거나 null이면 400(GA3).
   function setPortfolioConsent(raw,csrf,input){
-    object(input);if(Object.keys(input).some(key=>!['action','value'].includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
+    object(input);if(Object.keys(input).some(key=>!['action','value','deliveryKey'].includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
     if(input.value===undefined)throw fail('작품 소개 동의를 다시 골라 주세요.');
     const value=portfolioValue(input.value);
     return store.transaction(()=>{
       const {auth,row}=session(raw);if(csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);
       const deliveryKey=clientDeliveryIdentity(row).deliveryKey;
       if(!deliveryKey)throw fail('납품을 받은 뒤에 고를 수 있어요.',409);
-      const consent=withPortfolio(row,value,clock(),deliveryKey);if(!consent.portfolioConsent)return {project:customerView(row)};
+      /* GA1(12-07): 화면이 본 납품 묶음과 지금 묶음이 같고, 그 묶음의 수령 확인이 있어야 한다 — 앞 납품 화면의 동의가 새 묶음에 붙지 않게. */ if(typeof input.deliveryKey!=='string'||input.deliveryKey!==deliveryKey)throw fail('납품 내용이 바뀌었어요. 최신 파일과 안내를 다시 확인해 주세요.',409); if(!(Array.isArray(row.deliveryReceipts)?row.deliveryReceipts:[]).some(entry=>entry?.deliveryKey===deliveryKey))throw fail('파일과 안내를 받았다고 확인한 뒤에 고를 수 있어요.',409); const consent=withPortfolio(row,value,clock(),deliveryKey);if(!consent.portfolioConsent)return {project:customerView(row)};
       const updated={...append(row,PORTFOLIO_REASON[value],'customer'),...consent};storeRow(updated);return {project:customerView(updated)};
     });
   }

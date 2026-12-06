@@ -559,7 +559,7 @@ const FIELDS={
   request_note:['note'],request_ask:['items'],request_confirm:[],propose_model:['modelId','note','translation'],send_draft:['oneLine','note','translation','kind'],
   request_answer:['askId','text','fileId'],answer_model:['accept','modelId','note','outfit','hair'],request_save:['answers'],request_submit:['answers'],submit_draft_review:['round','items'],approve_draft:['round','terms'],
   propose_direction:['lead','options','modelId','price','dueDate','revisions','translation'],request_contact:['email','mailOff','marketingConsent'],settle_direction:['optionId','note'],answer_direction:['optionId','modelId','note','neither','outfit','hair'],
-  payment_request:['amount','overSeat','guide','translation'],payment_confirm:['ref','dueDate','amount','channel','net','paidOn','prepaid','kmongOrderNo'],request_audit:['auditCard'],payment_cancel:['note'],due_change:['dueDate','reason','note'],
+  payment_request:['amount','overSeat','guide','translation'],payment_confirm:['ref','dueDate','amount','channel','net','paidOn','prepaid','kmongOrderNo'],request_audit:['auditCard','ifUnset','manual'],payment_cancel:['note'],due_change:['dueDate','reason','note'],
   // 작업 소식(운영 조각 4 · 설계 S1): 직원만 — 초안 쓰기 · 공개 · 거두기. 동작은 pulse-progress.mjs.
   ...PROGRESS_FIELDS,
 };
@@ -624,7 +624,7 @@ const DUE_CHANGE_LIMIT=20,DAY=/^\d{4}-\d{2}-\d{2}$/;
 // 달력에 있는 날만 손님 보기에 내린다(꼴이 맞아도 「2026-13-40」은 뺀다 — 깨진 이력 문서).
 const realDay=day=>typeof day==='string'&&DAY.test(day)&&Number.isFinite(Date.parse(day+'T00:00:00Z'))&&new Date(Date.parse(day+'T00:00:00Z')).toISOString().slice(0,10)===day;
 export const requestPaid=request=>request?.payment?.status==='confirmed';
-// 결제 이력(2026-11-11 운영판 설계 S4): payment는 지금 상태 하나라, 취소한 뒤 다시 요청하면 앞 기록(취소 까닭 · 때)이 지워진다.
+/* 크몽 선결제의 받으실 날(GB4): 결제한 날(paidOn)과 필수 자료 확인일(KST) 중 늦은 날 + 패키지 일수. */ const prepaidDue=(paidOn,confirmedAt,days)=>{const confirmed=new Date(Date.parse(confirmedAt)+9*3600000).toISOString().slice(0,10),from=realDay(paidOn)&&paidOn>confirmed?paidOn:confirmed,base=new Date(Date.parse(from+'T00:00:00Z'));return new Date(Date.UTC(base.getUTCFullYear(),base.getUTCMonth(),base.getUTCDate()+days)).toISOString().slice(0,10);}; // 결제 이력(2026-11-11 운영판 설계 S4): payment는 지금 상태 하나라, 취소한 뒤 다시 요청하면 앞 기록(취소 까닭 · 때)이 지워진다.
 // 요청 · 확인 · 취소를 덮지 않고 paymentLog에 쌓는다 — 쓰는 자리는 logPayment 하나다(추가만, 고치거나 지우지 않는다).
 // 이력 없이 결제가 적힌 옛 건은 그때의 payment에서 한 번 만들어 잇는다(seeded). 직원만 본다 — requestView가 손님 보기에서 뺀다.
 const PAYMENT_LOG_LIMIT=100;
@@ -711,7 +711,7 @@ const photoPackage=request=>request?.answers?.package==='photo';
 const photoSheetApproved=request=>photoPackage(request)&&(request.rounds||[]).some(round=>round.kind==='images'&&round.approvedAt);
 // locale: 이 프로젝트의 소통 언어(pulse-locale.mjs). 한국어가 아니면 손님에게 보일 직원 글은 번역을 함께 받아야 보낸다(pulse-translations.mjs).
 // seat(운영 조각 6-B): 그 프로젝트의 지금 자리(pulse-capacity.mjs seatFor — 자리가 모자라면 {state:'queue', noticeDate}, 있으면 null). 방향 제안이 보내는 순간에 굳힌다.
-export function applyRequestAction({studio,row,input,staff,stamp,personas,locale='ko',seat=null}){
+export function applyRequestAction({studio,row,input,staff,stamp,personas,locale='ko',seat=null,hasKmongOrderNo=null}){
   const action=input.action,now=stamp.at;
   if(STAFF_ONLY.includes(action)&&!staff)throw fail('담당자 화면에서만 할 수 있어요.',403);
   if(CUSTOMER_ONLY.includes(action)&&staff)throw fail('고객 화면에서만 할 수 있어요.',403);
@@ -722,8 +722,8 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(strict&&!(consent&&rights))throw fail('동의 칸을 확인해 주세요.');
     // 판 4(설계 4-5 · 5판 D8): 방 안 의뢰서는 내 모델 다시 쓰기를 시작하지 않는다(스위치와 상관없이) — 다시 쓰기 의뢰로 생긴 프로젝트가 이미 고른 persona만 그대로 두고 카탈로그 모델 · 헤어를 비운다.
     if(kept.modelChoice==='persona'){if(!(object(row?.workspaceRequest)&&request.answers?.modelChoice==='persona'))throw fail('내 모델 다시 쓰기는 「내 모델」에서 시작해 주세요.',409);kept.models=[];kept.hair='';}
-    // 진단서 1차판(12-07): 보낼 때마다 다시 만든다 — 담당자가 올린 정밀판(source ai)은 덮지 않는다.
-    const audit=strict&&request.auditCard?.source!=='ai'?{auditCard:auditFromAnswers(kept,now)}:{};
+    /* 진단서 1차판(12-07): 보낼 때마다 다시 만든다 — 담당자가 올린 정밀판(source ai)은 핵심 진단 입력이 그대로일 때만 둔다(GD7: 제품 · 강조점이 바뀌면 옛 정밀판이 새 의뢰를 설명하지 않게). */ const before=request.answers||{},sameCore=['name','kind','oneThing','facts','pageUrl'].every(key=>(before[key]??'')===(kept[key]??''));
+    const audit=strict&&!(request.auditCard?.source==='ai'&&sameCore)?{auditCard:auditFromAnswers(kept,now)}:{};
     studio.request={...request,answers:kept,...(strict?{status:'submitted',number:request.number||requestNumber(now),submittedAt:request.submittedAt||now,consentAt:now}:{}),...audit,updatedAt:now};
     return;
   }
@@ -757,7 +757,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   }
   // 진단서 정밀판(12-07): 담당자 · 자동화(PULSE의뢰확인.js)가 강점 셋 · 주의 표현 다섯 · 첫 3초 셋을 올린다. 면책 고지는 늘 서버 문장이다.
   if(action==='request_audit'){
-    studio.request={...request,auditCard:normalizeAuditCard(input.auditCard,{source:'ai',at:now,by:stamp.authorName})};
+    /* ifUnset(GE2): 자동화는 정밀판이 이미 있으면 덮지 않는다 — 담당자가 올린 정밀판을 지킨다. */ if(input.ifUnset!==undefined&&typeof input.ifUnset!=='boolean')throw fail('진단서 항목을 확인해 주세요.'); if(input.ifUnset===true&&request.auditCard?.source==='ai')throw fail('정밀 진단서가 이미 있어요.',409); /* manual(GE1): 담당자가 직접 올린 판만 손님 방에 「담당자 확인판」으로 보이고, 자동화가 올린 판은 「1차 분석판」이다. */ if(input.manual!==undefined&&typeof input.manual!=='boolean')throw fail('진단서 항목을 확인해 주세요.'); studio.request={...request,auditCard:normalizeAuditCard(input.auditCard,{source:'ai',at:now,by:stamp.authorName,manual:input.manual===true})};
     return;
   }
   if(action==='request_ask'){
@@ -780,9 +780,9 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   if(action==='request_confirm'){
     if(request.status==='confirmed')throw fail('이미 확인했어요.',409);
     studio.request={...request,status:'confirmed',confirmedAt:now,confirmedBy:stamp.authorName};
-    // 날 없이 확인해 둔 크몽 선결제(GC4): 자료가 다 모인 오늘(KST)부터 패키지 기간으로 받으실 날을 정한다.
+    // 날 없이 확인해 둔 크몽 선결제(GC4 · GB4): 결제한 날과 자료를 확인한 오늘(KST) 중 늦은 날부터 패키지 기간으로 받으실 날을 정한다.
     const pay=request.payment,days=PACKAGE_DAYS[request.answers?.package];
-    if(pay?.status==='confirmed'&&pay.prepaid===true&&!pay.dueDate&&days){const today=new Date(Date.parse(now)+9*3600000);studio.request.payment={...pay,dueDate:new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate()+days)).toISOString().slice(0,10)};}
+    if(pay?.status==='confirmed'&&pay.prepaid===true&&!pay.dueDate&&days)studio.request.payment={...pay,dueDate:prepaidDue(pay.paidOn,now,days)};
     studio.strategy=carryToStrategy(studio.strategy,studio.request.answers,stamp);
     return;
   }
@@ -827,8 +827,8 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     // 받으실 날: 제작 자리가 모자란 때(대기) 보낸 제안은 날짜 없이도 받는다 — 결제 안내가 미뤄지면 적은 날이 거짓이 되므로 「결제한 날부터 N일」로 보이게
     // 제안에 seat:'queue'를 굳혀 둔다(볼 때마다 따지면 다른 손님의 결제에 따라 약속 날짜가 생겼다 사라진다 — 설계 S2 「언제쯤」). 자리가 있으면 전처럼 날짜가 꼭 든다.
     // 기간이 정해진 구성(PACKAGE_DAYS)만 — 기업 · 추천 구성은 「결제한 날부터 N일」로 보일 기간이 없어 대기여도 날이 꼭 든다(6-B 화면 Fable F1).
-    const waiting=typeof seat==='function'&&Object.hasOwn(PACKAGE_DAYS,request.answers?.package??'')?seat(row):null,undated=!!waiting&&(input.dueDate===undefined||input.dueDate===null||input.dueDate==='');
-    const dueDate=undated?'':kstDay(input.dueDate,now);
+    const waiting=typeof seat==='function'&&Object.hasOwn(PACKAGE_DAYS,request.answers?.package??'')?seat(row):null,undated=!(requestPaid(request)&&request.payment.prepaid===true&&realDay(request.payment.dueDate))&&!!waiting&&(input.dueDate===undefined||input.dueDate===null||input.dueDate===''); /* 받으실 날이 정해진 크몽 선결제(GD4): 날을 비우면 결제 때 정한 날을 그대로 쓴다 — 요약과 방향 카드가 다른 두 날을 보이지 않게. */ const fixedDue=requestPaid(request)&&request.payment.prepaid===true&&realDay(request.payment.dueDate)?request.payment.dueDate:'',blank=input.dueDate===undefined||input.dueDate===null||input.dueDate==='';
+    const dueDate=fixedDue&&blank?fixedDue:undated?'':kstDay(input.dueDate,now);
     const declined=prev?.status==='declined';
     const proposal={round:declined?prev.round+1:prev?.round||1,status:'open',at:now,by:stamp.authorName,lead:text(input.lead,200),options:directionOptions(input.options,studio),...(modelId?{modelId}:{}),price,dueDate,...(undated?{seat:'queue'}:{}),revisions,...(declined?{prior:{round:prev.round,names:prev.options.map(option=>option.name),ids:prev.options.map(option=>option.id),answer:prev.answer||'',...(prev.at?{at:prev.at}:{}),...(prev.by?{by:prev.by}:{}),...(prev.answeredAt?{answeredAt:prev.answeredAt}:{})}}:prev?.prior?{prior:prev.prior}:{})};
     // 영어 프로젝트: 리드 · 안마다 이름 · 한 문장 · 흐름 · 이유 · 움직임 견본 메모의 영어를 같은 순서로 함께 받는다(input.translation.options[i]).
@@ -903,7 +903,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(requestPaid(request))throw fail('결제를 이미 확인했어요.',409);
     if(input.kmongOrderNo!==undefined&&(typeof input.kmongOrderNo!=='string'||input.channel!=='kmong'&&!prepaid))throw fail('크몽 주문 번호는 크몽 결제에만 적어 주세요.');
     const kmongOrderNo=kmongOrder(input.kmongOrderNo);
-    // 크몽 선결제는 크몽 주문 번호가 있어야 한다(GC5) — 번호 없이 적힌 선결제는 크몽 분쟁 때 근거가 없다.
+    /* 같은 크몽 주문 번호가 다른 의뢰의 확인 결제에 있으면 받지 않는다(GD2 — 한 주문으로 두 의뢰를 열지 않게, 대소문자는 가리지 않는다). */ if(kmongOrderNo&&typeof hasKmongOrderNo==='function'&&hasKmongOrderNo(kmongOrderNo,row?.id))throw fail('이미 다른 의뢰에 등록된 크몽 주문 번호예요.',409); // 크몽 선결제는 크몽 주문 번호가 있어야 한다(GC5) — 번호 없이 적힌 선결제는 크몽 분쟁 때 근거가 없다.
     if(prepaid&&!kmongOrderNo)throw fail('크몽 선결제는 크몽 주문 번호를 함께 적어 주세요.');
     if(input.ref!==undefined&&typeof input.ref!=='string')throw fail('입금 메모를 확인해 주세요.');
     const ref=text(input.ref||'',40);
@@ -911,7 +911,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     // 확인이 하루 늦어도 손님의 날이 밀리지 않게). 일수가 없는 패키지(기업 · 상담)는 방향 제안의 날을 쓴다.
     const cycle=payCycle(request),open=!!cycle.open;
     const days=PACKAGE_DAYS[request.answers?.package],paidOn=paidDay(input.paidOn,now,cycle.since),paidAt=new Date(Date.parse(paidOn+'T00:00:00Z'));
-    const fallback=days?new Date(Date.UTC(paidAt.getUTCFullYear(),paidAt.getUTCMonth(),paidAt.getUTCDate()+days)).toISOString().slice(0,10):request.directionProposal?.dueDate||'';
+    /* 의뢰서를 먼저 확인한 크몽 선결제(GB4): 결제한 날과 의뢰서 확인일(KST) 중 늦은 날부터 센다 — 결제를 먼저 적든 의뢰서를 먼저 확인하든 같은 날이 된다. */ const fallback=prepaid&&days&&request.confirmedAt?prepaidDue(paidOn,request.confirmedAt,days):days?new Date(Date.UTC(paidAt.getUTCFullYear(),paidAt.getUTCMonth(),paidAt.getUTCDate()+days)).toISOString().slice(0,10):request.directionProposal?.dueDate||'';
     // 비운 받으실 날의 기본값이 이미 지났으면 받지 않는다(결제 확인 설계 검토 ③-5): 확인이 늦은 결제가 지난 날을 손님 방과 메일에 약속으로 띄우지 않게. 담당자가 날을 고른다.
     const blankDue=input.dueDate===undefined||input.dueDate==='';
     // 의뢰서 확인(필수 자료 확인) 전의 크몽 선결제는 받으실 날을 미리 정하지 않는다(GC4) — 크몽 상품 안내대로 「결제와 필수 자료가 다 모인 날부터」 세어
@@ -931,7 +931,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     // 받은 곳을 비우면 차례에 결제 안내를 보냈을 때 직접(계좌이체), 아니면 크몽이다.
     const channel=prepaid?'kmong':input.channel||(cycle.guides.length?'direct':'kmong'),net=input.net;
     if(net!==undefined&&(!amount||!Number.isSafeInteger(net)||net<0||net>amount))throw fail('실수령 금액은 결제 금액 안에서 원 단위로 적어 주세요.');
-    const paid={...(amount?{amount}:{}),...(ref?{ref}:{}),paidOn,...(dueDate?{dueDate}:{}),channel,...(net!==undefined?{net}:{}),...(prepaid?{prepaid:true}:{}),...(kmongOrderNo?{kmongOrderNo}:{})};
+    const paid={...(amount?{amount}:{}),...(ref?{ref}:{}),paidOn,...(dueDate?{dueDate}:{}),channel,...(net!==undefined?{net}:{}),...(prepaid?{prepaid:true}:{}),...(kmongOrderNo?{kmongOrderNo}:{}),...(input.channel==='kmong'?{kmongExplicit:true}:{})};
     // 보낸 결제 안내는 확인한 결제와 확인 줄(결제 이력)에 남긴다(셋째 서버 검수 GB1, 넷째 GA6): 어느 계좌로 안내했는지 직원이 보고, 환불한 뒤 다시 요청해 지금 결제가 덮여도 남는다.
     // 차례의 안내가 하나면 그 안내와 처음 보낸 때(guide · guideAt)를, 둘 이상이면 손님이 어느 안내대로 입금했는지 서버가 정하지 않고 차례에 보낸 안내를
     // 모두 순서대로(guides) 적는다(결제 확인 설계 검토 ③-1). 손님 보기는 요청 상태일 때만 안내를 내리고, 손님 일지(paymentTrail)는 허용 목록이라 내려가지 않는다.
@@ -1146,7 +1146,7 @@ export function requestView(studio,{staff=false}={}){
   // 결제 안내(guide — 받는 계좌)는 요청 상태일 때만 내린다. 거두거나 확인하면 저장본에 남아도 손님 결제 카드에서 사라진다(12-03 서버 검수 GB1).
   // 크몽 결제(12-07 Track 1): 확인한 크몽 결제는 받은 곳 · 선결제 · 크몽 주문 번호만 더 내린다 — 손님 방이 「크몽 결제 확인됨」을 띄우고 계좌 · 다른 금액 안내를 띄우지 않게.
   // 실수령(net) · 입금 메모(ref) · 결제 안내 원문 · 담당자 이름은 그대로 직원만 본다.
-  if(safe.payment){const {status,requestedAt,confirmedAt,cancelledAt,amount,dueDate,dueChangedAt,guide,channel,prepaid,kmongOrderNo}=safe.payment,kmong=status==='confirmed'&&channel==='kmong'&&(prepaid===true||!!kmongOrderNo);safe.payment={status,...(requestedAt?{requestedAt}:{}),...(confirmedAt?{confirmedAt}:{}),...(cancelledAt?{cancelledAt}:{}),...(amount?{amount}:{}),...(dueDate?{dueDate}:{}),...(dueChangedAt?{dueChangedAt}:{}),...(status==='requested'&&typeof guide==='string'&&guide?{guide}:{}),...(kmong?{channel:'kmong',...(prepaid===true?{prepaid:true}:{}),...(typeof kmongOrderNo==='string'&&/^[0-9A-Za-z-]{4,40}$/.test(kmongOrderNo)?{kmongOrderNo}:{})}:{})};}
+  if(safe.payment){const {status,requestedAt,confirmedAt,cancelledAt,amount,dueDate,dueChangedAt,guide,channel,prepaid,kmongOrderNo,kmongExplicit}=safe.payment,kmong=status==='confirmed'&&channel==='kmong'&&(prepaid===true||!!kmongOrderNo||kmongExplicit===true);safe.payment={status,...(requestedAt?{requestedAt}:{}),...(confirmedAt?{confirmedAt}:{}),...(cancelledAt?{cancelledAt}:{}),...(amount?{amount}:{}),...(dueDate?{dueDate}:{}),...(dueChangedAt?{dueChangedAt}:{}),...(status==='requested'&&typeof guide==='string'&&guide?{guide}:{}),...(kmong?{channel:'kmong',...(prepaid===true?{prepaid:true}:{}),...(kmongExplicit===true?{kmongExplicit:true}:{}),...(typeof kmongOrderNo==='string'&&/^[0-9A-Za-z-]{4,40}$/.test(kmongOrderNo)?{kmongOrderNo}:{})}:{})};}
   // paymentTrail(운영 조각 2 · 11-11): 일지의 결제 줄 — 다시 요청해도 앞 요청 · 취소 줄이 남게 이력에서 만든다.
   // 허용 목록으로 종류 · 때 · 값 · (확인 줄의) 받으실 날만 담는다. 담당자 이름 · 크몽 주문 번호 · 취소 까닭 · 받은 곳 · 실수령은 내리지 않는다.
   // 결제가 한 번도 없었으면 싣지 않는다. 옛 서버에는 이 칸이 없어 화면이 payment의 때로 대신 그린다(room-view.mjs journalModel).

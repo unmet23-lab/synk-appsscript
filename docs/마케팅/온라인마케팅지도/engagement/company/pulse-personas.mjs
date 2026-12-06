@@ -257,7 +257,7 @@ export function backfillOriginActivity(store){
 }
 export function requestClock(store,row,now){
   const request=row?.studio?.request;
-  if(!request||typeof request!=='object'||!request.consentAt||request.status==='retired'||projectInProduction(row))return null;
+  /* 결제를 확인한 의뢰(크몽 선결제 포함 — CD4)는 멈춤 안내 · 자동 삭제 시계에 넣지 않는다. */ if(!request||typeof request!=='object'||!request.consentAt||request.status==='retired'||request.payment?.status==='confirmed'||projectInProduction(row))return null;
   const touched=Date.parse(row.updatedAt),at=Date.parse(now);
   if(!Number.isFinite(touched)||!Number.isFinite(at))return {unclear:'date'};
   let last=touched;

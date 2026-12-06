@@ -236,22 +236,36 @@ async function 메모(ws, 번호, note) {
 }
 // 내 제품 광고 진단서 정밀판(12-07 Track 1): 손님 작업방에 보이는 카드라 칸만 옮긴다(서버 pulse-audit.mjs normalizeAuditCard가 다시 다듬고 면책 고지를 붙인다).
 const 진단꼴 = ['empathy', 'visual', 'twist'];
+// 손님에게 보이는 칸이라(GE1) 전화번호(숫자 7자리 이상) · 이메일(@) · 주소(http · www · 이름.kr 꼴)는 지우고, 「법적으로 문제없다」 · 「100% 보장」 같은 단정이 든 줄은 버린다.
+// 조심할 표현의 이름(risks.word)은 그 표현 자체라 단정 검사는 하지 않는다(「100% · 완벽」을 짚는 줄이 사라지지 않게).
+const 단정 = /법적\s*(으로)?\s*(문제\s*(없|안\s*됨|되지\s*않)|안전|괜찮)|100\s*%\s*(보장|안전|합법)|완벽(하게|히)?\s*(보장|합법)|무조건\s*(안전|합법|통과)|심의\s*(통과\s*)?보장/;
+function 연락처빼기(글) {
+  return 글
+    .replace(/\S*@\S*/g, ' ')
+    .replace(/(?:https?:\/\/|www\.)\S*/gi, ' ')
+    .replace(/[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.(?:kr|com|net|org|co|io|me|shop|store|site|xyz|kim)\b\S*/gi, ' ')
+    .replace(/\+?\d[\d\s().-]{5,}\d/g, (뭉치) => ((뭉치.match(/\d/g) || []).length >= 7 ? ' ' : 뭉치));
+}
 function 진단서만(카드) {
   if (!카드 || typeof 카드 !== 'object' || Array.isArray(카드)) return null;
-  const 글 = (값, 길이) => (typeof 값 === 'string' ? 값.replace(/\s+/g, ' ').trim().slice(0, 길이) : '');
+  const 다듬기 = (값, 길이) => (typeof 값 === 'string' ? 연락처빼기(값).replace(/\s+/g, ' ').trim().slice(0, 길이) : '');
+  const 글 = (값, 길이) => { const 남은 = 다듬기(값, 길이); return 단정.test(남은) ? '' : 남은; };
+  const 이름 = (값, 길이) => 다듬기(값, 길이);
   const 목록 = (값) => (Array.isArray(값) ? 값 : []);
   const strengths = 목록(카드.strengths).map((v) => 글(typeof v === 'string' ? v : v?.text, 160)).filter(Boolean).slice(0, 3);
-  const risks = 목록(카드.risks).map((v) => (typeof v === 'string' ? { word: 글(v, 40), why: '', suggest: '' } : { word: 글(v?.word, 40), why: 글(v?.why, 200), suggest: 글(v?.suggest, 200) })).filter((v) => v.word).slice(0, 5);
+  const risks = 목록(카드.risks).map((v) => (typeof v === 'string' ? { word: 이름(v, 40), why: '', suggest: '' } : { word: 이름(v?.word, 40), why: 글(v?.why, 200), suggest: 글(v?.suggest, 200) })).filter((v) => v.word).slice(0, 5);
   const hooks = 목록(카드.hooks).map((v, i) => (typeof v === 'string' ? { type: 진단꼴[i] || 'empathy', line: 글(v, 200) } : { type: 진단꼴.includes(v?.type) ? v.type : 진단꼴[i] || 'empathy', line: 글(v?.line, 200) })).filter((v) => v.line).slice(0, 3);
   if (!strengths.length && !risks.length && !hooks.length) return null;
   return { strengths, risks, hooks, ...(글(카드.summary, 300) ? { summary: 글(카드.summary, 300) } : {}) };
 }
-async function 진단서(ws, 번호, 카드) {
+// 직접(담당자가 손 명령으로 올림)이면 「담당자 확인판」(manual)으로 덮어 올리고, 자동화는 ifUnset으로 이미 있는 정밀판을 지킨다(GE1 · GE2).
+async function 진단서(ws, 번호, 카드, { 직접 = false } = {}) {
   const auditCard = 진단서만(카드);
   if (!auditCard) throw new Error('진단서에 강점 · 조심할 표현 · 첫 3초 가운데 하나는 있어야 합니다.');
   const { project } = await 찾기(ws, 번호);
   if (!project.studio?.request?.auditCards) throw new Error('이 서버는 아직 진단서를 모릅니다 — 회사 판이 오른 뒤 쓰세요.');
-  await 스튜디오(ws, project, { action: 'request_audit', auditCard });
+  // ifUnset(GE2): 담당자가 이미 올린 정밀판이 있으면 서버가 409로 지킨다 — 자동화가 덮지 않는다.
+  await 스튜디오(ws, project, { action: 'request_audit', auditCard, ...(직접 ? { manual: true } : { ifUnset: true }) });
   return { 번호, 진단서: true };
 }
 async function 묻기(ws, 번호, items) {
@@ -313,7 +327,7 @@ async function main(argv) {
     return;
   }
   if (명령 === '메모') { await 메모(ws, 번호, JSON.parse(fs.readFileSync(파일, 'utf8'))); console.log('올렸습니다'); return; }
-  if (명령 === '진단서') { await 진단서(ws, 번호, JSON.parse(fs.readFileSync(파일, 'utf8'))); console.log('진단서를 바꿨습니다'); return; }
+  if (명령 === '진단서') { await 진단서(ws, 번호, JSON.parse(fs.readFileSync(파일, 'utf8')), { 직접: true }); console.log('진단서를 바꿨습니다'); return; }
   if (명령 === '묻기') { await 묻기(ws, 번호, JSON.parse(fs.readFileSync(파일, 'utf8')).items); console.log('물었습니다'); return; }
   if (명령 === '소식') { const r = await 소식(ws, 번호, 소식인자(argv.slice(2))); console.log(`초안으로 올렸습니다(${r.초안.slice(0, 8)} · 그림 ${r.그림}장) — 손님에게 올리기는 직원 화면 「작업 소식」에서 사람이 누릅니다`); return; }
   console.log('쓰는 법: node tools/PULSE의뢰.js 목록 | 받기 <번호> | 정리 [--실행 [--없는것 <번호…>]] | 메모 <번호> <메모.json> | 묻기 <번호> <묻기.json> | 진단서 <번호> <진단서.json> | 소식 <번호> --글 "…" [--단계 …] [--그림 …] [--영어 "…"]');

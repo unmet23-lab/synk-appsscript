@@ -128,10 +128,10 @@ test('portfolio consent stays separate from the receipt and a repeated receipt w
   assert.equal((await f.request('/api/pulse-live')).data.notifications.filter(value=>value.type==='customer_delivery_receipt').length,1,'수령 알림은 한 번');
   // 수령 확인 뒤에 따로 바꾼다. 같은 값이면 아무것도 쓰지 않는다.
   const project=(await f.request('/pulse/api/project',{customer:f.customer})).data.project;
-  const changed=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'decline'}});assert.equal(changed.status,200,changed.text);assert.equal(changed.data.project.closeout.portfolioConsent,'decline');
-  const same=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'decline'}});assert.equal(same.status,200);assert.equal(same.data.project.revision,changed.data.project.revision,'같은 값은 쓰지 않는다');
-  assert.equal((await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'yes'}})).status,400);
-  assert.equal((await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'allow',extra:1}})).status,400);
+  const changed=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'decline',deliveryKey:project.closeout.deliveryKey}});assert.equal(changed.status,200,changed.text);assert.equal(changed.data.project.closeout.portfolioConsent,'decline');
+  const same=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'decline',deliveryKey:project.closeout.deliveryKey}});assert.equal(same.status,200);assert.equal(same.data.project.revision,changed.data.project.revision,'같은 값은 쓰지 않는다');
+  assert.equal((await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'yes',deliveryKey:project.closeout.deliveryKey}})).status,400);
+  assert.equal((await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'allow',extra:1,deliveryKey:project.closeout.deliveryKey}})).status,400);
   assert.ok(changed.data.project.revision>project.revision);
 });
 
@@ -139,7 +139,8 @@ test('portfolio consent stays separate from the receipt and a repeated receipt w
 test('portfolio consent: a resent first receipt cannot revive a declined consent, consent stays with its delivery bundle, and bad input is rejected',async t=>{
   const f=await fixture(t);
   const before=(await f.request('/pulse/api/project',{customer:f.customer})).data.project;
-  const consent=(value,customer=f.customer)=>f.request('/pulse/api/action',{customer,body:value===undefined?{action:'portfolio_consent'}:{action:'portfolio_consent',value}});
+  const currentKey=async()=>(await f.request('/pulse/api/project',{customer:f.customer})).data.project.closeout.deliveryKey;
+  const consent=async(value,customer=f.customer,deliveryKey)=>{deliveryKey??=await currentKey();return f.request('/pulse/api/action',{customer,body:value===undefined?{action:'portfolio_consent',deliveryKey}:{action:'portfolio_consent',value,deliveryKey}});};
   // 값이 빠지거나 null · 글자가 아니면 400.
   for(const value of [undefined,null,1,true])assert.equal((await consent(value)).status,400,String(value));
   // 잘못된 CSRF는 403.
@@ -161,6 +162,12 @@ test('portfolio consent: a resent first receipt cannot revive a declined consent
   const after=(await f.request('/pulse/api/project',{customer:f.customer})).data.project;
   assert.notEqual(after.closeout.deliveryKey,before.closeout.deliveryKey);assert.equal(after.closeout.portfolioConsent,'','새 묶음은 아직 고르지 않음');
   assert.equal((await f.staff()).closeout.portfolioConsent,'');
+  // GA1(12-07): 앞 납품 화면의 열쇠로 보낸 동의는 409이고 새 묶음에 저장되지 않는다. 새 묶음도 수령 확인 전에는 409, 열쇠가 빠져도 409.
+  assert.equal((await consent('allow',f.customer,before.closeout.deliveryKey)).status,409);
+  assert.equal((await consent('decline')).status,409,'새 묶음 수령 확인 전');
+  assert.equal((await f.request('/pulse/api/action',{customer:f.customer,body:{action:'portfolio_consent',value:'allow'}})).status,409);
+  assert.equal(f.current().portfolioConsent.deliveryKey,before.closeout.deliveryKey,'새 묶음에 저장되지 않음');
+  assert.equal((await f.request('/pulse/api/project',{customer:f.customer})).data.project.closeout.portfolioConsent,'');
   // 납품 전(승인되지 않은 새 시안이 마지막)에는 409.
   row=f.current();f.app.clientProjects.addVersion(f.users.owner,row.id,{revision:row.revision,kind:'preview',label:'새 시안',url:'https://example.test/next.mp4'});
   assert.equal((await consent('allow')).status,409);

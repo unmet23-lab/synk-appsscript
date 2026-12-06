@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto'; import {gunzipSync,inflateSync,brotliDecompressSync} from 'node:zlib';
 import {lookup as dnsLookup} from 'node:dns';
 import {isIP} from 'node:net';
 import http from 'node:http';
@@ -15,7 +15,7 @@ export const AUDIT_DISCLAIMER='이 진단서는 광고 기획을 돕기 위한 �
 export const AUDIT_FETCH_NOTE='페이지 자동 읽기가 제한되어 입력하신 설명 기준으로 진단했어요.';
 // 페이지는 열렸지만(HTTP 200) 글을 하나도 읽지 못했고 손님 설명도 없을 때(GB2): 「주의 표현이 없었다」는 거짓 안심 대신 이 안내를 붙인다.
 export const AUDIT_UNREAD_NOTE='판매 페이지를 자동으로 읽지 못해 표현 점검을 마치지 못했어요. 제품 설명 3~5줄을 함께 넣어 다시 확인해 주세요.';
-export const AUDIT_LIMITS=Object.freeze({perHour:10,perDay:30,allPerDay:1500,mailsPerDay:20,leadDays:90,leads:2000,fetchMs:5000,dnsMs:5000,fetchBytes:1024*1024,redirects:3,textChars:20000});
+export const AUDIT_LIMITS=Object.freeze({perHour:10,perDay:30,allPerDay:1500,mailsPerDay:20,leadDays:90,leads:2000,leadsPerDay:100,fetchMs:5000,dnsMs:5000,fetchBytes:1024*1024,redirects:3,textChars:20000});
 export const AUDIT_INDUSTRIES=Object.freeze({beauty:'화장품',food:'식품',health:'건강기능식품',living:'생활용품',fashion:'패션',app:'앱 · 서비스',place:'매장',brand:'브랜드'});
 const INDUSTRY_ALIAS={화장품:'beauty',뷰티:'beauty',식품:'food',음식:'food',건기식:'health',건강기능식품:'health',생활:'living',생활용품:'living',패션:'fashion',의류:'fashion',옷:'fashion',앱:'app',서비스:'app',매장:'place',가게:'place',브랜드:'brand'};
 export const HOOK_TYPES=Object.freeze(['empathy','visual','twist']);
@@ -25,7 +25,7 @@ const CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const clean=(value,max)=>typeof value==='string'?value.replace(CONTROL,' ').replace(/\s+/g,' ').trim().slice(0,max).trim():'';
 // 줄은 남기는 다듬기(설명 · 페이지 글 — 줄이 문장 경계라 강점을 고를 때 쓴다).
 const cleanLines=(value,max)=>typeof value==='string'?value.replace(CONTROL,' ').replace(/\r\n?/g,'\n').replace(/[^\S\n]+/g,' ').replace(/ *\n[\s]*/g,'\n').trim().slice(0,max).trim():'';
-export const auditIndustry=value=>{const raw=clean(value,20);return Object.hasOwn(AUDIT_INDUSTRIES,raw)?raw:INDUSTRY_ALIAS[raw]||'brand';};
+/* 별칭은 자기 칸만 읽는다(CC2) — 「constructor」 · 「__proto__」 같은 이름이 함수 · 객체로 빠지지 않고 brand로 떨어진다. */ export const auditIndustry=value=>{const raw=clean(value,20);return Object.hasOwn(AUDIT_INDUSTRIES,raw)?raw:Object.hasOwn(INDUSTRY_ALIAS,raw)?INDUSTRY_ALIAS[raw]:'brand';};
 
 // 업종별로 광고에서 조심할 표현(식품표시광고법 · 화장품법 · 표시광고법이 문제 삼는 꼴). 근거가 있으면 쓸 수 있는 말도 있어 「조심」으로만 알린다.
 const COMMON_RISKS=[
@@ -40,7 +40,7 @@ const INDUSTRY_RISKS={
     [/치료|치유|완치|처방/,'치료 · 처방','화장품은 질병을 치료한다고 광고할 수 없어요.','「촉촉하게」, 「매끈하게」처럼 사용감을 말해 보세요.'],
     [/재생|세포|줄기\s?세포|dna/i,'재생 · 세포','피부 재생 · 세포 표현은 의약품처럼 보일 수 있어요.','바르는 순간의 질감과 마무리를 보여 주세요.'],
     [/아토피|여드름|염증|피부염|탈모\s?(치료|방지)/,'피부 질환 이름','질환 이름을 넣으면 의약품 오인 광고가 될 수 있어요.','질환 대신 「민감한 날에도 순하게」처럼 써 보세요.'],
-    [/미백|주름\s?(개선|제거)|자외선\s?차단/,'기능성 표현','미백 · 주름 개선은 기능성 화장품 심사를 받은 제품만 쓸 수 있어요.','심사를 받았다면 그 내용 그대로, 아니라면 빼 주세요.'],
+    [/미백|주름\s?(개선|제거)|자외선\s?차단/,'기능성 표현','미백 · 주름 개선은 기능성 화장품 심사 또는 보고를 마친 제품만 쓸 수 있어요.','심사를 받았다면 그 내용 그대로, 아니라면 빼 주세요.'],
     [/항균|살균|소독/,'항균 · 살균','화장품에 항균 · 살균을 내세우면 의약외품처럼 보일 수 있어요.','깨끗한 사용감을 장면으로 보여 주세요.'],
     [/피부과\s?(추천|전문의|의사)|피부\s?전문의/,'피부과 추천','의사 · 병원이 추천하는 것처럼 보이는 표현은 화장품 광고에 쓸 수 없어요.','실제 사용 장면과 사용감으로 대신해 보세요.'],
   ],
@@ -103,7 +103,7 @@ const STRENGTH_DEFAULTS={
   brand:['브랜드가 지켜 온 기준 하나를 장면으로 만들 수 있어요','같은 모델과 색으로 이어 가면 기억에 남기 쉬워요','마지막 화면의 로고와 한 줄로 정리하기 좋아요'],
 };
 const BENEFIT=/편하|간편|빠르|빨리|오래|가볍|부드럽|촉촉|바삭|쫄깃|신선|국내산|수제|유기농|무첨가|저당|한\s?번에|간단|깔끔|산뜻|든든|고소|진한|은은|넉넉|튼튼|가성비|휴대|접이|세척|분리|대용량|소량|맞춤|직접|당일|매일|하루|초간단|1분|3분|5분|\d+\s?(?:g|kg|ml|L|개|겹|시간|분|일|가지|%|도|cm|mm)/i;
-const splitSentences=text=>String(text||'').split(/(?<=[.!?。…])\s+|[\n\r]+|\s*[·•|/]\s*|(?<=요)\s+|(?<=다)\s+/).map(item=>clean(item,120)).filter(item=>item.length>=6&&item.length<=90);
+/* 불편 · 단점을 말하는 문장(GC9)은 강점 후보에서 뺀다 — 「세척이 불편하고 오래 걸려요」가 「세척 · 오래」로 강점이 되지 않게. */ const NEGATIVE=/불편|어렵|오래\s*걸|아쉽|별로|단점|안\s*좋|힘들|복잡|부족|느리|비싸|무겁|최악|실망/; const splitSentences=text=>String(text||'').split(/(?<=[.!?。…])\s+|[\n\r]+|\s*[·•|/]\s*|(?<=요)\s+|(?<=다)\s+/).map(item=>clean(item,120)).filter(item=>item.length>=6&&item.length<=90);
 // 받침에 맞는 조사. 「으로/로」는 ㄹ 받침(가 · 숫자 1 · 7 · 8 · 영문 l)에도 「로」를 쓴다(CB4: 올리브 오일로).
 const josa=(word,pair)=>{const last=String(word).trim().slice(-1),code=last.charCodeAt(0)-0xac00,hangul=code>=0&&code<=11171;const batchim=hangul?code%28!==0:/[0-9a-zA-Z]/.test(last)?/[013678lmnr]$/i.test(last):false;
   if(pair[0]==='으로'&&batchim&&(hangul?code%28===8:/[178l]$/i.test(last)))return pair[1];return batchim?pair[0]:pair[1];};
@@ -120,7 +120,7 @@ function risksIn(text,industry){
 function strengthsIn(texts,industry,riskWords){
   const scored=[];
   for(const sentence of texts.flatMap(splitSentences)){
-    if(INDUSTRY_RISKS[industry]?.some(([pattern])=>pattern.test(sentence))||COMMON_RISKS.some(([pattern])=>pattern.test(sentence)))continue;
+    if(NEGATIVE.test(sentence)||INDUSTRY_RISKS[industry]?.some(([pattern])=>pattern.test(sentence))||COMMON_RISKS.some(([pattern])=>pattern.test(sentence)))continue;
     let score=0;if(BENEFIT.test(sentence))score+=3;if(/\d/.test(sentence))score+=1;if(sentence.length>=12&&sentence.length<=60)score+=1;if(/[?？]$/.test(sentence))score-=2;
     if(score>0&&!scored.some(item=>item.text===sentence))scored.push({text:sentence,score});
   }
@@ -149,7 +149,7 @@ export function buildProductAudit({productName='',industry='',productText='',pag
   return {version:1,source:'auto',productName:product,industry:kind,industryLabel:AUDIT_INDUSTRIES[kind],strengths,risks,hooks,summary,disclaimer:AUDIT_DISCLAIMER,...(url?{pageUrl:url}:{}),...(clean(fetchNote,200)?{fetchNote:clean(fetchNote,200)}:{}),...(empty?{unchecked:true}:{})};
 }
 // 직원 · 자동화가 올린 진단서(request_audit — AI 정밀판). 강점 셋 · 주의 다섯 · 첫 3초 셋, 면책 고지는 늘 서버 문장.
-export function normalizeAuditCard(input,{source='ai',at='',by=''}={}){
+export function normalizeAuditCard(input,{source='ai',at='',by='',manual=false}={}){
   if(!input||typeof input!=='object'||Array.isArray(input))throw Object.assign(new Error('진단서 항목을 확인해 주세요.'),{status:400});
   const list=(value,max)=>{if(value===undefined)return [];if(!Array.isArray(value)||value.length>max*2)throw Object.assign(new Error('진단서 항목을 확인해 주세요.'),{status:400});return value;};
   const strengths=list(input.strengths,3).map(item=>clean(typeof item==='string'?item:item?.text,160)).filter(Boolean).slice(0,3);
@@ -157,7 +157,7 @@ export function normalizeAuditCard(input,{source='ai',at='',by=''}={}){
   const hooks=list(input.hooks,3).map((item,index)=>typeof item==='string'?{type:HOOK_TYPES[index]||'empathy',line:clean(item,200)}:{type:HOOK_TYPES.includes(item?.type)?item.type:HOOK_TYPES[index]||'empathy',line:clean(item?.line,200)}).filter(item=>item.line).slice(0,3);
   if(!strengths.length&&!risks.length&&!hooks.length)throw Object.assign(new Error('진단서에 강점 · 주의 표현 · 첫 3초 가운데 하나는 있어야 해요.'),{status:400});
   const kind=input.industry?auditIndustry(input.industry):'';
-  return {version:1,source,...(clean(input.productName,60)?{productName:clean(input.productName,60)}:{}),...(kind?{industry:kind,industryLabel:AUDIT_INDUSTRIES[kind]}:{}),strengths,risks,hooks,summary:clean(input.summary,300),disclaimer:AUDIT_DISCLAIMER,...(at?{at}:{}),...(by?{by:clean(by,40)}:{})};
+  return {version:1,source,...(manual===true?{manual:true}:{}),...(clean(input.productName,60)?{productName:clean(input.productName,60)}:{}),...(kind?{industry:kind,industryLabel:AUDIT_INDUSTRIES[kind]}:{}),strengths,risks,hooks,summary:clean(input.summary,300),disclaimer:AUDIT_DISCLAIMER,...(at?{at}:{}),...(by?{by:clean(by,40)}:{})};
 }
 // 의뢰서 답에서 자동 진단서(접수 직후 작업방에 바로 보이는 1차판).
 export function auditFromAnswers(answers={},at=''){
@@ -215,7 +215,7 @@ export const pinnedLookup=(address,family)=>(host,options,callback)=>{if(typeof 
 export function pinnedGet(url,{address,family,signal}){
   return new Promise((resolve,reject)=>{
     const lib=url.protocol==='https:'?https:http;
-    const req=lib.request(url,{method:'GET',signal,headers:{'user-agent':'Mozilla/5.0 (compatible; SYNK-PULSE-Audit/1.0)','accept':'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5','accept-language':'ko-KR,ko;q=0.9,en;q=0.5'},lookup:pinnedLookup(address,family),servername:url.hostname.replace(/^\[|\]$/g,''),agent:false},res=>resolve({status:res.statusCode||0,headers:res.headers,body:res}));
+    const req=lib.request(url,{method:'GET',signal,headers:{'user-agent':'Mozilla/5.0 (compatible; SYNK-PULSE-Audit/1.0)','accept':'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5','accept-language':'ko-KR,ko;q=0.9,en;q=0.5','accept-encoding':'identity'},lookup:pinnedLookup(address,family),servername:url.hostname.replace(/^\[|\]$/g,''),agent:false},res=>resolve({status:res.statusCode||0,headers:res.headers,body:res}));
     req.on('error',reject);req.end();
   });
 }
@@ -307,7 +307,7 @@ export async function fetchPublicPageText(raw,{lookup=lookupAll,get=pinnedGet,ti
       const type=String(response.headers?.['content-type']||'').toLowerCase();
       if(type&&!/text\/html|application\/xhtml|text\/plain/.test(type)){response.body?.destroy?.();return blocked('type');}
       let bytes;try{bytes=await readBody(response.body,maxBytes);}catch{return blocked(controller.signal.aborted?'timeout':'network');}
-      const label=charsetOf(type,bytes);let html;
+      /* identity를 부탁해도 압축해 보내는 서버가 있다(GC7): gzip · deflate · br만 상한 안에서 풀고, 풀지 못하거나 상한을 넘으면 읽기 실패로 둔다. */ const encoding=String(response.headers?.['content-encoding']||'').trim().toLowerCase(); if(encoding&&encoding!=='identity'){const unzip={gzip:gunzipSync,'x-gzip':gunzipSync,deflate:inflateSync,br:brotliDecompressSync}[encoding];if(!unzip)return blocked('encoding');try{bytes=unzip(bytes,{maxOutputLength:maxBytes});}catch{return blocked('encoding');}} const label=charsetOf(type,bytes);let html;
       try{html=new TextDecoder(label,{fatal:false}).decode(bytes);}catch{html=new TextDecoder('utf-8').decode(bytes);}
       const page=extractPageText(type.includes('text/plain')?html.replace(/</g,' '):html);
       return {ok:true,url:checked.url.href,...page};
@@ -351,24 +351,24 @@ export function createPulseAuditService({store,clock=()=>new Date().toISOString(
     if(!pageUrl&&!productText)throw fail('상품 페이지 주소나 제품 설명 중 하나는 적어 주세요.',400,'SYNK_PULSE_AUDIT_EMPTY');
     const who=digest(client||'unknown');
     count('hour:'+who,AUDIT_LIMITS.perHour,3600000);count('day:'+who,AUDIT_LIMITS.perDay,86400000);count('all',AUDIT_LIMITS.allPerDay,86400000);
-    let pageText='',fetchNote='';
+    let pageText='',fetchNote='',unreadable=false;
     if(pageUrl){
       const candidate=/^[a-z][a-z0-9+.-]*:/i.test(pageUrl)?pageUrl:'https://'+pageUrl;
       const page=await fetchPage(candidate).catch(()=>({ok:false,note:AUDIT_FETCH_NOTE}));
       if(page?.ok)pageText=[page.title,page.description,page.text].map(value=>typeof value==='string'?value.trim():'').filter(Boolean).join('\n');else fetchNote=page?.note||AUDIT_FETCH_NOTE;
       // 열렸지만(자바스크립트로 그리는 페이지 등) 읽은 글이 없거나 읽지 못했는데 손님 설명도 없으면 점검을 못 한 것이다(GB2).
-      if(!pageText&&!productText)fetchNote=AUDIT_UNREAD_NOTE;
+      /* 제목만 있거나(설명 · 본문 없음) 읽은 글이 25자도 안 되면(GC8) 본문을 읽지 못한 것으로 본다 — 「조심할 표현이 없었다」 · 강점 셋을 단정하지 않는다. */ const thin=!!page?.ok&&(!String(page.description||'').trim()&&!String(page.text||'').trim()||pageText.replace(/\s/g,'').length<25); if(!productText&&(!pageText||thin)){fetchNote=AUDIT_UNREAD_NOTE;unreadable=true;}
     }
-    const audit=buildProductAudit({productName,industry,productText,pageText,pageUrl,fetchNote});
+    const audit=buildProductAudit({productName,industry,productText,pageText,pageUrl,fetchNote,unchecked:unreadable});
     const email=clean(input.email,254).toLowerCase(),consent=input.marketingConsent===true,lead=consent&&EMAIL.test(email);
     // 공개 경로는 주소 주인 확인이 없다(GB1 · CB3): 남의 주소로 손님이 적은 글이 실린 메일을 보내지 않는다 — 결과는 이 응답으로 화면에 바로 보이고 손님이 복사해 둔다.
-    // 리드는 같은 주소(해시)가 이미 있으면 그대로 둔다 — 처음 동의한 시각 · 제품 정보를 남이 덮어쓰지 못하게.
+    /* 리드(GC1 · GC6): 주소 주인 확인 전이라 verified:false로, 신청마다 따로(주소 해시 + 무작위) 적는다 — 남이 한 번 넣은 주소가 그 주소를 영구히 차지하거나 덮지 못하게. */ /* 같은 주소는 24시간에 한 건, 90일이 지난 같은 주소 기록은 지우고 새로 적는다. 하루 저장 상한 · 전체 상한에 닿으면 새 미확인 신청은 적지 않는다(있던 기록을 밀어내지 않는다). */ let saved=false;
     if(lead){
-      const at=clock(),id=digest('lead:'+email).slice(0,32);
-      store.transaction(()=>{if(store.get(AUDIT_LEADS,id))return;store.put(AUDIT_LEADS,id,{id,hash:digest(email),email,industry,productName,summary:audit.summary,risks:audit.risks.map(item=>item.word),consentAt:at,createdAt:at,updatedAt:at});});
+      const at=clock(),stamp=now(),hash=digest(email),alive=row=>stamp-Date.parse(row.createdAt)<AUDIT_LIMITS.leadDays*86400000; saved=store.transaction(()=>{ const rows=store.all(AUDIT_LEADS); for(const row of rows.filter(row=>row.hash===hash&&!alive(row)))store.remove(AUDIT_LEADS,row.id); if(rows.some(row=>row.hash===hash&&alive(row)&&stamp-Date.parse(row.createdAt)<86400000))return false; if(rows.filter(row=>stamp-Date.parse(row.createdAt)<86400000).length>=AUDIT_LIMITS.leadsPerDay||rows.filter(alive).length>=AUDIT_LIMITS.leads)return false; const id=`${hash}:${randomUUID()}`; store.put(AUDIT_LEADS,id,{id,hash,email,verified:false,industry,productName,summary:audit.summary,risks:audit.risks.map(item=>item.word),consentAt:at,createdAt:at,updatedAt:at}); return true;
+      });
       try{pruneLeads();}catch{}
     }
-    return {ok:true,audit,mailed:false,...(lead?{saved:true}:{})};
+    return {ok:true,audit,mailed:false,...(saved?{saved:true}:{})};
   }
   // 정기 정리(GB7): 요청이 없어도 지난 문턱 세기와 90일 지난 리드를 지운다(server.mjs가 시간마다 부른다).
   function prune(){const stamp=now();for(const [name,row]of counters)if(row.until<=stamp)counters.delete(name);return pruneLeads();}

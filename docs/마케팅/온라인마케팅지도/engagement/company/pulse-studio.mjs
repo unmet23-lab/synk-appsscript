@@ -98,7 +98,7 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     if(Buffer.byteLength(JSON.stringify(studio),'utf8')>1500000)throw fail('이 프로젝트의 기록이 가득 찼어요. 새 프로젝트로 이어 가 주세요.',409);
     const at=clock();clientProjects.commitWorkflow({...row,studio,revision:row.revision+1,updatedAt:at,history:[...row.history,{id:randomUUID(),action:event,actor:who.authorId,at}].slice(-300)});
   }
-  function mutate(row,input,user=null){
+  /* 크몽 주문 번호 중복(GD2): 다른 프로젝트의 확인 결제(보관 여부와 상관없이)에 같은 번호(대소문자 무시)가 있는지. */ const hasKmongOrderNo=(no,id)=>store.all('clientProjects').some(other=>other?.id!==id&&other?.studio?.request?.payment?.status==='confirmed'&&String(other.studio.request.payment.kmongOrderNo||'').toLowerCase()===String(no).toLowerCase()); function mutate(row,input,user=null){
     const base=['action','revision'],studio=studioOf(row),who=actor(row,user),at=clock(),stamp={...who,at};revision(row,input?.revision);
     const fields={save_translation:['key','text','status'],save_strategy:['strategy'],request_strategy_review:[],confirm_strategy:['strategyRevision'],save_preferences:['preferences'],save_reference:['id','label','url','assetId','preference','reason'],remove_reference:['id'],select_concept:['conceptId','conceptRevision','text'],review_scene:['sceneId','sceneRevision','status','text'],comment:['targetType','targetId','targetRevision','text'],save_concept:['id','title','description','tagline','imageUrl','assetId','visibility'],save_scene:['id','title','description','narration','screenText','duration','imageUrl','assetId','visibility','purpose','valueNumbers','translation'],reorder_scenes:['ids']};
     const extensions=[{fields:deliverableActions,apply:applyDeliverableAction},{fields:feedbackRoundActions,apply:applyFeedbackRoundAction},{fields:previewActions,apply:applyPreviewAction},{fields:requestActions,apply:applyRequestAction},{fields:peopleActions,apply:applyPeopleAction}];
@@ -107,7 +107,7 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     const action=input.action;
     // 확장 동작이 돌려준 removed(작업 소식에서 거둔 그림의 파일 이름)는 deferMedia에 넘기고, 돌려받은 이름만 커밋 뒤에 지우도록 부른 쪽으로 넘긴다
     // (쓰기가 켜졌으면 같은 트랜잭션에서 늦춘 지우기에 적혀 하루 뒤 지워진다 — studio-media-trash.mjs).
-    if(extension){const outcome=extension.apply({studio,row,input,staff:!!user,stamp,personas,locale:localeOf(row),seat:seats?seatRow=>seats.seatFor(seatRow):null,people});if(action==='request_submit'&&personaService)personaService.afterProjectSubmit(row,studio.request.answers);commit(row,studio,'PULSE 제작 '+action,who);const now=Array.isArray(outcome?.removed)&&outcome.removed.length?deferMedia(outcome.removed.map(file=>file.diskName),{from:'progress',at,owner:'project:'+row.id}):[];return now.length?{removed:now.map(diskName=>({diskName}))}:undefined;}
+    if(extension){const outcome=extension.apply({studio,row,input,staff:!!user,stamp,personas,locale:localeOf(row),seat:seats?seatRow=>seats.seatFor(seatRow):null,people,hasKmongOrderNo});if(action==='request_submit'&&personaService)personaService.afterProjectSubmit(row,studio.request.answers);commit(row,studio,'PULSE 제작 '+action,who);const now=Array.isArray(outcome?.removed)&&outcome.removed.length?deferMedia(outcome.removed.map(file=>file.diskName),{from:'progress',at,owner:'project:'+row.id}):[];return now.length?{removed:now.map(diskName=>({diskName}))}:undefined;}
     // 담당자 글 번역 하나 넣기 · 고치기(다국어 판 2). 키는 지금 손님에게 보이는 직원 글 칸이어야 하고, 빈 글자면 그 번역을 지운다.
     if(action==='save_translation'){
       if(!user)throw fail('담당자 화면에서만 할 수 있어요.',403);

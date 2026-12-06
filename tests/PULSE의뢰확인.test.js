@@ -604,5 +604,44 @@ test('PULSE의뢰.js 진단서 — 서버가 모르면 올리지 않고, 올릴 
   await assert.rejects(의뢰.진단서(ws({}), 'P-1207-0009', { strengths: ['a'] }), /아직 진단서를 모릅니다/);
   await assert.rejects(의뢰.진단서(ws({ auditCards: true }), 'P-1207-0009', {}), /하나는 있어야/);
   assert.deepEqual(await 의뢰.진단서(ws({ auditCards: true }), 'P-1207-0009', { strengths: ['a'] }), { 번호: 'P-1207-0009', 진단서: true });
-  assert.deepEqual(보냄, [['/api/client-projects/p1/studio', { revision: 4, action: 'request_audit', auditCard: { strengths: ['a'], risks: [], hooks: [] } }]]);
+  assert.deepEqual(보냄, [['/api/client-projects/p1/studio', { revision: 4, action: 'request_audit', auditCard: { strengths: ['a'], risks: [], hooks: [] }, ifUnset: true }]]);
+});
+
+// GE1: 손님에게 보이는 진단서 칸에서 전화번호 · 이메일 · 주소를 지우고, 「법적으로 문제없다」 · 「100% 보장」 같은 단정이 든 줄은 버린다(조심할 표현의 이름은 그대로).
+test('PULSE의뢰.js 진단서만 — 연락처 · 주소 · 단정 표현을 걸러 낸다', () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  const 카드 = 의뢰.진단서만({
+    strengths: ['문의 010-1234-5678로 주세요 바삭한 소리', '법적으로 문제없는 성분', 'www.example.kr 에서 30g 확인'],
+    risks: [{ word: '100% · 완벽', why: '단정 표현이에요. 연락은 help@shop.example 또는 02 123 4567', suggest: '100% 보장된다고 쓰지 말고 https://shop.example/a 대신 과정을 보여 주세요' }],
+    hooks: [{ type: 'empathy', line: '오후 3시, 또 배고픈 순간 shop.co.kr' }],
+  });
+  assert.deepEqual(카드.strengths, ['문의 로 주세요 바삭한 소리', '에서 30g 확인']);
+  assert.equal(카드.risks[0].word, '100% · 완벽', '조심할 표현 이름은 남긴다');
+  assert.equal(카드.risks[0].why, '단정 표현이에요. 연락은 또는');
+  assert.doesNotMatch(카드.risks[0].why, /@|\d{3}/);
+  assert.equal(카드.risks[0].suggest, '', '단정이 든 줄은 버린다');
+  assert.equal(카드.hooks[0].line, '오후 3시, 또 배고픈 순간');
+});
+
+// GE3: 메모 올리기가 막혀 남겨 둔 회차에는 진단서 카드도 함께 남기고, 다음 회차에 메모가 올라가면 진단서도 이어서 올린다.
+test('진단서 정밀판 — 메모가 막히면 카드도 남겨 두었다가 다음 회차에 메모 뒤에 올린다', async () => {
+  const 방 = 방만들기();
+  const { 알림 } = 알림모음();
+  const { 부름, 의뢰도구 } = 가짜도구([줄('P-1207-0004')]);
+  const 원래메모 = 의뢰도구.메모;
+  let 막힘 = true;
+  의뢰도구.메모 = async (...인자) => { if (막힘) throw Object.assign(new Error('서버 쉼'), { status: 503 }); return 원래메모(...인자); };
+  의뢰도구.진단서 = async (ws, 번호) => { 부름.push(`진단서 ${번호}`); };
+  const ctx = { 방, 알림, 의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  const 자료 = await 작업.사전확인(ctx);
+  await assert.rejects(작업.사후(답({ auditCard: { strengths: ['바삭한 소리'] } }), 자료, ctx), /메모를 올리지 못했다/);
+  assert.ok(!부름.includes('진단서 P-1207-0004'));
+  const 남김 = JSON.parse(fs.readFileSync(path.join(방, '메모대기', 'P-1207-0004.json'), 'utf8'));
+  assert.deepEqual(남김.auditCard, { strengths: ['바삭한 소리'], risks: [], hooks: [] });
+  막힘 = false;
+  const 다음 = await 작업.사전확인(ctx);
+  assert.equal(다음.할일, false);
+  assert.ok(부름.includes('진단서 P-1207-0004'), '메모가 올라간 뒤 진단서도 올린다');
+  // 영어 의뢰는 진단서를 영어로 쓰라고 알린다(GE4).
+  assert.match(작업.지시문({ 번호: 'P-1207-0004', 방: 'C:/orders/P-1207-0004' }), /contactLocale이 en이거나[^\n]*영어로 씁니다/);
 });

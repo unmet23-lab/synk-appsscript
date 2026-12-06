@@ -16,11 +16,11 @@ function mailMoment(item){
   if(item.state==='unknown')return '보냈는지 확인 못 함 · 직접 연락해 주세요';
   return '보낼 차례';
 }
-function mailBlock(m,photo=false){
+/* 후속 안내(GD8): 손님이 동의한 3일 · 14일 후속 안내만 끄는 단추 — 진행 · 납품 메일은 그대로 간다. marketing: 'on' · 'off' · ''(동의 안 함). */ function mailBlock(m,photo=false,marketing=''){
   if(!m)return '';
   const head={not_connected:'연결 전',broken:'연결 끊김 · 관리자 설정에서 다시 연결',off:'꺼 둠',stopped:'비상 정지',on:m.recipient==='mail_off'?'이 의뢰는 껐어요':m.recipient==='no_email'?'주소 없음 · 휴대폰으로 직접 연락':m.override?'담당자가 고친 주소로 보내요':'의뢰서 주소로 보내요'}[m.connection]||'';
   const moments=Object.entries(m.moments||{}).map(([key,item])=>`<li>${esc(photo&&MAIL_MOMENT_PHOTO[key]||MAIL_MOMENT[key]||key)} · ${esc(mailMoment(item))}</li>`).join('');
-  return `<div class="desk-mail"><p class="desk-mail-head">메일 알림 · ${esc(head)}${m.customerChanged&&m.connection==='on'&&m.recipient==='set'?' · 손님이 의뢰서 주소를 고쳐서 그 주소로 보내요':''}</p>${moments?`<ul class="desk-mail-list">${moments}</ul>`:''}
+  return `<div class="desk-mail"><p class="desk-mail-head">메일 알림 · ${esc(head)}${m.customerChanged&&m.connection==='on'&&m.recipient==='set'?' · 손님이 의뢰서 주소를 고쳐서 그 주소로 보내요':''}</p>${moments?`<ul class="desk-mail-list">${moments}</ul>`:''}${marketing==='on'?`<p class="desk-mail-marketing">후속 안내 동의함 ${line('후속 안내만 끄기','desk-marketing-off')}</p>`:marketing==='off'?'<p class="desk-mail-marketing">후속 안내 꺼짐</p>':''}
     <details class="desk-mail-edit"><summary>주소 고치기 · 메일 끄기</summary><form data-form="desk-contact"><label><span>알림 메일 주소</span><input type="email" name="email" value="${esc(m.email||'')}" maxlength="254" autocomplete="off"></label><label class="desk-mail-off"><input type="checkbox" name="mailOff" ${m.mailOff?'checked':''}> 이 의뢰는 메일 끄기</label><button type="submit" class="btn-line">저장</button></form></details></div>`;
 }
 // 영어 프로젝트(다국어 판 2): 손님에게 보이는 직원 글의 영어. 보내는 창마다 영어 칸이 있고, 여기서는 이미 보인 글(장면 · 일지 답 · 프로젝트 머리 · 보낸 파일 이름 등)의 영어를 넣거나 고친다.
@@ -120,9 +120,9 @@ const ROUND_STATE=round=>round.approvedAt?'확인 끝':round.feedbackAt?`의견 
 // 장면 이미지 판 · 시안은 결제 확인 뒤에만 보낸다(서버 문턱). 안내를 결제 상태의 칸으로 받지 않는 앞 판 서버(paymentGuide 없음)에는 앞 판 그대로 「나눈 말」에 금액과 계좌를 남긴 뒤 누르라고 쓴다.
 const won=value=>Number.isSafeInteger(value)?(value&&value%10000===0?`${value/10000}만원`:`${value.toLocaleString('ko-KR')}원`):'';
 // 크몽 선결제(12-07 Track 1): 크몽 손님은 먼저 결제하고 들어온다. 의뢰서 확인 전에도 크몽 주문 번호로 결제를 확인해 두면 글 콘티를 승인해도 결제 안내 · 결제 메일이 다시 뜨지 않는다.
-// 이 서버가 안다고 알릴 때만(kmongPrepaid), 결제가 아직 없을 때만.
+// 이 서버가 안다고 알릴 때만(kmongPrepaid), 확인한 결제가 없을 때만(GA3 · CA5 — 의뢰서를 먼저 확인했거나 잘못 적은 결제를 취소한 뒤에도).
 function prepaidBlock(r){
-  if(!r.kmongPrepaid||r.payment||!['submitted','asking'].includes(r.status))return '';
+  if(!r.kmongPrepaid||r.payment&&r.payment.status!=='cancelled'||!['submitted','asking','confirmed'].includes(r.status))return '';
   return `<section class="desk-pay" data-kmong-prepaid><h2>크몽 선결제</h2><p class="desk-at">크몽에서 먼저 결제하고 들어온 주문이면 지금 크몽 주문 번호로 결제를 확인해 두세요. 그러면 글 콘티를 승인해도 손님 방에 결제 안내가 다시 뜨지 않고 결제 메일도 나가지 않아요.</p><div class="desk-actions">${line('크몽 선결제 확인','desk-kmong-prepaid')}</div></section>`;
 }
 // 크몽 메시지 한 줄(12-07 Track 1 — 이중 장부 방어): 크몽 주문은 크몽 대화창에도 같은 매듭이 남아야 분쟁 때 근거가 된다. 네 매듭(방향 제안 · 글 콘티 승인 · 수정 횟수 · 최종본 납품)을
@@ -237,7 +237,7 @@ export function deskView(r,{bar=true,top=''}={}){
       <nav class="desk-list" aria-label="새 의뢰"><h2>새 의뢰 <span class="mono">${r.queue.length}</span></h2>${r.queue.map((item,i)=>`<button type="button" class="desk-item ${(item.id?item.id===r.id:i===0)?'is-on':''}" ${item.id?`data-action="open-project" data-id="${esc(item.id)}"`:''}><b>${esc(item.title)}</b><small>${esc(item.meta)}</small><span class="desk-state ${item.tone||''}">${esc(item.state)}</span></button>`).join('')}</nav>
       <div class="desk-brief">${top}<p class="desk-kicker">${esc(r.number)} · ${esc(r.at)}</p><h1>${esc(r.title)}</h1>
         ${r.contact?`<p class="desk-contact">${esc(r.contact)}</p>`:''}
-        ${mailBlock(r.mail,r.photo)}
+        ${mailBlock(r.mail,r.photo,r.marketing)}
         ${r.links===false?'':'<p class="desk-links"><button type="button" class="btn-text" data-action="tab" data-tab="strategy">제작 설계</button><button type="button" class="btn-text" data-action="tab" data-tab="storyboard">장면 구성</button><button type="button" class="btn-text" data-action="tab" data-tab="review">영상 확인</button><button type="button" class="btn-text" data-action="tab" data-tab="manage">프로젝트 관리</button></p>'}
         <dl class="kv">${r.brief.map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
         <h2 class="desk-h">받은 자료</h2><div class="contact is-wide">${r.files.map(file=>`<figure><img src="${esc(file.src)}" alt=""><figcaption>${esc(file.label)}${file.size?`<small>${esc(file.size)}</small>`:''}</figcaption></figure>`).join('')}</div>

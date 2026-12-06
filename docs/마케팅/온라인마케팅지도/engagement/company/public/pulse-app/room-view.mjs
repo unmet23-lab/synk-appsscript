@@ -11,7 +11,7 @@ export const usesRoom=p=>!!(p?.requestFlow||p?.studio?.request);
 const requestOf=p=>p?.studio?.request||null;
 const previews=p=>(p?.versions||[]).filter(v=>v.kind==='preview');
 const finals=p=>(p?.versions||[]).filter(v=>v.kind==='final');
-const lastRound=r=>(r?.rounds||[]).at(-1)||null;
+/* 지금 납품 묶음의 최종본(GA4 · GB2): 서버 마감 판정(client-closeout.mjs clientDeliveryIdentity)과 같이 가장 최근 시안에 묶인 최종본만 — 묶음 표시가 없는 옛 기록은 그 시안 뒤에 올린 최종본. */ const currentFinals=p=>{const vs=Array.isArray(p?.versions)?p.versions:[],at=vs.findLastIndex(v=>v?.kind==='preview'),preview=vs[at];return preview?vs.filter((v,i)=>v?.kind==='final'&&(v.approvedPreviewId?v.approvedPreviewId===preview.id:i>at)):[];}; const lastRound=r=>(r?.rounds||[]).at(-1)||null;
 
 // 영상 확인의 단계(2026-12-05): 손님이 볼 차례(open) · 보낸 의견을 고치는 중(revising) · 고친 시안에 의견이 들어갔는지 보는 중(checking) · 승인 뒤 최종본을 만드는 중(approved).
 // 영상 화면의 승인 판정과 같은 값이라 방 첫 화면과 영상 화면의 차례가 갈리지 않는다(서버 짝은 pulse-room-facts.mjs roomReviewPhase).
@@ -41,7 +41,7 @@ export const PAY_TURN=Object.freeze({waiting:'us',seat:'us',preparing:'us',open:
 const seatOf=p=>p?.seat?.state==='queue';
 // 크몽 결제(12-07 Track 1): 서버 손님 보기가 확인한 크몽 결제에만 받은 곳 · 선결제를 싣는다. 이때 방은 「크몽 결제 확인됨」만 보이고 계좌 · 다른 금액 안내를 띄우지 않는다.
 // 크몽 주문 판정(CC6): 크몽 채널이면서 선결제이거나 크몽 주문 번호가 있는 결제만 — 12-03 이전에 받은 곳만 크몽으로 적은 직접 결제를 크몽으로 보지 않는다.
-export const kmongPaid=r=>r?.payment?.status==='confirmed'&&r.payment.channel==='kmong'&&(r.payment.prepaid===true||!!r.payment.kmongOrderNo);
+export const kmongPaid=r=>r?.payment?.status==='confirmed'&&r.payment.channel==='kmong'&&(r.payment.prepaid===true||!!r.payment.kmongOrderNo||r.payment.kmongExplicit===true);
 export const kmongPrepaid=r=>kmongPaid(r)&&r.payment.prepaid===true;
 // 차례: 결제 차례만 결제 단계로 가르고(안내를 기다리는 동안은 저희 차례), 나머지는 ROOM_COPY의 차례 그대로.
 export const turnOf=(p,state=roomState(p))=>state==='pay'?PAY_TURN[payPhase(requestOf(p),seatOf(p))]||'us':ROOM_COPY[state]?.turn;
@@ -207,7 +207,7 @@ export function roomModel(p){
     // 작품 소개 공개 동의(12-07): 'allow' · 'decline' · ''(아직). 이 칸을 모르는 옛 서버는 null — 끝맺음 카드가 고르는 단추를 그리지 않는다.
     portfolio:typeof p?.closeout?.portfolioConsent==='string'?p.closeout.portfolioConsent:null,
     // 납품 완료 카드의 매체별 안내(GA5): 패키지와 실제로 받은 최종 파일 이름만 싣는다 — 받지 않은 비율 · 클린본을 올리라고 하지 않게.
-    pkg:answers.package||'',finals:(Array.isArray(p?.versions)?p.versions:[]).filter(version=>version?.kind==='final').map(version=>typeof version.label==='string'?version.label:''),
+    pkg:answers.package||'',finals:currentFinals(p).map(version=>typeof version.label==='string'?version.label:''),
     // 내 제품 광고 진단서 1장(12-07): 서버가 접수 때 만든 1차판 · 담당자가 올린 정밀판. 꼴이 어긋나면 null.
     audit:auditModel(r),
     chosen,rounds:roundsOf(r,state),payStatus:r?.payment?.status||'',...(state==='review'?{review:reviewPhase(p)}:{}),...(firstShot?{firstShot}:{}),
@@ -223,7 +223,7 @@ export function auditModel(r){
   const risks=list(card.risks).map(item=>({word:cap(item?.word,40),why:cap(item?.why,200),suggest:cap(item?.suggest,200)})).filter(item=>item.word).slice(0,5);
   const hooks=list(card.hooks).map((item,i)=>({type:HOOK_TYPES.includes(item?.type)?item.type:HOOK_TYPES[i]||'empathy',line:cap(item?.line,200)})).filter(item=>item.line).slice(0,3);
   if(!strengths.length&&!risks.length&&!hooks.length)return null;
-  return {strengths,risks,hooks,ai:card.source==='ai',note:cap(card.fetchNote,200)};
+  return {strengths,risks,hooks,ai:card.source==='ai',manual:card.source==='ai'&&card.manual===true,note:cap(card.fetchNote,200)};
 }
 // 판마다 어디까지 왔는지(지난 결정 줄): next(다음) · writing(만드는 중) · new(도착) · sent(의견 보냄) · done(확인함).
 // open은 그 판이 마지막 판이라 1차안 화면이 그 판을 보여 줄 수 있는지다(draftModel은 마지막 판만 준다 — 장면 이미지 판이 온 뒤의 글 콘티는 열 판이 없다).
@@ -270,9 +270,9 @@ export function directionModel(p){
   const selection=p?.studio?.strategy?.data?.castingSelection;
   const look=looks&&modelLooks(startModel)?lookOf(startModel,selection?.modelId===startModel?selection:a.models?.[0]===startModel?a:{}):lookOf('');
   const picked=d.modelId&&d.look&&modelLooks(d.modelId)?lookOf(d.modelId,d.look):null;
-  return {round:d.round,status:d.status,lead:d.lead||'',options,chosen,note:d.answer||'',model:d.modelId?modelCard(d.modelId):null,noModel:!d.modelId,kind:a.kind||'',
+  /* 받으실 날이 정해진 크몽 선결제(GB6): 방향 카드도 결제 때 정한 날을 보인다(요약과 같은 날). */ const fixedDue=kmongPaid(r)&&r.payment.dueDate?r.payment.dueDate:''; return {round:d.round,status:d.status,lead:d.lead||'',options,chosen,note:d.answer||'',model:d.modelId?modelCard(d.modelId):null,noModel:!d.modelId,kind:a.kind||'',
     // 자리가 모자란 때 보낸 제안(seat 'queue', 운영 조각 6-B)은 날짜 없이 「결제한 날부터 N일」 — 보내는 순간의 상태로 굳힌 값만 읽는다.
-    price:won(d.price),due:!d.dueDate&&d.seat==='queue'&&pkg?.days?t('결제한 날부터 {days}일',{days:pkg.days}):longDay(d.dueDate),dueDate:d.dueDate||'',queued:!d.dueDate&&d.seat==='queue',seatNote:!d.dueDate&&d.seat==='queue'&&p?.seat?.state==='queue',revisions:d.revisions,title:p?.title||'',line:[pkg?t(pkg.label):'',channelText({channels:a.channels||[]})].filter(Boolean).join(' · '),gets:pkg?.gets||'',photo:!!pkg?.photo,
+    price:won(d.price),due:fixedDue?longDay(fixedDue):!d.dueDate&&d.seat==='queue'&&pkg?.days?t('결제한 날부터 {days}일',{days:pkg.days}):longDay(d.dueDate),dueDate:fixedDue||d.dueDate||'',queued:!fixedDue&&!d.dueDate&&d.seat==='queue',seatNote:!fixedDue&&!d.dueDate&&d.seat==='queue'&&p?.seat?.state==='queue',revisions:d.revisions,title:p?.title||'',line:[pkg?t(pkg.label):'',channelText({channels:a.channels||[]})].filter(Boolean).join(' · '),gets:pkg?.gets||'',photo:!!pkg?.photo,
     canPick,last:d.round>=2,looks,look:{outfit:look.outfit,hair:look.hair},picked,startModel,kmong:kmongPaid(r),
     // 전용 인물(판 3)로 가는 의뢰: 무대 · 아이콘 줄에 그 인물의 기준 얼굴(없으면 null — 보는 방향의 그림).
     persona:casting.kind==='persona'?personaFace(p,casting.personaRef):null};
@@ -624,7 +624,7 @@ export function deskModel(p){
   // 크몽 주문(12-07): 결제를 크몽으로 확인했거나(받은 곳 · 선결제) 손님이 「크몽」 칸을 고른 주문 — 직원 화면에 크몽 메시지 한 줄 도우미를 띄운다.
   // 직원 도우미는 받은 곳을 크몽으로 적은 확인 결제면 넓게 띄운다(손님 화면의 크몽 판정 kmongPaid는 주문 번호 · 선결제가 있는 결제로 좁다 — CC6).
   const kmongOrder=r.payment?.channel==='kmong'&&r.payment?.status==='confirmed';
-  return {id:p.id,number:r.number,status:r.status,at:r.submittedAt||'',title:p.title,kmongPrepaid:!!r.kmongPrepaid,kmongOrder,revisionsAgreed:Number.isSafeInteger(direction?.revisions)?direction.revisions:pkgOf(a)?.revisions??null,delivered:p?.stage==='delivered'||(p?.versions||[]).some(v=>v?.kind==='final'),contact:p.contact||'',mail:p.mail||null,brief:briefRows(filled(r)).map(row=>[row.key,row.missing==='없음'?'없음':row.missing?`비어 있음 — ${row.missing}`:row.value]),files:assets.filter(asset=>asset.mimeType?.startsWith('image/')&&asset.author==='customer').map(asset=>({src:assetUrl(asset),label:asset.fileName,size:''})),staffFiles:assets.filter(asset=>asset.mimeType?.startsWith('image/')&&asset.author!=='customer'&&asset.purpose!=='progress').map(asset=>({src:assetUrl(asset),label:asset.fileName,size:''})),payment:r.payment||null,
+  return {id:p.id,number:r.number,status:r.status,at:r.submittedAt||'',title:p.title,kmongPrepaid:!!r.kmongPrepaid,kmongOrder,marketing:a.marketingConsent===true?(r.contact?.marketingWithdrawn?'off':'on'):'',revisionsAgreed:Number.isSafeInteger(direction?.revisions)?direction.revisions:pkgOf(a)?.revisions??null,delivered:p?.stage==='delivered'||(p?.closeout?.status?p.closeout.status!=='no_delivery':currentFinals(p).length>0),contact:p.contact||'',mail:p.mail||null,brief:briefRows(filled(r)).map(row=>[row.key,row.missing==='없음'?'없음':row.missing?`비어 있음 — ${row.missing}`:row.value]),files:assets.filter(asset=>asset.mimeType?.startsWith('image/')&&asset.author==='customer').map(asset=>({src:assetUrl(asset),label:asset.fileName,size:''})),staffFiles:assets.filter(asset=>asset.mimeType?.startsWith('image/')&&asset.author!=='customer'&&asset.purpose!=='progress').map(asset=>({src:assetUrl(asset),label:asset.fileName,size:''})),payment:r.payment||null,
     // 작업 소식(운영 조각 4): 서버가 안다고 알릴 때만(progressFeed). 소식마다 붙인 그림(직원 주소) · 소식 전용 그림 수(40장 상한).
     progressFeed:!!r.progressFeed,progress:(Array.isArray(r.progress)?r.progress:[]).map(item=>({id:item.id,state:item.state,stage:item.stage||'',text:item.text||'',at:item.at||'',postedAt:item.postedAt||'',withdrawnAt:item.withdrawnAt||'',pictures:(item.assets||[]).map(id=>assets.find(asset=>asset.id===id)).filter(asset=>asset&&assetUrl(asset)).map(asset=>({id:asset.id,src:assetUrl(asset)}))})),progressUsed:assets.filter(asset=>asset.purpose==='progress').length,paymentFlow:!!r.paymentFlow,paymentGuide:!!r.paymentGuide,payPhase:payPhase(r,seatOf(p)),dueChange:!!r.dueChange&&!['delivered','archived'].includes(p?.stage),seat:p?.seat?.state==='queue'?{noticeDate:p.seat.noticeDate||'',when:seatWhen(p.seat.noticeDate)}:null,seats:p?.seats||null,seatKind:a.package==='photo'?'photo':'video',payWaiting:payState(r),payAmount:Number.isSafeInteger(r.payment?.amount)?r.payment.amount:Number.isSafeInteger(direction?.price)?direction.price:pkgOf(a)?Math.round(pkgOf(a).price*10000):null,payDays:pkgOf(a)?.days||null,attachments:[...assets.filter(asset=>!asset.mimeType?.startsWith('image/')&&assetUrl(asset)).map(asset=>({id:asset.id,label:asset.fileName,url:assetUrl(asset)})),...(p.intake?.files||[]).map(file=>({id:file.id,label:file.fileName,url:`/api/client-projects/${p.id}/intake-files/${file.id}`}))],checks:deskChecks(p),note,asks:r.asks||[],rounds:r.rounds||[],modelProposal:proposal?{...proposal,modelName:modelCard(proposal.modelId)?.name||'',
       // 옷 · 머리(11-12): 손님이 모델을 정하며 고른 값(modelProposal.look). 하나라도 골랐을 때만 한 줄.

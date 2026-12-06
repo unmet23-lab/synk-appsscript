@@ -68,7 +68,7 @@ test('메일: 한국어는 판 1 글자 그대로, 영어 프로젝트는 영어
   assert.equal(receipt.subject,'〔SYNK PULSE〕 We received your brief');assert.doesNotMatch(receipt.body,/[가-힣]/);
   for(const moment of PULSE_MAIL_MOMENTS.filter(moment=>moment!=='request_received')){
     const en=pulseMailCompose(row,moment,'en');
-    assert.match(en.subject,moment==='followup_14d'?/^\[Ad\] \[SYNK PULSE\] Your 봄 세럼 ad: /:/^\[SYNK PULSE\] Your 봄 세럼 ad: /,moment);
+    assert.match(en.subject,moment.startsWith('followup_')?/^\[Ad\] \[SYNK PULSE\] Your 봄 세럼 ad: /:/^\[SYNK PULSE\] Your 봄 세럼 ad: /,moment);
     assert.doesNotMatch(en.body.replace('봄 세럼','').replace('김하나',''),/[가-힣]/,moment+' 영어 본문에 한글이 남지 않는다');
   }
 });

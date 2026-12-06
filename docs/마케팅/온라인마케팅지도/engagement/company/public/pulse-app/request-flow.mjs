@@ -715,10 +715,10 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   }
   const loadImage=url=>new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=url;});
   async function submit(){
-    const button=$('[data-do="next"]');button.disabled=true;$('[data-next-label]').textContent=t('보내는 중');showError('');clearTimeout(saveTimer);saveTimer=0;
+    /* 보내는 동안(GB1)에는 후속 안내 동의 칸도 잠근다 — 보낸 값과 화면의 값이 갈리지 않게. 실패하면 다시 푼다. */ const button=$('[data-do="next"]'),marketing=form.querySelector('[data-bind="marketingConsent"]');button.disabled=true;if(marketing)marketing.disabled=true;$('[data-next-label]').textContent=t('보내는 중');showError('');clearTimeout(saveTimer);saveTimer=0;
     defaultContactLocale();
     try{const receipt=await backend.submit(a);sent=receipt;rememberSent(a.name,receipt.at);showReceipt(receipt);}
-    catch(error){$('[data-next-label]').textContent=t('다시 보내기');button.disabled=false;showError(error.message||t('보내지 못했어요. 다시 시도해 주세요.'));}
+    catch(error){$('[data-next-label]').textContent=t('다시 보내기');button.disabled=false;if(marketing)marketing.disabled=false;showError(error.message||t('보내지 못했어요. 다시 시도해 주세요.'));}
   }
   // 접수증(언어를 바꾸면 같은 틀로 다시 그린다 — 접수 시각은 처음 연 때 값).
   let sentAt=null;
