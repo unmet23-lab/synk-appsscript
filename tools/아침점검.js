@@ -359,6 +359,132 @@ function 오리진매일동기화점검({ 상태파일, 지금 = new Date() } = 
   return 문제;
 }
 
+function 로컬앱폴더() {
+  return process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+}
+
+/** 클로드 예약 상태 폴더 — SYNK_CLAUDE_SCHED_DIR > %LOCALAPPDATA%\synk\claude-sched (tools/클로드예약/lib/공통.js와 같다) */
+function 클로드예약폴더() {
+  return process.env.SYNK_CLAUDE_SCHED_DIR ? path.resolve(process.env.SYNK_CLAUDE_SCHED_DIR) : path.join(로컬앱폴더(), 'synk', 'claude-sched');
+}
+
+/** 티스토리 세션 유지 상태 폴더 — SYNK_TISTORY_KEEPALIVE_DIR > %LOCALAPPDATA%\synk\tistory-keepalive */
+function 티스토리세션폴더() {
+  return process.env.SYNK_TISTORY_KEEPALIVE_DIR ? path.resolve(process.env.SYNK_TISTORY_KEEPALIVE_DIR) : path.join(로컬앱폴더(), 'synk', 'tistory-keepalive');
+}
+
+/** 클로드 예약 목록(tools/클로드예약/목록.json) — 못 읽으면 null(미실행 감지만 건너뛴다). */
+function 클로드예약목록읽기() {
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(__dirname, '클로드예약', '목록.json'), 'utf8').replace(/^\uFEFF/, ''));
+    return v && Array.isArray(v.tasks) ? v : null;
+  } catch { return null; }
+}
+
+const 한도경보창ms = 36 * 3600_000;
+
+/**
+ * Claude 로컬 예약 자동 계정 순환(tools/클로드예약/실행.js)의 상태 파일만 읽는다(네트워크·AI 호출 없음).
+ * 상태 파일과 disabled.flag가 둘 다 없으면 설치하지 않은 PC로 보고 빈 배열이다.
+ * 일부러 끈 작업(disabled-<id>.flag 수동 · restored-<id>.flag 원복 · 마지막 disabled)은 실패 · 미실행으로 알리지 않는다.
+ * 전부 한도는 최근 36시간 안의 실패이면서 종료 3일 때만(슬롯 건너뜀 뒤에도 유지, 주간 작업이 한 주 내내 울리지 않게, GA5 · CA1).
+ * 목록의 켜진 local-rotate 작업이 매일 작업 48시간 · 주간 작업 8일 넘게 안 돌았으면 「오래 안 돈 작업」(GA4).
+ * 디스크에 남은 보존 워크트리와 슬롯 부족 연속 건너뜀도 알린다.
+ */
+function 클로드예약건강점검({ 상태파일, 지금 = new Date(), 목록 } = {}) {
+  const 지금ms = new Date(지금).getTime();
+  const 파일 = 상태파일 || path.join(클로드예약폴더(), 'state.json');
+  const 폴더 = path.dirname(파일);
+  const 끔파일 = path.join(폴더, 'disabled.flag');
+  const 있음 = fs.existsSync(파일);
+  const 꺼짐 = fs.existsSync(끔파일);
+  if (!있음 && !꺼짐) return [];
+  const 문제 = [];
+  if (꺼짐) 문제.push('클로드 예약 자동 순환이 전체 정지(disabled.flag)되어 있음');
+  if (!있음) return 문제;
+  let 값 = null;
+  try { 값 = JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^\uFEFF/, '')); } catch { /* 아래에서 알린다 */ }
+  if (!값 || typeof 값.tasks !== 'object' || 값.tasks === null) return [...문제, '클로드 예약 상태 파일을 읽지 못함'];
+  const 작업들 = Object.entries(값.tasks).filter(([id, t]) => /^[a-z0-9-]+$/.test(id) && t && typeof t === 'object');
+  // 지금 실제로 있는 정지 파일만 본다 — 해제 뒤 남은 옛 lastStatus: 'disabled'로 미실행을 가리지 않는다(CB3).
+  const 끈작업 = (id) => fs.existsSync(path.join(폴더, `disabled-${id}.flag`))
+    || fs.existsSync(path.join(폴더, `restored-${id}.flag`));
+  const 최근한도 = (t) => {
+    const failTs = Date.parse(t.lastFailAt || t.lastRunAt || '');
+    if (!Number.isFinite(failTs) || 지금ms - failTs > 한도경보창ms || failTs - 지금ms > 한도경보창ms) return false;
+    return t.lastExitCode === 3 || (Number(t.consecutiveFailures) >= 1 && t.lastFailExitCode === 3);
+  };
+  const 이상 = 작업들
+    .filter(([id, t]) => !끈작업(id, t) && (최근한도(t) || Number(t.consecutiveFailures) >= 2))
+    .map(([id, t]) => (최근한도(t)
+      ? `클로드 예약 ${id}: 구독 계정이 모두 한도`
+      : `클로드 예약 ${id}: ${t.consecutiveFailures}번 연속 실패(종료 ${t.lastFailExitCode ?? t.lastExitCode})`));
+  // 목록의 켜진 local-rotate 작업이 한동안 안 돌았는지 — 한 번이라도 돈 기록(lastRunAt)이 있는 것만 본다.
+  const 카탈로그 = 목록 === undefined ? 클로드예약목록읽기() : 목록;
+  if (!꺼짐 && 카탈로그 && Array.isArray(카탈로그.tasks)) {
+    for (const 작업 of 카탈로그.tasks) {
+      if (!작업 || 작업.mode !== 'local-rotate' || !/^[a-z0-9-]+$/.test(String(작업.id))) continue;
+      const t = 값.tasks[작업.id];
+      if (!t || typeof t !== 'object' || 끈작업(작업.id, t)) continue;
+      const 마지막 = Date.parse(t.lastRunAt || '');
+      if (!Number.isFinite(마지막)) continue;
+      const 한도시간 = 작업.schedule && 작업.schedule.type === 'weekly' ? 192 : 48;
+      const 지남 = (지금ms - 마지막) / 3600_000;
+      if (지남 > 한도시간) 이상.push(`클로드 예약 ${작업.id}: 오래 안 돈 작업(${Math.floor(지남)}시간째 실행 없음)`);
+    }
+  }
+  문제.push(...이상.slice(0, 3));
+  if (이상.length > 3) 문제.push(`클로드 예약 그 밖에 ${이상.length - 3}건 더`);
+
+  const 남은 = [];
+  for (const [, t] of 작업들) {
+    const 후보 = [...(Array.isArray(t.preservedWorktrees) ? t.preservedWorktrees : []), t.preservedWorktree];
+    for (const p of 후보) {
+      if (typeof p !== 'string' || !p || 남은.includes(p)) continue;
+      try { if (fs.existsSync(p)) 남은.push(p); } catch { /* 못 보면 넘어간다 */ }
+    }
+  }
+  if (남은.length) {
+    const 이름 = 남은.slice(0, 3).map((p) => path.basename(p)).join(', ');
+    문제.push(`클로드 예약 미정리 워크트리 ${남은.length}건(${이름}${남은.length > 3 ? ' 등' : ''})`);
+  }
+
+  for (const [id, t] of 작업들) {
+    const n = Number(t.consecutiveSlotSkips) || 0;
+    if (n >= 2 && !끈작업(id, t)) 문제.push(`클로드 예약 ${id}: 슬롯 부족으로 연속 ${n}회 건너뜀`);
+  }
+  return 문제;
+}
+
+/**
+ * 티스토리 카카오 간편로그인 세션 유지(tools/티스토리세션유지.js)의 상태 파일만 읽는다. 파일이 없으면 빈 배열이다.
+ * 최상위 요약은 기본 블로그 상태다(다른 블로그를 손으로 돌린 결과는 byHost에만 남는다).
+ */
+function 티스토리세션건강점검({ 상태파일, 지금 = new Date() } = {}) {
+  const 파일 = 상태파일 || path.join(티스토리세션폴더(), 'state.json');
+  if (!fs.existsSync(파일)) return [];
+  let 값 = null;
+  try { 값 = JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^\uFEFF/, '')); } catch { /* 아래에서 알린다 */ }
+  if (!값 || typeof 값 !== 'object' || Array.isArray(값)) return ['티스토리 세션 유지 상태 파일을 읽지 못함'];
+  if (값.status === 'need_password') return ['티스토리 카카오 비밀번호 다시 로그인 필요'];
+  const 성공 = Date.parse(값.lastSuccessAt || 값.lastOkAt);
+  const 경과 = Number.isFinite(성공) ? (지금.getTime() - 성공) / 3600_000 : Infinity;
+  const 실패 = Number(값.consecutiveFailures) || 0;
+  // 초기 양보 유예(GA6): 아직 성공 기록이 없어도 실패 0회이고 네이버 클립 · 자체 잠금에 양보만 했으며 처음 본 지 24시간 안이면 조용히 둔다.
+  if (!Number.isFinite(성공) && 실패 === 0) {
+    const 양보 = new Set(['busy_clip', 'busy']);
+    const 상태 = 값.lastStatus || 값.status;
+    const 양보만 = (상태 === undefined || 상태 === null || 양보.has(상태)) && (양보.has(상태) || 양보.has(값.lastSkipReason));
+    const 처음 = Date.parse(값.firstSeenAt || 값.lastRunAt || 값.lastSkippedAt || '');
+    if (양보만 && Number.isFinite(처음) && 지금.getTime() - 처음 <= 24 * 3600_000) return [];
+  }
+  if (경과 > 30 || 실패 >= 3) {
+    const 언제 = Number.isFinite(경과) ? `${Math.floor(경과)}시간째 성공 없음` : '성공 기록 없음';
+    return [`티스토리 세션 유지 ${언제}(연속 실패 ${실패}회, 마지막 ${값.status || '모름'})`];
+  }
+  return [];
+}
+
 async function 실행(옵션 = {}) {
   const now = 옵션.now ? new Date(옵션.now) : new Date();
   const dryRun = Boolean(옵션.dryRun);
@@ -628,6 +754,27 @@ async function 실행(옵션 = {}) {
     } catch { /* 오리진 동기화 점검 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
+  // Claude 로컬 예약 자동 순환 · 티스토리 세션 유지 (미설치 · 건강하면 0건). 시험에서는 함수나 파일을 넘겼을 때만 본다.
+  for (const 점검 of [
+    { 끔: 옵션.skipClaudeSchedCheck, 함수: 옵션.claudeSchedCheck, 파일: 옵션.claudeSchedStateFile, 기본: 클로드예약건강점검, id: 'claude-sched-health', kind: 'claude_sched', 이름: '클로드 예약 자동 순환' },
+    { 끔: 옵션.skipTistoryKeepaliveCheck, 함수: 옵션.tistoryKeepaliveCheck, 파일: 옵션.tistoryKeepaliveStateFile, 기본: 티스토리세션건강점검, id: 'tistory-keepalive-health', kind: 'tistory_keepalive', 이름: '티스토리 세션 유지' },
+  ]) {
+    if (점검.끔 === true || !(점검.함수 || 점검.파일 || !process.env.NODE_TEST_CONTEXT)) continue;
+    try {
+      const 문제 = await (점검.함수 || 점검.기본)({ 상태파일: 점검.파일, 지금: now });
+      if (Array.isArray(문제) && 문제.length > 0) {
+        수집이벤트.push({
+          id: 점검.id,
+          kind: 점검.kind,
+          needs_attention: true,
+          notify: true,
+          title: `${점검.이름} 점검 필요 (${문제.length}건)`,
+          detail: 문제.slice(0, 5).join(' · '),
+        });
+      }
+    } catch { /* 이 점검 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+
   // 만료 D-7과 Claude 85% 경보는 본문만들기의 8건 자르기 뒤로 밀리지 않게 맨 앞에 싣는다(2차 교차 검수 GB4).
   const 최우선이벤트 = [];
 
@@ -671,7 +818,6 @@ async function 실행(옵션 = {}) {
     } catch { /* 앱 계정 점검 실패가 아침 점검을 막지 않게 한다 */ }
   }
   수집이벤트.unshift(...최우선이벤트);
-
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');
   const 본알림 = new Set(JSON읽기(본알림파일, []));
@@ -748,7 +894,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 앱예약읽기 };
+module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 앱예약읽기, 클로드예약목록읽기 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

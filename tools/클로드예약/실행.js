@@ -1,0 +1,694 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * Claude 로컬 예약 한 회차를 Windows 작업 스케줄러에서 돌린다 — 앱 단일 계정 대신 tools/오푸스워커.js --로컬(구독 계정 자동 순환).
+ *
+ *   node tools/클로드예약/실행.js <id> [--드라이런] [--지시문 <경로>] [--작업폴더 <경로>] [--무알림] [--건너뜀사전점검] [--json]
+ *
+ * 차례: id 화이트리스트(목록.json의 local-rotate) → 정지 파일(disabled.flag · disabled-<id>.flag 수동 · restored-<id>.flag 원복) →
+ *   작업 OS 잠금(바쁘면 건너뜀) → 원본 지시문(--지시문 > <상태>/skills/<id>/SKILL.md 정본만, 공통 validateCanonicalSkill) + 앱 예약
+ *   SKILL.md가 정지 스텁이거나 없는지(아니면 APP_NOT_STOPPED — 앱 예약과 이중 실행 방지) → [드라이런이면 여기서 순수 JSON — 상태 · 알림 ·
+ *   폴더를 건드리지 않는다] → 0토큰 사전 점검(origin-board-next) → 동시 실행 그룹 슬롯(최대 45분, 절대 마감 안에서) →
+ *   전용 워크트리(origin/master, wsched-<id>-<YYYYMMDD>-<HHmm>-<pid>) + 가볍게 · 예약사본 들기 → 워커 직전 정지 파일 재확인 →
+ *   오푸스워커(남은 몫이 1분 미만이면 띄우지 않음) → 예약사본 끝 → 깨끗할 때만 워크트리 지우기(fail-closed, --force 없음) → 상태 · 알림 · 로그 정리.
+ * 종료 코드: 성공 · 건너뜀 · 정지 0, 워커 실패는 그 코드, 전부 한도 3, 시간 초과 124, 인자 · 지시문 · 앱 미정지 문제 2.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+const { OS잠금 } = require('../lib/OS잠금.js');
+const { 공용작업본 } = require('../lib/공용작업본.js');
+const C = require('./lib/공통.js');
+
+const FAIL_STATUSES = new Set(['failed', 'all_limited', 'timeout', 'stub_or_missing', 'not_migrated', 'read_error', 'app_not_stopped', 'app_read_error', 'worktree_failed']);
+const SKILL_ERROR_STATUS = { NOT_MIGRATED: 'not_migrated', STUB_OR_MISSING: 'stub_or_missing', READ_ERROR: 'read_error', APP_NOT_STOPPED: 'app_not_stopped', APP_READ_ERROR: 'app_read_error' };
+const CLOSE_GRACE_MS = 5000;
+const PRESERVED_KEEP = 10;
+// 무시(.gitignore)된 것 가운데 지워도 잃지 않는 폴더 — 이 칸이 경로에 들면 확인하지 않는다.
+const DISPOSABLE_DIRS = new Set(['.tmp', 'tmp', 'node_modules', '__pycache__', '.cache', 'dist', 'build', '.claude']);
+// 지우면 잃는 결과물 꼴(영상 · 소리 · 그림 · 문서 · 묶음) — tools/예약사본.js 결과물꼴과 같다.
+const RESULT_FILE_RE = /\.(mp4|mov|m4v|webm|mkv|avi|gif|wav|mp3|m4a|aac|flac|ogg|opus|png|jpe?g|webp|avif|heic|tiff?|bmp|svg|psd|pdf|pptx|docx|xlsx|hwpx?|zip)$/i;
+const MARKETING_PREFIX = 'docs/마케팅/';
+const ALERT_COOLDOWN_MS = 24 * 3600_000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function defaultNotify(text, { silent = true } = {}) {
+  const 텔레그램 = require('../lib/텔레그램보내기.js');
+  return 텔레그램.보내기(텔레그램.기본대상, text, { silent });
+}
+
+function runSync(spawnSyncImpl, cmd, args, { cwd, env, timeout = 60_000 } = {}) {
+  try {
+    const r = spawnSyncImpl(cmd, args, { cwd, env, encoding: 'utf8', timeout, windowsHide: true, shell: false });
+    return { status: r.status, stdout: String(r.stdout || ''), stderr: String(r.stderr || ''), error: r.error || null };
+  } catch (error) {
+    return { status: null, stdout: '', stderr: '', error };
+  }
+}
+
+function killTree(child, { platform, spawnSyncImpl }) {
+  if (!child || !child.pid) return () => {};
+  if (platform === 'win32') {
+    runSync(spawnSyncImpl, 'taskkill', ['/T', '/F', '/PID', String(child.pid)], { timeout: 30_000 });
+    return () => {};
+  }
+  const send = (sig) => {
+    try { process.kill(-child.pid, sig); } catch { try { child.kill(sig); } catch { /* 이미 끝남 */ } }
+  };
+  send('SIGTERM');
+  const hard = setTimeout(() => send('SIGKILL'), 5000);
+  const groupAlive = () => {
+    try { process.kill(-child.pid, 0); return true; } catch (e) { return Boolean(e && e.code === 'EPERM'); }
+  };
+  // cancel(): 정상 종료 때만 부른다. 시간 초과로 끝났으면 settle()로 — 그룹이 아직 살아 있으면 5초 뒤 SIGKILL을 끝까지 보낸다.
+  const cancel = () => clearTimeout(hard);
+  cancel.settle = () => {
+    if (groupAlive()) { if (typeof hard.ref === 'function') hard.ref(); } else clearTimeout(hard);
+  };
+  return cancel;
+}
+
+/** 워커를 띄워 출력은 로그로 흘리고 { code, timedOut }를 준다. */
+function runWorker({ spawnImpl, spawnSyncImpl, nodeBin, args, cwd, env, timeoutMs, logStream, platform, closeGraceMs = CLOSE_GRACE_MS }) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawnImpl(nodeBin, args, {
+        cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, shell: false, detached: platform !== 'win32',
+      });
+    } catch (e) {
+      logStream.write(`[실행기] 워커를 띄우지 못함: ${e.message}\n`);
+      resolve({ code: 127, timedOut: false });
+      return;
+    }
+    let timedOut = false;
+    let done = false;
+    let cancelHard = () => {};
+    let exitTimer = null;
+    child.stdout?.on('data', (d) => logStream.write(d));
+    child.stderr?.on('data', (d) => logStream.write(d));
+    const timer = setTimeout(() => {
+      timedOut = true;
+      logStream.write(`\n[실행기] 시간 한도 ${Math.round(timeoutMs / 1000)}초 초과 — 프로세스 트리를 끈다\n`);
+      cancelHard = killTree(child, { platform, spawnSyncImpl });
+    }, timeoutMs);
+    const finish = (code) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (exitTimer) clearTimeout(exitTimer);
+      // 시간 초과로 끝났으면 손자 프로세스가 남았을 수 있어 그룹 SIGKILL을 취소하지 않는다(GA12).
+      if (timedOut) { if (typeof cancelHard.settle === 'function') cancelHard.settle(); } else cancelHard();
+      resolve({ code: timedOut ? 124 : code, timedOut });
+    };
+    child.on('error', (e) => { logStream.write(`[실행기] 워커 오류: ${e.message}\n`); finish(127); });
+    child.on('close', (code) => finish(code ?? 1));
+    // 워커는 끝났는데 손자 프로세스가 출력 파이프를 쥐고 있으면 close가 오지 않는다(CB8) — 5초 뒤 파이프를 끊고 확정한다.
+    child.on('exit', (code) => {
+      if (done) return;
+      exitTimer = setTimeout(() => {
+        if (done) return;
+        logStream.write(`[실행기] 워커가 끝났는데 출력 파이프가 ${Math.round(closeGraceMs / 1000)}초 안에 닫히지 않아 끊는다(손자 프로세스)\n`);
+        try { child.stdout?.destroy(); } catch { /* 이미 닫힘 */ }
+        try { child.stderr?.destroy(); } catch { /* 이미 닫힘 */ }
+        finish(code ?? 1);
+      }, closeGraceMs);
+    });
+  });
+}
+
+/**
+ * 시간 한도(GB13 · CB1) — 바깥 숨김실행.py 한도 = (timeoutMin + 60)분(예약설치.ps1, 슬롯 기다림 45분 + 정리 몫 15분).
+ * 시작 시각 기준 절대 마감(hardDeadlineMs) 안에서 슬롯 기다림은 정리 몫(14분 — cleanupWorktree 명령 한도 합계 13분보다 크게)과
+ * 최소 워커 몫(1분)을 남기고, 워커 한도는 timeoutMin과 「마감 - 지금 - 정리 몫」 중 작은 쪽이다. 1분도 안 남으면 0(워커를 띄우지 않는다).
+ */
+const OUTER_EXTRA_MIN = 60;
+const CLEANUP_RESERVE_MS = 14 * 60_000;
+const MIN_WORKER_MS = 60_000;
+function hardDeadlineOf(task, startMs, outerLimitMs) {
+  return startMs + (outerLimitMs ?? (task.timeoutMin + OUTER_EXTRA_MIN) * 60_000);
+}
+function workerBudgetMs(task, hardDeadlineMs, nowMs) {
+  const left = hardDeadlineMs - nowMs - CLEANUP_RESERVE_MS;
+  if (left < MIN_WORKER_MS) return 0;
+  return Math.min(task.timeoutMin * 60_000, left);
+}
+function slotWaitBudgetMs(slotWaitMs, hardDeadlineMs, nowMs) {
+  return Math.min(slotWaitMs, Math.max(0, hardDeadlineMs - nowMs - CLEANUP_RESERVE_MS - MIN_WORKER_MS));
+}
+
+/** 걸린 정지 파일 이름(전체 > 수동 > 원복) 또는 null */
+function readFlagState(stateDir, id) {
+  return C.getDisabledState(stateDir, id).reason;
+}
+
+/**
+ * 원본 지시문 — --지시문이 없으면 정본 <상태>/skills/<id>/SKILL.md만 읽는다(C.validateCanonicalSkill). 앱 예약 폴더의 원본은 지시문으로 쓰지 않는다.
+ * 정본이 없고 앱 쪽이 아직 원본이면 NOT_MIGRATED, 그 밖에 없거나 비었거나 정지 스텁이면 STUB_OR_MISSING, 정본 읽기 오류는 READ_ERROR.
+ * 정본이 멀쩡해도 앱 SKILL.md가 남아 있고 정지 스텁이 아니면 APP_NOT_STOPPED(앱 예약과 이중 실행), ENOENT 밖 읽기 오류면 APP_READ_ERROR(GB3).
+ */
+/** 앱 예약 SKILL.md가 정지 스텁이거나 없는지 — { appActive, appError }(ENOENT 밖 읽기 오류는 appError) */
+function appSkillState(appTasksDir, id) {
+  let app = null;
+  let appError = null;
+  try { app = fs.readFileSync(C.assertSafeChildPath(appTasksDir, [id, 'SKILL.md']), 'utf8'); } catch (e) {
+    if (!e || e.code !== 'ENOENT') appError = e;
+  }
+  return { appError, appActive: app !== null && app.trim() !== '' && !C.isStoppedStub(app) };
+}
+
+function readSkill({ promptPath, stateDir, appTasksDir, id }) {
+  if (promptPath) {
+    const p = path.resolve(promptPath);
+    let text;
+    try { text = fs.readFileSync(p, 'utf8'); } catch { return { error: 'STUB_OR_MISSING', source: p }; }
+    if (C.isStoppedStub(text) || !text.trim()) return { error: 'STUB_OR_MISSING', source: p };
+    // --지시문으로 돌아도 앱 예약이 살아 있으면 이중 실행이다(GA2 · GB4 · CA6).
+    const a = appSkillState(appTasksDir, id);
+    if (a.appError) return { error: 'APP_READ_ERROR', source: p, detail: String(a.appError.message || a.appError) };
+    if (a.appActive) return { error: 'APP_NOT_STOPPED', source: p };
+    return { text, source: p };
+  }
+  let canon;
+  try { canon = C.assertSafeChildPath(path.join(stateDir, 'skills'), [id, 'SKILL.md']); } catch { return { error: 'STUB_OR_MISSING', source: null }; }
+  const v = C.validateCanonicalSkill(canon);
+  const { appActive, appError } = appSkillState(appTasksDir, id);
+  if (!v.ok) {
+    if (v.error === 'NOT_MIGRATED') return { error: appActive ? 'NOT_MIGRATED' : 'STUB_OR_MISSING', source: null };
+    return { error: v.error, source: canon, detail: v.detail };
+  }
+  if (appError) return { error: 'APP_READ_ERROR', source: canon, detail: String(appError.message || appError) };
+  if (appActive) return { error: 'APP_NOT_STOPPED', source: canon };
+  return { text: v.raw, source: canon };
+}
+
+/** 그룹 슬롯 중 빈 것 하나를 잡는다(5초 간격 재시도, 최대 waitMs). */
+async function acquireSlot({ stateDir, group, slots, waitMs, pollMs, nowMs }) {
+  const until = nowMs() + waitMs;
+  for (;;) {
+    for (let i = 0; i < slots; i += 1) {
+      const lock = OS잠금(path.join(stateDir, 'locks', `group-${group}-slot-${i}.lock.sqlite`), { 기다림ms: 0 });
+      if (!lock.busy) return { lock, slot: i };
+    }
+    if (nowMs() >= until) return null;
+    await sleep(Math.max(10, Math.min(pollMs, until - nowMs())));
+  }
+}
+
+/** 보존 워크트리 목록 — 디스크에 남은 것만, 중복 없이, 최신 10개. 다음 정상 회차가 옛 보존 경로를 지우지(잊지) 않는다. */
+function mergePreserved(t, latest, existsImpl = fs.existsSync) {
+  const list = [];
+  const prev = Array.isArray(t.preservedWorktrees) ? t.preservedWorktrees : [];
+  for (const p of [...prev, t.preservedWorktree, latest]) {
+    if (typeof p !== 'string' || !p) continue;
+    if (!existsImpl(p)) continue;
+    const i = list.indexOf(p);
+    if (i >= 0) list.splice(i, 1);
+    list.push(p);
+  }
+  const kept = list.slice(-PRESERVED_KEEP);
+  t.preservedWorktrees = kept;
+  t.preservedWorktree = latest || kept[kept.length - 1] || null;
+}
+
+/**
+ * 상태를 적고, 알림이 필요한지만 판정한다(쿨다운 시각은 아직 쓰지 않는다 — 발송이 성공한 뒤 maybeNotify가 쓴다).
+ * 쿨다운은 「전부 한도」(lastAllLimitedAlertAt)와 「연속 실패」(lastFailAlertAt)를 따로 센다. 성공 회차는 연속 실패만 0으로 하고 쿨다운은 남긴다.
+ */
+function recordResult(stateDir, id, { status, exitCode, nowIso, logFile, preservedWorktree, noNotify, slotAcquired }) {
+  let alert = null;
+  updateTaskState(stateDir, id, nowIso, (t) => {
+    t.lastRunAt = nowIso;
+    t.lastExitCode = exitCode;
+    t.lastStatus = status;
+    if (logFile !== undefined) t.lastLogFile = logFile;
+    if (preservedWorktree !== undefined) mergePreserved(t, preservedWorktree);
+    if (status === 'skipped_slot_busy') t.consecutiveSlotSkips = (Number(t.consecutiveSlotSkips) || 0) + 1;
+    else if (slotAcquired) t.consecutiveSlotSkips = 0;
+    if ('lastAlertAt' in t) {
+      // 옛 판(공용 쿨다운) — 둘로 나눈다
+      if (t.lastAlertAt && !t.lastFailAlertAt) t.lastFailAlertAt = t.lastAlertAt;
+      delete t.lastAlertAt;
+    }
+    if (status === 'ok') {
+      t.lastSuccessAt = nowIso;
+      t.consecutiveFailures = 0;
+    } else if (FAIL_STATUSES.has(status)) {
+      t.consecutiveFailures = (Number(t.consecutiveFailures) || 0) + 1;
+      t.lastFailExitCode = exitCode;
+      t.lastFailAt = nowIso;
+      const kind = status === 'all_limited' ? 'all_limited' : 'fail';
+      const due = exitCode === 3 || status === 'all_limited' || t.consecutiveFailures >= 2;
+      const last = Date.parse(kind === 'all_limited' ? t.lastAllLimitedAlertAt : t.lastFailAlertAt);
+      const cooled = !Number.isFinite(last) || Date.parse(nowIso) - last >= ALERT_COOLDOWN_MS;
+      if (due && cooled && !noNotify) alert = { kind, consecutiveFailures: t.consecutiveFailures };
+    }
+  });
+  return alert;
+}
+
+function updateTaskState(stateDir, id, nowIso, fn) {
+  return C.updateState(stateDir, (state) => {
+    const t = state.tasks[id] && typeof state.tasks[id] === 'object' ? state.tasks[id] : {};
+    fn(t);
+    state.tasks[id] = t;
+  }, { nowIso });
+}
+
+function alertText(id, status, exitCode, n, logFile) {
+  const why = status === 'all_limited'
+    ? 'Claude 구독 계정이 모두 한도라 이번 회차를 돌리지 못했어요'
+    : `${n}번 연속으로 실패했어요(마지막 종료 코드 ${exitCode})`;
+  return [
+    `[SYNK 클로드 예약] ${id}`,
+    why,
+    logFile ? `로그: ${path.basename(logFile)}` : '',
+    `잠시 끄려면 node tools/클로드예약/이관.js --끄기 ${id}`,
+  ].filter(Boolean).join('\n');
+}
+
+/** `예약사본.js 끝 --json` 출력에서 결과 객체를 꺼낸다. JSON이 없으면 null — 이때는 지우지 않는다(fail-closed). */
+function parseEndJson(stdout) {
+  const t = String(stdout || '').trim();
+  if (!t) return null;
+  const tryParse = (x) => { try { const v = JSON.parse(x); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
+  const whole = tryParse(t);
+  if (whole) return whole;
+  const a = t.indexOf('{');
+  const b = t.lastIndexOf('}');
+  return a >= 0 && b > a ? tryParse(t.slice(a, b + 1)) : null;
+}
+
+/** 폴더 안(링크는 건너뜀)에 결과물 꼴 파일이 있는지 — 너무 많으면 확인 못 한 것으로 본다(fail-closed). */
+function dirHasResultFile(dir, limit = 20000) {
+  let seen = 0;
+  const stack = [dir];
+  while (stack.length) {
+    const cur = stack.pop();
+    let entries;
+    try { entries = fs.readdirSync(cur, { withFileTypes: true }); } catch { return true; }
+    for (const e of entries) {
+      seen += 1;
+      if (seen > limit) return true;
+      if (e.isSymbolicLink()) continue;
+      if (e.isDirectory()) { if (!DISPOSABLE_DIRS.has(e.name)) stack.push(path.join(cur, e.name)); continue; }
+      if (RESULT_FILE_RE.test(e.name)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * `git status --porcelain --ignored=matching -z`의 무시 항목 가운데 지우면 잃는 결과물 — 버려도 되는 폴더(.tmp · node_modules 등)와
+ * 예약사본 끝이 넘겼거나 버림 처리한 docs/마케팅 파일(marketingHandled)은 뺀다.
+ */
+function uncheckedIgnored(wtDir, porcelainZ, { marketingHandled }) {
+  const out = [];
+  for (const rec of String(porcelainZ || '').split('\0')) {
+    if (!rec.startsWith('!! ')) continue;
+    const rel = rec.slice(3);
+    const clean = rel.replace(/\/+$/, '');
+    if (!clean) continue;
+    if (clean.split('/').some((seg) => DISPOSABLE_DIRS.has(seg))) continue;
+    if (marketingHandled && (`${clean}/`.startsWith(MARKETING_PREFIX))) continue;
+    const abs = path.join(wtDir, ...clean.split('/'));
+    let st;
+    try { st = fs.lstatSync(abs); } catch { continue; }
+    if (st.isSymbolicLink()) continue;
+    if (st.isDirectory() ? dirHasResultFile(abs) : RESULT_FILE_RE.test(clean)) out.push(rel);
+  }
+  return out;
+}
+
+/** docs/마케팅/ 아래 무시된 파일의 (경로 → 크기:mtime) — 무시된 폴더는 안까지 걷는다(GB1 · GA3). */
+function marketingSnapshot(wtDir, porcelainZ) {
+  const snap = new Map();
+  for (const rec of String(porcelainZ || '').split('\0')) {
+    if (!rec.startsWith('!! ')) continue;
+    const top = rec.slice(3).replace(/\/+$/, '');
+    if (!`${top}/`.startsWith(MARKETING_PREFIX)) continue;
+    const stack = [top];
+    while (stack.length) {
+      const rel = stack.pop();
+      let st;
+      try { st = fs.lstatSync(path.join(wtDir, ...rel.split('/'))); } catch { continue; }
+      if (st.isDirectory() && !st.isSymbolicLink()) {
+        try { for (const n of fs.readdirSync(path.join(wtDir, ...rel.split('/')))) stack.push(`${rel}/${n}`); } catch { snap.set(rel, 'unreadable'); }
+      } else snap.set(rel, `${st.size}:${st.mtimeMs}`);
+    }
+  }
+  return snap;
+}
+
+/**
+ * 직접 만든 워크트리를 끝내고, 조건이 모두 참일 때만 지운다. 아니면 경로를 남긴다.
+ * 명령 한도 합계: 끝 300초 + 마케팅 status 10초 ×2 + fetch 90초 + status 15초 ×3 + rev-parse 5초 + rev-list 15초 ×2 + remove 300초 + update-ref 30초
+ *   = 820초(13분 40초) < 정리 몫 14분.
+ * 「끝」 직후 docs/마케팅/ 무시 파일 스냅샷을 떠 두고, 지우기 직전 새 파일이나 크기 · mtime이 바뀐 파일이 있으면 남긴다(GB1 · GA3).
+ * 가지는 rev-list로 검증한 커밋(verifiedSha)일 때만 update-ref -d로 지운다 — 그 뒤 커밋이 쌓였으면 git이 거절한다(GB2).
+ * 「끝」 JSON이 없거나(null) 「지워도 됨」 · 남은것 0건이 아니면 지우지 않는다. 지우기 직전에 status를 한 번 더 보고, `git worktree remove`는
+ * --force 없이 부른다 — 그 사이 수정 · 추적 안 된 파일이 생기면 git이 거절해 파일이 남는다(TOCTOU, GB1 · GB2 · GA3 · CA4 · CB2).
+ */
+function cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream }) {
+  const say = (s) => logStream.write(`[실행기] ${s}\n`);
+  const end = runSync(spawnSyncImpl, nodeBin, [path.join('tools', '예약사본.js'), '끝', '--실행', '--json'], { cwd: wt.dir, env, timeout: 300_000 });
+  say(`예약사본 끝: 종료 ${end.status}`);
+  if (end.stdout) logStream.write(end.stdout.length > 20000 ? `${end.stdout.slice(0, 20000)}\n…(줄임)\n` : end.stdout);
+  if (end.stderr) logStream.write(end.stderr);
+  const mkArgs = ['-C', wt.dir, 'status', '--porcelain', '--ignored=matching', '-z', '--', MARKETING_PREFIX];
+  const mk0 = runSync(spawnSyncImpl, 'git', mkArgs, { env, timeout: 10_000 });
+  const mkSnap = mk0.status === 0 ? marketingSnapshot(wt.dir, mk0.stdout) : null;
+  const endJson = parseEndJson(end.stdout);
+  const endOk = end.status === 0 && Boolean(endJson) && typeof endJson === 'object'
+    && endJson.결과 === '지워도 됨' && Array.isArray(endJson.남은것) && endJson.남은것.length === 0;
+  const fetch = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'fetch', 'origin', 'master'], { env, timeout: 90_000 });
+  const st = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain'], { env, timeout: 15_000 });
+  const ign = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain', '--ignored=matching', '-z'], { env, timeout: 15_000 });
+  const ahead = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'rev-list', '--count', 'origin/master..HEAD'], { env, timeout: 15_000 });
+  const sha = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'rev-parse', '--verify', `refs/heads/${wt.branch}`], { env, timeout: 5_000 });
+  const verifiedSha = sha.status === 0 && /^[0-9a-f]{40,64}$/.test(sha.stdout.trim()) ? sha.stdout.trim() : null;
+  const aheadBranch = verifiedSha
+    ? runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'rev-list', '--count', `origin/master..${verifiedSha}`], { env, timeout: 15_000 })
+    : { status: null, stdout: '' };
+  let safePath = false;
+  try {
+    safePath = C.isDirectChild(wtRoot, wt.dir) && !fs.lstatSync(wt.dir).isSymbolicLink() && path.basename(wt.dir).startsWith('wsched-');
+  } catch { safePath = false; }
+  const unchecked = ign.status === 0 ? uncheckedIgnored(wt.dir, ign.stdout, { marketingHandled: endOk }) : null;
+  const checks = {
+    endOk,
+    fetched: fetch.status === 0,
+    clean: st.status === 0 && st.stdout.trim() === '',
+    noUncheckedIgnored: Array.isArray(unchecked) && unchecked.length === 0,
+    pushed: ahead.status === 0 && ahead.stdout.trim() === '0' && aheadBranch.status === 0 && aheadBranch.stdout.trim() === '0',
+    safePath,
+  };
+  if (!Object.values(checks).every(Boolean)) {
+    if (unchecked && unchecked.length) say(`확인 안 된 무시 결과물: ${unchecked.slice(0, 10).join(', ')}${unchecked.length > 10 ? ` 외 ${unchecked.length - 10}건` : ''}`);
+    say(`워크트리를 지우지 않고 남긴다: ${JSON.stringify(checks)} → ${wt.dir}`);
+    return { removed: false, preserved: wt.dir, checks, unchecked };
+  }
+  // 지우기 직전 재확인 — 수정 · 추적 안 된 파일이나 확인 안 된 무시 결과물이 새로 생겼으면 남긴다.
+  const again = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'status', '--porcelain=v1', '--ignored=matching', '-z'], { env, timeout: 15_000 });
+  const againRecs = again.status === 0 ? String(again.stdout || '').split('\0').filter(Boolean) : null;
+  const againDirty = againRecs === null || againRecs.some((rec) => !rec.startsWith('!! '));
+  const againUnchecked = again.status === 0 ? uncheckedIgnored(wt.dir, again.stdout, { marketingHandled: endOk }) : null;
+  const mk1 = runSync(spawnSyncImpl, 'git', mkArgs, { env, timeout: 10_000 });
+  const mkNow = mk1.status === 0 ? marketingSnapshot(wt.dir, mk1.stdout) : null;
+  const mkSame = Boolean(mkSnap && mkNow) && [...mkNow].every(([k, v]) => mkSnap.get(k) === v);
+  if (againDirty || !Array.isArray(againUnchecked) || againUnchecked.length || !mkSame) {
+    const late = { ...checks, recheckClean: !againDirty, recheckNoUncheckedIgnored: Array.isArray(againUnchecked) && againUnchecked.length === 0, recheckMarketingSame: mkSame };
+    say(`지우기 직전 재확인에서 새 변경을 찾아 남긴다: ${JSON.stringify(late)} → ${wt.dir}`);
+    return { removed: false, preserved: wt.dir, checks: late, unchecked: againUnchecked };
+  }
+  // --force 없음: git이 수정 · 추적 안 된 파일이 있으면 거절한다(무시된 파일만 있으면 지운다).
+  const rm = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'worktree', 'remove', wt.dir], { env, timeout: 300_000 });
+  if (rm.status !== 0) {
+    say(`worktree remove 실패(종료 ${rm.status}) → 남긴다: ${rm.stderr.trim()}`);
+    return { removed: false, preserved: wt.dir, checks };
+  }
+  const del = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'update-ref', '-d', `refs/heads/${wt.branch}`, verifiedSha], { env, timeout: 30_000 });
+  if (del.status !== 0) say(`가지 ${wt.branch}가 검증한 커밋 ${verifiedSha.slice(0, 12)}에서 바뀌어 지우지 않고 남긴다: ${del.stderr.trim()}`);
+  say(`워크트리 정리 완료: ${path.basename(wt.dir)}`);
+  return { removed: true, preserved: null, checks, branchKept: del.status !== 0 };
+}
+
+function closeStream(stream) {
+  return new Promise((resolve) => { if (!stream) resolve(); else stream.end(resolve); });
+}
+
+async function runScheduledTask(o = {}) {
+  const baseEnv = o.env || process.env;
+  const platform = o.platform || process.platform;
+  const nowDate = () => (o.nowImpl ? new Date(o.nowImpl()) : new Date());
+  const nowMs = () => nowDate().getTime();
+  const spawnImpl = o.spawnImpl || spawn;
+  const spawnSyncImpl = o.spawnSyncImpl || spawnSync;
+  const notifyImpl = o.notifyImpl || defaultNotify;
+  const nodeBin = o.nodeBin || process.execPath;
+  const repoRoot = path.resolve(o.repoRoot || path.join(__dirname, '..', '..'));
+  const mainRepo = path.resolve(o.mainRepo || 공용작업본(repoRoot));
+  const defaultWtRoot = baseEnv.SYNK_CLAUDE_SCHED_WT_ROOT
+    || (platform === 'win32' && fs.existsSync('D:/SYNK-worktrees/SYNK-appsscript')
+      ? 'D:/SYNK-worktrees/SYNK-appsscript'
+      : path.join(mainRepo, '.claude', 'worktrees'));
+  const wtRoot = path.resolve(o.wtRoot || defaultWtRoot);
+  const stateDir = path.resolve(o.stateDir || C.defaultStateDir(baseEnv, platform));
+  const appTasksDir = path.resolve(o.appTasksDir || C.defaultAppTasksDir(baseEnv));
+  const slotWaitMs = o.slotWaitMs ?? 45 * 60_000;
+  const slotPollMs = o.slotPollMs ?? 5000;
+  const catalog = o.catalog || C.loadCatalog(o.catalogPath);
+
+  const found = C.findRotateTask(catalog, o.id);
+  if (found.error) return { id: o.id, status: found.error.toLowerCase(), exitCode: 2 };
+  const task = found.task;
+  const id = task.id;
+  const startMs = nowMs();
+  const startIso = new Date(startMs).toISOString();
+  const hardDeadlineMs = hardDeadlineOf(task, startMs, o.outerLimitMs);
+  const dryRun = Boolean(o.dryRun);
+  let slotAcquired = false;
+  // 드라이런은 어느 분기에서도 상태 · 알림 · 폴더를 건드리지 않고 순수 JSON만 준다(GB12 · CB3).
+  const finish = (status, exitCode, extra = {}) => {
+    if (dryRun) return { id, status, exitCode, dryRun: true, ...extra };
+    const alert = recordResult(stateDir, id, { status, exitCode, nowIso: nowDate().toISOString(), noNotify: o.noNotify, slotAcquired, ...extra });
+    return { id, status, exitCode, alert, ...extra };
+  };
+
+  const flag = readFlagState(stateDir, id);
+  if (flag) return finish('disabled', 0, { flag });
+
+  // 드라이런은 잠금 파일이 이미 있을 때만 잠가 본다(새 폴더 · 파일을 만들지 않는다).
+  const taskLockFile = path.join(stateDir, 'locks', `task-${id}.lock.sqlite`);
+  let taskLock = null;
+  if (!dryRun || fs.existsSync(taskLockFile)) {
+    taskLock = OS잠금(taskLockFile, { 기다림ms: 0 });
+    if (taskLock.busy) return finish('skipped_busy', 0);
+  }
+
+  let slot = null;
+  let logStream = null;
+  let promptFile = null;
+  try {
+    const skill = readSkill({ promptPath: o.promptPath, stateDir, appTasksDir, id });
+    if (skill.error) {
+      const status = SKILL_ERROR_STATUS[skill.error] || 'stub_or_missing';
+      const r = finish(status, 2);
+      if (!dryRun) await maybeNotify(r, null);
+      return { ...r, error: skill.error };
+    }
+
+    const group = task.concurrencyGroup;
+    const slots = catalog.concurrencyGroups[group];
+    if (dryRun) {
+      const preview = buildAdapterPrompt(task, skill.text, o.workDir || '<wsched 워크트리>', startIso);
+      return {
+        id, status: 'dry_run', exitCode: 0,
+        plan: {
+          id, model: task.model, worktree: task.worktree, concurrencyGroup: group, groupSlots: slots,
+          timeoutMin: task.timeoutMin, precheck: task.precheck || null,
+          skillSource: skill.source, skillBytes: Buffer.byteLength(skill.text), promptBytes: Buffer.byteLength(preview),
+          taskLock: taskLock ? 'acquired' : 'not_checked', stateDir, workDir: o.workDir ? path.resolve(o.workDir) : null,
+          outerLimitMin: Math.round((hardDeadlineMs - startMs) / 60_000),
+        },
+      };
+    }
+
+    if (o.workDir) {
+      let ok = false;
+      try { ok = fs.statSync(o.workDir).isDirectory(); } catch { ok = false; }
+      if (!ok) return { id, status: 'bad_workdir', exitCode: 2 };
+    }
+
+    if (task.precheck === 'origin-board-next' && !o.skipPrecheck) {
+      // 뺀 장 가운데 만드는중 · 검수중이 있으면 이어서 끝낼 일이 있어 건너뛰지 않는다. JSON이 깨졌거나 비0 종료면 그냥 돈다(GB6).
+      const r = runSync(spawnSyncImpl, nodeBin, [path.join(mainRepo, 'tools', '오리진판.js'), '다음', '--수', '1', '--원격', '--json'], { cwd: mainRepo, env: baseEnv, timeout: 30_000 });
+      let j = null;
+      try { j = r.status === 0 ? JSON.parse(r.stdout) : null; } catch { j = null; }
+      if (j && Array.isArray(j.장) && j.장.length === 0 && Array.isArray(j.뺀것)
+        && !j.뺀것.some((x) => x && (x.상태 === '만드는중' || x.상태 === '검수중'))) return finish('skipped_no_work', 0);
+    }
+
+    slot = await acquireSlot({ stateDir, group, slots, waitMs: slotWaitBudgetMs(slotWaitMs, hardDeadlineMs, nowMs()), pollMs: slotPollMs, nowMs });
+    if (!slot) return finish('skipped_slot_busy', 0);
+    slotAcquired = true;
+    // 슬롯을 기다리는 사이 정지 파일이 생겼으면 워크트리 · 예약사본 들기 전에 끝낸다(GB5).
+    const slotFlag = readFlagState(stateDir, id);
+    if (slotFlag) return finish('disabled', 0, { flag: slotFlag });
+
+    const d = nowDate();
+    const sp = C.stampParts(d);
+    const logsDir = path.join(stateDir, 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+    const logFile = path.join(logsDir, `${id}_${sp.ymd}_${sp.hm}.log`);
+    logStream = fs.createWriteStream(logFile, { flags: 'a' });
+    const say = (s) => logStream.write(`[실행기] ${s}\n`);
+    say(`${startIso} ${id} 시작 · 모델 ${task.model} · 그룹 ${group} 슬롯 ${slot.slot}`);
+
+    const env = { ...baseEnv };
+    if (task.worktree === 'full') env.SYNK_LIGHT_OFF = '1';
+    else delete env.SYNK_LIGHT_OFF;
+
+    let wt = null;
+    let workDir = o.workDir ? path.resolve(o.workDir) : null;
+    if (!workDir) {
+      const f = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'fetch', 'origin', 'master'], { env, timeout: 120_000 });
+      if (f.status !== 0) say(`git fetch 실패(종료 ${f.status}) — 로컬 origin/master로 간다`);
+      fs.mkdirSync(wtRoot, { recursive: true });
+      // 남겨 둔 워크트리 · 가지와 이름이 겹치면 꼬리 번호를 붙인다.
+      for (let n = 1; ; n += 1) {
+        const tail = n === 1 ? '' : `-${n}`;
+        wt = {
+          dir: path.join(wtRoot, `wsched-${id}-${sp.ymd}-${sp.hm}-${process.pid}${tail}`),
+          branch: `wsched/${id}-${sp.md}-${sp.hm}-${process.pid}${tail}`,
+        };
+        const branchTaken = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'show-ref', '--verify', '--quiet', `refs/heads/${wt.branch}`], { env }).status === 0;
+        if ((!fs.existsSync(wt.dir) && !branchTaken) || n >= 50) break;
+      }
+      const add = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'worktree', 'add', '-b', wt.branch, wt.dir, 'origin/master'], { env, timeout: 600_000 });
+      if (add.status !== 0) {
+        say(`워크트리를 만들지 못함(종료 ${add.status}): ${add.stderr.trim()}`);
+        await closeStream(logStream); logStream = null;
+        const r = finish('worktree_failed', 1, { logFile });
+        await maybeNotify(r, logFile);
+        return r;
+      }
+      workDir = wt.dir;
+      if (task.worktree === 'light') {
+        const l = runSync(spawnSyncImpl, nodeBin, [path.join('tools', '바로올리기.js'), '가볍게', '--실행'], { cwd: workDir, env, timeout: 90_000 });
+        say(`가볍게: 종료 ${l.status}`);
+      }
+      const t = runSync(spawnSyncImpl, nodeBin, [path.join('tools', '예약사본.js'), '들기', '--실행'], { cwd: workDir, env, timeout: 300_000 });
+      say(`예약사본 들기: 종료 ${t.status}`);
+      if (t.status !== 0) logStream.write(`${t.stdout}${t.stderr}`);
+    }
+
+    // 슬롯 기다림 · 워크트리 준비 사이에 되돌리기(--되돌리기)나 --끄기가 정지 파일을 만들었으면 워커를 띄우지 않는다(GA1).
+    const lateFlag = readFlagState(stateDir, id);
+    if (lateFlag) {
+      say(`워커 직전 정지 파일 발견(${lateFlag}) — 워커를 띄우지 않는다`);
+      let preservedLate = null;
+      if (wt) preservedLate = cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream }).preserved;
+      await closeStream(logStream); logStream = null;
+      return finish('disabled', 0, { flag: lateFlag, logFile, preservedWorktree: preservedLate });
+    }
+
+    // 절대 마감까지 정리 몫을 빼고 1분도 안 남으면 워커를 띄우지 않는다(Math.max(60초) 같은 바닥값 없음).
+    const budget = o.timeoutMs ?? workerBudgetMs(task, hardDeadlineMs, nowMs());
+    if (!(budget > 0)) {
+      say(`절대 마감까지 남은 몫이 정리 몫(${CLEANUP_RESERVE_MS / 60_000}분) + 1분보다 적어 워커를 띄우지 않는다`);
+      let preservedLate = null;
+      if (wt) preservedLate = cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream }).preserved;
+      await closeStream(logStream); logStream = null;
+      return finish('skipped_budget_exhausted', 0, { logFile, preservedWorktree: preservedLate });
+    }
+
+    promptFile = path.join(stateDir, 'tmp', `prompt-${id}-${process.pid}-${d.getTime()}.md`);
+    C.ensurePrivateDir(path.dirname(promptFile));
+    C.writeFileAtomic(promptFile, buildAdapterPrompt(task, skill.text, workDir, startIso), { mode: 0o600 });
+
+    const worker = await runWorker({
+      spawnImpl, spawnSyncImpl, nodeBin, platform, env, logStream, cwd: workDir, closeGraceMs: o.closeGraceMs,
+      timeoutMs: budget,
+      args: [path.join(repoRoot, 'tools', '오푸스워커.js'), '--로컬', '--model', task.model, '--지시문', promptFile, '--작업폴더', workDir],
+    });
+    say(`오푸스워커 종료 ${worker.code}${worker.timedOut ? ' (시간 초과)' : ''}`);
+
+    let preserved = null;
+    if (wt) preserved = cleanupWorktree({ wt, mainRepo, wtRoot, nodeBin, env, spawnSyncImpl, logStream }).preserved;
+
+    const status = worker.code === 0 ? 'ok' : worker.code === 3 ? 'all_limited' : worker.code === 124 ? 'timeout' : 'failed';
+    await closeStream(logStream); logStream = null;
+    const r = finish(status, worker.code, { logFile, preservedWorktree: preserved });
+    C.pruneOldLogs(logsDir, 14, nowMs());
+    await maybeNotify(r, logFile);
+    return r;
+  } finally {
+    if (promptFile) { try { fs.unlinkSync(promptFile); } catch { /* 없음 */ } }
+    if (logStream) await closeStream(logStream);
+    if (slot) slot.lock.풀기();
+    if (taskLock) taskLock.풀기();
+  }
+
+  /** 발송 반환값이 정확히 { ok: true }일 때만 상태 잠금 안에서 그 종류의 쿨다운 시각을 쓴다(undefined · {} · { ok: false } · 예외는 실패, CA5). 실패하면 다음 회차가 다시 보낸다. */
+  async function maybeNotify(r, logFile) {
+    if (!r.alert) return;
+    let res;
+    try {
+      res = await notifyImpl(alertText(id, r.status, r.exitCode, r.alert.consecutiveFailures, logFile), { silent: true });
+    } catch (e) {
+      r.notified = false;
+      r.notifyError = String(e && e.message || e);
+      return;
+    }
+    if (!(res && res.ok === true)) {
+      r.notified = false;
+      r.notifyError = String((res && (res.error || res.description)) || (res && res.ok === false ? 'ok: false' : '발송 결과에 ok: true가 없다'));
+      return;
+    }
+    r.notified = true;
+    const at = nowDate().toISOString();
+    try {
+      updateTaskState(stateDir, id, at, (t) => {
+        if (r.alert.kind === 'all_limited') t.lastAllLimitedAlertAt = at;
+        else t.lastFailAlertAt = at;
+      });
+    } catch (e) {
+      r.notifyError = `쿨다운 기록 실패: ${e.message}`;
+    }
+  }
+}
+
+function buildAdapterPrompt(task, skillText, worktreePath, nowIso) {
+  return C.buildAdapterPrompt({ task, skillText, worktreePath, nowIso });
+}
+
+function parseArgs(argv) {
+  const o = { id: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    const val = () => {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith('--')) throw new Error(`${a} 다음에 값이 필요하다`);
+      i += 1;
+      return v;
+    };
+    if (a === '--드라이런') o.dryRun = true;
+    else if (a === '--지시문') o.promptPath = val();
+    else if (a === '--작업폴더') o.workDir = val();
+    else if (a === '--무알림') o.noNotify = true;
+    else if (a === '--건너뜀사전점검') o.skipPrecheck = true;
+    else if (a === '--json') o.json = true;
+    else if (a.startsWith('--')) throw new Error(`모르는 인자: ${a}`);
+    else if (o.id === null) o.id = a;
+    else throw new Error(`인자가 너무 많다: ${a}`);
+  }
+  if (!o.id) throw new Error('작업 id가 필요하다');
+  return o;
+}
+
+async function main(argv = process.argv.slice(2)) {
+  let o;
+  try { o = parseArgs(argv); } catch (e) {
+    console.error(`사용법: node tools/클로드예약/실행.js <id> [--드라이런] [--지시문 <경로>] [--작업폴더 <경로>] [--무알림] [--건너뜀사전점검]\n${e.message}`);
+    return 2;
+  }
+  try {
+    const r = await runScheduledTask(o);
+    console.log(JSON.stringify(r, null, 2));
+    return r.exitCode;
+  } catch (e) {
+    console.error(`클로드예약 실행 오류: ${e.message}`);
+    return 1;
+  }
+}
+
+if (require.main === module) {
+  main().then((code) => { process.exitCode = code; });
+}
+
+module.exports = {
+  runScheduledTask, parseArgs, main, workerBudgetMs, slotWaitBudgetMs, hardDeadlineOf, readSkill, readFlagState, recordResult, mergePreserved,
+  parseEndJson, uncheckedIgnored, marketingSnapshot, cleanupWorktree, runWorker, FAIL_STATUSES, ALERT_COOLDOWN_MS,
+  OUTER_EXTRA_MIN, CLEANUP_RESERVE_MS, MIN_WORKER_MS,
+};

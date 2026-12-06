@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 278,
+  "expectedCount": 279,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2228,6 +2228,14 @@
       "name": "계정 서버가 카페 칸을 아직 받지 않으면 카페는 지금처럼 이 기기에만 저장하고, 싱크타운 시트가 그렇게 알린다(390·1440 캡처)",
       "group": "GPU 또는 실제 브라우저 실행 조건",
       "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S279",
+      "file": "tests/클로드예약.test.js",
+      "name": "이관: 실제 Windows에서 임시 폴더 이관 뒤 icacls에 상속 · Users · Everyone 없이 본인 SID만 남는다(GA2)",
+      "group": "Windows 전용",
+      "route": "windows",
       "profile": "default"
     }
   ]

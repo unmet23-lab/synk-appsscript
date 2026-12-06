@@ -1,0 +1,272 @@
+{
+  "schema": "synk-claude-sched/v1",
+  "description": "Claude 데스크톱 앱 로컬 예약을 Windows 작업 스케줄러 + tools/오푸스워커.js --로컬(구독 계정 자동 순환)로 옮긴 목록. 실행기 tools/클로드예약/실행.js가 이 목록에 있는 local-rotate id만 돌린다.",
+  "concurrencyGroups": {
+    "video-heavy": 3,
+    "browser-publish": 1,
+    "general": 2,
+    "final-check": 1
+  },
+  "tasks": [
+    {
+      "id": "session-retro",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 session-retro",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "01:40"
+        ]
+      },
+      "worktree": "light",
+      "concurrencyGroup": "general",
+      "timeoutMin": 130,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "origin-build",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 origin-build",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "02:40",
+          "10:40",
+          "18:40"
+        ]
+      },
+      "worktree": "light",
+      "concurrencyGroup": "general",
+      "timeoutMin": 130,
+      "model": "claude-opus-5-5",
+      "precheck": "origin-board-next"
+    },
+    {
+      "id": "synk-path-refresh",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-path-refresh",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "04:30",
+          "16:30"
+        ]
+      },
+      "worktree": "light",
+      "concurrencyGroup": "general",
+      "timeoutMin": 90,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-daily-lab",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-daily-lab",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "07:00",
+          "15:00"
+        ]
+      },
+      "worktree": "full",
+      "concurrencyGroup": "video-heavy",
+      "timeoutMin": 180,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-daily-synkbrief",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-daily-synkbrief",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "07:05",
+          "15:05"
+        ]
+      },
+      "worktree": "full",
+      "concurrencyGroup": "video-heavy",
+      "timeoutMin": 180,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-daily-yuhobuilds",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-daily-yuhobuilds",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "07:10",
+          "15:10"
+        ]
+      },
+      "worktree": "full",
+      "concurrencyGroup": "video-heavy",
+      "timeoutMin": 180,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-beginner-collect",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-beginner-collect",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "08:00",
+          "14:00"
+        ]
+      },
+      "worktree": "light",
+      "concurrencyGroup": "general",
+      "timeoutMin": 60,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-friday-judgment",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-friday-judgment",
+      "schedule": {
+        "type": "weekly",
+        "days": [
+          "Tuesday",
+          "Friday"
+        ],
+        "times": [
+          "10:00"
+        ]
+      },
+      "worktree": "light",
+      "concurrencyGroup": "browser-publish",
+      "timeoutMin": 90,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-daily-lab-versions",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-daily-lab-versions",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "11:10",
+          "22:10"
+        ]
+      },
+      "worktree": "full",
+      "concurrencyGroup": "video-heavy",
+      "timeoutMin": 180,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-daily-publish",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-daily-publish",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "14:00"
+        ]
+      },
+      "worktree": "full",
+      "concurrencyGroup": "browser-publish",
+      "timeoutMin": 150,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-sns-final-check",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-sns-final-check",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "00:40",
+          "03:40",
+          "06:40",
+          "09:40",
+          "12:40",
+          "15:40",
+          "18:40",
+          "21:40"
+        ]
+      },
+      "worktree": "full",
+      "concurrencyGroup": "final-check",
+      "timeoutMin": 90,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-monday-trend-scan-2",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-monday-trend-scan-2",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "19:30"
+        ]
+      },
+      "worktree": "light",
+      "concurrencyGroup": "general",
+      "timeoutMin": 90,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-tistory-pulse-solio-weekly",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-tistory-pulse-solio-weekly",
+      "schedule": {
+        "type": "weekly",
+        "days": [
+          "Monday"
+        ],
+        "times": [
+          "20:20"
+        ]
+      },
+      "worktree": "light",
+      "concurrencyGroup": "browser-publish",
+      "timeoutMin": 90,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-daily-threads",
+      "mode": "local-rotate",
+      "taskName": "SYNK 클로드예약 synk-daily-threads",
+      "schedule": {
+        "type": "daily",
+        "times": [
+          "21:38"
+        ]
+      },
+      "worktree": "light",
+      "concurrencyGroup": "browser-publish",
+      "timeoutMin": 60,
+      "model": "claude-opus-5-5"
+    },
+    {
+      "id": "synk-daily-mail-sweep",
+      "mode": "server-stopped",
+      "target": "synk-auto-1",
+      "serverUnit": "synk-auto-mail-sweep.timer",
+      "note": "자동화 서버 synk-auto-1 전담(12-05 이미 정지)"
+    },
+    {
+      "id": "origin-plan",
+      "mode": "app-keep",
+      "reason": "12-07 유호님 확정 — Fable 판단 앱 정본(mcp__ccd_session_mgmt__get_usage 사용, 서버 단위 일시정지)"
+    },
+    {
+      "id": "origin-chief",
+      "mode": "app-keep",
+      "reason": "12-07 유호님 확정 — Fable 판단 앱 정본(서버 단위 일시정지)"
+    },
+    {
+      "id": "synk-contest-stall-watch",
+      "mode": "app-keep",
+      "reason": "앱 세션 MCP(list_events · SendMessage)를 써서 앱에 남긴다. 초경량 Sonnet"
+    },
+    {
+      "id": "synk-card-apply",
+      "mode": "app-keep",
+      "reason": "Claude 비공개 아티팩트를 써서 앱에 남긴다. 1일 1회"
+    }
+  ]
+}

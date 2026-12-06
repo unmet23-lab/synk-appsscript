@@ -1,0 +1,1763 @@
+'use strict';
+// Claude 로컬 예약 자동 계정 순환(tools/클로드예약) — 목록 · 이관 · 실행기. 실제 git(임시 bare origin)과 가짜 오푸스워커로 돈다.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const C = require('../tools/클로드예약/lib/공통.js');
+const 이관 = require('../tools/클로드예약/이관.js');
+const { runScheduledTask, parseArgs } = require('../tools/클로드예약/실행.js');
+const { OS잠금 } = require('../tools/lib/OS잠금.js');
+const 아침점검 = require('../tools/아침점검.js');
+
+const GIT_ENV = {
+  GIT_AUTHOR_NAME: 'synk-test', GIT_AUTHOR_EMAIL: 'synk-test@example.invalid',
+  GIT_COMMITTER_NAME: 'synk-test', GIT_COMMITTER_EMAIL: 'synk-test@example.invalid',
+  GIT_CONFIG_NOSYSTEM: '1',
+};
+const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...process.env, ...GIT_ENV } }).trim();
+
+const FAKE_WORKER = `'use strict';
+const fs = require('fs'); const path = require('path'); const cp = require('child_process');
+const argv = process.argv.slice(2); const get = (k) => argv[argv.indexOf(k) + 1];
+const wd = get('--작업폴더');
+if (process.env.FAKE_ARGS_OUT) fs.writeFileSync(process.env.FAKE_ARGS_OUT, JSON.stringify({ argv, prompt: fs.readFileSync(get('--지시문'), 'utf8'), cwd: process.cwd(), lightOff: process.env.SYNK_LIGHT_OFF || null }));
+if (process.env.FAKE_TIMES_OUT) fs.appendFileSync(process.env.FAKE_TIMES_OUT, 'start ' + Date.now() + '\\n');
+const mode = process.env.FAKE_MODE || 'ok';
+const g = (...a) => cp.execFileSync('git', ['-C', wd, ...a]);
+if (mode === 'dirty') fs.writeFileSync(path.join(wd, 'new.txt'), 'x');
+if (mode === 'ignoredvideo') { fs.mkdirSync(path.join(wd, 'out'), { recursive: true }); fs.writeFileSync(path.join(wd, 'out', 'a.mp4'), 'v'); }
+if (mode === 'ignoredvideo' || mode === 'tmpvideo') { fs.mkdirSync(path.join(wd, '.tmp'), { recursive: true }); fs.writeFileSync(path.join(wd, '.tmp', 'b.mp4'), 'v'); }
+if (mode === 'detach') { fs.writeFileSync(path.join(wd, 'd.txt'), String(Date.now())); g('add', 'd.txt'); g('commit', '-q', '-m', 'd'); g('checkout', '-q', '--detach', 'origin/master'); }
+if (mode === 'badorigin') g('remote', 'set-url', 'origin', path.join(wd, 'no-such-origin.git'));
+if (mode === 'hangkids') {
+  const kid = cp.spawn(process.execPath, ['-e', "process.on('SIGTERM',()=>{}); setInterval(()=>{},1000)"], { stdio: 'ignore' });
+  fs.writeFileSync(process.env.FAKE_KID_PID, String(kid.pid));
+}
+if (mode === 'orphanpipe') {
+  // 출력 파이프를 물려받은 손자를 떼어 두고 워커만 바로 끝난다 — close가 손자 때문에 오지 않는다
+  const kid = cp.spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { cwd: require('os').tmpdir(), stdio: ['ignore', 'inherit', 'inherit'], detached: true });
+  kid.unref();
+  fs.writeFileSync(process.env.FAKE_KID_PID, String(kid.pid));
+  process.stdout.write('orphan started\\n');
+  process.exit(0);
+}
+if (mode === 'unpushed' || mode === 'pushed') { fs.writeFileSync(path.join(wd, 'c.txt'), String(Date.now()) + process.pid); g('add', 'c.txt'); g('commit', '-q', '-m', 'c'); }
+if (mode === 'pushed') g('push', '-q', 'origin', 'HEAD:master');
+const end = () => { if (process.env.FAKE_TIMES_OUT) fs.appendFileSync(process.env.FAKE_TIMES_OUT, 'end ' + Date.now() + '\\n'); process.exit({ ok: 0, fail: 1, limit: 3 }[mode] ?? 0); };
+if (mode === 'hang' || mode === 'hangkids') setTimeout(() => {}, 60000);
+else setTimeout(end, Number(process.env.FAKE_SLEEP_MS || 0));
+`;
+const FAKE_예약사본 = `const fs = require('fs');
+if (process.argv[2] === '끝' && process.env.FAKE_END_OUT) fs.appendFileSync(process.env.FAKE_END_OUT, process.argv.slice(2).join(' ') + '\\n');
+// 진짜 예약사본 끝처럼 기본은 「지워도 됨」 JSON을 낸다. FAKE_END_JSON=''이면 아무것도 내지 않는다(옛 판 · 깨진 출력).
+if (process.argv[2] === '끝') process.stdout.write(process.env.FAKE_END_JSON !== undefined ? process.env.FAKE_END_JSON : JSON.stringify({ 결과: '지워도 됨', 남은것: [] }));
+if (process.argv[2] === '들기' && process.env.FAKE_FLAG_ON_TAKE) fs.writeFileSync(process.env.FAKE_FLAG_ON_TAKE, 'disabled late\\n');
+process.exit(process.argv[2] === '끝' ? Number(process.env.FAKE_END_CODE || 0) : 0);`;
+const REAL_예약사본 = path.join(__dirname, '..', 'tools', '예약사본.js');
+const FAKE_바로올리기 = `const fs = require('fs'); if (process.env.FAKE_LIGHT_OUT) fs.appendFileSync(process.env.FAKE_LIGHT_OUT, process.argv.slice(2).join(' ') + '\\n');`;
+const FAKE_오리진판 = `process.stdout.write(process.env.FAKE_BOARD_OUT || ''); process.exit(Number(process.env.FAKE_BOARD_CODE || 0));`;
+
+const LEGACY_STOP = '# synk-daily-mail-sweep — 24시간 서버 이관 완료 (정지)\n이 예약은 synk-auto-1로 완전 이관되어 정지된 예약이다. 아무 작업도 하지 않고 즉시 종료한다.\n';
+const SKILL = (id) => `---\nname: ${id}\ndescription: 시험용 ${id}\n---\n\n# ${id} 본문\n\n할 일을 한다. 끝나면 archive_session을 부른다.\n`;
+
+function fixture({ withGit = false } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-클로드예약-'));
+  const f = {
+    dir,
+    stateDir: path.join(dir, 'state'),
+    appTasksDir: path.join(dir, 'app'),
+    codeRoot: path.join(dir, 'code'),
+    wtRoot: path.join(dir, 'wt'),
+    ext: path.join(dir, 'ext'),
+    out: (n) => path.join(dir, n),
+    cleanup: () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }),
+  };
+  fs.mkdirSync(path.join(f.codeRoot, 'tools'), { recursive: true });
+  fs.writeFileSync(path.join(f.codeRoot, 'tools', '오푸스워커.js'), FAKE_WORKER);
+  fs.mkdirSync(f.ext, { recursive: true });
+  f.mainRepo = path.join(dir, 'main');
+  fs.mkdirSync(path.join(f.mainRepo, 'tools'), { recursive: true });
+  fs.writeFileSync(path.join(f.mainRepo, 'tools', '오리진판.js'), FAKE_오리진판);
+  if (withGit) {
+    const origin = path.join(dir, 'origin.git');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'master', origin]);
+    execFileSync('git', ['init', '-q', '-b', 'master', f.mainRepo]);
+    fs.writeFileSync(path.join(f.mainRepo, 'tools', '예약사본.js'), FAKE_예약사본);
+    fs.writeFileSync(path.join(f.mainRepo, 'tools', '바로올리기.js'), FAKE_바로올리기);
+    fs.writeFileSync(path.join(f.mainRepo, '.gitignore'), '*.mp4\n.tmp/\n');
+    git(f.mainRepo, 'add', '-A');
+    git(f.mainRepo, 'commit', '-q', '-m', 'init');
+    git(f.mainRepo, 'remote', 'add', 'origin', origin);
+    git(f.mainRepo, 'push', '-q', 'origin', 'master');
+    git(f.mainRepo, 'fetch', '-q', 'origin');
+  }
+  f.writeApp = (id, text = SKILL(id)) => {
+    fs.mkdirSync(path.join(f.appTasksDir, id), { recursive: true });
+    fs.writeFileSync(path.join(f.appTasksDir, id, 'SKILL.md'), text);
+  };
+  // 이관을 마친 정본(<상태>/skills/<id>/SKILL.md) — 실행기는 이것만 읽는다
+  f.writeSkill = (id, text = SKILL(id)) => {
+    fs.mkdirSync(path.join(f.stateDir, 'skills', id), { recursive: true });
+    fs.writeFileSync(path.join(f.stateDir, 'skills', id, 'SKILL.md'), text);
+  };
+  f.run = (id, extra = {}) => {
+    const { env: extraEnv, ...rest } = extra;
+    return runScheduledTask({
+      id,
+      stateDir: f.stateDir,
+      appTasksDir: f.appTasksDir,
+      repoRoot: f.codeRoot,
+      mainRepo: f.mainRepo,
+      wtRoot: f.wtRoot,
+      notifyImpl: async () => ({ ok: true }),
+      slotWaitMs: 200,
+      slotPollMs: 20,
+      env: { ...process.env, ...GIT_ENV, SYNK_LIGHT_OFF: '', ...extraEnv },
+      ...rest,
+    });
+  };
+  return f;
+}
+
+// ───────────────────────── 목록 ─────────────────────────
+
+test('목록: 스키마 · 19종(14 + 3 + 2) · 중복 없음 · 시각 형식', () => {
+  const cat = C.loadCatalog();
+  assert.equal(cat.schema, 'synk-claude-sched/v1');
+  assert.deepEqual(cat.concurrencyGroups, { 'video-heavy': 3, 'browser-publish': 1, general: 2, 'final-check': 1 });
+  // 영상 풀렌더(video-heavy 3슬롯)와 프레임 추출 + 판정(final-check 1슬롯)을 나눈다(GA1 · CA8)
+  assert.deepEqual(cat.tasks.filter((t) => t.concurrencyGroup === 'video-heavy').map((t) => t.id).sort(),
+    ['synk-daily-lab', 'synk-daily-lab-versions', 'synk-daily-synkbrief', 'synk-daily-yuhobuilds']);
+  assert.equal(cat.tasks.find((t) => t.id === 'synk-sns-final-check').concurrencyGroup, 'final-check');
+  // 07:00 LAB · 07:05 synkbrief · 07:10 yuhobuilds 세 편이 함께 시작할 수 있다
+  const morning = cat.tasks.filter((t) => t.mode === 'local-rotate' && t.concurrencyGroup === 'video-heavy' && t.schedule.times.some((x) => /^07:/.test(x)));
+  assert.ok(morning.length <= cat.concurrencyGroups['video-heavy']);
+  assert.equal(cat.tasks.length, 19);
+  const by = (m) => cat.tasks.filter((t) => t.mode === m).map((t) => t.id);
+  assert.equal(by('local-rotate').length, 14);
+  assert.deepEqual(by('server-stopped'), ['synk-daily-mail-sweep']);
+  assert.deepEqual(by('app-keep'), ['origin-plan', 'origin-chief', 'synk-contest-stall-watch', 'synk-card-apply']);
+  assert.equal(new Set(cat.tasks.map((t) => t.id)).size, 19);
+  for (const t of cat.tasks.filter((x) => x.mode === 'local-rotate')) {
+    assert.equal(t.taskName, `SYNK 클로드예약 ${t.id}`);
+    assert.equal(t.model, 'claude-opus-5-5');
+    for (const tm of t.schedule.times) assert.match(tm, C.TIME_RE);
+  }
+  const ob = cat.tasks.find((t) => t.id === 'origin-build');
+  assert.equal(ob.precheck, 'origin-board-next');
+  assert.deepEqual(ob.schedule.times, ['02:40', '10:40', '18:40']);
+  assert.deepEqual(cat.tasks.find((t) => t.id === 'synk-friday-judgment').schedule, { type: 'weekly', days: ['Tuesday', 'Friday'], times: ['10:00'] });
+  assert.equal(cat.tasks.find((t) => t.id === 'synk-sns-final-check').schedule.times.length, 8);
+});
+
+test('목록: 중복 id · 잘못된 시각 · 없는 그룹 · 범위 밖 한도는 거절한다', () => {
+  const base = () => JSON.parse(fs.readFileSync(C.CATALOG_PATH, 'utf8'));
+  const bad = [
+    (c) => c.tasks.push({ ...c.tasks[0] }),
+    (c) => { c.tasks[0].schedule.times = ['25:00']; },
+    (c) => { c.tasks[0].concurrencyGroup = 'nope'; },
+    (c) => { c.tasks[0].timeoutMin = 9999; },
+    (c) => { c.tasks[0].worktree = 'half'; },
+    (c) => { c.tasks[1].taskName = c.tasks[0].taskName; },
+    (c) => { c.tasks[0].id = '../x'; },
+    (c) => { c.tasks[0].mode = 'cloud'; },
+  ];
+  for (const mut of bad) {
+    const c = base();
+    mut(c);
+    assert.throws(() => C.validateCatalog(c), /목록.json 검사 실패/);
+  }
+});
+
+test('공통: 정지 스텁 판별 · 어댑터 머리말 · 상태 폴더 기본값', () => {
+  const stub = C.makeStoppedStub({ id: 'session-retro', title: 'session-retro', targetDesc: '작업 스케줄러', migratedAt: '2026-12-06T00:00:00Z', frontmatter: '---\nname: x\n---\n' });
+  assert.ok(C.isStoppedStub(stub));
+  assert.ok(stub.startsWith('---\nname: x\n---\n'));
+  assert.ok(C.isStoppedStub(LEGACY_STOP));
+  assert.ok(C.isStoppedStub('# x\n이관 완료(정지)\n아무 작업도 하지 않고 끝낸다.'));
+  assert.equal(C.isStoppedStub(SKILL('a')), false);
+  // 정상 지시문의 「정지 · 즉시 종료」 낱말로 스텁 오탐을 내지 않는다(GA8 · CA7)
+  assert.equal(C.isStoppedStub('# 게시\n비상 정지 상태면 즉시 종료한다. 그 외에는 오늘 게시분을 올린다.'), false);
+  assert.equal(C.isStoppedStub('# 정지\n자동화 서버로 옮겨 정지했다. 아무 도구도 호출하지 말고 즉시 종료하라.'), false);
+  assert.equal(C.isStoppedStub(`${LEGACY_STOP}\n${'긴 본문 '.repeat(800)}`), false, '4000바이트 넘으면 레거시 규칙을 쓰지 않는다');
+  const p = C.buildAdapterPrompt({ task: { id: 'a', model: 'claude-opus-5-5' }, skillText: SKILL('a'), worktreePath: '/w/x', nowIso: 'T' });
+  assert.match(p, /^\[자동 계정 순환 CLI 실행 안내\]/);
+  assert.match(p, /EnterWorktree/);
+  assert.match(p, /mcp__ccd_session_mgmt__archive_session/);
+  assert.match(p, /SendUserFile/);
+  assert.match(p, /예약사본\.js 끝 --실행/);
+  assert.match(p, /\/w\/x/);
+  assert.doesNotMatch(p, /^name: a$/m);
+  assert.match(p, /# a 본문/);
+  assert.equal(C.defaultStateDir({ SYNK_CLAUDE_SCHED_DIR: '/x/y' }), path.resolve('/x/y'));
+  assert.equal(C.defaultStateDir({ LOCALAPPDATA: 'C:\\L' }, 'win32'), path.join('C:\\L', 'synk', 'claude-sched'));
+  assert.equal(C.defaultAppTasksDir({ SYNK_CLAUDE_APP_TASKS_DIR: '/a/b' }), path.resolve('/a/b'));
+});
+
+test('공통: 14일 넘은 .log만 지운다', () => {
+  const f = fixture();
+  try {
+    const logs = path.join(f.dir, 'logs');
+    fs.mkdirSync(logs);
+    const now = Date.now();
+    const old = (n) => { const p = path.join(logs, n); fs.writeFileSync(p, 'x'); const t = new Date(now - 20 * 86400_000); fs.utimesSync(p, t, t); };
+    old('a_old.log');
+    old('keep.txt');
+    fs.writeFileSync(path.join(logs, 'b_new.log'), 'x');
+    assert.deepEqual(C.pruneOldLogs(logs, 14, now), ['a_old.log']);
+    assert.deepEqual(fs.readdirSync(logs).sort(), ['b_new.log', 'keep.txt']);
+  } finally { f.cleanup(); }
+});
+
+// ───────────────────────── 이관 ─────────────────────────
+
+function migrationFixture() {
+  const f = fixture();
+  f.writeApp('session-retro');
+  f.writeApp('synk-daily-threads');
+  f.writeApp('synk-daily-mail-sweep');
+  f.writeApp('origin-plan');
+  f.writeApp('synk-card-apply');
+  f.opts = { stateDir: f.stateDir, appTasksDir: f.appTasksDir, now: new Date('2026-12-06T10:00:00Z'), skipSchedulerCheck: true };
+  return f;
+}
+
+test('이관: 미리보기는 아무것도 바꾸지 않는다', () => {
+  const f = migrationFixture();
+  try {
+    f.writeApp('synk-daily-mail-sweep', LEGACY_STOP);
+    const before = fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'), 'utf8');
+    const r = 이관.run([], f.opts);
+    const act = Object.fromEntries(r.items.map((x) => [x.id, x.action]));
+    assert.equal(act['session-retro'], 'migrate');
+    assert.equal(act['synk-daily-mail-sweep'], 'already_stopped');
+    assert.equal(act['synk-daily-lab'], 'missing_source');
+    assert.equal(act['origin-plan'], undefined, 'app-keep(12-07 앱 정본)은 건드리지 않는다');
+    assert.equal(act['synk-card-apply'], undefined, 'app-keep은 건드리지 않는다');
+    assert.equal(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'), 'utf8'), before);
+    assert.equal(fs.existsSync(f.stateDir) && fs.existsSync(path.join(f.stateDir, 'app-backup')), false);
+  } finally { f.cleanup(); }
+});
+
+test('이관: 실행은 백업 + 정본 + 정지 스텁, 재실행은 멱등, 되돌리기는 SHA-256 확인 뒤 바이트 동일 원복', () => {
+  const f = migrationFixture();
+  try {
+    const orig = fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'));
+    const r = 이관.run(['--실행'], f.opts);
+    assert.ok(r.backupDir);
+    const mf = JSON.parse(fs.readFileSync(path.join(r.backupDir, 'manifest.json'), 'utf8'));
+    assert.deepEqual(mf.entries.map((e) => e.id).sort(), ['session-retro', 'synk-daily-mail-sweep', 'synk-daily-threads']);
+    const e = mf.entries.find((x) => x.id === 'session-retro');
+    assert.equal(e.sha256, C.sha256(orig));
+    assert.equal(e.originalBytes, orig.length);
+    assert.equal(e.mode, 'local-rotate');
+    assert.ok(fs.readFileSync(path.join(f.stateDir, 'skills', 'session-retro', 'SKILL.md')).equals(orig));
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'skills', 'synk-daily-mail-sweep')), false, 'server-stopped는 정본을 두지 않는다');
+    const stub = fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'), 'utf8');
+    assert.ok(C.isStoppedStub(stub));
+    assert.match(stub, /^---\nname: session-retro/);
+    assert.match(fs.readFileSync(path.join(f.appTasksDir, 'synk-daily-mail-sweep', 'SKILL.md'), 'utf8'), /synk-auto-1/);
+    assert.equal(fs.readFileSync(path.join(f.appTasksDir, 'origin-plan', 'SKILL.md'), 'utf8'), SKILL('origin-plan'));
+    assert.equal(fs.readFileSync(path.join(f.appTasksDir, 'synk-card-apply', 'SKILL.md'), 'utf8'), SKILL('synk-card-apply'));
+
+    // 재실행: 스텁으로 백업 · 정본을 덮지 않는다
+    const r2 = 이관.run(['--실행'], { ...f.opts, now: new Date('2026-12-06T11:00:00Z') });
+    assert.equal(r2.backupDir, null);
+    assert.ok(r2.items.filter((x) => x.id === 'session-retro').every((x) => x.action === 'already_stopped'));
+    assert.ok(fs.readFileSync(path.join(f.stateDir, 'skills', 'session-retro', 'SKILL.md')).equals(orig));
+    assert.equal(fs.readdirSync(path.join(f.stateDir, 'app-backup')).length, 1);
+
+    // 되돌리기 — 기본은 local-rotate만, server-stopped는 건너뛴다(CA4)
+    const back = 이관.run(['--되돌리기', r.backupDir], f.opts);
+    assert.deepEqual(back.restored.sort(), ['session-retro', 'synk-daily-threads']);
+    assert.deepEqual(back.skippedServer, ['synk-daily-mail-sweep']);
+    assert.ok(C.isStoppedStub(fs.readFileSync(path.join(f.appTasksDir, 'synk-daily-mail-sweep', 'SKILL.md'), 'utf8')), 'server-stopped는 스텁 그대로');
+    assert.ok(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md')).equals(orig));
+    assert.match(fs.readFileSync(path.join(f.stateDir, 'restored-session-retro.flag'), 'utf8'), /^restored /, '원복한 id는 Windows 실행기를 원복 정지 파일로 끈다');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'disabled-session-retro.flag')), false, '수동 정지 파일은 만들지 않는다');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'restored-synk-daily-mail-sweep.flag')), false);
+    // --서버포함이면 server-stopped도
+    const all = 이관.run(['--되돌리기', r.backupDir, '--서버포함'], f.opts);
+    assert.deepEqual(all.restored.sort(), ['session-retro', 'synk-daily-mail-sweep', 'synk-daily-threads']);
+    assert.ok(!C.isStoppedStub(fs.readFileSync(path.join(f.appTasksDir, 'synk-daily-mail-sweep', 'SKILL.md'), 'utf8')));
+  } finally { f.cleanup(); }
+});
+
+test('이관: 되돌리기는 변조된 백업 · 경계 밖 폴더를 거절하고 아무것도 쓰지 않는다', () => {
+  const f = migrationFixture();
+  try {
+    const r = 이관.run(['--실행'], f.opts);
+    const stubBefore = fs.readFileSync(path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md'), 'utf8');
+    fs.appendFileSync(path.join(r.backupDir, 'session-retro', 'SKILL.md'), 'tampered');
+    assert.throws(() => 이관.run(['--되돌리기', r.backupDir], f.opts), /SHA-256 불일치/);
+    assert.equal(fs.readFileSync(path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md'), 'utf8'), stubBefore);
+    assert.throws(() => 이관.run(['--되돌리기', f.dir], f.opts), /app-backup 바로 아래/);
+    assert.throws(() => 이관.run(['--되돌리기', path.join(r.backupDir, '..', '..', '..')], f.opts), /app-backup 바로 아래/);
+  } finally { f.cleanup(); }
+});
+
+test('이관: 앱은 스텁인데 정본이 없으면 INVALID_CANONICAL로 멈추고 아무것도 바꾸지 않는다(GB8)', () => {
+  const f = fixture();
+  try {
+    const stub = C.makeStoppedStub({ id: 'session-retro', targetDesc: 'x', migratedAt: 'y' });
+    f.writeApp('session-retro', stub);
+    f.writeApp('synk-daily-threads');
+    const pre = 이관.run([], { stateDir: f.stateDir, appTasksDir: f.appTasksDir });
+    assert.equal(pre.items.find((x) => x.id === 'session-retro').action, 'invalid_canonical');
+    assert.equal(pre.items.find((x) => x.id === 'synk-daily-lab').action, 'missing_source', '앱도 정본도 없으면 경고만');
+    assert.throws(() => 이관.run(['--실행'], { stateDir: f.stateDir, appTasksDir: f.appTasksDir }), (e) => e.code === 'INVALID_CANONICAL');
+    assert.equal(fs.readFileSync(path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md'), 'utf8'), SKILL('synk-daily-threads'), '다른 작업도 건드리지 않는다');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'app-backup')), false);
+  } finally { f.cleanup(); }
+});
+
+test('이관: --끄기 · --켜기는 정지 파일을 만들고 지운다(없는 id 거절)', () => {
+  const f = fixture();
+  try {
+    const o = { stateDir: f.stateDir, appTasksDir: f.appTasksDir };
+    이관.run(['--끄기'], o);
+    assert.ok(fs.existsSync(path.join(f.stateDir, 'disabled.flag')));
+    이관.run(['--켜기'], o);
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'disabled.flag')), false);
+    이관.run(['--끄기', 'synk-daily-threads'], o);
+    assert.ok(fs.existsSync(path.join(f.stateDir, 'disabled-synk-daily-threads.flag')));
+    // 정본이 없으면 켜지 않는다(앱 예약 쪽이 아직 원본일 수 있다)
+    assert.throws(() => 이관.run(['--켜기', 'synk-daily-threads'], o), (e) => e.code === 'ENABLE_REFUSED');
+    f.writeSkill('synk-daily-threads');
+    이관.run(['--켜기', 'synk-daily-threads'], o);
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'disabled-synk-daily-threads.flag')), false);
+    assert.throws(() => 이관.run(['--끄기', '../x'], o), /INVALID_ID/);
+    assert.throws(() => 이관.run(['--끄기', 'origin-plan'], o), /UNKNOWN_ID/);
+    const st = 이관.run(['--상태'], o);
+    assert.equal(st.tasks.length, 19);
+  } finally { f.cleanup(); }
+});
+
+// ───────────────────────── 실행기 ─────────────────────────
+
+test('실행: 미등록 id · 경로 순회 · 앱 유지 · 서버 정지 id를 거절한다', async () => {
+  const f = fixture();
+  try {
+    for (const [id, st] of [['../etc', 'invalid_id'], ['Session-Retro', 'invalid_id'], ['nope', 'unknown_id'], ['synk-daily-mail-sweep', 'unknown_id'], ['origin-plan', 'unknown_id'], ['synk-card-apply', 'unknown_id']]) {
+      const r = await f.run(id);
+      assert.equal(r.status, st, id);
+      assert.equal(r.exitCode, 2);
+    }
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'state.json')), false);
+    assert.throws(() => parseArgs([]), /id가 필요/);
+    assert.throws(() => parseArgs(['a', '--모름']), /모르는 인자/);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 비상 정지 파일이면 disabled로 끝낸다', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('session-retro');
+    fs.mkdirSync(f.stateDir, { recursive: true });
+    fs.writeFileSync(path.join(f.stateDir, 'disabled-session-retro.flag'), '');
+    let r = await f.run('session-retro', { workDir: f.ext });
+    assert.equal(r.status, 'disabled');
+    assert.equal(r.exitCode, 0);
+    fs.rmSync(path.join(f.stateDir, 'disabled-session-retro.flag'));
+    fs.writeFileSync(path.join(f.stateDir, 'disabled.flag'), '');
+    r = await f.run('session-retro', { workDir: f.ext });
+    assert.equal(r.status, 'disabled');
+    assert.equal(C.readState(f.stateDir).tasks['session-retro'].lastStatus, 'disabled');
+  } finally { f.cleanup(); }
+});
+
+test('실행: 지시문이 없거나 정지 스텁이면 STUB_OR_MISSING(종료 2)', async () => {
+  const f = fixture();
+  try {
+    let r = await f.run('session-retro', { workDir: f.ext });
+    assert.equal(r.exitCode, 2);
+    assert.equal(r.error, 'STUB_OR_MISSING');
+    f.writeSkill('session-retro', C.makeStoppedStub({ id: 'session-retro', targetDesc: 'x', migratedAt: 'y' }));
+    r = await f.run('session-retro', { workDir: f.ext });
+    assert.equal(r.error, 'STUB_OR_MISSING');
+    assert.equal(r.status, 'stub_or_missing');
+    assert.equal(C.readState(f.stateDir).tasks['session-retro'].consecutiveFailures, 2);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 드라이런은 계획만 JSON으로 주고 잠금을 푼다', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('synk-daily-lab');
+    const r = await f.run('synk-daily-lab', { dryRun: true });
+    assert.equal(r.status, 'dry_run');
+    assert.equal(r.plan.model, 'claude-opus-5-5');
+    assert.equal(r.plan.concurrencyGroup, 'video-heavy');
+    assert.equal(r.plan.groupSlots, 3);
+    assert.ok(r.plan.promptBytes > r.plan.skillBytes);
+    const lock = OS잠금(path.join(f.stateDir, 'locks', 'task-synk-daily-lab.lock.sqlite'));
+    assert.equal(lock.busy, undefined);
+    lock.풀기();
+    assert.equal(fs.existsSync(path.join(f.wtRoot)), false);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 같은 작업이 돌고 있으면 skipped_busy', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('session-retro');
+    const lock = OS잠금(path.join(f.stateDir, 'locks', 'task-session-retro.lock.sqlite'));
+    try {
+      const r = await f.run('session-retro', { workDir: f.ext });
+      assert.equal(r.status, 'skipped_busy');
+      assert.equal(r.exitCode, 0);
+    } finally { lock.풀기(); }
+  } finally { f.cleanup(); }
+});
+
+test('실행: browser-publish 1슬롯 — 잡혀 있으면 기다리다 건너뛰고, 둘이 동시에 오면 차례로 돈다', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('synk-daily-threads');
+    f.writeSkill('synk-daily-publish');
+    const slot = OS잠금(path.join(f.stateDir, 'locks', 'group-browser-publish-slot-0.lock.sqlite'));
+    let r;
+    try { r = await f.run('synk-daily-threads', { workDir: f.ext, slotWaitMs: 150 }); } finally { slot.풀기(); }
+    assert.equal(r.status, 'skipped_slot_busy');
+
+    const times = f.out('times.txt');
+    const env = { FAKE_TIMES_OUT: times, FAKE_SLEEP_MS: '300' };
+    const [a, b] = await Promise.all([
+      f.run('synk-daily-threads', { workDir: f.ext, env, slotWaitMs: 10_000 }),
+      f.run('synk-daily-publish', { workDir: f.ext, env, slotWaitMs: 10_000 }),
+    ]);
+    assert.equal(a.status, 'ok');
+    assert.equal(b.status, 'ok');
+    const ev = fs.readFileSync(times, 'utf8').trim().split('\n').map((l) => l.split(' ')[0]);
+    assert.deepEqual(ev, ['start', 'end', 'start', 'end'], '겹치지 않는다');
+  } finally { f.cleanup(); }
+});
+
+test('실행: origin-board-next 사전 점검(--json)이 장 0 · 진행 중 뺀 장 0이면 0토큰으로 건너뛴다(GB6)', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('origin-build');
+    const args = f.out('args.json');
+    const none = JSON.stringify({ 장: [], 뺀것: [{ id: 'y', 상태: '보류', 까닭: '기다림' }] });
+    let r = await f.run('origin-build', { workDir: f.ext, env: { FAKE_BOARD_OUT: none, FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'skipped_no_work');
+    assert.equal(fs.existsSync(args), false, '워커를 부르지 않는다');
+    r = await f.run('origin-build', { workDir: f.ext, env: { FAKE_BOARD_OUT: none, FAKE_BOARD_CODE: '4', FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'ok', '점검이 실패하면 그냥 돈다');
+    fs.rmSync(args);
+    r = await f.run('origin-build', { workDir: f.ext, env: { FAKE_BOARD_OUT: '집을 장 없음\n', FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'ok', 'JSON이 아니면 그냥 돈다');
+    fs.rmSync(args);
+    r = await f.run('origin-build', { workDir: f.ext, env: { FAKE_BOARD_OUT: JSON.stringify({ 장: [], 뺀것: [{ id: 'x', 상태: '만드는중', 까닭: '설계 바뀜' }] }), FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'ok', '만드는중인 뺀 장이 있으면 건너뛰지 않는다');
+    fs.rmSync(args);
+    r = await f.run('origin-build', { workDir: f.ext, skipPrecheck: true, env: { FAKE_BOARD_OUT: none, FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'ok');
+    assert.ok(fs.existsSync(args));
+  } finally { f.cleanup(); }
+});
+
+test('실행: 워커 인자 · 어댑터 지시문 · 임시 파일 정리 · 로그', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('synk-daily-threads');
+    const args = f.out('args.json');
+    const r = await f.run('synk-daily-threads', { workDir: f.ext, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'ok');
+    const got = JSON.parse(fs.readFileSync(args, 'utf8'));
+    assert.deepEqual(got.argv.slice(0, 3), ['--로컬', '--model', 'claude-opus-5-5']);
+    assert.equal(got.argv[got.argv.indexOf('--작업폴더') + 1], path.resolve(f.ext));
+    assert.match(got.prompt, /^\[자동 계정 순환 CLI 실행 안내\]/);
+    assert.match(got.prompt, /synk-daily-threads 본문/);
+    assert.deepEqual(fs.readdirSync(path.join(f.stateDir, 'tmp')), [], '임시 지시문을 지운다');
+    assert.ok(fs.existsSync(r.logFile));
+    const t = C.readState(f.stateDir).tasks['synk-daily-threads'];
+    assert.equal(t.lastStatus, 'ok');
+    assert.equal(t.consecutiveFailures, 0);
+    assert.ok(t.lastSuccessAt);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 실패 · 전부 한도 알림 — exit 3은 바로, 실패는 연속 2회부터, 24시간 쿨다운', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('session-retro');
+    f.writeSkill('synk-daily-threads');
+    const sent = [];
+    let now = Date.parse('2026-12-06T00:00:00Z');
+    const o = (mode) => ({ workDir: f.ext, env: { FAKE_MODE: mode }, nowImpl: () => now, notifyImpl: async (text, opts) => { sent.push({ text, opts }); return { ok: true }; } });
+
+    let r = await f.run('synk-daily-threads', o('limit'));
+    assert.equal(r.status, 'all_limited');
+    assert.equal(r.exitCode, 3);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].opts.silent, true);
+    assert.match(sent[0].text, /모두 한도/);
+
+    r = await f.run('session-retro', o('fail'));
+    assert.equal(r.status, 'failed');
+    assert.equal(sent.length, 1, '1회 실패는 알리지 않는다');
+    now += 3600_000;
+    r = await f.run('session-retro', o('fail'));
+    assert.equal(sent.length, 2);
+    assert.match(sent[1].text, /2번 연속/);
+    now += 3600_000;
+    await f.run('session-retro', o('fail'));
+    assert.equal(sent.length, 2, '24시간 안에는 다시 알리지 않는다');
+    now += 25 * 3600_000;
+    await f.run('session-retro', o('fail'));
+    assert.equal(sent.length, 3);
+    await f.run('session-retro', { ...o('fail'), noNotify: true });
+    assert.equal(sent.length, 3);
+    now += 3600_000;
+    await f.run('session-retro', o('ok'));
+    const t = C.readState(f.stateDir).tasks['session-retro'];
+    assert.equal(t.consecutiveFailures, 0);
+    assert.ok(t.lastFailAlertAt, '성공해도 쿨다운은 지우지 않는다(GA14)');
+    assert.equal(t.lastAlertAt, undefined);
+    // 성공 직후 다시 연속 2회 실패해도 24시간 안이면 보내지 않는다
+    await f.run('session-retro', o('fail'));
+    await f.run('session-retro', o('fail'));
+    assert.equal(sent.length, 3);
+    // 전부 한도 쿨다운은 실패 쿨다운과 따로 센다
+    const th = C.readState(f.stateDir).tasks['synk-daily-threads'];
+    assert.ok(th.lastAllLimitedAlertAt);
+    assert.equal(th.lastFailAlertAt, undefined);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 시간 한도를 넘기면 프로세스를 끄고 124', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('session-retro');
+    const r = await f.run('session-retro', { workDir: f.ext, env: { FAKE_MODE: 'hang' }, timeoutMs: 300 });
+    assert.equal(r.status, 'timeout');
+    assert.equal(r.exitCode, 124);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 전용 워크트리 — 깨끗하고 push됐을 때만 지우고, 미커밋 · 미푸시 · 끝 실패면 남긴다', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    for (const id of ['session-retro', 'synk-daily-lab']) f.writeSkill(id);
+    const light = f.out('light.txt');
+    const args = f.out('args.json');
+    const branches = () => git(f.mainRepo, 'branch', '--list', 'wsched/*');
+
+    // 깨끗함 → 지운다. light는 가볍게를 부르고 SYNK_LIGHT_OFF가 없다.
+    let r = await f.run('session-retro', { env: { FAKE_LIGHT_OUT: light, FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'ok');
+    assert.equal(r.preservedWorktree, null);
+    assert.deepEqual(fs.readdirSync(f.wtRoot), []);
+    assert.equal(branches(), '');
+    assert.match(fs.readFileSync(light, 'utf8'), /가볍게 --실행/);
+    let got = JSON.parse(fs.readFileSync(args, 'utf8'));
+    assert.equal(got.lightOff, null);
+    assert.match(path.basename(got.cwd), /^wsched-session-retro-\d{8}-\d{4}-\d+$/);
+
+    // full은 SYNK_LIGHT_OFF=1이고 가볍게를 부르지 않는다. push까지 했으면 지운다.
+    fs.rmSync(light);
+    r = await f.run('synk-daily-lab', { env: { FAKE_LIGHT_OUT: light, FAKE_ARGS_OUT: args, FAKE_MODE: 'pushed' } });
+    assert.equal(r.status, 'ok');
+    assert.equal(r.preservedWorktree, null);
+    got = JSON.parse(fs.readFileSync(args, 'utf8'));
+    assert.equal(got.lightOff, '1');
+    assert.equal(fs.existsSync(light), false);
+
+    // 미커밋
+    r = await f.run('session-retro', { env: { FAKE_MODE: 'dirty' } });
+    assert.ok(r.preservedWorktree && fs.existsSync(path.join(r.preservedWorktree, 'new.txt')));
+    // 미푸시
+    r = await f.run('session-retro', { env: { FAKE_MODE: 'unpushed' } });
+    assert.ok(r.preservedWorktree && fs.existsSync(r.preservedWorktree));
+    // 예약사본 끝 실패
+    r = await f.run('session-retro', { env: { FAKE_END_CODE: '1' } });
+    assert.ok(r.preservedWorktree && fs.existsSync(r.preservedWorktree));
+    assert.equal(C.readState(f.stateDir).tasks['session-retro'].preservedWorktree, r.preservedWorktree);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 이관 뒤에는 앱 스텁 대신 상태 폴더의 정본을 읽는다', async () => {
+  const f = fixture();
+  try {
+    f.writeApp('synk-daily-threads');
+    이관.run(['--실행'], { stateDir: f.stateDir, appTasksDir: f.appTasksDir, skipSchedulerCheck: true });
+    const args = f.out('args.json');
+    const r = await f.run('synk-daily-threads', { workDir: f.ext, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'ok');
+    assert.match(JSON.parse(fs.readFileSync(args, 'utf8')).prompt, /synk-daily-threads 본문/);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 워커 한도는 절대 마감(timeoutMin + 60분) 안에서 기다린 시간과 정리 몫을 빼고, 1분 미만이면 0(GB13 · CB1)', () => {
+  const { workerBudgetMs, slotWaitBudgetMs, hardDeadlineOf, OUTER_EXTRA_MIN } = require('../tools/클로드예약/실행.js');
+  const t = { timeoutMin: 90 };
+  assert.equal(OUTER_EXTRA_MIN, 60);
+  const dl = hardDeadlineOf(t, 0);
+  assert.equal(dl, 150 * 60_000);
+  assert.equal(workerBudgetMs(t, dl, 0), 90 * 60_000);
+  assert.equal(workerBudgetMs(t, dl, 45 * 60_000), 90 * 60_000, '슬롯을 45분 기다려도 150 - 45 - 14 = 91분 안에 90분이 다 든다');
+  assert.equal(workerBudgetMs(t, dl, 50 * 60_000), (150 - 50 - 14) * 60_000);
+  assert.equal(workerBudgetMs(t, dl, 135 * 60_000), 60_000, '정확히 1분 남으면 1분');
+  assert.equal(workerBudgetMs(t, dl, 135 * 60_000 + 1), 0, '1분 미만이면 0 — 바닥값 60초로 마감을 넘기지 않는다');
+  assert.equal(workerBudgetMs(t, dl, 200 * 60_000), 0);
+  assert.equal(hardDeadlineOf(t, 1000, 20 * 60_000), 1000 + 20 * 60_000, 'outerLimitMs를 주면 그것');
+  // 슬롯 기다림은 45분과 「마감 - 정리 몫 - 1분」 중 작은 쪽
+  assert.equal(slotWaitBudgetMs(45 * 60_000, dl, 0), 45 * 60_000);
+  assert.equal(slotWaitBudgetMs(45 * 60_000, 20 * 60_000, 0), 5 * 60_000);
+  assert.equal(slotWaitBudgetMs(45 * 60_000, 10 * 60_000, 0), 0);
+});
+
+// ───────────────────────── r2 보완(GA1~GA15 · CA1~CA7) ─────────────────────────
+
+const LINK_TYPE = process.platform === 'win32' ? 'junction' : 'dir';
+
+test('공통: assertSafeChildPath는 링크 · 정션 · 밖으로 나가는 칸을 거절한다(GA5)', () => {
+  const f = fixture();
+  try {
+    const root = path.join(f.dir, 'root');
+    const outside = path.join(f.dir, 'outside');
+    fs.mkdirSync(path.join(root, 'ok'), { recursive: true });
+    fs.mkdirSync(outside, { recursive: true });
+    fs.writeFileSync(path.join(outside, 'SKILL.md'), 'x');
+    assert.equal(C.assertSafeChildPath(root, ['ok', 'SKILL.md']), path.join(root, 'ok', 'SKILL.md'));
+    assert.equal(C.assertSafeChildPath(root, ['new', 'SKILL.md']), path.join(root, 'new', 'SKILL.md'), '아직 없는 칸은 통과');
+    assert.equal(C.assertSafeChildPath(path.join(f.dir, 'none'), ['a']), path.join(f.dir, 'none', 'a'));
+    fs.symlinkSync(outside, path.join(root, 'evil'), LINK_TYPE);
+    assert.throws(() => C.assertSafeChildPath(root, ['evil', 'SKILL.md']), (e) => e.code === 'UNSAFE_PATH');
+    assert.throws(() => C.assertSafeChildPath(root, ['..', 'x']), (e) => e.code === 'UNSAFE_PATH');
+    assert.throws(() => C.assertSafeChildPath(root, ['a/b']), (e) => e.code === 'UNSAFE_PATH');
+    if (process.platform !== 'win32') {
+      fs.symlinkSync(path.join(outside, 'SKILL.md'), path.join(root, 'ok', 'link.md'));
+      assert.throws(() => C.assertSafeChildPath(root, ['ok', 'link.md']), (e) => e.code === 'UNSAFE_PATH');
+    }
+  } finally { f.cleanup(); }
+});
+
+test('이관: 앱 예약 <id> 폴더가 정션 · 링크면 미리보기 · 실행 · 되돌리기 모두 거절하고 밖을 건드리지 않는다(GA5)', () => {
+  const f = migrationFixture();
+  try {
+    const r = 이관.run(['--실행'], f.opts);
+    const outside = path.join(f.dir, 'outside');
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, 'SKILL.md'), 'outside');
+    fs.rmSync(path.join(f.appTasksDir, 'session-retro'), { recursive: true });
+    fs.symlinkSync(outside, path.join(f.appTasksDir, 'session-retro'), LINK_TYPE);
+    assert.throws(() => 이관.run([], f.opts), /안전하지 않은 경로/);
+    assert.throws(() => 이관.run(['--실행'], f.opts), /안전하지 않은 경로/);
+    assert.throws(() => 이관.run(['--되돌리기', r.backupDir], f.opts), /안전하지 않은 경로/);
+    assert.equal(fs.readFileSync(path.join(outside, 'SKILL.md'), 'utf8'), 'outside');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'disabled-session-retro.flag')), false, '거절하면 정지 파일도 남기지 않는다');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'restored-session-retro.flag')), false, '원복 정지 파일도 남기지 않는다(CA1)');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'restored-synk-daily-threads.flag')), false);
+    assert.equal(이관.run(['--상태'], f.opts).tasks.find((t) => t.id === 'session-retro').app, 'unsafe_path');
+  } finally { f.cleanup(); }
+});
+
+test('공통: state.json이 깨졌으면 updateState가 빈 상태로 덮지 않고 던진다(GA7)', async () => {
+  const f = fixture();
+  try {
+    fs.mkdirSync(f.stateDir, { recursive: true });
+    const file = path.join(f.stateDir, 'state.json');
+    fs.writeFileSync(file, '{"tasks": {"a": {"lastStatus": "ok"}');
+    assert.throws(() => C.updateState(f.stateDir, (s) => { s.tasks.b = {}; }), (e) => e.code === 'STATE_UNREADABLE');
+    assert.equal(fs.readFileSync(file, 'utf8'), '{"tasks": {"a": {"lastStatus": "ok"}', '그대로 남는다');
+    assert.deepEqual(C.readState(f.stateDir).tasks, {}, '느슨한 읽기는 빈 상태');
+    f.writeSkill('session-retro');
+    await assert.rejects(() => f.run('session-retro', { workDir: f.ext }), (e) => e.code === 'STATE_UNREADABLE');
+    assert.equal(fs.readFileSync(file, 'utf8'), '{"tasks": {"a": {"lastStatus": "ok"}');
+    fs.rmSync(file);
+    C.updateState(f.stateDir, (s) => { s.tasks.c = { x: 1 }; });
+    assert.deepEqual(C.readState(f.stateDir).tasks, { c: { x: 1 } }, '파일이 없을 때만 새로 시작한다');
+  } finally { f.cleanup(); }
+});
+
+test('공통: 원자적 쓰기는 파일 0o600 · 새 폴더 0o700(GA9)', { skip: process.platform === 'win32' && 'Windows는 POSIX 권한이 없다' }, () => {
+  const f = fixture();
+  try {
+    const p = path.join(f.dir, 'secret', 'deep', 'a.txt');
+    C.writeFileAtomic(p, 'x');
+    assert.equal(fs.statSync(p).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(path.dirname(p)).mode & 0o777, 0o700);
+    const m = migrationFixture();
+    try {
+      const r = 이관.run(['--실행'], m.opts);
+      assert.equal(fs.statSync(path.join(r.backupDir, 'session-retro', 'SKILL.md')).mode & 0o777, 0o600);
+      assert.equal(fs.statSync(path.join(r.backupDir, 'manifest.json')).mode & 0o777, 0o600);
+      assert.equal(fs.statSync(path.join(m.stateDir, 'skills', 'session-retro', 'SKILL.md')).mode & 0o777, 0o600);
+    } finally { m.cleanup(); }
+  } finally { f.cleanup(); }
+});
+
+test('이관: 되돌리기는 그 id가 돌고 있으면 거절하고 정지 파일까지 되돌린다(GA1)', () => {
+  const f = migrationFixture();
+  try {
+    const r = 이관.run(['--실행'], f.opts);
+    const stub = fs.readFileSync(path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md'));
+    // 사람이 먼저 끈 session-retro의 정지 파일 내용은 되돌린 뒤에도 같아야 한다
+    fs.writeFileSync(path.join(f.stateDir, 'disabled-session-retro.flag'), 'disabled by hand\n');
+    const running = OS잠금(path.join(f.stateDir, 'locks', 'task-synk-daily-threads.lock.sqlite'));
+    try {
+      assert.throws(() => 이관.run(['--되돌리기', r.backupDir], f.opts), /돌고 있어 되돌리지 않는다/);
+    } finally { running.풀기(); }
+    assert.ok(fs.readFileSync(path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md')).equals(stub), '앱 파일은 그대로');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'restored-synk-daily-threads.flag')), false, '정지 파일을 남기지 않는다');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'restored-session-retro.flag')), false, '돌고 있는 작업이 하나라도 있으면 아무것도 쓰지 않는다');
+    assert.ok(C.isStoppedStub(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'), 'utf8')), '다른 대상 앱 파일도 그대로');
+    assert.equal(fs.readFileSync(path.join(f.stateDir, 'disabled-session-retro.flag'), 'utf8'), 'disabled by hand\n');
+    // 잠금이 풀리면 된다. 되살린 뒤에는 작업 잠금이 풀려 있다
+    const ok = 이관.run(['--되돌리기', r.backupDir], f.opts);
+    assert.deepEqual(ok.disabled.sort(), ['session-retro', 'synk-daily-threads']);
+    const after = OS잠금(path.join(f.stateDir, 'locks', 'task-synk-daily-threads.lock.sqlite'));
+    assert.equal(after.busy, undefined);
+    after.풀기();
+  } finally { f.cleanup(); }
+});
+
+test('이관: 되돌리기 --대상은 고른 id만, 백업에 없는 id는 거절(CA4)', () => {
+  const f = migrationFixture();
+  try {
+    const r = 이관.run(['--실행'], f.opts);
+    assert.throws(() => 이관.run(['--되돌리기', r.backupDir, '--대상', 'synk-daily-lab'], f.opts), /백업에 없는/);
+    assert.throws(() => 이관.parseArgs(['--대상', 'a']), /--되돌리기와 함께/);
+    const one = 이관.run(['--되돌리기', r.backupDir, '--대상', 'synk-daily-threads'], f.opts);
+    assert.deepEqual(one.restored, ['synk-daily-threads']);
+    assert.deepEqual(one.disabled, ['synk-daily-threads']);
+    assert.ok(C.isStoppedStub(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'), 'utf8')));
+    const srv = 이관.run(['--되돌리기', r.backupDir, '--대상', 'synk-daily-mail-sweep'], f.opts);
+    assert.deepEqual(srv.restored, ['synk-daily-mail-sweep']);
+    assert.deepEqual(srv.disabled, []);
+  } finally { f.cleanup(); }
+});
+
+test('이관: 되돌린 뒤 다시 이관하면 restored 정지 파일만 지우고 사람이 끈 것은 경고만(GA2 · CA1)', () => {
+  const f = migrationFixture();
+  try {
+    const r = 이관.run(['--실행'], f.opts);
+    이관.run(['--되돌리기', r.backupDir], f.opts);
+    fs.writeFileSync(path.join(f.stateDir, 'disabled-session-retro.flag'), 'disabled 2026-12-06T12:00:00Z\n');
+    const again = 이관.run(['--실행'], { ...f.opts, now: new Date('2026-12-06T13:00:00Z') });
+    assert.deepEqual(again.reenabled.sort(), ['session-retro', 'synk-daily-threads'], 'restored 정지 파일은 둘 다 지운다');
+    assert.deepEqual(again.stillDisabled, ['session-retro'], '사람이 끈 것은 그대로');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'restored-synk-daily-threads.flag')), false);
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'restored-session-retro.flag')), false);
+    assert.equal(fs.readFileSync(path.join(f.stateDir, 'disabled-session-retro.flag'), 'utf8'), 'disabled 2026-12-06T12:00:00Z\n');
+    assert.ok(C.isStoppedStub(fs.readFileSync(path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md'), 'utf8')));
+  } finally { f.cleanup(); }
+});
+
+test('실행: 이관 전에는 앱 원본을 읽지 않고 NOT_MIGRATED(종료 2)로 거절한다(GA2 · CA1)', async () => {
+  const f = fixture();
+  try {
+    f.writeApp('session-retro');
+    const args = f.out('args.json');
+    const r = await f.run('session-retro', { workDir: f.ext, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'not_migrated');
+    assert.equal(r.error, 'NOT_MIGRATED');
+    assert.equal(r.exitCode, 2);
+    assert.equal(fs.existsSync(args), false, '워커를 부르지 않는다');
+    // --지시문이어도 앱 원본이 살아 있으면 이중 실행이라 거절한다(GA2 · GB4 · CA6)
+    const own = f.out('own.md');
+    fs.writeFileSync(own, SKILL('session-retro'));
+    const r1 = await f.run('session-retro', { workDir: f.ext, promptPath: own, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r1.status, 'app_not_stopped');
+    assert.equal(fs.existsSync(args), false, '워커를 부르지 않는다');
+    // 앱이 정지 스텁이거나 없을 때만 --지시문으로 돈다
+    f.writeApp('session-retro', C.makeStoppedStub({ id: 'session-retro', targetDesc: 'x', migratedAt: 'now' }));
+    const r2 = await f.run('session-retro', { workDir: f.ext, promptPath: own, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r2.status, 'ok');
+    fs.rmSync(path.join(f.appTasksDir, 'session-retro'), { recursive: true });
+    fs.rmSync(args);
+    const r3 = await f.run('session-retro', { workDir: f.ext, promptPath: own, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r3.status, 'ok');
+    assert.ok(fs.existsSync(args));
+  } finally { f.cleanup(); }
+});
+
+test('실행: 슬롯 기다림 · 워크트리 준비 사이 생긴 정지 파일이면 워커를 띄우지 않고 워크트리를 정리한다(GA1)', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    const args = f.out('args.json');
+    const r = await f.run('session-retro', { env: { FAKE_ARGS_OUT: args, FAKE_FLAG_ON_TAKE: path.join(f.stateDir, 'disabled-session-retro.flag') } });
+    assert.equal(r.status, 'disabled');
+    assert.equal(r.exitCode, 0);
+    assert.equal(r.flag, 'disabled-session-retro.flag');
+    assert.equal(fs.existsSync(args), false, '워커를 부르지 않는다');
+    assert.equal(r.preservedWorktree, null);
+    assert.deepEqual(fs.readdirSync(f.wtRoot), []);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 슬롯을 기다리는 사이 정지 파일이 생기면 워크트리 · 예약사본 들기 전에 disabled로 끝낸다(GB5)', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('synk-daily-threads');
+    const args = f.out('args.json');
+    const slot = OS잠금(path.join(f.stateDir, 'locks', 'group-browser-publish-slot-0.lock.sqlite'));
+    setTimeout(() => { fs.writeFileSync(path.join(f.stateDir, 'disabled-synk-daily-threads.flag'), 'x'); slot.풀기(); }, 100);
+    const r = await f.run('synk-daily-threads', { slotWaitMs: 3000, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'disabled');
+    assert.equal(fs.existsSync(args), false);
+    assert.equal(fs.existsSync(f.wtRoot) ? fs.readdirSync(f.wtRoot).length : 0, 0, '워크트리를 만들지 않는다');
+  } finally { f.cleanup(); }
+});
+
+// 진짜 git 위에서 지우기 직전에 끼어드는 일을 흉내 낸다 — 두 번째 docs/마케팅 status 앞이나 worktree remove 앞에서 hook을 부른다.
+function hookedSpawnSync(hook) {
+  const real = require('node:child_process').spawnSync;
+  let mk = 0;
+  return (cmd, a, o) => {
+    if (cmd === 'git' && a.includes('--') && a.includes('docs/마케팅/')) { mk += 1; if (mk === 2) hook('marketing', a); }
+    if (cmd === 'git' && a[2] === 'worktree' && a[3] === 'remove') hook('remove', a);
+    return real(cmd, a, o);
+  };
+}
+
+test('실행: 예약사본 끝 뒤 docs/마케팅 무시 파일이 새로 생기면 워크트리를 지우지 않는다(GB1 · GA3)', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    const spawnSyncImpl = hookedSpawnSync((k, a) => {
+      if (k !== 'marketing') return;
+      fs.mkdirSync(path.join(a[1], 'docs', '마케팅'), { recursive: true });
+      fs.writeFileSync(path.join(a[1], 'docs', '마케팅', 'late.mp4'), 'v');
+    });
+    const r = await f.run('session-retro', { spawnSyncImpl });
+    assert.ok(r.preservedWorktree, '늦게 생긴 마케팅 결과물이 있으면 남긴다');
+    assert.ok(fs.existsSync(path.join(r.preservedWorktree, 'docs', '마케팅', 'late.mp4')));
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /"recheckMarketingSame":false/);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 검증 뒤 가지에 새 커밋이 쌓이면 update-ref -d가 거절해 가지를 남긴다(GB2)', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    let branch = null;
+    const spawnSyncImpl = hookedSpawnSync((k, a) => {
+      if (k !== 'remove') return;
+      branch = git(a[4], 'rev-parse', '--abbrev-ref', 'HEAD');
+      git(a[4], 'commit', '-q', '--allow-empty', '-m', 'late');
+    });
+    const r = await f.run('session-retro', { spawnSyncImpl });
+    assert.ok(branch);
+    assert.equal(r.preservedWorktree, null, '워크트리는 깨끗해 지운다');
+    assert.match(git(f.mainRepo, 'show-ref', `refs/heads/${branch}`), /refs\/heads\//, '늦은 커밋이 있는 가지는 남는다');
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /지우지 않고 남긴다/);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 슬롯 부족 연속 횟수와 마지막 실패 코드를 따로 적는다(GA10 · CA5)', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('synk-daily-threads');
+    await f.run('synk-daily-threads', { workDir: f.ext, env: { FAKE_MODE: 'fail' } });
+    const slot = OS잠금(path.join(f.stateDir, 'locks', 'group-browser-publish-slot-0.lock.sqlite'));
+    try {
+      await f.run('synk-daily-threads', { workDir: f.ext, slotWaitMs: 50 });
+      await f.run('synk-daily-threads', { workDir: f.ext, slotWaitMs: 50 });
+    } finally { slot.풀기(); }
+    let t = C.readState(f.stateDir).tasks['synk-daily-threads'];
+    assert.equal(t.consecutiveSlotSkips, 2);
+    assert.equal(t.lastExitCode, 0);
+    assert.equal(t.lastFailExitCode, 1);
+    assert.match(아침점검.클로드예약건강점검({ 상태파일: path.join(f.stateDir, 'state.json') }).join('\n'), /슬롯 부족으로 연속 2회 건너뜀/);
+    await f.run('synk-daily-threads', { workDir: f.ext });
+    t = C.readState(f.stateDir).tasks['synk-daily-threads'];
+    assert.equal(t.consecutiveSlotSkips, 0);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 알림 발송이 실패하거나 { ok: false }면 쿨다운을 쓰지 않아 다음 회차가 다시 보낸다(GA14)', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('synk-daily-threads');
+    const sent = [];
+    let reply = { ok: false, error: 'telegram down' };
+    const o = { workDir: f.ext, env: { FAKE_MODE: 'limit' }, notifyImpl: async (text) => { sent.push(text); if (reply instanceof Error) throw reply; return reply; } };
+    let r = await f.run('synk-daily-threads', o);
+    assert.equal(r.notified, false);
+    assert.equal(C.readState(f.stateDir).tasks['synk-daily-threads'].lastAllLimitedAlertAt, undefined);
+    reply = new Error('network');
+    r = await f.run('synk-daily-threads', o);
+    assert.equal(r.notified, false);
+    assert.equal(C.readState(f.stateDir).tasks['synk-daily-threads'].lastAllLimitedAlertAt, undefined);
+    reply = { ok: true };
+    r = await f.run('synk-daily-threads', o);
+    assert.equal(r.notified, true);
+    assert.ok(C.readState(f.stateDir).tasks['synk-daily-threads'].lastAllLimitedAlertAt);
+    await f.run('synk-daily-threads', o);
+    assert.equal(sent.length, 3, '성공한 뒤로는 24시간 쉰다');
+  } finally { f.cleanup(); }
+});
+
+test('실행: 보존 워크트리를 누적하고 다음 정상 회차가 옛 보존 경로를 잊지 않는다(GA10)', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    const a = await f.run('session-retro', { env: { FAKE_MODE: 'dirty' } });
+    assert.ok(a.preservedWorktree);
+    const ok = await f.run('session-retro');
+    assert.equal(ok.preservedWorktree, null);
+    let t = C.readState(f.stateDir).tasks['session-retro'];
+    assert.equal(t.preservedWorktree, a.preservedWorktree);
+    assert.deepEqual(t.preservedWorktrees, [a.preservedWorktree]);
+    const b = await f.run('session-retro', { env: { FAKE_MODE: 'unpushed' } });
+    t = C.readState(f.stateDir).tasks['session-retro'];
+    assert.deepEqual(t.preservedWorktrees, [a.preservedWorktree, b.preservedWorktree]);
+    assert.equal(t.preservedWorktree, b.preservedWorktree);
+    assert.match(아침점검.클로드예약건강점검({ 상태파일: path.join(f.stateDir, 'state.json') }).join('\n'), /미정리 워크트리 2건/);
+    // 사람이 하나를 치우면 목록에서 빠진다
+    git(f.mainRepo, 'worktree', 'remove', '--force', b.preservedWorktree);
+    await f.run('session-retro');
+    t = C.readState(f.stateDir).tasks['session-retro'];
+    assert.deepEqual(t.preservedWorktrees, [a.preservedWorktree]);
+    assert.equal(t.preservedWorktree, a.preservedWorktree);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 무시된 영상(.mp4)이 남으면 보존하고 .tmp 안 것은 막지 않는다(GA3 · CA6)', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    const endOut = f.out('end.txt');
+    let r = await f.run('session-retro', { env: { FAKE_MODE: 'ignoredvideo', FAKE_END_OUT: endOut } });
+    assert.ok(r.preservedWorktree, '무시된 영상이 있으면 남긴다');
+    assert.ok(fs.existsSync(path.join(r.preservedWorktree, 'out', 'a.mp4')));
+    assert.match(fs.readFileSync(endOut, 'utf8'), /끝 --실행 --json/);
+    const log = fs.readFileSync(r.logFile, 'utf8');
+    assert.match(log, /"noUncheckedIgnored":false/);
+    assert.match(log, /out\/a\.mp4/);
+    r = await f.run('session-retro', { env: { FAKE_MODE: 'tmpvideo' } });
+    assert.equal(r.preservedWorktree, null, '.tmp 안 결과물은 버려도 된다');
+  } finally { f.cleanup(); }
+});
+
+test('실행: 예약사본 끝 JSON이 「지워도 됨」 · 남은것 0건일 때만 지운다(GA3)', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    let r = await f.run('session-retro', { env: { FAKE_END_JSON: JSON.stringify({ 결과: '남은 것 있음', 남은것: ['docs/마케팅 밖 git 밖 결과물 x.png'] }) } });
+    assert.ok(r.preservedWorktree);
+    r = await f.run('session-retro', { env: { FAKE_END_JSON: JSON.stringify({ 결과: '지워도 됨', 남은것: ['x'] }) } });
+    assert.ok(r.preservedWorktree);
+    r = await f.run('session-retro', { env: { FAKE_END_JSON: JSON.stringify({ 결과: '지워도 됨', 남은것: [] }) } });
+    assert.equal(r.preservedWorktree, null);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 가지에만 남은 미푸시 커밋 · fetch 실패면 지우지 않는다(GA4)', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    let r = await f.run('session-retro', { env: { FAKE_MODE: 'detach' } });
+    assert.ok(r.preservedWorktree, 'HEAD는 origin과 같아도 가지에 미푸시 커밋이 있으면 남긴다');
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /"pushed":false/);
+    r = await f.run('session-retro', { env: { FAKE_MODE: 'badorigin' } });
+    assert.ok(r.preservedWorktree, 'fetch 실패면 남긴다');
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /"fetched":false/);
+  } finally { f.cleanup(); }
+});
+
+test('예약사본 끝 --실행 --json: 실제 도구를 깨끗한 회차 워크트리에서 두 번 불러도 둘 다 「지워도 됨」(멱등, GA3)', () => {
+  const f = fixture({ withGit: true });
+  try {
+    const wt = path.join(f.wtRoot, 'wsched-session-retro-20261206-0700-1');
+    git(f.mainRepo, 'worktree', 'add', '-q', '-b', 'wsched/x', wt, 'origin/master');
+    const call = () => {
+      const r = require('node:child_process').spawnSync(process.execPath, [REAL_예약사본, '끝', '--실행', '--json', '--저장소', wt], { encoding: 'utf8', env: { ...process.env, ...GIT_ENV } });
+      return { status: r.status, json: JSON.parse(r.stdout) };
+    };
+    const a = call();
+    const b = call();
+    for (const x of [a, b]) {
+      assert.equal(x.status, 0);
+      assert.equal(x.json.결과, '지워도 됨');
+      assert.deepEqual(x.json.남은것, []);
+    }
+    // 실행기의 판정도 같은 JSON을 받아들인다
+    const { parseEndJson } = require('../tools/클로드예약/실행.js');
+    assert.equal(parseEndJson(JSON.stringify(b.json)).결과, '지워도 됨');
+    assert.equal(parseEndJson('잡음\n{"결과":"지워도 됨","남은것":[]}\n').결과, '지워도 됨');
+    assert.equal(parseEndJson(''), null);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 시간 초과면 그룹 SIGKILL을 취소하지 않아 SIGTERM을 무시하는 손자도 끈다(GA12)', { skip: process.platform === 'win32' && 'Windows는 taskkill /T /F로 바로 끈다' }, async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('session-retro');
+    const pidFile = f.out('kid.pid');
+    const r = await f.run('session-retro', { workDir: f.ext, env: { FAKE_MODE: 'hangkids', FAKE_KID_PID: pidFile }, timeoutMs: 800 });
+    assert.equal(r.status, 'timeout');
+    const kid = Number(fs.readFileSync(pidFile, 'utf8'));
+    const alive = () => { try { process.kill(kid, 0); return true; } catch { return false; } };
+    const until = Date.now() + 9000;
+    while (alive() && Date.now() < until) await new Promise((res) => setTimeout(res, 200));
+    const still = alive();
+    if (still) { try { process.kill(kid, 'SIGKILL'); } catch { /* 이미 끝 */ } }
+    assert.equal(still, false, '손자 프로세스가 5초 뒤 SIGKILL로 꺼진다');
+  } finally { f.cleanup(); }
+});
+
+// ───────────────────────── r3 보완(2차 교차 검수: GA1~GA7 · GB1~GB17 · CA1~CA9 · CB1~CB8) ─────────────────────────
+
+test('목록: 7일 × 1440분 슬롯 시뮬레이션 — 모든 작업이 timeoutMin 내내 슬롯을 쥐어도 기다림이 45분 안에 풀린다(GA1 · CA8 · CA9)', () => {
+  const cat = C.loadCatalog();
+  const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const SLOT_WAIT_MIN = 45;
+  const jobs = [];
+  // 7일 + 다음 주 월요일(자정 넘어 이어지는 회차와 한 주 끝 → 다음 주 첫 회차 겹침까지 본다)
+  for (let d = 0; d < 8; d += 1) {
+    const day = WEEK[d % 7];
+    for (const t of cat.tasks.filter((x) => x.mode === 'local-rotate')) {
+      if (t.schedule.type === 'weekly' && !t.schedule.days.includes(day)) continue;
+      for (const tm of t.schedule.times) {
+        const [h, m] = tm.split(':').map(Number);
+        jobs.push({ id: t.id, group: t.concurrencyGroup, start: d * 1440 + h * 60 + m, dur: t.timeoutMin });
+      }
+    }
+  }
+  jobs.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+  const worst = {};
+  const lastEnd = {};
+  for (const g of Object.keys(cat.concurrencyGroups)) {
+    const freeAt = Array(cat.concurrencyGroups[g]).fill(-Infinity);
+    for (const j of jobs.filter((x) => x.group === g)) {
+      // 같은 작업이 아직 돌고 있으면 작업 스케줄러가 IgnoreNew로 버린다 — 그런 일이 없어야 한다
+      assert.ok(!(lastEnd[j.id] > j.start), `${j.id}: 앞 회차가 끝나기 전(${lastEnd[j.id]})에 다음 회차(${j.start})가 온다`);
+      let k = 0;
+      for (let i = 1; i < freeAt.length; i += 1) if (freeAt[i] < freeAt[k]) k = i;
+      const wait = Math.max(0, freeAt[k] - j.start);
+      assert.ok(wait < SLOT_WAIT_MIN, `${g}: ${j.id} ${Math.floor((j.start % 1440) / 60)}:${String(j.start % 60).padStart(2, '0')} 회차가 슬롯을 ${wait}분 기다린다`);
+      worst[g] = Math.max(worst[g] || 0, wait);
+      freeAt[k] = j.start + wait + j.dur;
+      lastEnd[j.id] = j.start + wait + j.dur;
+    }
+  }
+  assert.deepEqual(Object.keys(worst).sort(), Object.keys(cat.concurrencyGroups).sort(), '모든 그룹을 봤다');
+  // 8번 최종 점검(90분)이 3시간마다 오므로 1슬롯으로 기다림 0
+  assert.equal(worst['final-check'], 0);
+});
+
+test('목록: synk-monday-trend-scan-2는 옛 이름만 남았고 정본은 매일 19:30이다', () => {
+  const t = C.loadCatalog().tasks.find((x) => x.id === 'synk-monday-trend-scan-2');
+  assert.equal(t.mode, 'local-rotate');
+  assert.deepEqual(t.schedule, { type: 'daily', times: ['19:30'] });
+  assert.equal(t.taskName, 'SYNK 클로드예약 synk-monday-trend-scan-2');
+});
+
+test('공통: BOM(\\uFEFF)이 붙은 목록.json · SKILL.md · state.json도 읽는다(CA3)', () => {
+  const f = fixture();
+  try {
+    const src = fs.readFileSync(C.CATALOG_PATH, 'utf8');
+    assert.ok(!src.startsWith('\uFEFF'));
+    const bomCat = path.join(f.dir, 'bom-목록.json');
+    fs.writeFileSync(bomCat, `\uFEFF${src}`);
+    assert.equal(C.loadCatalog(bomCat).tasks.length, 19);
+    const bomSkill = `\uFEFF${SKILL('session-retro')}`;
+    const sp = C.splitFrontmatter(bomSkill);
+    assert.match(sp.frontmatter, /^---\nname: session-retro/);
+    assert.ok(!sp.body.includes('name: session-retro'));
+    f.writeSkill('session-retro', bomSkill);
+    const v = C.validateCanonicalSkill(path.join(f.stateDir, 'skills', 'session-retro', 'SKILL.md'));
+    assert.equal(v.ok, true);
+    assert.ok(!v.raw.startsWith('\uFEFF'));
+    assert.match(v.text, /^\n?# session-retro 본문/);
+    fs.writeFileSync(path.join(f.stateDir, 'state.json'), `\uFEFF${JSON.stringify({ tasks: { a: { x: 1 } } })}`);
+    assert.deepEqual(C.readState(f.stateDir, { strict: true }).tasks, { a: { x: 1 } });
+    // 소스에 BOM 리터럴 문자를 두지 않는다
+    assert.ok(!fs.readFileSync(path.join(__dirname, '..', 'tools', '클로드예약', 'lib', '공통.js'), 'utf8').includes('\uFEFF'));
+  } finally { f.cleanup(); }
+});
+
+test('공통: updateState mutator가 상태 객체가 아닌 값(대입식 · 약속 · 배열 tasks)을 돌려주면 STATE_MUTATOR_INVALID이고 state.json은 그대로(CA2)', async () => {
+  const f = fixture();
+  try {
+    C.updateState(f.stateDir, (s) => { s.tasks.a = { x: 1 }; });
+    const file = path.join(f.stateDir, 'state.json');
+    const before = fs.readFileSync(file);
+    const bad = [
+      (s) => (s.tasks.b = { y: 2 }),
+      async (s) => { s.tasks.c = 1; return s; },
+      () => ({ tasks: [] }),
+      () => 0,
+      () => null,
+      () => 'x',
+      () => ({ then() {}, tasks: {} }),
+    ];
+    for (const m of bad) {
+      assert.throws(() => C.updateState(f.stateDir, m), (e) => e.code === 'STATE_MUTATOR_INVALID');
+      assert.ok(fs.readFileSync(file).equals(before), '기존 state.json 바이트 불변');
+    }
+    // 새 상태 객체를 돌려주면 그것을 쓴다
+    const next = C.updateState(f.stateDir, (s) => ({ ...s, tasks: { z: { ok: true } } }));
+    assert.deepEqual(next.tasks, { z: { ok: true } });
+    assert.deepEqual(C.readState(f.stateDir).tasks, { z: { ok: true } });
+  } finally { f.cleanup(); }
+});
+
+test('공통: validateCanonicalSkill — 없음 NOT_MIGRATED · 빈 글 · 스텁 · frontmatter뿐 STUB_OR_MISSING · 읽기 오류 READ_ERROR(GB8)', () => {
+  const f = fixture();
+  try {
+    const p = (id) => path.join(f.stateDir, 'skills', id, 'SKILL.md');
+    assert.deepEqual(C.validateCanonicalSkill(p('a')), { ok: false, error: 'NOT_MIGRATED' });
+    f.writeSkill('a', '   \n');
+    assert.equal(C.validateCanonicalSkill(p('a')).error, 'STUB_OR_MISSING');
+    f.writeSkill('a', C.makeStoppedStub({ id: 'a', targetDesc: 'x', migratedAt: 'y' }));
+    assert.equal(C.validateCanonicalSkill(p('a')).error, 'STUB_OR_MISSING');
+    f.writeSkill('a', '---\nname: a\n---\n  \n');
+    assert.equal(C.validateCanonicalSkill(p('a')).error, 'STUB_OR_MISSING');
+    f.writeSkill('a');
+    assert.equal(C.validateCanonicalSkill(p('a')).ok, true);
+    fs.mkdirSync(p('b'), { recursive: true }); // SKILL.md가 폴더 → EISDIR
+    const r = C.validateCanonicalSkill(p('b'));
+    assert.equal(r.error, 'READ_ERROR');
+    assert.ok(r.detail);
+  } finally { f.cleanup(); }
+});
+
+test('공통: 정지 파일 — 수동(disabled-<id>) · 원복(restored-<id>) · 전체를 따로 본다(GB4)', () => {
+  const f = fixture();
+  try {
+    fs.mkdirSync(f.stateDir, { recursive: true });
+    assert.equal(C.disabledFlagPath(f.stateDir, 'a'), path.join(f.stateDir, 'disabled-a.flag'));
+    assert.equal(C.restoredFlagPath(f.stateDir, 'a'), path.join(f.stateDir, 'restored-a.flag'));
+    assert.deepEqual(C.getDisabledState(f.stateDir, 'a'), { stopAll: false, manual: false, restored: false, disabled: false, reason: null });
+    fs.writeFileSync(C.restoredFlagPath(f.stateDir, 'a'), 'restored x\n');
+    assert.deepEqual(C.getDisabledState(f.stateDir, 'a'), { stopAll: false, manual: false, restored: true, disabled: true, reason: 'restored-a.flag' });
+    fs.writeFileSync(C.disabledFlagPath(f.stateDir, 'a'), 'disabled x\n');
+    assert.equal(C.getDisabledState(f.stateDir, 'a').reason, 'disabled-a.flag');
+    fs.writeFileSync(path.join(f.stateDir, 'disabled.flag'), '');
+    const st = C.getDisabledState(f.stateDir, 'a');
+    assert.equal(st.reason, 'disabled.flag');
+    assert.ok(st.stopAll && st.manual && st.restored && st.disabled);
+  } finally { f.cleanup(); }
+});
+
+// ── Windows ACL 보호(GA2) — 주입 mock(어느 OS에서나) ──
+
+const FAKE_SID = 'S-1-5-21-1111111111-2222222222-3333333333-1001';
+function fakeWin({ extrasFirst = [], extrasAfter = [], whoamiFail = false, grantFail = false, failFor = null } = {}) {
+  const calls = [];
+  const queried = new Map();
+  const impl = (cmd, args) => {
+    calls.push({ cmd, args: [...args] });
+    const base = path.win32.basename(cmd).toLowerCase();
+    if (base === 'whoami.exe') {
+      if (whoamiFail) return { status: 1, stdout: '', stderr: 'denied' };
+      return { status: 0, stdout: `"desktop-x\\me","${FAKE_SID}"\r\n` };
+    }
+    if (base === 'icacls.exe') {
+      const dir = args[0];
+      if (failFor && failFor(dir)) return { status: 5, stdout: '', stderr: 'Access is denied.' };
+      if (args.includes('/grant:r') && args.includes('/remove')) { queried.set(dir, 'removed'); return { status: 0, stdout: 'processed file' }; }
+      if (args.includes('/grant:r')) return grantFail ? { status: 5, stdout: '' } : { status: 0, stdout: 'processed file' };
+      const extras = queried.get(dir) === 'removed' ? extrasAfter : extrasFirst;
+      const lines = [`${dir} desktop-x\\me:(OI)(CI)(F)`, ...extras.map((e) => `${' '.repeat(dir.length + 1)}${e}:(OI)(CI)(F)`), '', 'Successfully processed 1 files; Failed processing 0 files'];
+      return { status: 0, stdout: `${lines.join('\r\n')}\r\n` };
+    }
+    return { status: 1, stdout: '' };
+  };
+  return { impl, calls };
+}
+
+test('공통: ensurePrivateDir(Windows mock) — 상속 끊고 본인 SID만, 남은 ACE는 한 번 지우고 재검증, 실패는 ACL_PROTECT_FAILED(GA2)', () => {
+  const f = fixture();
+  try {
+    C.clearProtectedDirCache();
+    const env = { SystemRoot: 'C:\\Windows' };
+    // ① 깨끗 — whoami 1회 · icacls 걸기 · 확인
+    let w = fakeWin();
+    const d1 = path.join(f.dir, 'p1');
+    assert.equal(C.ensurePrivateDir(d1, { platform: 'win32', spawnSyncImpl: w.impl, env }), path.resolve(d1));
+    assert.ok(fs.statSync(d1).isDirectory());
+    assert.equal(w.calls[0].cmd, 'C:\\Windows\\System32\\whoami.exe');
+    assert.deepEqual(w.calls[0].args, ['/user', '/fo', 'csv', '/nh']);
+    assert.equal(w.calls[1].cmd, 'C:\\Windows\\System32\\icacls.exe');
+    assert.deepEqual(w.calls[1].args, [path.resolve(d1), '/inheritance:r', '/grant:r', `*${FAKE_SID}:(OI)(CI)(F)`]);
+    assert.deepEqual(w.calls[2].args, [path.resolve(d1)]);
+    assert.equal(w.calls.length, 3);
+    // 같은 경로는 캐시, force면 다시
+    C.ensurePrivateDir(d1, { platform: 'win32', spawnSyncImpl: w.impl, env });
+    assert.equal(w.calls.length, 3);
+    C.ensurePrivateDir(d1, { platform: 'win32', spawnSyncImpl: w.impl, env, force: true });
+    assert.equal(w.calls.length, 6);
+    // ② 관리자 권한 실행으로 BUILTIN\Administrators가 남음 → /remove 1회 → 재검증 통과
+    w = fakeWin({ extrasFirst: ['BUILTIN\\Administrators', 'NT AUTHORITY\\SYSTEM'] });
+    const d2 = path.join(f.dir, 'p2');
+    C.ensurePrivateDir(d2, { platform: 'win32', spawnSyncImpl: w.impl, env });
+    const rm = w.calls.find((c) => c.args.includes('/remove'));
+    assert.deepEqual(rm.args, [path.resolve(d2), '/inheritance:r', '/remove', 'BUILTIN\\Administrators', '/remove', 'NT AUTHORITY\\SYSTEM', '/grant:r', `*${FAKE_SID}:(OI)(CI)(F)`]);
+    // ③ 지워도 남으면 · whoami 실패 · icacls 실패 → fail-closed
+    const failCases = [
+      fakeWin({ extrasFirst: ['BUILTIN\\Users'], extrasAfter: ['BUILTIN\\Users'] }),
+      fakeWin({ whoamiFail: true }),
+      fakeWin({ grantFail: true }),
+    ];
+    for (const [i, fw] of failCases.entries()) {
+      assert.throws(() => C.ensurePrivateDir(path.join(f.dir, `bad${i}`), { platform: 'win32', spawnSyncImpl: fw.impl, env }), (e) => e.code === 'ACL_PROTECT_FAILED');
+    }
+    // 해석 도우미
+    assert.deepEqual(C.parseWhoamiCsv(`"desktop-x\\me","${FAKE_SID}"\r\n`), { sid: FAKE_SID, name: 'desktop-x\\me' });
+    assert.equal(C.parseWhoamiCsv('nope'), null);
+    const pr = C.icaclsPrincipals(`C:\\a b desktop-x\\me:(OI)(CI)(F)\r\n      Everyone:(OI)(CI)(RX)\r\n      *${FAKE_SID}:(F)\r\n\r\n1개 파일을 처리했습니다.\r\n`, 'C:\\a b', { sid: FAKE_SID, name: 'desktop-x\\me' });
+    assert.deepEqual(pr, { extras: ['Everyone'], own: true });
+  } finally { C.clearProtectedDirCache(); f.cleanup(); }
+});
+
+test('이관: ACL 보호(Windows mock)가 실패하면 원본을 하나도 복사하지 않고 멈추고, 성공하면 상태 · skills · app-backup · 백업 폴더를 모두 잠근다(GA2)', () => {
+  const f = migrationFixture();
+  try {
+    C.clearProtectedDirCache();
+    const env = { SystemRoot: 'C:\\Windows' };
+    const before = fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'));
+    // 상태 폴더 단계에서 실패
+    let w = fakeWin({ whoamiFail: true });
+    assert.throws(() => 이관.run(['--실행'], { ...f.opts, acl: { platform: 'win32', spawnSyncImpl: w.impl, env } }), (e) => e.code === 'ACL_PROTECT_FAILED');
+    assert.equal(fs.existsSync(f.stateDir), false, '상태 폴더조차 만들지 않는다');
+    // app-backup 단계에서 실패 — skills · 백업 · 정본 · 앱 모두 그대로
+    w = fakeWin({ failFor: (d) => d.endsWith('app-backup') });
+    assert.throws(() => 이관.run(['--실행'], { ...f.opts, acl: { platform: 'win32', spawnSyncImpl: w.impl, env } }), (e) => e.code === 'ACL_PROTECT_FAILED');
+    assert.ok(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md')).equals(before));
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'skills', 'session-retro', 'SKILL.md')), false);
+    assert.deepEqual(fs.existsSync(path.join(f.stateDir, 'app-backup')) ? fs.readdirSync(path.join(f.stateDir, 'app-backup')) : [], []);
+    // 백업 폴더(<stamp>) 단계에서 실패
+    C.clearProtectedDirCache();
+    w = fakeWin({ failFor: (d) => path.basename(path.dirname(d)) === 'app-backup' });
+    assert.throws(() => 이관.run(['--실행'], { ...f.opts, acl: { platform: 'win32', spawnSyncImpl: w.impl, env } }), (e) => e.code === 'ACL_PROTECT_FAILED');
+    const stamps = fs.readdirSync(path.join(f.stateDir, 'app-backup'));
+    for (const s of stamps) assert.deepEqual(fs.readdirSync(path.join(f.stateDir, 'app-backup', s)), [], '백업 폴더에 원본을 쓰지 않았다');
+    assert.ok(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md')).equals(before));
+    // 성공
+    C.clearProtectedDirCache();
+    w = fakeWin();
+    const r = 이관.run(['--실행'], { ...f.opts, acl: { platform: 'win32', spawnSyncImpl: w.impl, env } });
+    const locked = new Set(w.calls.filter((c) => c.args.includes('/inheritance:r')).map((c) => path.resolve(c.args[0])));
+    for (const d of [f.stateDir, path.join(f.stateDir, 'skills'), path.join(f.stateDir, 'app-backup'), r.backupDir, path.join(f.stateDir, 'skills', 'session-retro')]) {
+      assert.ok(locked.has(path.resolve(d)), `잠금: ${d}`);
+    }
+    assert.ok(C.isStoppedStub(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'), 'utf8')));
+  } finally { C.clearProtectedDirCache(); f.cleanup(); }
+});
+
+test('이관: 실제 Windows에서 임시 폴더 이관 뒤 icacls에 상속 · Users · Everyone 없이 본인 SID만 남는다(GA2)', { skip: process.platform !== 'win32' && 'Windows 전용 실측' }, () => {
+  const { spawnSync } = require('node:child_process');
+  const f = migrationFixture();
+  try {
+    C.clearProtectedDirCache();
+    const r = 이관.run(['--실행'], f.opts);
+    const sys = process.env.SystemRoot || 'C:\\Windows';
+    const who = spawnSync(path.join(sys, 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' });
+    const user = C.parseWhoamiCsv(who.stdout);
+    assert.ok(user && user.sid);
+    for (const d of [f.stateDir, path.join(f.stateDir, 'skills'), path.join(f.stateDir, 'app-backup'), r.backupDir]) {
+      const q = spawnSync(path.join(sys, 'System32', 'icacls.exe'), [d], { encoding: 'utf8' });
+      assert.equal(q.status, 0, q.stderr);
+      assert.doesNotMatch(q.stdout, /\(I\)/, `${d}: 상속 ACE가 없다`);
+      assert.doesNotMatch(q.stdout, /\\Users:|Everyone:|Authenticated Users:/i, `${d}: Users · Everyone 없음`);
+      const pr = C.icaclsPrincipals(q.stdout, d, user);
+      assert.deepEqual(pr.extras, [], `${d}: 본인 말고 남은 ACE ${pr.extras.join(', ')}`);
+      assert.equal(pr.own, true);
+    }
+  } finally { C.clearProtectedDirCache(); f.cleanup(); }
+});
+
+// ── 이관: 오류 전파 · 정본 · 예약 사전 확인 · 원복 부분 실패 · --켜기 ──
+
+test('이관: 앱 파일 읽기 오류(EISDIR 등)는 없음으로 보지 않고 던진다(GB7)', () => {
+  const f = migrationFixture();
+  try {
+    assert.equal(이관.readOptionalBuf(path.join(f.dir, 'none.md')), null);
+    fs.rmSync(path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md'));
+    fs.mkdirSync(path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md'));
+    assert.throws(() => 이관.readOptionalBuf(path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md')), (e) => e.code === 'EISDIR');
+    assert.throws(() => 이관.run([], f.opts), (e) => e.code === 'EISDIR');
+    assert.throws(() => 이관.run(['--실행'], f.opts), (e) => e.code === 'EISDIR');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'app-backup')), false);
+  } finally { f.cleanup(); }
+});
+
+test('이관: 앱이 스텁인데 정본이 비었거나 스텁이면 INVALID_CANONICAL로 멈추고 restored 정지 파일을 지우지 않는다(GB8)', () => {
+  const f = migrationFixture();
+  try {
+    const r = 이관.run(['--실행'], f.opts);
+    이관.run(['--되돌리기', r.backupDir, '--대상', 'synk-daily-threads'], f.opts);
+    // 사람이 다시 앱을 스텁으로 돌려 놓았는데 정본이 망가진 상황
+    f.writeApp('synk-daily-threads', C.makeStoppedStub({ id: 'synk-daily-threads', targetDesc: 'x', migratedAt: 'y' }));
+    for (const bad of ['', C.makeStoppedStub({ id: 'synk-daily-threads', targetDesc: 'x', migratedAt: 'y' }), '---\nname: x\n---\n']) {
+      f.writeSkill('synk-daily-threads', bad);
+      assert.throws(() => 이관.run(['--실행'], f.opts), (e) => e.code === 'INVALID_CANONICAL' && /synk-daily-threads/.test(e.message));
+      assert.ok(fs.existsSync(path.join(f.stateDir, 'restored-synk-daily-threads.flag')), 'restored 정지 파일 유지');
+    }
+  } finally { f.cleanup(); }
+});
+
+test('이관: --실행은 옮길 local-rotate의 Windows 예약이 없으면 앱 파일을 하나도 바꾸지 않는다(GB5)', () => {
+  const f = migrationFixture();
+  try {
+    const appBefore = Object.fromEntries(['session-retro', 'synk-daily-threads', 'synk-daily-mail-sweep'].map((id) => [id, fs.readFileSync(path.join(f.appTasksDir, id, 'SKILL.md'))]));
+    const seen = [];
+    const check = ({ tasks }) => { seen.push(tasks.map((t) => t.id)); return { checked: tasks.map((t) => t.id), missing: [{ id: 'synk-daily-threads', taskName: 'SYNK 클로드예약 synk-daily-threads', why: '등록 안 됨' }] }; };
+    assert.throws(() => 이관.run(['--실행'], { ...f.opts, skipSchedulerCheck: false, checkScheduledTasksImpl: check }), (e) => e.code === 'SCHEDULER_NOT_REGISTERED' && /예약설치\.ps1 -Apply/.test(e.message));
+    assert.deepEqual(seen, [['session-retro', 'synk-daily-threads']], 'server-stopped(synk-daily-mail-sweep)는 Windows 예약 확인 대상이 아니다');
+    for (const [id, buf] of Object.entries(appBefore)) assert.ok(fs.readFileSync(path.join(f.appTasksDir, id, 'SKILL.md')).equals(buf), id);
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'app-backup')), false);
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'skills')), false);
+    // --예약확인건너뜀이면 확인하지 않는다
+    assert.throws(() => 이관.parseArgs(['--예약확인건너뜀']), /--실행과 함께/);
+    const ok = 이관.run(['--실행', '--예약확인건너뜀'], { ...f.opts, skipSchedulerCheck: false, checkScheduledTasksImpl: () => { throw new Error('부르면 안 됨'); } });
+    assert.ok(ok.backupDir);
+  } finally { f.cleanup(); }
+});
+
+test('이관: Windows 예약 판정 — Ready · Running이고 있는 실행.js와 그 id를 가리켜야 한다(GB5)', () => {
+  const f = fixture();
+  try {
+    const runner = path.join(f.dir, 'repo', 'tools', '클로드예약', '실행.js');
+    fs.mkdirSync(path.dirname(runner), { recursive: true });
+    fs.writeFileSync(runner, '');
+    // 실행 파일 · 숨김실행.py도 실제로 있어야 한다(GC2 · GA1)
+    const py = path.join(f.dir, 'py dir', 'pythonw.exe');
+    const hidden = path.join(f.dir, 'repo', 'tools', '숨김실행.py');
+    fs.mkdirSync(path.dirname(py), { recursive: true });
+    fs.writeFileSync(py, '');
+    fs.writeFileSync(hidden, '');
+    const tasks = ['session-retro', 'synk-daily-lab', 'synk-daily-threads', 'origin-build', 'synk-path-refresh']
+      .map((id) => ({ id, taskName: `SYNK 클로드예약 ${id}` }));
+    const act = (id, file = runner, exe = py, hid = hidden) => `${exe} -X utf8 -B "${hid}" --한도 11400 "${file}" ${id}`;
+    assert.equal(이관.actionRunsTask(act('session-retro'), 'session-retro'), true);
+    assert.equal(이관.actionRunsTask(act('session-retro.old'), 'session-retro'), false, 'job.old처럼 꼬리가 붙은 id는 거절');
+    assert.equal(이관.actionRunsTask(act('"session-retro".old'), 'session-retro'), false, '따옴표가 붙은 "job".old도 거절(GA1)');
+    assert.equal(이관.actionRunsTask(act('session-retro', runner, 'C:\\py\\pythonw.exe'), 'session-retro'), false, '없는 pythonw.exe는 거절');
+    assert.equal(이관.actionRunsTask(act('session-retro', runner, py, path.join(f.dir, 'none', '숨김실행.py')), 'session-retro'), false, '없는 숨김실행.py는 거절');
+    const list = [
+      { name: 'SYNK 클로드예약 session-retro', state: 'Ready', actions: [act('session-retro')] },
+      { name: 'SYNK 클로드예약 synk-daily-lab', state: 'Disabled', actions: [act('synk-daily-lab')] },
+      { name: 'SYNK 클로드예약 synk-daily-threads', state: 'Running', actions: [act('synk-daily-lab-versions')] },
+      { name: 'SYNK 클로드예약 origin-build', state: 'Ready', actions: [act('origin-build', path.join(f.dir, 'gone', '실행.js'))] },
+    ];
+    const r = 이관.checkScheduledTasks({ tasks, list });
+    assert.deepEqual(r.missing.map((m) => [m.id, m.why]), [
+      ['synk-daily-lab', '상태 Disabled'],
+      ['synk-daily-threads', '동작이 있는 실행.js와 이 id를 가리키지 않음'],
+      ['origin-build', '동작이 있는 실행.js와 이 id를 가리키지 않음'],
+      ['synk-path-refresh', '등록 안 됨'],
+    ]);
+    // 기본 확인기는 Windows가 아니면 건너뛴다(기존 시험이 Linux에서 그대로 돈다)
+    const g = fixture();
+    try {
+      g.writeApp('session-retro');
+      const done = 이관.run(['--실행'], { stateDir: g.stateDir, appTasksDir: g.appTasksDir, platform: 'linux' });
+      assert.equal(done.scheduler.skipped, 'not_windows');
+    } finally { g.cleanup(); }
+  } finally { f.cleanup(); }
+});
+
+test('이관: 비었거나 머리말뿐인 앱 SKILL.md는 invalid_app_skill — --실행이 아무것도 바꾸지 않는다(GC1 · CC3)', () => {
+  const f = migrationFixture();
+  try {
+    f.writeApp('synk-daily-threads', '---\nname: synk-daily-threads\n---\n\n');
+    assert.equal(이관.run([], f.opts).items.find((x) => x.id === 'synk-daily-threads').action, 'invalid_app_skill');
+    assert.throws(() => 이관.run(['--실행'], f.opts), (e) => e.code === 'INVALID_APP_SKILL');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'app-backup')), false);
+    assert.equal(C.isStoppedStub(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'), 'utf8')), false);
+  } finally { f.cleanup(); }
+});
+
+test('이관: 앱에서 지운(app_missing) 작업도 Windows 예약을 확인한 뒤에만 restored 정지 파일을 푼다(GC3 · CC2)', () => {
+  const f = migrationFixture();
+  try {
+    이관.run(['--실행'], f.opts);
+    fs.rmSync(path.join(f.appTasksDir, 'session-retro'), { recursive: true });
+    const flag = path.join(f.stateDir, 'restored-session-retro.flag');
+    fs.writeFileSync(flag, 'restored x\n');
+    const seen = [];
+    const missing = ({ tasks }) => { seen.push(tasks.map((t) => t.id)); return { missing: [{ id: 'session-retro', why: '등록 안 됨' }] }; };
+    assert.throws(() => 이관.run(['--실행'], { ...f.opts, skipSchedulerCheck: false, checkScheduledTasksImpl: missing }), (e) => e.code === 'SCHEDULER_NOT_REGISTERED');
+    assert.deepEqual(seen, [['session-retro']], '바꿀 앱이 없어도 풀 restored 작업은 확인한다');
+    assert.ok(fs.existsSync(flag), '예약이 없으면 그대로 둔다');
+    const r = 이관.run(['--실행'], { ...f.opts, skipSchedulerCheck: false, checkScheduledTasksImpl: () => ({ missing: [] }) });
+    assert.deepEqual(r.reenabled, ['session-retro']);
+    assert.equal(fs.existsSync(flag), false);
+  } finally { f.cleanup(); }
+});
+
+test('이관: 교체 직전 앱 원본이 바뀌면 멈추고, 앞서 스텁으로 바꾼 대상은 restored 정지를 이미 풀었다(GC4 · GC5 · CC1)', () => {
+  const f = migrationFixture();
+  const real = C.writeFileAtomic;
+  try {
+    fs.mkdirSync(f.stateDir, { recursive: true });
+    for (const id of ['session-retro', 'synk-daily-threads']) fs.writeFileSync(path.join(f.stateDir, `restored-${id}.flag`), 'pending\n');
+    const threadsApp = path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md');
+    C.writeFileAtomic = (p, d, o) => {
+      real(p, d, o);
+      if (p.endsWith(path.join('skills', 'synk-daily-threads', 'SKILL.md'))) fs.appendFileSync(threadsApp, '사람이 고침\n');
+    };
+    assert.throws(() => 이관.run(['--실행'], f.opts), (e) => e.code === 'APP_CHANGED_DURING_MIGRATION' && e.migrated.includes('session-retro'));
+    assert.match(fs.readFileSync(threadsApp, 'utf8'), /사람이 고침/, '바뀐 앱 원본을 덮지 않는다');
+    assert.ok(C.isStoppedStub(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'), 'utf8')));
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'restored-session-retro.flag')), false, '스텁으로 바꾼 대상은 바로 켠다');
+    assert.ok(fs.existsSync(path.join(f.stateDir, 'restored-synk-daily-threads.flag')), '못 바꾼 대상은 정지 그대로');
+  } finally { C.writeFileAtomic = real; f.cleanup(); }
+});
+
+test('이관: 되돌리기는 스텁이어도 원복본과 다르면 백업하고, 백업 뒤 앱 파일이 바뀌면 덮지 않는다(GC4 · GC6)', () => {
+  const f = migrationFixture();
+  try {
+    const r = 이관.run(['--실행'], f.opts);
+    const app = path.join(f.appTasksDir, 'session-retro', 'SKILL.md');
+    const stub = fs.readFileSync(app);
+    const writeImpl = (p, d, o) => {
+      C.writeFileAtomic(p, d, o);
+      if (p.endsWith('restored-session-retro.flag')) fs.appendFileSync(app, 'x');
+    };
+    assert.throws(() => 이관.run(['--되돌리기', r.backupDir, '--대상', 'session-retro'], { ...f.opts, writeImpl }), (e) => e.code === 'APP_CHANGED_DURING_RESTORE' && Boolean(e.preRestoreBackup), '스텁도 원복본과 다르면 pre-restore 백업');
+    assert.ok(fs.readFileSync(app).equals(Buffer.concat([stub, Buffer.from('x')])), '바뀐 앱 파일을 덮지 않는다');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'restored-session-retro.flag')), false, '새로 만든 restored 정지 파일은 거둔다');
+  } finally { f.cleanup(); }
+});
+
+test('이관: 예약설치가 남긴 pending-migration restored 정지 파일은 --실행이 앱 스텁 교체 직후 지운다(GB5)', () => {
+  const f = migrationFixture();
+  try {
+    fs.mkdirSync(f.stateDir, { recursive: true });
+    fs.writeFileSync(path.join(f.stateDir, 'restored-session-retro.flag'), 'pending-migration 2026-12-06T09:00:00Z\n');
+    fs.writeFileSync(path.join(f.stateDir, 'restored-synk-daily-lab.flag'), 'pending-migration 2026-12-06T09:00:00Z\n');
+    const r = 이관.run(['--실행'], f.opts);
+    assert.ok(r.reenabled.includes('session-retro'));
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'restored-session-retro.flag')), false);
+    assert.ok(fs.existsSync(path.join(f.stateDir, 'restored-synk-daily-lab.flag')), '아직 옮기지 못한(앱 · 정본 없음) 작업은 그대로 꺼 둔다');
+  } finally { f.cleanup(); }
+});
+
+test('이관: 되돌리기는 사람이 만든 disabled-<id>.flag를 덮지도 지우지도 않고 restored-<id>.flag만 만든다(GB4 · CA6 · CB4)', () => {
+  const f = migrationFixture();
+  try {
+    const r = 이관.run(['--실행'], f.opts);
+    fs.writeFileSync(path.join(f.stateDir, 'disabled-session-retro.flag'), 'disabled by hand\n');
+    이관.run(['--되돌리기', r.backupDir], f.opts);
+    assert.equal(fs.readFileSync(path.join(f.stateDir, 'disabled-session-retro.flag'), 'utf8'), 'disabled by hand\n');
+    assert.ok(fs.existsSync(path.join(f.stateDir, 'restored-session-retro.flag')));
+    assert.ok(fs.existsSync(path.join(f.stateDir, 'restored-synk-daily-threads.flag')));
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'disabled-synk-daily-threads.flag')), false);
+    const st = 이관.run(['--상태'], f.opts).tasks.find((t) => t.id === 'session-retro');
+    assert.equal(st.disabled, true);
+    assert.equal(st.restored, true);
+  } finally { f.cleanup(); }
+});
+
+test('이관: 되돌리기 중간 실패면 이번에 새로 만든 restored 정지 파일만 거두고 succeeded · failedId · rolledBack을 알린다(GB6 · CB5)', () => {
+  const f = migrationFixture();
+  try {
+    const r = 이관.run(['--실행'], f.opts);
+    const threadsStub = fs.readFileSync(path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md'));
+    fs.writeFileSync(path.join(f.stateDir, 'disabled-synk-daily-threads.flag'), 'disabled by hand\n');
+    const writeImpl = (p, text, opts) => {
+      if (p === path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md')) { const e = new Error('disk full'); e.code = 'ENOSPC'; throw e; }
+      return C.writeFileAtomic(p, text, opts);
+    };
+    let err;
+    try { 이관.run(['--되돌리기', r.backupDir], { ...f.opts, writeImpl }); } catch (e) { err = e; }
+    assert.ok(err);
+    assert.equal(err.code, 'RESTORE_PARTIAL');
+    assert.deepEqual(err.succeeded, ['session-retro']);
+    assert.equal(err.failedId, 'synk-daily-threads');
+    assert.deepEqual(err.rolledBack, ['synk-daily-threads']);
+    assert.ok(fs.existsSync(path.join(f.stateDir, 'restored-session-retro.flag')), '원복을 마친 대상은 restored 유지');
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'restored-synk-daily-threads.flag')), false, '실패 대상의 새 restored는 거둔다');
+    assert.equal(fs.readFileSync(path.join(f.stateDir, 'disabled-synk-daily-threads.flag'), 'utf8'), 'disabled by hand\n', '수동 정지 파일 불변');
+    assert.ok(fs.readFileSync(path.join(f.appTasksDir, 'synk-daily-threads', 'SKILL.md')).equals(threadsStub), '실패 대상 앱은 스텁 그대로');
+    assert.ok(!C.isStoppedStub(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'), 'utf8')), '앞 대상은 원복됨');
+    // 잠금은 모두 풀렸다
+    for (const id of ['session-retro', 'synk-daily-threads']) {
+      const l = OS잠금(path.join(f.stateDir, 'locks', `task-${id}.lock.sqlite`));
+      assert.equal(l.busy, undefined);
+      l.풀기();
+    }
+    // 실패 대상의 restored가 원래 있었으면(이번에 만든 것이 아니면) 거두지 않는다
+    fs.writeFileSync(path.join(f.stateDir, 'restored-synk-daily-threads.flag'), 'restored earlier\n');
+    try { 이관.run(['--되돌리기', r.backupDir], { ...f.opts, writeImpl }); } catch (e) { err = e; }
+    assert.deepEqual(err.rolledBack, []);
+    assert.equal(fs.readFileSync(path.join(f.stateDir, 'restored-synk-daily-threads.flag'), 'utf8'), 'restored earlier\n');
+  } finally { f.cleanup(); }
+});
+
+test('이관: --켜기 <id>는 원복 상태 · 앱 예약 활성 · 정본 이상이면 거절한다(GB3 · CB6)', () => {
+  const f = migrationFixture();
+  try {
+    const r = 이관.run(['--실행'], f.opts);
+    이관.run(['--끄기', 'session-retro'], f.opts);
+    이관.run(['--되돌리기', r.backupDir, '--대상', 'session-retro'], f.opts);
+    assert.throws(() => 이관.run(['--켜기', 'session-retro'], f.opts), (e) => e.code === 'ENABLE_REFUSED' && /원복 상태/.test(e.message) && /앱 예약이 아직 살아 있음/.test(e.message));
+    assert.ok(fs.existsSync(path.join(f.stateDir, 'disabled-session-retro.flag')), '거절하면 수동 정지 파일도 그대로');
+    // 다시 이관하면 restored만 지워지고 수동 정지는 남는다 → 이제 켤 수 있다
+    const again = 이관.run(['--실행'], { ...f.opts, now: new Date('2026-12-06T12:00:00Z') });
+    assert.deepEqual(again.stillDisabled, ['session-retro']);
+    이관.run(['--켜기', 'session-retro'], f.opts);
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'disabled-session-retro.flag')), false);
+    // 앱만 살아 있어도 거절
+    이관.run(['--끄기', 'synk-daily-threads'], f.opts);
+    f.writeApp('synk-daily-threads');
+    assert.throws(() => 이관.run(['--켜기', 'synk-daily-threads'], f.opts), /앱 예약이 아직 살아 있음/);
+  } finally { f.cleanup(); }
+});
+
+// ── 실행기: 드라이런 읽기 전용 · 앱 미정지 차단 · 시간 한도 · fail-closed 삭제 · 파이프 · 알림 ──
+
+function snapshotTree(dir) {
+  const out = {};
+  const walk = (d) => {
+    let es;
+    try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of es) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { out[path.relative(dir, p) + '/'] = ''; walk(p); } else out[path.relative(dir, p)] = fs.readFileSync(p).toString('base64');
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+test('실행: 드라이런은 정지 · 지시문 오류 · 앱 미정지 · 잠금 바쁨 어느 분기에서도 상태 · 알림 · 폴더를 건드리지 않는다(GB12 · CB3)', async () => {
+  const f = fixture();
+  try {
+    const sent = [];
+    const run = (id, extra = {}) => f.run(id, { dryRun: true, notifyImpl: async (t) => { sent.push(t); return { ok: true }; }, ...extra });
+    // 상태 폴더가 아예 없을 때 — NOT_MIGRATED · STUB_OR_MISSING도 폴더를 만들지 않는다
+    f.writeApp('session-retro');
+    let r = await run('session-retro');
+    assert.equal(r.status, 'not_migrated');
+    assert.equal(r.dryRun, true);
+    assert.equal(r.exitCode, 2);
+    r = await run('synk-daily-lab');
+    assert.equal(r.status, 'stub_or_missing');
+    assert.equal(fs.existsSync(f.stateDir), false, '상태 폴더조차 만들지 않는다');
+    // 정본이 있는 상태에서 분기마다 스냅숏이 같다
+    f.writeSkill('session-retro');
+    f.writeSkill('synk-daily-threads', C.makeStoppedStub({ id: 'synk-daily-threads', targetDesc: 'x', migratedAt: 'y' }));
+    const snap = () => snapshotTree(f.stateDir);
+    const before = snap();
+    r = await run('session-retro');
+    assert.equal(r.status, 'app_not_stopped', '앱 예약이 원본이면 드라이런도 차단으로 보인다');
+    r = await run('synk-daily-threads');
+    assert.equal(r.status, 'stub_or_missing');
+    assert.deepEqual(snap(), before, '지시문 오류 · 앱 미정지 분기도 아무것도 쓰지 않는다');
+    fs.writeFileSync(path.join(f.stateDir, 'restored-session-retro.flag'), 'restored x\n');
+    fs.writeFileSync(path.join(f.stateDir, 'disabled-synk-daily-threads.flag'), 'disabled x\n');
+    const before2 = snap();
+    r = await run('session-retro');
+    assert.equal(r.status, 'disabled');
+    assert.equal(r.flag, 'restored-session-retro.flag');
+    r = await run('synk-daily-threads');
+    assert.equal(r.status, 'disabled');
+    assert.deepEqual(snap(), before2);
+    fs.rmSync(path.join(f.stateDir, 'restored-session-retro.flag'));
+    fs.rmSync(path.join(f.stateDir, 'disabled-synk-daily-threads.flag'));
+    // 잠금 바쁨 — 잠금 파일이 이미 있을 때만 잠가 본다
+    fs.rmSync(path.join(f.appTasksDir, 'session-retro'), { recursive: true });
+    const lock = OS잠금(path.join(f.stateDir, 'locks', 'task-session-retro.lock.sqlite'));
+    const withLock = snap();
+    try {
+      r = await run('session-retro');
+      assert.equal(r.status, 'skipped_busy');
+      assert.equal(r.dryRun, true);
+    } finally { lock.풀기(); }
+    assert.deepEqual(Object.keys(snap()).sort(), Object.keys(withLock).sort());
+    r = await run('session-retro');
+    assert.equal(r.status, 'dry_run');
+    assert.equal(r.plan.taskLock, 'acquired');
+    assert.equal(r.plan.outerLimitMin, 130 + 60);
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'state.json')), false, '어느 분기에서도 state.json을 쓰지 않는다');
+    assert.equal(sent.length, 0);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 정본이 멀쩡해도 앱 예약 SKILL.md가 스텁이 아니면 APP_NOT_STOPPED, 읽기 오류면 APP_READ_ERROR로 워커를 띄우지 않는다(GB3)', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('session-retro');
+    const args = f.out('args.json');
+    f.writeApp('session-retro');
+    let r = await f.run('session-retro', { workDir: f.ext, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'app_not_stopped');
+    assert.equal(r.error, 'APP_NOT_STOPPED');
+    assert.equal(r.exitCode, 2);
+    assert.equal(fs.existsSync(args), false, '앱과 이중 실행하지 않는다');
+    assert.equal(C.readState(f.stateDir).tasks['session-retro'].lastStatus, 'app_not_stopped');
+    // 읽기 오류(SKILL.md가 폴더)
+    fs.rmSync(path.join(f.appTasksDir, 'session-retro'), { recursive: true });
+    fs.mkdirSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'), { recursive: true });
+    r = await f.run('session-retro', { workDir: f.ext, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'app_read_error');
+    assert.equal(fs.existsSync(args), false);
+    // 스텁이면 돈다 · 없어도 돈다
+    fs.rmSync(path.join(f.appTasksDir, 'session-retro'), { recursive: true });
+    f.writeApp('session-retro', C.makeStoppedStub({ id: 'session-retro', targetDesc: 'x', migratedAt: 'y' }));
+    r = await f.run('session-retro', { workDir: f.ext, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'ok');
+    fs.rmSync(path.join(f.appTasksDir, 'session-retro'), { recursive: true });
+    r = await f.run('session-retro', { workDir: f.ext });
+    assert.equal(r.status, 'ok');
+    // 정본 읽기 오류
+    fs.rmSync(path.join(f.stateDir, 'skills', 'session-retro'), { recursive: true });
+    fs.mkdirSync(path.join(f.stateDir, 'skills', 'session-retro', 'SKILL.md'), { recursive: true });
+    r = await f.run('session-retro', { workDir: f.ext });
+    assert.equal(r.status, 'read_error');
+    assert.equal(r.exitCode, 2);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 절대 마감까지 정리 몫 + 1분이 안 남으면 워커를 띄우지 않고 skipped_budget_exhausted(종료 0)(GB13 · CB1)', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('session-retro');
+    const args = f.out('args.json');
+    const r = await f.run('session-retro', { workDir: f.ext, outerLimitMs: 14 * 60_000 + 30_000, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'skipped_budget_exhausted');
+    assert.equal(r.exitCode, 0);
+    assert.equal(fs.existsSync(args), false);
+    assert.equal(C.readState(f.stateDir).tasks['session-retro'].consecutiveFailures, undefined, '실패로 세지 않는다');
+    // 슬롯 기다림도 마감 안으로 묶인다 — 슬롯이 잡혀 있으면 45분이 아니라 곧바로 건너뛴다
+    f.writeSkill('synk-daily-threads');
+    const slot = OS잠금(path.join(f.stateDir, 'locks', 'group-browser-publish-slot-0.lock.sqlite'));
+    const t0 = Date.now();
+    let s;
+    try { s = await f.run('synk-daily-threads', { workDir: f.ext, slotWaitMs: 60_000, outerLimitMs: 15 * 60_000 }); } finally { slot.풀기(); }
+    assert.equal(s.status, 'skipped_slot_busy');
+    assert.ok(Date.now() - t0 < 5000, '마감에 묶여 오래 기다리지 않는다');
+  } finally { f.cleanup(); }
+});
+
+test('실행: 예약사본 끝이 JSON을 내지 않으면(null) 워크트리를 지우지 않는다(GB1 · GA3 · CA4)', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    const r = await f.run('session-retro', { env: { FAKE_END_JSON: '' } });
+    assert.ok(r.preservedWorktree && fs.existsSync(r.preservedWorktree));
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /"endOk":false/);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 지우기 직전 재확인에 새 파일이 보이면 남기고, git worktree remove는 --force 없이 불러 그 사이 생긴 파일도 지킨다(GB2 · CB2)', async () => {
+  const { spawnSync } = require('node:child_process');
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    const removes = [];
+    // ① 재확인(status --porcelain=v1) 직전에 추적 안 된 파일이 생긴다 → 재확인이 잡는다
+    const atRecheck = (cmd, args, opts) => {
+      if (cmd === 'git' && args.includes('--porcelain=v1')) fs.writeFileSync(path.join(args[1], 'late.txt'), 'late');
+      if (cmd === 'git' && args.includes('worktree') && args.includes('remove')) removes.push(args);
+      return spawnSync(cmd, args, opts);
+    };
+    let r = await f.run('session-retro', { spawnSyncImpl: atRecheck });
+    assert.ok(r.preservedWorktree && fs.existsSync(path.join(r.preservedWorktree, 'late.txt')));
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /지우기 직전 재확인/);
+    assert.deepEqual(removes, [], '재확인에서 멈추면 remove를 부르지 않는다');
+    // ② 재확인 뒤 remove 바로 직전에 생긴다 → --force가 없어 git이 거절한다
+    const atRemove = (cmd, args, opts) => {
+      if (cmd === 'git' && args.includes('worktree') && args.includes('remove')) {
+        removes.push(args);
+        fs.writeFileSync(path.join(args[args.length - 1], 'race.txt'), 'race');
+      }
+      return spawnSync(cmd, args, opts);
+    };
+    r = await f.run('session-retro', { spawnSyncImpl: atRemove });
+    assert.equal(removes.length, 1);
+    assert.ok(!removes[0].includes('--force'), '--force를 쓰지 않는다');
+    assert.ok(r.preservedWorktree && fs.existsSync(path.join(r.preservedWorktree, 'race.txt')), 'git이 거절해 파일이 남는다');
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /worktree remove 실패/);
+    // ③ 무시된(.tmp) 파일만 있으면 --force 없이도 지운다
+    r = await f.run('session-retro', { env: { FAKE_MODE: 'tmpvideo' } });
+    assert.equal(r.preservedWorktree, null);
+  } finally { f.cleanup(); }
+});
+
+test('실행: 워커는 끝났는데 손자가 출력 파이프를 쥐고 있어도 정한 시간 뒤 파이프를 끊고 끝난다(CB8)', async () => {
+  const f = fixture();
+  let kidPid = null;
+  try {
+    f.writeSkill('session-retro');
+    const pidFile = f.out('orphan.pid');
+    const t0 = Date.now();
+    const r = await f.run('session-retro', { workDir: f.ext, closeGraceMs: 300, env: { FAKE_MODE: 'orphanpipe', FAKE_KID_PID: pidFile } });
+    kidPid = Number(fs.readFileSync(pidFile, 'utf8'));
+    assert.equal(r.status, 'ok');
+    assert.equal(r.exitCode, 0);
+    assert.ok(Date.now() - t0 < 15_000, '손자가 20초 자도 기다리지 않는다');
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /출력 파이프가/);
+  } finally {
+    if (kidPid) { try { process.kill(kidPid, 'SIGKILL'); } catch { /* 이미 끝 */ } }
+    f.cleanup();
+  }
+});
+
+test('실행: 알림은 { ok: true }일 때만 성공 — undefined · {} · { ok: false }는 쿨다운을 쓰지 않고, 실패 회차는 lastFailAt을 남긴다(CA5 · CA1)', async () => {
+  const f = fixture();
+  try {
+    f.writeSkill('synk-daily-threads');
+    let reply;
+    const sent = [];
+    const o = { workDir: f.ext, env: { FAKE_MODE: 'limit' }, notifyImpl: async (t) => { sent.push(t); return reply; } };
+    for (const v of [undefined, {}, { ok: false }, { ok: 'yes' }, null]) {
+      reply = v;
+      const r = await f.run('synk-daily-threads', o);
+      assert.equal(r.notified, false, JSON.stringify(v));
+      assert.equal(C.readState(f.stateDir).tasks['synk-daily-threads'].lastAllLimitedAlertAt, undefined);
+    }
+    assert.equal(sent.length, 5);
+    const t = C.readState(f.stateDir).tasks['synk-daily-threads'];
+    assert.ok(t.lastFailAt);
+    assert.equal(t.lastFailExitCode, 3);
+    reply = { ok: true };
+    const r = await f.run('synk-daily-threads', o);
+    assert.equal(r.notified, true);
+    assert.ok(C.readState(f.stateDir).tasks['synk-daily-threads'].lastAllLimitedAlertAt);
+  } finally { f.cleanup(); }
+});
+
+test('아침 점검: 클로드 예약 — restored 정지는 끈 작업, 전부 한도는 36시간 안 실패만, 오래 안 돈 작업(GA4 · GA5 · CA1)', () => {
+  const f = fixture();
+  try {
+    fs.mkdirSync(f.stateDir, { recursive: true });
+    const file = path.join(f.stateDir, 'state.json');
+    const 지금 = new Date('2026-12-06T09:00:00Z');
+    const h = (n) => new Date(지금.getTime() - n * 3600_000).toISOString();
+    fs.writeFileSync(file, JSON.stringify({ tasks: {
+      // 하루 전 한도 소진 뒤 슬롯 건너뜀 — 여전히 한도 경보
+      'synk-daily-threads': { lastExitCode: 0, lastStatus: 'skipped_slot_busy', consecutiveFailures: 1, lastFailExitCode: 3, lastFailAt: h(20), lastRunAt: h(1) },
+      // 주간 작업이 5일 전 한도 — 이제 울리지 않는다
+      'synk-tistory-pulse-solio-weekly': { lastExitCode: 3, consecutiveFailures: 1, lastFailExitCode: 3, lastFailAt: h(120), lastRunAt: h(120) },
+      // 원복 정지 중 — 한도 · 연속 실패 · 미실행 모두 조용
+      'session-retro': { lastExitCode: 1, consecutiveFailures: 4, lastFailAt: h(1), lastRunAt: h(100) },
+      // 매일 작업이 60시간째 안 돎
+      'synk-daily-lab': { lastExitCode: 0, consecutiveFailures: 0, lastRunAt: h(60) },
+      // 주간 작업은 8일까지 기다린다
+      'synk-friday-judgment': { lastExitCode: 0, consecutiveFailures: 0, lastRunAt: h(100) },
+      // 주간 작업 9일
+      'synk-monday-trend-scan-2': { lastExitCode: 0, consecutiveFailures: 0, lastRunAt: h(40) },
+    } }));
+    fs.writeFileSync(path.join(f.stateDir, 'restored-session-retro.flag'), 'restored x\n');
+    const 문제 = 아침점검.클로드예약건강점검({ 상태파일: file, 지금 });
+    const all = 문제.join('\n');
+    assert.match(all, /synk-daily-threads: 구독 계정이 모두 한도/);
+    assert.doesNotMatch(all, /synk-tistory-pulse-solio-weekly/);
+    assert.doesNotMatch(all, /session-retro/);
+    assert.match(all, /synk-daily-lab: 오래 안 돈 작업\(60시간째/);
+    assert.doesNotMatch(all, /synk-friday-judgment/);
+    assert.doesNotMatch(all, /synk-monday-trend-scan-2/);
+    // 주간 작업도 8일을 넘으면
+    const cat = { tasks: [{ id: 'synk-friday-judgment', mode: 'local-rotate', schedule: { type: 'weekly', days: ['Friday'], times: ['10:00'] } }] };
+    fs.writeFileSync(file, JSON.stringify({ tasks: { 'synk-friday-judgment': { lastExitCode: 0, lastRunAt: h(200) } } }));
+    assert.match(아침점검.클로드예약건강점검({ 상태파일: file, 지금, 목록: cat }).join('\n'), /synk-friday-judgment: 오래 안 돈 작업/);
+    // 전체 정지 중이면 미실행은 알리지 않는다
+    fs.writeFileSync(path.join(f.stateDir, 'disabled.flag'), '');
+    assert.deepEqual(아침점검.클로드예약건강점검({ 상태파일: file, 지금, 목록: cat }), ['클로드 예약 자동 순환이 전체 정지(disabled.flag)되어 있음']);
+  } finally { f.cleanup(); }
+});

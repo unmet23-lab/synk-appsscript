@@ -830,6 +830,36 @@ test('만료 D-7 · Claude 앱 계정 85%: 문제가 없으면 조용하고, 있
   }
 });
 
+test('클로드 예약 · 티스토리 세션: 이상이 있을 때만 아침 점검 알림에 합류하고, 미설치면 조용하다', async () => {
+  const 환경 = 임시장환경();
+  try {
+    const 클로드 = path.join(환경.dir, 'claude-sched', 'state.json');
+    const 티스토리 = path.join(환경.dir, 'tistory-keepalive', 'state.json');
+    let sent = [];
+    let r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, claudeSchedStateFile: 클로드, tistoryKeepaliveStateFile: 티스토리 });
+    assert.equal(r.status, 'ok');
+    assert.equal(sent.length, 0);
+
+    fs.mkdirSync(path.dirname(클로드), { recursive: true });
+    fs.mkdirSync(path.dirname(티스토리), { recursive: true });
+    fs.writeFileSync(클로드, JSON.stringify({ tasks: { 'synk-daily-threads': { lastExitCode: 3, consecutiveFailures: 1, lastFailExitCode: 3, lastFailAt: new Date(new Date(환경.now).getTime() - 3600_000).toISOString(), lastRunAt: new Date(new Date(환경.now).getTime() - 3600_000).toISOString() } } }));
+    fs.writeFileSync(티스토리, JSON.stringify({ status: 'need_password', consecutiveFailures: 1 }));
+    sent = [];
+    r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, claudeSchedStateFile: 클로드, tistoryKeepaliveStateFile: 티스토리 });
+    assert.equal(r.status, 'sent');
+    assert.deepEqual([...r.attentionIds].sort(), ['claude-sched-health', 'tistory-keepalive-health']);
+    assert.match(sent[0].text, /synk-daily-threads: 구독 계정이 모두 한도/);
+    assert.match(sent[0].text, /티스토리 카카오 비밀번호 다시 로그인 필요/);
+
+    // 점검 함수가 던져도 아침 점검은 막히지 않는다
+    sent = [];
+    r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, claudeSchedCheck: () => { throw new Error('x'); }, skipTistoryKeepaliveCheck: true });
+    assert.equal(r.status, 'ok');
+  } finally {
+    환경.지우기();
+  }
+});
+
 test('만료 임박 5건이면 다섯째 항목의 별칭과 만료일까지 아침 점검 글에서 잘리지 않는다(12-06 GA10)', async () => {
   const 환경 = 임시장환경('2026-12-20T00:00:00.000Z'); // KST 12-20 09:00
   try {
@@ -874,4 +904,51 @@ test('만료 D-7 · Claude 85% 경보는 다른 알림이 8건 넘게 쌓여도 
   } finally {
     환경.지우기();
   }
+});
+
+test('티스토리 세션: 성공 기록 전 초기 양보(busy_clip · busy)는 처음 본 지 24시간 안이면 조용하고, 넘으면 알린다(GA6)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-아침-티스토리-'));
+  try {
+    const f = path.join(dir, 'state.json');
+    const 지금 = new Date('2026-12-06T09:00:00Z');
+    const h = (n) => new Date(지금.getTime() - n * 3600_000).toISOString();
+    const 점검 = (v) => { fs.writeFileSync(f, JSON.stringify(v)); return 아침점검.티스토리세션건강점검({ 상태파일: f, 지금 }); };
+    // 첫 회차부터 네이버 클립에 양보만 함(status 없음) — 6시간
+    assert.deepEqual(점검({ firstSeenAt: h(6), lastSkippedAt: h(1), lastSkipReason: 'busy_clip', consecutiveFailures: 0 }), []);
+    assert.deepEqual(점검({ firstSeenAt: h(6), lastSkipReason: 'busy' }), []);
+    assert.deepEqual(점검({ lastStatus: 'busy_clip', consecutiveFailures: 0, lastRunAt: h(3) }), []);
+    // 24시간이 지나도 성공이 없으면 알린다
+    assert.match(점검({ firstSeenAt: h(30), lastSkipReason: 'busy_clip', consecutiveFailures: 0 })[0], /성공 기록 없음/);
+    // 실패 상태면 유예하지 않는다
+    assert.match(점검({ firstSeenAt: h(2), status: 'aside_offline', lastSkipReason: 'busy_clip', consecutiveFailures: 1 })[0], /성공 기록 없음/);
+    // 처음 시각을 모르면 유예하지 않는다
+    assert.match(점검({ lastSkipReason: 'busy_clip' })[0], /성공 기록 없음/);
+    // lastSuccessAt도 성공으로 본다
+    assert.deepEqual(점검({ status: 'already', lastSuccessAt: h(2), consecutiveFailures: 0 }), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('클로드 예약: 전부 한도는 최근 36시간 안 실패만 — 슬롯 건너뜀 뒤에도 유지, 오래된 주간 한도는 조용(GA5 · CA1)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-아침-클로드-'));
+  try {
+    const f = path.join(dir, 'state.json');
+    const 지금 = new Date('2026-12-06T09:00:00Z');
+    const h = (n) => new Date(지금.getTime() - n * 3600_000).toISOString();
+    const 점검 = (t) => { fs.writeFileSync(f, JSON.stringify({ tasks: { x: t } })); return 아침점검.클로드예약건강점검({ 상태파일: f, 지금, 목록: null }); };
+    assert.match(점검({ lastExitCode: 3, consecutiveFailures: 1, lastFailExitCode: 3, lastFailAt: h(35) })[0], /x: 구독 계정이 모두 한도/);
+    assert.match(점검({ lastExitCode: 0, lastStatus: 'skipped_slot_busy', consecutiveFailures: 1, lastFailExitCode: 3, lastFailAt: h(10), lastRunAt: h(1) })[0], /모두 한도/);
+    assert.deepEqual(점검({ lastExitCode: 3, consecutiveFailures: 1, lastFailExitCode: 3, lastFailAt: h(37) }), []);
+    assert.deepEqual(점검({ lastExitCode: 3, consecutiveFailures: 1 }), [], '시각이 없으면 한도 경보를 내지 않는다');
+    assert.deepEqual(점검({ lastExitCode: 0, consecutiveFailures: 0, lastFailExitCode: 3, lastFailAt: h(2) }), [], '성공으로 연속 실패가 0이면 조용');
+    // 양성 대조: 정지 파일이 없으면 연속 실패를 알린다(CA2)
+    assert.match(점검({ lastExitCode: 1, consecutiveFailures: 5, lastFailAt: h(1) })[0], /x: 5번 연속 실패/);
+    // 원복 정지 파일이 있으면 끈 작업
+    fs.writeFileSync(path.join(dir, 'restored-x.flag'), 'restored\n');
+    assert.deepEqual(점검({ lastExitCode: 1, consecutiveFailures: 5, lastFailAt: h(1) }), []);
+    // 정지 파일을 푼 뒤 옛 lastStatus: 'disabled'만 남아 며칠 안 돌면 미실행 경보(CB3 · CA2)
+    fs.rmSync(path.join(dir, 'restored-x.flag'));
+    fs.writeFileSync(f, JSON.stringify({ tasks: { x: { lastStatus: 'disabled', lastRunAt: h(72) } } }));
+    const 목록 = { tasks: [{ id: 'x', mode: 'local-rotate', schedule: { type: 'daily' } }] };
+    assert.match(아침점검.클로드예약건강점검({ 상태파일: f, 지금, 목록 }).join('\n'), /x: 오래 안 돈 작업\(72시간째/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
