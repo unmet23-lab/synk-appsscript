@@ -498,7 +498,11 @@ export function 화면HTML(문서, 파일들, 쪽) {
   if (스크립트.some(n => String(속성(n, 'type') || '').trim().toLowerCase() === 'importmap')) {
     throw new Error('공개 사본 HTML에는 importmap을 쓸 수 없습니다.');
   }
-  const 앱 = 하나(활성스크립트.filter(n => 속성(n,'type') === 'module' && /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'))), '화면 앱');
+  const 앱조건 = n => 속성(n,'type') === 'module' && /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'));
+  const 활성앱 = 활성스크립트.filter(앱조건);
+  const 전체앱 = 스크립트.filter(앱조건);
+  if (전체앱.length !== 활성앱.length) throw new Error('템플릿 안에 화면 앱 스크립트를 둘 수 없습니다.');
+  const 앱 = 하나(활성앱, '화면 앱');
   const 방문 = 활성스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
   const 전체방문 = 스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
   if (전체방문.length !== 방문.length || 방문.length > 1 || (방문.length && (속성(방문[0],'src') !== 방문자산 || 속성(방문[0],'type') !== 'module'))) throw new Error('방문 송신 파일의 판이나 로드 횟수가 달라졌습니다.');

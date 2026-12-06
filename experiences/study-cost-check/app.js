@@ -210,7 +210,7 @@ function chooseFunds(manwon) {
   pendingOpen = false;
   setState({ fundsManwon: manwon, screen: 'result' });
   if (opening) {
-    try { history.pushState({ studyCheck: 'result' }, ''); } catch { /* 기록을 못 남겨도 화면은 연다 */ }
+    try { if (history.state?.studyCheck !== 'result') history.pushState({ studyCheck: 'result' }, ''); } catch { /* 기록을 못 남겨도 화면은 연다 */ }
     window.scrollTo(0, 0);
     root.querySelector('.hero h1')?.focus({ preventScroll: true });
   }
@@ -771,7 +771,9 @@ async function doCopy() {
   const seq = ++copySeq;
   const rev = stateRev;
   const startedOnCopyBtn = document.activeElement?.id === 'btn-copy';
-  const summaryText = buildSummary(lastResult || evaluate(state), state.lang);
+  const fresh = evaluate(state);
+  if (lastResult && fresh.today !== lastResult.today) refresh();
+  const summaryText = buildSummary(lastResult || fresh, state.lang);
   // 대체 복사(execCommand) 직전에 묻는다: 더 새 복사가 없고 조건도 그대로인가.
   const isStillCurrent = () => seq === copySeq && rev === stateRev;
   const ok = await copyText(summaryText, isStillCurrent);
@@ -783,7 +785,7 @@ async function doCopy() {
 }
 
 window.addEventListener('popstate', (ev) => {
-  if (ev.state && ev.state.studyCheck === 'result' && isReady(state)) {
+  if (ev.state && ev.state.studyCheck === 'result' && state.track && state.topik !== null) {
     if (state.screen !== 'result') { copyStatus = null; fundsDraft = null; setState({ screen: 'result' }); }
   } else if (state.screen === 'result') {
     copyStatus = null; fundsDraft = null; setState({ screen: 'input' });

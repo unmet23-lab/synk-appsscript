@@ -807,12 +807,17 @@ test('[4차 B6] 몽골어 2번 질문은 짧은 제목과 시험 이름 부제�
   assert.match(app, /L\('q2'\), el\('small', \{ class: 'label-sub', text: L\('q2Hint'\) \}\)/);
 });
 
-test('[마감 P1] 화면과 복사표 일치, popstate 앞으로 가기 복원, 과정·급수 선택 시 needFirst 해제, 1,000원 기준 환율 안내', () => {
+test('[마감 P1] 화면과 복사표 자정 갱신·일치, popstate 앞으로 가기 복원, 과정·급수 선택 시 needFirst 해제, 1,000원 기준 환율·생활비·KVAC 요약 안내', () => {
   const app = readText('app.js');
-  assert.match(app, /const summaryText = buildSummary\(lastResult \|\| evaluate\(state\), state\.lang\);/);
-  assert.match(app, /ev\.state && ev\.state\.studyCheck === 'result' && isReady\(state\)/);
+  assert.match(app, /if \(lastResult && fresh\.today !== lastResult\.today\) refresh\(\);/);
+  assert.match(app, /const summaryText = buildSummary\(lastResult \|\| fresh, state\.lang\);/);
+  assert.match(app, /ev\.state && ev\.state\.studyCheck === 'result' && state\.track && state\.topik !== null/);
+  assert.match(app, /if \(history\.state\?\.studyCheck !== 'result'\) history\.pushState/);
   assert.match(app, /if \(next\.track && next\.topik !== null\) needFirst = false;/);
-  assert.match(t('ko', 'fxHint'), /1,000원 기준[\s\S]*2720/);
-  assert.match(t('en', 'fxHint'), /₩1,000[\s\S]*2720/);
-  assert.match(t('mn', 'fxHint'), /₩1,000[\s\S]*2720/);
+  assert.match(t('ko', 'fxPlaceholder'), /2720.*1,000원/);
+  assert.match(t('en', 'fxPlaceholder'), /2720.*₩1,000/);
+  assert.match(t('mn', 'fxPlaceholder'), /2720.*₩1,000/);
+  assert.match(t('ko', 'foldProof', { issued: 14, held: 30 }), /발급일 기준.*심사 끝까지/);
+  assert.match(t('mn', 'foldProof', { issued: 14, held: 30 }), /авсан өдрийн байдлаар.*визийн шалгалт дуустал/);
+  assert.match(t('ko', 'livingInput'), /기숙사비 제외/);
 });

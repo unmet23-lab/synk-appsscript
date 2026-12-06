@@ -552,9 +552,10 @@ test('img와 source의 srcset 후보마다 공개 사본에 있는 자산인지 
   for (const 값 of ['./a.png 480w, ./b.png 1x', './a.png 480w 300h, ./b.png', './a.png 1x, ./b.png 2x\u00a0']) {
     assert.throws(() => srcset주소들(값), /srcset/, JSON.stringify(값));
   }
-  // <template> 안의 비활성 <script>는 화면 앱이나 방문 송신으로 인정하지 않는다.
-  assert.throws(() => 화면HTML('<template><script type="module" src="./app.js"></script></template>', 파일들, 업무), /화면 앱/);
-  assert.throws(() => 화면HTML('<script type="module" src="./app.js"></script><template><script type="module" src="/assets/js/visit-count.js"></script></template>', 파일들, 업무), /방문 송신/);
+  // <template> 안의 비활성·선언적 섀도 <script>는 화면 앱이나 방문 송신으로 인정·허용하지 않는다.
+  assert.throws(() => 화면HTML('<template><script type="module" src="./app.js"></script></template>', 파일들, 업무), /템플릿 안에 화면 앱/);
+  assert.throws(() => 화면HTML('<script type="module" src="./app.js"></script><div><template shadowrootmode="open"><script type="module" src="./app.js?shadow"></script></template></div>', 파일들, 업무), /템플릿 안에 화면 앱/);
+  assert.throws(() => 화면HTML('<script type="module" src="./app.js"></script><template><script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script></template>', 파일들, 업무), /방문 송신/);
   // HTML 표준의 음 아닌 정수는 선행 0을 허용한다. 0800w는 800w이고, 0w와 00w는 0이라 거부한다.
   assert.deepEqual(srcset주소들('./a.png 0800w'), ['./a.png']);
   assert.deepEqual(srcset주소들('./a.png 0800w 0300h, ./b.png 1600w'), ['./a.png', './b.png']);
