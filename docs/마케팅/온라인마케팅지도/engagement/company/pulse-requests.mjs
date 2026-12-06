@@ -724,12 +724,12 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     const strict=action==='request_submit',answers=normalizeRequestAnswers(input.answers,{strict}),{consent,rights,...kept}=answers;
     if(strict&&!(consent&&rights))throw fail('동의 칸을 확인해 주세요.');
     /* GD5(v3): 결제를 확인한 의뢰는 확인 전이라도 패키지를 바꾸지 않는다 — 결제한 구성과 만드는 구성이 갈리지 않게. */ const lockedPkg=request.answers?.package||''; /* GE6(v4): 미정('' · ask)으로 결제가 확인된 의뢰는 고객이 실제 구성을 채울 수 있고, 한 번 정해지면 잠근다. */ if(requestPaid(request)&&lockedPkg&&lockedPkg!=='ask'&&(kept.package??'')!==lockedPkg)throw fail('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.',409);
-    /* GE2(v4): 저장 중 이메일이 바뀌면 앞 주소에 받은 후속 안내 동의를 끈다 — 새 주소의 동의는 보낼 때 고객이 다시 체크해야 선다. */ if(!strict&&request.answers?.marketingConsent===true&&String(request.answers?.email||'').trim().toLowerCase()!==String(kept.email||'').trim().toLowerCase())kept.marketingConsent=false;
+    /* GE2(v4 · 설계검토): 저장 중 이메일이 바뀌면 앞 주소에 받은 후속 안내 동의를 끄고, 동의한 주소(marketingConsentEmail)와 다른 주소로는 자동 저장만으로 동의가 다시 켜지지 않게 한다. */ const consentEmail=String(request.marketingConsentEmail??(request.answers?.marketingConsent===true?request.answers?.email:'')??'').trim().toLowerCase(),nextEmail=String(kept.email||'').trim().toLowerCase(); if(!strict&&kept.marketingConsent===true&&(!consentEmail||consentEmail!==nextEmail))kept.marketingConsent=false;
     // 판 4(설계 4-5 · 5판 D8): 방 안 의뢰서는 내 모델 다시 쓰기를 시작하지 않는다(스위치와 상관없이) — 다시 쓰기 의뢰로 생긴 프로젝트가 이미 고른 persona만 그대로 두고 카탈로그 모델 · 헤어를 비운다.
     if(kept.modelChoice==='persona'){if(!(object(row?.workspaceRequest)&&request.answers?.modelChoice==='persona'))throw fail('내 모델 다시 쓰기는 「내 모델」에서 시작해 주세요.',409);kept.models=[];kept.hair='';}
     /* 진단서 1차판(12-07): 보낼 때마다 다시 만든다 — 담당자가 올린 정밀판(source ai)은 핵심 진단 입력이 그대로일 때만 둔다(GD7: 제품 · 강조점이 바뀌면 옛 정밀판이 새 의뢰를 설명하지 않게). */ const before=request.answers||{},/* GD6(v3): 진단서에 적힌 입력 지문으로 비교한다 — 보내기 전 자동 저장(request_save)이 답을 먼저 바꿔 놓아도 옛 정밀판이 남지 않게. 지문이 없는 옛 진단서만 앞 답과 비교한다. */ sameCore=request.auditCard?.coreHash?request.auditCard.coreHash===auditCoreHash(kept):AUDIT_CORE_FIELDS.every(key=>(before[key]??'')===(kept[key]??''));
     const audit=strict&&!(request.auditCard?.source==='ai'&&sameCore)?{auditCard:auditFromAnswers(kept,now)}:{};
-    studio.request={...request,answers:kept,...(strict?{status:'submitted',number:request.number||requestNumber(now),submittedAt:request.submittedAt||now,consentAt:now}:{}),...audit,updatedAt:now};
+    studio.request={...request,answers:kept,...(strict?{status:'submitted',number:request.number||requestNumber(now),submittedAt:request.submittedAt||now,consentAt:now,marketingConsentEmail:kept.marketingConsent===true?nextEmail:''}:!kept.marketingConsent&&consentEmail&&consentEmail!==nextEmail?{marketingConsentEmail:''}:{}),...audit,updatedAt:now};
     return;
   }
   if(!studio.request)throw fail('의뢰서가 아직 없어요.',409);

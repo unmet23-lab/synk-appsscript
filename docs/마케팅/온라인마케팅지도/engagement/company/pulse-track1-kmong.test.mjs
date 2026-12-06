@@ -425,6 +425,7 @@ test('v4 연락처 보존 · 선결제 날 하나 · 이메일 동의 · 옛 크
   const mailStudio=studioOf({status:'writing',answers:answers({marketingConsent:true})});
   act(mailStudio,{action:'request_save',answers:answers({email:' BUYER@pulse-synthetic.test ',marketingConsent:true})},{staff:false});assert.equal(mailStudio.request.answers.marketingConsent,true);
   act(mailStudio,{action:'request_save',answers:answers({email:'other@pulse-synthetic.test',marketingConsent:true})},{staff:false});assert.equal(mailStudio.request.answers.marketingConsent,false,'새 주소에 앞 동의가 묻어가지 않는다');
+  act(mailStudio,{action:'request_save',answers:answers({email:'other@pulse-synthetic.test',marketingConsent:true})},{staff:false});assert.equal(mailStudio.request.answers.marketingConsent,false,'다음 자동 저장에서도 새 주소 동의가 되살아나지 않는다');
   act(mailStudio,{action:'request_submit',answers:{...answers({email:'other@pulse-synthetic.test',marketingConsent:true}),consent:true,rights:true}},{staff:false});assert.equal(mailStudio.request.answers.marketingConsent,true,'보낼 때 다시 체크하면 선다');
   // GE4: 안내를 거친 옛 크몽 결제도 메모에 크몽과 주문 번호가 함께 있으면 크몽이다. 은행 낱말이 있으면 아니다.
   const {kmongPaidRequest}=await import('./pulse-room-facts.mjs');
@@ -487,6 +488,6 @@ test('v4 의뢰서 선결제 문구 · 올리기 안내 · 크몽 한 줄 · 화
   const flow=src('request-flow.mjs');
   assert.ok(flow.includes("const state=(!error?.status||error.status===409)&&backend.sentState?await backend.sentState():'draft';"));
   assert.ok(flow.includes("sent=receipt;view.sending=false;rememberSent"));
-  assert.ok(flow.includes("if(!(ctx.prepaid&&ctx.paidPackage))a.package=group.package;"));assert.ok(flow.includes("package(el){if(ctx.prepaid&&ctx.paidPackage&&el.dataset.id!==ctx.paidPackage)"));
+  assert.ok(flow.includes("if(!ctx.paidPackage)a.package=group.package;"));assert.ok(flow.includes("package(el){if(ctx.paidPackage&&el.dataset.id!==ctx.paidPackage)"));
   assert.ok(src('views.mjs').includes("파일은 여기서 언제든 다시 받을 수 있어요.</p>${portfolioLine(s)}${reviewOpen(s)}"));
 });

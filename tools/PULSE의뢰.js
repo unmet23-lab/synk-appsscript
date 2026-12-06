@@ -245,7 +245,7 @@ const 단정경고 = /단정하면\s*안|단정하지\s*마|라고\s*쓰지\s*�
 const 단정 = /법적\s*(으로)?\s*(문제[가은는도]?\s*(없|안\s*됨|되지\s*않)|안전|괜찮)|100\s*%\s*(보장|안전|합법)|완벽(하게|히)?\s*(보장|합법)|무조건\s*(안전|합법|통과)|심의\s*(통과\s*)?보장|100%\s*guarante|legally\s*safe|guaranteed\s*results/i;
 // GE3(v3): 유니코드 줄표 · 전각 숫자를 먼저 ASCII로 바꾼 뒤 전화번호 꼴만 지운다(「2024-2025」 · 「1000000개」 같은 수는 그대로).
 // GF4: 괄호 지역번호 · 0505/0507 · 해외 번호도 지우고, 「1500-2000mAh」 · 「15000000개」 같은 수치는 그대로 둔다.
-const 전화 = /(?<!\d)(?:\+?82[\s.-]*\(?0?\)?|\(?0)(?:1[016789]|2|[3-6]\d|50\d?|70|80)\)?[\s.-]*\d{3,4}[\s.-]*\d{4}(?!\d)|(?<!\d)\+[1-9]\d{0,2}[\s.-]*(?:\(\d{1,4}\)|\d{1,4})[\s.-]*\d{2,4}[\s.-]*\d{3,4}(?!\d)|(?<!\d)1[568]\d{2}[\s.-]\d{4}(?![\dA-Za-z가-힣])/g;
+const 전화 = /(?<!\d)(?:\+?82[\s.-]*\(?0?\)?|\(?0)(?:1[016789]|2|[3-6]\d|50\d?|70|80)\)?[\s.-]*\d{3,4}[\s.-]*\d{4}(?!\d)|(?<!\d)\+[1-9]\d{0,2}[\s.-]*(?:\(\d{1,4}\)|\d{1,4})[\s.-]*\d{2,4}[\s.-]*\d{3,4}(?!\d)|(?<!\d)1[568]\d{2}[\s.-]?\d{4}(?!\d|\s*(?:mAh|Wh|kW|mL|ml|mg|kg|cm|mm|km|Hz|[WVAgL])(?![A-Za-z])|\s*[원개장명건회년월일시분초%배])/g;
 function 연락처빼기(글) {
   return 글
     .replace(/[‐-―−﹘﹣－]/g, '-')
@@ -262,7 +262,8 @@ function 진단서만(카드) {
   const 이름 = (값, 길이) => 다듬기(값, 길이);
   const 목록 = (값) => (Array.isArray(값) ? 값 : []);
   const strengths = 목록(카드.strengths).map((v) => 글(typeof v === 'string' ? v : v?.text, 160)).filter(Boolean).slice(0, 3);
-  const risks = 목록(카드.risks).map((v) => (typeof v === 'string' ? { word: 이름(v, 40), why: '', suggest: '' } : { word: 이름(v?.word, 40), why: (() => { const 남은 = 이름(v?.why, 200); return 안전단정.test(남은) && !단정경고.test(남은) ? '' : 남은; })(), suggest: 글(v?.suggest, 200) })).filter((v) => v.word).slice(0, 5);
+  const 이유 = (값, 길이) => 이름(값, 길이).split(/(?<=[.!?。])\s+/).filter((문장) => 문장 && !(안전단정.test(문장) && !단정경고.test(문장))).join(' ').trim();
+  const risks = 목록(카드.risks).map((v) => (typeof v === 'string' ? { word: 이름(v, 40), why: '', suggest: '' } : { word: 이름(v?.word, 40), why: 이유(v?.why, 200), suggest: 글(v?.suggest, 200) })).filter((v) => v.word).slice(0, 5);
   const hooks = 목록(카드.hooks).map((v, i) => (typeof v === 'string' ? { type: 진단꼴[i] || 'empathy', line: 글(v, 200) } : { type: 진단꼴.includes(v?.type) ? v.type : 진단꼴[i] || 'empathy', line: 글(v?.line, 200) })).filter((v) => v.line).slice(0, 3);
   if (!strengths.length && !risks.length && !hooks.length) return null;
   return { strengths, risks, hooks, ...(글(카드.summary, 300) ? { summary: 글(카드.summary, 300) } : {}) };
