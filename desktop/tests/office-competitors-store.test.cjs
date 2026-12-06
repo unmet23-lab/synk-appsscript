@@ -520,7 +520,8 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   }
   for (const suffix of ['?sid=' + '0123456789abcdef'.repeat(2),
     '?key=' + Buffer.from(Array.from({length:48}, (_, i) => i)).toString('base64url'),
-    '/oauth/callback?code=sample']) {
+    '/oauth/callback?code=sample', '/signin-oidc?code=sample&state=fixture',
+    '/Api/Member/Oauth2ClientCallback/kakao/?state=fixture&code=sample']) {
     await assert.rejects(f.act('page-add', {url:'https://shop.example' + suffix}), {code:'SECRET_DETECTED'});
   }
   assert.deepEqual((await f.snap()).list.rivals, []);
@@ -531,6 +532,7 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   const tools = {turn: () => { calls++; throw Error('unexpected model call'); }};
   for (const result of [
     f.rss('노출된 키 ' + key), f.rss(assignment), f.rss('글 안내', secretUrl),
+    f.rss('Cookie: lang=""; PHPSESSID=privateFixtureCredential'),
     {...f.rss(), contentType:'text/html', text:'<p>공지 내용 ' + key + '</p><a href="/post/1">이번 주 공지 내용입니다</a>'},
     {...f.rss(), contentType:'text/html', text:'<p>' + assignment + '</p><a href="/post/1">이번 주 공지 내용입니다</a>'},
     {...f.rss(), status:'error', finalUrl:secretUrl}
