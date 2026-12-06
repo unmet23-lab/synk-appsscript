@@ -99,3 +99,20 @@ test('existing files are never overwritten', async () => {
   await assert.rejects(extractVerified(Readable.from([await archive(entries)]), root, manifest(entries)), /비어 있는/);
   assert.equal(await fs.readFile(path.join(root, 'file.txt'), 'utf8'), 'original');
 });
+
+test('older PAX archives cross arbitrary pipe boundaries and reject a damaged header or terminator', async () => {
+  const name = '자료'.repeat(38) + '.txt';
+  const entries = [{ name, data: '이전 판' }, { name: 'zero', data: '' }];
+  const bytes = await archive(entries);
+  const chunks = [];
+  for (let i = 0; i < bytes.length; i += 17) chunks.push(bytes.subarray(i, i + 17));
+  const root = await fixture();
+  const report = await extractVerified(Readable.from(chunks), root, manifest(entries));
+  assert.equal(report.files, 2);
+  assert.equal(await fs.readFile(path.join(root, name), 'utf8'), entries[0].data);
+  const corrupt = Buffer.from(bytes);
+  corrupt[35] ^= 1;
+  for (const bad of [corrupt, bytes.subarray(0, -512), Buffer.concat([bytes, Buffer.alloc(512, 1)])]) {
+    await assert.rejects(extractVerified(Readable.from([bad]), await fixture(), manifest(entries)));
+  }
+});

@@ -84,6 +84,9 @@ fn machine(mode: &str) -> i32 {
         return code;
     }
     let result = if mode == "--install" {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(install) = exe.parent() { bundle::prior_modules::clean(install); }
+        }
         schedule::prepare_folder().map(|security| (true, json!({ "ok": true, "folder": schedule::FOLDER, "security": security })))
     } else {
         // What could not be removed is counted and the rest still goes; the uninstaller logs a failure. The helper's

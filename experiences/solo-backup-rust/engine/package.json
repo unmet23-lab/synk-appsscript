@@ -12,7 +12,9 @@
     "node": ">=22"
   },
   "dependencies": {
-    "jose": "6.2.16",
+    "jose": "6.2.16"
+  },
+  "devDependencies": {
     "tar-stream": "3.2.2"
   }
 }
