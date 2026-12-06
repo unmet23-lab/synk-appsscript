@@ -131,6 +131,42 @@ export function auditRequestText(audit, r) {
   return r ? `${auditText(audit)}\n\n${memoOf(r)}` : auditText(audit);
 }
 
+const FIT_KIND_MAP = {
+  product: { food: 'food', beauty: 'beauty', living: 'living' },
+  space: 'place',
+  app: 'app',
+  brand: 'brand',
+};
+const FIT_CHANNEL_MAP = { short: 'shorts', wide: 'youtube', photo: 'store', multi: 'shorts,youtube' };
+const FIT_PKG_MAP = { photo: 'photo', s15: 's15', d30: 's30', p60: 's60', corp: 'corp' };
+const FIT_WIN_MAP = { story: 'story', hook: 'impact', fun: 'laugh' };
+
+/** 60초 진단 결과를 PULSE 의뢰서 미리 채움 쿼리(fit_*)로 붙인 주소를 만든다. */
+export function requestUrlOf(r, audit = null) {
+  const url = new URL(REQUEST_URL);
+  if (r?.pick) {
+    const { cat, ind, place, feel } = r.pick;
+    const kind = cat === 'product' ? (FIT_KIND_MAP.product[ind] || '') : (FIT_KIND_MAP[cat] || '');
+    if (kind) url.searchParams.set('fit_kind', kind);
+    else if (cat === 'product') url.searchParams.set('fit_group', 'product');
+    const channel = FIT_CHANNEL_MAP[place] || '';
+    if (channel) url.searchParams.set('fit_channel', channel);
+    const pkg = FIT_PKG_MAP[r.main?.code] || '';
+    if (pkg) url.searchParams.set('fit_pkg', pkg);
+    const win = FIT_WIN_MAP[feel] || '';
+    if (win) url.searchParams.set('fit_win', win);
+  }
+  if (audit && typeof audit === 'object') {
+    const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+    const name = clean(audit.productName, 80);
+    const firstHook = Array.isArray(audit.hooks) && audit.hooks[0]?.line ? clean(audit.hooks[0].line, 180) : '';
+    const note = firstHook || clean(audit.summary, 180);
+    if (name) url.searchParams.set('fit_name', name);
+    if (note) url.searchParams.set('fit_note', note);
+  }
+  return url.toString();
+}
+
 /**
  * 고른 값 저장. sessionStorage가 막힌 브라우저(사생활 보호 모드, 앱 안 브라우저 등)에서는 메모리에만 두고 ok=false.
  */

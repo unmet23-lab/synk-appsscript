@@ -411,7 +411,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const host=root.querySelector('.sx-q'),$=selector=>host.querySelector(selector),form=$('[data-ask]'),mon=$('[data-mon]'),lines=$('[data-lines]');
   // 세 막의 손님 상태(서버로 보내지 않는다): 고른 갈래(제품은 업종을 고르기 전까지 kind가 비어 있다) · 갈래 추천 · 같은 이름 알림 · 달력 쪽.
   // calOpen: 확인 화면의 접힌 달력을 손님이 펼쳤는가(3판). hadPage: 자료 화면의 주소 칸에 주소가 있었는가 — 바뀌면 사진 칸의 「꼭」 · 「있으면」을 다시 그린다.
-  const view={group:groupOf(a.kind)?.id||'',peek:'',guess:{},sameName:'',nameOk:false,page:0,calOpen:false,hadPage:hasPage(a)};
+  const view={group:groupOf(a.kind)?.id||backend.fitGroup||'',peek:'',guess:{},sameName:'',nameOk:false,page:0,calOpen:false,hadPage:hasPage(a)};
   const blobs=new Set();
   const step=()=>steps[index];
   const say=text=>{$('[data-live]').textContent=text;};
@@ -458,6 +458,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null});
     // 제작 자리 한 줄: 확인 화면은 받고 싶은 날 아래에 그 줄이 있어(whenBlock) 머리에 다시 얹지 않는다.
     if(index===seatAt&&backend.seat&&s.id!=='review')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-q-seat" data-seat data-in>${esc(seatText(backend.seat))}</p>`);
+    if(index===0&&backend.fitApplied)(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-fit-banner" data-fit-banner data-in>${esc(t('60초 진단 결과를 미리 채워 두었어요. 자유롭게 바꾸실 수 있어요.'))}</p>`);
     // 휴대폰은 질문 칸이 아니라 바깥 칸(.sx-q-stage)이 스크롤된다 — 단계를 바꾸면 그것도 처음으로(모델 단계에서 내린 채 「이전」을 누르면 제목이 위 막대 밑에 있었다).
     form.scrollTop=0;$('.sx-q-ask').scrollTop=0;$('.sx-q-stage').scrollTop=0;
     const title=form.querySelector('[data-title]');

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  cleanPick, isComplete, isDimBudget, decide, resultOf, memoOf, makeStore, warningsOf, displayDirectionOf, migrateBudget, auditRequestText,
+  cleanPick, isComplete, isDimBudget, decide, resultOf, memoOf, makeStore, warningsOf, displayDirectionOf, migrateBudget, auditRequestText, requestUrlOf,
 } from './core.mjs';
 import {
   AUDIT_URL, AUDIT_TIMEOUT_MS, AUDIT_DISCLAIMER, AUDIT_FETCH_NOTE, AUDIT_FIELDS, HOOK_TYPES, buildLocalAudit, checkAuditForm, auditRequestBody,
@@ -682,4 +682,35 @@ test('진단서 화면: 네 칸 · 선택 동의 · 숨은 칸 · 복사와 의�
   assert.match(app, /setTimeout\(\(\) => ctrl\?\.abort\(\), AUDIT_TIMEOUT_MS\)/);
   assert.match(app, /auditState\.result = settleAudit\(result, checked\.form, pick\);/);
   assert.match(app, /credentials: 'omit'/);
+});
+
+test('60초 진단 → 의뢰서 미리 채움 주소(requestUrlOf): 업종 · 올릴 곳 · 패키지 · 느낌 · 진단서 요약을 쿼리로 넘긴다', () => {
+  assert.equal(requestUrlOf(null), REQUEST_URL);
+  const r1 = resultOf({ cat: 'product', ind: 'food', place: 'short', budget: 'b29', feel: 'hook' });
+  const u1 = new URL(requestUrlOf(r1));
+  assert.equal(`${u1.origin}${u1.pathname}`, 'https://workspace.synk.im/pulse-app/');
+  assert.equal(u1.searchParams.get('start'), 'request');
+  assert.equal(u1.searchParams.get('fit_kind'), 'food');
+  assert.equal(u1.searchParams.get('fit_group'), null);
+  assert.equal(u1.searchParams.get('fit_channel'), 'shorts');
+  assert.equal(u1.searchParams.get('fit_pkg'), 's15');
+  assert.equal(u1.searchParams.get('fit_win'), 'impact');
+
+  const r2 = resultOf({ cat: 'space', place: 'wide', budget: 'b59', feel: 'story' });
+  const a2 = buildLocalAudit({ productName: '연남 카페', industry: 'place', productText: '직접 볶은 원두로 아침마다 내립니다.' });
+  const u2 = new URL(requestUrlOf(r2, a2));
+  assert.equal(u2.searchParams.get('fit_kind'), 'place');
+  assert.equal(u2.searchParams.get('fit_channel'), 'youtube');
+  assert.equal(u2.searchParams.get('fit_pkg'), 's30');
+  assert.equal(u2.searchParams.get('fit_win'), 'story');
+  assert.equal(u2.searchParams.get('fit_name'), '연남 카페');
+  assert.equal(u2.searchParams.get('fit_note'), a2.hooks[0].line);
+
+  const r3 = resultOf({ cat: 'product', ind: 'etc', place: 'photo', budget: 'b99', feel: 'ask' });
+  const u3 = new URL(requestUrlOf(r3));
+  assert.equal(u3.searchParams.get('fit_kind'), null);
+  assert.equal(u3.searchParams.get('fit_group'), 'product');
+  assert.equal(u3.searchParams.get('fit_channel'), 'store');
+  assert.equal(u3.searchParams.get('fit_pkg'), 'photo');
+  assert.equal(u3.searchParams.get('fit_win'), null);
 });

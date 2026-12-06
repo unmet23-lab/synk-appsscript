@@ -1,6 +1,6 @@
 import {request as send,PulseError,serverError} from './api.mjs';
 import {t,k} from './i18n.mjs';
-import {emptyAnswers,answersFromServer,answersForServer,DRAFT_FILES_GONE} from './request-data.mjs';
+import {emptyAnswers,answersFromServer,answersForServer,DRAFT_FILES_GONE,applyFitPrefill} from './request-data.mjs';
 
 // 의뢰서 화면과 서버 사이. 파일 목록은 서버가 쥐고, 화면은 그 목록을 칸마다 묶어 보여 줄 뿐이다.
 const isImage=file=>String(file.mimeType||'').startsWith('image/');
@@ -25,12 +25,13 @@ const personaFlagsOf=features=>({request:features?.personaRequest===true,real:fe
 export const resumableDraft=draft=>!!(draft?.status==='draft'&&(draft.step||draft.answers?.name||draft.files?.length));
 // 공개 의뢰서: 처음 저장할 때 초안을 만들어 그냥 둘러보기만 한 사람은 서버에 아무것도 남기지 않는다.
 // personaPick(판 4): 「내 모델」에서 「이 모델로 의뢰」로 열 때 그 인물의 이름 · 그림(화면에만 쓴다 — 붙임은 서버가 이미 초안에 적었다).
-export async function publicBackend({personaPick=null}={}){
+export async function publicBackend({personaPick=null,fitPrefill=null}={}){
   // features: 서버가 허락한 공개 메뉴 언어 · 전용 인물 스위치(판 1). 화면은 이 값만 믿는다.
   let {draft,features=null}=await send('/pulse/api/request'),starting=null;
   // 저장과 파일 올리기가 동시에 시작해도 초안은 하나만 만든다.
   const ensure=()=>draft?Promise.resolve(draft):starting||=send('/pulse/api/request/start',{body:{}}).then(result=>{draft=result.draft;return draft;}).finally(()=>{starting=null;});
   const answers=draft?answersFromServer(draft.answers,draft.files,draftPreview):emptyAnswers();
+  const fitApplied=!(!!draft&&(draft.status!=='draft'||resumableDraft(draft)))&&!!fitPrefill&&applyFitPrefill(answers,fitPrefill);
   // 초안이 기한으로 사라지면(401) 쓰던 글은 새 초안에 담아 잇는다. 올린 파일은 초안과 함께 지워졌으니 화면도 그 파일을 뺀다(onExpired는 뺀 개수를 돌려준다).
   // 함께 돌던 요청이 이미 새 초안으로 옮겼으면 그 초안을 다시 버리지 않는다.
   const expired=used=>{if(draft?.id!==used?.id)return 0;draft=null;return backend.onExpired?.()||0;};
@@ -39,7 +40,7 @@ export async function publicBackend({personaPick=null}={}){
     answers,step:draft?.step||'',alreadySent:draft?.status==='submitted',onExpired:null,features,
     // 접수를 쉬는 동안에도 쓰던 초안은 이어 쓰고 보낼 수 있다(운영 조각 3) — 앱이 이 값으로 의뢰서를 열지 정한다.
     // 보낸 직후 응답을 못 받은 초안(10분 재전송) · 보내는 중인 초안은 그대로 잇고, 아무것도 적지 않은 빈 초안은 쓰던 것으로 치지 않는다.
-    hasDraft:!!draft&&(draft.status!=='draft'||resumableDraft(draft)),
+    hasDraft:!!draft&&(draft.status!=='draft'||resumableDraft(draft)),fitApplied,fitGroup:fitApplied?(fitPrefill?.group||''):'',
     // 인물 사진은 초안 길로만 받는다(접수 뒤에는 고객 방의 인물 카드에서).
     personaPhotos:true,personaFlags:()=>personaFlagsOf(features),personaPick,
     save(values,step){return again(async()=>{const current=await ensure(),result=await send('/pulse/api/request/save',{csrf:current.csrf,body:{answers:answersForServer(values),step}});draft={...result.draft,csrf:current.csrf};});},

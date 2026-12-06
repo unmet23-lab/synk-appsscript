@@ -10,7 +10,7 @@ import {sceneRequestsSummary,sceneRequestView} from './scene-requests-view.mjs';
 import {strategyView,strategySummary,strategyHistory,strategyConfirmDialog,strategyNext,sceneStrategyFields,sceneStrategyContext,sceneDurationNote} from './strategy-view.mjs';
 import {FINISHED_FILMS,filmLine,filmNote,filmsView,hasFinishedFilms,filmTitle} from './films-view.mjs';
 import {arrow} from './film-home.mjs';
-import {entryView,roomView,roomHead,exampleHead,draftView,directionView as directionScreen,journalView,briefView,headBrief,whoMark,HEAD_ICON} from './film-views.mjs';
+import {entryView,roomView,roomHead,exampleHead,draftView,directionView as directionScreen,journalView,briefView,headBrief,whoMark,HEAD_ICON,shareCard,addonsCard} from './film-views.mjs';
 import {usesRoom,roomModel,roomState,roomStage,roomTab,draftModel,deskModel,deskQueue,journalModel,journalNew,staffBoard,marketingLine,peopleRequests,openRequest} from './room-view.mjs';
 import {CASTING_MODELS} from './casting-catalog.mjs';
 import {MODEL_LINES,PACKAGES,BOLD,noticeLabel} from './request-data.mjs';
@@ -91,7 +91,7 @@ function staffHeader(s){
 // PC 앱의 PULSE 창(s.desktopApp)은 앱 설치·기기 알림을 쓸 수 없어 설치 안내 단추를 두지 않는다. 새 소식은 「알림」(앱 안 알림)으로 본다.
 // 언어 메뉴는 손님 머리 끝에 — 첫 화면과 의뢰 흐름 손님만(옛 흐름 프로젝트 · 직원 화면은 한국어). 허락 언어가 하나면 빈 글자다.
 // 의뢰 흐름 손님 방(2판 ①, 11-24): 머리 오른쪽은 아이콘 셋 — 「의뢰서」(서랍) · 「나눈 말」 · 「더 보기」(SYNK 작품 · 마케팅 성과 · 인플루언서 광고 · 내 모델 · 알림 · 앱 설치 · 언어).
-export function header(s){if(s.demo)return demoHeader();if(s.mode==='staff')return staffHeader(s);if(s.project&&isCustomerRoom(s))return headBrief(!!s.briefOpen)+headJournal(s)+headMore(s);return `${s.desktopApp?'':btn(t('앱 설치'),'install','','install-button')}${!s.project?`<a class="button quiet creator-link" href="https://workspace.synk.im/pulse-app/?mode=staff" target="_blank" rel="noopener noreferrer">${esc(t('제작자 공간 ↗'))}</a>`:''}${s.project?btn(s.live?.unreadCount?t('알림 {count}',{count:s.live.unreadCount}):t('알림'),'notifications','aria-controls="pulse-notifications" aria-expanded="'+String(!!s.live?.open)+'"','quiet notify-button'):''}${s.project&&!isCustomerRoom(s)?'':localeMenu()}`;}
+export function header(s){if(s.shareView)return '';if(s.demo)return demoHeader();if(s.mode==='staff')return staffHeader(s);if(s.project&&isCustomerRoom(s))return headBrief(!!s.briefOpen)+headJournal(s)+headMore(s);return `${s.desktopApp?'':btn(t('앱 설치'),'install','','install-button')}${!s.project?`<a class="button quiet creator-link" href="https://workspace.synk.im/pulse-app/?mode=staff" target="_blank" rel="noopener noreferrer">${esc(t('제작자 공간 ↗'))}</a>`:''}${s.project?btn(s.live?.unreadCount?t('알림 {count}',{count:s.live.unreadCount}):t('알림'),'notifications','aria-controls="pulse-notifications" aria-expanded="'+String(!!s.live?.open)+'"','quiet notify-button'):''}${s.project&&!isCustomerRoom(s)?'':localeMenu()}`;}
 // 머리 막대 가운데: 열린 프로젝트의 이름·지금 단계·전달 예정일(app.mjs가 #header-crumb에 넣는다).
 // 의뢰 흐름 손님(판 3, 11-08): 머리 하나 — 프로젝트 이름(내 광고 방으로) · 접수 번호 · 단계 다섯. 화면 안에는 단계 줄을 두지 않는다.
 // 오른쪽 「나눈 말」(판 3b): 새 말 숫자(이 기기에서 일지를 본 뒤 온 담당자 줄) · 답할 되묻기가 있으면 점. 누르면 그 화면의 일지로.
@@ -110,7 +110,7 @@ export function headMore(s){
     !s.desktopApp&&btn(t('앱 설치'),'install','','install-button sx-more-item'),localeMenu()].filter(Boolean);
   return `<div class="sx-head-more"><button type="button" class="sx-head-icon" data-room-do="more" aria-expanded="${open?'true':'false'}" aria-controls="room-more">${HEAD_ICON.more}<span>${esc(t('더 보기'))}</span><i class="sx-head-new" data-more-new aria-hidden="true"${moreNew(s)?'':' hidden'}></i></button><div class="sx-more" id="room-more"${open?'':' hidden'}>${items.join('')}</div></div>`;
 }
-export function headerCrumb(s){const p=s.project;if(!p)return '';if(isCustomerRoom(s))return roomHead(roomInfo(s),{tab:s.tab});return `<b class="crumb-title">${esc(p.title)}</b>${p.studio?.request?.number?`<span class="crumb-no mono">${esc(p.studio.request.number)}</span>`:''}<span class="crumb-stage stage-${esc(p.stage)}">${esc(stages[p.stage]||p.stage)}</span>${p.dueDate?`<span class="crumb-due">전달 예정 <time datetime="${esc(p.dueDate)}">${esc(day(p.dueDate))}</time></span>`:''}`;} // i18n-skip
+export function headerCrumb(s){if(s.shareView)return '';const p=s.project;if(!p)return '';if(isCustomerRoom(s))return roomHead(roomInfo(s),{tab:s.tab});return `<b class="crumb-title">${esc(p.title)}</b>${p.studio?.request?.number?`<span class="crumb-no mono">${esc(p.studio.request.number)}</span>`:''}<span class="crumb-stage stage-${esc(p.stage)}">${esc(stages[p.stage]||p.stage)}</span>${p.dueDate?`<span class="crumb-due">전달 예정 <time datetime="${esc(p.dueDate)}">${esc(day(p.dueDate))}</time></span>`:''}`;} // i18n-skip
 export function welcome(s){return entryView({demoHref:'?demo=film',entryError:s.entryError,resume:s.requestResume,paused:s.intake?.state==='paused'||s.intake?.state==='full'?s.intake:null});}
 // 직원 로그인 · 프로젝트 고르기 — 직원 화면.
 // i18n-skip-start
@@ -415,7 +415,7 @@ function marketingEntry(s){
 }
 // 마케팅 성과 칸: 화면 모듈(marketing-view.mjs)은 처음 열 때 app.mjs가 불러 s.marketingView로 둔다. 오기 전에는 기다림 한 줄.
 function marketingRoom(s){
-  const m=s.marketing,body=s.marketingView?s.marketingView(m,{failed:!!s.marketingViewFailed}):s.marketingViewFailed?`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><h1 class="sx-display" data-room-title>${esc(t('리포트를 불러오지 못했어요'))}</h1><p class="sx-body">${esc(t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><button type="button" class="sx-go is-solid" data-mk-do="retry"><span>${esc(t('다시 불러오기'))}</span>${arrow}</button></div>`:`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><p class="sx-small sx-mk-wait" role="status">${esc(t('리포트를 불러오고 있어요.'))}</p></div>`;
+  const m=s.marketing,body=s.marketingView?s.marketingView({...m,canUpload:s.mode==='customer'&&!s.demo&&!s.example},{failed:!!s.marketingViewFailed}):s.marketingViewFailed?`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><h1 class="sx-display" data-room-title>${esc(t('리포트를 불러오지 못했어요'))}</h1><p class="sx-body">${esc(t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><button type="button" class="sx-go is-solid" data-mk-do="retry"><span>${esc(t('다시 불러오기'))}</span>${arrow}</button></div>`:`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><p class="sx-small sx-mk-wait" role="status">${esc(t('리포트를 불러오고 있어요.'))}</p></div>`;
   return `<div class="sx-shell sx-room sx-mk" data-mode="customer" data-tab="marketing" data-state="marketing">${body}${journalOf(s,'drawer',{tab:'marketing'})}</div>`;
 }
 // 담당자 이름은 서버가 언어에 맞게 내려준다. 이름이 없을 때의 「담당자」만 화면 글이다.
@@ -449,7 +449,8 @@ function customerRoom(s){
   const after=extras.map(item=>`<section class="sx-extra" data-room-in><div><h2>${esc(t(item.title))}</h2><p class="sx-small">${esc(t(item.text))}</p></div><button type="button" class="sx-go" data-room-do="paper" data-paper="${esc(item.paper)}"><span>${esc(t(item.button))}</span>${arrow}</button></section>`).join(''),entries=`${info.marketing?marketingEntry(s):''}${info.people?peopleEntry(s):''}`;
   // 기기 기억 안내는 지금 칸 그대로(안내 글 · 「이 기기 기억하기」 · 「괜찮아요」) — 넓은 화면은 무대 아래 띠, 휴대폰은 왼쪽 판 끝(2판 ①, 맹검 11-07 「시스템 안내가 내용 자리에 들어옴」).
   // 나눈 말은 서랍 하나(2판 ①): 되묻기 차례의 답 칸은 왼쪽 판 상태 카드에 있어 서랍 맨 위에 다시 두지 않는다. 의뢰서 · 받은 자료 · 준비 칸은 의뢰서 서랍(roomBriefView — main 밖).
-  return roomView(info,{bar:false,top:alertBox(s),after,entries,tail:s.rememberOffer?rememberOffer(s):'',journal:journalOf(s,'drawer',{tab:'overview'},{pin:info.state!=='ask'}),ui:info.proposal?.key&&s.proposeUi?.key===info.proposal.key?s.proposeUi:{}});
+  const customerShare=s.mode==='customer'&&!s.demo&&!s.example?(s.customerShare?.projectId===p.id?s.customerShare:{active:false,url:''}):null;
+  return roomView(info,{bar:false,top:alertBox(s),after,entries,tail:s.rememberOffer?rememberOffer(s):'',journal:journalOf(s,'drawer',{tab:'overview'},{pin:info.state!=='ask'}),share:customerShare,addonOpen:s.addonOpen||'',ui:info.proposal?.key&&s.proposeUi?.key===info.proposal.key?s.proposeUi:{}});
 }
 // 옛 흐름의 현황 · 옛 탭(overviewScreen부터 legacyStage까지)은 의뢰 흐름이 아닌 프로젝트와 체험만 쓴다 — 한국어 그대로.
 // i18n-skip-start
@@ -696,11 +697,15 @@ function watchRoom(s,view){
 // 납품 칸: 최종본을 볼 때 의견 자리에 받을 파일 줄(판 고르기와 같은 차례, 사용 안내는 펼친 채). 수령 확인은 늘 보이는 판 아래 줄(receiptBlock)에 있다.
 function deliverBlock(s,finals){
   const p=s.project,specs=!!studio(p).deliverables?.revision;
+  const liveCustomer=s.mode==='customer'&&!s.demo&&!s.example;
+  const customerShare=liveCustomer?(s.customerShare?.projectId===p.id?s.customerShare:{active:false,url:''}):null;
   const row=v=>{const media=safeUrl(v.media?.url,{media:true}),link=!media&&safeUrl(v.url);return `<li><div class="sx-get-t"><b>${esc(v.label)}</b>${v.guide?`<p class="sx-small sx-deliver-guide">${esc(v.guide)}</p>`:''}</div>${media?`<a class="sx-go" href="${esc(media)}" download="${esc(downloadName(p,v))}" data-get><span>${esc(t('파일 받기',null,'download'))}</span></a>`:link?`<a class="sx-go" href="${esc(link)}" target="_blank" rel="noopener noreferrer" data-get><span>${esc(t('자료 열기'))}</span></a>`:''}</li>`;};
   return `<section class="sx-gets" id="review-delivery" tabindex="-1" aria-label="${esc(t('납품'))}">
             <ul>${finals.map(row).join('')}</ul>
             <p class="sx-small sx-deliver-foot">${p.closeout?.receipt?'':esc(t('파일은 이 방이 열려 있는 동안 다시 받으실 수 있어요.'))+' '}${esc(isPhoto(p)?t('다른 형식이나 크기가 필요하면 담당자에게 알려 주세요.'):t('다른 형식이나 길이가 필요하면 담당자에게 알려 주세요.'))}</p>
             <p class="sx-deliver-links"><button type="button" class="sx-quiet" data-room-do="journal">${esc(t('담당자에게 묻기'))}</button>${specs?`<button type="button" class="sx-quiet" data-room-do="paper" data-paper="deliverables">${esc(t('납품 규격 보기'))}</button>`:''}</p>
+            ${customerShare?shareCard(customerShare):''}
+            ${liveCustomer?addonsCard(roomInfo(s),{openAddon:s.addonOpen||'',compact:true}):''}
           </section>`;
 }
 // 수령 확인: 파일을 하나라도 받으면 이 단추가 흰색이 된다(film-review.mjs가 방 뿌리에 data-got을 단다). 받기 전에는 파일 받기가 흰색이다.

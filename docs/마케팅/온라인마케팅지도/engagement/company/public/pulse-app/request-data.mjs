@@ -341,3 +341,36 @@ export function answersForServer(answers){
   const slots={};for(const [key,value]of Object.entries(answers.slots||{}))if(value?.none)slots[key]={none:true};
   return {...out,slots,refs:(answers.refs||[]).filter(ref=>ref.url||ref.points?.length||ref.why)};
 }
+// 60초 광고 진단(studio-fit)에서 넘어온 미리 채움 쿼리(fit_*)를 허용 목록 안에서만 읽는다(2026-12-07).
+const FIT_CONTROL=/[\u0000-\u001f\u007f]/g;
+export function parseFitPrefill(search=''){
+  const params=new URLSearchParams(String(search||''));
+  const kindRaw=String(params.get('fit_kind')||'').trim();
+  const groupRaw=String(params.get('fit_group')||'').trim();
+  const chanRaw=String(params.get('fit_channel')||'').trim();
+  const pkgRaw=String(params.get('fit_pkg')||'').trim();
+  const winRaw=String(params.get('fit_win')||'').trim();
+  const nameRaw=String(params.get('fit_name')||'').replace(FIT_CONTROL,'').trim().slice(0,120);
+  const noteRaw=String(params.get('fit_note')||'').replace(FIT_CONTROL,'').trim().slice(0,200);
+  const kind=KINDS.some(item=>item.id===kindRaw)?kindRaw:'';
+  const group=GROUPS.some(item=>item.id===groupRaw)?groupRaw:(kind?groupOf(kind)?.id||'':'');
+  const channels=[...new Set(chanRaw.split(',').map(v=>v.trim()).filter(id=>CHANNELS.some(item=>item.id===id)))];
+  const pkg=PACKAGES.some(item=>item.id===pkgRaw)?pkgRaw:'';
+  const win=WIN.some(item=>item.id===winRaw)?winRaw:'';
+  if(!kind&&!group&&!channels.length&&!pkg&&!win&&!nameRaw&&!noteRaw)return null;
+  return {kind,group,channels,package:pkg,win,name:nameRaw,note:noteRaw};
+}
+// 새 빈 초안에만 60초 진단 결과를 채운다(기존에 쓰던 초안은 절대 덮지 않는다).
+export function applyFitPrefill(answers,prefill){
+  if(!answers||!prefill)return false;
+  const untouched=!answers.name&&!answers.kind&&!answers.package&&!(answers.channels||[]).length&&!answers.screenText;
+  if(!untouched)return false;
+  let changed=false;
+  if(prefill.kind){answers.kind=prefill.kind;changed=true;}
+  if(prefill.channels?.length){answers.channels=[...prefill.channels];changed=true;}
+  if(prefill.package){answers.package=prefill.package;changed=true;}
+  if(prefill.win){answers.win=prefill.win;changed=true;}
+  if(prefill.name){answers.name=prefill.name;changed=true;}
+  if(prefill.note){answers.screenText=prefill.note;changed=true;}
+  return changed||!!prefill.group;
+}

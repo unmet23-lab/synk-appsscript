@@ -86,7 +86,8 @@
 // v79(11-24): 2판 ① 방 틀과 머리 — 방을 시안 A의 검정 왼쪽 판 + 무대로(낮 판을 거둠), 머리 다섯 칸 막대 · 아이콘 셋(의뢰서 서랍 · 나눈 말 서랍 · 「더 보기」), 무대의 복도 · 한 명 띠(hall.mjs). 미리 받는 목록은 그대로다.
 // v80(11-26): 남길 작품만(「다리가 기억하는 것」 · 오팔린 「시스루」 · 도담중공업) — 완성 광고 목록 · 쇼릴 시간표 · 의뢰서 업종 그림과 「무엇으로 남길지」 예시 · 3쪽 장면. 목록은 그대로다.
 // v81(11-26): 예시 프로젝트와 옛 체험을 「첨벙댕」 한 편으로 바꾸고, 첫 화면 5쪽 · 7쪽 그림(shard.webp · end.webp)과 의뢰서의 예시 그림을 남긴 작품으로 바꿨다. 목록은 그대로이고 바뀐 화면 모듈을 새로 받게 판만 올린다.
-const CACHE = 'synk-pulse-shell-v82-room-pan2-20261127';
+// v83(12-07): PULSE 통합 개편 — 직원 3탭/CRM/운영설정/카톡 생성기와 고객 공유 화면(share-view.mjs, 받을 때 담음) · 납품 후 추가 서비스 · 판매 통계 10초 올리기 · 60초 진단 프리필 · 제작 오류 정정 수정 횟수 제외.
+const CACHE = 'synk-pulse-shell-v83-unify-20261207';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m01.webp','assets/casting/f01.webp','assets/casting/f02.webp','assets/casting/f03.webp','assets/casting/m02.webp','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 FILES.push(BASE+'assets/casting/f04.webp');
@@ -106,6 +107,7 @@ const RUNTIME = ['assets/SUIT.woff2','assets/NotoSerifKR-300.woff2','assets/SYNK
 RUNTIME.push(BASE+'marketing-view.mjs');
 // 인플루언서 광고 칸 모듈(11-22 조각 ①)도 스위치(features.people)가 켜진 손님이 칸을 처음 열 때만 받는다. 직원 「채널 명단」 화면 모듈은 담지 않는다.
 RUNTIME.push(BASE+'people-view.mjs');
+RUNTIME.push(BASE+'share-view.mjs');
 RUNTIME.push(BASE+'assets/NotoSerifDisplay-Light-latin.woff2');
 const ALLOWED = new Set([...FILES,...RUNTIME]);
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES))));

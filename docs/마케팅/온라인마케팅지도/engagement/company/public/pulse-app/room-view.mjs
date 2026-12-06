@@ -77,6 +77,16 @@ export const PEOPLE_STEPS=Object.freeze(['sent','quoted','agreed','paid','posted
 export const PEOPLE_OPEN_MAX=1,PEOPLE_TOTAL_MAX=20; // 열린 의뢰는 프로젝트마다 한 건(서버 pulse-people-requests.mjs와 같다)
 export const openRequest=item=>!!item&&PEOPLE_STEPS.includes(item.status)&&item.status!=='done';
 export const peopleRequests=p=>(Array.isArray(p?.studio?.people?.requests)?p.studio.people.requests:[]).filter(item=>item&&typeof item==='object'&&typeof item.id==='string'&&(PEOPLE_STEPS.includes(item.status)||item.status==='closed'));
+// 납품 후 마케팅 추가 서비스(2026-12-07): 고객 방과 납품 화면에서 원클릭으로 요청한다.
+export const ADDON_CATALOG=Object.freeze([
+  {id:'sales-tracking',name:k('무료 판매 추적 세팅'),badge:k('무료 기본 포함'),summary:k('가게 전용 링크를 만들어 한 달 뒤 실제 판매 숫자를 함께 봐 드려요.'),priceHint:k('무료 포함'),needsStore:true},
+  {id:'detail-boost',name:k('상세페이지 상단 전환 보강'),badge:k('전환 보강'),summary:k('광고를 보고 들어온 손님이 바로 구매하도록 핵심 컷과 첫 문구를 맞춰 드려요.'),priceHint:k('협의 안내')},
+  {id:'influencer-spread',name:k('인플루언서 채널 확산'),badge:k('채널 확산'),summary:k('완성된 광고를 업종에 잘 맞는 크리에이터 채널에 실어 더 많은 분께 보여 드려요.'),priceHint:k('채널별 안내')},
+  {id:'monthly-hooks',name:k('월간 숏폼 훅 변형과 성과 점검'),badge:k('월간 관리'),summary:k('반응 좋은 광고의 새 도입 변형본을 매달 만들고 판매 숫자를 함께 점검해요.'),priceHint:k('월간 협의')},
+]);
+export const ADDON_OPEN=Object.freeze(['sent','reviewing','quoted','active']);
+export const addonRequests=p=>(Array.isArray(p?.studio?.addons?.requests)?p.studio.addons.requests:[]).filter(item=>item&&typeof item==='object'&&typeof item.id==='string');
+export const canRequestAddon=p=>!!p&&p.stage!=='archived'&&((p.versions||[]).length>0||['delivered','producing'].includes(p.stage)||p.studio?.request?.payment?.status==='confirmed');
 // 마케팅 성과(11-16 계약): GET /pulse/api/marketing의 reports를 화면이 믿는 꼴로만 남긴다(최신 회차가 앞). 종류마다 앞의 것이 그 종류의 최신이다.
 // 문자열은 평문이고 화면은 esc로만 넣는다. 꼴이 어긋난 줄은 버린다.
 const MARKETING_KIND_IDS=['memo','ai-search','competitor-ads','label-review','sales'];
@@ -106,6 +116,8 @@ export function roomRoute(item,p){
   if(item?.tab==='draft')return {tab:lastRound(requestOf(p))?'draft':'overview',versionId:''};
   // 인플루언서 광고 의뢰의 소식(값 안내 · 결제 확인 · 게시 · 결과 · 닫힘): 그 창의 그 의뢰 카드로.
   if(item?.tab==='people')return {tab:'people',versionId:'',peopleId:typeof item.peopleId==='string'?item.peopleId:''};
+  // 납품 후 추가 서비스 소식은 방의 추가 서비스 카드로.
+  if(item?.addonId)return {tab:'overview',versionId:''};
   return {tab:'overview',versionId:''};
 }
 // 영상 전 세 번 확인 중 몇 번째인지. 손님이 지금 어디쯤인지 한눈에 보이게 한다.
@@ -196,6 +208,7 @@ export function roomModel(p){
     news:roomNews(p,state),
     // 낮 판(11-20): 방 첫 화면의 담당자 한마디와 받으실 날(없으면 null — 그 줄을 그리지 않는다).
     word:roomWord(p,state),due:roomDue(p,state),
+    addons:addonRequests(p),canAddon:canRequestAddon(p),storeUrl:typeof answers.pageUrl==='string'?answers.pageUrl:'',
     chosen,rounds:roundsOf(r,state),payStatus:r?.payment?.status||'',...(state==='review'?{review:reviewPhase(p)}:{}),...(firstShot?{firstShot}:{}),
   };
 }
