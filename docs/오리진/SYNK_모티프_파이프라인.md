@@ -210,7 +210,7 @@ SYNK 모티프는 **엔진**이고, 현행 **그릇(Vessel)**은 셋이다. 모�
 
 - **경로 순서(주경로 기준):**
   1. **1길(초보자 · 어르신 주경로) — 모티프 내장 음성 통합 창:** 자동 모델 선택, 단일 출구가 요청 전문을 직접 보고 100% 자동 주입 · 계측(비용은 구독 한도 내 처리).
-  2. **2길(PC 사장님 · 숙련자 주경로) — 원클릭 MCP · CLI 바인딩:** 버튼 1번으로 MCP + 호스트 지침 자동 등록(Claude · GPT · Gemini별 로컬/원격 지원 및 실제 호출률은 0단계 주간에 실측 표로 검증).
+  2. **2길(PC 사장님 · 숙련자 주경로) — 원클릭 MCP · CLI 바인딩:** 버튼 1번으로 MCP + 호스트 지침 자동 등록(Claude · GPT · Gemini별 로컬/원격 지원 및 실제 호출률은 0단계 주간에 실측 표로 검증. 2026-12-07 실측: Gemini 웹 `Customize → Connectors → + Custom`이 원격 HTTPS `MCP Server URL`과 선택형 `OAuth Client ID / Client secret` 입력을 공식 지원하므로, 모티프 2단계 원격 MCP 엔드포인트가 열리면 브라우저 해킹 없이 Gemini 웹에 1회 URL 등록으로 직결 가능).
      - **주체 · 칸은 호출 인자가 아니라 발급 토큰에 묶는다**(칸 넘나듦 원천 차단).
      - **도구 3종과 양방향 방어 계약:**
        - `get_motif_brief(intent_enum, task_summary)`: `intent_enum`은 단일 대응표의 5종(`work_biz | writing_shortform | study | routine_life | relation_philosophy`, 회사 칸은 앞 3종만 허용)을 받는다. 패킷 조립 전 `task_summary`에 **1단계 고위험 코드 게이트(규칙 + 경량 분류기 최대 150ms, 시간 초과 · 장애 시 차단 fail-closed)**를 먼저 적용해 ① 고위험 요청(의료 진단 · 통증/부상 연관 운동·처치 · 극단 식이 · 약물 · 투자/자산배분 · 법률 판단)이면 실행 지시를 빼고 `{ blocked_high_risk: true, safety_notice }`만 반환하고, ② 경미 컨디션 저하(피로 · 가벼운 근육통) 언급 시에는 `{ caution_mode: true }`로 응답하며 `routine_life` 패킷에서 실행 압박 · 자극 오버레이 줄을 자동 제외한다. 정상 요청이면 `{ brief_id, memory_version, expires_at, items[{ text, kind, layer, confidence }] }`를 반환한다(합산 350~600토큰; 패킷 조회 50ms 이하 + 사전 게이트 포함 총 200ms 이하). `task_summary`는 의도 · 고위험 분류에만 쓰고 미저장(저장 시 꼬리표 규칙 동일 적용).

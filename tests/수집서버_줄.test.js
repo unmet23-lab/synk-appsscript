@@ -1182,6 +1182,32 @@ test('docs 줄 문서 크기 정리: 글이 25만 자를 넘으면 문서 맨 �
   assert.equal(문서글(q), 새);
 });
 
+test('docs 줄: 설정 gws.configDir를 주면 읽기(documents.get)와 정리(batchUpdate) 모두 그 자격 폴더로 gws를 부르고, 없으면 기본 gws-docs를 쓴다', async (t) => {
+  const 묵은 = 블록('contest-gemini@2026-11-28T09:00', 큰답);
+  const 새 = 블록('contest-gemini@2026-12-03T09:00', { report: 'Gemini 조사', unavailable: [], cards: [] });
+  const 돌려봄 = async (gws) => {
+    const 설정 = { docs: { 'contest-gemini': 문서id } };
+    if (gws) 설정.gws = gws;
+    const q = await 판(t, { 줄: 'docs', 일들: ['contest-gemini'], 설정 });
+    q.도구설정('gws', { docs: { [문서id]: [묵은, 새].join('\n') } });
+    q.때('2026-12-03', '12:00');
+    assert.deepEqual(await q.돌리기(), { 한일: 'read', 받음: 1 });
+    const 기록 = q.기록('gws');
+    const 읽기 = 기록.filter((x) => x.argv[2] === 'get'), 지우기 = 기록.filter((x) => x.argv[2] === 'batchUpdate');
+    assert.equal(읽기.length, 1);
+    assert.equal(지우기.length, 1, '사흘 넘은 큰 블록을 지운다');
+    return { q, 읽기: 읽기[0], 지우기: 지우기[0] };
+  };
+  const 따로폴더 = path.join(os.tmpdir(), 'synk-gws-docs-unmet25');
+  const 따로 = await 돌려봄({ configDir: 따로폴더 });
+  assert.equal(따로.읽기.configDir, 따로폴더, '읽기는 설정한 자격 폴더로');
+  assert.equal(따로.지우기.configDir, 따로폴더, '정리도 설정한 자격 폴더로');
+  assert.deepEqual([따로.읽기.home, 따로.읽기.keyring], [따로.q.홈, 'file']);
+  const 기본 = await 돌려봄(null);
+  assert.equal(기본.읽기.configDir, path.join(기본.q.홈, '.config', 'gws-docs'), '설정이 없으면 기본 자격 폴더');
+  assert.equal(기본.지우기.configDir, path.join(기본.q.홈, '.config', 'gws-docs'));
+});
+
 /** 문서 정리 판: 09:40에 먼저 읽어 받을 것을 받고, 12:00(2시간 20분 뒤)에 다시 읽어 정리한다. */
 async function 정리판(t, 먼저, 나중 = 먼저) {
   const p = await 판(t, { 줄: 'docs', 일들: ['contest-gemini'], 설정: { docs: { 'contest-gemini': 문서id } } });

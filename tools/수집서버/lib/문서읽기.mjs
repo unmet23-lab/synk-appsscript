@@ -7,10 +7,10 @@ import { 실행 } from './실행.mjs';
 export const gws기본 = '/opt/synk-google-workspace-cli/0.22.5-musl/bin/gws';
 const 문서id꼴 = /^[A-Za-z0-9_-]{20,100}$/;
 
-export function gws환경(홈) {
+export function gws환경(홈, configDir = null) {
   const env = {
     HOME: 홈, PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8',
-    GOOGLE_WORKSPACE_CLI_CONFIG_DIR: path.join(홈, '.config', 'gws-docs'),
+    GOOGLE_WORKSPACE_CLI_CONFIG_DIR: typeof configDir === 'string' && configDir ? configDir : path.join(홈, '.config', 'gws-docs'),
     GOOGLE_WORKSPACE_CLI_KEYRING_BACKEND: 'file',
   };
   if (process.env.USER) env.USER = process.env.USER;
@@ -23,10 +23,10 @@ const 인증글 = /\b401\b|UNAUTHENTICATED|invalid_grant|invalid[_ ]credentials|
 const 인증오류인가 = (e) => Boolean(e) && typeof e === 'object' && (Number(e.code) === 401 || /UNAUTHENTICATED/i.test(String(e.status || '')));
 
 /** 문서 하나를 읽는다 → { 됨, code, 문서 }. code: DOC_ID · DOC_TIMEOUT · DOC_UNREADABLE · DOC_TOO_LARGE · LOGIN_EXPIRED. */
-export async function 문서가져오기({ 문서id, bin, 홈, 시간ms = 90e3 }) {
+export async function 문서가져오기({ 문서id, bin, 홈, configDir, 시간ms = 90e3 }) {
   if (typeof 문서id !== 'string' || !문서id꼴.test(문서id)) return { 됨: false, code: 'DOC_ID' };
   const args = ['docs', 'documents', 'get', '--params', JSON.stringify({ documentId: 문서id, includeTabsContent: true })];
-  const r = await 실행(bin || gws기본, args, { env: gws환경(홈), cwd: os.tmpdir(), 시간ms, 출력한도: 9 * 1024 * 1024, 오류한도: 4096 });
+  const r = await 실행(bin || gws기본, args, { env: gws환경(홈, configDir), cwd: os.tmpdir(), 시간ms, 출력한도: 9 * 1024 * 1024, 오류한도: 4096 });
   if (r.끊김) return { 됨: false, code: 'DOC_TIMEOUT' };
   if (r.code !== 0) {
     let 오류 = null;
@@ -101,12 +101,12 @@ export function 지울범위(doc, 끝자리) {
  * 문서 앞을 지운다(오래된 블록 정리) → { 됨, code }. code: DOC_ID · DOC_TRIM_SHAPE · DOC_TRIM_TIMEOUT · DOC_TRIM_FAILED · LOGIN_EXPIRED.
  * requiredRevisionId로 읽은 판에만 쓴다 — 그사이 Gemini가 문서를 고쳤으면 거절되고, 다음 바퀴에 다시 읽어 다시 잰다.
  */
-export async function 문서앞지우기({ 문서id, revisionId, 범위, bin, 홈, 시간ms = 90e3 }) {
+export async function 문서앞지우기({ 문서id, revisionId, 범위, bin, 홈, configDir, 시간ms = 90e3 }) {
   if (typeof 문서id !== 'string' || !문서id꼴.test(문서id)) return { 됨: false, code: 'DOC_ID' };
   if (typeof revisionId !== 'string' || !revisionId || !범위) return { 됨: false, code: 'DOC_TRIM_SHAPE' };
   const body = { writeControl: { requiredRevisionId: revisionId }, requests: [{ deleteContentRange: { range: 범위 } }] };
   const args = ['docs', 'documents', 'batchUpdate', '--params', JSON.stringify({ documentId: 문서id }), '--json', JSON.stringify(body)];
-  const r = await 실행(bin || gws기본, args, { env: gws환경(홈), cwd: os.tmpdir(), 시간ms, 출력한도: 1024 * 1024, 오류한도: 4096 });
+  const r = await 실행(bin || gws기본, args, { env: gws환경(홈, configDir), cwd: os.tmpdir(), 시간ms, 출력한도: 1024 * 1024, 오류한도: 4096 });
   if (r.끊김) return { 됨: false, code: 'DOC_TRIM_TIMEOUT' };
   let v = null;
   try { v = JSON.parse(r.out); } catch { /* 글로 온 답 */ }
