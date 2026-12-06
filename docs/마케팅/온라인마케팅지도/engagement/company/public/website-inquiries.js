@@ -5,7 +5,7 @@
 // 서버 계약(/api/website-inquiries · data-wi-* · 상태 new/reviewing/replied/closed · 답변은 보내지 않음)은 그대로다. 서버가 준 글(분류 이름 · 근거 · 다음 할 일 · 오류)은 그대로 보인다.
 // 지우기는 두 번 부른다(10-22): …/erase-check가 Google 원본 상태 · 함께 지울 할 일과 10분짜리 확인 번호를 주고, …/erase가 그 번호로 지운다. 번호는 화면 메모리에만 둔다.
 const websiteInquiryState={identity:'',request:0,loading:false,saving:false,busyKind:'',attempted:false,data:null,error:'',selected:null,draft:null,dirty:false,query:'',scope:'open',product:'',registrationStale:true,picking:false,folds:{},copied:{},lastTarget:'',erasure:null,eraseError:null};
-const wiProducts=['app-reserve','topik4','ub-academy','ub-consult'];
+const wiProducts=['app-reserve','ai-manual-season1','topik4','ub-academy','ub-consult'];
 const wiStatus={new:'새 문의',reviewing:'검토 중',replied:'답변 완료',closed:'종결'};
 const wiTones={new:'wait',reviewing:'info',replied:'ok',closed:'off'};
 const wiRunStatus={'not-connected':'읽기 연결 필요',ready:'자동 수집 켜짐',paused:'자동 수집 꺼짐',running:'수집 중','catching-up':'지난 문의 수집 중',failed:'수집 멈춤'};

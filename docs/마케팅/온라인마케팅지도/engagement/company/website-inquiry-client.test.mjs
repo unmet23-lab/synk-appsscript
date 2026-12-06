@@ -227,7 +227,7 @@ test('non-admin sessions never request the inquiry inbox',()=>{
   f.api.ensure();assert.equal(calls,0);
 });
 
-const PRODUCT_LABELS={'topik4':'TOPIK 4급 온라인 반','ub-academy':'울란바토르 한국어 학원','ub-consult':'한국 유학 상담','app-reserve':'SYNK 사전예약'};
+const PRODUCT_LABELS={'topik4':'TOPIK 4급 온라인 반','ub-academy':'울란바토르 한국어 학원','ub-consult':'한국 유학 상담','app-reserve':'SYNK 사전예약','ai-manual-season1':'AI 매뉴얼 시즌 1 사전예약'};
 const registered=(id,productId='topik4',extra={})=>inquiry(id,'new',{replyDraft:'',registration:{productId,label:PRODUCT_LABELS[productId],source:'direct',language:'ko',hasNote:false,resubmitted:false,waitlistOnly:true,manualReviewRequired:false},...extra});
 const registrations=(records=3)=>({products:Object.entries(PRODUCT_LABELS).map(([id,label],i)=>({id,label,records:i?0:records,uniqueEmails:i?0:Math.min(records,2),duplicateRecords:i?0:Math.max(0,records-2),waitlistRecords:i?0:records,needsReviewRecords:0,resubmittedRecords:0,sources:i||!records?[]:[{source:'direct',records,uniqueEmails:Math.min(records,2)}]}))});
 const registrationView=()=>({...ready(),registrations:registrations(),items:[registered('registration'),inquiry('ordinary','new')]});
@@ -235,7 +235,7 @@ const settle=async()=>{for(let i=0;i<16;i++)await Promise.resolve();};
 const productClick=(f,product)=>f.listeners.click({target:{closest:selector=>selector==='[data-wi-action]'?{dataset:{wiAction:'product',product},disabled:false}:null}});
 
 test('registration counts remain unknown before a connection, first collection or complete summary, including failed refresh',async()=>{
-  for(const view of [{...data(),registrations:registrations(0)},{...registrationView(),run:{status:'ready',lastSuccessAt:null}},{...ready(),items:[]},{...registrationView(),registrations:{products:[registrations().products[0]]}},{...registrationView(),registrations:{products:registrations().products.filter(p=>p.id!=='app-reserve')}}]){
+  for(const view of [{...data(),registrations:registrations(0)},{...registrationView(),run:{status:'ready',lastSuccessAt:null}},{...ready(),items:[]},{...registrationView(),registrations:{products:[registrations().products[0]]}},{...registrationView(),registrations:{products:registrations().products.filter(p=>p.id!=='app-reserve')}},{...registrationView(),registrations:{products:registrations().products.filter(p=>p.id!=='ai-manual-season1')}}]){
     const f=fixture();f.context.api=async()=>view;await f.api.load();const html=f.api.panel();
     assert.doesNotMatch(html,/data-wi-product-card=/,'an incomplete or uncollected summary is not three zero cards');
     assert.match(html,/집계를 확인/);
@@ -248,13 +248,29 @@ test('four registration cards use server totals, escape sources and filter only 
   const f=fixture(),view=registrationView();view.registrations.products[0].records=11;view.registrations.products[0].sources=[{source:'<img src=x onerror=alert(1)>',records:11,uniqueEmails:2}];
   view.items.push(registered('finished','topik4',{status:'closed'}),registered('test','topik4',{classification:{isTest:true,category:'test'}}),registered('privacy','topik4',{classification:{category:'privacy'}}),registered('other-product','ub-consult'),registered('reserve','app-reserve'));
   f.context.api=async()=>view;await f.api.load();let html=f.api.panel();
-  assert.deepEqual([...html.matchAll(/data-wi-product-card="([^"]+)"/g)].map(m=>m[1]),['app-reserve','topik4','ub-academy','ub-consult'],'the open pre-reservation comes first');
+  assert.deepEqual([...html.matchAll(/data-wi-product-card="([^"]+)"/g)].map(m=>m[1]),['app-reserve','ai-manual-season1','topik4','ub-academy','ub-consult'],'the two open pre-orders come first, side by side');
   assert.match(html,/<dt>등록<\/dt><dd>11<small>건/,'the UI does not recompute the server summary from visible rows');assert.match(html,/고유 이메일/);assert.match(html,/수강이나 가입을 확정한 사람 수가 아니에요/);assert.match(html,/유입별 고유 이메일 수를 더하지 않아요/);
   assert.doesNotMatch(html,/<img src=x/);assert.match(html,/&lt;img src=x/);
   await productClick(f,'topik4');html=f.api.panel();assert.deepEqual([...html.matchAll(/data-wi-open="([^"]+)"/g)].map(m=>m[1]),['registration']);assert.equal(f.api.state.scope,'all');
   f.api.state.dirty=true;f.context.confirm=()=>false;await productClick(f,'ub-consult');assert.equal(f.api.state.product,'topik4','changing products honors the unsaved draft confirmation');
   f.api.state.dirty=false;await productClick(f,'app-reserve');assert.deepEqual([...f.api.panel().matchAll(/data-wi-open="([^"]+)"/g)].map(m=>m[1]),['reserve']);
   await productClick(f,'');assert.equal(f.api.state.product,'');assert.match(f.api.panel(),/data-wi-open="ordinary"/);
+});
+
+test('GA1: a summary missing the AI manual product is held back instead of showing four cards',async()=>{
+  const view={...registrationView(),registrations:{products:registrations().products.filter(p=>p.id!=='ai-manual-season1')}};
+  assert.equal(view.registrations.products.length,4);
+  const f=fixture();f.context.api=async()=>view;await f.api.load();const html=f.api.panel();
+  assert.doesNotMatch(html,/data-wi-product-card=/,'fail closed: no partial cards');assert.match(html,/관심 등록 집계를 확인하지 못했어요/);
+});
+
+test('GA1: an AI manual pre-order shows the waitlist badge and its card filters to it alone',async()=>{
+  const f=fixture(),view={...ready(),registrations:registrations(),items:[registered('manual','ai-manual-season1'),registered('reserve','app-reserve'),inquiry('ordinary','new')]};
+  f.context.api=async()=>view;await f.api.load();
+  f.api.state.selected=null;await productClick(f,'ai-manual-season1');const html=f.api.panel();
+  assert.deepEqual([...html.matchAll(/data-wi-open="([^"]+)"/g)].map(m=>m[1]),['manual']);
+  assert.match(html,/data-wi-product-card="ai-manual-season1"/);assert.match(html,/AI 매뉴얼 시즌 1 사전예약/);
+  assert.match(html,/관심 등록 · 대기/);assert.match(html,/안내를 기다리는 등록이에요/);
 });
 
 test('waitlist details avoid false task promises, preserve existing tasks and identify resubmissions for manual review',async()=>{

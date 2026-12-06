@@ -54,7 +54,7 @@ test('summaries deduplicate email within products, omit closed rows, retain sour
   assert.deepEqual(a.sources,[{source:'friend',records:1,uniqueEmails:1},{source:'univ-test',records:4,uniqueEmails:4}]);
   assert.equal(result.products[1].uniqueEmails,1);assert.equal(result.products[2].uniqueEmails,1);
   assert.doesNotMatch(JSON.stringify(result),/@|시험|쓰기에서 어려운/);
-  assert.deepEqual(summarizeWebsiteRegistrations([]).products.map(p=>p.records),[0,0,0,0]);
+  assert.deepEqual(summarizeWebsiteRegistrations([]).products.map(p=>p.records),[0,0,0,0,0]);
 });
 
 const reserve=(patch={},lines=['관심: 한국어 · 취업','들어온 곳: fb-test · 화면 언어 몽골어'])=>({email:'reserve@example.com',type:'출시 소식 문의',status:'new',message:['[SYNK 사전예약]',...lines].join('\n'),...patch});
@@ -92,4 +92,75 @@ test('the pre-reservation summary counts unique emails apart from the class prod
   assert.deepEqual(app.sources,[{source:'fb-test',records:2,uniqueEmails:2},{source:'ig-test',records:1,uniqueEmails:1}]);
   assert.equal(result.products[0].records,1,'the TOPIK row stays in its own product');
   assert.doesNotMatch(JSON.stringify(result),/@|한국어 · 취업/);
+});
+
+// synk.im/ai/manual/ 사전예약 판(12-07): experiences/synk-ai-manual/src/preorder.js buildBody가 보내는 세 줄.
+const manualConsent='동의: 출시와 시즌 1 시작 안내 회신(사전예약 안내 v1)',manualOrigin='들어온 곳: ai-manual · 화면 언어 한국어';
+const manual=(patch={},lines=[manualConsent,manualOrigin])=>({email:'reader@example.com',type:'출시 소식 문의',status:'new',message:['[AI 매뉴얼 시즌 1 사전예약]',...lines].join('\n'),...patch});
+
+test('a plain AI manual season 1 pre-order waits in the list as its own product',()=>{
+  assert.deepEqual(websiteInquiryRegistration(manual()),{productId:'ai-manual-season1',label:'AI 매뉴얼 시즌 1 사전예약',source:'ai-manual',language:'ko',hasNote:false,resubmitted:false,waitlistOnly:true,manualReviewRequired:false});
+  assert.equal(websiteInquiryRegistration(manual({},[manualConsent,'들어온 곳: direct · 화면 언어 한국어'])).source,'direct');
+  assert.equal(websiteInquiryRegistration(manual({message:manual().message.replaceAll('\n','\r\n')})).waitlistOnly,true,'CRLF bodies read the same');
+});
+
+test('an AI manual pre-order with the wrong type or marker is not a registration',()=>{
+  for(const row of [manual({type:'LAB · 한국어 교육'}),manual({type:'PATH · 유학·취업 연계'}),
+    manual({message:manual().message.replace('[AI 매뉴얼 시즌 1 사전예약]','[AI 매뉴얼 시즌 1 사전예약 안내]')}),
+    manual({message:manual().message.replace('[AI 매뉴얼 시즌 1 사전예약]','AI 매뉴얼 시즌 1 사전예약')}),
+    manual({message:'일반 문의\n'+manual().message})])assert.equal(websiteInquiryRegistration(row),null);
+  assert.equal(websiteInquiryRegistration(manual({message:manual().message.replace('[AI 매뉴얼 시즌 1 사전예약]','[SYNK 사전예약]')})).productId,'app-reserve','the app marker stays with the app product, never the book');
+});
+
+test('AI manual pre-orders outside the exact three lines go to a person',()=>{
+  for(const [label,lines]of[
+    ['changed consent',['동의: 출시와 시즌 1 시작 안내 회신(사전예약 안내 v2)',manualOrigin]],
+    ['weekly-mail consent from the webbook form',['동의: 주간 요약 메일 수신(웹북 안내 v1)',manualOrigin]],
+    ['empty consent',['동의:',manualOrigin]],['missing consent',[manualOrigin]],['repeated consent',[manualConsent,manualConsent,manualOrigin]],
+    ['missing origin',[manualConsent]],['English screen',[manualConsent,'들어온 곳: ai-manual · 화면 언어 영어']],['Mongolian screen',[manualConsent,'들어온 곳: ai-manual · 화면 언어 몽골어']],
+    ['repeated origin',[manualConsent,manualOrigin,manualOrigin]],['literal undefined line',[manualConsent,manualOrigin,'undefined: test']],
+    ['question line',[manualConsent,manualOrigin,'궁금한 점: 언제 나오나요?']],['free text',[manualConsent,manualOrigin,'잘 부탁드립니다']],['interest line',[manualConsent,manualOrigin,'관심: 한국어']],
+    ['resubmission',[manualConsent,manualOrigin,'다시 등록: 앞서 old@example.com으로 보낸 등록을 고쳐 다시 보냄(앞 등록은 버림)']]]){
+    const parsed=websiteInquiryRegistration(manual({},lines));
+    assert.equal(parsed.productId,'ai-manual-season1',label);assert.equal(parsed.waitlistOnly,false,label);assert.equal(parsed.manualReviewRequired,true,label);
+  }
+  assert.equal(websiteInquiryRegistration(manual({},[manualConsent,manualOrigin,'undefined: test'])).hasNote,false,'a product without a note never reads “undefined:” as a note');
+  assert.equal(websiteInquiryRegistration(manual({},[manualConsent,'들어온 곳: ../unsafe · 화면 언어 한국어'])).source,'direct');
+  assert.doesNotMatch(JSON.stringify(websiteInquiryRegistration(manual({},[manualConsent,manualOrigin,'다시 등록: old@example.com']))),/old@example/);
+});
+
+test('GA2: only the exact three-line AI manual body waits; a missing space, swapped lines or a blank line between go to a person',()=>{
+  for(const [label,lines]of[
+    ['no space after 동의:',['동의:출시와 시즌 1 시작 안내 회신(사전예약 안내 v1)',manualOrigin]],
+    ['origin before consent',[manualOrigin,manualConsent]],
+    ['blank line between consent and origin',[manualConsent,'',manualOrigin]]]){
+    const parsed=websiteInquiryRegistration(manual({},lines));
+    assert.equal(parsed.productId,'ai-manual-season1',label);assert.equal(parsed.manualReviewRequired,true,label);assert.equal(parsed.waitlistOnly,false,label);
+  }
+  assert.equal(websiteInquiryRegistration(manual({},[manualConsent,manualOrigin,''])).waitlistOnly,true,'a single trailing newline from the form still waits');
+  assert.equal(websiteInquiryRegistration(manual({message:manual().message+'\r\n'})).waitlistOnly,true,'a CRLF trailing newline still waits');
+});
+
+test('test and privacy AI manual responses never enter the summary',()=>{
+  for(const row of [manual({message:manual().message+'\n[SYNK 기능 점검 · 실제 문의 아님]'}),manual({message:manual().message+'\n개인정보 삭제 요청'}),
+    manual({message:manual().message+'\n동의 철회합니다'}),manual({classification:{isTest:true}}),manual({classification:{category:'test'}}),manual({classification:{category:'privacy'}})]){
+    assert.equal(websiteInquiryRegistration(row),null);
+    assert.deepEqual(summarizeWebsiteRegistrations([row]).products.map(p=>p.records),[0,0,0,0,0]);
+  }
+});
+
+test('the AI manual summary stays apart from the app pre-reservation and exposes no addresses or consent text',()=>{
+  const at=(email,from,patch={})=>manual({email,...patch},[manualConsent,'들어온 곳: '+from+' · 화면 언어 한국어']);
+  const rows=[at('reader@example.com','ai-manual'),at(' READER@EXAMPLE.COM ','ig-test'),at('second@example.com','ai-manual'),
+    at('third@example.com','direct',{status:'closed'}),at('not-an-email','ai-manual'),
+    manual({email:'fourth@example.com'},['동의: 다른 동의',manualOrigin]),
+    reserve(),reserve({email:'reader@example.com'})];
+  const result=summarizeWebsiteRegistrations(rows);
+  assert.deepEqual(result.products.map(p=>p.id),['topik4','ub-academy','ub-consult','app-reserve','ai-manual-season1'],'existing order kept, new product last');
+  const book=result.products.find(p=>p.id==='ai-manual-season1'),app=result.products.find(p=>p.id==='app-reserve');
+  assert.deepEqual({...book,sources:null},{id:'ai-manual-season1',label:'AI 매뉴얼 시즌 1 사전예약',records:4,uniqueEmails:3,duplicateRecords:1,waitlistRecords:3,needsReviewRecords:1,resubmittedRecords:0,sources:null});
+  assert.equal('interests' in book,false,'the pre-order has no interest tally');
+  assert.deepEqual(book.sources,[{source:'ai-manual',records:3,uniqueEmails:3},{source:'ig-test',records:1,uniqueEmails:1}]);
+  assert.equal(app.records,2);assert.equal(app.uniqueEmails,2,'the same email in another product is counted there on its own');
+  assert.doesNotMatch(JSON.stringify(result),/@|동의|사전예약 안내 v1/);
 });
