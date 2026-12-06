@@ -6,8 +6,8 @@
  * 서버: n2d-highcpu-16 스팟(16 vCPU · 16GB). 11-26 요금표로 시간당 약 $0.16이다. 서울에는 더 싼 C3D · T2D가 없다.
  *   일이 없으면 30분 뒤 서버가 스스로 꺼진다(SSH 연결도 일도 없을 때). 쓰는 도구가 꺼진 서버를 켠다(약 40초).
  *   스팟은 구글이 자리가 모자라면 서버를 끈다(지우지 않는다). 켜지지 않으면 쓰는 도구는 이 PC에서 돈다.
- * 돈: 이 프로젝트는 지금 77yuhbs 결제 계정(013A36)에 붙어 있다. 그 계정의 Welcome 크레딧이 12-05에 끝나며 남은 돈이 버려지니 그때까지 그것을 쓴다.
- *   12-05부터는 --결제옮기기로 unmet23 결제 계정(0161FA, Google 개발자 프로그램 크레딧 월 $100)으로 옮긴다. 상태 보기가 그날부터 알린다.
+ * 돈: 12-07부터 unmet25 결제 계정(01EEE4-09F127-F69636, 31일 환영 ₩403,070 + 개발자 프로그램 월 $100)으로 이전했다(이전: 77yuhbs 013A36 → 12-05 unmet23 0161FA → 12-07 unmet25 01EEE4).
+ *   unmet25 무료 체험판 만료일(2027-01-07) 전 일반 계정 전환이 필요하며, --결제옮기기는 unmet23 권한이 있는 결제 계정으로 옮길 때 쓴다.
  * 문: SSH 22번만 쓴다(10-20 결정 「회사 서버와 같은 기준」 — 인터넷 전체에 열고 열쇠 인증에만 맡긴다). 열쇠는 ~/.ssh/synk_worker(비밀키는 이 PC 밖으로 안 나간다).
  *   서버 쪽 열쇠 지문은 구글 API(게스트 속성)에서 읽어 고정한다 — 주소가 바뀌어도 처음 보는 열쇠는 받지 않는다.
  *
@@ -28,8 +28,8 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 
 const 자격경로 = path.join(os.homedir(), '.clasprc.json'); // unmet23 — cloud-platform 범위가 들어 있다
-const 결제 = '0161FA-7C996C-F1B948';                      // unmet23 결제 계정 · 개발자 프로그램 크레딧이 들어오는 곳
-const 결제옮길날 = Date.parse('2026-12-05T00:00:00+09:00'); // 013A36의 Welcome 크레딧이 끝나는 날
+const 결제 = '01EEE4-09F127-F69636';                      // unmet25 결제 계정 · 31일 환영 ₩403,070 + 개발자 프로그램 월 $100 (12-07 이전)
+const 결제옮길날 = Date.parse('2026-12-07T00:00:00+09:00'); // unmet25 이전 완료일
 const 청구지 = 'gen-lang-client-0106203750';                // 결제 · 프로젝트 API를 부를 때 쓰는 방
 const 프로젝트 = 'synk-radio-live';
 const 존후보 = ['asia-northeast3-a', 'asia-northeast3-b', 'asia-northeast3-c'];
@@ -600,7 +600,7 @@ async function 점검(tok) {
   const b = await 부르기(tok, 'GET', `https://cloudbilling.googleapis.com/v1/projects/${프로젝트}/billingInfo`);
   const 결제지금 = b.ok ? b.j.billingAccountName?.split('/').pop() : null;
   console.log(`  결제: ${b.ok ? (b.j.billingEnabled ? `켜짐 (${결제지금})` : '꺼짐') : '못 봄 ' + b.코드}`);
-  if (Date.now() >= 결제옮길날 && 결제지금 && 결제지금 !== 결제) console.log(`  ⚠ 12-05가 지났다 — node tools/일꾼서버.js --결제옮기기 (→ ${결제})`);
+  if (Date.now() >= 결제옮길날 && 결제지금 && 결제지금 !== 결제) console.log(`  ⚠ 설정된 결제 계정(${결제})과 다르다 — 현재 ${결제지금}`);
   const s = await 서버찾기(tok);
   if (!s) { console.log('  서버: 없다'); return null; }
   const v = 서버요약(s);
