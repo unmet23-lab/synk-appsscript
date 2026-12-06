@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * 복원점검 — 복원이 어디까지 됐는지 표로 낸다. 아무것도 바꾸지 않는다. 비밀 값은 화면에 내지 않고, 있는지(전용 드라이브 토큰은 세 칸이 찼는지)만 본다.
+ * 복원점검 — 복원 상태를 표로 낸다. 드라이브 자격은 종류와 만료 여부를 표시하며 비밀값은 출력하지 않는다.
  *   node 복원점검.cjs [--집 <폴더>] [--꾸러미 <풀어 둔 작업 방식 폴더>] [--차이보관 <폴더>] [--시험] [--json]
  * --차이보관: 꾸러미의 글 · 설정이 제자리 파일과 다르면 덮지 않고 이 폴더에 따로 모은다(받은 저장소보다 앞선 글일 수 있다, 11-09 GPT 설계 검토). 합치는 일은 Claude가 본다.
  */
@@ -44,7 +44,7 @@ function 파일수(곳, 조건 = () => true) {
  * 전용 드라이브 OAuth 토큰(drive-oauth.json)이 쓸 만한지. 파일이 아예 없을 때(ENOENT)만 null(미설치)이다.
  * 있는데(끊긴 링크 포함) 못 읽거나 세 값 중 하나라도 비면 false다 — 백업 도구(드라이브.read_cred)가 이때 .clasprc.json으로 넘어가지 않고 멈추므로 「안 됨」이다.
  */
-function 전용오스유효(파일) {
+function 전용오스읽기(파일) {
   try { fs.lstatSync(파일); } catch (e) { return e && e.code === 'ENOENT' ? null : false; }
   let 몸;
   try {
@@ -52,7 +52,31 @@ function 전용오스유효(파일) {
     몸 = JSON.parse(글);
   } catch { return false; }
   if (!몸 || typeof 몸 !== 'object' || Array.isArray(몸)) return false;
-  return ['client_id', 'client_secret', 'refresh_token'].every((k) => typeof 몸[k] === 'string' && 몸[k].trim() !== '');
+  if (!['client_id', 'client_secret', 'refresh_token'].every((k) => typeof 몸[k] === 'string' && 몸[k].trim() !== '')) return false;
+  return { obtainedAt: 몸.obtainedAt, refreshTokenExpiresIn: 몸.refreshTokenExpiresIn };
+}
+
+function 전용오스유효(파일) {
+  const 정보 = 전용오스읽기(파일);
+  return 정보 === null ? null : Boolean(정보);
+}
+
+function 전용토큰칸(칸, 계정, 정보) {
+  const 항목 = 계정 + ' 드라이브 자격';
+  if (!정보) return 칸('열쇠', 항목, false, `전용 토큰이 깨짐(드라이브로그인.py ${계정}로 다시 받기)`);
+  const { obtainedAt, refreshTokenExpiresIn } = 정보;
+  if (obtainedAt != null && refreshTokenExpiresIn != null) {
+    const 초 = typeof refreshTokenExpiresIn === 'string' && /^\d+$/.test(refreshTokenExpiresIn)
+      ? Number(refreshTokenExpiresIn) : refreshTokenExpiresIn;
+    const 발급 = typeof obtainedAt === 'string' ? Date.parse(obtainedAt) : NaN;
+    if (!Number.isSafeInteger(초) || 초 < 0 || !Number.isFinite(발급)) {
+      return 칸('열쇠', 항목, null, '경고: 전용 토큰의 만료 시각을 확인할 수 없음');
+    }
+    const 남은시간 = 발급 + 초 * 1000 - Date.now();
+    if (남은시간 <= 0) return 칸('열쇠', 항목, false, '경고: 전용 토큰 만료(다시 로그인 필요)');
+    if (남은시간 <= 24 * 3600 * 1000) return 칸('열쇠', 항목, null, '경고: 전용 토큰이 24시간 이내에 만료됨');
+  }
+  칸('열쇠', 항목, true, '전용 토큰');
 }
 
 function 돌려보기(cmd, args) {
@@ -92,12 +116,16 @@ function 점검(값, 돌림 = 돌려보기) {
   칸('열쇠', 'SSH 키', fs.existsSync(path.join(집, '.ssh', 'id_ed25519')));
   칸('열쇠', '백업 비밀키(잠김)', fs.existsSync(path.join(집, '.synk-backup-key', '비밀키_잠금.json')));
   // 전용 OAuth 토큰(drive-oauth.json)이 먼저고, 아예 없을 때만 옛 clasp 자격으로 돈다(드라이브.read_cred). 깨진 전용 토큰은 넘어가지 않으니 「안 됨」이다.
-  const 유호전용 = 전용오스유효(path.join(집, '.synk-drive-77yuhbs', 'drive-oauth.json'));
-  칸('열쇠', '77yuhbs 드라이브 자격', 유호전용 !== null ? 유호전용 : fs.existsSync(path.join(집, '.synk-drive-77yuhbs', '.clasprc.json')),
-    유호전용 === null ? '' : 유호전용 ? '전용 토큰' : '전용 토큰이 깨짐(드라이브로그인.py로 다시 받기)');
-  칸('열쇠', 'unmet23 clasp 자격', fs.existsSync(path.join(집, '.clasprc.json')));
-  const 언멧전용 = 전용오스유효(path.join(집, '.synk-drive-unmet23', 'drive-oauth.json'));
-  if (언멧전용 !== null) 칸('열쇠', 'unmet23 드라이브 자격', 언멧전용, 언멧전용 ? '전용 토큰' : '전용 토큰이 깨짐(드라이브로그인.py unmet23로 다시 받기)');
+  const 유호폴더 = path.join(집, '.synk-drive-77yuhbs');
+  const 유호전용 = 전용오스읽기(path.join(유호폴더, 'drive-oauth.json'));
+  if (유호전용 === null) {
+    const 공용 = fs.existsSync(path.join(유호폴더, '.clasprc.json'));
+    칸('열쇠', '77yuhbs 드라이브 자격', 공용, 공용 ? '공용 clasp(한도 주의)' : '');
+  } else 전용토큰칸(칸, '77yuhbs', 유호전용);
+  const 언멧전용 = 전용오스읽기(path.join(집, '.synk-drive-unmet23', 'drive-oauth.json'));
+  const 언멧공용 = fs.existsSync(path.join(집, '.clasprc.json'));
+  칸('열쇠', 'unmet23 clasp 자격', 언멧공용, 언멧전용 === null && 언멧공용 ? '공용 clasp(한도 주의)' : '');
+  if (언멧전용 !== null) 전용토큰칸(칸, 'unmet23', 언멧전용);
   칸('비공개 문서', 'SYNK-보관함', 파일수(path.join(문서, 'SYNK-보관함')) > 0, `${파일수(path.join(문서, 'SYNK-보관함'))}개`);
   칸('비공개 문서', '창고 장부', fs.existsSync(path.join(문서, 'SYNK_원본창고', '상태')));
   const 대화 = 파일수(프로젝트, (n) => n.endsWith('.jsonl'));

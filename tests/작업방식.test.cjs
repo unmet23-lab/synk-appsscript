@@ -426,7 +426,7 @@ test('거절된 push는 실패로 남고 강제로 덮지 않는다(되살아난
     execFileSync('git', ['clone', '--quiet', t.원격, 다른]);
     fs.writeFileSync(path.join(다른, '새쪽.md'), '새 노트북\n');
     execFileSync('git', ['-C', 다른, 'add', '-A']);
-    execFileSync('git', ['-C', 다른, '-c', 'user.name=t', '-c', 'user.email=t@e.st', 'commit', '-qm', 'new']);
+    execFileSync('git', ['-C', 다른, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'new']);
     execFileSync('git', ['-C', 다른, 'push', '-q', 'origin', 'master']);
     const 앞 = execFileSync('git', ['--git-dir', t.원격, 'rev-parse', 'master'], { encoding: 'utf8' }).trim();
     t.쓰기('Documents/repo/옛쪽.md', '옛 노트북\n');
@@ -644,5 +644,128 @@ test('client.json · drive-oauth.json의 공개 값(project_id · email · scope
     assert.ok(앞.has(도구.토큰해시(비밀.client_secret)) && 앞.has(도구.토큰해시(비밀.refresh_token)));
     t.쓰기('.synk-drive-unmet23/drive-oauth.json', `{깨짐 ${공개.project_id}`);
     assert.ok(도구.열쇠토큰모음(t.자리).모음.has(도구.토큰해시(공개.project_id)));
+  } finally { t.끝(); }
+});
+
+test('OAuth 비밀 칸마다 지문을 모으고 숫자 없는 값과 등호를 포함한 대입값도 대조한다', (c) => {
+  const t = 판();
+  c.after(t.끝);
+  const 비밀 = {
+    client_secret: 'GOCSPX-' + 'LettersOnlyForTest',
+    refresh_token: '1//TestRefreshWithInner=Separator==',
+    access_token: 'AlphabeticAccessTokenWithoutDigits',
+    token: 'ShortTestToken',
+    id_token: 'TestIdTokenWithTrailingPadding==',
+  };
+  const 공개 = 'public-project-for-backup-tests-2026';
+  t.쓰기('.synk-drive-unmet23/client.json', JSON.stringify({ web: { client_secret: 비밀.client_secret, project_id: 공개 } }));
+  const { client_secret, ...토큰 } = 비밀;
+  t.쓰기('.synk-drive-77yuhbs/drive-oauth.json', JSON.stringify(토큰));
+  const { 모음 } = 도구.열쇠토큰모음(t.자리);
+  assert.equal(모음.size, Object.keys(비밀).length);
+  for (const [이름, 값] of Object.entries(비밀)) {
+    assert.ok(모음.has(도구.토큰해시(값)), 이름);
+    assert.ok(도구.열쇠값이들었나(값, 모음), 이름);
+    assert.ok(도구.열쇠값이들었나(`prefix&${이름}=${값}&next=true`, 모음), 이름);
+  }
+  assert.equal(도구.열쇠값이들었나(`project=${공개}`, 모음), false);
+  assert.equal(도구.열쇠값이들었나(`token=${비밀.refresh_token.slice(0, -1)}`, 모음), false);
+  // 서명이나 설정 이름이 없어도 메모와 바이너리 메타데이터를 모두 보호한다.
+  const 내용 = Buffer.from('memo=' + 비밀.access_token);
+  const 줄 = { 곳: '메모/p', 검사: '설정' };
+  for (const [rel, 까닭] of [['note.md', 'known-secret-value'], ['image.png', 'secret-in-binary']]) {
+    assert.deepEqual(도구.판정(줄, { rel, 크기: 내용.length }, 정책, 모음, 내용), { 까닭, 갈곳: '열쇠' });
+  }
+});
+
+test('알아볼 비밀 칸이 없는 client.json과 일반 열쇠 파일의 대입값은 전체 검사로 보호한다', (c) => {
+  const t = 판();
+  c.after(t.끝);
+  const 내부값 = 'TestUnknownFieldValueWithDigits43210';
+  const 일반값 = 'TestAssignmentWithDigits98765432==';
+  t.쓰기('.synk-drive-77yuhbs/client.json', JSON.stringify({ client_secret: '  ', other: 내부값 }));
+  t.쓰기('SYNK_보안/test.env', 'LEGACY_KEY=' + 일반값);
+  const { 모음 } = 도구.열쇠토큰모음(t.자리);
+  for (const 값 of [내부값, 일반값]) {
+    assert.ok(모음.has(도구.토큰해시(값)));
+    assert.ok(도구.열쇠값이들었나('copy=' + 값, 모음));
+  }
+});
+
+test('등호 앞에 공백이 있는 `memo =값` · `memo ==값`도 등록된 비밀값으로 잡혀 글 · PNG 모두 평문에서 빠지고 암호 묶음으로 간다 — GA2', () => {
+  const t = 판();
+  try {
+    // 모두 시험용 가짜 값이다. 긴 값(24자 이상)과 짧은 값을 함께 본다
+    const 긴값 = 'Rm7Kd2Qx9Lp4Vz1Nc8Hb3Wt6Ys0Jf5';
+    const 짧은값 = 'ShortMemoToken';
+    t.쓰기('.synk-drive-77yuhbs/drive-oauth.json', JSON.stringify({ client_id: '123-abc.apps.googleusercontent.com', refresh_token: 긴값, access_token: 짧은값 }));
+    const { 모음 } = 도구.열쇠토큰모음(t.자리);
+    for (const 값 of [긴값, 짧은값]) {
+      for (const 글 of [`memo =${값}`, `memo ==${값}`, `memo = ${값}`, `memo=${값}`]) assert.ok(도구.열쇠값이들었나(글, 모음), 글);
+    }
+    assert.equal(도구.열쇠값이들었나('memo =다른값Abc123', 모음), false);
+    assert.equal(도구.열쇠값이들었나('memo = =', 모음), false);
+
+    const 줄 = { 곳: '메모/p', 검사: '설정' };
+    for (const 값 of [긴값, 짧은값]) {
+      const 글 = Buffer.from(`memo =${값}\n`);
+      const 그림 = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from(` tEXt memo =${값} `)]);
+      assert.deepEqual(도구.판정(줄, { rel: 'note.md', 크기: 글.length }, 정책, 모음, 글), { 까닭: 'known-secret-value', 갈곳: '열쇠' });
+      assert.deepEqual(도구.판정(줄, { rel: 'image.png', 크기: 그림.length }, 정책, 모음, 그림), { 까닭: 'secret-in-binary', 갈곳: '열쇠' });
+    }
+
+    // 실제 회차: 평문 거울에 값이 남지 않고, 제외 목록에는 경로와 갈곳만 남는다
+    t.쓰기('memory/공백메모.md', `memo =${긴값}\n`);
+    fs.writeFileSync(path.join(t.집, 'memory', '공백그림.png'), Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from(` tEXt memo =${긴값} `)]));
+    t.쓰기('Documents/repo/공백메모.md', `memo =${짧은값}\n`);
+    t.쓰기('Documents/repo/정상.md', '평범한 글\n');
+    const 값 = 도구.돌리기({}, t.의존());
+    assert.equal(값.status, 'success', JSON.stringify(값));
+    const 목록 = t.맨목록();
+    assert.ok(목록.includes('문서/repo/정상.md'));
+    for (const 경로 of ['메모/p/공백메모.md', '메모/p/공백그림.png', '문서/repo/공백메모.md']) assert.ok(!목록.includes(경로), 경로);
+    const 제외 = JSON.parse(fs.readFileSync(path.join(t.자리.상태, '작업방식_제외.json'), 'utf8'));
+    for (const [경로, 까닭] of [['메모/p/공백메모.md', 'known-secret-value'], ['메모/p/공백그림.png', 'secret-in-binary'], ['문서/repo/공백메모.md', 'known-secret-value']]) {
+      assert.ok(제외.파일.some((r) => r.경로 === 경로 && r.갈곳 === '열쇠' && r.까닭 === 까닭), `${경로} ${JSON.stringify(제외.파일)}`);
+    }
+    const 전부 = execFileSync('git', ['--git-dir', t.원격, 'log', '--all', '-p', '--binary', '--format=%H'], { encoding: 'latin1', maxBuffer: 16 << 20 });
+    for (const 비밀 of [긴값, 짧은값]) {
+      assert.ok(!전부.includes(비밀));
+      assert.ok(!JSON.stringify(제외).includes(비밀));
+    }
+  } finally { t.끝(); }
+});
+
+test('암호묶음.py가 전용 자격 오류(DRIVE_OAUTH_INVALID)로 실패하면 영수증에 기존 실패 코드와 함께 안전한 코드만 남는다 — GA4', () => {
+  const t = 판();
+  try {
+    const 가짜비밀 = 'ya29.FakeLeakedValue0123456789abcdef';
+    const 출력 = {
+      작업방식: `{"묶음": "작업방식", "조각": 1}\n${JSON.stringify({ issues: ['unmet23:DRIVE_OAUTH_INVALID', `C:\\Users\\x\\drive-oauth.json: ${가짜비밀}`, 'unmet23:DRIVE_OAUTH_INVALID', 'WORKMETHOD_TIMEOUT'] })}\n`,
+      열쇠: `${JSON.stringify({ bundle: '열쇠', issues: ['77yuhbs:DRIVE_OAUTH_INVALID', `DRIVE_OAUTH_INVALID ${가짜비밀}`] })}\n`,
+    };
+    const 돌림 = (cmd, args) => {
+      if (args.includes('push')) return { status: 0, stderr: '' };
+      const 명령 = args.includes('열쇠') ? '열쇠' : '작업방식';
+      return { status: 1, stdout: 출력[명령] };
+    };
+    const 값 = 도구.돌리기({}, t.의존({ 드라이브끔: false, 돌림 }));
+    assert.equal(값.status, 'partial_failure');
+    const 영수증 = JSON.parse(fs.readFileSync(path.join(t.자리.상태, '작업방식.json'), 'utf8'));
+    assert.deepEqual(영수증.issues, [
+      { code: 'WORKMETHOD_DRIVE_FAILED' },
+      { code: 'DRIVE_OAUTH_INVALID', detail: 'unmet23:DRIVE_OAUTH_INVALID' },
+      { code: 'KEYS_BUNDLE_FAILED' },
+      { code: 'DRIVE_OAUTH_INVALID', detail: '77yuhbs:DRIVE_OAUTH_INVALID' },
+    ]);
+    assert.ok(!JSON.stringify(영수증).includes(가짜비밀));
+
+    // 출력이 비었거나 JSON이 아니거나 issues에 자격 오류가 없으면 기존 코드만 남는다
+    for (const 이상 of ['', 'Traceback: 깨짐', '{"issues": "unmet23:DRIVE_OAUTH_INVALID"}', '{"issues": ["unmet23:DRIVE_UPLOAD_HTTP_403"]}', undefined]) {
+      출력.작업방식 = 이상;
+      출력.열쇠 = 이상;
+      const 다음 = 도구.돌리기({}, t.의존({ 드라이브끔: false, 돌림 }));
+      assert.deepEqual(다음.issues, [{ code: 'WORKMETHOD_DRIVE_FAILED' }, { code: 'KEYS_BUNDLE_FAILED' }], String(이상));
+    }
   } finally { t.끝(); }
 });

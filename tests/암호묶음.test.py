@@ -966,6 +966,44 @@ class Extract(Base):
                 tar.addfile(info, io.BytesIO(data))
         return out
 
+    def test_fetch_uses_restored_dedicated_credential_for_all_large_bundles(self):
+        prefix = '.synk-drive-77yuhbs/'
+        clasp = {'tokens': {'default': DriveCred.CLASP}}
+        self.write(prefix + '.clasprc.json', json.dumps(clasp))
+        oauth = json.dumps(DriveCred.OAUTH).encode()
+        client = b'{"installed":{}}'
+        files = [(prefix + 'drive-oauth.json', oauth), (prefix + 'client.json', client)]
+        manifest = [[name, len(data), M.hashlib.sha256(data).hexdigest()] for name, data in files]
+        keys = self.archive([*files, (M.MANIFEST_DIR + 'keys.json', json.dumps(manifest).encode())])
+        names = ['비공개문서', '창고장부', '대화기록']
+        downloaded = []
+
+        def drive(cred, email, rate=None):
+            api = mock.Mock(cred=cred, email=email, rate=rate)
+            api.folder.side_effect = lambda root, name, make: name
+            api.children.side_effect = lambda name: [{'name': f'{name}-20261206T120000Z-001.tar.zst.enc', 'id': name}]
+            api.download.side_effect = lambda name, *args: downloaded.append((name, cred['client_id']))
+            return api
+
+        fetch_args = ['--집', str(self.home), '--폴더', str(self.base / '받기')]
+        with mock.patch.object(M.드라이브, 'Drive', side_effect=drive), mock.patch('sys.stdout', new_callable=io.StringIO):
+            reader = M.connect_yuhbs(self.home)
+            original = reader.drive
+            self.assertEqual(M.fetch(reader, ['열쇠'], self.base / '받기'), {'열쇠': 1})
+            self.assertEqual(M.main(['풀기', str(keys), '--집', str(self.home)]), 0)
+            self.assertEqual((self.home / prefix / 'client.json').read_bytes(), client)
+            self.assertEqual(M.fetch(reader, names[:2], self.base / '받기'), dict.fromkeys(names[:2], 1))
+            original.check_account.assert_called_once()
+            self.assertIsNot(reader.drive, original)
+            reader.drive.check_account.assert_called_once()
+            self.assertEqual(M.main(['받기', names[2], *fetch_args]), 0)
+            self.assertEqual(downloaded, [('열쇠', DriveCred.CLASP['client_id']),
+                                          *((name, DriveCred.OAUTH['client_id']) for name in names)])
+            self.write(prefix + 'drive-oauth.json', '{broken')
+            with self.assertRaisesRegex(ValueError, 'DRIVE_OAUTH_INVALID'):
+                M.fetch(reader, names, self.base / '받기')
+            self.assertEqual(len(downloaded), 4)
+
     def test_refuses_paths_outside_home(self):
         out = self.archive([('../바깥.txt', b'x'), ('C:/Windows/x.txt', b'x'), ('/abs.txt', b'x'), ('a/../../b.txt', b'x'), ('정상/파일.txt', b'ok')])
         counts = M.extract(out, self.home)
@@ -1052,7 +1090,7 @@ class Workmethod(Base):
         mirror = self.base / 'mirror'
         mirror.mkdir()
         subprocess.run(['git', 'init', '-q', '-b', 'master', str(mirror)], check=True)
-        for k, v in (('user.name', 't'), ('user.email', 't@e.st'), ('commit.gpgsign', 'false'), ('core.autocrlf', 'false')):
+        for k, v in (('user.name', 't'), ('user.email', 't@example.com'), ('commit.gpgsign', 'false'), ('core.autocrlf', 'false')):
             subprocess.run(['git', '-C', str(mirror), 'config', k, v], check=True)
         self.commit(mirror, '처음')
         return mirror
@@ -1481,6 +1519,86 @@ class FakeSession:
         return self.answers.pop(0)
 
 
+class DriveDownload(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.D = M.드라이브
+
+    def test_fetch_hashes_only_cached_parts_with_the_expected_size_and_md5(self):
+        bundle = '비공개문서'
+        folder = self.root / bundle
+        folder.mkdir()
+        reader = mock.Mock()
+        rows = []
+        for seq, (data, size, md5) in enumerate([
+            (b'good', '4', M.hashlib.md5(b'good').hexdigest()),
+            (b'old!', '4', M.hashlib.md5(b'new!').hexdigest()),
+            (b'truncated', '1000', M.hashlib.md5(b'x').hexdigest()),
+            (b'unknown', '7', None),
+        ]):
+            name = f'{bundle}-20261206T120000Z-{seq:03d}.tar.zst.enc'
+            (folder / name).write_bytes(data)
+            rows.append({'id': seq, 'name': name, 'md5Checksum': md5, 'size': size})
+        reader.drive.children.return_value = rows
+        with mock.patch.object(self.D.hashlib, 'file_digest', wraps=self.D.hashlib.file_digest) as digest:
+            self.assertEqual(M.fetch(reader, [bundle], self.root), {bundle: 4})
+        self.assertEqual([call.args[1] for call in digest.call_args_list], ['md5', 'md5'])
+        self.assertEqual([call.args[0] for call in reader.drive.download.call_args_list], [1, 2, 3])
+
+    def test_resume_416_only_promotes_part_after_verification(self):
+        dest = self.root / 'bundle.enc'
+        part = self.root / 'bundle.enc.part'
+        dest.write_bytes(b'previous')
+        session = mock.Mock()
+        response = mock.MagicMock()
+        response.__enter__.return_value.status_code = 416
+        session.get.return_value = response
+        drive = self.D.Drive({}, 'test@example.com', session=session)
+        drive.token = mock.Mock(return_value='fixture')
+        for md5, size in [(None, '100'), (M.hashlib.md5(b'other').hexdigest(), '4')]:
+            part.write_bytes(b'data')
+            with self.assertRaisesRegex(RuntimeError, '^DRIVE_DOWNLOAD_MISMATCH$'):
+                drive.download('part-id', dest, md5, size)
+            self.assertFalse(part.exists())
+            self.assertEqual(dest.read_bytes(), b'previous')
+        part.write_bytes(b'data')
+        drive.download('part-id', dest, M.hashlib.md5(b'data').hexdigest(), '4')
+        self.assertEqual(dest.read_bytes(), b'data')
+
+    def test_416_without_size_or_md5_drops_stale_part_and_refetches(self):
+        # 크기 · md5를 모르면 416이 와도 남은 .part를 믿지 않는다. 버리고 Range 없이 처음부터 받는다 — GA3
+        dest = self.root / 'bundle.enc'
+        part = self.root / 'bundle.enc.part'
+        dest.write_bytes(b'previous')
+        part.write_bytes(b'stale')
+        first, second = mock.MagicMock(), mock.MagicMock()
+        first.__enter__.return_value.status_code = 416
+        second.__enter__.return_value.status_code = 200
+        second.__enter__.return_value.iter_content.return_value = [b'fresh ', b'body']
+        session = mock.Mock()
+        session.get.side_effect = [first, second]
+        drive = self.D.Drive({}, 'test@example.com', session=session)
+        drive.token = mock.Mock(return_value='fixture')
+        drive.download('part-id', dest, None, None)
+        self.assertEqual(dest.read_bytes(), b'fresh body')
+        self.assertFalse(part.exists())
+        headers = [call.kwargs['headers'] for call in session.get.call_args_list]
+        self.assertEqual(len(headers), 2)
+        self.assertEqual(headers[0].get('Range'), 'bytes=5-')
+        self.assertNotIn('Range', headers[1])
+
+    def test_keys_fetch_only_the_latest_matching_part(self):
+        reader = mock.Mock()
+        names = ['열쇠-20261207T120000Z-001.tar.zst.enc', '열쇠-20261206T120000Z-001.tar.zst.enc', 'memo.txt']
+        reader.drive.children.return_value = [{'name': name, 'id': name} for name in names]
+        self.assertEqual(M.fetch(reader, ['열쇠'], self.root), {'열쇠': 1})
+        reader.drive.download.assert_called_once_with(names[0], self.root / '열쇠' / names[0], None, None)
+        reader.drive.children.return_value = []
+        self.assertEqual(M.fetch(reader, ['열쇠'], self.root), {'열쇠': 0})
+
+
 class DriveRefusal(unittest.TestCase):
     """조각 전송의 403: 호출 한도는 기다렸다 이어 올리고, 그 밖의 사유는 코드에 붙여 바로 멈춘다(12-04)."""
 
@@ -1496,7 +1614,7 @@ class DriveRefusal(unittest.TestCase):
 
     def drive(self, answers):
         session = FakeSession(answers)
-        return M.드라이브.Drive({'client_id': 'a', 'client_secret': 'b', 'refresh_token': 'c'}, '시험@example.invalid', session=session,
+        return M.드라이브.Drive({'client_id': 'a', 'client_secret': 'b', 'refresh_token': 'c'}, '시험@example.com', session=session,
                                sleep=self.slept.append), session
 
     def refusal(self, reason):
@@ -1867,7 +1985,7 @@ class DriveCred(Base):
         return self.write(rel, json.dumps({'tokens': {'default': {**self.CLASP, 'access_token': 'x'}}}))
 
     def test_read_oauth_ok_and_broken(self):
-        good = self.oauth('a/drive-oauth.json', {**self.OAUTH, 'email': '77yuhbs@gmail.com'})
+        good = self.oauth('a/drive-oauth.json', {**self.OAUTH, 'email': 'backup@example.com'})
         self.assertEqual(self.D.read_oauth(good), self.OAUTH)
         bad = [{k: v for k, v in self.OAUTH.items() if k != 'refresh_token'}, {**self.OAUTH, 'client_secret': '   '},
                {**self.OAUTH, 'client_id': ''}, {**self.OAUTH, 'refresh_token': 123}, {**self.OAUTH, 'client_secret': None}, ['배열'], '{깨진 json']
@@ -1950,10 +2068,38 @@ class DriveCred(Base):
         self.oauth('.synk-drive-77yuhbs/drive-oauth.json', {**self.OAUTH, 'client_secret': ''})
         with self.assertRaisesRegex(ValueError, 'DRIVE_OAUTH_INVALID'):
             self.context_creds()
-        # unmet23 쪽 전용 토큰이 깨지면 clasp로 넘어가지 않고 드라이브 대조를 끈다(None)
+        # unmet23도 전용 파일이 깨지면 공용 자격으로 넘어가지 않는다.
         (self.home / '.synk-drive-77yuhbs' / 'drive-oauth.json').unlink()
         self.oauth('.synk-drive-unmet23/drive-oauth.json', '{깨짐')
-        self.assertEqual(self.context_creds(), (self.CLASP, None))
+        with self.assertRaisesRegex(ValueError, 'DRIVE_OAUTH_INVALID'):
+            self.context_creds()
+
+    def test_unmet_invalid_token_reaches_bundle_receipt_and_pending_zip(self):
+        self.clasp('.synk-drive-77yuhbs/.clasprc.json')
+        self.clasp('.clasprc.json')
+        self.oauth('.synk-drive-unmet23/drive-oauth.json', '{broken')
+        ctx = M.make_context(self.home, big=False)
+        self.addCleanup(ctx.yuhbs.drive.rate.stop.set)
+        ctx.unmet23.root = self.base / 'mounted' / M.REMOTE_ROOT
+        ctx.unmet23.root.parent.mkdir()
+        ctx.unmet23.has_room = lambda size: True
+        ctx.yuhbs, ctx.public_key = self.b, self.public
+        source = self.write('문서/a.txt')
+        bundle = M.Bundle('비공개문서', 'incremental', ('unmet23', '77yuhbs'), roots=[M.Root(source.parent)])
+        report = M.run_bundle(ctx, bundle)
+        issue = 'unmet23:DRIVE_OAUTH_INVALID'
+        self.assertEqual(report['issues'], [issue])
+        self.assertEqual(len(self.b.puts), 1)
+        self.assertTrue((ctx.unmet23.root / bundle.name / self.b.puts[0]).exists())
+        receipt = M.Receipt(self.base / 'receipt.json')
+        receipt.finish(report['issues'], {bundle.name: report})
+        self.assertEqual(receipt.body['issues'], [{'code': 'DRIVE_OAUTH_INVALID'}])
+        self.assertEqual(receipt.body['status'], 'partial_failure')
+        state = {'unmet23Pending': {'md5': 'fake', 'size': 1, 'at': M.stamp(), 'head': 'test'}}
+        zip_report = {'issues': []}
+        M.confirm_zip(ctx, state, zip_report)
+        self.assertEqual(zip_report['issues'], [issue])
+        self.assertIn('unmet23Pending', state)
 
     def drive_roots(self):
         return [r for r in M.define_bundles(self.home)['열쇠'].roots
@@ -1979,6 +2125,33 @@ class DriveCred(Base):
         picked = [r[1] for r in M.select(M.Bundle('열쇠', 'whole', ('77yuhbs',), roots=self.drive_roots()), self.home, problems)]
         self.assertEqual(picked, ['.synk-drive-77yuhbs/drive-oauth.json'])
         self.assertEqual(problems, [])
+
+    def test_yuhbs_refresh_credentials_with_real_drive(self):
+        # 가짜 Mock이 아니라 실제 드라이브.Drive로 cred · email · rate 속성 계약을 본다 — CA3
+        Drive = M.드라이브.Drive
+        cred1 = dict(self.OAUTH)
+        cred2 = {**self.OAUTH, 'refresh_token': 'orefresh-2'}
+        rate = object()
+        current = [cred1]
+        first = Drive(cred1, '77yuhbs@gmail.com', rate=rate)
+        yuhbs = M.Yuhbs(first, read_credentials=lambda: current[0])
+        yuhbs.checked = True
+        yuhbs.refresh_credentials()
+        self.assertIs(yuhbs.drive, first)  # 같은 자격이면 그대로 둔다
+        self.assertTrue(yuhbs.checked)
+        current[0] = cred2
+        yuhbs.refresh_credentials()
+        second = yuhbs.drive
+        self.assertIsNot(second, first)
+        self.assertIsInstance(second, Drive)
+        self.assertEqual(second.cred, cred2)
+        self.assertEqual(second.email, '77yuhbs@gmail.com')
+        self.assertIs(second.rate, rate)
+        self.assertFalse(yuhbs.checked)
+        yuhbs.checked = True
+        yuhbs.refresh_credentials()  # 같은 cred2로 다시 불러도 바꾸지 않는다
+        self.assertIs(yuhbs.drive, second)
+        self.assertTrue(yuhbs.checked)
 
 
 if __name__ == '__main__':

@@ -1,5 +1,6 @@
 # python -X utf8 -B tests/드라이브로그인.test.py — 백업 전용 드라이브 로그인 도구(tools/복원/드라이브로그인.py)를 가짜 구글 응답과 진짜 루프백 서버로 본다. 진짜 구글은 부르지 않는다.
 import base64
+import contextlib
 import errno
 import hashlib
 import http.client
@@ -33,6 +34,8 @@ CLIENT = {'client_id': '123456-fake.apps.googleusercontent.com', 'client_secret'
 ACCESS = 'ya29.FakeAccessToken0123456789abcdef'
 REFRESH = '1//0gFakeRefreshToken0123456789abcdef'
 SECRETS = (CLIENT['client_secret'], ACCESS, REFRESH)
+# 도구는 이 주소를 부르지 않는다. 부르면 그 계정이 이 client_id에 준 동의 전체가 지워지므로, 가짜 구글이 받아 기록만 해 두고 시험이 0건임을 본다.
+REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
 
 
 class Resp:
@@ -48,15 +51,26 @@ class Resp:
 class FakeGoogle:
     """토큰 교환 · about · tokeninfo를 흉내 낸다. 바꾸고 싶은 칸만 고쳐 쓴다."""
 
-    def __init__(self, email='77yuhbs@gmail.com', aud=None, scope=L.DRIVE_SCOPE, rt_exp=None, token_status=200, refresh=REFRESH, token_body=None):
+    def __init__(self, email='backup@example.com', aud=None, scope=L.DRIVE_SCOPE, rt_exp=None, token_status=200, refresh=REFRESH, token_body=None):
         self.email, self.aud, self.scope, self.rt_exp, self.token_status, self.refresh = email, aud or CLIENT['client_id'], scope, rt_exp, token_status, refresh
         self.token_body = token_body
         self.calls = []
         self.token_calls = 0
+        self.about_status = 200  # 숫자 대신 예외를 넣으면 about 요청이 연결 오류를 낸다
+        self.about_reason = None  # 'accessNotConfigured' · 'userRateLimitExceeded'처럼 Google 오류 본문의 reason
 
     def post(self, url, data=None, **kw):
+        assert 'params' not in kw
         self.calls.append(('POST', url, data))
+        if url == L.TOKENINFO_URL:
+            assert data == {'access_token': ACCESS}
+            return Resp(200, {'aud': self.aud, 'scope': self.scope})
+        if url == REVOKE_URL:
+            return Resp(200, {})
+        assert url == L.TOKEN_URL
         self.token_calls += 1
+        if isinstance(self.token_status, Exception):
+            raise self.token_status
         if self.token_body is not None:
             return Resp(self.token_status, self.token_body)
         body = {'access_token': ACCESS, 'expires_in': 3599, 'scope': self.scope, 'token_type': 'Bearer'}
@@ -70,9 +84,12 @@ class FakeGoogle:
         self.calls.append(('GET', url, params))
         if url == L.ABOUT_URL:
             assert headers['Authorization'] == 'Bearer ' + ACCESS
-            return Resp(200, {'user': {'emailAddress': self.email}})
-        if url == L.TOKENINFO_URL:
-            return Resp(200, {'aud': self.aud, 'issued_to': self.aud, 'scope': self.scope, 'expires_in': '3599'})
+            if isinstance(self.about_status, Exception):
+                raise self.about_status
+            if self.about_reason is not None:
+                return Resp(self.about_status, {'error': {'code': self.about_status, 'message': ACCESS,
+                                                          'errors': [{'reason': self.about_reason, 'message': ACCESS}]}})
+            return Resp(self.about_status, {'user': {'emailAddress': self.email}, 'irrelevant': ACCESS})
         raise AssertionError(url)
 
 
@@ -83,6 +100,9 @@ class Base(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.base, ignore_errors=True)
+
+    def assertNoRevoke(self, google):
+        self.assertEqual([call for call in google.calls if call[1] == REVOKE_URL], [])
 
     def assertNoSecrets(self, text):
         for s in SECRETS:
@@ -112,18 +132,18 @@ class Pieces(Base):
             L.read_client(self.base / '없음.json')
 
     def test_auth_url_has_pkce_offline_and_hint(self):
-        url = L.auth_url(CLIENT['client_id'], 'http://127.0.0.1:5/callback', [L.DRIVE_SCOPE], 'st', 'ch', '77yuhbs@gmail.com')
+        url = L.auth_url(CLIENT['client_id'], 'http://127.0.0.1:5/callback', [L.DRIVE_SCOPE], 'st', 'ch', 'backup@example.com')
         q = parse_qs(urlsplit(url).query)
         self.assertEqual(q['code_challenge_method'], ['S256'])
         self.assertEqual(q['access_type'], ['offline'])
         self.assertEqual(q['prompt'], ['select_account consent'])
-        self.assertEqual(q['login_hint'], ['77yuhbs@gmail.com'])
+        self.assertEqual(q['login_hint'], ['backup@example.com'])
         self.assertNoSecrets(url)
 
 
 class Exchange(Base):
     def run_ok(self, google, **kw):
-        return L.exchange_and_save(CLIENT, 'code-1', 'verifier-1', 'http://127.0.0.1:9/callback', '77YUHBS@gmail.com', [L.DRIVE_SCOPE], self.dest, session=google, **kw)
+        return L.exchange_and_save(CLIENT, 'code-1', 'verifier-1', 'http://127.0.0.1:9/callback', 'BACKUP@example.com', [L.DRIVE_SCOPE], self.dest, session=google, **kw)
 
     def test_saves_token_without_claiming_permanent(self):
         google = FakeGoogle()
@@ -148,16 +168,23 @@ class Exchange(Base):
         sent = google.calls[0][2]
         self.assertEqual(sent['code_verifier'], 'verifier-1')
         self.assertEqual(sent['grant_type'], 'authorization_code')
+        self.assertEqual(google.calls[1:], [
+            ('POST', 'https://oauth2.googleapis.com/tokeninfo', {'access_token': ACCESS}),
+            ('GET', L.ABOUT_URL, {'fields': 'user(emailAddress)'}),
+        ])
 
     def test_expiring_token_refused_by_default(self):
         google = FakeGoogle(rt_exp=604799)
         with self.assertRaises(L.LoginError) as got:
             self.run_ok(google)
         self.assertEqual(str(got.exception), 'REFRESH_TOKEN_EXPIRES')
+        self.assertNoRevoke(google)
         self.assertFalse(self.dest.parent.exists() and any(self.dest.parent.iterdir()))
 
     def test_expiring_token_saved_only_when_allowed(self):
-        summary = self.run_ok(FakeGoogle(rt_exp=604799), allow_expiring=True)
+        google = FakeGoogle(rt_exp=604799)
+        summary = self.run_ok(google, allow_expiring=True)
+        self.assertNoRevoke(google)
         self.assertIs(summary['expiryFieldPresent'], True)
         self.assertEqual(summary['refreshTokenExpiresIn'], 604799)
         self.assertIn('REFRESH_TOKEN_EXPIRES', summary['warning'])
@@ -165,6 +192,13 @@ class Exchange(Base):
         saved = json.loads(self.dest.read_text(encoding='utf-8'))
         self.assertIs(saved['expiryFieldPresent'], True)
         self.assertEqual(saved['refreshTokenExpiresIn'], 604799)
+
+    def test_missing_access_token_is_refused_without_revoke(self):
+        google = FakeGoogle(token_body={'refresh_token': REFRESH})
+        with self.assertRaisesRegex(L.LoginError, '^TOKEN_MISSING$'):
+            self.run_ok(google)
+        self.assertNoRevoke(google)
+        self.assertFalse(self.dest.exists())
 
     def test_non_object_token_response_fails_cleanly(self):
         for body in ([], 'ya29.문자열', None, 7):
@@ -196,17 +230,72 @@ class Exchange(Base):
             (FakeGoogle(scope='https://www.googleapis.com/auth/drive.file'), 'SCOPE_MISSING'),
             (FakeGoogle(refresh=None), 'TOKEN_MISSING'),
             (FakeGoogle(token_status=400), 'TOKEN_EXCHANGE_HTTP_400'),
+            (FakeGoogle(token_status=L.requests.ConnectionError('x')), 'TOKEN_EXCHANGE_UNREACHABLE'),
+            (FakeGoogle(rt_exp=604799), 'REFRESH_TOKEN_EXPIRES'),
+            (FakeGoogle(token_body={'refresh_token': REFRESH}), 'TOKEN_MISSING'),
         ]
+        about_down = FakeGoogle()
+        about_down.about_status = L.requests.ConnectionError('x')
+        about_403 = FakeGoogle()
+        about_403.about_status = 403
+        api_off = FakeGoogle()
+        api_off.about_status, api_off.about_reason = 403, 'accessNotConfigured'
+        rate = FakeGoogle()
+        rate.about_status, rate.about_reason = 403, 'userRateLimitExceeded'
+        cases += [(about_down, 'VERIFY_UNREACHABLE'), (about_403, 'ABOUT_HTTP_403'), (api_off, 'DRIVE_API_DISABLED'),
+                  (rate, 'ABOUT_HTTP_403'), (FakeGoogle(), 'SAVE_FAILED')]
+        # 범위가 빠진 토큰은 about이 403을 내도 tokeninfo에서 먼저 SCOPE_MISSING으로 걸린다
+        narrow = FakeGoogle(scope='https://www.googleapis.com/auth/drive.file')
+        narrow.about_status, narrow.about_reason = 403, 'insufficientPermissions'
+        cases.append((narrow, 'SCOPE_MISSING'))
+        for google, code in cases:
+            with self.subTest(code=code):
+                save = mock.patch.object(L, 'write_atomic', side_effect=L.LoginError('SAVE_FAILED')) if code == 'SAVE_FAILED' else contextlib.nullcontext()
+                with save:
+                    with self.assertRaises(L.LoginError) as got:
+                        self.run_ok(google)
+                self.assertEqual(str(got.exception), code)
+                self.assertNoSecrets(str(got.exception))
+                self.assertFalse(self.dest.exists())
+                self.assertNoRevoke(google)  # 거절 사유와 상관없이 Google revoke는 한 번도 나가지 않는다
+                verify = [call[1] for call in google.calls if call[1] in (L.TOKENINFO_URL, L.ABOUT_URL)]
+                if verify:
+                    self.assertEqual(verify[0], L.TOKENINFO_URL)  # 발급 앱 · 범위를 계정 확인보다 먼저 본다
+                if code in ('AUDIENCE_MISMATCH', 'SCOPE_MISSING'):
+                    self.assertNotIn(L.ABOUT_URL, verify)
+
+    def test_refusal_preserves_previous_file_without_revoke(self):
+        # 이미 운영 중인 정상 토큰이 있는 계정에서 다시 로그인하다 거절돼도 기존 파일과 Google 동의가 그대로 남는다 — CA1
+        self.dest.parent.mkdir()
+        self.dest.write_text('previous', encoding='utf-8')
+        cases = [(FakeGoogle(rt_exp=1), 'REFRESH_TOKEN_EXPIRES'), (FakeGoogle(email='other@example.com'), 'ACCOUNT_MISMATCH'),
+                 (FakeGoogle(aud='other-client'), 'AUDIENCE_MISMATCH')]
         for google, code in cases:
             with self.subTest(code=code):
                 with self.assertRaises(L.LoginError) as got:
                     self.run_ok(google)
                 self.assertEqual(str(got.exception), code)
-                self.assertNoSecrets(str(got.exception))
-                self.assertFalse(self.dest.exists())
+                self.assertNoRevoke(google)
+                self.assertEqual(self.dest.read_text(encoding='utf-8'), 'previous')
+                self.assertEqual([p.name for p in self.dest.parent.iterdir()], ['drive-oauth.json'])
 
 
 class WriteAtomic(Base):
+    def test_non_oserror_after_writing_cleans_only_own_tmp(self):
+        self.dest.parent.mkdir()
+        self.dest.write_text('previous', encoding='utf-8')
+        with mock.patch.object(L, '_replace_retrying', side_effect=RuntimeError('interrupted')):
+            with self.assertRaises(RuntimeError):
+                L.write_atomic(self.dest, {'refresh_token': REFRESH})
+        self.assertEqual(list(self.dest.parent.iterdir()), [self.dest])
+        self.assertEqual(self.dest.read_text(encoding='utf-8'), 'previous')
+        existing = self.dest.with_name(f'{self.dest.name}.{os.getpid()}.collision.tmp')
+        existing.write_text('other writer', encoding='utf-8')
+        with mock.patch.object(L.secrets, 'token_hex', return_value='collision'):
+            with self.assertRaisesRegex(L.LoginError, 'SAVE_FAILED'):
+                L.write_atomic(self.dest, {})
+        self.assertEqual(existing.read_text(encoding='utf-8'), 'other writer')
+
     def test_creates_private_unique_tmp_with_excl(self):
         real_open = os.open
         opened = []
@@ -290,7 +379,7 @@ class WriteAtomic(Base):
 class Loopback(Base):
     """진짜 127.0.0.1 서버에 콜백을 보낸다. 구글 쪽만 가짜다."""
 
-    def start(self, google, email='77yuhbs@gmail.com', **kw):
+    def start(self, google, email='backup@example.com', **kw):
         self.flow = L.Flow('77yuhbs', email, self.dest, CLIENT, [L.DRIVE_SCOPE])
         self.server = L.make_server(self.flow, session=google, **kw)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -367,6 +456,22 @@ class Loopback(Base):
         self.assertTrue(self.flow.done.wait(5))
         self.assertEqual(seen, [False])
 
+    def test_saved_result_is_reported_even_if_browser_reply_raises(self):
+        notified = []
+        self.start(FakeGoogle(), on_done=lambda flow: notified.append(flow.result))
+        handler = self.server.RequestHandlerClass
+        reply = handler.reply
+
+        def broken_reply(request, *args):
+            reply(request, *args)
+            raise RuntimeError('response interrupted')
+
+        with mock.patch.object(handler, 'reply', broken_reply):
+            self.assertEqual(self.hit(self.callback())[0], 200)
+            self.assertTrue(self.flow.done.wait(2))
+        self.assertTrue(self.dest.exists())
+        self.assertEqual(notified, [self.flow.result])
+
     def test_closing_waits_for_exchange_in_progress(self):
         # 마감은 lock을 잡으므로 교환 중인 콜백이 끝날 때까지 기다리고, 그 결과가 보고에 들어간다
         started, release = threading.Event(), threading.Event()
@@ -421,7 +526,7 @@ class Loopback(Base):
         self.assertIn('UNEXPECTED_ERROR', body)
         self.assertNotIn('Traceback', body)
         self.assertEqual(self.flow.errors, ['UNEXPECTED_ERROR'])
-        self.assertFalse(self.flow.done.is_set())
+        self.assertTrue(self.flow.done.wait(2))
 
     def test_state_mismatch_rejected(self):
         google = FakeGoogle()
@@ -434,19 +539,105 @@ class Loopback(Base):
         self.assertFalse(self.flow.done.is_set())
 
     def test_email_mismatch_rejected_without_file(self):
-        self.start(FakeGoogle(email='wrong@example.com'))
+        google = FakeGoogle(email='wrong@example.com')
+        self.start(google)
         status, body = self.hit(self.callback())
         self.assertEqual(status, 400)
         self.assertIn('ACCOUNT_MISMATCH', body)
         self.assertFalse(self.dest.exists())
         self.assertFalse(self.flow.done.is_set())
+        google.email = self.flow.email
+        self.assertEqual(self.hit(self.callback(code='correct-account'))[0], 200)
+        self.assertTrue(self.flow.done.wait(2))
+        self.assertTrue(self.dest.exists())
+
+    def test_account_mismatch_refresh_does_not_end_flow(self):
+        # 잘못된 계정 화면을 새로고침하면 이미 쓴 code가 다시 와서 400이 난다. 그래도 흐름은 살아 있어 올바른 계정으로 끝낼 수 있다 — CA2
+        google = FakeGoogle(email='wrong@example.com')
+        self.start(google)
+        status, body = self.hit(self.callback())
+        self.assertEqual(status, 400)
+        self.assertIn('ACCOUNT_MISMATCH', body)
+        google.email, google.token_status = self.flow.email, 400  # 같은 code 재사용을 구글이 거절한다
+        status, body = self.hit(self.callback())
+        self.assertEqual(status, 400)
+        self.assertIn('TOKEN_EXCHANGE_HTTP_400', body)
+        self.assertFalse(self.flow.done.is_set())
+        self.assertIsNone(self.flow.error)
+        google.token_status = 200
+        self.assertEqual(self.hit(self.callback(code='correct-account'))[0], 200)
+        self.assertTrue(self.flow.done.wait(2))
+        self.assertTrue(self.dest.exists())
+        self.assertEqual(self.flow.errors, ['ACCOUNT_MISMATCH', 'TOKEN_EXCHANGE_HTTP_400'])
+        self.assertNoRevoke(google)
+
+    def test_transient_errors_do_not_end_flow(self):
+        google = FakeGoogle()
+        self.start(google)
+        google.about_status = L.requests.ConnectionError('x')
+        status, body = self.hit(self.callback(code='c1'))
+        self.assertEqual((status, 'VERIFY_UNREACHABLE' in body), (400, True))
+        google.about_status = 200
+        google.token_status = L.requests.ConnectionError('x')
+        status, body = self.hit(self.callback(code='c2'))
+        self.assertEqual((status, 'TOKEN_EXCHANGE_UNREACHABLE' in body), (400, True))
+        self.assertFalse(self.flow.done.is_set())
+        self.assertIsNone(self.flow.error)
+        self.assertFalse(self.dest.exists())
+        google.token_status = 200
+        self.assertEqual(self.hit(self.callback(code='c3'))[0], 200)
+        self.assertTrue(self.flow.done.wait(2))
+        self.assertTrue(self.dest.exists())
+        self.assertEqual(self.flow.errors, ['VERIFY_UNREACHABLE', 'TOKEN_EXCHANGE_UNREACHABLE'])
+        self.assertNoRevoke(google)
+
+    def test_rate_limited_about_does_not_end_flow(self):
+        # about의 호출 한도 403은 API가 꺼진 것이 아니다. 흐름을 끝내지 않고, 한도가 풀린 뒤 다시 오면 저장한다 — GA1
+        google = FakeGoogle()
+        google.about_status, google.about_reason = 403, 'userRateLimitExceeded'
+        self.start(google)
+        status, body = self.hit(self.callback(code='c1'))
+        self.assertEqual(status, 400)
+        self.assertIn('ABOUT_HTTP_403', body)
+        self.assertNotIn('Drive API가 켜져', body)
+        self.assertFalse(self.flow.done.is_set())
+        self.assertIsNone(self.flow.error)
+        self.assertFalse(self.dest.exists())
+        google.about_status, google.about_reason = 200, None
+        self.assertEqual(self.hit(self.callback(code='c2'))[0], 200)
+        self.assertTrue(self.flow.done.wait(2))
+        self.assertTrue(self.dest.exists())
+        self.assertEqual(self.flow.errors, ['ABOUT_HTTP_403'])
+        self.assertNoRevoke(google)
+
+    def test_missing_drive_scope_is_scope_missing_not_about_403(self):
+        # 동의 화면에서 Drive 범위를 빼면 about도 403을 내지만, tokeninfo가 먼저 SCOPE_MISSING으로 거른다 — GA1 · CA1
+        google = FakeGoogle(scope='openid email')
+        google.about_status, google.about_reason = 403, 'insufficientPermissions'
+        self.start(google)
+        status, body = self.hit(self.callback(code='c1'))
+        self.assertEqual(status, 400)
+        self.assertIn('SCOPE_MISSING', body)
+        self.assertNotIn('ABOUT_HTTP_403', body)
+        self.assertFalse(self.flow.done.is_set())
+        self.assertIsNone(self.flow.error)
+        self.assertFalse(self.dest.exists())
+        self.assertNotIn(L.ABOUT_URL, [call[1] for call in google.calls])
+        google.scope, google.about_status, google.about_reason = L.DRIVE_SCOPE, 200, None
+        self.assertEqual(self.hit(self.callback(code='c2'))[0], 200)
+        self.assertTrue(self.flow.done.wait(2))
+        self.assertEqual(self.flow.errors, ['SCOPE_MISSING'])
 
     def test_audience_mismatch_rejected(self):
-        self.start(FakeGoogle(aud='999-other.apps.googleusercontent.com'))
+        google = FakeGoogle(aud='999-other.apps.googleusercontent.com')
+        self.start(google)
         status, body = self.hit(self.callback())
         self.assertEqual(status, 400)
         self.assertIn('AUDIENCE_MISMATCH', body)
         self.assertFalse(self.dest.exists())
+        self.assertTrue(self.flow.done.wait(2))
+        self.assertEqual(self.hit(self.callback(code='again'))[0], 400)
+        self.assertEqual(google.token_calls, 1)
 
     def test_wrong_path_method_and_host(self):
         google = FakeGoogle()
@@ -463,6 +654,63 @@ CALLBACK_PATH = L.CALLBACK
 
 
 class Main(Base):
+    def test_terminal_error_ends_wait_and_other_account_can_finish(self):
+        client = self.base / 'client.json'
+        client.write_text(json.dumps(CLIENT), encoding='utf-8')
+        accounts = {'77yuhbs': ('backup@example.com', self.dest),
+                    'unmet23': ('second@example.com', self.base / 'second.json')}
+        make_server = L.make_server
+        for error in ('REFRESH_TOKEN_EXPIRES', 'AUDIENCE_MISMATCH', 'DRIVE_API_DISABLED'):
+            google = FakeGoogle()
+            if error == 'REFRESH_TOKEN_EXPIRES':
+                google.rt_exp = 10
+            elif error == 'AUDIENCE_MISMATCH':
+                google.aud = 'other-client'
+            else:
+                google.about_status, google.about_reason = 403, 'accessNotConfigured'
+            out = io.StringIO()
+            flows = []
+
+            def server(flow, **kw):
+                flows.append(flow)
+                http = google if flow.name == '77yuhbs' else FakeGoogle(email=flow.email)
+                return make_server(flow, session=http, **kw)
+
+            def callback(url):
+                query = parse_qs(urlsplit(url).query)
+                target = urlsplit(query['redirect_uri'][0])
+                conn = http.client.HTTPConnection(target.hostname, target.port, timeout=3)
+                try:
+                    conn.request('GET', target.path + '?' + urlencode({'state': query['state'][0], 'code': 'test'}))
+                    response = conn.getresponse()
+                    page = response.read().decode()
+                finally:
+                    conn.close()
+                self.assertNoSecrets(page)
+                index = 0 if query['login_hint'][0] == accounts['77yuhbs'][0] else 1
+                self.assertTrue(flows[index].done.wait(2), '완료된 계정이 --wait까지 대기 중')
+                if index == 0:
+                    self.assertEqual(response.status, 400)
+                    event = json.loads(out.getvalue().splitlines()[-1])
+                    self.assertEqual((event['status'], event['error']), ('error', error))
+                    if error == 'DRIVE_API_DISABLED':
+                        self.assertIn('프로젝트에서 Google Drive API가 켜져 있는지 확인', event['hint'])
+                        self.assertIn(event['hint'], page)
+                else:
+                    self.assertEqual(response.status, 200)
+
+            with self.subTest(error=error), mock.patch.object(L, 'ACCOUNTS', accounts), mock.patch.object(L, 'make_server', server):
+                code = L.main(['all', '--client', str(client), '--open', '--wait', '600'], out=out, opener=callback)
+                self.assertEqual(code, 1)
+                self.assertNoSecrets(out.getvalue())
+                final = json.loads(out.getvalue().splitlines()[-1])
+                self.assertEqual(final['status'], 'error')
+                failed, saved = final['results']
+                self.assertFalse(failed['ok'])
+                self.assertEqual(failed['errors'], [error])
+                self.assertTrue(saved['ok'])
+                self.assertFalse(self.dest.exists())
+
     def test_ready_output_and_timeout_print_no_secrets(self):
         client = self.base / 'client.json'
         client.write_text(json.dumps({'installed': CLIENT}), encoding='utf-8')

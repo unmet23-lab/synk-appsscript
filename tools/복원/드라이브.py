@@ -373,6 +373,10 @@ class Drive:
                 with self.session.get(API + f'files/{q(file_id)}', params={'alt': 'media', 'acknowledgeAbuse': 'true'},
                                       headers=headers, stream=True, timeout=300) as response:
                     if response.status_code == 416:
+                        if have and want_size is None and not want_md5:
+                            # 크기도 md5도 모르면 남은 .part가 맞는지 알 길이 없다. 버리고 처음부터 다시 받는다.
+                            part.unlink(missing_ok=True)
+                            continue
                         break
                     if response.status_code == 401:
                         self.token(force=True)
@@ -387,7 +391,7 @@ class Drive:
                     with open(part, 'ab') as out:
                         for block in response.iter_content(1 << 20):
                             out.write(block)
-                if want_size and part.stat().st_size < int(want_size):
+                if want_size is not None and part.stat().st_size < int(want_size):
                     self.sleep(min(60, 2 ** attempt) + random.random())
                     continue
                 break
@@ -395,8 +399,7 @@ class Drive:
                 self.sleep(min(60, 2 ** attempt) + random.random())
         else:
             raise RuntimeError('DRIVE_DOWNLOAD_RETRIES_EXHAUSTED')
-        md5, _ = file_hashes(part)
-        if want_md5 and md5 != want_md5:
+        if not download_matches(part, want_md5, want_size):
             part.unlink()
             raise RuntimeError('DRIVE_DOWNLOAD_MISMATCH')
         part.replace(dest)
@@ -404,6 +407,16 @@ class Drive:
 
     def trash(self, file_id):
         self.call('PATCH', API + f'files/{q(file_id)}', params={'fields': 'id'}, json={'trashed': True})
+
+
+def download_matches(path, want_md5, want_size):
+    """Drive가 준 크기를 먼저 대조하고, 비교할 MD5가 있을 때만 파일 본문을 읽는다."""
+    if want_size is not None and path.stat().st_size != int(want_size):
+        return False
+    if not want_md5:
+        return True
+    with path.open('rb') as source:
+        return hashlib.file_digest(source, 'md5').hexdigest() == want_md5
 
 
 def file_hashes(path):

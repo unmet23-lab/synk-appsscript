@@ -1,6 +1,6 @@
 # python -X utf8 -B tools/복원/드라이브로그인.py [77yuhbs|unmet23|all] [--client <경로>] [--wait <초>] [--open] [--allow-expiring]
 # 백업 · 복원 전용 구글 OAuth 앱(데스크톱 클라이언트)으로 드라이브 토큰을 받아 ~/.synk-drive-<계정>/drive-oauth.json에 둔다.
-# 공용 clasp 앱은 분당 한도를 여럿이 나눠 써 12-06 백업이 rateLimitExceeded로 12시간을 넘겼다. 새 PC 복원이나 토큰 다시 받기 때 이 도구를 쓴다.
+# 새 PC에서 토큰을 다시 받으려면 먼저 열쇠 묶음의 client.json을 복원하거나 --client로 데스크톱 클라이언트 파일을 지정한다.
 # 받는 쪽은 127.0.0.1 루프백만 열고 PKCE(S256) · state로 확인한다. client_secret · access_token · refresh_token 값은 화면 · 응답 어디에도 찍지 않는다.
 import argparse
 import base64
@@ -26,6 +26,14 @@ AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 TOKEN_URL = 'https://oauth2.googleapis.com/token'
 ABOUT_URL = 'https://www.googleapis.com/drive/v3/about'
 TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo'
+LOGIN_HINTS = {
+    'DRIVE_API_DISABLED': '프로젝트에서 Google Drive API가 켜져 있는지 확인해 주세요.',
+    'REFRESH_TOKEN_EXPIRES': 'OAuth 앱을 프로덕션으로 전환한 뒤 다시 실행해 주세요.',
+}
+# 클라이언트 · 콘솔 설정을 고쳐야만 풀리는 오류. 이것만 흐름을 끝내고, 나머지 LoginError는 같은 흐름에서 다시 로그인할 수 있다.
+# about의 403 가운데 API가 꺼진 경우만 콘솔 설정 문제다. 호출 한도(userRateLimitExceeded) · 범위 부족 같은 403은 다시 로그인하면 풀릴 수 있다.
+TERMINAL_ERRORS = frozenset({'REFRESH_TOKEN_EXPIRES', 'AUDIENCE_MISMATCH', 'DRIVE_API_DISABLED'})
+API_DISABLED_REASONS = frozenset({'accessNotConfigured', 'serviceDisabled'})
 DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive'
 HOST = '127.0.0.1'
 CALLBACK = '/callback'
@@ -97,12 +105,14 @@ def _replace_retrying(tmp, dest, sleep=time.sleep):
 
 
 def write_atomic(dest, body, sleep=time.sleep):
-    """임시 파일을 처음부터 0600으로 만들어(고유 이름 · O_EXCL) 쓰고 바꿔 끼운다. 어떤 OSError든 임시 파일을 치우고 SAVE_FAILED로 알린다."""
+    """0600 임시 파일로 교체한다. 실패하면 이번 호출이 만든 파일을 정리하고 입출력 오류는 SAVE_FAILED로 알린다."""
     dest = Path(dest)
     tmp = dest.with_name(f'{dest.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp')
+    owns_tmp = False
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o600)
+        owns_tmp = True
         try:
             if hasattr(os, 'fchmod'):
                 os.fchmod(fd, 0o600)  # umask와 상관없이 0600
@@ -116,12 +126,15 @@ def write_atomic(dest, body, sleep=time.sleep):
             f.flush()
             os.fsync(f.fileno())
         _replace_retrying(tmp, dest, sleep)
+        owns_tmp = False
     except OSError:
-        try:
-            tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
         raise LoginError('SAVE_FAILED') from None
+    finally:
+        if owns_tmp:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def exchange_and_save(client, code, verifier, redirect_uri, expected_email, scopes, dest, session=None, now=None, allow_expiring=False):
@@ -142,24 +155,34 @@ def exchange_and_save(client, code, verifier, redirect_uri, expected_email, scop
         raise LoginError('TOKEN_EXCHANGE_INVALID') from None
     if not isinstance(token, dict):
         raise LoginError('TOKEN_EXCHANGE_INVALID')
-    access, refresh = token.get('access_token'), token.get('refresh_token')
-    if not isinstance(access, str) or not access or not isinstance(refresh, str) or not refresh:
+    refresh = token.get('refresh_token')
+    if not isinstance(refresh, str) or not refresh:
         raise LoginError('TOKEN_MISSING')  # refresh_token이 없으면 myaccount.google.com/permissions에서 앱 접근을 지우고 다시 한다
 
+    # 검증 · 저장에 실패하면 dest에 쓰지 않고 오류만 올린다. Google revoke는 부르지 않는다:
+    # revoke는 이 토큰 하나가 아니라 그 계정이 이 client_id에 준 동의 전체를 지워, 이미 쓰던 정상 drive-oauth.json까지 죽인다.
+    return verify_and_save(http, token, client, expected_email, scopes, dest, now, allow_expiring)
+
+
+def error_reasons(response):
+    """Google 오류 본문의 error.errors[].reason 문자열만 모은다. 본문 자체는 어디에도 싣지 않는다."""
     try:
-        about = http.get(ABOUT_URL, timeout=60, params={'fields': 'user(emailAddress)'},
-                         headers={'Authorization': 'Bearer ' + access})
-        info = http.get(TOKENINFO_URL, timeout=60, params={'access_token': access})
+        items = response.json()['error']['errors']
+    except Exception:
+        return set()
+    if not isinstance(items, list):
+        return set()
+    return {item['reason'] for item in items if isinstance(item, dict) and isinstance(item.get('reason'), str)}
+
+
+def verify_and_save(http, token, client, expected_email, scopes, dest, now, allow_expiring):
+    access = token.get('access_token')
+    if not isinstance(access, str) or not access:
+        raise LoginError('TOKEN_MISSING')
+    try:
+        info = http.post(TOKENINFO_URL, timeout=60, data={'access_token': access}, allow_redirects=False)
     except requests.RequestException:
         raise LoginError('VERIFY_UNREACHABLE') from None
-    if about.status_code != 200:
-        raise LoginError(f'ABOUT_HTTP_{about.status_code}')
-    try:
-        email = about.json()['user']['emailAddress']
-    except (ValueError, KeyError, TypeError):
-        raise LoginError('ABOUT_INVALID') from None
-    if not isinstance(email, str) or email.casefold() != expected_email.casefold():
-        raise LoginError('ACCOUNT_MISMATCH')
     if info.status_code != 200:
         raise LoginError(f'TOKENINFO_HTTP_{info.status_code}')
     try:
@@ -175,6 +198,25 @@ def exchange_and_save(client, code, verifier, redirect_uri, expected_email, scop
     if not set(scopes) <= granted:
         raise LoginError('SCOPE_MISSING')
 
+    # tokeninfo(발급 앱 · 범위)를 먼저 본 뒤에 about으로 계정을 확인한다. 범위를 뺀 토큰이 about 403으로 잘못 분류되지 않게 한다.
+    try:
+        about = http.get(ABOUT_URL, timeout=60, params={'fields': 'user(emailAddress)'},
+                         headers={'Authorization': 'Bearer ' + access})
+    except requests.RequestException:
+        raise LoginError('VERIFY_UNREACHABLE') from None
+    if about.status_code == 403:
+        if error_reasons(about) & API_DISABLED_REASONS:
+            raise LoginError('DRIVE_API_DISABLED')
+        raise LoginError('ABOUT_HTTP_403')
+    if about.status_code != 200:
+        raise LoginError(f'ABOUT_HTTP_{about.status_code}')
+    try:
+        email = about.json()['user']['emailAddress']
+    except (ValueError, KeyError, TypeError):
+        raise LoginError('ABOUT_INVALID') from None
+    if not isinstance(email, str) or email.casefold() != expected_email.casefold():
+        raise LoginError('ACCOUNT_MISMATCH')
+
     # 시험 판(Testing) 앱은 refresh_token_expires_in을 준다. 다만 이 칸이 없다고 영구 토큰이라 단정할 수는 없다
     # (외부 Testing 앱은 칸을 빼고도 7일 만료를 걸 수 있다). 그래서 칸이 있었는지만 정직하게 남긴다.
     rt_exp = token.get('refresh_token_expires_in')
@@ -182,7 +224,7 @@ def exchange_and_save(client, code, verifier, redirect_uri, expected_email, scop
         raise LoginError('REFRESH_TOKEN_EXPIRES')  # 저장하지 않는다. 콘솔에서 앱을 프로덕션으로 올리고 다시 받거나 --allow-expiring
     stamp = (now or datetime.now(timezone.utc)).isoformat(timespec='seconds')
     write_atomic(dest, {
-        'client_id': client['client_id'], 'client_secret': client['client_secret'], 'refresh_token': refresh,
+        'client_id': client['client_id'], 'client_secret': client['client_secret'], 'refresh_token': token['refresh_token'],
         'email': email, 'project_id': client.get('project_id'), 'scope': ' '.join(sorted(granted)),
         'obtainedAt': stamp, 'refreshTokenExpiresIn': rt_exp, 'expiryFieldPresent': rt_exp is not None,
     })
@@ -208,6 +250,7 @@ class Flow:
         self.closing = False  # 마감한 뒤 온 콜백은 교환 · 저장하지 않는다(lock 안에서만 읽고 쓴다)
         self.closed = closed if closed is not None else threading.Event()  # 전체 마감 즉시 신호(다른 계정 교환 대기 중 새 로그인 차단)
         self.result = None
+        self.error = None  # 다시 시작해야 하는 오류. errors에는 재시도 가능한 콜백 오류도 들어간다.
         self.errors = []
 
     @property
@@ -274,27 +317,38 @@ def make_server(flow, port=0, exchange=exchange_and_save, session=None, on_done=
                 if flow.closing or flow.closed.is_set():
                     return self.reply(408, '대기 시간이 끝났습니다', 'TIMEOUT')
                 if flow.done.is_set():
+                    if flow.error:
+                        return self.reply(400, '저장하지 않았습니다', flow.error)
                     return self.reply(200, '이미 저장했습니다', f'{flow.email} 계정은 끝났습니다. 이 창을 닫아도 됩니다.')
                 try:
-                    summary = exchange(flow.client, code, flow.verifier, flow.redirect_uri, flow.email, flow.scopes, flow.dest,
-                                       session=session, allow_expiring=allow_expiring)
+                    flow.result = exchange(flow.client, code, flow.verifier, flow.redirect_uri, flow.email, flow.scopes, flow.dest,
+                                           session=session, allow_expiring=allow_expiring)
                 except LoginError as e:
                     flow.errors.append(str(e))
-                    hint = f'{flow.email} 계정으로 다시 로그인해 주세요.' if str(e) == 'ACCOUNT_MISMATCH' else ''
-                    return self.reply(400, '저장하지 않았습니다', f'{e} {hint}'.strip())
+                    if str(e) not in TERMINAL_ERRORS:
+                        # 계정 선택 실수, 일시 오류, 이미 쓴 code(새로고침) 등은 흐름을 끝내지 않고 다시 로그인하게 둔다.
+                        if str(e) == 'ACCOUNT_MISMATCH':
+                            return self.reply(400, '저장하지 않았습니다', f'{e} {flow.email} 계정으로 다시 로그인해 주세요.')
+                        hint = ' '.join(filter(None, [str(e), LOGIN_HINTS.get(str(e)), '처음 로그인 주소로 다시 시도해 주세요.']))
+                        return self.reply(400, '저장하지 않았습니다', hint)
+                    flow.error = str(e)
                 except Exception:  # 값 · 트레이스백을 화면에 싣지 않는다
-                    flow.errors.append('UNEXPECTED_ERROR')
-                    return self.reply(500, '저장하지 않았습니다', 'UNEXPECTED_ERROR')
-                flow.result = summary
+                    flow.error = 'UNEXPECTED_ERROR'
+                    flow.errors.append(flow.error)
                 try:
-                    self.reply(200, '드라이브 연결 완료', f'{flow.email} 계정 토큰을 저장했습니다. 이 창을 닫아도 됩니다.')
-                except OSError:
-                    pass  # 브라우저가 먼저 닫혀도 저장은 끝났다
-                try:
-                    if on_done:
-                        on_done(flow)
+                    if flow.error:
+                        status = 500 if flow.error == 'UNEXPECTED_ERROR' else 400
+                        self.reply(status, '저장하지 않았습니다', f'{flow.error} {LOGIN_HINTS.get(flow.error, "")}'.strip())
+                    else:
+                        self.reply(200, '드라이브 연결 완료', f'{flow.email} 계정 토큰을 저장했습니다. 이 창을 닫아도 됩니다.')
+                except Exception:
+                    pass  # 브라우저 응답을 보내지 못해도 저장 또는 거절 결과는 이미 정해졌다.
                 finally:
-                    flow.done.set()
+                    try:
+                        if on_done:
+                            on_done(flow)
+                    finally:
+                        flow.done.set()
 
     server = ThreadingHTTPServer((HOST, port), Handler)
     server.daemon_threads = True
@@ -326,7 +380,13 @@ def main(argv=None, out=None, opener=webbrowser.open):
 
     def finished(flow):
         with printing:
-            emit({'status': 'saved', 'account': flow.name, **flow.result}, out)
+            if flow.error:
+                event = {'status': 'error', 'account': flow.name, 'error': flow.error}
+                if flow.error in LOGIN_HINTS:
+                    event['hint'] = LOGIN_HINTS[flow.error]
+                emit(event, out)
+            else:
+                emit({'status': 'saved', 'account': flow.name, **flow.result}, out)
 
     flows, servers = [], []
     closed = threading.Event()
@@ -356,12 +416,13 @@ def main(argv=None, out=None, opener=webbrowser.open):
         for server in servers:
             server.shutdown()
             server.server_close()
-    results = [{'account': f.name, 'email': f.email, 'ok': f.done.is_set(),
+    results = [{'account': f.name, 'email': f.email, 'ok': f.result is not None,
                 **({'saved': f.result['saved'], 'expiryFieldPresent': f.result['expiryFieldPresent'],
-                    'refreshTokenExpiresIn': f.result['refreshTokenExpiresIn']} if f.done.is_set() and f.result else {'errors': f.errors or ['TIMEOUT']})}
+                    'refreshTokenExpiresIn': f.result['refreshTokenExpiresIn']} if f.result is not None else {'errors': f.errors or ['TIMEOUT']})}
                for f in flows]
     ok = all(r['ok'] for r in results)
-    emit({'status': 'done' if ok else 'incomplete', 'results': results}, out)
+    status = 'error' if any(f.error for f in flows) else 'done' if ok else 'incomplete'
+    emit({'status': status, 'results': results}, out)
     return 0 if ok else 1
 
 

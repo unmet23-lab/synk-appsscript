@@ -766,7 +766,7 @@ class UnmetG:
         """올라갔으면 True, 아직이면 False, 잴 수 없으면 None."""
         try:
             remote = self.metadata(folder)
-        except (OSError, RuntimeError):
+        except (OSError, KeyError, RuntimeError):
             return None
         if remote is None:
             return None
@@ -784,13 +784,35 @@ class UnmetG:
         (self.root / folder / name).unlink(missing_ok=True)  # 드라이브 데스크톱이 휴지통으로 보낸다
 
 
+def confirm_unmet(dest, folder, name, md5, size, issues):
+    """G: 복사와 원격 대조는 별개다. 대조 실패의 원인을 기록하고 다른 목적지 배달은 계속한다."""
+    issue = 'UNMET23_METADATA_UNAVAILABLE'
+    try:
+        answer = dest.confirm(folder, name, md5, size)
+    except ValueError as error:
+        if error.args == ('DRIVE_OAUTH_INVALID',):
+            issue = 'DRIVE_OAUTH_INVALID'
+        answer = None
+    if answer is None:
+        issues.append(f'unmet23:{issue}')
+    return answer
+
+
 class Yuhbs:
     """77yuhbs — API. 올리면서 md5를 대조하므로 끝나면 끝난 것이다."""
     needs_confirm = False
 
-    def __init__(self, drive):
+    def __init__(self, drive, read_credentials=None):
         self.drive = drive
+        self.read_credentials = read_credentials
         self.checked = False
+
+    def refresh_credentials(self):
+        if self.read_credentials is not None:
+            cred = self.read_credentials()
+            if cred != self.drive.cred:
+                self.drive = 드라이브.Drive(cred, self.drive.email, rate=self.drive.rate)
+                self.checked = False
 
     def ready(self):
         if not self.checked:
@@ -877,16 +899,14 @@ def deliver(ctx, bundle, part, sidecar):
                 tries = G_WAIT_TRIES if sidecar['enc'] <= G_WAIT_SMALL_BYTES else 1
                 answer = None
                 for attempt in range(tries):
-                    answer = dest.confirm(bundle.name, part.name, sidecar['md5'], sidecar['enc'])
+                    answer = confirm_unmet(dest, bundle.name, part.name, sidecar['md5'], sidecar['enc'], errors)
                     if answer or answer is None:
                         break
                     if attempt < tries - 1:
                         ctx.sleep(G_WAIT_SECONDS)
                 if answer:
                     state['done'], state['verifiedAt'] = True, stamp()
-                elif answer is None:
-                    errors.append(f'{dest_name}:UNMET23_METADATA_UNAVAILABLE')
-                else:
+                elif answer is False:
                     state['waiting'] = True
             sidecar['dests'][dest_name] = state
         except (OSError, RuntimeError) as error:
@@ -1073,12 +1093,10 @@ def publish_key_files(ctx, bundle, ledger):
                             dest.replace(source, bundle.name, name)  # 같은 이름 파일이 둘 생기지 않게 갈아 끼운다
                             done[key] = digest
                         continue
-                    answer = dest.confirm(bundle.name, name, md5, size)
+                    answer = confirm_unmet(dest, bundle.name, name, md5, size, issues)
                     if answer:
                         copies.pop(key, None)
                         continue
-                    if answer is None:
-                        issues.append(f'{dest_name}:UNMET23_METADATA_UNAVAILABLE')
                     copied = copies.get(key)
                     if copied and copied.get('sha') == digest:
                         if hours_since(copied['at']) <= G_VERIFY_GRACE_HOURS:
@@ -1218,7 +1236,7 @@ def settle(ctx, table, reports, tries=SETTLE_TRIES, wait=SETTLE_SECONDS):
 
 
 # G:가 늦게 대조된 일은 조각이 끝내 올라가도 알린다(G: 동기화가 밀리는 신호다). 나머지 목적지 오류만 늦은 배달로 지운다.
-LATE_KEEP = ('UNMET23_NOT_VERIFIED', 'UNMET23_METADATA_UNAVAILABLE')
+LATE_KEEP = ('UNMET23_NOT_VERIFIED', 'UNMET23_METADATA_UNAVAILABLE', 'DRIVE_OAUTH_INVALID')
 
 
 def delivered_everywhere(bundle, ledger, names):
@@ -1256,7 +1274,9 @@ def confirm_zip(ctx, state, report):
     pending = state.get('unmet23Pending')
     if not pending:
         return
-    answer = ctx.unmet23.confirm('작업방식', '작업방식-최신.zip', pending['md5'], pending['size']) if getattr(ctx.unmet23, 'needs_confirm', False) else True
+    answer = True
+    if getattr(ctx.unmet23, 'needs_confirm', False):
+        answer = confirm_unmet(ctx.unmet23, '작업방식', '작업방식-최신.zip', pending['md5'], pending['size'], report['issues'])
     if answer:
         state.setdefault('dests', {})['unmet23'] = stamp()
         state['unmet23Head'] = pending['head']
@@ -1264,9 +1284,7 @@ def confirm_zip(ctx, state, report):
         state.pop('unmet23PendingSince', None)
         return
     # 새 판이 3시간마다 나와 pending이 계속 바뀌어도, 대조가 한 번도 안 된 기간을 따로 잰다.
-    if answer is None:
-        report['issues'].append('unmet23:UNMET23_METADATA_UNAVAILABLE')
-    elif hours_since(state.get('unmet23PendingSince') or pending['at']) > G_VERIFY_GRACE_HOURS:
+    if answer is False and hours_since(state.get('unmet23PendingSince') or pending['at']) > G_VERIFY_GRACE_HOURS:
         report['issues'].append('unmet23:UNMET23_NOT_VERIFIED')
     if hours_since(pending['at']) > G_VERIFY_GRACE_HOURS:
         state.pop('unmet23Pending', None)  # 같은 판이어도 다시 넣는다
@@ -1489,23 +1507,34 @@ def extract(archive, home):
     return counts
 
 
+def connect_yuhbs(home, rate=None):
+    directory = home / '.synk-drive-77yuhbs'
+    def read_credentials():
+        return 드라이브.read_cred(directory / 'drive-oauth.json', directory / '.clasprc.json')
+
+    return Yuhbs(드라이브.Drive(read_credentials(), EMAIL_20TB, rate=rate), read_credentials)
+
+
 def fetch(yuhbs, names, folder):
-    """77yuhbs에서 묶음의 암호문을 받는다. 이미 받은 것(md5 같음)은 건너뛴다."""
+    """묶음을 받을 때 복원 대상 집의 자격을 다시 본다. 열쇠가 풀렸으면 전용 토큰으로 갈아탄다."""
     folder = Path(folder)
     got = {}
     for name in names:
+        yuhbs.refresh_credentials()
         parent = yuhbs.folder(name, make=False)
         rows = yuhbs.drive.children(parent) if parent else []
-        rows = [r for r in rows if PART_NAME.match(r['name'])]
+        rows = (r for r in rows if PART_NAME.match(r['name']))
         if name == '열쇠':
-            rows = sorted(rows, key=lambda r: r['name'])[-1:]
+            latest = max(rows, key=lambda r: r['name'], default=None)
+            rows = [latest] if latest is not None else []
         count = 0
         for row in rows:
             dest = folder / name / row['name']
-            if dest.exists() and 드라이브.file_hashes(dest)[0] == row.get('md5Checksum'):
+            md5, size = row.get('md5Checksum'), row.get('size')
+            if md5 and dest.is_file() and 드라이브.download_matches(dest, md5, size):
                 count += 1
                 continue
-            yuhbs.drive.download(row['id'], dest, row.get('md5Checksum'), row.get('size'))
+            yuhbs.drive.download(row['id'], dest, md5, size)
             count += 1
         got[name] = count
     return got
@@ -1519,20 +1548,13 @@ def make_context(home, public_key=None, big=True):
     rate.holding = bool(hold and hold())
     rate.start()
 
-    def yuhbs_drive():
-        # 전용 OAuth 앱 토큰(drive-oauth.json)이 먼저, 없을 때만 공용 clasp 자격 — 공용 clasp 앱의 분당 한도에 12-06 백업이 막혔다
-        cred = 드라이브.read_cred(home / '.synk-drive-77yuhbs' / 'drive-oauth.json', home / '.synk-drive-77yuhbs' / '.clasprc.json')
-        return 드라이브.Drive(cred, EMAIL_20TB, rate=rate)
-
     def unmet_drive():
-        try:
-            drive = 드라이브.Drive(드라이브.read_cred(home / '.synk-drive-unmet23' / 'drive-oauth.json', home / '.clasprc.json'), EMAIL_5TB)
-            drive.check_account()
-            return drive
-        except (OSError, ValueError, KeyError, RuntimeError):
-            return None
+        cred = 드라이브.read_cred(home / '.synk-drive-unmet23' / 'drive-oauth.json', home / '.clasprc.json')
+        drive = 드라이브.Drive(cred, EMAIL_5TB)
+        drive.check_account()
+        return drive
 
-    return Context(home=home, temp=Temp(home), unmet23=UnmetG(Path('G:/내 드라이브') / REMOTE_ROOT, unmet_drive), yuhbs=Yuhbs(yuhbs_drive()),
+    return Context(home=home, temp=Temp(home), unmet23=UnmetG(Path('G:/내 드라이브') / REMOTE_ROOT, unmet_drive), yuhbs=connect_yuhbs(home, rate),
                    stop_file=vault / 'upload.stop', public_key=public_key, hold=hold)
 
 
@@ -1630,14 +1652,14 @@ def main(argv=None):
     if args.명령 == '풀기':
         print(json.dumps(extract(args.대상[0], home), ensure_ascii=False))
         return 0
-    ctx = make_context(home, big=args.명령 != '열쇠')
-    ctx.allow_shrink = args.줄어듦허용
-    ctx.force_now = args.지금
     if args.숨소리:
         keep_breathing(args.숨소리)
     if args.명령 == '받기':
-        print(json.dumps(fetch(ctx.yuhbs, args.대상, args.폴더), ensure_ascii=False))
+        print(json.dumps(fetch(connect_yuhbs(home), args.대상, args.폴더), ensure_ascii=False))
         return 0
+    ctx = make_context(home, big=args.명령 != '열쇠')
+    ctx.allow_shrink = args.줄어듦허용
+    ctx.force_now = args.지금
     table = define_bundles(home)
     root = state_root(home)
     if (root / OTHER_PC_MARKER).exists():

@@ -132,14 +132,14 @@ function 열쇠토큰모음(자리) {
   const { 집, 문서 } = 자리;
   // 서버 드라이브 폴더의 목록 · 영수증(.manifest · proof)은 뺀다 — 해시 · 알고리즘 이름이 문서에도 나와 오탐만 낸다(11-09 재기에서 암호.js · README가 걸렸다).
   const 뿌리들 = [path.join(집, 'SYNK_보안'), path.join(집, '.clasprc.json'), path.join(집, '.synk-drive-77yuhbs', '.clasprc.json'),
-    path.join(집, '.synk-drive-77yuhbs', 'client.json'), path.join(집, '.synk-drive-77yuhbs', 'drive-oauth.json'), path.join(집, '.synk-drive-unmet23', 'drive-oauth.json'),
+    ...['77yuhbs', 'unmet23'].flatMap((계정) => ['client.json', 'drive-oauth.json'].map((파일) => path.join(집, '.synk-drive-' + 계정, 파일))),
     path.join(집, '.codex', 'auth.json'), path.join(집, '.synk-vertex-oauth.json'), path.join(집, '.synk-vertex-oauth.77yuhbs.json'), path.join(집, '.grok', 'auth.json'), path.join(집, '.gemini', 'oauth_creds.json'),
     path.join(문서, 'SYNK-talk', '.env'), path.join(집, '.synk-backup-key', 'talk-pgpass.conf')];
-  const 모음 = new Set();
+  const 모음 = new 열쇠해시모음();
   const 지문 = crypto.createHash('sha256');
   const 훑기 = (글) => {
-    for (const m of 글.matchAll(토큰꼴)) {
-      if (열쇠토큰인가(m[0])) 모음.add(토큰해시(m[0]));
+    for (const 후보 of 토큰후보(글, 긴토큰꼴)) {
+      if (후보.length >= 24 && 열쇠토큰인가(후보)) 모음.값추가(후보);
     }
   };
   const 읽기 = (f, 크기, 비밀칸만 = false) => {
@@ -149,9 +149,15 @@ function 열쇠토큰모음(자리) {
     지문.update(crypto.createHash('sha256').update(글).digest());
     if (비밀칸만) {
       // 칸이 정해진 구글 OAuth JSON은 비밀 칸 값만 모은다. auth_uri · token_uri · project_id · email · scope · obtainedAt 같은 공개 값이
-      // 문서에 적혀 있어도 오탐으로 빠지지 않게(12-06 교차 검수). JSON이 깨졌을 때만 통째로 훑는다.
+      // 문서에 적혀 있어도 오탐으로 빠지지 않게 한다. 읽을 비밀 칸이 없으면 기존 방식으로 전체를 훑는다.
       const 값들 = 비밀칸값(글);
-      if (값들 && 값들.length) { for (const 값 of 값들) 훑기(값); return; }
+      if (값들?.length) {
+        for (const 값 of 값들) {
+          if (단일토큰꼴.test(값)) 모음.값추가(값);
+          else 훑기(값);
+        }
+        return;
+      }
     }
     훑기(글);
   };
@@ -179,13 +185,62 @@ function 비밀칸값(글) {
   const 값들 = [];
   for (const 판 of [몸, 몸.installed, 몸.web]) {
     if (!판 || typeof 판 !== 'object') continue;
-    for (const k of 비밀칸) if (typeof 판[k] === 'string' && 판[k]) 값들.push(판[k]);
+    for (const k of 비밀칸) if (typeof 판[k] === 'string' && 판[k].trim()) 값들.push(판[k].trim());
   }
   return 값들;
 }
 
-const 토큰꼴 = /[A-Za-z0-9_\-.~+/=]{24,}/g;
+const 토큰문자 = '[A-Za-z0-9_.~+/=-]';
+const 긴토큰꼴 = new RegExp(토큰문자 + '{24,}', 'g');
+const 모든토큰꼴 = new RegExp(토큰문자 + '+', 'g');
+const 단일토큰꼴 = new RegExp('^' + 토큰문자 + '+$');
 function 토큰해시(t) { return crypto.createHash('sha256').update(t).digest('hex').slice(0, 32); }
+
+class 열쇠해시모음 extends Set {
+  길이 = new Set();
+  후보꼴 = 긴토큰꼴;
+
+  값추가(값) {
+    this.add(토큰해시(값));
+    this.길이.add(값.length);
+    if (값.length < 24) this.후보꼴 = 모든토큰꼴;
+  }
+}
+
+const 안전코드꼴 = /^[A-Za-z0-9_:-]{1,80}$/;
+/** 암호묶음.py가 stdout 끝에 남긴 JSON의 issues에서 전용 자격 오류(DRIVE_OAUTH_INVALID)만 코드로 옮긴다. 원문 · 경로 · 비밀은 싣지 않는다. */
+function 전용자격문제(출력) {
+  const 글 = typeof 출력 === 'string' ? 출력 : Buffer.isBuffer(출력) ? 출력.toString('utf8') : '';
+  let 몸 = null;
+  // 암호묶음.py는 한 줄에 JSON 하나씩 찍는다. 끝에서부터 처음 읽히는 객체가 마지막 보고다.
+  for (const 줄 of 글.split(/\r?\n/).reverse()) {
+    const t = 줄.trim();
+    if (!t.startsWith('{')) continue;
+    try {
+      const 값 = JSON.parse(t);
+      if (값 && typeof 값 === 'object' && !Array.isArray(값)) { 몸 = 값; break; }
+    } catch {}
+  }
+  if (!몸 || !Array.isArray(몸.issues)) return [];
+  const 코드들 = 몸.issues.filter((i) => typeof i === 'string' && 안전코드꼴.test(i) && i.includes('DRIVE_OAUTH_INVALID'));
+  return [...new Set(코드들)].map((detail) => ({ code: 'DRIVE_OAUTH_INVALID', detail }));
+}
+
+function* 토큰후보(글, 꼴) {
+  for (const [원문] of 글.matchAll(꼴)) {
+    yield 원문;
+    // 이름=값에서 첫 등호만 나눈다. 값 안의 등호와 끝의 Base64 패딩은 해시 대조에 필요하다.
+    // `memo =값`처럼 등호 앞에 공백이 있으면 토큰이 `=값`으로 시작하므로 맨 앞 등호도 나눈다(등호 >= 0).
+    const 등호 = 원문.indexOf('=');
+    if (등호 >= 0 && 등호 < 원문.length - 1) {
+      yield 원문.slice(등호 + 1);
+      // `memo==값` · `memo ==값`처럼 등호가 겹치면 겹친 등호를 모두 뗀 값도 낸다.
+      let 끝 = 등호 + 1;
+      while (원문[끝] === '=') 끝++;
+      if (끝 > 등호 + 1 && 끝 < 원문.length) yield 원문.slice(끝);
+    }
+  }
+}
 /** 경로 · 시각 · 긴 낱말 조각은 열쇠가 아니다. 숫자와 영문이 섞인 값만 본다(오탐으로 멀쩡한 글이 평문에서 빠지지 않게). */
 function 열쇠토큰인가(t) {
   if (/^\/|\/Users\/|\.(?:json|md|txt|js|py|png|html?|com|net|org|io|kr|im)$/i.test(t)) return false; // 파일 이름 · 서버 주소는 열쇠가 아니다
@@ -199,8 +254,8 @@ function 열쇠토큰인가(t) {
 
 function 열쇠값이들었나(글, 모음) {
   if (!모음 || !모음.size) return false;
-  for (const m of 글.matchAll(토큰꼴)) {
-    if (열쇠토큰인가(m[0]) && 모음.has(토큰해시(m[0]))) return true;
+  for (const 후보 of 토큰후보(글, 모음.후보꼴 || 긴토큰꼴)) {
+    if ((!모음.길이 || 모음.길이.has(후보.length)) && 모음.has(토큰해시(후보))) return true;
   }
   return false;
 }
@@ -261,7 +316,8 @@ function 쓰기(파일, 값) {
 function 고르기(자리, 도구, 표, 옛캐시, 모음지문, 모음) {
   const 내보냄 = new Map(), 뺌 = [], 빈필수 = [], 새캐시 = {}, 오류 = [];
   // 검사 규칙이 바뀌면 캐시를 버려 전부 다시 본다(새 규칙에 걸린 파일이 옛 허용으로 남지 않게) — 이 파일의 규칙까지 지문에 넣는다.
-  const 내규칙 = crypto.createHash('sha256').update([더한서명, 그림글꼴, 안올림이름, 판정, 열쇠토큰인가, 비밀칸값, 비밀칸.join(',')].map(String).join('\n')).digest('hex');
+  const 내규칙 = crypto.createHash('sha256').update([더한서명, 그림글꼴, 안올림이름, 판정, 열쇠토큰인가, 비밀칸값, 비밀칸.join(','),
+    열쇠토큰모음, 열쇠값이들었나, 열쇠해시모음, 토큰후보, 긴토큰꼴, 모든토큰꼴, 단일토큰꼴, 토큰해시].map(String).join('\n')).digest('hex');
   const 판 = `${도구.POLICY_FINGERPRINT || ''}|${내규칙}|${모음지문}`;
   const 같은판 = 옛캐시.판 === 판;
   for (const 줄 of 표) {
@@ -566,9 +622,9 @@ function 돌리기(옵션 = {}, 의존 = {}) {
   if (!옵션.드라이브안함 && !의존.드라이브끔 && !거절됨) {
     const r = 파이썬('작업방식');
     드라이브결과 = r.status === 0 ? 'ok' : 'failed';
-    if (r.status !== 0) 문제.push({ code: 'WORKMETHOD_DRIVE_FAILED' });
+    if (r.status !== 0) 문제.push({ code: 'WORKMETHOD_DRIVE_FAILED' }, ...전용자격문제(r.stdout));
     const k = 파이썬('열쇠');
-    if (k.status !== 0) 문제.push({ code: 'KEYS_BUNDLE_FAILED' });
+    if (k.status !== 0) 문제.push({ code: 'KEYS_BUNDLE_FAILED' }, ...전용자격문제(k.stdout));
   }
   return 끝(문제.length ? 'partial_failure' : 'success', { ...요약, 복사: 맞춤.복사, 지움: 맞춤.지움, 읽기실패: 맞춤.읽기실패, 커밋, 머리, 드라이브: 드라이브결과, issues: 문제 });
 }
