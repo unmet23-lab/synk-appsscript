@@ -2,6 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
+const http=require('node:http');
 const os=require('node:os');
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');
@@ -405,6 +406,10 @@ test('Claude 추가 사용량으로 미룬 뒤 수동 복구에서 실제 확인
 
 test('깊이와 주기: 옛 목록은 2단계와 매주 주기로 읽히고, 잘못된 값은 거절하며 깨진 값은 BROKEN이다',async t=>{
   const f=await setup(t);await f.add();
+  const listPath=path.join(f.folder,'list.json');
+  const legacy=JSON.parse(await fs.readFile(listPath));
+  delete legacy.schedule;
+  await fs.writeFile(listPath,JSON.stringify(legacy));
   const s=await f.snap();
   assert.equal(s.level,2);assert.deepEqual(s.schedule,{on:false,intervalDays:7,hour:9,since:0});
   assert.deepEqual(s.levels.map(x=>[x.level,x.name]),[[1,'빠른 확인'],[2,'표준 비교'],[3,'심층 분석']]);
@@ -462,6 +467,263 @@ test('3일 주기는 사흘 뒤 한 번 예약되고, 예약된 읽기가 그 �
   await f.act('schedule',{on:false,intervalDays:3,hour:9});
   await assert.rejects(feature.run({...f.spec,trigger:'weekly',slot:jobs[2].slot},{signal:new AbortController().signal,checkpoint:async()=>true,current:()=>true},{store:f.ctx.store,now:f.ctx.now}),{code:'CANCELLED'});
 });
+
+test('새 목록은 3일 주기가 꺼져 있고, 읽을 수 없는 공지는 기준과 예약을 소모하지 않는다', async t => {
+  const f = await setup(t);
+  const at = day => new Date(2026, 11, day, 9).getTime();
+  const jobs = [];
+  let now = at(4) - 1;
+  f.ctx.now = () => now;
+  f.ctx.quota = () => ({weekly:{left:100}, session:{left:100}});
+  const due = () => feature.due({...f.ctx, env:{}, submitFeature:async (_, job) => {
+    jobs.push(job);
+    return {ok:true};
+  }});
+  await f.add();
+  const {schedule} = await f.snap();
+  assert.deepEqual(schedule, {on:false, intervalDays:3, hour:9, since:0});
+  await due();
+  assert.equal(jobs.length, 0);
+  await f.act('schedule', {on:true, intervalDays:schedule.intervalDays, hour:schedule.hour});
+  now = at(4);
+  const first = await f.run(() => f.rss(), {}, {now:f.ctx.now});
+  now = at(7) - 1;
+  await due();
+  assert.equal(jobs.length, 0);
+  now++;
+  await due();
+  assert.deepEqual(jobs.map(j => j.slot), [at(7)]);
+  const empty = {...f.rss(), text:'<rss><channel><item><title>식별자가 없는 공지</title></item></channel></rss>'};
+  const job = jobs[0];
+  const bad = await feature.run({...f.spec, ...job}, {signal:new AbortController().signal, checkpoint:async () => true},
+    {store:f.ctx.store, now:f.ctx.now, fetcher:{newRun:() => ({read:() => empty})}});
+  assert.equal(bad.counted, false);
+  const saved = await f.snap();
+  assert.equal(saved.state.lastSlotDone, at(4));
+  assert.equal(saved.read.retryPlanned, true);
+  assert.equal(Object.values(saved.state.pages)[0].lastGood.readId, first.ref);
+  const recovered = await f.run(() => f.rss('새 공지', 'second'), {}, {now:f.ctx.now});
+  assert.equal(recovered.alert, true);
+  assert.equal((await f.snap()).read.changes[0].baseline, first.ref);
+});
+
+test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소식, 저장 파일로 넘어가지 않는다', async t => {
+  const f = await setup(t);
+  const key = 'ghp_' + 'Synthetic'.repeat(4);
+  const assignment = JSON.stringify({password:'syntheticSample'});
+  const secretUrl = 'https://shop.example/news?%61ccess_token=privateFixtureCredential';
+  const privateValues = [key, secretUrl, 'privateFixtureCredential', 'syntheticSample'];
+  const assertPublic = value => {
+    for (const secret of privateValues) assert.ok(!JSON.stringify(value).includes(secret));
+  };
+  for (const args of [{url:secretUrl}, ...[key, '피드 주소(https://user:pw@shop.example/rss)',
+    "안내 https://shop.example/search?q=men's&token=abc123", '안내 https://shop.example/search?q=<help>&token=abc123'].map(label => ({url:'https://shop.example/news',label}))]) {
+    await assert.rejects(f.act('page-add', args), {code:'SECRET_DETECTED'});
+  }
+  for (const suffix of ['?sid=' + '0123456789abcdef'.repeat(2),
+    '?key=' + Buffer.from(Array.from({length:48}, (_, i) => i)).toString('base64url'),
+    '/oauth/callback?code=sample', '/signin-oidc?code=sample&state=fixture',
+    '/Api/Member/Oauth2ClientCallback/kakao/?state=fixture&code=sample',
+    '/member?passwd=%3CgreenSky7', '/account#access_token=fixture',
+    '/catalog;jsessionid=fixture/item', '/news?PHPSESSID=fixture', '/shop?auth_token=fixture',
+    '/feed?X-Amz-Security-Token=fixture', '/public?X-Goog-Signature=fixture',
+    '/login?returnUrl=%2Fmypage%3Faccess_token%3Dabc123', '/go?next=/mypage?token=abc123',
+    '/member/kakao_login?code=fixture', '/reset?code=fixture', '/member/%63allback?code=fixture',
+    '/account#access_token=fixture&next=/catalog?sort=new', '/signin?returnTo=%2Faccount%3Fsessionid%3Dfixture',
+    '/app#view?access_token=fixture', '/app#callback?code=abc&state=xyz', '/app#!view?token=example',
+    '/search?q="men"&token=abc123', '/search?q=a<b&access_token=abc123', '/app#account/callback?code=fixture',
+    '/signin?returnTo=account%3Fsessionid%3Dfixture']) {
+    await assert.rejects(f.act('page-add', {url:'https://shop.example' + suffix}), {code:'SECRET_DETECTED'});
+  }
+  assert.deepEqual((await f.snap()).list.rivals, []);
+  await f.add();
+  await assert.rejects(f.act('response-submit', {confirm:true, text:'Bearer ' + key}), {code:'SECRET_DETECTED'});
+  let calls = 0;
+  const hooks = {progress: assertPublic};
+  const tools = {turn: () => { calls++; throw Error('unexpected model call'); }};
+  for (const result of [
+    f.rss('노출된 키 ' + key), f.rss(assignment), f.rss('글 안내', secretUrl),
+    f.rss('새 소식', 'https://shop.example/password-reset/verify?code=privateFixtureCredential'),
+    f.rss('Cookie: lang=""; PHPSESSID=privateFixtureCredential'),
+    f.rss('Cookie: reconnect="sample%3Bsession"'), f.rss('[접속](https://member:fixture@shop.example/account)'),
+    {...f.rss(), contentType:'text/html', text:'<p>공지 내용 ' + key + '</p><a href="/post/1">이번 주 공지 내용입니다</a>'},
+    {...f.rss(), contentType:'text/html', text:'<p>' + assignment + '</p><a href="/post/1">이번 주 공지 내용입니다</a>'},
+    {...f.rss(), status:'error', finalUrl:secretUrl}
+  ]) {
+    assert.equal((await f.run(() => result, hooks, tools)).counted, false);
+    const snap = await f.snap();
+    assert.deepEqual(snap.read.changes, []);
+    assert.equal(snap.read.pages[0].reason, 'SECRET_DETECTED');
+    assert.equal(snap.read.usage.aiPages, 0);
+    assert.deepEqual(snap.state.pages, {});
+    assertPublic(snap);
+  }
+  assert.equal(calls, 0);
+  const notice = '공지 주소 https://shop.example/notice?token=';
+  assert.equal((await f.run(() => f.rss(notice))).counted, true);
+  assert.equal((await f.snap()).read.pages[0].fields.posts.items[0].title, notice);
+  const emptyCookie = 'Set-Cookie: locale=""';
+  const mixed = f.rss(emptyCookie, 'public-post');
+  mixed.text = mixed.text.replace('</channel>', '<item><title>' + key + '</title><guid>another-post</guid></item></channel>');
+  assert.equal((await f.run(() => mixed)).counted, true);
+  const partial = await f.snap();
+  assertPublic(partial);
+  assert.equal(partial.read.pages[0].partialComparison, true);
+  assert.deepEqual(partial.read.pages[0].fields.posts.items, [{key:'public-post',title:emptyCookie}]);
+  assert.equal((await f.run(() => f.rss('지금은 볼 수 있는 제목', 'another-post'))).alert, true);
+  for (const query of ['code=shop_board1&key=sale&sid=store1',
+    'returnTo=%2Fcallback&code=shop_board1', 'code=507f1f77bcf86cd799439011', 'code=shop_board1#/archive?state=published']) {
+    const publicUrl = 'https://shop.example/board?' + query;
+    await f.act('page-add', {url:publicUrl});
+    assert.equal((await f.snap()).list.rivals.at(-1).pages[0].url, publicUrl);
+  }
+  for (const path of ['/support/social-login/board.html?code=shop_board1', '/catalog;code=shop_board1;state=published']) {
+    await f.act('page-add', {owner:'own', url:'https://shop.example' + path, label:"안내 'https://shop.example/board?token='"});
+  }
+});
+
+test('상품 가격을 구조 자료로 확인하고 배송 문구에 인증 정보가 있으면 안전한 가격만 비교한다', async t => {
+  const f = await setup(t), url = 'https://shop.example/p';
+  await f.act('page-add', {url, kind:'product'});
+  const product = price => html(url, '<script type="application/ld+json">' +
+    JSON.stringify({'@type':'Product',offers:{price, priceCurrency:'KRW'}}) +
+    '</script><p>판매가 ' + price + '원</p><p>배송 안내 access_token=sampleCredential</p>');
+  let turns = 0;
+  const read = price => f.run(() => product(price), {}, {turn:() => { turns++; }});
+  await read(10000);
+  const latest = await read(9000);
+  const {read:result} = await f.snap();
+  assert.equal(turns, 0);
+  assert.equal(latest.counted, true);
+  assert.deepEqual(result.changes.map(c => [c.field,c.was,c.now]), [['price',10000,9000]]);
+  assert.equal(result.pages[0].reason, 'SECRET_DETECTED');
+  assert.equal(result.pages[0].fields.shipping, undefined);
+  assert.ok(!JSON.stringify(result).includes('sampleCredential'));
+});
+
+test('예전에 등록한 인증 주소는 읽지 않고도 공개 주소로 고칠 수 있다', async t => {
+  const f = await setup(t);
+  await f.add();
+  const file = path.join(f.folder, 'list.json'), list = JSON.parse(await fs.readFile(file));
+  const shop = list.rivals[0], page = shop.pages[0];
+  page.url += '?access_token=oldFixture';
+  await fs.writeFile(file, JSON.stringify(list));
+  let requests = 0;
+  await f.run(() => { requests++; return f.rss(); });
+  const {read} = await f.snap();
+  assert.equal(requests, 0);
+  assert.equal(read.pages[0].reason, 'SECRET_DETECTED');
+  assert.ok(!JSON.stringify(read).includes('oldFixture'));
+  await f.act('page-edit', {owner:shop.id, page:page.id, url:'https://shop.example/feed'});
+  assert.ok(!(await fs.readFile(file, 'utf8')).includes('oldFixture'));
+  assert.equal((await f.run(() => f.rss())).counted, true);
+});
+
+test('로그인 주소로 가는 인증 리디렉션은 login으로, 다른 인증 리디렉션은 SECRET_DETECTED로 화면까지 전한다', async t => {
+  const f = await setup(t);
+  for (const n of [1, 2, 3, 4]) await f.add(n);
+  const server = http.createServer((req, res) => {
+    if (req.url === '/feed/1') return res.writeHead(302, {Location:'/login?token=abc'}).end();
+    if (req.url === '/feed/4') return res.writeHead(302, {Location:'/login'}).end();
+    if (req.url === '/feed/2') return res.writeHead(302, {Location:'/private?refresh_token=abc'}).end();
+    if (req.url === '/feed/3') return res.writeHead(200, {'Content-Type':'application/rss+xml'}).end(f.rss().text);
+    res.writeHead(404).end();
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
+  const request = (target, opts, receive) => http.request({...opts, host:target.hostname, port:server.address().port,
+    path:target.pathname + target.search, headers:{...opts.headers, Host:target.hostname}, family:4,
+    lookup(host, _options, cb) { opts.lookup(host, {all:true}, err => err ? cb(err) : cb(null, '127.0.0.1', 4)); }}, receive);
+  const fetcher = createPageFetcher({env:{}, gapMs:0, request, resolver:async () => [{address:'8.8.8.8', family:4}]});
+  const receipt = await f.run(null, {}, {fetcher});
+  // login is a lasting result, so one temporary secret redirect out of two readable pages still counts.
+  assert.equal(receipt.counted, true);
+  const {read, state} = await f.snap();
+  assert.deepEqual(read.pages.map(p => [p.status, p.reason]),
+    [['login', 'SECRET_DETECTED'], ['error', 'SECRET_DETECTED'], ['ok', undefined], ['login', undefined]]);
+  assert.equal(read.pages[0].finalUrl, 'https://shop.example/feed/1');
+  assert.equal(read.pages[3].finalUrl, 'https://shop.example/feed/4');
+  assert.ok(!JSON.stringify(read).includes('abc'));
+  assert.equal(Object.keys(state.pages).length, 1);
+});
+
+// A withheld title was never shown, so its post is not pre-recorded in seenPosts. One feed or two, the result is the same.
+test('비공개 제목 공지 B는 피드가 1곳이든 2곳이든 seenPosts에 넣지 않고, 제목이 공개되면 똑같이 새 글로 알린다', async t => {
+  for (const count of [1, 2]) {
+    const f = await setup(t);
+    for (let n = 1; n <= count; n++) await f.add(n);
+    const feed = items => url => ({status:'ok', http:200, finalUrl:url, contentType:'application/rss+xml',
+      text:'<rss version="2.0"><channel>' + (url.endsWith('/1') ? items : [['다른 가게 공지', 'other']]).map(([title, key]) =>
+        '<item><title>' + title + '</title><guid>' + key + '</guid></item>').join('') + '</channel></rss>'});
+    assert.equal((await f.run(feed([['첫 공지', 'post-a']]))).counted, true);
+    const {state:before} = await f.snap();
+    const id = Object.keys(before.pages).find(k => before.pages[k].seenPosts.includes('post-a'));
+    const hidden = await f.run(feed([['token = privateFixture123', 'post-b']]));
+    assert.equal(hidden.counted, count === 2);
+    assert.equal(hidden.alert, false);
+    const {read, state} = await f.snap();
+    assert.equal(read.pages[0].status, 'no_answer');
+    assert.equal(read.pages[0].reason, 'SECRET_DETECTED');
+    assert.deepEqual(state.pages[id], before.pages[id]);
+    assert.ok(!state.pages[id].seenPosts.includes('post-b'));
+    const saved = await fs.readFile(path.join(f.folder, 'state.json'), 'utf8');
+    assert.ok(!saved.includes('privateFixture123'));
+    assert.ok(!saved.includes('feedKey'));
+    const shown = await f.run(feed([['이제 공개된 제목', 'post-b'], ['첫 공지', 'post-a']]));
+    assert.equal(shown.counted, true);
+    assert.equal(shown.alert, true, count + '곳');
+    assert.deepEqual((await f.snap()).read.changes.map(c => c.page), [read.pages[0].page]);
+  }
+});
+
+// Switching feeds, cache-busting and personal queries on the RSS link neither pollute nor reset the baseline.
+test('RSS가 바뀌거나 링크에 캐시 방지·이메일 쿼리가 붙어도 기준이 오염되거나 초기화되지 않고, 이메일과 feedKey를 저장하지 않는다', async t => {
+  const f = await setup(t);
+  await f.add(1);
+  const pageUrl = 'https://shop.example/feed/1';
+  let target = '/feed-a';
+  const feeds = {
+    '/feed-a': [['첫 공지', 'post-a']],
+    '/feed-b': [['token = privateFixture123', 'local-42']],
+  };
+  const read = async url => {
+    if (url === pageUrl) return html(pageUrl, '<link rel="alternate" type="application/rss+xml" href="' + target + '"><p>공지 게시판</p>');
+    const items = feeds[new URL(url).pathname];
+    assert.ok(items, url);
+    return {status:'ok', http:200, finalUrl:url, contentType:'application/rss+xml',
+      text:'<rss version="2.0"><channel>' + items.map(([title, key]) => '<item><title>' + title + '</title><guid>' + key +
+        '</guid></item>').join('') + '</channel></rss>'};
+  };
+  assert.equal((await f.run(read)).counted, true);
+  const {state:before} = await f.snap();
+  const [id] = Object.keys(before.pages);
+  assert.equal(before.pages[id].lastGood.fields.posts.source, 'feed');
+  target = '/feed-b';
+  const hidden = await f.run(read);
+  assert.equal(hidden.counted, false);
+  assert.equal(hidden.alert, false);
+  const {state:mid} = await f.snap();
+  assert.deepEqual(mid.pages[id], before.pages[id]);
+  assert.ok(!mid.pages[id].seenPosts.includes('local-42'));
+  feeds['/feed-a'] = [['공개된 새 공지', 'local-42'], ['첫 공지', 'post-a']];
+  target = '/feed-a';
+  const shown = await f.run(read);
+  assert.equal(shown.counted, true);
+  assert.equal(shown.alert, true);
+  // Each read adds a fresh cache-busting value and an e-mail query. Only real new posts are reported.
+  for (const [round, items, alert] of [[1, [['첫 공지', 'post-a']], false], [2, [['또 새 공지', 'post-c'], ['첫 공지', 'post-a']], true],
+    [3, [['또 새 공지', 'post-c'], ['첫 공지', 'post-a']], false], [4, [['셋째 새 공지', 'post-d'], ['또 새 공지', 'post-c']], true]]) {
+    target = '/feed-a?_=' + round + '&email=reader%40example.invalid';
+    feeds['/feed-a'] = items;
+    const result = await f.run(read);
+    assert.equal(result.counted, true, 'round ' + round);
+    assert.equal(result.alert, alert, 'round ' + round);
+  }
+  const saved = await fs.readFile(path.join(f.folder, 'state.json'), 'utf8');
+  for (const value of ['reader@example.invalid', 'reader%40example.invalid', 'feedKey', 'privateFixture123'])
+    assert.ok(!saved.includes(value), value);
+});
+
 test('단계마다 정해진 모델로 부르고 Claude는 별칭이 아닌 정식 이름을 쓴다',async t=>{
   const want={1:{claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}},2:{claude:{model:'old'},codex:{model:'old',effort:'medium'}},3:{claude:{model:'claude-opus-5-5'},codex:{model:'gpt-6.2-sol',effort:'max'}}};
   for(const level of [undefined,1,2,3])for(const provider of ['claude','codex']){

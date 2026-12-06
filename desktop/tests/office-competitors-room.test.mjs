@@ -58,6 +58,15 @@ test('바뀐 것 목록: 지난 값 · 지금 값 · 우리 가게 기준 · 근
   assert.equal(shops[1].pages[0].status, '지금 28,000원');
 });
 
+test('로그인 키로 보이는 주소: 저장 거절 문구와 읽지 않은 페이지 문구', () => {
+  assert.equal(R.cmpCodeSay('SECRET_DETECTED'), '비밀번호나 로그인 키로 보이는 주소나 글자가 있어 저장하지 않았습니다. 그 부분을 지운 뒤 다시 해 주세요.');
+  const pages = READ.pages.map(p => p.page === 'p2' ? { owner: 'r2', page: 'p2', status: 'error', reason: 'SECRET_DETECTED' } : p);
+  const shops = R.cmpShopItems(SNAP({ read: { ...READ, pages } }));
+  assert.equal(shops[2].pages[0].status, '비밀번호나 로그인 키로 보이는 글자가 있어 읽지 않았습니다');
+  assert.equal(shops[2].pages[0].ok, false);
+  assert.equal(shops[1].pages[0].status, '지금 28,000원');
+});
+
 test('첫 화면 할 일: 보지 않은 바뀜이 있을 때만, 깨졌을 때는 목록 확인', () => {
   const [card] = R.competitorsTodoItems(SNAP(), Date.parse('2026-12-03T02:00:00Z'));
   assert.equal(card.key, 'competitors:dmkt:read:' + REF);

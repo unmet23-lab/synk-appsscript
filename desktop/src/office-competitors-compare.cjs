@@ -13,6 +13,10 @@ function record(row) {
   // Allowlist the evidence that can be written. Full HTML, prompts and candidate labels stay in memory.
   const {owner, page, key, kind, status, http, finalUrl, textHash, fields = {}} = row;
   const saved = {owner, page, key, kind, status, http, finalUrl, textHash, fields, baseline: null};
+  if (row.reason === 'SECRET_DETECTED') {
+    saved.reason = row.reason;
+    if (row.status === 'ok') saved.partialComparison = true;
+  }
   for (const k of ['priceNumbers', 'shipNumbers']) {
     const all = row[k] || [];
     saved[k] = all.slice(0, 300);

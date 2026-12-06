@@ -116,6 +116,49 @@ test('follows at most three redirects and rechecks the target even for a literal
   assert.equal((await f.read(url + '/hop-1')).status, 'ok');
 });
 
+test('credential URLs are refused before requests, including robots and page redirects', async t => {
+  for (const [where, signed] of [
+    ['input','/private?refresh_token=fixture'], ['robots','/private?refresh_token=fixture'], ['page','/private?refresh_token=fixture'],
+    ['input','/password-reset/verify?code=fixture'], ['robots','/route;next=account%3Bjsessionid%3Dfixture'],
+    ['page','/oauth/callback#finish?code=fixture']
+  ]) {
+    const f = await site(t, (req,res) => {
+      if (req.url === (where === 'robots' ? '/robots.txt' : '/product')) {
+        return res.writeHead(302, {Location:signed}).end();
+      }
+    });
+    const r = await f.read(url + (where === 'input' ? signed : '/product'));
+    assert.equal(r.status, 'error');
+    assert.ok(!JSON.stringify(r).includes('fixture'));
+    assert.deepEqual(f.seen.map(x => x.path), where === 'input' ? [] :
+      where === 'robots' ? ['/robots.txt'] : ['/robots.txt','/product']);
+  }
+});
+
+test('a sign-in redirect with credentials is login, other credential redirects report SECRET_DETECTED', async t => {
+  const f = await site(t, (req, res) => {
+    if (req.url === '/product') return res.writeHead(302, { Location: '/login?token=abc' }).end();
+    if (req.url === '/account') return res.writeHead(302, { Location: '/login' }).end();
+    if (req.url === '/goods') return res.writeHead(302, { Location: '/private?refresh_token=abc' }).end();
+  });
+  const login = await f.read(url + '/product');
+  assert.equal(login.status, 'login');
+  assert.equal(login.finalUrl, url + '/product');
+  assert.equal(login.reason, 'SECRET_DETECTED');
+  assert.ok(!JSON.stringify(login).includes('abc'));
+  const plain = await f.read(url + '/account');
+  assert.deepEqual({ status: plain.status, reason: plain.reason, finalUrl: plain.finalUrl },
+    { status: 'login', reason: undefined, finalUrl: url + '/account' });
+  const secret = await f.read(url + '/goods');
+  assert.deepEqual({ status: secret.status, reason: secret.reason, http: secret.http, finalUrl: secret.finalUrl },
+    { status: 'error', reason: 'SECRET_DETECTED', http: 302, finalUrl: url + '/goods' });
+  assert.ok(!JSON.stringify(secret).includes('abc'));
+  assert.equal(f.seen.some(x => x.path.startsWith('/login') || x.path.startsWith('/private')), false);
+  const input = await f.read(url + '/private?refresh_token=abc');
+  assert.equal(input.reason, 'SECRET_DETECTED');
+  assert.equal((await f.read(url + '/ok')).reason, undefined);
+});
+
 test('GET uses its declared identity, no cookies, and rejects unsupported media, challenge and login pages', async t => {
   const f = await site(t, (req, res) => {
     if (req.url === '/start') return res.writeHead(302, { Location: '/next', 'Set-Cookie': 'demo=1' }).end();

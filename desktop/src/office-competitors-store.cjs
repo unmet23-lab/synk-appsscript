@@ -3,10 +3,14 @@ const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const {validatePageUrl} = require('./office-page-fetch.cjs');
 const {scheduleOf} = require('./office-features-due.cjs');
+const {privateText, privateUrl} = require('./office-page-privacy.cjs');
 const REF = /^\d{8}T\d{6}Z-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const idOK = id => typeof id==='string' && /^[a-z0-9_-]{1,64}$/i.test(id) && !['__proto__','constructor','prototype'].includes(id);
 const fail = code => Object.assign(new Error(code),{code});
-const emptyList = () => ({v:1,weekly:{on:false,day:1,hour:9,since:0},own:{name:'우리 가게',pages:[]},rivals:[]});
+const emptyList = () => ({
+  v:1, weekly:{on:false,day:1,hour:9,since:0}, schedule:{on:false,intervalDays:3,hour:9,since:0},
+  own:{name:'우리 가게',pages:[]}, rivals:[]
+});
 const emptyState = () => ({v:1,lastSlotDone:0,unseen:[],pages:{}});
 const textOK = (s,n) => typeof s==='string' && !!s.trim() && s.length<=n && !/[\u0000-\u001f\u007f]/.test(s);
 const kinds = ['auto','product','shipping','posts'];
@@ -44,6 +48,7 @@ function urlKey(value){
   return u.href;
 }
 function updateList(list,action,a,at){
+  if (privateText(a.name) || privateText(a.label) || privateUrl(a.url)) throw fail('SECRET_DETECTED');
   const owner=a.owner==='own'?list.own:list.rivals.find(r=>r.id===a.owner);
   const keys=k=>Object.keys(a).every(x=>k.includes(x));
   const requireValue=ok=>{if(!ok)throw fail('VALUE');};

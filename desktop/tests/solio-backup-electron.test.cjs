@@ -158,9 +158,9 @@ async function doorProbe(root, check, result) {
   const win = new BrowserWindow({ show: false, width: 900, height: 700, webPreferences: { sandbox: true, contextIsolation: true } });
   await win.loadURL('data:text/html,<title>platform</title>');
   // 새 파티션의 첫 렌더러는 바쁜 PC에서 몇 초 걸린다(이 PC에서 1.5~10초). 정상 길은 넉넉히 기다리고, 시간 넘김은 답 없는 처리기와 짧은 기한의 문으로 따로 본다
-  const makeDoor = loadWaitMs => createWorkbackupDoor({
+  const makeDoor = (loadWaitMs, timers) => createWorkbackupDoor({
     WebContentsView, session, ipcMain, getWindow: () => win, createSpaceViewHost, preload: path.join(__dirname, '..', 'src', 'workbackup-view-preload.cjs'),
-    createHost, ui, loadWaitMs,
+    createHost, ui, loadWaitMs, timers,
   });
   const until = async (door, what, ms) => {
     const end = Date.now() + ms;
@@ -206,19 +206,23 @@ async function doorProbe(root, check, result) {
 
   // 답이 오지 않는 싣기는 loadWaitMs 뒤에 「열지 못했습니다」. 문마다 세션 처리기를 새로 다니 앞 문의 것을 내린다
   try { session.fromPartition('persist:workbackup-ui').protocol.unhandle('workbackup-ui'); } catch {}
-  door = makeDoor(1500);
+  let deadline;
+  // The default timer is exercised in workbackup-view.test.cjs with a pending load and a real clock.
+  door = makeDoor(1500, {
+    setTimeout(callback, ms) { deadline = {callback, ms}; return deadline; },
+    clearTimeout(handle) { if (handle === deadline) deadline = null; },
+  });
   try {
     mode = 'hang'; hangHits = 0;
     door.open({ account: 'electron-probe-0001', location, topic: 'status' });
     door.place({ shown: true, top: 100 });
-    const at = Date.now();
-    const s = await until(door, s => s.ui !== 'ok' && s.ui !== 'loading' && s.ui !== 'none' || s.ready === true, 10000);
-    const elapsed = Date.now() - at;
-    result.door.push({ ...s, ms: elapsed, hangHits });
+    // Let the real Chromium request reach the unresponsive handler before expiring the load timer.
+    const waiting = await until(door, () => hangHits > 0, 35000);
+    assert.deepEqual([waiting.ui, waiting.ready, deadline?.ms], ['ok', false, 1500]);
+    deadline.callback();
+    const s = door.state();
+    result.door.push({ ...s, hangHits });
     assert.deepEqual([s.ui, s.ready, s.open], ['load-failed', false, true]);
-    // GA4: 요청이 응답 대기(hang)로 들어갔고 loadWaitMs(1500ms) 시계가 실패를 일으켰음을 확인한다
-    assert.ok(hangHits >= 1, 'hang handler must be invoked');
-    assert.ok(elapsed >= 1200, `expected timeout wait (>=1200ms), got ${elapsed}ms`);
     check('workbackup-door-timeout');
   } finally {
     // 답이 없던 protocol.handle 약속을 닫아 Chromium 네트워크 프로세스가 종료 중 매달리지 않게 한다
@@ -271,7 +275,11 @@ else {
     }
     fs.writeFileSync(path.join(root, 'input.json'), JSON.stringify(input));
     const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_NO_ASAR;
-    const child = spawn(require('electron'), [__filename, root], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    // This test runs only on Windows. Requiring the npm entry point can download Electron, so run the installed binary directly.
+    const dist = env.ELECTRON_OVERRIDE_DIST_PATH || path.join(path.dirname(require.resolve('electron/package.json')), 'dist');
+    const executable = path.join(dist, 'electron.exe');
+    assert.ok(fs.existsSync(executable), 'Install the locked desktop dependencies and run node desktop/node_modules/electron/install.js before this test');
+    const child = spawn(executable, [__filename, root], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '', killed = false;
     child.stdout.on('data', data => { output += data; }); child.stderr.on('data', data => { output += data; });
     // 바쁜 PC에서 Electron이 뜨다 멈추면 시험 기한에 걸려 까닭 없이 취소된다. 그 전에 프로세스 트리째 끄고 받은 출력을 보인다

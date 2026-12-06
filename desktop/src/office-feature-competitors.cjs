@@ -6,6 +6,7 @@ const X = require('./office-page-extract.cjs');
 const {compareRead} = require('./office-competitors-compare.cjs');
 const schema = require('./office-competitors.schema.json');
 const {hasProxy} = require('./office-page-fetch.cjs');
+const {privateText,privateUrl,privateEvidence} = require('./office-page-privacy.cjs');
 
 const id='competitors';
 const providerOf = dept => dept.tool === 'codex' ? 'codex' : 'claude';
@@ -152,6 +153,7 @@ async function act(ctx){
     }
     if(action==='response-submit'){
       if(a.confirm!==true || typeof a.text!=='string'||!a.text.trim()||a.text.length>2000||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(a.text))throw fail('VALUE');
+      if(privateText(a.text))throw fail('SECRET_DETECTED');
       return ctx.submitTask({provider:providerOf(dept),departmentId:dept.id,prompt:a.text,mailSearch:false});
     }
     if(!['weekly','level','schedule','page-add','page-remove','page-edit','owner-rename','owner-remove'].includes(action))throw fail('VALUE');
@@ -209,33 +211,50 @@ const KINDS=['product','shipping','posts'];
 const kindOf=(page,saved)=>KINDS.includes(page.kind)?page.kind:KINDS.includes(saved?.kind)?saved.kind:'auto';
 
 async function readPage(page,tools,reader,signal,usage,kind=page.kind){
+  const missed = {owner:page.owner, page:page.id, finalUrl:'', http:null, status:'no_answer', reason:'SECRET_DETECTED'};
+  if(privateUrl(page.url))return missed;
   const input=await reader.read(page.url,{signal});
   const meta={owner:page.owner,page:page.id,http:input.http||null,finalUrl:input.finalUrl||page.url};
-  if(input.status!=='ok')return {...meta,status:input.status};
+  if(privateUrl(meta.finalUrl))return missed;
+  if(input.status!=='ok')return {...meta,status:input.status,...(input.reason?{reason:input.reason}:{})};
   let x=X.extractPage({...input,kind});
-  if(x.feedUrl){
+  if(x.feedUrl && !privateUrl(x.feedUrl)){
     const feed=await reader.read(x.feedUrl,{signal});
     x=X.attachFeed(x,feed);
   }
   if(x.status==='ok' && x.missing?.length){
     const prompt=X.buildPrompt(x);
-    if(prompt){
-      usage.aiPages++;
-      try{
-        const answer=await tools.turn(prompt,schema,{timeoutMs:90_000,...tools.model,signal,onUsage:counts=>{
-          for(const key of ['inputTokens','outputTokens'])if(Number.isFinite(counts?.[key]))usage[key]=(usage[key]||0)+counts[key];
-        }});
-        x=X.applyAnswer(x,answer);
-      }catch(e){
-        signal.throwIfAborted();
-        if(e.code==='CANCELLED'||e.code==='AUTH_CHANGED')throw e;
-        const partial=X.toPage(x,meta);
-        if(!Object.keys(partial.fields).length && e.code==='FEATURE_TIMEOUT')partial.status='timeout';
-        return {...partial,aiFailure:e.code||'FEATURE_AI'};
-      }
+    if(!prompt)return {...safeEvidence(X.toPage(x,meta)),reason:'SECRET_DETECTED'};
+    usage.aiPages++;
+    try{
+      const answer=await tools.turn(prompt,schema,{timeoutMs:90_000,...tools.model,signal,onUsage:counts=>{
+        for(const key of ['inputTokens','outputTokens'])if(Number.isFinite(counts?.[key]))usage[key]=(usage[key]||0)+counts[key];
+      }});
+      x=X.applyAnswer(x,answer);
+    }catch(e){
+      signal.throwIfAborted();
+      if(e.code==='CANCELLED'||e.code==='AUTH_CHANGED')throw e;
+      const partial=X.toPage(x,meta);
+      if(!Object.keys(partial.fields).length && e.code==='FEATURE_TIMEOUT')partial.status='timeout';
+      return {...safeEvidence(partial),aiFailure:e.code||'FEATURE_AI'};
     }
   }
-  return X.toPage(x,meta);
+  return safeEvidence(X.toPage(x,meta));
+}
+
+function safeEvidence(row){
+  if (!privateEvidence(row.fields) && !privateEvidence(row.candidateKeys)) return row;
+  const fields = {};
+  const candidateKeys = (row.candidateKeys || []).filter(key => !privateText(key));
+  for (const [name, field] of Object.entries(row.fields || {})) {
+    if (name === 'posts') {
+      const items = field.items.filter(item => !privateEvidence(item));
+      if (items.length || !field.items.length) fields.posts = {...field, items};
+    } else if (!privateEvidence(field)) {
+      fields[name] = field;
+    }
+  }
+  return {...row, fields, candidateKeys, status:Object.keys(fields).length ? row.status : 'no_answer', reason:'SECRET_DETECTED'};
 }
 
 async function run(spec,hooks,tools){
@@ -262,7 +281,7 @@ async function run(spec,hooks,tools){
   }}}:{...tools,model};
   for(const page of all){
     if(!await hooks.checkpoint())throw fail('CANCELLED');
-    const meta={owner:page.owner,page:page.id,finalUrl:page.url,http:null};
+    const meta={owner:page.owner,page:page.id,finalUrl:privateUrl(page.url)?'':page.url,http:null};
     let row;
     if(deadline.aborted||now()-start>=budget)row={...meta,status:'timeout'};
     else if(stopped)row={...meta,status:'no_answer'};

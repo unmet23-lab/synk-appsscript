@@ -763,6 +763,11 @@ test('공지 후보 번호는 유효한 같은 호스트 고리만 가리키고 
   assert.notEqual(x.candidates[0].key, board('신제품 출시를 안내합니다', 'no=18').candidates[0].key);
   const wordpress=page('<a href="/?p=31">첫 번째 행사 안내입니다</a><a href="/?p=32">두 번째 행사 안내입니다</a>','posts');
   assert.deepEqual(wordpress.candidates.map(item=>item.key), ['shop.example/?p=31','shop.example/?p=32']);
+  const koreanBoard = page(['mod=document&uid=1','mod=document&uid=2','nttId=3','bo_table=a&wr_id=4','bo_table=b&wr_id=4','token=fixture&uid=6']
+    .map(query => '<a href="/board?'+query+'">이번 주의 공개 공지입니다</a>').join(' '),'posts');
+  assert.deepEqual(koreanBoard.candidates.map(item=>item.key), ['shop.example/board?uid=1','shop.example/board?uid=2',
+    'shop.example/board?nttid=3','shop.example/board?bo_table=a&wr_id=4','shop.example/board?bo_table=b&wr_id=4']);
+  assert.equal(answer(koreanBoard,{posts:[1]}).fields.posts.keyVersion,3);
   assert.deepEqual(answer(x, {posts:[0,1,1,65]}).fields.posts.items, [x.candidates[0]]);
   assert.equal(answer(x, {posts:[2]}).fields.posts, undefined);
   assert.equal(page(Array.from({length:80},(_,i)=>'<a href="/post/'+i+'">이번 달의 새 소식 '+i+'</a>').join(''),'posts').candidates.length,60);
@@ -775,7 +780,7 @@ test('RSS/Atom과 alternate 피드의 열쇠를 읽고 DTD가 든 XML을 거절�
   assert.equal(x.kind, 'posts');
   assert.equal(x.feedUrl, 'https://shop.example/rss');
   const withFeed = attachFeed(x, {status:'ok', text:rss, finalUrl:x.feedUrl});
-  assert.deepEqual(withFeed.fields.posts, {items:[{key:'post-31',title:'공개 안내'}],source:'feed',keyVersion:4});
+  assert.deepEqual(withFeed.fields.posts, {items:[{key:'post-31',title:'공개 안내'}],source:'feed',keyVersion:5});
   assert.equal(buildPrompt(withFeed), '');
   assert.deepEqual(extractPage({...base, contentType:'application/atom+xml', text:atom}).fields.posts.items, [{key:'https://shop.example/news/31',title:'공지 & 안내'}]);
   assert.equal(attachFeed(x,{status:'robots'}).fields.posts,undefined);
@@ -811,7 +816,25 @@ test('피드 글은 자신의 GUID나 링크로 식별하고 새 글이 추가�
     ['https://shop.example/notice#/posts/101']);
   assert.deepEqual(linked(['/notice#view?id=101&amp;utm_medium=rss','/notice#view?utm_source=x&amp;id=101','/notice#view?id=102']),
     ['https://shop.example/notice#view?id=101','https://shop.example/notice#view?id=102']);
+  // Board numbers (uid, nttId, bo_table) identify a hash-routed post. The feed key version moved with them.
+  assert.deepEqual(linked(['/notice#view?uid=31&amp;utm_source=rss','/notice#view?utm_medium=x&amp;uid=31','/notice#view?uid=32']),
+    ['https://shop.example/notice#view?uid=31','https://shop.example/notice#view?uid=32']);
+  assert.equal(attachFeed(html,{status:'ok',finalUrl:'https://shop.example/rss',text:rss([item('공지','/notice#view?uid=31')])})
+    .fields.posts.keyVersion, 5);
   assert.deepEqual(linked(['/notice#toc?utm_source=before','/notice#comments']),['https://shop.example/notice']);
+});
+
+test('빈 RSS 채널과 Atom 피드는 관측값이고, 항목을 해석할 수 없는 피드는 기준이 될 수 없다', () => {
+  const read = text => extractPage({...base, kind:'posts', contentType:'application/xml', text});
+  for (const text of ['<rss><channel/></rss>', '<feed xmlns="http://www.w3.org/2005/Atom"/>']) {
+    assert.deepEqual(read(text).fields.posts.items, []);
+    assert.equal(read(text).status, 'ok');
+  }
+  for (const text of ['<rss/>','<rss><channel><item><title>링크 없는 글</title></item></channel></rss>',
+    '<feed><entry><id>title-missing</id></entry></feed>']) {
+    assert.equal(read(text).status, 'not_html');
+    assert.equal(read(text).fields.posts, undefined);
+  }
 });
 
 test('RSS와 Atom의 제목과 식별자는 피드 본문에서 읽고 미디어 확장 요소를 건너뛴다', () => {

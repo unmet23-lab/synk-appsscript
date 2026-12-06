@@ -9,6 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { Writable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { UA, proxyEnv: hasProxy } = require('./oss-collect.cjs');
+const { privateUrl } = require('./office-page-privacy.cjs');
 
 const MAX_BYTES = 3 * 1024 * 1024;
 const REQUEST_MS = 15_000;
@@ -16,7 +17,7 @@ const DAY = 24 * 60 * 60_000;
 const REDIRECT = new Set([301, 302, 303, 307, 308]);
 const HTML = new Set(['text/html', 'application/xhtml+xml']);
 const XML = new Set(['text/xml', 'application/xml', 'application/rss+xml', 'application/atom+xml', 'application/rdf+xml']);
-const problem = (status, http = 0) => Object.assign(new Error(status), { status, http });
+const problem = (status, http = 0, reason) => Object.assign(new Error(status), { status, http, ...(reason ? { reason } : {}) });
 
 const private4 = new net.BlockList();
 for (const [ip, prefix] of [
@@ -54,6 +55,13 @@ function validatePageUrl(value) {
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (net.isIP(host) && !publicAddress(host)) throw problem('blocked');
   url.hash = '';
+  return url;
+}
+
+// Keep syntax validation separate so a legacy list can still be opened to remove an old URL.
+function publicReadUrl(value) {
+  const url = validatePageUrl(value);
+  if (privateUrl(value)) throw problem('error', 0, 'SECRET_DETECTED');
   return url;
 }
 
@@ -287,7 +295,7 @@ function createPageFetcher({ resolver = (host, options) => dns.lookup(host, opti
         for (let hop = 0; ; hop++) {
           const response = await one(next, signal, true);
           if (REDIRECT.has(response.http) && response.location && hop < 3) {
-            next = validatePageUrl(new URL(response.location, next).href);
+            next = publicReadUrl(new URL(response.location, next).href);
             continue;
           }
           let rules;
@@ -318,7 +326,7 @@ function createPageFetcher({ resolver = (host, options) => dns.lookup(host, opti
     async function read(value, { signal } = {}) {
       let finalUrl = '', lastHttp = 0;
       try {
-        let url = validatePageUrl(value);
+        let url = publicReadUrl(value);
         for (let hop = 0; ; hop++) {
           signal?.throwIfAborted();
           finalUrl = url.href;
@@ -328,7 +336,13 @@ function createPageFetcher({ resolver = (host, options) => dns.lookup(host, opti
           const response = await one(url, signal, false);
           lastHttp = response.http;
           if (REDIRECT.has(lastHttp) && response.location && hop < 3) {
-            url = validatePageUrl(new URL(response.location, url).href);
+            const target = new URL(response.location, url).href;
+            const next = validatePageUrl(target);
+            // A sign-in redirect is a lasting login result even when it carries a return code. finalUrl keeps the
+            // last public address, so the redirect's parameters are never recorded.
+            if (loginUrl(next)) throw problem('login', lastHttp, privateUrl(target) ? 'SECRET_DETECTED' : undefined);
+            if (privateUrl(target)) throw problem('error', lastHttp, 'SECRET_DETECTED');
+            url = next;
             continue;
           }
           if (lastHttp === 401) throw problem('login', lastHttp);
@@ -341,7 +355,8 @@ function createPageFetcher({ resolver = (host, options) => dns.lookup(host, opti
         }
       } catch (err) {
         signal?.throwIfAborted();
-        return { status: err.status || 'error', finalUrl, http: err.http || lastHttp, contentType: '', text: '' };
+        return { status: err.status || 'error', finalUrl, http: err.http || lastHttp, contentType: '', text: '',
+          ...(err.reason ? { reason: err.reason } : {}) };
       }
     }
     return { read };

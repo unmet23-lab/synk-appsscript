@@ -194,6 +194,7 @@ export const CMP_CODE_SAY = Object.freeze({
   NOT_FOUND: '그 항목을 찾지 못했습니다. 화면을 다시 읽었습니다.', AUTH_CHANGED: '계정이 바뀌어 멈췄습니다.', NOT_ALLOWED: '이 계정에서는 쓸 수 없습니다.',
   NOT_AVAILABLE: '이 판에서는 쓸 수 없습니다.', VALUE: '적은 값을 확인해 주세요.', BROKEN: '목록 파일을 읽지 못했습니다.',
   DRAFT_STALE: '그사이 사업계획서나 목록이 바뀌었습니다. 새로 찾은 경쟁사를 다시 확인해 주세요.',
+  SECRET_DETECTED: '비밀번호나 로그인 키로 보이는 주소나 글자가 있어 저장하지 않았습니다. 그 부분을 지운 뒤 다시 해 주세요.',
 });
 /* 조사 깊이 1 · 2 · 3단계(본체 LEVELS와 같은 이름). use는 AI 한도를 얼마나 쓰는지 한마디다 */
 export const CMP_LEVELS = Object.freeze([
@@ -297,7 +298,7 @@ export function cmpShopItems(view) {
       const r = pages.find(x => x.page === p.id && x.owner === s.id);
       const price = r?.status === 'ok' && Number.isFinite(r.fields?.price?.value) ? won(r.fields.price.value) : '';
       return { id: p.id, label: p.label || '페이지', url: p.url || '', ok: r?.status === 'ok', price,
-        status: !r ? '아직 읽지 않았습니다' : r.status === 'ok' ? (price ? '지금 ' + price : '읽었습니다') : statusText(r.status, view?.departmentName || '마케팅부') };
+        status: !r ? '아직 읽지 않았습니다' : r.status === 'ok' ? (price ? '지금 ' + price : '읽었습니다') : r.reason === 'SECRET_DETECTED' ? '비밀번호나 로그인 키로 보이는 글자가 있어 읽지 않았습니다' : statusText(r.status, view?.departmentName || '마케팅부') };
     }) }));
 }
 /* 「한 번에 처리」 카드(첫 화면). 바뀐 것을 아직 보지 않았거나 목록이 깨졌을 때 선다 */
