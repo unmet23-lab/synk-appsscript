@@ -19,7 +19,8 @@ const MAX_TOKENS=12000,RESERVE_OUTPUT_TOKENS=6000,TIMEOUT_MS=90000,LEASE_MS=10*6
 const DEFAULTS=Object.freeze({enabled:false,dailyUsd:3,monthlyUsd:30,perProjectDaily:10});
 const LIMITS=Object.freeze({dailyUsd:[0.1,50],monthlyUsd:[1,500],perProjectDaily:[1,50]});
 export const PULSE_AUTO_REPLY_AUTHOR='자동 안내';
-export const PULSE_AUTO_REPLY_FALLBACK='문의 잘 받았어요. 담당자에게 바로 전달했고, 확인하는 대로 이 화면에서 답을 드릴게요.';
+// 응답 시간 현실화(12-07 Track 1): 진행 단계는 24시간 방에서 보이고, 담당자 직접 답은 평일 오전 10시~저녁 7시 사이 두 시간 안 — 화면 · 크몽 글과 같은 약속.
+export const PULSE_AUTO_REPLY_FALLBACK='문의 잘 받았어요. 담당자에게 바로 전달했고, 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 이 화면에서 답을 드릴게요.';
 const HANDOFF_SUFFIX='담당자에게도 바로 전달해 두었어요.';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const kstDay=iso=>new Date(Date.parse(iso)+9*3600000).toISOString().slice(0,10);
@@ -385,7 +386,8 @@ export const PULSE_AUTO_REPLY_SYSTEM=`당신은 영상 제작 스튜디오 PULSE
   - 받으실 날은 「의뢰.받으실날」에 적힌 그대로 말합니다.
   - 결제는 담당자가 고객 방의 결제 안내에 적는 금액과 받는 계좌대로 합니다. 받는 계좌는 사실에 넣지 않았습니다 — 물으면 「의뢰.결제.상태」에 따라 방의 결제 안내를 보시라고 하거나 담당자가 곧 적어 드린다고 안내하고, 계좌 번호를 지어내지 않습니다. 결제 상태는 「의뢰.결제」만 근거로 말하고, 결제하는 법을 물으면 「의뢰.결제.방법」대로 안내합니다. 결제가 들어왔는지 확인해 달라는 요청, 환불, 금액 · 결제 방법을 바꾸는 일은 담당자에게 넘깁니다.
   - 「의뢰.결제.제작자리」가 있으면 제작 자리가 찬 동안 결제 요청이 미뤄진다는 뜻입니다. 결제 안내가 언제 가는지는 그 줄 그대로 말하고, 더 이른 때를 약속하지 않습니다.
-  - 남은 수정 횟수는 「의뢰.수정」에 적힌 수 그대로 말합니다.
+  - 수정 횟수는 「의뢰.수정」의 약정수정횟수와 보낸의견묶음을 그대로 말합니다. 제품 형태 · 로고 · 글자 왜곡 같은 제작상 오류 정정은 수정 횟수에서 빼지 않으므로, 보낸 의견 묶음 수만으로 남은 수정 횟수를 단정하지 말고 제작 오류였는지는 담당자가 확인해 안내한다고 답합니다.
+  - 「의뢰.결제.금액안내」가 있으면 금액을 정가나 제안 값으로 말하지 않고 그 문장대로 안내합니다.
   - 「의뢰.작업소식」은 담당자가 올린 작업 중 화면 소식입니다. 완성본이 아니라고 여기고 말합니다.
 
 출력은 JSON 하나입니다. decision은 "answer" 또는 "handoff", reply는 고객에게 보일 답, handoffReason은 handoff일 때 그 까닭(answer면 "none")입니다.`;
@@ -423,15 +425,21 @@ function paymentFacts(r,state,photo,seat){
   // 요청 상태는 결제 단계(pulse-room-facts.mjs roomPayPhase — 결제 카드 · 알림 · 메일과 같은 판정)로 가른다: 안내가 있으면 결제 카드에 금액과 받는 계좌가 있고,
   // 없으면(크몽 때 열린 요청 — 12-03 서버 검수 GA1 · GB4) 담당자가 안내를 준비하는 중이다.
   if(pay.status==='requested')return roomPayPhase(r)==='open'?{상태:'방의 결제 안내에 담당자가 적은 금액과 받는 계좌가 있고, 아직 결제 확인 전이에요.',...money,...at('요청한때',pay.requestedAt),...how}:{상태:'담당자가 결제 안내(받는 계좌)를 준비하고 있어요. 방의 결제 안내에 적히면 그 안내대로 결제하시면 돼요.',...money,...how};
-  if(pay.status==='confirmed')return {상태:'결제를 확인했어요.',...money,...at('확인한때',pay.confirmedAt)};
+  // 크몽 결제(12-07): 손님 보기가 받은 곳 크몽을 실어 오면 그대로 말한다 — 계좌 · 다른 금액을 안내하지 않게.
+  // 크몽 주문 판정은 손님 화면과 같다(CC6): 받은 곳이 크몽이면서 선결제이거나 크몽 주문 번호가 있는 결제만.
+  // 크몽 주문에 금액이 비어 있으면 패키지 정가 · 방향 제안 값으로 채우지 않고 크몽 주문서가 기준이라고만 둔다(CB10).
+  const kmong=pay.channel==='kmong'&&(pay.prepaid===true||!!pay.kmongOrderNo);
+  if(pay.status==='confirmed')return {상태:kmong?(pay.prepaid===true?'크몽에서 먼저 결제하신 주문이라 결제 확인을 마쳤어요. 이 방에서 따로 결제하실 일은 없어요.':'크몽 결제를 확인했어요. 이 방에서 따로 결제하실 일은 없어요.'):'결제를 확인했어요.',...money,...(kmong&&!amount?{금액안내:'결제 금액은 크몽 주문서에 적힌 금액이 기준이에요. 정가나 제안 값으로 따로 말하지 않아요.'}:{}),...at('확인한때',pay.confirmedAt)};
   // 요청만 한 결제를 거둔 것(12-03 서버 검수 GA2): 계좌이체라 서버는 그 사이 입금했는지 모른다 — 「낸 돈이 없다」고 단정하지 않는다.
   return pay.confirmedAt?{상태:'확인했던 결제를 취소했어요. 환불과 다시 진행은 담당자가 안내해요.',...money,...at('취소한때',pay.cancelledAt)}:{상태:'결제 요청을 거뒀어요. 이미 입금하셨다면 담당자가 확인해 따로 안내해 드려요.',...at('취소한때',pay.cancelledAt),...wait,...how};
 }
-// 남은 수정: 고객 화면(feedback-rounds-view.mjs)과 같은 셈 — 정한 횟수는 방향 제안에 적힌 것, 없으면 패키지 것. 시안에 보낸 의견 묶음 하나가 한 회.
+// 수정 횟수(GB5): 약정한 횟수(방향 제안에 적힌 것, 없으면 패키지 것)와 손님이 시안에 보낸 의견 묶음 수만 사실로 준다.
+// 제품 형태 · 로고 · 글자 왜곡 같은 제작상 오류를 바로잡는 것은 횟수에서 빼지 않으므로, 묶음 수만으로 남은 횟수를 단정하지 않는다 — 제작 오류 여부는 담당자가 확인해 안내한다.
 function revisionFacts(total,st){
   if(!Number.isSafeInteger(total)||total<=0)return null;
-  const used=Array.isArray(st.feedbackRounds?.rounds)?st.feedbackRounds.rounds.length:0,left=Math.max(0,total-used);
-  return {정한횟수:total,쓴횟수:used,남은횟수:left,세는법:left?'시안에 보낸 의견 묶음 하나가 한 번이에요.':'시안에 보낸 의견 묶음 하나가 한 번이에요. 정한 횟수를 다 썼어요 — 더 고칠 곳은 담당자와 범위를 정한 뒤 반영하고, 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요.'};
+  const sent=Array.isArray(st.feedbackRounds?.rounds)?st.feedbackRounds.rounds.length:0;
+  const rule='시안에 보낸 의견 묶음 하나를 한 번으로 세요. 다만 제품 형태 · 로고 · 글자 왜곡처럼 합의와 다르게 만든 제작상 오류를 바로잡는 것은 횟수에서 빼지 않아요. 그래서 남은 횟수는 의견 묶음 수만으로 정하지 않고, 제작 오류였는지 담당자가 확인해 안내해요.';
+  return {약정수정횟수:total,보낸의견묶음:sent,세는법:sent>=total?rule+' 보낸 의견 묶음이 약정 횟수에 닿았어요 — 더 고칠 곳은 담당자와 범위를 정한 뒤 반영하고, 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요.':rule};
 }
 // 작업 소식: 손님 보기에 오는 올린 소식만(초안 · 거둔 소식 · 쓴 사람은 서버가 이미 뺐다). 최근 다섯, 그림은 장 수만.
 // 소식의 단계 이름은 사진 상품이면 다섯째가 「사진 · 납품」(머리 단계 줄과 같다 — 조각 5 끝 판 카본 A1).

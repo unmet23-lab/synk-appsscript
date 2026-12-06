@@ -43,7 +43,8 @@ export const termsOf=pkg=>pkg?.days?t('{days}일 · 수정 {revisions}회',{day
 // 한국어 날짜 꼴은 값 포맷터라 번역 키가 아니다(i18n-skip).
 export function dueDay(pkg,from=new Date()){if(!pkg?.days)return '';const at=new Date(from);if(Number.isNaN(at.getTime()))return '';at.setDate(at.getDate()+pkg.days);if(locale()!=='ko')return new Intl.DateTimeFormat(intlLocale(locale()),{month:'short',day:'numeric'}).format(at);return `${at.getMonth()+1}월 ${at.getDate()}일`;} // i18n-skip
 // 수정 횟수 한 줄. 수가 드는 문장이라 자리표는 count다(영어 복수형).
-export const revisionNote=pkg=>!pkg?.days?'':pkg.photo?t('사진이 나온 뒤 {count}번. 첫 장으로 방향을 맞춘 뒤 나머지를 만들어요',{count:pkg.revisions}):t('영상이 나온 뒤 {count}번. 글 콘티 · 장면 이미지 의견은 세지 않아요',{count:pkg.revisions});
+// 수정 경계선(12-07 Track 1): 합의와 다르게 만든 제작상 오류는 횟수에서 빼고 바로잡는다는 말을 함께 둔다(크몽 글 · 권리와 안전 안내와 같은 약속).
+export const revisionNote=pkg=>!pkg?.days?'':pkg.photo?t('사진이 나온 뒤 {count}번. 첫 장으로 방향을 맞춘 뒤 나머지를 만들어요',{count:pkg.revisions}):t('영상이 나온 뒤 {count}번. 글 콘티 · 장면 이미지 의견은 세지 않고, 합의와 다르게 만든 제작상 오류는 횟수와 상관없이 바로잡아요',{count:pkg.revisions});
 // 준비물: 「꼭」은 없으면 그 자리를 비워 두고 1차안을 만들어야 하는 것, 「있으면」은 있으면 수정이 줄어드는 것이다. 어느 쪽도 보내기를 막지 않는다.
 const LOGO={id:'logo',label:k('로고 파일'),need:true,accept:'image/*,.svg,.ai,.eps,.pdf',why:k('끝 화면과 자막에 그대로 얹어요. AI · SVG가 가장 좋고, 배경이 없는 PNG도 괜찮아요.'),kind:'logo'};
 const USE={id:'use',label:k('쓰는 모습'),accept:'image/*,video/*',why:k('여는 법, 쓰는 법이 틀리면 장면을 다시 만들어야 해요. 찍어 둔 게 없으면 한 줄로 적어 주세요.'),note:k('예) 뚜껑을 돌려 열고 손등에 펴 발라요')};
@@ -203,13 +204,18 @@ export const hasPage=a=>!!startUrlOf(a?.pageUrl);
 export const needOf=(a,slot)=>!!slot?.need&&!(slot.kind==='photo'&&hasPage(a));
 // 권리와 안전 안내(2026-12-04): 첫 고객이 맡기기 전에 가장 많이 물어보는 다섯 가지. 첫 화면 1쪽 다이얼로그와 의뢰서 확인 단계가 같이 쓴다.
 // 실제 인물 출연 스위치(real)가 꺼져 있으면 「실존 인물을 닮게 만드는 요청은 받지 않아요」와 같은 기준으로 안내한다.
-const MODEL_RIGHTS_VIRTUAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 인물은 가상 모델이라 초상권 문제 없이 쓰실 수 있어요. 실존 인물을 닮게 만드는 요청은 받지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 계약하기 전에 일정 기간 전용 사용을 협의하실 수 있어요.');
-const MODEL_RIGHTS_REAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 인물은 가상 모델이라 초상권 문제 없이 쓰실 수 있어요. 실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만 만들고, 합의한 목적 밖에는 쓰지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 계약하기 전에 일정 기간 전용 사용을 협의하실 수 있어요.');
+// 모델 권리 분리(12-07 Track 1): 기본 출연 AI 모델(SYNK 간판 배우단 포함)은 여러 브랜드가 함께 쓰는 비전속 가상 모델이고, 동종 업계 중복을 피하는 브랜드 전속 모델은 별도 전용 인물 계약이다.
+const MODEL_RIGHTS_VIRTUAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 AI 모델은 SYNK 간판 배우단을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라, 초상권 걱정 없이 온라인 광고 · SNS · 자사몰 · 상세페이지에 상업적으로 쓰실 수 있어요. 실존 인물을 닮게 만드는 요청은 받지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 브랜드 전속 모델을 별도 전용 인물 계약으로 만들어 드려요.');
+const MODEL_RIGHTS_REAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 AI 모델은 SYNK 간판 배우단을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라, 초상권 걱정 없이 온라인 광고 · SNS · 자사몰 · 상세페이지에 상업적으로 쓰실 수 있어요. 실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만 만들고, 합의한 목적 밖에는 쓰지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 브랜드 전속 모델을 별도 전용 인물 계약으로 만들어 드려요.');
+// 수정 경계선 · 모델 쓰임 · 답 시간(12-07 Track 1): 방향 제안 카드 「더 보기」 · 크몽 글과 같은 약속 세 줄. 권리와 안전 안내는 같은 말을 문단 안에 품는다.
+export const REVISION_BOUNDARY=k('제품 형태나 로고, 글자 왜곡처럼 합의와 다르게 만든 제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드려요. 콘티와 대표 장면을 승인하신 뒤에 기획 방향이나 대본 자체를 바꾸실 때는 추가 주문으로 진행해요.');
+export const MODEL_USE=k('기본 출연 AI 모델은 SYNK 간판 배우단을 포함해 여러 브랜드가 함께 쓰는 비전속 가상 모델이라 온라인 상업 이용이 가능해요. 동종 업계 중복을 피하는 브랜드 전속 모델은 별도 전용 인물 계약으로 만들어 드려요.');
+export const RESPONSE_TIME=k('진행 단계는 작업방에서 24시간 실시간으로 보실 수 있고, 담당자 직접 답변은 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 드려요.');
 export const TRUST_GUIDE=Object.freeze([
   {id:'commercial',q:k('완성한 광고를 자사몰이나 유료 SNS 광고에 바로 써도 되나요?'),a:k('네. 계약할 때 올릴 매체와 상업적 이용 범위를 먼저 정리해 드려요. 음악과 글꼴도 상업 이용이 확인된 자료만 써요.')},
   {id:'model-rights',q:k('AI 모델이라 초상권 문제는 없나요? 다른 브랜드와 중복되지 않나요?'),a:MODEL_RIGHTS_VIRTUAL},
   {id:'compliance',q:k('건강기능식품이나 화장품처럼 표시와 심의가 까다로운 업종은 어떻게 챙기나요?'),a:k('꼭 붙여야 하는 표시나 법적으로 제한되는 표현(예: 화장품과 식품에서 AI 전문가가 추천하는 연출)은 기획과 글 콘티 단계에서 먼저 알려 드려요. 최종 심의 문구는 확인을 받고 반영해요.')},
-  {id:'process-refund',q:k('연락 시간과 일정 변경, 수정과 환불은 어떻게 진행되나요?'),a:k('평일 10~19시에 확인하고 답해 드려요. 진행 중 일정이 달라질 것 같으면 미리 알려 드리고 다시 맞춰요. 영상은 글 콘티를 보신 뒤에 결제하고 장면을 확정하기 전에 그만두시면 전액 돌려드려요. 사진은 첫 장을 보신 뒤에 결제하며, 첫 장을 승인하기 전에 그만두시면 결제하셨더라도 전액 돌려드려요. 제작을 시작한 뒤에는 맞춤 제작이라 패키지 수정 횟수 안에서 고쳐 드리고, 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요.')},
+  {id:'process-refund',q:k('연락 시간과 일정 변경, 수정과 환불은 어떻게 진행되나요?'),a:k('진행 단계는 작업방에서 24시간 실시간으로 보실 수 있고, 담당자 직접 답변은 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 드려요. 진행 중 일정이 달라질 것 같으면 미리 알려 드리고 다시 맞춰요. 영상은 글 콘티를 보신 뒤에 결제하고 장면을 확정하기 전에 그만두시면 전액 돌려드려요. 크몽에서 먼저 결제하신 주문은 이 방에서 따로 결제하실 일 없이 그대로 이어서 만들어요. 사진은 첫 장을 보신 뒤에 결제하며, 첫 장을 승인하기 전에 그만두시면 결제하셨더라도 전액 돌려드려요. 제작을 시작한 뒤에는 맞춤 제작이라 패키지 수정 횟수 안에서 고쳐 드려요. 제품 형태나 로고, 글자 왜곡처럼 합의와 다르게 만든 제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드려요. 콘티와 대표 장면을 승인하신 뒤에 기획 방향이나 대본 자체를 바꾸실 때는 추가 주문으로 진행해요.')},
   {id:'fit',q:k('어떤 브랜드에 잘 맞고, 어떤 경우는 맞지 않을 수 있나요?'),a:k('이미 정해진 콘티를 낮은 가격으로 빠르게 대량 뽑아내는 작업만 원하시면 다른 곳이 더 맞을 수 있어요. 제품 디테일과 로고를 실제 파일 그대로 살리고, 영상 전에 모든 컷을 함께 확인하며 실제 반응까지 고민하는 브랜드에 잘 맞아요.')},
 ]);
 export const trustGuideFor=({real=false}={})=>real?TRUST_GUIDE.map(item=>item.id==='model-rights'?{...item,a:MODEL_RIGHTS_REAL}:item):TRUST_GUIDE;
@@ -260,6 +266,8 @@ export const emptyAnswers=()=>({
   contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',
   finish:'',endCard:'',endLine:'',
   personaRequest:{kind:'',look:'',use:'',keep:'',relation:'',consentWay:''},
+  // 후속 안내 메일 동의(12-07, 선택): 기본은 꺼짐이고 접수 · 제작과 상관없다(서버 pulse-requests.mjs marketingConsent).
+  marketingConsent:false,
 });
 // 다국어 · 전용 인물 판 1(11-09)에 더한 칸(서버 pulse-requests.mjs ANSWER_FIELDS와 같은 이름). 비어 있으면 보내지 않는다 —
 // 이 칸을 모르는 옛 서버도 자동 저장을 거절하지 않게. 서버는 빠진 칸을 빈 값으로 채우므로 지운 값도 그대로 전해진다.
@@ -267,7 +275,8 @@ export const emptyAnswers=()=>({
 // 옷(outfit, 11-10)은 의뢰서가 아니라 방향을 고를 때 받는 칸이라 의뢰서에서는 늘 비어 있다 — 같은 규칙으로 보내지 않는다.
 // 의뢰서 탭(11-13)의 과감함 · 꼭 붙일 표시 · 고지 문구 · 목소리도 같다.
 // 세 막(11-26)의 마무리 칸(finish · endCard · endLine)도 같다.
-const LATER_FIELDS=['bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine'];
+// 후속 안내 메일 동의(12-07)는 켰을 때만 보낸다 — 이 칸을 모르는 옛 서버가 자동 저장을 거절하지 않게(끈 값은 서버가 빈 값으로 채운다).
+const LATER_FIELDS=['bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent'];
 const blank=value=>value===''||value==null||Array.isArray(value)&&!value.length||typeof value==='object'&&!Array.isArray(value)&&Object.values(value).every(item=>item===''||item==null);
 // 이미지 원본 점검(브라우저에서 바로). 막지 않고, 어느 컷에 어떤 영향이 있는지만 말한다. 글은 부를 때의 언어다(화면은 그릴 때마다 다시 부른다).
 export function photoAdvice(width,height,kind){
@@ -336,7 +345,7 @@ export function answersFromServer(stored={},files=[],previewOf=()=>''){
   return {...emptyAnswers(),...stored,slots,refs:refs.length?refs:[{url:'',points:[],why:''}]};
 }
 export function answersForServer(answers){
-  const out={};for(const key of Object.keys(emptyAnswers()))if(!(LATER_FIELDS.includes(key)&&blank(answers[key])))out[key]=answers[key];
+  const out={};for(const key of Object.keys(emptyAnswers()))if(!(LATER_FIELDS.includes(key)&&(blank(answers[key])||answers[key]===false)))out[key]=answers[key];
   if(pkgOf(answers)?.photo)delete out.voice;
   const slots={};for(const [key,value]of Object.entries(answers.slots||{}))if(value?.none)slots[key]={none:true};
   return {...out,slots,refs:(answers.refs||[]).filter(ref=>ref.url||ref.points?.length||ref.why)};

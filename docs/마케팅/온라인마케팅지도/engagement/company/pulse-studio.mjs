@@ -230,7 +230,7 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
     return removed;
   }
   function customerAction(token,csrf,input){
-    if(['confirm_delivery','submit_delivery_review','submit_kickoff_source'].includes(input?.action)){customerWrite(token,csrf);clientProjects.customerAction(token,csrf,input);return customerState(token);}
+    if(['confirm_delivery','portfolio_consent','submit_delivery_review','submit_kickoff_source'].includes(input?.action)){customerWrite(token,csrf);clientProjects.customerAction(token,csrf,input);return customerState(token);}
     return store.transaction(()=>{
       const {row}=customerWrite(token,csrf);
       if(input?.action==='approve'){

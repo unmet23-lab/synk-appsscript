@@ -37,7 +37,7 @@ test('서버 손님 문구: 한국어는 그대로, 영어는 사전에 빠짐�
   assert.equal(photoTexts.length,3);for(const text of photoTexts)assert.ok(Object.hasOwn(EN,text),'사진 본문 영어: '+text);
   // 죽은 키 0: 서버 사전의 한국어 문장은 서버 코드 어딘가에 따옴표 문자열로 있다.
   // pulse-requests.mjs: 결제 안내 머리 줄 · 거둠 안내(12-03 서버 검수 GA1 · GA2)는 동작이 「나눈 말」에 남기는 손님 글이다.
-  const sources=['pulse-live.mjs','client-notifications.mjs','pulse-mail.mjs','client-projects.mjs','pulse-waitlist.mjs','pulse-requests.mjs'].map(name=>readFileSync(new URL('./'+name,import.meta.url),'utf8')).join('\n');
+  const sources=['pulse-live.mjs','client-notifications.mjs','pulse-mail.mjs','client-projects.mjs','pulse-waitlist.mjs','pulse-requests.mjs','pulse-auto-reply.mjs'].map(name=>readFileSync(new URL('./'+name,import.meta.url),'utf8')).join('\n');
   // pulse-locale.mjs가 스스로 쓰는 키(담당자 · 다른 직원 표시 이름)는 사전 파일 밖에 따옴표로 없다.
   const SELF=['PULSE 담당자','PULSE 팀'],dead=Object.keys(EN).filter(key=>!SELF.includes(key)&&!sources.includes(`'${key}'`));
   assert.deepEqual(dead,[],'서버 코드에 없는 서버 사전 키');
@@ -68,7 +68,7 @@ test('메일: 한국어는 판 1 글자 그대로, 영어 프로젝트는 영어
   assert.equal(receipt.subject,'〔SYNK PULSE〕 We received your brief');assert.doesNotMatch(receipt.body,/[가-힣]/);
   for(const moment of PULSE_MAIL_MOMENTS.filter(moment=>moment!=='request_received')){
     const en=pulseMailCompose(row,moment,'en');
-    assert.match(en.subject,/^\[SYNK PULSE\] Your 봄 세럼 ad: /,moment);
+    assert.match(en.subject,moment==='followup_14d'?/^\[Ad\] \[SYNK PULSE\] Your 봄 세럼 ad: /:/^\[SYNK PULSE\] Your 봄 세럼 ad: /,moment);
     assert.doesNotMatch(en.body.replace('봄 세럼','').replace('김하나',''),/[가-힣]/,moment+' 영어 본문에 한글이 남지 않는다');
   }
 });

@@ -2,6 +2,7 @@ import {createHash,createHmac,generateKeyPairSync,randomBytes,sign} from 'node:c
 import {serverText} from './pulse-locale.mjs';
 import {peopleOf} from './pulse-people-requests.mjs';
 import {ROOM_PACKAGES,roomPayPhase} from './pulse-room-facts.mjs';
+import {clientDeliveryIdentity} from './client-closeout.mjs';
 
 // PULSE 고객 메일 알림(판 2 · 설계 docs/마케팅/PULSE_의뢰흐름_20261104/판2_메일_설계.md, 판 4에서 여덟 순간으로 — 판4_판매전_설계.md 3절).
 // 손님 차례가 오는 여덟 순간(접수 확인 · 되묻기 · 방향 제안 · 글 콘티 · 결제 안내 · 장면 이미지 · 영상 확인 · 납품)에만, 고객 알림 투영을 끌어와 함을 채우고
@@ -13,12 +14,21 @@ import {ROOM_PACKAGES,roomPayPhase} from './pulse-room-facts.mjs';
 // 받으실 날 고침(due_changed — 운영 조각 6-A): 확인한 결제의 받으실 날을 담당자가 고친 순간. 손님 차례는 아니지만 약속한 날이 바뀌므로 알린다.
 // 인플루언서 광고 의뢰(조각 ② · 11-23): 손님 차례인 값 안내(people_quoted)와 광고가 올라간 순간(people_posted). 광고는 납품 뒤 몇 주 돌아 앱을 다시 열 일이 없는 손님에게 닿게 한다(설계 검토 P1-6).
 const PEOPLE_MOMENTS=new Set(['people_quoted','people_posted']);
-export const PULSE_MAIL_MOMENTS=Object.freeze(['request_received','request_asked','direction_proposed','draft_ready','payment_requested','images_ready','preview_ready','final_ready','staff_reply','due_changed','people_quoted','people_posted']);
+// 납품 뒤 후속 제안(12-07 Track 1 아이디어 ②): 수령 확인 3일 뒤(followup_3d) · 14일 뒤(followup_14d). 알림 사건이 아니라 시간으로 생기는 순간이라 fill이 따로 넣는다(followupDue).
+// 후속 안내 메일에 동의한(answers.marketingConsent) 손님에게만, 프로젝트마다 한 번씩. FIRST_MOMENTS 밖이라 이 판이 오르기 전에 받은 수령 확인에는 보내지 않는다(momentSince).
+export const PULSE_FOLLOWUP_MOMENTS=Object.freeze({followup_3d:3,followup_14d:14});
+// 보낼 수 있는 창(GC1): 수령 확인 뒤 3일 이상 10일 미만 · 14일 이상 35일 미만. 몇 달 뒤 메일 끔을 풀어도 안부와 제안이 한꺼번에 나가지 않는다.
+export const PULSE_FOLLOWUP_WINDOWS=Object.freeze({followup_3d:[3,10],followup_14d:[14,35]});
+// 후속 메일을 보낸 기록(GC1): 함(90일 뒤 지움)과 따로, 프로젝트 · 순간마다 영구히 남겨 다시 보내지 않는다(열쇠 `${projectId}|${moment}`).
+export const PULSE_FOLLOWUP_SENT='pulseFollowupSent';
+// 광고성 메일 표시(정보통신망법 제50조 제4항): 14일 뒤 제안 메일은 제목 앞에 (광고)를 붙인다.
+const AD_MOMENTS=new Set(['followup_14d']);
+export const PULSE_MAIL_MOMENTS=Object.freeze(['request_received','request_asked','direction_proposed','draft_ready','payment_requested','images_ready','preview_ready','final_ready','staff_reply','due_changed','people_quoted','people_posted','followup_3d','followup_14d']);
 // 처음 여덟 순간 뒤에 더한 순간은, 메일이 켜진 서버에 그 판이 오를 때 지난 사건(켠 뒤 ~ 그 판 전 — 옛 판은 순간이 아니라 함에 넣지 않았다)이
 // 한꺼번에 함에 들어 오래된 답 메일이 몰려 나가지 않게, 이 서버가 그 순간을 처음 알게 된 때(서비스가 뜬 때) 뒤의 사건만 받는다(카본 끝판 검수 A1).
 const FIRST_MOMENTS=new Set(['request_received','request_asked','direction_proposed','draft_ready','payment_requested','images_ready','preview_ready','final_ready']);
 // 접수 확인은 손님 대상 알림 사건이 없어 접수 때 함에 바로 넣는다(receipt). 묶지 않고, 읽음 · 이미 함으로 거르지 않는다(주소 확인 몫).
-const DIRECT_MOMENTS=new Set(['request_received']);
+const DIRECT_MOMENTS=new Set(['request_received','followup_3d','followup_14d']);
 const RECEIPT_DAILY=20,RECEIPT_PER_ADDRESS_MS=24*3600000,RECEIPT_DELAY_MS=30000;
 export const PULSE_MAIL_RELAY_VERSION=1;
 export const PULSE_MAIL_SECRET='pulse-mail-relay-key';
@@ -74,7 +84,8 @@ export function pulseMailActed(row,moment,latest){
   if(moment==='request_asked')return !(request.asks||[]).some(ask=>ask.status==='open');
   if(moment==='direction_proposed')return request.directionProposal?.status!=='open';
   // 결제 안내: 결제 카드에 안내가 있는 열린 요청(결제 단계 open)일 때만 보낸다 — 거두거나 확인했거나, 안내 없이 열린 요청(크몽 때)이면 보내지 않는다(12-03 서버 검수 GA1).
-  if(moment==='payment_requested')return roomPayPhase(request)!=='open';
+  // 크몽 선결제(12-07): 결제를 이미 확인했거나 선결제로 적힌 결제에는 어떤 경우에도 결제 요청 메일을 보내지 않는다.
+  if(moment==='payment_requested')return request.payment?.status==='confirmed'||request.payment?.prepaid===true||roomPayPhase(request)!=='open';
   if(moment==='draft_ready'||moment==='images_ready'){const round=Number(String(latest?.id).split(':').at(-1)),entry=request.rounds?.[round-1];return !!(entry?.feedbackAt||entry?.approvedAt);}
   if(moment==='staff_reply')return staffReplySeen(row,latest);
   // 의뢰: 그사이 손님이 값에 답했거나(동의 · 진행하지 않기) 의뢰가 닫혔으면 보내지 않는다. 게시 메일은 결과까지 간 뒤에도 보낸다(게시물 주소는 결과 뒤에도 그대로다).
@@ -117,6 +128,38 @@ export function staffReplyPick(row,events){
   const fresh=unread.filter(event=>!customerWroteAfter(row,String(event.createdAt||'')));
   return fresh.length?{latest:fresh.at(-1),reason:null}:{latest:null,reason:'acted'};
 }
+// 후속 제안 메일의 때(12-07 · GC2): 지금 납품 묶음(clientDeliveryIdentity — 마감 · 손님 화면과 같은 판정)을 손님이 받았다고 한 시각.
+// 새 최종 파일이 붙어 묶음이 바뀌면 앞 확인으로는 보내지 않는다(null — 새 묶음의 수령 확인을 기다린다).
+export function pulseFollowupReceiptAt(row){
+  if(!row||!Array.isArray(row.deliveryReceipts))return null;
+  const key=clientDeliveryIdentity(row).deliveryKey;if(!key)return null;
+  const entry=row.deliveryReceipts.findLast(item=>item?.deliveryKey===key&&item.actor==='customer'&&Number.isFinite(Date.parse(item.confirmedAt||'')));
+  return entry?new Date(Date.parse(entry.confirmedAt)).toISOString():null;
+}
+// 후속 안내를 보낼 주소(GC3 · CC3): 의뢰서에서 동의한 그 주소일 때만 — 담당자가 다른 사람의 주소로 바꿨으면 그 사람은 동의한 적이 없다.
+export function pulseFollowupRecipient(row){
+  const {email,reason}=pulseMailRecipient(row);if(!email)return {email:null,reason};
+  const consented=String(row?.studio?.request?.answers?.email||'').trim().toLowerCase();
+  return consented&&email.toLowerCase()===consented?{email,reason:null}:{email:null,reason:'not_consented_address'};
+}
+// 보낼 수 있는지(넣을 때 · 보낼 때 같은 판정): 보관 · 환불(결제 취소) 아님, 지금 묶음의 수령 확인 있음, 후속 안내 동의(담당자가 거두지 않음), 메일 끔 아님,
+// 동의한 주소, 수령 확인에서 그 순간의 창 안, 이미 보낸 기록 없음(sent — 영구 기록).
+export function pulseFollowupReason(row,moment,at,{sent=null}={}){
+  const days=PULSE_FOLLOWUP_MOMENTS[moment];if(!days)return 'moment';
+  if(!row?.studio?.request)return 'not_request';
+  if(row.stage==='archived'||row.stage==='cancelled')return 'archived';
+  const request=row.studio.request;
+  if(request.payment?.status==='cancelled'||request.status==='cancelled')return 'cancelled';
+  if(request.answers?.marketingConsent!==true||request.contact?.marketingWithdrawn===true)return 'no_consent';
+  if(request.contact?.mailOff===true||row.mailOff===true)return 'mail_off';
+  if(!pulseFollowupRecipient(row).email)return 'not_consented_address';
+  const receipt=pulseFollowupReceiptAt(row);if(!receipt)return 'no_receipt';
+  const [from,until]=PULSE_FOLLOWUP_WINDOWS[moment],passed=Date.parse(at)-Date.parse(receipt);
+  if(passed<from*86400000)return 'early';
+  if(passed>=until*86400000)return 'late';
+  if(sent&&sent(row.id,moment))return 'already_sent';
+  return null;
+}
 export const pulseMailRelayKey=id=>createHash('sha256').update(String(id)).digest('hex').slice(0,24);
 const mask=email=>{const [local,domain]=email.split('@');return `${local.slice(0,1)}***@${domain}`;};
 
@@ -137,6 +180,8 @@ const DUE_REASON_TEXT={waiting:'확인을 기다린 날만큼 날을 옮겼어�
 const lastDueReason=request=>{const entry=currentDueChange(request);return Object.hasOwn(DUE_REASON_TEXT,entry?.reason??'')?entry.reason:'';};
 // loc: 프로젝트 소통 언어(다국어 판 2, pulse-locale.mjs). 문장은 통째로 서버 사전 키이고 한국어는 지금 글자 그대로다.
 // latest: 그 메일의 마지막 알림 사건(판 순간에서 어느 판인지 본다). 접수 확인에는 없다.
+// 크몽 주문(CC6): 크몽 채널이면서 선결제이거나 크몽 주문 번호가 있는 확인한 결제만 — 12-03 전에 받은 곳만 크몽으로 적힌 직접 결제를 크몽으로 보지 않는다.
+const kmongOrderOf=request=>request?.payment?.status==='confirmed'&&request.payment.channel==='kmong'&&(request.payment.prepaid===true||!!request.payment.kmongOrderNo);
 export function pulseMailCompose(row,moment,loc='ko',latest=null){
   const request=row?.studio?.request||{},a=request.answers||{},product=clean(a.name,40),who=clean(a.contactName,40),photo=a.package==='photo';
   const tx=(text,vars)=>serverText(loc,text,vars);
@@ -158,7 +203,12 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null){
     payment_requested:[tx('{title}, 결제해 주세요',{title}),amount?tx('결제 안내({amount})를 앱의 「내 광고 방」에 적어 두었어요. 금액과 받는 계좌는 방에 적힌 안내가 기준이에요.',{amount:won(amount,loc)}):tx('결제 안내를 앱의 「내 광고 방」에 적어 두었어요. 금액과 받는 계좌는 방에 적힌 안내가 기준이에요.'),tx('다음 할 일: 방의 결제 안내대로 결제해 주세요. 결제하실 때 접수 번호를 함께 적어 주세요.')],
     images_ready:photo?[tx(revised?'{title} 고친 첫 장이 왔어요':'{title} 첫 장이 왔어요',{title}),tx(revised?'보내 주신 의견을 반영해 첫 장을 고쳤어요. 이 결이 맞는지 봐 주세요.':'나머지 장을 같은 결로 만들기 전에 첫 장을 먼저 보내 드렸어요.'),tx('다음 할 일: 첫 장을 보시고 괜찮으면 승인을, 고칠 곳이 있으면 의견을 보내 주세요.')]:[tx(revised?'{title} 고친 장면 이미지가 왔어요':'{title} 장면 이미지가 왔어요',{title}),tx(revised?'보내 주신 의견을 반영해 장면 이미지를 고쳤어요. 컷마다 다시 봐 주세요.':'영상에 들어갈 컷마다 첫 화면을 완성 화질로 보내 드렸어요. 확인하신 컷으로만 영상을 만들어요.'),tx('다음 할 일: 컷마다 보시고 「이대로 제작 시작」이나 「의견 보내기」를 눌러 주세요.')],
     preview_ready:[tx(photo?'{title} 사진을 확인해 주세요':'{title} 영상을 확인해 주세요',{title}),tx(photo?'사진을 보시고, 바꾸고 싶은 곳에 의견을 남기시거나 승인해 주세요.':'영상을 재생해 보시고, 바꾸고 싶은 장면에 의견을 남기시거나 승인해 주세요.'),tx(photo?'다음 할 일: 사진을 보시고 「이 시안 최종 승인」을 누르시거나 바꿀 곳에 의견을 남겨 주세요.':'다음 할 일: 영상을 보시고 「이 시안 최종 승인」을 누르시거나 바꿀 장면에 의견을 남겨 주세요.')],
-    final_ready:[tx('{title} 최종 파일이 준비됐어요',{title}),tx('최종 파일을 받아 보시고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.'),tx('다음 할 일: 파일을 받아 보시고 「수령 확인 남기기」를 눌러 주세요.')],
+    // 납품 메일(12-07): 매체별로 어느 파일을 올리면 되는지 한 줄을 더한다.
+    // 사진 상품은 사진 말, 영상은 패키지에 없는 비율 파일을 지칭하지 않는 한 줄(GC7 · CC1).
+    final_ready:[tx('{title} 최종 파일이 준비됐어요',{title}),[tx('최종 파일을 받아 보시고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.'),photo?tx('상세페이지와 배너에 바로 쓰실 수 있는 원본 사진 파일이에요. 받아 보시고 따로 보관해 주세요.'):tx('올리실 매체의 화면 비율에 맞춰 바로 업로드하실 수 있어요. 자막 없는 클린본이 함께 있다면 상세페이지나 편집 소스로 활용해 보세요.')].join(' '),tx('다음 할 일: 파일을 받아 보시고 「수령 확인 남기기」를 눌러 주세요.')],
+    // 후속 제안(12-07 Track 1): 수령 확인 3일 뒤 안부 · 14일 뒤 새로 보여 줄 때. 크몽 주문은 크몽 안전결제로, 직접 건은 작업방으로 다시 이어 간다.
+    followup_3d:[tx('{title}, 광고는 잘 올리셨나요?',{title}),tx('받으신 광고를 올리시면서 막힌 곳은 없으셨나요? 궁금한 점이 있으면 이 메일에 답장으로 알려 주세요.'),tx('소비자가 댓글이나 문의로 가장 자주 물어본 질문 하나가 있다면 알려 주세요. 기존 모델 그대로 답하는 짧은 후속편으로 바로 이어 만들 수 있어요.')],
+    followup_14d:[tx('{title}, 첫 3초를 바꿔 새로 보여 줄 때예요',{title}),tx('같은 광고를 두 주쯤 보여 주면 보는 분들이 익숙해져 반응이 줄기 쉬워요. 이미 만들어 둔 모델과 제품 자료를 재사용해 첫 3초 도입부만 바꾸거나 단골 질문에 답하는 후속 편집팩을 부담 없는 구성으로 이어 갈 수 있어요.'),kmongOrderOf(request)?tx('크몽에서 안전결제로 편하게 재주문하실 수 있어요. 주문 메시지에 접수 번호를 적어 주시면 같은 자료로 바로 시작해요.'):tx('이어 만들고 싶으시면 앱의 「내 광고 방」에서 담당자에게 한 줄 남겨 주세요.')],
     // 담당자 답(운영 조각 2-B): 답 글은 메일에 넣지 않는다(다른 순간처럼 앱으로 부른다 — 번역 · 고친 글이 앱 한곳에 있다).
     staff_reply:[tx('{title}, 담당자가 답을 남겼어요',{title}),tx('보내 주신 말씀에 담당자가 답을 남겼어요. 앱의 「담당자와 나눈 말」에서 보실 수 있어요.'),tx('다음 할 일: 답을 읽어 보시고, 더 궁금한 점이 있으면 앱에서 답해 주세요.')],
     // 받으실 날 고침(운영 조각 6-A): 지금 받으실 날 + 까닭 한 문장. 날을 읽을 수 없으면 날 없이 앱으로 부른다(보낼 때는 pulseMailActed가 먼저 거른다).
@@ -175,8 +225,9 @@ export function pulseMailCompose(row,moment,loc='ko',latest=null){
   // 운영 조각 6-B: 자리가 모자란 때 날짜 없이 보낸 방향 제안(seat 'queue')은 그 까닭을 한 줄 — 보낼 때 굳힌 값만 읽는다(볼 때마다 따지지 않는다).
   const queued=moment==='direction_proposed'&&request.directionProposal?.seat==='queue'&&!request.directionProposal?.dueDate;
   // 꼬리: 담당자 답 메일은 「앱에서 답해 주세요」 — 메일 답장은 앱 대화로 들어가지 않는다(설계 S1 ③).
-  const tail=moment==='staff_reply'?tx('이 메일은 담당자 답 알림이에요. 대화가 한곳에 남도록 답은 앱에서 해 주세요.'):tx('이 메일은 보내 주신 의뢰의 진행 알림이에요. 궁금한 점은 이 메일에 답장해 주세요.');
-  return {subject:tx('〔SYNK PULSE〕 {subject}',{subject:copy[0]}),body:[who?tx('{who}님, SYNK PULSE입니다.',{who}):tx('안녕하세요, SYNK PULSE입니다.'),'',copy[1],copy[2],...(payDays?[tx('받으실 날은 결제한 날부터 {days}일이에요.',{days:payDays})]:due?[tx('받으실 날({date})은 확인을 기다리는 날만큼 늦어져요.',{date:dayText(due,loc)})]:[]),...(queued?[tx('지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 드려요. 기간은 결제한 날부터 세요.')]:[]),'',...links,'',tail].join('\n')};
+  const tail=moment==='staff_reply'?tx('이 메일은 담당자 답 알림이에요. 대화가 한곳에 남도록 답은 앱에서 해 주세요.'):PULSE_FOLLOWUP_MOMENTS[moment]?tx('이 메일은 후속 안내를 받아 보겠다고 하신 분께 한 번 보내 드려요. 더 받지 않으시려면 이 메일에 답장으로 알려 주세요.'):tx('이 메일은 보내 주신 의뢰의 진행 알림이에요. 궁금한 점은 이 메일에 답장해 주세요.');
+  const subject=tx('〔SYNK PULSE〕 {subject}',{subject:copy[0]});
+  return {subject:AD_MOMENTS.has(moment)?tx('(광고) {subject}',{subject}):subject,body:[who?tx('{who}님, SYNK PULSE입니다.',{who}):tx('안녕하세요, SYNK PULSE입니다.'),'',copy[1],copy[2],...(payDays?[tx('받으실 날은 결제한 날부터 {days}일이에요.',{days:payDays})]:due?[tx('받으실 날({date})은 확인을 기다리는 날만큼 늦어져요.',{date:dayText(due,loc)})]:[]),...(queued?[tx('지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 드려요. 기간은 결제한 날부터 세요.')]:[]),'',...links,'',tail].join('\n')};
 }
 
 export function createPulseMailService({store,notificationsFor,clock=()=>new Date().toISOString(),fetchImpl=globalThis.fetch,emergencyStop=()=>process.env.SYNK_PULSE_MAIL_STOP==='1',log=()=>{},localeOf=()=>'ko'}={}){
@@ -267,6 +318,28 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
         }
       }
     }
+    added+=fillFollowups(at,c,since);
+    return added;
+  }
+  // 후속 제안 두 순간(12-07): 사건이 아니라 때로 생긴다. 프로젝트마다 순간 하나에 한 줄(같은 id)만 — 이미 함에 있으면 넣지 않는다.
+  // 이 판을 올리기 전의 수령 확인은 since[moment](이 서버가 그 순간을 처음 안 때) 뒤의 것만 본다(오래된 납품에 몰려 나가지 않게). 켜기 전(enabledAt)의 수령 확인도 보지 않는다.
+  const followupSent=(projectId,moment)=>!!store.get(PULSE_FOLLOWUP_SENT,`${projectId}|${moment}`);
+  function fillFollowups(at,c,since){
+    let added=0;
+    for(const row of store.all('clientProjects')){
+      if(pulseMailEligibility(row)||!pulseMailRecipient(row).email)continue;
+      for(const moment of Object.keys(PULSE_FOLLOWUP_MOMENTS)){
+        if(pulseFollowupReason(row,moment,at,{sent:followupSent}))continue;
+        const receipt=pulseFollowupReceiptAt(row);
+        if(receipt<=c.enabledAt||since[moment]&&receipt<=since[moment])continue;
+        const eventId=`${moment}:${row.id}`,id=`${row.id}:${moment}:${createHash('sha256').update(eventId).digest('hex').slice(0,12)}`;
+        if(store.get(PULSE_MAIL_OUTBOX,id))continue;
+        // 영구 기록: 이 프로젝트 · 순간에 한 번 함에 넣으면(보냈든 건너뛰었든) 함이 90일 뒤 지워져도 다시 넣지 않는다.
+        store.put(PULSE_FOLLOWUP_SENT,`${row.id}|${moment}`,{id:`${row.id}|${moment}`,projectId:row.id,moment,receiptAt:receipt,queuedAt:at,outboxId:id});
+        const next={id,projectId:row.id,moment,eventIds:[eventId],receiptAt:receipt,firstEventAt:at,lastEventAt:at,dueAt:at,nextAttemptAt:at,state:'pending',reason:null,attempts:0,sendingAt:null,sentAt:null,recipientHash:null,createdAt:at,updatedAt:at};
+        store.put(PULSE_MAIL_OUTBOX,id,next);added++;
+      }
+    }
     return added;
   }
 
@@ -279,6 +352,9 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     if(item.moment==='request_received'&&recipientHash(email,key.salt)!==item.recipientHash)return put({state:'skipped',reason:'changed'});
     if(item.lastEventAt<=c.enabledAt)return put({state:'skipped',reason:'before_on'});
     if(Date.parse(at)-Date.parse(item.lastEventAt)>EXPIRE_MS)return put({state:'skipped',reason:'expired'});
+    // 후속 제안은 보내기 직전에 한 번 더 본다(그사이 보관 · 환불 · 동의 거둠 · 메일 끔).
+    // 지금 묶음의 수령 확인이 함에 넣을 때와 다르면(새 최종 파일) 보내지 않는다. 받는 주소는 의뢰서에서 동의한 주소만.
+    if(PULSE_FOLLOWUP_MOMENTS[item.moment]){const why=pulseFollowupReason(row,item.moment,at);if(why)return put({state:'skipped',reason:why});if(item.receiptAt&&pulseFollowupReceiptAt(row)!==item.receiptAt)return put({state:'skipped',reason:'no_receipt'});if(!pulseFollowupRecipient(row).email)return put({state:'skipped',reason:'not_consented_address'});}
     let latest=null;
     if(!DIRECT_MOMENTS.has(item.moment)){
       const known=notificationsFor(row);

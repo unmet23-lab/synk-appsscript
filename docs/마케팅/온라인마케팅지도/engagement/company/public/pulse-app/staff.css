@@ -196,6 +196,11 @@ html.is-staff .staff-held li .button{height:30px;min-height:0;padding:0 12px;fon
 html.is-staff .staff-held>p{margin:0 0 12px;font-size:13px;color:var(--st-ink-56)}
 html.is-staff .staff-home .field select{width:100%;min-height:42px;padding:0 12px;background:#fff;border:1px solid var(--st-line);color:var(--st-ink);font:400 14px var(--st-sans)}
 html.is-staff .desk-pay .desk-seat.is-wait{color:var(--st-berry);font-weight:600}
+/* 12-07: 크몽 메시지 한 줄 도우미 */
+html.is-staff .desk-kmong-list{display:grid;gap:10px;margin:8px 0 0;padding:0;list-style:none}
+html.is-staff .desk-kmong-list li{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.035)}
+html.is-staff .desk-kmong-list li:not(.is-ready){opacity:.72}
+html.is-staff .desk-kmong-list .btn-line{justify-self:start}
 html.is-staff .desk-seat-warn{margin:8px 0 12px;padding:10px 12px;background:var(--check-wash);border-left:3px solid var(--st-berry);color:var(--st-ink)}
 html.is-staff .desk-links .btn-text{display:inline-flex;align-items:center;min-height:36px}
 html.is-staff .desk-mail-edit>summary{display:inline-flex;align-items:center;min-height:36px}

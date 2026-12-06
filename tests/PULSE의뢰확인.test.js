@@ -559,3 +559,50 @@ test('의뢰메모지우기 — 메모를 읽을 수 없거나 지운 뒤에도 
   finally { fs.lstatSync = 원래lstat; }
   assert.deepEqual(작업.의뢰메모지우기(방, ['P-1112-DDDD', 'P-1112-EEEE']), { 지움: 1, 못지움: [] });
 });
+
+// 12-07 Track 1 진단서 정밀판: 메모가 올라간 뒤 Claude 답의 auditCard를 손님 작업방 진단서로 올린다. 칸만 옮기고, 못 올려도 메모 흐름은 끝난다.
+test('진단서 정밀판 — 메모 뒤에 칸만 옮겨 올리고, 실패해도 메모는 끝난 것으로 본다 · 카드가 없으면 부르지 않는다', async () => {
+  const 방 = 방만들기();
+  const { 알림 } = 알림모음();
+  const 올린 = [];
+  const { 부름, 의뢰도구 } = 가짜도구([줄('P-1207-0001')]);
+  의뢰도구.진단서 = async (ws, 번호, 카드) => { 부름.push(`진단서 ${번호}`); 올린.push(카드); };
+  const ctx = { 방, 알림, 의뢰도구, 지금: '2026-12-07T09:00:00.000Z' };
+  const 자료 = await 작업.사전확인(ctx);
+  const 카드 = { strengths: ['바삭한 소리', '30g', '국내산', '넷째'], risks: [{ word: '다이어트', why: '일반 식품', suggest: '가볍게', 연락처: '010-0000-0000' }], hooks: ['봉지 소리', { type: 'twist', line: '뒤집기' }], 내부: '담당자 메모' };
+  assert.deepEqual(await 작업.사후(답({ auditCard: 카드 }), 자료, ctx), { 메모: true, 진단서: true });
+  assert.deepEqual(부름.slice(-2), ['메모 P-1207-0001', '진단서 P-1207-0001'], '메모를 먼저 올린다');
+  assert.deepEqual(올린[0], { strengths: ['바삭한 소리', '30g', '국내산'], risks: [{ word: '다이어트', why: '일반 식품', suggest: '가볍게' }], hooks: [{ type: 'empathy', line: '봉지 소리' }, { type: 'twist', line: '뒤집기' }] });
+  // 실패해도 메모는 끝난다.
+  const 방2 = 방만들기();
+  const 둘 = 가짜도구([줄('P-1207-0002')]);
+  둘.의뢰도구.진단서 = async () => { throw Object.assign(new Error('서버가 아직 모름'), { status: 400 }); };
+  const ctx2 = { 방: 방2, 알림, 의뢰도구: 둘.의뢰도구 };
+  const 자료2 = await 작업.사전확인(ctx2);
+  assert.deepEqual(await 작업.사후(답({ auditCard: 카드 }), 자료2, ctx2), { 메모: true, 진단서: false });
+  // 카드가 없거나 비면 부르지 않는다.
+  const 방3 = 방만들기();
+  const 셋 = 가짜도구([줄('P-1207-0003')]);
+  let 불림 = 0; 셋.의뢰도구.진단서 = async () => { 불림 += 1; };
+  const ctx3 = { 방: 방3, 알림, 의뢰도구: 셋.의뢰도구 };
+  const 자료3 = await 작업.사전확인(ctx3);
+  assert.deepEqual(await 작업.사후(답({ auditCard: { strengths: [] } }), 자료3, ctx3), { 메모: true });
+  assert.equal(불림, 0);
+  // 지시문은 손님에게 보이는 칸이라는 것과 auditCard 꼴을 알린다.
+  const 글 = 작업.지시문({ 번호: 'P-1207-0001', 방: 'C:/orders/P-1207-0001' });
+  assert.match(글, /이 칸만 손님에게 보이므로/);
+  assert.match(글, /"auditCard":\{"strengths"/);
+});
+
+test('PULSE의뢰.js 진단서 — 서버가 모르면 올리지 않고, 올릴 때는 request_audit 한 번', async () => {
+  const 의뢰 = require('../tools/PULSE의뢰.js');
+  assert.equal(의뢰.진단서만({}), null);
+  assert.equal(의뢰.진단서만([]), null);
+  const 프로젝트 = (더 = {}) => ({ id: 'p1', revision: 4, studio: { request: { number: 'P-1207-0009', status: 'submitted', notes: [], rounds: [], ...더 } } });
+  const 보냄 = [];
+  const ws = (더) => ({ get: async (주소) => (주소 === '/api/client-projects' ? { projects: [프로젝트(더)] } : { project: 프로젝트(더) }), post: async (주소, 몸) => { 보냄.push([주소, 몸]); return {}; } });
+  await assert.rejects(의뢰.진단서(ws({}), 'P-1207-0009', { strengths: ['a'] }), /아직 진단서를 모릅니다/);
+  await assert.rejects(의뢰.진단서(ws({ auditCards: true }), 'P-1207-0009', {}), /하나는 있어야/);
+  assert.deepEqual(await 의뢰.진단서(ws({ auditCards: true }), 'P-1207-0009', { strengths: ['a'] }), { 번호: 'P-1207-0009', 진단서: true });
+  assert.deepEqual(보냄, [['/api/client-projects/p1/studio', { revision: 4, action: 'request_audit', auditCard: { strengths: ['a'], risks: [], hooks: [] } }]]);
+});

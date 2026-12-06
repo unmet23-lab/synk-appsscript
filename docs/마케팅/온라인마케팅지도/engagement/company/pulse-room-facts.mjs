@@ -90,6 +90,8 @@ export function roomStateOf(p){
 function copyOf(state,r,photo,seat,review='open'){
   const pay=r.payment?.status||'',d=r.directionProposal;
   const chosen=!!d&&Array.isArray(d.options)&&d.options.some(option=>option?.id===d.chosenId),last=!!d&&d.round>=2,options=Array.isArray(d?.options)?d.options.length:0;
+  // 크몽 선결제(12-07 — room-view.mjs kmongPrepaid): 확인한 크몽 결제 가운데 먼저 결제하고 들어온 주문.
+  const prepaid=pay==='confirmed'&&r.payment?.channel==='kmong'&&r.payment?.prepaid===true;
   if(state==='pay'){
     // 결제 단계(roomPayPhase)로 글과 차례를 가른다 — 결제 카드 · 알림 · 메일 · 직원 목록과 같은 판정(12-03 결제 카드 설계 검토).
     const phase=roomPayPhase(r,seat),turn=ROOM_PAY_TURN[phase]||'us';
@@ -99,7 +101,9 @@ function copyOf(state,r,photo,seat,review='open'){
     if(phase==='seat')return {turn,title:photo?'첫 장을 확인해 주셨어요':'글 콘티를 확인해 주셨어요',text:'지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요.'};
     if(photo)return {turn,title:'첫 장을 확인해 주셨어요',text:'결제 안내를 곧 이 방에 적어 드려요. 결제가 확인되면 나머지 장을 만들어요.'};
   }
+  if(state==='prepare-images'&&prepaid)return {turn:'us',title:'글 콘티를 확인해 주셨어요',text:'크몽에서 먼저 결제하신 주문이라 바로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.'};
   if(state==='prepare-images'&&pay==='confirmed')return {turn:'us',title:'결제를 확인했어요',text:'확인하신 글 콘티대로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.'};
+  if(state==='prepare'&&chosen&&pay==='confirmed')return {turn:'us',title:'이 방향으로 정했어요',text:'광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 결제는 이미 확인했으니 보시고 맞으면 바로 장면 이미지를 만들어요.'};
   if(state==='prepare'&&chosen)return {turn:'us',title:'이 방향으로 정했어요',text:'광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 보시고 마음에 드시면 그때 결제를 안내해 드려요.'};
   if(state==='redirect'&&last)return {turn:'us',title:'담당자가 직접 연락드려요',text:'주신 말씀을 들고 담당자가 연락드려 함께 정해요. 정해지면 글 콘티를 보내 드려요.'};
   if(state==='model'&&photo)return {...COPY.model,text:'첫 장을 만들기 전에 모델부터 정해요. 마음에 들면 그대로, 아니면 다른 모델을 골라 주세요.'};
@@ -110,6 +114,7 @@ function copyOf(state,r,photo,seat,review='open'){
   if(state==='review'&&photo)return {...COPY.review,title:'사진이 도착했어요',text:'사진을 보고 고칠 곳에 의견을 남겨 주세요.'};
   if(state==='prepare'&&photo)return {turn:'us',title:'첫 장을 만들고 있어요',text:'보내 주신 사진과 의뢰서대로 첫 장을 먼저 보내 드려요. 방향이 맞으면 나머지 장을 만들어요.'};
   if(state==='make'&&photo)return {turn:'us',title:'확인하신 첫 장대로 만들고 있어요',text:'나머지 장을 같은 결로 만들고 있어요. 다음에 받으실 것은 완성 사진이에요.'};
+  if(state==='check'&&prepaid&&!photo)return {...COPY.check,text:'크몽 결제를 확인했어요. 보내 주신 의뢰서를 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 방향 두 안을 보내 드려요.'};
   if(state==='check'&&photo)return {...COPY.check,text:'보내 주신 의뢰서를 확인하고 있어요. 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 첫 장을 먼저 보내 드려요.'};
   if(state==='direction'&&options>2)return {...COPY.direction,title:'세 방향 중 하나를 골라 주세요'};
   return COPY[state]||COPY.check;

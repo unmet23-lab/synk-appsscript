@@ -83,7 +83,22 @@ const EN=Object.freeze({
   '영상을 재생해 보시고, 바꾸고 싶은 장면에 의견을 남기시거나 승인해 주세요.':'Play the film, then leave a note on any scene you’d change — or approve it.',
   '{title} 최종 파일이 준비됐어요':'{title}: the final files are ready',
   '최종 파일을 받아 보시고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.':'Download the final files, read the usage notes, then confirm receipt.',
+  // 12-07 Track 1: 납품 메일의 매체별 한 줄 · 수령 확인 3일 · 14일 뒤 후속 제안
+  '상세페이지와 배너에 바로 쓰실 수 있는 원본 사진 파일이에요. 받아 보시고 따로 보관해 주세요.':'These are the original photo files, ready for your product page and banners. Please download them and keep a copy.',
+  '올리실 매체의 화면 비율에 맞춰 바로 업로드하실 수 있어요. 자막 없는 클린본이 함께 있다면 상세페이지나 편집 소스로 활용해 보세요.':'You can upload them right away to the channel that matches each file’s aspect ratio. If a clean version without captions is included, try it on your product page or as editing material.',
+  '{title}, 광고는 잘 올리셨나요?':'{title}: how did posting go?',
+  '받으신 광고를 올리시면서 막힌 곳은 없으셨나요? 궁금한 점이 있으면 이 메일에 답장으로 알려 주세요.':'Did anything get in the way when you posted your ad? Just reply to this email with any questions.',
+  '소비자가 댓글이나 문의로 가장 자주 물어본 질문 하나가 있다면 알려 주세요. 기존 모델 그대로 답하는 짧은 후속편으로 바로 이어 만들 수 있어요.':'If there is one question customers keep asking in comments or messages, tell us. We can turn it into a short follow-up where the same model answers it.',
+  '{title}, 첫 3초를 바꿔 새로 보여 줄 때예요':'{title}: time to refresh the first three seconds',
+  '같은 광고를 두 주쯤 보여 주면 보는 분들이 익숙해져 반응이 줄기 쉬워요. 이미 만들어 둔 모델과 제품 자료를 재사용해 첫 3초 도입부만 바꾸거나 단골 질문에 답하는 후속 편집팩을 부담 없는 구성으로 이어 갈 수 있어요.':'After about two weeks, viewers get used to the same ad and responses tend to drop. Reusing the model and product material we already made, we can swap only the first three seconds or add a light follow-up edit pack that answers your regulars’ questions.',
+  '크몽에서 안전결제로 편하게 재주문하실 수 있어요. 주문 메시지에 접수 번호를 적어 주시면 같은 자료로 바로 시작해요.':'You can reorder easily with Kmong’s secure payment. Add your request number to the order message and we will start right away with the same material.',
+  '이어 만들고 싶으시면 앱의 「내 광고 방」에서 담당자에게 한 줄 남겨 주세요.':'If you would like to continue, leave a line for your producer in “My ad room” in the app.',
+  '이 메일은 후속 안내를 받아 보겠다고 하신 분께 한 번 보내 드려요. 더 받지 않으시려면 이 메일에 답장으로 알려 주세요.':'We send this once because you asked for follow-up tips. Reply to this email if you would rather not receive more.',
   '〔SYNK PULSE〕 {subject}':'[SYNK PULSE] {subject}',
+  // 광고성 메일(정보통신망법 제50조 제4항) — 14일 뒤 후속 제안 제목 앞
+  '(광고) {subject}':'[Ad] {subject}',
+  // 자동 안내 고정 문장(pulse-auto-reply.mjs PULSE_AUTO_REPLY_FALLBACK)
+  '문의 잘 받았어요. 담당자에게 바로 전달했고, 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 이 화면에서 답을 드릴게요.':'We received your question and passed it straight to your producer. They will reply on this screen within two hours, weekdays between 10 a.m. and 7 p.m. (KST).',
   '{who}님, SYNK PULSE입니다.':'Hi {who}, this is SYNK PULSE.',
   '안녕하세요, SYNK PULSE입니다.':'Hello, this is SYNK PULSE.',
   'PULSE 앱에서 확인해 주세요: {url}':'Open it in the PULSE app: {url}',

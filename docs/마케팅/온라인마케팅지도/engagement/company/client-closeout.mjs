@@ -7,6 +7,8 @@ const day=value=>{const at=Date.parse(value);return Number.isFinite(at)?new Date
 const nextDay=(value,days)=>new Date(Date.parse(value+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
 const when=value=>{const at=Date.parse(value);return Number.isFinite(at)?new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'';};
 const STATUS={no_delivery:'납품 전',waiting_receipt:'고객이 받았다고 안 함',follow_up:'남은 일 있음',ready:'마감할 수 있음',closed:'마감함',archived:'보관됨'};
+// 작품 소개 공개 동의(12-07 GA2): 동의를 남긴 납품 묶음(deliveryKey)과 지금 묶음이 같을 때만 지금 동의로 읽는다 — 새 최종 파일이 붙으면 앞 동의는 물려 가지 않는다.
+export function currentPortfolioConsent(row,deliveryKey){const consent=row?.portfolioConsent;return deliveryKey&&consent&&consent.deliveryKey===deliveryKey&&['allow','decline'].includes(consent.value)?consent.value:'';}
 const requestMessages=row=>records(row.messages).filter(message=>message.author==='customer'&&['feedback','support'].includes(message.action));
 
 // The key names the exact approved preview and complete current final-file set.
@@ -40,7 +42,7 @@ export function buildClientCloseout(row,{now=new Date().toISOString()}={}){
   const status=row.stage==='archived'?'archived':!deliveryKey?'no_delivery':closure?'closed':!receipt?'waiting_receipt':checks.some(check=>check.status!=='ready')?'follow_up':'ready';
   const summaryText=[`${row.title} · 마감 요약`,`승인 시안: ${approvedPreview?.label||'없음'}${approvedPreview?.approvedAt?' · 승인 '+when(approvedPreview.approvedAt):''}`,`납품 파일: ${finals.length?finals.map(version=>version.label).join(', '):'없음'}`,`납품 등록: ${when(deliveredAt)||'없음'}`,`고객이 받았다고 한 때: ${receipt?when(receipt.confirmedAt):'아직'}`,`문의와 수정: ${requests.filter(message=>message.resolved).length}개 처리 · ${pendingRequests}개 남음`,`다음 연락: ${nextContactDate||'없음'}`].join('\n');
   // 고객 후기(review)는 함께 보이기만 하고 status · checks · canClose에는 끼지 않는다 — 후기가 없어도 마감할 수 있다.
-  return {deliveryKey,approvedPreviewId,deliveredAt,files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,review:staffDeliveryReview(row,deliveryKey),remindAfterDays,dueDate,overdue:!!(deliveryKey&&row.stage==='delivered'&&!receipt&&dueDate&&day(now)>=dueDate),status,statusLabel:STATUS[status],pendingRequests,nextContactDate,canClose:status==='ready',checks,closure,lastClosure,summaryText,requestText:deliveryKey?`${row.title} 최종 파일과 사용 안내를 보내 드렸어요.\n파일: ${finals.map(version=>version.label).join(', ')}\n고객 화면에서 「파일과 안내 확인했어요」를 눌러 주세요. 궁금한 점은 후속 문의에 남겨 주세요.`:''};
+  return {deliveryKey,approvedPreviewId,deliveredAt,files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,portfolioConsent:currentPortfolioConsent(row,deliveryKey),review:staffDeliveryReview(row,deliveryKey),remindAfterDays,dueDate,overdue:!!(deliveryKey&&row.stage==='delivered'&&!receipt&&dueDate&&day(now)>=dueDate),status,statusLabel:STATUS[status],pendingRequests,nextContactDate,canClose:status==='ready',checks,closure,lastClosure,summaryText,requestText:deliveryKey?`${row.title} 최종 파일과 사용 안내를 보내 드렸어요.\n파일: ${finals.map(version=>version.label).join(', ')}\n고객 화면에서 「파일과 안내 확인했어요」를 눌러 주세요. 궁금한 점은 후속 문의에 남겨 주세요.`:''};
 }
 
 export function customerClientCloseout(row){
@@ -48,5 +50,7 @@ export function customerClientCloseout(row){
   const canConfirm=!!(deliveryKey&&row.stage==='delivered'&&!receipt),status=!deliveryKey?'no_delivery':receipt?'confirmed':'waiting_receipt';
   // 앞선 수령 확인(판 3c): 지금 묶음이 아닌 확인은 시각만 내린다(묶음 열쇠 · 기록 번호는 내리지 않음).
   const earlier=new Map();for(const entry of records(row.deliveryReceipts))if(entry?.deliveryKey&&entry.deliveryKey!==deliveryKey&&Number.isFinite(Date.parse(entry.confirmedAt)))earlier.set(entry.deliveryKey,entry.confirmedAt);
-  return {deliveryKey,approvedPreviewId,deliveredAt,files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,earlierReceipts:[...earlier.values()].sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(-10).map(confirmedAt=>({confirmedAt})),canConfirm,canReview:!!(deliveryKey&&row.stage==='delivered'&&receipt),review:customerDeliveryReview(row,deliveryKey),earlierReviews:customerEarlierDeliveryReviews(row,deliveryKey),status,statusLabel:status==='confirmed'?'받았다고 함':status==='waiting_receipt'?'파일과 안내 확인':'납품 전'};
+  // portfolioConsent(12-07): 작품 소개 공개 동의 — 'allow' · 'decline' · ''(아직 고르지 않음). 수령 확인과 따로다.
+  const portfolio=currentPortfolioConsent(row,deliveryKey);
+  return {deliveryKey,approvedPreviewId,deliveredAt,files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,portfolioConsent:portfolio,earlierReceipts:[...earlier.values()].sort((a,b)=>Date.parse(a)-Date.parse(b)).slice(-10).map(confirmedAt=>({confirmedAt})),canConfirm,canReview:!!(deliveryKey&&row.stage==='delivered'&&receipt),review:customerDeliveryReview(row,deliveryKey),earlierReviews:customerEarlierDeliveryReviews(row,deliveryKey),status,statusLabel:status==='confirmed'?'받았다고 함':status==='waiting_receipt'?'파일과 안내 확인':'납품 전'};
 }

@@ -16,7 +16,7 @@ test('every package shows the same days and revisions as the price table and the
   assert.equal(of('corp').days,undefined,'company campaigns are agreed case by case');
   assert.equal(termsOf(of('s15')),'10일 · 수정 2회','the count never breaks from its word');
   assert.equal(termsOf(of('corp')),'기간 · 수정 협의');assert.equal(termsOf(null),'');
-  assert.match(revisionNote(of('s15')),/^영상이 나온 뒤 2번\. 글 콘티 · 장면 이미지 의견은 세지 않아요$/);
+  assert.match(revisionNote(of('s15')),/^영상이 나온 뒤 2번\. 글 콘티 · 장면 이미지 의견은 세지 않고, 합의와 다르게 만든 제작상 오류는 횟수와 상관없이 바로잡아요$/);
   assert.equal(revisionNote(of('photo')),'사진이 나온 뒤 2번. 첫 장으로 방향을 맞춘 뒤 나머지를 만들어요','photo orders have no script or scene stage (fable F2)');
   for(const item of PACKAGES)assert.ok(item.gets,`${item.id} says what the customer receives`);
 });

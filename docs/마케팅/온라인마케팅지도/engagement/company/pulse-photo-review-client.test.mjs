@@ -105,7 +105,7 @@ test('the room hangs the arrived photos where a film order plays its film, and t
   const film=roomModel(project('s15',{versions:[clip('v1','1차 시안')]}));assert.equal('shots' in film,false);assert.equal(film.film.src,'/pulse/api/media/v1');
   const filmStill=roomModel(project('s15',{versions:[shot('v1','표지')]}));assert.equal('shots' in filmStill,false);
   const filmDone=roomView(roomModel({...project('s15',{stage:'delivered',versions:[clip('v1','1차','preview',{approvedAt:at}),clip('f1','최종','final',{approvedPreviewId:'v1'})]}),closeout:{deliveryKey:'k1',receipt:{confirmedAt:at},files:[]}}));
-  assert.match(filmDone,/같은 모델 · 같은 자막 규격으로 다음 편을 이어 만들 수 있어요\. 담당자에게 알려 주세요/);
+  assert.match(filmDone,/이미 만들어 둔 모델과 제품 자료 그대로, 첫 3초 도입부 교체나 단골 구매 질문에 답하는 후속편을 이어 만들 수 있어요\./);
 });
 
 test('the journal says notes went to the photo, and the ask box hint follows the product only while a preview is open',()=>{

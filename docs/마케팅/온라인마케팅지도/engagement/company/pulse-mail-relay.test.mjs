@@ -79,6 +79,8 @@ test('중계: 받는 사람 하나 · 제목 머리 · 제어 문자 · 길이�
   assert.equal(code({to:'Name <a@example.com>'}),'to');
   assert.equal(code({to:'a@example'}),'to');
   assert.equal(code({subject:'오미톡 광고'}),'subject');
+  // 광고성 메일 머리(12-07): 「(광고) 」 바로 뒤에 머리가 와야 한다.
+  assert.equal(code({subject:'(광고) 오미톡 광고'}),'subject');assert.equal(code({subject:'(광고)〔SYNK PULSE〕 붙임'}),'subject');assert.equal(code({subject:'(광고) 〔SYNK PULSE〕 a\r\nBcc: x@evil.test'}),'subject');
   assert.equal(code({subject:'〔SYNK PULSE〕 a\r\nBcc: x@evil.test'}),'subject');
   assert.equal(code({subject:'〔SYNK PULSE〕'+'가'.repeat(150)}),'subject');
   assert.equal(code({body:'a\u0007b'}),'body');

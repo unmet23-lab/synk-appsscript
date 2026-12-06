@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 import {createCompanyApp} from './server.mjs';
 import {PULSE_MAIL_SECRET} from './pulse-mail.mjs';
+import {emptyPulseStudio} from './pulse-studio.mjs';
 
 // 판 2 메일 알림을 실제 회사 서버 길로: 관리자 설정 · 연결 확인 · 방향 제안 → 함 → 중계(relay.gs를 vm으로) · 담당자 주소 고치기 · 손님 보기 가림.
 const RELAY='https://script.google.com/macros/s/AKfycbSERVERtest0123456789ab/exec';
@@ -41,7 +42,7 @@ async function fixture(t){
   const parse=async response=>{let data=null;try{data=JSON.parse(await response.text());}catch{}return {status:response.status,data};};
   const call=async(path,{body,csrf=''}={})=>{const response=await fetch(base+path,{method:body===undefined?'GET':'POST',headers:{...(jar.size?{Cookie:[...jar].map(([k,v])=>`${k}=${v}`).join('; ')}:{}),Origin:app.origin,...(csrf?{'X-Pulse-CSRF':csrf}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{})},body:body===undefined?undefined:JSON.stringify(body)});remember(response);return parse(response);};
   const staff=async(path,{body,raw,headers={},as='admin'}={})=>parse(await fetch(base+path,{method:body===undefined&&raw===undefined?'GET':'POST',headers:{Cookie:'synk_company_session='+tokens[as],'X-CSRF-Token':'staff-csrf',Origin:app.origin,...(body!==undefined?{'Content-Type':'application/json'}:{}),...headers},body:raw??(body===undefined?undefined:JSON.stringify(body))}));
-  return {app,call,staff,fake,advance:minutes=>{offset+=minutes*60000;}};
+  return {app,call,staff,fake,base,admin,advance:minutes=>{offset+=minutes*60000;}};
 }
 
 test('메일 알림 · 회사 서버 길: 관리자만 켜고, 방향 제안 한 통이 중계로 나가고, 담당자 주소 고치기는 손님 보기에 안 보인다',async t=>{
@@ -81,7 +82,7 @@ test('메일 알림 · 회사 서버 길: 관리자만 켜고, 방향 제안 한
 
   // 손님 보기: 켜짐 · 가린 주소, 담당자 연락 칸 없음
   let room=(await f.call('/pulse/api/project')).data;
-  assert.deepEqual(room.project.mail,{mailOn:true,mailTo:'b***@pulse-synthetic.test',moments:['request_received','request_asked','direction_proposed','draft_ready','payment_requested','images_ready','preview_ready','final_ready','staff_reply','due_changed','people_quoted','people_posted']});
+  assert.deepEqual(room.project.mail,{mailOn:true,mailTo:'b***@pulse-synthetic.test',moments:['request_received','request_asked','direction_proposed','draft_ready','payment_requested','images_ready','preview_ready','final_ready','staff_reply','due_changed','people_quoted','people_posted','followup_3d','followup_14d']});
   // 담당자 주소 고치기: 직원만 · 주소 꼴 · 연락처 줄 함께, 손님 보기에는 contact 없음
   assert.equal((await f.staff('/api/client-projects/'+id+'/studio',{body:{revision:row.revision,action:'request_contact',email:'not-mail'}})).status,400);
   assert.equal((await f.call('/pulse/api/studio',{body:{revision:room.project.revision,action:'request_contact',email:'x@pulse-synthetic.test'},csrf:room.csrf})).status,403);
@@ -138,4 +139,44 @@ test('담당자 답 메일 · 회사 서버 길: 손님 문의에 담당자가 �
   assert.equal(f.fake.sent.length,receipts+1,'답 뒤 손님이 앱에서 글을 남겼으면 보내지 않는다');
   const acted=f.app.store.all('pulseMailOutbox').filter(item=>item.moment==='staff_reply').sort((a,b)=>a.createdAt.localeCompare(b.createdAt)).at(-1);
   assert.deepEqual([acted.state,acted.reason],['skipped','acted']);
+});
+
+// 12-07 GC1 · GC2 · CC4: 실제 고객 수령 확인(confirm_delivery API) 뒤 3일 · 14일 후속 메일이 함에 들어가 나가고, 새 최종 파일이 붙어 수령 대기가 되면 멈춘다.
+test('후속 제안 메일 · 회사 서버 길: confirm_delivery 뒤 3일 · 14일 한 통씩, 새 최종 파일이 붙으면 앞 확인으로는 보내지 않는다',async t=>{
+  const f=await fixture(t);
+  assert.equal((await f.staff('/api/settings/pulse-mail',{body:{relayUrl:RELAY}})).status,200);
+  f.fake.props.set('SERVER_KEY_N',f.app.store.secret(PULSE_MAIL_SECRET).n);
+  assert.equal((await f.staff('/api/settings/pulse-mail/ping',{body:{}})).data.connection.state,'ok');
+  assert.equal((await f.staff('/api/settings/pulse-mail',{body:{enabled:true}})).status,200);
+  f.advance(1);
+  const projects=f.app.clientProjects,owner=f.admin;
+  const make=title=>{
+    let row=projects.save(owner,{title,customerName:'합성 고객'}).project;
+    row=projects.addVersion(owner,row.id,{revision:row.revision,kind:'preview',label:'승인 시안',url:'https://example.test/approved.mp4'}).project;
+    const invite=projects.invite(owner,row.id,{revision:row.revision}),customer=projects.open(invite.invite);
+    projects.customerAction(customer.session,customer.csrf,{revision:customer.project.revision,action:'approve',versionId:customer.project.versions.at(-1).id});
+    row=projects.project(owner,row.id);
+    row=projects.addVersion(owner,row.id,{revision:row.revision,kind:'final',label:'최종본',url:'https://example.test/final.mp4',guide:'사용 안내'}).project;
+    // 의뢰서 흐름 프로젝트(후속 안내 동의 · 의뢰서 주소)로 만든다.
+    const stored=f.app.store.get('clientProjects',row.id);
+    f.app.store.put('clientProjects',row.id,{...stored,studio:{...emptyPulseStudio(),...(stored.studio||{}),request:{schemaVersion:1,number:'P-1207-ABCD',status:'confirmed',answers:{...answers,marketingConsent:true},files:[],asks:[],notes:[],rounds:[],payment:{status:'confirmed',channel:'direct',confirmedAt:new Date().toISOString()}}}});
+    return {id:row.id,customer};
+  };
+  const customerCall=async(customer,path,body)=>{const response=await fetch(f.base+path,{method:body===undefined?'GET':'POST',headers:{Cookie:'synk_pulse_session='+customer.session,Origin:f.app.origin,...(body===undefined?{}:{'X-Pulse-CSRF':customer.csrf,'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});return {status:response.status,data:await response.json().catch(()=>null)};};
+  const confirm=async one=>{const got=await customerCall(one.customer,'/pulse/api/project');assert.equal(got.status,200,JSON.stringify(got.data));const view=got.data.project;const result=await customerCall(one.customer,'/pulse/api/action',{action:'confirm_delivery',revision:view.revision,deliveryKey:view.closeout.deliveryKey,confirmed:true});assert.equal(result.status,200,JSON.stringify(result.data));return result;};
+  const kept=make('합성 후속 · 그대로'),changed=make('합성 후속 · 새 최종본');
+  await confirm(kept);await confirm(changed);
+  const followups=()=>f.app.store.all('pulseMailOutbox').filter(item=>item.moment.startsWith('followup'));
+  f.advance(60*24*2);await f.app.pulseMail.tick();assert.equal(followups().length,0,'3일 전');
+  // 수령 확인 뒤 담당자가 새 최종 파일을 붙인다 — 손님은 아직 받았다고 하지 않았다.
+  let row=projects.project(owner,changed.id);
+  projects.addVersion(owner,row.id,{revision:row.revision,kind:'final',label:'추가 최종본',url:'https://example.test/extra.mp4',guide:'추가 안내'});
+  f.advance(60*24+5);await f.app.pulseMail.tick();await f.app.pulseMail.tick();
+  assert.deepEqual(followups().map(item=>[item.projectId,item.moment,item.state]),[[kept.id,'followup_3d','sent']],'새 최종 파일이 붙은 프로젝트는 멈춘다');
+  const three=f.fake.sent.at(-1);assert.equal(three.to,'buyer@pulse-synthetic.test');assert.match(three.subject,/^〔SYNK PULSE〕 .*광고는 잘 올리셨나요/);
+  f.advance(60*24*11);await f.app.pulseMail.tick();await f.app.pulseMail.tick();
+  const fourteen=followups().filter(item=>item.moment==='followup_14d');
+  assert.deepEqual(fourteen.map(item=>[item.projectId,item.state]),[[kept.id,'sent']]);
+  const ad=f.fake.sent.at(-1);assert.ok(ad.subject.startsWith('(광고) 〔SYNK PULSE〕 '),ad.subject);
+  assert.ok(!followups().some(item=>item.projectId===changed.id),'앞 수령 확인으로는 어떤 후속 메일도 넣지 않는다');
 });

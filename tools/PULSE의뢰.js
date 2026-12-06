@@ -9,10 +9,12 @@
  *                                                      --없는것 <번호…>: 작업실 목록에서 사라진 그 번호도 지운다 — 사람이 지운 의뢰라고 확인한 번호만
  *   node tools/PULSE의뢰.js 메모 <번호> <메모.json>      직원만 보는 1차 확인을 올린다
  *   node tools/PULSE의뢰.js 묻기 <번호> <묻기.json>      빠진 것만 손님에게 묻는다(손님에게 보이는 일 — 유호님 확인 뒤에)
+ *   node tools/PULSE의뢰.js 진단서 <번호> <진단서.json>  손님 작업방의 「내 제품 광고 진단서」를 정밀판으로 바꾼다(12-07 — request_audit)
  *   node tools/PULSE의뢰.js 소식 <번호> --글 "…" [--단계 check|draft|make|review] [--그림 a.png b.jpg …] [--영어 "…"]
  *                                                      작업 소식을 초안으로만 올린다 — 손님에게 올리기는 늘 사람이 직원 화면 「작업 소식」에서 누른다
  *
  * 메모.json: {"summary","lines":[한 문장 후보],"model","ref","risks":[…]}. 묻기.json: {"items":[{"label","why"}]}.
+ * 진단서.json: {"strengths":[셋까지],"risks":[{"word","why","suggest"} 다섯까지],"hooks":[{"type":"empathy|visual|twist","line"} 셋],"summary"}.
  * 로그인은 작업실 예약과 같은 Windows 자격 보관소 항목을 쓴다. 손님 자료는 공개 저장소에 넣지 않는다.
  */
 const fs = require('fs');
@@ -232,6 +234,26 @@ async function 메모(ws, 번호, note) {
   await 스튜디오(ws, project, { action: 'request_note', note: { by: 'Claude', ...note } });
   return { 번호, 남김: true };
 }
+// 내 제품 광고 진단서 정밀판(12-07 Track 1): 손님 작업방에 보이는 카드라 칸만 옮긴다(서버 pulse-audit.mjs normalizeAuditCard가 다시 다듬고 면책 고지를 붙인다).
+const 진단꼴 = ['empathy', 'visual', 'twist'];
+function 진단서만(카드) {
+  if (!카드 || typeof 카드 !== 'object' || Array.isArray(카드)) return null;
+  const 글 = (값, 길이) => (typeof 값 === 'string' ? 값.replace(/\s+/g, ' ').trim().slice(0, 길이) : '');
+  const 목록 = (값) => (Array.isArray(값) ? 값 : []);
+  const strengths = 목록(카드.strengths).map((v) => 글(typeof v === 'string' ? v : v?.text, 160)).filter(Boolean).slice(0, 3);
+  const risks = 목록(카드.risks).map((v) => (typeof v === 'string' ? { word: 글(v, 40), why: '', suggest: '' } : { word: 글(v?.word, 40), why: 글(v?.why, 200), suggest: 글(v?.suggest, 200) })).filter((v) => v.word).slice(0, 5);
+  const hooks = 목록(카드.hooks).map((v, i) => (typeof v === 'string' ? { type: 진단꼴[i] || 'empathy', line: 글(v, 200) } : { type: 진단꼴.includes(v?.type) ? v.type : 진단꼴[i] || 'empathy', line: 글(v?.line, 200) })).filter((v) => v.line).slice(0, 3);
+  if (!strengths.length && !risks.length && !hooks.length) return null;
+  return { strengths, risks, hooks, ...(글(카드.summary, 300) ? { summary: 글(카드.summary, 300) } : {}) };
+}
+async function 진단서(ws, 번호, 카드) {
+  const auditCard = 진단서만(카드);
+  if (!auditCard) throw new Error('진단서에 강점 · 조심할 표현 · 첫 3초 가운데 하나는 있어야 합니다.');
+  const { project } = await 찾기(ws, 번호);
+  if (!project.studio?.request?.auditCards) throw new Error('이 서버는 아직 진단서를 모릅니다 — 회사 판이 오른 뒤 쓰세요.');
+  await 스튜디오(ws, project, { action: 'request_audit', auditCard });
+  return { 번호, 진단서: true };
+}
 async function 묻기(ws, 번호, items) {
   const { project } = await 찾기(ws, 번호);
   await 스튜디오(ws, project, { action: 'request_ask', items });
@@ -291,9 +313,10 @@ async function main(argv) {
     return;
   }
   if (명령 === '메모') { await 메모(ws, 번호, JSON.parse(fs.readFileSync(파일, 'utf8'))); console.log('올렸습니다'); return; }
+  if (명령 === '진단서') { await 진단서(ws, 번호, JSON.parse(fs.readFileSync(파일, 'utf8'))); console.log('진단서를 바꿨습니다'); return; }
   if (명령 === '묻기') { await 묻기(ws, 번호, JSON.parse(fs.readFileSync(파일, 'utf8')).items); console.log('물었습니다'); return; }
   if (명령 === '소식') { const r = await 소식(ws, 번호, 소식인자(argv.slice(2))); console.log(`초안으로 올렸습니다(${r.초안.slice(0, 8)} · 그림 ${r.그림}장) — 손님에게 올리기는 직원 화면 「작업 소식」에서 사람이 누릅니다`); return; }
-  console.log('쓰는 법: node tools/PULSE의뢰.js 목록 | 받기 <번호> | 정리 [--실행 [--없는것 <번호…>]] | 메모 <번호> <메모.json> | 묻기 <번호> <묻기.json> | 소식 <번호> --글 "…" [--단계 …] [--그림 …] [--영어 "…"]');
+  console.log('쓰는 법: node tools/PULSE의뢰.js 목록 | 받기 <번호> | 정리 [--실행 [--없는것 <번호…>]] | 메모 <번호> <메모.json> | 묻기 <번호> <묻기.json> | 진단서 <번호> <진단서.json> | 소식 <번호> --글 "…" [--단계 …] [--그림 …] [--영어 "…"]');
 }
 if (require.main === module) main(process.argv.slice(2)).catch((error) => { console.error(error.message); process.exit(error.status === 401 ? 3 : 1); });
-module.exports = { 의뢰줄, 목록, 찾기, 받기, 메모, 묻기, 소식, 소식인자, 안전한이름, 보관, 번호꼴, 주문폴더들, 번호묶음, 모두지운의뢰, 정리계획, PC사본정리, 정리장부표시, 다시알림날수, 없는번호읽기, 손정리, 기본작업방들 };
+module.exports = { 의뢰줄, 목록, 찾기, 받기, 메모, 묻기, 진단서, 진단서만, 소식, 소식인자, 안전한이름, 보관, 번호꼴, 주문폴더들, 번호묶음, 모두지운의뢰, 정리계획, PC사본정리, 정리장부표시, 다시알림날수, 없는번호읽기, 손정리, 기본작업방들 };

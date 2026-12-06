@@ -14,7 +14,8 @@ test('결제 카드와 끝맺음은 없는 크몽 상품으로 보내지 않고,
   const views=read('film-views.mjs');
   assert.doesNotMatch(views,/KMONG_GIG|kmong\.com/,'404가 난 크몽 상품 주소가 없다');
   const cards=code(between(views,'function payCard(','function chosenCard('));
-  assert.doesNotMatch(cards,/크몽/,'결제 카드 · 끝맺음 글에 크몽이 없다');
+  // 12-07 Track 1: 끝맺음의 크몽 구매확정 · 크몽 재주문 안내는 크몽 결제를 확인한 주문(kmong)에만 — 그 갈래를 빼면 결제 카드 · 끝맺음 글에 크몽이 없다.
+  assert.doesNotMatch(cards.replace(/kmong\?`[^`]*`/g,'').replace(/kmong\?t\('[^']*'\)/g,''),/크몽/,'결제 카드 · 끝맺음 글에 크몽이 없다(크몽 주문 갈래 밖)');
   assert.match(cards,/data-pay-guide/,'열린 결제 안내는 결제 칸에');
   assert.ok(cards.includes('${legacy?`<div class="sx-pay-act"><button type="button" class="sx-go is-solid" data-room-do="journal">'),'「나눈 말」로 가는 단추는 안내를 결제 상태로 받지 않는 앞 판 서버일 때만');
   assert.match(cards,/안내대로 결제하실 때 접수 번호를 함께 적어 주세요/);

@@ -6,7 +6,8 @@ import {join,dirname,resolve} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import vm from 'node:vm';
 import {Store} from './store.mjs';
-import {createPulseMailService,pulseMailActed,pulseMailCompose,pulseMailMoment,pulseMailRecipient,pulseMailRelayKey,staffReplyPick,PULSE_MAIL_MOMENTS,PULSE_MAIL_OUTBOX,PULSE_MAIL_SECRET,PULSE_MAIL_SETTINGS} from './pulse-mail.mjs';
+import {createPulseMailService,pulseMailActed,pulseMailCompose,pulseMailMoment,pulseMailRecipient,pulseMailRelayKey,staffReplyPick,pulseFollowupReceiptAt,pulseFollowupReason,PULSE_MAIL_MOMENTS,PULSE_MAIL_OUTBOX,PULSE_MAIL_SECRET,PULSE_MAIL_SETTINGS,PULSE_FOLLOWUP_SENT} from './pulse-mail.mjs';
+import {clientDeliveryIdentity} from './client-closeout.mjs';
 
 const RELAY='https://script.google.com/macros/s/AKfycbTESTrelay0123456789abcdef/exec';
 const relaySource=await readFile(new URL('./pulse-mail-relay/relay.gs',import.meta.url),'utf8');
@@ -64,7 +65,7 @@ test('메일 글: 제목 · 본문에 프로젝트 이름과 순간 줄, 줄바�
   assert.match(body,/\n다음 할 일: 마음에 드는 방향 하나를 골라 주세요/);
   assert.match(pulseMailCompose({studio:{request:{answers:{package:'photo'}}}},'preview_ready').subject,/요청하신 광고 사진을 확인해 주세요$/);
   assert.match(pulseMailCompose({studio:{request:{answers:{}}}},'final_ready').body,/^안녕하세요, SYNK PULSE입니다/);
-  for(const moment of PULSE_MAIL_MOMENTS)assert.ok(pulseMailCompose(row,moment).subject.startsWith('〔SYNK PULSE〕 '),moment);
+  for(const moment of PULSE_MAIL_MOMENTS)assert.ok(pulseMailCompose(row,moment).subject.startsWith(moment==='followup_14d'?'(광고) 〔SYNK PULSE〕 ':'〔SYNK PULSE〕 '),moment);
   // 접수 확인은 손님이 적은 글을 넣지 않는다(공개 의뢰서로 남의 주소에 임의 문장을 보내는 길이 되지 않게 — 판 4 Fable 설계 검토 2).
   const receipt=pulseMailCompose({...row,studio:{request:{...row.studio.request,number:'P-1110-AD6B'}}},'request_received');
   assert.equal(receipt.subject,'〔SYNK PULSE〕 의뢰를 받았어요 · P-1110-AD6B');assert.doesNotMatch(receipt.subject+receipt.body,/오미톡|Bcc|손님님|evil/);
@@ -568,4 +569,116 @@ test('12-03 서버 검수 GA5 · GA6: 결제 안내 메일의 받으실 날은 �
   assert.match(received('photo').body,/결제는 첫 장을 보신 뒤에 해요\./);assert.doesNotMatch(received('photo').body,/글 콘티/);
   assert.match(received('s15').body,/결제는 글 콘티를 보신 뒤에 해요\./);
   assert.match(pulseMailCompose({studio:{request:{number:'P-1203-AB12',answers:{package:'photo'}}}},'request_received','en').body,/Payment happens after you have seen the first photo\./);
+});
+
+// 지금 납품 묶음(승인한 시안 + 최종 파일)과 그 묶음의 수령 확인(deliveryKey) — 마감 · 손님 화면과 같은 판정(GC2).
+const deliveredVersions=at=>[{id:randomUUID(),kind:'preview',label:'시안',url:'https://example.test/p.mp4',createdAt:at,approvedAt:at},{id:randomUUID(),kind:'final',label:'최종본',url:'https://example.test/f.mp4',createdAt:at}].map((version,index,list)=>index?{...version,approvedPreviewId:list[0].id}:version);
+function receipted(f,patch,at=f.now){const row=f.project(patch),key=clientDeliveryIdentity(row).deliveryKey;const next={...row,deliveryReceipts:[{id:randomUUID(),actor:'customer',deliveryKey:key,confirmedAt:at}]};f.store.put('clientProjects',row.id,next);return next;}
+
+// 12-07 Track 1 아이디어 ②: 수령 확인 3일 · 14일 뒤 후속 제안. 동의(answers.marketingConsent)한 프로젝트에만, 보관 · 환불 · 메일 끔 · 이 판이 오르기 전의 수령 확인은 빼고, 프로젝트마다 순간 하나에 한 통.
+test('후속 제안 메일: 동의한 프로젝트만 수령 확인 3일 · 14일 뒤 한 통씩, 보관 · 환불 · 끈 메일 · 오래된 수령 확인은 보내지 않는다',async t=>{
+  const f=await fixture(t);await f.connect();
+  const base=(answers={},extra={})=>({studio:{request:{status:'confirmed',number:'P-1208-ABCD',answers:{name:'오미톡',contactName:'김손님',email:'client@example.com',package:'s15',marketingConsent:true,...answers},rounds:[],payment:{status:'confirmed',channel:'kmong',prepaid:true,kmongOrderNo:'2026-1234',confirmedAt:f.now},...extra}},stage:'delivered',versions:deliveredVersions(f.now)});
+  const old=receipted(f,base(),'2026-11-01T00:00:00.000Z');   // 메일을 켜기 전(이 판 전)의 수령 확인
+  f.advance(1);
+  const yes=receipted(f,base());
+  const no=receipted(f,base({marketingConsent:false}));
+  const archived=receipted(f,{...base(),stage:'archived'});
+  const refunded=receipted(f,base({},{payment:{status:'cancelled',confirmedAt:f.now,cancelledAt:f.now}}));
+  const off=receipted(f,base({},{contact:{mailOff:true}}));
+  const noReceipt=f.project(base());
+  // 담당자가 다른 사람 주소로 바꾼 프로젝트 · 담당자가 후속 안내 동의를 거둔 프로젝트에는 보내지 않는다(GC3).
+  const other=receipted(f,base({},{contact:{email:'someone-else@example.com',basedOn:'client@example.com'}}));
+  const withdrawn=receipted(f,base({},{contact:{marketingWithdrawn:true}}));
+  f.advance(60*24*2);await f.service.tick();
+  assert.equal(f.outbox().filter(item=>item.moment.startsWith('followup')).length,0,'3일 전에는 넣지 않는다');
+  f.advance(60*24+1);await f.service.tick();await f.service.tick();
+  const three=f.outbox().filter(item=>item.moment==='followup_3d');
+  assert.deepEqual(three.map(item=>item.projectId),[yes.id],'동의 · 수령 확인 · 보관 아님 · 환불 아님 · 메일 켬인 프로젝트 하나만');
+  assert.equal(three[0].state,'sent');
+  for(const row of [old,no,archived,refunded,off,noReceipt,other,withdrawn])assert.ok(!f.outbox().some(item=>item.projectId===row.id&&item.moment.startsWith('followup')),row.id);
+  const sent3=f.relay.sent.at(-1);assert.match(sent3.subject,/광고는 잘 올리셨나요/);assert.match(sent3.body,/가장 자주 물어본 질문 하나/);assert.match(sent3.body,/후속 안내를 받아 보겠다고 하신 분께/);
+  // 다시 돌아도 같은 순간을 두 번 넣지 않는다.
+  f.advance(60);await f.service.tick();assert.equal(f.outbox().filter(item=>item.moment==='followup_3d').length,1);
+  f.advance(60*24*11);await f.service.tick();await f.service.tick();
+  const fourteen=f.outbox().filter(item=>item.moment==='followup_14d');
+  assert.deepEqual(fourteen.map(item=>[item.projectId,item.state]),[[yes.id,'sent']]);
+  const sent14=f.relay.sent.at(-1);assert.match(sent14.subject,/첫 3초를 바꿔 새로 보여 줄 때예요/);assert.ok(sent14.subject.startsWith('(광고) 〔SYNK PULSE〕 '),'광고성 메일은 제목 맨 앞에 (광고) — 중계도 받는다');assert.match(sent14.body,/크몽에서 안전결제로 편하게 재주문하실 수 있어요/);
+  f.advance(60*24*30);await f.service.tick();assert.equal(f.outbox().filter(item=>item.moment.startsWith('followup')).length,2,'한 프로젝트에 두 통뿐');
+});
+
+test('후속 제안 메일: 넣은 뒤 보내기 전에 동의를 거두거나 보관하면 보내지 않는다 · 직접 건은 작업방으로 부른다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const row=receipted(f,{stage:'delivered',versions:deliveredVersions(f.now),studio:{request:{status:'confirmed',answers:{name:'오미톡',contactName:'김손님',email:'client@example.com',package:'s15',marketingConsent:true},rounds:[],payment:{status:'confirmed',channel:'direct',confirmedAt:f.now}}}});
+  f.advance(60*24*3+1);
+  // 함에 넣기만 하고(fill) 보내기 전에 동의를 거둔다.
+  f.service.fill();assert.equal(f.outbox().filter(item=>item.moment==='followup_3d').length,1);
+  const stored=f.store.get('clientProjects',row.id);f.store.put('clientProjects',row.id,{...stored,studio:{...stored.studio,request:{...stored.studio.request,answers:{...stored.studio.request.answers,marketingConsent:false}}}});
+  await f.service.tick();
+  const item=f.outbox().find(entry=>entry.moment==='followup_3d');assert.equal(item.state,'skipped');assert.equal(item.reason,'no_consent');
+  assert.match(pulseMailCompose(row,'followup_14d').body,/앱의 「내 광고 방」에서 담당자에게 한 줄 남겨 주세요/);
+  assert.doesNotMatch(pulseMailCompose(row,'followup_14d').body,/크몽/);
+});
+
+test('결제 요청 메일: 확인한 결제 · 크몽 선결제에는 어떤 경우에도 보내지 않는다',()=>{
+  const row=payment=>({studio:{request:{answers:{},payment}}});
+  assert.equal(pulseMailActed(row({status:'requested',guide:'계좌',amount:290000}),'payment_requested'),false,'안내가 있는 열린 요청만 보낸다');
+  assert.equal(pulseMailActed(row({status:'confirmed',channel:'kmong',prepaid:true}),'payment_requested'),true);
+  assert.equal(pulseMailActed(row({status:'confirmed'}),'payment_requested'),true);
+  assert.equal(pulseMailActed(row({status:'requested',guide:'계좌',prepaid:true}),'payment_requested'),true,'선결제로 적힌 결제는 늘 건너뛴다');
+});
+
+test('납품 메일: 영상은 받은 파일의 비율에 맞춰 올리라는 한 줄, 사진은 원본 사진 파일 안내(한국어 · 영어, GC7)',()=>{
+  const row={studio:{request:{answers:{name:'오미톡',package:'s15'}}}};
+  const video=pulseMailCompose(row,'final_ready').body;
+  assert.match(video,/올리실 매체의 화면 비율에 맞춰 바로 업로드하실 수 있어요\. 자막 없는 클린본이 함께 있다면 상세페이지나 편집 소스로 활용해 보세요\./);
+  assert.doesNotMatch(video,/9:16 세로 파일을, 유튜브에 16:9/,'패키지에 없는 비율 파일을 지칭하지 않는다');
+  const photo=pulseMailCompose({studio:{request:{answers:{name:'오미톡',package:'photo'}}}},'final_ready').body;
+  assert.match(photo,/상세페이지와 배너에 바로 쓰실 수 있는 원본 사진 파일이에요\. 받아 보시고 따로 보관해 주세요\./);assert.doesNotMatch(photo,/클린본|화면 비율/);
+  assert.match(pulseMailCompose(row,'final_ready','en').body,/aspect ratio/);assert.match(pulseMailCompose({studio:{request:{answers:{package:'photo'}}}},'final_ready','en').body,/original photo files/);
+  assert.equal(pulseMailCompose(row,'followup_14d','en').subject.startsWith('[Ad] [SYNK PULSE] '),true);
+  assert.ok(PULSE_MAIL_MOMENTS.includes('followup_3d')&&PULSE_MAIL_MOMENTS.includes('followup_14d'));
+});
+
+// GC1 · GC2 · CC2 · CC4: 보낸 기록은 함이 지워져도 남고, 창 밖(10일 · 35일 뒤)이나 새 최종 파일이 붙은 묶음에는 보내지 않는다.
+test('후속 제안 메일: 영구 발송 기록 · 발송 창 · 지금 묶음의 수령 확인만(95일 뒤 · 메일 끔을 몇 달 뒤 풀어도 다시 나가지 않는다)',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const base=(extra={})=>({stage:'delivered',versions:deliveredVersions(f.now),studio:{request:{status:'confirmed',answers:{name:'오미톡',contactName:'김손님',email:'client@example.com',package:'s15',marketingConsent:true},rounds:[],payment:{status:'confirmed',channel:'direct',confirmedAt:f.now},...extra}}});
+  const row=receipted(f,base());
+  const muted=receipted(f,base({contact:{mailOff:true}}));
+  f.advance(60*24*3+1);await f.service.tick();await f.service.tick();
+  assert.deepEqual(f.outbox().filter(item=>item.moment==='followup_3d').map(item=>[item.projectId,item.state]),[[row.id,'sent']]);
+  assert.ok(f.store.get(PULSE_FOLLOWUP_SENT,row.id+'|followup_3d'),'프로젝트 · 순간마다 영구 기록');
+  // 함을 지워도(90일 정리) 같은 순간을 다시 넣지 않는다.
+  for(const item of f.outbox())f.store.remove(PULSE_MAIL_OUTBOX,item.id);
+  f.advance(60);await f.service.tick();assert.equal(f.outbox().filter(item=>item.moment==='followup_3d').length,0,'영구 기록이 막는다');
+  // 95일 뒤 함이 비어 있어도 어떤 후속 메일도 다시 나가지 않는다(14일 제안은 35일 창이 지나 보내지 않는다).
+  const sentBefore=f.relay.sent.length;
+  f.advance(60*24*11);await f.service.tick();await f.service.tick();
+  const fourteen=f.outbox().filter(item=>item.moment==='followup_14d'&&item.projectId===row.id);assert.equal(fourteen.length,1);assert.equal(fourteen[0].state,'sent');
+  for(const item of f.outbox())f.store.remove(PULSE_MAIL_OUTBOX,item.id);
+  f.advance(60*24*81);await f.service.tick();await f.service.tick();
+  assert.equal(f.outbox().filter(item=>item.moment.startsWith('followup')).length,0,'95일 뒤에도 다시 넣지 않는다');assert.equal(f.relay.sent.length,sentBefore+1);
+  // 메일 끔을 몇 달 뒤 풀어도 창이 지난 안부 · 제안은 한꺼번에 나가지 않는다.
+  const stored=f.store.get('clientProjects',muted.id);f.store.put('clientProjects',muted.id,{...stored,studio:{...stored.studio,request:{...stored.studio.request,contact:{mailOff:false}}}});
+  await f.service.tick();await f.service.tick();
+  assert.ok(!f.outbox().some(item=>item.projectId===muted.id),'창 밖');
+  assert.equal(pulseFollowupReason(f.store.get('clientProjects',muted.id),'followup_14d',f.now),'late');
+});
+
+test('후속 제안 메일: 새 최종 파일이 붙어 수령 대기가 되면 앞 확인으로는 보내지 않는다(넣은 뒤 보내기 전에도)',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const row=receipted(f,{stage:'delivered',versions:deliveredVersions(f.now),studio:{request:{status:'confirmed',answers:{name:'오미톡',contactName:'김손님',email:'client@example.com',package:'s15',marketingConsent:true},rounds:[],payment:{status:'confirmed',channel:'direct',confirmedAt:f.now}}}});
+  assert.equal(pulseFollowupReceiptAt(row),f.now);
+  f.advance(60*24*3+1);f.service.fill();
+  const queued=f.outbox().find(item=>item.moment==='followup_3d');assert.equal(queued.state,'pending');
+  // 보내기 전에 새 최종 파일을 붙인다 — 묶음 열쇠가 바뀌어 앞 수령 확인은 지금 묶음의 것이 아니다.
+  const stored=f.store.get('clientProjects',row.id),preview=stored.versions[0];
+  const next={...stored,versions:[...stored.versions,{id:randomUUID(),kind:'final',label:'추가 최종본',url:'https://example.test/g.mp4',createdAt:f.now,approvedPreviewId:preview.id}]};
+  f.store.put('clientProjects',row.id,next);
+  assert.equal(pulseFollowupReceiptAt(next),null,'새 묶음은 수령 대기');
+  await f.service.tick();
+  assert.deepEqual([f.outbox().find(item=>item.id===queued.id).state,f.outbox().find(item=>item.id===queued.id).reason],['skipped','no_receipt']);
+  // 수령 확인 기록이 배열이 아닌 깨진 저장본도 던지지 않는다.
+  assert.equal(pulseFollowupReceiptAt({...next,deliveryReceipts:{bad:true}}),null);
 });

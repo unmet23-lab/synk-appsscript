@@ -119,12 +119,46 @@ const ROUND_STATE=round=>round.approvedAt?'확인 끝':round.feedbackAt?`의견 
 // 결제(판 4, 12-03 결제 카드): 손님이 글 콘티를 승인 → 담당자가 「결제 안내 보냄」 창에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 카드에 보인다 → 입금을 보고 입금한 날과 함께 결제 확인.
 // 장면 이미지 판 · 시안은 결제 확인 뒤에만 보낸다(서버 문턱). 안내를 결제 상태의 칸으로 받지 않는 앞 판 서버(paymentGuide 없음)에는 앞 판 그대로 「나눈 말」에 금액과 계좌를 남긴 뒤 누르라고 쓴다.
 const won=value=>Number.isSafeInteger(value)?(value&&value%10000===0?`${value/10000}만원`:`${value.toLocaleString('ko-KR')}원`):'';
+// 크몽 선결제(12-07 Track 1): 크몽 손님은 먼저 결제하고 들어온다. 의뢰서 확인 전에도 크몽 주문 번호로 결제를 확인해 두면 글 콘티를 승인해도 결제 안내 · 결제 메일이 다시 뜨지 않는다.
+// 이 서버가 안다고 알릴 때만(kmongPrepaid), 결제가 아직 없을 때만.
+function prepaidBlock(r){
+  if(!r.kmongPrepaid||r.payment||!['submitted','asking'].includes(r.status))return '';
+  return `<section class="desk-pay" data-kmong-prepaid><h2>크몽 선결제</h2><p class="desk-at">크몽에서 먼저 결제하고 들어온 주문이면 지금 크몽 주문 번호로 결제를 확인해 두세요. 그러면 글 콘티를 승인해도 손님 방에 결제 안내가 다시 뜨지 않고 결제 메일도 나가지 않아요.</p><div class="desk-actions">${line('크몽 선결제 확인','desk-kmong-prepaid')}</div></section>`;
+}
+// 크몽 메시지 한 줄(12-07 Track 1 — 이중 장부 방어): 크몽 주문은 크몽 대화창에도 같은 매듭이 남아야 분쟁 때 근거가 된다. 네 매듭(방향 제안 · 글 콘티 승인 · 수정 횟수 · 최종본 납품)을
+// 크몽 메시지에 붙여 넣을 한 줄로 만든다. 외부 링크 · 계좌는 넣지 않는다(크몽 정책).
+export function kmongLines(r){
+  const no=r.number?` (접수 ${r.number})`:'',d=r.direction,revisions=Number.isSafeInteger(r.revisionsAgreed)?r.revisionsAgreed:null;
+  // 사진 상품(GA4)은 글 콘티 대신 첫 장, 영상 대신 사진으로 말한다.
+  if(r.photo){
+    const first=(r.rounds||[]).filter(item=>item.kind==='images').at(-1);
+    return [
+      {id:'direction',label:'방향 제안',ready:!!d,text:`[SYNK PULSE${no}] 방향 제안을 보내 드렸어요. 작업방에서 마음에 드는 방향 하나를 골라 주세요.`},
+      {id:'script',label:'첫 장 승인 확인',ready:!!first?.approvedAt,text:`[SYNK PULSE${no}] 첫 장을 승인해 주셔서 나머지 사진 제작을 시작해요. 첫 장을 승인하신 뒤 기획 방향을 바꾸실 때는 추가 주문으로 진행해요.`},
+      {id:'revisions',label:'수정 횟수 안내',ready:revisions!==null,text:`[SYNK PULSE${no}] 사진이 나온 뒤 수정은 ${revisions}회예요. 첫 장 의견과, 합의와 다르게 만든 제작상 오류는 횟수에서 빼지 않고 바로잡아 드려요.`},
+      {id:'final',label:'최종 사진 납품 완료',ready:!!r.delivered,text:`[SYNK PULSE${no}] 최종 사진 납품을 마쳤어요. 작업방에서 파일을 받아 보신 뒤 크몽에서 구매확정을 눌러 주세요.`},
+    ];
+  }
+  const round=(r.rounds||[]).filter(item=>item.kind==='script').at(-1);
+  return [
+    {id:'direction',label:'방향 제안',ready:!!d,text:`[SYNK PULSE${no}] 방향 제안을 보내 드렸어요. 작업방에서 마음에 드는 방향 하나를 골라 주세요.`},
+    {id:'script',label:'글 콘티 승인 확인',ready:!!round?.approvedAt,text:`[SYNK PULSE${no}] 글 콘티를 승인해 주셔서 컷마다 장면 이미지 제작을 시작해요. 콘티와 대표 장면을 승인하신 뒤 기획 방향이나 대본을 바꾸실 때는 추가 주문으로 진행해요.`},
+    {id:'revisions',label:'수정 횟수 안내',ready:revisions!==null,text:`[SYNK PULSE${no}] 영상이 나온 뒤 수정은 ${revisions}회예요. 글 콘티 · 장면 이미지 의견과, 합의와 다르게 만든 제작상 오류는 횟수에서 빼지 않고 바로잡아 드려요.`},
+    {id:'final',label:'최종본 납품 완료',ready:!!r.delivered,text:`[SYNK PULSE${no}] 최종본 납품을 마쳤어요. 작업방에서 파일을 받아 보신 뒤 크몽에서 구매확정을 눌러 주세요.`},
+  ];
+}
+// 매듭 전 줄(ready false)은 복사 단추를 끄고 글도 보이지 않는다 — 납품 전 구매확정 안내나 「수정은 null회」 같은 깨진 문장이 크몽에 붙지 않게(GA4).
+function kmongBlock(r){
+  if(!r.kmongOrder)return '';
+  return `<section class="desk-pay desk-kmong" data-kmong-lines><h2>크몽 메시지에 남길 한 줄</h2><p class="desk-at">크몽 주문은 크몽 대화창에도 같은 매듭을 남겨 두세요. 복사해서 크몽 메시지에 그대로 붙여 넣으면 돼요.</p><ul class="desk-kmong-list">${kmongLines(r).map(item=>item.ready?`<li class="is-ready"><b>${esc(item.label)}</b><p class="desk-at" data-kmong-text="${esc(item.id)}">${esc(item.text)}</p><button type="button" class="btn-line" data-action="desk-kmong-copy" data-text="${esc(item.text)}">복사</button></li>`:`<li><b>${esc(item.label)}</b> <span class="desk-at">(아직 이 매듭 전)</span><button type="button" class="btn-line" disabled>복사</button></li>`).join('')}</ul></section>`;
+}
 function paymentBlock(r){
   // 결제 상태를 아는 서버(paymentFlow)에서만 — 옛 서버에는 결제 동작이 없다.
-  if(!r.paymentFlow||!r.confirmed&&r.status!=='confirmed')return '';
+  // 의뢰서 확인 전(submitted · asking)이라도 크몽 선결제처럼 결제 기록이 이미 있으면 결제 상태 · 크몽 주문 번호 · 취소 길을 보인다(CA3).
+  if(!r.paymentFlow||!r.confirmed&&r.status!=='confirmed'&&!r.payment)return '';
   const p=r.payment;
   const guided=!!r.paymentGuide,phase=r.payPhase||'';
-  const state=!p?(r.payWaiting?(guided?'손님 화면에 결제 차례가 떠 있어요 · 「결제 안내 보냄」에서 받는 계좌를 적어 보내요':'손님 화면에 결제 차례가 떠 있어요 · 「나눈 말」에 금액과 계좌를 남긴 뒤 「결제 안내 보냄」을 눌러요'):'결제 안내 전 · 손님이 글 콘티(사진은 첫 장)를 승인하면 결제 안내가 떠요'):p.status==='requested'?`결제 안내 보냄 · ${won(p.amount)} · ${mailAt(p.requestedAt)}${guided&&p.revised&&p.guideAt?` · 고침 ${mailAt(p.guideAt)}`:''}`:p.status==='confirmed'?`결제 확인 · ${mailAt(p.confirmedAt)}${p.ref?` · ${p.ref}`:''}${p.dueDate?` · 받으실 날 ${p.dueDate}${p.dueChangedAt?' (다시 정함)':''}`:''}`:`결제 취소 · ${mailAt(p.cancelledAt)}${p.note?` · ${p.note}`:''}`;
+  const state=!p?(r.payWaiting?(guided?'손님 화면에 결제 차례가 떠 있어요 · 「결제 안내 보냄」에서 받는 계좌를 적어 보내요':'손님 화면에 결제 차례가 떠 있어요 · 「나눈 말」에 금액과 계좌를 남긴 뒤 「결제 안내 보냄」을 눌러요'):'결제 안내 전 · 손님이 글 콘티(사진은 첫 장)를 승인하면 결제 안내가 떠요'):p.status==='requested'?`결제 안내 보냄 · ${won(p.amount)} · ${mailAt(p.requestedAt)}${guided&&p.revised&&p.guideAt?` · 고침 ${mailAt(p.guideAt)}`:''}`:p.status==='confirmed'?`결제 확인 · ${mailAt(p.confirmedAt)}${p.channel==='kmong'?` · 크몽${p.prepaid?' 선결제':''}${p.kmongOrderNo?` 주문 ${p.kmongOrderNo}`:''}`:''}${p.ref?` · ${p.ref}`:''}${p.dueDate?` · 받으실 날 ${p.dueDate}${p.dueChangedAt?' (다시 정함)':''}`:''}`:`결제 취소 · ${mailAt(p.cancelledAt)}${p.note?` · ${p.note}`:''}`;
   // 손님 방에 보이는 결제 안내(12-03 결제 카드): 열린 요청의 안내를 한 줄로 보이고, 받는 계좌 없이 열린 요청이면 다시 보내라는 줄을 둔다.
   const guideLine=guided&&p?.status==='requested'?(phase==='open'?`<p class="desk-at">손님 방 결제 안내: ${esc(String(p.guide||'').trim().replace(/\s*\n\s*/g,' / '))}</p>`:'<p class="desk-at desk-pay-warn"><b>받는 계좌가 아직 손님 방에 없어요.</b> 「결제 안내 다시 적기」로 받는 계좌를 적어 보내 주세요.</p>'):'';
   // 받으실 날 고치기(운영 조각 6-A): 확인한 결제에서만, 이 서버가 안다고 알릴 때만(dueChange).
@@ -218,7 +252,7 @@ export function deskView(r,{bar=true,top=''}={}){
         ${r.direction?`<section><h2>방향 제안 · ${r.direction.round}회차</h2><p class="desk-sum">${esc(r.direction.names.join(' · '))} · ${esc({open:'고객 답을 기다려요',chosen:`고객이 「${r.direction.chosen}」 골랐어요`,settled:`「${r.direction.chosen}」로 정리했어요`,declined:'모두 아니래요'}[r.direction.status]||'')}</p>${r.direction.look?`<p class="desk-sum" data-desk-look>${esc(r.direction.look)}</p>`:''}${r.direction.answer?`<p>${esc(r.direction.answer)}</p>`:''}</section>`:''}
         ${proposal?`<section><h2>모델 제안</h2><p class="desk-sum">${esc(proposal.modelName||proposal.modelId||'')} · ${esc(proposalText)}</p>${proposal.lookText?`<p class="desk-sum" data-desk-model-look>${esc(proposal.lookText)}</p>`:''}${proposal.answer?`<p>${esc(proposal.answer)}</p>`:''}</section>`:''}
         ${r.rounds?.length?`<section><h2>보낸 판</h2><ul class="checks">${r.rounds.map(round=>`<li><i class="led ${round.approvedAt?'is-ok':'is-wait'}"></i><div><b>${round.round}판 · ${round.kind==='images'?(r.photo?'첫 장':'장면 이미지'):'글 콘티'}</b><small>${esc(ROUND_STATE(round))}</small></div></li>`).join('')}</ul></section>`:''}
-        ${paymentBlock(r)}
+        ${prepaidBlock(r)}${paymentBlock(r)}${kmongBlock(r)}
         ${progressBlock(r)}
         ${peopleBlock(r)}
         <section class="desk-actions">${actions(r)}</section>
