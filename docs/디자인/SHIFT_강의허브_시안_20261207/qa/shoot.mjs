@@ -161,7 +161,7 @@ async function main() {
             const inq = page.locator('[data-qa=inq]').first();
             await inq.evaluate((e) => e.scrollIntoView({ block: 'start' }));
             const t = await inq.innerText();
-            const need = ['hello@synk.im', '기업', '학교', '90분', '4시간', '7시간', '4주'].filter((x) => !t.includes(x));
+            const need = ['hello@synk.im', '기업', '학교', '2시간', '4시간', '7시간', '4주'].filter((x) => !t.includes(x));
             const mail = page.locator('[data-qa=inq-mail]:visible').first();
             const href = (await mail.count()) ? await mail.getAttribute('href') : '';
             rec('메일 직통 문의', !need.length && href.startsWith('mailto:hello@synk.im'), need.length ? `빠짐 ${need.join(', ')}` : href);

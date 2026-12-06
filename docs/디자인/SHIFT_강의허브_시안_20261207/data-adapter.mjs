@@ -272,10 +272,10 @@ export const DAY_COURSES = Object.freeze([
  */
 export const PROGRAM_FORMATS = Object.freeze([
   Object.freeze({
-    id: 'special', no: '01', title: '단일 특별강의', duration: '90분에서 2시간', tag: '도서 연계 특강',
+    id: 'special', no: '01', title: '단일 특별강의', duration: '90분~2시간', tag: '도서 연계 특강',
     inquiryDur: '2h', inquiryAud: 'company',
-    summary: '기업 전 직원, 공공기관, 학교를 대상으로 실제 AI 업무 시연과 현장 실습을 진행합니다. SYNK 실전 AI 도서 저자 직강으로도 편성할 수 있습니다.',
-    audience: '기업 전 직원, 공공기관, 대학, 교직원',
+    summary: '실제 AI 업무 시연과 현장 실습을 진행합니다. SYNK 실전 AI 도서 저자 직강으로도 편성합니다.',
+    audience: '기업, 공공기관, 대학, 교직원',
     capacity: '30명 이내 실습, 강당형 시연 가능',
     highlightLabel: '도서 연계',
     highlight: 'SYNK 실전 AI 도서 시리즈(『실전 AI & 바이브 코딩 매뉴얼』 등)의 핵심 방법론을 저자 직강 특강으로 편성할 수 있습니다.',
@@ -287,9 +287,9 @@ export const PROGRAM_FORMATS = Object.freeze([
   Object.freeze({
     id: 'workshop', no: '02', title: '실무 집중 워크숍', duration: '4시간', tag: '핵심 결과물 완성',
     inquiryDur: '4h', inquiryAud: 'company',
-    summary: '문서와 보고서, 업무 자동화, 웹 도구 제작, 광고 영상, 소상공인 마케팅 가운데 조직에 필요한 과제 1건을 끝까지 완성합니다.',
+    summary: '문서, 자동화, 웹 도구, 광고 영상, 마케팅 중 필요한 실무 과제 1건을 끝까지 완성합니다.',
     audience: '실무 팀, 기획자, 마케터, 창업자, 소상공인',
-    capacity: '과정별 6명에서 20명 소규모 밀착 실습',
+    capacity: '과정별 6~20명 소규모 실습',
     highlightLabel: '수업 방식',
     highlight: '사전 설문으로 직무와 허용 도구를 확인한 뒤, 실습 과제를 조직의 실제 업무 형태로 맞춰 진행합니다.',
     links: Object.freeze([
@@ -301,9 +301,9 @@ export const PROGRAM_FORMATS = Object.freeze([
     ]),
   }),
   Object.freeze({
-    id: 'oneday', no: '03', title: '하루 마스터 과정', duration: '7시간에서 8시간', tag: '하루 완성 트랙',
+    id: 'oneday', no: '03', title: '하루 마스터 과정', duration: '하루 7시간', tag: '하루 완성 트랙',
     inquiryDur: 'day', inquiryAud: 'company',
-    summary: '오전에 기본기와 문서 설계를 마치고, 오후에 반복 업무 자동화나 실무 웹 도구 제작까지 하루 만에 끝냅니다.',
+    summary: '오전에 핵심 활용과 문서 설계를, 오후에 자동화나 웹 도구 제작까지 하루에 마칩니다.',
     audience: '사무직, 공무원, 팀장, 비개발 직군, 창업자',
     capacity: '12명 이내 집중 실습 (점심시간 별도)',
     highlightLabel: '추천 연계',
@@ -315,11 +315,11 @@ export const PROGRAM_FORMATS = Object.freeze([
     ]),
   }),
   Object.freeze({
-    id: 'custom', no: '04', title: '기관 맞춤 및 4주 과정', duration: '2차시에서 4주', tag: '학교, 공공, 팀 심화',
+    id: 'custom', no: '04', title: '기관 맞춤 및 4주 과정', duration: '2차시~4주', tag: '학교, 공공, 팀 심화',
     inquiryDur: '2h', inquiryAud: 'school',
-    summary: '학교 2차시와 4교시 수업, 교육청과 평생학습관 연수, 팀 단위 4주 현업 적용 집중반을 목적에 맞게 설계합니다.',
+    summary: '학교 정규 수업, 공공기관 연수, 팀 단위 4주 현업 적용반을 목적에 맞춰 설계합니다.',
     audience: '중고등학생, 학부모, 교직원, 공무원, 기업 실무 팀',
-    capacity: '학교 학급 단위 또는 팀별 8명에서 12명',
+    capacity: '학급 단위 또는 팀별 8~12명',
     highlightLabel: '편성 범위',
     highlight: '학생 계정 없이 진행하는 학교 2차시 진로 수업, 4교시 창작 수업, 매주 업무 하나씩 자동화하는 4주 과정을 모두 지원합니다.',
     links: Object.freeze([

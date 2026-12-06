@@ -266,10 +266,10 @@ img{display:block;max-width:100%}
       <div class="hero-copy">
         <p class="eyebrow">기업, 공공기관, 학교, 소상공인 AI 실무 출강</p>
         <h1>이론 대신,<br>실무 결과물을 완성합니다</h1>
-        <p class="lead">AI로 실제 회사를 운영하는 강사진이 현장 실습으로 바로 쓰는 업무 결과물까지 완성합니다.</p>
+        <p class="lead">AI로 회사를 운영하는 강사진이 현장 실습으로 바로 쓰는 결과물까지 완성합니다.</p>
         <div class="cta">
           <a class="btn btn-white" href="#inquiry">출강 문의하기</a>
-          <small>2027년 2월부터 출강, 개별 맞춤 견적</small>
+          <small>2027년 2월부터 출강, 개별 견적</small>
         </div>
         <div class="ways" id="heroWays"></div>
       </div>
@@ -293,7 +293,7 @@ img{display:block;max-width:100%}
     <div class="wrap">
       <div class="sec-bar">
         <h2>진행 형태</h2>
-        <p>단일 특강부터 4주 현업 적용반까지 일정에 맞춰 편성합니다.</p>
+        <p>특강부터 하루 종일, 4주 맞춤 과정까지 일정에 맞춰 편성합니다.</p>
       </div>
       <div class="fmt-grid" id="fmtGrid"></div>
     </div>
@@ -314,20 +314,20 @@ img{display:block;max-width:100%}
     <div class="wrap">
       <div class="sec-bar">
         <h2>출강 문의</h2>
-        <p>어떤 강의 문의든 메일 한 통으로 보내 주시면 일정과 견적을 회신합니다.</p>
+        <p>메일 한 통으로 문의하시면 일정과 견적을 회신합니다.</p>
       </div>
       <div id="inq" data-qa="inq">
         <dl class="inq-scope">
-          <div><dt>문의 대상</dt><dd>기업과 회사, 공공기관, 학교, 소상공인</dd></div>
-          <div><dt>가능한 강의 시간</dt><dd>90분에서 2시간 특강, 4시간 워크숍, 7시간에서 8시간 하루 과정, 2차시에서 4주 맞춤</dd></div>
-          <div><dt>출강 일정과 견적</dt><dd>2027년 2월부터 출강, 대상과 일정에 맞춰 개별 견적</dd></div>
+          <div><dt>문의 대상</dt><dd>기업, 공공기관, 학교, 소상공인</dd></div>
+          <div><dt>가능한 강의 시간</dt><dd>2시간 특강, 4시간 워크숍, 하루 종일(7시간), 4주 맞춤</dd></div>
+          <div><dt>출강 일정과 견적</dt><dd>2027년 2월부터 출강, 개별 견적</dd></div>
         </dl>
         <div class="mail-box">
           <p class="mail-ctx" id="mailCtx" aria-live="polite" hidden><span id="mailCtxText"></span><button type="button" id="ctxClear">선택 해제</button></p>
           <a class="mail-hero" id="mailHero" data-qa="inq-mail" href="mailto:hello@synk.im">hello@synk.im<span class="arr" aria-hidden="true">↗</span></a>
           <div class="mail-foot">
             <div class="mail-note">
-              <p>대상(기업, 회사, 학교, 소상공인 등), 희망 시간, 예상 인원과 일정을 간단히 적어 보내 주십시오.</p>
+              <p>대상, 희망 시간, 예상 인원과 일정을 적어 보내 주십시오.</p>
               <p class="hint" id="privacy"></p>
             </div>
             <div class="mail-acts">
@@ -554,6 +554,7 @@ function getCourse(id) {
     takeaways: c.takeaways || base.takeaways,
     steps: c.steps || base.steps.map((s) => [s.minutes, s.text]),
     prep: c.prep || base.accountText,
+    durationText: base.durationText.replace('2시간 또는 4시간', '2~4시간').replace('학교 2차시, 기관 90분~2시간', '2차시 / 2시간'),
     audienceText: base.audienceText.replace(/가게/g, '매장'),
   };
 }
@@ -660,7 +661,7 @@ $('#honors').innerHTML = `<div class="honors-h"><b>SYNK 강사진 최근 수상 
 let inqCtx = null;
 const mailto = (subject, body) => `mailto:${FACTS.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 function drawMail() {
-  const lines = ['대상(기업, 회사, 학교, 소상공인 등): ', '희망 시간: ', '예상 인원: ', '희망 일정: ', '기관명과 담당자: '];
+  const lines = ['대상(기업, 기관, 학교, 소상공인): ', '희망 시간: ', '예상 인원: ', '희망 일정: ', '기관명과 담당자: '];
   const subject = inqCtx ? `SHIFT 출강 문의: ${inqCtx.label}` : 'SHIFT 출강 문의';
   const body = (inqCtx ? [`선택한 ${inqCtx.kind}: ${inqCtx.label}`, ''] : []).concat(lines).join('\n');
   $('#mailHero').href = inqCtx ? mailto(subject, body) : `mailto:${FACTS.email}`;
