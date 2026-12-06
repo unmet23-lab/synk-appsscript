@@ -433,7 +433,7 @@ function go(next) {
 function start() {
   store = makeStore(() => window.localStorage);
   state = store.load();
-  // ?role=shop&task=adCopy처럼 들어오면 그 일을 바로 연다. 같은 일을 하던 중이면(ChatGPT에 다녀와 새로 열린 때) 적던 칸을 되살리고,
+  // ?role=shop&task=adCopy처럼 들어오면 그 일을 바로 연다. 같은 일을 하던 중이면(AI 대화창에 다녀와 새로 열린 때) 적던 칸을 되살리고,
   // 다른 일의 초안이 저장돼 있으면 이 일에서 실제로 적기 전까지 그 초안을 덮지 않는다(hold)
   const asked = pickFromSearch(location.search);
   if (asked?.task) {
