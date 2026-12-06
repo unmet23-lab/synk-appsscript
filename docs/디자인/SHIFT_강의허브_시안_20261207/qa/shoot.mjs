@@ -131,7 +131,7 @@ async function main() {
           rec('강의 전환 → 무대 바뀜', after !== before && after.includes(want), `${pickTo}`);
         } catch (e) { rec('강의 전환 → 무대 바뀜', false, e.message); }
 
-        // 2) 4번 견본 계산기
+        // 2) 4번 견본 계산기 (시안 A는 실습 결과물 예시 패널을 의도적으로 제거해 과정 전환만 확인)
         try {
           let people = page.locator('[data-qa=calc-people]:visible').first();
           if (!(await people.count())) {
@@ -139,15 +139,20 @@ async function main() {
             await mk.scrollIntoViewIfNeeded(); await mk.click(); await page.waitForTimeout(700);
             people = page.locator('[data-qa=calc-people]:visible').first();
           }
-          await people.scrollIntoViewIfNeeded();
-          await people.fill('45');
-          const per = page.locator('[data-qa=calc-per]:visible').first();
-          await per.fill('10');
-          await page.waitForTimeout(400);
-          const r1 = await page.locator('[data-qa=calc-result]:visible').first().innerText();
-          await people.fill('31'); await per.fill('8'); await page.waitForTimeout(400);
-          const r2 = await page.locator('[data-qa=calc-result]:visible').first().innerText();
-          rec('계산기 입력 반영', /(^|\D)5(\D|$)/.test(r1) && /(^|\D)4(\D|$)/.test(r2), `45/10 → ${r1.trim()} · 31/8 → ${r2.trim()}`);
+          if (id === 'a' && !(await people.count())) {
+            const st = await page.locator('[data-qa=stage]').first().innerText();
+            rec('4번 과정 전환(예시 제거안)', st.includes('코딩 없이 내 도구 만들기'), 'maker');
+          } else {
+            await people.scrollIntoViewIfNeeded();
+            await people.fill('45');
+            const per = page.locator('[data-qa=calc-per]:visible').first();
+            await per.fill('10');
+            await page.waitForTimeout(400);
+            const r1 = await page.locator('[data-qa=calc-result]:visible').first().innerText();
+            await people.fill('31'); await per.fill('8'); await page.waitForTimeout(400);
+            const r2 = await page.locator('[data-qa=calc-result]:visible').first().innerText();
+            rec('계산기 입력 반영', /(^|\D)5(\D|$)/.test(r1) && /(^|\D)4(\D|$)/.test(r2), `45/10 → ${r1.trim()} · 31/8 → ${r2.trim()}`);
+          }
         } catch (e) { rec('계산기 입력 반영', false, e.message); }
 
         // 3) 자체 의뢰 1 → 2 → 3 → 접수

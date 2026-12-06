@@ -263,6 +263,72 @@ export const DAY_COURSES = Object.freeze([
   }),
 ]);
 
+/**
+ * 진행 형태 넷(시안 A 「진행 형태」 구역). 단일 특강, 4시간 워크숍, 하루 과정, 기관 맞춤과 4주 과정.
+ * 사실은 docs/SHIFT/도서_조직도.md, SHIFT_대표강의_일곱_20261117.md, 하루7시간_강의계획서_및_가격표.md,
+ * 채널_퍼널_문안모음.md, 기관용소개서_1장.md에서 옮겼다(금액은 옮기지 않는다).
+ * inquiryDur와 inquiryAud는 「이 포맷으로 문의하기」가 의뢰 양식에 미리 맞출 소요 시간과 대상이다.
+ * links의 from은 정본 강의 id(또는 시범 수업 'pilot')이다. DAY_COURSES는 b.html과 c.html이 그대로 쓴다.
+ */
+export const PROGRAM_FORMATS = Object.freeze([
+  Object.freeze({
+    id: 'special', no: '01', title: '단일 특별강의', duration: '90분에서 2시간', tag: '도서 연계 특강',
+    inquiryDur: '2h', inquiryAud: 'company',
+    summary: '기업 전 직원, 기관, 학교를 대상으로 실제 AI 업무 방식을 시연하고 현장에서 내 업무 하나를 완성합니다.',
+    audience: '기업 전 직원, 공공기관, 대학, 교직원',
+    capacity: '30명 이내 실습, 강당형 다인원 시연 가능',
+    highlightLabel: '도서 연계',
+    highlight: 'SYNK 실전 AI 도서 시리즈(『실전 AI & 바이브 코딩 매뉴얼』 등)의 핵심 방법론을 저자 직강 특강으로 편성할 수 있습니다.',
+    links: Object.freeze([
+      { from: 'talk', label: '01 비개발자가 AI 셋과 일하는 법' },
+      { from: 'literacy', label: '07 AI 리터러시와 진로' },
+    ]),
+  }),
+  Object.freeze({
+    id: 'workshop', no: '02', title: '실무 집중 워크숍', duration: '4시간', tag: '핵심 결과물 완성',
+    inquiryDur: '4h', inquiryAud: 'company',
+    summary: '보고서, 업무 자동화, 바이브코딩 도구 제작, AI 광고 영상, 가게 홍보물 중 조직에 가장 시급한 과제 하나를 끝까지 완성합니다.',
+    audience: '실무 팀, 기획자, 마케터, 창업자, 소상공인',
+    capacity: '과정별 6명에서 20명 소규모 밀착 실습',
+    highlightLabel: '수업 방식',
+    highlight: '사전 설문으로 직무와 허용 도구를 확인한 뒤, 실습 과제를 조직의 실제 업무 형태로 맞춰 진행합니다.',
+    links: Object.freeze([
+      { from: 'report', label: '02 AI 문서와 보고서' },
+      { from: 'automation', label: '03 AI 업무 자동화 입문' },
+      { from: 'maker', label: '04 코딩 없이 내 도구 만들기' },
+      { from: 'video', label: '05 AI 영상, 싸 보이지 않게' },
+      { from: 'promo', label: '06 AI로 가게 홍보물 한 벌' },
+    ]),
+  }),
+  Object.freeze({
+    id: 'oneday', no: '03', title: '하루 종일 마스터 과정', duration: '7시간에서 8시간', tag: '하루 완성 트랙',
+    inquiryDur: 'day', inquiryAud: 'company',
+    summary: '오전에 기본기와 문서 설계를 끝내고, 오후에 반복 업무 자동화나 나만의 웹 도구 제작까지 하루 만에 마무리합니다.',
+    audience: '사무직, 공무원, 팀장, 비개발 직군, 창업자',
+    capacity: '12명 이내 집중 실습 (점심시간 별도)',
+    highlightLabel: '추천 연계',
+    highlight: '문서와 자동화 트랙(2번과 3번 연계) 또는 업무 활용과 도구 제작 트랙(1번과 4번 연계) 가운데 선택해 편성합니다.',
+    links: Object.freeze([
+      { from: 'report', label: '오전 02 AI 문서와 보고서' },
+      { from: 'automation', label: '오후 03 AI 업무 자동화 입문' },
+      { from: 'maker', label: '오후 04 코딩 없이 내 도구 만들기' },
+    ]),
+  }),
+  Object.freeze({
+    id: 'custom', no: '04', title: '기관 맞춤 및 4주 집중 과정', duration: '2차시에서 4주', tag: '학교, 공공, 팀 심화',
+    inquiryDur: '2h', inquiryAud: 'school',
+    summary: '학교 2차시와 4교시 수업, 교육청과 평생학습관 연수, 팀 단위 4주(매주 1회) 현업 적용 집중반을 목적에 맞게 설계합니다.',
+    audience: '중고등학생, 학부모, 교직원, 공무원, 기업 실무 팀',
+    capacity: '학교 학급 단위 또는 팀별 8명에서 12명',
+    highlightLabel: '편성 범위',
+    highlight: '학생 계정 없이 진행하는 학교 2차시 진로 수업, 4교시 창작 수업, 매주 업무 하나씩 자동화하는 4주 과정을 모두 지원합니다.',
+    links: Object.freeze([
+      { from: 'literacy', label: '07 AI 리터러시와 진로' },
+      { from: 'pilot', label: '학교 시범 수업' },
+    ]),
+  }),
+]);
+
 /** 강사 둘. AI와 직접 관련된 자동화 회사, 자동화 SNS, 검증된 수상 실적만 싣는다. */
 export const INSTRUCTORS = Object.freeze([
   Object.freeze({
