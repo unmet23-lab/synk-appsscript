@@ -191,7 +191,7 @@ export function buildInquiryDraft(input = {}) {
   const people = parsePeople(input.headcount);
   const name = cleanLine(input.orgName, 40);
   const notes = cleanLine(input.notes, 300);
-  const month = MONTHS.find((m) => m.id && m.id === input.preferredMonth)?.label ?? '2027년 1월 이후로 협의하고 싶습니다';
+  const month = MONTHS.find((m) => m.id && m.id === input.preferredMonth)?.label ?? '2027년 2월 이후로 협의하고 싶습니다';
   const lines = [
     `제목: ${name ? `[${name}] ` : ''}AI 강의 출강 문의`,
     '',

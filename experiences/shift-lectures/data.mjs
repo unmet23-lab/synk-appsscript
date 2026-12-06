@@ -30,7 +30,6 @@ export const GOALS = Object.freeze([
 
 export const MONTHS = Object.freeze([
   { id: '', label: '아직 정하지 않았어요' },
-  { id: '2027-01', label: '2027년 1월' },
   { id: '2027-02', label: '2027년 2월' },
   { id: '2027-03', label: '2027년 3월' },
   { id: '2027-04', label: '2027년 4월' },

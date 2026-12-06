@@ -93,10 +93,11 @@ test('문의 글은 고른 내용을 담고 빈 칸은 미정으로 둔다', () 
   for (const s of ['[하늘회사] AI 강의 출강 문의', '수강 대상: 기업 직원', '예상 인원: 20명', '희망 길이: 2시간 안쪽', '보고서 잘 쓰기', '1순위: 2번 「AI 문서와 보고서」', '2순위: 1번', '희망 시기: 2027년 2월', '덧붙일 내용: 노트북 있음', '견적']) assert.ok(full.includes(s), s);
   const empty = buildInquiryDraft();
   assert.equal(empty.match(/미정/g).length, 4);
-  assert.ok(empty.includes('추천해 주세요') && empty.includes('2027년 1월 이후로 협의'));
+  assert.ok(empty.includes('추천해 주세요') && empty.includes('2027년 2월 이후로 협의'));
   assert.ok(!/undefined|null|NaN|덧붙일|2순위/.test(empty + buildInquiryDraft({ orgName: null, notes: '  ' })));
   for (const m of MONTHS.filter((x) => x.id)) assert.ok(buildInquiryDraft({ preferredMonth: m.id }).includes(m.label));
-  assert.ok(buildInquiryDraft({ preferredMonth: '2026-12' }).includes('2027년 1월 이후'));
+  assert.ok(buildInquiryDraft({ preferredMonth: '2026-12' }).includes('2027년 2월 이후'));
+  assert.ok(buildInquiryDraft({ preferredMonth: '2027-01' }).includes('2027년 2월 이후'));
 });
 
 test('긴 글과 줄바꿈이 문의 글의 줄 모양을 깨지 않는다', () => {
@@ -508,7 +509,7 @@ test('회의록 예시는 빠진 날짜를 「확인할 것」으로 적는 규�
 test('화면 문구와 진행 방식 이름, 파일 버전이 서로 맞다', () => {
   const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
   for (const f of ['core.mjs', 'data.mjs', 'app.js', 'index.html']) assert.ok(!read(f).includes('강당 시연'), f);
-  assert.ok(read('index.html').includes('2027년 1월부터 직접 출강 접수 중'));
+  assert.ok(read('index.html').includes('2027년 2월부터 직접 출강 접수 중'));
   const want = /app\.js(\?v=\d+)/.exec(read('index.html'))[1];
   for (const [f, n] of [['app.js', 2], ['core.mjs', 1]]) {
     const found = [...read(f).matchAll(/from '\.\/\w+\.mjs([^']*)'/g)].map((m) => m[1]);

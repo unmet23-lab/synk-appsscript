@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHIFT 강의 허브 시안 셋 비교</title>
+<style>
+@font-face{font-family:'SUIT Variable';src:url('../../브랜드_폰트/SUIT/SUIT-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url('../../브랜드_폰트/플랫폼_웹/InterTight-Regular.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url('../../브랜드_폰트/플랫폼_웹/InterTight-SemiBold.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'DM Mono';src:url('../../브랜드_폰트/플랫폼_웹/DMMono-Medium.woff2') format('woff2');font-weight:500;font-display:swap}
+:root{--ink:#111216;--sub:#5b5d66;--bg:#E9EAEE;--card:#fff;--groove:#dcdde2;--ease:cubic-bezier(.3,.7,.25,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:'SUIT Variable','Inter Tight',system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;overflow:hidden}
+.bar{position:fixed;inset:12px 12px auto 12px;z-index:5;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 10px 8px 18px;border-radius:999px;
+  background:rgba(255,255,255,.72);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);
+  box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 0 0 1px rgba(17,18,22,.06),0 18px 40px -24px rgba(17,18,22,.45)}
+.bar h1{font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.bar .sp{flex:1}
+.jl{position:relative;isolation:isolate;display:inline-flex;gap:2px;max-width:100%;padding:4px;border-radius:999px;background:var(--groove);
+  box-shadow:inset 0 1px 2px rgba(17,18,22,.1),inset 0 0 0 1px rgba(17,18,22,.04);overflow-x:auto;scrollbar-width:none}
+.jl::-webkit-scrollbar{display:none}
+.jl button{position:relative;z-index:1;flex:none;font:inherit;font-size:14px;font-weight:600;line-height:1;padding:10px 16px;border:0;border-radius:999px;background:transparent;color:#4a4c55;cursor:pointer;transition:color .25s var(--ease)}
+.jl button[aria-selected=true]{color:var(--ink)}
+.jl button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.jl-pill{position:absolute;z-index:0;top:0;left:0;border-radius:999px;pointer-events:none;
+  background:linear-gradient(180deg,#fff 0%,#fdfdfd 48%,#eff0f3 100%);
+  box-shadow:0 1px 1px rgba(17,18,22,.07),0 10px 18px -10px rgba(17,18,22,.45),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,18,22,.06)}
+.jl-pill::before{content:"";position:absolute;left:10px;right:10px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
+.open{font:inherit;font-size:14px;font-weight:600;color:#fff;background:var(--ink);text-decoration:none;padding:11px 18px;border-radius:999px;white-space:nowrap;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 8px 18px -10px rgba(17,18,22,.7)}
+.open:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.stage{position:absolute;inset:84px 0 0 0;overflow:auto;display:flex;justify-content:center;padding:8px 16px 24px}
+.frame{flex:none;transform-origin:top center;border-radius:18px;overflow:hidden;background:#fff;
+  box-shadow:0 0 0 1px rgba(17,18,22,.08),0 40px 80px -40px rgba(17,18,22,.5)}
+.frame iframe{display:block;border:0;width:100%;height:100%}
+.frame.m{border-radius:44px;padding:12px;background:#111216}
+.frame.m iframe{border-radius:34px}
+.table{display:none;width:min(1180px,100%);align-self:flex-start}
+body.ref .table{display:block}
+body.ref .frame,body.ref .wide{display:none}
+.table h2{font-size:30px;font-weight:700;letter-spacing:-.01em;margin:20px 0 6px}
+.table p.lead{font-size:16px;color:var(--sub);margin-bottom:22px;line-height:1.6}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:28px}
+.card{background:var(--card);border-radius:20px;padding:22px;box-shadow:0 0 0 1px rgba(17,18,22,.05),0 18px 40px -30px rgba(17,18,22,.45)}
+.card .sw{height:84px;border-radius:12px;margin-bottom:16px;display:flex;align-items:flex-end;padding:12px;font-weight:700;font-size:15px}
+.card h3{font-size:19px;font-weight:700;margin-bottom:6px}
+.card p{font-size:15px;line-height:1.6;color:#30323a}
+.card dl{margin-top:12px;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px;line-height:1.5}
+.card dt{color:var(--sub);white-space:nowrap}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);border-radius:20px;overflow:hidden;box-shadow:0 0 0 1px rgba(17,18,22,.05),0 18px 40px -30px rgba(17,18,22,.45);margin-bottom:28px}
+th,td{text-align:left;vertical-align:top;padding:14px 16px;font-size:14.5px;line-height:1.55}
+thead th{font-size:13px;font-weight:700;color:var(--sub);background:#f6f6f8}
+tbody tr+tr td,tbody tr+tr th{box-shadow:inset 0 1px 0 rgba(17,18,22,.06)}
+tbody th{font-weight:700;width:16%}
+.scroll{overflow-x:auto}
+.scroll table{min-width:860px}
+@media (max-width:760px){
+  body{overflow:auto}
+  .bar{position:sticky;inset:auto;margin:10px;border-radius:24px;padding:10px}
+  .bar h1{width:100%}
+  .stage{position:static;padding:8px 10px 24px}
+  .cards{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){.jl button{transition:none}}
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>SHIFT 강의 허브 시안 셋</h1>
+  <div class="jl" role="tablist" aria-label="볼 시안" id="pick">
+    <span class="jl-pill" aria-hidden="true"></span>
+    <button role="tab" data-v="a">시안 A 어두운 무대</button>
+    <button role="tab" data-v="b">시안 B 에디토리얼</button>
+    <button role="tab" data-v="c">시안 C 3막 스튜디오</button>
+    <button role="tab" data-v="ref">참고 비교표</button>
+  </div>
+  <div class="jl wide" role="tablist" aria-label="미리보기 폭" id="width">
+    <span class="jl-pill" aria-hidden="true"></span>
+    <button role="tab" data-v="1440">PC 1440</button>
+    <button role="tab" data-v="390">모바일 390</button>
+  </div>
+  <span class="sp"></span>
+  <a class="open wide" id="open" href="a.html" target="_blank" rel="noopener">새 창에서 열기</a>
+</header>
+
+<main class="stage" id="stage">
+  <div class="frame" id="frame"><iframe id="view" title="시안 미리보기" src="a.html"></iframe></div>
+
+  <section class="table" aria-labelledby="refh">
+    <h2 id="refh">세 시안이 가져온 것과 푼 것</h2>
+    <p class="lead">셋 다 강의 정본 자료를 그대로 쓰고, 고르면 결과물이 바로 보이며, 의뢰를 페이지 안에서 끝냅니다. 다른 것은 바탕과 짜임입니다.</p>
+
+    <div class="cards">
+      <article class="card">
+        <div class="sw" style="background:#090A0D;color:#F5F3EE">어두운 강의장</div>
+        <h3>A 어두운 강의장 무대</h3>
+        <p>3D 강의장 위에 고른 강의의 결과물이 크게 서고, 아래 줄로 일곱 강의를 넘깁니다.</p>
+        <dl><dt>첫 1초</dt><dd>강의장 무대와 약속 한 문장</dd><dt>다음 둘</dt><dd>결과물 무대, 강의 고르는 줄</dd><dt>물러설 것</dt><dd>시간표, 준비물, 지키는 선</dd></dl>
+      </article>
+      <article class="card">
+        <div class="sw" style="background:#F4F2EC;color:#24448C;box-shadow:inset 0 0 0 1px rgba(17,18,20,.06)">종이와 SHIFT 블루</div>
+        <h3>B 에디토리얼 아틀리에</h3>
+        <p>소개서 같은 편집물 짜임입니다. 왼쪽에서 대상과 길이를 고르면 오른쪽 인화지 무대가 바뀝니다.</p>
+        <dl><dt>첫 1초</dt><dd>굵은 한글 머리글</dd><dt>다음 둘</dt><dd>견본 테이블, 강사 증거</dd><dt>물러설 것</dt><dd>세부 조건, 고지</dd></dl>
+      </article>
+      <article class="card">
+        <div class="sw" style="background:linear-gradient(135deg,#F5F6FA,#e3e6ef);color:#111216;box-shadow:inset 0 0 0 1px rgba(17,18,22,.06)">맑은 유리 세 막</div>
+        <h3>C 3막 스튜디오</h3>
+        <p>고르고, 수업 전후를 직접 끌어 견주고, 세 단계로 의뢰합니다. 처음 온 담당자를 한 줄로 이끕니다.</p>
+        <dl><dt>첫 1초</dt><dd>어떤 변화를 원하는지 묻는 물음</dd><dt>다음 둘</dt><dd>전후 비교 손잡이, 계산기</dd><dt>물러설 것</dt><dd>강사 이력, 하루 과정</dd></dl>
+      </article>
+    </div>
+
+    <div class="scroll">
+    <table>
+      <thead><tr><th>시안</th><th>가져온 참고(참고 사이트 장부)</th><th>가져온 원리</th><th>지금 화면의 어떤 약점을 풀었나</th></tr></thead>
+      <tbody>
+        <tr><th>A</th>
+          <td>1절 Linear, 5-9절 Luma, 5-19절 입체 장면 학습 화면, 솔리오 검정 방, PATH 입체 무대</td>
+          <td>첫 화면이 곧 제품(결과물) 화면. 어두운 무대는 특별한 순간에만, 색은 결정 단추 하나에만. 장면 위 조작은 판을 깔지 않고 장면 끝까지 잇기</td>
+          <td>/ai/ 하단의 굵은 밑줄 링크 한 줄이 외부 양식으로 빠지던 것을, 강의장 장면에서 그대로 이어지는 어두운 유리 의뢰 스튜디오로 바꿨어요. 흰 바탕 목록 대신 고른 강의 하나가 무대 가득 섭니다.</td></tr>
+        <tr><th>B</th>
+          <td>5-9절 BUCK, Runway, 3절 토스·당근 한글 제목 실측, 강사 소개서 편집물</td>
+          <td>한글 제목은 700 굵기, 자간 0. 비대칭 2단, 순백 인화지 위 실물 하나. 색 하나에 역할 하나(블루는 결정과 강조만)</td>
+          <td>/shift/lectures/의 흰 바탕, 초록 단추, 회색 선 템플릿을 종이와 블루의 편집물로 바꿨어요. 견본과 강사 증거를 한 판에 두어 믿을 이유가 먼저 보입니다.</td></tr>
+        <tr><th>C</th>
+          <td>1절 Paper, 5-11절 PULSE 의뢰서 세 막과 Liquid Stepper, 5-18절 Switch Stretch와 젤리 유리, Apple</td>
+          <td>쓰는 화면은 처음 할 일부터. 전후를 손으로 끌어 견주고, 단계 막대가 녹아 넘어가며 지금 칸만 보입니다. 주 단추는 막마다 하나</td>
+          <td>읽기만 하던 목록과 바깥 양식을, 직접 써 보는 비교와 계산기, 세 단계 의뢰로 바꿨어요. 담당자가 10초 안에 무엇을 하면 되는지 압니다.</td></tr>
+        <tr><th>셋 공통</th>
+          <td>4절 평균(제목 굵기, 단추 모서리, 테두리 알약 대신 젤리 홈), DESIGN 화면 설계 6원칙</td>
+          <td>고르는 줄은 홈 안의 젤리 알약 하나가 옮겨 가는 꼴. 밑줄과 형광펜, 대괄호 꼬리표, 점 무늬 없이. 움직임 줄이기 설정을 따릅니다</td>
+          <td>바깥 양식으로 빠지지 않고 페이지 안에서 접수와 요약 복사까지 끝나며, 소개서 PDF와 3분 무료 체험, AI 강의 쪽으로 돌아가는 길이 어디서나 보입니다.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { mountJelly } from './jelly.mjs';
+const body = document.body, frame = document.getElementById('frame'), view = document.getElementById('view'), open = document.getElementById('open'), stage = document.getElementById('stage');
+const q = new URLSearchParams(location.search);
+let page = ['a', 'b', 'c', 'ref'].includes(q.get('v')) ? q.get('v') : 'a';
+let width = q.get('w') === '390' ? 390 : 1440;
+
+function fit() {
+  if (page === 'ref') return;
+  const m = width === 390;
+  frame.classList.toggle('m', m);
+  const fw = m ? 390 + 24 : 1440, fh = m ? 844 + 24 : 900;
+  const availW = stage.clientWidth - 32, availH = stage.clientHeight - 32;
+  const s = Math.min(1, availW / fw, m ? availH / fh : 1);
+  frame.style.width = fw + 'px';
+  frame.style.height = (m ? fh : Math.max(600, availH / s)) + 'px';
+  frame.style.transform = `scale(${s})`;
+  frame.style.marginBottom = `${(s - 1) * (m ? fh : Math.max(600, availH / s))}px`;
+}
+function show() {
+  body.classList.toggle('ref', page === 'ref');
+  if (page !== 'ref') {
+    const src = `${page}.html`;
+    if (!view.src.endsWith(src)) view.src = src;
+    open.href = src;
+  }
+  history.replaceState(null, '', `?v=${page}&w=${width}`);
+  fit();
+}
+mountJelly(document.getElementById('pick'), { value: page, onPick: (v) => { page = v; show(); } });
+mountJelly(document.getElementById('width'), { value: String(width), onPick: (v) => { width = Number(v); show(); } });
+addEventListener('resize', fit);
+show();
+</script>
+</body>
+</html>
