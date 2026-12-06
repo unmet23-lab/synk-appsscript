@@ -6,6 +6,7 @@
 - 일터마다 「제 일을 하는 작은 움직임」 하나(호텔: 탁상등 · 종 · 열쇠 카드, 무역: 모니터 뱃길과 창밖 크레인의 컨테이너,
   요양보호사: 창 빛 · 커튼 · 찻잔 김, 면세점: 선반 불 · 포장지).
 - 오늘 걸을 다섯 자리: 바닥의 꽉 찬 작은 빛 점(고리 · 구멍 없음). 쉬는 동안은 마루와 똑같아 보이지 않는다.
+  (12-06 일곱째 굽기부터 빛 점은 짓지 않고 몽글이 다섯 자리를 걷는다. 아래 일곱째 굽기 말을 본다.)
 - 받침 앞면에는 글 대신 일터 색의 가로 띠 하나(build_band). 큰 무대는 얇게, 고르는 줄의 작은 방은 작게 보여도 남게 굵게.
   (12-06 다섯째 맹검 뒤 큰 무대에서는 띠를 뺐다. build_band는 작은 방에만 남는다.)
 움직임 시각(프레임, 30fps)은 T에 모았다. manifest의 dots · act는 이 값에서 셈한다.
@@ -19,6 +20,19 @@
 오른쪽 앞 빈 바닥에 22도 돌려 놓았다(첫째 빛 점은 데스크 왼쪽 끝 옆으로). 무역은 모니터 화면을 어두운 남색 바다 위의 밝은
 두 대륙과 한 호로 휘는 뱃길, 양 끝 항구 점, 도착 쪽의 작은 흰 컨테이너선으로 다시 그렸고(지도.py), 장 위 화장품을 병 둘과
 단지 하나로 줄여 키우고 모서리를 또렷하게, 초록 서랍장 손잡이를 같은 크기 · 같은 자리의 가는 금속 막대로 바꾸고 이름표 틀을 뺐다.
+12-06 여섯째 맹검(PC 4점, 휴대폰 4점, 무역 고름 3점 기각) 뒤 일곱째 굽기(유호님 「고친 뒤 닫기」. 여섯째 판 첫 화면에
+「오호. 전보다 훨씬좋네」라 하셔서 카메라, 빛의 방향과 색, 재질, 색 배합, 받침과 방 상자는 그대로 두고 아래만 고쳤다):
+- 바닥의 빛 점 다섯(「바닥 한가운데 정체불명의 원형 빛 점」)을 빼고, 몽글(PULSE 모델)이 일 뒤에 다섯 자리를 차례로 걸어 지나며
+  자리마다 카메라 쪽 3/4으로 서서 얼굴을 보인다(walk_plan, anim_walk). 「사람 없는 방」도 이것으로 푼다.
+- 옆벽 둘을 같은 꼴로(straight_walls): 「왼쪽 벽은 곧은데 오른쪽 벽만 비스듬히 깎인 방 껍데기」.
+- 호텔: 소파를 실제 비례로 키워 곧게 선 오른쪽 벽에 나란히 붙였다(기내용 가방 키 55cm에 견줘 등받이 84cm, 길이는 가방 폭의
+  세 배 남짓). 프런트 모니터 뒤(직원 쪽)에 키보드, 모니터 등에서 데스크로 내려와 뒤 끝을 넘어가는 선(desk_kit_hotel).
+  가방은 몽글이 지나는 길에서 비켜 데스크 쪽으로 0.3cm 옮겼다.
+- 무역: 책상을 앞으로 당기고, 앞 왼쪽에 러그와 작은 둥근 회의 탁자, 마주 보는 의자 둘. 팔레트 상자를 빼고,
+  모니터는 27인치쯤의 실제 크기, 사무 의자는 1.12배, 장 위는 색 바인더 · 서류함 · 작은 화분, 창밖 크레인은 창틀 안에 통째로.
+  모니터 지도는 지도.py가 더 또렷하게 다시 그린다.
+- 요양보호사: 인형 크기이던 안락의자를 침대에 맞는 크기로 키웠다(armchair_care). 데스크 위 인쇄기는 기록 장면(s2)에서 기록을
+  찍어 내는 그 인쇄기라 크기를 그대로 둔다. 면세점: 태블릿만 하던 카드 단말기를 0.65배로 줄였다(terminal_duty).
 """
 import math, os
 import bpy, bmesh
@@ -27,92 +41,189 @@ from mathutils import Vector
 M = None          # 무대.py가 넣는다
 MAT_DIR = None    # 지도 그림 폴더(<결과>/재료)
 
-N_CLIP = 72                               # 2.4초
-T = {'light': (3, 18), 'dots0': 30, 'dotsStep': 6, 'dotsRamp': 8, 'zoom': (4, 58)}
+T = {'light': (3, 18), 'zoom': (4, 58)}
 ACT = {   # 할 일 움직임이 닿는 프레임과 소리
     'hotel-front': (22, 'bell'), 'trade-office': (34, 'thud'), 'care-home': (32, 'page'), 'duty-free': (33, 'page')}
-
-
-def dots_full_frames():
-    return [T['dots0'] + T['dotsStep'] * i + T['dotsRamp'] for i in range(5)]
 
 
 def lin(h): return M.lin(h)
 
 
-# ───────────── 빛 점 ─────────────
-DOT_R = 0.0034    # 빛 점의 꽉 찬 가운데 반지름(m)
-DOT_HALO = 2.6    # 둘레 마루에 옅게 번지는 빛의 반지름(가운데 반지름의 배수). 끝까지 매끈하게 0이 된다(고리 없음)
-
-
-def dot_mat():
-    """마루와 같은 결의 나무 위에 꽉 찬 둥근 빛 점과 그 둘레 마루에 번지는 옅은 빛. glow 0이면 마루와 똑같다(보이지 않는다).
-    가운데에서 바깥으로 밝기가 한 방향으로만 줄어 고리나 구멍처럼 보이지 않는다(12-05 미리 굽기: 하얀 납작 원이 구멍처럼 보였다)."""
-    if 'dot' in M.MATS: return M.MATS['dot']
-    m, nt, b, out = M.new_mat('dot'); N = nt.nodes; L = nt.links
-    M.wood_nodes(nt, '#DDBF97', '#E6CDA8', '#B8946B', plank=(0.0085, 0.055, 0.00012), axis='Y', grain=0.0009, var=0.14)
-    tc = N.new('ShaderNodeTexCoord'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], sp.inputs[0])
-    def mth(op, a, bb=None):
-        n = N.new('ShaderNodeMath'); n.operation = op
-        for k_, v in enumerate((a, bb)):
-            if v is None: continue
-            if isinstance(v, (int, float)): n.inputs[k_].default_value = v
-            else: L.new(v, n.inputs[k_])
-        return n.outputs[0]
-    def ramp(v, a0, a1):
-        mr = N.new('ShaderNodeMapRange'); mr.interpolation_type = 'SMOOTHSTEP'; L.new(v, mr.inputs['Value'])
-        mr.inputs['From Min'].default_value = a0; mr.inputs['From Max'].default_value = a1
-        mr.inputs['To Min'].default_value = 1.0; mr.inputs['To Max'].default_value = 0.0
-        return mr.outputs['Result']
-    r = mth('DIVIDE', mth('SQRT', mth('ADD', mth('MULTIPLY', sp.outputs['X'], sp.outputs['X']), mth('MULTIPLY', sp.outputs['Y'], sp.outputs['Y']))), DOT_R)
-    g = M.attr_glow(nt)
-    core = mth('MULTIPLY', ramp(r, 0.45, 1.0), g)
-    h = ramp(r, 0.9, DOT_HALO); halo = mth('MULTIPLY', mth('MULTIPLY', h, h), mth('MULTIPLY', g, M.P_('dotHalo', 0.30)))
-    eh = N.new('ShaderNodeEmission'); eh.inputs['Color'].default_value = (*lin('#FFD9A0'), 1); L.new(halo, eh.inputs['Strength'])
-    add = N.new('ShaderNodeAddShader'); L.new(b.outputs[0], add.inputs[0]); L.new(eh.outputs[0], add.inputs[1])
-    em = N.new('ShaderNodeEmission'); em.inputs['Color'].default_value = (*lin('#FFE7C2'), 1)
-    # 가운데 빛은 마루 빛에 더한다(dotAdd). 마루를 갈아 끼우던 때(세기 1.0)는 방 불 아래 아주 밝은 마루(밝기 250)에서
-    # 빛 점(234)이 둘레보다 어두운 분홍 원판으로 보였다(12-05 무역 · 면세점 끝 모습). 더하면 어디서나 둘레보다 밝다.
-    k_add = M.P_('dotAdd', 0.35)
-    if k_add > 0:
-        L.new(mth('MULTIPLY', core, k_add), em.inputs['Strength'])
-        add2 = N.new('ShaderNodeAddShader'); L.new(add.outputs[0], add2.inputs[0]); L.new(em.outputs[0], add2.inputs[1])
-        L.new(add2.outputs[0], out.inputs['Surface'])
-    else:
-        em.inputs['Strength'].default_value = M.P_('dotStrength', 1.0)
-        mix = N.new('ShaderNodeMixShader'); L.new(core, mix.inputs['Fac'])
-        L.new(add.outputs[0], mix.inputs[1]); L.new(em.outputs[0], mix.inputs[2]); L.new(mix.outputs[0], out.inputs['Surface'])
-    M.MATS['dot'] = m; return m
-
-
-DOTS = {   # 하루 차례대로(방 좌표 cm). 가구와 벽에 가리지 않는 자리(무대.py --dry가 카메라에서 광선으로 잰다)
-    # 호텔 첫째 자리는 12-06 다섯째 맹검 뒤 소파가 오른쪽 앞으로 오면서 (4.75, 0.55)가 소파 뒤에 가려 데스크 왼쪽 끝 옆으로 옮겼고,
-    # 왼쪽 뒤에서 왼쪽 앞, 가운데를 지나 오른쪽 앞으로 가는 차례로 고쳤다
-    'hotel-front': [(-5.15, -1.00), (-4.45, -3.95), (-2.35, -2.95), (1.15, -2.95), (2.55, -4.50)],
-    'care-home': [(-4.35, -3.80), (-1.70, -0.35), (5.60, 0.80), (2.55, -3.85), (-4.35, -1.15)],
-    'duty-free': [(-1.45, 1.75), (-4.35, -3.85), (-1.00, -1.90), (3.40, -2.55), (0.55, 1.95)],
-    # 무역 둘째 자리는 12-05 넷째 맹검 뒤 사무 의자가 책상 무릎 자리 가운데 앞에 오면서 (2.75, 0.75)에서 의자 앞으로 옮겼다
-    'trade-office': [(0.9, -3.75), (2.80, -0.80), (5.35, 1.75), (-2.55, 2.05), (-1.35, -2.55)],
+# ───────────── 몽글 걸음(12-06 일곱째 굽기: 빛 점 다섯 대신) ─────────────
+MONGLE_H0 = 1.8342    # GLB의 키(발이 원점. 블렌더로 가져오면 위가 +z, 몸 앞이 -y)
+# 다섯 자리(하루 차례, 방 좌표 cm). 옛 빛 점 자리를 가구를 뚫지 않는 빈 마루로 옮겼다. 앞 끝(-5.0)과 가구에서 몽글 반지름(키의 0.495배)
+# 넘게 떨어지고, 걷는 길이 대개 옆이나 카메라 쪽이라 자리에서 3/4으로 돌 때 큰 회전이 없다(무대.py --dry가 틈 · 가림 · 화소 키를 잰다)
+WALK = {
+    'hotel-front': [(-5.15, -1.00), (-4.45, -3.35), (-2.25, -3.80), (-0.10, -3.75), (1.90, -3.75)],
+    # 무역 첫째 · 둘째 자리: 처음 굽기에서 첫째 자리(-0.30, 1.35, 낮은 장과 책상 다리 사이)는 앞쪽 회의 의자 등받이가 화면에서 몽글 아래
+    # 몸 왼쪽을 가려(몸이 보이는 비율 0.90) 의자 뒤에 끼어 보였다. 그 자리는 책상 다리와 의자 사이라 옆으로 비킬 곳이 없어, 책상 앞
+    # 사무 의자 왼쪽(일하는 자리)과 회의 의자 오른쪽 옆(바이어 자리)으로 옮겼다. 셋째부터는 그대로다
+    'trade-office': [(0.55, -0.25), (-0.05, -2.10), (1.30, -2.35), (3.00, -2.95), (4.60, -3.05)],
+    # 요양 다섯 자리: 처음 자리(-2.20, -0.35)에서 왼쪽 벽 쪽(-4.00, -1.55)으로 갔다가 오른쪽 앞으로 꺾여 돌아와, 둘째 자리를 떠날 때
+    # 몸이 75도 돌았다. 책상 앞 왼쪽에서 곧장 앞으로 내려온 뒤 앞줄을 따라 오른쪽으로 가게 고쳐, 가장 큰 돌기가 다른 방과 같은
+    # 66도 안이다(앞줄을 오른쪽으로 걷다 서서 3/4으로 도는 몫. --dry로 잰 값)
+    'care-home': [(-3.50, -0.30), (-3.30, -2.00), (-2.10, -3.50), (-0.30, -3.85), (1.50, -3.85)],
+    'duty-free': [(-1.30, 1.25), (-1.60, -0.75), (-0.35, -2.65), (1.50, -3.10), (3.30, -3.05)],
 }
-STAGE = {'mode': 'hero'}   # 'hero'면 빛 점을 짓고, 'roster'면 짓지 않는다
+# 때(프레임, 30fps): 일이 닿은 뒤 tour프레임에 첫 장면이 켜지고(첫 자리에는 처음부터 서 있다), hold0프레임 뒤 떠난다.
+# 다섯째 자리에 arrive5프레임에 닿도록 속도를 맞추고(speedMax cm/s를 넘으면 멈춘다), 닿은 뒤 tail프레임에 끝 모습에서 멈춘다.
+# 걸음: 처음과 끝 ramp프레임은 smoothstep으로 오르내리고, 걸음 하나의 폭은 stride × 키, 걸음마다 좌우로 roll도, 위아래로 bob × 키만큼
+# 흔들리고(걸음 가운데가 가장 높다) 앞으로 lean도 숙인다. 자리에서는 카메라를 정면으로 보는 방향에서 quarter도 돌린 3/4으로 선다.
+# 도는 때: 닿기 turnIn[0]프레임 전(늦춰 걷는 동안)부터 닿은 뒤 turnIn[1]프레임까지 3/4으로, 떠나기 turnOut[0]프레임 전부터
+# 떠난 뒤 turnOut[1]프레임까지 가는 쪽으로 smoothstep으로 돈다. 걸음 폭 0.95 × 키는 걸음이 초당 3번 남짓이 되게 고른 값이다.
+WALK_T = {'tour': 2, 'hold0': 6, 'stop': 13, 'arrive5': 147, 'tail': 15, 'ramp': 5, 'legMin': 12, 'speedMax': 5.2,
+          'stride': 0.95, 'roll': 3.5, 'bob': 0.022, 'lean': 2.0, 'quarter': 40.0, 'turnIn': (8, 4), 'turnOut': (4, 7)}
 
 
-def make_dots(R, pts=None):
-    if STAGE['mode'] != 'hero': return
-    # 빛 점 판은 카메라에만 보인다. 마루 위 0.25 mm에 떠 있던 판은 마루와의 얇은 틈에서 빛이 여러 번 튀어 판 둘레가
-    # 가는 주황 네모 테두리로 보였다(12-05 제 크기 굽기 쉬는 모습). 판을 마루에 바짝(20 µm) 붙이고 간접광 · 반사 · 그림자에서 뺀다.
-    for i, (x, y) in enumerate(DOTS.get(R.job, pts or [])):
-        o = M.quad(f'{R.job}:dot{i}', 2 * DOT_R * DOT_HALO, 2 * DOT_R * DOT_HALO, [dot_mat()], loc=R.P(x, y, 0.002))
-        o['glow'] = 0.0
-        o.visible_shadow = False; o.visible_diffuse = False; o.visible_glossy = False
-        o.visible_transmission = False; o.visible_volume_scatter = False
-        R.tiles.append(o)
+def mongle_glb():
+    return os.path.join(M.REPO, 'experiences', 'synk-world-home', 'scene-assets', 'graphics-v4', 'mongle-v4.glb')
 
 
-def anim_dots(R):
-    for i, t in enumerate(R.tiles):
-        s = T['dots0'] + T['dotsStep'] * i
-        M.key(t, '["glow"]', [(s, 0.0), (s + T['dotsRamp'], 1.0)])
+def mongle(R):
+    """몽글 GLB(정적, 본 없음)를 가져와 걷기 묶음 둘(자리와 몸 방향 'mongle:walk' → 뒤뚱임 'mongle:sway') 밑에 키 mongleH(cm)로 줄여 단다.
+    재질(펠트 시트와 윤기 sheen, 정점 색의 접촉 음영)은 GLB 그대로 둔다. 방 상자(R.objs)와 카메라 맞춤에는 넣지 않는다."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=mongle_glb())
+    new = [o for o in bpy.data.objects if o not in before]
+    roots = [o for o in new if o.parent is None]
+    if len(roots) != 1: raise SystemExit('몽글 GLB의 뿌리가 하나가 아니다: ' + ', '.join(o.name for o in roots))
+    H = M.P_('mongleH', 1.60) * 0.01; k = H / MONGLE_H0
+    wk = bpy.data.objects.new('mongle:walk', None); M.link(wk)
+    sw = bpy.data.objects.new('mongle:sway', None); M.link(sw); sw.parent = wk
+    root = roots[0]; root.parent = sw; root.location = (0, 0, 0); root.rotation_euler = (0, 0, 0); root.scale = (k, k, k)
+    M.OBJ['mongle'] = {'walk': wk, 'sway': sw, 'root': root, 'meshes': [o for o in new if o.type == 'MESH'], 'H': H}
+    wk.location = R.P(*WALK[R.job][0])
+    return wk
+
+
+def heading(p, q):
+    """p에서 q로 걸을 때의 몸 방향(도). 방향 θ에서 몸 앞(물체 -y)은 (sin θ, -cos θ)를 본다."""
+    return math.degrees(math.atan2(q[0] - p[0], -(q[1] - p[1])))
+
+
+def wrap(a):
+    return (a + 180.0) % 360.0 - 180.0
+
+
+def cam_yaw(R, p):
+    """방 좌표 p에 선 몽글이 카메라를 정면으로 보는 몸 방향(도)."""
+    c = M.OBJ['cam'].matrix_world.translation; w = R.P(*p)
+    return math.degrees(math.atan2(c.x - w.x, -(c.y - w.y)))
+
+
+def leg_profile(T_, a):
+    """한 구간(T_프레임)의 누적 거리 비율(0 → 1)과 속도 비율(0 → 1 → 0). 처음과 끝 a프레임은 smoothstep으로 오르내린다."""
+    sub = 8; n = T_ * sub; vs = []
+    for k_ in range(n + 1):
+        t = k_ / sub; u = max(0.0, min(1.0, t / a, (T_ - t) / a)); vs.append(u * u * (3 - 2 * u))
+    cum = [0.0]
+    for k_ in range(1, n + 1): cum.append(cum[-1] + (vs[k_ - 1] + vs[k_]) / 2)
+    return [cum[f * sub] / cum[-1] for f in range(T_ + 1)], [vs[f * sub] for f in range(T_ + 1)]
+
+
+def walk_plan(job):
+    """다섯 자리에 닿는 프레임(첫 자리는 일 뒤 첫 장면이 켜지는 때), 구간마다 떠나고 닿는 프레임과 방향, 클립 길이."""
+    W_ = WALK_T; pts = WALK[job]; t0 = ACT[job][0] + W_['tour']; dep0 = t0 + W_['hold0']
+    ds = [math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) for i in range(4)]
+    cruise = (W_['arrive5'] - dep0 - 3 * W_['stop'] - 4 * W_['ramp']) / 30.0       # 고른 속도로 걷는 초
+    v = sum(ds) / cruise
+    if v > W_['speedMax']: raise SystemExit(f'{job}: 걸음이 너무 빠르다({v:.2f} cm/s > {W_["speedMax"]}). 자리를 좁히거나 arrive5를 늦춘다')
+    f = dep0; arrive = [t0]; legs = []
+    for i in range(4):
+        T_ = max(W_['legMin'], int(round(ds[i] / (v / 30.0) + W_['ramp']))) if i < 3 else max(W_['legMin'], W_['arrive5'] - f)
+        legs.append({'i': i, 'd': round(ds[i], 3), 'dep': f, 'arr': f + T_, 'h': round(heading(pts[i], pts[i + 1]), 1)})
+        f += T_; arrive.append(f)
+        if i < 3: f += W_['stop']
+    return {'spots': pts, 'arrive': arrive, 'legs': legs, 'n': arrive[-1] + W_['tail'] + 1, 'speed': round(v, 2), 'path': round(sum(ds), 2)}
+
+
+def clip_len(job):
+    return walk_plan(job)['n']
+
+
+def anim_walk(R):
+    """몽글 걸음 열쇠를 프레임마다 박는다(몸 방향은 설 때 3/4, 걸을 때 가는 쪽, 그 사이는 smoothstep으로 덜 도는 쪽).
+    처음부터 떠나기 직전까지는 첫 자리에 3/4으로 서 있고, 다섯째 자리에서 3/4으로 돈 뒤 끝까지 멈춘다."""
+    mo = M.OBJ['mongle']; wk, sw, H = mo['walk'], mo['sway'], mo['H']; W_ = WALK_T
+    plan = walk_plan(R.job); pts, legs, n = plan['spots'], plan['legs'], plan['n']; Q = W_['quarter']
+    stops = []
+    for i, p in enumerate(pts):
+        c = cam_yaw(R, p); hin = legs[i - 1]['h'] if i > 0 else None; hout = legs[i]['h'] if i < 4 else None
+        best = None
+        for s in (c + Q, c - Q):
+            cost = (abs(wrap(hin - s)) if hin is not None else 0.0) + (abs(wrap(hout - s)) if hout is not None else 0.0)
+            if best is None or cost < best[0]: best = (cost, s)
+        stops.append(best[1])
+    ti0, ti1 = W_['turnIn']; to0, to1 = W_['turnOut']
+    keys = [(0, stops[0])]
+    for L_ in legs:
+        i = L_['i']
+        keys += [(L_['dep'] - to0, stops[i]), (L_['dep'] + to1, L_['h']), (L_['arr'] - ti0, L_['h']), (L_['arr'] + ti1, stops[i + 1])]
+    keys.append((n - 1, stops[4]))
+    un = [keys[0]]
+    for f_, a in keys[1:]: un.append((f_, un[-1][1] + wrap(a - un[-1][1])))
+    turns = [round(abs(b - a), 1) for (_, a), (_, b) in zip(un, un[1:]) if abs(b - a) > 0.05]
+
+    def yaw_at(f_):
+        for (fa, a), (fb, b) in zip(un, un[1:]):
+            if fa <= f_ <= fb:
+                if fb == fa: return b
+                u = (f_ - fa) / (fb - fa); u = u * u * (3 - 2 * u); return a + (b - a) * u
+        return un[-1][1]
+    pos = {f_: pts[0] for f_ in range(n)}; spd = {f_: 0.0 for f_ in range(n)}
+    for L_ in legs:
+        i = L_['i']; T_ = L_['arr'] - L_['dep']; fr, vs = leg_profile(T_, W_['ramp']); p, q = pts[i], pts[i + 1]
+        for k_ in range(T_ + 1):
+            f_ = L_['dep'] + k_; pos[f_] = (p[0] + (q[0] - p[0]) * fr[k_], p[1] + (q[1] - p[1]) * fr[k_]); spd[f_] = vs[k_]
+        for f_ in range(L_['arr'] + 1, n): pos[f_] = q; spd[f_] = 0.0
+    stride = W_['stride'] * H * 100.0; ph = 0.0; prev = pts[0]; rows = []
+    f_first = legs[0]['dep'] - to0 - 1
+    for f_ in range(n):
+        p = pos[f_]; ph += math.hypot(p[0] - prev[0], p[1] - prev[1]) / stride * math.pi; prev = p; k_ = spd[f_]
+        rows.append((f_, p, yaw_at(f_), W_['roll'] * math.sin(ph) * k_, W_['bob'] * H * math.sin(ph) ** 2 * k_, W_['lean'] * k_))
+    for f_, p, yaw, roll, bob, lean in rows:
+        if 0 < f_ < f_first: continue
+        wk.location = R.P(p[0], p[1], 0.0); wk.rotation_euler = (0.0, 0.0, math.radians(yaw))
+        sw.location = (0.0, 0.0, bob); sw.rotation_euler = (math.radians(lean), math.radians(roll), 0.0)
+        for ob, path in ((wk, 'location'), (wk, 'rotation_euler'), (sw, 'location'), (sw, 'rotation_euler')): ob.keyframe_insert(path, frame=f_)
+    M.OBJ['walk'] = {'plan': plan, 'stops': [round(s, 1) for s in stops], 'turns': turns,
+                     'rollMax': round(max(abs(r[3]) for r in rows), 2), 'bobMaxFrac': round(max(r[4] for r in rows) / H, 4),
+                     'leanMax': round(max(r[5] for r in rows), 2), 'pos': {r[0]: r[1] for r in rows}}
+    return plan
+
+
+def no_tiles(R, pts=None):
+    """빛 판 · 빛 점을 짓지 않는다(12-06 일곱째 굽기). 미니어처.py 살림 함수가 부르는 tiles(R, 자리)를 이것으로 바꿔 둔다."""
+    return None
+
+
+def straight_walls(R):
+    """옆벽 둘을 같은 꼴로(12-06 여섯째 맹검 「왼쪽 벽은 곧은데 오른쪽 벽만 비스듬히 깎인 방 껍데기」): 미니어처.py의 비스듬한 옆벽
+    대신 뒷벽과 같은 높이까지 곧게 선 판 둘(앞 모서리는 받침 앞면 위로 수직, 두께 8mm). 이름(sidewallL/R)과 재질 차례(안쪽 칠,
+    잘린 윗면 · 앞면, 바깥)가 그대로라 카메라 맞춤과 방 상자가 같은 껍데기를 잰다. 요양보호사 방의 옆벽 띠도 앞 끝까지 잇는다."""
+    hx, hy = 0.07, 0.05
+    for nm, sign, x0, x1 in (('sidewallL', +1, R.cx - hx, R.cx - hx + M.WALL_T), ('sidewallR', -1, R.cx + hx - M.WALL_T, R.cx + hx)):
+        old = bpy.data.objects[f'{R.job}:{nm}']; mats = list(old.data.materials)
+        if old in R.objs: R.objs.remove(old)
+        bpy.data.objects.remove(old, do_unlink=True)
+
+        def face(n, s=sign):
+            if n.x * s > 0.9: return 0
+            return 1 if (n.z > 0.3 or n.y < -0.9) else 2
+        R.objs.append(M.box(f'{R.job}:{nm}', x0, x1, R.cy - hy, R.cy + hy - M.WALL_T - 0.0001, M.BASE_H, M.WALL_TOP - 0.0001, mats,
+                            bevel=0.0008, seg=3, face=face))
+    if R.job == 'care-home':
+        fx0, fx1, y0, y1 = R.inner
+        for nm, a0, a1 in (('care:wainscot-s', fx0 - 0.0001, fx0 + 0.0006), ('care:wainscot-r', fx1 - 0.0006, fx1 + 0.0001)):
+            old = bpy.data.objects.get(nm)
+            if old is None: continue
+            mats = list(old.data.materials)
+            if old in R.objs: R.objs.remove(old)
+            bpy.data.objects.remove(old, do_unlink=True)
+            R.add(M.box(nm, a0, a1, R.cy - hy + 0.0002, y1, M.ZF, M.ZF + 0.019, mats, bevel=0.0002, seg=2))
+
+
+STAGE = {'mode': 'hero'}   # 'hero'(큰 무대) | 'roster'(작은 방, 12-06부터 쓰지 않는다)
 
 
 # ───────────── 이름 띠(받침 앞면) ─────────────
@@ -200,19 +311,21 @@ WIN = (-5.40, -1.40, 2.55, 5.05)   # 뒷벽 창 구멍(방 좌표 cm: x0, x1, z0
 HAZE = '#E4ECEF'            # 먼 풍경에 섞이는 옅은 하늘빛
 
 
-# 모니터 화면에 보일 색(화면에 나올 sRGB). 빛 세기 screenStrength로 나눠 스스로 빛나는 색을 거꾸로 셈한다(screen_mat)
+# 모니터 화면에 보일 색(화면에 나올 sRGB). 빛 세기 screenStrength로 나눠 스스로 빛나는 색을 거꾸로 셈한다(screen_mat).
+# 색은 여섯째 판 그대로다(유호님 12-06 「전보다 훨씬좋네」 뒤 겉을 지킨다). 일곱째 굽기는 지도 윤곽과 화면 크기만 고쳤다
 SCREEN_SHOW = {'sea': '#13223A', 'land': '#DCCFAD', 'route': '#52D9C3', 'ship': '#F2F4F1'}
+SCREEN_WH = (0.0200, 0.0115)   # 모니터 화면(m). 12-06 일곱째 굽기: 2.56 × 1.60cm(실제로 치면 80cm 넘는 큰 화면)에서 27인치쯤으로
 
 
 def screen_mat():
     """앞을 보는 모니터 화면: 꺼져 있으면 짙은 유리. 켜지면 어두운 남색 바다 위에 밝은 두 대륙(왼쪽 동아시아와 일본, 오른쪽 북아메리카)이
-    서고, 부산에서 LA로 가는 뱃길 한 호가 그어진다(양 끝에 꽉 찬 작은 항구 점). 선이 LA에 닿으면 도착 쪽에 아주 작은 흰 컨테이너선
-    실루엣이 함께 나타난다. 그림은 지도.py가 만든 screen-land.png(땅)와 screen-ink.png(R 선과 점, G 선을 따라 가는 자리값, B 배)다.
+    서고, 부산에서 LA로 가는 뱃길 한 호가 그어진다(양 끝에 꽉 찬 작은 항구 점). 선이 뱃길 62% 자리에 닿으면 그 위에 얹힌 작은 흰
+    컨테이너선 실루엣이 함께 나타난다(12-06 일곱째 굽기. 그 전에는 도착 쪽 뱃길 아래 바다에 따로 떴다). 그림은 지도.py가 만든 screen-land.png(땅)와 screen-ink.png(R 선과 점, G 선을 따라 가는 자리값, B 배)다.
     (12-06 다섯째 맹검 「모니터의 흰 선이 의미 없는 물결선」 뒤: 옛 화면은 땅 #3F5D79와 바다 #1E3550의 밝기 차가 작아 선만 떠 보였다.)"""
     m, nt, b, out = M.new_mat('trade-screen'); N = nt.nodes; L = nt.links
     b.inputs['Base Color'].default_value = (*lin('#141922'), 1); b.inputs['Roughness'].default_value = 0.14
     b.inputs['Specular IOR Level'].default_value = 0.55
-    W_, H_ = 0.0256, 0.0160
+    W_, H_ = SCREEN_WH
     u, v = uv_of(N, L, W_, H_)
     land = tex(N, L, image('screen-land.png'), u, v)
     ink = tex(N, L, image('screen-ink.png'), u, v)
@@ -355,7 +468,10 @@ def port_view(R):
     xc_ = xd + ut * math.sin(th)
     cr = bpy.data.objects.new('trade:crane', None); M.link(cr); cr.location = P(xc_, yc_, 2.12); cr.rotation_euler = (0, 0, th)
     cm_ = view_mat('crane', '#4D6884', 0.36); hm = view_mat('crane-house', '#F1EFEA', 0.25)
-    hb = M.P_('craneRaise', 0.20); ha = hb * 0.5     # 팔과 꼭대기를 올린 높이(cm): 컨테이너가 내려오는 길이가 늘어 움직임이 잘 보인다
+    # 팔과 꼭대기를 올린 높이(cm): 컨테이너가 내려오는 길이가 늘어 움직임이 잘 보인다. 12-06 일곱째 굽기: 바다 쪽 팔 끝(2.0cm)이
+    # 창틀 위에 잘렸다(여섯째 맹검 「창 바로 밖 크레인이 잘렸다」). 팔을 수레 바로 너머(craneBoom)까지로 줄이고 올림을 낮춰
+    # 크레인 전체가 창틀 안에 들어오게 했다(무대.py --dry의 craneFit이 화면에서 창 안쪽과의 여유를 잰다)
+    hb = M.P_('craneRaise', 0.08); ha = hb * 0.5; bend = M.P_('craneBoom', 1.45)
 
     def lb(nm, x0, x1, y0, y1, z0, z1, mat):
         o = M.box('trade:crane-' + nm, x0 * 0.01, x1 * 0.01, y0 * 0.01, y1 * 0.01, z0 * 0.01, z1 * 0.01, [mat], bevel=0.0, seg=1)
@@ -367,7 +483,7 @@ def port_view(R):
         lb(f'tie{sx}', sx * 0.24 - 0.02, sx * 0.24 + 0.02, -0.22, 0.22, 0.40 + ha, 0.45 + ha, cm_)
     for sy in (-1, 1):
         lb(f'cross{sy}', -0.27, 0.27, sy * 0.22 - 0.03, sy * 0.22 + 0.03, 0.86 + hb, 0.94 + hb, cm_)
-    lb('boom', -0.05, 0.05, -0.60, 2.00, 1.00 + hb, 1.08 + hb, cm_)
+    lb('boom', -0.05, 0.05, -0.60, bend, 1.00 + hb, 1.08 + hb, cm_)
     lb('house', -0.10, 0.10, -0.52, -0.24, 1.08 + hb, 1.22 + hb, hm)
     lb('trolley', -0.07, 0.07, ut - 0.10, ut + 0.10, 0.92 + hb, 1.00 + hb, cm_)
     for sx in (-1, 1):
@@ -375,7 +491,7 @@ def port_view(R):
             beam(f'trade:crane-a{sx}{sy}', (sx * 0.0020, sy * 0.0022, 0.0094 + hb * 0.01), (sx * 0.0018, 0.0, 0.0150 + ha * 0.01), 0.0004, [cm_],
                  parent=cr)
     lb('apex', -0.20, 0.20, -0.03, 0.03, 1.47 + ha, 1.53 + ha, cm_)
-    for i, yb in enumerate((-0.0055, 0.0115, 0.0190)):
+    for i, yb in enumerate((-0.0055, 0.0115 * bend / 2.0, 0.0190 * bend / 2.0)):
         beam(f'trade:crane-stay{i}', (0.0, 0.0, 0.0150 + ha * 0.01), (0.0, yb, 0.0108 + hb * 0.01), 0.00022, [cm_], parent=cr)
     # 내려놓을 컨테이너(움직임은 anim_trade): 원점이 밑면 가운데, 끝 자리는 윗줄 빈칸. 위에 매다는 틀, 수레 밑에서 곧은 줄 하나
     pv = bpy.data.objects.new('trade:drop', None); M.link(pv); pv.location = P(xd, ysc, 2.29); M.OBJ['drop'] = pv
@@ -403,48 +519,80 @@ def export_box(R, nm, x0, x1, y0, y1, z0, z1):
     R.box(nm + '-tapeR', x1 - 0.004, x1 + 0.010, yc - tw / 2, yc + tw / 2, z1 - 0.26, z1 + 0.002, [tape], bevel=0.0)
 
 
-def cabinet_goods(R):
-    """낮은 장 위: 왼쪽 끝에 닫힌 수출 상자 하나, 가운데에서 오른쪽으로 화장품 견본 셋(뚜껑이 금빛인 흰 세럼 병, 흰 펌프를 단 분홍 병,
-    금빛 뚜껑의 민트 크림 단지)을 사이를 두고 한 줄로(이 일터는 화장품 수출 회사의 해외영업팀이다).
-    12-06 다섯째 맹검 「장 위 소품이 뭉개져 보인다」 뒤: 병 셋과 단지 둘을 병 둘과 단지 하나로 줄이고 1.3배쯤 키웠다. 몸과 뚜껑의
-    윗면 · 아랫면 모서리는 곧게 꺾이고(사이 각 90도) 0.1mm 모깎기에 빛이 맺혀 모서리가 또렷하다."""
+def cabinet_office(R):
+    """낮은 장 위의 사무 물건(12-06 여섯째 맹검 「왼쪽 장 위 병들이 정체불명」 뒤 화장품 견본과 수출 상자를 뺐다): 왼쪽 끝에 세운 색 바인더
+    넷(청록, 테라코타, 모래, 남회색. 등에 글자도 손가락 구멍도 없다), 가운데에 흰 종이가 든 두 단 서류함, 오른쪽에 작은 화분.
+    바인더는 창 너머 배와 컨테이너 더미보다 낮게 보이는 키(0.92cm)라 항구를 가리지 않는다."""
     top = 1.90
-    export_box(R, 'box-cab', -5.48, -4.40, 3.18, 3.98, top, top + 0.66)
-    def gloss(nm, hx): return M.plain(nm, hx, rough=0.18, spec=0.55, coat=0.5)
-    frost, blush, mint = gloss('cos-frost', '#F2EEE8'), gloss('cos-blush', '#E9C3BA'), gloss('cos-mint', '#CFE2D6')
-    gold = M.plain('cos-gold', '#CFA960', rough=0.3, metal=1.0); capw = M.clay('cos-capw', '#F7F5F1', rough=0.35, sss=0.1, bump=0.0)
-    cm = 0.01; edge = M.P_('cosBevel', 0.0001)
-    items = [   # (이름, x, y, 몸 단면[(반지름, 높이) cm], 몸 재질, 뚜껑 단면[(반지름, 높이)], 뚜껑 재질)
-        ('serum', -3.78, 3.52, [(0.17, 0.0), (0.17, 0.62), (0.085, 0.70)], frost, [(0.10, 0.69), (0.10, 0.93)], gold),
-        ('pump', -3.06, 3.50, [(0.20, 0.0), (0.20, 0.54), (0.09, 0.62)], blush, [(0.075, 0.61), (0.075, 0.71)], capw),
-        ('jar', -2.22, 3.50, [(0.27, 0.0), (0.27, 0.20)], mint, [(0.285, 0.19), (0.285, 0.32)], gold)]
-    for nm, x, y, body, bm, cap, cmat in items:
-        prof = [(0, 0)] + [(r * cm, z * cm) for r, z in body] + [(0, body[-1][1] * cm)]
-        R.add(M.lathe(f'trade:cos-{nm}', prof, [bm], loc=R.P(x, y, top), seg=48, bevel=edge))
-        (r0, z0), (r1, z1) = cap
-        R.add(M.lathe(f'trade:cos-{nm}-cap', [(0, z0 * cm), (r0 * cm, z0 * cm), (r1 * cm, z1 * cm), (0, z1 * cm)],
-                      [cmat], loc=R.P(x, y, top), seg=48, bevel=edge))
-    # 펌프 머리: 목(가는 기둥) 위에 앞(-y)으로 짧게 나온 각진 누름 머리
-    px_, py_ = -3.06, 3.50
-    R.add(M.lathe('trade:cos-pump-stem', [(0, 0.71 * cm), (0.03 * cm, 0.71 * cm), (0.03 * cm, 0.80 * cm), (0, 0.80 * cm)], [capw],
-                  loc=R.P(px_, py_, top), seg=24))
-    R.box('cos-pump-head', px_ - 0.055, px_ + 0.055, py_ - 0.24, py_ + 0.06, top + 0.80, top + 0.88, [capw], bevel=0.08, seg=2)
+    x = -5.48
+    for i, c in enumerate((TEAL, TERRA, SAND, SLATE)):
+        R.box(f'binder{i}', x, x + 0.17, 3.12, 3.92, top, top + 0.92,
+              [M.clay(f'binder-{i}', c, rough=0.5, sss=0.0, bump=0.0, spec=0.35)], bevel=0.22, seg=2)
+        x += 0.20
+    # 두 단 서류함: 남회색 판 상자(앞이 낮다) 둘을 가는 기둥 넷으로 띄워 쌓고, 칸마다 흰 종이 몇 장이 앞으로 조금 나온다
+    tray = M.clay('tray', '#56687C', rough=0.45, sss=0.0, bump=0.0, spec=0.4)
+    paper = M.clay('tray-paper', '#F6F3EC', rough=0.85, sss=0.1, bump=0.0)
+    tx0, tx1, ty0, ty1 = -3.95, -3.00, 3.18, 3.94
+    for k, z0 in enumerate((top, top + 0.30)):
+        R.box(f'tray{k}-floor', tx0, tx1, ty0, ty1, z0, z0 + 0.04, [tray], bevel=0.08, seg=2)
+        R.box(f'tray{k}-back', tx0, tx1, ty1 - 0.04, ty1, z0, z0 + 0.20, [tray], bevel=0.05, seg=2)
+        for s, a0, a1 in (('L', tx0, tx0 + 0.04), ('R', tx1 - 0.04, tx1)):
+            R.box(f'tray{k}-side{s}', a0, a1, ty0, ty1, z0, z0 + 0.20, [tray], bevel=0.05, seg=2)
+        R.box(f'tray{k}-lip', tx0, tx1, ty0, ty0 + 0.04, z0, z0 + 0.09, [tray], bevel=0.04, seg=2)
+        R.box(f'tray{k}-paper', tx0 + 0.07, tx1 - 0.07, ty0 - 0.03, ty1 - 0.07, z0 + 0.04, z0 + 0.10, [paper], bevel=0.03, seg=2)
+    for i, (a, b_) in enumerate(((tx0 + 0.02, ty0 + 0.10), (tx1 - 0.06, ty0 + 0.10), (tx0 + 0.02, ty1 - 0.06), (tx1 - 0.06, ty1 - 0.06))):
+        R.box(f'tray-post{i}', a, a + 0.04, b_ - 0.04, b_, top + 0.04, top + 0.30, [tray], bevel=0.0)
+    # 작은 화분: 흰 화분에 짙은 흙, 좁은 잎 다섯
+    pot = M.clay('pot', '#EFEBE3', sss=0.2); px, py = -2.05, 3.50
+    R.add(M.lathe('trade:mini-pot', [(0, 0), (0.0020, 0), (0.0026, 0.0036), (0.0023, 0.0036), (0.0022, 0.0032), (0, 0.0032)],
+                  [pot, M.clay('soil', '#5B4636', rough=0.9, sss=0.0)], loc=R.P(px, py, top),
+                  face=lambda p: 1 if (p.normal.z > 0.9 and 0.0030 < p.center.z < 0.0035) else 0))
+    leaf = M.clay('leaf', '#5D8F4F', rough=0.55, sss=0.25, bump=0.0)
+    for i, (az, tilt, ln) in enumerate([(10, 22, 0.62), (80, 30, 0.55), (150, 18, 0.66), (225, 32, 0.52), (300, 24, 0.60)]):
+        o = M.leaf_obj(f'trade:mini-leaf{i}', R.P(px, py, top + 0.30), math.radians(az), math.radians(tilt), ln * 0.01, leaf)
+        o.scale = (0.32, 0.6, 1.0); R.add(o)
 
 
-def pallet(R):
-    """낮은 장과 책상 사이의 낮은 팔레트(속이 찬 받침에 윗판 넷, 앞에서 구멍이 보이지 않는다)와 그 위에 단정하게 쌓은 수출 상자 둘."""
-    pine = M.clay('pallet', '#D8BB8C', rough=0.82, sss=0.05, bump=0.0)
-    px0, px1, py0, py1 = -0.92, 0.36, 2.95, 4.05
-    R.box('pallet-base', px0 + 0.05, px1 - 0.05, py0 + 0.05, py1 - 0.05, 0.0, 0.09, [pine], bevel=0.15)
-    n, gap = 4, 0.05; w = (py1 - py0 - gap * (n - 1)) / n
-    for i in range(n):
-        a = py0 + i * (w + gap)
-        R.box(f'pallet-board{i}', px0, px1, a, a + w, 0.09, 0.15, [pine], bevel=0.12)
-    export_box(R, 'box-p0', px0 + 0.06, px1 - 0.06, py0 + 0.07, py1 - 0.07, 0.15, 0.79)
-    export_box(R, 'box-p1', px0 + 0.16, px1 - 0.16, py0 + 0.15, py1 - 0.15, 0.79, 1.31)
+def meet_chair(R, nm, x, y, yaw, wood_, z0=0.0):
+    """회의 의자: 가는 나무 다리 넷, 천 씌운 좌판(위 1.55cm, 실제로 치면 45cm쯤)과 조금 뒤로 기운 등받이(위 2.85cm).
+    의자 좌표에서 앉는 사람은 +y를 보고 등받이는 -y 쪽이다(사무 의자와 같다). 뒷다리는 등받이 기둥으로 이어진다."""
+    fab = M.clay('meet-fabric', '#C9774F', rough=0.75, sss=0.05, bump=0.0, spec=0.25)
+    ch = bpy.data.objects.new(f'trade:{nm}', None); M.link(ch); ch.location = R.P(x, y, z0); ch.rotation_euler = (0, 0, math.radians(yaw))
+
+    def part(o):
+        o.parent = ch; R.objs.append(o); return o
+    cm = 0.01; hw, d0, d1 = 0.72, -0.70, 0.70
+    for i, (lx, ly) in enumerate(((-hw + 0.10, d0 + 0.10), (hw - 0.10, d0 + 0.10), (-hw + 0.10, d1 - 0.10), (hw - 0.10, d1 - 0.10))):
+        top_ = 2.30 if ly < 0 else 1.33
+        part(M.box(f'trade:{nm}-leg{i}', (lx - 0.045) * cm, (lx + 0.045) * cm, (ly - 0.045) * cm, (ly + 0.045) * cm, 0.0, top_ * cm,
+                   [wood_], bevel=0.0001, seg=2))
+    part(M.box(f'trade:{nm}-frame', -hw * cm, hw * cm, d0 * cm, d1 * cm, 1.18 * cm, 1.33 * cm, [wood_], bevel=0.0002, seg=2))
+    part(M.box(f'trade:{nm}-seat', (-hw + 0.02) * cm, (hw - 0.02) * cm, (d0 + 0.02) * cm, (d1 + 0.04) * cm, 1.33 * cm, 1.55 * cm, [fab],
+               bevel=0.0006, seg=3))
+    bk = part(M.box(f'trade:{nm}-back', (-hw + 0.04) * cm, (hw - 0.04) * cm, -0.07 * cm, 0.07 * cm, 0.0, 1.05 * cm, [fab],
+                    bevel=0.0005, seg=3, origin=(0, 0, 0)))
+    bk.location = (0.0, (d0 + 0.10) * cm, 1.80 * cm); bk.rotation_euler = (math.radians(6.0), 0.0, 0.0)
 
 
-def office_chair(R, x, y, yaw):
+def meeting_area(R, oak):
+    """앞 왼쪽의 바이어 회의 자리(12-06 여섯째 맹검 「바닥 3분의 2가 비고 가구가 뒷벽에만 몰렸다」 뒤): 민무늬 러그 위에 작은 둥근
+    회의 탁자(지름 2.3cm, 실제로 치면 70cm쯤, 높이 2.4cm)와 탁자를 사이에 두고 마주 보는 의자 둘. 탁자 다리는 가운데 기둥 하나와
+    꽉 찬 둥근 받침이다(구멍 · 고리 없음). 몽글이 걷는 길(방 가운데와 앞 오른쪽)은 비워 둔다."""
+    dark = M.clay('meet-metal', '#3A3D44', rough=0.4, sss=0.0, bump=0.0, spec=0.4)
+    rug = M.clay('trade-rug', '#A3BBB5', rough=0.95, sss=0.0, bump=0.0, spec=0.12)
+    R.box('rug', M.P_('rugX0', -6.00), M.P_('rugX1', -1.20), M.P_('rugY0', -4.55), M.P_('rugY1', -0.85), 0.0, 0.05, [rug], bevel=0.12, seg=2)
+    zr = 0.05; tx, ty = M.P_('meetX', -3.60), M.P_('meetY', -2.70); tr = 1.15; zt = 2.40; cm = 0.01
+    R.add(M.lathe('trade:meet-top', [(0, 0), (tr * cm, 0), (tr * cm, 0.12 * cm), (0, 0.12 * cm)], [oak], loc=R.P(tx, ty, zt - 0.12), seg=64,
+                  bevel=0.0004))
+    hcol = zt - 0.12 - zr - 0.08
+    R.add(M.lathe('trade:meet-column', [(0, 0), (0.11 * cm, 0), (0.11 * cm, hcol * cm), (0, hcol * cm)], [dark], loc=R.P(tx, ty, zr + 0.08), seg=32))
+    R.add(M.lathe('trade:meet-foot', [(0, 0), (0.62 * cm, 0), (0.60 * cm, 0.05 * cm), (0.50 * cm, 0.08 * cm), (0, 0.08 * cm)], [dark],
+                  loc=R.P(tx, ty, zr), seg=64))
+    meet_chair(R, 'meet-chairA', tx - 1.55, ty, -90.0, oak, zr)
+    meet_chair(R, 'meet-chairB', tx + 1.55, ty, 90.0, oak, zr)
+
+
+def office_chair(R, x, y, yaw, scale=1.0):
     """사무 의자(12-05 넷째 맹검 「바퀴 · 팔걸이 없는 흡착판 기둥 의자가 책상 오른쪽 다리에 걸려 앉을 수 없는 위치」 뒤):
     바퀴 달린 다섯 갈래 받침, 가스 기둥, 좌판, 팔걸이 둘, 조금 뒤로 기운 등받이. 책상 무릎 자리 가운데 앞에 조금 빼 두고
     보는 쪽으로 yaw도 돌렸다. 의자 좌표는 앉는 사람이 책상(+y)을 보는 방향이고 등받이가 -y 쪽이다.
@@ -453,6 +601,7 @@ def office_chair(R, x, y, yaw):
     blk = M.plain('chair-black', '#2C2E33', rough=0.45, spec=0.4)
     chrome = M.plain('chair-chrome', '#C4C8CE', rough=0.22, metal=0.85, spec=0.5)
     ch = bpy.data.objects.new('trade:chair', None); M.link(ch); ch.location = R.P(x, y, 0.0); ch.rotation_euler = (0, 0, math.radians(yaw))
+    ch.scale = (scale, scale, scale)     # 12-06 일곱째 굽기: 1.12배(「작은 의자 앞의 거대한 모니터」)
 
     def part(o):
         o.parent = ch; R.objs.append(o); return o
@@ -496,27 +645,30 @@ def furnish_trade(R):
         R.box(f'side-{nm}', xx - 0.03, xx + 0.03, 2.98, 3.05, 0.95, 1.35, [M.plain('bar', '#C9C3B6', rough=0.3, metal=1.0)], bevel=0.02, seg=2)
     trade_window(R)
     port_view(R)
-    cabinet_goods(R)
-    pallet(R)
-    # 책상(오른쪽 뒤, 벽을 보고 앉는 자리)과 앞을 보는 모니터
-    R.box('desk-top', 0.55, 4.55, 1.50, 4.12, 2.25, 2.50, [oak], bevel=0.5)
-    R.box('desk-legL', 0.65, 0.88, 1.62, 4.02, 0.0, 2.25, [oak], bevel=0.3)
-    R.box('desk-legR', 4.22, 4.45, 1.62, 4.02, 0.0, 2.25, [oak], bevel=0.3)
-    R.box('desk-back', 0.88, 4.22, 3.80, 4.02, 0.9, 2.25, [oak], bevel=0.2)
+    cabinet_office(R)
+    # 책상: 12-06 일곱째 굽기에 뒷벽에서 앞으로 당겨 방 가운데 오른쪽에 두었다(벽을 보고 앉는 자리, 앉는 사람을 보는 모니터).
+    # 모니터는 화면 2.0 × 1.15cm(실제로 치면 27인치쯤), 의자는 1.12배(좌판 높이가 책상 높이의 0.67)로 서로 맞췄다
+    dx0, dx1, dy0, dy1 = 0.80, 4.40, 0.95, 3.15
+    R.box('desk-top', dx0, dx1, dy0, dy1, 2.25, 2.50, [oak], bevel=0.5)
+    R.box('desk-legL', dx0 + 0.10, dx0 + 0.33, dy0 + 0.12, dy1 - 0.10, 0.0, 2.25, [oak], bevel=0.3)
+    R.box('desk-legR', dx1 - 0.33, dx1 - 0.10, dy0 + 0.12, dy1 - 0.10, 0.0, 2.25, [oak], bevel=0.3)
+    R.box('desk-back', dx0 + 0.33, dx1 - 0.33, dy1 - 0.32, dy1 - 0.12, 0.9, 2.25, [oak], bevel=0.2)
     dark = M.clay('monitor', '#2E2F34', rough=0.45, sss=0.0, bump=0.0, spec=0.4)
-    mx_ = 2.55
-    R.box('mon-foot', mx_ - 0.55, mx_ + 0.55, 2.95, 3.55, 2.50, 2.57, [dark], bevel=0.2)
-    R.box('mon-neck', mx_ - 0.09, mx_ + 0.09, 3.28, 3.40, 2.57, 3.10, [dark], bevel=0.05)
-    R.box('mon-body', mx_ - 1.42, mx_ + 1.42, 3.06, 3.20, 2.98, 4.80, [dark], bevel=0.3)
+    mx_, my_ = 2.60, 2.45
+    sw_, sh_ = SCREEN_WH[0] * 100, SCREEN_WH[1] * 100
+    zc = 2.50 + 0.42 + sh_ / 2 + 0.06
+    R.box('mon-foot', mx_ - 0.45, mx_ + 0.45, my_ - 0.22, my_ + 0.30, 2.50, 2.56, [dark], bevel=0.15)
+    R.box('mon-neck', mx_ - 0.08, mx_ + 0.08, my_ + 0.07, my_ + 0.17, 2.56, zc, [dark], bevel=0.04)
+    R.box('mon-body', mx_ - sw_ / 2 - 0.06, mx_ + sw_ / 2 + 0.06, my_ - 0.06, my_ + 0.07, zc - sh_ / 2 - 0.06, zc + sh_ / 2 + 0.06, [dark], bevel=0.2)
     sm, (sw, sh) = screen_mat()
-    scr = M.quad('trade:screen', sw, sh, [sm], loc=R.P(mx_, 3.05, 3.89), plane='XZ'); R.add(scr)
+    scr = M.quad('trade:screen', sw, sh, [sm], loc=R.P(mx_, my_ - 0.065, zc), plane='XZ'); R.add(scr)
     M.OBJ['screen_mat'] = sm
     # 키보드와 마우스: 옅은 회색 몸에 한 단 짙은 회색 자판 면(잔 자판 무늬는 두지 않는다)
     kbd = M.clay('kbd', '#CBCFD5', rough=0.5, sss=0.0, bump=0.0, spec=0.35)
-    R.box('keyboard', mx_ - 0.80, mx_ + 0.80, 1.92, 2.42, 2.50, 2.60, [kbd], bevel=0.15)
-    R.box('keyfield', mx_ - 0.72, mx_ + 0.72, 1.99, 2.35, 2.60, 2.615, [M.clay('kbd-keys', '#A9AFB8', rough=0.55, sss=0.0, bump=0.0, spec=0.3)], bevel=0.0)
-    R.box('mouse', mx_ + 0.98, mx_ + 1.20, 1.98, 2.34, 2.50, 2.60, [kbd], bevel=0.45, seg=4)
-    office_chair(R, mx_, M.P_('chairY', 1.05), M.P_('chairYaw', 15.0))
+    R.box('keyboard', mx_ - 0.75, mx_ + 0.75, 1.25, 1.70, 2.50, 2.59, [kbd], bevel=0.12)
+    R.box('keyfield', mx_ - 0.68, mx_ + 0.68, 1.31, 1.64, 2.59, 2.603, [M.clay('kbd-keys', '#A9AFB8', rough=0.55, sss=0.0, bump=0.0, spec=0.3)], bevel=0.0)
+    R.box('mouse', mx_ + 0.95, mx_ + 1.15, 1.30, 1.64, 2.50, 2.59, [kbd], bevel=0.4, seg=4)
+    office_chair(R, mx_, M.P_('chairY', 0.20), M.P_('chairYaw', 12.0), M.P_('chairScale', 1.12))
     # 서류함(오른쪽 구석): 흰 몸에 청록 서랍 셋, 서랍마다 같은 크기 · 같은 자리(가로 가운데, 서랍 높이 가운데)의 가는 금속 막대 손잡이.
     # 12-06 다섯째 맹검 「초록 서랍장 손잡이의 두께와 크기가 제각각」 뒤: 굵은 점토 막대(단면 0.9mm)와 흰 이름표 틀을 빼고, 지름 0.6mm
     # 둥근 막대를 짧은 기둥 둘로 서랍 앞판에서 1mm 띄웠다. 거칠기 0.32의 무광 은빛이라 세 손잡이의 반사가 고르다
@@ -524,14 +676,14 @@ def furnish_trade(R):
     steel = M.plain('cab-pull', '#C9CDD2', rough=M.P_('pullRough', 0.32), metal=1.0, spec=0.5)
     pr, pl, pd = 0.030, 0.56, 0.10           # 막대 반지름, 길이, 앞판에서 띄운 거리(cm)
     for i in range(3):
-        z0 = 0.18 + 0.86 * i; zc = z0 + 0.39; xc = 5.46; yf = 2.74
+        z0 = 0.18 + 0.86 * i; zc_ = z0 + 0.39; xc = 5.46; yf = 2.74
         R.box(f'cab-dr{i}', 4.90, 6.02, 2.74, 2.82, z0, z0 + 0.78, [M.clay('cab-front', TEAL, bump=0.0)], bevel=0.12)
         bar = M.lathe(f'trade:cab-pull{i}', [(0, 0), (pr * 0.01, 0), (pr * 0.01, pl * 0.01), (0, pl * 0.01)], [steel],
-                      loc=R.P(xc - pl / 2, yf - pd, zc), seg=24, bevel=0.00004)
+                      loc=R.P(xc - pl / 2, yf - pd, zc_), seg=24, bevel=0.00004)
         bar.rotation_euler = (0.0, math.radians(90.0), 0.0); R.add(bar)
         for s in (-1, 1):
             post = M.lathe(f'trade:cab-post{i}{"LR"[s > 0]}', [(0, 0), (0.022 * 0.01, 0), (0.022 * 0.01, (pd + 0.01) * 0.01), (0, (pd + 0.01) * 0.01)],
-                           [steel], loc=R.P(xc + s * (pl / 2 - 0.07), yf - pd, zc), seg=16)
+                           [steel], loc=R.P(xc + s * (pl / 2 - 0.07), yf - pd, zc_), seg=16)
             post.rotation_euler = (math.radians(-90.0), 0.0, 0.0); R.add(post)
     # 서류함 위 화분
     pot = M.clay('pot', '#EFEBE3', sss=0.2)
@@ -542,7 +694,7 @@ def furnish_trade(R):
     leaf = M.clay('leaf', '#5D8F4F', rough=0.55, sss=0.25, bump=0.0)
     for i, (az, tilt, ln) in enumerate([(20, 26, 1.9), (85, 34, 1.7), (150, 22, 2.1), (215, 36, 1.6), (280, 28, 1.9), (330, 14, 2.2)]):
         R.add(M.leaf_obj(f'trade:leaf{i}', R.P(px, py, 3.45), math.radians(az + 180), math.radians(tilt), ln * 0.01, leaf))
-    M.tiles(R, DOTS['trade-office'])
+    meeting_area(R, oak)
 
 
 def anim_trade(R, on=True):
@@ -550,7 +702,7 @@ def anim_trade(R, on=True):
     keyv(sm, 'screen_on', [(5, 0.0), (13, 1.0)])
     keyv(sm, 'route_p', [(13, -0.05), (38, 1.02)])
     # 창밖 크레인이 컨테이너 하나를 배 윗줄 빈칸에 내려놓는다: 10프레임에 수레 바로 밑에서 출발해 34프레임(1.13초, thud)에 닿고 멈춘다
-    pv = M.OBJ['drop']; end = pv.location.copy(); lift = M.P_('dropLift', 0.0055 + M.P_('craneRaise', 0.20) * 0.01); t = ACT['trade-office'][0]
+    pv = M.OBJ['drop']; end = pv.location.copy(); lift = M.P_('dropLift', 0.0055 + M.P_('craneRaise', 0.08) * 0.01); t = ACT['trade-office'][0]
     M.key(pv, 'location', [(10, end + Vector((0, 0, lift))), (t, end)])
     M.key(pv, 'rotation_euler', [(10, Vector((0, 0, math.radians(4.0)))), (t, Vector((0, 0, 0)))])
     # 줄 길이(cm) = 수레 밑에서 매다는 틀 윗면까지. 컨테이너와 같은 두 열쇠 · 같은 손잡이라 줄 끝이 틀에 붙어 따라간다
@@ -566,34 +718,38 @@ def lobby_hotel(R):
     가방은 앞면이 카메라 쪽으로 3/4쯤 보이게 30도 돌려 데스크 앞 왼쪽에 세웠다(손잡이는 접힌 채).
     12-06 다섯째 맹검(「소파가 오른쪽 사선 벽에 끼어 보이고 그 뒤 협탁이 틈에 갇혀 보인다」) 뒤: 사이드 테이블과 꽃병을 빼고,
     소파를 오른쪽 벽에서 떼어 오른쪽 앞 빈 바닥으로 옮겨 hSofaYaw만큼 돌렸다(앉는 쪽이 데스크와 카메라 쪽, 왼쪽 앞을 본다).
-    소파 원점은 바닥 위 소파 가운데이고, 소파 좌표 -x가 앉는 쪽, +x가 등받이, ±y가 두 팔걸이다."""
+    소파 원점은 바닥 위 소파 가운데이고, 소파 좌표 -x가 앉는 쪽, +x가 등받이, ±y가 두 팔걸이다.
+    12-06 여섯째 맹검(「노란 여행 가방만 한 인형 크기 소파」) 뒤 일곱째 굽기: 같은 가죽 · 방석 · 받침 재질과 같은 짜임으로 실제 비례까지 키웠다.
+    기내용 가방(키 1.99cm = 55cm)에 견줘 좌판 1.55cm(43cm), 팔걸이 2.20cm(61cm), 등받이 3.05cm(84cm), 깊이 2.40cm, 길이 3.60cm(가방 폭의
+    세 배 남짓). 이 크기는 오른쪽 앞 빈 바닥에 비스듬히 둘 자리가 없어(데스크와 바닥 앞 끝 사이 3.35cm) 곧게 선 오른쪽 벽에 나란히
+    붙였다(벽과 0.10cm). 앉는 쪽이 방 가운데와 데스크를 본다."""
     leather = M.clay('sofa', '#C68A5C', rough=0.55, sss=0.10, bump=0.0, spec=0.35)
     cushion = M.clay('sofa-cushion', '#D39B6E', rough=0.6, sss=0.12, bump=0.0, spec=0.30)
     plinth = M.clay('sofa-plinth', '#6E5341', rough=0.5, sss=0.0, bump=0.0)
     so = bpy.data.objects.new('hotel:sofa', None); M.link(so)
-    # 자리는 무대.py --dry로 재어 골랐다(12-06): 오른쪽 벽과 0.51cm, 바닥 앞 끝과 0.42cm, 데스크 몸통과 0.53cm 떨어지고,
-    # 화면에서 데스크와 겹치지 않는다(22도. 25도부터 소파 뒤 모서리가 데스크 오른쪽 아래 귀퉁이에 걸린다)
-    so.location = R.P(M.P_('hSofaX', 4.42), M.P_('hSofaY', -2.98), 0.0); so.rotation_euler = (0, 0, math.radians(M.P_('hSofaYaw', 22.0)))
+    xb, xf = 1.20, -1.20                       # 등받이 쪽, 앉는 쪽 앞 끝(소파 깊이 2.4cm)
+    y0_, y1_ = -1.80, 1.80                     # 두 팔걸이 바깥(소파 길이 3.6cm)
+    fx1 = (R.inner[1] - R.cx) * 100.0          # 오른쪽 벽 안쪽 면(방 좌표 cm)
+    so.location = R.P(M.P_('hSofaX', fx1 - M.P_('hSofaGap', 0.10) - xb), M.P_('hSofaY', -3.00), 0.0)
+    so.rotation_euler = (0, 0, math.radians(M.P_('hSofaYaw', 0.0)))
 
     def sbox(nm, x0, x1, y0, y1, z0, z1, mats, bevel_mm, seg=4):   # 소파 좌표 cm, 모깎기 mm
         o = M.box(f'hotel:sofa-{nm}', x0 * 0.01, x1 * 0.01, y0 * 0.01, y1 * 0.01, z0 * 0.01, z1 * 0.01, mats, bevel=bevel_mm * 0.001, seg=seg, parent=so)
         R.objs.append(o); return o
-    xb, xf = 0.80, -0.80                       # 등받이 쪽, 앉는 쪽 앞 끝(소파 깊이 1.6cm)
-    y0_, y1_ = -1.40, 1.40                     # 두 팔걸이 바깥(소파 길이 2.8cm)
-    sbox('plinth', xf + 0.12, xb - 0.05, y0_ + 0.12, y1_ - 0.12, 0.0, 0.16, [plinth], 0.3, 3)
-    sbox('body', xf, xb, y0_, y1_, 0.16, 0.80, [leather], 1.6)
-    sbox('back', xb - 0.48, xb, y0_, y1_, 0.70, 2.05, [leather], 2.0)
-    for nm, a0, a1 in (('armF', y0_, y0_ + 0.42), ('armB', y1_ - 0.42, y1_)):
-        sbox(nm, xf, xb, a0, a1, 0.70, 1.52, [leather], 1.8)
-    for nm, a0, a1 in (('seatF', y0_ + 0.44, -0.02), ('seatB', 0.02, y1_ - 0.44)):
-        sbox(nm, xf + 0.04, xb - 0.46, a0, a1, 0.80, 1.16, [cushion], 1.6)
-        sbox(nm + '-back', xb - 0.88, xb - 0.46, a0, a1, 1.12, 1.98, [cushion], 1.8)
+    sbox('plinth', xf + 0.16, xb - 0.08, y0_ + 0.16, y1_ - 0.16, 0.0, 0.20, [plinth], 0.4, 3)
+    sbox('body', xf, xb, y0_, y1_, 0.20, 1.08, [leather], 2.3)
+    sbox('back', xb - 0.62, xb, y0_, y1_, 0.98, 3.05, [leather], 2.8)
+    for nm, a0, a1 in (('armF', y0_, y0_ + 0.56), ('armB', y1_ - 0.56, y1_)):
+        sbox(nm, xf, xb, a0, a1, 0.98, 2.20, [leather], 2.5)
+    for nm, a0, a1 in (('seatF', y0_ + 0.58, -0.03), ('seatB', 0.03, y1_ - 0.58)):
+        sbox(nm, xf + 0.06, xb - 0.60, a0, a1, 1.08, 1.55, [cushion], 2.2)
+        sbox(nm + '-back', xb - 1.18, xb - 0.60, a0, a1, 1.50, 2.86, [cushion], 2.5)
     M.OBJ['sofa'] = so
     # 여행 가방: 겨자색 단단한 가방(끌 손잡이는 접어 넣었다). 원점은 바닥 위 가방 가운데, 가방 좌표 -y가 앞면(세로 골 둘)이다
     shell_ = M.clay('suitcase', '#E2B14E', rough=0.42, sss=0.05, bump=0.0, spec=0.45)
     dark = M.clay('suitcase-dark', '#3A3430', rough=0.4, sss=0.0, bump=0.0, spec=0.4)
     case = bpy.data.objects.new('hotel:case', None); M.link(case)
-    case.location = R.P(M.P_('hCaseX', -3.45), M.P_('hCaseY', -2.35), 0.0); case.rotation_euler = (0, 0, math.radians(M.P_('hCaseYaw', 30.0)))
+    case.location = R.P(M.P_('hCaseX', -3.15), M.P_('hCaseY', -2.10), 0.0); case.rotation_euler = (0, 0, math.radians(M.P_('hCaseYaw', 30.0)))
 
     def cpart(o):
         o.parent = case; R.objs.append(o); return o
@@ -648,9 +804,57 @@ def monitor_hotel(R):
     part(M.box('hotel:mon2-glass', -W_ / 2 + 0.0004, W_ / 2 - 0.0004, -0.00022, -0.00017, z0 + 0.0004, z0 + H_ - 0.0004, [glass], bevel=0.0))
 
 
+def fillet(pts, r, n=6):
+    """꺾은선의 안쪽 꼭짓점을 반지름 r 안팎의 둥근 모서리(꼭짓점을 조절점으로 한 2차 베지어)로 바꾼다. 점이 이웃 변 밖으로 넘치지 않는다."""
+    out = [Vector(pts[0])]
+    for i in range(1, len(pts) - 1):
+        p0, p1, p2 = Vector(pts[i - 1]), Vector(pts[i]), Vector(pts[i + 1])
+        rr = min(r, (p0 - p1).length * 0.45, (p2 - p1).length * 0.45)
+        a_, b_ = p1 + (p0 - p1).normalized() * rr, p1 + (p2 - p1).normalized() * rr
+        out += [(1 - t) ** 2 * a_ + 2 * (1 - t) * t * p1 + t ** 2 * b_ for t in (k / n for k in range(n + 1))]
+    out.append(Vector(pts[-1]))
+    return out
+
+
+def cable(R, name, pts_cm, r_cm, mat, bend_cm=0.06):
+    """방 좌표 cm 꺾은선을 따라가는 둥근 선(꺾이는 자리는 bend_cm로 둥글린다). 곡선을 굵게 해 메시로 바꾸고 끝은 막는다.
+    (12-06 미리보기: 자동 손잡이 베지어는 모니터 밑에서 꺾이는 자리가 넘쳐 선이 갈고리처럼 말려 보였다.)"""
+    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'
+    cu.bevel_depth = r_cm * 0.01; cu.bevel_resolution = 3; cu.use_fill_caps = True
+    pts = fillet([R.P(*p) for p in pts_cm], bend_cm * 0.01)
+    sp = cu.splines.new('POLY'); sp.points.add(len(pts) - 1)
+    for q, p in zip(sp.points, pts): q.co = (p.x, p.y, p.z, 1.0)
+    tmp = bpy.data.objects.new(name + '-curve', cu); M.link(tmp)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(tmp, do_unlink=True); bpy.data.curves.remove(cu)
+    me.name = name
+    return R.add(M.mesh_obj(name, me, [mat], smooth=True, sharp=0))
+
+
+def desk_kit_hotel(R):
+    """프런트 모니터의 키보드와 선(12-06 여섯째 맹검 「키보드와 선 없는 호텔 모니터」 뒤 일곱째 굽기). 모니터는 여섯째 판 그대로
+    (-2.30, -0.10)에서 직원 쪽을 20도 비껴 본다. 키보드(1.30 × 0.40cm, 실제로 치면 36 × 11cm)는 모니터 받침 바로 뒤 직원 쪽에
+    데스크와 나란히 놓여, 카메라에서는 모니터 판 아래 틈으로 보인다. 선(지름 0.032cm)은 모니터 등(카메라 쪽) 아래에서 나와
+    데스크로 곧게 내려앉고, 모니터 판 오른쪽 끝 너머로 비스듬히 데스크 뒤 끝까지 가서 끝을 넘어 아래로 내려간다. 구멍은 두지 않는다."""
+    kbd = M.clay('hotel-kbd', '#CBCFD5', rough=0.5, sss=0.0, bump=0.0, spec=0.35)
+    kx, ky, kw, kd = M.P_('hKbdX', -2.50), M.P_('hKbdY', 0.40), 1.30, 0.38
+    R.box('keyboard', kx - kw / 2, kx + kw / 2, ky - kd / 2, ky + kd / 2, 2.80, 2.89, [kbd], bevel=0.12)
+    R.box('keyfield', kx - kw / 2 + 0.07, kx + kw / 2 - 0.07, ky - kd / 2 + 0.06, ky + kd / 2 - 0.06, 2.89, 2.903,
+          [M.clay('hotel-kbd-keys', '#A9AFB8', rough=0.55, sss=0.0, bump=0.0, spec=0.3)], bevel=0.0)
+    wire = M.clay('hotel-cable', '#2A2B30', rough=0.5, sss=0.0, bump=0.0, spec=0.3)
+    zr = 2.80 + 0.016
+    # 모니터 등(카메라 쪽, 목 오른쪽 0.36cm)에서 곧게 내려와 데스크에 닿고, 모니터 판 오른쪽 끝 너머로 비스듬히 데스크 뒤 끝까지 간 뒤
+    # 끝을 넘어 아래로 내려간다. 앞 두 점은 모니터 좌표(가로 -0.36cm, 등에서 0.02 → 0.07cm)를 방 좌표로 옮긴 것이다
+    pts = [(-1.955, 0.004, 3.46), (-1.938, -0.043, 3.38), (-1.938, -0.043, zr), (-1.60, 0.24, zr), (-1.33, 0.585, zr),
+           (-1.33, 0.640, 2.72), (-1.33, 0.640, 2.30)]
+    cable(R, 'hotel:mon-cable', pts, 0.016, wire)
+
+
 def extras_hotel(R):
     lobby_hotel(R)
     monitor_hotel(R)
+    desk_kit_hotel(R)
     bell_hotel(R)
     brass = M.plain('brass', '#D7B36C', rough=0.28, metal=1.0)
     lx, ly, lz = -3.55, 0.05, 2.80
@@ -730,7 +934,20 @@ def wisp(R, name, x, y, z, w, h, phase, amp, az):
     return o
 
 
+def armchair_care(R):
+    """앞 오른쪽 구석 안락의자를 실제 비례로(12-06 일곱째 굽기, 여섯째 맹검의 「인형 크기 소파」와 같은 눈으로 본 비례 흠): 침대 매트리스 윗면
+    1.85cm(55cm쯤)에 견줘 좌판 1.05 → 1.35cm, 등받이 2.20 → 2.75cm, 바닥 1.75 × 1.80 → 2.15 × 1.95cm. 같은 천과 같은 두 덩이(좌판, 등받이)
+    짜임이고 등받이는 오른쪽 벽에 붙는다. 침대 발판과 0.25cm, 바닥 앞 끝과 0.10cm 떨어진다. 맺음 장면(미니어처.py)은 그대로다."""
+    old = bpy.data.objects.get('care-home:chair-seat')
+    mat = old.data.materials[0] if old else M.clay('armchair', '#D9AE90', rough=0.7, sss=0.2, sheen=0.3)
+    drop(R, ['care-home:chair-seat', 'care-home:chair-back'])
+    y0, y1 = M.P_('cChairY0', -4.90), M.P_('cChairY1', -2.95)
+    R.box('chair-seat', 3.97, 6.12, y0, y1, 0.0, 1.35, [mat], bevel=2.4, seg=4)
+    R.box('chair-back', 5.40, 6.14, y0, y1, 1.10, 2.75, [mat], bevel=2.6, seg=4)
+
+
 def extras_care(R):
+    armchair_care(R)
     az = M.P_('azim', -12.0)
     M.OBJ['steam'] = [wisp(R, 'care:steam0', 5.17, 3.20, 2.62, 0.0030, 0.0150, 0.0, 0.0011, az),
                       wisp(R, 'care:steam1', 5.34, 3.24, 2.60, 0.0026, 0.0122, 1.9, 0.0009, az)]
@@ -753,7 +970,22 @@ def care_idle_window():
 
 
 # ───────────── 면세점 판매: 선반 불 · 포장지 ─────────────
+def terminal_duty(R):
+    """계산대 카드 단말기를 실제 크기 쪽으로(12-06 일곱째 굽기, 같은 눈으로 본 비례 흠: 계산대 높이 2.6cm에 견줘 몸 0.68 × 1.05cm라
+    태블릿만 하게 컸다). 같은 짜임과 같은 22도 기울기로 0.65배(몸 0.44 × 0.68cm), 받침도 같은 비로 줄였다."""
+    k = M.P_('termScale', 0.65)
+    tp = bpy.data.objects.get('duty:term-pivot')
+    base = bpy.data.objects.get('duty-free:term-base')
+    mats = list(base.data.materials) if base else []
+    drop(R, ['duty-free:term-base'])
+    cx, cy, w, d, h = 2.575, 0.25, 0.75 * k, 0.60 * k, 0.10 * k
+    R.box('term-base', cx - w / 2, cx + w / 2, cy - d / 2, cy + d / 2, 2.60, 2.60 + h, mats, bevel=0.25 * k)
+    if tp is not None:
+        tp.location = R.P(cx, cy, 2.60 + h); tp.scale = (k, k, k)
+
+
 def extras_duty(R):
+    terminal_duty(R)
     M.OBJ['shelf'] = []
     for i, zu in enumerate((5.40, 3.93, 2.58)):
         st = R.box(f'shelf-led{i}', -5.55, 0.55, 2.86, 2.98, zu - 0.05, zu, [M.strip_mat()], bevel=0.0, seg=1); st['glow'] = 0.0

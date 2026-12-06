@@ -6,10 +6,11 @@
 그 뒤에 곧 열릴 의료 코디네이터와 고객상담.
 굽기는 공용 그래픽카드 줄 안에서만 부른다(굽기_규격.md):
   blender -b --factory-startup -P 무대.py -- --out <결과 폴더> [--hw <손글씨 폴더>] [--spp 256] [--scale 100] [--prev]
-        --do hero:<일터>:<프레임>     큰 무대 1600×1200(프레임: all · 0,35,71 · 0-71)
+        --do hero:<일터>:<프레임>     큰 무대 1600×1200(프레임: all · 0,60,147 · 0-80. 클립 길이는 일터마다 무대_방.clip_len)
         --do roster:<일터>:idle|lit  작은 방 720×600 RGBA(투명 바탕에 접지 그림자만)
-        [--dry] 굽지 않고 짓고 상자 · 빛 점 가림을 잰다  [--resume] 있는 프레임은 두고 잇는다  [--set 이름=값]
+        [--dry] 굽지 않고 짓고 상자 · 몽글 걸음(화소 키, 가림, 살림과의 틈)을 잰다  [--resume] 있는 프레임은 두고 잇는다  [--set 이름=값]
         [--prev] 제 크기 · 제 샘플로도 미리 굽기 폴더(frames/prev-…)에 쓴다
+        [--budget <분>] 블렌더가 뜬 때부터 이 분 안에 다음 프레임을 못 끝낼 것 같으면 멈춘다(줄 상한 20분이면 18. --resume과 함께 차례마다 잇는다)
 방 짓기(껍데기, 살림, 탁자, 빛)는 미니어처.py를 그대로 쓰고, 새로 짓는 것은 무대_방.py에 있다.
 12-05 셋째 맹검 뒤 큰 무대에는 글이 없다: 받침 앞면의 손글씨 이름판 대신 일터 색의 얇은 가로 띠 하나(무대_방.build_band).
 12-06 넷째 맹검 뒤 작은 방에도 같은 색의 굵은 띠를 붙이고(rBandH, rBandW), 작은 방에서는 방 안의 불(등, 빛나는 물체)이
@@ -22,6 +23,12 @@
 - 그림 둘레에 가로 8 · 세로 6화소를 더 구워(overscan) 묶을 때 잘라 낸다. 디노이저가 그림 네 귀퉁이 1~2화소를 물들여
   (다섯째 판 실측: 귀퉁이 화소가 바탕색에서 최대 13단계) 귀퉁이를 바탕색 ±2 안에 둘 수 없었다. 방 상자 · 빛 점 자리(report.json)는
   잘라 낸 1600×1200 그림 기준이다.
+12-06 여섯째 맹검(PC 4, 휴대폰 4, 무역 3 기각) 뒤 일곱째 굽기(유호님 「고친 뒤 닫기」, 겉은 여섯째 판 그대로):
+- 바닥 빛 점을 빼고 몽글(PULSE 모델, 정적 GLB)이 일 뒤에 다섯 자리를 걸어 지나며 자리마다 카메라 쪽 3/4으로 선다(무대_방.anim_walk).
+  클립 길이는 다섯째 자리에 닿는 147프레임에 15프레임을 더한 163프레임이고(마지막 구간이 legMin보다 짧으면 늦어진다), report.json의 walk가 자리마다 닿는 때와
+  화소 키, 몸과 눈이 보이는 비율, 살림과의 틈, 프레임마다 몽글의 화면 상자를 적는다.
+- 옆벽 둘을 같은 꼴(곧은 앞 모서리, 같은 높이와 두께)로 다시 세운다(무대_방.straight_walls). 카메라 맞춤 값은 여섯째 판과 화면에서 0.3화소 안으로 같다.
+- 무역 방은 창밖 크레인이 창틀에 가려지는 비율(craneFit)을 잰다.
 """
 import sys, os, math, json, time, shutil, importlib.util
 import bpy
@@ -45,12 +52,13 @@ FULL_SPP = 256            # 제 샘플(12-06 여섯째 굽기부터. 그 전 128
 OVERSCAN = 8              # 큰 무대 둘레에 더 굽는 가로 화소(세로는 같은 비율로 6). 묶기가 잘라 낸다
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-A = {'out': None, 'hw': None, 'spp': FULL_SPP, 'scale': 100, 'do': [], 'dry': False, 'resume': False, 'prev': False}
+A = {'out': None, 'hw': None, 'spp': FULL_SPP, 'scale': 100, 'do': [], 'dry': False, 'resume': False, 'prev': False, 'budget': None}
 _i = 0
 while _i < len(argv):
     k = argv[_i]
     if k in ('--out', '--hw'): A[k[2:]] = argv[_i + 1]; _i += 2
     elif k in ('--spp', '--scale'): A[k[2:]] = int(argv[_i + 1]); _i += 2
+    elif k == '--budget': A['budget'] = float(argv[_i + 1]) * 60.0; _i += 2
     elif k == '--do': A['do'].append(argv[_i + 1]); _i += 2
     elif k in ('--dry', '--resume', '--prev'): A[k[2:]] = True; _i += 1
     elif k == '--set': kk, vv = argv[_i + 1].split('='); M.SET[kk] = float(vv); _i += 2
@@ -90,11 +98,12 @@ def render_settings(mode):
 
 
 def build(job, mode):
-    """mode 'hero'(큰 무대: 민무늬 받침과 빛 점, 탁자는 쪽 바탕색 PAGE_HEX) | 'roster'(작은 방: 굵은 색 띠, 빛 점 없음, 탁자는 그림자 받이)."""
+    """mode 'hero'(큰 무대: 민무늬 받침과 걷는 몽글, 탁자는 쪽 바탕색 PAGE_HEX) | 'roster'(작은 방: 굵은 색 띠, 몽글 없음, 탁자는 그림자 받이).
+    12-06 일곱째 굽기부터 바닥 빛 점을 짓지 않고(no_tiles), 옆벽 둘을 같은 꼴로 세우고(straight_walls), 큰 무대에 몽글을 둔다."""
     B.STAGE['mode'] = mode
     M.CUR['shot'] = 's1-stage'          # s1v3(): 첫 화면의 빛(앞 위쪽 키 빛, 탁자 해)을 쓴다
     M.reset()
-    M.tiles = B.make_dots
+    M.tiles = B.no_tiles
     B.MAT_DIR = os.path.join(A['out'], '재료')
     tb = M.box('table', -1.6, 1.6, -1.4, 1.8, -0.03, 0.0, [M.table_mat()], bevel=0.0)
     R = M.Room(job, 0.0, 0.0, 'L', 'open' if job in OPEN4 else 'coming'); M.ROOMS[job] = R
@@ -107,6 +116,8 @@ def build(job, mode):
         {'care-home': M.furnish_care, 'hotel-front': M.furnish_hotel, 'duty-free': M.furnish_duty,
          'trade-office': B.furnish_trade}[job](R)
         if job in B.EXTRAS: B.EXTRAS[job](R)
+        B.straight_walls(R)            # 요양 방의 옆벽 띠(살림에서 짓는다)까지 다시 세우니 살림 뒤에 부른다
+        if mode == 'hero': B.mongle(R)
     else:
         M.build_shell(R, '#F2F0EB', '#E7E4DE', '#ECE9E3', white=True)
         M.furnish_coming(R)
@@ -128,13 +139,13 @@ def build(job, mode):
 
 
 def animate(job, R, mode):
-    """방 불(천장 면광과 등 줄), 일터의 움직임, 다섯 빛 점. 작은 방의 불 켜진 모습은 이 끝 모습에서 빛 점만 뺀 것이다."""
+    """방 불(천장 면광과 등 줄), 일터의 움직임, 몽글의 걸음(큰 무대). 몽글 방향은 카메라를 보고 정하니 make_camera 뒤에 부른다."""
     if job not in OPEN4: return
     a, b = B.T['light']
     M.key(R.light.data, 'energy', [(a, 0.0), (b, P_('roomLight', 0.06) * ROOM_K.get(job, 1.0))])
     M.key(R.strip, '["glow"]', [(a, 0.0), (b, 1.0)])
     B.ANIMS[job](R)
-    if mode == 'hero': B.anim_dots(R)
+    if mode == 'hero': B.anim_walk(R)
 
 
 # ───────────── 카메라 ─────────────
@@ -246,22 +257,114 @@ def base_patch(R, co):
     return {'quad': [scr(x0, z0), scr(x1, z0), scr(x1, z1), scr(x0, z1)]}
 
 
-def dots_visibility(R, co):
-    """빛 점마다 카메라에서 점 위 아홉 자리로 광선을 쏘아 먼저 닿는 것이 그 점인지 센다(김 · 벽화처럼 비치는 것은 지나간다)."""
-    dg = bpy.context.evaluated_depsgraph_get(); out = []
-    for t in R.tiles:
-        c = t.matrix_world.translation; ok = 0; n = 0
-        for dx, dy in [(0, 0)] + [(math.cos(a) * 0.6 * B.DOT_R, math.sin(a) * 0.6 * B.DOT_R) for a in [i * math.pi / 4 for i in range(8)]]:
-            p = c + Vector((dx, dy, 0.0)); o = co.matrix_world.translation; dirv = (p - o).normalized(); dist = (p - o).length
-            start = o; seen = False
-            for _ in range(6):
-                hit, loc, nrm, idx, ob, mx = M.S.ray_cast(dg, start, dirv, distance=dist - (start - o).length + 1e-4)
-                if not hit: seen = True; break
-                if ob.name == t.name: seen = True; break
-                if 'steam' in ob.name or 'mural' in ob.name: start = loc + dirv * 1e-5; continue
-                break
-            ok += seen; n += 1
-        out.append(round(ok / n, 2))
+# ───────────── 몽글 재기(12-06 일곱째 굽기: 빛 점 가림 대신) ─────────────
+def mongle_pts(stride=9, face_only=False):
+    """몽글 메시 꼭짓점(세계, 지금 프레임)을 stride마다 하나씩. face_only면 눈(base-surface-1)만."""
+    bpy.context.view_layer.update(); out = []
+    for o in M.OBJ['mongle']['meshes']:
+        if face_only and o.name.split('.')[0] != 'base-surface-1': continue
+        mw = o.matrix_world; vs = o.data.vertices
+        out += [mw @ vs[i].co for i in range(0, len(vs), stride)]
+    return out
+
+
+def screen_box(co, pts):
+    """점들의 화면 상자(화소, 왼쪽 위 0,0: x0, y0, x1, y1)."""
+    from bpy_extras.object_utils import world_to_camera_view
+    W = M.S.render.resolution_x; H = M.S.render.resolution_y
+    vs = [world_to_camera_view(M.S, co, p) for p in pts]
+    xs = [v.x * W for v in vs]; ys = [(1.0 - v.y) * H for v in vs]
+    return [round(min(xs), 1), round(min(ys), 1), round(max(xs), 1), round(max(ys), 1)]
+
+
+def first_hit(dg, co, p, passthru=('steam', 'mural')):
+    """카메라에서 p로 쏜 광선이 p 앞에서 먼저 닿는 물체(없으면 None). 김 · 벽화처럼 비치는 것과 굽기에 안 보이는 것(창 구멍 자르개)은 지나간다."""
+    o = co.matrix_world.translation; d = p - o; dist = d.length; dv = d.normalized(); start = o
+    for _ in range(8):
+        hit, loc, nrm, idx, ob, mx = M.S.ray_cast(dg, start, dv, distance=dist - (start - o).length - 2e-5)
+        if not hit: return None
+        if any(k in ob.name for k in passthru) or ob.hide_render or not ob.visible_camera: start = loc + dv * 1e-5; continue
+        return ob
+    return None
+
+
+def mongle_seen(co, pts):
+    """점마다 카메라와 사이에 방 물체가 없는(먼저 닿는 것이 몽글 자신이거나 없는) 비율."""
+    dg = bpy.context.evaluated_depsgraph_get(); mine = {o.name for o in M.OBJ['mongle']['meshes']}; ok = 0
+    for p in pts:
+        ob = first_hit(dg, co, p)
+        ok += ob is None or ob.name in mine
+    return round(ok / max(1, len(pts)), 3)
+
+
+def furniture_bvh(R):
+    """방 살림의 BVH(바닥 · 벽 · 받침 · 천장 턱과 김 · 창밖은 뺀다). 몽글과의 틈을 잰다. 지금 프레임의 자리로 짓는다."""
+    from mathutils.bvhtree import BVHTree
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+    outside = set(id(o) for o in M.OBJ.get('outside', []))
+    verts, polys, owner = [], [], []
+    for o in R.objs:
+        if o.type != 'MESH' or o.name.split(':')[-1] in SHELL or 'steam' in o.name or id(o) in outside or o.hide_render: continue
+        oe = o.evaluated_get(dg); me = oe.to_mesh(); mw = oe.matrix_world; base = len(verts)
+        verts += [mw @ v.co for v in me.vertices]
+        for pg in me.polygons: polys.append([base + i for i in pg.vertices]); owner.append(o.name)
+        oe.to_mesh_clear()
+    return BVHTree.FromPolygons(verts, polys), owner
+
+
+def mongle_gap(R, bvh, owner, pts):
+    """몽글 점들과 살림 사이 가장 짧은 틈(cm, 안으로 파고들면 음수)과 그 물체, 바닥 둘레(옆벽 · 바닥 앞 끝 · 뒷벽)까지의 여유(cm)."""
+    best = (1e9, None)
+    for p in pts:
+        loc, nrm, idx, dist = bvh.find_nearest(p)
+        if loc is None: continue
+        s = dist if (p - loc).dot(nrm) >= 0 else -dist
+        if s < best[0]: best = (s, owner[idx])
+    fx0, fx1, y0, y1 = R.inner; yfront = R.cy - 0.05
+    edge = min(min(p.x - fx0, fx1 - p.x, p.y - yfront, y1 - p.y) for p in pts)
+    return round(best[0] * 100, 3), best[1], round(edge * 100, 3)
+
+
+def crane_fit(co):
+    """무역 방 창밖 크레인 꼭짓점 가운데 방 물체(벽 · 창틀 · 장 위 물건)에 가려지는 비율(0이면 창틀 안에 통째로 보인다)."""
+    dg = bpy.context.evaluated_depsgraph_get(); outside = {o.name for o in M.OBJ.get('outside', [])}
+    pts = []
+    for o in bpy.data.objects:
+        if o.type == 'MESH' and o.name.startswith('trade:crane') and o.visible_get():
+            pts += [o.matrix_world @ v.co for v in o.data.vertices]
+    if not pts: return None
+    cut = 0; cutters = {}
+    for p in pts:
+        ob = first_hit(dg, co, p)
+        if ob is not None and ob.name not in outside:
+            cut += 1; cutters[ob.name] = cutters.get(ob.name, 0) + 1
+    return {'cut': round(cut / len(pts), 4), 'by': cutters, 'box': screen_box(co, pts)}
+
+
+def walk_report(job, R, co):
+    """몽글 걸음 재기: 자리마다 닿은 뒤 6프레임(3/4으로 돈 뒤)의 화소 키 · 화면 상자 · 몸과 눈이 보이는 비율, 걷는 동안 살림과의 틈,
+    프레임마다 화면 상자(묶기가 걸음 띠를 자른다). 쉬는 모습(0)과 끝 모습(n-1)도 잰다."""
+    wk = M.OBJ['walk']; plan = wk['plan']; n = plan['n']
+    out = {'arriveF': plan['arrive'], 'arrive': [round(f / 30.0, 2) for f in plan['arrive']], 'legs': plan['legs'], 'speed': plan['speed'],
+           'path': plan['path'], 'stops': wk['stops'], 'turns': wk['turns'], 'rollMax': wk['rollMax'], 'bobMaxFrac': wk['bobMaxFrac'],
+           'leanMax': wk['leanMax'], 'H_cm': round(M.OBJ['mongle']['H'] * 100, 3), 'spots': []}
+    M.S.frame_set(n - 1); bvh, owner = furniture_bvh(R)
+    for i, f in enumerate(plan['arrive']):
+        fs = min(n - 1, f + 6) if i > 0 else 0
+        M.S.frame_set(fs); body = mongle_pts(7); eyes = mongle_pts(3, True); box = screen_box(co, body)
+        gap, who, edge = mongle_gap(R, bvh, owner, mongle_pts(5))
+        out['spots'].append({'i': i, 'f': fs, 'box': box, 'px': round(box[3] - box[1], 1), 'seenBody': mongle_seen(co, body[::4]),
+                             'seenEyes': mongle_seen(co, eyes), 'gap': gap, 'gapTo': who, 'edge': edge})
+    worst = (1e9, None, None); edge_min = 1e9; track = []
+    dep0 = plan['legs'][0]['dep']
+    for f in range(n):
+        M.S.frame_set(f); pts = mongle_pts(23); track.append(screen_box(co, pts))
+        if f >= dep0 and (f - dep0) % 2 == 0:
+            g, who, e = mongle_gap(R, bvh, owner, mongle_pts(11))
+            if g < worst[0]: worst = (g, who, f)
+            edge_min = min(edge_min, e)
+    out['gapMin'] = {'cm': worst[0], 'to': worst[1], 'f': worst[2]}; out['edgeMin'] = round(edge_min, 3); out['track'] = track
+    M.S.frame_set(0)
     return out
 
 
@@ -283,19 +386,19 @@ def act_box(job, co):
 
 
 def report(job, R, co):
-    from bpy_extras.object_utils import world_to_camera_view
-    rep = {'job': job, 'rect': room_rect(R, co), 'glyphs': glyph_report(R, co), 'band': band_box(R, co), 'base': base_patch(R, co), 'lens': round(co.data.lens, 3),
-           'shift': [round(co.data.shift_x, 5), round(co.data.shift_y, 5)], 'dots': dots_visibility(R, co) if R.tiles else []}
-    # 빛 점 가운데의 화면 자리를 프레임마다 적는다(왼쪽 위 0,0). 묶기가 그 자리의 밝기를 재어 다 켜지는 시각을 프레임에서 확인한다
-    track = []
-    for f in range(B.N_CLIP):
-        M.S.frame_set(f); bpy.context.view_layer.update()
-        track.append([[round(v.x, 5), round(1.0 - v.y, 5)] for v in (world_to_camera_view(M.S, co, t.matrix_world.translation) for t in R.tiles)])
-    rep['dotsTrack'] = track
+    n = B.clip_len(job)
+    rep = {'job': job, 'n': n, 'rect': room_rect(R, co), 'glyphs': glyph_report(R, co), 'band': band_box(R, co), 'base': base_patch(R, co),
+           'lens': round(co.data.lens, 3), 'shift': [round(co.data.shift_x, 5), round(co.data.shift_y, 5)]}
     if job in B.ACT:
         M.S.frame_set(B.ACT[job][0]); rep['actBox'] = act_box(job, co)
-    M.S.frame_set(B.N_CLIP - 1); rep['endRect'] = room_rect(R, co); rep['glyphsEnd'] = glyph_report(R, co); rep['bandEnd'] = band_box(R, co)
+    M.S.frame_set(n - 1); rep['endRect'] = room_rect(R, co); rep['glyphsEnd'] = glyph_report(R, co); rep['bandEnd'] = band_box(R, co)
     rep['baseEnd'] = base_patch(R, co)
+    if job == 'trade-office':
+        rep['craneFit'] = {}
+        for f in (0, 10, B.ACT[job][0], n - 1):
+            M.S.frame_set(f); rep['craneFit'][str(f)] = crane_fit(co)
+    M.S.frame_set(0)
+    if 'walk' in M.OBJ: rep['walk'] = walk_report(job, R, co)
     M.S.frame_set(0)
     return rep
 
@@ -328,6 +431,31 @@ def is_prev():
     return A['prev'] or A['scale'] != 100 or A['spp'] != FULL_SPP
 
 
+def proc_t0():
+    """이 블렌더 프로세스가 뜬 시각. 공용 그래픽카드 줄의 상한은 잠금을 쥔 때부터 세는데, 블렌더가 뜨는 데만 몇 분이 걸린 적이 있어
+    (12-06 실측 6분 남짓) 스크립트가 시작한 때가 아니라 프로세스가 뜬 때부터 잰다. 못 읽으면 지금."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.windll.kernel32
+        k.GetCurrentProcess.restype = wintypes.HANDLE
+        k.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        k.GetProcessTimes.restype = wintypes.BOOL
+        ft = [wintypes.FILETIME() for _ in range(4)]
+        if k.GetProcessTimes(k.GetCurrentProcess(), *[ctypes.byref(x) for x in ft]):
+            return ((ft[0].dwHighDateTime << 32) | ft[0].dwLowDateTime) / 1e7 - 11644473600.0
+    except Exception:
+        pass
+    return time.time()
+
+
+T_PROC = proc_t0()
+
+
+class Budget(Exception):
+    """--budget(분) 안에 다음 프레임을 다 굽지 못할 것 같아 멈춘다. 있는 프레임은 두고 다음 차례에 --resume으로 잇는다."""
+
+
 def log_line(od, row):
     with open(os.path.join(od, 'frames.jsonl'), 'a', encoding='utf-8') as fp: fp.write(json.dumps(row, ensure_ascii=False) + '\n')
 
@@ -352,31 +480,37 @@ def run_hero(job, spec, tag=''):
     # 탁자는 카메라 광선에만 화면 가장자리 폭에서 페이지 바탕색이 된다(타원은 끔). 이것을 부르지 않으면 기본값이 탁자 전체를 크림으로 덮는다
     M.set_vignette(0.5, 0.5, 1.0, 1.0, 50.0, 60.0, P_('heroVe', 0.03))
     animate(job, R, 'hero'); anim_zoom(co)
-    n = B.N_CLIP; M.S.frame_start = 0; M.S.frame_end = n - 1; M.S.frame_set(0)
+    n = B.clip_len(job); M.S.frame_start = 0; M.S.frame_end = n - 1; M.S.frame_set(0)
     rep = report(job, R, co)
-    rep['dotsFull'] = [round(f / 30.0, 2) for f in B.dots_full_frames()]; rep['act'] = {'frame': B.ACT[job][0], 't': round(B.ACT[job][0] / 30.0, 2), 'sound': B.ACT[job][1]}
+    rep['act'] = {'frame': B.ACT[job][0], 't': round(B.ACT[job][0] / 30.0, 2), 'sound': B.ACT[job][1]}
     prev = is_prev()
     od = os.path.join(A['out'], 'frames', ('prev-' if prev else '') + f'hero-{job}' + tag); os.makedirs(od, exist_ok=True)
     rep['overscan'] = [0, 0] if A['dry'] else overscan(co)
     rep['render'] = {'spp': A['spp'], 'scale': A['scale'], 'filterWidth': M.S.cycles.filter_width, 'adaptive': M.S.cycles.adaptive_threshold,
                      'page': PAGE_HEX, 'size': [M.S.render.resolution_x, M.S.render.resolution_y]}
     with open(os.path.join(od, 'report.json'), 'w', encoding='utf-8') as fp: json.dump(rep, fp, ensure_ascii=False, indent=1)
-    print('상자', json.dumps({k: v for k, v in rep.items() if k not in ('dotsTrack', 'glyphsEnd')}, ensure_ascii=False), flush=True)
+    brief = {k: v for k, v in rep.items() if k not in ('glyphs', 'glyphsEnd', 'walk')}
+    if 'walk' in rep: brief['walk'] = {k: v for k, v in rep['walk'].items() if k not in ('track', 'legs')}
+    print('상자', json.dumps(brief, ensure_ascii=False), flush=True)
     if A['dry']: return
     M.gpu()
     fcs = all_fcurves(); sigs = {}
     def sig(f):
         if f not in sigs: sigs[f] = tuple(round(fc.evaluate(f), 7) for fc in fcs)
         return sigs[f]
-    prevf = None
+    prevf = None; secs = []      # 이 차례에 구운 프레임마다 걸린 초. 첫 장은 커널 · BVH 몫이 붙어 다음 장 어림에서 뺀다
     for f in frames_of(spec, n):
         path = os.path.join(od, f'{f:04d}.png')
         if A['resume'] and os.path.exists(path): prevf = (f, path); continue
         if prevf and prevf[0] == f - 1 and sig(f) == sig(f - 1):
             shutil.copyfile(prevf[1], path); log_line(od, {'f': f, 'sec': 0.0, 'how': '복사', 'spp': A['spp'], 'scale': A['scale']})
             prevf = (f, path); print(f'{job} {f:04d} 복사', flush=True); continue
+        est = max(secs[1:]) if len(secs) > 1 else (secs[0] if secs else 90.0)
+        if A['budget'] and A['budget'] - (time.time() - T_PROC) < est * 1.25 + 20.0:
+            raise Budget(f'{job} {f:04d}부터 다음 차례에(남은 {A["budget"] - (time.time() - T_PROC):.0f}초, 한 장 {est:.0f}초)')
         M.S.frame_set(f); M.S.render.filepath = path; t = time.time()
         bpy.ops.render.render(write_still=True); sec = time.time() - t
+        secs.append(sec)
         log_line(od, {'f': f, 'sec': round(sec, 2), 'how': '굽기', 'spp': A['spp'], 'scale': A['scale']})
         prevf = (f, path); print(f'{job} {f:04d} {sec:.1f}초', flush=True)
 
@@ -384,7 +518,7 @@ def run_hero(job, spec, tag=''):
 def run_roster(job, which, tag=''):
     R = build(job, 'roster'); co = make_camera(R, ROSTER_RES, P_('rosterFill', 0.80), P_('rosterCy', 0.50))
     animate(job, R, 'roster')
-    M.S.frame_set(B.N_CLIP - 1 if which == 'lit' else 0)
+    M.S.frame_set(B.clip_len(job) - 1 if which == 'lit' else 0)
     if job == 'care-home' and which == 'idle': B.care_idle_window()
     prev = is_prev()
     od = os.path.join(A['out'], 'frames', ('prev-roster' if prev else 'roster') + tag); os.makedirs(od, exist_ok=True)
@@ -414,7 +548,10 @@ if __name__ == '__main__':
             for kv in var.split(','):
                 k_, v_ = kv.split('='); M.SET[k_] = float(v_)
             tag = '~' + var.replace('=', '').replace(',', '_')
-        if kind == 'hero': run_hero(job, what, tag)
+        if kind == 'hero':
+            try: run_hero(job, what, tag)
+            except Budget as e:
+                print('시간 상한', e, flush=True); M.SET.clear(); M.SET.update(saved); break
         elif kind == 'roster': run_roster(job, what, tag)
         else: raise SystemExit('모르는 굽기 ' + kind)
         M.SET.clear(); M.SET.update(saved)

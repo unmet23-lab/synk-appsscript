@@ -15,6 +15,11 @@ manifest.json(s1만 새로 쓰고 s2~s4는 있던 것을 둔다), check-stage.pn
 띠 대신 받침이 민무늬인지 잰다(base_check). 바탕은 #f7f7f4(PAGE)이고, 무대.py가 둘레에 더 구운 화소(report.json의 overscan)를
 잘라 1600×1200으로 묶는다. 스틸과 PNG의 네 귀퉁이 화소와 가장자리 띠 평균이 바탕색 ±2, 풀어낸 클립 첫 · 끝 프레임이 ±3 안인지 잰다.
 check-stage.png의 아래 두 줄은 칸에 쓰일 모양(쉬는 모습과 끝 모습을 방 상자로 자른 것)이다.
+12-06 여섯째 맹검 뒤 일곱째 굽기: 바닥 빛 점이 없어지고 몽글이 다섯 자리를 걸어 지난다. 클립 길이는 report.json의 n(163프레임)이고,
+manifest hero[id].dots는 키 이름을 그대로 두고 값을 몽글이 각 자리에 닿는 때(초, report.json walk.arrive)로 바꾼다(화면이 이 때에 맞춰
+오른쪽 다섯 장면을 하나씩 켠다). act.t는 일의 순간 그대로다. 걸음은 frames/_check/walk-<일터>.png(쉬는 모습, 걷는 중간, 자리마다 선 모습,
+끝 모습에서 몽글 둘레를 잘라 키운 띠)로 본다. 고르는 칸은 고름물건.py가 구운 물건(p-<id>.png, p-<id>-lit.png)이 결과 폴더에 있으면
+manifest s1.picks로 적고, check-stage.png 아래 줄에 줄 바탕 위 물건(쉼, 고른 모습)을 보인다.
 """
 import argparse, json, os, subprocess, importlib.util
 import numpy as np
@@ -191,39 +196,13 @@ def base_check(a, base):
             'dE76': round(float(np.linalg.norm(srgb_lab(inner) - srgb_lab(ring))), 2)}
 
 
-def dot_times(d, rep, n):
-    """빛 점마다 화면 자리(프레임마다 무대.py가 적은 자리)에서 가운데(반지름 3화소)와 둘레 마루(26~38화소)의 밝기 차를 잰다.
-    방 불이 켜지며 마루 전체가 밝아지는 몫은 둘레를 빼서 지우므로, 아주 밝은 마루 위 점도 점 자체가 켜지는 때를 잡는다.
-    켜지기 전 차(끝 차에서 가장 먼 프레임)에서 끝 차까지의 95%를 넘은 뒤 다시 내려가지 않는 첫 프레임이 다 켜진 때다."""
-    track = rep['dotsTrack']; C = []
-    yy, xx = np.mgrid[-40:41, -40:41]; rr = np.hypot(xx, yy)
-    core_m, ring_m = rr <= 3, (rr >= 26) & (rr <= 38)
-    for f in range(n):
-        a = lum(frame_rgb(d, f, rep)); row = []
-        a = np.pad(a, 40, mode='edge')
-        for x, y in track[f]:
-            cx, cy = int(round(x * W)) + 40, int(round(y * H)) + 40
-            win = a[cy - 40:cy + 41, cx - 40:cx + 41]; row.append(float(win[core_m].mean() - win[ring_m].mean()))
-        C.append(row)
-    C = np.array(C); out = []
-    for i in range(C.shape[1]):
-        c = C[:, i]; hi = c[-1]; f0 = int(np.argmax(np.abs(c - hi))); lo = c[f0]; rise = hi - lo; sg = 1.0 if rise >= 0 else -1.0
-
-        def settled(frac):
-            thr = lo + frac * rise
-            return next(f for f in range(f0, n) if all((c[g] - thr) * sg >= 0 for g in range(f, n)))
-        full = settled(0.95)
-        out.append({'start': settled(0.05), 'full': full, 'fullSec': round(full / FPS, 2), 'contrast': round(float(hi), 1), 'rise': round(float(rise), 1)})
-    return out
-
-
 def act_strip(d, rep, out):
     """일이 내려앉는 프레임 앞뒤(-4 ~ +4)의 물체 자리를 잘라 네 배로 이어 붙인다. 눈으로 내려앉는 프레임을 확인한다."""
-    t = rep['act']['frame']; x, y, w, h = rep['actBox']
+    t = rep['act']['frame']; x, y, w, h = rep['actBox']; n = int(rep.get('n') or 72)
     cx, cy = (x + w / 2) * W, (y + h / 2) * H; half = max(w * W, h * H) / 2 + 36
     box = (int(cx - half), int(cy - half), int(cx + half), int(cy + half)); sz = box[2] - box[0]
     k = max(1, 220 // sz + 1); tiles = []
-    for f in range(max(0, t - 4), min(71, t + 4) + 1):
+    for f in range(max(0, t - 4), min(n - 1, t + 4) + 1):
         c = frame_rgb(d, f, rep, as_array=False).crop(box).resize((sz * k, sz * k), Image.LANCZOS)
         tl = Image.new('RGB', (c.width, c.height + 30), (36, 36, 40)); tl.paste(c, (0, 30))
         ImageDraw.Draw(tl).text((6, 4), f'{f}' + (' ←' if f == t else ''), fill=(240, 240, 240), font=font(20)); tiles.append(tl)
@@ -232,11 +211,39 @@ def act_strip(d, rep, out):
     sheet.save(out)
 
 
+def walk_frames(rep):
+    """걸음 띠에 보일 프레임: 쉬는 모습(0), 자리마다 3/4으로 선 프레임(walk.spots[].f), 그 사이 다리마다 걷는 한가운데, 끝 모습."""
+    wk = rep['walk']; n = int(rep['n']); fs = [0]
+    stand = [s['f'] for s in wk['spots']]
+    for L_ in wk.get('legs') or []: fs.append((L_['dep'] + L_['arr']) // 2)
+    fs += stand[1:] + [n - 1]
+    return sorted(set(fs)), set(stand)
+
+
+def walk_strip(d, rep, out):
+    """몽글 둘레(report.json walk.track의 프레임마다 화면 상자)를 잘라 높이 240으로 키워 이어 붙인다. 위에 프레임과 초, 선 프레임은 「섬」."""
+    wk = rep['walk']; track = wk['track']; fs, stand = walk_frames(rep); tiles = []
+    for f in fs:
+        x0, y0, x1, y1 = track[f] if isinstance(track, list) else track[str(f)]
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2; half = max(x1 - x0, y1 - y0) / 2 + 40
+        box = (int(cx - half), int(cy - half), int(cx + half), int(cy + half))
+        c = frame_rgb(d, f, rep, as_array=False).crop(box); c = c.resize((240, 240), Image.LANCZOS)
+        tl = Image.new('RGB', (240, 270), (36, 36, 40)); tl.paste(c, (0, 30))
+        ImageDraw.Draw(tl).text((6, 5), f'{f} · {f / FPS:.2f}초' + (' 섬' if f in stand else ''), fill=(240, 240, 240), font=font(18))
+        tiles.append(tl)
+    cols = 6; rows = (len(tiles) + cols - 1) // cols
+    sheet = Image.new('RGB', (cols * 246, rows * 276), (20, 20, 22))
+    for i, t_ in enumerate(tiles): sheet.paste(t_, ((i % cols) * 246, (i // cols) * 276))
+    sheet.save(out)
+    return fs
+
+
 def hero(res, job, crf, ck):
     d = os.path.join(res, 'frames', f'hero-{job}')
     rep = json.load(open(os.path.join(d, 'report.json'), encoding='utf-8'))
+    N_ = int(rep.get('n') or 72)          # 12-06 일곱째 굽기부터 일터마다 클립 길이(무대_방.clip_len)를 report.json에 적는다
     fs = sorted(f for f in os.listdir(d) if f.endswith('.png')); n = len(fs)
-    if fs != [f'{i:04d}.png' for i in range(72)]: raise SystemExit(f'{job}: 프레임이 72장이 아니다({n})')
+    if fs != [f'{i:04d}.png' for i in range(N_)]: raise SystemExit(f'{job}: 프레임이 {N_}장이 아니다({n})')
     clip, idle, end = f's1-{job}.mp4', f's1-{job}-idle.jpg', f's1-{job}-end.jpg'
     cb = crop_box(rep)
     size, still_from = encode_still_tail(d, os.path.join(res, clip), crf, n, crop=(cb[0], cb[1], W, H))
@@ -263,7 +270,12 @@ def hero(res, job, crf, ck):
             'clipFirst': page_check(first, CLIP_TOL), 'clipLast': page_check(last, CLIP_TOL)}
     bad = [k for k, v in page.items() if not v['ok']]
     if bad: raise SystemExit(f'{job}: 바탕색이 맞지 않는다 {bad} ' + json.dumps({k: (page[k]['cornerDev'], page[k]['bandDev']) for k in bad}, ensure_ascii=False))
-    dots = dot_times(d, rep, n)
+    # 12-06 일곱째 굽기: 바닥 빛 점 대신 몽글이 다섯 자리를 걷는다. dots는 몽글이 각 자리에 닿는 때(초)다
+    wk = rep.get('walk') or {}
+    if len(wk.get('arrive') or []) != 5: raise SystemExit(f'{job}: report.json에 몽글이 다섯 자리에 닿는 때(walk.arrive)가 없다')
+    if wk['arrive'][-1] * FPS > n - 1: raise SystemExit(f'{job}: 다섯째 자리에 닿는 때 {wk["arrive"][-1]}초가 클립({n}프레임) 밖이다')
+    if (wk.get('gapMin') or {}).get('cm', 1.0) <= 0: raise SystemExit(f'{job}: 몽글이 살림을 뚫는다 {wk["gapMin"]}')
+    walked = walk_strip(d, rep, os.path.join(ck, f'walk-{job}.png'))
     act_strip(d, rep, os.path.join(ck, f'act-{job}.png'))
     times = [json.loads(l) for l in open(os.path.join(d, 'frames.jsonl'), encoding='utf-8')] if os.path.exists(os.path.join(d, 'frames.jsonl')) else []
     baked = [t_ for t_ in times if t_.get('how') == '굽기' and t_.get('scale') == 100]
@@ -271,11 +283,15 @@ def hero(res, job, crf, ck):
     for t_ in baked: sec[t_['f']] = t_['sec']   # 이어 구운 프레임은 마지막 기록만
     check = {'job': job, 'clipBytes': size, 'stillFrom': still_from, 'idle': j0, 'end': j1,
              'tailPngSame': tailPng, 'tailClipSame': tailClip, 'firstVsIdle': firstVsIdle, 'firstVsPng': firstVsPng, 'lastVsEnd': lastVsEnd,
-             'page': page, 'baseIdle': base_check(png0, rep['base']), 'baseEnd': base_check(png1, rep['baseEnd']), 'dotsVisible': rep.get('dots'),
-             'dots': dots, 'dotsPlanned': rep.get('dotsFull'), 'act': rep['act'], 'rect': rep['rect'], 'endRect': rep['endRect'],
+             'page': page, 'baseIdle': base_check(png0, rep['base']), 'baseEnd': base_check(png1, rep['baseEnd']), 'n': n,
+             'walk': {'arrive': wk['arrive'], 'arriveF': wk.get('arriveF'), 'H_cm': wk.get('H_cm'), 'speed': wk.get('speed'),
+                      'px': [s['px'] for s in wk['spots']], 'seenBody': [s['seenBody'] for s in wk['spots']], 'seenEyes': [s['seenEyes'] for s in wk['spots']],
+                      'gapMin': wk.get('gapMin'), 'edgeMin': wk.get('edgeMin'), 'turns': wk.get('turns'), 'rollMax': wk.get('rollMax'),
+                      'bobMaxFrac': wk.get('bobMaxFrac'), 'leanMax': wk.get('leanMax'), 'stripFrames': walked},
+             'craneFit': rep.get('craneFit'), 'act': rep['act'], 'rect': rep['rect'], 'endRect': rep['endRect'],
              'render': rep.get('render'), 'overscan': rep.get('overscan'), 'bakedFrames': len(sec), 'bakeSeconds': round(sum(sec.values()), 1)}
     entry = {'idle': idle, 'clip': clip, 'end': end, 'rect': rep['rect'],
-             'dots': [x['fullSec'] for x in dots], 'act': {'t': rep['act']['t'], 'sound': rep['act']['sound']}}
+             'dots': [round(float(t_), 2) for t_ in wk['arrive']], 'act': {'t': rep['act']['t'], 'sound': rep['act']['sound']}}
     assert entry['act']['sound'] in SOUNDS
     return entry, check
 
@@ -434,9 +450,10 @@ def srgb_lab_img(rgb):
 
 
 # ───────────── 확인 그림 ─────────────
-def check_sheet(res, heroes, out):
-    """위 두 줄: 열린 넷의 쉬는 모습과 끝 모습(1600×1200을 줄인 것). 아래 두 줄: 화면의 고르는 칸에 쓰일 모양(같은 스틸을 방 상자 rect로
-    자른 것, 위 줄 쉼 · 아래 줄 끝). 칸마다 이름표."""
+def check_sheet(res, heroes, out, picks=None):
+    """위 두 줄: 열린 넷의 쉬는 모습과 끝 모습(1600×1200을 줄인 것). 아래 두 줄: 화면의 고르는 칸에 쓰일 모양. 고르는 칸 물건(picks)이
+    있으면 줄 바탕 위의 물건(위 줄 쉼 · 아래 줄 고른 모습), 없으면 같은 스틸을 방 상자 rect로 자른 것(위 줄 쉼 · 아래 줄 끝). 칸마다 이름표."""
+    if picks: return check_sheet_picks(res, out, picks)
     tw, th = 420, 315; gap = 12; lab = 30; sw = 4 * tw + 3 * gap
     x0, y0, w0, h0 = heroes[OPEN4[0]]['rect']; th2 = int(round(tw * (h0 * H) / (w0 * W)))
     tiles = [(f's1-{j}-idle.jpg', f'{NAMES[j]}, 쉬는 모습') for j in OPEN4] + [(f's1-{j}-end.jpg', f'{NAMES[j]}, 끝 모습') for j in OPEN4]
@@ -460,14 +477,54 @@ def check_sheet(res, heroes, out):
     sheet.save(out)
 
 
+def check_sheet_picks(res, out, picks):
+    tw, th = 420, 315; gap = 12; lab = 30; sw = 4 * tw + 3 * gap; ps = 260
+    tiles = [(f's1-{j}-idle.jpg', f'{NAMES[j]}, 쉬는 모습') for j in OPEN4] + [(f's1-{j}-end.jpg', f'{NAMES[j]}, 끝 모습') for j in OPEN4]
+    Ht = 2 * (th + lab + gap) + 2 * (ps + lab + gap) + 50
+    sheet = Image.new('RGB', (sw + 2 * gap, Ht), (34, 34, 38)); dr = ImageDraw.Draw(sheet); ft = font(18)
+    dr.text((gap, 12), f'큰 무대 1600×1200(쉬는 모습, 끝 모습)과 고르는 칸 물건(줄 바탕 #ecece8 위, 쉼과 고른 모습), 바탕 {PAGE_HEX}', fill=(235, 235, 235), font=font(20))
+    y = 50
+    for row in range(2):
+        for c in range(4):
+            f, label = tiles[row * 4 + c]; x = gap + c * (tw + gap)
+            im = Image.open(os.path.join(res, f)).convert('RGB').resize((tw, th), Image.LANCZOS)
+            dr.text((x, y + 4), label, fill=(230, 230, 230), font=ft); sheet.paste(im, (x, y + lab))
+        y += th + lab + gap
+    for row, (k, word) in enumerate((('idle', '쉬는 모습'), ('lit', '고른 모습'))):
+        for c, j in enumerate(OPEN4):
+            x = gap + c * (tw + gap)
+            cell = Image.new('RGBA', (tw, ps), (0xec, 0xec, 0xe8, 255))
+            im = Image.open(os.path.join(res, picks[j][k])).convert('RGBA').resize((ps, ps), Image.LANCZOS)
+            cell.alpha_composite(im, ((tw - ps) // 2, 0))
+            dr.text((x, y + 4), f'{NAMES[j]}, 칸 물건 {word}', fill=(230, 230, 230), font=ft); sheet.paste(cell.convert('RGB'), (x, y + lab))
+        y += ps + lab + gap
+    sheet.save(out)
+
+
+def picks_of(res):
+    """고르는 칸 물건(고름물건.py가 묶은 p-<id>.png, p-<id>-lit.png). 넷이 다 있으면 그 표, 하나도 없으면 None, 일부만 있으면 멈춘다.
+    가장자리 8화소 띠의 알파가 0인지 다시 잰다."""
+    picks = {j: {'idle': f'p-{j}.png', 'lit': f'p-{j}-lit.png'} for j in OPEN4}
+    have = [os.path.exists(os.path.join(res, f)) for v in picks.values() for f in v.values()]
+    if not any(have): return None
+    if not all(have): raise SystemExit('고르는 칸 물건이 일부만 있다: ' + ', '.join(f for v in picks.values() for f in v.values() if not os.path.exists(os.path.join(res, f))))
+    for v in picks.values():
+        for f in v.values():
+            a = np.asarray(Image.open(os.path.join(res, f)).convert('RGBA'))[..., 3]
+            band = np.ones_like(a, bool); band[8:-8, 8:-8] = False
+            if a[band].max() > 0: raise SystemExit(f'{f}: 가장자리 8화소 띠에 알파 {int(a[band].max())}')
+    return picks
+
+
 # ───────────── manifest ─────────────
-def write_manifest(res, heroes, timing):
+def write_manifest(res, heroes, timing, picks=None):
     p = os.path.join(res, 'manifest.json')
     old = json.load(open(p, encoding='utf-8')) if os.path.exists(p) else {}
     m = {'direction': old.get('direction', '다'), 'title': old.get('title', '일터 미니어처')}
     # 12-06 여섯째 굽기부터 roster(작은 방)는 없다. 화면이 고르는 칸을 큰 무대 스틸에서 rect로 잘라 쓴다
     m['s1'] = {'layout': 'stage', 'order': ORDER, 'default': 'hotel-front', 'w': W, 'h': H, 'bg': PAGE_HEX,
                'hero': {j: heroes[j] for j in OPEN4}}
+    if picks: m['s1']['picks'] = picks        # 12-06 일곱째 굽기: 고르는 칸 물건(쉬는 모습, 고른 모습)
     for k in ('s2', 's3', 's4'):
         if k in old: m[k] = old[k]
     t_old = old.get('timings', {})
@@ -480,12 +537,17 @@ def write_manifest(res, heroes, timing):
 def notes_text(m, clip_sec):
     """manifest의 notes. 맺음(s2) · 남긴 기록(s3) · 확인(s4)이 일터별로 묶였으면(기록묶기.py) 그 말도 붙인다."""
     per_job = isinstance(m.get('s2'), dict) and 'record' not in m['s2']
-    return ('큰 무대에는 고른 방 하나가 4:3 한 판(1600×1200)에 크게 서고, 고르는 칸은 호텔 프런트, 해외영업과 무역, 요양보호사, 면세점 판매 '
-            '네 방의 큰 무대 스틸을 방 상자(rect)로 잘라 쓴다. 페이지 바탕색(#f7f7f4)과 같은 무광 탁자 위의 단면 미니어처를 Cycles로 구웠다. '
+    picks = isinstance(m.get('s1'), dict) and m['s1'].get('picks')
+    return ('큰 무대에는 고른 방 하나가 4:3 한 판(1600×1200)에 크게 서고, '
+            + ('고르는 칸에는 일터마다 따로 구운 물건 하나(호텔 놋쇠 종, 컨테이너선, 받침 접시 위 찻잔, 종이 쇼핑백)가 투명 바탕 480×480으로 서며 '
+               '고르면 따뜻한 빛과 그 물건의 작은 일 하나(종 누르기와 반짝임, 선교 창의 불, 찻잔의 김, 포장지 오름)가 일어난 모습으로 바뀐다(s1.picks). '
+               if picks else '고르는 칸은 호텔 프런트, 해외영업과 무역, 요양보호사, 면세점 판매 네 방의 큰 무대 스틸을 방 상자(rect)로 잘라 쓴다. ')
+            + '페이지 바탕색(#f7f7f4)과 같은 무광 탁자 위의 단면 미니어처를 Cycles로 구웠다. '
             '큰 무대에는 글자도 받침 띠도 없고 방의 색은 살림(호텔 남색 데스크와 벽 띠, 무역 청록 서랍장, 요양 초록 이불, 면세 빨강 상자)이 맡는다. '
             '맺음과 확인 장면의 종이 글은 그림 엔진 손글씨다. '
-            f'방을 고르면 {clip_sec}초 클립에서 방 불이 켜지고 그 일터의 작은 일 하나(종 누르기, 창밖 크레인이 배에 컨테이너 내려놓기, 커튼 열기, 포장지 들추기)가 일어나며 '
-            '바닥의 빛 점 다섯이 차례로 켜진 뒤 끝 모습에서 멈춘다. '
+            f'방을 고르면 {clip_sec}초 클립에서 방 불이 켜지고 그 일터의 작은 일 하나(종 누르기, 창밖 크레인이 배에 컨테이너 내려놓기, 커튼 열기, 포장지 들추기)가 일어난 뒤 '
+            '몽글이 방 안 빈 마루의 다섯 자리를 차례로 걸어 지나며 자리마다 카메라 쪽으로 몸을 3/4 돌려 잠깐 서고, 다섯째 자리에서 끝 모습으로 멈춘다. '
+            'hero의 dots는 몽글이 각 자리에 닿는 때(초)이고 act.t는 일의 순간이다. '
             '맺음은 작은 인쇄기에서 기록(제목, 이름, 날짜)이 나와 「내 계정」 서랍으로 들어가고, 확인은 종이 둘레에 맑은 빛이 한 번 돈다.'
             + (' 맺음, 남긴 기록, 확인은 일터마다 따로 구워 종이에 고른 일터의 제목이 적히고, 서랍 뒤 두 장은 그 일터를 뺀 첫 화면 순서 앞쪽 두 일터의 제목이다.'
                if per_job else ''))
@@ -497,14 +559,18 @@ def main():
     if a.crf > 18: raise SystemExit('CRF는 18 이하')
     ck = os.path.join(res, 'frames', '_check'); os.makedirs(ck, exist_ok=True)
     heroes, checks = {}, {}
+    picks = picks_of(res)
     for j in OPEN4:
         e, c = hero(res, j, a.crf, ck); heroes[j] = e; checks[j] = c
-        print(j, json.dumps({k: c[k] for k in ('clipBytes', 'stillFrom', 'idle', 'end', 'tailPngSame', 'tailClipSame', 'firstVsIdle', 'firstVsPng', 'lastVsEnd', 'bakeSeconds')}, ensure_ascii=False), flush=True)
+        print(j, json.dumps({k: c[k] for k in ('n', 'clipBytes', 'stillFrom', 'idle', 'end', 'tailPngSame', 'tailClipSame', 'firstVsIdle', 'firstVsPng', 'lastVsEnd', 'bakeSeconds')}, ensure_ascii=False), flush=True)
+        print(j, '걸음', json.dumps({k: c['walk'][k] for k in ('arrive', 'px', 'gapMin')}, ensure_ascii=False), flush=True)
     heroSec = sum(checks[j]['bakeSeconds'] for j in OPEN4); heroFrames = sum(checks[j]['bakedFrames'] for j in OPEN4)
-    timing = {'s1ClipFrames': 72, 's1ClipSeconds': round(72 / FPS, 2), 's1Fps': FPS,
+    ns = {j: checks[j]['n'] for j in OPEN4}; nmax = max(ns.values())
+    timing = {'s1ClipFrames': nmax, 's1ClipSeconds': round(nmax / FPS, 2), 's1Fps': FPS,
               'frameSecondsHero': round(heroSec / max(1, heroFrames), 2), 'totalMinutes': round(heroSec / 60.0, 1)}
-    write_manifest(res, heroes, timing)
-    check_sheet(res, heroes, os.path.join(res, 'check-stage.png'))
+    if len(set(ns.values())) > 1: timing['s1ClipFramesEach'] = ns
+    write_manifest(res, heroes, timing, picks)
+    check_sheet(res, heroes, os.path.join(res, 'check-stage.png'), picks)
     pg = [checks[j]['page'][k] for j in OPEN4 for k in checks[j]['page']]
     checks['summary'] = {'page': PAGE_HEX,
                          'stillCornerDevMax': max(checks[j]['page'][k]['cornerDev'] for j in OPEN4 for k in ('jpgIdle', 'jpgEnd', 'pngIdle', 'pngEnd')),
@@ -515,7 +581,9 @@ def main():
                          'baseDE76Max': max(max(checks[j]['baseIdle']['dE76'], checks[j]['baseEnd']['dE76']) for j in OPEN4),
                          'jpgQuality': sorted({checks[j][k]['quality'] for j in OPEN4 for k in ('idle', 'end')}),
                          'jpgBytesMax': max(checks[j][k]['bytes'] for j in OPEN4 for k in ('idle', 'end')),
-                         'timing': timing}
+                         'walk': {j: {'arrive': checks[j]['walk']['arrive'], 'pxMin': min(checks[j]['walk']['px']), 'pxMax': max(checks[j]['walk']['px']),
+                                      'gapMinCm': (checks[j]['walk']['gapMin'] or {}).get('cm')} for j in OPEN4},
+                         'picks': picks, 'timing': timing}
     with open(os.path.join(ck, 'stage-check.json'), 'w', encoding='utf-8') as fp: json.dump(checks, fp, ensure_ascii=False, indent=1)
     print('요약', json.dumps(checks['summary'], ensure_ascii=False))
 
