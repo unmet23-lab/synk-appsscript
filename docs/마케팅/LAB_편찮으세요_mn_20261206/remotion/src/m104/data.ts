@@ -15,7 +15,7 @@ export const fr = (s: number) => Math.round(s * FPS);
 // (12-06 Flow 77yuhbs · unmet23은 경고 두 번으로 접히고 yuhobuilds · unmet25는 새 화면이라 굽지 못함 — E56 「자음 입 모양」 꼴)
 export type Cut = { at: number; len: number; vid: string; still?: string; from?: number; zoom?: number; ox?: number; oy?: number; rate?: number; pull?: boolean; end?: string; swap?: number; end2?: string; swap2?: number; shake?: boolean; punch?: number[]; 크기: '넓게' | '가깝게' | '아주 가깝게'; 일: string };
 export const CUTS: Cut[] = [
-  { at: 0, len: 2.0, vid: 's1.mp4', from: 0, zoom: 1.15, ox: 50, oy: 62, end: 's1e', swap: 0.42, end2: 's1f', swap2: 0.95, shake: true, 크기: '넓게', 일: '낮 요리 교실 — 냄비를 젓던 마린 선생님의 첫 「에취!」, 몽글이 통 튄다 · 레시피 카드 머리 글' },
+  { at: 0, len: 2.0, vid: 's1.mp4', from: 0, zoom: 1.15, ox: 58, oy: 62, end: 's1e', swap: 0.42, end2: 's1f', swap2: 0.95, shake: true, 크기: '넓게', 일: '낮 요리 교실 — 냄비를 젓던 마린 선생님의 첫 「에취!」, 몽글이 통 튄다 · 레시피 카드 머리 글' },
   { at: 2.0, len: 2.3, vid: 's2.mp4', from: 0, 크기: '가깝게', 일: '몽글 걱정 「선생님, 아파?」(✗ 친구에게 하는 말)' },
   { at: 4.3, len: 1.8, vid: 's3.mp4', from: 0, zoom: 1.06, end: 's3e', swap: 0.88, shake: true, 크기: '아주 가깝게', 일: '쌓임 하나 — 반말에 홱 돌아선 선생님의 더 큰 「에-취!!」' },
   { at: 6.1, len: 1.8, vid: 's4.mp4', from: 0, 크기: '가깝게', 일: '몽글이 조금 숙여 「선생님, 아파요?」' },
@@ -27,7 +27,7 @@ export const CUTS: Cut[] = [
   { at: 19.1, len: 1.8, vid: 's9.mp4', from: 0, zoom: 1.1, ox: 55, oy: 60, end: 's9e', swap: 0.91, end2: 's9f', swap2: 1.4, shake: true, 크기: '넓게', 일: '끝 새 사건 — 그라인더에 다가간 몽글의 가장 큰 「에-에-에-취!!!!」에 높이 통' },
   { at: 20.9, len: 1.8, vid: 's10.mp4', from: 0, 크기: '가깝게', 일: '선생님이 몸을 숙여 「몽글 씨, 아파요?」' },
   { at: 22.7, len: 2.4, vid: 's11.mp4', from: 0, punch: [0.3], 크기: '아주 가깝게', 일: '몽글이 자랑스럽게 「네! 저 편찮으세요!」(✗ 자기에게 높임)' },
-  { at: 25.1, len: 3.8, vid: 's12.mp4', from: 0, zoom: 1.12, ox: 100, oy: 75, punch: [0.1, 0.45], 크기: '가깝게', 일: '끝 반응 — 웃음이 터진 선생님, 머쓱한 몽글 「아… 아파요.」(✓) · 끝 줄' },
+  { at: 25.1, len: 3.8, vid: 's12.mp4', from: 0, zoom: 1.05, ox: 100, oy: 75, punch: [0.1, 0.45], 크기: '가깝게', 일: '끝 반응 — 웃음이 터진 선생님, 머쓱한 몽글 「아… 아파요.」(✓) · 끝 줄' },
 ];
 export const FILM = 28.9;
 // 한 장면 먼저(장면 심사 5.4초) — 그라인더에 다가간 몽글의 가장 큰 재채기 → 「몽글 씨, 아파요?」 → 자랑스럽게 「네! 저 편찮으세요!」(끝 3초의 웃음으로 이어짐)
@@ -87,5 +87,5 @@ export const SAYS: 말풍선말[] = [
   { at: 19.1, to: 20.9, ko: ['에-에-에-취!!!!'], mean: 'Апчий!!!!', x: 640, y: 620, 꼬리x: 740, 크기: 96, 뜻크기: 56, 표정먼저: 0.6 },
   { at: 20.9, to: 22.7, ko: ['몽글 씨, 아파요?'], mean: 'Өвдөж байна уу?', x: 520, y: 560, 꼬리x: 520, 크기: 84, 뜻크기: 56 },
   { at: 22.7, to: 25.1, koParts: [[{ t: '네! 저 ' }, { t: '편찮으세요', c: 'ng' }, { t: '!' }]], pill: { t: 'Өөртөө ✗', c: 'ng' }, read: 'нэ! жо пёнчанысэё!', mean: 'Тийм ээ! Миний лагшин\nтавгүй байна!', 한문장: true, x: 540, y: 690, 꼬리x: 540, 크기: 80, 뜻크기: 50 }, // 위 끝을 안전선(269) 안으로
-  { at: 25.1, to: FILM, koParts: [[{ t: '아… ' }, { t: '아파요', c: 'ok' }, { t: '.' }]], pill: { t: 'Өөртөө ✓', c: 'ok' }, read: 'а… апаё.', mean: 'Аа… өвдөж байна.', x: 700, y: 1110, 꼬리x: 780, 크기: 84, 뜻크기: 54, 표정먼저: 0.5 },
+  { at: 25.1, to: FILM, koParts: [[{ t: '아… ' }, { t: '아파요', c: 'ok' }, { t: '.' }]], pill: { t: 'Өөртөө ✓', c: 'ok' }, read: 'а… апаё.', mean: 'Аа… өвдөж байна.', x: 800, y: 1110, 꼬리x: 830, 크기: 72, 뜻크기: 46, 읽크기: 46, 표정먼저: 0.5 }, // 최종 확인 1차(Fable) 「끝 말풍선이 웃는 선생님 얼굴을 가림」 → 작게 · 오른쪽으로
 ];
