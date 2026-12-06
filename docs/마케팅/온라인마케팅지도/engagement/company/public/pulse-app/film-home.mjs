@@ -326,7 +326,19 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,onTrustOpen,an
   const trustDialog=$('[data-trust-dialog]'),trustOpen=$('[data-trust-open]');
   let trustOpenSeq=0,trustWaitTimer=null;
   const cancelTrustWait=()=>{trustOpenSeq++;clearTimeout(trustWaitTimer);trustWaitTimer=null;trustOpen?.removeAttribute('aria-busy');};
-  const applyTrustReal=real=>{const on=!!real,box=trustDialog?.querySelector('[data-trust-list]'),foot=$('[data-entry-foot]');if(box)box.innerHTML=trustListHtml({real:on});if(foot)foot.textContent=t(on?FOOT_NOTE_REAL:FOOT_NOTE);};
+  // 실제 인물 스위치(real)가 바뀔 때: 다이얼로그 목록과 맨 아래 한 줄을 한 기준(trustReal)에서 함께 고치고 둘 다에 data-trust-real을 남긴다.
+  // 같은 값이 다시 오면(늦은 응답 · resume 재확인) 다시 쓰지 않는다 — 열린 창의 글이 깜박이거나 읽던 자리가 처음으로 튀지 않게. 열린 채 바뀌면 읽던 자리(scrollTop)를 지킨다.
+  let trustReal=null;
+  const applyTrustReal=real=>{
+    const on=!!real,box=trustDialog?.querySelector('[data-trust-list]'),foot=$('[data-entry-foot]'),mark=String(on);
+    if(on===trustReal&&(!box||box.getAttribute('data-trust-real')===mark)&&(!foot||foot.getAttribute('data-trust-real')===mark))return;
+    trustReal=on;
+    const sheet=trustDialog?.querySelector('.sx-trust-sheet'),top=sheet?.scrollTop;
+    if(box){box.innerHTML=trustListHtml({real:on});box.setAttribute('data-trust-real',mark);}
+    if(foot){foot.textContent=t(on?FOOT_NOTE_REAL:FOOT_NOTE);foot.setAttribute('data-trust-real',mark);}
+    trustDialog?.setAttribute('data-trust-real',mark);
+    if(sheet&&typeof top==='number')sheet.scrollTop=top;
+  };
   const watch=film=>{cancelTrustWait();screening=openScreening(film,{onClose:()=>{screening=null;runClips();}});runClips();};
   // 다시 열기 칸(1쪽 유리 판의 「내 광고 방」): 메일 양식이 먼저고, 받은 링크 칸은 「담당자에게 받은 링크로 열기」를 누르거나 메일로 열기가 꺼졌거나 오류가 있을 때 펼친다.
   // 머리의 「내 광고 방」과 메일의 ?open=mail은 1쪽으로 올라가 보이는 첫 칸에 초점을 둔다.
@@ -356,8 +368,52 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,onTrustOpen,an
   if(onInvite)$('[data-entry-invite]').addEventListener('submit',event=>{if(event.target.dataset.form!=='invite')return;event.preventDefault();cancelTrustWait();onInvite(event.target.invite.value);});
   // 권리와 안전 안내(12-04): 1쪽 단추가 네이티브 다이얼로그를 연다. 닫기 · 바깥 누름 · Esc로 닫히고, 닫히면 연 단추로 초점이 돌아간다.
   // 최신 스위치 동기화는 최대 450ms만 기다리고 넘기면 안전 기본값(false)으로 먼저 연다(뒤늦게 응답이 오면 제자리에서 갱신). 대기 중 다른 조작이나 pause가 들어오면 열기를 취소한다.
-  const closeTrust=()=>{cancelTrustWait();if(!trustDialog)return;if(typeof trustDialog.close==='function'&&trustDialog.open)trustDialog.close();else if(trustDialog.hasAttribute('open')){trustDialog.removeAttribute('open');trustDialog.dispatchEvent(new Event('close'));}};
-  const openTrust=()=>{if(hold||screening||!trustDialog||trustDialog.open||trustDialog.hasAttribute('open')||trustOpen?.getAttribute('aria-busy')==='true')return;cancelTrustWait();const seq=trustOpenSeq;const show=()=>{if(seq!==trustOpenSeq||gone||hold||screening||!trustDialog||trustDialog.open||trustDialog.hasAttribute('open'))return;cancelTrustWait();if(typeof trustDialog.showModal==='function')trustDialog.showModal();else trustDialog.setAttribute('open','');(trustDialog.querySelector('[data-trust-close]')||trustDialog.querySelector('#trust-dialog-title'))?.focus();};const wait=onTrustOpen?.();if(wait&&typeof wait.then==='function'){trustOpen?.setAttribute('aria-busy','true');trustWaitTimer=setTimeout(()=>{if(seq!==trustOpenSeq||gone||hold||screening)return;applyTrustReal(false);show();},TRUST_OPEN_WAIT_MS);wait.then(show,show);}else show();};
+  // showModal이 없는 브라우저(구형 Safari 15.4 전 등 — <dialog>를 모르거나 모달을 못 띄운다): open 속성으로 열고, 네이티브 모달이 하던 일을 직접 맡는다.
+  // 뒤 판(.sx-trust-veil, 누르면 닫힘) · 뒤 화면 막기(inert + aria-hidden, 연 동안만) · 초점 가두기(Tab · Shift+Tab 순환, 밖으로 나간 초점 되돌리기) · Esc 닫기 · 뒤 화면 스크롤 잠금.
+  // 닫을 때는 막았던 것을 모두 되돌린 뒤 close 이벤트를 내어(onTrustClose) 연 단추로 초점이 돌아간다.
+  const TRUST_FOCUSABLE='button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  let trustFallback=null;
+  const trustFocusFirst=()=>(trustDialog.querySelector('[data-trust-close]')||trustDialog.querySelector('#trust-dialog-title'))?.focus();
+  const trustInside=node=>!!node&&(node===trustDialog||!!trustDialog.contains?.(node));
+  const openTrustFallback=()=>{
+    trustDialog.setAttribute('open','');trustDialog.setAttribute('data-fallback','');
+    if(!trustDialog.hasAttribute('role'))trustDialog.setAttribute('role','dialog');
+    trustDialog.setAttribute('aria-modal','true');
+    const veil=document.createElement('div');veil.className='sx-trust-veil';veil.setAttribute('aria-hidden','true');veil.setAttribute('data-trust-veil','');
+    if(trustDialog.parentNode?.insertBefore)trustDialog.parentNode.insertBefore(veil,trustDialog);
+    const shut=[];
+    for(let node=trustDialog;node?.parentElement&&node!==document.body;node=node.parentElement){
+      for(const sib of node.parentElement.children||[]){
+        if(sib===node||sib===veil||sib.hasAttribute?.('inert'))continue;
+        shut.push({el:sib,hidden:sib.getAttribute?.('aria-hidden')});sib.setAttribute('inert','');sib.setAttribute('aria-hidden','true');
+      }
+    }
+    const onKey=event=>{
+      if(event.key==='Escape'||event.key==='Esc'){event.preventDefault();event.stopPropagation?.();closeTrust();return;}
+      if(event.key!=='Tab')return;
+      const items=[...trustDialog.querySelectorAll(TRUST_FOCUSABLE)],now=document.activeElement;
+      if(!items.length){event.preventDefault();return;}
+      const first=items[0],last=items[items.length-1];
+      if(event.shiftKey&&(now===first||!trustInside(now))){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&(now===last||!trustInside(now))){event.preventDefault();first.focus();}
+    };
+    const onFocus=event=>{if(!trustInside(event.target))trustFocusFirst();};
+    const onVeil=event=>{event.preventDefault?.();closeTrust();};
+    veil.addEventListener('click',onVeil);
+    document.addEventListener('keydown',onKey,true);document.addEventListener('focusin',onFocus,true);
+    document.documentElement.classList.add('sx-trust-lock');
+    trustFallback={veil,shut,onKey,onFocus,onVeil};
+  };
+  const closeTrustFallback=()=>{
+    const f=trustFallback;if(!f)return;trustFallback=null;
+    document.removeEventListener('keydown',f.onKey,true);document.removeEventListener('focusin',f.onFocus,true);
+    f.veil.removeEventListener('click',f.onVeil);f.veil.remove?.();
+    for(const {el,hidden} of f.shut){el.removeAttribute('inert');if(hidden==null)el.removeAttribute('aria-hidden');else el.setAttribute('aria-hidden',hidden);}
+    document.documentElement.classList.remove('sx-trust-lock');
+    trustDialog.removeAttribute('data-fallback');trustDialog.removeAttribute('aria-modal');trustDialog.removeAttribute('open');
+  };
+  const closeTrust=()=>{cancelTrustWait();if(!trustDialog)return;if(trustFallback){closeTrustFallback();trustDialog.dispatchEvent(new Event('close'));return;}if(typeof trustDialog.close==='function'&&trustDialog.open)trustDialog.close();else if(trustDialog.hasAttribute('open')){trustDialog.removeAttribute('open');trustDialog.dispatchEvent(new Event('close'));}};
+  const openTrust=()=>{if(hold||screening||!trustDialog||trustDialog.open||trustDialog.hasAttribute('open')||trustOpen?.getAttribute('aria-busy')==='true')return;cancelTrustWait();const seq=trustOpenSeq;const show=()=>{if(seq!==trustOpenSeq||gone||hold||screening||!trustDialog||trustDialog.open||trustDialog.hasAttribute('open'))return;cancelTrustWait();if(typeof trustDialog.showModal==='function')trustDialog.showModal();else openTrustFallback();trustFocusFirst();};const wait=onTrustOpen?.();if(wait&&typeof wait.then==='function'){trustOpen?.setAttribute('aria-busy','true');trustWaitTimer=setTimeout(()=>{if(seq!==trustOpenSeq||gone||hold||screening)return;applyTrustReal(false);show();},TRUST_OPEN_WAIT_MS);wait.then(show,show);}else show();};
   const onTrustClick=event=>{if(event.target===trustDialog||event.target.closest?.('[data-trust-close]'))closeTrust();};
   const onTrustClose=()=>{cancelTrustWait();if(!gone&&!hold)trustOpen?.focus();};
   trustOpen?.addEventListener('click',openTrust);

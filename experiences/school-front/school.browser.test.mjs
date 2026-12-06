@@ -28,7 +28,8 @@ before(async()=>{
   const file=path.resolve(root,`.${name}`);const rel=path.relative(root,file);if(!rel||rel.startsWith('..')||path.isAbsolute(rel))throw Error();const body=await readFile(file);res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream');res.end(body);}catch{res.statusCode=404;res.end();}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));base=`http://127.0.0.1:${server.address().port}`;
  // 받아 둔 Chromium → 깔린 Chrome → Edge 순서로 쓴다.
- let last;for(const channel of [undefined,'chrome','msedge']){try{browser=await chromium.launch({headless:true,...(channel?{channel}:{})});break;}catch(error){last=error;}}
+ // SYNK_CHROMIUM=<실행 파일>이면 그 Chromium을 먼저 쓴다(받아 둔 Chromium이 없는 리눅스 작업 자리 등).
+ let last;for(const channel of [process.env.SYNK_CHROMIUM?{executablePath:process.env.SYNK_CHROMIUM}:null,undefined,'chrome','msedge']){if(channel===null)continue;try{browser=await chromium.launch({headless:true,...(typeof channel==='string'?{channel}:channel||{})});break;}catch(error){last=error;}}
  if(!browser)throw last;
 });
 after(async()=>{await browser?.close();await new Promise(r=>server?server.close(r):r());});
@@ -274,4 +275,29 @@ test('F5 학습 목표: 앱의 목표 창으로 넘기면(opened) 「적어 뒀�
  await say(`delete window.fail.saveGoal`);
  await setDate('2099-06-01');await f.waitForFunction(()=>document.querySelector('#toast').textContent==='Saved.');
  assert.equal(await f.$eval('#gdate',e=>e.value),'2099-06-01');
+});
+// 눕힌 휴대폰(844×390 등 낮은 가로 화면)의 종이 책상: 세로로 쌓으면 쪽지 칸이 0으로 줄어 서하 말과 엄마 쪽지가 제목 · 오늘 할 일 위로 겹쳤다(12-05).
+// 보이는 글 덩어리끼리 겹치지 않고 책상 밖으로 잘리지 않는지 낮은 가로 화면들과 세로 휴대폰 · 데스크톱에서 함께 본다(긴 몽골어 번역 포함)
+test('L1 낮은 가로 화면의 종이 책상: 글 덩어리가 서로 겹치거나 책상 밖으로 잘리지 않고, 세로 · 데스크톱도 그대로다',{skip},async t=>{
+ const week='st.day.week=[0,1,2,3,4,5,6].map(i=>({day:i,date:String(i+7),today:i===2}))';
+ let checked=0;
+ for(const [width,height] of [[844,390],[667,375],[740,360],[390,844],[1440,900]])for(const lang of ['en','mn','ko']){
+  const {f}=await open(t,'',{viewport:{width,height},patch:`st.lang='${lang}';${week}`});
+  await f.waitForSelector('#home.on #go');
+  const got=await f.evaluate(()=>{
+   const desk=document.querySelector('#desk'),d=desk.getBoundingClientRect(),box=e=>{const r=e.getBoundingClientRect();return {k:e.className||e.id,x0:r.left,y0:r.top,x1:r.right,y1:r.bottom};};
+   const els=[...desk.querySelectorAll('.d-top,.cal,.tt,.memo,.mom,.sum,.go')].filter(e=>e.offsetWidth>1&&e.offsetHeight>1).map(box);
+   const meet=(a,b)=>a.x0<b.x1-2&&a.x1>b.x0+2&&a.y0<b.y1-2&&a.y1>b.y0+2;
+   const hits=[];for(let i=0;i<els.length;i++)for(let j=i+1;j<els.length;j++)if(meet(els[i],els[j]))hits.push(`${els[i].k}×${els[j].k}`);
+   const sc=desk.querySelector('.d-in'),ov=sc?getComputedStyle(sc).overflowY:'',rolls=!!sc&&(ov==='auto'||ov==='scroll')&&sc.scrollHeight>sc.clientHeight;
+   const out=els.filter(e=>e.x0<d.left-1||e.x1>d.right+1||(!rolls&&e.y1>d.bottom+1)).map(e=>e.k);
+   return {d3:desk.classList.contains('d3'),hits,out,n:els.length};
+  });
+  if(got.d3)continue;   // 입체판이 선 기기는 today3d가 맡는다
+  checked++;
+  assert.ok(got.n>=5,`${width}×${height} ${lang}: 글 덩어리를 찾았다(${got.n})`);
+  assert.deepEqual(got.hits,[],`${width}×${height} ${lang}: 겹치는 글 덩어리가 없다`);
+  assert.deepEqual(got.out,[],`${width}×${height} ${lang}: 책상 밖으로 잘린 글 덩어리가 없다`);
+ }
+ assert.ok(checked>0,'종이 책상 조합을 1건 이상 실제로 검사했다');
 });

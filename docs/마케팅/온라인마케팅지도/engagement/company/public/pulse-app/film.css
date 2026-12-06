@@ -510,7 +510,7 @@ html.sx:not(.is-staff) #pulse-live:not([hidden])+.header-actions{margin-left:0}
 
 .sx-header-link,html.sx:not(.is-staff) .header-actions :is(a,button){color:var(--sx-ink);background:none;border:0;box-shadow:none;padding:6px 0;min-height:0;font-size:13px;font-weight:400;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;text-shadow:0 0 12px rgba(0,0,0,.6);cursor:pointer}
 html.sx:not(.is-staff) .header-actions .tag{text-decoration:none;box-shadow:none;background:none;padding:0;color:var(--sx-dim);font-size:13px}
-html.sx:not(.is-staff) #main{min-height:100dvh}
+html.sx:not(.is-staff) #main{min-height:100vh;min-height:100dvh}
 .skip-link{position:fixed;left:12px;top:-60px;z-index:100;background:var(--sx-ink);color:#000;padding:8px 12px;font-size:13px;transition:top .2s}
 .skip-link:focus{top:12px}
 html.sx .connection-banner{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:50;background:var(--sx-ink);color:#0a0a0a;padding:8px 14px;font-size:13px;margin:0;border:0;border-radius:0;box-shadow:none;width:auto;max-width:calc(100vw - 24px)}
@@ -519,7 +519,7 @@ html.sx .notice{position:fixed;left:50%;top:calc(var(--sx-m) - 8px);bottom:auto;
 html.sx .notice[hidden]{display:none}
 /* 끊김 안내(맨 위)가 떠 있는 동안 알림은 아래로 — 같은 자리에 겹쳐 안내 첫 줄을 덮던 것(11-11 판 6 시나리오 12: 끊긴 채 다시 연 앱에서 「연결하지 못했어요」가 「인터넷 연결이 끊겼어요」를 가림). */
 html.sx body:has(#connection-banner:not([hidden])) .notice{top:auto;bottom:calc(var(--sx-m) - 8px)}
-html.sx .loading{min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:12px;font-size:13px;color:var(--sx-dim);background:#000;margin:0;padding:0;border:0;box-shadow:none}
+html.sx .loading{min-height:100vh;min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:12px;font-size:13px;color:var(--sx-dim);background:#000;margin:0;padding:0;border:0;box-shadow:none}
 html.sx .loading-mark{display:block;width:44px;height:1px;background:var(--sx-ink);border:0;border-radius:0;animation:sx-load 1.4s var(--sx-io) infinite;transform-origin:left}
 @keyframes sx-load{0%{transform:scaleX(0)}50%{transform:scaleX(1)}100%{transform:scaleX(0);transform-origin:right}}
 
@@ -769,9 +769,9 @@ html.sx .sx-offer strong{font-weight:600;font-size:15px;color:var(--sx-ink)}
   .sx-room-paper{grid-template-columns:1fr;gap:32px}
   .sx-asks{max-height:none;overflow:visible}
   html.sx:not(.is-staff) .header-crumb .crumb-no{display:none}
-  .sx-room-others{position:relative;inset:auto;height:44dvh;overflow-y:auto}
+  .sx-room-others{position:relative;inset:auto;height:44vh;height:44dvh;overflow-y:auto}
   .sx-room-others .sx-wall{position:relative}
-  .sx-dr{--bottom:0px;position:relative;inset:auto;overflow:hidden;min-height:100dvh;display:flex;flex-direction:column}
+  .sx-dr{--bottom:0px;position:relative;inset:auto;overflow:hidden;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
   .sx-dr-left{position:relative;left:auto;top:auto;bottom:auto;width:auto;order:0;padding:12px var(--sx-m) 10px;gap:8px}
   .sx-dr-credit{margin-top:0;gap:4px}
   .sx-dr-credit h1{font-size:20px}
@@ -800,9 +800,9 @@ html.sx .sx-offer strong{font-weight:600;font-size:15px;color:var(--sx-ink)}
   .sx-sheet .sx-sheet-row{padding-inline:12px;gap:8px}
 }
 @media (min-width:821px) and (max-height:520px){
-  .sx-draft.sx-dr{position:relative;inset:auto;overflow:visible;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(260px,1fr);gap:14px 20px;padding:calc(var(--sx-m) + 44px) var(--sx-m) 24px}
+  .sx-draft.sx-dr{position:relative;inset:auto;overflow:visible;min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(260px,1fr);gap:14px 20px;padding:calc(var(--sx-m) + 44px) var(--sx-m) 24px}
   .sx-draft .sx-dr-left{position:relative;inset:auto;width:auto;grid-column:1/-1;padding:0;gap:6px}
-  .sx-draft .sx-dr-films{position:relative;inset:auto;height:min(68dvh,280px);grid-column:1}
+  .sx-draft .sx-dr-films{position:relative;inset:auto;height:min(68vh,280px);height:min(68dvh,280px);grid-column:1}
   .sx-draft.is-script .sx-sheet-room{height:auto}
   .sx-draft .sx-sheet{height:auto;max-height:none}
   .sx-draft .sx-dr-bottom{position:relative;inset:auto;height:auto;grid-column:1;margin:0}
@@ -817,8 +817,9 @@ html.is-staff{color-scheme:light}
   .sx-home [data-in]{transform:none!important;opacity:1!important}
 }
 /* ── 방향과 모델(영상 전 확인 1/3, 11-07) — 시안 docs/마케팅/PULSE_방향제안_20261106/시안 짜임 그대로. 넓은 화면은 그림 둘이 양쪽 끝까지 · 가운데 설명 한 장, 고른 쪽만 색 ── */
-.sx-dp{--frame:min(37vw,calc(100dvh*9/16),calc((100vw - 400px)/2));display:grid;grid-template-columns:var(--frame) minmax(0,1fr) var(--frame);grid-template-areas:"a sheet b";height:100vh;height:100dvh;overflow:hidden}
-.sx-dp[data-count="3"]{--frame:min(25vw,calc(100dvh*9/16),calc((100vw - 420px)/3));grid-template-columns:var(--frame) var(--frame) minmax(0,1fr) var(--frame);grid-template-areas:"a b sheet c"}
+.sx-dp{--frame:min(37vw,calc(100vh*9/16),calc((100vw - 400px)/2));display:grid;grid-template-columns:var(--frame) minmax(0,1fr) var(--frame);grid-template-areas:"a sheet b";height:100vh;height:100dvh;overflow:hidden}
+.sx-dp[data-count="3"]{--frame:min(25vw,calc(100vh*9/16),calc((100vw - 420px)/3));grid-template-columns:var(--frame) var(--frame) minmax(0,1fr) var(--frame);grid-template-areas:"a b sheet c"}
+@supports (height:1dvh){.sx-dp{--frame:min(37vw,calc(100dvh*9/16),calc((100vw - 400px)/2))}.sx-dp[data-count="3"]{--frame:min(25vw,calc(100dvh*9/16),calc((100vw - 420px)/3))}}
 .sx-dp-reel{display:contents}
 .sx-dp-frame{position:relative;display:block;overflow:hidden;height:100vh;height:100dvh;background:#000;cursor:pointer}
 .sx-dp-frame[data-at="0"]{grid-area:a}.sx-dp-frame[data-at="1"]{grid-area:b}.sx-dp-frame[data-at="2"]{grid-area:c}
@@ -2257,7 +2258,8 @@ html.sx.has-room-head:not(.is-staff) .notification-panel .empty-note{font-size:1
 .sx-door-title{max-width:11em;margin:0;font-family:var(--sx-sans);font-weight:800;font-size:clamp(40px,4.4vw,60px);line-height:1.18;letter-spacing:-.045em;color:#fff;text-wrap:balance}
 .sx-door-sub{max-width:30ch;font-size:17px;font-weight:500;line-height:1.55;color:var(--sx-dim)}
 /* 예시: 남긴 세 편 가운데 「시스루」 한 편(11-26 결정, 내린 작품은 쓰지 않는다). 누르면 2쪽과 같은 상영 창이 열린다. 높이는 창 높이에 맞춰 쪽 번호 위에서 끝난다. */
-.sx-door-film{grid-area:2/1/3/2;--pH:clamp(160px,calc(100vh - 540px),360px);--pH:clamp(160px,calc(100dvh - 540px),360px);align-self:start;justify-self:start;display:grid;gap:12px;max-width:100%;margin:clamp(20px,3.6vh,36px) 0 0}
+.sx-door-film{grid-area:2/1/3/2;--pH:clamp(160px,calc(100vh - 540px),360px);align-self:start;justify-self:start;display:grid;gap:12px;max-width:100%;margin:clamp(20px,3.6vh,36px) 0 0}
+@supports (height:1dvh){.sx-door-film{--pH:clamp(160px,calc(100dvh - 540px),360px)}}
 .sx-door-play{position:relative;display:block;width:calc(var(--pH)*16/9);max-width:100%;aspect-ratio:16/9;padding:0;border:0;border-radius:24px;overflow:hidden;background:#0c2a52;box-shadow:0 30px 60px -28px rgba(3,21,46,.65);cursor:pointer}
 .sx-door-play img{display:block;width:100%;height:100%;object-fit:cover}
 .sx-door-play:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -2413,7 +2415,7 @@ html.sx.has-room-head:not(.is-staff) .notification-panel .empty-note{font-size:1
 @media (min-width:821px) and (min-aspect-ratio:1001/1000) and (max-height:700px){.sx-door-cast{display:none}.sx-door-hero{padding-top:20px}.sx-door-film{--pH:160px;margin-top:16px}}
 /* 더 낮은 창(높이 660px 아래, 1920×1080 노트북을 150%로 쓰면 1280×600쯤)은 「시스루」 설명 글을 접고 영상 칸을 줄여 왼쪽 열 아래 쪽 번호 위에서 끝낸다.
    제목이 세 줄로 접히는 좁은 창(폭 960px 아래)은 그 높이에 칸이 들어가지 않아 카드를 접는다(2쪽에 작품 목록이 있다). */
-@media (min-width:821px) and (min-aspect-ratio:10001/10000) and (max-height:660px){.sx-door-film{--pH:clamp(120px,calc(100vh - 445px),160px);--pH:clamp(120px,calc(100dvh - 445px),160px)}.sx-door-film figcaption{display:none}}
+@media (min-width:821px) and (min-aspect-ratio:10001/10000) and (max-height:660px){.sx-door-film{--pH:clamp(120px,calc(100vh - 445px),160px)}@supports (height:1dvh){.sx-door-film{--pH:clamp(120px,calc(100dvh - 445px),160px)}}.sx-door-film figcaption{display:none}}
 @media (min-width:821px) and (max-width:960px) and (min-aspect-ratio:10001/10000) and (max-height:660px){.sx-door-film{display:none}}
 /* 영어 1쪽: 제목과 소개가 한국어보다 한 줄씩 길어 영상 설명이 쪽 번호에 닿았다(1280~1536 폭 노트북에서 35~46px, 12-05). 제목은 조금 작게 폭 제한 없이, 소개는 한 줄로 둔다. */
 @media (min-width:821px) and (min-aspect-ratio:10001/10000){html[lang="en"] .sx-door-title{max-width:none;font-size:clamp(40px,4vw,56px)}html[lang="en"] .sx-door-sub{max-width:36em}}
@@ -2750,10 +2752,15 @@ html.sx.has-room-head:not(.is-staff) .notification-panel .empty-note{font-size:1
 .sx-door .sx-trust-open::after,.sx-trust-box>summary::after{content:"";flex:none;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s ease}
 .sx-door .sx-trust-open:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:10px}
 .sx-trust-dialog:not([open]){display:none}
-.sx-trust-dialog[open]{display:block;position:fixed;inset:0;z-index:90}
-.sx-trust-dialog{width:min(600px,calc(100vw - 24px));max-width:none;max-height:82vh;max-height:min(82vh,82dvh);margin:auto;padding:0;overflow:hidden;box-sizing:border-box;border:1px solid rgba(255,255,255,.22);border-radius:28px;color:#fff;background:#103259;box-shadow:0 40px 90px -30px rgba(3,21,46,.8)}
+.sx-trust-dialog[open]{display:block;position:fixed;top:0;right:0;bottom:0;left:0;z-index:90}
+/* showModal이 없는 브라우저(구형 Safari 15.4 전 등, film-home.mjs openTrustFallback): 창은 글 높이만큼 가운데에 서고, ::backdrop 대신 .sx-trust-veil이 뒤를 덮어 누르면 닫는다.
+   inset은 Safari 14.1부터라 네 변을 따로 적는다. 연 동안 뒤 화면은 스크롤하지 않는다(html.sx-trust-lock) */
+.sx-trust-dialog[data-fallback][open]{height:-webkit-fit-content;height:fit-content}
+.sx-trust-veil{position:fixed;top:0;right:0;bottom:0;left:0;z-index:89;background:rgba(6,19,38,.5)}
+html.sx-trust-lock,html.sx-trust-lock body{overflow:hidden}
+.sx-trust-dialog{width:min(600px,calc(100vw - 24px));max-width:none;max-height:82vh;max-height:82dvh;margin:auto;padding:0;overflow:hidden;box-sizing:border-box;border:1px solid rgba(255,255,255,.22);border-radius:28px;color:#fff;background:#103259;box-shadow:0 40px 90px -30px rgba(3,21,46,.8)}
 .sx-trust-dialog::backdrop{background:rgba(6,19,38,.5)}
-.sx-trust-sheet{overflow:auto;max-height:82vh;max-height:min(82vh,82dvh);box-sizing:border-box;padding:0 30px 30px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}
+.sx-trust-sheet{overflow:auto;max-height:82vh;max-height:82dvh;box-sizing:border-box;padding:0 30px 30px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}
 .sx-trust-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -30px;padding:22px 24px 12px 30px;background:#103259}
 .sx-trust-title{margin:0;font-family:var(--sx-sans);font-size:17px;font-weight:800;line-height:1.4;letter-spacing:-.02em;color:#fff;overflow-wrap:anywhere}
 .sx-trust-close{flex:none;min-height:44px;padding:0 18px;border:0;border-radius:999px;font-size:15px;font-weight:800;color:#fff;background:rgba(255,255,255,.14);cursor:pointer}

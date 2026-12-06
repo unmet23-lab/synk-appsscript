@@ -1869,3 +1869,68 @@ test('한 주 정리: 첫날과 달라진 물건과 테라스를 글로도 알�
   assert.ok(w.changed.some((c) => c.slot === 'wall' && c.ko === C.shop.slots.wall.options.find((o) => o.id === 'wall-shelf').ko));
   assert.equal(w.terrace, !!done.unlocked.terrace);
 });
+
+/* ------------------------------------------------------------------ 잔여 보강(12-05): 영어 화면 굵기, 받은 판의 음료 칸 */
+
+{
+  const { cssString, keySelector, cellAfterPick } = await import('../experiences/campus-cafe/qa/cafe-next-click.mjs');
+  const repo = new URL('../', import.meta.url);
+  const read = (p) => readFileSync(new URL(p, repo), 'utf8');
+
+  // CSS 문자열을 다시 풀어 원래 값으로 돌아오는지 본다(CSS Syntax 4.3.7의 이스케이프 풀기만 흉내 낸다).
+  const unCss = (q) => {
+    assert.match(q, /^"[\s\S]*"$/);
+    return q.slice(1, -1).replace(/\\([0-9a-f]{1,6}) ?|\\([\s\S])/gi, (_, hex, ch) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : ch));
+  };
+
+  test('받은 판의 칸 찾기: 음료는 메뉴와 메뉴 칸 어느 쪽에 서도 음료 이름표(data-drink)로, 그 밖의 단추는 열쇠 그대로 찾는다(S266 Fable P3)', () => {
+    assert.equal(cellAfterPick('drink:latte'), '[data-drink="latte"]');
+    assert.equal(cellAfterPick('slot:latte'), '[data-drink="latte"]', '메뉴 칸에서 뺀 음료도 같은 이름표로 찾는다');
+    assert.equal(cellAfterPick('drink:a:b'), '[data-drink="a:b"]', '이름 안의 쌍점은 이름이다');
+    assert.equal(cellAfterPick('seat:study'), '[data-k="seat:study"]');
+    assert.equal(cellAfterPick('promo:x'), keySelector('promo:x'));
+    assert.equal(cellAfterPick('drinks:latte'), '[data-k="drinks:latte"]', '머리가 drink로 시작할 뿐인 열쇠는 음료가 아니다');
+    assert.equal(cellAfterPick('drink:'), '[data-k="drink:"]', '이름 없는 음료 열쇠는 열쇠 그대로 찾는다');
+    for (const v of ['평범', 'a"b', 'a\\b', 'line\nbreak', 'tab\tx', 'x]y', "q'q"]) {
+      const q = cssString(v);
+      assert.equal(unCss(q), v, `CSS 문자열이 원래 값으로 풀린다: ${JSON.stringify(v)}`);
+      assert.doesNotMatch(q.slice(1, -1), /(?<!\\)"/, '따옴표가 문자열을 닫지 않는다');
+      assert.doesNotMatch(q, /[\0-\x1f]/, '제어 글자는 그대로 들어가지 않는다');
+    }
+  });
+
+  test('음료 단추 둘(메뉴 · 메뉴 칸)은 같은 음료 이름표를 달고, S266은 열쇠 머리를 바꿔 끼우지 않는다', () => {
+    const src = read('experiences/campus-cafe/ui/cafe-render.mjs');
+    const buttons = src.split('\n').map((l) => [l, /h\('button', \{.*'data-k': `(slot|drink):\$\{m\.id\}`/.exec(l)?.[1]]).filter(([, k]) => k).map(([l, k]) => [l, k]);
+    assert.deepEqual(buttons.map((b) => b[1]).sort(), ['drink', 'slot']);
+    for (const b of buttons) assert.match(b[0], /'data-drink': m\.id\b/, `${b[1]}: 단추에 data-drink가 있다`);
+    const s266 = read('experiences/synk-world-app/qa/town-check-browser.test.mjs');
+    assert.doesNotMatch(s266, /replace\(\/\^drink:\//, '받은 판의 칸을 drink: → slot: 바꿔 끼우기로 찾지 않는다');
+    assert.doesNotMatch(s266, /'\[data-k='\+JSON\.stringify/, '열쇠 선택자를 JSON 문자열로 만들지 않는다');
+    assert.match(s266, /cellAfterPick\(picked\)/);
+  });
+
+  test('영어 화면 라틴 글자: Inter Tight 세 굵기(Regular · SemiBold · Bold)가 100~1000을 빈틈없이 맡고, 굵은 꼴 한 파일로 전부 그리지 않는다', () => {
+    const css = read('experiences/campus-cafe/ui/style.css');
+    const faces = [...css.matchAll(/@font-face\{font-family:'Cafe Inter';src:url\(([^)]+)\)[^}]*font-weight:(\d+) (\d+)[^}]*\}/g)]
+      .map(([, url, lo, hi]) => ({ url, lo: +lo, hi: +hi }));
+    assert.equal(faces.length, 3, '굵기 셋');
+    assert.ok(faces.every((f) => !/InterTight\.woff2$/.test(f.url)), '굵은 꼴 한 파일(InterTight.woff2)을 쓰지 않는다');
+    faces.sort((a, b) => a.lo - b.lo);
+    assert.equal(faces[0].lo, 100); assert.equal(faces.at(-1).hi, 1000);
+    for (let i = 1; i < faces.length; i++) assert.equal(faces[i].lo, faces[i - 1].hi + 1, '굵기 구간이 이어진다');
+    const pick = (w) => faces.find((f) => f.lo <= w && w <= f.hi).url.split('/').pop();
+    assert.equal(pick(400), 'SYNKLatin-Regular.woff2'); assert.equal(pick(500), 'SYNKLatin-Regular.woff2');
+    assert.equal(pick(600), 'SYNKLatin-SemiBold.woff2');
+    for (const w of [650, 700, 800]) assert.equal(pick(w), 'SYNKLatin-Bold.woff2');
+    // 파일이 있고(로컬 cafe-serve · WORLD 서버는 brand-opening을 통째로 내준다) 공개 묶음에도 실린다(world-ui.css가 같은 파일을 불러 build-world-app-public.mjs가 싣는다)
+    const base = new URL('experiences/campus-cafe/ui/', repo), worldUi = read('experiences/brand-opening/world-ui.css');
+    for (const f of faces) {
+      const file = new URL(f.url, base);
+      assert.ok(readFileSync(file).length > 1000, `${f.url} 파일이 있다`);
+      assert.match(file.pathname, /\/experiences\/brand-opening\/assets\/SYNKLatin-[A-Za-z]+\.woff2$/);
+      assert.ok(worldUi.includes(`url(assets/${f.url.split('/').pop()})`), `${f.url}: 공개 묶음이 싣는 world-ui.css도 같은 파일을 부른다`);
+    }
+    assert.match(read('experiences/brand-opening/assets/InterTight-OFL.txt'), /SIL OPEN FONT LICENSE Version 1\.1/i, '같은 폴더에 Inter Tight OFL이 있다');
+  });
+}

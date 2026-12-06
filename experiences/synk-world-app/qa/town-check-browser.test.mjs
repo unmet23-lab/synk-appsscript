@@ -11,7 +11,7 @@ import {createAccountTownHost} from '../town-host.mjs';
 import {emptyPlayState,PLAY_RECORD_KEYS} from '../../play-common/play-data.mjs';
 import {serverReady} from './server-ready.mjs';
 import {openTrailFixture} from './trail-fixture.mjs';
-import {nextClick,liveKeys} from '../../campus-cafe/qa/cafe-next-click.mjs';
+import {nextClick,liveKeys,keySelector,cellAfterPick} from '../../campus-cafe/qa/cafe-next-click.mjs';
 import {saveKeyFor} from '../../campus-cafe/core/cafe-store.mjs';
 
 // 싱크타운 「마을 준비 확인」을 실제 Chrome·계정 모드 WORLD에서 끝까지 — 학습·개인화 다리 설계 §4-2.
@@ -158,7 +158,7 @@ async function until(check,message,ms=20000){for(const end=Date.now()+ms;Date.no
 async function chooseBeforeOpening(frame,state){
  const keys=await frame.locator('body').evaluate(liveKeys),pick=nextClick(state,keys).click;
  const step=pick&&pick!=='openShop'?pick:keys.find(key=>key.startsWith('seat:')&&key!=='seat:'+state.choices.seat);
- assert.ok(step,'문 열기 전에 고를 것이 있다');await frame.locator('[data-k='+JSON.stringify(step)+']').first().click();return step;
+ assert.ok(step,'문 열기 전에 고를 것이 있다');await frame.locator(keySelector(step)).first().click();return step;
 }
 async function openTown(page){await page.locator('.world-nav [data-view="play"]').click();await page.locator('[data-world="town"]').click();await page.locator('.ws-town').waitFor();}
 async function solveCheck(page,{right=true}={}){
@@ -296,7 +296,7 @@ test('캠퍼스 카페는 마을이 열린 학습자만 들어가고, 새로 고
   const state=await saved();if(state?.day>1)break;
   if(state&&!seen.has(state.phase)){seen.add(state.phase);await page.waitForTimeout(500);await s.shot(state.phase);continue;}
   const next=state&&nextClick(state,await cafe.locator('body').evaluate(liveKeys));
-  if(next?.click)await cafe.locator('[data-k='+JSON.stringify(next.click)+']').first().click();else await page.waitForTimeout(200);
+  if(next?.click)await cafe.locator(keySelector(next.click)).first().click();else await page.waitForTimeout(200);
  }
  const day2=await saved();assert.equal(day2.day,2,'첫날을 끝까지 놀았다');
  for(let i=0;i<100&&!s.learningEvents.some(e=>e.itemKey?.startsWith('campus-cafe.'));i++)await page.waitForTimeout(200);
@@ -339,9 +339,11 @@ test('캠퍼스 카페는 마을이 열린 학습자만 들어가고, 새로 고
  const picked=await chooseBeforeOpening(cafeOf(other),here);await until(async()=>JSON.stringify(await saved(other))!==JSON.stringify(here),'다른 기기에서 고른 것이 저장됐다');
  await closed(other);const moved=await kept(other);await until(()=>s.record(A)===moved,'다른 기기의 판이 계정에 올라갔다');
  await openTown(page);await door.click();await cafe.locator('[data-k="openShop"]').waitFor();
- // 390 폭에서는 받은 뒤 달라진 칸(다른 기기에서 고른 것)이 틀 아래에 있어, 그 칸까지 내려 찍는다(Fable F3). 고른 음료는 메뉴 칸(slot:)으로 옮겨 간다.
+ // 390 폭에서는 받은 뒤 달라진 칸(다른 기기에서 고른 것)이 틀 아래에 있어, 그 칸까지 내려 찍는다(Fable F3). 음료는 메뉴(drink:)와 메뉴 칸(slot:)을
+ // 오가므로 열쇠 머리를 바꿔 끼우지 않고 음료 이름표(data-drink)로 찾는다(cellAfterPick, Fable P3). 그 칸이 꼭 하나 있어야 찍는다.
  assert.deepEqual(await saved(),JSON.parse(moved).state,'첫 기기가 다른 기기에서 이어 간 자리를 받는다');await page.mouse.move(0,0);
- await s.shot('received',{before:()=>cafe.locator('[data-k='+JSON.stringify(picked.replace(/^drink:/,'slot:'))+']').first().scrollIntoViewIfNeeded()});
+ const cell=cafe.locator(cellAfterPick(picked));assert.equal(await cell.count(),1,`받은 판에서 고른 칸(${picked})을 하나 찾는다`);
+ await s.shot('received',{before:()=>cell.scrollIntoViewIfNeeded()});
  await closed(page);
  // 계정 기록 읽기가 5초를 넘기면: 기다리는 판(「카페 기록을 불러오고 있어요.」)을 보인 뒤 이 기기 판으로 먼저 열고, 늦게 온 다른 기기의 판은
  // 틀째 새로 열어 받으며 알린다(「다른 기기에서 이어 한 카페 기록을 불러왔어요.」, 3.8초). 두 화면 글을 390 · 1440으로 찍는다(Fable F3).

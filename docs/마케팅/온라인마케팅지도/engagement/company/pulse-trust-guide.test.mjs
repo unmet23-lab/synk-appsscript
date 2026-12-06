@@ -343,9 +343,13 @@ test('film.css의 새 .sx-trust 구간은 14px을 쓰지 않고 구형 브라우
   assert.ok(at>0);
   const part=css.slice(at);
   assert.match(part,/\.sx-trust-dialog:not\(\[open\]\)\{display:none\}/);
-  assert.match(part,/\.sx-trust-dialog\[open\]\{display:block;position:fixed;inset:0;z-index:90\}/);
-  assert.match(part,/\.sx-trust-dialog\{[^}]*max-height:82vh;max-height:min\(82vh,82dvh\)/);
-  assert.match(part,/\.sx-trust-sheet\{[^}]*max-height:82vh;max-height:min\(82vh,82dvh\)/);
+  // inset은 Safari 14.1부터라 네 변을 따로 적는다(-r2 P2 ②). 82dvh 바로 앞에는 82vh 폴백(-r2 P2 ①)
+  assert.match(part,/\.sx-trust-dialog\[open\]\{display:block;position:fixed;top:0;right:0;bottom:0;left:0;z-index:90\}/);
+  assert.match(part,/\.sx-trust-dialog\{[^}]*max-height:82vh;max-height:82dvh[;}]/);
+  assert.match(part,/\.sx-trust-sheet\{[^}]*max-height:82vh;max-height:82dvh[;}]/);
+  assert.match(part,/\.sx-trust-dialog\[data-fallback\]\[open\]\{height:-webkit-fit-content;height:fit-content\}/);
+  assert.match(part,/\.sx-trust-veil\{position:fixed;top:0;right:0;bottom:0;left:0;z-index:89;background:rgba\(6,19,38,\.5\)\}/);
+  assert.match(part,/html\.sx-trust-lock,html\.sx-trust-lock body\{overflow:hidden\}/);
   assert.match(part,/\.sx-trust-box\{flex:none;scroll-margin-top:84px;/);assert.match(part,/\.sx-q-starter\{flex:none;/);
   assert.doesNotMatch(part,/14px/);
   for(const size of part.match(/font-size:[^;}]+/g))assert.match(size,/font-size:(13|15|17)px/,size);
@@ -370,3 +374,138 @@ test('영어 사전으로 바꾸면 다섯 가지 질문과 답, 단추 · 제�
     assert.ok(where.includes(en['영상이 처음이라 부담되시면 사진 상품으로 제품 느낌부터 먼저 확인해 보실 수 있어요. 첫 장을 먼저 보신 뒤 나머지를 만들어요.']));
   }finally{await setLocale('ko');}
 });
+
+// ── 교차 검수 pulse-trust-guide -r2 P2 세 건(12-05 보강) ──
+test('-r2 P2 ①: film.css의 모든 dvh 선언 앞에 vh 폴백이 있고, 사용자 정의 속성의 dvh는 @supports (height:1dvh) 안에서만 쓴다',()=>{
+  const lines=read('film.css').split('\n'),bad=[];
+  lines.forEach((line,i)=>{
+    const gated=/@supports \(height:1dvh\)/.test(line);
+    // 한 줄에 중첩(@media{...})이나 여러 규칙이 있어도 모든 선언 블록({ ... })을 각각 검사한다
+    for(const blk of line.matchAll(/\{([^{}]*)\}/g)){
+      const decls=blk[1].split(';');
+      decls.forEach((d,j)=>{
+        if(!/\bdvh\b|\ddvh\b/.test(d))return;
+        const m=/^\s*([-\w]+)\s*:/.exec(d);if(!m)return;const prop=m[1];
+        if(prop.startsWith('--')){if(!gated)bad.push(`${i+1} ${prop}: @supports 밖`);return;}
+        if(gated)return;
+        const prev=decls.slice(0,j).reverse().find(x=>new RegExp(`^\\s*${prop.replace(/-/g,'\\-')}\\s*:`).test(x));
+        if(!prev||/dvh/.test(prev)||!/(^|[^a-zA-Z])vh\b|\dvh\b/.test(prev))bad.push(`${i+1} ${prop}: 바로 앞 vh 폴백 없음`);
+      });
+    }
+  });
+  assert.deepEqual(bad,[]);
+  // 사용자 정의 속성은 바탕 값이 vh다(같은 규칙 안 두 번 선언은 폴백이 되지 않는다)
+  const css=read('film.css');
+  assert.match(css,/\.sx-dp\{--frame:min\(37vw,calc\(100vh\*9\/16\)/);assert.match(css,/\.sx-door-film\{grid-area:2\/1\/3\/2;--pH:clamp\(160px,calc\(100vh - 540px\),360px\);align-self/);
+});
+
+// showModal · close가 없는 <dialog>(구형 Safari)를 흉내 내는 대역: 부모 사슬과 형제, 문서 듣개, 초점을 따라간다.
+function fallbackStage(){
+  const docListeners=new Map();
+  const doc={readyState:'complete',querySelector:()=>null,activeElement:null,
+    addEventListener(type,fn,cap){(docListeners.get(type)||docListeners.set(type,[]).get(type)).push({fn,cap});},
+    removeEventListener(type,fn,cap){const l=docListeners.get(type)||[];const at=l.findIndex(x=>x.fn===fn&&x.cap===cap);if(at>=0)l.splice(at,1);},
+    fire(type,event){for(const {fn} of [...(docListeners.get(type)||[])])fn(event);},
+    count:type=>(docListeners.get(type)||[]).length};
+  const focusable=extra=>{const n=makeNode(extra);n.focus=()=>{n.focused=(n.focused||0)+1;doc.activeElement=n;};return n;};
+  const created=[];
+  doc.documentElement=makeNode();doc.body=makeNode();
+  doc.createElement=()=>{const n=makeNode();n.remove=()=>{n.removed=true;};created.push(n);return n;};
+  const trustClose=focusable({closest:sel=>sel==='[data-trust-close]'?trustClose:null}),trustList=makeNode(),sheet=makeNode(),trustOpen=focusable(),entryFoot=makeNode();
+  const appHeader=makeNode(),main=makeNode({parentElement:doc.body}),stage=makeNode(),reelEl=makeNode(),nav=makeNode();
+  stage.setAttribute('aria-hidden','true');
+  doc.body.children=[appHeader,main];
+  const inserted=[];
+  const host=makeNode({parentElement:main});main.children=[host];
+  const trustDialog=makeNode({
+    parentElement:host,parentNode:{insertBefore:(n,ref)=>inserted.push([n,ref])},
+    contains:n=>[trustClose,trustList,sheet].includes(n),
+    querySelector(sel){if(sel==='[data-trust-close]')return trustClose;if(sel==='[data-trust-list]')return trustList;if(sel==='.sx-trust-sheet')return sheet;return null;},
+    querySelectorAll:sel=>/button/.test(sel)?[trustClose]:[],
+  });
+  delete trustDialog.open;   // 알 수 없는 요소: open 속성(property)이 없다
+  host.children=[stage,reelEl,nav,trustDialog];
+  const reelVideo=makeNode({muted:false,playsInline:false,pause(){},load(){},play(){return Promise.resolve();}});
+  const bySel={'[data-reel]':reelVideo,'[data-trust-dialog]':trustDialog,'[data-trust-open]':trustOpen,'[data-entry-foot]':entryFoot,'[data-veil]':makeNode(),'.sx-nums-bar':makeNode(),'.sx-reel':makeNode(),'form[data-form="invite"]':makeNode(),'[data-door-link]':makeNode()};
+  host.querySelector=sel=>bySel[sel]||null;host.querySelectorAll=sel=>sel==='.sx-p'?[makeNode()]:[];
+  const root=makeNode({querySelector:sel=>sel==='.sx-home'?host:null});
+  return {doc,docListeners,created,inserted,trustClose,trustList,sheet,trustOpen,entryFoot,appHeader,main,stage,reelEl,nav,host,trustDialog,root};
+}
+async function withStage(fn){
+  const prev={document:globalThis.document,add:globalThis.addEventListener,rem:globalThis.removeEventListener,match:globalThis.matchMedia,caf:globalThis.cancelAnimationFrame,raf:globalThis.requestAnimationFrame};
+  globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};globalThis.matchMedia=()=>({matches:false});globalThis.cancelAnimationFrame=()=>{};globalThis.requestAnimationFrame=()=>0;
+  const st=fallbackStage();globalThis.document=st.doc;
+  try{await fn(st);}finally{globalThis.document=prev.document;globalThis.addEventListener=prev.add;globalThis.removeEventListener=prev.rem;globalThis.matchMedia=prev.match;globalThis.cancelAnimationFrame=prev.caf;globalThis.requestAnimationFrame=prev.raf;}
+}
+
+test('-r2 P2 ②: showModal이 없는 브라우저에서도 열고 닫히며, 뒤 판 · 뒤 화면 막기 · 초점 가두기 · Esc 닫기 · 초점 복귀가 동작하고 모두 되돌린다',()=>withStage(st=>{
+  const {doc,trustDialog,trustOpen,trustClose,appHeader,main,stage,reelEl,nav,host,inserted,created}=st;
+  const handle=mountEntry(st.root,{animate:false});
+  const ev=(key,extra={})=>({key,shiftKey:false,prevented:0,preventDefault(){this.prevented++;},stopPropagation(){},...extra});
+  const open=()=>{trustOpen.dispatchEvent({type:'click',target:trustOpen});};
+  // 1) 열기: open 속성 · 대체 표시 · 모달 표시, 뒤 판이 다이얼로그 바로 앞에, 닫기 단추로 초점
+  open();
+  assert.equal(trustDialog.hasAttribute('open'),true);assert.equal(trustDialog.hasAttribute('data-fallback'),true);
+  assert.equal(trustDialog.getAttribute('role'),'dialog');assert.equal(trustDialog.getAttribute('aria-modal'),'true');
+  assert.equal(inserted.length,1);const veil=inserted[0][0];assert.equal(inserted[0][1],trustDialog);
+  assert.equal(veil.className,'sx-trust-veil');assert.equal(veil.getAttribute('aria-hidden'),'true');
+  assert.equal(doc.activeElement,trustClose);
+  assert.ok(doc.documentElement.classList.contains('sx-trust-lock'),'뒤 화면 스크롤 잠금');
+  // 뒤 화면: 다이얼로그 형제와 조상의 형제는 inert + aria-hidden, 다이얼로그 · 조상 · 뒤 판은 그대로
+  for(const n of [stage,reelEl,nav,appHeader]){assert.equal(n.hasAttribute('inert'),true);assert.equal(n.getAttribute('aria-hidden'),'true');}
+  for(const n of [trustDialog,host,main,veil])assert.equal(n.hasAttribute('inert'),false);
+  assert.equal(doc.count('keydown'),1);assert.equal(doc.count('focusin'),1);
+  // 2) 초점 가두기: 밖으로 나간 초점은 닫기 단추로, Tab · Shift+Tab은 창 안에서 돈다
+  doc.activeElement=trustOpen;doc.fire('focusin',{target:trustOpen});assert.equal(doc.activeElement,trustClose);
+  const tab=ev('Tab');doc.fire('keydown',tab);assert.equal(tab.prevented,1);assert.equal(doc.activeElement,trustClose);
+  const back=ev('Tab',{shiftKey:true});doc.fire('keydown',back);assert.equal(back.prevented,1);assert.equal(doc.activeElement,trustClose);
+  const other=ev('a');doc.fire('keydown',other);assert.equal(other.prevented,0,'다른 글쇠는 건드리지 않는다');
+  // 3) Esc로 닫으면 막았던 것을 되돌리고 연 단추로 초점이 돌아간다(원래 aria-hidden="true"였던 무대는 그대로 true)
+  const focusedBefore=trustOpen.focused||0;
+  const esc=ev('Escape');doc.fire('keydown',esc);assert.equal(esc.prevented,1);
+  assert.equal(trustDialog.hasAttribute('open'),false);assert.equal(trustDialog.hasAttribute('data-fallback'),false);assert.equal(trustDialog.hasAttribute('aria-modal'),false);
+  assert.equal(veil.removed,true);assert.equal(doc.count('keydown'),0);assert.equal(doc.count('focusin'),0);
+  for(const n of [reelEl,nav,appHeader]){assert.equal(n.hasAttribute('inert'),false);assert.equal(n.getAttribute('aria-hidden'),null);}
+  assert.equal(stage.hasAttribute('inert'),false);assert.equal(stage.getAttribute('aria-hidden'),'true','원래 숨긴 무대는 숨긴 채');
+  assert.ok(!doc.documentElement.classList.contains('sx-trust-lock'));
+  assert.equal(trustOpen.focused,focusedBefore+1,'연 단추로 초점 복귀');
+  // 4) 다시 열고 뒤 판을 누르면 닫힌다
+  open();assert.equal(trustDialog.hasAttribute('open'),true);const veil2=inserted[1][0];
+  veil2.dispatchEvent({type:'click',target:veil2,preventDefault(){}});
+  assert.equal(trustDialog.hasAttribute('open'),false);assert.equal(veil2.removed,true);
+  // 5) 닫기 단추로도 닫힌다
+  open();trustDialog.dispatchEvent({type:'click',target:trustClose});assert.equal(trustDialog.hasAttribute('open'),false);
+  // 6) 열린 채 pause · unmount: 되돌리고 듣개를 남기지 않는다
+  open();handle.pause();assert.equal(trustDialog.hasAttribute('open'),false);assert.equal(doc.count('keydown'),0);assert.equal(reelEl.hasAttribute('inert'),false);
+  handle.resume();open();assert.equal(trustDialog.hasAttribute('open'),true);
+  handle.unmount();assert.equal(trustDialog.hasAttribute('open'),false);assert.equal(doc.count('keydown'),0);assert.equal(doc.count('focusin'),0);
+  for(const n of [stage,reelEl,nav,appHeader])assert.equal(n.hasAttribute('inert'),false);
+  assert.equal(created.filter(n=>n.className==='sx-trust-veil').every(n=>n.removed),true,'뒤 판은 모두 걷혔다');
+}));
+
+test('-r2 P2 ③: 열린 채 real 스위치가 바뀌면 목록과 맨 아래 한 줄이 함께 바뀌고, 같은 값은 다시 쓰지 않으며 읽던 자리를 지킨다',()=>withStage(async st=>{
+  const {trustDialog,trustOpen,trustList,entryFoot,sheet}=st;
+  let refreshes=0;
+  const handle=mountEntry(st.root,{animate:false,onTrustOpen:()=>{refreshes++;}});
+  const both=real=>{
+    const listReal=trustList.innerHTML.includes('실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만'),listOff=trustList.innerHTML.includes('실존 인물을 닮게 만드는 요청은 받지 않아요');
+    const footReal=entryFoot.textContent.includes('실제 인물은 출연하실 분의 동의를 확인한 뒤에만 만들어요.'),footOff=entryFoot.textContent.includes('실존 인물을 닮게 만드는 요청은 받지 않아요.');
+    assert.deepEqual([listReal,listOff,footReal,footOff],real?[true,false,true,false]:[false,true,false,true],`목록과 맨 아래 한 줄이 같은 기준(${real})`);
+    for(const n of [trustList,entryFoot,trustDialog])assert.equal(n.getAttribute('data-trust-real'),String(real));
+  };
+  handle.setTrustReal(false);both(false);
+  trustOpen.dispatchEvent({type:'click',target:trustOpen});assert.equal(trustDialog.hasAttribute('open'),true);assert.equal(refreshes,1);
+  // 열린 채 켜짐: innerHTML을 갈아 끼울 때 브라우저처럼 scrollTop이 0으로 초기화돼도 읽던 자리를 되돌린다
+  let _html=trustList.innerHTML;
+  Object.defineProperty(trustList,'innerHTML',{get(){return _html;},set(v){_html=v;sheet.scrollTop=0;},configurable:true});
+  sheet.scrollTop=240;
+  handle.setTrustReal(true);both(true);assert.equal(trustDialog.hasAttribute('open'),true);assert.equal(sheet.scrollTop,240);
+  // 같은 값이 다시 오면(늦은 응답 · resume 재확인) 다시 쓰지 않는다
+  trustList.innerHTML+='<!--keep-->';entryFoot.textContent+='·';
+  handle.setTrustReal(true);assert.ok(trustList.innerHTML.endsWith('<!--keep-->'),'목록을 다시 쓰지 않음');assert.ok(entryFoot.textContent.endsWith('·'),'한 줄을 다시 쓰지 않음');
+  // 바깥에서 한쪽 표시만 어긋나 있으면(예: 앱이 첫 화면 글만 다시 그림) 같은 값이어도 둘 다 다시 맞춘다
+  entryFoot.removeAttribute('data-trust-real');handle.setTrustReal(true);both(true);
+  // 열린 채 꺼짐: 다시 함께
+  handle.setTrustReal(false);both(false);assert.equal(trustDialog.hasAttribute('open'),true);
+  handle.unmount();
+}));

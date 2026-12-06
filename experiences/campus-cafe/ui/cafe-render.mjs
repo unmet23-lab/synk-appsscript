@@ -406,12 +406,14 @@ function openPanel(v, ctx) {
       helpToggle(open, () => ctx.toggleMeaning(key, { type: 'readHelp', what: 'meaning', index: i }), L, `help:${key}`));
   });
 
+  // 음료 단추는 메뉴(drink:)와 메뉴 칸(slot:)을 오가도 같은 이름표(data-drink)를 단다. 다른 기기의 판을 받은 뒤처럼 음료가 어느 쪽에 섰는지
+  // 모르는 자리에서 열쇠 머리를 바꿔 끼우지 않고 음료로 바로 찾게 한다(qa/cafe-next-click.mjs cellAfterPick).
   const slots = h('div', { class: 'menu-slots' }, o.menuSlots.map((m, i) => (m
-    ? h('button', { type: 'button', class: 'drink in-slot', 'data-flip': `drink-${m.id}`, 'data-k': `slot:${m.id}`, 'aria-label': tx(UI.takeOut(m), L), onclick: () => act({ type: 'setChoice', group: 'menu', id: m.id }) }, nameWithSub(m, L))
+    ? h('button', { type: 'button', class: 'drink in-slot', 'data-flip': `drink-${m.id}`, 'data-k': `slot:${m.id}`, 'data-drink': m.id, 'aria-label': tx(UI.takeOut(m), L), onclick: () => act({ type: 'setChoice', group: 'menu', id: m.id }) }, nameWithSub(m, L))
     : h('div', { class: 'drink empty' }, h('span', { class: 'nm' }, tx(UI.emptySlot, L), ' ', String(i + 1))))));
   const grid = h('div', { class: 'menu-grid' }, o.menu.map((m) => (m.picked
     ? h('div', { class: 'drink ghost', 'aria-hidden': 'true' }, h('span', { class: 'nm', lang: 'ko' }, m.ko))
-    : h('button', { type: 'button', class: 'drink', 'data-flip': `drink-${m.id}`, 'data-k': `drink:${m.id}`, onclick: () => act({ type: 'setChoice', group: 'menu', id: m.id }) }, nameWithSub(m, L)))));
+    : h('button', { type: 'button', class: 'drink', 'data-flip': `drink-${m.id}`, 'data-k': `drink:${m.id}`, 'data-drink': m.id, onclick: () => act({ type: 'setChoice', group: 'menu', id: m.id }) }, nameWithSub(m, L)))));
 
   const promo = jelly('promo', tx(UI.pickPromo, L), o.promos.map((p) => ({ id: p.id, picked: p.picked, label: nameWithSub(p, L) })), (id) => act({ type: 'setChoice', group: 'promo', id }), { vertical: true });
   const seat = jelly('seat', tx(UI.pickSeat, L), o.seats.map((p) => ({ id: p.id, picked: p.picked, label: nameWithSub(p, L) })), (id) => act({ type: 'setChoice', group: 'seat', id }));

@@ -152,3 +152,24 @@ export function liveKeys(doc = globalThis.document) {
     .filter((e) => !e.disabled && !e.closest('[inert]') && !e.closest('[hidden]') && e.getClientRects().length)
     .map((e) => e.dataset.k);
 }
+
+/**
+ * CSS 속성 선택자의 값 자리에 넣는 따옴표 문자열. 역슬래시 · 따옴표 · 줄바꿈 같은 제어 글자가 열쇠에 섞여도 선택자가 깨지지 않는다.
+ * 브라우저의 CSS.escape가 없는 Node 시험에서도 같은 결과를 내도록 직접 이스케이프한다(JSON.stringify의 \uXXXX는 CSS 이스케이프가 아니다).
+ */
+export function cssString(value) {
+  return `"${String(value).replace(/[\\"]/g, '\\$&').replace(/[\0-\x1f\x7f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
+}
+
+/** 단추 열쇠(data-k) 하나를 찾는 선택자. */
+export const keySelector = (key) => `[data-k=${cssString(key)}]`;
+
+/**
+ * 고른 단추가 판을 다시 받은 뒤(다른 기기에서 이어 하기, 새로 고침) 서 있을 칸의 선택자.
+ * 음료는 고르면 메뉴(drink:)에서 메뉴 칸(slot:)으로, 다시 누르면 메뉴로 돌아가 열쇠 머리가 바뀌므로 음료 이름표(data-drink)로 찾는다.
+ * 음료 이름에 쌍점이 있어도 첫 쌍점 뒤를 모두 이름으로 본다. 그 밖의 단추(seat: · promo: · mode: 등)는 같은 열쇠 그대로다.
+ */
+export function cellAfterPick(key) {
+  const m = /^(?:drink|slot):([\s\S]+)$/.exec(String(key));
+  return m ? `[data-drink=${cssString(m[1])}]` : keySelector(key);
+}

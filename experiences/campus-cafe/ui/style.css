@@ -2,7 +2,11 @@
    한 색은 한 역할: 보라 #8b7bff는 지금 누를 단추 하나, 하늘 #6fd3ff는 배우는 쪽 도움. 돈은 글자색 그대로. 실수 색은 없다. */
 
 @font-face{font-family:'Cafe SUIT';src:url(../../brand-opening/assets/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
-@font-face{font-family:'Cafe Inter';src:url(../../brand-opening/assets/InterTight.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-203A,U+20A9}
+/* 라틴 · 숫자: Inter Tight의 세 굵기 부분 글꼴(SYNK Latin, WORLD 앞면 · 서울행과 같은 파일, OFL은 brand-opening/assets/InterTight-OFL.txt).
+   12-05까지는 굵은 꼴 한 파일(InterTight.woff2)만 불러 영어 화면의 본문까지 모두 굵게 나왔다. 본문 400~500은 Regular, 강조 600은 SemiBold, 제목 650~800은 Bold가 그린다. */
+@font-face{font-family:'Cafe Inter';src:url(../../brand-opening/assets/SYNKLatin-Regular.woff2) format('woff2');font-weight:100 549;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-203A,U+20A9}
+@font-face{font-family:'Cafe Inter';src:url(../../brand-opening/assets/SYNKLatin-SemiBold.woff2) format('woff2');font-weight:550 649;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-203A,U+20A9}
+@font-face{font-family:'Cafe Inter';src:url(../../brand-opening/assets/SYNKLatin-Bold.woff2) format('woff2');font-weight:650 1000;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-203A,U+20A9}
 /* 몽골어 화면의 키릴 글자. SYNK 키릴 글꼴을 글자 범위로만 이어 받아 라틴과 한글은 그대로 Inter와 SUIT가 그린다. */
 @font-face{font-family:'Cafe Cyrillic';src:url(../../brand-opening/assets/SYNKCyrillic-Regular.woff2) format('woff2');font-weight:100 549;font-display:swap;unicode-range:U+0400-052F,U+2116}
 @font-face{font-family:'Cafe Cyrillic';src:url(../../brand-opening/assets/SYNKCyrillic-SemiBold.woff2) format('woff2');font-weight:550 649;font-display:swap;unicode-range:U+0400-052F,U+2116}
@@ -26,7 +30,7 @@
 html{background:var(--bg);-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--ko);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:hidden;word-break:keep-all;overflow-wrap:break-word}
 .app[data-lang="en"],.app[data-lang="mn"]{font-family:var(--en)}
-/* 'Cafe Inter' 파일은 굵은 꼴 하나뿐이라 몽골어 글 사이의 숫자와 라틴 글자만 굵게 섞인다. 몽골어 화면에서는 숫자와 라틴을 굵기가 이어지는 SUIT로 그린다. */
+/* 몽골어 화면은 키릴 글자 사이의 숫자와 라틴을 SUIT로 그린다(키릴 글꼴과 글자 높이 · 굵기 결이 맞는다. 'Cafe Inter'가 굵은 꼴 하나뿐이던 때 정했고, 세 굵기가 된 뒤에도 몽골어 검수를 받은 모습 그대로 둔다). */
 .app[data-lang="mn"]{--en:'Cafe Cyrillic','Cafe SUIT',system-ui,-apple-system,'Segoe UI',sans-serif}
 [lang="ko"]{font-family:var(--ko)}
 [lang="en"],[lang="mn"]{font-family:var(--en)}

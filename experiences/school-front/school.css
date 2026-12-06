@@ -366,6 +366,26 @@ small[hidden]{display:none!important}
 .desk .notes{min-height:0}
 .cal .now b,.cal .now small{color:var(--k)}
 @media (max-height:640px){.line{display:none}.tt-en{display:none}}
+/* 눕힌 휴대폰(844×390 등 낮은 가로 화면): 세로로 쌓으면 책상 높이(300px 남짓)에 다 들지 않아 쪽지 칸이 0으로 줄고
+   서하 말과 엄마 쪽지가 제목과 오늘 할 일 위로 넘쳐 겹친다. 세 칸(이번 주 · 제목 | 서하 말 | 엄마 쪽지)과 아래 한 줄(오늘 할 일 | 시작하기)로 편다.
+   그래도 안 들면(긴 몽골어 번역 등) 겹치지 않고 책상 안에서 굴린다. 넓은 화면(가로 1000 이상, 높이 560 이상)은 아래 절이 맡는다 */
+@media (orientation:landscape) and (max-height:520px){
+ .desk:not(.d3) .d-top{height:40px;margin-top:max(6px,env(safe-area-inset-top))}
+ .desk:not(.d3) .d-in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;grid-template-areas:"a memo mom" "sum go go";column-gap:20px;row-gap:10px;align-items:start;align-content:start;overflow-y:auto;overscroll-behavior:contain;padding-bottom:10px}
+ .desk:not(.d3) .d-b,.desk:not(.d3) .notes{display:contents}
+ .desk:not(.d3) .d-a{grid-area:a;min-width:0}
+ .desk:not(.d3) .memo{grid-area:memo;align-self:center}
+ .desk:not(.d3) .mom{grid-area:mom;width:112px;align-self:start;margin-top:2px}
+ .desk:not(.d3) .mom em{padding:6px 2px 8px;font-size:12px}
+ .desk:not(.d3) .mom small{font-size:11px}
+ .desk:not(.d3) .sum{grid-area:sum;align-self:center;min-width:0}
+ .desk:not(.d3) .go{grid-area:go;margin:0;height:48px;min-width:0}
+ .desk:not(.d3) .cal{margin-top:0}.desk:not(.d3) .cal>span{height:40px}
+ .desk:not(.d3) .tt{margin-top:6px;font-size:22px;line-height:1.25;text-wrap:balance}
+ .desk:not(.d3) .who2 img{width:30px;height:30px}
+ .desk:not(.d3) .m-ko,.desk:not(.d3) .m-t p{margin-top:6px;font-size:15px}
+ .desk:not(.d3) .m-plain{font-size:15px}
+}
 
 /* ── 종이: 자리 안에서 열리는 화면 ── */
 #paper{z-index:50;background:var(--paper);color:var(--k)}
