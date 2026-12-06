@@ -769,6 +769,13 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
   const detail0 = {};
   let 대기소식 = { 손상: false, 만료수: 0, 밀린수: 0 }, 초안소식 = { 손상: false, 만료수: 0, 밀린수: 0 }, 초안대기오류 = null;
   const 대기오류글 = (e) => 가리기(e?.code || e?.message || 'QUEUE_ERROR', 80);
+  // 여러 곳의 대기열 오류를 덮어쓰지 않고 「; 」로 이어 남긴다(같은 글은 한 번만, 160자). 이중 장애의 앞 오류가 사라지지 않게 한다(r5 GA4).
+  const 초안오류더하기 = (e) => {
+    const 글 = 대기오류글(e);
+    if (!초안대기오류) { 초안대기오류 = 글.slice(0, 160); return; }
+    if (초안대기오류.split('; ').includes(글)) return;
+    초안대기오류 = `${초안대기오류}; ${글}`.slice(0, 160);
+  };
   // 2단계 초안은 대기열에 넣기 전까지 last-draft-batch.json에 둔다. 대기열 쓰기가 실패하면 지우지 않아 다음 회차가 되살린다(GA2).
   // 앞 회차 복구가 또 실패한 채 새 초안이 오면 덮지 않고 older에 함께 둔다.
   const 초안예고 = path.join(dir, 'last-draft-batch.json');
@@ -819,9 +826,9 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
     const 남음 = [];
     for (const x of 목록) {
       try { 초안소식 = 소식합치기(초안소식, 초안들대기더하기(dir, x.batchKey, x.at, x.drafts, now)); continue; }
-      catch (e) { 초안대기오류 = 대기오류글(e); }
+      catch (e) { 초안오류더하기(e); }
       try { 초안예고쓰기([x, ...초안예고읽기().filter((y) => y.batchKey !== x.batchKey)]); }
-      catch (e2) { 남음.push(x); 초안대기오류 = `${초안대기오류}; ${대기오류글(e2)}`.slice(0, 160); }
+      catch (e2) { 남음.push(x); 초안오류더하기(e2); }
     }
     return 남음;
   };
@@ -832,13 +839,13 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
   if (보존된구형초안.length) {
     detail0.legacyDraftsHeld = 보존된구형초안.length;
     // 지난 회차의 커서 · 알림은 위에서 적용했으니 다시 적용되지 않게 옛 초안만 남긴다.
-    try { 구형보존쓰기({ recoveredPhase1: true }); } catch (e) { 초안대기오류 = `${초안대기오류 || ''}; ${대기오류글(e)}`.replace(/^; /, '').slice(0, 160); }
+    try { 구형보존쓰기({ recoveredPhase1: true }); } catch (e) { 초안오류더하기(e); }
   } else fs.rmSync(예고, { force: true });
   // 앞 회차의 2단계 초안 복구: 요약 파일에 그 묶음이 있으면 대기열에 넣고, 넣는 데 성공한 것만 지운다(GA2).
   // 읽지 못하면(EACCES 등) 손대지 않고 오류만 남긴다(GA1). 오래된 회차부터 넣어, 대기열이 넘칠 때 가장 오래된 것이 밀린다(GA3).
   {
     let 목록 = null;
-    try { 목록 = 초안예고읽기(); } catch (e) { 초안대기오류 = 대기오류글(e); }
+    try { 목록 = 초안예고읽기(); } catch (e) { 초안오류더하기(e); }
     if (목록) {
       const 남길 = [];
       const 차례 = 목록.map((x, i) => [x, i]).sort(([x, i], [y, j]) => 예고시각(x) - 예고시각(y) || i - j).map(([x]) => x);
@@ -855,10 +862,10 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
           }
         } catch (e) { 붙임실패 = true; detail0.draftWriteError = 가리기(e?.code || e?.message || 'WRITE_ERROR', 80); }
         try { 초안소식 = 소식합치기(초안소식, 초안들대기더하기(dir, x.batchKey, 예고시각(x), x.drafts, now)); }
-        catch (e) { 초안대기오류 = 대기오류글(e); 남길.push(x); continue; }
+        catch (e) { 초안오류더하기(e); 남길.push(x); continue; }
         if (붙임실패) 남길.push(x);
       }
-      try { 초안예고쓰기(남길); } catch (e) { 초안대기오류 = 초안대기오류 || 대기오류글(e); }
+      try { 초안예고쓰기(남길); } catch (e) { 초안오류더하기(e); }
     }
   }
 
@@ -1011,7 +1018,7 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
     보존된구형초안 = 구형옮기기(보존된구형초안);
     if (보존된구형초안.length) {
       detail.legacyDraftsHeld = 보존된구형초안.length;
-      try { 구형보존쓰기({ recoveredPhase1: true }); } catch (e) { 초안대기오류 = `${초안대기오류 || ''}; ${대기오류글(e)}`.replace(/^; /, '').slice(0, 160); }
+      try { 구형보존쓰기({ recoveredPhase1: true }); } catch (e) { 초안오류더하기(e); }
     } else {
       delete detail.legacyDraftsHeld;
       fs.rmSync(예고, { force: true });
@@ -1089,12 +1096,12 @@ export async function 메일훑기({ p = 경로(), fetch = globalThis.fetch, now
     // ① 대기열에 넣기 전에 last-draft-batch.json부터 적는다 → ② 요약 파일에 초안 절과 표식 → ③ 대기열에 넣는 데 성공했을 때만 지운다(GA2).
     let 예고됨 = false;
     try { 초안예고쓰기([{ batchKey, date: 서울날(now), at: now, drafts: 초안 }, ...초안예고읽기().filter((x) => x.batchKey !== batchKey)]); 예고됨 = true; }
-    catch (e) { 초안대기오류 = 대기오류글(e); }
+    catch (e) { 초안오류더하기(e); }
     try { 덧붙이기([...초안마크다운(초안), 초안표(batchKey), '']); } catch (e) { detail.draftWriteError = 가리기(e?.code || e?.message || 'WRITE_ERROR', 80); }
     try {
       초안소식 = 소식합치기(초안소식, 초안들대기더하기(dir, batchKey, now, 초안, now));
       if (예고됨) 초안예고쓰기(초안예고읽기().filter((x) => x.batchKey !== batchKey));
-    } catch (e) { 초안대기오류 = 대기오류글(e); }
+    } catch (e) { 초안오류더하기(e); }
   } else if (초안실패) {
     try { 덧붙이기(['(답장 초안 자동 작성에 실패했어요 — 메일함에서 직접 확인해 주세요.)', '']); } catch { /* 요약 · 커서는 이미 확정되어 있다 */ }
   }

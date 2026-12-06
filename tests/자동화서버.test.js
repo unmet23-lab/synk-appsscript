@@ -3958,7 +3958,8 @@ test('답장 초안 r4 GA8 · r5 GA5: 예전 last-batch.json의 초안을 대기
   write(옛예고, 옛);
   const r2 = await 메일훑기({ p: s.w.p, fetch: s.g.fetch, now: 지금ms + 300e3, 요약: s.요약, 초안생성 });
   assert.equal(r2.status, 'ok');
-  assert.match(r2.detail.draftQueueError, /E[A-Z]+; E[A-Z]+/);
+  // 두 곳 모두 같은 EISDIR이면 한 번만 적는다(r5 GA4 초안오류더하기). 서로 다른 오류가 모두 남는지는 r5 GA4 시험이 본다.
+  assert.match(r2.detail.draftQueueError, /^E[A-Z]+(?:; E[A-Z]+)*$/);
   const 남은 = JSON.parse(읽(옛예고));
   assert.equal(남은.recoveredPhase1, true, '커서 · 알림은 다시 적용되지 않게 표시한다');
   assert.deepEqual(남은.legacyDrafts.map((x) => [x.batchKey, x.drafts.length]), [[r.batchKey, r.drafts.length]], '옛 초안은 사라지지 않는다');
@@ -4284,4 +4285,32 @@ test('2차 GB3: 켜진 서버에 새로 깔린(일시정지를 풀어 되살아�
     '새 타이머를 켜다 실패하면 켠 것을 멈추고 새로 enable한 것은 되돌리며 목록은 남긴다');
   // 실제 원본은 모두 LF
   assert.ok(!fs.readFileSync(path.join(AUTO, '서버준비.sh')).includes(13), '서버준비.sh는 LF');
+});
+
+// ---------- 답장 초안 r5 GA4(초안오류더하기) ----------
+
+test('답장 초안 r5 GA4: 대기열 EACCES와 복구 파일 EISDIR이 겹치면 draftQueueError에 두 오류가 모두 남는다(뒤 오류가 앞 오류를 덮지 않는다)', async (t) => {
+  const { 메일훑기 } = await imp('bin/메일훑기.mjs');
+  const s = await 초안세상(t);
+  const dir = path.join(s.w.p.state, 'mail');
+  const 대기 = path.join(dir, 'pending-drafts.json'), 예고 = path.join(dir, 'last-draft-batch.json'), 옛예고 = path.join(dir, 'last-batch.json');
+  write(path.join(s.w.p.exports, 'mail-sweep', '2026-12-04.md'), '## 메일 요약\n\n- 1통\n\n<!-- batch:old -->\n');
+  write(옛예고, JSON.stringify({ batchKey: 'old', date: '2026-12-04', accounts: {}, at: 지금ms - 86_400_000, important: [],
+    drafts: [{ 계정: 'a@x.com', 대상: 'k@example.com', 제목: 'Re: 옛', 본문: '옛 회신입니다.', 확인필요: [] }] }));
+  fs.mkdirSync(path.join(예고, '안'), { recursive: true }); // 복구 파일 자리에 폴더: EISDIR
+  // 대기열 읽기는 권한 오류(EACCES)로 실패한다
+  const 본읽기 = fs.readFileSync;
+  fs.readFileSync = function (f, ...rest) {
+    if (typeof f === 'string' && path.resolve(f) === path.resolve(대기)) throw Object.assign(new Error(`EACCES: permission denied, open '${f}'`), { code: 'EACCES' });
+    return 본읽기.call(this, f, ...rest);
+  };
+  t.after(() => { fs.readFileSync = 본읽기; });
+  const r = await 메일훑기({ p: s.w.p, fetch: s.g.fetch, now: 지금ms, 요약: s.요약, 초안생성: async (x) => s.초안답(JSON.parse(x)) });
+  fs.readFileSync = 본읽기;
+  assert.equal(r.status, 'ok');
+  assert.match(r.detail.draftQueueError, /EACCES/);
+  assert.match(r.detail.draftQueueError, /EISDIR|EPERM/);
+  assert.equal(new Set(r.detail.draftQueueError.split('; ')).size, r.detail.draftQueueError.split('; ').length, '같은 오류는 한 번만 적는다');
+  assert.ok(r.detail.draftQueueError.length <= 160);
+  assert.equal(r.detail.legacyDraftsHeld, 1);
 });
