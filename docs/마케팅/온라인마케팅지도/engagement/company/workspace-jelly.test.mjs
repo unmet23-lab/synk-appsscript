@@ -41,11 +41,33 @@ const selectorsOf = source => {
   return found;
 };
 
+// 검정 안쪽 색 층(tools/워크스페이스검정색층.mjs가 만든다): 범위 한 줄 아래 중첩 규칙으로 들어 있다
+const LAYER_SCOPE = 'html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([data-view="members"]) .workspace-main,.teaching-only-shell,body:has(.synk-workspace) [id="workspace-teaching"],body:has(.teaching-only-shell) [id="workspace-teaching"],body:has(.synk-workspace) [id="overlay"]:not(:has(.org-sheet)),body:has(.teaching-only-shell) [id="overlay"])';
+const nightLayer = (() => {
+  const begin = plain.indexOf(LAYER_SCOPE + '{');
+  assert.ok(begin >= 0, 'the night layer scope is in the file');
+  let depth = 0, at = begin + LAYER_SCOPE.length;
+  for (; at < plain.length; at++) { if (plain[at] === '{') depth++; if (plain[at] === '}' && !--depth) break; }
+  return { inner: plain.slice(begin + LAYER_SCOPE.length + 1, at), rest: plain.slice(0, begin) + plain.slice(at + 1) };
+})();
+// 안쪽 판 · 교사 전용 셸 · 워크스페이스 위 공용 창(업무 정보 창 밖)만 검정 안쪽 범위다. 입구(.auth-layout · 부트)와 고객 라운지는 들어오지 않는다
+const INNER = '\\.synk-workspace:not\\(\\[data-view="home"\\]\\):not\\(\\[data-view="members"\\]\\) \\.workspace-main';
+const OVERLAY = 'body:is\\(:has\\(\\.synk-workspace\\),:has\\(\\.teaching-only-shell\\)\\) #overlay:not\\(:has\\(\\.org-sheet\\)\\)';
+const nightInner = new RegExp(`^html\\[data-lobby-theme="night"\\] (?:\\.teaching-only-shell\\b|body:has\\(\\.(?:synk-workspace|teaching-only-shell)\\) (?:#overlay|#workspace-teaching)\\b|${OVERLAY} |:is\\(${INNER} [^,]+,${OVERLAY}\\) )`);
+const outsideWorkspace = /\.auth-layout|\.boot-shell|\.pulse-lounge|#app\.boot/;
+
 test('every rule stays inside the workspace; only the island, the bead and the toast live on the page itself', () => {
   const scope = /^(?:html\[data-lobby-theme="(?:paper|night)"\]\s+)?(?:\.app-shell)?\.synk-workspace\b|^body>\.wj-bead\b|^\.wj-island\b|^(?:html\[data-lobby-theme="night"\]\s+)?body:has\(\.synk-workspace\) #toast$/;
-  const selectors = selectorsOf(plain);
+  const selectors = selectorsOf(nightLayer.rest);
   assert.ok(selectors.length > 200, 'the parser found the rules: ' + selectors.length);
-  for (const one of selectors) assert.match(one, scope, 'scoped: ' + one);
+  for (const one of selectors) {
+    assert.doesNotMatch(one, outsideWorkspace, 'not the entry or the client lounge: ' + one);
+    assert.ok(scope.test(one) || nightInner.test(one), 'scoped: ' + one);
+  }
+  // 중첩 규칙은 범위 밑에서만 맞으니 밖으로 샐 수 없다. 그래도 입구 · 라운지 · 사무실 · 업무 정보 창 이름은 들어오지 않는다
+  const nested = selectorsOf(nightLayer.inner);
+  assert.ok(nested.length > 500, 'the night layer carries the inner modules: ' + nested.length);
+  for (const one of nested) assert.doesNotMatch(one, /\.auth-|\.boot-|\.pulse-lounge|\.next-home|\.wj-|\.org-sheet|data-lobby-theme/, 'nested: ' + one);
   // 스프링 곡선은 workspace-jelly.js가 문서 뿌리에 주므로 겉은 늘 기본 곡선을 함께 적는다
   for (const name of ['--wj-jelly', '--wj-soft', '--wj-jelly-d', '--wj-soft-d']) {
     assert.doesNotMatch(plain, new RegExp(`${name}:`), name + ' is set by the script only');
@@ -305,4 +327,206 @@ test('night staff-stories controls: hovered buttons and status badges keep contr
   const liveBg = over(liveFill.a, liveFill.rgb, card), warnBg = over(warnFill.a, warnFill.rgb, card);
   assert.ok(ratio(hex(liveColor[1]), liveBg) >= 7, 'live badge contrast on card');
   assert.ok(ratio(hex(warnColor[1]), warnBg) >= 7, 'warn badge contrast on card');
+});
+
+// 12-06 유호님 「검정을 고르면 안쪽 탭까지 모두 검정」: 안쪽 판 · 공용 창 · 교사 전용 셸이 흑요석 다크 유리와 토큰을 쓴다
+const lin6 = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const lum6 = ([r, g, b]) => 0.2126 * lin6(r) + 0.7152 * lin6(g) + 0.0722 * lin6(b);
+const ratio6 = (a, b) => { const [x, y] = [lum6(a), lum6(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const over6 = (alpha, fg, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
+const colorOf = value => {
+  const h = /^#([0-9A-Fa-f]{6})$/.exec(value);
+  if (h) return { rgb: [0, 2, 4].map(i => parseInt(h[1].slice(i, i + 2), 16)), a: 1 };
+  const m = /^rgba\((\d+),(\d+),(\d+),([.\d]+)\)$/.exec(value);
+  assert.ok(m, 'colour value ' + value);
+  return { rgb: m.slice(1, 4).map(Number), a: Number(m[4]) };
+};
+const innerTokens = (() => {
+  const m = /html\[data-lobby-theme="night"\] \.synk-workspace:not\(\[data-view="home"\]\):not\(\[data-view="members"\]\) \.workspace-main,\s*html\[data-lobby-theme="night"\] \.teaching-only-shell,\s*html\[data-lobby-theme="night"\] body:has\(\.synk-workspace\) #workspace-teaching,html\[data-lobby-theme="night"\] body:has\(\.teaching-only-shell\) #workspace-teaching,\s*html\[data-lobby-theme="night"\] body:has\(\.synk-workspace\) #overlay:not\(:has\(\.org-sheet\)\),html\[data-lobby-theme="night"\] body:has\(\.teaching-only-shell\) #overlay\{([^}]*)\}/.exec(plain);
+  assert.ok(m, 'one token block covers the inner panel, the teaching shell, the floating teaching host and the shared overlay');
+  return Object.fromEntries([...m[1].matchAll(/(--[\w-]+):([^;]+)/g)].map(x => [x[1], x[2].trim()]));
+})();
+
+test('night inner screens are obsidian frosted glass, not the light paper panel, and every text token keeps 4.5:1', () => {
+  const panel = /html\[data-lobby-theme="night"\] \.synk-workspace:not\(\[data-view="home"\]\):not\(\[data-view="members"\]\) \.workspace-main\{([^}]*)\}/.exec(plain);
+  assert.ok(panel, 'the night inner panel rule');
+  assert.match(panel[1], /background:linear-gradient\(180deg,rgba\(24,26,32,\.96\),rgba\(18,20,25,\.94\)\)/);
+  assert.match(panel[1], /color:#F3F1EC/);
+  assert.match(panel[1], /inset 0 1px 0 rgba\(255,255,255,\.10\),0 0 0 \.5px rgba\(255,255,255,\.08\),0 20px 44px -26px rgba\(0,0,0,\.85\)/);
+  assert.doesNotMatch(panel[1], /rgba\(255,25[0-5],2[45]\d,\.9\d\)/, 'no milky paper left');
+  assert.doesNotMatch(panel[1], /min-height/, 'the main area never gets a min-height (Fable F1)');
+  assert.ok(plain.includes('--wj-edge:#13151A;color-scheme:dark}'), 'native controls and scrollbars draw dark too');
+  for (const name of ['--ws-canvas', '--ws-surface', '--ws-surface-subtle', '--ws-ink', '--ws-ink-muted', '--ws-cta', '--ws-ok', '--ws-warn', '--ws-danger', '--ws-bg', '--ws-border', '--ws-scrim', '--ws-shadow-lg', '--lobby-label', '--lobby-paper', '--lobby-glass']) assert.ok(innerTokens[name], name);
+  const page = [0x0E, 0x0F, 0x12];
+  const grounds = { canvas: colorOf(innerTokens['--ws-canvas']).rgb, surface: colorOf(innerTokens['--ws-surface']).rgb, subtle: colorOf(innerTokens['--ws-surface-subtle']).rgb, panelTop: over6(.96, [24, 26, 32], page), panelBottom: over6(.94, [18, 20, 25], page) };
+  for (const [where, ground] of Object.entries(grounds)) {
+    for (const name of ['--ws-ink', '--ws-ink-secondary', '--ws-ink-muted', '--ws-ok', '--ws-warn', '--ws-danger', '--lobby-label3']) {
+      const fg = colorOf(innerTokens[name]).rgb;
+      assert.ok(ratio6(fg, ground) >= 4.5, `${name} on ${where} ${ratio6(fg, ground).toFixed(2)}`);
+    }
+    // 상태 글은 제 색을 탄 칸 위에서도 읽힌다
+    for (const [fg, bg] of [['--ws-ok', '--ws-ok-bg'], ['--ws-warn', '--ws-warn-bg'], ['--ws-danger', '--ws-danger-bg']]) {
+      const wash = colorOf(innerTokens[bg]), under = over6(wash.a, wash.rgb, ground);
+      assert.ok(ratio6(colorOf(innerTokens[fg]).rgb, under) >= 4.5, `${fg} on ${bg} over ${where}`);
+    }
+  }
+  assert.ok(ratio6(colorOf(innerTokens['--ws-cta-ink']).rgb, colorOf(innerTokens['--ws-cta']).rgb) >= 4.5, 'ink on the yellow button');
+  assert.equal(innerTokens['--ws-cta'], '#FED027');
+});
+
+test('the night layer covers maker tools, SNS, the client desk, studio review and the shared modal, and never reaches the client lounge', () => {
+  const nested = selectorsOf(nightLayer.inner);
+  for (const lead of ['.mt', '.sw-workspace', '.client-desk']) assert.ok(nested.some(one => one === lead || one.startsWith(lead + ' ') || one.startsWith(lead + '.')), 'night rules for ' + lead);
+  assert.ok(nested.some(one => /\.btn\.primary\b/.test(one)) && nested.some(one => /\.wr-desk-main-action\b/.test(one)), 'common controls and workroom primary action');
+  assert.ok(nightLayer.inner.includes('.wr-desk-start .wr-desk-main-action{color:#141414;background-color:#FED027;border-color:#FED027}'), 'workroom start CTA uses SYNK yellow + dark ink');
+  assert.doesNotMatch(nightLayer.inner, /(?:^|\n)button,input,select,textarea\{color:inherit\}/, 'bare tag reset must not clobber component button tokens like .st-primary');
+  assert.ok(plain.includes('html[data-lobby-theme="night"] body:has(.synk-workspace) #workspace-teaching,html[data-lobby-theme="night"] body:has(.teaching-only-shell) #workspace-teaching{background:transparent;color:#F3F1EC}'), 'floating LAB teaching panel blends seamlessly into obsidian glass');
+  assert.ok(/:is\(\.synk-workspace:not\(\[data-view="home"\]\):not\(\[data-view="members"\]\) \.workspace-main \.mt,body:is\(:has\(\.synk-workspace\),:has\(\.teaching-only-shell\)\) #overlay:not\(:has\(\.org-sheet\)\)\) \.swr-text\{/.test(plain), 'studio review text keeps its id-strength in modals too');
+  assert.ok(plain.includes('html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:not(.org-sheet)'), 'the shared modal is dark glass');
+  assert.doesNotMatch(plain, /\.pulse-lounge/, 'the customer lounge is untouched');
+  // 밝은 종이 판 바탕과 먹 글이 층에 그대로 남지 않는다(var 대체값은 변수가 먼저 풀리니 빼고 본다)
+  const bare = nightLayer.inner.replace(/var\((?:[^()]|\([^()]*\))*\)/g, '');
+  assert.doesNotMatch(bare, /background-color:(?:#FFFFFF|#F6F6F7|#EDEDEF)\b/i, 'no light paper grounds');
+  assert.doesNotMatch(bare, /(?:^|[;{])color:(?:#0B0B0C|#1D1D1F|#46464A|#6B6B6E)\b/im, 'no dark paper ink');
+  assert.doesNotMatch(bare, /stroke='%23(?:0B0B0C|46464A|6B6B6E)'/i, 'chevrons and arrows are redrawn light');
+  // 12-06 r1 교차 검수(GA1~GA3 · GB1~GB4 · CA1~CA4 · CA6): 호박 경고 카드 먹 글자, 노랑 배지 먹 글자, color-scheme:dark, 어두운 미리보기 보존, 중첩 태그 선택자(& 접두)
+  assert.ok(nightLayer.inner.includes('--st-warn-ink:#2B1F05'), 'amber warning card ink stays dark on bright amber gradient (GA1/GB1/CA1)');
+  assert.ok(nightLayer.inner.includes('.wfb .wfb-badge.is-warn{background-color:var(--wfb-yellow);color:#111111}'), 'yellow feedback badge keeps dark ink (GA3/GB2/CA2)');
+  assert.ok(nightLayer.inner.includes('color-scheme:dark') && !nightLayer.inner.includes('color-scheme:light'), 'explicit light color-scheme flips to dark (GA2)');
+  assert.doesNotMatch(nightLayer.inner, /\.src-art\.is-dark\{[^}]*background-color:/, 'dark logo preview stays dark (GB4)');
+  for (const one of nested) assert.doesNotMatch(one, /^[a-zA-Z*]/, 'nested tag/universal selector uses & prefix for Level 1 CSS Nesting (CA6): ' + one);
+  // CA3 · r2 GA1 · GA2 · CA1: 생성된 검정 층에서 단색 바탕뿐 아니라 그라데이션 양끝점(살핌 카드 · 상세 타일), 지도 사업 색(--mm-* vs --mm-land), 상태 점(--cx-*-dot)까지 실제 대비를 지킨다
+  const layerVars = { ...innerTokens };
+  for (const m of nightLayer.inner.matchAll(/(--[\w-]+):([^;{}]+)/g)) layerVars[m[1]] = m[2].trim();
+  const resolveColor = raw => {
+    const v = raw.replace(/\s*!important$/i, '').trim();
+    const vr = /^var\((--[\w-]+)(?:,([^)]+))?\)$/.exec(v);
+    const val = vr ? (layerVars[vr[1]] ?? vr[2]?.trim() ?? '') : v;
+    if (/^#[0-9a-f]{3}$/i.test(val)) return { rgb: [1, 2, 3].map(i => parseInt(val[i] + val[i], 16)), a: 1 };
+    if (/^#[0-9a-f]{6}$/i.test(val)) return { rgb: [1, 3, 5].map(i => parseInt(val.slice(i, i + 2), 16)), a: 1 };
+    const rm = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([.\d]+))?\s*\)$/i.exec(val);
+    return rm ? { rgb: [Number(rm[1]), Number(rm[2]), Number(rm[3])], a: rm[4] === undefined ? 1 : Number(rm[4]) } : null;
+  };
+  const baseDark = [0x13, 0x15, 0x1A];
+  const checkFgBg = (fg, bg, where) => {
+    const bgFlat = bg.a < 1 ? over6(bg.a, bg.rgb, baseDark) : bg.rgb;
+    const fgFlat = fg.a < 1 ? over6(fg.a, fg.rgb, bgFlat) : fg.rgb;
+    const r = ratio6(fgFlat, bgFlat);
+    assert.ok(r >= 4.5, `night layer contrast ${r.toFixed(2)} < 4.5 on ${where}`);
+  };
+  for (const chunk of nightLayer.inner.split('}')) {
+    const idx = chunk.lastIndexOf('{');
+    if (idx < 0) continue;
+    const sel = chunk.slice(0, idx).trim(), body = chunk.slice(idx + 1);
+    const fgM = /(?:^|;)color:([^;]+)/.exec(body);
+    if (!fgM) continue;
+    const fg = resolveColor(fgM[1]);
+    if (!fg) continue;
+    const bgM = /(?:^|;)background-color:([^;]+)/.exec(body);
+    const bg = bgM ? resolveColor(bgM[1]) : null;
+    if (bg) checkFgBg(fg, bg, `${sel} (${fgM[1]} on ${bgM[1]})`);
+    const gradM = /(?:^|;)background-image:([^;]+)/.exec(body);
+    if (gradM && /gradient\(/.test(gradM[1])) {
+      for (const stop of gradM[1].matchAll(/var\(--[\w-]+(?:,[^)]+)?\)|#[0-9a-fA-F]{3,6}\b|rgba?\([^)]*\)/g)) {
+        const sc = resolveColor(stop[0]);
+        if (sc) checkFgBg(fg, sc, `${sel} (${fgM[1]} on gradient stop ${stop[0]})`);
+      }
+    }
+  }
+  // r2 GA2: 살핌 카드(.st-hc.st-t-warn)와 상세 신호 타일(.st-tile.st-l-warn)의 호박 그라데이션 양끝점(--st-warn-1 · --st-warn-2) 모두에서 --st-warn-ink가 4.5:1 이상
+  const stWarnInk = resolveColor('var(--st-warn-ink)');
+  assert.ok(stWarnInk && nightLayer.inner.includes('.st-hc.st-t-warn{') && nightLayer.inner.includes('.st-tile.st-l-warn{'), 'warn card and tile rules exist');
+  for (const endVar of ['--st-warn-1', '--st-warn-2']) {
+    const endColor = resolveColor(`var(${endVar})`);
+    assert.ok(endColor, endVar);
+    checkFgBg(stWarnInk, endColor, `students warn ${endVar}`);
+  }
+  // r2 GA1: 나라 지도 사업 색(--mm-lab/shift/pulse/path/synk)이 비활성 국가(--mm-land) 위에서 3:1 이상 구분된다
+  const mmLand = resolveColor('var(--mm-land)');
+  assert.ok(mmLand, '--mm-land');
+  for (const brand of ['--mm-lab', '--mm-shift', '--mm-pulse', '--mm-path', '--mm-synk']) {
+    const bc = resolveColor(`var(${brand})`);
+    assert.ok(bc, brand);
+    const r = ratio6(bc.rgb, mmLand.rgb);
+    assert.ok(r >= 3, `${brand} on --mm-land contrast ${r.toFixed(2)} < 3.0`);
+  }
+  // r2 CA1: 고객 데스크 상태 점(--cx-due-dot · --cx-ok-dot · --cx-alert-dot)이 어두운 카드(#1A1D24)에서 4.5:1 이상
+  for (const dot of ['--cx-due-dot', '--cx-ok-dot', '--cx-alert-dot']) {
+    const dc = resolveColor(`var(${dot})`);
+    assert.ok(dc, dot);
+    assert.ok(ratio6(dc.rgb, [0x1A, 0x1D, 0x24]) >= 4.5, `${dot} on card`);
+  }
+  // 만드는 도구와 지금 파일이 같고, 도구의 경계 케이스(CB1~CB3 · CB6~CB8 · CB11 · r2 GA3/GA4/CA2/CA3)도 지킨다(도구가 함께 있는 작업본에서만 본다)
+  const tool = new URL('../../../../../tools/워크스페이스검정색층.mjs', import.meta.url);
+  if (fs.existsSync(tool)) return import(tool.href).then(m => {
+    assert.ok(css.replace(/\r\n/g, '\n').includes(m.build()), 'the night layer is up to date — run node tools/워크스페이스검정색층.mjs');
+    assert.equal(m.parseColor('rgba(0,0,0,\u00000\u0000)'), null, 'CB1: placeholder inside rgba() returns null');
+    assert.equal(m.mapValue('rgba(0,0,0,var(--a))', 'bg', {}), 'rgba(0,0,0,var(--a))', 'CB1: rgba() with var() stays intact, never NaN or opaque');
+    assert.equal(m.parseColor('rgb(0 0 0 / 15%)')?.a, 0.15, 'r2 GA3/CA2: percentage alpha in CSS4 rgb()');
+    assert.equal(m.parseColor('rgba(0,0,0,8%)')?.a, 0.08, 'r2 CA2: percentage alpha in rgba()');
+    assert.equal(m.parseColor('rgb(50%, 0%, 0%)'), null, 'r2 GA3/CA2: percentage RGB channel stays untouched');
+    assert.equal(m.moveSelector('#overlay.open .card')?.outer, `${m.OVERLAY}.open .card`, 'CB2: #overlay with attached class keeps no space');
+    assert.equal(m.moveSelector('#overlay::before')?.outer, `${m.OVERLAY}::before`, 'CB2: #overlay pseudo-element keeps no space');
+    assert.equal(m.moveSelector('#overlay-close')?.nested, '#overlay-close', 'CB2: #overlay-close is not treated as #overlay');
+    assert.ok(nightLayer.inner.includes('border-color:var(--sw-control)'), 'CB3: --sw-control border color variable is preserved, not turned into currentColor');
+    const pastelMapped = m.mapColor([0xCF, 0xE8, 0xD5], undefined, 'bg');
+    assert.ok(ratio6([0xF3, 0xF1, 0xEC], colorOf(pastelMapped).rgb) >= 4.5, 'CB6: bright pastel background darkens enough for off-white ink: ' + pastelMapped);
+    assert.equal(m.mapColor([0, 0, 0], 0, 'fg'), 'rgba(0,0,0,0)', 'CB7: alpha 0 foreground stays invisible');
+    assert.equal(m.mapColor([255, 255, 255], 0, 'bg'), 'rgba(255,255,255,0)', 'CB7: alpha 0 background stays invisible');
+    assert.equal(m.classifyVarRole('--ink-soft', false, true), 'fg', 'CB8: --ink-soft classifies as fg, not bg');
+    assert.equal(m.classifyVarRole('--text-on-card', false, true), 'fg', 'CB8: --text-on-card classifies as fg, not bg');
+    assert.equal(m.classifyVarRole('--cx-due-dot', true, false), 'fg', 'r2 CA1: indicator dot classifies as fg even when used in background');
+    assert.equal(m.classifyVarRole('--bg-panel', true, false), 'bg', 'CB8: --bg-* classifies as bg');
+    assert.equal(m.apply(`a\r\n${m.BEGIN}\r\nold\r\n${m.END}\r\nb\r\n`, `${m.BEGIN}\nnew\n${m.END}`), `a\r\n${m.BEGIN}\r\nnew\r\n${m.END}\r\nb\r\n`, 'CB11: apply preserves CRLF');
+    assert.equal(m.apply(`a\r\nb\n${m.BEGIN}\nold\n${m.END}\nc\r\n`, `${m.BEGIN}\nnew\n${m.END}`), `a\r\nb\n${m.BEGIN}\nnew\n${m.END}\nc\r\n`, 'r2 GA4: apply keeps mixed EOL outside markers byte-identical');
+  });
+});
+
+test('the work-info sheet, its yellow conflict board and the yellow entry stay as they were', () => {
+  const org = read('./public/member-organization.css'), lobby = read('./public/workspace-lobby.css');
+  assert.ok(org.includes('html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .modal.org-sheet{color:#F3F1EC;'));
+  assert.match(org, /html\[data-lobby-theme="night"\] body:has\(\.synk-workspace\) #overlay \.org-sheet \.org-conflict :focus-visible\{outline:2px solid #1D1D1F;outline-offset:2px\}/);
+  assert.ok(LAYER_SCOPE.includes('[id="overlay"]:not(:has(.org-sheet))'), 'the generic modal layer steps aside while the work-info sheet is open');
+  assert.ok(lobby.includes('html:has(.auth-layout),html:has(.boot-shell){--lobby-page:#FED027;background:var(--lobby-page)}'));
+  for (const one of selectorsOf(plain)) assert.doesNotMatch(one, /\.auth-layout|\.boot-shell/, 'the jelly glass never styles the entry: ' + one);
+});
+
+test('choosing a theme tells the messenger frame: an event from the theme script, a message on load, ready and every change', async () => {
+  const events = [], attrs = {};
+  const sandbox = {
+    window: { localStorage: { getItem: () => 'night', setItem() {} }, addEventListener() {}, dispatchEvent: event => events.push(event) },
+    document: { documentElement: { getAttribute: k => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = v; } }, addEventListener() {}, querySelectorAll: () => [] },
+    CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
+  };
+  vm.runInNewContext(read('./public/workspace-theme.js'), sandbox);
+  assert.equal(attrs['data-lobby-theme'], 'night');
+  assert.deepEqual(events.map(e => [e.type, e.detail.theme]), [['synk:lobby-theme', 'night']]);
+  sandbox.window.SynkLobbyTheme.set('paper');
+  assert.equal(events.at(-1).detail.theme, 'paper');
+  // 이벤트가 없는 곳(시험 · 옛 브라우저)에서도 멈추지 않는다
+  vm.runInNewContext(read('./public/workspace-theme.js'), { window: { localStorage: { getItem: () => null }, addEventListener() {} }, document: sandbox.document });
+  const ws = read('./public/workspace.js');
+  const loadLine = ws.split('\n').find(line => line.includes("frame.addEventListener('load'"));
+  assert.ok(loadLine?.includes("sendWorkspaceMessage({type:'workspace:ready-check'});sendWorkspaceMessage({type:'workspace:visible',visible:state.tab==='messenger'&&!workspaceBlocksBackground()});sendWorkspaceMessage(workspaceThemeMessage());"), 'the frame gets the theme right after the ready check on load');
+  assert.ok(ws.includes("if(type==='messenger:ready'){stopWorkspaceModuleLoading();workspaceModule.loadDelayed=false;workspaceModule.ready=true;syncWorkspaceLoading();sendWorkspaceMessage(workspaceThemeMessage());"), 'and again when the messenger says it is ready');
+  assert.match(ws, /window\.addEventListener\('synk:lobby-theme',event=>\{if\(workspaceModule\.frame\)sendWorkspaceMessage\(\{type:'workspace:theme',theme:event\?\.detail\?\.theme==='night'\?'night':'paper'\}\);\}\);/);
+  assert.match(ws, /function workspaceThemeMessage\(\)\{return \{type:'workspace:theme',theme:/);
+});
+
+// 메신저(회사 서버가 /messenger/로 함께 싣는 tools/company-messenger/public)의 검정 토큰
+const messengerPublic = new URL('../../../../../tools/company-messenger/public/', import.meta.url);
+test('the messenger night tokens keep 4.5:1 for text and the old light-only spots turn dark', () => {
+  const signal = fs.readFileSync(new URL('signal.css', messengerPublic), 'utf8'), voice = fs.readFileSync(new URL('voice.css', messengerPublic), 'utf8');
+  const block = /html\[data-lobby-theme="night"\]\{([^}]*)\}/.exec(signal);
+  assert.ok(block, 'signal.css night tokens');
+  const t = Object.fromEntries([...block[1].matchAll(/(--[\w-]+):([^;]+)/g)].map(x => [x[1], x[2].trim()]));
+  assert.match(block[1], /color-scheme:dark/);
+  for (const ground of ['--paper', '--paper2', '--surface']) for (const ink of ['--ink', '--ink2', '--ink3', '--ink4', '--coral', '--green', '--butter']) {
+    const r = ratio6(colorOf(t[ink]).rgb, colorOf(t[ground]).rgb);
+    assert.ok(r >= 4.5, `${ink} on ${ground} ${r.toFixed(2)}`);
+  }
+  assert.ok(ratio6(colorOf(t['--cta-ink']).rgb, colorOf(t['--cta']).rgb) >= 4.5, 'ink on the yellow send button');
+  for (const rule of ['html[data-lobby-theme="night"] .drop-overlay{background:rgba(19,21,26,.92)}', 'html[data-lobby-theme="night"] #modal::backdrop{background:rgba(0,0,0,.62)}', 'html[data-lobby-theme="night"] .sheet-scrim{background:rgba(0,0,0,.62)}', 'html[data-lobby-theme="night"] .message:hover']) assert.ok(signal.includes(rule), rule);
+  assert.ok(voice.includes('html[data-lobby-theme="night"] body .voice-stage,html[data-lobby-theme="night"] body .voice-stage video{background:#0E0F12}'));
+  assert.match(voice, /html\[data-lobby-theme="night"\] body #voice-stage-title\{background:rgba\(19,21,26,\.84\);[^}]*color:#F3F1EC\}/);
 });

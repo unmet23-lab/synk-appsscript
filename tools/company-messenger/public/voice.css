@@ -146,3 +146,10 @@
 @media(forced-colors:active){
   :root body :is(.voice-chip,.voice-person,.voice-button,.voice-ring){border:1px solid CanvasText}
 }
+
+/* 검정(2026-12-06): 색 토큰은 signal.css의 html[data-lobby-theme="night"]가 맡고, 여기서는 밝은 판에만 맞던 몇 곳을 어둡게 돌린다 */
+html[data-lobby-theme="night"] body .voice-chip[data-tone="pending"]{border-color:rgba(255,255,255,.28)}
+html[data-lobby-theme="night"] body .voice-button.active{border-color:rgba(255,255,255,.32)}
+html[data-lobby-theme="night"] body .voice-stage,html[data-lobby-theme="night"] body .voice-stage video{background:#0E0F12}
+html[data-lobby-theme="night"] body #voice-stage-title{background:rgba(19,21,26,.84);border-color:rgba(255,255,255,.18);color:#F3F1EC}
+html[data-lobby-theme="night"] body .voice-stage .voice-icon-button{border-color:rgba(255,255,255,.2);background:rgba(19,21,26,.84);color:#F3F1EC}

@@ -1328,3 +1328,29 @@ body:not(.integrated-module) .shell{height:100dvh;margin:0;border-radius:0}
 @media(max-width:680px){.channel-intro.is-empty{padding:20px 14px 16px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media(forced-colors:active){.nav-item.active,.conversation-filters button[aria-pressed="true"],.drawer-tabs button[aria-selected="true"]{outline:2px solid CanvasText}.message-tools,.pop-menu,.message-sheet .sheet-pan{border:1px solid CanvasText}}
+
+/* 검정(2026-12-06 유호님 「메신저도 검정」): 워크스페이스에서 검정을 고르면 messenger-shell.js가 <html data-lobby-theme="night">를 붙인다.
+   흑요석 바탕 위 다크 판, 주 단추는 회사 노랑과 먹 글. 아래 값은 바탕 #13151A · 판 #191C23 위 글 대비 4.5 이상이다 */
+html[data-lobby-theme="night"]{
+  --paper:#13151A;--paper2:#191C23;--surface:#21252F;--surface2:#282D39;--surface3:#343B4B;
+  --ink:#F3F1EC;--ink2:#C8C6C0;--ink3:#A4A29C;--ink4:#9A9893;
+  --line:rgba(255,255,255,.10);--line2:rgba(255,255,255,.18);--control-line:rgba(255,255,255,.32);--control-hover:rgba(255,255,255,.58);
+  --hover:rgba(255,255,255,.06);--select:rgba(255,255,255,.11);
+  --cta:#FED027;--cta-ink:#141414;--cta-hover:#FFE054;
+  --accent:#F3F1EC;--accent-deep:#FFFFFF;--accent-light:rgba(254,208,39,.28);--accent-soft:rgba(255,255,255,.09);
+  --coral:#FCA5A5;--coral-strong:#FCA5A5;--coral-bg:rgba(239,68,68,.18);--coral-line:rgba(252,165,165,.38);
+  --green:#8CE6AE;--green-bg:rgba(52,211,153,.14);--green-line:rgba(140,230,174,.34);
+  --butter:#FCD34D;--butter-bg:rgba(251,191,36,.14);--butter-line:rgba(252,211,77,.36);
+  --shadow-pop:0 0 0 1px rgba(255,255,255,.10),0 18px 48px rgba(0,0,0,.72);
+  color-scheme:dark;
+}
+html[data-lobby-theme="night"] *,html[data-lobby-theme="night"] *::before,html[data-lobby-theme="night"] *::after{scrollbar-color:rgba(255,255,255,.22) transparent}
+html[data-lobby-theme="night"] *::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22)}
+html[data-lobby-theme="night"] *::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.38)}
+html[data-lobby-theme="night"] .sidebar-scroll,html[data-lobby-theme="night"] .message-scroll{scrollbar-color:rgba(255,255,255,.22) transparent}
+html[data-lobby-theme="night"] .message:hover,html[data-lobby-theme="night"] .message.menu-open,html[data-lobby-theme="night"] .message:focus-within{background:rgba(255,255,255,.04)}
+html[data-lobby-theme="night"] .drop-overlay{background:rgba(19,21,26,.92)}
+html[data-lobby-theme="night"] #modal{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 24px 64px -16px rgba(0,0,0,.8)}
+html[data-lobby-theme="night"] #modal::backdrop{background:rgba(0,0,0,.62)}
+@media(min-width:681px) and (max-width:1000px){html[data-lobby-theme="night"] .drawer{box-shadow:-16px 0 40px -20px rgba(0,0,0,.8)}}
+html[data-lobby-theme="night"] .sheet-scrim{background:rgba(0,0,0,.62)}

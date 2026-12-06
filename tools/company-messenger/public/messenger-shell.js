@@ -52,3 +52,26 @@ export function shellHtml(view, helpers) {
 export const SynkMessengerShell = Object.freeze({ NAV_GROUPS, shellHtml });
 // Exposed for app.js, which tests also evaluate as a classic script.
 if (typeof window !== 'undefined') window.SynkMessengerShell = SynkMessengerShell;
+
+// 바탕 색(종이 · 검정)을 회사 워크스페이스와 맞춘다(2026-12-06 유호님 「메신저도 검정」).
+// 같은 출처의 워크스페이스가 고른 값을 이 기기 저장소에서 먼저 읽고, 바꾸면 틀 밖에서 보내는 알림과 다른 탭의 저장소 변화를 따라간다.
+export const THEME_KEY = 'synk.workspace.lobby-theme';
+export const pickTheme = value => value === 'night' ? 'night' : 'paper';
+export function applyTheme(value, doc = typeof document !== 'undefined' ? document : null) {
+  const theme = pickTheme(value);
+  if (doc?.documentElement?.dataset && doc.documentElement.dataset.lobbyTheme !== theme) doc.documentElement.dataset.lobbyTheme = theme;
+  return theme;
+}
+export function readStoredTheme(storage) {
+  try { return pickTheme(storage?.getItem(THEME_KEY)); } catch { return 'paper'; }
+}
+export function installThemeSync(win = typeof window !== 'undefined' ? window : null) {
+  if (!win || typeof win.addEventListener !== 'function') return null;
+  const doc = win.document, origin = win.location?.origin;
+  let storage = null; try { storage = win.localStorage; } catch {}
+  applyTheme(readStoredTheme(storage), doc);
+  win.addEventListener('message', event => { if (event.origin !== origin || event.data?.type !== 'workspace:theme') return; applyTheme(event.data.theme, doc); });
+  win.addEventListener('storage', event => { if (event.key === THEME_KEY) applyTheme(event.newValue, doc); });
+  return true;
+}
+if (typeof window !== 'undefined') installThemeSync(window);

@@ -8,7 +8,12 @@
   var THEMES=[['paper','종이'],['night','검정']];
   var known=function(v){for(var i=0;i<THEMES.length;i++)if(THEMES[i][0]===v)return true;return false;};
   function read(){try{var v=window.localStorage.getItem(KEY);return known(v)?v:'paper';}catch(e){return 'paper';}}
-  function apply(v){var root=document.documentElement;if(root.getAttribute('data-lobby-theme')!==v)root.setAttribute('data-lobby-theme',v);}
+  // 바뀐 테마는 같은 창의 다른 부품(메신저 틀 등)에도 알린다. 시험 환경처럼 이벤트가 없으면 조용히 넘어간다
+  function announce(picked){
+    if(typeof window==='undefined'||typeof window.dispatchEvent!=='function'||typeof CustomEvent!=='function')return;
+    try{window.dispatchEvent(new CustomEvent('synk:lobby-theme',{detail:{theme:picked}}));}catch(e){}
+  }
+  function apply(v){var root=document.documentElement,picked=v==='night'?'night':'paper';if(root.getAttribute('data-lobby-theme')!==picked)root.setAttribute('data-lobby-theme',picked);announce(picked);}
   var current=read();apply(current);
   function sync(){
     var picks=document.querySelectorAll('[data-lobby-theme-pick]');

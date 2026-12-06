@@ -1,7 +1,7 @@
 // 메신저 틀(2026-11-06 새 판): 목록 하나(대화방 · 사람) + 대화 머리 한 줄 + 오른쪽 칸 하나. 위 막대 · 칸 탭 · 대화/파일/고정 탭은 없다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NAV_GROUPS, shellHtml } from '../public/messenger-shell.js';
+import { NAV_GROUPS, shellHtml, THEME_KEY, installThemeSync, readStoredTheme } from '../public/messenger-shell.js';
 
 const helpers = {
   icon: name => `<svg data-icon="${name}"></svg>`,
@@ -63,4 +63,56 @@ test('the composer starts as one accessible, locked line with no Enter or storag
   assert.ok(!html.includes('Enter로 전송') && !html.includes('composer-footnote'));
   assert.match(html, /<p class="composer-status" id="composer-status" aria-live="polite">/);
   assert.ok(html.includes('파일당 최대 100.0 MB · 새 파일은 이 PC에 저장'), 'the storage note only appears while dragging files');
+});
+
+// 바탕 색(12-06 유호님 「메신저도 검정」): 워크스페이스가 이 기기에 남긴 값을 먼저 읽고, 같은 출처의 알림과 다른 탭의 저장소 변화만 따라간다
+function themeWindow(stored, { origin = 'https://synk.test', storageThrows = false } = {}) {
+  const listeners = {}, dataset = {};
+  const win = {
+    location: { origin },
+    document: { documentElement: { dataset } },
+    addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
+    emit: (type, event) => { for (const fn of listeners[type] || []) fn(event); },
+  };
+  Object.defineProperty(win, 'localStorage', { get() { if (storageThrows) throw new Error('blocked'); return { getItem: key => (key === THEME_KEY ? stored : null) }; } });
+  return { win, dataset };
+}
+
+test('the messenger starts in the theme the workspace stored on this device, and falls back to paper', () => {
+  assert.equal(THEME_KEY, 'synk.workspace.lobby-theme', 'the same key workspace-theme.js writes');
+  for (const [stored, expected] of [['night', 'night'], ['paper', 'paper'], ['yellow', 'paper'], [null, 'paper']]) {
+    const { win, dataset } = themeWindow(stored);
+    installThemeSync(win);
+    assert.equal(dataset.lobbyTheme, expected, String(stored));
+  }
+  const blocked = themeWindow('night', { storageThrows: true });
+  installThemeSync(blocked.win);
+  assert.equal(blocked.dataset.lobbyTheme, 'paper', 'a blocked storage quietly stays on paper');
+  assert.equal(readStoredTheme({ getItem() { throw new Error('nope'); } }), 'paper');
+});
+
+test('a same-origin workspace message switches the theme at once; other origins and other messages are ignored', () => {
+  const { win, dataset } = themeWindow('paper');
+  installThemeSync(win);
+  win.emit('message', { origin: 'https://synk.test', data: { type: 'workspace:theme', theme: 'night' } });
+  assert.equal(dataset.lobbyTheme, 'night');
+  win.emit('message', { origin: 'https://evil.example', data: { type: 'workspace:theme', theme: 'paper' } });
+  assert.equal(dataset.lobbyTheme, 'night', 'a cross-origin frame cannot repaint the messenger');
+  win.emit('message', { origin: 'https://synk.test', data: { type: 'workspace:visible', theme: 'paper' } });
+  assert.equal(dataset.lobbyTheme, 'night', 'only the theme message counts');
+  win.emit('message', { origin: 'https://synk.test', data: { type: 'workspace:theme', theme: '<script>' } });
+  assert.equal(dataset.lobbyTheme, 'paper', 'an unknown value falls back to paper');
+  win.emit('message', { origin: 'https://synk.test', data: null });
+  assert.equal(dataset.lobbyTheme, 'paper');
+});
+
+test('a theme change in another tab follows through the storage event for the workspace key only', () => {
+  const { win, dataset } = themeWindow('paper');
+  installThemeSync(win);
+  win.emit('storage', { key: THEME_KEY, newValue: 'night' });
+  assert.equal(dataset.lobbyTheme, 'night');
+  win.emit('storage', { key: 'something.else', newValue: 'paper' });
+  assert.equal(dataset.lobbyTheme, 'night');
+  win.emit('storage', { key: THEME_KEY, newValue: null });
+  assert.equal(dataset.lobbyTheme, 'paper', 'a cleared value goes back to paper');
 });
