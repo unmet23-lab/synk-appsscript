@@ -147,19 +147,34 @@
       "보이는초": 3.8
     }
   },
-  "_원문": {},
+  "_원문": {
+    "hello": "종점(버스 마지막 정류장) — 이 편의 낱말",
+    "head": "정류장을 지나쳤어?",
+    "headSub": "한국어 문장 3개",
+    "bands.0": "한 정류장… 두…",
+    "bands.1": "…마지막 정류장까지",
+    "bands.2": "들판과 별…",
+    "bands.3": "아직 한국, 서울 바로 옆",
+    "means.0": "젊은이(손님), 이제 종점이에요",
+    "means.1": "몽골! 내 고향!",
+    "means.2": "우리 어디예요?(여기가 어디예요?)",
+    "means.3": "여기는… 파주예요.",
+    "means.4": "첫 버스는… 몇 시에 와요?",
+    "endLine": "고향 하늘 같다…",
+    "endSub": "엄마와 영상 통화"
+  },
   "lang": "es",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
-  "headSize": 70,
-  "headSub": "",
+  "head": "¿Te pasaste de parada?",
+  "headSize": 60,
+  "headSub": "3 frases en coreano",
   "headSubSize": 50,
   "bands": [
-    "",
-    "",
-    "",
-    ""
+    "Una parada… dos…",
+    "…hasta la última",
+    "Campo y estrellas…",
+    "Aún en Corea, junto a Seúl"
   ],
   "bandSizes": [
     54,
@@ -182,27 +197,27 @@
     54
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Joven, ya es la última parada",
+    "¡Mongolia! ¡Mi tierra!",
+    "¿Dónde estamos?",
+    "Esto es… Paju.",
+    "El primer camión… ¿a qué hora pasa?"
   ],
   "meanSizes": [
     54,
     62,
     62,
     62,
-    52
+    46
   ],
-  "endLine": "",
+  "endLine": "Como el cielo de casa…",
   "endSize": 60,
-  "endSub": "",
+  "endSub": "Videollamada con mamá",
   "endSubSize": 44,
-  "coverAt": 1,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 2.3,
+  "hello": "¡Jong-jeom,",
+  "helloName": "멕시코!",
+  "helloRead": "mek-si-ko",
+  "helloVo": "종점, 멕시코!",
+  "helloSec": 1.3
 }
