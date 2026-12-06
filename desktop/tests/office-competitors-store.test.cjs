@@ -542,6 +542,7 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   const tools = {turn: () => { calls++; throw Error('unexpected model call'); }};
   for (const result of [
     f.rss('노출된 키 ' + key), f.rss(assignment), f.rss('글 안내', secretUrl),
+    f.rss('새 소식', 'https://shop.example/password-reset/verify?code=privateFixtureCredential'),
     f.rss('Cookie: lang=""; PHPSESSID=privateFixtureCredential'),
     f.rss('Cookie: reconnect="sample%3Bsession"'), f.rss('[접속](https://member:fixture@shop.example/account)'),
     {...f.rss(), contentType:'text/html', text:'<p>공지 내용 ' + key + '</p><a href="/post/1">이번 주 공지 내용입니다</a>'},

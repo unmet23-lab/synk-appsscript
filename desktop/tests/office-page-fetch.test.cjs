@@ -117,8 +117,11 @@ test('follows at most three redirects and rechecks the target even for a literal
 });
 
 test('credential URLs are refused before requests, including robots and page redirects', async t => {
-  const signed = '/private?refresh_token=fixture';
-  for (const where of ['input','robots','page']) {
+  for (const [where, signed] of [
+    ['input','/private?refresh_token=fixture'], ['robots','/private?refresh_token=fixture'], ['page','/private?refresh_token=fixture'],
+    ['input','/password-reset/verify?code=fixture'], ['robots','/route;next=account%3Bjsessionid%3Dfixture'],
+    ['page','/oauth/callback#finish?code=fixture']
+  ]) {
     const f = await site(t, (req,res) => {
       if (req.url === (where === 'robots' ? '/robots.txt' : '/product')) {
         return res.writeHead(302, {Location:signed}).end();
