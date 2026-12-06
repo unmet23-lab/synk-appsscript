@@ -32,7 +32,7 @@ test('every published video quality and reference resolves inside root and neste
         await bundledFile(resolved, mount); mediaCount++;
       }
     }
-    assert.equal(mediaCount, 21);
+    assert.equal(mediaCount, 27);
     await bundledFile(new URL(manifest.reference, moduleUrl), mount);
   }
 });

@@ -1,6 +1,6 @@
 {
   "title": "SYNK PATH · 첫 면접실",
-  "updated": "2026-10-12",
+  "updated": "2026-12-06",
   "scope": "Quest-targeted seated interview combining four Seedance 720p clips with local 4K enlargement, nine long-edge-3840 static room assets, local speech recognition and fixed room photo surfaces. Original 480p pilot, 3D prototype and comparison samples retained separately. No real company scan; revised headset comfort, performance and human listening validation pending.",
   "questRoom": {
     "entrypoint": "/interview/film/rehearsal.html",
@@ -18,24 +18,24 @@
           "path": "../assets/interview/film/room-reference-4k.jpg",
           "width": 3840,
           "height": 2160,
-          "bytes": 694928,
-          "sha256": "c5b6e85e2072387ccc2ab04707b6614d096046aaa851978b6d832a325f790e8d"
+          "bytes": 665701,
+          "sha256": "bba47a7667151ba2b80e44077493129c66dce3c56450214d4e6488f0bccf9e0f"
         },
         {
           "id": "front-room-extension",
           "path": "../assets/interview/room/front-room-extension-4k.jpg",
           "width": 3840,
           "height": 2160,
-          "bytes": 653669,
-          "sha256": "9f99731fbc065d4e018b23a75fc5b4dd95a0a902ae55fc2afa09990e08aa8abf"
+          "bytes": 658907,
+          "sha256": "87a40cf07d09931c88f76893faa9952e08600d6ced47fe3ca209427943af6bb5"
         },
         {
           "id": "front-room-wide",
           "path": "../assets/interview/room/front-room-wide-4k.jpg",
           "width": 3840,
           "height": 2160,
-          "bytes": 698348,
-          "sha256": "9982f83f547f6fd5d3e5411638fdf8ca2d3d9fa0b97f513fcf9863c3534bd206"
+          "bytes": 675610,
+          "sha256": "d2733b557d88d506851d27dc7f5d62ec50e2fbf03aeb3a8427cb1433e2776a23"
         },
         {
           "id": "left-wall",
@@ -66,8 +66,8 @@
           "path": "../assets/interview/film/room-poster-4k.jpg",
           "width": 3840,
           "height": 2160,
-          "bytes": 552234,
-          "sha256": "241bea1da5c3b48ba1c085aa3db6bc0ec7bada2678a23079a12b5b0b95858fcc"
+          "bytes": 498447,
+          "sha256": "4aa3c5145088f0971611740d5c5fb151b1e1b5d545b6f616a383b9c43602b488"
         },
         {
           "id": "carpet",
@@ -137,21 +137,21 @@
     "frontRoomExtensions": {
       "tool": "Built-in image_gen; exact backend model not exposed",
       "generatedOn": "2026-10-12",
-      "purpose": "Photographic set extension, not new interviewer footage or 360/stereo capture",
+      "purpose": "Photographic set extension, not new interviewer footage or 360/stereo capture. 2026-12-05: the 2026-10-12 people were replaced with the PULSE interviewers by pasting the changed region of the new start image (wide plate: flow-warped silhouettes, wall-zone inpaint of the old people).",
       "files": [
         {
           "path": "../assets/interview/room/front-room-extension.png",
           "width": 1672,
           "height": 941,
-          "bytes": 1904510,
-          "sha256": "29c5b32965990779444db6c084e003e503d3b8aabd9c415e6e7f54584986e8ac"
+          "bytes": 1785956,
+          "sha256": "8152bda66bb16a54d8b71756163e615922e8860f210bc9220605b4a061ef5be4"
         },
         {
           "path": "../assets/interview/room/front-room-wide.png",
           "width": 1672,
           "height": 941,
-          "bytes": 1935054,
-          "sha256": "df76a59c05c6bbe7883a5774eb882370805052ee10f4e169b49c46c7d16fa75d"
+          "bytes": 1765563,
+          "sha256": "d9e1c69896d5cd99ccdaecccf94a31931929d699c9ef3e8bb97a37f8939b3864"
         }
       ],
       "rightsScope": "Generated assets; not covered by the Poly Haven CC0 or Rocketbox MIT asset licenses."
@@ -211,40 +211,56 @@
       "files": [
         {
           "path": "../assets/interview/film/strict-listen-question-tail-720p.mp4",
-          "sha256": "fb2dbf3be0050a1cdb6247097b9bd40c40a1fbfc645e846d7fe80f53d5a854f7"
+          "sha256": "f550d7d6101ac1b4e614e64d5960900dc7c702f8ffa15b162473a9f8ac0c5c69"
         },
         {
           "path": "../assets/interview/film/strict-listen-question-tail-4k.mp4",
-          "sha256": "6d7ef0c846073b9d70cf314a09efefb907f0bada1b73d584f169550f9151b65e"
+          "sha256": "cab1104f3ac1401f32906e10da65ffba40a7254d1ad12208c628b2aabf7ce13b"
         },
         {
           "path": "../assets/interview/film/strict-listen-plan-tail-720p.mp4",
-          "sha256": "87324cbe873db3ff44b69f3b69a06bcf099083e98a881da93f57c6883eea5ccc"
+          "sha256": "2b85dc4c37e436f9a7fcde16f6e4f71c22361f9d7e215dc6f902bb6dcfc06a14"
         },
         {
           "path": "../assets/interview/film/strict-listen-plan-tail-4k.mp4",
-          "sha256": "4280315d1a7d78611e931aad451dbbc944fe50c8feef28b916298220c8ed994e"
+          "sha256": "73c4be7f041151bbf820dfd6d53edda1cba3c2eb9db7d308a5c5dcfad20b8ae3"
         },
         {
           "path": "../assets/interview/film/strict-listen-experience-tail-720p.mp4",
-          "sha256": "971e6d030c25d03973fc0d095142726a69096574d2c3a3980d6c96e67d31de18"
+          "sha256": "c9a340da8ac9447e64ede24234e54ff4e205cc578bd3d88b4cac34d958c447f1"
         },
         {
           "path": "../assets/interview/film/strict-listen-experience-tail-4k.mp4",
-          "sha256": "4c09495901e4b3f12182f61ea37ae0ce394f8d3f9a37367411f4e16837e82456"
+          "sha256": "dc4f281300eead8fe3fdc5e2253b49c2060c519ec3734509a5ed9005db2d0640"
+        },
+        {
+          "path": "../assets/interview/film/strict-listen-breath-tail-720p.mp4",
+          "sha256": "bcf1dae145064a03fc4eeb31231db62bafaad4374a069fcb0a9aef91abb507f7"
+        },
+        {
+          "path": "../assets/interview/film/strict-listen-breath-tail-4k.mp4",
+          "sha256": "c1544ae00f52b97dfdcea6f3071dab3a3c54c321907a9fc9ebeb586eb57de552"
+        },
+        {
+          "path": "../assets/interview/film/strict-listen-pause-tail-720p.mp4",
+          "sha256": "63bce0654a6c8d74bdec1faa880dd7321be05f33d26011613d3ffa165f6442cf"
+        },
+        {
+          "path": "../assets/interview/film/strict-listen-pause-tail-4k.mp4",
+          "sha256": "bfc961e1f58b49b724dd85a5fc5ea13a75dbc40cbebe1da13c117c00ddd306db"
         }
       ]
     }
   },
   "filmReference": {
-    "title": "Three fictional interviewers in an original office",
+    "title": "Three PULSE AI model interviewers (A1: Eunjeong F06, Junho M05, Taejun M02) in the original office",
     "path": "../assets/interview/film/room-reference.png",
-    "tool": "Built-in imagegen; exact backend model and quality setting not exposed",
-    "generatedOn": "2026-10-11",
+    "tool": "Seedream 5.5 person edit of the 2026-10-11 office plate; only the people, cups and pens were replaced and aligned back onto the original pixels",
+    "generatedOn": "2026-12-05",
     "width": 1672,
     "height": 941,
-    "sha256": "03ab56d121c49789193ecdc389676714f5b0693615e18ab98dc24ad6045dcf85",
-    "status": "AI still reference shared by the original comparison videos and the 480p/720p interview performances. No VR180, stereo or Quest validation."
+    "sha256": "479aa34ba1f6841ff9869f8d77d845ad8666f7023413f94a79d096a426ed2b29",
+    "status": "AI still reference and first/last frame of the 2026-12-05 PULSE interviewer clips (Seedance 2.5 via Dreamina, 720p, local Lanczos 4K). The room and desk keep the original plate pixels. No VR180, stereo or Quest validation."
   },
   "actors": {
     "name": "Microsoft Rocketbox",

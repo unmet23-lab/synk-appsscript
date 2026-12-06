@@ -114,13 +114,13 @@
     {
       "file": "assets/interview/film/room-poster-1920.jpg",
       "source": "experiences/path-vr/assets/interview/film/room-poster-4k.jpg",
-      "sha256": "f35d53bf987435ebfbf6821a92d7eeccf90fd9e631f199bbde0503ac7352999a",
+      "sha256": "073002bb88d5c8744f1ac518ae94181ae2c13380f2b322675e9fafd7b11d7440",
       "note": "2026-10-12 최적화: 시작 그림을 1920px로 줄인 사본(JPEG q84). 화면 크기에 맞춰 고른다(srcset)."
     },
     {
       "file": "assets/interview/film/room-poster-1280.jpg",
       "source": "experiences/path-vr/assets/interview/film/room-poster-4k.jpg",
-      "sha256": "a66f747e68e5a45608438df2877247302afbd7287fcb9086bfee32abe84b0b7a",
+      "sha256": "a08e9f23fe6fa42eb63f9defd5690b3a65ad44ad22f9c639ac4ee7b9d3a40675",
       "note": "2026-10-12 최적화: 시작 그림을 1280px로 줄인 사본(JPEG q84)."
     },
     {

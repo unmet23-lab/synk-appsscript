@@ -7,10 +7,10 @@
   "stereo": false,
   "source": {
     "status": "verified",
-    "provider": "Higgsfield MCP",
+    "provider": "Dreamina CLI (unmet23)",
     "model": "Seedance 2.5",
-    "generationDate": "2026-10-12",
-    "reviewScope": "Four completed 720p jobs, media hashes/probes, full local ASR, sampled performance and head/tail review; 4K is local Lanczos enlargement. Headset/human listening pending.",
+    "generationDate": "2026-12-06",
+    "reviewScope": "Four 720p first_last_frame jobs from the PULSE interviewer still (docs/마케팅/PATH_면접관PULSE_20261205/받음/720d; the listening clip re-baked there on 2026-12-06 without scripted blinks), media hashes/probes, local ASR, per-person posture curves, eye-closure measurement, app-order review video; 4K is local Lanczos enlargement. Headset/human listening pending. The experience and plan follow-up clips were re-baked on 2026-12-06 after the final video gate (docs/마케팅/PATH_면접관PULSE_20261205/받음/720d) with no scripted blinks and small listening movements, and the three silent tails were re-cut.",
     "upscale": {
       "method": "FFmpeg Lanczos 1280x720 to 3840x2160",
       "aiSuperResolution": false,
@@ -30,41 +30,41 @@
       "reviewed": true,
       "dialogue": "요양보호사로 지원한 이유를 말씀해 주세요.",
       "loop": false,
-      "durationSeconds": 10.08,
+      "durationSeconds": 10.083333,
       "width": 3840,
       "height": 2160,
       "fps": "24/1",
-      "sha256": "8e8db2f4a5e98ff1cba79a072889bfe214493c466944a0e80b7ea8b02ab9f21a",
+      "sha256": "ec8a4c6b69cbe01e9b1bed3b549acdf17bf3b022f929db0e2124ec9dd7f84c2c",
       "transition": {
         "headHoldMs": 250,
         "tailHoldMs": 350,
         "validated": true,
-        "validationScope": "720p 2fps contact sheets and full-size 0.20s/head and duration-0.43s/tail reviewed; same reference posture, minor facial motion remains. 150ms dissolve; native audio checked by full local ASR, human listening pending. 2026-10-12 full-flow refinement: runtime entry and safe-exit offsets selected from enlarged face/hand review; source file unchanged. See qa/interview-film/continuity-source-audit.json."
+        "validationScope": "2026-12-06 PULSE interviewers (A1: Eunjeong F06, Junho M05, Taejun M02) re-baked with Seedance 2.5 via Dreamina first_last_frame from one still at 720p; 4K is local Lanczos. Every clip and tail starts and ends at the start-still posture with all three interviewers' eyes open on the first and last frames (eye-region correlation against the start still, frame-indexed crops); safe exit windows avoid blink frames of all three; Korean lines verified by local ASR (faster-whisper large-v3). Where the lead interviewer sits up and the hidden lower half of his lanyard card comes into view, the model invented a printed photo or panel on it; the card is kept plain white by a tracked label re-application in the listening clip (3.00-5.96 s); the plan question clip (7.04-9.58 s) (only print pixels inside the card are refilled with the surrounding card surface; hands, pen and all other pixels pass through unchanged). Fable final video gate pending. Human headset listening pending."
       },
-      "answerStartSeconds": 3.6,
-      "speechEndSeconds": 3.21,
+      "answerStartSeconds": 3.33,
+      "speechEndSeconds": 3.03,
       "variants": {
         "4k": {
           "src": "../assets/interview/film/strict-question-4k.mp4",
           "width": 3840,
           "height": 2160,
           "fps": "24/1",
-          "sha256": "8e8db2f4a5e98ff1cba79a072889bfe214493c466944a0e80b7ea8b02ab9f21a",
-          "durationSeconds": 10.08
+          "sha256": "ec8a4c6b69cbe01e9b1bed3b549acdf17bf3b022f929db0e2124ec9dd7f84c2c",
+          "durationSeconds": 10.083333
         },
         "720p": {
           "src": "../assets/interview/film/strict-question-720p.mp4",
           "width": 1280,
           "height": 720,
           "fps": "24/1",
-          "sha256": "e2d0ea7852b1be0cef96ae7e39d6f28802ba9cac82d9f9d0a8ceff8ced2316ad",
-          "durationSeconds": 10.08
+          "sha256": "71a6dbfbb0dc38a6d3996db0a0393386ac7e4628de0fb2c3e3cc9fb8bbbd34fa",
+          "durationSeconds": 10.083333
         }
       },
       "safeExitWindowsSeconds": [
         [
-          8.75,
-          9.98
+          8.917,
+          9.583
         ]
       ]
     },
@@ -77,25 +77,21 @@
       "reviewed": true,
       "dialogue": "",
       "loop": false,
-      "durationSeconds": 10.08,
+      "durationSeconds": 10.083333,
       "width": 3840,
       "height": 2160,
       "fps": "24/1",
-      "sha256": "7cd356db7b0806d7b91e4266503df0153db60a3937a48a0171110713a160ade5",
+      "sha256": "bd591d3daba54f489b5ae733d969d929b743bddb4d1c9f851df25d703e9687f2",
       "transition": {
         "headHoldMs": 250,
         "tailHoldMs": 350,
         "validated": true,
-        "validationScope": "720p 2fps contact sheets and full-size 0.20s/head and duration-0.43s/tail reviewed; same reference posture, minor facial motion remains. 150ms dissolve; native audio checked by full local ASR, human listening pending. 2026-10-12 full-flow refinement: runtime entry and safe-exit offsets selected from enlarged face/hand review; source file unchanged. See qa/interview-film/continuity-source-audit.json."
+        "validationScope": "2026-12-06 PULSE interviewers (A1: Eunjeong F06, Junho M05, Taejun M02) re-baked with Seedance 2.5 via Dreamina first_last_frame from one still at 720p; 4K is local Lanczos. Every clip and tail starts and ends at the start-still posture with all three interviewers' eyes open on the first and last frames (eye-region correlation against the start still, frame-indexed crops); safe exit windows avoid blink frames of all three; Korean lines verified by local ASR (faster-whisper large-v3). Where the lead interviewer sits up and the hidden lower half of his lanyard card comes into view, the model invented a printed photo or panel on it; the card is kept plain white by a tracked label re-application in the listening clip (3.00-5.96 s); the plan question clip (7.04-9.58 s) (only print pixels inside the card are refilled with the surrounding card surface; hands, pen and all other pixels pass through unchanged). Fable final video gate pending. Human headset listening pending."
       },
       "safeExitWindowsSeconds": [
         [
-          0,
-          0.25
-        ],
-        [
-          9,
-          9.98
+          8.667,
+          9.208
         ]
       ],
       "variants": {
@@ -104,16 +100,16 @@
           "width": 3840,
           "height": 2160,
           "fps": "24/1",
-          "sha256": "7cd356db7b0806d7b91e4266503df0153db60a3937a48a0171110713a160ade5",
-          "durationSeconds": 10.08
+          "sha256": "bd591d3daba54f489b5ae733d969d929b743bddb4d1c9f851df25d703e9687f2",
+          "durationSeconds": 10.083333
         },
         "720p": {
           "src": "../assets/interview/film/strict-listening-720p.mp4",
           "width": 1280,
           "height": 720,
           "fps": "24/1",
-          "sha256": "14eb1af29d50856c3abf9fba66695efd0d5826d009b14ecf4894dfb0289200f5",
-          "durationSeconds": 10.08
+          "sha256": "f40654f8530eb416cc1ef477311cafdc107d907a53ea0fa52e075faae4e84c6d",
+          "durationSeconds": 10.083333
         }
       }
     },
@@ -130,22 +126,22 @@
       "width": 3840,
       "height": 2160,
       "fps": "24/1",
-      "sha256": "7263aa2df8deefabe3851d6796bc02876835977576a8fd7ed7e53d5920b0509d",
+      "sha256": "1ec13e2f8a703cbaaca5d7311ceae270e8ab482e38e055bdbbab1bbb8115a149",
       "transition": {
         "headHoldMs": 250,
         "tailHoldMs": 350,
         "validated": true,
-        "validationScope": "720p 2fps contact sheets and full-size 0.20s/head and duration-0.43s/tail reviewed; same reference posture, minor facial motion remains. 150ms dissolve; native audio checked by full local ASR, human listening pending."
+        "validationScope": "2026-12-06 PULSE interviewers (A1: Eunjeong F06, Junho M05, Taejun M02) re-baked with Seedance 2.5 via Dreamina first_last_frame from one still at 720p; 4K is local Lanczos. Every clip and tail starts and ends at the start-still posture with all three interviewers' eyes open on the first and last frames (eye-region correlation against the start still, frame-indexed crops); safe exit windows avoid blink frames of all three; Korean lines verified by local ASR (faster-whisper large-v3). Where the lead interviewer sits up and the hidden lower half of his lanyard card comes into view, the model invented a printed photo or panel on it; the card is kept plain white by a tracked label re-application in the listening clip (3.00-5.96 s); the plan question clip (7.04-9.58 s) (only print pixels inside the card are refilled with the surrounding card surface; hands, pen and all other pixels pass through unchanged). Fable final video gate pending. Human headset listening pending."
       },
-      "answerStartSeconds": 5.45,
-      "speechEndSeconds": 5.08,
+      "answerStartSeconds": 5.05,
+      "speechEndSeconds": 4.7,
       "variants": {
         "4k": {
           "src": "../assets/interview/film/strict-followup-experience-4k.mp4",
           "width": 3840,
           "height": 2160,
           "fps": "24/1",
-          "sha256": "7263aa2df8deefabe3851d6796bc02876835977576a8fd7ed7e53d5920b0509d",
+          "sha256": "1ec13e2f8a703cbaaca5d7311ceae270e8ab482e38e055bdbbab1bbb8115a149",
           "durationSeconds": 10.041667
         },
         "720p": {
@@ -153,14 +149,18 @@
           "width": 1280,
           "height": 720,
           "fps": "24/1",
-          "sha256": "d17c39ee6218fc5d3aaa7fc68c7cffadaef28fe79fa9791ffceddaed3be78556",
+          "sha256": "e6161282d0cc4d70b53db1da113f111de241c1c0cc98bbf822a495d9f02af6e4",
           "durationSeconds": 10.041667
         }
       },
       "safeExitWindowsSeconds": [
         [
-          8,
-          9.942
+          8.833,
+          9.083
+        ],
+        [
+          9.375,
+          9.583
         ]
       ]
     },
@@ -177,22 +177,22 @@
       "width": 3840,
       "height": 2160,
       "fps": "24/1",
-      "sha256": "7895ac41e0f093a48a74b3f45bc59eba8248734b6628595274d9b7e18070b3db",
+      "sha256": "3b04e57386f0436078f5b02cbb91a95f58d6cdd26b18842586a44d0a3f874fa7",
       "transition": {
         "headHoldMs": 250,
         "tailHoldMs": 350,
         "validated": true,
-        "validationScope": "720p 2fps contact sheets and full-size 0.20s/head and duration-0.43s/tail reviewed; same reference posture, minor facial motion remains. 150ms dissolve; native audio checked by full local ASR, human listening pending."
+        "validationScope": "2026-12-06 PULSE interviewers (A1: Eunjeong F06, Junho M05, Taejun M02) re-baked with Seedance 2.5 via Dreamina first_last_frame from one still at 720p; 4K is local Lanczos. Every clip and tail starts and ends at the start-still posture with all three interviewers' eyes open on the first and last frames (eye-region correlation against the start still, frame-indexed crops); safe exit windows avoid blink frames of all three; Korean lines verified by local ASR (faster-whisper large-v3). Where the lead interviewer sits up and the hidden lower half of his lanyard card comes into view, the model invented a printed photo or panel on it; the card is kept plain white by a tracked label re-application in the listening clip (3.00-5.96 s); the plan question clip (7.04-9.58 s) (only print pixels inside the card are refilled with the surrounding card surface; hands, pen and all other pixels pass through unchanged). Fable final video gate pending. Human headset listening pending."
       },
-      "answerStartSeconds": 4.4,
-      "speechEndSeconds": 4.05,
+      "answerStartSeconds": 4.05,
+      "speechEndSeconds": 3.75,
       "variants": {
         "4k": {
           "src": "../assets/interview/film/strict-followup-plan-4k.mp4",
           "width": 3840,
           "height": 2160,
           "fps": "24/1",
-          "sha256": "7895ac41e0f093a48a74b3f45bc59eba8248734b6628595274d9b7e18070b3db",
+          "sha256": "3b04e57386f0436078f5b02cbb91a95f58d6cdd26b18842586a44d0a3f874fa7",
           "durationSeconds": 10.041667
         },
         "720p": {
@@ -200,14 +200,14 @@
           "width": 1280,
           "height": 720,
           "fps": "24/1",
-          "sha256": "28aae1abf62e8e7c424248bbe66ca1b2ba2c0306583ab6daa76ad1fe1f8be5de",
+          "sha256": "c37eab17714cd9d66538ec27b910c85567f1673fcc099f2f4ad95c6aa86ec06a",
           "durationSeconds": 10.041667
         }
       },
       "safeExitWindowsSeconds": [
         [
-          7,
-          9.942
+          4.042,
+          5.208
         ]
       ]
     },
@@ -217,10 +217,10 @@
       "width": 3840,
       "height": 2160,
       "fps": "24/1",
-      "sha256": "6d7ef0c846073b9d70cf314a09efefb907f0bada1b73d584f169550f9151b65e",
-      "durationSeconds": 6,
-      "bytes": 6057021,
-      "frames": 144,
+      "sha256": "cab1104f3ac1401f32906e10da65ffba40a7254d1ad12208c628b2aabf7ce13b",
+      "durationSeconds": 4.916667,
+      "bytes": 5845678,
+      "frames": 118,
       "codec": "h264",
       "pixFmt": "yuv420p",
       "audioStreams": 0,
@@ -233,23 +233,19 @@
       "loop": false,
       "sourceClipId": "strict-question",
       "sourceRangeSeconds": [
-        4,
-        10
+        4.833333,
+        9.75
       ],
       "transition": {
         "headHoldMs": 250,
         "tailHoldMs": 350,
         "validated": true,
-        "validationScope": "Local 720p source range cut, native 24fps, audio stream removed. Generated derivative 2fps contact sheet and full-size 0.10s/head and duration-0.15s/tail inspected. Three settled faces/hands retained; small natural facial/eye movement remains. Continuous in-browser transition and headset review are separate. 2026-10-12 full-flow refinement: runtime entry and safe-exit offsets selected from enlarged face/hand review; source file unchanged. See qa/interview-film/continuity-source-audit.json."
+        "validationScope": "2026-12-06 PULSE interviewers (A1: Eunjeong F06, Junho M05, Taejun M02) re-baked with Seedance 2.5 via Dreamina first_last_frame from one still at 720p; 4K is local Lanczos. Every clip and tail starts and ends at the start-still posture with all three interviewers' eyes open on the first and last frames (eye-region correlation against the start still, frame-indexed crops); safe exit windows avoid blink frames of all three; Korean lines verified by local ASR (faster-whisper large-v3). Where the lead interviewer sits up and the hidden lower half of his lanyard card comes into view, the model invented a printed photo or panel on it; the card is kept plain white by a tracked label re-application in the listening clip (3.00-5.96 s); the plan question clip (7.04-9.58 s) (only print pixels inside the card are refilled with the surrounding card surface; hands, pen and all other pixels pass through unchanged). Fable final video gate pending. Human headset listening pending."
       },
       "safeExitWindowsSeconds": [
         [
-          0,
-          0.25
-        ],
-        [
-          4.75,
-          5.95
+          4.083,
+          4.75
         ]
       ],
       "variants": {
@@ -258,16 +254,16 @@
           "width": 1280,
           "height": 720,
           "fps": "24/1",
-          "sha256": "fb2dbf3be0050a1cdb6247097b9bd40c40a1fbfc645e846d7fe80f53d5a854f7",
-          "durationSeconds": 6
+          "sha256": "f550d7d6101ac1b4e614e64d5960900dc7c702f8ffa15b162473a9f8ac0c5c69",
+          "durationSeconds": 4.916667
         },
         "4k": {
           "src": "../assets/interview/film/strict-listen-question-tail-4k.mp4",
           "width": 3840,
           "height": 2160,
           "fps": "24/1",
-          "sha256": "6d7ef0c846073b9d70cf314a09efefb907f0bada1b73d584f169550f9151b65e",
-          "durationSeconds": 6
+          "sha256": "cab1104f3ac1401f32906e10da65ffba40a7254d1ad12208c628b2aabf7ce13b",
+          "durationSeconds": 4.916667
         }
       }
     },
@@ -277,10 +273,10 @@
       "width": 3840,
       "height": 2160,
       "fps": "24/1",
-      "sha256": "4280315d1a7d78611e931aad451dbbc944fe50c8feef28b916298220c8ed994e",
-      "durationSeconds": 3,
-      "bytes": 2853959,
-      "frames": 72,
+      "sha256": "73c4be7f041151bbf820dfd6d53edda1cba3c2eb9db7d308a5c5dcfad20b8ae3",
+      "durationSeconds": 5.708333,
+      "bytes": 6897021,
+      "frames": 137,
       "codec": "h264",
       "pixFmt": "yuv420p",
       "audioStreams": 0,
@@ -293,19 +289,19 @@
       "loop": false,
       "sourceClipId": "strict-followup-plan",
       "sourceRangeSeconds": [
-        7,
-        10
+        4.333333,
+        10.041667
       ],
       "transition": {
         "headHoldMs": 250,
         "tailHoldMs": 350,
         "validated": true,
-        "validationScope": "Local 720p source range cut, native 24fps, audio stream removed. Generated derivative 2fps contact sheet and full-size 0.10s/head and duration-0.15s/tail inspected. Three settled faces/hands retained; small natural facial/eye movement remains. Continuous in-browser transition and headset review are separate. 2026-10-12 full-flow refinement: runtime entry and safe-exit offsets selected from enlarged face/hand review; source file unchanged. See qa/interview-film/continuity-source-audit.json."
+        "validationScope": "2026-12-06 PULSE interviewers (A1: Eunjeong F06, Junho M05, Taejun M02) re-baked with Seedance 2.5 via Dreamina first_last_frame from one still at 720p; 4K is local Lanczos. Every clip and tail starts and ends at the start-still posture with all three interviewers' eyes open on the first and last frames (eye-region correlation against the start still, frame-indexed crops); safe exit windows avoid blink frames of all three; Korean lines verified by local ASR (faster-whisper large-v3). Where the lead interviewer sits up and the hidden lower half of his lanyard card comes into view, the model invented a printed photo or panel on it; the card is kept plain white by a tracked label re-application in the listening clip (3.00-5.96 s); the plan question clip (7.04-9.58 s) (only print pixels inside the card are refilled with the surrounding card surface; hands, pen and all other pixels pass through unchanged). Fable final video gate pending. Human headset listening pending."
       },
       "safeExitWindowsSeconds": [
         [
-          0.5,
-          2.95
+          0.0,
+          0.875
         ]
       ],
       "variants": {
@@ -314,19 +310,18 @@
           "width": 1280,
           "height": 720,
           "fps": "24/1",
-          "sha256": "87324cbe873db3ff44b69f3b69a06bcf099083e98a881da93f57c6883eea5ccc",
-          "durationSeconds": 3
+          "sha256": "2b85dc4c37e436f9a7fcde16f6e4f71c22361f9d7e215dc6f902bb6dcfc06a14",
+          "durationSeconds": 5.708333
         },
         "4k": {
           "src": "../assets/interview/film/strict-listen-plan-tail-4k.mp4",
           "width": 3840,
           "height": 2160,
           "fps": "24/1",
-          "sha256": "4280315d1a7d78611e931aad451dbbc944fe50c8feef28b916298220c8ed994e",
-          "durationSeconds": 3
+          "sha256": "73c4be7f041151bbf820dfd6d53edda1cba3c2eb9db7d308a5c5dcfad20b8ae3",
+          "durationSeconds": 5.708333
         }
-      },
-      "playbackStartSeconds": 0.5
+      }
     },
     {
       "id": "strict-listen-experience-tail",
@@ -334,10 +329,10 @@
       "width": 3840,
       "height": 2160,
       "fps": "24/1",
-      "sha256": "4c09495901e4b3f12182f61ea37ae0ce394f8d3f9a37367411f4e16837e82456",
-      "durationSeconds": 3,
-      "bytes": 2868604,
-      "frames": 72,
+      "sha256": "dc4f281300eead8fe3fdc5e2253b49c2060c519ec3734509a5ed9005db2d0640",
+      "durationSeconds": 4.375,
+      "bytes": 5292046,
+      "frames": 105,
       "codec": "h264",
       "pixFmt": "yuv420p",
       "audioStreams": 0,
@@ -350,19 +345,23 @@
       "loop": false,
       "sourceClipId": "strict-followup-experience",
       "sourceRangeSeconds": [
-        7,
-        10
+        5.666667,
+        10.041667
       ],
       "transition": {
         "headHoldMs": 250,
         "tailHoldMs": 350,
         "validated": true,
-        "validationScope": "Local 720p source range cut, native 24fps, audio stream removed. Generated derivative 2fps contact sheet and full-size 0.10s/head and duration-0.15s/tail inspected. Three settled faces/hands retained; small natural facial/eye movement remains. Continuous in-browser transition and headset review are separate. 2026-10-12 full-flow refinement: runtime entry and safe-exit offsets selected from enlarged face/hand review; source file unchanged. See qa/interview-film/continuity-source-audit.json."
+        "validationScope": "2026-12-06 PULSE interviewers (A1: Eunjeong F06, Junho M05, Taejun M02) re-baked with Seedance 2.5 via Dreamina first_last_frame from one still at 720p; 4K is local Lanczos. Every clip and tail starts and ends at the start-still posture with all three interviewers' eyes open on the first and last frames (eye-region correlation against the start still, frame-indexed crops); safe exit windows avoid blink frames of all three; Korean lines verified by local ASR (faster-whisper large-v3). Where the lead interviewer sits up and the hidden lower half of his lanyard card comes into view, the model invented a printed photo or panel on it; the card is kept plain white by a tracked label re-application in the listening clip (3.00-5.96 s); the plan question clip (7.04-9.58 s) (only print pixels inside the card are refilled with the surrounding card surface; hands, pen and all other pixels pass through unchanged). Fable final video gate pending. Human headset listening pending."
       },
       "safeExitWindowsSeconds": [
         [
-          0.75,
-          2.95
+          3.083,
+          3.417
+        ],
+        [
+          3.708,
+          3.917
         ]
       ],
       "variants": {
@@ -371,19 +370,134 @@
           "width": 1280,
           "height": 720,
           "fps": "24/1",
-          "sha256": "971e6d030c25d03973fc0d095142726a69096574d2c3a3980d6c96e67d31de18",
-          "durationSeconds": 3
+          "sha256": "c9a340da8ac9447e64ede24234e54ff4e205cc578bd3d88b4cac34d958c447f1",
+          "durationSeconds": 4.375
         },
         "4k": {
           "src": "../assets/interview/film/strict-listen-experience-tail-4k.mp4",
           "width": 3840,
           "height": 2160,
           "fps": "24/1",
-          "sha256": "4c09495901e4b3f12182f61ea37ae0ce394f8d3f9a37367411f4e16837e82456",
-          "durationSeconds": 3
+          "sha256": "dc4f281300eead8fe3fdc5e2253b49c2060c519ec3734509a5ed9005db2d0640",
+          "durationSeconds": 4.375
         }
+      }
+    },
+    {
+      "id": "strict-listen-breath-tail",
+      "src": "../assets/interview/film/strict-listen-breath-tail-4k.mp4",
+      "width": 3840,
+      "height": 2160,
+      "fps": "24/1",
+      "sha256": "c1544ae00f52b97dfdcea6f3071dab3a3c54c321907a9fc9ebeb586eb57de552",
+      "durationSeconds": 2.25,
+      "bytes": 2377749,
+      "frames": 54,
+      "codec": "h264",
+      "pixFmt": "yuv420p",
+      "audioStreams": 0,
+      "fullDecodePassed": true,
+      "status": "ready",
+      "kind": "listening",
+      "audio": "silent",
+      "reviewed": true,
+      "dialogue": "",
+      "loop": false,
+      "sourceClipId": "strict-listening",
+      "sourceRangeSeconds": [
+        0.0,
+        2.25
+      ],
+      "transition": {
+        "headHoldMs": 250,
+        "tailHoldMs": 350,
+        "validated": true,
+        "validationScope": "2026-12-06 PULSE interviewers (A1: Eunjeong F06, Junho M05, Taejun M02) re-baked with Seedance 2.5 via Dreamina first_last_frame from one still at 720p; 4K is local Lanczos. Every clip and tail starts and ends at the start-still posture with all three interviewers' eyes open on the first and last frames (eye-region correlation against the start still, frame-indexed crops); safe exit windows avoid blink frames of all three; Korean lines verified by local ASR (faster-whisper large-v3). Where the lead interviewer sits up and the hidden lower half of his lanyard card comes into view, the model invented a printed photo or panel on it; the card is kept plain white by a tracked label re-application in the listening clip (3.00-5.96 s); the plan question clip (7.04-9.58 s) (only print pixels inside the card are refilled with the surrounding card surface; hands, pen and all other pixels pass through unchanged). Fable final video gate pending. Human headset listening pending."
       },
-      "playbackStartSeconds": 0.75
+      "safeExitWindowsSeconds": [
+        [
+          0.0,
+          1.542
+        ],
+        [
+          1.833,
+          2.083
+        ]
+      ],
+      "variants": {
+        "720p": {
+          "src": "../assets/interview/film/strict-listen-breath-tail-720p.mp4",
+          "width": 1280,
+          "height": 720,
+          "fps": "24/1",
+          "sha256": "bcf1dae145064a03fc4eeb31231db62bafaad4374a069fcb0a9aef91abb507f7",
+          "durationSeconds": 2.25
+        },
+        "4k": {
+          "src": "../assets/interview/film/strict-listen-breath-tail-4k.mp4",
+          "width": 3840,
+          "height": 2160,
+          "fps": "24/1",
+          "sha256": "c1544ae00f52b97dfdcea6f3071dab3a3c54c321907a9fc9ebeb586eb57de552",
+          "durationSeconds": 2.25
+        }
+      }
+    },
+    {
+      "id": "strict-listen-pause-tail",
+      "src": "../assets/interview/film/strict-listen-pause-tail-4k.mp4",
+      "width": 3840,
+      "height": 2160,
+      "fps": "24/1",
+      "sha256": "bfc961e1f58b49b724dd85a5fc5ea13a75dbc40cbebe1da13c117c00ddd306db",
+      "durationSeconds": 1.5,
+      "bytes": 1640307,
+      "frames": 36,
+      "codec": "h264",
+      "pixFmt": "yuv420p",
+      "audioStreams": 0,
+      "fullDecodePassed": true,
+      "status": "ready",
+      "kind": "listening",
+      "audio": "silent",
+      "reviewed": true,
+      "dialogue": "",
+      "loop": false,
+      "sourceClipId": "strict-listening",
+      "sourceRangeSeconds": [
+        8.25,
+        9.75
+      ],
+      "transition": {
+        "headHoldMs": 250,
+        "tailHoldMs": 350,
+        "validated": true,
+        "validationScope": "2026-12-06 PULSE interviewers (A1: Eunjeong F06, Junho M05, Taejun M02) re-baked with Seedance 2.5 via Dreamina first_last_frame from one still at 720p; 4K is local Lanczos. Every clip and tail starts and ends at the start-still posture with all three interviewers' eyes open on the first and last frames (eye-region correlation against the start still, frame-indexed crops); safe exit windows avoid blink frames of all three; Korean lines verified by local ASR (faster-whisper large-v3). Where the lead interviewer sits up and the hidden lower half of his lanyard card comes into view, the model invented a printed photo or panel on it; the card is kept plain white by a tracked label re-application in the listening clip (3.00-5.96 s); the plan question clip (7.04-9.58 s) (only print pixels inside the card are refilled with the surrounding card surface; hands, pen and all other pixels pass through unchanged). Fable final video gate pending. Human headset listening pending."
+      },
+      "safeExitWindowsSeconds": [
+        [
+          0.417,
+          0.833
+        ]
+      ],
+      "variants": {
+        "720p": {
+          "src": "../assets/interview/film/strict-listen-pause-tail-720p.mp4",
+          "width": 1280,
+          "height": 720,
+          "fps": "24/1",
+          "sha256": "63bce0654a6c8d74bdec1faa880dd7321be05f33d26011613d3ffa165f6442cf",
+          "durationSeconds": 1.5
+        },
+        "4k": {
+          "src": "../assets/interview/film/strict-listen-pause-tail-4k.mp4",
+          "width": 3840,
+          "height": 2160,
+          "fps": "24/1",
+          "sha256": "bfc961e1f58b49b724dd85a5fc5ea13a75dbc40cbebe1da13c117c00ddd306db",
+          "durationSeconds": 1.5
+        }
+      }
     }
   ],
   "listeningVariation": {
@@ -392,11 +506,13 @@
       "strict-listening",
       "strict-listen-question-tail",
       "strict-listen-plan-tail",
-      "strict-listen-experience-tail"
+      "strict-listen-experience-tail",
+      "strict-listen-breath-tail",
+      "strict-listen-pause-tail"
     ],
     "extraProviderCredits": 0,
     "newGeneratedPerformances": 0,
-    "method": "Quiet interval first; at most one added writing clip per answer when neutral assets are ready; do not replay initial question notes in the same answer; choose a different writing action across the two answers; avoid starting a long note when time is short. Neutral existing performances may repeat."
+    "method": "Each answer opens with a neutral pause after the question clip and keeps one between any two visible movements, with at least 3.5 s of stillness; at most one added writing clip after 4.5 s of listening, different from the previous answer's; never the note or gesture cut from the question being answered; each other gesture once per answer; every movement finishes before the answer limit; the same source frames never return within 3 s; a gesture already shown returns only after 5 s of stillness when nothing else fits."
   },
   "followupAvailability": {
     "ready": [
@@ -407,14 +523,11 @@
     "dynamicSpeechGeneration": false
   },
   "continuityReview": {
-    "source": "../../qa/interview-film/continuity-source-audit.json",
-    "newGeneratedVideos": 0,
-    "mediaFileChanges": 0,
+    "source": "../../../../docs/마케팅/PATH_면접관PULSE_20261205/컷표.json",
+    "newGeneratedVideos": 4,
+    "mediaFileChanges": 7,
     "transitionMs": 150,
-    "neutralEntries": {
-      "strict-listen-plan-tail": 0.5,
-      "strict-listen-experience-tail": 0.75
-    },
+    "neutralEntries": {},
     "deferredNewSpokenQuestions": true
   }
 }

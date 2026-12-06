@@ -89,7 +89,7 @@ test('Pages overlay is minimal, deterministic and source-audited', filmMedia, as
     assert.equal(published.has(file), false, file);
     await missing(path.join(first.publicDirectory, file));
   }
-  assert.equal(report.files.filter((row) => /\.mp4$/.test(row.file)).length, 14);
+  assert.equal(report.files.filter((row) => /\.mp4$/.test(row.file)).length, 18);
   assert.equal(report.files.filter((row) => /\.html$/.test(row.file)).length, 1);
   for (const file of ['path/vendor/THREE-LICENSE.txt', 'path/vendor/vosk/LICENSE.txt', 'path/vendor/vosk/NOTICE.txt', 'path/models/LICENSE-vosk-model.txt', 'path/assets/licenses/SUIT-OFL.txt', 'path/assets/licenses/DMMono-OFL.txt']) assert.ok(published.has(file), file);
   for (const file of ['interview/whisper-model.mjs', 'interview/whisper-worker.mjs', 'vendor/transformers/transformers.min.js', 'vendor/transformers/ort-wasm-simd-threaded.jsep.mjs', 'vendor/transformers/ort-wasm-simd-threaded.jsep.wasm', 'vendor/transformers/LICENSE-TRANSFORMERS.txt', 'vendor/transformers/LICENSE-ONNXRUNTIME.txt', 'models/whisper-base/LICENSE-WHISPER.txt', 'models/whisper-base/PROVENANCE.json', 'models/whisper-base/config.json', 'models/whisper-base/tokenizer_config.json', 'models/whisper-base/onnx/encoder_model_quantized.onnx', 'models/whisper-base/onnx/decoder_model_merged_quantized.onnx']) assert.ok(published.has('path/' + file), file);
