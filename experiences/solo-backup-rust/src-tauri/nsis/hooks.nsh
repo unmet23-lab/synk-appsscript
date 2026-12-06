@@ -204,8 +204,8 @@ FunctionEnd
 ; The marker, old executables an install left for the next restart, the folder they kept, and the install
 ; location Tauri records (our install folder is fixed, so nothing reads it) go too.
 !macro NSIS_HOOK_POSTUNINSTALL
-  Delete "$INSTDIR\.prior-workbackup-manifest.json"
   StrCpy $PassiveMode $SwbPassiveMode
+  Delete "$INSTDIR\.prior-workbackup-manifest.json"
   Delete "$INSTDIR\.installing"
   Delete /REBOOTOK "$INSTDIR\WorkBackupRun.exe.old"
   Delete /REBOOTOK "$INSTDIR\${MAINBINARYNAME}.exe.old"
