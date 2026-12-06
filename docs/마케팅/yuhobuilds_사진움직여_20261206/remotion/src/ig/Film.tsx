@@ -147,10 +147,10 @@ const SIDE = {
   four: { fx: 372, fy: 470, z: 1.22 }, // 얼굴이 나눔선에 걸려(첫 컷 검사 r1) 오른쪽으로 옮김
 };
 const HY = 120; // 두 쪽 모두 얼굴이 글 자리(위 그늘) 아래에 오게 내림
-const Half: React.FC<{ left: number; side: { fx: number; fy: number; z: number }; zoom: number; children: React.ReactNode }> = ({ left, side, zoom, children }) => {
+const Half: React.FC<{ left: number; side: { fx: number; fy: number; z: number }; zoom: number; drift?: number; children: React.ReactNode }> = ({ left, side, zoom, drift = 0, children }) => {
   const ox = HALF / 2 - side.fx * VK; // 얼굴 가운데가 반쪽 가운데에 오게
   const cy = side.fy * VK + HY;
-  const z = 1 + (side.z - 1) * zoom;
+  const z = (1 + (side.z - 1) * zoom) * (1 + drift);
   return (
     <div style={{ position: 'absolute', left, top: 0, width: HALF, height: 1920, overflow: 'hidden' }}>
       <div style={{ position: 'absolute', left: 0, top: 0, width: HALF, height: 1920, transform: `scale(${z})`, transformOrigin: `${HALF / 2}px ${cy}px` }}>
@@ -162,13 +162,15 @@ const Half: React.FC<{ left: number; side: { fx: number; fy: number; z: number }
 export const Hook: React.FC<{ bare?: boolean }> = ({ bare = false }) => {
   const t = useCurrentFrame() / FPS;
   const zoom = interpolate(t, [T.zoom, T.zoom + 0.45], [0, 1], { ...clamp, easing: IN_OUT });
+  // 다가간 뒤에도 두 얼굴로 천천히 더 다가간다(왼쪽은 사진, 오른쪽은 1.34초에 끝 장이라 2.0~2.5초가 멈춤으로 재어짐 · 올리기 전 검사 ②)
+  const drift = 0.06 * interpolate(t, [T.zoom + 0.45, T.huh], [0, 1], clamp);
   const fill = { position: 'absolute' as const, left: 0, top: 0, width: V.w * VK, height: 1920 };
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
-      <Half left={0} side={SIDE.first} zoom={zoom}>
+      <Half left={0} side={SIDE.first} zoom={zoom} drift={drift}>
         <Img src={staticFile('img/cat_still.png')} style={fill} />
       </Half>
-      <Half left={HALF} side={SIDE.four} zoom={zoom}>
+      <Half left={HALF} side={SIDE.four} zoom={zoom} drift={drift}>
         {/* 4초 판의 1.6초부터 1.8배 — 1.36초에 끝 장(얼룩이 사라진 얼굴)에 닿고 그 뒤로는 끝 장 그대로 */}
         <Img src={staticFile('img/cat_4s_end.png')} style={fill} />
         <Sequence from={0} durationInFrames={F(1.34)} name="4초 판 · 돌아오는 얼굴" layout="none">
@@ -176,8 +178,18 @@ export const Hook: React.FC<{ bare?: boolean }> = ({ bare = false }) => {
         </Sequence>
       </Half>
       <div style={{ position: 'absolute', left: HALF - 4, top: 0, width: 8, height: 1920, backgroundColor: WHITE }} />
+      {/* 두 얼굴의 같은 자리(왼쪽 눈가)에 버터 테 — 왼쪽은 검은 얼룩, 오른쪽은 흰 털(최종본 2.5초 장면에서 잰 자리) */}
+      {[{ x: 18, y: 676, w: 214, h: 226 }, { x: 563, y: 681, w: 214, h: 226 }].map((r, i) => { // 두 테를 같은 크기로(미학 맹검 C079)
+        const p = appear(t, T.gone + 0.15 + i * 0.12, 0.2);
+        return p <= 0 ? null : <div key={i} style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h, border: `9px solid ${BUTTER}`, borderRadius: 22, opacity: p, transform: `scale(${1.06 - 0.06 * p})` }} />;
+      })}
       <TopShade solid={250} fade={440} />
+      {/* 제목 자리만 짙게(미학 맹검 K5 — 밝은 창빛과 겹쳐 안 읽힘). 위 그늘 전체는 첫 컷 검사대로 옅게 둔다 */}
+      <div style={{ position: 'absolute', left: 0, top: 240, width: 1080, height: 260, background: 'linear-gradient(180deg, rgba(10,10,10,0) 0, rgba(10,10,10,0.55) 60px, rgba(10,10,10,0.55) 200px, rgba(10,10,10,0) 260px)' }} />
       <div style={{ position: 'absolute', left: 0, top: 1380, width: 1080, height: 540, background: 'linear-gradient(0deg, rgba(10,10,10,0.75) 0, rgba(10,10,10,0) 540px)' }} />
+      {/* 이름표 밑판(흰 가슴털 위 흰 글 대비) */}
+      <div style={{ position: 'absolute', left: 150, top: 1300, width: 240, height: 112, borderRadius: 24, backgroundColor: 'rgba(10,10,10,0.55)' }} />
+      <div style={{ position: 'absolute', left: 620, top: 1300, width: 300, height: 112, borderRadius: 24, backgroundColor: 'rgba(10,10,10,0.55)' }} />
       {!bare && (
         <>
           <Hand t={t} at={-1} n="cat1" top={272} h={92} color="white" center maxW={820} out={T.gone} />
@@ -216,8 +228,8 @@ const Tool: React.FC = () => {
       <Hand t={t} at={T.tool + 0.03} n="tool1" top={282} h={108} />
       <Hand t={t} at={T.free} n="tool2" top={398} h={118} />
       {/* 찾아갈 이름(이해 시험 r1 GPT 「접속할 곳은 모름」) — 버터 밑판 */}
-      {appear(t, T.free + 0.35) > 0 && <div style={{ position: 'absolute', left: 195, top: 1290, width: 690, height: 120, borderRadius: 24, backgroundColor: BUTTER, opacity: appear(t, T.free + 0.35), boxShadow: '0 10px 30px rgba(40,30,10,0.3)' }} />}
-      <Hand t={t} at={T.free + 0.35} n="hf" top={1304} h={92} center maxW={640} cx={540} />
+      {appear(t, T.tool + 0.45) > 0 && <div style={{ position: 'absolute', left: 195, top: 1290, width: 690, height: 120, borderRadius: 24, backgroundColor: BUTTER, opacity: appear(t, T.tool + 0.45), boxShadow: '0 10px 30px rgba(40,30,10,0.3)' }} />}
+      <Hand t={t} at={T.tool + 0.45} n="hf" top={1304} h={92} center maxW={640} cx={540} />
     </AbsoluteFill>
   );
 };
@@ -249,7 +261,7 @@ const Use: React.FC = () => {
         {/* 주황 단추 — 같은 녹화의 단추 줄(y 540~684)만 */}
         <Card w={855} h={(684 - 540) * kt} style={{ left: 65, top: 1120 }}>
           <OffthreadVideo src={staticFile(REC.type.src)} muted playbackRate={5.2} style={{ position: 'absolute', left: 0, top: -540 * kt, width: tw, height: REC.type.h * kt }} />
-          <Tap t={t} at={T.tap} x={427} y={(609 - 540) * kt} />
+          <Tap t={t} at={T.tap} x={720} y={(609 - 540) * kt} />
         </Card>
       </Part>
       <Part a={a} x={T.wait} y={T.result} name="처리 중">
@@ -269,7 +281,7 @@ const Use: React.FC = () => {
   );
 };
 
-/** ④ 기능 — 강아지가 짖는다(같은 사진 · 같은 한 줄로 받은 다른 판 b1, 짖는 소리 그대로 0.3 · 1.1 · 1.5초). 결과 카드의 a1과 같은 판 · 같은 구도가 되풀이되지 않게(첫 컷 검사 r1 #50) 머리 높이를 붙잡고 1.28배로 다가간다. */
+/** ④ 기능 — 강아지가 짖는다(같은 사진 · 같은 한 줄로 받은 다른 판 b1, 짖는 소리 그대로 0.3 · 1.1 · 1.5초). 결과 카드의 a1과 같은 판 · 같은 구도가 되풀이되지 않게(첫 컷 검사 r1 #50) 머리 쪽으로 1.6배 다가간다(뛰어도 머리 맨 위가 글 아래 594px에 남는다). */
 const Bark: React.FC = () => {
   const t = useCurrentFrame() / FPS + T.bark;
   return (
@@ -277,7 +289,7 @@ const Bark: React.FC = () => {
       <Blur>
         <ToolVid src="vid/dog_b1.mp4" muted />
       </Blur>
-      <AbsoluteFill style={{ transform: `scale(${1.28 + 0.04 * interpolate(t, [T.bark, T.wow], [0, 1], clamp)})`, transformOrigin: '540px 430px' }}>
+      <AbsoluteFill style={{ transform: `scale(${1.6 + 0.04 * interpolate(t, [T.bark, T.wow], [0, 1], clamp)})`, transformOrigin: '540px 520px' }}>
         <ToolVid src="vid/dog_b1.mp4" dy={DY} vol={(f: number) => interpolate(f, [F(0.45), F(0.6)], [0.95, 0.5], clamp)} />
       </AbsoluteFill>
       <TopShade solid={230} fade={420} />
@@ -297,15 +309,21 @@ const Wow: React.FC<{ vid?: string; from: number }> = ({ vid, from }) => {
 };
 
 /** 설정 칸 Duration 줄(실제 화면) — 숫자 칸 쪽(가로 cx~cx+cw)만 크게 잘라 보이고 숫자 칸에 버터 테(올리기 전 검사: 줌하면 왼쪽 글이 가장자리에 걸림). */
-const DurCard: React.FC<{ t: number; at: number; d: { src: string; w: number; h: number; num: { x: number; y: number; w: number; h: number }; cx: number; cw: number }; mark: number }> = ({ t, at, d, mark }) => {
+const DurCard: React.FC<{ t: number; at: number; d: { src: string; w: number; h: number; num: { x: number; y: number; w: number; h: number }; cx: number; cw: number }; mark: number; top?: number }> = ({ t, at, d, mark, top = 700 }) => {
   const w = 900;
   const k = w / d.cw;
   const a = appear(t, at, 0.22);
+  // 숫자 칸으로 천천히 다가간다(미학 맹검 C010 — 1초 내내 정지 그림). 숫자 쪽만 자른 판이라 다가가도 글이 가장자리에 걸리지 않는다
+  const zp = interpolate(t, [mark - 0.1, mark + 0.8], [0, 1], { ...clamp, easing: IN_OUT });
+  const z = 1 + 0.6 * zp; // 카드 전체(항목 이름)를 먼저 보이고 숫자 칸으로 1.6배 다가가며 숫자를 화면 가운데로 옮긴다(아래 얼굴 · 위 글과 안 겹치게)
+  const ox = (d.num.x - d.cx + d.num.w / 2) * k;
+  const oy = (d.num.y + d.num.h / 2) * k;
   return (
-    <div style={{ position: 'absolute', left: 90, top: 700 + (1 - a) * 30, opacity: a, transform: `scale(${1 + 0.03 * interpolate(t, [at, at + 2], [0, 1], clamp)})`, transformOrigin: '450px 280px' }}>
+    <div style={{ position: 'absolute', left: 90, top: top + (1 - a) * 30, opacity: a, transform: `translateX(${-(90 + ox - 540) * zp}px) scale(${z})`, transformOrigin: `${ox}px ${oy}px` }}>
       <Card w={w} h={d.h * k} style={{ position: 'relative' }}>
         <Img src={staticFile(d.src)} style={{ position: 'absolute', left: -d.cx * k, top: 0, width: d.w * k, height: d.h * k }} />
-        <Box p={appear(t, mark, 0.2)} k={k} r={{ ...d.num, x: d.num.x - d.cx }} pad={6} />
+        {/* 녹화 a2는 입력칸에 도구 자체의 주황 테가 있어 우리 테를 겹치지 않는다(미학 맹검 K8 「이중 노란 테」) */}
+        {d.src !== 'img/dur4.png' && <Box p={appear(t, mark, 0.2)} k={k} r={{ ...d.num, x: d.num.x - d.cx }} pad={6} />}
       </Card>
     </div>
   );
@@ -314,15 +332,14 @@ const DurCard: React.FC<{ t: number; at: number; d: { src: string; w: number; h:
 /** ⑤ 까닭 — 「얼룩이 사라진 범인은」 + 처음 · 4초 뒤 얼굴을 다시 → 「길이를」에 실제 설정 칸 Duration 4(녹화 a2)로 넘어가 숫자로 다가간다(이해 시험 r1 「설정 화면이 어느 고양이 얘기인지 안 이어짐」). */
 const Why: React.FC = () => {
   const t = useCurrentFrame() / FPS + T.why;
-  const out = interpolate(t, [T.len - 0.05, T.len + 0.2], [1, 0], clamp);
+  const down = interpolate(t, [T.len - 0.05, T.len + 0.3], [0, 1], { ...clamp, easing: IN_OUT });
   return (
     <AbsoluteFill style={{ backgroundColor: CREAM }}>
-      {out > 0 && (
-        <div style={{ position: 'absolute', inset: 0, opacity: out, transform: `translateY(${(1 - out) * -40}px)` }}>
-          <Pair t={t} at={T.why + 0.05} right={FACE.four} label="lb_4s" labelLeft={660} />
-        </div>
-      )}
-      {t >= T.len - 0.05 && <DurCard t={t} at={T.len} d={REC.dur4} mark={T.four - 0.1} />}
+      {/* 이름표가 앱 글자 안전선(1428px) 위에 오게 0.82배로 줄이며 280px 내린다(올리기 전 검사 ⑪) */}
+      <div style={{ position: 'absolute', inset: 0, transform: `translateY(${down * 280}px) scale(${1 - 0.18 * down})`, transformOrigin: '540px 640px' }}>
+        <Pair t={t} at={T.why + 0.05} right={FACE.four} label="lb_4s" labelLeft={660} />
+      </div>
+      {t >= T.len - 0.05 && <DurCard t={t} at={T.len} d={REC.dur4} mark={T.four - 0.1} top={600} />}
       <Hand t={t} at={T.why + 0.03} n="culprit2" top={290} h={112} />
       <Hand t={t} at={T.four} n="len4" top={420} h={104} />
     </AbsoluteFill>
@@ -340,7 +357,7 @@ const Fix: React.FC = () => {
         </AbsoluteFill>
       )}
       {t >= T.cmp2 && (
-        <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + 0.025 * interpolate(t, [T.cmp2, T.again], [0, 1], clamp)})`, transformOrigin: '492px 900px' }}>
+        <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + 0.08 * interpolate(t, [T.cmp2, T.again], [0, 1], clamp)})`, transformOrigin: '540px 900px' }}> {/* 두 얼굴 사진이 1.5초 멈춤으로 재어져(올리기 전 검사 ②) 다가감을 키움 */}
           <Pair t={t} at={T.cmp2} right={FACE.two} label="lb_2s" labelLeft={668} />
         </div>
       )}
@@ -389,7 +406,8 @@ const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
   const pdf = ending === 'post' ? TG.pdf : T.pdf;
   const z = 1 + 0.03 * interpolate(t, [T.cta, end], [0, 1], clamp);
   const s1 = 22.5 - T.cta; // 원본 끝 자리(22.5초)에 판이 바뀐다 — k4 → k1 → k2(셋 다 기본 2초 · 무늬 그대로)
-  const s2 = 24.3 - T.cta;
+  // 게시글판은 길이가 0.2초 길어 원본 끝 자리(길이에 맞추면 24.4~25.8초)에 판 바꿈이 오도록 「게시글」 밑판이 뜨는 박자에 k2로 넘긴다(올리기 전 검사 「뼈대 자리」)
+  const s2 = (ending === 'post' ? TG.word : 24.3) - T.cta;
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       <Blur>
@@ -398,8 +416,11 @@ const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
       <Sequence from={0} durationInFrames={F(s1)} name="2초 판 k4" layout="none">
         <ToolVid src="vid/cat_yawn2.mp4" muted dy={CY} zoom={z} from={0.3} />
       </Sequence>
-      <Sequence from={F(s1)} durationInFrames={F(s2) - F(s1)} name="2초 판 k1" layout="none">
-        <ToolVid src="vid/cat_2s.mp4" muted dy={CY} zoom={z} />
+      <Sequence from={F(s1)} durationInFrames={F(s2) - F(s1)} name="2초 판 k1(얼굴로 당김)" layout="none">
+        {/* 같은 구도로 이어 붙이면 되풀이로 튀어 보여(미학 맹검 C123) 이 판만 얼굴 쪽 1.35배로 당긴다 */}
+        <AbsoluteFill style={{ transform: 'scale(1.35)', transformOrigin: '540px 760px' }}>
+          <ToolVid src="vid/cat_2s.mp4" muted dy={CY} zoom={z} />
+        </AbsoluteFill>
       </Sequence>
       <Sequence from={F(s2)} name="2초 판 k2" layout="none">
         <ToolVid src="vid/cat_2s_b.mp4" muted dy={CY} zoom={z} />
@@ -408,8 +429,19 @@ const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
       <div style={{ position: 'absolute', left: 0, top: 1000, width: 1080, height: 920, background: 'linear-gradient(0deg, rgba(10,10,10,0.85) 0, rgba(10,10,10,0.62) 560px, rgba(10,10,10,0) 920px)' }} />
       <Hand t={t} at={T.cta + 0.05} n="pick" top={282} h={92} color="white" />
       <Hand t={t} at={T.cta + 0.45} n="lines5" top={390} h={92} color="white" />
+      {ending !== 'post' && appear(t, pdf) > 0 && (() => {
+        const [w0, h0] = HAND.pdf;
+        const tw = w0 * (92 / h0);
+        return <div style={{ position: 'absolute', left: LEFT - 26, top: 1136, width: tw + 46, height: 120, borderRadius: 24, backgroundColor: 'rgba(10,10,10,0.55)', opacity: appear(t, pdf) }} />;
+      })()}
       {ending !== 'post' && <Hand t={t} at={pdf} n="pdf" top={1150} h={92} color="white" />}
-      {appear(t, word) > 0 && <div style={{ position: 'absolute', left: LEFT - 24, top: 1262, width: ending === 'post' ? 880 : 810, height: 150, borderRadius: 26, backgroundColor: BUTTER, opacity: appear(t, word) }} />}
+      {appear(t, word) > 0 && (() => {
+        const n = ending === 'post' ? 'postpdf' : 'dm';
+        const [w0, h0] = HAND[n];
+        const tw = w0 * (112 / h0);
+        const pop = interpolate(t, [word, word + 0.1, word + 0.24], [0.9, 1.04, 1], clamp);
+        return <div style={{ position: 'absolute', left: LEFT - 26, top: 1262, width: tw + 52, height: 150, borderRadius: 26, backgroundColor: BUTTER, opacity: appear(t, word), transform: `scale(${pop})`, transformOrigin: '0% 50%' }} />;
+      })()}
       <Hand t={t} at={word} n={ending === 'post' ? 'postpdf' : 'dm'} top={1278} h={112} color="ink" />
     </AbsoluteFill>
   );
@@ -419,8 +451,8 @@ const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
 
 /** 고른 몽글이 판(영상칸/받음에서 띠로 보고 고른 것을 remotion/public/vid/<이름>.mp4로 넣었다)과 쓰기 시작하는 초. 받기 전에는 vid 없이 시작 그림. */
 export const PICK: { huh: { vid?: string; from: number }; wow: { vid?: string; from: number } } = {
-  huh: { from: 0.3 },
-  wow: { from: 0.3 },
+  huh: { vid: 'h1b.mp4', from: 0.3 }, // Omni 1.2 Flash · unmet23 · 두 판(h1 · h1b) 가운데 액자 쪽으로 기울어 눈을 질끈 감았다 물러나는 h1b
+  wow: { vid: 'w1b.mp4', from: 0.3 }, // 두 판(w1 · w1b) 가운데 0.5초에 펄쩍 뛰는 w1b
 };
 
 export const Film: React.FC<{ bgm?: boolean; voice?: boolean; ending?: Ending_ }> = ({ bgm = true, voice = true, ending = 'dm' }) => {
