@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SYNK PATH | 호텔 프런트 데스크 실사 VR</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="vr-canvas" aria-label="5성급 서울 호텔 로비 360도 실사 VR 무대"></canvas>
+
+  <!-- Title / Exhibition Booth Launcher Overlay -->
+  <section id="title-overlay" class="title-overlay" aria-label="체험 시작 화면">
+    <div class="title-card">
+      <div class="brand-kicker">SYNK PATH  |  EXHIBITION VR EDITION</div>
+      <h1 class="title-heading">호텔 프런트 데스크 실사 VR</h1>
+      <p class="title-sub">
+        5성급 서울 부티크 호텔 카운터에 직접 서서 360도 로비를 둘러보고,<br />
+        박은정 지배인의 현장 안내와 함께 시나리오 속 세 명의 고객을 응대합니다.
+      </p>
+
+      <div class="title-highlights">
+        <div class="hl-item">
+          <span class="hl-num">01</span>
+          <span class="hl-text">박은정 지배인의 30초 카운터 오리엔테이션</span>
+        </div>
+        <div class="hl-item">
+          <span class="hl-num">02</span>
+          <span class="hl-text">여권 트레이, 객실 모니터(PMS), 키카드 인코더, 하우스키핑 무전기 실전 조작</span>
+        </div>
+        <div class="hl-item">
+          <span class="hl-num">03</span>
+          <span class="hl-text">360도 마우스/터치 둘러보기 및 VR 헤드셋 즉시 입장</span>
+        </div>
+      </div>
+
+      <div class="title-actions">
+        <button id="btn-start-vr-kiosk" class="btn btn-gold" type="button">
+          현장 체험 시작하기
+        </button>
+        <button id="btn-enter-xr-title" class="btn btn-outline" type="button">
+          VR 헤드셋 입장
+        </button>
+      </div>
+
+      <div id="xr-status-title" class="xr-status-note">VR 기기 연결 확인 중...</div>
+      <div class="release-banner">체험 시안  |  2027년 2월 정식 출시 예정</div>
+    </div>
+  </section>
+
+  <!-- Active Play HUD (minimal, unobtrusive perimeter) -->
+  <header id="hud-top" class="hud-top hidden" aria-label="근무 상태 표시줄">
+    <div class="hud-left">
+      <span class="hud-brand">SYNK PATH VR</span>
+      <span class="hud-divider" aria-hidden="true">|</span>
+      <span id="hud-clock" class="hud-clock">09:00</span>
+      <span id="hud-tag" class="hud-tag">오리엔테이션</span>
+    </div>
+
+    <div id="hud-step-banner" class="hud-step-banner" aria-live="polite">
+      <span class="step-dot" aria-hidden="true"></span>
+      <span id="hud-step-text">황동 벨을 눌러 보세요</span>
+    </div>
+
+    <div class="hud-right">
+      <button id="btn-help" class="hud-btn" type="button" title="박은정 지배인 도움말 (H)">지배인 도움말</button>
+      <button id="btn-sound" class="hud-btn" type="button" title="소리 켜기/끄기 (M)">소리 켜짐</button>
+      <button id="btn-enter-xr-hud" class="hud-btn hud-btn-gold" type="button">VR 입장</button>
+    </div>
+  </header>
+
+  <!-- Feedback Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Hover Prop Tooltip -->
+  <div id="hover-pill" class="hover-pill hidden" aria-hidden="true"></div>
+
+  <!-- Bottom Dialogue & Desk Quick Dock (sits cleanly over lower walnut desk base) -->
+  <footer id="hud-bottom" class="hud-bottom hidden" aria-label="대화 및 카운터 조작">
+    <div class="dialogue-strip">
+      <div class="speaker-head">
+        <img id="speaker-thumb" class="speaker-thumb" src="assets/cast/eunjeong_welcome.webp" alt="" />
+        <div class="speaker-meta">
+          <div class="speaker-row">
+            <strong id="speaker-name" class="speaker-name">박은정 지배인</strong>
+            <span id="speaker-role" class="speaker-role">객실부 수석 지배인</span>
+            <div id="lang-tabs" class="lang-tabs hidden" role="group" aria-label="자막 언어 전환">
+              <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">영어</button>
+              <button type="button" class="lang-btn" data-lang="ko" aria-pressed="false">한국어</button>
+              <button type="button" class="lang-btn" data-lang="hint" aria-pressed="false">핵심</button>
+            </div>
+          </div>
+          <p id="dialogue-text" class="dialogue-text"></p>
+        </div>
+      </div>
+
+      <div id="dialogue-cta-wrap" class="dialogue-cta-wrap">
+        <button id="btn-primary-cta" class="btn btn-gold btn-sm hidden" type="button"></button>
+        <button id="btn-skip-orient" class="btn btn-ghost btn-sm hidden" type="button">오리엔테이션 건너뛰기</button>
+      </div>
+    </div>
+
+    <div class="control-bar">
+      <div class="tool-shortcuts" role="group" aria-label="카운터 장비 빠른 선택">
+        <button type="button" class="tool-chip" data-prop="passport"><span class="k">1</span> 여권 트레이</button>
+        <button type="button" class="tool-chip" data-prop="pms"><span class="k">2</span> 객실 모니터(PMS)</button>
+        <button type="button" class="tool-chip" data-prop="radio"><span class="k">3</span> 하우스키핑 무전기</button>
+        <button type="button" class="tool-chip" data-prop="encoder"><span class="k">4</span> 키카드 인코더</button>
+        <button type="button" class="tool-chip" data-prop="bell"><span class="k">B</span> 황동 벨</button>
+      </div>
+
+      <div class="camera-comfort" role="group" aria-label="360도 시선 회전">
+        <button id="btn-turn-left" type="button" class="cam-btn" title="왼쪽 30도 회전 (Q)">◀ 30°</button>
+        <button id="btn-reset-view" type="button" class="cam-btn" title="정면 카운터 보기 (R)">정면</button>
+        <button id="btn-turn-right" type="button" class="cam-btn" title="오른쪽 30도 회전 (E)">30° ▶</button>
+      </div>
+
+      <div class="bottom-release-tag">체험 시안 | 2027년 2월 정식 출시 예정</div>
+    </div>
+  </footer>
+
+  <!-- Interactive Inspection Modal (Passport / PMS / Radio / Choice / Help / Summary) -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div id="modal-panel" class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <div id="modal-kicker" class="modal-kicker">HOTEL COUNTER</div>
+          <h2 id="modal-title" class="modal-title">장비 확인</h2>
+        </div>
+        <button id="btn-modal-close" class="modal-close" type="button" aria-label="창 닫기">닫기 (Esc)</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script type="module" src="src/app.mjs"></script>
+</body>
+</html>

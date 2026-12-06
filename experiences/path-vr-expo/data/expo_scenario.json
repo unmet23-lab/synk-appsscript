@@ -1,0 +1,289 @@
+{
+  "meta": {
+    "brand": "SYNK PATH",
+    "title": "호텔 프런트 데스크 실사 VR",
+    "subtitle": "5성급 서울 부티크 호텔 현장 체험",
+    "releaseNotice": "체험 시안 | 2027년 2월 정식 출시 예정",
+    "edition": "박람회 및 기업 체험부스 전용 시안",
+    "durationLabel": "약 3~4분 완주"
+  },
+  "cast": {
+    "eunjeong": {
+      "id": "eunjeong",
+      "pulseCode": "F06",
+      "name": "박은정 지배인",
+      "role": "객실부 수석 지배인",
+      "heightM": 1.62,
+      "portraits": {
+        "welcome": "assets/cast/eunjeong_welcome.webp",
+        "coach": "assets/cast/eunjeong_coach.webp"
+      }
+    },
+    "junho": {
+      "id": "junho",
+      "pulseCode": "M05",
+      "name": "김준호",
+      "role": "출장 비즈니스 고객",
+      "heightM": 1.77,
+      "portraits": {
+        "neutral": "assets/cast/junho_neutral.webp",
+        "happy": "assets/cast/junho_happy.webp"
+      }
+    },
+    "seojin": {
+      "id": "seojin",
+      "pulseCode": "F03",
+      "name": "한서진 (Claire Han)",
+      "role": "싱가포르 지사 임원 VIP",
+      "heightM": 1.70,
+      "portraits": {
+        "neutral": "assets/cast/seojin_neutral.webp",
+        "happy": "assets/cast/seojin_happy.webp"
+      }
+    },
+    "taejun": {
+      "id": "taejun",
+      "pulseCode": "M02",
+      "name": "박태준",
+      "role": "장기 투숙 기업 임원",
+      "heightM": 1.84,
+      "portraits": {
+        "upset": "assets/cast/taejun_upset.webp",
+        "relieved": "assets/cast/taejun_relieved.webp"
+      }
+    }
+  },
+  "rooms": [
+    {
+      "no": "604",
+      "floor": 6,
+      "type": "디럭스 트윈",
+      "view": "시티 뷰",
+      "status": "VD",
+      "note": "하우스키핑 청소 진행 중"
+    },
+    {
+      "no": "701",
+      "floor": 7,
+      "type": "스탠다드 킹",
+      "view": "시티 뷰",
+      "status": "OC",
+      "note": "박태준 고객 장기 투숙 중 (2일차)"
+    },
+    {
+      "no": "802",
+      "floor": 8,
+      "type": "디럭스 킹",
+      "view": "조용한 고층 코너",
+      "status": "VC",
+      "note": "정비 완료, 즉시 입실 가능"
+    },
+    {
+      "no": "805",
+      "floor": 8,
+      "type": "디럭스 킹",
+      "view": "엘리베이터 인근",
+      "status": "OOO",
+      "note": "욕실 설비 정기 점검 중 (배정 불가)"
+    },
+    {
+      "no": "902",
+      "floor": 9,
+      "type": "리버뷰 주니어 스위트",
+      "view": "한강 파노라마 뷰",
+      "status": "VC",
+      "note": "VIP 전용 스위트 (정비 완료)"
+    },
+    {
+      "no": "1004",
+      "floor": 10,
+      "type": "이그제큐티브 킹",
+      "view": "남산 야경 뷰",
+      "status": "VD",
+      "note": "긴급 정비 대기 (무전 호출 시 즉시 정비)"
+    }
+  ],
+  "roomStatusMeta": {
+    "VC": { "label": "빈방 청소 완료", "short": "VC", "assignable": true, "reason": "청소와 정비가 끝나 바로 안내할 수 있는 객실입니다." },
+    "VD": { "label": "빈방 청소 중", "short": "VD", "assignable": false, "reason": "아직 청소가 끝나지 않았습니다. 무전으로 완료 확인을 받기 전에는 배정할 수 없습니다." },
+    "OC": { "label": "투숙 중", "short": "OC", "assignable": false, "reason": "다른 고객이 이미 머물고 있는 객실입니다. 객실 키카드를 발급하면 보안 사고가 발생합니다." },
+    "OOO": { "label": "수리 중", "short": "OOO", "assignable": false, "reason": "설비 수리로 판매가 중단된 객실입니다." }
+  },
+  "orientation": [
+    {
+      "id": "bell_test",
+      "speaker": "eunjeong",
+      "expression": "welcome",
+      "title": "첫 출근 오리엔테이션 (1/2)",
+      "line": "어서 오세요, 오늘 처음 프런트에 서시는군요. 화면을 드래그하거나 아래 좌우 버튼으로 5성급 로비를 둘러보시고, 먼저 카운터 오른쪽의 반짝이는 황동 벨을 눌러 보실까요?",
+      "targetProp": "bell",
+      "beaconText": "여기 클릭: 황동 벨",
+      "hint": "대리석 카운터 맨 오른쪽의 황동 벨을 클릭하거나 키보드 B를 눌러 보세요."
+    },
+    {
+      "id": "tool_tour",
+      "speaker": "eunjeong",
+      "expression": "coach",
+      "title": "첫 출근 오리엔테이션 (2/2)",
+      "line": "좋아요, 감각이 바로 잡히시죠? 앞으로 손님이 오시면 딱 세 순서만 기억하시면 됩니다. 1) 여권 트레이에서 예약 확인, 2) 객실 모니터(PMS)에서 초록색 VC 빈방 선택, 3) 키카드 인코더로 객실 키카드 발급. 야간 위기 때는 하우스키핑 무전기로 바로 연락하시면 됩니다. 준비되셨으면 첫 손님을 맞아 볼까요?",
+      "targetProp": null,
+      "beaconText": "",
+      "hint": "아래 버튼을 누르면 첫 번째 손님이 로비 정문에서 걸어옵니다."
+    }
+  ],
+  "guests": [
+    {
+      "id": "guest_junho",
+      "castId": "junho",
+      "lighting": "day",
+      "clock": "09:15",
+      "tag": "손님 1 / 3  |  신속 체크인",
+      "greeting": {
+        "ko": "안녕하세요, 김준호로 예약했습니다. 15분 뒤에 중요한 화상회의가 있어서 조용한 고층 방으로 빨리 체크인할 수 있을까요?"
+      },
+      "passport": {
+        "holder": "KIM JUNHO (김준호)",
+        "docNo": "M48291042",
+        "nationality": "대한민국 (KOR)",
+        "reservation": "디럭스 킹 1박 (예약 확정)",
+        "request": "엘리베이터에서 먼 조용한 고층 희망",
+        "vipTier": "기업 출장 회원"
+      },
+      "steps": [
+        { "type": "passport", "prop": "passport", "beacon": "1단계: 여권 확인", "guide": "여권 트레이를 클릭해 예약 내역과 요청 사항을 확인하세요." },
+        { "type": "pms", "prop": "pms", "beacon": "2단계: 객실 선택", "guide": "객실 모니터(PMS)를 눌러 예약하신 디럭스 킹(초록색 VC) 객실을 배정하세요.", "targetRoom": "802" },
+        { "type": "encoder", "prop": "encoder", "beacon": "3단계: 객실 키카드 발급", "guide": "키카드 인코더를 눌러 802호 객실 키카드를 발급해 드리세요." }
+      ],
+      "coachWrongVcRoom": "902호는 빈방 청소 완료(VC)이지만 VIP 전용 스위트입니다. 김준호 고객은 디럭스 킹으로 예약하셨으므로 조용한 고층 코너 802호 디럭스 킹(VC)을 배정해 주세요.",
+      "farewell": {
+        "expression": "happy",
+        "ko": "와, 1분도 안 걸렸네요! 엘리베이터 소음 없는 8층 코너 방이라 회의 집중이 잘 되겠습니다. 감사합니다.",
+        "managerNote": "완벽한 첫 체크인입니다. 고객의 화상회의 요청과 예약 객실 유형, VC 상태를 정확히 연결하셨어요."
+      }
+    },
+    {
+      "id": "guest_seojin",
+      "castId": "seojin",
+      "lighting": "day",
+      "clock": "14:20",
+      "tag": "손님 2 / 3  |  글로벌 VIP 영문 응대",
+      "greeting": {
+        "en": "Good afternoon. I'm Claire Han from the Singapore office. I booked a Deluxe Twin, but do you happen to have a quiet river-view suite available for my client call?",
+        "ko": "안녕하세요, 싱가포르 지사에서 온 한서진입니다. 디럭스 트윈으로 예약했는데, 거래처 통화 때문에 조용한 한강 뷰 스위트가 혹시 비어 있을까요?",
+        "hint": "핵심: 디럭스 트윈 예약 VIP 고객이 조용한 한강 뷰 스위트 가능 여부를 영어로 문의"
+      },
+      "passport": {
+        "holder": "HAN SEOJIN (한서진)",
+        "docNo": "SG9041827",
+        "nationality": "싱가포르 지사 임원 VIP",
+        "reservation": "디럭스 트윈 2박 (글로벌 파트너 VIP)",
+        "request": "한강 뷰 조용한 스위트 업그레이드 가능 여부 문의",
+        "vipTier": "글로벌 플래티넘 VIP"
+      },
+      "steps": [
+        { "type": "passport", "prop": "passport", "beacon": "1단계: VIP 여권 확인", "guide": "여권 트레이에서 VIP 예약 내역을 확인하세요. 말풍선 위 버튼으로 영어, 한국어, 핵심을 전환할 수 있습니다." },
+        { "type": "pms", "prop": "pms", "beacon": "2단계: 스위트 확인", "guide": "객실 모니터(PMS)에서 청소 중인 604호 대신 즉시 입실 가능한 한강 뷰 스위트(902 VC)를 선택하세요.", "targetRoom": "902" },
+        {
+          "type": "choice",
+          "prop": null,
+          "beacon": "",
+          "guide": "VIP 고객께 객실 업그레이드와 안내 멘트를 선택해 응대하세요.",
+          "prompt": "한서진 VIP 고객께 어떻게 안내할까요?",
+          "options": [
+            {
+              "id": "complimentary_upgrade",
+              "label": "902호 스위트 무료 업그레이드 영문 정중 응대",
+              "sub": "We've arranged a complimentary upgrade to our 9th-floor River-View Junior Suite (902). (9층 리버뷰 주니어 스위트로 무료 업그레이드해 드렸습니다.)",
+              "subEn": "We've arranged a complimentary upgrade to our 9th-floor River-View Junior Suite (902).",
+              "subKo": "9층 리버뷰 주니어 스위트로 무료 업그레이드해 드렸습니다.",
+              "outcome": "best",
+              "feedback": "VIP 멤버십과 빈 스위트 현황을 정확히 파악해 브랜드 충성도를 크게 높였습니다."
+            },
+            {
+              "id": "wait_original",
+              "label": "902호 대신 라운지에서 40분 대기 후 604호 입실 안내",
+              "sub": "예약하신 604호 디럭스 트윈 청소가 끝날 때까지 라운지에서 40분 정도 기다려 달라고 안내합니다.",
+              "outcome": "ok",
+              "revertsToWait": true,
+              "feedback": "규정은 지켰지만 빈 VIP 스위트가 있는데도 거래처 통화 전 고객을 오래 대기시켜 아쉬움이 남았습니다."
+            }
+          ]
+        },
+        { "type": "encoder", "prop": "encoder", "beacon": "3단계: 객실 키카드 발급", "guide": "키카드 인코더를 눌러 안내할 객실 키카드를 발급해 드리세요." }
+      ],
+      "coachWrongVcRoom": "기존 디럭스 트윈 604호는 아직 청소 중(VD)입니다. 지금 바로 배정할 수 있는 902호 리버뷰 주니어 스위트(VC)를 선택해 주세요.",
+      "farewell": {
+        "expression": "happy",
+        "en": "That is wonderfully thoughtful. A quiet river view will make all the difference for my call. Thank you so much.",
+        "ko": "정말 세심하게 배려해 주셔서 감사합니다. 조용한 한강 뷰 덕분에 거래처 통화가 한결 수월하겠어요.",
+        "hint": "핵심: 한강 뷰 스위트 무료 업그레이드에 매우 만족하며 감사를 전함",
+        "managerNote": "외국어 응대에서도 당황하지 않고 객실 현황과 VIP 혜택을 자연스럽게 연결하셨습니다."
+      },
+      "farewellAlt": {
+        "expression": "neutral",
+        "en": "I see... I'll wait in the lounge for 604, though I had hoped to settle in before my call.",
+        "ko": "알겠습니다. 라운지에서 604호 청소가 끝나기를 기다려 볼게요. 통화 전에 들어가면 더 좋았을 텐데 아쉽네요.",
+        "hint": "핵심: 604호 청소가 끝날 때까지 라운지에서 대기하기로 하며 아쉬움을 표현",
+        "managerNote": "기본 절차는 지켰지만, 다음에는 빈 스위트(VC)와 VIP 멤버십 혜택을 적극 활용해 보시면 고객 만족이 훨씬 커집니다."
+      }
+    },
+    {
+      "id": "guest_taejun",
+      "castId": "taejun",
+      "lighting": "night",
+      "clock": "21:35",
+      "tag": "손님 3 / 3  |  야간 컴플레인 위기 대응",
+      "onEnterRoomFlip": { "no": "701", "status": "OOO", "note": "냉난방기 고장 접수 (긴급 점검 전환)" },
+      "greeting": {
+        "ko": "저기요, 701호 에어컨이 아예 안 돌아가서 방이 찜질방 같습니다. 내일 아침 7시 발표인데 지금 당장 시원하고 조용한 방으로 바꿔 주세요."
+      },
+      "passport": {
+        "holder": "PARK TAEJUN (박태준)",
+        "docNo": "투숙 고객 701호",
+        "nationality": "대한민국 (장기 투숙)",
+        "reservation": "스탠다드 킹 3박 (2일차 야간 컴플레인)",
+        "request": "냉난방기 고장으로 즉시 객실 교체 요청",
+        "vipTier": "기업 임원 장기 투숙"
+      },
+      "steps": [
+        { "type": "radio", "prop": "radio", "beacon": "1단계: 하우스키핑 무전", "guide": "먼저 하우스키핑 무전기를 눌러 1004호 이그제큐티브 킹의 긴급 정비 완료 확인을 요청하세요." },
+        { "type": "pms", "prop": "pms", "beacon": "2단계: 교체 객실 배정", "guide": "무전으로 초록색 VC가 된 1004호 이그제큐티브 킹을 객실 모니터(PMS)에서 배정하세요.", "targetRoom": "1004" },
+        {
+          "type": "choice",
+          "prop": null,
+          "beacon": "",
+          "guide": "불편을 겪은 고객께 진정성 있는 사과와 회복 방안을 전달하세요.",
+          "prompt": "박태준 고객께 어떻게 사과하고 안내할까요?",
+          "options": [
+            {
+              "id": "swift_recovery",
+              "label": "즉시 사과 + 10층 이그제큐티브 교체 + 조식 라운지 바우처 제공",
+              "sub": "불편을 드려 진심으로 죄송합니다. 냉방 정비가 끝난 1004호 이그제큐티브 킹으로 바로 모시고, 내일 아침 발표 전 이용하실 조식 라운지 바우처와 짐 이동까지 도와드리겠습니다.",
+              "outcome": "best",
+              "feedback": "감정적 방어 대신 신속한 사과, 상위 객실 교체, 아침 일정에 맞춘 라운지 배려로 위기를 신뢰로 뒤집었습니다."
+            },
+            {
+              "id": "facility_excuse",
+              "label": "시설팀 정비가 늦어 어쩔 수 없었다고 해명 후 방만 교체",
+              "sub": "야간 시설팀 인원이 부족해 정비가 늦어졌습니다. 일단 1004호로 객실 키카드만 바꿔 드리겠습니다.",
+              "outcome": "ok",
+              "feedback": "객실 교체는 했지만 내부 사정 해명이 먼저 나와 고객의 불만이 완전히 풀리지 않았습니다."
+            }
+          ]
+        },
+        { "type": "encoder", "prop": "encoder", "beacon": "3단계: 객실 키카드 발급", "guide": "키카드 인코더를 눌러 1004호 새 객실 키카드를 발급해 드리세요." }
+      ],
+      "coachWrongVcRoom": "무전으로 긴급 정비가 끝난 1004호 이그제큐티브 킹(VC)을 선택해 박태준 고객께 배정해 주세요.",
+      "farewell": {
+        "expression": "relieved",
+        "ko": "야간인데도 군더더기 없이 빠르게 해결해 주셔서 고맙습니다. 내일 발표 잘 마치고 다음 출장 때도 여기로 다시 오겠습니다.",
+        "managerNote": "야간 컴플레인은 프런트 실무에서 가장 어려운 순간입니다. 무전 협업과 침착한 회복 응대까지 훌륭하게 완주하셨어요."
+      },
+      "farewellAlt": {
+        "expression": "upset",
+        "ko": "일단 시원한 방으로 옮겨 주셔서 들어가긴 하겠습니다만, 시설 인력 사정은 손님이 들을 얘기는 아닌 것 같군요.",
+        "managerNote": "방 교체와 무전 협업은 잘 하셨지만, 컴플레인 상황에서는 내부 해명보다 진심 어린 사과와 회복 제안이 먼저 나와야 합니다."
+      }
+    }
+  ]
+}
