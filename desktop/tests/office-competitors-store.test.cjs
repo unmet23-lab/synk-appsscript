@@ -547,6 +547,15 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   const notice = '공지 주소 https://shop.example/notice?token=';
   assert.equal((await f.run(() => f.rss(notice))).counted, true);
   assert.equal((await f.snap()).read.pages[0].fields.posts.items[0].title, notice);
+  const emptyCookie = 'Set-Cookie: locale=""';
+  const mixed = f.rss(emptyCookie, 'public-post');
+  mixed.text = mixed.text.replace('</channel>', '<item><title>' + key + '</title><guid>another-post</guid></item></channel>');
+  assert.equal((await f.run(() => mixed)).counted, true);
+  const partial = await f.snap();
+  assertPublic(partial);
+  assert.equal(partial.read.pages[0].partialComparison, true);
+  assert.deepEqual(partial.read.pages[0].fields.posts.items, [{key:'public-post',title:emptyCookie}]);
+  assert.equal((await f.run(() => f.rss('지금은 볼 수 있는 제목', 'another-post'))).alert, false);
   const publicUrl = 'https://shop.example/board?code=shop_board1&key=sale&sid=store1';
   await f.act('page-add', {url:publicUrl});
   assert.equal((await f.snap()).list.rivals[1].pages[0].url, publicUrl);

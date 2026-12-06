@@ -11,7 +11,7 @@ function privateText(text) {
   // Decode URL escapes without losing the rest of a paragraph if it contains a literal percent sign.
   const decoded = text.replace(/%([0-7][\da-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
   return hasSecret(decoded) || credentialParam.test(decoded) || /https?:\/\/[^/\s?#"<>]+@/i.test(decoded) ||
-    /\b(?:set-cookie|cookie):\s*[^\s;=]+=[^\s;]/i.test(decoded) ||
+    /\b(?:set-cookie|cookie):\s*[^\s;=]+=(?:"[^"\r\n]+"|[^\s;"]+)/i.test(decoded) ||
     SECRET_RULES.some(([, , rule]) => decoded.search(rule) !== -1) ||
     /\/(?:oauth2?|authorize|callback)(?:[/?#][^\s<>"']*)?[?&#]code=[^&#\s"'<>]/i.test(decoded) ||
     [...decoded.matchAll(ambiguousParam)].some(([, value]) => /^[\da-f]{24,}$/i.test(value) || hasCommunitySecret(value));

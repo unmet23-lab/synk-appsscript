@@ -243,10 +243,20 @@ async function readPage(page,tools,reader,signal,usage,kind=page.kind){
 }
 
 function safeEvidence(row){
-  if (privateEvidence(row.fields) || privateEvidence(row.candidateKeys)) {
-    return {owner:row.owner,page:row.page,finalUrl:row.finalUrl,http:row.http,status:'no_answer',reason:'SECRET_DETECTED'};
+  if (!privateEvidence(row.fields) && !privateEvidence(row.candidateKeys)) return row;
+  const fields = {};
+  const candidateKeys = (row.candidateKeys || []).filter(key => !privateText(key));
+  for (const [name, field] of Object.entries(row.fields || {})) {
+    if (name === 'posts') {
+      const items = field.items.filter(item => !privateEvidence(item));
+      if (items.length || !field.items.length) fields.posts = {...field, items};
+      // A visible link with a private title is already known if its title becomes public next time.
+      for (const item of field.items) if (!privateText(item.key)) candidateKeys.push(item.key);
+    } else if (!privateEvidence(field)) {
+      fields[name] = field;
+    }
   }
-  return row;
+  return {...row, fields, candidateKeys, status:Object.keys(fields).length ? row.status : 'no_answer', reason:'SECRET_DETECTED'};
 }
 
 async function run(spec,hooks,tools){
