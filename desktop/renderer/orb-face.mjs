@@ -16,7 +16,7 @@ import { solioBrief } from './solio-brief.mjs';
 import { siteVisitsView, SITE_VISITS_NAME } from './site-visits-model.mjs';
 import { snsHealthView, SNS_HEALTH_NAME } from './sns-health-model.mjs';
 import { workflowBoardView, WORKFLOW_BOARD_NAME } from './workflow-board-model.mjs';
-import { solioBackupView, backupActionNotice, SOLIO_BACKUP_NAME } from './solio-backup-model.mjs';
+import { solioBackupView, backupActionNotice, oneClickReady, SOLIO_BACKUP_NAME } from './solio-backup-model.mjs';
 import { rsiHealthView, rsiActionNotice, rsiRevertible, parseDecisionArg, RSI_HEALTH_NAME, RSI_ARM_MS } from './rsi-health-model.mjs';
 import { createOfficeRoom, OFFICE_NAME, OFFICE_TIMING } from './office-room.mjs';
 import { solioSideRail } from './solio-side-rail.mjs';
@@ -32,7 +32,7 @@ import { createFeatureTourGate } from './solio-feature-tour.mjs';
 import { createWorkflowMap } from './solio-workflow-map-model.mjs';
 import { FIRSTRUN_KEY, FIRSTRUN_PLAN_WAIT, firstrunMemoRead, firstrunMemoAfter, firstrunScene, FIRSTRUN_SAVE_FAILED, firstrunTodoItems, firstrunSettingsRow } from './solio-firstrun.mjs';
 import { exportSettingsRow } from './solio-export-model.mjs';
-import { buildOneclickHub, OFFICE_AXIS_PROGS, OFFICE_SUBNAV_LABEL } from './solio-oneclick-hub.mjs';
+import { buildOneclickHub, buildOneclickCockpit, cockpitAudit, cockpitReclaim, cockpitSubs, AXIS_TABS, OFFICE_AXIS_PROGS, OFFICE_ROOM_PROGS, OFFICE_SUBNAV_LABEL, SWEEP_STEPS } from './solio-oneclick-hub.mjs';
 
 /* 구 위의 자리(places)와 점 로고(signature)를 켜고 끄는 값. 하나를 false로 바꾸면 그 모양이 빠진다(설계 12절) */
 /* eyes: 구의 점 눈(유호님 11-17 「점눈으로 하자」, 결정 표 11-16 「구에 눈을 넣는다」). 끄면 셰이더가 눈을 그리지 않는다 */
@@ -88,6 +88,10 @@ export const ORB_TIMING = Object.freeze({
   authRecheckTimes: 4,
   clock: 60000,
 });
+
+/* 원클릭 「한 번에 점검」(2026-12-06): 단계 사이의 최소 간격(움직임이 켜져 있을 때)과 단계마다 기다리는 끝(ms).
+   게이지가 튀지 않고 0 → 25 → 50 → 75 → 100%로 차오르게 한다. 움직임 줄이기면 간격 없이 잇는다 */
+export const SWEEP_TIMING = Object.freeze({ gap: 550, pc: 12000, ai: 12000, update: 10000, backup: 12000 });
 
 /* 이 PC에서 한 번이라도 로그인해 들어온 적이 있으면 다시 켤 때의 짧은 길을 쓴다. 움직임의 길이만 정하고 로그인 판단에는 쓰지 않는다 */
 export const ORB_RETURNING_KEY = 'synk.orb.returning';
@@ -257,6 +261,14 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   // 들어온 뒤의 상태
   let space = 'solio';
   let prog = 'subs'; // 솔리오 안에서 지금 연 프로그램(SOLIO_PROGRAMS의 key)
+  // 사무실 축에서 마지막으로 본 하위 탭(처음은 일감 확인). 머리의 「사무실」을 누르면 이리로 간다
+  let officeLast = 'todo';
+  /* 원클릭 「한 번에 점검」의 상태. seq는 회차다(계정이 바뀌거나 로그아웃 · 닫힘이면 올려 늦은 답을 버린다) */
+  const freshSweep = () => ({ phase: 'idle', step: -1, results: {}, lastRunAt: null, account: null });
+  let sweep = freshSweep(), sweepSeq = 0;
+  /* PC 보안과 시작 앱 진단 판(options.pcAudit). 원클릭 콕핏 01 줄이 읽는다. 계정이 바뀌면 비운다 */
+  const pcAuditApi = options.pcAudit && typeof options.pcAudit.snapshot === 'function' ? options.pcAudit : null;
+  const pcAuditState = { account: undefined, snap: null, seq: 0, off: null };
   /* 들어온 뒤 「공간 고르기」는 구 곁의 펼침이다(2단계 첫 조각 설계 1.3절). switchOpen이 펼침이 열린 것이고, fanPin은 눌러서(자판 포함) 연 것이다.
    * 다가가서 연 펼침은 손이 떠나면 닫히고, 눌러서 연 것은 다시 누르거나 바깥을 누르거나 Esc로 닫힌다 */
   let switchOpen = false, fanPin = false;
@@ -490,22 +502,23 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     return { kind: 'entry', names, lead: workspaceLead(ws), error: feedback.workspace, actions, foot: [], showClose: false, status: ws.status };
   }
 
-  /* 「SOLIO ⌄」 펼침의 방 목록. 12-06부터 방 아홉 개를 늘어놓지 않고 4축(오늘 · 원클릭 · 사무실 · 커뮤니티)만 둔다(솔리오_로비리디자인_20261206 설계 3절).
-     사무실은 사무실 축을 볼 계정에만, 커뮤니티는 이 앱이 커뮤니티 길을 가질 때만 선다. 방 이름(roomGo)은 예전 것도 그대로 받는다. 지금 보이는 축에는 current가 붙는다 */
+  /* 「SOLIO ⌄」 펼침의 방 목록. 2026-12-06 최종부터 2축(원클릭 · 사무실)에 구독과 커뮤니티만 더한다.
+     구독은 사무실 하위 탭이 아니므로 회원이면 늘 서고, 커뮤니티는 이 앱이 커뮤니티 길을 가질 때만 선다. 방 이름(roomGo)은 예전 것도 그대로 받는다 */
   function fanRooms(state, room) {
     if (!room || room.space !== 'solio' || !memberShown(state)) return [];
-    const tabs = room.seg?.tabs || ['work', 'oneclick'];
-    // 사무실 축이 없는 일반 회원도 구독 방을 열 수 있어야 첫 구독을 잇는다(GPT 검수 GA4). 구독 방은 회원이면 늘 열린다(roomGo가 'subs'를 늘 받는다).
-    // 사무실 축이 있으면 구독은 그 하위 탭에 있다
-    const subsHere = !tabs.includes('office') && room.subsOn === true;
-    const t = room.todo, here = t?.open ? 'work' : subsHere && room.prog === 'subs' && !t?.open ? 'subs' : room.seg?.on || null;
-    const list = [{ key: 'todo', axis: 'work', label: '오늘', desc: t?.count ? `할 일 ${t.count}` : '' }, { key: 'oneclick', axis: 'oneclick', label: '원클릭', desc: room.oneclick?.count ? `${room.oneclick.count}가지` : '' },
-      ...(tabs.includes('office') ? [{ key: 'office', axis: 'office', label: '사무실', desc: '' }] : []),
+    const subsHere = room.subsOn === true && !(room.officeSubnav?.items || []).some(i => i.key === 'subs');
+    const here = room.prog === 'subs' && !room.todo?.open ? 'subs' : room.seg?.on || null;
+    const t = room.todo;
+    const list = [{ key: 'oneclick', axis: 'oneclick', label: '원클릭', desc: room.cockpit?.warns ? `확인할 영역 ${room.cockpit.warns}곳` : '' },
+      // go: 펼침 단추가 room-go로 보내는 이름. 사무실은 머리 탭과 같은 길(office-axis)로 간다(GPT 2차 검수 GA6)
+      { key: 'office', go: 'office-axis', axis: 'office', label: '사무실', desc: t?.count ? `할 일 ${t.count}` : '' },
       ...(subsHere ? [{ key: 'subs', axis: 'subs', label: '구독', desc: '연결한 AI 구독과 남은 양' }] : []),
       ...(communityOn(state) ? [{ key: 'community', axis: 'community', label: '커뮤니티', desc: '' }] : [])];
     return list.map(({ axis, ...r }) => ({ ...r, current: !aside && axis === here }));
   }
   /* 커뮤니티 방(화면이 연다)을 열 수 있나 */
+  /* 커뮤니티 방이 지금 서 있는가(화면이 안다) */
+  function communityOpenNow() { try { return view?.communityOpen?.() === true; } catch { return false; } }
   function communityOn(state) { return !!options.solioCommunity && typeof options.solioCommunity.readFeed === 'function' && windowable(state); }
   function appSwitchScene(state, room = null) {
     // PULSE 초대로 들어온 손님에게는 솔리오가 없다. 펼침에는 PULSE와 「로그인」만 둔다(설계 검토 R1, 옮기기 설계 「정한 것」 4)
@@ -705,12 +718,13 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
 
   /* ── 「한 번에 처리」(docs/디자인/솔리오_한번에처리_20261124/README.md 5절) ──
      open: 카드가 서 있다. 12-02부터 솔리오의 첫 화면이 곧 이 카드다(솔리오_첫화면_20261201 「가 카드 더미」, 유호님 12-01 「추천대로 가」).
-     들어오면 처음부터 서 있고, 할 일이 없으면 「오늘 손이 갈 일은 다 끝냈습니다.」가 선다. 그만두는 단추는 없고, 방은 「SOLIO ⌄」 펼침에서 간다.
+     2026-12-06 유호님 최종(2축)부터 솔리오의 첫 화면은 원클릭 콕핏이고, 이 카드는 사무실의 「일감 확인」 하위 탭이다. 그래서 처음에는 닫혀 있다.
+     할 일이 없으면 「오늘 손이 갈 일은 다 끝냈습니다.」가 선다.
      paused: 사람이 카드에서 다른 방으로 갔고, 머리 줄의 단추가 「다음 일」이다.
      current: 지금 카드의 일. 줄에서 빠질 때까지 그대로 둔다(그사이 더 급한 일이 들어와도 카드가 바뀌지 않는다).
      줄에서 빠졌는데 사람이 「나중에」로 뺀 것이 아니면 끝낸 것으로 센다(flash가 올라 구가 웃는다) */
   const todoCalls = new Set();
-  const freshTodo = () => ({ account: null, open: true, paused: false, current: null, currentSrc: null, currentObj: null, currentDone: null, went: null, skipped: [], copied: null, waiting: null, busy: null, note: '', flash: 0, memoAccount: null, memo: { later: {}, done: {}, fin: [] }, gone: null });
+  const freshTodo = () => ({ account: null, open: false, paused: false, current: null, currentSrc: null, currentObj: null, currentDone: null, went: null, skipped: [], copied: null, waiting: null, busy: null, note: '', flash: 0, memoAccount: null, memo: { later: {}, done: {}, fin: [] }, gone: null });
   let todo = freshTodo();
   function todoReset() { const flash = todo.flash; todo = freshTodo(); todo.flash = flash; }
   function todoMemo(accountKey) {
@@ -835,7 +849,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     return { count: queue.length, top: (item || ahead[0])?.say || '', label: todo.paused && item ? '다음 일' : '1순위부터 처리', ai: aiSay, fail: failed ? `${failed} 일을 불러오지 못했습니다` : '', watchBackup, open: todo.open, paused: todo.paused && !!item, flash: todo.flash, card, done, firstrun };
   }
   /* ── 「처음 안내」(docs/디자인/솔리오_12월_20261201/README.md 원클릭 기준 3, 장면은 solio-firstrun.mjs) ──
-     memo: 이 PC에 계정마다 적은 값(마친 때 · 고른 것). 없으면 아직 마치지 않았고, 첫 화면 카드 더미 맨 앞에 선다.
+     memo: 이 PC에 계정마다 적은 값(마친 때 · 고른 것). 없으면 아직 마치지 않았고, 사무실 > 일감 확인 카드 더미 맨 앞에 서며, 마치기 전에는 원클릭 콕핏 링크와 사무실 탭 점으로 알린다.
      open: 설정 방의 「처음 안내 다시 열기」로 다시 세웠다. change: 「바꾸기」가 열렸다. choice: 바꾸기에서 고른 것(마치기 전까지 화면에만 있다).
      pc: 내 PC 진단 값(본체 pc-profile.cjs). 카드가 서야 할 때 읽고, 다시 열거나 「자세히」에서 돌아오면 다시 읽는다(pcStale, 검수 A3). pcAside: 「자세히」로 진단 판을 열었다.
      saving: 「이대로 시작」의 저장을 기다리는 표(계정이 바뀌면 지워 늦은 답을 버린다). error: 저장하지 못한 까닭.
@@ -852,6 +866,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       fr.memo = accountKey ? firstrunMemoRead(readStorage(storage, FIRSTRUN_KEY + accountKey)) : null;
     }
     return fr.memo;
+  }
+  /* 처음 안내가 아직 남은 회원인가(firstrunOf와 같은 셈, 다시 열기는 빼고). 원클릭 콕핏 링크와 사무실 탭 점이 이 값으로 안내를 알린다(Fable 최종 F1) */
+  function firstrunDue(state) {
+    return memberShown(state) && !!state.accountKey && (!frMemo(state.accountKey) || (!!tour.prefs() && !tour.prefs().tutorialCompletedAt && typeof prefsApi?.completeTutorial === 'function'));
   }
   /* 내 PC 진단 값을 읽는다. 본체는 10분 넘은 값이면 다시 재고 답한다(pc-profile.cjs refresh). 늦게 온 답은 그 계정일 때만 받는다.
      다시 읽는 동안에는 앞 값을 그대로 보인다(새 값이 오면 바꾼다) */
@@ -1262,7 +1280,16 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function roomGo(key, { keepFocus = false } = {}) {
     const state = machine.read();
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || busyAction !== null) return false;
-    if (key === 'todo') return todoStart({ keepFocus });
+    // 이미 맨 앞에 선 일감 확인을 다시 누르면 다시 열지 않는다. 다시 열면 지금 일감과 「보냈어요」(복사 상태)가 지워진다(GPT 4차 검수 GA3)
+    if (key === 'todo') {
+      if (todo.open && !aside && !inbox.open && !communityOpenNow()) {
+        if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
+        if (!keepFocus) focus('todo-head');
+        render();
+        return true;
+      }
+      return todoStart({ keepFocus });
+    }
     if (key === 'bizplan') return openBizplan();
     if (key === 'export') { if (!exportable(state)) return false; openTalk('export'); return true; }
     // 오른쪽 레일의 「PC 보안 진단」: 이 PC 진단 곁방을 연다(진단 다리가 있는 PC에서만)
@@ -1273,6 +1300,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     // 4축의 넷째 칸 「커뮤니티」는 화면이 지금 방 위에 연다
     if (key === 'community') { if (!communityOn(state)) return false; inboxShut(); if (switchOpen) closeSwitch({ focusHere: false }); return view?.openCommunity?.() === true; }
     // 원클릭 통합 허브(solio-oneclick-hub.mjs): 첫 화면 카드와 곁방을 접고 허브 한 장을 세운다. 상태 문구가 지금 판을 말하게 판을 다시 읽는다
+    // 「SOLIO ⌄」 펼침과 팔레트의 「사무실」은 머리의 「사무실」 탭과 같은 길(segGo)이다: 마지막으로 본 하위 탭으로 간다(GPT 2차 검수 GA6).
+    // 하위 탭 줄의 「AI 직원」은 room-go 'office'로 그 방을 바로 연다
+    // 펼침에서 키보드로 고르면 펼침이 닫히며 초점이 갈 곳을 잃는다. 그때는 연 방(일감 확인 · 하위 방)의 머리로 초점을 넘긴다(GPT 3차 검수 GA7)
+    if (key === 'office-axis') return segGo('office', { keepFocus });
     if (key === 'oneclick') {
       inboxShut();
       if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
@@ -1287,7 +1318,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     }
     const progs = programsFor(state, readScenes(state));
     // 펼침과 팔레트의 「사무실」은 축이다. 사무실 방은 없고 그 축의 운영 방(시스템 건강 따위)만 있는 계정은 그 첫 방으로 간다
-    if (key === 'office' && !progs.some(p => p.key === 'office')) { const first = OFFICE_AXIS_PROGS.find(k => k !== 'subs' && progs.some(p => p.key === k)); return first ? roomGo(first, { keepFocus }) : false; }
+    // 운영 방도 없거나 아직 불러오는 중이면 머리의 「사무실」처럼 일감 확인을 연다(GPT 검수 GA3)
+    if (key === 'office' && !progs.some(p => p.key === 'office')) { const first = OFFICE_ROOM_PROGS.find(k => progs.some(p => p.key === k)); return first ? roomGo(first, { keepFocus }) : todoStart({ keepFocus }); }
     if (key !== 'subs' && !progs.some(p => p.key === key)) return false;
     inboxShut();
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
@@ -1327,15 +1359,34 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     return true;
   }
 
-  /* 머리 젤리 탭(4축의 앞 셋). 사무실 축은 사무실이 없고 운영 방만 있는 계정이면 그 첫 방으로 간다 */
-  function segGo(key) {
-    if (key === 'work') return todoStart({ keepFocus: true });
+  /* 머리 젤리 탭(2축: 원클릭 · 사무실). 사무실은 직전에 사무실에서 보던 하위 탭(처음은 일감 확인)으로 간다.
+     옛 「오늘」(work)은 사무실의 일감 확인이다. 그 하위 방을 이제 볼 수 없으면 일감 확인으로 간다 */
+  function segGo(key, { keepFocus = true } = {}) {
+    if (key === 'work' || key === 'todo') return todoStart({ keepFocus: true });
     if (key === 'oneclick') return roomGo('oneclick', { keepFocus: true });
     if (key !== 'office') return false;
+    const last = officeLast;
+    if (last === 'todo') {
+      // 이미 일감 확인이 맨 앞에 서 있으면 다시 열지 않는다. 다시 열면 지금 일감과 「보냈어요」(복사 상태)가 지워진다(GPT 3차 검수 GA2).
+      // 펼침만 위에 있으면 펼침만 닫는다. 알림함 · 커뮤니티 · 곁방이 위에 있으면 예전처럼 닫고 일감 확인으로 돌아온다
+      if (todo.open && !aside && !inbox.open && !communityOpenNow()) {
+        if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
+        if (!keepFocus) focus('todo-head');
+        render();
+        return true;
+      }
+      return todoHere(keepFocus);
+    }
+    if (last === 'bizplan') return openBizplan() || todoHere(keepFocus);
     const state = machine.read(), programs = programsFor(state, readScenes(state));
-    if (programs.some(p => p.key === 'office')) return roomGo('office', { keepFocus: true });
-    const first = OFFICE_AXIS_PROGS.find(k => k !== 'subs' && programs.some(p => p.key === k));
-    return first ? roomGo(first, { keepFocus: true }) : false;
+    if (programs.some(p => p.key === last)) return roomGo(last, { keepFocus });
+    return todoHere(keepFocus);
+  }
+  /* 일감 확인을 연다. 펼침에서 왔으면(keepFocus 거짓) 초점은 카드 머리 문장에 둔다. 꽉 찬 단추로 보내면 다음 Enter가 그 일을 해 버린다 */
+  function todoHere(keepFocus) {
+    if (!todoStart({ keepFocus: true })) return false;
+    if (!keepFocus) { focus('todo-head'); render(); }
+    return true;
   }
   /* 아이디어 띵킹 다리(office.ideaSnapshot …)가 있는 PC인가. 없으면 허브에 「아이디어 띵킹」를 세우지 않는다 */
   function ideaOn() {
@@ -1351,6 +1402,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'room': return typeof run.key === 'string' && run.key ? roomGo(run.key) : false;
       case 'aside': {
         if (run.key === 'pc') return roomGo('pc');
+        // 콕핏 04 줄: 설정 곁방을 열고 업데이트 줄까지 내려 초점을 건다(알림함의 설정 열기와 같은 길)
+        if (run.key === 'settings' && run.focus === 'update') return inboxSettings('update');
         if (run.key === 'settings' || run.key === 'account') return roomGo(run.key);
         return false;
       }
@@ -1360,6 +1413,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         return segGo(run.target);
       }
       case 'theme-toggle': return view?.toggleTheme?.() === true;
+      // 콕핏 아래 「모든 도구 찾기」: 전역 찾기(Ctrl+K)
+      case 'palette': return view?.openPalette?.() === true;
+      // 원클릭 콕핏의 주 단추
+      case 'sweep': return runOneclickSweep();
       // 허브의 「부서 만들기」: 사무실을 열고 부서 더하기 칸을 연다
       case 'office-add': { if (!roomGo('office', { keepFocus: true })) return false; office.openAdd(); return true; }
       case 'office-feature': case 'office-idea': {
@@ -1372,6 +1429,240 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       }
       default: return false;
     }
+  }
+  /* ── 원클릭 「한 번에 점검」(2026-12-06 유호님 최종 지시 3절) ──
+     네 단계(01 PC · 02 백업 · 03 AI 구독 · 04 최신 확인)를 차례로 돈다. 단계마다 끝 시간(SWEEP_TIMING)을 두어 본체가 답하지 않아도 멈추지 않고,
+     움직임이 켜져 있으면 단계 사이를 550ms 넘게 두어 계기판이 튀지 않고 차오르게 한다. 한 번에 하나만 돈다.
+     계정이 바뀌거나 로그아웃하면(stopSolio) 회차(sweepSeq)를 올려 남은 단계와 늦은 답을 버린다.
+     백업은 엔진이 설치되어 지키는 중(oneClickReady)일 때만 「지금 백업」을 부탁한다. 설치 전 · 멈춤 · 꺼짐에는 관리자 확인 창을 띄우지 않고 확인 필요로 둔다 */
+  function readPcAudit() {
+    const state = machine.read();
+    const account = memberShown(state) && state.accountKey ? state.accountKey : null;
+    if (pcAuditState.account !== account) { pcAuditState.seq += 1; pcAuditState.snap = null; pcAuditState.account = account; }
+    if (!pcAuditApi || !account || disposed) return Promise.resolve(null);
+    if (!pcAuditState.off && typeof pcAuditApi.onChanged === 'function') {
+      try { const off = pcAuditApi.onChanged(() => { if (!disposed) void readPcAudit(); }); pcAuditState.off = typeof off === 'function' ? off : () => {}; } catch { pcAuditState.off = () => {}; }
+    }
+    const my = ++pcAuditState.seq;
+    return Promise.resolve().then(() => pcAuditApi.snapshot()).catch(() => null).then(r => {
+      if (disposed || my !== pcAuditState.seq || pcAuditState.account !== account) return null;
+      if (r && r.ok !== false && ('security' in r || 'startup' in r)) { pcAuditState.snap = r; render(); }
+      return r;
+    });
+  }
+  /* 부른 일이 ms 안에 끝나지 않으면 기다리지 않는다. { value } · { error } · { timeout } 하나로 답한다 */
+  function sweepWait(fn, ms) {
+    return new Promise(resolve => {
+      let settled = false;
+      const timer = setTimer(() => { if (!settled) { settled = true; resolve({ timeout: true }); } }, ms);
+      Promise.resolve().then(fn).then(value => { if (!settled) { settled = true; clearTimer(timer); resolve({ value }); } }, () => { if (!settled) { settled = true; clearTimer(timer); resolve({ error: true }); } });
+    });
+  }
+  const sweepPause = ms => new Promise(resolve => { setTimer(resolve, ms); });
+  /* 이 회차가 아직 살아 있는가: 새 회차 · 계정 바뀜 · 로그아웃 · 닫힘이면 거짓. 단계 안의 await마다 다시 본다(GPT 검수 GA1) */
+  function sweepAlive(my, account) {
+    if (disposed || my !== sweepSeq) return false;
+    const st = machine.read();
+    return st.accountKey === account && memberShown(st);
+  }
+  async function sweepStep(key, account, my) {
+    if (key === 'pc') {
+      if (!pcAuditApi && !pcBridge) return 'skip';
+      let auditJob = null, profileJob = null;
+      // 이번 진단의 답(ran). 진입 때 먼저 보낸 상태 조회가 늦게 와도 판과 판정을 덮지 않게 세대(seq)를 잡는다(GPT 3차 검수 GA3)
+      let ran = null;
+      if (pcAuditApi && typeof pcAuditApi.run === 'function') {
+        const mine = ++pcAuditState.seq;
+        auditJob = sweepWait(() => pcAuditApi.run({ scope: 'all' }), SWEEP_TIMING.pc).then(o => {
+          const r = o.value;
+          if (r && ('security' in r || 'startup' in r) && pcAuditState.account === account && sweepAlive(my, account)) {
+            ran = r;
+            if (mine === pcAuditState.seq) { pcAuditState.snap = r; render(); }
+          }
+          return o;
+        });
+      }
+      // PC 사양 다시 읽기가 null이나 ok:false로 끝나면 사양을 확인하지 못한 것이다(GPT 검수 GA7)
+      if (pcBridge) profileJob = sweepWait(() => rooms.refreshPc?.(), SWEEP_TIMING.pc).then(o => (o.timeout || o.error || (o.value && o.value.ok !== false) ? o : { error: true }));
+      const [auditOut, profileOut] = await Promise.all([auditJob, profileJob]);
+      if (!sweepAlive(my, account)) return 'skip';
+      // 이번 진단이 돌려준 답이 먼저다. 답이 없을 때만(진단을 부를 수 없는 PC) 지금 판으로 본다
+      const judged = ran || (pcAuditState.account === account ? pcAuditState.snap : null);
+      const a = cockpitAudit(judged);
+      const failed = o => !!o && (o.timeout || o.error || o.value?.ok === false);
+      // 새 진단이 ok:false로 끝나면 앞 진단이 양호해도 이번 점검은 확인하지 못한 것이다(GPT 2차 검수 GA5)
+      const audit = (!!pcAuditApi && !a) || failed(auditOut) || judged?.ok === false || (!!a && !!(a.bad || a.caution || a.blind));
+      const profile = failed(profileOut);
+      // 경고의 까닭을 남겨 두어, 실패한 쪽이 새로 정상이 되었을 때만 경고를 걷는다(Fable 설계 검토 P2-3)
+      if (audit || profile) { sweep.warnWhy = { ...(sweep.warnWhy || {}), pc: { audit, profile } }; return 'warn'; }
+      return 'done';
+    }
+    if (key === 'backup') {
+      const api = readApi.backup;
+      if (!api) return 'skip';
+      // 백업 방이 열리지 않은 계정(누를 때 「한 번에 점검하기」)에는 백업을 부탁하지 않는다(Fable 설계 검토 P1-3 나)
+      const promised = sweep.promised || { backupOn: false, allowBackup: false, allowFree: false };
+      if (!promised.backupOn) return 'skip';
+      const first = await sweepWait(() => api.snapshot(), SWEEP_TIMING.backup);
+      // 상태를 기다리는 사이 계정이 바뀌었으면 지금 백업을 부탁하지 않는다(GPT 검수 GA1)
+      if (!sweepAlive(my, account)) return 'skip';
+      const snap = first.value;
+      if (!snap || snap.ok === false || snap.available === false) { syncRead('backup', { again: true }); return snap?.available === false ? 'skip' : 'warn'; }
+      // 지키는 중일 때만 지금 백업을 부탁한다. 설치 전 · 멈춤 · 꺼짐 · 옮겨 감은 관리자 확인 없이 확인 필요로 남긴다
+      if (!oneClickReady(snap) || typeof api.oneClick !== 'function') { syncRead('backup', { again: true }); return snap.status?.state === 'safe' || snap.status?.state === 'starting' ? 'done' : 'warn'; }
+      // 누를 때 약속하지 않은 일(백업, 비우기)이 새 판에서 생겼으면 보내지 않는다. 새 판을 화면에 넣어 단추가 새 일을 말하게 하고, 사람이 보고 다시 누른다(Fable 설계 검토 P1-3 가)
+      const nowWillFree = snap.status?.spaceFree === 'on' && (cockpitReclaim(snap, now()) > 0 || !(snap.space && typeof snap.space === 'object'));
+      if (!promised.allowBackup || (!promised.allowFree && nowWillFree)) {
+        if (snap.ok !== false && reads.backup.account === account) { reads.backup.result = snap; reads.backup.done = true; }
+        render();
+        return 'warn';
+      }
+      const res = await sweepWait(() => api.oneClick(), SWEEP_TIMING.backup);
+      if (!sweepAlive(my, account)) return 'skip';
+      // 부탁한 직후의 판(기다리는 중 따위)을 콕핏이 바로 말하게 다시 읽는다(GPT 검수 GB7)
+      syncRead('backup', { again: true });
+      // 확인하지 못한 요청(끝 시간 넘김)은 완료로 치지 않는다(GPT 검수 GA6)
+      return res.timeout || res.error || res.value?.ok === false ? 'warn' : 'done';
+    }
+    if (key === 'ai') {
+      if (!subs) return 'skip';
+      if (typeof subs.check === 'function') {
+        // 구독 화면에서 이미 다시 확인하는 중이면 그 답을 기다린 뒤 판정한다(GPT 검수 GA5)
+        // 첫 조회 실패 뒤의 복구 조회가 돌고 있어도 그 끝을 기다린다(GPT 3차 검수 GA8)
+        // 계정을 바꾼 뒤에는 앞 계정의 진행 중 조회를 기다리지 않는다(GPT 4차 검수 GA1)
+        const pending = sol.account === account ? solCheckWait : null;
+        const o = pending ? await sweepWait(() => pending, SWEEP_TIMING.ai) : sol.checking ? { timeout: true } : await sweepWait(() => reread(), SWEEP_TIMING.ai);
+        if (!sweepAlive(my, account)) return 'skip';
+        if (o.timeout || o.error) return 'warn';
+        // 예외 없이 실패를 답한 확인(갱신 중 SIGN_IN_REQUIRED 따위)도 앞 판으로 양호라 하지 않는다(GPT 2차 검수 GA2)
+        if (o.value?.ok === false || sol.error || sol.snapshot?.ok === false) return 'warn';
+        // 성공으로 답해도 실제 확인 시각이 없거나 6시간을 넘으면 구독 화면은 다시 확인 실패로 적는다. 03도 같은 기준이다(GPT 3차 검수 GA5)
+        const checkAt = sol.snapshot?.check?.at;
+        if (sol.rereadFailed || typeof checkAt !== 'number' || !Number.isFinite(checkAt) || now() - checkAt > SIX_HOURS) return 'warn';
+      }
+      const list = cockpitSubs(sol.account === account ? sol.snapshot : null, now());
+      if (!list.length) return sol.snapshot ? 'done' : 'warn';
+      return list.some(x => x.relogin || x.error || x.low) ? 'warn' : 'done';
+    }
+    if (key === 'update') {
+      const [uo, bo] = await Promise.all([sweepWait(() => rooms.refreshUpdate?.(), SWEEP_TIMING.update), readApi.backup ? sweepWait(() => readApi.backup.snapshot(), SWEEP_TIMING.update) : Promise.resolve(null)]);
+      if (!sweepAlive(my, account)) return 'skip';
+      // 이번에 받은 백업 판을 버리지 않는다. 판에 먼저 넣고 04 판정에도 바로 쓴다(GPT 3차 검수 GA6)
+      const fresh = bo?.value && typeof bo.value === 'object' && !(bo.value.ok === false && bo.value.code === 'SIGN_IN_REQUIRED') ? bo.value : null;
+      if (fresh && fresh.ok !== false && reads.backup.account === account) { reads.backup.result = fresh; reads.backup.done = true; }
+      if (readApi.backup) syncRead('backup', { again: true });
+      const u = rooms.updateSnapshot?.() || null;
+      // 확인 중인 채로 끝났거나(끝 시간 넘김) 확인이 실패했으면 최신이라 하지 않는다(GPT 검수 GA2 · GB6)
+      if (uo.timeout || uo.error || u?.state === 'checking' || u?.state === 'error') return 'warn';
+      const state = machine.read();
+      const backupRaw = fresh && fresh.ok !== false ? fresh : reads.backup.account === account ? reads.backup.result : null;
+      const backupOn = programsFor(state, readScenes(state)).some(p => p.key === 'backup');
+      // 자동 백업이 깔린 PC에서 이번 백업 판을 읽지 못했으면 그 새 판도 확인하지 못한 것이다
+      const engineKnown = !!(backupRaw?.engine?.version || backupRaw?.status?.engine);
+      if (bo && backupOn && engineKnown && (bo.timeout || bo.error || bo.value?.ok === false)) return 'warn';
+      const c = buildOneclickCockpit({ update: u, backupOn, backupRaw, now: now() });
+      const row = c.rows.find(r => r.key === 'update');
+      return row?.tone === 'warn' ? 'warn' : 'done';
+    }
+    return 'skip';
+  }
+  function runOneclickSweep() {
+    const state = machine.read();
+    if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey) return false;
+    // 도는 중에 다시 누르면 받지 않는다(단추도 흐려져 있다)
+    if (sweep.phase === 'running' && sweep.account === state.accountKey) return false;
+    const account = state.accountKey, my = ++sweepSeq;
+    // 누른 순간 화면이 약속한 일(백업 여부, 비우기 여부)을 회차에 담는다. 02는 새 판이 이 약속을 넘으면 부탁하지 않는다(Fable 설계 검토 P1-3)
+    const backupOn = programsFor(state, readScenes(state)).some(p => p.key === 'backup');
+    const actions = buildOneclickCockpit({ backupOn, backupRaw: reads.backup.account === account ? reads.backup.result : null, now: now() }).actions;
+    const promised = { backupOn, allowBackup: !!actions?.backup, allowFree: !!actions?.free };
+    sweep = { phase: 'running', step: 0, results: {}, lastRunAt: sweep.account === account ? sweep.lastRunAt : null, account, promised };
+    render();
+    void sweepRun(my, account);
+    return true;
+  }
+  /* 회차가 도중에 끝나면(같은 계정에서 회원 판정만 잠깐 꺼진 때 따위) 아직 이 회차가 「점검하는 중」을 쥐고 있으면 스스로 닫는다.
+     다른 회차가 넘겨받았으면(my !== sweepSeq) 그 회차의 일이라 건드리지 않는다(Fable 설계 검토 P1-1) */
+  async function sweepRun(my, account) {
+    try { await sweepLoop(my, account); } finally {
+      if (!disposed && my === sweepSeq && sweep.phase === 'running') { sweep = freshSweep(); render(); }
+    }
+  }
+  async function sweepLoop(my, account) {
+    const alive = () => sweepAlive(my, account);
+    const gap = prefersReducedMotion() ? 0 : SWEEP_TIMING.gap;
+    for (let i = 0; i < SWEEP_STEPS.length; i++) {
+      if (!alive()) return;
+      const key = SWEEP_STEPS[i];
+      sweep.step = i;
+      render();
+      const started = now();
+      let result;
+      try { result = await sweepStep(key, account, my); } catch { result = 'warn'; }
+      if (!alive()) return;
+      const left = gap - (now() - started);
+      if (left > 0) await sweepPause(left);
+      if (!alive()) return;
+      sweep.results = { ...sweep.results, [key]: result };
+      sweep.marks = { ...(sweep.marks || {}), [key]: sweepMark(key) };
+      render();
+    }
+    if (!alive()) return;
+    sweep.phase = 'done'; sweep.step = -1; sweep.lastRunAt = now();
+    render();
+  }
+  /* 단계가 끝난 때와 그때의 판. 점검 뒤에 그 칸의 자료가 새로 왔는지 견준다 */
+  function sweepMark(key) {
+    // ver: 업데이트를 본체가 실제로 확인한 횟수. pcProfile: 그때의 PC 사양 판. why: 01이 경고로 끝난 까닭(sweep.warnWhy.pc)
+    return { at: now(), ref: key === 'pc' ? pcAuditState.snap : key === 'update' ? rooms.updateSnapshot?.() || null : null,
+      ...(key === 'update' ? { ver: rooms.updateVerified?.() ?? 0 } : {}), ...(key === 'pc' ? { pcProfile: rooms.pcSnapshot?.() || null, why: sweep.warnWhy?.pc || null } : {}) };
+  }
+  /* 점검이 남긴 경고 가운데, 그 뒤에 새로 온 자료로 정상이 된 칸의 경고는 걷는다(GPT 3차 검수 GB8).
+     예: 원클릭의 업데이트 확인이 실패한 뒤 설정에서 다시 확인해 최신을 받았으면 04는 최신이다.
+     새 자료가 오지 않았으면(끝 시간을 넘긴 요청 뒤 같은 옛 판, 실패한 확인 뒤 남은 옛 구독 판) 경고를 그대로 둔다 */
+  function sweepHealed(key, mark, account) {
+    if (key === 'pc') {
+      // 실패했던 쪽이 새로 정상이 되어야 걷는다. 사양 읽기 실패는 새 사양으로, 진단 실패는 새 진단으로 본다(Fable 설계 검토 P2-3)
+      const why = mark.why || { audit: true, profile: false };
+      if (why.profile) {
+        const prof = rooms.pcSnapshot?.() || null;
+        if (!prof || prof === mark.pcProfile || prof.ok === false) return false;
+      }
+      if (why.audit) {
+        const snap = pcAuditState.account === account ? pcAuditState.snap : null;
+        if (!snap || snap === mark.ref || snap.ok === false) return false;
+        const a = cockpitAudit(snap);
+        if (!a || !a.complete || a.bad || a.caution || a.blind) return false;
+      }
+      return !!(why.audit || why.profile);
+    }
+    // 설정 방을 열 때 읽은 본체의 옛 판(상태 조회)으로는 걷지 않는다. 점검 뒤에 본체가 실제로 확인을 마친 최신이어야 한다(Fable 설계 검토 P2-1)
+    if (key === 'update') { const u = rooms.updateSnapshot?.() || null; return !!u && u.state === 'current' && (rooms.updateVerified?.() ?? 0) > (mark.ver ?? 0); }
+    if (key === 'ai') {
+      const at = sol.account === account ? sol.snapshot?.check?.at : null;
+      return typeof at === 'number' && at > mark.at && now() - at <= SIX_HOURS && !sol.rereadFailed && !sol.error && sol.snapshot?.ok !== false;
+    }
+    if (key === 'backup') {
+      const raw = reads.backup.account === account ? reads.backup.result : null;
+      const last = Date.parse(raw?.status?.lastBackupAt || ''), oc = raw?.oneclick;
+      const answered = oc && oc.result === 'done' && oc.free?.result !== 'failed' ? Date.parse(oc.answeredAt || '') : NaN;
+      return raw?.status?.state === 'safe' && ((Number.isFinite(last) && last > mark.at) || (Number.isFinite(answered) && answered > mark.at));
+    }
+    return false;
+  }
+  function sweepShown(account) {
+    if (sweep.account !== account) return null;
+    const marks = sweep.marks || {};
+    let results = sweep.results;
+    for (const key of Object.keys(results || {})) {
+      if (results[key] !== 'warn' || !marks[key] || !sweepHealed(key, marks[key], account)) continue;
+      results = { ...results, [key]: 'done' };
+    }
+    return results === sweep.results ? sweep : { ...sweep, results };
+  }
+  function sweepStop() {
+    sweepSeq += 1;
+    sweep = freshSweep();
   }
   /* 본체가 보낸 「찾기」(전역 단축키, 트레이의 command-menu): 솔리오 회원 화면이면 팔레트를 연다 */
   function openPaletteFromMain() {
@@ -1387,17 +1678,19 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const member = memberShown(state);
       const at = (prog === 'bizplan' || prog === 'oneclick') && member && state.accountKey ? prog : programs.some(p => p.key === prog) ? prog : 'subs';
       const t = todoScene(state, scenes), officeOn = programs.find(p => p.key === 'office');
-      // 머리의 젤리 탭(4축의 앞 셋, 솔리오_로비리디자인_20261206 설계 3절): 회원이면 늘 선다. 사무실 축은 사무실(또는 그 축의 운영 방)을 볼 계정에만 있다
-      const axisProgs = programs.filter(p => OFFICE_AXIS_PROGS.includes(p.key) && p.key !== 'subs');
-      const officeAxis = !!officeOn || axisProgs.length > 0;
-      const tabs = ['work', 'oneclick', ...(officeAxis ? ['office'] : [])];
-      const inAxis = OFFICE_AXIS_PROGS.includes(at) && (at !== 'subs' || officeAxis);
-      // 어느 젤리 탭에도 속하지 않는 방(설정 · 내 계정 곁방, 사무실 축 없는 회원의 구독)에서는 탭 선택을 끈다(null, Fable 검수 F4)
-      const segOn = !t || t.open ? 'work' : aside ? (aside === 'pc' ? 'oneclick' : aside === 'settings' || aside === 'account' ? null : 'work') : at === 'oneclick' || at === 'bizplan' || at === 'backup' ? 'oneclick' : inAxis ? 'office' : null;
-      const seg = member ? { tabs, on: segOn, alert: !!officeOn?.alert } : null;
-      // 사무실 축의 하위 탭 줄: 이 계정에 열린 방만, 지금 그 방 가운데 하나일 때 on이 선다
-      const subItems = officeAxis ? OFFICE_AXIS_PROGS.filter(k => programs.some(p => p.key === k)).map(k => ({ key: k, label: OFFICE_SUBNAV_LABEL[k], alert: k === 'office' && !!officeOn?.alert })) : [];
-      const officeSubnav = subItems.length > 1 ? { items: subItems, on: segOn === 'office' && inAxis && !(t && t.open) && !aside ? at : null } : null;
+      // 머리의 젤리 탭(2축, 2026-12-06 최종): 회원이면 원클릭과 사무실 둘이 늘 선다. 일감 확인과 사업계획서는 모든 회원이 쓴다
+      const tabs = member ? [...AXIS_TABS] : [];
+      const todoOn = !!t?.open && !aside;
+      // 어느 젤리 탭에도 속하지 않는 방(설정 · 내 계정 곁방)에서는 탭 선택을 끈다(null, Fable 검수 F4). 구독 · 백업 · PC 진단은 원클릭 콕핏의 영역이다
+      const officeSub = todoOn ? 'todo' : aside ? null : at === 'bizplan' ? 'bizplan' : OFFICE_ROOM_PROGS.includes(at) ? at : null;
+      const segOn = officeSub ? 'office' : aside ? (aside === 'pc' || aside === 'manage' ? 'oneclick' : null) : t && t.open ? 'office' : at === 'oneclick' || at === 'backup' || at === 'subs' ? 'oneclick' : null;
+      if (officeSub) officeLast = officeSub;
+      const due = firstrunDue(state);
+      const seg = member ? { tabs, on: segOn, alert: !!officeOn?.alert || (t?.count || 0) > 0 || due } : null;
+      // 사무실 축의 하위 탭 줄: 일감 확인 · 사업계획서는 회원이면 늘, 나머지는 이 계정에 열린 방만. 사무실 축에 있을 때 on이 선다
+      const subItems = member && state.accountKey ? OFFICE_AXIS_PROGS.filter(k => k === 'todo' || k === 'bizplan' || programs.some(p => p.key === k))
+        .map(k => ({ key: k, label: OFFICE_SUBNAV_LABEL[k], alert: k === 'office' ? !!officeOn?.alert : k === 'todo' ? (t?.count || 0) > 0 || due : false })) : [];
+      const officeSubnav = subItems.length ? { items: subItems, on: segOn === 'office' ? officeSub : null } : null;
       // 원클릭 통합 허브: 이미 가진 사무실 · 백업 · 사업계획서 판만 읽는다
       const mineRes = key => (readApi[key] && reads[key].account === state.accountKey ? reads[key].result : null);
       const offRes = mineRes('office');
@@ -1412,10 +1705,16 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       // 왼쪽 본문이 이미 사업계획서를 권하고 있으면(처음 안내의 사업계획서 단계, 오늘 1순위 카드가 사업계획서 일) 「자주 쓰는 원클릭」에서 같은 줄을 뒤로 뺀다(카본 맹검 V4)
       const mainBizplan = !!t?.open && ((Array.isArray(t.firstrun?.steps) && t.firstrun.steps.some(st => st?.id === 'plan')) || /^(bizplan:|firstrun:bizplan$)/.test(String(t.card?.key || '')));
       // 맡긴 일이 돌고 있으면 세션이 자리에 잡히기 전에도 일하는 중으로 센다(GPT 검수 GC3)
+      const cockpit = member && state.accountKey ? buildOneclickCockpit({ pcAudit: pcAuditState.account === state.accountKey ? pcAuditState.snap : null, pcProfile: rooms.pcSnapshot?.() || null,
+        pcOn: !!pcBridge, backupOn: programs.some(p => p.key === 'backup'), backup: scenes.backup, backupRaw: mineRes('backup'), subs: sol.account === state.accountKey ? sol.snapshot : null,
+        subsOn: member && !!state.accountKey,
+        // 첫 구독 조회가 실패해 아직 판이 없으면 「불러오는 중」에 머물지 않는다. 구독 다리가 없는 PC는 불러올 것이 없다(GPT 3차 검수 GB5)
+        subsError: sol.account === state.accountKey && !sol.snapshot && !!sol.error && !sol.loading && !sol.checking, subsLive: !!subs, update: rooms.updateSnapshot?.() || null, version: rooms.envSnapshot?.()?.version || '', exportable: exportable(state),
+        sweep: sweepShown(state.accountKey), firstrunDue: due, now: now() }) : null;
       const side = solioSideRail({ member: memberShown(state), office: scenes.office, subs: sol.account === state.accountKey ? sol.snapshot : null,
         subsOpenable: subsOn, tasks: Array.isArray(offRes?.tasking?.tasks) ? offRes.tasking.tasks : null,
         backup: programs.some(p => p.key === 'backup'), pc: !!pcBridge, exportable: exportable(state), exclude: mainBizplan ? ['bizplan'] : [], now: now() });
-      return { space, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, officeSubnav, oneclick, subsOn, communityOn: communityOn(state), bizplan, side, inbox: inboxOf(state, scenes, programs, at, t),
+      return { space, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, officeSubnav, oneclick, cockpit, subsOn, communityOn: communityOn(state), bizplan, side, inbox: inboxOf(state, scenes, programs, at, t),
         canOpenEstimate: memberShown(state) && typeof options.onOpenEstimate === 'function', estimateError };
     }
     // 다른 공간으로 가면 알림함과 사업계획서 방을 닫는다(솔리오 안의 방이다)
@@ -1686,7 +1985,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     rooms.syncLive(scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'subs' && !aside && !todo.open && !isHidden(), Boolean(scene.room?.solio?.brief?.live));
     // 「한 번에 처리」 줄에 원클릭 일이 있으면 원클릭 방이 아니어도 읽는다. 엔진 창에서 끝낸 일이 줄에서 빠져야 카드가 넘어간다(Fable F1)
     const todoBackup = scene.room?.todo?.watchBackup || null;
-    syncBackupPoll(scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && !isHidden() && ((scene.room?.prog === 'backup' && !aside && !todo.open) || !!todoBackup), Boolean(scene.room?.backup?.busy) || todoBackup === 'busy');
+    // 원클릭 콕핏에서 02 백업이 엔진의 답을 기다리는 동안에도 빠르게 읽어, 백업이 끝나면 콕핏이 저절로 풀린다(Fable 설계 검토 P1-2)
+    const ocStage = reads.backup.account === machine.read().accountKey ? reads.backup.result?.oneclick?.stage : null;
+    const cockpitWait = scene.room?.prog === 'oneclick' && !aside && !todo.open && (scene.room?.cockpit?.rows?.find(r => r.key === 'backup')?.waiting === true || ocStage === 'sent' || ocStage === 'claimed');
+    syncBackupPoll(scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && !isHidden() && ((scene.room?.prog === 'backup' && !aside && !todo.open) || !!todoBackup || cockpitWait), Boolean(scene.room?.backup?.busy) || todoBackup === 'busy' || cockpitWait);
     syncOffice(scene);
   }
   /* 사무실(구현설계 3.4의 8, 7절). 방이 보이는 동안만 본체의 기록 살피기를 켜고 15초마다 다시 그린다(분 글). 방을 떠나면 끄고 방의 화면 상태를 지운다.
@@ -2064,8 +2366,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     legacyKind = null;
     if (aside) { aside = null; rooms.close(); }
     asideBack = null;
-    // 솔리오로 들어오면 첫 화면은 「한 번에 처리」 카드다(솔리오_첫화면_20261201)
-    if (space === 'solio') { todo.open = true; todo.paused = false; todo.went = null; }
+    // 솔리오로 들어오면 첫 화면은 원클릭 콕핏이다(2026-12-06 유호님 최종 「원클릭 | 사무실」 2축). 일감 확인은 사무실 하위 탭에 있다
+    if (space === 'solio') { prog = 'oneclick'; todo.open = false; todo.paused = false; todo.went = null; }
     feedback.switch = '';
     const kind = fromSwitch || !freshSignIn ? 'quick' : 'full';
     orbTarget = 'inside';
@@ -2759,8 +3061,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (EXTERNAL_SPACES.includes(target)) { openPath(); return; }
     // 펼침에서 공간을 고르면 열려 있던 방을 닫는다. 지금 공간을 고르면 그 공간의 첫 화면으로 돌아온다
     if (aside) { aside = null; rooms.close(); if (target === space) focus('here'); }
-    // 솔리오의 첫 화면은 「한 번에 처리」 카드다. 회원이 펼침에서 솔리오를 고르면 카드로 돌아온다(솔리오_첫화면_20261201)
-    if (target === space && space === 'solio' && memberShown(machine.read()) && todoStart({ keepFocus: true })) { focus('here'); render(); return; }
+    // 솔리오의 첫 화면은 원클릭 콕핏이다(2026-12-06 2축). 회원이 펼침에서 솔리오를 고르면 콕핏으로 돌아온다
+    if (target === space && space === 'solio' && memberShown(machine.read()) && roomGo('oneclick', { keepFocus: true })) { focus('here'); render(); return; }
     if (target === space) { if (switchOpen) closeSwitch(); else render(); return; }
     if (target === 'solio') { enterSpace('solio', { fromSwitch: true }); return; }
     void runOpenSpace(target);
@@ -2812,6 +3114,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const again = inbox.resume && !!parent;
     inboxShut();
     inbox.resume = again;
+    // 커뮤니티 방은 곁방 위에 선다. 곁방(머리의 「설정」 따위)을 열면 알림함처럼 커뮤니티를 닫아 곁방을 맨 앞에 세운다(GPT 2차 검수 GA1)
+    view?.closeCommunity?.();
     // 카드가 서 있는 동안 펼침에서 방을 열면 카드를 접고 머리 줄의 「다음 일」로 남긴다. 그 방을 닫으면 첫 화면(카드)으로 돌아간다
     if (!parent) asideBack = todo.open || (aside && asideBack === 'todo') ? 'todo' : null;
     if (todo.open) { todo.open = false; todo.paused = !!todo.current; }
@@ -2890,6 +3194,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     aside = null;
     asideBack = null;
     enteredAs = null;
+    // 마지막으로 본 사무실 하위 탭도 이 계정의 것이다. 다음 계정의 첫 사무실은 일감 확인이다(GPT 2차 검수 GA7)
+    officeLast = 'todo';
     assigned = [];
     assignedAccount = null;
     assignedCheck = null;
@@ -2988,6 +3294,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const account = memberShown(state) ? state.accountKey : null;
     if (sol.account !== account) { stopSolio(); sol.account = account; }
     syncReads();
+    // 원클릭 콕핏 01 · 04 줄이 처음부터 실제 상태를 보이게 PC 진단 · PC 사양 · 업데이트 판을 회원마다 한 번 가볍게 읽어 둔다
+    if (account && pcAuditState.account !== account) { void readPcAudit(); rooms.warmCockpit?.(); }
     if (!subs || !account) { render(); return; }
     if (!sol.unsubscribe && typeof subs.onChanged === 'function') {
       try {
@@ -3032,9 +3340,15 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     rooms.reset();
     // 방이 열린 채 계정이 정해지면(솔리오에서 방을 연 뒤 계정 열쇠가 늦게 오는 때) 그 방을 새로 열어 다시 읽는다. 빈 방으로 남기지 않는다(검수)
     if (aside && !disposed) rooms.open(aside);
+    // 원클릭 「한 번에 점검」과 PC 진단 판도 앞 계정의 것을 버린다
+    sweepStop();
+    officeLast = 'todo';
+    pcAuditState.seq += 1; pcAuditState.snap = null; pcAuditState.account = undefined;
     sol.seq += 1;
     // 솔리오 회차. 읽기마다 오르는 seq와 달리 로그아웃 · 계정 바뀜으로 솔리오를 닫을 때만 오른다(0.4.95 원천 후보 검수 D3)
     sol.run += 1;
+    // 앞 계정의 구독 다시 확인 약속도 버린다. 한 번에 점검의 03이 그 약속을 기다리고 새 계정을 확인하지 않는 일을 막는다(GPT 4차 검수 GA1)
+    solCheckWait = null;
     if (sol.timer !== null) { clearTimer(sol.timer); sol.timer = null; }
     if (sol.authTimer !== null) { clearTimer(sol.authTimer); sol.authTimer = null; }
     try { sol.unsubscribe?.(); } catch { /* 무시 */ }
@@ -3092,7 +3406,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     r.seq += 1;
     if (r.timer !== null) clearTimer(r.timer);
     Object.assign(r, { account: undefined, result: null, loading: false, done: false, retried: false, timer: null, again: false });
-    if (prog === key) prog = 'subs';
+    // 그 방이 이 계정에서 사라지면 솔리오의 첫 화면(원클릭 콕핏)으로 돌아간다(2026-12-06 2축)
+    if (prog === key) prog = 'oneclick';
     if (key === 'bizplan') bizFocus = null;
     // 사무실 방의 화면 상태(쓰던 이름, 열어 둔 묶음, 늦게 올 답)도 앞 계정의 것을 남기지 않는다
     if (key === 'office') { office.reset(); featsReset(); }
@@ -3235,9 +3550,26 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     }
     render();
   }
-  async function reread() {
+  /* 진행 중인 구독 다시 확인의 약속. 한 번에 점검의 03 단계가 화면에서 먼저 시작한 확인의 끝을 기다린다(GPT 검수 GA5) */
+  let solCheckWait = null;
+  function reread() {
+    if (sol.checking) return solCheckWait || Promise.resolve();
+    const p = rereadNow();
+    // 다시 확인뿐 아니라 첫 조회 실패 뒤의 복구 조회(loading)도 기다릴 약속으로 남긴다(GPT 3차 검수 GA8)
+    if (sol.checking || sol.loading) { solCheckWait = p; p.then(() => { if (solCheckWait === p) solCheckWait = null; }, () => { if (solCheckWait === p) solCheckWait = null; }); }
+    return p;
+  }
+  async function rereadNow() {
     if (!subs || sol.checking) return;
-    if (sol.error && sol.error !== 'SIGN_IN_REQUIRED' && !sol.snapshot) { sol.error = null; sol.busyRetried = false; render(); void loadSolio(); return; }
+    if (sol.error && sol.error !== 'SIGN_IN_REQUIRED' && !sol.snapshot) {
+      // 첫 조회가 실패했으면 다시 읽는다. 한 번에 점검이 그 끝을 보고 판정하게 복구 조회(와 그 안에서 시작된 다시 확인)를 마저 기다려 성패를 돌려준다(GPT 3차 검수 GA8)
+      const account = sol.account, my = sol.run;
+      sol.error = null; sol.busyRetried = false; render();
+      await loadSolio();
+      if (sol.checking && solCheckWait) { try { await solCheckWait; } catch { /* 아래에서 판정 */ } }
+      if (disposed || account !== sol.account || my !== sol.run) return { ok: false, code: 'STALE' };
+      return sol.snapshot && !sol.error ? { ok: true } : { ok: false, code: sol.error || 'READ_FAILED' };
+    }
     if (typeof subs.check !== 'function') return;
     const account = sol.account, my = sol.run;
     sol.checking = true;
@@ -3260,6 +3592,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       if (!sol.snapshot) sol.error = res?.code || 'READ_FAILED';
     }
     render();
+    // 한 번에 점검의 03 단계가 이 확인의 성패를 본다(GPT 2차 검수 GA2)
+    return res && res.ok !== false ? { ok: true } : { ok: false, code: res?.code || 'READ_FAILED' };
   }
 
   /* 회원 판정은 참인데 계정 연결 오류로 아직 읽을 수 없을 때: 30초마다 네 번까지 조용히 다시 확인한다. 단계와 바쁨 표시는 바꾸지 않는다.
@@ -3397,6 +3731,23 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'workflow-map': return workflowMapAct(payload);
       case 'feature-tour': return featureTourAct(payload);
       case 'seg': return segGo(payload);
+      // 머리 오른쪽 위 「설정」: 열려 있으면 닫아 원래 방으로 돌아가고, 아니면 연다
+      // 커뮤니티가 열려 있으면 openAside가 닫고 설정을 맨 앞에 세운다(알림함과 같다, GPT 2차 검수 GA1)
+      // 알림함이나 커뮤니티가 설정 위에 떠 있으면 설정을 닫지 않고 앞으로 꺼낸다(GPT 3차 검수 GA1)
+      // 그때 설정을 다시 열지 않고 위의 것만 닫는다. 다시 열면 「알림함으로 돌아오기」와 돌아갈 곳을 잃는다(GPT 4차 검수 GA4)
+      case 'settings-toggle': {
+        if (aside !== 'settings') return roomGo('settings');
+        if (!inbox.open && !communityOpenNow()) { closeAside(); return true; }
+        const again = inbox.resume;
+        inboxShut();
+        inbox.resume = again;
+        view?.closeCommunity?.();
+        focus('aside');
+        render();
+        return true;
+      }
+      // 원클릭 콕핏의 주 단추 「한 번에 점검하기」
+      case 'oneclick-sweep': return runOneclickSweep();
       // 원클릭 허브와 Ctrl+K 팔레트의 실행(solio-oneclick-hub.mjs의 run)
       case 'oneclick-run': return oneclickRun(payload);
       case 'oneclick-dept': { const id = typeof payload === 'string' ? payload : ''; if (ocDept === id) return true; ocDept = id || null; render(); return true; }
@@ -3559,6 +3910,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       try { rulesOff?.(); } catch { /* 무시 */ }
       rulesOff = null;
       tour.dispose(); wfMap.dispose();
+      try { pcAuditState.off?.(); } catch { /* 무시 */ }
+      pcAuditState.off = null;
       if (hadBusyInvite) options.onCancelInvite?.();
       // 얼굴이 없어지면 PULSE 뷰를 숨긴다(본체도 화면 문서가 바뀌면 숨긴다). 뷰와 쓰던 글은 본체에 그대로 산다
       for (const slot of Object.values(embeds)) { try { void Promise.resolve(slot.embed.place({ visible: false, top: PULSE_BAND })).catch(() => {}); } catch { /* 본체의 일이다 */ } }

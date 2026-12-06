@@ -904,8 +904,8 @@ test('the 워크플로우 object stands after 사무실 for an allowed account, 
   f.handle('open-switch');
   await settle();
   assert.deepEqual(placed.at(-1), { shown: false, top: 0 });
-  // 12-06부터 펼침은 4축만 둔다. 워크플로우는 사무실 축의 하위 탭 줄에 있고, 펼침에서는 사무실 축이 지금 자리다
-  assert.deepEqual(view.last().fan.rooms.find(r => r.key === 'office'), { key: 'office', label: '사무실', desc: '', current: true });
+  // 12-06 2축(원클릭 · 사무실) 펼침에서는 워크플로우가 사무실 축의 하위 탭 줄에 있고, 펼침의 사무실 축(go: office-axis)이 지금 자리다
+  assert.deepEqual(view.last().fan.rooms.find(r => r.key === 'office'), { key: 'office', go: 'office-axis', label: '사무실', desc: '', current: true });
   assert.ok(view.last().room.officeSubnav.items.some(i => i.key === 'workflows' && i.label === '워크플로우'));
   assert.equal(view.last().room.officeSubnav.on, 'workflows');
   f.handle('close-switch');

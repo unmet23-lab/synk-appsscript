@@ -204,6 +204,10 @@ async function enter(t, { storage = memoryStorage(), office = null, backup = nul
   await settle();
   face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
   await settle(30);
+  // 2축 재편(원클릭 | 사무실)에서 일감 확인(처음 안내 카드 자리)은 사무실 탭의 첫 방이다. 원클릭 콕핏이 미리 읽은 PC 사양 호출은 비우고 일감 확인 진입만 잰다
+  pcCalls.length = 0;
+  face.handle('seg', 'office');
+  await settle(20);
   return { face, view, storage, biz, pcCalls, todo: () => view.last().room?.todo };
 }
 
@@ -537,6 +541,7 @@ test('N2-P0-1: 「이대로 시작」을 누른 뒤 계정이 바뀌면 앞 회�
   h.face.handle('firstrun', 'style:detailed');
   h.face.handle('firstrun', 'start'); await settle(3);
   h.face.setState({ status: 'signed-in', accountKey: OTHER, generation: 2 }); await settle(40);
+  h.face.handle('seg', 'office'); await settle(20);
   d.give({ ok: true, preferences: PREFS({ reportStyle: 'detailed', tutorialCompletedAt: 9 }) }); await settle();
   assert.equal(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT), null);
   assert.equal(h.storage.getItem(FIRSTRUN_KEY + OTHER), null);
@@ -620,4 +625,37 @@ test('12-06: 마치는 줄은 1px 선과 16px 여백으로 단계와 나뉘고, 
   assert.ok(lobby.includes('--lobby-card:#FFFFFF;') && lobby.includes('--lobby-card:#141417;'), '두 테마 모두 불투명 카드 면이 있다');
   assert.ok(plain.includes('#portal-entry .fr.dragging .fr-drop{border-style:solid;border-color:var(--lobby-ink)'), '끌어 올리면 놓는 자리가 또렷해진다');
   assert.ok(plain.includes('#portal-entry .fr-drop{display:flex;align-items:center;gap:14px;margin:12px 0 2px;padding:12px 14px 12px 16px;border:1px dashed'));
+});
+
+/* ── Fable 최종 검수 F1: 원클릭 첫 화면에서도 처음 안내를 찾을 수 있다 ── */
+test('Fable F1: a new member landing on the one-click cockpit sees the office dot and a 「처음 안내 시작하기」 link that opens the card; both go once it is done', async t => {
+  const view = fakeView(), storage = memoryStorage();
+  const face = createOrbFaceController({ view, options: {
+    initialState: { status: 'restoring' }, onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }), onEnterDefault: () => ({ ok: true }), onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    solioBizplan: bizFake(bizEmpty()).api, rooms: { pcProfile: { snapshot: async () => pcOf(), again: async () => pcOf(), seen: async () => ({ ok: true }), openStorage: async () => ({ ok: true }) } },
+  }, env: { storage, setTimeout: fn => setTimeout(fn, 0), clearTimeout: id => clearTimeout(id), setInterval: () => 0, clearInterval: () => {} } });
+  t.after(() => face.dispose());
+  await settle();
+  face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
+  await settle(30);
+  // 사무실을 누르지 않은 원클릭 첫 화면
+  let room = view.last().room;
+  assert.equal(room.seg.on, 'oneclick', '첫 화면은 원클릭 그대로');
+  assert.equal(room.seg.alert, true, '사무실 탭에 점이 켜진다');
+  assert.equal(room.officeSubnav.items.find(i => i.key === 'todo').alert, true, '일감 확인 하위 탭에도 점');
+  const link = room.cockpit.links[0];
+  assert.deepEqual([link.key, link.label], ['firstrun', '처음 안내 시작하기'], '콕핏 링크 맨 앞에 선다');
+  assert.equal(face.handle('oneclick-run', link.run), true);
+  await settle(20);
+  assert.ok(view.last().room.todo.firstrun, '링크를 누르면 곧바로 처음 안내가 열린다');
+  assert.equal(view.last().room.seg.on, 'office');
+  assert.equal(face.handle('firstrun', 'start'), true);
+  await settle();
+  face.handle('seg', 'oneclick');
+  await settle(20);
+  room = view.last().room;
+  assert.equal(room.seg.on, 'oneclick');
+  assert.ok(!room.cockpit.links.some(l => l.key === 'firstrun'), '마친 뒤에는 링크가 없다');
+  assert.equal(room.officeSubnav.items.find(i => i.key === 'todo').alert, (room.todo?.count || 0) > 0, '일감 확인 점은 남은 일감 수만 따른다');
+  assert.equal(room.seg.alert, (room.todo?.count || 0) > 0, '사무실 점도 처음 안내 때문에는 켜지지 않는다');
 });

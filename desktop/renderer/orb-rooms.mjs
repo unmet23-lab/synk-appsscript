@@ -13,10 +13,12 @@ import { profileChange, pendingDeletion } from './account-page.mjs';
 import { briefLive, tokSample } from './solio-brief.mjs';
 import { pcRoom } from './pc-fit-model.mjs';
 import { createCardReconciliationView } from './card-reconciliation.mjs';
+// 업데이트 확인이 ok:false와 함께 줘도 받는 유효한 상태(Fable 최종 F2)
+const UPDATE_LIVE = new Set(['disabled', 'downloading', 'ready', 'opening', 'available', 'current', 'checking']);
 
 /* 두 번 누르기의 막이(설계 8.2, 설계 검토 D1). 묻고 0.6초 안의 두 번째 누름은 받지 않고(더블클릭 · Enter 되풀이), 10초가 지나면 물음을 거둔다.
    account는 계정 요청 하나를 기다리는 한도(옛 내 계정과 같다), tokLive는 모델별 토큰 줄이 열린 동안 실시간을 다시 부탁하는 사이다(옛 구독 판과 같다) */
-export const ROOM_TIMING = Object.freeze({ armGuard: 600, armExpire: 10000, account: 15000, tokLive: 60000, tokPaint: 1000 });
+export const ROOM_TIMING = Object.freeze({ armGuard: 600, armExpire: 10000, account: 15000, tokLive: 60000, tokPaint: 1000, updateSettle: 8000 });
 /* 펼침이나 구독 방에서 여는 방 */
 export const ASIDE_ROOMS = Object.freeze(['manage', 'account', 'settings', 'pc']);
 const UPDATE_METHOD = Object.freeze({ 'update-check': 'check', 'update-download': 'download', 'update-install': 'install' });
@@ -49,7 +51,7 @@ const hasRows = res => !!res && res.ok !== false && Array.isArray(res.rows);
    pc: 설정 방의 어댑터 { desktop{get, update, onChange}, drafts{status, set, onChange}, notices{get, set}, care{status, configure, onChange}, updates{status, check, download, install, confirmInstall, onChange}, environment(), copyDiagnostics() }.
        없는 칸은 그 줄을 세우지 않는다 */
 // tour: 기능별 첫 진입 안내의 문지기(solio-feature-tour.mjs). accountKey(): 지금 보이는 회원의 계정 열쇠
-export function createOrbRooms({ subs = null, account = null, pc = {}, tour = null, accountKey = () => tour?.account?.() ?? null, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, onThemeChange = theme => applyTheme(theme), currentTheme = () => { try { return readTheme(); } catch { return 'day'; } }, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
+export function createOrbRooms({ subs = null, account = null, pc = {}, tour = null, accountKey = () => tour?.account?.() ?? null, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, onThemeChange = theme => applyTheme(theme), currentTheme = () => { try { return readTheme(); } catch { return 'night'; } }, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
   const st = { armed: null, grps: new Set(), add: { svc: '' }, relogin: null, kinds: {}, installing: new Set(), busy: null, notes: new Map(), ended: null, roomNote: '', tokRange: 'week', tokAll: false, tokLegacyAll: false, tipDone: new Map(), restChoice: '' };
   const dev = pc && typeof pc === 'object' ? pc : {};
   const prefsAccount = () => accountKey() || null;
@@ -70,18 +72,78 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
   let sets = freshSet();
   /* 「이 PC에 이렇게 맞췄습니다」(PC 진단 설계 5.2). 설정 방과 이 판을 열 때 본체가 잰 값을 읽는다(10분 넘은 값은 본체가 다시 잰다).
      판을 열어 「이 PC가 바뀌었습니다」를 보였으면 본체에 본 것으로 알리고, 판이 열린 동안은 그 글을 그대로 둔다(changedShown) */
-  const freshPc = () => ({ snap: null, changedShown: null });
+  /* seq: PC 사양 읽기의 세대. 먼저 보낸 읽기(첫 진입 pcRead)의 늦은 답이 뒤에 보낸 다시 읽기(refreshPc)의 새 사양을 덮지 않게 한다(GPT 3차 검수 GA4) */
+  const freshPc = () => ({ snap: null, changedShown: null, seq: 0 });
   let pcs = freshPc();
+  /* 원클릭 콕핏 04 줄이 읽는 PC 앱 업데이트 판(2026-12-06). 설정 방이 닫혀 있어도 한 번 가볍게 읽어 둔다. 설정 방이 열려 있으면 그 판(sets.update)이 먼저다 */
+  /* rev: lite.update의 세대. 바뀜 알림 · 다시 확인이 판을 바꿀 때마다 오른다. 먼저 보낸 상태 조회의 늦은 답이 새 판을 덮지 않게 한다(GPT 2차 검수 GA3) */
+  const lite = { update: null, rev: 0, updating: false, pcAsked: false, off: null, waits: new Set(), verified: 0 };
+  /* verified: 본체가 실제로 확인을 마친 답(다시 확인의 성공 답, 바뀜 알림)을 받은 횟수. 상태 조회(status)는 본체의 옛 판일 수 있어 세지 않는다.
+     설정 방(sets.update)이 받은 판도 여기로 모아 콕핏 04가 한 판만 본다. 점검 04의 경고는 이 수가 오른 뒤의 최신만 걷는다(Fable 설계 검토 P2-1) */
+  function liteTake(next, verified = false) {
+    if (!next) return;
+    lite.update = next;
+    lite.rev += 1;
+    if (verified) lite.verified += 1;
+  }
+  /* 업데이트 확인이 「확인 중」으로 먼저 답하면 바뀜 알림으로 끝이 올 때까지 기다린다(GPT 검수 GA2).
+     끝 시간(updateSettle) · 계정 바뀜(reset)이면 그대로 놓는다. 어느 쪽이든 던지지 않는다 */
+  function updateSettle(my) {
+    const nowState = () => (sets.update || lite.update)?.state;
+    if (nowState() !== 'checking' || typeof dev.updates?.onChange !== 'function') return Promise.resolve();
+    return new Promise(resolve => {
+      let off = null, timer = null, ended = false;
+      const done = () => {
+        if (ended) return;
+        ended = true;
+        lite.waits.delete(done);
+        if (timer !== null) clearTimer(timer);
+        try { off?.(); } catch { /* 무시 */ }
+        resolve();
+      };
+      lite.waits.add(done);
+      try {
+        const got = dev.updates.onChange(v => {
+          if (ended || my !== gen) return done();
+          const next = updateOf(v);
+          if (!next) return;
+          liteTake(next, true);
+          changed();
+          if (next.state !== 'checking') done();
+        });
+        off = typeof got === 'function' ? got : null;
+        // 듣자마자 끝이 와서 이미 놓았으면 늦게 받은 떼기를 바로 부른다
+        if (ended) { try { off?.(); } catch { /* 무시 */ } return; }
+      } catch { return done(); }
+      timer = setTimer(done, ROOM_TIMING.updateSettle);
+      // 듣기 전에 다른 귀(warmCockpit · 설정 방)가 이미 끝을 받았으면 바로 놓는다
+      if (nowState() !== 'checking') done();
+    });
+  }
+  function readUpdateLite() {
+    if (typeof dev.updates?.status !== 'function' || lite.updating) return Promise.resolve(lite.update);
+    lite.updating = true;
+    // 조회를 보낸 뒤 알림이나 다시 확인이 판을 바꿨으면(rev가 다르면) 이 늦은 답은 버린다(GPT 2차 검수 GA3)
+    const startRev = lite.rev;
+    return Promise.resolve().then(() => dev.updates.status()).then(v => {
+      lite.updating = false;
+      const next = updateOf(v);
+      if (next && lite.rev === startRev) { liteTake(next); changed(); }
+      return lite.update;
+    }, () => { lite.updating = false; return lite.update; });
+  }
   function pcRead({ again = false, opened = false } = {}) {
-    const api = dev.pcProfile, my = gen, box = pcs;
+    const api = dev.pcProfile, my = gen, box = pcs, mySeq = ++box.seq;
     if (!api) { box.snap = { ok: false }; changed(); return Promise.resolve(null); }
+    const live = () => my === gen && box === pcs && mySeq === box.seq;
     return Promise.resolve().then(() => (again ? api.again() : api.snapshot())).then(v => {
-      if (my !== gen || box !== pcs) return null;
+      // 뒤에 보낸 읽기가 있으면 판에는 쓰지 않는다. 같은 계정 회차면 부른 쪽(한 번에 점검)이 자기 답으로 판정하게 답은 돌려준다
+      if (!live()) return my === gen && box === pcs ? v : null;
       box.snap = v && typeof v === 'object' ? v : { ok: false };
       if (opened && current === 'pc' && Array.isArray(v?.changed) && v.changed.length) { box.changedShown = v.changed; Promise.resolve().then(() => api.seen()).catch(() => {}); }
       changed();
       return v;
-    }, () => { if (my === gen && box === pcs) { box.snap = { ok: false }; changed(); } return null; });
+    }, () => { if (live()) { box.snap = { ok: false }; changed(); } return null; });
   }
   async function pcAct(key, act) {
     const api = dev.pcProfile;
@@ -340,11 +402,13 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
   /* ── 설정(설계 6.4) ── */
   const envNow = () => { try { const e = dev.environment?.(); return e && typeof e === 'object' ? e : null; } catch { return null; } };
   const noticesNow = () => { try { const n = dev.notices?.get?.(); return n && typeof n === 'object' ? n : null; } catch { return null; } };
-  function takeUpdate(value, s = sets) {
+  function takeUpdate(value, s = sets, verified = false) {
     const next = updateOf(value);
     if (!next || s !== sets) return false;
     s.update = next;
     s.rev += 1;
+    // 설정 방이 받은 판을 콕핏의 판에도 넣어 설정을 닫아도 같은 판이 남는다(Fable 설계 검토 P2-1)
+    liteTake(next, verified);
     changed();
     return true;
   }
@@ -469,7 +533,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     if (typeof dev.chatgpt?.onChange === 'function') listen(dev.chatgpt.onChange, () => { if (my === gen && s === sets && !s.closed) void readChatGPT(); });
     if (typeof dev.drafts?.onChange === 'function') listen(dev.drafts.onChange, () => { if (s === sets) readDrafts(); });
     if (typeof dev.care?.onChange === 'function') listen(dev.care.onChange, () => { if (s === sets) readCare(); });
-    if (typeof dev.updates?.onChange === 'function') listen(dev.updates.onChange, v => { takeUpdate(v, s); });
+    if (typeof dev.updates?.onChange === 'function') listen(dev.updates.onChange, v => { takeUpdate(v, s, true); });
   }
   /* 솔리오 기본 6(12-04): 보고 스타일 · 실행 권한 · 기능별 처음 안내. 회원마다 본체가 저장한다. 계정이 바뀌거나 방을 닫으면 늦은 답을 버린다 */
   async function readPrefs() {
@@ -1117,6 +1181,12 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     tokReset();
     acc = freshAcc(); deleteRequestId = null;
     pcs = freshPc();
+    lite.pcAsked = false;
+    for (const done of [...lite.waits]) done();
+    try { lite.off?.(); } catch { /* 무시 */ }
+    lite.off = null;
+    // 듣기를 뗀 동안 본체가 새 판을 찾았을 수 있다. 다시 들어오면 본체의 지금 상태를 새로 읽게 앞 판을 버린다(GPT 4차 검수 GA2)
+    lite.update = null; lite.rev += 1; lite.updating = false;
     card.reset();
   }
 
@@ -1126,6 +1196,47 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     open,
     close,
     reset,
+    /* 원클릭 콕핏(2026-12-06): 지금 판을 돌려주고, 처음 들어올 때 한 번 읽어 두고, 한 번에 점검이 다시 읽게 한다. 어느 것도 던지지 않는다 */
+    updateSnapshot: () => sets.update || lite.update || null,
+    /* 본체가 확인을 마친 답을 받은 횟수(lite.verified). 점검 04의 경고는 이 수가 오른 뒤에만 걷는다 */
+    updateVerified: () => lite.verified,
+    envSnapshot: () => envNow(),
+    pcSnapshot: () => pcs.snap,
+    warmCockpit() {
+      if (!lite.update && !sets.update) void readUpdateLite();
+      // 업데이트 확인은 「확인 중」으로 먼저 답하고 끝나면 알림으로 온다. 콕핏 04 줄이 그 끝을 받게 한 번만 듣는다
+      if (!lite.off && typeof dev.updates?.onChange === 'function') {
+        try { const off = dev.updates.onChange(v => { const next = updateOf(v); if (next) { liteTake(next, true); changed(); } }); lite.off = typeof off === 'function' ? off : () => {}; } catch { lite.off = () => {}; }
+      }
+      if (dev.pcProfile && !pcs.snap && !lite.pcAsked) { lite.pcAsked = true; void pcRead(); }
+    },
+    async refreshUpdate() {
+      const my = gen;
+      if (typeof dev.updates?.check === 'function') {
+        let v = null, threw = false;
+        try { v = await dev.updates.check(); } catch { threw = true; }
+        if (my !== gen) return null;
+        // ok:false여도 꺼짐 · 받는 중처럼 유효한 상태를 함께 주면 그 상태를 받는다(Fable 최종 F2). 실패는 던짐 · 상태 없는 ok:false · 응답의 error만
+        const got = threw ? null : updateOf(v);
+        const next = got && (v?.ok !== false || UPDATE_LIVE.has(got.state)) ? got : null;
+        if (next) { liteTake(next, true); if (current !== 'settings' || !takeUpdate(next)) changed(); }
+        else {
+          // 확인이 던지거나 ok:false · 알 수 없는 답으로 끝나면 앞 판(최신 따위)을 그대로 돌려주지 않고 실패로 적는다(GPT 2차 검수 GA4)
+          const failed = { ...(lite.update || {}), state: 'error', code: (typeof v?.code === 'string' && v.code) || 'UPDATE_UNAVAILABLE' };
+          liteTake(failed);
+          if (current !== 'settings' || !takeUpdate(failed)) changed();
+          return failed;
+        }
+      }
+      const got = await readUpdateLite();
+      if (my !== gen) return null;
+      if (got && current === 'settings' && got !== sets.update) takeUpdate(got);
+      // 확인 중이면 끝(최신 · 새 판 · 실패)이 알림으로 올 때까지 기다린다(GPT 검수 GA2)
+      await updateSettle(my);
+      if (my !== gen) return null;
+      return sets.update || lite.update || null;
+    },
+    refreshPc() { return dev.pcProfile && typeof dev.pcProfile.again === 'function' ? pcRead({ again: true }) : dev.pcProfile ? pcRead() : Promise.resolve(null); },
     disarm() { if (st.armed) { disarm(); changed(); } },
     armed: () => armedNow(),
     hasAccount: () => !!account,

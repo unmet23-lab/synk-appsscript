@@ -75,7 +75,8 @@ test('official credit buttons send the account printed on the button and keep a 
 
 test('the rooms opened from the fan are listed, and the guard values are the reviewed ones (설계 검토 D1)', () => {
   assert.deepEqual(ASIDE_ROOMS, ['manage', 'account', 'settings', 'pc']);
-  assert.deepEqual(ROOM_TIMING, { armGuard: 600, armExpire: 10000, account: 15000, tokLive: 60000, tokPaint: 1000 });
+  // updateSettle: 업데이트 확인이 「확인 중」으로 먼저 답한 뒤 끝을 기다리는 한도. 한 번에 점검의 04 단계 끝 시간(10초)보다 짧다(GPT 검수 GA2)
+  assert.deepEqual(ROOM_TIMING, { armGuard: 600, armExpire: 10000, account: 15000, tokLive: 60000, tokPaint: 1000, updateSettle: 8000 });
 });
 
 test('「지우기」 asks first; a second press within 0.6 s is ignored, after that it removes', async () => {
@@ -743,13 +744,13 @@ test('the sound switch in the screen line sends the flipped value and the line t
   assert.equal(h.line('view').mid, '크기 100%');
 });
 
-test('the screen theme pick paints the screen at once, saves day, night or system, and refuses any other word (솔리오_로비리디자인_20261206)', async () => {
+test('the screen theme pick paints the screen at once, saves day, night or system, and refuses any other word (솔리오_로비리디자인_20261206, 다크 기본 12-06 최종)', async () => {
   const themes = [], h = setHarness({ themes, desktop: { ok: true, preferences: { closeToTray: true, launchAtLogin: false, startHidden: false, globalShortcut: '', zoomFactor: 1, uiSound: true, theme: 'day' }, capabilities: { launchAtLogin: true, globalShortcut: true, tray: true } } });
   h.rooms.open('settings'); await settle();
   const pick = () => h.line('view').more.find(x => x[0] === 'pick' && x[5] === 'theme');
-  assert.deepEqual([pick()[1], pick()[2], pick()[3]], ['화면 테마', [['라이트', 'day'], ['다크', 'night'], ['시스템', 'system']], 'day']);
+  assert.deepEqual([pick()[1], pick()[2], pick()[3], h.line('view').mid], ['화면 테마', [['다크', 'night'], ['라이트', 'day'], ['시스템', 'system']], 'day', '크기 100%, 라이트 테마']);
   await h.press('view', 'theme', 'night');
-  assert.deepEqual([themes, h.calls.filter(c => c[0] === 'desktop.update').at(-1)[1], pick()[3], h.line('view').mid], [['night'], { theme: 'night' }, 'night', '크기 100%, 다크 테마']);
+  assert.deepEqual([themes, h.calls.filter(c => c[0] === 'desktop.update').at(-1)[1], pick()[3], h.line('view').mid], [['night'], { theme: 'night' }, 'night', '크기 100%'], 'the default dark theme keeps the old line');
   await h.press('view', 'theme', 'system');
   assert.deepEqual([themes.at(-1), pick()[3], h.line('view').mid], ['system', 'system', '크기 100%, 시스템 테마']);
   const sent = h.calls.filter(c => c[0] === 'desktop.update').length;
@@ -759,14 +760,14 @@ test('the screen theme pick paints the screen at once, saves day, night or syste
   await h.press('view', 'theme', 'system');
   assert.equal(h.calls.filter(c => c[0] === 'desktop.update').length, sent, 'the same value is not saved again');
   await h.press('view', 'theme', 'day');
-  assert.deepEqual([themes.at(-1), h.line('view').mid], ['day', '크기 100%'], 'the default light theme keeps the old line');
+  assert.deepEqual([themes.at(-1), h.line('view').mid], ['day', '크기 100%, 라이트 테마']);
 });
 
 test('an app that has not saved a theme yet (no solio-theme.json) shows the dark choice already painted on this PC, and picking it saves it once (GPT 검수 GC4)', async () => {
   const themes = [], h = setHarness({ themes, currentTheme: () => 'night' });
   h.rooms.open('settings'); await settle();
   const pick = () => h.line('view').more.find(x => x[0] === 'pick' && x[5] === 'theme');
-  assert.deepEqual([pick()[3], h.line('view').mid], ['night', '크기 100%, 다크 테마']);
+  assert.deepEqual([pick()[3], h.line('view').mid], ['night', '크기 100%'], '다크는 기본이라 줄 글을 바꾸지 않는다');
   assert.equal(h.calls.filter(c => c[0] === 'desktop.update').length, 0, 'opening the room saves nothing');
   await h.press('view', 'theme', 'night');
   assert.deepEqual(h.calls.filter(c => c[0] === 'desktop.update').at(-1)[1], { theme: 'night' });
@@ -1110,4 +1111,187 @@ test('「공식 화면에서 연결 확인」 says at once that it is reading, s
   assert.equal(h2.live(k2), CREDIT_LOGIN_FIRST_SAY);
   await h2.press(k2, 'relogin');
   assert.deepEqual(h2.calls.find(c => c[0] === 'login'), ['login', 'claude', { email: out.email }], '「다시 로그인」 starts the Claude login with that account');
+});
+
+/* 원클릭 콕핏 04 단계의 업데이트 다시 확인(GPT 검수 GA2): 확인이 「확인 중」으로 먼저 답하면 바뀜 알림의 끝을 기다린다 */
+function updateRooms({ first = { state: 'checking', currentVersion: '0.6.2' } } = {}) {
+  const listeners = new Set(), pending = new Map();
+  let id = 0, cur = { state: 'current', currentVersion: '0.6.2' };
+  const updates = {
+    status: async () => cur,
+    check: async () => { cur = first; return cur; },
+    onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+  const rooms = createOrbRooms({ pc: { updates }, setTimer: (fn, ms) => { const k = ++id; pending.set(k, { fn, ms }); return k; }, clearTimer: k => { pending.delete(k); } });
+  const emit = v => { cur = v; for (const fn of [...listeners]) fn(v); };
+  const fire = ms => { for (const [k, t] of [...pending]) if (t.ms === ms) { pending.delete(k); t.fn(); } };
+  return { rooms, emit, fire, listeners, pending };
+}
+const flushAsync = async () => { for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r)); };
+
+test('refreshUpdate waits past 「확인 중」 for the late notice and returns the final state (GPT 검수 GA2)', async () => {
+  const u = updateRooms();
+  let got = null;
+  const p = u.rooms.refreshUpdate().then(v => { got = v; });
+  await flushAsync();
+  assert.equal(got, null, '확인 중인 채로 답하지 않는다');
+  assert.ok(u.listeners.size >= 1, '바뀜 알림을 듣는다');
+  assert.ok([...u.pending.values()].some(t => t.ms === ROOM_TIMING.updateSettle), '안전한 끝 시간을 건다');
+  u.emit({ state: 'available', currentVersion: '0.6.2', latestVersion: '0.6.3' });
+  await p;
+  assert.equal(got.state, 'available');
+  assert.equal(u.rooms.updateSnapshot().latestVersion, '0.6.3');
+  assert.equal(u.listeners.size, 0, '기다림이 끝나면 듣기를 뗀다');
+  assert.ok(![...u.pending.values()].some(t => t.ms === ROOM_TIMING.updateSettle), '끝 시간도 지운다');
+});
+
+test('refreshUpdate gives up after updateSettle and on reset, still saying 확인 중 or nothing (GPT 검수 GA2)', async () => {
+  const slow = updateRooms();
+  let got;
+  const p = slow.rooms.refreshUpdate().then(v => { got = v; });
+  await flushAsync();
+  slow.fire(ROOM_TIMING.updateSettle);
+  await p;
+  assert.equal(got.state, 'checking', '끝 시간이 지나면 지금 판(확인 중)을 그대로 돌려준다');
+  assert.equal(slow.listeners.size, 0);
+  const gone = updateRooms();
+  let after = 'pending';
+  const q = gone.rooms.refreshUpdate().then(v => { after = v; });
+  await flushAsync();
+  gone.rooms.reset();
+  await q;
+  assert.equal(after, null, '계정이 바뀌면 앞 계정의 판을 돌려주지 않는다');
+  // 처음부터 최신이면 기다리지 않는다
+  const fast = updateRooms({ first: { state: 'current', currentVersion: '0.6.2' } });
+  assert.equal((await fast.rooms.refreshUpdate()).state, 'current');
+  assert.equal(fast.pending.size, 0);
+});
+
+/* ── GPT 6.2 2차 교차 검수(solio-oneclick-cockpit-20261206-r2) 회귀 시험 ── */
+test('GA3: a late answer to the first status read never undoes a newer 「새 판」 notice (lite.rev)', async () => {
+  const listeners = new Set();
+  let answer = null;
+  const updates = {
+    status: () => new Promise(r => { answer = r; }),
+    check: async () => ({ state: 'current', currentVersion: '0.6.2' }),
+    onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+  const rooms = createOrbRooms({ pc: { updates } });
+  rooms.warmCockpit();
+  await flushAsync();
+  assert.ok(answer, '처음 상태 조회를 보냈다');
+  // 알림이 먼저 오고(새 판), 앞서 보낸 조회의 답(최신)이 나중에 온다
+  for (const fn of [...listeners]) fn({ state: 'available', currentVersion: '0.6.2', latestVersion: '0.6.3' });
+  assert.equal(rooms.updateSnapshot().state, 'available');
+  answer({ state: 'current', currentVersion: '0.6.2' });
+  await flushAsync();
+  assert.equal(rooms.updateSnapshot().state, 'available', '늦은 「최신」 답이 새 판 안내를 덮지 않는다');
+  assert.equal(rooms.updateSnapshot().latestVersion, '0.6.3');
+});
+
+test('GA4: an update check that answers ok:false or throws is recorded as 확인 실패, not the old 최신', async () => {
+  for (const [what, check] of [
+    ['ok:false', async () => ({ ok: false, code: 'UPDATE_UNAVAILABLE' })],
+    ['throws', async () => { throw new Error('ipc gone'); }],
+    ['no state', async () => ({ ok: true })],
+  ]) {
+    const updates = { status: async () => ({ state: 'current', currentVersion: '0.6.2' }), check, onChange: () => () => {} };
+    const rooms = createOrbRooms({ pc: { updates } });
+    rooms.warmCockpit();
+    await flushAsync();
+    assert.equal(rooms.updateSnapshot().state, 'current', what + ': 처음 판은 최신');
+    const got = await rooms.refreshUpdate();
+    assert.equal(got.state, 'error', what);
+    assert.equal(got.code, 'UPDATE_UNAVAILABLE', what);
+    assert.equal(got.currentVersion, '0.6.2', what + ': 지금 판 번호는 남긴다');
+    assert.equal(rooms.updateSnapshot().state, 'error', what + ': 콕핏이 읽는 판도 실패다');
+  }
+});
+
+test('Fable P2-1: one update board for the cockpit; a status read in settings is not counted as a finished check, a notice is', async () => {
+  const listeners = new Set();
+  const updates = {
+    status: async () => ({ state: 'current', currentVersion: '0.6.2' }),
+    check: async () => { throw new Error('ipc gone'); },
+    onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+  const rooms = createOrbRooms({ pc: { updates } });
+  rooms.warmCockpit();
+  await flushAsync();
+  assert.equal(rooms.updateVerified(), 0, '처음 상태 조회는 확인이 아니다');
+  const failed = await rooms.refreshUpdate();
+  assert.equal(failed.state, 'error');
+  assert.equal(rooms.updateVerified(), 0);
+  rooms.open('settings');
+  await flushAsync();
+  assert.equal(rooms.updateSnapshot().state, 'current', '설정은 본체의 판을 보인다');
+  assert.equal(rooms.updateVerified(), 0, '설정을 열 때 읽은 옛 판은 확인으로 세지 않는다');
+  rooms.close();
+  await flushAsync();
+  assert.equal(rooms.updateSnapshot().state, 'current', '설정을 닫아도 콕핏은 같은 판을 본다(판 하나)');
+  for (const fn of [...listeners]) fn({ state: 'current', currentVersion: '0.6.2' });
+  assert.ok(rooms.updateVerified() > 0, '본체의 알림은 확인을 마친 답이다');
+});
+
+/* ── GPT 6.2 4차 교차 검수 회귀 시험 ── */
+test('r4 GA2: after sign-out the old update board is dropped, so signing back in reads the main process status again', async () => {
+  const listeners = new Set();
+  let cur = { state: 'current', currentVersion: '0.6.2' }, reads = 0;
+  const updates = {
+    status: async () => { reads += 1; return cur; },
+    check: async () => cur,
+    onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+  const rooms = createOrbRooms({ pc: { updates } });
+  rooms.warmCockpit();
+  await flushAsync();
+  assert.equal(rooms.updateSnapshot().state, 'current');
+  // 로그아웃: 듣기를 떼고, 그동안 본체가 새 판을 찾는다(알림은 아무도 듣지 않는다)
+  rooms.reset();
+  assert.equal(listeners.size, 0);
+  assert.equal(rooms.updateSnapshot(), null, '앞 판을 남기지 않는다');
+  cur = { state: 'available', currentVersion: '0.6.2', latestVersion: '0.6.3' };
+  rooms.warmCockpit();
+  await flushAsync();
+  assert.equal(reads, 2, '다시 들어오면 본체의 상태를 새로 읽는다');
+  assert.equal(rooms.updateSnapshot().state, 'available');
+  assert.equal(rooms.updateSnapshot().latestVersion, '0.6.3');
+});
+
+test('r4 GA2: a status read still in flight at sign-out does not block the fresh read after signing back in', async () => {
+  let answer = null, reads = 0;
+  const updates = {
+    status: () => { reads += 1; if (reads === 1) return new Promise(r => { answer = r; }); return Promise.resolve({ state: 'available', currentVersion: '0.6.2', latestVersion: '0.6.3' }); },
+    check: async () => ({ state: 'current', currentVersion: '0.6.2' }),
+    onChange: () => () => {},
+  };
+  const rooms = createOrbRooms({ pc: { updates } });
+  rooms.warmCockpit();
+  await flushAsync();
+  rooms.reset();
+  rooms.warmCockpit();
+  await flushAsync();
+  assert.equal(reads, 2);
+  answer({ state: 'current', currentVersion: '0.6.2' });
+  await flushAsync();
+  assert.equal(rooms.updateSnapshot().state, 'available', '로그아웃 전 조회의 늦은 답이 새 판을 덮지 않는다');
+});
+
+/* ── Fable 최종 검수 F2: ok:false와 함께 온 유효한 상태는 확인 실패로 덮지 않는다 ── */
+test('Fable F2: an update check answering ok:false with a live state (disabled, downloading) keeps that state instead of 확인 실패', async () => {
+  for (const [answer, want] of [
+    [{ ok: false, state: 'disabled' }, 'disabled'],
+    [{ ok: false, code: 'UPDATE_BUSY', state: 'downloading' }, 'downloading'],
+  ]) {
+    // 본체는 확인 뒤 상태 조회에도 같은 상태(꺼짐 · 받는 중)를 답한다
+    let cur = { state: 'current', currentVersion: '0.6.2' };
+    const updates = { status: async () => cur, check: async () => { cur = { state: answer.state, currentVersion: '0.6.2' }; return answer; }, onChange: () => () => {} };
+    const rooms = createOrbRooms({ pc: { updates } });
+    rooms.warmCockpit();
+    await flushAsync();
+    assert.equal(rooms.updateSnapshot().state, 'current');
+    const got = await rooms.refreshUpdate();
+    assert.equal(got.state, want, JSON.stringify(answer));
+    assert.equal(rooms.updateSnapshot().state, want, JSON.stringify(answer) + ': 콕핏이 읽는 판도 같은 상태');
+  }
 });

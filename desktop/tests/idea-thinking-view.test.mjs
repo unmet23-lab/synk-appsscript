@@ -247,6 +247,9 @@ test('솔리오의 사무실 탭을 통해 실제 연결된 아이디어 패널�
   const tab=root.querySelector('[data-orb-act="seg"][data-orb-arg="office"]');
   await until(()=>face.clientMode()==='app' && !tab.closest('[hidden]') && !tab.closest('[inert]'));
   tab.click();
+  // 2026-12-06 2축: 머리의 「사무실」은 일감 확인을 먼저 연다. 아이디어 패널은 하위 탭 「AI 직원」(사무실 방)에 있다
+  await until(()=>{const b=root.querySelector('[data-office-subnav] [data-orb-arg="office"]');return !!b && !b.closest('[hidden]');});
+  root.querySelector('[data-office-subnav] [data-orb-arg="office"]').click();
   await until(()=>root.querySelector('[data-idea-role="first-choice"]')?.textContent.includes('점심 독서반'));
   assert.equal(root.querySelector('.idea-panel').closest('[hidden]'),null);
   assert.deepEqual(window.__errors,[]);

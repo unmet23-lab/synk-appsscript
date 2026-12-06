@@ -3,14 +3,14 @@
    색 역할: --block 비밀값 차단 · 오류, --gold 가림 안내 · 검토 중, --paper 글. 모든 선택자를 #portal-entry 아래에 둔다 */
 
 /* 머리 오른쪽 글자 단추. 「알림」 단추 바로 왼쪽에 선다(--ib-w는 알림 단추 너비 + 12px, 보기가 잰다) */
-#portal-entry .community-btn{appearance:none;position:absolute;z-index:5;top:calc(clamp(12px,3.4vh,38px) + 5px);right:calc(max(clamp(20px,9.5vw,168px),152px) + var(--ib-w,0px));height:34px;display:flex;align-items:center;margin:0;padding:0 2px 0 10px;border:0;border-radius:6px;background:none;
+#portal-entry .community-btn{appearance:none;position:absolute;z-index:5;top:calc(clamp(12px,3.4vh,38px) + 5px);right:calc(max(clamp(20px,9.5vw,168px),152px) + var(--set-w,0px) + var(--ib-w,0px));height:34px;display:flex;align-items:center;margin:0;padding:0 2px 0 10px;border:0;border-radius:6px;background:none;
   font:500 13.5px/1 var(--orb-sans);color:var(--ib-mute,rgba(243,241,236,.64));cursor:pointer;white-space:nowrap;-webkit-app-region:no-drag;app-region:no-drag;transition:color .2s ease}
 #portal-entry .community-btn[hidden]{display:none}
 #portal-entry .community-btn:hover,#portal-entry .community-btn[aria-expanded="true"]{color:var(--ib-ink,var(--paper))}
 #portal-entry .community-btn[aria-expanded="true"]{font-weight:700}
 #portal-entry .community-btn:focus-visible{outline:2px solid var(--ib-ring,var(--ring));outline-offset:4px}
 #portal-entry .orb-stage[data-fan] .community-btn{opacity:0;pointer-events:none;visibility:hidden}
-@media (max-width:519px){#portal-entry .community-btn{top:max(calc(clamp(12px,3.4vh,38px) + 7px),36px);right:calc(16px + var(--ib-w,0px));height:30px}}
+@media (max-width:519px){#portal-entry .community-btn{top:max(calc(clamp(12px,3.4vh,38px) + 7px),36px);right:calc(16px + var(--set-w,0px) + var(--ib-w,0px));height:30px}}
 
 /* 첫 화면(노랑) 위에 서도 머리의 글자 단추는 검정 방의 밝은 글로 보인다 */
 #portal-entry .orb-stage[data-community]{--ib-ink:var(--paper);--ib-mute:rgba(243,241,236,.64);--ib-ring:var(--ring)}

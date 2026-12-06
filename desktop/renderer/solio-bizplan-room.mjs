@@ -204,8 +204,9 @@ function consentScene(p, free) {
 function settingsScene(snap) {
   const c = snap.consent;
   const d = c ? new Date(c.at) : null;
+  // 서랍 이름은 여는 단추(「심사 설정」)와 같다. 앱 공용 설정과 헷갈리지 않게 한다(GPT 2차 검수 GA9)
   return {
-    title: '설정', sub: '처음부터 추천대로 정해 두었습니다.',
+    title: '심사 설정', sub: '처음부터 추천대로 정해 두었습니다.',
     rows: [
       { name: '평가 기준', rec: '추천은 창업 지원사업 기준', say: '문제 인식, 현실성, 신뢰성, 시장성, 수익 구조, 팀 역량, 읽기 쉬움 일곱 항목으로 봅니다.' },
       { name: '표시 방식', rec: '추천은 세 단계', say: '○ 갖춤, △ 보완, ✕ 빠짐으로 보입니다.' },

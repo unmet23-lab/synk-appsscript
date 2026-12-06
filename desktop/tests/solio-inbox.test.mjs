@@ -261,6 +261,9 @@ async function enter(t, { storage = store(), subsSnap = null, officeSnap = null,
   await settle();
   face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
   await settle(30);
+  // 2축 재편(원클릭 | 사무실)에서 일감 확인(끝낸 일 · 카드 자리)은 사무실 탭의 첫 방이다
+  face.handle('seg', 'office');
+  await settle(20);
   return { face, view, storage, places, chats, boards, live, changed: () => { for (const fn of listeners) fn({}); }, inbox: () => view.last().room?.inbox, memo: (a = ACCOUNT) => JSON.parse(storage.getItem(INBOX_KEY + a)) };
 }
 const t0 = Date.now();
@@ -305,8 +308,16 @@ test('every way to another room closes it: the tabs, the same room again, settin
   const h = await enter(t, { storage: store({ [INBOX_KEY + ACCOUNT]: oldMemo() }), plan: planDone(), officeSnap: office([]) });
   const open = async () => { if (!h.inbox().open) h.face.handle('inbox', 'toggle'); await settle(); assert.equal(h.inbox().open, true); };
   await open(); h.face.handle('seg', 'work'); await settle();
-  assert.equal(h.inbox().open, false, '첫 화면에서 「일감」을 다시 골라도 닫힌다');
+  assert.equal(h.inbox().open, false, '일감 확인에서 「일감」을 다시 골라도 닫힌다');
+  // 화면의 새 길: 사무실 하위 탭 「일감 확인」(room-go todo)을 다시 눌러도 닫힌다(GPT 검수 GC8)
+  assert.equal(h.view.last().room.todo.open, true);
+  await open(); assert.equal(h.face.handle('room-go', 'todo'), true); await settle();
+  assert.deepEqual([h.inbox().open, h.view.last().room.todo.open], [false, true], '하위 탭의 일감 확인을 다시 골라도 닫힌다');
+  await open(); h.face.handle('seg', 'oneclick'); await settle();
+  assert.deepEqual([h.inbox().open, h.view.last().room.prog], [false, 'oneclick']);
   await open(); h.face.handle('seg', 'office'); await settle();
+  assert.deepEqual([h.inbox().open, h.view.last().room.todo.open], [false, true]);
+  await open(); h.face.handle('room-go', 'office'); await settle();
   assert.deepEqual([h.inbox().open, h.view.last().room.prog], [false, 'office']);
   await open(); h.face.handle('room-go', 'office'); await settle();
   assert.equal(h.inbox().open, false, '지금 있는 방을 다시 골라도 닫힌다');

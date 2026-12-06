@@ -1430,19 +1430,19 @@ export function solioPrefsRows(prefs, st = {}) {
     ] },
   ];
 }
-/* 화면 테마: 라이트(시안 A 스튜디오 화이트) · 다크(시안 B 새틴 블랙) · 시스템. 값은 desktop-preferences.cjs의 theme과 같다 */
-export const THEME_PICK = Object.freeze([['라이트', 'day'], ['다크', 'night'], ['시스템', 'system']]);
-const THEME_WORD = Object.freeze({ night: '다크 테마', system: '시스템 테마' });
+/* 화면 테마: 다크(기본, 솔리오 순흑 옵시디언) · 라이트(시안 A 스튜디오 화이트) · 시스템. 값은 desktop-preferences.cjs의 theme과 같다(2026-12-06 유호님 최종) */
+export const THEME_PICK = Object.freeze([['다크', 'night'], ['라이트', 'day'], ['시스템', 'system']]);
+const THEME_WORD = Object.freeze({ day: '라이트 테마', system: '시스템 테마' });
 function viewRow(desk, st) {
   if (!desk) return null;
   const z = Number(desk.preferences?.zoomFactor) || 1, list = ZOOMS.includes(z) ? ZOOMS : [...ZOOMS, z].sort((a, b) => a - b);
   const sound = typeof desk.preferences?.uiSound === 'boolean' ? desk.preferences.uiSound : null;
-  // 화면 테마(솔리오_로비리디자인_20261206 설계 1절). 본체가 모르는 옛 판이면 라이트로 본다. 기본(라이트)일 때는 줄 글을 바꾸지 않는다
-  const theme = THEME_PICK.some(([, v]) => v === desk.preferences?.theme) ? desk.preferences.theme : 'day';
-  const mid = '크기 ' + pctOf(z) + (theme === 'day' ? '' : ', ' + THEME_WORD[theme]) + (sound === false ? ' · 효과음 꺼짐' : '');
+  // 화면 테마. 본체가 모르는 옛 판이면 기본인 다크로 본다. 기본(다크)일 때는 줄 글을 바꾸지 않는다
+  const theme = THEME_PICK.some(([, v]) => v === desk.preferences?.theme) ? desk.preferences.theme : 'night';
+  const mid = '크기 ' + pctOf(z) + (theme === 'night' ? '' : ', ' + THEME_WORD[theme]) + (sound === false ? ' · 효과음 꺼짐' : '');
   const tog = sound === null ? [] : [['tog', '효과음', '구가 별 지도로 바뀔 때와 공간 이름을 가리킬 때 작은 소리를 냅니다', sound, 'pref', st.busy === 'view:pref' ? 'off' : '', 'uiSound']];
   return { key: 'view', nm: '화면', mid, val: '', when: '', label: rowLabel(['화면', mid]), more: [['pick', '화면 크기', list.map(v => [pctOf(v), String(v)]), String(z), '', 'zoom'], ['note', 'Ctrl과 +, − 키로도 바꿀 수 있습니다.'],
-    ['pick', '화면 테마', THEME_PICK.map(([w, v]) => [w, v]), theme, '', 'theme'], ['note', '시스템을 고르면 이 PC의 밝은 화면, 어두운 화면 설정을 따릅니다.'], ...tog, ['live', st.notes?.get?.('view') || '']] };
+    ['pick', '화면 테마', THEME_PICK.map(([w, v]) => [w, v]), theme, '', 'theme'], ['note', '기본은 다크입니다. 시스템을 고르면 이 PC의 밝은 화면, 어두운 화면 설정을 따릅니다.'], ...tog, ['live', st.notes?.get?.('view') || '']] };
 }
 /* 알림. 배너는 앱 설치 파일이 준비됐거나 실패했을 때만 뜬다(편의 31행, 설계 검토 D10). 구독 팁 켜고 끄기도 이 줄 안쪽이다(설계 검토 16절 D7) */
 function noticeRow(s, st, now) {

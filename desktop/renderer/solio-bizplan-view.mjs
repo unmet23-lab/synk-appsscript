@@ -142,7 +142,7 @@ export function renderSolioBizplan(doc, sc, { onBack = null, mentor = false } = 
   // 동의 칸이나 설정 칸이 서 있는 동안 뒤의 머리와 본문은 누를 수도, Tab으로 닿을 수도 없다(검수 B6)
   const under = sc.consent || sc.settings ? true : null;
   const top = h(doc, 'header', { class: 'sbz-top', inert: under }, h(doc, 'span', { class: 'sbz-brand' }, orb(doc), h(doc, 'span', { class: 'sbz-brand-t' }, '사업계획서')),
-    sc.kind === 'closed' || sc.kind === 'loading' ? null : link(doc, '설정', 'settings'));
+    sc.kind === 'closed' || sc.kind === 'loading' ? null : link(doc, '심사 설정', 'settings'));
   const col = h(doc, 'main', { class: 'sbz-col', 'data-kind': sc.kind, inert: under });
   if (sc.kind === 'loading') col.append(h(doc, 'p', { class: 'sbz-sub' }, '불러오는 중입니다.'));
   else if (sc.kind === 'closed') col.append(...headOf(doc, { head: sc.head, sub: sc.say }));

@@ -88,7 +88,7 @@ export function sideTeam({ office = null, subs = null, now = Date.now(), subsOpe
     if (s.low) lines.push({ key: 'low', text: Number.isFinite(s.low.left) ? `${josa(s.low.name, ['은', '는'])} ${pct(s.low.left)} 남아 주의가 필요합니다` : `${josa(s.low.name, ['은', '는'])} 크레딧이 ${s.low.credits.toLocaleString('ko-KR')} 남아 주의가 필요합니다`, warn: true });
     else if (s.best) lines.push({ key: 'best', text: `가장 여유 있는 계정은 ${s.best.name}, ${pct(s.best.left)} 남았습니다`, warn: false });
   }
-  const go = staff ? { key: 'office', label: '사무실 열기' } : { key: 'subs', label: '구독 보기' };
+  const go = staff ? { key: 'office', label: 'AI 직원 보기' } : { key: 'subs', label: '구독 보기' };
   return { head, lines, go, office: !!staff };
 }
 

@@ -50,7 +50,7 @@ test('ink reads on the yellow, the dim ink reads on the glass card and the yello
 });
 
 test('the space fan turns the lobby off, so its light-on-dark list never sits on the yellow', () => {
-  assert.ok(view.includes("ui !== 'app' || stageEl.dataset.fan === '1' ? '' : 'todo' in stageEl.dataset ? 'todo' : 'oneclick' in stageEl.dataset ? 'oneclick' : ''"), 'the one-click hub (12-06) shares the lobby ground, and the fan still turns it off');
+  assert.ok(view.includes("ui !== 'app' || stageEl.dataset.fan === '1' ? '' : 'todo' in stageEl.dataset ? 'todo' : 'oneclick' in stageEl.dataset && theme === 'light' ? 'oneclick' : ''"), 'the one-click cockpit takes the lobby ground only in the light theme (dark sits right on the Solio black, 12-06 최종), and the fan still turns it off');
   assert.match(view, /else if \('fan' in stageEl\.dataset\) delete stageEl\.dataset\.fan;\r?\n\s*syncLobby\(\);/);
 });
 
@@ -59,7 +59,7 @@ test('the lobby is only the sign-in ask and an open queue card, and the canvas p
   const rgb = name => new RegExp('const ' + name + ' = \\[(\\d+), (\\d+), (\\d+)\\]').exec(view).slice(1).map(Number);
   assert.deepEqual(rgb('LOBBY_RGB_LIGHT'), [244, 245, 247]);
   assert.deepEqual(rgb('LOBBY_RGB_LIGHT'), tokens(LIGHT).hex('lobby-y'));
-  assert.deepEqual(rgb('LOBBY_RGB_DARK'), [10, 10, 12]);
+  assert.deepEqual(rgb('LOBBY_RGB_DARK'), [0, 0, 0], 'the dark lobby is the Solio pure black (12-06 최종)');
   assert.deepEqual(rgb('LOBBY_RGB_DARK'), tokens(DARK).hex('lobby-y'));
   assert.ok(!/const LOBBY_RGB = /.test(view), 'the single yellow is gone');
   assert.ok(!/#FED027/i.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), 'no raw yellow left in the lobby rules');
@@ -72,7 +72,8 @@ test('the first screen (12-02, 솔리오_첫화면_20261201): no 그만하기, a
   for (const hook of ['data-todo-wrap', 'data-todo-out', 'data-todo-done', 'data-done-list', 'data-done-all', 'data-done-ai', 'data-orb-seg', 'data-seg-jelly', 'data-seg-dot']) assert.ok(view.includes(hook), hook);
   // 방은 「SOLIO ⌄」 펼침의 방 목록으로 옮겼다. 오브제 줄은 세우지 않는다
   assert.match(view, /renderRail\(s, \[\], prog\);/);
-  assert.ok(view.includes("'data-orb-act': 'room-go', 'data-orb-arg': r.key"));
+  // 펼침의 「사무실」은 머리 탭과 같은 길(office-axis)로 보낸다(GPT 2차 검수 GA6)
+  assert.ok(view.includes("'data-orb-act': 'room-go', 'data-orb-arg': r.go || r.key"));
   // 카드 칸 760px과 끝낸 일 칸 340px이 나란히 서고, 그만큼 넓지 않은 창은 끝낸 일을 카드 아래에 둔다(시안 1180px)
   assert.ok(css.includes('#portal-entry .orb-stage[data-lobby="todo"][data-done] .todo-wrap{grid-template-columns:minmax(0,760px) 340px}'));
   assert.match(css, /@media \(max-width:1179px\)\{\s*#portal-entry \.orb-stage\[data-lobby="todo"\]\[data-done\] \.todo-wrap\{grid-template-columns:minmax\(0,780px\)\}/);
@@ -114,7 +115,7 @@ test('both themes keep the contrast: ink 7:1 on the ground, dim ink 4.5:1 on car
   // 정해진 값(설계 1절)
   const L = tokens(LIGHT), D = tokens(DARK);
   assert.deepEqual([L.raw('lobby-y'), L.raw('lobby-ink'), L.raw('lobby-btn-bg'), L.raw('lobby-btn-fg'), L.raw('lobby-accent'), L.raw('lobby-back')], ['#F4F5F7', '#111113', '#111113', '#FFFFFF', '#EAB308', '#FAFBFD']);
-  assert.deepEqual([D.raw('lobby-y'), D.raw('lobby-ink'), D.raw('lobby-btn-bg'), D.raw('lobby-btn-fg'), D.raw('lobby-accent'), D.raw('lobby-back')], ['#0A0A0C', '#F3F1EC', '#F3F1EC', '#0B0B0D', '#E2C482', '#0F0F12']);
+  assert.deepEqual([D.raw('lobby-y'), D.raw('lobby-ink'), D.raw('lobby-btn-bg'), D.raw('lobby-btn-fg'), D.raw('lobby-accent'), D.raw('lobby-back')], ['#000000', '#F3F1EC', '#F3F1EC', '#0B0B0D', '#E2C482', '#08080A']);
   // 주 버튼(로그인 사원증, 카드)은 버튼 토큰을 쓴다. 노랑 글씨를 먹 위에 두던 옛 짝은 없다
   assert.ok(css.includes('.way-main{flex:1 1 auto;max-width:none;height:52px;border-radius:12px;background:var(--lobby-btn-bg);border-color:var(--lobby-btn-bg);color:var(--lobby-btn-fg)'));
   assert.ok(css.includes('.todo-main{background:var(--lobby-btn-bg);border-color:var(--lobby-btn-bg);color:var(--lobby-btn-fg)'));
@@ -162,15 +163,15 @@ test('the right rail keeps the finished list hooks and adds the team card and th
   assert.ok(css.includes('#portal-entry .team-card{padding:16px 18px 14px;border:1px solid var(--lobby-line)'));
 });
 
-test('solio-theme: day, night and system resolve to light or dark, the switch flips the painted one, and applying writes the page and the store once (12-06)', async () => {
+test('solio-theme: day, night and system resolve to light or dark (dark by default, 12-06 최종), the switch flips the painted one, and applying writes the page and the store once (12-06)', async () => {
   const { THEMES, THEME_KEY, THEME_EVENT, resolveTheme, toggledTheme, readTheme, applyTheme } = await import('../renderer/solio-theme.mjs');
   assert.deepEqual(THEMES, ['day', 'night', 'system']);
   assert.equal(THEME_KEY, 'synk-platform-theme');
-  assert.deepEqual([resolveTheme('day', true), resolveTheme('night', false), resolveTheme('system', true), resolveTheme('system', false), resolveTheme('neon', true)], ['light', 'dark', 'dark', 'light', 'light']);
+  assert.deepEqual([resolveTheme('day', true), resolveTheme('night', false), resolveTheme('system', true), resolveTheme('system', false), resolveTheme('neon', true)], ['light', 'dark', 'dark', 'light', 'dark']);
   assert.deepEqual([toggledTheme('light'), toggledTheme('dark')], ['night', 'day']);
   const store = new Map(), storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   const events = [], doc = { documentElement: { dataset: {} }, defaultView: { CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init.detail; } } }, dispatchEvent: e => events.push([e.type, e.detail.theme]) };
-  assert.equal(readTheme({ doc, storage }), 'day', 'nothing saved reads as light');
+  assert.equal(readTheme({ doc, storage }), 'night', 'nothing saved reads as dark, the default');
   assert.equal(applyTheme('night', { doc, storage }), true);
   assert.deepEqual([doc.documentElement.dataset.theme, store.get(THEME_KEY), events], ['night', 'night', [[THEME_EVENT, 'night']]]);
   assert.equal(applyTheme('night', { doc, storage }), false, 'the same value does not ring again');
@@ -260,7 +261,7 @@ test('solio-theme: a localStorage getter that throws SecurityError or a failing 
   Object.defineProperty(win, 'localStorage', { get() { throw Object.assign(new Error('denied'), { name: 'SecurityError' }); } });
   assert.equal(readResolvedTheme({ doc, win }), 'dark', 'the html[data-theme] value wins even when the store cannot be read');
   const broken = { getItem() { throw new Error('denied'); } };
-  assert.equal(readTheme({ doc: { documentElement: { dataset: {} } }, storage: broken }), 'day');
+  assert.equal(readTheme({ doc: { documentElement: { dataset: {} } }, storage: broken }), 'night');
   assert.equal(readResolvedTheme({ doc, win, storage: broken }), 'dark');
   assert.equal(readResolvedTheme({ doc: { documentElement: { dataset: { theme: 'system' } } }, win: { matchMedia: () => ({ matches: true }), get localStorage() { throw new Error('x'); } } }), 'dark');
 });
@@ -275,7 +276,7 @@ test('the right rail model: team card from the office and subscriptions, at most
   const team = sideTeam({ office, subs: { rows: [row('claude', 30), row('gpt', 95)] }, now });
   assert.equal(team.head, 'AI 직원 2명이 일하고 있습니다');
   assert.deepEqual(team.lines.map(l => [l.key, l.text, l.warn]), [['ask', '승인을 기다리는 일이 1건 있습니다', true], ['subs', 'AI 구독 2개를 연결했습니다', false], ['low', 'Codex는 5% 남아 주의가 필요합니다', true]]);
-  assert.deepEqual(team.go, { key: 'office', label: '사무실 열기' });
+  assert.deepEqual(team.go, { key: 'office', label: 'AI 직원 보기' });
   // 주의할 계정이 없으면 가장 여유 있는 계정을 말한다. 같은 서비스가 둘이면 계정 이름을 붙인다
   const calm = sideTeam({ subs: { rows: [row('claude', 30), row('claude', 60)] }, now });
   assert.equal(calm.head, '연결한 AI 구독');

@@ -262,6 +262,8 @@ test('방: 동의하고 심사받기와 끌어 놓기는 본체 동작으로 간
   // 동의에는 화면에 띄운 목록의 지문이 함께 간다(2차 검수 GB1)
   assert.deepEqual(calls, [['consent', { dataSignature: 'none' }], ['choose', { key: 'n0', kind: 'keep' }], ['drop', ['file']]]);
   assert.equal(room.ui.settings, true);
+  // 「심사 설정」 단추가 연 서랍의 제목(과 접근성 이름)도 「심사 설정」이다. 앱 공용 설정과 헷갈리지 않는다(GPT 2차 검수 GA9)
+  assert.equal(room.scene().settings?.title, '심사 설정');
   room.close();
 });
 

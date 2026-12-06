@@ -529,7 +529,8 @@ test('얼굴: 회원에게 「알림」 옆 「커뮤니티」가 서고, 누르
   assert.equal(inboxBtn.hidden, false);
   assert.equal(btn.textContent, '커뮤니티');
   assert.equal(btn.dataset.orbAct, 'community');
-  assert.equal(btn.previousElementSibling, inboxBtn, '알림 단추 바로 옆에 선다');
+  // DOM은 보이는 차례(찾기, 커뮤니티, 알림, 설정)대로라 커뮤니티 다음이 알림이다(GPT 2차 검수 GA8). 큰 DOM 객체를 견주지 않고 참 거짓만 본다
+  assert.ok(btn.nextElementSibling === inboxBtn, '알림 단추 바로 옆(DOM에서는 바로 앞)에 선다');
   const stage = root.querySelector('.orb-stage'), host = root.querySelector('[data-room="solio-community"]');
   assert.equal(host.hidden, true);
   btn.click();

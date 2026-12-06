@@ -21,10 +21,10 @@
   --lobby-pill:linear-gradient(180deg,#fff 0%,#fdfdfe 48%,#f3f4f6 100%);--lobby-pill-ink:#111113;--lobby-pill-lift:0 1px 1px rgba(17,17,19,.07),0 8px 16px -9px rgba(17,17,20,.28),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.05);
   --lobby-rim:0 0 0 1px rgba(17,17,19,.10);
   --lobby-lift:0 0 0 1px rgba(17,17,20,.06),0 1px 2px rgba(17,17,20,.04),0 18px 40px -24px rgba(17,17,20,.14)}
-/* 다크(시안 B 새틴 블랙): 사무실 방과 같은 검정 결. 오프화이트 #F3F1EC 꽉 찬 단추 하나, 포인트는 샴페인 골드 #E2C482.
+/* 다크(기본, 2026-12-06 유호님 최종): 솔리오 무대와 끊김 없이 이어지는 순흑 #000000 바탕. 카드만 아주 옅게 떠 있다. 오프화이트 #F3F1EC 꽉 찬 단추 하나, 포인트는 샴페인 골드 #E2C482.
    창 단추(.portal-window-actions)는 .orb-stage 밖에 있어 #portal-entry에도 같은 값을 둔다 */
-#portal-entry:has(.orb-stage[data-lobby-theme="dark"]),#portal-entry .orb-stage[data-lobby-theme="dark"]{--lobby-y:#0A0A0C;--lobby-ink:#F3F1EC;--lobby-ink-rgb:243,241,236;--lobby-mute:rgba(243,241,236,.70);--lobby-win:rgba(243,241,236,.82);--lobby-line:rgba(255,255,255,.10);
-  --lobby-glass:rgba(20,20,23,.96);--lobby-card:#141417;--lobby-back:#0F0F12;--lobby-label:#F3F1EC;--lobby-label2:rgba(180,180,188,.90);--lobby-label3:rgba(154,154,164,.88);--lobby-hair:rgba(255,255,255,.08);--lobby-accent:#E2C482;
+#portal-entry:has(.orb-stage[data-lobby-theme="dark"]),#portal-entry .orb-stage[data-lobby-theme="dark"]{--lobby-y:#000000;--lobby-ink:#F3F1EC;--lobby-ink-rgb:243,241,236;--lobby-mute:rgba(243,241,236,.70);--lobby-win:rgba(243,241,236,.82);--lobby-line:rgba(255,255,255,.10);
+  --lobby-glass:rgba(14,14,15,.96);--lobby-card:#141417;--lobby-back:#08080A;--lobby-label:#F3F1EC;--lobby-label2:rgba(180,180,188,.90);--lobby-label3:rgba(154,154,164,.88);--lobby-hair:rgba(255,255,255,.08);--lobby-accent:#E2C482;
   --lobby-btn-bg:#F3F1EC;--lobby-btn-fg:#0B0B0D;--lobby-btn-hover:#FFFFFF;
   --lobby-groove:rgba(255,255,255,.07);--lobby-groove-edge:inset 0 1px 2px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.06);
   --lobby-pill:linear-gradient(180deg,#2C2C32,#222227);--lobby-pill-ink:#F3F1EC;--lobby-pill-lift:0 1px 1px rgba(0,0,0,.4),0 8px 16px -9px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.10),inset 0 -3px 6px rgba(0,0,0,.25);
@@ -44,10 +44,11 @@
 #portal-entry .orb-stage[data-lobby]:not([data-lobby-theme="dark"]){color-scheme:light}
 #portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"]{color-scheme:dark}
 /* 로비의 세로 스크롤은 얇은 알약 하나만 둔다(화살표 단추와 짙은 트랙 없이) */
-#portal-entry .orb-stage[data-lobby] .todo-wrap,#portal-entry .orb-stage[data-lobby] .room-oneclick,#portal-entry .cmdk-list{scrollbar-width:thin;scrollbar-color:rgba(var(--lobby-ink-rgb),.22) transparent}
-#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar,#portal-entry .cmdk-list::-webkit-scrollbar{width:6px;height:6px}
+/* 표준 scrollbar-width(thin)가 걸리면 Electron이 webkit 막대를 무시하고 Windows 기본 회색 막대와 위아래 삼각형을 그린다(실화면 검수 C014). 물려받은 thin도 auto로 되돌리고 webkit 막대만 둔다 */
+#portal-entry .orb-stage[data-lobby] .todo-wrap,#portal-entry .orb-stage[data-lobby] .room-oneclick,#portal-entry .cmdk-list{scrollbar-width:auto;scrollbar-color:auto}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar,#portal-entry .cmdk-list::-webkit-scrollbar{width:5px;height:5px;background:transparent}
 #portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-track,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-track,#portal-entry .cmdk-list::-webkit-scrollbar-track{background:transparent}
-#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-thumb,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-thumb,#portal-entry .cmdk-list::-webkit-scrollbar-thumb{background:rgba(var(--lobby-ink-rgb),.22);border-radius:999px}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-thumb,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-thumb,#portal-entry .cmdk-list::-webkit-scrollbar-thumb{background:rgba(var(--lobby-ink-rgb),.18);border-radius:999px}
 #portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-thumb:hover,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-thumb:hover,#portal-entry .cmdk-list::-webkit-scrollbar-thumb:hover{background:rgba(var(--lobby-ink-rgb),.36)}
 #portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-button,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-button,#portal-entry .cmdk-list::-webkit-scrollbar-button{display:none}
 #portal-entry .orb-stage[data-lobby] ::selection{background:rgba(var(--lobby-ink-rgb),.16);color:var(--lobby-ink)}
@@ -112,7 +113,7 @@
 /* 첫 화면은 한 판이다: 카드 칸(뒤에 쌓인 다음 일 포함)과 끝낸 일 칸. 로비가 아닐 때는 두 겹 상자가 없는 것처럼 둔다(display:contents) */
 #portal-entry .todo-wrap,#portal-entry .todo-col{display:contents}
 #portal-entry .todo-done{display:none}
-#portal-entry .orb-stage[data-lobby="todo"] .todo-wrap{display:grid;position:absolute;inset:0;z-index:3;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+#portal-entry .orb-stage[data-lobby="todo"] .todo-wrap{display:grid;position:absolute;inset:0;z-index:3;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
   grid-template-columns:minmax(0,780px);justify-content:start;align-content:start;column-gap:72px;row-gap:44px;padding:var(--tc-top) var(--tc-right) 56px var(--tc-left)}
 #portal-entry .orb-stage[data-lobby="todo"][data-done] .todo-wrap{grid-template-columns:minmax(0,760px) 340px}
 #portal-entry .orb-stage[data-lobby="todo"] .todo-col{display:block;position:relative;min-width:0}
@@ -214,6 +215,13 @@ html[data-motion="reduced"] #portal-entry .done-ai::before{animation:none}
 #portal-entry .quick-go:hover .quick-chev{transform:translateX(2px);color:var(--lobby-ink)}
 @media (prefers-reduced-motion:reduce){#portal-entry .quick-chev,#portal-entry .quick-go{transition:none}}
 html[data-motion="reduced"] #portal-entry .quick-chev,html[data-motion="reduced"] #portal-entry .quick-go{transition:none}
+/* 다크(옵시디언) 로비의 요약 레일은 둥근 회색 상자를 걷고, 위 「오늘 솔리오가 끝낸 일」과 같은 1px 헤어라인 구역으로 둔다. 단추는 원클릭 콕핏의 알약 결(실화면 검수 C016 · C018) */
+#portal-entry .orb-stage[data-lobby-theme="dark"] .team-card{border:0;border-top:1px solid var(--lobby-line);border-radius:0;background:none;padding:14px 0 4px}
+#portal-entry .orb-stage[data-lobby-theme="dark"] .quick-list{gap:0;border-top:1px solid var(--lobby-line)}
+#portal-entry .orb-stage[data-lobby-theme="dark"] .quick-go{border:0;border-bottom:1px solid var(--lobby-line);border-radius:0;background:none;padding:12px 2px}
+#portal-entry .orb-stage[data-lobby-theme="dark"] .quick-go:hover{border-color:var(--lobby-line);background:linear-gradient(90deg,rgba(243,241,236,.04),transparent 75%)}
+#portal-entry .orb-stage[data-lobby-theme="dark"] .team-go{border-radius:999px;border-color:rgba(243,241,236,.24)}
+#portal-entry .orb-stage[data-lobby-theme="dark"] .team-go:hover{border-color:var(--lobby-ink);background:rgba(243,241,236,.04)}
 
 /* ── 머리 오른쪽의 조용한 테마 전환 단추: 「커뮤니티」 바로 왼쪽. 로비 위에서만 보인다(검정 방은 늘 검정이다) ── */
 #portal-entry .theme-btn{display:none}
