@@ -29,6 +29,27 @@ const STATUS_COLORS := {
 const ART_LOBBY := "res://assets/art/lobbies/"
 const ART_PROP := "res://assets/art/props/"
 
+## Desk layouts per job: texture, centre, sprite scale, hit box. Hit boxes stay disjoint left to right.
+const LAYOUTS := {
+	"hotel": {
+		"pms": ["prop_pms.webp", Vector2(118.0, 1372.0), 0.48, Vector2(202.0, 168.0)],
+		"passport": ["prop_passport.webp", Vector2(322.0, 1418.0), 0.42, Vector2(176.0, 129.0)],
+		"radio": ["prop_radio.webp", Vector2(494.0, 1384.0), 0.38, Vector2(100.0, 186.0)],
+		"encoder": ["prop_encoder.webp", Vector2(664.0, 1412.0), 0.42, Vector2(176.0, 150.0)],
+		"pay": ["prop_pay.webp", Vector2(852.0, 1410.0), 0.42, Vector2(176.0, 160.0)],
+		"bell": ["prop_bell.webp", Vector2(1008.0, 1365.0), 0.25, Vector2(106.0, 100.0)],
+	},
+	"trade": {
+		"pms": ["prop_trade_erp.webp", Vector2(112.0, 1356.0), 0.45, Vector2(190.0, 184.0)],
+		"passport": ["prop_trade_docs.webp", Vector2(312.0, 1420.0), 0.40, Vector2(170.0, 124.0)],
+		"radio": ["prop_trade_phone.webp", Vector2(494.0, 1418.0), 0.34, Vector2(150.0, 104.0)],
+		"encoder": ["prop_trade_stamp.webp", Vector2(668.0, 1414.0), 0.40, Vector2(160.0, 140.0)],
+		"pay": ["prop_trade_sample.webp", Vector2(852.0, 1396.0), 0.38, Vector2(160.0, 164.0)],
+		"bell": ["prop_trade_clock.webp", Vector2(1008.0, 1362.0), 0.24, Vector2(106.0, 104.0)],
+	},
+}
+const TRADE_LIGHTS := ["trade_morning", "trade_afternoon", "trade_evening"]
+
 var stage_layer: CanvasLayer
 var room_bg_group: Node2D
 var char_layer: Node2D
@@ -64,6 +85,9 @@ var cash_stack: Node2D
 var gift_cup: Node2D
 
 var lighting_mode := "morning"
+var job_theme := "hotel"
+var prop_root: Node2D
+var side_key := ""
 var luxury := false
 var fast_encoder := false
 var has_espresso := false
@@ -203,9 +227,9 @@ func _build() -> void:
 func _add_prop(key: String, tex_name: String, pos: Vector2, sc: float, hit_size: Vector2) -> Node2D:
 	var root := Node2D.new()
 	root.position = pos
-	room_fg_group.add_child(root)
+	prop_root.add_child(root)
 
-	# Soft marble contact shadow
+	# Soft contact shadow on the desk top
 	var sh := _ellipse_poly(hit_size.x * 0.44, 18.0, Color(0.18, 0.11, 0.05, 0.28), 22)
 	sh.position = Vector2(0, hit_size.y * 0.36)
 	root.add_child(sh)
@@ -230,50 +254,75 @@ func _add_prop(key: String, tex_name: String, pos: Vector2, sc: float, hit_size:
 	return root
 
 
+func _layout_prop(key: String) -> Node2D:
+	var e: Array = LAYOUTS[job_theme][key]
+	return _add_prop(key, str(e[0]), e[1], float(e[2]), e[3])
+
+
+## Rebuilds every desk prop for the current job. Called once at start and on each job switch.
 func _build_props() -> void:
-	# Strictly disjoint Rect2 hitboxes sitting naturally across the creamy marble slab (y=1288..1490)
-	var pms := _add_prop("pms", "prop_pms.webp", Vector2(118.0, 1372.0), 0.48, Vector2(202.0, 168.0))
-	# Live glowing room status mini tiles inside the PMS monitor screen bezel
-	var screen_box := Node2D.new()
-	screen_box.position = Vector2(0, -18.0)
-	pms.add_child(screen_box)
+	if is_instance_valid(prop_root):
+		room_fg_group.remove_child(prop_root)
+		prop_root.queue_free()
+	prop_root = Node2D.new()
+	room_fg_group.add_child(prop_root)
+	props.clear()
+	prop_rects.clear()
+	prop_base_pos.clear()
+	prop_base_scale.clear()
+	prop_halos.clear()
+	prop_bounce.clear()
 	pms_tiles.clear()
-	for i in 6:
-		var col_i := i % 3
-		var row_i := int(i / 3)
-		var tile := ColorRect.new()
-		tile.size = Vector2(44.0, 34.0)
-		tile.position = Vector2(-74.0 + col_i * 52.0, -38.0 + row_i * 42.0)
-		tile.color = STATUS_COLORS["VC"]
-		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		screen_box.add_child(tile)
-		pms_tiles.append(tile)
+	var trade := job_theme == "trade"
 
-	_add_prop("passport", "prop_passport.webp", Vector2(322.0, 1418.0), 0.42, Vector2(176.0, 129.0))
+	var pms := _layout_prop("pms")
+	# Live glowing room status mini tiles inside the hotel PMS monitor bezel (the trade ERP art already shows its own screen)
+	if not trade:
+		var screen_box := Node2D.new()
+		screen_box.position = Vector2(0, -18.0)
+		pms.add_child(screen_box)
+		for i in 6:
+			var col_i := i % 3
+			var row_i := int(i / 3)
+			var tile := ColorRect.new()
+			tile.size = Vector2(44.0, 34.0)
+			tile.position = Vector2(-74.0 + col_i * 52.0, -38.0 + row_i * 42.0)
+			tile.color = STATUS_COLORS["VC"]
+			tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			screen_box.add_child(tile)
+			pms_tiles.append(tile)
 
-	var radio := _add_prop("radio", "prop_radio.webp", Vector2(494.0, 1384.0), 0.38, Vector2(100.0, 186.0))
-	# Cover upper antenna & blinking radio ring cleanly while staying strictly disjoint from neighbors
-	prop_rects["radio"] = Rect2(Vector2(444.0, 1278.0), Vector2(100.0, 186.0))
+	_layout_prop("passport")
+
+	var radio := _layout_prop("radio")
+	if not trade:
+		# Cover the upper antenna and blinking ring while staying disjoint from neighbours
+		prop_rects["radio"] = Rect2(Vector2(444.0, 1278.0), Vector2(100.0, 186.0))
 	radio_led = _ellipse_poly(6.0, 6.0, Color(1.0, 0.72, 0.22, 0.9), 12)
-	radio_led.position = Vector2(13.0, 20.0)
+	radio_led.position = Vector2(13.0, 20.0) if not trade else Vector2(-52.0, -6.0)
 	radio.add_child(radio_led)
 	radio_ring = _build_radio_ring()
-	radio_ring.position = Vector2(-8.0, -68.0)
+	radio_ring.position = Vector2(-8.0, -68.0) if not trade else Vector2(-30.0, -34.0)
 	radio_ring.visible = false
 	radio.add_child(radio_ring)
 
-	var enc := _add_prop("encoder", "prop_encoder.webp", Vector2(664.0, 1412.0), 0.42, Vector2(176.0, 150.0))
+	var enc := _layout_prop("encoder")
 	encoder_sprite = enc.get_meta("sprite")
 	encoder_led = _ellipse_poly(7.5, 7.5, Color(1.0, 0.65, 0.2, 0.9), 12)
 	encoder_led.position = Vector2(-24.0, 44.0)
+	encoder_led.visible = not trade
 	enc.add_child(encoder_led)
 	encoder_card_glow = Polygon2D.new()
-	encoder_card_glow.polygon = PackedVector2Array([Vector2(-32, -26), Vector2(34, -18), Vector2(22, 26), Vector2(-42, 16)])
+	if trade:
+		# glow sits on the red ink pad of the stamp set
+		encoder_card_glow.polygon = PackedVector2Array([Vector2(-6, -30), Vector2(64, -26), Vector2(60, 8), Vector2(-10, 4)])
+	else:
+		encoder_card_glow.polygon = PackedVector2Array([Vector2(-32, -26), Vector2(34, -18), Vector2(22, 26), Vector2(-42, 16)])
 	encoder_card_glow.color = Color(0.45, 1.0, 0.62, 0.0)
 	enc.add_child(encoder_card_glow)
 
-	var pay := _add_prop("pay", "prop_pay.webp", Vector2(852.0, 1410.0), 0.42, Vector2(176.0, 160.0))
-	# Animated printed receipt slip above POS terminal slot
+	var pay := _layout_prop("pay")
+	# Printed slip above the terminal (hotel) or a quote sheet tucked on the sample box (trade)
 	receipt_paper = Polygon2D.new()
 	receipt_paper.polygon = PackedVector2Array([Vector2(-18, -96), Vector2(30, -88), Vector2(22, -46), Vector2(-26, -54)])
 	receipt_paper.color = Color(0.99, 0.97, 0.93, 0.98)
@@ -288,14 +337,16 @@ func _build_props() -> void:
 		var bill := Polygon2D.new()
 		bill.polygon = PackedVector2Array([Vector2(-44, -14), Vector2(44, -14), Vector2(44, 14), Vector2(-44, 14)])
 		bill.color = Color(0.86, 0.78, 0.48) if k % 2 == 0 else Color(0.93, 0.85, 0.56)
+		if trade:
+			bill.color = Color(0.97, 0.97, 0.95) if k % 2 == 0 else Color(0.9, 0.93, 0.98)
 		bill.position = Vector2(k * 4.0, -k * 6.0)
 		cash_stack.add_child(bill)
-	room_fg_group.add_child(cash_stack)
+	prop_root.add_child(cash_stack)
 
-	# Clickable brass desk bell on far-right marble corner (bonus micro-delight!)
-	_add_prop("bell", "prop_bell.webp", Vector2(1008.0, 1365.0), 0.25, Vector2(106.0, 100.0))
+	# Clickable corner prop: brass bell in the hotel, world clock in the trade office
+	_layout_prop("bell")
 
-	# Thank-you gift coffee cup from Thuy revisit
+	# Thank-you coffee cup from a returning guest
 	gift_cup = Node2D.new()
 	gift_cup.position = Vector2(420.0, 1435.0)
 	gift_cup.visible = false
@@ -314,7 +365,31 @@ func _build_props() -> void:
 	glid.polygon = PackedVector2Array([Vector2(-27, -44), Vector2(27, -44), Vector2(25, -35), Vector2(-25, -35)])
 	glid.color = Color(0.24, 0.17, 0.12)
 	gift_cup.add_child(glid)
-	room_fg_group.add_child(gift_cup)
+	prop_root.add_child(gift_cup)
+	set_encoder_state(encoder_state)
+
+
+## Switches desk props, backdrop family and staff to "hotel" or "trade".
+func set_job_theme(job: String) -> void:
+	var j := "trade" if job == "trade" else "hotel"
+	if j == job_theme and is_instance_valid(prop_root):
+		return
+	job_theme = j
+	highlighted = []
+	_build_props()
+	if job_theme == "trade" and not TRADE_LIGHTS.has(lighting_mode):
+		lighting_mode = "trade_morning"
+	elif job_theme == "hotel" and TRADE_LIGHTS.has(lighting_mode):
+		lighting_mode = "morning"
+	if is_instance_valid(espresso_sprite):
+		espresso_sprite.texture = _tex(ART_PROP + "prop_espresso.webp")
+		espresso_sprite.scale = Vector2(0.56, 0.56)
+		espresso_sprite.position = Vector2(142.0, 1175.0)
+	_refresh_lobby_art()
+
+
+static func char_key_for(id: String) -> String:
+	return Char25D.resolve_alias(id)
 
 
 func _build_radio_ring() -> Node2D:
@@ -334,24 +409,32 @@ func set_lighting(mode: String) -> void:
 
 
 func apply_upgrades(owned: Array) -> void:
-	fast_encoder = owned.has("fast_encoder")
-	has_espresso = owned.has("espresso_bar")
-	luxury = owned.has("luxury_remodel")
-	if is_instance_valid(encoder_sprite):
+	var trade := job_theme == "trade"
+	fast_encoder = owned.has("fast_encoder") or owned.has("erp_macro_sheet")
+	# hotel espresso bar, or the trade world clock board hung on the same left wall spot
+	has_espresso = owned.has("espresso_bar") if not trade else owned.has("world_clock_dashboard")
+	luxury = owned.has("luxury_remodel") or owned.has("executive_lounge_kit") or owned.has("vip_sample_showroom")
+	if is_instance_valid(encoder_sprite) and not trade:
 		encoder_sprite.texture = _tex(ART_PROP + ("prop_encoder_gold.webp" if fast_encoder else "prop_encoder.webp"))
 	if is_instance_valid(espresso_sprite):
-		espresso_sprite.visible = has_espresso
-		espresso_steam.visible = has_espresso
+		espresso_sprite.visible = has_espresso and not trade
+		espresso_steam.visible = has_espresso and not trade
 	_refresh_lobby_art()
 	set_encoder_state(encoder_state)
 
 
 func _refresh_lobby_art() -> void:
 	var art_key := lighting_mode
-	if luxury:
-		art_key = "luxury_night" if lighting_mode == "night" else "luxury"
-	if art_key != "morning" and art_key != "afternoon" and art_key != "night" and art_key != "luxury" and art_key != "luxury_night":
-		art_key = "morning"
+	if job_theme == "trade":
+		if not TRADE_LIGHTS.has(art_key):
+			art_key = "trade_morning"
+	elif lighting_mode == "hotel_gm":
+		art_key = "hotel_gm"
+	else:
+		if luxury:
+			art_key = "luxury_night" if lighting_mode == "night" else "luxury"
+		if art_key != "morning" and art_key != "afternoon" and art_key != "night" and art_key != "luxury" and art_key != "luxury_night":
+			art_key = "morning"
 	var bg_tex := _tex(ART_LOBBY + "lobby_" + art_key + ".webp")
 	var fg_tex := _tex(ART_LOBBY + "desk_fg_" + art_key + ".webp")
 	if bg_tex == null:
@@ -364,22 +447,26 @@ func _refresh_lobby_art() -> void:
 		desk_fg.texture = fg_tex
 
 	# Ambient color grading for night / afternoon
-	var char_tint := Color.WHITE
+	var char_tint := _char_tint()
 	var tint_overlay := Color(0, 0, 0, 0)
-	match lighting_mode:
-		"afternoon":
-			char_tint = Color(1.0, 0.94, 0.85)
-			if luxury:
-				tint_overlay = Color(0.95, 0.56, 0.16, 0.14)
-		"night":
-			char_tint = Color(0.92, 0.90, 0.96)
-		_:
-			char_tint = Color.WHITE
+	if lighting_mode == "afternoon" and luxury:
+		tint_overlay = Color(0.95, 0.56, 0.16, 0.14)
 	lobby_tint.color = tint_overlay
 	lux_sparkles.visible = luxury
 	for ch in characters:
 		if is_instance_valid(ch) and ch.has_method("set_ambient_tint"):
 			ch.set_ambient_tint(char_tint)
+
+
+func _char_tint() -> Color:
+	match lighting_mode:
+		"afternoon", "trade_afternoon":
+			return Color(1.0, 0.94, 0.85)
+		"night", "trade_evening":
+			return Color(0.92, 0.90, 0.96)
+		"hotel_gm":
+			return Color(1.0, 0.96, 0.9)
+	return Color.WHITE
 
 
 # ------------------------------------------------------------------ props API
@@ -479,12 +566,7 @@ func make_character(app: Dictionary, wobble := 0.022, char_key := "") -> Node:
 	var ch = Char25D.new()
 	char_layer.add_child(ch)
 	ch.setup(app, wobble, char_key)
-	var tint := Color.WHITE
-	if lighting_mode == "afternoon":
-		tint = Color(1.0, 0.94, 0.85)
-	elif lighting_mode == "night":
-		tint = Color(0.9, 0.88, 0.94)
-	ch.set_ambient_tint(tint)
+	ch.set_ambient_tint(_char_tint())
 	characters.append(ch)
 	return ch
 
@@ -499,14 +581,22 @@ func remove_character(ch: Node) -> void:
 		ch.queue_free()
 
 
-func set_staff(show_minji: bool, show_jihoon: bool, cast: Dictionary) -> void:
-	if show_minji and minji == null:
-		minji = make_character(cast.minji.appearance, 0.016, "minji")
+## The left desk spot holds the job's sidekick (Minji at the hotel, team lead Kang at the trade desk),
+## the right spot the rookie (Jihoon in both jobs).
+func set_staff(show_minji: bool, show_jihoon: bool, cast: Dictionary, side := "minji") -> void:
+	if not cast.has(side):
+		side = "minji"
+	var want_key := str(cast.get(side, {}).get("avatar", side))
+	if minji != null and side_key != want_key:
+		remove_character(minji)
+	if show_minji and minji == null and cast.has(side):
+		minji = make_character(cast[side].appearance, 0.016, want_key)
+		side_key = want_key
 		minji.place_at(MINJI_SPOT, deg_to_rad(25))
 		minji.nod_enabled = true
 	elif not show_minji and minji != null:
 		remove_character(minji)
-	if show_jihoon and jihoon == null:
+	if show_jihoon and jihoon == null and cast.has("jihoon"):
 		jihoon = make_character(cast.jihoon.appearance, 0.016, "jihoon")
 		jihoon.place_at(JIHOON_SPOT, deg_to_rad(-25))
 		jihoon.nod_enabled = true
@@ -575,7 +665,7 @@ func _process(delta: float) -> void:
 		var base: Vector2 = m.base
 		var ang := t * float(m.spd) + float(m.ph)
 		nd.position = base + Vector2(sin(ang) * float(m.amp), cos(ang * 0.8) * float(m.amp) * 0.7)
-		nd.modulate.a = (0.35 + 0.45 * absf(sin(ang * 0.9))) * (0.55 if lighting_mode == "night" else 1.0)
+		nd.modulate.a = (0.35 + 0.45 * absf(sin(ang * 0.9))) * (0.55 if lighting_mode == "night" or lighting_mode == "trade_evening" else 1.0)
 
 	# Luxury chandelier sparkles
 	if luxury:
@@ -586,7 +676,7 @@ func _process(delta: float) -> void:
 			sn.modulate.a = pulse * 0.85
 
 	# Espresso steam wisps
-	if has_espresso:
+	if has_espresso and job_theme == "hotel":
 		for st in _steam_data:
 			var sn: Polygon2D = st.node
 			var u := fmod(t * 0.45 + float(st.phase), 1.0)

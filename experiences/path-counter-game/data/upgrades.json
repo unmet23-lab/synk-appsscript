@@ -8,6 +8,8 @@
       "id": "fast_encoder",
       "name": "고속 카드키 인코더",
       "costRp": 35,
+      "art": "props/prop_encoder_gold.webp",
+      "placedToast": "%s 들여놨어요. 카운터에 바로 놓였어요",
       "unlockDay": 1,
       "pitch": "키 굽는 시간이 절반으로 줄어요. 줄이 길 때 손이 덜 떨려요.",
       "minjiLine": "오, 새 인코더 왔네? 이거 카드 대자마자 삑 해. 이제 줄 서도 안 무섭다.",
@@ -22,6 +24,7 @@
       "id": "espresso_bar",
       "name": "로비 웰컴 에스프레소 바",
       "costRp": 45,
+      "art": "props/prop_espresso.webp",
       "unlockDay": 1,
       "pitch": "기다리는 손님 손에 커피 한 잔. 짜증이 천천히 올라와요.",
       "minjiLine": "커피 냄새 나니까 로비 분위기부터 다르다. 기다리는 손님들 표정 봐 봐.",
@@ -36,6 +39,9 @@
       "id": "rookie_jihoon",
       "name": "신입 알바 지훈 합류",
       "costRp": 55,
+      "art": "avatars/jihoon.webp",
+      "joinToast": "지훈 씨가 DAY 3 야간에 합류해요",
+      "joinedToast": "지훈 씨가 로비 카운터에 합류했어요",
       "unlockDay": 2,
       "pitch": "Day 3 야간에 지훈이 옆자리에서 일반 체크인을 맡아 줘요. 대기 줄 압박이 줄어요.",
       "minjiLine": "지훈이 첫 야간이래. 긴장 많이 하니까 처음 한 시간만 옆에서 봐 줘.",
@@ -51,6 +57,7 @@
       "id": "luxury_remodel",
       "name": "샹들리에와 대리석 리모델링",
       "costRp": 65,
+      "art": "lobbies/lobby_luxury.webp",
       "unlockDay": 2,
       "pitch": "로비가 4성급 느낌으로 바뀌어요. 들어오는 손님 기분이 한 칸 올라가서 시작해요.",
       "minjiLine": "와, 여기 우리 호텔 맞아? 손님들 들어오자마자 사진부터 찍는다.",
@@ -59,6 +66,37 @@
         "anchor": "lobby.all",
         "change": "천장에 샹들리에가 달리고, 입구 양옆에 큰 화분이 놓이고, 카운터 상판이 대리석에 골드 테두리로 바뀌어요.",
         "assetKey": "lobby_luxury_set"
+      }
+    },
+    {
+      "id": "vip_concierge_tablet",
+      "name": "VIP 우선 체크인 태블릿",
+      "costRp": 80,
+      "art": "props/prop_pms.webp",
+      "placedToast": "%s 들여놨어요. 카운터에 바로 놓였어요",
+      "unlockDay": 3,
+      "pitch": "VIP 예약과 요청 메모가 태블릿에 먼저 떠요. 기다리는 손님 짜증이 천천히 올라와요.",
+      "minjiLine": "태블릿에 요청 메모가 먼저 뜨니까 저자극 침구 같은 건 안 놓치겠다.",
+      "effect": { "patienceDecayMultiplier": 0.8 },
+      "scene3d": {
+        "anchor": "counter.pms",
+        "change": "카운터 모니터 옆에 VIP 우선 체크인 태블릿이 서고, VIP 예약이 들어오면 금색 테두리가 켜져요.",
+        "assetKey": "vip_concierge_tablet"
+      }
+    },
+    {
+      "id": "executive_lounge_kit",
+      "name": "4층 이그제큐티브 라운지",
+      "costRp": 95,
+      "art": "lobbies/lobby_hotel_gm.webp",
+      "unlockDay": 4,
+      "pitch": "4층에 이그제큐티브 라운지가 열려요. 들어오는 손님 기분이 세 칸 올라가서 시작해요.",
+      "minjiLine": "라운지 열리니까 VIP들이 로비에서 안 기다리고 바로 위로 올라가네.",
+      "effect": { "satisfactionBonusPerGuest": 3, "hotelLook": "5성급" },
+      "scene3d": {
+        "anchor": "lobby.all",
+        "change": "로비 위층에 유리 난간 라운지가 열리고, 샹들리에 빛이 카운터까지 번져요.",
+        "assetKey": "executive_lounge_set"
       }
     }
   ]

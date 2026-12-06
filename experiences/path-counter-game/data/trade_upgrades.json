@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "gameId": "trade-office",
+  "currency": "rp",
+  "buyWindow": "하루 실무가 끝나고 퇴근 정산을 본 다음, 다음 날 아침 회의 전에 살 수 있어요.",
+  "upgrades": [
+    {
+      "id": "erp_macro_sheet",
+      "name": "무역 서류 자동 대조 서식",
+      "costRp": 35,
+      "art": "props/prop_trade_erp.webp",
+      "placedToast": "%s 만들었어요. 책상 모니터에 바로 떠요",
+      "unlockDay": 1,
+      "pitch": "C/I, P/L, B/L이 한 화면에서 한 줄씩 맞춰져요. 도장 찍는 시간이 절반으로 줄어요.",
+      "minjiLine": "오, 대조 서식 만들었네? 이제 세 장 펴 놓고 눈 빠지게 안 봐도 된다.",
+      "effect": { "encodeTimeMultiplier": 0.5 },
+      "scene3d": {
+        "anchor": "counter.encoder",
+        "change": "책상 왼쪽 무역 ERP 화면에 서류 세 장이 나란히 뜨고, 맞는 줄마다 초록 불이 들어와요.",
+        "assetKey": "trade_erp_macro"
+      }
+    },
+    {
+      "id": "world_clock_dashboard",
+      "name": "글로벌 시차 알림 보드",
+      "costRp": 45,
+      "art": "props/prop_trade_clock.webp",
+      "placedToast": "%s 달았어요. 사무실 벽에 바로 걸렸어요",
+      "unlockDay": 1,
+      "pitch": "바이어 나라 시각이 한눈에 보여서 답장 약속을 지키기 쉬워요. 기다리는 쪽 짜증이 천천히 올라와요.",
+      "minjiLine": "시계판 하나 달았는데 함부르크랑 LA 답장 시간이 딱 보이네.",
+      "effect": { "patienceDecayMultiplier": 0.75 },
+      "scene3d": {
+        "anchor": "office.wall",
+        "change": "사무실 왼쪽 벽에 서울, 호치민, 함부르크, LA 시계가 나란히 걸려요.",
+        "assetKey": "trade_world_clock"
+      }
+    },
+    {
+      "id": "junior_intern_support",
+      "name": "무역팀 인턴 지훈 합류",
+      "costRp": 55,
+      "art": "avatars/jihoon.webp",
+      "joinToast": "인턴 지훈 씨가 DAY 3 야근에 합류해요",
+      "joinedToast": "인턴 지훈 씨가 무역팀 책상에 합류했어요",
+      "unlockDay": 2,
+      "pitch": "DAY 3 야근에 인턴 지훈이 옆자리에서 서류 정리를 맡아 줘요. 마감 압박이 줄어요.",
+      "minjiLine": "지훈이 오늘부터 우리 팀이야. 영어 메일은 아직 겁내니까 처음엔 옆에서 봐 줘.",
+      "jihoonLine": "안녕하세요, 인턴 지훈입니다! 서류 정리는... 자신 있습니다. 영어 메일은 꼭 여쭤볼게요.",
+      "effect": { "assistCheckinFromDay": 3, "queuePressureMultiplier": 0.8, "jihoonFromShiftStart": true },
+      "scene3d": {
+        "anchor": "counter.seat_right",
+        "change": "책상 오른쪽 자리에 지훈이 서서 서류를 정리하고, 여유가 있으면 고개를 끄덕여요.",
+        "assetKey": "npc_jihoon"
+      }
+    },
+    {
+      "id": "vip_sample_showroom",
+      "name": "바이어 전용 샘플 쇼룸",
+      "costRp": 65,
+      "art": "props/prop_trade_sample.webp",
+      "unlockDay": 2,
+      "pitch": "회의실 옆에 샘플 쇼룸이 생겨요. 들어오는 바이어 신뢰가 한 칸 올라가서 시작해요.",
+      "minjiLine": "쇼룸 보여 주니까 바이어들이 사진부터 찍더라.",
+      "effect": { "satisfactionBonusPerGuest": 2, "hotelLook": "글로벌 쇼룸" },
+      "scene3d": {
+        "anchor": "office.all",
+        "change": "사무실 창가에 조명 받은 샘플 선반이 생기고, 텀블러와 앰플 병이 반짝여요.",
+        "assetKey": "trade_sample_showroom"
+      }
+    }
+  ]
+}

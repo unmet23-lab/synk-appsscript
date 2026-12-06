@@ -19,11 +19,15 @@ var rp := 0
 var owned: Array = []
 var flags: Dictionary = {}
 var promoted := false
+## day numbers whose climax ended in a promotion (a campaign can promote more than once)
+var promo_days: Array = []
 var floor_no := 1
 var rank_title := ""
 var days_completed := 0
 var campaign_done := false
 var history: Array = []
+## set by from_dict when a finished save meets a longer campaign (hotel Day 3 save, Day 4~5 added)
+var extended := false
 
 # current day
 var rooms: Array = []
@@ -67,6 +71,7 @@ func new_game() -> void:
 	owned = []
 	flags = {}
 	promoted = false
+	promo_days = []
 	day_index = 0
 	days_completed = 0
 	campaign_done = false
@@ -112,8 +117,9 @@ func start_day(from_load := false) -> void:
 	rooms = d.rooms.duplicate(true)
 	guest_index = 0
 	day_over = false
-	if not promoted:
-		floor_no = max(floor_no, int(d.floor))
+	# a day's own title applies while the player has not already climbed past that floor
+	if int(d.floor) >= floor_no:
+		floor_no = int(d.floor)
 		rank_title = str(d.rankTitle)
 	cash_carry = 0
 	carry_resolved = false
@@ -207,10 +213,19 @@ func encode_time() -> float:
 	return BASE_ENCODE_SEC * upgrade_effect_mult("encodeTimeMultiplier")
 
 
+## The owned upgrade that puts a rookie beside the player (rookie_jihoon, junior_intern_support).
+func assist_upgrade_id() -> String:
+	for id in owned:
+		if upgrade(id).get("effect", {}).has("assistCheckinFromDay"):
+			return str(id)
+	return ""
+
+
 func jihoon_on_shift() -> bool:
-	if not has_upgrade("rookie_jihoon"):
+	var id := assist_upgrade_id()
+	if id == "":
 		return false
-	var from_day := int(upgrade("rookie_jihoon").effect.get("assistCheckinFromDay", 3))
+	var from_day := int(upgrade(id).effect.get("assistCheckinFromDay", 3))
 	return day_number() >= from_day
 
 
@@ -228,7 +243,7 @@ func jihoon_in_scene() -> bool:
 func patience_multiplier() -> float:
 	var m := upgrade_effect_mult("patienceDecayMultiplier")
 	if jihoon_on_shift():
-		m *= float(upgrade("rookie_jihoon").effect.get("queuePressureMultiplier", 1.0))
+		m *= float(upgrade(assist_upgrade_id()).effect.get("queuePressureMultiplier", 1.0))
 	return m
 
 
@@ -274,6 +289,21 @@ func apply_effect(eff: Dictionary) -> Dictionary:
 
 func stat_label(k: String) -> String:
 	return str(campaign.stats[k].label)
+
+
+## Job specific wording lives in the campaign file; the hotel words are the fallback.
+func ui(key: String, fallback: String = "") -> String:
+	var u: Dictionary = campaign.get("ui", {})
+	return str(u.get(key, fallback))
+
+
+func job_id() -> String:
+	return str(campaign.get("jobId", "hotel-front"))
+
+
+## True when this day's climax ended in a promotion.
+func promoted_on(day_no: int) -> bool:
+	return promo_days.has(day_no)
 
 
 # ---------------------------------------------------------------- rooms
@@ -364,8 +394,8 @@ func give_key() -> Dictionary:
 	for r in rooms:
 		if r.number == num:
 			r.status = "OC"
-			r.statusKo = "투숙 중, 방금 입실"
-			r.note = "방금 체크인 완료"
+			r.statusKo = ui("afterGiveStatusKo", "투숙 중, 방금 입실")
+			r.note = ui("afterGiveNote", "방금 체크인 완료")
 	if gd.kind == "radio_checkin":
 		var fu: Dictionary = _choice(g.choice_id).get("followUp", {})
 		res.feedback = {"guestLine": fu.get("guestLine", ""), "guestFace": fu.get("guestFace", "happy")}
@@ -428,7 +458,29 @@ func choices() -> Array:
 	var gd := guest()
 	if gd.get("kind", "") == "revisit_echo":
 		return revisit_branch().get("choices", [])
+	var by_flag: Dictionary = gd.get("choicesIfFlag", {})
+	for f in by_flag.keys():
+		if flags.get(f, false):
+			return by_flag[f]
 	return gd.get("choices", [])
+
+
+## A guest's first line, or the variant for a memory carried over from an earlier day.
+func opening_line():
+	return _flag_variant(guest(), "openingLine")
+
+
+## The rookie's frozen line in a protect_rookie incident, with the same flag variants.
+func rookie_line() -> String:
+	return str(_flag_variant(guest(), "jihoonLine"))
+
+
+func _flag_variant(gd: Dictionary, key: String):
+	var by_flag: Dictionary = gd.get(key + "IfFlag", {})
+	for f in by_flag.keys():
+		if flags.get(f, false):
+			return by_flag[f]
+	return gd.get(key, "")
 
 
 func choices_for_tools(tools: Array) -> Array:
@@ -476,7 +528,8 @@ func choose(choice_id: String) -> Dictionary:
 			gap = 0
 			var clue: Dictionary = cl.get("hiddenClue", {})
 			if clue.get("revealedBy", "") == choice_id:
-				day_log.clue = "%s %s호 %s" % [clue.time, clue.room, clue.text]
+				var ref := str(clue.get("ref", "%s호" % str(clue.get("room", ""))))
+				day_log.clue = "%s %s %s" % [clue.time, ref, clue.text]
 				res.clue = day_log.clue
 		day_log.audit_gap = gap
 	elif c.has("setFlag") and c.setFlag.get("thuy_cash_unlogged", false):
@@ -496,6 +549,8 @@ func choose(choice_id: String) -> Dictionary:
 	if gd.kind == "overbooking_climax":
 		if c.get("promotion", false):
 			promoted = true
+			if not promo_days.has(day_number()):
+				promo_days.append(day_number())
 			var p: Dictionary = gd.promotion
 			floor_no = int(p.toFloor)
 			rank_title = str(p.newRankTitle)
@@ -517,7 +572,7 @@ func complete_followup() -> Dictionary:
 				r.status = ch.to
 				r.statusKo = campaign.roomStatusCodes.get(ch.to, r.statusKo).split(".")[0]
 				if ch.to == "VC":
-					r.note = "하우스키핑 방금 정비 완료"
+					r.note = str(fu.get("roomNote", ui("followUpNote", "하우스키핑 방금 정비 완료")))
 	g.pending_followup = false
 	g.followup_ready = fu.get("issueKey", false)
 	g.selected_room = ""
@@ -677,6 +732,7 @@ func advance_day() -> bool:
 func to_dict(phase: String = "brief") -> Dictionary:
 	return {
 		"version": SAVE_VERSION,
+		"job": job_id(),
 		"phase": phase,
 		"day_index": day_index,
 		"stats": stats.duplicate(),
@@ -684,6 +740,7 @@ func to_dict(phase: String = "brief") -> Dictionary:
 		"owned": owned.duplicate(),
 		"flags": flags.duplicate(),
 		"promoted": promoted,
+		"promo_days": promo_days.duplicate(),
 		"floor_no": floor_no,
 		"rank_title": rank_title,
 		"days_completed": days_completed,
@@ -695,6 +752,9 @@ func to_dict(phase: String = "brief") -> Dictionary:
 func from_dict(d: Dictionary) -> bool:
 	if int(d.get("version", 0)) != SAVE_VERSION:
 		return false
+	# a save from the other job's slot never loads into this campaign (saves from before the split carry no job)
+	if d.has("job") and str(d.job) != job_id():
+		return false
 	day_index = clampi(int(d.day_index), 0, day_count() - 1)
 	stats = {}
 	for k in STAT_KEYS:
@@ -703,11 +763,24 @@ func from_dict(d: Dictionary) -> bool:
 	owned = Array(d.owned)
 	flags = Dictionary(d.flags)
 	promoted = bool(d.promoted)
+	promo_days = []
+	for x in d.get("promo_days", []):
+		promo_days.append(int(x))
+	# saves from before promo_days only knew one climax: the first climax day
+	if promoted and promo_days.is_empty():
+		for dd in campaign.days:
+			for gg in dd.guests:
+				if gg.get("kind", "") == "overbooking_climax" and promo_days.is_empty():
+					promo_days.append(int(dd.day))
 	floor_no = int(d.floor_no)
 	rank_title = str(d.rank_title)
 	days_completed = int(d.days_completed)
 	campaign_done = bool(d.get("campaign_done", false))
 	history = Array(d.get("history", []))
+	# a run that finished the shorter campaign carries on into the days added since
+	extended = campaign_done and days_completed < day_count()
+	if extended:
+		campaign_done = false
 	start_day(true)
 	return true
 

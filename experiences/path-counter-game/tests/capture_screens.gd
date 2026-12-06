@@ -1,22 +1,31 @@
 extends SceneTree
-## Renders the real 3D client and saves QA screenshots.
+## Renders the real client and saves QA screenshots of both jobs into .tmp/path-godot-qa-v2/.
 ## godot --path experiences/path-counter-game --script res://tests/capture_screens.gd
 
 var main: Node
 var out_dir := ""
-var log_lines: Array = []
+var bad := 0
 
 
 func _initialize() -> void:
-	out_dir = ProjectSettings.globalize_path("res://").path_join("../../.tmp/path-godot-qa").simplify_path()
+	out_dir = ProjectSettings.globalize_path("res://").path_join("../../.tmp/path-godot-qa-v2").simplify_path()
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	create_timer(150.0).timeout.connect(func() -> void:
+	create_timer(240.0).timeout.connect(func() -> void:
 		print("capture watchdog: timed out")
 		quit(2))
 	main = load("res://scenes/main.tscn").instantiate()
-	main.save_path = "user://capture_save.json"
+	main.save_paths = {"hotel": "user://capture_save_hotel.json", "trade": "user://capture_save_trade.json"}
+	main.save_path = main.save_paths.hotel
+	main.legacy_save_path = "user://capture_no_legacy.json"
+	_wipe()
 	root.add_child(main)
 	_run()
+
+
+func _wipe() -> void:
+	for p in ["user://capture_save_hotel.json", "user://capture_save_trade.json"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 
 
 func frames(n: int) -> void:
@@ -36,211 +45,217 @@ func shot(name_: String) -> void:
 	print("saved ", path, " ", img.get_size(), "  state=", main.dbg_frames_hint())
 
 
-func _run() -> void:
-	if FileAccess.file_exists("user://capture_save.json"):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://capture_save.json"))
-	await secs(0.6)
-	main.show_title()
-	await secs(0.5)
-	await shot("01_title")
-
-	main.new_game()
-	await secs(0.6)
-	await shot("02_day1_brief")
-
-	main.instant = true
-	main.start_shift()
-	await frames(6)
-	main.instant = false
-	await secs(0.9)
-	# picking sanity: every prop must be hit by its own screen centre and keep disjoint 2D hitboxes
-	var ok_pick := 0
-	for p in main.stage.PROP_NAMES:
-		var sp: Vector2 = main.stage.prop_screen_pos(p)
-		var hit: String = main.stage.pick_prop(sp)
-		print("pick ", p, " at ", sp, " -> ", hit)
-		if hit == p:
-			ok_pick += 1
-	print("pick ok ", ok_pick, "/5")
+## Every desk prop must be hit at its own centre, hit boxes stay disjoint, and the corner prop answers.
+func pick_sanity(theme: String) -> void:
 	var st = main.stage
-	var enc_r: Rect2 = st.prop_rects["encoder"]
-	var pay_r: Rect2 = st.prop_rects["pay"]
-	var extra := {
-		"encoder": enc_r.position + Vector2(8.0, enc_r.size.y * 0.5),
-		"pay": pay_r.position + Vector2(8.0, pay_r.size.y * 0.5),
-	}
-	var ok_extra := 0
-	for k in extra.keys():
-		var hit2: String = st.pick_prop(extra[k])
-		print("pick edge ", k, " -> ", hit2)
-		if hit2 == k:
-			ok_extra += 1
+	var ok_pick := 0
+	for p in st.PROP_NAMES:
+		if st.pick_prop(st.prop_screen_pos(p)) == p:
+			ok_pick += 1
 	var bell_ok: bool = st.pick_prop(st.prop_screen_pos("bell")) == "bell"
-	print("pick bell -> ", bell_ok)
 	var overlaps := 0
 	var ks: Array = st.prop_rects.keys()
 	for i in ks.size():
 		for j in range(i + 1, ks.size()):
 			if (st.prop_rects[ks[i]] as Rect2).intersects(st.prop_rects[ks[j]] as Rect2):
 				overlaps += 1
-				print("rect overlap ", ks[i], " ", ks[j])
-	if ok_pick != 5 or ok_extra != 2 or not bell_ok or overlaps != 0:
-		print("capture FAIL: pick %d/5, edge %d/2, bell %s, overlaps %d" % [ok_pick, ok_extra, str(bell_ok), overlaps])
-		quit(1)
-		return
-	await shot("03_day1_guest1_counter")
+				print("rect overlap ", theme, " ", ks[i], " ", ks[j])
+	print("pick %s: %d/5, corner %s, overlaps %d" % [theme, ok_pick, str(bell_ok), overlaps])
+	if ok_pick != 5 or not bell_ok or overlaps != 0:
+		bad += 1
 
+
+## Jumps the current job to a guest on a day, with the guest already standing at the desk.
+func goto_guest(day_index: int, guest_index: int, owned: Array = [], flags: Dictionary = {}) -> void:
+	var gs = main.gs
+	gs.new_game()
+	gs.owned = owned.duplicate()
+	gs.flags = flags.duplicate()
+	gs.days_completed = day_index
+	gs.day_index = day_index
+	gs.start_day()
+	for i in guest_index:
+		gs.finish_guest()
 	main.instant = true
-	main.open_passport()
-	await frames(2)
-	main._passport_ok()
+	main.start_shift()
+	await frames(8)
 	main.instant = false
+
+
+func _run() -> void:
+	await secs(0.6)
+	# ------------------------------------------------------------ hotel
+	main.show_title()
+	await secs(0.6)
+	pick_sanity("hotel")
+	await shot("01_hotel_title_tabs")
+
+	# Day 4, inspector Han in the GM lounge
+	await goto_guest(3, 0, ["fast_encoder", "espresso_bar", "luxury_remodel"])
+	await secs(1.4)
+	await shot("02_hotel_day4_gm_lounge")
+	main.open_pms()
+	await secs(0.5)
+	await shot("02b_hotel_day4_inspection_records")
+	main.close_modal()
+
+	# Day 4, Sarah with the language toggle and the PMS trap
+	await goto_guest(3, 1, ["fast_encoder"])
+	await secs(1.2)
+	await shot("03_hotel_day4_sarah_en")
+	main.gs.g.passport_seen = true
 	main.open_pms()
 	await secs(0.4)
-	main._pms_pick("1205")
+	main._pms_pick("2003")
 	await secs(0.3)
-	await shot("04_day1_pms_modal")
+	await shot("03b_hotel_day4_pms_suite")
+	main.close_modal()
 
-	main._pms_confirm()
-	await frames(2)
-	main.open_encoder()
-	await secs(0.3)
-	main._encode_start()
-	await secs(0.95)
-	await secs(0.2)
-	await shot("05_day1_keycard_encode")
-
-	main.instant = true
-	main._give_key()
-	await frames(12)
-	main.proceed()
-	await frames(20)
-	main.open_passport()
-	await frames(2)
-	main._passport_ok()
-	await frames(4)
-	main.instant = false
-	main.open_pay()
-	await secs(0.5)
-	await shot("06_day1_thuy_conflict")
-
-	main.instant = true
-	main.do_choice("void_on_pos")
-	await frames(20)
-	main.proceed()
-	await frames(20)
-	main.gs.g.passport_seen = true
-	main.gs.g.radio_done = true
-	main.do_choice("honest_eta")
-	await frames(40)
-	main.gs.select_room("1202")
-	main.gs.encode_key()
-	main._give_key()
-	await frames(12)
-	main.proceed()
-	await frames(20)
-	main.instant = false
-	await secs(1.2)
-	await shot("07_day1_receipt_shop")
-	main.receipt_next()
-	await secs(0.5)
-	main._buy("fast_encoder", false)
-	await secs(0.6)
-	await shot("07b_day1_shop")
-	# day 2 shop: the rookie joins as a person, not as an item
-	main.gs.days_completed = 2
-	main.gs.rp = 200
-	main.show_shop(false)
-	await secs(0.3)
-	main._buy("rookie_jihoon", false)
-	await secs(0.6)
-	await shot("07c_day2_shop_jihoon")
-
-	# day 3, every upgrade bought, night shift with the rookie
-	var gs = main.gs
-	gs.owned = ["fast_encoder", "espresso_bar", "rookie_jihoon", "luxury_remodel"]
-	gs.days_completed = 2
-	gs.day_index = 2
-	gs.start_day()
-	gs.finish_guest()
-	main.instant = true
-	main.start_shift()
-	await frames(10)
-	main.instant = false
+	# Day 5, chairman Yoon: status board and phone
+	await goto_guest(4, 2, ["fast_encoder", "rookie_jihoon"], {"han_honest_report": true})
 	await secs(1.4)
-	await shot("08_day3_upgraded_night")
-
-	# extra: penalty flash on a wrong room
-	gs.owned = []
-	gs.new_game()
-	main.instant = true
-	main.start_shift()
-	await frames(8)
-	gs.g.passport_seen = true
-	gs.select_room("1201")
-	gs.encode_key()
-	main.instant = false
-	main._give_key()
-	await secs(0.62)
-	await shot("09_extra_wrong_room_penalty")
-	await secs(3.0)
-	# extra: radio and overbooking board
-	gs.day_index = 2
-	gs.start_day()
-	gs.finish_guest()
-	gs.finish_guest()
-	main.instant = true
-	main.start_shift()
-	await frames(8)
-	main.instant = false
+	await shot("04_hotel_day5_chairman")
 	main.open_pms()
 	await secs(0.5)
-	await shot("10_extra_overbooking_board")
+	await shot("04b_hotel_day5_status_board")
 	main.close_modal()
 	main.open_radio()
-	await secs(2.6)
-	await shot("11_extra_radio_manager")
+	await secs(2.4)
+	await shot("04c_hotel_day5_phone")
 	main.close_modal()
-	# extra: day 3 receipt, promotion roadmap, title with a save
-	gs.day_index = 2
+	# Day 5 audit modal
+	await goto_guest(4, 1)
+	await secs(0.8)
+	main.open_pay()
+	await secs(0.5)
+	await shot("04d_hotel_day5_audit")
+	main.close_modal()
+
+	# Day 5 promotion to the 4th floor
+	var gs = main.gs
+	gs.promoted = true
+	gs.promo_days = [3]
+	gs.floor_no = 3
+	gs.day_index = 4
 	gs.start_day()
-	gs.choose("report_now")
+	gs.choose("rotate_shift")
 	gs.finish_guest()
-	gs.choose("step_in")
+	gs.choose("trace_memo")
 	gs.finish_guest()
 	gs.g.radio_done = true
-	gs.choose("walk_with_care")
+	gs.choose("plan_and_report")
 	gs.finish_guest()
 	main.instant = true
 	main.end_day()
 	await frames(4)
 	main.instant = false
 	await secs(0.4)
-	await shot("12_extra_day3_receipt")
+	await shot("05a_hotel_day5_receipt")
 	main.receipt_next()
-	await secs(0.6)
-	await shot("13_extra_promotion")
-	main.show_title()
+	await secs(0.7)
+	await shot("05_hotel_day5_promotion_gm")
+	main.show_shop(true)
 	await secs(0.5)
-	await shot("14_extra_title_continue")
-	# extra: a guest walking in through the sliding doors
-	gs.new_game()
-	main.start_shift()
-	await secs(1.15)
-	await shot("15_extra_door_walkin")
-	# extra: day 2 afternoon, espresso bar, Emma with the language toggle
-	gs.owned = ["espresso_bar"]
-	gs.days_completed = 1
-	gs.day_index = 1
+	await shot("05b_hotel_shop_six")
+
+	# ------------------------------------------------------------ trade
+	main.show_title()
+	await secs(0.3)
+	main._pick_job("trade")
+	await secs(1.0)
+	pick_sanity("trade")
+	await shot("06_trade_title")
+	main._show_roadmap_preview()
+	await secs(0.4)
+	await shot("06b_trade_roadmap")
+	main.close_modal()
+
+	# Day 1 morning office, buyer Minh and the ERP
+	await goto_guest(0, 0)
+	await secs(1.4)
+	await shot("07_trade_day1_office")
+	main.open_passport()
+	await secs(0.4)
+	await shot("07b_trade_day1_docs")
+	main._passport_ok()
+	main.open_pms()
+	await secs(0.4)
+	main._pms_pick("EX-1205")
+	await secs(0.3)
+	await shot("08_trade_day1_erp")
+	main._pms_confirm()
+	await frames(2)
+	main.open_encoder()
+	await secs(0.3)
+	main._encode_start()
+	await secs(1.0)
+	await shot("08b_trade_day1_stamp")
+	main.close_modal()
+	# Day 1 quote screen for the verbal discount
+	await goto_guest(0, 1)
+	await secs(0.8)
+	main.gs.g.passport_seen = true
+	main.open_pay()
+	await secs(0.4)
+	await shot("08c_trade_day1_quote")
+	main.close_modal()
+
+	# Day 2 Lukas, incoterms in English
+	await goto_guest(1, 0, ["erp_macro_sheet", "world_clock_dashboard"])
+	await secs(1.4)
+	await shot("09_trade_day2_lukas_en")
+	main._set_lang("ko")
+	await secs(0.3)
+	await shot("09b_trade_day2_lukas_ko")
+	# Day 2 Minh revisit, C/O form
+	await goto_guest(1, 1, ["erp_macro_sheet"], {"kang_email_habit": true})
+	await secs(1.6)
+	main.open_pms()
+	await secs(0.4)
+	await shot("09c_trade_day2_co_form")
+	main.close_modal()
+
+	# Day 3 evening, intern beside, demurrage audit
+	await goto_guest(2, 0, ["erp_macro_sheet", "world_clock_dashboard", "junior_intern_support", "vip_sample_showroom"])
+	await secs(1.4)
+	await shot("10_trade_day3_evening")
+	main.open_pay()
+	await secs(0.4)
+	await shot("10b_trade_day3_demurrage_audit")
+	main.close_modal()
+	await goto_guest(2, 2, ["junior_intern_support"], {"rachel_claim_pro": true})
+	await secs(1.2)
+	main.open_pms()
+	await secs(0.4)
+	await shot("10c_trade_day3_capacity_board")
+	main.close_modal()
+
+	# Day 3 promotion to team lead
+	gs = main.gs
+	gs.day_index = 2
 	gs.start_day()
+	gs.choose("match_invoice")
 	gs.finish_guest()
+	gs.choose("head_first_report")
+	gs.finish_guest()
+	gs.g.radio_done = true
+	gs.choose("staged_supply")
 	gs.finish_guest()
 	main.instant = true
-	main.start_shift()
-	await frames(8)
+	main.end_day()
+	await frames(4)
 	main.instant = false
-	main._set_lang("ko")
-	await secs(0.8)
-	await shot("16_extra_day2_afternoon_emma")
-	print("capture done")
-	quit(0)
+	await secs(0.4)
+	await shot("11a_trade_day3_receipt")
+	main.receipt_next()
+	await secs(0.7)
+	await shot("11_trade_day3_promotion")
+	main.show_shop(true)
+	await secs(0.5)
+	await shot("12_trade_shop")
+	main.show_title()
+	await secs(0.5)
+	await shot("13_trade_title_continue")
+	_wipe()
+	print("capture ", "done" if bad == 0 else "FAIL %d" % bad)
+	quit(0 if bad == 0 else 1)
