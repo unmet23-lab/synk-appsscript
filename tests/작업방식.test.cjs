@@ -556,3 +556,93 @@ test('제미나이 범위표로 돌리면 지침 · 스킬만 원격에 가고, 
     assert.ok(!JSON.stringify(제외).includes('Pz7Qk2Lm9Xw4Rt8Nv3Bc6Hd1Fg5Js0'));
   } finally { t.끝(); }
 });
+
+test('드라이브 전용 OAuth 토큰(drive-oauth.json)은 어느 자리에 있어도 이름만으로 평문에서 빠져 열쇠로 간다', () => {
+  const 줄 = { 곳: '문서/repo', 검사: 'md' };
+  for (const rel of ['drive-oauth.json', 'a/b/drive-oauth.json', 'x/DRIVE-OAUTH.JSON']) {
+    assert.deepEqual(도구.판정(줄, { rel, 절대: path.join(os.tmpdir(), '없음', rel), 크기: 2 }, 정책, new Set(), Buffer.from('{}')), { 까닭: 'credential-path', 갈곳: '열쇠' }, rel);
+  }
+  assert.equal(도구.판정(줄, { rel: 'drive-oauth.json.md', 절대: '', 크기: 2 }, 정책, new Set(), Buffer.from('평범')), null);
+});
+
+test('전용 드라이브 OAuth 앱의 client.json · drive-oauth.json 값이 문서에 섞이면 known-secret-value로 열쇠 쪽에 빠진다', () => {
+  const t = 판();
+  try {
+    // 모두 시험용 가짜 값이다(서명 규칙이 모르는 꼴이라 실제 열쇠 값 대조로만 걸린다)
+    const 값들 = {
+      클라이언트비밀: 'Qm4Vx8Nz2Lk6Jp0Rt3Wy7Hb5Fd9Gs1',
+      yuhbs토큰: 'Hx3Kp9Wm2Qz7Lt5Nv8Rb1Cd6Fg0Js4',
+      unmet토큰: 'Tb6Yn1Mq8Xc3Kw5Pz9Lr2Vd7Gh0Sf4',
+    };
+    t.쓰기('.synk-drive-77yuhbs/client.json', JSON.stringify({ installed: { client_id: '123-abc.apps.googleusercontent.com', client_secret: 값들.클라이언트비밀 } }));
+    t.쓰기('.synk-drive-77yuhbs/drive-oauth.json', JSON.stringify({ client_id: '123-abc.apps.googleusercontent.com', client_secret: 값들.클라이언트비밀, refresh_token: 값들.yuhbs토큰 }));
+    t.쓰기('.synk-drive-unmet23/drive-oauth.json', JSON.stringify({ client_id: '123-abc.apps.googleusercontent.com', client_secret: 값들.클라이언트비밀, refresh_token: 값들.unmet토큰 }));
+    for (const [이름, 값] of Object.entries(값들)) t.쓰기(`Documents/repo/${이름}.md`, `옮겨 적은 메모: ${값}\n`);
+    t.쓰기('Documents/repo/정상.md', '평범한 글\n');
+    const 값 = 도구.돌리기({}, t.의존());
+    assert.equal(값.status, 'success', JSON.stringify(값));
+    const 목록 = t.맨목록();
+    assert.ok(목록.includes('문서/repo/정상.md'));
+    const 제외 = JSON.parse(fs.readFileSync(path.join(t.자리.상태, '작업방식_제외.json'), 'utf8'));
+    for (const 이름 of Object.keys(값들)) {
+      assert.ok(!목록.includes(`문서/repo/${이름}.md`), 이름);
+      assert.ok(제외.파일.some((r) => r.경로.endsWith(`${이름}.md`) && r.갈곳 === '열쇠' && r.까닭 === 'known-secret-value'), 이름);
+    }
+    const 전부 = execFileSync('git', ['--git-dir', t.원격, 'log', '--all', '-p', '--format=%H'], { encoding: 'utf8', maxBuffer: 16 << 20 });
+    for (const 값하나 of Object.values(값들)) {
+      assert.ok(!전부.includes(값하나));
+      assert.ok(!JSON.stringify(제외).includes(값하나));
+    }
+  } finally { t.끝(); }
+});
+
+test('drive-oauth.json 없이 client.json만 있어도 그 client_secret이 문서에 섞이면 known-secret-value로 빠진다', () => {
+  const t = 판();
+  try {
+    const 비밀 = 'Wq5Zr8Ty1Ux4Ic7Op0As3Df6Gh9Jk2'; // 시험용 가짜 값
+    t.쓰기('.synk-drive-77yuhbs/client.json', JSON.stringify({ installed: { client_id: '123-abc.apps.googleusercontent.com', project_id: 'synk-backup-oauth-2026', client_secret: 비밀 } }));
+    t.쓰기('Documents/repo/옮김.md', `메모: ${비밀}\n`);
+    t.쓰기('Documents/repo/정상.md', '평범한 글\n');
+    const 값 = 도구.돌리기({}, t.의존());
+    assert.equal(값.status, 'success', JSON.stringify(값));
+    const 목록 = t.맨목록();
+    assert.ok(목록.includes('문서/repo/정상.md'));
+    assert.ok(!목록.includes('문서/repo/옮김.md'));
+    const 제외 = JSON.parse(fs.readFileSync(path.join(t.자리.상태, '작업방식_제외.json'), 'utf8'));
+    assert.ok(제외.파일.some((r) => r.경로.endsWith('옮김.md') && r.갈곳 === '열쇠' && r.까닭 === 'known-secret-value'), JSON.stringify(제외));
+    const 전부 = execFileSync('git', ['--git-dir', t.원격, 'log', '--all', '-p', '--format=%H'], { encoding: 'utf8', maxBuffer: 16 << 20 });
+    assert.ok(!전부.includes(비밀));
+  } finally { t.끝(); }
+});
+
+test('client.json · drive-oauth.json의 공개 값(project_id · email · scope · token_uri · obtainedAt)은 문서에 적혀도 빠지지 않는다', () => {
+  const t = 판();
+  try {
+    // 모두 시험용 가짜 값이다. 공개 값은 숫자와 영문이 섞인 24자 넘는 꼴로 골라, 통째로 훑었다면 걸렸을 값이다
+    const 공개 = {
+      project_id: 'synk-backup-oauth-2026x1',
+      email: 'backup2026tester77@example.com',
+      scope: 'https://www.googleapis.com/auth/drive',
+      token_uri: 'https://oauth2.googleapis.com/token',
+      auth_uri: 'https://accounts.google.com/o/oauth2/auth',
+      obtainedAt: '2026-12-06T05:30:00+00:00',
+      auth_provider_x509_cert_url: 'https://www.googleapis.com/oauth2/v1/certs',
+    };
+    const 비밀 = { client_secret: 'Ka7Lm2Np9Qr4St6Uv1Wx3Yz8Ab5Cd0E', refresh_token: 'Fg2Hi7Jk4Lm9No1Pq6Rs3Tu8Vw5Xy0Z' };
+    t.쓰기('.synk-drive-77yuhbs/client.json', JSON.stringify({ installed: { client_id: '123-abc.apps.googleusercontent.com', project_id: 공개.project_id, auth_uri: 공개.auth_uri, token_uri: 공개.token_uri, auth_provider_x509_cert_url: 공개.auth_provider_x509_cert_url, client_secret: 비밀.client_secret, redirect_uris: ['http://localhost'] } }));
+    t.쓰기('.synk-drive-77yuhbs/drive-oauth.json', JSON.stringify({ client_id: '123-abc.apps.googleusercontent.com', client_secret: 비밀.client_secret, refresh_token: 비밀.refresh_token, email: 공개.email, project_id: 공개.project_id, scope: 공개.scope, obtainedAt: 공개.obtainedAt, refreshTokenExpiresIn: null, expiryFieldPresent: false }));
+    t.쓰기('Documents/repo/공개값.md', `${Object.values(공개).join('\n')}\n`);
+    t.쓰기('Documents/repo/비밀.md', `${비밀.refresh_token}\n`);
+    const 값 = 도구.돌리기({}, t.의존());
+    assert.equal(값.status, 'success', JSON.stringify(값));
+    const 목록 = t.맨목록();
+    assert.ok(목록.includes('문서/repo/공개값.md'), JSON.stringify(목록));
+    assert.ok(!목록.includes('문서/repo/비밀.md'));
+    // JSON이 깨진 경우엔 안전하게 통째로 훑는다
+    const 앞 = 도구.열쇠토큰모음(t.자리).모음;
+    assert.ok(!앞.has(도구.토큰해시(공개.project_id)));
+    assert.ok(앞.has(도구.토큰해시(비밀.client_secret)) && 앞.has(도구.토큰해시(비밀.refresh_token)));
+    t.쓰기('.synk-drive-unmet23/drive-oauth.json', `{깨짐 ${공개.project_id}`);
+    assert.ok(도구.열쇠토큰모음(t.자리).모음.has(도구.토큰해시(공개.project_id)));
+  } finally { t.끝(); }
+});

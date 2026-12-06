@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * 복원점검 — 복원이 어디까지 됐는지 표로 낸다. 아무것도 바꾸지 않는다. 비밀 값은 읽지 않고 파일이 있는지만 본다.
+ * 복원점검 — 복원이 어디까지 됐는지 표로 낸다. 아무것도 바꾸지 않는다. 비밀 값은 화면에 내지 않고, 있는지(전용 드라이브 토큰은 세 칸이 찼는지)만 본다.
  *   node 복원점검.cjs [--집 <폴더>] [--꾸러미 <풀어 둔 작업 방식 폴더>] [--차이보관 <폴더>] [--시험] [--json]
  * --차이보관: 꾸러미의 글 · 설정이 제자리 파일과 다르면 덮지 않고 이 폴더에 따로 모은다(받은 저장소보다 앞선 글일 수 있다, 11-09 GPT 설계 검토). 합치는 일은 Claude가 본다.
  */
@@ -40,6 +40,21 @@ function 파일수(곳, 조건 = () => true) {
   return 수;
 }
 
+/**
+ * 전용 드라이브 OAuth 토큰(drive-oauth.json)이 쓸 만한지. 파일이 아예 없을 때(ENOENT)만 null(미설치)이다.
+ * 있는데(끊긴 링크 포함) 못 읽거나 세 값 중 하나라도 비면 false다 — 백업 도구(드라이브.read_cred)가 이때 .clasprc.json으로 넘어가지 않고 멈추므로 「안 됨」이다.
+ */
+function 전용오스유효(파일) {
+  try { fs.lstatSync(파일); } catch (e) { return e && e.code === 'ENOENT' ? null : false; }
+  let 몸;
+  try {
+    const 글 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(파일));
+    몸 = JSON.parse(글);
+  } catch { return false; }
+  if (!몸 || typeof 몸 !== 'object' || Array.isArray(몸)) return false;
+  return ['client_id', 'client_secret', 'refresh_token'].every((k) => typeof 몸[k] === 'string' && 몸[k].trim() !== '');
+}
+
 function 돌려보기(cmd, args) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 45000, windowsHide: true });
   return { 됨: r.status === 0, 글: `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n')[0] || '' };
@@ -76,8 +91,13 @@ function 점검(값, 돌림 = 돌려보기) {
   칸('열쇠', 'SYNK_보안', 보안 > 0, `${보안}개`);
   칸('열쇠', 'SSH 키', fs.existsSync(path.join(집, '.ssh', 'id_ed25519')));
   칸('열쇠', '백업 비밀키(잠김)', fs.existsSync(path.join(집, '.synk-backup-key', '비밀키_잠금.json')));
-  칸('열쇠', '77yuhbs 드라이브 자격', fs.existsSync(path.join(집, '.synk-drive-77yuhbs', '.clasprc.json')));
+  // 전용 OAuth 토큰(drive-oauth.json)이 먼저고, 아예 없을 때만 옛 clasp 자격으로 돈다(드라이브.read_cred). 깨진 전용 토큰은 넘어가지 않으니 「안 됨」이다.
+  const 유호전용 = 전용오스유효(path.join(집, '.synk-drive-77yuhbs', 'drive-oauth.json'));
+  칸('열쇠', '77yuhbs 드라이브 자격', 유호전용 !== null ? 유호전용 : fs.existsSync(path.join(집, '.synk-drive-77yuhbs', '.clasprc.json')),
+    유호전용 === null ? '' : 유호전용 ? '전용 토큰' : '전용 토큰이 깨짐(드라이브로그인.py로 다시 받기)');
   칸('열쇠', 'unmet23 clasp 자격', fs.existsSync(path.join(집, '.clasprc.json')));
+  const 언멧전용 = 전용오스유효(path.join(집, '.synk-drive-unmet23', 'drive-oauth.json'));
+  if (언멧전용 !== null) 칸('열쇠', 'unmet23 드라이브 자격', 언멧전용, 언멧전용 ? '전용 토큰' : '전용 토큰이 깨짐(드라이브로그인.py unmet23로 다시 받기)');
   칸('비공개 문서', 'SYNK-보관함', 파일수(path.join(문서, 'SYNK-보관함')) > 0, `${파일수(path.join(문서, 'SYNK-보관함'))}개`);
   칸('비공개 문서', '창고 장부', fs.existsSync(path.join(문서, 'SYNK_원본창고', '상태')));
   const 대화 = 파일수(프로젝트, (n) => n.endsWith('.jsonl'));
@@ -150,4 +170,4 @@ if (require.main === module) {
   console.log(값.json ? JSON.stringify(줄, null, 1) : 표(줄));
 }
 
-module.exports = { 점검, 표, 차이모으기 };
+module.exports = { 점검, 표, 차이모으기, 전용오스유효 };

@@ -156,6 +156,41 @@ def read_clasp(auth_file):
     return {key: tokens[key] for key in ('client_id', 'client_secret', 'refresh_token')}
 
 
+OAUTH_KEYS = ('client_id', 'client_secret', 'refresh_token')
+
+
+def read_oauth(auth_file):
+    """전용 OAuth 앱 토큰 파일(drive-oauth.json, 드라이브로그인.py가 만든다). 세 값이 모두 빈칸 아닌 글이어야 한다.
+    어떤 흠이든 같은 오류 하나로 알린다(값이나 파싱 위치를 오류 글에 싣지 않으려고)."""
+    try:
+        body = json.loads(Path(auth_file).read_text(encoding='utf-8'))
+    except (OSError, ValueError, UnicodeDecodeError):  # 끊긴 링크 · 못 읽는 파일도 '없음'이 아니라 흠으로 본다
+        raise ValueError('DRIVE_OAUTH_INVALID') from None
+    if not isinstance(body, dict):
+        raise ValueError('DRIVE_OAUTH_INVALID')
+    values = {key: body.get(key) for key in OAUTH_KEYS}
+    if any(not isinstance(v, str) or not v.strip() for v in values.values()):
+        raise ValueError('DRIVE_OAUTH_INVALID')
+    return values
+
+
+def read_cred(primary_file, fallback_clasp=None):
+    """전용 토큰이 있으면(끊긴 링크라도) 그것만 쓴다. 흠이 있어도 clasp로 넘어가지 않고 멈춘다 — 조용히 공용 clasp 쿼터로 돌아가면
+    12-06처럼 rateLimitExceeded로 12시간을 버린다. 전용 토큰이 아예 없을 때만 옛 .clasprc.json을 읽는다."""
+    primary = Path(primary_file)
+    # Path.exists() · is_symlink()는 권한 오류 같은 OSError를 False로 삼킨다(Python 3.14). 그러면 있는 전용 토큰을 없다고 보고
+    # clasp로 넘어간다. lstat을 직접 불러 '정말 없음(FileNotFoundError)'일 때만 넘어간다.
+    try:
+        os.lstat(primary)
+    except FileNotFoundError:
+        if fallback_clasp is not None:
+            return read_clasp(fallback_clasp)
+        raise FileNotFoundError(str(primary)) from None
+    except OSError:
+        raise ValueError('DRIVE_OAUTH_INVALID') from None
+    return read_oauth(primary)
+
+
 class Drive:
     def __init__(self, cred, email, rate=None, session=None, sleep=time.sleep):
         self.cred, self.email, self.rate = cred, email, rate

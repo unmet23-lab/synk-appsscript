@@ -75,7 +75,7 @@ DATED_ENC = re.compile(r'^작업방식-(\d{8})\.zip\.enc$')
 SKIP_DIR_NAMES = {'node_modules', '__pycache__', '.venv', 'venv', '.git', 'cache', 'Cache'}
 SKIP_NAMES = re.compile(r'(\.lock|\.tmp|\.part|\.pid)$', re.I)
 SECRET_LIKE_GLOBS = ('**/.env', '**/.env.*', '**/*.pem', '**/*.key', '**/*.p12', '**/*.pfx', '**/.clasprc.json', '**/.clasp.json',
-                     '**/drive-storage.json', '**/*credential*.json', '**/*secret*.json', '**/*token*.json')
+                     '**/drive-storage.json', '**/drive-oauth.json', '**/*credential*.json', '**/*secret*.json', '**/*token*.json')
 SECRET_LIKE_SKIP = ('**/node_modules/**', '**/.git/**', '.tmp/**', '.claude/worktrees/**', '.codex/worktrees/**',
                     '**/dist/**', '**/build/**', '**/models/**', '**/*.example', '**/*tokenizer*')
 
@@ -262,7 +262,7 @@ def define_bundles(home):
     return {b.name: b for b in [
         Bundle('열쇠', 'whole', ('unmet23', '77yuhbs'), keep=30, roots=[
             Root(home / 'SYNK_보안', required=True), Root(home / '.ssh', required=True), Root(home / '.synk-backup-key', required=True),
-            Root(home / '.synk-drive-77yuhbs', required=True), Root(home / '.synk-server-drive', max_file=small),
+            Root(home / '.synk-drive-77yuhbs', required=True), Root(home / '.synk-drive-unmet23'), Root(home / '.synk-server-drive', max_file=small),
             Root(home / '.clasprc.json'), Root(home / '.synk-vertex-oauth.json'), Root(home / '.synk-vertex-oauth.77yuhbs.json'),
             Root(home / '.gitconfig'), Root(home / '.claude.json', max_file=16 << 20),
             Root(home / '.synk' / 'telegram-mtproto', max_file=small, skip_dirs=config_skip), Root(home / '.synk' / 'atlas-dating'),
@@ -1397,6 +1397,18 @@ def place_no_clobber(partial, target):
         os.unlink(partial)
 
 
+def open_private(path):
+    """복원 임시 파일을 처음부터 0600으로 새로 만든다(O_EXCL). POSIX umask 022에서도 비밀 · 토큰 파일이 0644로 보이는 순간이 없다."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o600)
+    try:
+        if hasattr(os, 'fchmod'):
+            os.fchmod(fd, 0o600)
+        return os.fdopen(fd, 'wb')
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def extract(archive, home):
     """복호화된 묶음을 집 아래에 푼다. 이미 있는 파일은 건너뛴다. 집 밖 경로 · 링크는 풀지 않는다.
     조각 끝의 sha256 목록과 다른 파일은 지워 더 옛 조각이 채우게 한다."""
@@ -1426,27 +1438,40 @@ def extract(archive, home):
             if os.path.lexists(target):
                 counts['건너뜀'] += 1
                 continue
-            partial = target.with_name(target.name + f'.복원{os.getpid()}.part')
+            # 긴 파일 이름에 접미를 붙이면 ext4 255바이트 한도를 넘길 수 있어 고정 짧은 임시 이름을 쓴다.
+            partial = target.with_name(f'.복원{os.getpid()}.{secrets.token_hex(4)}.part')
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
             except OSError:  # 폴더 자리에 파일이 있는 경우 등
                 counts['실패'] += 1
                 continue
+            created = False
             try:
                 source = tar.extractfile(member)
                 digest = hashlib.sha256()
-                with open(partial, 'wb') as out:
+                with open_private(partial) as out:
+                    created = True
                     while block := source.read(1 << 20):
                         digest.update(block)
                         out.write(block)
                 os.utime(partial, (member.mtime, member.mtime))
                 place_no_clobber(partial, target)
             except FileExistsError:
-                partial.unlink(missing_ok=True)
-                counts['건너뜀'] += 1
+                if created:
+                    try:
+                        partial.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    counts['건너뜀'] += 1
+                else:
+                    counts['실패'] += 1
                 continue
             except OSError:
-                partial.unlink(missing_ok=True)
+                if created:
+                    try:
+                        partial.unlink(missing_ok=True)
+                    except OSError:
+                        pass
                 counts['실패'] += 1
                 continue
             written[name] = (target, digest.hexdigest(), member.size)
@@ -1495,11 +1520,13 @@ def make_context(home, public_key=None, big=True):
     rate.start()
 
     def yuhbs_drive():
-        return 드라이브.Drive(드라이브.read_clasp(home / '.synk-drive-77yuhbs' / '.clasprc.json'), EMAIL_20TB, rate=rate)
+        # 전용 OAuth 앱 토큰(drive-oauth.json)이 먼저, 없을 때만 공용 clasp 자격 — 공용 clasp 앱의 분당 한도에 12-06 백업이 막혔다
+        cred = 드라이브.read_cred(home / '.synk-drive-77yuhbs' / 'drive-oauth.json', home / '.synk-drive-77yuhbs' / '.clasprc.json')
+        return 드라이브.Drive(cred, EMAIL_20TB, rate=rate)
 
     def unmet_drive():
         try:
-            drive = 드라이브.Drive(드라이브.read_clasp(home / '.clasprc.json'), EMAIL_5TB)
+            drive = 드라이브.Drive(드라이브.read_cred(home / '.synk-drive-unmet23' / 'drive-oauth.json', home / '.clasprc.json'), EMAIL_5TB)
             drive.check_account()
             return drive
         except (OSError, ValueError, KeyError, RuntimeError):

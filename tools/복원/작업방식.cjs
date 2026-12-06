@@ -132,23 +132,33 @@ function 열쇠토큰모음(자리) {
   const { 집, 문서 } = 자리;
   // 서버 드라이브 폴더의 목록 · 영수증(.manifest · proof)은 뺀다 — 해시 · 알고리즘 이름이 문서에도 나와 오탐만 낸다(11-09 재기에서 암호.js · README가 걸렸다).
   const 뿌리들 = [path.join(집, 'SYNK_보안'), path.join(집, '.clasprc.json'), path.join(집, '.synk-drive-77yuhbs', '.clasprc.json'),
+    path.join(집, '.synk-drive-77yuhbs', 'client.json'), path.join(집, '.synk-drive-77yuhbs', 'drive-oauth.json'), path.join(집, '.synk-drive-unmet23', 'drive-oauth.json'),
     path.join(집, '.codex', 'auth.json'), path.join(집, '.synk-vertex-oauth.json'), path.join(집, '.synk-vertex-oauth.77yuhbs.json'), path.join(집, '.grok', 'auth.json'), path.join(집, '.gemini', 'oauth_creds.json'),
     path.join(문서, 'SYNK-talk', '.env'), path.join(집, '.synk-backup-key', 'talk-pgpass.conf')];
   const 모음 = new Set();
   const 지문 = crypto.createHash('sha256');
-  const 읽기 = (f, 크기) => {
-    if (크기 > 2 << 20) return;
-    let 글;
-    try { 글 = fs.readFileSync(f, 'utf8'); } catch { return; }
-    지문.update(crypto.createHash('sha256').update(글).digest());
+  const 훑기 = (글) => {
     for (const m of 글.matchAll(토큰꼴)) {
       if (열쇠토큰인가(m[0])) 모음.add(토큰해시(m[0]));
     }
   };
+  const 읽기 = (f, 크기, 비밀칸만 = false) => {
+    if (크기 > 2 << 20) return;
+    let 글;
+    try { 글 = fs.readFileSync(f, 'utf8'); } catch { return; }
+    지문.update(crypto.createHash('sha256').update(글).digest());
+    if (비밀칸만) {
+      // 칸이 정해진 구글 OAuth JSON은 비밀 칸 값만 모은다. auth_uri · token_uri · project_id · email · scope · obtainedAt 같은 공개 값이
+      // 문서에 적혀 있어도 오탐으로 빠지지 않게(12-06 교차 검수). JSON이 깨졌을 때만 통째로 훑는다.
+      const 값들 = 비밀칸값(글);
+      if (값들 && 값들.length) { for (const 값 of 값들) 훑기(값); return; }
+    }
+    훑기(글);
+  };
   for (const 뿌리 of 뿌리들) {
     let st;
     try { st = fs.lstatSync(뿌리); } catch { continue; }
-    if (st.isFile()) 읽기(뿌리, st.size);
+    if (st.isFile()) 읽기(뿌리, st.size, 칸정한열쇠.has(path.basename(뿌리)));
     else if (st.isDirectory()) {
       for (const f of 걷기(뿌리, new Set(['내부문서_보존_20261020', 'node_modules']))) {
         if (/\.(?:jsonl|md|enc|bin)$|manifest/i.test(f.rel)) continue; // 사용 기록 · 안내 글 · 암호문은 키가 아니다(오탐만 는다)
@@ -157,6 +167,21 @@ function 열쇠토큰모음(자리) {
     }
   }
   return { 모음, 지문: 지문.digest('hex') };
+}
+
+const 칸정한열쇠 = new Set(['client.json', 'drive-oauth.json']);
+const 비밀칸 = ['client_secret', 'refresh_token', 'access_token', 'token', 'id_token'];
+/** 구글 OAuth JSON({installed|web: {...}} 꼴 포함)에서 비밀 칸 값만 꺼낸다. JSON이 깨졌거나 객체가 아니면 null(통째로 훑는다). */
+function 비밀칸값(글) {
+  let 몸;
+  try { 몸 = JSON.parse(글); } catch { return null; }
+  if (!몸 || typeof 몸 !== 'object' || Array.isArray(몸)) return null;
+  const 값들 = [];
+  for (const 판 of [몸, 몸.installed, 몸.web]) {
+    if (!판 || typeof 판 !== 'object') continue;
+    for (const k of 비밀칸) if (typeof 판[k] === 'string' && 판[k]) 값들.push(판[k]);
+  }
+  return 값들;
 }
 
 const 토큰꼴 = /[A-Za-z0-9_\-.~+/=]{24,}/g;
@@ -186,8 +211,8 @@ function 판정(줄, 파일, 도구, 모음, 받은데이터) {
   const 경로 = `${줄.곳}/${rel}`;
   if (안올림이름.test(rel)) return { 까닭: 'not-for-plain', 갈곳: '' };
   if (도구.금지인가(rel) || 도구.금지인가(경로)) return { 까닭: 'credential-path', 갈곳: '열쇠' };
-  // 제미나이 · 구글 계정 인증 파일과 .gemini 아래 settings.json은 이름만으로 열쇠 쪽이다(내용 검사가 놓쳐도 평문으로 안 나간다).
-  if (/(?:^|\/)(?:oauth_creds\.json|google_accounts\.json|installation_id)$/i.test(rel) || (줄.곳 === 'gemini' && /(?:^|\/)settings\.json$/i.test(rel))) return { 까닭: 'credential-path', 갈곳: '열쇠' };
+  // 제미나이 · 구글 계정 인증 파일, 드라이브 전용 OAuth 토큰(drive-oauth.json)과 .gemini 아래 settings.json은 이름만으로 열쇠 쪽이다(내용 검사가 놓쳐도 평문으로 안 나간다).
+  if (/(?:^|\/)(?:oauth_creds\.json|google_accounts\.json|drive-oauth\.json|installation_id)$/i.test(rel) || (줄.곳 === 'gemini' && /(?:^|\/)settings\.json$/i.test(rel))) return { 까닭: 'credential-path', 갈곳: '열쇠' };
   if ((받은데이터 ? 받은데이터.length : 크기) > 큰파일) return { 까닭: 'over-10MiB', 갈곳: '작업기록' };
   let 데이터 = 받은데이터;
   if (!데이터) { try { 데이터 = fs.readFileSync(절대); } catch { return { 까닭: 'unreadable', 갈곳: '' }; } }
@@ -236,7 +261,7 @@ function 쓰기(파일, 값) {
 function 고르기(자리, 도구, 표, 옛캐시, 모음지문, 모음) {
   const 내보냄 = new Map(), 뺌 = [], 빈필수 = [], 새캐시 = {}, 오류 = [];
   // 검사 규칙이 바뀌면 캐시를 버려 전부 다시 본다(새 규칙에 걸린 파일이 옛 허용으로 남지 않게) — 이 파일의 규칙까지 지문에 넣는다.
-  const 내규칙 = crypto.createHash('sha256').update([더한서명, 그림글꼴, 안올림이름, 판정, 열쇠토큰인가].map(String).join('\n')).digest('hex');
+  const 내규칙 = crypto.createHash('sha256').update([더한서명, 그림글꼴, 안올림이름, 판정, 열쇠토큰인가, 비밀칸값, 비밀칸.join(',')].map(String).join('\n')).digest('hex');
   const 판 = `${도구.POLICY_FINGERPRINT || ''}|${내규칙}|${모음지문}`;
   const 같은판 = 옛캐시.판 === 판;
   for (const 줄 of 표) {
@@ -564,4 +589,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { 범위표, 판정, 고르기, 맞추기, 돌리기, 집자리, 열쇠값이들었나, 열쇠토큰인가, 토큰해시, 거울준비, 더한서명, 윈도우기록 };
+module.exports = { 범위표, 판정, 고르기, 맞추기, 돌리기, 집자리, 열쇠값이들었나, 열쇠토큰인가, 토큰해시, 열쇠토큰모음, 거울준비, 더한서명, 윈도우기록 };

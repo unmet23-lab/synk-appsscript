@@ -9,7 +9,9 @@ import sys
 import tarfile
 import tempfile
 import time
+import stat
 import unittest
+from unittest import mock
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -1005,6 +1007,35 @@ class Extract(Base):
         self.assertEqual(target.read_text(encoding='utf-8'), '먼저 온 판')
         self.assertTrue(partial.exists())
 
+    def test_partial_is_created_private_with_excl(self):
+        # 복원 임시 파일은 처음부터 0600 · O_EXCL로 만든다(POSIX umask 022에서 비밀 파일이 0644로 보이는 순간이 없게, GA4)
+        real_open, real_fchmod = os.open, getattr(os, 'fchmod', None)
+        opened, chmods = [], []
+
+        def spy_open(path, flags, mode=0o777, *a, **k):
+            if str(path).endswith('.part'):
+                opened.append((Path(path), flags, mode))
+            return real_open(path, flags, mode, *a, **k)
+
+        def spy_fchmod(fd, mode):
+            chmods.append(mode)
+            if real_fchmod:
+                real_fchmod(fd, mode)
+
+        with mock.patch.object(M.os, 'open', spy_open), mock.patch.object(M.os, 'fchmod', spy_fchmod, create=True):
+            counts = M.extract(self.archive([('.synk-drive-77yuhbs/drive-oauth.json', b'{"refresh_token": "x"}'), ('b.txt', b'y')]), self.home)
+        self.assertEqual(counts['풀림'], 2)
+        self.assertEqual(len(opened), 2)
+        for path, flags, mode in opened:
+            self.assertEqual(mode, 0o600)
+            self.assertTrue(flags & os.O_CREAT and flags & os.O_EXCL and flags & os.O_WRONLY)
+            self.assertRegex(path.name, r'\.복원\d+\.[0-9a-f]{8}\.part$')
+            self.assertFalse(path.exists())
+        self.assertEqual(chmods, [0o600, 0o600])
+        self.assertEqual((self.home / '.synk-drive-77yuhbs' / 'drive-oauth.json').read_bytes(), b'{"refresh_token": "x"}')
+        if os.name != 'nt':
+            self.assertEqual(stat.S_IMODE((self.home / 'b.txt').stat().st_mode), 0o600)
+
     def test_manifest_mismatch_removes_file_so_older_part_can_fill(self):
         import hashlib
         manifest = json.dumps([['좋음.txt', 2, hashlib.sha256(b'ok').hexdigest()], ['나쁨.txt', 3, 'f' * 64]]).encode('utf-8')
@@ -1818,6 +1849,136 @@ class Drill(Base):
         self.assertNotEqual(done.returncode, 0)
         self.assertFalse(folder.exists())
         self.assertFalse(json.loads((M.state_root(self.home) / '복원시험.json').read_text(encoding='utf-8'))['성공'])
+
+
+class DriveCred(Base):
+    """전용 OAuth 토큰(drive-oauth.json)이 먼저고, 없을 때만 .clasprc.json. 전용 파일에 흠이 있으면 clasp로 넘어가지 않고 멈춘다(시험용 가짜 값)."""
+    OAUTH = {'client_id': 'oid.apps.googleusercontent.com', 'client_secret': 'osecret', 'refresh_token': 'orefresh'}
+    CLASP = {'client_id': 'cid', 'client_secret': 'csecret', 'refresh_token': 'crefresh'}
+
+    def setUp(self):
+        super().setUp()
+        self.D = sys.modules['드라이브']
+
+    def oauth(self, rel, body):
+        return self.write(rel, body if isinstance(body, str) else json.dumps(body))
+
+    def clasp(self, rel):
+        return self.write(rel, json.dumps({'tokens': {'default': {**self.CLASP, 'access_token': 'x'}}}))
+
+    def test_read_oauth_ok_and_broken(self):
+        good = self.oauth('a/drive-oauth.json', {**self.OAUTH, 'email': '77yuhbs@gmail.com'})
+        self.assertEqual(self.D.read_oauth(good), self.OAUTH)
+        bad = [{k: v for k, v in self.OAUTH.items() if k != 'refresh_token'}, {**self.OAUTH, 'client_secret': '   '},
+               {**self.OAUTH, 'client_id': ''}, {**self.OAUTH, 'refresh_token': 123}, {**self.OAUTH, 'client_secret': None}, ['배열'], '{깨진 json']
+        for i, body in enumerate(bad):
+            with self.subTest(i=i):
+                with self.assertRaisesRegex(ValueError, 'DRIVE_OAUTH_INVALID') as got:
+                    self.D.read_oauth(self.oauth(f'b{i}/drive-oauth.json', body))
+                self.assertEqual(str(got.exception), 'DRIVE_OAUTH_INVALID')
+
+    def test_read_cred_prefers_oauth_then_falls_back(self):
+        primary = self.home / 'p' / 'drive-oauth.json'
+        fallback = self.clasp('p/.clasprc.json')
+        self.assertEqual(self.D.read_cred(primary, fallback), self.CLASP)
+        self.oauth('p/drive-oauth.json', self.OAUTH)
+        self.assertEqual(self.D.read_cred(primary, fallback), self.OAUTH)
+        self.assertEqual(self.D.read_clasp(fallback), self.CLASP)  # 옛 함수는 그대로다
+        with self.assertRaises(FileNotFoundError):
+            self.D.read_cred(self.home / '없음' / 'drive-oauth.json')
+        with self.assertRaises(FileNotFoundError):
+            self.D.read_cred(self.home / '없음' / 'drive-oauth.json', self.home / '없음' / '.clasprc.json')
+
+    def test_broken_oauth_never_falls_back(self):
+        fallback = self.clasp('p/.clasprc.json')
+        for i, body in enumerate(['', '{깨짐', {**self.OAUTH, 'refresh_token': ''}]):
+            primary = self.oauth(f'p{i}/drive-oauth.json', body)
+            with self.subTest(i=i), self.assertRaisesRegex(ValueError, 'DRIVE_OAUTH_INVALID'):
+                self.D.read_cred(primary, fallback)
+
+    def test_unreadable_oauth_never_falls_back(self):
+        # 3.14의 Path.exists()는 PermissionError를 False로 삼킨다. lstat이 권한 오류면 clasp로 넘어가지 않고 멈춘다(GA6)
+        fallback = self.clasp('p/.clasprc.json')
+        primary = self.oauth('p/drive-oauth.json', self.OAUTH)
+        real = os.lstat
+        for err in (PermissionError(13, '권한 없음'), NotADirectoryError(20, '폴더 아님')):
+            def fake(path, *a, **k):
+                if Path(path) == primary:
+                    raise err
+                return real(path, *a, **k)
+            with self.subTest(err=type(err).__name__), mock.patch.object(self.D.os, 'lstat', fake):
+                with self.assertRaises(ValueError) as got:
+                    self.D.read_cred(primary, fallback)
+                self.assertEqual(str(got.exception), 'DRIVE_OAUTH_INVALID')
+
+    def test_broken_symlink_never_falls_back(self):
+        fallback = self.clasp('p/.clasprc.json')
+        link = self.home / 'p' / 'drive-oauth.json'
+        try:
+            os.symlink(self.home / '사라진곳' / 'drive-oauth.json', link)
+        except (OSError, NotImplementedError) as e:
+            self.skipTest(f'심볼릭 링크를 만들 수 없다: {e}')
+        self.assertFalse(link.exists())
+        with self.assertRaisesRegex(ValueError, 'DRIVE_OAUTH_INVALID'):
+            self.D.read_cred(link, fallback)
+
+    def context_creds(self):
+        Drive = self.D.Drive
+        real_check, real_hotspot = Drive.check_account, self.D.on_hotspot
+        Drive.check_account = lambda drive: None
+        self.D.on_hotspot = lambda *a, **k: False
+        try:
+            ctx = M.make_context(self.home, big=False)
+            ctx.yuhbs.drive.rate.stop.set()
+            unmet = ctx.unmet23.drive_factory()
+            return ctx.yuhbs.drive.cred, unmet.cred if unmet else None
+        finally:
+            Drive.check_account, self.D.on_hotspot = real_check, real_hotspot
+
+    def test_make_context_uses_oauth_first_and_clasp_otherwise(self):
+        self.clasp('.synk-drive-77yuhbs/.clasprc.json')
+        self.clasp('.clasprc.json')
+        self.assertEqual(self.context_creds(), (self.CLASP, self.CLASP))
+        other = {**self.OAUTH, 'refresh_token': 'unmet-refresh'}
+        self.oauth('.synk-drive-77yuhbs/drive-oauth.json', self.OAUTH)
+        self.oauth('.synk-drive-unmet23/drive-oauth.json', other)
+        self.assertEqual(self.context_creds(), (self.OAUTH, other))
+
+    def test_make_context_fails_closed_on_broken_oauth(self):
+        self.clasp('.synk-drive-77yuhbs/.clasprc.json')
+        self.clasp('.clasprc.json')
+        self.oauth('.synk-drive-77yuhbs/drive-oauth.json', {**self.OAUTH, 'client_secret': ''})
+        with self.assertRaisesRegex(ValueError, 'DRIVE_OAUTH_INVALID'):
+            self.context_creds()
+        # unmet23 쪽 전용 토큰이 깨지면 clasp로 넘어가지 않고 드라이브 대조를 끈다(None)
+        (self.home / '.synk-drive-77yuhbs' / 'drive-oauth.json').unlink()
+        self.oauth('.synk-drive-unmet23/drive-oauth.json', '{깨짐')
+        self.assertEqual(self.context_creds(), (self.CLASP, None))
+
+    def drive_roots(self):
+        return [r for r in M.define_bundles(self.home)['열쇠'].roots
+                if Path(r.path).relative_to(self.home).as_posix().startswith('.synk-drive-')]
+
+    def test_key_bundle_takes_dedicated_oauth_files(self):
+        wanted = ['.synk-drive-77yuhbs/.clasprc.json', '.synk-drive-77yuhbs/client.json', '.synk-drive-77yuhbs/drive-oauth.json',
+                  '.synk-drive-unmet23/drive-oauth.json']
+        for rel in wanted:
+            self.write(rel, '{}')
+        roots = self.drive_roots()
+        self.assertEqual([Path(r.path).name for r in roots], ['.synk-drive-77yuhbs', '.synk-drive-unmet23'])
+        self.assertFalse(next(r for r in roots if Path(r.path).name == '.synk-drive-unmet23').required)
+        problems = []
+        picked = sorted(r[1] for r in M.select(M.Bundle('열쇠', 'whole', ('77yuhbs',), roots=roots), self.home, problems))
+        self.assertEqual(picked, sorted(wanted))
+        self.assertEqual(problems, [])
+        self.assertIn('**/drive-oauth.json', M.SECRET_LIKE_GLOBS)
+
+    def test_key_bundle_ok_without_unmet23_folder(self):
+        self.write('.synk-drive-77yuhbs/drive-oauth.json', '{}')
+        problems = []
+        picked = [r[1] for r in M.select(M.Bundle('열쇠', 'whole', ('77yuhbs',), roots=self.drive_roots()), self.home, problems)]
+        self.assertEqual(picked, ['.synk-drive-77yuhbs/drive-oauth.json'])
+        self.assertEqual(problems, [])
 
 
 if __name__ == '__main__':
