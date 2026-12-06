@@ -173,12 +173,16 @@ function sayBlock(item) {
   cancelRec = () => {
     waitId += 1;
     if (rec) {
-      clearTimeout(rec.timer);
-      rec.recorder.onstop = null;
-      if (rec.recorder.state !== 'inactive') { try { rec.recorder.stop(); } catch {} }
-      stopStream(rec.stream);
-      rec = null;
-      if (myUrl) showAfter(false); else showIdle();
+      if (rec.stopping) {
+        rec.quiet = true;
+      } else {
+        clearTimeout(rec.timer);
+        rec.recorder.onstop = null;
+        if (rec.recorder.state !== 'inactive') { try { rec.recorder.stop(); } catch {} }
+        stopStream(rec.stream);
+        rec = null;
+        if (myUrl) showAfter(false); else showIdle();
+      }
     } else if (slot.querySelector('.rec-wait')) {
       if (myUrl) showAfter(false); else showIdle();
     }
@@ -227,7 +231,7 @@ function sayBlock(item) {
     } catch {
       clearTimeout(hint);
       if (gen !== sayGen || myWait !== waitId) return;
-      slot.replaceChildren(h('p', { class: 'rec-wait' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
+      slot.replaceChildren(h('p', { class: 'rec-denied' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
       return;
     }
     clearTimeout(hint);
@@ -237,28 +241,33 @@ function sayBlock(item) {
     let recorder;
     try { recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined); } catch {
       stopStream(stream);
-      slot.replaceChildren(h('p', { class: 'rec-wait' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
+      slot.replaceChildren(h('p', { class: 'rec-denied' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
       return;
     }
     const chunks = [];
     recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     recorder.onstop = () => {
       stopStream(stream);
+      const quiet = Boolean(rec && rec.recorder === recorder && rec.quiet);
       if (rec && rec.recorder === recorder) { clearTimeout(rec.timer); rec = null; }
       if (gen !== sayGen) return;
       releaseMyUrl();
       myUrl = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType || type || 'audio/webm' }));
       showAfter(false);
-      compare();
+      if (!quiet) compare();
     };
     // 녹음이 실제로 시작된 뒤에만 「멈추기」와 6초 타이머를 건다. 시작이 실패하면 마이크를 곧바로 닫는다
     try { recorder.start(); } catch {
       recorder.onstop = null;
       stopStream(stream);
-      slot.replaceChildren(h('p', { class: 'rec-wait' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
+      slot.replaceChildren(h('p', { class: 'rec-denied' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
       return;
     }
-    const stop = () => { if (recorder.state !== 'inactive') recorder.stop(); stopStream(stream); };
+    const stop = () => {
+      if (rec && rec.recorder === recorder) { clearTimeout(rec.timer); rec.stopping = true; }
+      if (recorder.state !== 'inactive') recorder.stop();
+      stopStream(stream);
+    };
     const bar = h('span', { class: 'rec-bar', role: 'status', 'aria-label': '녹음 중, 6초 뒤에 자동으로 멈춰요' }, h('i', { style: `animation-duration:${REC_MAX}ms` }));
     const stopBtn = h('button', { type: 'button', class: 'rec-go on', onclick: stop }, icon('stop'), '멈추기', h('span', { class: 'en', lang: 'en' }, 'Stop'));
     slot.replaceChildren(stopBtn, bar, note());

@@ -490,6 +490,49 @@ test('녹음 중에 「천천히」나 「듣기」를 누르면 녹음을 취�
   assert.deepEqual(played, ['slow.mp3'], '천천히 음원이 이어 듣기에 덮이지 않고 재생되어야 한다');
 });
 
+test('멈추기 직후 onstop 전에 「듣기」를 눌러도 녹음 보관과 결과 단추가 유지된다(r4-GA1)', async () => {
+  const from = appSource.indexOf('// ── 듣기와 내 목소리');
+  const to = appSource.indexOf('let items = [];');
+  const played = [];
+  let pendingStop = null;
+  class FakeAudio { constructor() { this.src = ''; } pause() {} removeAttribute(n) { if (n === 'src') this.src = ''; } load() {} play() { played.push(this.src); return Promise.resolve(); } }
+  class Node {
+    constructor(tag, attrs, kids) { this.tag = tag; this.attrs = attrs || {}; this.kids = []; this.isConnected = true; this.replaceChildren(...kids); }
+    replaceChildren(...kids) { this.kids = kids.flat().filter((x) => x != null && x !== false); }
+    after() {}
+    get classes() { return String(this.attrs.class || '').split(/\s+/); }
+    *walk() { for (const k of this.kids) if (k instanceof Node) { yield k; yield* k.walk(); } }
+    querySelector(sel) { const want = sel.split('.').filter(Boolean); for (const n of this.walk()) if (want.every((c) => n.classes.includes(c))) return n; return null; }
+    get text() { return this.kids.map((k) => (k instanceof Node ? k.text : String(k))).join(''); }
+    button(label) { for (const n of this.walk()) if (n.tag === 'button' && n.text.includes(label)) return n; return null; }
+  }
+  class AsyncRecorder {
+    constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; pendingStop = () => { this.ondataavailable({ data: { size: 1 } }); if (this.onstop) this.onstop(); }; }
+    static isTypeSupported() { return true; }
+  }
+  const h = (tag, attrs, ...kids) => new Node(tag, attrs, kids);
+  const ctx = vm.createContext({
+    Audio: FakeAudio, MediaRecorder: AsyncRecorder, Blob: class {}, h, en: (t) => h('span', { class: 'en' }, t), icon: () => null,
+    window: { MediaRecorder: AsyncRecorder },
+    navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } },
+    URL: { createObjectURL: () => 'blob:kept', revokeObjectURL() {} }, setTimeout, clearTimeout,
+  });
+  const { sayBlock } = vm.runInContext(`${appSource.slice(from, to)}\n;({ sayBlock })`, ctx);
+  const [, listen, , slot] = sayBlock({ example: { say: '가', audio: { normal: 'native.mp3' } } });
+  slot.button('내 목소리로 말해 보기').attrs.onclick();
+  await tick();
+  slot.button('멈추기').attrs.onclick();
+  listen.button('듣기').attrs.onclick();
+  await tick();
+  assert.deepEqual(played, ['native.mp3']);
+  pendingStop();
+  await tick();
+  assert.ok(slot.button('둘 다 다시 듣기'), 'onstop 완료 뒤 녹음 결과 단추가 유지되어야 한다');
+  assert.deepEqual(played, ['native.mp3'], '자동 이어 듣기가 듣기를 덮지 않아야 한다');
+});
+
 test('화면 문구에 가운뎃점과 줄표를 쓰지 않는다', () => {
   for (const [, text] of appSource.matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)) {
     assert.ok(!/[·—]/.test(text), text);

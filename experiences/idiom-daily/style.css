@@ -120,9 +120,9 @@ main{max-width:520px;margin:0 auto;padding:18px 20px calc(36px + env(safe-area-i
 @keyframes fill{to{transform:scaleX(1)}}
 .rec-note{margin:8px 0 0;font-size:12px;line-height:1.5;font-weight:650;color:var(--muted)}
 .rec-note .en{margin-top:1px;font-size:11px}
-.rec-wait{margin:0;font-size:15px;line-height:1.5;font-weight:750;color:var(--ink)}
+.rec-wait,.rec-denied{margin:0;font-size:15px;line-height:1.5;font-weight:750;color:var(--ink)}
 .rec-hint{margin:6px 0 0;font-size:13px;line-height:1.5;font-weight:650;color:var(--muted)}
-.rec-wait .en,.rec-hint .en{font-size:12px}
+.rec-wait .en,.rec-denied .en,.rec-hint .en{font-size:12px}
 .src{display:inline-block;margin-top:12px;padding:4px 0;font-size:12px;font-weight:650;color:var(--muted);text-decoration:none}
 .src:hover{color:var(--ink)}
 
