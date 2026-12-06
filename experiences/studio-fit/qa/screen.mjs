@@ -146,8 +146,8 @@ async function verify(width, height, storageBlocked = false) {
     assert.deepEqual(await page.locator('.questions > .q').evaluateAll((els) => els.map((el) => el.className)), ['q is-next', 'q', 'q', 'q']);
     assert.equal(await page.locator('.q-next-cue').count(), 0, '남은 물음이 여럿이면 즉시 결과 안내 없음');
     // 03 예산 감각: 숫자와 단위를 나눠 숫자는 굵고 크게, 단위는 가볍고 옅게(칸 글은 원문 그대로)
-    assert.deepEqual(await page.locator('.g-budget .opt-label').allTextContents(), ['9.9만원부터', '39만원부터', '89만원부터', '199만원부터', '250만원부터', '아직 잘 모르겠어요']);
-    assert.deepEqual(await page.locator('.g-budget .opt-num').allTextContents(), ['9.9', '39', '89', '199', '250']);
+    assert.deepEqual(await page.locator('.g-budget .opt-label').allTextContents(), ['9.9만원부터', '29만원부터', '59만원부터', '149만원부터', '250만원부터', '아직 잘 모르겠어요']);
+    assert.deepEqual(await page.locator('.g-budget .opt-num').allTextContents(), ['9.9', '29', '59', '149', '250']);
     assert.deepEqual(await page.locator('.g-budget .opt-unit').allTextContents(), Array(5).fill('만원부터'));
     assert.deepEqual(await page.evaluate(() => ['.g-budget .opt-num', '.g-budget .opt-unit'].map((s) => { const c = getComputedStyle(document.querySelector(s)); return [c.fontSize, c.fontWeight, c.color]; })),
       [['19px', '800', 'rgb(11, 27, 48)'], ['13.5px', '500', 'rgba(11, 27, 48, 0.64)']]);
@@ -244,7 +244,7 @@ async function verify(width, height, storageBlocked = false) {
     assert.ok(!(await radio('budget:b99').getAttribute('class')).includes('dim'));
     // 고르기 2, 3
     await radio('place:short').click();
-    await radio('budget:b39').click();
+    await radio('budget:b29').click();
     assert.equal((await page.locator('.progress-text').textContent()).trim(), '3 / 4 고름');
     assert.equal(await page.locator('.live-spec').count(), 0, '왼쪽 열 요약 흰 카드 없음');
     assert.equal(await page.locator('.progress-next').isVisible(), width < 960);
@@ -278,7 +278,7 @@ async function verify(width, height, storageBlocked = false) {
       assert.deepEqual(await page.locator('.count-bar span').evaluateAll((els) => els.map((el) => el.className)), ['on', 'on', 'on', '']);
       assert.equal((await page.locator('.count-next').innerText()).trim(), '04 남길 느낌을 고르면 바로 결과가 열려요');
       assert.ok(!/\b0[1-4]\b.*\b0[1-4]\b/s.test(await count.innerText()), '왼쪽 열은 단계 번호를 나열하지 않는다');
-      assert.ok(!/숏폼|39만원/.test(await count.innerText()), '지표가 오른쪽 선택 값을 되풀이하지 않는다');
+      assert.ok(!/숏폼|29만원/.test(await count.innerText()), '지표가 오른쪽 선택 값을 되풀이하지 않는다');
       assert.deepEqual(await page.locator('.pick-intro h1').evaluate((el) => { const c = getComputedStyle(el); return [c.fontSize, c.lineHeight, c.letterSpacing]; }), ['34px', '42.16px', '-1.36px']);
     }
     // 짧은 선택지는 알약 홈, 설명이 붙는 칸은 단정한 모서리
@@ -309,7 +309,7 @@ async function verify(width, height, storageBlocked = false) {
     await page.locator('#memo').waitFor({ state: 'attached' });
     assert.equal((await page.locator('h1').innerText()).trim(), '제품 광고 맞춤 진단 결과');
     assert.equal(await page.locator('.main-name').innerText(), '15초 세로 광고');
-    assert.equal(await page.locator('.price').innerText(), '39만원부터');
+    assert.equal(await page.locator('.price').innerText(), '29만원부터');
     assert.ok((await page.locator('.facts').innerText()).includes('제품 광고 사진 5장'));
     assert.ok((await page.locator('.facts').innerText()).includes('첫 컷에 제품이 쓰이는 장면을 크게 보여 주고 마지막에 제품 이름을 또렷하게 남기는 구성'));
     assert.ok(!(await page.locator('.facts').innerText()).includes('의뢰서 느낌'), '화면에는 의뢰서용 괄호 문구가 없다');
@@ -343,7 +343,7 @@ async function verify(width, height, storageBlocked = false) {
     // 준비물 표시는 검은 숫자 동그라미가 아닌 배경 없는 얇은 체크
     assert.deepEqual(await page.locator('.mats li').first().evaluate((el) => { const c = getComputedStyle(el, '::before'); return [c.content, c.backgroundColor, c.borderRadius]; }), ['""', 'rgba(0, 0, 0, 0)', '0px']);
     // 첫인상: 제목 바로 아래 한 줄 요약, 그 아래 추천 구성. 조건 칸은 접혀 있다.
-    assert.deepEqual(await page.locator('.change-sum .sum-item').allInnerTexts(), ['제품 광고(기타)', '숏폼 9:16', '39만원부터', '한눈에 시선 끌게']);
+    assert.deepEqual(await page.locator('.change-sum .sum-item').allInnerTexts(), ['제품 광고(기타)', '숏폼 9:16', '29만원부터', '한눈에 시선 끌게']);
     // 조각 사이에는 구분 기호 · 배경 알약 · 테두리가 없어 줄이 바뀌어도 기호가 홀로 남지 않는다
     assert.ok(!(await page.locator('.change-sum').textContent()).includes('·'), '조건 요약에 가운뎃점 없음');
     assert.ok(await page.locator('.change-sum .sum-item').evaluateAll((els) => els.every((el) => { const c = getComputedStyle(el); const b = getComputedStyle(el, '::before');
@@ -392,7 +392,7 @@ async function verify(width, height, storageBlocked = false) {
       ['제품 실물 사진(앞·옆·뒤, 밝은 곳에서)', '로고 원본 파일(배경 없는 큰 이미지)', '꼭 넣을 제품 설명 한 줄과 판매 주소']);
     assert.ok(!(await page.locator('#memo').textContent()).includes('알아 둘 것'), '메모가 주의 카드를 되풀이하지 않는다');
     assert.equal(await page.locator('.price-note').innerText(), '예상 정가 범위이며 지금은 결제하지 않습니다. 최종 금액과 일정은 의뢰서 확인 뒤 담당자가 안내합니다.');
-    assert.equal(await page.locator('.warns li').count(), 2);
+    assert.equal(await page.locator('.warns li').count(), 4);
 
     // 조건 바꾸기: 펼친 뒤 고르면 그 자리에서 다시 계산된다
     await button('조건 바꾸기').click();
@@ -400,7 +400,7 @@ async function verify(width, height, storageBlocked = false) {
     assert.equal(await page.locator('#change-toggle').getAttribute('aria-expanded'), 'true');
     assert.equal(await page.locator('.change .change-row').count(), 5);
     await page.locator('.change [data-key="ind:food"]').click();
-    assert.equal(await page.locator('.warns li').count(), 3);
+    assert.equal(await page.locator('.warns li').count(), 5);
     assert.equal(await page.locator('.warns li').last().locator('.warn-main').innerText(), '식품·건강기능식품은 가상 전문가가 보증하거나 추천하는 표현을 쓸 수 없습니다.');
     assert.equal(await page.locator('.warns li').last().locator('.warn-ref').innerText(), '2026-11-27 시행 식품표시광고법 개정');
     assert.ok(WARNINGS.food.includes('(2026-11-27 시행 식품표시광고법 개정)'));
@@ -408,8 +408,8 @@ async function verify(width, height, storageBlocked = false) {
     assert.equal(mainColor, 'rgb(11, 27, 48)');
     assert.notEqual(refColor, mainColor);
     assert.ok((await page.locator('#memo').textContent()).includes('식품/건강기능식품'));
-    await page.locator('.change [data-key="budget:b89"]').click();
-    assert.equal(await page.locator('.price').innerText(), '89만원부터');
+    await page.locator('.change [data-key="budget:b59"]').click();
+    assert.equal(await page.locator('.price').innerText(), '59만원부터');
     assert.equal((await page.locator('h1').innerText()).trim(), '제품 광고 맞춤 진단 결과');
     await page.locator('.change [data-key="place:photo"]').click();
     await page.locator('.notice').getByText('영상과 사진 안을 함께').waitFor();
@@ -417,20 +417,20 @@ async function verify(width, height, storageBlocked = false) {
     await page.locator('.change [data-key="cat:app"]').click();
     assert.equal(await page.locator('#change-panel').isVisible(), true, '다시 계산해도 펼침 유지');
     assert.equal(await page.locator('.change .g-ind').count(), 0);
-    assert.equal(await page.locator('.warns li').count(), 2);
+    assert.equal(await page.locator('.warns li').count(), 4);
     await page.locator('.change [data-key="budget:b99"]').click();
     await page.locator('.reason').getByText('제품 광고 전용').waitFor();
     assert.equal(await page.locator('.notice').count(), 0, '제품 전용 안내는 설명 한 줄로만(되풀이 없음)');
-    assert.equal(await page.locator('.price').innerText(), '39만원부터');
+    assert.equal(await page.locator('.price').innerText(), '29만원부터');
     assert.equal((await page.locator('h1').innerText()).trim(), '앱/웹 서비스 맞춤 진단 결과');
     assert.equal(await page.locator('.reason').innerText(), '제품 광고 사진 5장은 제품 광고 전용이라, 영상으로 가장 가볍게 시작하는 15초 세로 광고를 골랐어요.');
     await page.locator('.change [data-key="cat:product"]').click();
     await page.locator('.change [data-key="ind:food"]').click();
-    await page.locator('.change [data-key="budget:b39"]').click();
+    await page.locator('.change [data-key="budget:b29"]').click();
     await page.locator('.change [data-key="place:short"]').click();
-    assert.equal(await page.locator('.price').innerText(), '39만원부터');
-    assert.equal(await page.locator('.warns li').count(), 3);
-    assert.deepEqual(await page.locator('.change-sum .sum-item').allInnerTexts(), ['제품 광고(식품/건강기능식품)', '숏폼 9:16', '39만원부터', '한눈에 시선 끌게']);
+    assert.equal(await page.locator('.price').innerText(), '29만원부터');
+    assert.equal(await page.locator('.warns li').count(), 5);
+    assert.deepEqual(await page.locator('.change-sum .sum-item').allInnerTexts(), ['제품 광고(식품/건강기능식품)', '숏폼 9:16', '29만원부터', '한눈에 시선 끌게']);
     // 펼친 상태에서도 모든 칸 글자가 다 보이고 옆으로 밀거나 넘치지 않는다
     await page.evaluate(() => window.scrollTo(0, 0));
     await view('02-조건펼침', { 칸: '.change .opt-label' });

@@ -46,6 +46,21 @@
     consentLine: '동의: 주간 요약 메일 수신(웹북 안내 v1)',
   };
 
+  // 사전예약 판의 이메일 접수(12-07). 폼 · 고정 값은 위 FORM을 그대로 쓰고, 문의 내용 첫 줄의 표시와 동의 줄만 다르다.
+  // 사전예약 판 빌드는 copy.js를 싣지 않는다(열람 코드 해시가 사전예약 판에 실리지 않게). build.mjs가 FORM과 이 묶음만 골라 쪽에 넣는다.
+  const PRE_FORM = {
+    marker: '[AI 매뉴얼 시즌 1 사전예약]',
+    consentLine: '동의: 출시와 시즌 1 시작 안내 회신(사전예약 안내 v1)',
+    T: {
+      sending: '보내는 중',
+      send: '시즌 1 사전예약 신청하기',
+      errEmail: '이메일 주소를 다시 확인해 주세요.',
+      errConsent: '개인정보 수집과 이용에 동의해 주셔야 신청할 수 있어요.',
+      errSend: '보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. 계속 안 되면 hello@synk.im으로 메일을 보내 주세요.',
+      done: '신청했습니다. 출시와 시즌 1 시작 소식을 {email} 주소로 가장 먼저 보내 드립니다.',
+    },
+  };
+
   // 구매처. 주소가 정해지고, 크몽 독자에게 다른 판매처 링크를 보여도 되는지 유호님께 여쭌 뒤에 켠다(설계 D3).
   const BUY = { open: false, links: [] };
 
@@ -146,7 +161,7 @@
     email: '이메일',
     emailPlaceholder: 'name@example.com',
     mailPrivacy: '모으는 것은 이메일과 신청 표시, 신청 시각입니다. 매주 월요일 매뉴얼 3줄 요약과 웹북 링크를 보내는 데만 쓰고, 광고 메일은 보내지 않습니다. 언제든 hello@synk.im으로 수신 거부와 삭제를 요청할 수 있습니다. Google Forms로 접수 · 보관됩니다.',
-    privacyLink: '개인정보 처리방침',
+    privacyLink: '개인정보처리방침',
     consent: '위 안내를 읽고, 주간 요약 메일을 받기 위한 개인정보 수집 · 이용에 동의합니다.',
     send: '신청하기',
     sending: '보내는 중',
@@ -156,5 +171,5 @@
     done: '신청했어요. 다음 월요일부터 {email}로 보내 드립니다.',
   };
 
-  return { BOOK, PREORDER, READER, STORE, MAIL, FORM, BUY, KIT, LIGHTS, T };
+  return { BOOK, PREORDER, READER, STORE, MAIL, FORM, PRE_FORM, BUY, KIT, LIGHTS, T };
 });

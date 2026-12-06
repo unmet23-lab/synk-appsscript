@@ -2,14 +2,18 @@
 import {
   STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, DEFAULT_INDUSTRY, PLACES, BUDGETS, FEELS,
   PRODUCTS, DIRECTIONS, DISPLAY_DIRECTIONS, PHOTO_DIRECTIONS, MATERIALS, WARNINGS, NOTICES, REASONS, CAT_REASONS,
-  BUDGET_SHORT_TARGETS, BUDGET_SHORT_TAILS, PRICE_NOTE,
-} from './data.mjs';
+  BUDGET_SHORT_TARGETS, BUDGET_SHORT_TAILS, PRICE_NOTE, LEGACY_BUDGETS,
+} from './data.mjs?v=2';
+import { auditText } from './audit.mjs?v=2';
 
 const ids = (list) => list.map((x) => x.id);
 const labelOf = (list, id) => list.find((x) => x.id === id)?.label || '';
-const BIG_BUDGETS = ['b89', 'b199', 'b250'];
+const BIG_BUDGETS = ['b59', 'b149', 'b250'];
 
-/** 고른 값 정리: 모르는 값은 버리고, 제품 광고의 업종은 기본값 「기타」로 채운다. */
+/** 예전 판의 예산 칸 이름은 같은 자리의 지금 칸으로 옮긴다(이 창에 남은 예전 기록이 깨지지 않게). */
+export const migrateBudget = (v) => (typeof v === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_BUDGETS, v) ? LEGACY_BUDGETS[v] : v);
+
+/** 고른 값 정리: 예전 예산 칸은 지금 칸으로 옮기고, 모르는 값은 버리고, 제품 광고의 업종은 기본값 「기타」로 채운다. */
 export function cleanPick(raw) {
   const p = raw && typeof raw === 'object' ? raw : {};
   const ok = (v, list) => (ids(list).includes(v) ? v : null);
@@ -17,7 +21,7 @@ export function cleanPick(raw) {
     cat: ok(p.cat, CATEGORIES),
     ind: ok(p.ind, INDUSTRIES) || DEFAULT_INDUSTRY,
     place: ok(p.place, PLACES),
-    budget: ok(p.budget, BUDGETS),
+    budget: ok(migrateBudget(p.budget), BUDGETS),
     feel: ok(p.feel, FEELS),
   };
 }
@@ -33,9 +37,9 @@ export function decide({ cat, place, budget }) {
   if (budget !== 'unknown') {
     if (budget === 'b99') {
       if (prod) { main = 'photo'; alt = 's15'; } else { main = 's15'; alt = 'd30'; notices.push('photoOnly'); }
-    } else if (budget === 'b39') { main = 's15'; alt = prod ? 'photo' : 'd30'; }
-    else if (budget === 'b89') { main = 'd30'; alt = 's15'; }
-    else if (budget === 'b199') { main = 'p60'; alt = 'd30'; }
+    } else if (budget === 'b29') { main = 's15'; alt = prod ? 'photo' : 'd30'; }
+    else if (budget === 'b59') { main = 'd30'; alt = 's15'; }
+    else if (budget === 'b149') { main = 'p60'; alt = 'd30'; }
     else { main = 'corp'; alt = 'p60'; }
     if (place === 'photo' && BIG_BUDGETS.includes(budget) && prod) { alt = 'photo'; notices.push('mixed'); }
   } else if (place === 'photo') {
@@ -120,6 +124,11 @@ export function memoOf(r) {
     `의뢰서: ${REQUEST_URL}`,
   ];
   return lines.join('\n');
+}
+
+/** 「이 내용으로 의뢰서 열기」에 붙일 글: 진단서와 준비 메모를 한 번에(진단 결과가 없으면 진단서만). */
+export function auditRequestText(audit, r) {
+  return r ? `${auditText(audit)}\n\n${memoOf(r)}` : auditText(audit);
 }
 
 /**

@@ -19,7 +19,7 @@ ALIAS = "SYNK Studio Fit Sans"
 
 def screen_chars():
     chars = set(range(32, 127))
-    for filename in ("index.html", "app.js", "core.mjs", "data.mjs"):
+    for filename in ("index.html", "app.js", "core.mjs", "data.mjs", "audit.mjs"):
         text = (SCREEN / filename).read_text(encoding="utf-8")
         chars.update(ord(c) for c in text if ord(c) >= 32)
     return chars

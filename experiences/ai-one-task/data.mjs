@@ -6,7 +6,7 @@ export const TRIED_ON = '2026-12-03';
 
 export const ROLES = [
   { id: 'office', label: '사무직', tasks: ['report', 'minutes', 'email', 'table'] },
-  { id: 'shop', label: '가게 사장님', tasks: ['reply', 'promo', 'table'] },
+  { id: 'shop', label: '가게 사장님', tasks: ['reply', 'promo', 'adCopy', 'table'] },
   { id: 'student', label: '학생', tasks: ['script', 'minutes', 'email'] },
   { id: 'teacher', label: '선생님', tasks: ['notice', 'email', 'minutes'] },
 ];
@@ -109,6 +109,21 @@ export const TASKS = {
     template: '우리 가게 홍보 글을 써 주세요.\n알릴 것: {news}\n올릴 곳: {where}\n제가 예전에 쓴 글입니다. 이 말투를 따라 써 주세요.\n「{voice}」\n최고, 1등, 무조건 같은 과장은 빼고, 짧게 세 가지로 써 주세요.\n가격, 기간, 메뉴 이름은 제가 쓴 그대로만 써 주세요.\n' + NO_MAKEUP,
     check: '가격, 할인 기간, 메뉴 이름을 보세요. 내 말투가 맞는지 소리 내어 읽어 보세요.',
     next: { field: 'voice', tip: '「내 말투 한 줄」에 예전 글을 한 줄 더 붙여 보세요.' },
+  },
+  // 광고 영상을 받은 가게 사장님이 올릴 때 쓰는 글(/studio/fit/의 영상 의뢰와 잇는다). 아직 직접 돌려 본 답이 없어 tried를 두지 않는다.
+  adCopy: {
+    triedRole: 'shop',
+    title: '받은 광고 영상의 업로드 문구',
+    sub: '완성된 광고 영상의 본문 두 가지, 해시태그 다섯 개, 댓글을 부르는 첫 질문을 1분 만에 뽑아요',
+    fields: [
+      { key: 'product', label: '제품 이름과 핵심 장점', example: '우리밀 통밀 쿠키, 국산 통밀로 매일 아침 굽고 한 봉지 120g' },
+      { key: 'where', label: '올릴 곳', keep: true, example: '인스타 릴스' },
+      { key: 'avoid', label: '피해야 할 과장 표현', keep: true, example: '치료, 완치, 100% 효과, 최고' },
+      { key: 'voice', label: '우리 브랜드 말투 한 줄', keep: true, example: '오늘도 갓 구운 냄새로 문을 열어요, 편하게 들러 주세요!' },
+    ],
+    template: '방금 받은 광고 영상을 올릴 때 쓸 글을 써 주세요.\n제품과 핵심 장점: {product}\n올릴 곳: {where}\n우리 브랜드 말투: 「{voice}」\n쓰지 않을 표현: {avoid}\n위 표현과 최고, 1등, 무조건 같은 과장은 빼고, 제가 적은 사실만 써 주세요.\n만들 것: 영상 본문 두 가지(각각 세 문장 안), 해시태그 다섯 개, 댓글을 부르는 첫 질문 하나.\n가격, 할인, 기간은 제가 적은 것만 그대로 써 주세요.\n' + NO_MAKEUP,
+    check: '제품 효능을 과장하거나 내가 적지 않은 할인·기간이 들어가지 않았는지 한 줄씩 확인해 보세요.',
+    next: { field: 'avoid', tip: '「피해야 할 과장 표현」에 우리 업종에서 조심할 말을 하나 더 적어 보세요.' },
   },
   notice: {
     triedRole: 'teacher',

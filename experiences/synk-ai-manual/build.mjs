@@ -3,6 +3,8 @@
 //   node experiences/synk-ai-manual/build.mjs --시험자료   test-fixtures/의 시험 자료로 qa/build/ai/manual/에 짓는다(공개하지 않는다).
 // 사전예약 판(copy.js PREORDER.on, 12-01): 시험 자료가 아닌 빌드는 index.html의 PRE 표식만 남긴 정적 쪽을 짓는다 — 자료 · 킷 · copy.js · manual.js를
 //   싣지 않고, 강의장 화면에 흐린 책(assets/book-blur.webp)과 「2027.2 출시 · 현재 사전예약 중」, 아래에 흐린 예시 화면(assets/peek-*.webp)을 둔다.
+//   12-07: 사전예약 판에도 이메일 접수(preorder.js, 폼 값은 copy.js FORM · PRE_FORM에서 골라 #pre-config로 넣는다)와 패치노트 맨 앞 주의
+//   「이번 주 실측 판결 샘플」 카드(정적 HTML)를 싣는다. copy.js(열람 코드 해시)와 책 본문 · 패치노트 파일은 여전히 싣지 않는다.
 //   그림은 art.py와 qa/엿보기.mjs로 만든다(README 「사전예약 판」). 시험 자료 빌드는 늘 책이 나온 뒤의 판(FULL)이다.
 //   --책판: PREORDER가 켜져 있어도 책 판(FULL)을 실제 자료로 qa/build-book/ai/manual/에 짓는다(12-04). dist/에는 짓지 않아 공개 도구가 올리는
 //   사전예약 판을 덮지 않고, --시험자료의 qa/build/와도 나눈다(설계 E4). SYNK_MANUAL_OUT=<폴더>: 그 폴더에 짓는다(시험용).
@@ -40,6 +42,28 @@ const pick = (src, keep) => {
 };
 
 const sha = buf => createHash('sha256').update(buf).digest('hex').slice(0, 12);
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** 사전예약 판의 「이번 주 실측 판결 샘플 미리보기」 카드 한 장(정적 HTML). */
+function sampleCard(w) {
+  const light = w.verdict.light;
+  return [
+    '      <section class="mn-sample" aria-labelledby="sample-title">',
+    '        <p class="mn-lbl">이번 주 실측 판결 샘플 미리보기</p>',
+    '        <div class="mn-sample-card">',
+    `          <p class="mn-sample-meta"><span class="mn-signal is-${esc(light)}">${esc(C.LIGHTS[light].label)}</span><span class="num">${esc(api.weekTitle(w.week, C.T))}</span><span class="num">${esc(api.fmtDate(w.published))} 발행</span></p>`,
+    `          <h3 id="sample-title" class="mn-sample-h">${esc(w.verdict.headline)}</h3>`,
+    `          <p class="mn-sample-b">${esc(w.verdict.body)}</p>`,
+    '          <dl class="mn-sample-dl">',
+    // 헛돈 경보는 이유(why)를 싣는다. 대신할 일(instead)은 「아래 레시피로…」처럼 웹북의 다음 칸을 가리켜 샘플 카드에서는 말이 끊긴다
+    `            <div><dt>헛돈 경보</dt><dd><b>${esc(w.waste.name)}</b><span>${esc(w.waste.why)}</span></dd></div>`,
+    // 레시피는 제목과 쓰는 때만. 요청문 첫 문장(「아래는…」)은 뒤 칸 없이 끊기므로 싣지 않는다
+    `            <div><dt>레시피 맛보기</dt><dd><b>${esc(w.recipe.title)}</b><span class="mn-taste">${esc(w.recipe.when)}</span></dd></div>`,
+    '          </dl>',
+    '          <p class="mn-sample-foot">책이 나오면 매주 월요일 이런 판결과 바로 복사해 쓰는 요청문 전체가 열립니다.</p>',
+    '        </div>',
+    '      </section>',
+  ].join('\n') + '\n';
+}
 const lf = s => s.replace(/\r\n/g, '\n');
 const fail = msg => { console.error(`[멈춤] ${msg}`); process.exit(1); };
 const run = (cmd, args) => {
@@ -54,10 +78,11 @@ const readJSON = (file, what) => {
 
 // 1) 자료 꼴 검사 — 사전예약 판은 책 자료를 싣지 않는다
 let patch = null, book = null, kit = null, zipFile = null;
+// 패치노트는 두 판 모두 읽는다(사전예약 판은 맨 앞 주로 샘플 카드 한 장만 짓고 파일은 싣지 않는다)
+patch = readJSON(path.join(DATA, 'patchnotes.json'), '패치노트');
+const pErr = api.validatePatchnotes(patch);
+if (pErr.length) fail('패치노트 꼴:\n  ' + pErr.join('\n  '));
 if (!PRE) {
-  patch = readJSON(path.join(DATA, 'patchnotes.json'), '패치노트');
-  const pErr = api.validatePatchnotes(patch);
-  if (pErr.length) fail('패치노트 꼴:\n  ' + pErr.join('\n  '));
   book = readJSON(path.join(DATA, 'book.json'), '책 본문(스위치 · 점검표 · 킷 안내)');
   const bErr = api.validateBook(book);
   if (bErr.length) fail('책 본문 꼴:\n  ' + bErr.join('\n  '));
@@ -104,6 +129,10 @@ write('manual.css', css);
 write('assets/hall.webp', fs.readFileSync(path.join(SRC, 'assets/hall.webp')));
 let patchText = '', kitText = '', zipBytes = null, copy = '';
 if (PRE) {
+  // 사전예약 접수 글. 원천 주석은 싣지 않는다(manual.css · index.html과 같다). 글꼴 글자 모으기에도 넣는다.
+  copy = lf(fs.readFileSync(path.join(SRC, 'preorder.js'), 'utf8')).replace(/\/\*[\s\S]*?\*\/\n?/g, '');
+  if (/READER|hashes|salt|book-data|pn-fallback/.test(copy)) fail('preorder.js에 책 판의 값이 들어 있어요');
+  write('preorder.js', copy);
   // 흐린 책(강의장 화면)과 흐린 예시 화면(아래 칸). 예시 글 자체는 싣지 않고 흐리게 구운 그림만 싣는다.
   for (const f of ['book-blur.webp', 'peek-wide.webp', 'peek-tall.webp']) {
     if (!fs.existsSync(path.join(SRC, 'assets', f))) fail(`사전예약 판 그림이 없어요: src/assets/${f} — art.py · qa/엿보기.mjs로 만든다`);
@@ -123,6 +152,13 @@ if (PRE) {
 
 // 4) 글꼴: 이 쪽에 쓰인 모든 글(뼈대 · 글 · 책 본문 · 패치노트 · 킷)
 let html = pick(lf(fs.readFileSync(path.join(SRC, 'index.html'), 'utf8')), PRE ? 'PRE' : 'FULL');
+if (PRE) {
+  // 이번 주 실측 판결 샘플(패치노트 맨 앞 주): 판결 신호등 · 헛돈 경보 · 레시피 한 줄 맛보기. 글은 모두 HTML로 바꿔 넣는다.
+  if (!html.includes('<!--BUILD:SAMPLE-->') || !html.includes('<!--BUILD:PRECONF-->')) fail('index.html 사전예약 판에 <!--BUILD:SAMPLE--> · <!--BUILD:PRECONF--> 자리가 없어요');
+  html = html.replace('<!--BUILD:SAMPLE-->', () => sampleCard(patch.weeks[0]));
+  const conf = { form: Object.fromEntries(['action', 'email', 'type', 'body', 'consent', 'typeValue', 'consentValue'].map(k => [k, C.FORM[k]])), marker: C.PRE_FORM.marker, consentLine: C.PRE_FORM.consentLine, T: C.PRE_FORM.T };
+  html = html.replace('<!--BUILD:PRECONF-->', () => `<script type="application/json" id="pre-config">${api.jsonForScript(conf)}</script>`);
+}
 const chars = path.join(tmp, 'chars.txt');
 fs.writeFileSync(chars, [html, copy, book ? JSON.stringify(book) : '', patchText, kitText].join('\n'), 'utf8');
 const sans = JSON.parse(run('python', [path.join(HERE, 'font.py'), 'sans', path.join(FONTS, 'SUIT/SUIT-Variable.woff2'), chars, path.join(OUT, 'assets/manual-sans.woff2')]).trim().split('\n').at(-1));
@@ -155,7 +191,8 @@ html = html
 let refs = ['manual.css?v=', 'manual-sans.woff2?v=', 'manual-mono.woff2?v=', 'hall.webp?v='];
 if (PRE) {
   for (const f of ['book-blur.webp', 'peek-wide.webp', 'peek-tall.webp']) html = html.replace(new RegExp(`(src|srcset)="assets/${f.replace('.', '\\.')}"`, 'g'), (m, a) => `${a}="assets/${f}?v=${v(`assets/${f}`)}"`);
-  refs = refs.concat(['book-blur.webp?v=', 'peek-wide.webp?v=', 'peek-tall.webp?v=']);
+  html = html.replace('src="preorder.js"', `src="preorder.js?v=${v('preorder.js')}"`);
+  refs = refs.concat(['book-blur.webp?v=', 'peek-wide.webp?v=', 'peek-tall.webp?v=', 'preorder.js?v=']);
   if (/src="(copy|manual)\.js|<!--BUILD:DATA-->|id="gate"/.test(html)) fail('사전예약 판에 책 판(FULL)의 자리가 남았어요');
 } else {
   html = html

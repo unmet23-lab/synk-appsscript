@@ -32,7 +32,8 @@
 - `src/copy.js`의 `PREORDER.on`이 켜져 있으면 `build.mjs`가 `index.html`의 `<!--PRE-->` 표식만 남긴 정적 쪽을 `dist/`에 짓는다. 열람 코드 칸, 책 본문, 자료 파일, `copy.js` · `manual.js`, 보충 글꼴, `manual.css`의 책판 묶음은 싣지 않는다.
 - 본편을 채운 12-04 뒤에도 사전예약 판의 `manual.css`와 그림은 바이트까지 그대로이고, `index.html`은 글꼴 두 개의 `?v=` 값만 다르다. 글꼴 파일에 굽는 시각을 싣지 않게 고쳐(글자 · 모양 · 표는 같다) 그 값이 한 번 바뀌었고, 그 뒤로는 몇 번 지어도 같은 바이트가 나온다.
 - 강의장 화면 왼쪽에 흐린 책(`src/assets/book-blur.webp`), 오른쪽에 「2027.2 출시 · 현재 사전예약 중」이 뜬다. 아래 흰 칸에는 시험 자료로 연 웹북을 찍어 흐리게 한 예시 화면(`peek-wide.webp` · `peek-tall.webp`)이 있다. 예시 글 자체는 공개 쪽에 싣지 않는다.
-- 사전예약을 받는 단추는 아직 없다. 책 사전예약 주소를 받으면 이 칸에 잇는다.
+- 12-07부터 사전예약 판에도 이메일 접수 폼이 있다. `src/preorder.js`(주석을 뺀 채 `dist/`에 싣는다)가 웹북 주간 메일과 같은 구글 폼으로 `no-cors` POST를 보내고, 문의 내용 첫 줄은 `copy.js` `PRE_FORM.marker`(`[AI 매뉴얼 시즌 1 사전예약]`)다. 폼 값과 화면 글은 빌드가 `copy.js`의 `FORM` · `PRE_FORM`에서 골라 `#pre-config` JSON으로 넣으므로 `copy.js`(열람 코드 해시)는 여전히 싣지 않는다.
+- 같은 날부터 12주 시즌제 안내와, 흐린 예시 그림 아래에 「이번 주 실측 판결 샘플 미리보기」 카드가 있다. 빌드가 `src/data/patchnotes.json` 맨 앞 주로 판결 신호등 · 헛돈 경보 · 레시피 첫 문장만 정적 HTML로 짓고, 패치노트 파일은 싣지 않는다. 그래서 사전예약 판의 `manual.css` · `index.html`은 12-04 판과 바이트가 다르다.
 - 책 그림 다시 굽기: `python -X utf8 "docs/디자인/synk.im_AI매뉴얼웹북_20261130/가2판/블렌더/인쇄면.py" <인쇄면>` → `blender -b --factory-startup -P "…/가2판/블렌더/책.py" -- <인쇄면> <폴더> tall 1200 160` → `python -X utf8 experiences/synk-ai-manual/art.py book <폴더>/base.png experiences/synk-ai-manual/src/assets/book-blur.webp`. 실제 표지를 받으면 `인쇄면.py`의 표지 그림만 바꾼다.
 - 예시 화면 다시 찍기: `node experiences/synk-ai-manual/build.mjs --시험자료` → `node experiences/synk-ai-manual/qa/엿보기.mjs`. 예시 화면은 아직 본편을 채우기 전의 겉이다. 바꿀지는 공개 전에 정한다(아래).
 - 책이 나오면 `PREORDER.on`을 끄고 실제 자료로 짓는다. 그 전에 본편을 실제 자료로 보려면 `build.mjs --책판`(`qa/build-book/`, 공개하지 않는다).

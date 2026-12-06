@@ -9,6 +9,7 @@ const { spawnSync } = require('node:child_process');
 const HERE = __dirname;
 const M = require('./src/manual.js');
 const C = require('./src/copy.js');
+const P = require('./src/preorder.js');
 const RESERVE = require('../synk-reserve/src/copy.js');
 const FIX = JSON.parse(fs.readFileSync(path.join(HERE, 'test-fixtures/patchnotes.json'), 'utf8'));
 const BOOK = JSON.parse(fs.readFileSync(path.join(HERE, 'test-fixtures/book.json'), 'utf8'));
@@ -552,7 +553,7 @@ test('공개 저장소에 둘 수 없는 글이 없다: PC 경로 · 계정 이�
   const files = [
     'src/data/book.json', 'src/data/patchnotes.json', 'src/copy.js', 'src/manual.js', 'src/index.html', 'src/manual.css',
     'README.md', '설계.md', 'build.mjs', 'kit.py', 'font.py', 'art.py', 'test-fixtures/book.json', 'test-fixtures/patchnotes.json',
-    'qa/확인.mjs', 'qa/serve.mjs', 'qa/엿보기.mjs',
+    'qa/확인.mjs', 'qa/serve.mjs', 'qa/엿보기.mjs', 'src/preorder.js',
     ...fs.readdirSync(REAL_KIT_DIR).map(n => `src/kit/하네스_스타터킷/${n}`),
     ...fs.readdirSync(path.join(HERE, 'test-fixtures/kit')).map(n => `test-fixtures/kit/${n}`),
   ];
@@ -620,7 +621,38 @@ test('사전예약 판(12-01): 자료 없이 정적 쪽을 짓고 책 판의 자
   assert.doesNotMatch(html, /id="gate"|src="(copy|manual)\.js|<!--BUILD:(DATA|FONTX)-->|pn-fallback|<!--\/?(FULL|PRE)-->/);
   assert.doesNotMatch(html, /manual-sans-x|unicode-range|id="lab"/, '보충 글꼴과 실습 칸은 책판에만');
   for (const f of ['hall.webp', 'book-blur.webp', 'peek-wide.webp', 'peek-tall.webp', 'manual-sans.woff2']) assert.match(html, new RegExp(`assets/${f.replace('.', '\\.')}\\?v=[0-9a-f]{12}`), f);
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['assets', 'index.html', 'manual.css'], '자료 · 킷 · 스크립트를 싣지 않는다');
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['assets', 'index.html', 'manual.css', 'preorder.js'], '자료 · 킷 · 책 판 스크립트를 싣지 않는다(사전예약 접수 글 하나만)');
+  // 사전예약 접수: 폼 · 동의 · 단추가 있고, 폼 값은 copy.js FORM · PRE_FORM 그대로, 열람 코드 해시와 책 본문은 어디에도 없다
+  assert.match(html, /<form id="pre-form" class="mn-mail mn-preform" novalidate hidden>/);
+  assert.match(html, /<input id="pre-email" name="email" type="email"/);
+  assert.match(html, /<input id="pre-consent" name="consent" type="checkbox" required>/);
+  assert.match(html, />시즌 1 사전예약 신청하기<\/button>/);
+  assert.match(html, /<script src="preorder\.js\?v=[0-9a-f]{12}" defer><\/script>/);
+  const conf = /<script type="application\/json" id="pre-config">([^<]*)<\/script>/.exec(html);
+  assert.ok(conf, '사전예약 폼 값 자리');
+  const cfg = JSON.parse(conf[1]);
+  for (const k of ['action', 'email', 'type', 'body', 'consent', 'typeValue', 'consentValue']) assert.equal(cfg.form[k], C.FORM[k], k);
+  assert.equal(cfg.marker, '[AI 매뉴얼 시즌 1 사전예약]');
+  assert.deepEqual(cfg.T, C.PRE_FORM.T);
+  const pre = fs.readFileSync(path.join(dir, 'preorder.js'), 'utf8');
+  for (const leak of [...C.READER.hashes, C.READER.salt, 'book-data', 'pn-fallback']) {
+    assert.ok(!html.includes(leak) && !pre.includes(leak), `사전예약 판에 책 판 값이 새지 않는다: ${leak}`);
+  }
+  assert.doesNotMatch(pre, /\/\*/, '원천 주석을 싣지 않는다');
+  // 이번 주 실측 판결 샘플: 패치노트 맨 앞 주의 판결 · 헛돈 경보 · 레시피 맛보기를 정적으로, 자료 파일은 싣지 않는다
+  const w = realPatch().weeks[0];
+  assert.match(html, /<p class="mn-lbl">이번 주 실측 판결 샘플 미리보기<\/p>/);
+  assert.ok(html.includes(`<span class="mn-signal is-${w.verdict.light}">${C.LIGHTS[w.verdict.light].label}</span>`));
+  for (const t of [w.verdict.headline, w.waste.name, w.waste.why, w.recipe.title, w.recipe.when]) assert.ok(html.includes(t), t);
+  // 샘플 카드 밖의 칸을 가리키는 말(「아래 레시피로…」 · 끊긴 「아래는…」)을 싣지 않는다
+  assert.ok(!html.includes(w.waste.instead), '헛돈 경보는 이유(why)만');
+  assert.doesNotMatch(html.slice(html.indexOf('mn-sample'), html.indexOf('mn-sample-foot')), /아래 레시피로|아래는/);
+  assert.ok(!html.includes(w.recipe.prompt.split('\n').at(-1)), '레시피는 한 줄 맛보기만 싣는다');
+  assert.ok(html.indexOf('mn-sample') > html.indexOf('class="mn-peek"'), '샘플 카드는 흐린 예시 그림 아래');
+  // 12주 시즌제 안내와 PULSE 다리
+  assert.match(html, /12주/);
+  assert.match(html, /월 구독/);
+  assert.match(html, /<a class="mn-bridge" href="\/studio\/fit\/"><b class="arr">SYNK PULSE 광고 영상 제작<\/b><span>직접 만들기 벅찬 신제품 메인 광고는 전문가에게 맡겨 보세요\. 60초 무료 광고 진단부터 시작합니다\.<\/span><\/a>/);
   assert.ok(!fs.readdirSync(path.join(dir, 'assets')).includes('manual-sans-x.woff2'));
   assert.doesNotMatch(html, /<!--/, '원천 주석(내부 메모)을 싣지 않는다');
   const css = fs.readFileSync(path.join(dir, 'manual.css'), 'utf8');
@@ -651,4 +683,98 @@ test('책판 빌드(--책판): 실제 자료로 실습 칸과 보충 글꼴까�
   assert.ok(fs.readFileSync(path.join(dir, C.KIT.file)).equals(fs.readFileSync(realZip(t))), '원본 폴더로 kit.py make가 지은 ZIP과 같은 바이트를 싣는다');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'data/kit.json'), 'utf8')).files.length, 6);
   assert.ok(fs.statSync(path.join(dir, 'assets/manual-sans-x.woff2')).size > 100 * 1024, '상용 한글 보충 글꼴');
+});
+
+test('사전예약 접수(12-07): 이메일 꼴 · 들어온 곳은 웹북과 같은 규칙, 폼 값은 웹북 폼과 같고 문의 내용 첫 줄만 사전예약 표시', () => {
+  for (const e of ['a@b.co', ' reader@example.com ', '가@b.co', 'a@b', 'a..b@c.com', '.a@b.co', 'a@b.c', 'x'.repeat(65) + '@b.co', '']) assert.equal(P.validEmail(e), M.validEmail(e), e);
+  for (const q of ['?from=Bad Key!', '?from=ai-manual', '', '?from=' + 'a'.repeat(41), '?from=-x']) assert.equal(P.fromKey(q), M.fromKey(q), q);
+  const cfg = { form: C.FORM, marker: C.PRE_FORM.marker, consentLine: C.PRE_FORM.consentLine };
+  const p = P.buildPayload(cfg, ' reader@example.com ', 'ai-manual');
+  assert.equal(p.get(C.FORM.email), 'reader@example.com');
+  assert.equal(p.get(C.FORM.type), '출시 소식 문의');
+  assert.equal(p.get(C.FORM.consent), RESERVE.FORM.consentValue);
+  assert.equal(p.get(C.FORM.body), '[AI 매뉴얼 시즌 1 사전예약]\n동의: 출시와 시즌 1 시작 안내 회신(사전예약 안내 v1)\n들어온 곳: ai-manual · 화면 언어 한국어');
+  assert.equal(p.get('fvv'), '1');
+  assert.equal(P.fill(C.PRE_FORM.T.done, { email: 'a@b.co' }), '신청했습니다. 출시와 시즌 1 시작 소식을 a@b.co 주소로 가장 먼저 보내 드립니다.');
+  for (const k of ['sending', 'send', 'errEmail', 'errConsent', 'errSend', 'done']) assert.ok(C.PRE_FORM.T[k] && C.PRE_FORM.T[k].trim(), k);
+  const src = fs.readFileSync(path.join(HERE, 'src/preorder.js'), 'utf8');
+  assert.match(src, /mode: 'no-cors'/);
+  assert.doesNotMatch(src, /localStorage|sessionStorage/, '이메일을 이 브라우저에 남기지 않는다');
+});
+
+test('실제 자료: 시즌 1은 12주, 맨 앞 주는 12월 1주차 판결이다', () => {
+  const patch = realPatch();
+  assert.deepEqual(patch.season, { name: '시즌 1 (12주)', start: '2027-02-01', promised: 12 });
+  assert.equal(patch.weeks[0].week, '2026-12-07');
+  assert.equal(M.weekTitle(patch.weeks[0].week), '12월 1주차 업데이트');
+  assert.equal(M.countLabel(patch.weeks, patch.season), '시즌 1 (12주) 시작 전', '출시 전 판결은 시즌 회차로 세지 않는다');
+});
+
+test('GB1: 보낸 주소를 고정하고 보내는 동안 칸을 잠그며, 완료 문구는 보낸 주소로 쓴다(실패하면 잠금을 푼다)', async () => {
+  const el = (extra = {}) => ({
+    attrs: {}, textContent: '', hidden: false, disabled: false, readOnly: false, value: '', checked: false,
+    setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, focus() {}, checkValidity: () => true, ...extra,
+  });
+  const make = () => {
+    const parts = { email: el(), consent: el(), err: el(), send: el() };
+    const handlers = {};
+    const form = { ...el(), querySelector: sel => ({ '#pre-email': parts.email, '#pre-consent': parts.consent, '#pre-err': parts.err, '#pre-send': parts.send })[sel], addEventListener: (k, f) => { handlers[k] = f; } };
+    const done = el({ hidden: true });
+    const conf = { textContent: JSON.stringify({ form: C.FORM, marker: C.PRE_FORM.marker, consentLine: C.PRE_FORM.consentLine, T: C.PRE_FORM.T }) };
+    const doc = { getElementById: id => ({ 'pre-config': conf, 'pre-form': form, 'pre-done': done })[id] };
+    return { parts, handlers, form, done, doc };
+  };
+  // 보내는 사이 칸을 바꿔도 완료 문구와 보낸 값은 누른 순간의 주소다
+  {
+    const { parts, handlers, done, doc } = make();
+    let seen = null; let release;
+    const win = { location: { search: '?from=ai-manual' }, fetch: (url, opt) => { seen = { url, opt, locked: parts.email.readOnly && parts.consent.disabled && parts.send.disabled }; return new Promise(r => { release = r; }); } };
+    P.mount(doc, win);
+    parts.email.value = ' first@example.com '; parts.consent.checked = true;
+    const run = handlers.submit({ preventDefault() {} });
+    assert.equal(seen.locked, true, '보내는 동안 이메일 칸 · 동의 칸 · 단추를 잠근다');
+    assert.equal(seen.opt.body.get(C.FORM.email), 'first@example.com');
+    parts.email.value = 'second@example.com';
+    release(); await run;
+    assert.equal(done.textContent, '신청했습니다. 출시와 시즌 1 시작 소식을 first@example.com 주소로 가장 먼저 보내 드립니다.');
+    assert.equal(done.hidden, false);
+  }
+  // 보내지 못하면 잠금을 풀고 다시 누를 수 있다
+  {
+    const { parts, handlers, doc } = make();
+    const win = { location: { search: '' }, fetch: async () => { throw new Error('막힘'); } };
+    P.mount(doc, win);
+    parts.email.value = 'a@b.co'; parts.consent.checked = true;
+    await handlers.submit({ preventDefault() {} });
+    assert.equal(parts.err.textContent, C.PRE_FORM.T.errSend);
+    assert.equal(parts.email.readOnly, false);
+    assert.equal(parts.consent.disabled, false);
+    assert.equal(parts.send.disabled, false);
+  }
+});
+
+test('GB2 · CB1~CB10: 사전예약 동의 문구가 폼 항목과 맞고, 웹북 구조 · 용어 · 칸 모양이 한결같다', () => {
+  const html = fs.readFileSync(path.join(HERE, 'src/index.html'), 'utf8');
+  const at = html.indexOf('<!--PRE-->  <section class="mn-grid mn-gatenote"');
+  const pre = html.slice(at, html.indexOf('</section><!--/PRE-->', at));
+  assert.ok(pre.length > 1000);
+  const consent = 'SYNK 출시 소식 문의 양식(Google Forms)으로 접수되며, 출시와 시즌 1 시작 안내 회신을 위한 개인정보 수집과 이용에 동의합니다.';
+  assert.ok(pre.includes(`<input id="pre-consent" name="consent" type="checkbox" required><span>${consent}</span>`));
+  assert.match(pre, /<p id="pre-privacy" class="mn-privacy">[^<]*SYNK 출시 소식 문의 양식\(Google Forms\)[^<]*출시와 시즌 1 시작 안내를 회신/);
+  assert.equal(C.PRE_FORM.consentLine, '동의: 출시와 시즌 1 시작 안내 회신(사전예약 안내 v1)');
+  // 폼의 객관식 보기 글은 한 글자도 바꾸지 않는다(다르면 폼이 거절한다)
+  assert.equal(C.FORM.consentValue, '위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.');
+  assert.equal(C.FORM.typeValue, '출시 소식 문의');
+  assert.ok(pre.includes('<h2 id="pre-say" class="mn-say">책이 나온 뒤 12주 동안<br>매주 월요일 웹북이 열립니다</h2>'));
+  assert.ok(pre.includes('<li><b>시즌 1, 12회</b><span>책이 나온 뒤 매주 월요일, 직접 써 보고 내린 판결이 열두 번 웹북에 올라옵니다.</span></li>'));
+  assert.doesNotMatch(pre, /세팅값|지시문|첫 시즌|개인정보 처리방침/);
+  assert.doesNotMatch(html, /개인정보 처리방침/);
+  assert.equal(C.T.privacyLink, '개인정보처리방침');
+  for (const v of Object.values(C.PRE_FORM.T)) assert.doesNotMatch(v, /첫 시즌/, v);
+  assert.match(C.PRE_FORM.T.done, /^신청했습니다\. .* \{email\} 주소로 /);
+  const css = fs.readFileSync(path.join(HERE, 'src/manual.css'), 'utf8');
+  assert.match(css, /\.mn-prebox \.mn-preform\{[^}]*max-width:none/);
+  assert.match(css, /\.mn-prebox \.mn-preform input\[type=email\]\{background:#fff/);
+  assert.match(css, /\.mn-prebox \.mn-preform input\[aria-invalid="true"\],\.mn-prebox \.mn-preform input\[aria-invalid="true"\]:focus\{box-shadow:inset 0 0 0 1\.5px var\(--red\)\}/);
+  assert.doesNotMatch(css, /(^|\n)\.mn-preform/, '명시도를 올리지 않은 사전예약 규칙이 남지 않는다');
 });

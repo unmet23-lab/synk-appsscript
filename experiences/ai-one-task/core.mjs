@@ -1,7 +1,7 @@
 // 내 일 하나, AI로 줄여 보기: 화면 없이 시험할 수 있는 규칙만 모은 곳.
 // 요청문 채우기, 손님이 잰 시간 셈, 이 기기에 쌓는 기록(막혀도 쓸 수 있게)을 맡는다.
 
-import { ROLES, TASKS } from './data.mjs';
+import { ROLES, TASKS } from './data.mjs?v=3';
 
 export const STORE_KEY = 'synk.aiOneTask.v1';
 export const MAX_MINUTES = 600;
@@ -25,6 +25,23 @@ export function addDays(key, n) {
 
 export const roleById = (id) => ROLES.find((r) => r.id === id) || null;
 export const tasksFor = (roleId) => (roleById(roleId)?.tasks || []).map((id) => ({ id, ...TASKS[id] }));
+
+const ownTask = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(TASKS, id);
+
+/**
+ * 주소로 바로 여는 일: ?role=shop&task=adCopy. 그 직업에 있는 일이면 { role, task }, 직업만 맞으면 { role, task: null },
+ * 직업 없이 일만 적었으면 그 일을 시험한 직업으로 연다. 모르는 값(constructor 같은 이름 포함)은 버리고 null(첫 화면).
+ */
+export function pickFromSearch(search = '') {
+  let p;
+  try { p = new URLSearchParams(typeof search === 'string' ? search : ''); } catch { return null; }
+  const role = roleById(p.get('role'));
+  const task = ownTask(p.get('task')) ? p.get('task') : null;
+  if (role && task && role.tasks.includes(task)) return { role: role.id, task };
+  if (role) return { role: role.id, task: null };
+  if (!p.get('role') && task && roleById(TASKS[task].triedRole)?.tasks.includes(task)) return { role: TASKS[task].triedRole, task };
+  return null;
+}
 
 /** 그 직업에 맞는 예시 빈칸(입력칸의 흐린 안내 글로 쓴다) */
 export function examplesFor(taskId, roleId) {
@@ -131,6 +148,20 @@ export function setDraft(state, draft) {
   const d = cleanDraft(draft);
   if (d) s.draft = d; else delete s.draft;
   return s;
+}
+
+/**
+ * 일을 연다. 같은 일을 이어 열면 복사한 시각을 살린다.
+ * hold(주소로 바로 연 때)이고 저장된 초안이 다른 일이면, 손님이 이 일에서 실제로 적기 전까지 그 초안을 덮지 않는다.
+ * 돌려주는 draft는 화면이 쓰는 이번 일의 칸이고, state는 저장할 기록이다(hold면 그대로).
+ */
+export function openTaskState(state, { role, task, values } = {}, { hold = false } = {}) {
+  const s = cleanState(state);
+  const same = Boolean(s.draft && s.draft.task === task && s.draft.role === role);
+  const draft = cleanDraft({ role, task, values: { ...(s.kept[task] || {}), ...(values || {}) }, copiedAt: same ? s.draft.copiedAt : undefined });
+  if (!draft) return { state: s, draft: null, held: false };
+  if (hold && s.draft && !same) return { state: s, draft, held: true };
+  return { state: setDraft(s, draft), draft, held: false };
 }
 
 /** 복사한 뒤 지난 분(돌아와서 「AI로는 몇 분」을 넣을 때 참고로 보인다). 0분이나 열 시간 넘으면 null */

@@ -1,5 +1,9 @@
-import { STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, NOTICES } from './data.mjs';
-import { cleanPick, isComplete, isDimBudget, resultOf, memoOf, makeStore, whatLabel, labelOf } from './core.mjs';
+import { STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, NOTICES } from './data.mjs?v=2';
+import { cleanPick, isComplete, isDimBudget, resultOf, memoOf, makeStore, whatLabel, labelOf, auditRequestText } from './core.mjs?v=2';
+import {
+  AUDIT_URL, AUDIT_TIMEOUT_MS, AUDIT_LIMITS, HOOK_LABELS, AUDIT_UNCHECKED_LINE, AUDIT_NONE_LINE, AUDIT_MAIL_FAILED,
+  checkAuditForm, auditRequestBody, normalizeServerAudit, settleAudit, freshAuditState, auditAfterPick, auditText,
+} from './audit.mjs?v=2';
 
 const app = document.getElementById('app');
 
@@ -34,6 +38,13 @@ let changeOpen = false;
 let copySeq = 0;
 
 const save = () => store.save(state);
+
+/* 진단서: 적던 칸 · 받은 진단서 · 보내는 중. 이 창의 기억에만 두고 저장하지 않는다.
+   조건을 바꿔도 적던 칸은 남지만, 갈래나 업종이 바뀌면 받은 진단서는 지우고, 처음부터를 누르면 이메일 · 동의까지 모두 비운다 */
+let auditState = freshAuditState();
+const AUDIT_BUSY = '진단서를 만드는 중이에요';
+/** 진단서 차례 번호: 보내는 사이에 처음부터를 누르면 늦게 온 답을 버린다 */
+let auditSeq = 0;
 
 function top() {
   return h('header', { class: 'top' },
@@ -116,8 +127,11 @@ function budgetHint() {
 
 function choose(key, id) {
   const wasComplete = isComplete(state.pick);
+  const before = state.pick;
   state = { ...state, pick: cleanPick({ ...state.pick, [key]: id }) };
   copySeq += 1;
+  const after = auditAfterPick(auditState, before, state.pick);
+  if (after.reset) { auditState = after.audit; auditSeq += 1; }
   if (state.screen === 'pick' && !wasComplete && isComplete(state.pick)) {
     state = { ...state, screen: 'result' };
     changeOpen = false;
@@ -182,7 +196,7 @@ function nextHint(cls = 'progress-next') {
 
 function storeLine() {
   return h('p', { class: 'foot-note' }, store.ok
-    ? '고르신 내용은 이 창에만 잠시 남고 어디로도 보내지 않아요.'
+    ? '고르신 내용은 이 창에만 남아요. 진단서를 신청하실 때는 고른 업종과 적어 주신 내용(동의 시 이메일 포함)만 보내요.'
     : '이 브라우저는 저장이 막혀 있어 새로 열면 처음부터 고르게 돼요. 진단과 복사는 그대로 쓸 수 있어요.');
 }
 
@@ -260,6 +274,7 @@ function renderResult(fresh) {
       h('section', { class: 'warn-section', 'aria-labelledby': 'warn-title' },
         h('h2', { id: 'warn-title' }, '의뢰 전에 알아 둘 것'),
         h('ol', { class: 'warns' }, r.warnings.map(warnItem)))),
+    auditSection(),
     storeLine(),
   );
   if (fresh) {
@@ -279,10 +294,172 @@ function restart() {
   state = { pick: cleanPick(null), screen: 'pick' };
   changeOpen = false;
   copySeq += 1;
+  auditSeq += 1;
+  // 적던 칸 · 이메일 · 동의 · 받은 진단서 · 오류 · 보내는 중을 모두 처음으로(새로 고른 제품에 이전 이메일이 실려 가지 않게)
+  auditState = freshAuditState();
   save();
   renderPick();
   window.scrollTo(0, 0);
   document.getElementById('pick-title')?.focus({ preventScroll: true });
+}
+
+/* 내 제품 광고 진단서 한 장 */
+const AUDIT_FIELDS_UI = [
+  { key: 'productName', label: '제품이나 매장 이름', need: true, attrs: { type: 'text', autocomplete: 'off', maxlength: String(AUDIT_LIMITS.name), placeholder: '예: 우리밀 통밀 쿠키' } },
+  { key: 'pageUrl', label: '제품 판매 페이지 주소', need: 'one', attrs: { type: 'url', inputmode: 'url', autocomplete: 'url', maxlength: String(AUDIT_LIMITS.url), placeholder: 'https://' } },
+  { key: 'productText', label: '제품 설명 직접 붙여 넣기', need: 'one', long: true, hint: '스마트스토어처럼 주소 자동 읽기가 막힌 페이지는 제품 특징 3~5줄을 그대로 붙여 넣어 주세요.', attrs: { rows: '5', maxlength: String(AUDIT_LIMITS.text), placeholder: '예: 국산 통밀과 버터로 매일 아침 굽습니다. 한 봉지 120g, 설탕을 줄여 담백해요.' } },
+  { key: 'email', label: '이메일', attrs: { type: 'email', inputmode: 'email', autocomplete: 'email', maxlength: String(AUDIT_LIMITS.email), placeholder: 'name@example.com' } },
+];
+
+function auditSection() {
+  const err = h('p', { class: 'audit-err', id: 'audit-err', role: 'alert' }, auditState.error?.message || '');
+  const fields = AUDIT_FIELDS_UI.map((f) => {
+    const id = `audit-${f.key}`;
+    const bad = auditState.error?.field === f.key;
+    const attrs = {
+      id, name: f.key, ...f.attrs, spellcheck: 'false',
+      'aria-invalid': bad ? 'true' : null,
+      'aria-describedby': [f.hint ? `${id}-hint` : '', bad ? 'audit-err' : ''].filter(Boolean).join(' ') || null,
+      oninput: (e) => { auditState.draft[f.key] = e.target.value; },
+    };
+    const input = f.long ? h('textarea', attrs) : h('input', attrs);
+    input.value = auditState.draft[f.key] || '';
+    return h('div', { class: 'audit-field' },
+      h('label', { for: id }, f.label, h('span', { class: f.need ? 'audit-need' : 'audit-opt' }, f.need === 'one' ? '둘 중 하나 필수' : f.need ? '필수' : '선택')),
+      f.hint ? h('p', { class: 'audit-hint', id: `${id}-hint` }, f.hint) : null,
+      input);
+  });
+  const consent = h('input', {
+    type: 'checkbox', id: 'audit-consent', name: 'marketingConsent',
+    'aria-invalid': auditState.error?.field === 'consent' ? 'true' : null,
+    onchange: (e) => { auditState.draft.marketingConsent = e.target.checked; },
+  });
+  consent.checked = auditState.draft.marketingConsent === true;
+  // 사람에게 보이지 않는 칸: 자동 입력 프로그램만 채운다(채워져 오면 서버가 아무것도 하지 않는다)
+  const trap = h('div', { class: 'audit-trap sr-only', 'aria-hidden': 'true' },
+    h('label', { for: 'audit-website' }, '웹사이트'),
+    h('input', { type: 'text', id: 'audit-website', name: 'website', tabindex: '-1', autocomplete: 'off', oninput: (e) => { auditState.draft.website = e.target.value; } }));
+  const form = h('form', { class: 'audit-form', novalidate: true, onsubmit: submitAudit, 'aria-describedby': 'audit-privacy' },
+    fields,
+    h('label', { class: 'audit-consent', for: 'audit-consent' }, consent,
+      h('span', {}, '진단서를 메일로 보관하고 SYNK 광고 활용 소식을 받아 볼게요 (선택)')),
+    trap,
+    h('p', { class: 'audit-privacy', id: 'audit-privacy' },
+      '적어 주신 제품 정보는 진단서를 만드는 데만 써요. 이메일은 체크하신 경우에만 받아 90일 동안 보관하고, 언제든 지워 달라고 하실 수 있어요. ',
+      h('a', { href: '/privacy/', target: '_blank', rel: 'noopener' }, '개인정보처리방침')),
+    err,
+    // 보내는 동안에도 초점이 남도록 disabled 대신 aria-disabled를 쓰고, 다시 누르는 것은 submitAudit 첫 줄이 막는다
+    h('button', { type: 'submit', class: 'primary', id: 'audit-go', 'aria-disabled': auditState.busy ? 'true' : null, 'aria-busy': auditState.busy ? 'true' : null },
+      auditState.busy ? AUDIT_BUSY : '진단서 한 장 무료로 받기'),
+    h('p', { class: 'audit-status', id: 'audit-status', role: 'status', 'aria-live': 'polite' }));
+  return h('section', { class: 'audit', id: 'audit', 'aria-labelledby': 'audit-title' },
+    h('div', { class: 'audit-head' },
+      h('p', { class: 'card-tag' }, '무료 진단서'),
+      h('h2', { id: 'audit-title' }, '내 제품 광고 진단서 한 장 받기'),
+      h('p', { class: 'audit-lead' }, '제품 설명을 넣으면 소비자가 끌릴 핵심 매력 세 가지, 주의할 광고 표현, 첫 3초에 시선을 잡는 도입부 문장 세 가지를 한 장으로 정리해 드려요.')),
+    h('div', { class: 'audit-body' }, form, auditState.result ? auditCard(auditState.result) : null));
+}
+
+function auditCard(a) {
+  return h('article', { class: 'audit-card', id: 'audit-card', tabindex: '-1', 'aria-labelledby': 'audit-card-title' },
+    h('p', { class: 'card-tag' }, '광고 진단서'),
+    h('h3', { id: 'audit-card-title' }, a.productName ? `${a.productName} 광고 진단서` : '광고 진단서'),
+    a.summary ? h('p', { class: 'audit-sum' }, a.summary) : null,
+    a.fetchNote ? h('p', { class: 'notice' }, a.fetchNote) : null,
+    h('h4', {}, '소비자가 끌릴 핵심 매력 3가지'),
+    h('ol', { class: 'audit-list' }, a.strengths.map((s) => h('li', {}, s))),
+    h('h4', {}, '주의할 광고 표현 점검'),
+    a.risks.length
+      ? h('ul', { class: 'audit-risks' }, a.risks.map((r) => h('li', {},
+        h('p', { class: 'risk-word' }, h('b', {}, r.word), r.found && r.found !== r.word ? h('span', { class: 'risk-found' }, `적힌 말: ${r.found}`) : null),
+        r.why ? h('p', { class: 'risk-why' }, r.why) : null,
+        r.suggest ? h('p', { class: 'risk-fix' }, r.suggest) : null)))
+      : a.unchecked
+        ? h('p', { class: 'audit-none' }, `${AUDIT_UNCHECKED_LINE} 제품 설명을 붙여 넣고 다시 받아 보시면 주의할 광고 표현까지 확인해 드려요.`)
+        : h('p', { class: 'audit-none' }, `${AUDIT_NONE_LINE} 올리기 전에 숫자와 효과를 말하는 문장만 한 번 더 확인해 주세요.`),
+    h('h4', {}, '첫 3초 시선 잡는 도입부 문장 3가지'),
+    h('ol', { class: 'audit-hooks' }, a.hooks.map((x) => h('li', {}, h('span', { class: 'hook-type' }, HOOK_LABELS[x.type] || '도입부'), h('span', { class: 'hook-line' }, x.line)))),
+    h('p', { class: 'audit-disclaimer' }, a.disclaimer),
+    a.mailed ? h('p', { class: 'audit-mailed' }, '적어 주신 이메일로 같은 진단서를 보내 드렸어요.') : null,
+    a.mailFailed ? h('p', { class: 'audit-mailed audit-mail-failed', role: 'note' }, AUDIT_MAIL_FAILED) : null,
+    h('div', { class: 'audit-acts' },
+      h('button', { type: 'button', class: 'primary', onclick: () => copyAudit(false) }, '진단서 복사하기'),
+      h('a', {
+        class: 'request', href: REQUEST_URL, target: '_blank', rel: 'noopener',
+        onclick: () => { copyAudit(true); },
+      }, '이 내용으로 의뢰서 열기 ', h('span', { class: 'arr', 'aria-hidden': 'true' }, '→'))),
+    h('p', { class: 'copy-note', id: 'audit-copy-note', 'aria-live': 'polite' }),
+    // 바로 복사가 막혔을 때 복사할 글 전체(의뢰서용은 준비 메모까지)를 펼쳐 골라 두는 자리
+    h('pre', { class: 'memo audit-copy-raw', id: 'audit-copy-raw', tabindex: '0', 'aria-label': '복사할 글', hidden: true }));
+}
+
+function paintAudit(focusId) {
+  const old = document.getElementById('audit');
+  if (!old) return;
+  old.replaceWith(auditSection());
+  if (focusId) document.getElementById(focusId)?.focus({ preventScroll: false });
+}
+
+async function submitAudit(e) {
+  e.preventDefault();
+  if (auditState.busy) return;
+  const checked = checkAuditForm(auditState.draft);
+  if (!checked.ok) {
+    auditState.error = { field: checked.field, message: checked.message };
+    paintAudit(checked.field === 'consent' ? 'audit-consent' : `audit-${checked.field}`);
+    return;
+  }
+  const seq = ++auditSeq;
+  auditState.error = null;
+  auditState.busy = true;
+  paintAudit('audit-go');
+  // 새로 그린 알림 칸에 글을 나중에 넣어야 화면 낭독기가 진행 문구를 읽는다
+  setTimeout(() => {
+    const status = document.getElementById('audit-status');
+    if (status && seq === auditSeq && auditState.busy) status.textContent = AUDIT_BUSY;
+  }, 60);
+  const pick = state.pick;
+  let result = null;
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = setTimeout(() => ctrl?.abort(), AUDIT_TIMEOUT_MS);
+  try {
+    const res = await fetch(AUDIT_URL, {
+      method: 'POST', mode: 'cors', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(auditRequestBody(checked.form, pick)), signal: ctrl?.signal,
+    });
+    if (res.ok) result = normalizeServerAudit(await res.json());
+  } catch { /* 서버가 닿지 않으면 아래에서 이 화면의 진단서로 대신한다 */ }
+  clearTimeout(timer);
+  if (seq !== auditSeq) return;
+  // 서버가 닿지 않으면 이 화면의 진단서로 대신하고, 메일을 신청했는데 보내지 못했으면 카드에 알린다
+  auditState.result = settleAudit(result, checked.form, pick);
+  auditState.busy = false;
+  paintAudit('audit-card');
+}
+
+async function copyAudit(withMemo) {
+  const a = auditState.result;
+  if (!a) return;
+  const seq = ++copySeq;
+  const text = withMemo ? auditRequestText(a, resultOf(state.pick)) : auditText(a);
+  const done = await copyText(text);
+  if (seq !== copySeq) return;
+  const note = document.getElementById('audit-copy-note');
+  if (!note) return;
+  if (done) {
+    note.textContent = withMemo
+      ? '진단서와 준비 메모를 함께 복사했어요. 새로 열린 의뢰서의 요청 칸에 붙여 넣으시면 됩니다.'
+      : '진단서를 복사했어요. 메모장이나 메신저에 붙여 넣어 보관하실 수 있어요.';
+    note.className = 'copy-note ok';
+  } else {
+    // 복사할 글 전체(의뢰서용은 준비 메모까지)를 펼친 칸에 넣고 그 글만 골라 둔다
+    const raw = document.getElementById('audit-copy-raw');
+    if (raw) { raw.textContent = text; raw.hidden = false; selectNode(raw); }
+    note.textContent = withMemo
+      ? '이 브라우저는 바로 복사가 막혀 있어요. 진단서와 준비 메모를 아래에 골라 두었으니 길게 누르거나 Ctrl+C 또는 Command+C로 복사해 주세요.'
+      : '이 브라우저는 바로 복사가 막혀 있어요. 진단서를 아래에 골라 두었으니 길게 누르거나 Ctrl+C 또는 Command+C로 복사해 주세요.';
+    note.className = 'copy-note warn';
+  }
 }
 
 async function doCopy() {

@@ -1,10 +1,14 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+const require_fs = () => ({ readFileSync });
 import assert from 'node:assert/strict';
 import { ROLES, TASKS } from './data.mjs';
 import {
   tasksFor, examplesFor, fillPrompt, parseMinutes, compare, formatMinutes, minutesSince,
-  emptyState, setDraft, addRun, lastRunOf, totals, streak, makeStore,
+  emptyState, setDraft, addRun, lastRunOf, totals, streak, makeStore, pickFromSearch, openTaskState,
 } from './core.mjs';
+
+const 아직안돌림 = new Set(['adCopy']);
 
 test('직업별 모든 일이 빈칸과 예시를 갖고 복사하는 글에 입력을 반영한다', () => {
   const 나온일 = new Set();
@@ -21,7 +25,8 @@ test('직업별 모든 일이 빈칸과 예시를 갖고 복사하는 글에 입
       assert.deepEqual(결과.missing, []);
       assert.ok(결과.text.includes('[확인 필요]'), 일.title);
       assert.ok(일.check?.trim(), 일.title);
-      assert.ok(일.tried?.trim(), 일.title + ' 예시 요청에 받은 답');
+      // 직접 돌려 본 답은 실제로 받은 글만 싣는다. 아직 돌려 보지 않은 일(adCopy)은 비워 두고 화면도 그 상자를 숨긴다
+      if (!아직안돌림.has(일.id)) assert.ok(일.tried?.trim(), 일.title + ' 예시 요청에 받은 답');
       assert.equal(결과.parts.map(조각 => 조각.text).join(''), 결과.text);
       for (const 칸 of 일.fields) assert.ok(결과.text.includes(예시[칸.key]));
     }
@@ -85,9 +90,9 @@ test('저장소 접근과 쓰기 거부 뒤에도 현재 창에서 초안과 완
   }
 });
 
-test('여덟 가지 일의 요청문이 모두 적지 않은 사실과 숫자 · 이름 · 날짜 · 약속을 지어내지 말고 [확인 필요]로 두라고 말한다', () => {
+test('아홉 가지 일의 요청문이 모두 적지 않은 사실과 숫자 · 이름 · 날짜 · 약속을 지어내지 말고 [확인 필요]로 두라고 말한다', () => {
   const 일들 = Object.keys(TASKS);
-  assert.equal(일들.length, 8);
+  assert.equal(일들.length, 9);
   for (const id of 일들) {
     const 줄 = TASKS[id].template.split('\n').find(문장 => 문장.includes('[확인 필요]'));
     assert.ok(줄, id + ' 요청문에 [확인 필요] 줄이 없습니다.');
@@ -122,4 +127,74 @@ test('맞춤 강의 주소: 안전한 from만 출처에 잇고, 이상한 값은
   assert.match(출처, /^ai-one-task__b+$/);
   assert.equal(new URL(긴).hash, '#find');
   assert.equal(lectureLink(null), 기본);
+});
+
+test('가게 사장님의 「받은 광고 영상의 업로드 문구」: 네 칸, 과장 빼기, 본문 두 안 · 해시태그 다섯 · 첫 질문 하나', () => {
+  const shop = ROLES.find(r => r.id === 'shop');
+  assert.ok(shop.tasks.includes('adCopy'));
+  assert.equal(shop.tasks[0], 'reply', '가게 사장님의 첫 일은 그대로 자주 오는 문의 답장이다');
+  const 일 = TASKS.adCopy;
+  assert.equal(일.triedRole, 'shop');
+  assert.equal(일.title, '받은 광고 영상의 업로드 문구');
+  assert.equal(일.sub, '완성된 광고 영상의 본문 두 가지, 해시태그 다섯 개, 댓글을 부르는 첫 질문을 1분 만에 뽑아요');
+  assert.deepEqual(일.fields.map(칸 => 칸.key), ['product', 'where', 'avoid', 'voice']);
+  assert.equal(일.check, '제품 효능을 과장하거나 내가 적지 않은 할인·기간이 들어가지 않았는지 한 줄씩 확인해 보세요.');
+  assert.equal(일.tried, undefined, '직접 돌려 본 답이 없으면 지어 넣지 않는다');
+  const 글 = fillPrompt('adCopy', examplesFor('adCopy', 'shop')).text;
+  for (const 낱말 of ['본문 두 가지', '해시태그 다섯 개', '댓글을 부르는 첫 질문 하나', '치료, 완치, 100% 효과, 최고', '제가 적은 사실만', '[확인 필요]']) assert.ok(글.includes(낱말), 낱말);
+  assert.ok(일.fields.some(칸 => 칸.key === 일.next.field));
+});
+
+test('주소로 바로 열기: ?role=shop&task=adCopy는 그 일을, 잘못된 값은 버린다', () => {
+  assert.deepEqual(pickFromSearch('?role=shop&task=adCopy'), { role: 'shop', task: 'adCopy' });
+  assert.deepEqual(pickFromSearch('?task=adCopy&role=shop&from=threads'), { role: 'shop', task: 'adCopy' });
+  assert.deepEqual(pickFromSearch('?task=adCopy'), { role: 'shop', task: 'adCopy' }, '직업 없이 일만 오면 그 일을 해 본 직업으로');
+  assert.deepEqual(pickFromSearch('?role=office&task=adCopy'), { role: 'office', task: null }, '그 직업에 없는 일이면 직업만');
+  assert.deepEqual(pickFromSearch('?role=shop&task=constructor'), { role: 'shop', task: null });
+  for (const 나쁨 of ['', '?', '?role=ceo', '?role=constructor&task=adCopy', '?task=toString', '?task=__proto__', '?role=%3Cscript%3E', null, undefined, 42]) {
+    assert.equal(pickFromSearch(나쁨), null, String(나쁨));
+  }
+});
+
+test('쪽 아래 연결 두 줄과 직접 돌려 본 답이 없는 일의 상자 숨김', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  assert.match(html, /<a href="\/ai\/manual\/"><span>매주 바뀌는 실전 AI 매뉴얼 사전예약<\/span><\/a>/);
+  assert.match(html, /<a href="\/studio\/fit\/"><span>직접 만들기 벅찬 신제품 광고 영상 무료 진단<\/span><\/a>/);
+  const app = fs.readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  assert.match(app, /task\.tried \? h\('details', \{ class: 'tried-box' \}/);
+  assert.match(app, /const asked = pickFromSearch\(location\.search\);/);
+});
+
+test('GA1: 보고서 초안 저장 뒤 ?role=shop&task=adCopy로 열기만 해서는 보고서 초안이 그대로 남는다', () => {
+  const m = new Map();
+  const storage = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  const store = makeStore(() => storage);
+  const 보고서 = setDraft(emptyState(), { role: 'office', task: 'report', values: { topic: '주간 매출 보고', memo: '화요일 회의 메모' }, copiedAt: 50000 });
+  store.save(보고서);
+  const 물음 = pickFromSearch('?role=shop&task=adCopy');
+  const 열림 = openTaskState(store.load(), 물음, { hold: true });
+  assert.equal(열림.held, true);
+  assert.equal(열림.draft.task, 'adCopy');
+  assert.equal(열림.draft.copiedAt, undefined, '다른 일의 복사 시각을 가져오지 않는다');
+  assert.deepEqual(열림.state.draft, 보고서.draft);
+  // 화면은 hold면 저장하지 않는다. 저장소에도 보고서 초안이 그대로다
+  if (!열림.held) store.save(열림.state);
+  assert.deepEqual(store.load().draft, 보고서.draft);
+  // 손님이 광고 문구 칸에 실제로 적으면 그때 새 초안으로 바뀐다
+  const 적음 = setDraft(store.load(), { role: 'shop', task: 'adCopy', values: { product: '우리밀 쿠키' } });
+  assert.equal(적음.draft.task, 'adCopy');
+  // 같은 일을 주소로 다시 열면(ChatGPT에 다녀온 때) 적던 칸과 복사 시각을 살려 저장한다
+  const 같은일 = openTaskState(보고서, { role: 'office', task: 'report', values: 보고서.draft.values }, { hold: true });
+  assert.equal(같은일.held, false);
+  assert.deepEqual(같은일.state.draft, 보고서.draft);
+  // 목록에서 고른 때(hold 아님)는 지금처럼 새 일로 바꾼다
+  assert.equal(openTaskState(보고서, { role: 'shop', task: 'adCopy' }).state.draft.task, 'adCopy');
+  // 초안이 없으면 hold여도 그대로 새 초안을 만든다
+  assert.equal(openTaskState(emptyState(), 물음, { hold: true }).state.draft.task, 'adCopy');
+  const fs = require_fs();
+  const app = fs.readFileSync(new URL('./app.js', import.meta.url), 'utf8');
+  assert.match(app, /openTask\(asked\.role, asked\.task, same \? state\.draft\.values : undefined, \{ hold: true \}\);/);
+  assert.match(app, /if \(!opened\.held\) \{ state = opened\.state; save\(\); \}/);
+  for (const m2 of app.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m2[1], /\?v=3$/, m2[1]);
 });

@@ -1,4 +1,4 @@
-/* 내 가게 60초 광고 진단: 고를 것과 정가(2026-10-29 확정 정가 「부터」 다섯 가지만 싣는다) */
+/* 내 가게 60초 광고 진단: 고를 것과 정가(2026-12-07 현재 판매가 「부터」 다섯 가지만 싣는다. 이전 가격과 견주는 할인 표기는 쓰지 않는다) */
 
 export const STORE_KEY = 'synk.studioFit.v1';
 export const REQUEST_URL = 'https://workspace.synk.im/pulse-app/?start=request';
@@ -27,12 +27,15 @@ export const PLACES = [
 
 export const BUDGETS = [
   { id: 'b99', label: '9.9만원부터', sub: '사진' },
-  { id: 'b39', label: '39만원부터', sub: '15초' },
-  { id: 'b89', label: '89만원부터', sub: '30초+편집본' },
-  { id: 'b199', label: '199만원부터', sub: '60초·시리즈' },
+  { id: 'b29', label: '29만원부터', sub: '15초' },
+  { id: 'b59', label: '59만원부터', sub: '30초+편집본' },
+  { id: 'b149', label: '149만원부터', sub: '60초·시리즈' },
   { id: 'b250', label: '250만원부터', sub: '기업 캠페인' },
   { id: 'unknown', label: '아직 잘 모르겠어요', sub: '' },
 ];
+
+/** 예전 판의 예산 칸 이름(이 창에 저장된 고른 값)을 지금 칸으로 옮긴다. 같은 자리(15초 · 30초 · 60초)의 칸으로 잇는다. */
+export const LEGACY_BUDGETS = { b39: 'b29', b89: 'b59', b199: 'b149' };
 
 export const FEELS = [
   { id: 'story', label: '이야기로 뭉클하게' },
@@ -43,9 +46,9 @@ export const FEELS = [
 
 export const PRODUCTS = {
   photo: { name: '제품 광고 사진 5장', price: '9.9만원부터', note: '제품 광고 전용' },
-  s15: { name: '15초 세로 광고', price: '39만원부터', note: '' },
-  d30: { name: '30초 광고와 편집본', price: '89만원부터', note: '' },
-  p60: { name: '브랜드 필름 60초 또는 시리즈 3편', price: '199만원부터', note: '' },
+  s15: { name: '15초 세로 광고', price: '29만원부터', note: '' },
+  d30: { name: '30초 광고와 편집본', price: '59만원부터', note: '' },
+  p60: { name: '브랜드 필름 60초 또는 시리즈 3편', price: '149만원부터', note: '' },
   corp: { name: '기업 캠페인 30~60초와 편집본', price: '250만원부터', note: '' },
 };
 
@@ -106,6 +109,8 @@ export const WARNINGS = {
   base: [
     '실제 제품 모양·로고·화면 글자는 원본 사진과 로고 파일 합성이 필요합니다.',
     '나올 모델은 의뢰 접수 뒤 저희가 제품에 맞춰 정해 제안합니다.',
+    '제품 형태나 로고, 글자 왜곡 같은 제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드립니다.',
+    '진행 단계는 작업방에서 24시간 확인하실 수 있고, 담당자 직접 답변은 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 드립니다.',
   ],
   food: '식품·건강기능식품은 가상 전문가가 보증하거나 추천하는 표현을 쓸 수 없습니다(2026-11-27 시행 식품표시광고법 개정).',
 };

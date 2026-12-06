@@ -1,8 +1,8 @@
-import { ROLES, TASKS, PAIR, TRIED_ON } from './data.mjs';
+import { ROLES, TASKS, PAIR, TRIED_ON } from './data.mjs?v=3';
 import {
   localDateKey, roleById, tasksFor, examplesFor, fillPrompt, parseMinutes, compare, formatMinutes,
-  addRun, totals, streak, lastRunOf, setDraft, minutesSince, makeStore, lectureLink,
-} from './core.mjs?v=2';
+  addRun, totals, streak, lastRunOf, setDraft, minutesSince, makeStore, lectureLink, pickFromSearch, openTaskState,
+} from './core.mjs?v=3';
 
 const app = document.getElementById('app');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -138,20 +138,22 @@ function focusTasks() {
 }
 
 /* ── 빈칸 채우기 → 복사 → 붙여 넣기 → 시간 재기 ───────────────── */
-function openTask(roleId, taskId, values) {
-  const kept = state.kept[taskId] || {};
-  const v = { ...kept, ...(values || {}) };
-  const same = state.draft && state.draft.task === taskId && state.draft.role === roleId;
-  state = setDraft(state, { role: roleId, task: taskId, values: v, copiedAt: same ? state.draft.copiedAt : undefined });
-  save();
-  go({ name: 'fill', role: roleId, task: taskId });
+/** 일 열기. hold(주소로 바로 연 때)면 저장된 다른 일의 초안은 손님이 이 일에서 적기 전까지 그대로 둔다 */
+function openTask(roleId, taskId, values, { hold = false } = {}) {
+  const opened = openTaskState(state, { role: roleId, task: taskId, values }, { hold });
+  if (!opened.held) { state = opened.state; save(); }
+  go({ name: 'fill', role: roleId, task: taskId, draft: opened.draft });
 }
 
 function renderFill() {
   const { role: roleId, task: taskId } = view;
   const task = TASKS[taskId];
   const examples = examplesFor(taskId, roleId);
-  const values = { ...(state.draft?.values || {}) };
+  // 이번 일의 칸. 저장된 초안이 다른 일이면(주소로 바로 연 때) 그 초안은 손님이 적기 전까지 건드리지 않는다
+  const sameDraft = state.draft && state.draft.task === taskId && state.draft.role === roleId ? state.draft : null;
+  const working = view.draft || sameDraft || { values: {} };
+  const values = { ...(working.values || {}) };
+  let copiedAt = working.copiedAt;
 
   const preview = h('div', { class: 'prompt', id: 'prompt', role: 'region', tabindex: '0', 'aria-label': '완성된 요청문' });
   const copyNote = h('p', { id: 'copy-note', class: 'copy-note', 'aria-live': 'polite' });
@@ -174,7 +176,7 @@ function renderFill() {
     copyNote.textContent = '';
     copyNote.className = 'copy-note';
     copyBtn.textContent = '요청문 복사하기';
-    state = setDraft(state, { role: roleId, task: taskId, values, copiedAt: state.draft?.copiedAt });
+    state = setDraft(state, { role: roleId, task: taskId, values, copiedAt });
     save();
   };
 
@@ -222,7 +224,8 @@ function renderFill() {
       copyNote.textContent = '복사했어요. 이제 ChatGPT를 열어 붙여 넣고, 답이 나오면 아래 「확인할 것」부터 보세요.';
       copyNote.className = 'copy-note ok';
       copyBtn.textContent = '다시 복사하기';
-      state = setDraft(state, { role: roleId, task: taskId, values, copiedAt: Date.now() });
+      copiedAt = Date.now();
+      state = setDraft(state, { role: roleId, task: taskId, values, copiedAt });
       save();
     } else {
       if (!copyBtn.isConnected) return;
@@ -235,19 +238,19 @@ function renderFill() {
   }
 
   function openTimes() {
-    after.replaceChildren(...afterBlock(task, roleId, taskId, values));
+    after.replaceChildren(...afterBlock(task, roleId, taskId, values, copiedAt));
     document.getElementById('m-before').focus();
   }
 
   function paintAfter(scroll, manualCopy = false) {
-    if (!state.draft?.copiedAt && !manualCopy) {
+    if (!copiedAt && !manualCopy) {
       // 답을 이미 받은 사람은 다시 복사하지 않고 시간부터 적는다(저장이 막혀 새로 연 때 포함).
       after.replaceChildren(h('button', { type: 'button', class: 'quiet left', onclick: openTimes },
         '이미 ChatGPT에서 답을 받으셨나요? 걸린 시간 바로 적기'));
       return;
     }
     // 이미 열린 시간 칸은 다시 만들지 않아 적던 숫자를 지킨다.
-    if (!document.getElementById('m-before')) after.replaceChildren(...afterBlock(task, roleId, taskId, values));
+    if (!document.getElementById('m-before')) after.replaceChildren(...afterBlock(task, roleId, taskId, values, copiedAt));
     else if (scroll) {
       // 다시 복사했으니 이전 복사 때부터 잰 시간은 지운다.
       document.getElementById('m-hint').textContent = TIME_HINT;
@@ -286,10 +289,10 @@ function renderFill() {
         h('p', { class: 'check-text' }, task.check),
         h('p', { class: 'check-text' }, '「[확인 필요]」라고 적힌 곳은 내가 직접 채워요.'),
         h('p', { class: 'src' }, 'AI가 어려워하는 과제에서는 AI를 쓴 집단의 정답률이 쓰지 않은 집단보다 19퍼센트포인트 낮았어요. 하버드 경영대학원과 보스턴컨설팅그룹 연구, 2023')),
-      h('details', { class: 'tried-box' },
+      task.tried ? h('details', { class: 'tried-box' },
         h('summary', {}, `직접 돌려 봤어요 (${TRIED_ON.replaceAll('-', '.')})`),
         h('p', { class: 'tried-lead' }, `${roleById(task.triedRole).label} 예시로 채웠을 때 ChatGPT가 준 답의 일부예요.`),
-        h('p', { class: 'tried-text' }, task.tried)),
+        h('p', { class: 'tried-text' }, task.tried)) : null,
       after),
   );
   paint();
@@ -299,8 +302,8 @@ function renderFill() {
 const TIME_HINT = '확인하고 고친 시간까지 넣어 주세요.';
 const AFTER_PLACEHOLDER = '예: 15';
 
-function afterBlock(task, roleId, taskId, values) {
-  const since = minutesSince(state.draft?.copiedAt, Date.now());
+function afterBlock(task, roleId, taskId, values, copiedAt) {
+  const since = minutesSince(copiedAt, Date.now());
   const before = h('input', { id: 'm-before', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', placeholder: '예: 40' });
   const aiTime = h('input', { id: 'm-after', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', placeholder: since ? `예: ${since}` : AFTER_PLACEHOLDER });
   const prev = lastRunOf(state, taskId);
@@ -430,7 +433,20 @@ function go(next) {
 function start() {
   store = makeStore(() => window.localStorage);
   state = store.load();
-  go({ name: 'intro' });
+  // ?role=shop&task=adCopy처럼 들어오면 그 일을 바로 연다. 같은 일을 하던 중이면(ChatGPT에 다녀와 새로 열린 때) 적던 칸을 되살리고,
+  // 다른 일의 초안이 저장돼 있으면 이 일에서 실제로 적기 전까지 그 초안을 덮지 않는다(hold)
+  const asked = pickFromSearch(location.search);
+  if (asked?.task) {
+    const same = state.draft && state.draft.role === asked.role && state.draft.task === asked.task;
+    openTask(asked.role, asked.task, same ? state.draft.values : undefined, { hold: true });
+    try {
+      const nextUrl = new URL(location.href);
+      nextUrl.searchParams.delete('role');
+      nextUrl.searchParams.delete('task');
+      history.replaceState(null, '', nextUrl.pathname + nextUrl.search + nextUrl.hash);
+    } catch { /* 일부 브라우저/파일 경로는 무시 */ }
+  } else if (asked) go({ name: 'pick', role: asked.role });
+  else go({ name: 'intro' });
 }
 
 start();

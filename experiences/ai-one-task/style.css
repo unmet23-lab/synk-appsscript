@@ -1,6 +1,6 @@
 @font-face {
   font-family: "SHIFT One Task";
-  src: url(./assets/suit-one-task.woff2?v=2) format("woff2");
+  src: url(./assets/suit-one-task.woff2?v=3) format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -555,6 +555,44 @@ details.tried-box summary {
   text-align: center;
   overflow-wrap: anywhere;
 }
+/* 쪽 맨 아래 조용한 연결 두 줄: 얇은 선과 옅은 글, 오른쪽 꺾쇠만(테두리 단추나 밑줄 없이) */
+.site-links {
+  display: grid;
+  max-width: 804px;
+  margin: 0 auto;
+  padding: 0 22px 40px;
+}
+.site-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 12px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.site-links a:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.site-links a::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.site-links a:hover {
+  color: var(--ink);
+}
 .offscreen {
   position: fixed;
   top: 0;
@@ -578,6 +616,10 @@ details.tried-box summary {
 @media (min-width: 720px) {
   #app {
     padding: 28px 40px 96px;
+  }
+  .site-links {
+    max-width: 840px;
+    padding: 0 40px 64px;
   }
   header.top {
     margin-bottom: 48px;
