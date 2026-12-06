@@ -267,20 +267,24 @@ export const DAY_COURSES = Object.freeze([
 export const INSTRUCTORS = Object.freeze([
   Object.freeze({
     id: 'yuho', name: '양유호', role: 'SYNK 대표, AI 자동화 회사 운영',
-    lead: '비개발자로서 AI 에이전트와 60건 이상의 예약 자동화로 회사 전체를 운영합니다. 웹 서비스와 PC 앱 개발부터 AI 광고 영상 제작, 매일 자동 발행되는 다채널 SNS까지 직접 구축해 실전에 쓰고 있습니다.',
+    lead: '비개발자로서 AI 에이전트와 60건 이상의 예약 자동화로 회사 전체를 운영합니다. 웹 서비스와 PC 앱 개발부터 AI 광고 영상 제작, 매일 자동 발행되는 한국어 학습 SNS까지 직접 구축해 실전에 쓰고 있습니다.',
     facts: Object.freeze([
       ['자동화 회사', 'SYNK 운영 (웹 서비스, PC 앱, AI 광고 스튜디오 직접 개발과 무인 운영)'],
-      ['자동화 SNS', '매일 자동 제작과 발행이 도는 다채널 AI SNS 운영 (@yuhobuilds, @synkbrief 등)'],
+      ['자동화 SNS', '매일 자동 제작과 발행이 도는 한국어 학습 SNS 운영 (인스타그램 @synk.mn, 페이스북 SYNK)'],
       ['자동화 규모', '매일 60건 이상 예약 자동화 업무, 공개 전 20건 이상 자동 검수 가동'],
     ]),
     awards: Object.freeze([
-      ['우수상', '2026 용산국제업무지구 AI 스마트도시 아이디어 공모전 「첫 100일 동행」'],
-      ['당선', '2026 서울로미디어캔버스 단편 애니메이션 공모 「다리가 기억하는 것」 (전시 중)'],
-      ['진출', '2026 중소벤처기업부 모두의 창업 프로젝트 1라운드 진출 (AI 한국어 교육)'],
-      ['본선', '2026 의왕시 청년 e-Room 창업아이디어 공모전 본선 진출'],
-      ['선정', '2026 소셜벤처 프렙스쿨 14기 선정'],
+      ['12월 우수상', '2026 용산국제업무지구 AI 스마트도시 아이디어 공모전 「첫 100일 동행」', '12월', '우수상'],
+      ['11월 당선', '2026 서울로미디어캔버스 단편 애니메이션 공모 「다리가 기억하는 것」 (전시 중)', '11월', '당선'],
+      ['11월 본선', '2026 의왕시 청년 e-Room 창업아이디어 공모전 본선 진출', '11월', '본선'],
+      ['10월 진출', '2026 중소벤처기업부 모두의 창업 프로젝트 1라운드 진출 (AI 한국어 교육)', '10월', '진출'],
+      ['9월 선정', '2026 소셜벤처 프렙스쿨 14기 선정', '9월', '선정'],
     ]),
-    channel: Object.freeze({ label: '인스타그램 @yuhobuilds', href: 'https://www.instagram.com/yuhobuilds/' }),
+    channel: Object.freeze({ label: '인스타그램 @synk.mn', href: 'https://www.instagram.com/synk.mn/' }),
+    channels: Object.freeze([
+      Object.freeze({ label: '인스타그램 @synk.mn', href: 'https://www.instagram.com/synk.mn/' }),
+      Object.freeze({ label: '페이스북 SYNK', href: 'https://www.facebook.com/synkworld' }),
+    ]),
     img3d: '../synk.im_새로짓기_20261119/시안/assets/d/t-yuho.webp',
     photo: '../../마케팅/SHIFT_강사소개서_20261118/src/founder-480.webp',
     alt3d: '양유호 강사를 3D로 그린 인물',

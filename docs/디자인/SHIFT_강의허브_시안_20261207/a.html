@@ -257,9 +257,10 @@ img{display:block;max-width:100%}
 .facts b{color:var(--ink);font-weight:600}
 .awards{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);display:grid;gap:6px}
 .awards .aw-h{font-size:12.5px;font-weight:600;color:var(--cap);margin-bottom:2px}
-.awards div{display:grid;grid-template-columns:3.8em 1fr;gap:10px;font-size:13.5px;line-height:1.55;color:var(--ink2)}
+.awards div{display:grid;grid-template-columns:2.8em 3.4em 1fr;gap:8px;font-size:13.5px;line-height:1.55;color:var(--ink2)}
+.awards .aw-m{color:var(--cap);font-variant-numeric:tabular-nums}
 .awards b{color:var(--ink);font-weight:600}
-.chan{margin-top:18px}
+.chans{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px 20px}
 .ops{margin-top:clamp(64px,7vw,96px)}
 .ops-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:14px}
 .ops-h b{font-size:15.5px;font-weight:600}
@@ -729,8 +730,8 @@ $('#people').innerHTML = INSTRUCTORS.map((p) => `<article class="person" data-re
   <div class="ph"><img src="${esc(p.img3d)}" alt="${esc(p.alt3d)}" loading="lazy" width="560" height="560"></div>
   <div><h3>${esc(p.name)}</h3><p class="role">${esc(p.role)}</p><p class="lead">${esc(p.lead)}</p>
   ${p.facts.length ? `<div class="facts">${p.facts.map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div>` : ''}
-  ${p.awards.length ? `<div class="awards"><p class="aw-h">수상 및 선정 실적</p>${p.awards.map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join('')}</div>` : ''}
-  <a class="txt chan" href="${esc(p.channel.href)}" target="_blank" rel="noopener">${esc(p.channel.label)} <span class="arr" aria-hidden="true">↗</span></a>
+  ${p.awards.length ? `<div class="awards"><p class="aw-h">2026년 수상 및 선정 실적</p>${p.awards.map(([k, v, m, r]) => `<div><span class="aw-m">${esc(m || '')}</span><b>${esc(r || k)}</b><span>${esc(v.replace(/^2026 /, ''))}</span></div>`).join('')}</div>` : ''}
+  <div class="chans">${(p.channels || [p.channel]).map((c) => `<a class="txt" href="${esc(c.href)}" target="_blank" rel="noopener">${esc(c.label)} <span class="arr" aria-hidden="true">↗</span></a>`).join('')}</div>
   </div></article>`).join('');
 $('#ops').innerHTML = [0, 2, 4, 6].map((i) => SCHEDULE[i]).map(([t, w, f]) => `<li><span class="mono">${esc(t)}</span><span>${esc(w)}</span><small>${esc(f)}</small></li>`).join('');
 
