@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "gameId": "front-desk",
+  "currency": "rp",
+  "buyWindow": "하루 근무가 끝나고 마감 영수증을 본 다음, 다음 날 아침 브리핑 전에 살 수 있어요.",
+  "upgrades": [
+    {
+      "id": "fast_encoder",
+      "name": "고속 카드키 인코더",
+      "costRp": 35,
+      "unlockDay": 1,
+      "pitch": "키 굽는 시간이 절반으로 줄어요. 줄이 길 때 손이 덜 떨려요.",
+      "minjiLine": "오, 새 인코더 왔네? 이거 카드 대자마자 삑 해. 이제 줄 서도 안 무섭다.",
+      "effect": { "encodeTimeMultiplier": 0.5 },
+      "scene3d": {
+        "anchor": "counter.encoder",
+        "change": "카운터 오른쪽 인코더가 골드 하우징 모델로 바뀌고, 다 구우면 초록 불이 들어와요.",
+        "assetKey": "encoder_gold"
+      }
+    },
+    {
+      "id": "espresso_bar",
+      "name": "로비 웰컴 에스프레소 바",
+      "costRp": 45,
+      "unlockDay": 1,
+      "pitch": "기다리는 손님 손에 커피 한 잔. 짜증이 천천히 올라와요.",
+      "minjiLine": "커피 냄새 나니까 로비 분위기부터 다르다. 기다리는 손님들 표정 봐 봐.",
+      "effect": { "patienceDecayMultiplier": 0.75 },
+      "scene3d": {
+        "anchor": "lobby.left",
+        "change": "로비 왼쪽 벽에 커피 머신과 컵이 놓인 작은 바가 생기고, 대기 손님이 컵을 들고 서 있어요.",
+        "assetKey": "lobby_espresso_bar"
+      }
+    },
+    {
+      "id": "rookie_jihoon",
+      "name": "신입 알바 지훈 합류",
+      "costRp": 55,
+      "unlockDay": 2,
+      "pitch": "Day 3 야간에 지훈이 옆자리에서 일반 체크인을 맡아 줘요. 대기 줄 압박이 줄어요.",
+      "minjiLine": "지훈이 첫 야간이래. 긴장 많이 하니까 처음 한 시간만 옆에서 봐 줘.",
+      "jihoonLine": "안녕하세요, 지훈입니다! 열심히... 하겠습니다. 모르는 거 있으면 바로 여쭤볼게요.",
+      "effect": { "assistCheckinFromDay": 3, "queuePressureMultiplier": 0.8, "jihoonFromShiftStart": true },
+      "scene3d": {
+        "anchor": "counter.seat_right",
+        "change": "카운터 오른쪽 자리에 지훈이 서서 손님 여권을 받고, 여유가 있으면 고개를 끄덕여요.",
+        "assetKey": "npc_jihoon"
+      }
+    },
+    {
+      "id": "luxury_remodel",
+      "name": "샹들리에와 대리석 리모델링",
+      "costRp": 65,
+      "unlockDay": 2,
+      "pitch": "로비가 4성급 느낌으로 바뀌어요. 들어오는 손님 기분이 한 칸 올라가서 시작해요.",
+      "minjiLine": "와, 여기 우리 호텔 맞아? 손님들 들어오자마자 사진부터 찍는다.",
+      "effect": { "satisfactionBonusPerGuest": 2, "hotelLook": "4성급" },
+      "scene3d": {
+        "anchor": "lobby.all",
+        "change": "천장에 샹들리에가 달리고, 입구 양옆에 큰 화분이 놓이고, 카운터 상판이 대리석에 골드 테두리로 바뀌어요.",
+        "assetKey": "lobby_luxury_set"
+      }
+    }
+  ]
+}

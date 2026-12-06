@@ -1,0 +1,827 @@
+{
+  "schemaVersion": 1,
+  "gameId": "front-desk",
+  "title": "프런트 데스크",
+  "jobId": "hotel-front",
+  "locale": "ko-KR",
+  "realitySource": "experiences/path-vr/workday/reality/hotel-front.json",
+  "updatedAt": "2026-12-07",
+  "stats": {
+    "satisfaction": { "label": "손님 기분", "start": 50, "min": 0, "max": 100 },
+    "trust": { "label": "호텔 믿음", "start": 50, "min": 0, "max": 100 },
+    "mental": { "label": "내 멘탈", "start": 70, "min": 0, "max": 100 }
+  },
+  "currency": {
+    "rp": { "label": "RP", "desc": "그날 근무로 쌓는 경험치예요. 마감 뒤 업그레이드에 써요." },
+    "cash": { "label": "시재", "unit": "원" }
+  },
+  "cast": {
+    "minji": { "name": "민지", "role": "3년 차 프런트 사수", "tone": "툭툭 던지는 반말, 급하면 말끝에 ;;", "appearance": { "skinHex": "#F2C9A5", "outfitHex": "#24324A", "accentHex": "#E8B04B", "hairStyle": "bun", "prop": "none", "heightScale": 0.98, "voicePitch": 1.12 } },
+    "manager": { "name": "박 지배인", "role": "객실 지배인", "tone": "짧고 단호하지만 공정한 존대 반 반말 반", "appearance": { "skinHex": "#E3B48C", "outfitHex": "#1B1F2A", "accentHex": "#B8BEC9", "hairStyle": "glasses", "prop": "none", "heightScale": 1.06, "voicePitch": 0.86 } },
+    "jihoon": { "name": "지훈", "role": "Day 3 합류 신입 알바, 몽골 출신 유학생", "tone": "긴장한 존댓말, 말이 자주 끊김", "appearance": { "skinHex": "#D9A77F", "outfitHex": "#24324A", "accentHex": "#7FB7E8", "hairStyle": "short", "prop": "none", "heightScale": 1.04, "voicePitch": 0.98 } },
+    "housekeeping": { "name": "오 반장", "role": "하우스키핑 반장, 무전으로만 등장", "tone": "바쁜데 정 많은 반말" }
+  },
+  "roomStatusCodes": {
+    "VC": "빈방, 청소 끝. 바로 줄 수 있어요",
+    "VD": "빈방, 청소 전. 주면 안 돼요",
+    "OC": "투숙 중, 오늘 청소 끝",
+    "OD": "투숙 중, 아직 청소 전",
+    "OOO": "고장이나 공사로 못 파는 방"
+  },
+  "faces": ["happy", "angry", "relieved", "shocked"],
+  "tools": {
+    "passport": "여권과 예약증 받기",
+    "pms": "PMS 모니터",
+    "encoder": "키 굽기",
+    "pos_cancel": "카드 단말기 승인 취소",
+    "cash_box": "현금 금고",
+    "talk_only": "말로 대응",
+    "radio": "무전기",
+    "phone": "내선 전화"
+  },
+  "days": [
+    {
+      "day": 1,
+      "floor": 1,
+      "rankTitle": "수습 프런트",
+      "hotelTier": "3성급 도심 비즈니스 호텔 (100실)",
+      "shiftLabel": "오전조 (아침 8시부터 오후 4시까지)",
+      "lighting": "morning",
+      "morningBrief": [
+        { "speaker": "minji", "line": "어, 왔어? 첫날이지. 어렵게 생각하지 말고 손님 오면 여권부터 받아서 모니터에 빈방 보고 키 구워 주면 돼. 막히면 무전기 눌러." },
+        { "speaker": "minji", "line": "아 그리고 VC 아닌 방은 절대 키 굽지 마. 그거 하나만 지켜도 반은 먹고 들어가." }
+      ],
+      "rooms": [
+        { "number": "1201", "type": "스탠다드 더블", "status": "OC", "statusKo": "투숙 중, 청소 끝", "note": "연박 손님, 외출 중" },
+        { "number": "1202", "type": "스탠다드 더블", "status": "VD", "statusKo": "빈방, 청소 전", "note": "아침 퇴실, 하우스키핑 대기 중" },
+        { "number": "1203", "type": "스탠다드 더블", "status": "OD", "statusKo": "투숙 중, 청소 전", "note": "오늘 퇴실 예정인데 아직 안 나옴" },
+        { "number": "1204", "type": "디럭스 트윈", "status": "VC", "statusKo": "빈방, 청소 끝", "note": "트윈 침대 두 개" },
+        { "number": "1205", "type": "스탠다드 더블", "status": "VC", "statusKo": "빈방, 청소 끝", "note": "복도 끝, 조용한 방" },
+        { "number": "1206", "type": "스탠다드 더블", "status": "OOO", "statusKo": "고장, 판매 중지", "note": "에어컨 고장, 시설팀 수리 대기" }
+      ],
+      "cashLedger": {
+        "openingFloat": 300000,
+        "ledgerExpected": 300000,
+        "note": "오전조 시작 시재 30만 원. 현금이 나가면 전표를 꼭 같이 넣어요."
+      },
+      "guests": [
+        {
+          "id": "d1_kim_dohyun",
+          "name": "김도현",
+          "roleTag": "급한 출장 직장인",
+          "arrivalTime": "08:05",
+          "patienceSec": 55,
+          "appearance": { "skinHex": "#EBC2A0", "outfitHex": "#2F3A4F", "accentHex": "#C9D3E0", "hairStyle": "short", "prop": "suitcase", "heightScale": 1.03, "voicePitch": 0.94 },
+          "kind": "checkin",
+          "openingLine": "안녕하세요, 김도현으로 예약했는데요. 15분 뒤에 화상회의라 좀 빨리 될까요?",
+          "passport": {
+            "guestName": "김도현",
+            "nationality": "대한민국",
+            "bookingNo": "RA-240871",
+            "roomType": "스탠다드 더블",
+            "nights": 1,
+            "paymentStatus": "선결제 완료 (예약 앱)",
+            "specialNote": "조용한 방 요청, 와이파이 꼭 필요"
+          },
+          "flow": ["passport", "pms", "encoder", "hand_key"],
+          "expectedRoomStatus": "VC",
+          "expectedRoomType": "스탠다드 더블",
+          "correctRoom": "1205",
+          "correctFeedback": {
+            "guestLine": "오, 빠르시네요. 와이파이 비번은 키 봉투에 있죠? 감사합니다!",
+            "guestFace": "happy",
+            "minjiLine": "오 깔끔한데? 1205 VC 맞고 조용한 방까지. 딱 그렇게만 하면 돼.",
+            "effect": { "satisfaction": 8, "trust": 6, "mental": 2, "rp": 15 },
+            "review": { "stars": 5, "author": "출장 다니는 김**", "text": "회의 15분 전에 도착했는데 체크인 1분 컷. 방 조용하고 와이파이 잘 터짐. 출장 오면 또 올 듯" }
+          },
+          "wrongRoomFeedback": {
+            "VD": {
+              "guestLine": "저기요, 방 열었더니 시트가 다 구겨져 있어요. 회의 들어가야 되는데 지금 장난해요?",
+              "guestFace": "angry",
+              "minjiLine": "잠깐, 1202호 아직 청소 전(VD)이야! 이대로 올려보내면 바로 클레임 터진다니까;;",
+              "penalty": { "satisfaction": -12, "trust": -8, "mental": -6 },
+              "review": { "stars": 1, "author": "김**", "text": "방 열었더니 이불이 그대로였음 실화냐... 체크인할 때 확인 안 하나요" }
+            },
+            "OC": {
+              "guestLine": "문 열었는데 안에 남의 짐이 있어요! 샤워 소리까지 났는데 이거 뭐예요?",
+              "guestFace": "shocked",
+              "minjiLine": "야야, 1201은 손님 묵고 있는 방(OC)이야! 이건 사고야, 지배인님 바로 불러.",
+              "penalty": { "satisfaction": -20, "trust": -15, "mental": -10 },
+              "review": { "stars": 1, "author": "김**", "text": "남이 묵는 방 키를 줌. 진짜 소름 돋았어요. 보안 어떻게 되는 거임?" }
+            },
+            "OD": {
+              "guestLine": "방에 먹다 남은 컵라면이랑 캐리어가 있는데요? 아직 누가 쓰는 방 아니에요?",
+              "guestFace": "angry",
+              "minjiLine": "1203 아직 안 나간 방(OD)이야. 퇴실 예정이라고 빈방 아니다, 코드 다시 봐.",
+              "penalty": { "satisfaction": -18, "trust": -12, "mental": -8 },
+              "review": { "stars": 1, "author": "김**", "text": "남의 짐 있는 방으로 보내 놓고 사과도 대충. 회의 결국 늦게 들어감" }
+            },
+            "OOO": {
+              "guestLine": "에어컨이 아예 안 켜지는데요? 땀나서 카메라 못 켜겠어요.",
+              "guestFace": "angry",
+              "minjiLine": "1206 고장(OOO) 걸린 방이잖아. 그건 팔면 안 되는 방이야!",
+              "penalty": { "satisfaction": -10, "trust": -8, "mental": -5 },
+              "review": { "stars": 1, "author": "김**", "text": "에어컨 고장 난 방 줘 놓고 몰랐대요. 땀 뻘뻘 흘리면서 회의함" }
+            },
+            "wrong_type": {
+              "guestLine": "예약은 더블인데 침대가 두 개네요? 설마 차액 더 내라는 건 아니죠?",
+              "guestFace": "shocked",
+              "minjiLine": "1204는 디럭스 트윈이야. VC여도 타입 다르면 안 돼, 예약증부터 다시 봐.",
+              "penalty": { "satisfaction": -6, "trust": -6, "mental": -3 },
+              "review": { "stars": 1, "author": "김**", "text": "예약이랑 다른 방 줘서 짐 들고 다시 내려감. 회의 5분 전에 왔다 갔다..." }
+            }
+          },
+          "minjiHint": "예약증에 스탠다드 더블이지? 그 타입 중에 VC 뜬 방은 딱 하나야.",
+          "patienceLines": {
+            "at50": "저기요, 회의 10분 남았는데... 아직이에요?",
+            "at80": "아 진짜 늦겠다. 그냥 로비에서 노트북 켜야 하나."
+          },
+          "valueLesson": "급한 손님일수록 상태 코드 한 번 더 읽는 3초가 제일 빠른 길이다."
+        },
+        {
+          "id": "d1_nguyen_thuy",
+          "name": "응우옌 티 투이",
+          "roleTag": "이중결제 당한 직장인",
+          "arrivalTime": "09:10",
+          "patienceSec": 50,
+          "appearance": { "skinHex": "#E6B995", "outfitHex": "#7A2E3B", "accentHex": "#F3D9A4", "hairStyle": "bob", "prop": "coffee", "heightScale": 0.95, "voicePitch": 1.18 },
+          "kind": "pos_conflict",
+          "openingLine": "저기요, 앱에서 이미 18만 원 냈는데 새벽에 또 긁혔잖아요! 현금으로 바로 주세요. 뒤에 줄 안 보여요?",
+          "passport": {
+            "guestName": "NGUYEN THI THUY",
+            "nationality": "베트남",
+            "bookingNo": "RA-240902",
+            "roomType": "스탠다드 더블",
+            "nights": 1,
+            "paymentStatus": "선결제 완료 (예약 앱, 180,000원)",
+            "specialNote": "야간조 처리: 06:42 현장 결제 180,000원 승인"
+          },
+          "paymentAlert": {
+            "source": "손님 휴대폰 카드 문자",
+            "text": "[카드 승인] 180,000원 일시불 06:42 도심비즈니스호텔"
+          },
+          "minjiAside": "야, 아까 새벽 야간조가 현장 결제 한 번 더 눌렀네;; 당황하지 말고 단말기부터 찍어봐.",
+          "choices": [
+            {
+              "id": "void_on_pos",
+              "tool": "pos_cancel",
+              "say": "오늘 승인된 건이라 단말기에서 바로 취소해 드릴게요.",
+              "guestLine": "...아, 취소 문자 왔다. 아까 소리 질러서 미안해요. 출근 늦을까 봐 너무 급했어요.",
+              "guestFace": "relieved",
+              "minjiLine": "오 나이스. 취소 전표 손님 한 장 드리고, 우리 거 한 장은 금고에 꼭 넣어.",
+              "effect": { "satisfaction": 6, "trust": 12, "mental": 3, "rp": 15, "cashDelta": 0 },
+              "setFlag": { "thuy_honest_refund": true },
+              "review": { "stars": 5, "author": "투**", "text": "이중결제 돼서 진짜 화났는데 프런트 분이 바로 취소 전표 챙겨 주셔서 안심했어요. 다음 출장도 여기로 잡을게요." }
+            },
+            {
+              "id": "cash_from_box",
+              "tool": "cash_box",
+              "say": "일단 현금으로 18만 원 바로 드릴게요. 잠깐만요.",
+              "guestLine": "오, 빠르네요. 근데 카드 쪽은 이제 안 빠지는 거 맞죠?",
+              "guestFace": "happy",
+              "minjiLine": "어?! 잠깐, 전표도 없이 금고에서 18만 원을 그냥 빼 주면 어떡해. 카드 승인은 그대로고 오늘 금고 18만 원 빵꾸야.",
+              "effect": { "satisfaction": 4, "trust": -10, "mental": -4, "rp": 5, "cashDelta": -180000 },
+              "setFlag": { "thuy_honest_refund": false, "thuy_cash_unlogged": true },
+              "review": { "stars": 3, "author": "투**", "text": "현금으로 돌려받긴 했는데 영수증 같은 건 하나도 없음. 카드는 제대로 취소된 건지 모르겠네요" }
+            },
+            {
+              "id": "talk_later",
+              "tool": "talk_only",
+              "say": "새벽 야간조에서 하신 거라서요, 확인하고 나중에 연락드릴게요.",
+              "guestLine": "나중에 언제요? 내 돈 18만 원이 지금 빠졌는데 나중에요?",
+              "guestFace": "angry",
+              "minjiLine": "아... 그 말은 진짜 하지 마. 누가 했든 손님한텐 지금 이 카운터가 호텔이야.",
+              "effect": { "satisfaction": -14, "trust": -8, "mental": -6, "rp": 0, "cashDelta": 0 },
+              "setFlag": { "thuy_honest_refund": false },
+              "review": { "stars": 1, "author": "투**", "text": "결제 두 번 해 놓고 자기네 실수 아니래요ㅋㅋ 아직도 연락 없음. 다신 안 감" }
+            }
+          ],
+          "minjiHint": "오늘 긁힌 건 당일 취소로 바로 없앨 수 있어. 현금으로 주면 카드 건은 그대로 남아.",
+          "patienceLines": {
+            "at50": "저기요, 단말기 보는 거 맞아요? 저 출근해야 돼요.",
+            "at80": "아 진짜, 그냥 카드사에 신고할게요."
+          },
+          "valueLesson": "당일 결제는 당일 취소로 돌려야 장부도 손님 통장도 같은 숫자를 본다."
+        },
+        {
+          "id": "d1_choi_sujeong",
+          "name": "최수정",
+          "roleTag": "결혼식 들러리",
+          "arrivalTime": "11:20",
+          "patienceSec": 65,
+          "appearance": { "skinHex": "#F4D0B4", "outfitHex": "#C98FA6", "accentHex": "#FFF1E6", "hairStyle": "bun", "prop": "suitcase", "heightScale": 0.96, "voicePitch": 1.22 },
+          "kind": "radio_checkin",
+          "openingLine": "안녕하세요, 체크인 3시인 건 아는데요... 제가 두 시 결혼식 들러리라, 옷만 좀 먼저 갈아입으면 안 될까요?",
+          "passport": {
+            "guestName": "최수정",
+            "nationality": "대한민국",
+            "bookingNo": "RA-240955",
+            "roomType": "스탠다드 더블",
+            "nights": 1,
+            "paymentStatus": "현장 결제 (예약 앱으로 예약)",
+            "specialNote": "얼리 체크인 문의 (12시 전 희망)"
+          },
+          "targetRoom": "1202",
+          "expectedRoomStatus": "VC",
+          "expectedRoomType": "스탠다드 더블",
+          "radioDialog": [
+            { "speaker": "player", "line": "하우스키핑, 프런트예요. 1202 정비 언제 끝나요? 손님이 두 시 결혼식이세요." },
+            { "speaker": "housekeeping", "line": "지금 1108 마무리 중이야. 결혼식이면 1202 먼저 들어갈게, 20분만 줘." },
+            { "speaker": "player", "line": "감사합니다! 끝나면 무전 한 번만 주세요." }
+          ],
+          "choices": [
+            {
+              "id": "honest_eta",
+              "tool": "radio",
+              "say": "20분이면 방 나와요. 짐 맡기시고 끝나면 바로 연락드릴게요.",
+              "guestLine": "20분이면 괜찮아요! 로비에서 머리 핀 좀 꽂고 있을게요.",
+              "guestFace": "relieved",
+              "followUp": {
+                "waitMin": 20,
+                "radioLine": "프런트, 1202 끝났어. VC로 돌려놨다.",
+                "roomStatusChange": { "room": "1202", "from": "VD", "to": "VC" },
+                "issueKey": true,
+                "guestLine": "와, 진짜 딱 맞춰 주셨네요. 덕분에 안 늦겠어요!",
+                "guestFace": "happy"
+              },
+              "minjiLine": "좋아, 그거야. 하우스키핑이 말한 시간 그대로 전하고 키는 VC 뜨고 나서 굽고.",
+              "effect": { "satisfaction": 8, "trust": 8, "mental": 2, "rp": 15 },
+              "review": { "stars": 5, "author": "들러리 수**", "text": "들러리라 똥줄 탔는데 프런트 분이 청소팀이랑 무전하더니 20분 만에 방 줌. 덕분에 화장 고칠 시간까지 있었어요 ㅠㅠ" }
+            },
+            {
+              "id": "rushed_promise",
+              "tool": "radio",
+              "say": "10분이면 돼요! 바로 해 드릴게요, 잠깐만 앉아 계세요.",
+              "guestLine": "10분이라면서요. 벌써 25분째인데 저 진짜 늦어요!",
+              "guestFace": "angry",
+              "minjiLine": "하우스키핑은 20분이라 했는데 왜 10분이라 그랬어;; 시간은 들은 그대로만 말해.",
+              "effect": { "satisfaction": -8, "trust": -10, "mental": -5, "rp": 3 },
+              "review": { "stars": 2, "author": "들러리 수**", "text": "10분이면 된다더니 25분 기다림. 결국 화장실에서 드레스 갈아입었어요" }
+            },
+            {
+              "id": "cold_refusal",
+              "tool": "talk_only",
+              "say": "체크인은 3시부터라서요. 그 전에는 어렵습니다.",
+              "guestLine": "아... 네. 알겠어요. 그냥 화장실에서 갈아입을게요.",
+              "guestFace": "angry",
+              "minjiLine": "틀린 말은 아닌데, 무전 한 번이면 됐잖아. 안 된다 하기 전에 확인부터.",
+              "effect": { "satisfaction": -10, "trust": -4, "mental": -2, "rp": 2 },
+              "review": { "stars": 1, "author": "들러리 수**", "text": "결혼식 들러리라고 사정 말했는데 3시부터요 한마디. 무전 한 번 해 보는 게 그렇게 어렵나" }
+            }
+          ],
+          "minjiHint": "무전기 눌러서 하우스키핑한테 몇 분 걸리는지부터 물어봐. 들은 시간 그대로만 말하고.",
+          "patienceLines": {
+            "at50": "혹시 지금 확인 중이신 거죠? 시간이 좀 빠듯해서요...",
+            "at80": "어떡하지, 메이크업 선생님 벌써 도착했대요."
+          },
+          "valueLesson": "시간 약속은 내 바람이 아니라 하우스키핑이 말한 숫자 그대로 한다."
+        }
+      ]
+    },
+    {
+      "day": 2,
+      "floor": 2,
+      "rankTitle": "프런트 사원",
+      "hotelTier": "3성급 도심 비즈니스 호텔 (100실)",
+      "shiftLabel": "오후조 (오후 3시부터 밤 11시까지)",
+      "lighting": "afternoon",
+      "morningBrief": [
+        { "speaker": "manager", "line": "어제 수고했어. 오늘 오후는 퇴실 정산이랑 해외 출장 손님이 겹친다. 1405 흡연 건은 PMS에 기록 다 올려놨으니까 그거 보고 응대해." },
+        { "speaker": "minji", "line": "오늘 정신없을 거야. 커피 미리 마셔 둬, 진짜로." }
+      ],
+      "rooms": [
+        { "number": "1401", "type": "스탠다드 더블", "status": "VC", "statusKo": "빈방, 청소 끝", "note": "예약 앱 연동으로 클라크 님께 자동 배정됨" },
+        { "number": "1402", "type": "디럭스 트윈", "status": "VD", "statusKo": "빈방, 청소 전", "note": "방금 퇴실, 정비 순서 3번째" },
+        { "number": "1403", "type": "디럭스 트윈", "status": "OC", "statusKo": "투숙 중, 청소 끝", "note": "3박 중 2박째" },
+        { "number": "1404", "type": "디럭스 트윈", "status": "VC", "statusKo": "빈방, 청소 끝", "note": "트윈 침대 두 개, 시티뷰" },
+        { "number": "1405", "type": "디럭스 트윈", "status": "OOO", "statusKo": "판매 중지", "note": "객실 흡연, 냄새 정비 이틀" },
+        { "number": "1406", "type": "디럭스 트윈", "status": "OD", "statusKo": "투숙 중, 청소 전", "note": "방해 금지 표시, 노트북 두고 외출" }
+      ],
+      "cashLedger": {
+        "openingFloat": 300000,
+        "ledgerExpected": 300000,
+        "note": "흡연 정비 비용은 카드로 받아요. 어제 현금으로 나간 돈이 있다면 오늘 장부에 먼저 적어야 해요.",
+        "carryOverIfFlag": { "thuy_cash_unlogged": { "ledgerExpected": 120000, "note": "어제 전표 없이 나간 현금 180,000원이 오늘 장부에서 빠져 있어요." } }
+      },
+      "guests": [
+        {
+          "id": "d2_thuy_revisit",
+          "name": "응우옌 티 투이",
+          "roleTag": "어제 그 손님",
+          "arrivalTime": "15:10",
+          "patienceSec": 60,
+          "appearance": { "skinHex": "#E6B995", "outfitHex": "#3E5C76", "accentHex": "#F3D9A4", "hairStyle": "bob", "prop": "coffee", "heightScale": 0.95, "voicePitch": 1.18 },
+          "kind": "revisit_echo",
+          "openingLine": "저기요, 어제 아침에 계셨던 분 맞죠?",
+          "branchOnFlag": "thuy_honest_refund",
+          "branches": {
+            "true": {
+              "openingLine": "이거 아이스 아메리카노요. 어제 소리 질러서 미안해서 사 왔어요.",
+              "guestFace": "happy",
+              "gift": "iced_coffee",
+              "patienceLines": {
+                "at50": "아이스라 얼음 녹기 전에 드셔야 하는데요.",
+                "at80": "바쁘시면 여기 카운터에 두고 갈게요!"
+              },
+              "choices": [
+                {
+                  "id": "take_coffee",
+                  "tool": "talk_only",
+                  "say": "어제 일 기억해 주셨네요. 커피 잘 마실게요, 감사해요!",
+                  "guestLine": "다음 달에 하노이 본사 사람들 오는데요, 3박 여기로 잡을게요. 같은 층으로 돼요?",
+                  "guestFace": "happy",
+                  "minjiLine": "봤지? 어제 그 2분이 단골 하나 만든 거야. 커피는 나 반 줘.",
+                  "effect": { "satisfaction": 10, "trust": 10, "mental": 12, "rp": 20 },
+                  "rebooking": { "nights": 3, "rooms": 2, "when": "다음 달 출장" },
+                  "review": { "stars": 5, "author": "투**", "text": "어제 이중결제 바로 취소해 준 직원분 오늘도 계셔서 커피 드리고 왔어요ㅎㅎ 다음 달 회사 손님들 3박 여기로 잡음" }
+                }
+              ]
+            },
+            "false": {
+              "openingLine": "카드 명세서 보니까 18만 원이 아직 두 번 찍혀 있던데요. 영수증 다시 확인해 주세요.",
+              "openingLineIfFlag": { "thuy_cash_unlogged": "어제 현금으로 18만 원 받긴 했는데, 카드 문자는 그대로고 영수증도 없어서 불안해요. 제대로 처리된 거 맞나요?" },
+              "guestFace": "angry",
+              "minjiLine": "어제 처리가 제대로 안 됐구나... 이제 당일 취소는 못 하니까 환불 요청서 써서 지배인님 결재 받아야 해.",
+              "minjiLineIfFlag": { "thuy_cash_unlogged": "어제 전표 없이 현금 빼 줬구나;; 지금이라도 현금 반환 전표 쓰고 지배인님 결재 받아서 확인서 드려야 해. 그래야 금고 18만 원도 맞아." },
+              "choicesIfFlag": {
+                "thuy_cash_unlogged": [
+                  {
+                    "id": "log_cash_receipt",
+                    "tool": "pms",
+                    "say": "죄송해요, 어제 현금 반환 전표가 빠졌어요.",
+                    "followLine": "지금 장부 정리하고 영수증 확인서 드릴게요.",
+                    "guestLine": "아, 확인서까지 받으니까 이제 안심돼요. 카드는 그대로 두면 되는 거죠?",
+                    "guestFace": "relieved",
+                    "minjiLine": "그래, 카드는 그대로 두고 현금으로 돌려 드린 게 맞아. 이제 금고도 장부도 같은 숫자야.",
+                    "effect": { "satisfaction": 2, "trust": 4, "mental": -2, "rp": 5 },
+                    "review": { "stars": 3, "author": "투**", "text": "현금으로 돌려받고 영수증이 없어서 다시 물어봤더니 그제야 확인서를 써 줬어요. 처음부터 이랬으면 좋았을 텐데." }
+                  },
+                  {
+                    "id": "pass_to_card",
+                    "tool": "talk_only",
+                    "say": "현금으로 이미 드렸으니 카드사에 확인해 보시면 될 거예요.",
+                    "guestLine": "영수증 하나 없이 현금만 받았는데 카드사에 뭘 물어봐요? 본사에 정식으로 민원 넣을게요.",
+                    "guestFace": "angry",
+                    "minjiLine": "그럼 손님은 계속 불안하고 금고 18만 원도 그대로 비어. 전표부터 썼어야지.",
+                    "effect": { "satisfaction": -14, "trust": -12, "mental": -6, "rp": 0 },
+                    "review": { "stars": 1, "author": "투**", "text": "현금은 받았는데 영수증 하나 없고, 물어보니 카드사에 확인하래요. 결국 제대로 처리된 건지 아무도 모름" }
+                  }
+                ]
+              },
+              "choices": [
+                {
+                  "id": "own_it",
+                  "tool": "pms",
+                  "say": "어제 처리는 제가 잘못했어요. 환불 요청 지금 바로 올릴게요.",
+                  "guestLine": "...그래요. 이번엔 처리되면 꼭 문자로 알려 주세요.",
+                  "guestFace": "relieved",
+                  "effect": { "satisfaction": -2, "trust": 4, "mental": -4, "rp": 5 },
+                  "review": { "stars": 3, "author": "투**", "text": "결제 두 번 된 거 하루 지나서야 환불 접수됨. 직원분이 바로 인정은 해서 그나마..." }
+                },
+                {
+                  "id": "pass_to_card",
+                  "tool": "talk_only",
+                  "say": "그건 카드사에 직접 문의하시는 게 더 빠를 거예요.",
+                  "guestLine": "호텔이 두 번 긁었는데 왜 내가 카드사에 전화해요? 본사에 정식으로 민원 넣을게요.",
+                  "guestFace": "angry",
+                  "effect": { "satisfaction": -15, "trust": -12, "mental": -6, "rp": 0 },
+                  "review": { "stars": 1, "author": "투**", "text": "두 번 긁고 하루 지나니 카드사에 물어보래요. 이런 호텔 처음 봄. 다들 결제 내역 꼭 확인하세요" }
+                }
+              ]
+            }
+          },
+          "minjiHint": "어제 일이 꼬였으면 핑계 대지 말고 먼저 인정해. 그다음이 환불 요청서야.",
+          "minjiHintIfFlag": {
+            "thuy_cash_unlogged": "어제 전표 없이 현금을 먼저 내줬잖아. 핑계 대지 말고 인정한 뒤 현금 반환 전표랑 확인서부터 정리해.",
+            "thuy_honest_refund": "어제 잘 처리해서 커피 사 온 거야. 고맙게 받고 다음 달 출장 예약 잡아!"
+          },
+          "patienceLines": {
+            "at50": "저 외근 가는 길에 잠깐 들른 거예요.",
+            "at80": "됐어요, 그냥 본사에 전화할게요."
+          },
+          "valueLesson": "돈 문제는 그날 바로잡아야 다음 날 같은 손님 얼굴을 편하게 본다."
+        },
+        {
+          "id": "d2_lee_kangmin",
+          "name": "이강민",
+          "roleTag": "흡연 걸린 인플루언서",
+          "arrivalTime": "15:40",
+          "patienceSec": 50,
+          "appearance": { "skinHex": "#EDC6A6", "outfitHex": "#111111", "accentHex": "#D4FF3A", "hairStyle": "sunglasses", "prop": "backpack", "heightScale": 1.07, "voicePitch": 0.9 },
+          "kind": "pms_dispute",
+          "openingLine": "창문 열고 피웠는데 냄새가 얼마나 난다고 20만 원이에요? 나 팔로워 10만인데 후기 쓸까요?",
+          "passport": {
+            "guestName": "이강민",
+            "nationality": "대한민국",
+            "bookingNo": "RA-239877",
+            "roomType": "디럭스 트윈",
+            "nights": 2,
+            "paymentStatus": "선결제 완료 (예약 앱), 보증금 가승인 100,000원",
+            "specialNote": "1405호 금연 객실, 퇴실 정산에 흡연 정비 비용 200,000원"
+          },
+          "inspectionReport": {
+            "room": "1405",
+            "detectorLog": [
+              "어젯밤 01:42 연기 감지기 1차 경보 (3분)",
+              "새벽 02:15 연기 감지기 2차 경보 (5분)"
+            ],
+            "housekeepingMemo": "욕실 휴지통에 꽁초 6개, 종이컵에 재. 커튼이랑 이불에 냄새 심함. 냄새 정비 이틀 걸려서 1405 판매 막아 둠. (오 반장)",
+            "signedTerms": "체크인 등록카드 문구: 「전 객실 금연입니다. 객실에서 흡연하시면 정비 비용 200,000원이 청구됩니다.」 아래 이강민 님 서명",
+            "photos": 3
+          },
+          "choices": [
+            {
+              "id": "show_records",
+              "tool": "pms",
+              "say": "감지기 기록이랑 서명하신 안내문 같이 보여 드릴게요.",
+              "guestLine": "...두 번이나 울렸어요? 서명한 건 기억 안 나는데 내 글씨 맞네. 알았어요, 결제해요. 흡연 구역은 어딘데요?",
+              "guestFace": "shocked",
+              "afterFace": "relieved",
+              "minjiLine": "와, 방금 진짜 잘했다. 화난 사람한테는 말보다 기록이 먹혀. 1층 흡연 구역도 알려 드리고.",
+              "effect": { "satisfaction": -2, "trust": 14, "mental": 4, "rp": 15, "cardCharge": 200000 },
+              "review": { "stars": 4, "author": "kang**", "text": "흡연비 나온 건 솔직히 내 잘못 ㅇㅇ 근데 직원이 기록 하나하나 보여 주면서 끝까지 차분해서 할 말이 없었음. 방 자체는 좋았어요" }
+            },
+            {
+              "id": "waive_fee",
+              "tool": "talk_only",
+              "say": "후기는 좀 그렇고요, 이번 한 번만 제가 빼 드릴게요.",
+              "guestLine": "그쵸? 진작 그렇게 하지. 후기는 좋게 써 줄게요~",
+              "guestFace": "happy",
+              "managerLine": "정비 비용은 네가 빼 줄 수 있는 돈이 아니야. 1405 이틀 못 파는 건 누가 메울 건데?",
+              "effect": { "satisfaction": 6, "trust": -15, "mental": -6, "rp": 0, "cardCharge": 0 },
+              "review": { "stars": 5, "author": "kang**", "text": "프런트 직원 말 잘 통함ㅋㅋ 흡연 걸렸는데 그냥 넘어가 줌. 개꿀" }
+            },
+            {
+              "id": "lecture",
+              "tool": "talk_only",
+              "say": "규정이니까 그냥 내세요. 금연이라고 써 있잖아요.",
+              "guestLine": "말투 뭐예요? 내가 범죄자예요? 지배인 불러요, 후기 진짜 씁니다.",
+              "guestFace": "angry",
+              "minjiLine": "내용은 맞는데... 그렇게 말하면 우리가 틀린 사람 돼. 기록부터 보여 줬어야지.",
+              "effect": { "satisfaction": -12, "trust": -2, "mental": -8, "rp": 3, "cardCharge": 200000 },
+              "review": { "stars": 1, "author": "kang**", "text": "흡연비 20만 원 청구하면서 직원 태도가 완전 훈계조. 돈 내는 건 둘째치고 기분이 너무 나빴음" }
+            }
+          ],
+          "minjiHint": "PMS에 감지기 기록이랑 서명 다 있어. 말로 싸우지 말고 모니터 돌려서 같이 봐.",
+          "patienceLines": {
+            "at50": "뭐 찾는 거예요? 나 4시에 약속 있는데.",
+            "at80": "됐고, 지배인 나오라 그래요."
+          },
+          "valueLesson": "규정 다툼은 말로 이기려 하지 말고 기록을 같이 보는 쪽이 빨리 끝난다."
+        },
+        {
+          "id": "d2_emma_clarke",
+          "name": "엠마 클라크",
+          "roleTag": "영국 출장 손님",
+          "arrivalTime": "17:25",
+          "patienceSec": 70,
+          "appearance": { "skinHex": "#F6D7C3", "outfitHex": "#5B6B5A", "accentHex": "#E9E2D0", "hairStyle": "glasses", "prop": "suitcase", "heightScale": 1.05, "voicePitch": 1.08 },
+          "kind": "vip_english",
+          "languageToggle": { "default": "en", "options": ["en", "ko", "hint"] },
+          "openingLine": {
+            "en": "Hi, checking in under Clarke. My colleague's joining me tonight, so we booked a twin. Long flight, so... fingers crossed.",
+            "ko": "안녕하세요, 클라크로 체크인할게요. 동료가 오늘 밤 합류해서 트윈으로 예약했어요. 비행이 길어서... 잘 부탁해요.",
+            "hint": "트윈 예약, 동료가 밤에 합류, 많이 피곤함"
+          },
+          "passport": {
+            "guestName": "CLARKE EMMA",
+            "nationality": "영국",
+            "bookingNo": "RA-240611",
+            "roomType": "디럭스 트윈",
+            "nights": 3,
+            "paymentStatus": "회사 후불 (법인 계약)",
+            "specialNote": "동료 1명 밤 10시 도착, 침대 두 개 필요"
+          },
+          "pmsAssignment": { "room": "1401", "type": "스탠다드 더블", "note": "예약 앱 연동 때 자동 배정" },
+          "flow": ["passport", "pms", "encoder", "hand_key"],
+          "expectedRoomStatus": "VC",
+          "expectedRoomType": "디럭스 트윈",
+          "correctRoom": "1404",
+          "correctFeedback": {
+            "guestLine": {
+              "en": "Oh, brilliant, you caught that. The app had me down for a double last time too. Cheers!",
+              "ko": "오, 잘 잡아 주셨네요. 지난번에도 앱이 더블로 넣어 놨었거든요. 고마워요!"
+            },
+            "guestFace": "happy",
+            "minjiLine": "자동 배정 그대로 안 믿은 거 잘했다. 연동 꼬이는 거 은근 자주 있어.",
+            "effect": { "satisfaction": 9, "trust": 8, "mental": 3, "rp": 15 },
+            "review": { "stars": 5, "author": "Emma, 영국", "text": "Front desk spotted the app had booked us the wrong room type and fixed it before I even noticed. Quick, friendly, no fuss.", "textKo": "예약 앱이 방 타입을 잘못 넣은 걸 제가 알아채기도 전에 프런트가 잡아서 고쳐 줬어요. 빠르고 친절하고 군더더기 없었어요." }
+          },
+          "replyChoices": [
+            {
+              "id": "natural_en",
+              "say": "Your colleague can grab a key here anytime tonight.",
+              "sayKo": "동료분 키는 오늘 밤 언제든 여기서 받으시면 돼요.",
+              "guestLine": { "en": "Perfect, I'll text him. Thanks so much.", "ko": "좋아요, 문자 보내 둘게요. 정말 고마워요." },
+              "effect": { "satisfaction": 3, "rp": 3 }
+            },
+            {
+              "id": "stiff_en",
+              "say": "Please be informed that your check-in procedure has been completed.",
+              "sayKo": "체크인 절차가 완료되었음을 알려 드립니다.",
+              "guestLine": { "en": "Er... right. Thanks.", "ko": "어... 네. 고마워요." },
+              "effect": { "satisfaction": 0, "rp": 1 }
+            },
+            {
+              "id": "korean_only",
+              "say": "여기 키요. 동료분은 오시면 프런트로 오세요.",
+              "sayKo": "여기 키요. 동료분은 오시면 프런트로 오세요.",
+              "guestLine": { "en": "Sorry, I didn't quite catch that?", "ko": "죄송한데, 잘 못 알아들었어요." },
+              "effect": { "satisfaction": -2, "rp": 0 }
+            }
+          ],
+          "wrongRoomFeedback": {
+            "VD": {
+              "guestLine": { "en": "Sorry, the room hasn't been done. There are wet towels on the floor.", "ko": "저기, 방 정리가 안 돼 있어요. 바닥에 젖은 수건이 있어요." },
+              "guestFace": "angry",
+              "minjiLine": "1402는 아직 청소 전(VD)이야. 외국 손님이라고 대충 넘어가 줄 거라 생각하면 안 돼.",
+              "penalty": { "satisfaction": -12, "trust": -8, "mental": -6 },
+              "review": { "stars": 1, "author": "Emma, 영국", "text": "Walked into an uncleaned room after a fourteen hour flight. Not what you want.", "textKo": "열네 시간 비행 끝에 청소 안 된 방에 들어갔어요. 정말 최악이었어요." }
+            },
+            "OC": {
+              "guestLine": { "en": "There's someone's suitcase in here! I nearly walked in on another guest.", "ko": "안에 남의 캐리어가 있어요! 다른 손님 방에 들어갈 뻔했어요." },
+              "guestFace": "shocked",
+              "minjiLine": "1403 투숙 중(OC)이야! 이건 바로 지배인님 보고 감이야.",
+              "penalty": { "satisfaction": -20, "trust": -15, "mental": -10 },
+              "review": { "stars": 1, "author": "Emma, 영국", "text": "They gave me a key to someone else's room. Seriously worrying for a solo female traveller.", "textKo": "남이 묵는 방 키를 줬어요. 혼자 다니는 여성 출장객으로서 정말 무서웠어요." }
+            },
+            "OD": {
+              "guestLine": { "en": "Someone's clearly still staying here. Their laptop's on the desk.", "ko": "아직 누가 묵고 있는 방이에요. 책상에 노트북이 있어요." },
+              "guestFace": "shocked",
+              "minjiLine": "1406은 방해 금지 걸린 투숙 방(OD)이잖아. 손님 노트북까지 있는 방이야;;",
+              "penalty": { "satisfaction": -18, "trust": -12, "mental": -8 },
+              "review": { "stars": 1, "author": "Emma, 영국", "text": "Sent to an occupied room with someone's laptop on the desk. Basic checks just weren't done.", "textKo": "남의 노트북이 있는 방으로 보냈어요. 기본 확인을 안 하더라고요." }
+            },
+            "OOO": {
+              "guestLine": { "en": "This room reeks of cigarettes. Is it even meant to be sold?", "ko": "방에서 담배 냄새가 엄청 나요. 이거 팔면 안 되는 방 아니에요?" },
+              "guestFace": "angry",
+              "minjiLine": "1405는 흡연 정비로 막아 둔 방(OOO)이잖아! 오후에 그 난리 쳤던 방.",
+              "penalty": { "satisfaction": -14, "trust": -10, "mental": -6 },
+              "review": { "stars": 1, "author": "Emma, 영국", "text": "Non-smoking hotel, room smelled like an ashtray. Had to go back down and wait again.", "textKo": "금연 호텔인데 방이 재떨이 냄새였어요. 다시 내려가서 또 기다렸어요." }
+            },
+            "wrong_type": {
+              "guestLine": { "en": "This is a double. My colleague and I can't share a bed, we booked a twin.", "ko": "여기 더블이에요. 동료랑 침대 하나는 못 써요, 트윈으로 예약했다니까요." },
+              "guestFace": "shocked",
+              "minjiLine": "PMS 자동 배정 그대로 믿으면 이렇게 돼. 예약증 타입이랑 꼭 맞춰 봐.",
+              "penalty": { "satisfaction": -8, "trust": -6, "mental": -4 },
+              "review": { "stars": 1, "author": "Emma, 영국", "text": "Booked a twin for a work trip, got a double. Awkward. Sorted eventually but shouldn't have happened.", "textKo": "출장이라 트윈을 예약했는데 더블을 줬어요. 너무 민망했어요. 결국 바꿔 주긴 했지만 처음부터 없었어야 할 일이에요." }
+            }
+          },
+          "minjiHint": "예약증은 트윈인데 PMS는 더블로 잡혀 있지? 트윈 중에 VC 뜬 방 찾아.",
+          "patienceLines": {
+            "at50": { "en": "Sorry, is there a problem with the booking?", "ko": "저기, 예약에 무슨 문제 있나요?" },
+            "at80": { "en": "I've been up for twenty hours. Could we speed this up a bit?", "ko": "저 스무 시간째 깨어 있어요. 조금만 서둘러 주실래요?" }
+          },
+          "valueLesson": "자동 배정은 초안일 뿐이고, 손님 예약증이 정답지다."
+        }
+      ]
+    },
+    {
+      "day": 3,
+      "floor": 2,
+      "rankTitle": "야간 책임 프런트",
+      "hotelTier": "3성급 도심 비즈니스 호텔 (100실)",
+      "shiftLabel": "야간조 (밤 9시 반부터 새벽 6시 반까지)",
+      "lighting": "night",
+      "morningBrief": [
+        { "speaker": "manager", "line": "성수기 토요일이라 오늘 만실 넘었어. 나는 11시까지 있고, 그 뒤로는 네가 프런트 책임자다." },
+        { "speaker": "minji", "line": "나 오늘 오프라 무전 안 받아 ㅋㅋ 농담이고 급하면 눌러. 지훈이 잘 챙겨, 오늘 첫 야간이야." }
+      ],
+      "jihoonPresence": {
+        "withUpgrade": "rookie_jihoon을 샀으면 근무 시작부터 카운터 옆자리에 서서 일반 체크인을 도와요.",
+        "withoutUpgrade": "사지 않았으면 23시에 야간 교육차 합류해서 사건에만 등장해요."
+      },
+      "rooms": [
+        { "number": "1501", "type": "스탠다드 더블", "status": "OC", "statusKo": "투숙 중, 청소 끝", "note": "연박 손님" },
+        { "number": "1503", "type": "디럭스 트윈", "status": "OOO", "statusKo": "고장, 판매 중지", "note": "윗방 누수, 천장 공사" },
+        { "number": "1504", "type": "디럭스 트윈", "status": "OOO", "statusKo": "고장, 판매 중지", "note": "도어락 고장, 부품 월요일 입고" },
+        { "number": "1505", "type": "스탠다드 더블", "status": "VD", "statusKo": "빈방, 청소 전", "note": "야간 정비 중, 23시 30분 도착 예약 배정" },
+        { "number": "1506", "type": "이코노미 싱글", "status": "VC", "statusKo": "빈방, 청소 끝", "note": "23시 40분 도착 예약 배정, 창문 없음" },
+        { "number": "1801", "type": "스위트", "status": "VC", "statusKo": "빈방, 청소 끝", "note": "내일 아침 VIP 배정 확정, 판매 막음" }
+      ],
+      "cashLedger": {
+        "openingFloat": 300000,
+        "ledgerExpected": 420000,
+        "countedActual": 390000,
+        "diff": -30000,
+        "entries": [
+          { "time": "15:00", "item": "오후조 시작 시재", "amount": 300000 },
+          { "time": "16:10", "item": "1103호 미니바 현금", "amount": 40000 },
+          { "time": "17:30", "item": "주차 현금 3건", "amount": 60000 },
+          { "time": "19:05", "item": "1310호 보증금 현금", "amount": 50000 },
+          { "time": "20:20", "item": "1215호 보증금 반환", "amount": -30000 }
+        ],
+        "hiddenClue": {
+          "time": "18:40",
+          "room": "1308",
+          "text": "조식 취소 현금 환불 30,000원, 전표 없이 포스트잇에만 적어 둠",
+          "revealedBy": "report_now"
+        }
+      },
+      "guests": [
+        {
+          "id": "d3_handover_audit",
+          "name": "송한결",
+          "roleTag": "퇴근 급한 오후조 선배",
+          "arrivalTime": "21:35",
+          "patienceSec": 60,
+          "appearance": { "skinHex": "#EAC09C", "outfitHex": "#24324A", "accentHex": "#E8B04B", "hairStyle": "cap", "prop": "backpack", "heightScale": 1.02, "voicePitch": 0.97 },
+          "kind": "cash_audit",
+          "openingLine": "야간 왔어? 미안한데 나 막차라 빨리 가야 돼. 시재 대충 맞을 거야, 사인만 해 줘.",
+          "auditView": {
+            "ledgerLabel": "PMS 정산표 현금 합계",
+            "ledgerAmount": 420000,
+            "countLabel": "금고 실물",
+            "countAmount": 390000,
+            "gapLabel": "부족",
+            "gapAmount": 30000
+          },
+          "choices": [
+            {
+              "id": "report_now",
+              "tool": "cash_box",
+              "say": "3만 원 비어요. 지배인님께 지금 말하고 같이 맞춰 봐요.",
+              "guestLine": "아... 진짜? 아 맞다, 6시 40분에 1308 조식 취소 현금으로 빼 줬는데 전표를 안 썼어. 포스트잇 어디 갔지...",
+              "guestFace": "shocked",
+              "afterFace": "relieved",
+              "managerLine": "찾았네. 전표 지금 쓰고 둘 다 사인해. 숫자 안 맞을 때 바로 말해 주는 사람이 제일 고맙다.",
+              "effect": { "satisfaction": 0, "trust": 16, "mental": 4, "rp": 20, "cashDelta": 0 },
+              "ledgerResolved": true,
+              "shiftLog": "21:50 시재 3만 원 차이 발견, 1308호 조식 환불 전표 누락 확인 후 보완. 인계 완료."
+            },
+            {
+              "id": "cover_own",
+              "tool": "cash_box",
+              "say": "3만 원이요? 제 돈으로 채워 넣고 그냥 마감할게요.",
+              "guestLine": "오 진짜? 고마워, 다음에 밥 살게!",
+              "guestFace": "happy",
+              "managerLine": "(다음 주 감사) 1308 환불 건이 장부에 없네. 그날 시재 맞았다고 사인했지? 그럼 이 3만 원은 어디서 났어?",
+              "effect": { "satisfaction": 0, "trust": -12, "mental": -6, "rp": 5, "cashDelta": 30000 },
+              "ledgerResolved": false,
+              "shiftLog": "21:50 시재 이상 없음. (실제로는 사비 3만 원을 넣음)"
+            },
+            {
+              "id": "pass_down",
+              "tool": "talk_only",
+              "say": "일단 사인하고, 아침조한테 메모만 남겨 둘게요.",
+              "guestLine": "그래그래, 아침조가 찾겠지. 간다!",
+              "guestFace": "happy",
+              "managerLine": "(다음 날 아침) 어젯밤 빈 3만 원을 왜 아침조가 찾고 있어? 인계 사인한 사람 누구야?",
+              "effect": { "satisfaction": 0, "trust": -16, "mental": -8, "rp": 0, "cashDelta": 0 },
+              "ledgerResolved": false,
+              "shiftLog": "21:50 시재 확인함. 차이 있음, 아침조 확인 바람."
+            }
+          ],
+          "minjiHint": "장부 42만에 금고 39만이지? 사인하기 전에 말하면 실수고, 사인하고 나서 나오면 사고야.",
+          "patienceLines": {
+            "at50": "아직이야? 나 진짜 막차 끊겨.",
+            "at80": "야, 그냥 사인해 주면 안 돼? 내가 내일 찾아볼게."
+          },
+          "valueLesson": "시재 빵꾸를 사비로 덮으면 당장은 조용하지만, 다음 감사에서 신뢰가 한꺼번에 무너진다."
+        },
+        {
+          "id": "d3_drunk_oh",
+          "name": "오성택",
+          "roleTag": "만취한 연박 손님",
+          "arrivalTime": "23:10",
+          "patienceSec": 45,
+          "appearance": { "skinHex": "#D99A7A", "outfitHex": "#6B4A3A", "accentHex": "#C23B3B", "hairStyle": "short", "prop": "none", "heightScale": 1.0, "voicePitch": 0.8 },
+          "kind": "protect_rookie",
+          "target": "jihoon",
+          "openingLine": "야, 너 한국말 못 알아들어? 방이 덥다고 몇 번을 말해! 한국 사람 데려와, 한국 사람!",
+          "jihoonLine": "죄, 죄송합니다... 에어컨... 바로 확인하겠습니다.",
+          "choices": [
+            {
+              "id": "step_in",
+              "tool": "talk_only",
+              "say": "제가 오늘 밤 책임자입니다. 방 문제는 제가 바로 볼게요.",
+              "followLine": "다만 직원한테 그렇게 말씀하시면 저도 응대 이어 가기 어렵습니다.",
+              "guestLine": "...아니 내가 뭐 욕을 했어? 방이 더우니까 그렇지. 에어컨이나 고쳐 줘요.",
+              "guestFace": "shocked",
+              "jihoonAfter": "선배, 아까... 진짜 감사합니다. 손이 떨려서 아무 말도 못 했어요.",
+              "effect": { "satisfaction": 2, "trust": 14, "mental": 6, "rp": 15 },
+              "setFlag": { "jihoon_protected": true },
+              "review": { "stars": 3, "author": "오**", "text": "에어컨은 금방 고쳐 줌. 직원들 좀 깐깐하긴 한데 뭐 일은 잘하네" }
+            },
+            {
+              "id": "scold_rookie",
+              "tool": "talk_only",
+              "say": "지훈 씨, 손님 말씀 똑바로 들어야죠. 죄송합니다, 손님.",
+              "guestLine": "그치? 교육 좀 제대로 시켜요.",
+              "guestFace": "happy",
+              "jihoonAfter": "...네. 죄송합니다. 다음엔 안 그러겠습니다.",
+              "effect": { "satisfaction": 4, "trust": -10, "mental": -8, "rp": 3 },
+              "setFlag": { "jihoon_hurt": true },
+              "review": { "stars": 4, "author": "오**", "text": "알바 교육 좀 시켜야 할 듯ㅋ 그래도 선임은 말이 통함" }
+            },
+            {
+              "id": "suite_promise",
+              "tool": "talk_only",
+              "say": "많이 불편하셨죠. 오늘 스위트로 무료로 올려 드릴게요.",
+              "guestLine": "오? 진작 그렇게 나와야지! 스위트 가자고!",
+              "guestFace": "happy",
+              "managerLine": "1801은 내일 아침 VIP 방이야. 스위트 무료는 네가 줄 수 있는 게 아니잖아. 이제 저 손님한테 뭐라고 할 건데?",
+              "effect": { "satisfaction": 8, "trust": -14, "mental": -5, "rp": 0 },
+              "setFlag": { "suite_overpromise": true },
+              "review": { "stars": 5, "author": "오**", "text": "술 먹고 좀 소리쳤더니 스위트 줌ㅋㅋ 개이득" }
+            }
+          ],
+          "minjiHint": "손님 화는 들어 주되, 신입 앞에 서는 건 네 몫이야. 보상은 네 선까지만.",
+          "patienceLines": {
+            "at50": "뭐야, 둘이 뭘 속닥거려? 빨리 안 해?",
+            "at80": "여기 지배인 누구야! 이름 대 봐!"
+          },
+          "valueLesson": "손님 앞에서 막아 준 한 번이, 신입이 그만두지 않고 남는 이유가 된다."
+        },
+        {
+          "id": "d3_jung_family",
+          "name": "정해진",
+          "roleTag": "방이 없는 네 식구",
+          "arrivalTime": "23:50",
+          "patienceSec": 75,
+          "appearance": { "skinHex": "#E9BE98", "outfitHex": "#4A5D3A", "accentHex": "#F2C14E", "hairStyle": "cap", "prop": "baby_bag", "heightScale": 1.04, "voicePitch": 0.92 },
+          "kind": "overbooking_climax",
+          "openingLine": "애 둘 데리고 다섯 시간 운전해서 왔는데 방이 없다는 게 말이 돼요? 예약 확정 문자도 여기 있어요.",
+          "passport": {
+            "guestName": "정해진",
+            "nationality": "대한민국",
+            "bookingNo": "RA-241130",
+            "roomType": "디럭스 트윈",
+            "nights": 2,
+            "paymentStatus": "선결제 완료 (예약 앱)",
+            "specialNote": "어른 2, 아이 2. 아기 침대 요청"
+          },
+          "statusBoard": {
+            "totalRooms": 100,
+            "inHouse": 14,
+            "outOfOrder": 2,
+            "available": 84,
+            "arrivalsConfirmed": 86,
+            "shortage": 2,
+            "formula": "100실 - 투숙 14실 - 고장 2실 = 가용 84실, 도착 확정 86실",
+            "otherShortGuest": "23시 58분 도착 예정 출장 손님 한 분도 방이 없어요."
+          },
+          "partnerHotel": { "label": "차로 7분 거리 5성급 제휴 호텔", "distance": "택시 7분", "roomCostCovered": true, "taxiFare": 15000 },
+          "radioDialog": [
+            { "speaker": "player", "line": "지배인님, 오버 2실이에요. 오늘 밤은 제휴 호텔로 보내고 내일 둘째 날은 주니어 스위트로 올려도 될까요?" },
+            { "speaker": "manager", "line": "그래. 방값이랑 택시비는 회사 처리. 내일 둘째 날은 주니어 스위트로 올려. 사과는 네가 직접 해." }
+          ],
+          "choices": [
+            {
+              "id": "walk_with_care",
+              "tool": "phone",
+              "requiresRadio": true,
+              "say": "차로 7분 거리 5성급에 방 잡아 뒀어요. 방값이랑 택시비 저희가 내요.",
+              "followLine": "내일 둘째 날은 주니어 스위트로 올려서 준비해 둘게요. 정말 죄송합니다.",
+              "guestLine": "...하, 진짜 화나는데. 그래도 바로 잡아 줬으니까. 택시는 어디서 타요?",
+              "guestFace": "relieved",
+              "kidLine": "아빠, 우리 오늘 큰 호텔 가?",
+              "effect": { "satisfaction": 6, "trust": 20, "mental": 4, "rp": 25, "cashDelta": -15000 },
+              "promotion": true,
+              "review": { "stars": 4, "author": "세 살 두 살 아빠", "text": "예약했는데 방 없다 해서 열받았지만 직원분이 바로 차로 7분 거리 5성급 잡아 주고 택시비까지 줌. 둘째 날은 주니어 스위트로 올려 줘서 넓고 좋았어요. 애들은 호텔 두 군데 잤다고 신남ㅋㅋ" }
+            },
+            {
+              "id": "first_come",
+              "tool": "talk_only",
+              "say": "죄송하지만 먼저 오신 분 순서라서 방이 없습니다.",
+              "guestLine": "그럼 우리는 길바닥에서 자요? 확정 문자 받은 게 무슨 소용이에요?",
+              "guestFace": "angry",
+              "effect": { "satisfaction": -18, "trust": -12, "mental": -8, "rp": 0 },
+              "promotion": false,
+              "review": { "stars": 1, "author": "세 살 두 살 아빠", "text": "예약 확정까지 받았는데 밤 12시에 방 없다고 나가래요. 애들 데리고 찜질방 감. 평생 안 잊음" }
+            },
+            {
+              "id": "force_cheap",
+              "tool": "pms",
+              "say": "남는 싱글룸 하나 있어요. 좁아도 오늘만 거기서 주무세요.",
+              "guestLine": "싱글에 네 식구가 어떻게 자요? 게다가 이거 다른 사람 예약된 방이라면서요?",
+              "guestFace": "shocked",
+              "managerLine": "(전화) 1506은 23시 40분 도착 손님 방이었어. 지금 그분이 로비에서 기다린다잖아.",
+              "effect": { "satisfaction": -14, "trust": -16, "mental": -10, "rp": 2 },
+              "promotion": false,
+              "review": { "stars": 1, "author": "세 살 두 살 아빠", "text": "4인 가족을 싱글룸에 밀어 넣음. 그마저도 다른 사람 방이었다고... 최악의 성수기" }
+            }
+          ],
+          "promotion": {
+            "onChoice": "walk_with_care",
+            "fromFloor": 2,
+            "toFloor": 3,
+            "newRankTitle": "당직지배인",
+            "managerLine": "오늘 밤 판은 네가 다 짰다며. 다음 달부터 주말 당직 맡아. 3층 사무실에 자리 하나 비워 둘게.",
+            "missLine": "오늘 고생했다. 근데 그 두 팀 얘기는 내일 아침에 좀 하자.",
+            "roadmap": [
+              { "floor": 3, "rankTitle": "당직지배인", "unlocks": "객실 업그레이드까지 직접 정하고, 밤사이 이관 여부를 판단해요." },
+              { "floor": 4, "rankTitle": "총지배인", "unlocks": "객실 판매와 직원 배치를 짜고, 호텔 전체 후기와 매출을 책임지는 자리예요.", "condition": "Day 4 이후 캠페인에서 열려요." }
+            ]
+          },
+          "minjiHint": "오버 나면 숨기지 말고 제휴 호텔부터 잡아. 방값이랑 택시비는 우리가 내는 게 원칙이야.",
+          "patienceLines": {
+            "at50": "애가 졸려서 울어요. 뭐라도 말 좀 해 주세요.",
+            "at80": "책임자 불러요. 지금 당장."
+          },
+          "valueLesson": "방이 모자란 밤엔 숨기지 말고 먼저 갈 곳을 잡아 주는 쪽이 손님을 남긴다."
+        }
+      ]
+    }
+  ]
+}
