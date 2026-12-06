@@ -34,7 +34,7 @@ for (const [key, name] of Object.entries(DIRS)) {
   if (!fs.existsSync(manifest)) { console.log(`${name}: 아직 manifest가 없다`); continue; }
   const m = JSON.parse(fs.readFileSync(manifest, 'utf8')), files = new Set();
   const walk = (v) => { if (typeof v === 'string' && /\.(jpg|jpeg|png|webp|mp4)$/i.test(v)) files.add(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
-  // 고르는 칸 그림은 큰 무대 그림에서 잘라 쓰므로(12-05 다섯째 맹검 뒤) 작은 방 그림(s1.roster)은 옮기지 않는다
+  // 고르는 칸은 일터마다 따로 구운 물건(s1.picks, 12-06 일곱째 회차)을 쓰고, 작은 방 그림(s1.roster)은 옮기지 않는다
   const used = JSON.parse(JSON.stringify(m)); if (used.s1) delete used.s1.roster;
   walk(used);
   const to = path.join(OUT, key); fs.mkdirSync(to, { recursive: true });

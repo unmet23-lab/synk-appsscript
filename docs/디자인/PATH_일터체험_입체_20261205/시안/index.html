@@ -3,10 +3,10 @@
 <style>
 /* VOICE everyday: 한국에 오기 전 일터의 하루를 미리 걸어 보는 체험. 고르는 순간과 기록이 생기는 순간에만 움직인다
    IDEA 일터마다 단면 미니어처 방 하나를 블렌더로 굽는다. 줄에서 고른 방이 큰 무대에 올라 불이 켜지고 제 일을 한다
-   PICTURE 첫 화면의 큰 무대(고른 방)와 그 아래 열린 일터를 고르는 줄의 작은 방들, 고르면 3초 안의 클립 한 번
+   PICTURE 첫 화면의 큰 무대(고른 방)와 그 아래 열린 일터를 고르는 줄의 물건(종, 컨테이너선, 찻잔, 쇼핑백), 고르면 몽글이 방의 다섯 자리를 한 번 걷는 클립
    COLOUR 운영 일터 체험과 같은 밝은 중립 흰 바탕(#f7f7f4)과 먹, 일터 색(호텔 남색, 무역 바다색, 요양 초록, 면세 산호), 내 것은 버터, 길잡이는 짙은 청금석
    TYPE SUIT 한 벌(가는 300 머리 앞말, 굵은 800 머리, 700 이름과 단추, 500 본문), 숫자는 tabular
-   LAYOUT PC: 위에 머리글 한 줄, 왼쪽에 큰 무대와 그 아래 고르는 줄, 오른쪽에 고른 일터의 하루(소개, 다섯 장면, 시작 단추).
+   LAYOUT PC: 왼쪽에 머리글 한 줄과 큰 무대와 그 아래 고르는 줄, 오른쪽에 머리글 줄부터 고른 일터의 하루(소개, 다섯 장면, 시작 단추).
           유호님이 만족하신 솔리오 첫 팀 고르기(11-23)의 짜임이다. 휴대폰: 제목, 무대, 고르는 줄, 시작 단추, 그 아래 고른 일터의 하루 */
 :root{
   --ease:cubic-bezier(.2,.8,.2,1); --spring:cubic-bezier(.3,1.35,.4,1);
@@ -82,13 +82,15 @@ main{min-height:60vh}
 .stage > video{opacity:0;transition:opacity .08s linear}
 .stage > video.on{opacity:1}
 
-/* 1 일터 고르기: 머리글 한 줄 아래, 왼쪽에 큰 무대와 그 밑의 고르는 줄, 오른쪽에 고른 일터의 하루(소개, 다섯 장면, 시작 단추).
-   유호님이 만족하신 솔리오 첫 팀 고르기(11-23)의 짜임이다. 줄에서 고른 방이 무대에 올라 불이 켜지고 제 일을 한 뒤, 바닥의 다섯 자리와 오른쪽의 다섯 장면이 같은 때에 밝아진다.
-   무대 폭은 첫 화면 높이에서 머리줄, 머리글, 고르는 줄을 뺀 높이의 4:3이다(--s1-around) */
-.s1-top{--stage-w:calc((100svh - var(--review-h,0px) - var(--s1-around,250px)) * 4 / 3);flex:1 1 auto;display:grid;grid-template-columns:minmax(0,var(--stage-w)) minmax(300px,clamp(300px,32vw,410px));grid-template-areas:"intro intro" "stage side";grid-template-rows:auto 1fr;justify-content:space-between;align-content:center;column-gap:clamp(28px,4vw,72px);padding:0 var(--gutter) 22px}
+/* 1 일터 고르기: 머리글, 큰 무대와 그 밑의 고르는 줄, 고른 일터의 하루(소개, 다섯 장면, 시작 단추). 좁은 화면에서는 이 차례로 쌓는다.
+   PC에서는 머리글을 오른쪽 칸 맨 위에 두어 왼쪽은 무대와 고르는 줄, 오른쪽은 머리글부터 시작 단추까지 위아래가 맞는다. 머리글이 두 칸 위를 가로지르면 제목 오른쪽이 텅 빈다(12-06 여섯째 맹검).
+   유호님이 만족하신 솔리오 첫 팀 고르기(11-23)의 짜임이다. 줄에서 고른 방이 무대에 올라 불이 켜지고 제 일을 한 뒤, 몽글이 방 안의 다섯 자리를 차례로 걸어 지나고 닿을 때마다 오른쪽의 다섯 장면이 하나씩 밝아진다.
+   오른쪽 칸(머리글과 고른 일터)은 위아래 빈 줄(1fr) 사이에 한 덩어리로 서서 무대와 함께 세로 가운데에 놓인다. 무대 키가 남는 높이는 빈 줄이 받아 머리글과 소개 사이가 벌어지지 않는다.
+   무대 폭은 첫 화면 높이에서 머리줄, 고르는 줄과 위아래 틈을 뺀 높이의 4:3이다(--s1-around) */
+.s1-top{--stage-w:calc((100svh - var(--review-h,0px) - var(--s1-around,250px)) * 4 / 3);flex:1 1 auto;display:grid;grid-template-columns:minmax(0,var(--stage-w)) minmax(300px,clamp(300px,32vw,410px));grid-template-areas:"stage ." "stage intro" "stage side" "stage .";grid-template-rows:1fr auto auto 1fr;justify-content:space-between;column-gap:clamp(28px,4vw,72px);padding:clamp(16px,3vh,30px) var(--gutter) 22px}
 .intro{grid-area:intro;padding:clamp(14px,2.4vh,26px) 0 clamp(8px,1.6vh,16px)}
-.col-stage{grid-area:stage;min-width:0;align-self:start}
-.col-side{grid-area:side;min-width:0;align-self:center;padding-block:4px 8px}
+.col-stage{grid-area:stage;min-width:0;align-self:center}
+.col-side{grid-area:side;min-width:0;align-self:start;padding-block:0 8px}
 .hero{aspect-ratio:4/3;background:var(--bg)}
 /* 앞 방의 끝 모습 위로 새 방의 클립이 겹쳐 들어온다 */
 .hero > video{transition:opacity .24s var(--ease)}
@@ -97,7 +99,7 @@ main{min-height:60vh}
 .thin{font-weight:300}
 h1{margin:0;font-size:clamp(30px,2.7vw,42px);line-height:1.08;letter-spacing:-.035em;font-weight:800;text-wrap:balance}
 h1 .thin{display:block}
-/* 고르는 줄: 회색 홈 하나에 지금 열린 일터의 작은 방 넷. 무대 아래에서는 방의 좌우 끝에 맞춰 선다. 고른 칸에만 말랑한 흰 판이 떠 있고, 옮길 때 앞쪽 끝이 먼저 닿고 뒤쪽 끝이 따라온다.
+/* 고르는 줄: 회색 홈 하나에 지금 열린 일터의 물건 넷. 무대 아래에서는 방의 좌우 끝에 맞춰 선다. 고른 칸에만 말랑한 흰 판이 떠 있고, 옮길 때 앞쪽 끝이 먼저 닿고 뒤쪽 끝이 따라온다.
    곧 열릴 일터는 빈 칸으로도(12-05 셋째 맹검 「덜 만든 시범판」), 첫 화면의 예고 글로도(넷째 맹검 「미완성 준비 중 문구」) 세우지 않고 첫 화면 아래 한 줄로 둔다 */
 .col-stage .pickbox{padding:0 7.5%;margin-top:16px}
 .roster{container-type:inline-size;position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:5px;border-radius:22px;background:var(--surface-2);box-shadow:inset 0 1px 2px rgba(20,20,26,.07)}
@@ -113,23 +115,29 @@ h1 .thin{display:block}
 @media (hover:hover){.token[aria-pressed=false]:hover .pic img{transform:scale(1.03)}}
 .token b{display:block;font-size:14px;line-height:1.3;font-weight:700;letter-spacing:-.02em;color:var(--muted);word-break:keep-all;text-wrap:balance;transition:color .25s var(--ease)}
 .token[aria-pressed=true] b{color:var(--ink)}
+/* 칸 물건: 일터마다 따로 구운 물건 하나(호텔 종, 컨테이너선, 찻잔, 쇼핑백)를 이름 위에 세운다. 고르면 불 켠 모습(종이 눌리고, 배에 불이 켜지고, 김이 오르고, 포장지가 오름)으로 바뀐다.
+   큰 무대를 잘라 줄인 그림은 글자를 가리면 일터를 알 수 없고 고른 칸이 바로 위 무대를 되풀이했다(12-06 여섯째 맹검). 이름은 어느 폭에서도 한 줄이다 */
+.token.obj{display:block;padding:8px 4px 10px;text-align:center}
+.token.obj .pic{aspect-ratio:1/1;width:min(62%,var(--obj,72px));margin:0 auto;overflow:visible;border-radius:0;background:transparent}
+.token.obj .pic img{left:0;top:0;width:100%;height:100%;object-fit:contain}
+.token.obj b{margin-top:5px;font-size:14px;white-space:nowrap;text-wrap:nowrap}
+@media (hover:hover){.token.obj[aria-pressed=false]:hover .pic img{transform:translateY(-2px)}}
 .token:focus-visible{outline-offset:-3px;border-radius:17px}
-/* 줄이 넓으면(무대 아래, 태블릿) 칸마다 작은 방을 왼쪽에, 이름을 오른쪽에 둔다 */
+/* 물건이 없을 때(자른 그림 판) 줄이 넓으면 칸마다 그림을 왼쪽에, 이름을 오른쪽에 둔다 */
 @container (min-width:560px){
   .token{display:grid;grid-template-columns:minmax(0,47%) minmax(0,1fr);align-items:center;column-gap:10px;padding:5px 8px 5px 5px;text-align:left}
   .token b{font-size:15px}
 }
 /* 오른쪽: 고른 일터의 하루 */
 .job-occ{margin:0 0 8px;font-size:14px;line-height:1.4;font-weight:700;color:var(--muted)}
-.job-name{margin:0;display:flex;align-items:center;gap:12px;font-size:clamp(32px,3vw,46px);line-height:1.1;font-weight:800;letter-spacing:-.035em}
-.job-name .dot{flex:none;width:11px;height:11px;border-radius:50%;background:var(--job,var(--line));transition:background-color .3s var(--ease)}
+.job-name{margin:0;font-size:clamp(32px,3vw,46px);line-height:1.1;font-weight:800;letter-spacing:-.035em}
 .job-sum{margin:12px 0 0;font-size:17px;line-height:1.55;color:var(--ink-2)}
 /* 고른 일터의 사실 세 줄(만나는 사람, 막히면, 끝나면): 솔리오 첫 팀 고르기의 「일하는 AI, 드는 돈」 줄과 같은 짜임 */
 .spec{margin:18px 0 0;display:grid;gap:7px}
 .spec div{display:grid;grid-template-columns:6.2em minmax(0,1fr);column-gap:12px;align-items:baseline}
 .spec dt{font-size:13.5px;line-height:1.45;font-weight:600;color:var(--muted)}
 .spec dd{margin:0;font-size:15px;line-height:1.45;color:var(--ink-2);text-wrap:balance}
-/* 다섯 장면: 클립의 다섯 빛점이 켜질 때 위에서부터 하나씩 밝아진다. 왼쪽 줄이 일터 색으로 차오른다 */
+/* 다섯 장면: 클립에서 몽글이 방의 다섯 자리에 닿을 때 위에서부터 하나씩 밝아진다. 왼쪽 줄이 일터 색으로 차오른다 */
 .dayline-cap{margin:22px 0 6px;font-size:14px;line-height:1.3;font-weight:700;color:var(--muted)}
 .dayline{list-style:none;margin:0;padding:0;display:grid}
 .dayline li{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:baseline;padding:8px 0 8px 14px;border-left:2px solid var(--line);font-size:16px;line-height:1.35;color:var(--ink-2);transition:border-color .35s var(--ease),color .35s var(--ease)}
@@ -230,12 +238,15 @@ legend{font-weight:700;font-size:15px;margin-bottom:8px}
 .two ul{margin:0;padding-left:18px;font-size:14.5px;color:var(--ink-2)}
 .own{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:6px;font-size:13px;line-height:1.45;letter-spacing:0;white-space:nowrap;vertical-align:.2em;font-weight:700;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--ink)}
 
-/* PC: 머리글은 한 줄 */
-@media (min-width:1000px){h1 .thin{display:inline}}
+/* PC: 머리글은 오른쪽 칸 맨 위의 두 줄(가는 앞말, 굵은 말). 고른 일터의 이름보다 한 단 작게 두고 그 아래를 띄워 쪽 제목과 고른 일터를 가른다 */
+@media (min-width:1000px){
+  h1{font-size:clamp(28px,2.3vw,34px)}
+  .intro{padding:0 0 clamp(18px,3.4vh,34px)}
+}
 /* 낮은 PC 화면(1280×720, 1366×768)에서는 사실 줄과 장면 줄의 틈을 좁혀 시작 단추까지 첫 화면 안에 둔다.
-   또 고르는 줄이 좁아 작은 방이 이름 위에 서며 키가 커지므로, 무대를 그만큼 줄여 줄까지 첫 화면에 든다 */
+   또 고르는 줄의 물건이 이름 위에 서서 키가 크므로, 무대를 그만큼 줄여 줄까지 첫 화면에 든다(머리글이 오른쪽 칸으로 옮겨 가 316에서 290으로 키웠다) */
 @media (min-width:1000px) and (max-height:780px){
-  .s1-top{--s1-around:316px}
+  .s1-top{--s1-around:290px}
   .spec{margin-top:14px;gap:4px}
   .dayline-cap{margin-top:16px}
   .dayline li{padding-block:6px}
@@ -269,7 +280,7 @@ legend{font-weight:700;font-size:15px;margin-bottom:8px}
 @media (min-width:600px) and (max-width:999px){
   .hero{width:clamp(min(100%,480px),calc((100svh - var(--review-h,0px) - var(--s1-rest,420px)) * var(--hero-k,1.3333)),min(100%,720px))}
 }
-/* 760 위로는 고르는 줄이 넓은 칸(작은 방과 이름이 옆으로)이 되어 높이가 조금 준다 */
+/* 760 위로는 고르는 줄이 조금 낮아진다(자른 그림 판은 그림 옆에 이름이 서고, 물건 판은 줄 높이가 같아 무대만 조금 커진다) */
 @media (min-width:760px) and (max-width:999px){.hero{--s1-rest:400px}}
 /* 높이가 넉넉한 쌓는 창은 이름과 소개가 시작 단추 앞에 서므로(높이 760 아래 규칙의 반대), 무대가 그만큼 덜 차지한다 */
 @media (min-width:600px) and (max-width:999px) and (min-height:761px){.hero{--s1-rest:520px}}
@@ -292,7 +303,7 @@ legend{font-weight:700;font-size:15px;margin-bottom:8px}
   .two{grid-template-columns:minmax(0,1fr)}
   .acts .btn{flex:1 1 auto}
 }
-/* 휴대폰에서는 네 칸을 한 줄에 우겨넣지 않고 두 칸 두 줄로 둔다. 칸마다 그림 옆에 이름이 서서 긴 이름이 두 줄이 돼도 칸 높이가 같다(12-05 다섯째 맹검).
+/* 휴대폰에서는 네 칸을 한 줄에 우겨넣지 않고 두 칸 두 줄로 둔다(12-05 다섯째 맹검). 자른 그림 판은 칸마다 그림 옆에 이름이 선다.
    600 위의 좁은 창은 줄이 넓어 네 칸 한 줄이 들어간다(두 줄이면 칸이 커져 시작 단추가 첫 화면 밖으로 밀린다) */
 @media (max-width:599px){
   .roster{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;border-radius:22px;padding:5px}
@@ -300,6 +311,13 @@ legend{font-weight:700;font-size:15px;margin-bottom:8px}
   .token .pic{border-radius:11px}
   .token b{font-size:14px}
 }
+/* 쌓는 화면에서는 칸 물건을 줄여 고르는 줄이 시작 단추를 첫 화면 밖으로 밀지 않게 한다. 휴대폰의 두 칸 두 줄에서도 물건 아래 이름 한 줄이다 */
+@media (max-width:999px){
+  .token.obj{padding:6px 4px 8px}
+  .token.obj .pic{--obj:52px}
+  .token.obj b{margin-top:3px}
+}
+@media (max-width:599px){.token.obj .pic{--obj:42px}}
 /* 작은 휴대폰(높이 760 아래)에서도 시작 단추가 첫 화면 안에 들게 줄인다 */
 @media (max-width:759px) and (max-height:760px){
   .sitebar{padding-block:8px}
@@ -346,7 +364,7 @@ legend{font-weight:700;font-size:15px;margin-bottom:8px}
       <div class="col-side">
         <div class="job-head" aria-live="polite">
           <p class="job-occ" id="p-occ"></p>
-          <h2 class="job-name"><span class="dot" aria-hidden="true"></span><span id="p-role"></span></h2>
+          <h2 class="job-name" id="p-role"></h2>
           <p class="job-sum" id="p-sum"></p>
         </div>
         <div class="job-more">
@@ -644,12 +662,16 @@ legend{font-weight:700;font-size:15px;margin-bottom:8px}
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'token'; b.dataset.job = id; b.setAttribute('aria-pressed', 'false');
       b.setAttribute('aria-label', `${j.title}, ${j.min}분`);
-      // 칸 그림은 큰 무대의 쉬는 모습과 불 켠 끝 모습에서 그 일터를 말하는 구석(j.crop)을 잘라 보인다. 무대가 미리 받는 그림이라 더 받지 않는다
+      // 칸 그림은 일터마다 따로 구운 물건(s1.picks: 쉬는 모습과 고른 모습)이다. 구운 판에 물건이 없으면 큰 무대의 쉬는 모습과 끝 모습에서 그 일터를 말하는 구석(j.crop)을 잘라 보인다
+      const pk = s.picks && s.picks[id];
       const pic = document.createElement('span'); pic.className = 'pic';
-      const [cx, cy, cw, ch] = j.crop || [0, 0, 1, 1];
-      pic.style.setProperty('--cx', (-cx / cw) * 100 + '%'); pic.style.setProperty('--cy', (-cy / ch) * 100 + '%');
-      pic.style.setProperty('--cw', 100 / cw + '%'); pic.style.setProperty('--ch', 100 / ch + '%');
-      for (const [k, f] of [['idle', h.idle], ['lit', h.end]]) { if (!f) continue; const im = new Image(); im.className = k; im.alt = ''; im.decoding = 'async'; im.src = url(f); pic.append(im); }
+      if (pk) b.classList.add('obj');
+      else {
+        const [cx, cy, cw, ch] = j.crop || [0, 0, 1, 1];
+        pic.style.setProperty('--cx', (-cx / cw) * 100 + '%'); pic.style.setProperty('--cy', (-cy / ch) * 100 + '%');
+        pic.style.setProperty('--cw', 100 / cw + '%'); pic.style.setProperty('--ch', 100 / ch + '%');
+      }
+      for (const [k, f] of pk ? [['idle', pk.idle], ['lit', pk.lit || pk.idle]] : [['idle', h.idle], ['lit', h.end]]) { if (!f) continue; const im = new Image(); im.className = k; im.alt = ''; im.decoding = 'async'; im.src = url(f); pic.append(im); }
       // 걸리는 시간은 오른쪽 시작 단추 옆에 한 번만 적는다(맹검 넷째: 칸과 소개에 같은 말이 겹침)
       const name = document.createElement('b'); name.textContent = j.role;
       b.append(pic, name);
@@ -739,7 +761,7 @@ legend{font-weight:700;font-size:15px;margin-bottom:8px}
     const extra = h.act && SOUNDS[h.act.sound] ? [[h.act.sound, h.act.t]] : [];
     play(clip, still, h.clip, h.end, 'pick', lightAll, {
       extra,
-      // 무대 아래 다섯 장면은 클립의 다섯 빛점이 켜지는 때에 맞춰 하나씩 밝힌다
+      // 다섯 장면은 클립에서 몽글이 다섯 자리에 닿는 때(manifest hero.dots)에 맞춰 하나씩 밝힌다
       onStart: (v) => { if (!Array.isArray(h.dots)) return; h.dots.forEach((t, i) => { if (lights[i]) dotTimers.push(setTimeout(() => light(i), Math.max(0, (t - (v.currentTime || 0)) * 1000))); }); },
     });
   }

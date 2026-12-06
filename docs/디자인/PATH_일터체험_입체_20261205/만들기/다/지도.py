@@ -6,12 +6,18 @@
 - screen-land.png  모니터 화면의 태평양 지도(L, 1024×640, 흰색이 땅). 태평양을 가운데 둔 메르카토르로 경도 95~290, 위도 -8~74를 담아
                    왼쪽에 동아시아와 일본, 오른쪽에 북아메리카(멕시코만, 플로리다, 허드슨만까지)가 선다.
 - screen-ink.png   화면 위에 그려지는 것(R: 뱃길 선과 양 끝의 꽉 찬 항구 점, G: 선을 따라 0→1로 가는 자리값,
-                   B: 도착 쪽의 아주 작은 컨테이너선 실루엣). 선은 부산에서 동해를 건너 일본 북쪽 해협 언저리를 지나
+                   B: 뱃길 위에 얹힌 작은 컨테이너선 실루엣). 선은 부산에서 동해를 건너 일본 북쪽 해협 언저리를 지나
                    북태평양을 한 번 크게 돌아 LA로 가는 부드러운 한 호다(굽이 없는 3차 베지어).
 12-06 다섯째 맹검 「모니터의 흰 선이 의미 없는 물결선」 뒤: 옛 화면(screen-map.png, screen-route.png, 경도 100~260 · 위도 -25~75
 등장방형)은 땅과 바다의 밝기 차가 작고 일본이 없으며, 북태평양만 크게 담아 대륙 모양을 알아보기 어려웠다. 이제 땅이 밝고
 (무대_방.py screen_mat), 대륙 모양이 알아보이게 넓게 담고, 선이 조금 굵고 한 호로 휜다. 옛 벽화(world-map.png)는 12-05 넷째 맹검 뒤로 쓰지 않는다.
 점으로 찍은 지도는 쓰지 않는다(빽빽한 점 금지). 작은 섬은 흐려 없애고 큰 땅덩이만 둔다. 글자는 없다.
+12-06 여섯째 맹검(「작은 의자 앞의 거대한 모니터 지도가 얼룩처럼 뭉개졌다」) 뒤 일곱째 굽기: 모니터를 27인치쯤(화면 2.0 × 1.15cm)으로
+줄여 그림 비를 1.6에서 1.739(1024×589)로 맞추고, 담는 범위를 경도 114~252 · 위도 -13~55로 좁혔다. 왼쪽에 한반도와 일본,
+위에 캄차카와 알래스카, 오른쪽에 북아메리카 서쪽 해안이 서고 가운데가 트인 바다다(위를 55도에서 잘라 베링 해 언저리의 땅이
+바다를 둘러막아 보이지 않게 했다. 보르네오 · 뉴기니처럼 그림 끝에 걸리던 작은 섬은 뺐다). 흐림을 0.8도에서 0.35도로,
+문턱 띠를 0.16에서 0.10으로 줄여 윤곽이 또렷하고, 뱃길은 그림 폭의 2.4%, 항구 점은 반지름 2.4%, 배는 폭 10%로 키웠다.
+무대 폭 900px에서 화면이 105px 안팎이라 이 굵기에서도 선과 배가 2~3px 넘게 남는다(make_preview가 그 크기로 줄여 본다).
 """
 import math, os, sys
 import numpy as np
@@ -130,11 +136,12 @@ JAPAN = {
     'hokkaido': [(140.0, 41.45), (140.9, 41.8), (141.2, 42.3), (142.2, 42.15), (143.3, 41.95), (144.4, 42.9), (145.8, 43.3), (145.2, 44.1),
                  (144.0, 44.15), (142.0, 45.5), (141.6, 45.2), (141.3, 43.7), (140.4, 43.3), (140.0, 42.6), (139.8, 42.1)],
 }
-SCREEN6 = {'lon0': 95.0, 'lon1': 290.0, 'lat0': -8.0, 'W': 1024, 'H': 640}   # 위 위도는 화면 비(1.6)로 정한다(약 74도)
+SCREEN6 = {'lon0': 114.0, 'lon1': 252.0, 'lat0': -13.1, 'W': 1024, 'H': 589}  # 위 위도는 화면 비(1.739)로 정한다(약 55도). 12-06 일곱째 굽기
+LAND_KEYS = ('eurasia', 'north-america')    # 일곱째 굽기부터 그리는 큰 땅덩이(일본은 JAPAN)
 # 뱃길: 부산(129.1E 35.1N)에서 LA(118.4W 33.9N = 241.6)까지 (경도, 메르카토르 높이) 공간의 3차 베지어 한 호.
 # 가운데 조절점 둘은 부산에서 북동으로 오르다 날짜 변경선 언저리(46도 안팎)에서 꼭대기를 지나 LA로 내려오게 둔다.
 ROUTE6 = {'p0': (129.1, 35.1), 'c1': (162.0, 61.0), 'c2': (204.0, 53.0), 'p3': (241.6, 33.9)}   # c1 · c2의 둘째 값은 메르카토르 높이(도)
-SHIP6 = (225.5, 29.0, 84, 30)      # 컨테이너선 실루엣: 가운데(경도, 위도), 폭과 높이 단위(화소). 뱃머리가 동쪽(LA)을 본다
+SHIP6 = (0.62, 104, 38)           # 컨테이너선 실루엣: 뱃길 위 자리(부산에서 LA까지 길이의 비), 폭과 높이 단위(화소). 뱃머리가 동쪽(LA)을 본다
 # 옆에서 본 컨테이너선(폭 0~1, 높이 0~1 단위): 선체, 실은 컨테이너 한 덩이(뱃머리 쪽이 한 단 낮다), 고물의 선교. 한 색 실루엣이다
 SHIP_PARTS = [
     [(0.0, 0.36), (0.025, 0.06), (0.07, 0.0), (0.86, 0.0), (0.94, 0.10), (1.0, 0.38), (0.0, 0.38)],
@@ -156,24 +163,25 @@ def screen_frame(c=SCREEN6):
     return px, W, H
 
 
-def screen_land(blur_deg=0.8, ss=4):
+def screen_land(blur_deg=0.35, ss=4):
     """태평양 땅 그림(L). 대륙 윤곽과 일본을 그리고(경도 ±360도 되풀이), 흐린 뒤 문턱으로 둥근 가장자리를 만든다."""
     px, W, H = screen_frame(); Ws, Hs = W * ss, H * ss
     im = Image.new('L', (Ws, Hs), 0); dr = ImageDraw.Draw(im)
-    for pts in list(LAND.values()) + list(JAPAN.values()):
+    for pts in [LAND[k] for k in LAND_KEYS] + list(JAPAN.values()):
         for sh in (-360, 0, 360):
             dr.polygon([(px(lo + sh, la)[0] * ss, px(lo + sh, la)[1] * ss) for lo, la in pts if -89 < la < 89], fill=255)
     im = im.resize((W, H), Image.LANCZOS)
     r = blur_deg / (SCREEN6['lon1'] - SCREEN6['lon0']) * W
     a = np.asarray(im.filter(ImageFilter.GaussianBlur(r)), dtype=np.float32) / 255.0
-    t = np.clip((a - 0.42) / 0.16, 0.0, 1.0); t = t * t * (3 - 2 * t)
+    t = np.clip((a - 0.45) / 0.10, 0.0, 1.0); t = t * t * (3 - 2 * t)
     return Image.fromarray((t * 255 + 0.5).astype(np.uint8), 'L')
 
 
-def screen_ink(width_frac=0.019, dot_frac=0.021):
+def screen_ink(width_frac=0.024, dot_frac=0.024):
     """R: 뱃길 선(폭 width_frac × 그림 폭)과 양 끝의 꽉 찬 둥근 항구 점(반지름 dot_frac × 그림 폭), 가장자리는 화소 하나 폭으로 부드럽게.
     G: 선을 따라 0→1 자리값(선 둘레 화소는 가장 가까운 선 위 점의 값, 출발 점은 0, 도착 점과 배는 1).
-    B: 컨테이너선 실루엣(뱃길과 항구 점에 닿으면 멈춘다)."""
+    B: 컨테이너선 실루엣. 뱃길 위 SHIP6 자리에 선체 밑이 선 가운데에 얹히고 그 자리 선의 기울기만큼 기운다(선은 배 밑으로 지나간다).
+    12-06 일곱째 굽기 미리보기: 배를 도착 쪽 뱃길 아래 바다에 따로 두니 뱃길과 상관없는 흰 점처럼 떠 보여 뱃길 위로 올렸다."""
     from scipy.spatial import cKDTree
     px, W, H = screen_frame()
     y0 = merc(SCREEN6['lat0']); y1 = y0 + (SCREEN6['lon1'] - SCREEN6['lon0']) * H / W
@@ -189,31 +197,53 @@ def screen_ink(width_frac=0.019, dot_frac=0.021):
     d0 = np.hypot(gx + 0.5 - curve[0][0], gy + 0.5 - curve[0][1]); d1 = np.hypot(gx + 0.5 - curve[-1][0], gy + 0.5 - curve[-1][1])
     for dd in (d0, d1): ink = np.maximum(ink, np.clip(rd + 0.5 - dd, 0.0, 1.0))
     val[d0 < rd + 2] = 0.0; val[d1 < rd + 2] = 1.0
-    # 배: 4배로 그려 줄인다
-    lo_, la_, wpx, hpx = SHIP6; cx, cy = px(lo_, la_); ss = 4
+    # 배: 뱃길 위 SHIP6 자리(길이 비)에 선체 밑 가운데를 두고 그 자리 선의 기울기만큼 돌려 4배로 그려 줄인다
+    at, wpx, hpx = SHIP6; i0 = int(np.searchsorted(prm, at)); cx, cy = (float(v) for v in curve[i0]); ss = 4
+    tx, ty = curve[min(i0 + 25, len(curve) - 1)] - curve[max(i0 - 25, 0)]; ang = math.atan2(float(ty), float(tx))
+    ca, sa = math.cos(ang), math.sin(ang)
+    def place(u, v):
+        x, y = (u - 0.5) * wpx, -v * hpx          # 선체 밑 가운데가 원점이고 위가 -y
+        return (cx + x * ca - y * sa) * ss, (cy + x * sa + y * ca) * ss
     sm = Image.new('L', (W * ss, H * ss), 0); dr = ImageDraw.Draw(sm)
-    for part in SHIP_PARTS:
-        dr.polygon([((cx - wpx / 2 + u * wpx) * ss, (cy + hpx / 2 - v * hpx) * ss) for u, v in part], fill=255)
+    for part in SHIP_PARTS: dr.polygon([place(u, v) for u, v in part], fill=255)
     ship = np.asarray(sm.resize((W, H), Image.LANCZOS), dtype=np.float32) / 255.0
-    if (ship > 0.02).any() and (ink[ship > 0.02] > 0).any(): raise SystemExit('배가 뱃길이나 항구 점에 닿는다')
-    val[ship > 0.0] = 1.0
+    near = np.minimum(d0, d1) < rd + 6
+    if (ship[near] > 0.02).any(): raise SystemExit('배가 항구 점에 닿는다')
+    val[ship > 0.0] = np.minimum(val[ship > 0.0], float(prm[i0]))
     rgb = np.zeros((H, W, 3), np.uint8)
     rgb[..., 0] = (ink * 255 + 0.5).astype(np.uint8); rgb[..., 1] = (val * 255 + 0.5).astype(np.uint8)
     rgb[..., 2] = (ship * 255 + 0.5).clip(0, 255).astype(np.uint8)
     info = {'start': [round(float(v), 1) for v in curve[0]], 'end': [round(float(v), 1) for v in curve[-1]], 'ship': [round(cx, 1), round(cy, 1)],
+            'shipAt': at, 'shipTilt': round(math.degrees(ang), 1),
             'lineWidthPx': round(2 * hw, 1), 'dotRadiusPx': round(rd, 1)}
     # 선의 꼭대기 위도(메르카토르를 거꾸로)
     top = y1 - curve[:, 1].min() / H * (y1 - y0); info['apexLat'] = round(math.degrees(2 * math.atan(math.exp(math.radians(top)))) - 90, 1)
     return Image.fromarray(rgb, 'RGB'), info
 
 
+def make_preview(land, ink, show=None):
+    """화면에 나올 색(바다, 땅, 다 그은 뱃길과 배)으로 칠한 그림과, 무대 폭 900px에서의 화면 크기(105px)로 줄였다 키운 그림."""
+    show = show or {'sea': '#13223A', 'land': '#DCCFAD', 'route': '#52D9C3', 'ship': '#F2F4F1'}
+    def rgb(h): return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], np.float32)
+    L = np.asarray(land, np.float32)[..., None] / 255.0; I = np.asarray(ink, np.float32) / 255.0
+    c = rgb(show['sea']) * (1 - L) + rgb(show['land']) * L
+    c = c * (1 - I[..., :1]) + rgb(show['route']) * I[..., :1]
+    c = c * (1 - I[..., 2:3]) + rgb(show['ship']) * I[..., 2:3]
+    full = Image.fromarray(c.clip(0, 255).astype(np.uint8), 'RGB')
+    w = 105; h = round(w * full.height / full.width)
+    small = full.resize((w, h), Image.LANCZOS).resize((w * 4, h * 4), Image.NEAREST)
+    return full, small
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else '.'
     os.makedirs(out, exist_ok=True)
-    ink, info = screen_ink()
-    screen_land().save(os.path.join(out, 'screen-land.png'))
+    ink, info = screen_ink(); land = screen_land()
+    land.save(os.path.join(out, 'screen-land.png'))
     ink.save(os.path.join(out, 'screen-ink.png'))
-    print('모니터 지도 둘 →', out, info)
+    full, small = make_preview(land, ink)
+    full.save(os.path.join(out, '_화면.png')); small.save(os.path.join(out, '_화면_900px.png'))
+    print('모니터 지도 둘 →', out, info, land.size)
 
 
 if __name__ == '__main__':
