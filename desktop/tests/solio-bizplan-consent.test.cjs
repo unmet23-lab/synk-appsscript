@@ -417,6 +417,27 @@ test('멘토 화면이 열린 동안 끌어 온 파일은 방에 dragging 자국
   r.v.dispose();
 });
 
+test('판이 늦게 와 장면이 바뀌어도 사무실 하위 탭 안의 초점은 뺏지 않고, 찾기 단추 · 방 안 · 빈 곳의 초점은 맨 위 문장으로 옮긴다(GPT 검수 GA2 · Fable CA4)', async () => {
+  const viewSrc=require('node:fs').readFileSync(path.join(__dirname,'../renderer/orb-face-view.mjs'),'utf8');
+  assert.match(viewSrc,/class="office-subnav"[^>]*data-office-subnav/,'실제 화면의 사무실 하위 탭 줄에 data-office-subnav 속성이 있다');
+  const {mountSolioBizplan}=await import('../renderer/solio-bizplan-view.mjs');
+  for(const where of ['subnav','palette','inside','none']){
+    const doc=fakeDocument(),host=doc.createElement('div'),nav=doc.createElement('nav'),tab=doc.createElement('button'),pal=doc.createElement('button');
+    nav.setAttribute('data-office-subnav','');nav.append(tab);
+    let answer;const late=new Promise(r=>{answer=r;});
+    const api={snapshot:()=>late};
+    const v=mountSolioBizplan(host,{api,doc});
+    v.open();await tick();
+    if(where==='subnav')tab.focus();else if(where==='palette')pal.focus();else if(where==='inside')host.focus();else doc.activeElement=null;
+    answer({ok:true,consent:null,free:{limit:3,used:0,left:3},ready:true,view:{}});await tick();
+    const head=host.querySelector('.sbz-h');
+    assert.ok(head,'판이 와서 맨 위 문장이 선다');
+    if(where==='subnav')assert.equal(doc.activeElement,tab,'하위 탭의 초점이 남는다');
+    else assert.equal(doc.activeElement,head,where+': 맨 위 문장으로 옮긴다');
+    v.dispose();
+  }
+});
+
 // ── r4 본체(desktop/src/solio-bizplan.cjs) 회귀: GA18 · GA19 ──
 test('r4 GA19: consent.json을 쓰는 사이 같은 경로의 회사 자료 내용이 바뀌면 CONSENT_CHANGED로 멈추고, 동의하지 않은 내용으로 심사를 시작하지 않는다', async () => {
   const real=require('node:fs/promises');let hook=null;

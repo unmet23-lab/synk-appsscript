@@ -764,8 +764,8 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
     for (const [feature, room, prefix] of DEPT_FEATURES) {
       if (p.act === 'feature-open' && String(p.key || '').startsWith('d:') && p.arg === feature) { if (feature === RULES_KIND && !st.rules) return true; closeFeatures(); room.open(String(p.key).slice(2)); changed(); return true; }
       if (p.act === prefix + '-close') { const back = room.departmentId; room.close(); if (back && deptOf(back)) pickChat('d:' + back); focusReq = ask({ say: true }); changed(); return true; }
-      // 사업계획서 방으로 가는 단추(data-orb-act가 방을 연다). 이 방에서는 할 일이 없다
-      if (p.act === prefix + '-plan-go') return true;
+      // 사업계획서 방으로 가는 단추(data-orb-act가 방을 연다)도 그 기능 방에 넘긴다. 오픈소스 방은 화면이 닫히기 전에 적던 「우리 일」을 저장하고(office-oss-room oss-plan-go),
+      // 할 일이 없는 방(시장 수요 mkt-plan-go)은 모르는 동작이라 그냥 지나간다. 여기서 먼저 삼키면 적던 칸이 저장되지 않고 사라졌다(12-06 브라우저 QA oss 8)
       if (typeof p.act === 'string' && p.act.startsWith(prefix + '-')) { if (room.departmentId) await room.handle(p); return true; }
     }
     // 「지금 인계하기」: 문맥이 찬 직원의 세션을 인계문으로 정리해 새 세션으로 옮긴다(본체 triggerHandoff)

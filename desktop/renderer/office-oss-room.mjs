@@ -105,11 +105,13 @@ export function createOssRoom({ api = null, changed = () => {}, hidden = () => f
           st.fromPlan = (st.fromPlan || 0) + 1;
           changed(); return true;
         }
-        // 「사업계획서 넣기」: 같은 단추가 사업계획서 방을 연다(data-orb-act). 이 화면은 닫히므로 적던 칸만 먼저 저장한다.
+        // 「사업계획서 넣기」: 같은 단추가 사업계획서 방을 연다(data-orb-act). 이 화면은 닫히므로 실제로 고친 칸만 먼저 저장한다.
+        // 손대지 않은 빈칸까지 보내면 그사이 읽기가 끝난 첫 사업계획서의 다른 칸을 빈 손님 입력으로 덮어쓰므로 바뀐 칸만 보낸다(GPT 검수 GA1).
         // 화면을 다시 그리지 않는다(장면을 바꾸지 않고 바로 보낸다). 다시 그리면 누른 단추가 문서에서 떨어져 솔리오가 방을 열지 않는다
         case 'oss-plan-go': {
-          const about = fieldsAbout(fields);
-          if (aboutChanged(about)) void call('featureAction', OSS_FEATURE, st.departmentId, 'about-save', withPlan(about));
+          const about = fieldsAbout(fields), diff = {};
+          for (const k of ABOUT_KEYS) if ((about[k] || '') !== (st.snap?.list?.about?.[k] || '')) diff[k] = about[k];
+          if (Object.keys(diff).length) void call('featureAction', OSS_FEATURE, st.departmentId, 'about-save', withPlan(diff));
           return true;
         }
         case 'oss-scan': {

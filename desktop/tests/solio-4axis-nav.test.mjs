@@ -971,6 +971,39 @@ test('r3 GA7: choosing 사무실 from the SOLIO fan by keyboard hands focus to t
   assert.deepEqual([h.room().prog, h.view.last().focus], ['bizplan', 'bizplan']);
 });
 
+test('사무실 하위 탭(subnav)은 일감 확인 · 사업계획서 · AI 직원을 오가도 초점을 옮기지 않는다(자판으로 옆 탭을 이어 누른다)', async t => {
+  const h = await enter(t, { office: officeApi(board()).api });
+  assert.equal(h.face.handle('seg', 'office'), true);
+  await settle();
+  assert.deepEqual(SUB_KEYS(h.room()), ['todo', 'bizplan', 'office']);
+  const focusNow = () => [h.view.last().focus, h.view.last().focusSeq];
+  const before = focusNow();
+  for (const [key, check] of [['bizplan', r => r.prog === 'bizplan'], ['office', r => r.prog === 'office' && !r.todo?.open], ['todo', r => !!r.todo?.open], ['office', r => r.prog === 'office'], ['bizplan', r => r.prog === 'bizplan']]) {
+    assert.equal(h.face.handle('subnav', key), true, key);
+    await settle();
+    assert.ok(check(h.room()), key + ' 방이 열린다');
+    assert.equal(h.room().officeSubnav.on, key, key + ' 탭이 현재 탭이다');
+    assert.deepEqual(focusNow(), before, key + ' 탭을 눌러도 초점 요청이 없다');
+  }
+  // 하위 탭 줄에 없는 열쇠는 받지 않는다(구독 · 설정은 이 길로 열리지 않는다)
+  for (const key of ['subs', 'settings', 'oneclick', '', null]) assert.equal(h.face.handle('subnav', key), false, String(key));
+  // 「SOLIO ⌄」 펼침의 room-go는 예전처럼 연 방의 머리로 초점을 넘긴다
+  h.face.handle('room-go', 'office');
+  await settle();
+  assert.equal(h.view.last().focus, 'office-head');
+  // r2 GA1: 사업계획서를 본 뒤 원클릭으로 갔다가 찾기(seg office)로 돌아오면 사업계획서 제목으로 초점을 넘긴다
+  assert.equal(h.face.handle('subnav', 'bizplan'), true); await settle();
+  assert.equal(h.face.handle('seg', 'oneclick'), true); await settle();
+  const seqBefore = h.view.last().focusSeq;
+  assert.equal(h.face.handle('seg', 'office'), true); await settle();
+  assert.equal(h.room().prog, 'bizplan');
+  assert.equal(h.view.last().focus, 'bizplan');
+  assert.ok(h.view.last().focusSeq > seqBefore, '사업계획서 복귀 시 초점 요청이 새로 선다');
+  // 화면의 하위 탭 단추는 subnav 동작을 쓴다
+  const view = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
+  assert.match(view, /button\('subnav-tab' \+ \(i\.alert \? ' alert' : ''\), i\.label, \{ 'data-orb-act': 'subnav', 'data-orb-arg': i\.key \}\)/);
+});
+
 test('r3 GA8: after a failed first subscription read, step 03 waits for the recovery read and judges its result', async t => {
   const b = sweepBridges();
   let reads = 0;

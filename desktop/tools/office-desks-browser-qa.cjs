@@ -2,7 +2,7 @@
 // 부서별 책상(docs/디자인/솔리오_사무실책상_20261125/README.md)의 실제 화면 흐름. orb-face-browser-qa.cjs 안에서 합성 다리로 돈다.
 //   ORB_QA_ONLY=office-desks node desktop/tools/orb-face-browser-qa.cjs <결과 폴더>
 // 직원이 늘어 책상이 느는지, 「책상」 줄에서 크기 · 수 · 재질을 누르면 본체에 그 값만 가고 그림이 바뀌는지, 다른 부서에 번지지 않는지, 다시 열어도 그대로인지 본다.
-module.exports = async function checkOfficeDesks({ open, boot, signedIn, subsNone, until, wait, click, capture, check, calls }) {
+module.exports = async function checkOfficeDesks({ open, boot, signedIn, subsNone, until, wait, click, capture, check, calls, goRoom }) {
   const NAMES = [['qmkt', '마케팅부'], ['qdev', '개발부'], ['qlaw', '법무부'], ['qdsn', '디자인부'], ['qacc', '회계부'], ['qcs', '고객지원부']];
   const folder = id => 'C:\\qa\\' + id;
   const depts = NAMES.map(([id, name]) => ({ id, name, folder: folder(id) }));
@@ -51,7 +51,7 @@ module.exports = async function checkOfficeDesks({ open, boot, signedIn, subsNon
   await boot(w, { subs: subsNone, office: board({ qmkt: 3, qdev: 2, qlaw: 1 }) }, { restore: signedIn('none') });
   await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
   await wait(1200);
-  await click(w, '#portal-entry [data-orb-prog="office"]');
+  await goRoom(w,'office','office-desks');
   await wait(1400);
   await chat(w, 'd:qmkt'); await wait(700);
   const r0 = await row(w);
@@ -139,7 +139,7 @@ module.exports = async function checkOfficeDesks({ open, boot, signedIn, subsNon
   await boot(v, { subs: subsNone, office: board({ qmkt: 2, qdev: 2, qlaw: 1 }, { departments: kept }) }, { restore: signedIn('none') });
   await until(v, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
   await wait(1200);
-  await click(v, '#portal-entry [data-orb-prog="office"]');
+  await goRoom(v,'office','office-desks');
   await wait(350);
   const early = await pixels(v);
   await wait(1300);

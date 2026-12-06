@@ -1290,7 +1290,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       }
       return todoStart({ keepFocus });
     }
-    if (key === 'bizplan') return openBizplan();
+    if (key === 'bizplan') return openBizplan({ keepFocus });
     if (key === 'export') { if (!exportable(state)) return false; openTalk('export'); return true; }
     // 오른쪽 레일의 「PC 보안 진단」: 이 PC 진단 곁방을 연다(진단 다리가 있는 PC에서만)
     if (key === 'pc') { if (!pcBridge) return false; openAside('pc'); return aside === 'pc'; }
@@ -1335,7 +1335,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   }
   /* 「사업계획서」는 모든 회원의 원클릭 방이다(솔리오_사업계획서_원클릭_20261201 가 한 장, 유호님 12-01 「추천대로 가」). 사무실 기획부의 작업 화면은
      사무실 안에서 그대로 연다(office-room.mjs feature-open). 카드에서 왔으면 line(사람이 정할 곳의 열쇠)에 초점을 건다. 방이 서고 읽는 일은 화면이 한다 */
-  function openBizplan({ line = null } = {}) {
+  function openBizplan({ line = null, keepFocus = false } = {}) {
     const state = machine.read();
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey) return false;
     inboxShut();
@@ -1347,7 +1347,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     syncRead('bizplan', { again: true });
     prog = 'bizplan';
     bizFocus = typeof line === 'string' && line ? { key: line, seq: ++bizFocusSeq } : null;
-    focus('bizplan');
+    if (!keepFocus) focus('bizplan');
     render();
     return true;
   }
@@ -3728,6 +3728,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'inbox': return inboxAct(typeof payload === 'string' ? payload : '');
       // 「SOLIO ⌄」 펼침의 방 목록과 머리의 「일감 · 사무실」 젤리 홈(솔리오_첫화면_20261201)
       case 'room-go': return roomGo(typeof payload === 'string' ? payload : '');
+      // 사무실 하위 탭 줄: 누른 탭에 초점을 그대로 둔다(머리 젤리 탭과 같다). 자판으로 옆 탭을 옮겨 다닐 수 있게 한다
+      case 'subnav': return typeof payload === 'string' && OFFICE_AXIS_PROGS.includes(payload) ? roomGo(payload, { keepFocus: true }) : false;
       case 'workflow-map': return workflowMapAct(payload);
       case 'feature-tour': return featureTourAct(payload);
       case 'seg': return segGo(payload);

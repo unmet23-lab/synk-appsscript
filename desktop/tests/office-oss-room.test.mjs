@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ossLine, ossStage, ossSummary, ossNumbers, ossHotNumber, ossTags, ossStatus, ossSteps, ossFailLine, ossCollectLine, ossNoticeLine, ossStep, attachesOss, ossPlanLine, ossFieldNote, ossTodoItems } from '../renderer/office-oss-model.mjs';
 import { createOssRoom } from '../renderer/office-oss-room.mjs';
+import { createOfficeRoom } from '../renderer/office-room.mjs';
 
 const card = (id, extra = {}) => ({ id, name: id.replace(/^gh:|^hf:model:/, ''), url: 'https://github.com/' + id.slice(3), source: 'github', where: id + ' 쓰는 곳', how: '이렇게 쓴다.', gain: '빨라진다', effort: '하', risks: ['설치'],
   quote: 'This tool cleans noisy recordings before publishing them', license: { name: 'MIT', label: '상업 이용 됨', says: 'MIT · GitHub에 적힌 코드 라이선스' },
@@ -363,14 +364,39 @@ test('둘째 판 방: 계획서 글 그대로면 「지금 조사」 전에 저�
   assert.deepEqual(b.api.calls.find(c => c[0] === 'about-save')[1], { work: '꽃집', make: '', tools: '' });
 });
 
-test('둘째 판 방: 「사업계획서 넣기」는 적던 칸만 저장하고(바뀐 것이 있을 때), 방 열기는 솔리오에 맡긴다', async () => {
+test('둘째 판 방: 「사업계획서 넣기」는 실제로 고친 칸만 저장하고(바뀐 것이 있을 때), 방 열기는 솔리오에 맡긴다(GPT 검수 GA1)', async () => {
   const none = { state: 'none', readId: null, about: { work: '', make: '', tools: '' }, from: {} };
   const a = await opened(startSnap(none, { work: '', make: '', tools: '' }));
   assert.equal(await a.room.handle({ act: 'oss-plan-go', fields: { 'about-work': '', 'about-make': '', 'about-tools': '' } }), true);
   assert.deepEqual(a.api.calls.filter(c => c[0] !== 'snap'), [], '바뀐 것이 없으면 보내지 않는다');
   await a.room.handle({ act: 'oss-plan-go', fields: { 'about-work': '꽃집을 합니다', 'about-make': '', 'about-tools': '' } });
   await tick();
-  assert.deepEqual(a.api.calls.find(c => c[0] === 'about-save')[1], { work: '꽃집을 합니다', make: '', tools: '' });
+  // 손대지 않은 make · tools는 보내지 않아, 그사이 읽기가 끝난 첫 사업계획서의 값을 빈 손님 입력으로 덮어쓰지 않는다
+  assert.deepEqual(a.api.calls.find(c => c[0] === 'about-save')[1], { work: '꽃집을 합니다' });
+});
+
+test('사무실 연결: 「사업계획서 넣기」(oss-plan-go)가 사무실 방을 지나 오픈소스 방에 닿아 고친 칸만 저장하고, 열린 시장 수요 방의 mkt-plan-go도 안전하다(12-06 QA oss 8 · CA1)', async () => {
+  const none = { state: 'none', readId: null, about: { work: '', make: '', tools: '' }, from: {} };
+  const api = fakeApi(startSnap(none, { work: '', make: '', tools: '' }));
+  const snap = { ok: true, available: true, state: { sessions: [] }, assignments: {}, settings: {}, roots: {}, pc: null, departments: [{ id: 'dev01', name: '개발부', folder: 'C:\\shop' }], tasking: { tasks: [] } };
+  let changes = 0;
+  const office = createOfficeRoom({ api, snapshot: () => snap, changed: () => { changes += 1; } });
+  await office.handle({ act: 'feature-open', key: 'd:dev01', arg: 'oss' }); await tick(); await tick();
+  assert.equal(office.scene(snap, Date.now()).feature?.kind, 'oss');
+  const chBeforeOss = changes;
+  assert.equal(await office.handle({ act: 'oss-plan-go', key: 'd:dev01', fields: { 'about-work': '꽃집을 합니다', 'about-make': '', 'about-tools': '' } }), true);
+  await tick();
+  assert.equal(changes, chBeforeOss, 'oss-plan-go는 방을 다시 그리지 않아 솔리오가 사업계획서 방을 여는 흐름을 끊지 않는다(Fable CA3)');
+  assert.deepEqual(api.calls.find(c => c[0] === 'about-save')?.[1], { work: '꽃집을 합니다' });
+  // 시장 수요 방을 실제로 연 상태에서 mkt-plan-go가 room.handle을 지나도 저장 · 재렌더 없이 처리한 것으로 끝난다(Fable CA1 · CA3)
+  const callsBeforeMkt = api.calls.length;
+  await office.handle({ act: 'feature-open', key: 'd:dev01', arg: 'market-demand' }); await tick();
+  assert.equal(office.scene(snap, Date.now()).feature?.kind, 'market-demand');
+  const chBeforeMkt = changes;
+  assert.equal(await office.handle({ act: 'mkt-plan-go', key: 'd:dev01' }), true);
+  await tick();
+  assert.equal(changes, chBeforeMkt, '시장 수요 방 mkt-plan-go는 방을 다시 그리지 않는다');
+  assert.deepEqual(api.calls.slice(callsBeforeMkt).filter(c => c[0] !== 'snap'), [], '시장 수요 방 mkt-plan-go는 저장 동작을 보내지 않는다');
 });
 
 test('둘째 판 방: 그사이 새 계획서를 읽으면 손대지 않은 칸만 새 글로 바뀐다', async () => {

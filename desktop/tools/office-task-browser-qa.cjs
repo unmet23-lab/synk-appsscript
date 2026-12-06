@@ -1,7 +1,7 @@
 'use strict';
 
 // Runs inside orb-face-browser-qa.cjs with the native Solio page and its isolated synthetic bridge.
-module.exports = async function checkOfficeTasks({ open, boot, signedIn, signedOut, subsNone, until, wait, click, capture, check, calls, key }) {
+module.exports = async function checkOfficeTasks({ open, boot, signedIn, signedOut, subsNone, until, wait, click, capture, check, calls, key, goRoom }) {
   const w = await open();
   const room = '#portal-entry [data-room="solio-office"]';
   const prompt = room + ' [data-task-prompt]';
@@ -62,8 +62,8 @@ module.exports = async function checkOfficeTasks({ open, boot, signedIn, signedO
       { restore: signedIn('none'), fold: true });
     const app = await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
     check('office assignment uses the signed-in Solio launcher', app.ok);
-    await eventually(sel => !!document.querySelector(sel) && !document.querySelector(sel).hidden, '#portal-entry [data-orb-prog="office"]');
-    await click(w, '#portal-entry [data-orb-prog="office"]');
+    await eventually(sel => !!document.querySelector(sel) && !document.querySelector(sel).hidden, '#portal-entry [data-orb-seg] [data-orb-arg="office"]');
+    await goRoom(w,'office','office-task');
     const ready = await eventually(sel => !!document.querySelector(sel)?.getClientRects().length, prompt);
     check('a member with no department can type a native multiline assignment', ready);
     if (!ready) throw Error('No native assignment composer in the visible office.');

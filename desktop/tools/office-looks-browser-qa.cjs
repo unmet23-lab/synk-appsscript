@@ -2,7 +2,7 @@
 // 사무실 꾸미기(docs/디자인/솔리오_사무실스킨_20261123/PC앱_설계.md)의 실제 화면 흐름. orb-face-browser-qa.cjs 안에서 합성 다리로 돈다.
 //   ORB_QA_ONLY=office-looks node desktop/tools/orb-face-browser-qa.cjs <결과 폴더>
 // 스킨 바꾸기, 직원 고르기, 모자 씌우기와 벗기기, 이름 바꾸기와 되돌리기를 누르고, 본체에 간 값과 줄 · 그림을 본다. 캡처는 1440 × 900과 420 × 760이다.
-module.exports = async function checkOfficeLooks({ open, boot, signedIn, subsNone, until, wait, click, capture, check, calls }) {
+module.exports = async function checkOfficeLooks({ open, boot, signedIn, subsNone, until, wait, click, capture, check, calls, goRoom }) {
   const MKT = 'C:\\qa\\문서\\마케팅', SHOP = 'C:\\qa\\코드\\shop';
   const depts = [{ id: 'qmkt', name: '마케팅부', folder: MKT }, { id: 'qdev', name: '개발부', folder: SHOP }, { id: 'qlaw', name: '법무부', folder: 'C:\\qa\\문서\\계약' }];
   const sessions = [
@@ -30,7 +30,7 @@ module.exports = async function checkOfficeLooks({ open, boot, signedIn, subsNon
   await boot(w, { subs: subsNone, office: board() }, { restore: signedIn('none') });
   await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
   await wait(1200);
-  await click(w, '#portal-entry [data-orb-prog="office"]');
+  await goRoom(w,'office','office-looks');
   await wait(1400);
   // 대화 짜임(docs/디자인/솔리오_사무실대화_20261124/PC앱_옮기기.md): 꾸미기는 「사무실」을 고르면 오른쪽 칸에 선다
   await press(w, '#portal-entry [data-off-chats] > [data-chat="all"]');
@@ -95,7 +95,7 @@ module.exports = async function checkOfficeLooks({ open, boot, signedIn, subsNon
   await boot(v, { subs: subsNone, office: board({ skin: 'walnut', looks: s4.looks }) }, { restore: signedIn('none') });
   await until(v, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
   await wait(1200);
-  await click(v, '#portal-entry [data-orb-prog="office"]');
+  await goRoom(v,'office','office-looks');
   await wait(300);
   const early = await lit(v);
   await wait(1200);

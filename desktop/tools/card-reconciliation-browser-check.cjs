@@ -7,7 +7,7 @@ const {ipcMain} = require('electron');
 const {createCardReconciliation} = require('../src/card-reconciliation-service.cjs');
 const {parseCardFile} = require('../src/card-statement-input.cjs');
 
-module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,subsRich,owner,before}) => {
+module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,subsRich,owner,before,goRoom}) => {
   const dir = path.join(profile,'card-fixtures');
   fs.mkdirSync(dir);
   const statement = path.join(dir,'synthetic-statement.csv'), receipt = path.join(dir,'synthetic-receipt.csv');
@@ -122,6 +122,9 @@ module.exports = async ({open,boot,until,wait,capture,check,profile,signedIn,sub
     const entered=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:22000});
     if(!entered.ok)throw Error('Solio login '+JSON.stringify(entered.state));
     await wait(750);
+    // 12-06 최종부터 첫 화면은 원클릭 콕핏이다. 카드 대조 입구가 선 구독 방은 콕핏의 「AI 구독과 남은 한도」 줄로 사람처럼 연다(orb-face-browser-qa.cjs goRoom)
+    const g=await goRoom(w,'subs');
+    if(!g.ok)throw Error('Solio subscriptions room '+JSON.stringify(g));
     return w;
   }
   async function showCost(w) {

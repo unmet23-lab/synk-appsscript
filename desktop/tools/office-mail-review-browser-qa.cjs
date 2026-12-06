@@ -3,7 +3,7 @@
 const {searchScope}=require('../src/office-mail-api.cjs');
 const {summary,visibleReceipt}=require('../src/office-mail.cjs');
 
-module.exports = async function checkMailReview({open,boot,signedIn,signedOut,subsNone,until,wait,click,key,capture,check,calls}) {
+module.exports = async function checkMailReview({open,boot,signedIn,signedOut,subsNone,until,wait,click,key,capture,check,calls,goRoom}) {
   const w = await open();
   const room = '#portal-entry [data-room="solio-office"]';
   const ownerId = 'a1000000-0000-4000-8000-000000000001';
@@ -310,7 +310,7 @@ module.exports = async function checkMailReview({open,boot,signedIn,signedOut,su
       account:{synk_user_id:'synthetic-role-member',display_name:'검색 조건 확인 회원'}};
     await query(auth=>window.__orbFixture.setAuth(auth),next);
     const active=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});
-    await click(w,'#portal-entry [data-orb-prog="office"]');
+    await goRoom(w,'office','office-mail-review');
     const visible=await waitFor(where,group('from')),fresh=await current();
     check('the next member cannot inherit decisions from an identical task and review number',
       !prior.confirmDisabled&&left.ok&&active.ok&&visible&&fresh.confirmDisabled&&!fresh.groups.from.selected&&!fresh.groups.folder.selected&&fresh.from==='Studio',fresh);
@@ -431,7 +431,7 @@ module.exports = async function checkMailReview({open,boot,signedIn,signedOut,su
     const next={...signedIn('none',12),accountGeneration:'a1000000-0000-4000-8000-000000000088',account:{synk_user_id:'synthetic-period-member',display_name:'기간 확인 회원'}};
     await query(auth=>window.__orbFixture.setAuth(auth),next);
     const signed=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});
-    await click(w,'#portal-entry [data-orb-prog="office"]');
+    await goRoom(w,'office','office-mail-review');
     const present=await waitFor(where,unlimited),otherMember=await state();
     check('an identical task and review ID cannot carry all-period consent across members',
       allowedOnThisMember&&left.ok&&signed.ok&&present&&!otherMember.checked&&!otherMember.enabled,
@@ -440,7 +440,7 @@ module.exports = async function checkMailReview({open,boot,signedIn,signedOut,su
   try {
     await boot(w,{subs:subsNone,office:fixture()},{restore:signedIn('none'),fold:true});
     await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});
-    await click(w,'#portal-entry [data-orb-prog="office"]');
+    await goRoom(w,'office','office-mail-review');
     if(!await waitFor(where,row,6000))throw Error('The synthetic member could not open the office task.');
     const ready=await waitFor(where,field('terms'),1000);
     check('only the unresolved search shows an editable filter on its original card',ready&&!(await query(where,room+' [data-task-id="'+parentId+'"] [data-office-mail-review]')));
@@ -625,7 +625,7 @@ module.exports = async function checkMailReview({open,boot,signedIn,signedOut,su
     const second={...signedIn('none',8),accountGeneration:'a1000000-0000-4000-8000-000000000077',account:{synk_user_id:'synthetic-second-member',display_name:'두 번째 합성 회원'}};
     await query(auth=>window.__orbFixture.setAuth(auth),second);
     const relog=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});
-    await click(w,'#portal-entry [data-orb-prog="office"]');
+    await goRoom(w,'office','office-mail-review');
     const nextMemberCard=room+' [data-task-id="'+nextMemberTask.id+'"]';
     const readyAtClick=await query(where,nextMemberCard);
     const secondMemberReady=await waitFor(({selector,answer})=>{

@@ -1044,6 +1044,14 @@ html[data-motion="reduced"] #portal-entry .rows > button.row::after{transition:n
   #portal-entry .ofc-head .then{display:none}
   #portal-entry .ofc-thread{min-height:72px}
 }
+/* 640×453(150% 배율)에서 사무실 하위 탭 줄 아래에 놓인 방 높이(~284px)에도 대화 칸(>=72px)과 입력·보내기 단추가 방 안에 다 들게 머리 글자 크기와 여백·입력칸 높이를 줄인다 */
+@container ofc (max-height:330px){
+  #portal-entry .ofc-nm{margin-bottom:2px;font-size:18px}
+  #portal-entry .ofc-head .say{font-size:14px;line-height:1.3}
+  #portal-entry .ofc-compose{padding:6px 0 0}
+  #portal-entry .ofc-compose .off-task-form{gap:4px}
+  #portal-entry .ofc-compose .off-task-input{height:36px;min-height:36px;padding:5px 10px}
+}
 
 /* 구를 누르면 구가 가운데로 와서 지금 있는 자리를 앞에 보인다. 고리 하나가 공간 하나다 */
 #portal-entry .sw-top{position:absolute;left:16px;right:16px;top:calc(var(--portal-chrome-h,40px) + clamp(14px,4vh,40px));display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}

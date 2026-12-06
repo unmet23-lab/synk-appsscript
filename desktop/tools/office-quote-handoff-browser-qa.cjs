@@ -1,7 +1,7 @@
 'use strict';
 
 // Exercises the real office renderer against synthetic mail retained by the offline bridge.
-module.exports = async function checkQuoteHandoff({open, boot, signedIn, subsNone, until, wait, click, capture, check, calls}) {
+module.exports = async function checkQuoteHandoff({open, boot, signedIn, subsNone, until, wait, click, capture, check, calls, goRoom}) {
   const w = await open();
   const room = '#portal-entry [data-room="solio-office"]';
   const provider = room + ' [data-task-provider]';
@@ -90,8 +90,8 @@ module.exports = async function checkQuoteHandoff({open, boot, signedIn, subsNon
   try {
     await boot(w,{subs:subsNone,office:{available:true,departments:[],sessions:[],tasking:{tasks:[],mail}}},{restore:signedIn('none'),fold:true});
     await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});
-    await eventually(visible,'#portal-entry [data-orb-prog="office"]');
-    await click(w,'#portal-entry [data-orb-prog="office"]');
+    await eventually(visible,'#portal-entry [data-orb-seg] [data-orb-arg="office"]');
+    await goRoom(w,'office','office-quote-handoff');
     if (!await eventually(visible,provider)) throw Error('Office composer did not load');
     await change(provider,'codex');
     if (!await eventually(visible,mode)) throw Error('Mail mode selector missing');
@@ -287,7 +287,7 @@ module.exports = async function checkQuoteHandoff({open, boot, signedIn, subsNon
       window.__orbFixture.configure({office:board}); window.__orbFixture.restore(auth);
     },{auth:owner,board:ownerBoard});
     await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});
-    await click(w,'#portal-entry [data-orb-prog="office"]');
+    await goRoom(w,'office','office-quote-handoff');
     const hadPrivateQuote=await eventually(({s,draft,evidence})=>{
       const content=document.querySelector(s)?.innerText||'';
       return content.includes(draft)&&content.includes(evidence)&&content.includes('team@example.test');

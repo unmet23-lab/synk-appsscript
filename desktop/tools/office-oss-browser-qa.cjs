@@ -4,7 +4,7 @@
 // 사무실 → 개발부 → 오픈소스를 열고, 계획서 상태(가져옴 · 고침 · 없음 · 실패 · 못 찾음)마다 세 칸 위의 한 줄과 칸 아래 한 줄, 저장과 조사에 간 값,
 // 「사업계획서 넣기」가 사업계획서 방을 여는지 본다. 캡처는 1440 × 900과 390 × 844다. 자료는 모두 지어낸 것이다(공개 저장소).
 // 넘침 · 콘솔 오류 · 막힌 요청은 부르는 쪽의 capture와 끝 집계가 본다.
-module.exports = async function checkOfficeOss({ open, boot, signedIn, subsNone, until, wait, capture, check, calls }) {
+module.exports = async function checkOfficeOss({ open, boot, signedIn, subsNone, until, wait, capture, check, calls, goRoom }) {
   const DEV = 'qd-dev', PLAN_ID = '20261202T010000Z-7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d0001';
   const planAt = new Date(2026, 11, 2, 10, 20).getTime();
   const PLAN = { work: '꽃마중은 동네 꽃집에서 그날 남은 꽃을 모아 저녁에 묶음으로 배달합니다.', make: '저녁 7시에 남은 꽃을 세 가지 크기의 묶음으로 나눠 앱에서 팝니다.', tools: '' };
@@ -54,7 +54,7 @@ module.exports = async function checkOfficeOss({ open, boot, signedIn, subsNone,
     await boot(w, { subs: subsNone, office: board(snapOf(plan('ok'))) }, { restore: signedIn('none') });
     await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
     await wait(1200);
-    await press(w, '#portal-entry [data-orb-prog="office"]'); await wait(1400);
+    await goRoom(w,'office','office-oss'); await wait(1400);
 
     // 1. 가져옴: 원클릭에서 읽은 계획서로 두 칸이 차고, 도구 칸은 계획서에 없다고 말한다
     let s = await openOss(w);
@@ -127,9 +127,9 @@ module.exports = async function checkOfficeOss({ open, boot, signedIn, subsNone,
     for (let i = 0; i < 40 && !went; i++) { await wait(80); went = await w.js(`(()=>{const b=document.querySelector('#portal-entry [data-room="solio-bizplan"]');return !!b&&!b.closest('[hidden]')&&b.getClientRects().length>0;})()`); }
     const after = (await featureCalls(w)).slice(n0);
     check('oss 8 「사업계획서 넣기」 saves what was typed (no plan id) and opens the business plan room',
-      went && after.length === 1 && after[0] === 'office-feature-action:oss:about-save:' + JSON.stringify({ work: '꽃집을 합니다', make: '', tools: '' }), { went, after });
+      went && after.length === 1 && after[0] === 'office-feature-action:oss:about-save:' + JSON.stringify({ work: '꽃집을 합니다' }), { went, after });
     // 사무실로 돌아온다(사업계획서 방에 다녀오면 오픈소스 화면은 닫혀 있다)
-    await press(w, '#portal-entry [data-orb-prog="office"]'); await wait(1400);
+    await goRoom(w,'office','office-oss'); await wait(1400);
 
     // 6. 실패 · 못 찾음: 읽은 결과를 열지 못했거나 세 칸을 못 찾으면 그 사실을 말하고 직접 적게 한다
     await w.js('window.__orbFixture.setOffice(' + JSON.stringify(board(snapOf(plan('failed')))) + ');true'); await wait(500);

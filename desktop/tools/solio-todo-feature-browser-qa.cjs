@@ -1,10 +1,10 @@
 'use strict';
 // 새 방의 일감 잇기(12-03): 사무실 기능 줄(개발부 「오픈소스」 조사관)에서 사람 손이 남은 일이 솔리오 첫 화면 「한 번에 처리」에 서는 실제 Chromium 흐름.
 //   ORB_QA_ONLY=todo-feat node desktop/tools/orb-face-browser-qa.cjs <결과 폴더>
-// 들어오자마자 조사관이 고른 것이 카드로 서고(1440 · 390), 꽉 찬 단추 「오픈소스에서 보기」가 사무실 안의 조사관 화면을 연다.
+// 첫 화면은 원클릭 콕핏이고(12-06 2축), 사무실의 하위 탭 「일감 확인」을 누르면 조사관이 고른 것이 카드로 서며(1440 · 390), 꽉 찬 단추 「오픈소스에서 보기」가 사무실 안의 조사관 화면을 연다.
 // 일 맡기기가 없는 판(손님 판)에서는 기능 판을 읽지 않는다. 자료는 모두 지어낸 것이다(공개 저장소).
 // 넘침 · 콘솔 오류 · 막힌 요청은 부르는 쪽의 capture와 끝 집계가 본다.
-module.exports = async function checkSolioTodoFeature({ open, boot, signedIn, subsNone, until, wait, capture, check, calls }) {
+module.exports = async function checkSolioTodoFeature({ open, boot, signedIn, subsNone, until, wait, capture, check, calls, goRoom }) {
   const DEV = 'qd-dev', READ_ID = '20261203T010000Z-0f8e2b44-1c5d-4c5e-9d7b-1a2b3c4d0003';
   const now = Date.now();
   const card = (id, extra = {}) => ({ id, name: id.replace(/^gh:/, ''), url: 'https://github.com/' + id.slice(3), source: 'github', where: '저녁 묶음 사진을 올리기 전에', how: '사진 배경을 한 번에 지운다.', gain: '사진 손질이 빨라진다',
@@ -27,15 +27,18 @@ module.exports = async function checkSolioTodoFeature({ open, boot, signedIn, su
   const settle = async (w, ok, tries = 60, ms = 80) => { let s = await read(w); for (let i = 0; i < tries && !ok(s); i++) { await wait(ms); s = await read(w); } return s; };
   const sizeTo = async (w, W, Hh) => { w.win.setContentSize(W, Hh); for (let i = 0; i < 40 && (await w.js("innerWidth+'x'+innerHeight")) !== W + 'x' + Hh; i++) await wait(50); await wait(420); };
   const featureReads = async w => (await calls(w)).filter(c => c.startsWith('office-feature-snapshot:'));
+  const cockpitFirst = w => w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&r.getClientRects().length>0&&document.querySelector('#portal-entry .orb-stage').dataset.prog==='oneclick';})()");
 
-  // 1. 개발판(일 맡기기가 켜진 판): 조사관이 고른 것이 첫 화면 카드로 선다
+  // 1. 개발판(일 맡기기가 켜진 판): 첫 화면은 원클릭 콕핏이고, 사무실 하위 탭 「일감 확인」에 조사관이 고른 것이 카드로 선다
   let w = await open();
   try {
     await boot(w, { subs: subsNone, office: board(true) }, { restore: signedIn('none') });
     await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
+    const ck = await cockpitFirst(w);
+    const g = await goRoom(w, 'todo', 'todo-feat 1');
     let s = await settle(w, x => x.card && x.where === '오픈소스');
-    check('todo-feat 1 the 오픈소스 card stands on the first screen with what to do next and two buttons',
-      s.card && s.where === '오픈소스' && /계획 맡기기를 기다립니다/.test(s.say) && /맨 위 것부터 읽고/.test(s.then) && s.acts.join('|') === '*오픈소스에서 보기|봤어요' && !s.cut.length && !s.wide, s);
+    check('todo-feat 1 Solio opens on the one-click cockpit, and 사무실 › 일감 확인 shows the 오픈소스 card with what to do next and two buttons',
+      ck && g.ok && s.card && s.where === '오픈소스' && /계획 맡기기를 기다립니다/.test(s.say) && /맨 위 것부터 읽고/.test(s.then) && s.acts.join('|') === '*오픈소스에서 보기|봤어요' && !s.cut.length && !s.wide, s);
     check('todo-feat 1b the first screen read only the 개발부 오픈소스 board', (await featureReads(w)).every(c => c === 'office-feature-snapshot:oss:' + DEV) && (await featureReads(w)).length >= 1, await featureReads(w));
     await sizeTo(w, 1440, 900);
     await capture(w, 'todo-feat-card-1440');
@@ -57,7 +60,8 @@ module.exports = async function checkSolioTodoFeature({ open, boot, signedIn, su
     await boot(w, { subs: subsNone, office: board(false) }, { restore: signedIn('none') });
     await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
     await wait(1500);
-    const s = await read(w);
-    check('todo-feat 4 a board without tasking reads no feature board and shows no 오픈소스 card', (await featureReads(w)).length === 0 && s.where !== '오픈소스', { s, reads: await featureReads(w) });
+    const g = await goRoom(w, 'todo', 'todo-feat 4');
+    const s = await settle(w, x => x.card);
+    check('todo-feat 4 a board without tasking reads no feature board and 일감 확인 shows no 오픈소스 card', g.ok && s.card && (await featureReads(w)).length === 0 && s.where !== '오픈소스', { s, g, reads: await featureReads(w) });
   } finally { w.win.destroy(); }
 };

@@ -3,8 +3,9 @@
 // 설계: docs/디자인/솔리오_알림함_20261202/README.md, 장면 renderer/solio-inbox.mjs, 그리기 renderer/solio-inbox-view.mjs.
 //   가. 유호님 계정(사무실 · 원클릭 · 사업계획서): 머리 오른쪽의 「알림 N」, 자판으로 여닫기, 초점, 줄에서 할 일 카드와 방으로 가기, 설정에 다녀오기, 검정 방 위에서 열기, 창 크기마다 겹침과 넘침
 //   나. 손님 판의 회원: 알림이 하나도 없을 때, 읽는 중, 못 불러왔을 때 / 다. 많을 때(접힘과 더 보기)
+// 12-06 최종(92b9cb56ef): 첫 화면은 원클릭 콕핏(다크 기본, 로비 덮개 없음)이고, 머리 오른쪽은 찾기 · 커뮤니티 · 알림 · 설정이다. 할 일 카드는 사무실 › 일감 확인에 선다.
 // 자료는 모두 지어낸 것이다(공개 저장소). 넘침 · 콘솔 오류 · 막힌 요청은 부르는 쪽의 capture와 끝 집계가 본다.
-module.exports = async function checkSolioInbox({ open, boot, signedIn, until, wait, click, key, capture, check, calls }) {
+module.exports = async function checkSolioInbox({ open, boot, signedIn, until, wait, click, key, capture, check, calls, goRoom }) {
   const ACCOUNT = '20000000-0000-4000-8000-000000000002', KEY = 'synk.solio.inbox.' + ACCOUNT;
   const now = Date.now(), MIN = 60e3, H = 3600e3, D = 864e5, iso = ms => new Date(now - ms).toISOString();
   const row = (id, extra) => ({ id, service: 'claude', source: 'auto', label: 'Claude', kind: 'weekly', state: 'ok', plan: 'max_20x', email: 'work@example.com', live: { readAt: now - 5 * MIN, weekly: { usedPercent: 30, resetsAt: now + 3 * D } }, ...extra });
@@ -39,12 +40,12 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
       days:open?[...ib.querySelectorAll('.ib-day h2')].map(x=>x.textContent):[],rows:open?[...ib.querySelectorAll('.ib-row')].map(r=>({key:r.dataset.orbArg||'',fresh:r.classList.contains('fresh'),time:r.querySelector('time').textContent,where:r.querySelector('.ib-where').firstChild.textContent,say:r.querySelector('.ib-say').textContent,more:r.querySelector('.ib-more')?.textContent||'',go:r.querySelector('.ib-go')?.textContent||'',tag:r.tagName,label:r.getAttribute('aria-label')||''})):[],
       foot:open?[...ib.querySelectorAll('.ib-foot button')].map(b=>b.textContent):[],fail:open?ib.querySelector('.ib-fail')?.textContent||'':'',busy:open?ib.querySelector('.ib-busy')?.textContent||'':'',
       focus:a?.hasAttribute?.('data-inbox-head')?'head':a===btn?'btn':a?.dataset?.orbArg?'arg:'+a.dataset.orbArg:a?.matches?.('[data-todo-head]')?'todo-head':a?.dataset?.key?'key:'+a.dataset.key:a?.tagName||null,
-      card:vis($('[data-room="solio-todo"]')),cardSay:$('[data-todo-say]').textContent,office:vis($('[data-room="solio-office"]')),solio:vis($('[data-room="solio"]')),settings:vis($('[data-room="settings"]')),biz:vis($('[data-room="solio-bizplan"]')),
+      card:vis($('[data-room="solio-todo"]')),cockpit:vis($('[data-room="solio-oneclick"]'))&&!!$('[data-room="solio-oneclick"] [data-ck-open]'),cardSay:$('[data-todo-say]').textContent,office:vis($('[data-room="solio-office"]')),solio:vis($('[data-room="solio"]')),settings:vis($('[data-room="settings"]')),biz:vis($('[data-room="solio-bizplan"]')),
       bar:vis($('[data-todo-bar]')),barLow:$('[data-todo-bar]').classList.contains('low'),heading:document.querySelector('#portal-entry [data-orb-heading]').textContent,
       hits:{seg:touch(btn,vis($('[data-orb-seg]'))?$('[data-orb-seg]'):null),name:touch(btn,$('.here-name')),win:touch(btn,acts),bar:vis($('[data-todo-bar]'))&&touch(btn,$('[data-todo-bar]')),barSeg:vis($('[data-todo-bar]'))&&vis($('[data-orb-seg]'))&&touch($('[data-todo-bar]'),$('[data-orb-seg]'))},
       wide:document.documentElement.scrollWidth>innerWidth+1||ib.scrollWidth>ib.clientWidth+1,
       cut:open?[...ib.querySelectorAll('button,span,p,h2,time')].filter(x=>x.scrollWidth>x.clientWidth+1&&getComputedStyle(x).display!=='inline'&&getComputedStyle(x).overflow!=='visible').map(x=>x.textContent.slice(0,30)):[],
-      fg:open?getComputedStyle(ib.querySelector('.ib-head')).color:'',bg:document.querySelector('#portal-entry .orb-stage').dataset.lobby?'yellow':'black',mute:open&&ib.querySelector('.ib-row time')?getComputedStyle(ib.querySelector('.ib-row time')).color:''};})()`);
+      fg:open?getComputedStyle(ib.querySelector('.ib-head')).color:'',bg:document.querySelector('#portal-entry .orb-stage').dataset.lobby?'lobby':'black',mute:open&&ib.querySelector('.ib-row time')?getComputedStyle(ib.querySelector('.ib-row time')).color:''};})()`);
   const settle = async (w, ok, tries = 60, ms = 80) => { let s = await read(w); for (let i = 0; i < tries && !ok(s); i++) { await wait(ms); s = await read(w); } return s; };
   const sizeTo = async (w, W, Hh) => { w.win.setContentSize(W, Hh); for (let i = 0; i < 40 && (await w.js("innerWidth+'x'+innerHeight")) !== W + 'x' + Hh; i++) await wait(50); await wait(420); };
   const noHit = s => !s.hits.seg && !s.hits.name && !s.hits.win && !s.hits.bar && !s.hits.barSeg;
@@ -66,14 +67,14 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     await w.js('window.__orbFixture.setBizplan(' + JSON.stringify(planView()) + ');true');
     let s = await settle(w, x => x.btn === '알림 6' || x.btn === '알림6');
     check('inbox 1 the quiet text button stands at the top right of the first screen with the number of new lines and touches nothing around it',
-      s.btn?.replace(/\s/g, '') === '알림6' && s.label === '알림, 새 알림 6개' && s.expanded === 'false' && s.card && s.lobby === 'todo' && !s.open && noHit(s), s);
+      s.btn?.replace(/\s/g, '') === '알림6' && s.label === '알림, 새 알림 6개' && s.expanded === 'false' && s.cockpit && !s.card && s.lobby === '' && !s.open && noHit(s), s);
     await capture(w, 'inbox-button-1440');
     // 2. 자판: 단추에 초점을 두고 Enter로 열면 초점은 맨 위 문장, 낭독기 제목은 「알림」
     await w.js("document.querySelector('#portal-entry [data-inbox-btn]').focus();true");
     await key(w, 'Return');
     s = await settle(w, x => x.open && x.rows.length > 0);
-    check('inbox 2 Enter opens it over the first screen on the same yellow, says how many are new and where the to-dos are, and the focus is on that sentence',
-      s.open && s.expanded === 'true' && s.focus === 'head' && s.heading === '알림' && s.lobby === 'todo' && !s.card && s.head === '새 알림이 6개 있습니다.' && /^할 일 \d+개(와 오늘 끝낸 일 \d+개)?[는은] 첫 화면에 있습니다\.$/.test(s.then), s);
+    check('inbox 2 Enter opens it over the cockpit on the same Solio black, says how many are new and where the to-dos are, and the focus is on that sentence',
+      s.open && s.expanded === 'true' && s.focus === 'head' && s.heading === '알림' && s.lobby === '' && s.bg === 'black' && !s.card && s.head === '새 알림이 6개 있습니다.' && /^할 일 \d+개(와 오늘 끝낸 일 \d+개)?[는은] 첫 화면에 있습니다\.$/.test(s.then), s);
     const says = s.rows.map(r => r.say);
     check('inbox 3 the lines are what really happened: limits, login, the plan review, a failed job, a backup part, yesterday’s finished work and the new version',
       ['Claude work 계정의 이번 주 한도를 다 썼습니다.', 'Claude studio 계정의 이번 주 한도가 8% 남았습니다.', 'Claude home 계정의 로그인이 풀렸습니다.', '「주간 보고 쓰기」 일을 끝내지 못했습니다.', '백업 부품 새 판이 나왔습니다(0.8.2).', '「가격표 쪽 오타 찾기」 일을 끝냈습니다.', '한가람님의 견적 문의에 보낼 답장 초안을 썼습니다.', 'SYNK가 새 판 0.4.95로 바뀌었습니다.', 'Codex lab 계정의 남은 양을 읽지 못했습니다.', '「랜딩 페이지 버튼 색 고치기」 일을 끝냈습니다.'].every(x => says.includes(x))
@@ -94,7 +95,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     // 7. Esc로 닫으면 초점은 단추로, 첫 화면이 그대로, 수는 0
     await key(w, 'Escape');
     s = await settle(w, x => !x.open);
-    check('inbox 7 Esc closes it, the first screen is as it was, the number is gone and the focus is on the button', !s.open && s.card && s.focus === 'btn' && s.btn === '알림' && s.label === '알림' && noHit(s), s);
+    check('inbox 7 Esc closes it, the cockpit is as it was, the number is gone and the focus is on the button', !s.open && s.cockpit && !s.card && s.focus === 'btn' && s.btn === '알림' && s.label === '알림' && noHit(s), s);
     await capture(w, 'inbox-read-390');
     await sizeTo(w, 1440, 900);
     const saved = JSON.parse(await w.js(`localStorage.getItem(${JSON.stringify(KEY)})`));
@@ -123,8 +124,8 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     await sizeTo(w, 1440, 900);
     // 13. Tab은 알림함과 머리 줄만 돈다(가려진 방의 단추를 밟지 않는다)
     const tabbed = [];
-    for (let i = 0; i < 40; i++) { await key(w, 'Tab'); tabbed.push(await w.js("(()=>{const a=document.activeElement;return a.closest('[data-room=\"solio-inbox\"]')?'in':a.closest('.here')||a.matches('[data-inbox-btn],[data-todo-go]')||a.closest('.portal-window-bar')?'head':a.className||a.tagName;})()")); }
-    check('inbox 13 Tab walks only the inbox and the header', tabbed.every(x => x === 'in' || x === 'head') && tabbed.includes('in') && tabbed.includes('head'), { odd: tabbed.filter(x => x !== 'in' && x !== 'head').slice(0, 5) });
+    for (let i = 0; i < 40; i++) { await key(w, 'Tab'); tabbed.push(await w.js("(()=>{const a=document.activeElement;return a.closest('[data-room=\"solio-inbox\"]')?'in':a.closest('.here')||a.matches('[data-inbox-btn],[data-todo-go],[data-palette-btn],[data-settings-btn],.community-btn')||a.closest('.portal-window-bar')?'head':a.className||a.tagName;})()")); }
+    check('inbox 13 Tab walks only the inbox and the header (찾기 · 알림 · 설정 stay reachable)', tabbed.every(x => x === 'in' || x === 'head') && tabbed.includes('in') && tabbed.includes('head'), { odd: tabbed.filter(x => x !== 'in' && x !== 'head').slice(0, 5) });
     // 14. 펼침을 열면 알림함은 가려지고, 닫으면 다시 선다
     await w.js("document.querySelector('#portal-entry .here-orb').focus();true");
     await click(w, q('.here-orb')); await until(w, x => x.fan); await wait(400);
@@ -158,13 +159,13 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     await w.js("(()=>{[...document.querySelectorAll('#portal-entry .ib-row')].find(x=>x.textContent.includes('심사가 끝났습니다')).click();return true;})()");
     s = await settle(w, x => x.biz && !x.open);
     check('inbox 16 the review line opens the plan room', s.biz && !s.open, s);
-    // 17. 사무실 위에서 열었다 닫아도 사무실은 그대로다(펼친 줄과 쓰던 글이 남는다)
-    await click(w, q('[data-orb-seg] [data-orb-arg="office"]'));
+    // 17. 사무실(AI 직원) 위에서 열었다 닫아도 사무실은 그대로다(펼친 줄과 쓰던 글이 남는다). 머리의 「사무실」은 마지막 하위 탭(사업계획서)으로 가므로 하위 탭 「AI 직원」까지 누른다
+    const g17 = await goRoom(w, 'office', 'inbox 17');
     s = await settle(w, x => x.office);
     const watch1 = (await calls(w)).filter(c => /office-watch/.test(c)).length;
     await click(w, q('[data-inbox-btn]')); await settle(w, x => x.open);
     await click(w, q('.ib-back')); s = await settle(w, x => !x.open);
-    check('inbox 17 the office stays as it was behind it', s.office && s.focus === 'btn' && (await calls(w)).filter(c => /office-watch/.test(c)).length === watch1, s);
+    check('inbox 17 the office stays as it was behind it', g17.ok && s.office && s.focus === 'btn' && (await calls(w)).filter(c => /office-watch/.test(c)).length === watch1, s);
   } finally { w.win.destroy(); }
 
   // 나. 손님 판의 회원: 빈 때, 못 불러온 때

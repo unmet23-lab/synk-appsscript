@@ -3,7 +3,7 @@
 const { summary }=require('../src/office-mail.cjs');
 
 // Exercises the real office renderer through its synthetic, offline Electron bridge.
-module.exports = async function checkOfficeMail({open,boot,signedIn,signedOut,subsNone,until,wait,click,capture,check,calls}) {
+module.exports = async function checkOfficeMail({open,boot,signedIn,signedOut,subsNone,until,wait,click,capture,check,calls,goRoom}) {
   const w=await open();
   const room='#portal-entry [data-room="solio-office"]';
   const picker=room+' [data-task-provider]', prompt=room+' [data-task-prompt]', mode=room+' [data-office-mail-mode]';
@@ -58,8 +58,8 @@ module.exports = async function checkOfficeMail({open,boot,signedIn,signedOut,su
   try{
     await boot(w,{subs:subsNone,office:{available:true,departments:[],sessions:[],tasking:{tasks:[]}}},{restore:signedIn('none'),fold:true});
     await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});
-    await eventually(visible,'#portal-entry [data-orb-prog="office"]');
-    await click(w,'#portal-entry [data-orb-prog="office"]');
+    await eventually(visible,'#portal-entry [data-orb-seg] [data-orb-arg="office"]');
+    await goRoom(w,'office','office-mail');
     if(!await eventually(visible,picker))throw Error('No office composer in the member session.');
     await choose('codex');
     check('the ordinary app keeps the original GPT form without mailbox controls',!(await query(visible,mode))&&await query(visible,prompt));
@@ -260,9 +260,9 @@ module.exports = async function checkOfficeMail({open,boot,signedIn,signedOut,su
     await revealConnections();
     const privateDraft='가상 메일함에서 다음에 찾을 견적 메모';
     await writePrompt(privateDraft);
-    await click(w,'#portal-entry [data-orb-prog="subs"]');
+    await goRoom(w,'subs','office-mail');
     await eventually(s=>!document.querySelector(s)?.getClientRects().length,prompt);
-    await click(w,'#portal-entry [data-orb-prog="office"]');
+    await goRoom(w,'office','office-mail');
     check('the same member can revisit the office with the original draft and result',await eventually(({p,r,d,s})=>document.querySelector(p)?.value===d&&document.querySelector(r)?.innerText.includes(s),{p:prompt,r:room,d:privateDraft,s:subject}));
     const hadMail=await eventually(({r,m,p,a,subject,draft})=>{
       const page=document.querySelector(r);
@@ -297,7 +297,7 @@ module.exports = async function checkOfficeMail({open,boot,signedIn,signedOut,su
       const owner=signedIn('none',4+index*2);
       await query(({board,auth})=>{window.__orbFixture.configure({office:board});window.__orbFixture.restore(auth);},{board:ownerBoard,auth:owner});
       const returned=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});
-      await click(w,'#portal-entry [data-orb-prog="office"]');await choose('codex');
+      await goRoom(w,'office','office-mail');await choose('codex');
       const restored=await eventually(({r,p,d,s})=>document.querySelector(r)?.innerText.includes(d)&&document.querySelector(r)?.innerText.includes(s)&&document.querySelector(p)?.value==='',{r:room,p:prompt,d:department,s:subject});
       check('the same member restores their stored result with a fresh draft before '+stage,returned.ok&&restored);
       await writePrompt(privateDraft);

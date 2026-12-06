@@ -53,7 +53,7 @@ function makeBoard() {
   };
 }
 
-module.exports = async function checkOfficeMailMore({open, boot, signedIn, subsNone, until, wait, click, key, capture, check, calls}) {
+module.exports = async function checkOfficeMailMore({open, boot, signedIn, subsNone, until, wait, click, key, capture, check, calls, goRoom}) {
   const view = await open();
   const room = '#portal-entry [data-room="solio-office"]';
   const card = room + ' [data-task-id="' + taskId + '"]';
@@ -97,7 +97,7 @@ module.exports = async function checkOfficeMailMore({open, boot, signedIn, subsN
   try {
     await boot(view, {subs: subsNone, office: makeBoard()}, {restore: signedIn('none'), fold: true});
     await until(view, state => state.mode === 'app' && state.ui === 'app', {timeout: 12000});
-    await click(view, '#portal-entry [data-orb-prog="office"]');
+    await goRoom(view,'office','office-mail-more');
     const ready = await eventually(visible,more('gmail')) && await eventually(visible,more('outlook'));
     check('both saved page-zero groups have independently named controls on the old ordinary card', ready && await query(sel =>
       [...document.querySelector(sel).querySelectorAll('[data-office-mail-more]')].every(button =>

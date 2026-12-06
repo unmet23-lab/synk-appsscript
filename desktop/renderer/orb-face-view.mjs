@@ -563,7 +563,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const fa = doc.activeElement, had = fa && subnavEl.contains(fa) ? fa.dataset.orbArg : null;
     subnavKey = key;
     subnavEl.replaceChildren(...nav.items.map(i => {
-      const b = button('subnav-tab' + (i.alert ? ' alert' : ''), i.label, { 'data-orb-act': 'room-go', 'data-orb-arg': i.key });
+      const b = button('subnav-tab' + (i.alert ? ' alert' : ''), i.label, { 'data-orb-act': 'subnav', 'data-orb-arg': i.key });
       b.setAttribute('aria-current', i.key === nav.on ? 'page' : 'false');
       return b;
     }));

@@ -1,8 +1,9 @@
 'use strict';
 // 솔리오 「피드백 · 문의」의 실제 Chromium 흐름. orb-face-browser-qa.cjs가 합성 다리로 부른다(ORB_QA_ONLY=feedback).
 // 장면 renderer/solio-feedback.mjs, 그리기 renderer/solio-feedback-view.mjs, 본체 src/solio-feedback.cjs(여기서는 바깥으로 나가지 않는 합성 다리다).
+// 12-06 최종(92b9cb56ef): 첫 화면은 원클릭 콕핏이고 기본 테마는 다크(솔리오 순흑)다. 라이트는 설정의 화면 테마나 Ctrl+K 팔레트로 고른다.
 // 자료는 모두 지어낸 것이다(공개 저장소). 창은 body에 붙으므로 넘침과 잘린 글을 여기서 따로 잰다. 콘솔 오류와 막힌 요청은 부르는 쪽의 끝 집계가 본다.
-module.exports = async function checkSolioFeedback({ open, boot, signedIn, until, wait, key, capture, check, calls }) {
+module.exports = async function checkSolioFeedback({ open, boot, signedIn, until, wait, key, capture, check, calls, goRoom }) {
   const ACCOUNT = '20000000-0000-4000-8000-000000000002', KEY = 'synk.solio.feedback.' + ACCOUNT;
   const SAMPLE = '원클릭 방에서 「지금 백업」을 누르면 글 두 줄이 겹쳐 보입니다.\n창을 좁혔을 때만 그렇습니다.';
   const read = w => w.js(`(()=>{const d=document.querySelector('dialog.sf'),$=s=>d?.querySelector(s),t=s=>($(s)?.textContent||'').replace(/\\s+/g,' ').trim(),a=document.activeElement;
@@ -13,7 +14,7 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     return {open:true,say:t('.sf-say'),kinds:[...d.querySelectorAll('[role=radio]')].map(b=>(b.getAttribute('aria-checked')==='true'?'*':'')+b.textContent),hint:t('[data-sf-hint]'),value:$('textarea')?.value??null,readOnly:$('textarea')?.readOnly??null,count:t('[data-sf-count]'),
       rows:[...d.querySelectorAll('.sf-rows>div')].map(x=>x.querySelector('dt').textContent+'='+x.querySelector('dd').textContent),not:t('.sf-not'),notice:t('[data-sf-notice]'),alert:!!$('.sf-notice.alert'),fine:t('.sf-fine'),
       buttons:[...d.querySelectorAll('.sf-btns button')].map(b=>(b.matches('.sf-main')?'*':'')+b.textContent+(b.getAttribute('aria-disabled')==='true'?'(멈춤)':'')),
-      filled:[...d.querySelectorAll('button')].filter(b=>getComputedStyle(b).backgroundColor==='rgb(20, 20, 20)').length,jelly:j&&on?Math.abs(j.left-on.left)<2&&Math.abs(j.width-on.width)<2:null,
+      fill:(()=>{const p=document.createElement('i');p.style.color='var(--sf-btn-bg)';d.append(p);const c=getComputedStyle(p).color;p.remove();return c;})(),filled:(()=>{const p=document.createElement('i');p.style.color='var(--sf-btn-bg)';d.append(p);const c=getComputedStyle(p).color;p.remove();return [...d.querySelectorAll('button')].filter(b=>getComputedStyle(b).backgroundColor===c).length;})(),jelly:j&&on?Math.abs(j.left-on.left)<2&&Math.abs(j.width-on.width)<2:null,
       focus:a?.matches?.('[data-sf-text]')?'text':a?.matches?.('[data-sf-head]')?'head':a?.dataset?.sf||a?.dataset?.sfKind||a?.tagName||null,inside:r.left>=0&&r.top>=0&&r.right<=W+.5&&r.bottom<=H+.5,overflow:card.scrollWidth-card.clientWidth,bad,
       mainSeen:main?main.top>=r.top&&main.bottom<=r.bottom+.5:null,textSeen:(()=>{const t=$('textarea')?.getBoundingClientRect(),k=$('.sf-acts')?.getBoundingClientRect();return t&&k?t.bottom<=k.top+.5:null;})(),sendsSeen:(()=>{const b=$('.sf-sends')?.getBoundingClientRect();return b?b.top>=r.top&&b.bottom<=r.bottom+.5:null;})(),box:{w:Math.round(r.width),h:Math.round(r.height)}};})()`);
   const settle = async (w, ok, tries = 80, ms = 60) => { let s = await read(w); for (let i = 0; i < tries && !ok(s); i++) { await wait(ms); s = await read(w); } return s; };
@@ -57,7 +58,7 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     let s = await settle(w, x => x.open && x.rows[3]?.includes(ACCOUNT));
     check('feedback 1 the card opens with the text focused, the four things that go out, and one filled button',
       fits(s) && s.say.startsWith('솔리오에 하고 싶은 말을 적어 주세요.') && s.kinds.join('|') === '*의견|고장|문의' && s.jelly && s.focus === 'text' && s.rows.join('|') === '글=위에 적은 그대로|종류=의견|앱 버전=0.4.95|계정 번호=' + ACCOUNT
-      && s.not === '화면 사진, 기록, 파일, 이 PC의 정보는 보내지 않습니다.' && s.buttons.join('|') === '*보내기|닫기' && s.filled === 1 && s.mainSeen && s.notice === '' && s.fine.includes('hello@synk.im') && !/[—]|한 번에 처리|섭니다/.test(JSON.stringify(s)), s);
+      && s.not === '화면 사진, 기록, 파일, 이 PC의 정보는 보내지 않습니다.' && s.buttons.join('|') === '*보내기|닫기' && s.filled === 1 && s.fill === 'rgb(243, 241, 236)' && s.mainSeen && s.notice === '' && s.fine.includes('hello@synk.im') && !/[—]|한 번에 처리|섭니다/.test(JSON.stringify(s)), s);
     const under = await stageOf();
     check('feedback 1b the list is closed under the window', !under.fan && !under.inbox && under.dialogs === 1, under);
     await capture(w, 'feedback-open-1440');
@@ -103,7 +104,7 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     await key(w, 'Escape');
     s = await settle(w, x => !x.open);
     const left = await kept(w);
-    check('feedback 5 Esc closes only this window and the unsent text stays on this PC', !s.open && left?.text === SAMPLE && left.kind === 'bug' && left.requestId === first.requestId && s.phase === 'todo', { s, left });
+    check('feedback 5 Esc closes only this window and the unsent text stays on this PC', !s.open && left?.text === SAMPLE && left.kind === 'bug' && left.requestId === first.requestId && s.phase === '' && (await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&r.getClientRects().length>0;})()")), { s, left });
     await openIt();
     s = await settle(w, x => x.open && x.value === SAMPLE);
     check('feedback 5b opening again brings the text back', s.value === SAMPLE && s.kinds[1] === '*고장' && s.notice === '지난번에 보내지 않은 글을 불러왔습니다.' && !s.alert, s);
@@ -188,11 +189,28 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     await press(w, '[data-sf="close"]');
     await settle(w, x => !x.open);
 
-    // 7m. 검정 방에서 열면 바탕도 검정이다(결정 2026-11-26 「두 화면만 노랑」)
+    // 7m. 막은 화면 테마와 그 아래 바탕을 따른다(12-06 원색 노랑 막을 걷음). 기본(다크)의 첫 화면 콕핏은 로비 덮개 없이 솔리오 순흑이라 막도 검정이고 「보내기」는 밝은 꽉 찬 단추다.
+    //     라이트(스튜디오 화이트)로 바꾸면 콕핏에 라이트 로비가 깔리고 막도 그 바탕을 옅게 덮으며 「보내기」는 어두운 단추가 된다. 검정 방에서 열면 바탕도 검정이다(7n, 결정 2026-11-26)
     const back = () => w.js("(()=>{const d=document.querySelector('dialog.sf');return d&&d.open?getComputedStyle(d,'::backdrop').backgroundColor:'';})()");
+    const setTheme = v => w.js(`(()=>{const v=${JSON.stringify('__V__')};if(v)document.documentElement.dataset.theme=v;else delete document.documentElement.dataset.theme;document.dispatchEvent(new CustomEvent('synk:theme-change',{detail:{theme:v}}));return true;})()`.replace('__V__', v));
+    const lobbyOf = () => w.js("(()=>{const st=document.querySelector('#portal-entry .orb-stage');return (st.dataset.lobby||'')+'/'+(st.dataset.lobbyTheme||'');})()");
     await openIt();
-    await settle(w, x => x.open && x.rows[3]?.includes(ACCOUNT));
-    check('feedback 7m on the first screen the ground is yellow', (await back()) === 'rgb(254, 208, 39)', { back: await back() });
+    s = await settle(w, x => x.open && x.rows[3]?.includes(ACCOUNT));
+    const darkBack = await back(), darkLobby = await lobbyOf();
+    check('feedback 7m on the dark cockpit (the default) the ground is the Solio black and 보내기 is the one light filled button', darkLobby === '/dark' && darkBack === 'rgb(0, 0, 0)' && s.fill === 'rgb(243, 241, 236)' && s.filled === 1, { back: darkBack, lobby: darkLobby, fill: s.fill, filled: s.filled });
+    const wasTheme = await w.js("document.documentElement.dataset.theme||''");
+    // 막의 결(검정 방 위인지)은 창을 열 때 정한다. 닫고 라이트로 바꾼 뒤 다시 연다(설정의 화면 테마나 Ctrl+K로 바꾸는 사람도 창을 닫은 뒤에 바꾼다)
+    await press(w, '[data-sf="close"]');
+    await settle(w, x => !x.open);
+    await setTheme('day');
+    await wait(160);
+    await openIt();
+    s = await settle(w, x => x.open && x.rows[3]?.includes(ACCOUNT));
+    const lightBack = await back(), lightLobby = await lobbyOf();
+    check('feedback 7m2 with the light theme the cockpit gets the light lobby, the ground follows it and 보내기 turns dark', lightLobby === 'oneclick/light' && lightBack === 'rgba(244, 245, 247, 0.88)' && s.fill === 'rgb(17, 17, 19)' && s.filled === 1 && fits(s), { back: lightBack, lobby: lightLobby, fill: s.fill, filled: s.filled });
+    await capture(w, 'feedback-light-1440');
+    await setTheme(wasTheme);
+    await wait(160);
     await press(w, '[data-sf="close"]');
     await settle(w, x => !x.open);
     await openFan();

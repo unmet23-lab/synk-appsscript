@@ -126,6 +126,12 @@ function workspaceCover(value){
 const openWorkspace=()=>{if(!workspaceOpen){workspaceOpen=true;tellWorkspace();}};
 const desktopActions=new Set();
 contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
+  // 커뮤니티 다리(main.cjs solioCommunity)는 --orb-qa-community로 연 창에만 둔다. 머리 오른쪽 「커뮤니티」 단추가 서는지와 자리만 본다. 글은 없는 빈 판이다
+  ...(process.argv.includes('--orb-qa-community') ? {solioCommunity:Object.freeze({
+    readFeed:async()=>{calls.push('community-feed');return {ok:true,signedIn:auth.signedIn===true,posts:[],page:1,pageSize:20,hasMore:false};},
+    myPosts:async()=>({ok:true,posts:[],page:1,pageSize:20,hasMore:false}),
+    ...Object.fromEntries(['readPost','createPost','editPost','createComment','acceptComment','toggleReact','report','deleteOwn','appeal','openWeb'].map(k=>[k,async()=>{calls.push('community-'+k);return {ok:false,code:'QA_ONLY'};}])),
+  })} : {}),
   ...(process.argv.includes('--orb-qa-cards') ? {cardReconciliation:Object.freeze({
     status:owner=>ipcRenderer.invoke('orb-qa-cards','status',owner),
     select:(role,owner)=>ipcRenderer.invoke('orb-qa-cards','select',owner,role),

@@ -191,7 +191,8 @@ export function mountSolioBizplan(host, { api = globalThis.window?.synkDesktop?.
     if (t && t.dataset.rise && !risen.has(t.dataset.rise)) { risen.add(t.dataset.rise); t.classList.add('rise'); }
     const layer = sc.consent ? 'consent' : sc.settings ? 'settings' : '';
     if (layer && layer !== lastLayer) host.querySelector('[data-first]')?.focus?.();
-    else if (keyOf(sc) !== lastKind && lastKind) { host.scrollTop = 0; host.querySelector('.sbz-h')?.focus?.({ preventScroll: true }); }
+    // 장면이 바뀌면 맨 위 문장으로 초점을 옮긴다. 다만 초점이 사무실 하위 탭 줄 안에 있으면 뺏지 않는다(찾기 팔레트 등에서 열었을 때는 제목으로 옮긴다 · GPT 검수 GA2)
+    else if (keyOf(sc) !== lastKind && lastKind) { host.scrollTop = 0; if (!a?.closest?.('[data-office-subnav]')) host.querySelector('.sbz-h')?.focus?.({ preventScroll: true }); }
     else if (was) {
       const same = was.act ? [...host.querySelectorAll('[data-act]')].find(b => b.dataset.act === was.act && (b.dataset.arg ?? null) === was.arg) : null;
       (same || host.querySelector('.sbz-h'))?.focus?.({ preventScroll: true });
