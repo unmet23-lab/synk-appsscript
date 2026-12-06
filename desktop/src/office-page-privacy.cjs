@@ -16,26 +16,15 @@ function cookieHasValue(text) {
   return false;
 }
 
-function privateAddress(word) {
-  if (!/[?#@;]/.test(word)) return false;
-  let url;
-  try { url = new URL(word, 'https://example.invalid'); } catch { return false; }
-  if (url.username || url.password) return true;
-  // A servlet may carry the session in a semicolon-delimited path parameter instead of a cookie.
-  if (url.pathname.split('/').some(segment => {
-    const start = segment.indexOf(';');
-    if (start < 0) return false;
-    const params = new URLSearchParams(segment.slice(start + 1).replaceAll(';', '&'));
-    return [...params].some(([name, value]) => value && credentialName.test(name));
-  })) return true;
-  const fragment = url.hash.slice(1);
-  const split = fragment.indexOf('?');
-  const route = split < 0 ? '' : fragment.slice(0, split);
-  const params = [...url.searchParams, ...new URLSearchParams(fragment.slice(split + 1))];
-  const oauth = callbackPath.test(url.pathname) || callbackPath.test(route) ||
-    params.some(([name,value]) => name.toLowerCase() === 'state' && value);
+function privateParams(params, path, nested) {
+  const decodedPath = path.replace(/%([\da-f]{2})/gi, (raw, hex) => {
+    const character = String.fromCharCode(parseInt(hex, 16));
+    return /[\w.~-]/.test(character) ? character : raw;
+  });
+  const oauth = callbackPath.test(decodedPath) || params.some(([name,value]) => name.toLowerCase() === 'state' && value);
   return params.some(([rawName, value]) => {
     if (!value) return false;
+    if (/^(?:https?:\/\/|[/?#])/i.test(value) && /[?#@;]/.test(value)) nested.push(value);
     const name = rawName.toLowerCase();
     if (credentialName.test(name)) return true;
     if (name === 'code') return oauth;
@@ -43,6 +32,28 @@ function privateAddress(word) {
     return /^(?:sig|sid|auth|session)$/.test(name) &&
       (/^[\da-f]{24,}$/i.test(value) || hasCommunitySecret(value));
   });
+}
+function privateAddress(word) {
+  if (!/[?#@;]/.test(word)) return false;
+  const pending = [word], seen = new Set();
+  while (pending.length) {
+    const address = pending.pop();
+    if (seen.has(address)) continue;
+    seen.add(address);
+    let url;
+    try { url = new URL(address, 'https://example.invalid'); } catch { continue; }
+    if (url.username || url.password || privateParams([...url.searchParams], url.pathname, pending)) return true;
+    // Servlet path parameters and hash routes have their own parameter scopes.
+    for (const segment of url.pathname.split('/')) {
+      const start = segment.indexOf(';');
+      if (start >= 0 && privateParams([...new URLSearchParams(segment.slice(start + 1).replaceAll(';', '&'))], '', pending)) return true;
+    }
+    const fragment = url.hash.slice(1);
+    if (!fragment) continue;
+    if (/^(?:!\/|\/)/.test(fragment)) pending.push(fragment.replace(/^!/, ''));
+    else if (privateParams([...new URLSearchParams(fragment)], url.pathname, pending)) return true;
+  }
+  return false;
 }
 function privateText(text) {
   if (typeof text !== 'string') return false;
@@ -52,7 +63,7 @@ function privateText(text) {
   }
   // Decode URL escapes without losing the rest of a paragraph if it contains a literal percent sign.
   const decoded = text.replace(/%([0-7][\da-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-  return hasSecret(decoded) || cookieHasValue(decoded) ||
+  return hasSecret(decoded) || cookieHasValue(text) || cookieHasValue(decoded) ||
     SECRET_RULES.some(([, , rule]) => decoded.search(rule) !== -1) ||
     text.split(/[\s"'<>]+/).some(privateAddress);
 }

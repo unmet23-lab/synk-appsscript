@@ -527,7 +527,8 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
     '/catalog;jsessionid=fixture/item', '/news?PHPSESSID=fixture', '/shop?auth_token=fixture',
     '/feed?X-Amz-Security-Token=fixture', '/public?X-Goog-Signature=fixture',
     '/login?returnUrl=%2Fmypage%3Faccess_token%3Dabc123', '/go?next=/mypage?token=abc123',
-    '/member/kakao_login?code=fixture', '/reset?code=fixture']) {
+    '/member/kakao_login?code=fixture', '/reset?code=fixture', '/member/%63allback?code=fixture',
+    '/account#access_token=fixture&next=/catalog?sort=new', '/signin?returnTo=%2Faccount%3Fsessionid%3Dfixture']) {
     await assert.rejects(f.act('page-add', {url:'https://shop.example' + suffix}), {code:'SECRET_DETECTED'});
   }
   assert.deepEqual((await f.snap()).list.rivals, []);
@@ -539,6 +540,7 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   for (const result of [
     f.rss('노출된 키 ' + key), f.rss(assignment), f.rss('글 안내', secretUrl),
     f.rss('Cookie: lang=""; PHPSESSID=privateFixtureCredential'),
+    f.rss('Cookie: reconnect="sample%3Bsession"'), f.rss('[접속](https://member:fixture@shop.example/account)'),
     {...f.rss(), contentType:'text/html', text:'<p>공지 내용 ' + key + '</p><a href="/post/1">이번 주 공지 내용입니다</a>'},
     {...f.rss(), contentType:'text/html', text:'<p>' + assignment + '</p><a href="/post/1">이번 주 공지 내용입니다</a>'},
     {...f.rss(), status:'error', finalUrl:secretUrl}
@@ -565,7 +567,7 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   assert.deepEqual(partial.read.pages[0].fields.posts.items, [{key:'public-post',title:emptyCookie}]);
   assert.equal((await f.run(() => f.rss('지금은 볼 수 있는 제목', 'another-post'))).alert, false);
   for (const query of ['code=shop_board1&key=sale&sid=store1',
-    'returnTo=%2Fcallback&code=shop_board1', 'code=507f1f77bcf86cd799439011']) {
+    'returnTo=%2Fcallback&code=shop_board1', 'code=507f1f77bcf86cd799439011', 'code=shop_board1#/archive?state=published']) {
     const publicUrl = 'https://shop.example/board?' + query;
     await f.act('page-add', {url:publicUrl});
     assert.equal((await f.snap()).list.rivals.at(-1).pages[0].url, publicUrl);
