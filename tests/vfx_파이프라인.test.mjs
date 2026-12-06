@@ -404,10 +404,16 @@ test('CLI: AE가 “설치”되어 있어도 --드라이런이면 실행하지 
   const dir = tmp('dryae');
   makeFixture(path.join(dir, 'pass'));
   const root = tmp('aefake');
-  const sf = path.join(root, 'Adobe After Effects 2026', 'Support Files');
-  fs.mkdirSync(sf, { recursive: true });
-  fs.writeFileSync(path.join(sf, 'AfterFX.exe'), 'not a program');
-  fs.writeFileSync(path.join(sf, 'aerender.exe'), 'not a program');
+  const aeFolder = path.join(root, 'Adobe After Effects 2026');
+  if (process.platform === 'win32') {
+    const sf = path.join(aeFolder, 'Support Files');
+    fs.mkdirSync(sf, { recursive: true });
+    fs.writeFileSync(path.join(sf, 'AfterFX.exe'), 'not a program');
+    fs.writeFileSync(path.join(sf, 'aerender.exe'), 'not a program');
+  } else {
+    fs.mkdirSync(path.join(aeFolder, 'Adobe After Effects 2026.app'), { recursive: true });
+    fs.writeFileSync(path.join(aeFolder, 'aerender'), '#!/bin/sh\nexit 0\n');
+  }
   const out = path.join(dir, 'out');
   const r = runCli(['--계획', writePlan(dir), '--패스', path.join(dir, 'pass'), '--밖', out, '--드라이런', '--프리뷰없음', '--json'], { SYNK_AE_ROOT: root });
   assert.equal(r.code, 0, r.err + r.out);
