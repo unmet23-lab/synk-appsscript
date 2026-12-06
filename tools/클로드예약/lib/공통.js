@@ -131,7 +131,7 @@ function defaultAppTasksDir(env = process.env) {
  */
 function writeFileAtomic(p, text, { mode = 0o600, dirMode = 0o700, acl, ensurePrivate = true } = {}) {
   const parent = path.dirname(p);
-  // 부모 폴더는 이미 있어도 본인만 쓰는 폴더로 잠근다(POSIX 0o700, Windows icacls — 실패하면 쓰지 않는다, GB3).
+  // 부모 폴더는 이미 있어도 본인만 쓰는 폴더로 잠근다(POSIX 0o700, Windows DACL — 실패하면 쓰지 않는다, GB3).
   // 같은 프로세스 재호출은 캐시로 비용이 없다. 앱 예약 폴더처럼 남의 폴더는 ensurePrivate: false로 권한을 건드리지 않는다.
   if (ensurePrivate !== false && dirMode === 0o700) ensurePrivateDir(parent, acl || {});
   else if (!fs.existsSync(parent)) fs.mkdirSync(parent, { recursive: true, ...(ensurePrivate !== false ? { mode: dirMode } : {}) });
@@ -146,10 +146,9 @@ function writeFileAtomic(p, text, { mode = 0o600, dirMode = 0o700, acl, ensurePr
   }
 }
 
-// ───────── 본인 전용 폴더(GA2) — POSIX 0o700, Windows는 icacls로 상속을 끊고 본인 SID만 남긴다(fail-closed) ─────────
+// ───────── 본인 전용 폴더(GA2) — POSIX 0o700, Windows는 .NET DirectorySecurity로 DACL 전체를 한 번에 바꾼다(fail-closed) ─────────
 
-const protectedDirCache = new Set();
-let cachedWinUser = null;
+const protectedDirCache = new Map();
 
 function aclFail(msg, cause) {
   const e = new Error(`본인 전용 폴더 보호 실패: ${msg}`);
@@ -158,56 +157,146 @@ function aclFail(msg, cause) {
   return e;
 }
 
-/** 시험용 — 보호를 마친 경로 캐시와 현재 사용자 캐시를 비운다. */
+/** 시험용 — 보호를 마친 경로 캐시를 비운다. */
 function clearProtectedDirCache() {
   protectedDirCache.clear();
-  cachedWinUser = null;
 }
 
-function windowsSystemTool(name, env = process.env) {
+/** Windows 내장 PowerShell 5.1 절대 경로 — PATH 탐색을 쓰지 않는다. */
+function windowsPowerShell(env = process.env) {
   const root = env.SystemRoot || env.SYSTEMROOT || env.windir || env.WINDIR || 'C:\\Windows';
-  return path.win32.join(root, 'System32', name);
+  return path.win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 
-/** `whoami /user /fo csv /nh` → { name, sid } (secret-vault.cjs currentUser와 같은 해석) */
-function parseWhoamiCsv(stdout) {
-  const t = String(stdout || '').trim();
-  const m = /"?(S-1-\d+(?:-\d+)+)"?\s*$/m.exec(t);
-  if (!m) return null;
-  const n = /^\s*"([^"]+)"\s*,/m.exec(t);
-  return { sid: m[1], name: n ? n[1] : null };
-}
+const SID_RE = /^S-1-\d+(?:-\d+)+$/i;
+const BUILTIN_ADMINISTRATORS_SID = 'S-1-5-32-544';
 
 /**
- * `icacls <dir>` 출력에서 본인(sid · *sid · name) 아닌 ACE 주체 목록과 본인 ACE가 있는지를 준다.
- * 줄 꼴: `<경로> 주체:(OI)(CI)(F)` 첫 줄, 이어서 `        주체:(…)`. 맨 끝 처리 요약 줄은 꼴이 달라 건너뛴다.
+ * 경로는 환경변수 SYNK_ACL_PATH로만 받는다(인자 · 문자열 삽입 없음 — 한글 · 공백 · $ · [ ] · 따옴표도 리터럴 Win32 경로).
+ * 명령줄 따옴표 해석에 흔들리지 않게 스크립트 안에는 큰따옴표를 쓰지 않는다. 임시 파일을 쓰지 않고, 표시 이름 · SDDL 별칭 없이 숫자 SID만 다룬다.
+ * - 끝이 마침표나 공백인 경로 칸이 있으면 멈춘다(Win32가 조용히 잘라 내는 `state.` · `state ` 차단).
+ *   8.3 단축 이름(`RUNNER~1` · `PROGRA~1`)은 같은 폴더를 가리키므로 긴 이름으로 펼쳐 비교하지 않고 통과시킨다.
+ * - SetAccessControl 전에 소유자를 먼저 읽어 본인이나 Administrators(S-1-5-32-544)가 아니면 DACL을 건드리지 않고 멈춘다.
+ * - 대상부터 드라이브 루트까지 있는 조상 중 심볼릭 링크 · 정션 · 마운트 포인트가 하나라도 있으면 거절한다
+ *   (LinkType · Target이 빈 OneDrive 파일 온디맨드 폴더는 통과).
+ * - 없던 중간 부모는 보안 인자 없이(정상 상속) 만들고, 마지막 대상 폴더만 CreateDirectory(p, sec)로 처음부터 본인 전용으로 만든다.
+ * - 기존 폴더는 SetAccessControl로 DACL 전체를 한 번의 커널 호출(SetNamedSecurityInfoW)로 바꾼다.
+ * 결과(DACL · 원시 ACE 종류와 조건부 데이터 길이 · 소유자 · 관리자 승격 여부)는 커널에서 다시 읽어 ASCII JSON으로 낸다.
  */
-function icaclsPrincipals(stdout, dir, user) {
-  const mine = [user.sid, `*${user.sid}`, ...(user.name ? [user.name] : [])].map((x) => ` ${x.toLowerCase()}`);
-  const prefix = String(dir).toLowerCase();
-  const extras = [];
-  let own = false;
-  const seen = new Set();
-  for (const line of String(stdout || '').split(/\r?\n/)) {
-    const m = /^(.*?):((?:\([^)]*\))+)\s*$/.exec(line);
-    if (!m) continue;
-    let raw = m[1];
-    if (raw.toLowerCase().startsWith(prefix) && /\s/.test(raw[String(dir).length] || '')) raw = raw.slice(String(dir).length);
-    const acct = raw.trim();
-    if (!acct) continue;
-    if (mine.some((x) => ` ${acct}`.toLowerCase().endsWith(x))) { own = true; continue; }
-    const key = acct.toLowerCase();
-    if (!seen.has(key)) { seen.add(key); extras.push(acct); }
+const WIN_ACL_LOCK_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  "$p = $env:SYNK_ACL_PATH",
+  "if ([string]::IsNullOrEmpty($p)) { throw 'SYNK_ACL_PATH is empty' }",
+  "$rootLen = [System.IO.Path]::GetPathRoot($p).Length",
+  "foreach ($seg in $p.Substring($rootLen).Split([char[]]@('\\','/'))) { if ($seg -match '[. ]$') { throw 'path normalization mismatch' } }",
+  "function Assert-NoLink([string]$check) {",
+  "  try { $a = [System.IO.File]::GetAttributes($check) } catch [System.IO.FileNotFoundException],[System.IO.DirectoryNotFoundException] { $a = $null }",
+  "  if ($null -ne $a -and ($a -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {",
+  "    $it = Get-Item -LiteralPath $check -Force",
+  "    if ($it.LinkType -in @('SymbolicLink','Junction') -or -not [string]::IsNullOrEmpty([string]$it.Target)) { throw 'path or ancestor is a link' }",
+  "  }",
+  "  return $a",
+  "}",
+  "function Assert-NoLinkChain([string]$start) {",
+  "  $check = $start",
+  "  while (-not [string]::IsNullOrEmpty($check)) { [void](Assert-NoLink $check); $check = [System.IO.Path]::GetDirectoryName($check) }",
+  "}",
+  "$id = [System.Security.Principal.WindowsIdentity]::GetCurrent()",
+  "$me = $id.User",
+  "$elev = (New-Object System.Security.Principal.WindowsPrincipal($id)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)",
+  "$sec = New-Object System.Security.AccessControl.DirectorySecurity",
+  "$sec.SetAccessRuleProtection($true, $false)",
+  "$inh = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit",
+  "$rule = New-Object System.Security.AccessControl.FileSystemAccessRule($me, [System.Security.AccessControl.FileSystemRights]::FullControl, $inh, [System.Security.AccessControl.PropagationFlags]::None, [System.Security.AccessControl.AccessControlType]::Allow)",
+  "$sec.AddAccessRule($rule)",
+  "Assert-NoLinkChain $p",
+  "if ([System.IO.File]::Exists($p)) { throw 'path is a file' }",
+  "if (-not [System.IO.Directory]::Exists($p)) {",
+  "  $par = [System.IO.Path]::GetDirectoryName($p)",
+  "  if (-not [string]::IsNullOrEmpty($par) -and -not [System.IO.Directory]::Exists($par)) { [void][System.IO.Directory]::CreateDirectory($par) }",
+  "  [void][System.IO.Directory]::CreateDirectory($p, $sec)",
+  "}",
+  "Assert-NoLinkChain $p",
+  "$attr = [System.IO.File]::GetAttributes($p)",
+  "if (($attr -band [System.IO.FileAttributes]::Directory) -eq 0) { throw 'path is not a directory' }",
+  "$preOwner = [System.IO.Directory]::GetAccessControl($p, [System.Security.AccessControl.AccessControlSections]::Owner).GetOwner([System.Security.Principal.SecurityIdentifier]).Value",
+  "if ($preOwner -ne $me.Value -and $preOwner -ne 'S-1-5-32-544') { throw ('foreign owner: ' + $preOwner) }",
+  "[System.IO.Directory]::SetAccessControl($p, $sec)",
+  "$secs = [System.Security.AccessControl.AccessControlSections]::Access -bor [System.Security.AccessControl.AccessControlSections]::Owner",
+  "$cur = [System.IO.Directory]::GetAccessControl($p, $secs)",
+  "$ownerSid = $cur.GetOwner([System.Security.Principal.SecurityIdentifier]).Value",
+  "$raw = New-Object System.Security.AccessControl.RawSecurityDescriptor($cur.GetSecurityDescriptorBinaryForm(), 0)",
+  "$rawCount = if ($null -eq $raw.DiscretionaryAcl) { -1 } else { [int]$raw.DiscretionaryAcl.Count }",
+  "$rawAceType = if ($rawCount -eq 1) { $raw.DiscretionaryAcl[0].AceType.ToString() } else { '' }",
+  "$rawOpaqueLen = if ($rawCount -eq 1 -and $null -ne $raw.DiscretionaryAcl[0].OpaqueLength) { [int]$raw.DiscretionaryAcl[0].OpaqueLength } else { -1 }",
+  "$rules = [object[]]@($cur.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object { @{ sid = $_.IdentityReference.Value; type = $_.AccessControlType.ToString(); inherited = [bool]$_.IsInherited; inh = $_.InheritanceFlags.ToString(); prop = $_.PropagationFlags.ToString(); rights = [int]$_.FileSystemRights } })",
+  "@{ me = $me.Value; owner = $ownerSid; elevated = [bool]$elev; protected = [bool]$cur.AreAccessRulesProtected; rawCount = $rawCount; rawAceType = $rawAceType; rawOpaqueLen = $rawOpaqueLen; rules = $rules } | ConvertTo-Json -Depth 4 -Compress",
+].join('\n');
+
+/**
+ * WIN_ACL_LOCK_SCRIPT 출력(JSON)을 fail-closed로 검증한다.
+ * 상속 차단 · 원시 ACE 정확히 1개(조건부 · 콜백이 아닌 일반 AccessAllowed, 덧붙은 데이터 없음) ·
+ * 그 ACE가 본인 SID의 비상속 Allow FullControl(OI)(CI) · 소유자가 본인이나 Administrators(S-1-5-32-544)일 때만 ok.
+ * Administrators 소유는 승격 여부와 무관하게 허용한다(승격 상태로 이관한 폴더를 비승격 예약 실행이 다시 확인하는 경우).
+ */
+function validateWinAclResult(stdout) {
+  let data;
+  try { data = JSON.parse(String(stdout || '').replace(/^\uFEFF/, '').trim()); } catch { return { ok: false, reason: 'invalid_json' }; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, reason: 'not_object' };
+  if (typeof data.me !== 'string' || !SID_RE.test(data.me)) return { ok: false, reason: 'bad_me_sid' };
+  if (typeof data.owner !== 'string' || !SID_RE.test(data.owner)) return { ok: false, reason: 'bad_owner_sid' };
+  if (typeof data.elevated !== 'boolean') return { ok: false, reason: 'bad_elevated' };
+  const owner = data.owner.toUpperCase();
+  if (owner !== data.me.toUpperCase() && owner !== BUILTIN_ADMINISTRATORS_SID) return { ok: false, reason: 'foreign_owner' };
+  if (data.protected !== true) return { ok: false, reason: 'not_protected' };
+  if (!Number.isInteger(data.rawCount) || data.rawCount !== 1) return { ok: false, reason: 'raw_ace_count' };
+  if (data.rawAceType !== 'AccessAllowed') return { ok: false, reason: 'raw_ace_type' };
+  if (!Number.isInteger(data.rawOpaqueLen) || data.rawOpaqueLen !== 0) return { ok: false, reason: 'raw_ace_opaque' };
+  if (!Array.isArray(data.rules) || data.rules.length !== 1) return { ok: false, reason: 'rule_count' };
+  const rule = data.rules[0];
+  if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return { ok: false, reason: 'bad_rule' };
+  if (typeof rule.sid !== 'string' || rule.sid.toUpperCase() !== data.me.toUpperCase()) return { ok: false, reason: 'foreign_sid' };
+  if (rule.type !== 'Allow') return { ok: false, reason: 'not_allow' };
+  if (rule.inherited !== false) return { ok: false, reason: 'inherited' };
+  if (rule.prop !== 'None') return { ok: false, reason: 'propagation' };
+  if (typeof rule.inh !== 'string') return { ok: false, reason: 'inheritance_flags' };
+  const inh = new Set(rule.inh.split(',').map((t) => t.trim()).filter(Boolean));
+  if (!inh.has('ContainerInherit') || !inh.has('ObjectInherit')) return { ok: false, reason: 'inheritance_flags' };
+  if (typeof rule.rights !== 'number' || !Number.isInteger(rule.rights) || ((rule.rights >>> 0) & 0x1f01ff) !== 0x1f01ff) return { ok: false, reason: 'rights' };
+  return { ok: true, me: data.me.toUpperCase() };
+}
+
+/** Win32가 조용히 잘라 내는 끝 마침표 · 끝 공백 칸(예: `state.` · `state `)이 있으면 그 칸을 준다. 앞 마침표(`.hidden`)는 괜찮다. */
+function winTrailingDotOrSpaceSegment(abs) {
+  const root = path.win32.parse(abs).root;
+  return abs.slice(root.length).split(/[\\/]+/).find((seg) => seg && /[. ]$/.test(seg)) || null;
+}
+
+/** 보호를 마친 폴더의 정체(실제 경로 · 장치 · inode). 링크이거나 폴더가 아니면 null. */
+function dirIdentity(abs) {
+  const st = fs.lstatSync(abs, { bigint: true });
+  if (st.isSymbolicLink() || !st.isDirectory()) return null;
+  return { real: fs.realpathSync.native(abs), dev: st.dev, ino: st.ino };
+}
+
+/** 캐시에 적힌 폴더가 그 자리에 그대로 있는지 — 지우고 링크 · 정션이나 새 폴더로 바꿨으면 false. */
+function cachedDirStillSame(abs, cached) {
+  try {
+    const now = dirIdentity(abs);
+    return !!(now && cached && now.dev === cached.dev && now.ino === cached.ino && now.real === cached.real);
+  } catch {
+    return false;
   }
-  return { extras, own };
 }
 
 /**
  * dir을 본인만 쓰는 폴더로 만든다(없으면 만든다). 실패하면 ACL_PROTECT_FAILED를 던진다(fail-closed).
  * - POSIX: mkdir 0o700 + chmod 0o700.
- * - Windows(platform === 'win32'): whoami로 SID → icacls /inheritance:r /grant:r *SID:(OI)(CI)(F) → icacls로 다시 읽어
- *   본인 말고 남은 ACE(관리자 권한 실행 때 붙는 BUILTIN\Administrators 등)가 있으면 한 번 /remove 뒤 재검증.
- * opts: { platform, spawnSyncImpl, env, force } — spawnSyncImpl을 주면 사용자 조회를 캐시하지 않는다(시험).
+ * - Windows(platform === 'win32'): 내장 PowerShell로 WIN_ACL_LOCK_SCRIPT를 돌려(경로는 env.SYNK_ACL_PATH)
+ *   상속을 끊은 본인 SID 전용 DACL로 통째 바꾸고, 커널에서 다시 읽은 결과를 validateWinAclResult로 확인한다.
+ *   끝 마침표 · 끝 공백 칸, 일반 파일, 대상이나 조상의 심볼릭 링크 · 정션은 거절한다. 임시 파일은 쓰지 않는다.
+ *   캐시는 실제 경로 · 장치 · inode까지 같을 때만 쓰고, force는 먼저 캐시를 지운 뒤 다시 확인한다.
+ * opts: { platform, spawnSyncImpl, env, force }
  */
 function ensurePrivateDir(dir, opts = {}) {
   const platform = opts.platform || process.platform;
@@ -222,45 +311,37 @@ function ensurePrivateDir(dir, opts = {}) {
     return abs;
   }
   const key = `win32|${abs.toLowerCase()}`;
-  if (!opts.force && protectedDirCache.has(key) && fs.existsSync(abs)) return abs;
+  if (opts.force) {
+    protectedDirCache.delete(key);
+  } else if (protectedDirCache.has(key)) {
+    if (cachedDirStillSame(abs, protectedDirCache.get(key))) return abs;
+    protectedDirCache.delete(key);
+  }
+  const badSeg = winTrailingDotOrSpaceSegment(abs);
+  if (badSeg !== null) throw aclFail(`${abs}: 끝이 마침표나 공백인 경로 칸(${JSON.stringify(badSeg)})은 Windows가 다른 경로로 바꿔 읽어 거절한다`);
   const env = opts.env || process.env;
   const spawnImpl = opts.spawnSyncImpl || spawnSync;
-  const run = (exe, args) => {
-    try {
-      const r = spawnImpl(exe, args, { encoding: 'utf8', windowsHide: true, shell: false, timeout: 30_000 });
-      return { code: r && r.status, stdout: String((r && r.stdout) || ''), stderr: String((r && r.stderr) || ''), error: r && r.error };
-    } catch (error) {
-      return { code: null, stdout: '', stderr: '', error };
-    }
-  };
-  let user = opts.spawnSyncImpl ? null : cachedWinUser;
-  if (!user) {
-    const w = run(windowsSystemTool('whoami.exe', env), ['/user', '/fo', 'csv', '/nh']);
-    user = w.code === 0 ? parseWhoamiCsv(w.stdout) : null;
-    if (!user) throw aclFail('현재 사용자(SID)를 확인하지 못했다', w.error);
-    if (!opts.spawnSyncImpl) cachedWinUser = user;
+  const childEnv = {};
+  for (const [k, v] of Object.entries(env)) if (!/^psmodulepath$/i.test(k)) childEnv[k] = v;
+  childEnv.SYNK_ACL_PATH = abs;
+  let r;
+  try {
+    r = spawnImpl(windowsPowerShell(env), ['-NoProfile', '-NonInteractive', '-Command', WIN_ACL_LOCK_SCRIPT], {
+      encoding: 'utf8', windowsHide: true, shell: false, timeout: 30_000, env: childEnv,
+    });
+  } catch (e) {
+    throw aclFail(`${abs}: PowerShell을 실행하지 못했다(${e.message})`, e);
   }
-  try { fs.mkdirSync(abs, { recursive: true }); } catch (e) { throw aclFail(`${abs}: ${e.message}`, e); }
-  const icacls = windowsSystemTool('icacls.exe', env);
-  const grant = `*${user.sid}:(OI)(CI)(F)`;
-  const g = run(icacls, [abs, '/inheritance:r', '/grant:r', grant]);
-  if (g.code !== 0) throw aclFail(`icacls 권한 걸기 실패(종료 ${g.code})`, g.error);
-  let q = run(icacls, [abs]);
-  if (q.code !== 0) throw aclFail(`icacls 확인 실패(종료 ${q.code})`, q.error);
-  let seen = icaclsPrincipals(q.stdout, abs, user);
-  if (seen.extras.length) {
-    const args = [abs, '/inheritance:r'];
-    for (const a of seen.extras) args.push('/remove', /^S-1-\d+(?:-\d+)+$/i.test(a) ? `*${a}` : a);
-    args.push('/grant:r', grant);
-    const c = run(icacls, args);
-    if (c.code !== 0) throw aclFail(`본인 말고 다른 계정 권한을 지우지 못했다(종료 ${c.code})`, c.error);
-    q = run(icacls, [abs]);
-    if (q.code !== 0) throw aclFail(`icacls 재확인 실패(종료 ${q.code})`, q.error);
-    seen = icaclsPrincipals(q.stdout, abs, user);
+  if (!r || r.error || r.status !== 0) {
+    const detail = String((r && r.stderr) || '').trim().split(/\r?\n/)[0] || '';
+    throw aclFail(`${abs}: 권한 바꾸기 실패(종료 ${r ? r.status : null}${detail ? `, ${detail}` : ''})`, r && r.error);
   }
-  if (seen.extras.length) throw aclFail(`본인 말고 다른 계정 권한이 남았다: ${seen.extras.join(', ')}`);
-  if (!seen.own) throw aclFail('본인 권한 줄을 확인하지 못했다');
-  protectedDirCache.add(key);
+  const v = validateWinAclResult(r.stdout);
+  if (!v.ok) throw aclFail(`본인 전용 권한 검증 실패(${v.reason})`);
+  let ident;
+  try { ident = dirIdentity(abs); } catch (e) { throw aclFail(`${abs}: 보호 뒤 폴더를 다시 확인하지 못했다(${e.message})`, e); }
+  if (!ident) throw aclFail(`${abs}: 보호 뒤 확인해 보니 링크이거나 폴더가 아니다`);
+  protectedDirCache.set(key, ident);
   return abs;
 }
 
@@ -528,8 +609,7 @@ module.exports = {
   assertSafeChildPath,
   ensurePrivateDir,
   clearProtectedDirCache,
-  parseWhoamiCsv,
-  icaclsPrincipals,
+  validateWinAclResult,
   validateCanonicalSkill,
   disabledFlagPath,
   restoredFlagPath,

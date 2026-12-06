@@ -1143,71 +1143,292 @@ test('공통: 정지 파일 — 수동(disabled-<id>) · 원복(restored-<id>) �
 // ── Windows ACL 보호(GA2) — 주입 mock(어느 OS에서나) ──
 
 const FAKE_SID = 'S-1-5-21-1111111111-2222222222-3333333333-1001';
-function fakeWin({ extrasFirst = [], extrasAfter = [], whoamiFail = false, grantFail = false, failFor = null } = {}) {
+const OTHER_SID = 'S-1-5-21-1111111111-2222222222-3333333333-2001';
+const PS_EXE = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+const okRule = (over = {}) => ({ sid: FAKE_SID, type: 'Allow', inherited: false, inh: 'ContainerInherit, ObjectInherit', prop: 'None', rights: 0x1f01ff, ...over });
+const okAcl = (over = {}) => ({ me: FAKE_SID, owner: FAKE_SID, elevated: false, protected: true, rawCount: 1, rawAceType: 'AccessAllowed', rawOpaqueLen: 0, rules: [okRule()], ...over });
+
+/**
+ * powershell.exe 가짜. 경로는 env.SYNK_ACL_PATH로 받는다.
+ * 실패 옵션이 없으면 실제 CreateDirectory처럼 폴더를 만들고 정상 JSON을 낸다.
+ * fail: 종료 코드 1, failFor(dir): 그 폴더만 종료 1, overrideOut: 폴더를 만들고 그 stdout(문자열이나 객체)을 그대로 낸다.
+ */
+function fakeWin({ fail = false, failFor = null, overrideOut = null } = {}) {
   const calls = [];
-  const queried = new Map();
-  const impl = (cmd, args) => {
-    calls.push({ cmd, args: [...args] });
-    const base = path.win32.basename(cmd).toLowerCase();
-    if (base === 'whoami.exe') {
-      if (whoamiFail) return { status: 1, stdout: '', stderr: 'denied' };
-      return { status: 0, stdout: `"desktop-x\\me","${FAKE_SID}"\r\n` };
-    }
-    if (base === 'icacls.exe') {
-      const dir = args[0];
-      if (failFor && failFor(dir)) return { status: 5, stdout: '', stderr: 'Access is denied.' };
-      if (args.includes('/grant:r') && args.includes('/remove')) { queried.set(dir, 'removed'); return { status: 0, stdout: 'processed file' }; }
-      if (args.includes('/grant:r')) return grantFail ? { status: 5, stdout: '' } : { status: 0, stdout: 'processed file' };
-      const extras = queried.get(dir) === 'removed' ? extrasAfter : extrasFirst;
-      const lines = [`${dir} desktop-x\\me:(OI)(CI)(F)`, ...extras.map((e) => `${' '.repeat(dir.length + 1)}${e}:(OI)(CI)(F)`), '', 'Successfully processed 1 files; Failed processing 0 files'];
-      return { status: 0, stdout: `${lines.join('\r\n')}\r\n` };
-    }
-    return { status: 1, stdout: '' };
+  const impl = (cmd, args, opts) => {
+    const dir = opts && opts.env && opts.env.SYNK_ACL_PATH;
+    calls.push({ cmd, args: [...args], dir, opts });
+    if (path.win32.basename(cmd).toLowerCase() !== 'powershell.exe') return { status: 1, stdout: '', stderr: 'unknown tool' };
+    if (fail || (failFor && failFor(dir))) return { status: 1, stdout: '', stderr: 'Access is denied.' };
+    fs.mkdirSync(dir, { recursive: true });
+    if (overrideOut != null) return { status: 0, stdout: typeof overrideOut === 'string' ? overrideOut : JSON.stringify(overrideOut), stderr: '' };
+    return { status: 0, stdout: `${JSON.stringify(okAcl())}\r\n`, stderr: '' };
   };
-  return { impl, calls };
+  return { impl, calls, dirs: () => calls.map((c) => c.dir) };
 }
 
-test('공통: ensurePrivateDir(Windows mock) — 상속 끊고 본인 SID만, 남은 ACE는 한 번 지우고 재검증, 실패는 ACL_PROTECT_FAILED(GA2)', () => {
+test('공통: validateWinAclResult — 본인 SID의 비상속 Allow FullControl(OI)(CI) 한 줄만 통과, 나머지는 사유와 함께 fail-closed', () => {
+  const V = (o) => C.validateWinAclResult(typeof o === 'string' ? o : JSON.stringify(o));
+  // 정상 · RID 500 로컬 Administrator · BOM · 상속 플래그 순서 · 소문자 SID
+  assert.deepEqual(V(okAcl()), { ok: true, me: FAKE_SID });
+  const la = 'S-1-5-21-1-2-3-500';
+  assert.deepEqual(V(okAcl({ me: la, owner: la, rules: [okRule({ sid: la })] })), { ok: true, me: la });
+  assert.deepEqual(V(`\uFEFF${JSON.stringify(okAcl())}\r\n`), { ok: true, me: FAKE_SID });
+  assert.equal(V(okAcl({ rules: [okRule({ inh: 'ObjectInherit, ContainerInherit' })] })).ok, true);
+  assert.equal(V(okAcl({ me: FAKE_SID.toLowerCase() })).ok, true);
+  assert.equal(V(okAcl({ rules: [okRule({ rights: 0x1f01ff | 0x10000000 })] })).ok, true);
+  // 소유자 — 본인과 Administrators(S-1-5-32-544)는 승격 여부와 무관하게 통과(GPT 2차 GA1)
+  assert.equal(V(okAcl({ owner: FAKE_SID.toLowerCase() })).ok, true, 'owner === me');
+  assert.equal(V(okAcl({ elevated: true, owner: 'S-1-5-32-544' })).ok, true, '승격 + Administrators 소유');
+  assert.equal(V(okAcl({ elevated: false, owner: 'S-1-5-32-544' })).ok, true, '승격 초기화 뒤 비승격 예약 실행 + Administrators 소유');
+  assert.equal(V(okAcl({ elevated: true })).ok, true, '승격 + 본인 소유');
+  // 거절 — 사유까지 본다
+  const bad = [
+    ['깨진 JSON', '{"me":', 'invalid_json'],
+    ['빈 문자열', '', 'invalid_json'],
+    ['배열', '[]', 'not_object'],
+    ['null', 'null', 'not_object'],
+    ['me 없음', okAcl({ me: undefined }), 'bad_me_sid'],
+    ['me 이름', okAcl({ me: 'DESKTOP-X\\me' }), 'bad_me_sid'],
+    ['me 별칭', okAcl({ me: 'LA' }), 'bad_me_sid'],
+    ['owner 없음', okAcl({ owner: undefined }), 'bad_owner_sid'],
+    ['owner 이름', okAcl({ owner: 'BUILTIN\\Administrators' }), 'bad_owner_sid'],
+    ['owner 별칭', okAcl({ owner: 'BA' }), 'bad_owner_sid'],
+    ['elevated 없음', okAcl({ elevated: undefined }), 'bad_elevated'],
+    ['elevated 문자열', okAcl({ elevated: 'false' }), 'bad_elevated'],
+    ['다른 사용자 소유', okAcl({ owner: OTHER_SID }), 'foreign_owner'],
+    ['비승격 + 다른 사용자(-9999) 소유', okAcl({ elevated: false, owner: 'S-1-5-21-1111111111-2222222222-3333333333-9999' }), 'foreign_owner'],
+    ['Users 소유', okAcl({ owner: 'S-1-5-32-545' }), 'foreign_owner'],
+    ['승격 + Users 소유', okAcl({ elevated: true, owner: 'S-1-5-32-545' }), 'foreign_owner'],
+    ['승격 + 다른 사용자 소유', okAcl({ elevated: true, owner: OTHER_SID }), 'foreign_owner'],
+    ['SYSTEM 소유', okAcl({ elevated: true, owner: 'S-1-5-18' }), 'foreign_owner'],
+    ['상속 차단 없음', okAcl({ protected: false }), 'not_protected'],
+    ['protected 문자열', okAcl({ protected: 'true' }), 'not_protected'],
+    ['NULL DACL', okAcl({ rawCount: -1 }), 'raw_ace_count'],
+    ['빈 DACL', okAcl({ rawCount: 0, rules: [] }), 'raw_ace_count'],
+    ['숨은 조건부 ACE', okAcl({ rawCount: 2 }), 'raw_ace_count'],
+    ['rawCount 문자열', okAcl({ rawCount: '1' }), 'raw_ace_count'],
+    ['콜백 ACE(조건부)', okAcl({ rawAceType: 'AccessAllowedCallback' }), 'raw_ace_type'],
+    ['객체 ACE', okAcl({ rawAceType: 'AccessAllowedObject' }), 'raw_ace_type'],
+    ['rawAceType 없음', okAcl({ rawAceType: undefined }), 'raw_ace_type'],
+    ['rawAceType 빈 값', okAcl({ rawAceType: '' }), 'raw_ace_type'],
+    ['조건 데이터 12바이트', okAcl({ rawOpaqueLen: 12 }), 'raw_ace_opaque'],
+    ['rawOpaqueLen -1', okAcl({ rawOpaqueLen: -1 }), 'raw_ace_opaque'],
+    ['rawOpaqueLen 문자열', okAcl({ rawOpaqueLen: '0' }), 'raw_ace_opaque'],
+    ['rawOpaqueLen 없음', okAcl({ rawOpaqueLen: undefined }), 'raw_ace_opaque'],
+    ['규칙 0개', okAcl({ rules: [] }), 'rule_count'],
+    ['규칙 2개', okAcl({ rules: [okRule(), okRule({ sid: OTHER_SID })] }), 'rule_count'],
+    ['rules 객체', okAcl({ rules: okRule() }), 'rule_count'],
+    ['규칙 null', okAcl({ rules: [null] }), 'bad_rule'],
+    ['Administrators', okAcl({ rules: [okRule({ sid: 'S-1-5-32-544' })] }), 'foreign_sid'],
+    ['Everyone', okAcl({ rules: [okRule({ sid: 'S-1-1-0' })] }), 'foreign_sid'],
+    ['다른 사용자', okAcl({ rules: [okRule({ sid: OTHER_SID })] }), 'foreign_sid'],
+    ['Deny', okAcl({ rules: [okRule({ type: 'Deny' })] }), 'not_allow'],
+    ['상속 ACE', okAcl({ rules: [okRule({ inherited: true })] }), 'inherited'],
+    ['inherited 없음', okAcl({ rules: [okRule({ inherited: undefined })] }), 'inherited'],
+    ['InheritOnly', okAcl({ rules: [okRule({ prop: 'InheritOnly' })] }), 'propagation'],
+    ['NoPropagateInherit', okAcl({ rules: [okRule({ prop: 'NoPropagateInherit' })] }), 'propagation'],
+    ['ObjectInherit 누락', okAcl({ rules: [okRule({ inh: 'ContainerInherit' })] }), 'inheritance_flags'],
+    ['상속 없음', okAcl({ rules: [okRule({ inh: 'None' })] }), 'inheritance_flags'],
+    ['inh 숫자', okAcl({ rules: [okRule({ inh: 3 })] }), 'inheritance_flags'],
+    ['읽기 전용', okAcl({ rules: [okRule({ rights: 0x1200a9 })] }), 'rights'],
+    ['Modify', okAcl({ rules: [okRule({ rights: 0x1301bf })] }), 'rights'],
+    ['rights 문자열', okAcl({ rules: [okRule({ rights: 'FullControl' })] }), 'rights'],
+    ['rights 소수', okAcl({ rules: [okRule({ rights: 2032127.5 })] }), 'rights'],
+  ];
+  for (const [name, input, reason] of bad) {
+    const r = V(input);
+    assert.equal(r.ok, false, name);
+    assert.equal(r.reason, reason, name);
+  }
+});
+
+test('공통: ensurePrivateDir(Windows mock) — 내장 PowerShell 한 번 · 경로는 SYNK_ACL_PATH · 임시 파일 없음 · 캐시와 force', () => {
+  const f = fixture();
+  const tmpBefore = new Set(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('synk-acl-')));
+  try {
+    C.clearProtectedDirCache();
+    const env = { SystemRoot: 'C:\\Windows', KEEP_ME: '1', PSModulePath: 'C:\\Program Files\\PowerShell\\7\\Modules', psmodulepath: 'D:\\ps7' };
+    assert.match(f.dir, /클로드예약/, 'fixture는 한글 폴더를 쓴다');
+    let w = fakeWin();
+    const d1 = path.join(f.dir, '본인전용');
+    assert.equal(C.ensurePrivateDir(d1, { platform: 'win32', spawnSyncImpl: w.impl, env }), path.resolve(d1));
+    assert.ok(fs.statSync(d1).isDirectory());
+    assert.equal(w.calls.length, 1);
+    const c = w.calls[0];
+    assert.equal(c.cmd, PS_EXE);
+    assert.deepEqual(c.args.slice(0, 3), ['-NoProfile', '-NonInteractive', '-Command']);
+    assert.equal(c.args.length, 4);
+    assert.equal(c.dir, path.resolve(d1));
+    assert.ok(!c.args[3].includes(path.resolve(d1)), '경로를 스크립트에 끼워 넣지 않는다');
+    for (const frag of ['$env:SYNK_ACL_PATH', 'SetAccessRuleProtection($true, $false)', 'CreateDirectory($p, $sec)', 'CreateDirectory($par)', 'SetAccessControl($p, $sec)', 'GetPathRoot', 'path normalization mismatch', 'ReparsePoint', 'Junction', 'GetDirectoryName', 'GetOwner', 'WindowsBuiltInRole', 'AceType', 'OpaqueLength', 'RawSecurityDescriptor', 'ConvertTo-Json']) {
+      assert.ok(c.args[3].includes(frag), frag);
+    }
+    assert.ok(!c.args[3].includes('"'), '스크립트에 큰따옴표가 없다');
+    // GPT 2차 GA1 — 소유자 사전 확인이 SetAccessControl보다 앞에 있어 타인 소유 폴더의 DACL을 덮어쓰지 않는다
+    {
+      const s = c.args[3];
+      const pre = s.indexOf('$preOwner = [System.IO.Directory]::GetAccessControl($p, [System.Security.AccessControl.AccessControlSections]::Owner).GetOwner(');
+      const guard = s.indexOf("if ($preOwner -ne $me.Value -and $preOwner -ne 'S-1-5-32-544') { throw ('foreign owner: ' + $preOwner) }");
+      const set = s.indexOf('[System.IO.Directory]::SetAccessControl($p, $sec)');
+      assert.ok(pre >= 0 && guard >= 0 && set >= 0, '사전 확인 · 거절 · SetAccessControl이 모두 있다');
+      assert.ok(pre < guard && guard < set, 'GetOwner 사전 확인과 거절이 SetAccessControl 앞에 있다');
+      assert.equal(s.split('SetAccessControl(').length - 1, 1, 'SetAccessControl은 한 번만 부른다');
+      // GPT 2차 GA2 — GetFullPath로 펼쳐 비교하지 않는다(8.3 단축 경로 허용)
+      assert.ok(!s.includes('GetFullPath'), 'GetFullPath 비교를 쓰지 않는다');
+    }
+    assert.equal(c.opts.shell, false);
+    assert.equal(c.opts.windowsHide, true);
+    assert.equal(c.opts.encoding, 'utf8');
+    assert.equal(c.opts.env.KEEP_ME, '1', '나머지 환경변수를 넘긴다');
+    assert.equal(c.opts.env.SYNK_ACL_PATH, path.resolve(d1));
+    assert.deepEqual(Object.keys(c.opts.env).filter((k) => /^psmodulepath$/i.test(k)), [], 'PS7 PSModulePath를 넘기지 않는다(Claude P3 #1)');
+    assert.equal(env.PSModulePath, 'C:\\Program Files\\PowerShell\\7\\Modules', '부른 쪽 env는 건드리지 않는다');
+    // GA6 — 실제로 넘긴 스크립트에 임시 파일을 만드는 구문이 없다
+    for (const re of [/\/save/i, /GetTempPath/i, /New-TemporaryFile/i, /Out-File/i, /Set-Content/i, /WriteAllText/i, /synk-acl-/i]) {
+      assert.doesNotMatch(c.args[3], re, `스크립트에 ${re} 없음`);
+    }
+    // 캐시 · force
+    C.ensurePrivateDir(d1, { platform: 'win32', spawnSyncImpl: w.impl, env });
+    assert.equal(w.calls.length, 1);
+    C.ensurePrivateDir(d1, { platform: 'win32', spawnSyncImpl: w.impl, env, force: true });
+    assert.equal(w.calls.length, 2);
+    // SystemRoot가 없으면 windir
+    w = fakeWin();
+    C.ensurePrivateDir(path.join(f.dir, 'windir'), { platform: 'win32', spawnSyncImpl: w.impl, env: { windir: 'D:\\Win' } });
+    assert.equal(w.calls[0].cmd, 'D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+    // 한글 · 공백 · $ · [ ] · 따옴표가 든 경로도 그대로
+    for (const name of ['공백 있는 폴더', '달러$env:USERNAME', '대괄호[1]*?', "따옴표'와\"", '세미콜론;(괄호)']) {
+      const safeName = process.platform === 'win32' ? name.replace(/[*?":]/g, '_') : name;
+      w = fakeWin();
+      const d = path.join(f.dir, safeName);
+      C.ensurePrivateDir(d, { platform: 'win32', spawnSyncImpl: w.impl, env });
+      assert.equal(w.calls[0].dir, path.resolve(d), safeName);
+      assert.ok(!w.calls[0].args.some((a) => a.includes(safeName)), `${safeName}: 인자에 경로가 없다`);
+    }
+    const tmpAfter = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('synk-acl-') && !tmpBefore.has(n));
+    assert.deepEqual(tmpAfter, [], '조회 임시 폴더를 만들지 않는다');
+  } finally { C.clearProtectedDirCache(); f.cleanup(); }
+});
+
+test('공통: ensurePrivateDir(Windows mock) — 종료 실패 · 예외 · 상속 · 숨은 ACE · 다른 SID · 거부 · 깨진 JSON은 모두 ACL_PROTECT_FAILED이고 캐시하지 않는다', () => {
   const f = fixture();
   try {
     C.clearProtectedDirCache();
     const env = { SystemRoot: 'C:\\Windows' };
-    // ① 깨끗 — whoami 1회 · icacls 걸기 · 확인
-    let w = fakeWin();
-    const d1 = path.join(f.dir, 'p1');
-    assert.equal(C.ensurePrivateDir(d1, { platform: 'win32', spawnSyncImpl: w.impl, env }), path.resolve(d1));
-    assert.ok(fs.statSync(d1).isDirectory());
-    assert.equal(w.calls[0].cmd, 'C:\\Windows\\System32\\whoami.exe');
-    assert.deepEqual(w.calls[0].args, ['/user', '/fo', 'csv', '/nh']);
-    assert.equal(w.calls[1].cmd, 'C:\\Windows\\System32\\icacls.exe');
-    assert.deepEqual(w.calls[1].args, [path.resolve(d1), '/inheritance:r', '/grant:r', `*${FAKE_SID}:(OI)(CI)(F)`]);
-    assert.deepEqual(w.calls[2].args, [path.resolve(d1)]);
-    assert.equal(w.calls.length, 3);
-    // 같은 경로는 캐시, force면 다시
-    C.ensurePrivateDir(d1, { platform: 'win32', spawnSyncImpl: w.impl, env });
-    assert.equal(w.calls.length, 3);
-    C.ensurePrivateDir(d1, { platform: 'win32', spawnSyncImpl: w.impl, env, force: true });
-    assert.equal(w.calls.length, 6);
-    // ② 관리자 권한 실행으로 BUILTIN\Administrators가 남음 → /remove 1회 → 재검증 통과
-    w = fakeWin({ extrasFirst: ['BUILTIN\\Administrators', 'NT AUTHORITY\\SYSTEM'] });
-    const d2 = path.join(f.dir, 'p2');
-    C.ensurePrivateDir(d2, { platform: 'win32', spawnSyncImpl: w.impl, env });
-    const rm = w.calls.find((c) => c.args.includes('/remove'));
-    assert.deepEqual(rm.args, [path.resolve(d2), '/inheritance:r', '/remove', 'BUILTIN\\Administrators', '/remove', 'NT AUTHORITY\\SYSTEM', '/grant:r', `*${FAKE_SID}:(OI)(CI)(F)`]);
-    // ③ 지워도 남으면 · whoami 실패 · icacls 실패 → fail-closed
-    const failCases = [
-      fakeWin({ extrasFirst: ['BUILTIN\\Users'], extrasAfter: ['BUILTIN\\Users'] }),
-      fakeWin({ whoamiFail: true }),
-      fakeWin({ grantFail: true }),
+    const cases = [
+      ['종료 코드 1', fakeWin({ fail: true }).impl, /권한 바꾸기 실패/],
+      ['spawn 오류', () => ({ status: null, error: new Error('ENOENT'), stdout: '' }), /권한 바꾸기 실패/],
+      ['spawn 예외', () => { throw new Error('boom'); }, /PowerShell을 실행하지 못했다/],
+      ['protected: false', fakeWin({ overrideOut: okAcl({ protected: false }) }).impl, /not_protected/],
+      ['rawCount 2', fakeWin({ overrideOut: okAcl({ rawCount: 2 }) }).impl, /raw_ace_count/],
+      ['다른 SID 남음', fakeWin({ overrideOut: okAcl({ rawCount: 2, rules: [okRule(), okRule({ sid: 'S-1-5-32-545' })] }) }).impl, /raw_ace_count|rule_count/],
+      ['다른 SID 하나', fakeWin({ overrideOut: okAcl({ rules: [okRule({ sid: OTHER_SID })] }) }).impl, /foreign_sid/],
+      ['Deny', fakeWin({ overrideOut: okAcl({ rules: [okRule({ type: 'Deny' })] }) }).impl, /not_allow/],
+      ['상속 ACE', fakeWin({ overrideOut: okAcl({ rules: [okRule({ inherited: true })] }) }).impl, /inherited/],
+      ['깨진 JSON', fakeWin({ overrideOut: 'Access denied' }).impl, /invalid_json/],
+      ['콜백 ACE', fakeWin({ overrideOut: okAcl({ rawAceType: 'AccessAllowedCallback', rawOpaqueLen: 12 }) }).impl, /raw_ace_type/],
+      ['다른 소유자', fakeWin({ overrideOut: okAcl({ owner: OTHER_SID }) }).impl, /foreign_owner/],
     ];
-    for (const [i, fw] of failCases.entries()) {
-      assert.throws(() => C.ensurePrivateDir(path.join(f.dir, `bad${i}`), { platform: 'win32', spawnSyncImpl: fw.impl, env }), (e) => e.code === 'ACL_PROTECT_FAILED');
+    for (const [i, [name, impl, re]] of cases.entries()) {
+      const d = path.join(f.dir, `bad${i}`);
+      assert.throws(() => C.ensurePrivateDir(d, { platform: 'win32', spawnSyncImpl: impl, env }), (e) => e.code === 'ACL_PROTECT_FAILED' && re.test(e.message), name);
+      // 실패한 경로는 캐시하지 않아 다음 호출이 다시 확인한다
+      const w = fakeWin();
+      C.ensurePrivateDir(d, { platform: 'win32', spawnSyncImpl: w.impl, env });
+      assert.equal(w.calls.length, 1, `${name}: 실패 뒤 다시 확인`);
     }
-    // 해석 도우미
-    assert.deepEqual(C.parseWhoamiCsv(`"desktop-x\\me","${FAKE_SID}"\r\n`), { sid: FAKE_SID, name: 'desktop-x\\me' });
-    assert.equal(C.parseWhoamiCsv('nope'), null);
-    const pr = C.icaclsPrincipals(`C:\\a b desktop-x\\me:(OI)(CI)(F)\r\n      Everyone:(OI)(CI)(RX)\r\n      *${FAKE_SID}:(F)\r\n\r\n1개 파일을 처리했습니다.\r\n`, 'C:\\a b', { sid: FAKE_SID, name: 'desktop-x\\me' });
-    assert.deepEqual(pr, { extras: ['Everyone'], own: true });
+  } finally { C.clearProtectedDirCache(); f.cleanup(); }
+});
+
+test('공통: ensurePrivateDir(Windows mock) — 끝 마침표 · 끝 공백 칸은 PowerShell을 부르지 않고 거절, 앞 마침표는 통과(GA1)', () => {
+  const f = fixture();
+  try {
+    C.clearProtectedDirCache();
+    const env = { SystemRoot: 'C:\\Windows' };
+    for (const rel of [['state.'], ['state '], ['state. '], ['중간.', '대상'], ['중간 ', '대상']]) {
+      const w = fakeWin();
+      const d = path.join(f.dir, ...rel);
+      assert.throws(() => C.ensurePrivateDir(d, { platform: 'win32', spawnSyncImpl: w.impl, env }), (e) => e.code === 'ACL_PROTECT_FAILED' && /마침표나 공백/.test(e.message), JSON.stringify(rel));
+      assert.equal(w.calls.length, 0, `${JSON.stringify(rel)}: PowerShell을 부르지 않는다`);
+      assert.throws(() => C.ensurePrivateDir(d, { platform: 'win32', spawnSyncImpl: w.impl, env, force: true }), (e) => e.code === 'ACL_PROTECT_FAILED');
+      assert.equal(w.calls.length, 0);
+    }
+    // GPT 2차 GA2 — 8.3 단축 경로(RUNNER~1 · PROGRA~1)는 끝 마침표 · 공백 검사를 통과해 PowerShell까지 간다
+    for (const literal of ['C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\synk-클로드예약-abc\\state', 'C:\\PROGRA~1\\synk-클로드예약-abc\\state']) {
+      // 실제 폴더를 만들지 않도록 PowerShell 단계에서 실패시키고, 거절 사유가 마침표 · 공백이 아님을 본다
+      const w = fakeWin({ fail: true });
+      assert.throws(() => C.ensurePrivateDir(literal, { platform: 'win32', spawnSyncImpl: w.impl, env }), (e) => e.code === 'ACL_PROTECT_FAILED' && /권한 바꾸기 실패/.test(e.message) && !/마침표나 공백/.test(e.message), literal);
+      assert.equal(w.calls.length, 1, `${literal}: PowerShell을 부른다`);
+      assert.equal(w.calls[0].dir, path.resolve(literal));
+    }
+    for (const rel of [['RUNNER~1', 'AppData', 'Local', 'Temp', 'state'], ['PROGRA~1', 'state']]) {
+      const w = fakeWin();
+      const d = path.join(f.dir, ...rel);
+      assert.equal(C.ensurePrivateDir(d, { platform: 'win32', spawnSyncImpl: w.impl, env }), path.resolve(d), JSON.stringify(rel));
+      assert.equal(w.calls.length, 1, JSON.stringify(rel));
+    }
+    for (const rel of [['.hidden'], ['.hidden', '안쪽'], ['a.b']]) {
+      const w = fakeWin();
+      const d = path.join(f.dir, ...rel);
+      assert.equal(C.ensurePrivateDir(d, { platform: 'win32', spawnSyncImpl: w.impl, env }), path.resolve(d));
+      assert.equal(w.calls.length, 1, JSON.stringify(rel));
+    }
+  } finally { C.clearProtectedDirCache(); f.cleanup(); }
+});
+
+test('공통: ensurePrivateDir(Windows mock) — 캐시는 같은 폴더(실제 경로 · 장치 · inode)일 때만 쓰고, 바꿔치기 · force 실패 뒤에는 다시 확인한다(GA4)', () => {
+  const f = fixture();
+  try {
+    C.clearProtectedDirCache();
+    const env = { SystemRoot: 'C:\\Windows' };
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    const outside = path.join(f.dir, '바깥');
+    fs.mkdirSync(outside);
+    // 1) 지우고 같은 자리에 심볼릭 링크 · 정션 → 캐시를 버리고 다시 확인, 링크라서 거절
+    const d = path.join(f.dir, '보호');
+    let w = fakeWin();
+    C.ensurePrivateDir(d, { platform: 'win32', spawnSyncImpl: w.impl, env });
+    C.ensurePrivateDir(d, { platform: 'win32', spawnSyncImpl: w.impl, env });
+    assert.equal(w.calls.length, 1, '그대로면 캐시');
+    fs.rmdirSync(d);
+    fs.symlinkSync(outside, d, linkType);
+    assert.throws(() => C.ensurePrivateDir(d, { platform: 'win32', spawnSyncImpl: w.impl, env }), (e) => e.code === 'ACL_PROTECT_FAILED' && /링크이거나 폴더가 아니다/.test(e.message));
+    assert.equal(w.calls.length, 2, '링크로 바꾸면 PowerShell을 다시 부른다');
+    assert.throws(() => C.ensurePrivateDir(d, { platform: 'win32', spawnSyncImpl: w.impl, env }), (e) => e.code === 'ACL_PROTECT_FAILED');
+    assert.equal(w.calls.length, 3, '거절한 링크는 캐시하지 않는다');
+    // 2) 지우고 같은 자리에 새 폴더(다른 inode) → 다시 확인
+    const d2 = path.join(f.dir, '보호2');
+    w = fakeWin();
+    C.ensurePrivateDir(d2, { platform: 'win32', spawnSyncImpl: w.impl, env });
+    const spare = path.join(f.dir, '새폴더');
+    fs.mkdirSync(spare); // 원래 폴더가 살아 있을 때 만들어 inode가 반드시 다르다
+    assert.notEqual(fs.statSync(spare, { bigint: true }).ino, fs.statSync(d2, { bigint: true }).ino);
+    fs.rmdirSync(d2);
+    fs.renameSync(spare, d2);
+    C.ensurePrivateDir(d2, { platform: 'win32', spawnSyncImpl: w.impl, env });
+    assert.equal(w.calls.length, 2, '새 폴더로 바뀌면 다시 확인');
+    C.ensurePrivateDir(d2, { platform: 'win32', spawnSyncImpl: w.impl, env });
+    assert.equal(w.calls.length, 2, '다시 확인한 뒤에는 새 폴더를 캐시');
+    // 3) 폴더를 지우기만 해도 다시 확인
+    fs.rmdirSync(d2);
+    C.ensurePrivateDir(d2, { platform: 'win32', spawnSyncImpl: w.impl, env });
+    assert.equal(w.calls.length, 3);
+    // 4) force: true가 실패하면 낡은 캐시도 지워져 다음 일반 호출이 다시 확인한다
+    const d3 = path.join(f.dir, '보호3');
+    w = fakeWin();
+    C.ensurePrivateDir(d3, { platform: 'win32', spawnSyncImpl: w.impl, env });
+    const bad = fakeWin({ fail: true });
+    assert.throws(() => C.ensurePrivateDir(d3, { platform: 'win32', spawnSyncImpl: bad.impl, env, force: true }), (e) => e.code === 'ACL_PROTECT_FAILED');
+    const w2 = fakeWin();
+    C.ensurePrivateDir(d3, { platform: 'win32', spawnSyncImpl: w2.impl, env });
+    assert.equal(w2.calls.length, 1, 'force 실패 뒤 일반 호출도 다시 확인');
+    // force 검증 실패(JSON 거절)도 마찬가지
+    const rej = fakeWin({ overrideOut: okAcl({ owner: OTHER_SID }) });
+    assert.throws(() => C.ensurePrivateDir(d3, { platform: 'win32', spawnSyncImpl: rej.impl, env, force: true }), (e) => /foreign_owner/.test(e.message));
+    const w3 = fakeWin();
+    C.ensurePrivateDir(d3, { platform: 'win32', spawnSyncImpl: w3.impl, env });
+    assert.equal(w3.calls.length, 1);
   } finally { C.clearProtectedDirCache(); f.cleanup(); }
 });
 
@@ -1218,10 +1439,12 @@ test('이관: ACL 보호(Windows mock)가 실패하면 원본을 하나도 복�
     const env = { SystemRoot: 'C:\\Windows' };
     const before = fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'));
     // 상태 폴더 단계에서 실패
-    let w = fakeWin({ whoamiFail: true });
+    let w = fakeWin({ failFor: (d) => path.resolve(d) === path.resolve(f.stateDir) });
     assert.throws(() => 이관.run(['--실행'], { ...f.opts, acl: { platform: 'win32', spawnSyncImpl: w.impl, env } }), (e) => e.code === 'ACL_PROTECT_FAILED');
     assert.equal(fs.existsSync(f.stateDir), false, '상태 폴더조차 만들지 않는다');
+    assert.ok(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md')).equals(before));
     // app-backup 단계에서 실패 — skills · 백업 · 정본 · 앱 모두 그대로
+    C.clearProtectedDirCache();
     w = fakeWin({ failFor: (d) => d.endsWith('app-backup') });
     assert.throws(() => 이관.run(['--실행'], { ...f.opts, acl: { platform: 'win32', spawnSyncImpl: w.impl, env } }), (e) => e.code === 'ACL_PROTECT_FAILED');
     assert.ok(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md')).equals(before));
@@ -1234,17 +1457,37 @@ test('이관: ACL 보호(Windows mock)가 실패하면 원본을 하나도 복�
     const stamps = fs.readdirSync(path.join(f.stateDir, 'app-backup'));
     for (const s of stamps) assert.deepEqual(fs.readdirSync(path.join(f.stateDir, 'app-backup', s)), [], '백업 폴더에 원본을 쓰지 않았다');
     assert.ok(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md')).equals(before));
+    assert.equal(fs.existsSync(path.join(f.stateDir, 'skills', 'session-retro', 'SKILL.md')), false);
     // 성공
     C.clearProtectedDirCache();
     w = fakeWin();
     const r = 이관.run(['--실행'], { ...f.opts, acl: { platform: 'win32', spawnSyncImpl: w.impl, env } });
-    const locked = new Set(w.calls.filter((c) => c.args.includes('/inheritance:r')).map((c) => path.resolve(c.args[0])));
+    const locked = new Set(w.dirs().map((d) => path.resolve(d)));
     for (const d of [f.stateDir, path.join(f.stateDir, 'skills'), path.join(f.stateDir, 'app-backup'), r.backupDir, path.join(f.stateDir, 'skills', 'session-retro')]) {
       assert.ok(locked.has(path.resolve(d)), `잠금: ${d}`);
     }
+    for (const c of w.calls) assert.equal(c.cmd, PS_EXE);
     assert.ok(C.isStoppedStub(fs.readFileSync(path.join(f.appTasksDir, 'session-retro', 'SKILL.md'), 'utf8')));
   } finally { C.clearProtectedDirCache(); f.cleanup(); }
 });
+
+/** 독립 읽기 전용 조회 — 바꾸지 않고 커널 DACL만 읽어 WIN_ACL_LOCK_SCRIPT와 같은 꼴의 JSON을 낸다. */
+const WIN_ACL_READ_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  '$p = $env:SYNK_ACL_PATH',
+  '$id = [System.Security.Principal.WindowsIdentity]::GetCurrent()',
+  '$me = $id.User',
+  '$elev = (New-Object System.Security.Principal.WindowsPrincipal($id)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)',
+  '$secs = [System.Security.AccessControl.AccessControlSections]::Access -bor [System.Security.AccessControl.AccessControlSections]::Owner',
+  '$cur = [System.IO.Directory]::GetAccessControl($p, $secs)',
+  '$ownerSid = $cur.GetOwner([System.Security.Principal.SecurityIdentifier]).Value',
+  '$raw = New-Object System.Security.AccessControl.RawSecurityDescriptor($cur.GetSecurityDescriptorBinaryForm(), 0)',
+  '$rawCount = if ($null -eq $raw.DiscretionaryAcl) { -1 } else { [int]$raw.DiscretionaryAcl.Count }',
+  "$rawAceType = if ($rawCount -eq 1) { $raw.DiscretionaryAcl[0].AceType.ToString() } else { '' }",
+  '$rawOpaqueLen = if ($rawCount -eq 1 -and $null -ne $raw.DiscretionaryAcl[0].OpaqueLength) { [int]$raw.DiscretionaryAcl[0].OpaqueLength } else { -1 }',
+  '$rules = [object[]]@($cur.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object { @{ sid = $_.IdentityReference.Value; type = $_.AccessControlType.ToString(); inherited = [bool]$_.IsInherited; inh = $_.InheritanceFlags.ToString(); prop = $_.PropagationFlags.ToString(); rights = [int]$_.FileSystemRights } })',
+  '@{ me = $me.Value; owner = $ownerSid; elevated = [bool]$elev; protected = [bool]$cur.AreAccessRulesProtected; rawCount = $rawCount; rawAceType = $rawAceType; rawOpaqueLen = $rawOpaqueLen; rules = $rules } | ConvertTo-Json -Depth 4 -Compress',
+].join('\n');
 
 test('이관: 실제 Windows에서 임시 폴더 이관 뒤 icacls에 상속 · Users · Everyone 없이 본인 SID만 남는다(GA2)', { skip: process.platform !== 'win32' && 'Windows 전용 실측' }, () => {
   const { spawnSync } = require('node:child_process');
@@ -1253,19 +1496,132 @@ test('이관: 실제 Windows에서 임시 폴더 이관 뒤 icacls에 상속 · 
     C.clearProtectedDirCache();
     const r = 이관.run(['--실행'], f.opts);
     const sys = process.env.SystemRoot || 'C:\\Windows';
-    const who = spawnSync(path.join(sys, 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' });
-    const user = C.parseWhoamiCsv(who.stdout);
-    assert.ok(user && user.sid);
-    for (const d of [f.stateDir, path.join(f.stateDir, 'skills'), path.join(f.stateDir, 'app-backup'), r.backupDir]) {
-      const q = spawnSync(path.join(sys, 'System32', 'icacls.exe'), [d], { encoding: 'utf8' });
+    const icacls = path.join(sys, 'System32', 'icacls.exe');
+    const ps = path.join(sys, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const readAcl = (dir) => {
+      const q = spawnSync(ps, ['-NoProfile', '-NonInteractive', '-Command', WIN_ACL_READ_SCRIPT], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SYNK_ACL_PATH: dir } });
+      assert.equal(q.status, 0, q.stderr || q.stdout);
+      return q.stdout;
+    };
+    // 한글 임시 폴더에 명시적 Everyone(S-1-1-0) ACE를 심는다 — 상속된 SYSTEM과 구분되고 언어판과 무관하게 SID로 본다
+    const planted = path.join(f.dir, '심은권한');
+    fs.mkdirSync(planted, { recursive: true });
+    const g = spawnSync(icacls, [planted, '/grant', '*S-1-1-0:(OI)(CI)(R)'], { encoding: 'latin1' });
+    assert.equal(g.status, 0, g.stderr || g.stdout);
+    const before = JSON.parse(readAcl(planted).replace(/^\uFEFF/, '').trim());
+    const beforeRules = Array.isArray(before.rules) ? before.rules : [before.rules];
+    assert.ok(beforeRules.some((x) => x.sid === 'S-1-1-0'), `심은 S-1-1-0이 보인다: ${beforeRules.map((x) => x.sid).join(', ')}`);
+    assert.equal(C.validateWinAclResult(readAcl(planted)).ok, false, '심은 뒤에는 통과하지 않는다');
+    C.clearProtectedDirCache();
+    C.ensurePrivateDir(planted, { force: true });
+    // 재실행(멱등)도 통과
+    C.clearProtectedDirCache();
+    이관.run(['--실행'], f.opts);
+    for (const d of [f.stateDir, path.join(f.stateDir, 'skills'), path.join(f.stateDir, 'app-backup'), r.backupDir, planted]) {
+      assert.match(d, /클로드예약/, '한글 경로로 시험한다');
+      const v = C.validateWinAclResult(readAcl(d));
+      assert.equal(v.ok, true, `${d}: ${v.reason}`);
+      // 보조: 일반 icacls 출력에도 상속 표시와 Users · Everyone이 없다
+      const q = spawnSync(icacls, ['.'], { cwd: d, encoding: 'latin1' });
       assert.equal(q.status, 0, q.stderr);
       assert.doesNotMatch(q.stdout, /\(I\)/, `${d}: 상속 ACE가 없다`);
       assert.doesNotMatch(q.stdout, /\\Users:|Everyone:|Authenticated Users:/i, `${d}: Users · Everyone 없음`);
-      const pr = C.icaclsPrincipals(q.stdout, d, user);
-      assert.deepEqual(pr.extras, [], `${d}: 본인 말고 남은 ACE ${pr.extras.join(', ')}`);
-      assert.equal(pr.own, true);
     }
-  } finally { C.clearProtectedDirCache(); f.cleanup(); }
+    // 읽기 전용 조회에도 소유자 · 승격 · 원시 ACE 종류가 실렸다
+    {
+      const j = JSON.parse(readAcl(planted).replace(/^\uFEFF/, '').trim());
+      assert.equal(typeof j.owner, 'string');
+      assert.equal(typeof j.elevated, 'boolean');
+      assert.equal(j.rawAceType, 'AccessAllowed');
+      assert.equal(j.rawOpaqueLen, 0);
+    }
+    // GA2 실측 — 없던 중간 부모는 정상 상속, 마지막 대상만 본인 전용
+    const midParent = path.join(f.dir, '중간부모');
+    const target = path.join(midParent, '비공개대상');
+    assert.equal(fs.existsSync(midParent), false);
+    C.clearProtectedDirCache();
+    C.ensurePrivateDir(target);
+    {
+      const v = C.validateWinAclResult(readAcl(target));
+      assert.equal(v.ok, true, `비공개대상: ${v.reason}`);
+      const mid = JSON.parse(readAcl(midParent).replace(/^\uFEFF/, '').trim());
+      const midRules = Array.isArray(mid.rules) ? mid.rules : [mid.rules];
+      assert.equal(mid.protected, false, '중간부모는 상속을 끊지 않았다');
+      assert.ok(midRules.length > 0 && midRules.every((x) => x.inherited === true), '중간부모 ACE는 모두 상속');
+      assert.equal(C.validateWinAclResult(readAcl(midParent)).ok, false, '중간부모는 본인 전용이 아니다');
+      const q = spawnSync(icacls, ['.'], { cwd: midParent, encoding: 'latin1' });
+      assert.equal(q.status, 0, q.stderr);
+      assert.match(q.stdout, /\(I\)/, '중간부모 icacls에 상속 표시 (I)가 남는다');
+    }
+    // GA3 실측 — 실제 정션 아래 하위 폴더는 거절하고, 정션 밖 대상 폴더의 ACL은 그대로
+    const junctionTarget = path.join(f.dir, '정션바깥');
+    fs.mkdirSync(junctionTarget);
+    const junction = path.join(f.dir, '정션');
+    fs.symlinkSync(junctionTarget, junction, 'junction');
+    assert.ok(fs.lstatSync(junction).isSymbolicLink(), '정션이 만들어졌다');
+    const outsideBefore = readAcl(junctionTarget);
+    C.clearProtectedDirCache();
+    assert.throws(() => C.ensurePrivateDir(path.join(junction, '하위')), (e) => e.code === 'ACL_PROTECT_FAILED' && /link/.test(e.message));
+    assert.throws(() => C.ensurePrivateDir(junction, { force: true }), (e) => e.code === 'ACL_PROTECT_FAILED');
+    assert.equal(fs.existsSync(path.join(junctionTarget, '하위')), false, '정션 밖에 하위 폴더를 만들지 않았다');
+    assert.equal(readAcl(junctionTarget), outsideBefore, '정션 밖 대상 폴더 ACL이 바뀌지 않았다');
+    // GA1 이중 확인 — 실제 스크립트에 끝 마침표 경로를 직접 넣으면 .NET 정규화 불일치로 멈춘다
+    {
+      let script = null;
+      C.clearProtectedDirCache();
+      C.ensurePrivateDir(path.join(f.dir, '스크립트받기'), { spawnSyncImpl: (cmd, args, o) => { script = args[3]; return spawnSync(cmd, args, o); } });
+      assert.ok(script);
+      const dotted = `${path.join(f.dir, '끝마침표')}.`;
+      const q = spawnSync(ps, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SYNK_ACL_PATH: dotted } });
+      assert.notEqual(q.status, 0);
+      assert.match(q.stderr, /path normalization mismatch/);
+      assert.equal(fs.existsSync(path.join(f.dir, '끝마침표')), false, '잘린 이름의 폴더를 만들지 않았다');
+      // GPT 2차 GA2 — 8.3 단축 경로는 path normalization mismatch를 내지 않는다
+      const lines = script.split('\n');
+      const cut = lines.findIndex((l) => l.includes('path normalization mismatch'));
+      assert.ok(cut > 0);
+      const pathCheckOnly = [...lines.slice(0, cut + 1), "'path-ok'"].join('\n');
+      const checkPath = (p) => spawnSync(ps, ['-NoProfile', '-NonInteractive', '-Command', pathCheckOnly], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SYNK_ACL_PATH: p } });
+      // 경로 검사만 돌린다(폴더를 만들거나 권한을 바꾸지 않는다) — PROGRA~1 꼴과 끝 마침표
+      for (const p of ['C:\\PROGRA~1\\synk-없음\\state', 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\synk-클로드예약-abc\\state']) {
+        const r1 = checkPath(p);
+        assert.equal(r1.status, 0, `${p}: ${r1.stderr}`);
+        assert.doesNotMatch(r1.stderr, /path normalization mismatch/);
+        assert.match(r1.stdout, /path-ok/);
+      }
+      {
+        const r2 = checkPath(`${path.join(f.dir, '끝마침표')}.`);
+        assert.notEqual(r2.status, 0);
+        assert.match(r2.stderr, /path normalization mismatch/, '끝 마침표는 여전히 거절');
+      }
+      // 실제 8.3 단축 경로(볼륨이 8.3을 지원할 때)로 전체 스크립트를 돌려 본인 전용으로 잠근다
+      const longDir = path.join(f.dir, '단축경로부모');
+      fs.mkdirSync(longDir);
+      const sq = spawnSync(process.env.ComSpec || path.join(sys, 'System32', 'cmd.exe'), ['/d', '/s', '/c', `"chcp 65001>nul & for %I in ("${longDir}") do @echo %~sI"`], { encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true });
+      const shortDir = String(sq.stdout || '').trim().split(/\r?\n/).pop() || '';
+      if (sq.status === 0 && shortDir.includes('~') && /^[\x20-\x7e]+$/.test(shortDir)) {
+        const shortTarget = `${shortDir}\\state`;
+        const r3 = spawnSync(ps, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SYNK_ACL_PATH: shortTarget } });
+        assert.doesNotMatch(r3.stderr, /path normalization mismatch/, `${shortTarget}`);
+        assert.equal(r3.status, 0, `${shortTarget}: ${r3.stderr}`);
+        const v = C.validateWinAclResult(r3.stdout);
+        assert.equal(v.ok, true, `${shortTarget}: ${v.reason}`);
+        assert.ok(fs.statSync(path.join(longDir, 'state')).isDirectory(), '긴 이름 아래 같은 폴더가 생겼다');
+        assert.equal(C.validateWinAclResult(readAcl(path.join(longDir, 'state'))).ok, true);
+      } else {
+        console.log(`# 8.3 단축 이름을 얻지 못해(볼륨 8.3 꺼짐 가능) 실제 단축 경로 실측은 건너뜀: ${JSON.stringify(shortDir)}`);
+      }
+    }
+    // 일반 파일 경로는 거절한다
+    const file = path.join(f.dir, '일반파일.txt');
+    fs.writeFileSync(file, 'x');
+    C.clearProtectedDirCache();
+    assert.throws(() => C.ensurePrivateDir(file, { force: true }), (e) => e.code === 'ACL_PROTECT_FAILED');
+    assert.equal(fs.readFileSync(file, 'utf8'), 'x');
+  } finally {
+    C.clearProtectedDirCache();
+    f.cleanup();
+  }
 });
 
 // ── 이관: 오류 전파 · 정본 · 예약 사전 확인 · 원복 부분 실패 · --켜기 ──
