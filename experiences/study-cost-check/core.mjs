@@ -270,13 +270,13 @@ export function toLocal(won, fx) {
   return fx.currency === 'USD' ? Math.round(v * 100) / 100 : Math.round(v);
 }
 
-/** 요강 장학금 안내에 예산 범위 안 조건부 감면이 적혀 있는가(GA2). */
+/** 요강 장학금 안내에 예산 범위 안 조건부 감면이 적혀 있는가. */
 export const hasConditionalScholarship = (program) => /예산 범위 안에서|within the budget/i.test((program?.scholarshipNote?.ko || '') + ' ' + (program?.scholarshipNote?.en || ''));
 
-/** 요강 지원 조건에 TOPIK 대체 조건(어학당 수료 · 자체 시험 등)이 적혀 있는가(GA3). */
+/** 요강 지원 조건에 TOPIK 대체 조건(어학당 수료 · 자체 시험 등)이 적혀 있는가. */
 export const hasTopikAlternative = (program) => /대체|자체\s*시험|없어도.*지원할 수 있|으로도 지원할 수 있|alternatives|also qualifies/i.test((program?.requiresNote?.ko || '') + ' ' + (program?.requiresNote?.en || ''));
 
-/** 요강 접수 일정 안내에 이번 마지막 마감일 이후의 다음 학기 접수 기간이 이미 공개돼 있는가(GA4 · Fable F1). */
+/** 요강 접수 일정 안내에 이번 마지막 마감일 이후의 다음 학기 접수 기간이 이미 공개돼 있는가. */
 export function hasNextPublishedSchedule(program) {
   const ko = program?.applyNote?.ko || '';
   const en = program?.applyNote?.en || '';

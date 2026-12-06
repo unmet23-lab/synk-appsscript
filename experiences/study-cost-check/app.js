@@ -793,7 +793,7 @@ window.addEventListener('popstate', (ev) => {
   }
 });
 
-// 한국 날짜 자정이 지나 탭으로 돌아오면 복사 전에도 접수 상태를 바로 다시 계산한다(GA1).
+// 한국 날짜 자정이 지나 탭으로 돌아오면 복사 전에도 접수 상태를 바로 다시 계산한다.
 function refreshIfDateChanged() {
   if (state.screen !== 'result' || !lastResult) return;
   const fresh = evaluate(state);
