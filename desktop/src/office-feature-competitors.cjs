@@ -6,7 +6,7 @@ const X = require('./office-page-extract.cjs');
 const {compareRead} = require('./office-competitors-compare.cjs');
 const schema = require('./office-competitors.schema.json');
 const {hasProxy} = require('./office-page-fetch.cjs');
-const {privateText} = require('./office-page-privacy.cjs');
+const {privateText,privateEvidence} = require('./office-page-privacy.cjs');
 
 const id='competitors';
 const providerOf = dept => dept.tool === 'codex' ? 'codex' : 'claude';
@@ -211,7 +211,7 @@ const KINDS=['product','shipping','posts'];
 const kindOf=(page,saved)=>KINDS.includes(page.kind)?page.kind:KINDS.includes(saved?.kind)?saved.kind:'auto';
 
 async function readPage(page,tools,reader,signal,usage,kind=page.kind){
-  const missed = {owner:page.owner, page:page.id, finalUrl:'', http:null, status:'no_answer'};
+  const missed = {owner:page.owner, page:page.id, finalUrl:'', http:null, status:'no_answer', reason:'SECRET_DETECTED'};
   if(privateText(page.url))return missed;
   const input=await reader.read(page.url,{signal});
   const meta={owner:page.owner,page:page.id,http:input.http||null,finalUrl:input.finalUrl||page.url};
@@ -224,29 +224,27 @@ async function readPage(page,tools,reader,signal,usage,kind=page.kind){
   }
   if(x.status==='ok' && x.missing?.length){
     const prompt=X.buildPrompt(x);
-    if(prompt){
-      if(privateText(prompt))return {...meta,status:'no_answer'};
-      usage.aiPages++;
-      try{
-        const answer=await tools.turn(prompt,schema,{timeoutMs:90_000,...tools.model,signal,onUsage:counts=>{
-          for(const key of ['inputTokens','outputTokens'])if(Number.isFinite(counts?.[key]))usage[key]=(usage[key]||0)+counts[key];
-        }});
-        x=X.applyAnswer(x,answer);
-      }catch(e){
-        signal.throwIfAborted();
-        if(e.code==='CANCELLED'||e.code==='AUTH_CHANGED')throw e;
-        const partial=X.toPage(x,meta);
-        if(!Object.keys(partial.fields).length && e.code==='FEATURE_TIMEOUT')partial.status='timeout';
-        return {...safeEvidence(partial),aiFailure:e.code||'FEATURE_AI'};
-      }
+    if(!prompt)return {...safeEvidence(X.toPage(x,meta)),reason:'SECRET_DETECTED'};
+    usage.aiPages++;
+    try{
+      const answer=await tools.turn(prompt,schema,{timeoutMs:90_000,...tools.model,signal,onUsage:counts=>{
+        for(const key of ['inputTokens','outputTokens'])if(Number.isFinite(counts?.[key]))usage[key]=(usage[key]||0)+counts[key];
+      }});
+      x=X.applyAnswer(x,answer);
+    }catch(e){
+      signal.throwIfAborted();
+      if(e.code==='CANCELLED'||e.code==='AUTH_CHANGED')throw e;
+      const partial=X.toPage(x,meta);
+      if(!Object.keys(partial.fields).length && e.code==='FEATURE_TIMEOUT')partial.status='timeout';
+      return {...safeEvidence(partial),aiFailure:e.code||'FEATURE_AI'};
     }
   }
   return safeEvidence(X.toPage(x,meta));
 }
 
 function safeEvidence(row){
-  if (privateText(JSON.stringify([row.fields,row.candidateKeys]))) {
-    return {owner:row.owner,page:row.page,finalUrl:row.finalUrl,http:row.http,status:'no_answer'};
+  if (privateEvidence(row.fields) || privateEvidence(row.candidateKeys)) {
+    return {owner:row.owner,page:row.page,finalUrl:row.finalUrl,http:row.http,status:'no_answer',reason:'SECRET_DETECTED'};
   }
   return row;
 }

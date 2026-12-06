@@ -509,7 +509,12 @@ test('새 목록은 3일 주기가 꺼져 있고, 읽을 수 없는 공지는 �
 test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소식, 저장 파일로 넘어가지 않는다', async t => {
   const f = await setup(t);
   const key = 'ghp_' + 'Synthetic'.repeat(4);
-  const secretUrl = 'https://shop.example/news?%61ccess_token=sample';
+  const assignment = JSON.stringify({password:'syntheticSample'});
+  const secretUrl = 'https://shop.example/news?%61ccess_token=privateFixtureCredential';
+  const privateValues = [key, secretUrl, 'privateFixtureCredential', 'syntheticSample'];
+  const assertPublic = value => {
+    for (const secret of privateValues) assert.ok(!JSON.stringify(value).includes(secret));
+  };
   for (const args of [{url:secretUrl}, {url:'https://shop.example/news', label:key}]) {
     await assert.rejects(f.act('page-add', args), {code:'SECRET_DETECTED'});
   }
@@ -517,22 +522,47 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
   await f.add();
   await assert.rejects(f.act('response-submit', {confirm:true, text:'Bearer ' + key}), {code:'SECRET_DETECTED'});
   let calls = 0;
-  const hooks = {progress: value => assert.ok(!JSON.stringify(value).includes(key))};
+  const hooks = {progress: assertPublic};
   const tools = {turn: () => { calls++; throw Error('unexpected model call'); }};
   for (const result of [
-    f.rss('노출된 키 ' + key), f.rss('글 안내', secretUrl),
+    f.rss('노출된 키 ' + key), f.rss(assignment), f.rss('글 안내', secretUrl),
     {...f.rss(), contentType:'text/html', text:'<p>공지 내용 ' + key + '</p><a href="/post/1">이번 주 공지 내용입니다</a>'},
+    {...f.rss(), contentType:'text/html', text:'<p>' + assignment + '</p><a href="/post/1">이번 주 공지 내용입니다</a>'},
     {...f.rss(), status:'error', finalUrl:secretUrl}
   ]) {
     assert.equal((await f.run(() => result, hooks, tools)).counted, false);
     const snap = await f.snap();
     assert.deepEqual(snap.read.changes, []);
+    assert.equal(snap.read.pages[0].reason, 'SECRET_DETECTED');
     assert.equal(snap.read.usage.aiPages, 0);
     assert.deepEqual(snap.state.pages, {});
-    const json = JSON.stringify(snap);
-    for (const value of [key, secretUrl]) assert.ok(!json.includes(value));
+    assertPublic(snap);
   }
   assert.equal(calls, 0);
+  const notice = '공지 주소 https://shop.example/notice?token=';
+  assert.equal((await f.run(() => f.rss(notice))).counted, true);
+  assert.equal((await f.snap()).read.pages[0].fields.posts.items[0].title, notice);
+  const publicUrl = 'https://shop.example/board?code=shop_board1&key=sale&sid=store1';
+  await f.act('page-add', {url:publicUrl});
+  assert.equal((await f.snap()).list.rivals[1].pages[0].url, publicUrl);
+});
+
+test('예전에 등록한 인증 주소는 읽지 않고도 공개 주소로 고칠 수 있다', async t => {
+  const f = await setup(t);
+  await f.add();
+  const file = path.join(f.folder, 'list.json'), list = JSON.parse(await fs.readFile(file));
+  const shop = list.rivals[0], page = shop.pages[0];
+  page.url += '?access_token=oldFixture';
+  await fs.writeFile(file, JSON.stringify(list));
+  let requests = 0;
+  await f.run(() => { requests++; return f.rss(); });
+  const {read} = await f.snap();
+  assert.equal(requests, 0);
+  assert.equal(read.pages[0].reason, 'SECRET_DETECTED');
+  assert.ok(!JSON.stringify(read).includes('oldFixture'));
+  await f.act('page-edit', {owner:shop.id, page:page.id, url:'https://shop.example/feed'});
+  assert.ok(!(await fs.readFile(file, 'utf8')).includes('oldFixture'));
+  assert.equal((await f.run(() => f.rss())).counted, true);
 });
 test('단계마다 정해진 모델로 부르고 Claude는 별칭이 아닌 정식 이름을 쓴다',async t=>{
   const want={1:{claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}},2:{claude:{model:'old'},codex:{model:'old',effort:'medium'}},3:{claude:{model:'claude-opus-5-5'},codex:{model:'gpt-6.2-sol',effort:'max'}}};

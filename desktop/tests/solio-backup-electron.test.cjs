@@ -207,6 +207,7 @@ async function doorProbe(root, check, result) {
   // 답이 오지 않는 싣기는 loadWaitMs 뒤에 「열지 못했습니다」. 문마다 세션 처리기를 새로 다니 앞 문의 것을 내린다
   try { session.fromPartition('persist:workbackup-ui').protocol.unhandle('workbackup-ui'); } catch {}
   let deadline;
+  // The default timer is exercised in workbackup-view.test.cjs with a pending load and a real clock.
   door = makeDoor(1500, {
     setTimeout(callback, ms) { deadline = {callback, ms}; return deadline; },
     clearTimeout(handle) { if (handle === deadline) deadline = null; },
