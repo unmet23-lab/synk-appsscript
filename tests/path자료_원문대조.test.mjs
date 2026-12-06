@@ -213,16 +213,26 @@ test('항목 목록 — 예시 과정과 그 서류는 빼고, 때에 매인 글
 
 // ── 확정: 임시 작업본에 자료 넷을 복사해 진짜로 고쳐 본다 ──
 
-function 임시작업본() {
+// 확인일을 주면 복사한 자료의 checkedAt 글자를 모두 그날로 내린다. 실제 자료의 확인일은 회차마다 오르므로,
+// 시험 속 「지금」보다 늦어지면 확정이 그대로 두어 시험이 깨진다(2026-12-06 17 자료 회차).
+function 임시작업본({ 확인일 } = {}) {
   const 뿌리 = fs.mkdtempSync(path.join(임시뿌리, 'repo-'));
   const 앱 = path.join(뿌리, 'experiences', 'path-app');
   fs.mkdirSync(앱, { recursive: true });
   for (const f of fs.readdirSync(path.join(저장소, 'experiences/path-app'))) if (/^[a-z][\w-]*\.mjs$/.test(f) && !f.endsWith('.test.mjs')) fs.copyFileSync(path.join(저장소, 'experiences/path-app', f), path.join(앱, f));
+  if (확인일) {
+    for (const f of fs.readdirSync(앱)) {
+      const p = path.join(앱, f);
+      const 글 = fs.readFileSync(p, 'utf8');
+      const 새 = 글.replace(/(\bcheckedAt:\s*["'])\d{4}-\d{2}-\d{2}(["'])/g, `$1${확인일}$2`);
+      if (새 !== 글) fs.writeFileSync(p, 새);
+    }
+  }
   return 뿌리;
 }
 
 test('확정 — 같음과 판단 항목만 그날로 고치고, 출처 기준은 쓰는 항목이 다 확정될 때만 올린다', async () => {
-  const 뿌리 = 임시작업본();
+  const 뿌리 = 임시작업본({ 확인일: '2026-11-01' });
   const 항목들 = await 도구.저장소항목(뿌리);
   const moj = 'https://www.moj.go.kr/bbs/moj/182/611170/artclView.do';
   const mojItems = 항목들.filter((x) => x.주소 === moj).map((x) => x.id);
