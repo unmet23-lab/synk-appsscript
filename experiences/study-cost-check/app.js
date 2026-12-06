@@ -127,7 +127,8 @@ function dataLong(tag, cls, pair, { bullets = false } = {}) {
   const raw = pickData(pair, state.lang);
   const lang = dataLang(state.lang) === HTML_LANG[state.lang] ? null : dataLang(state.lang);
   if (!bullets) return el(tag, { class: cls, lang }, nobrDates(raw));
-  const parts = String(raw).split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+  // 뒤돌아보기 정규식은 iOS Safari 16.3 이하에서 모듈 전체를 깨므로, 문장 끝 부호 뒤 공백만 나눔 표지로 바꿔 쪼갠다.
+  const parts = String(raw).replace(/([.!?])\s+/g, '$1\u0000').split('\u0000').map((s) => s.trim()).filter(Boolean);
   if (parts.length <= 1) return el(tag, { class: cls, lang }, factNodes(raw));
   return el(tag, { class: cls, lang }, el('ul', { class: 'note-pts' }, parts.map((s) => el('li', {}, factNodes(s)))));
 }
@@ -264,6 +265,7 @@ function fundsBlock(live) {
     'aria-describedby': 'funds-echo funds-err', 'aria-invalid': fundsError || draftBad ? 'true' : 'false'
   });
   const echo = el('p', { class: 'echo', id: 'funds-echo', 'data-echo': '' });
+  const err = el('p', { class: 'err', id: 'funds-err', role: 'alert', hidden: !(fundsError || draftBad), text: L('fundsError', { max: MAX_FUNDS_MANWON.toLocaleString('en-US') }) });
   echoFunds(echo, draft !== null ? parseAmount(draft, { max: MAX_FUNDS_MANWON }) : state.fundsManwon);
   const commit = () => {
     const v = parseAmount(input.value, { max: MAX_FUNDS_MANWON });
@@ -276,7 +278,11 @@ function fundsBlock(live) {
     const v = raw === '' ? null : parseAmount(raw, { max: MAX_FUNDS_MANWON });
     echoFunds(echo, v);
     syncChips(v);
+    // 맞게 고치거나 비우면 앞서 남은 오류(fundsError)를 걷고 오류 글 · aria-invalid도 함께 내린다.
+    if (v !== null || raw === '') fundsError = false;
     if (!live) {
+      err.hidden = !fundsError;
+      input.setAttribute('aria-invalid', fundsError ? 'true' : 'false');
       // 1화면: 적은 금액을 바로 자금 값으로 삼는다(틀리거나 비면 null). 뒤이어 과정 · 급수를 눌러도 이 금액으로 연다.
       fundsDraft = input.value;
       state = normalizeState({ ...state, fundsManwon: v });
@@ -286,8 +292,7 @@ function fundsBlock(live) {
     }
     // 결과 화면에서는 적는 대로 다시 계산한다. 지우거나 틀리게 고치면 이전 금액을 남기지 않고 바로 비운다
     // (stateRev가 올라 기다리던 복사의 「복사했어요」도 무효가 되고, 판은 「금액 입력 필요」, 복사는 막힌다).
-    const err = root.querySelector('#funds-err');
-    if (err) err.hidden = v !== null || raw === '';
+    err.hidden = v !== null || raw === '';
     input.setAttribute('aria-invalid', v === null && raw !== '' ? 'true' : 'false');
     fundsDraft = v === null ? input.value : null;
     if (v === null) copyStatus = null; else resetCopy();
@@ -301,7 +306,7 @@ function fundsBlock(live) {
       el('div', { class: 'field has-unit' }, input, el('span', { class: 'unit', 'aria-hidden': 'true', text: L('fundsUnit') })),
       live ? null : el('button', { type: 'button', class: 'go', 'data-key': 'go', onclick: commit, text: L('fundsGo') })),
     echo,
-    el('p', { class: 'err', id: 'funds-err', role: 'alert', hidden: !(fundsError || draftBad), text: L('fundsError', { max: MAX_FUNDS_MANWON.toLocaleString('en-US') }) }),
+    err,
     needFirst ? el('p', { class: 'err', role: 'alert', text: L('needFirst') }) : null);
 }
 
@@ -311,23 +316,40 @@ function extrasBlock() {
     value: state.livingManwon !== null ? String(state.livingManwon) : ''
   });
   const livingErr = el('p', { class: 'err', role: 'alert', hidden: true, text: L('livingError', { max: MAX_LIVING_MANWON.toLocaleString('en-US') }) });
+  const livingLive = el('p', { class: 'vh', role: 'status', 'aria-live': 'polite' });
   living.addEventListener('input', () => {
     const raw = living.value.trim();
+    const prevLiving = state.livingManwon;
     const v = raw === '' ? null : parseAmount(raw, { max: MAX_LIVING_MANWON });
     livingErr.hidden = raw === '' || v !== null;
     // 틀린 값이면 앞의 맞는 값도 바로 비운다(옛 값으로 계속 셈하지 않는다). 0은 0원 생활비로 받는다.
     resetCopy();
     setState({ livingManwon: v }, { full: false });
+    livingLive.textContent = v === null
+      ? (prevLiving !== null ? L('costTitle') : '')
+      : L('summaryLiving') + ' ' + formatWon(v * 10000, state.lang);
   });
   const rate = el('input', {
     id: 'fx', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: L('fxPlaceholder'),
     value: state.fxRate ? String(state.fxRate) : ''
   });
   const rateErr = el('p', { class: 'err', role: 'alert', hidden: true, text: L('fxError') });
+  // 「0.68」 · 「2,450.5」을 적는 중의 「0」 · 「0.」 · 「12.」 · 「2,450.」 · 「2,4」처럼 아직 덜 적은 글은 값만 비우고 오류 글은 칸을 떠나거나 Enter를 칠 때 보인다.
+  const rateTyping = (raw) => /^(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)\.$/.test(raw) || /^0+(?:\.0*)?$/.test(raw) || /^[1-9]\d{0,2}(?:,\d{3})*,\d{0,2}$/.test(raw);
+  const rateCheck = () => {
+    const raw = rate.value.trim();
+    const bad = raw !== '' && parseAmount(raw, { max: MAX_FX_RATE, decimal: true }) === null;
+    rateErr.hidden = !bad;
+    rate.setAttribute('aria-invalid', bad ? 'true' : 'false');
+  };
+  rate.addEventListener('blur', rateCheck);
+  rate.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); rateCheck(); } });
   rate.addEventListener('input', () => {
     const raw = rate.value.trim();
     const v = raw === '' ? null : parseAmount(raw, { max: MAX_FX_RATE, decimal: true });
-    rateErr.hidden = raw === '' || v !== null;
+    const bad = raw !== '' && v === null && !rateTyping(raw);
+    rateErr.hidden = !bad;
+    rate.setAttribute('aria-invalid', bad ? 'true' : 'false');
     // 「0.68」 뒤에 「0,68」처럼 틀리게 고치면 앞의 환율을 바로 비우고 결과와 복사표를 다시 그린다.
     resetCopy();
     setState({ fxRate: v }, { full: false });
@@ -336,7 +358,7 @@ function extrasBlock() {
     el('summary', { 'data-key': 'extras' }, el('span', { text: L('extras') }), icon('down')),
     el('div', { class: 'more-in' },
       el('p', { class: 'hint', text: L('extrasHint') }),
-      el('div', {}, el('label', { class: 'label', for: 'living', text: L('livingInput') }), el('div', { class: 'field' }, living), livingErr),
+      el('div', {}, el('label', { class: 'label', for: 'living', text: L('livingInput') }), el('div', { class: 'field' }, living), livingErr, livingLive),
       el('div', {},
         el('p', { class: 'label', id: 'fx-cur', text: L('fxCurrency') }),
         seg(CURRENCIES.map((c) => ({
@@ -612,7 +634,8 @@ function resultScreen() {
   heroBox = el('section', { class: 'hero', 'aria-live': 'polite' }, heroContent(r));
   actsBox = el('div', { class: 'acts' }, actsContent(r));
   notesBox = el('div', { class: 'side-notes', 'data-side-notes': '' }, notesContent(r));
-  listBox = el('section', { class: 'list', 'aria-live': 'polite' }, listContent(r));
+  // 목록 전체는 aria-live로 두지 않는다(글자를 칠 때마다 카드 전체가 다시 읽힌다). 바뀐 차액은 위 검정 판이 알린다.
+  listBox = el('section', { class: 'list' }, listContent(r));
   mineLine = el('span', { class: 'mine-val' }, ...nobrVisa(conditionsLine(state, state.lang)));
   // 좁은 화면: 「내 조건: …」 한 줄과 「조건 바꾸기」만 보이고, 누르면 그 자리에서 펼쳐 고친다. 넓은 화면: 늘 펼침.
   const mine = el('details', { class: 'mine', 'data-mine': '', open: WIDE.matches || mineOpen },
@@ -642,12 +665,17 @@ function resultScreen() {
       el('div', { class: 'main' }, listBox)));
 }
 
-WIDE.addEventListener('change', () => {
+// 넓은 화면에서는 summary를 숨기므로, 좁을 때 접어 둔 「내 조건」 · 안내가 넓어지는 순간 반드시 펼친다(닫힌 채 숨지 않게).
+function syncWide() {
   const mine = root.querySelector('details.mine');
   if (mine) mine.open = WIDE.matches || mineOpen;
   const fold = root.querySelector('details.policy-fold');
   if (fold) fold.open = WIDE.matches || policyOpen;
-});
+}
+if (typeof WIDE.addEventListener === 'function') WIDE.addEventListener('change', syncWide);
+else if (typeof WIDE.addListener === 'function') WIDE.addListener(syncWide);
+// 창 크기 바뀜 알림을 놓치는 브라우저도 넓은 화면에서 닫힌 채 남지 않게 한 번 더 맞춘다.
+window.addEventListener('resize', () => { if (WIDE.matches) syncWide(); });
 
 /** 조건 칸의 글을 고칠 때: 입력 칸은 두고 결과만 다시 그린다(적던 칸의 초점을 잃지 않는다). */
 function refresh() {
@@ -662,6 +690,8 @@ function refresh() {
 
 function render() {
   const active = document.activeElement?.closest?.('[data-key]')?.getAttribute('data-key') || null;
+  // data-key가 없는 칸(결과 화면 자금 칸 #funds 등)은 id로 초점을 되살린다(Enter로 다시 그려도 초점이 body로 떨어지지 않게).
+  const activeId = active ? null : document.activeElement?.id || null;
   document.documentElement.lang = HTML_LANG[state.lang];
   document.title = L('pageTitle');
   heroBox = actsBox = notesBox = listBox = mineLine = null;
@@ -669,6 +699,9 @@ function render() {
   if (active) {
     const again = [...root.querySelectorAll('[data-key]')].find((n) => n.getAttribute('data-key') === active);
     again?.focus({ preventScroll: true });
+  } else if (activeId) {
+    const again = document.getElementById(activeId);
+    if (again && root.contains(again)) again.focus({ preventScroll: true });
   }
 }
 
@@ -707,7 +740,7 @@ async function copyText(text, isStillCurrent = () => true) {
  * 복사가 끝났을 때. 더 새 복사가 시작됐으면 아무것도 바꾸지 않는다. 실패면 끝난 시점의 최신 조건으로 수동 복사 칸을 채우고,
  * 성공이어도 기다리는 동안 조건이 바뀌었으면 옛 조건표를 「복사했어요」로 알리지 않는다.
  */
-function copyDone(seq, rev, ok, summaryText) {
+function copyDone(seq, rev, ok, summaryText, startedOnCopyBtn = false) {
   if (seq !== copySeq) return;
   if (ok && rev !== stateRev) return;
   // 기다리는 사이 자금 칸이 비었으면 수동 복사 칸도 열지 않는다(복사 단추가 막힌 상태 그대로).
@@ -715,7 +748,13 @@ function copyDone(seq, rev, ok, summaryText) {
   copyStatus = ok ? { ok: true, text: summaryText } : { ok: false, text: '' };
   if (state.screen !== 'result' || !actsBox) return;
   // actsContent가 지금 상태로 조건표를 다시 만든다(실패 칸은 늘 최신 조건).
+  // 복사 단추를 새로 만들면 초점이 body로 떨어지므로, 단추에 있던 초점(또는 execCommand 임시 영역 제거로 떨어진 초점)은 새 단추로 돌려놓는다.
+  const active = document.activeElement;
+  const hadCopyFocus = active?.id === 'btn-copy' || (startedOnCopyBtn && (!active || active === document.body));
+  const hadAppFocus = active?.classList?.contains('cta-2') === true;
   actsBox.replaceChildren(...clean(actsContent(evaluate(state))));
+  if (ok && hadCopyFocus) root.querySelector('#btn-copy')?.focus({ preventScroll: true });
+  else if (ok && hadAppFocus) root.querySelector('.cta-2')?.focus({ preventScroll: true });
   if (!ok) {
     const area = root.querySelector('#manual');
     area?.focus({ preventScroll: true });
@@ -728,14 +767,15 @@ async function doCopy() {
   if (state.fundsManwon === null) return;
   const seq = ++copySeq;
   const rev = stateRev;
+  const startedOnCopyBtn = document.activeElement?.id === 'btn-copy';
   const summaryText = buildSummary(evaluate(state), state.lang);
   // 대체 복사(execCommand) 직전에 묻는다: 더 새 복사가 없고 조건도 그대로인가.
   const isStillCurrent = () => seq === copySeq && rev === stateRev;
   const ok = await copyText(summaryText, isStillCurrent);
   if (ok) {
-    copyDone(seq, rev, true, summaryText);
+    copyDone(seq, rev, true, summaryText, startedOnCopyBtn);
   } else {
-    copyDone(seq, rev, false, summaryText);
+    copyDone(seq, rev, false, summaryText, startedOnCopyBtn);
   }
 }
 

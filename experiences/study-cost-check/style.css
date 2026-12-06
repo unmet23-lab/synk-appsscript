@@ -36,32 +36,37 @@ a{color:inherit;text-decoration:none}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;margin:0;padding:3px;border:0;border-radius:999px;background:var(--groove);box-shadow:none}
 .seg button{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;min-height:42px;padding:2px 6px;border:0;border-radius:999px;background:none;text-align:center;font:650 13.5px/1.2 var(--kr);color:var(--gray);transition:color .2s,background .2s,box-shadow .2s;overflow-wrap:normal;word-break:keep-all}
 .seg button[aria-pressed=true]{background:#ffffff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.08),0 0 0 .5px rgba(15,23,42,.05)}
-/* 언어 전환: 회색 홈과 입체 알약 없이 평면 글자 탭. 고른 말만 진한 글씨와 얇은 밑줄 */
+/* 한국어 급수 7칸: 320 · 390px에서도 「없음 · None · Байхгүй」가 옆 칸으로 넘치지 않게 첫 칸을 넓히고 칸 안에서 줄을 바꾼다. */
+.seg.is-topik{grid-template-columns:minmax(0,1.7fr) repeat(6,minmax(0,1fr))}
+.seg.is-topik button{padding:2px 3px;overflow:hidden;overflow-wrap:anywhere;word-break:normal;hyphens:auto}
+.seg.is-topik button span{max-width:100%}
+@media (max-width:420px){.seg.is-topik button{font-size:12.5px}}
+/* 언어 전환: 입체 알약 없는 평면 글자 탭. 고른 말만 밑줄 없이 옅은 회색 홈 알약과 진한 굵은 글씨로 보인다. */
 .langs{display:inline-flex;gap:2px;margin:0;padding:0}
-.langs button{min-height:36px;padding:4px 10px;border:0;border-radius:8px;background:none;font:650 12.5px/1.2 var(--kr);color:var(--gray);box-shadow:inset 0 -2px 0 transparent;transition:color .15s,box-shadow .15s,background .15s}
+.langs button{min-height:36px;padding:4px 12px;border:0;border-radius:999px;background:none;font:650 12.5px/1.2 var(--kr);color:var(--gray);box-shadow:none;transition:color .15s,background .15s}
 .langs button:hover{color:var(--ink);background:#f4f5f7}
-.langs button[aria-pressed=true]{color:var(--ink);font-weight:750;border-radius:8px 8px 0 0;box-shadow:inset 0 -2px 0 var(--ink)}
-/* 빠른 자금 칩: 회색 홈 대신 누를 수 있는 또렷한 흰 타일 */
-.seg.is-chips{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0;border-radius:0;background:none;box-shadow:none}
-.seg.is-chips button{gap:3px;min-height:60px;padding:8px 6px;border:1px solid #d1d5db;border-radius:14px;background:#fff;color:#111827;box-shadow:none;transition:border-color .15s,background .15s}
-.seg.is-chips button:hover{border-color:#9ca3af;box-shadow:none}
+.langs button[aria-pressed=true]{color:var(--ink);font-weight:750;background:var(--groove)}
+/* 빠른 자금 칩: 테두리 타일 대신 다른 고르기 줄과 같은 회색 홈 안 흰 젤리 알약(고른 칩만 흰 알약으로 떠오른다) */
+.seg.is-chips{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px;border-radius:20px;background:var(--groove);box-shadow:none}
+.seg.is-chips button{gap:3px;min-height:60px;padding:8px 6px;border:0;border-radius:17px;background:none;color:var(--gray);box-shadow:none;transition:background .15s,box-shadow .15s,color .15s}
+.seg.is-chips button:hover{background:rgba(255,255,255,.55);color:var(--ink)}
 .seg.is-chips button:active{transform:translateY(1px)}
-.seg.is-chips .chip-won{font:750 15.5px/1.2 var(--kr);letter-spacing:-.01em;color:#111827;font-variant-numeric:tabular-nums}
-.seg.is-chips small{font:600 11.5px/1.25 var(--kr);color:#4b5563}
-.seg.is-chips button[aria-pressed=true]{border:1.5px solid #111827;background:#F8FAFC;color:#111827;box-shadow:none}
-.seg.is-chips button[aria-pressed=true] small{color:#111827}
-/* 고른 과정이 아닌 비자 기준 둘: 테두리 없는 연회색 보조 선택 알약(왼쪽 정렬). 위 주 타일보다 작고 낮지만 같은 선택 단추다. */
+.seg.is-chips .chip-won{font:750 15.5px/1.2 var(--kr);letter-spacing:-.01em;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.seg.is-chips small{font:600 11.5px/1.25 var(--kr);color:var(--ink-2)}
+.seg.is-chips button[aria-pressed=true]{background:#fff;color:#111827;box-shadow:0 1px 2px rgba(15,23,42,.12),0 0 0 1.5px #111827}
+.seg.is-chips button[aria-pressed=true] .chip-won,.seg.is-chips button[aria-pressed=true] small{color:#111827}
+/* 고른 과정이 아닌 비자 기준 둘: 테두리 없이 회색 홈 안 작은 보조 알약(왼쪽 정렬). 위 주 칩보다 작고 낮지만 같은 선택 단추다. */
 .chips-other{margin-top:12px}
-.chips-other-h{display:block;margin:0 2px 6px;font:600 12px/1.3 var(--kr);color:var(--gray)}
-.seg.is-chips.is-other{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px}
-.seg.is-chips.is-other button{flex:none;flex-direction:row;align-items:center;gap:6px;min-height:36px;padding:6px 12px;border:1px solid #e5e7eb;border-radius:10px;box-shadow:none;background:#f9fafb;color:#374151;text-decoration:none}
-.seg.is-chips.is-other button:hover{border-color:#9ca3af;box-shadow:none;background:#f8fafc;color:#111827}
+.chips-other-h{display:block;margin:0 2px 6px;font:600 12px/1.3 var(--kr);color:var(--ink-2)}
+.seg.is-chips.is-other{display:inline-flex;flex-wrap:wrap;justify-content:flex-start;max-width:100%;gap:3px;padding:3px;border-radius:20px}
+.seg.is-chips.is-other button{flex:none;flex-direction:row;align-items:center;gap:6px;min-height:36px;padding:6px 12px;border:0;border-radius:17px;box-shadow:none;background:none;color:#374151;text-decoration:none}
+.seg.is-chips.is-other button:hover{background:rgba(255,255,255,.55);color:#111827}
 .seg.is-chips.is-other button:active{transform:none}
-.seg.is-chips.is-other .chip-line{display:inline;font:500 12px/1.3 var(--kr);color:var(--gray);white-space:nowrap}
+.seg.is-chips.is-other .chip-line{display:inline;font:500 12px/1.3 var(--kr);color:var(--ink-2);white-space:nowrap}
 .seg.is-chips.is-other .chip-won{font-size:13px;font-weight:750;color:var(--ink)}
 .seg.is-chips.is-other small{font-size:11.5px;line-height:1.2;color:inherit}
-.seg.is-chips.is-other button[aria-pressed=true]{background:#111827;box-shadow:none;color:#fff}
-.seg.is-chips.is-other button[aria-pressed=true] .chip-line,.seg.is-chips.is-other button[aria-pressed=true] .chip-won,.seg.is-chips.is-other button[aria-pressed=true] small{color:#fff}
+.seg.is-chips.is-other button[aria-pressed=true]{background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.12),0 0 0 1.5px #111827;color:var(--ink)}
+.seg.is-chips.is-other button[aria-pressed=true] .chip-line,.seg.is-chips.is-other button[aria-pressed=true] .chip-won,.seg.is-chips.is-other button[aria-pressed=true] small{color:var(--ink)}
 .seg .code,.code{font-family:var(--mono);font-weight:500;letter-spacing:0;white-space:nowrap}
 .date{font-family:var(--mono);font-weight:500;letter-spacing:0;white-space:nowrap}
 
@@ -78,7 +83,7 @@ a{color:inherit;text-decoration:none}
 .q:has(.q-n) small{padding-left:30px}
 .q-n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:8px;border-radius:50%;background:#f1f5f9;color:#475569;font-size:12px;font-weight:750;vertical-align:1px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin-top:12px}
-.field{display:flex;flex:1;min-width:0;align-items:center;gap:8px;min-height:46px;padding:0 14px;border:1px solid #D1D5DB;border-radius:var(--r-sm);background:#fff}
+.field{display:flex;flex:1;min-width:0;align-items:center;gap:8px;min-height:46px;padding:0 14px;border:1px solid #8b9198;border-radius:var(--r-sm);background:#fff}
 .field .unit{flex:none;font:650 13.5px/1 var(--kr);color:var(--gray);white-space:nowrap}
 .echo{margin:6px 2px 0;font:700 13.5px/1.4 var(--kr);color:var(--ink-2);font-variant-numeric:tabular-nums}
 .field:focus-within{border-color:#111827}
@@ -187,9 +192,11 @@ details.policy-fold[open]>summary svg{transform:rotate(180deg)}
 .side-note[data-note="proofLabel"] .side-note-h{font-size:13px;color:var(--ink)}
 .side-note[data-note="planLabel"] .side-note-h{font-size:12.5px;font-weight:700;color:var(--ink)}
 .side-note[data-note="planLabel"] p{color:var(--gray)}
-.side-note a.ext{color:var(--path);font-weight:700;text-decoration:underline;text-decoration-color:rgba(44,94,163,.35);text-underline-offset:3px}
-.hero a.ext{color:#bfdbfe;font-weight:650;text-decoration:underline;text-decoration-color:rgba(191,219,254,.45);text-decoration-thickness:1px;text-underline-offset:3px}
-.hero a.ext:hover{color:#fff;text-decoration-color:#fff}
+/* 바깥 링크: 밑줄 없이 굵은 파란 글씨와 끝의 ↗로 알리고, 올리면 더 진한 색으로 바뀐다. */
+.side-note a.ext{color:var(--path);font-weight:750;text-decoration:none;transition:color .15s}
+.side-note a.ext:hover{color:#1d4680}
+.hero a.ext{color:#bfdbfe;font-weight:700;text-decoration:none;transition:color .15s}
+.hero a.ext:hover{color:#fff}
 .hero-note{margin:8px 0 0;font:550 12.5px/1.5 var(--kr);color:rgba(255,255,255,.84)}
 .hero-check{margin:6px 0 0;font:750 30px/1.15 var(--kr)}
 
@@ -243,7 +250,7 @@ details.mine[open]>summary .mine-edit svg{transform:rotate(180deg)}
 }
 .filter{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 2px 4px}
 .toggle{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:4px;border:0;border-radius:999px;background:var(--groove);font:650 13px/1.2 var(--kr);color:var(--ink-2)}
-.toggle i{display:inline-block;flex:none;width:34px;height:22px;border-radius:999px;background:#c9ced4;position:relative;transition:background .2s}
+.toggle i{display:inline-block;flex:none;width:34px;height:22px;border-radius:999px;background:#767d85;position:relative;transition:background .2s}
 .toggle i::after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(10,20,30,.2);transition:transform .2s}
 .toggle[aria-pressed=true] i{background:var(--ink)}
 .toggle[aria-pressed=true] i::after{transform:translateX(12px)}
@@ -287,7 +294,7 @@ details.mine[open]>summary .mine-edit svg{transform:rotate(180deg)}
 .cost dt small{display:block;font:550 11.5px/1.35 var(--kr);color:var(--gray)}
 .cost dd{margin:0;text-align:right;font:700 13.5px/1.4 var(--kr);font-variant-numeric:tabular-nums;white-space:nowrap}
 .cost dd.minus{color:var(--ok)}
-.cost dt.is-none,.cost dd.is-none{font-weight:550;color:var(--gray-2)}
+.cost dt.is-none,.cost dd.is-none{font-weight:550;color:#596068}
 .cost .sum{padding-top:8px;border-top:1px solid var(--line-2);font-weight:800;color:var(--ink)}
 .cost dt.sum{font-size:14px}
 .cost dd.sum{font-size:18px;letter-spacing:-.02em}
@@ -326,7 +333,8 @@ details.card-more[open] summary svg{transform:rotate(180deg)}
 details.card-more .notes{margin-top:0}
 details.card-more .notes dt:first-child{margin-top:0;padding-top:0;border-top:0}
 .src{margin:14px 0 0;font:550 12px/1.55 var(--kr);color:var(--gray)}
-.src a{color:var(--path);font-weight:700;text-decoration:underline;text-decoration-color:rgba(44,94,163,.35);text-underline-offset:3px}
+.src a{color:var(--path);font-weight:750;text-decoration:none;transition:color .15s}
+.src a:hover{color:#1d4680}
 .src .sep{display:block;margin-left:0;margin-top:3px;font-size:11.5px}
 
 .notice{margin:20px 4px 0;font:500 12px/1.5 var(--kr);color:var(--gray)}
@@ -401,7 +409,8 @@ details.card-more .notes dt:first-child{margin-top:0;padding-top:0;border-top:0}
   .mine-in .seg.is-chips.is-other button{min-height:30px;padding:4px 10px}
   .mine-in .field{min-height:38px}
   .mine-in details.more summary{min-height:38px}
+  .mine-in .seg:not(.is-other){display:grid;width:100%}
   .mine-in .seg.is-track button{padding:4px 16px;min-height:36px}
-  .mine-in .seg.is-topik button{padding:4px 14px;min-height:36px}
+  .mine-in .seg.is-topik button{padding:4px 10px;min-height:36px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

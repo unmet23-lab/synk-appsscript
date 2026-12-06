@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { syncStudyData, verifyStudyData, sha256, FILES, SOURCE_DIR, OUT_DIR } from './sync-data.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const readText = (rel) => fs.readFileSync(path.join(HERE, rel), 'utf8').replace(/\r\n/g, '\n');
 const synced = syncStudyData();
 const core = await import('./core.mjs');
 const i18n = await import('./i18n.mjs');
@@ -98,6 +99,13 @@ test('확인일이 90일을 넘은 규칙과 과정은 자동 판정하지 않�
   assert.equal(one.hero.rule, null);
   assert.equal(one.groups.fit.length, 0);
   assert.equal(evaluate(ready({ topik: 6, fundsManwon: 5000, region: 'metro' }), { rules: oldRule, now: NOW }).hero.rule.won, 20000000);
+});
+
+test('공개 과정은 모두 생활비(costs.living)를 비워 두어 합계에서 조용히 빠지는 숫자가 없다', () => {
+  // costBreakdown은 생활비 숫자를 합계 줄로 넣지 않는다. 숫자가 들어오면 이 시험이 먼저 깨져 화면 처리부터 정하게 한다.
+  const pub = data.PROGRAMS.filter((p) => !p.example);
+  assert.ok(pub.length >= 5, String(pub.length));
+  for (const p of pub) assert.strictEqual(p.costs.living, null, p.id + ': costs.living에 숫자가 들어오면 합계 · 빠진 항목 처리를 먼저 정한다');
 });
 
 test('대학이 공개하지 않은 비용(null)은 합계에 넣지 않고 빠진 항목 이름으로 알린다', () => {
@@ -276,7 +284,7 @@ test('한국어 · 영어 · 몽골어 문구가 빠짐없고 단일 고지 문�
   assert.equal(t('mn', 'dataNote'), 'Их сургуулиудын нийтэлсэн мэдээллийг англиар хураангуйлан үзүүлэв.');
   for (const lang of LANGS) assert.ok(buildSummary(evaluate(ready(), { now: NOW }), lang).includes(t(lang, 'notice')), lang);
   // 화면 두 개가 모두 고지 문구를 그린다.
-  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const app = readText('app.js');
   for (const fn of ['inputScreen', 'resultScreen']) {
     const body = app.slice(app.indexOf('function ' + fn), app.indexOf('\n}\n', app.indexOf('function ' + fn)));
     assert.match(body, /notice\(\)/, fn);
@@ -295,13 +303,19 @@ test('협약 · 수수료 무료 · 합격 약속 · 매일 대조 같은 말을
 });
 
 test('화면 원천은 innerHTML 없이 글을 넣고 복사 성공 분기는 공개 사본이 찾는 꼴이다', async () => {
-  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const app = readText('app.js');
   assert.doesNotMatch(app, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
   assert.match(app, /async function doCopy\(\) \{[\s\S]*?const ok = await copyText\(summaryText, isStillCurrent\);\n {2}if \(ok\) \{[\s\S]*?\} else \{/);
   const { 화면앱 } = await import('../../tools/사이트방문/공개사본.mjs');
-  const 사본 = 화면앱('/study-abroad/check/', app);
+  const 사본 = 화면앱('/study-abroad/check/', app).replace(/\r\n/g, '\n');
   assert.match(사본, /const ok = await copyText\(summaryText, isStillCurrent\);\n {2}if \(ok\) \{\n {4}import\('\.\/core-action\.mjs'\)/);
   assert.equal(사본.split('core-action.mjs').length, 2);
+  // Windows 작업본처럼 CRLF 원본을 그대로 넘겨도 core-action.mjs를 정확히 한 번 넣는다.
+  const rawCrlfApp = app.replace(/\n/g, '\r\n');
+  assert.ok(rawCrlfApp.includes('\r\n'));
+  const crlf사본 = 화면앱('/study-abroad/check/', rawCrlfApp);
+  assert.equal(crlf사본.split('core-action.mjs').length, 2);
+  assert.match(crlf사본.replace(/\r\n/g, '\n'), /const ok = await copyText\(summaryText, isStillCurrent\);\n {2}if \(ok\) \{\n {4}import\('\.\/core-action\.mjs'\)/);
 });
 
 // WOFF2의 cmap만 읽는다(브로틀리 풀기 + 표 목록). 실제 글꼴에 글자가 있는지 재려고 쓴다.
@@ -503,7 +517,7 @@ test('[8] 「접수 중인 과정만 보기」는 화면 목록과 복사표 모
   const all = buildSummary(off, 'ko');
   for (const name of ['전주대학교', '원광대학교', '전북대학교']) assert.match(all, new RegExp(name));
   // 화면도 evaluate의 묶음을 그대로 그린다(따로 거르지 않는다).
-  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const app = readText('app.js');
   assert.doesNotMatch(app, /filter\(\(x\) => !x\.closed\)/);
   assert.match(app, /r\.groups\.fit\], \['groupReview', 'is-review', r\.groups\.review\]/);
 });
@@ -528,12 +542,12 @@ test('[9] 통화를 바꾸면 환율을 비우고, 천 단위가 아닌 쉼표(0
   assert.equal(parseAmount('1,6000', { max: 20000 }), null);
   assert.equal(parseAmount('1,600', { max: 20000 }), 1600);
   assert.equal(parseAmount('0.68', { max: 1e7, decimal: true }), 0.68);
-  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const app = readText('app.js');
   assert.match(app, /setState\(currencyPatch\(state, c\.id\)\)/);
 });
 
 test('[12] 결과 화면의 단일 고지는 상단 판과 복사 영역 바로 아래 한 번만 그린다', () => {
-  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const app = readText('app.js');
   const body = app.slice(app.indexOf('function resultScreen'), app.indexOf('\n}\n', app.indexOf('function resultScreen')));
   assert.equal(body.split('notice()').length, 2);
   assert.match(body, /el\('div', \{ class: 'side' \}, heroBox, actsBox, notesBox, notice\(\)\),/);
@@ -584,7 +598,7 @@ test('[3차 C-4] 몽골어 카드의 영어 요강 인용 상자 아래 용어 �
 });
 
 test('[3차 P1-2 · P1-3 · C-2] 화면 원천: 늦은 복사는 번호로 막고, 1화면 직접 입력은 바로 자금 값이 되며, 결과 위 뒤로가기 단추가 없다', () => {
-  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const app = readText('app.js');
   assert.match(app, /const seq = \+\+copySeq;/);
   assert.match(app, /if \(seq !== copySeq\) return;/);
   assert.match(app, /state = normalizeState\(\{ \.\.\.state, fundsManwon: v \}\);/);
@@ -604,7 +618,7 @@ test('[2차 P1-2] 천 단위 쉼표는 맨 앞 숫자가 1~9일 때만 받는다
 });
 
 test('[2차 P1-3 · P1-4 · P2-1 · P2-2] 화면 원천: 틀린 환율은 앞 환율을 비우고, 수동 복사 칸은 최신 조건표로 다시 채우고, 칩은 직접 입력과 맞추고, null을 그리지 않는다', () => {
-  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const app = readText('app.js');
   const fxBody = app.slice(app.indexOf("rate.addEventListener('input'"), app.indexOf('const details', app.indexOf("rate.addEventListener('input'")));
   // 맞을 때만 저장하던 조건(raw === '' || v !== null)이 없어 틀린 값이면 fxRate: null로 바로 비운다.
   assert.doesNotMatch(fxBody, /if \(raw === '' \|\| v !== null\)/);
@@ -616,7 +630,13 @@ test('[2차 P1-3 · P1-4 · P2-1 · P2-2] 화면 원천: 틀린 환율은 앞 �
   // 직접 입력하면 칩 눌림을 맞춘다.
   assert.match(app, /syncChips\(v\);/);
   // replaceChildren에는 빈 자리를 걸러서만 넘긴다.
-  for (const m of app.matchAll(/replaceChildren\(([^)]*\))?\)/g)) assert.match(m[0], /replaceChildren\(\)|replaceChildren\(\.\.\.clean\(|replaceChildren\(state\.screen/, m[0]);
+  // 여는 괄호 뒤 글을 통째로 보므로 replaceChildren(node) 같은 단순 인자도 빠짐없이 걸린다.
+  const RC = /replaceChildren\([^\n]*/g;
+  const RC_OK = /^replaceChildren\((?:\)|\.\.\.clean\(|state\.screen)/;
+  assert.equal([...'a.replaceChildren(node);'.matchAll(RC)].filter((m) => !RC_OK.test(m[0])).length, 1, '단순 인자도 잡는다');
+  const calls = [...app.matchAll(RC)];
+  assert.ok(calls.length >= 5, String(calls.length));
+  for (const m of calls) assert.match(m[0], RC_OK, m[0]);
   // 결과 화면을 처음 연 표지(복사 단추)에 id가 있다(90일 경과로 차액이 없어도 늘 있다).
   assert.match(app, /id: 'btn-copy'/);
 });
@@ -658,7 +678,7 @@ test('[2차 P2-3] 「접수 중만 보기」 숨김 안내는 일정 미확인�
   assert.equal(on.programs.find((x) => x.id === 'wku-ug').window.state, 'unknown');
   assert.deepEqual(on.hidden, { total: 2, closed: 1, before: 0, unknown: 1 });
   assert.equal(hiddenText(on, 'ko'), '접수 중이 아닌 과정 2개를 숨겼어요(마감 1개, 일정 미확인 1개).');
-  assert.equal(hiddenText(on, 'en'), '2 programs not taking applications are hidden (1 closed, 1 with unconfirmed dates).');
+  assert.equal(hiddenText(on, 'en'), 'Programs not taking applications hidden: 2 (1 closed, 1 with unconfirmed dates).');
   assert.equal(hiddenText(on, 'mn'), 'Бүртгэл авахгүй байгаа 2 хөтөлбөрийг нуулаа (хаагдсан 1, хуваарь тодорхойгүй 1).');
   assert.ok(buildSummary(on, 'ko').includes(hiddenText(on, 'ko')));
   const h = on.hidden;
@@ -676,7 +696,7 @@ test('[2차 P2-4] 월 생활비 0은 0원 생활비로 반영하고 다시 들�
   const store = createStore(() => ({ setItem: (k, v) => map.set(k, v), getItem: (k) => map.get(k) ?? null, removeItem: (k) => map.delete(k) }));
   store.save(s);
   assert.equal(store.load().livingManwon, 0);
-  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const app = readText('app.js');
   assert.match(app, /value: state\.livingManwon !== null \? String\(state\.livingManwon\) : ''/);
 });
 
@@ -751,7 +771,7 @@ test('[미학 C4 · C5] 접힌 조건 한 줄 요약과, 복사표에는 요강 
 // ── GPT 6.2 4차 검수 지적 회귀 시험 ──
 
 test('[4차 P1-2] 늦게 거절된 새 방식 복사 뒤 대체 복사(execCommand) 전에 최신인지 먼저 묻는다', () => {
-  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const app = readText('app.js');
   const body = app.slice(app.indexOf('async function copyText'), app.indexOf('\n}\n', app.indexOf('async function copyText')));
   assert.match(body, /async function copyText\(text, isStillCurrent = \(\) => true\)/);
   const guard = body.indexOf('if (!isStillCurrent()) return false;');
@@ -773,7 +793,7 @@ test('[4차 P1-3] 결과 화면에서 자금을 비우면 결과 화면에 남�
     assert.equal(conditionTexts(x, 'ko')[1].text, t('ko', 'financeCheck'));
   }
   for (const lang of LANGS) for (const k of ['fundsNeeded', 'fundsNeededNote', 'copyNeedsFunds']) assert.ok(t(lang, k).length > 0, lang + ' ' + k);
-  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const app = readText('app.js');
   assert.match(app, /async function doCopy\(\) \{\n[^\n]*\n {2}if \(state\.fundsManwon === null\) return;/);
   assert.match(app, /disabled: noFunds/);
   assert.match(app, /if \(v !== state\.fundsManwon \|\| v === null\) setState\(\{ fundsManwon: v \}, \{ full: false \}\);/);
@@ -782,7 +802,7 @@ test('[4차 P1-3] 결과 화면에서 자금을 비우면 결과 화면에 남�
 test('[4차 B6] 몽골어 2번 질문은 짧은 제목과 시험 이름 부제로 나눈다(1화면 · 내 조건 모두)', () => {
   assert.equal(t('mn', 'q2'), 'Одоо солонгос хэлний түвшин хэд вэ?');
   assert.equal(t('mn', 'q2Hint'), 'Солонгос хэлний түвшин тогтоох шалгалт (TOPIK)');
-  const app = fs.readFileSync(path.join(HERE, 'app.js'), 'utf8');
+  const app = readText('app.js');
   assert.doesNotMatch(app, /L\('q2'\) \+ ' \(' \+ L\('q2Hint'\) \+ '\)' \}\)/);
   assert.match(app, /L\('q2'\), el\('small', \{ class: 'label-sub', text: L\('q2Hint'\) \}\)/);
 });

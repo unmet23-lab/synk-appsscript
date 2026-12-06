@@ -171,18 +171,18 @@ async function heroGapOrStatus(page, expected, stage) {
   }
 }
 
-/** 「내 조건」 패널: 고른 자금 타일은 먹색 테두리(파란 강조 없음), 2번 질문은 제목과 시험 이름 부제 두 줄. */
+/** 「내 조건」 패널: 고른 자금 칩은 회색 홈 안 흰 젤리 알약(테두리·파란 강조 없음), 2번 질문은 제목과 시험 이름 부제 두 줄. */
 async function mineLook(page, name, lang) {
   const m = await page.evaluate(() => {
     const on = document.querySelector('.mine-in .seg.is-chips button[aria-pressed=true]');
     const label = [...document.querySelectorAll('.mine-in .label')].find((n) => n.querySelector('.label-sub'));
     return {
-      border: on ? getComputedStyle(on).borderTopColor : null, bg: on ? getComputedStyle(on).backgroundColor : null,
+      borderWidth: on ? getComputedStyle(on).borderTopWidth : null, bg: on ? getComputedStyle(on).backgroundColor : null,
       title: label ? [...label.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('') : null,
       sub: label?.querySelector('.label-sub').textContent, subDisplay: label ? getComputedStyle(label.querySelector('.label-sub')).display : null
     };
   });
-  assert.deepEqual(m, { border: 'rgb(17, 24, 39)', bg: 'rgb(248, 250, 252)', title: t(lang, 'q2'), sub: t(lang, 'q2Hint'), subDisplay: 'block' }, name + ' 내 조건 모양');
+  assert.deepEqual(m, { borderWidth: '0px', bg: 'rgb(255, 255, 255)', title: t(lang, 'q2'), sub: t(lang, 'q2Hint'), subDisplay: 'block' }, name + ' 내 조건 모양');
 }
 
 const isSuit = (n) => /^SUIT/i.test(n);
@@ -297,16 +297,16 @@ async function flow({ width, lang, clipboard }) {
     });
     assert.deepEqual(look, {
       segImg: 'none', segBg: 'rgb(255, 255, 255)', segInset: false, cards: ['0px 0px 0px rgb(11, 12, 14)'],
-      otherBorder: '1px', otherBg: 'rgb(249, 250, 251)', otherLine: 'none', otherRadius: '10px', otherColor: 'rgb(55, 65, 81)', moreLine: '1px', qGaps: [28], fieldBorder: 'rgb(209, 213, 219)', q2Title: t(lang, 'q2'), q2Sub: t(lang, 'q2Hint')
+      otherBorder: '0px', otherBg: 'rgba(0, 0, 0, 0)', otherLine: 'none', otherRadius: '17px', otherColor: 'rgb(55, 65, 81)', moreLine: '1px', qGaps: [28], fieldBorder: 'rgb(139, 145, 152)', q2Title: t(lang, 'q2'), q2Sub: t(lang, 'q2Hint')
     }, name + ' 1화면 모양');
     if (lang === 'mn') assert.equal(look.q2Title, 'Одоо солонгос хэлний түвшин хэд вэ?');
-    // [r9 K56] 보조 알약 사이 8px, 밑줄 없음(속 글자에도 밑줄이 없다).
+    // [CC3] 회색 홈 안 보조 알약 사이 3px, 밑줄 없음(속 글자에도 밑줄이 없다).
     const otherGap = await page.evaluate(() => {
       const box = document.querySelector('.seg.is-chips.is-other');
       const inner = [...box.querySelectorAll('*')].some((n) => getComputedStyle(n).textDecorationLine !== 'none');
       return { gap: getComputedStyle(box).columnGap, inner };
     });
-    assert.deepEqual(otherGap, { gap: '8px', inner: false }, name + ' 보조 알약 간격');
+    assert.deepEqual(otherGap, { gap: '3px', inner: false }, name + ' 보조 알약 간격');
     await layoutCheck(page, name + ' 1화면');
     await placeholderCheck(page, name + ' 1화면');
     record.fonts.title = await fontsOf(client, 'h1.h1');
