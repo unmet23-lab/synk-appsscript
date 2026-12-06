@@ -129,16 +129,16 @@
   "lang": "pt-BR",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.12,
-  "head1": "Se disser pra vovó",
+  "head1": "Pra vovó,",
   "head1Size": 60,
-  "head2": "“먹어”?",
+  "head2": "“먹어” pode?",
   "head2Font": "'Inter Tight', 'SUIT', sans-serif",
   "head2Size": 84,
   "pills": [
-    "✗ Desrespeito",
+    "✗ Informal demais",
     "Será que foi pouco?",
-    "✓ Para mais velhos",
-    "✓ Para mais novos"
+    "✓ Pros mais velhos",
+    "✓ Pros mais novos"
   ],
   "reads": [
     "hal-meo-ni, meo-geo!",
@@ -162,11 +162,11 @@
     "Vó, come!",
     "Hmm…",
     "Come!!",
-    "Come logo!!!",
-    "Tem que dizer “드세요”!",
+    "Come, vai!!!",
+    "Fala “드세요”!",
     "Coma, por favor!",
     "Ai, que gracinha!",
-    "Come você também~"
+    "Come você também!"
   ],
   "meanSizes": [
     62,
@@ -189,20 +189,20 @@
   "helloSec": 1.2,
   "_원문": {
     "hello": "드세요 — 이 편의 낱말",
-    "head1": "할머니에게 말하면",
-    "head2": "“먹어”?",
-    "pills.0": "✗ 버릇없음(무례)",
+    "head1": "할머니에게,",
+    "head2": "“먹어” 해도 돼?",
+    "pills.0": "✗ 너무 편한 말(반말)",
     "pills.1": "너무 적었나?(속생각)",
-    "pills.2": "✓ 윗사람에게",
-    "pills.3": "✓ 아랫사람에게",
+    "pills.2": "✓ 윗사람들에게",
+    "pills.3": "✓ 아랫사람들에게",
     "means.0": "할머니, 먹어!(반말)",
     "means.1": "흠…",
     "means.2": "먹어!!",
-    "means.3": "얼른 먹어!!!",
-    "means.4": "“드세요”라고 해야지!",
+    "means.3": "먹으라니까!!!(재촉)",
+    "means.4": "“드세요”라고 해!",
     "means.5": "드세요, 부탁드려요!(공손 — a senhora 꼴)",
     "means.6": "아이고, 귀여워라!",
-    "means.7": "너도 먹어~",
+    "means.7": "너도 먹어!",
     "endLine": "윗사람에게: 드세요 ✓"
   }
 }
