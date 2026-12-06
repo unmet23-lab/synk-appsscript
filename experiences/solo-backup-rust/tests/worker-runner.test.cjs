@@ -100,14 +100,18 @@ test('run mode: one $run per boot, person-started run is forced, app methods are
   const r5 = worker(state, { mode: 'run' });
   await r5.call('$boot');
   const running = r5.call('$run', [{ trigger: 'manual' }]);
+  const earlyFill = r5.call('$fill', [{ links: [] }]);
   const stops = [r5.call('$shutdown'), r5.call('$shutdown')];
+  const lateFill = r5.call('$fill', [{ links: [] }]);
+  assert.equal((await earlyFill).code, 'RUN_BUSY');
+  assert.equal((await lateFill).code, 'WORKER_STOPPING');
   const answer = await running;
   assert.equal(answer.ok, true);
   assert.equal(answer.value.profiles.local.outcome, 'complete');
   for (const stop of stops) assert.equal((await stop).ok, true);
   assert.equal(await r5.exited, 0);
   const ids = r5.frames.filter(f => f.id).map(f => f.id);
-  assert.ok(ids.indexOf(2) < ids.indexOf(3), 'the run answers before the shutdown');
+  assert.ok(ids.indexOf(2) < ids.indexOf(4), 'the run answers before the shutdown');
 
   // App methods do not exist in run mode.
   const r3 = worker(state, { mode: 'run' });

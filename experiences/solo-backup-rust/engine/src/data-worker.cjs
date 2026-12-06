@@ -105,6 +105,7 @@ function createDispatcher(mode) {
       return exchange(worker, Buffer.from(method), () => worker.route(modes[mode]), 'INVALID_METHOD');
     },
     ready() { if (!worker.boot_ready()) throw Error('NOT_READY'); },
+    finishRun() { worker.finish_run(); },
     stopping() { return !!worker.stopping(); }
   };
 }

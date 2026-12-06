@@ -53,7 +53,9 @@ async function message(value){
     case 'fill': {
       const work = value.method === '$run' ? service.runOnce(value.args[0]) : service.fillOnce(value.args[0]);
       runWork = work.catch(() => {});
-      reply(await work); return;
+      const result = await work;
+      if (value.method === '$run') router.finishRun();
+      reply(result); return;
     }
     case 'shutdown':
       shutdownIds.push(value.id);
@@ -61,6 +63,8 @@ async function message(value){
       await service.stop();
       for (const id of shutdownIds) send({ id, ok: true, value: null });
       process.stdin.pause(); process.stdout.end(() => process.exit(0)); return;
+    case 'stopping': send({ id: value.id, ok: false, code: 'WORKER_STOPPING' }); return;
+    case 'run-busy': send({ id: value.id, ok: false, code: 'RUN_BUSY' }); return;
     case 'join-shutdown':
       shutdownIds.push(value.id); return;
     case 'mcp':

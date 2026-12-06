@@ -20,6 +20,7 @@ struct Dispatch {
     phase: Phase,
     mode: Mode,
     ran: bool,
+    run_finished: bool,
     filled: bool,
 }
 
@@ -29,6 +30,7 @@ impl Default for Dispatch {
             phase: Phase::Cold,
             mode: Mode::App,
             ran: false,
+            run_finished: false,
             filled: false,
         }
     }
@@ -66,6 +68,9 @@ impl Dispatch {
                 _ => None,
             };
         }
+        if self.phase == Phase::Stopping {
+            return Some("stopping");
+        }
         if self.phase != Phase::Ready {
             return None;
         }
@@ -74,7 +79,8 @@ impl Dispatch {
                 self.ran = true;
                 Some("run")
             }
-            (Mode::Run, "$fill") if self.ran && !self.filled => {
+            (Mode::Run, "$fill") if self.ran && !self.run_finished => Some("run-busy"),
+            (Mode::Run, "$fill") if self.run_finished && !self.filled => {
                 self.filled = true;
                 Some("fill")
             }
@@ -124,6 +130,10 @@ pub extern "C" fn boot_ready() -> bool {
     })
 }
 #[no_mangle]
+pub extern "C" fn finish_run() {
+    DISPATCH.with_borrow_mut(|d| d.run_finished = true);
+}
+#[no_mangle]
 pub extern "C" fn stopping() -> bool {
     DISPATCH.with_borrow(|d| d.phase == Phase::Stopping)
 }
@@ -141,8 +151,9 @@ mod tests {
         assert_eq!(d.action("$fill", Mode::Run), None);
         assert_eq!(d.action("$run", Mode::Run), Some("run"));
         assert_eq!(d.action("$run", Mode::Run), None);
+        assert_eq!(d.action("$fill", Mode::Run), Some("run-busy"));
         assert_eq!(d.action("$shutdown", Mode::Run), Some("shutdown"));
-        assert_eq!(d.action("$fill", Mode::Run), None);
+        assert_eq!(d.action("$fill", Mode::Run), Some("stopping"));
         assert_eq!(d.action("$shutdown", Mode::Run), Some("join-shutdown"));
     }
 }
