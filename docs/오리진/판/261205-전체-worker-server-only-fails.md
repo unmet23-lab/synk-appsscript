@@ -1,6 +1,6 @@
 # 일꾼 서버에서만 늘 깨지는 시험 때문에 올리기가 막히지 않게 한다
 
-- 상태: 기획됨
+- 상태: 만드는중
 - 부서: 전체
 - 크기: 작음
 - 차례: 1
@@ -56,3 +56,4 @@
 - 2026-12-06 02:52 Claude, claude/zealous-goodall-e213ae: 적음 — 합쳤다: bfa3bdb39(WORLD 저장 시험 셋 daily-tutor-store · life-progress-store · tutor-selection-store를 이PC전용에, 지킴이 시험, 문서). 재는 값에서 본 새 이름이고 까닭은 서버의 형제 자리에 SYNK-talk의 tests/lib/play-fixture.js가 없어서다. 고치기 전 node tools/일꾼시험.js <셋>은 서버 0/3(셋 다 1번 줄), 고친 뒤 바로올리기와 같은 길에서는 셋이 서버로 가지 않고 이 PC 작업본에서 16/16, 관문 · 자동화 한 장의 PC 전용 일곱이 코드의 이PC전용 일곱과 같다. 올리기 관련 시험 82파일 2047/2142 통과(901초, PC가 바빠 15분 한도로 두 번 멈춘 뒤 조용할 때 세 번째). 같은 까닭의 tests/synk-id-provision-guard.test.cjs는 남겼다.
 - 2026-12-06 11:44 기획 · sched-origin-plan-1206-1140: 기획됨 — 글: 보류 까닭(판 밖에서 만든다)이 풀렸다: fc38ac073 · e1f3f889d · bfa3bdb39가 master에 있고 트랙 줄 둘 다 남은 일 없음이다. 근거 관문이 요구하는 14일 목표 줄을 재는 값에 더했다. 구현은 다시 짓지 않고 완료 조건 셋을 지금 master에서 대 본 뒤 백엔드 검수를 받아 반영한다
 - 2026-12-06 16:47 Gemini 네온: 적음 — 후속 합류 d5b19c707: 공용작업본 원문작업본()으로 tests/새편.test.js와 tests/흠장부.test.js가 일꾼 서버에서 직접 통과하도록 고치고(일꾼 111/111), 이PC전용을 새편 대신 tests/synk-id-provision-guard.test.cjs로 교체(PC 지정 커밋 9/9), tests/최종본검사.test.js·자동화서버.test.js까지 반영해 문서(관문_자동화·시험_화면확인)와 일치시켰다.
+- 2026-12-06 18:43 구현 · sched-origin-build-1206-1841: 만드는중 — 설계 「27e036a7a5d9」 근거 「통과 2026-12-06」
