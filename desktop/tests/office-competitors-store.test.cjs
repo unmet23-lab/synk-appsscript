@@ -516,7 +516,7 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
     for (const secret of privateValues) assert.ok(!JSON.stringify(value).includes(secret));
   };
   for (const args of [{url:secretUrl}, ...[key, '피드 주소(https://user:pw@shop.example/rss)',
-    "안내 https://shop.example/search?q=men's&token=abc123"].map(label => ({url:'https://shop.example/news',label}))]) {
+    "안내 https://shop.example/search?q=men's&token=abc123", '안내 https://shop.example/search?q=<help>&token=abc123'].map(label => ({url:'https://shop.example/news',label}))]) {
     await assert.rejects(f.act('page-add', args), {code:'SECRET_DETECTED'});
   }
   for (const suffix of ['?sid=' + '0123456789abcdef'.repeat(2),
@@ -530,7 +530,8 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
     '/member/kakao_login?code=fixture', '/reset?code=fixture', '/member/%63allback?code=fixture',
     '/account#access_token=fixture&next=/catalog?sort=new', '/signin?returnTo=%2Faccount%3Fsessionid%3Dfixture',
     '/app#view?access_token=fixture', '/app#callback?code=abc&state=xyz', '/app#!view?token=example',
-    '/search?q="men"&token=abc123', '/search?q=a<b&access_token=abc123']) {
+    '/search?q="men"&token=abc123', '/search?q=a<b&access_token=abc123', '/app#account/callback?code=fixture',
+    '/signin?returnTo=account%3Fsessionid%3Dfixture']) {
     await assert.rejects(f.act('page-add', {url:'https://shop.example' + suffix}), {code:'SECRET_DETECTED'});
   }
   assert.deepEqual((await f.snap()).list.rivals, []);
@@ -573,6 +574,9 @@ test('인증 정보가 있는 등록값과 수집 근거는 도구, 진행 소�
     const publicUrl = 'https://shop.example/board?' + query;
     await f.act('page-add', {url:publicUrl});
     assert.equal((await f.snap()).list.rivals.at(-1).pages[0].url, publicUrl);
+  }
+  for (const path of ['/support/social-login/board.html?code=shop_board1', '/catalog;code=shop_board1;state=published']) {
+    await f.act('page-add', {owner:'own', url:'https://shop.example' + path, label:"안내 'https://shop.example/board?token='"});
   }
 });
 

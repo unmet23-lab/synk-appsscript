@@ -5,7 +5,7 @@ const {hasSecret} = require('./solio-member-file.cjs');
 
 // Public product/board IDs are useful evidence. Credential parameters have no place in a public read.
 const credentialName = /^(?:token|(?:access|auth|id|refresh)[_-]?token|api[_-]?key|secret|client[_-]?secret|password|passwd|pwd|authorization|signature|session[_-]?id|jsessionid|phpsessid|x-amz-(?:signature|credential|security-token)|x-goog-(?:signature|credential))$/i;
-const callbackPath = /\/(?:oauth2?|authorize|callback|signin-oidc|(?:[\w-]+[_-])?login|reset(?:-password)?|password-reset)(?:\/|$)/i;
+const callbackPath = /\/(?:oauth2?|authorize|callback|signin-oidc)(?:\/|$)|\/(?:[\w-]+[_-])?(?:login|reset(?:-password)?|password-reset)\/?$/i;
 function cookieHasValue(text) {
   for (const [, header, body] of text.matchAll(/\b(set-cookie|cookie):[ \t]*([^\r\n]+)/gi)) {
     const parts = body.split(';');
@@ -24,7 +24,7 @@ function privateParams(params, path, nested) {
   const oauth = callbackPath.test(decodedPath) || params.some(([name,value]) => name.toLowerCase() === 'state' && value);
   return params.some(([rawName, value]) => {
     if (!value) return false;
-    if (/^(?:https?:\/\/|[/?#])/i.test(value) && /[?#@;]/.test(value)) nested.push(value);
+    if (/^(?:https?:\/\/|[/?#]|[^\s?=&]+\?)/i.test(value) && /[?#@;]/.test(value)) nested.push(value);
     const name = rawName.toLowerCase();
     if (credentialName.test(name)) return true;
     if (name === 'code') return oauth;
@@ -46,7 +46,9 @@ function privateAddress(word) {
     // Servlet path parameters and hash routes have their own parameter scopes.
     for (const segment of url.pathname.split('/')) {
       const start = segment.indexOf(';');
-      if (start >= 0 && privateParams([...new URLSearchParams(segment.slice(start + 1).replaceAll(';', '&'))], '', pending)) return true;
+      if (start < 0) continue;
+      const fields = new URLSearchParams(segment.slice(start + 1).replaceAll(';', '&'));
+      if ([...fields].some(([name, value]) => value && credentialName.test(name))) return true;
     }
     const fragment = url.hash.slice(1);
     if (!fragment) continue;
@@ -58,7 +60,9 @@ function privateAddress(word) {
 function privateText(text) {
   if (typeof text !== 'string') return false;
   // A pasted URL can follow a label or an opening parenthesis without a space.
-  for (const [address] of text.matchAll(/https?:\/\/[^\s<>"]+/gi)) {
+  for (const match of text.matchAll(/https?:\/\/[^\s<>"]+/gi)) {
+    const quoted = text[match.index - 1] === "'" && match[0].endsWith("'");
+    const address = quoted ? match[0].slice(0, -1) : match[0];
     if (privateAddress(address)) return true;
   }
   // Decode URL escapes without losing the rest of a paragraph if it contains a literal percent sign.
