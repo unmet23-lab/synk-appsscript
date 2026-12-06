@@ -147,3 +147,15 @@ test('a legacy tar link with a non-UTF-8 PAX name cannot prevent restoring the o
   assert.deepEqual(await fs.readdir(root), ['keep']);
   assert.equal(await fs.readFile(path.join(root, 'keep'), 'utf8'), 'verified');
 });
+
+test('a truncated multibyte filename in a legacy PAX archive matches the restic JSON listing', async () => {
+  const prefix = 'a'.repeat(101), expected = prefix + '��';
+  const bytes = await archive([{ name: prefix + 'XY', data: 'kept' }]);
+  const record = Buffer.from(' path=' + prefix + 'XY\n');
+  const start = bytes.indexOf(record);
+  assert.ok(start >= 512, 'fixture has a PAX path record');
+  bytes.set([0xe1, 0x80], start + record.length - 3);
+  const root = await fixture();
+  await extractVerified(Readable.from([bytes]), root, manifest([{ name: expected, data: 'kept' }]));
+  assert.equal(await fs.readFile(path.join(root, expected), 'utf8'), 'kept');
+});

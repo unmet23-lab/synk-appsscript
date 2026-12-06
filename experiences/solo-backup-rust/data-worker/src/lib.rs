@@ -36,11 +36,29 @@ fn text(bytes: &[u8]) -> Result<&str, ()> {
     let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
     std::str::from_utf8(&bytes[..end]).map_err(|_| ())
 }
-/// restic ls uses JSON replacement characters for non-UTF-8 names. Use those same names
-/// for the archive comparison. The manifest still rejects any resulting collisions.
+/// Go's encoding/json writes one replacement character for *each* invalid byte in a path.
+fn restic_path(mut bytes: &[u8]) -> String {
+    let mut name = String::with_capacity(bytes.len());
+    loop {
+        match std::str::from_utf8(bytes) {
+            Ok(valid) => {
+                name.push_str(valid);
+                return name;
+            }
+            Err(error) => {
+                let (prefix, rest) = bytes.split_at(error.valid_up_to());
+                name.push_str(std::str::from_utf8(prefix).expect("valid UTF-8 prefix"));
+                let count = error.error_len().unwrap_or(rest.len());
+                name.extend(std::iter::repeat_n(char::REPLACEMENT_CHARACTER, count));
+                bytes = &rest[count..];
+            }
+        }
+    }
+}
+
 fn archive_name(bytes: &[u8]) -> String {
     let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
-    String::from_utf8_lossy(&bytes[..end]).into_owned()
+    restic_path(&bytes[..end])
 }
 fn number(bytes: &[u8]) -> Result<i64, ()> {
     if bytes[0] & 128 != 0 {
@@ -77,7 +95,7 @@ fn pax(mut bytes: &[u8], into: &mut Fields) -> Result<(), ()> {
             let k = std::str::from_utf8(&pair[..eq]).map_err(|_| ())?;
             let raw = &pair[eq + 1..];
             let v = if k == "path" {
-                String::from_utf8_lossy(raw).into_owned()
+                restic_path(raw)
             } else {
                 std::str::from_utf8(raw).map_err(|_| ())?.to_owned()
             };
