@@ -556,6 +556,8 @@ test('img와 source의 srcset 후보마다 공개 사본에 있는 자산인지 
   assert.throws(() => 화면HTML('<template><script type="module" src="./app.js"></script></template>', 파일들, 업무), /템플릿 안에 화면 앱/);
   assert.throws(() => 화면HTML('<script type="module" src="./app.js"></script><div><template shadowrootmode="open"><script type="module" src="./app.js?shadow"></script></template></div>', 파일들, 업무), /템플릿 안에 화면 앱/);
   assert.throws(() => 화면HTML('<script type="module" src="./app.js"></script><div><template shadowrootmode="open"><script type="MODULE" src="./app.js?shadow"></script></template></div>', 파일들, 업무), /템플릿 안에 화면 앱/);
+  assert.throws(() => 화면HTML('<script type=" module " src="./app.js"></script>', 파일들, 업무), /type="module"/);
+  assert.doesNotThrow(() => 화면HTML('<script type="MODULE" src="./app.js"></script>', 파일들, 업무));
   assert.throws(() => 화면HTML('<script type="module" src="./app.js"></script><template><script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script></template>', 파일들, 업무), /방문 송신/);
   // HTML 표준의 음 아닌 정수는 선행 0을 허용한다. 0800w는 800w이고, 0w와 00w는 0이라 거부한다.
   assert.deepEqual(srcset주소들('./a.png 0800w'), ['./a.png']);

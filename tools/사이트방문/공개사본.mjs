@@ -499,7 +499,8 @@ export function 화면HTML(문서, 파일들, 쪽) {
     throw new Error('공개 사본 HTML에는 importmap을 쓸 수 없습니다.');
   }
   const 앱주소 = n => /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'));
-  const 모듈꼴 = n => String(속성(n,'type') || '').replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '').toLowerCase() === 'module';
+  // WHATWG HTML: module 판별은 앞뒤 공백을 떼지 않는 ASCII 대소문자 무시 일치다(Chrome·Safari는 type=" module "을 건너뛴다).
+  const 모듈꼴 = n => /^module$/i.test(String(속성(n,'type') ?? ''));
   const 활성앱 = 활성스크립트.filter(앱주소);
   const 전체앱 = 스크립트.filter(앱주소);
   if (전체앱.length !== 활성앱.length) throw new Error('템플릿 안에 화면 앱 스크립트를 둘 수 없습니다.');
