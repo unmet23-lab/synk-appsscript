@@ -547,7 +547,11 @@ test('img와 source의 srcset 후보마다 공개 사본에 있는 자산인지 
     assert.throws(() => srcset주소들(값), /srcset/, JSON.stringify(값));
   }
   assert.deepEqual(srcset주소들(' ./a.png 1.5x,\n./b.png 2x , ./c.png'), ['./a.png', './b.png', './c.png']);
-  assert.deepEqual(srcset주소들('./a.png 480w 300h, ./b.png,'.slice(0, -1)), ['./a.png', './b.png']);
+  assert.deepEqual(srcset주소들('./a.png 480w 300h, ./b.png 960w'), ['./a.png', './b.png']);
+  // WHATWG srcset 명세: 너비(w) 후보와 배율(x 또는 생략 1x) 후보 혼용, ASCII 밖 공백(&nbsp;)을 거부한다.
+  for (const 값 of ['./a.png 480w, ./b.png 1x', './a.png 480w 300h, ./b.png', './a.png 1x, ./b.png 2x\u00a0']) {
+    assert.throws(() => srcset주소들(값), /srcset/, JSON.stringify(값));
+  }
   // HTML 표준의 음 아닌 정수는 선행 0을 허용한다. 0800w는 800w이고, 0w와 00w는 0이라 거부한다.
   assert.deepEqual(srcset주소들('./a.png 0800w'), ['./a.png']);
   assert.deepEqual(srcset주소들('./a.png 0800w 0300h, ./b.png 1600w'), ['./a.png', './b.png']);

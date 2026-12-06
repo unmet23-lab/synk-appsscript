@@ -435,7 +435,7 @@ export function srcset후보(묶음) {
 const 빈칸글자 = /[\t\n\f\r ]/;
 export function srcset주소들(값) {
   const 주소들 = [], 본기술자 = new Set();
-  let i = 0, 쉼표뒤 = false;
+  let i = 0, 쉼표뒤 = false, 너비있음 = false, 배율있음 = false;
   const 거부 = 까닭 => { throw new Error('srcset 후보를 읽을 수 없습니다(' + 까닭 + '): ' + 값); };
   while (true) {
     while (i < 값.length && 빈칸글자.test(값[i])) i++;
@@ -457,7 +457,7 @@ export function srcset주소들(값) {
         else if (값[k] === ')') 괄호 = false;
         else if (값[k] === ',' && !괄호) break;
       }
-      기술자 = 값.slice(i, k).trim();
+      기술자 = 값.slice(i, k).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
       쉼표뒤 = k < 값.length;
       i = k + 1;
     }
@@ -469,6 +469,9 @@ export function srcset주소들(값) {
     const 높이 = 낱말.filter(w => 양의정수(w, 'h'));
     if (너비.length + 배율.length + 높이.length !== 낱말.length || 너비.length > 1 || 배율.length > 1 || 높이.length > 1 ||
         (너비.length && 배율.length) || (높이.length && !너비.length) || (배율.length && !(Number.isFinite(parseFloat(배율[0])) && parseFloat(배율[0]) > 0))) 거부('기술자');
+    if (너비.length) 너비있음 = true;
+    else 배율있음 = true;
+    if (너비있음 && 배율있음) 거부('너비와 배율 혼용');
     // 0800w와 800w는 같은 너비다. 숫자로 바꾸면 큰 너비끼리 정밀도를 잃으니 선행 0만 뗀 글자로 견준다.
     const 키 = 너비.length ? 너비[0].slice(0, -1).replace(/^0+/, '') + 'w' : (배율.length ? parseFloat(배율[0]) + 'x' : '1x');
     if (본기술자.has(키)) 거부('같은 기술자');
