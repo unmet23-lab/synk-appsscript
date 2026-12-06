@@ -1568,8 +1568,8 @@ function createWindow(){
     // 솔리오 「사업계획서 원클릭」(12-01): 동작은 정해진 낱말과 그 꼴의 인자만 건너간다(solioBizplanArgs)
     'synk:solio-bizplan-snapshot':()=>solioBizplanCall((service,account)=>service.snapshot(account)),
     'synk:solio-bizplan-action':(action,args)=>{const value=typeof action==='string'?solioBizplanArgs(action,args):null;return value?solioBizplanCall((service,account)=>service.act(account,action,value)):{ok:false,code:'VALUE'};},
-    'solio-mentor:snapshot':()=>solioMentorCall((service,account)=>service.snapshot(account)),
-    'solio-mentor:act':(action,args)=>{const value=typeof action==='string'?require('./solio-mentor.cjs').mentorArgs(action,args):null;return value?solioMentorCall((service,account)=>service.act(account,action,value)):{ok:false,code:'VALUE'};},
+    'synk:solio-mentor-snapshot':()=>solioMentorCall((service,account)=>service.snapshot(account)),
+    'synk:solio-mentor-act':(action,args)=>{const value=typeof action==='string'?require('./solio-mentor.cjs').mentorArgs(action,args):null;return value?solioMentorCall((service,account)=>service.act(account,action,value)):{ok:false,code:'VALUE'};},
     'synk:solio-feedback-snapshot':()=>solioFeedbackCall(service=>service.snapshot()),
     'synk:solio-feedback-send':input=>solioFeedbackCall(service=>service.send(input)),
     // 솔리오 「커뮤니티」(12-05): 정해진 낱말 열두 개만 건너간다. 값은 본체가 다시 거르고 비밀값은 보내기 전에 막는다

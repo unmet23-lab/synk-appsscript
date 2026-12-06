@@ -548,7 +548,7 @@ test('화면 코드는 innerHTML · outerHTML · insertAdjacentHTML을 쓰지 �
   const view = fs.readFileSync(path.join(__dirname, '../renderer/solio-bizplan-view.mjs'), 'utf8');
   assert.match(view, /사람 멘토에게 받기/);
   const preload = fs.readFileSync(path.join(__dirname, '../src/preload.cjs'), 'utf8'), main = fs.readFileSync(path.join(__dirname, '../src/main.cjs'), 'utf8');
-  for (const ch of ['solio-mentor:snapshot', 'solio-mentor:act', 'synk:solio-mentor-changed']) { assert.ok(preload.includes(ch), 'preload ' + ch); assert.ok(main.includes(ch), 'main ' + ch); }
+  for (const ch of ['synk:solio-mentor-snapshot', 'synk:solio-mentor-act', 'synk:solio-mentor-changed']) { assert.ok(preload.includes(ch), 'preload ' + ch); assert.ok(main.includes(ch), 'main ' + ch); }
 });
 
 // ───────────── r1b 검수 회귀(GA · GB · GC · GE) ─────────────
