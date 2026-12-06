@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image by EDITING the first attached image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Image 1 is the finished picture to edit. Image 2 shows the milk shop of this street and its milk bottles.
+
+Keep Image 1 exactly as it is — the same square frame, camera, counter, shop, shelf, background and light — and change TWO things only: (1) the cucumber is gone, and in its place on the counter there now stands one plain felt milk bottle, upright, about as tall as the mascot: a round-shouldered cream felt bottle full of milk with one smooth sky-blue felt cap, with no label, letters or marks. It must read at once as a bottle of milk; (2) the mascot is caught in a small happy hop just above the counter: its dome is upright instead of leaning back and squashed a little wider, with a soft shadow on the counter under it. Its eyes stay plain glossy black beads, open and round — no stars, no hearts, not closed — and it has no mouth. The joy shows only in the hop.
+
+Everything stays needle-felt and wool craft. No text, letters, numbers, symbols or watermarks anywhere. No rings, holes or dense dot patterns anywhere.

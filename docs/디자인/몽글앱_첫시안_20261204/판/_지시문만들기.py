@@ -96,6 +96,14 @@ TAIL_BEOSEU = (TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sig
                .replace("(every other sign, window and board is blank)", "(every other sign, window and board is blank, there is no route map and no timetable, and the bus has no number and no destination sign)")
                .replace("no sesame seeds, ", "no visible wheels, "))
 
+# 9일째 우유 가게. (3)은 둘째 주 길 그림에서 오린 우유 가게다
+REF_MILKSHOP = REFS + " (3) the milk shop — this is the same shop on our app's map: copy its rose-terracotta felt roof, deep navy signboard colour, sky-blue and cream striped awning, cream felt walls, and its wide warm window with plain felt milk bottles (cream milk, smooth sky-blue caps) and plain milk cartons (cream with one plain sky-blue panel); ignore the writing on its sign."
+REF_MILKSIGN = REF_MILKSHOP + " (4) the exact word for the sign — copy the shape, position and spacing of its four separate pieces, but make them out of thick cream felt. (5) another place in our app — match ONLY its camera height, distance, framing and sign size, so the scenes feel like one world; do not copy its shelter, bench, colours or letters."
+REF_CRATE9 = REF_MILKSHOP + " (4) the same kind of scene in another place of our app — match ONLY its camera and layout: the exact position and size of the big flat empty front and of the empty ground in front of it; do not copy its board, its teal edge, its street or its bus stop."
+TAIL_UYU = (TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign", "the two Korean syllables 우유 on the milk shop sign")
+            .replace("(every other sign, window and board is blank)", "(every other sign, window and board is blank, and every milk bottle and carton is plain, with no label and no writing)")
+            .replace("no sesame seeds, ", "no drops or splashes, "))
+
 PORTRAIT = "portrait 2:3"
 SQUARE = "square 1:1"
 LAND = "landscape 3:2"
@@ -387,6 +395,27 @@ There is NO mascot, no character and no face anywhere in this image.""", REF_SAN
 LIGHT: soft morning light.
 SCENE: MONGLE in close-up, left of the centre, filling about a third of the frame, standing on the bench with its whole dome leaning back in surprise, eyes round. On the bench right next to Mongle, to the right, sits one big needle-felted BURGER, a little taller than Mongle: a soft round golden bun on top with a smooth plain surface (no sesame seeds, no dots), one frilly green felt lettuce leaf, one square yellow felt cheese slice drooping at the corners, one thick brown felt patty, and the flat bottom bun. It must read at once as a burger delivered to the bus stop instead of a bus. Mongle stares at the burger, baffled, as if it had asked for something else. No other objects on the bench.
 LAYOUT: Mongle and the burger both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_BUSSTOP),
+
+    # ── 아홉째 날, 우유(둘째 주 둘째 날). 쪽지에 오이라고 써서 우유 대신 오이를 받는다 ──
+    # 오늘의 장면(9일째) — 간판 「우유」. 위의 ㅇ 둘(소리 없는 자리라 늘 켜 둔다)과 아래의 ㅜ, ㅠ가 따로 떨어진 네 조각
+    "day9": (PORTRAIT, TAIL_UYU, """PLACE: the little milk shop in the milk shop reference image, seen straight from the street in front of it: rose-terracotta felt roof, cream felt walls, a sky-blue and cream striped awning over a wide warm window with a few plain felt milk bottles (cream milk, smooth sky-blue caps) and plain milk cartons (cream with one plain sky-blue panel), and round lilac felt hydrangea bushes at both sides.
+LIGHT: soft morning sun, pale blue sky, long gentle shadows, the shop window glowing warm.
+SIGN: above the awning hangs one big flat felt signboard, facing the camera straight on (not tilted, no perspective), placed in the upper middle of the image, fully visible and in sharp focus, with wide margins around it. On the board, exactly TWO large Korean Hangul syllables made of thick cream felt: 우유 (the Korean word for 'milk'). Copy them exactly from the word reference image: 우 on the left, made of the round consonant ㅇ on top (one plain round felt circle) and ㅜ under it (one long flat bar with one short stroke hanging straight down from its middle); 유 on the right, made of the same round ㅇ on top and ㅠ under it (one long flat bar with two short strokes hanging straight down from it). They are four separate pieces of felt: leave a clear narrow gap of dark board around every piece, so that no piece touches another. Nothing else on the board. The board itself is deep navy felt.
+SCENE: MONGLE stands on the pavement in front of the milk shop, in the lower middle of the image, its whole dome leaning back a little as it looks up at the sign, eyes round.
+LAYOUT: the sign high, Mongle low, clearly apart. Keep the BOTTOM 24% of the image calm and plain (soft out-of-focus pavement) — buttons will sit there.""", REF_MILKSIGN),
+
+    # 글자 만들기(9일째) — 우유 가게 계산대의 커다란 우유 상자. 우유를 다 만들면 상자 왼쪽 반에 우유병이 선다(board9b.txt로 병만 그린다).
+    # 옆면에 손잡이 구멍이나 격자(고리 · 구멍 금지)가 생기지 않게 속이 찬 옆면으로 둔다
+    "board9": (PORTRAIT, TAIL_NO_TEXT, """PLACE: the wooden counter inside the same little milk shop. On the counter stands one big felt milk crate, much bigger than the mascot: a low, wide, open-topped crate, wider than it is tall, with plain smooth solid sky-blue felt sides (no slots, no holes, no grid) and no handles. Its front is one flat panel of warm oatmeal-cream felt with one thin sky-blue felt edge around it. Its front faces the camera perfectly straight on: no tilt, no perspective, sides vertical, bottom edge horizontal. The camera is exactly level with its top edge, so the top edge is one straight line and the inside of the crate cannot be seen at all. The front is completely EMPTY — plain even felt with no letters, patches, buttons, stitches, slots or marks. Behind the crate, the warm shop window and one wooden shelf with a few plain cream felt milk bottles with sky-blue caps, softly out of focus.
+LIGHT: soft warm morning light from the left, even across the whole front of the crate.
+SCENE: MONGLE peeks over the top edge of the crate from BEHIND it, right of the centre: only the upper half of its dome and its two round eyes show above the edge, nothing in front of its face, looking down at the empty front, curious and eager. Nothing else is in or around the crate: no milk in it yet.
+LAYOUT, from top to bottom of the image: the top 28% is the soft background with Mongle's head, with calm empty space on the LEFT half; the flat front of the crate fills from 28% to 72% of the height and about 84% of the width; the bottom 28% is the plain wooden counter top in front of the crate, a broad, calm, completely empty, evenly lit surface in honey-coloured felt-wood. Loose letters will be laid on the counter and on the front by the app, so keep both perfectly clear.""", REF_CRATE9),
+
+    # 몽글 도와주기(9일째) — 쪽지에 우유 대신 오이라고 써서 오이가 나왔다. 오이 껍질의 돌기와 씨는 점 무늬라 매끈한 줄무늬로만
+    "cucumber9": (SQUARE, TAIL_NO_TEXT, """PLACE: at the counter of the same little milk shop: a wide plain wooden counter in front, and behind it the warm shop window and one wooden shelf with a few plain cream felt milk bottles with sky-blue caps, softly out of focus.
+LIGHT: soft warm morning light.
+SCENE: MONGLE in close-up, left of the centre, filling about a third of the frame, standing on the counter with its whole dome leaning back in surprise, eyes round. On the counter right next to Mongle, to the right, exactly where a bottle of milk should be, lies one big needle-felted CUCUMBER on its side, longer than Mongle is wide: one long, gently curved, smooth deep-green felt body with a few soft lighter-green stripes running along its length, rounded ends, and at one end a short green felt stem with one small yellow felt flower. Its skin is perfectly smooth: no bumps, no spikes, no dots, no seeds, and it is whole, not sliced. It must read at once as a cucumber handed over at the counter instead of milk. Mongle stares at the cucumber, baffled, as if it had asked for something else. No other objects on the counter.
+LAYOUT: Mongle and the cucumber both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_MILKSHOP),
 }
 
 
@@ -468,6 +497,22 @@ Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, win
     "dayend7": """Image 1 is the finished picture to edit.
 
 Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips and the coffee cup on the tray, the felt ball, the ramen bowl and the book on the floor, the same sleeping mascot with its closed eyes, the same colours and evening light — and change ONE thing only: the sleeping mascot now wears one small deep-navy felt graduation cap, sitting a little tilted on the very top of its dome: a flat square top on a short round band, with one short cream wool tassel hanging down at one side. The cap is small, about half as wide as the mascot, and does not cover its closed eyes.""",
+    # 간판 장면 양옆의 수국은 작은 공이 빽빽이 모인 꽃송이라(빽빽한 점 금지) 매끈한 초록 덤불로 바꾼다. 결과는 day9 이름으로 굽는다
+    "day9b": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, milk shop, roof, deep navy signboard with its four separate cream felt letter pieces exactly as they are, striped awning, window with the milk bottles and cartons, pavement, sky and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the two lilac hydrangea bushes at both sides of the shop are replaced by plain round green felt bushes of the same size and place, with smooth even felt and no flowers, berries, balls or dots.""",
+    # 우유 상자 왼쪽 반에 우유병 넷이 선다(이 차이만 오려 화면이 피어나게 한다)
+    "board9b": """Image 1 is the finished picture to edit. Image 2 shows the milk shop of this street and its milk bottles.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, crate, empty front, sky-blue edge, counter, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the crate is now full of milk, so four plain felt milk bottles stand upright side by side inside the LEFT half of the crate, their tops rising above its top edge: round-shouldered cream felt bottles full of milk, each with one smooth sky-blue felt cap, with no labels, letters or marks. The bottles stay on the left half: they do not touch or cover any part of the mascot and do not hang over the front of the crate.""",
+    # 쪽지를 우유로 고치면 오이 대신 우유가 나온다
+    "gotmilk9": """Image 1 is the finished picture to edit. Image 2 shows the milk shop of this street and its milk bottles.
+
+Keep Image 1 exactly as it is — the same square frame, camera, counter, shop, shelf, background and light — and change TWO things only: (1) the cucumber is gone, and in its place on the counter there now stands one plain felt milk bottle, upright, about as tall as the mascot: a round-shouldered cream felt bottle full of milk with one smooth sky-blue felt cap, with no label, letters or marks. It must read at once as a bottle of milk; (2) the mascot is caught in a small happy hop just above the counter: its dome is upright instead of leaning back and squashed a little wider, with a soft shadow on the counter under it. Its eyes stay plain glossy black beads, open and round — no stars, no hearts, not closed — and it has no mouth. The joy shows only in the hop.""",
+    # 하루 끝(9일째): 같은 방 바닥에 우유병이 늘었다
+    "dayend9": """Image 1 is the finished picture to edit. Image 2 shows the milk shop of this street and its milk bottles.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips and the coffee cup on the tray, the felt ball, the ramen bowl, the book and the burger on the floor, the same sleeping mascot with its graduation cap and closed eyes, the same colours and evening light — and change ONE thing only: on the wooden floor to the right of the ramen bowl, in front of the tray, there now stands one small plain felt milk bottle, about as tall as the coffee cup: a round-shouldered cream felt bottle full of milk with one smooth sky-blue felt cap, with no label, letters or marks.""",
 }
 
 

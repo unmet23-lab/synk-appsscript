@@ -163,6 +163,8 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
 .map .mg{position:absolute;width:0;height:0;transform-origin:0 0}
 .map .mg img{position:absolute;left:0;bottom:-1px;display:block;height:auto;max-width:none}
 .map .mg i{position:absolute;left:-46px;top:-11px;width:92px;height:20px;background:radial-gradient(closest-side,rgba(62,34,32,.82),rgba(62,34,32,.44) 55%,rgba(62,34,32,0))}
+/* 몽글 층: 둘째 주 길에서는 몽글보다 앞에 선 덤불과 버스 자리를 가린다(지도와 같은 크기의 알파 그림) */
+.map .mgw{position:absolute;inset:0;pointer-events:none;-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 /* 머리글은 흰 카드 대신 가 화면처럼 하늘 위에 바로 쓴다(이은 판 미학 맹검: 카드가 장면을 가렸다, 12-04) */
 .a-top.b .brand{font-size:46px;margin-top:12px}
 .a-top.b .say{margin-top:10px;white-space:pre-line}
@@ -239,6 +241,9 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
 /* 버스: 다 만들면 판 뒤로 왼쪽에서 짧게 미끄러져 들어와 선다(크게 움직이지 않는다) */
 .play .bl.bus{transform:translateX(-40px);transform-origin:50% 100%;transition:opacity .4s ease,transform 1s cubic-bezier(.22,1,.36,1)}
 .play .bl.bus.on{transform:none}
+/* 우유병은 상자 안에서 하나씩 솟아오른다: 병 그림의 아래 끝이 곧 상자 위 가장자리라, 내려간 만큼 아래를 가려 상자 밖으로 삐져나오지 않게 한다 */
+.play .bl.milk{transform:translateY(100%);clip-path:inset(0 0 100% 0);transition:opacity .2s ease,transform .62s cubic-bezier(.25,1,.4,1),clip-path .62s cubic-bezier(.25,1,.4,1)}
+.play .bl.milk.on{transform:none;clip-path:inset(0)}
 .play .ob{position:absolute;display:block;height:auto;filter:drop-shadow(0 5px 5px rgba(74,40,16,.4));transition:opacity .25s}
 .blk{position:absolute}
 .blk canvas{position:absolute;left:0;top:0;filter:drop-shadow(0 1px 0 rgba(60,24,12,.45)) drop-shadow(0 2px 2px rgba(74,40,16,.28))}
@@ -423,8 +428,8 @@ const ye=x=>(x.charCodeAt(x.length-1)-0xAC00)%28?'이에요':'예요';
 const T={
 en:{a_say:'You just landed in Seoul. Read your first sign today.',tapStart:'Tap to start',cueSub:'Day 1, 5 min',already:'I can read Hangul',min5:'5 min',dayN:n=>`Day ${n}`,start:n=>`Start Day ${n}`,replay:n=>`Replay Day ${n}`,
 places:['Bag shop','Bakery','Flower shop','Café','Ramen shop','Bookshop','School','Bus stop','Milk shop','Pizza place','Pharmacy','Cake shop','Toast stall','University'],goTo:['To the bag shop','To the bakery','To the flower shop','To the café','To the ramen shop','To the bookshop','To the school','To the bus stop','To the milk shop','To the pizza place','To the pharmacy','To the cake shop','To the toast stall','To the university'],opensOn:n=>`Opens on Day ${n}.`,tomorrow:'Tomorrow',nextStreet:'New street',
-mapSay:['One sign a day.\nThe whole street in a week.','You can read 가 now.','It smells like bread.','You can read 빵 and 가방 now.','The tulips just came in.','You can read 꽃 now.','The café just opened.','You can read 커피 now.','The ramen is on the boil.','You can read 라면 now.','New books just came in.','You can read 책 now.','Last sign of the week: the school.','You can read the whole street now.\nTomorrow, a new street.','A new street, seven new signs.\nStart at the bus stop.','You can read 버스 now.'],
-cSay:{1:['Today, read the first letter of this sign.','You read the first letter, 가.','Now you can read this whole sign.'],2:['Today, read this whole sign.','You read this whole sign.'],3:['Today, read this whole sign.','You read this whole sign.'],4:['Today, read this whole sign.','You read this whole sign.'],5:['Today, read this whole sign.','You read this whole sign.'],6:['Today, read this whole sign.','You read this whole sign.'],7:['Today, read this whole sign.','You read this whole sign.'],8:['Today, read this whole sign.','You read this whole sign.']},
+mapSay:['One sign a day.\nThe whole street in a week.','You can read 가 now.','It smells like bread.','You can read 빵 and 가방 now.','The tulips just came in.','You can read 꽃 now.','The café just opened.','You can read 커피 now.','The ramen is on the boil.','You can read 라면 now.','New books just came in.','You can read 책 now.','Last sign of the week: the school.','You can read the whole street now.\nTomorrow, a new street.','A new street, seven new signs.\nStart at the bus stop.','You can read 버스 now.','Fresh milk just came in.','You can read 우유 now.'],
+cSay:{1:['Today, read the first letter of this sign.','You read the first letter, 가.','Now you can read this whole sign.'],2:['Today, read this whole sign.','You read this whole sign.'],3:['Today, read this whole sign.','You read this whole sign.'],4:['Today, read this whole sign.','You read this whole sign.'],5:['Today, read this whole sign.','You read this whole sign.'],6:['Today, read this whole sign.','You read this whole sign.'],7:['Today, read this whole sign.','You read this whole sign.'],8:['Today, read this whole sign.','You read this whole sign.'],9:['Today, read this whole sign.','You read this whole sign.']},
 street:'Back to the street',night:'Preview: skipping the night',nightNew:'Preview: skipping the night.\nTomorrow, the bus takes you to a\u00a0new\u00a0street.',endPrev:'This preview ends here.',
 introSay:"Mongle can't read this sign yet.",introBody:'Tap the glowing letter to learn it. About 5 minutes.',
 next:'Next',listen:'Listen',newLetter:'New letter',aSay:'This is ㅏ. It sounds like a.',aBody:'Like the a in father. Its short stroke points right.',
@@ -433,7 +438,7 @@ build:'Build a letter',gaSay:'Drag ㄱ next to ㅏ.',gaBody:"It's the same ㄱ. 
 write:'Write',trSay:'Trace 가 with your finger.',clear:'Clear',trDone:"That's 가. Nicely done.",
 hear:'Listen',liSay:'Which one did you hear?',again:'Play again',right:x=>`Yes, that's ${x}.`,wrong:x=>`That one is ${x}. Listen again.`,
 teach:'Fix the note',teSay:'Mongle asked for a\xa0bag and got a\xa0moth.',wrote:"Mongle's note",fix:'Which piece makes it 가방?',fixDone:'Hear the new word.',fixedLbl:'All fixed',teRight:'Now it says 가방. Mongle gets its bag.',teWrong:"That's the piece Mongle used. It sounds like n.",want:'gabang',glossBefore:'moth',glossAfter:'bag',
-sgAsk:['How do you read this letter?','How do you read this sign?'],ear:n=>`Sound ${n}`,earHow:'Tap to hear. Your last tap is your answer.',earOk:'Pick Sound 1 or 2',earIs:n=>`It's Sound ${n}`,earNo:x=>`That was ${x}. Try the other one.`,why:{'나':"That was 나. It has ㄴ, but the sign doesn't.",'방':'That was 방. It has one ㅂ, but the sign has two.','공':"That was 공. It has ㅇ, but the sign doesn't.",'코피':"That was 코피. It has ㅗ, but the sign doesn't.",'가면':"That was 가면. It has ㄱ, but the sign doesn't.",'채':"That was 채. The sign has ㄱ at the bottom, but 채 doesn't.",'하교':"That was 하교. The sign has ㄱ under 하, but 하교 doesn't.",'버거':"That was 버거. It has ㄱ, but the sign doesn't."},sgSay:'You read 가, the first letter of 가방.',sgBody:'가방 means bag.',notYet:'You learn this one tomorrow.',
+sgAsk:['How do you read this letter?','How do you read this sign?'],ear:n=>`Sound ${n}`,earHow:'Tap to hear. Answer with the button below.',earOk:'Pick Sound 1 or 2',earIs:n=>`It's Sound ${n}`,earNo:x=>`That was ${x}. Try the other one.`,why:{'나':"That was 나. It has ㄴ, but the sign doesn't.",'방':'That was 방. It has one ㅂ, but the sign has two.','공':"That was 공. It has ㅇ, but the sign doesn't.",'코피':"That was 코피. It has ㅗ, but the sign doesn't.",'가면':"That was 가면. It has ㄱ, but the sign doesn't.",'채':"That was 채. The sign has ㄱ at the bottom, but 채 doesn't.",'하교':"That was 하교. The sign has ㄱ under 하, but 하교 doesn't.",'버거':"That was 버거. It has ㄱ, but the sign doesn't.",'오이':"That was 오이. It has ㅗ and ㅣ, but the sign doesn't."},sgSay:'You read 가, the first letter of 가방.',sgBody:'가방 means bag.',notYet:'You learn this one tomorrow.',
 endSay:n=>`Day ${n} done`,canReadNow:'You can read now',
 warmLbl:"Yesterday's letters",bSay:'This is ㅂ. It sounds like b.',bBody:'Its shape is a basket, 바구니 in Korean.',
 ngSay:'At the bottom, ㅇ sounds like ng.',ngBody:'Its shape is a ball, 공 in Korean. Listen to how 공 ends.',
@@ -479,11 +484,18 @@ seuSay:'Put ㅅ on top, and ㅡ under it.',seuDone:'You made 스.',seuNote:'Like
 beoSay:'You know 버. Put it in front.',beoDone:'버스 means bus.',
 te8Say:'Mongle asked for the bus and got a\xa0burger.',burger:'burger',bus:'bus',fix8:'Which two pieces make it 버스?',te8Right:'Now it says 버스. Here\u00a0comes the bus.',te8Wrong:'ㅣ stands up. 스 needs it lying down, as ㅡ.',want8:'beoseu',
 sg8Say:'You read the whole sign, 버스.',sg8Body:'버스 means bus. An s at the end of an English word often becomes 스 in Korean.',
+uAsk:'Tap ㅗ to flip it over.',uSay:'This is ㅜ. It sounds like oo.',uBody:'Like the oo in moon. Push your lips forward, rounder than for ㅗ. Its short stroke points down.',
+yuAsk:'Tap ㅜ to split its short stroke.',yuSay:'This is ㅠ. It sounds like yu.',yuBody:"It's ㅜ with a quick y in front, like the word\u00a0you. Its two short strokes point down.",
+ngAsk9:'Tap ㅇ to put it on top of ㅜ.',ngSay9:'At the start, ㅇ is silent.',ngBody9:'At the bottom of 방, it sounded like ng. At the start, it only holds the place. 우 sounds like ㅜ.',
+uSay2:'Put ㅇ on top, and ㅜ under it.',uDone:'You made 우.',uNote:'Like ㅗ and ㅡ, ㅜ goes below, not beside.',
+yuSay2:'Put ㅠ under the new ㅇ.',uyuDone:'우유 means milk.',uyuNote:'A syllable that starts with a vowel sound always gets a silent ㅇ in front.',
+te9Say:'Mongle asked for milk and got a\xa0cucumber.',cucumber:'cucumber',milk:'milk',fix9:'Which two pieces make it 우유?',te9Right:'Now it says 우유. Here\u00a0is the milk.',te9Wrong:'ㅛ points up. 유 needs its two short strokes pointing down, as ㅠ.',want9:'uyu',
+sg9Say:'You read the whole sign, 우유.',sg9Body:'우유 means milk. The other sound, 오이, means cucumber.',silent:'silent',
 hoSay:'Already reading Hangul?',hoBody:'Then SYNK WORLD is your next step. Learn real conversation through drama scenes, up to TOPIK level 4. Your account and progress come with you.',hoGo:'Open SYNK WORLD',hoStay:'Stay here',hoMock:'In the real app, SYNK WORLD opens here with your account.',back:'Back'},
 ko:{a_say:'서울에 막 도착했어요. 오늘 첫 간판을 읽어요.',tapStart:'눌러서 시작해요',cueSub:'1일째, 5분',already:'한글을 읽을 줄 알아요',min5:'5분',dayN:n=>`${n}일째`,start:n=>`${n}일째 시작`,replay:n=>`${n}일째 다시 하기`,
 places:['가방 가게','빵집','꽃집','카페','라면집','책방','학교','버스 정류장','우유 가게','피자 가게','약국','케이크 가게','토스트 가게','대학교'],goTo:['가방 가게로 가기','빵집으로 가기','꽃집으로 가기','카페로 가기','라면집으로 가기','책방으로 가기','학교로 가기','버스 정류장으로 가기','우유 가게로 가기','피자 가게로 가기','약국으로 가기','케이크 가게로 가기','토스트 가게로 가기','대학교로 가기'],opensOn:n=>`${n}일째에 열려요.`,tomorrow:'내일',nextStreet:'새 거리',
-mapSay:['하루에 간판 하나,\n일주일이면 이 길을 다 읽어요.','이제 가를 읽을 수 있어요.','어디서 빵 냄새가 나요.','이제 빵과 가방을 읽을 수 있어요.','꽃집에 튤립이 들어왔어요.','이제 꽃을 읽을 수 있어요.','카페가 막 문을 열었어요.','이제 커피를 읽을 수 있어요.','라면 끓는 냄새가 나요.','이제 라면을 읽을 수 있어요.','책방에 새 책이 들어왔어요.','이제 책을 읽을 수 있어요.','이번 주 마지막 간판은 학교예요.','이제 이 길을 다 읽을 수 있어요.\n내일은 새 거리예요.','새 거리, 새 간판 일곱 개.\n버스 정류장부터 읽어요.','이제 버스를 읽을 수 있어요.'],
-cSay:{1:['오늘은 이 간판의 첫 글자를 읽어요.','이 간판의 첫 글자, 가를 읽었어요.','이제 이 간판을 다 읽을 수 있어요.'],2:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],3:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],4:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],5:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],6:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],7:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],8:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.']},
+mapSay:['하루에 간판 하나,\n일주일이면 이 길을 다 읽어요.','이제 가를 읽을 수 있어요.','어디서 빵 냄새가 나요.','이제 빵과 가방을 읽을 수 있어요.','꽃집에 튤립이 들어왔어요.','이제 꽃을 읽을 수 있어요.','카페가 막 문을 열었어요.','이제 커피를 읽을 수 있어요.','라면 끓는 냄새가 나요.','이제 라면을 읽을 수 있어요.','책방에 새 책이 들어왔어요.','이제 책을 읽을 수 있어요.','이번 주 마지막 간판은 학교예요.','이제 이 길을 다 읽을 수 있어요.\n내일은 새 거리예요.','새 거리, 새 간판 일곱 개.\n버스 정류장부터 읽어요.','이제 버스를 읽을 수 있어요.','우유 가게에 새 우유가 들어왔어요.','이제 우유를 읽을 수 있어요.'],
+cSay:{1:['오늘은 이 간판의 첫 글자를 읽어요.','이 간판의 첫 글자, 가를 읽었어요.','이제 이 간판을 다 읽을 수 있어요.'],2:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],3:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],4:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],5:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],6:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],7:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],8:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],9:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.']},
 street:'길로 돌아가기',night:'시안이라 하룻밤을 바로 넘길게요',nightNew:'시안이라 하룻밤을 바로 넘길게요.\n내일은 버스를 타고 새 거리로 가요.',endPrev:'이 시안은 여기까지예요.',
 introSay:'몽글은 이 간판을 아직 못 읽어요.',introBody:'반짝이는 글자를 눌러 배워 봐요. 5분쯤 걸려요.',
 next:'다음',listen:'듣기',newLetter:'새 글자',aSay:'ㅏ예요. 아 소리가 나요.',aBody:'짧은 획이 오른쪽을 가리켜요.',
@@ -492,7 +504,7 @@ build:'글자 만들기',gaSay:'ㄱ을 끌어 ㅏ 옆에 놓아요.',gaBody:'같
 write:'쓰기',trSay:'손가락으로 가를 따라 써요.',clear:'지우기',trDone:'가를 썼어요. 잘했어요.',
 hear:'듣기',liSay:'들린 글자를 골라요.',again:'다시 듣기',right:x=>`맞아요, ${x}${ye(x)}.`,wrong:x=>`그건 ${x}${ye(x)}. 다시 들어 봐요.`,
 teach:'메모 고치기',teSay:'가방을 달랬는데 나방이 왔어요.',wrote:'몽글의 메모',fix:'어떤 조각이면 가방이 될까요?',fixDone:'바뀐 낱말을 들어 봐요.',fixedLbl:'다 고쳤어요',teRight:'이제 가방이에요. 몽글이 가방을 받았어요.',teWrong:'그건 몽글이 쓴 조각이에요. 느 소리가 나요.',want:'가방',glossBefore:'moth',glossAfter:'bag',
-sgAsk:['이 글자는 어떻게 읽을까요?','이 간판은 어떻게 읽을까요?'],ear:n=>`소리 ${n}`,earHow:'누르면 들리고, 누른 소리가 답이 돼요.',earOk:'소리 1이나 2를 골라요',earIs:n=>`소리 ${n}${n===1?'이에요':'예요'}`,earNo:x=>`그건 ${x}${ye(x)}. 다른\u00a0소리를 골라 봐요.`,why:{'나':'그건 나예요. 나에는 ㄴ이 있는데 간판에는 없어요.','방':'그건 방이에요. 방에는 ㅂ이 하나인데 간판에는 둘이에요.','공':'그건 공이에요. 공에는 ㅇ이 있는데 간판에는 없어요.','코피':'그건 코피예요. 코피에는 ㅗ가 있는데 간판에는 없어요.','가면':'그건 가면이에요. 가면에는 ㄱ이 있는데 간판에는 없어요.','채':'그건 채예요. 간판에는 아래에 ㄱ이 있는데 채에는 없어요.','하교':'그건 하교예요. 간판에는 하 아래에 ㄱ이 있는데 하교에는 없어요.','버거':'그건 버거예요. 버거에는 ㄱ이 있는데 간판에는 없어요.'},sgSay:'가방의 첫 글자, 가를 읽었어요.',sgBody:'가방은 bag이라는 뜻이에요.',notYet:'이 글자는 내일 배워요.',
+sgAsk:['이 글자는 어떻게 읽을까요?','이 간판은 어떻게 읽을까요?'],ear:n=>`소리 ${n}`,earHow:'누르면 들려요. 답은 아래 단추로 해요.',earOk:'소리 1이나 2를 골라요',earIs:n=>`소리 ${n}${n===1?'이에요':'예요'}`,earNo:x=>`그건 ${x}${ye(x)}. 다른\u00a0소리를 골라 봐요.`,why:{'나':'그건 나예요. 나에는 ㄴ이 있는데 간판에는 없어요.','방':'그건 방이에요. 방에는 ㅂ이 하나인데 간판에는 둘이에요.','공':'그건 공이에요. 공에는 ㅇ이 있는데 간판에는 없어요.','코피':'그건 코피예요. 코피에는 ㅗ가 있는데 간판에는 없어요.','가면':'그건 가면이에요. 가면에는 ㄱ이 있는데 간판에는 없어요.','채':'그건 채예요. 간판에는 아래에 ㄱ이 있는데 채에는 없어요.','하교':'그건 하교예요. 간판에는 하 아래에 ㄱ이 있는데 하교에는 없어요.','버거':'그건 버거예요. 버거에는 ㄱ이 있는데 간판에는 없어요.','오이':'그건 오이예요. 오이에는 ㅗ와 ㅣ가 있는데 간판에는 없어요.'},sgSay:'가방의 첫 글자, 가를 읽었어요.',sgBody:'가방은 bag이라는 뜻이에요.',notYet:'이 글자는 내일 배워요.',
 endSay:n=>`${n}일째 끝`,canReadNow:'이제 읽을 수 있어요',
 warmLbl:'어제 글자',bSay:'ㅂ이에요. 브 소리가 나요.',bBody:'바구니처럼 생겼어요.',
 ngSay:'글자 아래의 ㅇ은 콧소리가 나요.',ngBody:'공처럼 생겼어요. 공의 끝소리를 들어 봐요.',
@@ -538,6 +550,13 @@ seuSay:'ㅅ은 위에, ㅡ는 그 아래에 놓아요.',seuDone:'스를 만들�
 beoSay:'버는 이미 알아요. 스 앞에 붙여요.',beoDone:'버스는 bus라는 뜻이에요.',
 te8Say:'버스를 타려다 버거를 받았어요.',burger:'burger',bus:'bus',fix8:'어떤 조각 둘이면 버스가 될까요?',te8Right:'이제 버스예요. 버스가 왔어요.',te8Wrong:'ㅣ는 서 있어요. 스에는 누운 ㅡ가 들어가요.',want8:'버스',
 sg8Say:'간판을 다 읽었어요. 버스예요.',sg8Body:'버스는 bus라는 뜻이에요. 영어 낱말 끝의 s는 한국어에서 흔히 스가 돼요.',
+uAsk:'ㅗ를 눌러 뒤집어 봐요.',uSay:'ㅜ예요. 우 소리가 나요.',uBody:'입술을 ㅗ보다 더 동그랗게 앞으로 내밀어요. 짧은 획이 아래를 가리켜요.',
+yuAsk:'ㅜ를 눌러 짧은 획을 둘로 나눠 봐요.',yuSay:'ㅠ예요. 유 소리가 나요.',yuBody:'ㅜ 앞에 짧은 이 소리가 붙어요. 짧은 획 둘이 아래를 가리켜요.',
+ngAsk9:'ㅇ을 눌러 ㅜ 위에 올려 봐요.',ngSay9:'글자 처음에 온 ㅇ은 소리가 없어요.',ngBody9:'방의 아래에서는 콧소리가 났어요. 처음에 오면 자리만 지켜요. 우는 ㅜ 소리 그대로예요.',
+uSay2:'ㅇ은 위에, ㅜ는 그 아래에 놓아요.',uDone:'우를 만들었어요.',uNote:'ㅜ도 ㅗ, ㅡ처럼 옆이 아니라 아래에 놓여요.',
+yuSay2:'새로 온 ㅇ 아래에 ㅠ를 놓아요.',uyuDone:'우유는 milk라는 뜻이에요.',uyuNote:'모음 소리로 시작하는 글자는 늘 앞에 소리 없는 ㅇ을 붙여요.',
+te9Say:'우유를 달랬는데 오이가 왔어요.',cucumber:'cucumber',milk:'milk',fix9:'어떤 조각 둘이면 우유가 될까요?',te9Right:'이제 우유예요. 우유가 나왔어요.',te9Wrong:'ㅛ는 짧은 획 둘이 위를 가리켜요. 유에는 아래를 가리키는 ㅠ가 들어가요.',want9:'우유',
+sg9Say:'간판을 다 읽었어요. 우유예요.',sg9Body:'우유는 milk라는 뜻이에요. 다른 소리였던 오이는 cucumber예요.',silent:'소리 없음',
 hoSay:'한글을 이미 읽나요?',hoBody:'그럼 SYNK WORLD가 다음 걸음이에요. 드라마 장면으로 실제 회화를 배우고 TOPIK 4급까지 가요. 계정과 기록은 그대로 이어져요.',hoGo:'SYNK WORLD 열기',hoStay:'여기 있을게요',hoMock:'실제 앱에서는 여기서 계정 그대로 SYNK WORLD가 열려요.',back:'돌아가기'}
 };
 
@@ -555,27 +574,31 @@ const MAP={x:-40.8,y:163.8,w:453.5,h:680.2};
    여덟째 날 아침에는 버스에서 내려 정류장 의자 앞까지 걷는다. 아홉째 날부터의 자리(MG2 · PIN2 · TAG2의 둘째 칸부터)는 그날을 만들 때 맞춘다 */
 const PLACES2=[[85,77.5],[26.4,67.8],[74.7,51],[28,46],[73.3,28],[24,26.7],[31,14.3]];
 const LIT2=[[72,86],[26.5,74],[75,57],[28,52],[74,33],[24,31],[32,17]];
-const MG2=[[70,96.5,1],[47,79,.84],[48,61,.74],[47,52,.67],[49,38,.6],[43,30,.56],[33,18,.5]],ROAD2={1:[[53,96.4],[58,97.2],[64,97.2],[70,96.5]]};
-const PIN2=[[55.5,74.2],[50,72],[60,55],[45,50],[55,36],[45,32],[45,20]],TAG2={1:[25,80.5],2:[75,59],3:[27,55],4:[74,36],5:[24,33],6:[32,21]};
+const MG2=[[70,96.5,1],[52,77.1,.83],[48,61,.74],[47,52,.67],[49,38,.6],[43,30,.56],[33,18,.5]],ROAD2={1:[[53,96.4],[58,97.2],[64,97.2],[70,96.5]],
+  // 정류장 의자 앞에서 우유 가게 옆 길까지: 서 있는 버스 앞을 지나 왼쪽 끝을 돌아 버스 뒤쪽 길로 오른다(다섯째 걸음부터 버스 뒤)
+  // 끝자리는 화분을 지난 자갈길(화분 위에 서면 그림자가 묻혀 떠 보였다, 아홉째 날 맹검)
+  2:[[70,96.5],[61.5,98.4],[50,99.1],[37,98.8],[25.5,97.4],[21.8,91],[31,85.5],[41,81.4],[52,77.1]]};
+const PIN2=[[55.5,74.2],[53,66.4],[60,55],[45,50],[55,36],[45,32],[45,20]],TAG2={1:[25,80.5],2:[75,59],3:[27,55],4:[74,36],5:[24,33],6:[32,21]};
 /* 거리 한 벌: 그림, 간판 자리, 켜지는 글자(날마다 묶음), 막 마친 날 켜지며 나는 소리, 다 읽은 날 차례로 환해지는 묶음 */
 const WK=[{img:'street',sign:'street',places:PLACES,lit:LIT,mg:MG,road:ROAD,pin:PIN,tag:TAG,s0:1,
     lits:[['litGa'],['litPpang','litBang'],['litKkot'],['litKeopi'],['litRamyeon'],['litChaek'],['litHakgyo']],
     snd:[[['litGa','ga']],[['litPpang','bbang'],['litBang','gabang']],[['litKkot','kkot']],[['litKeopi','keopi']],[['litRamyeon','ramyeon']],[['litChaek','chaek']],[['litHakgyo','hakgyo']]],
     wave:[['litGa','litBang'],['litPpang'],['litKkot'],['litKeopi'],['litRamyeon'],['litChaek'],['litHakgyo']]},
-  {img:'street2',sign:'street2',places:PLACES2,lit:LIT2,mg:MG2,road:ROAD2,pin:PIN2,tag:TAG2,s0:1,
+  {img:'street2',sign:'street2',places:PLACES2,lit:LIT2,mg:MG2,road:ROAD2,pin:PIN2,tag:TAG2,s0:1,hide:['hideA','hideB'],behind:{2:5},
     lits:[['litBeoseu'],['litUyu'],['litPija'],['litYakguk'],['litKeikeu'],['litToseuteu'],['litDaehakgyo']],
-    snd:[[['litBeoseu','beoseu']]],
+    snd:[[['litBeoseu','beoseu']],[['litUyu','uyu']]],
     wave:[['litBeoseu'],['litUyu'],['litPija'],['litYakguk'],['litKeikeu'],['litToseuteu'],['litDaehakgyo']]}];
 const litOf=d=>d>7?LIT2[d-8]:LIT[d-1];
 const FLOW={1:['intro','meetA','meetG','buildGa','buildNa','trace','listen','teach','sign','end'],2:['warm','meetB','meetNg','build2','puff','listen2','teach2','sign2','end2'],
   3:['warm3','meetO','meetCh','build3','teach3','sign3','end3'],4:['warm4','meetEo','meetK','meetP','build4','teach4','sign4','end4'],
   5:['warm5','meetYeo','meetR','meetM','build5','teach5','sign5','end5'],6:['warm6','meetCh6','meetAe','build6','teach6','sign6','end6'],
-  7:['warm7','meetYo','meetH','build7','teach7','sign7','end7'],8:['warm8','meetS','meetEu','build8','teach8','sign8','end8']};
-const STEPS={1:FLOW[1].slice(1,8),2:FLOW[2].slice(0,7),3:FLOW[3].slice(0,5),4:FLOW[4].slice(0,6),5:FLOW[5].slice(0,6),6:FLOW[6].slice(0,5),7:FLOW[7].slice(0,5),8:FLOW[8].slice(0,5)};
+  7:['warm7','meetYo','meetH','build7','teach7','sign7','end7'],8:['warm8','meetS','meetEu','build8','teach8','sign8','end8'],
+  9:['warm9','meetU','meetNg9','build9','teach9','sign9','end9']};
+const STEPS={1:FLOW[1].slice(1,8),2:FLOW[2].slice(0,7),3:FLOW[3].slice(0,5),4:FLOW[4].slice(0,6),5:FLOW[5].slice(0,6),6:FLOW[6].slice(0,5),7:FLOW[7].slice(0,5),8:FLOW[8].slice(0,5),9:FLOW[9].slice(0,5)};
 /* 세 화면이 맡는 순간: 가는 앱을 처음 여는 날, 나는 그 뒤로 늘 첫 화면, 다는 나에서 오늘 가게를 눌렀을 때.
    쪽의 휴대폰 세 대는 각각 그 순간에서 시작하고, 어느 휴대폰이든 끝까지 이어진다.
-   나는 첫 주 일곱 간판을 다 읽은 저녁(새 거리 이름표가 보이는 때), 다는 둘째 주 첫날의 오늘 한 장에서 시작한다 */
-const OPEN={a:{at:'title',day:1},b:{at:'map',day:7,done:true,shown:{lit7:1}},c:{at:'card',day:8}};
+   나는 둘째 주 둘째 날 아침(몽글이 정류장에서 우유 가게까지 걸어오는 때), 다는 그날의 오늘 한 장에서 시작한다 */
+const OPEN={a:{at:'title',day:1},b:{at:'map',day:9},c:{at:'card',day:9}};
 /* 글자를 이루는 조각: [글자, 소리, 이미 아는 조각인지]. 맨 끝이 완성된 글자다. 다 화면과 글자 만들기의 결과가 함께 쓴다 */
 const EQ={가:[['ㄱ','g'],['ㅏ','a'],['가','ga']],나:[['ㄴ','n'],['ㅏ','a'],['나','na']],방:[['ㅂ','b'],['ㅏ','a',1],['ㅇ','ang'],['방','bang']],빵:[['ㅃ','bb'],['ㅏ','a',1],['ㅇ','ang'],['빵','bbang']],
   공:[['ㄱ','g',1],['ㅗ','o'],['ㅇ','ang',1],['공','gong']],꽃:[['ㄲ','kk'],['ㅗ','o'],['ㅊ','at'],['꽃','kkot']],
@@ -583,13 +606,16 @@ const EQ={가:[['ㄱ','g'],['ㅏ','a'],['가','ga']],나:[['ㄴ','n'],['ㅏ','a'
   라:[['ㄹ','r'],['ㅏ','a',1],['라','ra']],면:[['ㅁ','m'],['ㅕ','yeo'],['ㄴ','an',1],['면','myeon']],라면:[['라','ra'],['면','myeon'],['라면','ramyeon']],
   채:[['ㅊ','ch',1],['ㅐ','ae'],['채','chae']],책:[['ㅊ','ch',1],['ㅐ','ae'],['ㄱ','ak',1],['책','chaek']],
   학:[['ㅎ','h'],['ㅏ','a',1],['ㄱ','ak',1],['학','hak']],교:[['ㄱ','g',1],['ㅛ','yo'],['교','gyo']],학교:[['학','hak'],['교','gyo'],['학교','hakgyo']],
-  버:[['ㅂ','b',1],['ㅓ','eo',1],['버','beo']],스:[['ㅅ','s'],['ㅡ','eu'],['스','seu']],버스:[['버','beo'],['스','seu'],['버스','beoseu']]};
+  버:[['ㅂ','b',1],['ㅓ','eo',1],['버','beo']],스:[['ㅅ','s'],['ㅡ','eu'],['스','seu']],버스:[['버','beo'],['스','seu'],['버스','beoseu']],
+  // 앞자리의 ㅇ은 소리가 없다(소리 열쇠 nil: 누르면 아무 소리도 나지 않고, 풀이 줄에는 「소리 없음」을 적는다)
+  우:[['ㅇ','nil',1],['ㅜ','u'],['우','u']],유:[['ㅇ','nil',1],['ㅠ','yu'],['유','yu']],우유:[['우','u'],['유','yu'],['우유','uyu']]};
 const ROMA={ang:'ng',at:'t',an:'n',ak:'k'}; // 글자 아래에 놓일 때 나는 소리
 let LANG='en',MUTED=false;
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const play=k=>{if(MUTED||!SND[k])return;try{const a=new Audio(SND[k]);a.play().catch(()=>{})}catch(e){}};
 const later=(f,ms)=>setTimeout(f,ms);
+const hideCss=k=>`-webkit-mask-image:url(${IMG[k]});mask-image:url(${IMG[k]})`;
 const box=o=>`left:${o.l}%;top:${o.t}%;width:${o.w}%;height:${o.h}%`;
 const SPK='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9.5h3.6L12.5 5.6v12.8L7.6 14.5H4z" fill="currentColor"/><path d="M15.6 9.2c.9.8 1.4 1.8 1.4 2.8s-.5 2-1.4 2.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
 const XI='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
@@ -654,7 +680,13 @@ function glyphs(parts,px,w,h){const c=document.createElement('canvas');c.width=M
   for(const[ch,col,sub]of parts){g.fillStyle=col;g.fillText(ch,x,h/2+px*.03);const adv=g.measureText(ch).width;
     // sub: 그 음절에서 한 덩이(아래 또는 오른쪽 모음)만 다른 색으로 덧칠한다. idx를 주면 chunks() 차례(왼쪽부터, 받침은 맨 끝)의 그 덩이들을 칠한다(면의 ㅕ와 ㄴ)
     // at: 작은 크기에서 낱자끼리 닿아 한 덩이로 잡히는 음절(SUIT의 채 · 책은 ㅊ과 ㅐ가 닿는다)은 그 큰 크기에서 가른 덩이를 줄여 덧칠한다
-    if(sub){const S=Math.ceil(px*1.6),R=sub.at?sub.at/px:1,P=chunks(ch,px*R,sub.col,S*R),k=sub.pick==='bottom'?3:2;
+    // neck: 위 ㅇ과 아래 모음이 어느 크기에서나 붙어 한 덩이로 잡히는 음절(SUIT의 오)은 ㅇ의 구멍이 끝난 뒤 처음 잘록해지는 줄부터 아래만 덧칠한다
+    if(sub&&sub.neck){const T=document.createElement('canvas');T.width=c.width;T.height=c.height;const q=T.getContext('2d');q.scale(DPR,DPR);q.font=g.font;q.textBaseline='middle';q.fillStyle=sub.col;q.fillText(ch,x,h/2+px*.03);
+      const X0=Math.max(0,Math.floor(x*DPR)),X1=Math.min(T.width,Math.ceil((x+adv)*DPR)),W=X1-X0,d=q.getImageData(X0,0,W,T.height).data,rows=[];
+      for(let y=0;y<T.height;y++){let runs=0,n=0,on=false;for(let i=0;i<W;i++){const a=d[(y*W+i)*4+3]>110;if(a){n++;if(!on)runs++}on=a}rows.push([runs,n])}
+      let y=rows.findIndex(v=>v[0]>=2);while(y>=0&&y<rows.length&&rows[y][0]>=2)y++;let wide=0;for(let k=0;k<y;k++)wide=Math.max(wide,rows[k][1]);while(y>0&&y<rows.length&&rows[y][1]>wide*.5)y++;
+      if(y>0&&y<rows.length){q.clearRect(0,0,w,y/DPR);g.drawImage(T,0,0,w,h)}}
+    else if(sub){const S=Math.ceil(px*1.6),R=sub.at?sub.at/px:1,P=chunks(ch,px*R,sub.col,S*R),k=sub.pick==='bottom'?3:2;
       const pk=sub.idx?sub.idx.map(i=>P[i]).filter(Boolean):[P.reduce((a,b)=>b.box[k]>a.box[k]?b:a)];
       if(R===1)pk.forEach(v=>g.drawImage(v.c,x+adv/2-S/2,h/2-S/2,S,S));
       else{const T=document.createElement('canvas');T.width=c.width;T.height=c.height;const q=T.getContext('2d');q.scale(DPR,DPR);
@@ -720,7 +752,7 @@ function Phone(fig){
   const top=at=>{const s=STEPS[st.lesson],i=s.indexOf(at);return`<button class="x" data-x aria-label="Close">${XI}</button><div class="prog"><b style="width:${((i+1)/s.length*100).toFixed(1)}%"></b></div>`};
   // 글자를 이루는 조각들과 완성된 글자: 누르면 저마다 소리가 난다. did면 완성된 글자도 버터 바탕, cap이면 조각마다 소리를 적는다
   // 두 글자 낱말(커피)은 맨 끝 칸을 가로로 길게 두고, 줄이 넘치지 않게 작은 칸으로 그린다
-  const eqRow=(ch,did,cap)=>{const q=EQ[ch],n=q.length,w2=q[n-1][0].length>1;return`<div class="c-eq${n>3||w2?' four':''}${cap?' cap':''}">${q.map(([c,s,on],i)=>(i?`<i>${i===n-1?'=':'+'}</i>`:'')+`<button class="cj${on||(did&&i===n-1)?' did':''}${c.length>1?' w2':''}" data-snd="${s}" data-g="${c}" aria-label="${c}">${cap?`<small>${ROMA[s]||s}</small>`:''}</button>`).join('')}</div>`};
+  const eqRow=(ch,did,cap)=>{const q=EQ[ch],n=q.length,w2=q[n-1][0].length>1;return`<div class="c-eq${n>3||w2?' four':''}${cap?' cap':''}">${q.map(([c,s,on],i)=>(i?`<i>${i===n-1?'=':'+'}</i>`:'')+`<button class="cj${on||(did&&i===n-1)?' did':''}${c.length>1?' w2':''}" data-snd="${s}" data-g="${c}" aria-label="${c}">${cap?`<small>${s==='nil'?esc(t().silent):ROMA[s]||s}</small>`:''}</button>`).join('')}</div>`};
   const eqDraw=r=>r.querySelectorAll('.cj').forEach(b=>{const four=b.parentNode.classList.contains('four'),on=b.classList.contains('did'),z=four?66:80,c=glyph(b.dataset.g,four?48:58,on?'#2a1f19':'#AE322A',b.classList.contains('w2')?Math.round(z*1.7):z,z);felted(c,on?.5:.62);b.prepend(c);b.onclick=()=>play(b.dataset.snd)});
   const spk=(label,key)=>`<button class="pillbtn" data-snd="${key}">${SPK}<span>${esc(label)}</span></button>`;
 
@@ -764,7 +796,7 @@ function Phone(fig){
       const tag=st.done&&K.tag[d]?`<button class="place next" data-place="${D}" style="${at(K.tag[d])}"><span>${esc(d===7?t().nextStreet:t().places[D])}</span><span class="mono">${esc(t().tomorrow)}</span></button>`:'';
       const pin=st.done?'':`<button class="place today" id="pin" data-place="${D-1}" style="${at(K.pin[d-1])}"><span>${esc(t().goTo[D-1])}</span></button>`;
       return{bar:'k',hi:'k',html:`<div class="scr home-b${w?' w2':''}"><div class="map${all?' all':''}" style="--sx:${lit[0]}%;--sy:${lit[1]}%"><img class="m0" src="${IMG[K.img]}" alt=""><img class="m1" src="${IMG[K.img]}" alt="">${lits}
-        <div class="mg" id="mg" style="left:${g[0]}%;top:${g[1]}%;transform:scale(${g[2]})"><i></i><img src="${IMG.streetMongle}" alt="" style="width:${mw.toFixed(1)}px;margin-left:${(-mw/2).toFixed(1)}px"></div></div>
+        <div class="mgw" id="mgw" style="${K.hide?hideCss(K.hide[d>1?1:0]):''}"><div class="mg" id="mg" style="left:${g[0]}%;top:${g[1]}%;transform:scale(${g[2]})"><i></i><img src="${IMG.streetMongle}" alt="" style="width:${mw.toFixed(1)}px;margin-left:${(-mw/2).toFixed(1)}px"></div></div></div>
         <div class="a-top b"><div class="row"><div class="brand">${esc(st.done?t().endSay(D):t().dayN(D))}</div>${F<1?`<button class="skip" data-hand>${esc(t().already)}</button>`:''}</div><p class="say">${esc(t().mapSay[(D-1)*2+(st.done?1:0)])}</p></div>${spots}${tag}${pin}</div>`,
         mount(r){const pr=el.getBoundingClientRect(),k=pr.width/390;
           // 화면 가장자리의 이름표는 안쪽으로 밀어 넣는다
@@ -772,6 +804,8 @@ function Phone(fig){
           const mg=r.querySelector('#mg'),im=mg.querySelector('img'),p=r.querySelector('#pin');let wait=1000;
           // 새 아침: 몽글이 어제 가게에서 오늘 가게 앞까지 길을 따라 폴짝폴짝 오른다. 새 거리 첫날에는 버스에서 내려 정류장 의자 앞까지 걷는다
           if(!st.done&&K.road[d]&&!st.shown['walk'+D]){st.shown['walk'+D]=1;if(!RM){const R=K.road[d],n=R.length-1,ms=420,d0=600,s0=d>1?K.mg[d-2][2]:K.s0,s1=g[2];wait=d0+ms*n+700;
+            // 버스 뒤로 돌아가는 길: 버스 앞을 지날 때는 덤불만 몽글을 가리고, 버스 뒤쪽 길로 들어서는 걸음부터 버스도 가린다
+            if(K.behind&&K.behind[d]!=null){const w0=r.querySelector('#mgw');w0.style.cssText=hideCss(K.hide[0]);later(()=>{if(w0.isConnected)w0.style.cssText=hideCss(K.hide[1])},d0+ms*K.behind[d])}
             mg.animate(R.map((q,i)=>({left:q[0]+'%',top:q[1]+'%',transform:`scale(${(s0+(s1-s0)*i/n).toFixed(3)})`})),{duration:ms*n,delay:d0,fill:'backwards'});
             im.animate([{transform:'translateY(0)'},{transform:'translateY(-11px)',offset:.5},{transform:'translateY(0)'}],{duration:ms,delay:d0,iterations:n,easing:'ease-in-out'});
             p.animate([{opacity:0},{opacity:1}],{duration:260,delay:d0+ms*n,fill:'backwards'})}}
@@ -795,7 +829,8 @@ function Phone(fig){
         {pic:'day5',snd:'ramyeon',word:'라면',ch:'라면',off:['dimR','dimM','dimYEO'],on:['litRamen']},
         {pic:'day6',snd:'chaek',word:'책',ch:'책',off:['dimCH6','dimAE','dimG6'],on:['litBook']},
         {pic:'day7',snd:'hakgyo',word:'학교',ch:'학교',off:['dimH','dimYO'],on:['litSchool']},
-        {pic:'day8',snd:'beoseu',word:'버스',ch:'버스',off:['dimS','dimEU'],on:['litBus']}][d-1];
+        {pic:'day8',snd:'beoseu',word:'버스',ch:'버스',off:['dimS','dimEU'],on:['litBus']},
+        {pic:'day9',snd:'uyu',word:'우유',ch:'우유',off:['dimU','dimYU'],on:['litMilk']}][d-1];
       return{bar:'k',hi:'k',html:`<div class="scr home-c"><div class="chead"><div class="brand">${esc(t().places[d-1])}</div><div class="mono">${esc(t().dayN(d))}<span style="opacity:.55">/${d>7?14:7}</span></div></div>
         <div class="photo"><img src="${IMG[C.pic]}" alt="">${(did?C.on:C.off).map(k=>`<img class="ov" data-ov="${k}" src="${IMG[k]}" alt="">`).join('')}<button class="hitp" data-snd="${C.snd}" aria-label="${C.word}"></button></div>
         <div class="c-body"><p class="say">${esc(say)}</p>${eqRow(C.ch,did)}</div>
@@ -1056,7 +1091,82 @@ function Phone(fig){
     teach8(){return help('teach8',{say:t().te8Say,img:['burger8','gotbus8'],hi:230,at:1,note:(n,g)=>[['버','#000'],[!n?'거':n>1?'스':g.has('s')?'서':'그','#AE322A']],gl:[t().burger,t().bus],fix:t().fix8,snd:'beoseu',want:t().want8,ps:[['i','ㅣ'],['s','ㅅ',[0,-10]],['eu','ㅡ',[0,14]]],ok:['s','eu'],right:t().te8Right,wrong:t().te8Wrong})},
     // 이미 아는 ㅂ과 ㅓ는 처음부터 켜져 있고, 스스로 읽어 맞히면 오늘 만난 ㅅ과 ㅡ가 차례로 켜진다. 고를 소리는 끝 글자만 다른 버거
     sign8(){return signDay('day8',{x:-140,off:['dimS','dimEU'],on:'litBus',glow:'glowBeoseu',word:'버스',snd:'beoseu',ps:[['beogeo','버거'],['beoseu','버스']],say:t().sg8Say,body:t().sg8Body})},
-    end8(){return dayEnd('dayend8',[['버','beo','ㅂ<i>+</i>ㅓ'],['스','seu','ㅅ<i>+</i>ㅡ']])}
+    end8(){return dayEnd('dayend8',[['버','beo','ㅂ<i>+</i>ㅓ'],['스','seu','ㅅ<i>+</i>ㅡ']])},
+    /* ── 아홉째 날 우유 가게(둘째 주 둘째 날) ── */
+    warm9(){return quiz('warm9',t().warmLbl,[['beogeo','버거'],['beoseu','버스']],1)},
+    // 셋째 날 배운 ㅗ를 누르면 가로획을 축으로 위아래가 뒤집혀 짧은 획이 아래를 가리키는 ㅜ가 되고(넷째 날 ㅏ가 옆으로 뒤집혀 ㅓ가 된 셈을 눕힌 것),
+    // 그 ㅜ를 한 번 더 누르면 아래의 짧은 획이 좌우 둘로 갈라져 ㅠ가 된다(일곱째 날 ㅗ에서 ㅛ가 갈라진 셈을 뒤집은 것). 소리는 바뀌기 전 글자와 나란히 들려준다.
+    // 두 화면으로 나눴더니 ㅠ 화면이 ㅜ 화면을 되풀이한다고 했다(아홉째 날 시험관 둘). 한 글자가 두 번 바뀌는 한 화면으로 잇는다
+    meetU(){const Z=320,BH=296;return{bar:'k',hi:'k',html:`<div class="scr">${top('meetU')}<div class="lesson"><div class="lbl">${esc(t().newLetter)}</div><p class="say" id="os">${esc(t().uAsk)}</p>
+      <div class="glyphbox" id="gO" style="width:${Z}px;height:${BH}px;margin-top:14px;cursor:pointer"></div>
+      <div id="ob" style="visibility:hidden"><div style="display:grid"><div class="center" id="r1" style="gap:14px;grid-area:1/1">${spk('ㅜ','u').replace('pillbtn','pillbtn main')}${spk('ㅗ','o')}</div><div class="center" id="r2" style="gap:14px;grid-area:1/1;visibility:hidden">${spk('ㅠ','yu').replace('pillbtn','pillbtn main')}${spk('ㅜ','u')}</div></div>
+        <div style="display:grid;margin-top:24px"><p class="body bal" id="b1" style="grid-area:1/1;margin:0">${esc(t().uBody)}</p><p class="body bal" id="b2" style="grid-area:1/1;margin:0;visibility:hidden">${esc(t().yuBody)}</p></div></div></div>
+      <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,
+      mount(r){const q=id=>r.querySelector(id),bx=q('#gO'),os=q('#os'),PX=252,O=felted(glyph('ㅗ',PX,'#2a1f19',Z),.5),U=felted(glyph('ㅜ',PX,'#AE322A',Z)),Uk=glyph('ㅜ',PX,'#000',Z),Yk=glyph('ㅠ',PX,'#000',Z);
+        // 가로획: 잉크가 가장 긴 가로줄들의 [위, 아래]
+        const bar=c=>{const W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data,rw=[];for(let y=0;y<H;y++){let k=0;for(let x=0;x<W;x++)if(d[(y*W+x)*4+3]>60)k++;rw.push(k)}
+          const m=Math.max(...rw);let lo=1e9,hi=-1;rw.forEach((v,y)=>{if(v>=m*.8){lo=Math.min(lo,y);hi=Math.max(hi,y)}});return[lo/DPR,(hi+1)/DPR]};
+        // 가로획 아래의 짧은 획: 열마다 가로획 아래의 잉크를 세어 획마다 [왼, 오른](px)을 낸다
+        const legs=(c,y0)=>{const W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data,out=[];let on=false;
+          for(let x=0;x<W;x++){let k=0;for(let y=Math.ceil(y0*DPR)+2;y<H;y++)if(d[(y*W+x)*4+3]>60)k++;if(k){if(on)out[out.length-1][1]=x;else{out.push([x,x]);on=true}}else on=false}
+          return out.filter(b=>b[1]-b[0]>6).map(b=>[b[0]/DPR,(b[1]+1)/DPR])};
+        const ob=bar(glyph('ㅗ',PX,'#000',Z)),ub=bar(Uk),yb=bar(Yk),oc=(ob[0]+ob[1])/2,uc=(ub[0]+ub[1])/2,yc=(yb[0]+yb[1])/2,mid=Z/2,uTop=mid-uc,
+          [ul]=legs(Uk,ub[1]),[ll,rl]=legs(Yk,yb[1]),sx=(ul[0]+ul[1])/2,lc=(ll[0]+ll[1])/2,rc=(rl[0]+rl[1])/2,cx=(ll[1]+rl[0])/2,cut=yb[1]+1;
+        // 가로획을 칸 가운데에 두고 그 줄을 축으로 위아래로 뒤집는다. 뒤집힌 ㅗ, ㅜ, 갈라진 ㅠ는 가로획이 모두 같은 자리에 온다
+        O.style.top=(mid-oc).toFixed(1)+'px';U.style.top=uTop.toFixed(1)+'px';U.style.opacity=0;O.style.transformOrigin=`50% ${oc.toFixed(1)}px`;
+        // ㅠ는 가로획 · 왼쪽 획 · 오른쪽 획 셋으로 오려 겹쳐 둔다. 처음에는 두 획이 ㅜ의 획 자리에 포개져 있다가 좌우로 갈라진다
+        const mk=()=>{const c=felted(glyph('ㅠ',PX,'#AE322A',Z));Object.assign(c.style,{top:(mid-yc).toFixed(1)+'px',opacity:0});return c},Yb=mk(),Yl=mk(),Yr=mk(),Y=[Yb,Yl,Yr];
+        Yb.style.clipPath=`inset(0 0 ${Z-cut}px 0)`;Yl.style.clipPath=`inset(${cut}px ${Z-cx}px 0 0)`;Yr.style.clipPath=`inset(${cut}px 0 0 ${cx}px)`;
+        // 가로획을 가운데로 옮긴 그림 칸은 글자 상자 밖(소리 단추 위)까지 나가니 누름은 상자만 받는다
+        bx.append(O,U,...Y);[O,U,...Y].forEach(c=>c.style.pointerEvents='none');
+        // 물음과 답 네 줄 가운데 가장 긴 줄의 높이를 미리 잡아 둔다(말이 바뀌어도 아래가 흔들리지 않게)
+        os.style.minHeight=Math.max(...[t().uSay,t().yuAsk,t().yuSay,t().uAsk].map(s=>{os.textContent=s;return os.offsetHeight}))+'px';
+        let stage=0;
+        const show1=()=>{O.style.opacity=0;U.style.opacity=1;play('u');os.textContent=t().uSay;q('#ob').style.visibility='';stage=1;
+          // ㅜ의 소리와 설명을 본 뒤 다음 할 일을 묻는다. 처음 한 번은 손가락이 ㅜ의 짧은 획을 가리킨다
+          later(()=>{if(!bx.isConnected||stage!==1)return;os.textContent=t().yuAsk;
+            if(!st.shown.splitYu){st.shown.splitYu=1;const x=24+bx.offsetLeft+sx,y=104+bx.offsetTop+uTop+(ub[1]+ink(Uk).box[3])/2;hint([[x+44,y+90],[x+44,y+90],[x,y],[x,y]],1500)}},2400)};
+        const show2=()=>{U.style.opacity=0;Y.forEach(c=>c.style.opacity=1);play('yu');os.textContent=t().yuSay;stage=2;
+          q('#r1').style.visibility=q('#b1').style.visibility='hidden';q('#r2').style.visibility=q('#b2').style.visibility='';q('[data-next]').disabled=false};
+        bx.onclick=()=>{if(stage===2){play('yu');return}if(stage!==0&&stage!==1)return;el.querySelectorAll('.hint').forEach(n=>n.remove());
+          if(stage===0){stage='flip';if(RM){show1();return}
+            O.animate([{transform:'perspective(900px) rotateX(0deg)'},{transform:'perspective(900px) rotateX(180deg)'}],{duration:520,easing:'cubic-bezier(.45,0,.3,1)',fill:'forwards'});
+            later(()=>{if(!O.isConnected)return;U.style.transition=O.style.transition='opacity .18s';show1()},500);return}
+          stage='split';if(RM){show2();return}
+          U.animate([{opacity:1},{opacity:0}],{duration:200,fill:'forwards'});Y.forEach(c=>c.animate([{opacity:0},{opacity:1}],{duration:200,fill:'forwards'}));
+          const ez={duration:560,delay:140,easing:'cubic-bezier(.3,1.25,.5,1)',fill:'backwards'};
+          Yl.animate([{transform:`translateX(${(sx-lc).toFixed(1)}px)`},{transform:'none'}],ez);Yr.animate([{transform:`translateX(${(sx-rc).toFixed(1)}px)`},{transform:'none'}],ez);
+          later(()=>{if(bx.isConnected)show2()},700)};
+        if(!st.shown.flipU){st.shown.flipU=1;const x=24+bx.offsetLeft+Z/2,y=104+bx.offsetTop+mid;later(()=>{if(bx.isConnected&&stage===0)hint([[x+44,y+90],[x+44,y+90],[x,y],[x,y]],1500)},900)}}}},
+    // 둘째 날 방의 아래에 있던 ㅇ을 누르면 앞자리로 올라가 ㅜ 위에 앉아 우가 된다(앞자리의 ㅇ은 소리 없이 자리만 지킨다). 소리는 우와 방을 나란히 들려준다
+    meetNg9(){return{bar:'k',hi:'k',html:`<div class="scr">${top('meetNg9')}<div class="lesson"><div class="lbl">${esc(t().newPlace)}</div><p class="say" id="os">${esc(t().ngAsk9)}</p>
+      <div class="glyphbox" id="gO" style="width:320px;height:320px;margin-top:14px;cursor:pointer"></div>
+      <div id="ob" style="visibility:hidden"><div class="center" style="gap:14px">${spk('우','u').replace('pillbtn','pillbtn main')}${spk('방','bang')}</div><p class="body bal" style="margin-top:24px">${esc(t().ngBody9)}</p></div></div>
+      <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,
+      mount(r){const q=id=>r.querySelector(id),bx=q('#gO'),Z=320,PX=230,F=chunks('방',PX,'#2a1f19',Z),Fc=chunks('방',PX,'#AE322A',Z),C=chunks('우',PX,'#AE322A',Z),A=chunks('우',PX,'#2a1f19',Z);
+        // 글자마다 잉크 가운데를 칸 가운데에 둔다. 방의 ㅇ은 맨 끝 조각(받침), 우의 ㅇ은 가장 위 조각이고 남은 하나가 ㅜ
+        const mid=P=>{const b=[0,1].map(i=>Math.min(...P.map(p=>p.box[i]))).concat([2,3].map(i=>Math.max(...P.map(p=>p.box[i]))));return[Z/2-(b[0]+b[2])/2,Z/2-(b[1]+b[3])/2]},[fx,fy]=mid(F),[cx,cy]=mid(C),n=F.length-1,ci=C.reduce((a,p,i)=>p.box[1]<C[a].box[1]?i:a,0),ui=ci?0:1;
+        const put=(c,x,y,k)=>{const e=felted(c,k);e.style.left=x.toFixed(1)+'px';e.style.top=y.toFixed(1)+'px';e.style.pointerEvents='none';bx.appendChild(e);return e};
+        const rest=F.slice(0,n).map(p=>put(p.c,fx,fy,.5)),old=put(Fc[n].c,fx,fy),ng=put(C[ci].c,cx,cy),u=put(A[ui].c,cx,cy,.5);ng.style.opacity=0;u.style.opacity=0;
+        q('#os').style.minHeight=q('#os').offsetHeight+'px';let done=false;
+        const show=()=>{rest.forEach(e=>e.style.opacity=0);old.style.opacity=0;ng.style.opacity=1;u.style.opacity=1;play('u');q('#os').textContent=t().ngSay9;q('#ob').style.visibility='';q('[data-next]').disabled=false};
+        bx.onclick=()=>{if(done){play('u');return}done=true;el.querySelectorAll('.hint').forEach(e=>e.remove());if(RM){show();return}
+          // 받침 자리의 납작한 ㅇ에서 앞자리의 ㅇ으로: 우의 ㅇ을 방의 ㅇ 자리에 맞춰 늘였다가 제 모양으로 돌린다(여섯째 날 ㅊ 옮기기와 같은 셈). ㅜ는 그 아래에서 올라와 앉는다
+          const f=Fc[n].box,to=C[ci].box,kx=(f[2]-f[0])/(to[2]-to[0]),ky=(f[3]-f[1])/(to[3]-to[1]),T=`translate(${(f[0]+fx-cx-kx*to[0]).toFixed(1)}px,${(f[1]+fy-cy-ky*to[1]).toFixed(1)}px) scale(${kx.toFixed(3)},${ky.toFixed(3)})`;
+          ng.style.transformOrigin='0 0';
+          rest.forEach(e=>e.animate([{opacity:1},{opacity:0}],{duration:260,fill:'forwards'}));old.animate([{opacity:1},{opacity:0}],{duration:140,fill:'forwards'});
+          ng.animate([{transform:T,opacity:0},{transform:T,opacity:1,offset:.18},{transform:'none',opacity:1}],{duration:760,easing:'cubic-bezier(.45,0,.25,1)',fill:'forwards'});
+          u.animate([{transform:'translateY(18px)',opacity:0},{transform:'none',opacity:1}],{duration:300,delay:640,easing:'ease-out',fill:'forwards'});
+          later(()=>{if(bx.isConnected)show()},940)};
+        if(!st.shown.moveNg9){st.shown.moveNg9=1;const f=Fc[n].box,x=24+bx.offsetLeft+fx+(f[0]+f[2])/2,y=104+bx.offsetTop+fy+f[3]-6;later(()=>{if(bx.isConnected&&!done)hint([[x+44,y+90],[x+44,y+90],[x,y],[x,y]],1500)},900)}}}},
+    // 우유 상자 앞에 우를 만들고(앞자리의 ㅇ은 이미 아는 모양이라 펠트 빛깔 그대로, 놓아도 소리가 없다), 유의 ㅇ이 제자리에 내려앉으면 그 아래에 ㅠ를 놓아 우유가 되며 상자에 우유병이 하나씩 솟는다
+    build9(){return make('build9',{pic:'board9',bloom:true,steps:[{ch:'우',move:[1,0],known:[1],ms:[[],'u'],snd:'u',say:t().uSay2,done:t().uDone,note:t().uNote},
+      {ch:'우유',px:118,Z:300,eq:'유',move:[2],known:[1,3],from:{0:0,1:1},ms:['yu'],snd:'uyu',say:t().yuSay2,done:t().uyuDone,note:t().uyuNote}]})},
+    // 우유를 오이라고 써서 오이가 나왔다. 두 글자의 모음이 다 바뀐다(ㅗ는 ㅜ로, ㅣ는 ㅠ로). 고를 조각은 ㅜ와 ㅠ, 그리고 짧은 획 둘이 위를 가리키는 ㅛ
+    teach9(){return help('teach9',{say:t().te9Say,img:['cucumber9','gotmilk9'],hi:230,note:(n,g=new Set)=>[[g.has('u')?'우':'오','#000',g.has('u')?{col:'#AE322A',pick:'bottom'}:{col:'#AE322A',neck:1}],[g.has('yu')?'유':'이','#000',{col:'#AE322A',pick:g.has('yu')?'bottom':'right'}]],gl:[t().cucumber,t().milk],fix:t().fix9,snd:'uyu',want:t().want9,ps:[['u','ㅜ',[0,13],0],['yo','ㅛ'],['yu','ㅠ',[0,13],1]],ok:['u','yu'],right:t().te9Right,wrong:t().te9Wrong})},
+    // 위의 ㅇ 둘은 처음부터 켜져 있고(아는 모양이고 앞자리에서는 소리가 없다), 스스로 읽어 맞히면 오늘 만난 ㅜ와 ㅠ가 차례로 켜진다. 고를 소리는 모음만 다른 오이
+    sign9(){return signDay('day9',{off:['dimU','dimYU'],on:'litMilk',glow:'glowUyu',word:'우유',snd:'uyu',ps:[['oi','오이'],['uyu','우유']],say:t().sg9Say,body:t().sg9Body})},
+    end9(){return dayEnd('dayend9',[['우','u','ㅇ<i>+</i>ㅜ'],['유','yu','ㅇ<i>+</i>ㅠ']])}
   };
 
   // 글자 만나기: 펠트 글자 옆에 닮은 물건을 놓고, 저마다 바로 아래에서 소리를 듣는다
@@ -1174,7 +1284,10 @@ function Phone(fig){
           if(thing){const g=thing;thing=null;g.style.opacity=0;later(()=>g.remove(),280)}
           // 놓여 있던 조각은 새 글자의 제자리로 옮겨 앉는다(ㅂ 곁에 하나가 더 설 자리가 나면서 스스로 날씬해진다)
           P.forEach((p,i)=>{if(s.move.includes(i))return;const c=felted(s.known.includes(i)?K[i].c:p.c);cv[i]=c;blk.appendChild(c);
-            if(!old||RM)return;const a=old.boxes[s.from[i]],kx=(a[2]-a[0])/(p.box[2]-p.box[0]),ky=(a[3]-a[1])/(p.box[3]-p.box[1]);c.style.transformOrigin='0 0';
+            if(!old||RM)return;
+            // 옛 글자에 없던 조각(우유의 둘째 ㅇ)은 제자리 위에서 살며시 내려앉는다
+            if(s.from[i]==null){c.animate([{transform:'translateY(-16px)',opacity:0},{transform:'none',opacity:1}],{duration:380,delay:280,easing:'cubic-bezier(.3,1.2,.5,1)',fill:'backwards'});return}
+            const a=old.boxes[s.from[i]],kx=(a[2]-a[0])/(p.box[2]-p.box[0]),ky=(a[3]-a[1])/(p.box[3]-p.box[1]);c.style.transformOrigin='0 0';
             c.animate([{transform:`translate(${a[0]-L-kx*p.box[0]}px,${a[1]-U-ky*p.box[1]}px) scale(${kx},${ky})`},{transform:'translate(0,0) scale(1,1)'}],{duration:460,easing:'cubic-bezier(.3,1,.4,1)'})});
           // 새 글자에 없는 옛 조각은 자리에서 옅어지며 사라진다(공의 ㅇ)
           if(old){const keep=Object.values(s.from);old.cv.forEach((c,i)=>{if(keep.includes(i)||RM)return;const g=document.createElement('div');g.className='blk';g.style.left=old.blk.style.left;g.style.top=old.blk.style.top;g.appendChild(c);pl.appendChild(g);g.animate([{opacity:1},{opacity:0}],{duration:300,fill:'forwards'}).onfinish=()=>g.remove()});old.mine.forEach(e=>e.remove())}
@@ -1241,7 +1354,7 @@ function Phone(fig){
       <div class="scenepic"${o.hi?` style="height:${o.hi}px"`:''}><img src="${IMG[o.img[0]]}" alt="" id="mp"><img src="${IMG[o.img[1]]}" alt="" id="mh" style="opacity:0"></div>
       <div class="noterow"><div class="lbl">${esc(o.wrote||t().wrote)}</div><div class="note${o.msg?' msg':''}"><div class="glyphbox" id="gw" style="width:${o.note(0).length*54+4}px;height:66px"></div><span class="gloss" id="gloss">${esc(o.gl[0])}</span></div></div>
       <div id="fixq"><div class="qrow"><p class="say q">${esc(o.fix)}</p><button class="qspk" data-snd="${o.snd}" aria-label="${esc(o.want)}">${SPK}</button></div>
-      <div class="row2 pieces${o.ps.length>2?' three':''}">${o.ps.map(p=>`<button class="piece" data-p="${p[0]}" data-c="${p[1]}"${p[2]?` data-to="${p[2]}"`:''} aria-label="${p[1]}"></button>`).join('')}</div></div><p class="fb" id="fb"></p></div>
+      <div class="row2 pieces${o.ps.length>2?' three':''}">${o.ps.map(p=>`<button class="piece" data-p="${p[0]}" data-c="${p[1]}"${p[2]?` data-to="${p[2]}"`:''}${p[3]!=null?` data-at="${p[3]}"`:''} aria-label="${p[1]}"></button>`).join('')}</div></div><p class="fb" id="fb"></p></div>
       <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,
       mount(r){
         // 메모는 바꿀 글자만 코랄. 옆의 작은 뜻도 함께 바뀐다
@@ -1254,7 +1367,7 @@ function Phone(fig){
         // 글자 칸은 실제 글자 폭으로 잡고, 조각마다 음절 속 제자리(o.ps의 셋째 값: 글자 가운데에서 옮길 px, 면의 ㅕ는 오른쪽 위, ㄴ은 아래)에 내려앉는다
         const fly=b=>{if(RM)return;const s=b.querySelector('canvas'),E=el.getBoundingClientRect(),k=E.width/390,f=s.getBoundingClientRect(),g=bx.getBoundingClientRect(),c=document.createElement('canvas');c.width=s.width;c.height=s.height;c.getContext('2d').drawImage(s,0,0);
           Object.assign(c.style,{position:'absolute',zIndex:20,pointerEvents:'none',left:(f.left-E.left)/k+'px',top:(f.top-E.top)/k+'px',width:Z+'px',height:Z+'px'});el.appendChild(c);
-          const to=(b.dataset.to||'0,0').split(',').map(Number),x=(g.left-f.left)/k+adv*((o.at||0)+.5)+to[0]-Z/2,y=(g.top-f.top)/k+33+to[1]-Z/2;
+          const to=(b.dataset.to||'0,0').split(',').map(Number),x=(g.left-f.left)/k+adv*((b.dataset.at!=null?+b.dataset.at:o.at||0)+.5)+to[0]-Z/2,y=(g.top-f.top)/k+33+to[1]-Z/2;
           c.animate([{transform:'none',opacity:1},{transform:`translate(${x}px,${y}px) scale(.46)`,opacity:.95,offset:.82},{transform:`translate(${x}px,${y}px) scale(.42)`,opacity:0}],{duration:430,easing:'cubic-bezier(.4,0,.25,1)'}).onfinish=()=>c.remove()};
         ps.forEach(b=>b.onclick=()=>{if(got.size===need.length||got.has(b.dataset.p))return;
           if(need.includes(b.dataset.p)){got.add(b.dataset.p);ps.forEach(x=>x.classList.remove('no'));b.classList.add('ok');fly(b);fb.className='fb';fb.textContent='';gl.style.opacity=0;
