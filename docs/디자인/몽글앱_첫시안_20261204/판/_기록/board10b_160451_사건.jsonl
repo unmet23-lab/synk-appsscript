@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24a2b-7743-7031-be55-b17418967075"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll edit the first image, adding the half-emerged felt pizza on the left while preserving the rest.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"A felt pizza peeks halfway above the box’s left edge, beside the untouched mascot."}}
+{"type":"turn.completed","usage":{"input_tokens":79595,"cached_input_tokens":66560,"cache_write_input_tokens":0,"output_tokens":821,"reasoning_output_tokens":121}}

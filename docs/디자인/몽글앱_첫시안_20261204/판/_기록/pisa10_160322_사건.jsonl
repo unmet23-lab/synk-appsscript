@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24a2a-1b4d-7bb1-a284-196e326db2c2"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one square felt diorama, using the imagegen skill to keep Mongle’s shape and the pizza shop’s handmade look consistent.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle leans back in surprise at a felt Tower of Pisa served instead of pizza."}}
+{"type":"turn.completed","usage":{"input_tokens":188237,"cached_input_tokens":170880,"cache_write_input_tokens":0,"output_tokens":1958,"reasoning_output_tokens":445}}
