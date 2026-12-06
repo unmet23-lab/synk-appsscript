@@ -117,12 +117,62 @@ AllowSkipFiles off
   Delete /REBOOTOK "$INSTDIR\${name}.old"
 !macroend
 
+; A scan already started by the old worker can outlive it. Leave writable tools on the ordinary
+; extraction path. For a mapped image Windows denies writing but normally permits a same-volume
+; rename. Each install holds its own name, even if another old image is waiting for a reboot.
+Var SwbHeldInventory
+Var SwbHeldPlanner
+!macro SWB_PREPARE_TOOL name held
+  ${If} ${FileExists} "$INSTDIR\resources\${name}"
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\resources\${name}", i 0x40000000, i 7, p 0, i 3, i 0, p 0) p.r0'
+    ${If} $0 P<> -1
+      System::Call 'kernel32::CloseHandle(p r0)'
+    ${Else}
+      StrCpy $1 ""
+      ClearErrors
+      GetTempFileName $1 "$INSTDIR\resources"
+      ${IfNot} ${Errors}
+        System::Call 'kernel32::MoveFileExW(w "$INSTDIR\resources\${name}", w r1, i 1) i.r0'
+        ${If} $0 <> 0
+          StrCpy ${held} $1
+        ${Else}
+          Delete "$1"
+        ${EndIf}
+      ${EndIf}
+      ${If} ${held} == ""
+        Call SwbRestoreHeldTools
+        Delete "$INSTDIR\.installing"
+        MessageBox MB_OK|MB_ICONSTOP "백업 도우미 ${name}을(를) 교체할 수 없습니다. 사용 중인 작업이 끝난 뒤 설치를 다시 실행해 주세요." /SD IDOK
+        Abort
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro SWB_RESTORE_TOOL name held
+  ${If} ${held} != ""
+    System::Call 'kernel32::MoveFileExW(w "${held}", w "$INSTDIR\resources\${name}", i 1) i.r0'
+    ${If} $0 <> 0
+      StrCpy ${held} ""
+    ${Else}
+      DetailPrint "SYNK: ${name} 이전 파일 보존 위치: ${held}"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+Function SwbRestoreHeldTools
+  !insertmacro SWB_RESTORE_TOOL "WorkBackupInventory.exe" $SwbHeldInventory
+  !insertmacro SWB_RESTORE_TOOL "WorkBackupPlanner.exe" $SwbHeldPlanner
+FunctionEnd
+
 ; Install (always passive): marker, everything closed (never asks), then both executables moved aside
 ; before the template writes the new ones. The template's own check of the window app after this hook
 ; then finds nothing: its name is moved aside and the marker keeps it from starting.
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro SWB_MARK_INSTALLING
   !insertmacro SWB_CLOSE
+  !insertmacro SWB_PREPARE_TOOL "WorkBackupInventory.exe" $SwbHeldInventory
+  !insertmacro SWB_PREPARE_TOOL "WorkBackupPlanner.exe" $SwbHeldPlanner
   ${If} ${FileExists} "$INSTDIR\resources\manifest.json"
   ${AndIfNot} ${FileExists} "$INSTDIR\.prior-workbackup-manifest.json"
     System::Call 'kernel32::CopyFileW(w "$INSTDIR\resources\manifest.json", w "$INSTDIR\.prior-workbackup-manifest.json", i 1) i.r0'
@@ -156,6 +206,12 @@ AllowSkipFiles off
   ${EndIf}
   Delete /REBOOTOK "$INSTDIR\WorkBackupRun.exe.old"
   Delete /REBOOTOK "$INSTDIR\${MAINBINARYNAME}.exe.old"
+  ${If} $SwbHeldInventory != ""
+    Delete /REBOOTOK "$SwbHeldInventory"
+  ${EndIf}
+  ${If} $SwbHeldPlanner != ""
+    Delete /REBOOTOK "$SwbHeldPlanner"
+  ${EndIf}
   Delete "$INSTDIR\.installing"
 !macroend
 
@@ -168,6 +224,7 @@ AllowSkipFiles off
 ; template defines MAINBINARYNAME, so the window app's name is written out (tauri.conf.json mainBinaryName —
 ; the template test checks they agree).
 Function .onInstFailed
+  Call SwbRestoreHeldTools
   !insertmacro SWB_PUT_BACK "WorkBackupRun.exe"
   !insertmacro SWB_PUT_BACK "WorkBackup.exe"
   Delete "$INSTDIR\.installing"

@@ -240,6 +240,35 @@ if ($closesSystem) {
   Unchanged 'after the install stopped by the SYSTEM process'
 }
 EndSystemHold $systemHeld
+# Exercise a previous helper generation, including rollback of the first helper when the second
+# denies renaming. The extra byte keeps each PE loadable and distinguishes the two generations.
+$toolPaths = @('WorkBackupInventory.exe', 'WorkBackupPlanner.exe') | ForEach-Object { Join-Path "$dir\resources" $_ }
+$originalHashes = @($toolPaths | Get-FileHash | ForEach-Object Hash)
+foreach ($path in $toolPaths) {
+  $stream = [IO.File]::Open($path, 'Append', 'Write', 'None')
+  try { $stream.WriteByte(0x5a) } finally { $stream.Dispose() }
+}
+$previousHashes = @($toolPaths | Get-FileHash | ForEach-Object Hash)
+$canRename = [IO.FileShare]::Read -bor [IO.FileShare]::Delete
+$inventory = [IO.File]::Open($toolPaths[0], 'Open', 'Read', $canRename)
+try {
+  $planner = [IO.File]::Open($toolPaths[1], 'Open', 'Read', 'Read')
+  try { $code = Run $Setup @('/S') } finally { $planner.Dispose() }
+  Expect ($code -ne 0) 'a helper that denies a rename stops the install before extraction'
+  Expect (-not (Compare-Object $previousHashes @($toolPaths | Get-FileHash | ForEach-Object Hash))) 'both previous helper images survived the stopped install'
+  Unchanged 'after the second helper denied a rename'
+  $planner = [IO.File]::Open($toolPaths[1], 'Open', 'Read', $canRename)
+  try {
+    Expect ((Run $Setup @('/S')) -eq 0) 'reinstall completed with both previous helpers still open'
+    Expect ((Run $Setup @('/S')) -eq 0) 'another repair completed before the old handles closed'
+    Expect (-not (Compare-Object $originalHashes @($toolPaths | Get-FileHash | ForEach-Object Hash))) 'both active paths contain the shipped images'
+    foreach ($stream in @($inventory, $planner)) {
+      $null = $stream.Seek(-1, 'End')
+      Expect ($stream.ReadByte() -eq 0x5a) 'the previous scan can still read its original image'
+    }
+  } finally { $planner.Dispose() }
+} finally { $inventory.Dispose() }
+Unchanged 'after replacing two open helpers'
 # A file something outside SYNK holds while the template writes it: the silent install stops instead of skipping it
 # (AllowSkipFiles off), and the failure callback puts the moved executables back, drops a moved copy whose new file was
 # written and takes the marker away at once (Fable 5.2 design review 1 · 3 — the only failure after the executables move).
