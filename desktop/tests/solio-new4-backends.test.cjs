@@ -455,7 +455,9 @@ test('rules: role and prohibitions are saved atomically, other department fields
   const id = await addDept(f);
   const before = (await f.store.read(YUHO.synk_user_id)).data.departments[0];
   const saved = await f.rules.saveDepartmentRules(held(), {departmentId: id, role: '계약서와 약관을 검토한다', prohibitions: ['원본 계약서를 고치지 않는다', '  ', '고객 이름을 밖으로 보내지 않는다']});
-  assert.deepEqual(plain(saved), {ok: true, department: {id, role: '계약서와 약관을 검토한다', prohibitions: ['원본 계약서를 고치지 않는다', '고객 이름을 밖으로 보내지 않는다']}});
+  assert.equal(saved.ok, true);
+  assert.deepEqual(plain(saved.department), {id, role: '계약서와 약관을 검토한다', prohibitions: ['원본 계약서를 고치지 않는다', '고객 이름을 밖으로 보내지 않는다']});
+  assert.match(saved.rulesSha256, /^[a-f0-9]{64}$/);
   const after = (await f.store.read(YUHO.synk_user_id)).data.departments[0];
   assert.deepEqual([after.name, after.folder, after.tool], [before.name, before.folder, before.tool], 'name, folder and tool are kept');
   assert.deepEqual(after.prohibitions, ['원본 계약서를 고치지 않는다', '고객 이름을 밖으로 보내지 않는다']);

@@ -38,7 +38,7 @@ export function createEmployeeRulesView(host, send, doc = host.ownerDocument) {
     if (!sc.error) return null;
     const p = el('div', 'er-err'); p.setAttribute('role', 'alert');
     p.append(el('span', '', sc.error.text));
-    if (sc.error.conflict) p.append(btn('최신 내용 다시 불러오기', 'er-reload-md', sc.error.file || sc.md.name, 'oss-ghost', !!sc.busy));
+    if (sc.error.conflict) p.append(btn('최신 내용 다시 불러오기', sc.error.file ? 'er-reload-md' : 'er-reload-rules', sc.error.file || '', 'oss-ghost', !!sc.busy));
     return p;
   }
   function roleTab(sc) {

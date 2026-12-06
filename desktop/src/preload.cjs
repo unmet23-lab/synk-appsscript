@@ -294,7 +294,8 @@ const officeRulesText=(v,max)=>typeof v==='string'&&v.length<=max*2&&[...v].leng
 function officeRulesDept(input){
   if(!solioPlain(input)||!officeId(input.departmentId))return null;
   const keys=Object.keys(input);
-  if(keys.some(k=>!['departmentId','role','prohibitions'].includes(k))||(input.role===undefined&&input.prohibitions===undefined))return null;
+  if(keys.some(k=>!['departmentId','role','prohibitions','expectedRulesSha256'].includes(k))||(input.role===undefined&&input.prohibitions===undefined))return null;
+  if(input.expectedRulesSha256!==undefined&&!(typeof input.expectedRulesSha256==='string'&&/^[a-f0-9]{64}$/.test(input.expectedRulesSha256)))return null;
   // 저장소와 같은 글자 수로 세도록 먼저 NFC로 모은다(풀어 쓴 한글은 한 글자가 두세 개로 나뉜다)
   const nfc=(v,max)=>typeof v==='string'&&v.length<=max*8?v.normalize('NFC'):null;
   const role=typeof input.role==='string'?nfc(input.role,1000):input.role;
@@ -305,7 +306,7 @@ function officeRulesDept(input){
     prohibitions=[...input.prohibitions].map(v=>nfc(v,200));
     if(!prohibitions.every(v=>v!==null&&[...v].length<=200&&officeContestText(v,400)))return null;
   }
-  return {departmentId:input.departmentId,...(role!==undefined?{role}:{}),...(prohibitions?{prohibitions}:{})};
+  return {departmentId:input.departmentId,...(role!==undefined?{role}:{}),...(prohibitions?{prohibitions}:{}),...(input.expectedRulesSha256!==undefined?{expectedRulesSha256:input.expectedRulesSha256}:{})};
 }
 function officeRulesMd(input){
   if(!solioPlain(input)||Object.keys(input).some(k=>!['departmentId','fileName','content','expectedSha256','expectedFolderToken'].includes(k))||!officeId(input.departmentId)||!['CLAUDE.md','AGENTS.md'].includes(input.fileName))return null;

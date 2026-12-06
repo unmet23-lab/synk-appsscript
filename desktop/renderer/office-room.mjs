@@ -762,7 +762,14 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
     // 기능별 첫 진입 안내(solio-feature-tour.mjs): 「이해하고 시작하기」
     if (p.act === 'tour-done') { if (tour) await tour.complete(String(p.arg || '')); changed(); return true; }
     for (const [feature, room, prefix] of DEPT_FEATURES) {
-      if (p.act === 'feature-open' && String(p.key || '').startsWith('d:') && p.arg === feature) { if (feature === RULES_KIND && !st.rules) return true; closeFeatures(); room.open(String(p.key).slice(2)); changed(); return true; }
+      if (p.act === 'feature-open' && String(p.key || '').startsWith('d:') && p.arg === feature) {
+        if (feature === RULES_KIND && !st.rules) return true;
+        const id = String(p.key).slice(2), opts = p.opts && typeof p.opts === 'object' ? p.opts : null;
+        if (!(opts?.preserveDraft && room.departmentId === id)) closeFeatures();
+        room.open(id, opts);
+        changed();
+        return true;
+      }
       if (p.act === prefix + '-close') { const back = room.departmentId; room.close(); if (back && deptOf(back)) pickChat('d:' + back); focusReq = ask({ say: true }); changed(); return true; }
       // 사업계획서 방으로 가는 단추(data-orb-act가 방을 연다)도 그 기능 방에 넘긴다. 오픈소스 방은 화면이 닫히기 전에 적던 「우리 일」을 저장하고(office-oss-room oss-plan-go),
       // 할 일이 없는 방(시장 수요 mkt-plan-go)은 모르는 동작이라 그냥 지나간다. 여기서 먼저 삼키면 적던 칸이 저장되지 않고 사라졌다(12-06 브라우저 QA oss 8)
@@ -976,13 +983,30 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
   /* 원클릭 허브와 Ctrl+K 팔레트(solio-oneclick-hub.mjs)가 부서 기능을 바로 연다. 사무실 방이 이미 열린 뒤에 부른다(orb-face.mjs oneclickRun).
      부서가 없으면 부서 더하기 칸을 연다. 연 기능이 없거나 그 부서가 없으면 false */
   const FEATURE_KEYS = new Set(['bizplan', ...DEPT_FEATURES.map(([k]) => k)]);
-  function openFeature(feature, deptId = null) {
-    const list = departments();
-    if (!list.length) { openAdd(); return false; }
-    const id = deptOf(deptId) ? deptId : list[0].id;
+  const rulesHasOtherDraft = deptId => Boolean(err.departmentId && err.departmentId !== deptId && err.hasUnsavedDraft?.());
+  function canOpenFeature(feature, deptId = null) {
     if (!FEATURE_KEYS.has(feature) || (feature === RULES_KIND && !st.rules)) return false;
+    if (feature === RULES_KIND && rulesHasOtherDraft(deptId)) return false;
+    return deptId ? !!deptOf(deptId) : departments().length > 0;
+  }
+  function openFeature(feature, deptId = null, opts = null) {
+    const strict = opts?.strictDept === true;
+    if (!FEATURE_KEYS.has(feature) || (feature === RULES_KIND && !st.rules)) return false;
+    const list = departments();
+    if (!list.length) { if (!strict) openAdd(); return false; }
+    const exact = deptOf(deptId);
+    if (strict && !exact) return false;
+    const id = exact ? deptId : list[0].id;
+    // 다른 부서의 규칙 방에 저장하지 않은 초안이 있으면 엄격 경로에서 조용히 버리지 않는다
+    if (strict && rulesHasOtherDraft(id)) return false;
     pickChat('d:' + id);
-    void handle({ act: 'feature-open', key: 'd:' + id, arg: feature });
+    void handle({ act: 'feature-open', key: 'd:' + id, arg: feature, ...(opts && typeof opts === 'object' ? { opts } : {}) });
+    if (strict && feature === RULES_KIND) {
+      const wantTab = opts?.tab === 'md' ? 'md' : 'role';
+      const wantFile = opts?.file && ['CLAUDE.md', 'AGENTS.md'].includes(opts.file) ? opts.file : 'CLAUDE.md';
+      const at = err.currentPlace?.();
+      return Boolean(at && at.departmentId === id && at.tab === wantTab && (wantTab !== 'md' || at.file === wantFile));
+    }
     return true;
   }
   /* 아이디어 띵킹(office-idea-view.mjs)은 「사무실」(모든 일) 대화 아래에 붙는다. 그 대화를 고르고 화면에 펼치라고 한 번 알린다 */
@@ -994,16 +1018,18 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
     changed();
     return true;
   }
-  function openAdd() {
+  function openAdd({ strict = false } = {}) {
+    if (strict && rulesHasOtherDraft(null)) return false;
     closeFeatures();
     st.addOpen = true;
     focusReq = ask({ key: 'add', field: officeAddField(st) });
     changed();
-    return true;
+    return st.addOpen === true;
   }
 
   return {
     handle,
+    canOpenFeature,
     openFeature,
     openIdea,
     openAdd,

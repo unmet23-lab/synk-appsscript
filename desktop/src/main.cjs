@@ -674,7 +674,7 @@ function solioWorkflow(){return solioWorkflowService??=require('./solio-workflow
 function officeRules(){return officeRulesService??=require('./office-employee-rules.cjs').createOfficeEmployeeRules({getAuthState:accountStatus,solioUserPrefs:solioUserPrefs(),onChanged:()=>sendDesktop('synk:office-rules-changed'),
   officeStore:{
     read:async(_memberId,{account})=>{const view=await (await office()).snapshot(account);if(view?.ok===false)return view;return view?.available?{ok:true,data:{departments:view.departments}}:{ok:false,code:'NOT_ALLOWED'};},
-    saveDepartment:async(_memberId,input,{account})=>{const r=await (await office()).saveDepartment(input,account);if(r?.ok)sendDesktop('synk:office-changed');return r;},
+    saveDepartment:async(_memberId,input,{account,expect}={})=>{const r=await (await office()).saveDepartment(input,account,typeof expect==='function'?{expect}:null);if(r?.ok)sendDesktop('synk:office-changed');return r;},
   }});}
 // 만들 때 지금 로그인으로 초기화하고 isCurrent로 매번 다시 본다. 로그아웃(로그인 없음) 뒤에는 이전 회원의 기계를 돌리지 않는다(R2A-P0-1)
 function officeHandoff(){if(runtime.clientId!=='platform'||smoke)return null;if(!officeHandoffService){officeHandoffService=require('./office-context-handoff-host.cjs').createOfficeContextHandoffHost({userData:app.getPath('userData'),onChanged:()=>sendDesktop('synk:office-changed'),spawnNext:officeHandoffSpawn,isCurrent:account=>officeSameLogin(account)});officeHandoffService.accountChanged(officeLoginOf(accountStatus()));}return officeHandoffService;}

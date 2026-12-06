@@ -13,6 +13,7 @@ import { createSolioCommunityView } from '../renderer/solio-community-view.mjs';
 import { createEmployeeRulesRoom, rulesShareDraft } from '../renderer/office-employee-rules-room.mjs';
 import { createEmployeeRulesView } from '../renderer/office-employee-rules-view.mjs';
 import { createMiniWindow, MiniKeyboardEvent } from './fixtures/mini-dom.mjs';
+import * as I from '../renderer/solio-community-import.mjs';
 
 const require = createRequire(import.meta.url);
 const C = require('../src/solio-community-scanner.cjs');
@@ -443,7 +444,7 @@ test('직원 규칙: 「커뮤니티에 공유」는 바로 올리지 않고 가
   await h.r.handle({ act: 'er-input', fields: { 'er-share-title': '쇼핑몰 개발부 규칙' } });
   await h.r.handle({ act: 'er-share-send', fields: {} });
   assert.equal(h.posts.length, 1);
-  assert.deepEqual([h.posts[0].board, h.posts[0].title, h.posts[0].meta], ['rules', '쇼핑몰 개발부 규칙', { feature: '부서 규칙', department: '개발부' }]);
+  assert.deepEqual([h.posts[0].board, h.posts[0].title, h.posts[0].meta], ['rules', '쇼핑몰 개발부 규칙', { feature: '부서 규칙', department: '개발부', ruleSource: 'role' }]);
   assert.ok(!h.posts[0].body.includes('boss@shop.kr') && !h.posts[0].body.includes('hong'), '가린 글만 보낸다');
   assert.match(h.posts[0].body, /^쓰는 부서: 개발부\n\n```\n# 부서 역할\n/);
   assert.deepEqual(h.r.scene().share.done, { postId: POST_ID, masked: true, pending: false });
@@ -467,6 +468,7 @@ test('직원 규칙: 지침 파일에 비밀값(JWT)이 있으면 붉은 경고�
   assert.equal(h.r.scene().share.preview.blocked, false);
   await h.r.handle({ act: 'er-share-send', fields: {} });
   assert.equal(h.posts.length, 1);
+  assert.deepEqual(h.posts[0].meta, { feature: '부서 규칙', department: '개발부', ruleSource: 'md', fileName: 'CLAUDE.md' });
   assert.equal(rulesShareDraft({ source: 'role', deptName: '개발부', role: '', bans: [] }).empty, true);
 });
 test('직원 규칙: 서버가 거절하면 까닭을 알리고, 커뮤니티 다리가 없으면 단추를 세우지 않는다', async () => {
@@ -768,4 +770,1094 @@ test('방: 도움된 답 고르기 답을 기다리는 사이 목록으로 가�
   await flush();
   assert.equal(h.r.scene().view, before, '목록 화면 그대로');
   assert.equal(h.calls.filter(c => c[0] === 'readPost').length, 1, '떠난 글을 다시 읽지 않는다');
+});
+
+/* ── 8. 2단계(12-06): 규칙과 지시문 글의 「내 부서에 넣기」. 원문 해석 · 기본 부서와 자리 · 덧붙이기와 바꾸기 · 창 흐름 · 직원 규칙 방으로 바로 가기 ── */
+const IMP_SHA = 'b'.repeat(64), IMP_TOKEN = 'c'.repeat(64), IMP_RULES_SHA = 'e'.repeat(64);
+const impSnap = ({ id = 'ddev', name = '개발부', tool = 'claude', role = '', bans = [], md = {}, folderState = 'ok', rulesSha256 = IMP_RULES_SHA } = {}) => ({ ok: true, folderToken: IMP_TOKEN, folderState, ...(rulesSha256 ? { rulesSha256 } : {}),
+  department: { id, name, tool, role, prohibitions: bans, kind: 'folder', folderName: 'shop' }, globalRules: { reportStyle: 'brief', permissionMode: 'confirm', chosen: true }, effectiveOrder: [],
+  markdownFiles: RULES_MD_FILES_T.map(fileName => ({ fileName, exists: false, readable: false, content: null, sha256: null, bytes: 0, symlinkBlocked: false, tooLarge: false, ...(md[fileName] || {}) })) });
+const RULES_MD_FILES_T = ['CLAUDE.md', 'AGENTS.md'];
+const STRUCTURED = '# 부서 역할\n리뷰에 정중하게 답한다.\n\n# 금지 사항\n- 환불을 약속하지 않는다\n* 가격을 깎아 주지 않는다\n1. 손님 이름을 적지 않는다';
+
+test('가져오기 해석: 「# 부서 역할 / # 금지 사항」을 둘로 나누고, 일반 본문은 역할 글로, 숨은 글자는 지우며 빈 글은 EMPTY다', () => {
+  const p = I.parseRuleBlock('\r\n' + STRUCTURED.replace(/\n/g, '\r\n') + '\r\n');
+  assert.deepEqual([p.structured, p.role, p.bans], [true, '리뷰에 정중하게 답한다.', ['환불을 약속하지 않는다', '가격을 깎아 주지 않는다', '손님 이름을 적지 않는다']]);
+  const h2 = I.parseRuleBlock('## 부서 역할\n답장 담당\n## 금지 사항\n• 욕하지 않는다');
+  assert.deepEqual([h2.structured, h2.role, h2.bans], [true, '답장 담당', ['욕하지 않는다']]);
+  const plain = I.parseRuleBlock('  손님을 손님이라고 부른다.\n존댓말을 쓴다.  ');
+  assert.deepEqual([plain.structured, plain.role, plain.bans], [false, '손님을 손님이라고 부른다.\n존댓말을 쓴다.', []]);
+  const ctl = I.parseRuleBlock('# 부서 역할\n정\u200b중\u0007하게\t답한다\n# 금지 사항\n- 환\u202e불\t약속\u0000 안 함');
+  assert.deepEqual([ctl.role, ctl.bans], ['정중하게\t답한다', ['환불 약속 안 함']]);
+  assert.ok(!I.ROLE_CONTROL.test(ctl.role) && !ctl.bans.some(b => { I.CONTROL.lastIndex = 0; return I.CONTROL.test(b); }));
+  for (const empty of ['', '  \n ', '\u200b\u200b', '# 부서 역할\n\n# 금지 사항\n- \u200b']) { const e = I.parseRuleBlock(empty); assert.deepEqual([e.empty, e.code], [true, 'EMPTY'], JSON.stringify(empty)); }
+});
+
+test('가져오기 기본값: 글이 가리킨 지침 파일 → 나뉜 역할 · 금지 사항 → 긴 지침은 도구 파일, 부서는 「쓰는 부서」와 같은 이름이 먼저다', () => {
+  assert.equal(I.pickDefaultTarget({ rawText: 'x', meta: { fileName: 'AGENTS.md' } }), 'AGENTS.md');
+  assert.equal(I.pickDefaultTarget({ rawText: 'x', meta: { fileName: 'CLAUDE.md' } }), 'CLAUDE.md');
+  assert.equal(I.pickDefaultTarget({ rawText: 'x', title: '개발부 AGENTS.md 지침 파일' }), 'AGENTS.md');
+  assert.equal(I.pickDefaultTarget({ rawText: 'x', title: '우리 CLAUDE.md를 나눕니다' }), 'CLAUDE.md');
+  assert.equal(I.pickDefaultTarget({ rawText: 'x', title: 'MYCLAUDE.md' }), 'role', '낱말 경계가 아니면 파일 이름으로 보지 않는다');
+  assert.equal(I.pickDefaultTarget({ rawText: STRUCTURED }), 'role');
+  assert.equal(I.pickDefaultTarget({ rawText: '짧은 지시문 한 줄' }), 'role');
+  const long = '가'.repeat(1001);
+  assert.equal(I.pickDefaultTarget({ rawText: long, department: { tool: 'codex' } }), 'AGENTS.md');
+  assert.equal(I.pickDefaultTarget({ rawText: long, department: { tool: 'claude' } }), 'CLAUDE.md');
+  assert.equal(I.pickDefaultTarget({ rawText: '# 말투\n존댓말\n## 답장\n짧게' }), 'CLAUDE.md', '제목이 둘 넘는 지침 문서');
+  const depts = [{ id: 'ddev', name: '개발부' }, { id: 'dcs', name: '손님 응대' }];
+  assert.equal(I.pickDefaultDepartment(depts, '  손님 응대 '), 'dcs');
+  assert.equal(I.pickDefaultDepartment([{ id: 'dA', name: 'Support' }], 'support'), 'dA', '대소문자를 가리지 않는다');
+  assert.equal(I.pickDefaultDepartment(depts, '없는 부서'), 'ddev');
+  assert.equal(I.pickDefaultDepartment(depts), 'ddev');
+  assert.equal(I.pickDefaultDepartment([], '개발부'), '');
+});
+
+test('가져오기 역할: 덧붙이기는 겹치는 금지 사항을 건너뛰고, 바꾸기는 금지 사항이 없는 원문이면 기존 금지 사항을 지킨다. 한도와 비밀값은 본체와 같은 기준으로 막는다', () => {
+  const snap = impSnap({ role: '손님 문의에 답한다.', bans: ['환불을 약속하지 않는다', '욕하지 않는다'] });
+  const a = I.buildRoleImport({ snap, rawText: STRUCTURED });
+  assert.equal(a.ok, true);
+  assert.equal(a.role, '손님 문의에 답한다.\n\n리뷰에 정중하게 답한다.');
+  assert.deepEqual(a.bans, ['환불을 약속하지 않는다', '욕하지 않는다', '가격을 깎아 주지 않는다', '손님 이름을 적지 않는다']);
+  assert.deepEqual([a.mode, a.roleChanged, a.bansChanged, a.hasExisting, a.addedBansCount, a.skippedDupBansCount, a.banCount, a.banMax, a.roleMax, a.hadMask], ['append', true, true, true, 2, 1, 4, 20, 1000, false]);
+  const again = I.buildRoleImport({ snap: impSnap({ role: a.role, bans: a.bans }), rawText: STRUCTURED });
+  assert.deepEqual([again.ok, again.code, again.text], [false, 'NO_CHANGE', '이 부서에 이미 같은 내용이 들어 있습니다.']);
+  const r = I.buildRoleImport({ snap, rawText: '새 역할 글입니다.', mode: 'replace' });
+  assert.deepEqual([r.ok, r.role, r.bans, r.roleChanged, r.bansChanged], [true, '새 역할 글입니다.', ['환불을 약속하지 않는다', '욕하지 않는다'], true, false], '금지 사항을 실수로 날리지 않는다');
+  const rb = I.buildRoleImport({ snap, rawText: '# 금지 사항\n- 새 금지', mode: 'replace' });
+  assert.deepEqual([rb.role, rb.bans, rb.roleChanged], ['손님 문의에 답한다.', ['새 금지'], false]);
+  const empty = I.buildRoleImport({ snap: impSnap(), rawText: STRUCTURED });
+  assert.deepEqual([empty.hasExisting, empty.role], [false, '리뷰에 정중하게 답한다.']);
+  assert.equal(I.buildRoleImport({ snap, rawText: '가'.repeat(990) }).code, 'ROLE_TOO_LONG');
+  assert.match(I.buildRoleImport({ snap, rawText: '가'.repeat(990) }).text, /CLAUDE\.md나 AGENTS\.md로 넣어 보세요/);
+  const many = '# 금지 사항\n' + Array.from({ length: 19 }, (_, i) => `- 금지 ${i}`).join('\n');
+  assert.equal(I.buildRoleImport({ snap, rawText: many }).code, 'LIMIT', '기존 둘 + 새 열아홉은 스물을 넘는다');
+  assert.equal(I.buildRoleImport({ snap, rawText: many, mode: 'replace' }).ok, true);
+  assert.equal(I.buildRoleImport({ snap, rawText: '# 금지 사항\n- ' + '나'.repeat(201) }).code, 'BAN_TOO_LONG');
+  for (const key of [KEY.ant, KEY.jwt, KEY.pem]) {
+    const s = I.buildRoleImport({ snap, rawText: `# 부서 역할\n키는 ${key}` });
+    assert.deepEqual([s.ok, s.code], [false, 'SECRET_DETECTED'], key.slice(0, 8));
+  }
+  assert.deepEqual(I.detectImportSecrets(`토큰 ${KEY.jwt}`).blocked, true, 'JWT는 공용 검사기가 잡는다');
+  assert.deepEqual(I.detectImportSecrets('API 키를 적지 않는다').blocked, false);
+  assert.equal(I.buildRoleImport({ snap, rawText: '문의는 ●●● 로 받는다' }).hadMask, true);
+  assert.equal(I.hasMaskedPlaceholder('●●●'), true);
+  assert.equal(I.hasMaskedPlaceholder('●●'), false);
+  assert.equal(I.buildRoleImport({ snap, rawText: ' \u200b ' }).code, 'EMPTY');
+});
+
+test('가져오기 지침 파일: 새 파일은 확인 번호 없이 만들고, 있는 파일은 덧붙이며 CRLF를 지키고, 바꾸기 · 64KB · 막힌 파일 · 비밀값을 가린다', () => {
+  const fresh = I.buildMarkdownImport({ snap: impSnap(), fileName: 'AGENTS.md', rawText: '\n# 지침\n짧게 답한다\n' });
+  assert.deepEqual([fresh.ok, fresh.text, fresh.contentToSave, fresh.exists, fresh.hasExisting, fresh.expectedSha256, fresh.expectedFolderToken, fresh.eol], [true, '# 지침\n짧게 답한다\n', '# 지침\n짧게 답한다\n', false, false, null, IMP_TOKEN, '\n']);
+  const crlf = impSnap({ md: { 'CLAUDE.md': { exists: true, readable: true, content: '# 기존\r\n존댓말\r\n', sha256: IMP_SHA, bytes: 20 } } });
+  const ap = I.buildMarkdownImport({ snap: crlf, fileName: 'CLAUDE.md', rawText: '# 새 지침\n짧게' });
+  assert.equal(ap.text, '# 기존\n존댓말\n\n# 새 지침\n짧게\n');
+  assert.equal(ap.contentToSave, '# 기존\r\n존댓말\r\n\r\n# 새 지침\r\n짧게\r\n', 'CRLF 파일은 CRLF로 저장한다');
+  assert.deepEqual([ap.mode, ap.hasExisting, ap.expectedSha256, ap.bytes, ap.sizeText, ap.maxSizeText], ['append', true, IMP_SHA, Buffer.byteLength(ap.contentToSave), `${ap.bytes}B`, '64KB']);
+  assert.equal(I.buildMarkdownImport({ snap: crlf, fileName: 'CLAUDE.md', rawText: '존댓말' }).code, 'NO_CHANGE', '이미 들어 있는 글');
+  const rp = I.buildMarkdownImport({ snap: crlf, fileName: 'CLAUDE.md', rawText: '# 새 지침', mode: 'replace' });
+  assert.deepEqual([rp.ok, rp.text, rp.contentToSave, rp.mode], [true, '# 새 지침\n', '# 새 지침\r\n', 'replace']);
+  const same = impSnap({ md: { 'CLAUDE.md': { exists: true, readable: true, content: '# 새 지침\n', sha256: IMP_SHA, bytes: 10 } } });
+  assert.equal(I.buildMarkdownImport({ snap: same, fileName: 'CLAUDE.md', rawText: '# 새 지침', mode: 'replace' }).code, 'NO_CHANGE');
+  const big = I.buildMarkdownImport({ snap: impSnap(), fileName: 'CLAUDE.md', rawText: '가'.repeat(22000) });
+  assert.deepEqual([big.ok, big.code, big.maxBytes], [false, 'TOO_LARGE', 64 * 1024]);
+  assert.equal(I.buildMarkdownImport({ snap: impSnap({ folderState: 'missing' }), fileName: 'CLAUDE.md', rawText: 'x' }).code, 'FOLDER_MISSING');
+  assert.equal(I.buildMarkdownImport({ snap: impSnap({ md: { 'AGENTS.md': { exists: true, symlinkBlocked: true } } }), fileName: 'AGENTS.md', rawText: 'x' }).code, 'SYMLINK');
+  const enc = I.buildMarkdownImport({ snap: impSnap({ md: { 'AGENTS.md': { exists: true, encodingBlocked: true } } }), fileName: 'AGENTS.md', rawText: 'x' });
+  assert.deepEqual([enc.code, enc.text], ['ENCODING_UNSUPPORTED', 'UTF-8 형식이 아닌 파일이라 글자가 깨질 수 있어 여기서는 수정하지 않습니다.']);
+  assert.equal(I.buildMarkdownImport({ snap: impSnap(), fileName: 'CLAUDE.md', rawText: `키 ${KEY.jwt}` }).code, 'SECRET_DETECTED');
+  assert.equal(I.buildMarkdownImport({ snap: impSnap(), fileName: 'README.md', rawText: 'x' }).ok, false);
+  assert.equal(I.buildMarkdownImport({ snap: impSnap(), fileName: 'CLAUDE.md', rawText: '\u0000 \n' }).code, 'EMPTY');
+});
+
+/* 가져오기 방 꾸러미: 커뮤니티 다리 + 직원 규칙 다리(부서마다 판) + 사무실 부서 */
+const RULES_POST = (over = {}) => id => ({ ok: true, signedIn: true, post: { id, boardSlug: 'rules', boardName: '규칙과 지시문 공유', state: 'visible', deletedPlaceholder: false, title: '리뷰 답글 규칙', body: '쓰는 법\n\n```\n' + STRUCTURED + '\n```', authorName: '국밥집 사장', isAuthor: false, reactionCount: 0, commentCount: 0, acceptedCommentId: null, myReacted: false, createdAt: new Date().toISOString(), editedAt: null, meta: { department: '손님 응대' }, ...over }, comments: [] });
+function importRoom({ post = RULES_POST(), depts = [{ id: 'ddev', name: '개발부', tool: 'claude' }, { id: 'dcs', name: '손님 응대', tool: 'codex' }], fetched = null, snaps = {}, save = {}, rules = true } = {}) {
+  const f = fakeApi({ readPost: post });
+  const calls = [], opened = [], added = [], waits = new Map();
+  const answer = (name, input, fallback) => { calls.push([name, input]); const a = save[name]; return Promise.resolve(typeof a === 'function' ? a(input) : a ?? fallback); };
+  const rulesApi = rules ? {
+    snapshot: dept => { calls.push(['snapshot', dept]); const s = snaps[dept]; if (s === 'wait' && !waits.has(dept)) return new Promise(res => waits.set(dept, res)); return Promise.resolve(typeof s === 'function' ? s() : s && s !== 'wait' ? s : impSnap({ id: dept })); },
+    saveDepartmentRules: input => answer('saveDepartmentRules', input, { ok: true }), saveMarkdown: input => answer('saveMarkdown', input, { ok: true }),
+  } : null;
+  const r = createSolioCommunityRoom({ api: f.api, changed: () => {}, copy: async () => true, rulesApi, getDepartments: () => depts,
+    fetchDepartments: fetched ? async () => { calls.push(['fetchDepartments']); return fetched; } : null,
+    openRules: (id, opts) => { opened.push([id, opts]); return true; }, openAddDepartment: () => { added.push(1); return true; } });
+  return { r, calls, opened, added, waits, f };
+}
+
+test('가져오기 방: 규칙 글에서만 「내 부서에 넣기」가 서고, 사례와 질문 글 · 규칙 다리가 없는 방에는 서지 않는다', async () => {
+  const { document, host } = mini();
+  for (const [board, want] of [['rules', 1], ['cases', 0], ['qna', 0]]) {
+    const h = importRoom({ post: RULES_POST({ boardSlug: board, body: '본문\n\n```\n원문\n```' }) });
+    const view = createSolioCommunityView(host, p => { void h.r.handle(p); }, document);
+    h.r.open({ postId: POST_ID }); await flush(); view.render(h.r.scene());
+    assert.equal(host.querySelectorAll('[data-cm-import]').length, want, board);
+    assert.equal(host.querySelectorAll('[data-fx-act="cm-copy"]').length, 1, '원문 복사는 그대로 선다');
+    if (want) {
+      const b = host.querySelector('[data-cm-import]');
+      assert.deepEqual([b.textContent, b.dataset.fxAct, b.dataset.fxArg, b.className], ['내 부서에 넣기', 'cm-import', '0', 'oss-ghost cm-import']);
+      assert.ok(b.parentNode.classList.contains('cm-code-acts'));
+      assert.ok(b.nextElementSibling?.dataset.fxAct === 'cm-copy', '복사 단추와 나란히 선다');
+    }
+    view.dispose(); h.r.close(); host.replaceChildren();
+  }
+  const plain = importRoom({ rules: false });
+  plain.r.open({ postId: POST_ID }); await flush();
+  assert.equal(plain.r.scene().post.canImport, false);
+  await plain.r.handle({ act: 'cm-import', arg: '0' });
+  assert.equal(plain.r.scene().modal, null, '규칙 다리가 없으면 열지 않는다');
+  const out = importRoom({ post: id => ({ ...RULES_POST()(id), signedIn: false }) });
+  out.r.open({ postId: POST_ID }); await flush();
+  await out.r.handle({ act: 'cm-import', arg: '0' });
+  assert.deepEqual([out.r.scene().modal, out.r.scene().live], [null, 'SYNK ID로 로그인하면 이어서 할 수 있습니다.']);
+  // CA4: 로그인된 방에서도 없는 코드 블록 번호는 거절한다
+  const badIdx = importRoom();
+  badIdx.r.open({ postId: POST_ID }); await flush();
+  for (const arg of ['5', '-1', 'x']) {
+    await badIdx.r.handle({ act: 'cm-import', arg });
+    assert.equal(badIdx.r.scene().modal, null, `잘못된 블록 번호 ${arg}`);
+  }
+  assert.equal(badIdx.calls.length, 0);
+});
+
+test('가져오기 방: 부서 판을 읽고, 부서를 바꾸면 늦게 온 앞 부서의 판을 버리며, 자리와 방법을 바꿔 미리 본 뒤 정확한 값으로 저장하고 직원 규칙 방으로 간다', async () => {
+  const dcs = impSnap({ id: 'dcs', name: '손님 응대', role: '문의에 답한다.', bans: ['환불을 약속하지 않는다'] });
+  const ddevLate = impSnap({ id: 'ddev', name: '개발부', role: '늦게 온 개발부 판' });
+  const h = importRoom({ snaps: { ddev: 'wait', dcs } });
+  const { document, host } = mini();
+  const view = createSolioCommunityView(host, p => { void h.r.handle(p).then(() => view.render(h.r.scene())); }, document);
+  h.r.open({ postId: POST_ID }); await flush(); view.render(h.r.scene());
+  // 글의 「쓰는 부서」(손님 응대)가 기본 부서다. 먼저 개발부를 골라 판이 늦게 오게 한다
+  await h.r.handle({ act: 'cm-import', arg: '0' });
+  let m = h.r.scene().modal;
+  assert.deepEqual([m.kind, m.deptId, m.into, m.mode, m.departments], ['import', 'dcs', 'role', 'append', [['개발부', 'ddev'], ['손님 응대', 'dcs']]]);
+  const pending = h.r.handle({ act: 'cm-import-dept', fields: { 'cm-import-dept': 'ddev' } }); await flush();
+  assert.equal(h.r.scene().modal.snapLoading, true);
+  await h.r.handle({ act: 'cm-import-dept', arg: 'dcs' });
+  h.waits.get('ddev')(ddevLate); await pending; await flush();
+  m = h.r.scene().modal;
+  assert.deepEqual([m.deptId, m.snapLoading, m.hasExisting], ['dcs', false, true], '늦게 온 개발부 판은 버린다');
+  assert.equal(m.preview.kind, 'role');
+  assert.match(m.preview.summary, /^부서 역할 \d+ \/ 1,000자, 금지 사항 3 \/ 20건$/);
+  assert.deepEqual(m.preview.bans, ['환불을 약속하지 않는다', '가격을 깎아 주지 않는다', '손님 이름을 적지 않는다']);
+  assert.equal(m.preview.skipped, 1);
+  view.render(h.r.scene());
+  assert.equal(host.querySelectorAll('[data-cm-modal] .oss-pill').length, 1, '창 안의 꽉 찬 흰 알약은 「내 부서에 적용」 하나다');
+  assert.equal(host.querySelector('[data-cm-import-apply]').disabled, false);
+  assert.equal(host.querySelector('[data-fx-f="cm-import-dept"]').value, 'dcs');
+  assert.ok(!/[·—]/.test(host.querySelector('[data-cm-modal]').textContent), '창 글에 가운뎃점과 줄표를 쓰지 않는다');
+  // 바꾸기: 기존 내용이 있으면 금색 경고
+  host.querySelector('[data-fx-act="cm-import-mode"][data-fx-arg="replace"]').click(); await flush();
+  assert.deepEqual([h.r.scene().modal.mode, h.r.scene().modal.replaceWarn], ['replace', true]);
+  assert.match(words(host.querySelector('[data-cm-modal]')), /지금 적혀 있는 내용을 지우고 이 규칙으로 바꿉니다\./);
+  await h.r.handle({ act: 'cm-import-mode', arg: 'append' });
+  await h.r.handle({ act: 'cm-import-apply' });
+  assert.deepEqual(h.calls.filter(c => c[0].startsWith('save')), [['saveDepartmentRules', { departmentId: 'dcs', role: '문의에 답한다.\n\n리뷰에 정중하게 답한다.', prohibitions: ['환불을 약속하지 않는다', '가격을 깎아 주지 않는다', '손님 이름을 적지 않는다'], expectedRulesSha256: IMP_RULES_SHA }]]);
+  m = h.r.scene().modal;
+  assert.deepEqual(m.done, { deptId: 'dcs', deptName: '손님 응대', target: 'role', tab: 'role', file: 'CLAUDE.md', targetLabel: '부서 역할과 금지 사항', hadMask: false });
+  assert.equal(h.r.scene().live, '손님 응대의 부서 역할과 금지 사항에 적용했습니다.');
+  view.render(h.r.scene());
+  assert.equal(host.querySelector('#cm-modal-h').textContent, '내 부서에 적용했습니다');
+  assert.match(words(host.querySelector('[data-cm-modal]')), /손님 응대의 부서 역할과 금지 사항에 넣었습니다\. 다음 일부터 이 규칙을 따릅니다\./);
+  const go = host.querySelector('[data-fx-act="cm-import-open-rules"]');
+  assert.deepEqual([go.textContent, go.className], ['부서 규칙에서 확인하기', 'oss-pill']);
+  go.click(); await flush();
+  assert.deepEqual(h.opened, [['dcs', { tab: 'role', file: 'CLAUDE.md' }]]);
+  // AGENTS.md 자리로 넣기: 새 파일, 폴더 확인 번호와 함께 saveMarkdown
+  await h.r.handle({ act: 'cm-modal-close' });
+  await h.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  await h.r.handle({ act: 'cm-import-dept', fields: { 'cm-import-dept': 'ddev' } }); await flush();
+  await h.r.handle({ act: 'cm-import-target', arg: 'AGENTS.md' });
+  m = h.r.scene().modal;
+  assert.deepEqual([m.into, m.emptyNote, m.preview.kind, m.preview.summary], ['AGENTS.md', true, 'md', `AGENTS.md, 적용 후 ${I.buildMarkdownImport({ snap: impSnap(), fileName: 'AGENTS.md', rawText: STRUCTURED }).sizeText} / 64KB`]);
+  await h.r.handle({ act: 'cm-import-apply' });
+  assert.deepEqual(h.calls.filter(c => c[0] === 'saveMarkdown'), [['saveMarkdown', { departmentId: 'ddev', fileName: 'AGENTS.md', content: STRUCTURED + '\n', expectedSha256: null, expectedFolderToken: IMP_TOKEN }]]);
+  await h.r.handle({ act: 'cm-import-open-rules' });
+  assert.deepEqual(h.opened.at(-1), ['ddev', { tab: 'md', file: 'AGENTS.md' }]);
+  view.dispose();
+});
+
+test('가져오기 방: 고르는 칸을 바꾸면 change로 곧바로 그 부서를 다시 읽는다(그리기)', async () => {
+  const h = importRoom();
+  const { document, host } = mini();
+  const view = createSolioCommunityView(host, p => { void h.r.handle(p).then(() => view.render(h.r.scene())); }, document);
+  h.r.open({ postId: POST_ID }); await flush(); view.render(h.r.scene());
+  host.querySelector('[data-cm-import]').click(); await flush(); view.render(h.r.scene());
+  const sel = host.querySelector('[data-fx-f="cm-import-dept"]');
+  assert.deepEqual([...sel.querySelectorAll('option')].map(o => [o.textContent, o.value]), [['개발부', 'ddev'], ['손님 응대', 'dcs']]);
+  sel.value = 'ddev';
+  sel.dispatchEvent(new document.defaultView.Event('change', { bubbles: true })); await flush();
+  assert.equal(h.r.scene().modal.deptId, 'ddev');
+  assert.deepEqual(h.calls.filter(c => c[0] === 'snapshot').map(c => c[1]), ['dcs', 'ddev']);
+  view.dispose();
+});
+
+test('가져오기 방: 그사이 파일이 바뀌면(CONFLICT) 까닭과 「최신 내용 다시 불러오기」를 보이고, 다시 읽은 확인 번호로 저장한다', async () => {
+  const sha2 = 'd'.repeat(64);
+  let content = '# 기존\n', sha = IMP_SHA;
+  const snap = () => impSnap({ id: 'dcs', md: { 'CLAUDE.md': { exists: true, readable: true, content, sha256: sha, bytes: 8 } } });
+  let first = true;
+  const h = importRoom({ snaps: { dcs: snap }, save: { saveMarkdown: () => (first ? (first = false, { ok: false, code: 'CONFLICT' }) : { ok: true }) } });
+  const { document, host } = mini();
+  const view = createSolioCommunityView(host, p => { void h.r.handle(p).then(() => view.render(h.r.scene())); }, document);
+  h.r.open({ postId: POST_ID }); await flush();
+  await h.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  await h.r.handle({ act: 'cm-import-target', arg: 'CLAUDE.md' });
+  await h.r.handle({ act: 'cm-import-apply' });
+  let m = h.r.scene().modal;
+  assert.deepEqual([m.conflict, m.error, m.done], [true, '미리 보기 뒤 부서 규칙이나 파일이 바뀌어 저장하지 않았습니다. 최신 내용을 다시 불러와 확인한 뒤 적용해 주세요.', null]);
+  view.render(h.r.scene());
+  const again = host.querySelector('[data-fx-act="cm-import-reload"]');
+  assert.equal(again.textContent, '최신 내용 다시 불러오기');
+  assert.equal(host.querySelector('.cm-err').getAttribute('role'), 'alert');
+  content = '# 기존\n# 다른 곳에서 더함\n'; sha = sha2;
+  again.click(); await flush();
+  m = h.r.scene().modal;
+  assert.deepEqual([m.conflict, m.error], [false, '']);
+  await h.r.handle({ act: 'cm-import-apply' });
+  const sent = h.calls.filter(c => c[0] === 'saveMarkdown').at(-1)[1];
+  assert.deepEqual([sent.expectedSha256, sent.content.startsWith('# 기존\n# 다른 곳에서 더함\n\n# 부서 역할')], [sha2, true]);
+  assert.equal(h.r.scene().modal.done.file, 'CLAUDE.md');
+  view.dispose();
+});
+
+test('가져오기 방: 부서가 없으면 사무실 판을 한 번 묻고, 그래도 없으면 「부서 만들러 가기」로 부서 더하기를 연다', async () => {
+  const h = importRoom({ depts: [], fetched: { ok: true, available: true, departments: [] } });
+  const { document, host } = mini();
+  const view = createSolioCommunityView(host, p => { void h.r.handle(p).then(() => view.render(h.r.scene())); }, document);
+  h.r.open({ postId: POST_ID }); await flush();
+  await h.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  assert.deepEqual(h.calls.map(c => c[0]), ['fetchDepartments']);
+  assert.equal(h.r.scene().modal.noDepts, true);
+  view.render(h.r.scene());
+  const go = host.querySelector('[data-fx-act="cm-import-add-dept"]');
+  assert.deepEqual([go.textContent, go.className, host.querySelectorAll('[data-cm-modal] .oss-pill').length], ['부서 만들러 가기', 'oss-pill', 1]);
+  go.click(); await flush();
+  assert.deepEqual([h.added.length, h.r.scene().modal], [1, null]);
+  // 사무실 판에서 부서를 받으면 그 부서로 연다
+  const g = importRoom({ depts: [], fetched: { ok: true, available: true, departments: [{ id: 'dnew', name: '새 부서' }] } });
+  g.r.open({ postId: POST_ID }); await flush();
+  await g.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  assert.deepEqual([g.r.scene().modal.deptId, g.calls.map(c => c.join(':'))], ['dnew', ['fetchDepartments', 'snapshot:dnew']]);
+  view.dispose();
+});
+
+test('가져오기 방: 비밀값이 든 원문은 적용 단추가 잠기고 저장을 부르지 않으며, 저장하는 동안에는 창이 닫히지 않는다', async () => {
+  const h = importRoom({ post: RULES_POST({ body: '```\n# 부서 역할\n키 ' + KEY.jwt + '\n```' }) });
+  const { document, host } = mini();
+  const view = createSolioCommunityView(host, p => { void h.r.handle(p).then(() => view.render(h.r.scene())); }, document);
+  h.r.open({ postId: POST_ID }); await flush();
+  await h.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  const m = h.r.scene().modal;
+  assert.deepEqual([m.plan.ok, m.plan.code, m.canApply], [false, 'SECRET_DETECTED', false]);
+  view.render(h.r.scene());
+  assert.equal(host.querySelector('[data-cm-import-apply]').disabled, true);
+  assert.match(words(host.querySelector('.cm-err')), /비밀번호나 로그인 키로 보이는 글이 있어 부서에 넣을 수 없습니다/);
+  await h.r.handle({ act: 'cm-import-apply' });
+  for (const target of ['CLAUDE.md', 'AGENTS.md']) { await h.r.handle({ act: 'cm-import-target', arg: target }); await h.r.handle({ act: 'cm-import-apply' }); }
+  assert.equal(h.calls.filter(c => c[0].startsWith('save')).length, 0, '비밀값은 어느 자리로도 보내지 않는다');
+  view.dispose();
+  // 저장 중: 닫기와 Esc가 창을 거두지 않고, 답이 오면 완료를 보인다
+  let release;
+  const b = importRoom({ save: { saveDepartmentRules: () => new Promise(res => { release = res; }) } });
+  b.r.open({ postId: POST_ID }); await flush();
+  await b.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  const saving = b.r.handle({ act: 'cm-import-apply' }); await flush();
+  assert.equal(b.r.scene().busy, 'import');
+  await b.r.handle({ act: 'cm-import-apply' });
+  await b.r.handle({ act: 'cm-modal-close' });
+  assert.equal(b.r.escape(), true);
+  assert.equal(b.r.scene().modal?.kind, 'import', '저장하는 동안은 닫히지 않는다');
+  release({ ok: true }); await saving;
+  assert.equal(b.calls.filter(c => c[0] === 'saveDepartmentRules').length, 1, '두 번 눌러도 한 번만 보낸다');
+  assert.equal(b.r.scene().modal.done.deptId, 'dcs');
+  assert.equal(b.r.escape(), true);
+  assert.equal(b.r.scene().modal, null);
+  // 로그인이 바뀐 답: 까닭을 알리고 커뮤니티도 로그아웃으로 본다
+  const a = importRoom({ save: { saveDepartmentRules: { ok: false, code: 'AUTH_CHANGED' } } });
+  a.r.open({ postId: POST_ID }); await flush();
+  await a.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  await a.r.handle({ act: 'cm-import-apply' });
+  assert.deepEqual([a.r.scene().modal.error, a.r.scene().signedIn], ['로그인이 바뀌어 저장하지 않았습니다.', false]);
+});
+
+test('직원 규칙 방: open(부서, { tab, file })은 그 탭과 파일로 바로 열고, 옛 open(부서)는 그대로 역할 탭이다. 사무실 openFeature가 값을 건넨다', async () => {
+  const api = { snapshot: async () => impSnap({ id: 'dev001' }), saveDepartmentRules: async () => ({ ok: true }), saveMarkdown: async () => ({ ok: true }) };
+  const room = createEmployeeRulesRoom({ api });
+  room.open('dev001', { tab: 'md', file: 'AGENTS.md' }); await flush();
+  let sc = room.scene();
+  assert.deepEqual([sc.tab, sc.md.name, sc.files.find(f => f.on).name], ['md', 'AGENTS.md', 'AGENTS.md']);
+  room.open('dev001'); await flush();
+  sc = room.scene();
+  assert.deepEqual([sc.tab, sc.md.name], ['role', 'CLAUDE.md']);
+  room.open('dev001', { tab: 'nope', file: 'README.md' }); await flush();
+  assert.deepEqual([room.scene().tab, room.scene().md.name], ['role', 'CLAUDE.md']);
+  const { createOfficeRoom } = await import('../renderer/office-room.mjs');
+  const snap = { ok: true, available: true, state: { sessions: [] }, assignments: {}, settings: {}, roots: {}, pc: null, departments: [{ id: 'dev001', name: '개발부', folder: 'C:\\shop' }, { id: 'dev002', name: '기획부', folder: 'C:\\plan' }], tasking: null };
+  const office = createOfficeRoom({ api: null, rulesApi: api, snapshot: () => snap });
+  assert.equal(office.openFeature('employee-rules', 'dev002', { tab: 'md', file: 'AGENTS.md' }), true); await flush();
+  const f = office.scene(snap, Date.now()).feature;
+  assert.deepEqual([f.kind, f.departmentId, f.tab, f.md.name], ['employee-rules', 'dev002', 'md', 'AGENTS.md']);
+  assert.equal(office.openFeature('employee-rules', 'dev001'), true); await flush();
+  assert.deepEqual([office.scene(snap, Date.now()).feature.tab, office.scene(snap, Date.now()).feature.md.name], ['role', 'CLAUDE.md']);
+});
+
+test('얼굴: 규칙 글을 내 부서에 넣고 「부서 규칙에서 확인하기」를 누르면 커뮤니티가 닫히고 그 부서의 직원 규칙 방이 넣은 탭과 파일로 열린다. 계정이 바뀌면 열린 창과 방을 닫는다', async t => {
+  const { window, document } = createMiniWindow();
+  globalThis.document = document; globalThis.window = window;
+  const { mountOrbFace } = await import('../renderer/orb-face.mjs');
+  const { officeState } = await import('../renderer/office-model.mjs');
+  const root = document.createElement('div'); root.id = 'portal-entry'; document.body.append(root);
+  const f = fakeApi({ readPost: RULES_POST({ title: '기획부 AGENTS.md 지침 파일', meta: { department: '기획부', fileName: 'AGENTS.md' } }) });
+  const board = { ok: true, available: true, state: officeState(), departments: [{ id: 'ddev', name: '개발부', folder: 'C:\\qa\\dev' }, { id: 'dplan', name: '기획부', folder: 'C:\\qa\\plan' }], assignments: {},
+    settings: { view: 'tilted', manualCap: null }, roots: { claude: [], codex: [], added: [] }, pc: { cores: 8, totalMemGb: 16, freeMemGb: 8, cpuPercent: 10 }, hooks: { on: false, available: false }, readAt: Date.now(), tasking: { tasks: [] } };
+  const office = { snapshot: async () => board, watch: async () => ({ ok: true }), seen: async () => ({ ok: true }), onChanged: () => () => {} };
+  const saved = [];
+  const officeRules = { snapshot: async id => impSnap({ id, name: id === 'dplan' ? '기획부' : '개발부' }), saveDepartmentRules: async i => { saved.push(['rules', i]); return { ok: true }; }, saveMarkdown: async i => { saved.push(['md', i]); return { ok: true }; } };
+  const face = mountOrbFace(root, {
+    initialState: { status: 'restoring' },
+    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onOpenSpace: dest => ({ ok: true, destination: dest }),
+    solioCommunity: f.api, office, officeRules, getReducedMotion: () => true,
+  });
+  t.after(() => { face.dispose(); delete globalThis.document; delete globalThis.window; });
+  await settle();
+  face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
+  const btn = await until(() => { const b = root.querySelector('[data-community-btn]'); return b && !b.hidden ? b : null; }, 'the 커뮤니티 button');
+  const host = root.querySelector('[data-room="solio-community"]');
+  const openImport = async () => {
+    btn.click();
+    (await until(() => !host.hidden && host.querySelector('[data-fx-act="cm-open"]'), 'the community list')).click();
+    (await until(() => host.querySelector('[data-cm-import]'), 'the 내 부서에 넣기 button')).click();
+    return until(() => { const a = host.querySelector('[data-cm-import-apply]'); return a && !a.disabled ? a : null; }, 'the enabled apply button');
+  };
+  const apply = await openImport();
+  assert.equal(host.querySelector('[data-fx-f="cm-import-dept"]').value, 'dplan', '글의 「쓰는 부서」인 기획부가 먼저 골라진다');
+  assert.equal(host.querySelector('[data-fx-act="cm-import-target"][aria-pressed="true"]').dataset.fxArg, 'AGENTS.md');
+  apply.click();
+  const go = await until(() => host.querySelector('[data-fx-act="cm-import-open-rules"]'), 'the done screen');
+  assert.deepEqual(saved.map(s => [s[0], s[1].departmentId, s[1].fileName]), [['md', 'dplan', 'AGENTS.md']]);
+  go.click();
+  await until(() => host.hidden, 'the community room closing');
+  const rules = root.querySelector('[data-off-rules]');
+  await until(() => rules && !rules.hidden && rules.querySelector('[data-fx-act="er-file"][data-fx-arg="AGENTS.md"][aria-pressed="true"]'), 'the employee rules room on AGENTS.md');
+  assert.equal(rules.querySelector('[data-fx-act="er-tab"][data-fx-arg="md"]').getAttribute('aria-pressed'), 'true');
+  // 계정 전환: 열려 있던 가져오기 창과 커뮤니티 방이 새 계정에 남지 않는다
+  await openImport();
+  assert.ok(host.querySelector('[data-cm-modal="import"]'));
+  face.setState({ status: 'signed-in', accountKey: '30000000-0000-4000-8000-000000000003', generation: 2 });
+  await until(() => host.hidden && !host.querySelector('[data-cm-modal]'), 'the community room closing on account change');
+  assert.deepEqual(window.__errors || [], []);
+});
+
+test('r2 검수 회귀(GA1): 부서 역할 · 금지 사항 덧붙이기 중 밖에서 규칙이 바뀌면 본체가 CONFLICT로 막아 다른 금지 사항을 지우지 않고, 다시 불러오면 합쳐 저장한다', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const { createOfficeStore } = req('../src/office-store.cjs');
+  const { createOfficeEmployeeRules } = req('../src/office-employee-rules.cjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-cm-ga1-'));
+  const deptDir = path.join(tmp, 'dept-cs');
+  fs.mkdirSync(deptDir, { recursive: true });
+  try {
+    const acct = { synk_user_id: ACCOUNT, sessionGeneration: 1 };
+    const store = createOfficeStore({ userData: tmp });
+    const created = await store.saveDepartment(ACCOUNT, { name: '손님 응대', folder: deptDir, prohibitions: ['A 금지'] });
+    assert.equal(created.ok, true);
+    const deptId = created.data.departments[0].id;
+    const svc = createOfficeEmployeeRules({ getAuthState: () => ({ signedIn: true, account: { synk_user_id: ACCOUNT }, sessionGeneration: 1 }), officeStore: store });
+    const rulesApi = {
+      snapshot: id => svc.snapshot(acct, id),
+      saveDepartmentRules: input => svc.saveDepartmentRules(acct, input),
+      saveMarkdown: input => svc.saveMarkdown(acct, input),
+    };
+    const f = fakeApi({ readPost: RULES_POST({ body: '```\n# 금지 사항\n- B 금지\n```', meta: { department: '손님 응대' } }) });
+    const r = createSolioCommunityRoom({ api: f.api, rulesApi, getDepartments: () => [{ id: deptId, name: '손님 응대' }] });
+    r.open({ postId: POST_ID }); await flush();
+    await r.handle({ act: 'cm-import', arg: '0' }); await flush();
+    // 미리 보기를 띄운 뒤 다른 곳에서 C 금지를 추가한다
+    const outside = await svc.saveDepartmentRules(acct, { departmentId: deptId, prohibitions: ['A 금지', 'C 금지'] });
+    assert.equal(outside.ok, true);
+    await r.handle({ act: 'cm-import-apply' });
+    const m = r.scene().modal;
+    assert.deepEqual([m.conflict, m.done], [true, null], '옛 판으로 저장하면 CONFLICT로 막힌다');
+    assert.match(m.error, /부서 규칙이나 파일이 바뀌어/);
+    // C 금지가 지워지지 않았다
+    const check = await svc.snapshot(acct, deptId);
+    assert.deepEqual(check.department.prohibitions, ['A 금지', 'C 금지']);
+    // 최신 내용 다시 불러오기 뒤 저장하면 [A, C, B] 모두 보존된다
+    await r.handle({ act: 'cm-import-reload' }); await flush();
+    await r.handle({ act: 'cm-import-apply' });
+    assert.equal(r.scene().modal.done?.deptId, deptId);
+    const after = await svc.snapshot(acct, deptId);
+    assert.deepEqual(after.department.prohibitions, ['A 금지', 'C 금지', 'B 금지']);
+    // 잘못된 expectedRulesSha256 형식은 본체가 VALUE로 거절한다
+    assert.deepEqual(await svc.saveDepartmentRules(acct, { departmentId: deptId, role: 'x', expectedRulesSha256: 'bad' }), { ok: false, code: 'VALUE' });
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('r2 검수 회귀(GA2 · CA2 · GA4 · GA6 · GA7 · CA3 · CA7): 바이트 보존 덧붙이기, 숨은 글자 제거, 펜스 안 제목 무시, 본문 쓰는 법 · 도구 기본 자리, 다문단 경계, emptyNote 모순 제거', async () => {
+  // GA2 + CA2: 혼합 CRLF/LF + 끝 공백 두 칸이 있는 AGENTS.md에 덧붙일 때 기존 바이트 그대로 보존하고, 새 원문의 방향 뒤집기 · 제로폭 글자를 제거한다
+  const mixedRaw = '첫 줄\r\n둘째 줄  \n';
+  const mixedSnap = impSnap({ md: { 'AGENTS.md': { exists: true, readable: true, content: mixedRaw, sha256: IMP_SHA, bytes: Buffer.byteLength(mixedRaw) } } });
+  const ga2 = I.buildMarkdownImport({ snap: mixedSnap, fileName: 'AGENTS.md', rawText: '새 \u202e규칙\u200b 한 줄', mode: 'append' });
+  assert.equal(ga2.ok, true);
+  assert.equal(ga2.contentToSave, '첫 줄\r\n둘째 줄  \n\r\n새 규칙 한 줄\r\n', '기존 LF와 끝 공백 두 칸을 그대로 두고 새 원문 숨은 글자만 지운다');
+  assert.ok(!/[\u202e\u200b]/.test(ga2.text) && !/[\u202e\u200b]/.test(ga2.contentToSave));
+
+  // GA4: 역할 안의 코드 펜스 예시는 금지 사항으로 찢어지지 않는다
+  const fencedRole = '# 부서 역할\n예시 형식은 아래와 같다.\n```md\n# 금지 사항\n- 재고를 확인한다\n```\n예시 끝';
+  const parsed = I.parseRuleBlock(fencedRole);
+  assert.deepEqual(parsed.bans, [], '코드 펜스 안의 # 금지 사항은 금지 사항으로 나누지 않는다');
+  assert.match(parsed.role, /```md\n# 금지 사항\n- 재고를 확인한다\n```\n예시 끝/);
+
+  // GA6: 제목을 바꿔도 meta.fileName이나 본문의 「쓰는 법:」 안내에서 AGENTS.md를 찾아 기본 자리로 고른다
+  assert.equal(I.pickDefaultTarget({ rawText: '짧은 지침 한 줄', title: '우리 부서의 기록 규칙', meta: { ruleSource: 'md', fileName: 'AGENTS.md' } }), 'AGENTS.md');
+  const legacyBody = '쓰는 부서: 기획부\n\n```\n짧은 지침 한 줄\n```\n\n쓰는 법: 부서 폴더의 AGENTS.md에 붙여 넣어 쓰세요.';
+  assert.equal(I.pickDefaultTarget({ rawText: '짧은 지침 한 줄', title: '우리 부서의 기록 규칙', body: legacyBody, meta: { department: '기획부' } }), 'AGENTS.md');
+
+  // GA7: 두 문단 이상 역할의 부분 문장 겹침은 중복으로 오인하지 않고, 온전한 연속 문단일 때만 NO_CHANGE다
+  const multiSnap = impSnap({ role: '교육에서는 재고를 확인한다.\n\n오전 회의 때만 결과를 보고한다는 예시를 읽는다.' });
+  const partial = I.buildRoleImport({ snap: multiSnap, rawText: '재고를 확인한다.\n\n오전 회의 때만 결과를 보고한다', mode: 'append' });
+  assert.equal(partial.ok, true, '문장 중간 일부 겹침은 덧붙일 수 있다');
+  const exactMulti = I.buildRoleImport({ snap: multiSnap, rawText: '교육에서는 재고를 확인한다.\n\n오전 회의 때만 결과를 보고한다는 예시를 읽는다.', mode: 'append' });
+  assert.equal(exactMulti.code, 'NO_CHANGE');
+
+  // CA3: 폴더가 없거나 비밀값으로 막힌 빈 자리는 emptyNote를 띄우지 않는다
+  const miss = importRoom({ snaps: { dcs: impSnap({ id: 'dcs', folderState: 'missing' }) } });
+  miss.r.open({ postId: POST_ID }); await flush();
+  await miss.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  await miss.r.handle({ act: 'cm-import-target', arg: 'CLAUDE.md' });
+  assert.deepEqual([miss.r.scene().modal.plan.code, miss.r.scene().modal.emptyNote], ['FOLDER_MISSING', false]);
+
+  // CA7: 사무실 목록에 tool이 없어도 스냅샷의 department.tool(codex)이 오면 긴 지침 기본 자리를 AGENTS.md로 맞춘다(수동 선택 뒤에는 유지)
+  const longGuide = '# 개요\n설명\n\n## 절차\n자세한 내용';
+  const codexRoom = importRoom({
+    post: RULES_POST({ title: '긴 작업 지침', body: '```\n' + longGuide + '\n```', meta: {} }),
+    depts: [{ id: 'd1', name: '개발부' }, { id: 'd2', name: '자동화부' }],
+    snaps: { d1: impSnap({ id: 'd1', name: '개발부', tool: 'claude' }), d2: impSnap({ id: 'd2', name: '자동화부', tool: 'codex' }) },
+  });
+  codexRoom.r.open({ postId: POST_ID }); await flush();
+  await codexRoom.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  assert.equal(codexRoom.r.scene().modal.into, 'CLAUDE.md');
+  await codexRoom.r.handle({ act: 'cm-import-dept', arg: 'd2' }); await flush();
+  assert.equal(codexRoom.r.scene().modal.into, 'AGENTS.md', '손님이 직접 고르기 전이면 codex 부서로 바꿀 때 AGENTS.md를 고른다');
+  await codexRoom.r.handle({ act: 'cm-import-target', arg: 'role' });
+  await codexRoom.r.handle({ act: 'cm-import-dept', arg: 'd1' }); await flush();
+  assert.equal(codexRoom.r.scene().modal.into, 'role', 'GB3: 수동으로 고른 자리(role)는 기본값이 CLAUDE.md인 부서로 옮겨도 유지한다');
+});
+
+test('r2 검수 회귀(GA3 · CA8): 같은 부서 규칙 방에서 역할을 편집하던 중 커뮤니티에서 AGENTS.md를 넣고 확인하기로 돌아와도 쓰던 역할 초안이 남는다', async () => {
+  let mdText = '';
+  const api = {
+    snapshot: async () => impSnap({ id: 'dev001', role: '원래 역할', md: mdText ? { 'AGENTS.md': { exists: true, readable: true, content: mdText, sha256: IMP_SHA, bytes: mdText.length } } : {} }),
+    saveDepartmentRules: async () => ({ ok: true }),
+    saveMarkdown: async i => { mdText = i.content; return { ok: true }; },
+  };
+  const { createOfficeRoom } = await import('../renderer/office-room.mjs');
+  const snap = { ok: true, available: true, state: { sessions: [] }, assignments: {}, settings: {}, roots: {}, pc: null, departments: [{ id: 'dev001', name: '개발부', folder: 'C:\\shop' }], tasking: null };
+  const office = createOfficeRoom({ api: null, rulesApi: api, snapshot: () => snap });
+  office.openFeature('employee-rules', 'dev001'); await flush();
+  await office.handle({ act: 'er-input', fields: { 'er-role': '저장 전 작성 중인 역할 초안' } });
+  // 커뮤니티에서 AGENTS.md를 저장한 뒤 preserveDraft로 확인하기 실행
+  await api.saveMarkdown({ content: '커뮤니티에서 넣은 지침\n' });
+  assert.equal(office.openFeature('employee-rules', 'dev001', { tab: 'md', file: 'AGENTS.md', strictDept: true, preserveDraft: true }), true);
+  await flush();
+  let f = office.scene(snap, Date.now()).feature;
+  assert.deepEqual([f.tab, f.md.name, f.md.text], ['md', 'AGENTS.md', '커뮤니티에서 넣은 지침\n']);
+  // 역할 탭으로 돌아오면 쓰던 초안이 그대로 남아 있다
+  await office.handle({ act: 'er-tab', arg: 'role', fields: {} });
+  f = office.scene(snap, Date.now()).feature;
+  assert.equal(f.role.value, '저장 전 작성 중인 역할 초안');
+  // 다른 부서(dev002)로 엄격 이동을 시도하면 dev001의 저장 전 초안을 조용히 버리지 않고 false를 돌려준다(Fable 설계 검토 P1-4)
+  const snap2 = { ...snap, departments: [...snap.departments, { id: 'dev002', name: '기획부', folder: 'C:\\plan' }] };
+  const office2 = createOfficeRoom({ api: null, rulesApi: api, snapshot: () => snap2 });
+  office2.openFeature('employee-rules', 'dev001'); await flush();
+  await office2.handle({ act: 'er-input', fields: { 'er-role': 'dev001 미저장 초안' } });
+  assert.equal(office2.openFeature('employee-rules', 'dev002', { tab: 'role', strictDept: true, preserveDraft: true }), false);
+  assert.equal(office2.scene(snap2, Date.now()).feature.departmentId, 'dev001', '다른 부서 초안이 유지된다');
+});
+
+test('r2 검수 회귀(GA5 · CA1 · GA8 · CA5): 첫 사무실 조회 실패 뒤 확인하기는 사무실 판을 갱신해 저장한 부서를 열고, 부서가 없으면 닫지 않고 오류를 보이며, 저장 중 상단 단추는 닫지 않고 계정 전환은 즉시 닫는다', async t => {
+  const { window, document } = createMiniWindow();
+  globalThis.document = document; globalThis.window = window;
+  const { mountOrbFace } = await import('../renderer/orb-face.mjs');
+  const { createOrbFaceView } = await import('../renderer/orb-face-view.mjs');
+  const { officeState } = await import('../renderer/office-model.mjs');
+  const root = document.createElement('div'); root.id = 'portal-entry'; document.body.append(root);
+  const f = fakeApi({ readPost: RULES_POST({ title: '기획부 AGENTS.md 지침 파일', meta: { department: '기획부', ruleSource: 'md', fileName: 'AGENTS.md' } }) });
+  const board = { ok: true, available: true, state: officeState(), departments: [{ id: 'dplan', name: '기획부', folder: 'C:\\qa\\plan' }], assignments: {},
+    settings: { view: 'tilted', manualCap: null }, roots: { claude: [], codex: [], added: [] }, pc: { cores: 8, totalMemGb: 16, freeMemGb: 8, cpuPercent: 10 }, hooks: { on: false, available: false }, readAt: Date.now(), tasking: { tasks: [] } };
+  let officeTries = 0, boardMode = 'ok', releaseSave = null;
+  const office = {
+    snapshot: async () => {
+      officeTries += 1;
+      if (officeTries === 1) return { ok: false, code: 'STORAGE' };
+      return boardMode === 'empty' ? { ...board, departments: [] } : board;
+    },
+    watch: async () => ({ ok: true }), seen: async () => ({ ok: true }), onChanged: () => () => {},
+  };
+  const officeRules = {
+    snapshot: async id => impSnap({ id, name: '기획부' }),
+    saveDepartmentRules: async () => ({ ok: true }),
+    saveMarkdown: () => new Promise(res => { releaseSave = res; }),
+  };
+  const face = mountOrbFace(root, {
+    initialState: { status: 'restoring' },
+    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onOpenSpace: dest => ({ ok: true, destination: dest }),
+    solioCommunity: f.api, office, officeRules, getReducedMotion: () => true,
+  });
+  t.after(() => { face.dispose(); delete globalThis.document; delete globalThis.window; });
+  await settle();
+  face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
+  const btn = await until(() => { const b = root.querySelector('[data-community-btn]'); return b && !b.hidden ? b : null; }, 'the 커뮤니티 button');
+  const host = root.querySelector('[data-room="solio-community"]');
+  btn.click();
+  (await until(() => !host.hidden && host.querySelector('[data-fx-act="cm-open"]'), 'list')).click();
+  (await until(() => host.querySelector('[data-cm-import]'), 'import btn')).click();
+  const apply = await until(() => { const a = host.querySelector('[data-cm-import-apply]'); return a && !a.disabled ? a : null; }, 'apply btn');
+  // GA8: 저장 응답 대기 중 상단 커뮤니티 단추를 눌러도 방이 닫히지 않는다
+  apply.click();
+  await until(() => typeof releaseSave === 'function', 'save in flight');
+  btn.click();
+  await flush();
+  assert.equal(host.hidden, false, '저장 중 상단 커뮤니티 단추로는 닫히지 않는다');
+  releaseSave({ ok: true }); releaseSave = null;
+  const go = await until(() => host.querySelector('[data-fx-act="cm-import-open-rules"]'), 'done screen');
+  // GA5: 첫 사무실 조회는 STORAGE였지만, 확인하기를 누르면 사무실 판을 갱신해 일감 확인이 아닌 기획부 AGENTS.md를 연다
+  go.click();
+  await until(() => host.hidden, 'community closes after office refresh');
+  const rules = root.querySelector('[data-off-rules]');
+  await until(() => rules && !rules.hidden && rules.querySelector('[data-fx-act="er-file"][data-fx-arg="AGENTS.md"][aria-pressed="true"]'), 'opened exact dept AGENTS.md');
+
+  // CA1: 컨트롤러에서 없는 부서로 community-open-office를 부르면 첫 부서나 부서 더하기로 우회하지 않고 false를 돌려준다(stillValid 누락도 거절)
+  assert.equal(await face.handle('community-open-office', { kind: 'rules', deptId: 'no-such-dept', stillValid: () => true }), false);
+  assert.equal(await face.handle('community-open-office', { kind: 'rules', deptId: 'dplan' }), false);
+  // CA1(뷰) · CA5(뷰 단위 renderOneclick 계정 변경 및 로그아웃 · 첫 로딩 null → 계정): 실제 컨트롤러 장면(face.scene())을 createOrbFaceView에 주입해 동작으로 검증한다
+  const vRoot = document.createElement('div'); document.body.append(vRoot);
+  const v = createOrbFaceView(vRoot, { getReducedMotion: () => true, options: { solioCommunity: f.api, officeRules: { snapshot: async () => impSnap({ id: 'dplan' }), saveDepartmentRules: async () => ({ ok: true }), saveMarkdown: async () => ({ ok: true }) }, office: { snapshot: async () => board } }, onAction: () => false });
+  t.after(() => v.dispose());
+  face.handle('room-go', 'oneclick');
+  const baseScene = face.scene();
+  assert.equal(baseScene?.room?.account, ACCOUNT);
+  // 첫 로딩(account: null)에서 계정이 채워질 때는 커뮤니티를 강제로 닫지 않는다(Fable 설계 검토 P1-3)
+  v.render({ ...baseScene, room: { ...baseScene.room, account: null, bizplan: null } });
+  assert.equal(v.openCommunity(POST_ID), true);
+  v.render(baseScene);
+  assert.equal(v.communityOpen(), true, '첫 로딩 null → 계정 전환은 커뮤니티를 닫지 않는다');
+  await until(() => vRoot.querySelector('[data-cm-import]'), 'view import btn');
+  vRoot.querySelector('[data-cm-import]').click();
+  const vApply = await until(() => { const a = vRoot.querySelector('[data-cm-import-apply]'); return a && !a.disabled ? a : null; }, 'view apply');
+  vApply.click();
+  const vGo = await until(() => vRoot.querySelector('[data-fx-act="cm-import-open-rules"]'), 'view done');
+  vGo.click();
+  await until(() => vRoot.querySelector('[data-cm-modal] .cm-err'), 'CA1 error shown inside done modal');
+  assert.equal(v.communityOpen(), true, 'CA1: 열기 실패 시 커뮤니티가 닫히지 않는다');
+  // CA5: 컨트롤러의 closeCommunity를 부르지 않고 render()의 room.account만 바꿔도 열린 커뮤니티와 가져오기 창이 닫힌다
+  v.render({ ...baseScene, room: { ...baseScene.room, account: 'acct-other', bizplan: { ...baseScene.room.bizplan, account: 'acct-other' } } });
+  assert.equal(v.communityOpen(), false, 'CA5: 계정 전환 시 renderOneclick이 커뮤니티를 닫는다');
+  // CA5: 로그아웃(room null) 때도 커뮤니티가 닫힌다
+  assert.equal(v.openCommunity(POST_ID), true);
+  assert.equal(v.communityOpen(), true);
+  v.render({ ...baseScene, space: 'entry', layer: 'ask', room: null });
+  assert.equal(v.communityOpen(), false, 'CA5: 로그아웃(room null) 시 커뮤니티가 닫힌다');
+  assert.deepEqual(window.__errors || [], []);
+});
+
+test('가져오기 경계: MD 중복은 줄 경계로만 보고, 대소문자 무관 파일명 추천 · 부서/스냅샷 오류 시 다시 불러오기를 보인다', async () => {
+  const IMP = await import('../renderer/solio-community-import.mjs');
+  assert.equal(IMP.pickDefaultTarget({ rawText: '짧은 글', title: '카페 claude.md 모음' }), 'CLAUDE.md');
+  assert.equal(IMP.pickDefaultTarget({ rawText: '짧은 글', title: '팀 agents.md 규칙' }), 'AGENTS.md');
+  const existingMd = impSnap({ md: { 'CLAUDE.md': { exists: true, readable: true, content: '매일 주문을 확인한다.\n', sha256: 'a'.repeat(64), bytes: 30 } } });
+  const shortOk = IMP.buildMarkdownImport({ snap: existingMd, fileName: 'CLAUDE.md', rawText: '확인', mode: 'append' });
+  assert.equal(shortOk.ok, true, '문장 중간의 부분 일치는 중복으로 막지 않는다');
+  const exactDup = IMP.buildMarkdownImport({ snap: existingMd, fileName: 'CLAUDE.md', rawText: '매일 주문을 확인한다.', mode: 'append' });
+  assert.equal(exactDup.code, 'NO_CHANGE', '온전한 줄이 이미 있으면 중복으로 막는다');
+
+  // 부서 목록 불러오기 실패: 「부서 없음」으로 오인하지 않고 오류와 다시 불러오기를 보인다
+  const f = fakeApi({ readPost: RULES_POST() });
+  let deptTry = 0, snapTry = 0;
+  const { window, document } = createMiniWindow();
+  const host = document.createElement('div'); document.body.append(host);
+  let room;
+  const view = createSolioCommunityView(host, p => { void room.handle(p); }, document);
+  room = createSolioCommunityRoom({
+    api: f.api, changed: () => view.render(room.scene()),
+    getDepartments: () => [],
+    fetchDepartments: async () => (++deptTry === 1 ? { ok: false, code: 'STORAGE' } : { ok: true, departments: [{ id: 'ddev', name: '개발부' }] }),
+    rulesApi: {
+      snapshot: async () => (++snapTry === 1 ? { ok: false, code: 'STORAGE' } : impSnap({ id: 'ddev', name: '개발부' })),
+      saveDepartmentRules: async () => ({ ok: true }),
+      saveMarkdown: async () => ({ ok: true }),
+    },
+  });
+  room.open({ postId: P1 }); await flush();
+  await room.handle({ act: 'cm-import', arg: '0' });
+  assert.equal(room.scene().modal.noDepts, false, '읽기 실패를 부서 없음으로 오인하지 않는다');
+  assert.ok(room.scene().modal.deptsError, '부서 목록 오류를 보인다');
+  assert.ok(host.querySelector('[data-fx-act="cm-import-reload"]'), '다시 불러오기 단추가 선다');
+  await room.handle({ act: 'cm-import-reload' });
+  assert.equal(room.scene().modal.deptsError, '', '부서 목록 재시도 성공');
+  assert.ok(room.scene().modal.snapError, '스냅샷 첫 실패 시 오류를 보인다');
+  assert.ok(host.querySelector('[data-fx-act="cm-import-reload"]'), '스냅샷 오류에도 다시 불러오기 단추가 선다');
+  await room.handle({ act: 'cm-import-reload' });
+  assert.equal(room.scene().modal.snapError, '', '스냅샷 재시도 성공');
+  assert.equal(room.scene().modal.canApply, true);
+  view.dispose();
+  assert.deepEqual(window.__errors || [], []);
+});
+
+test('v2 검수 회귀(GA1): 실제 main.cjs 어댑터 경로(office.cjs → office-store.cjs)에서도 expect가 쓰기 차례까지 전달돼 겹치는 저장을 CONFLICT로 막는다', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { createRequire } = await import('node:module');
+  const req = createRequire(import.meta.url);
+  const { createOffice, loadOfficeModel } = req('../src/office.cjs');
+  const { createOfficeEmployeeRules } = req('../src/office-employee-rules.cjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-cm-v2-ga1-'));
+  const deptDir = path.join(tmp, 'dept-plan');
+  fs.mkdirSync(deptDir, { recursive: true });
+  try {
+    const acct = { synk_user_id: ACCOUNT, sessionGeneration: 1 };
+    const viewersPath = path.join(tmp, 'viewers.json');
+    fs.writeFileSync(viewersPath, JSON.stringify({ synk_user_ids: [ACCOUNT] }));
+    const off = createOffice({ userData: tmp, model: await loadOfficeModel(), viewersFile: viewersPath });
+    // main.cjs 674-678줄과 동일한 어댑터 계약
+    let pauseFirstWrite = null, markEntered = null, gotExpect = false;
+    const enteredSaveAdapter = new Promise(r => { markEntered = r; });
+    const rawSave = off.saveDepartment;
+    const mainAdapter = {
+      read: async (_m, { account }) => {
+        const view = await off.snapshot(account);
+        if (view?.ok === false) return view;
+        return view?.available ? { ok: true, data: { departments: view.departments } } : { ok: false, code: 'NOT_ALLOWED' };
+      },
+      saveDepartment: async (_m, input, { account, expect } = {}) => {
+        if (pauseFirstWrite) {
+          gotExpect = typeof expect === 'function';
+          markEntered();
+          const p = pauseFirstWrite; pauseFirstWrite = null; await p;
+        }
+        return rawSave(input, account, typeof expect === 'function' ? { expect } : null);
+      },
+    };
+    const created = await off.saveDepartment({ name: '기획부', folder: deptDir, prohibitions: ['A 금지'] }, acct);
+    assert.equal(created.ok, true);
+    const deptId = created.data.departments[0].id;
+    const svc = createOfficeEmployeeRules({ getAuthState: () => ({ signedIn: true, account: { synk_user_id: ACCOUNT }, sessionGeneration: 1 }), officeStore: mainAdapter });
+    const snap1 = await svc.snapshot(acct, deptId);
+    assert.equal(snap1.ok, true);
+    // GB1: 사전 비교를 통과해 실제 저장 어댑터가 expect를 받고 대기 상태에 들어간 신호를 받은 뒤 C 금지를 저장한다
+    let release;
+    pauseFirstWrite = new Promise(r => { release = r; });
+    const staleImport = svc.saveDepartmentRules(acct, { departmentId: deptId, prohibitions: ['A 금지', 'B 금지'], expectedRulesSha256: snap1.rulesSha256 });
+    await enteredSaveAdapter;
+    assert.equal(gotExpect, true, '어댑터가 expect 함수를 받았다');
+    const concurrent = await off.saveDepartment({ id: deptId, prohibitions: ['A 금지', 'C 금지'] }, acct);
+    assert.equal(concurrent.ok, true);
+    release();
+    const res = await staleImport;
+    assert.deepEqual(res, { ok: false, code: 'CONFLICT' }, '실제 office.cjs 경로에서도 CONFLICT로 막힌다');
+    const after = await svc.snapshot(acct, deptId);
+    assert.deepEqual(after.department.prohibitions, ['A 금지', 'C 금지'], 'C 금지가 덮이지 않는다');
+    // main.cjs 실제 소스도 expect를 전달하는지 확인한다
+    assert.match(source('src/main.cjs'), /saveDepartment:async\(_memberId,input,\{account,expect\}=\{\}\)=>\{const r=await \(await office\(\)\)\.saveDepartment\(input,account,typeof expect==='function'\?\{expect\}:null\)/);
+    off.close();
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('v2 검수 회귀(GA2): 같은 부서 역할을 편집하던 중 밖에서 역할이 바뀌면 기준을 덮지 않고 충돌을 알리며, 저장으로 밖의 변경을 덮지 못하게 막고 다시 불러오기로 푼다', async () => {
+  let storedRole = '원래 역할';
+  const saves = [];
+  const api = {
+    snapshot: async () => impSnap({ id: 'dev001', role: storedRole }),
+    saveDepartmentRules: async i => { saves.push(i); if (i.role !== undefined) storedRole = i.role; return { ok: true }; },
+    saveMarkdown: async () => ({ ok: true }),
+  };
+  const room = createEmployeeRulesRoom({ api });
+  room.open('dev001'); await flush();
+  await room.handle({ act: 'er-input', fields: { 'er-role': '내가 쓰던 초안' } });
+  // 커뮤니티에서 같은 부서 역할에 규칙을 덧붙인 상황
+  storedRole = '원래 역할\n\n커뮤니티에서 넣은 역할';
+  room.open('dev001', { tab: 'role', preserveDraft: true }); await flush();
+  let sc = room.scene();
+  assert.equal(sc.role.value, '내가 쓰던 초안', '초안은 지킨다');
+  assert.equal(sc.role.base, '원래 역할', '기준을 새 값으로 몰래 덮지 않는다');
+  assert.equal(sc.error?.conflict, true, '충돌 안내가 선다');
+  // 충돌 상태에서는 부서 규칙 저장이 밖의 역할을 덮지 못한다
+  await room.handle({ act: 'er-save-rules', fields: { 'er-role': '내가 쓰던 초안' } });
+  assert.equal(saves.length, 0, '충돌을 풀기 전에는 덮어쓰기 저장을 보내지 않는다');
+  // 최신 내용 다시 불러오기: 새로 넣은 역할을 받아 오고 충돌을 해제한다
+  await room.handle({ act: 'er-reload-rules', fields: {} });
+  sc = room.scene();
+  assert.deepEqual([sc.role.value, sc.role.base, sc.error], ['원래 역할\n\n커뮤니티에서 넣은 역할', '원래 역할\n\n커뮤니티에서 넣은 역할', null]);
+});
+
+test('v2 검수 회귀(GA3 · GA4 · CA1 · GA5 · GA9 · CA4): 정리 뒤 JWT 재검사, 역할 소제목 구분 표식, 금지 뒤 다른 제목 분리, 본문 쓰는 법 우선, BOM 보존, 숨은 글자 경계', async () => {
+  // GA3: 숨은 글자로 쪼개 원문 검사를 피한 JWT가 cleanRoleText 뒤 합쳐져도 역할 · MD 모두 SECRET_DETECTED로 막힌다
+  const splitJwt = KEY.jwt.slice(0, 6) + '\u200b' + KEY.jwt.slice(6);
+  assert.equal(I.buildRoleImport({ snap: impSnap(), rawText: `토큰 ${splitJwt}` }).code, 'SECRET_DETECTED');
+  assert.equal(I.buildMarkdownImport({ snap: impSnap(), fileName: 'CLAUDE.md', rawText: `토큰 ${splitJwt}` }).code, 'SECRET_DETECTED');
+
+  // GA4: 역할 본문에 ## 금지 사항 소제목과 # 금지 사항이 들어 있어도 앱 공유 표식과 같은 급 제목 규칙으로 금지 사항과 정확히 분리한다
+  const draft = rulesShareDraft({ source: 'role', deptName: '개발부', role: '소개\n## 금지 사항\n다른 부서 사례', bans: ['진짜 금지 한 건'] });
+  const sharedCode = splitBody(draft.body, 'rules').find(b => b.type === 'code').text;
+  const parsedDraft = I.parseRuleBlock(sharedCode);
+  assert.deepEqual(parsedDraft.bans, ['진짜 금지 한 건']);
+  assert.match(parsedDraft.role, /## 금지 사항\n다른 부서 사례/);
+  // h1 # 금지 사항이 역할 안에 있어도 표식으로 분리된다
+  const draftH1 = rulesShareDraft({ source: 'role', deptName: '개발부', role: '예시\n# 금지 사항\n본문 안 예시', bans: ['진짜 금지'] });
+  const sharedH1 = splitBody(draftH1.body, 'rules').find(b => b.type === 'code').text;
+  assert.deepEqual(I.parseRuleBlock(sharedH1).bans, ['진짜 금지']);
+  assert.match(I.parseRuleBlock(sharedH1).role, /본문 안 예시/);
+
+  // CA1: # 금지 사항 뒤에 # 보고 형식 같은 다른 절이 나오면 금지 사항에 섞이지 않고, 기본 자리도 지침 파일로 간다
+  const multiSec = '# 부서 역할\n답장 담당\n# 금지 사항\n- 환불 약속\n\n# 보고 형식\n- 요약을 먼저 쓴다';
+  const pm = I.parseRuleBlock(multiSec);
+  assert.deepEqual([pm.bans, pm.hasOtherHeadings], [['환불 약속'], true]);
+  assert.equal(I.pickDefaultTarget({ rawText: multiSec }), 'CLAUDE.md');
+
+  // GA5: meta.fileName이 없는 기존 공유 글에서 제목에 AGENTS.md와 CLAUDE.md가 함께 있어도 본문 「쓰는 법:」의 CLAUDE.md가 우선한다
+  const claudeBody = '쓰는 부서: 개발부\n\n```\n짧은 규칙\n```\n\n쓰는 법: 부서 폴더의 CLAUDE.md에 붙여 넣어 쓰세요.';
+  assert.equal(I.pickDefaultTarget({ rawText: '짧은 규칙', title: 'CLAUDE.md와 AGENTS.md를 함께 관리하는 규칙', body: claudeBody }), 'CLAUDE.md');
+
+  // GA9: BOM과 개행만 있는 기존 AGENTS.md에 덧붙이면 기존 BOM과 빈 줄을 그대로 보존한다
+  const bomSnap = impSnap({ md: { 'AGENTS.md': { exists: true, readable: true, content: '\ufeff\r\n', sha256: IMP_SHA, bytes: 5 } } });
+  const bomPlan = I.buildMarkdownImport({ snap: bomSnap, fileName: 'AGENTS.md', rawText: '새 규칙', mode: 'append' });
+  assert.equal(bomPlan.ok, true);
+  assert.equal(bomPlan.contentToSave, '\ufeff\r\n새 규칙\r\n', 'BOM과 기존 빈 줄을 보존한다');
+
+  // CA4: 숨은 글자 정규식 양 끝 경계 글자(\u200f · \u202a · \u2060 · \u2069 · \ufeff)를 모두 제거한다
+  const boundary = '가\u200b\u200f\u202a\u202e\u2060\u2069\ufeff나';
+  assert.equal(I.cleanRoleText(boundary), '가나');
+  assert.equal(I.cleanBanText(boundary), '가나');
+});
+
+test('v2 검수 회귀(GA6 · CA2 · GA7 · GA8 · CA3): 사무실 불가(available:false) 구분, 저장 중 뒤쪽 탭 차단 · inert · 시간 초과 해제, 늦은 사무실 조회 취소', async t => {
+  // GA6: fetchDepartments가 available:false면 「부서 없음」이 아니라 이용 불가 오류를 보인다
+  const unavail = importRoom({ depts: [], fetched: { ok: true, available: false, departments: [] } });
+  unavail.r.open({ postId: POST_ID }); await flush();
+  await unavail.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  assert.equal(unavail.r.scene().modal.noDepts, false);
+  assert.match(unavail.r.scene().modal.deptsError, /사무실 부서 기능을 사용할 수 없습니다/);
+
+  // GA8: 저장 중 뒤쪽 탭(cm-tab mine)을 눌러도 모달이 사라지지 않고, 뷰는 뒤쪽 요소에 inert를 건다
+  const { document, host } = mini();
+  let releaseSave = null;
+  const h8 = importRoom({ save: { saveDepartmentRules: () => new Promise(res => { releaseSave = res; }) } });
+  const view8 = createSolioCommunityView(host, p => { void h8.r.handle(p).then(() => view8.render(h8.r.scene())); }, document);
+  h8.r.open({ postId: POST_ID }); await flush();
+  await h8.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  view8.render(h8.r.scene());
+  const nonModal = [...host.children].filter(c => !c.hasAttribute('data-cm-modal'));
+  // GA1 + CA6: host 직계 자식(.fx.cm) 자체가 아니라 모달의 형제 요소만 inert이고, 모달 본체는 절대 inert가 되지 않는다
+  const modalNode = host.querySelector('[data-cm-modal]');
+  assert.ok(modalNode && modalNode.inert !== true && !modalNode.parentNode.inert, 'GA1: 모달과 그 부모 컨테이너는 inert로 잠기지 않는다');
+  const modalSiblings = [...modalNode.parentNode.children].filter(c => c !== modalNode);
+  assert.ok(modalSiblings.length > 0 && modalSiblings.every(c => c.inert === true && c.getAttribute('aria-hidden') === 'true'), 'GA8: 모달 뒤쪽 형제(탭 · 본문)만 inert로 잠긴다');
+  assert.ok(nonModal.length > 0);
+  const saving = h8.r.handle({ act: 'cm-import-apply' }); await flush();
+  await h8.r.handle({ act: 'cm-tab', arg: 'mine' });
+  assert.equal(h8.r.scene().modal?.kind, 'import', '저장 중 cm-tab으로 모달이 사라지지 않는다');
+  releaseSave({ ok: true }); await saving;
+  assert.equal(h8.r.scene().modal?.done?.deptId, 'dcs');
+  view8.dispose();
+
+  // CA3: 저장 응답이 시간 제한을 넘기면 busy를 풀고 충돌 · 재확인 안내를 보인다
+  const fT = fakeApi({ readPost: RULES_POST() });
+  const rT = createSolioCommunityRoom({
+    api: fT.api, getDepartments: () => [{ id: 'dcs', name: '손님 응대' }], importTimeoutMs: 20,
+    rulesApi: { snapshot: async () => impSnap({ id: 'dcs' }), saveDepartmentRules: () => new Promise(() => {}), saveMarkdown: async () => ({ ok: true }) },
+  });
+  rT.open({ postId: POST_ID }); await flush();
+  await rT.handle({ act: 'cm-import', arg: '0' }); await flush();
+  await rT.handle({ act: 'cm-import-apply' });
+  assert.deepEqual([rT.scene().busy, rT.scene().modal.conflict], [null, true]);
+  assert.match(rT.scene().modal.error, /저장 응답이 늦어/);
+
+  // GA7 + CA2: 확인하기의 사무실 조회가 보류된 사이 다른 화면으로 이동하면 늦은 응답이 화면을 덮지 않고, 부서 만들러 가기 실패 시 커뮤니티를 닫지 않는다
+  const { window, document: doc2 } = createMiniWindow();
+  globalThis.document = doc2; globalThis.window = window;
+  const { mountOrbFace } = await import('../renderer/orb-face.mjs');
+  const { officeState } = await import('../renderer/office-model.mjs');
+  const root2 = doc2.createElement('div'); root2.id = 'portal-entry'; doc2.body.append(root2);
+  const f2 = fakeApi({ readPost: RULES_POST({ title: '기획부 AGENTS.md 지침 파일', meta: { department: '기획부', ruleSource: 'md', fileName: 'AGENTS.md' } }) });
+  const board2 = { ok: true, available: true, state: officeState(), departments: [{ id: 'dplan', name: '기획부', folder: 'C:\\qa\\plan' }], assignments: {},
+    settings: { view: 'tilted', manualCap: null }, roots: { claude: [], codex: [], added: [] }, pc: { cores: 8, totalMemGb: 16, freeMemGb: 8, cpuPercent: 10 }, hooks: { on: false, available: false }, readAt: Date.now(), tasking: { tasks: [] } };
+  let offCall = 0, releaseSlowOffice = null;
+  const office2 = {
+    snapshot: () => {
+      offCall += 1;
+      if (offCall === 1) return Promise.resolve({ ok: false, code: 'STORAGE' });
+      if (offCall === 2) return Promise.resolve(board2);
+      return new Promise(res => { releaseSlowOffice = res; });
+    },
+    watch: async () => ({ ok: true }), seen: async () => ({ ok: true }), onChanged: () => () => {},
+  };
+  const rules2 = { snapshot: async () => impSnap({ id: 'dplan', name: '기획부' }), saveDepartmentRules: async () => ({ ok: true }), saveMarkdown: async () => ({ ok: true }) };
+  const face2 = mountOrbFace(root2, {
+    initialState: { status: 'restoring' },
+    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onOpenSpace: dest => ({ ok: true, destination: dest }),
+    solioCommunity: f2.api, office: office2, officeRules: rules2, getReducedMotion: () => true,
+  });
+  t.after(() => { face2.dispose(); delete globalThis.document; delete globalThis.window; });
+  await settle();
+  face2.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
+  const cBtn = await until(() => { const b = root2.querySelector('[data-community-btn]'); return b && !b.hidden ? b : null; }, 'community btn');
+  const cHost = root2.querySelector('[data-room="solio-community"]');
+  cBtn.click();
+  (await until(() => !cHost.hidden && cHost.querySelector('[data-fx-act="cm-open"]'), 'list')).click();
+  (await until(() => cHost.querySelector('[data-cm-import]'), 'import')).click();
+  (await until(() => { const a = cHost.querySelector('[data-cm-import-apply]'); return a && !a.disabled ? a : null; }, 'apply')).click();
+  const goBtn = await until(() => cHost.querySelector('[data-fx-act="cm-import-open-rules"]'), 'done');
+  goBtn.click();
+  await until(() => typeof releaseSlowOffice === 'function', 'slow office refresh');
+  // 조회가 늦어지는 사이 다른 방(원클릭)으로 이동한다
+  face2.handle('room-go', 'oneclick');
+  releaseSlowOffice(board2);
+  await settle();
+  assert.equal(face2.scene().room?.prog, 'oneclick', 'GA7: 뒤늦게 도착한 사무실 조회가 원클릭 화면을 덮지 않는다');
+  // GB2 · CB1: 유효한 요청(stillValid:true)이 사무실 이용 불가(available:false)를 받으면 false를 돌려주고 커뮤니티를 닫거나 일감 화면으로 우회하지 않는다
+  const unavailRoot = doc2.createElement('div'); unavailRoot.id = 'portal-entry-unavail'; doc2.body.append(unavailRoot);
+  const faceUnavail = mountOrbFace(unavailRoot, {
+    initialState: { status: 'restoring' },
+    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onOpenSpace: dest => ({ ok: true, destination: dest }),
+    solioCommunity: f2.api,
+    office: { snapshot: async () => ({ ok: true, available: false, departments: [] }), watch: async () => ({ ok: true }), seen: async () => ({ ok: true }), onChanged: () => () => {} },
+    officeRules: rules2, getReducedMotion: () => true,
+  });
+  t.after(() => faceUnavail.dispose());
+  await settle();
+  faceUnavail.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
+  const uBtn = await until(() => { const b = unavailRoot.querySelector('[data-community-btn]'); return b && !b.hidden ? b : null; }, 'unavail community btn');
+  const uHost = unavailRoot.querySelector('[data-room="solio-community"]');
+  uBtn.click();
+  await until(() => !uHost.hidden, 'unavail community open');
+  const progBefore = faceUnavail.scene().room?.prog;
+  const noOff = await faceUnavail.handle('community-open-office', { kind: 'add', stillValid: () => true });
+  assert.equal(noOff, false, '사무실 이용 불가 시 false를 돌려준다');
+  assert.equal(uHost.hidden, false, '커뮤니티가 닫히지 않는다');
+  assert.equal(faceUnavail.scene().room?.prog, progBefore, '일감 확인 등으로 우회하지 않는다');
+  assert.deepEqual(window.__errors || [], []);
+});
+
+test('v3 검수 회귀(GA2 · GA3 · GA4 · GA5 · GA6 · CA2 · CA3): 일반 편집기 expectedRulesSha256 충돌, 역할만 공유 표식, 다시 불러오기 중 입력 보존, newBan 미저장 보호, 모달 고유 ID, 원복 충돌 해제, 유니코드 태그 제거', async () => {
+  // GA2 + CA2: 일반 편집기 저장도 expectedRulesSha256을 보내 재조회 전 충돌을 막고, 밖의 역할이 원래 기준으로 돌아오면 충돌이 풀린다
+  let remoteRole = '원래 역할', sha = '1'.repeat(64);
+  const sent = [];
+  const api2 = {
+    snapshot: async () => impSnap({ id: 'dev001', role: remoteRole, rulesSha256: sha }),
+    saveDepartmentRules: async i => {
+      sent.push(i);
+      if (i.expectedRulesSha256 !== sha) return { ok: false, code: 'CONFLICT' };
+      if (i.role !== undefined) remoteRole = i.role;
+      sha = '2'.repeat(64);
+      return { ok: true, rulesSha256: sha };
+    },
+    saveMarkdown: async () => ({ ok: true }),
+  };
+  const er = createEmployeeRulesRoom({ api: api2 });
+  er.open('dev001'); await flush();
+  await er.handle({ act: 'er-input', fields: { 'er-role': '내가 쓰던 초안' } });
+  // 밖에서 역할이 바뀌었지만 changedOutside가 아직 오지 않은 상태에서 저장을 누른다
+  remoteRole = '커뮤니티에서 넣은 역할'; sha = '9'.repeat(64);
+  await er.handle({ act: 'er-save-rules', fields: { 'er-role': '내가 쓰던 초안' } });
+  assert.equal(sent[0].expectedRulesSha256, '1'.repeat(64), 'GA2: 초안이 출발한 지문을 함께 보낸다');
+  assert.equal(er.scene().error?.conflict, true, 'GA2: 본체 CONFLICT로 덮어쓰기가 막힌다');
+  assert.equal(er.scene().role.value, '내가 쓰던 초안', '초안은 보존된다');
+  // CA2: 밖의 역할이 원래 기준으로 되돌아오면 충돌이 자동으로 풀린다
+  remoteRole = '원래 역할'; sha = '1'.repeat(64);
+  er.changedOutside(); await flush();
+  assert.equal(er.scene().error, null, 'CA2: 원래 기준으로 돌아오면 충돌 표시가 풀린다');
+
+  // GA4: 충돌 뒤 er-reload-rules 응답을 기다리는 동안 새로 입력한 역할은 덮지 않는다
+  let releaseReload = null, snapCount = 0;
+  const er4 = createEmployeeRulesRoom({
+    api: {
+      snapshot: () => (++snapCount <= 2 ? Promise.resolve(impSnap({ id: 'dev001', role: snapCount === 1 ? '원래 역할' : '밖에서 바뀐 역할', rulesSha256: snapCount === 1 ? '1'.repeat(64) : '9'.repeat(64) })) : new Promise(r => { releaseReload = r; })),
+      saveDepartmentRules: async () => ({ ok: true }),
+      saveMarkdown: async () => ({ ok: true }),
+    },
+  });
+  er4.open('dev001'); await flush();
+  await er4.handle({ act: 'er-input', fields: { 'er-role': '쓰던 초안' } });
+  er4.changedOutside(); await flush();
+  assert.equal(er4.scene().error?.conflict, true);
+  const reloading = er4.handle({ act: 'er-reload-rules', fields: {} });
+  await flush();
+  await er4.handle({ act: 'er-input', fields: { 'er-role': '다시 불러오기 도중 새로 쓴 역할' } });
+  releaseReload(impSnap({ id: 'dev001', role: '밖에서 바뀐 역할', rulesSha256: '9'.repeat(64) }));
+  await reloading;
+  assert.equal(er4.scene().role.value, '다시 불러오기 도중 새로 쓴 역할', 'GA4: 조회 도중 새로 입력한 역할이 덮이지 않는다');
+
+  // GA5: 새 금지 규칙 입력칸(newBan)만 채워도 미저장 초안으로 판정해 다른 부서 이동 시 닫지 않는다
+  const { createOfficeRoom } = await import('../renderer/office-room.mjs');
+  const snap2 = { ok: true, available: true, state: { sessions: [] }, assignments: {}, settings: {}, roots: {}, pc: null, departments: [{ id: 'dev001', name: '개발부', folder: 'C:\\a' }, { id: 'dev002', name: '기획부', folder: 'C:\\b' }], tasking: null };
+  const off5 = createOfficeRoom({ api: null, rulesApi: { snapshot: async id => impSnap({ id }), saveDepartmentRules: async () => ({ ok: true }), saveMarkdown: async () => ({ ok: true }) }, snapshot: () => snap2 });
+  off5.openFeature('employee-rules', 'dev001'); await flush();
+  await off5.handle({ act: 'er-input', fields: { 'er-ban-new': '아직 더하기 전 금지 규칙' } });
+  assert.equal(off5.openFeature('employee-rules', 'dev002', { tab: 'role', strictDept: true, preserveDraft: true }), false, 'GA5: newBan 입력 중이면 다른 부서로 이동해 닫지 않는다');
+
+  // GA3: 금지 사항이 없는 부서에서 역할 안에 # 금지 사항 소제목이 있어도 표식으로 분리해 금지 사항으로 새지 않는다
+  const roleOnlyDraft = rulesShareDraft({ source: 'role', deptName: '개발부', role: '역할 설명\n# 금지 사항\n- 할인 약속을 하지 않습니다.', bans: [] });
+  const roleOnlyCode = splitBody(roleOnlyDraft.body, 'rules').find(b => b.type === 'code').text;
+  const parsedOnly = I.parseRuleBlock(roleOnlyCode);
+  assert.deepEqual(parsedOnly.bans, [], 'GA3: 금지 사항 없이 역할만 공유할 때 본문 안 소제목이 금지 사항으로 새지 않는다');
+  assert.match(parsedOnly.role, /# 금지 사항\n- 할인 약속을 하지 않습니다\./);
+
+  // GA6: 같은 글에서 모달을 닫고 새 가져오기 모달을 열면 modalId가 달라져 앞 요청의 stillValid가 무효화된다
+  const h6 = importRoom();
+  h6.r.open({ postId: POST_ID }); await flush();
+  await h6.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  const id1 = h6.r.scene().modal.modalId;
+  await h6.r.handle({ act: 'cm-modal-close' });
+  await h6.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  const id2 = h6.r.scene().modal.modalId;
+  assert.ok(Number.isInteger(id1) && Number.isInteger(id2) && id2 > id1, 'GA6: 같은 글이라도 모달마다 고유 modalId를 부여한다');
+
+  // CA3: 유니코드 태그 글자(U+E0041) · 변형 선택자(U+FE0F) · 채움 글자(U+3164) · C1 제어(U+0085)를 모두 제거한다
+  const tagText = '규칙\u{e0041}\ufe0f\u3164\u0085\u00ad끝';
+  assert.equal(I.cleanRoleText(tagText), '규칙끝');
+  const mdTag = I.buildMarkdownImport({ snap: impSnap(), fileName: 'CLAUDE.md', rawText: tagText });
+  assert.equal(mdTag.ok, true);
+  assert.equal(mdTag.contentToSave, '규칙끝\n');
+
+  // Fable 설계 검토 P1: 금지 사항만 밖에서 바뀌어 CONFLICT가 난 경우, er-reload-rules가 금지 사항을 반영하면서 작성 중이던 역할 초안은 지우지 않는다
+  let rBans = ['기존 금지'], rSha = '3'.repeat(64);
+  const erBanOnly = createEmployeeRulesRoom({
+    api: {
+      snapshot: async () => impSnap({ id: 'dev001', role: '원래 역할', bans: rBans, rulesSha256: rSha }),
+      saveDepartmentRules: async i => (i.expectedRulesSha256 === rSha ? { ok: true, rulesSha256: '5'.repeat(64) } : { ok: false, code: 'CONFLICT' }),
+      saveMarkdown: async () => ({ ok: true }),
+    },
+  });
+  erBanOnly.open('dev001'); await flush();
+  await erBanOnly.handle({ act: 'er-input', fields: { 'er-role': '내가 정성껏 쓴 역할 초안' } });
+  rBans = ['기존 금지', '커뮤니티에서 추가된 금지']; rSha = '4'.repeat(64);
+  await erBanOnly.handle({ act: 'er-save-rules', fields: { 'er-role': '내가 정성껏 쓴 역할 초안' } });
+  assert.equal(erBanOnly.scene().error?.conflict, true);
+  await erBanOnly.handle({ act: 'er-reload-rules', fields: {} });
+  assert.equal(erBanOnly.scene().error, null, '충돌이 한 번에 풀린다');
+  assert.equal(erBanOnly.scene().role.value, '내가 정성껏 쓴 역할 초안', '금지 사항만 바뀐 충돌 뒤에도 역할 초안이 지워지지 않는다');
+  assert.deepEqual(erBanOnly.scene().bans, ['기존 금지', '커뮤니티에서 추가된 금지']);
+
+  // v3-r2 GA1: 분해형 한글(NFD) 역할 · 금지 규칙 저장 뒤 본체가 NFC로 정규화해도 기준 · 출처 · 화면이 NFC로 맞춰져 불필요한 dirty나 병합 누락이 생기지 않는다
+  const nfd = '가'.normalize('NFD'), nfc = '가'.normalize('NFC');
+  let storedRole = '', storedBans = [], banSha = '6'.repeat(64);
+  const erNfd = createEmployeeRulesRoom({
+    api: {
+      snapshot: async () => impSnap({ id: 'dev001', role: storedRole, bans: storedBans, rulesSha256: banSha }),
+      saveDepartmentRules: async i => {
+        if (i.role !== undefined) storedRole = i.role.normalize('NFC');
+        if (i.prohibitions !== undefined) storedBans = i.prohibitions.map(b => b.normalize('NFC'));
+        banSha = '7'.repeat(64);
+        return { ok: true, department: { id: 'dev001', role: storedRole, prohibitions: [...storedBans] }, rulesSha256: banSha };
+      },
+      saveMarkdown: async () => ({ ok: true }),
+    },
+  });
+  erNfd.open('dev001'); await flush();
+  await erNfd.handle({ act: 'er-input', fields: { 'er-role': nfd } });
+  await erNfd.handle({ act: 'er-ban-add', fields: { 'er-ban-new': nfd } });
+  await erNfd.handle({ act: 'er-save-rules', fields: { 'er-role': nfd, 'er-ban-0': nfd } });
+  assert.equal(erNfd.scene().role.value, nfc, '저장 후 화면 역할이 NFC로 맞춰진다');
+  assert.equal(erNfd.hasUnsavedDraft(), false, 'NFD 저장 뒤 불필요한 미저장 상태가 남지 않는다');
+  assert.deepEqual(erNfd.scene().bans, [nfc], '저장 후 화면 금지 규칙이 NFC로 맞춰진다');
+  // 다른 곳에서 금지 규칙 하나를 더 추가해 재조회해도 먼저 저장한 행이 병합에서 빠지지 않는다
+  storedBans = [nfc, '다른 금지']; banSha = '8'.repeat(64);
+  erNfd.changedOutside(); await flush();
+  assert.deepEqual(erNfd.scene().bans, [nfc, '다른 금지']);
+
+  // v3-r2 GA4: er-reload-rules 조회 중 사용자가 역할을 원래 저장값으로 되돌려도 adopt가 밖의 역할로 덮지 않는다
+  let releaseRevert = null, revSnapCount = 0;
+  const erRev = createEmployeeRulesRoom({
+    api: {
+      snapshot: () => (++revSnapCount <= 2
+        ? Promise.resolve(impSnap({ id: 'dev001', role: revSnapCount === 1 ? '원래 역할' : '밖에서 바뀐 역할', rulesSha256: revSnapCount === 1 ? '1'.repeat(64) : '9'.repeat(64) }))
+        : new Promise(r => { releaseRevert = r; })),
+      saveDepartmentRules: async () => ({ ok: true }),
+      saveMarkdown: async () => ({ ok: true }),
+    },
+  });
+  erRev.open('dev001'); await flush();
+  await erRev.handle({ act: 'er-input', fields: { 'er-role': '임시 수정' } });
+  erRev.changedOutside(); await flush();
+  assert.equal(erRev.scene().error?.conflict, true);
+  const revPending = erRev.handle({ act: 'er-reload-rules', fields: {} });
+  await flush();
+  // 조회 응답 전에 사용자가 원래 저장값으로 되돌려 입력한다
+  await erRev.handle({ act: 'er-input', fields: { 'er-role': '원래 역할' } });
+  releaseRevert(impSnap({ id: 'dev001', role: '밖에서 바뀐 역할', rulesSha256: '9'.repeat(64) }));
+  await revPending;
+  assert.equal(erRev.scene().role.value, '원래 역할', 'GA4: 조회 중 원래 값으로 되돌린 입력도 밖의 역할로 덮이지 않는다');
+
+  // v3-r2 GA2: 적용 완료 화면으로 전환되면 초점이 완료 모달 제목(#cm-modal-h)으로 옮겨진다
+  const { document: docDone, host: hostDone } = mini();
+  const hDone = importRoom();
+  const viewDone = createSolioCommunityView(hostDone, p => { void hDone.r.handle(p).then(() => viewDone.render(hDone.r.scene())); }, docDone);
+  hDone.r.open({ postId: POST_ID }); await flush();
+  await hDone.r.handle({ act: 'cm-import', arg: '0' }); await flush();
+  viewDone.render(hDone.r.scene());
+  const applyEl = hostDone.querySelector('[data-cm-import-apply]');
+  applyEl.focus();
+  await hDone.r.handle({ act: 'cm-import-apply' });
+  viewDone.render(hDone.r.scene());
+  assert.equal(docDone.activeElement?.id, 'cm-modal-h', 'GA2: 완료 화면으로 바뀌면 초점이 제목으로 옮겨진다');
+  viewDone.dispose();
+
+  // v3-r3 GA1: 저장 응답을 기다리는 동안 금지 사항 끝에 공백을 이어 쓰면 원문이 달라졌으므로 응답 뒤에도 공백을 지우지 않는다
+  let releaseSpaceSave = null, spaceBans = ['do not share'];
+  const erSpace = createEmployeeRulesRoom({
+    api: {
+      snapshot: async () => impSnap({ id: 'dev001', role: '', bans: spaceBans, rulesSha256: 'a'.repeat(64) }),
+      saveDepartmentRules: () => new Promise(r => { releaseSpaceSave = r; }),
+      saveMarkdown: async () => ({ ok: true }),
+    },
+  });
+  erSpace.open('dev001'); await flush();
+  await erSpace.handle({ act: 'er-ban-add', fields: { 'er-ban-new': 'second ban' } });
+  const spaceSavePending = erSpace.handle({ act: 'er-save-rules', fields: { 'er-ban-0': 'do not share', 'er-ban-1': 'second ban' } });
+  await flush();
+  await erSpace.handle({ act: 'er-input', fields: { 'er-ban-0': 'do not share ', 'er-ban-1': 'second ban' } });
+  spaceBans = ['do not share', 'second ban', 'external ban'];
+  releaseSpaceSave({ ok: true, department: { id: 'dev001', role: '', prohibitions: ['do not share', 'second ban'] }, rulesSha256: 'b'.repeat(64) });
+  await spaceSavePending;
+  assert.equal(erSpace.scene().bans[0], 'do not share ', 'v3-r3 GA1: 저장 중 끝에 이어 쓴 공백이 응답과 후속 재조회 뒤에도 유지된다');
+
+  // v3-r3 GA2: 규칙 충돌 뒤 다시 불러오기에서 부서가 삭제(NOT_FOUND)됐으면 편집기를 거두고 오류 화면으로 바꾼다
+  let delStep = 0;
+  const erDel = createEmployeeRulesRoom({
+    api: {
+      snapshot: async () => {
+        delStep += 1;
+        if (delStep === 1) return impSnap({ id: 'dev001', role: '원래 역할', rulesSha256: 'c'.repeat(64) });
+        if (delStep === 2) return impSnap({ id: 'dev001', role: '밖에서 바뀐 역할', rulesSha256: 'd'.repeat(64) });
+        return { ok: false, code: 'NOT_FOUND' };
+      },
+      saveDepartmentRules: async () => ({ ok: true }),
+      saveMarkdown: async () => ({ ok: true }),
+    },
+  });
+  erDel.open('dev001'); await flush();
+  await erDel.handle({ act: 'er-input', fields: { 'er-role': '내 초안' } });
+  erDel.changedOutside(); await flush();
+  assert.equal(erDel.scene().error?.conflict, true);
+  await erDel.handle({ act: 'er-reload-rules', fields: {} });
+  assert.equal(erDel.scene().stage, 'error', 'v3-r3 GA2: 삭제된 부서(NOT_FOUND)면 편집기를 거두고 오류 화면으로 바꾼다');
+  assert.equal(erDel.hasUnsavedDraft(), false, '삭제된 부서는 미저장 초안으로 남지 않는다');
 });

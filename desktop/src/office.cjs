@@ -397,7 +397,7 @@ function createOffice({
     if (!r.unchanged) { remember(id, r.data); changed(); }
     return { ok: true, data: r.data };
   }
-  const saveDepartment = (input, account) => mutation(account, (id, o) => st.saveDepartment(id, input, o));
+  const saveDepartment = (input, account, extra = null) => mutation(account, (id, o) => st.saveDepartment(id, input, extra && typeof extra.expect === 'function' ? { ...o, expect: extra.expect } : o));
   const removeDepartment = (departmentId, account) => mutation(account, (id, o) => st.removeDepartment(id, departmentId, o));
   /** 「보낼 부서」: 지금 선 세션만 받는다. 끝낸 세션(endedAt)은 화면에서 내려갔으므로 받지 않는다(카본 검수 solio-office-be2 A4). departmentId null은 기억을 지운다 */
   const standing = sessionId => typeof sessionId === 'string' && hasOwn(state.sessions, sessionId) && state.sessions[sessionId].endedAt == null;

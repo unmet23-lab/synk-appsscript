@@ -484,10 +484,28 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
      알림함처럼 뒤 방은 숨기지 않고 가리며(내린 자리와 쓰던 글이 남게), Esc와 「돌아가기」로 돌아간다. 직원 규칙의 「커뮤니티에서 보기」도 이 방의 글로 바로 연다(openCommunity) */
   const cmEl = $('[data-room="solio-community"]'), cmBtn = $('[data-community-btn]');
   const cmApi = options.solioCommunity && typeof options.solioCommunity.readFeed === 'function' ? options.solioCommunity : null;
-  let cmShown = false, cmWidth = '', cmPainting = false, cmCovering = false;
+  let cmShown = false, cmWidth = '', cmPainting = false, cmCovering = false, cmAccount;
   const cmRoom = createSolioCommunityRoom({ api: cmApi, changed: () => paintCommunity(),
-    copy: text => { try { return Promise.resolve(win.navigator?.clipboard?.writeText?.(text)).then(() => true, () => false); } catch { return false; } } });
-  const cmView = createSolioCommunityView(cmEl, payload => { if (payload?.act === 'cm-close') { closeCommunity({ focus: true }); return; } void cmRoom.handle(payload); }, doc);
+    copy: text => { try { return Promise.resolve(win.navigator?.clipboard?.writeText?.(text)).then(() => true, () => false); } catch { return false; } },
+    // 규칙 글의 「내 부서에 넣기」: 이미 검증된 직원 규칙 다리와 사무실 판을 그대로 쓴다(새 IPC 없음)
+    rulesApi: options.officeRules && typeof options.officeRules.snapshot === 'function' ? options.officeRules : null,
+    getDepartments: () => (Array.isArray(ocRoom?.office?.departments) ? ocRoom.office.departments : []),
+    fetchDepartments: options.office && typeof options.office.snapshot === 'function' ? () => options.office.snapshot() : null,
+    openRules: async (deptId, opts = {}) => {
+      const idBefore = cmRoom.scene()?.modal?.modalId ?? null;
+      const stillValid = () => !disposed && idBefore !== null && cmRoom.isOpen() && cmRoom.scene()?.modal?.modalId === idBefore;
+      const ok = (await onAction('community-open-office', { kind: 'rules', deptId, tab: opts.tab, file: opts.file, stillValid })) === true;
+      if (ok && cmRoom.isOpen()) closeCommunity({ focus: false, force: true });
+      return ok;
+    },
+    openAddDepartment: async () => {
+      const idBefore = cmRoom.scene()?.modal?.modalId ?? null;
+      const stillValid = () => !disposed && idBefore !== null && cmRoom.isOpen() && cmRoom.scene()?.modal?.modalId === idBefore;
+      const ok = (await onAction('community-open-office', { kind: 'add', stillValid })) === true;
+      if (ok && cmRoom.isOpen()) closeCommunity({ focus: false, force: true });
+      return ok;
+    } });
+  const cmView = createSolioCommunityView(cmEl, payload => { if (payload?.act === 'cm-close') { closeCommunity({ focus: true, force: false }); return; } void cmRoom.handle(payload); }, doc);
   function paintCommunity() {
     if (disposed || cmPainting) return;
     cmPainting = true;
@@ -511,9 +529,9 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (!was) { try { cmEl.scrollTop = 0; cmView.focusHead(); } catch { /* 초점은 사람이 옮길 수 있다 */ } }
     return true;
   }
-  function closeCommunity({ focus = false } = {}) {
+  function closeCommunity({ focus = false, force = true } = {}) {
     if (!cmRoom.isOpen()) return false;
-    cmRoom.close();
+    if (!cmRoom.close({ force })) return false;
     paintCommunity();
     if (focus && !cmBtn.hidden) { try { cmBtn.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ } }
     return true;
@@ -523,8 +541,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const show = !!sc && !!cmApi;
     cmShown = show;
     if (cmBtn.hidden !== !show) cmBtn.hidden = !show;
-    if (!show) closeCommunity();
-    else if (sc.open && cmRoom.isOpen()) closeCommunity();
+    if (!show) closeCommunity({ force: true });
+    else if (sc.open && cmRoom.isOpen()) closeCommunity({ force: false });
     const w = show && cmBtn.offsetWidth ? cmBtn.offsetWidth + 4 + 'px' : '';
     if (w !== cmWidth) { cmWidth = w; if (w) stageEl.style.setProperty('--cm-w', w); else stageEl.style.removeProperty('--cm-w'); }
   }
@@ -540,13 +558,17 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 팔레트가 열린 동안 네이티브 화면(워크플로우 계기판, 백업 엔진)을 내리고, 닫히면 곧바로 되돌린다(GPT 검수 GA3)
     onToggle: open => { if (!disposed) onAction('native-cover', open); } });
   function openPalette() {
-    if (disposed || !pkShown) return false;
+    if (disposed || !pkShown || cmRoom.isImportBusy()) return false;
     if ('inbox' in stageEl.dataset) onAction('inbox', 'close');
     return pkView.open();
   }
   /* 콕핏 한 장: 원클릭 방이 열린 동안만 선다. 다크(기본)에서는 솔리오 순흑 무대 위에 바로 서고, 라이트에서만 로비 바탕(data-lobby="oneclick")을 쓴다 */
   function renderOneclick(room, shown) {
     ocRoom = room || null;
+    // 앞 계정 값이 있었는데 다른 계정으로 바뀌거나 로그아웃(null)했을 때만 커뮤니티를 닫는다(첫 로딩 null → 계정 전환은 닫지 않는다)
+    const acct = room ? (room.account ?? room.bizplan?.account ?? null) : null;
+    if (cmAccount && acct !== cmAccount && cmRoom.isOpen()) closeCommunity({ force: true });
+    cmAccount = acct;
     ocEl.hidden = !shown;
     if (shown) { if (stageEl.dataset.oneclick !== '1') stageEl.dataset.oneclick = '1'; ocView.render(room.cockpit); } else if ('oneclick' in stageEl.dataset) { delete stageEl.dataset.oneclick; ocView.render(null); }
     pkView.refresh?.();
@@ -3440,17 +3462,18 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (target.closest?.('[data-done-all]') && app.todoDone.contains(target)) { event.preventDefault(); doneAll = !doneAll; renderDone(doneLast); return; }
     // 테마 전환은 이 화면이 바로 칠하고 설정에 남긴다(컨트롤러에 묻지 않는다)
     const pkb = target.closest?.('[data-palette-btn]');
-    if (pkb && root.contains(pkb)) { event.preventDefault(); openPalette(); return; }
+    if (pkb && root.contains(pkb)) { event.preventDefault(); if (!cmRoom.isImportBusy()) openPalette(); return; }
     if (pkEl.contains(target)) return;
     const thb = target.closest?.('[data-theme-toggle]');
     if (thb && root.contains(thb)) { event.preventDefault(); toggleTheme(); return; }
-    // 「커뮤니티」 단추는 이 화면이 연다(방의 상태는 solio-community-room.mjs)
+    // 「커뮤니티」 단추는 이 화면이 연다(방의 상태는 solio-community-room.mjs). 내 부서에 저장하는 동안은 닫지 않는다
     const cmb = target.closest?.('[data-community-btn]');
-    if (cmb && root.contains(cmb)) { event.preventDefault(); if (cmRoom.isOpen()) closeCommunity({ focus: true }); else openCommunity(); return; }
+    if (cmb && root.contains(cmb)) { event.preventDefault(); if (cmRoom.isOpen()) closeCommunity({ focus: true, force: false }); else openCommunity(); return; }
     if (cmEl.contains(target)) return;
     const act = target.closest?.('[data-orb-act]');
     if (act && root.contains(act)) {
       if (act.disabled || act.getAttribute('aria-disabled') === 'true') return;
+      if (cmRoom.isImportBusy()) { event.preventDefault(); cmRoom.close({ force: false }); return; }
       event.preventDefault();
       onAction(act.dataset.orbAct, act.dataset.foot ?? act.dataset.orbArg);
       return;
@@ -3517,7 +3540,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       if (dialogOutside()) return;
       // 커뮤니티 방이 서 있으면 Esc는 그 방 안에서 한 걸음씩(모달 → 글 → 목록) 물러나고, 더 갈 곳이 없으면 방을 닫는다
       if ('community' in stageEl.dataset && cmRoom.isOpen()) {
-        if (!cmRoom.escape()) closeCommunity({ focus: true }); else if (!cmEl.contains(doc.activeElement)) { try { cmView.focusHead(); } catch { /* 초점은 사람이 옮길 수 있다 */ } }
+        if (!cmRoom.escape()) closeCommunity({ focus: true, force: false }); else if (!cmEl.contains(doc.activeElement)) { try { cmView.focusHead(); } catch { /* 초점은 사람이 옮길 수 있다 */ } }
         event.preventDefault(); event.stopPropagation();
         return;
       }

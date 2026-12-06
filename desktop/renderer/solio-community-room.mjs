@@ -5,6 +5,8 @@
    쓰던 글(새 글 · 고치는 글)은 올리거나 「쓰기 그만두기」를 누르기 전까지 지킨다. 보내기 전에 화면에서도 커뮤니티 공용 검사기로 보고, 비밀값이면 보내지 않는다 */
 import { scanWithLabels, scanText } from './solio-community-scanner.mjs';
 import { safeCall } from './office-feature-kit.mjs';
+import { rulesCodeSay, RULES_MD_FILES, RULES_ROLE_MAX, RULES_BAN_MAX } from './office-employee-rules-model.mjs';
+import { pickDefaultDepartment, pickDefaultTarget, buildRoleImport, buildMarkdownImport, hasMaskedPlaceholder, importHasExisting, importSay } from './solio-community-import.mjs';
 
 export const COMMUNITY_BOARDS = Object.freeze([
   { id: 'all', name: '전체' },
@@ -125,17 +127,150 @@ const keptMeta = raw => Object.fromEntries(Object.entries(raw && typeof raw === 
   .filter(([k, v]) => !EDITED_META.includes(k) && keepableMeta(v)).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v]));
 const parseTarget = arg => { const [type, id] = String(arg || '').split(':'); return (type === 'post' || type === 'comment') && id ? { targetType: type, targetId: id } : null; };
 
-export function createSolioCommunityRoom({ api = null, changed = () => {}, copy = null, now = () => Date.now() } = {}) {
+/* 「내 부서에 넣기」의 자리와 넣는 방법(2단계, 설계 1.2 · 1.5) */
+export const IMPORT_TARGETS = Object.freeze([['부서 역할과 금지 사항', 'role'], ...RULES_MD_FILES.map(f => [f, f])]);
+export const IMPORT_MODES = Object.freeze([['기존 내용 뒤에 덧붙이기', 'append'], ['이 내용으로 바꾸기', 'replace']]);
+const IMPORT_AUTH = ['AUTH_CHANGED', 'SIGN_IN_REQUIRED', 'NOT_ALLOWED', 'FORBIDDEN'];
+const targetLabel = t => (t === 'role' ? '부서 역할과 금지 사항' : t);
+const deptList = v => (Array.isArray(v) ? v : []).filter(d => d && typeof d.id === 'string' && d.id).map(d => ({ id: d.id, name: String(d.name || '').trim() || '이름 없는 부서', tool: typeof d.tool === 'string' ? d.tool : '' }));
+const groupNum = n => Number(n).toLocaleString('ko-KR');
+
+/* rulesApi: 직원 규칙 다리(snapshot · saveDepartmentRules · saveMarkdown). getDepartments: 이미 읽은 사무실 부서, fetchDepartments: 아직 없을 때만 묻는 사무실 판.
+   openRules(부서, { tab, file }): 넣은 뒤 그 부서의 직원 규칙 방으로. openAddDepartment: 부서가 없을 때 부서 더하기로 */
+export function createSolioCommunityRoom({ api = null, changed = () => {}, copy = null, now = () => Date.now(), rulesApi = null, getDepartments = null, fetchDepartments = null, openRules = null, openAddDepartment = null, importTimeoutMs = 15000 } = {}) {
   const fresh = () => ({
     open: false, tab: 'feed', view: 'list', board: 'all', sort: 'latest', q: '',
     feed: { items: [], next: null, loading: false, error: null, signedIn: null, loaded: false },
     post: null, draft: null, mine: { items: [], loading: false, error: null, loaded: false }, modal: null,
     live: '', busy: null, fieldSeq: 0, clearSeq: 0, clearNames: [], from: 'list',
   });
-  let st = fresh(), gen = 0, feedSeq = 0, postSeq = 0, mineSeq = 0;
+  let st = fresh(), gen = 0, feedSeq = 0, postSeq = 0, mineSeq = 0, importSeq = 0, importModalSeq = 0;
   const call = (name, ...a) => safeCall(api, name, ...a);
   const fail = r => (r && typeof r === 'object' && r.ok !== false ? null : (r?.code || 'UNKNOWN'));
-  const loginLost = code => { if (code === 'SIGN_IN_REQUIRED' || code === 'ACCOUNT_CHANGED') st.feed.signedIn = false; };
+  const loginLost = code => { if (code === 'SIGN_IN_REQUIRED' || code === 'ACCOUNT_CHANGED' || code === 'AUTH_CHANGED') st.feed.signedIn = false; };
+  const canImport = Boolean(rulesApi && typeof rulesApi.snapshot === 'function' && typeof rulesApi.saveDepartmentRules === 'function' && typeof rulesApi.saveMarkdown === 'function');
+  const importing = () => st.modal?.kind === 'import' ? st.modal : null;
+  const codeBlocks = post => (post ? splitBody(post.body, post.boardSlug).filter(b => b.type === 'code') : []);
+  /* 고른 부서의 직원 규칙 판을 읽는다. 늦게 온 앞 부서 · 앞 창의 답은 버린다 */
+  async function importSnap(m, { keep = false } = {}) {
+    const my = gen, seq = ++importSeq, dept = m.deptId;
+    m.snapLoading = true; m.snapError = null; if (!keep) m.snap = null;
+    changed();
+    const r = await safeCall(rulesApi, 'snapshot', dept);
+    if (my !== gen || seq !== importSeq || st.modal !== m || m.deptId !== dept) return null;
+    m.snapLoading = false;
+    if (!r || typeof r !== 'object' || r.ok === false) {
+      const code = r?.code || 'STORAGE';
+      if (IMPORT_AUTH.includes(code)) loginLost(code);
+      m.snap = null; m.snapError = rulesCodeSay(code);
+    } else {
+      m.snap = r;
+      // 손님이 자리를 직접 고르기 전이면 방금 읽은 부서 도구(claude · codex)까지 반영해 기본 자리를 맞춘다
+      if (!m.targetManual) {
+        const listed = m.departments.find(d => d.id === dept) || null;
+        m.target = pickDefaultTarget({ rawText: m.rawText, meta: m.postMeta, title: m.postTitle, body: m.postBody, department: r.department || listed });
+      }
+    }
+    changed();
+    return r;
+  }
+  /* 창을 연 뒤: 부서 목록(이미 읽은 것, 없으면 사무실 판) → 기본 부서와 자리 → 그 부서의 규칙 판 */
+  async function importStart(m) {
+    const my = gen, seq = ++importSeq;
+    m.deptsLoading = true; m.deptsError = null;
+    let list = [];
+    try { list = deptList(typeof getDepartments === 'function' ? getDepartments() : []); } catch { list = []; }
+    if (!list.length && typeof fetchDepartments === 'function') {
+      let r = null;
+      try { r = await fetchDepartments(); } catch { r = null; }
+      if (my !== gen || seq !== importSeq || st.modal !== m) return null;
+      if (!r || typeof r !== 'object' || r.ok === false) {
+        const code = r?.code || 'STORAGE';
+        if (IMPORT_AUTH.includes(code)) loginLost(code);
+        m.departments = []; m.deptsLoading = false; m.deptsError = rulesCodeSay(code);
+        changed();
+        return null;
+      }
+      // 사무실 기능을 사용할 수 없는 계정(available: false)은 「부서 없음」으로 오인하지 않는다
+      if (r.available === false) {
+        m.departments = []; m.deptsLoading = false; m.deptsError = '이 계정에서는 사무실 부서 기능을 사용할 수 없습니다.';
+        changed();
+        return null;
+      }
+      list = deptList(r.departments);
+    }
+    m.departments = list; m.deptsLoading = false; m.deptsError = null;
+    m.deptId = pickDefaultDepartment(list, m.postMeta?.department);
+    if (!m.targetManual) m.target = pickDefaultTarget({ rawText: m.rawText, meta: m.postMeta, title: m.postTitle, body: m.postBody, department: list.find(d => d.id === m.deptId) || null });
+    changed();
+    return m.deptId ? importSnap(m) : null;
+  }
+  const importPlan = m => (!m?.snap ? null : m.target === 'role' ? buildRoleImport({ snap: m.snap, rawText: m.rawText, mode: m.mode }) : buildMarkdownImport({ snap: m.snap, fileName: m.target, rawText: m.rawText, mode: m.mode }));
+  async function importApply(m) {
+    if (m.done || m.deptsLoading || m.snapLoading || !m.snap) return true;
+    if (st.busy) { st.live = communitySay('BUSY'); changed(); return true; }
+    const plan = importPlan(m);
+    if (!plan || !plan.ok) { m.error = plan?.text || rulesCodeSay(plan?.code); changed(); return true; }
+    const deptId = m.deptId, target = m.target;
+    const rulesSha = typeof m.snap?.rulesSha256 === 'string' && /^[a-f0-9]{64}$/.test(m.snap.rulesSha256) ? m.snap.rulesSha256 : null;
+    const [name, input] = target === 'role'
+      ? ['saveDepartmentRules', { departmentId: deptId, ...(plan.roleChanged ? { role: plan.role } : {}), ...(plan.bansChanged ? { prohibitions: plan.bans } : {}), ...(rulesSha ? { expectedRulesSha256: rulesSha } : {}) }]
+      : ['saveMarkdown', { departmentId: deptId, fileName: target, content: plan.contentToSave, expectedSha256: plan.expectedSha256 ?? null, ...(plan.expectedFolderToken ? { expectedFolderToken: plan.expectedFolderToken } : {}) }];
+    const my = gen, mySeq = ++importSeq;
+    st.busy = 'import'; m.error = null; m.conflict = false;
+    changed();
+    // 저장 응답이 끝없이 지연되어 앱이 잠기지 않도록 제한 시간을 둔다(시간 초과 시 잠금을 풀고 최신 내용 확인을 안내한다)
+    const callPromise = safeCall(rulesApi, name, input);
+    let res, timedOut = false, timer = null;
+    if (Number.isFinite(importTimeoutMs) && importTimeoutMs > 0) {
+      res = await Promise.race([
+        callPromise,
+        new Promise(resolve => {
+          timer = setTimeout(() => { timedOut = true; resolve({ ok: false, code: 'TIMEOUT' }); }, importTimeoutMs);
+          timer?.unref?.();
+        }),
+      ]);
+      if (timer !== null) clearTimeout(timer);
+    } else res = await callPromise;
+    if (my !== gen || mySeq !== importSeq) return true;
+    st.busy = null;
+    if (st.modal !== m) { changed(); return true; }
+    if (timedOut) {
+      importSeq += 1;
+      m.conflict = true;
+      m.error = '저장 응답이 늦어 결과를 확인하지 못했습니다. 최신 내용을 다시 불러와 반영되었는지 확인해 주세요.';
+      changed();
+      return true;
+    }
+    if (!res || res.ok === false) {
+      const code = res?.code || 'STORAGE';
+      if (code === 'CONFLICT') m.conflict = true;
+      if (IMPORT_AUTH.includes(code)) loginLost(code);
+      m.error = importSay(code);
+      changed();
+      return true;
+    }
+    const deptName = m.departments.find(d => d.id === deptId)?.name || m.snap?.department?.name || '이 부서';
+    m.done = { deptId, deptName, target, tab: target === 'role' ? 'role' : 'md', file: target === 'role' ? 'CLAUDE.md' : target, targetLabel: targetLabel(target), hadMask: !!plan.hadMask };
+    st.live = `${deptName}의 ${m.done.targetLabel}에 적용했습니다.`;
+    changed();
+    return true;
+  }
+  /* 창 장면: 뷰가 그대로 그릴 값만 */
+  function importScene(m) {
+    const plan = importPlan(m), existing = importHasExisting(m.snap, m.target), loading = m.deptsLoading || m.snapLoading;
+    let preview = null;
+    if (plan?.ok && plan.target === 'role') preview = { kind: 'role', summary: `부서 역할 ${groupNum(plan.roleLength)} / ${groupNum(RULES_ROLE_MAX)}자, 금지 사항 ${plan.banCount} / ${RULES_BAN_MAX}건`, role: plan.role, bans: [...plan.bans],
+      added: plan.addedBansCount, skipped: plan.skippedDupBansCount };
+    else if (plan?.ok) preview = { kind: 'md', summary: `${plan.target}, 적용 후 ${plan.sizeText} / ${plan.maxSizeText}`, text: plan.text, file: plan.target };
+    return { kind: 'import', modalId: m.modalId, title: m.done ? '내 부서에 적용했습니다' : '내 부서에 규칙 넣기', target: `post:${m.targetId}${m.done ? ':done' : ''}`, postTitle: m.postTitle,
+      departments: m.departments.map(d => [d.name, d.id]), deptId: m.deptId, deptsLoading: !!m.deptsLoading, deptsError: m.deptsError || '', noDepts: !m.deptsLoading && !m.deptsError && !m.departments.length,
+      targets: IMPORT_TARGETS.map(t => [...t]), into: m.target, modes: IMPORT_MODES.map(x => [...x]), mode: m.mode, loading, snapLoading: !!m.snapLoading, snapError: m.snapError || '',
+      hasExisting: existing, replaceWarn: m.mode === 'replace' && existing, emptyNote: !!m.snap && plan?.ok === true && !existing, hadMask: hasMaskedPlaceholder(m.rawText),
+      plan: plan ? { ok: plan.ok === true, code: plan.code || '', text: plan.ok ? '' : plan.text || '' } : null, preview,
+      canApply: !loading && !!m.snap && plan?.ok === true && !st.busy && !m.done, busy: st.busy === 'import' || st.busy === 'open-rules' || st.busy === 'open-add', conflict: !!m.conflict, error: m.error || '',
+      done: m.done ? { ...m.done } : null };
+  }
 
   async function loadFeed({ append = false } = {}) {
     const my = gen, seq = ++feedSeq;
@@ -259,6 +394,7 @@ export function createSolioCommunityRoom({ api = null, changed = () => {}, copy 
 
   return {
     isOpen: () => st.open,
+    isImportBusy: () => st.open && st.busy === 'import',
     /* 연다. postId가 있으면 그 글로 바로 간다(직원 규칙의 「커뮤니티에서 보기」) */
     open({ postId = null } = {}) {
       if (!st.open) { gen += 1; st = { ...fresh(), open: true }; void loadFeed(); }
@@ -266,11 +402,19 @@ export function createSolioCommunityRoom({ api = null, changed = () => {}, copy 
       changed();
       return true;
     },
-    close() { if (!st.open) return false; gen += 1; st = fresh(); changed(); return true; },
+    /* force: false는 상단 「커뮤니티」 · 「돌아가기」처럼 사용자가 닫는 경로다. 내 부서에 저장 응답을 기다리는 중이면 닫지 않고 안내한다.
+       계정 전환 · 로그아웃 · 화면 정리는 force: true(기본값)로 즉시 닫는다 */
+    close({ force = true } = {}) {
+      if (!st.open) return false;
+      if (!force && st.busy === 'import') { st.live = '내 부서에 넣는 중입니다. 끝나면 결과를 보여 드립니다.'; changed(); return false; }
+      gen += 1; st = fresh(); changed(); return true;
+    },
     /* Esc: 모달 → 글 · 글쓰기 → 목록 순서로 한 걸음씩. 더 갈 곳이 없으면 false(방을 닫는다) */
     escape() {
       if (!st.open) return false;
-      if (st.modal) { st.modal = null; changed(); return true; }
+      // 내 부서에 저장하는 동안은 창을 닫지 않는다(답이 오면 결과를 보인다)
+      if (st.modal && st.busy === 'import') return true;
+      if (st.modal) { if (importing()) importSeq += 1; st.modal = null; changed(); return true; }
       if (st.view === 'compose') { st.view = st.from === 'post' && st.post ? 'post' : st.tab === 'mine' ? 'mine' : 'list'; st.fieldSeq += 1; changed(); return true; }
       if (st.view === 'post') { backToList(); if (!st.feed.loaded && st.view === 'list') void loadFeed(); return true; }
       return false;
@@ -279,6 +423,12 @@ export function createSolioCommunityRoom({ api = null, changed = () => {}, copy 
       const a = String(p?.act || ''), arg = p?.arg == null ? '' : String(p.arg), f = p?.fields && typeof p.fields === 'object' ? p.fields : {};
       if (!st.open) return false;
       const my = gen;
+      // 내 부서에 저장 응답을 기다리는 동안 뒤쪽 탭 · 목록 · 글 전환이 모달을 지우지 못하게 막는다
+      if (st.busy === 'import' && importing() && !a.startsWith('cm-import') && a !== 'cm-modal-close') {
+        st.live = '내 부서에 넣는 중입니다. 끝나면 결과를 보여 드립니다.';
+        changed();
+        return true;
+      }
       switch (a) {
         case 'cm-input': takeDraft(f); if (st.modal && typeof f['cm-modal-text'] === 'string') st.modal.reason = f['cm-modal-text']; return true;
         case 'cm-tab':
@@ -416,7 +566,87 @@ export function createSolioCommunityRoom({ api = null, changed = () => {}, copy 
           await loadMine();
           return true;
         }
-        case 'cm-modal-close': st.modal = null; changed(); return true;
+        case 'cm-modal-close':
+          if (st.busy === 'import' && importing()) { st.live = '내 부서에 넣는 중입니다. 끝나면 결과를 보여 드립니다.'; changed(); return true; }
+          if (importing()) importSeq += 1;
+          st.modal = null; changed(); return true;
+        /* ── 「내 부서에 넣기」(규칙과 지시문 공유 글의 원문) ── */
+        case 'cm-import': {
+          const post = st.post?.data;
+          if (!canImport || !post || post.boardSlug !== 'rules' || post.deletedPlaceholder || post.state === 'deleted') return true;
+          const i = Number(arg), block = Number.isInteger(i) && i >= 0 ? codeBlocks(post)[i] : null;
+          if (!block) return true;
+          if (st.feed.signedIn === false) { st.live = communitySay('SIGN_IN_REQUIRED'); changed(); return true; }
+          const m = { kind: 'import', modalId: ++importModalSeq, targetType: 'post', targetId: post.id, blockIndex: i, rawText: block.text, postTitle: post.title || '', postBody: post.body || '', postMeta: post.meta && typeof post.meta === 'object' && !Array.isArray(post.meta) ? { ...post.meta } : {},
+            departments: [], deptsLoading: true, deptsError: null, deptId: '', target: 'role', targetManual: false, mode: 'append', snap: null, snapLoading: false, snapError: null, error: null, conflict: false, done: null };
+          st.modal = m; st.fieldSeq += 1; changed();
+          await importStart(m);
+          return true;
+        }
+        case 'cm-import-dept': {
+          const m = importing();
+          const id = typeof f['cm-import-dept'] === 'string' && f['cm-import-dept'] ? f['cm-import-dept'] : arg;
+          if (!m || m.done || st.busy || !m.departments.some(d => d.id === id)) return true;
+          if (id === m.deptId && (m.snap || m.snapLoading)) return true;
+          m.deptId = id; m.snapError = null; m.error = null; m.conflict = false;
+          await importSnap(m);
+          return true;
+        }
+        case 'cm-import-target': {
+          const m = importing();
+          if (!m || m.done || st.busy || !IMPORT_TARGETS.some(t => t[1] === arg)) return true;
+          m.target = arg; m.targetManual = true; m.error = null; m.conflict = false; changed();
+          return true;
+        }
+        case 'cm-import-mode': {
+          const m = importing();
+          if (!m || m.done || st.busy || !IMPORT_MODES.some(x => x[1] === arg)) return true;
+          m.mode = arg; m.error = null; changed();
+          return true;
+        }
+        case 'cm-import-reload': {
+          const m = importing();
+          if (!m || m.done || st.busy) return true;
+          if (m.deptsError || !m.deptId) { m.deptsError = null; changed(); await importStart(m); return true; }
+          m.conflict = false; m.error = null;
+          await importSnap(m, { keep: true });
+          return true;
+        }
+        case 'cm-import-apply': { const m = importing(); return m ? importApply(m) : true; }
+        case 'cm-import-open-rules': {
+          const m = importing();
+          if (!m?.done || st.busy) return true;
+          st.busy = 'open-rules'; m.error = null; changed();
+          let ok = false;
+          try { ok = typeof openRules === 'function' && (await openRules(m.done.deptId, { tab: m.done.tab, file: m.done.file })) !== false; } catch { ok = false; }
+          if (my !== gen) return true;
+          st.busy = null;
+          if (!ok && st.open) {
+            const msg = '부서 규칙 화면을 열지 못했습니다. 사무실에서 그 부서를 골라 열어 주세요.';
+            st.live = msg;
+            if (st.modal === m) m.error = msg;
+          }
+          changed();
+          return true;
+        }
+        case 'cm-import-add-dept': {
+          const m = importing();
+          if (!m || st.busy) return true;
+          st.busy = 'open-add'; m.error = null; changed();
+          let ok = false;
+          try { ok = typeof openAddDepartment === 'function' && (await openAddDepartment()) !== false; } catch { ok = false; }
+          if (my !== gen) return true;
+          st.busy = null;
+          if (ok) {
+            if (st.modal === m) { importSeq += 1; st.modal = null; }
+          } else if (st.open) {
+            const msg = '부서 만들기 화면을 열지 못했습니다. 사무실에서 직접 부서를 만들어 주세요.';
+            st.live = msg;
+            if (st.modal === m) m.error = msg;
+          }
+          changed();
+          return true;
+        }
         default: return false;
       }
     },
@@ -426,7 +656,8 @@ export function createSolioCommunityRoom({ api = null, changed = () => {}, copy 
       const base = { kind: 'solio-community', tab: st.tab, view: st.view, board: st.board, sort: st.sort, q: st.q, busy: st.busy, live: st.live, fieldSeq: st.fieldSeq,
         clear: { seq: st.clearSeq, names: st.clearNames }, signedIn: st.feed.signedIn, boards: COMMUNITY_BOARDS.map(b => [b.name, b.id]), sorts: COMMUNITY_SORTS.map(s => [s.name, s.id]) };
       let modal = null;
-      if (st.modal) {
+      if (st.modal?.kind === 'import') modal = importScene(st.modal);
+      else if (st.modal) {
         const m = st.modal;
         const err = m.error === 'PICK' ? '신고 까닭을 하나 골라 주세요.' : m.error === 'EMPTY' ? '이의 내용을 적어 주세요.' : m.error ? communitySay(m.error) : '';
         modal = m.kind === 'report' ? { kind: 'report', title: m.targetType === 'comment' ? '이 댓글을 신고합니다' : '이 글을 신고합니다', reasons: REPORT_REASONS.map(r => [r.name, r.id]), pick: m.pick || '', note: m.note || '', error: err }
@@ -449,7 +680,7 @@ export function createSolioCommunityRoom({ api = null, changed = () => {}, copy 
           ? { id: d.id, placeholder: true, board: d.boardSlug, boardName: boardName(d.boardSlug) }
           : { id: d.id, placeholder: false, board: d.boardSlug, boardName: boardName(d.boardSlug), title: d.title || '', authorName: d.authorName || '이름 없음', when: formatWhen(d.createdAt, t), edited: !!d.editedAt,
             meta: Object.entries(d.meta || {}).filter(([k, v]) => META_LABELS[k] && typeof v === 'string' && v).map(([k, v]) => [META_LABELS[k], v]),
-            blocks: splitBody(d.body, d.boardSlug), reactionCount: Number(d.reactionCount) || 0, reacted, mine, canWeb: UUID.test(d.id) };
+            blocks: splitBody(d.body, d.boardSlug), reactionCount: Number(d.reactionCount) || 0, reacted, mine, canWeb: UUID.test(d.id), canImport: canImport && d.boardSlug === 'rules' };
         const qnaOwner = mine && d.boardSlug === 'qna' && !placeholder;
         const comments = p.comments.map(c => ({ id: c.id, body: c.body || '', authorName: c.authorName || '이름 없음', when: formatWhen(c.createdAt, t), accepted: !!c.accepted,
           mine: c.isAuthor === true, reactionCount: Number(c.reactionCount) || 0, reacted: c.myReacted === true, canAccept: qnaOwner && c.isAuthor !== true }));

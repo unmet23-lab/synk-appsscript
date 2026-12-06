@@ -45,6 +45,12 @@ function modeToKeep(prevMode, prevGid, gid) {
   return gid !== null && Number(prevGid) !== gid ? mode & 0o607 : mode;
 }
 const emptyView = fileName => ({fileName, exists: false, readable: false, content: null, sha256: null, bytes: 0, updatedAt: null, symlinkBlocked: false, tooLarge: false, encodingBlocked: false});
+/* 부서 역할과 금지 사항의 현재 내용 지문. 커뮤니티 가져오기 등이 미리 보기 뒤 바뀐 규칙을 덮지 않도록 저장 시점에 대조한다 */
+function rulesHashOf(dept) {
+  const role = typeof dept?.role === 'string' ? dept.role : '';
+  const prohibitions = Array.isArray(dept?.prohibitions) ? dept.prohibitions.filter(x => typeof x === 'string').slice(0, MAX_PROHIBITIONS) : [];
+  return sha256(JSON.stringify({role, prohibitions}));
+}
 
 function createOfficeEmployeeRules({getAuthState, officeStore, solioUserPrefs = null, fsImpl = fsp, onChanged = () => {}} = {}) {
   if (!officeStore || typeof officeStore.read !== 'function' || typeof officeStore.saveDepartment !== 'function') throw new TypeError('officeStore is required');
@@ -157,17 +163,18 @@ function createOfficeEmployeeRules({getAuthState, officeStore, solioUserPrefs = 
           lines: [...(department.role.trim() ? [department.role.trim()] : []), ...prohibitions.map(p => '금지: ' + p)]},
         {step: 3, kind: 'markdown', title: '부서 폴더 지침 파일', applied: mdLine.length > 0, files: markdownFiles.map(f => ({fileName: f.fileName, exists: f.exists, readable: f.readable}))},
       ];
-      return {ok: true, department, globalRules, effectiveOrder, markdownFiles, folderState, folderToken};
+      return {ok: true, department, rulesSha256: rulesHashOf(department), globalRules, effectiveOrder, markdownFiles, folderState, folderToken};
     } catch (e) { return {ok: false, code: ['AUTH_CHANGED', 'NOT_FOUND', 'NOT_ALLOWED', 'SIGN_IN_REQUIRED'].includes(e.code) ? e.code : 'STORAGE'}; }
   }
 
   async function saveDepartmentRules(account, input) {
-    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(k => !['departmentId', 'role', 'prohibitions'].includes(k))) return {ok: false, code: 'VALUE'};
-    const {departmentId} = input;
+    if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(k => !['departmentId', 'role', 'prohibitions', 'expectedRulesSha256'].includes(k))) return {ok: false, code: 'VALUE'};
+    const {departmentId, expectedRulesSha256} = input;
     // 저장소 · 다리와 같은 글자 수로 세도록 NFC로 모은 뒤 본다
     const role = typeof input.role === 'string' ? input.role.normalize('NFC') : input.role;
     const prohibitions = Array.isArray(input.prohibitions) ? input.prohibitions.map(p => (typeof p === 'string' ? p.normalize('NFC') : p)) : input.prohibitions;
     if (typeof departmentId !== 'string' || !DEPT_ID.test(departmentId)) return {ok: false, code: 'VALUE'};
+    if (expectedRulesSha256 !== undefined && !(typeof expectedRulesSha256 === 'string' && SHA.test(expectedRulesSha256))) return {ok: false, code: 'VALUE'};
     if (role !== undefined && role !== null && !(typeof role === 'string' && [...role].length <= ROLE_MAX && !ROLE_CONTROL.test(role))) return {ok: false, code: 'VALUE'};
     if (role === undefined && prohibitions === undefined) return {ok: false, code: 'VALUE'};
     let list;
@@ -180,18 +187,22 @@ function createOfficeEmployeeRules({getAuthState, officeStore, solioUserPrefs = 
     const {held, code} = begin(account);
     if (!held) return {ok: false, code};
     try {
-      await departmentOf(held, departmentId);
+      const dept = await departmentOf(held, departmentId);
+      if (expectedRulesSha256 && rulesHashOf(dept) !== expectedRulesSha256) return {ok: false, code: 'CONFLICT'};
       const patch = {id: departmentId};
       if (role !== undefined) patch.role = role === null || !role.trim() ? null : role;
       if (list !== undefined) patch.prohibitions = list;
       if (!same(held)) return {ok: false, code: 'AUTH_CHANGED'};
-      const r = await officeStore.saveDepartment(held.id, patch, {guard: () => same(held), account: heldAccount(held)});
+      const opts = {guard: () => same(held), account: heldAccount(held)};
+      if (expectedRulesSha256) opts.expect = before => !!before && rulesHashOf(before) === expectedRulesSha256;
+      const r = await officeStore.saveDepartment(held.id, patch, opts);
       if (!same(held)) return {ok: false, code: 'AUTH_CHANGED'};
       if (!r || r.ok === false) return {ok: false, code: r?.code || 'WRITE'};
       changed();
       const saved = (r.data?.departments || []).find(d => d.id === departmentId);
-      return {ok: true, department: {id: departmentId, role: typeof saved?.role === 'string' ? saved.role : '', prohibitions: Array.isArray(saved?.prohibitions) ? [...saved.prohibitions] : []}};
-    } catch (e) { return {ok: false, code: ['AUTH_CHANGED', 'NOT_FOUND', 'NOT_ALLOWED'].includes(e.code) ? e.code : 'STORAGE'}; }
+      const savedDept = {id: departmentId, role: typeof saved?.role === 'string' ? saved.role : '', prohibitions: Array.isArray(saved?.prohibitions) ? [...saved.prohibitions] : []};
+      return {ok: true, department: savedDept, rulesSha256: rulesHashOf(savedDept)};
+    } catch (e) { return {ok: false, code: ['AUTH_CHANGED', 'NOT_FOUND', 'NOT_ALLOWED', 'CONFLICT'].includes(e.code) ? e.code : 'STORAGE'}; }
   }
 
   async function saveMarkdown(account, input) {

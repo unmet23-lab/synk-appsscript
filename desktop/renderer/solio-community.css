@@ -113,4 +113,18 @@ html[data-motion="reduced"] #portal-entry .room-community:not([hidden]){animatio
 #portal-entry .cm .cm-modal-h{margin:0;font:500 18px/1.4 var(--orb-sans);color:var(--paper);outline:none}
 #portal-entry .cm .cm-reasons{flex-wrap:wrap;border-radius:18px}
 #portal-entry .cm .cm-reasons button{padding:8px 12px;font-size:12.5px}
+/* 규칙 원문 머리의 단추 묶음(내 부서에 넣기 · 원문 복사) */
+#portal-entry .cm .cm-code-acts{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+/* 「내 부서에 넣기」 창: 넓은 카드 한 장, 길면 카드 안에서 내린다 */
+#portal-entry .cm .cm-card.cm-import-card{width:min(600px,100%);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#portal-entry .cm .cm-import-card .cm-label{margin:4px 0 0}
+#portal-entry .cm .cm-import-from{margin:0;font:400 13.5px/1.5 var(--orb-sans);color:var(--dim);overflow-wrap:anywhere}
+#portal-entry .cm .cm-import-card .oss-track{justify-self:start;max-width:100%;flex-wrap:wrap;border-radius:18px}
+#portal-entry .cm .cm-import-card .oss-track button{padding:8px 12px;font-size:12.5px}
+#portal-entry .cm .cm-import-final{display:grid;gap:4px}
+#portal-entry .cm .cm-import-final .cm-final-h{margin:6px 0 0}
+#portal-entry .cm .cm-import-final .cm-final-b{max-height:220px;font-family:'DM Mono','Inter Tight',ui-monospace,monospace}
+#portal-entry .cm .cm-import-bans{margin:0;padding:0 0 0 18px;display:grid;gap:2px;font:400 13.5px/1.55 var(--orb-sans);color:rgba(243,241,236,.86)}
+#portal-entry .cm .cm-import-bans li{overflow-wrap:anywhere}
+#portal-entry .cm .cm-import-acts{margin-top:4px}
 @media (max-width:620px){#portal-entry .cm .oss-track:not(.cm-tabs){flex-wrap:wrap;border-radius:18px;overflow:visible}#portal-entry .cm .cm-sorts{margin-left:0}}

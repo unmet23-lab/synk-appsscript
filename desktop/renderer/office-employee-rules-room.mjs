@@ -20,7 +20,10 @@ export function rulesShareDraft({ source = 'role', deptName = '', role = '', ban
     return { source, fileName, title: `${dept} ${fileName} 지침 파일`, body: body ? `쓰는 부서: ${dept}\n\n${fenceFor(body)}\n${body}\n${fenceFor(body)}\n\n쓰는 법: 부서 폴더의 ${fileName}에 붙여 넣어 쓰세요.` : '', empty: !body };
   }
   const r = String(role || '').trim(), list = (Array.isArray(bans) ? bans : []).map(b => String(b || '').trim()).filter(Boolean);
-  const rule = [r ? '# 부서 역할\n' + r : '', list.length ? '# 금지 사항\n' + list.map(b => '- ' + b).join('\n') : ''].filter(Boolean).join('\n\n');
+  // 역할 본문 안에 「# 금지 사항」 소제목이나 구분 표식 글자가 들어 있으면 금지 사항 유무와 무관하게 맨 뒤에 경계 표식을 둔다(GA3 · Fable 설계 검토)
+  const needMark = Boolean(r && (/^#{1,2}[ \t]*(?:부서[ \t]*역할|금지[ \t]*사항)/m.test(r) || /<!--\s*synk-rule:bans\s*-->/.test(r)));
+  const bansPart = list.length ? `${needMark ? '<!-- synk-rule:bans -->\n' : ''}# 금지 사항\n` + list.map(b => '- ' + b).join('\n') : (needMark ? '<!-- synk-rule:bans -->' : '');
+  const rule = [r ? '# 부서 역할\n' + r : '', bansPart].filter(Boolean).join('\n\n');
   return { source, fileName: '', title: `${dept} 부서 규칙`, body: rule ? `쓰는 부서: ${dept}\n\n${fenceFor(rule)}\n${rule}\n${fenceFor(rule)}\n\n쓰는 법: 솔리오 직원 특징과 규칙 화면의 역할과 금지 사항 칸에 붙여 넣어 쓰세요.` : '', empty: !rule };
 }
 
@@ -31,7 +34,7 @@ export function createEmployeeRulesRoom({ api = null, community = null, openComm
   // errors: 칸마다의 오류('rules' 또는 파일 이름). banSrc: 쓰던 금지 사항 줄마다 출발한 글 { src }(새 줄이면 null)
   // draft: { role, bans } 쓰던 글. base: 그 글이 출발한 기준값. rulesRev: 손님이 고칠 때마다 오른다
   // md: 파일마다 { text, orig, eol, base(파일 확인 번호), token(폴더 확인 번호), rev, needBase }. 처음 읽은 때 기준을 고정하고, 손댄 파일의 기준은 다시 읽어도 바꾸지 않는다
-  const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', tab: 'role', file: RULES_MD_FILES[0], draft: null, base: null, banSrc: [], rulesRev: 0, newBan: '', md: new Map(), errors: new Map(), fieldSeq: 0, outside: false, share: null });
+  const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', tab: 'role', file: RULES_MD_FILES[0], draft: null, base: null, rulesBaseSha: null, needRulesSha: false, roleConflictRemote: null, banSrc: [], rulesRev: 0, roleRev: 0, newBan: '', md: new Map(), errors: new Map(), fieldSeq: 0, outside: false, share: null });
   let st = fresh(), gen = 0, loadSeq = 0, reqSeq = 0;
   const call = (name, ...a) => safeCall(api, name, ...a);
 
@@ -42,27 +45,56 @@ export function createEmployeeRulesRoom({ api = null, community = null, openComm
   /* 거절됐다. 앞 회원의 판과 쓰던 글을 모두 비우고, 먼저 떠난 조회의 늦은 답도 버린다 */
   function wipe(code) {
     loadSeq += 1;
-    st.snap = { ok: false, code }; st.draft = null; st.base = null; st.banSrc = []; st.newBan = ''; st.live = ''; st.outside = false;
+    st.snap = { ok: false, code }; st.draft = null; st.base = null; st.rulesBaseSha = null; st.needRulesSha = false; st.roleConflictRemote = null; st.banSrc = []; st.newBan = ''; st.live = ''; st.outside = false;
     st.md.clear(); st.errors.clear();
     changed();
   }
-  /* 좋은 판을 받았다. 손대지 않은 칸은 새 값과 새 기준으로, 손댄 칸은 쓰던 글을 그대로 둔다. 화면 칸의 글이 달라지면 fieldSeq를 올려 새 값으로 그린다 */
+  const RULES_CONFLICT_TEXT = '다른 곳에서 부서 규칙이 바뀌었습니다. 최신 내용을 다시 불러와 확인한 뒤 저장해 주세요.';
+  const validSha = v => (typeof v === 'string' && /^[a-f0-9]{64}$/.test(v) ? v : null);
+  /* 좋은 판을 받았다. 손대지 않은 칸은 새 값과 새 기준으로, 손댄 칸은 쓰던 글을 그대로 둔다.
+     역할 충돌 상태(roleConflictRemote)는 화면 오류 칸(st.errors)과 분리해 관리하고, 밖의 역할이 원래 기준으로 돌아오면 충돌을 자동으로 푼다(CA2) */
   function adopt(snap, { keepDraft = true } = {}) {
-    const next = rulesOf(snap.department);
+    const next = rulesOf(snap.department), nextSha = validSha(snap.rulesSha256);
     const shown = () => JSON.stringify([st.draft, [...st.md].map(([n, e]) => [n, e.text])]), before = shown();
-    if (!st.draft || !st.base || !keepDraft) { st.draft = { role: next.role, bans: [] }; setBans(next.bans); }
-    else {
-      if (!roleDirty(st.base.role, st.draft.role)) st.draft.role = next.role;
+    let keepBaseRole = false;
+    if (!st.draft || !st.base || !keepDraft) {
+      st.draft = { role: next.role, bans: [] }; setBans(next.bans);
+      st.base = next;
+      st.rulesBaseSha = nextSha; st.needRulesSha = false; st.roleConflictRemote = null;
+      st.errors.delete(RULES);
+    } else {
+      const rDirty = roleDirty(st.base.role, st.draft.role);
+      const bDirty = bansDirty(st.base.bans, st.draft.bans);
+      if (!rDirty) {
+        st.draft.role = next.role;
+        st.roleConflictRemote = null;
+        if (st.errors.get(RULES)?.conflict) st.errors.delete(RULES);
+      } else if (next.role === st.base.role || st.draft.role === next.role) {
+        st.roleConflictRemote = null;
+        if (st.errors.get(RULES)?.conflict) st.errors.delete(RULES);
+      } else {
+        keepBaseRole = true;
+        st.roleConflictRemote = next.role;
+        st.errors.set(RULES, { code: 'CONFLICT', text: RULES_CONFLICT_TEXT, conflict: true });
+      }
       if (!same(st.base.bans, next.bans)) {
-        if (!bansDirty(st.base.bans, st.draft.bans)) setBans(next.bans);
+        if (!bDirty && same(st.base.bans, st.draft.bans)) setBans(next.bans);
         else {
           const rows = mergeBans(st.draft.bans.map((text, i) => ({ text, src: st.banSrc[i]?.src ?? null })), st.base.bans, next.bans);
           st.draft.bans = rows.map(r => r.text); st.banSrc = rows.map(r => ({ src: r.src })); st.rulesRev += 1;
-          st.live = '다른 곳에서 바뀐 금지 사항을 함께 반영했습니다. 확인한 뒤 저장해 주세요.';
+          if (bDirty) st.live = '다른 곳에서 바뀐 금지 사항을 함께 반영했습니다. 확인한 뒤 저장해 주세요.';
         }
       }
+      const nextBase = keepBaseRole ? { role: st.base.role, bans: next.bans } : next;
+      // 역할 충돌이 없고(keepBaseRole=false) 밖의 금지 사항까지 병합을 마쳤으면 새 판의 지문을 기준으로 삼는다.
+      // 아직 밖의 변경이 오기 전에는 이전 rulesBaseSha를 그대로 들고 있어 저장 시 본체가 CONFLICT로 막는다(GA2)
+      if (!keepBaseRole && nextSha) {
+        if (!st.needRulesSha || (next.role === st.base.role && same(next.bans, st.base.bans))) {
+          st.rulesBaseSha = nextSha; st.needRulesSha = false;
+        }
+      }
+      st.base = nextBase;
     }
-    st.base = next;
     for (const name of RULES_MD_FILES) adoptFile(snap, name);
     if (shown() !== before) st.fieldSeq += 1;
   }
@@ -94,7 +126,7 @@ export function createEmployeeRulesRoom({ api = null, community = null, openComm
   function takeFields(f, file = st.file) {
     if (!st.draft) return;
     let touched = false;
-    if (typeof f['er-role'] === 'string') { const role = normText(f['er-role']); if (role !== st.draft.role) { st.draft.role = role; touched = true; } }
+    if (typeof f['er-role'] === 'string') { const role = normText(f['er-role']); if (role !== st.draft.role) { st.draft.role = role; st.roleRev += 1; touched = true; } }
     const bans = Object.keys(f).filter(k => /^er-ban-\d+$/.test(k)).sort((a, b) => Number(a.slice(7)) - Number(b.slice(7))).map(k => String(f[k]));
     if (bans.length && !same(bans, st.draft.bans)) { st.draft.bans = bans; st.banSrc = bans.map((_, i) => st.banSrc[i] || { src: null }); touched = true; }
     if (touched) st.rulesRev += 1;
@@ -103,7 +135,12 @@ export function createEmployeeRulesRoom({ api = null, community = null, openComm
     if (st.share && !st.share.done && typeof f['er-share-title'] === 'string') st.share.title = f['er-share-title'].slice(0, 120);
   }
   const shareName = () => st.snap?.department?.name || departmentName(st.departmentId) || '';
-  const shareMeta = sh => ({ feature: '부서 규칙', ...(sh.dept ? { department: sh.dept.slice(0, 40) } : {}) });
+  const shareMeta = sh => ({
+    feature: '부서 규칙',
+    ...(sh.dept ? { department: sh.dept.slice(0, 40) } : {}),
+    ruleSource: sh.source === 'md' ? 'md' : 'role',
+    ...(sh.source === 'md' && RULES_MD_FILES.includes(sh.fileName) ? { fileName: sh.fileName } : {}),
+  });
   /* 올리기 전에 보일 글: 제목 · 본문 · 태그를 커뮤니티 공용 검사기로 보고, 가린 뒤의 글을 그대로 보인다 */
   const sharePreview = sh => composePreview({ title: sh.title.trim(), body: sh.body, meta: shareMeta(sh) });
   /* 안내문과 펜스까지 붙인 최종 글(가린 뒤)의 글자 수. 서버 본문 한도를 넘으면 올리기를 잠근다 */
@@ -131,7 +168,10 @@ export function createEmployeeRulesRoom({ api = null, community = null, openComm
     if (!res || res.ok === false) {
       const code = res?.code || 'STORAGE';
       if (AUTH.includes(code)) { wipe(code); return res; }
-      setError(key, code, code === 'CONFLICT' && key !== RULES);
+      if (code === 'CONFLICT' && key === RULES) {
+        st.roleConflictRemote = st.roleConflictRemote ?? '';
+        st.errors.set(RULES, { code: 'CONFLICT', text: RULES_CONFLICT_TEXT, conflict: true });
+      } else setError(key, code, code === 'CONFLICT' && key !== RULES);
       changed();
       if (outside) void load();
       return res || { ok: false };
@@ -151,7 +191,26 @@ export function createEmployeeRulesRoom({ api = null, community = null, openComm
 
   return {
     get departmentId() { return st.departmentId; },
-    open(departmentId) { gen += 1; st = { ...fresh(), departmentId }; void load({ keepDraft: false }); changed(); },
+    currentPlace: () => ({ departmentId: st.departmentId, tab: st.tab, file: st.file }),
+    hasUnsavedDraft: () => Boolean(st.departmentId && st.snap?.ok !== false && st.draft && st.base && (roleDirty(st.base.role, st.draft.role) || bansDirty(st.base.bans, st.draft.bans) || Boolean(String(st.newBan || '').trim()) || [...st.md.values()].some(isDirty))),
+    /* opts: { tab: 'role' | 'md', file: 'CLAUDE.md' | 'AGENTS.md', preserveDraft?: boolean } 커뮤니티의 「부서 규칙에서 확인하기」가 넣은 자리로 바로 연다 */
+    open(departmentId, opts = null) {
+      const tab = opts?.tab === 'md' ? 'md' : 'role';
+      const file = RULES_MD_FILES.includes(opts?.file) ? opts.file : RULES_MD_FILES[0];
+      // 같은 부서의 규칙 방이 이미 열려 있으면 쓰던 초안을 지키고 대상 탭과 파일만 옮긴 뒤 판을 새로 읽는다
+      if (opts?.preserveDraft && st.departmentId === departmentId) {
+        leave();
+        st.tab = tab;
+        st.file = file;
+        st.fieldSeq += 1;
+        void load({ keepDraft: true });
+        changed();
+        return;
+      }
+      gen += 1;
+      st = { ...fresh(), departmentId, tab, file };
+      void load({ keepDraft: false }); changed();
+    },
     close, reset: close, dispose: close,
     reload: () => load(),
     /* 다른 곳에서 바뀌었다는 알림: 쓰던 글은 그대로 두고 판만 다시 읽는다. 저장하는 중이면 저장이 끝난 뒤에 읽는다 */
@@ -186,22 +245,52 @@ export function createEmployeeRulesRoom({ api = null, community = null, openComm
         case 'er-save-rules': {
           takeFields(f);
           if (!st.draft || !st.base) return true;
-          // 고친 칸만 보낸다. 손대지 않은 칸은 그사이 다른 곳에서 바뀌었어도 덮지 않는다
+          // 고친 칸만 보낸다. 손대지 않은 칸은 그사이 다른 곳에서 바뀌었어도 덮지 않는다.
+          // 역할 충돌 상태(roleConflictRemote)는 화면 오류 칸과 분리해 지키며, 저장 요청에도 초안이 출발한 규칙 지문(expectedRulesSha256)을 실어 보낸다(GA2 · CA2)
           const sendRole = roleDirty(st.base.role, st.draft.role), sendBans = bansDirty(st.base.bans, st.draft.bans);
           if (!sendRole && !sendBans) return true;
-          const role = st.draft.role, rows = st.draft.bans.map((s, i) => ({ text: s.trim(), meta: st.banSrc[i] })).filter(r => r.text), bans = rows.map(r => r.text);
+          if (sendRole && st.roleConflictRemote !== null) {
+            st.errors.set(RULES, { code: 'CONFLICT', text: RULES_CONFLICT_TEXT, conflict: true });
+            changed();
+            return true;
+          }
+          const role = st.draft.role, rows = st.draft.bans.map((s, i) => ({ raw: s, text: s.trim(), meta: st.banSrc[i] })).filter(r => r.text), bans = rows.map(r => r.text);
           if (sendRole && roleOver(role)) return refuse(RULES, 'ROLE_TOO_LONG');
           if (sendBans && bans.length > RULES_BAN_MAX) return refuse(RULES, 'LIMIT');
           if (sendBans && bans.some(banOver)) return refuse(RULES, 'BAN_TOO_LONG');
           if ((sendRole && looksSecret(role)) || (sendBans && bans.some(looksSecret))) return refuse(RULES, 'SECRET_DETECTED');
-          const sentRev = st.rulesRev;
-          const res = await request('saveDepartmentRules', { departmentId: st.departmentId, ...(sendRole ? { role } : {}), ...(sendBans ? { prohibitions: bans } : {}) }, '부서 규칙을 저장했습니다. 다음 일부터 적용합니다.', RULES);
+          const sentRev = st.rulesRev, sentRoleRev = st.roleRev;
+          const res = await request('saveDepartmentRules', { departmentId: st.departmentId, ...(sendRole ? { role } : {}), ...(sendBans ? { prohibitions: bans } : {}), ...(st.rulesBaseSha ? { expectedRulesSha256: st.rulesBaseSha } : {}) }, '부서 규칙을 저장했습니다. 다음 일부터 적용합니다.', RULES);
           if (my !== gen || !res || res.ok === false) return true;
-          // 저장을 기다리는 동안 더 쓰지 않았을 때만 저장한 값으로 바꾼다. 더 썼으면 기준값만 새로 하고 쓴 글은 둔다
-          if (sendRole) st.base.role = role;
-          if (sendBans) { st.base.bans = [...bans]; for (const r of rows) if (r.meta) r.meta.src = r.text; }
-          if (st.rulesRev === sentRev) { if (sendBans) setBans(bans); }
-          else st.live = '부서 규칙을 저장했습니다. 그 뒤에 고친 글은 아직 저장하지 않았습니다.';
+          // 저장을 기다리는 동안 더 쓰지 않았을 때만 저장한 값으로 바꾼다. 본체가 NFC로 정규화한 값(res.department)을 기준과 출처(meta.src) · 미편집 초안에 함께 맞춘다(GA1)
+          if (sendRole) {
+            const savedRole = typeof res.department?.role === 'string' ? normText(res.department.role) : (!role.trim() ? '' : role.normalize('NFC'));
+            st.base.role = savedRole; st.roleConflictRemote = null;
+            if (st.roleRev === sentRoleRev && st.draft.role !== savedRole) { st.draft.role = savedRole; st.fieldSeq += 1; }
+          }
+          if (sendBans) {
+            const savedBans = Array.isArray(res.department?.prohibitions) ? [...res.department.prohibitions] : bans.map(b => b.normalize('NFC'));
+            st.base.bans = savedBans;
+            if (st.rulesRev === sentRev) { setBans(savedBans); st.fieldSeq += 1; }
+            else {
+              let normChanged = false;
+              for (const r of rows) {
+                if (!r.meta) continue;
+                const nfc = r.text.normalize('NFC');
+                r.meta.src = nfc;
+                const idx = st.banSrc.indexOf(r.meta);
+                const nextVal = r.raw.normalize('NFC');
+                if (idx >= 0 && st.draft.bans[idx] === r.raw && st.draft.bans[idx] !== nextVal) {
+                  st.draft.bans[idx] = nextVal;
+                  normChanged = true;
+                }
+              }
+              if (normChanged) st.fieldSeq += 1;
+            }
+          }
+          const nextSha = validSha(res.rulesSha256);
+          if (nextSha) { st.rulesBaseSha = nextSha; st.needRulesSha = false; } else st.needRulesSha = true;
+          if (st.rulesRev !== sentRev) st.live = '부서 규칙을 저장했습니다. 그 뒤에 고친 글은 아직 저장하지 않았습니다.';
           await load();
           if (my === gen) changed();
           return true;
@@ -224,6 +313,51 @@ export function createEmployeeRulesRoom({ api = null, community = null, openComm
           if (e.rev !== sentRev) st.live = `${name}를 저장했습니다. 그 뒤에 쓴 글은 아직 저장하지 않았습니다.`;
           await load();
           if (my === gen) changed();
+          return true;
+        }
+        // 규칙 충돌 뒤: 조회 시작 시점의 역할 편집 번호(roleRev)를 먼저 기록하고, 응답을 adopt하기 전에 확인해
+        // 조회 중 사용자가 역할을 고친 경우(원래 저장값으로 되돌린 경우 포함) adopt가 밖의 역할로 덮지 못하게 막는다(GA4)
+        case 'er-reload-rules': {
+          takeFields(f);
+          if (st.busy) { st.live = '앞의 일을 하는 중입니다.'; changed(); return true; }
+          if (st.roleConflictRemote === null && !st.errors.get(RULES)?.conflict) return true;
+          const startRoleRev = st.roleRev, startReqSeq = reqSeq, seq = ++loadSeq, dept = st.departmentId;
+          const res = await call('snapshot', dept);
+          if (my !== gen || st.departmentId !== dept || seq !== loadSeq || reqSeq !== startReqSeq) return true;
+          if (st.busy) { st.outside = true; return true; }
+          const next = res && typeof res === 'object' ? res : { ok: false };
+          if (next.ok === false && AUTH.includes(next.code)) { wipe(next.code); return true; }
+          if (next.ok === false && REFUSED.includes(next.code)) {
+            st.snap = next; st.errors.delete(RULES); st.roleConflictRemote = null;
+            changed();
+            return true;
+          }
+          if (next.ok !== true || !st.draft || !st.base) {
+            setError(RULES, 'RELOAD', true);
+            changed();
+            return true;
+          }
+          if (st.roleRev !== startRoleRev) {
+            setError(RULES, 'RELOAD', true);
+            changed();
+            return true;
+          }
+          st.snap = next;
+          adopt(next, { keepDraft: true });
+          if (st.roleConflictRemote === null) {
+            st.errors.delete(RULES);
+            st.live = '최신 부서 규칙을 반영했습니다. 확인한 뒤 다시 저장해 주세요.';
+            changed();
+            return true;
+          }
+          const freshRole = normText(next.department?.role || '');
+          st.draft.role = freshRole; st.base.role = freshRole;
+          st.rulesBaseSha = validSha(next.rulesSha256); st.needRulesSha = false;
+          st.roleConflictRemote = null;
+          st.fieldSeq += 1;
+          st.errors.delete(RULES);
+          st.live = '최신 부서 역할을 다시 불러왔습니다.';
+          changed();
           return true;
         }
         // 충돌 뒤: 지금 파일을 먼저 읽고, 읽은 뒤에만 쓰던 글을 바꾼다. 읽지 못하면 쓰던 글을 그대로 둔다

@@ -1236,9 +1236,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     });
     return true;
   }
+  let navSeq = 0;
   function todoStart({ keepFocus = false } = {}) {
     const state = machine.read();
     if (clientMode() !== 'app' || space !== 'solio' || !memberShown(state)) return false;
+    navSeq += 1;
     inboxShut();
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
     if (aside) { aside = null; rooms.close(); }
@@ -1277,9 +1279,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   /* 「SOLIO ⌄」 펼침의 방 목록과 머리의 「일감 · 사무실」 젤리 홈(솔리오_첫화면_20261201). 일감은 첫 화면(카드)이고,
      구독 · 원클릭 · 방문자 분석 · 계정 건강 · 사무실은 지금 그 방 그대로, 사업계획서는 모든 회원의 원클릭 방이다(12-02).
      카드에서 다른 방으로 가면 머리 줄에 「다음 일」이 남는다(그 방을 볼 수 없는 계정이면 false) */
-  function roomGo(key, { keepFocus = false } = {}) {
+  function roomGo(key, { keepFocus = false, strict = false } = {}) {
     const state = machine.read();
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || busyAction !== null) return false;
+    navSeq += 1;
     // 이미 맨 앞에 선 일감 확인을 다시 누르면 다시 열지 않는다. 다시 열면 지금 일감과 「보냈어요」(복사 상태)가 지워진다(GPT 4차 검수 GA3)
     if (key === 'todo') {
       if (todo.open && !aside && !inbox.open && !communityOpenNow()) {
@@ -1319,7 +1322,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const progs = programsFor(state, readScenes(state));
     // 펼침과 팔레트의 「사무실」은 축이다. 사무실 방은 없고 그 축의 운영 방(시스템 건강 따위)만 있는 계정은 그 첫 방으로 간다
     // 운영 방도 없거나 아직 불러오는 중이면 머리의 「사무실」처럼 일감 확인을 연다(GPT 검수 GA3)
-    if (key === 'office' && !progs.some(p => p.key === 'office')) { const first = OFFICE_ROOM_PROGS.find(k => progs.some(p => p.key === k)); return first ? roomGo(first, { keepFocus }) : todoStart({ keepFocus }); }
+    if (key === 'office' && !progs.some(p => p.key === 'office')) {
+      if (strict) return false;
+      const first = OFFICE_ROOM_PROGS.find(k => progs.some(p => p.key === k)); return first ? roomGo(first, { keepFocus }) : todoStart({ keepFocus });
+    }
     if (key !== 'subs' && !progs.some(p => p.key === key)) return false;
     inboxShut();
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
@@ -1338,6 +1344,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function openBizplan({ line = null, keepFocus = false } = {}) {
     const state = machine.read();
     if (disposed || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey) return false;
+    navSeq += 1;
     inboxShut();
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
     if (todo.open) { todo.open = false; todo.paused = !!todo.current; }
@@ -1417,18 +1424,59 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'palette': return view?.openPalette?.() === true;
       // 원클릭 콕핏의 주 단추
       case 'sweep': return runOneclickSweep();
-      // 허브의 「부서 만들기」: 사무실을 열고 부서 더하기 칸을 연다
+      // 허브의 「부서 만들기」: 사무실을 열고 부서 더하기 칸을 연다(동기 불리언 유지; 커뮤니티 비동기 경로는 community-open-office)
       case 'office-add': { if (!roomGo('office', { keepFocus: true })) return false; office.openAdd(); return true; }
       case 'office-feature': case 'office-idea': {
         if (!roomGo('office', { keepFocus: true })) return false;
         const dept = typeof run.deptId === 'string' && run.deptId ? run.deptId : ocDept;
-        const ok = run.kind === 'office-idea' ? office.openIdea(dept) : office.openFeature(String(run.feature || ''), dept);
+        // 커뮤니티의 「부서 규칙에서 확인하기」는 넣은 자리(탭 · 파일)로 바로 연다
+        const at = run.tab || run.file ? { ...(run.tab ? { tab: String(run.tab) } : {}), ...(run.file ? { file: String(run.file) } : {}) } : null;
+        const ok = run.kind === 'office-idea' ? office.openIdea(dept) : at ? office.openFeature(String(run.feature || ''), dept, at) : office.openFeature(String(run.feature || ''), dept);
         // 부서가 없으면 사무실의 부서 더하기 칸이 열려 있다(office-room openAdd). 초점은 그 칸이 가져간다
         if (!ok) render();
         return true;
       }
       default: return false;
     }
+  }
+  /* 커뮤니티에서 사무실(규칙 확인 · 부서 만들기)로 넘어가는 전용 비동기 경로:
+     1) stillValid 함수를 필수로 받고 위치 서명 + navSeq + 계정을 앞뒤로 대조한다.
+     2) 사무실 판이 준비되지 않았거나 정기 읽기가 진행 중이면 공용 syncRead('office', { again: true, force: true })로 앞선 읽기를 끊고 최신 판을 받아 반영한다.
+     3) 실제로 대상 부서 규칙 방(탭 · 파일 포함)이나 부서 더하기 칸이 열렸을 때만 true를 돌려준다 */
+  async function communityOpenOffice(req = null) {
+    const stillValid = req?.stillValid;
+    if (!req || typeof req !== 'object' || typeof stillValid !== 'function') return false;
+    const validNow = () => { try { return stillValid() === true; } catch { return false; } };
+    const state = machine.read();
+    const account = memberShown(state) && state.accountKey ? state.accountKey : null;
+    if (disposed || clientMode() !== 'app' || space !== 'solio' || !account || busyAction !== null || !validNow()) return false;
+    const isRules = req.kind === 'rules', isAdd = req.kind === 'add';
+    const deptId = isRules && typeof req.deptId === 'string' ? req.deptId : '';
+    if (!isAdd && !(isRules && deptId)) return false;
+    const readyNow = () => {
+      const hasOffice = programsFor(machine.read(), readScenes(machine.read())).some(p => p.key === 'office');
+      if (!hasOffice) return false;
+      return isAdd ? true : office.canOpenFeature('employee-rules', deptId);
+    };
+    const locSig = () => JSON.stringify([space, clientMode(), prog, todo.open, aside, inbox.open, switchOpen, busyAction]);
+    const myNav = navSeq, startLoc = locSig();
+    const alive = () => !disposed && machine.read().accountKey === account && navSeq === myNav && locSig() === startLoc && validNow();
+    if ((!readyNow() || reads.office.loading) && readApi.office && solioReadable(machine.read())) {
+      await syncRead('office', { again: true, force: true });
+    }
+    if (!alive() || !readyNow()) return false;
+    if (isRules) {
+      const opts = { strictDept: true, preserveDraft: true, ...(req.tab ? { tab: String(req.tab) } : {}), ...(req.file ? { file: String(req.file) } : {}) };
+      if (!office.canOpenFeature('employee-rules', deptId)) return false;
+      if (!roomGo('office', { keepFocus: true, strict: true })) return false;
+      const ok = office.openFeature('employee-rules', deptId, opts);
+      render();
+      return ok;
+    }
+    if (!roomGo('office', { keepFocus: true, strict: true })) return false;
+    const ok = office.openAdd({ strict: true });
+    render();
+    return ok;
   }
   /* ── 원클릭 「한 번에 점검」(2026-12-06 유호님 최종 지시 3절) ──
      네 단계(01 PC · 02 백업 · 03 AI 구독 · 04 최신 확인)를 차례로 돈다. 단계마다 끝 시간(SWEEP_TIMING)을 두어 본체가 답하지 않아도 멈추지 않고,
@@ -1714,7 +1762,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const side = solioSideRail({ member: memberShown(state), office: scenes.office, subs: sol.account === state.accountKey ? sol.snapshot : null,
         subsOpenable: subsOn, tasks: Array.isArray(offRes?.tasking?.tasks) ? offRes.tasking.tasks : null,
         backup: programs.some(p => p.key === 'backup'), pc: !!pcBridge, exportable: exportable(state), exclude: mainBizplan ? ['bizplan'] : [], now: now() });
-      return { space, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, officeSubnav, oneclick, cockpit, subsOn, communityOn: communityOn(state), bizplan, side, inbox: inboxOf(state, scenes, programs, at, t),
+      return { space, account: member && state.accountKey ? state.accountKey : null, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, officeSubnav, oneclick, cockpit, subsOn, communityOn: communityOn(state), bizplan, side, inbox: inboxOf(state, scenes, programs, at, t),
         canOpenEstimate: memberShown(state) && typeof options.onOpenEstimate === 'function', estimateError };
     }
     // 다른 공간으로 가면 알림함과 사업계획서 방을 닫는다(솔리오 안의 방이다)
@@ -3108,6 +3156,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   /* 방을 연다(설계 9.3). 펼침이 열려 있으면 닫고, 옛 화면이 열려 있으면 조용히 닫는다. 초점은 방 맨 위 문장에 둔다 */
   function openAside(name, { svc = null, parent = null, back = null } = {}) {
     if (disposed || clientMode() === 'portal' || busyAction !== null || !ASIDE_ROOMS.includes(name)) return;
+    navSeq += 1;
     // 내 계정 방은 회원에게만 있다(손님의 펼침에는 「계정」이 없다)
     if (name === 'account' && (!rooms.hasAccount() || !memberShown(machine.read()))) return;
     // 설정 안에서 다른 곁방에 다녀오는 동안에는 「알림함으로 돌아오기」를 잊지 않는다
@@ -3178,6 +3227,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
 
   /* 들어온 뒤에 로그아웃되거나 계정을 바꾸면 묻는 화면으로 돌아간다(설계 10절) */
   function leaveToAsk(patch) {
+    navSeq += 1;
     // 넣다 만 초대 원문은 다음에 앉는 사람에게 보이지 않게 비운다(최종 검수)
     view.setInviteValue?.('');
     resetOrbQueue();
@@ -3420,23 +3470,23 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
    * 본체는 로그인한 회원에게만 답하고, 볼 계정이 아니면 available:false로 답한다. 방문자 분석은 그때 이 계정을 대기 목록에 남기고(site-visits.cjs),
    * 계정 건강도 그 목록으로 볼 계정을 정한다. 그래서 솔리오를 열 때 방문자 분석을 묻는 호출은 계정 건강과 상관없이 그대로 둔다(계정건강 설계 7절의 전제) */
   /* anywhere: 솔리오 밖에서 연 「이 PC에 맞춘 것」 · 설정 방도 원클릭 · 사무실을 볼 계정인지 알게 한 번 읽는다(Fable 다시 검수 FA2) */
-  function syncRead(key, { again = false, anywhere = false } = {}) {
+  function syncRead(key, { again = false, anywhere = false, force = false } = {}) {
     const r = reads[key], api = readApi[key];
     const state = machine.read();
     const account = memberShown(state) && state.accountKey ? state.accountKey : null;
     if (r.account !== account) { stopRead(key); r.account = account; }
     // 읽는 중에 다시 읽기 부탁이 오면 표시만 남기고, 그 읽기가 끝난 뒤 한 번 더 읽는다(백업 방에서 누른 직후의 다시 읽기가 주기 읽기에 묻히지 않게, Fable 최종 검수 F5)
-    if (r.loading && again) { r.again = true; return; }
-    if (!api || !account || state.phase !== 'entered' || (space !== 'solio' && !anywhere) || !solioReadable(state) || r.loading) return;
-    if (r.done && !again) return;
+    if (!force) { if (r.loading && again) { r.again = true; return; } }
+    if (!api || !account || state.phase !== 'entered' || (space !== 'solio' && !anywhere) || !solioReadable(state) || (r.loading && !force)) return Promise.resolve(null);
+    if (r.done && !again && !force) return Promise.resolve(r.result);
     const my = ++r.seq;
     r.loading = true;
     let pending;
     try { pending = Promise.resolve(api.snapshot()); } catch { pending = Promise.resolve(null); }
-    pending.catch(() => null).then(res => {
+    return pending.catch(() => null).then(res => {
       if (my === r.seq) { r.loading = false; if (r.again) { r.again = false; setTimer(() => { if (!disposed) syncRead(key, { again: true }); }, 0); } }
       // 늦게 온 답은 그 계정이 지금도 같은 회차일 때만 받는다. 로그아웃 뒤 같은 계정으로 다시 들어와도 앞 회차의 답은 버린다
-      if (disposed || my !== r.seq || r.account !== account || machine.read().accountKey !== account) return;
+      if (disposed || my !== r.seq || r.account !== account || machine.read().accountKey !== account) return null;
       r.done = true;
       // 갱신 중이라 본체가 거절한 답은 「볼 수 없음」이 아니다. 앞에 받은 답을 그대로 두고, 받은 답이 없으면 읽을 수 있게 된 뒤 한 번 더 읽는다.
       // 기다리는 동안 이미 읽을 수 있게 되었으면(그때 온 알림은 읽는 중이라 막혔다) 1초쯤 뒤 한 번 더 읽는다(0.4.97 검수 A2).
@@ -3449,7 +3499,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         }
         if (key === 'office') featsSettle();
         render();
-        return;
+        return null;
       }
       r.retried = false;
       r.result = res;
@@ -3458,6 +3508,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       if (key === 'backup') followBackupStart(res, my);
       if (key === 'office') syncFeatures();
       render();
+      return res;
     });
   }
   /* 카드에서 누른 시작의 표시가 있고 방 안 화면이 열려 있으면(이미 열려 있었어도) 그 방으로 데려간다. 설치가 실패했거나 30분이 지났으면 표시를 버린다.
@@ -3752,6 +3803,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'oneclick-sweep': return runOneclickSweep();
       // 원클릭 허브와 Ctrl+K 팔레트의 실행(solio-oneclick-hub.mjs의 run)
       case 'oneclick-run': return oneclickRun(payload);
+      case 'community-open-office': return communityOpenOffice(payload);
       case 'oneclick-dept': { const id = typeof payload === 'string' ? payload : ''; if (ocDept === id) return true; ocDept = id || null; render(); return true; }
       case 'backup-start': case 'backup-open': case 'backup-dismiss': case 'backup-oneclick': case 'backup-update': case 'backup-window': case 'backup-view-close': return backupAction(action, typeof payload === 'string' ? payload : '');
       case 'backup-alone': return backupAlone();

@@ -188,3 +188,17 @@ test('P2-1: 받는 사람 주소 규칙이 화면 · preload · 발송 본체 �
     assert.equal(await crosses(v), want, 'preload ' + v);
   }
 });
+
+test('CA5: officeRules.saveDepartmentRules forwards a valid 64-hex expectedRulesSha256 and refuses malformed ones', async () => {
+  const {exposed, calls} = load();
+  const {officeRules} = exposed[0][1];
+  const sha = 'a'.repeat(64);
+  const before = calls.length;
+  await officeRules.saveDepartmentRules({departmentId: 'mkt001', role: '역할', expectedRulesSha256: sha});
+  assert.deepEqual(plain(calls[before]), ['synk:office-rules-save-dept', {departmentId: 'mkt001', role: '역할', expectedRulesSha256: sha}]);
+  for (const bad of ['A'.repeat(64), 'a'.repeat(63), 'z'.repeat(64), '', null, 123, {}]) {
+    const n = calls.length;
+    const res = await officeRules.saveDepartmentRules({departmentId: 'mkt001', role: '역할', expectedRulesSha256: bad});
+    assert.deepEqual([calls.length, res.ok, res.code], [n, false, 'VALUE'], JSON.stringify(bad));
+  }
+});

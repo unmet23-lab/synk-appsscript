@@ -64,7 +64,13 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
     for (const b of post.blocks) {
       if (b.type === 'code') {
         const fig = el('figure', 'cm-code');
-        const cap = el('figcaption', 'cm-code-h'); cap.append(el('span', '', post.board === 'rules' ? '규칙과 지시문 원문' : '원문'), btn('원문 복사', 'cm-copy', String(code++), 'oss-ghost cm-copy'));
+        const cap = el('figcaption', 'cm-code-h'), idx = String(code++);
+        cap.append(el('span', '', post.board === 'rules' ? '규칙과 지시문 원문' : '원문'));
+        const acts = el('span', 'cm-code-acts');
+        // 규칙 글의 원문은 앱 안에서 바로 내 부서에 넣는다(직원 규칙 다리가 있을 때만)
+        if (post.board === 'rules' && post.canImport) { const go = btn('내 부서에 넣기', 'cm-import', idx, 'oss-ghost cm-import'); go.dataset.cmImport = idx; acts.append(go); }
+        acts.append(btn('원문 복사', 'cm-copy', idx, 'oss-ghost cm-copy'));
+        cap.append(acts);
         const pre = el('pre'); pre.textContent = b.text;
         fig.append(cap, pre); box.append(fig);
       } else for (const para of b.text.split(/\n{2,}/)) box.append(el('p', 'cm-p', para));
@@ -210,8 +216,78 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
     if (m.loading) out.push(el('p', 'oss-note cm-busy fx-breath', '불러오는 중입니다.'));
     return out;
   }
+  /* 「내 부서에 넣기」 창: 부서, 넣을 자리, 넣는 방법, 적용 뒤 모습. 꽉 찬 흰 알약은 주 행동 하나다 */
+  function importCard(m, busy) {
+    const card = el('div', 'cm-card cm-import-card');
+    const h = el('h3', 'cm-modal-h', m.title); h.id = 'cm-modal-h'; h.tabIndex = -1; card.append(h);
+    const row = el('div', 'oss-row cm-import-acts');
+    if (m.done) {
+      card.append(el('p', 'oss-note', `${m.done.deptName}의 ${m.done.targetLabel}에 넣었습니다. 다음 일부터 이 규칙을 따릅니다.`));
+      if (m.done.hadMask) card.append(el('p', 'cm-mask', '공유할 때 가려진 ●●● 자리가 있습니다. 부서 규칙에서 우리 가게 정보로 바꿔 써 주세요.'));
+      if (m.error) { const e = el('div', 'cm-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', m.error)); card.append(e); }
+      row.append(btn(busy ? '여는 중…' : '부서 규칙에서 확인하기', 'cm-import-open-rules', '', 'oss-pill', busy), btn('커뮤니티 계속 보기', 'cm-modal-close', '', 'oss-ghost', busy));
+      card.append(row);
+      return card;
+    }
+    if (m.postTitle) card.append(el('p', 'cm-import-from', `「${m.postTitle}」의 원문을 넣습니다.`));
+    if (m.deptsLoading) { card.append(el('p', 'oss-note cm-busy fx-breath', '부서 목록을 불러오는 중입니다.')); row.append(btn('닫기', 'cm-modal-close', '', 'oss-ghost')); card.append(row); return card; }
+    if (m.deptsError) {
+      const e = el('div', 'cm-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', m.deptsError));
+      card.append(e);
+      row.append(btn('다시 불러오기', 'cm-import-reload', '', 'oss-pill'), btn('닫기', 'cm-modal-close', '', 'oss-ghost'));
+      card.append(row);
+      return card;
+    }
+    if (m.noDepts) {
+      card.append(el('p', 'oss-note', '아직 규칙을 넣을 부서가 없습니다. 사무실에서 부서를 먼저 만든 뒤 다시 넣어 주세요.'));
+      if (m.error) { const e = el('div', 'cm-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', m.error)); card.append(e); }
+      row.append(btn(busy ? '여는 중…' : '부서 만들러 가기', 'cm-import-add-dept', '', 'oss-pill', busy), btn('닫기', 'cm-modal-close', '', 'oss-ghost', busy));
+      card.append(row);
+      return card;
+    }
+    const s = el('select', 'fx-in cm-select cm-import-dept'); s.dataset.fxF = 'cm-import-dept'; s.id = 'cm-import-dept-in';
+    for (const [name, id] of m.departments) { const o = el('option', '', name); o.value = id; if (id === m.deptId) o.selected = true; s.append(o); }
+    s.value = m.deptId || '';
+    if (busy) s.disabled = true;
+    card.append(fieldRow('넣을 부서', s, 'cm-import-dept-in'));
+    const into = jelly('넣을 자리', m.targets.map(([t, v]) => [t, v, null, busy]), m.into, 'cm-import-target'); into.classList.add('cm-import-into');
+    card.append(el('p', 'cm-label', '넣을 자리'), into);
+    const how = jelly('기존 내용이 있을 때 넣는 방법', m.modes.map(([t, v]) => [t, v, null, busy]), m.mode, 'cm-import-mode'); how.classList.add('cm-import-mode');
+    card.append(el('p', 'cm-label', '기존 내용이 있을 때 넣는 방법'), how);
+    if (m.replaceWarn) card.append(el('p', 'cm-mask', '지금 적혀 있는 내용을 지우고 이 규칙으로 바꿉니다.'));
+    else if (m.emptyNote) card.append(el('p', 'oss-note', '지금 비어 있어 새 내용으로 바로 들어갑니다.'));
+    if (m.hadMask) card.append(el('p', 'cm-mask', '공유할 때 가려진 ●●● 자리가 있습니다. 적용한 뒤 부서 규칙에서 우리 가게 정보로 바꿔 써 주세요.'));
+    if (m.snapLoading) card.append(el('p', 'oss-note cm-busy fx-breath', '이 부서의 규칙을 불러오는 중입니다.'));
+    const fault = m.error || m.snapError || (m.plan && !m.plan.ok ? m.plan.text : '');
+    if (m.preview && !m.snapLoading) {
+      const box = el('div', 'cm-final cm-import-final'); box.dataset.cmImportPreview = '';
+      box.append(el('p', 'cm-final-h', '적용 후 모습'), el('p', 'cm-final-t', m.preview.summary));
+      if (m.preview.kind === 'role') {
+        box.append(el('p', 'cm-final-h', '부서 역할'));
+        const pre = el('pre', 'cm-final-b'); pre.textContent = m.preview.role || '적지 않음'; box.append(pre);
+        box.append(el('p', 'cm-final-h', '금지 사항'));
+        if (m.preview.bans.length) { const ul = el('ul', 'cm-import-bans'); for (const b of m.preview.bans) ul.append(el('li', '', b)); box.append(ul); } else box.append(el('p', 'oss-note', '없음'));
+        if (m.preview.skipped) box.append(el('p', 'oss-note', `이미 있는 금지 사항 ${m.preview.skipped}건은 빼고 넣습니다.`));
+      } else { const pre = el('pre', 'cm-final-b'); pre.textContent = m.preview.text; box.append(pre); }
+      card.append(box);
+    }
+    if (fault) {
+      const e = el('div', 'cm-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', fault));
+      if (m.conflict || m.snapError) e.append(btn(m.conflict ? '최신 내용 다시 불러오기' : '다시 불러오기', 'cm-import-reload', '', 'oss-ghost', busy));
+      card.append(e);
+    }
+    const go = btn(m.busy ? '넣는 중입니다' : '내 부서에 적용', 'cm-import-apply', '', 'oss-pill', !m.canApply); go.dataset.cmImportApply = '';
+    row.append(go, btn('닫기', 'cm-modal-close', '', 'oss-ghost', busy));
+    card.append(row);
+    return card;
+  }
   function modalView(sc) {
     const m = sc.modal, busy = !!sc.busy;
+    if (m.kind === 'import') {
+      const wrap = el('div', 'cm-modal'); wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-labelledby', 'cm-modal-h'); wrap.dataset.cmModal = 'import';
+      wrap.append(importCard(m, busy));
+      return wrap;
+    }
     const wrap = el('div', 'cm-modal'); wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-labelledby', 'cm-modal-h'); wrap.dataset.cmModal = m.kind;
     const card = el('div', 'cm-card');
     const h = el('h3', 'cm-modal-h', m.title); h.id = 'cm-modal-h'; h.tabIndex = -1; card.append(h);
@@ -275,9 +351,11 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
   }
   const onInput = e => {
     if (!cur || !host.contains(e.target) || !e.target?.dataset?.fxF) return;
-    sync();
     const fields = {};
     host.querySelectorAll('[data-fx-f]').forEach(n => { fields[n.dataset.fxF] = n.value; });
+    // 넣을 부서를 고르면 곧바로 그 부서의 규칙을 다시 읽는다
+    if (e.target.dataset.fxF === 'cm-import-dept') { if (e.type === 'change') send({ act: 'cm-import-dept', arg: e.target.value, fields }); return; }
+    sync();
     send({ act: 'cm-input', arg: '', fields });
   };
   /* 찾기 칸에서 Enter를 누르면 찾는다 */
@@ -294,9 +372,20 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
     render(sc) {
       if (!sc) { cur = null; modalWas = ''; K.render(null); return; }
       K.render(sc, build, 'fx cm');
+      // K.render는 build(sc) 결과를 host 직계 자식(.fx.cm) 안에 그린다. 모달의 형제 요소만 inert로 잠그고 모달 자체는 절대 잠그지 않는다
+      const modalEl = sc.modal ? host.querySelector('[data-cm-modal]') : null;
+      const container = modalEl ? modalEl.parentNode : host.firstElementChild;
+      for (const ch of [...host.children]) { ch.inert = false; ch.removeAttribute('aria-hidden'); }
+      if (container && container !== host) {
+        for (const ch of [...container.children]) {
+          const lock = Boolean(modalEl && ch !== modalEl);
+          ch.inert = lock;
+          if (lock) ch.setAttribute('aria-hidden', 'true'); else ch.removeAttribute('aria-hidden');
+        }
+      }
       if (sc.view === 'compose') sync();
-      // 모달이 새로 서면 그 제목으로 초점을 옮긴다
-      const mk = sc.modal ? sc.modal.kind + sc.modal.target : '';
+      // 모달이 새로 서거나 완료 화면(:done)으로 전환되면 모달 제목으로 초점을 옮긴다(GA2)
+      const mk = sc.modal ? `${sc.modal.kind}:${sc.modal.modalId ?? ''}:${sc.modal.target}` : '';
       if (mk && mk !== modalWas) { try { host.querySelector('#cm-modal-h')?.focus(); } catch { /* 초점은 사람이 옮길 수 있다 */ } }
       modalWas = mk;
     },

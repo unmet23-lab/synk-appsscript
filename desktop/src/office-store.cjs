@@ -295,7 +295,7 @@ function createOfficeStore({ userData, fsImpl = fs, cores = () => (os.cpus() || 
   /** 부서 더하기(id 없음)와 고치기(id). input: { id?, name?, folder?, role?, tool?, prohibitions? } — role · tool · prohibitions를 빼면 그대로, null(금지 사항은 빈 배열도)이면 지운다.
       name과 folder는 새 부서에는 꼭 있어야 한다. 번호가 있는 부서에서 빼면 차례 안에서 읽은 저장된 값 그대로다(이름만 · 폴더만 고칠 때, GA3).
       저장된 폴더는 지금 없어도 된다(GA4) */
-  async function saveDepartment(accountId, input, { guard } = {}) {
+  async function saveDepartment(accountId, input, { guard, expect } = {}) {
     if (!goodAccount(accountId)) return { ok: false, code: 'ACCOUNT' };
     if (!isObject(input)) return { ok: false, code: 'VALUE' };
     const id = input.id ?? null;
@@ -317,6 +317,7 @@ function createOfficeStore({ userData, fsImpl = fs, cores = () => (os.cpus() || 
       if (id === null && data.departments.length >= MAX_DEPARTMENTS) return { ok: false, code: 'LIMIT' };
       if (!keepName && data.departments.some(d => d.id !== id && nameKey(d.name) === nameKey(name))) return { ok: false, code: 'NAME_TAKEN' };
       const before = at >= 0 ? data.departments[at] : null;
+      if (typeof expect === 'function' && expect(before) !== true) return { ok: false, code: 'CONFLICT' };
       const nextName = keepName ? before.name : name;
       const nextFolder = keepFolder ? before.folder : folder;
       // 새로 고른 폴더만 있는지 본다. 저장된 폴더와 같으면 다시 보지 않는다
