@@ -973,8 +973,40 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
     return { ...panes, sel: st.chat, contacts: list, addOpen: st.addOpen, foot: room.foot };
   }
 
+  /* 원클릭 허브와 Ctrl+K 팔레트(solio-oneclick-hub.mjs)가 부서 기능을 바로 연다. 사무실 방이 이미 열린 뒤에 부른다(orb-face.mjs oneclickRun).
+     부서가 없으면 부서 더하기 칸을 연다. 연 기능이 없거나 그 부서가 없으면 false */
+  const FEATURE_KEYS = new Set(['bizplan', ...DEPT_FEATURES.map(([k]) => k)]);
+  function openFeature(feature, deptId = null) {
+    const list = departments();
+    if (!list.length) { openAdd(); return false; }
+    const id = deptOf(deptId) ? deptId : list[0].id;
+    if (!FEATURE_KEYS.has(feature) || (feature === RULES_KIND && !st.rules)) return false;
+    pickChat('d:' + id);
+    void handle({ act: 'feature-open', key: 'd:' + id, arg: feature });
+    return true;
+  }
+  /* 아이디어 띵킹(office-idea-view.mjs)은 「사무실」(모든 일) 대화 아래에 붙는다. 그 대화를 고르고 화면에 펼치라고 한 번 알린다 */
+  let ideaReq = null;
+  function openIdea(deptId = null) {
+    closeFeatures();
+    pickChat(OFFICE_CHAT_ALL);
+    ideaReq = ask({ idea: true, deptId: deptOf(deptId) ? deptId : null });
+    changed();
+    return true;
+  }
+  function openAdd() {
+    closeFeatures();
+    st.addOpen = true;
+    focusReq = ask({ key: 'add', field: officeAddField(st) });
+    changed();
+    return true;
+  }
+
   return {
     handle,
+    openFeature,
+    openIdea,
+    openAdd,
     /* 장면. 한 번만 따를 요청(열 줄, 초점)을 붙인다 */
     scene(snap, now, subs) {
       seenAt = now;
@@ -1001,13 +1033,13 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
       // 기능별 첫 진입 안내: 처음 여는 기능이면 본 화면 위에 안내 한 장이 먼저 선다(건너뛰기 없음)
       const tourScene = opened && tour ? tour.scene(opened.kind) : null;
       const feature = opened && tourScene ? { ...opened, tour: tourScene } : opened;
-      return room.visible ? { ...room, greets, ...(tasking ? {tasking} : {}), ...(feature ? { feature } : {}), ...(chat ? { chat } : {}), focus: focusReq, opening: openReq } : room;
+      return room.visible ? { ...room, greets, ...(tasking ? {tasking} : {}), ...(feature ? { feature } : {}), ...(chat ? { chat } : {}), focus: focusReq, opening: openReq, ...(ideaReq ? { idea: ideaReq } : {}) } : room;
     },
     /* 방을 떠날 때: 열어 둔 묶음과 물음, 알림 줄을 지운다(보기 고른 것은 남긴다).
        keepFeature: 앱 창이 가려졌을 뿐이면 사업계획서 작업 화면은 둔다. 읽는 동안 다른 창을 보고 와도 그 화면이고 쓰던 글이 남는다(11-26 개발판에서 닫히던 것) */
     close({ keepFeature = false } = {}) { leaveChat(seenAt ?? Date.now(), { again: false }); st.grps.clear(); st.asking = null; st.notes.clear(); st.roomNote = ''; st.lookOpen = false; st.addOpen = false; st.deskHold.clear(); focusReq = null; openReq = null; if (!keepFeature) closeFeatures(); },
     /* 계정이 바뀌면 다 비운다 */
-    reset() { gen += 1; tasks.reset(); biz.reset(); for (const [, r] of DEPT_FEATURES) r.reset(); st = fresh(); focusReq = null; openReq = null; },
+    reset() { ideaReq = null; gen += 1; tasks.reset(); biz.reset(); for (const [, r] of DEPT_FEATURES) r.reset(); st = fresh(); focusReq = null; openReq = null; },
     // 창이 가려지거나 닫힐 때 사업계획서 쓰기 화면의 쓰던 장을 남긴다(계정 생명주기 flushDraft)
     flushDrafts() { biz.flush(); },
     // 직원 규칙이 다른 곳에서 바뀌었다(본체 알림). 열린 규칙 화면은 쓰던 글을 둔 채 판만 다시 읽는다

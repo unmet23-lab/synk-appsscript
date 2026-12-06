@@ -821,6 +821,21 @@ test('settings room: the screen line has a sound switch when the app knows the s
   assert.deepEqual(togs(setRow(setRoom({ desktop: deskSnap() }), 'view')), [], 'an older app that does not know the setting shows no switch');
 });
 
+test('settings room: the screen line picks the light, dark or system theme, keeps 「크기 100%」 for the default light, and names the others without a middle dot (솔리오_로비리디자인_20261206)', () => {
+  const themePick = row => row.more.find(x => x[0] === 'pick' && x[5] === 'theme');
+  const day = setRow(setRoom({ desktop: deskSnap({ theme: 'day' }) }), 'view');
+  assert.equal(day.mid, '크기 100%');
+  assert.deepEqual(themePick(day), ['pick', '화면 테마', [['라이트', 'day'], ['다크', 'night'], ['시스템', 'system']], 'day', '', 'theme']);
+  assert.equal(day.more.find(x => x[0] === 'pick')[5], 'zoom', 'the size pick stays first');
+  assert.equal(themePick(setRow(setRoom(), 'view'))[3], 'day', 'an app that does not send the theme reads as light');
+  assert.equal(themePick(setRow(setRoom({ desktop: deskSnap({ theme: 'neon' }) }), 'view'))[3], 'day');
+  const night = setRow(setRoom({ desktop: deskSnap({ theme: 'night', uiSound: false }) }), 'view');
+  assert.deepEqual([night.mid, themePick(night)[3]], ['크기 100%, 다크 테마 · 효과음 꺼짐', 'night']);
+  assert.equal(setRow(setRoom({ desktop: deskSnap({ theme: 'system', zoomFactor: 1.25 }) }), 'view').mid, '크기 125%, 시스템 테마');
+  // 새로 더한 화면 글에는 가운뎃점과 줄표가 없다
+  for (const w of [themePick(day)[1], ...themePick(day)[2].map(o => o[0]), ...day.more.filter(x => x[0] === 'note').map(x => x[1])]) assert.ok(!/[·—]/.test(w), w);
+});
+
 test('settings room: notices say what the banner really does, the quiet hours have their own fields, resting says until when, and the tip switch sits in the same line (설계 검토 D7 · D10)', () => {
   const n = setRow(setRoom(), 'notice');
   assert.deepEqual(togs(n).map(t => [t[1], t[2], t[3], t[4], t[6]]), [

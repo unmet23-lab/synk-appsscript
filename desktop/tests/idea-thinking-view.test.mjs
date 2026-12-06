@@ -49,6 +49,7 @@ test('개인판의 사무실 업무가 열릴 때만 패널과 상태 읽기를 
   assert.deepEqual(s.calls,['snapshot']);
   assert.equal(s.role('panel').hidden,false);
   assert.match(s.role('panel').textContent,/아이디어 띵킹/);
+  assert.doesNotMatch(s.role('panel').textContent, /qwen/, 'the first empty panel does not show the raw model id (GPT 검수 GA6)');
   assert.match(s.role('panel').textContent,/로컬 AI/);
 });
 

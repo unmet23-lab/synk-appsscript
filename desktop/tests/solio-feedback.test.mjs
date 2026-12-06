@@ -380,3 +380,20 @@ test('다리(preload)는 정해진 네 칸만 건네고, 본체는 앱 판과 �
   assert.match(main, /'synk:solio-feedback-send':input=>solioFeedbackCall\(service=>service\.send\(input\)\)/);
   assert.match(main, /createSolioFeedback\(\{version:app\.getVersion\(\),getAccessToken:\(\)=>auth\.getAccessToken\(\)/);
 });
+
+test('원클릭 로비에서 연 창도 로비로 보고 검정 막을 씌우지 않는다. 검정 방에서만 .dark다(Fable 검수 F5)', async () => {
+  const { feedbackOverDarkRoom } = await import('../renderer/solio-feedback-view.mjs');
+  const stage = lobby => ({ dataset: lobby ? { lobby } : {} });
+  assert.equal(feedbackOverDarkRoom(stage('todo')), false, '오늘 로비');
+  assert.equal(feedbackOverDarkRoom(stage('oneclick')), false, '원클릭 로비');
+  assert.equal(feedbackOverDarkRoom({ dataset: { lobby: 'oneclick', lobbyTheme: 'dark' } }), false, '다크 로비도 --sf-* 값으로 그린다');
+  assert.equal(feedbackOverDarkRoom(stage('')), true, '검정 방');
+  assert.equal(feedbackOverDarkRoom(null), true, '무대가 없으면 검정 방으로 본다');
+  const view = source('renderer/solio-feedback-view.mjs'), css = source('renderer/solio-feedback.css');
+  assert.ok(view.includes("dialog.classList.toggle('dark', feedbackOverDarkRoom(doc.querySelector('#portal-entry .orb-stage')));"));
+  assert.ok(!view.includes("dataset.lobby !== 'todo'"));
+  // 로비 막과 단추는 테마를 따르는 값으로, 검정 방만 검정 막과 흰 단추다
+  assert.ok(css.includes('dialog.sf::backdrop{background:var(--sf-backdrop)}'));
+  assert.ok(css.includes('dialog.sf.dark::backdrop{background:#000}'));
+  assert.ok(/html\[data-theme="night"\] dialog\.sf\{[^}]*--sf-backdrop:rgba\(10,10,12,\.86\)/.test(css));
+});

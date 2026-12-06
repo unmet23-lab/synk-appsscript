@@ -7,6 +7,7 @@ import {mountAccountPage} from './account-page.mjs';
 import {createAccountLifecycle} from './account-lifecycle.mjs';
 import {mountDesktopPortalHost} from './portal-host.mjs';
 import {mountOrbFace,ORB_LOOK} from './orb-face.mjs';
+import {readTheme,applyTheme,validTheme} from './solio-theme.mjs';
 
 // PC 앱의 화면 호스트. 검정 구 얼굴(orb-face)과 계정 논리(portal-host)를 붙이고, 얼굴이 쓰는 다리와 옛 내 계정 화면 하나만 든다.
 // 옛 런처의 보기 일곱(내 홈, 라이브러리, 솔리오, 회원 혜택, 맞춤 정보, 설치·업데이트, 설정)과 그 그림은 PC 0.5.0에서 거뒀다(PC 0.5.0 설계 4절).
@@ -44,10 +45,10 @@ accountLifecycle.register('account',{render:()=>renderAuth()});
 accountLifecycle.register('orb-rooms',{onAccountChange:()=>orbRooms?.accountChanged?.()});
 // 사무실 사업계획서의 쓰던 장은 창이 가려지거나 닫힐 때 남긴다. 묻는 창(hasUnsavedDrafts)은 아직 두지 않는다 — 닫기를 조용히 막지 않게
 accountLifecycle.register('office-write',{flushDraft:()=>orbRooms?.flushDrafts?.()});
-// 밤낮 값은 옛 내 계정 화면의 색에만 쓴다. 고르는 자리는 거뒀고 전에 고른 값은 그대로 따른다
-const THEME_KEY='synk-platform-theme',THEMES=['night','day','system'];
-function readTheme(){try{const value=localStorage.getItem(THEME_KEY);return THEMES.includes(value)?value:'day';}catch{return 'day';}}
-document.documentElement.dataset.theme=readTheme();
+// 화면 테마(day 라이트 · night 다크 · system). 솔리오 로비와 옛 내 계정 화면이 같이 따른다(솔리오_로비리디자인_20261206 설계 1절).
+// 시작할 때는 이 PC의 저장소 값을 먼저 칠하고, PC 앱 설정 파일(solio-theme.json)에 고른 값이 있을 때만 그 값으로 맞춘다. 파일이 없는 업그레이드 첫 시작에는 theme이 오지 않아 저장소의 다크 선택을 덮지 않는다(GPT 검수 GC4)
+document.documentElement.dataset.theme=readTheme({doc:null,storage:localStorage});
+const syncThemePreference=snapshot=>{const theme=snapshot?.preferences?.theme;if(validTheme(theme))applyTheme(theme,{doc:document,storage:localStorage});};
 function createPersonal(){return createPlatformPersonalization(globalThis.SynkAtlasPersonalization,localStore,{key:accountStorageKey(PERSONAL_KEY,library.owner),scope:{...PLATFORM_SCOPE,personId:library.owner||'pending-account'}});}
 function allowed(id){return library.appIds.includes(id);}
 function setAuth(snapshot,{environmentOnly=false}={}){
@@ -258,7 +259,7 @@ function showHostFallback(){
   box.append(bar,note);document.body.append(box);
   hostFallback={syncMaximize:maximized=>syncMaximizeButton(bar.querySelector('[data-portal-maximize]'),maximized)};
 }
-convenience=mountConvenience({bridge,storage:localStore,getAppIds:()=>library.appIds,isPortalBlocked:()=>Boolean(portalHost?.shouldBlockShortcuts?.()),onToast:toast,onDesktopPreferences:snapshot=>{if(environment)environment.closeToTray=snapshot.preferences?.closeToTray===true&&snapshot.capabilities?.tray===true;}});
+convenience=mountConvenience({bridge,storage:localStore,getAppIds:()=>library.appIds,isPortalBlocked:()=>Boolean(portalHost?.shouldBlockShortcuts?.()),onToast:toast,onDesktopPreferences:snapshot=>{if(environment)environment.closeToTray=snapshot.preferences?.closeToTray===true&&snapshot.capabilities?.tray===true;syncThemePreference(snapshot);}});
 portalWindowChrome=createPortalWindowChrome($('portal-entry'));
 try{
   portalHost=mountDesktopPortalHost({

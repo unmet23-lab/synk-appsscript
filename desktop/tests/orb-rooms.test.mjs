@@ -672,7 +672,7 @@ test('when the launcher says the account changed, a late answer for the old acco
 });
 
 /* ── 셋째 묶음: 설정 방(설계 6.4, 설계 검토 D7 · D9)과 구독 줄의 팁(D7) ── */
-function setHarness({ desktop = { ok: true, preferences: { closeToTray: true, launchAtLogin: false, startHidden: false, globalShortcut: '', zoomFactor: 1 }, capabilities: { launchAtLogin: true, globalShortcut: true, tray: true } }, drafts = { ok: true, available: true, enabled: false }, update = { state: 'current', currentVersion: '0.4.97' }, answers = {}, confirm = true, rows = [weekly('c', 'claude', { passCount: 1, passUntil: NOW + 2 * D })], member = true, care = null } = {}) {
+function setHarness({ currentTheme = null, desktop = { ok: true, preferences: { closeToTray: true, launchAtLogin: false, startHidden: false, globalShortcut: '', zoomFactor: 1 }, capabilities: { launchAtLogin: true, globalShortcut: true, tray: true } }, drafts = { ok: true, available: true, enabled: false }, update = { state: 'current', currentVersion: '0.4.97' }, answers = {}, confirm = true, rows = [weekly('c', 'claude', { passCount: 1, passUntil: NOW + 2 * D })], member = true, care = null, themes = null } = {}) {
   let careNow = care, clock = NOW, desk = desktop, draft = drafts, up = update, notices = { banners: true, mutedUntil: 0, schedule: false, start: '22:00', end: '08:00', weekdays: false };
   let snap = { ok: true, seq: 1, rows, check: { at: NOW - 60e3 }, usage: { accounts: {} }, settings: {}, tools: {}, login: null };
   const calls = [], listeners = { desktop: null, drafts: null, updates: null }, offs = [];
@@ -689,7 +689,7 @@ function setHarness({ desktop = { ok: true, preferences: { closeToTray: true, la
   };
   const subs = { save: answer('save', patch => (snap = { ...snap, seq: snap.seq + 1, settings: { ...snap.settings, ...(patch.settings || {}), ...(patch.tip ? { tips: { [patch.tip.key]: { until: clock + 28 * D, stops: 1 } } } : {}) } })) };
   let changes = 0;
-  const rooms = createOrbRooms({ subs, pc, now: () => clock, setTimer: () => 0, clearTimer: () => {}, snapshot: () => snap, accept: v => { snap = v; }, changed: () => { changes++; } });
+  const rooms = createOrbRooms({ subs, pc, now: () => clock, setTimer: () => 0, clearTimer: () => {}, snapshot: () => snap, accept: v => { snap = v; }, changed: () => { changes++; }, ...(themes ? { onThemeChange: t => themes.push(t) } : {}), ...(currentTheme ? { currentTheme } : {}) });
   const room = () => rooms.scene({ aside: 'settings', member }).settings;
   const line = key => room().rows.find(r => r.key === key);
   const live = key => line(key).more.find(x => x[0] === 'live')[1];
@@ -741,6 +741,35 @@ test('the sound switch in the screen line sends the flipped value and the line t
   await h.press('view', 'pref', 'uiSound');
   assert.deepEqual(h.calls.filter(c => c[0] === 'desktop.update').at(-1)[1], { uiSound: true });
   assert.equal(h.line('view').mid, '크기 100%');
+});
+
+test('the screen theme pick paints the screen at once, saves day, night or system, and refuses any other word (솔리오_로비리디자인_20261206)', async () => {
+  const themes = [], h = setHarness({ themes, desktop: { ok: true, preferences: { closeToTray: true, launchAtLogin: false, startHidden: false, globalShortcut: '', zoomFactor: 1, uiSound: true, theme: 'day' }, capabilities: { launchAtLogin: true, globalShortcut: true, tray: true } } });
+  h.rooms.open('settings'); await settle();
+  const pick = () => h.line('view').more.find(x => x[0] === 'pick' && x[5] === 'theme');
+  assert.deepEqual([pick()[1], pick()[2], pick()[3]], ['화면 테마', [['라이트', 'day'], ['다크', 'night'], ['시스템', 'system']], 'day']);
+  await h.press('view', 'theme', 'night');
+  assert.deepEqual([themes, h.calls.filter(c => c[0] === 'desktop.update').at(-1)[1], pick()[3], h.line('view').mid], [['night'], { theme: 'night' }, 'night', '크기 100%, 다크 테마']);
+  await h.press('view', 'theme', 'system');
+  assert.deepEqual([themes.at(-1), pick()[3], h.line('view').mid], ['system', 'system', '크기 100%, 시스템 테마']);
+  const sent = h.calls.filter(c => c[0] === 'desktop.update').length;
+  for (const bad of ['dark', 'light', '', 'neon']) await h.press('view', 'theme', bad);
+  assert.equal(h.calls.filter(c => c[0] === 'desktop.update').length, sent, 'only the three words are sent');
+  assert.equal(themes.length, 2, 'and only they repaint the screen');
+  await h.press('view', 'theme', 'system');
+  assert.equal(h.calls.filter(c => c[0] === 'desktop.update').length, sent, 'the same value is not saved again');
+  await h.press('view', 'theme', 'day');
+  assert.deepEqual([themes.at(-1), h.line('view').mid], ['day', '크기 100%'], 'the default light theme keeps the old line');
+});
+
+test('an app that has not saved a theme yet (no solio-theme.json) shows the dark choice already painted on this PC, and picking it saves it once (GPT 검수 GC4)', async () => {
+  const themes = [], h = setHarness({ themes, currentTheme: () => 'night' });
+  h.rooms.open('settings'); await settle();
+  const pick = () => h.line('view').more.find(x => x[0] === 'pick' && x[5] === 'theme');
+  assert.deepEqual([pick()[3], h.line('view').mid], ['night', '크기 100%, 다크 테마']);
+  assert.equal(h.calls.filter(c => c[0] === 'desktop.update').length, 0, 'opening the room saves nothing');
+  await h.press('view', 'theme', 'night');
+  assert.deepEqual(h.calls.filter(c => c[0] === 'desktop.update').at(-1)[1], { theme: 'night' });
 });
 
 test('the anywhere shortcut is checked before it is sent, a taken one is named, and switching it off clears it (설계 검토 D9)', async () => {

@@ -1,14 +1,30 @@
 /* 솔리오 「피드백 · 문의」 창(solio-feedback-view.mjs, 장면은 solio-feedback.mjs). 지금 방 위에 서는 흰 카드 한 장이다.
    글자: 맨 위 한 문장 = SUIT 300 / 적는 글 = SUIT 500 / 나가는 것의 이름 = SUIT 700 작게, 값 = SUIT 500 / 앱 버전 · 계정 번호 · 글자 수 = Inter Tight 고른 폭 / 안내 = SUIT 400
-   색: 바탕 = 지금 방 그대로(첫 화면 노랑, 다른 방 검정. 결정 2026-11-26 「두 화면만 노랑」) · 먹 면 = 「보내기」 하나 · 흰 카드 = 창 · 회색 홈과 흰 알약 = 고르는 줄 · 흐린 먹 = 안내. 알림도 먹색 글로만 한다
+   색: 바탕 = 지금 방 그대로(첫 화면 로비, 다른 방 검정) · 꽉 찬 면 = 「보내기」 하나 · 카드 = 창 · 회색 홈과 알약 = 고르는 줄 · 흐린 글 = 안내. 알림도 글색으로만 한다
+   12-06: 원색 노랑 막을 걷고 화면 테마(html[data-theme])를 따른다. 라이트는 스튜디오 화이트(시안 A), 다크는 새틴 블랙(시안 B) 카드다
    움직임: 창이 설 때 카드 안이 10px 떠오르는 것과 고르는 알약이 옮겨 가는 것뿐이다. body에 붙은 창이라 값을 여기서 다시 둔다 */
-dialog.sf{--sf-ink:#141414;--sf-label:#1D1D1F;--sf-label2:rgba(60,60,67,.86);--sf-mute:rgba(20,20,20,.66);--sf-hair:rgba(0,0,0,.08);--sf-y:#FED027;
+dialog.sf{--sf-ink:#111113;--sf-ink-rgb:17,17,19;--sf-label:#111113;--sf-label2:rgba(50,50,58,.86);--sf-mute:rgba(17,17,19,.68);--sf-hair:rgba(17,17,20,.08);
+  --sf-surface:#FFFFFF;--sf-field:#FFFFFF;--sf-btn-bg:#111113;--sf-btn-fg:#FFFFFF;--sf-btn-hover:#000000;--sf-backdrop:rgba(244,245,247,.88);
+  --sf-pill:linear-gradient(180deg,#fff 0%,#fdfdfe 48%,#f3f4f6 100%);--sf-pill-ink:#111113;--sf-pill-lift:0 1px 1px rgba(17,17,19,.07),0 8px 16px -9px rgba(17,17,20,.28),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.05);
+  --sf-lift:0 0 0 1px rgba(17,17,20,.06),0 1px 2px rgba(17,17,20,.04),0 24px 54px -24px rgba(17,17,20,.22);
   --sf-sans:SUIT,'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;--sf-num:'Inter Tight',SUIT,system-ui,sans-serif;
-  -webkit-app-region:no-drag;width:min(660px,100vw - 48px);max-width:none;max-height:calc(100dvh - 48px);margin:auto;padding:0;border:0;border-radius:26px;background:#FFFEFA;color:var(--sf-label);overflow:hidden;
-  box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.05),0 10px 24px -12px rgba(90,64,0,.32),0 36px 64px -36px rgba(90,64,0,.5)}
+  -webkit-app-region:no-drag;width:min(660px,100vw - 48px);max-width:none;max-height:calc(100dvh - 48px);margin:auto;padding:0;border:0;border-radius:26px;background:var(--sf-surface);color:var(--sf-label);overflow:hidden;
+  box-shadow:var(--sf-lift)}
+/* 다크(고른 값이 다크이거나, 시스템을 따르는데 윈도가 어두운 화면일 때) */
+html[data-theme="night"] dialog.sf{--sf-ink:#F3F1EC;--sf-ink-rgb:243,241,236;--sf-label:#F3F1EC;--sf-label2:rgba(180,180,188,.90);--sf-mute:rgba(243,241,236,.70);--sf-hair:rgba(255,255,255,.08);
+  --sf-surface:#141417;--sf-field:#0F0F12;--sf-btn-bg:#F3F1EC;--sf-btn-fg:#0B0B0D;--sf-btn-hover:#FFFFFF;--sf-backdrop:rgba(10,10,12,.86);
+  --sf-pill:linear-gradient(180deg,#2C2C32,#222227);--sf-pill-ink:#F3F1EC;--sf-pill-lift:0 1px 1px rgba(0,0,0,.4),0 8px 16px -9px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.10);
+  --sf-lift:inset 0 1px 0 rgba(255,255,255,.10),0 0 0 1px rgba(255,255,255,.08),0 24px 54px -24px rgba(0,0,0,.85)}
+@media (prefers-color-scheme:dark){
+  html[data-theme="system"] dialog.sf{--sf-ink:#F3F1EC;--sf-ink-rgb:243,241,236;--sf-label:#F3F1EC;--sf-label2:rgba(180,180,188,.90);--sf-mute:rgba(243,241,236,.70);--sf-hair:rgba(255,255,255,.08);
+    --sf-surface:#141417;--sf-field:#0F0F12;--sf-btn-bg:#F3F1EC;--sf-btn-fg:#0B0B0D;--sf-btn-hover:#FFFFFF;--sf-backdrop:rgba(10,10,12,.86);
+    --sf-pill:linear-gradient(180deg,#2C2C32,#222227);--sf-pill-ink:#F3F1EC;--sf-pill-lift:0 1px 1px rgba(0,0,0,.4),0 8px 16px -9px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.10);
+    --sf-lift:inset 0 1px 0 rgba(255,255,255,.10),0 0 0 1px rgba(255,255,255,.08),0 24px 54px -24px rgba(0,0,0,.85)}
+}
 dialog.sf[open]{display:flex;animation:solio-sf-fade .3s ease both}
 dialog.sf[open] .sf-card{animation:solio-sf-in .45s cubic-bezier(.2,.7,.2,1) both}
-dialog.sf::backdrop{background:#FED027}
+/* 막은 지금 로비 바탕과 같은 결로 옅게 덮는다(오늘과 원클릭 로비, 라이트와 다크 모두 --sf-backdrop). 검정 방 위에서 열면(dark) 검정 그대로다 */
+dialog.sf::backdrop{background:var(--sf-backdrop)}
 dialog.sf.dark::backdrop{background:#000}
 dialog.sf.dark{box-shadow:none}
 @keyframes solio-sf-fade{from{opacity:0}to{opacity:1}}
@@ -18,8 +34,8 @@ html[data-motion="reduced"] dialog.sf[open],html[data-motion="reduced"] dialog.s
 
 /* 창 단추(최소화, 최대화, 닫기): 이 창이 덮는 원래 단추(launcher.css)와 같은 자리와 크기다 */
 dialog.sf .sf-win{position:fixed;z-index:3;top:0;right:8px;height:40px;display:flex;align-items:center;gap:2px;-webkit-app-region:no-drag}
-dialog.sf .sf-win button{appearance:none;display:grid;place-items:center;width:44px;height:32px;margin:0;padding:0;border:0;border-radius:8px;background:none;color:rgba(20,20,20,.78);cursor:pointer;-webkit-app-region:no-drag}
-dialog.sf .sf-win button:hover,dialog.sf .sf-win button:focus-visible{background:rgba(20,20,20,.1);color:var(--sf-ink)}
+dialog.sf .sf-win button{appearance:none;display:grid;place-items:center;width:44px;height:32px;margin:0;padding:0;border:0;border-radius:8px;background:none;color:rgba(var(--sf-ink-rgb),.78);cursor:pointer;-webkit-app-region:no-drag}
+dialog.sf .sf-win button:hover,dialog.sf .sf-win button:focus-visible{background:rgba(var(--sf-ink-rgb),.1);color:var(--sf-ink)}
 dialog.sf.dark .sf-win button{color:rgba(255,255,255,.72)}
 dialog.sf.dark .sf-win button:hover,dialog.sf.dark .sf-win button:focus-visible{background:rgba(255,255,255,.12);color:#fff}
 dialog.sf .sf-win button.window-close:hover,dialog.sf.dark .sf-win button.window-close:hover{background:#E5484D;color:#fff}
@@ -29,7 +45,7 @@ dialog.sf .sf-win [data-maximized="true"] .when-normal,dialog.sf .sf-win [data-m
 dialog.sf.framed{max-height:calc(100dvh - 92px)}
 dialog.sf .sf-card{flex:1;min-width:0;max-height:inherit;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:30px 36px 0;font:400 14px/1.6 var(--sf-sans);color:var(--sf-label)}
 dialog.sf p,dialog.sf h2,dialog.sf h3,dialog.sf dl,dialog.sf dd{margin:0}
-dialog.sf ::selection{background:rgba(20,20,20,.16);color:var(--sf-ink)}
+dialog.sf ::selection{background:rgba(var(--sf-ink-rgb),.16);color:var(--sf-ink)}
 
 dialog.sf .sf-meta{font:700 13px/1.3 var(--sf-sans);letter-spacing:.04em;color:var(--sf-ink)}
 dialog.sf .sf-say{margin-top:12px;font:300 clamp(23px,2.4vw,30px)/1.3 var(--sf-sans);letter-spacing:-.02em;color:var(--sf-label);outline:none;word-break:keep-all}
@@ -37,19 +53,22 @@ dialog.sf .sf-then{display:block;margin-top:6px;font:300 16px/1.5 var(--sf-sans)
 dialog.sf .sf-say:focus-visible{outline:2px solid var(--sf-ink);outline-offset:6px;border-radius:6px}
 
 /* 고르는 줄: 회색 홈 하나 안에 고른 칸만 흰 젤리 알약 */
-dialog.sf .sf-pick{position:relative;isolation:isolate;display:inline-flex;gap:2px;margin-top:20px;padding:4px;border-radius:999px;background:rgba(20,20,20,.08);box-shadow:inset 0 1px 2px rgba(20,20,20,.1),inset 0 0 0 1px rgba(20,20,20,.04);max-width:100%}
+dialog.sf .sf-pick{position:relative;isolation:isolate;display:inline-flex;gap:2px;margin-top:20px;padding:4px;border-radius:999px;background:rgba(var(--sf-ink-rgb),.07);box-shadow:inset 0 1px 2px rgba(0,0,0,.08),inset 0 0 0 1px rgba(var(--sf-ink-rgb),.04);max-width:100%}
 dialog.sf .sf-pick button{appearance:none;position:relative;z-index:1;height:34px;margin:0;padding:0 20px;border:0;border-radius:999px;background:none;font:600 14px/34px var(--sf-sans);color:var(--sf-mute);cursor:pointer;white-space:nowrap;transition:color .25s ease}
-dialog.sf .sf-pick button:hover,dialog.sf .sf-pick button[aria-checked="true"]{color:var(--sf-ink)}
+dialog.sf .sf-pick button:hover{color:var(--sf-ink)}
+dialog.sf .sf-pick button[aria-checked="true"]{color:var(--sf-pill-ink)}
 dialog.sf .sf-pick button[aria-disabled="true"]{cursor:default}
 dialog.sf .sf-pick button:focus-visible{outline:2px solid var(--sf-ink);outline-offset:2px}
 dialog.sf .sf-jelly{position:absolute;z-index:0;top:4px;bottom:4px;left:0;width:0;border-radius:999px;pointer-events:none;
-  background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);box-shadow:0 1px 1px rgba(17,17,19,.07),0 8px 16px -9px rgba(90,64,0,.55),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06)}
-dialog.sf .sf-jelly::before{content:"";position:absolute;left:9px;right:9px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0))}
+  background:var(--sf-pill);box-shadow:var(--sf-pill-lift)}
+dialog.sf .sf-jelly::before{content:"";position:absolute;left:9px;right:9px;top:2px;height:46%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0));opacity:var(--sf-gloss,1)}
+html[data-theme="night"] dialog.sf{--sf-gloss:.12}
+@media (prefers-color-scheme:dark){html[data-theme="system"] dialog.sf{--sf-gloss:.12}}
 
 dialog.sf .sf-text{display:block;margin-top:16px}
 dialog.sf .sf-hint{display:block;margin-bottom:8px;font:500 14px/1.5 var(--sf-sans);color:var(--sf-label2);word-break:keep-all}
-dialog.sf textarea{display:block;box-sizing:border-box;width:100%;min-height:132px;margin:0;padding:14px 16px;border:1px solid rgba(20,20,20,.24);border-radius:14px;background:#fff;font:500 16px/1.6 var(--sf-sans);letter-spacing:-.01em;color:var(--sf-label);resize:vertical;outline:none;overflow-wrap:anywhere}
-dialog.sf textarea:hover{border-color:rgba(20,20,20,.44)}
+dialog.sf textarea{display:block;box-sizing:border-box;width:100%;min-height:132px;margin:0;padding:14px 16px;border:1px solid rgba(var(--sf-ink-rgb),.24);border-radius:14px;background:var(--sf-field);font:500 16px/1.6 var(--sf-sans);letter-spacing:-.01em;color:var(--sf-label);resize:vertical;outline:none;overflow-wrap:anywhere}
+dialog.sf textarea:hover{border-color:rgba(var(--sf-ink-rgb),.44)}
 dialog.sf textarea:focus{border-color:var(--sf-ink);box-shadow:0 0 0 1px var(--sf-ink)}
 dialog.sf textarea:read-only{color:var(--sf-label2)}
 dialog.sf .sf-under{display:flex;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;margin-top:8px;font:400 13px/1.5 var(--sf-sans);color:var(--sf-label2);word-break:keep-all}
@@ -69,17 +88,17 @@ dialog.sf .sf-not{margin-top:4px;font:400 13px/1.5 var(--sf-sans);color:var(--sf
 dialog.sf .sf-got{margin-top:22px}
 
 /* 마치는 묶음: 나가는 것, 「보내기」(먹 면) 하나와 「닫기」. 창이 낮으면 카드 아래 끝에 붙어 남는다 */
-dialog.sf .sf-acts{position:sticky;bottom:0;z-index:2;margin:20px -36px 0;padding:16px 36px 26px;border-top:1px solid var(--sf-hair);background:#FFFEFA}
+dialog.sf .sf-acts{position:sticky;bottom:0;z-index:2;margin:20px -36px 0;padding:16px 36px 26px;border-top:1px solid var(--sf-hair);background:var(--sf-surface)}
 dialog.sf .sf-end{margin-top:8px;border-top:0}
 dialog.sf .sf-notice{font:600 14px/1.55 var(--sf-sans);color:var(--sf-label);word-break:keep-all}
 dialog.sf .sf-notice:not(:empty){margin-bottom:12px}
-dialog.sf .sf-notice.alert:not(:empty){padding:11px 14px;border-radius:12px;background:rgba(20,20,20,.06);box-shadow:inset 0 0 0 1px rgba(20,20,20,.1)}
+dialog.sf .sf-notice.alert:not(:empty){padding:11px 14px;border-radius:12px;background:rgba(var(--sf-ink-rgb),.06);box-shadow:inset 0 0 0 1px rgba(var(--sf-ink-rgb),.1)}
 dialog.sf .sf-btns{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 dialog.sf .sf-main,dialog.sf .sf-alt{appearance:none;height:50px;margin:0;padding:0 28px;border:1px solid var(--sf-ink);border-radius:12px;font:700 15.5px/1 var(--sf-sans);cursor:pointer;white-space:nowrap;transition:background-color .2s ease,border-color .2s ease}
-dialog.sf .sf-main{background:var(--sf-ink);color:var(--sf-y)}
-dialog.sf .sf-main:hover{background:#000}
+dialog.sf .sf-main{background:var(--sf-btn-bg);border-color:var(--sf-btn-bg);color:var(--sf-btn-fg)}
+dialog.sf .sf-main:hover{background:var(--sf-btn-hover);border-color:var(--sf-btn-hover)}
 dialog.sf .sf-main[aria-disabled="true"]{opacity:.6;cursor:default}
-dialog.sf .sf-alt{background:none;border-color:rgba(20,20,20,.32);color:var(--sf-ink);font-weight:500}
+dialog.sf .sf-alt{background:none;border-color:rgba(var(--sf-ink-rgb),.32);color:var(--sf-ink);font-weight:500}
 dialog.sf .sf-alt:hover{border-color:var(--sf-ink)}
 dialog.sf .sf-main:focus-visible,dialog.sf .sf-alt:focus-visible{outline:2px solid var(--sf-ink);outline-offset:4px}
 dialog.sf .sf-fine{display:grid;gap:2px;margin-top:12px;font:400 13px/1.55 var(--sf-sans);color:var(--sf-label2);word-break:keep-all;overflow-wrap:anywhere}

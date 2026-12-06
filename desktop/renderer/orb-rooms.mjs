@@ -4,8 +4,9 @@
 // drafts · notices · updates · environment · copyDiagnostics, 뒤의 길은 옛 설정 화면과 같은 다리와 편의의 알림 통로)를 쓴다.
 // 되돌릴 수 없는 일의 첫 누름(armed)은 1분 장면이 와도 지워지지 않게 화면이 아니라 여기에 둔다(설계 8.2).
 import { manageRoom, costRow, tokRow, accountRoom, accountSay, checkName, dateTimeWords, ACCOUNT_SAY, ACCOUNT_CONFLICTS, CODE_SAY, codeSay, manageKey, manageOpenKey, addInfo, parseCost, parsePass, parseApi, parseFlow, parseFlowUsage, checkCreditTarget, parseManual, checkCode, checkKey, checkEmail, checkRate,
-  settingsRoom, subTips, tipDoneWords, updateOf, updateAuto, checkShortcut, checkQuiet, desktopSay, ZOOMS, DIAG_SAY, DRAFT_SAY, careOn, CARE_SAY } from './solio-rooms.mjs';
+  settingsRoom, subTips, tipDoneWords, updateOf, updateAuto, checkShortcut, checkQuiet, desktopSay, ZOOMS, THEME_PICK, DIAG_SAY, DRAFT_SAY, careOn, CARE_SAY } from './solio-rooms.mjs';
 import { openByok, closeByok } from './solio-byok.mjs';
+import { applyTheme, readTheme } from './solio-theme.mjs';
 import { isUsedUp, num, nameOf } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa } from './solio-today.mjs';
 import { profileChange, pendingDeletion } from './account-page.mjs';
@@ -48,7 +49,7 @@ const hasRows = res => !!res && res.ok !== false && Array.isArray(res.rows);
    pc: 설정 방의 어댑터 { desktop{get, update, onChange}, drafts{status, set, onChange}, notices{get, set}, care{status, configure, onChange}, updates{status, check, download, install, confirmInstall, onChange}, environment(), copyDiagnostics() }.
        없는 칸은 그 줄을 세우지 않는다 */
 // tour: 기능별 첫 진입 안내의 문지기(solio-feature-tour.mjs). accountKey(): 지금 보이는 회원의 계정 열쇠
-export function createOrbRooms({ subs = null, account = null, pc = {}, tour = null, accountKey = () => tour?.account?.() ?? null, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
+export function createOrbRooms({ subs = null, account = null, pc = {}, tour = null, accountKey = () => tour?.account?.() ?? null, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, onThemeChange = theme => applyTheme(theme), currentTheme = () => { try { return readTheme(); } catch { return 'day'; } }, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
   const st = { armed: null, grps: new Set(), add: { svc: '' }, relogin: null, kinds: {}, installing: new Set(), busy: null, notes: new Map(), ended: null, roomNote: '', tokRange: 'week', tokAll: false, tokLegacyAll: false, tipDone: new Map(), restChoice: '' };
   const dev = pc && typeof pc === 'object' ? pc : {};
   const prefsAccount = () => accountKey() || null;
@@ -836,6 +837,14 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
       }
       case 'shortcut-off': if (sets.desktop?.preferences?.globalShortcut) await deskUpdate(key, act, { globalShortcut: '' }, '단축키를 껐습니다.'); return true;
       case 'zoom': { const z = Number(arg); if (ZOOMS.includes(z)) await deskUpdate(key, act, { zoomFactor: z }); return true; }
+      // 화면 테마는 누르자마자 화면에 칠하고(html[data-theme] · 저장소), 본체 설정 파일에도 남긴다. 본체가 받지 못해도 이 PC의 화면은 바뀐 채다
+      case 'theme': {
+        if (!THEME_PICK.some(([, v]) => v === arg)) return true;
+        try { onThemeChange(arg); } catch { /* 화면 칠하기는 다음 설정 알림이 다시 한다 */ }
+        if (sets.desktop?.preferences?.theme !== arg) await deskUpdate(key, act, { theme: arg });
+        else changed();
+        return true;
+      }
       case 'notice': {
         const n = noticesNow();
         if (n && (arg === 'banners' || arg === 'schedule')) noticeSet(key, { [arg]: n[arg] !== true });
@@ -1184,7 +1193,9 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
         if (!sets.member && (sets.prefs || sets.prefsAsk)) { sets.prefs = null; sets.prefsRead++; sets.prefsAsk = false; }
         // 회원 설정은 회원일 때만 읽는다. 방을 연 뒤 처음 그릴 때 한 번 읽는다(계정이 바뀌면 accountChanged가 다시 읽는다)
         if (sets.member && !sets.prefs && !sets.prefsAsk && typeof dev.solioPrefs?.snapshot === 'function') { sets.prefsAsk = true; void readPrefs(); }
-        const room = settingsRoom({ update: sets.update, loading: typeof dev.updates?.status === 'function', desktop: sets.desktop, drafts: sets.drafts, care: sets.care, chatgpt: sets.chatgpt,
+        // 본체가 테마를 아직 저장하지 않았으면(solio-theme.json 없음, GPT 검수 GC4) 화면에 칠해 둔 고른 값을 설정 줄에 보여 준다
+        const deskShown = sets.desktop?.preferences && sets.desktop.preferences.theme === undefined ? { ...sets.desktop, preferences: { ...sets.desktop.preferences, theme: currentTheme() } } : sets.desktop;
+        const room = settingsRoom({ update: sets.update, loading: typeof dev.updates?.status === 'function', desktop: deskShown, drafts: sets.drafts, care: sets.care, chatgpt: sets.chatgpt,
           ...(member && typeof dev.solioPrefs?.snapshot === 'function' ? { solioPrefs: sets.prefs || { loading: true } } : {}), notices: noticesNow(), env: envNow(), member: !!member, tipsOff, pc: dev.pcProfile ? pcs.snap : undefined, pcFeatures: features || {} }, view(), now());
         return { settings: { ...room, ...req } };
       }

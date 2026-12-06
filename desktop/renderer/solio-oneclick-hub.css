@@ -1,0 +1,170 @@
+/* 솔리오 「원클릭」 통합 허브, 사무실 하위 탭 줄, 「찾기 (Ctrl+K)」 단추와 전역 명령 팔레트(docs/디자인/솔리오_로비리디자인_20261206/설계.md 3절 · 4절).
+   허브는 로비 무대(data-lobby="oneclick") 위에 서서 라이트(시안 A 스튜디오 화이트 #F4F5F7)와 다크(시안 B 새틴 블랙 #0A0A0C)를 그대로 따른다.
+   색은 solio-lobby.css의 --lobby-* 토큰만 쓴다. 본문 글(--lobby-ink)은 카드 위 7:1을 넘고, 보조 글(--lobby-label2 · --lobby-label3)은 4.5:1을 넘는다.
+   요란한 타일 대신 시안 A/B의 mode=oneclick 결 그대로 1px 가는 구분선 목록이다. 모든 선택자를 #portal-entry 아래에 둔다 */
+
+/* ── 로비 머리(오늘 탭과 같은 결): 원클릭 허브 위에서도 이름, 알림, 커뮤니티, 테마 단추가 로비 색을 쓴다 ── */
+#portal-entry .orb-stage[data-lobby="oneclick"]{--ib-ink:var(--lobby-ink);--ib-mute:var(--lobby-mute);--ib-line:var(--lobby-line);--ib-hover:rgba(var(--lobby-ink-rgb),.06);--ib-ring:var(--lobby-ink)}
+#portal-entry .orb-stage[data-lobby="oneclick"] .here-name{color:rgba(var(--lobby-ink-rgb),.72)}
+#portal-entry .orb-stage[data-lobby="oneclick"] .here-name:hover,#portal-entry .orb-stage[data-lobby="oneclick"] .here-name:focus-visible{color:var(--lobby-ink)}
+#portal-entry .orb-stage[data-lobby="oneclick"] .theme-btn:not([hidden]){appearance:none;position:absolute;z-index:5;top:calc(clamp(12px,3.4vh,38px) + 5px);right:calc(max(clamp(20px,9.5vw,168px),152px) + var(--ib-w,0px) + var(--cm-w,0px));
+  display:grid;place-items:center;width:34px;height:34px;margin:0;padding:0;border:0;border-radius:10px;background:none;color:var(--lobby-mute);cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag;transition:color .2s ease,background-color .2s ease}
+#portal-entry .orb-stage[data-lobby="oneclick"] .theme-btn:hover{color:var(--lobby-ink);background:rgba(var(--lobby-ink-rgb),.06)}
+#portal-entry .orb-stage[data-lobby="oneclick"] .theme-btn:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
+@media (max-width:519px){#portal-entry .orb-stage[data-lobby="oneclick"] .theme-btn:not([hidden]){top:max(calc(clamp(12px,3.4vh,38px) + 5px),34px);right:calc(16px + var(--ib-w,0px) + var(--cm-w,0px))}}
+
+/* ── 「찾기 (Ctrl+K)」 단추: 커뮤니티(로비에서는 테마 단추) 바로 왼쪽의 조용한 글자 단추 ── */
+#portal-entry .orb-stage{--th-w:0px}
+#portal-entry .orb-stage[data-lobby="todo"],#portal-entry .orb-stage[data-lobby="oneclick"]{--th-w:38px}
+#portal-entry .palette-btn{appearance:none;position:absolute;z-index:5;top:calc(clamp(12px,3.4vh,38px) + 5px);right:calc(max(clamp(20px,9.5vw,168px),152px) + var(--ib-w,0px) + var(--cm-w,0px) + var(--th-w,0px));
+  height:34px;display:flex;align-items:center;gap:7px;margin:0;padding:0 8px 0 10px;border:0;border-radius:10px;background:none;font:500 13.5px/1 var(--orb-sans);color:var(--ib-mute,rgba(243,241,236,.64));
+  cursor:pointer;white-space:nowrap;-webkit-app-region:no-drag;app-region:no-drag;transition:color .2s ease,background-color .2s ease}
+#portal-entry .palette-btn[hidden]{display:none}
+#portal-entry .palette-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+#portal-entry .palette-btn kbd{font:600 11px/1 'Inter Tight',var(--orb-sans);padding:4px 6px;border-radius:6px;box-shadow:0 0 0 1px var(--ib-line,rgba(255,255,255,.16));color:inherit}
+#portal-entry .palette-btn:hover{color:var(--ib-ink,#F3F1EC);background:var(--ib-hover,rgba(255,255,255,.06))}
+#portal-entry .palette-btn:focus-visible{outline:2px solid var(--ib-ring,#F3F1EC);outline-offset:2px}
+#portal-entry .orb-stage[data-fan] .palette-btn{opacity:0;pointer-events:none;visibility:hidden}
+@media (max-width:760px){#portal-entry .palette-btn kbd,#portal-entry .palette-btn span{display:none}#portal-entry .palette-btn{padding:0 9px}}
+@media (max-width:519px){#portal-entry .palette-btn{display:none}}
+/* 머리에 선 「다음 일」 줄은 찾기 단추만큼 더 물러난다 */
+@media (min-width:761px){#portal-entry .orb-stage .todo-bar:not(.low){right:calc(max(clamp(20px,9.5vw,168px),152px) + var(--ib-w,0px) + var(--cm-w,0px) + var(--pk-w,0px))}}
+
+/* ── 좁은 창의 머리 두 줄(GPT 검수 GB2): 820px 아래에서는 「SOLIO ⌄」와 오른쪽 단추(테마 · 커뮤니티 · 알림 · 찾기)가 첫 줄에, 젤리 홈(오늘 · 원클릭 · 사무실)이 둘째 줄에 선다.
+   둘째 줄은 머리 위끝 + 46px에서 시작해 38px 높이다(머리 위끝 + 84px에서 끝난다). 본문(첫 화면 판 · 허브 · 사무실 하위 탭 · 솔리오 방)은 그 아래에서 시작한다.
+   390×844에서 둘째 줄 위끝(74.7px)은 오른쪽 단추의 아래끝(테마 68px · 커뮤니티 · 알림 66px)보다 아래라 1px도 겹치지 않는다(desktop/tests/solio-oneclick-hub.test.mjs).
+   경계는 820px다. 그 위에서는 한 줄이어도 젤리 홈 오른끝과 「찾기 Ctrl K」 단추 사이가 40px 넘게 남는다(헤드리스 Chromium 실측, 761px에서는 4px뿐이었다) */
+@media (max-width:820px){
+  #portal-entry .orb-stage .here .seg{position:absolute;left:9px;top:46px;margin-left:0}
+  #portal-entry .orb-stage[data-lobby="todo"][data-seg]{--tc-top:calc(clamp(12px,3.4vh,38px) + 100px)}
+  #portal-entry .orb-stage[data-lobby="oneclick"][data-seg] .room-oneclick:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 96px)}
+  #portal-entry .orb-stage[data-seg] .office-subnav{top:calc(clamp(12px,3.4vh,38px) + 90px)}
+  #portal-entry .orb-stage[data-seg] .room-top:not(.room-office):not(.room-todo){top:max(clamp(92px,21vh,196px),calc(clamp(12px,3.4vh,38px) + 96px))}
+  #portal-entry .orb-stage[data-seg] .room-office{top:max(clamp(84px,12vh,132px),calc(clamp(12px,3.4vh,38px) + 96px))}
+  #portal-entry .orb-stage[data-seg][data-subnav] .room-top:not(.room-office):not(.room-todo),#portal-entry .orb-stage[data-seg][data-subnav] .room-office{top:calc(clamp(12px,3.4vh,38px) + 130px)}
+}
+@media (max-width:640px){
+  #portal-entry .orb-stage[data-seg] .room-top:not(.room-office):not(.room-todo),#portal-entry .orb-stage[data-seg] .room-office{top:max(clamp(84px,13vh,128px),calc(clamp(12px,3.4vh,38px) + 96px))}
+  #portal-entry .orb-stage[data-seg][data-subnav] .room-top:not(.room-office):not(.room-todo),#portal-entry .orb-stage[data-seg][data-subnav] .room-office{top:calc(clamp(12px,3.4vh,38px) + 130px)}
+}
+
+/* ── 원클릭 통합 허브 ── */
+#portal-entry .room-oneclick[hidden]{display:none}
+#portal-entry .orb-stage[data-lobby="oneclick"] .room-oneclick:not([hidden]){display:grid;grid-template-columns:minmax(0,960px);justify-content:center;align-content:start;
+  position:absolute;inset:0;top:0;left:0;right:0;transform:none;max-height:none;z-index:3;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  padding:clamp(112px,14vh,140px) clamp(20px,6vw,96px) 56px;color:var(--lobby-ink)}
+/* 내린 동안에는 머리 밑으로 지나는 위쪽을 흐린다(첫 화면 판 .todo-wrap.scrolled와 같은 값, GPT 검수 GB7) */
+#portal-entry .orb-stage[data-lobby="oneclick"] .room-oneclick.scrolled{-webkit-mask-image:linear-gradient(transparent 76px,#000 116px);mask-image:linear-gradient(transparent 76px,#000 116px)}
+/* 허브 위에서는 머리의 「다음 일」 줄 대신 뒤 카드 띠(01 오늘 1순위)가 같은 일을 한다 */
+#portal-entry .orb-stage[data-lobby="oneclick"] .todo-bar{display:none}
+#portal-entry .room-oneclick .oc-deck{position:relative;padding-top:46px;min-width:0}
+#portal-entry .room-oneclick .oc-back{appearance:none;position:absolute;left:0;right:0;top:0;height:120px;display:flex;align-items:flex-start;gap:12px;padding:15px 22px 0 20px;margin:0;border:1px solid var(--lobby-hair);border-radius:24px;
+  background:var(--lobby-back);box-shadow:var(--lobby-lift);transform-origin:50% 0;transform:scale(.965);font:600 14.5px/1.25 var(--orb-sans);letter-spacing:-.012em;color:var(--lobby-ink);text-align:left;cursor:pointer;z-index:1;transition:transform .2s ease}
+#portal-entry .room-oneclick .oc-back[hidden]{display:none}
+#portal-entry .room-oneclick .oc-back:hover{transform:scale(.965) translateY(-3px)}
+#portal-entry .room-oneclick .oc-back:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:3px}
+#portal-entry .room-oneclick .oc-back b{display:inline-flex;align-items:center;gap:7px;font:600 12.5px/1.2 'Inter Tight',var(--orb-sans);color:var(--lobby-label3);font-variant-numeric:tabular-nums}
+#portal-entry .room-oneclick .oc-back b::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--lobby-accent)}
+#portal-entry .room-oneclick .oc-back span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#portal-entry .room-oneclick .oc-back em{font:500 12.5px/1.25 var(--orb-sans);font-style:normal;color:var(--lobby-label2);white-space:nowrap}
+#portal-entry .room-oneclick .oc-card{position:relative;z-index:2;border-radius:24px;background:var(--lobby-card);border:1px solid var(--lobby-hair);box-shadow:var(--lobby-lift)}
+#portal-entry .room-oneclick .oc-body{padding:clamp(22px,3.2vh,30px) 32px 26px}
+#portal-entry .room-oneclick .oc-headrow{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 24px;flex-wrap:wrap}
+#portal-entry .room-oneclick .oc-headtext{min-width:0;flex:1 1 360px}
+#portal-entry .room-oneclick .oc-meta{margin:0;display:flex;align-items:baseline;gap:10px;font:600 13px/1.3 var(--orb-sans);color:var(--lobby-ink)}
+#portal-entry .room-oneclick .oc-meta span{font-weight:500;color:var(--lobby-label3)}
+#portal-entry .room-oneclick .oc-title{margin:clamp(10px,1.6vh,14px) 0 0;font:340 clamp(24px,3.3vh,30px)/1.28 var(--orb-sans);letter-spacing:-.02em;color:var(--lobby-ink);word-break:keep-all}
+#portal-entry .room-oneclick .oc-title:focus{outline:none}
+#portal-entry .room-oneclick .oc-title:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:4px;border-radius:4px}
+/* 대상 부서 고르기: 부서가 있으면 고르는 칸, 없으면 「부서 만들기」 */
+#portal-entry .room-oneclick .oc-dept{display:flex;align-items:center;gap:8px;flex:none}
+#portal-entry .room-oneclick .oc-dept[hidden],#portal-entry .room-oneclick .oc-dept-l[hidden],#portal-entry .room-oneclick .oc-dept-add[hidden]{display:none}
+#portal-entry .room-oneclick .oc-dept-l{display:flex;align-items:center;gap:8px;font:500 13px/1 var(--orb-sans);color:var(--lobby-label2)}
+#portal-entry .room-oneclick .oc-dept-s{appearance:none;height:34px;min-width:132px;max-width:220px;padding:0 30px 0 12px;border:1px solid var(--lobby-hair);border-radius:10px;font:600 13.5px/1 var(--orb-sans);color:var(--lobby-ink);cursor:pointer;
+  background:rgba(var(--lobby-ink-rgb),.04) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 11px center/9px 6px}
+#portal-entry .room-oneclick .oc-dept-s option{background:var(--lobby-card);color:var(--lobby-ink)}
+#portal-entry .room-oneclick .oc-dept-s:focus-visible,#portal-entry .room-oneclick .oc-dept-add:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
+#portal-entry .room-oneclick .oc-dept-add{appearance:none;height:34px;padding:0 14px;border:0;border-radius:10px;background:var(--lobby-btn-bg);color:var(--lobby-btn-fg);font:700 13.5px/1 var(--orb-sans);cursor:pointer}
+#portal-entry .room-oneclick .oc-dept-add:hover{background:var(--lobby-btn-hover)}
+/* 찾기 칸 */
+#portal-entry .room-oneclick .oc-search{position:relative;display:flex;align-items:center;gap:10px;margin-top:18px;height:46px;padding:0 12px 0 14px;border-radius:13px;background:rgba(var(--lobby-ink-rgb),.05);transition:box-shadow .18s,background-color .18s}
+#portal-entry .room-oneclick .oc-search:focus-within{background:var(--lobby-card);box-shadow:0 0 0 1px var(--lobby-hair),0 0 0 4px rgba(var(--lobby-ink-rgb),.06)}
+#portal-entry .room-oneclick .oc-search svg{flex:none;width:16px;height:16px;stroke:var(--lobby-label3);fill:none;stroke-width:1.6}
+#portal-entry .room-oneclick .oc-search input{flex:1;min-width:0;height:100%;border:0;background:none;outline:none;font:500 15px/1 var(--orb-sans);color:var(--lobby-ink)}
+#portal-entry .room-oneclick .oc-search input::placeholder{color:var(--lobby-label3);opacity:1}
+#portal-entry .room-oneclick .oc-search input::-webkit-search-cancel-button{display:none}
+#portal-entry .room-oneclick .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* 세 묶음: 3열, 980px 이하 2열, 660px 이하 1열 */
+#portal-entry .room-oneclick .oc-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 24px;margin-top:22px}
+#portal-entry .room-oneclick .oc-gh{display:flex;align-items:baseline;gap:8px;margin:0 0 6px;font:650 13px/1.3 var(--orb-sans);color:var(--lobby-ink)}
+#portal-entry .room-oneclick .oc-gh b{font:550 12px/1 'Inter Tight',var(--orb-sans);color:var(--lobby-label3)}
+#portal-entry .room-oneclick .oc-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--lobby-hair)}
+#portal-entry .room-oneclick .oc-item{appearance:none;display:block;width:100%;margin:0;padding:11px 8px 11px 0;border:0;border-bottom:1px solid var(--lobby-hair);border-radius:0;background:none;text-align:left;cursor:pointer;color:var(--lobby-ink);transition:background-color .15s ease}
+#portal-entry .room-oneclick .oc-item:hover,#portal-entry .room-oneclick .oc-item:focus-visible{background:linear-gradient(90deg,rgba(var(--lobby-ink-rgb),.05),transparent)}
+#portal-entry .room-oneclick .oc-item:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:-2px;border-radius:6px}
+#portal-entry .room-oneclick .oc-nm{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 14.5px/1.35 var(--orb-sans);color:var(--lobby-ink)}
+/* 「열기 ›」는 평소에도 옅게 보여 누르면 바로 하는 목록임을 알린다. 가리키거나 초점이 오면 짙어지며 살짝 밀린다(카본 맹검 V2-b) */
+#portal-entry .room-oneclick .oc-open{flex:none;font:600 12.5px/1 var(--orb-sans);color:var(--lobby-label2);opacity:.52;transform:none;transition:opacity .15s ease,transform .15s ease}
+#portal-entry .room-oneclick .oc-item:hover .oc-open,#portal-entry .room-oneclick .oc-item:focus-visible .oc-open{opacity:1;transform:translateX(2px)}
+#portal-entry .room-oneclick .oc-ds{display:block;margin-top:3px;font:400 13px/1.5 var(--orb-sans);color:var(--lobby-label2)}
+#portal-entry .room-oneclick .oc-st{display:flex;align-items:center;gap:6px;margin-top:5px;font:550 12px/1.3 var(--orb-sans);color:var(--lobby-label3)}
+#portal-entry .room-oneclick .oc-st:empty{display:none}
+#portal-entry .room-oneclick .oc-st::before{content:"";flex:none;width:5px;height:5px;border-radius:50%;background:rgba(var(--lobby-ink-rgb),.3)}
+#portal-entry .room-oneclick .oc-st.warn::before{background:var(--lobby-accent)}
+#portal-entry .room-oneclick .oc-empty{margin:28px 0 8px;font:500 14px/1.5 var(--orb-sans);color:var(--lobby-label2)}
+#portal-entry .room-oneclick .oc-empty[hidden]{display:none}
+@media (max-width:980px){#portal-entry .room-oneclick .oc-groups{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:660px){
+  #portal-entry .room-oneclick .oc-groups{grid-template-columns:minmax(0,1fr)}
+  #portal-entry .room-oneclick .oc-body{padding:22px 20px 20px}
+  #portal-entry .orb-stage[data-lobby="oneclick"] .room-oneclick:not([hidden]){padding-left:16px;padding-right:16px}
+}
+@media (prefers-reduced-motion:reduce){#portal-entry .room-oneclick .oc-back,#portal-entry .room-oneclick .oc-open,#portal-entry .room-oneclick .oc-item{transition:none}}
+html[data-motion="reduced"] #portal-entry .room-oneclick .oc-back,html[data-motion="reduced"] #portal-entry .room-oneclick .oc-open,html[data-motion="reduced"] #portal-entry .room-oneclick .oc-item{transition:none}
+
+/* ── 사무실 하위 탭 줄: 머리 바로 아래 조용한 글자 탭. 지금 방에만 밑줄 ── */
+#portal-entry .office-subnav{position:absolute;z-index:5;left:calc(clamp(20px,9.5vw,168px) - 9px);right:clamp(20px,9.5vw,168px);top:calc(clamp(12px,3.4vh,38px) + 46px);display:flex;align-items:center;gap:2px;overflow-x:auto;scrollbar-width:none}
+#portal-entry .office-subnav[hidden]{display:none}
+#portal-entry .office-subnav::-webkit-scrollbar{display:none}
+#portal-entry .subnav-tab{appearance:none;position:relative;flex:none;height:30px;margin:0;padding:0 11px;border:0;border-radius:8px;background:none;font:550 13px/1 var(--orb-sans);color:rgba(243,241,236,.66);cursor:pointer;white-space:nowrap;transition:color .2s ease,background-color .2s ease}
+#portal-entry .subnav-tab:hover{color:#F3F1EC;background:rgba(255,255,255,.06)}
+#portal-entry .subnav-tab[aria-current="page"]{color:#F3F1EC;font-weight:700}
+#portal-entry .subnav-tab[aria-current="page"]::after{content:"";position:absolute;left:11px;right:11px;bottom:1px;height:2px;border-radius:1px;background:#F3F1EC}
+#portal-entry .subnav-tab.alert::before{content:"";position:absolute;right:4px;top:6px;width:5px;height:5px;border-radius:50%;background:#E2C482}
+#portal-entry .subnav-tab:focus-visible{outline:2px solid #F3F1EC;outline-offset:1px}
+#portal-entry .orb-stage[data-fan] .office-subnav{opacity:0;pointer-events:none;visibility:hidden}
+/* 하위 탭 줄이 선 동안 방은 그 줄 아래에서 시작한다(워크플로우 계기판은 workflowBoardBounds의 band가 같은 줄을 잰다) */
+#portal-entry .orb-stage[data-subnav] .room-top:not(.room-office):not(.room-todo){top:max(clamp(92px,21vh,196px),calc(clamp(12px,3.4vh,38px) + 88px))}
+#portal-entry .orb-stage[data-subnav] .room-office{top:max(clamp(84px,12vh,132px),calc(clamp(12px,3.4vh,38px) + 86px))}
+
+/* ── 전역 명령 팔레트(Ctrl+K): 테마를 따르는 가운데 모달 ── */
+#portal-entry .cmdk{position:absolute;inset:0;z-index:40;display:flex;justify-content:center;align-items:flex-start;padding:clamp(72px,14vh,140px) 16px 24px;background:rgba(10,10,12,.32);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#portal-entry .cmdk[hidden]{display:none}
+#portal-entry .orb-stage[data-lobby-theme="dark"] .cmdk{background:rgba(0,0,0,.55)}
+#portal-entry .cmdk-panel{width:100%;max-width:560px;max-height:min(520px,calc(100% - 40px));display:flex;flex-direction:column;border-radius:16px;background:var(--lobby-card);border:1px solid var(--lobby-hair);box-shadow:var(--lobby-lift),0 30px 60px -30px rgba(0,0,0,.45);color:var(--lobby-ink);overflow:hidden}
+#portal-entry .cmdk-search{flex:none;display:flex;align-items:center;gap:10px;height:54px;padding:0 14px 0 16px;border-bottom:1px solid var(--lobby-hair)}
+#portal-entry .cmdk-search svg{flex:none;width:16px;height:16px;stroke:var(--lobby-label3);fill:none;stroke-width:1.6}
+#portal-entry .cmdk-search input{flex:1;min-width:0;height:100%;border:0;background:none;outline:none;font:500 16px/1 var(--orb-sans);color:var(--lobby-ink)}
+#portal-entry .cmdk-search input::placeholder{color:var(--lobby-label3);opacity:1}
+#portal-entry .cmdk-kbd{flex:none;font:600 11px/1 'Inter Tight',var(--orb-sans);color:var(--lobby-label3);padding:4px 6px;border-radius:6px;box-shadow:0 0 0 1px var(--lobby-hair)}
+#portal-entry .cmdk-list{list-style:none;margin:0;padding:6px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#portal-entry .cmdk-item{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;cursor:pointer}
+#portal-entry .cmdk-item.first[data-section]:not(:first-child){margin-top:6px;border-top:1px solid var(--lobby-hair);border-top-left-radius:0;border-top-right-radius:0}
+/* 고른 줄은 바탕만이 아니라 왼쪽 2px 선으로도 갈린다. 저시력 사용자가 어느 줄이 Enter로 실행될지 바로 안다(GPT 검수 GB9) */
+#portal-entry .cmdk-item[aria-selected="true"]{background:rgba(var(--lobby-ink-rgb),.11);box-shadow:inset 2px 0 0 var(--lobby-ink)}
+#portal-entry .cmdk-l{font:600 14.5px/1.35 var(--orb-sans);color:var(--lobby-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#portal-entry .cmdk-h{font:450 13px/1.35 var(--orb-sans);color:var(--lobby-label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#portal-entry .cmdk-s{font:550 11.5px/1 var(--orb-sans);color:var(--lobby-label3);white-space:nowrap}
+#portal-entry .cmdk-empty{margin:0;padding:22px 18px;font:500 14px/1.5 var(--orb-sans);color:var(--lobby-label2)}
+#portal-entry .cmdk-empty[hidden]{display:none}
+#portal-entry .cmdk-foot{flex:none;display:flex;gap:16px;margin:0;padding:10px 16px;border-top:1px solid var(--lobby-hair);font:500 12px/1 var(--orb-sans);color:var(--lobby-label3)}
+@media (max-width:519px){#portal-entry .cmdk-foot{display:none}}
+
+/* ── 오른쪽 레일 「자주 쓰는 원클릭」 아래의 「원클릭 전체 보기」 ── */
+#portal-entry .quick-all{appearance:none;display:inline-flex;align-items:center;gap:6px;margin:6px 0 0;padding:6px 0;border:0;background:none;font:600 13px/1.3 var(--orb-sans);color:var(--lobby-label2);cursor:pointer;border-radius:6px}
+#portal-entry .quick-all::after{content:"›";font:500 14px/1 'Inter Tight',var(--orb-sans);transition:transform .2s ease}
+#portal-entry .quick-all:hover{color:var(--lobby-ink)}
+#portal-entry .quick-all:hover::after{transform:translateX(2px)}
+#portal-entry .quick-all:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
+/* 공간 펼침이 열려 로비가 꺼진 동안 허브는 숨는다(오늘 카드와 같다). 흰 카드가 검정 펼침 뒤에 비치지 않게 */
+#portal-entry .orb-stage[data-fan] .room-oneclick{visibility:hidden;opacity:0;pointer-events:none}

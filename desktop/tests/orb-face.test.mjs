@@ -3155,8 +3155,8 @@ test('한 번에 처리: 메일에 넣어 열기 falls back to copying when the 
   assert.equal(todo().card.key, 'quote:q1', '열지 못한 답장은 끝낸 것이 아니다');
 });
 
-test('첫 화면 (12-02): the 「SOLIO ⌄」 fan lists Solio’s rooms, 사업계획서 for every member, and the 일감 · 사무실 groove only for an office account', async t => {
-  // 사무실을 볼 수 없는 회원: 방 목록은 일감 · 구독 · 사업계획서이고 젤리 홈은 없다
+test('첫 화면 (12-02, 4축 12-06): the 「SOLIO ⌄」 fan lists the four axes, every member gets 오늘 · 원클릭 and only an office account gets 사무실', async t => {
+  // 사무실을 볼 수 없는 회원: 펼침은 오늘 · 원클릭 두 축이고, 젤리 탭도 오늘 · 원클릭 두 칸이다(솔리오_로비리디자인_20261206 설계 3절)
   const plain = harness(t);
   await settle();
   plain.face.setState(signedIn());
@@ -3164,13 +3164,20 @@ test('첫 화면 (12-02): the 「SOLIO ⌄」 fan lists Solio’s rooms, 사업�
   plain.face.handle('open-switch');
   await settle();
   let s = plain.view.last();
-  assert.deepEqual(s.fan.rooms.map(r => [r.key, r.label, r.current]), [['todo', '일감', true], ['subs', '구독', false], ['bizplan', '사업계획서', false]]);
-  assert.equal(s.room.seg, null, '사무실을 볼 수 없는 계정에는 젤리 홈이 없다');
+  // 사무실 축이 없는 회원도 첫 구독을 이을 수 있게 펼침 끝에 「구독」이 선다(GPT 검수 GA4)
+  assert.deepEqual(s.fan.rooms.map(r => [r.key, r.label, r.current]), [['todo', '오늘', true], ['oneclick', '원클릭', false], ['subs', '구독', false]]);
+  assert.deepEqual(s.room.seg, { tabs: ['work', 'oneclick'], on: 'work', alert: false }, '사무실을 볼 수 없는 계정의 젤리 탭은 두 칸이다');
+  assert.equal(s.room.officeSubnav, null, '사무실 축이 없으면 하위 탭 줄도 없다');
   assert.equal(plain.face.handle('room-go', 'subs'), true);
   await settle();
   s = plain.view.last();
-  assert.deepEqual([s.room.prog, s.room.todo.open, s.fan.open], ['subs', false, false], '구독 방이 열리고 펼침은 닫힌다');
-  assert.deepEqual(s.fan.rooms.filter(r => r.current).map(r => r.key), ['subs']);
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.fan.open], ['subs', false, false], '구독 방은 예전 방 이름(room-go)으로 그대로 열리고 펼침은 닫힌다');
+  assert.deepEqual(s.fan.rooms.filter(r => r.current).map(r => r.key), ['subs'], '사무실 축이 없는 회원의 구독은 펼침의 「구독」이 지금 자리다(GPT 검수 GA4)');
+  assert.equal(plain.face.handle('room-go', 'oneclick'), true, '원클릭 허브');
+  await settle();
+  s = plain.view.last();
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.seg.on], ['oneclick', false, 'oneclick']);
+  assert.deepEqual(s.room.oneclick.groups.flatMap(g => g.items.map(i => i.key)), ['bizplan'], '사무실 · 백업 · 진단 다리가 없는 회원은 사업계획서 심사만 연다');
   assert.equal(plain.face.handle('room-go', 'todo'), true, '「일감」은 첫 화면(카드)이다');
   await settle();
   assert.equal(plain.view.last().room.todo.open, true);
@@ -3184,8 +3191,8 @@ test('첫 화면 (12-02): the 「SOLIO ⌄」 fan lists Solio’s rooms, 사업�
   h.face.setState(signedIn());
   await settle(20);
   s = h.view.last();
-  assert.deepEqual(s.room.seg, { on: 'work', alert: false });
-  assert.ok(!s.fan.rooms.some(r => r.key === 'office'), '사무실은 펼침이 아니라 젤리 홈으로 간다');
+  assert.deepEqual(s.room.seg, { tabs: ['work', 'oneclick', 'office'], on: 'work', alert: false });
+  assert.deepEqual(s.fan.rooms.map(r => r.key), ['todo', 'oneclick', 'office'], '펼침도 4축이다(커뮤니티 길이 없는 앱은 셋)');
   assert.equal(h.face.handle('seg', 'office'), true);
   await settle();
   s = h.view.last();
@@ -3200,7 +3207,7 @@ test('첫 화면 (12-02): the 「SOLIO ⌄」 fan lists Solio’s rooms, 사업�
   assert.equal(h.face.handle('room-go', 'bizplan'), true);
   await settle();
   s = h.view.last();
-  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.seg.on, s.focus, s.room.bizplan.open], ['bizplan', false, 'work', 'bizplan', true], '사무실 계정도 원클릭 방이 열린다');
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.seg.on, s.focus, s.room.bizplan.open], ['bizplan', false, 'oneclick', 'bizplan', true], '사무실 계정도 원클릭 방이 열리고, 젤리 탭은 원클릭 축이다');
 });
 
 /* ── 사업계획서 원클릭 방을 첫 화면에 잇기(12-02, 솔리오_사업계획서_원클릭_20261201 「앱에 옮긴 것」) ──
@@ -3246,7 +3253,7 @@ test('사업계획서 (12-02): a plain member opens the one-click room from 「S
   assert.ok(biz.reads() > reads0, '방을 열 때 판을 다시 읽는다');
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.filter(r => r.current).map(r => r.key), ['bizplan'], '「SOLIO ⌄」에서 사업계획서가 지금 방이다');
+  assert.deepEqual(h.view.last().fan.rooms.filter(r => r.current).map(r => r.key), ['oneclick'], '「SOLIO ⌄」에서 사업계획서는 원클릭 축이다');
   h.face.handle('close-switch');
   await settle();
   assert.equal(h.view.last().room.bizplan.open, true, '펼침을 닫아도 방은 그대로다');

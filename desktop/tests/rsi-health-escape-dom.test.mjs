@@ -87,10 +87,10 @@ async function openRsiRoom(t) {
   // 들어온 뒤의 층(app)이 서야 사람이 누를 수 있다. 그 전에는 층이 inert다
   const appLayer = root.querySelector('[data-layer="app"]');
   await until(() => face.clientMode() === 'app' && root.querySelector('.orb-stage').dataset.ui === 'app' && !appLayer.inert, 'the signed-in app layer');
-  // 사람이 누르는 길: 「SOLIO ⌄」 이름을 눌러 펼침을 열고, 방 목록의 「시스템 건강」을 누른다
+  // 사람이 누르는 길: 「SOLIO ⌄」 이름을 눌러 펼침을 열고, 4축의 「사무실」을 누른다(12-06). 사무실 방이 없는 이 계정은 그 축의 첫 방인 시스템 건강으로 간다
   userClick(root.querySelector('.here-name'));
-  const go = await until(() => { const b = root.querySelector('.fan-room[data-orb-arg="rsi"]'); return b && !blocked(b) ? b : null; }, 'the 시스템 건강 room in the open SOLIO fan');
-  assert.equal(go.textContent, '시스템 건강');
+  const go = await until(() => { const b = root.querySelector('.fan-room[data-orb-arg="office"]'); return b && !blocked(b) ? b : null; }, 'the 사무실 axis in the open SOLIO fan');
+  assert.match(go.textContent, /^사무실/);
   userClick(go);
   const room = await until(() => { const r = root.querySelector('[data-room="solio-rsi"]'); const row = r?.querySelector('button.row[data-vis="runs"]'); return row && !blocked(row) ? r : null; }, 'the open 시스템 건강 room with its runs row');
   // 방에 들어오면 화면이 초점을 방의 제목으로 옮긴다. 그 뒤에 누르기 시작한다(사람도 방이 선 뒤에 누른다)

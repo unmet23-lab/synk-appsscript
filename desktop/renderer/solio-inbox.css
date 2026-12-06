@@ -1,10 +1,11 @@
 /* 솔리오 「알림함」(solio-inbox-view.mjs, 장면은 solio-inbox.mjs). 머리 오른쪽의 글자 단추 「알림」과, 누르면 지금 방 위에 크게 서는 한 장이다.
    겉은 설정 방의 짜임(돌아가기, 큰 한 문장, 1px 선 줄)과 첫 화면 「오늘 솔리오가 끝낸 일」의 줄을 그대로 잇는다. 판 · 카드 · 종 그림 · 배지를 두지 않는다.
    글자: 큰 한 문장 = SUIT 300 / 알림 한 문장 = SUIT 400(새 알림은 700) / 둘째 글 = SUIT 400 흐리게 / 시각과 수 = Inter Tight 고른 폭
-   색: 바탕은 지금 방 그대로(첫 화면 노랑, 다른 방 검정) · 짙은 글 = 알림 · 흐린 글 = 시각, 꼬리표, 둘째 글. 새 알림은 색이 아니라 굵기와 「새 알림」 낱말로 안다
+   색: 바탕은 지금 방 그대로(첫 화면 로비의 라이트 또는 다크, 다른 방 검정) · 짙은 글 = 알림 · 흐린 글 = 시각, 꼬리표, 둘째 글. 새 알림은 색이 아니라 굵기와 「새 알림」 낱말로 안다
    움직임: 열 때 한 번 밝아지는 것뿐이다. 모든 선택자를 #portal-entry 아래에 둔다 */
 #portal-entry{--ib-ink:var(--paper);--ib-mute:rgba(243,241,236,.64);--ib-line:var(--hair);--ib-hover:rgba(243,241,236,.06);--ib-ring:var(--ring)}
-#portal-entry .orb-stage[data-lobby="todo"]{--ib-ink:var(--lobby-ink);--ib-mute:var(--lobby-mute);--ib-line:var(--lobby-line);--ib-hover:rgba(20,20,20,.06);--ib-ring:var(--lobby-ink)}
+/* 첫 화면(로비) 위에서는 로비 토큰을 따른다. 라이트와 다크가 같은 이름의 값을 바꿔 주므로 이 파일은 테마를 따로 묻지 않는다(12-06) */
+#portal-entry .orb-stage[data-lobby="todo"]{--ib-ink:var(--lobby-ink);--ib-mute:var(--lobby-mute);--ib-line:var(--lobby-line);--ib-hover:rgba(var(--lobby-ink-rgb),.06);--ib-ring:var(--lobby-ink)}
 
 /* 머리 오른쪽 글자 단추. 창 단추(맨 위 40px의 오른쪽 144px)를 비켜 선다. 「할 일 N」 줄은 이 단추만큼 왼쪽으로 물러난다(--ib-w는 보기가 잰 단추 너비) */
 #portal-entry .inbox-btn{appearance:none;position:absolute;z-index:5;top:calc(clamp(12px,3.4vh,38px) + 5px);right:max(clamp(20px,9.5vw,168px),152px);height:34px;display:flex;align-items:center;gap:7px;margin:0;padding:0 0 0 10px;border:0;border-radius:6px;background:none;

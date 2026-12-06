@@ -904,7 +904,10 @@ test('the 워크플로우 object stands after 사무실 for an allowed account, 
   f.handle('open-switch');
   await settle();
   assert.deepEqual(placed.at(-1), { shown: false, top: 0 });
-  assert.deepEqual(view.last().fan.rooms.find(r => r.key === 'workflows'), { key: 'workflows', label: '워크플로우', desc: '', current: true });
+  // 12-06부터 펼침은 4축만 둔다. 워크플로우는 사무실 축의 하위 탭 줄에 있고, 펼침에서는 사무실 축이 지금 자리다
+  assert.deepEqual(view.last().fan.rooms.find(r => r.key === 'office'), { key: 'office', label: '사무실', desc: '', current: true });
+  assert.ok(view.last().room.officeSubnav.items.some(i => i.key === 'workflows' && i.label === '워크플로우'));
+  assert.equal(view.last().room.officeSubnav.on, 'workflows');
   f.handle('close-switch');
   await settle();
   assert.deepEqual(placed.at(-1), { shown: true, top: 118 });
@@ -1064,6 +1067,6 @@ test('main registers the scheme, makes the service lazily for the platform clien
   assert.match(viewSrc, /data-room="solio-workflows" hidden/);
   assert.match(viewSrc, /workflowBoardTop,\r?\n\s*workflowBoardBottom,/);
   // 실제 화면 함수는 머리 줄(.here · .rail), 「다음 일」 줄, 창 높이를 잰다(Claude 검수 CA3)
-  assert.match(viewSrc, /const boardBounds = \(\) => workflowBoardBounds\(\{ room: app\.workflows, band: \[app\.here, app\.rail\], bar: app\.todoBar, height: win\.innerHeight \}\);/);
+  assert.match(viewSrc, /const boardBounds = \(\) => workflowBoardBounds\(\{ room: app\.workflows, band: \[app\.here, app\.seg, app\.rail, subnavEl\], bar: app\.todoBar, height: win\.innerHeight \}\);/);
   assert.match(viewSrc, /placeTodoBar\(\); if \(app\.workflows && !app\.workflows\.hidden\) onAction\('workflow-board-place'\);/, 'a resize places the 다음 일 bar first, then measures the board');
 });

@@ -44,6 +44,10 @@ function sentNodes(doc, sc) {
   ];
 }
 
+/* 창을 검정 방 위에서 여는가(.dark: 막을 검정으로, 창 단추를 흰 글로). 첫 화면 로비는 오늘(todo)이든 원클릭(oneclick)이든
+   라이트와 다크 모두 --sf-* 값이 화면 테마(html[data-theme])를 따라 그리므로 .dark를 붙이지 않는다(Fable 검수 F5) */
+export const feedbackOverDarkRoom = stage => !stage?.dataset?.lobby;
+
 export function mountSolioFeedback({ doc = globalThis.document, api = null, storage = null, reduced = null, onClose = () => {}, uuid } = {}) {
   const win = doc.defaultView || globalThis;
   const dialog = h(doc, 'dialog', { class: 'sf', 'aria-labelledby': 'sf-say', 'data-solio-feedback': '' }), card = h(doc, 'div', { class: 'sf-card' });
@@ -129,7 +133,7 @@ export function mountSolioFeedback({ doc = globalThis.document, api = null, stor
   function open() {
     if (model.isOpen()) return false;
     if (!dialog.isConnected) doc.body.append(dialog);
-    dialog.classList.toggle('dark', doc.querySelector('#portal-entry .orb-stage')?.dataset.lobby !== 'todo');
+    dialog.classList.toggle('dark', feedbackOverDarkRoom(doc.querySelector('#portal-entry .orb-stage')));
     placeWindowButtons();
     const a = doc.activeElement;
     back = a && a !== doc.body && typeof a.focus === 'function' ? a : null;

@@ -1,4 +1,7 @@
-/* 솔리오 로비 — 로그인을 묻는 동안과 「한 번에 처리」 카드가 선 동안만 솔리오 노랑 위에 선다.
+/* 솔리오 로비 — 로그인을 묻는 동안과 「한 번에 처리」 카드가 선 동안만 로비 바탕 위에 선다.
+   12-06 유호님 확정: 원색 노랑(#FED027)을 걷고 라이트(시안 A 스튜디오 화이트)와 다크(시안 B 새틴 블랙) 두 테마로 둔다(docs/디자인/솔리오_로비리디자인_20261206/설계.md 1절).
+   보기(orb-face-view)가 .orb-stage에 data-lobby-theme="light"|"dark"를 붙이고, 바탕은 구 그리기(setBg)가 같은 색(LOBBY_RGB_LIGHT · LOBBY_RGB_DARK)으로 칠한다.
+   아래 옛 설명의 「노랑」은 이제 로비 바탕(--lobby-y)을 뜻한다. 토큰 이름은 다른 겉(알림함 · 처음 안내 · 커뮤니티)이 쓰므로 그대로 둔다
    유호님 11-26 「사원증과 하루 카드가 디자인적으로 훌륭해보이네」 · 「두 화면만 바꿔」. 시안: docs/디자인/워크스페이스_다시짓기_20261124/시안2/3-사원증.html
    그 밖의 방(사무실 · 구독 · 원클릭 …)은 검정 그대로다. 바탕색은 구 그리기(orb-stage의 setBg)가 칠하고, 이 파일은 글과 종이만 맡는다.
    글자: 라틴 한 낱말 「Solio」 = Noto Serif Display 300 / 한글 = SUIT / 숫자 = Inter Tight
@@ -8,15 +11,46 @@
    카드 오른쪽(좁은 창은 카드 아래)에 「오늘 솔리오가 끝낸 일」이 서고, 머리에는 사무실을 볼 계정에만 「일감 · 사무실」 젤리 홈이 선다 */
 @font-face{font-family:'Solio Display';src:url('/assets/launcher/NotoSerifDisplay-Light-latin.woff2') format('woff2');font-weight:300;font-display:swap;unicode-range:U+0000-00FF}
 
-#portal-entry{--lobby-y:#FED027;--lobby-ink:#141414;--lobby-mute:rgba(20,20,20,.66);--lobby-win:rgba(20,20,20,.78);--lobby-line:rgba(20,20,20,.12);
-  /* 카드와 사원증은 애플 지갑 · 알림 결(유호님 11-26 「상단 프론트들 … 애플 감성」): 맑은 유리, 큰 모서리, 0.5px 테, 겹친 부드러운 그림자 */
-  --lobby-glass:rgba(255,254,250,.92);--lobby-label:#1D1D1F;--lobby-label2:rgba(60,60,67,.8);--lobby-label3:rgba(60,60,67,.72);--lobby-hair:rgba(0,0,0,.07);
-  --lobby-lift:0 0 0 .5px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.05),0 10px 24px -12px rgba(90,64,0,.32),0 36px 64px -36px rgba(90,64,0,.5)}
+/* 라이트(시안 A 스튜디오 화이트, 기본): 쿨 스튜디오 회색 바탕, 순백 카드, 먹 #111113 하나, 포인트 노랑 #EAB308은 면적 5% 이하(일하는 중 점, 추천 점).
+   --lobby-ink-rgb는 먹을 옅게 깐 선과 홈(rgba(var(--lobby-ink-rgb),.08) 따위)에 쓰는 세 숫자다 */
+#portal-entry{--lobby-y:#F4F5F7;--lobby-bg:var(--lobby-y);--lobby-ink:#111113;--lobby-ink-rgb:17,17,19;--lobby-mute:rgba(17,17,19,.68);--lobby-win:rgba(17,17,19,.78);--lobby-line:rgba(17,17,20,.10);
+  /* 카드와 사원증: 맑은 면, 큰 모서리, 1px 테, 겹친 부드러운 그림자(유호님 11-26 「애플 감성」) */
+  --lobby-glass:rgba(255,255,255,.97);--lobby-card:#FFFFFF;--lobby-back:#FAFBFD;--lobby-label:#111113;--lobby-label2:rgba(50,50,58,.86);--lobby-label3:rgba(82,82,92,.86);--lobby-hair:rgba(17,17,20,.08);--lobby-accent:#EAB308;
+  --lobby-btn-bg:#111113;--lobby-btn-fg:#FFFFFF;--lobby-btn-hover:#000000;
+  --lobby-groove:rgba(17,17,19,.06);--lobby-groove-edge:inset 0 1px 2px rgba(17,17,19,.08),inset 0 0 0 1px rgba(17,17,19,.04);
+  --lobby-pill:linear-gradient(180deg,#fff 0%,#fdfdfe 48%,#f3f4f6 100%);--lobby-pill-ink:#111113;--lobby-pill-lift:0 1px 1px rgba(17,17,19,.07),0 8px 16px -9px rgba(17,17,20,.28),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.05);
+  --lobby-rim:0 0 0 1px rgba(17,17,19,.10);
+  --lobby-lift:0 0 0 1px rgba(17,17,20,.06),0 1px 2px rgba(17,17,20,.04),0 18px 40px -24px rgba(17,17,20,.14)}
+/* 다크(시안 B 새틴 블랙): 사무실 방과 같은 검정 결. 오프화이트 #F3F1EC 꽉 찬 단추 하나, 포인트는 샴페인 골드 #E2C482.
+   창 단추(.portal-window-actions)는 .orb-stage 밖에 있어 #portal-entry에도 같은 값을 둔다 */
+#portal-entry:has(.orb-stage[data-lobby-theme="dark"]),#portal-entry .orb-stage[data-lobby-theme="dark"]{--lobby-y:#0A0A0C;--lobby-ink:#F3F1EC;--lobby-ink-rgb:243,241,236;--lobby-mute:rgba(243,241,236,.70);--lobby-win:rgba(243,241,236,.82);--lobby-line:rgba(255,255,255,.10);
+  --lobby-glass:rgba(20,20,23,.96);--lobby-card:#141417;--lobby-back:#0F0F12;--lobby-label:#F3F1EC;--lobby-label2:rgba(180,180,188,.90);--lobby-label3:rgba(154,154,164,.88);--lobby-hair:rgba(255,255,255,.08);--lobby-accent:#E2C482;
+  --lobby-btn-bg:#F3F1EC;--lobby-btn-fg:#0B0B0D;--lobby-btn-hover:#FFFFFF;
+  --lobby-groove:rgba(255,255,255,.07);--lobby-groove-edge:inset 0 1px 2px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.06);
+  --lobby-pill:linear-gradient(180deg,#2C2C32,#222227);--lobby-pill-ink:#F3F1EC;--lobby-pill-lift:0 1px 1px rgba(0,0,0,.4),0 8px 16px -9px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.10),inset 0 -3px 6px rgba(0,0,0,.25);
+  --lobby-rim:0 0 0 1px rgba(243,241,236,.18);
+  --lobby-lift:inset 0 1px 0 rgba(255,255,255,.10),0 0 0 1px rgba(255,255,255,.08),0 24px 54px -24px rgba(0,0,0,.85)}
+
 #portal-entry .orb-stage[data-lobby]{background:var(--lobby-y)}
 #portal-entry .orb-stage[data-lobby]::after{opacity:0}
 /* 그리기가 없을 때의 정적 구도 노란 바탕 위에 선다 */
-#portal-entry .orb-stage[data-lobby] .orb-canvas[data-orb-mode="static"]{background:radial-gradient(circle var(--orb-sr,0px) at var(--orb-sx,50%) var(--orb-sy,50%),#0E0D0B calc(100% - 1.5px),rgba(20,20,20,.45) calc(100% - .5px),transparent 100%),var(--orb-bg,var(--lobby-y))}
-#portal-entry .orb-stage[data-lobby] ::selection{background:rgba(20,20,20,.16);color:var(--lobby-ink)}
+#portal-entry .orb-stage[data-lobby] .orb-canvas[data-orb-mode="static"]{background:radial-gradient(circle var(--orb-sr,0px) at var(--orb-sx,50%) var(--orb-sy,50%),#0E0D0B calc(100% - 1.5px),rgba(var(--lobby-ink-rgb),.45) calc(100% - .5px),transparent 100%),var(--orb-bg,var(--lobby-y))}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .orb-canvas[data-orb-mode="static"]{background:radial-gradient(circle var(--orb-sr,0px) at var(--orb-sx,50%) var(--orb-sy,50%),#030303 calc(100% - 1.5px),rgba(243,241,236,.3) calc(100% - .5px),transparent 100%),var(--orb-bg,var(--lobby-y))}
+/* 다크에서는 왼쪽 위 솔리오 구의 둘레가 바탕에 묻히지 않게 가는 빛 테 하나를 둔다.
+   단추(44px)가 아니라 안의 구(지름 26px)에 붙여 27px 테로 감싼다(12-06 Electron 화면 검수: 9px 떠 있던 고리) */
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .here-orb{position:relative}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .here-orb::after{content:"";position:absolute;left:50%;top:50%;width:27px;height:27px;transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 1px rgba(243,241,236,.20);pointer-events:none}
+/* 창 스크롤바와 입력칸 같은 브라우저 기본 그림이 테마를 따른다. orb-face.css가 #portal-entry에 dark를 고정해 두어 라이트에서 검은 트랙이 그려졌다(12-06 Electron 화면 검수) */
+#portal-entry .orb-stage[data-lobby]:not([data-lobby-theme="dark"]){color-scheme:light}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"]{color-scheme:dark}
+/* 로비의 세로 스크롤은 얇은 알약 하나만 둔다(화살표 단추와 짙은 트랙 없이) */
+#portal-entry .orb-stage[data-lobby] .todo-wrap,#portal-entry .orb-stage[data-lobby] .room-oneclick,#portal-entry .cmdk-list{scrollbar-width:thin;scrollbar-color:rgba(var(--lobby-ink-rgb),.22) transparent}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar,#portal-entry .cmdk-list::-webkit-scrollbar{width:6px;height:6px}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-track,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-track,#portal-entry .cmdk-list::-webkit-scrollbar-track{background:transparent}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-thumb,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-thumb,#portal-entry .cmdk-list::-webkit-scrollbar-thumb{background:rgba(var(--lobby-ink-rgb),.22);border-radius:999px}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-thumb:hover,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-thumb:hover,#portal-entry .cmdk-list::-webkit-scrollbar-thumb:hover{background:rgba(var(--lobby-ink-rgb),.36)}
+#portal-entry .orb-stage[data-lobby] .todo-wrap::-webkit-scrollbar-button,#portal-entry .orb-stage[data-lobby] .room-oneclick::-webkit-scrollbar-button,#portal-entry .cmdk-list::-webkit-scrollbar-button{display:none}
+#portal-entry .orb-stage[data-lobby] ::selection{background:rgba(var(--lobby-ink-rgb),.16);color:var(--lobby-ink)}
 
 /* ── 로그인: 목에 거는 사원증 ── */
 #portal-entry [data-layer="ask"]{color:var(--lobby-ink);--lan:clamp(118px,24vh,236px)}
@@ -35,15 +69,17 @@
 #portal-entry [data-layer="ask"] .badge-h .badge-logo{display:block;height:40px;width:auto;margin:-6px 0 -6px -10px}
 #portal-entry [data-layer="ask"] .badge-k{font:700 11px/1 'Inter Tight',var(--orb-sans);letter-spacing:.16em;color:var(--lobby-mute)}
 #portal-entry [data-layer="ask"] .badge-id{display:grid;grid-template-columns:82px minmax(0,1fr);gap:18px;align-items:end;margin-top:20px}
-#portal-entry [data-layer="ask"] .badge-face{position:relative;width:82px;height:102px;border-radius:12px;background:#EFEBE1}
-#portal-entry [data-layer="ask"] .badge-face::after{content:"";position:absolute;left:50%;top:44%;width:30px;height:30px;transform:translate(-50%,-50%);border-radius:50%;background:rgba(20,20,20,.13)}
-#portal-entry [data-layer="ask"] .badge-face::before{content:"";position:absolute;left:50%;bottom:0;width:58px;height:30px;transform:translateX(-50%);border-radius:30px 30px 0 0;background:rgba(20,20,20,.13)}
+#portal-entry [data-layer="ask"] .badge-face{position:relative;width:82px;height:102px;border-radius:12px;background:rgba(var(--lobby-ink-rgb),.06)}
+#portal-entry [data-layer="ask"] .badge-face::after{content:"";position:absolute;left:50%;top:44%;width:30px;height:30px;transform:translate(-50%,-50%);border-radius:50%;background:rgba(var(--lobby-ink-rgb),.13)}
+#portal-entry [data-layer="ask"] .badge-face::before{content:"";position:absolute;left:50%;bottom:0;width:58px;height:30px;transform:translateX(-50%);border-radius:30px 30px 0 0;background:rgba(var(--lobby-ink-rgb),.13)}
+#portal-entry .orb-stage[data-lobby-theme="dark"] [data-layer="ask"] .clip{background:linear-gradient(#4A4A52,#2A2A30);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+#portal-entry .orb-stage[data-lobby-theme="dark"] [data-layer="ask"] .badge-logo{filter:invert(1) brightness(1.06)}
 #portal-entry [data-layer="ask"] .badge-nm{margin:0;font:300 25px/1.25 var(--orb-sans);letter-spacing:-.02em}
 #portal-entry [data-layer="ask"] .badge-nm span{display:block;margin-top:8px;font:400 13px/1.45 var(--orb-sans);letter-spacing:0;color:var(--lobby-mute)}
 #portal-entry [data-layer="ask"] .ask-unconf{margin:16px 0 0;text-align:left;font-size:14px;color:var(--lobby-ink)}
 #portal-entry [data-layer="ask"] .ask-ways{margin-top:22px;justify-content:stretch}
-#portal-entry [data-layer="ask"] .way-main{flex:1 1 auto;max-width:none;height:52px;border-radius:12px;background:var(--lobby-ink);border-color:var(--lobby-ink);color:var(--lobby-y);font-weight:700}
-#portal-entry [data-layer="ask"] .way-main:hover:not(:disabled){background:#000;border-color:#000}
+#portal-entry [data-layer="ask"] .way-main{flex:1 1 auto;max-width:none;height:52px;border-radius:12px;background:var(--lobby-btn-bg);border-color:var(--lobby-btn-bg);color:var(--lobby-btn-fg);font-weight:700}
+#portal-entry [data-layer="ask"] .way-main:hover:not(:disabled){background:var(--lobby-btn-hover);border-color:var(--lobby-btn-hover)}
 #portal-entry [data-layer="ask"] .way:disabled{opacity:.5}
 #portal-entry [data-layer="ask"] .ask-feedback,#portal-entry [data-layer="ask"] .ask-note{text-align:left;color:var(--lobby-ink)}
 /* 비어 있어도 알림 영역은 남긴다(높이만 0). 글이 들어오면 낭독기가 읽는다(Fable F7) */
@@ -56,22 +92,23 @@
 #portal-entry [data-layer="ask"] .status p{text-align:left;color:var(--lobby-ink)}
 #portal-entry [data-layer="ask"] .status-acts{justify-content:flex-start}
 #portal-entry [data-layer="ask"] .badge-f{display:flex;justify-content:space-between;margin:20px 0 0;padding-top:14px;border-top:1px solid var(--lobby-line);font:700 10.5px/1 'Inter Tight',var(--orb-sans);letter-spacing:.16em;color:var(--lobby-mute)}
-#portal-entry [data-layer="ask"] .lobby-more{display:flex;flex-direction:column;align-items:center;gap:16px;margin-top:26px}
+#portal-entry [data-layer="ask"] .lobby-more{display:flex;flex-direction:column;align-items:center;gap:16px;margin-top:26px;width:100%}
 #portal-entry [data-layer="ask"] .signup{margin-top:0}
 #portal-entry [data-layer="ask"] .invite{margin-top:0;gap:8px}
 #portal-entry [data-layer="ask"] .invite label{color:var(--lobby-mute)}
-#portal-entry [data-layer="ask"] .invite input{color:var(--lobby-ink);border-bottom-color:rgba(20,20,20,.34)}
+#portal-entry [data-layer="ask"] .invite input{width:min(280px,100%);color:var(--lobby-ink);border-bottom-color:rgba(var(--lobby-ink-rgb),.34)}
 #portal-entry [data-layer="ask"] .invite input::placeholder{color:var(--lobby-mute)}
-#portal-entry [data-layer="ask"] .invite input:hover{border-bottom-color:rgba(20,20,20,.6)}
+#portal-entry [data-layer="ask"] .invite input:hover{border-bottom-color:rgba(var(--lobby-ink-rgb),.6)}
 #portal-entry [data-layer="ask"] .invite input:focus{border-bottom-color:var(--lobby-ink)}
-#portal-entry [data-layer="ask"] .quiet,#portal-entry .orb-stage[data-lobby] .room-todo .quiet{color:var(--lobby-ink);border-bottom-color:rgba(20,20,20,.36)}
-#portal-entry [data-layer="ask"] .quiet:hover:not(:disabled),#portal-entry .orb-stage[data-lobby] .room-todo .quiet:hover:not(:disabled){color:#000;border-bottom-color:#000}
+#portal-entry [data-layer="ask"] .quiet,#portal-entry .orb-stage[data-lobby] .room-todo .quiet{color:var(--lobby-ink);border-bottom-color:rgba(var(--lobby-ink-rgb),.36)}
+#portal-entry [data-layer="ask"] .quiet:hover:not(:disabled),#portal-entry .orb-stage[data-lobby] .room-todo .quiet:hover:not(:disabled){color:var(--lobby-btn-hover);border-bottom-color:var(--lobby-btn-hover)}
 #portal-entry [data-layer="ask"] .way:focus-visible,#portal-entry [data-layer="ask"] .quiet:focus-visible,#portal-entry [data-layer="ask"] .invite input:focus-visible,
 #portal-entry .orb-stage[data-lobby] .room-todo button:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:4px}
 
 /* ── 「한 번에 처리」: 흰 카드 한 장과 그 뒤에 겹쳐 선 다음 일 ── */
 #portal-entry .todo-deck{display:none}
-#portal-entry .orb-stage[data-lobby="todo"]{--tc-top:clamp(176px,28vh,262px);--tc-left:clamp(20px,9.5vw,168px);--tc-right:64px}
+/* 카드 윗선(12-06): 처음 안내 카드가 1440×900과 1280×800에서 스크롤 없이 한 화면에 들게 위로 올린다. 뒤 카드 한 장(46px 위)이 머리(구 44px, 위 3.4vh)와 닿지 않는 만큼만 올린다 */
+#portal-entry .orb-stage[data-lobby="todo"]{--tc-top:clamp(124px,15vh,148px);--tc-left:clamp(20px,9.5vw,168px);--tc-right:64px}
 /* 첫 화면은 한 판이다: 카드 칸(뒤에 쌓인 다음 일 포함)과 끝낸 일 칸. 로비가 아닐 때는 두 겹 상자가 없는 것처럼 둔다(display:contents) */
 #portal-entry .todo-wrap,#portal-entry .todo-col{display:contents}
 #portal-entry .todo-done{display:none}
@@ -81,26 +118,27 @@
 #portal-entry .orb-stage[data-lobby="todo"] .todo-col{display:block;position:relative;min-width:0}
 /* 내린 동안에는 머리(구 · SOLIO · 젤리 홈) 밑으로 지나는 위쪽을 흐린다 */
 #portal-entry .orb-stage[data-lobby="todo"] .todo-wrap.scrolled{-webkit-mask-image:linear-gradient(transparent 76px,#000 116px);mask-image:linear-gradient(transparent 76px,#000 116px)}
-#portal-entry .orb-stage[data-lobby="todo"] .here-name{color:rgba(20,20,20,.72)}
+#portal-entry .orb-stage[data-lobby="todo"] .here-name{color:rgba(var(--lobby-ink-rgb),.72)}
 #portal-entry .orb-stage[data-lobby="todo"] .here-name:hover,#portal-entry .orb-stage[data-lobby="todo"] .here-name:focus-visible{color:var(--lobby-ink)}
 #portal-entry .orb-stage[data-lobby] .here-orb:focus-visible,#portal-entry .orb-stage[data-lobby] .here-name:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
 /* 노란 바탕 위의 창 단추(최소화 · 최대화 · 닫기)는 먹색이다. 흰 단추는 노랑 위 1.3:1이었다(Fable F2) */
 /* 공간 펼침이 열린 동안 로비가 꺼지면 카드와 더미는 숨는다. 검정 방의 기본 자리로 옮겨 가 뛰지 않게 한다(Fable b P2) */
 #portal-entry .orb-stage[data-todo][data-fan="1"] .room-todo{visibility:hidden}
 #portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button{color:var(--lobby-win)}
-#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:hover:not(:disabled),#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:focus-visible{background:rgba(20,20,20,.1);color:var(--lobby-ink)}
+#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:hover:not(:disabled),#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:focus-visible{background:rgba(var(--lobby-ink-rgb),.1);color:var(--lobby-ink)}
 #portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button.window-close:hover:not(:disabled){background:#E5484D;color:#FFFFFF}
 #portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:-2px}
 #portal-entry .orb-stage[data-lobby="todo"] .room-todo{position:relative;left:auto;right:auto;top:auto;bottom:auto;width:auto;transform:none;max-height:none;overflow:visible;z-index:3;
   background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);color:var(--lobby-label);border-radius:26px;padding:30px 36px 26px;box-shadow:var(--lobby-lift);-webkit-mask-image:none;mask-image:none}
 #portal-entry .orb-stage[data-lobby="todo"] .room-todo .say{font:300 clamp(24px,min(2.7vw,4.6vh),40px)/1.32 var(--orb-sans);max-width:none}
 #portal-entry .orb-stage[data-lobby="todo"] .room-todo .say .then{color:var(--lobby-mute);font-size:clamp(16px,1.4vw,20px)}
-#portal-entry .orb-stage[data-lobby="todo"] .todo-meta{color:var(--lobby-mute)}
+#portal-entry .orb-stage[data-lobby="todo"] .todo-meta{gap:2px 10px;color:var(--lobby-mute)}
 #portal-entry .orb-stage[data-lobby="todo"] .todo-meta b{color:var(--lobby-ink)}
-#portal-entry .orb-stage[data-lobby="todo"] .todo-meta span::before{color:var(--lobby-mute)}
-#portal-entry .orb-stage[data-lobby="todo"] .todo-main{background:var(--lobby-ink);border-color:var(--lobby-ink);color:var(--lobby-y);font-weight:700;border-radius:12px}
-#portal-entry .orb-stage[data-lobby="todo"] .todo-main:hover{background:#000;border-color:#000}
-#portal-entry .orb-stage[data-lobby="todo"] .todo-alt{border-color:rgba(20,20,20,.32);color:var(--lobby-ink);border-radius:12px}
+/* 꼬리표 사이의 가운뎃점은 두지 않는다. 처음 안내와 원클릭 허브의 머리 줄처럼 띄어 쓰기만 한다 */
+#portal-entry .orb-stage[data-lobby="todo"] .todo-meta span::before{content:none}
+#portal-entry .orb-stage[data-lobby="todo"] .todo-main{background:var(--lobby-btn-bg);border-color:var(--lobby-btn-bg);color:var(--lobby-btn-fg);font-weight:700;border-radius:12px}
+#portal-entry .orb-stage[data-lobby="todo"] .todo-main:hover{background:var(--lobby-btn-hover);border-color:var(--lobby-btn-hover)}
+#portal-entry .orb-stage[data-lobby="todo"] .todo-alt{background:none;border-color:rgba(var(--lobby-ink-rgb),.32);color:var(--lobby-ink);border-radius:12px}
 #portal-entry .orb-stage[data-lobby="todo"] .todo-alt:hover{border-color:var(--lobby-ink)}
 #portal-entry .orb-stage[data-lobby="todo"] .todo-note{color:var(--lobby-ink)}
 #portal-entry .orb-stage[data-lobby="todo"] .todo-left{color:var(--lobby-mute)}
@@ -118,11 +156,11 @@
 
 /* ── 「오늘 솔리오가 끝낸 일」: 늦은 시각이 위. 시각은 숫자 글꼴, 어디서 한 일인지는 흐린 꼬리표, 결과 문장은 먹색. 색을 따로 칠하지 않는다 ── */
 #portal-entry .orb-stage[data-lobby="todo"] .todo-done:not([hidden]){display:block;min-width:0;padding-top:2px;color:var(--lobby-ink)}
-#portal-entry .done-h{display:flex;align-items:baseline;gap:8px;margin:0 0 12px;font:700 13.5px/1.3 var(--orb-sans);color:var(--lobby-ink);outline:none}
+#portal-entry .done-h{display:flex;align-items:baseline;gap:8px;margin:0 0 9px;font:700 13.5px/1.3 var(--orb-sans);color:var(--lobby-ink);outline:none}
 #portal-entry .done-h b{font:600 13px/1 'Inter Tight',var(--orb-sans);color:var(--lobby-mute);font-variant-numeric:tabular-nums}
 #portal-entry .done-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--lobby-line)}
 #portal-entry .done-list li{border-bottom:1px solid var(--lobby-line)}
-#portal-entry .done-row{appearance:none;width:100%;display:grid;grid-template-columns:44px minmax(0,1fr) 12px;gap:4px 10px;align-items:baseline;margin:0;padding:13px 0;border:0;background:none;text-align:left;color:inherit;font:inherit}
+#portal-entry .done-row{appearance:none;width:100%;display:grid;grid-template-columns:44px minmax(0,1fr) 12px;gap:4px 10px;align-items:baseline;margin:0;padding:10px 0;border:0;background:none;text-align:left;color:inherit;font:inherit}
 #portal-entry button.done-row{cursor:pointer}
 #portal-entry .done-row:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px;border-radius:6px}
 #portal-entry .done-row time{font:500 12.5px/1.5 'Inter Tight',var(--orb-sans);color:var(--lobby-mute);font-variant-numeric:tabular-nums}
@@ -132,31 +170,81 @@
 #portal-entry .done-row[aria-expanded="true"] .done-chev{transform:rotate(90deg)}
 #portal-entry .done-more{grid-column:2 / 4;font:400 13.5px/1.6 var(--orb-sans);color:var(--lobby-mute);word-break:keep-all;overflow-wrap:anywhere}
 #portal-entry .done-more[hidden]{display:none}
-#portal-entry .orb-stage[data-lobby] .todo-done .quiet{color:var(--lobby-mute);border-bottom-color:rgba(20,20,20,.28)}
+#portal-entry .orb-stage[data-lobby] .todo-done .quiet{color:var(--lobby-mute);border-bottom-color:rgba(var(--lobby-ink-rgb),.28)}
 #portal-entry .orb-stage[data-lobby] .todo-done .quiet:hover:not(:disabled){color:var(--lobby-ink);border-bottom-color:var(--lobby-ink)}
 #portal-entry .orb-stage[data-lobby] .todo-done .quiet:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:4px}
 #portal-entry .done-all{margin-top:12px}
 #portal-entry .done-all b{margin-left:4px;font:600 12.5px/1 'Inter Tight',var(--orb-sans)}
-#portal-entry .done-ai{margin:18px 0 0;font:500 13px/1.6 var(--orb-sans);color:var(--lobby-mute)}
+#portal-entry .done-ai{margin:12px 0 0;font:500 13px/1.6 var(--orb-sans);color:var(--lobby-mute)}
 #portal-entry .done-ai[hidden]{display:none}
-/* AI가 하는 일 앞의 작은 점만 4.2초에 한 번 밝기가 오간다(시안 가의 하나뿐인 쉬는 움직임) */
-#portal-entry .done-ai::before{content:"";display:inline-block;width:6px;height:6px;margin:0 9px 1px 1px;border-radius:50%;background:rgba(20,20,20,.38);vertical-align:middle;animation:solio-breathe 2.1s ease-in-out infinite alternate}
-@keyframes solio-breathe{to{background:rgba(20,20,20,.12)}}
+/* AI가 하는 일 앞의 작은 점만 4.2초에 한 번 밝기가 오간다(시안 가의 하나뿐인 쉬는 움직임). 점은 화면의 하나뿐인 유채색 포인트다(라이트 노랑, 다크 골드) */
+#portal-entry .done-ai::before{content:"";display:inline-block;width:6px;height:6px;margin:0 9px 1px 1px;border-radius:50%;background:var(--lobby-accent);vertical-align:middle;animation:solio-breathe 2.1s ease-in-out infinite alternate}
+@keyframes solio-breathe{to{opacity:.35}}
 @media (prefers-reduced-motion:reduce){#portal-entry .done-ai::before{animation:none}}
 html[data-motion="reduced"] #portal-entry .done-ai::before{animation:none}
 
-/* ── 머리의 「일감 · 사무실」 젤리 홈(노란 바탕 위): 회색 홈 안에 고른 칸만 흰 젤리 알약(유호님 11-27) ── */
-#portal-entry .orb-stage[data-lobby] .seg{background:rgba(20,20,20,.08);box-shadow:inset 0 1px 2px rgba(20,20,20,.1),inset 0 0 0 1px rgba(20,20,20,.04)}
+/* ── 오른쪽 요약 레일(12-06, 설계 2절): 끝낸 일 아래에 「지금 돌아가는 내 팀」 카드 하나와 「자주 쓰는 원클릭」 줄 목록. 구역 사이는 넉넉한 여백만 둔다 ── */
+#portal-entry .side-sec[hidden]{display:none}
+#portal-entry .side-sec + .side-sec:not([hidden]),#portal-entry .side-sec[hidden] + .side-sec:not([hidden]){margin-top:24px}
+#portal-entry .side-done[hidden] + .side-team:not([hidden]){margin-top:0}
+#portal-entry .side-h{margin:0 0 9px;font:700 13.5px/1.3 var(--orb-sans);color:var(--lobby-ink)}
+#portal-entry .team-card{padding:16px 18px 14px;border:1px solid var(--lobby-line);border-radius:18px;background:var(--lobby-glass);color:var(--lobby-label)}
+#portal-entry .team-head{display:flex;align-items:center;gap:10px;margin:0 0 8px;font:600 14.5px/1.4 var(--orb-sans);color:var(--lobby-label);word-break:keep-all}
+/* 솔리오 새틴 구 작은 그림(시안의 머리 구와 같은 결, 눈 둘) */
+#portal-entry .team-orb{position:relative;flex:none;width:22px;height:22px;border-radius:50%;box-shadow:var(--lobby-rim);
+  background:radial-gradient(circle at 31% 26%,rgba(255,255,255,.34) 0,rgba(255,255,255,.08) 18%,rgba(255,255,255,0) 34%),radial-gradient(circle at 50% 62%,#2A2A2F 0,#141417 46%,#0B0B0D 78%)}
+#portal-entry .team-orb::before,#portal-entry .team-orb::after{content:"";position:absolute;top:9px;width:2.8px;height:2.8px;border-radius:50%;background:#F3F1EC}
+#portal-entry .team-orb::before{left:7px}
+#portal-entry .team-orb::after{right:7px}
+#portal-entry .team-line{margin:4px 0 0 32px;font:400 13.5px/1.55 var(--orb-sans);color:var(--lobby-label2);word-break:keep-all;overflow-wrap:anywhere}
+#portal-entry .team-line.warn{font-weight:600;color:var(--lobby-label)}
+#portal-entry .team-line.warn::before{content:"";display:inline-block;width:6px;height:6px;margin:0 8px 1px 0;border-radius:50%;background:var(--lobby-accent);vertical-align:middle}
+#portal-entry .team-go{appearance:none;display:inline-flex;align-items:center;height:34px;margin:10px 0 0 32px;padding:0 14px;border:1px solid rgba(var(--lobby-ink-rgb),.24);border-radius:10px;background:none;font:600 13px/1 var(--orb-sans);color:var(--lobby-ink);cursor:pointer;white-space:nowrap;transition:border-color .2s ease,background-color .2s ease}
+#portal-entry .team-go:hover{border-color:var(--lobby-ink);background:rgba(var(--lobby-ink-rgb),.04)}
+#portal-entry .team-go:focus-visible,#portal-entry .quick-go:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
+/* 「자주 쓰는 원클릭」은 눌러서 바로 하는 메뉴다. 위의 「오늘 솔리오가 끝낸 일」(1px 선 시간표, 지난 기록)과 갈리게 6px 간격의 은은한 둥근 실행 줄로 둔다(카본 맹검 V3).
+   줄 글은 --lobby-ink(라이트 7:1 · 다크 7:1 넘음), 설명은 --lobby-mute(4.5:1 넘음) 그대로다. 바탕 .03은 카드 바탕과 거의 같아 명암비를 바꾸지 않는다 */
+#portal-entry .quick-list{list-style:none;margin:0;padding:0;border-top:none;display:grid;gap:6px}
+#portal-entry .quick-list li{border-bottom:none}
+#portal-entry .quick-go{appearance:none;width:100%;display:grid;grid-template-columns:minmax(0,1fr) 12px;gap:2px 10px;align-items:baseline;margin:0;padding:9px 12px;border:1px solid var(--lobby-hair);border-radius:12px;background:rgba(var(--lobby-ink-rgb),.03);text-align:left;color:var(--lobby-ink);font:inherit;cursor:pointer;transition:border-color .2s ease,background-color .2s ease}
+#portal-entry .quick-go:hover{border-color:rgba(var(--lobby-ink-rgb),.24);background:rgba(var(--lobby-ink-rgb),.055)}
+#portal-entry .quick-go b{grid-column:1;font:600 14.5px/1.4 var(--orb-sans);color:var(--lobby-ink)}
+#portal-entry .quick-desc{grid-column:1;font:400 13px/1.5 var(--orb-sans);color:var(--lobby-mute);word-break:keep-all}
+#portal-entry .quick-chev{grid-column:2;grid-row:1;font:500 14px/1.4 'Inter Tight',var(--orb-sans);color:var(--lobby-mute);transition:transform .2s ease}
+#portal-entry .quick-go:hover .quick-chev{transform:translateX(2px);color:var(--lobby-ink)}
+@media (prefers-reduced-motion:reduce){#portal-entry .quick-chev,#portal-entry .quick-go{transition:none}}
+html[data-motion="reduced"] #portal-entry .quick-chev,html[data-motion="reduced"] #portal-entry .quick-go{transition:none}
+
+/* ── 머리 오른쪽의 조용한 테마 전환 단추: 「커뮤니티」 바로 왼쪽. 로비 위에서만 보인다(검정 방은 늘 검정이다) ── */
+#portal-entry .theme-btn{display:none}
+#portal-entry .orb-stage[data-lobby="todo"] .theme-btn:not([hidden]){appearance:none;position:absolute;z-index:5;top:calc(clamp(12px,3.4vh,38px) + 5px);right:calc(max(clamp(20px,9.5vw,168px),152px) + var(--ib-w,0px) + var(--cm-w,0px));
+  display:grid;place-items:center;width:34px;height:34px;margin:0;padding:0;border:0;border-radius:10px;background:none;color:var(--lobby-mute);cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag;transition:color .2s ease,background-color .2s ease}
+#portal-entry .orb-stage[data-lobby="todo"] .theme-btn:hover{color:var(--lobby-ink);background:rgba(var(--lobby-ink-rgb),.06)}
+#portal-entry .orb-stage[data-lobby="todo"] .theme-btn:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
+#portal-entry .theme-btn .i{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#portal-entry .orb-stage[data-lobby-theme="dark"] .theme-btn .when-light,#portal-entry .orb-stage:not([data-lobby-theme="dark"]) .theme-btn .when-dark{display:none}
+#portal-entry .orb-stage[data-fan] .theme-btn{opacity:0;pointer-events:none;visibility:hidden}
+@media (max-width:519px){#portal-entry .orb-stage[data-lobby="todo"] .theme-btn:not([hidden]){top:max(calc(clamp(12px,3.4vh,38px) + 5px),34px);right:calc(16px + var(--ib-w,0px) + var(--cm-w,0px))}}
+
+/* ── 머리의 「일감 · 사무실」 젤리 홈(로비 위): 회색 홈 안에 고른 칸만 흰 젤리 알약(유호님 11-27). 다크에서는 오프화이트 알약 위 검정 글이다 ── */
+#portal-entry .orb-stage[data-lobby] .seg{background:var(--lobby-groove);box-shadow:var(--lobby-groove-edge)}
 #portal-entry .orb-stage[data-lobby] .seg button{color:var(--lobby-mute)}
 #portal-entry .orb-stage[data-lobby] .seg button:hover,#portal-entry .orb-stage[data-lobby] .seg button[aria-selected="true"]{color:var(--lobby-ink)}
 #portal-entry .orb-stage[data-lobby] .seg button:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
-#portal-entry .orb-stage[data-lobby] .seg .jelly{box-shadow:0 1px 1px rgba(17,17,19,.07),0 8px 16px -9px rgba(90,64,0,.55),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06)}
+#portal-entry .orb-stage[data-lobby] .seg .jelly{box-shadow:0 1px 1px rgba(17,17,19,.07),0 8px 16px -9px rgba(17,17,20,.28),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(17,17,19,.06)}
 #portal-entry .orb-stage[data-lobby] .seg-dot{background:var(--lobby-ink)}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .seg .jelly{background:#F3F1EC;box-shadow:0 1px 1px rgba(0,0,0,.4),0 8px 16px -9px rgba(0,0,0,.9),inset 0 1px 0 #fff}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .seg .jelly::before{opacity:.5}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .seg button[aria-selected="true"]{color:#0B0B0D}
+#portal-entry .orb-stage[data-lobby][data-lobby-theme="dark"] .seg button[aria-selected="true"] .seg-dot{background:#0B0B0D}
 /* 뒤 카드는 지갑처럼 같은 폭으로 위로 쌓이고, 뒤로 갈수록 아주 조금 줄어든다(대각선으로 밀지 않는다) */
 #portal-entry .todo-back{position:absolute;left:0;right:0;top:0;height:140px;display:flex;align-items:flex-start;gap:12px;padding:16px 22px 0 18px;
-  background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);color:var(--lobby-label);border-radius:24px;box-shadow:var(--lobby-lift);
+  background:var(--lobby-back);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);color:var(--lobby-label);border-radius:24px;box-shadow:var(--lobby-lift);
   font:600 14.5px/1.2 var(--orb-sans);letter-spacing:-.012em;transform-origin:50% 0;
-  transform:translateY(calc(var(--k) * -50px)) scale(calc(1 - var(--k) * .035));z-index:calc(10 - var(--k));animation:solio-back-in .45s cubic-bezier(.2,.7,.2,1) both}
+  transform:translateY(calc(var(--k) * -46px)) scale(calc(1 - var(--k) * .035));z-index:calc(10 - var(--k));animation:solio-back-in .45s cubic-bezier(.2,.7,.2,1) both}
+/* 뒤 카드는 한 장만 보인다(시안 A · B). 둘째부터는 머리 줄과 겹치므로 세우지 않는다 */
+#portal-entry .todo-back:nth-child(n+2){display:none}
+#portal-entry .todo-back{border:1px solid var(--lobby-hair)}
 #portal-entry .todo-back b{width:18px;text-align:right;font:600 12px/1.45 'Inter Tight',var(--orb-sans);letter-spacing:-.01em;color:var(--lobby-label3);font-variant-numeric:tabular-nums}
 #portal-entry .todo-back span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #portal-entry .todo-back em{font:500 12.5px/1.45 'Inter Tight',var(--orb-sans);font-style:normal;color:var(--lobby-label2);white-space:nowrap}
@@ -176,7 +264,7 @@ html[data-motion="reduced"] #portal-entry .todo-back{animation:none}
   #portal-entry .orb-stage[data-lobby="todo"]{--tc-left:16px;--tc-right:16px}
   #portal-entry .orb-stage[data-lobby="todo"] .todo-foot .todo-left{margin-left:0;flex-basis:100%}
   #portal-entry .orb-stage[data-lobby="todo"] .room-todo{padding:24px 22px 20px}
-  #portal-entry .todo-back{transform:translateY(calc(var(--k) * -44px)) scale(calc(1 - var(--k) * .04))}
+  #portal-entry .todo-back{transform:translateY(calc(var(--k) * -42px)) scale(calc(1 - var(--k) * .04))}
 }
 @media (max-height:620px){
   #portal-entry [data-layer="ask"]{--lan:96px}
@@ -184,8 +272,8 @@ html[data-motion="reduced"] #portal-entry .todo-back{animation:none}
 }
 /* 낮은 창: 사원증을 줄여 초대 코드 칸까지 창 안에 둔다(Fable F3: 640×453에서 잘렸다). 카드 화면은 뒤 카드가 「SOLIO」 이름 단추에 닿지 않게 카드를 내리고 간격을 줄인다(Fable F4) */
 @media (max-height:760px){
-  #portal-entry .orb-stage[data-lobby="todo"]{--tc-top:clamp(206px,30vh,262px)}
-  #portal-entry .todo-back{transform:translateY(calc(var(--k) * -42px)) scale(calc(1 - var(--k) * .035))}
+  #portal-entry .orb-stage[data-lobby="todo"]{--tc-top:clamp(112px,16vh,124px)}
+  #portal-entry .todo-back{transform:translateY(calc(var(--k) * -40px)) scale(calc(1 - var(--k) * .035))}
 }
 @media (max-height:560px){
   #portal-entry [data-layer="ask"]{--lan:44px}
@@ -195,8 +283,7 @@ html[data-motion="reduced"] #portal-entry .todo-back{animation:none}
   #portal-entry [data-layer="ask"] .ask-ways{margin-top:14px}
   #portal-entry [data-layer="ask"] .badge-f{margin-top:12px;padding-top:10px}
   #portal-entry [data-layer="ask"] .lobby-more{margin-top:14px;gap:10px}
-  #portal-entry .orb-stage[data-lobby="todo"]{--tc-top:clamp(160px,34vh,206px)}
-  #portal-entry .todo-back:nth-child(3){display:none}
+  #portal-entry .orb-stage[data-lobby="todo"]{--tc-top:112px}
 }
 /* 솔리오 「시스템 건강」(12-02). 검정 구 결(검정 바탕, 흰 글, 1px 선)을 그대로 두고 두 가지만 더한다:
    누른 뒤의 한 줄은 비면 자리를 접고(낭독기가 새 글을 놓치지 않게 숨기지는 않는다), 줄 안의 몫 선은 이름 아래 한 줄을 다 쓴다 */

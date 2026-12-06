@@ -575,3 +575,49 @@ test('R2-N2-P2-2: 저장하는 동안 고르는 칸과 「바꾸기」를 잠근
     for (const b of all) assert.deepEqual([b.disabled, b.getAttribute('aria-disabled')], saving ? [true, 'true'] : [false, null]);
   }
 });
+
+/* ── 12-06 로비 리디자인: 계획서 놓는 자리와 마치는 줄 ── */
+test('K47: 계획서를 놓을 수 있을 때 계획서 단계는 점선 상자 하나에 그림, 안내, 「파일 고르기」를 함께 세우고, 읽는 동안에는 상자 없이 단추만 남는다', async () => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { firstrunNodes, FIRSTRUN_DROP } = await import('../renderer/solio-firstrun-view.mjs');
+  const { document } = createMiniWindow();
+  const host = document.createElement('div');
+  host.append(...firstrunNodes(document, firstrunScene({ plan: bizEmpty(), pc: pcOf(), features: {} })));
+  const plan = host.querySelector('[data-step="plan"]'), drop = plan.querySelector('[data-fr-drop]');
+  assert.ok(plan.className.includes('has-drop'));
+  assert.ok(drop, '놓는 자리가 선다');
+  assert.equal(drop.querySelector('.fr-drop-ic').getAttribute('aria-hidden'), 'true');
+  assert.equal(drop.querySelector('.fr-drop-t').textContent, FIRSTRUN_DROP.say + FIRSTRUN_DROP.kinds);
+  const pick = drop.querySelector('[data-orb-arg="plan-pick"]');
+  assert.ok(pick, '「파일 고르기」는 상자 안에 있다');
+  assert.equal(pick.getAttribute('aria-label'), '사업계획서 파일 고르기');
+  assert.equal(plan.querySelectorAll('[data-orb-arg="plan-pick"]').length, 1, '단추는 하나뿐이다');
+  for (const w of Object.values(FIRSTRUN_DROP)) assert.ok(!/[·—]/.test(w), w);
+  // 안내한 형식은 판별기가 실제로 받는 것이고, 받지 않는 옛 워드(.doc)를 약속하지 않는다(GPT 검수 GA5)
+  assert.equal(FIRSTRUN_DROP.kinds, 'HWP, HWPX, DOCX, PDF 파일을 읽습니다');
+  const { createRequire } = await import('node:module');
+  const { PLAN_EXTENSIONS } = createRequire(import.meta.url)('../src/office-feature-bizplan.cjs');
+  for (const ext of ['.hwp', '.hwpx', '.docx', '.pdf']) assert.ok(PLAN_EXTENSIONS.includes(ext), ext);
+  assert.ok(!PLAN_EXTENSIONS.includes('.doc'));
+  assert.ok(!/워드|\bDOC\b/.test(FIRSTRUN_DROP.kinds));
+  // 다른 단계에는 놓는 자리가 없다
+  assert.equal(host.querySelector('[data-step="pc"] [data-fr-drop]'), null);
+  // 읽는 동안: 상자 없이 단추만(누를 수 없다)
+  const busy = document.createElement('div');
+  busy.append(...firstrunNodes(document, firstrunScene({ plan: bizEmpty(), planReading: true, pc: pcOf(), features: {} })));
+  assert.equal(busy.querySelector('[data-fr-drop]'), null);
+  assert.equal(busy.querySelector('[data-step="plan"] > [data-orb-arg="plan-pick"]').getAttribute('aria-disabled'), 'true');
+});
+
+test('12-06: 마치는 줄은 1px 선과 16px 여백으로 단계와 나뉘고, 창 아래에 남을 때도 카드와 같은 불투명 면이라 아래 글이 비치지 않으며, 크림색이나 노랑을 칠하지 않는다', () => {
+  const css = fs.readFileSync(new URL('../renderer/solio-firstrun.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(plain, /#portal-entry \.fr-acts\{[^}]*margin:18px -36px -26px;padding:16px 36px 24px;border-top:1px solid var\(--lobby-hair\);[^}]*background:var\(--lobby-card\)\}/);
+  assert.ok(plain.includes('#portal-entry .orb-stage[data-lobby="todo"] .fr-acts{position:sticky;bottom:-56px;z-index:2}'));
+  assert.ok(!/linear-gradient\(rgba\(255,250,233/.test(plain), '반투명 띠는 없다');
+  assert.ok(!/255,250,233|FED027|90,64,0/i.test(plain), '노랑 위 크림색과 노란 그림자를 하드코딩하지 않는다');
+  const lobby = fs.readFileSync(new URL('../renderer/solio-lobby.css', import.meta.url), 'utf8');
+  assert.ok(lobby.includes('--lobby-card:#FFFFFF;') && lobby.includes('--lobby-card:#141417;'), '두 테마 모두 불투명 카드 면이 있다');
+  assert.ok(plain.includes('#portal-entry .fr.dragging .fr-drop{border-style:solid;border-color:var(--lobby-ink)'), '끌어 올리면 놓는 자리가 또렷해진다');
+  assert.ok(plain.includes('#portal-entry .fr-drop{display:flex;align-items:center;gap:14px;margin:12px 0 2px;padding:12px 14px 12px 16px;border:1px dashed'));
+});

@@ -65,7 +65,7 @@ export function createIdeaView(taskHost, win) {
     typeof api?.ideaCancel !== 'function' ||
     typeof api?.ideaResume !== 'function'
   ) {
-    return { render() {}, dispose() {} };
+    return { render() {}, open: () => false, dispose() {} };
   }
 
   const cssHref = new URL('./office-idea-view.css', import.meta.url).href;
@@ -90,7 +90,8 @@ export function createIdeaView(taskHost, win) {
   const summary = el('summary', 'summary', '아이디어 띵킹');
   const body = el('div', 'body');
   const intro = el('p', 'intro', "이 컴퓨터의 로컬 AI 직원 두 명이 각자 답하면 팀장이 이름을 가린 채 비교해 추천합니다.");
-  const fixedTeam = el('p', 'team-fixed', "기획 직원과 실행 직원, 팀장 모두 같은 qwen3.8:27b 로컬 모델에서 따로 열리는 대화입니다.");
+  // 처음 빈 화면에는 내부 모델 이름(qwen3.8:27b)을 날것으로 두지 않는다. 실제 모델 이름은 회의가 열린 뒤 직원 줄에 선다(GPT 검수 GA6)
+  const fixedTeam = el('p', 'team-fixed', "기획 직원과 실행 직원, 팀장이 이 PC에 설치된 같은 로컬 AI 모델에서 저마다 따로 대화합니다.");
   const errBox = el('p', 'error');
   errBox.setAttribute('role', 'alert');
   const statusBox = el('section', 'status');
@@ -420,6 +421,15 @@ export function createIdeaView(taskHost, win) {
         syncControls();
         void loadSnapshot();
       }
+    },
+    /* 원클릭 허브 · Ctrl+K의 「아이디어 정리」: 보이는 패널을 펼치고 주제 칸(없으면 패널 머리)에 초점을 둔다. 보이지 않으면 false */
+    open() {
+      if (disposed || !visible || panel.hidden) return false;
+      panel.open = true;
+      try { panel.scrollIntoView?.({ block: 'nearest' }); } catch { /* 자리는 사람이 옮길 수 있다 */ }
+      const target = !form.hidden && !topicInput.disabled ? topicInput : summary;
+      try { target.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ }
+      return true;
     },
     dispose() {
       if (disposed) return;

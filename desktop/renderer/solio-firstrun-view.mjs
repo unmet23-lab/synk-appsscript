@@ -1,5 +1,5 @@
 /* 솔리오 「처음 안내」 카드의 화면(장면은 solio-firstrun.mjs, 겉은 solio-firstrun.css).
-   첫 화면 카드 더미(orb-face-view.mjs의 「한 번에 처리」) 맨 앞에 앞 카드 대신 선다. 노란 로비 위의 흰 유리 카드, 먹색 단추 하나다.
+   첫 화면 카드 더미(orb-face-view.mjs의 「한 번에 처리」) 맨 앞에 앞 카드 대신 선다. 로비(라이트 또는 다크) 위의 카드 한 장, 꽉 찬 단추 하나다.
    단추는 data-orb-act="firstrun"과 낱말(data-orb-arg)만 넘기고, 누름은 얼굴 화면의 클릭 한 곳이 컨트롤러로 보낸다.
    끌어 놓은 계획서 파일만 onDrop으로 넘긴다(경로는 preload가 그 파일에서 읽는다, solio-bizplan-view.mjs와 같다).
    고르는 줄은 젤리 알약이다: 회색 홈 하나 안에 고른 칸만 흰 알약이고, 고르면 앞쪽 끝이 먼저 닿으며 옮겨 간다(유호님 11-27). 움직임을 줄이면 바로 옮긴다 */
@@ -26,17 +26,26 @@ function pickOf(doc, p, saving = false) {
       o.label, o.rec ? [' ', h(doc, 'small', {}, '추천')] : null)));
 }
 
+/* 사업계획서를 놓는 자리(12-06, 카본 맹검 K47). 점선 상자 하나에 파일 그림, 한 줄 안내, 「파일 고르기」가 같이 선다. 끌어 올리면 카드의 dragging이 상자를 또렷하게 한다 */
+/* 받는 형식은 사업계획서 판별기(desktop/src/office-feature-bizplan.cjs PLAN_EXTENSIONS)와 같다. 옛 워드(.doc)는 받지 않으므로 「워드」라고 넓게 말하지 않는다(GPT 검수 GA5) */
+export const FIRSTRUN_DROP = Object.freeze({ say: '계획서 파일을 여기에 끌어다 놓으세요', kinds: 'HWP, HWPX, DOCX, PDF 파일을 읽습니다' });
 function stepOf(doc, s, saving = false) {
-  return h(doc, 'li', { class: 'fr-step' + (s.img ? ' has-img' : '') + (s.busy ? ' busy' : ''), 'data-step': s.id },
+  // 단추 이름이 이미 단계 이름으로 시작하면(「사업계획서 열기」) 겹쳐 읽지 않는다(검수 A6). 읽는 동안은 자리와 초점을 지키고 누름만 막는다
+  const link = s.act ? act(doc, s.act.id, s.act.label, 'fr-link', { 'aria-label': s.act.label.startsWith(s.name) ? s.act.label : s.name + ' ' + s.act.label, 'aria-disabled': s.act.off ? 'true' : null }) : null;
+  const drop = s.id === 'plan' && !!s.drop;
+  return h(doc, 'li', { class: 'fr-step' + (s.img ? ' has-img' : '') + (drop ? ' has-drop' : '') + (s.busy ? ' busy' : ''), 'data-step': s.id },
     h(doc, 'span', { class: 'fr-no', 'aria-hidden': 'true' }, s.no),
     h(doc, 'div', { class: 'fr-body' },
       h(doc, 'p', { class: 'fr-name' }, s.name),
       h(doc, 'p', { class: 'fr-value' }, s.value),
       s.note ? h(doc, 'p', { class: 'fr-note' }, s.note) : null,
+      drop ? h(doc, 'div', { class: 'fr-drop', 'data-fr-drop': '' },
+        h(doc, 'span', { class: 'fr-drop-ic', 'aria-hidden': 'true' }),
+        h(doc, 'p', { class: 'fr-drop-t' }, FIRSTRUN_DROP.say, h(doc, 'span', {}, FIRSTRUN_DROP.kinds)),
+        link) : null,
       s.pick ? pickOf(doc, s.pick, saving) : null),
     s.img ? h(doc, 'img', { class: 'fr-img', src: s.img.src, alt: s.img.alt, width: '120', height: '80', decoding: 'async', draggable: 'false' }) : null,
-    // 단추 이름이 이미 단계 이름으로 시작하면(「사업계획서 열기」) 겹쳐 읽지 않는다(검수 A6). 읽는 동안은 자리와 초점을 지키고 누름만 막는다
-    s.act ? act(doc, s.act.id, s.act.label, 'fr-link', { 'aria-label': s.act.label.startsWith(s.name) ? s.act.label : s.name + ' ' + s.act.label, 'aria-disabled': s.act.off ? 'true' : null }) : null);
+    drop ? null : link);
 }
 
 /* 장면 한 장을 그릴 마디들. 맨 위 문장(낭독기가 먼저 읽는다) → 단계 → 「이대로 시작」 · 「바꾸기」와 작은 글.

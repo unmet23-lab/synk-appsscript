@@ -195,6 +195,47 @@ test('얼굴: 계기판과 지도가 함께 있으면 지도 탭이 먼저이고
   assert.equal(wf().map.columns[1].cards[0].model, 'Gemini 4 Neon');
 });
 
+test('얼굴: Ctrl+K 팔레트나 커뮤니티 방이 서 있는 동안 계기판 네이티브 화면을 내리고, 닫히면 곧바로 제자리로 돌린다(GPT 검수 GA3)', async t => {
+  const { createOrbFaceController, ORB_RETURNING_KEY } = await import('../renderer/orb-face.mjs');
+  const scenes = [], placed = [];
+  const view = new Proxy({ scenes, top: 104, covered: false }, { get: (o, k) => (k in o ? o[k] : k === 'render' ? sc => { scenes.push(sc); } : k === 'workflowBoardTop' ? () => o.top : k === 'workflowBoardBottom' ? () => 0
+    : k === 'coversNative' ? () => o.covered : k === 'getInviteValue' ? () => '' : k === 'isHidden' || k === 'prefersReducedMotion' ? () => false : ['intro', 'move', 'dive', 'arrive'].includes(k) ? () => Promise.resolve() : () => {}) });
+  const store = new Map([[ORB_RETURNING_KEY, '1']]);
+  const storage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+  const ok = () => ({ ok: true });
+  const b = bridge();
+  const options = { initialState: { status: 'restoring' }, solioWorkflow: b.api,
+    workflowBoard: { snapshot: async () => ({ ok: true, available: true, ready: true, summary: null, scannedAt: null }), place: async p => { placed.push(p); return { ok: true }; } },
+    onSignIn: ok, onSignUp: ok, onCancelSignIn: ok, onRetry: ok, onSwitchAccount: ok, onEnterDefault: ok, onSelectWorkspace: ok, onRetryWorkspace: ok, onInvite: ok, onCancelInvite: ok, onOpenLegacy: ok, onSignOut: ok,
+    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }), onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }), onOpenSpace: dest => ({ ok: true, destination: dest }) };
+  const env = { storage, setTimeout: fn => setTimeout(fn, 0), clearTimeout: id => clearTimeout(id), setInterval: () => 0, clearInterval: () => {} };
+  const f = createOrbFaceController({ view, options, env });
+  t.after(() => f.dispose());
+  const settle = async (n = 20) => { for (let i = 0; i < n; i++) { await new Promise(setImmediate); if (i % 3 === 2) await new Promise(r => setTimeout(r, 2)); } };
+  await settle();
+  f.setState({ status: 'signed-in', accountKey: 'acct-owner', generation: 1 });
+  await settle(30);
+  f.handle('prog', 'workflows'); await settle();
+  f.handle('workflow-map', { act: 'wf-tab', arg: 'board' }); await settle();
+  assert.deepEqual(placed.at(-1), { shown: true, top: 104 });
+  // 팔레트가 열렸다고 화면이 알린다
+  view.covered = true;
+  assert.equal(f.handle('native-cover', true), true);
+  await settle();
+  assert.deepEqual(placed.at(-1), { shown: false, top: 0 }, '팔레트 위에 계기판이 그려지지 않는다');
+  // 열린 동안 다시 그려도 내린 채다
+  f.handle('workflow-board-place'); await settle();
+  assert.deepEqual(placed.at(-1), { shown: false, top: 0 });
+  view.covered = false;
+  f.handle('native-cover', false); await settle();
+  assert.deepEqual(placed.at(-1), { shown: true, top: 104 }, '닫히면 곧바로 되돌아온다');
+  const v = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
+  assert.match(v, /onToggle: open => \{ if \(!disposed\) onAction\('native-cover', open\); \}/, '팔레트가 열고 닫을 때 알린다');
+  assert.match(v, /coversNative: \(\) => pkView\.isOpen\(\) \|\| cmRoom\.isOpen\(\)/);
+  const ctl = fs.readFileSync(new URL('../renderer/orb-face.mjs', import.meta.url), 'utf8');
+  assert.equal((ctl.match(/!talkAs && !nativeCovered\(\)/g) || []).length, 2, '백업 엔진 화면과 계기판 둘 다 내린다');
+});
+
 /* ── 12-04 1차 검수 회귀 ── */
 const defer = () => { let give; const p = new Promise(r => { give = r; }); return { p, give }; };
 
