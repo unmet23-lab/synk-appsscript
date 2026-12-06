@@ -160,7 +160,7 @@
     "means.4": "이제 나도\n마구 눌러 댄다!",
     "means.5": "미안!",
     "means.6": "빨리빨리 해!",
-    "endLine": "이번엔 그 친구가 급할 차례!",
+    "endLine": "새 친구도 급해졌네!",
     "hello": "빨리빨리 — 이 편의 낱말"
   },
   "lang": "vi",
@@ -209,8 +209,8 @@
     52,
     62
   ],
-  "endLine": "Đến lượt bạn ấy vội!",
-  "endSize": 56,
+  "endLine": "Bạn mới cũng vội rồi!",
+  "endSize": 52,
   "coverAt": 13.4,
   "hello": "Ppalli-ppalli,",
   "helloName": "베트남!",
