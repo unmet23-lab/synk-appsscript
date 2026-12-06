@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f7f4">
+<meta name="synk-visit-scope" content="excluded">
+<meta name="description" content="호텔 프런트와 해외영업 무역의 하루를 4막 동안 경영해 보며, 이 일이 지키는 가치와 1층 신입부터 4층 고점까지의 성장 길을 미리 겪어 보는 SYNK PATH 체험이에요.">
+<title>SYNK PATH 가치 경영 체험</title>
+<link rel="icon" href="../../assets/logo-path-320.webp">
+<link rel="preload" href="../../assets/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./sim.css">
+<script type="module" src="./sim-app.mjs"></script>
+</head>
+<body data-phase="intro" data-job="hotel-front">
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="/study-abroad/" aria-label="SYNK PATH 소개"><img src="../../assets/logo-path-320.webp" alt="SYNK PATH" width="320" height="108"></a>
+    <nav class="bar-nav" aria-label="체험">
+      <a href="../">일터 고르기</a>
+      <a href="./" aria-current="page">가치 경영 체험</a>
+      <a href="../../interview/film/rehearsal.html">면접 연습</a>
+    </nav>
+    <span class="beta">초기 시험판</span>
+  </div>
+</header>
+<p class="sim-status" id="sim-status" role="status" hidden></p>
+<main class="sim" id="sim">
+  <section class="stage-col" aria-label="입체 무대">
+    <div class="stage-box">
+      <div class="stage-wrap">
+        <div class="stage" id="stage"></div>
+        <div class="stage-tools">
+          <div class="job-pills" id="job-pills" role="group" aria-label="일터 고르기"><span class="jelly" aria-hidden="true"></span></div>
+          <div class="stage-buttons">
+            <button type="button" class="tool-btn" id="vr-btn" hidden>VR로 하기</button>
+            <button type="button" class="tool-btn" id="sound-btn" data-sound="off">소리 켜기</button>
+          </div>
+        </div>
+        <div class="floor-pick" id="floor-pick" role="group" aria-label="커리어 타워 층 고르기"></div>
+      </div>
+      <article class="floor-card" id="floor-card" aria-live="polite"></article>
+    </div>
+    <p class="vr-note" id="vr-note"></p>
+  </section>
+  <section class="panel" id="panel" aria-label="가치 경영 패널">
+    <div class="view-intro" id="view-intro">
+      <div id="intro-body"></div>
+      <div class="intro-foot">
+        <label class="lang" for="lang"><span>모국어 도움말</span><select id="lang"></select></label>
+      </div>
+    </div>
+    <div class="view-play" id="view-play" hidden>
+      <div class="play-strip" id="play-strip"></div>
+      <article class="play-card" id="play-card" tabindex="-1" aria-live="polite"></article>
+    </div>
+    <div class="view-summary" id="view-summary" hidden>
+      <h1 class="summary-title" tabindex="-1">오늘의 결산</h1>
+      <div class="tabs" id="summary-tabs" role="tablist" aria-label="결산 세 장"></div>
+      <div class="summary-body" id="summary-body" role="tabpanel"></div>
+      <div class="actions" id="summary-actions"></div>
+    </div>
+  </section>
+</main>
+<div class="print-sheet" id="print-sheet"></div>
+</body>
+</html>

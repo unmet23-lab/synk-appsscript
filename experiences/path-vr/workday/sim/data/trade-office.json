@@ -1,0 +1,602 @@
+{
+  "schemaVersion": 1,
+  "jobId": "trade-office",
+  "title": "해외영업과 무역",
+  "role": "해외영업과 무역 사무원",
+  "minutes": 5,
+  "updatedAt": "2026-12-06",
+  "valueProposition": {
+    "headline": "국경 너머의 약속을 숫자와 서류로 현실로 만드는 사람",
+    "customerGets": "바다 건너 한국 파트너에게 다음 분기를 맡겨도 된다는 확신",
+    "myGrowth": "생산, 물류, 원가, 협상을 한눈에 꿰뚫는 글로벌 사업 감각과 위기 해결력",
+    "myAttitude": "나쁜 소식일수록 대안과 함께 먼저 알리는 신뢰, 말보다 기록으로 남기는 정확함",
+    "moneyWarning": "급여 숫자보다 이 일이 지키는 것을 먼저 보세요. 1층 급여는 2026년 12월 6일 공고 표본과 E-7-1 기준이고, 2층부터 4층은 중견기업과 대기업 업계 참고치라 회사 규모와 품목에 따라 차이가 커요.",
+    "hints": {
+      "en": "The person who turns promises across borders into reality with numbers and documents.",
+      "mn": "Хил дамнасан амлалтыг тоо, бичиг баримтаар бодит болгодог хүн.",
+      "vi": "Người biến lời hứa xuyên biên giới thành hiện thực bằng con số và chứng từ."
+    }
+  },
+  "metrics": [
+    {
+      "id": "customer",
+      "label": "바이어 신뢰",
+      "role": "거래처가 우리에게 다음 주문을 맡기는 확신",
+      "colorKey": "customer",
+      "start": 65,
+      "hints": { "en": "Buyer trust", "mn": "Худалдан авагчийн итгэл", "vi": "Niềm tin của người mua" }
+    },
+    {
+      "id": "trust",
+      "label": "거래 정확도",
+      "role": "인코텀즈, 선적 서류, 무료 기간을 놓치지 않는 정확함",
+      "colorKey": "trust",
+      "start": 65,
+      "hints": { "en": "Deal accuracy", "mn": "Гэрээний нарийвчлал", "vi": "Độ chính xác giao dịch" }
+    },
+    {
+      "id": "energy",
+      "label": "사내 협업과 지속력",
+      "role": "생산과 품질팀을 설득하고, 시차 속에서도 오래 버티는 힘",
+      "colorKey": "energy",
+      "start": 70,
+      "hints": { "en": "Teamwork and stamina", "mn": "Хамтын ажиллагаа ба тэсвэр", "vi": "Phối hợp nội bộ và sức bền" }
+    }
+  ],
+  "careerTower": [
+    {
+      "floor": 1,
+      "title": "주니어 해외영업(무역 사원)",
+      "years": "1~3년 차",
+      "payNote": "연 3,300만~3,600만 원대, E-7-1 2026년 기준 연 3,112만 원 이상",
+      "paySourceNote": "2026년 12월 6일 공개 채용공고 표본 58건과 2026년 E-7-1 임금 기준을 따로 적었어요.",
+      "authority": "견적서(PI) 작성, 선적 서류 준비, 포워더 부킹",
+      "deskUpgrade": "오피스 책상, 모니터, 인코텀즈 차트, 서류함",
+      "coreSkill": "인코텀즈로 비용과 위험 나누기, 말로 받은 지시를 글로 남기기",
+      "isPeak": false,
+      "hints": { "en": "Junior overseas sales / trade staff (years 1-3)", "mn": "Гадаад борлуулалт, худалдааны залуу ажилтан (1-3 жил)", "vi": "Nhân viên kinh doanh quốc tế / thương mại (năm 1-3)" }
+    },
+    {
+      "floor": 2,
+      "title": "담당 시장 시니어(과장)",
+      "years": "5~9년 차",
+      "payNote": "연 5,000만~8,500만 원대",
+      "paySourceNote": "중견기업과 대기업 업계 참고치예요. 회사 규모와 품목에 따라 차이가 커요.",
+      "authority": "담당 국가의 거래처 관리, 선적 일정과 서류 최종 확인",
+      "deskUpgrade": "듀얼 모니터의 항로 화면과 서류 대조 화면, 세계 시계",
+      "coreSkill": "선적 서류 대조, 생산 지연과 롤오버 사이 조율",
+      "isPeak": false,
+      "hints": { "en": "Market senior / manager (years 5-9)", "mn": "Зах зээлийн ахлах / менежер (5-9 жил)", "vi": "Chuyên viên cấp cao thị trường / trưởng phòng (năm 5-9)" }
+    },
+    {
+      "floor": 3,
+      "title": "해외 주재원, 핵심 거래처 총괄",
+      "years": "8~14년 차",
+      "payNote": "국내 연 7,000만~1억 원 이상, 파견 때 체재 수당 별도",
+      "paySourceNote": "중견기업과 대기업 업계 참고치예요. 회사 규모와 파견 국가에 따라 차이가 커요.",
+      "authority": "단가와 결제 조건 협상, 품질 클레임 해결 방향 결정",
+      "deskUpgrade": "지구본과 컨테이너 모형",
+      "coreSkill": "단가 압박을 조건 교환으로 바꾸기, 시차 속 우선순위 정하기",
+      "isPeak": false,
+      "hints": { "en": "Expat manager / key account lead (years 8-14)", "mn": "Гадаадад суугаа менежер / гол харилцагчийн ахлагч (8-14 жил)", "vi": "Quản lý biệt phái / phụ trách khách hàng chủ chốt (năm 8-14)" }
+    },
+    {
+      "floor": 4,
+      "title": "해외법인장 또는 글로벌 영업본부장",
+      "years": "15년 차 이후",
+      "payNote": "연 1억 중후반~3억 원 이상",
+      "paySourceNote": "중견기업과 대기업 임원 업계 참고치예요. 회사 규모, 지역, 성과에 따라 차이가 커요.",
+      "authority": "해외 거래 구조와 장기 계약, 현지 파트너 선택",
+      "deskUpgrade": "항구가 내려다보이는 넓은 창과 임원 데스크 조명",
+      "coreSkill": "단기 마진보다 오래 갈 신뢰 네트워크를 고르는 결정",
+      "isPeak": true,
+      "peakExtension": "본부장 다음에는 여러 나라를 맡는 해외사업 총괄이나, 쌓아 온 거래처 네트워크로 직접 무역 회사를 세우는 창업으로 이어져요. 유학생은 E-7 계열 비자 요건을 지원할 때의 법무부 안내로 다시 확인해요.",
+      "hints": { "en": "Overseas branch head / global sales director (peak)", "mn": "Гадаад салбарын дарга / дэлхийн борлуулалтын захирал (оргил)", "vi": "Giám đốc chi nhánh nước ngoài / giám đốc kinh doanh toàn cầu (đỉnh)" }
+    }
+  ],
+  "acts": [
+    {
+      "id": "act-1-terms-check",
+      "floor": 1,
+      "title": "첫 견적과 거래 조건",
+      "shiftLabel": "월요일 오전 9시 20분",
+      "lighting": "morning",
+      "pressureTag": "바이어 회신 기한 오늘 오후 3시",
+      "task": {
+        "id": "fob-to-cif",
+        "toolTitle": "인코텀즈 비교표(부산항 출발, 호찌민항 도착)",
+        "toolKind": "paper",
+        "rows": [
+          ["항목", "FOB 부산", "CIF 호찌민"],
+          ["바다 운임", "바이어 몫", "우리 몫"],
+          ["적하보험", "바이어 몫", "우리 몫"],
+          ["위험이 넘어가는 곳", "부산항 배 위", "부산항 배 위"]
+        ],
+        "note": "바이어가 FOB 부산 조건을 CIF 호찌민으로 바꿔 달라고 메일을 보냈어요.",
+        "prompt": "CIF로 바꾸면 우리 회사가 새로 맡는 것을 고르세요.",
+        "recordLabel": "FOB에서 CIF로 바뀔 때 운임, 보험, 위험 나누기",
+        "hints": {
+          "en": "Choose what our company newly takes on if we switch to CIF.",
+          "mn": "CIF болгон өөрчилбөл манай компани шинээр юуг хариуцахыг сонгоно уу.",
+          "vi": "Chọn những gì công ty ta phải nhận thêm khi đổi sang CIF."
+        },
+        "options": [
+          {
+            "id": "risk-too",
+            "label": "운임과 보험은 물론, 호찌민항에 닿을 때까지의 위험도 모두 우리가 진다",
+            "correct": false,
+            "feedback": "CIF에서도 위험은 부산항 배 위에서 넘어가요. 도착까지 위험을 진다고 쓰면 사고 때 책임이 꼬여요. 선배는 「C로 시작하면 돈과 위험이 넘어가는 곳이 달라요」라고 알려 줘요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "We also carry all risk until Ho Chi Minh.", "mn": "Хо Ши Мин хүртэлх бүх эрсдэлийг бид хариуцна.", "vi": "Ta chịu cả mọi rủi ro đến TP.HCM." }
+          },
+          {
+            "id": "freight-insurance",
+            "label": "호찌민항까지 바다 운임과 적하보험료. 위험은 그대로 부산항에서 넘어간다",
+            "correct": true,
+            "feedback": "맞아요. CIF는 비용은 도착항까지 우리가 내지만, 위험은 부산항 배 위에서 바이어에게 넘어가요. 견적에 운임과 보험료를 더해 다시 보내요.",
+            "delta": { "customer": 3, "trust": 6, "energy": 3 },
+            "hints": { "en": "Sea freight and cargo insurance to Ho Chi Minh; risk still passes at Busan.", "mn": "Хо Ши Мин хүртэлх далайн тээвэр ба ачааны даатгал; эрсдэл Пусан боомтод шилжинэ.", "vi": "Cước biển và bảo hiểm hàng đến TP.HCM; rủi ro vẫn chuyển tại cảng Busan." }
+          },
+          {
+            "id": "nothing-changes",
+            "label": "이름만 바뀌고 달라지는 것은 없다",
+            "correct": false,
+            "feedback": "운임과 보험료가 우리 몫이 되는데 견적을 그대로 보내면, 배가 뜬 뒤 수백만 원을 우리가 떠안아요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "Only the name changes.", "mn": "Зөвхөн нэр нь өөрчлөгдөнө.", "vi": "Chỉ đổi tên, không gì thay đổi." }
+          }
+        ]
+      },
+      "dilemma": {
+        "id": "verbal-discount",
+        "speaker": "팀장",
+        "role": "지나가며 말로 지시하는 상사",
+        "situation": "팀장이 자리 옆을 지나가며 한마디 하고 회의에 들어가요. 어느 바이어, 어느 품목, 몇 주문까지인지 말하지 않았어요. 바이어 회신 기한은 오늘 오후 3시예요.",
+        "quote": "아, 그 베트남 건 3% 깎아 줘. 알아서 해.",
+        "recordLabel": "상사가 말로만 단가 인하를 지시했을 때",
+        "hints": {
+          "en": "Oh, give the Vietnam deal 3% off. Handle it.",
+          "mn": "Аа, тэр Вьетнамын захиалгыг 3% хямдруул. Өөрөө зохицуул.",
+          "vi": "À, giảm 3% cho đơn Việt Nam đó. Tự lo nhé."
+        },
+        "options": [
+          {
+            "id": "verbal-value",
+            "label": "견적을 바꾸기 전에 적용 바이어, 품목, 주문 범위를 적은 확인 메일을 팀장에게 보내고, 답을 받은 뒤 바이어에게 보낸다",
+            "stance": "value",
+            "sayExample": "팀장님, 방금 말씀하신 베트남 바이어 3% 인하 건을 이렇게 정리했습니다. 이번 견적서(PI) 한 건, 전 품목 기준이 맞는지 확인 부탁드립니다.",
+            "feedback": "팀장은 「바쁜데 뭘 이렇게까지」라며 귀찮아하지만 한 줄로 고쳐 답해요. 사실은 한 품목만 깎으라는 뜻이었어요. 회의 사이 답을 기다리느라 진이 빠지지만, 잘못된 견적이 나가는 걸 막았어요.",
+            "consequenceTag": "구두 지시 확인 메일",
+            "customerImpact": "바뀐 조건이 다시 뒤집히지 않는 견적",
+            "growthNote": "말보다 기록으로 남기는 습관",
+            "nextNote": "한 달 뒤 정산에서 그 메일이 유일한 근거가 돼요.",
+            "delta": { "customer": 8, "trust": 6, "energy": -8 },
+            "hints": { "en": "Before changing the quote, email the manager to confirm buyer, item and order scope, then send it.", "mn": "Үнийн саналыг өөрчлөхөөс өмнө худалдан авагч, бараа, захиалгын хүрээг баталгаажуулах имэйл илгээж, хариу авсны дараа явуулна.", "vi": "Trước khi đổi báo giá, gửi email xác nhận người mua, mặt hàng, phạm vi đơn cho trưởng nhóm rồi mới gửi." }
+          },
+          {
+            "id": "verbal-shortcut",
+            "label": "시간이 없으니 들은 그대로 전 품목 3% 인하 견적을 바로 바이어에게 보낸다",
+            "stance": "shortcut",
+            "sayExample": "Dear buyer, we can offer 3% off on all items.",
+            "feedback": "회신 기한은 지켰어요. 하지만 팀장은 한 품목만 말한 거였어요. 이미 받은 견적을 다시 올려야 해서 바이어는 「말이 바뀌는 회사」라고 느껴요.",
+            "consequenceTag": "견적 번복",
+            "customerImpact": "조건이 바뀌는 회사라는 불안",
+            "growthNote": "빠른 회신과 정확한 회신의 차이",
+            "nextNote": "바이어가 다음 견적부터 서면 확약을 따로 요구해요.",
+            "delta": { "customer": -6, "trust": -8, "energy": 8 },
+            "hints": { "en": "No time; send a 3% off quote on all items right away.", "mn": "Цаг байхгүй тул бүх бараанд 3% хямдралтай үнийн саналыг шууд илгээнэ.", "vi": "Không có thời gian, gửi ngay báo giá giảm 3% mọi mặt hàng." }
+          },
+          {
+            "id": "verbal-overreach",
+            "label": "바이어와 관계를 다지려고 내 판단으로 5%까지 깎아서 보낸다",
+            "stance": "overreach",
+            "sayExample": "We value you, so we can do 5% off this time.",
+            "feedback": "바이어는 반기지만, 5%는 팀장 지시도 회사 마진 기준도 넘어요. 승인 없는 인하라 견적을 거둬들이는 사과 메일을 써야 해요.",
+            "consequenceTag": "승인 없는 추가 인하",
+            "customerImpact": "기뻤다가 다시 줄어든 할인에 대한 실망",
+            "growthNote": "호의와 권한의 선을 구분하는 연습",
+            "nextNote": "다음 견적부터 팀장 결재가 한 단계 더 붙어요.",
+            "delta": { "customer": 6, "trust": -12, "energy": -8 },
+            "hints": { "en": "To build the relationship, cut up to 5% on my own judgment.", "mn": "Харилцаагаа бэхжүүлэхийн тулд өөрийн шийдвэрээр 5% хүртэл хямдруулна.", "vi": "Để giữ quan hệ, tự ý giảm đến 5%." }
+          }
+        ]
+      }
+    },
+    {
+      "id": "act-2-documents-sandwich",
+      "floor": 2,
+      "title": "서류 대조와 끼인 자리",
+      "shiftLabel": "수요일 오후 3시 10분",
+      "lighting": "rush",
+      "pressureTag": "선적 서류 마감 1일 전",
+      "task": {
+        "id": "draft-bl-check",
+        "toolTitle": "선적 서류 대조 화면(B/L 초안, 인보이스, 원산지증명서)",
+        "toolKind": "screen",
+        "rows": [
+          ["항목", "B/L 초안", "인보이스(C/I)", "원산지증명서(C/O)"],
+          ["받는 회사", "HCMC TRADING", "HCMC TRADING", "HCMC TRADING"],
+          ["수량", "1,200 CTNS(박스)", "1,020 CTNS(박스)", "1,020 CTNS(박스)"],
+          ["HS코드", "8516.71", "8516.71", "8516.71"],
+          ["도착항", "HO CHI MINH", "HO CHI MINH", "HO CHI MINH"]
+        ],
+        "note": "B/L 초안은 오늘 안에 포워더에게 승인해 줘야 해요. 한번 발행되면 고치는 데 비용과 시간이 들어요.",
+        "prompt": "세 서류에서 서로 다른 칸을 고르세요.",
+        "recordLabel": "B/L 초안, 인보이스, 원산지증명서를 대조해 다른 칸 찾기",
+        "hints": {
+          "en": "Choose the row where the three documents do not match.",
+          "mn": "Гурван бичиг баримтын таарахгүй мөрийг сонгоно уу.",
+          "vi": "Chọn dòng mà ba chứng từ không khớp nhau."
+        },
+        "options": [
+          {
+            "id": "quantity",
+            "label": "수량 (B/L 초안 1,200 박스, 인보이스와 원산지증명서 1,020 박스)",
+            "correct": true,
+            "feedback": "맞아요. B/L 초안의 수량이 틀렸어요. 승인 전에 포워더에게 수정을 요청해서, 도착항 통관이 멈추고 항구 무료 보관 기간(Free Time)이 넘어가는 일을 막았어요.",
+            "delta": { "customer": 3, "trust": 6, "energy": 3 },
+            "hints": { "en": "Quantity (1,200 on draft B/L vs 1,020 on invoice and C/O)", "mn": "Тоо хэмжээ (B/L ноорог 1,200, нэхэмжлэх ба C/O 1,020)", "vi": "Số lượng (B/L nháp 1.200, hóa đơn và C/O 1.020)" }
+          },
+          {
+            "id": "hs-code",
+            "label": "HS코드",
+            "correct": false,
+            "feedback": "HS코드는 세 서류 모두 8516.71로 같아요. 진짜 틀린 곳은 수량이었고, 그대로 승인했다면 도착항에서 통관이 멈췄을 거예요. 선배는 「숫자 칸부터 손가락으로 짚어요」라고 말해요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "HS code", "mn": "HS код", "vi": "Mã HS" }
+          },
+          {
+            "id": "all-same",
+            "label": "다 같으니 바로 승인한다",
+            "correct": false,
+            "feedback": "B/L 초안의 수량이 1,200으로 달라요. 그대로 승인하면 바이어가 물건을 찾지 못하고 하루 몇십만 원씩 디머리지(항구 컨테이너 초과 보관료)가 쌓여요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "All the same; approve now.", "mn": "Бүгд адилхан тул шууд батална.", "vi": "Giống hết, duyệt ngay." }
+          }
+        ]
+      },
+      "dilemma": {
+        "id": "delay-rollover",
+        "speaker": "생산팀장과 선사",
+        "role": "납기를 못 맞추는 공장과 배를 미룬 선사 사이",
+        "situation": "공장은 물량의 30%가 사흘 늦는다고 하고, 선사는 배 자리가 모자라 다음 배로 미룬다(롤오버)는 메일을 보냈어요. 바이어는 아직 아무것도 몰라요.",
+        "quote": "그 납기는 못 맞춰요. 영업에서 알아서 말 잘해 줘요.",
+        "recordLabel": "공장 납기 지연과 선사 롤오버가 겹쳤을 때",
+        "hints": {
+          "en": "We can't make that deadline. Sales, just explain it nicely.",
+          "mn": "Тэр хугацааг бид гүйцээж чадахгүй. Борлуулалтынхан өөрсдөө сайхан тайлбарла.",
+          "vi": "Hạn đó không kịp đâu. Bên kinh doanh tự giải thích khéo nhé."
+        },
+        "options": [
+          {
+            "id": "delay-value",
+            "label": "바이어에게 오늘 먼저 알리고, 준비된 70%는 다음 배로, 급한 물량은 일부 항공으로 나누는 대안과 비용을 함께 내민다",
+            "stance": "value",
+            "sayExample": "We have a delay and want you to hear it from us first. Here are two options with costs: 70% by the next vessel and the urgent part by air.",
+            "feedback": "바이어는 실망하지만 「먼저 말해 줘서 고맙다」며 항공 분할을 골라요. 생산팀, 선사, 바이어를 오가며 하루가 다 가고 기운이 크게 빠져요.",
+            "consequenceTag": "선제 알림과 분할 선적",
+            "customerImpact": "나쁜 소식에도 계획을 세울 수 있는 시간",
+            "growthNote": "나쁜 소식을 대안과 함께 먼저 전하는 신뢰",
+            "nextNote": "바이어가 다음 분기 물량 계획을 미리 공유해 주기 시작해요.",
+            "delta": { "customer": 10, "trust": 8, "energy": -10 },
+            "hints": { "en": "Tell the buyer today first and offer options with costs: 70% next vessel, urgent part by air.", "mn": "Худалдан авагчид өнөөдөр түрүүлж хэлээд, 70%-ийг дараагийн хөлгөөр, яаралтайг агаараар гэсэн хувилбар, зардлыг санал болгоно.", "vi": "Báo người mua ngay hôm nay và đưa phương án kèm chi phí: 70% tàu sau, phần gấp đi máy bay." }
+          },
+          {
+            "id": "delay-shortcut",
+            "label": "괜히 일을 키우지 않게 바이어에게는 말하지 않고, 다음 배로 조용히 미룬 뒤 나중에 「선사 사정」이라고 한다",
+            "stance": "shortcut",
+            "sayExample": "The shipping line rolled our booking. Sorry for the inconvenience.",
+            "feedback": "오늘은 조용히 넘어갔어요. 하지만 바이어는 매장 행사 날짜를 이미 잡아 두었고, 뒤늦게 안 사실에 「왜 미리 말하지 않았냐」며 다음 주문을 경쟁사에 나눠 줘요.",
+            "consequenceTag": "늦은 통보와 주문 분산",
+            "customerImpact": "준비할 시간을 빼앗긴 바이어의 손해",
+            "growthNote": "숨긴 나쁜 소식은 더 크게 돌아온다는 것",
+            "nextNote": "다음 분기 주문량이 줄어요.",
+            "delta": { "customer": -8, "trust": -10, "energy": 8 },
+            "hints": { "en": "Don't tell the buyer; quietly push to the next vessel and blame the shipping line later.", "mn": "Худалдан авагчид хэлэхгүй, дараагийн хөлөг рүү чимээгүй хойшлуулаад, дараа нь тээвэрлэгчийг буруутгана.", "vi": "Không báo người mua, lặng lẽ dời sang tàu sau rồi đổ cho hãng tàu." }
+          },
+          {
+            "id": "delay-overreach",
+            "label": "바이어가 화낼까 봐 회사 승인 없이 전량 항공 운송과 그 비용을 우리가 모두 내겠다고 약속한다",
+            "stance": "overreach",
+            "sayExample": "Don't worry, we will send everything by air at our cost.",
+            "feedback": "바이어는 크게 반기지만, 항공 운임이 이번 주문 이익을 모두 넘어서요. 회사는 승인 없는 약속을 지킬지 말지 회의를 열어야 해요.",
+            "consequenceTag": "승인 없는 전량 항공 약속",
+            "customerImpact": "기뻤던 약속이 회사 결정으로 바뀔지 모르는 불안",
+            "growthNote": "대안의 크기와 내가 정할 수 있는 범위를 맞추는 법",
+            "nextNote": "회계팀이 손익 보고서를 다시 써요.",
+            "delta": { "customer": 4, "trust": -12, "energy": -8 },
+            "hints": { "en": "Afraid of the buyer's anger, promise to fly everything at our cost without approval.", "mn": "Худалдан авагч уурлахаас айж, зөвшөөрөлгүйгээр бүгдийг агаараар өөрийн зардлаар илгээнэ гэж амлана.", "vi": "Sợ người mua giận, tự hứa gửi toàn bộ bằng máy bay, công ty chịu phí, khi chưa được duyệt." }
+          }
+        ]
+      }
+    },
+    {
+      "id": "act-3-pressure-night",
+      "floor": 3,
+      "title": "단가 압박과 밤 11시의 메일",
+      "shiftLabel": "목요일 밤 11시 05분",
+      "lighting": "night",
+      "pressureTag": "내일 아침 바이어 회의 전 마감",
+      "task": {
+        "id": "claim-evidence",
+        "toolTitle": "품질 클레임 대조표",
+        "toolKind": "chat",
+        "rows": [
+          ["항목", "바이어가 보낸 것", "우리 출고 기록"],
+          ["불량 사진", "12장, 로트 번호 없음", "로트 A, B 두 묶음 출고"],
+          ["불량 수량", "「많다」고만 적음", "출고 검사 불량률 0.8%"],
+          ["계약의 허용 불량", "언급 없음", "2% 이내"]
+        ],
+        "note": "바이어는 불량을 이유로 10% 인하를 요구하고 있어요. 우리 쪽 기록과 맞춰 볼 근거가 아직 없어요.",
+        "prompt": "답장을 쓰기 전에 바이어에게 먼저 요청할 것을 고르세요.",
+        "recordLabel": "품질 클레임에서 로트 번호와 수량 근거를 먼저 요청하기",
+        "hints": {
+          "en": "Choose what to ask the buyer for before replying.",
+          "mn": "Хариу бичихээсээ өмнө худалдан авагчаас юу хүсэхээ сонгоно уу.",
+          "vi": "Chọn điều cần đề nghị người mua trước khi trả lời."
+        },
+        "options": [
+          {
+            "id": "accept-ten",
+            "label": "관계가 깨질까 봐 근거 없이 10% 인하부터 받아들인다",
+            "correct": false,
+            "feedback": "불량률 0.8%와 허용 2%를 확인하지 않고 10%를 내주면, 다음 클레임 때도 같은 요구가 돌아와요. 선배는 「깎아 주기 전에 숫자부터 받아요」라고 말해요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "Accept 10% off right away without evidence.", "mn": "Нотолгоогүйгээр 10% хямдралыг шууд хүлээн авна.", "vi": "Nhận giảm 10% ngay khi chưa có căn cứ." }
+          },
+          {
+            "id": "deny-all",
+            "label": "우리 공장은 문제없다고 바로 답한다",
+            "correct": false,
+            "feedback": "근거 없이 부정하면 바이어는 사진 12장을 들고 윗선에 바로 올려요. 대화의 문이 닫히고, 정말 우리 잘못이었을 때 되돌릴 길도 사라져요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "Reply at once that our factory has no problem.", "mn": "Манай үйлдвэрт асуудал байхгүй гэж шууд хариулна.", "vi": "Trả lời ngay rằng nhà máy ta không có vấn đề." }
+          },
+          {
+            "id": "ask-lot",
+            "label": "불량품의 로트 번호, 정확한 수량, 사진 전체를 요청해 우리 출고 검사 기록과 맞춰 본다",
+            "correct": true,
+            "feedback": "맞아요. 근거가 있어야 우리 잘못인지, 운송 중 파손인지, 허용 범위 안인지 가릴 수 있어요. 바이어도 숫자로 이야기하는 상대를 함부로 대하지 않아요.",
+            "delta": { "customer": 3, "trust": 6, "energy": 3 },
+            "hints": { "en": "Ask for lot numbers, exact quantity and all photos to match our inspection records.", "mn": "Гэмтэлтэй барааны лот дугаар, яг тоо, бүх зургийг хүсэж, манай гаргалтын шалгалтын бүртгэлтэй тулгана.", "vi": "Đề nghị số lô, số lượng chính xác và toàn bộ ảnh để đối chiếu hồ sơ kiểm tra xuất hàng." }
+          }
+        ]
+      },
+      "dilemma": {
+        "id": "price-pressure",
+        "speaker": "핵심 바이어 구매 책임자",
+        "role": "경쟁사 견적을 들고 온 바이어",
+        "situation": "밤 11시, 바이어가 경쟁사 견적서를 붙여 10% 인하를 요구해요. 내일 아침 그쪽 회의에서 다음 분기 공급사를 정한대요. 동료는 번역 일까지 내게 넘기고 퇴근했어요.",
+        "quote": "Your price is 10% higher than the other supplier. Cut 10% by tomorrow morning, or we move the next quarter.",
+        "recordLabel": "핵심 바이어가 밤늦게 10% 인하를 요구했을 때의 거래처 총괄 대응",
+        "hints": {
+          "en": "Your price is 10% higher than the other supplier. Cut 10% by tomorrow morning, or we move the next quarter.",
+          "mn": "Таны үнэ нөгөө нийлүүлэгчээс 10% өндөр. Маргааш өглөө гэхэд 10% хямдруулахгүй бол дараагийн улирлыг шилжүүлнэ.",
+          "vi": "Giá bên bạn cao hơn nhà cung cấp kia 10%. Giảm 10% trước sáng mai, nếu không quý sau chúng tôi chuyển đi."
+        },
+        "options": [
+          {
+            "id": "price-value",
+            "label": "경쟁 견적의 조건(품질 기준, 납기, 결제)을 근거로 묻고, 단가 대신 물량 확대나 선금 비율 같은 조건 교환을 제안한다",
+            "stance": "value",
+            "sayExample": "Thank you for being open. Could you share the quality level and lead time in that quote? If you can raise volume by 20% or pay 30% in advance, we can reduce the price by 4%.",
+            "feedback": "바이어는 「생각해 보겠다」고만 답하고, 나는 새벽까지 원가표를 다시 짜느라 녹초가 돼요. 이틀 뒤 바이어는 물량을 늘리는 조건으로 4% 인하에 서명해요.",
+            "consequenceTag": "근거 요청과 조건 교환",
+            "customerImpact": "값만이 아니라 조건 전체로 이득을 본 거래",
+            "growthNote": "압박을 조건 교환으로 바꾸는 협상 감각",
+            "nextNote": "바이어 구매팀이 우리를 「숫자로 말하는 공급사」로 적어요.",
+            "delta": { "customer": 8, "trust": 10, "energy": -8 },
+            "hints": { "en": "Ask about the rival quote's quality, lead time and payment, and offer volume or prepayment in exchange instead of a pure price cut.", "mn": "Өрсөлдөгчийн саналын чанар, хугацаа, төлбөрийн нөхцөлийг асууж, үнийн оронд тоо хэмжээ эсвэл урьдчилгааны нөхцөл солилцохыг санал болгоно.", "vi": "Hỏi chất lượng, thời gian giao, thanh toán của báo giá kia và đề nghị đổi điều kiện như tăng lượng hoặc trả trước thay vì chỉ giảm giá." }
+          },
+          {
+            "id": "price-shortcut",
+            "label": "주문을 잃을까 봐 밤에 바로 10% 인하를 수락한다고 답한다",
+            "stance": "shortcut",
+            "sayExample": "OK, we accept 10% off.",
+            "feedback": "주문은 지켰고 빨리 잘 수 있었어요. 하지만 이 품목은 이제 팔수록 손해예요. 바이어는 다음 분기에 또 10%를 요구해요.",
+            "consequenceTag": "근거 없는 인하 수락",
+            "customerImpact": "당장 싸졌지만 언제든 깎을 수 있는 공급사라는 인상",
+            "growthNote": "빠른 수락이 다음 협상의 출발선이 된다는 것",
+            "nextNote": "생산팀이 손해 보는 품목 생산을 줄이자고 해요.",
+            "delta": { "customer": -6, "trust": -10, "energy": 8 },
+            "hints": { "en": "Afraid to lose the order, accept 10% off tonight.", "mn": "Захиалгаа алдахаас айж өнөө орой 10% хямдралыг хүлээн авна.", "vi": "Sợ mất đơn, đồng ý giảm 10% ngay trong đêm." }
+          },
+          {
+            "id": "price-overreach",
+            "label": "바이어를 붙잡으려고 10% 인하에 불량품 전량 무상 교체까지 승인 없이 약속한다",
+            "stance": "overreach",
+            "sayExample": "We will cut 10% and replace all defective items for free.",
+            "feedback": "바이어는 감동하지만, 불량률이 허용 범위 안인데도 전량 교체를 약속해 이번 거래가 적자가 돼요. 다음 날 본사는 약속을 어디까지 지킬지 회의를 열어요.",
+            "consequenceTag": "승인 없는 이중 양보",
+            "customerImpact": "지켜질지 모르는 큰 약속",
+            "growthNote": "관계를 지키는 것과 모든 것을 내주는 것의 차이",
+            "nextNote": "본사가 거래처 총괄의 양보 한도를 다시 정해요.",
+            "delta": { "customer": 4, "trust": -12, "energy": -8 },
+            "hints": { "en": "To keep the buyer, promise 10% off and free replacement of all defects without approval.", "mn": "Худалдан авагчийг барихын тулд зөвшөөрөлгүйгээр 10% хямдрал ба бүх гэмтэлтэйг үнэгүй солихыг амлана.", "vi": "Để giữ người mua, tự hứa giảm 10% và đổi miễn phí toàn bộ hàng lỗi khi chưa được duyệt." }
+          }
+        ]
+      }
+    },
+    {
+      "id": "act-4-peak-partnership",
+      "floor": 4,
+      "title": "본부장의 고점 결정",
+      "shiftLabel": "분기 마감 회의 오후 4시",
+      "lighting": "peak",
+      "pressureTag": "분기 실적 발표 1주 전",
+      "task": {
+        "id": "three-year-compare",
+        "toolTitle": "두 거래안 3년 비교표",
+        "toolKind": "paper",
+        "rows": [
+          ["항목", "A안 저품질 대량 1회", "B안 공동 품질 기준 3년 계약"],
+          ["매출", "50억 원, 한 번", "해마다 30억 원, 3년"],
+          ["이익률", "18%", "9%"],
+          ["예상 클레임 비용", "3억 원", "거의 없음"]
+        ],
+        "note": "A안 이익은 50억 원의 18%에서 클레임 비용을 뺀 금액, B안 이익은 해마다 30억 원의 9%를 3년 더한 금액이에요.",
+        "prompt": "3년 동안 남는 이익이 더 큰 쪽을 고르세요.",
+        "recordLabel": "단기 대량 거래와 3년 장기 계약의 이익 비교",
+        "hints": {
+          "en": "Choose the option that leaves more profit over three years.",
+          "mn": "Гурван жилд илүү ашиг үлдээх хувилбарыг сонгоно уу.",
+          "vi": "Chọn phương án để lại nhiều lợi nhuận hơn trong ba năm."
+        },
+        "options": [
+          {
+            "id": "plan-a",
+            "label": "A안 (이익률이 두 배라서)",
+            "correct": false,
+            "feedback": "이익률은 A안이 높지만, 클레임 비용을 빼면 6억 원이에요. B안은 3년 동안 8.1억 원이 남아요. 선배는 「비율보다 기간과 뒷비용까지 더해요」라고 말해요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "Plan A (because the margin is double)", "mn": "A хувилбар (ашгийн хувь хоёр дахин их учраас)", "vi": "Phương án A (vì tỷ suất gấp đôi)" }
+          },
+          {
+            "id": "plan-same",
+            "label": "둘이 거의 같다",
+            "correct": false,
+            "feedback": "A안 6억 원, B안 8.1억 원으로 2억 원 넘게 차이 나요. 클레임 비용을 빼먹으면 둘이 비슷해 보여요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "They are about the same.", "mn": "Хоёулаа бараг адилхан.", "vi": "Hai phương án gần như bằng nhau." }
+          },
+          {
+            "id": "plan-b",
+            "label": "B안 (3년 이익 약 8.1억 원)",
+            "correct": true,
+            "feedback": "맞아요. A안은 9억 원에서 클레임 3억 원을 빼면 6억 원, B안은 해마다 2.7억 원씩 3년이면 8.1억 원이에요. 숫자로도 오래 가는 신뢰가 더 남아요.",
+            "delta": { "customer": 3, "trust": 6, "energy": 3 },
+            "hints": { "en": "Plan B (about 810 million won over 3 years)", "mn": "B хувилбар (3 жилд ойролцоогоор 810 сая вон)", "vi": "Phương án B (khoảng 810 triệu won trong 3 năm)" }
+          }
+        ]
+      },
+      "dilemma": {
+        "id": "partnership-choice",
+        "speaker": "영업 담당 임원",
+        "role": "이번 분기 실적이 급한 윗선",
+        "situation": "이번 분기 실적이 목표에 모자라요. 임원은 A안의 저품질 대량 납품으로 숫자를 채우자고 해요. B안을 고르면 이번 분기 숫자는 줄고, 현지 파트너와 품질 기준을 함께 세우느라 출장과 회의가 늘어나요.",
+        "quote": "3년 뒤 일은 3년 뒤에 생각하고, 이번 분기부터 채웁시다.",
+        "recordLabel": "분기 실적 압박 속에서 단기 대량 거래와 장기 파트너 계약 사이",
+        "hints": {
+          "en": "Think about three years later, later. Let's hit this quarter first.",
+          "mn": "Гурван жилийн дараах асуудлыг дараа нь бодъё, энэ улирлаас эхэлж биелүүлье.",
+          "vi": "Chuyện ba năm sau thì để sau, quý này phải đạt trước đã."
+        },
+        "options": [
+          {
+            "id": "partner-value",
+            "label": "B안을 고르고, 현지 파트너와 공동 품질 기준과 3년 계약을 세우며, 이번 분기 부족분은 숫자와 함께 이사회에 솔직히 설명한다",
+            "stance": "value",
+            "sayExample": "이번 분기 숫자는 목표보다 낮습니다. 대신 3년 동안 8.1억 원이 남는 계약과 불량을 줄이는 공동 기준을 가져왔습니다. 다음 분기부터의 계획을 숫자로 보고드리겠습니다.",
+            "feedback": "이사회에서 날카로운 질문을 받고, 현지 출장으로 몇 주를 보내요. 2년 뒤 그 파트너는 다른 나라 거래처까지 소개해 주고, 그 네트워크는 훗날 내 창업의 첫 고객이 돼요.",
+            "consequenceTag": "장기 품질 계약과 솔직한 실적 보고",
+            "customerImpact": "다음 3년을 맡겨도 되는 한국 파트너라는 확신",
+            "growthNote": "단기 숫자보다 신뢰 네트워크를 고르는 본부장의 결정",
+            "nextNote": "회사의 해외 거래 기준에 공동 품질 기준이 들어가요.",
+            "delta": { "customer": 12, "trust": 8, "energy": -10 },
+            "hints": { "en": "Choose Plan B, build joint quality standards and a 3-year contract, and honestly explain this quarter's gap to the board with numbers.", "mn": "B хувилбарыг сонгож, орон нутгийн түнштэй хамтын чанарын стандарт, 3 жилийн гэрээ байгуулж, энэ улирлын дутагдлыг ТУЗ-д тоогоор шударгаар тайлбарлана.", "vi": "Chọn B, cùng đối tác xây tiêu chuẩn chất lượng chung và hợp đồng 3 năm, thẳng thắn giải thích phần thiếu quý này với hội đồng bằng số liệu." }
+          },
+          {
+            "id": "partner-shortcut",
+            "label": "임원 말대로 A안의 저품질 대량 납품으로 이번 분기 숫자를 채운다",
+            "stance": "shortcut",
+            "sayExample": "네, A안으로 진행해 이번 분기 목표를 맞추겠습니다.",
+            "feedback": "이번 분기 발표는 박수를 받아요. 하지만 반년 뒤 불량 클레임이 몰려오고, 현지 파트너는 「한국 공급사는 숫자만 본다」며 다른 나라로 눈을 돌려요.",
+            "consequenceTag": "단기 실적과 클레임 누적",
+            "customerImpact": "다음 분기를 맡기기 어려운 공급사라는 기억",
+            "growthNote": "숫자로 이긴 분기와 잃은 파트너 사이의 계산",
+            "nextNote": "다음 해 그 시장의 주문이 크게 줄어요.",
+            "delta": { "customer": -8, "trust": -10, "energy": 8 },
+            "hints": { "en": "Follow the executive and fill this quarter with the low-quality bulk deal.", "mn": "Удирдлагын үгээр A хувилбарын чанар муу их хэмжээний нийлүүлэлтээр энэ улирлыг биелүүлнэ.", "vi": "Làm theo lãnh đạo, lấp số quý này bằng đơn lớn chất lượng thấp." }
+          },
+          {
+            "id": "partner-overreach",
+            "label": "파트너를 확실히 잡으려고 10년 독점권과 단가 고정까지 이사회 승인 없이 약속한다",
+            "stance": "overreach",
+            "sayExample": "We will give you exclusive rights for 10 years with a fixed price.",
+            "feedback": "파트너는 크게 반기지만, 10년 독점과 단가 고정은 본부장이 혼자 정할 수 있는 범위를 넘어요. 원가가 오르면 회사가 그 약속에 묶여 버려요.",
+            "consequenceTag": "승인 없는 장기 독점 약속",
+            "customerImpact": "지금은 든든하지만 회사가 뒤집을지 모르는 약속",
+            "growthNote": "신뢰를 주는 것과 회사를 묶는 것의 경계",
+            "nextNote": "법무팀이 계약서를 처음부터 다시 검토해요.",
+            "delta": { "customer": 6, "trust": -12, "energy": -8 },
+            "hints": { "en": "To lock in the partner, promise 10-year exclusive rights and a fixed price without board approval.", "mn": "Түншийг баттай барихын тулд ТУЗ-ийн зөвшөөрөлгүйгээр 10 жилийн онцгой эрх, тогтмол үнийг амлана.", "vi": "Để giữ chắc đối tác, tự hứa độc quyền 10 năm và cố định giá khi chưa có phê duyệt của hội đồng." }
+          }
+        ]
+      }
+    }
+  ],
+  "recovery": {
+    "triggerBelow": 25,
+    "maxPerAct": 1,
+    "maxPerRun": 2,
+    "title": "흔들리는 순간, 수습할 한 번",
+    "situation": "지표 하나가 위험할 만큼 내려갔어요. 현장에서는 이럴 때 혼자 버티기보다 수습하는 길을 먼저 골라요.",
+    "situations": {
+      "customer": "바이어의 답장이 짧아지고, 참조에 윗선 이름이 붙기 시작했어요.",
+      "trust": "포워더와 회계팀이 내 서류를 다시 확인하겠다고 해요. 실수가 이어지면 돈이 새요.",
+      "energy": "시차 때문에 잠을 못 자 메일 한 줄이 눈에 들어오지 않아요. 이대로면 큰 실수가 나요."
+    },
+    "options": [
+      {
+        "id": "ask-senior",
+        "label": "동료와 책임자에게 지금 상황을 숫자와 함께 솔직하게 알리고 함께 수습한다",
+        "feedback": "팀이 우선순위를 다시 잡아 주고, 급한 메일 하나를 나눠 맡아요. 도움을 청하고 나누는 것도 실력이에요.",
+        "delta": { "focus": 20, "energy": -2 },
+        "hints": { "en": "Tell teammates and the person in charge honestly with numbers and fix it together.", "mn": "Хамт олон болон хариуцсан хүнд тоо баримттай шударгаар хэлж, хамтдаа засна.", "vi": "Thành thật báo đồng nghiệp và người phụ trách kèm số liệu rồi cùng xử lý." }
+      },
+      {
+        "id": "breathe-checklist",
+        "label": "10분 멈추고 오늘 할 일과 서류 확인 목록을 다시 적는다",
+        "feedback": "할 일을 다시 적자 무엇이 진짜 급한지 보여요. 서두를수록 한 번 멈추는 습관이 실수를 줄여요.",
+        "delta": { "focus": 18 },
+        "hints": { "en": "Stop for ten minutes and rewrite today's tasks and document checklist.", "mn": "Арван минут зогсоод өнөөдрийн ажил, бичиг баримтын шалгах жагсаалтаа дахин бичнэ.", "vi": "Dừng mười phút và viết lại việc hôm nay cùng danh sách kiểm tra chứng từ." }
+      },
+      {
+        "id": "push-alone",
+        "label": "티 내지 않고 밤을 새워 혼자 끝낸다",
+        "feedback": "일은 끝났지만 피곤한 눈으로 쓴 메일에 또 다른 오타가 숨어 있어요. 오래 일하려면 혼자 견디는 것보다 나누는 법을 익혀야 해요.",
+        "delta": { "focus": 12, "energy": -4 },
+        "hints": { "en": "Stay up all night and finish alone without showing it.", "mn": "Илэрхийлэлгүй шөнөжин ганцаараа дуусгана.", "vi": "Thức trắng đêm một mình làm xong mà không để lộ." }
+      }
+    ]
+  },
+  "mirrorProfiles": [
+    {
+      "id": "mirror-balanced",
+      "rule": "balanced",
+      "title": "세 가지를 함께 지킨 균형 경영",
+      "summary": "바이어의 신뢰, 거래의 정확함, 팀과 내 지속력을 한쪽으로 쏠리지 않게 함께 챙겼어요. 오래 가는 거래를 만드는 방식이에요.",
+      "strength": "압박 속에서도 기록과 대안을 함께 챙겨요.",
+      "watchOut": "모두를 챙기려다 결정이 늦어지지 않도록, 먼저 지킬 것 하나를 정해 두세요."
+    },
+    {
+      "id": "mirror-value-guardian",
+      "rule": "value-guardian",
+      "title": "본질을 먼저 지킨 사람",
+      "summary": "힘이 들어도 먼저 알리고, 기록으로 남기고, 오래 갈 약속을 골랐어요. 바이어가 다음 분기를 맡기는 이유가 되는 태도예요.",
+      "strength": "나쁜 소식도 대안과 함께 먼저 전하는 정직함",
+      "watchOut": "시차와 야근 속에서 내 기운이 바닥나지 않도록, 일을 나누고 쉬는 시간을 함께 챙기세요."
+    },
+    {
+      "id": "mirror-speed-pragmatist",
+      "rule": "speed-pragmatist",
+      "title": "빠르고 편한 길을 먼저 본 사람",
+      "summary": "기한을 맞추고 당장의 마찰을 피하는 길을 자주 골랐어요. 무역에서 속도는 큰 힘이지만, 기록 없는 속도는 나중에 비용으로 돌아와요.",
+      "strength": "급한 기한 앞에서도 멈추지 않고 처리해요.",
+      "watchOut": "보내기 전에 조건과 숫자를 한 번 더 글로 확인하는 습관을 붙여 보세요."
+    },
+    {
+      "id": "mirror-empathy-overreach",
+      "rule": "empathy-overreach",
+      "title": "마음이 앞서 권한의 선을 넘은 사람",
+      "summary": "바이어를 붙잡고 싶은 마음에 회사가 지킬 수 없는 약속을 자주 했어요. 관계를 아끼는 마음은 장점이지만, 승인 없는 약속은 신뢰를 더 크게 흔들어요.",
+      "strength": "상대의 불만을 빨리 알아채고 해결하려 해요.",
+      "watchOut": "약속하기 전에 내가 정할 수 있는 범위인지 확인하고, 넘는 일은 윗선 승인부터 받으세요."
+    }
+  ],
+  "disclaimer": {
+    "notice1": "이 기록은 체험에서 일어난 일을 적은 것입니다. 한국어 실력이나 일하는 기술을 재지 않았고, 채용 여부를 판단하는 자료가 아닙니다.",
+    "notice2": "본인이 자기 기기에서 만들었습니다. SYNK는 이 기록을 받거나 보관하지 않고, 고용주에게 보내지 않습니다.",
+    "reviewNote": "장면과 대사는 무역 현장 전문가의 검토를 받기 전입니다."
+  }
+}

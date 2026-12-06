@@ -1,0 +1,605 @@
+{
+  "schemaVersion": 1,
+  "jobId": "hotel-front",
+  "title": "호텔 프런트",
+  "role": "호텔 접수사무원",
+  "minutes": 5,
+  "updatedAt": "2026-12-06",
+  "allowedTerms": ["고용추천", "호텔업 등급결정 요령"],
+  "valueProposition": {
+    "headline": "낯선 곳에서 보낸 하루를 가장 안전한 쉼으로 지켜 주는 사람",
+    "customerGets": "낯선 도시에서도 안심하고 존중받았다는 기억",
+    "myGrowth": "위기 앞에서도 무너지지 않는 평정심, 여러 나라 말로 현장을 잇는 힘, 호텔 전체를 보는 운영 감각",
+    "myAttitude": "화난 목소리보다 원인을 먼저 읽는 차분함, 권한과 약속의 선을 지키는 정직함",
+    "moneyWarning": "급여 숫자보다 이 일이 지키는 것을 먼저 보세요. 1층 급여는 2026년 12월 6일 공고 표본이고, 2층부터 4층은 4~5성급 호텔 업계 참고치라 호텔 규모와 지역에 따라 차이가 커요.",
+    "hints": {
+      "en": "The person who turns a day in a strange city into the safest rest.",
+      "mn": "Танихгүй хотод өнгөрүүлсэн өдрийг хамгийн аюулгүй амралт болгон хамгаалдаг хүн.",
+      "vi": "Người giữ cho một ngày ở nơi xa lạ trở thành giấc nghỉ an toàn nhất."
+    }
+  },
+  "metrics": [
+    {
+      "id": "customer",
+      "label": "손님 안심",
+      "role": "손님이 이 호텔에서 가져가는 안심과 존중",
+      "colorKey": "customer",
+      "start": 65,
+      "hints": { "en": "Guest peace of mind", "mn": "Зочны сэтгэлийн амар тайван", "vi": "Sự an tâm của khách" }
+    },
+    {
+      "id": "trust",
+      "label": "팀 신뢰와 정확도",
+      "role": "객실 코드, 결제와 시재, 하우스키핑과 지배인과의 호흡",
+      "colorKey": "trust",
+      "start": 65,
+      "hints": { "en": "Team trust and accuracy", "mn": "Багийн итгэл ба нарийвчлал", "vi": "Niềm tin của đội và độ chính xác" }
+    },
+    {
+      "id": "energy",
+      "label": "내 멘탈 에너지",
+      "role": "교대 근무와 감정노동 속에서 오래 버티는 힘",
+      "colorKey": "energy",
+      "start": 70,
+      "hints": { "en": "My mental energy", "mn": "Миний сэтгэлийн эрч хүч", "vi": "Năng lượng tinh thần của tôi" }
+    }
+  ],
+  "careerTower": [
+    {
+      "floor": 1,
+      "title": "신입 접수사무원",
+      "years": "1~2년 차",
+      "payNote": "월 220만 원대부터 연 3,400만 원대까지, 5성급은 연 3,000만~4,000만 원대",
+      "paySourceNote": "2026년 12월 6일 공개 채용공고 표본 42건과 5성급 공개 범위를 따로 적었어요.",
+      "authority": "체크인과 체크아웃, 객실 배정, 보증금 받기",
+      "deskUpgrade": "목재 프런트 데스크, 객실 관리 화면, 카드키 발급기",
+      "coreSkill": "객실 상태 코드 읽기, 선결제와 가승인 구분, 화난 손님 앞 첫마디",
+      "isPeak": false,
+      "hints": { "en": "Front desk agent (years 1-2)", "mn": "Шинэ ресепшний ажилтан (1-2 жил)", "vi": "Nhân viên lễ tân mới (năm 1-2)" }
+    },
+    {
+      "floor": 2,
+      "title": "시프트 리더(수퍼바이저)",
+      "years": "3~5년 차",
+      "payNote": "연 3,500만~4,200만 원대",
+      "paySourceNote": "4~5성급 호텔 업계 참고치예요. 호텔 규모와 지역에 따라 차이가 커요.",
+      "authority": "근무조 배치, 하우스키핑과 정비 순서 조율, 규정 위반 손님 응대",
+      "deskUpgrade": "보조 모니터와 하우스키핑 직통 인터콤",
+      "coreSkill": "부서 사이에 끼었을 때 약속 시각 다시 잡기, 규정을 지키며 정중히 거절하기",
+      "isPeak": false,
+      "hints": { "en": "Shift leader / supervisor (years 3-5)", "mn": "Ээлжийн ахлагч / хянагч (3-5 жил)", "vi": "Trưởng ca / giám sát (năm 3-5)" }
+    },
+    {
+      "floor": 3,
+      "title": "당직 지배인",
+      "years": "5~8년 차",
+      "payNote": "연 4,000만~5,000만 원대",
+      "paySourceNote": "4~5성급 호텔 업계 참고치예요. 호텔 규모와 지역에 따라 차이가 커요.",
+      "authority": "정해진 범위 안의 보상 결정, 야간 정산 책임, 신입 보호",
+      "deskUpgrade": "황동 데스크벨, 지배인 명패, 유리 칸막이",
+      "coreSkill": "정해진 보상 권한 안에서 결정하기, 시재와 빌링(객실 요금 정산)을 정직하게 보고하기",
+      "isPeak": false,
+      "hints": { "en": "Duty manager (years 5-8)", "mn": "Жижүүр менежер (5-8 жил)", "vi": "Quản lý trực ca (năm 5-8)" }
+    },
+    {
+      "floor": 4,
+      "title": "객실부장에서 총지배인까지",
+      "years": "10~15년 차, 총지배인은 15년 차 이후",
+      "payNote": "객실부장 연 6,000만~8,000만 원 이상, 특급호텔 총지배인 연 1억~2억 원 이상",
+      "paySourceNote": "특급호텔 업계 참고치예요. 회사 규모, 지역, 성과에 따라 차이가 커요.",
+      "authority": "객실 판매 전략, 초과 예약 손님 이관, 호텔 전체 서비스 기준",
+      "deskUpgrade": "스카이라운지 조명과 호텔 전체가 보이는 넓은 창",
+      "coreSkill": "단기 수익과 오래 갈 신뢰 사이에서 호텔의 이름을 걸고 결정하기",
+      "isPeak": true,
+      "peakExtension": "객실부장 다음에는 호텔 전체를 맡는 총지배인, 여러 호텔을 묶어 보는 지역 운영 책임자로 이어져요. 유학생은 졸업 뒤 E-7 계열 비자 요건과 고용추천 제도를 실제 지원 시점의 공식 안내로 다시 확인해요.",
+      "hints": { "en": "Front office manager to general manager (peak)", "mn": "Өрөөний хэлтсийн дарга, ерөнхий менежер (оргил)", "vi": "Trưởng bộ phận phòng đến tổng quản lý (đỉnh)" }
+    }
+  ],
+  "acts": [
+    {
+      "id": "act-1-morning-checkin",
+      "floor": 1,
+      "title": "아침 체크인 러시",
+      "shiftLabel": "오전 근무 10시 40분",
+      "lighting": "morning",
+      "pressureTag": "대기 손님 6명",
+      "task": {
+        "id": "room-status-assign",
+        "toolTitle": "객실 관리 화면, 12층 객실 상태",
+        "toolKind": "screen",
+        "rows": [
+          ["객실", "타입", "상태", "메모"],
+          ["1202", "디럭스 더블", "VD", "정비 대기"],
+          ["1205", "디럭스 더블", "OC", "연장 투숙"],
+          ["1207", "디럭스 더블", "VC", "점검 끝"],
+          ["1209", "디럭스 더블", "OOO", "에어컨 수리"]
+        ],
+        "note": "VC는 비어 있고 청소 끝, VD는 비었지만 청소 전, OC는 손님이 머무는 중, OOO는 고장으로 팔 수 없는 방이에요.",
+        "prompt": "표에서 지금 손님에게 바로 줄 수 있는 방 하나를 고르세요.",
+        "recordLabel": "객실 상태 코드를 읽고 지금 줄 수 있는 방 고르기",
+        "hints": {
+          "en": "Pick the one room you can give the guest right now.",
+          "mn": "Хүснэгтээс зочинд яг одоо өгч болох нэг өрөөг сонгоно уу.",
+          "vi": "Chọn một phòng có thể giao cho khách ngay bây giờ."
+        },
+        "options": [
+          {
+            "id": "room-1207",
+            "label": "1207호 (VC)",
+            "correct": true,
+            "feedback": "맞아요. 비어 있고 청소와 점검이 끝난 방이라 카드키를 바로 만들 수 있어요. 손님은 기다림 없이 올라가요.",
+            "delta": { "customer": 3, "trust": 6, "energy": 3 },
+            "hints": { "en": "Room 1207 (vacant, clean)", "mn": "1207 тоот (сул, цэвэр)", "vi": "Phòng 1207 (trống, đã dọn)" }
+          },
+          {
+            "id": "room-1202",
+            "label": "1202호 (VD)",
+            "correct": false,
+            "feedback": "1202호는 비었지만 아직 청소 전이에요. 손님이 올라가 어질러진 방을 보면 첫인상이 무너지고, 하우스키핑에도 급한 전화가 가요. 선배는 「코드 두 글자부터 소리 내 읽어요」라고 알려 줘요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "Room 1202 (vacant, dirty)", "mn": "1202 тоот (сул, цэвэрлээгүй)", "vi": "Phòng 1202 (trống, chưa dọn)" }
+          },
+          {
+            "id": "room-1209",
+            "label": "1209호 (OOO)",
+            "correct": false,
+            "feedback": "1209호는 에어컨 수리 중이라 팔 수 없는 방이에요. 손님을 고장 난 방에 보내면 안전과 신뢰가 함께 흔들려요. 선배는 「OOO는 아예 없는 방이라고 생각해요」라고 말해요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "Room 1209 (out of order)", "mn": "1209 тоот (засвартай)", "vi": "Phòng 1209 (đang hỏng)" }
+          }
+        ]
+      },
+      "dilemma": {
+        "id": "ota-double-charge",
+        "speaker": "체크인 손님",
+        "role": "온라인 여행 앱으로 미리 결제한 외국인 손님",
+        "situation": "온라인 여행 앱(OTA)에서 이미 돈을 낸 손님인데, 앞 근무조가 현장에서 한 번 더 결제를 눌렀어요. 손님은 카드 알림을 보여 주며 언성을 높여요. 뒤에는 대기 손님이 여섯 명이에요.",
+        "quote": "돈을 두 번 가져갔잖아요! 지금 당장 현금으로 돌려줘요!",
+        "recordLabel": "선결제 예약의 이중결제 항의를 받았을 때",
+        "hints": {
+          "en": "You took my money twice! Give it back in cash right now!",
+          "mn": "Та миний мөнгийг хоёр удаа авчихлаа! Одоо шууд бэлнээр буцааж өг!",
+          "vi": "Các người đã lấy tiền tôi hai lần! Trả lại tiền mặt ngay đi!"
+        },
+        "options": [
+          {
+            "id": "ota-value",
+            "label": "먼저 사과하고 결제 내역을 손님과 함께 본 뒤, 현장 결제를 바로 승인 취소하고 환불이 들어오는 기간을 글로 적어 드린다",
+            "stance": "value",
+            "sayExample": "많이 놀라셨겠습니다. 지금 같이 내역을 보고, 여기서 한 결제는 바로 취소해 드릴게요. 카드사 환불은 며칠 걸릴 수 있어서 영수증에 날짜를 적어 드리겠습니다.",
+            "feedback": "손님은 화를 가라앉히고 영수증을 사진으로 남겨요. 대기 줄이 길어져 등 뒤가 따갑지만, 원인부터 바로잡은 처리예요.",
+            "consequenceTag": "승인 취소 영수증 발급",
+            "customerImpact": "내 돈이 어디 있는지 알게 된 안심",
+            "growthNote": "선결제와 현장결제를 구분하고 승인 취소를 직접 처리하는 손",
+            "nextNote": "인계 일지에 이중결제 경위를 적어 다음 근무조가 같은 실수를 하지 않게 했어요.",
+            "delta": { "customer": 8, "trust": 6, "energy": -8 },
+            "hints": { "en": "Apologize, check the payment together, void the extra charge and write down when the refund arrives.", "mn": "Уучлалт гуйж, төлбөрийг хамт шалгаад илүү төлбөрийг цуцалж, буцаалт хэзээ орохыг бичиж өгнө.", "vi": "Xin lỗi, cùng kiểm tra giao dịch, hủy khoản thu thêm và ghi rõ ngày hoàn tiền." }
+          },
+          {
+            "id": "ota-shortcut",
+            "label": "줄이 기니까 「예약한 앱 쪽 문제라 거기에 문의하세요」라고 넘기고 다음 손님을 부른다",
+            "stance": "shortcut",
+            "sayExample": "그건 예약하신 앱에 문의하셔야 해요. 다음 손님 도와드릴게요.",
+            "feedback": "줄은 빨리 줄었지만, 이미 앱에서 선결제한 건에 우리 데스크가 현장에서 한 번 더 결제를 누른 거예요. 손님은 온라인 후기에 「돈만 챙기는 호텔」이라고 적어요.",
+            "consequenceTag": "책임 떠넘김 후기",
+            "customerImpact": "낯선 나라에서 혼자 남겨졌다는 불안",
+            "growthNote": "빨리 끝내는 것과 제대로 끝내는 것이 다르다는 깨달음",
+            "nextNote": "정산팀이 다음 날 이중결제를 찾아내 일이 더 커졌어요.",
+            "delta": { "customer": -6, "trust": -8, "energy": 8 },
+            "hints": { "en": "Tell them it's the booking app's problem and call the next guest.", "mn": "Захиалгын аппын асуудал гэж хэлээд дараагийн зочныг дуудна.", "vi": "Bảo đó là lỗi của ứng dụng đặt phòng rồi gọi khách tiếp theo." }
+          },
+          {
+            "id": "ota-overreach",
+            "label": "손님을 달래려고 금고에서 현금으로 바로 돌려주고, 오늘 숙박도 무료로 해 드리겠다고 약속한다",
+            "stance": "overreach",
+            "sayExample": "죄송합니다! 제가 지금 현금으로 드리고 오늘은 무료로 해 드릴게요.",
+            "feedback": "손님은 웃으며 올라가지만, 현금 시재가 맞지 않고 나중에 카드사 취소 요청까지 들어오면 같은 금액이 두 번 나갈 수 있어요. 무료 숙박도 신입 권한 밖이라 지배인이 수습해야 해요.",
+            "consequenceTag": "권한 밖 약속과 시재 구멍",
+            "customerImpact": "당장은 기쁘지만 나중에 약속이 바뀌는 혼란",
+            "growthNote": "친절과 권한 밖 약속을 구분하는 선",
+            "nextNote": "교대 때 시재가 맞지 않아 지배인 보고서가 하나 늘었어요.",
+            "delta": { "customer": 6, "trust": -12, "energy": -8 },
+            "hints": { "en": "Refund in cash from the safe and promise a free night to calm them.", "mn": "Сейфнээс бэлнээр буцааж, өнөөдрийн хонолтыг үнэгүй болгоно гэж амлана.", "vi": "Lấy tiền mặt trong két trả ngay và hứa miễn phí đêm nay." }
+          }
+        ]
+      }
+    },
+    {
+      "id": "act-2-afternoon-sandwich",
+      "floor": 2,
+      "title": "오후 러시와 끼인 자리",
+      "shiftLabel": "오후 근무 2시 05분",
+      "lighting": "rush",
+      "pressureTag": "얼리 체크인 약속 시각 5분 지남",
+      "task": {
+        "id": "early-checkin-board",
+        "toolTitle": "하우스키핑 진행판, 얼리 체크인 손님(디럭스 더블 예약)",
+        "toolKind": "screen",
+        "rows": [
+          ["객실", "타입", "상태", "정비 끝 예상"],
+          ["1406", "디럭스 더블", "OD", "손님 퇴실 전"],
+          ["1208", "디럭스 더블", "VD", "오후 2시 20분"],
+          ["905", "디럭스 트윈", "VC", "끝남"]
+        ],
+        "note": "손님에게는 오후 2시에 방을 드리겠다고 약속했어요. 하우스키핑은 지금 손이 모자라요. 코드 풀이: OD = 투숙 중이며 청소 전(Occupied Dirty), VC = 빈방 청소 완료, VD = 빈방 청소 전.",
+        "prompt": "지금 손님에게 할 가장 정확한 안내를 고르세요.",
+        "recordLabel": "정비 지연 때 객실 진행판을 읽고 새 약속 시각 잡기",
+        "hints": {
+          "en": "Choose the most accurate thing to tell the guest now.",
+          "mn": "Зочинд одоо хэлэх хамгийн зөв мэдээллийг сонгоно уу.",
+          "vi": "Chọn lời thông báo chính xác nhất cho khách lúc này."
+        },
+        "options": [
+          {
+            "id": "offer-905-or-1208",
+            "label": "905호 트윈은 바로 드릴 수 있다고 먼저 묻고, 더블을 원하면 1208호가 끝나는 오후 2시 20분을 새로 약속한다",
+            "correct": true,
+            "feedback": "맞아요. 지금 줄 수 있는 방(VC)과 새 시각을 함께 내밀어 손님이 고르게 했어요. 하우스키핑에 1208호를 먼저 끝내 달라고 인터콤으로 부탁해요.",
+            "delta": { "customer": 3, "trust": 6, "energy": 3 },
+            "hints": { "en": "Offer twin room 905 now, or double room 1208 at 14:20.", "mn": "905 тоот хоёр ортой өрөөг одоо санал болгож, эсвэл 1208 тоотыг 14:20-д өгнө.", "vi": "Mời phòng 905 hai giường đơn (twin) ngay, hoặc phòng 1208 giường đôi (double) lúc 14:20." }
+          },
+          {
+            "id": "give-1406",
+            "label": "같은 더블인 1406호를 바로 드린다",
+            "correct": false,
+            "feedback": "1406호는 OD, 앞 손님이 아직 머무는 방이에요. 두 손님이 한 방에서 마주치는 사고가 날 뻔했어요. OC나 OD처럼 투숙 상태 코드가 O(Occupied)로 시작하면 이미 손님이 머무는 방이에요. 다만 1막의 OOO는 수리 중(Out of Order)이라는 별도 코드예요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "Give room 1406 right away.", "mn": "1406 тоотыг шууд өгнө.", "vi": "Giao ngay phòng 1406." }
+          },
+          {
+            "id": "just-wait",
+            "label": "「조금만 기다려 주세요」라고만 하고 시각은 말하지 않는다",
+            "correct": false,
+            "feedback": "약속이 이미 한 번 어긋났는데 새 시각이 없으면 손님은 몇 분마다 데스크로 와요. 선배는 「기다림에는 끝나는 시각을 붙여요」라고 말해요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "Just say 'please wait a little' without a time.", "mn": "Цаг хэлэхгүйгээр 'жаахан хүлээгээрэй' гэж хэлнэ.", "vi": "Chỉ nói 'xin chờ một chút' mà không nói giờ." }
+          }
+        ]
+      },
+      "dilemma": {
+        "id": "smoking-fee",
+        "speaker": "연박 손님",
+        "role": "금연 객실에서 담배를 피운 손님",
+        "situation": "금연 객실에서 담배 흔적이 나와 정비 비용 20만 원을 안내했어요. 손님은 지갑을 꺼내며 웃어요. 옆방 손님은 이미 냄새 때문에 전화를 했어요.",
+        "quote": "돈 낼게요. 대신 계속 피워도 되죠?",
+        "recordLabel": "금연 객실 흡연 손님이 돈을 내고 계속 피우겠다고 할 때",
+        "hints": {
+          "en": "I'll pay. So I can keep smoking, right?",
+          "mn": "Би мөнгөө төлье. Тэгэхээр үргэлжлүүлээд татаж болно биз дээ?",
+          "vi": "Tôi trả tiền. Vậy tôi cứ hút tiếp được chứ?"
+        },
+        "options": [
+          {
+            "id": "smoke-value",
+            "label": "비용은 정비를 위한 것이지 흡연 허락이 아니라고 정중히 말하고, 흡연 구역을 안내하며 다시 피우면 투숙이 어려워진다고 알린다",
+            "stance": "value",
+            "sayExample": "말씀 감사합니다. 다만 이 비용은 객실을 다시 쓸 수 있게 하는 정비 비용이라 흡연을 허락하는 뜻은 아닙니다. 1층 흡연 구역을 이용해 주시겠습니까?",
+            "feedback": "손님은 불쾌해하며 한숨을 쉬지만 흡연 구역으로 가요. 날이 선 대화에 기운이 빠지지만, 다음 손님이 머물 방과 옆방 손님의 밤을 지켰어요.",
+            "consequenceTag": "흡연 구역 안내와 규정 고지",
+            "customerImpact": "다음 손님과 옆방 손님이 깨끗한 공기 속에서 쉬는 밤",
+            "growthNote": "돈보다 다음 손님의 안전한 쉼을 먼저 고르는 판단",
+            "nextNote": "인계 일지에 고지한 시각과 말을 적어 두어 다음 근무조도 같은 말로 응대할 수 있어요.",
+            "delta": { "customer": 10, "trust": 8, "energy": -10 },
+            "hints": { "en": "Politely say the fee is for cleaning, not permission, and guide them to the smoking area.", "mn": "Төлбөр нь цэвэрлэгээнийх, зөвшөөрөл биш гэдгийг эелдгээр хэлж, тамхи татах газрыг зааж өгнө.", "vi": "Lịch sự nói phí là để dọn phòng, không phải cho phép hút, và chỉ chỗ hút thuốc." }
+          },
+          {
+            "id": "smoke-shortcut",
+            "label": "돈을 받았으니 문제없다며 결제만 하고 더 말하지 않는다",
+            "stance": "shortcut",
+            "sayExample": "네, 결제 도와드릴게요.",
+            "feedback": "대화는 금방 끝났지만 밤새 복도에 냄새가 번져요. 옆방 손님은 방을 바꿔 달라고 하고, 하우스키핑은 이틀을 더 써야 해요.",
+            "consequenceTag": "옆방 객실 교체 요청",
+            "customerImpact": "옆방 손님이 잃어버린 하룻밤의 쉼",
+            "growthNote": "규정이 지키는 사람이 누구인지 다시 보게 된 경험",
+            "nextNote": "다음 날 그 방은 판매하지 못하는 방(OOO)이 됐어요.",
+            "delta": { "customer": -8, "trust": -10, "energy": 8 },
+            "hints": { "en": "Take the money and say nothing more.", "mn": "Мөнгийг аваад өөр юу ч хэлэхгүй.", "vi": "Nhận tiền và không nói gì thêm." }
+          },
+          {
+            "id": "smoke-overreach",
+            "label": "다툼이 싫어서 이번만 비용을 면제해 드리고, 흡연 가능한 방으로 무료 이동까지 약속한다",
+            "stance": "overreach",
+            "sayExample": "이번만 비용은 빼 드리고, 피우실 수 있는 방으로 옮겨 드릴게요.",
+            "feedback": "손님은 만족하지만, 면제와 무료 이동은 시프트 리더 혼자 정할 수 있는 일이 아니에요. 그날 밤 다른 손님에게 줄 방도 하나 줄어요.",
+            "consequenceTag": "규정 밖 면제",
+            "customerImpact": "한 사람은 편했지만 다른 손님들이 같은 대우를 요구하는 혼란",
+            "growthNote": "부드러움과 규정 사이의 선을 다시 긋는 법",
+            "nextNote": "지배인이 면제 사유를 물어 보고서를 쓰게 됐어요.",
+            "delta": { "customer": 4, "trust": -12, "energy": -8 },
+            "hints": { "en": "Waive the fee this time and promise a free move to a smoking room.", "mn": "Энэ удаа төлбөрөөс чөлөөлж, тамхи татаж болох өрөө рүү үнэгүй шилжүүлнэ гэж амлана.", "vi": "Miễn phí lần này và hứa chuyển miễn phí sang phòng được hút thuốc." }
+          }
+        ]
+      }
+    },
+    {
+      "id": "act-3-night-audit",
+      "floor": 3,
+      "title": "야간 정산과 지배인의 자리",
+      "shiftLabel": "야간 근무 새벽 1시 30분",
+      "lighting": "night",
+      "pressureTag": "300실 빌링(객실 요금 정산) 마감까지 40분",
+      "task": {
+        "id": "cash-float-check",
+        "toolTitle": "교대 시재 대조표",
+        "toolKind": "paper",
+        "rows": [
+          ["항목", "금액"],
+          ["근무 시작 시재", "300,000원"],
+          ["현금으로 받은 숙박비", "480,000원"],
+          ["손님께 내준 거스름과 환불", "130,000원"],
+          ["지금 금고에 있는 현금", "620,000원"]
+        ],
+        "note": "있어야 할 현금은 시작 시재에 받은 돈을 더하고 내준 돈을 뺀 금액이에요.",
+        "prompt": "금고와 장부를 맞춰 보고, 지금 할 일을 고르세요.",
+        "recordLabel": "야간 교대 시재를 대조하고 맞지 않는 금액 보고하기",
+        "hints": {
+          "en": "Compare the safe with the ledger and choose what to do now.",
+          "mn": "Сейф ба дэвтрийг тулгаж, одоо хийх зүйлээ сонгоно уу.",
+          "vi": "Đối chiếu két với sổ và chọn việc cần làm ngay."
+        },
+        "options": [
+          {
+            "id": "report-shortage",
+            "label": "3만 원이 모자란다고 인계 일지에 그대로 적고, 확인한 영수증과 함께 총지배인과 회계팀에 바로 보고한다",
+            "correct": true,
+            "feedback": "맞아요. 있어야 할 현금은 65만 원인데 62만 원뿐이에요. 모자란 금액을 숨기지 않고 바로 적으면 원인을 찾을 길이 열려요. 다음 날 아침, 환불 영수증 한 장이 빠져 있던 것으로 밝혀져요.",
+            "delta": { "customer": 3, "trust": 6, "energy": 3 },
+            "hints": { "en": "Write the 30,000 won shortage in the log and report it with receipts.", "mn": "30,000 воны дутагдлыг дэвтэрт бичиж, баримттай нь мэдэгдэнэ.", "vi": "Ghi thiếu 30.000 won vào sổ và báo cáo kèm hóa đơn." }
+          },
+          {
+            "id": "fill-own-money",
+            "label": "3만 원이 모자라니 내 지갑에서 채워 넣고 조용히 넘긴다",
+            "correct": false,
+            "feedback": "금액은 맞춰졌지만 원인이 사라졌어요. 빠진 환불 영수증은 끝내 찾지 못하고, 같은 구멍이 다음 주에 또 생겨요. 시재 차이는 사비로 메우지 않고 있는 그대로 기록해 보고하는 것이 원칙이에요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "Fill the 30,000 won gap with my own money and say nothing.", "mn": "Дутуу 30,000 вонг өөрийн мөнгөөр нөхөөд чимээгүй өнгөрөөнө.", "vi": "Tự bỏ 30.000 won của mình vào rồi im lặng." }
+          },
+          {
+            "id": "say-matched",
+            "label": "대충 맞는 것 같으니 「이상 없음」으로 적는다",
+            "correct": false,
+            "feedback": "있어야 할 돈은 65만 원이고 금고에는 62만 원이 있어요. 3만 원이 비는데 「이상 없음」이라고 적으면 다음 근무자가 그 구멍을 떠안아요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "Write 'no problem' because it looks about right.", "mn": "Бараг таарч байгаа юм шиг тул 'асуудалгүй' гэж бичнэ.", "vi": "Ghi 'không có vấn đề' vì trông có vẻ khớp." }
+          }
+        ]
+      },
+      "dilemma": {
+        "id": "protect-rookie",
+        "speaker": "새벽에 도착한 손님",
+        "role": "신입 직원의 발음을 꼬투리 잡는 손님",
+        "situation": "신입 유학생 직원이 응대하던 손님이 갑자기 전액 환불을 요구하며 신입의 한국어 발음을 비웃어요. 신입은 얼어붙었고, 당직 지배인인 내가 데스크로 나가요. 빌링 마감도 다가와요.",
+        "quote": "한국말도 제대로 못 하면서 무슨 프런트야? 한국 사람 불러. 그리고 오늘 숙박비 전부 돌려줘.",
+        "recordLabel": "신입이 발음 공격과 전액 환불 압박을 받을 때 지배인으로서",
+        "hints": {
+          "en": "You can't even speak Korean properly. Call a Korean. And refund my whole stay.",
+          "mn": "Солонгосоор зөв ярьж чадахгүй байж юун ресепшн бэ? Солонгос хүн дууд. Тэгээд өнөөдрийн төлбөрийг бүгдийг нь буцаа.",
+          "vi": "Nói tiếng Hàn còn không chuẩn mà làm lễ tân à? Gọi người Hàn ra đây. Và hoàn lại toàn bộ tiền phòng."
+        },
+        "options": [
+          {
+            "id": "rookie-value",
+            "label": "신입 옆에 서서 「저희 직원입니다」라고 분명히 말하고, 불편한 점을 듣고 정해진 보상 범위 안의 대안만 내민다",
+            "stance": "value",
+            "sayExample": "저는 오늘 밤 책임자입니다. 이 직원은 저희 팀원이고 정확하게 안내하고 있었습니다. 불편하셨던 점을 말씀해 주시면, 제가 드릴 수 있는 범위 안에서 바로 해결해 드리겠습니다.",
+            "feedback": "손님은 잠시 말이 없다가 방 소음 문제를 털어놓아요. 조용한 방 이동과 조식 한 번으로 마무리돼요. 오래 버틴 대화라 빌링이 늦어지고 기운이 바닥나지만, 신입은 그날 밤을 잊지 못해요.",
+            "consequenceTag": "신입 보호와 정해진 보상",
+            "customerImpact": "진짜 불편이던 소음이 해결된 조용한 새벽",
+            "growthNote": "팀을 지키면서 보상의 선을 지키는 지배인의 무게",
+            "nextNote": "신입은 다음 근무에 같은 손님 유형을 스스로 맡아 보겠다고 해요.",
+            "delta": { "customer": 8, "trust": 10, "energy": -8 },
+            "hints": { "en": "Stand by the new staff, say 'they are our staff', listen, and offer only what my authority allows.", "mn": "Шинэ ажилтны хажууд зогсож 'манай ажилтан' гэж хэлээд, сонсож, эрхийнхээ хүрээнд л санал болгоно.", "vi": "Đứng cạnh nhân viên mới, nói rõ 'đây là nhân viên của chúng tôi', lắng nghe và chỉ đề xuất trong quyền hạn." }
+          },
+          {
+            "id": "rookie-shortcut",
+            "label": "빨리 끝내려고 신입을 뒤로 빼고 「한국인 직원이 응대하겠습니다」라고 말한다",
+            "stance": "shortcut",
+            "sayExample": "네, 이 직원은 들어가 있으라고 하고 제가 하겠습니다.",
+            "feedback": "손님은 금방 조용해지지만, 신입은 뒤에서 눈물을 참아요. 「말투가 문제면 사람을 바꿔 준다」는 신호가 팀 전체에 남아요.",
+            "consequenceTag": "신입 교체로 빠른 진정",
+            "customerImpact": "손님은 원하는 것을 얻었지만 진짜 불편은 그대로",
+            "growthNote": "빠른 진정이 팀의 신뢰를 깎을 수 있다는 것",
+            "nextNote": "신입은 한 달 뒤 야간 근무를 그만두겠다고 말해요.",
+            "delta": { "customer": -6, "trust": -10, "energy": 8 },
+            "hints": { "en": "Send the new staff to the back and say 'a Korean staff will help you'.", "mn": "Шинэ ажилтныг ард нь гаргаж 'Солонгос ажилтан туслана' гэж хэлнэ.", "vi": "Cho nhân viên mới vào trong và nói 'nhân viên người Hàn sẽ phục vụ'." }
+          },
+          {
+            "id": "rookie-overreach",
+            "label": "더 시끄러워지기 전에 숙박비 전액 환불과 다음 숙박 무료를 약속한다",
+            "stance": "overreach",
+            "sayExample": "정말 죄송합니다. 오늘 숙박비는 전부 돌려드리고 다음에 오시면 무료로 모시겠습니다.",
+            "feedback": "손님은 웃으며 올라가지만 전액 환불은 당직 지배인 권한을 넘어요. 다음 날 객실부장이 약속을 다시 설명해야 하고, 손님은 「말이 다르다」며 더 크게 화를 내요.",
+            "consequenceTag": "권한을 넘은 전액 환불 약속",
+            "customerImpact": "다음 날 뒤집힌 약속에 대한 실망",
+            "growthNote": "보상은 크기보다 지킬 수 있는지가 먼저라는 것",
+            "nextNote": "객실부장 회의에 보상 권한표 다시 읽기가 올라와요.",
+            "delta": { "customer": 4, "trust": -12, "energy": -8 },
+            "hints": { "en": "Promise a full refund and a free next stay before it gets louder.", "mn": "Чанга болохоос өмнө бүх төлбөрийг буцааж, дараагийн хонолтыг үнэгүй болгоно гэж амлана.", "vi": "Hứa hoàn toàn bộ tiền và miễn phí lần sau trước khi to chuyện." }
+          }
+        ]
+      }
+    },
+    {
+      "id": "act-4-peak-overbooking",
+      "floor": 4,
+      "title": "성수기 고점 경영",
+      "shiftLabel": "성수기 토요일 오후 5시 30분",
+      "lighting": "peak",
+      "pressureTag": "도착 예정 예약 88실",
+      "task": {
+        "id": "overbooking-count",
+        "toolTitle": "오늘의 객실 판매 현황",
+        "toolKind": "screen",
+        "rows": [
+          ["항목", "객실 수"],
+          ["전체 객실", "300실"],
+          ["고장으로 팔 수 없는 방 (OOO)", "2실"],
+          ["오늘 밤 계속 머무는 손님", "212실"],
+          ["오늘 도착할 확정 예약", "88실"]
+        ],
+        "note": "팔 수 있는 방은 전체 객실에서 고장 난 방을 뺀 수예요.",
+        "prompt": "오늘 밤 방이 몇 실 모자란지 고르세요.",
+        "recordLabel": "판매 현황표에서 초과 예약 객실 수 읽기",
+        "hints": {
+          "en": "Choose how many rooms are short tonight.",
+          "mn": "Өнөө орой хэдэн өрөө дутахыг сонгоно уу.",
+          "vi": "Chọn tối nay thiếu bao nhiêu phòng."
+        },
+        "options": [
+          {
+            "id": "short-two",
+            "label": "2실이 모자란다",
+            "correct": true,
+            "feedback": "맞아요. 팔 수 있는 방은 298실인데 필요한 방은 300실이에요. 고장 난 방 2실을 빼먹지 않은 덕에 저녁 전에 대책을 세울 시간이 생겼어요.",
+            "delta": { "customer": 3, "trust": 6, "energy": 3 },
+            "hints": { "en": "Two rooms short", "mn": "Хоёр өрөө дутна", "vi": "Thiếu hai phòng" }
+          },
+          {
+            "id": "short-zero",
+            "label": "모자라지 않는다",
+            "correct": false,
+            "feedback": "300실과 300실이 맞아 보이지만, 고장 난 방 2실은 팔 수 없어요. 밤 11시에 도착한 손님 두 팀이 방 없이 로비에 서게 될 뻔했어요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "No shortage", "mn": "Дутахгүй", "vi": "Không thiếu" }
+          },
+          {
+            "id": "short-four",
+            "label": "4실이 모자란다",
+            "correct": false,
+            "feedback": "고장 난 방을 두 번 뺐어요. 실제로는 2실이 모자라요. 숫자를 부풀리면 멀쩡한 예약 손님까지 다른 호텔로 보내게 돼요.",
+            "delta": { "customer": -6, "trust": -10, "energy": -4 },
+            "hints": { "en": "Four rooms short", "mn": "Дөрвөн өрөө дутна", "vi": "Thiếu bốn phòng" }
+          }
+        ]
+      },
+      "dilemma": {
+        "id": "walk-over",
+        "speaker": "매출 담당 팀장",
+        "role": "이번 분기 숫자를 맡은 동료",
+        "situation": "2실이 모자라요. 매출 팀장은 가장 싸게 예약한 두 건을 일방적으로 취소하자고 해요. 이관하면 동급 이상 제휴 호텔 객실료 차액과 택시비까지 우리가 내야 해요.",
+        "quote": "제일 싼 예약 두 건 그냥 취소합시다. 이관 비용 쓰면 이번 달 숫자 다 날아가요.",
+        "recordLabel": "성수기 초과 예약으로 손님 두 팀의 방이 모자랄 때 총책임자로서",
+        "hints": {
+          "en": "Just cancel the two cheapest bookings. Moving them will ruin this month's numbers.",
+          "mn": "Хамгийн хямд хоёр захиалгыг цуцалъя. Шилжүүлбэл энэ сарын орлого бүгд алга болно.",
+          "vi": "Cứ hủy hai đặt phòng rẻ nhất. Chuyển khách đi thì doanh số tháng này mất hết."
+        },
+        "options": [
+          {
+            "id": "walk-value",
+            "label": "두 팀을 동급 이상 제휴 호텔로 옮기고, 차액과 이동비를 전부 우리가 내며, 직접 사과하고 다음 숙박을 우대로 다시 초대한다",
+            "stance": "value",
+            "sayExample": "저희 잘못으로 오늘 방을 드리지 못했습니다. 가까운 같은 급 이상 호텔을 잡아 두었고, 차액과 택시비는 저희가 모두 부담하겠습니다. 다음 방문 때 꼭 다시 모시고 싶습니다.",
+            "feedback": "이번 달 숫자는 줄고 밤늦게까지 전화를 돌려야 했어요. 그래도 두 팀 가운데 한 팀은 다음 여름에 가족을 데리고 다시 와요.",
+            "consequenceTag": "제휴 호텔 이관과 비용 부담",
+            "customerImpact": "약속이 어긋난 날에도 끝까지 책임진 호텔이라는 기억",
+            "growthNote": "단기 수익보다 호텔의 이름을 지키는 총책임자의 결정",
+            "nextNote": "다음 성수기부터 초과 예약 상한을 줄이는 기준이 생겨요.",
+            "delta": { "customer": 12, "trust": 8, "energy": -10 },
+            "hints": { "en": "Move both parties to an equal or better partner hotel, pay all the difference and travel, apologize in person and invite them back.", "mn": "Хоёр багийг ижил буюу илүү түншлэгч зочид буудалд шилжүүлж, зөрүү ба замын зардлыг бүгдийг нь төлж, биечлэн уучлалт гуйж дахин урина.", "vi": "Chuyển cả hai đoàn sang khách sạn đối tác cùng hạng trở lên, trả toàn bộ chênh lệch và đi lại, trực tiếp xin lỗi và mời quay lại." }
+          },
+          {
+            "id": "walk-shortcut",
+            "label": "가장 싸게 예약한 두 건을 손님에게 묻지 않고 취소하고, 판매 채널에 「호텔 사정」이라고만 알린다",
+            "stance": "shortcut",
+            "sayExample": "호텔 사정으로 예약이 취소되었습니다.",
+            "feedback": "이번 달 숫자는 지켰어요. 하지만 공항에 내린 손님은 취소 메일을 보고 밤거리를 헤매고, 판매 채널 평점이 크게 떨어져요.",
+            "consequenceTag": "일방 취소와 평점 하락",
+            "customerImpact": "낯선 도시의 밤에 갈 곳을 잃은 막막함",
+            "growthNote": "숫자가 지키지 못하는 것이 무엇인지 보게 된 결정",
+            "nextNote": "다음 분기 그 채널의 예약이 눈에 띄게 줄어요.",
+            "delta": { "customer": -8, "trust": -10, "energy": 8 },
+            "hints": { "en": "Cancel the two cheapest bookings without asking and only say 'hotel reasons'.", "mn": "Хамгийн хямд хоёр захиалгыг асуухгүйгээр цуцалж, зөвхөн 'зочид буудлын шалтгаан' гэж мэдэгдэнэ.", "vi": "Hủy hai đặt phòng rẻ nhất mà không hỏi và chỉ báo 'lý do khách sạn'." }
+          },
+          {
+            "id": "walk-overreach",
+            "label": "미안한 마음에 두 팀 모두에게 일주일 무료 숙박과 스위트 업그레이드를 그 자리에서 약속한다",
+            "stance": "overreach",
+            "sayExample": "정말 죄송합니다. 다음에 오시면 일주일 스위트룸을 무료로 드리겠습니다.",
+            "feedback": "손님은 놀라며 고마워하지만, 그 약속은 이관 비용의 몇 배예요. 이미 체크인한 다른 손님들과 온라인 후기에 같은 조건이 알려져 형평성 논란이 커져요.",
+            "consequenceTag": "과한 보상 약속",
+            "customerImpact": "고맙지만 다른 손님에게는 불공평한 기억",
+            "growthNote": "미안함과 경영 판단을 나누는 연습",
+            "nextNote": "보상 기준표를 다시 만드는 데 한 달이 걸려요.",
+            "delta": { "customer": 6, "trust": -12, "energy": -8 },
+            "hints": { "en": "Out of guilt, promise both parties a free week in a suite on the spot.", "mn": "Харамсаж байгаа учраас хоёр багт долоо хоног үнэгүй люкс өрөөг газар дээр нь амлана.", "vi": "Vì áy náy, hứa ngay cho cả hai đoàn một tuần phòng suite miễn phí." }
+          }
+        ]
+      }
+    }
+  ],
+  "recovery": {
+    "triggerBelow": 25,
+    "maxPerAct": 1,
+    "maxPerRun": 2,
+    "title": "흔들리는 순간, 수습할 한 번",
+    "situation": "지표 하나가 위험할 만큼 내려갔어요. 현장에서는 이럴 때 혼자 버티기보다 수습하는 길을 먼저 골라요.",
+    "situations": {
+      "customer": "로비에 불만이 쌓이고 있어요. 손님들이 서로 눈치를 보며 데스크를 바라봐요.",
+      "trust": "하우스키핑과 프런트 팀이 내 처리를 다시 확인하기 시작했어요. 믿음이 흔들리면 다음 일도 꼬여요.",
+      "energy": "목소리가 떨리고 숫자가 눈에 잘 안 들어와요. 이대로면 다음 손님 앞에서 무너질 수 있어요."
+    },
+    "options": [
+      {
+        "id": "ask-senior",
+        "label": "동료와 현장 팀에 지금 상황을 바로 알리고 확인 절차를 함께 밟는다",
+        "feedback": "동료와 함께 확인하자 급한 불이 가라앉고, 무엇부터 바로잡을지 순서가 보여요. 도움을 청하고 나누는 것도 실력이에요.",
+        "delta": { "focus": 20, "energy": -2 },
+        "hints": { "en": "Tell your teammates and the on-site team right away and go through the checks together.", "mn": "Хамт ажиллагсад болон талбайн багт нөхцөл байдлаа шууд хэлж, шалгах алхмуудыг хамтдаа хийнэ.", "vi": "Báo ngay cho đồng nghiệp và đội tại chỗ rồi cùng làm các bước kiểm tra." }
+      },
+      {
+        "id": "breathe-checklist",
+        "label": "1분 숨을 고르고 확인 목록을 처음부터 다시 본다",
+        "feedback": "물 한 잔과 확인 목록 한 장으로 손이 다시 정확해져요. 서두를수록 한 번 멈추는 습관이 실수를 줄여요.",
+        "delta": { "focus": 18 },
+        "hints": { "en": "Take one minute to breathe and go through the checklist again.", "mn": "Нэг минут амьсгаа аваад шалгах жагсаалтаа дахин үзнэ.", "vi": "Hít thở một phút và xem lại danh sách kiểm tra từ đầu." }
+      },
+      {
+        "id": "push-alone",
+        "label": "티 내지 않고 혼자 끝까지 버틴다",
+        "feedback": "겉으로는 버텼지만 실수의 원인은 그대로 남아요. 오래 일하려면 혼자 견디는 것보다 나누는 법을 익혀야 해요.",
+        "delta": { "focus": 12, "energy": -4 },
+        "hints": { "en": "Keep going alone without showing it.", "mn": "Илэрхийлэлгүй ганцаараа тэсвэрлэнэ.", "vi": "Một mình gắng chịu tới cùng mà không để lộ." }
+      }
+    ]
+  },
+  "mirrorProfiles": [
+    {
+      "id": "mirror-balanced",
+      "rule": "balanced",
+      "title": "세 가지를 함께 지킨 균형 경영",
+      "summary": "손님의 안심, 팀의 신뢰, 내 기운을 한쪽으로 쏠리지 않게 함께 챙겼어요. 가치를 지키면서도 오래 일할 힘을 남겨 두는 방식이에요.",
+      "strength": "어려운 손님 앞에서도 원칙과 여유를 함께 지켜요.",
+      "watchOut": "모두를 챙기려다 결정이 늦어지지 않도록, 먼저 지킬 것 하나를 정해 두세요."
+    },
+    {
+      "id": "mirror-value-guardian",
+      "rule": "value-guardian",
+      "title": "본질을 먼저 지킨 사람",
+      "summary": "힘이 들어도 손님의 쉼과 정직한 처리를 먼저 골랐어요. 호텔이 오래 사랑받는 이유가 되는 태도예요.",
+      "strength": "규정과 약속을 지키며 손님에게 끝까지 책임 있게 다가가요.",
+      "watchOut": "내 기운이 바닥나지 않도록, 교대 뒤 회복 시간과 동료에게 나누는 습관을 함께 챙기세요."
+    },
+    {
+      "id": "mirror-speed-pragmatist",
+      "rule": "speed-pragmatist",
+      "title": "빠르고 편한 길을 먼저 본 사람",
+      "summary": "줄을 줄이고 당장의 갈등을 피하는 길을 자주 골랐어요. 바쁜 현장에서 속도는 큰 힘이지만, 손님과 팀이 그 뒷일을 떠안기도 해요.",
+      "strength": "몰리는 시간에도 일을 멈추지 않고 처리해요.",
+      "watchOut": "빨리 끝낸 일이 다음 근무조에게 다시 돌아오지 않는지 한 번 더 확인해 보세요."
+    },
+    {
+      "id": "mirror-empathy-overreach",
+      "rule": "empathy-overreach",
+      "title": "마음이 앞서 권한의 선을 넘은 사람",
+      "summary": "손님을 달래고 싶은 마음이 커서 지킬 수 없는 약속을 자주 했어요. 따뜻함은 큰 장점이지만, 약속이 뒤집히면 손님이 더 크게 실망해요.",
+      "strength": "손님의 감정을 빨리 알아채고 다가가요.",
+      "watchOut": "보상은 내가 지킬 수 있는 범위인지 먼저 확인하고, 넘는 일은 지배인에게 넘기세요."
+    }
+  ],
+  "disclaimer": {
+    "notice1": "이 기록은 체험에서 일어난 일을 적은 것입니다. 한국어 실력이나 일하는 기술을 재지 않았고, 채용 여부를 판단하는 자료가 아닙니다.",
+    "notice2": "본인이 자기 기기에서 만들었습니다. SYNK는 이 기록을 받거나 보관하지 않고, 고용주에게 보내지 않습니다.",
+    "reviewNote": "장면과 대사는 호텔 현장 전문가의 검토를 받기 전입니다."
+  }
+}
