@@ -1544,10 +1544,15 @@ test('이관: 실제 Windows에서 임시 폴더 이관 뒤 icacls에 상속 · 
     {
       const v = C.validateWinAclResult(readAcl(target));
       assert.equal(v.ok, true, `비공개대상: ${v.reason}`);
+      const plainParent = path.join(f.dir, '일반부모비교');
+      fs.mkdirSync(plainParent);
+      const plain = JSON.parse(readAcl(plainParent).replace(/^\uFEFF/, '').trim());
+      const plainRules = Array.isArray(plain.rules) ? plain.rules : [plain.rules];
       const mid = JSON.parse(readAcl(midParent).replace(/^\uFEFF/, '').trim());
       const midRules = Array.isArray(mid.rules) ? mid.rules : [mid.rules];
       assert.equal(mid.protected, false, '중간부모는 상속을 끊지 않았다');
-      assert.ok(midRules.length > 0 && midRules.every((x) => x.inherited === true), '중간부모 ACE는 모두 상속');
+      assert.ok(midRules.some((x) => x.inherited === true), '중간부모에 상속 ACE가 남는다');
+      assert.deepEqual(midRules, plainRules, '중간부모 DACL은 일반 mkdirSync 폴더와 같다');
       assert.equal(C.validateWinAclResult(readAcl(midParent)).ok, false, '중간부모는 본인 전용이 아니다');
       const q = spawnSync(icacls, ['.'], { cwd: midParent, encoding: 'latin1' });
       assert.equal(q.status, 0, q.stderr);
