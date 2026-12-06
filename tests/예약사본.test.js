@@ -521,6 +521,52 @@ test('들기 — 뿌리 node_modules를 공용 작업본에 잇고 남은 사본
   } finally { t.치우기(); }
 });
 
+test('들기 — 재사용 사본에 앞 회차가 남긴 옛 판은 공용 작업본의 더 늦은 판으로 맞추고, 사본 쪽이 새것이거나 공용 쪽을 막 썼으면 손대지 않는다(12-06)', () => {
+  const t = 판();
+  try {
+    // 파일 시각은 몇 ms 단위로 묶이기도 한다(Linux) — 앞뒤 쓰기를 띄운다
+    const 잠깐 = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    const 옛 = 'docs/마케팅/편A/게시/b1_master.mp4', 새 = 'docs/마케팅/편A/remotion/out/r2.mp4';
+    // 앞 회차가 남긴 옛 판 — 그 뒤 다른 회차가 공용 작업본에서 고쳐 구웠다
+    const 사본옛 = 쓰기(t.사본, 옛, '12-04 옛 판');
+    잠깐();
+    const 공용새 = 쓰기(t.메인, 옛, '12-06 고친 판');
+    // 사본 쪽이 더 늦은 판 — 이 회차 몫이라 그대로다
+    쓰기(t.메인, 새, '공용의 옛 렌더');
+    잠깐();
+    쓰기(t.사본, 새, '사본의 새 렌더');
+    // 공용 쪽만 같은 내용으로 다시 쓰여 시각이 늦은 판 — 헛복사하지 않는다
+    const 같은 = 'docs/마케팅/편A/게시/표지.mp4';
+    쓰기(t.사본, 같은, '같은 내용');
+    잠깐();
+    쓰기(t.메인, 같은, '같은 내용');
+    const 같은시각 = fs.statSync(path.join(t.사본, 같은)).mtimeMs;
+    const 그뒤 = Date.now() + 31 * 60_000;
+
+    const 미리 = 도구.들기({ 저장소: t.사본, 지금: 그뒤 });
+    assert.deepEqual(미리.옛판, { 맞춤: [옛], 못함: [] });
+    assert.equal(fs.readFileSync(사본옛, 'utf8'), '12-04 옛 판', '미리 보기는 손대지 않는다');
+    // 공용 쪽을 쓴 지 30분이 안 됐으면 굽는 중일 수 있어 그대로 둔다
+    assert.deepEqual(도구.들기({ 저장소: t.사본, 실행: true }).옛판.맞춤, []);
+    assert.equal(fs.readFileSync(사본옛, 'utf8'), '12-04 옛 판');
+
+    const r = 도구.들기({ 저장소: t.사본, 실행: true, 지금: 그뒤 });
+    assert.deepEqual(r.옛판, { 맞춤: [옛], 못함: [] });
+    assert.equal(fs.readFileSync(사본옛, 'utf8'), '12-06 고친 판');
+    assert.equal(Math.trunc(fs.statSync(사본옛).mtimeMs), Math.trunc(fs.statSync(공용새).mtimeMs), '수정 시각을 공용 판 그대로 단다 — 검사 기록 대조가 맞는다');
+    assert.equal(fs.readFileSync(path.join(t.사본, 새), 'utf8'), '사본의 새 렌더', '사본 쪽이 새것이면 그대로');
+    assert.equal(fs.readFileSync(path.join(t.메인, 새), 'utf8'), '공용의 옛 렌더', '들기는 공용 쪽을 쓰지 않는다');
+    assert.equal(fs.statSync(path.join(t.사본, 같은)).mtimeMs, 같은시각, '내용이 같으면 손대지 않는다');
+    assert.deepEqual(fs.readdirSync(path.dirname(사본옛)).filter((n) => n.includes('공용판')), [], '옆 이름을 남기지 않는다');
+    assert.equal(깃(t.사본)('status', '--porcelain').trim(), '', '작업본에 새 줄이 생기지 않는다');
+    // 다시 들어도 맞출 것이 없고, 끝은 그 파일을 같은 판으로 센다
+    assert.deepEqual(도구.들기({ 저장소: t.사본, 실행: true, 지금: 그뒤 }).옛판.맞춤, []);
+    const 끝 = 도구.끝({ 저장소: t.사본, 실행: true, 지금: 그뒤 });
+    assert.ok(!끝.넘김.공용이더새것.includes(옛), JSON.stringify(끝.넘김));
+    assert.ok(!끝.버림.some((x) => x.경로 === 옛), JSON.stringify(끝.버림));
+  } finally { t.치우기(); }
+});
+
 /** 사본 자리(저장소 밖). 시험 뿌리 안이라 함께 지워진다 */
 const 사본자리 = (t) => path.join(t.뿌리, 'wt-root', 'SYNK-appsscript');
 /** 앱이 사본 자리에 만든 회차 사본 — 이름이 마구잡이고 가지가 claude/… */
