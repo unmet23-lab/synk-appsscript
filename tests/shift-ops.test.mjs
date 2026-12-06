@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   LECTURE_IDS, LECTURES, PILOT, INSTRUCTOR_CARD, PRICING_GUIDE, addDays, lectureById,
 } from '../tools/shift-ops/lib/catalog.mjs';
-import { LECTURES as LIVE_LECTURES } from '../experiences/shift-lectures/data.mjs?v=1';
+import { LECTURES as LIVE_LECTURES } from '../experiences/shift-lectures/data.mjs?v=2';
 import { buildProposalData, renderProposalHtml, quoteFor } from '../tools/shift-ops/lib/proposal.mjs';
 import { parseCsv, esc, findBrowser, renderPdfFromHtml, htmlDocument, removeDirWithRetry } from '../tools/shift-ops/lib/html-pdf.mjs';
 import {
@@ -98,8 +98,8 @@ test('인원 초과: talk는 강사 시연, report는 분반 권고, pilot · �
   const talk = buildProposalData({ lecture: 'talk', org: 'a', people: 80 });
   assert.equal(talk.mode.kind, 'demo');
   assert.equal(talk.detail.isDemo, true);
-  assert.match(talk.checklist[0], /강사 시연이라 수강생 계정은 필요 없어요/);
-  assert.match(renderProposalHtml(talk), /80명이라 강사 시연으로 진행해요/);
+  assert.match(talk.checklist[0], /강사 시연이므로 수강생 계정은 필요하지 않습니다/);
+  assert.match(renderProposalHtml(talk), /80명이므로 강사 시연으로 진행합니다/);
 
   const report = buildProposalData({ lecture: 'report', org: 'a', people: 45 });
   assert.equal(report.mode.kind, 'split');
@@ -319,7 +319,7 @@ test('lifecycle: 강사 시연 · 학교 교사 경유 · 후기와 시간 기�
   assert.equal(demo.isDemo, true);
   const [d7, d1, p1, p14] = demo.emails;
   assert.match(d1.text, /따로 준비할 것이 없습니다/);
-  assert.match(d1.text, /강사 시연으로 진행해요/);
+  assert.match(d1.text, /강사 시연으로 진행합니다/);
   assert.match(d7.text, /https:\/\/forms\.gle\/i/);
   assert.match(p1.text, /https:\/\/forms\.gle\/r/);
   assert.match(p1.text, /고르지 않으면 비공개/);
@@ -333,7 +333,7 @@ test('lifecycle: 강사 시연 · 학교 교사 경유 · 후기와 시간 기�
   assert.match(school.emails[2].text, /담당 교사를 통해서만/);
   assert.match(school.emails[1].text, /만 14세 미만 학생은 AI를 직접 쓰지 않습니다/);
   const report = buildLifecycleEmails({ org: 'a', lectureId: 'report', date: '2027-03-02', people: 10 });
-  assert.match(report.emails[1].text, /비어 있는 우리 회사 보고서 양식/);
+  assert.match(report.emails[1].text, /비어 있는 조직 보고서 양식/);
 });
 
 /* 9 ─ Apps Script */

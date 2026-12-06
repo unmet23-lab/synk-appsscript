@@ -57,7 +57,7 @@ function inspect(text) {
 const read = (f) => fs.readFileSync(path.join(OUT_DIR, f), 'utf8');
 
 const CSP_NEED = {
-  'default-src': "'none'", 'script-src': "'self'", 'style-src': "'self'", 'font-src': "'self'", 'base-uri': "'none'", 'form-action': "'none'",
+  'default-src': "'none'", 'img-src': "'self' data:", 'script-src': "'self'", 'style-src': "'self'", 'font-src': "'self'", 'base-uri': "'none'", 'form-action': "'none'",
 };
 
 /** 실제로 적용되는 보안 정책(CSP) 값의 흠. 주석 속 태그는 세지 않는다. */
@@ -79,9 +79,64 @@ function inspectCsp(html) {
   return bad;
 }
 
+// 고객에게 보이는 글의 말투(2026-12-07 유호님 확정: 담백한 합니다체, 억지 순우리말과 해요체 금지)와 가운뎃점, 줄표.
+const TONE_RULES = [
+  // 「어떠세요?」 같은 손님 말 견본과 「필요」, 「중요」는 빼고, 글자 뒤에 바로 붙은 「요.」 「요?」를 본다.
+  ['해요체 말투', /해요|드려요|봐요|돼요|거예요|예요|이에요|(?<=[가-힣])(?<![세니필중수개])요(?=[.,!?'"」)])/],
+  ['억지 순우리말', /강의 일곱|쪽 안 길|듣는 분|어디로 답드릴지|손에 남아요|챙겨 드려요|견줘/],
+  ['가운뎃점이나 줄표', /[·—]/],
+];
+const TONE_FILES = ['index.html', 'app.js', 'core.mjs', 'data.mjs'];
+// 이 화면에서 나가는 바깥 주소는 이것만 쓴다.
+const EXTERNAL_LINKS = new Set([
+  'https://synk.im/shift/ai-one-task/', 'https://synk.im/ai/', 'https://synk.im/shift/lectures/',
+  'https://www.instagram.com/synk.mn/', 'https://www.facebook.com/synkworld', 'https://www.facebook.com/profile.php?id=61596436391833',
+  'mailto:hello@synk.im',
+]);
+
+/** 말투와 문장 부호의 흠. */
+function inspectTone(files = TONE_FILES, readFile = read) {
+  const bad = [];
+  for (const f of files) {
+    const text = readFile(f);
+    for (const [name, re] of TONE_RULES) {
+      const m = re.exec(text);
+      if (m) bad.push(`${f}: ${name} 「${text.slice(Math.max(0, m.index - 12), m.index + m[0].length + 12).replace(/\s+/g, ' ')}」`);
+    }
+  }
+  return bad;
+}
+
+/** 링크와 그림 주소의 흠: 폴더 밖 상대 경로, 없는 파일, 허용하지 않은 바깥 주소. */
+function inspectLinks(dir = OUT_DIR) {
+  const bad = [];
+  const rd = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+  const urls = [];
+  const html = rd('index.html').replace(/<!--[\s\S]*?-->/g, '');
+  for (const m of html.matchAll(/\s(?:href|src)\s*=\s*"([^"]*)"/gi)) urls.push(['index.html', m[1]]);
+  for (const f of ['app.js', 'data.mjs', 'core.mjs']) {
+    for (const m of rd(f).matchAll(/['"`]((?:\.\.?\/|https?:\/\/|mailto:)[^'"`\s]*)['"`]/g)) urls.push([f, m[1]]);
+  }
+  for (const m of rd('style.css').matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) urls.push(['style.css', m[1]]);
+  for (const [f, raw] of urls) {
+    const u = raw.replace(/&amp;/g, '&');
+    if (u.startsWith('#') || u.startsWith('data:')) continue;
+    if (/^(?:https?:|mailto:)/i.test(u)) {
+      if (!EXTERNAL_LINKS.has(u.startsWith('mailto:') ? u.split('?')[0] : u)) bad.push(`${f}: 허용하지 않은 바깥 주소 「${u}」`);
+      continue;
+    }
+    if (/^\.\.\//.test(u) || u.includes('/../')) { bad.push(`${f}: 폴더 밖 상대 경로 「${u}」`); continue; }
+    const local = u.split(/[?#]/)[0];
+    if (!local || local === './') continue;
+    if (!fs.existsSync(path.join(dir, local))) bad.push(`${f}: 없는 파일 「${u}」`);
+  }
+  return bad;
+}
+
 function inspectPages() {
   const bad = [];
   for (const f of PAGES) for (const [name, hit] of inspect(read(f))) bad.push(`${f}: ${name} 「${hit}」`);
+  bad.push(...inspectTone(), ...inspectLinks());
   const html = read('index.html');
   if (/<style\b/i.test(html)) bad.push('index.html: <style> 덩어리');
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
@@ -278,10 +333,10 @@ async function check() {
     process.exitCode = 1;
     return;
   }
-  console.log('점검 통과: 강의 7개와 시범 수업 1개, 공개 금지어 0건, 인라인 코드 0건, 글꼴 정상');
+  console.log('점검 통과: 과정 7개와 시범 수업 1개, 공개 금지어 0건, 말투와 문장 부호 0건, 인라인 코드 0건, 링크 정상, 글꼴 정상');
 }
 
-module.exports = { inspect, inspectPages, inspectCsp, inspectData, inspectLicense, inspectWoff2, inspectFonts, missingChars, FONTS, PAGES, ASSETS, OUT_DIR };
+module.exports = { inspect, inspectTone, inspectLinks, TONE_RULES, EXTERNAL_LINKS, inspectPages, inspectCsp, inspectData, inspectLicense, inspectWoff2, inspectFonts, missingChars, FONTS, PAGES, ASSETS, OUT_DIR };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
