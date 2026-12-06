@@ -1,0 +1,1060 @@
+#!/usr/bin/env node
+// 에펙 조립 — 블렌더 패스(beauty · depth · mask · camera.json)를 애프터이펙트 프로젝트로 자동 조립하고 백그라운드로 렌더한다.
+//
+//   node tools/vfx/에펙_조립.mjs --점검 [--json] [--실행확인]
+//   node tools/vfx/에펙_조립.mjs --샘플계획 <vfx_계획.json> [--덮어쓰기]
+//   node tools/vfx/에펙_조립.mjs --계획 <vfx_계획.json> --패스 <블렌더_출력폴더> --밖 <출력폴더> [--드라이런] [--프리뷰] [--프리뷰없음] [--제한 900] [--json]
+//
+// 흐름: 계획 · manifest · camera.json 검증 → 조립.jsx(ExtendScript) 생성과 정적 검사
+//       → (AE가 있고 드라이런이 아니면) AfterFX.exe -noui -r 조립.jsx 로 .aep를 짓고 aerender로 렌더
+//       → (AE가 없거나 --프리뷰면) ffmpeg로 beauty + 배경 + 글로우 · 깊이 흐림 · 색수차 · 비네팅 · 3D 자막 대체 프리뷰
+//
+// 환경 변수: SYNK_AE_ROOT(“Adobe After Effects *” 폴더들이 있는 곳, 기본 C:\Program Files\Adobe),
+//           SYNK_AE_DIR(AfterFX.exe가 있는 Support Files 폴더를 바로 지정), SYNK_FFMPEG_EXE
+//
+// 좌표 규칙은 tools/vfx/블렌더_패스내보내기.py와 같다: AE = (cx + Bx·s, cy − Bz·s, By·s), Orientation = Rx·Ry·Rz.
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import os from 'node:os';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.resolve(HERE, '..', '..');
+
+export class VfxError extends Error {
+  constructor(problems, code = 2) {
+    const list = Array.isArray(problems) ? problems : [problems];
+    super(list.join('\n'));
+    this.problems = list;
+    this.exitCode = code;
+  }
+}
+
+// ─────────────────────────────── 좌표 계산 ───────────────────────────────
+const r6 = (x) => { const v = Math.round(Number(x) * 1e6) / 1e6; return Object.is(v, -0) ? 0 : v; };
+const deg = (r) => (r * 180) / Math.PI;
+const rad = (d) => (d * Math.PI) / 180;
+
+/** 블렌더 방향 벡터 → AE 방향 벡터: (x, y, z) → (x, −z, y). 행렬식 +1인 회전이라 거울 뒤집기가 없다. */
+export function blenderToAeVec(v) { return [Number(v[0]), -Number(v[2]), Number(v[1])]; }
+
+/** 블렌더 월드 위치(미터) → AE 3D 위치(픽셀, 원점은 컴프 왼쪽 위). */
+export function blenderToAePosition(loc, width, height, pxPerM = 100) {
+  const [x, y, z] = blenderToAeVec(loc);
+  return [width / 2 + x * pxPerM, height / 2 + y * pxPerM, z * pxPerM];
+}
+
+/** AE 월드에서 본 레이어 축(u, v, w)으로 Orientation [a, b, c](도)를 구한다. R = Rx(a)·Ry(b)·Rz(c). */
+export function aeOrientationFromAxes(u, v, w) {
+  const sinb = Math.max(-1, Math.min(1, w[0]));
+  const b = Math.asin(sinb), cosb = Math.cos(b);
+  let a, c;
+  if (Math.abs(cosb) > 1e-6) { c = -Math.atan2(v[0], u[0]); a = -Math.atan2(w[1], w[2]); }
+  else { a = (sinb < 0 ? -1 : 1) * Math.atan2(u[1], v[1]); c = 0; }
+  return [r6(deg(a)), r6(deg(b)), r6(deg(c))];
+}
+
+/** 블렌더 카메라 월드 회전 3x3(열 = 로컬 축) → AE 카메라 Orientation. 블렌더는 −Z를 보고 +Y가 위, AE는 +Z를 보고 +Y가 아래. */
+export function blenderCameraToAeOrientation(rot3) {
+  const col = (j) => [rot3[0][j], rot3[1][j], rot3[2][j]];
+  const neg = (a) => a.map((x) => -x);
+  return aeOrientationFromAxes(blenderToAeVec(col(0)), blenderToAeVec(neg(col(1))), blenderToAeVec(neg(col(2))));
+}
+
+export function horizontalFilmMm(sensorW, sensorH, fit, width, height) {
+  const f = String(fit || 'AUTO').toUpperCase();
+  if (f === 'AUTO') return width >= height ? sensorW : (sensorW * width) / height;
+  if (f === 'HORIZONTAL') return sensorW;
+  return (sensorH * width) / height;
+}
+export const aeZoomPx = (focalMm, filmWmm, width) => r6((width * focalMm) / filmWmm);
+
+const matMul = (A, B) => A.map((row, i) => B[0].map((_, j) => row.reduce((s, _x, k) => s + A[i][k] * B[k][j], 0)));
+/** AE Orientation(도) → 회전 행렬(열 = 레이어 로컬 축, AE 월드). */
+export function aeRotationMatrix([ax, ay, az]) {
+  const [a, b, c] = [rad(ax), rad(ay), rad(az)];
+  const Rx = [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]];
+  const Ry = [[Math.cos(b), 0, Math.sin(b)], [0, 1, 0], [-Math.sin(b), 0, Math.cos(b)]];
+  const Rz = [[Math.cos(c), -Math.sin(c), 0], [Math.sin(c), Math.cos(c), 0], [0, 0, 1]];
+  return matMul(matMul(Rx, Ry), Rz);
+}
+
+/** AE 카메라(위치 · Orientation · Zoom)로 AE 3D 점을 화면 픽셀에 투영한다. 카메라 뒤면 null. */
+export function projectAe(camFrame, aePos, width, height) {
+  const R = aeRotationMatrix(camFrame.aeOrientation);
+  const d = [0, 1, 2].map((i) => aePos[i] - camFrame.aePosition[i]);
+  const l = [0, 1, 2].map((j) => R[0][j] * d[0] + R[1][j] * d[1] + R[2][j] * d[2]); // Rᵀ·d
+  if (l[2] <= 1e-6) return null;
+  return { x: width / 2 + (camFrame.aeZoomPx * l[0]) / l[2], y: height / 2 + (camFrame.aeZoomPx * l[1]) / l[2], depthPx: l[2] };
+}
+
+/** 블렌더 원래 투영(검증용): 카메라 위치 · 회전 · 초점거리 · 필름 폭으로 월드 점을 화면 픽셀에. */
+export function projectBlender({ location, rot3, focalMm, filmWmm }, worldPos, width, height) {
+  const d = [0, 1, 2].map((i) => worldPos[i] - location[i]);
+  const l = [0, 1, 2].map((j) => rot3[0][j] * d[0] + rot3[1][j] * d[1] + rot3[2][j] * d[2]);
+  const depth = -l[2];
+  if (depth <= 1e-9) return null;
+  const k = (focalMm / filmWmm) * width;
+  return { x: width / 2 + (k * l[0]) / depth, y: height / 2 - (k * l[1]) / depth };
+}
+
+// ─────────────────────────────── 계획 ───────────────────────────────
+export const EFFECT_KEYS = ['glow', 'depthBlur', 'chromaticAberration', 'vignette', 'motionBlur', 'speedRamp'];
+
+export function samplePlan() {
+  return {
+    version: 1,
+    title: 'PULSE 아티팩트 스펙터클 샘플',
+    comp: { name: 'PULSE_VFX', bgColor: [0.02, 0.02, 0.035] },
+    background: null,
+    texts: [
+      { anchor: 'AE_Title', text: 'PULSE', fontSize: 46, font: 'SUIT-Heavy', color: [1, 1, 1], tracking: 60, billboard: true, offsetPx: [0, 0, 0] },
+      { anchor: 'AE_Logo', text: 'SYNK', fontSize: 16, font: 'SUIT-Heavy', color: [0.7, 0.95, 1], tracking: 200, billboard: true, offsetPx: [0, 0, 0] },
+    ],
+    effects: {
+      glow: { enabled: true, threshold: 55, radius: 40, intensity: 1.1 },
+      depthBlur: { enabled: true, radius: 12, focalDistance: 0.6, invert: false },
+      chromaticAberration: { enabled: true, amountPx: 2.5 },
+      vignette: { enabled: true, amount: 0.45, featherPx: 260 },
+      motionBlur: { enabled: true, shutterAngle: 180, shutterPhase: -90 },
+      speedRamp: { enabled: false, unit: 'ratio', keys: [{ at: 0, source: 0 }, { at: 0.35, source: 0.2 }, { at: 0.75, source: 0.45 }, { at: 1, source: 1 }] },
+    },
+    output: { file: 'PULSE_VFX.mov', renderSettingsTemplate: 'Best Settings', outputModuleTemplate: 'High Quality' },
+    _설명: {
+      background: '배경 영상이나 그림을 쓰려면 {"file": "bg.mp4"}처럼 적는다. 경로는 이 계획 파일 기준이다.',
+      texts: 'anchor는 camera.json anchors의 이름(블렌더에서 AE_로 시작하는 빈 물체)이다. fontSize는 3D 공간의 픽셀이라 기본 단위(100px = 1m)에서 46이면 글자 높이가 약 0.46m다. billboard는 글자가 늘 카메라를 본다.',
+      speedRamp: 'unit이 ratio면 at · source를 컴프 길이의 0~1 비율로, sec면 초로 적는다.',
+      output: 'mp4로 받으려면 file을 .mp4로, outputModuleTemplate을 "H.264 - Match Render Settings - 15 Mbps"로 바꾼다.',
+    },
+  };
+}
+
+const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+const isVec = (x, n) => Array.isArray(x) && x.length === n && x.every(isNum);
+const inRange = (x, lo, hi) => isNum(x) && x >= lo && x <= hi;
+
+export function readJson(file, label) {
+  if (!fs.existsSync(file)) throw new VfxError(`${label} 파일이 없습니다: ${file}`);
+  try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); }
+  catch (e) { throw new VfxError(`${label}을 JSON으로 읽지 못했습니다(${file}): ${e.message}`); }
+}
+
+/** 계획 · manifest · camera.json을 함께 검증하고, 조립에 쓸 정돈된 문맥을 돌려준다. 문제가 있으면 모두 모아 VfxError. */
+export function loadContext({ planPath, passDir, outDir }) {
+  const problems = [];
+  if (!planPath) problems.push('--계획 <vfx_계획.json>이 필요합니다.');
+  if (!passDir) problems.push('--패스 <블렌더 출력 폴더>가 필요합니다.');
+  if (!outDir) problems.push('--밖 <출력 폴더>가 필요합니다.');
+  if (problems.length) throw new VfxError(problems);
+  planPath = path.resolve(planPath); passDir = path.resolve(passDir); outDir = path.resolve(outDir);
+  if (!fs.existsSync(passDir)) throw new VfxError(`패스 폴더가 없습니다: ${passDir}`);
+  const plan = readJson(planPath, '계획(vfx_계획.json)');
+  const manifest = readJson(path.join(passDir, 'manifest.json'), 'manifest.json');
+  const camFile = path.join(passDir, typeof manifest.camera === 'string' ? manifest.camera : 'camera.json');
+  const camera = readJson(camFile, 'camera.json');
+
+  // manifest
+  for (const k of ['width', 'height', 'fps', 'frameCount', 'frameStart', 'frameEnd']) if (!isNum(manifest[k])) problems.push(`manifest.json: ${k} 숫자가 없습니다.`);
+  const passes = manifest.passes || {};
+  if (!passes.beauty || !Array.isArray(passes.beauty.files) || !passes.beauty.files.length) problems.push('manifest.json: beauty 패스 파일 목록이 없습니다.');
+  const passFiles = {};
+  for (const name of ['beauty', 'depth', 'mask']) {
+    const p = passes[name];
+    if (!p) continue;
+    if (!Array.isArray(p.files)) { problems.push(`manifest.json: ${name}.files가 배열이 아닙니다.`); continue; }
+    if (isNum(manifest.frameCount) && p.files.length !== manifest.frameCount) problems.push(`manifest.json: ${name} 프레임 수 ${p.files.length}개가 frameCount ${manifest.frameCount}와 다릅니다.`);
+    const missing = p.files.filter((f) => !fs.existsSync(path.join(passDir, f)));
+    if (missing.length) problems.push(`${name} 패스 파일 ${missing.length}개가 없습니다(첫째: ${missing[0]}).`);
+    const first = p.files[0];
+    if (first && !/frame_\d{4}\.png$/i.test(first)) problems.push(`${name} 파일 이름은 frame_####.png여야 합니다: ${first}`);
+    passFiles[name] = { first: first ? path.join(passDir, first) : null, pattern: path.join(passDir, p.dir || name, 'frame_%04d.png'), count: p.files.length };
+  }
+
+  // camera
+  for (const k of ['width', 'height', 'fps', 'frameStart', 'frameEnd']) {
+    if (!isNum(camera[k])) problems.push(`camera.json: ${k} 숫자가 없습니다.`);
+    else if (isNum(manifest[k]) && Math.abs(camera[k] - manifest[k]) > 1e-6) problems.push(`camera.json ${k}(${camera[k]})가 manifest.json(${manifest[k]})과 다릅니다.`);
+  }
+  const frames = Array.isArray(camera.frames) ? camera.frames : [];
+  if (!frames.length) problems.push('camera.json: frames가 비어 있습니다.');
+  if (isNum(manifest.frameCount) && frames.length && frames.length !== manifest.frameCount) problems.push(`camera.json 프레임 ${frames.length}개가 frameCount ${manifest.frameCount}와 다릅니다.`);
+  frames.forEach((f, i) => {
+    if (problems.length > 40) return;
+    if (!isVec(f.aePosition, 3) || !isVec(f.aeOrientation, 3) || !isNum(f.aeZoomPx) || !isNum(f.timeSec)) problems.push(`camera.json frames[${i}]: aePosition · aeOrientation · aeZoomPx · timeSec 중 빠진 값이 있습니다.`);
+  });
+  const anchors = Array.isArray(camera.anchors) ? camera.anchors : [];
+  const anchorNames = new Set(anchors.map((a) => a && a.name));
+  anchors.forEach((a, i) => { if (!a || typeof a.name !== 'string' || !isVec(a.aePos, 3)) problems.push(`camera.json anchors[${i}]: name과 aePos[3]이 필요합니다.`); });
+
+  // plan
+  const P = plan && typeof plan === 'object' && !Array.isArray(plan) ? plan : null;
+  if (!P) throw new VfxError([...problems, '계획 파일의 최상위는 객체여야 합니다.']);
+  if (P.version !== 1) problems.push(`계획 version은 1이어야 합니다(지금: ${JSON.stringify(P.version)}).`);
+  const comp = P.comp || {};
+  if (typeof comp.name !== 'string' || !comp.name.trim()) problems.push('계획 comp.name(컴포지션 이름)이 필요합니다.');
+  else if (comp.name.length > 100) problems.push('계획 comp.name은 100자 이하여야 합니다.');
+  if (comp.width !== undefined && comp.width !== manifest.width) problems.push(`계획 comp.width(${comp.width})가 패스 해상도(${manifest.width})와 다릅니다.`);
+  if (comp.height !== undefined && comp.height !== manifest.height) problems.push(`계획 comp.height(${comp.height})가 패스 해상도(${manifest.height})와 다릅니다.`);
+  if (comp.fps !== undefined && Math.abs(comp.fps - manifest.fps) > 1e-6) problems.push(`계획 comp.fps(${comp.fps})가 패스 fps(${manifest.fps})와 다릅니다.`);
+  if (comp.bgColor !== undefined && !(isVec(comp.bgColor, 3) && comp.bgColor.every((c) => inRange(c, 0, 1)))) problems.push('계획 comp.bgColor는 0~1 숫자 세 개여야 합니다.');
+
+  let background = null;
+  if (P.background) {
+    const f = P.background.file;
+    if (typeof f !== 'string' || !f) problems.push('계획 background.file이 비어 있습니다.');
+    else {
+      const abs = path.resolve(path.dirname(planPath), f);
+      if (!fs.existsSync(abs)) problems.push(`배경 파일이 없습니다: ${abs}`);
+      background = { file: abs, isImage: /\.(png|jpe?g|tiff?|exr|psd|webp)$/i.test(abs), loop: P.background.loop !== false };
+    }
+  }
+
+  const texts = [];
+  if (P.texts !== undefined && !Array.isArray(P.texts)) problems.push('계획 texts는 배열이어야 합니다.');
+  (Array.isArray(P.texts) ? P.texts : []).forEach((t, i) => {
+    const at = `계획 texts[${i}]`;
+    if (!t || typeof t !== 'object') { problems.push(`${at}: 객체여야 합니다.`); return; }
+    if (typeof t.text !== 'string' || !t.text.length) problems.push(`${at}.text가 비어 있습니다.`);
+    if (typeof t.anchor !== 'string' || !anchorNames.has(t.anchor)) problems.push(`${at}.anchor "${t.anchor}"가 camera.json anchors에 없습니다(있는 것: ${[...anchorNames].join(', ') || '없음'}).`);
+    if (t.fontSize !== undefined && !inRange(t.fontSize, 1, 2000)) problems.push(`${at}.fontSize는 1~2000이어야 합니다.`);
+    if (t.color !== undefined && !(isVec(t.color, 3) && t.color.every((c) => inRange(c, 0, 1)))) problems.push(`${at}.color는 0~1 숫자 세 개여야 합니다.`);
+    if (t.offsetPx !== undefined && !isVec(t.offsetPx, 3)) problems.push(`${at}.offsetPx는 숫자 세 개여야 합니다.`);
+    texts.push({ anchor: t.anchor, text: String(t.text ?? ''), fontSize: t.fontSize ?? 100, font: t.font || null, color: t.color || [1, 1, 1], tracking: isNum(t.tracking) ? t.tracking : 0, billboard: t.billboard !== false, offsetPx: t.offsetPx || [0, 0, 0] });
+  });
+
+  const E = P.effects && typeof P.effects === 'object' ? P.effects : {};
+  for (const k of Object.keys(E)) if (!EFFECT_KEYS.includes(k)) problems.push(`모르는 효과 "${k}"입니다(쓸 수 있는 것: ${EFFECT_KEYS.join(', ')}).`);
+  const on = (k) => E[k] && E[k].enabled !== false;
+  const effects = {};
+  const duration = isNum(manifest.frameCount) && isNum(manifest.fps) ? manifest.frameCount / manifest.fps : 0;
+  if (on('glow')) {
+    const g = E.glow;
+    effects.glow = { threshold: g.threshold ?? 60, radius: g.radius ?? 40, intensity: g.intensity ?? 1 };
+    if (!inRange(effects.glow.threshold, 0, 100)) problems.push('glow.threshold는 0~100(%)이어야 합니다.');
+    if (!inRange(effects.glow.radius, 0, 1000)) problems.push('glow.radius는 0~1000이어야 합니다.');
+    if (!inRange(effects.glow.intensity, 0, 20)) problems.push('glow.intensity는 0~20이어야 합니다.');
+  }
+  if (on('depthBlur')) {
+    const d = E.depthBlur;
+    effects.depthBlur = { radius: d.radius ?? 10, focalDistance: d.focalDistance ?? 0.5, invert: !!d.invert };
+    if (!passes.depth) problems.push('depthBlur를 켰는데 패스에 depth가 없습니다(블렌더 내보내기 --패스에 depth를 넣어 주세요).');
+    if (!inRange(effects.depthBlur.radius, 0, 500)) problems.push('depthBlur.radius는 0~500이어야 합니다.');
+    if (!inRange(effects.depthBlur.focalDistance, 0, 1)) problems.push('depthBlur.focalDistance는 0(먼 곳)~1(가까운 곳)이어야 합니다.');
+  }
+  if (on('chromaticAberration')) {
+    effects.chromaticAberration = { amountPx: E.chromaticAberration.amountPx ?? 2 };
+    if (!inRange(effects.chromaticAberration.amountPx, 0, 100)) problems.push('chromaticAberration.amountPx는 0~100이어야 합니다.');
+  }
+  if (on('vignette')) {
+    effects.vignette = { amount: E.vignette.amount ?? 0.4, featherPx: E.vignette.featherPx ?? Math.round(Math.min(manifest.width || 1000, manifest.height || 1000) * 0.25) };
+    if (!inRange(effects.vignette.amount, 0, 1)) problems.push('vignette.amount는 0~1이어야 합니다.');
+    if (!inRange(effects.vignette.featherPx, 0, 5000)) problems.push('vignette.featherPx는 0~5000이어야 합니다.');
+  }
+  if (on('motionBlur')) {
+    effects.motionBlur = { shutterAngle: E.motionBlur.shutterAngle ?? 180, shutterPhase: E.motionBlur.shutterPhase ?? -90 };
+    if (!inRange(effects.motionBlur.shutterAngle, 0, 720)) problems.push('motionBlur.shutterAngle은 0~720이어야 합니다.');
+    if (!inRange(effects.motionBlur.shutterPhase, -360, 360)) problems.push('motionBlur.shutterPhase는 -360~360이어야 합니다.');
+  }
+  if (on('speedRamp')) {
+    const s = E.speedRamp, unit = s.unit || 'ratio';
+    if (!['ratio', 'sec'].includes(unit)) problems.push('speedRamp.unit은 ratio 또는 sec여야 합니다.');
+    const keys = Array.isArray(s.keys) ? s.keys : [];
+    if (keys.length < 2) problems.push('speedRamp.keys는 2개 이상이어야 합니다.');
+    const last = Math.max(0, duration - 1 / (manifest.fps || 24));
+    const conv = (x) => (unit === 'ratio' ? x * last : x);
+    const ks = [];
+    keys.forEach((k, i) => {
+      if (!k || !isNum(k.at) || !isNum(k.source)) { problems.push(`speedRamp.keys[${i}]에 at · source 숫자가 필요합니다.`); return; }
+      const at = conv(k.at), src = conv(k.source);
+      if (at < -1e-9 || at > last + 1e-6 || src < -1e-9 || src > last + 1e-6) problems.push(`speedRamp.keys[${i}]가 컴프 길이(${last.toFixed(3)}초) 밖입니다.`);
+      if (ks.length && at <= ks[ks.length - 1].atSec) problems.push(`speedRamp.keys[${i}].at은 앞 키보다 커야 합니다.`);
+      ks.push({ atSec: r6(at), sourceSec: r6(src) });
+    });
+    effects.speedRamp = { keys: ks };
+  }
+
+  const output = P.output || {};
+  const outFileName = output.file || `${comp.name || 'VFX'}.mov`;
+  if (!/\.(mov|mp4|avi)$/i.test(outFileName)) problems.push(`output.file 확장자는 .mov · .mp4 · .avi 중 하나여야 합니다: ${outFileName}`);
+  if (/[\\/]/.test(outFileName)) problems.push('output.file에는 폴더 없이 파일 이름만 적습니다(출력 폴더는 --밖).');
+
+  if (problems.length) throw new VfxError(problems);
+  const warnings = [];
+  if (/\.mp4$/i.test(outFileName) && !/h\.?264|h\.?265|hevc/i.test(output.outputModuleTemplate || '')) warnings.push('mp4로 받으려면 outputModuleTemplate을 H.264 템플릿으로 지정하세요(지정하지 않으면 aerender가 거부할 수 있습니다).');
+  const missingDepthMask = ['depth', 'mask'].filter((k) => !passes[k]);
+  if (missingDepthMask.length) warnings.push(`패스에 ${missingDepthMask.join(' · ')}가 없어 해당 레이어를 빼고 조립합니다.`);
+
+  return {
+    planPath, passDir, outDir, plan: P, manifest, camera, warnings,
+    comp: {
+      name: comp.name.trim(), width: manifest.width, height: manifest.height, fps: manifest.fps,
+      // duration은 자르지 않는다: 0.208333처럼 줄이면 AE가 마지막 프레임을 잃는다
+      frameCount: manifest.frameCount, duration, bgColor: comp.bgColor || [0, 0, 0],
+      bitsPerChannel: (passes.beauty && passes.beauty.bitDepth === 8) ? 8 : 16,
+    },
+    passFiles, background, texts, effects,
+    output: { file: outFileName, renderSettingsTemplate: output.renderSettingsTemplate || null, outputModuleTemplate: output.outputModuleTemplate || null },
+  };
+}
+
+// ─────────────────────────────── ExtendScript 생성 ───────────────────────────────
+const fwd = (p) => (p ? String(p).replace(/\\/g, '/') : null);
+
+/** JS 값을 ExtendScript(ES3)에 안전한 리터럴로 쓴다. 비ASCII · 줄 구분자 · </script> 꼴까지 \u로 이스케이프한다. */
+export function jsLiteral(value) {
+  return JSON.stringify(value).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')).replace(/</g, '\\u003c').replace(/\//g, '\\/');
+}
+
+export function buildJsxData(ctx) {
+  const { comp, camera, effects, texts } = ctx;
+  const out = ctx.outDir;
+  // 키 시간은 프레임 경계에 정확히 놓는다(반올림한 timeSec은 프레임 사이로 밀릴 수 있다)
+  const times = camera.frames.map((f, i) => (isNum(f.frame) && isNum(camera.frameStart) ? (f.frame - camera.frameStart) / comp.fps : i / comp.fps));
+  const animated = {};
+  for (const a of camera.anchors) {
+    if (!a.animated) continue;
+    const vals = camera.frames.map((f) => (f.anchorsAePos && f.anchorsAePos[a.name]) || a.aePos);
+    animated[a.name] = vals;
+  }
+  return {
+    tool: 'tools/vfx/에펙_조립.mjs',
+    title: ctx.plan.title || comp.name,
+    comp,
+    paths: {
+      beauty: fwd(ctx.passFiles.beauty && ctx.passFiles.beauty.first),
+      depth: fwd(ctx.passFiles.depth && ctx.passFiles.depth.first),
+      mask: fwd(ctx.passFiles.mask && ctx.passFiles.mask.first),
+      background: ctx.background ? fwd(ctx.background.file) : null,
+      aep: fwd(path.join(out, `${comp.name}.aep`)),
+      output: fwd(path.join(out, ctx.output.file)),
+      log: fwd(path.join(out, '조립_로그.txt')),
+      result: fwd(path.join(out, '조립_결과.json')),
+    },
+    background: ctx.background ? { isImage: ctx.background.isImage, loop: ctx.background.loop } : null,
+    cam: { times, pos: camera.frames.map((f) => f.aePosition.map(r6)), ori: camera.frames.map((f) => f.aeOrientation.map(r6)), zoom: camera.frames.map((f) => r6(f.aeZoomPx)) },
+    anchors: camera.anchors.map((a) => ({ name: a.name, pos: a.aePos.map(r6), keys: animated[a.name] || null })),
+    texts,
+    effects,
+    output: ctx.output,
+    quitWhenDone: true,
+  };
+}
+
+/** 조립.jsx 전체를 만든다. ExtendScript는 ES3라 let · const · 화살표 · 템플릿 문자열 · 정규식 리터럴을 쓰지 않는다. */
+export function buildJsx(ctx) {
+  const data = buildJsxData(ctx);
+  return `\uFEFF// SYNK VFX 조립 — tools/vfx/에펙_조립.mjs가 만든 파일입니다. 손으로 고치지 말고 vfx_계획.json을 고쳐 다시 만드세요.
+// 실행: AfterFX.exe -noui -r 조립.jsx  (대화상자를 막고, 끝나면 프로젝트를 저장 없이 닫고 AE를 끝낸다)
+(function () {
+/*DATA*/var DATA = ${jsLiteral(data)};/*END DATA*/
+var warnings = [];
+var logFile = new File(DATA.paths.log);
+logFile.encoding = "UTF-8";
+logFile.open("w");
+function say(m) { try { logFile.writeln(String(m)); } catch (e) {} }
+function warn(m) { warnings.push(String(m)); say("경고: " + m); }
+function rep(s, a, b) { return String(s).split(a).join(b); }
+function q(s) { return '"' + rep(rep(rep(rep(s, "\\\\", "\\\\\\\\"), '"', '\\\\"'), "\\n", "\\\\n"), "\\r", "\\\\r") + '"'; }
+function writeResult(ok, err) {
+  var f = new File(DATA.paths.result);
+  f.encoding = "UTF-8";
+  f.open("w");
+  var w = [];
+  for (var i = 0; i < warnings.length; i++) { w.push(q(warnings[i])); }
+  f.write('{"ok":' + (ok ? "true" : "false") + ',"aep":' + q(DATA.paths.aep) + ',"comp":' + q(DATA.comp.name) + ',"error":' + (err ? q(err) : "null") + ',"warnings":[' + w.join(",") + "]}");
+  f.close();
+}
+// 효과 칸을 matchName · 영어 이름 · 한국어 이름 순으로 찾는다(하위 묶음까지). 숫자 열쇠는 순번.
+function findProp(group, keys) {
+  for (var k = 0; k < keys.length; k++) {
+    var key = keys[k];
+    if (typeof key === "number") { try { if (key <= group.numProperties) { return group.property(key); } } catch (e) {} continue; }
+    var hit = findIn(group, key, 0);
+    if (hit) { return hit; }
+  }
+  return null;
+}
+function findIn(group, key, depth) {
+  if (depth > 3) { return null; }
+  for (var i = 1; i <= group.numProperties; i++) {
+    var p = group.property(i);
+    if (p.matchName === key || p.name === key) { return p; }
+    if (p.propertyType === PropertyType.INDEXED_GROUP || p.propertyType === PropertyType.NAMED_GROUP) {
+      var sub = findIn(p, key, depth + 1);
+      if (sub) { return sub; }
+    }
+  }
+  return null;
+}
+function setParam(fx, keys, value, label) {
+  var p = findProp(fx, keys);
+  if (!p) { warn(fx.name + ": '" + label + "' 칸을 찾지 못함"); return false; }
+  try { p.setValue(value); return true; } catch (e) { warn(fx.name + ": '" + label + "' 값 넣기 실패 - " + e.toString()); return false; }
+}
+function dumpEffect(fx) {
+  var a = [];
+  for (var i = 1; i <= fx.numProperties; i++) { var p = fx.property(i); a.push(i + ":" + p.matchName + "=" + p.name); }
+  say("효과 칸 " + fx.matchName + " -> " + a.join(" | "));
+}
+function addEffect(layer, names) {
+  var parade = layer.property("ADBE Effect Parade");
+  for (var i = 0; i < names.length; i++) {
+    if (parade.canAddProperty(names[i])) { var fx = parade.addProperty(names[i]); dumpEffect(fx); return fx; }
+  }
+  warn("효과를 쓸 수 없음: " + names.join(" / "));
+  return null;
+}
+function importFootage(p, label, seq, alphaMode) {
+  var f = new File(p);
+  if (!f.exists) { throw new Error("파일 없음: " + p); }
+  var io = new ImportOptions(f);
+  if (seq) { io.sequence = true; io.forceAlphabetical = true; }
+  var item = app.project.importFile(io);
+  item.name = label;
+  if (seq) { item.mainSource.conformFrameRate = DATA.comp.fps; }
+  if (alphaMode) { try { item.mainSource.alphaMode = alphaMode; } catch (e) { warn("알파 해석 실패: " + label); } }
+  return item;
+}
+function keysLinear(prop) {
+  for (var k = 1; k <= prop.numKeys; k++) { try { prop.setInterpolationTypeAtKey(k, KeyframeInterpolationType.LINEAR); } catch (e) {} }
+}
+function tr(layer, name) { return layer.property("ADBE Transform Group").property(name); }
+function ellipseShape(w, h, inset) {
+  var cx = w / 2, cy = h / 2, rx = w / 2 - inset, ry = h / 2 - inset, k = 0.5523;
+  var s = new Shape();
+  s.vertices = [[cx, cy - ry], [cx + rx, cy], [cx, cy + ry], [cx - rx, cy]];
+  s.inTangents = [[-rx * k, 0], [0, -ry * k], [rx * k, 0], [0, ry * k]];
+  s.outTangents = [[rx * k, 0], [0, ry * k], [-rx * k, 0], [0, -ry * k]];
+  s.closed = true;
+  return s;
+}
+
+app.beginSuppressDialogs();
+var ok = false, errText = null;
+try {
+  var C = DATA.comp, E = DATA.effects;
+  say("SYNK VFX 조립 시작: " + DATA.title + " / " + C.width + "x" + C.height + " " + C.fps + "fps " + C.duration + "초");
+  app.newProject();
+  var proj = app.project;
+  try { proj.bitsPerChannel = C.bitsPerChannel; } catch (eb) { warn("색 깊이 설정 실패"); }
+  var folder = proj.items.addFolder("SYNK_패스");
+
+  // 3D 컴프(패스 · 카메라 · 널 · 자막)와 최종 컴프(배경 · 속도 램프 · 비네팅)를 나눈다.
+  var inner = proj.items.addComp(C.name + "_3D", C.width, C.height, 1.0, C.duration, C.fps);
+  var main = proj.items.addComp(C.name, C.width, C.height, 1.0, C.duration, C.fps);
+  inner.bgColor = C.bgColor;
+  main.bgColor = C.bgColor;
+
+  // ── 시퀀스 임포트(블렌더 PNG 알파는 곧은 알파) ──
+  var beautyItem = importFootage(DATA.paths.beauty, "beauty", true, AlphaMode.STRAIGHT);
+  beautyItem.parentFolder = folder;
+  var depthLayer = null, maskLayer = null;
+  if (DATA.paths.depth) {
+    var depthItem = importFootage(DATA.paths.depth, "depth", true, AlphaMode.IGNORE);
+    depthItem.parentFolder = folder;
+    depthLayer = inner.layers.add(depthItem);
+    depthLayer.name = "DEPTH_깊이맵";
+    depthLayer.enabled = false;
+    depthLayer.guideLayer = true;
+  }
+  if (DATA.paths.mask) {
+    var maskItem = importFootage(DATA.paths.mask, "mask", true, AlphaMode.IGNORE);
+    maskItem.parentFolder = folder;
+    maskLayer = inner.layers.add(maskItem);
+    maskLayer.name = "MASK_주인공매트";
+    maskLayer.enabled = false;
+    maskLayer.guideLayer = true;
+  }
+  var beauty = inner.layers.add(beautyItem);
+  beauty.name = "BEAUTY";
+
+  // ── 효과 스택 ──
+  if (E.glow) {
+    var glow = addEffect(beauty, ["ADBE Glo2"]);
+    if (glow) {
+      setParam(glow, ["ADBE Glo2-0002", "Glow Threshold", "광선 임계값"], E.glow.threshold, "Glow Threshold");
+      setParam(glow, ["ADBE Glo2-0003", "Glow Radius", "광선 반경"], E.glow.radius, "Glow Radius");
+      setParam(glow, ["ADBE Glo2-0004", "Glow Intensity", "광선 강도"], E.glow.intensity, "Glow Intensity");
+    }
+  }
+  if (E.depthBlur && depthLayer) {
+    var lens = addEffect(beauty, ["ADBE Camera Lens Blur"]);
+    if (lens) {
+      setParam(lens, ["ADBE Camera Lens Blur-0001", "Blur Radius", "흐림 반경"], E.depthBlur.radius, "Blur Radius");
+      setParam(lens, ["Layer", "레이어"], depthLayer.index, "Blur Map Layer");
+      setParam(lens, ["Blur Focal Distance", "흐림 초점 거리"], Math.round(E.depthBlur.focalDistance * 255), "Blur Focal Distance");
+      setParam(lens, ["Invert Blur Map", "흐림 맵 반전"], E.depthBlur.invert ? 1 : 0, "Invert Blur Map");
+    }
+  }
+  if (E.chromaticAberration) {
+    // 색수차: 본판은 초록만, 빨강 판은 조금 크게, 파랑 판은 조금 작게 겹쳐 더한다(방사형 번짐).
+    var amt = E.chromaticAberration.amountPx, grow = 100 * amt / (C.width / 2);
+    var mixNames = ["ADBE CHANNEL MIXER", "ADBE Channel Mixer"];
+    var RR = ["ADBE CHANNEL MIXER-0001", "Red-Red", 1], GG = ["ADBE CHANNEL MIXER-0006", "Green-Green", 6], BB = ["ADBE CHANNEL MIXER-0011", "Blue-Blue", 11];
+    var cmG = addEffect(beauty, mixNames);
+    if (cmG) {
+      setParam(cmG, RR, 0, "Red-Red"); setParam(cmG, BB, 0, "Blue-Blue");
+      var red = beauty.duplicate(); red.name = "BEAUTY_빨강";
+      var blue = beauty.duplicate(); blue.name = "BEAUTY_파랑";
+      var cmR = red.property("ADBE Effect Parade").property(red.property("ADBE Effect Parade").numProperties);
+      setParam(cmR, RR, 100, "Red-Red"); setParam(cmR, GG, 0, "Green-Green");
+      var cmB = blue.property("ADBE Effect Parade").property(blue.property("ADBE Effect Parade").numProperties);
+      setParam(cmB, BB, 100, "Blue-Blue"); setParam(cmB, GG, 0, "Green-Green");
+      red.blendingMode = BlendingMode.ADD; blue.blendingMode = BlendingMode.ADD;
+      tr(red, "ADBE Scale").setValue([100 + grow, 100 + grow]);
+      tr(blue, "ADBE Scale").setValue([100 - grow, 100 - grow]);
+      red.moveBefore(beauty); blue.moveBefore(beauty);
+    }
+  }
+
+  // ── 3D 카메라: camera.json 프레임별 Position · Orientation · Zoom 키 ──
+  var cam = inner.layers.addCamera("SYNK_카메라", [C.width / 2, C.height / 2]);
+  cam.autoOrient = AutoOrientType.NO_AUTO_ORIENT;
+  var cPos = tr(cam, "ADBE Position"), cOri = tr(cam, "ADBE Orientation");
+  var cZoom = cam.property("ADBE Camera Options Group").property("ADBE Camera Zoom");
+  cPos.setValuesAtTimes(DATA.cam.times, DATA.cam.pos);
+  cOri.setValuesAtTimes(DATA.cam.times, DATA.cam.ori);
+  cZoom.setValuesAtTimes(DATA.cam.times, DATA.cam.zoom);
+  keysLinear(cPos); keysLinear(cOri); keysLinear(cZoom);
+  say("카메라 키 " + DATA.cam.times.length + "개 주입");
+
+  // ── 앵커 널과 3D 자막(카메라 시차를 그대로 따른다) ──
+  var nulls = {};
+  for (var a = 0; a < DATA.anchors.length; a++) {
+    var an = DATA.anchors[a];
+    var nl = inner.layers.addNull(C.duration);
+    nl.name = "널_" + an.name;
+    nl.threeDLayer = true;
+    nl.enabled = false;
+    if (an.keys) { tr(nl, "ADBE Position").setValuesAtTimes(DATA.cam.times, an.keys); keysLinear(tr(nl, "ADBE Position")); }
+    else { tr(nl, "ADBE Position").setValue(an.pos); }
+    nulls[an.name] = nl;
+  }
+  for (var t = 0; t < DATA.texts.length; t++) {
+    var T = DATA.texts[t];
+    var tl = inner.layers.addText(T.text);
+    tl.name = "자막_" + T.anchor + "_" + (t + 1);
+    tl.threeDLayer = true;
+    var docProp = tl.property("ADBE Text Properties").property("ADBE Text Document");
+    var doc = docProp.value;
+    doc.fontSize = T.fontSize;
+    doc.fillColor = T.color;
+    doc.applyFill = true;
+    doc.applyStroke = false;
+    doc.tracking = T.tracking;
+    doc.justification = ParagraphJustification.CENTER_JUSTIFY;
+    if (T.font) { try { doc.font = T.font; } catch (ef) { warn("글꼴 없음: " + T.font); } }
+    docProp.setValue(doc);
+    tr(tl, "ADBE Anchor Point").expression = "var r = sourceRectAtTime(time, false); [r.left + r.width / 2, r.top + r.height / 2, 0]";
+    var parentNull = nulls[T.anchor];
+    var base = tr(parentNull, "ADBE Anchor Point").value;
+    tl.parent = parentNull;
+    tr(tl, "ADBE Position").setValue([base[0] + T.offsetPx[0], base[1] + T.offsetPx[1], base[2] + T.offsetPx[2]]);
+    if (T.billboard) { tl.autoOrient = AutoOrientType.CAMERA_OR_POINT_OF_INTEREST; }
+    if (E.motionBlur) { tl.motionBlur = true; }
+  }
+  if (E.motionBlur) {
+    beauty.motionBlur = true;
+    inner.motionBlur = true; main.motionBlur = true;
+    inner.shutterAngle = E.motionBlur.shutterAngle; main.shutterAngle = E.motionBlur.shutterAngle;
+    inner.shutterPhase = E.motionBlur.shutterPhase; main.shutterPhase = E.motionBlur.shutterPhase;
+  }
+
+  // ── 최종 컴프: 배경 → 3D 컴프(속도 램프) → 비네팅 ──
+  if (DATA.paths.background) {
+    var bgItem = importFootage(DATA.paths.background, "background", false, null);
+    bgItem.parentFolder = folder;
+    var bg = main.layers.add(bgItem);
+    bg.name = "BACKGROUND";
+    var sc = Math.max(C.width / bgItem.width, C.height / bgItem.height) * 100;
+    tr(bg, "ADBE Scale").setValue([sc, sc]);
+    if (!DATA.background.isImage && DATA.background.loop && bgItem.duration < C.duration) {
+      bg.timeRemapEnabled = true;
+      bg.property("ADBE Time Remapping").expression = "loopOut('cycle')";
+      bg.outPoint = C.duration;
+    }
+  }
+  var innerLayer = main.layers.add(inner);
+  innerLayer.name = "VFX_3D";
+  if (E.motionBlur) { innerLayer.motionBlur = true; }
+  if (E.speedRamp) {
+    innerLayer.timeRemapEnabled = true;
+    var rmp = innerLayer.property("ADBE Time Remapping");
+    var ks = E.speedRamp.keys, at = [], src = [];
+    for (var s = 0; s < ks.length; s++) { at.push(ks[s].atSec); src.push(ks[s].sourceSec); }
+    rmp.setValuesAtTimes(at, src);
+    for (var kk = rmp.numKeys; kk >= 1; kk--) {
+      var keep = false, kt = rmp.keyTime(kk);
+      for (var s2 = 0; s2 < at.length; s2++) { if (Math.abs(at[s2] - kt) < 0.0005) { keep = true; } }
+      if (!keep) { rmp.removeKey(kk); }
+    }
+    for (var k3 = 1; k3 <= rmp.numKeys; k3++) {
+      try { rmp.setInterpolationTypeAtKey(k3, KeyframeInterpolationType.BEZIER); rmp.setTemporalAutoBezierAtKey(k3, true); } catch (er) {}
+    }
+    innerLayer.outPoint = C.duration;
+    say("속도 램프 키 " + rmp.numKeys + "개");
+  }
+  if (E.vignette) {
+    var vg = main.layers.addSolid([0, 0, 0], "비네팅", C.width, C.height, 1.0, C.duration);
+    var m = vg.property("ADBE Mask Parade").addProperty("ADBE Mask Atom");
+    m.property("ADBE Mask Shape").setValue(ellipseShape(C.width, C.height, -E.vignette.featherPx * 0.15));
+    m.property("ADBE Mask Feather").setValue([E.vignette.featherPx, E.vignette.featherPx]);
+    m.maskMode = MaskMode.SUBTRACT;
+    tr(vg, "ADBE Opacity").setValue(Math.round(E.vignette.amount * 100));
+  }
+
+  // ── 저장과 렌더 대기열 ──
+  var rq = proj.renderQueue.items.add(main);
+  if (DATA.output.renderSettingsTemplate) { try { rq.applyTemplate(DATA.output.renderSettingsTemplate); } catch (et) { warn("렌더 설정 템플릿 없음: " + DATA.output.renderSettingsTemplate); } }
+  var om = rq.outputModule(1);
+  if (DATA.output.outputModuleTemplate) { try { om.applyTemplate(DATA.output.outputModuleTemplate); } catch (eo) { warn("출력 모듈 템플릿 없음: " + DATA.output.outputModuleTemplate); } }
+  om.file = new File(DATA.paths.output);
+  proj.save(new File(DATA.paths.aep));
+  say("저장: " + DATA.paths.aep);
+  ok = true;
+} catch (e) {
+  errText = e.toString() + (e.line ? " (줄 " + e.line + ")" : "");
+  say("오류: " + errText);
+}
+try { writeResult(ok, errText); } catch (ew) {}
+try { logFile.close(); } catch (ec) {}
+try { if (app.project) { app.project.close(CloseOptions.DO_NOT_SAVE_CHANGES); } } catch (ex) {}
+app.endSuppressDialogs(false);
+if (DATA.quitWhenDone) { try { app.quit(); } catch (eq) {} }
+})();
+`;
+}
+
+/** 주석 · 문자열을 지운 코드만 남긴다(정적 검사용). */
+function stripStringsAndComments(src) {
+  let out = '', i = 0;
+  while (i < src.length) {
+    const c = src[i], n = src[i + 1];
+    if (c === '/' && n === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (c === '/' && n === '*') { const e = src.indexOf('*/', i + 2); i = e < 0 ? src.length : e + 2; out += ' '; continue; }
+    if (c === '"' || c === "'") {
+      i++;
+      while (i < src.length && src[i] !== c) { if (src[i] === '\\') i++; i++; }
+      i++; out += '""'; continue;
+    }
+    out += c; i++;
+  }
+  return out;
+}
+
+export const REQUIRED_JSX = [
+  ['app.beginSuppressDialogs()', '대화상자 막기'],
+  ['app.endSuppressDialogs(false)', '대화상자 막기 풀기'],
+  ['CloseOptions.DO_NOT_SAVE_CHANGES', '저장 없이 닫기'],
+  ['proj.items.addComp(', '컴포지션 생성'],
+  ['io.sequence = true', '시퀀스 임포트'],
+  ['addCamera(', '3D 카메라'],
+  ['cPos.setValuesAtTimes(', '카메라 위치 키'],
+  ['cOri.setValuesAtTimes(', '카메라 방향 키'],
+  ['cZoom.setValuesAtTimes(', '카메라 줌 키'],
+  ['proj.renderQueue.items.add(', '렌더 대기열'],
+  ['proj.save(', '.aep 저장'],
+];
+
+/** 생성된 JSX의 구문 · ES3 제약 · 필수 단계 · 데이터 리터럴을 정적으로 검사한다(실행하지 않는다). */
+export function validateJsx(src) {
+  const errors = [], checks = [];
+  const body = src.replace(/^\uFEFF/, '');
+  try { new vm.Script(body, { filename: '조립.jsx' }); checks.push('구문 해석'); }
+  catch (e) { errors.push(`구문 오류: ${e.message}`); }
+  const code = stripStringsAndComments(body);
+  for (const [re, label] of [[/\blet\s/, 'let'], [/\bconst\s/, 'const'], [/=>/, '화살표 함수'], [/`/, '템플릿 문자열'], [/\bclass\s/, 'class'], [/\.\.\.[A-Za-z_]/, '펼침 연산자']]) {
+    if (re.test(code)) errors.push(`ExtendScript(ES3)에서 못 쓰는 문법: ${label}`);
+  }
+  checks.push('ES3 문법 제약');
+  let depth = 0;
+  for (const ch of code) { if ('({['.includes(ch)) depth++; else if (')}]'.includes(ch)) depth--; if (depth < 0) break; }
+  if (depth !== 0) errors.push('괄호 짝이 맞지 않습니다.'); else checks.push('괄호 짝');
+  for (const [needle, label] of REQUIRED_JSX) { if (!body.includes(needle)) errors.push(`필수 단계 없음: ${label}(${needle})`); }
+  checks.push('필수 단계');
+  const m = /\/\*DATA\*\/var DATA = ([\s\S]*?);\/\*END DATA\*\//.exec(body);
+  let data = null;
+  if (!m) errors.push('DATA 블록을 찾지 못했습니다.');
+  else {
+    // 다른 영역(vm)에서 만든 객체를 이 영역의 평범한 객체로 옮긴다
+    try { data = JSON.parse(JSON.stringify(vm.runInNewContext(`(${m[1]})`, Object.create(null), { timeout: 1000 }))); checks.push('DATA 리터럴'); }
+    catch (e) { errors.push(`DATA 리터럴 해석 실패: ${e.message}`); }
+    if (/[^\x00-\x7e]/.test(m[1])) errors.push('DATA 리터럴에 ASCII 밖 문자가 그대로 있습니다.');
+  }
+  if (data) {
+    const n = data.cam.times.length;
+    if (data.cam.pos.length !== n || data.cam.ori.length !== n || data.cam.zoom.length !== n) errors.push('카메라 키 배열 길이가 서로 다릅니다.');
+    for (let i = 1; i < n; i++) if (!(data.cam.times[i] > data.cam.times[i - 1])) { errors.push('카메라 키 시간이 늘어나지 않습니다.'); break; }
+  }
+  return { ok: errors.length === 0, errors, checks, data };
+}
+
+// ─────────────────────────────── 설치 점검 ───────────────────────────────
+function versionKey(name) {
+  const m = /(\d{4})(?:\.(\d+))?/.exec(name) || /(\d+)(?:\.(\d+))?/.exec(name);
+  const beta = /beta/i.test(name) ? 0 : 1;
+  return m ? Number(m[1]) * 1000 + Number(m[2] || 0) + beta * 0.5 : -1;
+}
+
+/** AE 설치를 찾는다. 테스트와 다른 PC를 위해 roots · platform · env를 바꿀 수 있다. */
+export function detectAfterEffects({ platform = process.platform, env = process.env, roots } = {}) {
+  const found = [];
+  const pushWin = (dir, label) => {
+    const afterfx = path.join(dir, 'AfterFX.exe'), aerender = path.join(dir, 'aerender.exe');
+    if (fs.existsSync(afterfx) || fs.existsSync(aerender)) found.push({ name: label, dir, afterfx: fs.existsSync(afterfx) ? afterfx : null, aerender: fs.existsSync(aerender) ? aerender : null, runMode: 'afterfx-r' });
+  };
+  if (env.SYNK_AE_DIR) {
+    if (platform === 'win32') pushWin(env.SYNK_AE_DIR, path.basename(path.dirname(env.SYNK_AE_DIR)) || 'SYNK_AE_DIR');
+    else {
+      const aer = path.join(env.SYNK_AE_DIR, 'aerender');
+      if (fs.existsSync(aer)) found.push({ name: path.basename(env.SYNK_AE_DIR), dir: env.SYNK_AE_DIR, afterfx: null, aerender: aer, runMode: 'osascript' });
+    }
+  }
+  const scanRoots = roots || (env.SYNK_AE_ROOT ? [env.SYNK_AE_ROOT] : platform === 'win32' ? ['C:/Program Files/Adobe'] : platform === 'darwin' ? ['/Applications'] : []);
+  for (const root of scanRoots) {
+    let names = [];
+    try { names = fs.readdirSync(root); } catch { continue; }
+    for (const nm of names.filter((n) => /^Adobe After Effects/i.test(n))) {
+      const dir = path.join(root, nm);
+      if (platform === 'win32') pushWin(path.join(dir, 'Support Files'), nm);
+      else {
+        const aer = path.join(dir, 'aerender');
+        let app = null;
+        try { app = fs.readdirSync(dir).find((n) => /^Adobe After Effects.*\.app$/i.test(n)); } catch {}
+        if (fs.existsSync(aer) || app) found.push({ name: nm, dir, afterfx: app ? path.join(dir, app) : null, aerender: fs.existsSync(aer) ? aer : null, runMode: 'osascript' });
+      }
+    }
+  }
+  found.sort((a, b) => versionKey(b.name) - versionKey(a.name));
+  const best = found[0] || null;
+  const version = best ? (/After Effects\s*(.*)$/i.exec(best.name)?.[1] || '').trim() || null : null;
+  return {
+    installed: !!best,
+    ready: !!(best && best.afterfx && best.aerender),
+    version,
+    afterfx: best?.afterfx || null,
+    aerender: best?.aerender || null,
+    runMode: best?.runMode || null,
+    candidates: found.map((f) => ({ name: f.name, afterfx: f.afterfx, aerender: f.aerender })),
+    searched: env.SYNK_AE_DIR ? [env.SYNK_AE_DIR, ...scanRoots] : scanRoots,
+    platform,
+  };
+}
+
+export function findFfmpeg(env = process.env) {
+  const cand = env.SYNK_FFMPEG_EXE || 'ffmpeg';
+  const r = spawnSync(cand, ['-hide_banner', '-version'], { encoding: 'utf8', windowsHide: true });
+  if (r.status === 0) return { path: cand, version: (/ffmpeg version (\S+)/.exec(r.stdout) || [])[1] || '?' };
+  return null;
+}
+
+function probeAerender(aerender) {
+  const r = spawnSync(aerender, ['-version'], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  const text = `${r.stdout || ''}${r.stderr || ''}`;
+  return { ok: !r.error && (r.status === 0 || /aerender version/i.test(text)), text: (/aerender version\s*([^\r\n]+)/i.exec(text) || [])[1] || text.trim().split(/\r?\n/)[0] || String(r.error || '') };
+}
+
+export function checkInstall({ env = process.env, probe = false } = {}) {
+  const ae = detectAfterEffects({ env });
+  const ff = findFfmpeg(env);
+  const blender = [env.SYNK_BLENDER_EXE, 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'].find((p) => p && fs.existsSync(p)) || null;
+  const report = { afterEffects: ae, ffmpeg: ff, blender, probe: null };
+  if (probe && ae.aerender) report.probe = probeAerender(ae.aerender);
+  report.summary = ae.ready
+    ? `After Effects ${ae.version || ''} 준비됨: 백그라운드 조립과 aerender 렌더를 쓸 수 있습니다.`
+    : ae.installed
+      ? 'After Effects 폴더는 있지만 AfterFX.exe와 aerender.exe 중 하나가 없습니다. 설치를 다시 확인해 주세요.'
+      : 'After Effects가 설치되어 있지 않습니다. --드라이런으로 JSX 생성 · 검증과 ffmpeg 프리뷰까지는 쓸 수 있습니다.';
+  return report;
+}
+
+function printCheck(rep) {
+  const ae = rep.afterEffects;
+  const rows = [
+    ['After Effects', ae.installed ? `있음 (${ae.version || '버전 모름'})` : '없음'],
+    ['AfterFX.exe', ae.afterfx || '없음'],
+    ['aerender', ae.aerender || '없음'],
+    ['백그라운드 실행', ae.ready ? '가능' : '불가'],
+    ['ffmpeg(대체 프리뷰)', rep.ffmpeg ? `${rep.ffmpeg.version}` : '없음'],
+    ['Blender', rep.blender || '없음'],
+  ];
+  if (rep.probe) rows.push(['aerender -version', rep.probe.ok ? rep.probe.text : `실패: ${rep.probe.text}`]);
+  // 한글은 터미널에서 두 칸을 차지하니 표시 폭으로 맞춘다
+  const cols = (s) => [...s].reduce((n, c) => n + (/[ᄀ-ᇿ㄰-㆏가-힣]/.test(c) ? 2 : 1), 0);
+  const w = Math.max(...rows.map((r) => cols(r[0])));
+  console.log('VFX 파이프라인 점검');
+  for (const [k, v] of rows) console.log(`  ${k}${' '.repeat(w - cols(k))}  ${v}`);
+  console.log(`  찾아본 곳: ${ae.searched.join(', ') || '없음'}`);
+  console.log(`\n${rep.summary}`);
+}
+
+// ─────────────────────────────── ffmpeg 대체 프리뷰 ───────────────────────────────
+const FONT_CANDIDATES = [
+  path.join(REPO, 'docs', '브랜드_폰트', 'SUIT', 'SUIT-Heavy.otf'),
+  'C:/Windows/Fonts/malgunbd.ttf',
+  '/System/Library/Fonts/AppleSDGothicNeo.ttc',
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+];
+
+/** 자막 앵커를 AE 카메라로 프레임마다 투영해, 몇 구간으로 나눈 선형 보간 식(x, y)과 평균 글자 크기를 낸다. */
+export function anchorTrack(ctx, anchorName, fontSize) {
+  const { camera, comp } = ctx;
+  const anchor = camera.anchors.find((a) => a.name === anchorName);
+  const pts = camera.frames.map((f) => {
+    const pos = (f.anchorsAePos && f.anchorsAePos[anchorName]) || anchor.aePos;
+    return projectAe(f, pos, comp.width, comp.height);
+  });
+  const n = pts.length;
+  const seg = Math.max(1, Math.min(12, n - 1));
+  const idx = [...new Set(Array.from({ length: seg + 1 }, (_, i) => Math.round((i * (n - 1)) / seg)))];
+  const val = (i, k) => (pts[i] ? pts[i][k] : -10000);
+  const expr = (k) => {
+    if (n === 1) return val(0, k).toFixed(2);
+    let e = val(idx[idx.length - 1], k).toFixed(2);
+    for (let s = idx.length - 2; s >= 0; s--) {
+      const a = idx[s], b = idx[s + 1], va = val(a, k), vb = val(b, k);
+      e = `if(lt(n,${b}),${va.toFixed(2)}+(${(vb - va).toFixed(4)})*(n-${a})/${b - a},${e})`;
+    }
+    return e;
+  };
+  // 3D 자막은 카메라와 멀어질수록 작아진다: 화면 크기 = 글자 크기 × Zoom ÷ 카메라 깊이. 프리뷰는 그 평균을 쓴다.
+  const visible = pts.map((p, i) => (p ? (fontSize * camera.frames[i].aeZoomPx) / p.depthPx : null)).filter((x) => x !== null);
+  const size = visible.length ? visible.reduce((s, x) => s + x, 0) / visible.length : fontSize;
+  return { x: expr('x'), y: expr('y'), size: Math.max(8, Math.min(600, Math.round(size))), points: pts };
+}
+
+export function buildPreviewArgs(ctx, { fontFile, workDir }) {
+  const { comp, effects, passFiles, manifest } = ctx;
+  const W = comp.width, H = comp.height, fps = comp.fps, N = comp.frameCount, dur = comp.duration;
+  const args = ['-hide_banner', '-y', '-nostdin', '-loglevel', 'error'];
+  if (ctx.background) {
+    if (ctx.background.isImage) args.push('-loop', '1', '-framerate', String(fps), '-t', String(dur), '-i', ctx.background.file);
+    else args.push('-stream_loop', '-1', '-t', String(dur), '-i', ctx.background.file);
+  } else {
+    const [r, g, b] = comp.bgColor.map((c) => Math.round(c * 255));
+    const hex = (x) => x.toString(16).padStart(2, '0');
+    const c0 = `0x${hex(Math.min(255, r + 26))}${hex(Math.min(255, g + 22))}${hex(Math.min(255, b + 46))}`;
+    args.push('-f', 'lavfi', '-i', `gradients=s=${W}x${H}:r=${fps}:d=${dur}:c0=${c0}:c1=0x${hex(r)}${hex(g)}${hex(b)}:x0=${W / 2}:y0=${Math.round(H * 0.35)}:x1=${W / 2}:y1=${H}:speed=0`);
+  }
+  args.push('-framerate', String(fps), '-start_number', String(manifest.frameStart), '-i', passFiles.beauty.pattern);
+  const useDepth = !!(effects.depthBlur && passFiles.depth);
+  if (useDepth) args.push('-framerate', String(fps), '-start_number', String(manifest.frameStart), '-i', passFiles.depth.pattern);
+
+  const f = [];
+  f.push(`[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=${fps},format=gbrap[bg]`);
+  f.push(`[1:v]format=gbrap[fg]`);
+  f.push(`[bg][fg]overlay=format=gbrp:shortest=1,format=gbrp[c0]`);
+  let cur = 'c0';
+  if (useDepth) {
+    const focal = Math.round(effects.depthBlur.focalDistance * 255);
+    const k = (255 / 64).toFixed(3);
+    f.push(`[2:v]scale=${W}:${H},format=gray,lut=y='clip(abs(val-${focal})*${k},0,255)',format=gbrp[dm]`);
+    f.push(`[${cur}]split[db0][db1]`);
+    f.push(`[db1]gblur=sigma=${Math.max(0.5, effects.depthBlur.radius / 2)}[dbb]`);
+    f.push(`[db0][dbb][dm]maskedmerge[c1]`);
+    cur = 'c1';
+  }
+  if (effects.glow) {
+    const lo = Math.max(0, Math.min(0.95, effects.glow.threshold / 100)).toFixed(3);
+    const op = Math.max(0, Math.min(1, effects.glow.intensity * 0.6)).toFixed(3);
+    f.push(`[${cur}]split[g0][g1]`);
+    f.push(`[g1]colorlevels=rimin=${lo}:gimin=${lo}:bimin=${lo},gblur=sigma=${Math.max(1, effects.glow.radius / 2)}[gb]`);
+    f.push(`[g0][gb]blend=all_mode=screen:all_opacity=${op}[c2]`);
+    cur = 'c2';
+  }
+  if (effects.chromaticAberration) {
+    const a = Math.max(1, Math.round(effects.chromaticAberration.amountPx));
+    f.push(`[${cur}]rgbashift=rh=${a}:bh=-${a}:edge=smear[c3]`);
+    cur = 'c3';
+  }
+  if (effects.vignette) {
+    const ang = (0.25 + effects.vignette.amount * 0.6).toFixed(3);
+    f.push(`[${cur}]vignette=angle=${ang}[c4]`);
+    cur = 'c4';
+  }
+  const textFiles = [];
+  ctx.texts.forEach((t, i) => {
+    const tf = path.join(workDir, `text_${i}.txt`);
+    textFiles.push({ file: tf, text: t.text });
+    const tr = anchorTrack(ctx, t.anchor, t.fontSize);
+    const col = t.color.map((c) => Math.round(c * 255).toString(16).padStart(2, '0')).join('');
+    const ox = t.offsetPx[0], oy = t.offsetPx[1];
+    f.push(`[${cur}]drawtext=fontfile=font${path.extname(fontFile)}:textfile=text_${i}.txt:fontsize=${tr.size}:fontcolor=0x${col}:shadowcolor=0x000000@0.55:shadowx=0:shadowy=${Math.max(2, Math.round(tr.size / 18))}:x='(${tr.x})+${ox}-text_w/2':y='(${tr.y})+${oy}-text_h/2'[t${i}]`);
+    cur = `t${i}`;
+  });
+  f.push(`[${cur}]format=yuv420p[out]`);
+  args.push('-filter_complex', f.join(';'), '-map', '[out]', '-frames:v', String(N), '-r', String(fps), '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-movflags', '+faststart');
+  return { args, textFiles };
+}
+
+export async function renderPreview(ctx, { ffmpeg = 'ffmpeg', outFile } = {}) {
+  const fontFile = FONT_CANDIDATES.find((p) => fs.existsSync(p));
+  if (ctx.texts.length && !fontFile) throw new VfxError('프리뷰 자막용 글꼴을 찾지 못했습니다.', 1);
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-vfx-preview-'));
+  try {
+    const { args, textFiles } = buildPreviewArgs(ctx, { fontFile: fontFile || 'x.ttf', workDir });
+    for (const t of textFiles) fs.writeFileSync(t.file, t.text, 'utf8');
+    if (fontFile) fs.copyFileSync(fontFile, path.join(workDir, `font${path.extname(fontFile)}`));
+    const target = outFile || path.join(ctx.outDir, 'preview_fallback.mp4');
+    const t0 = Date.now();
+    await runProc(ffmpeg, [...args, target], { cwd: workDir, quiet: true });
+    return { file: target, seconds: Math.round((Date.now() - t0) / 100) / 10 };
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+// ─────────────────────────────── AE 실행 ───────────────────────────────
+function runProc(cmd, args, { cwd, quiet = false, timeoutSec = 0 } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', err = '';
+    child.stdout.on('data', (d) => { out += d; if (!quiet) process.stdout.write(d); });
+    child.stderr.on('data', (d) => { err += d; if (!quiet) process.stderr.write(d); });
+    let timer = null;
+    if (timeoutSec > 0) timer = setTimeout(() => { child.kill(); reject(new VfxError(`${path.basename(cmd)}이 ${timeoutSec}초 안에 끝나지 않아 멈췄습니다.`, 1)); }, timeoutSec * 1000);
+    child.on('error', (e) => { clearTimeout(timer); reject(new VfxError(`${cmd} 실행 실패: ${e.message}`, 1)); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve({ out, err });
+      else reject(new VfxError(`${path.basename(cmd)} 종료 코드 ${code}\n${(err || out).trim().split(/\r?\n/).slice(-8).join('\n')}`, 1));
+    });
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function aerenderArgs(data) {
+  const a = ['-project', data.paths.aep, '-comp', data.comp.name, '-output', data.paths.output];
+  if (data.output.renderSettingsTemplate) a.push('-RStemplate', data.output.renderSettingsTemplate);
+  if (data.output.outputModuleTemplate) a.push('-OMtemplate', data.output.outputModuleTemplate);
+  return a;
+}
+
+async function runAfterEffects(ae, jsxPath, data, timeoutSec, quiet) {
+  const resultPath = data.paths.result;
+  fs.rmSync(resultPath, { force: true });
+  const t0 = Date.now();
+  if (ae.runMode === 'osascript') {
+    await runProc('osascript', ['-e', `tell application "${ae.afterfx}" to DoScriptFile "${jsxPath}"`], { quiet, timeoutSec });
+  } else {
+    await runProc(ae.afterfx, ['-noui', '-r', jsxPath], { quiet, timeoutSec }).catch((e) => { if (!fs.existsSync(resultPath)) throw e; });
+  }
+  // AfterFX가 먼저 돌아오고 스크립트가 뒤에 끝나는 경우가 있어 결과 파일을 기다린다
+  const until = Date.now() + Math.max(30, timeoutSec) * 1000;
+  while (!fs.existsSync(resultPath) && Date.now() < until) await sleep(1000);
+  if (!fs.existsSync(resultPath)) throw new VfxError(`AE 조립 결과 파일이 생기지 않았습니다: ${resultPath}\n로그: ${data.paths.log}`, 1);
+  const res = JSON.parse(fs.readFileSync(resultPath, 'utf8').replace(/^\uFEFF/, ''));
+  if (!res.ok) throw new VfxError(`AE 조립 실패: ${res.error}\n로그: ${data.paths.log}`, 1);
+  const buildSec = Math.round((Date.now() - t0) / 100) / 10;
+  const t1 = Date.now();
+  await runProc(ae.aerender, aerenderArgs(data), { quiet, timeoutSec });
+  if (!fs.existsSync(data.paths.output)) throw new VfxError(`aerender가 끝났지만 출력 파일이 없습니다: ${data.paths.output}`, 1);
+  return { aep: data.paths.aep, output: data.paths.output, warnings: res.warnings || [], buildSec, renderSec: Math.round((Date.now() - t1) / 100) / 10 };
+}
+
+// ─────────────────────────────── CLI ───────────────────────────────
+export function parseArgs(argv) {
+  const flags = new Set(['--점검', '--json', '--드라이런', '--프리뷰', '--프리뷰없음', '--덮어쓰기', '--실행확인', '--도움말', '-h', '--help']);
+  const valued = new Set(['--계획', '--패스', '--밖', '--샘플계획', '--제한']);
+  const o = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (flags.has(a)) o[a] = true;
+    else if (valued.has(a)) {
+      if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) throw new VfxError(`${a} 뒤에 값이 필요합니다.`);
+      o[a] = argv[++i];
+    } else if (a.startsWith('--')) throw new VfxError(`모르는 옵션: ${a}`);
+    else o._.push(a);
+  }
+  return o;
+}
+
+const HELP = `에펙 조립 — 블렌더 패스를 After Effects로 자동 조립합니다.
+  --점검 [--json] [--실행확인]          AE · ffmpeg · Blender 설치 상태
+  --샘플계획 <파일> [--덮어쓰기]         표준 vfx_계획.json 템플릿 만들기
+  --계획 <계획> --패스 <폴더> --밖 <폴더> [--드라이런] [--프리뷰] [--프리뷰없음] [--제한 초] [--json]`;
+
+export async function assemble(opts, { env = process.env, log = console.log } = {}) {
+  const ctx = loadContext({ planPath: opts['--계획'], passDir: opts['--패스'], outDir: opts['--밖'] });
+  fs.mkdirSync(ctx.outDir, { recursive: true });
+  const jsx = buildJsx(ctx);
+  const check = validateJsx(jsx);
+  const jsxPath = path.join(ctx.outDir, '조립.jsx');
+  fs.writeFileSync(jsxPath, jsx, 'utf8');
+  if (!check.ok) throw new VfxError(['생성한 조립.jsx가 정적 검사를 통과하지 못했습니다.', ...check.errors], 3);
+  log(`조립.jsx 생성 · 정적 검사 통과(${check.checks.join(', ')}): ${jsxPath}`);
+  for (const w of ctx.warnings) log(`  참고: ${w}`);
+
+  const ae = detectAfterEffects({ env });
+  const report = {
+    ok: true, jsx: jsxPath, comp: ctx.comp, aeInstalled: ae.installed, aeReady: ae.ready, dryRun: !!opts['--드라이런'],
+    ae: null, preview: null, warnings: [...ctx.warnings], notes: [],
+  };
+  const timeoutSec = Number(opts['--제한'] || 900);
+  if (!opts['--드라이런'] && ae.ready) {
+    log(`After Effects ${ae.version || ''}로 백그라운드 조립과 렌더를 시작합니다.`);
+    report.ae = await runAfterEffects(ae, jsxPath, check.data, timeoutSec, !!opts['--json']);
+    log(`AE 렌더 완료: ${report.ae.output} (조립 ${report.ae.buildSec}초 · 렌더 ${report.ae.renderSec}초)`);
+    for (const w of report.ae.warnings) log(`  AE 경고: ${w}`);
+  } else if (opts['--드라이런']) {
+    report.notes.push('드라이런이라 AE를 실행하지 않았습니다.');
+  }
+  const wantPreview = !opts['--프리뷰없음'] && (opts['--프리뷰'] || !ae.ready);
+  if (wantPreview) {
+    const ff = findFfmpeg(env);
+    if (!ff) report.notes.push('ffmpeg를 찾지 못해 대체 프리뷰를 건너뛰었습니다(SYNK_FFMPEG_EXE로 지정 가능).');
+    else {
+      report.preview = await renderPreview(ctx, { ffmpeg: ff.path });
+      log(`대체 프리뷰: ${report.preview.file} (${report.preview.seconds}초)`);
+      report.notes.push('프리뷰는 ffmpeg 근사판입니다. 속도 램프와 AE 효과의 정확한 모습은 aerender 결과로 확인합니다.');
+    }
+  }
+  if (!ae.ready) report.notes.unshift(report.preview ? 'AE 미설치로 JSX 생성 · 검증 및 ffmpeg 프리뷰까지 완료했습니다.' : 'AE 미설치로 JSX 생성 · 검증까지 완료했습니다.');
+  fs.writeFileSync(path.join(ctx.outDir, '조립_보고.json'), JSON.stringify(report, null, 1), 'utf8');
+  for (const n of report.notes) log(n);
+  return report;
+}
+
+export async function main(argv = process.argv.slice(2), { env = process.env } = {}) {
+  let opts;
+  try { opts = parseArgs(argv); } catch (e) { console.error(e.message); return 2; }
+  const json = !!opts['--json'];
+  try {
+    if (opts['--도움말'] || opts['-h'] || opts['--help'] || argv.length === 0) { console.log(HELP); return 0; }
+    if (opts['--점검']) {
+      const rep = checkInstall({ env, probe: !!opts['--실행확인'] });
+      if (json) console.log(JSON.stringify(rep, null, 1)); else printCheck(rep);
+      return 0;
+    }
+    if (opts['--샘플계획']) {
+      const target = path.resolve(opts['--샘플계획']);
+      if (fs.existsSync(target) && !opts['--덮어쓰기']) throw new VfxError(`이미 있는 파일은 --덮어쓰기 없이 덮지 않습니다: ${target}`);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, JSON.stringify(samplePlan(), null, 2) + '\n', 'utf8');
+      if (json) console.log(JSON.stringify({ ok: true, file: target })); else console.log(`샘플 계획을 만들었습니다: ${target}`);
+      return 0;
+    }
+    if (opts['--계획'] || opts['--패스'] || opts['--밖']) {
+      const rep = await assemble(opts, { env, log: json ? () => {} : console.log });
+      if (json) console.log(JSON.stringify(rep, null, 1));
+      return 0;
+    }
+    console.error(HELP);
+    return 2;
+  } catch (e) {
+    if (e instanceof VfxError) {
+      if (json) console.log(JSON.stringify({ ok: false, exitCode: e.exitCode, problems: e.problems }, null, 1));
+      else { console.error('멈췄습니다:'); for (const p of e.problems) console.error(`  - ${p}`); }
+      return e.exitCode;
+    }
+    console.error(e && e.stack ? e.stack : String(e));
+    return 1;
+  }
+}
+
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  main().then((code) => { process.exitCode = code; });
+}
