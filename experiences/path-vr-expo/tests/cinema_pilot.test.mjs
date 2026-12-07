@@ -1353,3 +1353,53 @@ test('근무 완료 카드: PATH 사전예약 쪽으로 이어지는 링크가 �
   assert.match(css, /\.btn-reserve\s*\{[^}]*border:[^;]*#e8c680/);
   assert.match(css, /\.done-actions \.btn-reserve\s*\{[^}]*flex: 1 1 100%/);
 });
+
+test('직무 전환 입구: 타이틀 카드 위쪽 탭과 완료 카드 보조 링크가 해외영업과 무역(/path/trade/)으로 이어지고 금지 표현이 없다', () => {
+  const html = read('index.html');
+  const bar = html.slice(html.indexOf('<section id="title-bar"'), html.indexOf('</section>', html.indexOf('<section id="title-bar"')));
+  const nav = /<nav class="job-switch" aria-label="직무 선택">([\s\S]*?)<\/nav>/.exec(bar);
+  assert.ok(nav, '타이틀 카드 안에 직무 탭이 있다');
+  assert.match(nav[1], /<span class="job-tab is-active" aria-current="page">호텔 프런트<\/span>/);
+  assert.match(nav[1], /<a class="job-tab" href="\/path\/trade\/">해외영업과 무역<\/a>/);
+  assert.ok(bar.indexOf('class="job-switch"') < bar.indexOf('<h1>'), '탭은 직무 제목 위쪽');
+  const card = html.slice(html.indexOf('<section id="complete-card"'), html.indexOf('</section>', html.indexOf('<section id="complete-card"')));
+  const link = /<a id="btn-switch-trade" class="job-switch-link" href="\/path\/trade\/">([^<]+)<\/a>/.exec(card);
+  assert.ok(link, '완료 카드에 해외영업과 무역 링크가 있다');
+  assert.equal(link[1], '해외영업과 무역 실사 VR도 체험하기');
+  const actionsOpen = card.indexOf('class="done-actions"');
+  const actionsClose = card.indexOf('</div>', actionsOpen);
+  const switchAt = card.indexOf('btn-switch-trade');
+  assert.ok(actionsOpen >= 0 && actionsClose > actionsOpen && switchAt > actionsClose, '사전예약 버튼 줄 아래 보조 링크');
+  for (const text of [nav[0], link[0]]) {
+    for (const bad of ['·', '—', '추천', '적합', '합격', '검증', '보장', '점수', '등급', 'WebXR', 'Three.js', 'Whisper', 'WASM']) assert.equal(text.includes(bad), false, bad);
+    assert.equal(DEVICE_VOICE.test(text), false);
+  }
+  // Espresso and champagne gold: tab and link text stay above 4.5:1 over the darkest and lightest glass.
+  const css = read('style.css');
+  const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const blend = (fg, a, bg) => fg.map((v, i) => v * a + bg[i] * (1 - a));
+  const lin = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const block = (sel) => {
+    const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = new RegExp(`(?:^|\\n)${esc}\\s*\\{([^}]*)\\}`).exec(css);
+    assert.ok(m, `CSS 블록 없음: ${sel}`);
+    return m[1];
+  };
+  // Lightest stop of the shared glass gradient over a white frame of film, and plain espresso.
+  const glass = /background:\s*linear-gradient\(180deg,\s*rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([0-9.]+)\s*\)/.exec(block('.glass-bar, .glass-card'));
+  const glassOverWhite = blend([Number(glass[1]), Number(glass[2]), Number(glass[3])], Number(glass[4]), [255, 255, 255]);
+  for (const sel of ['.job-tab', '.job-tab.is-active', '.job-switch-link']) {
+    const b = block(sel);
+    const fg = hexRgb(/(?:^|;|\s)color:\s*(#[0-9a-fA-F]{6})/.exec(b)[1]);
+    const bg = /background:\s*rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([0-9.]+)\s*\)/.exec(b);
+    for (const panel of [[0x0b, 0x09, 0x07], glassOverWhite]) {
+      const base = blend([Number(bg[1]), Number(bg[2]), Number(bg[3])], Number(bg[4]), panel);
+      assert.ok(ratio(fg, base) >= 4.5, `${sel} 대비 ${ratio(fg, base).toFixed(2)} (바탕 ${panel})`);
+    }
+  }
+  assert.match(block('.job-tab'), /white-space: nowrap;/);
+  assert.match(block('.job-switch'), /flex-wrap: wrap;/, '좁은 화면에서는 탭이 줄을 바꿔 넘치지 않는다');
+  assert.match(block('.job-switch-link'), /max-width: 100%;/);
+});

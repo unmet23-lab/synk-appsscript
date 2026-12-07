@@ -199,12 +199,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
   line-height: 1.45;
   text-align: center;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
-  z-index: 15;
+  z-index: 26;
   pointer-events: none;
 }
 body.phase-complete .caption, body.phase-title .caption { display: none; }
 /* If Minjae speaks up while the voice dock is open, the line sits above the dock, never on it. */
 body.dock-on .caption { bottom: calc(236px + var(--safe-b)); }
+/* While the shipping papers or ERP card covers the lower viewport, lift captions clear of the card. */
+body.panel-open .caption { top: calc(62px + var(--safe-t)); bottom: auto; }
 
 /* ---------- shared glass ---------- */
 .glass-bar, .glass-card {
@@ -294,6 +296,26 @@ body.dock-on .caption { bottom: calc(236px + var(--safe-b)); }
   font: 700 10.5px/1 'InterTight', sans-serif;
   letter-spacing: 0.28em;
 }
+/* Job switch tabs above the brand badge: the current job is a brass pill, the other a quiet link. */
+.job-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.job-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 242, 233, 0.2);
+  background: rgba(10, 15, 24, 0.6);
+  color: #d6dbe2;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+a.job-tab:hover { color: var(--ink); border-color: rgba(226, 192, 120, 0.5); background: rgba(226, 192, 120, 0.1); }
+.job-tab.is-active { background: rgba(226, 192, 120, 0.18); color: #f0d9a4; border-color: rgba(226, 192, 120, 0.55); }
 .title-bar h1 { margin: 6px 0 4px; font-size: clamp(22px, 2.4vw, 30px); font-weight: 800; letter-spacing: -0.02em; }
 .title-bar p { margin: 0; font-size: 14.5px; color: var(--ink-soft); }
 
@@ -350,6 +372,22 @@ body.dock-on .caption { bottom: calc(236px + var(--safe-b)); }
 .order-btn.is-locked { background: rgba(246, 242, 233, 0.015); border-style: dashed; }
 .order-btn.is-locked .order-no, .order-btn.is-locked .order-status, .order-btn.is-locked .order-note { opacity: 1; color: #d4cbb8; }
 .order-btn.is-wrong { border-color: rgba(242, 167, 120, 0.6); }
+/* Yuna's two required terms under the ERP list. */
+.erp-perks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(226, 192, 120, 0.14); }
+.perk-chip {
+  border: 1px solid rgba(226, 192, 120, 0.4);
+  border-radius: 999px;
+  padding: 7px 12px;
+  background: rgba(246, 242, 233, 0.04);
+  color: #d6dbe2;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.perk-chip::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; border: 1.5px solid currentColor; vertical-align: -1px; }
+.perk-chip[aria-pressed='true'] { background: rgba(226, 192, 120, 0.92); color: #0e1520; border-color: transparent; }
+.perk-chip[aria-pressed='true']::before { background: #0e1520; border-color: #0e1520; }
 .erp-hint { min-height: 0; font-size: 12.5px; color: #f2c7a6; margin: 8px 4px 0; line-height: 1.4; }
 .erp-hint:empty { display: none; }
 
@@ -471,7 +509,7 @@ body.dock-on .caption { bottom: calc(236px + var(--safe-b)); }
   font-size: 13.5px;
 }
 
-/* ---------- progress chips (top left): team lead, then Minjae ---------- */
+/* ---------- progress chips (top left): team lead, Minjae, Ian, Yuna ---------- */
 .progress-chips {
   position: fixed;
   top: calc(16px + var(--safe-t));
@@ -500,6 +538,7 @@ body.dock-on .caption { bottom: calc(236px + var(--safe-b)); }
 .progress-chips .chip.is-done { color: #e9d3a0; }
 .progress-chips .chip.is-now { background: rgba(226, 192, 120, 0.2); color: #f6f2e9; box-shadow: inset 0 0 0 1px rgba(226, 192, 120, 0.55); }
 .progress-chips .chip-arrow { color: #b9c1cc; font-size: 14px; line-height: 1; }
+.progress-chips .chip-dot { display: none; }
 
 /* ---------- waiting pressure: 2px brass hairline plus a faint edge tint ---------- */
 .tension-bar {
@@ -601,6 +640,20 @@ body.dock-on .caption { bottom: calc(236px + var(--safe-b)); }
 .case-tip { margin: 6px 0 0; font-size: 12.5px; color: #d6dbe2; line-height: 1.55; }
 .case-tip::before { content: '실무 현장 표현  '; font-size: 11.5px; color: var(--gold); font-weight: 700; }
 .done-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+/* Quiet link to the other job under the action buttons. */
+.job-switch-link {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(10, 15, 24, 0.6);
+  color: #f0d9a4;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.job-switch-link:hover { color: #f6e6bd; }
 .btn-ghost {
   border: 1px solid rgba(226, 192, 120, 0.55);
   border-radius: 999px;
@@ -647,8 +700,14 @@ body.dock-on .caption { bottom: calc(236px + var(--safe-b)); }
   .title-actions { flex-direction: column; align-items: stretch; }
   .mode-toggle { justify-content: center; }
   .mode-opt { flex: 1; }
-  .progress-chips { left: 10px; }
-  .progress-chips .chip { padding: 6px 8px; font-size: 12px; }
+  .progress-chips { left: 10px; max-width: calc(100vw - 190px); gap: 2px; }
+  /* Narrow screens: four dots, only the current person keeps a name. */
+  .progress-chips .chip { padding: 6px 7px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+  .progress-chips .chip-arrow { display: none; }
+  .progress-chips .chip-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .progress-chips .chip .chip-name { display: none; }
+  .progress-chips .chip.is-now .chip-name { display: inline; overflow: hidden; text-overflow: ellipsis; }
+  .job-switch { justify-content: center; }
   .complete-card { bottom: calc(12px + var(--safe-b)); padding: 16px 16px 10px; }
   .doc-card { width: calc(100vw - 32px); left: 16px; min-width: 0; }
   .erp-panel { width: calc(100vw - 32px); min-width: 0; }
