@@ -445,7 +445,12 @@ function 조건부OS목록(yaml, 파일읽기, 도는것) {
  *  예: 「runner.os == 'Windows'」 · 「runner.os == 'Windows' && steps.x.outputs.hit != 'true'」 → ['Windows'].
  *  「runner.os == 'Windows' || matrix.route == 'linux'」 · 「!(runner.os == 'Windows')」 → null(다른 OS에서도 참일 수 있다). */
 function 조건OS제한(식) {
-  const 본문 = String(식 || '').trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, '$1').trim();
+  // YAML 스칼라부터 푼다 — 줄 끝 주석(「runner.os == 'Windows' # Windows archive」) · 인용 스칼라(「"runner.os == 'Windows'"」), 12-07 7차 GA4.
+  // 여러 줄 블록(if: >-)과 깨진 따옴표는 확정하지 않는다(null, 보수적으로 설치 유지).
+  let 풀림;
+  try { 풀림 = require('./lib/희소읽기.cjs').YAML스칼라풀기(식); } catch { return null; }
+  if (/^[|>]/.test(풀림)) return null;
+  const 본문 = 풀림.trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, '$1').trim();
   if (!본문 || /!\s*\(/.test(본문)) return null;
   const 단일OS = (항) => {
     let s = 항.trim();
