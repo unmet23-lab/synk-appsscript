@@ -1,6 +1,6 @@
 import {openPeopleRequests} from './pulse-people-requests.mjs';
 import {openAddonRequests} from './pulse-addons.mjs';
-import {clientKeyOf,legacyClientKeyOf,PULSE_CLIENT_CRM_KIND,PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf} from './pulse-crm.mjs';
+import {clientKeyOf,PULSE_CLIENT_CRM_KIND,PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf} from './pulse-crm.mjs';
 import {hasWorkspaceFeature,requireWorkspaceFeature} from './workspace-access.mjs';
 import {workspaceOwner} from './workspace-owner.mjs';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
@@ -140,28 +140,8 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     const row={...append(base,previous?'프로젝트 수정':'프로젝트 접수',user.id),ownerId,reviewerId,teamId:owner.teamId||null,title:clean(input.title,160,'프로젝트 이름',true),customerName:clean(input.customerName,100,'고객 이름',true),contact:clean(input.contact||'',300,'연락처'),summary:clean(input.summary||'',3000,'고객이 부탁한 일'),terms:clean(input.terms||'',3000,'합의한 범위와 조건'),nextStep:clean(input.nextStep||'',600,'다음 할 일'),internalNotes:clean(input.internalNotes||'',3000,'내부 메모'),dueDate:date(input.dueDate),nextContactDate:date(input.nextContactDate),stage};
     if(previous&&(row.nextContactDate!==previous.nextContactDate||row.stage!==previous.stage))row.closeoutWorkRevision=(previous.closeoutWorkRevision||0)+1;
     if(stage==='archived'){row.inviteHash=null;row.inviteRevision++;}
-    const prevCrmKey=previous&&!previous.studio?.request?.retiredAt?clientKeyOf(previous,store):'';
-    const nextCrmKey=clientKeyOf(row,store);
-    const saved=storeRow(row);
-    // 담당자/팀 변경으로 CRM 키가 바뀌고 이전 키를 쓰는 다른 비정리 프로젝트가 없으면
-    // 새 키가 비어 있을 때만 이관하고(이미 다른 CRM 문서가 있으면 상호 혼입·삭제 되살림·일정 뒤섞임을 막기 위해 병합하지 않음 — GA2/GA3/GA4),
-    // 이전 고아 문서는 정리하고 판 하한을 올린다.
-    if(prevCrmKey&&nextCrmKey&&prevCrmKey!==nextCrmKey){
-      const oldCrm=store.get(PULSE_CLIENT_CRM_KIND,prevCrmKey);
-      if(oldCrm){
-        const otherOnOld=store.all('clientProjects').some(other=>other?.id!==row.id&&!other?.studio?.request?.retiredAt&&clientKeyOf(other,store)===prevCrmKey);
-        if(!otherOnOld){
-          const existingNext=store.get(PULSE_CLIENT_CRM_KIND,nextCrmKey);
-          if(!existingNext){
-            const nextFloor=store.get(PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf(nextCrmKey))?.revision||0;
-            store.put(PULSE_CLIENT_CRM_KIND,nextCrmKey,{...oldCrm,clientKey:nextCrmKey,revision:Math.max(Number.isSafeInteger(oldCrm.revision)?oldCrm.revision:0,nextFloor)+1,updatedAt:at});
-          }
-          store.remove(PULSE_CLIENT_CRM_KIND,prevCrmKey);
-          bumpCrmRevFloor(prevCrmKey,oldCrm.revision,at);
-        }
-      }
-    }
-    return saved;
+    // 프로젝트별 독립 CRM 키(project:<id>)는 담당자 이관·상태 변경에도 바뀌지 않으므로 별도 이관/병합 없이 그대로 보존된다.
+    return storeRow(row);
   }
   function save(user,input,id=null){return store.transaction(()=>saveWithin(user,input,id));}
   // 공개 의뢰서를 보냈을 때 서버가 스스로 만드는 프로젝트(2026-11-04). 직원 계정 없이 도는 유일한 생성 길이라 입력은 pulse-requests.mjs에서 검사한 값만 받는다.
@@ -198,8 +178,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     const salesUploadFiles=Array.isArray(salesUploadsDoc?.items)?salesUploadsDoc.items.filter(item=>item?.kind==='image'&&item.diskName).map(item=>item.diskName):[];
     const names=[...[...(row.studio?.assets||[]),...(row.studio?.messageUploads||[]),...(row.intake?.files||[])].map(file=>file?.diskName),...salesUploadFiles,...takeTrash(store,'project:'+id)]
       .filter(name=>typeof name==='string'&&name&&!persona.has(name));
-    const retiringCrmKey=clientKeyOf(row,store);
-    const retiringLegacyCrmKey=legacyClientKeyOf(row,store);
+    const retiringCrmKey=clientKeyOf(row);
     const retiringAnswers=row?.studio?.request?.answers||{};
     const kept=Object.fromEntries(RETIRE_KEEP.filter(key=>Object.hasOwn(row,key)).map(key=>[key,row[key]]));
     const retired=append({...kept,history:withoutPersonaName(row.history)},'보존 기한이 끝나 의뢰 자료를 지움','system');
@@ -220,43 +199,10 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
       for(const item of salesUploadsDoc.items)if(item?.kind==='csv'&&item.id)store.remove('pulseSalesUploadRaw',`${id}:${item.id}`);
       store.remove('pulseSalesUploads',id);
     }
-    const liveOthers=store.all('clientProjects').filter(other=>other?.id!==id&&!other?.studio?.request?.retiredAt&&clientKeyOf(other,store)===retiringCrmKey);
+    // 프로젝트별 독립 CRM 문서를 즉시 삭제하고 단조 증가 판 하한을 올려 정리 전 화면의 덮어쓰기를 차단한다.
     const existingCrm=store.get(PULSE_CLIENT_CRM_KIND,retiringCrmKey);
-    if(!liveOthers.length){
-      store.remove(PULSE_CLIENT_CRM_KIND,retiringCrmKey);
-      // 마지막 프로젝트가 90일 정리된 뒤 같은 키로 새 의뢰가 들어와도 정리 전 열린 옛 CRM 화면(revision 0 등)이 덮어쓰지 못하도록 단조 증가 판 하한을 올린다(GA15).
-      bumpCrmRevFloor(retiringCrmKey,existingCrm?.revision,retired.updatedAt);
-    }else{
-      const hadRetiringContact=['phone','email','contactName','pageUrl'].some(field=>typeof retiringAnswers[field]==='string'&&retiringAnswers[field].trim()!=='');
-      if(existingCrm&&typeof existingCrm==='object'){
-        const nextCrm={...existingCrm};
-        let scrubbed=false;
-        for(const [crmField,reqField] of [['phone','phone'],['email','email'],['contactName','contactName'],['storeUrl','pageUrl']]){
-          const retiringVal=typeof retiringAnswers[reqField]==='string'?retiringAnswers[reqField].trim():'';
-          if(retiringVal&&nextCrm[crmField]===retiringVal&&!liveOthers.some(o=>String(o?.studio?.request?.answers?.[reqField]||'').trim()===retiringVal)){
-            delete nextCrm[crmField];
-            scrubbed=true;
-          }
-        }
-        if(scrubbed||hadRetiringContact){
-          nextCrm.revision=bumpCrmRevFloor(retiringCrmKey,nextCrm.revision,retired.updatedAt);
-          nextCrm.updatedAt=retired.updatedAt;
-          store.put(PULSE_CLIENT_CRM_KIND,retiringCrmKey,nextCrm);
-        }
-      }else if(hadRetiringContact){
-        const nextRev=bumpCrmRevFloor(retiringCrmKey,0,retired.updatedAt);
-        store.put(PULSE_CLIENT_CRM_KIND,retiringCrmKey,{clientKey:retiringCrmKey,revision:nextRev,updatedAt:retired.updatedAt});
-      }
-    }
-    // 기존 키 형식(scope::고객명)으로 남아 있던 단독 고객 CRM 문서도 90일 정리 시 함께 정리한다(GA1).
-    if(retiringLegacyCrmKey&&retiringLegacyCrmKey!==retiringCrmKey){
-      const legacyOthers=store.all('clientProjects').filter(other=>other?.id!==id&&!other?.studio?.request?.retiredAt&&legacyClientKeyOf(other,store)===retiringLegacyCrmKey);
-      const legacyCrm=store.get(PULSE_CLIENT_CRM_KIND,retiringLegacyCrmKey);
-      if(!legacyOthers.length&&legacyCrm){
-        store.remove(PULSE_CLIENT_CRM_KIND,retiringLegacyCrmKey);
-        bumpCrmRevFloor(retiringLegacyCrmKey,legacyCrm.revision,retired.updatedAt);
-      }
-    }
+    store.remove(PULSE_CLIENT_CRM_KIND,retiringCrmKey);
+    bumpCrmRevFloor(retiringCrmKey,existingCrm?.revision,retired.updatedAt);
     return pending;
   }
   // 지운 의뢰의 파일을 다 지운 뒤(pulse-requests finishRetire) 남은 이름 목록을 비운다 — 시스템 쓰기라 updatedAt을 옮기지 않는다.

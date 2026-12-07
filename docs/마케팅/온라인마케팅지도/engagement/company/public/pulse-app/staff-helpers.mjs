@@ -169,8 +169,12 @@ export function applySalesUploadToDraft(draft,upload,film){
   const byFilm=rawParsed.byFilm&&typeof rawParsed.byFilm==='object'?rawParsed.byFilm:null;
   let parsed=null;
   const sameFilmIdentity=(pDraft)=>{
-    if(pDraft?.filmTitle&&film?.title&&String(pDraft.filmTitle).trim()!==String(film.title).trim())return false;
-    if(pDraft?.filmPostedAt&&film?.postedAt&&String(pDraft.filmPostedAt).trim()!==String(film.postedAt).trim())return false;
+    if(pDraft?.filmTitle&&film?.title&&String(pDraft.filmTitle).trim().normalize('NFC')!==String(film.title).trim().normalize('NFC'))return false;
+    if(Object.hasOwn(pDraft||{},'filmPostedAt')){
+      const draftPosted=typeof pDraft.filmPostedAt==='string'&&pDraft.filmPostedAt.trim()?pDraft.filmPostedAt.trim():null;
+      const curPosted=typeof film?.postedAt==='string'&&film.postedAt.trim()?film.postedAt.trim():null;
+      if(draftPosted!==curPosted)return false;
+    }
     return true;
   };
   if(filmSrc&&byFilm&&Object.hasOwn(byFilm,filmSrc)){
@@ -182,8 +186,9 @@ export function applySalesUploadToDraft(draft,upload,film){
     if(!sameFilmIdentity(rawParsed))return null;
     parsed=rawParsed;
   }else{
-    // 영상 등록 전에 올라온 CSV에 명시적 nt_source가 들어 있었다면,
-    // 그 소스가 현재 영상의 film.source와 정확히 1:1 일치할 때만 허용하고(GA10), 다른 영상이나 'all' 등은 차단한다(GA7/GA15/GA22).
+    // 영상 등록 전에 올라온 CSV에 다른 영상이나 혼합 채널(mixedSources)이 섞여 있으면 차단하고(GA6),
+    // 명시된 단일 소스가 현재 영상의 film.source와 1:1 일치할 때만 허용한다(GA10).
+    if(rawParsed.mixedSources===true)return null;
     const explicitSources=Array.isArray(rawParsed.explicitSources)
       ?rawParsed.explicitSources.map(s=>String(s||'').trim().toLowerCase()).filter(Boolean)
       :[...new Set((Array.isArray(rawParsed.rows)?rawParsed.rows:[]).map(r=>String(r?.source||'').trim().toLowerCase()).filter(s=>s&&!/^(전체|합계|총계|소계|total|summary)$/i.test(s)))];

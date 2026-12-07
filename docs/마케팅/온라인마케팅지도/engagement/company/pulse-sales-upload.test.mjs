@@ -292,6 +292,11 @@ test('고객 CSV · 캡처 업로드 후 직원 마케팅 조회 · 원본 내�
   app.store.put('pulseSalesUploads',p2.id,{projectId:p2.id,items:[null]});
   const corruptMk=await staffReq(`/api/client-projects/${p2.id}/marketing`);
   assert.equal(corruptMk.status,409,'손상된 업로드 문서 직원 조회 시 409 노출(S-4)');
+  // GA11/A8: items 배열에 문자열 원소가 섞인 손상 문서가 있어도 GET /api/client-projects 전체가 malformed JSON으로 터지지 않는다
+  app.store.put('pulseSalesUploads',p2.id,{projectId:p2.id,items:['bad-string-entry',{id:'00000000-0000-4000-8000-000000000098',kind:'csv',status:'pending'}]});
+  const listWithCorrupt=await staffReq('/api/client-projects');
+  assert.equal(listWithCorrupt.status,200,'비객체 문자열 원소가 섞여도 프로젝트 목록 집계 정상 동작(GA11/A8)');
+  assert.equal(listWithCorrupt.data.projects.find(p=>p.id===p2.id).pendingSalesUploads,1);
 
   // r2 GA7 & GA20/CA7/A5: 같은 source가 다른 영상 제목으로 바뀌면 동적 재파싱이 기존 CSV를 새 영상에 적용하지 않고, 링크 변경 후 옛 linksTag로 applied 시도 시 409 차단
   const p3=app.clientProjects.save(admin,{title:'제목 바뀜 검증',customerName:'검증 가게',stage:'producing',ownerId:admin.id}).project;
@@ -442,4 +447,29 @@ test('설계 검토(2026-12-07) Fail-Closed 한계 잣대 픽스처 검증(T-1~T
   assert.equal(a1.total.amount,30000);
   // r3 A3: 일반 경로에서 all,ig 매체별 소계 혼재 차단
   assert.equal(parseSalesStatsText('채널,매체,buyers,items,amount\nall,total,2,2,20000\nall,ig,1,1,10000\n',{links:null}).ok,false,'r3 A3 매체별 소계 혼재 차단');
+
+  // r4 실제 오류 수정 회귀 검증(GA9, A5/CA4, A6/A10, GA13/GA18/A14, GA5/GA6, GA8)
+  // GA9: '해당 기간 결제금액'은 정상 금액 열로 허용
+  const ga9=parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,해당 기간 결제금액\nspring,ig,2,3,30000\n',{links:filmLinks});
+  assert.equal(ga9.ok,true,'GA9 해당 기간 결제금액 정상 허용');
+  assert.equal(ga9.total.amount,30000);
+  // A5/CA4: 단일 열 CSV의 안내·꼬리말('집계일: ...', '* 취소/환불 제외')은 건너뛰어 정상 파싱
+  const a5=parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nspring / ig,2,2,20000\n집계일: 2026-12-07,,,\n* 취소/환불 제외,,,\n',{links:filmLinks});
+  assert.equal(a5.ok,true,'A5/CA4 단일 열 꼬리말 문구 정상 건너뛰기');
+  assert.equal(a5.total.amount,20000);
+  // A6/A10: 도메인·경로에 total이 들어간 전용 URL도 변형 요약어로 오탐하지 않음
+  const a6=parseSalesStatsText('유입경로,nt_medium,결제고객수,상품결제건수,판매금액\n"https://smartstore.naver.com/totalshop/products/1?nt_source=spring&nt_medium=ig",ig,2,2,20000\n',{links:filmLinks});
+  assert.equal(a6.ok,true,'A6/A10 URL 경로의 total 문자열 오탐 방지');
+  // GA13/GA18/A14: total이 등록 매체여도 소스 없는 nt_medium=total 단독 줄은 요약 행으로 거부
+  const totalMedLinks={films:[{title:'토탈매체',source:'spring',places:[{name:'토탈',medium:'total'}]}]};
+  assert.equal(parseSalesStatsText('nt_medium,buyers,items,amount\ntotal,3,5,50000\n',{links:totalMedLinks}).ok,false,'GA13/A14 소스 없는 total 단독 줄 차단');
+  // GA5/A4: 단일 결합 열 'f / ig'는 명시적 소스 ['f']로 기록해 타 영상(B) 혼입 차단
+  const ga5Pre=parseSalesStatsText('유입경로,buyers,items,amount\nf / ig,1,1,8500\n',{links:null});
+  assert.equal(ga5Pre.ok,true);
+  assert.deepEqual(ga5Pre.explicitSources,['f'],'GA5 단일 결합 열 명시적 소스 기록');
+  // GA6: 영상 전용 주소 행 + 일반 채널 행이 섞인 사전 업로드 CSV는 mixedSources 표시
+  const ga6Mix=parseSalesStatsText('유입경로,buyers,items,amount\n"https://smartstore.naver.com/a?nt_source=f&nt_medium=ig",1,1,1000\n네이버,1,1,9000\n전체,2,2,10000\n',{links:null});
+  assert.equal(ga6Mix.mixedSources,true,'GA6 혼합 소스 파일은 mixedSources 표시');
+  // GA8/GA14: 등록 소스의 분해 실패 빈 수치 행('spring / yt / detail,,,')은 건너뛰지 않고 차단
+  assert.equal(parseSalesStatsText('유입경로,buyers,items,amount\nspring / ig,1,1,1000\nspring / yt / detail,,,\n',{links:filmLinks}).ok,false,'GA8/GA14 등록 소스 3단 경로 빈 수치 행 차단');
 });
