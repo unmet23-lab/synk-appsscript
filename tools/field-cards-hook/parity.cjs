@@ -70,7 +70,7 @@ const jsRegs = 규칙줄.map((r) => new RegExp(r.source, 'i'));
 
 const PROBES = [
   ['python tools/시드림그림.py x', ''], ['python -I tools/꾸러미만들기.py 편 --실행', ''], ['node tools/플로우영상.js', ''], ['omni_1.2 test', ''],
-  ['ffmpeg -i a.mp4 b.mp4', ''], ['npx remotion render Film.tsx', ''], ['python tools/영상관문판.py 굽기전 편', ''], ['python tools/영상관문판.py 마감 편', ''],
+  ['ffmpeg -i a.mp4 b.mp4', ''], ['npx remotion render Film.tsx', ''], ['python tools/영상관문판.py 굽기전 편', ''], ['node tools/vfx/마감레일.mjs', ''], ['node tools/영상직시청관문.mjs', ''], ['python tools/영상관문판.py 마감 편', ''],
   ['python tools/영상관문판.py 편', ''], ['python tools/받은뒤검사.py', ''], ['node tools/낯선이시험.js', ''], ['node tools/아르곤웹.js', ''],
   ['python tools/영상묻기.py', ''], ['ego run x', ''], ['node aside-chain.cjs', ''], ['node tools/돌림표.js', ''], ['node tools/작업실예약.js', ''],
   ['node tools/sns-발행.js', ''], ['node tools/게시성과.js', ''], ['open https://mail.google.com', ''], ['node tools/카본조사.js deep research', ''],

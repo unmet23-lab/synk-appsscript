@@ -393,7 +393,9 @@ export function loadAiDirectContext({ planPath, outDir, probeDuration = (f) => p
   let grainOverlay = null;
   if (lon('grain')) {
     const g = L.grain;
-    look.grain = { intensity: g.intensity ?? 0.4, size: g.size ?? 1, overlayOpacity: g.overlayOpacity ?? 35 };
+    look.grain = { intensity: g.intensity ?? 0.4, size: g.size ?? 1, overlayOpacity: g.overlayOpacity ?? 35, overEndcard: g.overEndcard === undefined ? false : g.overEndcard };
+    // 기본(false)은 엔드카드 아래에 그레인을 깔아 벡터 로고 · 부제를 깨끗하게 둔다. true일 때만 그레인이 엔드카드까지 덮는다(12-07).
+    if (typeof look.grain.overEndcard !== 'boolean') problems.push('look.grain.overEndcard는 true 또는 false여야 합니다.');
     if (!inRange(look.grain.intensity, 0, 10)) problems.push('look.grain.intensity는 0~10이어야 합니다.');
     if (!inRange(look.grain.size, 0.1, 10)) problems.push('look.grain.size는 0.1~10이어야 합니다.');
     if (!inRange(look.grain.overlayOpacity, 0, 100)) problems.push('look.grain.overlayOpacity는 0~100이어야 합니다.');
@@ -1295,9 +1297,10 @@ ${JSX_COLOR}
     tr(vg, "ADBE Opacity").setValue(Math.round(E.vignette.amount * 100));
   }
 
-${JSX_ENDCARD}
-  // 그레인: 납품 해상도 최상단(모든 룩 · 엔드카드 위). 선택적으로 실제 필름 그레인 영상을 OVERLAY로 얹는다.
-  if (L.grain) {
+  // 그레인: 룩 · 비네팅 위에 까는 조정 레이어(선택적으로 실제 필름 그레인 영상을 OVERLAY로 얹는다).
+  // 기본은 엔드카드보다 먼저 추가해 레이어 스택상 아래에 두어 ENDCARD_로고 · ENDCARD_부제가 깨끗하게 얹힌다.
+  // look.grain.overEndcard가 true일 때만 엔드카드 뒤에 추가해 컴프 최상단(엔드카드 위)까지 덮는다.
+  var addGrainLook = function () {
     var gr = main.layers.addSolid([0.5, 0.5, 0.5], "LOOK_그레인", C.width, C.height, 1.0, C.duration);
     gr.startTime = 0;
     gr.adjustmentLayer = true;
@@ -1340,7 +1343,10 @@ ${JSX_ENDCARD}
         go.outPoint = C.duration;
       }
     }
-  }
+  };
+  if (L.grain && L.grain.overEndcard !== true) { addGrainLook(); }
+${JSX_ENDCARD}
+  if (L.grain && L.grain.overEndcard === true) { addGrainLook(); say("그레인을 엔드카드 위로(overEndcard)"); }
   // 참고 오디오: 박자 맞춤용 가이드만. 가이드 레이어 · 음소거라 렌더 결과 오디오를 오염시키지 않는다.
   if (DATA.paths.referenceAudio) {
     var raItem = importFootage(DATA.paths.referenceAudio, "reference_audio", false, null);

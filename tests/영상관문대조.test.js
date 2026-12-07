@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { 실행, 대조, 사슬읽기, 풀기 } = require('../tools/영상관문대조.js');
+const { 실행, 대조, 사슬읽기, 풀기, 직시청지문 } = require('../tools/영상관문대조.js');
 
 const 지적 = (id, 컷, 등급, 상태, 고칠곳 = '영상만') => ({ id, 컷, 등급, 상태, 고칠곳, 무엇: `${id} 본 것`, 근거: [] });
 // 고친 워크플로가 내는 다시결과 줄 꼴(「번호」 · 「컷판정에」가 있다)
@@ -613,4 +613,623 @@ test('GD7(마감 검수) — 결과.json의 「컷」만 있고 컷별 · 다시
     // 집계: C6은 첫(지적) · 둘(컷별) · 셋(컷) 세 회차에 걸린다
     assert.equal(r.대조.컷별회차수.C6, 3);
   } finally { 치우기(); }
+});
+
+// ── L1: 마감 모션색 · 네이티브 직시청 증거와 납품 후보 MP4 해시 대조 ──
+const { createHash: 해시셈 } = require('node:crypto');
+const 해시값 = 버퍼 => 해시셈('sha256').update(버퍼).digest('hex');
+
+function 마감회차({ 결과 = {}, 최종내용 = 'mp4-v1', 최종없음 = false, 판목록 = null } = {}) {
+  const 편 = fs.mkdtempSync(path.join(os.tmpdir(), '영상관문대조-마감-'));
+  const 폴더 = path.join(편, '검수', '마감_20261208-1000');
+  fs.mkdirSync(폴더, { recursive: true });
+  const 최종 = path.join(편, '최종.mp4');
+  if (!최종없음) fs.writeFileSync(최종, 최종내용);
+  const 파일 = path.join(폴더, '결과.json');
+  fs.writeFileSync(파일, JSON.stringify({ 관문: '마감', 다시: false, 앞결과: '', 최종, 지적: [], 다시결과: [], ...결과 }));
+  if (판목록) { fs.mkdirSync(path.join(폴더, '판'), { recursive: true }); fs.writeFileSync(path.join(폴더, '판', '판목록.json'), JSON.stringify(판목록)); }
+  const 쓰기 = (상대, 값) => { const p = path.join(폴더, 상대); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, typeof 값 === 'string' ? 값 : JSON.stringify(값)); return p; };
+  return { 편, 폴더, 파일, 최종, 쓰기, 치우기: () => fs.rmSync(편, { recursive: true, force: true }) };
+}
+const 모션결과 = (해시, 덧 = {}) => ({
+  schema: 'synk-motion-color-gate/v1', video: '최종.mp4', videoSha256: 해시, engine: 'numpy-blockmatch',
+  summary: { pass: false, motionCount: 1, flickerCount: 0, colorJumpCount: 1, focusWindows: [{ startSec: 1.25, endSec: 2.75, reason: 'color_jump' }, { startSec: 3, endSec: 4, reason: 'direction_reversal' }] }, ...덧,
+});
+const 걷기P1 = { startSec: 3.1, endSec: 3.9, cutId: 'C2', category: 'walk_direction', severity: 'P1', observedEvidence: '인물이 뒤로 걷는데 발은 앞으로 딛는다' };
+const 직시청결과 = (해시, 덧 = {}) => ({
+  schema: 'synk-native-watch/v1', video: '최종.mp4', videoSha256: 해시, dryRun: false, watched: true, model: 'gemini-4-carbon',
+  findings: [걷기P1, { startSec: 0.5, endSec: 0.6, cutId: 'C1', category: 'color_jump', severity: 'P2', observedEvidence: '한 프레임 번쩍임' }], rejected: [], strippedFields: [], pass: false, ...덧,
+});
+// GA6 — --직시청확인은 「W<n>@<지적지문 앞 8자리>」 꼴만 받는다
+const 태그 = (n, f) => `W${n}@${직시청지문(f).slice(0, 8)}`;
+const 차단끔 = () => { const 옛 = process.env.SYNK_직시청차단; delete process.env.SYNK_직시청차단; return () => { if (옛 === undefined) delete process.env.SYNK_직시청차단; else process.env.SYNK_직시청차단 = 옛; }; };
+
+test('마감 모션색 — 판/모션색/결과.json 해시가 지금 최종 MP4와 맞으면 통과(의심 구간 요약), MP4를 재인코딩해 바뀌면 끝 코드 2(해시불일치)', () => {
+  const 되돌림 = 차단끔();
+  const k = 마감회차();
+  try {
+    k.쓰기('판/모션색/결과.json', 모션결과(해시값(Buffer.from('mp4-v1'))));
+    const 됨 = 실행([k.파일]);
+    assert.equal(됨.코드, 0, 글(됨));
+    assert.match(글(됨), /모션색\(해시 일치\): 움직임 1 · 플리커 0 · 색 튐 1 · 의심 구간 2/);
+    assert.match(글(됨), /1\.25–2\.75초 color_jump/);
+    assert.match(글(됨), /3\.00–4\.00초 direction_reversal/);
+    const j = JSON.parse(실행([k.파일, '--json']).줄[0]);
+    assert.equal(j.모션색.상태, '확인');
+    assert.equal(j.모션색.focusWindows.length, 2);
+    assert.equal(j.모션색.pass, false);
+    assert.ok(!('직시청' in j));
+    // 재인코딩 — 같은 자리의 MP4가 다른 바이트가 된다
+    fs.writeFileSync(k.최종, 'mp4-v2-reencoded');
+    const 틀림 = 실행([k.파일]);
+    assert.equal(틀림.코드, 2, 글(틀림));
+    assert.match(글(틀림), /최종 MP4가 바뀌어 모션색 계측 해시가 어긋난다 — 다시 계측 필요/);
+    assert.equal(JSON.parse(실행([k.파일, '--json']).줄[0]).모션색.상태, '해시불일치');
+    // 깨진 JSON · 다른 schema도 통과가 아니다(모션색/결과.json 자리도 읽는다)
+    fs.rmSync(path.join(k.폴더, '판'), { recursive: true });
+    k.쓰기('모션색/결과.json', '{');
+    assert.equal(실행([k.파일]).코드, 2);
+    k.쓰기('모션색/결과.json', 모션결과(해시값(Buffer.from('mp4-v2-reencoded')), { schema: 'x' }));
+    const 스키마 = 실행([k.파일, '--json']);
+    assert.equal(스키마.코드, 2);
+    assert.equal(JSON.parse(스키마.줄[0]).모션색.상태, '깨짐');
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('마감 모션색 — 최종 파일이 없으면 판/판목록.json 「최종지문」을 기준 해시로 쓰고, 둘 다 없으면 기준해시없음으로 막는다(GC2)', () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 'c'.repeat(64);
+  const k = 마감회차({ 최종없음: true, 판목록: { 최종지문: 해시 } });
+  try {
+    k.쓰기('판/모션색/결과.json', 모션결과(해시));
+    assert.equal(실행([k.파일]).코드, 0);
+    k.쓰기('판/모션색/결과.json', 모션결과('d'.repeat(64)));
+    assert.equal(실행([k.파일]).코드, 2);
+    fs.writeFileSync(path.join(k.폴더, '판', '판목록.json'), JSON.stringify({}));
+    // GC2(12-08 GPT 6.2 교차 검수) — 기준 해시가 없으면 해시 일치로 치지 않고 막는다(예전에는 대조 없이 통과였다)
+    const 없음 = 실행([k.파일]);
+    assert.equal(없음.코드, 2, 글(없음));
+    assert.match(글(없음), /모션색: 납품 후보 MP4의 기준 해시가 없다/);
+    assert.equal(JSON.parse(실행([k.파일, '--json']).줄[0]).모션색.상태, '기준해시없음');
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('마감 직시청 — watched 아님 · 드라이런 · 무효 답 · 해시 불일치 · 깨진 JSON은 모두 끝 코드 2', () => {
+  const 되돌림 = 차단끔();
+  const k = 마감회차();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  try {
+    const 경우 = [
+      [직시청결과(해시, { watched: false, findings: [], skippedReason: '집중만 · 선계측 의심 구간 없음' }), '미시청무효', /실제로 시청하지 않았다/],
+      [직시청결과(해시, { dryRun: true, watched: undefined }), '미시청무효', /드라이런/],
+      [직시청결과(해시, { invalidResponse: true, error: 'bad', findings: [] }), '미시청무효', /시청자 답이 무효다/],
+      [직시청결과('e'.repeat(64), { findings: [] }), '해시불일치', /최종 MP4가 교체되어 직시청 해시가 불일치한다 — 재시청 필요/],
+      [직시청결과(undefined, { findings: [] }), '깨짐', /videoSha256이 64자리 hex가 아니다/],
+      ['{', '깨짐', /직시청 결과를 읽지 못했다/],
+      [{ ...직시청결과(해시), schema: 'synk-native-watch-request/v1' }, '깨짐', /schema가 synk-native-watch\/v1가 아니다/],
+    ];
+    for (const [값, 상태, 말] of 경우) {
+      k.쓰기('직시청/직시청_결과.json', 값);
+      const r = 실행([k.파일]);
+      assert.equal(r.코드, 2, `${상태}: ${글(r)}`);
+      assert.match(글(r), 말);
+      assert.equal(JSON.parse(실행([k.파일, '--json']).줄[0]).직시청.상태, 상태);
+    }
+    // 정상(P1 없음)이면 0
+    k.쓰기('직시청/직시청_결과.json', 직시청결과(해시, { findings: [], pass: true }));
+    assert.equal(실행([k.파일]).코드, 0);
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('마감 직시청 — 미확인 P1: 관찰 모드는 [직시청 관찰 경고] + 끝 코드 0, --직시청차단 · SYNK_직시청차단=1은 2, 「확정」은 관찰 모드도 2, 같은 지문의 「기각」만 닫는다(「고쳐짐」 없음)', () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  const k = 마감회차({ 결과: { 지적: [지적('F1', 'C2', 'P1', '유지')] } });
+  try {
+    k.쓰기('직시청_결과.json', 직시청결과(해시));
+    const 관찰 = 실행([k.파일]);
+    assert.equal(관찰.코드, 0, 글(관찰));
+    assert.match(글(관찰), /\[직시청 관찰 경고\] 판정하지 않은 직시청 P0 · P1 1건/);
+    const W1 = 태그(1, 걷기P1);
+    assert.ok(글(관찰).includes(`${W1} 3.10–3.90초 · walk_direction · P1 · C2 · 인물이 뒤로 걷는데 발은 앞으로 딛는다 (기존 검수 열린 P0 · P1과 같은 컷)`), 글(관찰));
+    assert.ok(글(관찰).includes(`--직시청확인 "${W1}=확정|기각:<까닭>"`), '안내는 지문 태그 꼴이다');
+    assert.ok(!/W2/.test(글(관찰)), 'P2는 번호를 붙이지 않는다');
+    const 관찰j = JSON.parse(실행([k.파일, '--json']).줄[0]).직시청;
+    assert.deepEqual([관찰j.상태, 관찰j.모드, 관찰j.미처리, 관찰j.차단, 관찰j.항목[0].기존검수일치], ['확인', '관찰', ['W1'], [], true]);
+
+    const 차단 = 실행([k.파일, '--직시청차단']);
+    assert.equal(차단.코드, 2, 글(차단));
+    assert.match(글(차단), /\[직시청 차단\]/);
+    process.env.SYNK_직시청차단 = '1';
+    assert.equal(실행([k.파일]).코드, 2, 'SYNK_직시청차단=1');
+    delete process.env.SYNK_직시청차단;
+
+    const 확정 = 실행([k.파일, '--직시청확인', `${W1}=확정:실제 걷기 역전 확인`]);
+    assert.equal(확정.코드, 2, 글(확정));
+    assert.ok(글(확정).includes(`결과.json에 직시청 판정 1줄을 적었다: ${W1} 확정`), 글(확정));
+    const 적힌 = JSON.parse(fs.readFileSync(k.파일, 'utf8')).직시청확인;
+    assert.equal(적힌.length, 1);
+    assert.deepEqual({ ...적힌[0], 시각: undefined }, {
+      번호: 'W1', 상태: '확정', 까닭: '실제 걷기 역전 확인', 영상해시: 해시, 지적지문: 직시청지문(걷기P1), 시각: undefined,
+      항목메타: { 범주: 'walk_direction', 심각도: 'P1', 컷: 'C2', 시작초: 3.1, 끝초: 3.9 },
+    });
+    assert.ok(!Number.isNaN(Date.parse(적힌[0].시각)), '시각을 남긴다');
+    assert.equal(실행([k.파일]).코드, 2, '확정은 관찰 모드에서도 막는다');
+    assert.ok(!fs.readdirSync(k.폴더).some(n => n.endsWith('.대조-임시')), '원자 쓰기 — 임시 파일이 남지 않는다');
+
+    // GA9 — 「고쳐짐」은 받지 않는다(같은 MP4의 결함을 손으로 닫는 구멍). 결과.json은 한 바이트도 바뀌지 않는다
+    const 고침전 = fs.readFileSync(k.파일);
+    const 고침 = 실행([k.파일, '--직시청차단', '--직시청확인', `${W1}=고쳐짐:재렌더 확인`]);
+    assert.equal(고침.코드, 1, 글(고침));
+    assert.match(글(고침), /「고쳐짐」은 적지 않는다/);
+    assert.ok(fs.readFileSync(k.파일).equals(고침전));
+    assert.equal(실행([k.파일]).코드, 2, '확정은 그대로 막는다');
+    // 같은 지문의 기각은 그 확정 기록을 바꿔 닫는다
+    const 기각 = 실행([k.파일, '--직시청차단', '--직시청확인', `${W1}=기각:다시 보니 오탐`]);
+    assert.equal(기각.코드, 0, 글(기각));
+    assert.equal(JSON.parse(fs.readFileSync(k.파일, 'utf8')).직시청확인.length, 1, '같은 (영상해시 · 지적지문)은 새 줄로 바꾼다');
+    assert.ok(글(실행([k.파일])).includes(`${W1} 3.10–3.90초`) && /→ 기각: 다시 보니 오탐/.test(글(실행([k.파일]))));
+    // GA6 — 지문 태그 없는 맨 번호는 받지 않는다
+    for (const 맨 of ['1=기각:오탐', 'W1=기각:오탐']) {
+      const r = 실행([k.파일, '--직시청확인', 맨]);
+      assert.equal(r.코드, 1, 맨);
+      assert.match(글(r), /지문 태그가 없다: .*"W1@<지문앞8자리>=확정\|기각:<까닭>"/);
+    }
+
+    // 틀린 꼴 · 없는 번호는 적지 않고 끝 코드 1
+    assert.equal(실행([k.파일, '--직시청확인', 'W2@00000000=확정:없음']).코드, 1);
+    assert.equal(실행([k.파일, '--직시청확인', `${W1}=몰라:x`]).코드, 1);
+    assert.equal(실행([k.파일, '--직시청확인']).코드, 1);
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('마감 직시청 — 다른 MP4를 보고 적은 판정은 새 직시청에 쓰지 않고, 직시청 파일이 사라졌는데 판정만 남으면 끝 코드 2', () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  const k = 마감회차({ 결과: { 직시청확인: [{ 번호: 'W1', 판정: '고쳐짐', 까닭: '옛 판', videoSha256: 'f'.repeat(64) }] } });
+  try {
+    assert.equal(실행([k.파일]).코드, 2, '판정만 있고 직시청 증거가 없다');
+    k.쓰기('직시청_결과.json', 직시청결과(해시));
+    assert.equal(실행([k.파일, '--직시청차단']).코드, 2, '다른 해시로 적은 고쳐짐은 이번 W1을 닫지 않는다');
+  } finally { k.치우기(); 되돌림(); }
+});
+
+// ── GPT 6.2 교차 검수(12-08 video-wiring-final) 회귀 — GB2 · GB3 · GB4 · GC1 · GC2 · GC3 · GC5 · GC6 · GC7 · GC8 ──
+const { spawn: 띄우기 } = require('node:child_process');
+const 대조도구 = path.join(__dirname, '..', 'tools', '영상관문대조.js');
+const 바이트 = 파일 => fs.readFileSync(파일);
+const 음성P1 = { startSec: 1.0, endSec: 1.4, cutId: 'C1', category: 'av_sync', severity: 'P1', observedEvidence: '입모양이 소리보다 늦다' };
+
+test('GB2 — 결과.json 「최종」 실물 MP4와 판목록 「최종지문」이 둘 다 있으면 교체된 실물 MP4 해시가 먼저다', () => {
+  const 되돌림 = 차단끔();
+  const 옛해시 = 해시값(Buffer.from('mp4-v1'));
+  const k = 마감회차({ 최종내용: 'mp4-v2-교체', 판목록: { 최종지문: 옛해시 } });
+  const 새해시 = 해시값(Buffer.from('mp4-v2-교체'));
+  try {
+    k.쓰기('판/모션색/결과.json', 모션결과(옛해시));
+    const 옛 = 실행([k.파일, '--json']);
+    assert.equal(옛.코드, 2);
+    const 옛j = JSON.parse(옛.줄[0]).모션색;
+    assert.deepEqual([옛j.상태, 옛j.대상해시, 옛j.출처], ['해시불일치', 새해시, '최종 파일'], '판목록의 옛 최종지문으로 통과시키지 않는다');
+    k.쓰기('판/모션색/결과.json', 모션결과(새해시));
+    assert.equal(실행([k.파일]).코드, 0);
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('GB3 — 없는 W2를 적으면 끝 코드 1이고 결과.json은 한 바이트도 바뀌지 않는다', () => {
+  const 되돌림 = 차단끔();
+  const k = 마감회차();
+  try {
+    k.쓰기('직시청_결과.json', 직시청결과(해시값(Buffer.from('mp4-v1'))));
+    const 전 = 바이트(k.파일);
+    const r = 실행([k.파일, '--직시청확인', 'W2@00000000=확정:없음']);
+    assert.equal(r.코드, 1);
+    assert.match(글(r), /「W2」은 직시청 P0 · P1\(1건\) 번호가 아니다/);
+    assert.ok(바이트(k.파일).equals(전), '결과.json 바이트가 그대로다');
+    assert.ok(!fs.readdirSync(k.폴더).some(n => n.includes('.대조-임시')), '임시 파일이 남지 않는다');
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('GC1 · GB4 — 같은 MP4를 다시 시청해 W1이 다른 지적(색 튐 → 음성 싱크)이 되면 이전 W1 판정은 새 W1을 닫지 못한다. 지적지문 없는 옛 기록도 쓰지 않는다', () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  const k = 마감회차();
+  try {
+    k.쓰기('직시청_결과.json', 직시청결과(해시));
+    assert.equal(실행([k.파일, '--직시청확인', `${태그(1, 걷기P1)}=기각:오탐`]).코드, 0);
+    assert.equal(실행([k.파일, '--직시청차단']).코드, 0, '같은 지적이면 기각이 닫는다');
+    const 걷기기록 = JSON.parse(fs.readFileSync(k.파일, 'utf8')).직시청확인[0];
+    assert.equal(걷기기록.지적지문, 직시청지문(걷기P1));
+    // 재시청 — 같은 해시인데 W1이 음성 싱크 지적이 됐다
+    k.쓰기('직시청_결과.json', 직시청결과(해시, { findings: [음성P1] }));
+    const 새 = 실행([k.파일, '--직시청차단', '--json']);
+    assert.equal(새.코드, 2, '옛 W1 기각이 새 W1을 닫지 않는다');
+    const 항목 = JSON.parse(새.줄[0]).직시청.항목;
+    assert.deepEqual([항목[0].번호, 항목[0].판정, 항목[0].지적지문], ['W1', '', 직시청지문(음성P1)]);
+    assert.notEqual(직시청지문(음성P1), 직시청지문(걷기P1));
+    // 지적지문이 없는 옛 꼴 기각 기록(같은 해시 · 같은 번호)도 fail-closed — 지문 있는 걷기 기록은 덮어쓰지 않고 그대로 둔 채 뒤에 붙인다(GA5)
+    const r = JSON.parse(fs.readFileSync(k.파일, 'utf8'));
+    r.직시청확인 = [...r.직시청확인, { 번호: 'W1', 판정: '기각', 까닭: '옛 꼴', videoSha256: 해시 }, { 번호: 'W1', 상태: '기각', 까닭: '지문 없음', 영상해시: 해시 }];
+    fs.writeFileSync(k.파일, JSON.stringify(r));
+    assert.equal(실행([k.파일, '--직시청차단']).코드, 2, '지적지문 없는 기각 기록 · 다른 지문의 걷기 기각은 새 W1을 닫지 않는다');
+    // 옛 걷기 W1 태그로는 새 W1에 적지 못한다(GA6 — 지문 불일치)
+    const 옛태그 = 실행([k.파일, '--직시청확인', `${태그(1, 걷기P1)}=기각:옛 번호`]);
+    assert.equal(옛태그.코드, 1);
+    assert.match(글(옛태그), /지문 태그가 지금 W1.*과 맞지 않는다/);
+    // 새 음성 W1에 적으면 닫히고, 실제 저장 코드가 다른 지문의 옛 걷기 W1 기록을 지우지 않는다(GA5)
+    assert.equal(실행([k.파일, '--직시청확인', `${태그(1, 음성P1)}=기각:싱크 맞음`]).코드, 0);
+    assert.equal(실행([k.파일, '--직시청차단']).코드, 0);
+    const 남은 = JSON.parse(fs.readFileSync(k.파일, 'utf8')).직시청확인;
+    assert.deepEqual(남은[0], 걷기기록, '지문 있는 옛 걷기 W1 기록이 그대로 남는다');
+    assert.equal(남은.length, 4, '걷기 · 옛 꼴 둘 · 새 음성');
+    assert.equal(남은[3].지적지문, 직시청지문(음성P1));
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('GC2 — 기준 해시(최종 파일 · 판목록 최종지문)가 없는데 직시청 증거가 있으면 기준해시없음 · 끝 코드 2이고, --직시청확인도 적지 않는다', () => {
+  const 되돌림 = 차단끔();
+  const k = 마감회차({ 최종없음: true });
+  try {
+    k.쓰기('직시청_결과.json', 직시청결과(해시값(Buffer.from('mp4-v1')), { findings: [] }));
+    const r = 실행([k.파일, '--json']);
+    assert.equal(r.코드, 2);
+    assert.equal(JSON.parse(r.줄[0]).직시청.상태, '기준해시없음');
+    assert.match(글(실행([k.파일])), /직시청: 납품 후보 MP4의 기준 해시가 없다/);
+    k.쓰기('직시청_결과.json', 직시청결과(해시값(Buffer.from('mp4-v1'))));
+    const 전 = 바이트(k.파일);
+    const 적기 = 실행([k.파일, '--직시청확인', `${태그(1, 걷기P1)}=기각:오탐`]);
+    assert.equal(적기.코드, 1);
+    assert.match(글(적기), /기준 해시가 없다/);
+    assert.ok(바이트(k.파일).equals(전));
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('GC3 — 모션색 · 직시청 결과의 필수 칸(summary.pass · focusWindows · videoSha256 · findings 배열 · watched)이 깨지면 깨짐 · 끝 코드 2', () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  const k = 마감회차();
+  try {
+    for (const [값, 말] of [
+      [모션결과(해시, { summary: { focusWindows: [] } }), /summary\.pass가 참 · 거짓이 아니다/],
+      [모션결과(해시, { summary: { pass: true, focusWindows: {} } }), /summary\.focusWindows가 배열이 아니다/],
+      [모션결과(해시, { summary: null }), /summary가 객체가 아니다/],
+      [모션결과('abc'), /videoSha256이 64자리 hex가 아니다/],
+      [[], /객체가 아니다/],
+    ]) {
+      k.쓰기('판/모션색/결과.json', 값);
+      const r = 실행([k.파일, '--json']);
+      assert.equal(r.코드, 2, JSON.stringify(값));
+      const m = JSON.parse(r.줄[0]).모션색;
+      assert.equal(m.상태, '깨짐');
+      assert.match(m.까닭, 말);
+    }
+    k.쓰기('판/모션색/결과.json', 모션결과(해시.toUpperCase()));
+    assert.equal(JSON.parse(실행([k.파일, '--json']).줄[0]).모션색.상태, '확인', '대문자 hex도 같은 해시다');
+    fs.rmSync(path.join(k.폴더, '판'), { recursive: true });
+    for (const [값, 상태, 말] of [
+      [직시청결과(해시, { findings: undefined }), '깨짐', /findings가 배열이 아니다/],
+      [직시청결과(해시, { findings: [null] }), '깨짐', /객체가 아닌 항목/],
+      [직시청결과(해시, { findings: {} }), '깨짐', /findings가 배열이 아니다/],
+      [직시청결과(해시, { watched: 'yes' }), '미시청무효', /실제로 시청하지 않았다/],
+    ]) {
+      k.쓰기('직시청_결과.json', 값);
+      const r = 실행([k.파일, '--json']);
+      assert.equal(r.코드, 2, JSON.stringify(값));
+      const w = JSON.parse(r.줄[0]).직시청;
+      assert.equal(w.상태, 상태);
+      assert.match(w.까닭, 말);
+    }
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('GC5 — --직시청확인은 직시청 결과가 지금 MP4 해시 · 실제 시청 · 정상 모양일 때만 적고, 다른 해시의 기록은 지우지 않는다', () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  const 옛기록 = { 번호: 'W1', 상태: '확정', 까닭: '옛 MP4', 영상해시: 'f'.repeat(64), 지적지문: 직시청지문(걷기P1), 시각: '2026-12-07T00:00:00.000Z' };
+  const k = 마감회차({ 결과: { 직시청확인: [옛기록] } });
+  try {
+    for (const [값, 말] of [
+      [직시청결과('e'.repeat(64)), /영상 해시가 지금 납품 후보 MP4와 달라 적지 않았다/],
+      [직시청결과(해시, { dryRun: true }), /시청 증거가 아니라 적지 않았다 — 드라이런/],
+      [직시청결과(해시, { watched: false }), /실제로 시청하지 않았다/],
+      [직시청결과(해시, { invalidResponse: true }), /시청자 답이 무효다/],
+      [직시청결과(해시, { findings: 'x' }), /모양이 깨져 적지 않았다/],
+      [{ ...직시청결과(해시), schema: 'x' }, /schema가 synk-native-watch\/v1가 아니다/],
+    ]) {
+      k.쓰기('직시청_결과.json', 값);
+      const 전 = 바이트(k.파일);
+      const r = 실행([k.파일, '--직시청확인', `${태그(1, 걷기P1)}=기각:오탐`]);
+      assert.equal(r.코드, 1, JSON.stringify(값).slice(0, 80));
+      assert.match(글(r), 말);
+      assert.ok(바이트(k.파일).equals(전), '한 바이트도 쓰지 않는다');
+    }
+    k.쓰기('직시청_결과.json', 직시청결과(해시));
+    assert.equal(실행([k.파일, '--직시청확인', `${태그(1, 걷기P1)}=기각:오탐`]).코드, 0);
+    assert.equal(실행([k.파일, '--직시청확인', `${태그(1, 걷기P1)}=확정:다시 보니 맞다`]).코드, 2);
+    const 기록 = JSON.parse(fs.readFileSync(k.파일, 'utf8')).직시청확인;
+    assert.deepEqual(기록[0], 옛기록, '다른 영상해시의 기록은 그대로 남는다');
+    assert.equal(기록.length, 2, '같은 (영상해시 · 번호 · 지적지문)만 새 줄로 바꾼다');
+    assert.deepEqual([기록[1].상태, 기록[1].영상해시], ['확정', 해시]);
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('GC7 — 확정 W1은 고친 뒤 재렌더 · 재시청한 MP4에서 결함이 사라지면(findings: [] · 새 해시) 판정 없이 풀리고, 안내도 그 길을 먼저 말한다', () => {
+  const 되돌림 = 차단끔();
+  const k = 마감회차();
+  try {
+    k.쓰기('직시청_결과.json', 직시청결과(해시값(Buffer.from('mp4-v1'))));
+    const 확정 = 실행([k.파일, '--직시청확인', `${태그(1, 걷기P1)}=확정:실제 역전`]);
+    assert.equal(확정.코드, 2);
+    assert.match(글(확정), /고친 뒤 재렌더 · 재시청한 MP4에서 결함이 사라지면 새 직시청 결과\(findings: \[\], 새 videoSha256\)만으로 자동 해소되며, 현재 시청본의 판정만 바꿀 때 --직시청확인 "W1@<지문앞8자리>=확정\|기각:<까닭>"을 쓴다\(「고쳐짐」은 없다\)/);
+    // 재렌더 → 새 MP4 · 새 직시청(0건)
+    fs.writeFileSync(k.최종, 'mp4-v2-재렌더');
+    k.쓰기('직시청_결과.json', 직시청결과(해시값(Buffer.from('mp4-v2-재렌더')), { findings: [], pass: true }));
+    for (const 덧 of [[], ['--직시청차단']]) {
+      const r = 실행([k.파일, ...덧]);
+      assert.equal(r.코드, 0, `옛 해시의 확정 기록은 새 MP4를 막지 않는다 ${덧}: ${글(r)}`);
+    }
+    assert.equal(JSON.parse(fs.readFileSync(k.파일, 'utf8')).직시청확인.length, 1, '옛 기록은 지우지 않고 남는다');
+    // 같은 MP4로 다시 본 직시청에 같은 결함이 남았으면 옛 MP4의 확정은 이어지지 않지만 미처리로 다시 판정을 받는다
+    k.쓰기('직시청_결과.json', 직시청결과(해시값(Buffer.from('mp4-v2-재렌더'))));
+    assert.equal(실행([k.파일, '--직시청차단']).코드, 2);
+  } finally { k.치우기(); 되돌림(); }
+});
+
+function 다시마감회차() {
+  const k = 마감회차();
+  const 앞폴더 = path.join(k.편, '검수', '마감_20261207-0900');
+  fs.mkdirSync(앞폴더, { recursive: true });
+  const 앞파일 = path.join(앞폴더, '결과.json');
+  fs.writeFileSync(앞파일, JSON.stringify({ 관문: '마감', 다시: false, 앞결과: '', 지적: [지적('F1', 'C2', 'P1', '유지')], 다시결과: [] }));
+  fs.writeFileSync(k.파일, JSON.stringify({ 관문: '마감', 다시: true, 앞결과: 앞파일, 최종: k.최종, 컷: ['C2'], 지적: [], 다시결과: [] }));
+  k.쓰기('직시청_결과.json', 직시청결과(해시값(Buffer.from('mp4-v1'))));
+  return k;
+}
+
+test('GC8 — --적기와 --직시청확인을 함께 주면 둘 다 검증한 뒤 한 번에 쓰고, 어느 쪽이든 실패하면 결과.json은 한 바이트도 바뀌지 않는다', () => {
+  const 되돌림 = 차단끔();
+  const k = 다시마감회차();
+  try {
+    const 전 = 바이트(k.파일);
+    const 직실패 = 실행([k.파일, '--적기', '지난 F1=고쳐짐:재렌더에서 고쳐짐', '--직시청확인', 'W2@00000000=확정:없음']);
+    assert.equal(직실패.코드, 1, 글(직실패));
+    assert.ok(바이트(k.파일).equals(전), '--적기가 맞아도 --직시청확인이 틀리면 아무것도 쓰지 않는다');
+    const 적실패 = 실행([k.파일, '--적기', '지난 F9=고쳐짐:없는 번호', '--직시청확인', `${태그(1, 걷기P1)}=기각:오탐`]);
+    assert.equal(적실패.코드, 1, 글(적실패));
+    assert.ok(바이트(k.파일).equals(전), '--직시청확인이 맞아도 --적기가 틀리면 아무것도 쓰지 않는다');
+    const 둘다 = 실행([k.파일, '--적기', '지난 F1=고쳐짐:재렌더에서 고쳐짐', '--직시청확인', `${태그(1, 걷기P1)}=기각:오탐`]);
+    assert.equal(둘다.코드, 0, 글(둘다));
+    assert.match(글(둘다), /검수 세션이 본 것 1줄을 적었다: 지난 F1 고쳐짐/);
+    assert.ok(글(둘다).includes(`직시청 판정 1줄을 적었다: ${태그(1, 걷기P1)} 기각`), 글(둘다));
+    const r = JSON.parse(fs.readFileSync(k.파일, 'utf8'));
+    assert.deepEqual([r.다시결과.length, r.다시결과[0].번호, r.다시결과[0].상태], [1, '지난 F1', '고쳐짐']);
+    assert.deepEqual([r.직시청확인.length, r.직시청확인[0].상태], [1, '기각']);
+    assert.ok(!fs.readdirSync(k.폴더).some(n => n.includes('.대조-임시')));
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('GC6 — 여러 대조 프로세스가 같은 결과.json에 동시에 적어도 OS 잠금 안에서 차례로 읽고 고쳐 한 줄도 잃지 않고, 임시 파일이 남지 않는다', async () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  const k = 마감회차();
+  try {
+    const 여럿 = Array.from({ length: 6 }, (_, i) => ({ ...걷기P1, startSec: i + 0.1, endSec: i + 0.9, observedEvidence: `${i}번 장면에서 뒤로 걷는다` }));
+    k.쓰기('직시청_결과.json', 직시청결과(해시, { findings: 여럿 }));
+    const 환경 = { ...process.env };
+    delete 환경.SYNK_직시청차단;
+    const 끝들 = await Promise.all(여럿.map((_, i) => new Promise((풀림, 거절) => {
+      const c = 띄우기(process.execPath, [대조도구, k.파일, '--직시청확인', `${태그(i + 1, 여럿[i])}=기각:동시 ${i}`], { env: 환경, stdio: ['ignore', 'pipe', 'pipe'] });
+      let 나감 = '';
+      c.stdout.on('data', d => { 나감 += d; });
+      c.stderr.on('data', d => { 나감 += d; });
+      c.on('error', 거절);
+      c.on('close', 코드 => 풀림({ 코드, 나감 }));
+    })));
+    for (const x of 끝들) assert.equal(x.코드, 0, x.나감);
+    const 기록 = JSON.parse(fs.readFileSync(k.파일, 'utf8')).직시청확인;
+    assert.deepEqual(기록.map(x => x.번호).sort(), ['W1', 'W2', 'W3', 'W4', 'W5', 'W6'], '동시에 적어도 잃어버린 판정이 없다');
+    assert.ok(!fs.readdirSync(k.폴더).some(n => n.includes('.대조-임시')), '고유 임시 파일이 남지 않는다');
+    assert.equal(실행([k.파일, '--직시청차단']).코드, 0);
+  } finally { k.치우기(); 되돌림(); }
+});
+
+// ── GPT 6.2 SOL MAX 증분 재검수(12-08 video-wiring-final-r2) 회귀 — GA1 · GA2 · GA6 · GA7 · GA9 ──
+test('GA7 — 모션색 focusWindows 원소 · 직시청 findings 원소가 하나라도 깨지면(null · 등급 빠짐 · 구간 거꾸로 · 근거 빈칸) 깨짐 · 끝 코드 2', () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  const k = 마감회차();
+  const 창 = { startSec: 1, endSec: 2, reason: 'color_jump' };
+  try {
+    for (const [창들, 말] of [
+      [[null], /focusWindows\[0\]가 객체가 아니다/],
+      [[창, []], /focusWindows\[1\]가 객체가 아니다/],
+      [[{ ...창, startSec: '1' }], /유한한 수가 아니다/],
+      [[{ ...창, endSec: Infinity }], /유한한 수가 아니다/],
+      [[{ ...창, startSec: 3, endSec: 2 }], /endSec가 startSec보다 앞이다/],
+      [[{ startSec: 1, endSec: 2 }], /reason이 문자열이 아니다/],
+    ]) {
+      k.쓰기('판/모션색/결과.json', 모션결과(해시, { summary: { pass: false, focusWindows: 창들 } }));
+      const r = 실행([k.파일, '--json']);
+      assert.equal(r.코드, 2, JSON.stringify(창들));
+      const m = JSON.parse(r.줄[0]).모션색;
+      assert.equal(m.상태, '깨짐');
+      assert.match(m.까닭, 말);
+    }
+    fs.rmSync(path.join(k.폴더, '판'), { recursive: true });
+    const { severity: _없음, ...등급없음 } = 걷기P1;
+    for (const [findings, 말] of [
+      [[걷기P1, null], /findings\[1\]에 객체가 아닌 항목/],
+      [[등급없음], /findings\[0\]의 severity가 P0 · P1 · P2가 아니다/],
+      [[{ ...걷기P1, severity: null }], /severity가 P0 · P1 · P2가 아니다/],
+      [[{ ...걷기P1, severity: 'P3' }], /severity가 P0 · P1 · P2가 아니다/],
+      [[{ ...걷기P1, category: '' }], /category가 비어 있지 않은 문자열이 아니다/],
+      [[{ ...걷기P1, startSec: null }], /startSec · endSec가 유한한 수가 아니다/],
+      [[{ ...걷기P1, startSec: 4, endSec: 3 }], /endSec가 startSec보다 앞이다/],
+      [[{ ...걷기P1, observedEvidence: '  ' }], /observedEvidence가 비어 있지 않은 문자열이 아니다/],
+    ]) {
+      k.쓰기('직시청_결과.json', 직시청결과(해시, { findings }));
+      const r = 실행([k.파일, '--json']);
+      assert.equal(r.코드, 2, `관찰 모드여도 깨짐은 2: ${JSON.stringify(findings).slice(0, 80)}`);
+      const w = JSON.parse(r.줄[0]).직시청;
+      assert.equal(w.상태, '깨짐');
+      assert.match(w.까닭, 말);
+      // 깨진 직시청에는 판정도 적지 않는다
+      const 전 = 바이트(k.파일);
+      assert.equal(실행([k.파일, '--직시청확인', `${태그(1, 걷기P1)}=기각:x`]).코드, 1);
+      assert.ok(바이트(k.파일).equals(전));
+    }
+    // 정상 P2 항목만 있으면 통과
+    k.쓰기('직시청_결과.json', 직시청결과(해시, { findings: [{ startSec: 0.5, endSec: 0.6, cutId: 'C1', category: 'color_jump', severity: 'P2', observedEvidence: '한 프레임 번쩍임' }] }));
+    assert.equal(실행([k.파일]).코드, 0);
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('GA2 — 별도 모션색 결과 파일이 없으면 판/판목록.json 「모션색」 칸을 증거로 대조해 MP4 교체를 해시불일치 · 끝 코드 2로 잡는다', () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  const 칸 = (h, 덧 = {}) => ({ 결과: '', videoSha256: h, pass: false, engine: 'numpy-blockmatch', motionCount: 1, flickerCount: 0, colorJumpCount: 0, focusWindows: [{ startSec: 3, endSec: 4, reason: 'direction_reversal' }], ...덧 });
+  const k = 마감회차({ 판목록: { 모션색: 칸(해시) } });
+  try {
+    const 됨 = 실행([k.파일, '--json']);
+    assert.equal(됨.코드, 0, 됨.줄.join('\n'));
+    const m = JSON.parse(됨.줄[0]).모션색;
+    assert.deepEqual([m.상태, m.출처칸, m.videoSha256, m.focusWindows.length, m.motionCount], ['확인', '판목록.모션색', 해시, 1, 1]);
+    assert.match(글(실행([k.파일])), /모션색\(해시 일치\): 움직임 1 · 플리커 0 · 색 튐 0 · 의심 구간 1/);
+    // MP4 교체 — 판목록 「모션색」만 있어도 해시불일치 · 끝 코드 2
+    fs.writeFileSync(k.최종, 'mp4-v2-교체');
+    const 틀림 = 실행([k.파일, '--json']);
+    assert.equal(틀림.코드, 2);
+    assert.deepEqual([JSON.parse(틀림.줄[0]).모션색.상태, JSON.parse(틀림.줄[0]).모션색.출처칸], ['해시불일치', '판목록.모션색']);
+    fs.writeFileSync(k.최종, 'mp4-v1');
+    // 판목록 「모션색」 필수 칸 · 원소 검증
+    for (const [값, 말] of [
+      [칸(해시, { videoSha256: '' }), /videoSha256이 64자리 hex가 아니다/],
+      [칸(해시, { pass: 'no' }), /pass가 참 · 거짓이 아니다/],
+      [칸(해시, { focusWindows: null }), /focusWindows가 배열이 아니다/],
+      [칸(해시, { focusWindows: [null] }), /focusWindows\[0\]가 객체가 아니다/],
+      ['깨짐', /객체가 아니다/],
+    ]) {
+      k.쓰기('판/판목록.json', { 모션색: 값 });
+      const r = 실행([k.파일, '--json']);
+      assert.equal(r.코드, 2, JSON.stringify(값));
+      assert.equal(JSON.parse(r.줄[0]).모션색.상태, '깨짐');
+      assert.match(JSON.parse(r.줄[0]).모션색.까닭, 말);
+    }
+    // 판목록 「모션색」.결과가 비었는데 옛 결과 파일이 디스크에 남아 있으면 판목록을 앞세운다(옛 파일은 지금 MP4 해시와 맞아도 쓰지 않는다)
+    k.쓰기('판/모션색/결과.json', 모션결과(해시));
+    k.쓰기('판/판목록.json', { 모션색: 칸('d'.repeat(64)) });
+    const 앞섬 = 실행([k.파일, '--json']);
+    assert.equal(앞섬.코드, 2);
+    assert.deepEqual([JSON.parse(앞섬.줄[0]).모션색.상태, JSON.parse(앞섬.줄[0]).모션색.출처칸], ['해시불일치', '판목록.모션색']);
+    // 「결과」가 적혀 있으면(이번 회차가 결과 파일을 썼다) 별도 결과 파일을 읽는다
+    k.쓰기('판/판목록.json', { 모션색: 칸('d'.repeat(64), { 결과: path.join(k.폴더, '판', '모션색', '결과.json') }) });
+    const 파일 = JSON.parse(실행([k.파일, '--json']).줄[0]).모션색;
+    assert.deepEqual([파일.상태, 파일.출처칸], ['확인', undefined]);
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('GA6 — 직시청 P0 · P1은 W1@<지문 8자리> 표시번호로 보고 · --json에 싣고, 그 사이 재시청으로 W1이 바뀌었으면 옛 태그는 끝 코드 1로 거부한다', () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  const k = 마감회차();
+  try {
+    k.쓰기('직시청_결과.json', 직시청결과(해시, { findings: [걷기P1, 음성P1] }));
+    const j = JSON.parse(실행([k.파일, '--json']).줄[0]).직시청;
+    assert.deepEqual(j.항목.map(x => [x.번호, x.지적지문, x.표시번호]), [
+      ['W1', 직시청지문(걷기P1), 태그(1, 걷기P1)], ['W2', 직시청지문(음성P1), 태그(2, 음성P1)],
+    ]);
+    assert.match(j.항목[0].표시번호, /^W1@[0-9a-f]{8}$/);
+    const 글자 = 글(실행([k.파일]));
+    assert.ok(글자.includes(`${태그(1, 걷기P1)} 3.10–3.90초`) && 글자.includes(`${태그(2, 음성P1)} 1.00–1.40초`), 글자);
+    // 대조를 본 뒤 재시청 — W1 · W2 순서가 뒤바뀌었다(같은 MP4)
+    k.쓰기('직시청_결과.json', 직시청결과(해시, { findings: [음성P1, 걷기P1] }));
+    const 전 = 바이트(k.파일);
+    const 낡은 = 실행([k.파일, '--직시청확인', `${태그(1, 걷기P1)}=기각:걷기 오탐`]);
+    assert.equal(낡은.코드, 1, '옛 W1(걷기) 태그는 지금 W1(음성)에 적지 않는다');
+    assert.match(글(낡은), /지문 태그가 지금 W1\(W1@[0-9a-f]{8}\)과 맞지 않는다/);
+    assert.ok(바이트(k.파일).equals(전), '한 바이트도 쓰지 않는다');
+    // 8자리보다 긴 지문 접두사도 받는다 · 대문자 hex도 같다
+    const 긴 = `W2@${직시청지문(걷기P1).slice(0, 12).toUpperCase()}=기각:걷기 오탐`;
+    assert.equal(실행([k.파일, '--직시청확인', 긴]).코드, 0);
+    const 판 = JSON.parse(실행([k.파일, '--json']).줄[0]).직시청.항목;
+    assert.deepEqual(판.map(x => [x.표시번호, x.판정]), [[태그(1, 음성P1), ''], [태그(2, 걷기P1), '기각']]);
+    // 8자리보다 짧은 태그 · 다른 꼴은 받지 않는다
+    for (const 틀림 of [`W1@${직시청지문(음성P1).slice(0, 7)}=기각:x`, `W1@zzzzzzzz=기각:x`, `${태그(1, 음성P1)}=기각:`]) {
+      assert.equal(실행([k.파일, '--직시청확인', 틀림]).코드, 1, 틀림);
+    }
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('GA9 — 「고쳐짐」은 --직시청확인에서 받지 않고, 결과.json에 남은 옛 「고쳐짐」 기록도 같은 MP4의 결함을 닫지 못한다', () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  const k = 마감회차();
+  try {
+    k.쓰기('직시청_결과.json', 직시청결과(해시));
+    const 전 = 바이트(k.파일);
+    for (const 글귀 of [`${태그(1, 걷기P1)}=고쳐짐:재렌더 확인`, 'W1=고쳐짐:재렌더 확인', '1=고쳐짐:x']) {
+      const r = 실행([k.파일, '--직시청확인', 글귀]);
+      assert.equal(r.코드, 1, 글귀);
+      assert.match(글(r), /「고쳐짐」은 적지 않는다: .*재렌더한 새 MP4를 다시 직시청하면/);
+    }
+    assert.ok(바이트(k.파일).equals(전));
+    // 손으로 넣은 옛 「고쳐짐」 기록(같은 해시 · 같은 지문)은 판정이 없는 것으로 본다(fail-closed)
+    const r = JSON.parse(fs.readFileSync(k.파일, 'utf8'));
+    r.직시청확인 = [{ 번호: 'W1', 상태: '고쳐짐', 까닭: '손으로 닫음', 영상해시: 해시, 지적지문: 직시청지문(걷기P1) }];
+    fs.writeFileSync(k.파일, JSON.stringify(r));
+    const 차단 = 실행([k.파일, '--직시청차단', '--json']);
+    assert.equal(차단.코드, 2);
+    assert.deepEqual(JSON.parse(차단.줄[0]).직시청.미처리, ['W1']);
+    // 재렌더 · 재시청(새 해시 · findings: [])으로만 풀린다
+    fs.writeFileSync(k.최종, 'mp4-v2');
+    k.쓰기('직시청_결과.json', 직시청결과(해시값(Buffer.from('mp4-v2')), { findings: [], pass: true }));
+    assert.equal(실행([k.파일, '--직시청차단']).코드, 0);
+  } finally { k.치우기(); 되돌림(); }
+});
+
+test('GA1 — 같은 MP4를 다시 시청해 관찰 문구만 달라진 같은 결함은 「확정」을 잇고(끝 코드 2), 기각은 지문이 정확히 같을 때만 닫는다', () => {
+  const 되돌림 = 차단끔();
+  const 해시 = 해시값(Buffer.from('mp4-v1'));
+  const k = 마감회차();
+  const 다시본걷기 = { ...걷기P1, startSec: 3.3, endSec: 4.2, observedEvidence: '두 번째 시청: 몸은 뒤로 가는데 발걸음은 앞으로 향한다' };
+  try {
+    k.쓰기('직시청_결과.json', 직시청결과(해시));
+    assert.equal(실행([k.파일, '--직시청확인', `${태그(1, 걷기P1)}=확정:실제 역전`]).코드, 2);
+    // 재시청 — 문구 · 구간이 조금 달라져 지문이 바뀌었다
+    k.쓰기('직시청_결과.json', 직시청결과(해시, { findings: [다시본걷기] }));
+    assert.notEqual(직시청지문(다시본걷기), 직시청지문(걷기P1));
+    const 관찰 = 실행([k.파일, '--json']);
+    assert.equal(관찰.코드, 2, '관찰 모드에서도 이어진 확정은 막는다');
+    const 항목 = JSON.parse(관찰.줄[0]).직시청.항목[0];
+    assert.deepEqual([항목.판정, 항목.이어받은확정, 항목.지적지문], ['확정', true, 직시청지문(다시본걷기)]);
+    assert.match(글(실행([k.파일])), /→ 확정: 실제 역전 \(같은 MP4의 같은 결함에 적힌 확정을 잇는다\)/);
+    // 새 지문에 기각을 적어도 같은 MP4의 이어진 확정이 앞선다(fail-closed)
+    assert.equal(실행([k.파일, '--직시청확인', `${태그(1, 다시본걷기)}=기각:이번엔 오탐 같다`]).코드, 2);
+    // 범주 · 등급 · 컷이 다르거나 구간이 0.5초 넘게 떨어지면 다른 결함 — 확정을 잇지 않는다
+    for (const 다른 of [
+      { ...다시본걷기, category: 'freeze' },
+      { ...다시본걷기, severity: 'P0' },
+      { ...다시본걷기, cutId: 'C3' },
+      { ...다시본걷기, startSec: 4.5, endSec: 5.0 },
+    ]) {
+      k.쓰기('직시청_결과.json', 직시청결과(해시, { findings: [다른] }));
+      const j = JSON.parse(실행([k.파일, '--json']).줄[0]).직시청.항목[0];
+      assert.equal(j.판정, '', JSON.stringify(다른));
+    }
+    // 0.5초 안으로 떨어진 구간은 같은 결함
+    k.쓰기('직시청_결과.json', 직시청결과(해시, { findings: [{ ...다시본걷기, startSec: 4.3, endSec: 4.6 }] }));
+    assert.equal(JSON.parse(실행([k.파일, '--json']).줄[0]).직시청.항목[0].판정, '확정');
+    // 지적지문 없는 구판 확정 기록(같은 해시 · 같은 번호)도 확정을 잇는다 · 구판 기각은 닫지 못한다
+    const r = JSON.parse(fs.readFileSync(k.파일, 'utf8'));
+    r.직시청확인 = [{ 번호: 'W1', 상태: '확정', 까닭: '구판 확정', 영상해시: 해시 }];
+    fs.writeFileSync(k.파일, JSON.stringify(r));
+    k.쓰기('직시청_결과.json', 직시청결과(해시, { findings: [음성P1] }));
+    assert.equal(JSON.parse(실행([k.파일, '--json']).줄[0]).직시청.항목[0].판정, '확정');
+    assert.equal(실행([k.파일]).코드, 2);
+    // 다른 MP4(해시)의 확정은 잇지 않는다 — 재렌더한 새 MP4의 같은 결함은 미처리로 다시 판정을 받는다
+    fs.writeFileSync(k.최종, 'mp4-v2');
+    k.쓰기('직시청_결과.json', 직시청결과(해시값(Buffer.from('mp4-v2')), { findings: [다시본걷기] }));
+    const 새 = JSON.parse(실행([k.파일, '--json']).줄[0]).직시청;
+    assert.deepEqual([새.항목[0].판정, 새.미처리], ['', ['W1']]);
+  } finally { k.치우기(); 되돌림(); }
 });

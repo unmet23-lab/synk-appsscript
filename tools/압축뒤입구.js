@@ -22,7 +22,7 @@ const MARK = '〔압축 뒤 영상 입구〕';
 const TAIL_BYTES = 24 * 1024 * 1024;   // 세션 기록 끝 24MB만 본다(압축 직전까지의 일)
 // 영상 일의 증거는 이 세션이 실제로 부른 도구의 입력(명령 · 파일 경로)에서만 찾는다 — 기록에는 스킬 목록 · 메모 같은 주입 글이 늘 들어 있어
 // 그 글의 「synk-video · 시댄스」로 판정하면 거의 모든 세션이 걸린다(11-13 Fable 검수 1 — 세션 60개 가운데 59개)
-const VIDEO = /synkbrief_|yuhobuilds_|PULSE_포트폴리오|크레딧내기|드리미나내기|사람움직임[.]py|영상기준[.]js|첫컷검사[.]py|컷연속성검사|최종본검사|꾸러미점검|편집전점검|컷순서[.]json|컷표[.]json|영상지시문|이미지지시문|remotion[\\/]|_master[.]mp4|최종[.]mp4/;
+const VIDEO = /synkbrief_|yuhobuilds_|PULSE_포트폴리오|크레딧내기|드리미나내기|사람움직임[.]py|영상기준[.]js|첫컷검사[.]py|컷연속성검사|최종본검사|꾸러미점검|편집전점검|컷순서[.]json|컷표[.]json|영상지시문|이미지지시문|remotion[\\/]|_master[.]mp4|최종[.]mp4|에펙_조립|마감레일|어도비점검|모션색연속성|영상직시청관문|비트그리드|맞대결심사/;
 const BIG_LINE = 300 * 1024;            // 그림이 든 줄 — 도구 입력은 여기에 없다
 
 function readStdin() {
@@ -80,6 +80,58 @@ function didVideoWork(log) {
   return false;
 }
 
+// 마지막으로 부른 영상 도구로 지금 단계를 가볍게 추론한다(앞에서부터 순서대로 맞춰 첫 일치). 모르면 null.
+// 컷표 · 컷순서는 그림 · 굽기 · 편집 · 마감 모든 단계에서 참고로 읽는다(GA2 · GC9 — 12-08 GPT 6.2 교차 검수) — 그래서 「콘티」는 inferVideoStage에서 따로 판정한다
+const STAGES = [
+  ['마감', /영상관문판.*마감|최종본검사|모션색연속성|영상직시청관문|영상관문대조|맞대결심사|마감작업/],
+  ['편집', /에펙_조립|마감레일|어도비점검|비트그리드|remotion[\\/]|음량마감|_master[.]mp4/],
+  ['굽기', /드리미나내기|크레딧내기|꾸러미만들기|플로우영상|영상지시문|사람움직임[.]py|첫컷검사[.]py/],
+  ['그림', /시드림그림|이미지지시문|영역합성|굽기전검수/],
+];
+const CONTI = /컷표[.]json|컷순서[.]json/;
+const READ_TOOLS = new Set(['Read', 'Grep', 'Glob', 'NotebookRead']);
+const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+// 단순 조회 셸 명령(ls · cat · Get-Content · type · head · tail …)만으로 된 부름인가 — 파이프 · 연결로 이어진 조각이 모두 조회여야 한다
+const LOOKUP_CMD = /^(?:ls|dir|cat|type|head|tail|less|more|wc|stat|file|Get-Content|gc|Get-ChildItem|gci|Get-Item|Select-String|grep|rg|jq|Test-Path|echo)$/i;
+// 출력 리다이렉션(> · >> · Out-File · Set-Content · Add-Content · tee)이 있으면 조회가 아니라 쓰기다(GA3 — 12-08 GPT 6.2 r2).
+// 오류 흐름 버리기(2>&1 · 2>/dev/null · 2>$null · 2>NUL)는 파일을 쓰지 않으니 먼저 지우고 본다.
+const HARMLESS_REDIRECT = /\d?>&\d|\d?>\s*(?:\/dev\/null|\$null|NUL)(?=$|[\s;|&)])/gi;
+const WRITE_REDIRECT = />|(?:^|[\s|;&({])(?:Out-File|Set-Content|Add-Content|sc|ac|tee|Tee-Object)(?=$|[\s;|&)}])/i;
+function isLookupCommand(command) {
+  if (WRITE_REDIRECT.test(String(command || '').replace(HARMLESS_REDIRECT, ' '))) return false;
+  const parts = String(command || '').split(/\|\||&&|[|;\n]/).map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return false;
+  return parts.every((p) => LOOKUP_CMD.test(p.replace(/^[({\s]+/, '').split(/\s+/)[0] || ''));
+}
+function stageOf(said) {
+  for (const [stage, re] of STAGES) if (re.test(said)) return stage;
+  return null;
+}
+
+// 세션 기록 끝에서 마지막으로 단계를 특정할 수 있는 영상 도구 부름의 단계.
+// 컷표 · 컷순서가 「콘티」가 되는 때: 구체 단계 도구(그림 · 굽기 · 편집 · 마감)가 앞에 없었거나, Write · Edit로 컷표를 직접 썼거나 조회가 아닌 컷표 도구 부름일 때.
+// 앞에 구체 단계가 있으면 Read · Grep · Glob · ls · cat 같은 조회는 그 단계를 덮지 않는다.
+function inferVideoStage(log) {
+  let last = null;
+  for (const line of String(log || '').split('\n')) {
+    if (!line || line[0] !== '{' || line.length > BIG_LINE || line.includes(MARK)) continue;
+    let o;
+    try { o = JSON.parse(line); } catch { continue; }
+    if (o.type !== 'assistant' || o.isSidechain || !Array.isArray(o.message?.content)) continue;
+    for (const b of o.message.content) {
+      if (!b || b.type !== 'tool_use' || !b.input) continue;
+      const said = [b.input.command, b.input.file_path, b.input.path, b.input.pattern].filter((v) => typeof v === 'string').join('\n');
+      const stage = stageOf(said);
+      if (stage) { last = stage; continue; }
+      if (!CONTI.test(said)) continue;
+      // 컷표를 Write · Edit로 직접 쓰거나 조회가 아닌 컷표 도구를 부르면 콘티다. 조회는 앞의 구체 단계를 덮지 않는다
+      const lookup = !WRITE_TOOLS.has(b.name) && (READ_TOOLS.has(b.name) || isLookupCommand(b.input.command));
+      if (!lookup || !last) last = '콘티';
+    }
+  }
+  return last;
+}
+
 // 입력 → 내보낼 글(없으면 null)
 function contextFor(input, { readTail = tail } = {}) {
   if (!input || input.source !== 'compact') return null;
@@ -87,8 +139,9 @@ function contextFor(input, { readTail = tail } = {}) {
   if (!root) return null;
   const log = input.transcript_path ? readTail(input.transcript_path) : '';
   if (!didVideoWork(log)) return null;
+  const stage = inferVideoStage(log) || '<기획|콘티|그림|굽기|편집|마감>';
   return `${MARK} 문맥이 방금 압축됐다. 이 세션은 영상 일을 하고 있었으니 압축 앞에 읽은 영상 규칙은 이제 문맥에 없다 — 아래가 synk-video 스킬 한 장 그대로다(tools/압축뒤입구.js가 넣음). `
-    + `계속하기 전에 공용 작업본의 node "${path.join(root, 'tools', '영상기준.js')}" <편 폴더>로 기준을 다시 읽는다.\n\n` + skillBody(root);
+    + `계속하기 전에 공용 작업본의 node "${path.join(root, 'tools', '영상기준.js')}" <편 폴더> --단계 ${stage}로 지금 단계의 기준을 다시 읽는다.\n\n` + skillBody(root);
 }
 
 function main() {
@@ -101,4 +154,4 @@ function main() {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { contextFor, didVideoWork, synkRoot, MARK, VIDEO };
+module.exports = { contextFor, didVideoWork, inferVideoStage, isLookupCommand, synkRoot, MARK, VIDEO };

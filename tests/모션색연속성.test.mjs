@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -238,4 +239,144 @@ test('numpy 폴백을 강제해도 같은 결함을 잡고 출력에 사용자 �
   noPrivate(rev);
   noPrivate(ok);
   if (userName.length >= 3) assert.ok(!maskString(path.join(os.homedir(), 'a.mp4')).includes(userName));
+});
+
+// ── L1: 영상 해시 봉인 · 영상관문판 detail 컷표 ──
+test('결과 JSON 최상위에 입력 영상의 소문자 64자리 SHA-256(videoSha256)을 봉인한다', async () => {
+  const want = crypto.createHash('sha256').update(fs.readFileSync(smooth)).digest('hex');
+  const r = await analyzeMotionColor(smooth);
+  assert.match(r.videoSha256, /^[0-9a-f]{64}$/);
+  assert.equal(r.videoSha256, want);
+  const out = path.join(dir, 'sha-out');
+  const r2 = await analyzeMotionColor(colorCut, { outDir: out });
+  const saved = JSON.parse(fs.readFileSync(path.join(out, '결과.json'), 'utf8'));
+  assert.equal(saved.videoSha256, crypto.createHash('sha256').update(fs.readFileSync(colorCut)).digest('hex'));
+  assert.equal(r2.videoSha256, saved.videoSha256);
+  assert.notEqual(saved.videoSha256, want);
+});
+
+test('영상관문판 컷표 { detail: [{ cut, t, dur }] }(seq 없음)도 컷 경계로 읽는다', async () => {
+  const r = await analyzeMotionColor(shortCut, { cutTable: cutTable('detail.json', { 총길이: 3, detail: [{ cut: 'C1', t: 0, dur: 1 }, { cut: 'C2', t: 1, dur: 1 / 24 }, { cut: 'C3', t: 1 + 1 / 24, dur: 1 }] }) });
+  assert.deepEqual(r.cuts.map((c) => c.id), ['C1', 'C2', 'C3']);
+  assert.deepEqual(r.suspectFlicker, []);
+  assert.deepEqual(r.suspectColorJumps.map((j) => `${j.fromCut}>${j.toCut}`), ['C1>C2', 'C2>C3']);
+  await assert.rejects(analyzeMotionColor(smooth, { cutTable: cutTable('detail-bad.json', { detail: [{ cut: 'C1', t: 0 }, { cut: 'C2', dur: 1 }] }) }), /모션색 계측 실패 — .*detail\[1\]의 시작 시각이 없거나 숫자가 아니다/);
+  await assert.rejects(analyzeMotionColor(smooth, { cutTable: cutTable('detail-empty.json', { detail: [] }) }), /컷이 하나도 없다/);
+});
+
+// ── GC4(12-08 GPT 6.2 교차 검수): 계측 도중 영상 교체(TOCTOU) — 프레임을 읽은 뒤 · 비교 띠를 뽑은 뒤 해시가 바뀌면 종료 2 ──
+const swapHarness = String.raw`
+import importlib.util, sys, shutil
+spec = importlib.util.spec_from_file_location("mc", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+video, other, where = sys.argv[2], sys.argv[3], sys.argv[4]
+if where == "frames":
+    real = m.read_frames
+    def swapped(*a, **k):
+        r = real(*a, **k)
+        shutil.copyfile(other, video)
+        return r
+    m.read_frames = swapped
+    sys.exit(m.entry([video, "--json"]))
+else:
+    real = m.write_strip
+    def swapped(*a, **k):
+        r = real(*a, **k)
+        shutil.copyfile(other, video)
+        return r
+    m.write_strip = swapped
+    sys.exit(m.entry([video, "--json", "--밖", sys.argv[5]]))
+`;
+
+test('GC4 — 프레임을 읽는 사이 영상 파일이 바뀌면 옛 해시도 새 해시도 봉인하지 않고 종료 2', () => {
+  const v = path.join(dir, 'swap-frames.mp4');
+  fs.copyFileSync(smooth, v);
+  const r = spawnSync(PY, ['-I', '-X', 'utf8', '-c', swapHarness, SCRIPT, v, reversal, 'frames'], { encoding: 'utf8' });
+  assert.equal(r.status, 2, r.stderr + r.stdout);
+  assert.match(r.stderr, /계측 도중 영상 파일이 바뀌었다 — 다시 계측한다/);
+  assert.ok(!r.stdout.includes('videoSha256'), '결과 JSON을 내지 않는다');
+});
+
+test('GC4 — 색경계 비교 띠를 뽑은 뒤 영상이 바뀌어 있으면 띠 · 결과.json을 남기지 않고 종료 2', () => {
+  const v = path.join(dir, 'swap-strip.mp4');
+  fs.copyFileSync(colorCut, v);
+  const out = path.join(dir, 'swap-strip-out');
+  const r = spawnSync(PY, ['-I', '-X', 'utf8', '-c', swapHarness, SCRIPT, v, smooth, 'strip', out], { encoding: 'utf8' });
+  assert.equal(r.status, 2, r.stderr + r.stdout);
+  assert.match(r.stderr, /계측 도중 영상 파일이 바뀌었다/);
+  assert.ok(!fs.existsSync(path.join(out, '색경계_비교.jpg')), '다른 영상 프레임이 든 띠를 남기지 않는다');
+  assert.ok(!fs.existsSync(path.join(out, '결과.json')));
+});
+
+test('GC4 — 바뀌지 않으면 결과의 videoSha256은 프레임을 읽기 전에 잰 해시다', async () => {
+  const r = await analyzeMotionColor(colorCut, { outDir: path.join(dir, 'swap-none') });
+  assert.equal(r.videoSha256, crypto.createHash('sha256').update(fs.readFileSync(colorCut)).digest('hex'));
+  assert.ok(fs.existsSync(path.join(dir, 'swap-none', '색경계_비교.jpg')));
+});
+
+// ── GA8(12-08 GPT 6.2 r2): A→B→A 교체 — 해시 · probe · 프레임 · 비교 띠를 모두 불변 스냅샷 한 벌에서만 읽는다 ──
+const abaHarness = String.raw`
+import importlib.util, json, os, sys, shutil
+spec = importlib.util.spec_from_file_location("mc", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+video, other, out = sys.argv[2], sys.argv[3], sys.argv[4]
+backup = video + ".orig"
+shutil.copyfile(video, backup)
+seen = []
+def spy(name):
+    real = getattr(m, name)
+    def wrapped(*a, **k):
+        target = a[1] if name == "write_strip" else a[0]
+        seen.append([name, os.path.abspath(target)])
+        if name == "read_frames":
+            shutil.copyfile(other, video)      # A → B
+            try:
+                return real(*a, **k)
+            finally:
+                shutil.copyfile(backup, video)  # B → A
+        return real(*a, **k)
+    setattr(m, name, wrapped)
+for n in ("probe", "read_frames", "read_selected_frames", "write_strip"):
+    spy(n)
+code = m.entry([video, "--json", "--밖", out])
+sys.stderr.write("SEEN " + json.dumps(seen, ensure_ascii=False) + "\n")
+sys.exit(code)
+`;
+
+test('GA8 — 원본이 계측 도중 A→B→A로 바뀌어도 모든 읽기는 불변 스냅샷에서만 하고 결과는 A 그대로다', () => {
+  const v = path.join(dir, 'aba.mp4');
+  fs.copyFileSync(colorCut, v);
+  const out = path.join(dir, 'aba-out');
+  const r = spawnSync(PY, ['-I', '-X', 'utf8', '-c', abaHarness, SCRIPT, v, smooth, out], { encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stderr);   // colorCut은 색 튐 의심(종료 1)
+  const seen = JSON.parse(r.stderr.match(/SEEN (.*)/)[1]);
+  for (const n of ['probe', 'read_frames', 'read_selected_frames', 'write_strip']) assert.ok(seen.some(([k]) => k === n), `${n}를 불렀다`);
+  for (const [n, p] of seen) {
+    assert.notEqual(path.resolve(p), path.resolve(v), `${n}는 원본이 아니라 스냅샷을 읽는다`);
+    assert.match(path.basename(path.dirname(p)), /^synk-mc-snap-/, `${n}는 synk-mc-snap- 임시 폴더의 스냅샷`);
+    assert.equal(path.extname(p), '.mp4', '원래 확장자 유지');
+    assert.ok(!fs.existsSync(p), '스냅샷 임시 폴더는 끝나면 지워진다');
+  }
+  const res = JSON.parse(r.stdout);
+  assert.equal(res.video, 'aba.mp4', '결과의 video는 스냅샷 이름이 아니라 원래 이름');
+  assert.equal(res.videoSha256, crypto.createHash('sha256').update(fs.readFileSync(colorCut)).digest('hex'));
+  assert.ok(res.suspectColorJumps.length >= 1, '계측은 B가 아니라 A(색 튐 있음)를 본다');
+  assert.ok(fs.existsSync(path.join(out, '색경계_비교.jpg')));
+  assert.deepEqual(fs.readdirSync(out).sort(), ['결과.json', '색경계_비교.jpg'], '임시 띠가 남지 않는다');
+});
+
+test('GA4 — 띠를 뽑은 뒤 원본이 바뀌어 종료 2가 나도 기존 색경계_비교.jpg는 그대로 두고 자기 임시 띠만 지운다', () => {
+  const v = path.join(dir, 'keep-strip.mp4');
+  fs.copyFileSync(colorCut, v);
+  const out = path.join(dir, 'keep-strip-out');
+  fs.mkdirSync(out, { recursive: true });
+  const old = Buffer.from('OLD-STRIP-BYTES');
+  fs.writeFileSync(path.join(out, '색경계_비교.jpg'), old);
+  const r = spawnSync(PY, ['-I', '-X', 'utf8', '-c', swapHarness, SCRIPT, v, smooth, 'strip', out], { encoding: 'utf8' });
+  assert.equal(r.status, 2, r.stderr + r.stdout);
+  assert.match(r.stderr, /계측 도중 영상 파일이 바뀌었다 — 다시 계측한다/);
+  assert.deepEqual(fs.readFileSync(path.join(out, '색경계_비교.jpg')), old, '기존 비교 띠는 파괴되지 않는다');
+  assert.deepEqual(fs.readdirSync(out), ['색경계_비교.jpg'], '임시 띠(.tmp-<pid>-<rand>) · 결과.json을 남기지 않는다');
 });

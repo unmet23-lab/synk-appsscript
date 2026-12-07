@@ -14,6 +14,7 @@
  * 종료 코드: 직시청 0 = 결함 없음, 1 = 결함 있음 / 회귀시험 0 = 채용, 1 = 불채용 / 2 = 실행 실패.
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -238,7 +239,7 @@ export const WATCH_LEAD_FOCUS = '현재 작업 폴더의 target.mp4 파일을 re
  * 막히면 던진다(runNativeWatch가 실행 실패로 알린다). 방은 늘 지운다.
  * node --test 안에서 runAgy 주입 없이 실제 agy를 부르지 않는다(fail-closed).
  */
-export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = null, 고르기 = null, timeoutMs = 180_000 } = {}) {
+export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = null, 고르기 = null, timeoutMs = 180_000, videoSha256 = null } = {}) {
   if (typeof runAgy !== 'function' && process.env.NODE_TEST_CONTEXT) {
     throw new Error('시험(node --test) 안에서는 실제 agy를 부르지 않는다 — runAgy를 주입하거나 watchImpl을 쓴다');
   }
@@ -259,6 +260,8 @@ export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = nu
   try {
     방 = fs.mkdtempSync(path.join(os.tmpdir(), WATCH_ROOM_PREFIX));
     fs.copyFileSync(videoPath, path.join(방, WATCH_TARGET));
+    // GD3(12-08 GPT 6.2 교차 검수) — 시청자가 읽을 사본이 계측 · 결과에 봉인할 해시와 같은 바이트인지 확인한다(복사하는 사이 교체 차단)
+    if (videoSha256 && sha256File(path.join(방, WATCH_TARGET)) !== videoSha256) throw new Error(VIDEO_CHANGED);
     const sf = path.join(방, 'schema.json');
     fs.writeFileSync(sf, JSON.stringify(request.responseSchema || RESPONSE_SCHEMA), 'utf8');
     const args = [
@@ -307,7 +310,26 @@ export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = nu
 }
 
 // ── 직시청 ──────────────────────────────────────────────────────────────
+/** 파일의 소문자 64자리 SHA-256(1MB 청크 스트리밍) — 결과가 어느 MP4를 본 것인지 봉인한다. */
+export function sha256File(file) {
+  const h = crypto.createHash('sha256');
+  const buf = Buffer.allocUnsafe(1 << 20);
+  const fd = fs.openSync(file, 'r');
+  try {
+    for (;;) {
+      const n = fs.readSync(fd, buf, 0, buf.length, null);
+      if (!n) break;
+      h.update(n === buf.length ? buf : buf.subarray(0, n));
+    }
+  } finally { fs.closeSync(fd); }
+  return h.digest('hex');
+}
+
 function readJson(p) { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); }
+
+export const VIDEO_CHANGED = '직시청 도중 영상 파일이 바뀌었다 — 다시 계측한 뒤 직시청한다';
+export const MOTION_NO_SHA = '--모션색 결과에 영상 해시(videoSha256)가 없어 현재 영상의 계측인지 확인할 수 없다 — 다시 계측한 뒤 직시청한다';
+const SHA64 = /^[0-9a-f]{64}$/i;
 
 /**
  * 선계측(모션색) 결과 모양을 확인한다. {} 같은 빈 · 깨진 JSON이 「의심 구간 없음」으로 읽혀
@@ -334,7 +356,8 @@ function cutStart(v, where) {
 }
 
 /**
- * 컷표 JSON(모션색 계측기와 같은 꼴: { seq: [[id, 시작초]] } · [{ id, startSec }] · { cuts | 컷: [...] })을
+ * 컷표 JSON(모션색 계측기와 같은 꼴: { seq: [[id, 시작초]] } · [{ id, startSec }] · { cuts | 컷: [...] }
+ * · tools/영상관문판.py의 { detail: [{ cut, t, dur }] })을
  * [{ id, startSec, endSec }]로 읽는다. 시작 시각이 빠지거나 숫자가 아닌 행은 조용히 버리지 않고 멈춘다.
  */
 export function readCutTableCuts(file, durationSec = null) {
@@ -345,9 +368,17 @@ export function readCutTableCuts(file, durationSec = null) {
       if (!Array.isArray(r) || r.length < 2) throw new Error(`컷표 seq[${i}] 행 모양이 틀렸다([id, 시작초] 필요)`);
       rows.push({ id: String(r[0]), startSec: cutStart(r[1], `seq[${i}]`) });
     });
+  } else if (j && typeof j === 'object' && !Array.isArray(j) && !Array.isArray(j.cuts || j.컷) && Array.isArray(j.detail)) {
+    j.detail.forEach((r, i) => {
+      if (!r || typeof r !== 'object' || Array.isArray(r)) throw new Error(`컷표 detail[${i}] 행이 객체가 아니다`);
+      const t = r.t ?? r.startSec ?? r.start;
+      // GD5(12-08 GPT 6.2 교차 검수) — detail 행의 양수 dur(그 컷의 길이)를 보존한다 — 컷 사이 틈 · 겹침을 다음 컷 시작으로 뭉개지 않는다
+      const d = typeof r.dur === 'number' ? r.dur : typeof r.dur === 'string' && r.dur.trim() !== '' ? Number(r.dur) : NaN;
+      rows.push({ id: String(r.cut || r.id || `c${i + 1}`), startSec: cutStart(t, `detail[${i}]`), ...(Number.isFinite(d) && d > 0 ? { dur: d } : {}) });
+    });
   } else {
     const list = Array.isArray(j) ? j : (j && typeof j === 'object' ? (j.cuts || j.컷) : null);
-    if (!Array.isArray(list)) throw new Error('컷표에 컷 목록(seq · cuts · 컷)이 없다');
+    if (!Array.isArray(list)) throw new Error('컷표에 컷 목록(seq · cuts · 컷 · detail)이 없다');
     list.forEach((r, i) => {
       if (!r || typeof r !== 'object' || Array.isArray(r)) throw new Error(`컷표 ${i + 1}번째 행이 객체가 아니다`);
       const t = r.startSec ?? r.start ?? r.시작 ?? r.at;
@@ -358,11 +389,12 @@ export function readCutTableCuts(file, durationSec = null) {
   rows.sort((a, b) => a.startSec - b.startSec);
   const dur = Number(durationSec) > 0 ? Number(durationSec) : null;
   const kept = dur != null ? rows.filter((r) => r.startSec < dur) : rows;
-  return kept.map((r, i) => ({
-    id: r.id, startSec: Math.round(r.startSec * 1000) / 1000,
-    endSec: Math.round((i + 1 < kept.length ? kept[i + 1].startSec : (dur ?? r.startSec)) * 1000) / 1000,
-    source: '컷표',
-  }));
+  return kept.map((r, i) => {
+    const end = r.dur != null
+      ? (dur != null ? Math.min(r.startSec + r.dur, dur) : r.startSec + r.dur)
+      : (i + 1 < kept.length ? kept[i + 1].startSec : (dur ?? r.startSec));
+    return { id: r.id, startSec: Math.round(r.startSec * 1000) / 1000, endSec: Math.round(end * 1000) / 1000, source: '컷표' };
+  });
 }
 
 function atomicWrite(file, text) {
@@ -390,23 +422,50 @@ export async function runNativeWatch(o = {}) {
   const video = o.video;
   if (!video || !fs.existsSync(video)) throw new Error(`영상 파일이 없다: ${maskString(path.basename(String(video || '')))}`);
   if (!/\.mp4$/i.test(video)) throw new Error('네이티브 직시청은 .mp4 원본만 받는다');
+  // GA10(12-08 GPT 6.2 r2) — 원본을 임시 폴더에 단 한 번 복사한 불변 스냅샷에서 해시를 재고, 계측 · 시청 모두 그 스냅샷을 넘긴다.
+  // 원본이 도중에 A→B→A로 바뀌어도 해시 · 계측 · 시청은 같은 바이트이고, 끝에서 원본이 스냅샷과 다르면 결과를 쓰지 않는다.
+  const snapDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-watch-snap-'));
+  try {
+    const snapPath = path.join(snapDir, path.basename(video));
+    fs.copyFileSync(video, snapPath);
+    return await watchSnapshot(o, video, snapPath);
+  } finally {
+    fs.rmSync(snapDir, { recursive: true, force: true });
+  }
+}
+
+export const ORIGINAL_CHANGED = '직시청 도중 원본 영상 파일이 바뀌었다 — 다시 계측한 뒤 직시청한다';
+
+async function watchSnapshot(o, video, snapPath) {
   const analyzeImpl = o.analyzeImpl || 모션색.analyzeMotionColor;
+  // GD3 · GA10 — 불변 스냅샷에서 잰 해시가 계측 · 시청 · 결과에 모두 같아야 한다
+  const videoSha256 = sha256File(snapPath);
+  // 시청(구독 한도)을 쓰기 전에 원본이 이미 바뀌었으면 일찍 멈춘다 — 최종 확인은 결과를 쓰기 직전에 한 번 더 한다
+  const 같은영상 = () => { if (sha256File(video) !== videoSha256) throw new Error(VIDEO_CHANGED); };
 
   let motion;
   let motionSource;
   if (o.motionColor && typeof o.motionColor === 'object') { motion = o.motionColor; motionSource = 'given'; }
   else if (o.motionColor) { motion = readJson(o.motionColor); motionSource = 'file'; }
   else {
-    motion = await analyzeImpl(video, { cutTable: o.cutTable || undefined, outDir: o.outDir ? path.join(o.outDir, '모션색') : undefined, timeoutMs: o.timeoutMs });
+    motion = await analyzeImpl(snapPath, { cutTable: o.cutTable || undefined, outDir: o.outDir ? path.join(o.outDir, '모션색') : undefined, timeoutMs: o.timeoutMs });
     motionSource = 'analyzed';
   }
   assertMotionColor(motion, motionSource === 'analyzed' ? '모션색 계측 결과' : '--모션색 결과');
+  if (motionSource !== 'analyzed') {
+    // GD4 — 해시 없는 옛 --모션색 결과는 어느 영상의 계측인지 알 수 없어 받지 않는다(fail-closed)
+    if (typeof motion.videoSha256 !== 'string' || !SHA64.test(motion.videoSha256)) throw new Error(MOTION_NO_SHA);
+    if (motion.videoSha256.toLowerCase() !== videoSha256) throw new Error('--모션색 결과의 영상 해시(videoSha256)가 현재 영상과 다르다 — 다시 계측한 뒤 직시청한다');
+  } else {
+    if (typeof motion.videoSha256 === 'string' && motion.videoSha256.toLowerCase() !== videoSha256) throw new Error(VIDEO_CHANGED);
+    같은영상();
+  }
   motion = maskPrivate(motion);
   const focusWindows = motion.summary.focusWindows;
   const durationSec = Number(motion.durationSec) || null;
   const hasAudio = motion.hasAudio !== false;
   const videoName = path.basename(video);
-  const sizeBytes = fs.statSync(video).size;
+  const sizeBytes = fs.statSync(snapPath).size;
   // 모션색 결과에 컷이 없고 --컷표를 함께 줬으면 컷표에서 컷 목록을 채워 프롬프트에 싣는다.
   let cuts = Array.isArray(motion.cuts) ? motion.cuts : [];
   let cutsSource = cuts.length ? 'motionColor' : null;
@@ -427,7 +486,7 @@ export async function runNativeWatch(o = {}) {
     source: motionSource, engine: motion.engine || null, pass: motion?.summary?.pass ?? null,
     motionCount: motion?.summary?.motionCount ?? 0, flickerCount: motion?.summary?.flickerCount ?? 0, colorJumpCount: motion?.summary?.colorJumpCount ?? 0,
   };
-  const base = { schema: SCHEMA, video: videoName, durationSec, focusWindows, preMeasure: pre };
+  const base = { schema: SCHEMA, video: videoName, videoSha256, durationSec, focusWindows, preMeasure: pre };
 
   let result;
   if (o.dryRun) {
@@ -436,7 +495,8 @@ export async function runNativeWatch(o = {}) {
     result = { ...base, dryRun: false, watched: false, skippedReason: '집중만 · 선계측 의심 구간 없음', findings: [], rejected: [], strippedFields: [], pass: true };
   } else {
     const watchImpl = o.watchImpl || defaultWatchImpl;
-    const raw = await watchImpl({ request, videoPath: video, ...(o.runAgy ? { runAgy: o.runAgy } : {}), ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}) });
+    같은영상();
+    const raw = await watchImpl({ request, videoPath: snapPath, videoSha256, ...(o.runAgy ? { runAgy: o.runAgy } : {}), ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}) });
     const v = validateWatcherOutput(raw, { durationSec, focusWindows: o.focusOnly ? focusWindows : null });
     if (v.invalidResponse) {
       // 항목을 냈는데 전부 버려졌다 — 무결함 통과가 아니라 무효 답으로 남긴다(CLI 종료 2 · 회귀시험은 실행 실패로 센다).
@@ -445,6 +505,8 @@ export async function runNativeWatch(o = {}) {
     else result = { ...base, dryRun: false, watched: true, model: request.model, findings: v.findings, rejected: v.rejected, strippedFields: v.strippedFields, pass: v.findings.length === 0 };
   }
   result = maskPrivate(result);
+  // GA10 — 결과를 쓰기 직전 원본이 스냅샷과 같은 바이트인지 마지막으로 본다(다르면 결과를 쓰지 않는다)
+  if (sha256File(video) !== videoSha256) throw new Error(ORIGINAL_CHANGED);
   if (o.outDir) atomicWrite(path.join(o.outDir, o.dryRun ? '직시청_요청.json' : '직시청_결과.json'), `${JSON.stringify(result, null, 2)}\n`);
   return result;
 }
@@ -484,6 +546,7 @@ export async function runRegressionBenchmark(o = {}) {
   const outRoot = o.outDir ? path.resolve(o.outDir) : null;
   let TP = 0, FP = 0, TN = 0, FN = 0;
   const rows = [];
+  const perCategory = Object.fromEntries(CATEGORIES.map((k) => [k, { TP: 0, FN: 0, total: 0, recall: null }]));
   for (const [i, c] of cases.entries()) {
     const video = path.isAbsolute(c.video) ? c.video : path.join(baseDir, c.video);
     let r = null;
@@ -512,6 +575,10 @@ export async function runRegressionBenchmark(o = {}) {
     if (c.expectedDefect) outcome = !error && matched.length ? 'TP' : 'FN';
     else outcome = error || findings.length ? 'FP' : 'TN';
     if (outcome === 'TP') TP++; else if (outcome === 'FN') FN++; else if (outcome === 'FP') FP++; else TN++;
+    if (c.expectedDefect && c.expectedCategory) {
+      const pc = perCategory[CATEGORY_ALIAS.get(String(c.expectedCategory)) || String(c.expectedCategory)];
+      if (pc) { pc.total++; if (outcome === 'TP') pc.TP++; else pc.FN++; }
+    }
     rows.push({ id: c.id, ...(outRoot ? { caseDir } : {}), expectedDefect: c.expectedDefect, outcome, findingCount: findings.length, matchedCount: matched.length, ...(error ? { error } : {}) });
   }
   const totalDefect = TP + FN;
@@ -523,6 +590,7 @@ export async function runRegressionBenchmark(o = {}) {
     schema: BENCH_SCHEMA, TP, FP, TN, FN, totalDefect, totalNormal,
     recall: Math.round(recall * 10000) / 10000, fpr: Math.round(fpr * 10000) / 10000,
     thresholds: { ...ADOPT }, adopted, cases: rows,
+    perCategory: Object.fromEntries(Object.entries(perCategory).map(([k, v]) => [k, { ...v, recall: v.total ? Math.round((v.TP / v.total) * 10000) / 10000 : null }])),
   });
   if (o.outDir) atomicWrite(path.join(o.outDir, '회귀시험_결과.json'), `${JSON.stringify(result, null, 2)}\n`);
   return result;
