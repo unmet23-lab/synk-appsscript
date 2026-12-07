@@ -1800,7 +1800,7 @@ test('GA1(r3) · GA5(r4) — 창고 오류 원문에 공백 든 윈도 경로 ·
   assert.equal(await 맹검.main([...인자2, '--이름', 'o', '--눈', 'opus'], 손2), 4);
   const 폴더 = path.join(손2.작업뿌리, 'o');
   const 묶음 = JSON.parse(fs.readFileSync(path.join(폴더, '묶음.json'), 'utf8'));
-  assert.match(묶음.본보기공개경고, 고정문구);
+  assert.match(묶음.본보기공개경고, /상세 원문은 작업 폴더 묶음\.json 참고\)$/);
   for (const w of 묶음.묶음) fs.writeFileSync(path.join(폴더, w.답), JSON.stringify({ 재료: w.꼬리, 낱장: w.번호들.map((n) => ({ 번호: n, 판정: '그대로 냄', 점수: 9, 이해: '예' })), 쌍: [] }));
   assert.equal(await 맹검.main(['--눈', 'opus', '--받기', 폴더, '--편', 판2.편], 손2), 0);
   const 글2 = fs.readFileSync(path.join(판2.편, '게시', 관문.대체이름), 'utf8');
@@ -1949,6 +1949,7 @@ test('GA4(r3) — --적중시험에 01-02 · 02-03 · 04-05 · 03-05를 주면 �
   const 오류뽑기 = () => { throw new Error(원문); };
   const 금지들 = ['Alice', 'Doe', 'bob', 'AppData', String.raw`C:\\Users`, String.raw`C:\Users`, 'nas', 'share', 'ref.png', 'Invalid data'];
   const 고정문구 = /^본보기 창고 자동 조회가 오류로 화면 시안 본보기를 붙이지 못해 본보기와 견주지 않았다\(창고 호출 오류 · 상세 원문은 작업 폴더 결과 참고\)$/;
+  const 미저장문구 = /창고 호출 오류 · 원문은 저장소 밖 작업 폴더에서만 저장됨\(이번 실행은 미저장\)\)$/;
   // 시험 자체의 임시 폴더 경로(윈도에서는 C:\Users\…\AppData\…)는 원문과 상관없으니 지우고 본다
   const 씻기 = (글, 뿌리) => [뿌리, JSON.stringify(뿌리).slice(1, -1), 뿌리.split(path.sep).join('/')].reduce((g, x) => g.split(x).join(''), 글);
   const 원문없음 = (글, 뿌리, 뜻) => { const g = 씻기(글, 뿌리); for (const 금지 of 금지들) assert.ok(!g.includes(금지), `${뜻}에 ${금지}가 남았다`); };
@@ -1972,10 +1973,11 @@ test('GA4(r3) — --적중시험에 01-02 · 02-03 · 04-05 · 03-05를 주면 �
     assert.equal(await 돌리기(판, 손), 0);
     const 파일들 = { '게시 기록': path.join(판.편, '게시', 관문.기록이름), '묶음.json': path.join(폴더, '묶음.json'), '결과.json': path.join(폴더, '결과.json'), '결과.md': path.join(폴더, '결과.md') };
     for (const [뜻, f] of Object.entries(파일들)) { assert.ok(fs.existsSync(f), `${뜻}가 있다`); 원문없음(읽기(f), 판.d, 뜻); }
-    assert.match(JSON.parse(읽기(파일들['게시 기록'])).본보기경고, 고정문구);
-    assert.match(JSON.parse(읽기(파일들['묶음.json'])).본보기경고, 고정문구);
-    assert.match(JSON.parse(읽기(파일들['결과.json'])).본보기경고, 고정문구);
-    assert.match(읽기(파일들['결과.md']), /본보기 창고 자동 조회가 오류로 화면 시안 본보기를 붙이지 못해/);
+    for (const f of Object.values(파일들)) {
+      if (f.endsWith('.json')) assert.match(JSON.parse(읽기(f)).본보기경고, 미저장문구);
+      else assert.ok(읽기(f).includes('이번 실행은 미저장'));
+      assert.ok(!읽기(f).includes('작업 폴더 결과 참고'));
+    }
   });
 
   test('GA2 · GA4(r5) — 결과.json만 무시되고 결과.md · 묶음.json은 무시되지 않으면 결과.json에만 원문, 나머지는 고정 요약', async (t) => {
@@ -1990,6 +1992,44 @@ test('GA4(r3) — --적중시험에 01-02 · 02-03 · 04-05 · 03-05를 주면 �
     원문없음(읽기(path.join(판.편, '게시', 관문.기록이름)), 판.d, '게시 기록');
   });
 
+  test('GA2(r6) 결과.md만 원문을 담으면 나머지 파일은 작업 폴더 결과로 안내한다', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    const { 판, 손, 폴더 } = 저장소판(t, '글만', '.tmp/\ndocs/검수진단/결과.md\n');
+    assert.equal(await 돌리기(판, 손), 0);
+    assert.match(읽기(path.join(폴더, '결과.md')), /Invalid data/);
+    for (const f of [path.join(폴더, '결과.json'), path.join(폴더, '묶음.json'), path.join(판.편, '게시', 관문.기록이름)]) {
+      원문없음(읽기(f), 판.d, path.basename(f));
+      assert.match(JSON.parse(읽기(f)).본보기경고, 고정문구);
+    }
+  });
+
+  test('GA2(r6) 묶음만 원문을 담으면 두 결과와 편 기록은 묶음으로 안내한다', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    const { 판, 손, 폴더 } = 저장소판(t, '묶음만', '.tmp/\ndocs/검수진단/묶음.json\n');
+    assert.equal(await 돌리기(판, 손), 0);
+    assert.match(JSON.parse(읽기(path.join(폴더, '묶음.json'))).본보기경고, /Invalid data/);
+    for (const f of [path.join(폴더, '결과.md'), path.join(폴더, '결과.json'), path.join(판.편, '게시', 관문.기록이름)]) {
+      원문없음(읽기(f), 판.d, path.basename(f));
+      assert.match(읽기(f), /상세 원문은 작업 폴더 묶음\.json 참고/);
+    }
+  });
+
+  test('GA2(r6) 원문을 저장하지 못한 Opus 재료를 받아도 공개 요약을 원문으로 세지 않는다', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    const 판 = 시험판(t, '받기미저장');
+    const 손 = { ...판.손, 창고자동: true, 본보기뽑기: 오류뽑기, 검사불러오기: () => ({}) };
+    assert.equal(await 맹검.main([판.그림('오늘.png'), ...화면인자, '--눈', 'opus', '--이름', '준비'], 손), 4);
+    const 폴더 = path.join(손.작업뿌리, '준비');
+    const 묶음 = JSON.parse(읽기(path.join(폴더, '묶음.json')));
+    for (const w of 묶음.묶음) {
+      const 낱장 = w.번호들.map(번호 => ({ 번호, 판정: '그대로 냄', 점수: 8, 이해: '예' }));
+      fs.writeFileSync(path.join(폴더, w.답), JSON.stringify({ 재료: w.꼬리, 낱장, 쌍: [] }));
+    }
+    assert.equal(await 맹검.main(['--눈', 'opus', '--받기', 폴더], 판.손), 0);
+    assert.match(JSON.parse(읽기(path.join(폴더, '결과_opus.json'))).본보기경고, 미저장문구);
+    assert.ok(읽기(path.join(폴더, '결과_opus.md')).includes('이번 실행은 미저장'));
+  });
+
   test('GA2 · GA4(r5) — 검사 도구를 못 부르면(던짐) Git 밖 폴더여도 묶음.json · 결과.json · 결과.md에 고정 요약만 쓴다(fail-closed)', async (t) => {
     t.mock.method(console, 'log', () => {});
     const 판 = 시험판(t, 'ga2r5닫힘');
@@ -1997,7 +2037,10 @@ test('GA4(r3) — --적중시험에 01-02 · 02-03 · 04-05 · 03-05를 주면 �
     assert.equal(await 맹검.main([`${판.그림('오늘.png', '대상')}::학습 앱의 오늘 화면`, ...화면인자, '--이름', 'x', '--편', 판.편], 손), 0);
     const 폴더 = path.join(판.손.작업뿌리, 'x');
     for (const 이름 of ['묶음.json', '결과.json', '결과.md']) 원문없음(읽기(path.join(폴더, 이름)), 판.d, 이름);
-    assert.match(JSON.parse(읽기(path.join(폴더, '결과.json'))).본보기경고, 고정문구);
+    assert.match(JSON.parse(읽기(path.join(폴더, '결과.json'))).본보기경고, 미저장문구);
+    assert.match(판.기록().본보기경고, 미저장문구);
+    assert.match(JSON.parse(읽기(path.join(폴더, '묶음.json'))).본보기공개경고, 미저장문구);
+    assert.ok(읽기(path.join(폴더, '결과.md')).includes('이번 실행은 미저장'));
     // 함수 단위 — 못 부름 · 함수 없음 · ok 거짓은 모두 거짓, ok 참만 참
     assert.equal(맹검.파일이저장소밖인가(['a'], () => { throw new Error('x'); }), false);
     assert.equal(맹검.파일이저장소밖인가(['a'], () => ({})), false);
@@ -2006,3 +2049,68 @@ test('GA4(r3) — --적중시험에 01-02 · 02-03 · 04-05 · 03-05를 주면 �
     assert.equal(맹검.파일이저장소밖인가(['a'], () => ({ 안올라가는지: () => ({ ok: true }) })), true);
   });
 }
+
+test('--화면영상은 화면 시안의 mp4와 webm을 받으며 광고 영상의 순간 규칙과 분리한다', () => {
+  for (const ext of ['MP4', 'webm']) {
+    const o = 맹검.인자(['--화면영상', 'screen.' + ext, '--참고', '없음=시험']);
+    assert.deepEqual(o.매체, ['화면']);
+    assert.deepEqual(o.순간, []);
+  }
+  for (const args of [['--화면영상'], ['--화면영상', 'a.gif'], ['--화면영상', 'a.mp4', '--영상', 'b.mp4'], ['--매체', '발표물', '--화면영상', 'a.webm']]) {
+    assert.throws(() => 맹검.인자(args), /화면영상/);
+  }
+  assert.throws(() => 맹검.인자(['--화면영상', 'a.mp4']), /참고/);
+});
+
+test('화면 영상 맹검은 mp4 시안과 직접 또는 창고의 webm 본보기를 실제 등간격 프레임으로 같은 대화에서 견준다', async (t) => {
+  if (['ffmpeg', 'ffprobe'].some(bin => spawnSync(bin, ['-version'], { stdio: 'ignore' }).status !== 0)) return t.skip('ffmpeg와 ffprobe가 필요하다');
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, '화면클립');
+  const 창고도구 = require('../tools/관문본보기.js');
+  const 창고 = path.join(판.d, '임시창고');
+  const ff = (args, input) => {
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', ...args], { input, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
+    assert.equal(r.status, 0, String(r.stderr));
+    return r.stdout;
+  };
+  const 클립 = (이름, 코덱, 반대) => {
+    const 파일 = path.join(판.d, 이름);
+    const 프레임 = Array.from({ length: 15 }, (_, i) => Buffer.alloc(32 * 24 * 3, 30 + 12 * (반대 ? 14 - i : i)));
+    ff(['-f', 'rawvideo', '-pixel_format', 'rgb24', '-video_size', '32x24', '-framerate', '7', '-i', 'pipe:0', '-c:v', 코덱, '-pix_fmt', 'yuv420p', 파일], Buffer.concat(프레임));
+    return 파일;
+  };
+  const 대상 = 클립('candidate-secret.mp4', 'libx264', false);
+  const 참고 = 클립('reference-secret.webm', 'libvpx-vp9', true);
+  assert.equal(창고도구.주(['더하기', '--칸', '화면', '--단계', '완성 화면', '--쪽', '좋음', '--참고앱', '--컨셉', '공통', '--출처', '시험클립', '--편', '시험클립편', '--창고', 창고, '--화면영상', 참고]), 0);
+  assert.equal(창고도구.화면본보기뽑기({ 칸: '화면', 창고, 판폴더: path.join(판.d, '정지판') }).ok, false);
+
+  const 정지 = path.join(판.d, 'still-secret.png');
+  ff(['-i', 참고, '-frames:v', '1', 정지]);
+  assert.equal(창고도구.주(['더하기', '--칸', '화면', '--단계', '완성 화면', '--쪽', '나쁨', '--컨셉', '공통', '--출처', '시험캡처', '--편', '시험캡처편', '--창고', 창고, '--그림', 정지]), 0);
+
+  for (const [이름, 인자] of [['직접', ['--본보기', '참고=' + 참고]], ['창고', ['--본보기창고', 창고]]]) {
+    const 부름 = [];
+    const 손 = { ...판.손, 아르곤부르기: 견줌아르곤(() => ({ 판정: '그대로 냄', 점수: 8, 이해: '예' }), 부름) };
+    assert.equal(await 맹검.main(['--화면영상', 대상, '--참고', '없음=시험', '--이름', 이름, ...인자], 손), 0);
+    const [[작업]] = 부름;
+    assert.equal(작업.이.length, 이름 === '창고' ? 3 : 2);
+    assert.match(작업.지시, /\(01, 02\)/);
+    for (const 항목 of ['떨림', '멀미', '급격한 전환', '깜빡임']) assert.ok(작업.지시.includes(항목));
+    assert.doesNotMatch(작업.지시, /본보기|참고 앱|지적본|만족 사례|secret|\.webm|\.mp4/);
+    for (const h of 작업.이) {
+      assert.match(path.basename(h.보낸파일), /^화면\d\d\.png$/);
+      assert.deepEqual(창고도구.그림크기(h.보낸파일), { 너비: 1568, 높이: 640 });
+      const rgb = ff(['-i', h.보낸파일, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']);
+      for (let i = 0; i < 8; i++) {
+        const x = (i % 4) * 392 + 196, y = Math.floor(i / 4) * 320 + 160;
+        const 기대 = h.본보기 === '지적본' ? 198 : 30 + 24 * (h.본보기 ? 7 - i : i);
+        assert.ok(Math.abs(rgb[(1568 * y + x) * 3] - 기대) < 5, 이름 + ' 화면 ' + h.번호 + '의 ' + (i + 1) + '번째 프레임');
+      }
+    }
+    const 결과 = JSON.parse(fs.readFileSync(path.join(손.작업뿌리, 이름, '결과.json'), 'utf8'));
+    assert.equal(결과.낱장.length, 1);
+    assert.equal(결과.낱장[0].본보기비교됨, true);
+    assert.deepEqual(결과.본보기목록.map(x => x.구분).sort(), 이름 === '창고' ? ['지적본', '참고 앱'] : ['참고 앱']);
+    assert.equal(await 맹검.main(['--시안확인', path.join(손.작업뿌리, 이름), '--그림', 대상]), 0);
+  }
+});
