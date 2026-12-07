@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-/* 영상 세션 재기 — 영상 규칙이 실제로 읽히고 검사가 실제로 도는지를 Claude 세션 기록에서 센다(2026-11-10).
+/* 영상 세션 재기 — 영상 규칙을 읽고 검사를 돌린 흔적을 Claude와 Antigravity 세션 기록에서 센다.
  *
  * 왜: 유호님 11-10 「지적했던 걸 까먹고 같은 실수를 반복 … 이 과정이 알아서 학습이 되고 있는 건지」. 그날 재 보니 규칙은 다 적혀 있는데 읽히지 않았다
  *   (11-07~10에 영상을 구운 세션 14개 가운데 지시문 틀을 읽은 세션 1개 · 굽기 제출 명령 115번 가운데 같은 문맥에서 지시문 검사가 돈 것 많아야 10번 · 세션마다 문맥 압축 1.5번).
@@ -9,7 +9,14 @@
  *   node tools/영상세션재기.js [--부터 2026-11-07] [--까지 2026-11-11] [--json] [--모두]
  *     --부터 · --까지: 세션이 시작한 날(한국 시각, 기본 부터 = 7일 전). --모두: 굽기 제출이 없는 영상 세션도 줄로 보인다.
  *
- * 읽는 것: %USERPROFILE%/.claude/projects/<이 저장소 · 그 워크트리>/*.jsonl — 읽기만 한다. 사람 말 · 도구 결과의 내용은 찍지 않고 수만 센다.
+ * Claude 프로젝트의 JSONL과 Antigravity 편집기·CLI의 프로젝트 색인, 대화 원문을 읽는다. 대화 본문은 출력하지 않는다.
+ * 기존 줄·합은 원래의 굽기 제출/--모두 기준이다. 관문감사에는 굽기 명령 없이 완성본을 전달한 세션도 표시한다.
+ * 출품 제출과 본편 공개 게시 완료도 선언으로 센다. 제출 첨부나 안내한 본편 경로로 실제 편을 찾아 선언 시각마다 대조한다.
+ * 읽기만 한 다른 편의 컷표나 공용 임시 검수 폴더는 경로 없는 선언의 근거가 되지 않는다.
+ * 편별관문은 현재 편/검수/{굽기전,마감}_<회차>/결과.json의 존재 여부다. 완성 선언보다 나중인 표준 시각의 회차는 그 선언의 근거에서 뺀다.
+ * 한 세션 안에서 같은 편의 경고는 한 건으로 묶고 완성 선언은 매번 센다. 묶인 경고의 선언별누락에 각 시각과 누락 관문을 남긴다.
+ * 현재 편/검수/마감교차검수/의 Markdown 보고서는 표에 개수와 이름, JSON에 파일명 목록을 표시한다. 표준 관문의 누락 여부는 결과.json으로 판정한다.
+ * 맡기기표확인은 단계별_맡기기.md 또는 컨셉주전.json을 읽는 도구 호출 기록이다.
  * 세는 것(세션마다):
  *   압축    — 「This session is being continued from a previous conversation」로 문맥이 다시 시작된 횟수. 압축 앞에 읽은 규칙은 그 뒤 문맥에 없다.
  *   스킬    — synk-video 스킬을 부른 횟수(11-13부터 압축 뒤 훅 tools/압축뒤입구.js가 한 장을 넣은 것도 센다), 「압축뒤」는 압축 뒤 다시 부른 문맥 수 / 압축 수.
@@ -28,6 +35,9 @@
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
+const { 세션기록목록 } = require('./lib/세션기록.js');
+const { 어댑터판정 } = require('./lib/회고어댑터.js');
+const { 세션관문 } = require('./lib/영상세션관문.js');
 
 const 인자 = process.argv.slice(2);
 const 값 = (k, d) => (인자.includes(k) ? 인자[인자.indexOf(k) + 1] : d);
@@ -37,17 +47,22 @@ const 까지 = 인자.includes('--까지') ? 날(값('--까지')) : new Date(Dat
 const JSON출력 = 인자.includes('--json');
 const 모두 = 인자.includes('--모두');
 
-const 뿌리 = path.join(process.env.USERPROFILE || process.env.HOME || '', '.claude', 'projects');
+const 홈 = process.env.USERPROFILE || process.env.HOME || '';
+const 뿌리 = process.env.SYNK_RETRO_PROJECTS || path.join(홈, '.claude', 'projects');
+const 제미나이홈 = process.env.SYNK_RETRO_GEMINI_HOME || (!process.env.SYNK_RETRO_PROJECTS && path.join(홈, '.gemini'));
 const 큰줄 = 300 * 1024; // 그림이 든 줄 — 우리가 세는 것은 여기에 없다
 const 사이 = '[' + String.fromCharCode(92) + String.fromCharCode(92) + '/]';
 const 틀읽기 = new RegExp('영상양식' + 사이 + '지시문_틀[.]md');
 const 옛틀읽기 = new RegExp('시댄스무제한' + 사이 + 'README[.]md');
+const 스킬읽기 = new RegExp('synk-video' + 사이 + 'SKILL[.]md$', 'i');
 const 규칙읽기 = /AI광고영상_제작규칙[.]md/;
 const 점검표읽기 = /광고영상_슬롭점검표[.]md/;
 const 검사들 = { 컷연속성: /컷연속성검사[.]py/, 꾸러미점검: /꾸러미점검[.]py/, 편집전: /편집전점검[.]py|사람움직임[.]py/, 미학맹검: /미학맹검[.]js/ };
 const 제출식 = /(드리미나내기[.]py|크레딧내기[.]py)[^\n]*--실행/;
 const 영상낱말 = /드리미나내기|크레딧내기|dreamina-canvas|꾸러미|컷순서|컷표|시댄스|이미지지시문/;
-const 압축식 = /^This session is being continued from a previous conversation/;
+const 압축식 = /^(?:This session is being continued from a previous conversation|<CONTEXT_SUMMARY>)/;
+const 안티읽기오류식 = /(?:ENOENT|does not exist|Failed to read|No such file|cannot find the (?:file|path)|파일을 찾을 수 없)/i;
+const 안티맡기기표 = /(?:^|[/\\])(?:단계별_맡기기\.md|컨셉주전\.json)$/;
 // 흠 장부 시작 줄의 머리(tools/흠장부.js 시작글) · 그 줄을 띄우는 명령. 줄 맨 앞에서 머리 꼴 그대로일 때만 센다 — 시험 파일이나 이 도구의 소스를
 // 읽은 결과(줄 번호가 앞에 붙거나 글 속 「\n」으로 적힌 것)를 「줄이 떴다」로 세지 않게(GPT 검수 GA2, 11-15)
 // 머리는 둘이다 — 「검사가 아직 못 잡는 흠」과 「검사가 띄웠는데 넘겨서 최종 확인에서 다시 잡힌 흠」(11-15 3단계 뒤). 어느 쪽이든 줄이 뜬 것이다
@@ -62,39 +77,125 @@ function 결과글(b) {
 }
 const 한국 = ts => new Date(new Date(ts).getTime() + 9 * 36e5).toISOString().slice(5, 16).replace('T', ' ');
 
-async function 한세션(파일) {
+// Antigravity 로그의 tool_calls.args 값은 JSON 문자열로 한 번 더 감싸져 저장된다(예: "\"C:/.../파일\"").
+function 제미나이값(v) {
+  if (typeof v !== 'string') return v;
+  if (v.length >= 2 && v[0] === '"' && v.at(-1) === '"') {
+    try { const p = JSON.parse(v); if (typeof p === 'string') return p; } catch { /* 그대로 */ }
+  }
+  return v;
+}
+
+// 두 형식의 실제 모델 호출을 같은 계수기로 넘긴다. GENERIC 결과는 답이 아니라 도구 출력·오류 확인에만 쓴다.
+function 제미나이메시지(o, 순번) {
+  if (o.type === 'USER_INPUT') {
+    if (typeof o.content === 'string' && 압축식.test(o.content.trim())) {
+      return { type: 'user', message: { content: o.content } };
+    }
+    const 사람 = 어댑터판정(o, 'Antigravity', 줄 => 줄, () => '');
+    return 사람.type === 'user' ? 사람 : null;
+  }
+  if (o.type === 'GENERIC') {
+    return { type: 'generic', status: o.status, content: typeof o.content === 'string' ? o.content : '' };
+  }
+  if (o.type !== 'PLANNER_RESPONSE' || o.source !== 'MODEL') return null;
+  const content = [];
+  if (typeof o.content === 'string') content.push({ type: 'text', text: o.content });
+  const 호출들 = Array.isArray(o.tool_calls) ? o.tool_calls : [];
+  for (let idx = 0; idx < 호출들.length; idx++) {
+    const c = 호출들[idx];
+    const a = c?.args;
+    if (!a || typeof a !== 'object') continue;
+    const id = c.id || `ag:${o.step_index ?? 순번}:${idx}`;
+    if (c.name === 'run_command' && typeof a.CommandLine === 'string') {
+      content.push({ type: 'tool_use', id, name: 'Bash', input: { command: 제미나이값(a.CommandLine), cwd: 제미나이값(a.Cwd) } });
+    } else if (['read_file', 'view_file'].includes(c.name)) {
+      const start = Number(제미나이값(a.StartLine)) || 1;
+      const end = Number(제미나이값(a.EndLine)) || null;
+      const filePath = 제미나이값(a.Path || a.AbsolutePath || a.TargetFile);
+      content.push({ type: 'tool_use', id, name: 'Read', input: { file_path: filePath, offset: start, limit: end && end >= start ? end - start + 1 : null } });
+    } else if (['write_file', 'write_to_file'].includes(c.name)) {
+      content.push({ type: 'tool_use', id, name: 'Write', input: { file_path: 제미나이값(a.Path || a.TargetFile) } });
+    } else if (['edit_file', 'replace_file_content', 'multi_replace_file_content'].includes(c.name)) {
+      content.push({ type: 'tool_use', id, name: 'Edit', input: { file_path: 제미나이값(a.Path || a.TargetFile) } });
+    } else if (c.name === 'notify_user' && typeof a.Message === 'string') {
+      content.push({ type: 'text', text: 제미나이값(a.Message) });
+    }
+  }
+  return { type: 'assistant', message: { content } };
+}
+
+async function 한세션(기록) {
+  const 파일 = 기록.경로;
+  const 출처 = 기록.형식 || 'Claude';
+  const 관문 = new 세션관문();
   const 줄들 = readline.createInterface({ input: fs.createReadStream(파일, { encoding: 'utf8' }), crlfDelay: Infinity });
   const 일 = []; // {ts, 꼴, …}
   const 명령들 = new Map(); // tool_use id → 명령 글(흠 시작 줄이 어느 명령의 결과였나)
-  let 시작 = null, 끝 = null, 영상수 = 0;
+  let cwd = 기록.cwd;
+  let 시작 = null, 끝 = null, 영상수 = 0, 영상요청 = false, 줄번호 = 0;
+  let 최근안티명령 = [], 최근안티표읽기 = [];
   for await (const 줄 of 줄들) {
+    줄번호++;
     if (!줄 || 줄[0] !== '{' || 줄.length > 큰줄) continue;
     let o;
     try { o = JSON.parse(줄); } catch { continue; }
-    const ts = o.timestamp;
+    const 날짜 = 출처 === 'Antigravity' ? o.created_at : o.timestamp;
+    const ts = typeof 날짜 === 'string' && Number.isFinite(Date.parse(날짜)) ? 날짜 : null;
     if (ts) { if (!시작) 시작 = ts; 끝 = ts; }
+    if (출처 === 'Antigravity') {
+      o = 제미나이메시지(o, 줄번호);
+      if (!o) continue;
+      if (o.type === 'generic') {
+        if (흠시작식.test(o.content)) {
+          일.push({ ts, 꼴: '흠시작', 출처: 흠출처(최근안티명령.at(-1) || '') });
+        }
+        if (최근안티표읽기.length && (o.status === 'ERROR' || 안티읽기오류식.test(o.content))) {
+          const 일치 = 최근안티표읽기.filter(x => o.content.includes(x.이름));
+          const 대상 = 일치.length ? 일치 : (o.status === 'ERROR' || 최근안티표읽기.length === 1 ? [최근안티표읽기[0]] : []);
+          for (const x of 대상) 관문.표읽기.delete(x.id);
+          최근안티표읽기 = 최근안티표읽기.filter(x => !대상.includes(x));
+        }
+        continue;
+      }
+    }
+    if (!o.isSidechain && typeof o.cwd === 'string' && path.isAbsolute(o.cwd)) cwd = o.cwd;
     // 11-13 압축 뒤 훅(tools/압축뒤입구.js)이 한 장을 넣은 것도 「스킬을 다시 부름」으로 센다 — 하네스가 넣어 세션이 Skill을 부르지 않는다
     if (!o.isSidechain && o.type === 'attachment' && o.attachment && o.attachment.type === 'hook_additional_context' && 줄.includes('압축 뒤 영상 입구')) { 일.push({ ts, 꼴: '스킬' }); continue; }
     if (o.isSidechain || !o.message) continue;
     const c = o.message.content;
     if (o.type === 'user') {
       const 글 = typeof c === 'string' ? c : Array.isArray(c) ? c.filter(b => b && b.type === 'text').map(b => b.text).join('\n') : '';
+      if (/(?:영상\s*(?:제작|편집|만들)|영상을\s*(?:만들|제작)|컷표|완성\s*영상|final video)/i.test(글)) 영상요청 = true;
       if (압축식.test(글.trim())) 일.push({ ts, 꼴: '압축' });
       if (Array.isArray(c)) {
         for (const b of c) {
+          if (b?.type === 'tool_result' && b.is_error && b.tool_use_id) 관문.표읽기.delete(b.tool_use_id);
           if (!b || b.type !== 'tool_result' || !흠시작식.test(결과글(b))) continue;
           일.push({ ts, 꼴: '흠시작', 출처: 흠출처(명령들.get(b.tool_use_id) || '') });
         }
       }
-    } else if (o.type === 'assistant' && Array.isArray(c)) {
-      for (const b of c) {
+    } else if (o.type === 'assistant') {
+      if (출처 === 'Antigravity') { 최근안티명령 = []; 최근안티표읽기 = []; }
+      const 블록 = Array.isArray(c) ? c : [{ type: 'text', text: c }];
+      for (const b of 블록) {
+        if (b?.type === 'text' && typeof b.text === 'string') {
+          관문.답(b.text, cwd, ts, 영상요청 || 영상수 > 0);
+        }
         if (!b || b.type !== 'tool_use' || !b.input) continue;
         const i = b.input;
+        if (typeof i.file_path === 'string') {
+          관문.파일(i.file_path, cwd, b.name, b.id);
+          if (출처 === 'Antigravity' && b.name === 'Read' && 안티맡기기표.test(i.file_path)) {
+            최근안티표읽기.push({ id: b.id, 이름: path.basename(i.file_path) });
+          }
+        }
         if (b.name === 'Skill' && /synk-video/.test(String(i.skill || ''))) 일.push({ ts, 꼴: '스킬' });
         if (b.name === 'Read' && i.file_path) {
           const f = String(i.file_path);
           const 처음 = Number(i.offset || 1), 줄수 = i.limit ? Number(i.limit) : null;
-          if (틀읽기.test(f)) 일.push({ ts, 꼴: '틀' });
+          if (스킬읽기.test(f)) 일.push({ ts, 꼴: '스킬' });
+          else if (틀읽기.test(f)) 일.push({ ts, 꼴: '틀' });
           else if (옛틀읽기.test(f) && 처음 <= 47 && (줄수 === null || 처음 + 줄수 > 47)) 일.push({ ts, 꼴: '틀' });
           else if (규칙읽기.test(f)) 일.push({ ts, 꼴: '규칙' });
           else if (점검표읽기.test(f)) 일.push({ ts, 꼴: '점검표' });
@@ -102,7 +203,9 @@ async function 한세션(파일) {
         }
         const 명령 = String(i.command || '');
         if (명령) {
+          관문.명령(명령, typeof i.cwd === 'string' ? i.cwd : cwd, b.id);
           if (b.id) 명령들.set(b.id, 명령);
+          if (출처 === 'Antigravity') 최근안티명령.push(명령);
           if (새편식.test(명령)) 일.push({ ts, 꼴: '새편' });
           if (흠직접식.test(명령)) 일.push({ ts, 꼴: '흠직접' });
           if (영상낱말.test(명령)) 영상수++;
@@ -114,7 +217,7 @@ async function 한세션(파일) {
   }
   if (!시작) return null;
   일.sort((a, b) => (a.ts < b.ts ? -1 : 1));
-  const r = { 세션: path.basename(파일, '.jsonl').slice(0, 8), 시작, 끝, 영상수, 압축: 0, 스킬: 0, 압축뒤스킬: 0, 틀: 0, 규칙: 0, 점검표: 0, 검사: {}, 제출: 0, 제출_규칙: 0, 제출_검사: 0, 제출_무시: 0,
+  const r = { 세션: 기록.세션.slice(0, 8), 출처, ...관문.결과(), 시작, 끝, 영상수, 압축: 0, 스킬: 0, 압축뒤스킬: 0, 틀: 0, 규칙: 0, 점검표: 0, 검사: {}, 제출: 0, 제출_규칙: 0, 제출_검사: 0, 제출_무시: 0,
     새편: 0, 흠직접: 0, 흠시작: 0, 흠시작출처: {} };
   let 창 = { 규칙: false, 검사: false, 스킬: false }, 압축뒤 = false;
   for (const e of 일) {
@@ -146,21 +249,17 @@ function 흠합치기(모든) {
 }
 
 (async () => {
-  if (!fs.existsSync(뿌리)) { console.error(`세션 기록 폴더가 없다: ${뿌리}`); process.exit(2); }
-  const 파일들 = [];
-  for (const d of fs.readdirSync(뿌리, { withFileTypes: true })) {
-    if (!d.isDirectory() || !/SYNK-appsscript/i.test(d.name)) continue;
-    const 폴더 = path.join(뿌리, d.name);
-    for (const n of fs.readdirSync(폴더)) {
-      if (!n.endsWith('.jsonl')) continue;
-      const f = path.join(폴더, n);
-      if (fs.statSync(f).mtime >= 부터) 파일들.push(f);
-    }
+  if (!fs.existsSync(뿌리) && !(제미나이홈 && fs.existsSync(제미나이홈))) {
+    console.error(`세션 기록 폴더가 없다: ${뿌리}`); process.exitCode = 2; return;
   }
+  // Claude의 옛 폴더 이름 필터와 실제 디렉터리 범위를 그대로 유지한다.
+  const 못오름 = [];
+  const 파일들 = 세션기록목록({ 기록뿌리: 뿌리, 폴더규칙: { 꼴: [/SYNK-appsscript/i], 연결폴더: false }, 제미나이홈, 코덱스홈: false }, 못오름, 부터.getTime());
+  if (못오름.length) console.error(`세션 색인 또는 기록 ${못오름.length}곳을 읽지 못했습니다.`);
   const 줄 = [], 모든 = [];
   for (const f of 파일들) {
     let r;
-    try { r = await 한세션(f); } catch (e) { console.error(`못 읽음 ${path.basename(f)}: ${e.message}`); continue; }
+    try { r = await 한세션(f); } catch (e) { console.error(`못 읽음 ${f.세션}: ${e.code || '기록 오류'}`); continue; }
     if (!r) continue;
     const 시 = new Date(r.시작);
     if (시 < 부터 || 시 >= 까지) continue;
@@ -176,7 +275,13 @@ function 흠합치기(모든) {
     if (r.스킬) 합.스킬부른세션++;
     if (r.틀) 합.틀읽은세션++;
   }
-  if (JSON출력) { console.log(JSON.stringify({ 부터: 부터.toISOString(), 까지: 까지.toISOString(), 합, 흠시작: 흠, 줄 }, null, 1)); return; }
+  const 기존목록 = new Set(줄);
+  const 관문감사 = 모든.filter(r => 기존목록.has(r) || r.완성선언 || (모두 && (r.영상기준호출 || r.맡기기표확인 || r.편별관문.length)))
+    .sort((a, b) => Date.parse(a.시작) - Date.parse(b.시작))
+    .map(({ 세션, 출처, 시작, 영상기준호출, 맡기기표확인, 편별관문, 완성선언, 선언횟수, 경고건수, 경고 }) => ({
+      세션, 출처, 시작, 영상기준호출, 맡기기표확인, 편별관문, 완성선언, 선언횟수, 경고건수, 경고,
+    }));
+  if (JSON출력) { console.log(JSON.stringify({ 부터: 부터.toISOString(), 까지: 까지.toISOString(), 합, 흠시작: 흠, 줄, 관문감사 }, null, 1)); return; }
   console.log(`영상 세션 ${합.세션}개(${한국(부터)} ~ ${한국(까지)} 시작, 굽기 제출이 있는 세션${모두 ? ' + 영상 도구를 쓴 세션' : ''})`);
   for (const r of 줄) {
     const 검사 = Object.entries(r.검사).map(([k, v]) => `${k} ${v}`).join(' · ') || '없음';
@@ -187,4 +292,24 @@ function 흠합치기(모든) {
   console.log(`    굽기 제출 ${합.제출}번 — 같은 문맥에 스킬 · 지시문 틀 ${몫(합.제출_규칙, 합.제출)} · 같은 문맥에 지시문 검사 ${몫(합.제출_검사, 합.제출)} · 걸림무시 ${합.제출_무시}번`);
   const 출처글 = [['새편', '새편'], ['컷표검사', '컷표 검사'], ['직접', '직접'], ['그밖', '그 밖']].filter(([k]) => 흠.출처[k]).map(([k, 이름]) => `${이름} ${흠.출처[k]}번`).join(' · ') || '없음';
   console.log(`흠 장부 시작 줄(이 기간 세션 ${흠.세션}개 모두): 줄이 뜬 세션 ${흠.띄운세션}개(${출처글}) · 새편.js를 돌린 세션 ${흠.새편세션}개 가운데 새편이 띄운 세션 ${흠.새편이띄운세션}개 · 컷표 검사를 돌린 세션 ${흠.컷표검사세션}개 가운데 검사가 띄운 세션 ${흠.컷표검사가띄운세션}개 · 장부를 직접 부른 세션 ${흠.직접부른세션}개 — 낼 흠이 없으면 줄이 뜨지 않는다`);
+  console.log('\n세션\tAI 출처\t영상기준 호출\t맡기기 표 확인\t편 폴더\t현재 굽기 전 결과\t현재 마감 결과\t완성 선언\t선언 시점 경고\t선언 횟수\t경고 건수\t현재 마감 교차검수 보고서');
+  const 표시 = 값 => 값 == null ? '확인 불가' : 값 ? '있음' : '없음';
+  for (const r of 관문감사) {
+    const 편들 = [...r.편별관문];
+    const 미확인수 = r.경고.filter(x => !x.편).length;
+    if (!편들.length || 미확인수) 편들.push({ 편: null, 완성선언: 미확인수 > 0, 선언횟수: 미확인수, 경고건수: 미확인수 });
+    for (const p of 편들) {
+      const 경고 = new Set(r.경고.filter(x => x.편 === p.편).map(x => [x.사유, ...x.누락].join(' ')));
+      const 보고서 = p.마감교차검수보고서;
+      let 보고서표시 = '확인 불가';
+      if (보고서) {
+        보고서표시 = 보고서.length + '개';
+        if (보고서.length) 보고서표시 += ' (' + 보고서.join(', ') + ')';
+      }
+      console.log([
+        r.세션, r.출처, 표시(r.영상기준호출), 표시(r.맡기기표확인), p.편 || '미확인', 표시(p.굽기전), 표시(p.마감),
+        표시(p.완성선언), [...경고].join(', '), p.선언횟수, p.경고건수, 보고서표시,
+      ].join('\t'));
+    }
+  }
 })();
