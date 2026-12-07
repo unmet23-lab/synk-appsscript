@@ -502,5 +502,5 @@ document.addEventListener('input',event=>{
 });
 // 화면이 보이는 동안 1분마다 조용히 다시 읽는다.
 setInterval(()=>{
-  if(document.visibilityState==='visible'&&state.tab==='collected'&&collectedAllowed()&&!collected.loading&&!collected.busy.size&&!collectedNotesOpen()&&Date.now()-Math.max(collected.loadedAt,collected.triedAt)>=COLLECTED_REFRESH_MS)void collectedLoad({quiet:true});
+  if(document.visibilityState==='visible'&&collectedViewActive()&&collectedAllowed()&&!collected.loading&&!collected.busy.size&&!collectedNotesOpen()&&Date.now()-Math.max(collected.loadedAt,collected.triedAt)>=COLLECTED_REFRESH_MS)void collectedLoad({quiet:true});
 },15000);

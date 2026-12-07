@@ -196,7 +196,7 @@ test('생성된 송신 모듈은 같은 방문 제외 조건을 지키고 익명
   assert.deepEqual(요청들.map(([, 옵션]) => JSON.parse(옵션.body.get('entry.test')).쪽), [관용구, 관용구, 관용구]);
 });
 
-const 진단필수 = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
+const 진단필수 = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'handoff.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
   'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt'];
 const 진단앱 = [
   "import { memoOf } from './core.mjs';",
@@ -209,6 +209,8 @@ const 진단앱 = [
 ].join('\n');
 const 진단주소 = 'https://workspace.synk.im/pulse/api/free-audit';
 const 진단감사 = `export const AUDIT_URL = '${진단주소}';\nexport const AUDIT_TIMEOUT_MS = 8000;\n`;
+const 인계주소 = 'https://workspace.synk.im/api/public/handoff/redeem';
+const 진단인계 = `export const HANDOFF_REDEEM_URL = '${인계주소}';\nexport async function redeem({ fetchImpl } = {}) { return fetchImpl ? fetchImpl('x', {}) : null; }\n`;
 
 test('화면 등록표는 네 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
   const { 화면규칙, 화면앱, 행동모듈 } = await 공개도구;
@@ -246,7 +248,10 @@ test('광고 진단 공개 후보는 실제 원본에서 성공 분기 한 곳�
   for (const 파일 of 진단필수.filter(f => !['app.js', 'index.html'].includes(f))) {
     assert.deepEqual(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(원본, 파일)), 파일);
   }
-  assert.deepEqual(fs.readdirSync(화면).sort(), ['app.js', 'assets', 'audit.mjs', 'core-action.mjs', 'core.mjs', 'data.mjs', 'index.html', 'style.css']);
+  assert.deepEqual(fs.readdirSync(화면).sort(), ['app.js', 'assets', 'audit.mjs', 'core-action.mjs', 'core.mjs', 'data.mjs', 'handoff.mjs', 'index.html', 'style.css']);
+  // 진단 인계 코드 꺼내기는 handoff.mjs가 내보낸 HANDOFF_REDEEM_URL을 app.js가 fetch 첫 인자로 그대로 넘긴다
+  assert.match(받아('handoff.mjs'), /^export const HANDOFF_REDEEM_URL = 'https:\/\/workspace\.synk\.im\/api\/public\/handoff\/redeem';$/m);
+  assert.match(사본, /fetch\(HANDOFF_REDEEM_URL, init\)/);
   assert.deepEqual(fs.readdirSync(path.join(화면, 'assets')).sort(), ['OFL.txt', 'dm-mono-studio-fit.woff2', 'inter-tight-studio-fit.woff2', 'suit-studio-fit.woff2']);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 진단]);
   assert.throws(() => 화면앱(진단, 사본), /이미/);
@@ -276,6 +281,7 @@ test('광고 진단은 doCopy의 복사 성공 · 실패 분기 구조가 달라
   적기('app.js', 진단앱);
   for (const 이름 of ['core.mjs', 'data.mjs']) 적기(이름, 'export const memoOf = () => "";');
   적기('audit.mjs', 진단감사);
+  적기('handoff.mjs', 진단인계);
   적기('style.css', 'body{}');
   assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /suit-studio-fit\.woff2, assets\/inter-tight-studio-fit\.woff2, assets\/dm-mono-studio-fit\.woff2, assets\/OFL\.txt/);
   assert.equal(fs.existsSync(출력), false);
@@ -307,6 +313,7 @@ test('광고 진단의 바깥 fetch는 audit.mjs가 정확한 주소로 내보�
   for (const 이름 of ['core.mjs', 'data.mjs']) 적기(이름, 'export const memoOf = () => "";\nexport const AUDIT_URL = "' + 진단주소 + '";');
   적기('style.css', 'body{}');
   for (const 이름 of ['suit-studio-fit.woff2', 'inter-tight-studio-fit.woff2', 'dm-mono-studio-fit.woff2', 'OFL.txt']) 적기('assets/' + 이름, 'fixture');
+  적기('handoff.mjs', 진단인계);
   const 앱 = (머리, 몸) => 머리 + '\n' + 진단앱 + '\n' + 몸;
   const 보내기 = 'async function send(body) { return fetch(AUDIT_URL, { method: "POST", body }); }';
   let 차례 = 0;
@@ -323,6 +330,17 @@ test('광고 진단의 바깥 fetch는 audit.mjs가 정확한 주소로 내보�
   assert.ok(fs.existsSync(만들기()));
   적기('app.js', 앱("import { AUDIT_URL as url } from './audit.mjs?v=2';", 'async function send(body) { return window.fetch(url, { method: "POST", body }); }'));
   assert.ok(fs.existsSync(만들기()));
+  // 진단 인계 코드 꺼내기: handoff.mjs의 HANDOFF_REDEEM_URL을 그대로 넘기면 되고, 모듈 안에서 자기 이름으로 fetch하거나 주소가 다르면 거부한다
+  적기('app.js', 앱("import { AUDIT_URL } from './audit.mjs?v=3';\nimport { HANDOFF_REDEEM_URL, redeem } from './handoff.mjs?v=3';",
+    보내기 + '\nredeem({ fetchImpl: (url, init) => fetch(HANDOFF_REDEEM_URL, init) });'));
+  assert.ok(fs.existsSync(만들기()));
+  적기('handoff.mjs', 진단인계 + 'export function own(init) { return fetch(HANDOFF_REDEEM_URL, init); }\n');
+  거부(/handoff\.mjs의 import 또는 fetch 주소를 확정할 수 없습니다/, '모듈 안에서 자기 상수로 fetch');
+  적기('handoff.mjs', 진단인계.replace(인계주소, 'https://evil.example/redeem'));
+  거부(/HANDOFF_REDEEM_URL/, '인계 주소가 다름');
+  적기('handoff.mjs', 진단인계);
+  적기('app.js', 앱("import { HANDOFF_REDEEM_URL } from './handoff.mjs?v=3';", 'async function go() { return fetch(HANDOFF_REDEEM_URL + "?x"); }'));
+  거부(/주소를 확정할 수 없습니다/, '인계 주소를 식으로 바꿈');
 
   // audit.mjs의 AUDIT_URL이 다른 주소 · let · 동적 식 · 다시 쓰기 · 두 번 선언이면 거부한다
   적기('app.js', 앱("import { AUDIT_URL } from './audit.mjs?v=2';", 보내기));

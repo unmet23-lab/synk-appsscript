@@ -2,6 +2,7 @@ import {createHash,createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
 import {WEBSITE_INQUIRY_FORM_ID} from './website-inquiry-google.mjs';
 import {websiteInquiryRegistration,summarizeWebsiteRegistrations} from './website-inquiry-registration.mjs';
 import {pruneSolioFeedbackSends,receiveSolioFeedback,SOLIO_FEEDBACK_SOURCE} from './solio-feedback.mjs';
+import {DEPARTMENT_DRAFTS,FAQ_DRAFTS} from './cs-triage.mjs';
 import {directInquiryCandidate,directRetentionPeriod,eligibleFact,formInquiryCandidate,formInquiryChannel,funnelPeriod,funnelSummary,mergeSalesCounts,salesContribution,normalizeSalesOutcome,salesOutcomeView} from './website-inquiry-funnel.mjs';
 
 const ROWS='websiteInquiries',STATE='websiteInquiryState',CONFIG='websiteInquiryConfig',ERASED='websiteInquiryErasures',FINALIZED='websiteInquiryFinalCounts',LEGACY_PENDING='websiteInquiryHistoricalUnconfirmed',CONFIRM_MINUTES=10;
@@ -19,6 +20,13 @@ const CATEGORIES=[
   {id:'shift-business',selected:'SHIFT · 기관 강의·기업 컨설팅·브랜딩',label:'SHIFT · 기존 기관·기업 문의',next:'이전 문의 유형이에요. 원문에서 강의 · 컨설팅 · 브랜딩 가운데 어떤 요청인지 먼저 확인해요.',draft:'협업 문의를 남겨 주셔서 감사합니다. 진행 목적, 대상, 희망 일정과 범위를 알려 주시면 요청에 맞는 진행 가능 여부를 확인하겠습니다.'},
   {id:'pulse',selected:'PULSE · 제작 협업·작품 이용·광고',label:'제작·작품 이용',next:'제작물 · 이용 범위 · 매체 · 일정을 보고 권리와 견적을 정해요.',draft:'제작·작품 이용에 관해 문의해 주셔서 감사합니다. 원하시는 제작물 또는 작품, 이용 매체와 범위, 희망 일정을 알려 주시면 확인 후 안내하겠습니다.'},
   {id:'release',selected:'출시 소식 문의',label:'출시 소식',next:'관심 제품과 연락받고 싶은 까닭을 봐요. 홍보 목록에 저절로 넣지 않아요.',draft:'출시 소식에 관심을 보내 주셔서 감사합니다. 소식을 받고 싶은 제품을 알려 주시면, 요청하신 내용에 대해 확인 가능한 사항을 안내하겠습니다.'},
+  // SYNK 2.0 6부서 문의 유형(12-07). 위의 구 유형과 aliases는 예전 응답을 그대로 읽게 남긴다.
+  {id:'artist',selected:'아티스트 · 캐릭터·버추얼 IP·굿즈',label:'아티스트',next:'관심 캐릭터나 IP · 협업 형태 · 일정을 보고 초안을 다듬어요.',draft:DEPARTMENT_DRAFTS.ARTIST},
+  {id:'contents',selected:'콘텐츠 · 패러디 숏폼·웹드라마·채널 협업',label:'콘텐츠',next:'콘텐츠 형식 · 채널 · 일정을 보고 초안을 다듬어요.',draft:DEPARTMENT_DRAFTS.CONTENTS},
+  {id:'academy',selected:'아카데미 · 한국어·AI 실무 교육',label:'아카데미',next:'교육 대상 · 인원 · 주제 · 일정을 보고 초안을 다듬어요.',draft:DEPARTMENT_DRAFTS.ACADEMY},
+  {id:'life',selected:'라이프 · 유학·취업·정착',label:'라이프',next:'관심 과정 · 희망 시기를 보고, 확정된 안내만 초안에 넣어요.',draft:DEPARTMENT_DRAFTS.LIFE},
+  {id:'marketing',selected:'마케팅 · 광고·브랜딩·자동화',label:'마케팅',next:'업종 · 목적 · 원하는 결과물과 일정을 보고 초안을 다듬어요.',draft:DEPARTMENT_DRAFTS.MARKETING},
+  {id:'shift',selected:'SHIFT · 솔리오·모티프·AI 도구',label:'SHIFT',next:'쓰는 환경 · 겪은 상황 · 원하는 결과를 보고 초안을 다듬어요.',draft:DEPARTMENT_DRAFTS.SHIFT},
 ];
 function text(value,label,max){
   if(typeof value!=='string'||!value.trim()||value.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value))throw fail('INQUIRY_INVALID',label+' 칸이 비었거나 형식이 맞지 않아요. Google 원본에서 그 응답을 봐 주세요.');
@@ -72,7 +80,7 @@ export function websiteInquiryClassificationView(classification){
 const sourceHref=id=>'/?tab=workroom&section=tools&tool=inquiries&inquiryId='+encodeURIComponent(id);
 const taskHref=(room,id)=>'/?tab=messenger&panel=tasks&channelId='+encodeURIComponent(room)+'&messageId='+encodeURIComponent(id);
 
-export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=()=>new Date().toISOString(),directReady=()=>false,onChange=()=>{},walRetryMs=[5000,30000,120000,600000,1800000,3600000]}={}){
+export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=()=>new Date().toISOString(),directReady=()=>false,onChange=()=>{},onImported=null,onErased=null,walRetryMs=[5000,30000,120000,600000,1800000,3600000]}={}){
   if(!store||!reader||!tasks||['options','create','find','get','remove'].some(key=>typeof tasks[key]!=='function'))throw new TypeError('store, reader and synchronous task adapter are required');
   const sourceOrigin=origin?new URL(origin).origin:'';
   const confirmKey=createHmac('sha256',store.key).update('website-inquiry-erase-confirm\0v1').digest();
@@ -330,6 +338,8 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
       secure(()=>store.transaction(()=>{
         if(store.get(ROWS,id)?.revision!==row.revision)throw fail('INQUIRY_REVISION','그사이 문의가 바뀌었어요. 새로 읽어 주세요.',409);
         store.remove(ROWS,id);store.put(ERASED,id,{id,erasedAt});
+        // 고객응대관 분류 메타 · 접수 확인 기록도 같은 거래에서 지운다.
+        if(typeof onErased==='function')onErased(id);
         // 솔리오 글: 같은 글로 이어 둔 번호(solio-feedback.mjs aliases)로 다시 와도 되살아나지 않게 한다.
         for(const alias of row.aliases||[])store.put(ERASED,alias,{id:alias,erasedAt,of:id});
       }));
@@ -353,9 +363,12 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     const finalized=prior&&finalizedForm(prior);
     if(finalized||prior?.salesLegacyPending)delete data.receivedChannel;
     const fingerprint=hash(data);
-    if(prior?.fingerprint===fingerprint)return prior;
+    // 같은 내용이어도 앞서 고객응대관 분류(csTriaged)가 실패한 응답이면 다시 알려 첫 분류를 되살린다(접수 확인 메일도 처음처럼 다룬다).
+    if(prior?.fingerprint===fingerprint)return prior.csTriaged===true||typeof onImported!=='function'?prior:triage(prior,data,{isUpdate:false});
     const previousData=prior&&store.decrypt(prior.payload);
     const sameMessage=previousData?.message===data.message;
+    // 본문이 같아도 고른 유형(type)이나 자동 분류(category)가 바뀌면 다시 분류한다.
+    const sameRoute=sameMessage&&previousData?.type===data.type;
     const freshClassification=classifyWebsiteInquiry(data);
     const priorAutomatic=finalized&&classifyWebsiteInquiry(previousData);
     // Compare the old and new automatic reply routes. A confirmed rights routing
@@ -368,10 +381,34 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     // Keep explicit exclusions across edits. A changed product inquiry is hidden pending re-confirmation.
     // The original confirmed milestones remain available unless the administrator excludes the inquiry.
     const salesPurpose=prior&&(sameMessage||['privacy','other'].includes(prior.salesPurpose))?prior.salesPurpose:null;
-    const row={id,payload:store.encrypt(data),fingerprint,classification,replyDraft:prior?.draftEdited||keepReply?prior.replyDraft:classification.draft,
-      draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,
+    // 사람이 고치지 않은 FAQ 확정 초안은 다시 분류해 FAQ가 아니라고 나오기 전까지 일반 부서 초안으로 덮지 않는다.
+    const priorFaqDraft=!!prior&&!prior.draftEdited&&FAQ_DRAFT_SET.has(prior.replyDraft);
+    const sameCategory=prior?.classification?.category===classification.category;
+    const needsTriage=!prior||!sameRoute||!sameCategory||prior.csTriaged!==true;
+    const row={id,payload:store.encrypt(data),fingerprint,classification,replyDraft:prior?.draftEdited||keepReply||priorFaqDraft?prior.replyDraft:classification.draft,
+      draftEdited:prior?.draftEdited===true,status:prior?.status||'new',revision:(prior?.revision||0)+1,...(!needsTriage&&prior?.csTriaged===true?{csTriaged:true}:{}),
       ...(finalized?{salesFinalized:true}:{}),...(confirmedReplyPrivacy?{replyPrivacyConfirmed:true}:{}),...(prior?.salesLegacyPending?{salesLegacyPending:true}:{}),...(!finalized&&salesPurpose?{salesPurpose}:{}),...(!finalized&&prior?.salesOutcome?{salesOutcome:prior.salesOutcome}:{}),importedAt:prior?.importedAt||now(),updatedAt:now(),task:prior?.task||null};
-    putRow(id,row);return row;
+    putRow(id,row);
+    // 고객응대관에 알린다: 처음 들어온 응답, 원문 · 유형 · 자동 분류가 바뀐 수정, 앞서 알리지 못한 응답. 수정이면 접수 확인 메일 없이 다시 분류만 한다(isUpdate).
+    // 실패해도 수집은 그대로다(수정 뒤 재분류가 실패하면 csTriaged가 비어 있어 다음 수집에서 다시 분류한다).
+    if(typeof onImported==='function'&&needsTriage)
+      return triage(row,data,{isUpdate:!!prior});
+    return row;
+  }
+  const FAQ_DRAFT_SET=new Set(Object.values(FAQ_DRAFTS));
+  function triage(row,data,{isUpdate}){
+    let result=null;
+    try{result=onImported({id:row.id,row,data,isUpdate,waitlistOnly:!!websiteInquiryRegistration({...data,classification:row.classification})?.waitlistOnly});}catch{result=undefined;}
+    if(result===undefined||result===null)return row;
+    let next=row.csTriaged===true?row:{...row,csTriaged:true};
+    if(!next.draftEdited&&result?.triage){
+      // 사람이 고치지 않은 초안이면 고객응대관이 고른 FAQ 확정 초안으로 바꾼다. FAQ가 아니라고 다시 나오면 양식 유형 초안으로 돌린다.
+      const draft=result.triage.tier==='faq'&&typeof result.triage.draft==='string'?result.triage.draft:'';
+      if(draft&&next.replyDraft!==draft)next={...next,replyDraft:draft};
+      else if(!draft&&FAQ_DRAFT_SET.has(next.replyDraft)&&typeof row.classification?.draft==='string')next={...next,replyDraft:row.classification.draft};
+    }
+    if(next!==row){putRow(row.id,next);return next;}
+    return row;
   }
   // 솔리오 앱에서 온 글 한 건. 관리자 화면의 동작이 아니라 로그인한 회원의 접수라 current()를 거치지 않는다(누구인지는 solio-feedback.mjs가 Bearer로 확인했다).
   // 확인과 저장은 한 거래 안이다. 할 일도 알림도 만들지 않는다.

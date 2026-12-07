@@ -150,7 +150,7 @@ test('the four candidates beside the big portrait add the scene photo’s cuts t
   const {castSet,CAST_SIZES}=await import('./public/pulse-app/request-flow.mjs');
   const {CASTING_MODELS}=await import('./public/pulse-app/casting-catalog.mjs');
   const webpWidth=bytes=>{const kind=bytes.toString('latin1',12,16);return kind==='VP8 '?bytes.readUInt16LE(26)&0x3fff:kind==='VP8L'?(bytes.readUInt32LE(21)&0x3fff)+1:bytes.readUIntLE(24,3)+1;};
-  assert.equal(CASTING_MODELS.length,21);
+  assert.equal(CASTING_MODELS.length,29);
   for(const item of CASTING_MODELS){
     const set=castSet(item);
     const [context,small,large]=set.split(', ').map(part=>part.split(' '));
@@ -161,7 +161,7 @@ test('the four candidates beside the big portrait add the scene photo’s cuts t
   assert.equal(CAST_SIZES,'(max-width:820px) 18.3vw, (max-aspect-ratio:1/1) 18.3vw, max(14.7vw,calc(27.2vw - 185px),13.7vh)');
   const flow=read('request-flow.mjs');
   assert.ok(flow.includes("${picks.map(item=>castTile(a,item,!!MODEL_LINES[item.id]?.fits.includes(a.kind),true)).join('')}"),'the four beside the big portrait');
-  assert.ok(flow.includes(".map(item=>castTile(a,item,fit(item))).join('')}"),'the 21-model wall keeps the casting photo alone — its boxes are small enough');
+  assert.ok(flow.includes(".map(item=>castTile(a,item,fit(item))).join('')}"),'the 29-model wall keeps the casting photo alone — its boxes are small enough');
 });
 
 test('pointing at a candidate previews them; leaving the candidates puts back what was chosen (「추천해 주세요」 no longer stays on that person)',()=>{

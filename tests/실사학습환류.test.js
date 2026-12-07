@@ -928,3 +928,63 @@ test('GE7 · GE8 — 포맷은 오팔린포맷 → 포맷 차례로 등록된 �
     assert.equal(환류.실사편인가(이름, path.join(p.폴더, 이름)), 영상기준.실사편인가(path.join(p.폴더, 이름)), 이름);
   }
 });
+
+test('원커맨드 마감 — 매니페스트의 publishedVideo · deliveryMp4 · master 해시를 모두 확정 해시와 견주고 publishedVideo 맞음을 가장 먼저 고른다', (t) => {
+  const p = 판(t);
+  const 확정 = 'c'.repeat(64);
+  const 확인 = { 결과: '통과', 파일: [{ 경로: '게시/01-ig-fb-mn/video.mp4', sha256: 확정 }] };
+  // 가: 음량 마감 게시본(publishedVideo)만 확정 해시와 맞음 — 납품 MP4 해시는 다르다(음량 마감 전 판) → 마감 편으로 센다
+  p.쓰기('LAB_오팔린가_mn_20261201/게시/최종확인.json', 확인);
+  p.쓰기('LAB_오팔린가_mn_20261201/vfx_마감/납품_매니페스트.json', { generatedAt: '2026-12-01T00:00:00Z', ae: { warningsCount: 0 }, cacheGuard: { status: 'ok' }, readyForReview: true,
+    files: { master: { sha256: 'd'.repeat(64) }, deliveryMp4: { sha256: 'b'.repeat(64), bytes: 2e6 }, publishedVideo: { file: 'video.mp4', sha256: 확정, bytes: 3e6 } } });
+  // 나: publishedVideo 칸이 없던 옛 매니페스트 — 납품 MP4 해시가 확정과 같으면 그대로 맞음(하위 호환)
+  p.쓰기('LAB_오팔린나_mn_20261202/게시/최종확인.json', 확인);
+  p.쓰기('LAB_오팔린나_mn_20261202/vfx_마감/납품_매니페스트.json', { ae: { warningsCount: 0 }, cacheGuard: { status: 'ok' }, readyForReview: true, files: { deliveryMp4: { sha256: 확정, bytes: 1e6 } } });
+  // 다: 세 해시 모두 다름 → 보류(세지 않음)
+  p.쓰기('LAB_오팔린다_mn_20261203/게시/최종확인.json', 확인);
+  p.쓰기('LAB_오팔린다_mn_20261203/vfx_마감/납품_매니페스트.json', { cacheGuard: { status: 'ok' }, readyForReview: true, files: { master: { sha256: 'e'.repeat(64) }, deliveryMp4: { sha256: 'b'.repeat(64) }, publishedVideo: { sha256: 'f'.repeat(64) } } });
+  const r = p.모으기();
+  assert.equal(r.어도비마감통계.마감편수, 2);
+  assert.equal(r.어도비마감통계.AE경고0건율, 1);
+
+  // 차례: 같은 편에 publishedVideo가 맞는 매니페스트(이른 시각)와 deliveryMp4가 맞는 매니페스트(늦은 시각)가 있으면 publishedVideo 쪽
+  const 폴더 = path.join(p.폴더, 'LAB_차례_20261204');
+  const 쓰기 = (이름, 값) => { const f = path.join(폴더, 이름); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(값)); return f; };
+  const 게시맞음 = 쓰기('a/납품_매니페스트.json', { generatedAt: '2026-12-04T01:00:00Z', files: { deliveryMp4: { sha256: 'b'.repeat(64) }, publishedVideo: { sha256: 확정 } } });
+  const 납품맞음 = 쓰기('b/납품_매니페스트.json', { generatedAt: '2026-12-04T09:00:00Z', files: { deliveryMp4: { sha256: 확정 } } });
+  const 마스터맞음 = 쓰기('c/납품_매니페스트.json', { generatedAt: '2026-12-04T10:00:00Z', files: { master: { sha256: 확정 } } });
+  assert.equal(환류.매니페스트고르기([납품맞음, 게시맞음, 마스터맞음], [확정]).파일, 게시맞음);
+  assert.equal(환류.매니페스트고르기([마스터맞음, 납품맞음], [확정]).파일, 납품맞음);
+  assert.equal(환류.매니페스트고르기([마스터맞음], [확정]).파일, 마스터맞음);
+  // 앞 12자리 줄임 해시도 맞음으로 본다
+  assert.equal(환류.매니페스트고르기([게시맞음], [확정.slice(0, 12)]).파일, 게시맞음);
+  // 해시를 하나라도 적은 매니페스트가 모두 다르면 보류(시각으로 고르지 않음)
+  assert.equal(환류.매니페스트고르기([게시맞음], ['9'.repeat(64)]).보류, true);
+});
+
+test('원커맨드 마감 — 저장소의 오팔린 인사 편 납품 매니페스트는 publishedVideo가 최종확인 해시와 맞아 마감 편으로 잡힌다', () => {
+  const 편 = path.join(__dirname, '..', 'docs', '마케팅', 'LAB_오팔린인사_mn_20261207');
+  const 매 = path.join(편, 'vfx_마감', '납품_매니페스트.json');
+  const 값 = JSON.parse(fs.readFileSync(매, 'utf8'));
+  const 확인 = JSON.parse(fs.readFileSync(path.join(편, '게시', '최종확인.json'), 'utf8'));
+  const 확정 = 확인.파일.map((x) => x.sha256);
+  assert.equal(값.files.publishedVideo.file, 'video.mp4');
+  // 파일 이름과 해시를 짝지어 본다 — 최종확인의 video.mp4 항목 해시가 publishedVideo 해시와 같아야 한다(GB11)
+  const 짝 = 확인.파일.filter((x) => String(x.경로 || '').split(/[\\/]/).pop() === 값.files.publishedVideo.file);
+  assert.equal(짝.length, 1, '최종확인에 video.mp4 항목이 하나 있다');
+  assert.equal(짝[0].sha256, 값.files.publishedVideo.sha256, 'publishedVideo는 최종확인을 통과한 게시 영상(video.mp4)과 같다');
+  assert.equal(환류.매니페스트고르기([매], 확정).파일, 매);
+});
+
+test('Fable 설계 검토 #5 · GB11 — 편틀 · 은행 폴더(LAB_오팔린틀 · LAB_손글씨이름틀 · …은행)는 이름 · 매니페스트가 있어도 실사 편으로 세지 않는다', (t) => {
+  const p = 판(t);
+  p.쓰기('LAB_오팔린인사_mn_20261207/게시/준비.json', { 형식: '오팔린실사' });
+  p.쓰기('LAB_오팔린틀/틀/새편.mjs', '//');
+  p.쓰기('LAB_오팔린틀/게시/준비.json', { 형식: '오팔린실사', 실사: true });
+  p.쓰기('LAB_손글씨이름틀/틀/remotion/package.json', '{}');
+  p.쓰기('PULSE_소품은행/납품_매니페스트.json', { readyForReview: true });
+  assert.deepEqual(환류.편목록(p.폴더), ['LAB_오팔린인사_mn_20261207']);
+  assert.equal(환류.실사편인가('LAB_오팔린틀', path.join(p.폴더, 'LAB_오팔린틀')), false);
+  const r = p.모으기();
+  assert.ok(!JSON.stringify(r).includes('LAB_오팔린틀'), '수집 결과 어디에도 편틀 폴더가 없다');
+});

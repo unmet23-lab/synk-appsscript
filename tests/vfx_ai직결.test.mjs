@@ -49,7 +49,11 @@ const assertBt709 = (v, label) => {
   assert.equal(v.color_space, 'bt709', `${label} color_space`);
   assert.equal(v.color_primaries, 'bt709', `${label} color_primaries`);
   assert.equal(v.color_transfer, 'bt709', `${label} color_transfer`);
-  assert.equal(v.color_range, 'tv', `${label} color_range`);
+  if (v.codec_name === 'prores') {
+    assert.ok(v.color_range === 'tv' || v.color_range === undefined || v.color_range === 'unknown', `${label} color_range: ${v.color_range}`);
+  } else {
+    assert.equal(v.color_range, 'tv', `${label} color_range`);
+  }
 };
 
 // ── 작은 PNG 작성기(8비트 RGBA) ──
@@ -140,8 +144,13 @@ test('AI 직결: 패스 없이 계획을 검증하고 32bpc · Rec.709 선형 ·
   const aiBody = jsx.slice(jsx.indexOf('var C = DATA.comp, E = DATA.effects, L = DATA.look'));
   assert.ok(!/addCamera\(|importFootage\([^)]*, true,|cPos\.setValuesAtTimes/.test(aiBody), 'AI 직결 본문은 시퀀스 임포트 · 카메라 단계를 쓰지 않는다');
   assert.ok(jsx.indexOf('proj.bitsPerChannel = C.bitsPerChannel') < jsx.indexOf('proj.workingSpace = C.workingSpace'), '색 깊이 다음에 작업공간');
-  // 그레인은 엔드카드 · 비네팅보다 뒤에 추가되어 컴프 맨 위에 놓인다
-  assert.ok(jsx.indexOf('"LOOK_그레인"') > jsx.indexOf('"비네팅"') && jsx.indexOf('"LOOK_그레인"') > jsx.indexOf('ENDCARD_벡터'));
+  // 그레인은 비네팅보다 뒤(위)에 놓이고, 기본은 엔드카드보다 먼저 추가되어 엔드카드 아래에 깔린다(overEndcard: true일 때만 엔드카드 위)
+  const grainDefault = jsx.indexOf('if (L.grain && L.grain.overEndcard !== true) { addGrainLook(); }');
+  const grainOver = jsx.indexOf('if (L.grain && L.grain.overEndcard === true) { addGrainLook();');
+  assert.ok(jsx.indexOf('"LOOK_그레인"') > jsx.indexOf('"비네팅"') && grainDefault > jsx.indexOf('"비네팅"'));
+  assert.ok(grainDefault > 0 && grainDefault < jsx.indexOf('ENDCARD_벡터') && grainOver > jsx.indexOf('"ENDCARD_부제"'));
+  assert.equal(jsx.split('"LOOK_그레인"').length - 1, 1, '그레인 블록은 한 번만 쓴다');
+  assert.equal(d0(v).look.grain.overEndcard, false, 'overEndcard 기본값 false');
   // 룩 스택 화질 보정(AE 2027 한국어 실전 렌더 육안 검수): 로케일 불변 matchName · 그레인 최종 출력 · 폴백 단색 노이즈
   for (const needle of [
     'setParam(expo, ["ADBE Exposure2-0003", "Exposure", "노출"]',
@@ -427,6 +436,111 @@ test('납품 프로파일: delivery · review(H.264) · master(ProRes 422 HQ .mo
   assert.ok(!tagged[tagged.indexOf('-vf') + 1].includes('in_color_matrix'), '태그가 있는 원본은 원본 태그를 따른다');
   const yArgs = buildEncodeArgs({ input: master, output: path.join(dir, 'o.mp4'), src: { width: 1920, height: 1080, pixFmt: 'rgb24', hasAudio: false }, profile: 'youtube4k' });
   assert.match(yArgs[yArgs.indexOf('-vf') + 1], /^scale=3840:2160:flags=lanczos:out_color_matrix=bt709:out_range=tv,setparams=[^,]+,setsar=1$/);
+  // QuickTime .mov(ProRes)는 +write_colr를 붙이고, FFmpeg 6.1 ffprobe의 ProRes color_range 미지정만 허용(pc 거부 · H.264 미지정 거부)
+  const mArgs = buildEncodeArgs({ input: master, output: path.join(dir, 'o.mov'), src: { width: 64, height: 112, pixFmt: 'yuv422p10le', hasAudio: false }, profile: 'master' });
+  assert.equal(mArgs[mArgs.indexOf('-movflags') + 1], '+faststart+write_colr');
+  assert.equal(args[args.indexOf('-movflags') + 1], '+faststart');
+  assert.equal(isBt709Probe({ videoCodec: 'prores', colorSpace: 'bt709', colorPrimaries: 'bt709', colorTransfer: 'bt709', colorRange: null }), true);
+  assert.equal(isBt709Probe({ videoCodec: 'prores', colorSpace: 'bt709', colorPrimaries: 'bt709', colorTransfer: 'bt709', colorRange: 'pc' }), false);
+  assert.equal(isBt709Probe({ videoCodec: 'h264', colorSpace: 'bt709', colorPrimaries: 'bt709', colorTransfer: 'bt709', colorRange: null }), false);
+});
+
+const d0 = (v) => v.data;
+
+/**
+ * 모의 AE: JSX_AI_BODY의 그레인 · 엔드카드 구간만 실제로 돌려 main 컴프 레이어 스택(위 → 아래 이름 목록)을 얻는다.
+ * AE처럼 layers.add · addSolid · addText는 새 레이어를 맨 위(1번)에 놓는다.
+ */
+function simulateGrainEndcardStack(jsx, DATA) {
+  const from = jsx.indexOf('  var addGrainLook = function () {');
+  const marker = 'if (L.grain && L.grain.overEndcard === true) { addGrainLook();';
+  const to = jsx.indexOf('\n', jsx.indexOf(marker));
+  assert.ok(from > 0 && to > from, '그레인 · 엔드카드 구간을 찾지 못함');
+  const any = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : any), apply: () => any, set: () => true });
+  const stack = [];
+  const layer = (name) => {
+    const o = { name };
+    const px = new Proxy(o, { get: (t, k) => (k in t ? t[k] : any), set: (t, k, val) => { t[k] = val; return true; } });
+    stack.unshift(px);
+    return px;
+  };
+  const main = { layers: { addSolid: (c, name) => layer(name), add: (item) => layer(item.name), addText: () => layer('텍스트') } };
+  const ctx = {
+    DATA, C: DATA.comp, E: DATA.effects || {}, L: DATA.look || {}, main, inner: main, folder: any, nulls: {},
+    AlphaMode: any, BlendingMode: any, ParagraphJustification: any, Math,
+    importFootage: (p, name) => new Proxy({ name }, { get: (t, k) => (k in t ? t[k] : any), set: () => true }),
+    tr: () => any, addEffect: () => any, setParam: () => {}, say: () => {}, warn: () => {}, keysLinear: () => {},
+  };
+  vm.runInNewContext(jsx.slice(from, to), ctx);
+  return stack.map((l) => l.name);
+}
+
+test('AI 직결 엔드카드: 기본은 그레인 아래에 깔리지 않게 ENDCARD_로고 · ENDCARD_부제가 그레인 위에 얹히고, overEndcard: true일 때만 그레인이 최상단', () => {
+  const dir = tmp('endcard-grain');
+  fs.writeFileSync(path.join(dir, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
+  const build = (over) => {
+    const planPath = makeAiProject(dir, (p) => {
+      p.endcard = { file: 'logo.svg', startSec: 0, fadeInSec: 0, subtitle: 'SYNK' };
+      if (over !== undefined) p.look.grain.overEndcard = over;
+      return p;
+    });
+    const jsx = buildJsx(loadContext({ planPath, outDir: path.join(dir, 'out') }));
+    const v = validateJsx(jsx, { mode: 'ai-direct' });
+    assert.equal(v.ok, true, v.errors.join('\n'));
+    return { jsx, data: v.data };
+  };
+
+  const base = build(undefined);
+  assert.equal(base.data.look.grain.overEndcard, false);
+  const s0 = simulateGrainEndcardStack(base.jsx, base.data);
+  assert.deepEqual(s0, ['ENDCARD_부제', 'ENDCARD_로고', 'LOOK_그레인_오버레이', 'LOOK_그레인'], '기본: 엔드카드가 그레인 위');
+  const sFalse = simulateGrainEndcardStack(build(false).jsx, build(false).data);
+  assert.deepEqual(sFalse, s0);
+
+  const over = build(true);
+  assert.equal(over.data.look.grain.overEndcard, true);
+  const s1 = simulateGrainEndcardStack(over.jsx, over.data);
+  assert.deepEqual(s1, ['LOOK_그레인_오버레이', 'LOOK_그레인', 'ENDCARD_부제', 'ENDCARD_로고'], 'overEndcard: 그레인이 엔드카드 위(최상단)');
+
+  // 그레인이 꺼져 있으면 어느 쪽에도 그레인 레이어가 없다
+  const off = build(undefined);
+  off.data.look = { ...off.data.look }; delete off.data.look.grain;
+  assert.deepEqual(simulateGrainEndcardStack(off.jsx, off.data), ['ENDCARD_부제', 'ENDCARD_로고']);
+
+  // 불리언이 아니면 검증 오류
+  for (const bad of ['true', 1, null]) {
+    const planPath = makeAiProject(dir, (p) => { p.look.grain.overEndcard = bad; return p; });
+    assert.throws(() => loadContext({ planPath, outDir: path.join(dir, 'out') }), (e) => e instanceof VfxError && /overEndcard는 true 또는 false/.test(String(e.message) + JSON.stringify(e.problems || [])), `overEndcard ${JSON.stringify(bad)}`);
+  }
+});
+
+test('납품 5종 프로필 BT.709 정밀도: 순녹색 RGB(0,255,0)가 모두 colorVerified · Y≈173이고, 풀레인지(yuvj420p · pc) 입력도 tv · bt709로 정규화된다', () => {
+  const dir = tmp('five');
+  const green = path.join(dir, 'green.mov');
+  ff(['-f', 'lavfi', '-i', 'color=c=0x00FF00:s=64x64:r=24:d=0.25', '-vf', 'format=rgb24', '-c:v', 'png', green]);
+  const full = path.join(dir, 'full.mp4');
+  ff(['-f', 'lavfi', '-i', 'color=c=0x00FF00:s=64x64:r=24:d=0.25', '-vf', 'format=yuvj420p', '-color_range', 'pc', '-c:v', 'libx264', '-preset', 'ultrafast', full]);
+  const fullIn = probeV(full);
+  assert.ok(fullIn.pix_fmt === 'yuvj420p' || fullIn.color_range === 'pc', `풀레인지 입력: ${JSON.stringify(fullIn)}`);
+  const ext = (profile) => PROFILES[profile].ext;
+  const opts = (profile) => (profile === 'youtube4k' ? { profile, presetOverride: 'ultrafast' } : { profile });
+  assert.deepEqual(Object.keys(PROFILES).sort(), ['alpha', 'delivery', 'master', 'review', 'youtube4k']);
+  for (const profile of Object.keys(PROFILES)) {
+    const g = encodeDeliveryMp4(green, path.join(dir, `g_${profile}${ext(profile)}`), opts(profile));
+    assert.equal(g.colorVerified, true, `${profile} 순녹색 colorVerified`);
+    assertBt709(probeV(g.outPath), `${profile} 순녹색`);
+    const y = meanLumaY(g.outPath, g.probe.width, g.probe.height);
+    assert.ok(y !== null && Math.abs(y - BT709_GREEN_Y) <= 3, `${profile} BT.709 Y ${y}(BT.601 오변환이면 ≈145)`);
+
+    const f = encodeDeliveryMp4(full, path.join(dir, `f_${profile}${ext(profile)}`), opts(profile));
+    assert.equal(f.colorVerified, true, `${profile} 풀레인지 colorVerified`);
+    assertBt709(probeV(f.outPath), `${profile} 풀레인지 정규화`);
+    assert.notEqual(f.probe.colorRange, 'pc', `${profile} 출력이 pc 풀레인지로 남지 않는다`);
+    assert.ok(!/^yuvj/.test(f.probe.pixFmt || ''), `${profile} 출력에 yuvj 픽셀 형식이 남지 않는다: ${f.probe.pixFmt}`);
+    const yf = meanLumaY(f.outPath, f.probe.width, f.probe.height);
+    assert.ok(yf !== null && Math.abs(yf - BT709_GREEN_Y) <= 3, `${profile} 풀레인지 → tv 범위 Y ${yf}`);
+  }
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => n.includes('.tmp')), []);
 });
 
 test('BT.709 행렬 실측: RGB 순녹색이 납품 H.264에서 Y≈173(BT.709)이고, 행렬을 안 박은 기본 변환(BT.601 ≈145)과 구별된다', () => {

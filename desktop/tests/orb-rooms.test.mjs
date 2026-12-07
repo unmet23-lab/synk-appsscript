@@ -2,7 +2,7 @@
 // 가짜 구독 다리로 부른 것을 적고, 두 번 누르기의 막이(0.6초 · 10초), 묶음과 초점 요청, 저장, 로그인 단계, 계정이 바뀐 뒤 늦은 답 버리기를 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOrbRooms, ROOM_TIMING, ASIDE_ROOMS, ROOM_BUSY_SAY, CREDIT_READING_SAY, CREDIT_LOGIN_FIRST_SAY, UNIFIED_BK_TIMEOUT_MS, UNIFIED_SAY } from '../renderer/orb-rooms.mjs';
+import { createOrbRooms, ROOM_TIMING, ASIDE_ROOMS, ROOM_BUSY_SAY, CREDIT_READING_SAY, CREDIT_LOGIN_FIRST_SAY, UNIFIED_BK_TIMEOUT_MS, UNIFIED_BK_READ_TIMEOUT_MS, UNIFIED_SAY } from '../renderer/orb-rooms.mjs';
 import { CODE_SAY } from '../renderer/solio-rooms.mjs';
 import { tokenDay } from '../renderer/subscriptions-tokens.mjs';
 
@@ -1523,7 +1523,7 @@ const BK_RUN = () => BAK({ phase: 'running' });
 const BK_DONE = () => ({ ...BAK({ phase: 'done', current: '0.9.1', available: null }), engine: { installed: true, version: '0.9.1' } });
 // Windows 설치기가 엔진을 .old로 바꾸는 사이의 판: 엔진이 잠시 없다고 읽힌다
 const BK_GONE = () => ({ ok: true, available: true, engine: { installed: false, version: null }, feed: { state: 'available', version: '0.9.1' }, update: { available: '0.9.1', current: '0.9.0', phase: 'idle', code: null } });
-function uniRooms({ app = APP_NEW, bk = BAK(), platform = 'win32', confirm = true, bkResult = () => Promise.resolve({ ok: true }), download = null, refreshing = null, now = () => NOW } = {}) {
+function uniRooms({ app = APP_NEW, bk = BAK(), platform = 'win32', confirm = true, bkResult = () => Promise.resolve({ ok: true }), download = null, refreshing = null, now = () => NOW, readBackup = null } = {}) {
   const calls = [], listeners = new Set(), timers = [];
   let appState = { ...app }, bkState = bk, confirmAnswer = confirm;
   const emit = patch => { appState = { ...appState, ...patch }; for (const fn of [...listeners]) fn({ ...appState }); };
@@ -1535,7 +1535,7 @@ function uniRooms({ app = APP_NEW, bk = BAK(), platform = 'win32', confirm = tru
     confirmInstall: () => { calls.push('confirmInstall'); return Promise.resolve(confirmAnswer); },
     onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); },
   };
-  const pc = { updates, environment: () => ({ platform, version: '0.5.37' }), backupUpdate: () => { calls.push('backupUpdate'); return bkResult(); }, getBackup: () => bkState, ...(refreshing ? { backupRefreshing: refreshing } : {}) };
+  const pc = { updates, environment: () => ({ platform, version: '0.5.37' }), backupUpdate: () => { calls.push('backupUpdate'); return bkResult(); }, getBackup: () => bkState, ...(refreshing ? { backupRefreshing: refreshing } : {}), ...(readBackup ? { readBackup: () => { calls.push('readBackup'); return readBackup(); } } : {}) };
   const setTimer = (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; };
   const clearTimer = t => { if (t) t.cleared = true; };
   const rooms = createOrbRooms({ pc, changed: () => {}, setTimer, clearTimer, now });
@@ -1817,4 +1817,282 @@ test('한 번에 업데이트 (경계 · 카본 A4 · A5 · A6 · A7): auto-read
   bothFail.setBk(BAK({ phase: 'error', code: 'UPDATE_FAILED' })); await settle();
   assert.equal(bothFail.rooms.unifiedUpdating(), false);
   assert.equal(bothFail.live(), UNIFIED_SAY.bothFailed);
+});
+
+/* ── Fable solio-unified-update-v4-20261207 F2: 창을 숨긴 동안 끝난 자동 백업을 10분 시계가 실패로 보지 않는다 ── */
+test('F2: when the 10 minute timer fires, one forced backup read that shows the new version finishes the run instead of a timeout', async () => {
+  // both: 솔리오를 다 받은 뒤 시계가 돌면 강제 읽기의 완료 판으로 솔리오 설치까지 잇는다
+  const both = uniRooms({ readBackup: () => Promise.resolve(BK_DONE()) });
+  both.rooms.open('settings'); await settle();
+  await both.press('update-all'); await settle();
+  both.emit({ state: 'ready' }); await settle();
+  assert.ok(!both.calls.includes('readBackup'), 'nothing is read before the timer');
+  both.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+  assert.deepEqual(both.calls.filter(c => c === 'readBackup'), ['readBackup'], 'read once');
+  assert.deepEqual(both.calls.filter(c => ['confirmInstall', 'install'].includes(c)), ['confirmInstall', 'install'], 'goes on to install Solio');
+  assert.notEqual(both.live(), UNIFIED_SAY.bkTimeout);
+  // backup: 완료 판이면 빈 알림으로 끝낸다
+  const bk = uniRooms({ app: { state: 'current', currentVersion: '0.5.37' }, readBackup: () => Promise.resolve(BK_DONE()) });
+  bk.rooms.open('settings'); await settle();
+  await bk.press('update-all'); await settle();
+  bk.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+  assert.equal(bk.rooms.unifiedUpdating(), false);
+  assert.equal(bk.live(), '');
+});
+
+test('F2: a forced read that is still running or installing, empty, refused or throwing ends in the timeout notice as before', async () => {
+  const answers = {
+    running: () => Promise.resolve(BK_RUN()),
+    installing: () => Promise.resolve(BAK({ phase: 'installing' })),
+    null: () => Promise.resolve(null),
+    refused: () => Promise.resolve({ ok: false }),
+    throws: () => Promise.reject(new Error('read failed')),
+    sync: () => { throw new Error('sync throw'); },
+  };
+  for (const [how, readBackup] of Object.entries(answers)) {
+    const h = uniRooms({ app: { state: 'current', currentVersion: '0.5.37' }, readBackup });
+    h.rooms.open('settings'); await settle();
+    await h.press('update-all'); await settle();
+    h.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+    assert.deepEqual(h.calls.filter(c => c === 'readBackup'), ['readBackup'], how);
+    assert.equal(h.rooms.unifiedUpdating(), false, how);
+    assert.equal(h.live(), UNIFIED_SAY.bkTimeout, how);
+  }
+  // both에서도 같다. 자동 백업이 실패했으므로 솔리오를 끄지 않는다
+  const b = uniRooms({ readBackup: () => Promise.resolve(BK_RUN()) });
+  b.rooms.open('settings'); await settle();
+  await b.press('update-all'); await settle();
+  b.emit({ state: 'ready' }); await settle();
+  b.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+  assert.equal(b.rooms.unifiedUpdating(), false);
+  assert.ok(!b.calls.includes('install') && !b.calls.includes('confirmInstall'));
+  assert.equal(b.live(), UNIFIED_SAY.bkTimeout);
+});
+
+test('F2: a forced read answered after accountChanged or reset is dropped', async () => {
+  for (const how of ['accountChanged', 'reset']) {
+    let answer;
+    const h = uniRooms({ readBackup: () => new Promise(r => { answer = r; }) });
+    h.rooms.open('settings'); await settle();
+    await h.press('update-all'); await settle();
+    h.emit({ state: 'ready' }); await settle();
+    h.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+    assert.equal(typeof answer, 'function', how + ': the read is waiting');
+    h.rooms[how]();
+    answer(BK_DONE()); await settle();
+    assert.equal(h.rooms.unifiedUpdating(), false, how);
+    assert.ok(!h.calls.includes('confirmInstall') && !h.calls.includes('install'), how + ': nothing installs');
+    if (how === 'reset') { h.rooms.open('settings'); await settle(); }
+    assert.equal(h.live(), '', how + ': no timeout notice either');
+  }
+});
+
+/* ── Fable solio-unified-update-v4-20261207 F3: 설정 방을 닫은 동안 끝난 통합 업데이트의 안내 글을 다시 열어도 본다 ── */
+test('F3: a unified update that fails while settings is closed keeps its notice on reopen until the next check or update', async () => {
+  // app: 받기가 available을 돌려줘 실패로 끝난 때(appOnlyFailed)
+  let release;
+  const a = uniRooms({ bk: BK_CUR(), download: () => new Promise(r => { release = () => r({ ...APP_NEW }); }) });
+  a.rooms.open('settings'); await settle();
+  await a.press('update-all'); await settle();
+  a.rooms.close();
+  release(); await settle();
+  assert.equal(a.rooms.unifiedUpdating(), false);
+  a.rooms.open('settings'); await settle();
+  assert.equal(a.live(), UNIFIED_SAY.appOnlyFailed, 'the notice is back on reopen');
+  a.rooms.close(); a.rooms.open('settings'); await settle();
+  assert.equal(a.live(), UNIFIED_SAY.appOnlyFailed, 'and stays across another close and open');
+  await a.press('update-check'); await settle();
+  a.rooms.close(); a.rooms.open('settings'); await settle();
+  assert.equal(a.live(), '', 'update-check clears it');
+
+  // both: 10분 시계로 자동 백업 완료를 확인하지 못한 때(bkTimeout). 다음 「솔리오만 먼저 설치」가 지운다
+  const t = uniRooms();
+  t.rooms.open('settings'); await settle();
+  await t.press('update-all'); await settle();
+  t.rooms.close();
+  t.emit({ state: 'ready' }); await settle();
+  t.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+  assert.equal(t.rooms.unifiedUpdating(), false);
+  t.rooms.open('settings'); await settle();
+  assert.equal(t.live(), UNIFIED_SAY.bkTimeout);
+  t.rooms.close(); t.rooms.open('settings'); await settle();
+  assert.equal(t.live(), UNIFIED_SAY.bkTimeout);
+  await t.press('update-install'); await settle();
+  assert.ok(t.calls.includes('install'));
+  t.rooms.close(); t.rooms.open('settings'); await settle();
+  assert.notEqual(t.live(), UNIFIED_SAY.bkTimeout, 'update-install clears it');
+
+  // both: 자동 백업은 끝났지만 솔리오를 받지 못한 때(appFailed). 다음 한 번에 업데이트가 지운다
+  let fail;
+  const f = uniRooms({ download: () => new Promise(r => { fail = () => r({ ok: false, code: 'UPDATE_NETWORK_FAILED' }); }) });
+  f.rooms.open('settings'); await settle();
+  await f.press('update-all'); await settle();
+  f.rooms.close();
+  f.setBk(BK_DONE()); fail(); await settle();
+  assert.equal(f.rooms.unifiedUpdating(), false);
+  f.rooms.open('settings'); await settle();
+  assert.equal(f.live(), UNIFIED_SAY.appFailed);
+  f.rooms.close(); f.rooms.open('settings'); await settle();
+  assert.equal(f.live(), UNIFIED_SAY.appFailed);
+  await f.press('update-all'); await settle();
+  f.rooms.close(); f.rooms.open('settings'); await settle();
+  assert.notEqual(f.live(), UNIFIED_SAY.appFailed, 'update-all clears it');
+});
+
+test('F3: update-download and backup-engine-update also clear a kept notice', async () => {
+  // update-download: 한 번에 업데이트가 실패로 끝난 뒤 솔리오만 따로 받는다
+  let release;
+  const d = uniRooms({ bk: BK_CUR(), download: () => new Promise(r => { release = () => r({ ...APP_NEW }); }) });
+  d.rooms.open('settings'); await settle();
+  await d.press('update-all'); await settle();
+  d.rooms.close(); release(); await settle();
+  d.rooms.open('settings'); await settle();
+  assert.equal(d.live(), UNIFIED_SAY.appOnlyFailed);
+  const pressed = d.press('update-download');
+  assert.equal(d.live(), '', 'cleared as soon as the download starts');
+  release(); await pressed; await settle();
+  d.rooms.close(); d.rooms.open('settings'); await settle();
+  assert.notEqual(d.live(), UNIFIED_SAY.appOnlyFailed, 'update-download clears it');
+  // backup-engine-update: 자동 백업만 따로 올린다
+  const b = uniRooms({ app: { state: 'current', currentVersion: '0.5.37' } });
+  b.rooms.open('settings'); await settle();
+  await b.press('update-all'); await settle();
+  b.rooms.close();
+  b.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+  b.rooms.open('settings'); await settle();
+  assert.equal(b.live(), UNIFIED_SAY.bkTimeout);
+  await b.press('backup-engine-update'); await settle();
+  b.rooms.close(); b.rooms.open('settings'); await settle();
+  assert.equal(b.live(), '', 'backup-engine-update clears it');
+});
+
+test('F3: accountChanged and reset drop both the shown update notice and the kept one', async () => {
+  for (const how of ['accountChanged', 'reset']) {
+    const h = uniRooms({ app: { state: 'current', currentVersion: '0.5.37' } });
+    h.rooms.open('settings'); await settle();
+    await h.press('update-all'); await settle();
+    h.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+    assert.equal(h.live(), UNIFIED_SAY.bkTimeout, how);
+    h.rooms[how]();
+    if (how === 'accountChanged') assert.equal(h.live(), '', how + ': the open room loses it');
+    h.rooms.close(); h.rooms.open('settings'); await settle();
+    assert.equal(h.live(), '', how + ': and it does not come back on reopen');
+  }
+});
+
+/* ── Fable 최종 검수 P2-1: 남겨 둔 안내의 원인이 저절로 풀리면 안내도 거둔다 ── */
+test('P2-1: a kept bkTimeout notice goes away when the backup install finishes late, open or closed', async () => {
+  // both, 설정 방이 열린 채: 늦은 완료 판이 오면 바로 지운다
+  const t = uniRooms();
+  t.rooms.open('settings'); await settle();
+  await t.press('update-all'); await settle();
+  t.emit({ state: 'ready' }); await settle();
+  t.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+  assert.equal(t.live(), UNIFIED_SAY.bkTimeout);
+  t.setBk(BK_DONE()); await settle();
+  assert.equal(t.live(), '', 'cleared in the open room');
+  assert.ok(!t.say().includes('확인하지 못했'), 'say does not speak of the timeout either');
+  t.rooms.close(); t.rooms.open('settings'); await settle();
+  assert.equal(t.live(), '', 'and it does not come back on reopen');
+  // backup, 설정 방이 닫힌 채: 다시 열면 없다
+  const b = uniRooms({ app: { state: 'current', currentVersion: '0.5.37' } });
+  b.rooms.open('settings'); await settle();
+  await b.press('update-all'); await settle();
+  b.rooms.close();
+  b.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+  b.setBk(BK_DONE()); await settle();
+  b.rooms.open('settings'); await settle();
+  assert.equal(b.live(), '');
+});
+
+test('P2-1: a kept app failure notice goes away when the app moves on by itself, but not on a later backup done', async () => {
+  // app: appOnlyFailed 뒤 본체가 스스로 받아 둠(ready)
+  let release;
+  const a = uniRooms({ bk: BK_CUR(), download: () => new Promise(r => { release = () => r({ ...APP_NEW }); }) });
+  a.rooms.open('settings'); await settle();
+  await a.press('update-all'); await settle();
+  a.rooms.close(); release(); await settle();
+  a.rooms.open('settings'); await settle();
+  assert.equal(a.live(), UNIFIED_SAY.appOnlyFailed);
+  a.rooms.close();
+  a.emit({ state: 'ready' }); await settle();
+  a.rooms.open('settings'); await settle();
+  assert.equal(a.live(), '', 'appOnlyFailed is gone once the app is ready');
+  // both: 자동 백업은 끝났고 앱만 실패(appFailed). 백업 완료 판이 또 와도 남고, 앱이 최신이 되면 거둔다
+  let fail;
+  const f = uniRooms({ download: () => new Promise(r => { fail = () => r({ ok: false, code: 'UPDATE_NETWORK_FAILED' }); }) });
+  f.rooms.open('settings'); await settle();
+  await f.press('update-all'); await settle();
+  f.rooms.close();
+  f.setBk(BK_DONE()); fail(); await settle();
+  f.setBk(BK_DONE()); await settle();
+  f.rooms.open('settings'); await settle();
+  assert.equal(f.live(), UNIFIED_SAY.appFailed, 'a backup done does not clear an app failure');
+  f.setBk(BK_DONE()); await settle();
+  assert.equal(f.live(), UNIFIED_SAY.appFailed, 'not even in the open room');
+  f.rooms.close();
+  f.emit({ state: 'current', latestVersion: '0.5.38', currentVersion: '0.5.38' }); await settle();
+  f.rooms.open('settings'); await settle();
+  assert.equal(f.live(), '', 'appFailed is gone once the app is current');
+});
+
+test('P2-1: a draft notice stays while the app is ready and goes once it opens or is current', async () => {
+  // draftApp: 앱이 ready인 동안은 남고 opening이면 거둔다
+  const d = uniRooms({ bk: BK_CUR(), confirm: false });
+  d.rooms.open('settings'); await settle();
+  await d.press('update-all'); await settle();
+  d.emit({ state: 'ready' }); await settle();
+  assert.equal(d.live(), UNIFIED_SAY.draftApp);
+  d.rooms.close(); d.rooms.open('settings'); await settle();
+  assert.equal(d.live(), UNIFIED_SAY.draftApp, 'kept while ready');
+  d.rooms.close();
+  d.emit({ state: 'opening' }); await settle();
+  d.rooms.open('settings'); await settle();
+  assert.equal(d.live(), '', 'gone once opening');
+  // draftBoth: 백업 완료 판이 또 와도 남고, 앱이 최신이 되면 거둔다
+  const b = uniRooms({ confirm: false });
+  b.rooms.open('settings'); await settle();
+  await b.press('update-all'); await settle();
+  b.emit({ state: 'ready' }); b.setBk(BK_DONE()); await settle();
+  assert.equal(b.rooms.unifiedUpdating(), false);
+  assert.equal(b.live(), UNIFIED_SAY.draftBoth);
+  b.rooms.close(); b.setBk(BK_DONE()); b.rooms.open('settings'); await settle();
+  assert.equal(b.live(), UNIFIED_SAY.draftBoth, 'kept while ready and after another backup done');
+  b.rooms.close();
+  b.emit({ state: 'current', latestVersion: '0.5.38', currentVersion: '0.5.38' }); await settle();
+  b.rooms.open('settings'); await settle();
+  assert.equal(b.live(), '', 'gone once current');
+});
+
+/* ── Fable 최종 검수 P2-2: 10분 시계의 강제 읽기가 끝내 답하지 않아도 15초 뒤에 풀린다 ── */
+test('P2-2: a forced read that never answers ends in the timeout notice after UNIFIED_BK_READ_TIMEOUT_MS', async () => {
+  assert.equal(UNIFIED_BK_READ_TIMEOUT_MS, 15000);
+  const h = uniRooms({ app: { state: 'current', currentVersion: '0.5.37' }, readBackup: () => new Promise(() => {}) });
+  h.rooms.open('settings'); await settle();
+  await h.press('update-all'); await settle();
+  h.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+  assert.deepEqual(h.calls.filter(c => c === 'readBackup'), ['readBackup']);
+  assert.equal(h.rooms.unifiedUpdating(), true, 'still waiting for the forced read');
+  h.fire(UNIFIED_BK_READ_TIMEOUT_MS); await settle();
+  assert.equal(h.rooms.unifiedUpdating(), false);
+  assert.equal(h.live(), UNIFIED_SAY.bkTimeout);
+});
+
+test('P2-2: accountChanged or reset before the read limit clears it, so a late fire changes nothing', async () => {
+  for (const how of ['accountChanged', 'reset']) {
+    const h = uniRooms({ readBackup: () => new Promise(() => {}) });
+    h.rooms.open('settings'); await settle();
+    await h.press('update-all'); await settle();
+    h.emit({ state: 'ready' }); await settle();
+    h.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+    const rt = h.timers.find(t => t.ms === UNIFIED_BK_READ_TIMEOUT_MS);
+    assert.ok(rt && !rt.cleared, how + ': the read limit is set');
+    h.rooms[how]();
+    assert.equal(rt.cleared, true, how + ': the read limit is cleared');
+    rt.fn(); await settle();
+    assert.equal(h.rooms.unifiedUpdating(), false, how);
+    assert.ok(!h.calls.includes('confirmInstall') && !h.calls.includes('install'), how + ': nothing installs');
+    if (how === 'reset') { h.rooms.open('settings'); await settle(); }
+    assert.equal(h.live(), '', how + ': no timeout notice');
+  }
 });

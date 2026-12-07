@@ -58,3 +58,10 @@ node experiences/path-vr-expo/server.mjs
 ```
 node --test experiences/path-vr-expo/tests/*.test.mjs
 ```
+
+## 유학생 힌트 모드와 체험 기록 카드
+
+- 우상단 `KO`, `MN`, `EN`, `VI` 단추나 주소의 `?lang=mn|en|vi`로 언어를 고릅니다. 고른 언어는 주소와 직무 탭 링크(`/path/vr/`, `/path/workday/`, `/path/trade/`, `/path/medical/`)에 그대로 이어지고, `ko`일 때는 붙이지 않습니다.
+- 몽골어, 영어, 베트남어를 고르면 자막이 저절로 켜지고(직접 끈 자막은 그대로 둡니다) 첫 줄에 인물의 한국어 대사, 둘째 줄에 번역이 나옵니다. 말하기 차례에는 마이크 위에 모국어 안내와 `예시 한국어:` 한 줄이 뜹니다.
+- 번역 문구는 `src/i18n_hints.mjs` 한 곳에 있고, 화면의 한국어 문구를 열쇠로 찾습니다.
+- 근무를 마치면 `체험 기록 저장` 단추로 1080 x 1350 PNG 한 장을 내려받습니다(`src/record_card.mjs`, 브라우저 안에서만 그리고 어디로도 보내지 않습니다).

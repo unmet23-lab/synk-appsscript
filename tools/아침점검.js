@@ -562,6 +562,42 @@ function 레이더묶음(항목들, 꼬리, 상한 = 240) {
 }
 const 레이더요약 = (항목들, 꼬리, 상한 = 240) => 레이더묶음(항목들, 꼬리, 상한).글;
 
+// 24시간 미응답 고객 문의(회사 서버 /api/cs-triage/overdue, SYNK 2.0 Wave 3C).
+// 주소와 운영 Bearer 값이 모두 있을 때만 5초 안에 읽는다. 값이 없으면 조용히 0건으로 둔다.
+// 값이 있는데 401 · 5xx · 시간 초과 · 네트워크 오류로 못 읽으면 failed와 까닭을 함께 돌려준다(아침 점검은 계속하되, 승격 고장이 묻히지 않게).
+// 서버가 주는 항목에는 이메일 · 이름 · 원문이 없고, 여기서도 건수 · 분류 · 시각만 쓴다.
+function cs작업실주소() {
+  return String(process.env.SYNK_COMPANY_ORIGIN || 'https://workspace.synk.im').replace(/\/+$/, '');
+}
+async function cs미응답점검({ url, token, fetchImpl } = {}) {
+  const 주소 = url || `${cs작업실주소()}/api/cs-triage/overdue`;
+  const 값 = token === undefined ? process.env.SYNK_CS_OVERDUE_TOKEN : token;
+  const 빈값 = { count: 0, items: [] };
+  if (!주소 || !값) return 빈값;
+  const 가져오기 = fetchImpl || globalThis.fetch;
+  if (typeof 가져오기 !== 'function') return 빈값;
+  const 실패 = (reason) => ({ ...빈값, failed: true, reason });
+  try {
+    const 응답 = await 가져오기(주소, { headers: { Authorization: `Bearer ${값}`, Accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
+    if (!응답?.ok) return 실패(`http_${Number(응답?.status) || 0}`);
+    let 본문;
+    try { 본문 = await 응답.json(); } catch { return 실패('invalid_json'); }
+    // HTTP 200이어도 건수(0 이상 정수) · 목록(배열)이 없거나 건수와 목록 길이가 모순되면 점검 실패다(아스트라 P2 #5).
+    if (!본문 || !Number.isInteger(본문.count) || 본문.count < 0 || !Array.isArray(본문.items) || 본문.count !== 본문.items.length) return 실패('invalid-payload');
+    const items = 본문.items.map((x) => ({
+      id: String(x?.id || ''),
+      tier: String(x?.tier || 'normal'),
+      dept: String(x?.dept || 'ALL'),
+      overdueHours: Number(x?.overdueHours) || 0,
+      createdAt: String(x?.createdAt || ''),
+    }));
+    const 못읽음 = Number.isInteger(본문.unreadableCount) && 본문.unreadableCount > 0 ? 본문.unreadableCount : 0;
+    return { count: Number.isInteger(본문.count) && 본문.count >= 0 ? 본문.count : items.length, items, ...(못읽음 ? { unreadableCount: 못읽음 } : {}) };
+  } catch (오류) {
+    return 실패(오류?.name === 'TimeoutError' || 오류?.name === 'AbortError' ? 'timeout' : 'network');
+  }
+}
+
 async function 실행(옵션 = {}) {
   const now = 옵션.now ? new Date(옵션.now) : new Date();
   const dryRun = Boolean(옵션.dryRun);
@@ -946,6 +982,53 @@ async function 실행(옵션 = {}) {
       }
     } catch { /* 앱 계정 점검 실패가 아침 점검을 막지 않게 한다 */ }
   }
+
+  // 24시간 넘게 답하지 않은 고객 문의는 맨 앞으로 올린다(Wave 3C). 시험에서는 함수를 넘겼을 때만 본다.
+  // 운영 값이 있는데 읽지 못했거나(토큰 오류 · 깨진 응답) 서버가 원문을 못 읽은 문의를 알려 오면 경고를 남긴다.
+  // 이 경고들도 8건 자르기에 묻히지 않게 최우선이벤트에 싣되, 실제 미응답(cs-overdue)보다는 뒤에 둔다(아스트라 P2 #6 · 페이블 P2).
+  let cs점검실패 = null;
+  let cs못읽음 = 0;
+  if (옵션.skipCsOverdueCheck !== true && (옵션.csOverdueCheck || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 미응답 = 옵션.csOverdueCheck ? await 옵션.csOverdueCheck({ 지금: now }) : await cs미응답점검();
+      if (미응답?.failed === true) cs점검실패 = String(미응답.reason || 'unknown').slice(0, 40);
+      cs못읽음 = Number.isInteger(미응답?.unreadableCount) && 미응답.unreadableCount > 0 ? 미응답.unreadableCount : 0;
+      const 건수 = Number(미응답?.count) || 0;
+      if (건수 > 0) {
+        const 목록 = Array.isArray(미응답.items) ? 미응답.items : [];
+        const 긴급 = 목록.filter((x) => x?.tier === 'urgent').length;
+        const 최장 = 목록.reduce((m, x) => Math.max(m, Number(x?.overdueHours) || 0), 0);
+        최우선이벤트.push({
+          id: 'cs-overdue',
+          kind: 'cs_overdue',
+          needs_attention: true,
+          notify: true,
+          title: `24시간 미응답 고객 문의 ${건수}건`,
+          detail: `긴급 ${긴급}건 · 기한 넘긴 지 최장 ${최장}시간 · ${cs작업실주소()}/?tab=crm&section=inquiries`,
+        });
+      }
+    } catch { cs점검실패 = 'check_error'; /* 미응답 점검 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+  if (cs못읽음 > 0) {
+    최우선이벤트.push({
+      id: 'cs-overdue-unreadable',
+      kind: 'cs_overdue_unreadable',
+      needs_attention: true,
+      notify: true,
+      title: `원문을 읽지 못한 고객 문의 ${cs못읽음}건`,
+      detail: `미응답 집계에서 빠진 문의가 있어요. 회사 프로그램 문의함에서 직접 확인해 주세요 · ${cs작업실주소()}/?tab=crm&section=inquiries`,
+    });
+  }
+  if (cs점검실패) {
+    최우선이벤트.push({
+      id: 'cs-overdue-check-failed',
+      kind: 'cs_overdue_check_failed',
+      needs_attention: true,
+      notify: true,
+      title: '고객 문의 미응답 점검 확인 못 함',
+      detail: `회사 서버 미응답 목록을 읽지 못했어요(${cs점검실패}). SYNK_CS_OVERDUE_TOKEN · 서버 상태를 확인해 주세요 · ${cs작업실주소()}/?tab=crm&section=inquiries`,
+    });
+  }
   수집이벤트.unshift(...최우선이벤트);
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');
@@ -1049,7 +1132,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, radarNotified, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 앱예약읽기, 클로드예약목록읽기 };
+module.exports = { 실행, cs미응답점검, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 앱예약읽기, 클로드예약목록읽기 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

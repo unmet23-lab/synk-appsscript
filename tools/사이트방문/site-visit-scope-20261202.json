@@ -26,8 +26,11 @@
     "/reserve/",
     "/reserve/play/",
     "/reserve/path/",
+    "/path/vr/",
     "/path/workday/",
     "/path/trade/",
+    "/path/medical/",
+    "/path/kbeauty/",
     "/pulse/casting/",
     "/try/travel/",
     "/world/",
@@ -36,7 +39,8 @@
     "/privacy/",
     "/terms/",
     "/data-deletion/",
-    "/solio/community/"
+    "/solio/community/",
+    "/id/"
   ],
   "retiredMeasured": [
     {

@@ -76,8 +76,8 @@ test('캐스팅북에 먼저 들어온 새 모델은 담당자 칸이 짐작하�
 // 11-02 PULSE 고객 검토: 캐스팅북은 13명인데 고객 앱 모델 고르기는 7명이라, 뒤 여섯 명을 고른 고객이 자기 프로젝트에서 그 모델을 못 골랐다.
 // 캐스팅북을 먼저 올리는 흐름은 막지 않되, 앱에 아직 없는 모델은 아래 목록에 이름을 적어야 통과한다 — 앱에 넣으면 지운다.
 // 11-02 아이돌 두 팀(OPALIN F08~F11 · SWELL M07~M10 — 12-07 OUTBLUE를 지우고 SWELL로 바꿈)은 캐스팅북에 먼저 넣고 고객 앱에는 다음 판에 넣는다.
-// 12-08 2호 걸그룹 RIVET(F12~F15)을 캐스팅북에 먼저 정식 등록했고, 고객 앱(21명 → 25명/29명 확장)은 다음 판에 함께 편입한다.
-const APP_PENDING = new Set(['F12', 'F13', 'F14', 'F15']);
+// 12-08 2호 걸그룹 RIVET(F12~F15) · 2호 보이그룹 NOCTIN(M11~M14)을 캐스팅북에 먼저 정식 등록했고, 같은 날 고객 앱에도 편입했다(21명 → 29명). 지금 대기는 없다.
+const APP_PENDING = new Set([]);
 const { models: bookShots } = JSON.parse(readFileSync(new URL('catalog.json', book), 'utf8'));
 test('캐스팅북 명단의 모델은 「앱 대기」로 적은 것 말고는 모두 앱에도 같은 차례 · 인상 · 사진 이름으로 있다', () => {
   assert.deepEqual(CASTING_MODELS.map((m) => m.id), roster.map((m) => m.code).filter((code) => !APP_PENDING.has(code)), '앱 모델 고르기와 캐스팅북 명단의 차례');

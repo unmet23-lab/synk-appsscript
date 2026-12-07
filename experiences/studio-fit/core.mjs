@@ -51,6 +51,17 @@ export function decide({ cat, place, budget }) {
   return { main, alt, notices };
 }
 
+/**
+ * 추천 1순위 · 대안만 정가와 함께(느낌 칸 없이도). 고른 값 정리 규칙을 거친 뒤 갈래 · 올릴 곳 · 예산이 모두 있어야 결과가 나온다.
+ * 60초 통합 진단 준비서가 이 결과와 같은지 테스트가 대조한다.
+ */
+export function recommend(raw) {
+  const pick = cleanPick(raw);
+  if (!pick.cat || !pick.place || !pick.budget) return null;
+  const d = decide(pick);
+  return { main: { code: d.main, ...PRODUCTS[d.main] }, alt: { code: d.alt, ...PRODUCTS[d.alt] }, notices: [...d.notices] };
+}
+
 /** 고른 이유 한 줄: 방금 고른 예산 숫자를 되풀이하지 않고, 이 구성이 목적과 올릴 곳에 왜 맞는지 말한다. */
 export function reasonOf(pick, d) {
   if (d.notices.includes('photoOnly')) return REASONS.photoOnly;
@@ -190,7 +201,10 @@ export function makeStore(getStorage, key = STORE_KEY) {
           const saved = JSON.parse(storage.getItem(key) || 'null');
           if (saved) {
             const pick = cleanPick(saved.pick);
-            return { pick, screen: saved.screen === 'result' && isComplete(pick) ? 'result' : 'pick' };
+            const out = { pick, screen: saved.screen === 'result' && isComplete(pick) ? 'result' : 'pick' };
+            // 진단 인계로 채운 값이면 그 코드(철회되면 이 값을 지운다)
+            if (HANDOFF_CODE_RE.test(saved.sourceHandoffCode || '')) out.sourceHandoffCode = saved.sourceHandoffCode;
+            return out;
           }
         } catch { /* 깨진 기록은 새로 시작 */ }
       }
@@ -203,5 +217,55 @@ export function makeStore(getStorage, key = STORE_KEY) {
     },
   };
 }
+
+/* 60초 통합 진단(/diagnosis/)에서 넘어온 값 받기.
+   주소: ?from=diagnosis&cat=…&place=…&budget=…&goal=… 또는 ?handoff=SYNK-XXXX-XXXX(임시 기록이면 LOCAL-…).
+   같은 탭에 진단 화면이 남긴 기록(synk.handoff.v1)이 코드와 맞으면 그 값을 먼저 쓰고, 주소의 값을 위에 얹는다.
+   이 화면의 칸 이름과 맞지 않는 값은 cleanPick 규칙대로 버린다. */
+export const DIAGNOSIS_HANDOFF_KEY = 'synk.handoff.v1';
+export const DIAGNOSIS_URL = '/diagnosis/';
+const HANDOFF_CODE_RE = /^(SYNK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}|LOCAL-[A-F0-9]{1,12})$/;
+const HANDOFF_MAX_AGE_MS = 7 * 86400000;
+/** 진단의 병목(goal)이 가리키는 올릴 곳 */
+const GOAL_PLACE = { ad: 'short', growth: 'multi' };
+const PICK_KEYS = ['cat', 'ind', 'place', 'budget', 'feel'];
+
+function readHandoffRecord(storage, code, now) {
+  if (!code || !storage || typeof storage.getItem !== 'function') return null;
+  try {
+    const rec = JSON.parse(storage.getItem(DIAGNOSIS_HANDOFF_KEY) || 'null');
+    if (!rec || rec.code !== code) return null;
+    const at = Date.parse(rec.expiresAt || '') || (Date.parse(rec.savedAt || '') + HANDOFF_MAX_AGE_MS);
+    if (!Number.isFinite(at) || now >= at) return null;
+    return rec.fit && typeof rec.fit === 'object' ? rec.fit : null;
+  } catch { return null; }
+}
+
+/**
+ * 진단에서 넘어온 값이 있으면 { code, source, pick } 을 돌려준다. pick에는 이 화면 규칙으로 맞는 칸만 담긴다.
+ * 진단에서 온 주소가 아니면 null(기존 저장값과 흐름은 그대로).
+ */
+export function parseDiagnosisHandoff(search, storage = null, now = Date.now()) {
+  let params;
+  try { params = new URLSearchParams(typeof search === 'string' ? search : ''); } catch { return null; }
+  const rawCode = String(params.get('handoff') || '').trim().toUpperCase();
+  const code = HANDOFF_CODE_RE.test(rawCode) ? rawCode : '';
+  if (!code && params.get('from') !== 'diagnosis') return null;
+  const fromStore = readHandoffRecord(storage, code, now);
+  const raw = { ...(fromStore || {}) };
+  const goalPlace = GOAL_PLACE[params.get('goal')];
+  if (goalPlace && !raw.place) raw.place = goalPlace;
+  for (const k of PICK_KEYS) { const v = params.get(k); if (v) raw[k] = v; }
+  const clean = cleanPick(raw);
+  const pick = {};
+  for (const k of PICK_KEYS) {
+    if (k === 'ind' && raw.ind === undefined) continue;
+    if (clean[k]) pick[k] = clean[k];
+  }
+  return { code, source: fromStore ? 'storage' : 'query', pick };
+}
+
+/** 넘어온 값을 지금 고른 값 위에 얹는다(넘어온 칸만 바꾸고 나머지는 그대로) */
+export const applyDiagnosisHandoff = (pick, handoff) => cleanPick({ ...(pick || {}), ...(handoff?.pick || {}) });
 
 export { CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, PRODUCTS, REASONS, DIRECTIONS, DISPLAY_DIRECTIONS, REQUEST_URL, PRICE_NOTE, labelOf };

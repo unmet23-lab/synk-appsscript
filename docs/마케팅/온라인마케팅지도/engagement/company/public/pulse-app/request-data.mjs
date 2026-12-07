@@ -184,8 +184,16 @@ export const MODEL_LINES=Object.freeze({
   M08:{line:k('눈 밑 매력점 장발 센터'),fits:['fashion','beauty','brand']},
   M09:{line:k('장난기 서린 무쌍 래퍼'),fits:['food','fashion','app']},
   M10:{line:k('뿔테 안경 천재 작곡가'),fits:['app','food','fashion']},
+  F12:{line:k('아이스 백금발의 압도적 냉미녀 리더'),fits:['fashion','beauty','brand']},
+  F13:{line:k('짙은 눈썹과 와일드 웨이브의 록 디바'),fits:['fashion','beauty','brand']},
+  F14:{line:k('칠흑 울프컷의 걸크러시 무쌍 래퍼'),fits:['fashion','food','app']},
+  F15:{line:k('히피 컬리펌과 주근깨의 4차원 막내'),fits:['food','fashion','app']},
+  M11:{line:k('깊은 눈빛과 반듯한 선을 지닌 올백 하이패션 리더'),fits:['fashion','brand','beauty']},
+  M12:{line:k('따뜻한 헤이즐 눈빛과 조각 같은 윤곽의 혼혈 비주얼 센터'),fits:['beauty','fashion','brand']},
+  M13:{line:k('백금발 크롭과 날렵한 무쌍 눈매의 하이패션 퍼포머'),fits:['fashion','app','beauty']},
+  M14:{line:k('얇은 은테 사각 안경 너머 차분한 시선의 긱시크 프로듀서'),fits:['app','brand','fashion']},
 });
-// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷. 빛 · 나이 · 성별이 겹치지 않게 골랐다. 21명 전체는 손님이 「모두 보기」를 누를 때만 펼친다(맹검 6차 「얼굴 격자는 판매 목록 같다」).
+// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷. 빛 · 나이 · 성별이 겹치지 않게 골랐다. 29명 전체는 손님이 「모두 보기」를 누를 때만 펼친다(맹검 6차 「얼굴 격자는 판매 목록 같다」).
 export const MODEL_PICKS=Object.freeze({
   beauty:['F01','F09','M08','F06'],
   food:['F02','M02','F10','M06'],

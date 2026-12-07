@@ -1343,3 +1343,80 @@ test('12-07 v3 GE9 — timeZone 없는(기본 Asia/Seoul) LAB 계정에도 slot-
   assert.match(걸림[0].message, /Asia\/Seoul/);
   assert.deepEqual(결과({ 형식: '오팔린실사' }, '2026-12-08T14:00:00+09:00'), []);
 });
+
+// ㉘ 시각 다양성 · ㉙ 자료 PDF(12-07) — ㉗ 바로 아래에 이어 붙고, 끄기 두 길 · 예외 비차단을 ㉗과 같은 꼴로 지킨다
+test('㉘ · ㉙ 연결: visualDiversityFindings · resourcePdfFindings를 내보내고, 끄기 두 길이 「건너뜀」에 남는다', () => {
+  const 검사 = require('../tools/올리기전검사.js');
+  assert.equal(검사.visualDiversityFindings, require('../tools/lib/시각다양성관문.js').visualDiversityFindings);
+  assert.equal(검사.resourcePdfFindings, require('../tools/lib/자료PDF관문.js').resourcePdfFindings);
+  const 옛 = { 시: process.env.SYNK_시각다양성, 자: process.env.SYNK_자료PDF, 소: process.env.SYNK_소리박자 };
+  try {
+    delete process.env.SYNK_시각다양성; delete process.env.SYNK_자료PDF; delete process.env.SYNK_소리박자;
+    assert.deepEqual(검사.건너뜀목록({}), []);
+    assert.deepEqual(검사.건너뜀목록({ skipVisualDiversity: true, skipResourcePdf: true }), ['시각 다양성', '자료 PDF']);
+    process.env.SYNK_시각다양성 = '끔';
+    process.env.SYNK_자료PDF = '끔';
+    assert.equal(검사.시각다양성끔({}), true);
+    assert.equal(검사.자료PDF끔({}), true);
+    assert.deepEqual(검사.건너뜀목록({}), ['시각 다양성', '자료 PDF']);
+    // 꺼져 있으면 관문을 부르지도 않는다
+    assert.deepEqual(검사.시각다양성안전({}, {}, () => { throw new Error('불리면 안 된다'); }), []);
+    assert.deepEqual(검사.자료PDF안전({}, {}, () => { throw new Error('불리면 안 된다'); }), []);
+  } finally {
+    for (const [k, v] of [['SYNK_시각다양성', 옛.시], ['SYNK_자료PDF', 옛.자], ['SYNK_소리박자', 옛.소]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});
+
+test('㉘ 시각다양성안전: 관문이 던지면 확인할 것 한 줄 · 관문이 고칠 것을 내도 걸러 게시를 막지 않는다', () => {
+  const 검사 = require('../tools/올리기전검사.js');
+  const r = 검사.시각다양성안전({}, {}, () => { throw new Error('기획.md를 못 읽었다\n둘째 줄'); });
+  assert.deepEqual(r.map((f) => [f.level, f.code]), [[규칙.LOOK, 'visual-diversity-failed']]);
+  assert.match(r[0].message, /기획\.md를 못 읽었다\)/);
+  const 섞임 = 검사.시각다양성안전({}, {}, () => [{ level: 규칙.FIX, code: 'x' }, { level: 규칙.LOOK, code: 'opalin-member-repeat' }]);
+  assert.deepEqual(섞임.map((f) => f.code), ['opalin-member-repeat']);
+  assert.deepEqual(검사.시각다양성안전({}, {}, () => undefined), []);
+});
+
+test('㉙ 자료PDF안전: 관문이 던지면 확인할 것 한 줄, 정상 결과는 그대로', () => {
+  const 검사 = require('../tools/올리기전검사.js');
+  const r = 검사.자료PDF안전({}, {}, () => { throw new Error('EACCES'); });
+  assert.deepEqual(r.map((f) => [f.level, f.code]), [[규칙.LOOK, 'resource-pdf-failed']]);
+  const 정상 = [{ level: 규칙.FIX, code: 'resource-pdf-invalid' }];
+  assert.deepEqual(검사.자료PDF안전({}, {}, () => 정상), 정상);
+});
+
+test('㉘ · ㉙ run 연결: 오팔린 멤버 잇달음은 확인할 것, 깨진 자료 PDF는 고칠 것으로 결과에 들어가고 --건너뛰기면 빠진다', async () => {
+  const 검사 = require('../tools/올리기전검사.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '시각자료연결-'));
+  // 가짜 저장소 뿌리(docs/마케팅 + tools)를 세워 묶음.load가 실제 저장소 docs/마케팅을 훑지 않게 격리한다(syntax-check 희소 체크아웃 보호)
+  const mkt = path.join(root, 'docs', '마케팅');
+  fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
+  fs.mkdirSync(mkt, { recursive: true });
+  fs.writeFileSync(path.join(mkt, 'sns-계정.json'), JSON.stringify({ accounts: {} }));
+  const 편 = (name, prep) => {
+    const dir = path.join(mkt, name);
+    fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '게시', '준비.json'), JSON.stringify(prep, null, 1));
+    return dir;
+  };
+  try {
+    편('LAB_오팔린인사_mn_20261207', { 브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-08', 출연멤버: '윤슬', 오팔린포맷: '현지어인사', 판: [] });
+    const dir = 편('LAB_오팔린억양_mn_20261208', { 브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-09', 출연멤버: '윤슬', 오팔린포맷: '한단어억양', 판: [] });
+    fs.writeFileSync(path.join(dir, '게시', '자료_시험.pdf'), 'not a pdf');
+    const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipMusicAuto: true };
+    const { findings } = await 검사.run(dir, opts);
+    const 걸림 = codes(findings);
+    assert.ok(걸림.includes(`${규칙.LOOK}:opalin-member-repeat`), 걸림.join('\n'));
+    assert.ok(!걸림.includes(`${규칙.LOOK}:opalin-format-repeat`));
+    assert.ok(걸림.includes(`${규칙.FIX}:resource-pdf-invalid`), 걸림.join('\n'));
+    const 꺼짐 = await 검사.run(dir, { ...opts, skipVisualDiversity: true, skipResourcePdf: true });
+    const 끔 = codes(꺼짐.findings);
+    assert.ok(!끔.some((c) => /opalin-|visual-diversity|resource-pdf/.test(c)), 끔.join('\n'));
+    // ㉙만 꺼도 검사 기록 「건너뜀」에 참고로 남는다(조용히 빠지지 않는다)
+    const 자료만끔 = await 검사.run(dir, { ...opts, skipResourcePdf: true });
+    assert.ok(자료만끔.record.건너뜀.includes('자료 PDF'), JSON.stringify(자료만끔.record.건너뜀));
+    assert.ok(!자료만끔.record.건너뜀.includes('시각 다양성'));
+    assert.ok(!codes(자료만끔.findings).some((c) => /resource-pdf/.test(c)));
+    assert.ok(꺼짐.record.건너뜀.includes('자료 PDF') && 꺼짐.record.건너뜀.includes('시각 다양성'));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

@@ -89,7 +89,7 @@ function hero(program, [title, text], days, T) {
   const line = text.replace(/(\d월|[A-Z][a-z]{2}) (?=\d)/g, '$1\u00a0'); // 「12월 11일」을 두 줄로 가르지 않는다.
   // 큰 숫자는 눈으로 읽는 것이고, 화면 읽기 프로그램은 제목에서 한 문장으로 듣는다.
   const count = days ? `<p class="jb-num"><b aria-hidden="true">${days}</b><span><span aria-hidden="true">${T.L('일 남았어요.', days === 1 ? 'day.' : 'days.')} </span>${esc(line)}</span></p>` : line ? `<p class="jb-hero-lead">${esc(line)}</p>` : '';
-  return `<section class="jb-hero" aria-labelledby="pv-title"><img class="jb-jelly" src="./assets/jelly-study.webp" alt="" width="472" height="598" decoding="async"><div class="jb-hero-in"><p class="jb-hero-k">${who}${program.term ? ` <span class="sx-tag wait">${esc(T.pick(program.term))}</span>` : ''}</p><h1 class="sx-title page-title jb-h1" id="pv-title" tabindex="-1">${esc(title)}${days ? `<span class="sr-only"> ${T.L(`${days}일 남았어요`, `${days} day${days === 1 ? '' : 's'}`)}</span>` : ''}</h1>${count}</div></section>`;
+  return `<section class="jb-hero" aria-labelledby="pv-title"><div class="jb-hero-in"><p class="jb-hero-k">${who}${program.term ? ` <span class="sx-tag wait">${esc(T.pick(program.term))}</span>` : ''}</p><h1 class="sx-title page-title jb-h1" id="pv-title" tabindex="-1">${esc(title)}${days ? `<span class="sr-only"> ${T.L(`${days}일 남았어요`, `${days} day${days === 1 ? '' : 's'}`)}</span>` : ''}</h1>${count}</div></section>`;
 }
 
 /* ── 단계 안의 조각 ── */
@@ -208,8 +208,38 @@ ${row(T.L('서류 점검과 번역 초안은 내 길에서 해요', 'Check docum
 ${sources(view, t, T)}</div>`;
 }
 
-/** 과정을 아직 고르지 않은 유학 준비 학생에게 보이는 한 줄. */
+/** 원클릭으로 준비를 시작할 대학 학부 3곳(접수 예정 · 진행 중). 확정 문구표 2026-12-08. */
+export const QUICK_START = Object.freeze(['wku-ug', 'jj-ug', 'jbnu-ug']);
+/** 확정 문구표의 5단계 수속 이름. */
+const FIVE_STEPS = [['원서 접수', 'Application'], ['합격 발표', 'Results'], ['등록과 입학허가서', 'Tuition and admission letter'], ['비자 신청', 'Visa application'], ['입학', 'Enrollment']];
+const STUDY_CHECK = 'https://synk.im/study-abroad/check/';
+/** 지금 열려 있거나 다음에 열리는 접수 차수. 모두 지났으면 null(요강 확인). */
+function nextRound(program, asOf) {
+  if (program.applyRounds?.length) {
+    const r = program.applyRounds.find(([, end]) => end >= asOf);
+    return r ? { open: r[0] <= asOf, span: r } : null;
+  }
+  if (program.applyOpens) return { open: program.applyOpens <= asOf, single: program.applyOpens };
+  return null;
+}
+/**
+ * 과정을 아직 고르지 않은 유학 준비 학생에게 보이는 시작 판: 대학 고르기 한 줄, 원클릭 시작 대학 3곳(pathPick),
+ * 원서 접수부터 입학까지 5단계 미리보기, 60초 유학 자격 확인 링크. 과정을 고르기 전에도 준비 탭이 비지 않는다.
+ */
 export function renderPrepStart(view) {
   const T = ctx(view);
-  return `<section class="sx sx-entry" aria-label="${T.L('대학 고르기', 'Pick a school')}"><button type="button" class="sx-entry-btn" data-action="nav" data-page="univ"><span><b>${T.L('대학을 고르면 입학까지 챙겨 드려요', 'Pick a school and follow every step to your first class')}</b><small>${T.L('원서 서류, 합격 발표, 비자, 입학 날짜를 여기에서 한 번에 봐요.', 'See application documents, results, visa and start dates in one place.')}</small></span><span class="sx-go" aria-hidden="true">${GO}</span></button></section>`;
+  const entry = `<section class="sx sx-entry" aria-label="${T.L('대학 고르기', 'Pick a school')}"><button type="button" class="sx-entry-btn" data-action="nav" data-page="univ"><span><b>${T.L('대학을 고르면 입학까지 챙겨 드려요', 'Pick a school and follow every step to your first class')}</b><small>${T.L('원서 서류, 합격 발표, 비자, 입학 날짜를 여기에서 한 번에 봐요.', 'See application documents, results, visa and start dates in one place.')}</small></span><span class="sx-go" aria-hidden="true">${GO}</span></button></section>`;
+  const picks = QUICK_START.map((id) => T.programs.find((p) => p.id === id && !p.example)).filter(Boolean);
+  const cards = picks.map((p) => {
+    const r = nextRound(p, T.asOf);
+    const when = r
+      ? (r.single
+        ? `${r.open ? T.L('접수 시작', 'Opened') : T.L('접수 예정', 'Opens')} ${T.md(r.single)}`
+        : `${r.open ? T.L('접수 중', 'Open now') : T.L('접수 예정', 'Opens')} ${T.md(r.span[0])}~${T.md(r.span[1])}`)
+      : T.L('요강 확인', 'See guide');
+    return `<li><button type="button" class="pq-card${r?.open ? ' is-open' : ''}" data-action="pathPick" data-id="${esc(p.id)}"><span class="pq-name">${esc(T.pick(p.name))}${p.level !== 'language' ? T.L(' 학부', ' undergraduate') : ''}</span><span class="pq-meta">${esc(T.pick(p.place))}</span><span class="pq-when">${esc(when)}</span><span class="pq-go">${T.L('이 과정으로 준비 시작', 'Start with this program')}${GO}</span></button></li>`;
+  }).join('');
+  const steps = FIVE_STEPS.map(([ko, en], i) => `<li><span class="pq-no">${i + 1}</span><span>${T.L(ko, en)}</span></li>`).join('');
+  const quick = picks.length ? `<section class="pq" aria-labelledby="pq-h"><div class="sec-h"><h2 id="pq-h">${T.L('원서 접수부터 입학까지 5단계 수속', 'Five steps from application to enrollment')}</h2><span>${T.L('대학 공개 모집 요강 기준', 'Based on published university admissions guides')}</span></div><ul class="pq-grid">${cards}</ul><ol class="pq-steps">${steps}</ol><p class="pq-note">${T.L('서류 점검과 몽골어 번역 초안 작성은 각 서류 항목에서 바로 실행합니다.', 'Document checks and Mongolian draft translations run from each document item.')}</p><p class="pq-links"><a class="btn-line" href="${STUDY_CHECK}" target="_blank" rel="noopener noreferrer">${T.L('60초 유학 자격과 비용 확인', 'Check eligibility and costs in 60 seconds')}<span class="sr-only"> (${T.L('새 탭에서 열림', 'opens in new tab')})</span></a></p></section>` : '';
+  return entry + quick;
 }

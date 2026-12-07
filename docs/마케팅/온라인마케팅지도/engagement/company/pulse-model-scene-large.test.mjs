@@ -18,7 +18,7 @@ const webpSize=bytes=>{
 };
 
 test('every casting model has a 1600-wide cut of its request scene with the same frame as the 960 one',()=>{
-  assert.equal(CASTING_MODELS.length,21);
+  assert.equal(CASTING_MODELS.length,29);
   for(const model of CASTING_MODELS){
     const id=model.id.toLowerCase(),small=new URL(`model-scene-${id}.webp`,assets),large=new URL(`model-scene-${id}-l.webp`,assets);
     assert.ok(existsSync(large),`model-scene-${id}-l.webp`);

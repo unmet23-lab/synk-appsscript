@@ -62,6 +62,8 @@ export default {
  'lang.savePending':{ko:'화면 언어는 이 기기에 두었어요. 다시 연결되면 계정에 저장해요.',en:'Your language is kept on this device and will be saved to your account when you’re back online.',mn:'Хэлний сонголтыг энэ төхөөрөмжид хадгаллаа. Дахин холбогдоход бүртгэлд хадгална.'},
 
  // ── 첫 화면(오프닝) ──
+ // 앱 이름(12-07 결정 「두 앱 이름」) — 쪽 제목 · 오프닝 · 알림 제목이 같은 값을 쓴다. 주소 synk.im/world는 그대로다.
+ 'app.name':{ko:'나의 서울 드라마',en:'My Seoul Drama',mn:'My Seoul Drama'},
  'opening.dialog':{ko:'{product} 시작 화면',en:'{product} start screen',mn:'{product} эхлэлийн дэлгэц'},
  'opening.company':{ko:'제작사 SYNK',en:'Made by SYNK',mn:'SYNK-ийн бүтээл'},
  'opening.skip':{ko:'오프닝 건너뛰기',en:'Skip the opening',mn:'Оршлыг алгасах'},
@@ -273,7 +275,7 @@ export default {
  'settings.reduceMotion.note':{ko:'친구들의 숨쉬기와 인사 동작을 멈추고, 이야기 글을 한 번에 보여 줘요.',en:'Stops the friends’ breathing and waving, and shows story text all at once.',mn:'Найзуудын амьсгалах, мэндлэх хөдөлгөөнийг зогсоож, түүхийн бичвэрийг нэг дор харуулна.'},
  'settings.deviceMotion':{ko:'기기의 움직임 줄이기 설정을 따르고 있어요.',en:'Following your device’s reduce motion setting.',mn:'Төхөөрөмжийн хөдөлгөөн багасгах тохиргоог дагаж байна.'},
  'settings.replayOpening':{ko:'오프닝 다시 보기',en:'Watch the opening again',mn:'Оршлыг дахин үзэх'},
- 'settings.about':{ko:'SYNK WORLD 소개',en:'About SYNK WORLD',mn:'SYNK WORLD-ийн тухай'},
+ 'settings.about':{ko:'나의 서울 드라마 소개',en:'About My Seoul Drama',mn:'My Seoul Drama аппын тухай'},
  'settings.tutorChange':{ko:'AI 튜터 바꾸기 · 지금 {name}',en:'Change AI tutor · now {name}',mn:'AI багш солих · одоо {name}'},
  'settings.tutorChoose':{ko:'AI 튜터 고르기',en:'Choose an AI tutor',mn:'AI багш сонгох'},
  'settings.study':{ko:'학습 목표·도움 방식',en:'Goals · help style',mn:'Зорилго · тусламжийн хэлбэр'},
@@ -1137,7 +1139,7 @@ export default {
  'account.classSettings':{ko:'수업·공유 설정 열기',en:'Open class and sharing settings',mn:'Хичээл, хуваалцах тохиргоог нээх'},
  'account.logout':{ko:'로그아웃하기',en:'Sign out',mn:'Гарах'},
  'account.logoutFailed':{ko:'이 화면에서는 로그아웃했어요. 서버에는 알리지 못했어요.',en:'You’re signed out on this screen, but the server couldn’t be told.',mn:'Энэ дэлгэцээс гарлаа, гэхдээ серверт мэдэгдэж чадсангүй.'},
- 'account.aboutTitle':{ko:'SYNK WORLD 소개',en:'About SYNK WORLD',mn:'SYNK WORLD-ийн тухай'},
+ 'account.aboutTitle':{ko:'나의 서울 드라마 소개',en:'About My Seoul Drama',mn:'My Seoul Drama аппын тухай'},
  'account.about1':{ko:'첫 문장 놀이를 마치면 목도리를 받아요. 받은 옷으로 차림을 꾸미고, 차림·놀이·타운 기록은 같은 SYNK ID로 이어져요.',en:'Finish First Sentences to get a scarf. Dress up with the clothes you get. Your outfits, games and Town records continue with the same SYNK ID.',mn:'«Анхны өгүүлбэр»-ийг дуусгавал ороолт авна. Авсан хувцсаараа гоёх боломжтой бөгөөд хувцас, тоглоом, Тауны мэдээлэл нэг SYNK ID-д хадгалагдана.'},
  'account.about2':{ko:'학습 기록과 반에 보여 줄 타운 활동은 각각 따로 동의해요. 응답 기록은 연습 근거일 뿐, TOPIK 급수나 학습 효과를 판정한 점수가 아니에요.',en:'You agree separately to learning records and to the Town activity shown to your class. Answer records are only evidence of practice, not a TOPIK level or a score of learning results.',mn:'Сургалтын мэдээлэл болон ангидаа харуулах Тауны үйл ажиллагааг тус тусад нь зөвшөөрнө. Хариултын мэдээлэл бол зөвхөн дасгалын нотолгоо бөгөөд TOPIK-ийн түвшин эсвэл сургалтын үр дүнгийн оноо биш.'},
  'account.pendingTitle':{ko:'아직 저장하지 못했어요',en:'Not saved yet',mn:'Одоохондоо хадгалж чадсангүй'},
@@ -1474,7 +1476,7 @@ export default {
  // ── 학습 알림 · 일주일에 한두 번(synk-world-app/world-reminder-device.mjs · 10-19 결정 「WORLD 알림 · 주 1~2회 · 학습 일만」) ──
  // reminder.push.*는 잠금 화면 글이다: 한국어 틀이고, 한글 단계(아직 한글을 못 읽는다고 고른 학생)에게만 고른 화면 언어 글을 쓴다(설계 §8-2).
  // 일의 종류·약점·급수·점수·이름·남은 수·연속 기록을 쓰지 않는다(시험이 본다). 시각 이름(「저녁 7시」·「7 PM」·「19:00」)은 reminderHourLabel이 만든다.
- 'reminder.push.title':{ko:'SYNK WORLD',en:'SYNK WORLD',mn:'SYNK WORLD'},
+ 'reminder.push.title':{ko:'나의 서울 드라마',en:'My Seoul Drama',mn:'My Seoul Drama'},
  'reminder.push.review':{ko:'다시 만날 표현이 돌아왔어요.',en:'Expressions are back for review.',mn:'Давтах хэллэгүүд дахин гарч ирлээ.'},
  'reminder.push.plan':{ko:'이번 주 연습이 준비돼 있어요.',en:'This week’s practice is ready.',mn:'Энэ долоо хоногийн дасгал бэлэн байна.'},
  'reminder.push.exam':{ko:'알려 준 날이 다가와요. 준비한 연습이 있어요.',en:'The day you told us about is coming up. Practice is ready for you.',mn:'Таны хэлсэн өдөр ойртож байна. Танд зориулсан дасгал бэлэн байна.'},

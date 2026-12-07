@@ -780,3 +780,23 @@ test('v4 A1 · CA4 · Fable 설계 A · D: finished oneClickBoard prioritizes no
   const updOnly = solioBackupView(SNAP({ status: { ...STATUS, attention: ['update'] }, oneclick: PRESS(120000, answered) }), NOW);
   assert.deepEqual([updOnly.acts[0].label, updOnly.acts[0].act], ['업데이트 보기', 'open-settings-update']);
 });
+
+test('Fable solio-unified-update-v4-20261207 F1: a pressed answer that is not done follows backupAttentionState and sends update to settings', async () => {
+  const { oneClickBoard } = await import('../renderer/solio-backup-model.mjs');
+  const answer = (result, reason) => PRESS(120000, { stage: 'answered', result, reason, answeredAt: new Date(NOW - 60000).toISOString() });
+  const lead = patch => oneClickBoard(SNAP({ oneclick: answer('failed', 'network'), ...patch }), NOW).lead.act;
+  // update만 남으면 엔진 업데이트 화면이 아니라 설정 → 업데이트로 간다
+  assert.deepEqual(lead({ status: { ...STATUS, attention: ['update'] } }), { label: '업데이트 보기', act: 'open-settings-update', arg: '' });
+  // 실제 백업 주의가 update보다 앞선다
+  assert.deepEqual(lead({ status: { ...STATUS, attention: ['update', 'signin'] } }), { label: 'Google 계정 확인', act: 'backup-open', arg: 'signin' });
+  // 소식 없음(checking)과 되살리기 확인 실패도 update보다 앞서 상태 화면을 연다
+  const status = { label: '백업 상태 보기', act: 'backup-open', arg: 'status' };
+  assert.deepEqual(lead({ view: 'checking', status: { ...STATUS, attention: ['update'] } }), status);
+  assert.deepEqual(lead({ status: { ...STATUS, attention: ['update'], proof: { result: 'failed', at: new Date(NOW - 3600e3).toISOString() } } }), status);
+  // 주의가 없으면 상태 화면이다
+  assert.deepEqual(lead({}), status);
+  // 답의 글이 「백업 상태 보기」를 부르면 update가 있어도 그 단추가 앞이다
+  const paused = oneClickBoard(SNAP({ oneclick: answer('rejected', 'paused'), status: { ...STATUS, attention: ['update'] } }), NOW).lead;
+  assert.match(paused.then, /「백업 상태 보기」/);
+  assert.deepEqual(paused.act, status);
+});

@@ -20,11 +20,15 @@
 색경계_비교.jpg가 필요할 때만 경계 옆 프레임을 한 번 더 골라 읽는다. 출력에는 영상 파일 이름만 싣고 절대 경로는 싣지 않는다.
 종료 코드: 0 = 의심 없음, 1 = 의심 있음, 2 = 계측 실패(인자 오류 · ffmpeg 실패 · 처리되지 않은 예외 포함).
 """
+import hashlib
 import json
 import math
 import os
+import secrets
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 
 import numpy as np
@@ -314,6 +318,18 @@ def cut_time(v, where):
     return x
 
 
+def sha256_file(path, chunk=1 << 20):
+    """영상 파일의 소문자 64자리 SHA-256(1MB 청크 스트리밍) — 결과가 어느 MP4를 잰 것인지 봉인한다."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(chunk)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
+
+
 def read_cut_table(path):
     try:
         with open(path, "r", encoding="utf-8-sig") as f:
@@ -326,10 +342,17 @@ def read_cut_table(path):
             if not isinstance(r, list) or len(r) < 2:
                 die("컷표 seq[%d] 행 모양이 틀렸다([id, 시작초] 필요)" % i)
             rows.append((str(r[0]), cut_time(r[1], "seq[%d]" % i)))
+    elif isinstance(j, dict) and not isinstance(j.get("cuts") or j.get("컷"), list) and isinstance(j.get("detail"), list):
+        # tools/영상관문판.py의 컷표 형식 { detail: [{ cut: "C1", t: 0, dur: 2 }, ...] }
+        for i, r in enumerate(j["detail"]):
+            if not isinstance(r, dict):
+                die("컷표 detail[%d] 행이 객체가 아니다" % i)
+            t = r.get("t", r.get("startSec", r.get("start")))
+            rows.append((str(r.get("cut") or r.get("id") or "c%d" % (i + 1)), cut_time(t, "detail[%d]" % i)))
     else:
         lst = j if isinstance(j, list) else ((j.get("cuts") or j.get("컷")) if isinstance(j, dict) else None)
         if not isinstance(lst, list):
-            die("컷표에 컷 목록(seq · cuts · 컷)이 없다")
+            die("컷표에 컷 목록(seq · cuts · 컷 · detail)이 없다")
         for i, r in enumerate(lst):
             if not isinstance(r, dict):
                 die("컷표 %d번째 행이 객체가 아니다" % (i + 1))
@@ -342,13 +365,26 @@ def read_cut_table(path):
 
 
 # ── 본 계측 ──────────────────────────────────────────────────────────────
-def analyze(video, cut_table=None, motion_fps=8.0, max_w=160, flicker_cap=FLICKER_FPS_CAP):
+VIDEO_CHANGED = "계측 도중 영상 파일이 바뀌었다 — 다시 계측한다"
+
+
+def ensure_same_video(video, sha_before):
+    """GC4(12-08 GPT 6.2 교차 검수) — 프레임을 읽는 사이 영상이 바뀌었으면 결과에 그 해시를 봉인하지 않고 종료 2."""
+    if sha256_file(video) != sha_before:
+        die(VIDEO_CHANGED)
+
+
+def analyze(video, cut_table=None, motion_fps=8.0, max_w=160, flicker_cap=FLICKER_FPS_CAP, display_name=None):
+    """video는 main()이 만든 불변 스냅샷이다(GA8) — 해시 · probe · 프레임 읽기가 모두 같은 바이트를 본다.
+    display_name은 결과 JSON의 "video"에 실을 원래 파일 이름(스냅샷 이름이 아니다)."""
+    sha_before = sha256_file(video)
     info = probe(video)
     table_rows = read_cut_table(cut_table) if cut_table else None  # 영상을 풀기 전에 컷표부터 검사
     aw, ah = analysis_size(info["width"], info["height"], max_w)
     scale = aw / 160.0
     native = min(info["fps"], flicker_cap)
     gray, fst = read_frames(video, native, aw, ah)
+    ensure_same_video(video, sha_before)
     n = len(gray)
     duration = info["duration"] or n / native
     t = np.arange(n) / native
@@ -625,7 +661,8 @@ def analyze(video, cut_table=None, motion_fps=8.0, max_w=160, flicker_cap=FLICKE
 
     result = {
         "schema": SCHEMA,
-        "video": os.path.basename(video),
+        "video": display_name or os.path.basename(video),
+        "videoSha256": sha_before,
         "durationSec": round(float(duration), 3),
         "fps": round(mfps, 3),
         "sourceFps": round(info["fps"], 3),
@@ -642,7 +679,7 @@ def analyze(video, cut_table=None, motion_fps=8.0, max_w=160, flicker_cap=FLICKE
             "pass": not (suspect_motion or suspect_flicker or suspect_color), "focusWindows": focus,
         },
     }
-    read_info = {"rate": native, "size": (aw, ah)}
+    read_info = {"rate": native, "size": (aw, ah), "videoSha256": sha_before}
     return result, read_info, strip_pairs
 
 
@@ -671,8 +708,8 @@ def write_strip(path, video, read_info, pairs):
         rows.append(np.concatenate([fa, sep, fb], axis=1))
         rows.append(np.full((gap, 2 * w + gap, 3), 255, dtype=np.uint8))
     img = np.ascontiguousarray(np.concatenate(rows[:-1], axis=0))
-    base, ext = os.path.splitext(os.path.basename(path))
-    tmp = os.path.join(os.path.dirname(path), "%s.%d.tmp%s" % (base, os.getpid(), ext))
+    # ffmpeg가 형식을 확장자로 고르므로 인코딩 임시 파일은 늘 .jpg로 끝난다 — path 자체가 임시 이름(GA4)이어도 된다
+    tmp = "%s.%d.enc.jpg" % (path, os.getpid())
     try:
         p = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
                             "-s", "%dx%d" % (img.shape[1], img.shape[0]), "-i", "pipe:0", "-frames:v", "1", "-q:v", "3", tmp],
@@ -733,6 +770,13 @@ def parse_args(argv):
     return o
 
 
+def snapshot_video(video, tmpdir):
+    """GA8(12-08 GPT 6.2 r2) — 입력 영상을 임시 폴더에 단 한 번 복사한 불변 스냅샷. 원래 확장자를 지킨다."""
+    snap = os.path.join(tmpdir, "snap" + os.path.splitext(video)[1])
+    shutil.copyfile(video, snap)
+    return snap
+
+
 def main(argv):
     o = parse_args(argv)
     video = o["video"]
@@ -740,13 +784,36 @@ def main(argv):
         die("영상 파일이 없다 — " + USAGE)
     if o["cut_table"] and not os.path.isfile(o["cut_table"]):
         die("컷표 파일이 없다")
-    result, read_info, pairs = analyze(video, o["cut_table"], o["motion_fps"], o["max_w"], o["flicker_cap"])
     out_dir = o["out_dir"]
+    # GA8 — 해시 · probe · 프레임 · 비교 띠를 모두 불변 스냅샷에서만 읽는다. 원본이 중간에 A→B→A로 바뀌어도
+    # 계측 바이트는 스냅샷 하나이고, 끝에서 원본 해시가 스냅샷 해시와 다르면 아무것도 봉인하지 않는다(종료 2 · 임시 폴더 자동 정리).
+    with tempfile.TemporaryDirectory(prefix="synk-mc-snap-") as tmpdir:
+        snap = snapshot_video(video, tmpdir)
+        result, read_info, pairs = analyze(snap, o["cut_table"], o["motion_fps"], o["max_w"], o["flicker_cap"],
+                                           display_name=os.path.basename(video))
+        snap_sha = read_info["videoSha256"]
+        strip = tmp_strip = None
+        try:
+            if out_dir:
+                os.makedirs(out_dir, exist_ok=True)
+                if pairs:
+                    strip = os.path.join(out_dir, "색경계_비교.jpg")
+                    # GA4 — 기존 띠는 원본 해시 최종 확인을 통과한 뒤에만 원자 교체한다
+                    tmp_strip = "%s.tmp-%d-%s" % (strip, os.getpid(), secrets.token_hex(4))
+                    write_strip(tmp_strip, snap, read_info, pairs)
+                    result["comparisonImage"] = "색경계_비교.jpg"
+            if sha256_file(video) != snap_sha:
+                die(VIDEO_CHANGED)
+            if tmp_strip:
+                os.replace(tmp_strip, strip)
+                tmp_strip = None
+        finally:
+            if tmp_strip and os.path.exists(tmp_strip):
+                try:
+                    os.remove(tmp_strip)   # 자기가 만든 임시 띠만 지운다 — 기존 색경계_비교.jpg는 건드리지 않는다
+                except OSError:
+                    pass
     if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
-        if pairs:
-            write_strip(os.path.join(out_dir, "색경계_비교.jpg"), video, read_info, pairs)
-            result["comparisonImage"] = "색경계_비교.jpg"
         atomic_write_bytes(os.path.join(out_dir, "결과.json"),
                            (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     s = result["summary"]

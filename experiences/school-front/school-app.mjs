@@ -37,7 +37,7 @@ const TXT={
  week:t('이번 주 계획','This week','Энэ долоо хоног'),weekNone:t('이번 주 계획이 아직 없어요. 목표를 적으면 생겨요.','No plan yet. Add a goal to get one.','Төлөвлөгөө алга. Зорилгоо бичвэл гарна.'),
  review:t('다시 보기','Review','Давталт'),reviewNone:t('지금은 다시 볼 말이 없어요.','Nothing to review right now.','Одоогоор давтах үг алга.'),reviewTap:t('뜻을 떠올린 뒤 눌러 보세요.','Think of the meaning, then tap.','Утгыг бодоод дараарай.'),got:t('떠올렸어요','I remembered','Санаанд орсон'),later:t('다음에 다시','Again later','Дараа дахин'),
  reminder:t('알림 받기','Reminders','Сануулга'),reminderQ:t('몇 시에 알려 드릴까요?','What time should I remind you?','Хэдэн цагт сануулах вэ?'),none:t('안 받을래요','No reminders','Авахгүй'),reminderAuto:t('알아서 (보통 저녁 7시)','Auto (usually 7 pm)','Автомат (ихэвчлэн 19:00)'),
- brief:t('이 활동은 SYNK WORLD 앱에서 열려요.','This opens in the SYNK WORLD app.','Энэ үйл ажиллагаа SYNK WORLD апп дээр нээгдэнэ.'),briefInstead:t('지금 여기서는 4급 문형을 풀 수 있어요.','Right now you can practise level 4 grammar here.','Одоо энд 4-р түвшний дүрэм бодож болно.'),
+ brief:t('이 활동은 나의 서울 드라마 앱에서 열려요.','This opens in the My Seoul Drama app.','Энэ үйл ажиллагаа My Seoul Drama апп дээр нээгдэнэ.'),briefInstead:t('지금 여기서는 4급 문형을 풀 수 있어요.','Right now you can practise level 4 grammar here.','Одоо энд 4-р түвшний дүрэм бодож болно.'),
  first:t('먼저 해 볼래요','Try it first','Түрүүлээд үзье'),
 };
 // 학교 알림 종이의 시각 = WORLD 알림 정책 시각(world-reminders REMINDER_POLICY.hours). 앱 다리(world-school-entry)가 같은 목록 밖 시각을 거절한다.

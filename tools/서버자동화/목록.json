@@ -9,7 +9,7 @@
     "media-gc": { "title": "작업실 영상 클라우드 정리(미리 보기만)", "tool": "tools/작업실영상정리.js --설정 <config> --json" },
     "path-watch": { "title": "PATH 공식 원문 대조 · 90일 유학 자료 만료 알림", "tool": "tools/path자료/원문대조.mjs 받기 --브라우저안함 · tools/path유학자료만료.mjs" },
     "contest-alert": { "title": "급한 공고 · 접수 여유 텔레그램", "tool": "tools/공모멈춤감시.js --알림회차" },
-    "contest-elig": { "title": "공모 응모 자격 확인(카본)", "tool": "tools/공모자격.js --분 25" },
+    "contest-elig": { "title": "공모 응모 자격 확인(카본)", "tool": "tools/공모자격.js --분 35" },
     "contest-map": { "title": "공모 지도 HTML", "tool": "tools/공모지도.js --출력 <html>" },
     "opensource": { "title": "허깅페이스 · GitHub 오픈소스 조사(조사와 올리기를 다른 사용자로)", "tool": "tools/수집/오픈소스조사.js 모으기 · 조사 carbon · 보고 · 올리기" },
     "demand-scan": { "title": "수요 스캔 원천(유튜브 · 틱톡 · 뜨는 원본, 로그인 없음)", "tool": "tools/수요스캔/스캔.js 전부 --누적안씀 --기획인계 · tools/수요스캔/뜨는원본.js" },
@@ -68,8 +68,8 @@
     },
     {
       "id": "contest-elig", "unit": "synk-ops-contest-elig", "job": "contest-elig", "mode": null,
-      "user": "synk-argon-ultra", "kst": "06:15 · 13:10", "calendarUtc": ["*-*-* 21:15:00", "*-*-* 04:10:00"],
-      "credentials": [], "timeoutMin": 40, "maxAgeHours": 36,
+      "user": "synk-argon-ultra", "kst": "06:15 · 12:10 · 17:10 · 22:10", "calendarUtc": ["*-*-* 21:15:00", "*-*-* 03:10:00", "*-*-* 08:10:00", "*-*-* 13:10:00"],
+      "credentials": [], "timeoutMin": 45, "maxAgeHours": 36,
       "exports": [], "replaces": ["SYNK 공모 자격 확인"]
     },
     {

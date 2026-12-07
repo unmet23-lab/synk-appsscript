@@ -564,3 +564,80 @@ test('관문 효율 CLI — 빈 폴더는 0건으로 끝 코드 0, --json은 개
   assert.equal(노드('관문효율분석.mjs', ['--비슷함', '2']).status, 2);
   assert.equal(노드('관문효율분석.mjs', ['--뿌리', d, '--본보기', path.join(d, '없음.jsonl')]).status, 1);
 });
+
+// ── 슬림 절차(12-07 4계층 분리) 무결성 — 공통 코어 · 브랜드 안내 세 장이 짧게 유지되고, 정본 앵커와 도구 경로가 살아 있는지 ──
+const 기획장부 = path.join(__dirname, '..', 'docs', '마케팅', '기획장부');
+const 슬림절차 = ['절차_공통코어.md', '절차_LAB.md', '절차_synkbrief.md', '절차_yuhobuilds.md'];
+const 슬림읽기 = (이름) => fs.readFileSync(path.join(기획장부, 이름), 'utf8');
+// GitHub 꼴 머리말 앵커: 소문자, 글자 · 숫자 · 공백 · 하이픈 · 밑줄만 남기고 공백은 하이픈
+const 머리말앵커 = (글) => 글.trim().toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '').replace(/\s/g, '-');
+
+test('슬림 절차 — 네 장이 모두 있고 장마다 2,500자 이하, 공통 코어 + 브랜드 한 장이 제작절차.md의 20% 이하', () => {
+  const 정본 = [...fs.readFileSync(path.join(기획장부, '제작절차.md'), 'utf8')].length;
+  const 길이 = {};
+  for (const 이름 of 슬림절차) {
+    assert.ok(fs.existsSync(path.join(기획장부, 이름)), `${이름} 없음`);
+    길이[이름] = [...슬림읽기(이름)].length;
+    assert.ok(길이[이름] <= 2500, `${이름} ${길이[이름]}자 > 2,500자`);
+  }
+  for (const 브랜드 of 슬림절차.slice(1)) {
+    const 합 = 길이['절차_공통코어.md'] + 길이[브랜드];
+    assert.ok(합 <= 정본 * 0.2, `공통코어 + ${브랜드} ${합}자 > 제작절차.md ${정본}자의 20%`);
+  }
+});
+
+// GB5(12-08 GPT 6.2 교차 검수) — 펜스드 코드 블록(``` · ~~~) 안의 「# …」 줄은 머리말이 아니다 — 앵커를 모으기 전에 뺀다
+function 정본밖코드(글) {
+  const 남김 = [];
+  let 울타리 = null;
+  for (const 줄 of 글.split(/\r?\n/)) {
+    const m = /^\s{0,3}(`{3,}|~{3,})/.exec(줄);
+    if (울타리) { if (m && m[1][0] === 울타리[0] && m[1].length >= 울타리.length && !줄.slice(m.index + m[0].length).trim()) 울타리 = null; continue; }
+    if (m) { 울타리 = m[1]; continue; }
+    남김.push(줄);
+  }
+  return 남김.join('\n');
+}
+// GB6 — 백틱 속 도구 경로: 「./tools/…」도 잡는다
+const 도구경로꼴 = /(?:^|[\s"'(=])(?:\.\/)?(tools\/[^\s`"')]+)/g;
+
+test('GB5 · GB6 — 펜스드 코드 블록 안 머리말은 앵커로 세지 않고, ./tools/ 경로도 도구 경로로 잡는다', () => {
+  const 글 = ['# 진짜 머리', '```bash', '# 코드 속 주석', '```', '~~~', '## 물결 속', '~~~', '## 둘째 머리'].join('\n');
+  const 머리 = [...정본밖코드(글).matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)].map(m => 머리말앵커(m[1]));
+  assert.deepEqual(머리, ['진짜-머리', '둘째-머리']);
+  const 잡힘 = (코드) => [...코드.matchAll(도구경로꼴)].map(m => m[1]);
+  assert.deepEqual(잡힘('node ./tools/영상기준.js a'), ['tools/영상기준.js']);
+  assert.deepEqual(잡힘('python tools/첫컷검사.py --x'), ['tools/첫컷검사.py']);
+  assert.deepEqual(잡힘('node mytools/x.js'), [], '다른 낱말 안의 tools/는 잡지 않는다');
+});
+
+test('슬림 절차 — 제작절차.md#앵커 링크가 모두 정본의 <a id> 또는 머리말 앵커로 존재한다', () => {
+  const 정본 = fs.readFileSync(path.join(기획장부, '제작절차.md'), 'utf8');
+  const 앵커 = new Set();
+  for (const m of 정본.matchAll(/<a\s+(?:id|name)="([^"]+)"/g)) 앵커.add(m[1]);
+  for (const m of 정본밖코드(정본).matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) 앵커.add(머리말앵커(m[1]));
+  let 링크수 = 0;
+  for (const 이름 of 슬림절차) {
+    for (const m of 슬림읽기(이름).matchAll(/제작절차\.md#([^)\s"'`>]+)/g)) {
+      링크수++;
+      const id = decodeURIComponent(m[1]);
+      assert.ok(앵커.has(id), `${이름}: 제작절차.md#${id} 앵커가 정본에 없다`);
+    }
+  }
+  assert.ok(링크수 >= 1, '앵커 링크를 하나도 찾지 못했다(정규식 확인)');
+});
+
+test('슬림 절차 — 백틱 명령 속 tools/<경로>가 모두 저장소에 있는 파일이다', () => {
+  const 뿌리 = path.join(__dirname, '..');
+  let 경로수 = 0;
+  for (const 이름 of 슬림절차) {
+    for (const 코드 of 슬림읽기(이름).matchAll(/`([^`\n]+)`/g)) {
+      for (const m of 코드[1].matchAll(도구경로꼴)) {
+        경로수++;
+        const 파일 = path.join(뿌리, ...m[1].split('/'));
+        assert.ok(fs.existsSync(파일) && fs.statSync(파일).isFile(), `${이름}: \`${m[1]}\`이 저장소에 없다`);
+      }
+    }
+  }
+  assert.ok(경로수 >= 10, `도구 경로를 ${경로수}개밖에 못 찾았다(정규식 확인)`);
+});

@@ -205,6 +205,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
 body.phase-complete .caption, body.phase-title .caption { display: none; }
 /* If Minjae speaks up while the voice dock is open, the line sits above the dock, never on it. */
 body.dock-on .caption { bottom: calc(236px + var(--safe-b)); }
+/* The speaking helper makes the dock taller in mn, en and vi. */
+body.dock-on.lang-hint .caption { bottom: calc(330px + var(--safe-b)); }
 /* While the shipping papers or ERP card covers the lower viewport, lift captions clear of the card. */
 body.panel-open .caption { top: calc(62px + var(--safe-t)); bottom: auto; }
 
@@ -253,7 +255,7 @@ body.panel-open .caption { top: calc(62px + var(--safe-t)); bottom: auto; }
   padding: 18px 24px 12px;
   display: grid;
   grid-template-columns: 1fr auto;
-  grid-template-areas: 'copy btn' 'notice notice';
+  grid-template-areas: 'tabs tabs' 'copy btn' 'notice notice';
   align-items: center;
   column-gap: 20px;
   row-gap: 10px;
@@ -297,7 +299,7 @@ body.panel-open .caption { top: calc(62px + var(--safe-t)); bottom: auto; }
   letter-spacing: 0.28em;
 }
 /* Job switch tabs above the brand badge: the current job is a brass pill, the other a quiet link. */
-.job-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.job-switch { grid-area: tabs; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 2px; }
 .job-tab {
   display: inline-flex;
   align-items: center;
@@ -695,8 +697,88 @@ a.job-tab:hover { color: var(--ink); border-color: rgba(226, 192, 120, 0.5); bac
 @keyframes rise-center { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 
+/* ---------- language hint mode (ko, mn, en, vi) ---------- */
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 17px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 15, 24, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.lang-opt {
+  min-width: 34px;
+  height: 30px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: #d6dbe2;
+  font: 700 11.5px/1 'InterTight', 'SUIT', sans-serif;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.lang-opt:hover { color: var(--ink); }
+.lang-opt[aria-pressed='true'] { background: rgba(226, 192, 120, 0.2); color: #f1dcaa; box-shadow: inset 0 0 0 1px rgba(226, 192, 120, 0.55); }
+.caption .cap-ko { display: block; }
+.caption .cap-tr { display: block; margin-top: 4px; color: #f0ddb0; font-size: 0.9em; font-weight: 500; line-height: 1.4; }
+.caption .cap-tr.hidden { display: none; }
+.voice-hint-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 8px 16px;
+  border-radius: 16px;
+  background: rgba(10, 15, 24, 0.84);
+  border: 1px solid rgba(226, 192, 120, 0.32);
+  text-align: center;
+  line-height: 1.45;
+}
+.vh-head { font-size: 12.5px; color: #d6dbe2; }
+.vh-label { color: #f1dcaa; font-weight: 800; margin-right: 6px; }
+.vh-example { font-size: 14px; font-weight: 700; color: var(--ink); }
+.vh-example-tr { font-size: 12px; color: #f0ddb0; }
+.vh-example-tr:empty { display: none; }
+.case-tip-tr { margin: 4px 0 0; font-size: 12.5px; color: #f0ddb0; line-height: 1.5; }
+.save-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + var(--safe-b));
+  transform: translate(-50%, 8px);
+  max-width: calc(100vw - 32px);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(10, 15, 24, 0.94);
+  border: 1px solid rgba(226, 192, 120, 0.55);
+  color: #f1dcaa;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 40;
+  transition: opacity 0.25s, transform 0.25s;
+}
+.save-toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (max-width: 720px) {
-  .title-bar { grid-template-columns: 1fr; grid-template-areas: 'copy' 'btn' 'notice'; text-align: center; }
+  /* Language buttons sit under the caption and sound buttons so the progress chips keep their room. */
+  .top-controls { flex-direction: column-reverse; align-items: flex-end; gap: 6px; }
+  .lang-opt { min-width: 30px; padding: 0 5px; font-size: 11px; }
+  .job-tab { padding: 6px 10px; font-size: 12px; }
+  .voice-hint-box { padding: 6px 12px; }
+  body.panel-open .caption { top: calc(104px + var(--safe-t)); max-width: calc(100vw - 32px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .save-toast { transition: none; }
+}
+
+@media (max-width: 720px) {
+  .title-bar { grid-template-columns: 1fr; grid-template-areas: 'tabs' 'copy' 'btn' 'notice'; text-align: center; }
   .title-actions { flex-direction: column; align-items: stretch; }
   .mode-toggle { justify-content: center; }
   .mode-opt { flex: 1; }
@@ -708,9 +790,9 @@ a.job-tab:hover { color: var(--ink); border-color: rgba(226, 192, 120, 0.5); bac
   .progress-chips .chip .chip-name { display: none; }
   .progress-chips .chip.is-now .chip-name { display: inline; overflow: hidden; text-overflow: ellipsis; }
   .job-switch { justify-content: center; }
-  .complete-card { bottom: calc(12px + var(--safe-b)); padding: 16px 16px 10px; }
+  .complete-card { bottom: calc(12px + var(--safe-b)); max-height: calc(100dvh - 110px - var(--safe-t) - var(--safe-b)); padding: 16px 16px 10px; }
   .doc-card { width: calc(100vw - 32px); left: 16px; min-width: 0; }
-  .erp-panel { width: calc(100vw - 32px); min-width: 0; }
+  .erp-panel { width: calc(100vw - 32px); left: 16px; min-width: 0; }
   .edge-arrow { width: 40px; height: 40px; }
 }
 

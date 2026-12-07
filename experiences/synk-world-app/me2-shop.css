@@ -130,7 +130,7 @@
 .m2s-print-face.is-front::before{content:'';position:absolute;inset:3.2% 3.2% 12%;background:#EFEDE6}
 .m2s-print-face img{position:relative;display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.3s var(--ease) .2s}
 /* 뒷면 — 인화지 뒤의 옅은 인쇄 무늬 위에 연필 손글씨 두 줄(도착한 날 · 옷 이름) */
-.m2s-print-face.is-back{transform:rotateY(180deg);padding:15% 11% 12% 13%;background:#F8F6F0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='64'%3E%3Ctext x='4' y='40' transform='rotate(-14 85 32)' font-family='ui-monospace,monospace' font-size='8.5' letter-spacing='1.6' fill='%233A3833' fill-opacity='.08'%3ESYNK WORLD %26%23183; PHOTO PAPER%3C/text%3E%3C/svg%3E") 0 0/170px 64px}
+.m2s-print-face.is-back{transform:rotateY(180deg);padding:15% 11% 12% 13%;background:#F8F6F0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='64'%3E%3Ctext x='4' y='40' transform='rotate(-14 100 32)' font-family='ui-monospace,monospace' font-size='8.5' letter-spacing='1.6' fill='%233A3833' fill-opacity='.08'%3EMY SEOUL DRAMA %26%23183; PHOTO PAPER%3C/text%3E%3C/svg%3E") 0 0/200px 64px}
 .m2s-print-back{margin:0;font-family:'M2S Pencil',var(--sans);font-size:clamp(21px,2.2vw,28px);line-height:1.42;color:rgba(52,50,46,.86);white-space:pre-line;word-break:keep-all;transform:rotate(-2.5deg);transform-origin:0 0}
 /* 누르는 자리는 인화지 전체 — 입은 나가 아니면 숨겨 Tab에 잡히지 않게 */
 .m2s-print-flip{position:absolute;inset:-2%;z-index:3;padding:0;border:0;border-radius:3px;background:none;cursor:pointer;visibility:hidden}

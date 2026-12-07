@@ -899,3 +899,113 @@ test('AI 금지 · 지남 다시 보기(GC3 · GC4): 코드는 AI 금지 카드�
   assert.deepEqual(판정.묶음읽기(뿌리, r2.묶음[0]).cards.map((c) => c.id).sort(), [A.id, F.id].sort());
   assert.equal(읽기(뿌리, 'state', 'screen.json').pendingJudge, 2);
 });
+
+test('이미 수집한 공고(state/known-contest.json): 선별이 카드를 저장한 뒤 마감 지난 공모 카드는 빼고 열린 카드의 제목 · 주최 · 회차 · 공고번호 · 공식 주소 · 마감만 최근 본 순 · 공백 정리 · 제목 200자 · 중복 제거 · 최대 120개로 0640에 적고, 내용이 같으면 다시 쓰지 않는다', async (t) => {
+  const { 선별돌리기, 이미수집공모쓰기 } = await 부르기('lib/선별.mjs');
+  const 뿌리 = 뿌리만들기(t);
+  const T1 = Date.UTC(2026, 11, 7, 2, 40); // 12-07 11:40 KST
+  const gpt칸 = Date.UTC(2026, 11, 7, 1, 30);
+  편지(뿌리, 'gpt', 'contest-gpt-20261207T1030-a1b2.json', 원문('contest-gpt', 'contest', 'gpt', gpt칸, [
+    카드A(), 카드B, { ...카드C, deadline: '2026-12-01', facts: [{ name: '마감', value: '2026-12-01', sourceUrl: 공식C, quote: '접수 마감 2026년 12월 1일' }] },
+  ]));
+  편지(뿌리, 'grok', 'content-grok-0630-20261207T0630-e5f6.json', 원문('content-grok-0630', 'content', 'grok', Date.UTC(2026, 11, 6, 21, 30), [소재]));
+  await 선별돌리기({ 뿌리, 지금: () => T1, 설정: {}, 근거읽기 });
+  const file = path.join(뿌리, 'state', 'known-contest.json');
+  const k = 읽기(file);
+  assert.equal(k.version, 2);
+  assert.equal(k.updatedAt, iso(T1));
+  assert.deepEqual(k.items.find((x) => x.title === '2026 AI 영상 공모전'), { title: '2026 AI 영상 공모전', org: '가상문화재단', round: '2026', notice: '제2026-15호', url: 공식A, deadline: '2026-12-20' }, '카드의 organizer · round · facts 공고번호 · officialUrl을 주최 · 회차 · 공고번호 · 공식 주소로 적는다');
+  assert.deepEqual(k.items.map((x) => x.title).sort(), ['2026 AI 영상 공모전', '청년 숏폼 챌린지'].sort(), '마감 지난 공고(지역 홍보 영상 공모) · 다른 칸 카드는 빠진다');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o640, '줄 사용자(synk-collect-lanes)가 읽도록 0640');
+
+  // 내용이 같으면 다시 쓰지 않는다(updatedAt 그대로)
+  await 선별돌리기({ 뿌리, 지금: () => T1 + 3600e3, 설정: {}, 근거읽기 });
+  assert.equal(읽기(file).updatedAt, iso(T1));
+
+  // 순서 · 공백 · 200자 · 중복 · 120개 · 마감 없음 · 오늘 마감
+  const 뿌리2 = 뿌리만들기(t);
+  fs.mkdirSync(path.join(뿌리2, 'state'), { recursive: true });
+  const 때 = (분) => iso(T1 - 분 * 60e3);
+  const cards = {
+    a: { title: '  오래된   공모 ', deadline: '2026-12-30', lastSeenAt: 때(500), firstSeenAt: 때(900) },
+    b: { title: '최근 공모', deadline: null, lastSeenAt: 때(1), firstSeenAt: 때(10) },
+    c: { title: '오늘 마감 공모', deadline: '2026-12-07', firstSeenAt: 때(5) },
+    d: { title: '어제 마감 공모', deadline: '2026-12-06', lastSeenAt: 때(0), firstSeenAt: 때(0) },
+    e: { title: '최근   공모', deadline: '2026-12-31', lastSeenAt: 때(2), firstSeenAt: 때(2) },
+    f: { title: '가'.repeat(250), deadline: '2026-12-31', lastSeenAt: 때(3), firstSeenAt: 때(3) },
+  };
+  for (let i = 0; i < 130; i++) cards[`n${i}`] = { title: `묶음 공모 ${i}`, deadline: '2027-01-31', lastSeenAt: 때(1000 + i), firstSeenAt: 때(1000 + i) };
+  assert.equal(이미수집공모쓰기(뿌리2, cards, T1), 120);
+  const k2 = 읽기(뿌리2, 'state', 'known-contest.json');
+  const t2 = k2.items.map((x) => x.title);
+  assert.deepEqual(t2.slice(0, 5), ['최근 공모', '가'.repeat(200), '오늘 마감 공모', '오래된 공모', '묶음 공모 0'], '제목 · 주최 · 회차 · 공고번호 · 주소가 모두 같은 「최근 공모」는 한 번만');
+  assert.equal(t2.length, 120);
+  assert.equal(new Set(t2).size, 120);
+  assert.ok(!t2.includes('어제 마감 공모'));
+  assert.equal(이미수집공모쓰기(뿌리2, cards, T1 + 60e3), 'same');
+});
+
+test('이미 수집한 공고: 제목이 같아도 주최나 공식 주소가 다르면 둘 다 적고, 셋 다 같으면 하나만 적는다(12-08 GA3)', async (t) => {
+  const { 이미수집공모쓰기 } = await 부르기('lib/선별.mjs');
+  const 뿌리 = 뿌리만들기(t);
+  fs.mkdirSync(path.join(뿌리, 'state'), { recursive: true });
+  const T1 = Date.UTC(2026, 11, 7, 2, 40);
+  const 때 = (분) => iso(T1 - 분 * 60e3);
+  const cards = {
+    동: { title: '지역 문화 영상 공모', organizer: '동부문화재단', officialUrl: 'https://east.example/1', deadline: '2026-12-20', lastSeenAt: 때(1) },
+    서: { title: '지역 문화 영상 공모', organizer: '서부문화재단', officialUrl: 'https://west.example/1', deadline: '2026-12-22', lastSeenAt: 때(2) },
+    동주소만다름: { title: '지역 문화 영상 공모', organizer: '동부문화재단', officialUrl: 'https://east.example/2', deadline: '2026-12-20', lastSeenAt: 때(3) },
+    겹침: { title: '지역  문화 영상 공모', organizer: '동부문화재단 ', officialUrl: 'https://EAST.example/1', deadline: '2026-12-20', lastSeenAt: 때(4) },
+    옛꼴: { title: '옛 꼴 공모', org: '옛재단', url: 'https://old.example/x', deadline: '2026-12-30', lastSeenAt: 때(5) },
+  };
+  assert.equal(이미수집공모쓰기(뿌리, cards, T1), 4);
+  const { items } = 읽기(뿌리, 'state', 'known-contest.json');
+  assert.deepEqual(items, [
+    { title: '지역 문화 영상 공모', org: '동부문화재단', round: '', notice: '', url: 'https://east.example/1', deadline: '2026-12-20' },
+    { title: '지역 문화 영상 공모', org: '서부문화재단', round: '', notice: '', url: 'https://west.example/1', deadline: '2026-12-22' },
+    { title: '지역 문화 영상 공모', org: '동부문화재단', round: '', notice: '', url: 'https://east.example/2', deadline: '2026-12-20' },
+    { title: '옛 꼴 공모', org: '옛재단', round: '', notice: '', url: 'https://old.example/x', deadline: '2026-12-30' },
+  ]);
+});
+
+test('이미 수집한 공고: 160자 넘는 공식 주소는 자르지 않고, 제목 · 주최 · 상시 주소가 같아도 회차나 공고번호가 다르면 둘 다 적는다(12-08 GA1 · GA5)', async (t) => {
+  const { 이미수집공모쓰기 } = await 부르기('lib/선별.mjs');
+  const 뿌리 = 뿌리만들기(t);
+  fs.mkdirSync(path.join(뿌리, 'state'), { recursive: true });
+  const T1 = Date.UTC(2026, 11, 7, 2, 40);
+  const 때 = (분) => iso(T1 - 분 * 60e3);
+  const 긴주소 = `https://board.example/notice/view?${'category=culture&'.repeat(12)}noticeNo=2026-99999`;
+  assert.ok(긴주소.length > 160);
+  const 상시 = 'https://always.example/apply';
+  const cards = {
+    긴: { title: '긴 주소 공모', organizer: '게시판재단', officialUrl: 긴주소, deadline: '2026-12-20', lastSeenAt: 때(1) },
+    긴앞같음: { title: '긴 주소 공모', organizer: '게시판재단', officialUrl: `${긴주소.slice(0, 160)}noticeNo=2026-88888`, deadline: '2026-12-20', lastSeenAt: 때(2) },
+    회1: { title: '상시 영상 공모', organizer: '상시재단', officialUrl: 상시, round: '1차', deadline: '2026-12-20', lastSeenAt: 때(3) },
+    회2: { title: '상시 영상 공모', organizer: '상시재단', officialUrl: 상시, round: '2차', deadline: '2026-12-27', lastSeenAt: 때(4) },
+    번1: { title: '상시 지원사업', organizer: '상시재단', officialUrl: 상시, facts: [{ name: '공고번호', value: '공고 제2026-1호' }], deadline: '2026-12-20', lastSeenAt: 때(5) },
+    번2: { title: '상시 지원사업', organizer: '상시재단', officialUrl: 상시, facts: [{ name: '마감', value: '2026-12-27' }, { name: '공고번호', value: '공고 제2026-2호' }], deadline: '2026-12-27', lastSeenAt: 때(6) },
+    번2겹침: { title: '상시 지원사업', organizer: '상시재단', officialUrl: 상시, marks: { notice: '공고 제2026-2호' }, deadline: '2026-12-27', lastSeenAt: 때(7) },
+    번3: { title: '상시 지원사업', organizer: '상시재단', officialUrl: 상시, noticeNo: '공고 제2026-3호', deadline: '2026-12-27', lastSeenAt: 때(8) },
+  };
+  assert.equal(이미수집공모쓰기(뿌리, cards, T1), 7);
+  const { items } = 읽기(뿌리, 'state', 'known-contest.json');
+  assert.equal(items[0].url, 긴주소, '160자 뒤의 공고번호까지 원문 그대로');
+  assert.equal(items[1].url.endsWith('noticeNo=2026-88888'), true, '앞 160자가 같아도 다른 공고로 남는다');
+  assert.deepEqual(items.slice(2).map((x) => [x.title, x.round, x.notice]), [
+    ['상시 영상 공모', '1차', ''], ['상시 영상 공모', '2차', ''],
+    ['상시 지원사업', '', '공고 제2026-1호'], ['상시 지원사업', '', '공고 제2026-2호'], ['상시 지원사업', '', '공고 제2026-3호'],
+  ], 'marks.notice가 같은 공고번호는 한 번만, noticeNo도 읽는다');
+});
+
+test('이미 수집한 공고: known-contest.json을 쓰지 못해도 선별은 끝까지 돌고 KNOWN_CONTEST_WRITE_FAILED 알림만 남긴다', async (t) => {
+  const { 선별돌리기 } = await 부르기('lib/선별.mjs');
+  const 뿌리 = 뿌리만들기(t);
+  const T1 = Date.UTC(2026, 11, 7, 2, 40);
+  fs.mkdirSync(path.join(뿌리, 'state', 'known-contest.json'), { recursive: true }); // 파일 자리에 폴더가 있어 rename이 실패한다
+  편지(뿌리, 'gpt', 'contest-gpt-20261207T1030-a1b2.json', 원문('contest-gpt', 'contest', 'gpt', Date.UTC(2026, 11, 7, 1, 30), [카드A()]));
+  const r = await 선별돌리기({ 뿌리, 지금: () => T1, 설정: {}, 근거읽기 });
+  assert.equal(r.새카드, 1);
+  assert.ok(있나(뿌리, 'outbox', 'contest.json'), '판은 그대로 쓴다');
+  const 선별 = 읽기(뿌리, 'state', 'screen.json');
+  assert.ok(선별.alerts.some((a) => a.code === 'KNOWN_CONTEST_WRITE_FAILED'), JSON.stringify(선별.alerts));
+});

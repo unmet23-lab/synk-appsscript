@@ -22,17 +22,20 @@ function glowSprite(rgb){
 }
 
 /** Shared company splash. Product hosts own loading, sign-in, and launch. */
-export function mountBrandOpening({product='SYNK WORLD',replay=false,companyOnly=false,reducedMotion=false,onEnter=()=>{},onLanguage=null,onTap=null}={}){
+export function mountBrandOpening({product='',replay=false,companyOnly=false,reducedMotion=false,onEnter=()=>{},onLanguage=null,onTap=null}={}){
+  // 앱 이름은 화면 언어를 따른다(12-07 「두 앱 이름」: 나의 서울 드라마 · My Seoul Drama). 다른 제품은 product로 제 이름을 준다.
+  const productName=()=>product||t('app.name');
   const cover=document.querySelector('#synk-opening-cover');
   const removeCover=()=>{cover?.remove();clearTimeout(window.__synkOpeningSafetyTimer);};
   let previouslySeen=false;try{previouslySeen=sessionStorage.getItem(SEEN)==='1';}catch{}
   const query=new URLSearchParams(location.search);
   if(!replay&&(query.get('opening')==='off'||(previouslySeen&&query.get('opening')!=='replay'))){removeCover();return {done:Promise.resolve('return'),destroy:()=>{},stage:()=> 'closed'};}
   const reduced=reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const dialog=document.createElement('dialog');dialog.className='synk-opening';dialog.dataset.stage='company';dialog.dataset.reduced=String(reduced);dialog.dataset.concert='';dialog.setAttribute('aria-label',t('opening.dialog',{product}));dialog.tabIndex=-1;
-  dialog.innerHTML=`<section class="opening-company" aria-label="${t('opening.company')}"><div class="opening-light" aria-hidden="true"></div><div class="opening-company-lockup"><img class="opening-wordmark" src="${asset('synk-paper.webp')}" alt="synk" width="1100" height="541"><p class="opening-credit">CREATED BY SYNK</p></div></section><section class="opening-concert" aria-labelledby="opening-world-title" hidden><div class="concert-cam"><img class="concert-scene" alt="${t('opening.concert.alt')}" decoding="async"><img class="concert-glow" alt="" aria-hidden="true" decoding="async"><canvas class="concert-fx" aria-hidden="true"></canvas></div><div class="concert-shade" aria-hidden="true"></div><div class="concert-copy"><img class="concert-logo" src="${asset('synk-paper.webp')}" alt="synk" width="1100" height="541"><h1 class="concert-world" id="opening-world-title">WORLD</h1></div><p class="concert-line">${t('opening.concert.line')}</p><canvas class="concert-top" aria-hidden="true"></canvas></section><button class="opening-enter" type="button" aria-label="${t('opening.skip')}"><span class="concert-start" hidden></span></button><div class="concert-lang-wrap"><button class="concert-lang" type="button"><span class="concert-lang-name"></span>${CARET}</button></div><div class="opening-controls"><button class="opening-sound" type="button" aria-pressed="false"><span class="concert-sound-label"></span></button></div><p class="opening-copyright">© 2026 SYNK</p>`;
+  const dialog=document.createElement('dialog');dialog.className='synk-opening';dialog.dataset.stage='company';dialog.dataset.reduced=String(reduced);dialog.dataset.concert='';dialog.setAttribute('aria-label',t('opening.dialog',{product:productName()}));dialog.tabIndex=-1;
+  dialog.innerHTML=`<section class="opening-company" aria-label="${t('opening.company')}"><div class="opening-light" aria-hidden="true"></div><div class="opening-company-lockup"><img class="opening-wordmark" src="${asset('synk-paper.webp')}" alt="synk" width="1100" height="541"><p class="opening-credit">CREATED BY SYNK</p></div></section><section class="opening-concert" aria-labelledby="opening-world-title" hidden><div class="concert-cam"><img class="concert-scene" alt="${t('opening.concert.alt')}" decoding="async"><img class="concert-glow" alt="" aria-hidden="true" decoding="async"><canvas class="concert-fx" aria-hidden="true"></canvas></div><div class="concert-shade" aria-hidden="true"></div><div class="concert-copy"><img class="concert-logo" src="${asset('synk-paper.webp')}" alt="synk" width="1100" height="541"><h1 class="concert-world" id="opening-world-title"></h1></div><p class="concert-line">${t('opening.concert.line')}</p><canvas class="concert-top" aria-hidden="true"></canvas></section><button class="opening-enter" type="button" aria-label="${t('opening.skip')}"><span class="concert-start" hidden></span></button><div class="concert-lang-wrap"><button class="concert-lang" type="button"><span class="concert-lang-name"></span>${CARET}</button></div><div class="opening-controls"><button class="opening-sound" type="button" aria-pressed="false"><span class="concert-sound-label"></span></button></div><p class="opening-copyright">© 2026 SYNK</p>`;
   // Product names are text, never interpolated markup or a false engine badge.
-  if(product!=='SYNK WORLD')dialog.querySelector('.concert-world').textContent=product;
+  const worldTitle=dialog.querySelector('.concert-world');let shownName='';
+  const showName=()=>{const name=productName();if(name!==shownName){shownName=name;worldTitle.textContent=name;}};showName();
   const audio=new Audio(asset('opening-candidate.wav'));audio.preload='none';
   let stage='company',settled=false,leaving=false,timer,hideTimer,leaveTimer,soundOn=false;
   let resolveDone;const done=new Promise(resolve=>{resolveDone=resolve;});
@@ -49,12 +52,12 @@ export function mountBrandOpening({product='SYNK WORLD',replay=false,companyOnly
   // 왼쪽 위 언어: 누를 때마다 한국어 → English → Монгол. 이 기기에 저장하고(setLang) 앱에 알려(onLanguage) 첫 실행 · 설정과 같은 길로 계정에도 쓴다.
   // 계정 복원이 회사 화면 뒤에서 언어를 바꾸면 onLang으로 단추 · 글을 따라 바꾼다.
   function applyLang(){
-    const code=currentLang();dialog.lang=code;
+    const code=currentLang();dialog.lang=code;showName();
     langButton.querySelector('.concert-lang-name').textContent=LANG_NAMES[code];
     langButton.setAttribute('aria-label',t('opening.concert.lang',{lang:LANG_NAMES[code]}));
-    dialog.setAttribute('aria-label',t('opening.dialog',{product}));
+    dialog.setAttribute('aria-label',t('opening.dialog',{product:productName()}));
     concert.querySelector('.concert-line').textContent=t('opening.concert.line');scene.alt=t('opening.concert.alt');
-    enter.setAttribute('aria-label',stage==='company'?t('opening.skip'):`${startLabel()} · ${t('opening.startProduct',{product})}`);
+    enter.setAttribute('aria-label',stage==='company'?t('opening.skip'):`${startLabel()} · ${t('opening.startProduct',{product:productName()})}`);
     updateSound();
   }
   // 무대: 휴대폰은 사진으로 화면을 꽉 채우고, 가로 화면은 글자가 오른쪽 60%에 다 들어오게 줄여 아래에 붙인 뒤 위를 사진 맨 위 색으로 메운다.
@@ -143,17 +146,17 @@ export function mountBrandOpening({product='SYNK WORLD',replay=false,companyOnly
   function title(){
     if(settled||stage!=='company')return;
     if(companyOnly){finish('company-end');return;}
-    stage='title';dialog.dataset.stage='title';concert.hidden=false;dialog.querySelector('.opening-company').setAttribute('aria-hidden','true');enter.setAttribute('aria-label',`${startLabel()} · ${t('opening.startProduct',{product})}`);hint.hidden=false;
+    stage='title';dialog.dataset.stage='title';concert.hidden=false;dialog.querySelector('.opening-company').setAttribute('aria-hidden','true');enter.setAttribute('aria-label',`${startLabel()} · ${t('opening.startProduct',{product:productName()})}`);hint.hidden=false;
     hideTimer=setTimeout(()=>{if(!settled)dialog.querySelector('.opening-company').hidden=true;},470);
     startedAt=performance.now();titleMotion();startLoop();playSound();
   }
-  // 등장: 로고는 꾹, WORLD는 한 자씩, 한 줄은 잉크처럼 차오른다. 무대 빛 · 빔 · 반짝임은 캔버스가 박자 120으로 돌린다.
+  // 등장: 로고는 꾹, 앱 이름은 한 자씩(긴 이름도 0.38초 안에 다 나오게), 한 줄은 잉크처럼 차오른다. 무대 빛 · 빔 · 반짝임은 캔버스가 박자 120으로 돌린다.
   function titleMotion(){
     if(!moving())return;
     spring(concert.querySelector('.concert-logo'),[{opacity:0,transform:'scale(1.4)',filter:'blur(10px)'},{opacity:1,transform:'scale(.965)',filter:'blur(0px)',offset:.62},{transform:'scale(1.01)',offset:.82},{transform:'scale(1)'}],{duration:1000,delay:120});
     const world=concert.querySelector('.concert-world');
-    if(product==='SYNK WORLD'&&world){world.textContent='';for(const ch of 'WORLD'){const span=document.createElement('span');span.className='concert-world-letter';span.textContent=ch;world.append(span);}
-     world.querySelectorAll('span').forEach((span,i)=>spring(span,[{opacity:0,transform:'translateY(9px)',filter:'blur(4px)'},{opacity:1,transform:'none',filter:'blur(0px)'}],{duration:620,delay:620+i*95}));}
+    if(world){const letters=[...shownName];world.textContent='';for(const ch of letters){const span=document.createElement('span');span.className='concert-world-letter';span.textContent=ch===' '?'\u00a0':ch;world.append(span);}
+     world.querySelectorAll('span').forEach((span,i)=>spring(span,[{opacity:0,transform:'translateY(9px)',filter:'blur(4px)'},{opacity:1,transform:'none',filter:'blur(0px)'}],{duration:620,delay:620+i*Math.min(95,Math.round(380/Math.max(1,letters.length-1)))}));}
     ink(concert.querySelector('.concert-line'),{delay:1000,from:150});
   }
   const onVisibility=()=>{if(document.hidden){stopAudio();cancelAnimationFrame(raf);raf=0;}else startLoop();};

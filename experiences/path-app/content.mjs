@@ -173,7 +173,39 @@ export const OFFICIAL_LINKS = [
   }
 ];
 
+// 12월 7일까지 완성된 PATH 체험 5종(2026-12-08 시안 A 확정 문구표). 모두 별도 페이지이고 이 앱의 저장 내용과 분리된다.
+const SEPARATE = { ko: '별도 페이지에서 열립니다. 이 앱의 저장 내용과 분리됩니다.', en: 'Opens as a separate page. Kept apart from this app’s saved data.' };
 export const EXISTING_TOOLS = [
+  {
+    id: 'workday-vr',
+    title: { ko: '호텔 프런트 실사 VR', en: 'Hotel front desk live VR' },
+    summary: { ko: '5성급 서울 호텔 로비에서 손님 세 분을 직접 말로 응대합니다.', en: 'Greet three guests by voice in the lobby of a five-star Seoul hotel.' },
+    url: 'https://synk.im/path/workday/'
+  },
+  {
+    id: 'trade-vr',
+    title: { ko: '해외영업과 무역 실사 VR', en: 'Overseas sales and trade live VR' },
+    summary: { ko: '서울 강남 무역 사무실에서 바이어 응대와 발주 상황을 체험합니다.', en: 'Handle buyers and purchase orders in a trading office in Gangnam, Seoul.' },
+    url: 'https://synk.im/path/trade/'
+  },
+  {
+    id: 'interview-study',
+    title: { ko: '대학 입학 면접 연습', en: 'University admission interview practice' },
+    summary: { ko: '실제 입학 면접 질문 여섯 가지를 면접관 앞에서 미리 연습합니다.', en: 'Rehearse six real admission interview questions in front of interviewers.' },
+    url: 'https://synk.im/path/interview/study/'
+  },
+  {
+    id: 'study-check',
+    title: { ko: '60초 유학 자격과 비용 확인', en: 'Check eligibility and costs in 60 seconds' },
+    summary: SEPARATE,
+    url: 'https://synk.im/study-abroad/check/'
+  },
+  {
+    id: 'reserve',
+    title: { ko: '2027년 2월 정식 출시 사전예약', en: 'Pre-register for the February 2027 launch' },
+    summary: SEPARATE,
+    url: 'https://synk.im/reserve/path/'
+  },
   {
     id: 'travel',
     title: { ko: 'SYNK 여행 체험', en: 'SYNK travel experience' },
@@ -187,3 +219,50 @@ export const EXISTING_TOOLS = [
     url: 'https://synk.im/path/interview/film/rehearsal.html'
   }
 ];
+
+/** 시안 A 시네마 스테이지의 실사 장면 4종. 그림은 UI_IMAGES(앱 히어로 · 실사 체험 무대 전용)에만 있고, 대학 과정 그림과 섞지 않는다.
+ *  cta는 README 4절 확정 문구표의 대표 버튼 문구, tags는 실사 체험 카드 태그다. */
+export const PATH_SCENES = [
+  {
+    id: 'hotel', img: './assets/hotel-vr.webp', w: 1920, h: 1080, url: 'https://synk.im/path/workday/', card: true,
+    title: { ko: '호텔 프런트 실사 VR', en: 'Hotel front desk live VR' },
+    place: { ko: '서울 호텔 로비', en: 'Seoul hotel lobby' },
+    desc: { ko: '5성급 서울 호텔 로비에서 손님 세 분을 직접 말로 응대합니다.', en: 'Greet three guests by voice in the lobby of a five-star Seoul hotel.' },
+    tags: [{ ko: '실사 16편', en: '16 live clips' }, { ko: '음성 발화', en: 'Voice' }],
+    cta: { ko: '호텔 프런트 실사 VR 체험', en: 'Try hotel front desk VR' }
+  },
+  {
+    id: 'trade', img: './assets/trade-vr.webp', w: 1920, h: 1080, url: 'https://synk.im/path/trade/', card: true,
+    title: { ko: '해외영업과 무역 실사 VR', en: 'Overseas sales and trade live VR' },
+    place: { ko: '강남 무역 사무실', en: 'Gangnam trading office' },
+    desc: { ko: '서울 강남 무역 사무실에서 바이어 응대와 발주 상황을 체험합니다.', en: 'Handle buyers and purchase orders in a trading office in Gangnam, Seoul.' },
+    tags: [{ ko: '실사 16편', en: '16 live clips' }, { ko: '음성 발화', en: 'Voice' }],
+    cta: { ko: '해외영업 무역 실사 VR 체험', en: 'Try overseas sales and trade VR' }
+  },
+  {
+    id: 'interview', img: './assets/interview-study.webp', w: 1280, h: 960, url: 'https://synk.im/path/interview/study/', card: true,
+    title: { ko: '대학 입학 면접 연습', en: 'University admission interview practice' },
+    place: { ko: '대학 면접실', en: 'University interview room' },
+    desc: { ko: '실제 입학 면접 질문 여섯 가지를 면접관 앞에서 미리 연습합니다.', en: 'Rehearse six real admission interview questions in front of interviewers.' },
+    tags: [{ ko: '학부 면접', en: 'Undergraduate' }, { ko: '바로 시작', en: 'Start now' }],
+    cta: { ko: '대학 입학 면접 연습', en: 'Practice a university interview' }
+  },
+  {
+    id: 'campus', img: './assets/campus-hero.webp', w: 960, h: 640, url: 'https://synk.im/study-abroad/check/', card: false,
+    title: { ko: '한국 캠퍼스', en: 'Korean campus' },
+    place: { ko: '한국 유학 준비', en: 'Preparing to study in Korea' },
+    desc: { ko: '', en: '' },
+    tags: [],
+    cta: { ko: '60초 유학 자격과 비용 확인', en: 'Check eligibility and costs in 60 seconds' }
+  }
+];
+/** 목표 트랙마다 먼저 세울 장면(첫째가 기본, 둘째는 같은 트랙의 다음 장면). */
+export const GOAL_SCENES = { study: ['campus', 'interview'], student: ['interview', 'campus'], job: ['hotel', 'trade'] };
+/** 확정 문구표의 목표 트랙 이름과 부제(기존 study · student · job 대응). */
+export const TRACK_TEXT = {
+  study: { name: { ko: '한국 유학 준비', en: 'Preparing to study in Korea' }, sub: { ko: '대학 비교, 원서 서류, 입학 면접', en: 'University comparison, application documents, admission interview' } },
+  student: { name: { ko: '한국 유학 생활', en: 'Student life in Korea' }, sub: { ko: '입국 90일 정착, 체류 일정, 시간제 취업', en: 'First 90 days, stay schedule, part-time work' } },
+  job: { name: { ko: '한국 취업 준비', en: 'Preparing to work in Korea' }, sub: { ko: '실사 일터 체험, 실시간 공고, 비자 조건', en: 'Live workplace VR, live postings, visa requirements' } }
+};
+export const RESERVE_URL = 'https://synk.im/reserve/path/';
+export const STUDY_CHECK_URL = 'https://synk.im/study-abroad/check/';

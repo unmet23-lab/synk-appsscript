@@ -27,7 +27,7 @@ fn all_rules_compile() {
     for r in rules::RULES {
         rules::compile(r);
     }
-    assert_eq!(rules::RULES.len(), 42);
+    assert_eq!(rules::RULES.len(), 43);
 }
 
 #[test]

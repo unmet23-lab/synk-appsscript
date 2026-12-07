@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SYNK 2.0 시안 비교 — synk.im 전면 리디자인</title>
+<meta name="robots" content="noindex">
+<style>
+@font-face{font-family:'SYNK Sans';src:url(/assets/v11/synk-sans-v11.woff2) format('woff2');font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:#F1F1F2;color:#0B0B0C;font:500 14px/1 'SYNK Sans',system-ui,'Malgun Gothic',sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+.bar{flex:none;display:flex;align-items:center;gap:2px;height:48px;padding:0 10px;background:#0B0B0C;color:#fff;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+.bar::-webkit-scrollbar{display:none}
+.bar b{font:800 18px/1 'SYNK Sans',system-ui,sans-serif;letter-spacing:-.04em;margin:0 14px 0 6px}
+.bar button,.bar a{flex:none;font:inherit;color:rgba(255,255,255,.66);background:none;border:0;padding:9px 12px;border-radius:999px;cursor:pointer;text-decoration:none}
+.bar button:hover,.bar a:hover{color:#fff}
+.bar [aria-pressed=true]{background:#fff;color:#0B0B0C;font-weight:700}
+.bar .sp{flex:1 0 12px}
+.bar .sep{flex:none;width:1px;height:18px;margin:0 8px;background:rgba(255,255,255,.22)}
+:focus-visible{outline:2px solid #f96859;outline-offset:2px}
+.view{flex:1;min-height:0;display:flex;justify-content:center;overflow:auto}
+.view iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.view.phone{padding:24px 0}
+.view.phone iframe{flex:none;width:390px;height:844px;border-radius:28px;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+</style>
+</head>
+<body>
+<nav class="bar" aria-label="시안 고르기">
+  <b>synk</b>
+  <button type="button" data-v="/a.html" aria-pressed="true">시안 A · v12 두 회사 무대</button>
+  <button type="button" data-v="/b.html" aria-pressed="false">시안 B · 두 고객 여정 문</button>
+  <button type="button" data-v="/c.html" aria-pressed="false">시안 C · 에디토리얼 큰 무대</button>
+  <button type="button" data-v="/diagnosis/" aria-pressed="false">60초 통합 진단 실체험</button>
+  <span class="sp"></span>
+  <button type="button" data-w="desk" aria-pressed="true">데스크톱</button>
+  <button type="button" data-w="phone" aria-pressed="false">모바일(390px)</button>
+  <span class="sep" aria-hidden="true"></span>
+  <a id="newtab" href="/a.html" target="_blank" rel="noopener">새 탭으로 열기 ↗</a>
+</nav>
+<main class="view" id="view"><iframe id="frame" title="선택한 시안" src="/a.html"></iframe></main>
+<script>
+(() => {
+  const frame = document.getElementById('frame'), view = document.getElementById('view'), newtab = document.getElementById('newtab');
+  const vs = [...document.querySelectorAll('[data-v]')], ws = [...document.querySelectorAll('[data-w]')];
+  const KEY = { a: '/a.html', b: '/b.html', c: '/c.html', d: '/diagnosis/' };
+  const keyOf = (v) => Object.keys(KEY).find((k) => KEY[k] === v) || 'a';
+  function set(v, w, push) {
+    vs.forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v));
+    ws.forEach((b) => b.setAttribute('aria-pressed', b.dataset.w === w));
+    view.classList.toggle('phone', w === 'phone');
+    if (frame.getAttribute('src') !== v) frame.setAttribute('src', v);
+    newtab.href = v;
+    const h = '#' + keyOf(v) + (w === 'phone' ? '-m' : '');
+    if (push && location.hash !== h) history.replaceState(null, '', h);
+  }
+  const state = () => ({ v: vs.find((b) => b.getAttribute('aria-pressed') === 'true').dataset.v, w: ws.find((b) => b.getAttribute('aria-pressed') === 'true').dataset.w });
+  vs.forEach((b) => b.addEventListener('click', () => set(b.dataset.v, state().w, true)));
+  ws.forEach((b) => b.addEventListener('click', () => set(state().v, b.dataset.w, true)));
+  const last = () => { try { return sessionStorage.getItem('synk2.view') || '/a.html'; } catch { return '/a.html'; } };
+  const remember = (v) => { try { if (v !== '/diagnosis/') sessionStorage.setItem('synk2.view', v); } catch { /* 없어도 된다 */ } };
+  vs.forEach((b) => b.addEventListener('click', () => remember(b.dataset.v)));
+  // 비교 화면 안의 진단에서 홈(/)으로 오면 비교 줄이 겹치지 않게 마지막 시안으로 바로 간다
+  if (window.top !== window) { location.replace(last() + (location.hash === '#platform' ? '#platform' : '')); return; }
+  const m = /^#([abcd])(-m)?$/.exec(location.hash);
+  if (m) set(KEY[m[1]], m[2] ? 'phone' : 'desk', false);
+  // 진단의 SHIFT 결과는 실사이트처럼 /?…#platform 으로 온다. 마지막에 본 시안을 솔리오 받기 창과 함께 연다
+  else if (location.hash === '#platform') { const v = last(); set(v, 'desk', false); frame.setAttribute('src', v + '#platform'); }
+})();
+</script>
+</body>
+</html>

@@ -108,11 +108,11 @@ export const SOLIO_CUSTOM_MENU_KEY = 'synk.solio.custom-menu.';
 
 const SPACE_OF_DEST = Object.freeze({ '/': 'workspace', '/pulse-app/': 'pulse' });
 const DEST_OF_SPACE = Object.freeze({ workspace: '/', pulse: '/pulse-app/' });
-const SPACE_LABEL = Object.freeze({ solio: 'SOLIO', workspace: 'WORKSPACE', pulse: 'PULSE', path: 'PATH' });
-const SPACE_DESC = Object.freeze({ solio: '혼자 하는 사업의 도구', workspace: '팀이 함께 일하는 곳', pulse: '고객과 함께 만드는 곳', path: '한국 유학 준비 · 브라우저로 엽니다' });
-/* 펼침 끝의 PATH(2026-11-26 유호님 「pc엡에 path 칸을 넣어야지」). 구 안의 공간이 아니라 브라우저로 여는 웹 앱(synk.im/path/app/)이라
- * 별(ORB_PLACES)을 새기지 않고, 고르면 구가 들어가지 않고 브라우저를 연다. 손님(로그인 전)과 회원 모두에게 둔다. PULSE 초대 손님에게는 두지 않는다 */
-const EXTERNAL_SPACES = Object.freeze(['path']);
+const SPACE_LABEL = Object.freeze({ solio: 'SOLIO', workspace: 'WORKSPACE', pulse: 'PULSE' });
+const SPACE_DESC = Object.freeze({ solio: '혼자 하는 사업의 도구', workspace: '팀이 함께 일하는 곳', pulse: '고객과 함께 만드는 곳' });
+/* 2026-12-08 유호님 확정(A1): 일반 솔리오 고객의 공간 메뉴에는 SOLIO만 두고 PATH 외부 링크는 웹(synk.im) 안내로 분리한다.
+ * WORKSPACE와 PULSE는 해당 SYNK ID에 실제 권한·초대가 배정된 계정에만 기존처럼 노출한다 */
+const EXTERNAL_SPACES = Object.freeze([]);
 /* 띠의 닫기 글에 쓰는 공간 이름(「PULSE 닫기」, 「Workspace 닫기」) */
 const SPACE_NAME = Object.freeze({ workspace: 'Workspace', pulse: 'PULSE' });
 const SPACE_ROOM = Object.freeze({
@@ -445,6 +445,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       backupRefreshing: () => isBackupForceRefreshing(),
       // 한 번에 업데이트(2026-12-07)가 자동 백업의 끝을 보는 판. 지금 보이는 회원 계정의 스냅숏만 준다
       getBackup: () => { const s = machine.read(); return memberShown(s) && s.accountKey && reads.backup.account === s.accountKey ? reads.backup.result : null; },
+      // 한 번에 업데이트의 10분 시계가 실패로 정하기 전에 한 번 강제로 읽는다. 피드는 새로 받지 않고 엔진 판과 update.phase만 본다(Fable solio-unified-update-v4-20261207 F2)
+      readBackup: () => syncRead('backup', { again: true, anywhere: true, force: true }),
     },
     now,
     setTimer,
@@ -567,8 +569,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function appSwitchScene(state, room = null) {
     // PULSE 초대로 들어온 손님에게는 솔리오가 없다. 펼침에는 PULSE와 「로그인」만 둔다(설계 검토 R1, 옮기기 설계 「정한 것」 4)
     const guestOnPulse = guestPulse && !state.accountKey;
-    const external = guestOnPulse || typeof options.onOpenPath !== 'function' ? [] : EXTERNAL_SPACES;
-    const names = [...(guestOnPulse ? [] : ['solio']), ...assignedFor(state), ...external].map(name => ({ space: name, label: SPACE_LABEL[name], desc: SPACE_DESC[name], current: name === space }));
+    const names = [...(guestOnPulse ? [] : ['solio']), ...assignedFor(state)].map(name => ({ space: name, label: SPACE_LABEL[name], desc: SPACE_DESC[name], current: name === space }));
     const signedIn = memberShown(state);
     const check = signedIn && assignedCheck && assignedAccount === state.accountKey ? assignedCheck : null;
     const recheck = check && typeof options.onRecheckSpaces === 'function' ? [{ action: 'recheck-spaces', label: '다시 확인' }] : [];
@@ -3798,7 +3799,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       if (DEST_OF_SPACE[target]) void runSelectWorkspace(DEST_OF_SPACE[target]);
       return;
     }
-    if (EXTERNAL_SPACES.includes(target)) { openPath(); return; }
+    if (EXTERNAL_SPACES.includes(target) || target === 'path') { return; }
     // 펼침에서 공간을 고르면 열려 있던 방을 닫는다. 지금 공간을 고르면 그 공간의 첫 화면으로 돌아온다
     if (aside) { aside = null; rooms.close(); if (target === space) focus('here'); }
     // 솔리오의 첫 화면은 원클릭 콕핏이다(2026-12-06 2축). 회원이 펼침에서 솔리오를 고르면 콕핏으로 돌아온다
@@ -4557,7 +4558,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'visible':
         if (!isHidden()) {
           // 창이 숨어 있던 사이 끝난 백업 피드·설치 결과를 복원 즉시 읽고, 아직 진행 중이면 새 60초 가시 창을 연다(설계 검토 A-1 · r3 GA1 · GA3)
-          if (aside === 'settings') { settingsBackupFeedWait = null; syncRead('backup', { anywhere: true, again: true }); }
+          // 설정 방을 닫았어도 한 번에 업데이트가 도는 중이면 같이 읽는다(Fable solio-unified-update-v4-20261207 F2)
+          if (aside === 'settings' || rooms.unifiedUpdating() === true) { settingsBackupFeedWait = null; syncRead('backup', { anywhere: true, again: true }); }
           render();
         }
         return true;

@@ -4,7 +4,7 @@ function clientCompletionRecordsIdentity(){return JSON.stringify([state.user?.id
 function clientCompletionRecordsReset(){clientCompletionRecords.controller?.abort();Object.assign(clientCompletionRecords,{identity:null,projectId:null,request:clientCompletionRecords.request+1,controller:null,source:null,busy:false,error:'',message:'',stale:false});}
 function clientCompletionRecordsSync(){const identity=clientCompletionRecordsIdentity();if(clientCompletionRecords.identity!==identity||clientCompletionRecords.projectId&&clientCompletionRecords.projectId!==clientDesk.id)clientCompletionRecordsReset();clientCompletionRecords.identity=identity;}
 function clientCompletionRecordsProject(id){return clientDesk.data?.projects?.find(project=>project.id===id);}
-function clientCompletionRecordsVisible(id){return !!state.user&&clientDesk.userId===state.user.id&&state.tab==='workroom'&&wr.view==='clients'&&clientDesk.id===id&&!!clientCompletionRecordsProject(id);}
+function clientCompletionRecordsVisible(id){return !!state.user&&clientDesk.userId===state.user.id&&(typeof cdViewActive==='function'?cdViewActive():state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='clients')&&clientDesk.id===id&&!!clientCompletionRecordsProject(id);}
 function clientCompletionRecordsOwned(id,stamp,request){clientCompletionRecordsSync();return clientCompletionRecords.identity===stamp&&clientCompletionRecords.request===request&&clientCompletionRecords.projectId===id;}
 function clientCompletionRecordsCurrent(id,stamp,request){return clientCompletionRecordsOwned(id,stamp,request)&&clientCompletionRecordsVisible(id);}
 function clientCompletionRecordsHasDrafts(){return clientCompletionRecords.busy;}

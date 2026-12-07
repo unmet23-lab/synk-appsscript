@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SYNK PULSE 캐스팅북</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+<link rel="preload" href="./fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/NotoSerifKR-300.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/SYNKLatin-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<script src="./casting-logic.js" defer></script>
+<script src="./app.js" defer></script>
+</head>
+<body data-view="roster">
+<a class="skip" href="#main">본문으로 이동</a>
+
+<!-- ───── 상단 고정 헤더 ───── -->
+<header class="hd">
+  <a class="hd-logo" href="#roster" aria-label="SYNK PULSE"><img src="./assets/brand-pulse.webp" alt="SYNK PULSE"></a>
+  <nav class="hd-nav" aria-label="주 메뉴">
+    <a href="#roster" data-nav="roster">아티스트</a>
+    <a href="#all" data-nav="all">전체 16명</a>
+    <a href="#lineup" data-nav="lineup">키 비교</a>
+    <a href="#guide" data-nav="guide">이용 안내</a>
+  </nav>
+  <div class="hd-util">
+    <button type="button" class="hd-find" id="find-toggle" aria-expanded="false" aria-controls="brief">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" stroke-width="1.25"/><path d="M11 11l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square"/></svg>
+      <span class="hd-find-t">광고 맞춤 찾기</span>
+    </button>
+    <a class="hd-sl" href="#pkg" id="sl-link">담은 모델 <span class="sl-badge num" id="sl-count">0</span></a>
+    <a class="btn ink hd-cta" href="#pkg-inq" data-inq="artist">섭외 문의</a>
+  </div>
+</header>
+
+<!-- ───── 슬림 브리프 찾기 바 ───── -->
+<section class="brief" id="brief" aria-label="어떤 캠페인을 준비하시나요?" inert>
+  <div class="brief-in">
+    <div class="brief-row">
+      <label class="brief-lab" for="brief-q">어떤 캠페인을 준비하시나요?</label>
+      <div class="brief-field">
+        <input id="brief-q" type="search" autocomplete="off" placeholder="예: 여름 음료 신메뉴, 하이엔드 향수, 스트리트 패션, 글로벌 영어">
+        <button type="button" class="txt-btn" id="brief-clear">초기화</button>
+        <button type="button" class="txt-btn" id="brief-close">닫기</button>
+      </div>
+    </div>
+    <div class="brief-chips">
+      <button type="button" class="chip" data-chip="음료 신메뉴">음료 신메뉴</button>
+      <button type="button" class="chip" data-chip="하이엔드 향수">하이엔드 향수</button>
+      <button type="button" class="chip" data-chip="스트리트 패션">스트리트 패션</button>
+      <button type="button" class="chip" data-chip="앱 테크">앱 테크</button>
+    </div>
+    <p class="brief-res" id="brief-res" aria-live="polite"></p>
+  </div>
+</section>
+
+<main id="main" tabindex="-1">
+
+<!-- ═════════ 뷰 A: 메인 로스터 ═════════ -->
+<div class="view v-roster" id="view-roster" data-filter="idol">
+  <div class="r-wrap">
+    <nav class="rail" aria-label="캐스팅북 목차">
+      <p class="rail-mark">SYNK PULSE<span>MODEL BOOK</span></p>
+      <div class="rail-grp">
+        <p class="rail-k">SECTION</p>
+        <button type="button" class="rail-i ko" data-rail="idol" data-target="idol">01 버추얼 아이돌</button>
+        <button type="button" class="rail-i ko" data-rail="character" data-target="character">02 오리지널 캐릭터</button>
+        <button type="button" class="rail-i ko" data-rail="bespoke" data-target="bespoke">03 브랜드 맞춤 제작</button>
+      </div>
+      <p class="rail-note">광고와 화보에 바로 섭외할 수 있는 전속 아티스트와 캐릭터, 브랜드 전용 모델 제작을 한곳에 모았습니다.</p>
+    </nav>
+
+    <div class="r-main">
+      <div class="m-filter seg-bar" aria-label="분류 고르기"><span class="seg-ind" aria-hidden="true"></span><button type="button" data-v="idol" aria-pressed="true">아이돌</button><button type="button" data-v="all" aria-pressed="false">전체 16명</button><button type="button" data-v="character" aria-pressed="false">캐릭터</button><button type="button" data-v="bespoke" aria-pressed="false">맞춤 제작</button></div>
+
+      <!-- 01 버추얼 아이돌 -->
+      <section class="sec" id="idol" data-cat="idol" aria-labelledby="idol-k">
+        <div class="intro-row">
+          <p class="intro-lead" id="idol-k">광고와 화보에 바로 섭외하는 전속 버추얼 아티스트</p>
+          <button type="button" class="intro-find" id="intro-find">광고 내용으로 추천받기 <span aria-hidden="true">→</span></button>
+        </div>
+        <div class="switch">
+          <div class="teams" id="teams" role="group" aria-label="아티스트 팀 고르기"></div>
+          <div class="cut-pick seg-bar" id="cut-pick"><span class="seg-ind" aria-hidden="true"></span><button type="button" data-v="0" aria-pressed="true">화보 1</button><button type="button" data-v="1" aria-pressed="false">화보 2</button></div>
+        </div>
+        <div class="stage" id="stage">
+          <div class="stage-pics" id="stage-pics"><span class="stage-scrim" aria-hidden="true"></span></div>
+          <div class="stage-cap" id="stage-cap" aria-live="polite"></div>
+        </div>
+        <ul class="grid g4" id="team-grid"></ul>
+        <div class="concept" id="team-concept"></div>
+      </section>
+
+      <!-- 02 오리지널 캐릭터 -->
+      <section class="sec" id="character" data-cat="character" aria-labelledby="char-h">
+        <div class="sec-head">
+          <p class="sec-k">02 / CHARACTER</p>
+          <h2 class="sec-h" id="char-h">오리지널 캐릭터</h2>
+        </div>
+        <div class="char">
+          <figure class="char-fig">
+            <img src="./img/mongle-studio-169.webp" alt="몽글 MONGLE" loading="lazy">
+            <figcaption>
+              <p class="char-name">몽글 <span class="lat">MONGLE</span></p>
+              <p class="char-desc">따뜻한 펠트 질감과 친근한 표정으로 사랑받는 SYNK의 대표 오리지널 캐릭터입니다. 교육, 리빙, 식음료, 굿즈 협업에 잘 어울립니다.</p>
+              <button type="button" class="btn line" data-inq="mongle">몽글 협업 문의 <span aria-hidden="true">→</span></button>
+            </figcaption>
+          </figure>
+          <div class="next" id="next-ip">
+            <p class="next-k">UPCOMING</p>
+            <h3 class="next-h">다음 오리지널 캐릭터 준비 중</h3>
+            <p class="next-p">동물 스타를 포함해 웃음과 친근함을 전하는 새로운 오리지널 캐릭터를 차례로 공개합니다.</p>
+            <ol class="next-list">
+              <li><span class="num">01</span><span>동물 스타 캐릭터 기획 중</span></li>
+              <li><span class="num">02</span><span>시즌별 오리지널 캐릭터 순차 합류</span></li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- 03 브랜드 맞춤 전속 제작 -->
+      <section class="sec" id="bespoke" data-cat="bespoke" aria-labelledby="bes-h">
+        <div class="sec-head">
+          <p class="sec-k">03 / BESPOKE</p>
+          <h2 class="sec-h" id="bes-h">브랜드 맞춤 전속 제작</h2>
+          <p class="sec-lede">다른 브랜드와 겹치지 않는 귀사만의 얼굴이나 가게 마스코트를 처음부터 설계합니다. 승인한 모델은 전용 공간에 보관해 다음 캠페인에서도 같은 얼굴로 이어 갑니다.</p>
+        </div>
+        <div class="bes-pick seg-bar" role="tablist" aria-label="브랜드 맞춤 전속 제작"><span class="seg-ind" aria-hidden="true"></span><button type="button" role="tab" id="bt-model" data-v="브랜드 전용 AI 모델" aria-controls="bp-model" aria-selected="true">브랜드 전용 AI 모델</button><button type="button" role="tab" id="bt-mascot" data-v="가게 전용 마스코트" aria-controls="bp-mascot" aria-selected="false" tabindex="-1">가게 전용 마스코트</button><button type="button" role="tab" id="bt-staff" data-v="대표 직원 디지털 모델" aria-controls="bp-staff" aria-selected="false" tabindex="-1">대표 직원 디지털 모델</button></div>
+        <dl class="bes-dl" id="bp-model" role="tabpanel" aria-labelledby="bt-model">
+          <div><dt>한 줄 요약</dt><dd>브랜드 분위기에 맞춰 얼굴부터 새로 설계하며, 다른 브랜드 광고에는 출연시키지 않는 독점 모델입니다.</dd></div>
+          <div><dt>잘 맞는 곳</dt><dd>뷰티, 패션, 건강식품, D2C 브랜드처럼 일관된 전속 얼굴이 필요한 곳</dd></div>
+          <div><dt>권리 범위</dt><dd>계약 범위 안에서 귀사 브랜드에만 독점 사용하며, SYNK 자체 채널이나 타사 캠페인에 쓰지 않습니다.</dd></div>
+        </dl>
+        <dl class="bes-dl" id="bp-mascot" role="tabpanel" aria-labelledby="bt-mascot" hidden>
+          <div><dt>한 줄 요약</dt><dd>몽글처럼 손에 잡힐 듯한 3D, 펠트, 일러스트 캐릭터를 제작해 숏폼, 상세페이지, 패키지까지 하나로 잇습니다.</dd></div>
+          <div><dt>잘 맞는 곳</dt><dd>카페, 음식점, 로컬 브랜드, 펫샵, 온라인 스토어처럼 친근한 상징이 필요한 곳</dd></div>
+          <div><dt>권리 범위</dt><dd>제작한 마스코트와 기준 시트는 고객사 전용 자산으로 분리 보관합니다.</dd></div>
+        </dl>
+        <dl class="bes-dl" id="bp-staff" role="tabpanel" aria-labelledby="bt-staff" hidden>
+          <div><dt>한 줄 요약</dt><dd>본인 동의를 받아 대표님이나 직원 얼굴로 제작해, 매번 촬영장에 서지 않아도 같은 얼굴로 꾸준히 콘텐츠를 이어 갑니다.</dd></div>
+          <div><dt>잘 맞는 곳</dt><dd>대표님이 직접 신뢰를 전하는 전문 서비스, 교육, 병원, B2B 기업</dd></div>
+          <div><dt>권리 범위</dt><dd>당사자의 명시적 동의와 계약서에 정한 용도 안에서만 사용하며, 요청 시 즉시 삭제합니다.</dd></div>
+        </dl>
+        <p class="sub-k">PROCESS</p>
+        <ol class="steps">
+          <li><span class="num">01</span><b>방향 확인</b><p>브랜드 분위기와 매체, 원하는 인상을 함께 정리합니다.</p></li>
+          <li><span class="num">02</span><b>기준 시안 확정</b><p>얼굴이나 캐릭터 시안을 먼저 확인하고 만족하실 때까지 다듬습니다.</p></li>
+          <li><span class="num">03</span><b>전용 보관 등록</b><p>승인한 전용 모델을 귀사 전용 보관함에 안전하게 등록합니다.</p></li>
+          <li><span class="num">04</span><b>시리즈 재사용</b><p>다음 신제품이나 시즌 캠페인에서도 같은 얼굴과 캐릭터로 바로 제작합니다.</p></li>
+        </ol>
+        <button type="button" class="btn line bes-go" data-inq="bespoke">맞춤 제작 문의하기 <span aria-hidden="true">→</span></button>
+      </section>
+
+      <!-- 이용 안내 -->
+      <section class="sec" id="guide" aria-labelledby="guide-h">
+        <div class="sec-head">
+          <p class="sec-k">INFO</p>
+          <h2 class="sec-h" id="guide-h">이용 안내</h2>
+        </div>
+        <ul class="guide">
+          <li><b>가상인물 표시 안내</b><p>제품을 추천하거나 보증하는 광고에는 관련 지침에 맞춰 가상인물 표시가 필요합니다. 게시 전에 표시 문구와 위치를 함께 확인합니다.</p></li>
+          <li><b>얼굴 일관성과 권리</b><p>모든 컷은 승인된 대표 기준에서 제작합니다. 소속 아티스트와 캐릭터는 비독점 협업으로 진행하며, 브랜드 독점이 필요하면 전용 모델을 새로 제작합니다.</p></li>
+          <li><b>사용 범위와 목소리</b><p>매체와 기간, 납품 수량, 목소리 연출과 다국어 대응은 상담에서 확정하며, 목소리는 시안 단계에서 직접 듣고 확인하실 수 있습니다.</p></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════ 뷰 B: 전체 아티스트 ═════════ -->
+<div class="view wrap" id="view-all" hidden></div>
+<!-- ═════════ 뷰 C: 아티스트 상세 북 ═════════ -->
+<div class="view wrap" id="view-model" hidden></div>
+<!-- ═════════ 뷰 D: 전체 실측 키 비교 ═════════ -->
+<div class="view wrap" id="view-lineup" hidden></div>
+<!-- ═════════ 뷰 E: 쇼트리스트 ═════════ -->
+<div class="view wrap" id="view-pkg" hidden></div>
+
+</main>
+
+<footer class="ft">
+  <p class="ft-l">SYNK PULSE · CASTING BOOK · 2026-12-08</p>
+  <p class="ft-r">이 페이지의 아티스트와 캐릭터는 모두 AI로 제작한 가상인물입니다.</p>
+</footer>
+
+<dialog class="lb" id="lightbox" aria-label="원본 보기"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

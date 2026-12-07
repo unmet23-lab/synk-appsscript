@@ -216,6 +216,18 @@ jobs:
           export PYTHONPATH="$pdf_libs${PYTHONPATH:+:$PYTHONPATH}"
           python3 -c 'import pymupdf'
           echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
+      - name: install the pinned numpy for motion/color continuity gate
+        if: matrix.bundle == '루트'
+        run: |
+          numpy_libs="$RUNNER_TEMP/motion-numpy"
+          python3 -m pip install --target "$numpy_libs" --only-binary=:all: --require-hashes -r /dev/stdin <<'EOF'
+          numpy==2.5.5 \
+            --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 \
+            --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4
+          EOF
+          export PYTHONPATH="$numpy_libs${PYTHONPATH:+:$PYTHONPATH}"
+          python3 -c 'import numpy'
+          echo "PYTHONPATH=$PYTHONPATH" >> "$GITHUB_ENV"
       - name: install the pinned manual font tools
         if: matrix.bundle == 'experiences'
         run: |

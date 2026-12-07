@@ -1412,3 +1412,119 @@ test('입구 bin/줄.mjs: 할 일 없음 · 다시 켜기 · 멈춤(muse 설정 
   assert.equal(r.status, 3);
   assert.match(r.stderr, /설정 파일을 읽지 못했다/);
 });
+
+/* ── 이미 수집한 공고(state/known-contest.json) ─────────────────── */
+
+test('요청문: 공모전 일은 뿌리의 state/known-contest.json 제목(문자열만 · 최대 120개)을 「이미 수집한 공고」로 끝에 붙이고, 공모전이 아닌 일 · 제미나이 · 파일 없음 · 2-인자 호출은 그대로다', async (t) => {
+  const { 요청문만들기 } = await 부르기('lib/줄.mjs');
+  const { 목록읽기 } = await 부르기('lib/목록.mjs');
+  const { 서울에서 } = await 부르기('lib/바탕.mjs');
+  const 일들 = new Map(목록읽기().map((j) => [j.id, j]));
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-known-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const slot = 서울에서('2026-12-07', '10:30');
+  const 공모 = 일들.get('contest-gpt'), 정보 = 일들.get('info-gpt'), 제미나이 = [...일들.values()].find((j) => j.section === 'contest' && j.who === 'gemini');
+  assert.ok(공모 && 정보 && 제미나이);
+  const 그냥 = 요청문만들기(공모, slot);
+
+  // 파일이 없으면 2-인자 호출과 같다
+  assert.equal(요청문만들기(공모, slot, { 뿌리 }), 그냥);
+  assert.ok(!그냥.includes('## 이미 수집한 공고'));
+
+  const 제목들 = Array.from({ length: 130 }, (_, i) => `공모 ${i + 1}`);
+  fs.mkdirSync(path.join(뿌리, 'state'), { recursive: true });
+  fs.writeFileSync(path.join(뿌리, 'state', 'known-contest.json'), JSON.stringify({ version: 1, updatedAt: '2026-12-07T00:00:00.000Z', titles: ['2026 AI 영상 공모전', 7, null, ...제목들] }));
+  const 글 = 요청문만들기(공모, slot, { 뿌리 });
+  assert.ok(글.startsWith(그냥.trimEnd()), '앞부분은 그대로');
+  const 꼬리 = 글.slice(글.indexOf('## 이미 수집한 공고 (중복 제외 · 정정 공지는 예외)'));
+  assert.match(꼬리, /^## 이미 수집한 공고 \(중복 제외 · 정정 공지는 예외\)\n\n[^\n]+\n\n- 2026 AI 영상 공모전\n- 공모 1\n/, 꼬리.slice(0, 120));
+  const 줄들 = 꼬리.split('\n').filter((l) => l.startsWith('- '));
+  assert.equal(줄들.length, 120, '최대 120개');
+  assert.equal(줄들.at(-1), '- 공모 119');
+  assert.ok(!꼬리.includes('- 7') && !꼬리.includes('- null'), '문자열만');
+  for (const id of ['contest-grok', 'contest-muse']) if (일들.has(id)) assert.match(요청문만들기(일들.get(id), slot, { 뿌리 }), /## 이미 수집한 공고 \(중복 제외 · 정정 공지는 예외\)\n\n[^\n]+\n\n- 2026 AI 영상 공모전/, id);
+
+  // 공모전이 아닌 일 · 제미나이 · 2-인자 호출은 붙이지 않는다
+  assert.equal(요청문만들기(정보, slot, { 뿌리 }), 요청문만들기(정보, slot));
+  assert.equal(요청문만들기(제미나이, slot, { 뿌리 }), 요청문만들기(제미나이, slot));
+  assert.equal(요청문만들기(공모, slot), 그냥);
+
+  // 깨진 파일 · 빈 목록도 그대로
+  fs.writeFileSync(path.join(뿌리, 'state', 'known-contest.json'), '{ 깨진');
+  assert.equal(요청문만들기(공모, slot, { 뿌리 }), 그냥);
+  fs.writeFileSync(path.join(뿌리, 'state', 'known-contest.json'), JSON.stringify({ version: 1, titles: [] }));
+  assert.equal(요청문만들기(공모, slot, { 뿌리 }), 그냥);
+});
+
+test('요청문: 새 판(items)은 주최 · 마감 · 공식 주소를 함께 싣고 정정 공지 예외를 안내하며, 옛 판(titles)도 읽는다(12-08 GA3 · GA4)', async (t) => {
+  const { 요청문만들기, 이미수집줄들 } = await 부르기('lib/줄.mjs');
+  const { 목록읽기 } = await 부르기('lib/목록.mjs');
+  const { 서울에서 } = await 부르기('lib/바탕.mjs');
+  const 일들 = new Map(목록읽기().map((j) => [j.id, j]));
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-known2-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(뿌리, 'state'), { recursive: true });
+  fs.writeFileSync(path.join(뿌리, 'state', 'known-contest.json'), JSON.stringify({ version: 2, items: [
+    { title: '지역 문화 영상 공모', org: '동부문화재단', url: 'https://east.example/1', deadline: '2026-12-20' },
+    { title: '지역 문화 영상 공모', org: '서부문화재단', url: 'https://west.example/1', deadline: '' },
+    { title: '메타 없는 공모', org: '', url: '', deadline: '' },
+    null, { org: '제목 없음' },
+  ] }));
+  const 글 = 요청문만들기(일들.get('contest-gpt'), 서울에서('2026-12-07', '10:30'), { 뿌리 });
+  assert.ok(글.includes('## 이미 수집한 공고 (중복 제외 · 정정 공지는 예외)\n\n제목 · 주최 · 회차 · 공고번호 · 공식 주소가 모두 같은 공고는 중복해서 넣지 말고 새 공고만 찾는다. 제목이 같더라도 주최 · 회차 · 공고번호 · 부문 · 공식 주소 가운데 하나라도 다른 별개 · 다음 회차 공고이거나, '));
+  assert.ok(글.includes('마감 연장 · 상금 변경 · 접수 재개 · 취소 같은 정정 공지가 새로 확인된 경우에는 카드로 포함해 바뀐 내용을 적는다.'));
+  assert.ok(글.includes('- 지역 문화 영상 공모 (주최: 동부문화재단 · 마감: 2026-12-20 · https://east.example/1)\n'
+    + '- 지역 문화 영상 공모 (주최: 서부문화재단 · https://west.example/1)\n- 메타 없는 공모\n'), 글.slice(-600));
+  assert.ok(!글.includes('제목 없음'));
+  assert.deepEqual(이미수집줄들({ version: 1, titles: ['  옛  공모 ', 3] }), ['- 옛 공모'], '옛 판 titles도 읽는다');
+  for (const id of ['contest-gpt', 'contest-grok', 'contest-muse']) {
+    const 원 = fs.readFileSync(path.join(코드, '요청문', `${id}.md`), 'utf8');
+    assert.match(원, /제목 · 주최 · 회차 · 공고번호 · 공식 주소가 모두 같은 공고는 다시 넣지 않고 새 공고만 찾는다\. 단, 주최 · 회차 · 공고번호 · 부문 · 공식 주소 가운데 하나라도 다른 별개 · 다음 회차 공고이거나 공식 게시판에서 마감 연장 · 상금 변경 · 접수 재개 · 취소 같은 정정 공지가 새로 확인된 경우에는 카드로 포함해 변경 사실을 적는다\./, id);
+  }
+});
+
+test('요청문: 160자 넘는 공식 주소는 자르지 않고, 회차 · 공고번호가 다른 같은 제목 공고는 회차 · 공고번호와 함께 따로 싣는다(12-08 GA1 · GA5)', async (t) => {
+  const { 요청문만들기, 이미수집줄들 } = await 부르기('lib/줄.mjs');
+  const { 목록읽기 } = await 부르기('lib/목록.mjs');
+  const { 서울에서 } = await 부르기('lib/바탕.mjs');
+  const 일들 = new Map(목록읽기().map((j) => [j.id, j]));
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-known3-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(뿌리, 'state'), { recursive: true });
+  const 긴주소 = `https://board.example/notice/view?${'category=culture&'.repeat(12)}noticeNo=2026-99999`;
+  assert.ok(긴주소.length > 160);
+  const 상시 = 'https://always.example/apply';
+  fs.writeFileSync(path.join(뿌리, 'state', 'known-contest.json'), JSON.stringify({ version: 2, items: [
+    { title: '긴 주소 공모', org: '게시판재단', round: '', notice: '', url: 긴주소, deadline: '2026-12-20' },
+    { title: '상시 영상 공모', org: '상시재단', round: '1차', notice: '', url: 상시, deadline: '2026-12-20' },
+    { title: '상시 영상 공모', org: '상시재단', round: '2차', notice: '', url: 상시, deadline: '2026-12-27' },
+    { title: '상시 지원사업', org: '상시재단', round: '2026', notice: '공고 제2026-1호', url: 상시, deadline: '' },
+    { title: '상시 지원사업', org: '상시재단', round: '2026', notice: '공고 제2026-2호', url: 상시, deadline: '' },
+  ] }));
+  const 줄들 = [
+    `- 긴 주소 공모 (주최: 게시판재단 · 마감: 2026-12-20 · ${긴주소})`,
+    `- 상시 영상 공모 (주최: 상시재단 · 회차: 1차 · 마감: 2026-12-20 · ${상시})`,
+    `- 상시 영상 공모 (주최: 상시재단 · 회차: 2차 · 마감: 2026-12-27 · ${상시})`,
+    `- 상시 지원사업 (주최: 상시재단 · 회차: 2026 · 공고번호: 공고 제2026-1호 · ${상시})`,
+    `- 상시 지원사업 (주최: 상시재단 · 회차: 2026 · 공고번호: 공고 제2026-2호 · ${상시})`,
+  ];
+  assert.deepEqual(이미수집줄들(JSON.parse(fs.readFileSync(path.join(뿌리, 'state', 'known-contest.json'), 'utf8'))), 줄들);
+  const 글 = 요청문만들기(일들.get('contest-gpt'), 서울에서('2026-12-07', '10:30'), { 뿌리 });
+  assert.ok(글.endsWith(줄들.join('\n') + '\n'), 글.slice(-800));
+  assert.ok(글.includes('noticeNo=2026-99999'), '주소 끝의 공고번호까지 싣는다');
+});
+
+test('gpt 줄: 공모전 회차는 줄돌리기가 뿌리를 넘겨 state/known-contest.json의 이미 수집한 공고를 실제 요청문에 싣는다', async (t) => {
+  const p = await 판(t, { 일들: ['contest-gpt'] });
+  p.계정('bake1');
+  p.도구설정('codex', { quota: { bake1: { weekly: 10 } } });
+  p.상태쓰기({ runs: { 'contest-gpt': { lastSlot: new Date(p.b.서울에서('2026-12-02', '10:30')).toISOString(), result: 'ok', code: null, attempts: 1 } } });
+  fs.writeFileSync(path.join(p.뿌리, 'state', 'known-contest.json'), JSON.stringify({ version: 1, titles: ['청년 숏폼 챌린지'] }));
+  p.때('2026-12-03', '10:31');
+  const r = await p.돌리기();
+  assert.equal(r.job, 'contest-gpt');
+  const [x] = p.실행들();
+  assert.match(x.프롬프트, /## 이미 수집한 공고 \(중복 제외 · 정정 공지는 예외\)\n\n[^\n]+\n\n- 청년 숏폼 챌린지/);
+  assert.match(x.프롬프트, /이미 수집한 공고」와 제목 · 주최 · 회차 · 공고번호 · 공식 주소가 모두 같은 공고는 다시 넣지 않고 새 공고만 찾는다/);
+  assert.match(x.프롬프트, /마감 연장 · 상금 변경 · 접수 재개 · 취소 같은 정정 공지/);
+});

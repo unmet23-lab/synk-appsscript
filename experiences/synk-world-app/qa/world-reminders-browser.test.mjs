@@ -141,7 +141,7 @@ test('WORLD 학습 알림: 앱 안 묻기 → OS 권한 → 예약 → 알림 �
    await jumpTo(page,REVIEW_AT+30000);
    await waitNotes(page,1);
    checks.reviewNote=await notes(page);
-   assert.deepEqual(checks.reviewNote.map(n=>[n.title,n.body,n.tag,n.lang]),[['SYNK WORLD','다시 만날 표현이 돌아왔어요.','synk-world-reminder','ko']]);
+   assert.deepEqual(checks.reviewNote.map(n=>[n.title,n.body,n.tag,n.lang]),[['나의 서울 드라마','다시 만날 표현이 돌아왔어요.','synk-world-reminder','ko']]);
    assert.ok((await reminders(page)).state.entries.some(row=>row.kind==='review'&&row.deliveredAt>=REVIEW_AT&&!row.openedAt));
    // 누르면 그 자리(나의 복습)로 가고, 누른 것이 기록에 남는다.
    await page.evaluate(()=>window.__qaNotes.at(-1).onclick());

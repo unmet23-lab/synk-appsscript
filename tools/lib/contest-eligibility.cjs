@@ -287,8 +287,20 @@ function 다시판정(판정, 조건) {
   return 바뀜;
 }
 
-async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 600000, 지금 = new Date(), batchSize = 2, 확인필요다시 = false, 첨부읽기 } = {}) {
-  // 여섯 건씩 묶으면 구독 통로가 빈 답을 자주 냈다(11-20 첫 확인 23건 실패). 두 건씩이면 대부분 답한다.
+/**
+ * 카본 오류가 계정 한도 · 로그인 문제인가. → 'quota' | 'login' | null.
+ * 이런 오류는 남은 공고를 계속 물어도 똑같이 실패하므로 연달아 나면 회차를 그친다.
+ */
+function 한도또는로그인오류(msg) {
+  const t = String(msg?.message ?? msg ?? '');
+  if (/quota|rate.?limit|\b429\b|resource_exhausted|(?:quota|limit|credit|capacity)\s+exhausted|usage limit|too many requests|사용량 한도|한도/i.test(t)) return 'quota';
+  if (/unauthenticated|not logged in|not signed in|login required|please log ?in|unauthori[sz]ed|\b401\b|authenticat/i.test(t)) return 'login';
+  return null;
+}
+
+async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 600000, 지금 = new Date(), batchSize = 2, concurrency = 2, 글한도 = 7000, 확인필요다시 = false, 첨부읽기 } = {}) {
+  // 웹 쪽은 최대 batchSize(기본 두 건)씩 함께 읽고, 묶음이 차는 대로 바로 카본에 묻는다. 카본에는 두 건 · 글 합 7,000자까지만 묶어 묻는다.
+  // 크게 묶으면 구독 통로가 빈 답을 자주 냈다(11-20 여섯 건 묶음 23건 실패, 12-08 네 건 · 9,000자 묶음 셋 중 둘 실패).
   const 조건 = 조건읽기(folder);
   if (!조건) return { checked: 0, skipped: '신청자조건.json이 없습니다.' };
   if (!fetchPage) fetchPage = require('./공개쪽읽기.js').읽기;
@@ -318,11 +330,21 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
   할것.sort((a, b) => a.차례 - b.차례 || a.날 - b.날);
   const 기록 = (key, 제목, value) => { 판정.items[key] = { title: 제목, ...value, by: value.by || '카본', checkedAt: new Date(지금).toISOString() }; };
   // 앞서 정한 「됨 · 안 됨」은 이번에 못 읽었다고 「확인 필요」로 내리지 않는다. 확인 시각을 그대로 두어 다음 회차에 다시 본다(11-20 채우기에서 됨 14건이 확인 필요로 덮였다).
+  // 회차를 시작할 때의 확인 시각. 같은 회차 안에서 앞서 덮어쓴 시각(지금)과 섞이지 않게 따로 둔다.
+  const 이전시각들 = new Map(Object.entries(판정.items).map(([k, v]) => [k, v?.checkedAt]));
   const 정해짐 = (key) => { const 앞 = 판정.items[key]; return 앞 && (앞.status === '됨' || 앞.status === '안 됨') ? 앞 : null; };
+  // 카본이 실패한 공고(retry)는 다음 회차에 바로 다시 보도록 확인 시각을 지금에서 다시확인일 + 1초 전으로 둔다.
+  // 앞 기록이 그보다 옛것이면 그 시각을 그대로 둔다. 옛 실패 시각을 앞으로 당기지 않고(12-08 GA1: PC 합치기에서 서버 옛 실패가
+  // 확정 판정을 덮었다), 회차마다 더 과거로 밀지도 않는다(12-07 checkedAt 2025년). 이번 회차에 묻지 않은 공고는 건드리지 않는다.
+  const 재시도시각 = new Date(+지금 - 다시확인일 * 864e5 - 1000).toISOString();
   const 못봄 = (job, reason, 더 = {}) => {
     const 앞 = 정해짐(job.key);
     if (앞) { 앞.retryReason = reason; if (더.공고 && !앞.공고) 앞.공고 = 더.공고; return; }
     기록(job.key, job.제목, { status: '확인 필요', reason, url: job.url, ...더 });
+    if (더.retry) {
+      const 이전시각 = Date.parse(이전시각들.get(job.key) ?? '');
+      판정.items[job.key].checkedAt = Number.isFinite(이전시각) && 이전시각 < Date.parse(재시도시각) ? new Date(이전시각).toISOString() : 재시도시각;
+    }
   };
 
   /** 공고 하나를 읽어 카본에 보낼 글을 만든다. 글이 없으면 기록하고 null. */
@@ -364,8 +386,8 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
     return { ...job, url, 모음: 모음사이트.test(사이트(url)), 첨부출처, id: job.key, text };
   }
 
-  /** 읽은 공고 묶음을 카본에 묻고 기록한다. 시간이 모자라면 false. */
-  let 물음 = 0;
+  /** 읽은 공고 묶음을 카본에 묻고 기록한다. 시간이 모자라거나 한도 · 로그인 오류가 연달아 나서 그쳐야 하면 false. */
+  let 물음 = 0, 연속막힘 = 0, 중단됨 = null;
   async function 묻기(batch) {
     const timeoutMs = Math.min(300000, until - Date.now() - 40000);
     if (timeoutMs < 30000) return false;
@@ -378,8 +400,13 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
       const 까닭 = '카본 확인 실패: ' + String(error.message || error).slice(0, 120);
       for (const job of batch) 못봄(job, 까닭, { retry: true });
       판정저장(folder, 판정);
+      // 한도 · 로그인 오류가 두 번 잇따르면 그친다. 남은 공고를 다 물으며 전부 「카본 확인 실패」로 덮지 않는다(12-07 150건 폭주).
+      const 막힘 = 한도또는로그인오류(error);
+      연속막힘 = 막힘 ? 연속막힘 + 1 : 0;
+      if (막힘 && 연속막힘 >= 2) { 중단됨 = 막힘; return false; }
       return true;
     }
+    연속막힘 = 0;
     물음++;
     for (const job of batch) {
       const 답 = 답읽기(cases.find(x => x?.id === job.id), job.text);
@@ -396,25 +423,32 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
   }
 
   // 읽기와 묻기를 번갈아 한다. 다 읽고 나서 물으면 짧은 몫(지도 갱신 회차 4분)을 읽기에 다 써서 한 건도 못 묻는다(11-20 09:30 회차 32건 읽고 0번 물음).
-  // 묶음은 batchSize 건까지, 글이 길면(합 7,000자 넘음) 한 건씩 묻는다. 길게 두 건을 묶으면 구독 통로가 빈 답을 자주 냈다(11-20 채우기 7묶음 실패).
+  // 웹 쪽 읽기는 concurrency 건씩 함께 하되 batchSize를 넘지 않는다(한 건씩 읽으면 무응답 쪽 하나가 회차를 잡아먹고,
+  // batchSize보다 많이 함께 읽으면 먼저 준비된 묶음이 늦은 읽기를 기다리다 못 묻는다 — 12-08 GA4).
+  // 묶음은 batchSize 건까지, 글이 길면(합 7,000자 넘음) 따로 묻는다. 길게 여러 건을 묶으면 구독 통로가 빈 답을 자주 냈다
+  // (11-20 채우기 7묶음 실패, 12-08 PC 실측에서 네 건 · 9,000자 묶음 셋 중 둘이 「agy가 빈 답을 냈다」).
+  const 한꺼번 = Math.min(Math.max(1, Math.floor(concurrency) || 1), Math.max(1, Math.floor(batchSize) || 1));
   let 대기 = [], 본수 = 0;
-  for (const job of 할것) {
-    if (Date.now() > until - 90000) break;
-    본수++;
-    const r = await 읽기(job);
-    if (!r) continue;
-    if (대기.length && (대기.length >= batchSize || 대기.reduce((n, x) => n + x.text.length, 0) + r.text.length > 7000)) {
-      if (!(await 묻기(대기.splice(0)))) break;
+  바퀴: for (let i = 0; i < 할것.length; i += 한꺼번) {
+    if (중단됨 || Date.now() > until - 90000) break;
+    const 조각 = 할것.slice(i, i + 한꺼번);
+    본수 += 조각.length;
+    const 읽은것 = await Promise.all(조각.map(job => 읽기(job)));
+    for (const r of 읽은것) {
+      if (!r) continue;
+      if (대기.length && 대기.reduce((n, x) => n + x.text.length, 0) + r.text.length > 글한도) {
+        if (중단됨 || !(await 묻기(대기.splice(0)))) break 바퀴;
+      }
+      대기.push(r);
+      // 묶음이 차면 다음 바퀴를 읽기 전에 바로 묻는다. 찬 묶음을 두고 읽기부터 하면 남은 시간이 모자라 준비된 묶음도 못 묻는다(12-08 GA2).
+      if (대기.length >= batchSize) {
+        if (중단됨 || !(await 묻기(대기.splice(0)))) break 바퀴;
+      }
     }
-    대기.push(r);
   }
-  if (대기.length) await 묻기(대기.splice(0));
-  // 카본이 실패한 공고는 다음 회차에 바로 다시 본다.
-  for (const v of Object.values(판정.items)) {
-    if (v.status === '확인 필요' && v.by !== '수동' && v.retry) v.checkedAt = new Date(+new Date(v.checkedAt) - 다시확인일 * 864e5 - 1000).toISOString();
-  }
+  if (대기.length && !중단됨) await 묻기(대기.splice(0));
   판정저장(folder, 판정);
-  return { due: 할것.length, checked: 본수, asked: 물음, ...(다시맞춤 && { rejudged: 다시맞춤 }) };
+  return { due: 할것.length, checked: 본수, asked: 물음, ...(다시맞춤 && { rejudged: 다시맞춤 }), ...(중단됨 && { stopped: 중단됨 }) };
 }
 
 /** 사람이 직접 「안 됨」을 넣는다. 제목 조각(정규화한 4자 이상)으로 맞춘다. */
@@ -428,4 +462,4 @@ function 수동제외(folder, 제목조각, 까닭, 지금 = new Date()) {
   return 판정.items[k];
 }
 
-module.exports = { 열쇠, 조건읽기, 판정읽기, 판정찾기, 판정하기, 다시판정, 자격문장, 공고문장, 답읽기, 자격확인, 수동제외, 지역맞음, 첫주소 };
+module.exports = { 한도또는로그인오류, 열쇠, 조건읽기, 판정읽기, 판정찾기, 판정하기, 다시판정, 자격문장, 공고문장, 답읽기, 자격확인, 수동제외, 지역맞음, 첫주소 };

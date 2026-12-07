@@ -46,7 +46,7 @@ test('the big portrait plays the clip over the scene photo, without enlarging it
   assert.ok(css.includes('.sx-casting-lead.has-film video{opacity:1;'));
 });
 
-test('the all-21 wall plays a clip only under a hovering pointer, and drops it on leaving',()=>{
+test('the all-29 wall plays a clip only under a hovering pointer, and drops it on leaving',()=>{
   const flow=read(appDir,'request-flow.mjs');
   assert.ok(flow.includes("const canHover=()=>typeof matchMedia==='function'&&matchMedia('(hover:hover)').matches;"));
   assert.ok(flow.includes('!stillOnly()&&canHover()?modelFilm(modelOf(tile.dataset.id)):null'),'touch screens, reduced motion and data saver keep the wall still');

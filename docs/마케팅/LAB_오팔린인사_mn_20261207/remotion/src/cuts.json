@@ -2,7 +2,7 @@
   {
     "id": "C01",
     "file": "C01.mp4",
-    "frames": 77,
+    "frames": 74,
     "member": "OPALIN",
     "role": "SYNK LAB",
     "lines": [
@@ -15,34 +15,34 @@
   {
     "id": "C02",
     "file": "C02.mp4",
-    "frames": 92,
-    "member": "SAEBOM",
+    "frames": 97,
+    "member": "SERIN",
     "role": "OPALIN",
     "lines": [
       "Өнөөдрөөс эхлэн энд хамтдаа",
       "солонгос хэл сурна шүү!"
     ],
-    "accent": "#22C55E",
+    "accent": "#C4B5FD",
     "sfx": "whoosh.wav"
   },
   {
     "id": "C03",
     "file": "C03.mp4",
-    "frames": 121,
-    "member": "ROHA",
+    "frames": 93,
+    "member": "MIA",
     "role": "OPALIN",
     "lines": [
       "Солонгос хүмүүсийн өдөр бүр хэлдэг",
       "жинхэнэ үгсийг зааж өгнө өө."
     ],
-    "accent": "#A855F7",
+    "accent": "#FBBF24",
     "sfx": "whoosh.wav"
   },
   {
     "id": "C04",
     "file": "C04.mp4",
     "frames": 90,
-    "member": "HAEIN",
+    "member": "SOYI",
     "role": "OPALIN",
     "lines": [
       "Цаашдаа биднийг сайн дэмжээрэй,",
@@ -54,7 +54,7 @@
   {
     "id": "C05",
     "file": "C05.mp4",
-    "frames": 88,
+    "frames": 89,
     "member": "OPALIN",
     "role": "SYNK LAB",
     "lines": [

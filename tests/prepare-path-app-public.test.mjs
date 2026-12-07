@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
-import { preparePathAppPublic, validatePathConfig, bundlePathApp, PATH_PUBLIC_URL } from '../tools/prepare-path-app-public.mjs';
+import { preparePathAppPublic, validatePathConfig, bundlePathApp, PATH_PUBLIC_URL, UI_IMAGES } from '../tools/prepare-path-app-public.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEMP = path.join(ROOT, '.tmp', 'path-public-test-' + randomUUID());
@@ -53,7 +53,7 @@ before(async () => {
   }
   // 화면 꾸밈 그림(UI_IMAGES)은 앱 폴더의 승인된 파일을 그대로 싣는다.
   await fs.mkdir(path.join(app, 'assets'), { recursive: true });
-  await fs.copyFile(path.join(ROOT, 'experiences/path-app/assets/jelly-study.webp'), path.join(app, 'assets/jelly-study.webp'));
+  for (const name of UI_IMAGES) await fs.copyFile(path.join(ROOT, 'experiences/path-app', name), path.join(app, name));
   built = await preparePathAppPublic({ root: fixture, out: output(), config: config() });
 });
 
@@ -142,7 +142,8 @@ test('public images: example programs ship no image, real programs ship only app
   const { publicImages } = await import('../tools/prepare-path-app-public.mjs');
   const { PROGRAMS } = await import('../experiences/path-app/study-data.mjs');
   assert.deepEqual(publicImages(PROGRAMS.filter(program => program.example)), []);
-  assert.deepEqual(built.manifest.files.filter(file => file.name.endsWith('.webp')).map(file => file.name), ['assets/jelly-study.webp'], 'the current all-example data adds no university image; only the approved UI jelly ships');
+  assert.deepEqual(built.manifest.files.filter(file => file.name.endsWith('.webp')).map(file => file.name), [...UI_IMAGES], 'the current all-example data adds no university image; only the approved UI hero scenes ship');
+  assert.deepEqual([...UI_IMAGES], ['assets/campus-hero.webp', 'assets/hotel-vr.webp', 'assets/interview-study.webp', 'assets/trade-vr.webp']);
   const real = PROGRAMS.map(program => ({ ...program, example: false }));
   assert.deepEqual(publicImages(real), ['assets/univ-a.webp', 'assets/univ-b.webp', 'assets/univ-c.webp']);
   assert.deepEqual(publicImages([real[0], real[0]]), ['assets/univ-a.webp']);
@@ -245,7 +246,7 @@ test('후보 진입점이 읽는 비용 표를 매번 검사하고 그 자료로
   await writeRow({ ...program, checkedAt: '2027-01-13', image: null });
   const rebuilt = await build('rebuilt', live);
   assert.equal(rebuilt.manifest.regression.compared, 2);
-  assert.deepEqual(rebuilt.manifest.files.filter(f => f.name.endsWith('.webp')).map(f => f.name), ['assets/jelly-study.webp']);
+  assert.deepEqual(rebuilt.manifest.files.filter(f => f.name.endsWith('.webp')).map(f => f.name), [...UI_IMAGES]);
   assert.equal(rebuilt.manifest.sourceFiles.find(f => f.file === sourceName).sha256, sha(await fs.readFile(rowsFile)));
   assert.match(await fs.readFile(path.join(rebuilt.output, 'app.mjs'), 'utf8'), /2027-01-13/);
   await writeRow({ ...program, applyRounds: rounds });

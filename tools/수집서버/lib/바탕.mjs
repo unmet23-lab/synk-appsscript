@@ -38,15 +38,17 @@ export const sha256 = (value) => crypto.createHash('sha256').update(value).diges
 
 /**
  * 같은 폴더의 임시 파일에 쓰고 이름을 바꿔 통째로 갈아 끼운다. 임시 이름에 표(줄 이름 등)와 무작위를 넣는다 —
- * state/는 줄 사용자들이 함께 쓰는 sticky 폴더라 남의 임시 파일과 겹치면 덮지 못한다.
+ * state/는 줄 사용자들이 함께 쓰는 sticky 폴더라 남의 임시 파일과 겹치면 덮지 못한다. mode(예: 0o640)를 주면 그 권한으로 쓴다.
  */
-export function 원자쓰기(file, data, { 표 = '' } = {}) {
+export function 원자쓰기(file, data, { 표 = '', mode = null } = {}) {
   const dir = path.dirname(file);
   const tmp = path.join(dir, `.${path.basename(file)}${표 ? '.' + 표 : ''}.${process.pid}.${무작위()}.tmp`);
   const body = typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data, null, 1) + '\n';
   let fd = null;
   try {
-    fd = fs.openSync(tmp, 'wx');
+    fd = mode == null ? fs.openSync(tmp, 'wx') : fs.openSync(tmp, 'wx', mode);
+    // mode를 주면 umask와 상관없이 그 권한으로 맞춘다(예: 줄 사용자가 읽는 state/ 파일은 0640).
+    if (mode != null) fs.fchmodSync(fd, mode);
     fs.writeFileSync(fd, body);
     fs.fsyncSync(fd);
     fs.closeSync(fd);

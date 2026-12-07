@@ -3,8 +3,8 @@
   "height": 1920,
   "fps": 24,
   "frameStart": 1,
-  "frameEnd": 468,
-  "frameCount": 468,
+  "frameEnd": 443,
+  "frameCount": 443,
   "camera": "camera.json",
   "passes": {
     "beauty": {
@@ -453,32 +453,7 @@
         "beauty/frame_0440.png",
         "beauty/frame_0441.png",
         "beauty/frame_0442.png",
-        "beauty/frame_0443.png",
-        "beauty/frame_0444.png",
-        "beauty/frame_0445.png",
-        "beauty/frame_0446.png",
-        "beauty/frame_0447.png",
-        "beauty/frame_0448.png",
-        "beauty/frame_0449.png",
-        "beauty/frame_0450.png",
-        "beauty/frame_0451.png",
-        "beauty/frame_0452.png",
-        "beauty/frame_0453.png",
-        "beauty/frame_0454.png",
-        "beauty/frame_0455.png",
-        "beauty/frame_0456.png",
-        "beauty/frame_0457.png",
-        "beauty/frame_0458.png",
-        "beauty/frame_0459.png",
-        "beauty/frame_0460.png",
-        "beauty/frame_0461.png",
-        "beauty/frame_0462.png",
-        "beauty/frame_0463.png",
-        "beauty/frame_0464.png",
-        "beauty/frame_0465.png",
-        "beauty/frame_0466.png",
-        "beauty/frame_0467.png",
-        "beauty/frame_0468.png"
+        "beauty/frame_0443.png"
       ]
     }
   }

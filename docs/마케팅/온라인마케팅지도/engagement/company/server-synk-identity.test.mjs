@@ -816,7 +816,7 @@ test('central answers are shape-checked, unknown fields dropped and error codes 
   assert.equal((await post({op:'audit.list',days:7})).data.rows[0].code,'CLASS_NOT_FOUND');
   reply=()=>Response.json({ok:true,op:'entitlements.list',synkUserId:ids.two,rows:[{product:'world',capability:'practice.plus',source:'billing',validFrom:null,validUntil:null,revokedAt:null,active:true,editable:false}]});
   const listedEnts=(await post({op:'entitlements.list',synkUserId:ids.two})).data;
-  assert.equal(listedEnts.choices.length,8);assert.ok(!listedEnts.choices.some(row=>row.capability==='town.access.trial'),'the trial is never offered');
+  assert.equal(listedEnts.choices.length,15);assert.ok(!listedEnts.choices.some(row=>row.capability==='town.access.trial'),'the trial is never offered');
   assert.deepEqual(listedEnts.viewOnly.map(row=>row.capability),['town.access.trial']);
   // 중앙이 이 도구 밖 권한을 CAPABILITY_NOT_ALLOWED로 거절해도 같은 까닭을 말한다.
   reply=()=>Response.json({ok:false,error:{code:'CAPABILITY_NOT_ALLOWED'}},{status:403});
@@ -956,13 +956,13 @@ test('a write whose answer was lost is recorded once it is confirmed with the sa
   const grant={op:'entitlement.grant',synkUserId:ids.two,product:'world',capability:'practice.plus',validUntil:new Date(Date.now()+30*86400000).toISOString(),requestId:'bbbbbbbb-bbbb-4bbb-8bbb-000000000002',confirm:true};
   assert.equal((await c.request(grantsPath,{body:grant})).status,200);
   alerts=f.app.store.all('ownerAlerts');const text=alerts.find(row=>row.text.includes('이용 권한 주기')).text;
-  assert.ok(text.includes('(WORLD 연습 더하기)'),text);assert.ok(!text.includes('world.practice.plus'));
+  assert.ok(text.includes('(나의 서울 드라마 베타 (연습 더하기))'),text);assert.ok(!text.includes('world.practice.plus'));
   assert.ok(!text.includes(String.fromCharCode(0x202e)));
   assert.equal(text.split(' 님')[0],'관리자<b>'+'가'.repeat(33)+'…','a long name is cut to 40 characters');
   // 거절 까닭은 op에 맞는 첫 문장이다(주기의 ENTITLEMENT_NOT_EDITABLE).
   mode='refuse';
   assert.equal((await c.request(grantsPath,{body:{...grant,requestId:'bbbbbbbb-bbbb-4bbb-8bbb-000000000003'}})).status,409);
-  assert.ok(f.app.store.all('ownerAlerts').some(row=>row.text.includes('이용 권한 주기 요청이 거절됐어요 (WORLD 연습 더하기). 까닭: 같은 권한이 결제나 운영에서 준 줄로 있어 여기서 줄 수 없어요.')));
+  assert.ok(f.app.store.all('ownerAlerts').some(row=>row.text.includes('이용 권한 주기 요청이 거절됐어요 (나의 서울 드라마 베타 (연습 더하기)). 까닭: 같은 권한이 결제나 운영에서 준 줄로 있어 여기서 줄 수 없어요.')));
 });
 
 test('a promoted administrator\'s SYNK ID is refused by the central grants and member directory',async t=>{

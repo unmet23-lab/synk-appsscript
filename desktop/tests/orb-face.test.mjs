@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createOrbFaceController, faceSentence, ORB_RETURNING_KEY, SOLIO_TODO_KEY, sanitizeInviteFeedback, unconfiguredReason, workspaceLead } from '../renderer/orb-face.mjs';
-import { ROOM_TIMING } from '../renderer/orb-rooms.mjs';
+import { ROOM_TIMING, UNIFIED_BK_TIMEOUT_MS, UNIFIED_SAY } from '../renderer/orb-rooms.mjs';
 import { officeState, officeReduce } from '../renderer/office-model.mjs';
 
 const ACCOUNT = '20000000-0000-4000-8000-000000000002';
@@ -98,41 +98,28 @@ test('솔리오에서 로그인한 회원이 견적 비서 단추를 눌러야 �
   assert.equal(opened,1);
 });
 
-test('펼침 끝의 PATH는 별 없이 한 줄이고, 고르면 구는 그대로 두고 브라우저로 PATH 앱을 연다', async t => {
+test('솔리오 PC 앱 펼침 메뉴에는 PATH가 노출되지 않고 일반 고객은 SOLIO만 본다(2026-12-08 A1)', async t => {
   const calls = [];
-  let answer = { ok: true };
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { onOpenPath: async () => { calls.push('path'); return answer; } } });
+  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { onOpenPath: async () => { calls.push('path'); return { ok: true }; } } });
   await settle();
   h.face.setState(signedIn());
   await settle();
   h.face.handle('open-switch');
   await settle();
   const fan = h.view.last().fan;
-  assert.deepEqual(fan.names.map(n => n.space), ['solio', 'path']);
-  assert.deepEqual(fan.names.at(-1), { space: 'path', label: 'PATH', desc: '한국 유학 준비 · 브라우저로 엽니다', current: false });
+  assert.deepEqual(fan.names.map(n => n.space), ['solio']);
   assert.ok(!h.view.last().places.includes('path'), 'PATH is not a star on the orb');
   h.face.handle('go', 'path');
   await settle();
-  assert.deepEqual(calls, ['path']);
+  assert.deepEqual(calls, [], 'go(path) does not open external PATH from the Solio space menu');
   assert.equal(h.view.last().space, 'solio', 'the orb stays in Solio');
-  assert.equal(h.view.last().fan.open, false);
-  answer = { ok: false, code: 'PUBLIC_APP_OPEN_FAILED' };
-  h.face.handle('open-switch');
-  await settle();
-  h.face.handle('go', 'path');
-  await settle();
-  assert.equal(h.view.last().fan.open, true);
-  assert.match(h.view.last().fan.error, /PATH를 브라우저로 열지 못했습니다/);
 });
 
-test('PATH는 여는 길이 없으면 펼침에 서지 않는다', async t => {
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }) });
-  await settle();
-  h.face.setState(signedIn());
-  await settle();
+test('WORKSPACE와 PULSE가 배정된 계정에서도 펼침 메뉴에 PATH는 서지 않는다(2026-12-08 A1)', async t => {
+  const { h } = await enteredWithBoth(t, { onOpenPath: async () => ({ ok: true }) });
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.names.map(n => n.space), ['solio']);
+  assert.deepEqual(h.view.last().fan.names.map(n => n.space), ['solio', 'workspace', 'pulse']);
 });
 
 test('PULSE 초대 손님의 펼침에는 여는 길이 있어도 PATH가 서지 않는다(PC 0.5.14 카본 A1 · Fable F2)', async t => {
@@ -145,60 +132,6 @@ test('PULSE 초대 손님의 펼침에는 여는 길이 있어도 PATH가 서지
   assert.equal(h.view.last().space, 'pulse');
   h.face.handle('open-switch'); await settle();
   assert.deepEqual(h.view.last().fan.names.map(n => n.space), ['pulse']);
-});
-
-test('PATH 열기 실패가 늦게 오면, 그사이 연 설정 방은 그대로 두고 펼침을 열지 않는다(PC 0.5.14 Fable F3)', async t => {
-  let fail;
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { onOpenPath: () => new Promise(resolve => { fail = () => resolve({ ok: false, code: 'PUBLIC_APP_OPEN_FAILED' }); }) } });
-  await settle();
-  h.face.setState(signedIn());
-  await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'path'); await settle();
-  assert.equal(h.view.last().fan.open, false);
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('foot', 'settings'); await settle();
-  const before = h.view.last();
-  assert.equal(before.fan.open, false);
-  fail(); await settle();
-  const after = h.view.last();
-  assert.equal(after.fan.open, false, 'the fan does not open over the settings room');
-  assert.equal(after.fan.error || '', '');
-  assert.ok(before.rooms?.settings, 'the settings room is open');
-  assert.ok(after.rooms?.settings, 'the settings room stays open');
-});
-
-test('PATH 열기 실패가 늦게 오면, 그사이 옮긴 공간에서는 말하지 않는다(PC 0.5.14 검수 pc-path-followups Fable F1)', async t => {
-  let fail;
-  const { h } = await enteredWithBoth(t, { onOpenPath: () => new Promise(resolve => { fail = () => resolve({ ok: false }); }) });
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'path'); await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'workspace'); await settle();
-  assert.equal(h.view.last().space, 'workspace');
-  fail(); await settle();
-  const last = h.view.last();
-  assert.equal(last.space, 'workspace', 'Workspace stays');
-  assert.equal(last.fan.open, false, 'the fan does not open over Workspace');
-  assert.doesNotMatch(last.fan.error || '', /PATH/);
-});
-
-test('PATH 열기 실패가 늦게 오면, 다른 일이 도는 동안에는 말하지 않는다(PC 0.5.14 검수 pc-path-followups Fable F1)', async t => {
-  let fail;
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: {
-    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing', destinations: [], assignmentCheck: { status: 'unavailable' } }),
-    onRecheckSpaces: () => new Promise(() => {}),
-    onOpenPath: () => new Promise(resolve => { fail = () => resolve({ ok: false }); }),
-  } });
-  await settle(); h.face.setState(signedIn()); await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'path'); await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('foot', 'recheck-spaces'); await settle();
-  fail(); await settle();
-  const last = h.view.last();
-  assert.doesNotMatch(last.fan.error || '', /PATH/, 'the fan does not say it while the recheck runs');
-  assert.doesNotMatch(JSON.stringify(last.room || {}), /PATH를 브라우저로/, 'the room error line does not say it either');
 });
 
 test('an existing account goes from the first orb to Solio with no text and no ask scene', async t => {
@@ -4844,4 +4777,76 @@ test('GA2: 첫 시스템 건강 재기가 끝 시간을 넘긴 채 계정을 바
   h.face.handle('oneclick-sweep', 'office');
   await officeSweepFinished(h);
   assert.equal(pending.length, 2, '새 요청이 아직 도는 동안에는 같은 재기를 겹쳐 보내지 않는다');
+});
+
+/* ── Fable solio-unified-update-v4-20261207 F2: 설정 방을 닫고 창을 숨긴 동안 끝난 자동 백업을 오탐하지 않는다 ── */
+function hiddenUnified(t) {
+  const long = [];
+  let snap = NEW_BAK();
+  const b = settingsBackup(() => snap);
+  // 10분 안전 시계만 잡아 두고 손으로 돌린다. 나머지 타이머는 곧바로 돈다
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api }, env: { setTimeout: (fn, ms) => { if (ms === UNIFIED_BK_TIMEOUT_MS) { long.push(fn); return -1; } return ms >= 600000 ? -1 : setTimeout(fn, 0); } }, updates: { check: async () => ({ state: 'current', currentVersion: '0.4.97' }) } });
+  const live = () => h.room().rows.find(r => r.key === 'update').more.find(x => x[0] === 'live')?.[1];
+  const reads = () => b.calls.filter(c => c[0] === 'snapshot');
+  return { h, b, long, live, reads, set: v => { snap = v; } };
+}
+const BAK_DONE_SNAP = () => ({ ...NEW_BAK({ available: null, current: '0.9.1', phase: 'done' }), engine: { installed: true, version: '0.9.1', host: true } });
+async function startHiddenUnified(t) {
+  const u = hiddenUnified(t);
+  await settle();
+  u.h.face.setState(signedIn());
+  await settle(30);
+  u.h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.deepEqual(bakBtn(u.h.room()).slice(0, 2), ['지금 업데이트', 'update-all']);
+  u.h.face.handle('room', { room: 'settings', key: 'update', act: 'update-all' });
+  u.set(NEW_BAK({ phase: 'running' }));
+  await settle(20);
+  assert.deepEqual(u.b.calls.filter(c => c[0] === 'update'), [['update']]);
+  assert.equal(u.long.length, 1, 'the 10 minute safety timer is set');
+  // 설정 방을 닫고 창을 트레이로 숨긴다
+  u.h.face.handle('escape');
+  await settle(10);
+  assert.notEqual(u.h.view.last().aside, 'settings');
+  u.h.view.isHidden = () => true;
+  u.h.face.handle('hidden');
+  await settle(10);
+  return u;
+}
+
+test('F2: with settings closed and the window hidden, the 10 minute timer reads the backup once without forceFeed and finishes instead of timing out', async t => {
+  const u = await startHiddenUnified(t);
+  // 숨은 동안 자동 백업이 끝났다
+  u.set(BAK_DONE_SNAP());
+  const before = u.reads().length;
+  u.long.shift()();
+  await settle(20);
+  const after = u.reads().slice(before);
+  assert.equal(after.length, 1, 'read exactly once: ' + JSON.stringify(after));
+  assert.ok(!after[0][1]?.forceFeed, 'no forceFeed');
+  // 다시 열면 완료로 끝나 있다(시간 초과 안내가 없다)
+  u.h.view.isHidden = () => false;
+  u.h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.notEqual(u.live(), UNIFIED_SAY.bkTimeout);
+  assert.equal(u.live(), '');
+  assert.ok(u.h.room().rows.find(r => r.key === 'update').more.some(x => x[0] === 'say' && x[1] === BAK_DONE_SAY), 'the finished install is said');
+});
+
+test('F2: with settings closed during a unified update, showing the hidden window again reads the backup at once', async t => {
+  const u = await startHiddenUnified(t);
+  u.set(BAK_DONE_SNAP());
+  const before = u.reads().length;
+  u.h.view.isHidden = () => false;
+  u.h.face.handle('visible');
+  await settle(20);
+  const after = u.reads().slice(before);
+  assert.ok(after.length >= 1, 'the backup is read right away');
+  assert.ok(after.every(c => !c[1]?.forceFeed), 'no forceFeed');
+  // 그 읽기로 끝이 나서 10분 시계가 돌아도 실패로 바뀌지 않는다
+  for (const fn of u.long.splice(0)) fn();
+  await settle(20);
+  u.h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.equal(u.live(), '');
 });

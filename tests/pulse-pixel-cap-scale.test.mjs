@@ -73,7 +73,7 @@ test('film.css carries the cap and its bands this test follows',()=>{
 
 test('the model scene photos on the first screen’s third page and in the client room never stretch past the limit, on the 21 screens',()=>{
   const scenes=readdirSync(assets).filter(name=>/^model-scene-[a-z]\d+\.webp$/.test(name));
-  assert.equal(scenes.length,21);
+  assert.equal(scenes.length,29);
   const clampedOn=new Set();
   for(const name of scenes){
     const candidates=cutsOf(`./assets/request/${name}`);

@@ -56,7 +56,7 @@ export const shotShape=src=>KINDS.find(kind=>kind.shot===src)?.shotShape||'';
 const portraitImg=src=>{const set=sceneSet(src),shape=set?'':shotShape(src);return `<img data-portrait src="${esc(src)}"${set?` srcset="${esc(set)}" sizes="${SCENE_SIZES}"`:''}${shape?` data-shot="${shape}"`:''}${set||shape?'':' data-cap'} alt="" decoding="async">`;};
 // 모델이 움직이는 4초(11-10): 캐스팅북(synk.im/pulse/casting) 모델 벽의 사람별 한 컷(장소 · 옷 · 동작이 사람마다 다르다)을 그 주소에서 그대로 받는다.
 // 영상을 회사 서버에 두 벌 두지 않는다 — 캐스팅북 빌드가 정본이고(pulse-model-films 시험이 대조한다), 고객 앱 보안 정책(media-src · img-src https:)이 받는다.
-// 세로 9:16 · 720p라 세로로 긴 칸(큰 칸 · 21명 벽 칸)에서만 돌리고, 큰 칸에서도 실제 화소의 1.5배 넘게 키우지 않는다(film.css).
+// 세로 9:16 · 720p라 세로로 긴 칸(큰 칸 · 29명 벽 칸)에서만 돌리고, 큰 칸에서도 실제 화소의 1.5배 넘게 키우지 않는다(film.css).
 // 가로로 넓은 넷 칸에는 잘라 넣지 않는다. 영상이 없는 모델(M03) · 움직임 줄이기 · 데이터 절약은 사진 그대로. 계속 도는 영상이라 큰 칸에 멈춤 단추를 둔다.
 export const MODEL_FILM_BASE='https://synk.im/pulse/casting/';
 export const MOVING_MODELS=Object.freeze(['M01','F01','F02','F03','M02','F04','F05','M04','F06','F07','M05','M06']);
@@ -80,7 +80,7 @@ const row=({i,label,note,on,attr,meta='',rec=false})=>`<button type="button" cla
 const field=({bind,label,value,placeholder='',help='',type='text',rows=0,max=400,auto='',big=false,disabled=false})=>`<label class="sx-field${big?' is-big':''}" data-in><span class="sx-small">${esc(label)}</span>${rows?`<textarea data-bind="${bind}" rows="${rows}" maxlength="${max}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`:`<input data-bind="${bind}" type="${type}" value="${esc(value)}" maxlength="${max}" placeholder="${esc(placeholder)}" ${auto?`autocomplete="${auto}"`:''}${disabled?' disabled':''}>`}${help?`<small class="sx-small">${esc(help)}</small>`:''}</label>`;
 // 칩 글은 부르는 자리에서 번역해 넘긴다(저장값 칩은 data-id에 한국어 값 그대로).
 const chip=(label,on,attr)=>`<button type="button" class="sx-chip ${on?'is-on':''}" aria-pressed="${on?'true':'false'}" ${attr}>${esc(label)}</button>`;
-// 모델 고르기: 제작사가 이 광고에 고른 넷을 크게 보여 준다. 고른 모델이 넷 밖이면 앞에 세우고, 손을 올리거나 고른 한 명이 크게 선다. 21명은 손님이 열 때만 펼친다.
+// 모델 고르기: 제작사가 이 광고에 고른 넷을 크게 보여 준다. 고른 모델이 넷 밖이면 앞에 세우고, 손을 올리거나 고른 한 명이 크게 선다. 29명은 손님이 열 때만 펼친다.
 // 이름 · 한 줄은 카탈로그의 한국어를 그리는 자리에서 번역한다(이름은 문맥 model).
 const nameOf=item=>t(item.name,null,'model');
 const castLine=item=>t(MODEL_LINES[item.id]?.line||item.description);
@@ -89,8 +89,9 @@ const castLabel=(item,fit)=>[nameOf(item),castLine(item),fit&&t('이 업종에 �
 // 2.6 ~ 2.8배로 늘었다. context는 그 모델의 장면 사진(960 · 1600)과 같은 그림이라(11-13 화소 대조 — F09만 다른 장이라 빼고 칸 줄이기만) 장면 사진 두 판을 srcset에 더한다.
 // context 폭은 장면 사진 비율로 정해진다(960×1192 무리 580 · 960×1285 무리 538). 휴대폰 · 기준 화면은 context 그대로 받는다(받는 무게 그대로).
 // sizes = cover 폭 ÷ 1.47 — 넓은 창은 칸 폭((창 − min(46%,680px)) × 2/5)과 창 높이 ÷ 4 × 0.805 가운데 큰 쪽, 세로 창은 넷이 한 줄(창 폭 ÷ 4, 3:4 칸 → 창 폭 × 0.269).
-// 21명 벽(7 × 3 · 5 × 4)은 칸이 작아 context 그대로도 1.5배 안이다.
-const CONTEXT_WIDE=new Set(['F01','F02','F03','F04','M01','M02','M03']),CONTEXT_540=new Set(['F08','F09','F10','F11','M07','M08','M09','M10']),OWN_CONTEXT=new Set([]);
+// 29명 벽(넓은 창 6 × 5 · 휴대폰 3열)은 칸이 작아 context 그대로도 1.5배 안이다.
+// 12-08 RIVET(F12~F15) · NOCTIN(M11~M14)의 context도 3:4 원본을 줄인 540 × 720이다(실측).
+const CONTEXT_WIDE=new Set(['F01','F02','F03','F04','M01','M02','M03']),CONTEXT_540=new Set(['F08','F09','F10','F11','M07','M08','M09','M10','F12','F13','F14','F15','M11','M12','M13','M14']),OWN_CONTEXT=new Set([]);
 export const CAST_SIZES='(max-width:820px) 18.3vw, (max-aspect-ratio:1/1) 18.3vw, max(14.7vw,calc(27.2vw - 185px),13.7vh)';
 export const castSet=item=>{const src=sceneOf(item),scene=sceneSet(bigScene(item));return !OWN_CONTEXT.has(item.id)&&/-context\.webp$/.test(src)&&scene?`${src} ${CONTEXT_WIDE.has(item.id)?580:CONTEXT_540.has(item.id)?540:538}w, ${scene}`:'';};
 const castImg=(item,lead)=>{const set=lead?castSet(item):'';return `<img src="${esc(sceneOf(item))}"${set?` srcset="${esc(set)}" sizes="${CAST_SIZES}"`:''}${lead?' data-cap':''} alt="" loading="lazy" decoding="async" width="538" height="720">`;};
@@ -673,7 +674,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
       film.preload=filmHeld?'auto':'none';film.poster=next.poster;film.src=src;if(!filmHeld)film.play().catch(()=>{}).finally(()=>syncHold(film));else syncHold(film);
     },film.hasAttribute('src')?320:0);
   }
-  // 21명 벽: 마우스를 올린 칸만 그 사람의 4초를 돌린다(올려 둔 동안만 받는다). 터치 화면 · 움직임 줄이기 · 데이터 절약은 사진 그대로.
+  // 29명 벽: 마우스를 올린 칸만 그 사람의 4초를 돌린다(올려 둔 동안만 받는다). 터치 화면 · 움직임 줄이기 · 데이터 절약은 사진 그대로.
   let tileTimer=0;
   function stopTile(film){film.pause();film.removeAttribute('src');film.load();film.remove();}
   function startTile(tile){

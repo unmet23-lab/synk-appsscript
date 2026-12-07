@@ -508,7 +508,7 @@ test('실행 contest-elig · contest-map: 수집 서버 보고서를 합치고 a
       assert.equal(opts.env.SYNK_AGY_SINGLE_ACCOUNT, '1');
       assert.equal(opts.env.SYNK_AGY_BIN, '/opt/synk-argon-77yuhbs/bin/agy');
       assert.ok(opts.env.SYNK_AGY_SETTINGS.endsWith(path.join('.gemini', 'antigravity-cli', 'settings.json')));
-      assert.deepEqual(args.slice(1), ['--보관함', p.contest, '--분', '25']);
+      assert.deepEqual(args.slice(1), ['--보관함', p.contest, '--분', '35']);
     }
     if (path.basename(args[0]) === '공모지도.js') write(args[args.indexOf('--출력') + 1], '<html></html>');
     return { code: 0, out: '', err: '' };
@@ -689,7 +689,7 @@ test('systemd: 목록.json과 같은 단위 · UTC 시각(KST 주석과 9시간 
   assert.equal(Object.keys(files).length, 33);
   const 기대 = {
     'account-metrics': ['00:20', '12:20'], analytics: ['00,03,06,09,12,15,18,21:15'], 'post-perf': ['00,03,06,09,12,15,18,21:34'], 'media-gc': ['02:20'],
-    'path-diff': ['18:20', '06:20'], 'path-expiry': ['01:40'], 'contest-alert': ['*:05', '*:35'], 'contest-elig': ['21:15', '04:10'],
+    'path-diff': ['18:20', '06:20'], 'path-expiry': ['01:40'], 'contest-alert': ['*:05', '*:35'], 'contest-elig': ['21:15', '03:10', '08:10', '13:10'],
     'contest-map': ['00:30', '06:30', '12:00'], 'opensource-collect': ['22:35'], 'opensource-upload': ['23:30', '00:00'], health: ['00:05'],
     'demand-scan': ['08:40'], 'tool-trends': ['22:10'], 'site-visits-ai': ['Sun *-*-* 19:15'], 'channel-followers': ['01:34'],
   };
@@ -751,6 +751,56 @@ test('서버준비.sh · 주노드준비.sh: bash 문법이 맞고, 수집 서�
   assert.ok(!/\/srv\/synk-collect|\/etc\/synk-collect|synk-collect-lane/.test(prep), '수집 서버 자리를 쓰지 않는다');
   assert.match(prep, /from="%s",command="%s",restrict,no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty/);
   assert.match(prep, /PRIMARY_IP=10\.77\.0\.2/);
+});
+
+test('실행 contest-elig: 끝 코드 0이어도 로그인 중단 · 한 건도 못 물은 한도 중단은 실패로 남긴다(12-08 GA6)', async (t) => {
+  const { 실행, 자격요약 } = await imp('tools/서버자동화/lib/작업.mjs');
+  const { 경로 } = await imp('tools/서버자동화/lib/공통.mjs');
+  const { d, env, deps } = await 환경(t, 'cs');
+  const collect = path.join(d, 'collect-exports-contest');
+  fs.mkdirSync(collect, { recursive: true });
+  const p = 경로({ ...env, SYNK_OPS_COLLECT_CONTEST: collect });
+  write(path.join(p.contest, '자격판정.json'), JSON.stringify({ schema: 'synk-contest-eligibility-v1', items: {} }));
+  const 돌려 = async (요약) => {
+    const out = `시작\n${JSON.stringify(요약)}\n판정: 안 됨 0 · 확인 필요 2 · 됨 0. 지도는 node tools/공모지도.js로 다시 만든다.\n`;
+    const r = await 실행('contest-elig', {}, { ...deps, p, run: async () => ({ code: 0, out, err: '' }) });
+    return r;
+  };
+  const 로그인 = await 돌려({ due: 5, checked: 4, asked: 0, stopped: 'login' });
+  assert.equal(로그인.결과.status, 'failed');
+  assert.equal(로그인.끝코드, 1);
+  assert.match(로그인.결과.error, /카본 로그인 오류로 중단\(stopped: login\)/);
+  const 한도0 = await 돌려({ due: 5, checked: 4, asked: 0, stopped: 'quota' });
+  assert.equal(한도0.결과.status, 'failed');
+  assert.match(한도0.결과.error, /카본 한도 오류로 한 건도 확인하지 못함\(stopped: quota\)/);
+  const 한도2 = await 돌려({ due: 5, checked: 4, asked: 2, stopped: 'quota' });
+  assert.equal(한도2.결과.status, 'ok', '일부라도 물었으면 성공으로 둔다');
+  assert.deepEqual(한도2.결과.detail.elig, { due: 5, checked: 4, asked: 2, stopped: 'quota' });
+  assert.equal((await 돌려({ due: 0, checked: 0, asked: 0, stopped: 'quota' })).결과.status, 'ok', '할 공고가 없으면 실패가 아니다');
+  assert.deepEqual(자격요약('{"due":1}\n{"due":3,"asked":1}\n{깨짐}\n'), { due: 3, asked: 1 }, '마지막 요약 줄을 읽고 깨진 줄은 건너뛴다');
+  assert.equal(자격요약(''), null);
+});
+
+test('받기: 서버의 카본 실패(확인 필요 · retry)는 시각이 더 새것이어도 PC의 확정 판정(됨 · 안 됨)을 덮지 않는다(12-08 GA1)', () => {
+  const 받기 = require('../tools/서버자동화/받기.cjs');
+  const 로컬 = { schema: 'synk-contest-eligibility-v1', items: {
+    a: { status: '안 됨', by: '카본', checkedAt: '2026-11-30T00:00:00Z' },
+    b: { status: '됨', by: '카본', checkedAt: '2026-11-30T00:00:00Z' },
+    c: { status: '확인 필요', by: '카본', checkedAt: '2026-11-30T00:00:00Z' },
+    e: { status: '됨', by: '카본', checkedAt: '2026-11-30T00:00:00Z' },
+  } };
+  const 실패 = { status: '확인 필요', by: '카본', retry: true, reason: '카본 확인 실패: agy가 빈 답을 냈다', checkedAt: '2026-12-01T00:00:00Z' };
+  const 서버 = { schema: 'synk-contest-eligibility-v1', items: {
+    a: 실패, b: 실패, c: 실패, d: 실패,
+    e: { status: '안 됨', by: '카본', checkedAt: '2026-12-01T00:00:00Z' },
+  } };
+  const r = 받기.자격합치기(로컬, 서버);
+  assert.equal(r.값.items.a.status, '안 됨');
+  assert.equal(r.값.items.b.status, '됨');
+  assert.equal(r.값.items.c.retry, true, '로컬도 확인 필요면 서버 기록으로 갱신');
+  assert.equal(r.값.items.d.retry, true, '로컬에 없으면 서버 기록을 넣는다');
+  assert.equal(r.값.items.e.status, '안 됨', '서버의 새 확정 판정은 그대로 받는다');
+  assert.equal(r.바뀜, 3);
 });
 
 // ---------- 6. PC 받기 ----------
@@ -1181,7 +1231,7 @@ test('GB6 · GB11 · GB12 · GB3 설치: telegram.env는 두 키만, 지원사�
   assert.equal(Buffer.from(j.contest['신청현황.json'], 'base64').toString(), '{"items":["지정"]}', 'SYNK_GRANTS_DIR 폴더를 읽는다');
   // GB12
   const units = JSON.parse(fs.readFileSync(path.join(OPS, '목록.json'), 'utf8')).units;
-  assert.deepEqual(설치.runNowTimeout('contest-elig', units), { ms: (40 * 60 + 180) * 1000 + 60_000, serverSec: 40 * 60 + 180 });
+  assert.deepEqual(설치.runNowTimeout('contest-elig', units), { ms: (45 * 60 + 180) * 1000 + 60_000, serverSec: 45 * 60 + 180 });
   assert.equal(설치.runNowTimeout('opensource-collect', units).serverSec, 60 * 60 + 180);
   assert.equal(설치.runNowTimeout('없는것', units).serverSec, 15 * 60 + 180);
   assert.ok(설치.runNowTimeout('contest-elig', units).ms > 설치.SSH_DEFAULT_MS);

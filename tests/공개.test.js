@@ -2377,7 +2377,8 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
   // 검수자를 부르는 통로와 끝 stderr 안내(현장주입.js)는 --실행의 판정에 안 쓰여 뺀다.
   // tools/lib/오픈AI키.mjs는 GPT 구독 몫이 다 찬 날 검수 도구가 GPT 검수자를 API 크레딧으로 부르는 통로다(12-02). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
   // tools/lib/클로드구독계정.js는 Claude 검수자의 구독 10계정 순환 · 무료 API 크레딧 호출 통로다(12-03). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
-  const 통로 = new Set(['tools/codex계정.js', 'desktop/src/ai-subscriptions.cjs', 'tools/lib/그록호출.js', 'tools/lib/제미나이구독호출.js', 'tools/lib/오픈AI키.mjs', 'tools/lib/클로드구독계정.js', 'tools/현장주입.js']);
+  // tools/lib/agy계정.js는 카본 검수자의 다중 agy 계정 순환 · 역할 차례 호출 통로다(12-07). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
+  const 통로 = new Set(['tools/codex계정.js', 'desktop/src/ai-subscriptions.cjs', 'tools/lib/그록호출.js', 'tools/lib/제미나이구독호출.js', 'tools/lib/오픈AI키.mjs', 'tools/lib/클로드구독계정.js', 'tools/lib/agy계정.js', 'tools/현장주입.js']);
   const 본 = new Set(), 줄 = ['tools/공개.js'];
   while (줄.length) {
     const 파일 = 줄.pop();

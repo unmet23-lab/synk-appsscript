@@ -216,3 +216,23 @@ test('승인된 대학 그림만 image/webp로 주고, 목록에 없는 그림�
   await writeFile(path.join(root, 'assets', 'univ-z.webp'), 'UNLISTED_IMAGE_FIXTURE');
   for (const target of ['/assets/univ-z.webp', '/assets/univ-a.png', '/assets/univ-a.webp/', '/assets/UNIV-A.webp']) assert.equal((await request(target)).status, 404, target);
 });
+
+test('히어로 실사 그림(UI_IMAGES 4종)만 image/webp로 주고, 대학 과정 그림 목록과 섞지 않는다', async () => {
+  const { UI_IMAGES } = await import('../../tools/prepare-path-app-public.mjs');
+  const { IMAGE_IDS } = await import('./study-data.mjs');
+  assert.deepEqual([...UI_IMAGES], ['assets/campus-hero.webp', 'assets/hotel-vr.webp', 'assets/interview-study.webp', 'assets/trade-vr.webp']);
+  for (const name of UI_IMAGES) assert.ok(!IMAGE_IDS.includes(path.basename(name, '.webp')), name + ' is a UI scene, not a program image');
+  const real = new URL('./', import.meta.url);
+  for (const name of UI_IMAGES) {
+    const bytes = await readFile(new URL(name, real));
+    assert.equal(bytes.subarray(0, 4).toString('latin1'), 'RIFF', name + ' is a real WebP file');
+    assert.equal(bytes.subarray(8, 12).toString('latin1'), 'WEBP', name);
+    assert.equal((await request('/' + name)).status, 404, 'a missing file is not invented');
+    await writeFile(path.join(root, name), bytes);
+    const result = await request('/' + name);
+    assert.equal(result.status, 200, name);
+    assert.equal(result.headers['content-type'], 'image/webp');
+    assert.equal(sha(result.body), sha(bytes));
+  }
+  assert.equal((await request('/assets/jelly-study.webp')).status, 404, 'the retired jelly sticker is no longer routed');
+});

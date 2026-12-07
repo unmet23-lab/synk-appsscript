@@ -1963,3 +1963,23 @@ test('r2 GA2: snapshot exposes feed.checking=true while an expired feed cache is
   for (let i = 0; i < 50 && snap.feed.checking; i++) { await new Promise(r => setTimeout(r, 10)); snap = await service.snapshot(ME); }
   assert.deepEqual([snap.feed.state, snap.feed.version, snap.feed.checking, snap.update.available], ['available', '0.9.1', false, '0.9.1']);
 });
+
+test('Fable solio-unified-update-v4-20261207 F5: an engine update stuck at installing goes back to idle after 10 minutes, and a new service always starts idle', async () => {
+  const { spawn } = require('node:child_process');
+  let clock = Date.parse('2026-12-07T03:00:00Z');
+  const launch = (file, args, options) => spawn(process.execPath, ['-e', 'console.log(JSON.stringify({ok:true,installing:"0.8.1"})); console.log(JSON.stringify({ok:true,result:{}}));'], { ...options, env: process.env });
+  const engineState = { dir: engineDir() };
+  const env = appdata(temp(), { status: sample() });
+  const make = () => createBackup({ platform: 'win32', env, run: fakeEngineAt(engineState, '0.8.0'), door: fakeDoor(), launch, now: () => clock, updateWaitMs: 1, previewAccounts: MINE, wait: ms => new Promise(r => setTimeout(r, Math.min(ms, 1))) });
+  const service = make();
+  assert.deepEqual(await service.updateEngine(ME), { ok: true });
+  await service.whenUpdated();
+  // 판이 오르지 않았으므로 설치 중으로 남아 설정을 잠근다
+  assert.equal((await service.snapshot(ME)).update.phase, 'installing');
+  // 같은 APPDATA 폴더에서 10분이 지나기 전이라도 PC나 앱을 다시 켜면(새 서비스) 늘 idle로 시작한다(카본 A1)
+  assert.equal((await make().snapshot(ME)).update.phase, 'idle', 'restarting with the same APPDATA starts idle before expiry');
+  clock += 10 * 60000 - 1000;
+  assert.equal((await service.snapshot(ME)).update.phase, 'installing', 'still installing just before 10 minutes');
+  clock += 2000;
+  assert.equal((await service.snapshot(ME)).update.phase, 'idle', 'after 10 minutes without a new version the lock is released');
+});
