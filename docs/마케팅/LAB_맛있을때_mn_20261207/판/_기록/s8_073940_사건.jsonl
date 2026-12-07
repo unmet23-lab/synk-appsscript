@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24d83-5355-7af3-8b02-ad665cec238a"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll generate one felt-diorama image using the three attached characters and your scene details.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Marin proudly presents a crab feast to Mongle and Kkamong in a sunlit felt restaurant."}}
+{"type":"turn.completed","usage":{"input_tokens":114358,"cached_input_tokens":73984,"cache_write_input_tokens":0,"output_tokens":1420,"reasoning_output_tokens":0}}

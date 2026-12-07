@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "진짜 맛있어요!",
+ "dur": 1.32,
+ "words": [
+  {
+   "text": "진짜",
+   "start": 0.02,
+   "end": 0.385
+  },
+  {
+   "text": "맛있어요!",
+   "start": 0.446,
+   "end": 1.32
+  }
+ ],
+ "source": {
+  "key": "06b3a0d6bdfdf24a1a46134e70288370",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 2207,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "한 입 더 먹어 보고 깜짝 놀란 학생이, 눈을 반짝이며 사장님께 신나고 밝게 말한다.",
+   "next": "최고예요!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 465
+ }
+}

@@ -104,15 +104,29 @@ async function run(vp, label) {
   check(label, '출강 과정 문의하기 → #mailCtx 표시', ctxText.includes('선택한 출강 과정: 실무 집중 워크숍'), ctxText);
   let subj = await mailSubject(page, '#mailHero');
   check(label, '진행 형태 → mailto subject 반영', subj.includes('실무 집중 워크숍') && (await mailSubject(page, '#mailBtn')) === subj, subj);
+  const rawMail = await page.$eval('#mailHero', a => a.getAttribute('href'));
+  check(label, 'mailto 줄바꿈 RFC 6068 (%0D%0A)', rawMail.includes('%0D%0A') && !/(?<!%0D)%0A/i.test(rawMail), rawMail);
   await page.click('#mailCtxClear');
   check(label, '선택 해제 → 배너 숨김', await page.$eval('#mailCtx', e => e.hidden));
+  // 새 탭(쿼리) 진입 시 선택 컨텍스트 복원 + 미등록 값 차단
+  const fmtHref = await page.$eval('#formats .fmt-go', a => a.getAttribute('href'));
+  const pNew = await ctx.newPage();
+  await pNew.goto(ORIGIN + '/ai/' + fmtHref, { waitUntil: 'load' });
+  const newCtx = await pNew.$eval('#mailCtx', e => e.hidden ? '' : e.textContent);
+  check(label, '새 탭(쿼리) 문의 진입 시 선택 복원', newCtx.includes('선택한 출강 과정: 단일 특별강의'), newCtx);
+  await pNew.close();
 
   // 3. 커리큘럼
   const vis = () => page.$$eval('#curList li', l => l.filter(x => !x.hidden).map(x => x.querySelector('.cur-row').dataset.id));
   check(label, '커리큘럼 전체 8건', (await vis()).length === 8, (await vis()).join(','));
+  await page.locator('#curriculum [role=tab]', { hasText: '기관' }).click();
+  await page.waitForTimeout(350);
+  let v = await vis();
+  check(label, '기관 필터(06 포함)', v.join(',') === 'talk,report,promo,literacy', v.join(','));
+  check(label, '탭패널 aria-labelledby 연동', (await page.getAttribute('#curPanel', 'aria-labelledby')) === 'cur-t-public');
   await page.locator('#curriculum [role=tab]', { hasText: '소상공인' }).click();
   await page.waitForTimeout(550);
-  let v = await vis();
+  v = await vis();
   check(label, '소상공인 필터', v.join(',') === 'automation,maker,video,promo', v.join(','));
   await page.locator('#curriculum [role=tab]', { hasText: '학교' }).click();
   await page.waitForTimeout(550);
