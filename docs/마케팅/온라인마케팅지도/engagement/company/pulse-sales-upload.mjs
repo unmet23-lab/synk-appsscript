@@ -22,8 +22,10 @@ const VALID_STATUS=new Set(['pending','applied','dismissed']);
 
 // 단일 요약어 사전 및 헤더 거부·차원 패턴(설계 검토 2026-12-07)
 const SUMMARY_RE=/^(전체|합계|총계|소계|total|all|summary)$/i;
+const NT_SUMMARY_RE=/^(전체|합계|총계|소계|total|summary)$/i;
 const SUMMARY_LIKE=/(전체|합계|총계|소계|total|summary)/i;
-const DENY_COL=/(?:(?:유입|결제|구매자|고객|주문|방문자|상품|1인|인|건|명|회)당|평균|비율|율|전환|취소|환불|반품|단가|\+\d+일|이전|비교|증감|전일|전월|대비|per|avg|rate|ratio|cancel|refund|return)/;
+// 모든 '...당'(방문당·클릭당·구매자당·유입당·결제당·1인당 등) 단가·비율·취소·비교 열 전면 배제(GA3/GA17/A5/A8)
+const DENY_COL=/(?:[가-힣a-z0-9]당|평균|비율|율|전환|취소|환불|반품|단가|\+\d+일|이전|비교|증감|전일|전월|대비|per|avg|rate|ratio|cancel|refund|return)/;
 const DIMENSION_COL=/(일자|날짜|date|기기|device|^pc$|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|시간대|요일)/;
 const STRICT_NUM_RE=/^₩?(?:\d{1,3}(?:,\d{3})+|\d{1,12})(?:원|명|개|건)?$/;
 const NBSP_NUM_RE=/^₩?(\d{1,3}(?:[\u00A0\u202F]\d{3})+)(?:원|명|개|건)?$/;
@@ -32,6 +34,8 @@ const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const statusOf=item=>VALID_STATUS.has(item?.status)?item.status:'pending';
 const linksFingerprint=links=>createHash('sha256').update(JSON.stringify(links||null),'utf8').digest('hex').slice(0,16);
+const normTitle=value=>String(value||'').trim().normalize('NFC');
+const normPostedAt=value=>typeof value==='string'&&value.trim()?value.trim():null;
 const IMAGE_TYPES={'image/png':'png','image/jpeg':'jpg'};
 const TEXT_TYPES=new Set(['text/csv','text/tab-separated-values','text/plain','application/vnd.ms-excel','application/csv']);
 
@@ -117,27 +121,28 @@ function normalizeHeader(cell){
 // 1단계: 우선순위 티어별(정확 일치 → 부분 일치) 열 선택 + 단가·취소·비율 열 배제 + 복수 후보 거부(H-1~H-4, GA2, GA3)
 function pickColumn(norm,used,tiers,{denyCheck=true,strictUnique=false}={}){
   const allAliases=tiers.flatMap(t=>t.alias||[]);
-  for(const tier of tiers){
+  for(let t=0;t<tiers.length;t++){
+    const tier=tiers[t];
     const exact=tier.exact||[];
     if(exact.length){
       const hits=norm.flatMap((h,i)=>!used.has(i)&&exact.includes(h)?[i]:[]);
       if(hits.length===1){
         if(strictUnique){
           const otherAlias=norm.some((h,i)=>i!==hits[0]&&!used.has(i)&&(!denyCheck||!DENY_COL.test(h))&&allAliases.some(p=>h.includes(p)));
-          if(otherAlias)return AMBIGUOUS;
+          if(otherAlias)return {index:AMBIGUOUS,tier:t};
         }
-        used.add(hits[0]);return hits[0];
+        used.add(hits[0]);return {index:hits[0],tier:t};
       }
-      if(hits.length>1)return AMBIGUOUS;
+      if(hits.length>1)return {index:AMBIGUOUS,tier:t};
     }
     const alias=tier.alias||[];
     if(alias.length){
       const hits=norm.flatMap((h,i)=>!used.has(i)&&(!denyCheck||!DENY_COL.test(h))&&alias.some(p=>h.includes(p))?[i]:[]);
-      if(hits.length===1){used.add(hits[0]);return hits[0];}
-      if(hits.length>1)return AMBIGUOUS;
+      if(hits.length===1){used.add(hits[0]);return {index:hits[0],tier:t};}
+      if(hits.length>1)return {index:AMBIGUOUS,tier:t};
     }
   }
-  return -1;
+  return {index:-1,tier:-1};
 }
 
 function findColumns(rows){
@@ -148,15 +153,15 @@ function findColumns(rows){
     const buyers=pickColumn(norm,used,
       [{exact:['결제고객수','결제자수','구매고객수','구매자수','buyers'],alias:['결제고객수','결제자수','구매고객수','구매자수']}],
       {strictUnique:true},
-    );
+    ).index;
     const items=pickColumn(norm,used,
       [{exact:['상품결제건수','결제상품수','결제건수','구매건수','주문건수','items'],alias:['상품결제건수','결제상품수','결제건수','구매건수','주문건수']}],
       {strictUnique:true},
-    );
+    ).index;
     const amount=pickColumn(norm,used,
       [{exact:['판매금액','결제금액','매출액','주문금액','amount'],alias:['판매금액','결제금액','매출액','주문금액']}],
       {strictUnique:true},
-    );
+    ).index;
     if(buyers===AMBIGUOUS||items===AMBIGUOUS||amount===AMBIGUOUS){
       return {error:'같은 의미의 실적 열(예: 기간 비교 리포트)이 여러 개라 자동 채우기를 멈췄어요. 단일 기간 리포트로 내보내거나 원본 파일을 확인해 주세요.'};
     }
@@ -165,20 +170,21 @@ function findColumns(rows){
     if(norm.some(h=>DIMENSION_COL.test(h))){
       return {error:'일자·기기·세부(nt_detail) 등으로 나뉜 리포트는 중복 계산을 막기 위해 자동으로 채우지 않아요. 기간 합계 리포트로 내보내거나 원본 파일을 확인해 입력해 주세요.'};
     }
-    // 티어별 우선순위: 전용 소스(nt_source/사용자정의소스) → 유입소스/소스 → 유입경로/채널(GA2/GA13/GA18)
-    const source=pickColumn(norm,used,[
+    // 티어별 우선순위: 전용 소스(tier 0~1: nt) → 일반 유입경로/채널(tier 2: generic)(GA2/GA13/GA18/GA19)
+    const srcPick=pickColumn(norm,used,[
       {exact:['ntsource','사용자정의소스'],alias:['ntsource','사용자정의소스']},
       {exact:['유입소스','소스','source'],alias:['유입소스','소스']},
       {exact:['유입경로','채널'],alias:['유입경로','채널']},
     ],{denyCheck:false});
-    const medium=pickColumn(norm,used,[
+    const medPick=pickColumn(norm,used,[
       {exact:['ntmedium','사용자정의매체'],alias:['ntmedium','사용자정의매체']},
       {exact:['유입매체','매체','자리','medium'],alias:['유입매체','매체','자리']},
     ],{denyCheck:false});
-    if(source===AMBIGUOUS||medium===AMBIGUOUS){
+    if(srcPick.index===AMBIGUOUS||medPick.index===AMBIGUOUS){
       return {error:'소스·매체 구분 열이 여러 개라 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.'};
     }
-    return {headerIndex:i,headerLength:rows[i].length,source,medium,buyers,items,amount};
+    const sourceKind=srcPick.index<0?null:(srcPick.tier<=1?'nt':'generic');
+    return {headerIndex:i,headerLength:rows[i].length,source:srcPick.index,sourceKind,medium:medPick.index,buyers,items,amount};
   }
   return null;
 }
@@ -244,12 +250,13 @@ function parseSourceMedium(raw,{hasSeparateMedium=false,knownFilmSources=null,ha
   return {ok:true,source:text.toLowerCase(),medium:'',explicitParam:false};
 }
 
-function rejectDraft(reason,{matchedFilm=false,filmSource='',filmTitle='',warnings=null,extra={}}={}){
+function rejectDraft(reason,{matchedFilm=false,filmSource='',filmTitle='',filmPostedAt=null,warnings=null,extra={}}={}){
   return {
     ok:false,
     matchedFilm,
     filmSource,
     filmTitle,
+    ...(filmPostedAt?{filmPostedAt}:{}),
     reason,
     warnings:warnings||[reason],
     ...extra,
@@ -281,17 +288,26 @@ function certifyDraft(draft){
       matchedFilm:!!draft.matchedFilm,
       filmSource:draft.filmSource||'',
       filmTitle:draft.filmTitle||'',
+      filmPostedAt:draft.filmPostedAt||null,
     });
   }
   return draft;
 }
 
-// 3단계: 영상·매체 엄격 1:1 매칭(F-1~F-7, GA5, GA12)
+// 3단계: 영상·매체 엄격 1:1 매칭(F-1~F-7, GA5, GA12, GA14, GA18, A6)
 function matchFilmRows(film,parsedRows){
   const src=String(film?.source||'').trim().toLowerCase();
   if(!src)return null;
   const strictHits=parsedRows.filter(row=>row.source===src);
   if(!strictHits.length)return null;
+  const filmPostedAt=normPostedAt(film?.postedAt);
+
+  // GA14: 이 영상에 속한 행에 변형 요약어('총 합계' 등)가 섞인 경우에만 이 영상 매칭을 거부한다.
+  if(strictHits.some(row=>row.nearSummary)){
+    return rejectDraft(`「${film.title||film.source}」 영상에 변형된 요약·합계 행이 포함되어 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.`,{
+      matchedFilm:true,filmSource:film.source,filmTitle:film.title,filmPostedAt,
+    });
+  }
 
   const places=Array.isArray(film.places)?film.places:[];
   const seenMedia=new Set();
@@ -299,18 +315,20 @@ function matchFilmRows(film,parsedRows){
     const med=String(place?.medium||'').trim().toLowerCase();
     if(!med||seenMedia.has(med)){
       return rejectDraft(`「${film.title||film.source}」 전용 주소 설정의 자리(nt_medium)가 비어 있거나 중복되어 있어 자동 채우기를 멈췄어요. 전용 주소 설정을 먼저 정리해 주세요.`,{
-        matchedFilm:true,filmSource:film.source,filmTitle:film.title,
+        matchedFilm:true,filmSource:film.source,filmTitle:film.title,filmPostedAt,
       });
     }
     seenMedia.add(med);
   }
 
-  // GA5: 사용자가 직접 등록한 매체 이름(예: summary, all)은 요약 행이 아니라 해당 매체로 처리한다.
+  // GA5 & GA18 & A6: 등록 매체명이 요약어(summary·total·전체 등)와 겹치는 경우,
+  // 별도의 비충돌 영상 전체 합계 줄(예: 전체)이 함께 존재해 합계가 증명될 때만 매체로 인정하고, 단독 요약어 행은 모호하므로 fail-closed 한다.
+  const collidingMedia=new Set([...seenMedia].filter(m=>SUMMARY_RE.test(m)));
   const isTotalRow=row=>!row.medium||(!seenMedia.has(row.medium)&&SUMMARY_RE.test(row.medium));
   const totalRows=strictHits.filter(isTotalRow);
   if(totalRows.length>1){
     return rejectDraft(`「${film.title||film.source}」 영상의 전체 합계 줄이 여러 개(날짜별 등)로 나뉘어 있어 자동 채우기를 멈췄어요. 기간 합계 리포트로 다시 내보내 주세요.`,{
-      matchedFilm:true,filmSource:film.source,filmTitle:film.title,
+      matchedFilm:true,filmSource:film.source,filmTitle:film.title,filmPostedAt,
       warnings:['전체 합계 줄이 여러 개라 자동 채우기를 적용하지 않았어요.'],
     });
   }
@@ -337,7 +355,7 @@ function matchFilmRows(film,parsedRows){
   });
   if(duplicateMedium){
     return rejectDraft(`「${duplicateMedium}」 자리가 여러 줄(날짜별 등)로 나뉘어 있어 자동 채우기를 멈췄어요. 기간 합계 리포트로 내보내거나 원본 파일을 보고 입력해 주세요.`,{
-      matchedFilm:true,filmSource:film.source,filmTitle:film.title,
+      matchedFilm:true,filmSource:film.source,filmTitle:film.title,filmPostedAt,
       warnings:['같은 매체가 여러 줄로 나뉘어 자동 채우기를 적용하지 않았어요.'],
     });
   }
@@ -351,9 +369,17 @@ function matchFilmRows(film,parsedRows){
   const sumAmount=channels.reduce((s,c)=>s+c.amount,0);
   const maxBuyers=Math.max(0,...channels.map(c=>c.buyers));
 
+  // GA18 & A6: 요약어와 이름이 겹치는 등록 매체가 매칭됐는데 별도 전체 합계 줄이 없으면 요약 줄과 구분 불가 → 차단
+  if(!explicitTotal&&channels.some(c=>c.matched&&collidingMedia.has(String(c.medium).trim().toLowerCase()))){
+    return rejectDraft(`「${film.title||film.source}」의 매체 이름이 요약어(summary·total·전체 등)와 겹쳐 별도 전체 합계 줄 없이는 구분할 수 없어요. 원본 파일을 확인해 입력해 주세요.`,{
+      matchedFilm:true,filmSource:film.source,filmTitle:film.title,filmPostedAt,
+      warnings:['요약어와 겹치는 매체 이름이라 전체 합계 줄 없이는 자동 채우기를 적용하지 않았어요.'],
+    });
+  }
+
   if(unmatchedExtra){
     return rejectDraft(`「${film.title||film.source}」 파일에 등록되지 않은 매체의 판매 숫자가 들어 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.`,{
-      matchedFilm:true,filmSource:film.source,filmTitle:film.title,
+      matchedFilm:true,filmSource:film.source,filmTitle:film.title,filmPostedAt,
       warnings:['등록되지 않은 매체 실적이 있어 자동 채우기를 적용하지 않았어요.'],
       extra:{needsChannelSplit:true,total:explicitTotal||{buyers:maxBuyers,items:sumItems,amount:sumAmount},channels,matchedRows:matchedChannels},
     });
@@ -362,7 +388,7 @@ function matchFilmRows(film,parsedRows){
   // GA12: 전체 합계가 0원이더라도 등록된 자리(nt_medium)가 한 건도 매칭되지 않았으면 자동 채우기를 막는다.
   if(matchedChannels===0){
     return rejectDraft(`「${film.title||film.source}」 영상의 등록된 자리(nt_medium)와 맞는 줄을 찾지 못했어요. 원본 파일을 확인해 직접 입력해 주세요.`,{
-      matchedFilm:true,filmSource:film.source,filmTitle:film.title,
+      matchedFilm:true,filmSource:film.source,filmTitle:film.title,filmPostedAt,
       warnings:['등록된 자리(nt_medium)와 맞는 줄이 없어 자동 채우기를 적용하지 않았어요.'],
       extra:{needsChannelSplit:true,total:explicitTotal||{buyers:0,items:0,amount:0},channels,matchedRows:0},
     });
@@ -375,7 +401,7 @@ function matchFilmRows(film,parsedRows){
     ||explicitTotal.buyers<maxBuyers
   )){
     return rejectDraft(`「${film.title||film.source}」 영상 전체 실적(결제고객 ${explicitTotal.buyers}명 · 판매금액 ${explicitTotal.amount.toLocaleString('ko-KR')}원)과 자리별(nt_medium) 합계가 맞지 않아 자동 채우기를 멈췄어요. 원본 파일을 확인해 직접 입력해 주세요.`,{
-      matchedFilm:true,filmSource:film.source,filmTitle:film.title,
+      matchedFilm:true,filmSource:film.source,filmTitle:film.title,filmPostedAt,
       warnings:['영상 전체 합계와 자리별(nt_medium) 합계가 일치하지 않아 자동 채우기를 적용하지 않았어요.'],
       extra:{needsChannelSplit:true,total:explicitTotal,channels,matchedRows:matchedChannels},
     });
@@ -384,7 +410,7 @@ function matchFilmRows(film,parsedRows){
   // F-6: 구매자가 있는 자리가 2곳 이상인데 영상 전체 줄이 없으면 중복 구매자 수를 확정할 수 없어 자동 채우기 중단
   if(!explicitTotal&&channels.filter(c=>c.buyers>0).length>1){
     return rejectDraft(`「${film.title||film.source}」 영상의 전체 합계 줄이 없어 여러 자리의 중복 결제 고객 수를 확정할 수 없어요. 전체 줄이 포함된 리포트로 내보내거나 원본 파일을 확인해 입력해 주세요.`,{
-      matchedFilm:true,filmSource:film.source,filmTitle:film.title,
+      matchedFilm:true,filmSource:film.source,filmTitle:film.title,filmPostedAt,
       warnings:['전체 합계 줄이 없어 중복 결제 고객 수를 확정하지 못했어요.'],
       extra:{needsChannelSplit:true,total:{buyers:maxBuyers,items:sumItems,amount:sumAmount},channels,matchedRows:matchedChannels},
     });
@@ -399,6 +425,7 @@ function matchFilmRows(film,parsedRows){
     matchedFilm:true,
     filmSource:film.source,
     filmTitle:film.title,
+    ...(filmPostedAt?{filmPostedAt}:{}),
     total:{buyers:totalBuyers,items:sumItems,amount:sumAmount},
     channels,
     matchedRows:matchedChannels,
@@ -441,9 +468,34 @@ export function parseSalesStatsText(rawText,{links=null}={}){
     const bCell=parseCellNumber(line[cols.buyers]);
     const iCell=parseCellNumber(line[cols.items]);
     const aCell=parseCellNumber(line[cols.amount]);
-    // 3개 숫자 칸이 모두 빈 행: 안내·꼬리말 문구만 건너뛰고, 매체나 등록 영상이 명시된 채널 행(GA19)은 fail-closed 한다.
+
+    // 먼저 소스·매체를 분해해 결합형('f / yt,,,')과 URL 충돌(GA6)까지 정확히 검사한다(CA4/GA23/A9).
+    let source='',medium='',explicitParam=false;
+    if(hasSeparateMedium){
+      const parsedSrc=parseSourceMedium(rawSource,{hasSeparateMedium:true,knownFilmSources,hasFilms:films.length>0});
+      if(!parsedSrc.ok)return {ok:false,reason:parsedSrc.reason,rows:[],preview};
+      const lowRawMed=rawMedium.toLowerCase();
+      // GA6: 소스 칸 URL의 nt_medium과 별도 매체 열이 서로 다른 매체를 가리키면 즉시 거부
+      if(lowRawMed&&parsedSrc.medium&&parsedSrc.medium!==lowRawMed){
+        return {ok:false,reason:'소스 칸의 매체(nt_medium)와 매체 열의 값이 서로 달라 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',rows:[],preview};
+      }
+      source=parsedSrc.source;
+      medium=lowRawMed||parsedSrc.medium;
+      explicitParam=parsedSrc.explicitParam;
+    }else{
+      const split=parseSourceMedium(rawSource,{hasSeparateMedium:false,knownFilmSources,hasFilms:films.length>0});
+      if(!split.ok){
+        if(bCell.kind==='empty'&&iCell.kind==='empty'&&aCell.kind==='empty')continue;
+        return {ok:false,reason:split.reason,rows:[],preview};
+      }
+      source=split.source;
+      medium=split.medium;
+      explicitParam=split.explicitParam;
+    }
+
+    // 3개 숫자 칸이 모두 빈 행: 안내·꼬리말 문구만 건너뛰고, 매체·등록 영상·등록 매체·전용 파라미터가 있는 줄(CA4/GA23/A9)은 fail-closed 한다.
     if(bCell.kind==='empty'&&iCell.kind==='empty'&&aCell.kind==='empty'){
-      const isNamedChannel=Boolean(rawMedium||knownFilmSources.has(rawSource.toLowerCase())||/nt_source=|nt_medium=/i.test(rawSource));
+      const isNamedChannel=Boolean(medium||explicitParam||knownFilmSources.has(source)||knownMedia.has(source));
       if(!isNamedChannel)continue;
       return {ok:false,reason:'매체·영상이 적힌 줄의 숫자 칸이 비어 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',rows:[],preview};
     }
@@ -454,32 +506,21 @@ export function parseSalesStatsText(rawText,{links=null}={}){
     if(parsedRows.length>=MAX_PARSED_ROWS){
       return {ok:false,reason:'통계 행이 너무 많아 자동으로 읽지 못했어요. 원본 파일을 내려받아 확인해 주세요.',rows:[],preview};
     }
-    let source='',medium='',explicitParam=false;
-    if(hasSeparateMedium){
-      const parsedSrc=parseSourceMedium(rawSource,{hasSeparateMedium:true,knownFilmSources,hasFilms:films.length>0});
-      if(!parsedSrc.ok)return {ok:false,reason:parsedSrc.reason,rows:[],preview};
-      source=parsedSrc.source;
-      medium=rawMedium?rawMedium.toLowerCase():parsedSrc.medium;
-      explicitParam=parsedSrc.explicitParam;
-    }else{
-      const split=parseSourceMedium(rawSource,{hasSeparateMedium:false,knownFilmSources,hasFilms:films.length>0});
-      if(!split.ok)return {ok:false,reason:split.reason,rows:[],preview};
-      source=split.source;
-      medium=split.medium;
-      explicitParam=split.explicitParam;
-    }
+
     const label=[rawSource,rawMedium].filter(Boolean).join(' / ')||'항목';
-    const srcIsSummary=Boolean(source&&!knownFilmSources.has(source)&&SUMMARY_RE.test(source));
+    // GA7/GA15/GA22: 전용 nt_source 열이나 nt_source= 파라미터의 'all'은 요약어가 아니라 명시적 영상 식별자로 취급한다.
+    const srcSummaryRe=(cols.sourceKind==='nt'||explicitParam)?NT_SUMMARY_RE:SUMMARY_RE;
+    const srcIsSummary=Boolean(source&&!knownFilmSources.has(source)&&srcSummaryRe.test(source));
     const medIsSummary=Boolean(medium&&!knownMedia.has(medium)&&SUMMARY_RE.test(medium));
-    // GA4 & A2: 표 전체 합계(tableSummary)와 특정 소스의 소계(sourceSubtotal)를 명확히 분리한다.
+    // GA4 & A2 & A3: 표 전체 합계(tableSummary), 특정 소스 소계(sourceSubtotal), 매체별 소계(mediumSummary)를 모두 구분한다.
     const isTableSummary=(srcIsSummary&&(!medium||medIsSummary))||(!source&&medIsSummary);
     const isSourceSubtotal=Boolean(source&&!srcIsSummary&&medIsSummary);
-    // 근사 요약어(예: '총 합계', 'Grand Total', '합계(전체)')가 세부 행에 섞이면 즉시 거부(M-1)
-    const nearTokens=[rawSource,rawMedium,source,medium].filter(tok=>tok&&!knownFilmSources.has(tok.toLowerCase())&&!knownMedia.has(tok.toLowerCase()));
-    const nearSummary=!isTableSummary&&!isSourceSubtotal&&nearTokens.some(tok=>SUMMARY_LIKE.test(tok));
-    if(nearSummary){
-      return {ok:false,reason:'변형된 요약·합계 행이 포함되어 있어 이중 계산을 막기 위해 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',rows:[],preview};
-    }
+    const isMediumSummary=Boolean(srcIsSummary&&medium&&!medIsSummary);
+    // 근사 요약어는 분해된 [source, medium] 기준으로 판정해 'f / summary'(GA18)나 무관한 행(GA14) 오탐을 막는다.
+    const nearTokens=(hasSeparateMedium?[rawSource,rawMedium,source,medium]:[source,medium])
+      .filter(tok=>tok&&!knownFilmSources.has(tok.toLowerCase())&&!knownMedia.has(tok.toLowerCase()));
+    const nearSummary=!isTableSummary&&!isSourceSubtotal&&!isMediumSummary&&nearTokens.some(tok=>SUMMARY_LIKE.test(tok));
+
     // F-2: source 열이 있는데 source가 비어 있고 표 전체 요약 행이 아닌 실적 행(병합 셀 등) 거부
     if(cols.source>=0&&!source&&!isTableSummary&&(bCell.value>0||iCell.value>0||aCell.value>0)){
       return {ok:false,reason:'영상 구분(nt_source) 칸이 비어 있는 실적 줄(병합 셀 등)이 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',rows:[],preview};
@@ -491,6 +532,8 @@ export function parseSalesStatsText(rawText,{links=null}={}){
       explicitParam,
       isTableSummary,
       isSourceSubtotal,
+      isMediumSummary,
+      nearSummary,
       buyers:bCell.value,
       items:iCell.value,
       amount:aCell.value,
@@ -536,16 +579,20 @@ export function parseSalesStatsText(rawText,{links=null}={}){
     };
   }
 
-  const hasExplicitSource=parsedRows.some(r=>r.source&&!SUMMARY_RE.test(r.source));
+  // GA7/GA15/GA19/GA22: 전용 nt_source 열 또는 nt_source= 파라미터 값만 명시적 영상 식별자로 수집('all' 포함, 일반 '채널' 열 제외)
+  const isExplicitSourceRow=r=>Boolean(r.source&&(r.explicitParam||(cols.sourceKind==='nt'&&!NT_SUMMARY_RE.test(r.source))));
+  const explicitSources=[...new Set(parsedRows.filter(isExplicitSourceRow).map(r=>r.source))];
+  const hasExplicitSource=explicitSources.length>0;
 
-  // GA8, M-5, GA6: 등록 영상이 있는 프로젝트에서는
-  // ① 다른 영상의 nt_source가 명시돼 있거나(GA8) ② 매체 열조차 없는 매장 전체 합계 파일(M-5)은 차단하고,
-  // ③ 영상 구분값 없이 매체(nt_medium)만 담긴 파일(GA6)은 직원의 「대상 확인 후 표 채우기」로 넘긴다.
+  // GA8, M-5, GA6, GA19: 등록 영상이 있는 프로젝트에서는
+  // ① 다른 영상의 nt_source가 명시돼 있거나(GA8/GA7) ② 매체 열조차 없는 매장 전체 합계 파일(M-5)은 차단하고,
+  // ③ 전용 nt_source 없이 매체(nt_medium)만 담긴 파일(일반 '채널' 열 포함, GA6/GA19)은 직원의 「대상 확인 후 표 채우기」로 넘긴다.
   if(films.length>0&&(hasExplicitSource||cols.medium<0)){
     return {
       ok:false,
       matchedFilm:false,
       hasExplicitSource,
+      explicitSources,
       filmSource:'',
       filmTitle:'',
       reason:'이 프로젝트에 등록된 영상(nt_source)과 일치하는 실적을 찾지 못했어요. 전용 주소가 포함된 리포트를 올리거나 원본 파일을 확인해 입력해 주세요.',
@@ -555,7 +602,36 @@ export function parseSalesStatsText(rawText,{links=null}={}){
     };
   }
 
-  // 4단계: 일반 통계 파일 경로(M-1~M-6, GA4, A2)
+  // 4단계: 일반 통계 파일 경로(M-1~M-6, GA4, GA9, A2, A3, GA14)
+  if(parsedRows.some(r=>r.nearSummary)){
+    return {
+      ok:false,
+      matchedFilm:false,
+      hasExplicitSource,
+      explicitSources,
+      filmSource:'',
+      filmTitle:'',
+      reason:'변형된 요약·합계 행이 포함되어 있어 이중 계산을 막기 위해 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',
+      warnings:['변형된 요약·합계 행이 있어 자동 채우기를 적용하지 않았어요.'],
+      rows:parsedRows.slice(0,30),
+      preview,
+    };
+  }
+  if(parsedRows.some(r=>r.isMediumSummary)){
+    return {
+      ok:false,
+      matchedFilm:false,
+      hasExplicitSource,
+      explicitSources,
+      filmSource:'',
+      filmTitle:'',
+      reason:'요약 소스와 매체가 결합된 소계 줄(예: 전체·all + 매체)이 섞여 있어 이중 계산을 막기 위해 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',
+      warnings:['매체별 소계 줄이 섞여 자동 채우기를 적용하지 않았어요.'],
+      rows:parsedRows.slice(0,30),
+      preview,
+    };
+  }
+
   const tableSummaryRows=parsedRows.filter(r=>r.isTableSummary);
   const sourceSubtotalRows=parsedRows.filter(r=>r.isSourceSubtotal);
   const detailRows=parsedRows.filter(r=>!r.isTableSummary&&!r.isSourceSubtotal);
@@ -566,6 +642,7 @@ export function parseSalesStatsText(rawText,{links=null}={}){
       ok:false,
       matchedFilm:false,
       hasExplicitSource,
+      explicitSources,
       filmSource:'',
       filmTitle:'',
       reason:'요약(합계) 줄이 여러 개 있어 이중 계산을 막기 위해 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',
@@ -584,6 +661,7 @@ export function parseSalesStatsText(rawText,{links=null}={}){
         ok:false,
         matchedFilm:false,
         hasExplicitSource,
+        explicitSources,
         filmSource:'',
         filmTitle:'',
         reason:'특정 소스의 소계 줄이 다른 소스와 섞여 있어 이중 계산을 막기 위해 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',
@@ -595,6 +673,22 @@ export function parseSalesStatsText(rawText,{links=null}={}){
     explicitSum=sourceSubtotalRows[0];
   }
 
+  // GA9: 등록 영상이 있는 프로젝트에서 세부 매체 행 없이 요약 한 줄(예: nt_medium=total)만 있으면 매체 실적으로 쓰지 않고 거부한다.
+  if(films.length>0&&!detailRows.length){
+    return {
+      ok:false,
+      matchedFilm:false,
+      hasExplicitSource,
+      explicitSources,
+      filmSource:'',
+      filmTitle:'',
+      reason:'세부 매체 행 없이 전체 요약 줄만 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',
+      warnings:['세부 매체 행이 없어 자동 채우기를 적용하지 않았어요.'],
+      rows:parsedRows.slice(0,30),
+      preview,
+    };
+  }
+
   // M-3: 같은 source에 대해 소계(medium 빈칸)와 세부 매체 행이 공존하면 계층 이중 합산 → 거부
   const sourcesWithTotal=new Set(detailRows.filter(r=>r.source&&!r.medium).map(r=>r.source));
   if(detailRows.some(r=>r.source&&r.medium&&sourcesWithTotal.has(r.source))){
@@ -602,6 +696,7 @@ export function parseSalesStatsText(rawText,{links=null}={}){
       ok:false,
       matchedFilm:false,
       hasExplicitSource,
+      explicitSources,
       filmSource:'',
       filmTitle:'',
       reason:'소스 소계 줄과 세부 매체 줄이 섞여 있어 이중 계산을 막기 위해 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',
@@ -620,6 +715,7 @@ export function parseSalesStatsText(rawText,{links=null}={}){
         ok:false,
         matchedFilm:false,
         hasExplicitSource,
+        explicitSources,
         filmSource:'',
         filmTitle:'',
         reason:'같은 매체·항목이 여러 줄(날짜별 등)로 나뉘어 있어 자동 채우기를 멈췄어요. 기간 합계 리포트로 내보내거나 원본 파일을 확인해 입력해 주세요.',
@@ -633,7 +729,7 @@ export function parseSalesStatsText(rawText,{links=null}={}){
 
   const activeRows=detailRows.length?detailRows:(explicitSum?[explicitSum]:[]);
   if(!activeRows.length){
-    return {ok:false,matchedFilm:false,hasExplicitSource,filmSource:'',filmTitle:'',reason:'표에 채울 수 있는 실적 행을 찾지 못했어요.',warnings:['실적 행이 없어 자동 채우기를 적용하지 않았어요.'],rows:parsedRows.slice(0,30),preview};
+    return {ok:false,matchedFilm:false,hasExplicitSource,explicitSources,filmSource:'',filmTitle:'',reason:'표에 채울 수 있는 실적 행을 찾지 못했어요.',warnings:['실적 행이 없어 자동 채우기를 적용하지 않았어요.'],rows:parsedRows.slice(0,30),preview};
   }
   // M-6: 12건을 넘겨 잘린 channels를 반환하지 않고 fail-closed
   if(activeRows.length>MAX_GENERAL_CHANNELS){
@@ -641,6 +737,7 @@ export function parseSalesStatsText(rawText,{links=null}={}){
       ok:false,
       matchedFilm:false,
       hasExplicitSource,
+      explicitSources,
       filmSource:'',
       filmTitle:'',
       reason:`항목이 ${MAX_GENERAL_CHANNELS}개를 넘어 자동으로 요약하지 않았어요. 원본 파일을 확인해 입력해 주세요.`,
@@ -659,6 +756,7 @@ export function parseSalesStatsText(rawText,{links=null}={}){
       ok:false,
       matchedFilm:false,
       hasExplicitSource,
+      explicitSources,
       filmSource:'',
       filmTitle:'',
       reason:'요약(합계) 줄과 세부 채널 합계가 일치하지 않아 자동 채우기를 멈췄어요. 원본 파일을 확인해 직접 입력해 주세요.',
@@ -673,6 +771,7 @@ export function parseSalesStatsText(rawText,{links=null}={}){
       ok:false,
       matchedFilm:false,
       hasExplicitSource,
+      explicitSources,
       filmSource:'',
       filmTitle:'',
       reason:'전체 합계 줄이 없어 여러 매체의 중복 결제 고객 수를 확정할 수 없어요. 전체 줄이 포함된 리포트로 내보내거나 원본 파일을 확인해 입력해 주세요.',
@@ -687,10 +786,12 @@ export function parseSalesStatsText(rawText,{links=null}={}){
     ok:true,
     matchedFilm:false,
     hasExplicitSource,
+    explicitSources,
     filmSource:'',
     filmTitle:'',
     total:{buyers:finalBuyers,items:sumItems,amount:sumAmount},
-    channels:activeRows.map(row=>({name:row.label.slice(0,40),medium:row.medium,buyers:row.buyers,items:row.items,amount:row.amount,matched:false})),
+    // GA9: 세부 행이 없는 요약 단독 행은 medium을 비워 요약어가 매체명으로 오매칭되지 않게 한다.
+    channels:activeRows.map(row=>({name:row.label.slice(0,40),medium:detailRows.length?row.medium:'',buyers:row.buyers,items:row.items,amount:row.amount,matched:false})),
     matchedRows:activeRows.length,
     warnings:['전용 주소(nt_source)가 없는 통계 파일이라 전체 숫자만 정리했어요.'],
   });
@@ -701,20 +802,58 @@ export function parseSalesStatsText(rawText,{links=null}={}){
   };
 }
 
-// A5/GA20/CA7: 업로드 이후 새로 추가된 영상은 동적으로 맞춰 주되,
-// 업로드 당시에 이미 있던 source가 다른 영상 제목으로 재할당된 경우에는 기존 CSV가 새 영상에 흘러들지 않도록 차단한다.
-function reparseWithTitleGuard(rawText,liveLinks,uploadFilmTitles){
+function filmMetaMap(links){
+  const map={};
+  for(const film of Array.isArray(links?.films)?links.films:[]){
+    const src=String(film?.source||'').trim().toLowerCase();
+    if(src)map[src]={title:normTitle(film?.title),postedAt:normPostedAt(film?.postedAt)};
+  }
+  return map;
+}
+
+// GA16/GA24/GA25: 구형 복수 영상 업로드(parsedDraft.byFilm)와 신형 업로드(uploadFilms) 모두에서 업로드 당시 영상 정체성(제목·게시일)을 복원한다.
+function extractOriginalFilms(item){
+  if(object(item?.uploadFilms))return item.uploadFilms;
+  const map={};
+  if(object(item?.uploadFilmTitles)){
+    for(const [src,title] of Object.entries(item.uploadFilmTitles)){
+      map[String(src).toLowerCase()]={title:normTitle(title),postedAt:undefined};
+    }
+  }
+  const byFilm=object(item?.parsedDraft?.byFilm)?item.parsedDraft.byFilm:null;
+  if(byFilm){
+    for(const [src,entry] of Object.entries(byFilm)){
+      const low=String(src).toLowerCase();
+      if(!map[low])map[low]={title:normTitle(entry?.filmTitle),postedAt:Object.hasOwn(entry||{},'filmPostedAt')?normPostedAt(entry.filmPostedAt):undefined};
+    }
+  }
+  if(item?.parsedDraft?.filmSource){
+    const low=String(item.parsedDraft.filmSource).toLowerCase();
+    if(!map[low])map[low]={title:normTitle(item.parsedDraft.filmTitle),postedAt:Object.hasOwn(item.parsedDraft,'filmPostedAt')?normPostedAt(item.parsedDraft.filmPostedAt):undefined};
+  }
+  return Object.keys(map).length?map:null;
+}
+
+// A2/A5/GA16/GA20/GA24/GA25/CA7: 업로드 이후 새로 추가된 영상은 동적으로 맞춰 주되,
+// 업로드 당시에 이미 있던 source가 다른 영상(제목 또는 게시일 변경)으로 재할당된 경우에는 기존 CSV가 새 영상에 흘러들지 않도록 차단한다.
+function reparseWithTitleGuard(rawText,liveLinks,origFilms){
   const parsed=parseSalesStatsText(rawText,{links:liveLinks});
-  if(!parsed||!uploadFilmTitles||typeof uploadFilmTitles!=='object')return parsed;
+  if(!parsed||!origFilms||typeof origFilms!=='object')return parsed;
   const byFilm=parsed.byFilm&&typeof parsed.byFilm==='object'?{...parsed.byFilm}:null;
   if(!byFilm)return parsed;
   let mutated=false;
   for(const [src,entry] of Object.entries(byFilm)){
-    const origTitle=Object.hasOwn(uploadFilmTitles,src)?String(uploadFilmTitles[src]||'').trim():'';
-    const curTitle=String(entry?.filmTitle||'').trim();
-    if(origTitle&&curTitle&&origTitle!==curTitle){
-      byFilm[src]=rejectDraft(`업로드 당시 「${origTitle}」 영상에 쓰이던 구분값(${src})이 다른 영상(「${curTitle}」)으로 바뀌어 자동 채우기를 멈췄어요.`,{
-        matchedFilm:true,filmSource:entry.filmSource||src,filmTitle:origTitle,
+    if(!Object.hasOwn(origFilms,src))continue;
+    const orig=origFilms[src];
+    const origTitle=typeof orig==='string'?normTitle(orig):normTitle(orig?.title);
+    const origPostedAt=typeof orig==='object'&&orig!==null&&orig.postedAt!==undefined?normPostedAt(orig.postedAt):undefined;
+    const curTitle=normTitle(entry?.filmTitle);
+    const curPostedAt=normPostedAt(entry?.filmPostedAt);
+    const titleMismatch=Boolean(origTitle&&curTitle&&origTitle!==curTitle);
+    const postedMismatch=origPostedAt!==undefined&&origPostedAt!==curPostedAt;
+    if(titleMismatch||postedMismatch){
+      byFilm[src]=rejectDraft(`업로드 당시 「${origTitle||src}」 영상에 쓰이던 구분값(${src})이 다른 영상(「${curTitle||src}」)으로 바뀌어 자동 채우기를 멈췄어요.`,{
+        matchedFilm:true,filmSource:entry.filmSource||src,filmTitle:origTitle||curTitle,filmPostedAt:origPostedAt??null,
       });
       mutated=true;
     }
@@ -724,22 +863,22 @@ function reparseWithTitleGuard(rawText,liveLinks,uploadFilmTitles){
   if(keys.length===1){
     return {...byFilm[keys[0]],byFilm,rows:parsed.rows,preview:parsed.preview};
   }
-  return {...parsed,byFilm};
-}
-
-function filmTitlesMap(links){
-  const map={};
-  for(const film of Array.isArray(links?.films)?links.films:[]){
-    const src=String(film?.source||'').trim().toLowerCase();
-    if(src)map[src]=String(film?.title||'').trim();
-  }
-  return map;
+  // A2: 복수 영상 파일에서는 일부/전부가 차단되더라도 최상위는 항상 ok:false로 유지한다.
+  return {
+    ...parsed,
+    ok:false,
+    matchedFilm:true,
+    multiFilm:true,
+    filmSource:'',
+    filmTitle:'',
+    byFilm,
+  };
 }
 
 export function createPulseSalesUploads({store,storeDirectory,clientProjects,clock=()=>new Date().toISOString()}){
   if(!store||!clientProjects)throw new TypeError('판매 통계 업로드 저장소가 필요해요.');
 
-  // S-4 & GA22: 직원 경로는 strict:true로 손상 문서·비정상 상태 항목을 409로 드러내고, 고객·목록 요약은 안전하게 거른다.
+  // S-4 & GA22: 직원 쓰기·목록 경로는 strict:true로 손상 문서·비정상 상태 항목을 409로 드러내고, 고객·요약 조회는 안전하게 거른다.
   function docOf(projectId,{strict=false}={}){
     const raw=store.get(PULSE_SALES_UPLOADS_KIND,projectId);
     if(raw==null)return [];
@@ -849,7 +988,7 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
         by,
         status:'pending',
         linksTag:linksFingerprint(links),
-        uploadFilmTitles:filmTitlesMap(links),
+        uploadFilms:filmMetaMap(links),
         parsedDraft,
         parsedSummary:summarizeDraft(parsedDraft),
       };
@@ -885,16 +1024,23 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
   }
 
   function presentStaffItem(projectId,item,liveLinks,liveTag){
+    const st=statusOf(item);
     let parsedDraft=item.parsedDraft||null;
     let parsedSummary=item.parsedSummary||null;
-    // GA10: 링크가 바뀌었을 때만 대기 중인 CSV를 동적 재파싱하고(A4), 업로드 당시 영상 제목 바인딩을 지킨다(A5/GA20/CA7).
-    if(item.kind==='csv'&&statusOf(item)==='pending'&&item.linksTag!==liveTag){
-      const rawDoc=store.get(PULSE_SALES_UPLOAD_RAW_KIND,`${projectId}:${item.id}`);
-      if(typeof rawDoc?.text==='string'){
-        const fallbackTitles=item.uploadFilmTitles||(item.parsedDraft?.filmSource?{[String(item.parsedDraft.filmSource).toLowerCase()]:String(item.parsedDraft.filmTitle||'')}:null);
-        parsedDraft=reparseWithTitleGuard(rawDoc.text,liveLinks,fallbackTitles);
-        parsedSummary=summarizeDraft(parsedDraft);
+    // GA5 & GA10: 미확정(pending·dismissed) CSV는 링크가 바뀌었을 때 최신 링크로 다시 맞춰 화면 표시와 linksTag를 100% 일치시킨다.
+    // 이미 applied된 항목은 확정 시점 스냅샷을 그대로 유지한다.
+    let itemTag=item.linksTag||'';
+    if(item.kind==='csv'&&st!=='applied'){
+      if(item.linksTag!==liveTag){
+        const rawDoc=store.get(PULSE_SALES_UPLOAD_RAW_KIND,`${projectId}:${item.id}`);
+        if(typeof rawDoc?.text==='string'){
+          parsedDraft=reparseWithTitleGuard(rawDoc.text,liveLinks,extractOriginalFilms(item));
+          parsedSummary=summarizeDraft(parsedDraft);
+        }
       }
+      itemTag=liveTag;
+    }else if(item.kind!=='csv'){
+      itemTag=liveTag;
     }
     return {
       id:item.id,
@@ -903,8 +1049,8 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
       mimeType:item.mimeType,
       byteSize:item.byteSize,
       at:item.at,
-      status:statusOf(item),
-      linksTag:liveTag,
+      status:st,
+      linksTag:itemTag,
       parsedDraft,
       parsedSummary,
       mediaUrl:(item.kind==='image'&&item.diskName)||item.kind==='csv'?`/api/client-projects/${encodeURIComponent(projectId)}/marketing/upload-media/${encodeURIComponent(item.id)}`:'',
@@ -932,20 +1078,41 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
     return docOf(projectId).filter(item=>statusOf(item)==='pending').length;
   }
 
-  function pendingCounts(){
+  // GA12 & GA13: 요청한 프로젝트 ID 목록만 단일 SQLite json_each 질의로 집계(타 프로젝트·CSV 본문 디코드 없음, 문서 키 d.id 기준)
+  function pendingCounts(projectIds){
     const map=new Map();
-    for(const doc of store.all(PULSE_SALES_UPLOADS_KIND)){
-      if(!object(doc)||typeof doc.projectId!=='string'||!Array.isArray(doc.items))continue;
-      let n=0;
-      for(const item of doc.items)if(object(item)&&statusOf(item)==='pending')n++;
-      if(n)map.set(doc.projectId,n);
+    const ids=[...new Set((Array.isArray(projectIds)?projectIds:[]).filter(id=>typeof id==='string'&&id))];
+    if(!ids.length)return map;
+    if(store.db){
+      const rows=store.db.prepare(
+        `SELECT d.id, (
+          SELECT COUNT(*) FROM json_each(d.body, '$.items')
+          WHERE json_type(value) = 'object'
+            AND (json_extract(value, '$.status') IS NULL OR json_extract(value, '$.status') NOT IN ('applied', 'dismissed'))
+        ) AS cnt
+        FROM documents d
+        WHERE d.kind = ?
+          AND d.id IN (SELECT value FROM json_each(?))
+          AND json_valid(d.body)
+          AND json_type(d.body, '$.items') = 'array'`
+      ).all(PULSE_SALES_UPLOADS_KIND,JSON.stringify(ids));
+      for(const r of rows)if(r.cnt>0)map.set(r.id,Number(r.cnt));
+      return map;
+    }
+    for(const pid of ids){
+      const n=pendingCount(pid);
+      if(n)map.set(pid,n);
     }
     return map;
   }
 
+  // GA11: 수동 확인용 원본 다운로드는 무관한 형제 항목의 상태 누락 때문에 막히지 않도록 대상 항목만 검증해 서빙한다.
   function staffMedia(user,projectId,uploadId){
     clientProjects.project(user,projectId);
-    const found=docOf(projectId,{strict:true}).find(item=>item.id===uploadId);
+    const raw=store.get(PULSE_SALES_UPLOADS_KIND,projectId);
+    if(raw==null)throw fail('업로드한 통계 파일을 찾지 못했어요.',404);
+    if(!object(raw)||!Array.isArray(raw.items))throw fail('판매 통계 업로드 기록을 읽지 못했어요. 관리자에게 확인을 부탁해 주세요.',409);
+    const found=raw.items.find(item=>object(item)&&item.id===uploadId);
     if(!found)throw fail('업로드한 통계 파일을 찾지 못했어요.',404);
     if(found.kind==='image'&&found.diskName){
       // S-3: 디스크 원본이 사라졌으면 스트리밍 500 대신 명시적 404 반환
@@ -986,21 +1153,23 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
       const now=clock();
       const liveLinks=store.get(PULSE_SALES_LINKS,projectId)||null;
       const liveTag=linksFingerprint(liveLinks);
-      // GA7: 반영 완료 시 직원이 확인한 전용 주소 상태와 서버 최신 링크가 다르면 409로 막아 다른 영상·금액이 저장되는 것을 방지한다.
-      if(input.status==='applied'){
-        const expectedTag=input.expectedLinksTag!==undefined?input.expectedLinksTag:items[at].linksTag;
-        if(expectedTag!==undefined&&expectedTag!==liveTag){
+      // GA7/GA20/A7/CA3: CSV 반영 완료(applied)는 직원이 화면에서 확인한 전용 주소 확인 값(expectedLinksTag)이 필수이며,
+      // 현재 링크(liveTag)와 일치할 때만 확정한다(업로드 당시 태그로 우회·ABA 되돌림 모두 차단).
+      if(input.status==='applied'&&items[at].kind==='csv'){
+        if(typeof input.expectedLinksTag!=='string'){
+          throw fail('전용 주소 확인 값(expectedLinksTag)을 함께 보내 주세요.',400);
+        }
+        if(input.expectedLinksTag!==liveTag){
           throw fail('그사이 전용 주소 설정이 바뀌었어요. 최신 목록을 새로 불러온 뒤 다시 반영 완료해 주세요.',409);
         }
       }
       const copy=[...items];
       let nextItem={...copy[at],status:input.status,statusAt:now,statusBy:user.id};
-      // S-5: applied로 확정할 때 최신 링크(및 업로드 당시 제목 가드) 기준 파싱 초안을 스냅샷한다.
+      // S-5: applied로 확정할 때 최신 링크(및 업로드 당시 영상 정체성 가드) 기준 파싱 초안을 스냅샷한다.
       if(input.status==='applied'&&nextItem.kind==='csv'){
         const rawDoc=store.get(PULSE_SALES_UPLOAD_RAW_KIND,`${projectId}:${nextItem.id}`);
         if(typeof rawDoc?.text==='string'){
-          const fallbackTitles=nextItem.uploadFilmTitles||(nextItem.parsedDraft?.filmSource?{[String(nextItem.parsedDraft.filmSource).toLowerCase()]:String(nextItem.parsedDraft.filmTitle||'')}:null);
-          const snapDraft=reparseWithTitleGuard(rawDoc.text,liveLinks,fallbackTitles);
+          const snapDraft=reparseWithTitleGuard(rawDoc.text,liveLinks,extractOriginalFilms(nextItem));
           nextItem={...nextItem,linksTag:liveTag,parsedDraft:snapDraft,parsedSummary:summarizeDraft(snapDraft),appliedLinksAt:liveLinks?.updatedAt||null};
         }
       }

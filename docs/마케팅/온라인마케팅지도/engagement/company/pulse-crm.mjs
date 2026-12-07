@@ -39,16 +39,32 @@ function scopeOf(row){
   return `project:${row?.id||'unknown'}`;
 }
 
+const GENERIC_COMPANY_RE=/^(없음|개인|개인사업자|프리랜서|미정|기타|해당없음|해당 없음|무|none|n\/a|na|personal|individual|-)$/i;
+
+export function legacyClientKeyOf(row,store=null){
+  const scope=scopeOf(row,store);
+  if(typeof row?.crmKey==='string'&&row.crmKey.trim()){
+    const k=row.crmKey.trim().toLowerCase();
+    return (k.includes('::')?k:`${scope}::${k}`).slice(0,160);
+  }
+  const raw=String(row?.studio?.request?.answers?.company||row?.customerName||'').trim().toLowerCase().replace(/\s+/g,' ');
+  return `${scope}::${raw||`project:${row?.id||'unknown'}`}`.slice(0,160);
+}
+
 export function clientKeyOf(row,store=null){
   const scope=scopeOf(row,store);
   if(typeof row?.crmKey==='string'&&row.crmKey.trim()){
     const k=row.crmKey.trim().toLowerCase();
     return (k.includes('::')?k:`${scope}::${k}`).slice(0,160);
   }
-  // 상호·브랜드명(answers.company)이 명시된 고객사만 같은 담당자 아래 재의뢰를 묶고,
-  // 회사명 없는 개인 고객은 동명이인 혼입·타인 연락처 노출을 원천 차단하기 위해 프로젝트별로 격리한다.
-  const company=String(row?.studio?.request?.answers?.company||'').trim().toLowerCase().replace(/\s+/g,' ');
-  return `${scope}::${company?`company:${company}`:`project:${row?.id||'unknown'}`}`.slice(0,160);
+  // 미검증 공개 의뢰서 초안(draft)과 회사명 없음·일반 placeholder('개인'·'없음' 등)는
+  // 동명이인·타 고객사 혼입을 막기 위해 프로젝트 단위로 격리하고,
+  // 확정된 회사 고객사는 기존 키 형식(scope::회사명)을 유지해 기존 저장소 데이터와 호환한다.
+  const req=row?.studio?.request;
+  const unverifiedDraft=Boolean(req&&req.status&&req.status!=='confirmed');
+  const company=String(req?.answers?.company||'').trim().toLowerCase().replace(/\s+/g,' ');
+  const validCompany=Boolean(company&&!unverifiedDraft&&!GENERIC_COMPANY_RE.test(company)&&!company.startsWith('project:'));
+  return `${scope}::${validCompany?company:`project:${row?.id||'unknown'}`}`.slice(0,160);
 }
 
 // 같은 프로젝트의 여러 판매 리포트(월별 · 영상별) 사이에는 중복 구매자를 식별할 정보가 없으므로,
@@ -98,12 +114,15 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
 
   function allActiveKeyCounts(){
     const counts=new Map();
+    const legacyCounts=new Map();
     for(const row of store.all('clientProjects')){
       if(!row||row?.studio?.request?.retiredAt)continue;
       const key=clientKeyOf(row,store);
       counts.set(key,(counts.get(key)||0)+1);
+      const lKey=legacyClientKeyOf(row,store);
+      legacyCounts.set(lKey,(legacyCounts.get(lKey)||0)+1);
     }
-    return counts;
+    return {counts,legacyCounts};
   }
 
   function floorRevOf(clientKey){
@@ -111,11 +130,25 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
     return Number.isSafeInteger(rec?.revision)&&rec.revision>0?rec.revision:0;
   }
 
+  // 기존 키 형식(scope::고객명)으로 저장돼 있던 단독 고객 CRM 문서를 동명이인 충돌 없을 때만 안전하게 이어 읽는다(GA1).
+  function resolveStored(clientKey,groupRows,legacyCounts){
+    const direct=store.get(PULSE_CLIENT_CRM_KIND,clientKey)||null;
+    if(direct)return {stored:direct,legacyKey:null};
+    if(groupRows.length===1){
+      const lKey=legacyClientKeyOf(groupRows[0],store);
+      if(lKey&&lKey!==clientKey&&(legacyCounts.get(lKey)||0)===1){
+        const legacy=store.get(PULSE_CLIENT_CRM_KIND,lKey)||null;
+        if(legacy)return {stored:legacy,legacyKey:lKey};
+      }
+    }
+    return {stored:null,legacyKey:null};
+  }
+
   function list(user){
     const live=liveUser(user);
     const rows=readableActiveRows(live);
     const canEditSet=editableIds(live,rows);
-    const keyTotals=allActiveKeyCounts();
+    const {counts:keyTotals,legacyCounts}=allActiveKeyCounts();
     const groups=new Map();
 
     for(const row of rows){
@@ -132,7 +165,8 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       const latestReq=latest?.studio?.request?.answers||{};
       // 같은 CRM 키의 모든 활성 프로젝트를 열람할 수 있는 사용자만 공유 CRM 문서를 읽고 고칠 수 있다(일부 프로젝트만 보는 검토자에게 타 고객 연락처 노출 방지).
       const hasFullScope=groupRows.length>=(keyTotals.get(clientKey)||0);
-      const stored=hasFullScope?(store.get(PULSE_CLIENT_CRM_KIND,clientKey)||null):null;
+      const resolved=hasFullScope?resolveStored(clientKey,groupRows,legacyCounts):{stored:null,legacyKey:null};
+      const stored=resolved.stored;
 
       let activeCount=0,deliveredCount=0,totalPaidAmount=0,totalMinBuyers=0;
       const projects=groupRows.map(row=>{
@@ -172,7 +206,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       };
       const canEdit=hasFullScope&&(live.role==='admin'||groupRows.some(row=>canEditSet.has(row.id)));
 
-      const revFloor=hasFullScope?floorRevOf(clientKey):0;
+      const revFloor=hasFullScope?Math.max(floorRevOf(clientKey),resolved.legacyKey?floorRevOf(resolved.legacyKey):0):0;
       const effectiveRev=Math.max(Number.isSafeInteger(stored?.revision)?stored.revision:0,revFloor);
       clients.push({
         clientKey,
@@ -227,14 +261,16 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
     return store.transaction(()=>{
       const rows=readableActiveRows(live).filter(row=>clientKeyOf(row,store)===clientKey);
       if(!rows.length)throw fail('이 고객 정보를 고칠 권한이 없어요.',403);
-      const totalOnKey=allActiveKeyCounts().get(clientKey)||0;
+      const {counts:keyTotals,legacyCounts}=allActiveKeyCounts();
+      const totalOnKey=keyTotals.get(clientKey)||0;
       if(rows.length<totalOnKey)throw fail('이 고객 정보를 고칠 권한이 없어요.',403);
       const canEditSet=editableIds(live,rows);
       const hasEdit=live.role==='admin'||rows.some(row=>canEditSet.has(row.id));
       if(!hasEdit)throw fail('이 고객 정보를 고칠 권한이 없어요.',403);
 
-      const existing=store.get(PULSE_CLIENT_CRM_KIND,clientKey)||null;
-      const currentRev=Math.max(Number.isSafeInteger(existing?.revision)?existing.revision:0,floorRevOf(clientKey));
+      const {stored:existing,legacyKey}=resolveStored(clientKey,rows,legacyCounts);
+      const revFloor=Math.max(floorRevOf(clientKey),legacyKey?floorRevOf(legacyKey):0);
+      const currentRev=Math.max(Number.isSafeInteger(existing?.revision)?existing.revision:0,revFloor);
       if(!Number.isSafeInteger(input.revision)||input.revision<0)throw fail('고객 CRM 판 번호를 확인해 주세요.');
       if(input.revision!==currentRev)throw fail('그사이 다른 창에서 고객 정보를 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.',409);
 
@@ -295,6 +331,12 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       };
 
       store.put(PULSE_CLIENT_CRM_KIND,clientKey,nextDoc);
+      if(legacyKey&&legacyKey!==clientKey){
+        store.remove(PULSE_CLIENT_CRM_KIND,legacyKey);
+        const lRevKey=crmRevKeyOf(legacyKey);
+        const lFloor=store.get(PULSE_CLIENT_CRM_REV_KIND,lRevKey)?.revision||0;
+        store.put(PULSE_CLIENT_CRM_REV_KIND,lRevKey,{revision:Math.max(currentRev,Number.isSafeInteger(lFloor)?lFloor:0)+1,updatedAt:nextDoc.updatedAt});
+      }
       const updated=list(live).clients.find(item=>item.clientKey===clientKey)||null;
       if(typeof onCommit==='function')onCommit({client:updated,auditId});
       return {client:updated};

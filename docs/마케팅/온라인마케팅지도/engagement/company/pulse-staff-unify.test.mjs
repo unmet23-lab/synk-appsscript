@@ -76,6 +76,26 @@ test('staff-helpers: 카톡 1클릭 치환 · 방향 2안 자동 채우기 · CS
   },film);
   assert.deepEqual(applied.total,['25','30','900000']);
   assert.deepEqual(applied.rows,[['15','18','540000'],['12','12','360000']]);
+  // r3 GA8: 선택한 영상에 없는 매체의 양수 매출(yt 9000)이 버려지는 CSV는 적용 차단(null)
+  const dropped=applySalesUploadToDraft(
+    {names:['인스타'],rows:[['0','0','0']],total:['0','0','0']},
+    {parsedDraft:{ok:true,matchedFilm:false,hasExplicitSource:false,explicitSources:[],total:{buyers:2,items:2,amount:10000},channels:[{name:'ig',medium:'ig',buyers:1,items:1,amount:1000},{name:'yt',medium:'yt',buyers:1,items:1,amount:9000}]}},
+    {title:'F',source:'f',places:[{name:'인스타',medium:'ig'}]},
+  );
+  assert.equal(dropped,null,'배정되지 않은 매체 매출이 버려지는 CSV는 차단(GA8)');
+  // r3 GA10: 영상 등록 전 올라온 CSV라도 명시된 소스가 현재 영상(f)과 정확히 일치하면 적용 허용, 타 영상(all)은 차단
+  const sameSrcApplied=applySalesUploadToDraft(
+    {names:['인스타'],rows:[['0','0','0']],total:['0','0','0']},
+    {parsedDraft:{ok:true,matchedFilm:false,hasExplicitSource:true,explicitSources:['f'],total:{buyers:1,items:1,amount:4100},channels:[{name:'f / ig',medium:'ig',buyers:1,items:1,amount:4100}]}},
+    {title:'F',source:'f',places:[{name:'인스타',medium:'ig'}]},
+  );
+  assert.equal(sameSrcApplied?.total?.[2],'4100','같은 명시적 소스(f)의 사전 업로드 CSV는 정상 적용(GA10)');
+  const allSrcBlocked=applySalesUploadToDraft(
+    {names:['인스타'],rows:[['0','0','0']],total:['0','0','0']},
+    {parsedDraft:{ok:true,matchedFilm:false,hasExplicitSource:true,explicitSources:['all'],total:{buyers:1,items:1,amount:4100},channels:[{name:'all / ig',medium:'ig',buyers:1,items:1,amount:4100}]}},
+    {title:'B',source:'b',places:[{name:'인스타',medium:'ig'}]},
+  );
+  assert.equal(allSrcBlocked,null,'nt_source=all 사전 업로드 CSV는 타 영상(B) 적용 차단(GA7/GA15/GA22)');
 });
 
 test('제작 보드 휴면 감지 · 안부 톡 복사 · 추가 서비스 및 통계 도착 배지',t=>{

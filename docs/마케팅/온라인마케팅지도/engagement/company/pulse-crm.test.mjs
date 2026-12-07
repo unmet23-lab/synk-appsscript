@@ -175,17 +175,40 @@ test('CRM은 팀 ACL을 지키며 프로젝트 결제 · 판매 성과를 합산
   assert.equal(indClients.length,2,'동명이인 개인 고객 2명이 서로 다른 CRM 키로 격리된다(GA14/A3)');
   assert.notEqual(indClients[0].clientKey,indClients[1].clientKey);
   assert.equal(indClients[0].clientKey.includes('김민수'),false,'개인 고객 clientKey에 실명이 포함되지 않는다');
-  // r2 GA15: 90일 정리로 마지막 프로젝트가 삭제된 뒤 같은 회사명으로 새 의뢰가 들어와도 정리 전 판(0) 저장은 409로 막힌다
+  // r2 GA15 & r3 A4: 미검증 공개 초안(draft)은 프로젝트별로 격리되고, 확정 회사 프로젝트는 90일 정리 후 같은 키 재등장 시 단조 증가 판 하한(409) 유지
   const pReborn=app.clientProjects.save(admin,{title:'재의뢰',customerName:'사라질 가게',stage:'received',ownerId:owner.id}).project;
   const rebornRow=app.store.get('clientProjects',pReborn.id);
   app.store.put('clientProjects',pReborn.id,{...rebornRow,studio:{...rebornRow.studio,request:{schemaVersion:1,number:'P-2026-778',status:'draft',answers:{company:'사라질 가게',email:'new@synth.test'}}}});
   const rebornList=await call(owner,tok(owner),'/api/pulse/crm');
   const rebornClient=rebornList.data.clients.find(c=>c.company==='사라질 가게');
-  assert.ok(rebornClient.revision>=1,'90일 정리 후 같은 키 재등장 시 단조 증가 판 번호 유지(GA15)');
-  const staleAfterRetire=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:rebornClient.clientKey,revision:0,email:'old@synth.test'});
+  assert.notEqual(rebornClient.clientKey,retireClient.clientKey,'미검증 공개 초안은 서로 다른 프로젝트 키로 격리된다(A4)');
+  const staleOldKey=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:retireClient.clientKey,revision:0,email:'old@synth.test'});
+  assert.equal(staleOldKey.status,403,'정리된 초안의 옛 키 저장 차단');
+  // 확정 회사 키의 90일 정리 후 같은 회사 키 재등장 시 단조 증가 판 번호 유지(GA15)
+  const pConfRetire=app.clientProjects.save(admin,{title:'확정 정리 테스트',customerName:'단조회사',stage:'received',ownerId:owner.id}).project;
+  const crRow=app.store.get('clientProjects',pConfRetire.id);
+  app.store.put('clientProjects',pConfRetire.id,{...crRow,studio:{...crRow.studio,request:{schemaVersion:1,number:'P-2026-779',status:'confirmed',answers:{company:'단조회사',email:'first@synth.test'}}}});
+  app.clientProjects.retireRequest(pConfRetire.id,{request:{schemaVersion:1,number:'P-2026-779',status:'retired'}});
+  const pConfNew=app.clientProjects.save(admin,{title:'확정 재의뢰',customerName:'단조회사',stage:'received',ownerId:owner.id}).project;
+  const cnRow=app.store.get('clientProjects',pConfNew.id);
+  app.store.put('clientProjects',pConfNew.id,{...cnRow,studio:{...cnRow.studio,request:{schemaVersion:1,number:'P-2026-780',status:'confirmed',answers:{company:'단조회사',email:'second@synth.test'}}}});
+  const confList=await call(owner,tok(owner),'/api/pulse/crm');
+  const confClient=confList.data.clients.find(c=>c.company==='단조회사');
+  assert.ok(confClient.revision>=1,'90일 정리 후 같은 회사 키 재등장 시 단조 증가 판 번호 유지(GA15)');
+  const staleAfterRetire=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:confClient.clientKey,revision:0,email:'old@synth.test'});
   assert.equal(staleAfterRetire.status,409,'정리 전 열어 둔 판 0 화면으로 새 고객 이메일 덮어쓰기 차단(GA15)');
+  // r3 GA1: 기존 키(owner:<id>::고객명)에 저장된 단독 개인 고객 CRM 문서도 유실 없이 읽히고 90일 정리 시 함께 삭제된다
+  const pLegacy=app.clientProjects.save(admin,{title:'구키 고객',customerName:'옛단독고객',stage:'received',ownerId:owner.id}).project;
+  const legacyKey=`owner:${owner.id}::옛단독고객`;
+  app.store.put('pulseClientCrm',legacyKey,{clientKey:legacyKey,revision:4,email:'legacy@synth.test',staffNote:'구키 메모',updatedAt:'2026-12-01T00:00:00Z'});
+  const legList=await call(owner,tok(owner),'/api/pulse/crm');
+  const legClient=legList.data.clients.find(c=>c.name==='옛단독고객');
+  assert.equal(legClient?.email,'legacy@synth.test','구키 단독 CRM 이메일 유지(GA1)');
+  assert.equal(legClient?.revision,4,'구키 단독 CRM 판 번호 유지(GA1)');
+  app.clientProjects.retireRequest(pLegacy.id,{request:{schemaVersion:1,number:'P-2026-781',status:'retired'}});
+  assert.equal(app.store.get('pulseClientCrm',legacyKey),null,'90일 정리 시 구키 단독 CRM 문서도 함께 삭제(GA1)');
   // r2 GA16/CA6: CRM 감사 기록 주체는 고객명과 무관한 불투명 UUID(crm:<uuid>)로 남는다
-  const auditSave=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:rebornClient.clientKey,revision:rebornClient.revision,staffNote:'감사 테스트'});
+  const auditSave=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:confClient.clientKey,revision:confClient.revision,staffNote:'감사 테스트'});
   assert.equal(auditSave.status,200);
   const crmAudit=app.store.all('audit').filter(a=>a?.action==='pulse-crm-saved').at(-1);
   assert.match(String(crmAudit?.subject||''),/^crm:[0-9a-f-]{36}$/i,'감사 기록 주체가 불투명 UUID(crm:<uuid>)로 기록된다(GA16/CA6)');

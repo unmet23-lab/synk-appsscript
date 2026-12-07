@@ -1,6 +1,6 @@
 import {openPeopleRequests} from './pulse-people-requests.mjs';
 import {openAddonRequests} from './pulse-addons.mjs';
-import {clientKeyOf,PULSE_CLIENT_CRM_KIND,PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf} from './pulse-crm.mjs';
+import {clientKeyOf,legacyClientKeyOf,PULSE_CLIENT_CRM_KIND,PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf} from './pulse-crm.mjs';
 import {hasWorkspaceFeature,requireWorkspaceFeature} from './workspace-access.mjs';
 import {workspaceOwner} from './workspace-owner.mjs';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
@@ -127,31 +127,6 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     store.put(PULSE_CLIENT_CRM_REV_KIND,revKey,{revision:nextFloor,updatedAt:at});
     return nextFloor;
   };
-  const mergeCrmInto=(target,source,nextCrmKey,at)=>{
-    const merged={...target,clientKey:nextCrmKey};
-    for(const k of ['name','company','contactName','phone','email','storeUrl']){
-      if((!Object.hasOwn(merged,k)||!merged[k])&&typeof source[k]==='string'&&source[k])merged[k]=source[k];
-    }
-    const tKit=merged.brandKit&&typeof merged.brandKit==='object'?{...merged.brandKit}:{};
-    const sKit=source.brandKit&&typeof source.brandKit==='object'?source.brandKit:{};
-    for(const k of ['tone','avoidWords','mustInclude','logoNote','visualNote']){
-      if(!tKit[k]&&typeof sKit[k]==='string'&&sKit[k])tKit[k]=sKit[k];
-    }
-    merged.brandKit=tKit;
-    const tFollow=merged.nextFollowUp&&typeof merged.nextFollowUp==='object'?{...merged.nextFollowUp}:{date:'',note:''};
-    const sFollow=source.nextFollowUp&&typeof source.nextFollowUp==='object'?source.nextFollowUp:{};
-    if(!tFollow.date&&typeof sFollow.date==='string'&&sFollow.date)tFollow.date=sFollow.date;
-    if(!tFollow.note&&typeof sFollow.note==='string'&&sFollow.note)tFollow.note=sFollow.note;
-    merged.nextFollowUp=tFollow;
-    const tNote=typeof merged.staffNote==='string'?merged.staffNote.trim():'';
-    const sNote=typeof source.staffNote==='string'?source.staffNote.trim():'';
-    if(sNote&&!tNote)merged.staffNote=sNote;
-    else if(sNote&&tNote&&!tNote.includes(sNote))merged.staffNote=`${tNote}\n\n[이관 메모]\n${sNote}`.slice(0,1000);
-    const floor=store.get(PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf(nextCrmKey))?.revision||0;
-    merged.revision=Math.max(Number.isSafeInteger(merged.revision)?merged.revision:0,Number.isSafeInteger(floor)?floor:0)+1;
-    merged.updatedAt=at;
-    return merged;
-  };
   function saveWithin(user,input,id=null){user=current(user,true);object(input);const previous=id?project(user,id):null;if(previous){if(user.role!=='admin'&&previous.ownerId!==user.id&&!(user.role==='manager'&&user.teamId&&user.teamId===previous.teamId))throw fail('이 프로젝트의 담당자나 관리자만 바꿀 수 있어요.',403);revision(previous,input);}if(previous?.stage==='archived'&&input.stage!=='received')throw fail('보관한 프로젝트는 먼저 「접수」로 되돌려 주세요.',409);
     const ownerId=input.ownerId||previous?.ownerId||user.id,owner=store.get('users',ownerId);if(!canAssign(owner)||!(user.role==='admin'||owner.id===user.id||user.role==='manager'&&user.teamId&&owner.teamId===user.teamId))throw fail('그 사람은 담당자로 정할 수 없어요.',403);
     const reviewerId=input.reviewerId===undefined?(previous?.reviewerId||null):(input.reviewerId||null),reviewer=reviewerId&&store.get('users',reviewerId);if(reviewerId===ownerId)throw fail('담당자와 검토자는 서로 다른 사람으로 골라 주세요.',403);if(reviewerId&&(!canAssign(reviewer)||!(reviewer.role==='admin'||owner.teamId&&reviewer.teamId===owner.teamId)))throw fail('검토자는 고객 업무를 맡을 수 있는 같은 팀 사람이어야 해요.',403);
@@ -169,7 +144,8 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     const nextCrmKey=clientKeyOf(row,store);
     const saved=storeRow(row);
     // 담당자/팀 변경으로 CRM 키가 바뀌고 이전 키를 쓰는 다른 비정리 프로젝트가 없으면
-    // 새 키가 비어 있으면 이관하고, 이미 있으면 빈 항목·메모를 병합한 뒤 이전 키 문서를 정리해 고아 메모와 유실을 모두 막는다.
+    // 새 키가 비어 있을 때만 이관하고(이미 다른 CRM 문서가 있으면 상호 혼입·삭제 되살림·일정 뒤섞임을 막기 위해 병합하지 않음 — GA2/GA3/GA4),
+    // 이전 고아 문서는 정리하고 판 하한을 올린다.
     if(prevCrmKey&&nextCrmKey&&prevCrmKey!==nextCrmKey){
       const oldCrm=store.get(PULSE_CLIENT_CRM_KIND,prevCrmKey);
       if(oldCrm){
@@ -179,8 +155,6 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
           if(!existingNext){
             const nextFloor=store.get(PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf(nextCrmKey))?.revision||0;
             store.put(PULSE_CLIENT_CRM_KIND,nextCrmKey,{...oldCrm,clientKey:nextCrmKey,revision:Math.max(Number.isSafeInteger(oldCrm.revision)?oldCrm.revision:0,nextFloor)+1,updatedAt:at});
-          }else{
-            store.put(PULSE_CLIENT_CRM_KIND,nextCrmKey,mergeCrmInto(existingNext,oldCrm,nextCrmKey,at));
           }
           store.remove(PULSE_CLIENT_CRM_KIND,prevCrmKey);
           bumpCrmRevFloor(prevCrmKey,oldCrm.revision,at);
@@ -225,6 +199,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     const names=[...[...(row.studio?.assets||[]),...(row.studio?.messageUploads||[]),...(row.intake?.files||[])].map(file=>file?.diskName),...salesUploadFiles,...takeTrash(store,'project:'+id)]
       .filter(name=>typeof name==='string'&&name&&!persona.has(name));
     const retiringCrmKey=clientKeyOf(row,store);
+    const retiringLegacyCrmKey=legacyClientKeyOf(row,store);
     const retiringAnswers=row?.studio?.request?.answers||{};
     const kept=Object.fromEntries(RETIRE_KEEP.filter(key=>Object.hasOwn(row,key)).map(key=>[key,row[key]]));
     const retired=append({...kept,history:withoutPersonaName(row.history)},'보존 기한이 끝나 의뢰 자료를 지움','system');
@@ -271,6 +246,15 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
       }else if(hadRetiringContact){
         const nextRev=bumpCrmRevFloor(retiringCrmKey,0,retired.updatedAt);
         store.put(PULSE_CLIENT_CRM_KIND,retiringCrmKey,{clientKey:retiringCrmKey,revision:nextRev,updatedAt:retired.updatedAt});
+      }
+    }
+    // 기존 키 형식(scope::고객명)으로 남아 있던 단독 고객 CRM 문서도 90일 정리 시 함께 정리한다(GA1).
+    if(retiringLegacyCrmKey&&retiringLegacyCrmKey!==retiringCrmKey){
+      const legacyOthers=store.all('clientProjects').filter(other=>other?.id!==id&&!other?.studio?.request?.retiredAt&&legacyClientKeyOf(other,store)===retiringLegacyCrmKey);
+      const legacyCrm=store.get(PULSE_CLIENT_CRM_KIND,retiringLegacyCrmKey);
+      if(!legacyOthers.length&&legacyCrm){
+        store.remove(PULSE_CLIENT_CRM_KIND,retiringLegacyCrmKey);
+        bumpCrmRevFloor(retiringLegacyCrmKey,legacyCrm.revision,retired.updatedAt);
       }
     }
     return pending;

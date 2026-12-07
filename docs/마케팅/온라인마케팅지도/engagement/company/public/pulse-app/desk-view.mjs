@@ -455,7 +455,8 @@ function uploadsDeskBlock(r){
     const displaySum=filmDraft?filmDraft.total:sum;
     const matchedThisFilm=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&(filmDraft||(!pd?.byFilm&&String(pd?.filmSource||'').toLowerCase()===filmSrc&&pd?.ok)));
     const otherFilmOnly=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&!matchedThisFilm);
-    const unmatchedFile=!!(item.kind==='csv'&&pd?.ok&&!pd?.matchedFilm&&!pd?.hasExplicitSource);
+    const explicitMatchesThis=!!(pd?.hasExplicitSource&&Array.isArray(pd?.explicitSources)&&pd.explicitSources.length===1&&pd.explicitSources[0]===filmSrc);
+    const unmatchedFile=!!(item.kind==='csv'&&pd?.ok&&!pd?.matchedFilm&&(!pd?.hasExplicitSource||explicitMatchesThis));
     const canFill=!!r.draft&&(matchedThisFilm||unmatchedFile);
     const imgUrl=item.kind==='image'&&item.mediaUrl?safeUrl(item.mediaUrl,{media:true}):'';
     const filmHint=otherFilmOnly?(pd.multiFilm?' · 다른 영상들의 통계 파일이에요':` · 다른 영상(${pd.filmTitle||pd.filmSource}) 통계 파일이에요`):unmatchedFile?' (영상 구분값 없음 · 대상 확인 필요)':'';

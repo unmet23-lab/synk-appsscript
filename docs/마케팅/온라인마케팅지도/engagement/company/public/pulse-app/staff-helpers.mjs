@@ -168,18 +168,29 @@ export function applySalesUploadToDraft(draft,upload,film){
   const rawParsed=upload.parsedDraft;
   const byFilm=rawParsed.byFilm&&typeof rawParsed.byFilm==='object'?rawParsed.byFilm:null;
   let parsed=null;
+  const sameFilmIdentity=(pDraft)=>{
+    if(pDraft?.filmTitle&&film?.title&&String(pDraft.filmTitle).trim()!==String(film.title).trim())return false;
+    if(pDraft?.filmPostedAt&&film?.postedAt&&String(pDraft.filmPostedAt).trim()!==String(film.postedAt).trim())return false;
+    return true;
+  };
   if(filmSrc&&byFilm&&Object.hasOwn(byFilm,filmSrc)){
     parsed=byFilm[filmSrc];
-    if(parsed?.filmTitle&&film?.title&&String(parsed.filmTitle).trim()!==String(film.title).trim())return null;
+    if(!sameFilmIdentity(parsed))return null;
   }else if(rawParsed.matchedFilm){
     // 파일에 영상 구분값(nt_source)이 있어 특정 영상으로 확인된 경우, 다른 영상의 표에는 절대 채우지 않는다.
     if(!filmSrc||String(rawParsed.filmSource||'').toLowerCase()!==filmSrc)return null;
-    if(rawParsed.filmTitle&&film?.title&&String(rawParsed.filmTitle).trim()!==String(film.title).trim())return null;
+    if(!sameFilmIdentity(rawParsed))return null;
     parsed=rawParsed;
   }else{
-    // 영상 등록 전에 올라온 CSV라도 다른 영상의 nt_source가 명시돼 있었다면 현재 영상 표에 채우지 않는다(GA17/A4).
-    const hasExplicit=rawParsed.hasExplicitSource===true||(Array.isArray(rawParsed.rows)&&rawParsed.rows.some(r=>r?.source&&!/^(전체|합계|총계|소계|total|all|summary)$/i.test(String(r.source).trim())));
-    if(filmSrc&&hasExplicit)return null;
+    // 영상 등록 전에 올라온 CSV에 명시적 nt_source가 들어 있었다면,
+    // 그 소스가 현재 영상의 film.source와 정확히 1:1 일치할 때만 허용하고(GA10), 다른 영상이나 'all' 등은 차단한다(GA7/GA15/GA22).
+    const explicitSources=Array.isArray(rawParsed.explicitSources)
+      ?rawParsed.explicitSources.map(s=>String(s||'').trim().toLowerCase()).filter(Boolean)
+      :[...new Set((Array.isArray(rawParsed.rows)?rawParsed.rows:[]).map(r=>String(r?.source||'').trim().toLowerCase()).filter(s=>s&&!/^(전체|합계|총계|소계|total|summary)$/i.test(s)))];
+    const hasExplicit=rawParsed.hasExplicitSource===true||explicitSources.length>0;
+    if(filmSrc&&hasExplicit){
+      if(explicitSources.length!==1||explicitSources[0]!==filmSrc)return null;
+    }
     parsed=rawParsed;
   }
   if(!parsed?.ok)return null;
@@ -212,9 +223,13 @@ export function applySalesUploadToDraft(draft,upload,film){
     return [String(hit.buyers??0),String(hit.items??0),String(hit.amount??0)];
   });
   if(!matchedAny)return null;
+  // GA8: CSV에 들어 있는 0보다 큰 매체 실적이 선택한 영상의 표에 배정되지 못하고 버려지거나 합계가 어긋나면 자동 채우기를 멈춘다.
+  const droppedRevenue=channels.some((c,idx)=>!usedIdx.has(idx)&&((Number(c.buyers)||0)>0||(Number(c.items)||0)>0||(Number(c.amount)||0)>0));
+  if(droppedRevenue)return null;
   const totalBuyers=parsed.total?.buyers??0;
   const totalItems=nextRows.reduce((s,r)=>s+Number(r[1]||0),0);
   const totalAmount=nextRows.reduce((s,r)=>s+Number(r[2]||0),0);
+  if(totalItems!==(parsed.total?.items??0)||totalAmount!==(parsed.total?.amount??0))return null;
   const maxRowBuyers=Math.max(0,...nextRows.map(r=>Number(r[0]||0)));
   const sumRowBuyers=nextRows.reduce((s,r)=>s+Number(r[0]||0),0);
   const safeBuyers=Math.max(maxRowBuyers,Math.min(sumRowBuyers,Number(totalBuyers)||0));
