@@ -101,7 +101,7 @@ async function run(vp, label) {
   await page.locator('#formats .fmt-go').nth(1).click();
   await page.waitForTimeout(150);
   let ctxText = await page.$eval('#mailCtx', e => e.hidden ? '' : e.textContent);
-  check(label, '진행 형태 문의하기 → #mailCtx 표시', ctxText.includes('선택한 진행 형태: 실무 집중 워크숍'), ctxText);
+  check(label, '출강 과정 문의하기 → #mailCtx 표시', ctxText.includes('선택한 출강 과정: 실무 집중 워크숍'), ctxText);
   let subj = await mailSubject(page, '#mailHero');
   check(label, '진행 형태 → mailto subject 반영', subj.includes('실무 집중 워크숍') && (await mailSubject(page, '#mailBtn')) === subj, subj);
   await page.click('#mailCtxClear');

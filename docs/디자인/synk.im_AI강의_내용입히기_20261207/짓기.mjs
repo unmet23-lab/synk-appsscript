@@ -18,17 +18,17 @@ if (!SRC || !OUT) {
 }
 const die = msg => { console.error(`[짓기] 중단: ${msg}`); process.exit(1); };
 
-// ───────────────────────── 확정 문구 ─────────────────────────
+// ───────────────────────── 카본(gemini-4-carbon-high) 확정 문구 ─────────────────────────
 const TITLE = 'AI 강의 | SYNK';
-const DESC = '기업, 공공기관, 학교, 소상공인을 위한 AI 실무 출강. 이론 대신 현장 실습으로 바로 쓰는 실무 결과물까지 완성합니다.';
+const DESC = '기업, 공공기관, 학교, 소상공인 맞춤 AI 출강. 이론 설명 대신 당장 현업에 쓸 결과물을 수업 시간 안에 완성합니다.';
 const PDF_URL = '/shift/lectures/files/shift-instructor-intro.pdf';
 const PDF_NAME = 'SYNK_SHIFT_양유호_AI강사소개서.pdf';
 
 const FORMATS = [
-  ['01', '단일 특별강의', '90분~2시간', '실제 AI 업무 시연과 현장 실습을 진행합니다. SYNK 실전 AI 도서 저자 직강으로도 편성합니다.', '기업, 공공기관, 대학, 교직원'],
-  ['02', '실무 집중 워크숍', '4시간', '문서, 자동화, 웹 도구, 광고 영상, 마케팅 중 필요한 실무 과제 1건을 끝까지 완성합니다.', '실무 팀, 기획자, 마케터, 창업자, 소상공인'],
-  ['03', '하루 마스터 과정', '하루 7시간', '오전에 핵심 활용과 문서 설계를, 오후에 자동화나 웹 도구 제작까지 하루에 마칩니다.', '사무직, 공무원, 팀장, 비개발 직군, 창업자'],
-  ['04', '기관 맞춤 및 4주 과정', '2차시~4주', '학교 정규 수업, 공공기관 연수, 팀 단위 4주 현업 적용반을 목적에 맞게 설계합니다.', '중고등학생, 학부모, 교직원, 공무원, 기업 실무 팀'],
+  ['01', '단일 특별강의', '90분~2시간', '실제 업무 시연과 핵심 실습으로 당장 쓸 AI 활용법을 익힙니다. SYNK 실전 AI 도서 저자 직강도 가능합니다.', '기업, 공공기관, 대학, 교직원'],
+  ['02', '실무 집중 워크숍', '4시간', '문서 작성, 자동화, 웹 도구, 광고 영상, 마케팅 중 필요한 과제 1건을 골라 현장에서 완성합니다.', '실무 팀, 기획자, 마케터, 창업자, 소상공인'],
+  ['03', '하루 마스터 과정', '하루 7시간', '오전에는 실무 문서 설계를 익히고, 오후에는 업무 자동화와 웹 도구 제작까지 하루에 마칩니다.', '사무직, 공무원, 팀장, 비개발 직군, 창업자'],
+  ['04', '기관 맞춤 및 4주 과정', '2차시~4주', '학교 정규 수업, 공공기관 연수, 기업 4주 실무반까지 교육 목표와 수준에 맞춰 설계합니다.', '중고등학생, 학부모, 교직원, 공무원, 기업 실무 팀'],
 ];
 
 const AUDIENCES = [['전체', ''], ['기업', 'company'], ['기관', 'public'], ['학교', 'school'], ['소상공인', 'shop']];
@@ -36,68 +36,68 @@ const AUDIENCES = [['전체', ''], ['기업', 'company'], ['기관', 'public'], 
 const COURSES = [
   { id: 'talk', no: '01', cat: 'AI 특강', aud: ['company', 'public'],
     title: '비개발자를 위한 실전 AI 업무 활용',
-    worry: 'AI를 써 보긴 했지만 실제 업무 생산성으로 이어지지 않을 때',
+    worry: 'AI를 써 봤지만 정작 일하는 시간은 줄지 않을 때',
     who: '기업과 기관의 전 직원', time: '2시간', cap: '30명 이내',
-    out: ['메일, 회의록, 자료 요약 중 실제 업무 1건 완성', '바로 재사용할 수 있는 실무 프롬프트 템플릿'],
-    steps: [[15, '실제 회사 업무에 AI를 적용하는 현장 화면 시연'], [20, '같은 업무를 주요 대화형 AI 도구로 비교 분석'], [45, '보안 기준 확인 후 실무 과제 1건 직접 실습 및 고도화'], [20, 'AI 오류와 환각을 걸러내는 사실 검증 실습'], [20, '현업 적용 과제 선정 및 질의응답']],
-    prep: '무료 AI 계정 1개와 노트북 또는 스마트폰. 31명 이상 강당형은 강사 시연으로 진행합니다.' },
+    out: ['메일, 회의록, 자료 요약 중 내 업무 1건 완성', '실무에 바로 꺼내 쓰는 프롬프트 템플릿'],
+    steps: [[15, '실제 사무 업무를 AI로 처리하는 실시간 시연'], [20, '같은 업무를 맡겨 보고 AI 도구별 강점 비교'], [45, '보안 수칙 확인 후 내 업무 1건 실습과 결과물 다듬기'], [20, '틀린 숫자와 거짓 정보를 걸러내는 사실 확인 실습'], [20, '실무에 바로 쓸 과제 정리와 질의응답']],
+    prep: '무료 AI 계정 1개와 노트북 또는 스마트폰. 31명 이상은 강사 시연 중심으로 진행합니다.' },
   { id: 'report', no: '02', cat: '문서 실습', aud: ['company', 'public'],
     title: 'AI 문서와 보고서',
-    worry: '보고서와 공문 작성에 과도한 시간이 걸릴 때',
-    who: '보고서와 공문, 메일을 매주 작성하는 사무직과 공무원', time: '2~4시간', cap: '20명 이내',
-    out: ['조직 양식에 맞춘 1페이지 보고서 초안', '문서 재사용 프롬프트 템플릿', '수치와 사실 오류를 걸러내는 팩트체크 체크리스트'],
-    steps: [[15, '수정 전후 보고서 품질 비교 분석'], [25, '메모와 회의록을 기반으로 문서 구조 설계'], [35, '조직 고유의 양식과 문체에 맞춰 초안 작성'], [25, '원자료와 수치, 날짜, 고유명사를 대조하는 사실 검증'], [20, '같은 보고서를 이메일과 핵심 요약본으로 변환']],
-    prep: '무료 AI 계정 1개와 사내 빈 보고서 양식. 실제 대외비 대신 강사가 준비한 가상 자료로 실습합니다.' },
+    worry: '보고서와 공문 초안 작성에 매번 시간을 뺏길 때',
+    who: '매주 보고서와 공문, 업무 메일을 쓰는 사무직과 공무원', time: '2~4시간', cap: '20명 이내',
+    out: ['우리 조직 양식에 맞춘 1페이지 보고서 초안', '문서마다 바로 꺼내 쓰는 프롬프트 템플릿', '수치와 사실 오류를 잡아내는 문서 검수표'],
+    steps: [[15, '다듬기 전후 보고서 문장과 구성 비교'], [25, '메모와 회의록으로 보고서 목차와 뼈대 잡기'], [35, '우리 조직의 양식과 문체에 맞춰 초안 완성'], [25, '원본 자료와 숫자, 날짜, 고유명사 대조 검수'], [20, '완성한 보고서를 공유 메일과 요약본으로 변환']],
+    prep: '무료 AI 계정 1개와 빈 보고서 양식. 내부 자료 대신 강사가 준비한 예제 자료로 안전하게 실습합니다.' },
   { id: 'automation', no: '03', cat: '자동화 워크숍', aud: ['company', 'shop'],
     title: 'AI 업무 자동화 입문',
-    worry: '매주 반복되는 정형 업무를 줄이고 싶을 때',
-    who: '반복 업무가 많은 팀장과 실무자, 소기업 대표, 1인 기업', time: '4시간', cap: '12명 이내',
-    out: ['반복 업무 실행용 저장 프롬프트', '정기 실행 자동화 워크플로우 설계', '오류 발생 시 중단 기준과 담당자 점검 가이드'],
-    steps: [[35, '실제 자동화 사례 분석 및 내 반복 업무 1건 선정'], [45, 'AI로 수동 1회 완수 후 출력 형식 표준화'], [45, '중단 조건과 금지 항목을 포함한 자동화 규칙 작성'], [35, '정기 실행 스케줄 또는 반복 알림 연동'], [45, '오류 데이터를 입력해 중단 테스트 및 운영 가이드 작성'], [15, '완성 워크플로우 공유 및 후속 적용 계획 정리']],
-    prep: '무료 AI 계정 1개와 매주 반복하는 업무 목록. AI 기본 사용 경험이 있는 실무자에게 권장합니다.' },
+    worry: '매주 똑같이 반복하는 단순 업무를 줄이고 싶을 때',
+    who: '반복 업무가 많은 실무자와 팀장, 1인 창업가, 소상공인', time: '4시간', cap: '12명 이내',
+    out: ['매주 쓰는 반복 업무 전용 프롬프트', '일정에 맞춰 돌아가는 업무 자동화 설계안', '오류 시 멈춤 기준과 담당자 점검 매뉴얼'],
+    steps: [[35, '실제 자동화 사례 확인과 내 반복 업무 1건 고르기'], [45, 'AI로 직접 실행해 본 뒤 결과물 양식 고정하기'], [45, '멈춤 조건과 금지 사항을 담은 자동화 규칙 세우기'], [35, '정기 실행 일정이나 반복 알림 연결하기'], [45, '오류 데이터로 멈춤 작동을 시험하고 운영 매뉴얼 정리'], [15, '완성한 자동화 흐름 공유와 실무 적용 계획 정리']],
+    prep: '무료 AI 계정 1개와 매주 반복하는 업무 목록. 기본적인 AI 사용 경험이 있는 분께 권합니다.' },
   { id: 'maker', no: '04', cat: '바이브코딩', aud: ['company', 'shop'],
     title: '코딩 없이 내 도구 만들기',
-    worry: '개발자 없이 팀에서 바로 쓸 실무 도구가 필요할 때',
-    who: '개발을 배운 적 없는 직장인, 기획자, 창업자', time: '4시간', cap: '12명 이내',
-    out: ['공유 링크 또는 단일 HTML 파일로 배포하는 실무 웹 도구 1종', '오류 수정 및 기능 개선 프롬프트 가이드', '재제작 프롬프트 시트'],
-    steps: [[20, '단순 지시와 구조화된 설계 지시의 결과물 비교'], [35, '제작할 도구의 기능 정의와 검증용 테스트 케이스 작성'], [25, '브라우저 환경에서 첫 프로토타입 생성'], [60, '실행 오류 수정과 사용성 개선 3회 반복'], [10, '공유 링크 발급 또는 HTML 파일 저장'], [50, '동료 교차 테스트 후 병목 구간 즉시 수정'], [20, '재사용 프롬프트 정리 및 확장 방향 안내']],
-    prep: '노트북과 무료 AI 계정 1개. 로그인과 결제가 필요 없는 실무용 단일 화면 도구를 제작합니다.' },
+    worry: '개발자 없이 실무에 바로 쓸 맞춤 도구가 필요할 때',
+    who: '코딩 경험이 없는 직장인, 기획자, 1인 창업가, 소상공인', time: '4시간', cap: '12명 이내',
+    out: ['공유 링크나 HTML 파일로 바로 열어 쓰는 실무 웹 도구 1종', '오류를 고치고 기능을 더하는 프롬프트 가이드', '새 도구를 혼자 만들 때 쓰는 설계 프롬프트'],
+    steps: [[20, '짧은 요청과 구체적인 기능 설명의 결과물 비교'], [35, '만들 도구의 핵심 기능과 정상 작동 점검 항목 정리'], [25, '설치 없이 웹 화면에서 첫 작동 버전 만들기'], [60, '실행 오류를 잡고 쓰기 편하게 다듬기 3회 반복'], [10, '공유 링크 만들기와 HTML 파일 저장'], [50, '참여자끼리 써 보며 막히는 부분 즉시 고치기'], [20, '설계 프롬프트 정리와 다른 업무 응용법 안내']],
+    prep: '노트북과 무료 AI 계정 1개. 로그인이나 결제 연동 없이 바로 쓰는 단일 화면 도구를 만듭니다.' },
   { id: 'video', no: '05', cat: '영상 워크숍', aud: ['shop'],
     title: 'AI 브랜드 광고 영상 제작',
-    worry: 'AI로 만든 홍보 영상이 어색하고 완성도가 떨어질 때',
-    who: '만 18세 이상 초보자, 소상공인, 1인 마케터, 창업 준비자', time: '4시간', cap: '6~8명',
-    out: ['4컷 구성 15초 세로형 브랜드 광고 영상 1편', '영상 완성도 검수 체크리스트'],
-    steps: [[null, '브랜드 또는 제품 15초 세로 광고 콘티 기획'], [null, '웹 이미지 도구로 일관된 톤의 4컷 키프레임 생성'], [null, '웹 영상 도구로 자연스러운 움직임 구현'], [null, '컷 편집과 자막 구성을 거쳐 15초 광고 완성'], [null, '상호 피드백 후 가장 약한 컷 재생성 및 보정']],
-    prep: '무료 웹 이미지 및 영상 제작 계정과 홍보 대상 소재. AI 가상인물 표기 기준과 저작권 원칙을 준수합니다.' },
+    worry: 'AI로 만든 영상이 어색해 실제 홍보에 쓰기 망설여질 때',
+    who: '만 18세 이상 소상공인, 1인 마케터, 예비 창업가, 입문자', time: '4시간', cap: '6~8명',
+    out: ['15초 세로형 브랜드 광고 영상 1편(4컷 구성)', '게시 전 영상 완성도 점검표'],
+    steps: [[null, '브랜드 매력을 살리는 15초 세로 광고 4컷 기획'], [null, '웹 이미지 도구로 색감과 분위기를 맞춘 4컷 제작'], [null, '웹 영상 도구로 각 장면에 자연스러운 움직임 연출'], [null, '컷 연결과 자막 배치로 15초 세로형 광고 완성'], [null, '함께 보며 가장 어색한 한 컷을 다시 제작해 보완']],
+    prep: '무료 웹 이미지 및 영상 도구 계정과 홍보할 제품 자료를 준비합니다. AI 가상인물 표기와 저작권 원칙을 준수합니다.' },
   { id: 'promo', no: '06', cat: '소상공인 실습', aud: ['shop'],
     title: '소상공인 AI 마케팅 콘텐츠 제작',
-    worry: '매장 홍보와 리뷰 관리를 혼자 감당하기 어려울 때',
-    who: '소상공인과 1인 사업자, 지자체와 소상공인 지원기관', time: '2시간', cap: '20명 이내',
-    out: ['플레이스 및 브랜드 소개 카피', 'SNS 홍보 게시글 3종', '제품 사진 기반 홍보 이미지 1종', '리뷰 응대 가이드 및 프롬프트 세트'],
-    steps: [[20, '브랜드 핵심 강점 1문장 정의 및 기존 소개글 진단'], [10, 'AI 표시 기준과 개인정보 보호 원칙 안내'], [25, '플레이스용 브랜드 소개 카피 작성 및 말투 보정'], [15, '동일 소재로 SNS 홍보 게시글 3종 생성'], [20, '제품 사진 리터칭 및 원본 대비 사실성 검수'], [12, '긍정 리뷰와 아쉬운 리뷰 응대 템플릿 제작'], [8, '프롬프트 세트 저장 및 다음 주 발행 계획 확정']],
-    prep: '스마트폰과 제품 사진 5장, 대표 메뉴와 가격표. 지자체와 소상공인 지원기관 주최 교육으로도 편성합니다.' },
+    worry: '매장 홍보글 작성과 고객 리뷰 응대를 혼자 해내기 벅찰 때',
+    who: '소상공인, 1인 사업자, 지자체 및 소상공인 지원기관', time: '2시간', cap: '20명 이내',
+    out: ['포털 매장 및 브랜드 소개글', '바로 쓰는 SNS 홍보 게시글 3편', '제품 사진을 살린 홍보 이미지 1장', '상황별 리뷰 응대 문구와 프롬프트 모음'],
+    steps: [[20, '우리 매장만의 강점 한 문장 정리와 기존 소개글 점검'], [10, 'AI 활용 표기 기준과 고객 개인정보 보호 원칙 안내'], [25, '포털 매장 소개글 작성과 자연스러운 말투 다듬기'], [15, '완성한 소개글을 바탕으로 SNS 홍보글 3편 작성'], [20, '제품 사진 보정과 실물 대비 과장 여부 점검'], [12, '칭찬 리뷰와 아쉬운 리뷰별 맞춤 답글 양식 작성'], [8, '전용 프롬프트 저장과 다음 주 홍보글 게시 일정 확정']],
+    prep: '스마트폰과 제품 사진 5장, 대표 메뉴와 가격표를 준비합니다. 지자체 및 소상공인 지원기관 교육으로도 운영합니다.' },
   { id: 'literacy', no: '07', cat: '학교 및 기관', aud: ['school', 'public'],
     title: 'AI 리터러시와 진로',
-    worry: '조직의 AI 활용 기준이나 학생 진로 방향을 세워야 할 때',
+    worry: '학생 진로 지도나 기관 내 안전한 AI 활용 기준이 필요할 때',
     who: '중고등학생, 학부모, 교직원, 공공기관 전 직원', time: '2차시 / 2시간', cap: '학급 또는 강당 단위',
-    out: ['학교 과정: 학생별 AI 시대 진로 설계 시트', '기관 과정: 조직 AI 보안 및 사실 검증 가이드라인'],
-    steps: [[null, 'AI가 그럴듯하게 틀리는 실제 사례 분석'], [null, '출처 확인, 원문 대조, 교차 검증의 3단계 사실 확인'], [null, '개인정보 보호, 저작권, AI 생성물 표시 기준 정리'], [null, '학생 진로 시트 또는 기관 활용 가이드라인 완성']],
-    prep: '수강생 별도 계정 없이 강사 시연과 활동지로 진행합니다. 강당형 다인원 강의도 가능합니다.' },
+    out: ['학교 과정: 학생별 AI 시대 진로 설계 활동지', '기관 과정: 실무 AI 보안 수칙 및 사실 확인 기준안'],
+    steps: [[null, 'AI가 그럴듯하게 틀리는 실제 오류 사례 분석'], [null, '출처 파악, 원문 대조, 교차 검증 3단계 사실 확인법'], [null, '개인정보 보호와 저작권, AI 결과물 표기 기준 정리'], [null, '학생 진로 설계 활동지 또는 기관 보안 기준안 완성']],
+    prep: '참여자 개별 계정 없이 강사 시연과 활동지로 진행합니다. 전교생 및 전 직원 강당 특강도 가능합니다.' },
   { id: 'pilot', no: '시범', cat: '학교 시범 수업', aud: ['school'],
     title: '중고등 AI 창작 워크숍',
-    worry: '학생들이 AI로 직접 기획하고 창작해 보는 수업이 필요할 때',
+    worry: '학생들이 직접 기획하고 작품을 완성하는 실습 수업이 필요할 때',
     who: '중고등학생 (학교 단위 시범 운영)', time: '4교시', cap: '학급 단위',
-    out: ['프롬프트 단계별 고도화 창작 결과물 3종'],
-    steps: [[null, '초기 프롬프트로 첫 창작 결과물 생성'], [null, '결과를 분석해 조건을 구체화한 2차 결과물 제작'], [null, '톤과 구도를 정교화한 최종 결과물 완성 및 비교 발표']],
-    prep: '학교 관리 계정 또는 연령 기준을 충족한 무료 계정으로 소규모 시범 운영합니다.' },
+    out: ['질문을 구체화하며 완성한 단계별 창작 작품 3점'],
+    steps: [[null, '주제를 정해 첫 질문으로 1차 창작물 제작'], [null, '1차 결과의 아쉬운 점을 보완해 2차 창작물 제작'], [null, '분위기와 구도를 다듬은 최종 작품 완성 및 비교 발표']],
+    prep: '학교 관리 계정이나 연령 기준에 맞는 무료 계정으로 소규모 시범 수업을 운영합니다.' },
 ];
 
 const AWARDS = [
   ['12월', '서울시 용산 AI 스마트도시 수상작', '용산국제업무지구 아이디어 공모 우수상, 「첫 100일 동행」', '서울특별시'],
-  ['11월', '서울로미디어캔버스 공식 전시작', '단편 애니메이션 공모 당선작 「다리가 기억하는 것」, 공공 미디어 상영 중', '서울특별시'],
-  ['11월', '의왕시 창업아이디어 파이널리스트', '청년 e-Room 최종 본선', '의왕시'],
+  ['11월', '서울로미디어캔버스 공식 전시작', '단편 애니메이션 공모 당선작 「다리가 기억하는 것」, 공공 미디어 상영', '서울특별시'],
+  ['11월', '의왕시 창업아이디어 파이널리스트', '청년 e-Room 최종 본선 진출', '의왕시'],
   ['10월', '중소벤처기업부 모두의 창업 선정', 'AI 한국어 교육 부문 1라운드', '중소벤처기업부'],
-  ['9월', '소셜벤처 프렙스쿨 공식 선발', '14기 창업 육성 과정', '유원대 충남 앵커사업단'],
+  ['9월', '소셜벤처 프렙스쿨 14기 공식 선발', '창업 육성 과정', '유원대 충남 앵커사업단'],
 ];
 
 // ───────────── 브라우저와 공유하는 함수(toString 으로 그대로 심는다) ─────────────
@@ -121,7 +121,7 @@ function stageHTML(c) {
     + '<div><dt>권장 정원</dt><dd>' + esc(c.cap) + '</dd></div>'
     + '</dl>'
     + '<div class="cur-out"><h4>실습 결과물</h4><ul>' + c.out.map(o => '<li>' + esc(o) + '</li>').join('') + '</ul></div>'
-    + '<details class="cur-more"><summary>세부 진행 순서 및 준비사항</summary>'
+    + '<details class="cur-more"><summary>세부 진행 순서와 준비사항</summary>'
     + '<ol class="cur-steps' + (hasMin ? '' : ' no-min') + '">'
     + c.steps.map(s => '<li><span>' + esc(s[1]) + '</span>' + (s[0] != null ? '<span class="cur-min">' + s[0] + '분</span>' : '') + '</li>').join('')
     + '</ol>'
@@ -136,21 +136,21 @@ const ARR = '<span class="arr" aria-hidden="true">→</span>';
 const HERO = `<header class="hero dark" data-tone="dark">
     <img class="hero-bg" src="/assets/v11/hall-front.webp" style="object-position:66% 28%" alt="어두운 강당 무대에서 관객을 바라보며 설명하는 강사와 노트북을 편 청중. 3D 일러스트.">
     <div class="hero-say">
-      <span class="hero-n">AI 강의</span>
-      <h1>AI로 회사를 운영하는 강사진이<br>직접 가르칩니다</h1>
-      <p class="hero-lead">이론 대신 현장 실습으로 바로 쓰는 실무 결과물까지 완성합니다. 2027년 2월부터 기업, 공공기관, 학교, 소상공인 출강을 진행합니다.</p>
-      <div class="hero-go"><a class="pill light" href="#ask">출강 문의하기 ${ARR}</a><a class="text-link" href="/shift/ai-one-task/">내 일 하나, 3분 만에 AI로 줄여 보기 ${ARR}</a><a class="text-link" href="${PDF_URL}" download="${PDF_NAME}">강사 소개서 PDF <span class="arr" aria-hidden="true">↓</span></a><span>단일 특강, 4시간 워크숍, 하루 7시간, 기관 맞춤 및 4주 과정</span></div>
+      <span class="hero-n">AI 실무 출강</span>
+      <h1>AI로 회사를 운영하는 강사진이<br>바로 쓰는 실무를 가르칩니다</h1>
+      <p class="hero-lead">기능 설명 대신 현장 실습으로 당장 업무에 쓸 결과물을 완성합니다. 2027년 2월부터 기업, 공공기관, 학교, 소상공인 출강을 진행합니다.</p>
+      <div class="hero-go"><a class="pill light" href="#ask">출강 문의하기 ${ARR}</a><a class="text-link" href="/shift/ai-one-task/">내 업무 하나, 3분 만에 AI로 끝내 보기 ${ARR}</a><a class="text-link" href="${PDF_URL}" download="${PDF_NAME}">강사 소개서 PDF <span class="arr" aria-hidden="true">↓</span></a><span>단일 특강, 4시간 워크숍, 하루 7시간, 기관 맞춤 4주 과정</span></div>
     </div>
   </header>`;
 
 const SEC_FORMATS = `<section class="sec warm" id="formats" aria-labelledby="formats-title">
     <div class="sec-head">
-      <p class="tag">진행 형태</p>
-      <h2 id="formats-title">일정과 목적에 맞춘<br>4가지 출강 방식</h2>
-      <p>특강부터 하루 종일, 4주 맞춤 과정까지 일정에 맞춰 편성합니다.</p>
+      <p class="tag">출강 과정</p>
+      <h2 id="formats-title">일정과 목적에 맞춘<br>4가지 출강 과정</h2>
+      <p>단일 특강부터 하루 집중반, 4주 과정까지 현장 여건에 맞춰 편성합니다.</p>
     </div>
     <ol class="lines fmt">
-${FORMATS.map(([no, name, time, desc, who]) => `      <li><span class="no">${no}</span><h3>${esc(name)}<small>${esc(time)}</small></h3><div class="fmt-say"><p>${esc(desc)}</p><dl class="fmt-who"><dt>교육 대상</dt><dd>${esc(who)}</dd></dl><a class="text-link fmt-go" href="#ask" data-ask-kind="진행 형태" data-ask-label="${esc(name)}" aria-label="${esc(name)} 문의하기">문의하기 ${ARR}</a></div></li>`).join('\n')}
+${FORMATS.map(([no, name, time, desc, who]) => `      <li><span class="no">${no}</span><h3>${esc(name)}<small>${esc(time)}</small></h3><div class="fmt-say"><p>${esc(desc)}</p><dl class="fmt-who"><dt>교육 대상</dt><dd>${esc(who)}</dd></dl><a class="text-link fmt-go" href="#ask" data-ask-kind="출강 과정" data-ask-label="${esc(name)}" aria-label="${esc(name)} 문의하기">문의하기 ${ARR}</a></div></li>`).join('\n')}
     </ol>
   </section>`;
 
@@ -158,7 +158,7 @@ const SEC_CURRICULUM = `<section class="sec" id="curriculum" aria-labelledby="cu
     <div class="sec-head">
       <p class="tag">커리큘럼</p>
       <h2 id="curriculum-title">대상과 직무에 맞춘<br>7개 대표 과정</h2>
-      <p>수강생 수준과 현업 업무에 맞춰 실습 과제를 조정합니다.</p>
+      <p>참여자 수준과 실제 업무에 맞춰 실습 과제를 조정합니다.</p>
     </div>
     <div class="tour-tabs cur-tabs" role="tablist" aria-label="교육 대상"><span class="jelly" aria-hidden="true"></span>${AUDIENCES.map(([label, aud], i) => `<button type="button" role="tab" id="cur-t-${aud || 'all'}" data-aud="${aud}" aria-controls="curList" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ''}>${label}</button>`).join('')}</div>
     <div class="cur">
@@ -172,8 +172,8 @@ ${COURSES.map((c, i) => `        <li><button type="button" class="cur-row" data-
 const SEC_TEACHERS = `<section class="sec" id="teachers" aria-labelledby="teachers-title">
     <div class="sec-head">
       <p class="tag">강사 소개</p>
-      <h2 id="teachers-title">직접 회사를 운영하며<br>검증한 방식만 가르칩니다</h2>
-      <p>AI 에이전트로 웹 서비스, 영상 스튜디오, 한국어 자동화 SNS까지 회사 전체를 직접 운영합니다.</p>
+      <h2 id="teachers-title">직접 서비스를 만들고 운영하며<br>검증한 방식만 가르칩니다</h2>
+      <p>웹 서비스와 AI 영상 스튜디오, 한국어 교육 채널까지 회사 전반의 업무를 AI로 직접 운영합니다.</p>
     </div>
     <div class="teachers">
     <div class="teacher">
@@ -181,8 +181,8 @@ const SEC_TEACHERS = `<section class="sec" id="teachers" aria-labelledby="teache
       <div class="teacher-say">
         <h3><small>AI 자동화, 1인 창업가, 실무 바이브코딩 전문 강의</small>양유호</h3>
         <dl class="cv">
-          <dt>강의 분야</dt><dd>AI 업무 자동화, 1인 창업가 실전 운영, 바이브코딩 도구 제작, AI 광고 영상, 학교 진로 특강</dd>
-          <dt>법인 운영</dt><dd>SYNK 대표, 매일 60건 이상 자동화 업무와 웹 서비스, AI 광고 스튜디오 직접 운영</dd>
+          <dt>강의 분야</dt><dd>AI 업무 자동화, 1인 창업 실전 운영, 바이브코딩 도구 제작, AI 광고 영상, 학교 진로 특강</dd>
+          <dt>법인 운영</dt><dd>SYNK 대표, 매일 60건 이상의 자동화 업무와 자체 웹 서비스, AI 광고 스튜디오 직접 운영</dd>
           <dt>특강 경력</dt><dd data-qa="talk-history">인천외고, 분당대진고, 수성고등학교, 한국보육원 외 다수 특강</dd>
           <dt>대표 채널</dt><dd><a href="https://www.instagram.com/synk.mn/" target="_blank" rel="noopener">인스타그램 @synk.mn</a><br><a href="https://www.facebook.com/synkworld" target="_blank" rel="noopener">페이스북 SYNK</a></dd>
         </dl>
@@ -194,7 +194,7 @@ const SEC_TEACHERS = `<section class="sec" id="teachers" aria-labelledby="teache
       <div class="teacher-say">
         <h3><small>AI 실무 강사</small>김재헌</h3>
         <dl class="cv">
-          <dt>소개</dt><dd>자신의 업무를 AI로 자동화해 운영하며, 그 실전 과정을 채널에 공개하고 있습니다.</dd>
+          <dt>소개</dt><dd>실제 업무를 AI로 자동화해 운영하며, 현장의 적용 과정을 채널에 공개하고 있습니다.</dd>
           <dt>대표 채널</dt><dd><a href="https://www.facebook.com/profile.php?id=61596436391833" target="_blank" rel="noopener">페이스북 Korea with Zeo</a></dd>
         </dl>
       </div>
@@ -211,8 +211,8 @@ ${AWARDS.map(([m, t, d, org]) => `        <li><span class="aw-m">${esc(m)}</span
 const SEC_ASK = `<section class="sec warm" id="ask" aria-labelledby="ask-title">
     <div class="sec-head">
       <p class="tag">출강 문의</p>
-      <h2 id="ask-title">메일 한 통으로<br>일정과 견적을 안내합니다</h2>
-      <p>기업, 공공기관, 학교, 소상공인 어떤 강의 문의든 대상과 일정에 맞춰 편성합니다.</p>
+      <h2 id="ask-title">문의 메일을 보내 주시면<br>일정과 견적을 안내합니다</h2>
+      <p>기업, 공공기관, 학교, 소상공인 등 교육 대상과 현장 일정에 맞춰 과정을 편성합니다.</p>
     </div>
     <ul class="arms ask-arms" aria-label="출강 가능 범위">
       <li><b>문의 대상</b><span>기업, 공공기관, 학교, 소상공인</span></li>
@@ -221,8 +221,8 @@ const SEC_ASK = `<section class="sec warm" id="ask" aria-labelledby="ask-title">
     </ul>
     <p class="mail-ctx" id="mailCtx" hidden><span id="mailCtxText"></span><button type="button" id="mailCtxClear">선택 해제</button></p>
     <a class="mail-hero" id="mailHero" data-qa="inq-mail" href="${esc(mailHref(null))}">hello@synk.im <span aria-hidden="true">↗</span></a>
-    <p class="mail-guide">대상, 희망 시간, 예상 인원과 일정을 적어 보내 주십시오.</p>
-    <p class="mail-privacy">학생이나 직원의 개인정보는 문의 내용에서 제외해 주십시오. <a href="https://synk.im/privacy/#website-questions">문의할 때의 개인정보 처리</a></p>
+    <p class="mail-guide">대상, 희망 시간, 예상 인원, 일정을 적어 보내 주시면 빠르게 답변합니다.</p>
+    <p class="mail-privacy">학생이나 직원의 개인정보는 제외하고 작성해 주시기 바랍니다. <a href="https://synk.im/privacy/#website-questions">문의 시 개인정보 처리 안내</a></p>
     <div class="ask-act"><a class="pill" id="mailBtn" href="${esc(mailHref(null))}">메일 바로 쓰기</a><button type="button" class="pill line" id="copyBtn" aria-live="polite">메일 주소 복사</button><a class="text-link" id="pdfBtn" href="${PDF_URL}" download="${PDF_NAME}">강사 소개서 PDF</a></div>
   </section>`;
 
@@ -389,7 +389,14 @@ const art = html.slice(artStart, artEnd);
 take(/<header class="hero dark"[\s\S]*?<\/header>/, art, '첫 화면(.hero.dark)');
 let edge = take(/<section class="edge"[\s\S]*?<\/section>/, art, '증거(.edge)')[0];
 if (!/<li class="e first">/.test(edge) || !/id="live-now"/.test(edge)) die('.edge 안의 라이브 시계(li.e.first)를 찾지 못했습니다.');
-edge = edge.replace('5천만 원 · 3,000시간', '5천만 원, 3,000시간');
+edge = edge.replace(
+  /<ul class="arms" aria-label="핵심 세 가지">[\s\S]*?<\/ul>/,
+  `<ul class="arms" aria-label="핵심 세 가지">
+      <li><b>5천만 원, 3,000시간</b><span>시행착오 끝에 현업에서 통하는 방법만 남겼습니다</span></li>
+      <li><b>컴퓨터가 낯설어도</b><span>혼자 헤매는 시간 없이 현장에서 바로 적용합니다</span></li>
+      <li><b>강의 후 2주까지</b><span>실무에 적용하며 생긴 질문에 메일로 직접 답변합니다</span></li>
+    </ul>`,
+);
 const solioM = take(/<section class="sec app-sec" id="solio"[\s\S]*?<\/section>/, art, '솔리오(#solio)');
 const afterSolio = art.slice(solioM.index + solioM[0].length);
 const solioScriptM = /^\s*<script>\(\(\)=>\{const s=document\.getElementById\('solio'\)[\s\S]*?<\/script>/.exec(afterSolio);
