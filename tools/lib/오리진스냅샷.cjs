@@ -3,16 +3,22 @@
  * 오리진 벤치마크 스냅샷의 꼴과 검사(docs/오리진/설계_RSI_v2.md 1.4 · 1.5). 서버가 쓰기 전(tools/수집서버/lib/오리진연계.mjs)과
  * PC가 받을 때(tools/수집서버/받기.cjs), PC가 읽을 때(tools/오리진수집연계.js) 이 한 검사기를 쓴다 — 양쪽 규칙이 어긋나지 않게 한 파일에 둔다.
  * 파일을 읽거나 쓰지 않는다. 검사는 정해진 칸만 받는다(원문 인용 quote · 사람 메모 note가 낄 자리가 없다).
+ * 2026-12-07 Wave 2A: 새 스냅샷은 v2(6영문 키 부서 · counts.frozenDropped 필수)로 쓰고, 검사는 v1(옛 4키)과 v2를 모두 받는다(듀얼 리드).
+ *   v1이면 dept · depts를 옛 4키로, v2이면 6키로 보고, 내용 해시도 스냅샷 자신의 schema로 대조한다. 부서 목록은 tools/lib/부서정의.cjs 하나를 본다.
  */
 const crypto = require('node:crypto');
+const 부서정의 = require('./부서정의.cjs');
 
-const 스냅샷꼴 = 'synk-origin-benchmark/v1';
+const 스냅샷꼴 = 'synk-origin-benchmark/v2';
+const 구스냅샷꼴 = 'synk-origin-benchmark/v1';
+const 허용스냅샷꼴 = Object.freeze([구스냅샷꼴, 스냅샷꼴]);
 const 스냅샷파일식 = /^오리진-(\d{6})-([0-9a-f]{12})\.(json|md)$/;
 const 최대항목 = 120;
 const 최대기각 = 1000;
 const 최대실패 = 500;
 const 최대바이트 = 4 * 1024 * 1024; // 받기.cjs의 파일 하나 상한과 같다
-const 부서들 = Object.freeze(['LAB', 'SHIFT', 'PULSE', 'PATH']);
+const 부서들 = 부서정의.부서들;
+const 구부서들 = 부서정의.옛부서들;
 const 판단들 = Object.freeze(['써 볼 것', '써 봄', '보류', '안 씀']);
 const 근거상태들 = Object.freeze(['확인됨', '미확인', '실패']);
 const 화면상태들 = Object.freeze(['pass', 'pending', 'filtered', 'expired']);
@@ -26,7 +32,9 @@ const 항목칸 = Object.freeze(['id', 'title', 'url', 'officialUrl', 'organizer
 const 점수칸 = Object.freeze(['근거', '수치', '분해표', '결정', '우선']);
 const 기각칸 = Object.freeze(['id', 'url', 'officialUrl', 'decidedAt']);
 const 실패칸 = Object.freeze(['id', 'url', 'officialUrl', 'checkedAt']);
-const 세는칸 = Object.freeze(['totalCards', 'items', 'adopted', 'passed', 'suppressed', 'failedAdopted', 'unclassified']);
+const 구세는칸 = Object.freeze(['totalCards', 'items', 'adopted', 'passed', 'suppressed', 'failedAdopted', 'unclassified']);
+/** v2의 셈 칸: 동결 차단(frozen_drop)으로 뺀 카드 수 frozenDropped를 꼭 적는다. v1은 생략해도 된다. */
+const 세는칸 = Object.freeze([...구세는칸, 'frozenDropped']);
 const 바깥칸 = Object.freeze(['schema', 'seq', 'exportedAt', 'contentHash', 'counts', 'items', 'suppressed', 'failed']);
 
 /** 열쇠 차례를 가지런히 한 JSON 글(같은 내용이면 늘 같은 글). */
@@ -35,8 +43,20 @@ function 정규화JSON(v) {
   if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${정규화JSON(v[k])}`).join(',')}}`;
   return JSON.stringify(v);
 }
-/** 내용 해시: 꼴 · 항목 · 기각 · 실패만 본다(순번과 내보낸 시각은 넣지 않는다). */
-const 내용해시 = ({ items, suppressed, failed }) => crypto.createHash('sha256').update(정규화JSON({ schema: 스냅샷꼴, items, suppressed, failed })).digest('hex');
+/**
+ * 내용 해시: 꼴 · 항목 · 기각 · 실패를 본다(순번과 내보낸 시각은 넣지 않는다). 꼴을 주지 않으면 새 꼴(v2)로 낸다.
+ * v2는 동결 차단 수(counts.frozenDropped 또는 frozenDropped)가 1 이상이면 그 수도 넣는다 — 항목이 같고 동결만 늘어도 새 스냅샷이 나가게.
+ * 0이면 넣지 않아 앞서 나간 v2 스냅샷의 해시와 같고, v1 해시는 예전 그대로다(하위 호환).
+ */
+function 내용해시({ items, suppressed, failed, schema, counts, frozenDropped }) {
+  const 꼴 = 허용스냅샷꼴.includes(schema) ? schema : 스냅샷꼴;
+  const 몸 = { schema: 꼴, items, suppressed, failed };
+  const 동결 = Number.isSafeInteger(frozenDropped) ? frozenDropped : counts && Number.isSafeInteger(counts.frozenDropped) ? counts.frozenDropped : 0;
+  if (꼴 === 스냅샷꼴 && 동결 > 0) 몸.frozenDropped = 동결;
+  return crypto.createHash('sha256').update(정규화JSON(몸)).digest('hex');
+}
+/** 설계 문서가 부르는 이름(내용해시와 같다). */
+const 스냅샷해시 = 내용해시;
 /** .md의 첫 줄: 파일 이름의 순번 · 해시와 같아야 한다(받기.cjs가 견준다). */
 const 스냅샷표식 = (순번, 해시12) => `<!-- origin-snapshot: ${String(순번).padStart(6, '0')}-${해시12} -->`;
 
@@ -67,8 +87,59 @@ function 추적떼기(u) {
   }
   return x.href;
 }
+/** 인증 · 비밀 성격의 쿼리 이름(대소문자 무관). 이름에 token · secret · key · sig · auth · pass · session이 든 것도 같다. 허용 목록에 있어도 이 꼴이면 뗀다. */
+const 인증매개 = /^(?:token|access_token|id_token|refresh_token|api_key|apikey|key|auth|sig|signature|secret|password|passwd|pwd|session|session_id|sid|code|state|nonce|ticket|jwt|bearer|cookie|credential|credentials|samlrequest|samlresponse|relaystate|x-amz-signature|x-amz-security-token|x-amz-credential|x-goog-signature|x-goog-credential|email|phone)$|token|secret|key|sig|auth|pass|session|credential|saml|oauth|otp|ticket|nonce/i;
+/**
+ * 공개 콘텐츠를 가리키는 데 쓰는 쿼리 이름(소문자로 견준다). 여기 없는 쿼리는 모두 뗀다(SAMLResponse · token · code · state 같은 처음 보는 인증 쿼리가 새지 않게).
+ * 한국 게시판 · 카페 · 블로그의 글 번호 키(bo_table · wr_id · no · b · str_no · idx · articleid …)와 공개 캠페인 꼬리표 utm_*도 남긴다.
+ */
+const 공개쿼리 = new Set([
+  'id', 'v', 'p', 'page', 'per_page', 'limit', 'offset', 'q', 'query', 'search', 'keyword', 'lang', 'locale', 'hl', 'gl', 'tab', 'seq', 'article', 'post', 'item',
+  'sort', 'order', 'category', 'cat', 'tag', 'tags', 't', 'list', 'index', 'type', 'view', 'mode', 'from', 'to', 'year', 'month', 'day', 'version', 'ver', 'pkg',
+  'name', 'slug', 'topic', 'section', 'ref_src', 'feature', 'channel', 'video', 'course', 'doc', 'ref', 'design',
+  'bo_table', 'wr_id', 'no', 'b', 'str_no', 'idx', 'num', 'articleid', 'articleno', 'clubid', 'menuid', 'blogid', 'logno', 'pid', 'product_no', 'goodsno', 'board', 'sca',
+]);
+// 허용 목록은 정확히 같은 이름만 받는다(「keyword」 「design」처럼 key · sig가 든 공개 키가 인증 쿼리로 오인되지 않게). utm_* 꼬리표는 인증 꼴이 아닐 때만.
+const 공개쿼리인가 = (k) => { const n = String(k).toLowerCase(); return 공개쿼리.has(n) || (/^utm_[a-z]{1,20}$/.test(n) && !인증매개.test(n)); };
+
 /** 한 겹 푼 주소. 깨진 % 꼴이 섞여 있어도 풀 수 있는 자리는 푼다. */
 const 한겹풀기 = (s) => s.replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return Buffer.from(m.replace(/%/g, ''), 'hex').toString('latin1'); } });
+const 주소개인정보식들 = Object.freeze([
+  /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/, // 이메일
+  /(?<!\d)01[016789]-?\d{3,4}-?\d{4}(?!\d)/, // 한국 휴대전화(긴 숫자 게시물 ID 오탐 방지)
+  // 주민등록번호: 앞 6자리는 유효한 생년월일(MM 01~12 · DD 01~31)만 본다(검수 Fable r2 P2-2: 하이픈 없는 13자리 기사 · 게시물 번호 오탐 방지).
+  /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-?[1-4]\d{6}(?!\d)/,
+]);
+/** 주소의 경로 · 쿼리 글을 최대 3겹까지 풀며(+ → 공백 꼴 포함) 이메일 · 휴대전화 · 주민번호 · 비밀값이 보이면 true. */
+function 주소개인정보있나(글) {
+  let s = String(글 || '');
+  for (let 겹 = 0; 겹 <= 3; 겹 += 1) {
+    for (const t of [s, s.replace(/\+/g, ' ')]) if (주소개인정보식들.some((r) => r.test(t)) || 비밀시험.test(t)) return true;
+    const 다음 = 한겹풀기(s);
+    if (다음 === s) return false;
+    s = 다음;
+  }
+  return [s, s.replace(/\+/g, ' ')].some((t) => 주소개인정보식들.some((r) => r.test(t)) || 비밀시험.test(t));
+}
+
+/**
+ * 공개 쿼리만 남긴 주소 → 글이나 null. # 뒤를 떼고, 공개 콘텐츠 식별용 쿼리(공개쿼리) 밖의 매개변수는 모두 지운다(주소는 남긴다).
+ * http(s)가 아니거나 계정 정보가 든 주소, 1,000자를 넘는 주소는 null이다. 수집 서버 스냅샷과 SHIFT 원장이 함께 쓴다.
+ */
+function 안전URL(u) {
+  if (typeof u !== 'string' || !u.trim()) return null;
+  let x;
+  try { x = new URL(u.trim()); } catch { return null; }
+  if (!/^https?:$/.test(x.protocol) || x.username || x.password || !x.hostname) return null;
+  x.hash = '';
+  for (const k of [...new Set(x.searchParams.keys())]) if (!공개쿼리인가(k)) x.searchParams.delete(k);
+  // 경로 · 남긴 쿼리에 URL 인코딩으로 감춘 이메일 · 휴대전화 · 주민번호 · 비밀값이 있으면 싣지 않는다(검수 Astra P1: alice%40example.com · alice%2540example.com).
+  // 검수 Astra r4 P1-1: 호스트명(예: 9001011234567.example.com)에 든 주민번호 꼴도 본다.
+  if (주소개인정보있나(`${x.hostname}${x.pathname}${x.search}`)) return null;
+  const 글 = x.href;
+  return 글.length <= 길이.url && !/[\s\u0000-\u001f\u007f]/.test(글) ? 글 : null;
+}
+
 
 /**
  * 공개 저장소에 실어도 되는 주소(추적 매개변수를 뗀 것). 안 되면 ''.
@@ -83,6 +154,7 @@ function 안전한공개주소(url) {
     const 길 = s.replace(/^https?:\/\/[^/?#]+/i, '');
     for (const 글 of [s, s.replace(/\+/g, ' ')]) if (가리기(글).수 || 비밀시험.test(글)) return '';
     if (경로시험.test(길) || 경로시험.test(길.replace(/[=&?]/g, ' '))) return '';
+    if (주소개인정보있나(s)) return ''; // 검수 Astra r3 P1-5 · r4 P1-1: 호스트명까지 포함한 전체 주소에서 하이픈 없는 주민번호 꼴 등도 본다
     if ([...길.matchAll(/[?&#;]([^=&#?;]+)=/g)].some((m) => 비밀매개.test(m[1]))) return '';
     const 다음 = 한겹풀기(s);
     if (다음 === s) return 깨끗;
@@ -116,6 +188,23 @@ function 수치만인가(s) {
 /** 이름 꼴의 짧은 글(빈칸 없는 한 낱말, 문장 끝맺음이 없음): 제품 · 회사 이름은 인용과 같아도 남긴다. 두 낱말부터는 원문 문구일 수 있어 지운다. */
 const 이름꼴인가 = (s) => !s.includes(' ') && !/(?:[.!?。]|다|요|까|죠|세요)["')]*$/.test(s);
 
+/** 긴 원문에서 뽑은 2~4어절 연속 구절(빈칸 뺀 5자 이상, 상한 없음: 검수 r4 P2-1 — 「redesigning complicated interfaces」 같은 긴 영어 구절도 지운다). 숫자 · 단위뿐이거나 한 낱말인 것은 뺀다. */
+function 부분구절들(접은인용) {
+  const 어절 = 접은인용.split(' ').map((w) => w.replace(/^[\s"'.,!?…()·「」『』-]+|[\s"'.,!?…()·「」『』-]+$/g, '')).filter(Boolean);
+  const 결과 = new Set();
+  for (let n = 2; n <= 4; n += 1) {
+    for (let i = 0; i + n <= 어절.length; i += 1) {
+      const 구절 = 어절.slice(i, i + n).join(' ');
+      const 글자 = 구절.replace(/\s/g, '').length;
+      if (글자 < 5 || 수치만인가(구절) || 이름꼴인가(구절)) continue;
+      // 이어진 낱말 가운데 글자(숫자 · 단위 아님)를 담은 것이 둘 이상이어야 원문 구절이다(「30% 12만 명」 같은 수치 묶음은 남긴다).
+      if (어절.slice(i, i + n).filter((w) => /[\p{L}]/u.test(w) && !수치만인가(w)).length < 2) continue;
+      결과.add(구절);
+    }
+  }
+  return [...결과].sort((a, b) => b.length - a.length);
+}
+
 /**
  * 글에서 원문 인용을 지운다 → 남은 글(다 지워지면 ''). 15자 이상 인용이 통째로 든 자리와, 인용을 40자 이상 이어 옮긴 자리를 지운다.
  * 글 전체가 인용과 똑같으면 짧아도 지운다(숫자와 단위뿐인 값, 이름 칸의 한 낱말 제품 이름은 남긴다).
@@ -128,12 +217,32 @@ function 인용지우기(글, 인용들, { 이름 = false } = {}) {
   if (온글 && !수치만인가(원) && !(이름 && 이름꼴인가(원)) && 인용들.some((q) => 통째(q) === 온글)) return '';
   const 지움 = new Uint8Array(원.length);
   let 걸림 = false;
+  // 따옴표로 감싼 자리가 인용의 한 토막이면 15자보다 짧아도 따옴표째 지운다(짧은 원문 인용이 새지 않게). 숫자와 단위뿐인 값은 남긴다.
+  const 접은인용 = 인용들.map((q) => 통째(q)).filter(Boolean);
+  for (const m of 견줄.matchAll(/"([^"\n]{1,200})"|'([^'\n]{1,200})'/g)) {
+    const 안 = 통째(m[1] ?? m[2]);
+    if (!안 || 수치만인가(안) || !접은인용.some((q) => q.includes(안))) continue;
+    지움.fill(1, m.index, m.index + m[0].length); 걸림 = true;
+  }
+  // 15자보다 짧은 원문 문구(4자 이상)가 따옴표 없이 글 속에 그대로 끼어 있어도 지운다(「사용자는 시간 절약됨 이라고 평했다」).
+  // 숫자와 단위뿐인 값과 빈칸 없는 한 낱말(제품 · 회사 이름 꼴)은 남긴다.
+  for (const q of 접은인용) {
+    if (q.length >= 최소인용 || q.replace(/\s/g, '').length < 4 || 수치만인가(q) || 이름꼴인가(q)) continue;
+    for (let i = 견줄.indexOf(q); i >= 0; i = 견줄.indexOf(q, i + 1)) { 지움.fill(1, i, i + q.length); 걸림 = true; }
+  }
   for (const 인용글 of 인용들) {
     const q = 접기(띄움(인용글.normalize('NFC')));
     if (q.length < 최소인용) continue;
     if (!이름 && 견줄.length >= 최소인용 && q.includes(견줄)) return '';
     for (let i = 견줄.indexOf(q); i >= 0; i = 견줄.indexOf(q, i + 1)) { 지움.fill(1, i, i + q.length); 걸림 = true; }
     for (let i = 0; i + 최소조각 <= 견줄.length; i += 1) if (q.includes(견줄.slice(i, i + 최소조각))) { 지움.fill(1, i, i + 최소조각); 걸림 = true; }
+    // 긴 원문의 부분 구절(검수 r3 P2-1): 2~4어절이 이어진 5자 이상 구절(「손이 너무 많이」 「redesigning complicated interfaces」, r4 P2-1에서 14자 상한 해제)을 따옴표 없이 옮겨도 지운다.
+    // 숫자 · 단위뿐인 구절과 빈칸 없는 한 낱말(제품 · 회사 이름)은 남긴다. 이름 칸(제목 · 회사)에는 걸지 않는다.
+    if (!이름) {
+      for (const 구절 of 부분구절들(q)) {
+        for (let i = 견줄.indexOf(구절); i >= 0; i = 견줄.indexOf(구절, i + 1)) { 지움.fill(1, i, i + 구절.length); 걸림 = true; }
+      }
+    }
   }
   if (!걸림) return 글;
   let 남은 = '';
@@ -167,13 +276,13 @@ function 분해표검사(t) {
   return null;
 }
 
-function 항목검사(x) {
+function 항목검사(x, 받는부서 = 부서들) {
   if (!객체인가(x) || !칸같음(x, 항목칸)) return 'ITEM_KEYS';
   if (typeof x.id !== 'string' || !아이디식.test(x.id)) return 'ITEM_ID';
   if (!글인가(x.title, 길이.title)) return 'ITEM_TITLE';
   if (!주소나없음(x.url) || !주소나없음(x.officialUrl)) return 'ITEM_URL';
   if (!글이나없음(x.organizer, 길이.organizer) || !글이나없음(x.summary, 길이.summary) || !글이나없음(x.whyUs, 길이.whyUs)) return 'ITEM_TEXT';
-  if (!Array.isArray(x.depts) || new Set(x.depts).size !== x.depts.length || !x.depts.every((d) => 부서들.includes(d))) return 'ITEM_DEPT';
+  if (!Array.isArray(x.depts) || new Set(x.depts).size !== x.depts.length || !x.depts.every((d) => 받는부서.includes(d))) return 'ITEM_DEPT';
   if (x.dept === null ? x.depts.length !== 0 : x.depts[0] !== x.dept) return 'ITEM_DEPT';
   if (!(x.screenStatus === null || 화면상태들.includes(x.screenStatus)) || !(x.유호님결정 === null || 판단들.includes(x.유호님결정))) return 'ITEM_STATUS';
   if (!['확인됨', '미확인'].includes(x.근거상태) || typeof x.수치확인됨 !== 'boolean') return 'ITEM_EVIDENCE';
@@ -213,7 +322,9 @@ function 오리진스냅샷검사(objOrBuf, 기대해시12, 기대순번) {
     try { v = JSON.parse(글); } catch { return 못('NOT_JSON'); }
   }
   if (!객체인가(v)) return 못('NOT_OBJECT');
-  if (v.schema !== 스냅샷꼴) return 못('SCHEMA');
+  if (!허용스냅샷꼴.includes(v.schema)) return 못('SCHEMA');
+  const 옛꼴 = v.schema === 구스냅샷꼴;
+  const 받는부서 = 옛꼴 ? 구부서들 : 부서들;
   if (!칸같음(v, 바깥칸)) return 못('KEYS');
   if (!Number.isSafeInteger(v.seq) || v.seq < 1 || v.seq > 999999) return 못('SEQ');
   if (기대순번 !== undefined && v.seq !== Number(기대순번)) return 못('SEQ_MISMATCH');
@@ -224,7 +335,7 @@ function 오리진스냅샷검사(objOrBuf, 기대해시12, 기대순번) {
   if (!Array.isArray(v.suppressed) || v.suppressed.length > 최대기각) return 못('SUPPRESSED');
   if (!Array.isArray(v.failed) || v.failed.length > 최대실패) return 못('FAILED');
   const 본 = new Set();
-  for (const [목록, 검사] of [[v.items, 항목검사], [v.suppressed, 기각검사], [v.failed, 실패검사]]) {
+  for (const [목록, 검사] of [[v.items, (x) => 항목검사(x, 받는부서)], [v.suppressed, 기각검사], [v.failed, 실패검사]]) {
     for (const x of 목록) {
       const 까닭 = 검사(x);
       if (까닭) return 못(까닭);
@@ -232,13 +343,16 @@ function 오리진스냅샷검사(objOrBuf, 기대해시12, 기대순번) {
       본.add(x.id);
     }
   }
-  if (!객체인가(v.counts) || !칸같음(v.counts, 세는칸) || !세는칸.every((k) => 센수(v.counts[k]))
+  // v1은 frozenDropped가 없어도(있으면 셈 수여야) 받고, v2는 꼭 있어야 한다.
+  const 셈칸 = 객체인가(v.counts) && 옛꼴 && !Object.hasOwn(v.counts, 'frozenDropped') ? 구세는칸 : 세는칸;
+  if (!객체인가(v.counts) || !칸같음(v.counts, 셈칸) || !셈칸.every((k) => 센수(v.counts[k]))
     || v.counts.items !== v.items.length || v.counts.suppressed !== v.suppressed.length) return 못('COUNTS');
   if (내용해시(v) !== v.contentHash) return 못('HASH_MISMATCH');
   return { 됨: true, 까닭: null, 스냅샷: v };
 }
 
 module.exports = {
-  스냅샷표식, 추적떼기, 안전한공개주소, 비밀꼴, 경로꼴, 인용모으기, 인용지우기, 최대실패,
+  스냅샷표식, 추적떼기, 안전한공개주소, 안전URL, 주소개인정보있나, 인증매개, 스냅샷해시, 비밀꼴, 경로꼴, 인용모으기, 인용지우기, 최대실패,
+  구스냅샷꼴, 허용스냅샷꼴, 세는칸, 구세는칸, 구부서들,
   스냅샷꼴, 스냅샷파일식, 최대항목, 최대기각, 최대바이트, 부서들, 판단들, 근거상태들, 확인들, 분해칸, 길이, 정규화JSON, 내용해시, 주소인가, 아이디식, 날인가, 오리진스냅샷검사,
 };

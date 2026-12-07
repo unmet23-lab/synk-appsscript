@@ -17,7 +17,7 @@ import {
 
 const HERE = import.meta.dirname;
 
-// 판(261204-PULSE-ad-fit-check) 결정표를 글 그대로 옮긴 기대값. core.mjs와 따로 적어 서로 대조한다.
+// 판(261204-MARKETING-ad-fit-check) 결정표를 글 그대로 옮긴 기대값. core.mjs와 따로 적어 서로 대조한다.
 function expected(cat, place, budget) {
   const prod = cat === 'product';
   const notices = [];

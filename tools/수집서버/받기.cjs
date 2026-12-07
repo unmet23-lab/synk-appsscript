@@ -21,7 +21,7 @@
  *     (SYNK_RADIO_ROOT 또는 <공용 작업본>/.tmp/라디오소재. synkbrief 롱폼 라디오 소재라 수요 · 초보 판단 자료와 섞지 않는다, 12-04.
  *      .json은 synk-collect-radio/v1이고 answer가 카드스키마.json 꼴이라 PC 라디오 제작이 같은 스키마로 검사한다)
  *   exports/benchmark/<YYYY-MM-DD>/오리진-<순번6>-<해시12>.(json|md) → <오리진 뿌리>/<YYYY-MM-DD>/<같은 이름>
- *     (SYNK_ORIGIN_SERVER_COLLECT_DIR 또는 <공용 작업본>/.tmp/오리진/수집서버, tools/오리진수집연계.js가 읽는 곳. json은 스냅샷 검사기를, md는 첫 줄의 순번 · 해시 표식을 통과해야 둔다)
+ *     (SYNK_ORIGIN_SERVER_COLLECT_DIR 또는 <공용 작업본>/.tmp/오리진/수집서버, tools/오리진수집연계.js가 읽는 곳. json은 스냅샷 검사기(v1 옛 4키 · v2 6영문 키 모두 받는다)를, md는 첫 줄의 순번 · 해시 표식을 통과해야 둔다)
  *   exports/benchmark/의 다른 이름과 그 밖은 받지 않는다(워크스페이스에만 간다).
  * 함께 도는 동안 PC 결과를 덮지 않게 글 이름 앞에 서버_를 붙인다(이미 붙어 있으면 그대로).
  *
@@ -453,12 +453,22 @@ function PC상태읽기(자리, 견줄크기) {
   }
 }
 
-/** 캐시 칸 하나의 꼴: 서버 신원(크기 · 수정 시각 글), 본문 sha256(64자 16진 글), 본문 검사 결과(까닭 글이나 null). */
-const 캐시꼴 = (x) => 맵인가(x) && Number.isSafeInteger(x.크기) && x.크기 >= 0 && typeof x.수정 === 'string' && 수정꼴.test(x.수정) &&
-  typeof x.sha256 === 'string' && 해시꼴.test(x.sha256) && (x.검사 === null || typeof x.검사 === 'string');
+/**
+ * 본문 검사기의 판. 검사 규칙이 바뀌면(예: 2026-12-07 오리진 스냅샷 v2를 받게 됨) 하나 올린다.
+ * 캐시에 적힌 거절(검사가 글인 칸)은 같은 판의 검사기가 적었을 때만 다시 쓰고, 구판이 적은 거절은 본문을 다시 받아 지금 검사기로 본다.
+ */
+const 검사판 = 2;
 
-/** 캐시가 지금 서버 신원(크기 · 수정 시각)의 것인가. 꼴이 틀린 칸(sha256이 배열인 것 따위)은 없는 것으로 본다. */
-const 캐시맞음 = (e, 캐시) => 캐시꼴(캐시) && 캐시.크기 === e.size && 캐시.수정 === e.mtime;
+/** 캐시 칸 하나의 꼴: 서버 신원(크기 · 수정 시각 글), 본문 sha256(64자 16진 글), 본문 검사 결과(까닭 글이나 null), 검사판(없으면 구판). */
+const 캐시꼴 = (x) => 맵인가(x) && Number.isSafeInteger(x.크기) && x.크기 >= 0 && typeof x.수정 === 'string' && 수정꼴.test(x.수정) &&
+  typeof x.sha256 === 'string' && 해시꼴.test(x.sha256) && (x.검사 === null || typeof x.검사 === 'string') &&
+  (x.검사판 === undefined || Number.isSafeInteger(x.검사판));
+
+/**
+ * 캐시가 지금 서버 신원(크기 · 수정 시각)의 것인가. 꼴이 틀린 칸(sha256이 배열인 것 따위)은 없는 것으로 본다.
+ * 거절이 적힌 캐시는 지금 검사판이 적은 것만 맞는다(구판 v1 전용 검사기가 v2 스냅샷에 남긴 SCHEMA 거절이 굳지 않게).
+ */
+const 캐시맞음 = (e, 캐시) => 캐시꼴(캐시) && 캐시.크기 === e.size && 캐시.수정 === e.mtime && (캐시.검사 === null || 캐시.검사판 === 검사판);
 
 /** 서버 쪽에서 꼴이 틀린 까닭(PC를 보지 않고 안다) — 없으면 null. 본문 검사 결과는 서버 신원이 그대로인 동안의 캐시를 쓴다. */
 function 원격까닭(e, 곳, 캐시, 파일상한 = Infinity) {
@@ -803,7 +813,7 @@ async function 받기(옵션 = {}) {
       }
       try {
         const 검사 = 검사표[곳.칸](buf, 곳);
-        const 캐시 = { 크기: e.size, 수정: e.mtime, sha256: 해시, 검사: 검사 || null };
+        const 캐시 = { 크기: e.size, 수정: e.mtime, sha256: 해시, 검사: 검사 || null, 검사판 };
         다음.캐시[e.rel] = 캐시;
         const 자리 = PC자리(e, 곳, 캐시);
         const PC = 검사 ? null : PC상태읽기(자리, e.size);
@@ -843,7 +853,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 원격원문, 인자읽기, 자리정하기, 공모검사, 글검사, 오리진검사, 오리진글검사, 받는차례, 담는차례, 넣기, 할일, PC상태읽기, 기본 };
+module.exports = { 검사판, 받기, 원격원문, 인자읽기, 자리정하기, 공모검사, 글검사, 오리진검사, 오리진글검사, 받는차례, 담는차례, 넣기, 할일, PC상태읽기, 기본 };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${코드만(e)})`); process.exitCode = 1; });
 }

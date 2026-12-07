@@ -24,6 +24,8 @@
  * 맞춤요청.json(정본, 묶음 2가 쓴다): { version: 1, requests: [{ cardId, reasonKey, 부서, 질문, 핵심어?: [], 수집카드?, status: 'open' | 'answered' }] }.
  *   요청에 적힌 수집 카드가 확인됨으로 들어왔으면 answered로 바꾸고 요청.md의 그 줄을 - [x]로 닫는다. 그 밖에는 장(cardId)이 판에 있으면 관문을 다시 돌려
  *   그 사유가 풀렸을 때만(이미 집혔거나 끝난 장이면 card-closed로 바로), 장이 없으면 핵심어가 둘 이상 맞는 확인된 줄이 둘 이상일 때만 닫는다. 잠금은 정규화 경로 차례로 잡는다(요청발행과 같다).
+ * v1 · v2 듀얼 리드(2026-12-07 Wave 2A): 검사를 통과한 v1 스냅샷(옛 4키)은 읽을 때 부서를 새 6키로 옮긴다(LAB → ACADEMY, PATH → LIFE, SHIFT 그대로,
+ *   PULSE는 카드 글의 핵심말로 ARTIST · CONTENTS · MARKETING 가운데 하나로 좁혀질 때만, 아니면 부서 모름). v2는 6키를 그대로 수집함에 잇는다.
  * 끝 코드: 0 됨 · 1 다른 쪽이 잠갔다 · 2 쓰임 틀림이나 오류.
  * 시험: node --test tests/오리진수집연계.test.js
  */
@@ -33,13 +35,20 @@ const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { acquireLock, replaceFile } = require('./lib/backup-primitives.cjs');
 const { 공용작업본 } = require('./lib/공용작업본.js');
-const { 스냅샷파일식, 오리진스냅샷검사, 부서들, 판단들, 추적떼기, 안전한공개주소, 비밀꼴, 경로꼴, 인용모으기, 인용지우기 } = require('./lib/오리진스냅샷.cjs');
+const { 스냅샷파일식, 오리진스냅샷검사, 구스냅샷꼴, 판단들, 추적떼기, 안전한공개주소: 공개주소검사, 안전URL, 비밀꼴, 경로꼴, 인용모으기, 인용지우기 } = require('./lib/오리진스냅샷.cjs');
+const 부서정의 = require('./lib/부서정의.cjs');
+const { 부서들 } = 부서정의; // 6영문 키(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING · SHIFT): 수집함/<부서>.jsonl도 이 여섯이다
 const { 주소열쇠, 주소꺼내기, 게시물단위 } = require('./수집/오리진원천수집.js');
 
 const 저장소 = path.resolve(__dirname, '..');
 const 하루꼴 = /^\d{4}-\d{2}-\d{2}$/;
 const 기본원천 = () => process.env.SYNK_ORIGIN_SERVER_COLLECT_DIR || path.join(공용작업본(저장소), '.tmp', '오리진', '수집서버');
 const 기본수집함 = () => path.join(저장소, 'docs', '오리진', '수집함');
+/**
+ * 수집함 · 보고에 싣는 출처 주소(검수 r3 P1-2): 열쇠 · 개인정보가 든 주소는 거절하고(공개주소검사), 남은 주소도 안전URL로 공개 쿼리만 남긴다
+ * (SAMLResponse · RelayState처럼 처음 보는 인증 쿼리는 뗀다). 어느 한쪽이라도 거절하면 ''이다 — 원문 주소를 대신 싣지 않는다. v1 · v2 모두 이 길을 지난다.
+ */
+const 안전한공개주소 = (u) => { const 깨끗 = 공개주소검사(u); return (깨끗 && 안전URL(깨끗)) || ''; };
 const 기본판 = () => path.join(저장소, 'docs', '오리진', '판');
 
 class 연계오류 extends Error { constructor(글, 코드 = 2) { super(글); this.코드 = 코드; } }
@@ -80,6 +89,23 @@ function 모두잠그기(대상들, 기다림ms) {
  * 원천의 스냅샷을 모두 검사해 순번 차례로 → { 정상: [{ 파일, 날, v }], 불량: [{ 파일, 까닭 }] }. 파일 이름은 원천 아래 상대 경로다.
  * 순번과 내용이 모두 같은 것은 하나로 보고, 순번은 같은데 내용이 다르면 SEQ_CONFLICT로 멈춘다(어느 쪽이 맞는지 알 수 없다).
  */
+/** v1 항목 하나의 부서를 새 6키로 옮긴다(내용 해시는 검사 때 이미 맞췄으므로 그대로 둔다). */
+function 옛항목옮기기(x) {
+  const t = x.teardown || {};
+  const 글 = [x.title, x.summary, x.whyUs, ...Object.values(t).flat().map((y) => (typeof y === 'string' ? y : y?.값))].filter((v) => typeof v === 'string').join('\n');
+  const depts = [];
+  for (const d of x.depts || []) {
+    const 새 = d === 'PULSE' ? 부서정의.PULSE좁히기(글) : 부서정의.옛부서정규화(d);
+    if (새 && !depts.includes(새)) depts.push(새);
+  }
+  return { ...x, dept: depts[0] ?? null, depts };
+}
+/** 검사를 지난 스냅샷 → 새 6키로 읽은 스냅샷(v2는 그대로). */
+function 스냅샷부서맞춤(v) {
+  if (v.schema !== 구스냅샷꼴) return v;
+  return { ...v, items: v.items.map(옛항목옮기기) };
+}
+
 function 스냅샷읽기(원천) {
   const 정상 = [], 불량 = [];
   let 날들 = [];
@@ -92,7 +118,7 @@ function 스냅샷읽기(원천) {
       if (!m || !e.isFile()) { 불량.push({ 파일, 까닭: 'NAME' }); continue; }
       let r;
       try { r = 오리진스냅샷검사(fs.readFileSync(path.join(원천, 날, e.name)), m[2], m[1]); } catch { r = { 됨: false, 까닭: 'UNREADABLE' }; }
-      if (r.됨) 정상.push({ 파일, 날, v: r.스냅샷 }); else 불량.push({ 파일, 까닭: r.까닭 });
+      if (r.됨) 정상.push({ 파일, 날, v: 스냅샷부서맞춤(r.스냅샷) }); else 불량.push({ 파일, 까닭: r.까닭 });
     }
   }
   // 같은 순번 · 같은 내용이 두 날짜에 있으면 나중 것을 남긴다.
@@ -314,6 +340,11 @@ function 줄만들기(item, 결정, 가리개들, 오늘, 순번 = 0) {
   };
 }
 
+/** 스냅샷 항목이 장기 하드웨어(frozen_drop)인가: 제목 · 요약 · 우리에게 · 분해표의 모든 중첩 글을 부서정의.항목동결로 본다(오리진RSI와 같은 판정). */
+const 항목동결 = (item) => 부서정의.항목동결(item);
+/** 수집함 줄이 장기 하드웨어(frozen_drop)인가: 동결 전에 들어온 옛 줄도 요약 후보 · 요청 마감 근거로 쓰지 않는다. 제목 · 칭찬 · 시험 · 분해표의 모든 중첩 글. */
+const 줄동결 = (o) => 부서정의.줄동결(o);
+
 /** 들일 자격 → null(됨)이나 까닭. */
 function 자격(item, 결정, 최소점수) {
   if (결정 === '안 씀') return '안 씀';
@@ -328,7 +359,7 @@ function 자격(item, 결정, 최소점수) {
 /* ── 맞춤 요청 ─────────────────────────────────────────────── */
 
 const 흔한말 = new Set(('있는 없는 가운데 같은 것과 것을 것은 무엇 어떤 얼마나 그때 그때의 사용자 사용자가 사람 사람이 제품 서비스 도구 기능 화면 사례 근거 숫자 숫자가 숫자로 수치 지표 검증 확인 출처 필요 관련 벤치마킹 벤치마크 '
-  + 'LAB SHIFT PULSE PATH lab shift pulse path 최근 실제 실제로 하는 되는 만든 쓰는 보여 주는 대한 위한 및 또는 있고 있게 하게 the and for with').split(' '));
+  + 'ARTIST CONTENTS ACADEMY LIFE MARKETING SHIFT ALL LAB PULSE PATH artist contents academy life marketing shift all lab pulse path 최근 실제 실제로 하는 되는 만든 쓰는 보여 주는 대한 위한 및 또는 있고 있게 하게 the and for with').split(' '));
 const 낱말 = (글) => [...new Set(String(글 || '').normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => [...w].length >= 2 && !흔한말.has(w) && !/^\d+$/.test(w)))];
 const 요청글 = (q) => String(q.질문 ?? q.question ?? q.글 ?? '').replace(/\s+/g, ' ').trim();
 const 요청부서 = (q) => q.부서 ?? q.dept;
@@ -460,9 +491,12 @@ async function 동기화(옵션 = {}) {
     }
 
     // 2. 새로 들일 카드
+    let frozenDropped = 0;
     for (const item of 최신?.items || []) {
       const 결정 = 결정찾기(장부, item.id, [item.url]);
       const 뺌 = (까닭) => { 제외[까닭] = (제외[까닭] || 0) + 1; };
+      // 0번 동결 차단: v1(구판 서버는 동결을 거르지 않았다)과 v2 모두 PC에서 다시 본다. 장기 하드웨어 항목은 수집함에 넣지 않고 센다.
+      if (항목동결(item)) { frozenDropped += 1; 뺌('동결 차단'); continue; }
       const 까닭 = 근거찾기(장부, item.id) === '실패' ? '근거 실패' : 자격(item, 결정, 최소점수);
       if (까닭) { 뺌(까닭); continue; }
       // 더 새 스냅샷을 본 PC가 있으면 이 PC의 「확인됨」은 그새 실패했을 수 있다.
@@ -495,7 +529,8 @@ async function 동기화(옵션 = {}) {
       for (const q of RSI.수동마감찾기(큐값, 요청글값 ?? '')) 마감하기(q, 'manual');
       // 이미 집혔거나 끝난 장의 요청은 부서 자리만 붙잡으므로 닫는다.
       for (const q of RSI.끝난장요청들(큐값, (id) => RSI.장상태읽기(판폴더, id))) 마감하기(q, 'card-closed');
-      const 수집함글 = { ...Object.fromEntries(부서들.map((d) => [d, 함[d].줄들.map((l) => l.원문).join('\n')])), 기각색인: 새색인 ? JSON.stringify(새색인) : null };
+      // 요청 마감 판정(관문)에는 동결 줄을 뺀 수집함만 넘긴다(검수 r3 P1-6): 동결 줄을 인용한 카드가 요청을 gate로 닫지 못하게.
+      const 수집함글 = { ...Object.fromEntries(부서들.map((d) => [d, 함[d].줄들.filter((l) => !(l.o && 줄동결(l.o))).map((l) => l.원문).join('\n')])), 기각색인: 새색인 ? JSON.stringify(새색인) : null };
       // 버렸거나 실패한 카드와 그 게시물 주소로는 요청을 닫지 않는다(관문과 같이 카드의 「써 볼 것」만 주소의 막힘보다 앞선다).
       const 줄카드 = (o) => (typeof o.수집카드 === 'string' ? o.수집카드 : null);
       const 줄결정 = (o) => { const u = 줄출처(o); return 결정찾기(장부, 줄카드(o), u ? [u] : []); };
@@ -504,6 +539,7 @@ async function 동기화(옵션 = {}) {
       const 나쁜카드 = new Set(나쁜줄.map(줄카드).filter(Boolean));
       const 나쁜주소 = new Set(나쁜줄.map(줄출처).filter((u) => u && 게시물단위(u)).map(주소열쇠));
       const 막힌줄 = (o) => {
+        if (줄동결(o)) return true; // 장기 하드웨어 줄은 요청 마감 근거가 되지 않는다
         const id = 줄카드(o), 결정 = 줄결정(o);
         if (카드나쁨(o) || (id && (나쁜카드.has(id) || 결정찾기(장부, id, []) === '안 씀'))) return true;
         if (id && (결정 === '써 볼 것' || o.유호님결정 === '써 볼 것')) return false;
@@ -544,6 +580,7 @@ async function 동기화(옵션 = {}) {
     return {
       실행, 스냅샷: { 정상: 정상.length, 불량, 최신순번: 최신?.seq ?? null }, 장부: { 카드: Object.keys(장부.ids).length, 주소: Object.keys(장부.urls).length },
       유입: 유입.map((x) => ({ 부서: x.부서, 제목: x.제목, 출처: x.출처, 수집카드: x.수집카드, 유호님결정: x.유호님결정, 근거상태: x.근거상태, 사전점수: x.사전점수 })), 갱신, 근거갱신, 줄갱신, 순번갱신, 알림, 제외, 마감,
+      frozenDropped, 서버frozenDropped: 최신?.counts?.frozenDropped ?? 0,
     };
   } finally {
     if (풀기) 풀기();
@@ -603,6 +640,7 @@ async function 요약(옵션 = {}) {
   };
   const 함줄 = Object.fromEntries(부서들.map((d) => [d, 수집함읽기(수집함, d).줄들.map((l) => l.o).filter(Boolean)]));
   const 줄넣기 = (d, o, 덧주소들 = []) => {
+    if (줄동결(o)) { 제외['동결 차단'] = (제외['동결 차단'] || 0) + 1; return; } // 동결 전에 들어온 옛 수집함 줄도 후보에 올리지 않는다
     const u = 줄출처(o);
     넣기({
       부서: d, 제목: 가리개들.글(String(o.제목 || ''), 200), 주소들: [...(u ? [u] : []), ...덧주소들], 출처: 안전한공개주소(u) || null, 수집카드: typeof o.수집카드 === 'string' ? o.수집카드 : null, 결정: o.유호님결정 ?? null,
@@ -619,6 +657,7 @@ async function 요약(옵션 = {}) {
       continue;
     }
     if (!고른부서.includes(x.dept)) continue;
+    if (항목동결(x)) { 제외['동결 차단'] = (제외['동결 차단'] || 0) + 1; continue; } // 동기화와 같이 장기 하드웨어는 후보에 올리지 않는다
     // 동기화와 같이, 실패한 카드는 미확인으로 다시 와도 되살리지 않는다. 수집함 줄이 실패면 실패로 두고, 성한 줄이 장부의 실패보다 새것이면 풀린 것으로 본다.
     const 남은실패 = x.근거상태 !== '확인됨' && (새줄?.o.근거상태 === '실패' || 줄근거찾기(장부, x.id, 줄순번(새줄?.o)) === '실패');
     넣기({
@@ -645,7 +684,7 @@ async function 요약(옵션 = {}) {
 
 const 쓰임 = `쓰임:
   node tools/오리진수집연계.js 동기화 [--실행] [--원천 <폴더>] [--수집함 <폴더>] [--판 <폴더>] [--요청 <요청.md> --큐 <맞춤요청.json>] [--최소점수 55] [--json]
-  node tools/오리진수집연계.js 요약 [--부서 <LAB|SHIFT|PULSE|PATH>] [--상위 10] [--원천 <폴더>] [--수집함 <폴더>] [--판 <폴더>] [--json]`;
+  node tools/오리진수집연계.js 요약 [--부서 <${부서들.join('|')}>] [--상위 10] [--원천 <폴더>] [--수집함 <폴더>] [--판 <폴더>] [--json]`;
 
 function 인자읽기(argv) {
   const [명령, ...나머지] = argv;
@@ -667,13 +706,14 @@ function 인자읽기(argv) {
   };
   수('최소점수', 0, 100);
   수('상위', 1, 1000);
+  if (o.부서 !== undefined) o.부서 = 부서정의.옛부서정규화(o.부서) ?? o.부서; // 소문자와 옛 키(LAB · PATH)도 받는다
   if (o.부서 !== undefined && !부서들.includes(o.부서)) throw new 연계오류(`모르는 부서: ${o.부서}`);
   return { 명령, 옵션: o };
 }
 
 function 동기화글(r) {
   const 순번글 = r.순번갱신?.length ? `, 순번 갱신 ${r.순번갱신.length}` : '';
-  const 줄 = [`${r.실행 ? '동기화했다' : '미리 보기(쓰지 않았다. 쓰려면 --실행)'}: 스냅샷 ${r.스냅샷.정상}개(최신 순번 ${r.스냅샷.최신순번 ?? '없음'}), 들임 ${r.유입.length}, 결정 갱신 ${r.갱신.length}, 근거 갱신 ${r.근거갱신.length}, 값 갱신 ${r.줄갱신.length}${순번글}, 요청 마감 ${r.마감.length}`];
+  const 줄 = [`${r.실행 ? '동기화했다' : '미리 보기(쓰지 않았다. 쓰려면 --실행)'}: 스냅샷 ${r.스냅샷.정상}개(최신 순번 ${r.스냅샷.최신순번 ?? '없음'}), 들임 ${r.유입.length}, 동결 차단 ${r.frozenDropped ?? 0}, 결정 갱신 ${r.갱신.length}, 근거 갱신 ${r.근거갱신.length}, 값 갱신 ${r.줄갱신.length}${순번글}, 요청 마감 ${r.마감.length}`];
   for (const x of r.유입) 줄.push(`  + ${x.부서} ${x.제목} (${x.사전점수}점 · ${x.근거상태}${x.유호님결정 ? ` · ${x.유호님결정}` : ''}) ${x.출처}`);
   for (const x of r.갱신) 줄.push(`  ~ ${x.부서} ${x.출처 || x.수집카드}: ${x.앞 ?? '결정 없음'} → ${x.결정}`);
   for (const x of r.근거갱신) 줄.push(`  ~ ${x.부서} ${x.수집카드}: 근거 ${x.앞 ?? '없음'} → ${x.근거상태}`);
@@ -706,5 +746,5 @@ async function main(argv = process.argv.slice(2)) {
   }
 }
 
-module.exports = { 동기화, 요약, 스냅샷읽기, 장부읽기, 장부쌓기, 결정찾기, 근거찾기, 기각색인읽기, 색인합치기, 기각색인만들기, 자격, 줄만들기, 가리개, 추적떼기, 요청맞나, 요청줄맞나, 요청줄닫기: (...a) => require('./lib/오리진RSI.js').요청줄닫기(...a), 인자읽기, main };
+module.exports = { 동기화, 요약, 항목동결, 줄동결, 스냅샷읽기, 스냅샷부서맞춤, 장부읽기, 장부쌓기, 결정찾기, 근거찾기, 기각색인읽기, 색인합치기, 기각색인만들기, 자격, 줄만들기, 가리개, 추적떼기, 요청맞나, 요청줄맞나, 요청줄닫기: (...a) => require('./lib/오리진RSI.js').요청줄닫기(...a), 인자읽기, main };
 if (require.main === module) main().then((c) => { process.exitCode = c; });

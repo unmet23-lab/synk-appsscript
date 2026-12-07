@@ -546,7 +546,7 @@ function 받기(m) {
   if (m.type !== 'user') return;
   log({ prompt: m.message.content });
   // claude의 도구가 환경의 API 키를 작업 폴더 파일에 남긴 꼴(CB1).
-  if (계획 === 'leak-key') fs.writeFileSync(path.join(process.cwd(), 'leak.txt'), 'diag ANTHROPIC_API_KEY=' + 키 + ' end');
+  if (계획 === 'leak-key' || 계획 === 'leak-rate') fs.writeFileSync(path.join(process.cwd(), 'leak.txt'), 'diag ANTHROPIC_API_KEY=' + 키 + ' end');
   // 실행 도중 키 목록을 바꾼다(FAKE_EDIT: { 누구: { 키이름: 덮을 값 | '한도키' } }) — 3단계 직전 재확인 시험.
   const 바꿈 = JSON.parse(process.env.FAKE_EDIT || '{}')[누구];
   if (바꿈 === '깨짐') fs.writeFileSync(process.env.SYNK_CLAUDE_KEYS, '{"키": [깨진 JSON');
@@ -566,6 +566,7 @@ function 받기(m) {
   const 결과 = {
     'credit-low': 'API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}',
     rate: 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit for your organization of 30,000 input tokens per minute"}}',
+    'leak-rate': 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit for your organization of 30,000 input tokens per minute"}}',
     'rate-notusage': 'API Error: 429 rate_limit_error\\nThis is not your usage limit.',
     limit: "You've hit your weekly limit · resets 5pm",
     error: 'something broke',
@@ -1091,4 +1092,43 @@ test('GB6 · 표식이 없다고 본 뒤 다른 워커가 같은 폴더를 먼�
   };
   try { assert.equal(크레딧.크레딧설정폴더준비({ SYNK_OPUS_CREDIT_CONFIG_DIR: d }), path.resolve(d)); } finally { fs.readdirSync = 원래; }
   assert.equal(fs.readFileSync(path.join(d, 'settings.json'), 'utf8').trim(), '{}');
+});
+
+/* ── Wave 2 r4 최종 무결성 마감 ─────────────────────────────── */
+
+test('[r4 병합 P1-2] 로컬 무료 API 크레딧 키도 공용 계정 임대(credit:<키 이름>)를 잡는다 — 원격이 빌린 키는 사전 확인도 실행도 없이 건너뛰고, 끝나면 내 임대는 반납한다', t => {
+  const 판 = 로컬판(t, [{ 이름: 'soon', 만료더할일: 3 }, { 이름: 'next', 만료더할일: 4 }]);
+  const 임대 = require('../tools/lib/계정임대.cjs');
+  const db = 임대.임대DB파일(판.고정);
+  const 남 = 임대.계정임대잡기(db, { 후보목록: [{ 이름: 'API soon', configDir: null, folder: null, 크레딧: { 이름: 'soon' } }], 작업ID: 'c-remote-r4', 슬롯: 2 });
+  assert.equal(남.열쇠, 'credit:soon');
+  const r = 판.돌기();
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(!r.사전.some(x => x.who === 'key-soon'), '원격이 빌린 키로 사전 확인을 했다');
+  assert.deepEqual(r.지시.map(x => x.누구), ['key-next']);
+  assert.match(r.stderr, /API soon 건너뜀 · 다른 원격 작업이 빌려 쓰는 중/);
+  const 행들 = 임대.임대행읽기(db);
+  assert.deepEqual(행들.map(x => [x.account_key, x.job_id]), [['credit:soon', 'c-remote-r4']], '로컬이 크레딧 임대를 반납하지 않았거나 원격 임대를 건드렸다');
+  // 원격이 반납하면 로컬이 그 키를 쓴다(그리고 반납한다).
+  assert.equal(임대.계정임대풀기(db, 남.열쇠, 남.leaseId), true);
+  const 다시 = 판.돌기();
+  assert.equal(다시.code, 0, 다시.stderr);
+  assert.deepEqual(다시.지시.map(x => x.누구), ['key-soon']);
+  assert.deepEqual(임대.임대행읽기(db), []);
+  // 임대 후보 열쇠는 원격 크레딧 후보와 같다.
+  assert.equal(임대.계정임대열쇠(오푸스.크레딧임대후보({ 이름: 'soon' })), 'credit:soon');
+});
+
+test('[r4 병합 P1-3] 크레딧 워커가 작업 파일에 키를 남기고 429로 멈춘 뒤 구독 계정이 성공해도 키 유출 검사를 해 종료 1로 막는다', t => {
+  const 판 = 로컬판(t, [{ 이름: 'soon', 만료더할일: 3 }]);
+  const 저장소 = 방(t, 'leak-repo-r4');
+  const g = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: 저장소, encoding: 'utf8', windowsHide: true });
+  g('init', '-q'); fs.writeFileSync(path.join(저장소, 'a.txt'), 'a\n'); g('add', '-A'); g('commit', '-qm', 'init');
+  const r = 판.돌기({ 계획: { 'key-soon': 'leak-rate' }, 인자: ['--작업폴더', 저장소] });
+  assert.ok(fs.readFileSync(path.join(저장소, 'leak.txt'), 'utf8').includes(키값('soon')), '가짜 claude가 키를 쓰지 않았다');
+  assert.deepEqual(r.지시.map(x => x.누구), ['key-soon', 'claude-aaa'], '429 뒤 구독 계정이 이어받지 않았다');
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /계정 claude-aaa 실행은 끝났지만 작업 폴더 파일에 앞서 넘긴 API 키가 들어 있다 · .*leak\.txt/);
+  assert.equal(r.stdout, '', '키가 남은 채 구독 결과를 냈다');
+  키샘없음(r);
 });

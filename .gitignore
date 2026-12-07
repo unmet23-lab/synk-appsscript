@@ -46,6 +46,19 @@ docs/오리진/판/.*.lock
 docs/오리진/판/.*.tmp
 docs/오리진/수집함/*.lock
 docs/오리진/수집함/.*.tmp
+# SHIFT 원장(tools/SHIFT적재분류.js · SHIFT만기추적.js)의 런타임 파일: 신호 · 병목 · 기회 원장과 뷰, SQLite 정본, 판 다리 초안.
+# 공개 저장소에 원천 글 · 작성자 흔적이 오르지 않게 막는다. 이관 감사표(이관표_*.json)는 계속 추적한다.
+docs/오리진/수집함/shift_state/*.jsonl
+docs/오리진/수집함/shift_state/*_view.json
+docs/오리진/수집함/shift_state/rsi_weights.json
+docs/오리진/수집함/shift_state/*.sqlite
+docs/오리진/수집함/shift_state/*.sqlite-wal
+docs/오리진/수집함/shift_state/*.sqlite-shm
+docs/오리진/수집함/shift_state/*.sqlite-journal
+docs/오리진/수집함/shift_state/.shift.lock
+docs/오리진/수집함/shift_state/*.tmp
+docs/오리진/수집함/shift_state/판다리/
+docs/오리진/수집함/shift_state/적재기록.json
 .claude/agent-registry.json
 .claude/agent-memory-local
 .claude/first-run

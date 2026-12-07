@@ -14,9 +14,16 @@
  *   node tools/클로드예약/이관.js --상태                   목록 · 상태 · 정지 파일 · 앱 스텁 여부 · 백업 폴더
  *   node tools/클로드예약/이관.js --끄기 [<id>] / --켜기 [<id>]   사람이 쓰는 정지 파일(disabled.flag · disabled-<id>.flag) 만들기 · 지우기
  *       --켜기 <id>는 원복 상태(restored-<id>.flag)이거나 앱 예약이 살아 있거나 정본이 없으면 거절한다(--실행으로 먼저 이관).
+ *       공용 원본 id(deprecatedIds의 skillFrom · 예: origin-build)도 받는다 — --끄기 origin-build는 두 줄기를 한 번에 멈추고,
+ *       --켜기 origin-build는 정본 정상 · 앱 스텁 정지 · restored-origin-build.flag 없음을 확인한 뒤 disabled-origin-build.flag를 지운다.
+ *       줄기를 켰는데 공용 원본 정지가 남아 있으면 stillBlockedBy(INHERITED_DISABLED)로 알린다.
  *   공통: --json
  *
  * 이미 정지 스텁인 앱 예약은 건드리지 않는다(멱등). 스텁으로 원본 백업이나 정본을 덮는 일이 없다.
+ * 공용 원본(skillFrom · 예: origin-build → origin-build-shift · origin-build-enter): 그 앱 예약이 아직 원본이면 --실행이 한 번에
+ *   앱 원본 백업(id origin-build) → 공용 정본 skills/<skillFrom>/SKILL.md 저장 · SHA-256 검증 → 앱 스텁 → 두 줄기의 restored 정지 파일 해제까지 한다(P1-16).
+ *   --되돌리기는 목록의 deprecatedIds(폐지된 예전 id) 백업 항목도 받아 그 앱 예약을 되살리고, 이어받은 두 줄기를 restored-<예전 id>.flag ·
+ *   restored-<줄기>.flag로 함께 멈춘다(그 줄기가 지금 돌고 있으면 거절).
  * 수동 정지(disabled-<id>.flag)와 원복 정지(restored-<id>.flag)는 다른 파일이다. 다시 이관하면 restored 파일만 지우고(reenabled),
  * 사람이 --끄기로 만든 것은 그대로 두고 stillDisabled로 알린다. 앱이 스텁인데 정본이 없거나 비었거나 스텁이면 INVALID_CANONICAL로 멈춘다.
  * 상태 폴더 · skills · app-backup · 백업 폴더는 원본을 복사하기 전에 본인 전용(C.ensurePrivateDir)으로 잠근다 — 실패하면 아무것도 복사하지 않는다.
@@ -57,11 +64,43 @@ function codedError(code, msg, extra = {}) {
 const appSkillPath = (appTasksDir, id) => C.assertSafeChildPath(appTasksDir, [id, 'SKILL.md']);
 const canonSkillPath = (stateDir, id) => C.assertSafeChildPath(path.join(stateDir, 'skills'), [id, 'SKILL.md']);
 
+/** 공용 원본 id(skillFrom)마다 그것을 함께 쓰는 local-rotate 작업 id들 — Map(skillFrom → [id…]). */
+function sharedSuccessors(catalog) {
+  const m = new Map();
+  for (const t of catalog.tasks) {
+    if (t.mode !== 'local-rotate' || !t.skillFrom) continue;
+    if (!m.has(t.skillFrom)) m.set(t.skillFrom, []);
+    m.get(t.skillFrom).push(t.id);
+  }
+  return m;
+}
+
 /** 이관 대상마다 할 일을 정한다(쓰지 않음). */
 function planMigration({ catalog, stateDir, appTasksDir }) {
   const items = [];
+  const shared = new Map(); // skillFrom → 공용 원본 계획 항목(앱이 아직 원본일 때만)
+  const succ = sharedSuccessors(catalog);
   for (const t of catalog.tasks) {
     if (t.mode !== 'local-rotate' && t.mode !== 'server-stopped') continue;
+    // skillFrom(origin-build 2트랙)은 다른 id의 정본을 함께 쓴다 — 그 정본이 멀쩡하고 그 id의 앱 예약이 정지돼 있으면 켤 수 있다(app_missing).
+    // 그 앱 예약이 아직 원본이면 줄기는 shared_app_active로 두고, 공용 원본 항목(id = skillFrom · action migrate)을 한 번 더해
+    // --실행이 그 원본을 백업 · 정본 저장(SHA-256 검증) · 스텁으로 바꾼 뒤 두 줄기를 함께 켠다(P1-16).
+    if (t.mode === 'local-rotate' && t.skillFrom) {
+      const appFile = appSkillPath(appTasksDir, t.skillFrom);
+      const canonFile = canonSkillPath(stateDir, t.skillFrom);
+      const buf = readOptionalBuf(appFile);
+      const v = C.validateCanonicalSkill(canonFile);
+      const active = Boolean(buf && !C.isStoppedStub(buf.toString('utf8')));
+      const action = active ? 'shared_app_active' : v.ok ? 'app_missing' : 'missing_source';
+      items.push({ id: t.id, mode: t.mode, skillFrom: t.skillFrom, action, appFile, canonFile, bytes: 0, ...(v.ok ? {} : { canonError: v.error }) });
+      if (active && !shared.has(t.skillFrom)) {
+        const empty = C.splitFrontmatter(buf.toString('utf8')).body.trim() === '';
+        const item = { id: t.skillFrom, mode: 'local-rotate', shared: true, sharedFor: succ.get(t.skillFrom) || [t.id], action: empty ? 'invalid_app_skill' : 'migrate', appFile, canonFile, bytes: buf.length };
+        shared.set(t.skillFrom, item);
+        items.push(item);
+      }
+      continue;
+    }
     const appFile = appSkillPath(appTasksDir, t.id);
     const canonFile = canonSkillPath(stateDir, t.id);
     const buf = readOptionalBuf(appFile);
@@ -106,7 +145,10 @@ function backupFiles({ stateDir, stamp, entries, now, reason, acl = {} }) {
   return dir;
 }
 
-/** 원복 정지 파일(restored-<id>.flag)만 지운다. 사람이 만든 disabled-<id>.flag는 절대 건드리지 않고 stillDisabled로 알린다(GB4 · CA6 · CB4). */
+/**
+ * 원복 정지 파일(restored-<id>.flag)만 지운다. 사람이 만든 disabled-<id>.flag는 절대 건드리지 않고 stillDisabled로 알린다(GB4 · CA6 · CB4).
+ * 공용 원본 id(예: origin-build)의 disabled 파일은 그 줄기들도 멈추므로(getDisabledState) 줄기를 켤 때 함께 stillDisabled로 알린다.
+ */
 function reenableAfterMigration(stateDir, ids) {
   const reenabled = [];
   const stillDisabled = [];
@@ -210,12 +252,18 @@ function runMigration({ catalog, stateDir, appTasksDir, now = new Date(), acl = 
       .map((x) => ({ ...x, buf: fs.readFileSync(appSkillPath(appTasksDir, x.id)) }))
       .filter((x) => !C.isStoppedStub(x.buf.toString('utf8')));
     if (todo.some((x) => C.splitFrontmatter(x.buf.toString('utf8')).body.trim() === '')) throw codedError('INVALID_APP_SKILL', '앱 예약 SKILL.md가 비었거나 머리말뿐이다 — 아무것도 바꾸지 않았다');
-    // 앱이 정지 스텁이거나 지워졌고 정본이 멀쩡한 local-rotate만 다시 켤 수 있다(앱과 겹치지 않음, CC2).
-    const rotateReady = (items) => items.filter((x) => x.mode === 'local-rotate' && ['migrated', 'already_stopped', 'app_missing'].includes(x.action)).map((x) => x.id);
+    // 앱이 정지 스텁이거나 지워졌고 정본이 멀쩡한 local-rotate만 다시 켤 수 있다(앱과 겹치지 않음, CC2). 공용 원본 항목(shared)은 작업이 아니라 줄기를 켠다.
+    const rotateReady = (items) => items.filter((x) => x.mode === 'local-rotate' && !x.shared && ['migrated', 'already_stopped', 'app_missing', 'shared_migrated'].includes(x.action)).map((x) => x.id);
     // 앱 예약을 스텁으로 바꾸거나 restored 정지 파일을 풀기 전에 그 대신 돌 Windows 예약이 있는지 본다(GB5 · GC3). server-stopped는 synk-auto-1 전담이라 제외.
     const byIdTask = new Map(catalog.tasks.map((t) => [t.id, t]));
-    const pendingRestored = rotateReady(plan).filter((id) => fs.existsSync(C.restoredFlagPath(stateDir, id)));
-    const rotateTodo = [...todo.filter((x) => x.mode === 'local-rotate').map((x) => x.id), ...pendingRestored].map((id) => byIdTask.get(id));
+    // 줄기의 정지 파일 — 그 id와 공용 원본 id(skillFrom)의 restored 파일(되돌리기가 만든다)을 함께 본다.
+    const flagIdsOf = (id) => { const t = byIdTask.get(id); return t && t.skillFrom ? [id, t.skillFrom] : [id]; };
+    const pendingRestored = rotateReady(plan).filter((id) => flagIdsOf(id).some((x) => fs.existsSync(C.restoredFlagPath(stateDir, x))));
+    // 공용 원본을 옮기면 그 원본을 이어받는 줄기들의 Windows 예약이 준비돼 있어야 한다.
+    const todoTaskIds = todo.filter((x) => x.mode === 'local-rotate').flatMap((x) => (x.shared ? x.sharedFor : [x.id]));
+    const rotateTodo = [...new Set([...todoTaskIds, ...pendingRestored])].map((id) => byIdTask.get(id)).filter(Boolean);
+    // 줄기를 켤 때 지울 restored 파일 id — 그 줄기 id와 공용 원본 id(앱이 이미 스텁이거나 방금 스텁이 됐을 때만).
+    const reenableIds = (ids) => [...new Set(ids.flatMap(flagIdsOf))];
     let scheduler = { skipped: 'flag', checked: [], missing: [] };
     if (rotateTodo.length && !skipSchedulerCheck) {
       scheduler = checkScheduledTasksImpl
@@ -226,7 +274,7 @@ function runMigration({ catalog, stateDir, appTasksDir, now = new Date(), acl = 
       }
     }
     if (!todo.length) {
-      return { backupDir: null, items: plan.map(({ appFile, canonFile, ...r }) => r), scheduler, ...reenableAfterMigration(stateDir, rotateReady(plan)) };
+      return { backupDir: null, items: plan.map(({ appFile, canonFile, ...r }) => r), scheduler, ...reenableAfterMigration(stateDir, reenableIds(rotateReady(plan))) };
     }
     C.ensurePrivateDir(path.join(stateDir, 'skills'), acl);
     const backupDir = backupFiles({ stateDir, stamp: stampOf(now), entries: todo, now, reason: 'migrate', acl });
@@ -247,9 +295,17 @@ function runMigration({ catalog, stateDir, appTasksDir, now = new Date(), acl = 
           C.ensurePrivateDir(path.dirname(canonSkillPath(stateDir, x.id)), acl);
           C.writeFileAtomic(canonSkillPath(stateDir, x.id), x.buf, { acl });
         }
+        // 정본을 SHA-256으로 다시 읽어 맞춰 본 뒤에만 앱을 스텁으로 바꾼다(공용 원본은 두 줄기가 함께 쓴다).
+        const back = readOptionalBuf(canonSkillPath(stateDir, x.id));
+        if (!back || C.sha256(back) !== C.sha256(x.buf) || !C.validateCanonicalSkill(canonSkillPath(stateDir, x.id)).ok) {
+          throw codedError('CANONICAL_VERIFY_FAILED', `${x.id} 정본을 쓴 뒤 SHA-256 검증에 실패해 앱 예약을 스텁으로 바꾸지 않았다 — 스텁으로 바꾼 대상: ${migrated.join(', ') || '없음'}, 백업: ${backupDir}`, { migrated, reenabled, backupDir });
+        }
       }
       const { frontmatter } = C.splitFrontmatter(x.buf.toString('utf8'));
-      const stub = C.makeStoppedStub({ id: x.id, title: x.id, targetDesc: TARGET_DESC[x.mode](t), migratedAt: iso, frontmatter });
+      const targetDesc = x.shared
+        ? `Windows 작업 스케줄러 ${x.sharedFor.map((id) => `「${byId.get(id) ? byId.get(id).taskName : id}」`).join(' · ')}(공용 정본 ${x.id} · tools/오푸스워커.js --로컬, 구독 계정 자동 순환)`
+        : TARGET_DESC[x.mode](t);
+      const stub = C.makeStoppedStub({ id: x.id, title: x.id, targetDesc, migratedAt: iso, frontmatter });
       // 교체 직전 앱 원본이 바뀌었으면(사람이 고치는 중) 덮지 않고 멈춘다(GC5 · CC1).
       if (!fs.readFileSync(appSkillPath(appTasksDir, x.id)).equals(x.buf)) {
         throw codedError('APP_CHANGED_DURING_MIGRATION', `${x.id} 앱 예약이 이관 중에 바뀌어 덮지 않고 멈췄다 — 스텁으로 바꾼 대상: ${migrated.join(', ') || '없음'}, 백업: ${backupDir}`, { migrated, reenabled, backupDir });
@@ -258,15 +314,19 @@ function runMigration({ catalog, stateDir, appTasksDir, now = new Date(), acl = 
       x.action = 'migrated';
       migrated.push(x.id);
       // 스텁으로 바꾼 즉시 그 id의 restored 정지 파일을 푼다 — 뒤 대상이 실패해도 앞 대상이 스텁 + 정지 공백에 빠지지 않는다(GC4).
+      // 공용 원본이면 그 원본 id와 이어받는 줄기들의 restored 파일을 함께 푼다(정본은 위에서 검증했다).
       if (x.mode === 'local-rotate') {
-        const one = reenableAfterMigration(stateDir, [x.id]);
+        const one = reenableAfterMigration(stateDir, x.shared ? [...new Set([...x.sharedFor, x.id])] : [x.id]);
         reenabled.push(...one.reenabled);
         stillDisabled.push(...one.stillDisabled);
       }
     }
     const done = new Map(todo.map((x) => [x.id, x.action]));
-    const items = plan.map(({ appFile, canonFile, ...r }) => ({ ...r, action: done.get(r.id) || r.action }));
-    const rest = reenableAfterMigration(stateDir, rotateReady(items).filter((id) => !done.has(id)));
+    const sharedDone = new Set(todo.filter((x) => x.shared && x.action === 'migrated').map((x) => x.id));
+    const items = plan.map(({ appFile, canonFile, ...r }) => ({ ...r,
+      action: r.skillFrom && r.action === 'shared_app_active' && sharedDone.has(r.skillFrom) ? 'shared_migrated' : (done.get(r.id) || r.action) }));
+    const doneFlags = new Set(todo.flatMap((x) => (x.shared ? [...x.sharedFor, x.id] : [x.id])));
+    const rest = reenableAfterMigration(stateDir, reenableIds(rotateReady(items)).filter((id) => !doneFlags.has(id)));
     return { backupDir, items, scheduler, reenabled: [...reenabled, ...rest.reenabled], stillDisabled: [...stillDisabled, ...rest.stillDisabled] };
   });
 }
@@ -298,6 +358,10 @@ function restoreBackup({ catalog, stateDir, appTasksDir, backupDir, targets = nu
     const { dir, manifest } = resolveBackupDir(stateDir, backupDir);
     if (!Array.isArray(manifest.entries) || !manifest.entries.length) throw new Error('manifest에 항목이 없다');
     const known = new Map(catalog.tasks.map((t) => [t.id, t]));
+    // 폐지된 예전 id(deprecatedIds · 예: origin-build)도 되살릴 수 있다 — 그 앱 예약을 이어받은 줄기들(skillFrom)을 함께 멈춘다(P1-16).
+    const deprecated = new Set(C.deprecatedIdsOf(catalog));
+    const succ = sharedSuccessors(catalog);
+    const modeOf = (id) => (known.has(id) ? known.get(id).mode : 'local-rotate');
     const entryIds = new Set(manifest.entries.map((e) => e.id));
     if (targets) {
       for (const id of targets) {
@@ -308,8 +372,8 @@ function restoreBackup({ catalog, stateDir, appTasksDir, backupDir, targets = nu
     const skippedServer = [];
     const skippedOther = [];
     const chosen = manifest.entries.filter((e) => {
-      if (!C.ID_RE.test(String(e.id)) || !known.has(e.id)) throw new Error(`목록에 없는 id: ${e.id}`);
-      const mode = known.get(e.id).mode;
+      if (!C.ID_RE.test(String(e.id)) || (!known.has(e.id) && !deprecated.has(e.id))) throw new Error(`목록에 없는 id: ${e.id}`);
+      const mode = modeOf(e.id);
       if (targets) { if (!targets.includes(e.id)) { skippedOther.push(e.id); return false; } return true; }
       if (mode === 'server-stopped' && !includeServer) { skippedServer.push(e.id); return false; }
       return true;
@@ -322,7 +386,9 @@ function restoreBackup({ catalog, stateDir, appTasksDir, backupDir, targets = nu
       const buf = fs.readFileSync(src);
       if (C.sha256(buf) !== e.sha256 || buf.length !== e.originalBytes) throw new Error(`SHA-256 불일치: ${e.id}`);
       const dst = appSkillPath(appTasksDir, e.id);
-      return { id: e.id, mode: known.get(e.id).mode, buf, dst, cur: readOptionalBuf(dst) };
+      // 멈출 Windows 실행기 — 그 id 자신(목록에 있을 때)과 그 id를 공용 원본으로 쓰는 줄기들.
+      const runners = [...(known.has(e.id) && known.get(e.id).mode === 'local-rotate' ? [e.id] : []), ...(succ.get(e.id) || [])];
+      return { id: e.id, mode: modeOf(e.id), deprecated: !known.has(e.id), runners, buf, dst, cur: readOptionalBuf(dst) };
     });
 
     // local-rotate 대상의 작업 잠금을 모두 잡는다. 하나라도 돌고 있으면 아무것도 쓰지 않고 거절한다.
@@ -331,11 +397,13 @@ function restoreBackup({ catalog, stateDir, appTasksDir, backupDir, targets = nu
     try {
       for (const r of ready) {
         if (r.mode !== 'local-rotate') continue;
-        const lock = lockImpl(path.join(stateDir, 'locks', `task-${r.id}.lock.sqlite`), { 기다림ms: 0 });
-        if (lock.busy) {
-          throw codedError('TASK_RUNNING', `${r.id}가 지금 Windows 예약으로 돌고 있어 되돌리지 않는다 — 회차가 끝난 뒤 다시 하라`);
+        for (const rid of r.runners) {
+          const lock = lockImpl(path.join(stateDir, 'locks', `task-${rid}.lock.sqlite`), { 기다림ms: 0 });
+          if (lock.busy) {
+            throw codedError('TASK_RUNNING', `${rid}가 지금 Windows 예약으로 돌고 있어 되돌리지 않는다 — 회차가 끝난 뒤 다시 하라`);
+          }
+          locks.push(lock);
         }
-        locks.push(lock);
       }
     } catch (e) {
       releaseLocks();
@@ -355,12 +423,16 @@ function restoreBackup({ catalog, stateDir, appTasksDir, backupDir, targets = nu
       for (const r of ready) {
         try {
           if (r.mode === 'local-rotate') {
-            const flag = C.assertSafeChildPath(stateDir, [`restored-${r.id}.flag`]);
-            if (!fs.existsSync(flag)) {
-              writeImpl(flag, `restored ${now.toISOString()}\n`, { acl });
-              createdFlags.set(r.id, flag);
+            // 그 id(공용 원본이면 그 id도)와 이어받은 줄기들의 restored 정지 파일 — 앱과 줄기가 함께 돌지 않게.
+            for (const fid of [...new Set([r.id, ...r.runners])]) {
+              const flag = C.assertSafeChildPath(stateDir, [`restored-${fid}.flag`]);
+              if (!fs.existsSync(flag)) {
+                writeImpl(flag, `restored ${now.toISOString()}\n`, { acl });
+                if (!createdFlags.has(r.id)) createdFlags.set(r.id, []);
+                createdFlags.get(r.id).push(flag);
+              }
             }
-            disabled.push(r.id);
+            for (const rid of r.runners) if (!disabled.includes(rid)) disabled.push(rid);
           }
           // 백업 때 읽은 앱 파일(r.cur)이 그새 바뀌었으면 덮지 않는다(GC4).
           const curNow = readOptionalBuf(appSkillPath(appTasksDir, r.id));
@@ -376,7 +448,9 @@ function restoreBackup({ catalog, stateDir, appTasksDir, backupDir, targets = nu
           const rolledBack = [];
           for (const x of ready) {
             if (done.has(x.id) || !createdFlags.has(x.id)) continue;
-            try { fs.unlinkSync(createdFlags.get(x.id)); rolledBack.push(x.id); } catch (u) { if (u && u.code === 'ENOENT') rolledBack.push(x.id); }
+            let ok = true;
+            for (const f of createdFlags.get(x.id)) { try { fs.unlinkSync(f); } catch (u) { if (!u || u.code !== 'ENOENT') ok = false; } }
+            if (ok) rolledBack.push(x.id);
           }
           throw codedError(e && e.code === 'APP_CHANGED_DURING_RESTORE' ? e.code : 'RESTORE_PARTIAL', `${r.id} 원복 중 실패: ${e.message} — 원복을 마친 대상: ${restored.join(', ') || '없음'}, 거둔 restored 정지 파일: ${rolledBack.join(', ') || '없음'}`, {
             succeeded: restored, failedId: r.id, rolledBack, cause: e, preRestoreBackup: preBackup,
@@ -395,31 +469,55 @@ function restoreBackup({ catalog, stateDir, appTasksDir, backupDir, targets = nu
  * --켜기 <id>는 원복 상태이거나 앱 예약이 살아 있거나 정본이 멀쩡하지 않으면 거절한다(앱과 이중 실행 방지, GB3 · CB6).
  */
 function setDisabled({ catalog, stateDir, appTasksDir, id, on, now = new Date(), acl = {} }) {
+  // 공용 원본 id(deprecatedIds 가운데 local-rotate 줄기의 skillFrom · 예: origin-build)도 --끄기 · --켜기로 다룬다(r2 P1-10) —
+  // disabled-<원본>.flag 하나가 두 줄기를 함께 멈추므로, 사람이 그 파일을 만들고 지울 길이 있어야 한다.
+  let task = null;
+  let shared = null;
   if (id) {
     const f = C.findRotateTask(catalog, id);
-    if (f.error) throw new Error(`${f.error}: ${id}`);
+    if (f.error) {
+      const succ = f.error === 'UNKNOWN_ID' && C.deprecatedIdsOf(catalog).includes(id) ? (sharedSuccessors(catalog).get(id) || []) : [];
+      if (!succ.length) throw new Error(`${f.error}: ${id}`);
+      shared = succ;
+    } else task = f.task;
   }
   const file = id ? C.disabledFlagPath(stateDir, id) : path.join(stateDir, 'disabled.flag');
   if (on) {
     C.ensurePrivateDir(stateDir, acl);
     C.writeFileAtomic(file, `disabled ${now.toISOString()}\n`, { acl });
-    return { file, disabled: true };
+    return { file, disabled: true, ...(shared ? { shared: true, sharedFor: shared } : {}) };
   }
   if (id) {
     const why = [];
-    if (fs.existsSync(C.restoredFlagPath(stateDir, id))) why.push('원복 상태(restored 정지 파일)');
+    // 공용 원본(skillFrom)을 쓰는 줄기는 그 원본 id의 원복 정지 · 앱 예약 · 정본도 본다. 공용 원본 자체는 그 id 하나만 본다.
+    const ids = task && task.skillFrom ? [id, task.skillFrom] : [id];
+    if (ids.some((x) => fs.existsSync(C.restoredFlagPath(stateDir, x)))) why.push('원복 상태(restored 정지 파일)');
     if (appTasksDir) {
-      const app = readOptionalBuf(appSkillPath(appTasksDir, id));
-      if (app && app.toString('utf8').trim() && !C.isStoppedStub(app.toString('utf8'))) why.push('앱 예약이 아직 살아 있음');
+      for (const x of ids) {
+        const app = readOptionalBuf(appSkillPath(appTasksDir, x));
+        if (app && app.toString('utf8').trim() && !C.isStoppedStub(app.toString('utf8'))) { why.push('앱 예약이 아직 살아 있음'); break; }
+      }
     }
-    const v = C.validateCanonicalSkill(canonSkillPath(stateDir, id));
+    const v = C.validateCanonicalSkill(canonSkillPath(stateDir, shared ? id : (C.skillIdOf(task) || id)));
     if (!v.ok) why.push(`정본 이상(${v.error})`);
     if (why.length) {
       throw codedError('ENABLE_REFUSED', `${id}: ${why.join(' · ')} — 원복 상태이거나 앱 예약이 활성 상태라 --실행으로 먼저 이관해야 한다`);
     }
   }
   try { fs.unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  return { file, disabled: false };
+  const out = { file, disabled: false, ...(shared ? { shared: true, sharedFor: shared } : {}) };
+  // 줄기를 켰는데 공용 원본의 사람 정지(disabled-<skillFrom>.flag)가 남아 있으면 조용히 성공하지 않고 알린다(r2 P1-10).
+  if (task && task.skillFrom) {
+    const st = C.getDisabledState(stateDir, id, task);
+    if (st.disabled) {
+      out.stillBlockedBy = st.reason;
+      out.inheritedDisabled = st.reason !== `disabled-${id}.flag` && st.reason !== `restored-${id}.flag` && st.reason !== 'disabled.flag';
+      out.warning = st.reason === `disabled-${task.skillFrom}.flag`
+        ? `INHERITED_DISABLED: ${id}는 공용 원본 정지(${st.reason})가 남아 아직 멈춰 있다 — 이관.js --켜기 ${task.skillFrom}로 해제한다`
+        : `${id}는 ${st.reason} 때문에 아직 멈춰 있다`;
+    }
+  }
+  return out;
 }
 
 function statusReport({ catalog, stateDir, appTasksDir }) {
@@ -442,8 +540,13 @@ function statusReport({ catalog, stateDir, appTasksDir }) {
         id: t.id,
         mode: t.mode,
         app: unsafe || (app ? (C.isStoppedStub(app.toString('utf8')) ? 'stub' : 'original') : 'missing'),
-        canonical: rotate ? C.validateCanonicalSkill(path.join(stateDir, 'skills', t.id, 'SKILL.md')).ok : undefined,
-        disabled: rotate ? fs.existsSync(C.disabledFlagPath(stateDir, t.id)) : undefined,
+        canonical: rotate ? C.validateCanonicalSkill(path.join(stateDir, 'skills', C.skillIdOf(t), 'SKILL.md')).ok : undefined,
+        // 정지 여부는 실행기와 같은 판정(getDisabledState · 공용 원본 승계 포함)이다(r2 P1-10).
+        ...(rotate ? (() => {
+          const st = C.getDisabledState(stateDir, t.id, t);
+          const own = [`disabled-${t.id}.flag`, `restored-${t.id}.flag`, 'disabled.flag'];
+          return { disabled: st.disabled, disabledReason: st.reason, inheritedDisabled: Boolean(st.reason) && !own.includes(st.reason) };
+        })() : { disabled: undefined }),
         restored: rotate ? fs.existsSync(C.restoredFlagPath(stateDir, t.id)) : undefined,
         last: state.tasks[t.id] || null,
       };
@@ -505,6 +608,7 @@ function print(r, json) {
     if (r.stillDisabled?.length) console.log(`경고: 사람이 --끄기로 끈 실행기는 그대로 꺼져 있다: ${r.stillDisabled.join(', ')} (켜려면 --켜기 <id>)`);
     if (r.cmd === 'apply') console.log('다음 단계: powershell -NoProfile -ExecutionPolicy Bypass -File tools\\클로드예약\\예약설치.ps1 -Apply 로 Windows 예약을 등록 · 갱신한다.');
   } else console.log(JSON.stringify(r, null, 2));
+  if (r.stillBlockedBy) console.log(`경고: ${r.warning || `아직 ${r.stillBlockedBy} 때문에 멈춰 있다`}`);
   if (r.cmd === 'restore' && r.disabled?.length) {
     console.log(`앱과 겹치지 않게 Windows 실행기를 restored 정지 파일로 껐다: ${r.disabled.join(', ')} (다시 옮기려면 --실행, 예약까지 지우려면 예약설치.ps1 -Remove -Only <id>)`);
   }
@@ -526,6 +630,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  planMigration, runMigration, restoreBackup, setDisabled, statusReport, parseArgs, run,
+  planMigration, runMigration, restoreBackup, setDisabled, statusReport, parseArgs, run, sharedSuccessors,
   readOptionalBuf, checkScheduledTasks, actionRunsTask, queryWindowsScheduledTasks,
 };

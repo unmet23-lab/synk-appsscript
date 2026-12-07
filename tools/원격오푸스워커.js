@@ -4,8 +4,14 @@
  * 원격 오푸스 워커 — `claude -p`를 이 PC 대신 일꾼 서버(synk-worker-1, 32코어 리눅스)에서 돌리고, 바뀐 파일만 안전하게 되받는다.
  *
  *   node tools/원격오푸스워커.js [--점검 [--json]] [--model <모델>] [--지시문 <파일>] [--작업폴더 <경로>] [--100포함]
- *                                [--로컬대체] [--유지] [--시간한도 <초>] [-- <claude 인자...>]
+ *                                [--로컬대체] [--유지] [--시간한도 <초>] [--슬롯 <N> | --슬롯범위 <시작-끝>] [-- <claude 인자...>]
  *                                [--크레딧 | --구독만] [--크레딧임박일 <0..31>]
+ *   --슬롯범위: 8슬롯 서버에서 그 범위(예: 1-2 · 3-4 · 5-8) 안의 슬롯만 잡는다. 범위 안이 모두 쓰는 중이면 다른 범위를 침범하지 않고 기다리다 끝낸다.
+ *              주지 않으면 SYNK_REMOTE_SLOT_RANGE가 기본이다(--슬롯과 함께 주거나 같은 옵션을 두 번 주면 종료 2). --시간한도를 주지 않으면 SYNK_REMOTE_TIMEOUT_SEC가 기본이다.
+ *              SYNK_REMOTE_ALLOWED_SLOT_RANGE(2트랙 예약이 건다)가 있으면 그 범위가 강제 상한이다 — 밖의 --슬롯 · --슬롯범위는 종료 2, 인자를 빼면 그 범위다.
+ *              아무것도 없으면(실시간 호출) 2트랙 예약 몫(1~4)을 침범하지 않게 실시간 몫 5-8이 기본이다(8슬롯이 준비되지 않았으면 예전 단일 슬롯으로 돈다).
+ *   자기 교착: 로컬 오푸스워커(지휘관)가 넘긴 SYNK_OPUS_PARENT_LEASE_KEY · _ID의 임대가 남은 후보의 유일한 점유자면 900초 기다리지 않고 곧바로
+ *              SELF_PARENT_LEASE_DEADLOCK으로 끝낸다(종료 1 · 이 PC에서 대신 돌지도 않는다).
  *   --로컬대체: 지시문을 보내기 전에 서버를 쓸 수 없으면 이 PC의 tools/오푸스워커.js로 대신 돈다(없으면 종료 1).
  *
  * 무료 API 크레딧 3단계(tools/오푸스워커.js와 같은 정책 · tools/lib/오푸스워커크레딧.js): 차례는 [임박 키 → 구독 계정 → 나머지 키]이고,
@@ -444,10 +450,10 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
 
 // ── 인자 ─────────────────────────────────────────────────────────────
 // 값을 받는 인자 바로 뒤의 낱말은 값이다(--지시문 --json 같은 모양을 잘못 떼지 않는다).
-const 값받는인자 = new Set(['--model', '--지시문', '--작업폴더', '--시간한도', '--슬롯', '--크레딧임박일']);
+const 값받는인자 = new Set(['--model', '--지시문', '--작업폴더', '--시간한도', '--슬롯', '--슬롯범위', '--크레딧임박일']);
 
 function 인자읽기(argv) {
-  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 점검: false, json: false, 로컬대체: false, 유지: false, 시간한도: 기본시간한도초, 슬롯: null,
+  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 점검: false, json: false, 로컬대체: false, 유지: false, 시간한도: 기본시간한도초, 슬롯: null, 슬롯범위: null,
     크레딧: false, 구독만: false, 크레딧임박일: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -465,14 +471,20 @@ function 인자읽기(argv) {
       const 초 = Number(값());
       if (!Number.isInteger(초) || 초 < 60 || 초 > 21600) throw new 인자오류('--시간한도는 60~21600 사이의 정수(초)여야 한다');
       옵션.시간한도 = 초;
+      옵션.시간한도명시 = true;
     } else if (a === '--슬롯') {
+      if (옵션.슬롯 != null) throw new 인자오류('--슬롯을 두 번 줄 수 없다(하나만 준다)');
       const v = 값();
       try { 옵션.슬롯 = 슬롯번호확인(v); } catch { throw new 인자오류(`--슬롯은 1~${최대슬롯수} 사이의 정수여야 한다`); }
+    } else if (a === '--슬롯범위') {
+      if (옵션.슬롯범위) throw new 인자오류('--슬롯범위를 두 번 줄 수 없다(하나만 준다)');
+      옵션.슬롯범위 = 슬롯범위읽기(값(), '--슬롯범위');
     } else if (a === '--크레딧' || a === '--크레딧만') 옵션.크레딧 = true;
     else if (a === '--구독만' || a === '--크레딧안씀') 옵션.구독만 = true;
     else if (a === '--크레딧임박일') { const v = 값(); try { 옵션.크레딧임박일 = 무료크레딧.임박일값(v); } catch (e) { throw new 인자오류(e.message); } }
     else throw new 인자오류(`모르는 인자: ${a}`);
   }
+  if (옵션.슬롯 != null && 옵션.슬롯범위) throw new 인자오류('--슬롯과 --슬롯범위는 함께 쓰지 않는다(하나만 준다)');
   if (옵션.json && !옵션.점검) throw new 인자오류('--json은 --점검과 함께 쓴다');
   if (옵션.크레딧 && 옵션.구독만) throw new 인자오류('--크레딧과 --구독만은 함께 쓸 수 없다');
   if (옵션.크레딧 && 무료크레딧.페이블인가(옵션.model)) throw new 인자오류('Fable 모델은 API 크레딧으로 돌리지 않는다(--크레딧과 함께 쓸 수 없다)');
@@ -484,6 +496,61 @@ function 인자읽기(argv) {
   return 옵션;
 }
 
+/**
+ * 슬롯 범위 글(「시작-끝」 · 예: 1-2, 3-4, 5-8)을 { 시작, 끝 }으로 읽는다. 1 <= 시작 <= 끝 <= 최대슬롯수가 아니면 인자오류(종료 2).
+ * 한 슬롯만이면 「3」이나 「3-3」도 받는다.
+ */
+function 슬롯범위읽기(글, 이름 = '--슬롯범위') {
+  const m = /^\s*([1-9]\d*)\s*(?:-\s*([1-9]\d*)\s*)?$/.exec(String(글 ?? ''));
+  const 시작 = m ? Number(m[1]) : NaN, 끝 = m ? Number(m[2] ?? m[1]) : NaN;
+  if (!m || !(시작 >= 1 && 시작 <= 끝 && 끝 <= 최대슬롯수)) throw new 인자오류(`${이름}는 「시작-끝」(1 <= 시작 <= 끝 <= ${최대슬롯수}) 꼴이어야 한다: ${글}`);
+  return { 시작, 끝 };
+}
+/** 범위 안의 슬롯 번호들(차례대로). */
+const 범위슬롯들 = 범위 => Array.from({ length: 범위.끝 - 범위.시작 + 1 }, (_, i) => 범위.시작 + i);
+/** 실시간 호출(인자 · 환경변수 없음)의 기본 슬롯 풀 — 1~4는 origin-build 2트랙 예약 몫(1-2 SHIFT · 3-4 엔터)이라 침범하지 않는다. */
+const 실시간기본범위 = Object.freeze({ 시작: 5, 끝: 8 });
+const 범위글 = r => `${r.시작}-${r.끝}`;
+const 환경범위 = (env, 이름) => {
+  const v = env?.[이름];
+  return v == null || String(v).trim() === '' ? null : 슬롯범위읽기(v, 이름);
+};
+/**
+ * 슬롯 범위를 정한다(종료 2 오류는 인자오류).
+ * - SYNK_REMOTE_ALLOWED_SLOT_RANGE(2트랙 예약이 건 강제 상한)가 있으면 명시 --슬롯 · --슬롯범위 · SYNK_REMOTE_SLOT_RANGE가 그 밖이면 거절하고, 모두 없으면 그 범위를 쓴다(P1-15).
+ * - 명시 인자가 없으면 SYNK_REMOTE_SLOT_RANGE를 기본 범위로 쓴다 — --슬롯범위가 늘 이기고, --슬롯을 직접 주면 환경변수 범위는 보지 않는다.
+ * - 아무것도 없으면 실시간 몫 5-8(슬롯범위기본: true — 8슬롯이 준비되지 않았거나 임대 장부가 없으면 예전 단일 슬롯으로 돈다).
+ * 환경변수 글이 잘못됐으면 인자오류 — 다른 줄기의 슬롯을 침범하지 않게 조용히 넘기지 않는다.
+ */
+function 슬롯범위정하기(옵션, env = process.env) {
+  const 허용 = 환경범위(env, 'SYNK_REMOTE_ALLOWED_SLOT_RANGE');
+  const 안 = r => !허용 || (r.시작 >= 허용.시작 && r.끝 <= 허용.끝);
+  if (옵션.슬롯 != null) {
+    if (!안({ 시작: 옵션.슬롯, 끝: 옵션.슬롯 })) throw new 인자오류(`--슬롯 ${옵션.슬롯}은 이 예약의 허용 슬롯 범위(SYNK_REMOTE_ALLOWED_SLOT_RANGE=${범위글(허용)}) 밖이다`);
+    return 옵션;
+  }
+  if (옵션.슬롯범위) {
+    if (!안(옵션.슬롯범위)) throw new 인자오류(`--슬롯범위 ${범위글(옵션.슬롯범위)}는 이 예약의 허용 슬롯 범위(SYNK_REMOTE_ALLOWED_SLOT_RANGE=${범위글(허용)})를 벗어난다`);
+    return 옵션;
+  }
+  const 환경 = 환경범위(env, 'SYNK_REMOTE_SLOT_RANGE');
+  if (환경) {
+    if (!안(환경)) throw new 인자오류(`SYNK_REMOTE_SLOT_RANGE=${범위글(환경)}는 허용 슬롯 범위(SYNK_REMOTE_ALLOWED_SLOT_RANGE=${범위글(허용)})를 벗어난다`);
+    return { ...옵션, 슬롯범위: 환경 };
+  }
+  if (허용) return { ...옵션, 슬롯범위: 허용 };
+  return { ...옵션, 슬롯범위: { ...실시간기본범위 }, 슬롯범위기본: true };
+}
+/** --시간한도를 주지 않았으면 SYNK_REMOTE_TIMEOUT_SEC(60~21600초)를 기본으로 쓴다. 잘못된 값은 인자오류(종료 2). */
+function 시간한도정하기(옵션, env = process.env) {
+  if (옵션.시간한도명시) return 옵션;
+  const v = env?.SYNK_REMOTE_TIMEOUT_SEC;
+  if (v == null || String(v).trim() === '') return 옵션;
+  const 초 = Number(String(v).trim());
+  if (!Number.isInteger(초) || 초 < 60 || 초 > 21600) throw new 인자오류(`SYNK_REMOTE_TIMEOUT_SEC는 60~21600 사이의 정수(초)여야 한다: ${v}`);
+  return { ...옵션, 시간한도: 초 };
+}
+
 /** 이 PC에서 대신 돌 때 넘길 인자 — 원격에만 뜻이 있는 것을 뺀다(값을 받는 인자는 값까지). `--` 뒤는 그대로 둔다. */
 function 로컬인자(argv) {
   const 끝 = argv.indexOf('--');
@@ -491,7 +558,7 @@ function 로컬인자(argv) {
   const 남김 = [];
   for (let i = 0; i < 앞.length; i++) {
     const 조각 = 값받는인자.has(앞[i]) ? 앞.slice(i, i + 2) : [앞[i]];
-    if (!['--로컬대체', '--유지', '--시간한도', '--슬롯'].includes(앞[i])) 남김.push(...조각);
+    if (!['--로컬대체', '--유지', '--시간한도', '--슬롯', '--슬롯범위'].includes(앞[i])) 남김.push(...조각);
     i += 조각.length - 1;
   }
   return [...남김, ...(끝 < 0 ? [] : argv.slice(끝))];
@@ -1346,7 +1413,9 @@ const 잠금명령 = (작업ID, 대기초 = 잠금대기초, 자리 = {}) => ['s
 const 멀티슬롯잠금명령 = (작업ID, 대기초 = 잠금대기초, 자리 = {}) => {
   ID확인(작업ID);
   const 원하는 = 자리.슬롯 == null ? null : 슬롯번호확인(자리.슬롯);
-  const 후보 = 원하는 ? String(원하는) : Array.from({ length: 최대슬롯수 }, (_, i) => i + 1).join(' ');
+  // --슬롯범위(자리.슬롯범위)를 주면 그 범위 안의 슬롯만 후보다 — 범위 안이 모두 쓰는 중이면 다른 범위를 침범하지 않고 대기초까지 기다리다 75로 끝낸다.
+  const 범위 = !원하는 && 자리.슬롯범위 ? 슬롯범위읽기(`${자리.슬롯범위.시작}-${자리.슬롯범위.끝}`) : null;
+  const 후보 = 원하는 ? String(원하는) : (범위 ? 범위슬롯들(범위) : Array.from({ length: 최대슬롯수 }, (_, i) => i + 1)).join(' ');
   return ['set -u', "trap '' PIPE HUP", 'umask 077', 원격PATH줄, `READY=${셸따옴(슬롯준비표식확인(자리.슬롯준비표식))}`,
     'if [ -f "$READY" ] && [ ! -L "$READY" ]; then',
     `SL=${셸따옴(슬롯잠금루트확인(자리.슬롯잠금루트))}; SJ=${셸따옴(슬롯작업루트확인(자리.슬롯작업루트))}; SA=${셸따옴(슬롯로그인루트확인(자리.슬롯인증루트))}`,
@@ -1404,7 +1473,8 @@ const 멀티슬롯잠금명령 = (작업ID, 대기초 = 잠금대기초, 자리 
     '[ ! -e "$LOCK_DIR/coding.dirty" ] || [ -e "$LL/coding.dirty" ] || echo "slot-$s" > "$LL/coding.dirty"',
     'exit 0',
     'fi',
-    원하는 ? 'echo "8 slots are not ready on the server" >&2; exit 90' : 'echo "@@SLOT legacy"',
+    // 명시 슬롯 · 범위는 단일 슬롯으로 내려가지 않는다(다른 줄기 몫 침범 금지). 실시간 기본 범위(범위기본)만 예전 단일 슬롯으로 돈다.
+    원하는 || (범위 && !자리.범위기본) ? 'echo "8 slots are not ready on the server" >&2; exit 90' : 'echo "@@SLOT legacy"',
     잠금명령(작업ID, 대기초, 자리),
   ].join('\n');
 };
@@ -1450,268 +1520,28 @@ function 비정상정리확인명령(죽은작업ID, 슬롯, 자리 = {}) {
     'echo "@@CLEAR"'].join('\n');
 }
 
-// ── 구독 계정 임대(account_leases) — 이 PC에서 동시에 도는 원격 작업들이 같은 계정의 OAuth 토큰을 함께 쓰지 않게 한다 ──
-// 사용자 전역 고정 DB(오푸스워커의 고정 파일과 같은 SQLite · --100포함이어도 같은 파일)에 둔다. 디스크의 .credentials.json 한 파일이 열쇠 하나다.
+// ── 구독 계정 임대(account_leases) — 이 PC에서 동시에 도는 로컬 · 원격 작업들이 같은 계정의 OAuth 토큰을 함께 쓰지 않게 한다 ──
+// 장부 코드는 로컬 워커(tools/오푸스워커.js)와 함께 쓰는 tools/lib/계정임대.cjs 한 곳에 있다(Wave 2C).
 // 잠금 차례는 늘 「서버 슬롯 → 계정」이다(GB3) — 계정은 슬롯을 쥔 뒤에만 빌리고, 빌릴 때 그 슬롯 번호를 한 INSERT로 함께 적는다(GB6).
-const 임대표만들기 = [
-  'CREATE TABLE IF NOT EXISTS account_leases (account_key TEXT PRIMARY KEY, alias TEXT NOT NULL, job_id TEXT NOT NULL, lease_id TEXT NOT NULL, pid INTEGER NOT NULL, host TEXT NOT NULL, slot INTEGER, acquired_at TEXT NOT NULL, heartbeat_at TEXT NOT NULL, proc_start TEXT)',
-  // 비정상 회수 이력은 (계정, 작업)마다 한 행이다(GA8 · CA3) — 앞 작업의 미확인 이력을 뒤 작업이 덮지 않는다.
-  'CREATE TABLE IF NOT EXISTS account_dirty (account_key TEXT NOT NULL, last_job_id TEXT NOT NULL, last_slot INTEGER, marked_at TEXT NOT NULL, PRIMARY KEY (account_key, last_job_id))',
-].join(';\n');
-const 다른호스트임대만료ms = 24 * 3600 * 1000;
+const { 계정열쇠, 프로세스살아있나, 프로세스시작시각조회, 시작시각ms, 내프로세스시작시각, 임대행낡음, 계정임대잡기, 남은사용가능계정있나,
+  임대유효확인, 임대슬롯기록, 임대심장, 계정임대풀기, 이력지우기, 임대비정상표시, 임대목록, 후보점유조회, 자기부모교착 } = require('./lib/계정임대.cjs');
 
 /** 무료 API 크레딧 키 후보를 계정 차례의 한 칸으로 — 단계 1(임박) · 3(나머지). 이름은 가린다. */
 const 크레딧후보 = (k, 단계) => ({ 이름: `API ${무료크레딧.가리기(k.이름)}`, configDir: null, folder: null, 크레딧: k, 단계 });
 
-/** 계정의 임대 열쇠 — 계정 폴더의 실제 경로(Windows는 소문자), 기본 폴더면 'default', 무료 API 크레딧 후보면 credit:<키 이름>. */
-const 계정열쇠 = 계정 => (계정?.크레딧 ? `credit:${계정.크레딧.이름}` : 계정?.configDir ? 경로정규화(계정.configDir) : 'default');
-
-/** 같은 PC의 프로세스가 살아 있는가(권한이 없어 신호를 못 보내도 살아 있는 것이다). */
-function 프로세스살아있나(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
-}
-
 /**
- * 프로세스 시작 시각 — Map(pid → 글). PID를 다른 프로세스가 다시 받았는지 가르는 데 쓴다(GB9).
- * 리눅스는 /proc/<pid>/stat의 22번째 칸(starttime)을 읽고, Windows는 PowerShell 한 번으로 모든 PID의 StartTime(UTC Ticks)을 읽는다.
- * 읽지 못한 PID는 맵에 없다(없는 프로세스이거나 권한이 없다). 그 밖의 OS는 빈 맵이다(시작 시각으로 가르지 않는다).
+ * 임대 DB 자리(검수 r4 병합 P1-1) — 로컬 오푸스워커.임대DB경로결정(env)을 그대로 쓴다. 구독 폴더가 없는 NO_ROTATE 환경에서도 로컬과 같은
+ * 공용 임대 DB(SYNK_OPUS_WORKER_STATE → 구독 폴더 → 홈 대체)를 보므로 원격이 단일 슬롯으로 빠지거나 --슬롯범위를 거절하지 않는다.
+ * 예외는 SYNK_OPUS_NO_LEASE=1과 명시 시험 격리(주입한 오푸스 도구가 고정파일경로를 따로 줄 때)뿐이다.
  */
-function 프로세스시작시각조회(pids) {
-  const 맵 = new Map();
-  const 목록 = [...new Set((pids || []).filter(p => Number.isInteger(p) && p > 0))];
-  if (!목록.length) return 맵;
-  if (process.platform === 'linux') {
-    for (const p of 목록) {
-      try {
-        const s = fs.readFileSync(`/proc/${p}/stat`, 'utf8');
-        const 칸 = s.slice(s.lastIndexOf(')') + 2).split(' ');
-        if (칸[19]) 맵.set(p, 칸[19]);
-      } catch { /* 없다 */ }
-    }
-  } else if (process.platform === 'win32') {
-    const 글 = `@(${목록.join(',')}) | ForEach-Object { try { "$_=$((Get-Process -Id $_ -ErrorAction Stop).StartTime.ToUniversalTime().Ticks)" } catch {} }`;
-    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 글], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
-    for (const 줄 of String(r.stdout || '').split(/\r?\n/)) {
-      const m = /^(\d+)=(\d+)$/.exec(줄.trim());
-      if (m) 맵.set(Number(m[1]), m[2]);
-    }
-  }
-  return 맵;
-}
-let 클럭틱캐시;
-/** 리눅스 /proc의 jiffies 단위(CLK_TCK) — 처음 한 번만 읽고, 못 읽으면 100이다. */
-function 클럭틱() {
-  if (클럭틱캐시 === undefined) {
-    const n = Number(String(spawnSync('getconf', ['CLK_TCK'], { encoding: 'utf8', timeout: 5000 }).stdout || '').trim());
-    클럭틱캐시 = Number.isInteger(n) && n > 0 ? n : 100;
-  }
-  return 클럭틱캐시;
-}
-/**
- * 프로세스시작시각조회가 준 값(리눅스 jiffies · Windows UTC Ticks)을 UTC 밀리초 epoch로 바꾼다(GA11). 못 바꾸면 null.
- * Windows Ticks는 0001-01-01 기준 100ns 단위다. 리눅스는 /proc/stat의 btime(부팅 시각 초) + starttime / CLK_TCK다.
- */
-function 시작시각ms(값, 플랫폼 = process.platform) {
-  if (!/^\d+$/.test(String(값 ?? ''))) return null;
-  if (플랫폼 === 'win32') return Number((BigInt(값) - 621355968000000000n) / 10000n);
-  if (플랫폼 === 'linux') {
-    try {
-      const btime = Number(/^btime (\d+)$/m.exec(fs.readFileSync('/proc/stat', 'utf8'))?.[1]);
-      return Number.isFinite(btime) && btime > 0 ? Math.round((btime + Number(값) / 클럭틱()) * 1000) : null;
-    } catch { return null; }
-  }
-  return null;
-}
-let 내시작캐시;
-/** 이 프로세스의 시작 시각(다른 프로세스가 프로세스시작시각조회로 읽는 값과 같은 꼴) — 처음 한 번만 읽는다. 못 읽으면 null. */
-function 내프로세스시작시각() {
-  if (내시작캐시 === undefined) 내시작캐시 = 프로세스시작시각조회([process.pid]).get(process.pid) ?? null;
-  return 내시작캐시;
-}
-
-/**
- * 임대 행이 낡았는가(회수해도 되는가).
- * 다른 PC의 행: heartbeat가 24시간을 넘었을 때만. 이 PC의 행: 그 PID가 죽었거나, 다른 프로세스가 그 PID를 다시 받았을 때만(GB9 · CB4) —
- * heartbeat가 오래돼도(절전 · 긴 동기 SSH) 살아 있는 작업의 임대는 빼앗지 않는다(Fable P0 #2).
- * 내 PID와 같은 행은 시작 시각이 내 것과 다르면(앞서 죽은 프로세스의 PID를 내가 받았다) 곧바로 낡았다.
- * 산 프로세스인데 시작 시각을 읽지 못했으면(권한) 살아 있는 것으로 둔다 — 산 작업의 임대를 빼앗지 않는 쪽을 고른다.
- * proc_start가 없는 예전 행도 그 PID의 지금 시작 시각이 빌린 때(acquired_at)보다 5초 넘게 뒤면 PID를 다시 받은 것이라 곧바로 낡았다(GA11).
- */
-const 재사용여유ms = 5000;
-function 임대행낡음(행, { host, 지금, 살아있나, 시작맵, 내시작 }) {
-  if (행.host !== host) return !(지금 - Date.parse(행.heartbeat_at) <= 다른호스트임대만료ms);
-  const pid = Number(행.pid);
-  if (pid === process.pid) return Boolean(내시작) && 행.proc_start !== 내시작;
-  if (!살아있나(pid)) return true;
-  if (!시작맵.has(pid)) return false;
-  if (행.proc_start) return 시작맵.get(pid) !== 행.proc_start;
-  const 시작 = 시작시각ms(시작맵.get(pid)), 빌린때 = Date.parse(행.acquired_at);
-  return 시작 != null && Number.isFinite(빌린때) && 시작 > 빌린때 + 재사용여유ms;
-}
-/** 내 PID와 같은 같은 PC의 행이 있는가(그때만 내 시작 시각을 읽는다 — Windows는 PowerShell을 띄운다). */
-const 내시작필요 = (행들, host) => 행들.some(r => r.host === host && Number(r.pid) === process.pid);
-/** 같은 PC의 살아 있는 다른 PID들(시작 시각을 읽어 견줄 것) — proc_start가 없는 예전 행도 빌린 때와 견준다(GA11). */
-const 견줄PID들 = (행들, host, 살아있나) => 행들.filter(r => r.host === host && Number(r.pid) !== process.pid && 살아있나(Number(r.pid))).map(r => Number(r.pid));
-
-/** 임대 DB 자리 — 사용자 전역 고정 파일(예전 JSON이면 옆의 .sqlite). 고정 파일을 쓰지 않는 환경이면 null(이때는 단일 슬롯으로만 돈다 · GB2). */
 function 임대DB자리(오푸스, env) {
-  const 파일 = 오푸스.고정파일경로(env);
-  return 파일 ? 고정DB파일(파일) : null;
-}
-
-function 임대DB열기(db파일) {
-  fs.mkdirSync(path.dirname(db파일), { recursive: true });
-  const db = new DatabaseSync(db파일);
-  db.exec('PRAGMA busy_timeout = 5000;');
-  return db;
-}
-/**
- * 예전 판의 표(proc_start 열이 없다)는 같은 잠금 안에서 열을 더한다(행은 그대로 둔다).
- * 계정마다 한 행이던 예전 account_dirty(account_key PRIMARY KEY)는 같은 잠금 안에서 (account_key, last_job_id) 기본 키 표로 옮긴다(GA8 · CA3).
- */
-function 임대표맞추기(db) {
-  db.exec(임대표만들기);
-  if (!db.prepare('PRAGMA table_info(account_leases)').all().some(c => c.name === 'proc_start')) db.exec('ALTER TABLE account_leases ADD COLUMN proc_start TEXT');
-  if (db.prepare('PRAGMA table_info(account_dirty)').all().filter(c => Number(c.pk) > 0).length === 1) {
-    db.exec('ALTER TABLE account_dirty RENAME TO account_dirty_old');
-    db.exec(임대표만들기);
-    db.exec('INSERT OR IGNORE INTO account_dirty (account_key, last_job_id, last_slot, marked_at) SELECT account_key, last_job_id, last_slot, marked_at FROM account_dirty_old');
-    db.exec('DROP TABLE account_dirty_old');
+  if (env?.SYNK_OPUS_NO_LEASE === '1') return null;
+  if (오푸스 && typeof 오푸스.고정파일경로 === 'function' && 오푸스.고정파일경로 !== 기본오푸스.고정파일경로) {
+    const 파일 = 오푸스.고정파일경로(env);
+    return 파일 ? 고정DB파일(파일) : null;
   }
-}
-/** 쓰기 잠금(BEGIN IMMEDIATE) 안에서 fn(db)을 돌린다. */
-function 임대바꾸기(db파일, fn) {
-  const db = 임대DB열기(db파일);
-  try {
-    db.exec('BEGIN IMMEDIATE');
-    임대표맞추기(db);
-    const 결과 = fn(db);
-    db.exec('COMMIT');
-    return 결과;
-  } catch (e) {
-    try { db.exec('ROLLBACK'); } catch { /* 이미 되돌려졌다 */ }
-    throw e;
-  } finally { db.close(); }
-}
-/** 읽기만 한다 — 파일이나 표가 없으면 빈 목록. 열거나 읽지 못하면 던진다(GB2 · fail-closed). */
-function 임대행읽기(db파일) {
-  if (!fs.existsSync(db파일)) return [];
-  const db = new DatabaseSync(db파일);
-  try {
-    db.exec('PRAGMA busy_timeout = 5000;');
-    if (!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'account_leases'").get()) return [];
-    const 열 = new Set(db.prepare('PRAGMA table_info(account_leases)').all().map(c => c.name));
-    return db.prepare(`SELECT account_key, alias, job_id, lease_id, pid, host, slot, acquired_at, heartbeat_at, ${열.has('proc_start') ? 'proc_start' : 'NULL AS proc_start'} FROM account_leases ORDER BY acquired_at`).all();
-  } finally { db.close(); }
-}
-
-/**
- * account_dirty에 남긴다 — (계정, 작업)마다 한 행이라 다른 작업의 미확인 이력을 덮지 않는다(GA8 · CA3).
- * 같은 작업의 이력을 다시 남기면 슬롯이 적힌 것은 그대로 두고 때만 바꾼다(GB4).
- */
-const 이력남기기 = (db, 열쇠, 작업ID, 슬롯, 때) => db.prepare(
-  'INSERT INTO account_dirty (account_key, last_job_id, last_slot, marked_at) VALUES (?, ?, ?, ?) ON CONFLICT(account_key, last_job_id) DO UPDATE SET '
-  + 'last_slot = COALESCE(excluded.last_slot, account_dirty.last_slot), marked_at = excluded.marked_at').run(열쇠, 작업ID, 슬롯 ?? null, 때);
-/** 그 계정의 미확인 비정상 회수 이력 모두(남긴 차례) — [{ last_job_id, last_slot, marked_at }]. */
-const 이력조회 = (db, 열쇠) => db.prepare('SELECT last_job_id, last_slot, marked_at FROM account_dirty WHERE account_key = ? ORDER BY marked_at, last_job_id').all(열쇠).map(r => ({ ...r }));
-
-/**
- * 후보목록(차례 순서 · 고정 계정이 맨 앞) 가운데 아무 작업도 빌리지 않은 첫 계정을 원자적으로 빌린다 — { 계정, 열쇠, leaseId, 건너뛴점유, 비정상회수이력 }.
- * 슬롯(서버 슬롯 번호 · 0은 단일 슬롯)은 이 INSERT에서 함께 적는다(GB6). 모두 다른 살아 있는 작업이 빌려 쓰고 있으면 { 계정: null, 건너뛴점유 }.
- * 낡은 임대(임대행낡음)는 회수해 account_dirty에 남긴다(Fable P1 #3 — 그 작업의 서버 슬롯이 아직 정리 중일 수 있다).
- * 시작 시각 조회(Windows는 PowerShell)는 쓰기 잠금을 잡기 전에 한다 — 잠금을 오래 쥐지 않는다.
- * 그래서 잠금 안에서 다시 읽은 행이 그 전에 읽은 행(lease_id)에 없으면(그 사이 새로 커밋된 임대) 낡은 시작맵으로 판정하지 않고 살아 있는 것으로 둔다(GA2).
- */
-function 계정임대잡기(db파일, { 후보목록, 작업ID, 슬롯 = null, host = os.hostname(), pid = process.pid, 지금 = new Date(), 살아있나 = 프로세스살아있나,
-  시작시각조회 = 프로세스시작시각조회, 내시작: 준내시작 = undefined }) {
-  const 앞행 = 임대행읽기(db파일);
-  const 이PC = host === os.hostname();
-  const 내시작 = 준내시작 !== undefined ? 준내시작 : 내시작필요(앞행, host) || (이PC && pid === process.pid) ? 내프로세스시작시각() : null;
-  const 찾을 = 견줄PID들(앞행, host, 살아있나);
-  const 남의PID = 이PC && pid !== process.pid;
-  const 시작맵 = 찾을.length || 남의PID ? 시작시각조회([...찾을, ...(남의PID ? [pid] : [])]) : new Map();
-  const 넣을시작 = !이PC ? null : pid === process.pid ? 내시작 : (시작맵.get(pid) ?? null);
-  const 사전집합 = new Set(앞행.map(r => r.lease_id));
-  return 임대바꾸기(db파일, db => {
-    const 때 = 지금.toISOString();
-    for (const 행 of db.prepare('SELECT account_key, job_id, lease_id, pid, host, slot, acquired_at, heartbeat_at, proc_start FROM account_leases').all()) {
-      if (행.job_id === 작업ID && Number(행.pid) === pid && 행.host === host) continue; // 이 작업이 쥔 행
-      if (!사전집합.has(행.lease_id)) continue; // 시작맵을 읽은 뒤 새로 커밋된 임대 — 다음에 새 시작맵으로 본다(GA2)
-      if (!임대행낡음(행, { host, 지금, 살아있나, 시작맵, 내시작 })) continue;
-      이력남기기(db, 행.account_key, 행.job_id, 행.slot, 때);
-      db.prepare('DELETE FROM account_leases WHERE account_key = ? AND job_id = ?').run(행.account_key, 행.job_id);
-    }
-    const 쓰는중 = new Map(db.prepare('SELECT account_key, job_id FROM account_leases').all().map(r => [r.account_key, r.job_id]));
-    const 건너뛴점유 = [];
-    for (const 계정 of 후보목록) {
-      const 열쇠 = 계정열쇠(계정);
-      if (쓰는중.has(열쇠)) { 건너뛴점유.push({ 이름: 계정.이름, 작업: 쓰는중.get(열쇠) }); continue; }
-      const leaseId = crypto.randomUUID();
-      db.prepare('INSERT INTO account_leases (account_key, alias, job_id, lease_id, pid, host, slot, acquired_at, heartbeat_at, proc_start) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(열쇠, 고정별칭(계정), 작업ID, leaseId, pid, host, 슬롯 ?? null, 때, 때, 넣을시작);
-      const 목록 = 이력조회(db, 열쇠);
-      // 비정상회수이력은 맨 앞 이력(예전 이름) — 확인할 것은 비정상회수이력목록의 모든 행이다(GA8 · CA3).
-      return { 계정, 열쇠, leaseId, 건너뛴점유, 비정상회수이력목록: 목록, 비정상회수이력: 목록[0] || null };
-    }
-    return { 계정: null, 건너뛴점유 };
-  });
-}
-
-/**
- * 후보 가운데 지금 빌릴 수 있는 계정이 하나라도 있는가 — 읽기만 한다(서버를 깨우거나 슬롯을 잡기 전에 본다 · GB3).
- * 낡은 임대(임대행낡음)는 빈 것으로 센다. 장부를 열거나 읽지 못하면 던진다(GB2).
- */
-function 남은사용가능계정있나(db파일, 후보목록, { host = os.hostname(), 지금 = new Date(), 살아있나 = 프로세스살아있나, 시작시각조회 = 프로세스시작시각조회, 내시작: 준내시작 = undefined } = {}) {
-  const 행들 = 임대행읽기(db파일);
-  const 내시작 = 준내시작 !== undefined ? 준내시작 : 내시작필요(행들, host) ? 내프로세스시작시각() : null;
-  const 찾을 = 견줄PID들(행들, host, 살아있나);
-  const 시작맵 = 찾을.length ? 시작시각조회(찾을) : new Map();
-  const 쓰는중 = new Set(행들.filter(r => !임대행낡음(r, { host, 지금, 살아있나, 시작맵, 내시작 })).map(r => r.account_key));
-  return 후보목록.some(a => !쓰는중.has(계정열쇠(a)));
-}
-
-/** 내 임대(같은 leaseId)가 아직 살아 있는가. 읽지 못하면 거짓(되돌려 쓰지 않는다). */
-function 임대유효확인(db파일, 열쇠, leaseId) {
-  let db = null;
-  try {
-    db = 임대DB열기(db파일);
-    return Boolean(db.prepare('SELECT 1 AS x FROM account_leases WHERE account_key = ? AND lease_id = ?').get(열쇠, leaseId));
-  } catch { return false; } finally { db?.close(); }
-}
-/** 임대 행에 서버 슬롯 번호를 적는다(0은 단일 슬롯) — 예전 흐름의 이름. 지금은 계정임대잡기가 빌릴 때 함께 적는다. */
-const 임대슬롯기록 = (db파일, 열쇠, leaseId, 슬롯) => 임대바꾸기(db파일, db => Number(db.prepare('UPDATE account_leases SET slot = ? WHERE account_key = ? AND lease_id = ?').run(슬롯 ?? null, 열쇠, leaseId).changes) === 1);
-/** 살아 있다는 표시(다른 PC에서 볼 때만 쓴다). */
-const 임대심장 = (db파일, 열쇠, leaseId, 지금 = new Date()) => 임대바꾸기(db파일, db => Number(db.prepare('UPDATE account_leases SET heartbeat_at = ? WHERE account_key = ? AND lease_id = ?').run(지금.toISOString(), 열쇠, leaseId).changes) === 1);
-/**
- * 내 임대만 놓는다. 비정상 회수 이력(account_dirty)은 기본으로 지우지 않는다(GB4 · CB3) — 이력은 그 정리를 확인했을 때 이력지우기로만 지운다.
- * 이력지움: true를 주면 그 계정의 이력을 함께 지운다.
- */
-const 계정임대풀기 = (db파일, 열쇠, leaseId, { 이력지움 = false } = {}) => 임대바꾸기(db파일, db => {
-  const 놓음 = Number(db.prepare('DELETE FROM account_leases WHERE account_key = ? AND lease_id = ?').run(열쇠, leaseId).changes) === 1;
-  if (놓음 && 이력지움) db.prepare('DELETE FROM account_dirty WHERE account_key = ?').run(열쇠);
-  return 놓음;
-});
-/** 확인한 그 이력((계정, 작업, marked_at)이 같은 행)만 지운다 — 그 사이 새로 남은 이력과 다른 작업의 이력은 그대로 둔다. 작업ID를 주지 않으면 marked_at만 본다. */
-const 이력지우기 = (db파일, 열쇠, markedAt, 작업ID = null) => 임대바꾸기(db파일, db => Number((작업ID == null
-  ? db.prepare('DELETE FROM account_dirty WHERE account_key = ? AND marked_at = ?').run(열쇠, markedAt)
-  : db.prepare('DELETE FROM account_dirty WHERE account_key = ? AND last_job_id = ? AND marked_at = ?').run(열쇠, 작업ID, markedAt)).changes) >= 1);
-/** 이 작업이 서버의 로그인 정리를 확인하지 못한 채 임대를 놓을 때 남긴다 — 다음에 그 계정을 빌리는 작업이 그 슬롯의 정리를 먼저 확인한다. */
-const 임대비정상표시 = (db파일, 열쇠, 작업ID, 슬롯) => 임대바꾸기(db파일, db => { 이력남기기(db, 열쇠, 작업ID, 슬롯, new Date().toISOString()); return true; });
-/**
- * 빌려 쓰는 계정들(--점검용 · 계정 폴더와 이메일은 내지 않는다) — [{ 별칭, 작업, 슬롯, 호스트, 때, 살아있음 }].
- * 살아있음이 거짓인 행은 죽었거나 PID를 다른 프로세스가 다시 받은 것이다(다음 작업이 회수한다 · GB10).
- */
-function 임대목록(db파일, { host = os.hostname(), 지금 = new Date(), 살아있나 = 프로세스살아있나, 시작시각조회 = 프로세스시작시각조회, 내시작: 준내시작 = undefined } = {}) {
-  if (!db파일 || !fs.existsSync(db파일)) return [];
-  try {
-    const 행들 = 임대행읽기(db파일);
-    const 내시작 = 준내시작 !== undefined ? 준내시작 : 내시작필요(행들, host) ? 내프로세스시작시각() : null;
-    const 찾을 = 견줄PID들(행들, host, 살아있나);
-    const 시작맵 = 찾을.length ? 시작시각조회(찾을) : new Map();
-    return 행들.map(r => ({ 별칭: r.alias, 작업: r.job_id, 슬롯: r.slot ?? null, 호스트: r.host, 때: r.acquired_at,
-      살아있음: !임대행낡음(r, { host, 지금, 살아있나, 시작맵, 내시작 }) }));
-  } catch { return []; }
+  const 결정 = typeof 오푸스?.임대DB경로결정 === 'function' ? 오푸스.임대DB경로결정 : 기본오푸스.임대DB경로결정;
+  return 결정(env || process.env);
 }
 
 /**
@@ -2311,7 +2141,7 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
   // 계정 임대 — 잠금 차례는 늘 「서버 슬롯 → 계정」이다(GB3). 서버를 깨우기 전에는 빌리지 않고 빈 계정이 있는지 읽기만 하고,
   // 모든 계정을 다른 작업이 빌려 쓰고 있으면 서버를 깨우지도 슬롯을 차지하지도 않고 기다린다. 계정은 슬롯을 쥔 뒤 계정 차례 안에서 그 슬롯 번호와 함께 빌린다(GB6).
   // 장부 자리가 있는데 열거나 쓰지 못하면 임대 없이 가지 않고 멈춘다(GB2 · fail-closed). 장부를 쓰지 않는 환경(고정 파일 없음)이면 단일 슬롯으로만 돈다.
-  const 임대 = { db: 임대DB자리(오푸스, env), 지금: null, 슬롯: null, 작업ID, 대기초: 도구.잠금대기초, 간격ms: 도구.임대간격ms };
+  const 임대 = { db: 임대DB자리(오푸스, env), 지금: null, 슬롯: null, 작업ID, 대기초: 도구.잠금대기초, 간격ms: 도구.임대간격ms, env };
   const 임대놓기 = () => {
     const 지금 = 임대.지금;
     임대.지금 = null;
@@ -2328,6 +2158,7 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
     // 임대 장부가 없으면 8슬롯을 쓰지 않는다 — --슬롯은 서버를 깨우기 전에 거절한다(GA6).
     const 단일슬롯강제 = !임대.db;
     if (단일슬롯강제 && 옵션.슬롯 != null) throw new Error('계정 임대 장부가 없어 8슬롯을 쓰지 않는다(--슬롯은 임대 장부가 있을 때만 쓴다)');
+    if (단일슬롯강제 && 옵션.슬롯범위 && !옵션.슬롯범위기본) throw new Error('계정 임대 장부가 없어 8슬롯을 쓰지 않는다(--슬롯범위는 임대 장부가 있을 때만 쓴다)');
     if (임대.db) await 빈계정기다리기(임대, 대기후보);
 
     const 주소 = await 일꾼서버.주소얻기({ 켜기: true });
@@ -2335,7 +2166,8 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
 
     // 로그인을 쓰기 전부터 지운 뒤까지 쥐고 있는다 — 이 잠금을 쥔 작업만 그 슬롯에 로그인을 둔다.
     // 잠금 자리 · 쥔 작업 표시 · 멈추기 표식은 runner 전용(700)이라 claude-worker(-N)가 읽지도 바꾸지도 못한다.
-    const 잠금 = await 잠금잡기(ssh, 주소, 작업ID, 도구.잠금대기초, { ...도구.자리, 슬롯: 옵션.슬롯 ?? null, 단일슬롯강제 });
+    const 잠금 = await 잠금잡기(ssh, 주소, 작업ID, 도구.잠금대기초, { ...도구.자리, 슬롯: 옵션.슬롯 ?? null, 슬롯범위: 단일슬롯강제 && 옵션.슬롯범위기본 ? null : 옵션.슬롯범위 ?? null,
+      범위기본: Boolean(옵션.슬롯범위기본), 단일슬롯강제 });
     흐름.정리확인 = null; // null: 서버에 아무것도 보내지 않았다 · false: 보냈고 정리를 아직 확인하지 못했다 · true: 정리를 확인했다
     try {
       if (잠금.슬롯) 알림(`서버 슬롯 ${잠금.슬롯}/${최대슬롯수}을 잡았다`);
@@ -2363,6 +2195,19 @@ function 슬롯자리만들기(자리, 슬롯) {
 const 장부오류 = e => Object.assign(new Error(`계정 임대 장부를 쓰지 못해 멈춘다(${e?.message || e})`), { 로컬대체불가: true });
 
 /**
+ * 자기 부모 임대 교착(P1-18) — 이 워커를 부른 로컬 오푸스워커(지휘관)가 넘긴 SYNK_OPUS_PARENT_LEASE_KEY · _ID의 임대가 남은 후보의 유일한 점유자면
+ * 기다려도 풀리지 않는다(부모는 이 워커가 끝나기를 기다린다). 그때는 0초에 SELF_PARENT_LEASE_DEADLOCK 오류를 던진다(이 PC에서 대신 돌지도 않는다).
+ */
+function 자기교착확인(임대, 후보목록) {
+  if (!임대.env?.SYNK_OPUS_PARENT_LEASE_KEY || !후보목록.length) return;
+  let 점유;
+  try { 점유 = 후보점유조회(임대.db, 후보목록); } catch (e) { throw 장부오류(e); }
+  if (!자기부모교착(점유, 임대.env)) return;
+  throw Object.assign(new Error(`SELF_PARENT_LEASE_DEADLOCK · 남은 계정(${후보목록.map(a => a.이름).join(', ')})을 이 워커를 부른 부모 작업이 쥐고 있어 기다려도 풀리지 않는다 · `
+    + '기다리지 않고 끝낸다(부모 세션 안에서 직접 진행한다)'), { 자기교착: true, 로컬대체불가: true });
+}
+
+/**
  * 서버를 깨우기 전에 — 후보 가운데 지금 빌릴 수 있는 계정이 하나라도 보일 때까지 간격ms마다 읽기만 한다(빌리지 않는다 · GB3).
  * 대기초를 넘으면 임대시간초과 오류를 던진다(이 PC에서 대신 돌지도 않는다).
  */
@@ -2373,6 +2218,7 @@ async function 빈계정기다리기(임대, 후보목록) {
     let 있다;
     try { 있다 = 남은사용가능계정있나(임대.db, 후보목록); } catch (e) { throw 장부오류(e); }
     if (있다) return;
+    자기교착확인(임대, 후보목록);
     if (!알렸다) { 알림(`쓸 수 있는 구독 계정을 모두 다른 원격 작업이 쓰고 있어 기다린다(${후보목록.map(a => a.이름).join(', ')})`); 알렸다 = true; }
     if (Date.now() - 시작 >= 임대.대기초 * 1000) throw Object.assign(new Error('구독 계정을 모두 다른 원격 작업이 쓰고 있어 빌리지 못했다'), { 임대시간초과: true, 로컬대체불가: true });
     await new Promise(r2 => setTimeout(r2, 임대.간격ms ?? 3000));
@@ -2393,6 +2239,7 @@ async function 임대기다리기(임대, 후보목록) {
       if (r.건너뛴점유.length) 알림(`다른 작업이 쓰는 계정은 건너뛰고 빌린다: ${r.건너뛴점유.map(x => x.이름).join(', ')} → ${r.계정.이름}`);
       return r;
     }
+    자기교착확인(임대, 후보목록);
     if (!알렸다) { 알림(`쓸 수 있는 구독 계정을 모두 다른 원격 작업이 쓰고 있어 기다린다(${r.건너뛴점유.map(x => x.이름).join(', ')})`); 알렸다 = true; }
     if (Date.now() - 시작 >= 임대.대기초 * 1000) throw Object.assign(new Error('구독 계정을 모두 다른 원격 작업이 쓰고 있어 빌리지 못했다'), { 임대시간초과: true, 로컬대체불가: true });
     await new Promise(r2 => setTimeout(r2, 임대.간격ms ?? 3000));
@@ -2898,7 +2745,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   const 오푸스 = { ...(덧.오푸스 ? {} : { 인증확인: 로컬인증확인 }), ...기본오푸스, ...(덧.오푸스 || {}) };
   let 옵션;
   try {
-    옵션 = 인자읽기(argv);
+    옵션 = 시간한도정하기(슬롯범위정하기(인자읽기(argv), env), env);
     무료크레딧.크레딧모드검사(옵션, env);
     // 명령 길이 · 모델 이름처럼 인자만 보고 알 수 있는 문제는 서버를 켜기 전에 거른다. 실제로 쓸 길만 본다 —
     // 구독 명령은 크레딧만(only)이 아닐 때, 크레딧 명령(조금 더 길고 모델 이름 꼴을 본다)은 크레딧을 실제로 쓸 수 있을 때만.
@@ -2910,6 +2757,12 @@ async function 실행(argv, env = process.env, 덧 = {}) {
     if (모드 !== 'only') 원격명령(클로드명령({ 작업ID: 검사작업ID, 앞길: 검사앞길, args: ['-p', '--model', 옵션.model, ...옵션.넘길], 한도초: 옵션.시간한도 }));
     if (크레딧씀) 원격명령(클로드명령({ 작업ID: 검사작업ID, 앞길: 검사앞길, args: 무료크레딧.크레딧인자(옵션), 한도초: 옵션.시간한도 + 60, 크레딧: true, 모델: 옵션.model }));
   } catch (e) { 알림(e?.message || e); return 2; }
+  // 계정 여유가 1개뿐인 회차(실행기가 SYNK_ORIGIN_REMOTE_ENABLED=0으로 띄움)는 원격을 쓰지 않는다(r2 P1-12) —
+  // 슬롯이나 계정 임대를 잡기 전에 종료 2로 끝낸다(이 회차가 쥔 계정을 원격이 기다리는 교착 방지). 읽기만 하는 --점검은 그대로 둔다.
+  if (String(env?.SYNK_ORIGIN_REMOTE_ENABLED ?? '').trim() === '0' && !옵션.점검 && 덧.원격허용강제 !== true) {
+    알림('REMOTE_DISABLED_BY_HEADROOM · 이 회차는 빌릴 수 있는 구독 계정이 1개뿐이라 원격 워커를 쓰지 않는다(SYNK_ORIGIN_REMOTE_ENABLED=0) · 이 세션 안에서 직접 진행한다');
+    return 2;
+  }
   const 일꾼서버 = 덧.일꾼서버 || require('./일꾼서버.js');
   const 본ssh = 기본ssh(일꾼서버);
   // 서버 자리는 운영에서 늘 /dev/shm/synk-claude-auth와 /opt/synk-worker/claude-*다. node --test 안에서 덧.테스트…를 줄 때만 시험 자리를 쓴다.
@@ -2953,7 +2806,7 @@ module.exports = { 실행, 인자읽기, 인증확인비동기, 대소문자쌍,
   잠금명령, 멈추기명령, 로그인쓰기명령, 크레딧키쓰기명령, 크레딧키쓰기조각, 로그인회수명령, 로그인폐기명령, 정리명령, 작업본명령, 원격차단오류, 조직같음, 인증루트확인,
   잠금뿌리, 잠금루트확인, 잠금확인줄, 지금헤드지문, 멈추기함수, 작업뿌리, 미러뿌리, 노드캐시뿌리, 실행사용자, 원격사용자, 회수명령, 동기화명령, 변경쓰기명령, 점검글,
   // 8슬롯 · 계정 임대
-  최대슬롯수, 슬롯잠금뿌리, 슬롯작업뿌리, 슬롯로그인뿌리, 슬롯준비표식, 슬롯사용자이름, 슬롯자리만들기, 멀티슬롯잠금명령, 멈추기함수만들기, 내려가기만들기, 버린작업치우기,
+  최대슬롯수, 슬롯범위읽기, 범위슬롯들, 슬롯범위정하기, 실시간기본범위, 자기교착확인, 빈계정기다리기, 임대기다리기, 시간한도정하기, 슬롯잠금뿌리, 슬롯작업뿌리, 슬롯로그인뿌리, 슬롯준비표식, 슬롯사용자이름, 슬롯자리만들기, 멀티슬롯잠금명령, 멈추기함수만들기, 내려가기만들기, 버린작업치우기,
   비정상정리확인명령, 계정열쇠, 계정임대잡기, 계정임대풀기, 임대비정상표시, 임대유효확인, 임대슬롯기록, 임대심장, 임대목록, 임대DB자리, 프로세스살아있나, 고정DB파일,
   남은사용가능계정있나, 이력지우기, 프로세스시작시각조회, 내프로세스시작시각, 슬롯동기화명령, 시작시각ms, 버린작업치우기만들기, 작업참조, 임대행낡음, 슬롯최소여유KB };
 

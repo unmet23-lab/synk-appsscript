@@ -1,6 +1,6 @@
 'use strict';
 /* 기기 음성 지킴이 — 고객 화면(experiences/)이 허용 목록 밖에서 브라우저 · 기기의 기본 읽기 음성을 새로 부르면 깨진다 (2026-12-06).
- * 오리진 판 261206-전체-device-voice-guard. 도구는 tools/기기음성찾기.js, 허용 목록은 tools/기기음성허용.json이다.
+ * 오리진 판 261206-ALL-device-voice-guard. 도구는 tools/기기음성찾기.js, 허용 목록은 tools/기기음성허용.json이다.
  * 걸리면: 녹음해 둔 목소리를 먼저 쓰고, 꼭 기기 음성이 필요하면 허용 목록에 갈래와 까닭을 적는다.
  */
 const test = require('node:test');

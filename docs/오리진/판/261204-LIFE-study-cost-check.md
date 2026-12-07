@@ -1,7 +1,7 @@
 # 대학 공개 요강으로 보는 한국 유학 자격·첫 해 비용 60초 확인 — 공식 기준을 대조하고 내 조건표를 챙기는 입구 화면
 
 - 상태: 반영됨
-- 부서: PATH
+- 부서: LIFE
 - 크기: 중간
 - 차례: 2
 - 만든날: 2026-12-04
@@ -22,7 +22,7 @@
 - https://svvn.tienphong.vn/nu-sinh-hai-phong-dat-hoc-bong-100-cua-dai-hoc-yonsei-hay-tu-ke-cau-chuyen-cua-chinh-minh-post1700425.tpo : 베트남 학생 매체 인터뷰에서 지원자가 약 3개월간 서류와 장학금 조건을 미리 정리해 연세대 등록금 전액 장학금을 받은 사례가 확인됐다. 조건별 장학금 감면액과 준비 일정을 한눈에 보여 주는 근거다. (2026-12-04 확인)
 - https://www.univ20.com/Magazine/Detail/4446 : 대학내일 인터뷰에서 몽골 출신 유학생이 캠퍼스 위치와 생활 조건을 미리 확인하지 못해 거의 2년간 장거리 통학을 겪은 사례가 확인됐다. 입학 전 지역·기숙사·비용 정보를 투명하게 대조하는 근거다. (2026-12-04 확인)
 - 근거의 세기와 한계: 조건 대조와 투명한 비용 분해가 유학 탐색 불안을 줄인다는 점은 독립 플랫폼 셋과 유학생 실제 인터뷰 셋에서 확인됐지만, 60초 단독 진단 화면에서 조건표 복사 및 `synk.im/path/app/` 이동으로 이어지는 비율은 아직 실측 전 가설이며 이 화면이 직접 잰다.
-- 격차: PATH 약점 ① ②(자산/PATH.md) — ApplyBoard와 Wise는 로그인 전 첫 화면에서 조건 대조와 항목별 비용 내역을 바로 보여 주는데, 현재 `synk.im/path/app/`은 이미 공식 요강과 비자 재정 기준(`experiences/path-app/study-data.mjs`)을 갖추고도 첫 실행 3카드 온보딩과 탭 이동 뒤에 숨겨져 있어 로그인 없이 60초 안에 자격 참고와 대학 공개 첫 해 비용을 바로 견주는 단독 입구 화면과 핵심 행동 측정이 없다.
+- 격차: LIFE 약점 ① ②(자산/LIFE.md) — ApplyBoard와 Wise는 로그인 전 첫 화면에서 조건 대조와 항목별 비용 내역을 바로 보여 주는데, 현재 `synk.im/path/app/`은 이미 공식 요강과 비자 재정 기준(`experiences/path-app/study-data.mjs`)을 갖추고도 첫 실행 3카드 온보딩과 탭 이동 뒤에 숨겨져 있어 로그인 없이 60초 안에 자격 참고와 대학 공개 첫 해 비용을 바로 견주는 단독 입구 화면과 핵심 행동 측정이 없다.
 
 ## 참고할 최고 사례
 
@@ -58,9 +58,9 @@
   - 강조 순위표: ① 상단 검정 판의 큰 숫자 하나(비자 재정 공식 기준과 차이) ② 고르는 줄의 회색 홈 안 흰 젤리 알약과 주 단추(PATH 강조색 한 색만) ③ 출처 링크·확인일·고지(회색은 물러설 말에만). 테두리 알약 나열, 밑줄, 형광펜, 글자 넣은 네모 아이콘, 지어낸 건물 그림, 큰 움직임 금지. 한글·몽골어 키릴·`₮`에는 `DM Mono`를 쓰지 않는다(`DESIGN.md` 68행).
 - **핵심 행동 배선과 차례 2 연동:**
   - 입력값은 `sessionStorage`(`synk.studyCostCheck.v1`, 저장 거부 시 메모리 폴백)에만 두고 계정 문서(`synk.path-app`·`path-study`)를 건드리지 않는다.
-  - 차례 1(`261204-PULSE-ad-fit-check`)이 일반화한 `tools/사이트방문/공개사본.mjs`와 `행동브라우저검증.mjs`의 화면 등록표에 `/study-abroad/check/`(`행동: path_study_check_copy`, 필수 파일 목록, `doCopy` 복사 분기) 항목만 추가한다(차례 1보다 먼저 집히면 이 장이 먼저 등록표로 일반화한다).
+  - 차례 1(`261204-MARKETING-ad-fit-check`)이 일반화한 `tools/사이트방문/공개사본.mjs`와 `행동브라우저검증.mjs`의 화면 등록표에 `/study-abroad/check/`(`행동: path_study_check_copy`, 필수 파일 목록, `doCopy` 복사 분기) 항목만 추가한다(차례 1보다 먼저 집히면 이 장이 먼저 등록표로 일반화한다).
   - `tools/사이트방문/핵심행동목록.json`에 `"/study-abroad/check/": ["path_study_check_copy"]`를 추가하고, 공개 시 `site-visit-scope.json`에 `/study-abroad/check/`을 등록한다.
-  - **유입 연결과 기존 LAB 장 기록:** 공개 확인 직후 `docs/오리진/지금걸주소.json`의 기존 `lab` 행을 셋으로 분리해(`youtube`·`instagram`·`facebook`·`tiktok` [`en`, `mn`] → `/korean/idioms/`, `telegram` [`en`] → `/korean/idioms/`, `telegram` [`mn`] → `https://synk.im/study-abroad/check/` `active: true`) `t.me/synkmn` 유입을 연결한다. 이때 기존 `261202-LAB-idiom-daily`의 들어올 길에서 몽골어 텔레그램 줄이 옮겨 가므로, `node tools/오리진판.js 적기 261202-LAB-idiom-daily --누가 "구현" --글 "…"`으로 변경 이력을 함께 남긴다.
+  - **유입 연결과 기존 LAB 장 기록:** 공개 확인 직후 `docs/오리진/지금걸주소.json`의 기존 `lab` 행을 셋으로 분리해(`youtube`·`instagram`·`facebook`·`tiktok` [`en`, `mn`] → `/korean/idioms/`, `telegram` [`en`] → `/korean/idioms/`, `telegram` [`mn`] → `https://synk.im/study-abroad/check/` `active: true`) `t.me/synkmn` 유입을 연결한다. 이때 기존 `261202-ACADEMY-idiom-daily`의 들어올 길에서 몽골어 텔레그램 줄이 옮겨 가므로, `node tools/오리진판.js 적기 261202-ACADEMY-idiom-daily --누가 "구현" --글 "…"`으로 변경 이력을 함께 남긴다.
 - **시험 계획:**
   - `experiences/study-cost-check/core.test.mjs`: `sync-data.mjs` 실행 직후 생성 사본과 `experiences/path-app/study-data.mjs`·`study-shape.mjs` 바이트 일치, `example: false` 5과정만 로드, `announced` 미계산, 90일 초과 `staleItems` 미판정, `null` 비용 미지어내기, `costsNote`·`requiresNote`·빠진 항목 노출, `RULES` 기반 동적 칩·정확 차액, 마감 과정 표지, 생활비 분리 줄·1,000원당 환율 참고값, 저장 거부 폴백, ko/en/mn 문구 누락 0.
   - `experiences/study-cost-check/qa/screen.mjs`: 320·390·1440px × ko/en/mn 넘침·콘솔 오류·실패 요청 0, 브라우저 언어 `mn`/`ko`/`en` 자동 감지, 실제 로드된 글꼴 확인(키릴·`₮`에 `DM Mono` 미적용), 복사 성공·실패, 저장 거부 후 재진입.
@@ -76,7 +76,7 @@
 - [x] 390 너비에서 로그인·직접 타이핑 없이 고르기 3번(과정 · TOPIK · 빠른 자금 칩)과 「내 유학 조건표 복사하기」 1번(총 4회 누르기) 안에 결과 확인과 복사가 끝난다. 앞뒤 맥락을 모르는 새 하위 에이전트가 한국어·영어·몽골어 세 언어의 1화면과 2화면 캡처만 보고 각 화면에서 할 일을 한 문장으로 맞게 말한다.
 - [x] `core.test.mjs`가 `sync-data.mjs`가 생성한 비커밋 사본과 `experiences/path-app/study-data.mjs`·`study-shape.mjs`의 바이트 일치, `example: false` 5과정과 `in-force` `RULES`만 사용, 90일 초과 미판정, `null` 비용 미지어내기, 과정별 `costsNote`·`requiresNote`·빠진 항목 이름 노출, 마감 과정 표지, 단일 고지 문구(「대학이 공개한 모집 요강 기준 참고용이며 입학이나 비자 발급을 보장하지 않습니다.」) 표시를 검증해 통과한다.
 - [x] 「내 유학 조건표 복사하기」에서 클립보드 복사가 성공했을 때만 `action-v1`(`쪽: "/study-abroad/check/"`, `행동: "path_study_check_copy"`)이 전송되고, 복사 실패나 저장 거부 브라우저에서도 수동 복사 영역과 결과 화면이 동작하며, 기존 등록 화면 공개 사본과 행동 전송이 깨지지 않는다(`tests/사이트방문공개사본.test.js`·`tests/사이트방문행동.test.js`·`행동브라우저검증.mjs`·`qa/screen.mjs` 통과).
-- [x] 공개 주소 `https://synk.im/study-abroad/check/`을 390과 1440 너비에서 한국어·영어·몽골어 세 언어로 열어 글 잘림·가로 넘침·콘솔 오류·실패 요청이 0이고, `navigator.language = 'mn'`일 때 몽골어로 자동 열리며(대학명·상세 요강은 공식 영어 원문과 안내 표시), `https://synk.im/study-abroad/` 및 `/en/study-abroad/` 보조 단추와 `https://synk.im/path/app/` 연결이 동작하고, `지금걸주소.json` 분리 뒤 `261202-LAB-idiom-daily`에 `--누가`를 붙여 변경 기록을 남긴다.
+- [x] 공개 주소 `https://synk.im/study-abroad/check/`을 390과 1440 너비에서 한국어·영어·몽골어 세 언어로 열어 글 잘림·가로 넘침·콘솔 오류·실패 요청이 0이고, `navigator.language = 'mn'`일 때 몽골어로 자동 열리며(대학명·상세 요강은 공식 영어 원문과 안내 표시), `https://synk.im/study-abroad/` 및 `/en/study-abroad/` 보조 단추와 `https://synk.im/path/app/` 연결이 동작하고, `지금걸주소.json` 분리 뒤 `261202-ACADEMY-idiom-daily`에 `--누가`를 붙여 변경 기록을 남긴다.
 - [x] 승인된 `experiences/path-app/` 젤리 계산기(`.jb`) 겉모습을 잇고, 테두리 알약 나열·밑줄·형광펜·글자 넣은 네모 아이콘·지어낸 건물 그림·큰 움직임이 없으며, 고르는 줄은 회색 홈 안 흰 젤리 알약을 쓰고, 회색은 출처·고지에만 쓰며, 한글·몽골어 키릴·`₮`에 `DM Mono`가 적용되지 않고 실제 승인 글꼴이 로드된다(`qa/screen.mjs` 글꼴 검사, `DESIGN.md` 2·4원칙, `취향.md` 42행).
 - [x] 몽골어 UI 문구가 독립 교차 검수로 오역 없음을 확인받고, 390·1440 캡처(한국어·영어·몽골어)를 `node tools/미학맹검.js <캡처>… --매체 화면 --참고 "Wise 송금 계산기(큰 숫자 하나와 숨김 없는 내역), PATH 젤리 계산기(검정 숫자 판과 흰 카드)"`에 넣어 기각 없이 끝 코드 0으로 끝나며, `core.test.mjs`, `qa/screen.mjs`, `tests/사이트방문공개사본.test.js`, `tests/사이트방문행동.test.js`가 모두 통과한다.
 
@@ -84,7 +84,7 @@
 
 ## 재는 값
 
-- 들어올 길: `https://synk.im/study-abroad/` 및 `/en/study-abroad/` 첫 화면의 보조 입구 단추와, 공개 확인 직후 `docs/오리진/지금걸주소.json`에서 기존 `lab` 몽골어 텔레그램 채널(`brand: "lab"`, `channels: ["telegram"]`, `languages: ["mn"]`, `t.me/synkmn`) 행을 분리해 `https://synk.im/study-abroad/check/`(`active: true`)으로 켠다(기존 `lab` 유튜브·인스타·페이스북·틱톡 및 영어 텔레그램은 `/korean/idioms/` 유지, 분리 시 `261202-LAB-idiom-daily`에 `적기`로 기록).
+- 들어올 길: `https://synk.im/study-abroad/` 및 `/en/study-abroad/` 첫 화면의 보조 입구 단추와, 공개 확인 직후 `docs/오리진/지금걸주소.json`에서 기존 `lab` 몽골어 텔레그램 채널(`brand: "lab"`, `channels: ["telegram"]`, `languages: ["mn"]`, `t.me/synkmn`) 행을 분리해 `https://synk.im/study-abroad/check/`(`active: true`)으로 켠다(기존 `lab` 유튜브·인스타·페이스북·틱톡 및 영어 텔레그램은 `/korean/idioms/` 유지, 분리 시 `261202-ACADEMY-idiom-daily`에 `적기`로 기록).
 - 핵심 행동: 결과 화면의 「내 유학 조건표 복사하기」 단추를 눌러 클립보드 복사가 성공한 횟수(`path_study_check_copy`). `tools/사이트방문/공개사본.mjs`와 `핵심행동목록.json`에 연결해 `node tools/사이트방문/모으기.js 행동보기 --경로 /study-abroad/check/`으로 일별 방문 수, 복사 수, 전환율을 읽는다.
 - 측정 경로: /study-abroad/check/
 - 14일 목표: 방문 30회 이상, 전환율 20% 이상
@@ -92,13 +92,13 @@
 ## 기록
 
 - 2026-12-04 10:15 기획 · 네온: 설계중 — 새로 만듦
-- 2026-12-04 10:33 기획 · 네온: 설계검토 — 설계 「5fe94f31ec04」 글: 독립 Fable 5.2 설계 검토 3회(P0 0 / P1 0 / P2 1 / P3 2) 통과. 구현 주의: 상위 /study-abroad/ 입구는 공개본 두 쪽(/study-abroad/index.html, /en/study-abroad/index.html)을 기준으로 고치고 시안은 지금 공개본과 내용이 같은 파일만 함께 고침; 자금 직접 숫자 입력 시 결과 열기 확인 동작 함께 구현
+- 2026-12-04 10:33 기획 · 네온: 설계검토 — 설계 「e50986a224a9」 글: 독립 Fable 5.2 설계 검토 3회(P0 0 / P1 0 / P2 1 / P3 2) 통과. 구현 주의: 상위 /study-abroad/ 입구는 공개본 두 쪽(/study-abroad/index.html, /en/study-abroad/index.html)을 기준으로 고치고 시안은 지금 공개본과 내용이 같은 파일만 함께 고침; 자금 직접 숫자 입력 시 결과 열기 확인 동작 함께 구현
 - 2026-12-04 10:33 기획 · 네온: 기획됨 — 글: Fable 5.2 설계 검토 통과 및 RSI v2 근거 관문 충족
 - 2026-12-04 20:13 Gemini 네온, gemini/path-study-cost-check-20261204: 보류 — 글: 판 밖에서 만든다: 유호님 지시(12-04 20:09)로 PATH 한국 유학 자격·첫 해 비용 60초 확인 화면 구현 및 synk.im 공개
 - 2026-12-05 17:10 Gemini 네온: 적음 — 라이브 공개 완료(https://synk.im/study-abroad/check/, synk-policy b50fd9a · 배포 점검 47494922182 통과 · /study-abroad/ 및 /en/study-abroad/ 보조 입구·site-visit-scope.json 반영). 확인: 390/1440 한·영·몽 실크롬 검증·4클릭 복사·0오류·0넘침, 블라인드 UI 이해 6/6, GPT 6.2 5차 P0·P1·P2 0건, 단위 7묶음+공통 가드 16묶음+행동브라우저 5/5 통과, 지금걸주소.json 몽골어 텔레그램 분리 완료(미학맹검 r22 주관 의견 3건은 experiences/study-cost-check/README.md 검수 기록에 투명하게 남김)
 - 2026-12-06 11:44 기획 · sched-origin-plan-1206-1140: 기획됨 — 글: 보류 까닭(판 밖에서 만든다)이 풀렸다: 화면이 12-05 17:10에 synk.im/study-abroad/check/로 공개됐고 트랙 줄도 남은 일 없음이다. 구현은 다시 짓지 않고 공개본과 기록의 검수 근거로 완료 조건을 하나씩 대 본 뒤, 모자란 검수만 받아 반영한다
 - 2026-12-06 21:47 Gemini 네온, path-study-check-close-20261206: 보류 — 글: 판 밖에서 만든다: 유호님 지시(12-06 21:38)로 공개된 /study-abroad/check/ 완료 조건 대조, CRLF 시험 보완 및 모자란 독립 교차 검수(Fable) 마감
-- 2026-12-06 22:26 Gemini 네온: 적음 — 사이트맵 등록(장 261206-SHIFT-site-doors-to-try-screens, 2026-12-06 공개, synk-policy d189ce9)
+- 2026-12-06 22:26 Gemini 네온: 적음 — 사이트맵 등록(장 261206-ACADEMY-site-doors-to-try-screens, 2026-12-06 공개, synk-policy d189ce9)
 - 2026-12-06 23:44 Gemini 네온: 적음 — 커밋 7b3d063fa · 재공개 synk-policy 116c809(배포 점검 47658844332 통과 · 바이트 5/5 일치). 완료 조건 1~6 전량 확인: ① 390/1440 한·영·몽 라이브 실크롬 4클릭 복사·0오류·0넘침 ② core.test.mjs(Windows CRLF 영구 수정 포함)+사이트방문 86/86 통과 ③ 행동브라우저검증 5/5 + qa/screen.mjs 19/19 통과 ④ /study-abroad/·/en/study-abroad/ 보조 입구 및 path/app/ 연결 라이브 동작 ⑤ 젤리 알약 홈·대비(>=4.5:1)·밑줄 제거·글꼴 서브셋 확인 ⑥ 독립 Fable 5.2 High(path-study-cost-check-fable-20261206) + GPT 6.2 SOL MAX·Fable 5.2 교차 검수(r2~r4-20261206) P0·P1 0건 및 26건 보완 반영(experiences/study-cost-check/README.md 기록)
 - 2026-12-07 04:26 기획 · sched-origin-plan-1207-0421: 기획됨 — 글: 보류 까닭(판 밖에서 만든다)이 다시 풀렸다: 12-06 23:44 기록대로 /study-abroad/check/가 재공개(synk-policy 116c809)됐고 완료 조건 1~6 대조와 독립 Fable 검수 기록이 남았다. 구현은 다시 짓지 않고 기록과 공개본으로 완료 조건을 대 본 뒤 검수 칸(검수자 · 검수묶음)을 채워 반영됨으로 닫는다
 - 2026-12-07 09:22 네온 · study-cost-close-20261207: 만드는중 — 설계 「5fe94f31ec04」 근거 「통과 2026-12-07」 글: 라이브 반영 및 검수 묶음 확인 마감

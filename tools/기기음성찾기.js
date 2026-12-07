@@ -7,7 +7,7 @@
  *   끝 코드: 0 허용 목록과 맞음 · 1 목록 밖 호출, 낡은 줄, 갈래나 까닭이 빈 줄이 있음 · 2 쓰는 법 오류
  *
  * 왜 있나: 11-25에 기계처럼 들리는 말소리를 지적받았고 같은 흠이 화면 두 곳에서 나왔다. 목소리 규칙은 그 전부터 있었는데도
- *   되풀이돼 코드가 잡게 했다(오리진 판 261206-전체-device-voice-guard). 지킴이 시험은 tests/기기음성지킴이.test.js다.
+ *   되풀이돼 코드가 잡게 했다(오리진 판 261206-ALL-device-voice-guard). 지킴이 시험은 tests/기기음성지킴이.test.js다.
  *
  * 무엇을 세나: `git ls-files -- experiences`가 내는 .js · .mjs · .cjs · .jsx · .ts · .tsx · .html 가운데 이름에 `.test.`가 없고
  *   qa/ · tests/ · node_modules/ 아래가 아닌 파일에서, 주석을 뺀 코드에 `speechSynthesis`나 `SpeechSynthesisUtterance`가

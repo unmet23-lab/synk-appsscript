@@ -1,5 +1,5 @@
 'use strict';
-// 관문 본보기 창고(tools/관문본보기.js) — 장 docs/오리진/판/261205-전체-video-gate-hear-and-compare.md 「시험 계획」의 관문본보기 창고 갈래(더하기 · 점검 · 뽑기)와
+// 관문 본보기 창고(tools/관문본보기.js) — 장 docs/오리진/판/261205-ALL-video-gate-hear-and-compare.md 「시험 계획」의 관문본보기 창고 갈래(더하기 · 점검 · 뽑기)와
 // 마감귀가 쓰는 고르기 · 편표식 · 창고자리. 창고는 늘 이 시험이 만든 임시 폴더다(실제 창고 %LOCALAPPDATA%\synk\관문본보기, 회고 자료, 편 폴더는 열지 않는다).
 // 그림은 이 시험이 지은 작은 단색 png, 소리는 지은 사인파 wav, 영상은 ffmpeg lavfi로 지은 2초짜리다. 바깥 모델은 부르지 않는다.
 // 뽑기와 영상 · 소리 더하기는 ffmpeg가 있어야 돈다(없으면 건너뛴다. CI의 syntax-check와 wide-tests는 ffmpeg를 깐다).
