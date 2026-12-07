@@ -5,7 +5,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { 만료임박점검, 앱계정한도점검, 기본감시파일 } = require('../tools/lib/만료계정점검.js');
+const { 만료임박점검, 앱계정한도점검, 기본감시파일, 기본클로드키목록파일 } = require('../tools/lib/만료계정점검.js');
+
+const 키지문 = 값 => require('node:crypto').createHash('sha256').update(값).digest('hex').slice(0, 16);
+/** 폴더에 키 파일을 쓰고 그 키지문을 준다(워커와 같이 실제 파일 지문이 등록값과 맞아야 경보한다). */
+const 키파일쓰기 = (폴더, 파일, 값) => { fs.writeFileSync(path.join(폴더, 파일), `${값}\n`); return 키지문(값); };
 
 // 시험용 가짜 메일 도메인(공개 저장소라 실제 주소를 쓰지 않는다)
 const 도메인 = 'example.invalid';
@@ -335,4 +339,138 @@ test('만료요약: 6건이면 「외 1건」을 붙이고, 긴 별칭이나 긴
   assert.equal([...단건].length, 240);
   assert.ok(단건.endsWith('…'));
   assert.ok([...만료요약(긴별칭, { 상한: 50 })].length <= 50);
+});
+
+test('만료임박점검: 클로드_키목록.json 「키」의 결제수단없음확인에 확인유효일수를 더해 잡고, 한도키(이름 겹침 포함) · 제외 키 · 키지문 없는 키 · 키 값은 다루지 않는다', () => {
+  const t = 임시자리();
+  try {
+    const 목록 = path.join(t.dir, '클로드_키목록.json');
+    const 지문 = 키파일쓰기(t.dir, 'a.txt', 'sk-ant-api03-test-free-a');
+    fs.copyFileSync(path.join(t.dir, 'a.txt'), path.join(t.dir, 'c.txt'));
+    // 한도키는 키지문이 없으면 키파일에서 카드 키를 읽을 수 있어야 한다(GA7 — 읽지 못하면 Claude 키 경보 전체를 닫는다).
+    fs.writeFileSync(path.join(t.dir, 'p.txt'), 'sk-ant-api03-test-promo\n');
+    fs.writeFileSync(목록, JSON.stringify({
+      키: [
+        { 이름: 'free-a', 키파일: 'a.txt', 결제수단없음확인: '2026-11-05', 키지문: 지문 },
+        { 이름: 'free-b', 키파일: 'b.txt', 결제수단없음확인: '2026-12-09', 키지문: 지문 },
+        { 이름: 'sk-ant-api03-leak', 키파일: 'c.txt', 결제수단없음확인: '2026-11-06', 키지문: 지문 },
+        { 이름: 'excluded', 키파일: 'd.txt', 결제수단없음확인: '2026-11-05', 워커제외: true, 키지문: 지문 },
+        { 이름: 'card', 키파일: 'e.txt', 결제수단없음확인: '2026-11-05', 결제수단있음: true, 키지문: 지문 },
+        // 워커가 쓰지 않는 키는 경보하지 않는다 — 키지문 없음 · 꼴이 틀린 키지문 · 한도키와 이름 겹침.
+        { 이름: 'no-print', 키파일: 'f.txt', 결제수단없음확인: '2026-11-05' },
+        { 이름: 'bad-print', 키파일: 'g.txt', 결제수단없음확인: '2026-11-05', 키지문: 'xyz' },
+        { 이름: 'promo', 키파일: 'h.txt', 결제수단없음확인: '2026-11-05', 키지문: 지문 },
+      ],
+      한도키: [{ 이름: 'promo', 키파일: 'p.txt', 한도USD: 100, 결제수단없음확인: '2026-11-05' }],
+    }));
+    const r = 만료임박점검({ 지금: 아침('2026-12-10'), 감시파일: null, 오픈AI허용파일: null, 클로드목록파일: 목록 });
+    assert.deepEqual(r.map(x => [x.종류, x.별칭, x.만료일, x.표시]), [
+      ['클로드무료키', 'free-a', '2026-12-15', 'D-5'],
+      ['클로드무료키', '비공개 키', '2026-12-16', 'D-6'],
+    ]);
+    assert.ok(!JSON.stringify(r).includes('sk-ant'), '키 꼴 이름은 가린다');
+    assert.ok(!r.some(x => ['no-print', 'bad-print', 'promo'].includes(x.별칭)), '워커가 쓰지 않는 키(키지문 없음 · 한도키 이름 겹침)를 경보했다');
+    // 확인유효일수(7~90)를 따르고, 범위 밖이면 40일이다.
+    fs.writeFileSync(목록, JSON.stringify({ 확인유효일수: 30, 키: [{ 이름: 'free-a', 키파일: 'a.txt', 결제수단없음확인: '2026-11-15', 키지문: 지문 }] }));
+    assert.equal(만료임박점검({ 지금: 아침('2026-12-10'), 감시파일: null, 오픈AI허용파일: null, 클로드목록파일: 목록 })[0].만료일, '2026-12-15');
+    fs.writeFileSync(목록, JSON.stringify({ 확인유효일수: 3, 키: [{ 이름: 'free-a', 키파일: 'a.txt', 결제수단없음확인: '2026-11-05', 키지문: 지문 }] }));
+    assert.equal(만료임박점검({ 지금: 아침('2026-12-10'), 감시파일: null, 오픈AI허용파일: null, 클로드목록파일: 목록 })[0].만료일, '2026-12-15');
+    // 깨진 파일 · 없는 파일은 예외 없이 빈 목록, node --test 안의 기본 경로는 읽지 않는다.
+    fs.writeFileSync(목록, '{깨짐');
+    assert.deepEqual(만료임박점검({ 지금: 아침('2026-12-10'), 감시파일: null, 오픈AI허용파일: null, 클로드목록파일: 목록 }), []);
+    assert.deepEqual(만료임박점검({ 지금: 아침('2026-12-10'), 감시파일: null, 오픈AI허용파일: null }), []);
+  } finally {
+    t.지우기();
+  }
+});
+
+test('만료임박점검(GA13): 한도키와 같은 키 파일(표기만 다름) · 같은 키지문(적힌 값 · 실제 한도키 파일 값)을 다른 별칭으로 「키」에 넣어도 경보하지 않고, 「한도키」 꼴이 틀리면 Claude 키 경보를 내지 않는다', () => {
+  const t = 임시자리();
+  try {
+    const 목록 = path.join(t.dir, '클로드_키목록.json');
+    const 지문 = 값 => require('node:crypto').createHash('sha256').update(값).digest('hex').slice(0, 16);
+    const 카드값 = 'sk-ant-api03-test-card';
+    fs.writeFileSync(path.join(t.dir, 'card.txt'), `${카드값}\n`);
+    fs.writeFileSync(path.join(t.dir, 'promo.txt'), 'sk-ant-api03-test-promo\n');
+    const a지문 = 키파일쓰기(t.dir, 'a.txt', 'sk-ant-api03-test-free-a');
+    const 판 = 한도키 => JSON.stringify({
+      키: [
+        { 이름: 'free-a', 키파일: 'a.txt', 결제수단없음확인: '2026-11-05', 키지문: a지문 },
+        // 같은 파일(표기만 다름) — 다른 별칭.
+        { 이름: 'same-file', 키파일: './card.txt', 결제수단없음확인: '2026-11-05', 키지문: 'fedcba9876543210' },
+        // 한도키에 지문이 적혀 있지 않아도 실제 한도키 파일 값의 지문과 같으면 뺀다.
+        { 이름: 'same-print', 키파일: 'copy.txt', 결제수단없음확인: '2026-11-05', 키지문: 지문(카드값).toUpperCase() },
+        // 한도키에 적힌 지문과 같으면 뺀다.
+        { 이름: 'same-listed', 키파일: 'other.txt', 결제수단없음확인: '2026-11-05', 키지문: 'aaaaaaaaaaaaaaaa' },
+      ],
+      한도키,
+    });
+    fs.writeFileSync(목록, 판([{ 이름: 'card', 키파일: 'card.txt', 한도USD: 50 }, { 이름: 'promo', 키파일: 'promo.txt', 한도USD: 10, 키지문: 'AAAAAAAAAAAAAAAA' }]));
+    const 점검 = () => 만료임박점검({ 지금: 아침('2026-12-10'), 감시파일: null, 오픈AI허용파일: null, 클로드목록파일: 목록 });
+    assert.deepEqual(점검().map(x => x.별칭), ['free-a']);
+    // 「한도키」 꼴이 틀리면(객체 · 객체 아닌 원소) 워커가 풀 전체를 쓰지 않으니 경보도 내지 않는다(fail-closed).
+    for (const 틀림 of [{ 이름: 'card', 키파일: 'card.txt' }, ['card'], [{ 이름: 'card' }, null]]) {
+      fs.writeFileSync(목록, 판(틀림));
+      assert.deepEqual(점검(), [], JSON.stringify(틀림));
+    }
+    // GA7 · 원소마다 이름 · 키파일이 있어야 하고, 키지문이 있으면 16자리 16진수, 없으면 키파일에서 카드 키를 읽을 수 있어야 한다.
+    for (const 틀림 of [
+      [{ 이름: 'card', 한도USD: 50 }],
+      [{ 키파일: 'card.txt', 한도USD: 50 }],
+      [{ 이름: 'card', 키파일: 'card.txt', 한도USD: 50 }, { 이름: 'ghost', 키파일: 'missing.txt', 한도USD: 5 }],
+      [{ 이름: 'card', 키파일: 'card.txt', 한도USD: 50, 키지문: 'xyz' }],
+    ]) {
+      fs.writeFileSync(목록, 판(틀림));
+      assert.deepEqual(점검(), [], JSON.stringify(틀림));
+    }
+    // 읽지 못하는 키파일이어도 16자리 키지문이 적혀 있으면 그 지문으로 막을 수 있으니 받는다.
+    fs.writeFileSync(목록, 판([{ 이름: 'card', 키파일: 'card.txt', 한도USD: 50 }, { 이름: 'promo', 키파일: 'promo.txt', 한도USD: 10, 키지문: 'AAAAAAAAAAAAAAAA' },
+      { 이름: 'ghost', 키파일: 'missing.txt', 한도USD: 5, 키지문: 'bbbbbbbbbbbbbbbb' }]));
+    assert.deepEqual(점검().map(x => x.별칭), ['free-a']);
+  } finally {
+    t.지우기();
+  }
+});
+
+test('만료임박점검(GA1): 시험 밖에서는 SYNK_CLAUDE_KEYS가 가리키는 목록을 홈 기본 목록보다 먼저 읽는다', () => {
+  const t = 임시자리();
+  try {
+    const 목록 = path.join(t.dir, '다른곳', '키목록.json');
+    fs.mkdirSync(path.dirname(목록));
+    const 지문 = 키파일쓰기(path.dirname(목록), 'a.txt', 'sk-ant-api03-test-env');
+    fs.writeFileSync(목록, JSON.stringify({ 키: [{ 이름: 'env-key', 키파일: 'a.txt', 결제수단없음확인: '2026-11-05', 키지문: 지문 }] }));
+    // 홈 기본 목록이 없어도 지정 목록의 D-5를 잡는다(env를 넘겨 NODE_TEST_CONTEXT 없는 실제 실행을 흉내 낸다).
+    const env = { SYNK_CLAUDE_KEYS: 목록 };
+    assert.equal(기본클로드키목록파일(env), path.resolve(목록));
+    assert.equal(기본클로드키목록파일({}), path.join(os.homedir(), 'SYNK_보안', '클로드_키목록.json'));
+    const r = 만료임박점검({ 지금: 아침('2026-12-10'), 감시파일: null, 오픈AI허용파일: null, env });
+    assert.deepEqual(r.map(x => [x.별칭, x.표시]), [['env-key', 'D-5']]);
+    // node --test 안(NODE_TEST_CONTEXT)이면 지정이 있어도 기본 경로를 쓰지 않는다(시험 격리).
+    assert.equal(기본클로드키목록파일({ ...env, NODE_TEST_CONTEXT: 'child' }), null);
+    assert.deepEqual(만료임박점검({ 지금: 아침('2026-12-10'), 감시파일: null, 오픈AI허용파일: null }), []);
+  } finally {
+    t.지우기();
+  }
+});
+
+test('만료임박점검(GA2): 크레딧 만료일이 지난 키 · 키 파일이 없거나 실제 지문이 등록값과 다른 키는 D-5여도 경보하지 않는다', () => {
+  const t = 임시자리();
+  try {
+    const 목록 = path.join(t.dir, '클로드_키목록.json');
+    const 좋은 = 키파일쓰기(t.dir, 'ok.txt', 'sk-ant-api03-test-ok');
+    const 지난 = 키파일쓰기(t.dir, 'old.txt', 'sk-ant-api03-test-old');
+    키파일쓰기(t.dir, 'swap.txt', 'sk-ant-api03-test-swapped');
+    const 확인 = '2026-11-05'; // 40일 뒤 2026-12-15 → 12-10 기준 D-5
+    fs.writeFileSync(목록, JSON.stringify({ 키: [
+      { 이름: 'ok', 키파일: 'ok.txt', 결제수단없음확인: 확인, 키지문: 좋은, 만료일: '2026-12-10' },
+      { 이름: 'expired', 키파일: 'old.txt', 결제수단없음확인: 확인, 키지문: 지난, 만료일: '2026-12-09' },
+      { 이름: 'bad-expiry', 키파일: 'old.txt', 결제수단없음확인: 확인, 키지문: 지난, 만료일: '2026-02-30' },
+      { 이름: 'mismatch', 키파일: 'swap.txt', 결제수단없음확인: 확인, 키지문: 키지문('sk-ant-api03-test-registered') },
+      { 이름: 'missing', 키파일: 'none.txt', 결제수단없음확인: 확인, 키지문: 키지문('sk-ant-api03-test-none') },
+    ] }));
+    const r = 만료임박점검({ 지금: 아침('2026-12-10'), 감시파일: null, 오픈AI허용파일: null, 클로드목록파일: 목록 });
+    assert.deepEqual(r.map(x => [x.별칭, x.표시]), [['ok', 'D-5']]);
+  } finally {
+    t.지우기();
+  }
 });

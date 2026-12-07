@@ -36,6 +36,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 
 const 주소 = 'https://api.anthropic.com/v1/messages';
 const 버전 = '2023-06-01';
@@ -83,9 +84,74 @@ function JSON읽기(파일, 없을때) {
 // 덮어쓰다 실패해도 원본이 남도록 임시 파일에 쓴 뒤 바꾼다.
 function JSON쓰기(파일, 값) {
   fs.mkdirSync(path.dirname(파일), { recursive: true });
-  const 임시 = `${파일}.${process.pid}.tmp`;
-  fs.writeFileSync(임시, JSON.stringify(값, null, 2) + '\n');
-  fs.renameSync(임시, 파일);
+  const 임시 = `${파일}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(임시, JSON.stringify(값, null, 2) + '\n');
+    바꿔넣기(임시, 파일);
+  } catch (e) { try { fs.rmSync(임시, { force: true }); } catch { /* 이미 없다 */ } throw e; }
+}
+
+// Windows는 남이 막 바꿔 넣었거나 잠깐 열어 둔 파일 위로 rename하면 EPERM · EACCES · EBUSY를 잠깐 낸다 — 1초 안에서 조금 쉬고 다시 한다.
+function 바꿔넣기(임시, 파일) {
+  const 끝 = Date.now() + 1000;
+  for (;;) {
+    try { fs.renameSync(임시, 파일); return; } catch (e) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(e.code) || Date.now() >= 끝) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 + Math.floor(Math.random() * 20));
+    }
+  }
+}
+
+// 키 값의 SHA-256 앞 16자 — 상태 표시에 함께 적어, 키를 바꾼 뒤에는 옛 키의 표시가 새 키를 막지 않게 한다(오푸스워커크레딧.js 키지문과 같다).
+const 지문계산 = (값) => crypto.createHash('sha256').update(String(값)).digest('hex').slice(0, 16);
+
+/*
+ * 클로드_키상태.json의 한 항목만 고친다 — 오푸스 워커(tools/lib/오푸스워커크레딧.js 키표시)와 같은 OS 잠금(<상태>.lock.sqlite)을 쥔 채
+ * 지금 파일을 다시 읽어 그 이름 하나만 바꾸고 원자 저장한다. 요청 전에 읽어 둔 스냅샷 전체로 덮지 않아, 같은 때 남이 남긴 다른 키의 표시를 잃지 않는다.
+ * 새값이 undefined면 지운다(지웠으면 true). 5초 안에 잠금을 얻지 못하면 던진다.
+ */
+/*
+ * 클로드_키상태.json의 OS 잠금(<상태>.lock.sqlite)을 5초 기한 안에서 쥔다 — 손잡이 또는 null(바쁨).
+ * SQLite는 잠금 DB를 여는 단계(PRAGMA)에서 바쁨을 기다리지 않고 바로 돌려줄 때가 있어, 남은 기한 안에서 잠깐 쉬고 다시 시도한다.
+ * 오푸스 워커의 키표시(tools/lib/오푸스워커크레딧.js)도 이 함수를 쓴다 — 두 쪽이 늘 같은 잠금을 쥔다.
+ */
+function 상태잠금(상태경로, { 기다림ms = 5000 } = {}) {
+  const { OS잠금 } = require('./OS잠금.js');
+  const 끝 = Date.now() + 기다림ms;
+  for (;;) {
+    const 잠금 = OS잠금(`${상태경로}.lock.sqlite`, { 기다림ms: Math.max(0, 끝 - Date.now()) });
+    if (잠금 && !잠금.busy) return 잠금;
+    if (Date.now() >= 끝) return null;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + Math.floor(Math.random() * 30));
+  }
+}
+
+/*
+ * 옵션 목록경로 · 기대지문을 함께 주면 잠금 안에서 목록을 다시 읽어, 그 이름의 등록 키 파일의 실제 지문이 기대지문과 같을 때만 고친다
+ * (아니면 고치지 않고 false) — 키 A로 보낸 요청이 도는 사이 키 B로 바꿨으면 늦게 온 A의 400 · 401이 B의 상태를 덮지 않는다.
+ */
+function 상태고치기(상태경로, 이름, 새값, { 목록경로 = null, 기대지문 = null } = {}) {
+  const 잠금 = 상태잠금(상태경로);
+  if (!잠금) throw 오류('클로드키_상태잠금', `${path.basename(상태경로)} 잠금을 5초 안에 얻지 못했다`);
+  try {
+    if (목록경로 && 기대지문) {
+      let 지금지문 = null;
+      try {
+        const 키 = 목록읽기(목록경로).find((k) => k.이름 === 이름);
+        const v = 키 ? 키값(키) : null;
+        if (v) 지금지문 = 지문계산(v);
+      } catch { 지금지문 = null; }
+      if (지금지문 !== String(기대지문).toLowerCase()) return false;
+    }
+    const 상태 = JSON읽기(상태경로, {}) || {};
+    if (typeof 상태 !== 'object' || Array.isArray(상태)) throw new Error(`${path.basename(상태경로)}의 꼴이 틀렸다`);
+    if (새값 === undefined) {
+      if (!Object.hasOwn(상태, 이름)) return false;
+      delete 상태[이름];
+    } else 상태[이름] = 새값;
+    JSON쓰기(상태경로, 상태);
+    return true;
+  } finally { 잠금.풀기(); }
 }
 
 function 목록읽기(목록경로) {
@@ -291,8 +357,17 @@ function 요청어림USD(params) {
 }
 
 // 이 키를 지금 쓰지 않는 까닭(쓸 수 있으면 null). 바깥: 키 값을 다른 프로그램에 넘기는 쓰임. 어림USD: 이번에 쓸 위 어림.
+// 그 키의 표시 — 표시에 키지문이 있는데 지금 키 파일의 지문과 다르면 교체 전 옛 키의 낡은 표시라 없는 것으로 본다(파일을 읽지 못하면 표시를 그대로 둔다).
+function 유효표시(키, 상태) {
+  const 표시 = 상태?.[키.이름];
+  if (!표시 || typeof 표시.키지문 !== 'string' || !표시.키지문) return 표시;
+  let 지금값 = null;
+  try { 지금값 = 키값(키); } catch { 지금값 = null; }
+  return 지금값 && 지문계산(지금값) !== 표시.키지문.toLowerCase() ? undefined : 표시;
+}
+
 function 뺄까닭(키, 상태, 지금, 기록 = [], { 바깥 = false, 어림USD = 0 } = {}) {
-  const 표시 = 상태[키.이름];
+  const 표시 = 유효표시(키, 상태);
   if (표시?.상태 === '키오류') return '키오류';
   if (표시 && !(표시.풀림 && new Date(표시.풀림) <= 지금)) return '소진';
   if (키.만료 && 지금 >= 키.만료) return '만료';
@@ -425,11 +500,7 @@ async function 보내기(본문, 옵션 = {}) {
     if (크레딧부족(응답.status, body) || 응답.status === 401) {
       if (예약) 예약취소(키, 예약, { 기록경로, 지금 });
       const 키오류 = 응답.status === 401;
-      const 다음 = 다음갱신(키.갱신일, 지금);
-      상태[키.이름] = 키오류
-        ? { 상태: '키오류', 표시: 지금.toISOString(), http: 401 }
-        : { 상태: '소진', 표시: 지금.toISOString(), 풀림: (다음 || new Date(+지금 + 모름재시도)).toISOString() };
-      JSON쓰기(상태경로, 상태);
+      표시하기(키, 키오류 ? '키오류' : '소진', { 상태경로, 지금, 상태, 값, 목록경로 });
       건너뛴키.push({ 이름: 키.이름, 이유: 키오류 ? '키오류' : '크레딧소진' });
       continue;
     }
@@ -469,7 +540,7 @@ function 상태보기(옵션 = {}) {
   const 기록 = 기록읽기(기록경로);
   const 순번 = new Map(순서(키들, 상태, 지금, 기록).map((키, i) => [키.이름, i + 1]));
   return 키들.map((키) => {
-    const 표시 = 상태[키.이름];
+    const 표시 = 유효표시(키, 상태);
     const 시작 = 이전갱신(키.갱신일, 지금);
     const 이번 = 기록.filter((r) => r.키이름 === 키.이름 && (!시작 || new Date(r.시각) >= 시작));
     const 까닭 = 뺄까닭(키, 상태, 지금, 기록);
@@ -492,11 +563,7 @@ function 상태보기(옵션 = {}) {
 
 function 풀기(이름, 옵션 = {}) {
   const { 상태경로 } = 경로들(옵션);
-  const 상태 = JSON읽기(상태경로, {});
-  if (!상태[이름]) return false;
-  delete 상태[이름];
-  JSON쓰기(상태경로, 상태);
-  return true;
+  return 상태고치기(상태경로, 이름, undefined);
 }
 
 /**
@@ -542,7 +609,7 @@ async function 키고르기(옵션 = {}) {
       return { 이름: 키.이름, 값, 건너뛴키 };
     }
     if (크레딧부족(응답.status, body) || 응답.status === 401) {
-      표시하기(키, 응답.status === 401 ? '키오류' : '소진', { 상태경로, 지금, 상태 });
+      표시하기(키, 응답.status === 401 ? '키오류' : '소진', { 상태경로, 지금, 상태, 값, 목록경로 });
       건너뛴키.push({ 이름: 키.이름, 이유: 응답.status === 401 ? '키오류' : '크레딧소진' });
       continue;
     }
@@ -553,12 +620,21 @@ async function 키고르기(옵션 = {}) {
 }
 const 확인본문 = Object.freeze({ model: 'claude-haiku-5-5', max_tokens: 1, messages: [{ role: 'user', content: '.' }] });
 
-function 표시하기(키, 종류, { 상태경로, 지금, 상태 = JSON읽기(상태경로, {}) }) {
+/*
+ * 소진 · 키오류 표시를 남긴다 — 상태고치기로 그 키 한 항목만 잠금 안에서 고친다. 상태(부른 쪽의 스냅샷)를 주면 같은 값을 거기에도 적어
+ * 이번 호출 안의 보고(뺀키들)가 맞게 한다. 값(보낸 키)이 없으면 키 파일에서 읽어 키지문을 센다(읽지 못하면 지문 없이 적는다).
+ */
+function 표시하기(키, 종류, { 상태경로, 지금, 상태 = null, 값 = undefined, 목록경로 = null }) {
   const 다음 = 다음갱신(키.갱신일, 지금);
-  상태[키.이름] = 종류 === '키오류'
+  let 키지문 = null;
+  try { const v = 값 === undefined ? 키값(키) : 값; if (v) 키지문 = 지문계산(v); } catch { 키지문 = null; }
+  const 새값 = 종류 === '키오류'
     ? { 상태: '키오류', 표시: 지금.toISOString(), http: 401 }
     : { 상태: '소진', 표시: 지금.toISOString(), 풀림: (다음 || new Date(+지금 + 모름재시도)).toISOString() };
-  JSON쓰기(상태경로, 상태);
+  if (키지문) 새값.키지문 = 키지문;
+  // 요청에 쓴 키 값(값)이 있으면 그 지문이 지금 등록 키와 같을 때만 적는다 — 그 사이 바뀐 새 키의 상태를 옛 키의 늦은 응답으로 덮지 않는다.
+  const 고침 = 상태고치기(상태경로, 키.이름, 새값, 값 && 키지문 && 목록경로 ? { 목록경로, 기대지문: 키지문 } : {});
+  if (고침 && 상태 && typeof 상태 === 'object') 상태[키.이름] = 새값;
 }
 
 /** 다른 프로그램이 그 키로 돌다가 「credit balance is too low」를 받았을 때 표시한다. */
@@ -646,7 +722,7 @@ async function 배치보내기(요청들, 옵션 = {}) {
     // 처리 전에 거절된 것이 분명한 4xx(시간 초과 408 제외)만 예약을 푼다. 5xx·잘린 본문은 만들어졌을 수 있어 예약을 남긴다.
     if (예약 && 응답.status >= 400 && 응답.status < 500 && 응답.status !== 408) 예약취소(키, 예약, { 기록경로, 지금 });
     if (크레딧부족(응답.status, body) || 응답.status === 401) {
-      표시하기(키, 응답.status === 401 ? '키오류' : '소진', { 상태경로: 경로들(옵션).상태경로, 지금 });
+      표시하기(키, 응답.status === 401 ? '키오류' : '소진', { 상태경로: 경로들(옵션).상태경로, 지금, 값: 고른.값, 목록경로: 경로들(옵션).목록경로 });
       해본키.push(고른.이름); 밀린키.push({ 이름: 고른.이름, 이유: 응답.status === 401 ? '키오류' : '크레딧소진' });
       continue;
     }
@@ -712,8 +788,8 @@ async function 배치결과(배치id, 키이름, 옵션 = {}) {
   return { 결과, 합계 };
 }
 
-module.exports = { 보내기, 상태보기, 풀기, 키고르기, 키읽기, 소진표시, 기록남기기, 다음갱신, 순서, 크레딧부족, 추정USD, 단가,
-  배치보내기, 배치보기, 배치결과, 누적USD, 요청어림USD };
+module.exports = { 보내기, 상태보기, 풀기, 상태잠금, 바꿔넣기, 키고르기, 키읽기, 소진표시, 기록남기기, 다음갱신, 순서, 크레딧부족, 추정USD, 단가,
+  배치보내기, 배치보기, 배치결과, 누적USD, 요청어림USD, 상태고치기 };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

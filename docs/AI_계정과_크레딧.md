@@ -68,7 +68,7 @@
 
 ### 아직 확인하지 않은 것과 유호님 손
 
-- founder와 synk.yuh 키는 11-13 Opus 호출 한 번의 「credit balance is too low」로 소진 표시가 됐다. 그런데 11-12 Console에서 읽은 founder 잔액은 $199.71이었고, 이번 주기 호출도 각 한 번뿐이다. 실제로 바닥났는지는 Console에서 확인하지 않았다(11-15). 11-25 21시에 1토큰을 보내니 두 키를 포함한 무인 목록 일곱 키가 모두 HTTP 200이었다. 바닥나지 않은 키에서 같은 문구가 나는 까닭 하나를 찾았다([현장 노트](현장노트/AI_CLI.md#session-entrypoint-credit)). 두 키의 소진 표시는 그대로 두었다.
+- **오푸스 워커 무료 API 크레딧 3단계(12-07 유호님 「1,2 전부 진행해 … 무료 api 크레딧 소진되면 더이상 돈 빠져나가지않게 잘 체크해줘」):** `tools/오푸스워커.js`(로컬)와 `tools/원격오푸스워커.js`(8슬롯)가 `tools/lib/오푸스워커크레딧.js`로 결제 수단 없음이 확인된 무료 키(`클로드_키목록.json` 「키」 · `결제수단없음확인` 40일 · `키지문` 일치, 카드 붙은 「한도키」 제외)를 ① 만료 10일 이하 임박 키 우선 → ② 기존 구독 고정·순환 → ③ 구독 전부 막힘(한도·종량제·인증·로그인) 시 나머지 무료 키로 이어 쓴다(`--크레딧` · `--구독만` · `--크레딧임박일`). Fable·`--resume`에서는 닫히며, 12-07 실확인으로 `synk.yuh` 오표시 소진을 풀었다($177.70, 12-12 만료).
 - Gemini API 유료 키 하나와 회사 서버의 다음 결제 자리는 [트랙](_ops/트랙.md) §1에 있다.
 
 <a id="current-ai-settings"></a>
@@ -139,7 +139,7 @@ Fable로 검수할 때는 **5.2(`claude-fable-5-2`)**로만 부른다(2026-11-11
 
 | 쓰는 곳 | 키 차례 | 바닥날 때 |
 |---|---|---|
-| 무인 작업 · 팁 적용안(`클로드_키목록.json`) | 만료가 가까운 계정순(`unmet25 · unmet27 · founder · synk.yuh · 77unmet · unmet22 · yuhobuilds · hoyoointernational`) | 잔액 부족 시 다음 키 |
+| 무인 작업 · 팁 적용안 · 오푸스 워커 1·3단계(`클로드_키목록.json`) | 만료가 가까운 계정순(`synk.yuh · unmet27 · unmet25 · hoyoointernational · 77unmet · founder · unmet22 · yuhobuilds`, 12-07 결제수단없음·키지문 확인; `unmet22` 현재 프로모 $0, `yuhobuilds` -$1.45 소진) | 잔액 부족 시 다음 키 |
 | GPT 중계 · 검수 · 일괄(`클로드_키목록_검수.json`) | `unmet23 프로모 · 77yuhbs`(한도키) + 위 8계정 | 같은 순환 규칙 |
 | 헤르메스 DM | 기본 `unmet25` → `founder · unmet27 · 77unmet · yuhobuilds · unmet22` | 오류 시 다음 키(이전 키 1시간 쉼) |
 | talk 강사 도우미 · WORLD 쓰기·말하기 · 인스타 DM | 강사·WORLD: `synk.yuh → unmet29 → founder → unmet25 → unmet27 → 77unmet → yuhobuilds → unmet22 → hoyoointernational`(강사 목록 `COMPANION_…_KEYS`는 첫 키 synk.yuh를 뺀 같은 차례), DM은 `founder`부터 같은 8계정 뒤 `hoyoointernational`. PATH 번역은 `yuhobuilds → unmet27 → unmet25 → hoyoointernational`. hoyoointernational은 12-04 운영 비밀값에 더했다(유호님 「학생 앱 서버 목록에 hoyoo랑 lalamerrose 둘 다 더하자」) | 거절 시 다음 키 |
