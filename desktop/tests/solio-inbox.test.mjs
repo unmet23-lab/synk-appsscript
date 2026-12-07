@@ -137,7 +137,18 @@ test('backup: a failed restore check, a silent schedule, a removed part and a ne
   assert.deepEqual(says(raw({ proof: { at: iso(2 * H), result: 'passed' } })), []);
   assert.deepEqual(says(raw({ nextRunAt: iso(3 * H) }, { view: 'checking' })), ['예정된 업무 백업의 소식이 2시간 넘게 없습니다.']);
   assert.deepEqual(says(raw({}, { view: 'engine-removed', feed: { state: 'available' }, status: null })), ['백업 부품이 지워져 업무 백업이 멈췄습니다.']);
-  assert.deepEqual(says(raw({}, { update: { available: '0.8.2', phase: 'idle' } })), ['백업 부품 새 판이 나왔습니다(0.8.2).']);
+  // 자동 백업 새 판은 할 일 카드가 아니라 설정 → 업데이트로 간다(2026-12-07 통합 업데이트)
+  assert.deepEqual(says(raw({}, { update: { available: '0.8.2', phase: 'idle' } })), ['솔리오 자동 백업 새 판(0.8.2)이 나왔습니다.']);
+  const up = raw({}, { update: { available: '0.8.2', phase: 'idle' } });
+  const upRow = run({ backup: solioBackupView(up, NOW), backupRaw: up }, { queue: ['backup:update'] }).rows[0];
+  assert.deepEqual([upRow.where, upRow.card, upRow.act], ['SYNK', false, { label: '업데이트 보기', room: 'settings', task: '' }], 'even an old queue key does not turn it into a card');
+  // 확인할 일이 업데이트뿐이면 「확인할 일」 줄을 따로 세우지 않고 업데이트 알림 한 줄로 갈음한다. available이 비었으면 설정으로 가는 안내를 남긴다(v4 A5 · CA8 · Fable C)
+  assert.deepEqual(says(raw({ attention: ['update'] }, { update: { available: '0.8.2', phase: 'idle' } })), ['솔리오 자동 백업 새 판(0.8.2)이 나왔습니다.']);
+  assert.deepEqual(says(raw({ attention: ['update', 'future-unknown'] }, { update: { available: '0.8.2', phase: 'idle' } })), ['솔리오 자동 백업 새 판(0.8.2)이 나왔습니다.']);
+  const noVerUpd = raw({ attention: ['update'] }, { update: { available: null, phase: 'idle' } });
+  const noVerRow = run({ backup: solioBackupView(noVerUpd, NOW), backupRaw: noVerUpd }).rows[0];
+  assert.deepEqual([noVerRow.say, noVerRow.card, noVerRow.act.room], ['솔리오 자동 백업 새 판을 확인할 수 있습니다.', false, 'settings']);
+  assert.deepEqual(says(raw({ attention: ['update', 'space'] })), ['업무 백업에 확인할 일이 생겼습니다.'], 'other words still count');
   const r = raw({ proof: { at: iso(2 * H), result: 'failed' } });
   const rows = run({ backup: solioBackupView(r, NOW), backupRaw: r }, { queue: ['backup:확인 필요'] }).rows;
   assert.deepEqual([rows[0].time, rows[0].fresh, rows[0].act], ['08:12', false, { label: '할 일 보기', todo: 'backup:확인 필요' }], '카드가 서 있으면 그 카드로 가고 새 알림으로 세지 않는다');

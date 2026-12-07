@@ -9,7 +9,7 @@ import { officeSessions, countWord } from './office-model.mjs';
 import { SOLIO_TODAY_NAMES, whenWords, josa } from './solio-today.mjs';
 import { nameOf } from './subscriptions-model.mjs';
 import { classifyCodexTask } from './office-task-room.mjs';
-import { solioBackupView } from './solio-backup-model.mjs';
+import { solioBackupView, backupAttentionOnlyUpdate } from './solio-backup-model.mjs';
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
 /* 「나중에」로 미룬 일이 다시 줄에 서기까지 */
@@ -244,7 +244,7 @@ function subsItems(snapshot, now) {
 const BACKUP_TODO = new Set(['시작 전', '백업 부품 없음', '확인 필요', '멈춤', '꺼짐', '업데이트 필요']);
 /* 그 일이 줄에서 빠졌을 때 「오늘 솔리오가 끝낸 일」에 남기는 한 줄 */
 const BACKUP_DONE = Object.freeze({ '시작 전': '업무 폴더 보호를 시작했습니다.', '백업 부품 없음': '백업 부품을 깔았습니다.', '확인 필요': '원클릭이 짚은 일을 확인했습니다.', '멈춤': '멈춘 백업을 다시 시작했습니다.', '꺼짐': '자동 백업을 켰습니다.', '업데이트 필요': '백업 부품을 업데이트했습니다.' });
-/* 백업 부품 업데이트 카드의 열쇠. 알림 낱말 update로 솔리오가 열리면 이 카드를 연다(SOLIO_ONE_CLIENT.md 3.2) */
+/* 옛 백업 부품 업데이트 카드의 열쇠. 카드는 더 세우지 않는다(2026-12-07 통합 업데이트). 옛 호출이 깨지지 않게 이름만 남긴다 */
 export const BACKUP_UPDATE_KEY = 'backup:update';
 function backupItems(scene, raw, now) {
   if (!scene || scene.visible !== true) return [];
@@ -256,19 +256,14 @@ function backupItems(scene, raw, now) {
   const toAct = a => ({ id: a.act + ':' + (a.arg || ''), label: a.label, kind: 'open', run: { backup: [a.act, a.arg || ''] } });
   const acts = (scene.acts || []).filter(a => a && !a.disabled && ['backup-start', 'backup-open'].includes(a.act));
   const out = [];
-  // 백업 부품 새 판(3.2): 「백업 부품 새 판 <판> — Windows 확인 한 번」 한 장. 올리는 중이면 카드를 두지 않는다
+  // 자동 백업 새 판은 여기에 따로 카드를 세우지 않는다. 점검실 원클릭 04와 설정 → 업데이트 한곳에서 PC 앱과 함께 올린다(2026-12-07)
   const update = raw?.update;
-  if (update && typeof update.available === 'string' && !['running', 'installing'].includes(update.phase)) {
-    const failed = update.phase === 'error';
-    out.push({ key: BACKUP_UPDATE_KEY, src: 'backup', where, since: null, done: `백업 부품을 새 판 ${update.available}${/[036]$/.test(update.available) ? '으로' : '로'} 올렸습니다.`, say: `백업 부품 새 판 ${update.available} — Windows 확인 한 번`,
-      then: failed ? (update.code === 'RUN_ACTIVE' ? '백업이 끝난 뒤 다시 눌러 주세요.' : update.code === 'UPDATE_START' ? '관리자 확인을 받지 못했습니다. 관리자 계정이 아니면 관리자에게 부탁해 주세요.' : '백업 부품을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요.')
-        : '누르면 백업 부품을 새 판으로 올립니다. 매시간 백업은 끝나는 대로 그대로 이어집니다.',
-      acts: [{ id: 'backup-update:', label: '업데이트', kind: 'open', run: { backup: ['backup-update', ''] } }], wait: 'Windows가 물으면 「예」를 눌러 주세요. 다 올라가면 여기서 다음 일로 넘어갑니다.' });
-  }
   if (phase === 'admin') return [...out, { key: 'backup:admin', src: 'backup', where, waiting: true, since: null, done: 'Windows 확인을 마쳤습니다.', say: scene.say, then: scene.then, acts: [], wait: '「예」를 누르면 여기서 다음 일로 넘어갑니다.' }];
   if (phase === 'error' && acts.length) return [...out, { key: 'backup:install-error', src: 'backup', where, since: null, done: '백업 부품 설치를 이어서 했습니다.', say: scene.say, then: scene.then, acts: acts.slice(0, 2).map(toAct), wait: '이어서 하면 여기서 다음 일로 넘어갑니다.' }];
   if (scene.busy || ['running', 'installing'].includes(update?.phase)) return [...out, { key: 'backup:busy', ai: true, src: 'backup', who: '원클릭', install: (!!phase && !['idle', 'opened', 'done', 'error'].includes(phase)) || ['running', 'installing'].includes(update?.phase), stage: typeof raw?.status?.job?.stage === 'string' ? raw.status.job.stage : null }];
   if (!BACKUP_TODO.has(scene.note) || !acts.length) return out;
+  // 확인할 일이 업데이트뿐이면 카드를 세우지 않는다. 업데이트는 설정 → 업데이트에서 솔리오와 함께 올린다(2026-12-07 · v4 A5 · Fable 설계 A)
+  if (scene.note === '확인 필요' && backupAttentionOnlyUpdate(raw)) return out;
   const since = timeOf(raw?.status?.writtenAt);
   return [...out, { key: 'backup:' + scene.note, src: 'backup', where, since, done: BACKUP_DONE[scene.note] || '원클릭이 짚은 일을 마쳤습니다.', say: scene.say, then: scene.then, acts: acts.slice(0, 2).map(toAct), wait: '그 화면에서 마치면 여기서 다음 일로 넘어갑니다.' }];
 }

@@ -614,7 +614,7 @@ export function cockpitRuntime({ inspect = null, workflowMap = null, workflowBoa
    sweep: 한 번에 점검의 상태. reduced: 움직임 줄이기 */
 export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = false, backupOn = false, backup = null, backupRaw = null, subs = null, subsOn = false,
   update = null, version = '', exportable = false, motifable = false, sweep = null, paletteOn = true, subsError = false, subsLive = true, firstrunDue = false,
-  inspect = null, billing = null, card = null, workflowMap = null, workflowBoard = null, workflowsOn = false, workflowsMapOn = false, otherRunning = null, now = Date.now() } = {}) {
+  inspect = null, billing = null, card = null, workflowMap = null, workflowBoard = null, workflowsOn = false, workflowsMapOn = false, otherRunning = null, unifiedUpdating = false, unifiedMode = null, now = Date.now() } = {}) {
   const sw = isObj(sweep) ? sweep : { phase: 'idle' };
   const phase = ['running', 'done'].includes(sw.phase) ? sw.phase : 'idle';
   const results = isObj(sw.results) ? sw.results : {};
@@ -801,11 +801,28 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     const feedFailed = engineWatch && ['error', 'missing', 'invalid'].includes(raw?.feed?.state);
     const feedUnknown = engineWatch && (!feedVer || raw?.feed?.state === 'unknown');
     const failed = ust === 'error' || feedFailed;
-    const tone = appNew || partNew ? 'warn' : failed ? 'warn' : checking ? 'run' : ust === 'current' && !feedUnknown ? 'ok' : 'idle';
-    const word = appNew || partNew ? '업데이트 필요' : failed ? '확인 실패' : checking ? '확인 중' : ust === 'current' && !feedUnknown ? '최신' : ust === 'disabled' ? '직접 관리' : '확인 전';
-    const parts = [appNew ? `PC 앱 새 판${latest ? ` ${latest}` : ''} 있음` : ust === 'error' ? '업데이트 확인 실패' : cur ? `PC 앱 ${cur}${ust === 'current' ? ' 최신' : ''}` : '',
-      partNew ? `자동 백업 새 판 ${feedVer} 있음` : feedFailed ? `자동 백업 ${engineVer}, 새 판 확인 실패` : feedUnknown ? `자동 백업 ${engineVer}, 새 판 확인 전` : engineWatch ? `자동 백업 ${engineVer}` : ''].filter(Boolean);
-    rows.push({ key: 'update', tone, word, value: cur, unit: cur ? '현재 판' : '', line: cleanText(parts.join(', ') || '솔리오와 자동 백업의 새 판을 확인합니다'), gauge: null,
+    // 한 번에 업데이트(설정 → 업데이트)가 돌거나 솔리오 · 자동 백업이 올라가는 중이면 실제로 올리는 대상만 한 줄로 말한다(카본 A3)
+    const bkRunning = ['running', 'installing'].includes(raw?.update?.phase);
+    const appRunning = ['downloading', 'opening'].includes(ust);
+    const uMode = unifiedMode === 'both' || unifiedMode === 'app' || unifiedMode === 'backup' ? unifiedMode : null;
+    const updatingNow = uMode !== null || unifiedUpdating === true || bkRunning || appRunning;
+    const tone = updatingNow ? 'run' : appNew || partNew ? 'warn' : failed ? 'warn' : checking ? 'run' : ust === 'current' && !feedUnknown ? 'ok' : 'idle';
+    const word = updatingNow ? '업데이트 중' : appNew || partNew ? '업데이트 필요' : failed ? '확인 실패' : checking ? '확인 중' : ust === 'current' && !feedUnknown ? '최신' : ust === 'disabled' ? '직접 관리' : '확인 전';
+    const parts = [ust === 'error' ? '업데이트 확인 실패' : cur ? `솔리오 ${cur}${ust === 'current' ? ' 최신' : ''}` : '',
+      feedFailed ? `자동 백업 ${engineVer}, 새 판 확인 실패` : feedUnknown ? `자동 백업 ${engineVer}, 새 판 확인 전` : engineWatch ? `자동 백업 ${engineVer}` : ''].filter(Boolean);
+    const appBusy = appRunning || uMode === 'app' || uMode === 'both';
+    const bkBusy = bkRunning || uMode === 'backup' || uMode === 'both';
+    const updateLine = (appBusy && bkBusy) || (unifiedUpdating === true && !uMode && engineWatch) ? '솔리오와 자동 백업을 업데이트하고 있습니다'
+      : bkBusy && !appBusy ? '자동 백업을 업데이트하고 있습니다'
+        : '솔리오를 업데이트하고 있습니다';
+    // 솔리오와 자동 백업을 따로 말하지 않고 한 업데이트로 말한다
+    const line = updatingNow ? updateLine
+      : appNew && partNew ? '새 업데이트가 있습니다 (솔리오 ' + (latest || '새 판') + ', 자동 백업 ' + feedVer + ' 한 번에 설치)'
+        : appNew ? '새 업데이트가 있습니다 (솔리오 ' + (latest || '새 판') + ')'
+          : partNew ? '새 업데이트가 있습니다 (자동 백업 ' + feedVer + ' 포함)'
+            : ust === 'current' && !feedUnknown && !failed ? (engineWatch ? '솔리오 ' + cur + ' 최신 (자동 백업 ' + engineVer + ' 포함)' : cur ? '솔리오 ' + cur + ' 최신' : '솔리오와 자동 백업의 새 판을 확인합니다')
+              : parts.join(', ') || '솔리오와 자동 백업의 새 판을 확인합니다';
+    rows.push({ key: 'update', tone, word, value: cur, unit: cur ? '현재 판' : '', line: cleanText(line), gauge: null,
       open: { kind: 'aside', key: 'settings', focus: 'update' } });
   }
 

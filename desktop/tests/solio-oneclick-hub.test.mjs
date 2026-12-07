@@ -714,7 +714,7 @@ test('cockpit model: real numbers from the PC audit, the C drive, the backup eng
     { id: 'a', service: 'claude', source: 'auto', kind: 'weekly', live: { readAt: now - 60000, weekly: { usedPercent: 36, resetsAt: now + 86400e3 } } }] } }).rows[2];
   assert.deepEqual([gpt12.tone, gpt12.word, gpt12.value, gpt12.unit], ['warn', '한도 적음', '8', '% Codex 남음'], '오른쪽 팀 카드와 같은 이름(Codex)이다(GPT 검수 GC5)');
   assert.deepEqual([up.tone, up.word, up.value], ['warn', '업데이트 필요', '0.6.2'], '자동 백업 새 판도 업데이트로 센다');
-  assert.equal(up.line, 'PC 앱 0.6.2 최신, 자동 백업 새 판 1.5.0 있음');
+  assert.equal(up.line, '새 업데이트가 있습니다 (자동 백업 1.5.0 포함)', 'PC 앱과 자동 백업을 한 업데이트로 말한다(2026-12-07)');
   assert.equal(c.warns, 2);
   assert.equal(c.headline, '확인이 필요한 영역이 2곳 있습니다', '다섯 영역 가운데 경고인 곳을 세고, 고친다고 약속하지 않는다(GPT 3차 검수 GD2)');
   assert.equal(c.cta.label, '한 번에 비우고 백업', '비우기를 켠 PC의 지키는 중인 백업이면 누를 때 비우고 백업한다(GPT 2차 검수 GB1)');
@@ -1264,6 +1264,27 @@ test('r3 GB7: two Codex accounts at 0% and 80% show the same 0% in the bar and t
   assert.match(r.aria, /가장 넉넉한 계정 80%/);
 });
 
+test('cockpit 05 (통합 업데이트): one update line for the PC app and the backup, and 업데이트 중 while either installs', async () => {
+  const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
+  const raw = (feed = '1.4.0', extra = {}) => ({ ok: true, available: true, engine: { installed: true, version: '1.4.0' }, feed: { state: 'available', version: feed }, update: { available: null, current: '1.4.0', phase: 'idle' }, ...extra });
+  const row = args => { const r = buildOneclickCockpit({ now: CK_NOW, backupOn: true, ...args }).rows.find(x => x.key === 'update'); return [r.tone, r.word, r.line]; };
+  const APP = { state: 'available', currentVersion: '0.6.2', latestVersion: '0.6.3' }, CUR = { state: 'current', currentVersion: '0.6.2' };
+  assert.deepEqual(row({ update: APP, backupRaw: raw('1.5.0') }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (솔리오 0.6.3, 자동 백업 1.5.0 한 번에 설치)']);
+  assert.deepEqual(row({ update: APP, backupRaw: raw() }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (솔리오 0.6.3)']);
+  assert.deepEqual(row({ update: CUR, backupRaw: raw('1.5.0') }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (자동 백업 1.5.0 포함)']);
+  assert.deepEqual(row({ update: CUR, backupRaw: raw() }), ['ok', '최신', '솔리오 0.6.2 최신 (자동 백업 1.4.0 포함)']);
+  assert.deepEqual(row({ update: CUR, backupOn: false }), ['ok', '최신', '솔리오 0.6.2 최신']);
+  // 한 번에 업데이트가 돌거나 둘 중 하나가 올라가는 중이면 「업데이트 중」이다
+  assert.deepEqual(row({ update: APP, backupRaw: raw('1.5.0'), unifiedUpdating: true, unifiedMode: 'both' }), ['run', '업데이트 중', '솔리오와 자동 백업을 업데이트하고 있습니다']);
+  assert.deepEqual(row({ update: APP, backupRaw: raw(), unifiedUpdating: true, unifiedMode: 'app' }), ['run', '업데이트 중', '솔리오를 업데이트하고 있습니다']);
+  assert.deepEqual(row({ update: CUR, backupRaw: raw('1.5.0'), unifiedUpdating: true, unifiedMode: 'backup' }), ['run', '업데이트 중', '자동 백업을 업데이트하고 있습니다']);
+  assert.deepEqual(row({ update: CUR, backupRaw: raw('1.5.0', { update: { available: '1.5.0', current: '1.4.0', phase: 'installing' } }) }), ['run', '업데이트 중', '자동 백업을 업데이트하고 있습니다']);
+  assert.deepEqual(row({ update: { ...APP, state: 'downloading', progress: 20 }, backupRaw: raw() }), ['run', '업데이트 중', '솔리오를 업데이트하고 있습니다']);
+  assert.deepEqual(row({ update: { ...APP, state: 'opening' }, backupRaw: raw() }), ['run', '업데이트 중', '솔리오를 업데이트하고 있습니다']);
+  // 새 문구는 가운뎃점 · 줄표가 없다
+  for (const args of [{ update: APP, backupRaw: raw('1.5.0') }, { update: CUR, backupRaw: raw('1.5.0') }, { update: CUR, backupRaw: raw() }, { update: APP, unifiedUpdating: true }]) assert.ok(!/[·—]/.test(row(args)[2]), row(args)[2]);
+});
+
 test('r3 GB8: the model still keeps a sweep warning over an old good reading; the controller lifts it only after fresh data (orb-face sweepShown)', async () => {
   const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
   const sweep = { phase: 'done', results: { pc: 'done', backup: 'skip', ai: 'done', update: 'warn' }, lastRunAt: CK_NOW };
@@ -1272,7 +1293,7 @@ test('r3 GB8: the model still keeps a sweep warning over an old good reading; th
   assert.deepEqual([stale.rows[4].tone, stale.rows[4].word], ['warn', '확인 필요']);
   // 컨트롤러가 새로 온 최신 판을 보고 그 경고를 done으로 걷으면 최신이다
   const healed = buildOneclickCockpit({ now: CK_NOW, update: { state: 'current', currentVersion: '0.6.2' }, sweep: { ...sweep, results: { ...sweep.results, update: 'done' } } });
-  assert.deepEqual([healed.rows[4].tone, healed.rows[4].word, healed.rows[4].line], ['ok', '최신', 'PC 앱 0.6.2 최신']);
+  assert.deepEqual([healed.rows[4].tone, healed.rows[4].word, healed.rows[4].line], ['ok', '최신', '솔리오 0.6.2 최신']);
   assert.ok(!/확인이 필요한/.test(healed.headline), healed.headline);
   const src = fs.readFileSync(new URL('../renderer/orb-face.mjs', import.meta.url), 'utf8');
   assert.ok(src.includes("sweep: sweepShown(state.accountKey, 'checkup')"), '점검실 콕핏은 걷어 낸 점검 결과를 받는다');

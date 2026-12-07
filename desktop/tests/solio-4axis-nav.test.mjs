@@ -577,7 +577,7 @@ test('한 번에 점검: warnings end on 점검 완료 with each row in 확인 �
   assert.equal(c.headline, '확인이 필요한 영역이 3곳 남아 있습니다');
   assert.match(c.rows[0].line, /보안 항목 1건 확인 필요, 무거운 시작 앱 1개/);
   assert.deepEqual(c.rows[2].gauge.items.map(i => [i.name, i.pct, i.relogin, i.low]), [['Claude', 5, false, true], ['Codex', null, true, false]]);
-  assert.match(c.rows[4].line, /PC 앱 새 판 0\.6\.3 있음/);
+  assert.equal(c.rows[4].line, '새 업데이트가 있습니다 (솔리오 0.6.3)', 'PC 앱과 자동 백업을 한 업데이트로 말한다');
   for (const r of c.rows) assert.ok(!/[·—]|Claude Code/.test(r.line + r.word + r.title + r.aria), r.aria);
 });
 
@@ -1104,7 +1104,7 @@ test('r3 GB8: a sweep warning on 04 is lifted once a fresh check in settings ans
   for (const fn of [...listeners]) fn(cur);
   await settle();
   c = h.room().cockpit;
-  assert.deepEqual([c.rows[4].tone, c.rows[4].word, c.rows[4].line], ['ok', '최신', 'PC 앱 0.6.2 최신, 자동 백업 1.4.0'], '지난 점검의 경고가 새 최신 판을 덮지 않는다');
+  assert.deepEqual([c.rows[4].tone, c.rows[4].word, c.rows[4].line], ['ok', '최신', '솔리오 0.6.2 최신 (자동 백업 1.4.0 포함)'], '지난 점검의 경고가 새 최신 판을 덮지 않는다');
   assert.equal(c.stage, '모두 최신');
   assert.equal(c.warns, 0);
 });
@@ -1318,9 +1318,11 @@ test('the real view: the cockpit 「최신 유지」 line opens settings → 업
   const open = await until(() => { const b = root.querySelector('[data-room="solio-oneclick"] [data-ck-open="update"]'); return shown(b) ? b : null; }, 'the cockpit update line');
   open.click();
   const set = await until(() => { const r = root.querySelector('[data-room="settings"]'); return shown(r) ? r : null; }, 'the settings room');
-  const btn = await until(() => { const b = set.querySelector('[data-room-act="backup-engine-update"]'); return shown(b) ? b : null; }, 'the backup engine button inside the open update row');
-  assert.equal(btn.textContent.trim(), '자동 백업 0.9.1 업데이트');
-  assert.ok(/자동 백업 새 판\(v0\.9\.1\)이 나왔습니다\./.test(set.textContent), 'the room says the backup has a new version');
+  const btn = await until(() => { const b = set.querySelector('[data-room-act="update-all"]'); return shown(b) ? b : null; }, 'the single update button inside the open update row');
+  assert.equal(btn.textContent.trim(), '지금 업데이트');
+  assert.equal(set.querySelectorAll('[data-room-act="update-all"]').length, 1, '업데이트 단추는 하나뿐이다');
+  assert.equal(set.querySelectorAll('[data-room-act="backup-engine-update"]').length, 0, '따로 선 자동 백업 단추가 없다');
+  assert.ok(/새 판\(자동 백업 v0\.9\.1\)이 나왔습니다\./.test(set.textContent), 'the room says the backup has a new version');
   btn.click();
   await until(() => calls.some(c => c[0] === 'update'), 'solioBackup.update()');
   assert.deepEqual(window.__errors || [], [], '화면 오류 0');

@@ -7,18 +7,18 @@
 export const SOLIO_BACKUP_NAME = '원클릭';
 
 // 11-26 한 몸(experiences/solo-backup-rust/SOLIO_ONE_CLIENT.md, 유호님 시안 「가」): 화면 글에서 「엔진」 · 「엔진 창」을 뺐다.
-// 손님 말은 설치 · 업데이트 · 지우기 때만 「백업 부품」이고, 나머지는 솔리오 화면 이름(파일 되살리기 · 새 PC로 옮겨 오기 · 설정)이다.
+// 손님 말은 설치 · 지우기 · 엔진 파일 호환 오류 때만 기존 규칙대로 「백업 부품」이고, 통합 업데이트 안내는 「자동 백업」, 나머지는 솔리오 화면 이름(파일 되살리기 · 새 PC로 옮겨 오기 · 설정)이다.
 // 호스트가 있는 백업 부품(0.8.0 이상)은 그 화면들을 이 방 안에 연다(room). 옛 판은 지금처럼 따로 창을 연다
 // 주의 낱말의 이름은 방 안 화면의 길 이름(DOOR_NAMES)과 같게 쓴다. 문장 · 단추 · 길이 같은 것을 다르게 부르지 않게 한다(Fable workbackup-solio-one-ui-20261127 F4 · -r2 FA2).
 // restore 낱말은 서버가 부탁한 되살리기(엔진 solio.cjs serverRestore)이고 「파일 되살리기」 화면에서 한다
-const TOPIC_NAMES = Object.freeze({ status: '백업 상태', folders: '지키는 폴더', changes: '많이 바뀐 파일', devices: '내 기기', restore: '파일 되살리기', space: '공간', signin: 'Google 계정', update: '백업 부품 업데이트' });
+const TOPIC_NAMES = Object.freeze({ status: '백업 상태', folders: '지키는 폴더', changes: '많이 바뀐 파일', devices: '내 기기', restore: '파일 되살리기', space: '공간', signin: 'Google 계정', update: '업데이트' });
 const PROOF_WORDS = Object.freeze({ passed: '통과', failed: '실패', incomplete: '덜 끝남', skipped: '건너뜀' });
 const STAGE_WORDS = Object.freeze({ backup: '백업하는', check: '백업을 점검하는', proof: '되살리기를 증명하는', restore: '파일을 되살리는', move: '옮겨 오는', setup: '처음 설정하는', free: '공간을 비우는', other: '일하는' });
 const UNINSTALL = 'Windows 설정의 「설치된 앱」에서 「SYNK 업무 백업」을 지웁니다. 솔리오를 지워도 백업 부품은 남아 백업을 이어 갑니다.';
 /* 방 안 화면의 이름(띠 아래 「← 원클릭 › 이름」) */
-const DOOR_NAMES = Object.freeze({ restore: '파일 되살리기', move: '새 PC로 옮겨 오기', settings: '설정', start: '보호 시작', status: '백업 상태', folders: '지키는 폴더', changes: '많이 바뀐 파일', devices: '내 기기', space: '공간', signin: 'Google 계정', update: '백업 부품 업데이트' });
+const DOOR_NAMES = Object.freeze({ restore: '파일 되살리기', move: '새 PC로 옮겨 오기', settings: '설정', start: '보호 시작', status: '백업 상태', folders: '지키는 폴더', changes: '많이 바뀐 파일', devices: '내 기기', space: '공간', signin: 'Google 계정', update: '업데이트' });
 /* 주의 낱말마다 그 화면을 여는 단추 이름 */
-const LOOK_LABEL = Object.freeze({ status: '백업 상태 보기', folders: '지키는 폴더 보기', changes: '바뀐 파일 보기', devices: '내 기기 보기', restore: '파일 되살리기', space: '공간 화면 열기', signin: 'Google 계정 확인', update: '백업 부품 업데이트', move: '새 PC로 옮겨 오기' });
+const LOOK_LABEL = Object.freeze({ status: '백업 상태 보기', folders: '지키는 폴더 보기', changes: '바뀐 파일 보기', devices: '내 기기 보기', restore: '파일 되살리기', space: '공간 화면 열기', signin: 'Google 계정 확인', update: '업데이트 보기', move: '새 PC로 옮겨 오기' });
 /* 하던 일(상태 파일 job.stage)을 「하던 ~를 마무리하는 중」으로 */
 const JOB_NOUN = Object.freeze({ backup: '백업을', check: '점검을', proof: '되살리기 확인을', restore: '되살리기를', move: '옮겨 오기를', setup: '처음 설정을', free: '공간 비우기를', other: '일을' });
 
@@ -51,13 +51,36 @@ export function backupBytes(bytes) {
   for (const [unit, size] of units) if (bytes >= size) return `${(bytes / size).toFixed(bytes / size >= 100 ? 0 : 1)}${unit}`;
   return '1MB 미만';
 }
-const knownTopics = words => (Array.isArray(words) ? words : []).filter(w => Object.hasOwn(TOPIC_NAMES, w));
+// 알려진 주의 낱말만 추리고 중복을 없앤다. 알 수 없는 미래 낱말은 여기서 한 번만 거른다(v4 A5 · Fable 설계 B)
+const knownTopics = words => [...new Set((Array.isArray(words) ? words : []).filter(w => Object.hasOwn(TOPIC_NAMES, w)))];
 const topicList = words => knownTopics(words).map(w => TOPIC_NAMES[w]).join(', ');
+
+/* 백업 주의 우선순위의 단일 진실 원천(roomScene · oneClickBoard · solio-queue · solio-inbox 공용, Fable 설계 A · B).
+   update 외 주의 낱말 → 2시간 소식 없음(checking) → 되살리기 증명 실패 → 공간 비우기 유실 → update 순으로 앞선다 */
+export function backupAttentionState(raw, { checking = false, proofFailed = false, freeLost = false } = {}) {
+  const s = raw?.status && typeof raw.status === 'object' ? raw.status : null;
+  const allTopics = knownTopics(s?.attention);
+  const otherTopics = allTopics.filter(t => t !== 'update');
+  const proofBad = proofFailed || !!(s?.proof && s.proof.result !== 'passed' && s.proof.result !== 'skipped');
+  const isChecking = checking || raw?.view === 'checking';
+  const lead = otherTopics.length ? { kind: 'topic', topic: otherTopics[0] }
+    : isChecking ? { kind: 'checking', topic: 'status' }
+    : proofBad ? { kind: 'proof', topic: 'status' }
+    : freeLost ? { kind: 'freeLost', topic: 'space' }
+    : allTopics.length ? { kind: 'update', topic: 'update' }
+    : { kind: 'none', topic: null };
+  return { allTopics, otherTopics, proofFailed: proofBad, isChecking, freeLost, lead };
+}
+export function backupAttentionOnlyUpdate(raw) {
+  return backupAttentionState(raw).lead.kind === 'update';
+}
 
 const act = (label, action, arg = '', extra = {}) => ({ label, act: action, arg, ...extra });
 /* 원클릭 판 옆의 조용한 단추 셋(시안 가). 누르면 같은 방 안에서 그 화면을 연다 */
 const ROOM_ACTS = Object.freeze([act('파일 되살리기', 'backup-open', 'restore'), act('새 PC로 옮겨 오기', 'backup-open', 'move'), act('설정', 'backup-open', 'settings')]);
 const look = (topic, extra = {}) => act(LOOK_LABEL[topic] || LOOK_LABEL.status, 'backup-open', LOOK_LABEL[topic] ? topic : 'status', extra);
+/* 주의 낱말의 단추. 업데이트는 백업 방에서 따로 올리지 않고 설정 → 업데이트(솔리오와 한 번에)로 보낸다(2026-12-07) */
+const topicAct = (topic, extra = {}) => (topic === 'update' ? act('업데이트 보기', 'open-settings-update', '', extra) : look(topic, extra));
 
 /* 설치 중 · 끝 · 실패의 글. 시작 단추가 연 일이 남아 있는 동안은 이것이 방의 맨 위다.
    설치기는 창 없이(/S) 돈다. 호스트가 있는 판(host)은 끝나면 이 방이 Google 계정으로 이어 가고, 옛 판은 「백업 창 열기」로 잇는다 */
@@ -220,27 +243,33 @@ function roomScene(snap, base, now) {
   }
   const job = s.job ? `지금 ${STAGE_WORDS[s.job.stage] || STAGE_WORDS.other} 중입니다${Number.isFinite(s.job.percent) ? `(${s.job.percent}%)` : ''}. ` : '';
   const last = s.lastBackupAt ? `마지막 확인은 ${backupWhen(s.lastBackupAt, now)}입니다.` : '';
-  const proofFailed = s.proof && s.proof.result !== 'passed' && s.proof.result !== 'skipped';
+  const att = backupAttentionState(snap), { allTopics, otherTopics, proofFailed } = att;
   let say, then, note, first = null;
   switch (s.state) {
     case 'safe': {
-      // 지키는 중이어도 주의 낱말이 함께 올 수 있다(되살리기 · 업데이트 · 공간 따위). 있으면 그 일이 할 일의 맨 앞이다
-      const topics = topicList(s.attention || []);
+      // 지키는 중이어도 주의 낱말이 함께 올 수 있다(되살리기 · 업데이트 · 공간 따위). backupAttentionState 우선순위를 따른다
+      const topics = topicList(allTopics);
+      const proofLine = proofFailed ? `마지막 되살리기 증명 결과는 「${PROOF_WORDS[s.proof.result] || '알 수 없음'}」입니다. 「백업 상태 보기」를 눌러 「되살려 본 날」 줄을 봐 주세요. ` : '';
       say = Number.isSafeInteger(s.folders) && s.folders > 0 ? `업무 폴더 ${s.folders}개를 지키고 있습니다.` : '이 PC의 업무 파일을 지키고 있습니다.';
-      then = job + (topics ? `다만 확인할 일이 있습니다: ${topics}. ` : proofFailed ? `마지막 되살리기 증명 결과는 「${PROOF_WORDS[s.proof.result] || '알 수 없음'}」입니다. 「백업 상태 보기」를 눌러 「되살려 본 날」 줄을 봐 주세요. ` : '') + last;
-      note = topics || proofFailed ? '확인 필요' : '지키는 중';
-      if (topics) first = look(knownTopics(s.attention)[0], { primary: true });
+      then = job + (att.lead.kind === 'topic' ? `다만 확인할 일이 있습니다: ${topics}. ` : att.lead.kind === 'proof' ? proofLine : att.lead.kind === 'update' ? `다만 확인할 일이 있습니다: ${topics}. ` : '') + last;
+      note = att.lead.kind !== 'none' ? '확인 필요' : '지키는 중';
       // 증명 결과는 백업 상태 화면의 「되살려 본 날」 줄에 있다(파일 되살리기 화면이 아니다, -r2 FA2)
-      else if (proofFailed) first = look('status', { primary: true });
+      if (att.lead.kind === 'topic') first = look(att.lead.topic, { primary: true });
+      else if (att.lead.kind === 'proof') first = look('status', { primary: true });
+      else if (att.lead.kind === 'update') first = topicAct('update', { primary: true });
       break;
     }
     case 'starting': say = '첫 백업을 준비하고 있습니다.'; then = job + '첫 백업이 끝나면 로그인해 있는 동안 매시간 저절로 지킵니다.'; note = '첫 백업 전'; break;
     case 'attention': {
-      const topics = topicList(s.attention || []), topic = knownTopics(s.attention)[0] || 'status';
-      say = topics ? `확인할 일이 있습니다: ${topics}.` : '확인할 일이 있습니다.';
-      then = job + `「${LOOK_LABEL[topic]}」${objectJosa(LOOK_LABEL[topic])} 눌러 확인해 주세요. ` + last;
+      const topics = topicList(allTopics);
+      const topic = att.lead.topic || 'status';
+      const proofOnly = att.lead.kind === 'proof';
+      say = proofOnly ? '되살리기 증명을 확인해 주세요.' : topics ? `확인할 일이 있습니다: ${topics}.` : '확인할 일이 있습니다.';
+      then = job + (proofOnly
+        ? `마지막 되살리기 증명 결과는 「${PROOF_WORDS[s.proof.result] || '알 수 없음'}」입니다. 「백업 상태 보기」를 눌러 「되살려 본 날」 줄을 봐 주세요. `
+        : `「${LOOK_LABEL[topic]}」${objectJosa(LOOK_LABEL[topic])} 눌러 확인해 주세요. `) + last;
       note = '확인 필요';
-      first = look(topic, { primary: true });
+      first = topicAct(topic, { primary: true });
       break;
     }
     // 「백업 상태 보기」는 백업 상태 화면을 연다. 다시 켜는 것은 그 화면의 단추다(Fable workbackup-solio-one-ui-20261127 F5, 엔진 screen-model.js home-paused · home-off)
@@ -273,31 +302,23 @@ function doorScene(snap, base) {
   if (r.host === 'newer') return scene('솔리오를 업데이트해 주세요.', '백업 부품이 솔리오보다 새 판이라 이 방에서는 열 수 없습니다. 그동안은 「백업 창 따로 열기」로 씁니다.', [alone({ primary: true })]);
   if (r.host === 'refused') return scene('이 방에서는 백업 화면을 열 수 없습니다.', '「백업 창 따로 열기」로 이어서 해 주세요.', [alone({ primary: true })]);
   if (r.host === 'ready' && r.ui === 'load-failed') return scene('백업 화면을 열지 못했습니다.', '「다시 열기」를 누르거나 「백업 창 따로 열기」로 이어서 해 주세요.', [reopen({ primary: true }), alone()]);
-  if (r.host === 'ready' && r.ui === 'installing') return scene('백업 부품을 새 판으로 바꾸는 중입니다.', '끝나면 「다시 열기」를 눌러 주세요.', [reopen({ primary: true })]);
+  if (r.host === 'ready' && r.ui === 'installing') return scene('자동 백업을 새 판으로 바꾸는 중입니다.', '끝나면 「다시 열기」를 눌러 주세요.', [reopen({ primary: true })]);
   if (r.host === 'ready' && ['missing', 'invalid', 'version'].includes(r.ui)) return scene('이 방에서는 백업 화면을 열 수 없습니다.', '백업 부품의 화면 파일이 맞지 않습니다. 「백업 창 따로 열기」로 이어서 해 주세요.', [alone({ primary: true }), reopen()]);
   return scene('백업 화면을 여는 중입니다.', '', [], true);
 }
 
-/* 원클릭 판 맨 아래 한 줄(3.2 · 4장 1): 업데이트 카드와 옛 판 안내. 누르면 호스트에 bye를 보내고 백업 부품의 업데이터를 띄운다 */
-const UPDATE_SAY = Object.freeze({
-  running: '백업 부품을 새 판으로 올리고 있습니다. Windows가 물으면 「예」를 눌러 주세요.',
-  installing: '백업 부품을 새 판으로 올리는 중입니다. 매시간 백업은 끝나는 대로 그대로 이어집니다.',
-  RUN_ACTIVE: '백업이 끝난 뒤 다시 눌러 주세요.',
-  UPDATE_START: '관리자 확인을 받지 못했습니다. 관리자 계정이 아니면 관리자에게 부탁해 주세요.',
-  error: '백업 부품을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
-});
+/* 원클릭 판 맨 아래 한 줄. 자동 백업이 올라가는 동안 · 막 올린 때와 옛 판 안내만 둔다.
+   새 판 · 실패는 이 방에서 따로 올리지 않는다. 설정 → 업데이트가 솔리오와 한 번에 올린다(2026-12-07) */
 export function backupUpdateLine(snap) {
   const u = snap?.update, installed = snap?.engine?.installed === true;
   if (!u || !installed) return null;
-  const go = act('업데이트', 'backup-update', '');
   const fresh = typeof u.available === 'string' ? u.available : null;
-  if (u.phase === 'running' || u.phase === 'installing') return { say: UPDATE_SAY[u.phase], act: null, busy: true };
-  if (u.phase === 'error') return { say: UPDATE_SAY[u.code] || UPDATE_SAY.error, act: go };
-  // 「0.8.1로」 · 「0.8.0으로」: 끝 숫자를 읽은 소리에 ㄹ 아닌 받침이 있으면(영 · 삼 · 육) 「으로」
-  if (u.phase === 'done' && !fresh) return { say: `백업 부품을 ${u.current}${'036'.includes(String(u.current).slice(-1)) ? '으로' : '로'} 올렸습니다. 다시 하실 일은 없습니다.`, act: null, done: true };
-  // 호스트가 없는 옛 판은 새 판으로 올리면 이 방에서 모두 할 수 있다고 말한다(4장 1)
-  if (snap.engine.host !== true) return { say: '백업 부품을 새 판으로 올리면 이 방에서 모두 할 수 있습니다.', act: fresh ? go : null };
-  return fresh ? { say: `백업 부품 새 판 ${fresh} — Windows 확인 한 번`, act: go } : null;
+  if (u.phase === 'running') return { say: '자동 백업 새 판을 올리고 있습니다. Windows 확인 창이 뜨면 「예」를 눌러 주세요.', act: null, busy: true };
+  if (u.phase === 'installing') return { say: '자동 백업 새 판을 설치하고 있습니다. 매시간 백업은 끝나는 대로 그대로 이어집니다.', act: null, busy: true };
+  if (u.phase === 'done' && !fresh) return { say: '자동 백업을 최신 판(' + u.current + ')으로 올렸습니다.', act: null, done: true };
+  // 호스트가 없는 옛 판(0.7.x)만 새 판으로 올리면 이 방에서 모두 할 수 있다고 말한다(4장 1)
+  if (snap.engine.host !== true) return { say: '자동 백업을 새 판으로 올리면 이 방에서 모두 할 수 있습니다.', act: fresh ? act('업데이트 보기', 'open-settings-update', '') : null };
+  return null;
 }
 function withFoot(scene, snap) {
   const foot = backupUpdateLine(snap);
@@ -594,14 +615,18 @@ export function oneClickBoard(snap, now = Date.now()) {
   const engineVer = snap.engine?.version || s.engine || '';
   // 피드와 백업 부품이 적은 update.json 가운데 새 판(맨 아래 업데이트 줄과 같은 판을 말한다)
   const feedVer = [snap.feed?.version, snap.update?.available].filter(v => typeof v === 'string' && v).sort((a, b) => cmpVersion(b, a))[0] || '';
-  // 「아래에서 올립니다」는 맨 아래 업데이트 줄에 단추가 있을 때만 쓴다. 피드에서만 새 판이 보이면 있다고만 말한다(카본 workbackup-solio-one-ui-20261127 A3)
-  const below = !!backupUpdateLine(snap)?.act;
-  const enginePart = feedVer && engineVer && cmpVersion(feedVer, engineVer) > 0 ? `백업 부품 새 판 ${josa(feedVer, ['이', '가'])} 있습니다${below ? '(아래에서 올립니다)' : ''}` : engineVer ? `백업 부품 ${engineVer}${feedVer ? ' 최신' : ''}` : '';
-  const appWords = !app ? '' : app.state === 'checking' ? 'PC 앱 새 판을 확인하는 중' : app.state === 'available' && app.latest ? `PC 앱 새 판 ${josa(app.latest, ['이', '가'])} 있습니다(설정에서 받습니다)`
-    : app.state === 'ready' && app.latest ? `PC 앱 새 판 ${josa(app.latest, ['을', '를'])} 받아 두었습니다` : app.state === 'downloading' ? 'PC 앱 새 판을 받는 중' : app.current ? `PC 앱 ${app.current}${app.state === 'current' ? ' 최신' : ''}` : '';
+  // PC 앱과 자동 백업을 따로 말하지 않고 한 업데이트로 말한다. 올리는 곳은 설정 → 업데이트 한곳이다(2026-12-07)
+  const appNew = !!app?.latest && ['available', 'downloading', 'ready'].includes(app.state);
+  const partNew = !!(feedVer && engineVer && cmpVersion(feedVer, engineVer) > 0);
   const checking = app?.state === 'checking' && !!c;
-  const fresh = (app && ['available', 'ready'].includes(app.state)) || /새 판/.test(enginePart);
-  steps.push({ k: 'update', no: '04', nm: '업데이트 확인', mid: [appWords, enginePart].filter(Boolean).join(' · ') || '솔리오와 백업 부품의 새 판을 봅니다', val: '', state: checking ? 'now' : fresh ? 'news' : '', p: null });
+  const fresh = appNew || partNew;
+  const updWords = appNew && partNew ? `새 업데이트가 있습니다 (솔리오 ${app.latest}, 자동 백업 ${feedVer}, 설정에서 한 번에 설치)`
+    : appNew ? `새 업데이트가 있습니다 (솔리오 ${app.latest}, 설정에서 업데이트)`
+      : partNew ? `새 업데이트가 있습니다 (자동 백업 ${feedVer}, 설정에서 업데이트)`
+        : app?.state === 'checking' ? '새 판을 확인하는 중'
+          : app?.state === 'current' && app.current && engineVer ? '솔리오 ' + app.current + ' 최신 (자동 백업 ' + engineVer + ' 포함)'
+            : app?.current ? `솔리오 ${app.current}${app.state === 'current' ? ' 최신' : ''}` : engineVer ? `자동 백업 ${engineVer}` : '';
+  steps.push({ k: 'update', no: '04', nm: '업데이트 확인', mid: updWords || '솔리오와 자동 백업의 새 판을 봅니다', val: '', state: checking ? 'now' : fresh ? 'news' : '', p: null });
 
   // 도우미 구는 실제로 일하는 줄에만 앉는다(01 · 엔진이 하는 되살리기 확인 · 04의 확인)
   const at = steps.find(x => x.state === 'now')?.k || null;
@@ -615,26 +640,29 @@ export function oneClickBoard(snap, now = Date.now()) {
   if (finished && !lead) {
     const next = nextWords(s.nextRunAt, now);
     // 네 줄은 접히므로 04 줄을 가리키지 않고 새 판을 이 문장에서 말한다(카본 A3)
-    const news = [appWords, enginePart].filter(w => /새 판/.test(w)).join(' · ');
-    // 둘째 줄은 지금 확인할 일(엔진의 주의 낱말 · 소식 없음 · 되살리기 실패)부터 말한다(Fable F1)
-    const topics = topicList(s.attention || []);
+    const news = fresh ? updWords : '';
+    // 둘째 줄과 단추는 roomScene과 같은 backupAttentionState 우선순위(update 외 주의 → 소식 없음 → 되살리기 실패 → 비우기 유실 → update)를 따른다(v4 A1 · CA4 · Fable 설계 A · D)
     const lows = driveList(space).filter(belowLine).map(x => `${x.letter}:`);
     // 켠 PC에서 비우기 답을 잃었으면 접힌 줄 안에만 두지 않고 맨 위에서도 말한다(Fable 다시 검수 r2 P2)
     const freeLost = freeOn && !!f && !f.result && ['gone', 'expired'].includes(f.stage);
-    const then = topics ? `다만 확인할 일이 있습니다: ${topics}.`
-      : snap.view === 'checking' ? '다만 예정된 백업 소식이 2시간 넘게 없습니다. 「백업 상태 보기」를 눌러 확인해 주세요.'
-        : pr.state === 'fail' ? '다만 마지막 되살리기 확인이 실패했습니다. 「백업 상태 보기」를 눌러 「되살려 본 날」 줄을 봐 주세요.'
-          : freeLost ? '다만 비우기 결과를 확인하지 못했습니다. 공간 화면에서 봐 주세요.'
-          // 2판 미리 보기: 지금 켜면 비울 수 있는 양과 켜는 곳(공간 화면)을 말한다. 원클릭 판은 켜지 못한다
-          : canFree ? `공간 화면에서 「누를 때 비우기」를 켜면 다음 누름부터 ${gb(canFree)}쯤 비웁니다.`
-            : turnedOn ? `「누를 때 비우기」를 켰습니다. 다음 누름부터 ${gb(turnedOn)}쯤 비웁니다.`
-            : lows.length ? `다만 ${lows.join(' · ')}의 남은 공간이 정한 선보다 적습니다. 아래에서 비울 수 있는 것을 봐 주세요.`
-              : fresh ? `${news}.` : next ? `다음 백업은 ${next}입니다.` : '';
-    const attention = !!topics || snap.view === 'checking' || pr.state === 'fail' || freeLost;
-    const leadAct = topics ? look(knownTopics(s.attention)[0], { primary: false })
-      // 단추도 문장과 같은 차례로 고른다: 소식 없음 · 되살리기 실패를 말하는 동안에는 비우기 쪽 단추를 내지 않는다(카본 A1)
-      : freeLost && snap.view !== 'checking' && pr.state !== 'fail' ? look('space', { primary: false })
-      : canFree && !attention ? look('space', { primary: false }) : null;
+    const att = backupAttentionState(snap, { checking: snap.view === 'checking', proofFailed: pr.state === 'fail', freeLost });
+    const topics = topicList(att.allTopics);
+    const then = att.lead.kind === 'topic' ? `다만 확인할 일이 있습니다: ${topics}.`
+      : att.lead.kind === 'checking' ? '다만 예정된 백업 소식이 2시간 넘게 없습니다. 「백업 상태 보기」를 눌러 확인해 주세요.'
+        : att.lead.kind === 'proof' ? '다만 마지막 되살리기 확인이 실패했습니다. 「백업 상태 보기」를 눌러 「되살려 본 날」 줄을 봐 주세요.'
+          : att.lead.kind === 'freeLost' ? '다만 비우기 결과를 확인하지 못했습니다. 공간 화면에서 봐 주세요.'
+            : att.lead.kind === 'update' ? `다만 확인할 일이 있습니다: ${topics}.`
+              // 2판 미리 보기: 지금 켜면 비울 수 있는 양과 켜는 곳(공간 화면)을 말한다. 원클릭 판은 켜지 못한다
+              : canFree ? `공간 화면에서 「누를 때 비우기」를 켜면 다음 누름부터 ${gb(canFree)}쯤 비웁니다.`
+                : turnedOn ? `「누를 때 비우기」를 켰습니다. 다음 누름부터 ${gb(turnedOn)}쯤 비웁니다.`
+                  : lows.length ? `다만 ${lows.join(' · ')}의 남은 공간이 정한 선보다 적습니다. 아래에서 비울 수 있는 것을 봐 주세요.`
+                    : fresh ? `${news}.` : next ? `다음 백업은 ${next}입니다.` : '';
+    const attention = att.lead.kind !== 'none';
+    // 단추도 문장과 같은 차례로 고른다: 소식 없음 · 되살리기 실패를 말하는 동안에는 비우기 · 업데이트 단추를 내지 않는다(카본 A1 · v4 A1)
+    const leadAct = att.lead.kind === 'topic' ? look(att.lead.topic, { primary: false })
+      : att.lead.kind === 'freeLost' ? look('space', { primary: false })
+      : att.lead.kind === 'update' ? topicAct('update', { primary: false })
+      : !attention && canFree ? look('space', { primary: false }) : null;
     lead = { say: freed ? `백업하고 ${gb(freed)}를 비웠습니다.` : '백업을 마쳤습니다.', then, note: attention ? '확인 필요' : '끝남', ...(leadAct ? { act: leadAct } : {}) };
   } else if (working && (!lead || job)) {
     // 엔진이 지금 일하면(되살리기 확인 · 파일 되살리기 따위) 지난 누름의 답보다 그 일이 맨 위다(카본 A4)

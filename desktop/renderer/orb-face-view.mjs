@@ -240,7 +240,7 @@ function markup() {
       </div>
       <div class="rows vis rise" style="--i:3" role="group" aria-label="업무 백업 상태" data-bak-rows></div>
       <p class="read rise" style="--i:5"><span data-bak-when></span><span data-bak-scope></span></p>
-      <p class="read bak-foot rise" style="--i:6" data-bak-foot hidden><span data-bak-foot-say></span><button class="reread" type="button" data-orb-act="backup-update" data-bak-foot-go hidden>업데이트</button></p>
+      <p class="read bak-foot rise" style="--i:6" data-bak-foot hidden><span data-bak-foot-say></span><button class="reread" type="button" data-orb-act="open-settings-update" data-bak-foot-go hidden>업데이트 보기</button></p>
       <section data-pc-audit="backup" hidden></section>
     </div>
     <div class="room room-top" data-room="solio-health" hidden>
@@ -2130,13 +2130,17 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     app.backup.classList.toggle('bak-in-door', !!d);
     setText(app.bakDoorNm, d ? d.name : '');
   }
-  /* 원클릭 판 맨 아래 한 줄: 백업 부품 새 판 · 옛 판 안내 · 올리는 중 · 올림 */
+  /* 원클릭 판 맨 아래 한 줄: 옛 판 안내 · 올리는 중 · 올림. 단추는 설정 → 업데이트로 간다(2026-12-07 통합 업데이트) */
   function renderFoot(f) {
     app.bakFoot.hidden = !f;
     app.bakFoot.classList.toggle('done', !!f?.done);
     setText(app.bakFootSay, f ? f.say : '');
     app.bakFootGo.hidden = !f?.act;
-    if (f?.act) setText(app.bakFootGo, f.act.label);
+    if (f?.act) {
+      setText(app.bakFootGo, f.act.label);
+      app.bakFootGo.dataset.orbAct = f.act.act || 'open-settings-update';
+      app.bakFootGo.dataset.orbArg = f.act.arg || '';
+    }
   }
   /* 길 아래 높이(CSS px). 길이 서 있지 않으면 null이다. 본체는 이 아래에 엔진 화면을 붙인다 */
   function backupDoorTop() {

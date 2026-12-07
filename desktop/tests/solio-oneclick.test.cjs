@@ -419,16 +419,18 @@ test('a finished 원클릭 folds into one line and says the next thing; an updat
   assert.equal(done.board.steps[0].val, '1분 전');
   const news = solioBackupView(SNAP({ app: { state: 'available', current: '0.5.8', latest: '0.5.9' }, feed: { state: 'available', version: '0.7.1' } }), NOW);
   assert.equal(news.board.steps[3].state, 'news');
-  assert.match(news.board.steps[3].mid, /PC 앱 새 판 0\.5\.9/);
-  assert.match(news.board.steps[3].mid, /백업 부품 새 판 0\.7\.1/);
-  // 백업 부품이 적은 update.json의 새 판이 피드보다 앞서면 04 줄도 그 판을 말한다(맨 아래 업데이트 줄과 같은 판)
+  // PC 앱과 자동 백업을 따로 말하지 않고 한 업데이트로, 올리는 곳은 설정 한곳이다(2026-12-07 통합 업데이트)
+  assert.equal(news.board.steps[3].mid, '새 업데이트가 있습니다 (솔리오 0.5.9, 자동 백업 0.7.1, 설정에서 한 번에 설치)');
+  // 백업 부품이 적은 update.json의 새 판이 피드보다 앞서면 04 줄도 그 판을 말한다
   const recorded = solioBackupView(SNAP({ feed: { state: 'current', version: '0.7.0' }, update: { available: '0.7.2', current: '0.7.0', phase: 'idle', code: null } }), NOW);
-  assert.match(recorded.board.steps[3].mid, /백업 부품 새 판 0\.7\.2가 있습니다\(아래에서 올립니다\)/);
-  // 피드에서만 새 판이 보이고 맨 아래 줄에 단추가 없으면 「아래에서 올립니다」라고 하지 않는다(카본 A3)
-  assert.doesNotMatch(news.board.steps[3].mid, /아래에서 올립니다/);
+  assert.equal(recorded.board.steps[3].mid, '새 업데이트가 있습니다 (자동 백업 0.7.2, 설정에서 업데이트)');
+  // 「아래에서 올립니다」 · 「설정에서 받습니다」처럼 나눠 말하지 않는다
+  for (const v of [news, recorded]) assert.doesNotMatch(v.board.steps[3].mid, /아래에서 올립니다|설정에서 받습니다|[·—]/);
   const feedOnly = solioBackupView(SNAP({ feed: { state: 'available', version: '0.8.0' }, update: { available: null, current: '0.7.0', phase: 'idle', code: null } }), NOW);
-  assert.match(feedOnly.board.steps[3].mid, /백업 부품 새 판 0\.8\.0이 있습니다(?!\()/);
+  assert.equal(feedOnly.board.steps[3].mid, '새 업데이트가 있습니다 (자동 백업 0.8.0, 설정에서 업데이트)');
   assert.equal(feedOnly.foot?.act ?? null, null);
+  const appOnly = solioBackupView(SNAP({ app: { state: 'available', current: '0.5.8', latest: '0.5.9' } }), NOW);
+  assert.equal(appOnly.board.steps[3].mid, '새 업데이트가 있습니다 (솔리오 0.5.9, 설정에서 업데이트)');
   assert.equal(recorded.board.steps[3].state, 'news');
   const paused = solioBackupView(SNAP({ status: { ...STATUS, state: 'paused' } }), NOW);
   assert.equal(paused.board, undefined, 'paused has no board');
@@ -453,7 +455,7 @@ test('카본 A1 · A2 · A3 · A4 · A5 · A6 · A8: result words reach the fold
   const news = solioBackupView(SNAP({ oneclick: PRESS(300000, doneAt), app: { state: 'available', current: '0.5.8', latest: '0.5.9' } }), NOW);
   assert.ok(news.board.sum);
   assert.doesNotMatch(news.then, /04 줄/);
-  assert.match(news.then, /PC 앱 새 판 0\.5\.9가 있습니다/);
+  assert.equal(news.then, '새 업데이트가 있습니다 (솔리오 0.5.9, 설정에서 업데이트).');
   // A4: 지난 누름의 답이 있어도 엔진이 지금 하는 일이 맨 위다
   const live = solioBackupView(SNAP({ oneclick: PRESS(300000, { stage: 'answered', result: 'failed', reason: 'busy' }), status: { ...STATUS, job: { stage: 'restore', percent: 10 } } }), NOW);
   assert.match(live.say, /파일을 되살리는 중입니다/);
@@ -468,13 +470,17 @@ test('카본 A1 · A2 · A3 · A4 · A5 · A6 · A8: result words reach the fold
   assert.match(small.board.drive.pace, /하루에 20\.0MB씩/);
   assert.match(small.board.steps[2].mid, /30\.0MB를 찾았습니다/);
   assert.doesNotMatch(JSON.stringify(small.board), /0\.0GB/);
-  // A8: 판 번호 뒤 조사
-  for (const [v, want] of [['0.5.9', '0.5.9가'], ['0.6.0', '0.6.0이'], ['0.5.2', '0.5.2가'], ['0.7.1', '0.7.1이'], ['0.7.3', '0.7.3이'], ['0.5.4', '0.5.4가']]) {
+  // A8: 판 번호는 괄호 안에 적어 조사가 붙지 않는다(2026-12-07 통합 업데이트)
+  for (const v of ['0.5.9', '0.6.0', '0.7.3']) {
     const w = solioBackupView(SNAP({ app: { state: 'available', current: '0.5.8', latest: v } }), NOW);
-    assert.match(w.board.steps[3].mid, new RegExp(`새 판 ${want.replace(/\./g, '\\.')} 있습니다`), v);
+    assert.equal(w.board.steps[3].mid, `새 업데이트가 있습니다 (솔리오 ${v}, 설정에서 업데이트)`, v);
   }
   const ready = solioBackupView(SNAP({ app: { state: 'ready', current: '0.5.8', latest: '0.5.9' } }), NOW);
-  assert.match(ready.board.steps[3].mid, /0\.5\.9를 받아 두었습니다/);
+  assert.equal(ready.board.steps[3].mid, '새 업데이트가 있습니다 (솔리오 0.5.9, 설정에서 업데이트)');
+  const latest = solioBackupView(SNAP({ app: { state: 'current', current: '0.5.9' }, feed: { state: 'current', version: '0.7.0' } }), NOW);
+  assert.match(latest.board.steps[3].mid, /^솔리오 0\.5\.9 최신 \(자동 백업 .+ 포함\)$/);
+  const checking = solioBackupView(SNAP({ app: { state: 'checking', current: '0.5.9' } }), NOW);
+  assert.equal(checking.board.steps[3].mid, '새 판을 확인하는 중');
 });
 
 test('Fable F1 · F2 · F4: an old answer leaves the top after 30 minutes, the done line names what needs a look, unknown speed is said as unknown, 「매시간」 only when safe', async () => {
@@ -750,4 +756,27 @@ test('2판 room (Fable 최종 P1-1 · P2-1 · P2-2): a lead that opens the engin
   }
   v = solioBackupView(SNAP({ status: st('off'), oneclick: PRESS(120000, { ...answered, free: free({ stage: 'gone', answeredAt: new Date(NOW - 1000).toISOString() }) }) }), NOW);
   assert.match(v.board.steps[2].mid, /^셈 결과를 확인하지 못했습니다/);
+});
+
+test('v4 A1 · CA4 · Fable 설계 A · D: finished oneClickBoard prioritizes non-update attention, checking, proof failure, and freeLost ahead of update', async () => {
+  const { solioBackupView } = await import('../renderer/solio-backup-model.mjs');
+  const answered = { stage: 'answered', result: 'done', answeredAt: new Date(NOW - 60000).toISOString() };
+  // ['update', 'signin'] → real backup issue wins over update for leadAct
+  const mixed = solioBackupView(SNAP({ status: { ...STATUS, attention: ['update', 'signin'] }, oneclick: PRESS(120000, answered) }), NOW);
+  assert.deepEqual([mixed.acts[0].label, mixed.acts[0].act, mixed.acts[0].arg], ['Google 계정 확인', 'backup-open', 'signin']);
+  // ['update'] + checking → checking wins over update
+  const chk = solioBackupView(SNAP({ view: 'checking', status: { ...STATUS, attention: ['update'] }, oneclick: PRESS(120000, answered) }), NOW);
+  assert.match(chk.then, /2시간 넘게 없습니다/);
+  assert.ok(!chk.acts.some(a => a.act === 'open-settings-update'));
+  // ['update'] + proof failed → proof failure wins over update
+  const pf = solioBackupView(SNAP({ status: { ...STATUS, attention: ['update'], proof: { result: 'failed', at: new Date(NOW - 3600e3).toISOString() } }, oneclick: PRESS(120000, answered) }), NOW);
+  assert.match(pf.then, /되살리기 확인이 실패했습니다/);
+  assert.ok(!pf.acts.some(a => a.act === 'open-settings-update'));
+  // ['update'] + freeLost → freeLost wins over update
+  const fl = solioBackupView(SNAP({ status: { ...STATUS, spaceFree: 'on', attention: ['update'] }, oneclick: PRESS(120000, { ...answered, free: { stage: 'gone', result: null, reason: null, answeredAt: new Date(NOW - 1000).toISOString() } }) }), NOW);
+  assert.match(fl.then, /비우기 결과를 확인하지 못했습니다/);
+  assert.deepEqual([fl.acts[0].label, fl.acts[0].act, fl.acts[0].arg], ['공간 화면 열기', 'backup-open', 'space']);
+  // ['update'] alone → settings update button
+  const updOnly = solioBackupView(SNAP({ status: { ...STATUS, attention: ['update'] }, oneclick: PRESS(120000, answered) }), NOW);
+  assert.deepEqual([updOnly.acts[0].label, updOnly.acts[0].act], ['업데이트 보기', 'open-settings-update']);
 });

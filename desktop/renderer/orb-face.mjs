@@ -22,7 +22,7 @@ import { createOfficeRoom, OFFICE_NAME, OFFICE_TIMING } from './office-room.mjs'
 import { solioSideRail } from './solio-side-rail.mjs';
 import { createOrbFaceView } from './orb-face-view.mjs';
 import { createOrbRooms, ASIDE_ROOMS } from './orb-rooms.mjs';
-import { solioQueue, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, solioTodoEndThen, BACKUP_UPDATE_KEY } from './solio-queue.mjs';
+import { solioQueue, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, solioTodoEndThen } from './solio-queue.mjs';
 import { solioFinished } from './solio-finished.mjs';
 import { bizplanTodoItems } from './office-bizplan-model.mjs';
 import { ossTodoItems, attachesOss } from './office-oss-model.mjs';
@@ -432,6 +432,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       // 「지금 확인」: 백업 피드를 10분 쉼 없이 새로 읽어 지금 계정의 판에만 넣는다(syncRead의 seq 경합 방어를 그대로 쓴다)
       backupRefresh: () => { settingsBackupFeedWait = null; return syncRead('backup', { again: true, anywhere: true, force: true, forceFeed: true }); },
       backupRefreshing: () => isBackupForceRefreshing(),
+      // 한 번에 업데이트(2026-12-07)가 자동 백업의 끝을 보는 판. 지금 보이는 회원 계정의 스냅숏만 준다
+      getBackup: () => { const s = machine.read(); return memberShown(s) && s.accountKey && reads.backup.account === s.accountKey ? reads.backup.result : null; },
     },
     now,
     setTimer,
@@ -1153,7 +1155,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (!a) return false;
     if (a.todo) return openTodoCard(a.todo);
     if (a.room === 'bizplan') return openBizplan();
-    if (a.room === 'settings') return inboxSettings('update');
+    if (a.room === 'settings') return inboxSettings('update', { openRow: true });
     if (!roomGo(a.room, { keepFocus: a.room === 'office' })) return false;
     // 맡긴 일이면 사무실이 그 일의 부서 대화를 고르고 그 말로 간다(카드의 「사무실에서 보기」와 같다)
     if (a.room === 'office') { focus('office-head'); if (a.task) void office.handle({ act: 'chat-task', arg: a.task }); render(); }
@@ -1790,7 +1792,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       if (!sweepAlive(my, account)) return 'skip';
       // 이번에 받은 백업 판을 버리지 않는다. 판에 먼저 넣고 04 판정에도 바로 쓴다(GPT 3차 검수 GA6)
       const fresh = bo?.value && typeof bo.value === 'object' && !(bo.value.ok === false && bo.value.code === 'SIGN_IN_REQUIRED') ? bo.value : null;
-      if (fresh && fresh.ok !== false && reads.backup.account === account) { reads.backup.result = fresh; reads.backup.done = true; }
+      if (fresh && fresh.ok !== false && reads.backup.account === account) { reads.backup.result = fresh; reads.backup.done = true; rooms.observeBackup(fresh); }
       if (readApi.backup) syncRead('backup', { again: true });
       const u = rooms.updateSnapshot?.() || null;
       // 확인 중인 채로 끝났거나(끝 시간 넘김) 확인이 실패했으면 최신이라 하지 않는다(GPT 검수 GA2 · GB6)
@@ -2206,7 +2208,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         pcOn: !!pcBridge, backupOn: programs.some(p => p.key === 'backup'), backup: scenes.backup, backupRaw: mineRes('backup'), subs: sol.account === state.accountKey ? sol.snapshot : null,
         subsOn: member && !!state.accountKey,
         // 첫 구독 조회가 실패해 아직 판이 없으면 「불러오는 중」에 머물지 않는다. 구독 다리가 없는 PC는 불러올 것이 없다(GPT 3차 검수 GB5)
-        subsError: sol.account === state.accountKey && !sol.snapshot && !!sol.error && !sol.loading && !sol.checking, subsLive: !!subs, update: rooms.updateSnapshot?.() || null, version: rooms.envSnapshot?.()?.version || '', exportable: exportable(state), motifable: motifable(state),
+        subsError: sol.account === state.accountKey && !sol.snapshot && !!sol.error && !sol.loading && !sol.checking, subsLive: !!subs, update: rooms.updateSnapshot?.() || null, unifiedUpdating: rooms.unifiedUpdating?.() === true, unifiedMode: rooms.unifiedMode?.() || null, version: rooms.envSnapshot?.()?.version || '', exportable: exportable(state), motifable: motifable(state),
         sweep: sweepShown(state.accountKey, 'checkup'), firstrunDue: due, now: now() }) : null;
       const officeCockpit = member && state.accountKey ? officeCockpitOf(state, { scenes, programs, t, due, otherRunning: runningOf('checkup') ? 'checkup' : null }) : null;
       // 구독과 정산 · 협업 흐름 맨 위의 AI 도구 연결 상태 줄과 방문자와 사이트의 생존 점검 패널이 쓰는 계정 열쇠(화면이 그 계정의 다리를 직접 부른다)
@@ -2510,7 +2512,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       if (!settingsBackupFeedWait || settingsBackupFeedWait.account !== settingsAcc) settingsBackupFeedWait = { account: settingsAcc, until: now() + SETTINGS_BACKUP_FEED_MS };
     }
     const settingsBackupFeedPending = feedPendingNow && !isHidden() && settingsBackupFeedWait !== null && settingsBackupFeedWait.account === settingsAcc && now() < settingsBackupFeedWait.until;
-    const settingsBackupWait = settingsBackupInstalling || settingsBackupFeedPending;
+    // 한 번에 업데이트가 도는 동안은 설정 방을 닫았어도 자동 백업 설치의 끝을 빠르게 본다(2026-12-07)
+    const settingsBackupWait = settingsBackupInstalling || settingsBackupFeedPending || (scene.mode === 'app' && rooms.unifiedUpdating() === true);
     syncBackupPoll((scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && !isHidden() && ((scene.room?.prog === 'backup' && !aside && !todo.open) || !!todoBackup || cockpitWait)) || (settingsBackupWait && !isHidden()), Boolean(scene.room?.backup?.busy) || todoBackup === 'busy' || cockpitWait || settingsBackupWait);
     syncOffice(scene);
   }
@@ -2557,7 +2560,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (ms === backupPollMs) return;
     if (backupPoll !== null) { clearTick(backupPoll); backupPoll = null; }
     backupPollMs = ms;
-    if (ms) backupPoll = setTick(() => syncRead('backup', { again: true, anywhere: aside === 'settings' }), ms);
+    if (ms) backupPoll = setTick(() => syncRead('backup', { again: true, anywhere: aside === 'settings' || rooms.unifiedUpdating() === true }), ms);
   }
   /* 백업 방의 단추. 본체가 계정과 낱말을 다시 확인한다. 누른 뒤 곧바로 다시 읽어 단계를 보인다 */
   /* 「한 번에 처리」의 카드에서 부를 때(anywhere)는 원클릭 방이 열려 있지 않아도 받고, 설정 방(anySpace)은 솔리오 밖 공간에서도 받는다 */
@@ -2707,19 +2710,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     aloneApp = null;
     if (switchOpen) { switchOpen = false; fanPin = false; }
     if (aside) { aside = null; rooms.close(); }
-    // update 낱말은 할 일의 업데이트 카드를 연다(3.2). 카드가 없으면 방 안의 그 화면을 연다
-    if (topic === 'update' && openUpdateCard(state)) return true;
+    // update 낱말은 설정 → 업데이트 줄을 펼쳐 연다. PC 앱과 자동 백업을 한곳에서 올린다(2026-12-07). 열 수 없으면 방 안의 그 화면을 연다
+    if (topic === 'update' && inboxSettings('update', { openRow: true })) return true;
     if (todo.open) { todo.open = false; todo.paused = !!todo.current; }
     showProgram('backup');
     backupAction('backup-open', topic, { anywhere: true });
-    return true;
-  }
-  function openUpdateCard(state) {
-    const live = todoLive(state, readScenes(state));
-    if (!live?.queue.some(i => i.key === BACKUP_UPDATE_KEY)) return false;
-    if (!todoStart()) return false;
-    todo.current = BACKUP_UPDATE_KEY;
-    render();
     return true;
   }
   /* 백업 방 안 엔진 화면의 자리. 백업 방이 화면에 있는지와 길(← 원클릭 › 이름) 아래 높이만 본체에 보낸다.
@@ -4002,6 +3997,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       // 카드에서 시작을 누른 뒤 본체가 방 안 화면을 열었으면 원클릭 방으로 간다(Fable workbackup-solio-one-ui-20261127 F1 · -r2 FA1).
       // 카드에서 누르지 않았으면 열린 화면으로 끌고 가지 않는다(창을 다시 열었을 때, 다른 방에서 글을 쓰는 중, -r2 FA3)
       if (key === 'backup') {
+        rooms.observeBackup(res);
         if (['running', 'installing'].includes(res?.update?.phase)) settingsBackupInstall = { account, until: now() + SETTINGS_BACKUP_INSTALL_MS, afterSeq: 0 };
         else if (settingsBackupInstall && settingsBackupInstall.account === account) {
           if (res?.available === false || (res?.engine?.installed === true && !['running', 'installing'].includes(res?.update?.phase) && my > settingsBackupInstall.afterSeq)) settingsBackupInstall = null;
@@ -4316,6 +4312,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'oneclick-dept': { const id = typeof payload === 'string' ? payload : ''; if (ocDept === id) return true; ocDept = id || null; render(); return true; }
       case 'backup-start': case 'backup-open': case 'backup-dismiss': case 'backup-oneclick': case 'backup-update': case 'backup-window': case 'backup-view-close': return backupAction(action, typeof payload === 'string' ? payload : '');
       case 'backup-alone': return backupAlone();
+      // 백업 방의 「업데이트 보기」: 설정 → 업데이트 줄을 펼쳐 연다(2026-12-07 통합 업데이트)
+      case 'open-settings-update': return inboxSettings('update', { openRow: true });
       // 솔리오 「시스템 건강」(12-02). 인자는 결정(「제안번호|결정」)이나 되돌릴 커밋이다
       case 'rsi-refresh': case 'rsi-pause': case 'rsi-resume': case 'rsi-decide': case 'rsi-revert': return rsiAction(action, typeof payload === 'string' ? payload : '');
       // 화면이 Esc로 펼친 줄을 접을 때 알린다. 한 번 누른 「되돌리기」도 함께 거두어, 같은 줄을 곧바로 다시 열어도 두 번 눌러야 한다

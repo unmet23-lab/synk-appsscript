@@ -2,7 +2,7 @@
 // 가짜 구독 다리로 부른 것을 적고, 두 번 누르기의 막이(0.6초 · 10초), 묶음과 초점 요청, 저장, 로그인 단계, 계정이 바뀐 뒤 늦은 답 버리기를 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOrbRooms, ROOM_TIMING, ASIDE_ROOMS, ROOM_BUSY_SAY, CREDIT_READING_SAY, CREDIT_LOGIN_FIRST_SAY } from '../renderer/orb-rooms.mjs';
+import { createOrbRooms, ROOM_TIMING, ASIDE_ROOMS, ROOM_BUSY_SAY, CREDIT_READING_SAY, CREDIT_LOGIN_FIRST_SAY, UNIFIED_BK_TIMEOUT_MS, UNIFIED_SAY } from '../renderer/orb-rooms.mjs';
 import { CODE_SAY } from '../renderer/solio-rooms.mjs';
 import { tokenDay } from '../renderer/subscriptions-tokens.mjs';
 
@@ -1298,79 +1298,98 @@ test('Fable F2: an update check answering ok:false with a live state (disabled, 
 
 /* ── 설정 → 업데이트의 자동 백업 엔진 업데이트(2026-12-06) ── */
 const BAK = (update = {}) => ({ ok: true, available: true, engine: { installed: true, version: '0.9.0' }, feed: { state: 'available', version: '0.9.1' }, update: { available: '0.9.1', current: '0.9.0', phase: 'idle', code: null, ...update } });
-function bakRooms({ update = { state: 'current', currentVersion: '0.5.37' }, backupUpdate, backupRefresh, backupRefreshing, updates: given } = {}) {
+function bakRooms({ update = { state: 'current', currentVersion: '0.5.37' }, backupUpdate, backupRefresh, backupRefreshing, updates: given, backup = BAK() } = {}) {
   const calls = [];
   const updates = given === null ? null : given || { status: () => { calls.push('updates.status'); return Promise.resolve(update); }, check: () => { calls.push('updates.check'); return Promise.resolve({ ...update, state: 'current' }); }, download: () => Promise.resolve(update), install: () => Promise.resolve(update) };
-  let changes = 0;
-  const pc = { ...(updates ? { updates } : {}), ...(backupUpdate ? { backupUpdate: (...a) => { calls.push('backupUpdate'); return backupUpdate(...a); } } : {}), ...(backupRefresh ? { backupRefresh: (...a) => { calls.push('backupRefresh'); return backupRefresh(...a); } } : {}), ...(backupRefreshing ? { backupRefreshing } : {}) };
-  const rooms = createOrbRooms({ pc, changed: () => { changes++; } });
-  const room = (backup = BAK()) => rooms.scene({ aside: 'settings', member: true, backup }).settings;
-  const row = backup => room(backup).rows.find(r => r.key === 'update');
-  const live = backup => row(backup).more.find(x => x[0] === 'live')[1];
+  let changes = 0, bk = backup;
+  // getBackup: 한 번에 업데이트가 누른 때의 판과 자동 백업의 끝을 보는 지금 계정의 스냅숏(orb-face.mjs reads.backup)
+  const pc = { ...(updates ? { updates } : {}), getBackup: () => bk, ...(backupUpdate ? { backupUpdate: (...a) => { calls.push('backupUpdate'); return backupUpdate(...a); } } : {}), ...(backupRefresh ? { backupRefresh: (...a) => { calls.push('backupRefresh'); return backupRefresh(...a); } } : {}), ...(backupRefreshing ? { backupRefreshing } : {}) };
+  // 한 번에 업데이트의 10분 안전 시계가 시험 프로세스를 붙잡지 않게 unref한다
+  const rooms = createOrbRooms({ pc, changed: () => { changes++; }, setTimer: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; } });
+  const room = (b = bk) => rooms.scene({ aside: 'settings', member: true, backup: b }).settings;
+  const row = b => room(b).rows.find(r => r.key === 'update');
+  const live = b => row(b).more.find(x => x[0] === 'live')[1];
   const press = act => rooms.handle({ room: 'settings', key: 'update', act, arg: '', fields: {} });
-  return { rooms, calls, room, row, live, press, get changes() { return changes; } };
+  const setBk = v => { bk = v; rooms.observeBackup(v); };
+  return { rooms, calls, room, row, live, press, setBk, get changes() { return changes; } };
 }
+const actsOf = row => row.more.filter(x => x[0] === 'acts').flatMap(x => x[1]);
+const btn = (row, act) => actsOf(row).find(a => a[1] === act);
 
-test('settings room: the backup engine update button calls the bridge once, says why it failed, and clears on success', async () => {
+test('settings room: the single update button runs the backup bridge once, says why it failed, and clears on success', async () => {
   const ok = bakRooms({ backupUpdate: () => Promise.resolve({ ok: true, code: null, notice: '' }) });
   ok.rooms.open('settings'); await settle();
-  assert.ok(ok.row().more.some(x => x[0] === 'acts' && x[1].some(a => a[1] === 'backup-engine-update')), 'the scene passes the backup snapshot through');
-  assert.equal(ok.room().say, '자동 백업 새 판(v0.9.1)이 나왔습니다.');
-  await ok.press('backup-engine-update');
+  assert.deepEqual(btn(ok.row(), 'update-all').slice(0, 2), ['지금 업데이트', 'update-all'], 'the scene passes the backup snapshot through');
+  assert.equal(ok.room().say, '새 판(자동 백업 v0.9.1)이 나왔습니다.');
+  await ok.press('update-all'); await settle();
   assert.deepEqual(ok.calls.filter(c => c === 'backupUpdate'), ['backupUpdate']);
+  assert.equal(ok.rooms.unifiedUpdating(), true, 'it waits for the engine to report the new version');
+  assert.equal(btn(ok.row(), 'update-all'), undefined, 'no update button while it runs');
+  assert.equal(ok.row().mid, '업데이트를 설치하고 있습니다');
+  // 엔진이 아직 0.9.0이면(피드는 0.9.1) 끝이 아니다
+  ok.setBk(BAK({ phase: 'done', current: '0.9.1', available: null }));
+  assert.equal(ok.rooms.unifiedUpdating(), true, 'not done while the engine still reports the old version');
+  ok.setBk(BK_DONE());
+  assert.equal(ok.rooms.unifiedUpdating(), false, 'done once the engine reports it');
   assert.equal(ok.live(), '');
-  assert.equal(ok.rooms.scene({ aside: 'settings', member: true, backup: BAK() }).settings.rows[0].more.find(x => x[0] === 'acts' && x[1].some(a => a[1] === 'backup-engine-update'))[1][0][3], '', 'the button is back on afterwards');
   const no = bakRooms({ backupUpdate: () => Promise.resolve({ ok: false, code: 'BUSY', notice: '다른 일을 마치는 중입니다.' }) });
   no.rooms.open('settings'); await settle();
-  await no.press('backup-engine-update');
+  await no.press('update-all'); await settle();
   assert.equal(no.live(), '다른 일을 마치는 중입니다.');
+  assert.equal(no.rooms.unifiedUpdating(), false);
+  assert.equal(btn(no.row(), 'update-all')[3], '', 'the button is back on afterwards');
   const plain = bakRooms({ backupUpdate: () => Promise.reject(new Error('x')) });
   plain.rooms.open('settings'); await settle();
-  await plain.press('backup-engine-update');
+  await plain.press('update-all'); await settle();
   assert.equal(plain.live(), '자동 백업 업데이트를 시작하지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
   // 다리가 없으면 아무 일도 하지 않는다
   const none = bakRooms();
   none.rooms.open('settings'); await settle();
-  assert.equal(await none.press('backup-engine-update'), true);
+  assert.equal(await none.press('update-all'), true);
   assert.equal(none.live(), '');
+  assert.equal(none.rooms.unifiedUpdating(), false);
 });
 
-test('settings room: a second press while the backup update runs is refused, and a reset or closed room drops the late answer', async () => {
+test('settings room: a second press while the backup update runs is refused, a reset drops the late answer, and a closed room keeps going', async () => {
   let release;
   const h = bakRooms({ backupUpdate: () => new Promise(r => { release = r; }) });
   h.rooms.open('settings'); await settle();
-  const first = h.press('backup-engine-update');
+  await h.press('update-all');
   await settle();
-  const busyBtn = h.row().more.find(x => x[0] === 'acts' && x[1].some(a => a[1] === 'backup-engine-update'))[1][0];
-  assert.equal(busyBtn[3], 'off', 'the button is off while it runs');
-  await h.press('backup-engine-update');
+  assert.equal(btn(h.row(), 'update-check')[3], 'off', 'the check button is off while it runs');
+  await h.press('update-all');
   await h.press('update-check');
   assert.deepEqual(h.calls.filter(c => c === 'backupUpdate' || c === 'updates.check'), ['backupUpdate'], 'no second call while one runs');
   release({ ok: true });
-  await first;
+  await settle();
   assert.equal(h.live(), '');
   // 계정이 바뀌면(reset) 늦은 실패 답이 새 계정의 방에 남지 않는다
   let late;
   const r = bakRooms({ backupUpdate: () => new Promise(res => { late = res; }) });
   r.rooms.open('settings'); await settle();
-  const pending = r.press('backup-engine-update');
+  await r.press('update-all');
   await settle();
   r.rooms.reset();
+  assert.equal(r.rooms.unifiedUpdating(), false, 'reset drops the run at once');
   r.rooms.open('settings'); await settle();
   late({ ok: false, notice: '앞 계정의 실패' });
-  await pending;
+  await settle();
   assert.equal(r.live(), '', 'the old account answer is dropped');
-  assert.notEqual(r.row().more.find(x => x[0] === 'acts' && x[1].some(a => a[1] === 'backup-engine-update'))[1][0][3], 'off', 'and the new room is not locked');
-  // 방을 닫았다 다시 열어도 앞 답이 새 방에 쓰이지 않는다
+  assert.notEqual(btn(r.row(), 'update-all')[3], 'off', 'and the new room is not locked');
+  // 방을 닫았다 다시 열어도 한 번에 업데이트는 이어지고, 늦은 실패는 다시 연 방에 알린다
   let later;
   const c = bakRooms({ backupUpdate: () => new Promise(res => { later = res; }) });
   c.rooms.open('settings'); await settle();
-  const going = c.press('backup-engine-update');
+  await c.press('update-all');
   await settle();
-  c.rooms.close(); c.rooms.open('settings'); await settle();
+  c.rooms.close();
+  assert.equal(c.rooms.unifiedUpdating(), true, 'closing settings does not stop it');
+  c.rooms.open('settings'); await settle();
+  assert.equal(btn(c.row(), 'update-all'), undefined, 'the reopened room still shows it running');
   later({ ok: false, notice: '닫힌 방의 실패' });
-  await going;
-  assert.equal(c.live(), '');
+  await settle();
+  assert.equal(c.live(), '닫힌 방의 실패');
+  assert.equal(c.rooms.unifiedUpdating(), false);
 });
 
 test('settings room: 「지금 확인」 also refreshes the backup feed, even when the PC updater is disabled or missing', async () => {
@@ -1387,17 +1406,17 @@ test('settings room: 「지금 확인」 also refreshes the backup feed, even wh
   let release;
   const off = bakRooms({ update: { state: 'disabled' }, backupRefresh: () => new Promise(r => { release = r; }), backupUpdate: () => Promise.resolve({ ok: true }) });
   off.rooms.open('settings'); await settle();
-  assert.ok(off.row().more.some(x => x[0] === 'acts' && x[1].some(a => a[1] === 'update-check')), 'the check button stays for the backup');
+  assert.ok(btn(off.row(), 'update-check'), 'the check button stays for the backup');
   const going = off.press('update-check');
   await settle();
-  assert.equal(off.row().more.find(x => x[0] === 'acts' && x[1].some(a => a[1] === 'update-check'))[1][0][3], 'off');
-  await off.press('backup-engine-update');
+  assert.equal(btn(off.row(), 'update-check')[3], 'off');
+  await off.press('update-all');
   assert.ok(!off.calls.includes('backupUpdate'), 'blocked while update-check holds the busy lock');
   release(null);
   await going;
   assert.deepEqual(off.calls.filter(c => c === 'backupRefresh' || c === 'updates.check'), ['backupRefresh']);
-  assert.notEqual(off.row().more.find(x => x[0] === 'acts' && x[1].some(a => a[1] === 'update-check'))[1][0][3], 'off', 'unlocked afterwards');
-  await off.press('backup-engine-update');
+  assert.notEqual(btn(off.row(), 'update-check')[3], 'off', 'unlocked afterwards');
+  await off.press('update-all'); await settle();
   assert.ok(off.calls.includes('backupUpdate'), 'works once the lock lifts');
   // 업데이터 다리가 아예 없어도 같다
   const missing = bakRooms({ updates: null, backupRefresh: () => Promise.resolve(null) });
@@ -1411,7 +1430,7 @@ test('settings room: 「지금 확인」 also refreshes the backup feed, even wh
   assert.ok(!plain.calls.includes('updates.check'));
 });
 
-test('settings room (r1 GA4 · CA2 · r2 GA1): a slow backupRefresh keeps PC app 「받기」 enabled while locking backup-engine-update until the feed settles', async () => {
+test('settings room (r1 GA4 · CA2 · r2 GA1): a slow backupRefresh locks every update that carries the backup, but never the PC-app-only update', async () => {
   const calls = [];
   let updateState = { state: 'current', currentVersion: '0.5.37' };
   const updates = {
@@ -1431,26 +1450,35 @@ test('settings room (r1 GA4 · CA2 · r2 GA1): a slow backupRefresh keeps PC app
   h.rooms.open('settings'); await settle();
   await h.press('update-check');
   assert.ok(calls.includes('updates.check') && calls.includes('backupRefresh'), 'both started');
-  const btnOf = act => h.row().more.filter(x => x[0] === 'acts').flatMap(x => x[1]).find(a => a[1] === act);
-  assert.ok(btnOf('update-download'), 'the download button is rendered');
-  assert.notEqual(btnOf('update-download')[3], 'off', 'PC app download stays enabled while backupRefresh is still pending');
-  // r2 GA1: 캐시된 옛 판(0.9.1)의 백업 업데이트 단추는 새 피드가 올 때까지 잠겨 있어야 한다
-  assert.equal(btnOf('backup-engine-update')[3], 'off', 'backup update button stays disabled until backupRefresh settles');
-  await h.press('backup-engine-update');
-  assert.ok(!calls.includes('backupUpdate'), 'backup-engine-update is refused while backupRefresh is in flight');
-  await h.press('update-download');
-  assert.ok(calls.includes('updates.download'), 'PC app download still works immediately');
-  // r3 GA2 · CA1: 응답 전에 설정을 닫았다 다시 열어도 백업 업데이트 잠금은 풀리지 않는다
+  // r2 GA1: 캐시된 옛 판(0.9.1)이 낀 「한 번에 업데이트」는 새 피드가 올 때까지 잠겨 있어야 한다
+  assert.deepEqual(btn(h.row(), 'update-all').slice(0, 2), ['한 번에 업데이트', 'update-all']);
+  assert.equal(btn(h.row(), 'update-all')[3], 'off', 'the combined button stays disabled until backupRefresh settles');
+  await h.press('update-all'); await settle();
+  assert.ok(!calls.includes('backupUpdate') && !calls.includes('updates.download'), 'update-all is refused while backupRefresh is in flight');
+  // r3 GA2 · CA1: 응답 전에 설정을 닫았다 다시 열어도 잠금은 풀리지 않는다
   h.rooms.close();
   h.rooms.open('settings'); await settle();
-  assert.equal(btnOf('backup-engine-update')[3], 'off', 'backup update stays disabled across settings close and reopen');
-  await h.press('backup-engine-update');
-  assert.ok(!calls.includes('backupUpdate'), 'backup-engine-update stays refused after reopening settings');
+  assert.equal(btn(h.row(), 'update-all')[3], 'off', 'stays disabled across settings close and reopen');
+  await h.press('update-all'); await settle();
+  assert.ok(!calls.includes('backupUpdate'), 'stays refused after reopening settings');
   releaseBackup?.(null);
   await settle();
-  assert.notEqual(btnOf('backup-engine-update')[3], 'off', 'backup update unlocks once backupRefresh settles');
-  await h.press('backup-engine-update');
-  assert.ok(calls.includes('backupUpdate'), 'backup-engine-update runs after backupRefresh settles');
+  assert.notEqual(btn(h.row(), 'update-all')[3], 'off', 'unlocks once backupRefresh settles');
+  await h.press('update-all'); await settle();
+  assert.ok(calls.includes('backupUpdate') && calls.includes('updates.download'), 'both start together after backupRefresh settles');
+  // PC 앱만 새 판이면 느린 백업 피드가 PC 앱 업데이트를 막지 않는다(r1 GA4)
+  let releaseApp;
+  const app = bakRooms({ updates, backup: BAK({ available: null }), backupRefresh: () => { calls.push('appRefresh'); return new Promise(r => { releaseApp = r; }); }, backupUpdate: () => { calls.push('appOnlyBackup'); return Promise.resolve({ ok: true }); } });
+  app.setBk({ ...BAK({ available: null }), feed: { state: 'available', version: '0.9.0' } });
+  app.rooms.open('settings'); await settle();
+  const before = calls.filter(c => c === 'updates.download').length;
+  await app.press('update-check');
+  assert.equal(btn(app.row(), 'update-all')[0], '지금 업데이트');
+  assert.equal(btn(app.row(), 'update-all')[3], '', 'PC app update stays enabled while backupRefresh is still pending');
+  await app.press('update-all'); await settle();
+  assert.equal(calls.filter(c => c === 'updates.download').length, before + 1, 'PC app download still works immediately');
+  assert.ok(!calls.includes('appOnlyBackup'), 'and the backup is not touched');
+  releaseApp?.(null);
   // 계정 전환(reset) 시 진행 중이던 잠금은 즉시 초기화된다(단독 폴백)
   let releaseOther;
   const r = bakRooms({
@@ -1462,10 +1490,10 @@ test('settings room (r1 GA4 · CA2 · r2 GA1): a slow backupRefresh keeps PC app
   await r.press('update-check');
   r.rooms.reset();
   r.rooms.open('settings'); await settle();
-  await r.press('backup-engine-update');
+  await r.press('update-all'); await settle();
   assert.ok(calls.includes('afterResetUpdate'), 'reset clears local fallback lock for the next account');
   releaseOther?.(null);
-  // r4 GA1 · GA2: 주입된 backupRefreshing을 진실 원천으로 쓰면 90초 타이머 조기 해제가 없고, reset() 뒤에도 주입 값이 참이면 잠금을 유지한다
+  // r4 GA1 · GA2: 주입된 backupRefreshing을 진실 원천으로 쓰면 reset() 뒤에도 주입 값이 참이면 잠금을 유지한다
   let externalLock = false;
   let releaseInjected;
   const inj = bakRooms({
@@ -1478,13 +1506,315 @@ test('settings room (r1 GA4 · CA2 · r2 GA1): a slow backupRefresh keeps PC app
   await inj.press('update-check');
   inj.rooms.reset();
   inj.rooms.open('settings'); await settle();
-  const injBtn = () => inj.row().more.filter(x => x[0] === 'acts').flatMap(x => x[1]).find(a => a[1] === 'backup-engine-update');
-  assert.equal(injBtn()[3], 'off', 'injected source-of-truth stays locked across rooms.reset');
-  await inj.press('backup-engine-update');
+  assert.equal(btn(inj.row(), 'update-all')[3], 'off', 'injected source-of-truth stays locked across rooms.reset');
+  await inj.press('update-all'); await settle();
   assert.ok(!calls.includes('injectedUpdate'), 'blocked while injected backupRefreshing is true');
   releaseInjected();
   await settle();
-  assert.notEqual(injBtn()[3], 'off', 'unlocks when injected source-of-truth clears');
-  await inj.press('backup-engine-update');
+  assert.notEqual(btn(inj.row(), 'update-all')[3], 'off', 'unlocks when injected source-of-truth clears');
+  await inj.press('update-all'); await settle();
   assert.ok(calls.includes('injectedUpdate'));
+});
+
+/* ── 한 번에 업데이트(2026-12-07): PC 앱과 자동 백업을 한 단추로, 설정 방을 닫아도 이어서 ── */
+const APP_NEW = { state: 'available', currentVersion: '0.5.37', latestVersion: '0.5.38' };
+const BK_CUR = () => ({ ...BAK({ available: null }), feed: { state: 'available', version: '0.9.0' } });
+const BK_RUN = () => BAK({ phase: 'running' });
+const BK_DONE = () => ({ ...BAK({ phase: 'done', current: '0.9.1', available: null }), engine: { installed: true, version: '0.9.1' } });
+// Windows 설치기가 엔진을 .old로 바꾸는 사이의 판: 엔진이 잠시 없다고 읽힌다
+const BK_GONE = () => ({ ok: true, available: true, engine: { installed: false, version: null }, feed: { state: 'available', version: '0.9.1' }, update: { available: '0.9.1', current: '0.9.0', phase: 'idle', code: null } });
+function uniRooms({ app = APP_NEW, bk = BAK(), platform = 'win32', confirm = true, bkResult = () => Promise.resolve({ ok: true }), download = null, refreshing = null, now = () => NOW } = {}) {
+  const calls = [], listeners = new Set(), timers = [];
+  let appState = { ...app }, bkState = bk, confirmAnswer = confirm;
+  const emit = patch => { appState = { ...appState, ...patch }; for (const fn of [...listeners]) fn({ ...appState }); };
+  const updates = {
+    status: () => Promise.resolve({ ...appState }),
+    check: () => { calls.push('check'); return Promise.resolve({ ...appState }); },
+    download: () => { calls.push('download'); if (download) return download(emit); emit({ state: 'downloading', progress: 10 }); return Promise.resolve({ ...appState }); },
+    install: () => { calls.push('install'); emit({ state: 'opening' }); return Promise.resolve({ ...appState }); },
+    confirmInstall: () => { calls.push('confirmInstall'); return Promise.resolve(confirmAnswer); },
+    onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+  const pc = { updates, environment: () => ({ platform, version: '0.5.37' }), backupUpdate: () => { calls.push('backupUpdate'); return bkResult(); }, getBackup: () => bkState, ...(refreshing ? { backupRefreshing: refreshing } : {}) };
+  const setTimer = (fn, ms) => { const t = { fn, ms, cleared: false }; timers.push(t); return t; };
+  const clearTimer = t => { if (t) t.cleared = true; };
+  const rooms = createOrbRooms({ pc, changed: () => {}, setTimer, clearTimer, now });
+  const setBk = v => { bkState = v; rooms.observeBackup(v); };
+  const row = () => rooms.scene({ aside: 'settings', member: true, backup: bkState }).settings.rows.find(r => r.key === 'update');
+  const say = () => row().more.find(x => x[0] === 'say')[1];
+  const live = () => row().more.find(x => x[0] === 'live')[1];
+  const press = act => rooms.handle({ room: 'settings', key: 'update', act, arg: '', fields: {} });
+  const fire = ms => { for (const t of timers.filter(x => x.ms === ms && !x.cleared)) { t.cleared = true; t.fn(); } };
+  return { rooms, calls, emit, setBk, row, say, live, press, fire, timers, listeners, setConfirm: v => { confirmAnswer = v; }, get app() { return appState; } };
+}
+
+test('한 번에 업데이트 (both): the PC app download and the backup install start together, then confirmInstall → install once both finish', async () => {
+  const h = uniRooms();
+  h.rooms.open('settings'); await settle();
+  assert.deepEqual(btn(h.row(), 'update-all').slice(0, 2), ['한 번에 업데이트', 'update-all']);
+  await h.press('update-all'); await settle();
+  assert.deepEqual(h.calls.filter(c => ['backupUpdate', 'download'].includes(c)).sort(), ['backupUpdate', 'download'], 'both started at once');
+  assert.equal(h.rooms.unifiedUpdating(), true);
+  assert.equal(h.say(), '자동 백업(v0.9.1)을 설치하면서 솔리오(v0.5.38)를 받고 있습니다(10%). Windows 확인 창이 뜨면 「예」를 눌러 주세요.');
+  h.setBk(BK_RUN());
+  h.emit({ state: 'ready', progress: 100 }); await settle();
+  assert.ok(!h.calls.includes('confirmInstall'), 'waits for the backup before closing the app');
+  assert.equal(h.say(), '솔리오(v0.5.38) 준비를 마쳤습니다. 자동 백업(v0.9.1) 설치가 끝나면 바로 솔리오를 업데이트하고 다시 엽니다.');
+  h.setBk(BK_DONE()); await settle();
+  assert.deepEqual(h.calls.filter(c => ['confirmInstall', 'install'].includes(c)), ['confirmInstall', 'install'], 'drafts are checked, then the app installs');
+  assert.equal(h.app.state, 'opening');
+  assert.equal(h.say(), '솔리오 업데이트를 시작합니다. 앱이 잠시 닫힌 뒤 최신 판으로 다시 열립니다.');
+  // 백업이 먼저 끝나고 PC 앱을 받는 중이면 그 사실을 말한다
+  const b = uniRooms();
+  b.rooms.open('settings'); await settle();
+  await b.press('update-all'); await settle();
+  b.setBk(BK_DONE()); await settle();
+  b.emit({ state: 'downloading', progress: 55 });
+  assert.equal(b.say(), '자동 백업을 최신 판으로 올렸습니다. 솔리오(v0.5.38)를 다 받으면 자동으로 설치하고 다시 엽니다(55%).');
+  assert.ok(!b.calls.includes('confirmInstall'));
+  b.emit({ state: 'ready', progress: 100 }); await settle();
+  assert.deepEqual(b.calls.filter(c => ['confirmInstall', 'install'].includes(c)), ['confirmInstall', 'install']);
+});
+
+test('한 번에 업데이트 (both): a transient installed:false while Windows swaps the engine (.old) is neither done nor failed', async () => {
+  const h = uniRooms();
+  h.rooms.open('settings'); await settle();
+  await h.press('update-all'); await settle();
+  h.emit({ state: 'ready' }); await settle();
+  h.setBk(BK_RUN());
+  h.setBk(BK_GONE()); await settle();
+  assert.equal(h.rooms.unifiedUpdating(), true, 'still waiting');
+  assert.ok(!h.calls.includes('confirmInstall'), 'not taken as done');
+  assert.equal(h.live(), '', 'not taken as a failure');
+  h.setBk(BK_GONE()); await settle();
+  // 설치기가 끝나 새 엔진이 다시 읽히면(phase가 idle로 남아도 판이 새것이면) 끝이다
+  h.setBk({ ...BAK({ phase: 'idle', available: '0.9.1' }), engine: { installed: true, version: '0.9.1' } }); await settle();
+  assert.deepEqual(h.calls.filter(c => ['confirmInstall', 'install'].includes(c)), ['confirmInstall', 'install']);
+});
+
+test('한 번에 업데이트 (both): a refused Windows check or a running backup never closes the app and offers recovery', async () => {
+  // 본체는 설치를 시작했지만 Windows 확인을 거절해 error로 끝난 때
+  const h = uniRooms();
+  h.rooms.open('settings'); await settle();
+  await h.press('update-all'); await settle();
+  h.setBk(BK_RUN());
+  h.setBk(BAK({ phase: 'error', code: 'UPDATE_START' })); await settle();
+  assert.equal(h.rooms.unifiedUpdating(), true, 'waits for the app download too');
+  h.emit({ state: 'ready' }); await settle();
+  assert.equal(h.rooms.unifiedUpdating(), false);
+  assert.ok(!h.calls.includes('confirmInstall') && !h.calls.includes('install'), 'the app is not closed');
+  assert.equal(h.say(), 'Windows 관리자 확인을 받지 못해 자동 백업은 보류했습니다. 「다시 함께 업데이트」를 누르거나, 솔리오만 먼저 설치할 수 있습니다.');
+  assert.deepEqual(actsOf(h.row()).map(a => [a[0], a[1]]), [['지금 확인', 'update-check'], ['다시 함께 업데이트', 'update-all'], ['솔리오만 먼저 설치', 'update-install']]);
+  // 「솔리오만 먼저 설치」는 쓰던 글 확인 뒤 설치한다
+  await h.press('update-install'); await settle();
+  assert.deepEqual(h.calls.filter(c => ['confirmInstall', 'install'].includes(c)), ['confirmInstall', 'install']);
+  // 백업이 돌고 있어 본체가 바로 거절한 때(RUN_ACTIVE)도 앱을 끄지 않고 그 까닭을 알린다
+  const r = uniRooms({ bkResult: () => Promise.resolve({ ok: false, code: 'RUN_ACTIVE', notice: '지금 백업이 돌고 있습니다. 끝난 뒤 다시 눌러 주세요.' }) });
+  r.rooms.open('settings'); await settle();
+  await r.press('update-all'); await settle();
+  r.emit({ state: 'ready' }); await settle();
+  assert.equal(r.rooms.unifiedUpdating(), false);
+  assert.ok(!r.calls.includes('install') && !r.calls.includes('confirmInstall'));
+  assert.equal(r.live(), '지금 백업이 돌고 있습니다. 끝난 뒤 다시 눌러 주세요.');
+  // 다시 누른 때 앞 실패(error)가 남은 판이 먼저 와도 이번 실패로 보지 않는다
+  const again = uniRooms({ app: { ...APP_NEW, state: 'ready' }, bk: BAK({ phase: 'error', code: 'UPDATE_START' }) });
+  again.rooms.open('settings'); await settle();
+  assert.equal(btn(again.row(), 'update-all')[0], '다시 함께 업데이트');
+  await again.press('update-all'); await settle();
+  again.setBk(BAK({ phase: 'error', code: 'UPDATE_START' })); await settle();
+  assert.equal(again.rooms.unifiedUpdating(), true, 'the stale error does not end the retry');
+  again.setBk(BK_RUN()); again.setBk(BK_DONE()); await settle();
+  assert.deepEqual(again.calls.filter(c => ['confirmInstall', 'install'].includes(c)), ['confirmInstall', 'install']);
+  assert.ok(!again.calls.includes('download'), 'a ready app is not downloaded again');
+});
+
+test('한 번에 업데이트 (both): the backup done but the app download failed says so and does not install', async () => {
+  const h = uniRooms({ download: emit => { emit({ state: 'downloading', progress: 5 }); return Promise.resolve({ ok: false, code: 'UPDATE_NETWORK_FAILED' }); } });
+  h.rooms.open('settings'); await settle();
+  await h.press('update-all'); await settle();
+  h.setBk(BK_DONE()); await settle();
+  assert.equal(h.rooms.unifiedUpdating(), false);
+  assert.equal(h.live(), '자동 백업은 최신 판으로 올렸지만 솔리오 설치 파일을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+  assert.ok(!h.calls.includes('install'));
+});
+
+test('한 번에 업데이트 (both): closing settings and opening it again keeps the run and still chains the install', async () => {
+  const h = uniRooms();
+  h.rooms.open('settings'); await settle();
+  await h.press('update-all'); await settle();
+  h.rooms.close();
+  assert.equal(h.rooms.unifiedUpdating(), true);
+  assert.ok(h.listeners.size >= 1, 'something still listens to the PC app updater while settings is closed');
+  h.emit({ state: 'ready' }); await settle();
+  h.rooms.open('settings'); await settle();
+  assert.equal(h.say(), '솔리오(v0.5.38) 준비를 마쳤습니다. 자동 백업(v0.9.1) 설치가 끝나면 바로 솔리오를 업데이트하고 다시 엽니다.');
+  assert.equal(h.row().mid, '솔리오와 자동 백업을 함께 업데이트하고 있습니다');
+  h.rooms.close();
+  h.setBk(BK_RUN()); h.setBk(BK_DONE()); await settle();
+  assert.deepEqual(h.calls.filter(c => ['confirmInstall', 'install'].includes(c)), ['confirmInstall', 'install'], 'the install chains even with settings closed');
+  // 쓰던 글 확인에서 돌아가면 함께 업데이트를 풀고 이어서 하라고 알린다
+  const d = uniRooms({ confirm: false });
+  d.rooms.open('settings'); await settle();
+  await d.press('update-all'); await settle();
+  d.emit({ state: 'ready' }); d.setBk(BK_DONE()); await settle();
+  assert.equal(d.rooms.unifiedUpdating(), false);
+  assert.ok(!d.calls.includes('install'));
+  assert.equal(d.live(), '자동 백업은 최신 판으로 올렸습니다. 쓰던 글을 저장한 뒤 솔리오 설치를 이어서 진행해 주세요.');
+});
+
+test('한 번에 업데이트 (both): accountChanged or reset cancels at once, so the old account never installs in the new one', async () => {
+  for (const how of ['accountChanged', 'reset']) {
+    const h = uniRooms();
+    h.rooms.open('settings'); await settle();
+    await h.press('update-all'); await settle();
+    const timer = h.timers.find(t => t.ms === UNIFIED_BK_TIMEOUT_MS);
+    assert.ok(timer, how + ': a 10 minute safety timer runs');
+    h.rooms[how]();
+    assert.equal(h.rooms.unifiedUpdating(), false, how);
+    assert.equal(timer.cleared, true, how + ': the timer is cleared');
+    h.emit({ state: 'ready' }); h.setBk(BK_RUN()); h.setBk(BK_DONE()); await settle();
+    assert.ok(!h.calls.includes('confirmInstall') && !h.calls.includes('install'), how + ': nothing installs afterwards');
+  }
+});
+
+test('한 번에 업데이트 (backup): the 10 minute safety timer frees the row and says the end was not confirmed', async () => {
+  const h = uniRooms({ app: { state: 'current', currentVersion: '0.5.37' } });
+  h.rooms.open('settings'); await settle();
+  assert.equal(btn(h.row(), 'update-all')[0], '지금 업데이트');
+  await h.press('update-all'); await settle();
+  assert.deepEqual(h.calls.filter(c => c === 'backupUpdate' || c === 'download'), ['backupUpdate'], 'only the backup');
+  h.fire(UNIFIED_BK_TIMEOUT_MS); await settle();
+  assert.equal(h.rooms.unifiedUpdating(), false);
+  assert.equal(h.live(), '자동 백업 설치 완료를 확인하지 못했습니다. 잠시 뒤 다시 확인해 주세요.');
+});
+
+test('한 번에 업데이트 (app, Windows): one click downloads, checks drafts and installs; a cancelled draft check says what to do', async () => {
+  const h = uniRooms({ bk: BK_CUR() });
+  h.rooms.open('settings'); await settle();
+  assert.deepEqual(btn(h.row(), 'update-all').slice(0, 2), ['지금 업데이트', 'update-all']);
+  await h.press('update-all'); await settle();
+  assert.deepEqual(h.calls.filter(c => c === 'download' || c === 'backupUpdate'), ['download'], 'the backup is not touched');
+  assert.equal(h.say(), '새 판(v0.5.38)을 받고 있습니다(10%). 다 받으면 쓰던 글을 확인한 뒤 자동으로 바꾸고 다시 엽니다.');
+  h.emit({ state: 'ready' }); await settle();
+  assert.deepEqual(h.calls.filter(c => ['download', 'confirmInstall', 'install'].includes(c)), ['download', 'confirmInstall', 'install']);
+  // 받아 둔 판이면 바로 확인하고 설치한다(「앱 끄고 설치」)
+  const ready = uniRooms({ app: { ...APP_NEW, state: 'ready' }, bk: BK_CUR() });
+  ready.rooms.open('settings'); await settle();
+  assert.equal(btn(ready.row(), 'update-all')[0], '앱 끄고 설치');
+  await ready.press('update-all'); await settle();
+  assert.deepEqual(ready.calls.filter(c => ['download', 'confirmInstall', 'install'].includes(c)), ['confirmInstall', 'install']);
+  // 쓰던 글 확인에서 돌아가면 설치하지 않고 알린다
+  const d = uniRooms({ bk: BK_CUR(), confirm: false });
+  d.rooms.open('settings'); await settle();
+  await d.press('update-all'); await settle();
+  d.emit({ state: 'ready' }); await settle();
+  assert.ok(!d.calls.includes('install'));
+  assert.equal(d.rooms.unifiedUpdating(), false);
+  assert.equal(d.live(), '쓰던 글을 저장한 뒤 다시 설치해 주세요.');
+  assert.equal(btn(d.row(), 'update-all')[0], '앱 끄고 설치', 'the install button is back');
+});
+
+test('한 번에 업데이트 (app, macOS): it only downloads, then offers 설치 파일 열기', async () => {
+  const h = uniRooms({ platform: 'darwin', bk: null });
+  h.rooms.open('settings'); await settle();
+  assert.deepEqual(btn(h.row(), 'update-all').slice(0, 2), ['지금 받기', 'update-all']);
+  await h.press('update-all'); await settle();
+  h.emit({ state: 'ready' }); await settle();
+  assert.deepEqual(h.calls.filter(c => ['download', 'confirmInstall', 'install', 'backupUpdate'].includes(c)), ['download']);
+  assert.equal(h.rooms.unifiedUpdating(), false);
+  assert.deepEqual(btn(h.row(), 'update-install').slice(0, 2), ['설치 파일 열기', 'update-install']);
+});
+
+test('한 번에 업데이트: while the backup feed is refreshing, both and backup-only are refused but PC-app-only goes', async () => {
+  const both = uniRooms({ refreshing: () => true });
+  both.rooms.open('settings'); await settle();
+  assert.equal(btn(both.row(), 'update-all')[3], 'off');
+  await both.press('update-all'); await settle();
+  assert.deepEqual(both.calls.filter(c => c === 'download' || c === 'backupUpdate'), []);
+  assert.equal(both.rooms.unifiedUpdating(), false);
+  const bko = uniRooms({ app: { state: 'current', currentVersion: '0.5.37' }, refreshing: () => true });
+  bko.rooms.open('settings'); await settle();
+  assert.equal(btn(bko.row(), 'update-all')[3], 'off');
+  await bko.press('update-all'); await settle();
+  assert.ok(!bko.calls.includes('backupUpdate'));
+  const app = uniRooms({ bk: BK_CUR(), refreshing: () => true });
+  app.rooms.open('settings'); await settle();
+  assert.equal(btn(app.row(), 'update-all')[3], '');
+  await app.press('update-all'); await settle();
+  assert.ok(app.calls.includes('download') && !app.calls.includes('backupUpdate'));
+});
+
+test('한 번에 업데이트 (경계 · 카본 A4 · A5 · A6 · A7): auto-ready backup runs, idle/download-false failures settle cleanly with recovery, and 15s same-error retry settles', async () => {
+  // A4: Windows automatic ready still allows update-all to update backup first
+  const auto = uniRooms({ app: { ...APP_NEW, state: 'ready', automatic: true } });
+  auto.rooms.open('settings'); await settle();
+  assert.equal(btn(auto.row(), 'update-all')[0], '자동 백업 먼저 업데이트');
+  await auto.press('update-all'); await settle();
+  assert.equal(auto.rooms.unifiedMode(), 'backup');
+  assert.ok(auto.calls.includes('backupUpdate') && !auto.calls.includes('download'));
+  auto.setBk(BK_DONE()); await settle();
+  assert.equal(auto.rooms.unifiedUpdating(), false);
+  // A5: backup falling back from running -> idle with fresh still set shows note and recovery buttons
+  const idleFail = uniRooms({ app: { ...APP_NEW, state: 'ready' } });
+  idleFail.rooms.open('settings'); await settle();
+  await idleFail.press('update-all'); await settle();
+  idleFail.setBk(BK_RUN());
+  idleFail.setBk(BAK({ phase: 'idle', available: '0.9.1' })); await settle();
+  assert.equal(idleFail.rooms.unifiedUpdating(), false);
+  assert.equal(idleFail.live(), '자동 백업 업데이트를 마치지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+  assert.deepEqual(actsOf(idleFail.row()).map(a => [a[0], a[1]]), [['지금 확인', 'update-check'], ['다시 함께 업데이트', 'update-all'], ['솔리오만 먼저 설치', 'update-install']]);
+  // A6 · v3 A3: u.download() returning { ok: false, state: 'available' } settles immediately AND leaves a visible failure notice
+  const dlFail = uniRooms({ bk: BK_CUR(), download: () => Promise.resolve({ ok: false, state: 'available', currentVersion: '0.5.37', latestVersion: '0.5.38', code: 'UPDATE_BUSY' }) });
+  dlFail.rooms.open('settings'); await settle();
+  await dlFail.press('update-all'); await settle();
+  assert.equal(dlFail.rooms.unifiedUpdating(), false, 'ok:false with state=available must not hang');
+  assert.equal(dlFail.live(), UNIFIED_SAY.appOnlyFailed, 'v3 A3: non-error download failure still shows failure notice');
+  // v3 A4: when backup fails immediately during both, unified exposes bkFailed=true and unifiedMode() narrows to app while Solio downloads
+  const bkFailBoth = uniRooms({ bkResult: () => Promise.resolve({ ok: false, notice: '지금 백업이 돌고 있습니다.' }), download: () => Promise.resolve({ state: 'downloading', progress: 30, currentVersion: '0.5.37', latestVersion: '0.5.38' }) });
+  bkFailBoth.rooms.open('settings'); await settle();
+  await bkFailBoth.press('update-all'); await settle();
+  assert.equal(bkFailBoth.rooms.unifiedUpdating(), true);
+  assert.equal(bkFailBoth.rooms.unifiedMode(), 'app', 'v3 A4: unifiedMode reflects only Solio still running');
+  const dlSay = bkFailBoth.row().more.find(x => x[0] === 'say')[1];
+  assert.ok(!dlSay.includes('Windows 확인 창') && dlSay.includes('솔리오(v0.5.38)를 받고 있습니다(30%)'), dlSay);
+  // A7: retry failing with a new error code or after 15s grace settles without 10-minute hang
+  let clock = 1000;
+  const retry = uniRooms({ app: { ...APP_NEW, state: 'ready' }, bk: BAK({ phase: 'error', code: 'UPDATE_START' }), now: () => clock });
+  retry.rooms.open('settings'); await settle();
+  await retry.press('update-all'); await settle();
+  clock += 16000;
+  retry.setBk(BAK({ phase: 'error', code: 'UPDATE_START' })); await settle();
+  assert.equal(retry.rooms.unifiedUpdating(), false, 'same error code after 15s grace settles retry');
+  assert.ok(!retry.calls.includes('install'));
+  const cur = uniRooms({ bk: BK_CUR() });
+  cur.rooms.open('settings'); await settle();
+  await cur.press('update-all'); await settle();
+  cur.emit({ state: 'current', currentVersion: '0.5.38' }); await settle();
+  assert.equal(cur.rooms.unifiedUpdating(), false, 'app turning current settles unified state cleanly');
+  assert.ok(!cur.calls.includes('install'));
+  // v4 A2 · Fable E: checking state refuses update-all so backup-only does not bypass app check
+  const chk = uniRooms({ app: { state: 'checking', currentVersion: '0.5.37' }, bk: BAK() });
+  chk.rooms.open('settings'); await settle();
+  await chk.press('update-all'); await settle();
+  assert.equal(chk.rooms.unifiedUpdating(), false);
+  assert.deepEqual(chk.calls.filter(c => c === 'backupUpdate'), []);
+  // Fable I: bkWorking blocks update-install so the app never closes mid-backup swap
+  const bkRun = uniRooms({ app: { ...APP_NEW, state: 'ready' }, bk: BK_RUN() });
+  bkRun.rooms.open('settings'); await settle();
+  await bkRun.press('update-install'); await settle();
+  assert.ok(!bkRun.calls.includes('install') && !bkRun.calls.includes('confirmInstall'));
+  // v4 A4: when app download fails first during both, unifiedMode narrows to backup until backup finishes
+  const appFailFirst = uniRooms({ download: () => Promise.resolve({ ok: false, state: 'error', code: 'UPDATE_NETWORK_FAILED' }) });
+  appFailFirst.rooms.open('settings'); await settle();
+  await appFailFirst.press('update-all'); await settle();
+  assert.equal(appFailFirst.rooms.unifiedUpdating(), true);
+  assert.equal(appFailFirst.rooms.unifiedMode(), 'backup');
+  assert.match(appFailFirst.say(), /솔리오 설치 파일을 받지 못했습니다\. 먼저 진행 중인 자동 백업/);
+  // Fable G: both failing sets bothFailed notice cleanly when bkNote is absent
+  const bothFail = uniRooms({ download: () => Promise.resolve({ ok: false, state: 'error', code: 'UPDATE_NETWORK_FAILED' }) });
+  bothFail.rooms.open('settings'); await settle();
+  await bothFail.press('update-all'); await settle();
+  bothFail.setBk(BAK({ phase: 'error', code: 'UPDATE_FAILED' })); await settle();
+  assert.equal(bothFail.rooms.unifiedUpdating(), false);
+  assert.equal(bothFail.live(), UNIFIED_SAY.bothFailed);
 });

@@ -4,7 +4,7 @@
 // drafts · notices · updates · environment · copyDiagnostics, 뒤의 길은 옛 설정 화면과 같은 다리와 편의의 알림 통로)를 쓴다.
 // 되돌릴 수 없는 일의 첫 누름(armed)은 1분 장면이 와도 지워지지 않게 화면이 아니라 여기에 둔다(설계 8.2).
 import { manageRoom, costRow, tokRow, accountRoom, accountSay, checkName, dateTimeWords, ACCOUNT_SAY, ACCOUNT_CONFLICTS, CODE_SAY, codeSay, manageKey, manageOpenKey, addInfo, parseCost, parsePass, parseApi, parseFlow, parseFlowUsage, checkCreditTarget, parseManual, checkCode, checkKey, checkEmail, checkRate,
-  settingsRoom, subTips, tipDoneWords, updateOf, updateAuto, checkShortcut, checkQuiet, desktopSay, ZOOMS, THEME_PICK, DIAG_SAY, DRAFT_SAY, careOn, CARE_SAY } from './solio-rooms.mjs';
+  settingsRoom, subTips, tipDoneWords, updateOf, updateAuto, updateParts, checkShortcut, checkQuiet, desktopSay, ZOOMS, THEME_PICK, DIAG_SAY, DRAFT_SAY, careOn, CARE_SAY, backupUpdateOf, semverCompare } from './solio-rooms.mjs';
 import { openByok, closeByok } from './solio-byok.mjs';
 import { applyTheme, readTheme } from './solio-theme.mjs';
 import { isUsedUp, num, nameOf } from './subscriptions-model.mjs';
@@ -22,6 +22,20 @@ export const ROOM_TIMING = Object.freeze({ armGuard: 600, armExpire: 10000, acco
 /* 펼침이나 구독 방에서 여는 방 */
 export const ASIDE_ROOMS = Object.freeze(['manage', 'account', 'settings', 'pc']);
 const UPDATE_METHOD = Object.freeze({ 'update-check': 'check', 'update-download': 'download', 'update-install': 'install' });
+/* 한 번에 업데이트(2026-12-07)가 자동 백업 설치 끝을 기다리는 한도. 넘으면 끝을 확인하지 못한 것으로 보고 풀어 준다 */
+export const UNIFIED_BK_TIMEOUT_MS = 10 * 60000;
+export const UNIFIED_BK_SAME_ERR_GRACE_MS = 15000;
+/* 한 번에 업데이트의 안내(설정 → 업데이트 줄의 알림 칸) */
+export const UNIFIED_SAY = Object.freeze({
+  draftApp: '쓰던 글을 저장한 뒤 다시 설치해 주세요.',
+  draftBoth: '자동 백업은 최신 판으로 올렸습니다. 쓰던 글을 저장한 뒤 솔리오 설치를 이어서 진행해 주세요.',
+  appFailed: '자동 백업은 최신 판으로 올렸지만 솔리오 설치 파일을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+  appOnlyFailed: '솔리오 새 판을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+  bothFailed: '솔리오와 자동 백업 업데이트를 모두 마치지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+  bkStart: '자동 백업 업데이트를 시작하지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
+  bkIdle: '자동 백업 업데이트를 마치지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+  bkTimeout: '자동 백업 설치 완료를 확인하지 못했습니다. 잠시 뒤 다시 확인해 주세요.',
+});
 const PREF_KEYS = Object.freeze(['launchAtLogin', 'startHidden', 'closeToTray', 'uiSound']);
 /* 알림 잠시 쉬기(옛 설정과 같은 30분 · 1시간 · 쉬지 않음) */
 const REST_MINUTES = Object.freeze({ 30: 30, 60: 60, 0: 0 });
@@ -49,7 +63,7 @@ const hasRows = res => !!res && res.ok !== false && Array.isArray(res.rows);
 /* account: 내 계정 어댑터 { request(op, params), identity(), security(section), securityOpened(), changed() }. 없으면 내 계정 방을 열지 않는다.
    confirmLeave: 모든 곳에서 로그아웃 전 쓰던 글 확인(런처의 confirmDraftExit). signOut: 이 PC 로그아웃. openOld: 옛 내 계정 화면을 연다(마을 기록 · 내려받기)
    pc: 설정 방의 어댑터 { desktop{get, update, onChange}, drafts{status, set, onChange}, notices{get, set}, care{status, configure, onChange}, updates{status, check, download, install, confirmInstall, onChange}, environment(), copyDiagnostics(),
-     backupUpdate()(자동 백업 엔진 업데이트, { ok, code, notice }를 돌려준다), backupRefresh()(백업 피드와 상태 다시 읽기) }.
+     backupUpdate()(자동 백업 엔진 업데이트, { ok, code, notice }를 돌려준다), backupRefresh()(백업 피드와 상태 다시 읽기), getBackup()(지금 계정의 최신 백업 스냅숏) }.
        없는 칸은 그 줄을 세우지 않는다 */
 // tour: 기능별 첫 진입 안내의 문지기(solio-feature-tour.mjs). accountKey(): 지금 보이는 회원의 계정 열쇠
 export function createOrbRooms({ subs = null, account = null, pc = {}, tour = null, accountKey = () => tour?.account?.() ?? null, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, onThemeChange = theme => applyTheme(theme), currentTheme = () => { try { return readTheme(); } catch { return 'night'; } }, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
@@ -89,6 +103,176 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     lite.update = next;
     lite.rev += 1;
     if (verified) lite.verified += 1;
+    // 한 번에 업데이트가 도는 중이면 PC 앱 판이 바뀔 때마다 다음 걸음을 본다(설정 방을 닫았어도)
+    if (uni) uniStep();
+  }
+  /* 설정 방이 닫혀 있어도 PC 앱 판의 바뀜을 듣는다(콕핏 04 · 한 번에 업데이트가 같은 귀를 쓴다) */
+  function liteListen() {
+    if (lite.off || typeof dev.updates?.onChange !== 'function') return;
+    try { const off = dev.updates.onChange(v => { const next = updateOf(v); if (next) { liteTake(next, true); changed(); } }); lite.off = typeof off === 'function' ? off : () => {}; } catch { lite.off = () => {}; }
+  }
+  /* ── 한 번에 업데이트(2026-12-07). PC 앱과 자동 백업을 한 단추로 올린다 ──
+     uni는 설정 방(sets) 밖에 두어 방을 닫았다 열어도 이어진다. 계정이 바뀌거나(accountChanged) 솔리오를 새로 시작하면(reset) 바로 거둔다(uSeq).
+     mode: both(둘 다) · app(PC 앱만) · backup(자동 백업만). 자동 백업의 끝은 본체 스냅숏(observeBackup)으로만 판정한다.
+     Windows 설치기가 .old로 바꾸는 동안 엔진이 잠시 없다고 읽혀도(installed:false) 끝이나 실패로 보지 않는다 */
+  let uni = null, uSeq = 0, bkSnap = null, uniBkFailed = false;
+  const curUpdate = () => sets.update || lite.update || null;
+  const bkNow = () => { try { if (typeof dev.getBackup === 'function') return dev.getBackup() ?? null; } catch { /* 받은 판을 쓴다 */ } return bkSnap; };
+  function uniCancel() {
+    uSeq += 1;
+    if (uni?.timer != null) clearTimer(uni.timer);
+    uni = null;
+    uniBkFailed = false;
+  }
+  function uniEnd(x, text, { bkFailed = false } = {}) {
+    if (uni !== x) return;
+    if (x.timer != null) clearTimer(x.timer);
+    uni = null;
+    uniBkFailed = bkFailed === true;
+    if (text !== undefined) note('update', text);
+    changed();
+  }
+  const uniAlive = x => uni === x && x.seq === uSeq && x.gen === gen && x.acc === accGen;
+  /* 자동 백업 스냅숏으로 끝 · 실패를 본다 */
+  function uniBackup(x, raw) {
+    if (!x || x.mode === 'app' || x.bkDone || x.bkFailed || !raw || typeof raw !== 'object') return;
+    // 설치기가 엔진을 바꾸는 사이(.old 교체)에 잠시 없다고 읽힌 판은 보지 않는다
+    if (raw.engine?.installed !== true) return;
+    const phase = raw.update?.phase;
+    if (phase === 'running' || phase === 'installing') { x.bkSeenRunning = true; return; }
+    const cmp = x.bkTarget ? semverCompare(raw.engine.version, x.bkTarget) : null;
+    if ((phase === 'done' && !backupUpdateOf(raw)?.fresh) || (cmp !== null && cmp >= 0)) { x.bkDone = true; return; }
+    // 다시 누른 때(앞 실패가 error로 남아 있다)는 올리는 중을 본 뒤이거나, 다른 오류 부호로 바뀌었거나, 시작 후 15초가 지난 error를 이번 실패로 본다(카본 A7)
+    const sameErrSettled = x.bkStartedAt > 0 && now() - x.bkStartedAt >= UNIFIED_BK_SAME_ERR_GRACE_MS;
+    if (phase === 'error' && x.bkStarted && (x.bkSeenRunning || x.bkBase !== 'error' || (!!raw.update?.code && raw.update.code !== x.bkBaseCode) || sameErrSettled)) { x.bkFailed = true; return; }
+    if (x.bkSeenRunning && phase === 'idle' && !!backupUpdateOf(raw)?.fresh) { x.bkFailed = true; x.bkNote = UNIFIED_SAY.bkIdle; }
+  }
+  function uniTakeApp(next) {
+    if (!next) return;
+    if (current === 'settings' && takeUpdate(next)) return;
+    liteTake(next);
+    changed();
+  }
+  /* 다음 걸음. 여러 번 불려도 같은 일을 두 번 하지 않는다 */
+  function uniStep() {
+    const x = uni;
+    if (!x || x.stepping || !uniAlive(x)) return;
+    x.stepping = true;
+    try {
+      uniBackup(x, bkNow());
+      const ust = curUpdate()?.state;
+      if (x.mode !== 'backup' && !x.installing) {
+        if (ust === 'ready') x.appReady = true;
+        else if (ust === 'error') x.appFailed = true;
+        else if (ust === 'current' || ust === 'disabled') x.appCurrent = true;
+      }
+      if (x.mode === 'backup') {
+        if (x.bkDone) uniEnd(x, '');
+        else if (x.bkFailed) uniEnd(x, x.bkNote, { bkFailed: true });
+        return;
+      }
+      if (x.installing) {
+        // 설치를 보낸 뒤에는 앱이 닫히는 동안(opening)만 판을 지킨다. 닫기를 취소해 ready로 돌아오면 놓는다
+        if (ust === 'opening') x.sawOpening = true;
+        else if (x.installSent && (x.sawOpening || ust !== 'ready')) uniEnd(x);
+        return;
+      }
+      if (x.mode === 'app') {
+        // u.download()가 available · idle을 돌려줘 state가 error가 아닌 실패로 끝날 때도 알림 칸에 실패 안내를 남긴다(카본 v3 A3)
+        if (x.appFailed) { uniEnd(x, curUpdate()?.state === 'error' ? undefined : UNIFIED_SAY.appOnlyFailed); return; }
+        if (x.appCurrent) { uniEnd(x); return; }
+        if (!x.appReady) return;
+        // Mac은 받기까지만 한다(설치 파일은 손님이 연다). 본체가 스스로 바꾸는 판(automatic)도 본체에 맡긴다
+        if (x.platform === 'darwin' || updateAuto(curUpdate(), x.platform)) { uniEnd(x); return; }
+        void uniInstall(x, UNIFIED_SAY.draftApp);
+        return;
+      }
+      // both: 두 일이 다 끝날 때까지 기다린다
+      const bkEnded = x.bkDone || x.bkFailed, appEnded = x.appReady || x.appFailed || x.appCurrent;
+      if (!bkEnded || !appEnded) return;
+      if (x.bkDone && x.appReady) {
+        if (updateAuto(curUpdate(), x.platform)) { uniEnd(x, ''); return; }
+        void uniInstall(x, UNIFIED_SAY.draftBoth);
+        return;
+      }
+      if (x.bkDone && x.appCurrent) { uniEnd(x, ''); return; }
+      // 자동 백업이 실패했으면 앱을 끄지 않는다. 둘 다 실패했으면 통합 실패 안내를 남긴다(카본 A5 · Fable 설계 G)
+      if (x.bkFailed && x.appFailed) { uniEnd(x, x.bkNote || UNIFIED_SAY.bothFailed, { bkFailed: true }); return; }
+      if (x.bkFailed) { uniEnd(x, x.bkNote, { bkFailed: true }); return; }
+      uniEnd(x, UNIFIED_SAY.appFailed);
+    } finally { x.stepping = false; }
+  }
+  async function uniInstall(x, cancelSay) {
+    const u = dev.updates;
+    x.installing = true;
+    changed();
+    let go = false;
+    try { go = typeof u?.confirmInstall === 'function' ? (await u.confirmInstall()) === true : false; } catch { go = false; }
+    if (!uniAlive(x)) return;
+    if (!go) { uniEnd(x, cancelSay); return; }
+    if (curUpdate()?.state !== 'ready' || typeof u?.install !== 'function') { uniEnd(x); return; }
+    x.installSent = true;
+    let res = null;
+    try { res = await u.install(); } catch { res = { ok: false, code: 'INSTALL_OPEN_FAILED' }; }
+    if (!uniAlive(x)) return;
+    const next = updateOf(res);
+    if (next) uniTakeApp(next);
+    else if (res?.ok === false) uniTakeApp({ ...(curUpdate() || {}), state: 'error', code: res.code || res.error?.code || 'INSTALL_OPEN_FAILED' });
+    if (uni === x && curUpdate()?.state !== 'opening') uniEnd(x);
+  }
+  /* 「한 번에 업데이트」 · 「지금 업데이트」 · 「다시 함께 업데이트」 · 「앱 끄고 설치」 */
+  function updateAll() {
+    if (uni) return;
+    if (st.busy) { refuseBusy('update'); return; }
+    const u = dev.updates, cur = curUpdate(), platform = envNow()?.platform || '';
+    const bk = typeof dev.backupUpdate === 'function' ? backupUpdateOf(bkNow()) : null;
+    const p = updateParts(u && cur ? cur : { state: 'disabled' }, bk, platform, uniBkFailed);
+    // solio-rooms.mjs updateParts와 같은 단일 판정으로 실행 가능 여부를 고른다(v4 A2 · Fable 설계 E · F · I)
+    if (p.bkWorking || (p.appWorking && !p.canBkAlone)) return;
+    const withBk = p.bkNeeds || p.bkError;
+    const mode = !p.appWorking && p.appNeeds && withBk ? 'both' : !p.appWorking && p.appNeeds ? 'app' : p.canBkAlone ? 'backup' : null;
+    if (!mode) return;
+    const ust = p.state;
+    // 백업 피드를 새로 읽는 동안에는 옛 판으로 자동 백업을 올리지 않는다. PC 앱만 올리는 일은 막지 않는다(r2 GA1)
+    if (mode !== 'app' && isBackupRefreshing()) { refuseBusy('update'); return; }
+    if (mode !== 'backup' && ust === 'available' && typeof u.download !== 'function') return;
+    // Mac에서 받아 둔 판은 설치 파일을 여는 길(update-install)이 따로 있다
+    if (mode === 'app' && ust === 'ready' && platform === 'darwin') { void updateRun('update-install'); return; }
+    uniBkFailed = false;
+    const x = { seq: ++uSeq, gen, acc: accGen, mode, platform, appTarget: cur?.latestVersion || '', bkTarget: bk?.fresh || '', bkBase: bk?.phase || '', bkBaseCode: bk?.code || '',
+      bkDone: false, bkFailed: false, bkNote: undefined, bkSeenRunning: false, bkStarted: false, bkStartedAt: 0, appReady: false, appFailed: false, appCurrent: false, installing: false, installSent: false, sawOpening: false, stepping: false, timer: null };
+    uni = x;
+    note('update', '');
+    // 설정 방을 닫아도 받기의 끝(ready · error)을 듣는다
+    liteListen();
+    if (mode !== 'app') {
+      x.timer = setTimer(() => { x.timer = null; if (uniAlive(x) && !x.bkDone && !x.bkFailed) { x.bkFailed = true; x.bkNote = UNIFIED_SAY.bkTimeout; uniStep(); } }, UNIFIED_BK_TIMEOUT_MS);
+      Promise.resolve().then(() => dev.backupUpdate()).catch(() => ({ ok: false })).then(res => {
+        if (!uniAlive(x)) return;
+        if (res?.ok === true) { x.bkStarted = true; x.bkStartedAt = now(); }
+        else if (!x.bkDone) { x.bkFailed = true; x.bkNote = (typeof res?.notice === 'string' && res.notice) || UNIFIED_SAY.bkStart; }
+        uniStep();
+        changed();
+      });
+    }
+    if (mode !== 'backup' && ust === 'available') {
+      Promise.resolve().then(() => u.download()).then(res => {
+        if (!uniAlive(x)) return;
+        const next = updateOf(res);
+        // ok:false가 available 같은 살아 있는 판을 함께 돌려줘도 받기 실패로 끝내 영구 대기를 막는다(카본 A6)
+        if (res?.ok === false) {
+          x.appFailed = true;
+          if (next && UPDATE_LIVE.has(next.state)) uniTakeApp(next);
+          else uniTakeApp({ ...(curUpdate() || {}), state: 'error', code: res.code || res.error?.code || 'UPDATE_UNAVAILABLE' });
+        } else if (next) {
+          if (next.state === 'available' || next.state === 'idle') x.appFailed = true;
+          uniTakeApp(next);
+        }
+        uniStep();
+      }, () => { if (uniAlive(x)) { x.appFailed = true; uniTakeApp({ ...(curUpdate() || {}), state: 'error', code: 'UPDATE_UNAVAILABLE' }); uniStep(); } });
+    }
+    changed();
+    uniStep();
   }
   /* 업데이트 확인이 「확인 중」으로 먼저 답하면 바뀜 알림으로 끝이 올 때까지 기다린다(GPT 검수 GA2).
      끝 시간(updateSettle) · 계정 바뀜(reset)이면 그대로 놓는다. 어느 쪽이든 던지지 않는다 */
@@ -380,6 +564,8 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
   function accountChanged() {
     closeByok({ force: true });
     accGen += 1;
+    // 앞 계정에서 누른 한 번에 업데이트는 새 계정에서 잇지 않는다
+    uniCancel(); bkSnap = null;
     acc = freshAcc();
     deleteRequestId = null;
     // 쓰던 글 되살리기(draft)도 계정마다라 같이 거둔다(검수 B)
@@ -587,6 +773,9 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     });
   }
   async function updateRun(act) {
+    // 한 번에 업데이트가 도는 동안에는 따로 확인 · 받기 · 설치를 보내지 않는다
+    if (uni) return;
+    if (act === 'update-check') uniBkFailed = false;
     const u = dev.updates, s = sets, cur = s.update, platform = envNow()?.platform || '';
     // PC 앱 업데이터가 없거나 받을 수 없는 판이어도 「지금 확인」은 자동 백업의 새 판을 다시 본다(2026-12-06)
     if (act === 'update-check' && typeof dev.backupRefresh === 'function' && (!u || !cur || cur.state === 'disabled')) {
@@ -599,6 +788,8 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     }
     if (u && cur && st.busy) { refuseBusy('update'); return; }
     if (!u || !cur || st.busy || ['disabled', 'checking', 'downloading', 'opening'].includes(cur.state) || (cur.state === 'ready' && updateAuto(cur, platform))) return;
+    // 자동 백업 설치가 도는 동안에는 앱 종료 설치를 막아 백업 교체 도중 종료되지 않게 한다(Fable 설계 I)
+    if (act === 'update-install' && updateParts(cur, backupUpdateOf(bkNow()), platform, uniBkFailed).bkWorking) return;
     if ((act === 'update-download' && cur.state !== 'available') || (act === 'update-install' && cur.state !== 'ready')) return;
     const method = UPDATE_METHOD[act];
     if (typeof u[method] !== 'function') return;
@@ -919,9 +1110,12 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
       case 'prefs-perm': if (['readonly', 'confirm', 'auto_scoped'].includes(arg)) await prefsAct(key, act, { name: 'update', args: [{ permissionMode: arg }] }, '실행 권한을 바꿨습니다. 다음 일부터 적용합니다.'); return true;
       case 'prefs-tours-reset': await prefsAct(key, act, { name: 'resetTutorials', args: [] }, '기능을 처음 열 때 안내가 다시 섭니다. 첫 화면에 처음 안내 카드도 다시 섭니다.'); return true;
       case 'update-check': case 'update-download': case 'update-install': await updateRun(act); return true;
+      // 한 번에 업데이트(2026-12-07): 누른 때의 판으로 PC 앱 · 자동 백업 · 둘 다를 고른다
+      case 'update-all': updateAll(); return true;
       // 자동 백업 엔진의 새 판(설정 → 업데이트, 2026-12-06). 본체가 계정을 다시 확인하고 Windows 확인 창을 띄운다
       case 'backup-engine-update': {
         if (typeof dev.backupUpdate !== 'function') return true;
+        if (uni) return true;
         if (st.busy || isBackupRefreshing()) { refuseBusy('update'); return true; }
         const my = gen, s = sets;
         st.busy = 'update:backup-engine-update';
@@ -1224,6 +1418,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
   function reset() {
     gen += 1;
     accGen += 1;
+    uniCancel(); bkSnap = null;
     close();
     st.notes.clear();
     Object.assign(st, { add: { svc: '' }, relogin: null, kinds: {}, busy: null, tokAll: false, tokLegacyAll: false, restChoice: '' });
@@ -1256,13 +1451,29 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     /* 본체가 확인을 마친 답을 받은 횟수(lite.verified). 점검 04의 경고는 이 수가 오른 뒤에만 걷는다 */
     updateVerified: () => lite.verified,
     envSnapshot: () => envNow(),
+    /* 지금 계정의 백업 스냅숏을 받는다(orb-face.mjs syncRead). 한 번에 업데이트가 자동 백업의 끝을 여기서 본다 */
+    observeBackup(snap) {
+      bkSnap = snap && typeof snap === 'object' ? snap : null;
+      if (uniBkFailed && bkSnap?.engine?.installed === true && !backupUpdateOf(bkSnap)?.fresh) uniBkFailed = false;
+      if (uni) uniStep();
+    },
+    /* 한 번에 업데이트가 도는 중인가(설정 방을 닫았어도). 컨트롤러가 백업 판을 빠르게 다시 읽고 점검실 04에 「업데이트 중」을 쓴다 */
+    unifiedUpdating: () => !!uni && uniAlive(uni),
+    /* 도는 통합 업데이트의 갈래(both · app · backup · null). 한쪽이 먼저 실패하면 남은 쪽만 말한다(카본 A3 · v3 A4 · v4 A4 · Fable 설계 G) */
+    unifiedMode: () => {
+      if (!uni || !uniAlive(uni)) return null;
+      if (uni.mode === 'both') {
+        if (uni.bkFailed && uni.appFailed) return null;
+        if (uni.bkFailed) return 'app';
+        if (uni.appFailed) return 'backup';
+      }
+      return uni.mode;
+    },
     pcSnapshot: () => pcs.snap,
     warmCockpit() {
       if (!lite.update && !sets.update) void readUpdateLite();
       // 업데이트 확인은 「확인 중」으로 먼저 답하고 끝나면 알림으로 온다. 콕핏 04 줄이 그 끝을 받게 한 번만 듣는다
-      if (!lite.off && typeof dev.updates?.onChange === 'function') {
-        try { const off = dev.updates.onChange(v => { const next = updateOf(v); if (next) { liteTake(next, true); changed(); } }); lite.off = typeof off === 'function' ? off : () => {}; } catch { lite.off = () => {}; }
-      }
+      liteListen();
       if (dev.pcProfile && !pcs.snap && !lite.pcAsked) { lite.pcAsked = true; void pcRead(); }
     },
     async refreshUpdate() {
@@ -1362,7 +1573,9 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
         // 본체가 테마를 아직 저장하지 않았으면(solio-theme.json 없음, GPT 검수 GC4) 화면에 칠해 둔 고른 값을 설정 줄에 보여 준다
         const deskShown = sets.desktop?.preferences && sets.desktop.preferences.theme === undefined ? { ...sets.desktop, preferences: { ...sets.desktop.preferences, theme: currentTheme() } } : sets.desktop;
         const room = settingsRoom({ update: sets.update, loading: typeof dev.updates?.status === 'function', desktop: deskShown, drafts: sets.drafts, care: sets.care, chatgpt: sets.chatgpt,
-          ...(member && typeof dev.solioPrefs?.snapshot === 'function' ? { solioPrefs: sets.prefs || { loading: true } } : {}), notices: noticesNow(), env: envNow(), member: !!member, tipsOff, pc: dev.pcProfile ? pcs.snap : undefined, pcFeatures: features || {}, backup }, { ...view(), backupRefreshing: isBackupRefreshing() }, now());
+          ...(member && typeof dev.solioPrefs?.snapshot === 'function' ? { solioPrefs: sets.prefs || { loading: true } } : {}), notices: noticesNow(), env: envNow(), member: !!member, tipsOff, pc: dev.pcProfile ? pcs.snap : undefined, pcFeatures: features || {}, backup,
+          partialBkFail: uniBkFailed,
+          unified: uni && uniAlive(uni) ? { active: true, mode: uni.mode, bkDone: uni.bkDone, bkFailed: uni.bkFailed, appFailed: uni.appFailed, appTarget: uni.appTarget, bkTarget: uni.bkTarget } : null }, { ...view(), backupRefreshing: isBackupRefreshing() }, now());
         // 펼쳐 둘 줄은 그 줄이 선 뒤에 한 번만 부탁한다(업데이트 판을 읽기 전에는 업데이트 줄이 없다)
         if (sets.openRow && room.rows.some(r => r.key === sets.openRow)) { openReq = ask({ key: sets.openRow }); sets.openRow = null; return { settings: { ...room, ...req, opening: openReq } }; }
         return { settings: { ...room, ...req } };

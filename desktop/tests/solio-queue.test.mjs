@@ -247,17 +247,29 @@ test('backup: with the room screen open (or left open in another room) the to-do
   assert.deepEqual(solioTodoItems({ backup: solioBackupView(running, NOW), backupRaw: running }, NOW).map(i => [i.key, i.install]), [['backup:busy', false]]);
 });
 
-test('backup update card (한 몸 3.2): one card 「백업 부품 새 판 <판> — Windows 확인 한 번」, its button runs the updater; none while it runs', () => {
+test('no separate backup update card (2026-12-07 통합 업데이트): a new or failed backup version stays out of 오늘 할 일; only the AI line while it installs', () => {
   const base = { ok: true, available: true, view: 'status', status: { state: 'safe', folders: 3, writer: true }, engine: { installed: true, version: '0.8.0', host: true } };
   const card = raw => solioTodoItems({ backup: solioBackupView(raw, NOW), backupRaw: raw }, NOW);
-  const fresh = { ...base, update: { available: '0.8.1', current: '0.8.0', phase: 'idle', code: null } };
-  const items = card(fresh);
-  assert.deepEqual(items.map(i => [i.key, i.say, i.acts.map(a => [a.label, a.kind, a.run.backup])]), [[BACKUP_UPDATE_KEY, '백업 부품 새 판 0.8.1 — Windows 확인 한 번', [['업데이트', 'open', ['backup-update', '']]]]]);
-  assert.equal(card({ ...base, update: { available: '0.8.1', phase: 'error', code: 'RUN_ACTIVE' } })[0].then, '백업이 끝난 뒤 다시 눌러 주세요.');
-  assert.equal(card({ ...base, update: { available: '0.8.1', phase: 'error', code: 'UPDATE_START' } })[0].then, '관리자 확인을 받지 못했습니다. 관리자 계정이 아니면 관리자에게 부탁해 주세요.');
-  assert.deepEqual(card({ ...base, update: { available: '0.8.1', phase: 'installing' } }).map(i => [i.key, i.ai, i.install]), [['backup:busy', true, true]], 'while it goes up there is no card, only the AI line');
+  assert.deepEqual(card({ ...base, update: { available: '0.8.1', current: '0.8.0', phase: 'idle', code: null } }), [], 'no 백업 부품 새 판 card');
+  for (const code of ['RUN_ACTIVE', 'UPDATE_START', 'UPDATE_FAILED']) assert.deepEqual(card({ ...base, update: { available: '0.8.1', phase: 'error', code } }), [], code);
+  assert.ok(!card({ ...base, update: { available: '0.8.1', current: '0.8.0', phase: 'idle' } }).some(i => i.key === BACKUP_UPDATE_KEY));
+  assert.deepEqual(card({ ...base, update: { available: '0.8.1', phase: 'installing' } }).map(i => [i.key, i.ai, i.install]), [['backup:busy', true, true]], 'while it goes up there is only the AI line');
   assert.deepEqual(card({ ...base, update: { available: null, phase: 'idle' } }), []);
-  for (const i of items) assert.doesNotMatch(JSON.stringify(i), /엔진/);
+  // 엔진이 업데이트만 짚었으면(attention: update · 알 수 없는 미래 낱말 포함) 「확인 필요」 카드도 세우지 않는다. 다른 알려진 낱말이 함께면 그대로 선다(v4 A5)
+  const onlyUpdate = { ...base, status: { ...base.status, attention: ['update'] }, update: { available: '0.8.1', current: '0.8.0', phase: 'idle' } };
+  assert.deepEqual(card(onlyUpdate), []);
+  assert.deepEqual(card({ ...base, status: { ...base.status, attention: ['update', 'future-unknown-topic'] } }), [], 'unknown topic filtered consistently with knownTopics');
+  assert.deepEqual(card({ ...base, status: { ...base.status, attention: ['update', 'space'] } }).map(i => i.key), ['backup:확인 필요']);
+  // v3 A2: attention=['update'] + proofFailed keeps proofFailed text and backup-open primary button in both safe and attention states
+  for (const state of ['safe', 'attention']) {
+    const raw = { ...base, status: { ...base.status, state, attention: ['update'], proof: { result: 'failed' } } };
+    const scene = solioBackupView(raw, NOW);
+    assert.deepEqual([scene.acts[0].label, scene.acts[0].act, scene.acts[0].arg], ['백업 상태 보기', 'backup-open', 'status'], state);
+    assert.match(scene.then, /되살리기 증명 결과/, state);
+    const items = card(raw);
+    assert.equal(items.length, 1, state);
+    assert.deepEqual([items[0].key, items[0].acts[0].label, items[0].acts[0].id], ['backup:확인 필요', '백업 상태 보기', 'backup-open:status'], state);
+  }
 });
 
 test('the end sentence counts what is left: skipped, held for later with the time it comes back, and AI work', () => {

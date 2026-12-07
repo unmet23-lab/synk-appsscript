@@ -1188,7 +1188,7 @@ export function updateWords(u, platform) {
       if (code === 'UPDATE_STORAGE_FAILED') return '설치 파일을 저장하지 못했습니다. PC 저장 공간을 비운 뒤 다시 받아 주세요. 지금 앱은 그대로 쓸 수 있습니다.';
       if (/SAME_VERSION|BUILD_MISMATCH|VERSION_CONFLICT/.test(code)) return '지금 판과 올라온 설치 파일이 맞지 않습니다. synk.im에서 최신 설치 파일을 받아 다시 설치해 주세요. 지금 앱은 그대로 쓸 수 있습니다.';
       if (/HASH|INTEGRITY|SIGNATURE|SIZE_MISMATCH|MANIFEST|UNTRUSTED|DOWNGRADE|INVALID_(RELEASE|ARTIFACT|CACHE|RESPONSE)/.test(code)) return '받은 업데이트 파일이 온전하지 않습니다. 「지금 확인」을 다시 눌러 주세요. 지금 앱은 그대로 쓸 수 있습니다.';
-      if (/OPEN|INSTALL/.test(code)) return '설치 파일을 열지 못했습니다. 「지금 확인」을 누른 뒤 「' + (platform === 'darwin' ? '설치 파일 열기' : '앱 끄고 설치 파일 열기') + '」를 다시 눌러 주세요. 지금 앱은 그대로 쓸 수 있습니다.';
+      if (/OPEN|INSTALL/.test(code)) return '설치 파일을 열지 못했습니다. 「' + UPDATE_BTN.check + '」을 누른 뒤 「' + (platform === 'darwin' ? UPDATE_BTN.appOpenMac : UPDATE_BTN.appInstall) + '」를 다시 눌러 주세요. 지금 앱은 그대로 쓸 수 있습니다.';
       return '새 판을 받지 못했습니다. 인터넷 연결을 확인한 뒤 「지금 확인」을 다시 눌러 주세요. 지금 앱은 그대로 쓸 수 있습니다.';
     }
     default: return platform === 'darwin' ? '켤 때와 쓰는 동안 새 판을 저절로 확인하고 받습니다. 받은 설치 파일을 열어 업데이트해 주세요.' : '켤 때와 쓰는 동안 새 판을 저절로 확인합니다. 새 판이 있으면 받아서 바꾼 뒤 다시 엽니다.';
@@ -1254,13 +1254,16 @@ export function settingsRoom(s = {}, st = {}, now = Date.now()) {
   // 자동 백업 엔진의 판(2026-12-06). 엔진이 깔려 있고 업데이트 카드가 있을 때만 업데이트 줄에 함께 싣는다. 없으면 예전 그대로다
   const bk = backupUpdateOf(s.backup);
   const desk = s.desktop?.ok === true ? s.desktop : null, p = desk?.preferences || {}, cap = desk?.capabilities || {};
-  const rows = [loading ? null : updateRow(u, env, st, bk), s.pc === undefined ? null : pcSettingsRow(s.pc, st, s.pcFeatures), ...(s.solioPrefs === undefined ? [] : solioPrefsRows(s.solioPrefs, st)),
+  // 한 번에 업데이트가 도는 동안의 판(orb-rooms.mjs unified). 설정 방을 닫았다 열어도 그대로 이어진다(2026-12-07)
+  const unified = s.unified && typeof s.unified === 'object' && s.unified.active === true ? s.unified : null;
+  const partialBkFail = s.partialBkFail === true;
+  const rows = [loading ? null : updateRow(u, env, st, bk, unified, partialBkFail), s.pc === undefined ? null : pcSettingsRow(s.pc, st, s.pcFeatures), ...(s.solioPrefs === undefined ? [] : solioPrefsRows(s.solioPrefs, st)),
     startRow(p, cap, st), keyRow(desk, env, st), viewRow(desk, st), noticeRow(s, st, now), chatgptRow(s, st, now), draftRow(s, st)].filter(Boolean);
   // 둘째 줄은 켜지는 방식이다(시안 세 갈래). 자동 시작을 바꿀 수 없는 판이면 비운다
   const then = cap.launchAtLogin ? (!p.launchAtLogin ? '컴퓨터를 켤 때 함께 켜지 않습니다.' : p.startHidden && cap.tray ? '컴퓨터를 켜면 창 없이 함께 켜집니다.' : '컴퓨터를 켜면 창과 함께 켜집니다.') : '';
   const version = verOf(u.currentVersion) || verOf(env.version);
   const foot = st.roomNote || ['SYNK Platform' + (version ? ' ' + version : ''), env.mode && env.mode !== 'release' ? '시험판' : '', OS_NAME[env.platform] || ''].filter(Boolean).join(' · ');
-  return { say: loading ? '설정을 불러오고 있습니다.' : bk ? backupSay(u, bk) : updateSay(u), then, rows, foot, act: ['문제 알리기용 정보 복사', 'diag-copy', st.busy === 'settings:diag-copy' ? 'off' : ''] };
+  return { say: loading ? '설정을 불러오고 있습니다.' : updateHeadSay(u, bk, unified, env.platform || '', partialBkFail), then, rows, foot, act: ['문제 알리기용 정보 복사', 'diag-copy', st.busy === 'settings:diag-copy' ? 'off' : ''] };
 }
 /* ── 자동 백업 엔진의 새 판(설정 → 업데이트에 PC 앱과 함께 싣는다, 2026-12-06) ── */
 const SEMVER = /^(\d{1,9})\.(\d{1,9})\.(\d{1,9})$/;
@@ -1285,24 +1288,146 @@ export function backupUpdateOf(backup) {
   return { engineVer, fresh, phase, code: typeof bu.code === 'string' ? bu.code : '', feed: typeof feed.state === 'string' ? feed.state : '' };
 }
 const backupWorking = bk => bk.phase === 'running' || bk.phase === 'installing';
-function backupSay(u, bk) {
-  if (u.state === 'available' && bk.fresh && !backupWorking(bk) && bk.phase !== 'error') return 'PC 앱과 자동 백업 새 판이 나왔습니다.';
+/* 업데이트 줄 단추 이름 상수(단추 라벨과 안내 문장이 어긋나지 않게 한곳에서 관리, Fable 설계 K) */
+export const UPDATE_BTN = Object.freeze({
+  check: '지금 확인',
+  both: '한 번에 업데이트',
+  bothRetry: '다시 함께 업데이트',
+  appNow: '지금 업데이트',
+  appDownload: '지금 받기',
+  appInstall: '앱 끄고 설치',
+  appOpenMac: '설치 파일 열기',
+  appOnlyInstall: '솔리오만 먼저 설치',
+  appOnlyDownload: '솔리오만 먼저 받기',
+  bkNow: '지금 업데이트',
+  bkRetry: '다시 업데이트',
+  bkFirst: '자동 백업 먼저 업데이트',
+  bkFirstRetry: '자동 백업 다시 업데이트',
+});
+/* PC 앱과 자동 백업을 한 줄로 본 판(2026-12-07 통합 업데이트 · Fable 설계 E · F · I).
+   solio-rooms.mjs와 orb-rooms.mjs가 이 한 함수의 결과만 보고 단추 · 문장 · 실행 가능 여부를 결정한다 */
+export function updateParts(u, bk, platform, partialBkFail = false) {
+  const state = u?.state || 'disabled', auto = updateAuto(u, platform);
+  const bkWorking = !!bk && backupWorking(bk);
+  const bkError = !!bk && !bkWorking && (bk.phase === 'error' || (partialBkFail === true && !!bk.fresh));
+  const bkNeeds = !!bk?.fresh && !bkWorking && !bkError;
+  // 받을 판이 있거나(available) 받아 두고 손으로 설치할 판(ready)이면 PC 앱도 업데이트할 일이 있다
+  const appNeeds = (state === 'available' || state === 'ready') && !(auto && state === 'ready');
+  // checking · downloading · opening · auto-ready는 본체가 확인·진행·대기 중이다(v4 A2 · Fable 설계 E)
+  const appWorking = state === 'checking' || state === 'downloading' || state === 'opening' || (auto && state === 'ready');
+  // 본체가 quiet · error · auto-ready일 때만 백업 단독 업데이트를 연다(checking 중에는 본체 확인 결과를 기다린다)
+  const canBkAlone = !bkWorking && (bkNeeds || bkError) && (PC_QUIET.has(state) || (auto && state === 'ready') || state === 'error');
+  return { state, auto, bkWorking, bkError, bkNeeds, appNeeds, appWorking, canBkAlone };
+}
+/* 맨 위 문장 */
+function updateHeadSay(u, bk, unified, platform = '', partialBkFail = false) {
+  if (unified) {
+    if (unified.mode === 'app') return u.state === 'downloading' ? '새 판을 받고 있습니다.' : u.state === 'available' ? '새 판을 받고 있습니다.' : '업데이트를 준비하고 있습니다.';
+    if (unified.mode === 'backup') return '자동 백업 새 판을 설치하고 있습니다.';
+    if (unified.bkFailed && unified.appFailed) return '업데이트를 마치지 못했습니다.';
+    if (unified.bkFailed) return '솔리오 새 판을 받고 있습니다.';
+    if (unified.appFailed) return '자동 백업 새 판을 설치하고 있습니다.';
+    return '솔리오와 자동 백업을 함께 업데이트하고 있습니다.';
+  }
+  if (!bk) return updateSay(u);
+  const p = updateParts(u, bk, platform, partialBkFail);
+  if (p.appNeeds && !p.appWorking && p.bkNeeds) return '솔리오 새 판이 나왔습니다. 자동 백업도 함께 업데이트할 수 있습니다.';
   if (!PC_QUIET.has(u.state)) return updateSay(u);
-  if (backupWorking(bk)) return '자동 백업 새 판을 설치하고 있습니다.';
-  if (bk.phase === 'error') return '자동 백업 새 판을 올리지 못했습니다.';
-  if (bk.fresh) return '자동 백업 새 판(v' + bk.fresh + ')이 나왔습니다.';
+  if (p.bkNeeds) return '새 판(자동 백업 v' + bk.fresh + ')이 나왔습니다.';
+  if (p.bkWorking) return '자동 백업 새 판을 설치하고 있습니다.';
+  if (p.bkError) return '자동 백업 새 판을 올리지 못했습니다.';
   return updateSay(u);
 }
-function backupText(bk) {
-  const head = bk.engineVer ? '자동 백업(' + bk.engineVer + '): ' : '자동 백업: ';
-  if (bk.phase === 'running') return head + '새 판으로 올리고 있습니다. Windows 확인 창이 뜨면 「예」를 눌러 주세요.';
-  if (bk.phase === 'installing') return head + '새 판을 설치하고 있습니다. 끝나면 매시간 백업은 그대로 이어집니다.';
-  if (bk.phase === 'done' && !bk.fresh) return head + '새 판으로 올렸습니다.';
-  if (bk.phase === 'error') return head + (bk.code === 'RUN_ACTIVE' ? '백업이 끝난 뒤 다시 눌러 주세요.' : bk.code === 'UPDATE_START' ? '관리자 확인을 받지 못했습니다. 관리자 권한으로 다시 눌러 주세요.' : '새 판을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
-  if (bk.fresh) return head + '새 판(v' + bk.fresh + ')이 나왔습니다. 누르면 Windows 확인 한 번으로 설치됩니다.';
-  if (['error', 'missing', 'invalid'].includes(bk.feed)) return head + '새 판을 확인하지 못했습니다. 「지금 확인」을 다시 눌러 주세요.';
-  if (bk.feed === 'unknown') return head + '새 판이 있는지 확인하고 있습니다.';
-  return head + '최신 판입니다.';
+/* 자동 백업만 손볼 때(PC 앱은 current · idle · disabled)의 줄 안쪽 문장.
+   솔리오 최신 단정은 pcState === 'current'일 때만 쓰고, partialBkFail도 updateParts와 똑같이 오류로 본다(v4 A3 · CA1 · CA2 · Fable 설계 H · J) */
+function backupOnlyWords(bk, current, partialBkFail = false, pcState = 'current') {
+  const bkLabel = bk.engineVer ? '자동 백업(' + bk.engineVer + ')' : '자동 백업';
+  const isCurrent = pcState === 'current';
+  const bkError = bk.phase === 'error' || (partialBkFail === true && !!bk.fresh);
+  if (bk.phase === 'running') return '자동 백업 새 판을 올리고 있습니다. Windows 확인 창이 뜨면 「예」를 눌러 주세요.';
+  if (bk.phase === 'installing') return '자동 백업 새 판을 설치하고 있습니다. 끝나면 매시간 백업은 그대로 이어집니다.';
+  if (bk.phase === 'done' && !bk.fresh) return bkLabel + '을 최신 판으로 올렸습니다.';
+  if (bkError) {
+    if (bk.code === 'RUN_ACTIVE') return '지금 백업이 돌고 있습니다. 백업이 끝난 뒤 「' + UPDATE_BTN.bkRetry + '」를 눌러 주세요.';
+    if (bk.code === 'UPDATE_START') return '관리자 확인을 받지 못했습니다. 관리자 권한으로 「' + UPDATE_BTN.bkRetry + '」를 눌러 주세요.';
+    return '자동 백업 새 판을 올리지 못했습니다. 잠시 뒤 「' + UPDATE_BTN.bkRetry + '」를 눌러 주세요.';
+  }
+  if (bk.fresh) {
+    const lead = isCurrent ? (current ? '솔리오(' + current + ')는 최신이며 ' : '솔리오는 최신이며 ') : '';
+    return lead + '자동 백업 새 판(v' + bk.fresh + ')이 나왔습니다. 「' + UPDATE_BTN.bkNow + '」를 누르면 Windows 확인 한 번으로 설치됩니다.';
+  }
+  if (['error', 'missing', 'invalid'].includes(bk.feed)) {
+    return (isCurrent ? '솔리오는 최신 판이지만 ' : '') + '자동 백업 새 판을 확인하지 못했습니다. 「' + UPDATE_BTN.check + '」을 다시 눌러 주세요.';
+  }
+  if (bk.feed === 'unknown') return (isCurrent ? '솔리오는 최신 판이며 ' : '') + '자동 백업 새 판을 확인하고 있습니다.';
+  if (isCurrent) return (current ? '솔리오(' + current + ')와 ' : '') + bkLabel + ' 모두 최신 판입니다. 쓰는 동안에도 새 판이 있는지 저절로 확인합니다.';
+  return bkLabel + (bk.engineVer ? '은 최신 판입니다.' : '이 최신 판입니다.') + (pcState === 'idle' ? ' 쓰는 동안에도 새 판이 있는지 저절로 확인합니다.' : '');
+}
+/* 줄 안쪽 문장 하나(두 문단으로 나누지 않는다) */
+function updateMore(u, bk, unified, platform, current, partialBkFail = false) {
+  const latest = verOf(u.latestVersion), latestVer = latest ? '(v' + latest + ')' : '', pct = Math.round(Math.max(0, Math.min(100, Number(u.progress) || 0)));
+  if (unified) {
+    const appTarget = verOf(unified.appTarget) || latest || '', bkTarget = semverOf(unified.bkTarget) || bk?.fresh || '';
+    const appVer = appTarget ? '(v' + appTarget + ')' : '', bkVer = bkTarget ? '(v' + bkTarget + ')' : '';
+    if (unified.mode === 'both') {
+      if (u.state === 'opening') return '솔리오 업데이트를 시작합니다. 앱이 잠시 닫힌 뒤 최신 판으로 다시 열립니다.';
+      if (unified.bkFailed && unified.appFailed) return '솔리오와 자동 백업 업데이트를 모두 마치지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+      if (unified.bkFailed) {
+        if (u.state === 'downloading') return '자동 백업 업데이트를 마치지 못했습니다. 먼저 솔리오' + appVer + '를 받고 있습니다(' + pct + '%). 다 받으면 솔리오만 먼저 설치하거나 다시 함께 시도할 수 있습니다.';
+        return '자동 백업 업데이트를 마치지 못했습니다. 솔리오' + appVer + ' 준비를 마치는 대로 선택할 수 있습니다.';
+      }
+      if (unified.appFailed) return '솔리오 설치 파일을 받지 못했습니다. 먼저 진행 중인 자동 백업' + bkVer + ' 설치를 마치고 있습니다. Windows 확인 창이 뜨면 「예」를 눌러 주세요.';
+      if (unified.bkDone && u.state === 'downloading') return '자동 백업을 최신 판으로 올렸습니다. 솔리오' + appVer + '를 다 받으면 자동으로 설치하고 다시 엽니다(' + pct + '%).';
+      if (unified.bkDone && u.state === 'ready') return '자동 백업을 최신 판으로 올렸습니다. 쓰던 글을 확인한 뒤 솔리오' + appVer + '를 설치하고 다시 엽니다.';
+      if (!unified.bkDone && u.state === 'downloading') return '자동 백업' + bkVer + '을 설치하면서 솔리오' + appVer + '를 받고 있습니다(' + pct + '%). Windows 확인 창이 뜨면 「예」를 눌러 주세요.';
+      if (!unified.bkDone && u.state === 'ready') return '솔리오' + appVer + ' 준비를 마쳤습니다. 자동 백업' + bkVer + ' 설치가 끝나면 바로 솔리오를 업데이트하고 다시 엽니다.';
+      return '솔리오' + appVer + '와 자동 백업' + bkVer + '을 함께 업데이트하고 있습니다. Windows 확인 창이 뜨면 「예」를 눌러 주세요.';
+    }
+    if (unified.mode === 'app') {
+      // macOS는 받기까지만 하고 손님이 「설치 파일 열기」로 연다(카본 A2)
+      if (platform === 'darwin') {
+        if (u.state === 'downloading') return '새 판' + appVer + ' 설치 파일을 받고 있습니다(' + pct + '%). 다 받으면 「' + UPDATE_BTN.appOpenMac + '」로 이어서 설치할 수 있습니다.';
+        return updateWords(u, platform);
+      }
+      if (u.state === 'downloading') return '새 판' + appVer + '을 받고 있습니다(' + pct + '%). 다 받으면 쓰던 글을 확인한 뒤 자동으로 바꾸고 다시 엽니다.';
+      if (u.state === 'ready') return '새 판' + appVer + ' 준비를 마쳤습니다. 쓰던 글을 확인한 뒤 바꾸고 다시 엽니다.';
+      return updateWords(u, platform);
+    }
+    // 자동 백업만: 본체가 설치를 시작했다고 알리기 전에도 올리는 중이라고 말한다
+    if (bk && (backupWorking(bk) || (bk.phase === 'done' && !bk.fresh))) return backupOnlyWords(bk, current, false, u.state);
+    return backupOnlyWords({ ...(bk || {}), phase: 'running' }, current, false, u.state);
+  }
+  if (!bk) return updateWords(u, platform);
+  const p = updateParts(u, bk, platform, partialBkFail);
+  if (p.appNeeds && !p.appWorking && p.bkNeeds) return '솔리오 새 판' + latestVer + '과 자동 백업 새 판(v' + bk.fresh + ')이 함께 나왔습니다. 「' + UPDATE_BTN.both + '」를 누르면 자동 백업 설치(Windows 확인 1회) 뒤 솔리오까지 이어서 업데이트하고 다시 엽니다.';
+  // 자동 백업이 설치 중일 때는 업데이트 단추가 숨겨지므로 백업 완료 뒤 솔리오를 올릴 수 있다고 안내한다(카본 v3 A1)
+  if (p.appNeeds && !p.appWorking && p.bkWorking) return '자동 백업 새 판을 설치하고 있습니다. 설치가 끝나면 솔리오' + latestVer + '도 이어서 업데이트할 수 있습니다.';
+  if (p.appNeeds && !p.appWorking && p.bkError) {
+    const soloTail = u.state === 'ready' ? (platform === 'darwin' ? '설치 파일을 먼저 열 수 있습니다.' : '솔리오만 먼저 설치할 수 있습니다.') : '솔리오만 먼저 받을 수 있습니다.';
+    if (bk.code === 'RUN_ACTIVE') return '지금 백업이 돌고 있어 자동 백업은 건너뛰었습니다. 백업이 끝난 뒤 「' + UPDATE_BTN.bothRetry + '」를 누르거나, ' + soloTail;
+    if (bk.code === 'UPDATE_START') return 'Windows 관리자 확인을 받지 못해 자동 백업은 보류했습니다. 「' + UPDATE_BTN.bothRetry + '」를 누르거나, ' + soloTail;
+    return '자동 백업 업데이트를 마치지 못했습니다. 「' + UPDATE_BTN.bothRetry + '」를 누르거나, ' + soloTail;
+  }
+  if (p.appNeeds && !p.appWorking) {
+    const bkFeedUnknown = bk.feed === 'unknown';
+    const bkFeedBroken = ['error', 'missing', 'invalid'].includes(bk.feed);
+    const bkCheckedCurrent = !!bk.engineVer && !bkFeedUnknown && !bkFeedBroken;
+    if (u.state === 'available' && platform !== 'darwin') {
+      const tail = bkCheckedCurrent ? ' (자동 백업 ' + bk.engineVer + ' 최신)' : bkFeedUnknown ? ' 자동 백업 새 판도 확인하고 있습니다.' : bkFeedBroken ? ' 자동 백업 새 판은 아직 확인하지 못했습니다.' : '';
+      return '새 판' + latestVer + '이 나왔습니다. 「' + UPDATE_BTN.appNow + '」를 누르면 받은 뒤 자동으로 바꾸고 다시 엽니다.' + tail;
+    }
+    const tail = bkCheckedCurrent ? ' 자동 백업(' + bk.engineVer + ')은 최신 판입니다.' : bkFeedUnknown ? ' 자동 백업 새 판도 확인하고 있습니다.' : bkFeedBroken ? ' 자동 백업 새 판은 아직 확인하지 못했습니다.' : '';
+    return updateWords(u, platform) + tail;
+  }
+  // Windows 본체 자동 전환 대기(ready + automatic) 또는 솔리오 오류 상태에서도 자동 백업 새 판 · 재시도 안내를 명시한다(카본 A4 · v4 A2)
+  if ((p.auto && u.state === 'ready' || u.state === 'error') && p.canBkAlone) {
+    return updateWords(u, platform) + (p.bkNeeds
+      ? ' 자동 백업 새 판(v' + bk.fresh + ')은 「' + UPDATE_BTN.bkFirst + '」로 먼저 올릴 수 있습니다.'
+      : ' 자동 백업은 「' + UPDATE_BTN.bkFirstRetry + '」로 다시 시도할 수 있습니다.');
+  }
+  if (u.state === 'error' && p.bkWorking) return updateWords(u, platform) + ' 자동 백업 새 판을 설치하고 있습니다.';
+  if (PC_QUIET.has(u.state)) return backupOnlyWords(bk, current, partialBkFail, u.state);
+  return updateWords(u, platform);
 }
 const CHATGPT_RECHECK_MS = 30 * 24 * 60 * 60 * 1000;
 const CHATGPT_STATES = {
@@ -1408,37 +1533,64 @@ function chatgptRow(s, st = {}, now = Date.now()) {
   more.push(['live', st.notes?.get?.('chatgpt') || codeNote]);
   return { key: 'chatgpt', nm: 'ChatGPT 연결', mid, val: '', when: '', label: rowLabel(['ChatGPT 연결', mid]), more };
 }
-function updateRow(u, env, st, bk = null) {
-  const platform = env.platform || '', state = u.state, auto = updateAuto(u, platform);
+function updateRow(u, env, st, bk = null, unified = null, partialBkFail = false) {
+  const platform = env.platform || '', state = u.state;
+  const { auto, bkWorking, bkError, bkNeeds, appNeeds, appWorking, canBkAlone } = updateParts(u, bk, platform, partialBkFail);
+  const unifiedActive = !!unified;
   const pending = typeof st.busy === 'string' && st.busy.startsWith('update:');
+  // 백업 피드를 새로 읽는 동안에는 옛 판으로 자동 백업을 올리지 않게 백업이 낀 단추만 잠근다(r2 GA1 · r4 GA1)
   const backupPending = pending || st.backupRefreshing === true;
-  const busy = pending || ['checking', 'downloading', 'opening'].includes(state) || (auto && state === 'ready');
+  const busy = pending || appWorking;
   const latest = verOf(u.latestVersion), current = verOf(u.currentVersion) || verOf(env.version);
-  const more = [['say', updateWords(u, platform)]], acts = [];
+  const more = [['say', updateMore(u, bk, unified, platform, current, partialBkFail)]], acts = [];
   // PC 앱 업데이터가 없어도 자동 백업 엔진이 있으면 「지금 확인」으로 백업 새 판을 다시 본다
-  if (state !== 'disabled' || bk) acts.push(['지금 확인', 'update-check', '', flags(busy && 'off')]);
-  if (state === 'available') acts.push(['받기', 'update-download', '', flags(busy && 'off')]);
-  if (state === 'ready' && !auto) acts.push([platform === 'darwin' ? '설치 파일 열기' : '앱 끄고 설치 파일 열기', 'update-install', '', flags(busy && 'off')]);
-  if (acts.length) more.push(['acts', acts]);
-  if (bk) {
-    more.push(['say', backupText(bk)]);
-    if ((bk.fresh && !backupWorking(bk)) || bk.phase === 'error') {
-      more.push(['acts', [[bk.phase === 'error' ? '자동 백업 다시 업데이트' : '자동 백업 ' + bk.fresh + ' 업데이트', 'backup-engine-update', '', flags(backupPending && 'off')]]]);
+  if (state !== 'disabled' || bk) acts.push([UPDATE_BTN.check, 'update-check', '', flags((busy || unifiedActive || bkWorking) && 'off')]);
+  // 업데이트 단추는 한 줄에 하나다. 무엇을 올릴지(솔리오 · 자동 백업 · 둘 다)는 updateParts와 같은 판으로 컨트롤러가 정한다
+  if (!unifiedActive && !bkWorking) {
+    if (!appWorking) {
+      if (appNeeds && bkNeeds) acts.push([UPDATE_BTN.both, 'update-all', '', flags((busy || backupPending) && 'off')]);
+      else if (appNeeds && bkError) {
+        acts.push([UPDATE_BTN.bothRetry, 'update-all', '', flags((busy || backupPending) && 'off')]);
+        acts.push([state === 'ready' ? (platform === 'darwin' ? UPDATE_BTN.appOpenMac : UPDATE_BTN.appOnlyInstall) : UPDATE_BTN.appOnlyDownload, state === 'ready' ? 'update-install' : 'update-download', '', flags(busy && 'off')]);
+      } else if (appNeeds) {
+        if (state === 'available') acts.push([platform === 'darwin' ? UPDATE_BTN.appDownload : UPDATE_BTN.appNow, 'update-all', '', flags(busy && 'off')]);
+        else if (state === 'ready' && !auto) acts.push(platform === 'darwin' ? [UPDATE_BTN.appOpenMac, 'update-install', '', flags(busy && 'off')] : [UPDATE_BTN.appInstall, 'update-all', '', flags(busy && 'off')]);
+      } else if (canBkAlone) {
+        const bkLabel = PC_QUIET.has(state) ? (bkError ? UPDATE_BTN.bkRetry : UPDATE_BTN.bkNow) : (bkError ? UPDATE_BTN.bkFirstRetry : UPDATE_BTN.bkFirst);
+        acts.push([bkLabel, 'update-all', '', flags(backupPending && 'off')]);
+      }
+    } else if (canBkAlone) {
+      // 본체 자동 전환 대기(auto && ready) 중에도 자동 백업 새 판은 막히지 않고 먼저 올릴 수 있다(카본 A4)
+      acts.push([bkError ? UPDATE_BTN.bkFirstRetry : UPDATE_BTN.bkFirst, 'update-all', '', flags(backupPending && 'off')]);
+    } else if (state === 'checking' && (bkNeeds || bkError)) {
+      // 확인 중에는 레이아웃을 유지한 채 단추를 잠가 본체 확인 결과를 건너뛰지 못하게 한다(v4 A2 · r4 GA2)
+      acts.push([bkError ? UPDATE_BTN.bkRetry : UPDATE_BTN.bkNow, 'update-all', '', 'off']);
     }
   }
+  if (acts.length) more.push(['acts', acts]);
   more.push(['live', st.notes?.get?.('update') || '']);
   let mid = UPDATE_MID[state] || UPDATE_MID.disabled;
   // 받는 중에는 값 칸에 받은 몫을 쓴다. 확인한 때는 본체 판에 없어 쓰지 않는다(설계 15절)
   const val = state === 'downloading' ? Math.round(Math.max(0, Math.min(100, Number(u.progress) || 0))) + '%' : current || '';
-  let when = latest && ['available', 'downloading', 'ready', 'opening'].includes(state) ? '새 판 ' + latest : '';
+  const appShown = !!latest && ['available', 'downloading', 'ready', 'opening'].includes(state);
+  let when = appShown ? (bkNeeds ? '새 판 ' + latest + ' (백업 ' + bk.fresh + ' 포함)' : '새 판 ' + latest) : '';
   let now = ['available', 'ready', 'error'].includes(state);
+  if (unifiedActive) {
+    now = true;
+    if (unified.mode === 'both') {
+      mid = unified.bkFailed && unified.appFailed ? '업데이트를 마치지 못했습니다'
+        : unified.bkFailed ? '솔리오 새 판을 받고 있습니다'
+        : unified.appFailed ? '자동 백업 새 판을 설치하고 있습니다'
+        : '솔리오와 자동 백업을 함께 업데이트하고 있습니다';
+    } else if (unified.mode === 'backup') mid = '업데이트를 설치하고 있습니다';
+  } else if (appNeeds && !appWorking && bkNeeds) { mid = '새 판이 나왔습니다'; now = true; }
   if (bk && PC_QUIET.has(state)) {
     const was = bk.engineVer ? '백업 ' + bk.engineVer : '';
-    if (backupWorking(bk)) { mid = '자동 백업 새 판을 설치하고 있습니다'; when = bk.fresh || bk.engineVer ? '백업 ' + (bk.fresh || bk.engineVer) : ''; now = true; }
-    else if (bk.phase === 'error') { mid = '자동 백업 새 판을 올리지 못했습니다'; when = bk.fresh ? '백업 새 판 ' + bk.fresh : was; now = true; }
-    else if (bk.fresh) { mid = '자동 백업 새 판이 나왔습니다'; when = '백업 새 판 ' + bk.fresh; now = true; }
-    else { when = was; now = false; }
-  } else if (bk?.fresh) when = when ? when + ', 백업 ' + bk.fresh : '백업 새 판 ' + bk.fresh;
+    if (bkWorking || (unifiedActive && unified.mode === 'backup')) { if (!unifiedActive) mid = '업데이트를 설치하고 있습니다'; when = bk.fresh || bk.engineVer ? '백업 ' + (bk.fresh || bk.engineVer) : ''; now = true; }
+    else if (bkError) { mid = '업데이트를 마치지 못했습니다'; when = bk.fresh ? '백업 새 판 ' + bk.fresh : was; now = true; }
+    else if (bkNeeds) { mid = '새 판이 나왔습니다'; when = '백업 새 판 ' + bk.fresh; now = true; }
+    else { when = bk.engineVer ? '백업 ' + bk.engineVer + ' 포함' : ''; now = unifiedActive; }
+  } else if (!appShown && bkNeeds) when = '백업 새 판 ' + bk.fresh;
   return { key: 'update', nm: '업데이트', mid, val, when, now, label: rowLabel(['업데이트', mid, val, when]), more };
 }
 function startRow(p, cap, st) {
