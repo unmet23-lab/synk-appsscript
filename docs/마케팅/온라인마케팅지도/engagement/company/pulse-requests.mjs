@@ -956,9 +956,9 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     const sent=one?{guide:one.guide,...(oneAt?{guideAt:oneAt}:{})}:cycle.distinct.length?{guides:cycle.guides.map(item=>({...(item.at?{at:item.at}:{}),...(item.amount?{amount:item.amount}:{}),guide:item.guide}))}:{};
     studio.request={...request,...(confirmedPkg?{answers:{...request.answers,package:confirmedPkg}}:{}),payment:{status:'confirmed',...(open?{requestedAt:request.payment.requestedAt,requestedBy:request.payment.requestedBy}:{}),...sent,confirmedAt:now,confirmedBy:stamp.authorName,...paid},paymentLog:logPayment(request,{kind:'confirmed',at:now,by:stamp.authorName,...paid,...sent},{opens:!open})};
     // 사진 상품이 첫 장을 이미 승인했으면 결제를 확인하는 이때 제작을 시작한다.
-    const sheet=photoPackage(request)&&!request.approvedRound?[...(request.rounds||[])].reverse().find(round=>round.kind==='images'&&round.approvedAt):null;
+    const sheet=photoPackage(studio.request)&&!studio.request.approvedRound?[...(studio.request.rounds||[])].reverse().find(round=>round.kind==='images'&&round.approvedAt):null;
     if(sheet){
-      assertCasting(castingOf(request,studio.strategy?.data?.castingSelection),personas,row,{start:true});
+      assertCasting(castingOf(studio.request,studio.strategy?.data?.castingSelection),personas,row,{start:true});
       studio.request={...studio.request,approvedRound:sheet.round,approvedAt:now};
       if(['received','planning'].includes(row.stage)){row.stage='producing';row.closeoutWorkRevision=(row.closeoutWorkRevision||0)+1;}
     }

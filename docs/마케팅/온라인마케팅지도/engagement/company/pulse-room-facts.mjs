@@ -12,8 +12,8 @@ const KMONG_REF=/(?:^|[^0-9A-Za-z])[0-9A-Za-z-]*\d{4,}[0-9A-Za-z-]*/,BANK_REF=/�
 export function kmongPaidRequest(request){
   const pay=request?.payment;if(pay?.status!=='confirmed'||pay.channel!=='kmong')return false;
   if(pay.prepaid===true||!!pay.kmongOrderNo||pay.kmongExplicit===true)return true;
-  const log=Array.isArray(request?.paymentLog)?request.paymentLog:[];
-  /* GA7 · GA23(v4-r2): 실제 받는 계좌 안내가 있으면 계좌이체다 — 메모에 크몽 낱말이 있어도 크몽으로 보지 않는다. */ const hasGuide=typeof pay.guide==='string'&&!!pay.guide.trim()||Array.isArray(pay.guides)&&pay.guides.length>0||log.some(entry=>typeof entry?.guide==='string'&&!!entry.guide.trim());
+  const log=Array.isArray(request?.paymentLog)?request.paymentLog:[],lastCancel=log.map(entry=>entry?.kind).lastIndexOf('cancelled'),curLog=lastCancel>=0?log.slice(lastCancel+1):log;
+  /* GA7 · GA23(v4-r2): 현재 결제 회차에 실제 받는 계좌 안내가 있으면 계좌이체다 — 메모에 크몽 낱말이 있어도 크몽으로 보지 않는다. */ const hasGuide=typeof pay.guide==='string'&&!!pay.guide.trim()||Array.isArray(pay.guides)&&pay.guides.length>0||curLog.some(entry=>typeof entry?.guide==='string'&&!!entry.guide.trim());
   if(hasGuide)return false;
   const requested=!!pay.requestedAt||log.some(entry=>entry?.kind==='requested'||entry?.kind==='request');
   const ref=typeof pay.ref==='string'?pay.ref:'';
