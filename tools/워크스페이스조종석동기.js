@@ -27,9 +27,9 @@ function 사람글(r, o) {
   if (r.skipped) return `건너뜀: ${r.reason}`;
   const 줄 = [`${o.실행 ? '동기화' : '미리보기(보내지 않음)'}: ${Number(r.bytes || 0).toLocaleString('en-US')}바이트`];
   const s = r.snapshot;
-  for (const p of s?.fuel?.providers || []) 줄.push(`  ${p.label}: ${p.status}${p.remainingPct == null ? '' : ` · 남은 한도 ${p.remainingPct}%`} · ${p.note}`);
-  for (const c of s?.fuel?.expiringCredits || []) 줄.push(`  ${c.alias}: D-${c.daysLeft} (${c.status})`);
-  for (const v of s?.servers || []) 줄.push(`  ${v.label}: ${v.status} · ${v.summary}`);
+  for (const p of s?.fuel?.providers || []) 줄.push(`  ${p.alias || p.label || p.provider}: ${p.status}${p.remainingPct == null ? '' : ` · 남은 한도 ${p.remainingPct}%`}${p.note ? ` · ${p.note}` : ''}`);
+  for (const c of s?.fuel?.expiringCredits || []) 줄.push(`  ${c.alias}: D-${c.daysLeft}${c.status ? ` (${c.status})` : ''}`);
+  for (const v of s?.servers || []) 줄.push(`  ${v.label || v.id}: ${v.state || v.status}${v.message || v.summary ? ` · ${v.message || v.summary}` : ''}`);
   if (!r.ok) 줄.push(`  실패: ${r.error || '알 수 없음'}`);
   for (const x of r.executed || []) 줄.push(`  명령 ${x.action}: ${x.status}${x.resultSummary ? ` · ${x.resultSummary}` : ''}${x.errorSummary ? ` · ${x.errorSummary}` : ''}`);
   return 줄.join('\n');

@@ -146,7 +146,7 @@ function obCards() {
     order: obPick(card, 'order', 'turn', '차례'),
     summary: obPick(card, 'summary', 'oneLine', '한문장', '한 문장'),
     result: obPick(card, 'result', '결과'),
-    feedback: obPick(card, 'feedback', 'review', '유호님', '검수'),
+    feedback: obPick(card, 'ownerNote', 'feedback', 'review', '유호님', '검수'),
     fingerprint: String(obPick(card, 'designFingerprint', 'fingerprint', '설계지문')),
     updatedAt: obPick(card, 'updatedAt', '고친날', '만든날'),
   })).filter(card => card.id);
@@ -372,7 +372,7 @@ function obBoardCard(card, actions) {
         ${obStatusBadge(status)}
         ${card.dept ? `<span class="ob-badge is-soft">${obEsc(card.dept)}</span>` : ''}
         ${card.size ? `<span class="ob-badge is-soft">${obEsc(card.size)}</span>` : ''}
-        ${card.order !== '' ? `<span class="ob-badge is-soft">차례 ${obEsc(card.order)}</span>` : ''}
+        ${card.order !== '' && card.order != null ? `<span class="ob-badge is-soft">차례 ${obEsc(card.order)}</span>` : ''}
       </div>
       <h3 class="ob-card-title">${obEsc(card.title) || obEsc(card.id)}</h3>
       ${summary ? `<p class="ob-card-body">${escape(summary)}</p>` : ''}
@@ -389,8 +389,9 @@ function obBody() {
   }
   if (!obState.lane) obState.lane = obDefaultLane();
   const items = obLaneItems(obState.lane);
+  // 서버(origin-board.mjs workspace)는 syncedAt, generatedAt을 응답 맨 위에 싣는다.
   const snapshot = obObj(obState.data.snapshot);
-  const synced = obTime(snapshot.syncedAt || snapshot.generatedAt);
+  const synced = obTime(snapshot.syncedAt || snapshot.generatedAt || obState.data.syncedAt || obState.data.generatedAt);
   const actions = obActions();
   const list = items.length
     ? `<div class="ob-grid">${items.map(row => (obState.lane === 'mine' ? obDirectiveCard(row) : obBoardCard(row, actions))).join('')}</div>`

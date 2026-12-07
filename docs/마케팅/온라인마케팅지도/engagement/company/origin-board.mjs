@@ -6,7 +6,10 @@
 // sync 본문(PC → 서버):
 //   { version:1, generatedAt:ISO, cards:[Card], ackDirectiveIds?:[UUID], directiveUpdates?:[{ id, status?, linkedCardId?, resultNote? }],
 //     actionResults?:[{ actionId, status:'applied'|'stale_fingerprint'|'failed', resultNote? }], pullPending?:boolean }
-//   Card = { id, title, status(오리진판 9상태), dept?, size?, order?, designFingerprint?, summary?, updatedAt?, who? }
+//   Card = { id, title, status(오리진판 9상태), dept?, size?, order?, priority?, designFingerprint?, summary?, ownerNote?, updatedAt?, who? }
+//   PC(tools/lib/오리진워크스페이스동기.js 카드요약)는 장 차례를 priority(숫자 또는 null)로, 「유호님」 머리 줄을 ownerNote로 싣는다.
+//   서버는 차례를 order 하나로 맞춰 저장한다(order와 priority가 함께 오면 order가 이긴다). 값이 없는 칸은 null로 와도 받는다.
+//   상태를 읽지 못한 장(status:null)은 화면에 둘 단계가 없어 스냅샷에서 뺀다(전체를 거절하지 않는다).
 // 응답: { ok, stored, reason, revision, syncedAt, acked, updated, results, pendingDirectives, pendingCardActions, counts }
 import {randomUUID} from 'node:crypto';
 
@@ -20,7 +23,7 @@ export const ORIGIN_CARD_STATUSES=Object.freeze(['설계중','유호님께','기
 export const ORIGIN_ACTION_RESULTS=Object.freeze(['applied','stale_fingerprint','failed']);
 // 현황판 다섯 칸(내 지시는 지시 목록, 나머지는 카드 상태 묶음).
 export const ORIGIN_STAGES=Object.freeze({waiting:['유호님께'],planning:['설계중','기획됨'],building:['만드는중','검수중'],done:['반영됨']});
-export const ORIGIN_BOARD_LIMITS=Object.freeze({bytes:900*1024,cards:500,cardId:120,cardTitle:200,summary:600,who:80,fingerprint:128,size:20,
+export const ORIGIN_BOARD_LIMITS=Object.freeze({bytes:900*1024,cards:500,cardId:120,cardTitle:200,summary:600,ownerNote:300,who:80,fingerprint:128,size:20,
   title:140,body:2000,note:600,resultNote:600,activeDirectives:100,directivesShown:200,keepClosed:500,ackIds:200,updates:200,results:200,
   futureSkewMs:5*60000,staleMs:3600000});
 const DIRECTIVE_UPDATE_STATUSES=['planned','building','reviewing','done'];
@@ -32,7 +35,7 @@ const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CARD_ID_RE=/^[\p{L}\p{N}._-]{1,120}$/u;
 const ISO_RE=/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,9})?)?(?:Z|[+-]\d\d:\d\d)$/;
 const SYNC_KEYS=['version','generatedAt','cards','ackDirectiveIds','directiveUpdates','actionResults','pullPending'];
-const CARD_KEYS=['id','title','status','dept','size','order','designFingerprint','summary','updatedAt','who'];
+const CARD_KEYS=['id','title','status','dept','size','order','priority','designFingerprint','summary','ownerNote','updatedAt','who'];
 
 export const originBoardError=(message,status,code)=>Object.assign(new Error(message),{status,code});
 const invalid=field=>{throw originBoardError(`오리진 현황판 자료의 ${field} 값을 확인해 주세요.`,400,'SYNK_ORIGIN_INVALID');};
@@ -57,17 +60,25 @@ function instantOf(value){
 function uuid(value,field){if(typeof value!=='string'||!UUID_RE.test(value))invalid(field);return value.toLowerCase();}
 function cardId(value,field){if(typeof value!=='string'||!CARD_ID_RE.test(value))invalid(field);return value;}
 
+const orderOf=(value,field)=>{
+  if(value===undefined||value===null)return null;
+  if(!Number.isSafeInteger(value)||value<0||value>100000)invalid(field);
+  return value;
+};
 function cardOf(raw,index){
   const field=`cards[${index}]`;
   exactKeys(raw,CARD_KEYS,['id','title','status'],field);
+  // 상태를 읽지 못한 장(PC가 null로 보냄)은 뺀다. 그 밖의 모르는 상태 글은 거절한다.
+  if(raw.status===null){cardId(raw.id,field+'.id');return null;}
   if(!ORIGIN_CARD_STATUSES.includes(raw.status))invalid(field+'.status');
-  if(raw.dept!==undefined&&raw.dept!==''&&!ORIGIN_DEPARTMENTS.includes(raw.dept))invalid(field+'.dept');
-  if(raw.order!==undefined&&raw.order!==null&&(!Number.isSafeInteger(raw.order)||raw.order<0||raw.order>100000))invalid(field+'.order');
-  const updatedAt=raw.updatedAt===undefined||raw.updatedAt===''?'':(instantOf(raw.updatedAt)===null?invalid(field+'.updatedAt'):raw.updatedAt);
+  if(raw.dept!==undefined&&raw.dept!==null&&raw.dept!==''&&!ORIGIN_DEPARTMENTS.includes(raw.dept))invalid(field+'.dept');
+  const order=orderOf(raw.order,field+'.order'),priority=orderOf(raw.priority,field+'.priority');
+  const updatedAt=raw.updatedAt===undefined||raw.updatedAt===null||raw.updatedAt===''?'':(instantOf(raw.updatedAt)===null?invalid(field+'.updatedAt'):raw.updatedAt);
   return {id:cardId(raw.id,field+'.id'),title:text(raw.title,ORIGIN_BOARD_LIMITS.cardTitle,field+'.title',{lines:false,required:true}),status:raw.status,
-    dept:raw.dept||'',size:optionalText(raw.size,ORIGIN_BOARD_LIMITS.size,field+'.size',{lines:false}),order:Number.isSafeInteger(raw.order)?raw.order:null,
+    dept:raw.dept||'',size:optionalText(raw.size,ORIGIN_BOARD_LIMITS.size,field+'.size',{lines:false}),order:order??priority,
     designFingerprint:optionalText(raw.designFingerprint,ORIGIN_BOARD_LIMITS.fingerprint,field+'.designFingerprint',{lines:false}),
-    summary:optionalText(raw.summary,ORIGIN_BOARD_LIMITS.summary,field+'.summary'),updatedAt,
+    summary:optionalText(raw.summary,ORIGIN_BOARD_LIMITS.summary,field+'.summary'),
+    ownerNote:optionalText(raw.ownerNote,ORIGIN_BOARD_LIMITS.ownerNote,field+'.ownerNote',{lines:false}),updatedAt,
     who:optionalText(raw.who,ORIGIN_BOARD_LIMITS.who,field+'.who',{lines:false})};
 }
 
@@ -83,17 +94,20 @@ export function normalizeOriginBoardSync(input,{now=Date.now()}={}){
   if(input.pullPending!==undefined&&typeof input.pullPending!=='boolean')invalid('pullPending');
   if(!Array.isArray(input.cards)||input.cards.length>ORIGIN_BOARD_LIMITS.cards)invalid('cards');
   const seen=new Set();
-  const cards=input.cards.map((raw,i)=>{const card=cardOf(raw,i);if(seen.has(card.id))invalid(`cards[${i}].id`);seen.add(card.id);return card;});
+  const cards=[];
+  input.cards.forEach((raw,i)=>{const card=cardOf(raw,i);const id=card?.id??raw.id;if(seen.has(id))invalid(`cards[${i}].id`);seen.add(id);if(card)cards.push(card);});
   const listOf=(key,max)=>{if(input[key]===undefined)return [];if(!Array.isArray(input[key])||input[key].length>max)invalid(key);return input[key];};
   const ackDirectiveIds=[...new Set(listOf('ackDirectiveIds',ORIGIN_BOARD_LIMITS.ackIds).map((id,i)=>uuid(id,`ackDirectiveIds[${i}]`)))];
   const directiveUpdates=listOf('directiveUpdates',ORIGIN_BOARD_LIMITS.updates).map((raw,i)=>{
     const field=`directiveUpdates[${i}]`;
     exactKeys(raw,['id','status','linkedCardId','resultNote'],['id'],field);
-    if(raw.status!==undefined&&!DIRECTIVE_UPDATE_STATUSES.includes(raw.status))invalid(field+'.status');
+    // PC는 지시 상태 7종 가운데 하나를 보낼 수 있다. 진행 4종(planned · building · reviewing · done)만 반영하고
+    // queued · synced · cancelled는 서버가 정하는 상태라 무시한다. linkedCardId:null은 「바꾸지 않음」이다.
+    if(raw.status!==undefined&&raw.status!==null&&!ORIGIN_DIRECTIVE_STATUSES.includes(raw.status))invalid(field+'.status');
     const out={id:uuid(raw.id,field+'.id')};
-    if(raw.status!==undefined)out.status=raw.status;
-    if(raw.linkedCardId!==undefined)out.linkedCardId=raw.linkedCardId===''?'':cardId(raw.linkedCardId,field+'.linkedCardId');
-    if(raw.resultNote!==undefined)out.resultNote=text(raw.resultNote,ORIGIN_BOARD_LIMITS.resultNote,field+'.resultNote');
+    if(DIRECTIVE_UPDATE_STATUSES.includes(raw.status))out.status=raw.status;
+    if(raw.linkedCardId!==undefined&&raw.linkedCardId!==null)out.linkedCardId=raw.linkedCardId===''?'':cardId(raw.linkedCardId,field+'.linkedCardId');
+    if(raw.resultNote!==undefined&&raw.resultNote!==null)out.resultNote=text(raw.resultNote,ORIGIN_BOARD_LIMITS.resultNote,field+'.resultNote');
     return out;
   });
   const actionResults=listOf('actionResults',ORIGIN_BOARD_LIMITS.results).map((raw,i)=>{
@@ -221,11 +235,13 @@ export function createOriginBoardService({store,clock=()=>Date.now()}){
 
   function cancelCardAction(user,input){
     admin(user);
-    exactKeys(input,['cardId'],['cardId'],'body');
+    exactKeys(input,['cardId','actionId'],['cardId'],'body');
     const id=cardId(input.cardId,'cardId');
+    // 화면이 본 결정(actionId)을 함께 보내면 그 결정일 때만 되돌린다(그 사이 다시 결정한 경우를 잘못 지우지 않게).
+    const actionId=input.actionId===undefined?null:uuid(input.actionId,'actionId');
     return store.transaction(()=>{
       const doc=store.get(ORIGIN_BOARD_KINDS.cardActions,id);
-      if(!plain(doc)||!pendingAction(doc))throw originBoardError('되돌릴 결정이 없어요. 새로고침해 주세요.',404,'SYNK_ORIGIN_NO_ACTION');
+      if(!plain(doc)||!pendingAction(doc)||actionId&&String(doc.actionId).toLowerCase()!==actionId)throw originBoardError('되돌릴 결정이 없어요. 새로고침해 주세요.',404,'SYNK_ORIGIN_NO_ACTION');
       if(doc.dispatchedAt)throw originBoardError('PC가 이미 결정을 받아 가서 되돌릴 수 없어요.',409,'SYNK_ORIGIN_RECEIVED');
       store.remove(ORIGIN_BOARD_KINDS.cardActions,id);
       return {ok:true,cancelled:true};

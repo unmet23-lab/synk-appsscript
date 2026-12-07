@@ -80,11 +80,12 @@ test('1. 오리진 스냅샷 — 장 목록 칸을 채우고 제목 · 요약 ·
   assert.equal(r.snapshot.generatedAt, 고정시각.toISOString());
   assert.equal(r.snapshot.cards.length, 2);
   const c = r.snapshot.cards.find((x) => x.id === '261205-SHIFT-quote-calc');
-  assert.deepEqual(Object.keys(c).sort(), ['dept', 'designFingerprint', 'id', 'ownerNote', 'priority', 'size', 'status', 'summary', 'title', 'updatedAt'].sort());
-  assert.equal(c.dept, 'SHIFT'); assert.equal(c.status, '유호님께'); assert.equal(c.size, '중간'); assert.equal(c.priority, 2);
+  // 서버 origin-board.mjs CARD_KEYS와 같은 열쇠만 보낸다(priority가 아니라 정수 order, 서버가 받지 않는 ownerNote는 싣지 않는다)
+  assert.deepEqual(Object.keys(c), ['id', 'title', 'status', 'dept', 'size', 'order', 'designFingerprint', 'summary', 'updatedAt', 'who']);
+  assert.equal(c.dept, 'SHIFT'); assert.equal(c.status, '유호님께'); assert.equal(c.size, '중간'); assert.equal(c.order, 2); assert.ok(Number.isSafeInteger(c.order));
   assert.match(c.designFingerprint, /^[0-9a-f]{12}$/);
   assert.equal(c.designFingerprint, 지문(path.join(자리.판, '261205-SHIFT-quote-calc.md')));
-  assert.match(c.title, /\[가림\]/); assert.match(c.summary, /\[가림\]/); assert.match(c.ownerNote, /\[가림\]/);
+  assert.match(c.title, /\[가림\]/); assert.match(c.summary, /\[가림\]/); assert.ok(!('ownerNote' in c) && !('priority' in c));
   새지않음(r.snapshot);
   assert.deepEqual(r.counts.byStatus, { 유호님께: 1, 만드는중: 1 });
 });
@@ -202,7 +203,7 @@ test('6. 오리진 2단계 sync — 지시 기록 · 카드 결정 뒤 두 번�
   const did = 'dddddddd-4444-4444-8444-444444444444';
   const 서버 = 가짜오리진서버({
     directives: [{ id: did, dept: 'PULSE', priority: '높음', title: '릴스 3편 더', body: '' }],
-    cardActions: [{ actionId: 'ca-1', cardId: '261205-PULSE-reel', decision: 'approve', designFingerprint: 지문(p) }],
+    cardActions: [{ actionId: 'ca111111-1111-4111-8111-111111111111', cardId: '261205-PULSE-reel', decision: 'approve', designFingerprint: 지문(p) }],
   });
   const 부름 = [];
   const r = await 오리진.동기화실행({ env: 자리.env, repoRoot: 자리.뿌리, connect: 서버.connect, dryRun: false, clock: 시계,
@@ -212,7 +213,7 @@ test('6. 오리진 2단계 sync — 지시 기록 · 카드 결정 뒤 두 번�
   const [첫, 둘] = 서버.받은.filter((x) => x.경로 === '/api/origin-board/sync');
   assert.deepEqual(첫.몸.ackDirectiveIds, []); assert.deepEqual(첫.몸.actionResults, []);
   assert.deepEqual(둘.몸.ackDirectiveIds, [did]);
-  assert.deepEqual(둘.몸.actionResults, [{ actionId: 'ca-1', status: 'applied', resultNote: '설계를 승인해 기획됨으로 옮겼어요.' }]);
+  assert.deepEqual(둘.몸.actionResults, [{ actionId: 'ca111111-1111-4111-8111-111111111111', status: 'applied', resultNote: '설계를 승인해 기획됨으로 옮겼어요.' }]);
   assert.ok(Date.parse(둘.몸.generatedAt) > Date.parse(첫.몸.generatedAt), 'generatedAt은 늘 늦어진다');
   assert.equal(서버.상태.directives[0].status, 'synced'); assert.equal(서버.상태.actions[0].appliedStatus, 'applied');
   assert.equal(부름.length, 1);
@@ -279,7 +280,7 @@ test('8. NODE_TEST_CONTEXT 격리 — connect · 저장소를 주지 않으면 �
   assert.equal((await 조종석.비차단동기화({ env })).reason, 'TEST_NO_CONNECT');
   // 조종석: 주입 없는 탐지 · 연료 · 명령은 실제 자원에 닿지 않는다
   const 서버들 = await 조종석.서버상태수집({ env });
-  assert.deepEqual(서버들.map((s) => s.status), ['unknown', 'unknown']);
+  assert.deepEqual(서버들.map((s) => s.state), ['unknown', 'unknown']);
   const 연료 = 조종석.연료통수집({ env });
   assert.deepEqual(연료.expiringCredits, []); assert.ok(연료.providers.every((p) => p.status === 'unknown'));
   const 명령 = await 조종석.안전명령실행({ id: 'c1', action: 'worker-stop' }, { env });
@@ -308,14 +309,19 @@ test('9. 연료통 — 이메일 · 계정 폴더 · 키 이름을 버리고 익
   새지않음(f);
   assert.ok(!JSON.stringify(f).includes('claude-yuho') && !JSON.stringify(f).includes('folder'));
   const 클 = f.providers.find((p) => p.id === 'claude');
-  assert.deepEqual({ ...클 }, { id: 'claude', label: 'Claude', totalAccounts: 3, activeAccounts: 2, remainingPct: 85, status: 'ok', note: '구독 3개 중 2개 사용 가능, 1개 다시 로그인 필요' });
-  assert.equal(f.providers.find((p) => p.id === 'gpt').status, 'warn');
+  assert.deepEqual({ ...클 }, { alias: 'Claude', provider: 'claude', label: 'Claude', id: 'claude', totalAccounts: 3, activeAccounts: 2, remainingPct: 85, status: 'ok',
+    note: '구독 3개 중 2개 사용 가능, 1개 다시 로그인 필요' });
+  assert.equal(f.providers.find((p) => p.id === 'gpt').status, 'low', '서버 FUEL_STATES(ok · low · empty · unknown)만 쓴다');
   assert.equal(f.providers.find((p) => p.id === 'gemini').status, 'unknown');
   assert.deepEqual(f.expiringCredits, [
-    { alias: '무료 크레딧 #1', provider: 'claude', daysLeft: 3, status: 'danger' },
-    { alias: '무료 크레딧 #2', provider: 'claude', daysLeft: 8, status: 'warn' },
-    { alias: '무료 크레딧 #3', provider: 'claude', daysLeft: 15, status: 'ok' },
+    { alias: '무료 크레딧 #1', provider: 'claude', daysLeft: 3, status: 'danger', note: 'Claude 무료 크레딧, 3일 남음(곧 만료)' },
+    { alias: '무료 크레딧 #2', provider: 'claude', daysLeft: 8, status: 'warn', note: 'Claude 무료 크레딧, 8일 남음' },
+    { alias: '무료 크레딧 #3', provider: 'claude', daysLeft: 15, status: 'ok', note: 'Claude 무료 크레딧, 15일 남음(여유)' },
   ]);
+  // 올리는 판은 서버 PROVIDER_KEYS에 맞춰 계정 수와 별칭, 상태를 그대로 싣는다
+  const 판 = 조종석.스냅샷짓기({ fuel: f, servers: [], clock: 시계 }).snapshot;
+  assert.deepEqual(판.fuel.providers.find((p) => p.provider === 'claude'),
+    { alias: 'Claude', id: 'claude', label: 'Claude', provider: 'claude', totalAccounts: 3, activeAccounts: 2, remainingPct: 85, status: 'ok', note: '구독 3개 중 2개 사용 가능, 1개 다시 로그인 필요' });
 });
 
 test('10. 서버 상태 — 주입 탐지 결과를 마스킹하고, 실패 · 8초 초과는 unknown으로 안전 저하한다', async () => {
@@ -323,18 +329,23 @@ test('10. 서버 상태 — 주입 탐지 결과를 마스킹하고, 실패 · 8
   const 서버들 = await 조종석.서버상태수집({ env, clock: 시계,
     probeAuto: async () => ({ status: 'running', summary: 'RUNNING 주소 34.64.12.7 · /home/synk/exports 확인 yuho.test@example.com' }),
     probeWorker: async () => ({ status: 'idle', summary: '슬롯 0/8 사용', busySlots: 0, totalSlots: 8 }) });
-  assert.equal(서버들[0].id, 'synk-auto-1'); assert.equal(서버들[0].status, 'running');
-  assert.ok(!서버들[0].summary.includes('34.64') && !서버가막을꼴.test(서버들[0].summary), 서버들[0].summary);
-  assert.equal(서버들[1].busySlots, 0); assert.equal(서버들[1].totalSlots, 8); assert.equal(서버들[1].status, 'idle');
+  assert.equal(서버들[0].id, 'synk-auto-1'); assert.equal(서버들[0].state, 'online', 'running → online');
+  assert.ok(!서버들[0].message.includes('34.64') && !서버가막을꼴.test(서버들[0].message), 서버들[0].message);
+  assert.equal(서버들[1].slotsBusy, 0); assert.equal(서버들[1].slotsTotal, 8); assert.equal(서버들[1].state, 'idle');
+  for (const s of 서버들) assert.deepEqual(Object.keys(s).filter((k) => !['id', 'label', 'state', 'message', 'checkedAt', 'slotsBusy', 'slotsTotal'].includes(k)), []);
+  // 상태 옮김표: running → online, stopped → offline, idle · busy 그대로, starting · stopping · 모름 → unknown
+  for (const [옛, 새] of [['running', 'online'], ['stopped', 'offline'], ['idle', 'idle'], ['busy', 'busy'], ['starting', 'unknown'], ['stopping', 'unknown'], ['unknown', 'unknown'], ['hacked', 'unknown']]) {
+    assert.equal(조종석.서버상태옮김(옛), 새, 옛);
+  }
   const 시작 = Date.now();
   const 오프 = await 조종석.서버상태수집({ env, timeoutMs: 80,
     probeAuto: async () => { throw new Error('NODE_NOT_RUNNING at C:\\Users\\yuho\\.ssh\\synk_auto'); },
     probeWorker: () => new Promise(() => {}) });
   assert.ok(Date.now() - 시작 < 2000, '마감 안에 돌아온다');
-  assert.deepEqual(오프.map((s) => s.status), ['unknown', 'unknown']);
-  assert.match(오프[1].summary, /응답이 없어요/);
+  assert.deepEqual(오프.map((s) => s.state), ['unknown', 'unknown']);
+  assert.match(오프[1].message, /응답이 없어요/);
   새지않음(오프); assert.ok(!서버가막을꼴.test(JSON.stringify(오프)));
-  assert.equal((await 조종석.서버상태수집({ env, probeAuto: async () => ({ status: 'hacked' }), probeWorker: async () => ({}) }))[0].status, 'unknown');
+  assert.equal((await 조종석.서버상태수집({ env, probeAuto: async () => ({ status: 'hacked' }), probeWorker: async () => ({}) }))[0].state, 'unknown');
 });
 
 test('11. 7종 화이트리스트 밖 명령은 처리기가 있어도 실행하지 않는다', async () => {
@@ -444,8 +455,8 @@ test('15. 조종석 2단계 sync — 명령 수령 → 실행 → 결과 회신,
   const syncs = 받은.filter((x) => x.경로 === '/api/ops-cockpit/sync');
   assert.equal(syncs.length, 2);
   assert.deepEqual(syncs[0].몸.commandUpdates, []);
-  assert.deepEqual(syncs[0].몸.servers.map((s) => [s.id, s.status]), [['synk-auto-1', 'running'], ['synk-worker-1', 'busy']]);
-  assert.deepEqual(syncs[0].몸.fuel.expiringCredits, [{ alias: '무료 크레딧 #1', provider: 'claude', daysLeft: 1, status: 'danger' }]);
+  assert.deepEqual(syncs[0].몸.servers.map((s) => [s.id, s.state, s.slotsBusy ?? null, s.slotsTotal ?? null]), [['synk-auto-1', 'online', null, null], ['synk-worker-1', 'busy', 2, 8]]);
+  assert.deepEqual(syncs[0].몸.fuel.expiringCredits, [{ alias: '무료 크레딧 #1', provider: 'claude', daysLeft: 1, status: 'danger', note: 'Claude 무료 크레딧, 1일 남음(곧 만료)' }]);
   const 갱신 = Object.fromEntries(syncs[1].몸.commandUpdates.map((x) => [x.id, x]));
   assert.equal(갱신['cmd-1'].status, 'done'); assert.match(갱신['cmd-1'].resultSummary, /수집을 시작/);
   assert.equal(갱신['cmd-2'].status, 'failed'); assert.equal(갱신['cmd-2'].errorSummary, '실행 중인 작업 슬롯이 있어 서버를 끄지 않았어요.');
@@ -482,5 +493,119 @@ test('16. 조종석 두 번째 sync가 끊기면 실행 결과를 남겨 다음 
   let 망 = 0;
   const 미리 = await 조종석.동기화실행({ env, connect: async () => { 망 += 1; return {}; }, clock: 시계, boardFile: null });
   assert.equal(미리.sent, false); assert.equal(망, 0);
-  assert.deepEqual(미리.snapshot.servers.map((s) => s.status), ['unknown', 'unknown']);
+  assert.deepEqual(미리.snapshot.servers.map((s) => s.state), ['unknown', 'unknown']);
+});
+
+// ── 실제 회사 서버 정규화와의 호환(Wave 2 스키마 정합) ───────────────────────
+
+const 회사폴더 = path.join(__dirname, '..', 'docs', '마케팅', '온라인마케팅지도', 'engagement', 'company');
+const 서버모듈 = (이름) => import(require('node:url').pathToFileURL(path.join(회사폴더, 이름)).href);
+const 서버열쇠표 = (이름, 상수) => {
+  const m = fs.readFileSync(path.join(회사폴더, 이름), 'utf8').match(new RegExp(`const ${상수}=\\[([^\\]]*)\\]`));
+  assert.ok(m, `${이름}에서 ${상수}를 찾지 못했다`);
+  return m[1].split(',').map((x) => x.trim().replace(/^'|'$/g, ''));
+};
+
+test('17. 오리진 스냅샷이 실제 서버 normalizeOriginBoardSync를 그대로 통과한다(CARD_KEYS · order · 진행 상태 · UUID 결과)', async (t) => {
+  const { normalizeOriginBoardSync } = await 서버모듈('origin-board.mjs');
+  const { assertNoSecrets } = await 서버모듈('ops-cockpit.mjs');
+  const 서버카드열쇠 = 서버열쇠표('origin-board.mjs', 'CARD_KEYS');
+  assert.ok(오리진.서버카드키.every((k) => 서버카드열쇠.includes(k)), `PC 카드 열쇠가 서버 CARD_KEYS 밖에 있다: ${오리진.서버카드키.filter((k) => !서버카드열쇠.includes(k))}`);
+  const 자리 = 오리진자리(t);
+  자리.쓰기('261205-SHIFT-quote-calc', { 제목: `견적 계산기 ${비밀들[0]}`, 상태: '유호님께', 유호님: `보일 것: ${비밀들[2]} 확인`, 한문장: `요약 ${비밀들[1]} ${비밀들[3]}`, 차례: '2' });
+  자리.쓰기('261205-LAB-quiz', { 제목: '퀴즈', 상태: '만드는중', 부서: 'LAB', 크기: '작음', 차례: '' });
+  자리.쓰기('261205-PULSE-odd', { 제목: '상태가 이상한 장', 상태: '어딘가' });
+  const did = 'abababab-1111-4111-8111-111111111111';
+  오리진.지시로컬기록([{ id: did, dept: 'LAB', priority: '보통', title: '퀴즈 개선' }], { env: 자리.env, repoRoot: 자리.뿌리, clock: 시계 });
+  fs.appendFileSync(path.join(자리.판, '261205-LAB-quiz.md'), `\n참고: [대표 지시 #${did.slice(0, 8)}]\n`, 'utf8');
+  const r = 오리진.스냅샷짓기({ env: 자리.env, repoRoot: 자리.뿌리, clock: 시계,
+    ackDirectiveIds: [did.toUpperCase(), 'not-a-uuid'],
+    directiveUpdates: [{ id: 'cdcdcdcd-2222-4222-8222-222222222222', status: 'queued' }, { id: 'efefefef-3333-4333-8333-333333333333', status: 'done', linkedCardId: null }],
+    actionResults: [{ actionId: 'ca-legacy', status: 'applied' }, { actionId: 'ca222222-2222-4222-8222-222222222222', status: 'weird', resultNote: '메모' }] });
+  // 알 수 없는 상태의 장은 sync 전체를 막지 않게 빼고 경고로 남긴다
+  assert.deepEqual(r.snapshot.cards.map((c) => c.id).sort(), ['261205-LAB-quiz', '261205-SHIFT-quote-calc']);
+  assert.ok(r.warnings.some((w) => /card:261205-PULSE-odd/.test(w.source)));
+  const quiz = r.snapshot.cards.find((c) => c.id === '261205-LAB-quiz');
+  assert.equal(quiz.order, null);
+  // 서버는 진행 4상태만 받고, linkedCardId가 없으면 열쇠를 빼며, actionResults는 UUID만
+  assert.deepEqual(r.snapshot.directiveUpdates.find((u) => u.id === 'efefefef-3333-4333-8333-333333333333'), { id: 'efefefef-3333-4333-8333-333333333333', status: 'done' });
+  assert.ok(!r.snapshot.directiveUpdates.some((u) => u.id.startsWith('cdcdcdcd')));
+  assert.deepEqual(r.snapshot.actionResults, [{ actionId: 'ca222222-2222-4222-8222-222222222222', status: 'failed', resultNote: '메모' }]);
+  const n = normalizeOriginBoardSync(r.snapshot, { now: 고정시각.getTime() });
+  assert.equal(n.cards.length, 2);
+  const 쇼 = n.cards.find((c) => c.id === '261205-SHIFT-quote-calc');
+  assert.equal(쇼.order, 2); assert.equal(쇼.status, '유호님께'); assert.match(쇼.designFingerprint, /^[0-9a-f]{12}$/);
+  assert.deepEqual(n.ackDirectiveIds, [did]);
+  assert.ok(n.directiveUpdates.some((u) => u.id === did && u.linkedCardId === '261205-LAB-quiz'));
+  // 마스킹을 거친 판은 서버 비밀값 방어선에도 걸리지 않는다
+  assert.doesNotThrow(() => assertNoSecrets(r.snapshot));
+  새지않음(r.snapshot);
+  // dryRun 동기화 판도 그대로 통과한다
+  const 미리 = await 오리진.동기화실행({ env: 자리.env, repoRoot: 자리.뿌리, clock: 시계 });
+  assert.doesNotThrow(() => normalizeOriginBoardSync(미리.snapshot, { now: 고정시각.getTime() }));
+});
+
+test('18. 조종석 판이 실제 서버 assertNoSecrets · normalizeOpsCockpitSync를 그대로 통과한다(열쇠 · 상태 옮김 · 더러운 글)', async (t) => {
+  const { normalizeOpsCockpitSync, assertNoSecrets } = await 서버모듈('ops-cockpit.mjs');
+  assert.deepEqual([...조종석.서버열쇠.provider], 서버열쇠표('ops-cockpit.mjs', 'PROVIDER_KEYS'));
+  assert.deepEqual([...조종석.서버열쇠.credit], 서버열쇠표('ops-cockpit.mjs', 'CREDIT_KEYS'));
+  const 서버서버열쇠 = 서버열쇠표('ops-cockpit.mjs', 'SERVER_KEYS');
+  assert.ok(조종석.서버열쇠.server.every((k) => 서버서버열쇠.includes(k)), `PC 서버 열쇠가 서버 SERVER_KEYS 밖에 있다`);
+  assert.deepEqual([...조종석.서버열쇠.timer], 서버열쇠표('ops-cockpit.mjs', 'TIMER_KEYS'));
+  const 폴더 = 임시(t);
+  const 보드 = path.join(폴더, 'board.json');
+  fs.writeFileSync(보드, JSON.stringify({ rows: [
+    { service: 'claude', folder: 'claude-yuho', email: 'yuho.test@example.com', state: 'ok', live: { weekly: { usedPercent: 30 } } },
+    { service: 'gpt', folder: 'gpt-yuho', email: 'g.yuho@example.com', state: 'ok', live: { weekly: { usedPercent: 90 } } },
+    { service: 'gemini', folder: 'g', state: 'needs-login' },
+  ] }), 'utf8');
+  const 더러운 = `실패 ${비밀들.join(' ')} AIzaSyA1234567890abcdef ya29.a0AfH6SMBxyz12345 user@host 192.168.0.12 /home/synk/x file:///C:/x %LOCALAPPDATA%\\synk`;
+  const env = { NODE_TEST_CONTEXT: '1' };
+  const fuel = 조종석.연료통수집({ env, boardFile: 보드, clock: 시계, creditFn: () => ({ 임박: [{ 이름: 비밀들[0], 남은일: 2 }], 나머지: [] }) });
+  const 상태들 = ['running', 'stopped', 'starting', 'stopping', 'idle', 'busy', 'unknown'];
+  for (const 옛 of 상태들) {
+    const servers = await 조종석.서버상태수집({ env, clock: 시계,
+      probeAuto: async () => ({ status: 옛, summary: 더러운 }),
+      probeWorker: async () => { throw new Error(더러운); } });
+    const 판 = 조종석.스냅샷짓기({ fuel, servers, clock: 시계,
+      commandUpdates: [{ id: '0a0a0a0a-1111-4111-8111-111111111111', status: 'failed', errorSummary: 더러운, startedAt: 고정시각.toISOString() }] }).snapshot;
+    assert.doesNotThrow(() => assertNoSecrets(판), 옛);
+    const n = normalizeOpsCockpitSync(판, { now: 고정시각.getTime() });
+    assert.equal(n.servers[0].state, 조종석.서버상태옮김(옛));
+    assert.equal(n.servers[1].state, 'unknown');
+    assert.deepEqual(n.fuel.providers.map((p) => [p.alias, p.provider, p.status]), [['Claude', 'claude', 'ok'], ['GPT', 'gpt', 'low'], ['Gemini', 'gemini', 'empty']]);
+    assert.equal(n.fuel.expiringCredits[0].daysLeft, 2);
+    새지않음(판);
+  }
+  // 옛 꼴(status · summary · busySlots · totalSlots)이나 모르는 열쇠 · 모르는 서버가 섞여 들어와도 서버 꼴로만 옮긴다
+  const 옛판 = 조종석.스냅샷짓기({ clock: 시계,
+    fuel: { providers: [{ id: 'claude', label: 'Claude', totalAccounts: 2, activeAccounts: 1, remainingPct: 140, status: 'warn', note: 더러운 }], expiringCredits: [{ alias: 'x', provider: 'claude', status: 'danger', daysLeft: 3 }], creditError: 'e', collectedAt: 고정시각.toISOString() },
+    servers: [{ id: 'synk-worker-1', label: '32코어', status: 'running', summary: 더러운, busySlots: 1, totalSlots: 8 }, { id: 'evil-1', status: 'running' }] }).snapshot;
+  assert.doesNotThrow(() => assertNoSecrets(옛판));
+  const 옛 = normalizeOpsCockpitSync(옛판, { now: 고정시각.getTime() });
+  assert.deepEqual([옛.servers.length, 옛.servers[0].state, 옛.servers[0].slotsBusy, 옛.servers[0].slotsTotal], [1, 'online', 1, 8]);
+  assert.deepEqual([옛.fuel.providers[0].status, 옛.fuel.providers[0].remainingPct], ['warn', 100]);
+  // dryRun 미리보기 판도 그대로 통과한다
+  const 미리 = await 조종석.동기화실행({ env, clock: 시계, boardFile: null });
+  assert.doesNotThrow(() => normalizeOpsCockpitSync(assertNoSecrets(미리.snapshot), { now: 고정시각.getTime() }));
+});
+
+test('19. 오리진 받기: false(운영 사본용) — pullPending:false로 판만 올리고, 서버가 지시 · 카드 결정을 보내도 저장소를 고치지 않는다', async (t) => {
+  const 자리 = 오리진자리(t);
+  const p = 자리.쓰기('261205-PULSE-reel', { 제목: '릴스 장', 상태: '유호님께', 부서: 'PULSE' });
+  const 판앞 = fs.readFileSync(p, 'utf8'); const 요청앞 = fs.readFileSync(자리.요청, 'utf8');
+  const 서버 = 가짜오리진서버({
+    directives: [{ id: 'f0f0f0f0-1111-4111-8111-111111111111', dept: 'PULSE', priority: '높음', title: '릴스 더', body: '' }],
+    cardActions: [{ actionId: 'ca333333-3333-4333-8333-333333333333', cardId: '261205-PULSE-reel', decision: 'approve', designFingerprint: 지문(p) }],
+  });
+  const 부름 = [];
+  const r = await 오리진.동기화실행({ env: 자리.env, repoRoot: 자리.뿌리, connect: 서버.connect, dryRun: false, clock: 시계, 받기: false,
+    runBoardCli: (args) => { 부름.push(args); return { status: 0 }; } });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const syncs = 서버.받은.filter((x) => x.경로 === '/api/origin-board/sync');
+  assert.equal(syncs.length, 1); assert.equal(syncs[0].몸.pullPending, false);
+  assert.equal(부름.length, 0); assert.equal(fs.existsSync(자리.지시), false);
+  assert.equal(fs.readFileSync(p, 'utf8'), 판앞); assert.equal(fs.readFileSync(자리.요청, 'utf8'), 요청앞);
+  const { normalizeOriginBoardSync } = await 서버모듈('origin-board.mjs');
+  assert.equal(normalizeOriginBoardSync(syncs[0].몸, { now: 고정시각.getTime() }).pullPending, false);
 });

@@ -7,7 +7,7 @@
  * 정적 명령 표로만 실행한 뒤 commandUpdates로 두 번째 sync에서 돌려준다(2단계 확정).
  *
  *   연료통수집({ env, boardFile, creditFn, clock }) → { providers: [...], expiringCredits: [...] } — 이메일 · 계정 폴더 · 키 이름은 버린다
- *   await 서버상태수집({ env, probeAuto, probeWorker, timeoutMs = 8000 }) → [{ id, label, status, summary, checkedAt, … }]
+ *   await 서버상태수집({ env, probeAuto, probeWorker, timeoutMs = 8000 }) → [{ id, label, state, message, checkedAt, slotsBusy?, slotsTotal? }] (서버 SERVER_KEYS 꼴)
  *   await 안전명령실행(command, { handlers, env, repoRoot, 원격실행 }) → { id, action, status: 'done'|'failed', resultSummary, errorSummary, … }
  *   await 동기화실행({ env, repoRoot, connect, dryRun = true, … }) · await 비차단동기화(옵션)(10초 마감)
  *
@@ -165,18 +165,20 @@ function 연료통수집({ env = process.env, boardFile, creditFn, clock = () =>
       && !(시각ms(r.loginUntil) !== null && 시각ms(r.loginUntil) <= 지금));
     const 비율들 = 살아있음.map((r) => 남은비율(r, 지금)).filter((x) => x !== null);
     const remainingPct = 비율들.length ? Math.round(비율들.reduce((a, b) => a + b, 0) / 비율들.length) : null;
+    // 서버 OPS_COCKPIT_FUEL_STATES(ok · low · empty · unknown)만 쓴다. 쓸 수 있는 구독이 하나도 없으면 empty
     let status = 'unknown';
     if (!보드.됨 || !줄들.length) status = 'unknown';
-    else if (!살아있음.length) status = 'error';
+    else if (!살아있음.length) status = 'empty';
     else if (remainingPct === null) status = 'ok';
     else if (remainingPct <= 5) status = 'empty';
-    else if (remainingPct <= 20) status = 'warn';
+    else if (remainingPct <= 20) status = 'low';
     else status = 'ok';
     const 다시로그인 = 줄들.length - 살아있음.length;
     const note = !보드.됨 ? '구독 보드를 읽지 못했어요.'
       : !줄들.length ? '등록된 구독이 없어요.'
         : `구독 ${줄들.length}개 중 ${살아있음.length}개 사용 가능${다시로그인 ? `, ${다시로그인}개 다시 로그인 필요` : ''}`;
-    return { id: p.id, label: p.label, totalAccounts: 줄들.length, activeAccounts: 살아있음.length, remainingPct, status, note: 조종석글(note, 한도.note) };
+    return { alias: p.label, provider: p.id, label: p.label, id: p.id, totalAccounts: 줄들.length, activeAccounts: 살아있음.length, remainingPct, status,
+      note: 조종석글(note, 한도.note) };
   });
   let 요약 = null; let creditError = null;
   if (typeof creditFn === 'function') { try { 요약 = creditFn({ env, 지금: 지금Date }); } catch (e) { creditError = 조종석글(e?.message || e, 한도.note); } }
@@ -191,6 +193,7 @@ function 연료통수집({ env = process.env, boardFile, creditFn, clock = () =>
   const expiringCredits = 후보.map((daysLeft, i) => ({
     alias: `무료 크레딧 #${i + 1}`, provider: 'claude', daysLeft,
     status: daysLeft <= 3 ? 'danger' : daysLeft <= 임박일 ? 'warn' : 'ok',
+    note: daysLeft <= 3 ? `Claude 무료 크레딧, ${daysLeft}일 남음(곧 만료)` : daysLeft <= 임박일 ? `Claude 무료 크레딧, ${daysLeft}일 남음` : `Claude 무료 크레딧, ${daysLeft}일 남음(여유)`,
   }));
   return { providers, expiringCredits, ...(creditError ? { creditError } : {}), collectedAt: 지금Date.toISOString() };
 }
@@ -201,7 +204,19 @@ const 서버표 = Object.freeze([
   { id: 'synk-auto-1', label: '24시간 자동화 서버', 열쇠: 'auto' },
   { id: 'synk-worker-1', label: '32코어 작업 서버', 열쇠: 'worker' },
 ]);
-const 서버상태들 = new Set(['running', 'stopped', 'starting', 'stopping', 'busy', 'idle', 'unknown']);
+/**
+ * 탐지기가 내는 상태(GCE 꼴 포함)를 서버 OPS_COCKPIT_SERVER_STATES(online · idle · busy · offline · error · unknown)로 옮긴다.
+ * 켜지는 중 · 꺼지는 중은 어느 쪽으로도 단정할 수 없어 unknown이다(메시지에 그 사정을 남긴다).
+ */
+const 서버상태바꿈 = Object.freeze({ running: 'online', online: 'online', stopped: 'offline', offline: 'offline', idle: 'idle', busy: 'busy',
+  starting: 'unknown', stopping: 'unknown', error: 'error', unknown: 'unknown' });
+const 서버상태옮김 = (s) => (Object.hasOwn(서버상태바꿈, String(s)) ? 서버상태바꿈[String(s)] : 'unknown');
+/** 서버 SERVER_KEYS에 맞춘 한 줄(모르는 열쇠는 넣지 않는다) */
+function 서버줄(기본, { state = 'unknown', message = '', checkedAt, slotsBusy, slotsTotal } = {}) {
+  return { id: 기본.id, label: 기본.label, state, message: 조종석글(message, 한도.note), checkedAt,
+    ...(Number.isInteger(slotsBusy) && slotsBusy >= 0 && slotsBusy <= 64 ? { slotsBusy } : {}),
+    ...(Number.isInteger(slotsTotal) && slotsTotal >= 0 && slotsTotal <= 64 ? { slotsTotal } : {}) };
+}
 
 const GCE상태 = (s) => ({ RUNNING: 'running', TERMINATED: 'stopped', STOPPED: 'stopped', SUSPENDED: 'stopped', STOPPING: 'stopping', PROVISIONING: 'starting', STAGING: 'starting', REPAIRING: 'starting' }[String(s || '').toUpperCase()] || 'unknown');
 
@@ -234,17 +249,16 @@ async function 서버상태수집({ env = process.env, probeAuto, probeWorker, t
   return Promise.all(서버표.map(async (s) => {
     const 기본 = { id: s.id, label: s.label };
     const probe = probes[s.열쇠];
-    if (!probe) return { ...기본, status: 'unknown', summary: '시험 자리라 서버를 보지 않았어요.', checkedAt: new Date(clock()).toISOString() };
+    const 지금 = () => new Date(clock()).toISOString();
+    if (!probe) return 서버줄(기본, { message: '시험 자리라 서버를 보지 않았어요.', checkedAt: 지금() });
     try {
       const ac = new AbortController();
       const r = await 마감걸기(() => probe({ env, signal: ac.signal }), timeoutMs, `${Math.round(timeoutMs / 1000)}초 안에 응답이 없어요.`).catch((e) => { ac.abort(); throw e; });
-      const status = 서버상태들.has(r?.status) ? r.status : 'unknown';
-      const 덧 = {};
-      if (Number.isInteger(r?.busySlots) && r.busySlots >= 0) 덧.busySlots = r.busySlots;
-      if (Number.isInteger(r?.totalSlots) && r.totalSlots >= 0) 덧.totalSlots = r.totalSlots;
-      return { ...기본, status, summary: 조종석글(r?.summary || '', 한도.note), ...덧, checkedAt: new Date(clock()).toISOString() };
+      // 탐지기는 옛 꼴(status · summary · busySlots · totalSlots)도, 서버 꼴(state · message · slotsBusy · slotsTotal)도 낼 수 있다
+      return 서버줄(기본, { state: 서버상태옮김(r?.state ?? r?.status), message: r?.message ?? r?.summary ?? '', checkedAt: 지금(),
+        slotsBusy: r?.slotsBusy ?? r?.busySlots, slotsTotal: r?.slotsTotal ?? r?.totalSlots });
     } catch (e) {
-      return { ...기본, status: 'unknown', summary: 조종석글(`상태를 확인하지 못했어요: ${e?.message || e}`, 한도.note), checkedAt: new Date(clock()).toISOString() };
+      return 서버줄(기본, { message: `상태를 확인하지 못했어요: ${e?.message || e}`, checkedAt: 지금() });
     }
   }));
 }
@@ -368,14 +382,68 @@ function 갱신정리(x) {
     resultSummary: 조종석글(x.resultSummary || '', 한도.summary), errorSummary: 조종석글(x.errorSummary || '', 한도.summary) };
 }
 
-/** 올릴 판을 짓는다(모든 문자열을 깊이가림으로 한 번 더 거른다) */
+// 회사 서버 ops-cockpit.mjs의 열쇠 표(exactKeys라 모르는 열쇠가 하나라도 있으면 sync 전체가 400이다)
+const 서버열쇠 = Object.freeze({
+  provider: Object.freeze(['alias', 'id', 'label', 'provider', 'plan', 'totalAccounts', 'activeAccounts', 'remainingPct', 'usedPct', 'resetAt', 'status', 'note']),
+  credit: Object.freeze(['alias', 'provider', 'amount', 'unit', 'expiresAt', 'daysLeft', 'status', 'note']),
+  server: Object.freeze(['id', 'label', 'state', 'checkedAt', 'message', 'uptimeSec', 'cpuPct', 'memPct', 'diskPct', 'slotsBusy', 'slotsTotal', 'timers']),
+  timer: Object.freeze(['name', 'state', 'lastRunAt', 'nextRunAt']),
+});
+const 연료상태들 = new Set(['ok', 'warn', 'low', 'empty', 'error', 'unknown']);
+const 연료상태옮김 = (s) => (연료상태들.has(s) ? s : ({ danger: 'low' }[s] || 'unknown'));
+const 크레딧상태들 = new Set(['ok', 'warn', 'danger', 'unknown']);
+const 서버id들 = new Set(서버표.map((s) => s.id));
+const 비율 = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : undefined);
+const 고른것 = (o, 열쇠들) => Object.fromEntries(열쇠들.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+
+/** 연료통 · 서버 줄을 서버가 받는 꼴로만 옮긴다(계정 수 · 별칭 · 크레딧 상태 · 수집 시각을 그대로 전달한다) */
+function 서버꼴연료(fuel) {
+  const providers = (Array.isArray(fuel?.providers) ? fuel.providers : []).slice(0, 20).map((p, i) => 고른것({
+    ...p,
+    alias: p?.alias || p?.label || `AI 구독 #${i + 1}`,
+    id: p?.id || p?.provider || undefined,
+    label: p?.label || p?.alias || undefined,
+    provider: p?.provider || p?.id || undefined,
+    totalAccounts: Number.isInteger(p?.totalAccounts) && p.totalAccounts >= 0 ? p.totalAccounts : undefined,
+    activeAccounts: Number.isInteger(p?.activeAccounts) && p.activeAccounts >= 0 ? p.activeAccounts : undefined,
+    remainingPct: 비율(p?.remainingPct), usedPct: 비율(p?.usedPct),
+    status: 연료상태옮김(p?.status),
+  }, 서버열쇠.provider));
+  const expiringCredits = (Array.isArray(fuel?.expiringCredits) ? fuel.expiringCredits : []).slice(0, 50).map((c, i) => 고른것({
+    ...c,
+    alias: c?.alias || `무료 크레딧 #${i + 1}`,
+    daysLeft: Number.isInteger(c?.daysLeft) ? c.daysLeft : undefined,
+    status: 크레딧상태들.has(c?.status) ? c.status : undefined,
+  }, 서버열쇠.credit));
+  return {
+    providers,
+    expiringCredits,
+    ...(typeof fuel?.collectedAt === 'string' && fuel.collectedAt ? { collectedAt: fuel.collectedAt } : {}),
+    ...(typeof fuel?.creditError === 'string' && fuel.creditError ? { creditError: fuel.creditError } : {}),
+  };
+}
+function 서버꼴서버들(servers) {
+  const 본 = new Set();
+  return (Array.isArray(servers) ? servers : []).filter((s) => s && 서버id들.has(s.id) && !본.has(s.id) && 본.add(s.id)).map((s) => {
+    const 줄 = 고른것({
+      ...s,
+      state: s.state !== undefined ? 서버상태옮김(s.state) : 서버상태옮김(s.status),
+      message: s.message ?? s.summary,
+      slotsBusy: s.slotsBusy ?? s.busySlots, slotsTotal: s.slotsTotal ?? s.totalSlots,
+    }, 서버열쇠.server);
+    if (Array.isArray(줄.timers)) 줄.timers = 줄.timers.slice(0, 30).map((x) => 고른것(x || {}, 서버열쇠.timer)).filter((x) => typeof x.name === 'string' && x.name);
+    return 줄;
+  });
+}
+
+/** 올릴 판을 짓는다(서버 열쇠 표로만 옮기고, 모든 문자열을 깊이가림으로 한 번 더 거른다) */
 function 스냅샷짓기({ fuel, servers, commandUpdates = [], 생성ms, clock = () => new Date() } = {}) {
   const ms = Number.isFinite(생성ms) ? 생성ms : new Date(clock()).getTime();
   const snapshot = 깊이가림({
     version: 1,
     generatedAt: new Date(ms).toISOString(),
-    fuel: fuel || { providers: [], expiringCredits: [] },
-    servers: servers || [],
+    fuel: 서버꼴연료(fuel),
+    servers: 서버꼴서버들(servers),
     commandUpdates: commandUpdates.map(갱신정리).slice(0, 한도.updates),
   });
   return { snapshot, bytes: Buffer.byteLength(JSON.stringify(snapshot)) };
@@ -395,7 +463,7 @@ async function 동기화실행({ env = process.env, repoRoot = 뿌리, connect, 
   if (dryRun) {
     const 서버들 = probeAuto || probeWorker
       ? await 서버상태수집({ env, probeAuto, probeWorker, timeoutMs, clock })
-      : 서버표.map((s) => ({ id: s.id, label: s.label, status: 'unknown', summary: '미리보기에서는 서버를 보지 않았어요.', checkedAt: new Date(clock()).toISOString() }));
+      : 서버표.map((s) => 서버줄(s, { message: '미리보기에서는 서버를 보지 않았어요.', checkedAt: new Date(clock()).toISOString() }));
     const 판 = 스냅샷짓기({ fuel: 연료(), servers: 서버들, clock });
     return { ok: true, sent: false, bytes: 판.bytes, snapshot: 판.snapshot };
   }
@@ -492,5 +560,5 @@ async function 비차단동기화({ env = process.env, 시간제한ms = 10_000, 
 
 module.exports = {
   연료통수집, 서버상태수집, 안전명령실행, 동기화실행, 비차단동기화, 스냅샷짓기, 조종석글, 깊이가림, 정지판정, 기본처리기들,
-  명령들, 일꾼잠금들, 일꾼정지스크립트, 자동화원격, 경로들, 한도, 바쁨글, 허용안됨글,
+  명령들, 일꾼잠금들, 일꾼정지스크립트, 자동화원격, 경로들, 한도, 바쁨글, 허용안됨글, 서버열쇠, 서버상태옮김, 서버꼴연료, 서버꼴서버들,
 };

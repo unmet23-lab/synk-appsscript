@@ -609,11 +609,18 @@ async function 보내기(o = {}) {
     // 워크스페이스 채널(운영 기본)은 텔레그램을 부르지 않으므로 망 검사가 필요 없다
     const 채널정보 = 액션.전달채널정보(o.env || process.env, o.fetchImpl);
     let 채널 = 채널정보.channel;
-    // 단일 불변식: 로컬 시안 파일은 워크스페이스에 실물을 띄울 수 없으므로 워크스페이스 카드로 올리지 않는다.
-    // 명시한 workspace면 장부도 쓰지 않고 거절하고, 운영 기본(자동)이면 텔레그램 단독으로 실물 파일을 보낸다
+    // 로컬 시안 파일: 25 MiB 이하 png · jpg · jpeg · mp4 · webm 일반 파일(심볼릭 링크 아님)이면 workspace · both 채널 모두
+    // 워크스페이스 운영 승인함으로 바로 올린다 — state에 첨부경로(절대 경로, 로컬 전용)만 남기고, 워크스페이스 동기화가 실물을 올려 meta.media로 붙인다.
+    // 그 밖의 파일(비지원 형식 · 25 MiB 초과 · 없음)은 예전 불변식 그대로: 명시한 workspace면 장부도 쓰지 않고 거절하고,
+    // 운영 기본(자동)이면 텔레그램 단독으로 실물 파일을 보낸다
     const 파일있음 = Boolean(o.파일 && String(o.파일).trim()) && !o.미리보기;
     let 자동파일 = false;
-    if (채널 === 'workspace' && 파일있음) {
+    let 워크스페이스첨부 = '';
+    if ((채널 === 'workspace' || 채널 === 'both') && 파일있음) {
+      const 검사 = require('./lib/워크스페이스승인동기.js').미디어파일검사(String(o.파일));
+      if (검사.ok) { 채널 = 'workspace'; 워크스페이스첨부 = 검사.경로; }
+    }
+    if (채널 === 'workspace' && 파일있음 && !워크스페이스첨부) {
       if (채널정보.explicit) return { ok: false, 코드: 2, error: '시안 파일(--파일)은 아직 워크스페이스 운영 승인함에 직접 올릴 수 없다 — SYNK_OPS_APPROVAL_CHANNEL=both 또는 telegram으로 보내거나 파일 없이 보낸다' };
       채널 = 'telegram'; 자동파일 = true;
     }
@@ -646,7 +653,9 @@ async function 보내기(o = {}) {
       후보설명: 묶음.후보.map((c) => String(c.설명 || '').slice(0, 500)),
       // 워크스페이스 카드에서 첨부를 알아보게 파일 이름만 남긴다(로컬 경로는 저장하지 않는다)
       ...(첨부보냄 ? { 첨부이름: path.basename(path.resolve(String(o.파일))).slice(0, 120), 첨부전달: 'telegram' } : {}),
-      ...(파일있음 ? { hasFile: true } : {}) };
+      // 워크스페이스로 올릴 시안 파일은 절대 경로만 로컬 state에 남긴다(서버에는 동기화가 올린 media id와 중립 라벨만 간다, CA8)
+      ...(워크스페이스첨부 ? { 첨부경로: 워크스페이스첨부 } : {}),
+      ...(파일있음 && !워크스페이스첨부 ? { hasFile: true } : {}) };
     if (채널 === 'workspace') {
       // 텔레그램 0회 — OS 잠금 안에서 곧바로 pending으로 저장하고 같은 묶음의 앞선 대기는 superseded로 닫는다
       const 잠금 = 잠그기(잠금파일, { 기다림ms: 보내기잠금ms });
@@ -666,7 +675,7 @@ async function 보내기(o = {}) {
         상태쓰기(판.상태경로, 상태);
       } finally { 잠금.풀기(); }
       const 결과 = await 게시하기();
-      return { ok: true, token: 토큰, 묶음: o.묶음, status: 'pending', channel: 'workspace', method: 'workspace', superseded: 밀림, 게시: 결과 };
+      return { ok: true, token: 토큰, 묶음: o.묶음, status: 'pending', channel: 'workspace', method: 'workspace', ...(워크스페이스첨부 ? { 첨부: 'workspace-media' } : {}), superseded: 밀림, 게시: 결과 };
     }
     // ① 텔레그램을 부르기 전에 토큰을 sending으로 먼저 등록한다 — 발송 직후 message_id 기록 전에 눌린 버튼도 받기가 알아보고
     //    수신 위치를 전진하지 않은 채 다음 회차로 미룬다(GB2 · GA7)

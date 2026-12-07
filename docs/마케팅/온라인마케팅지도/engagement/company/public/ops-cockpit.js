@@ -31,12 +31,13 @@ const OC_PROVIDERS = [
   ['gpt', 'GPT'],
   ['gemini', 'Gemini'],
 ];
-const OC_FUEL_STATUS = { ok: ['정상', 'is-ok'], warn: ['주의', 'is-warn'], low: ['부족', 'is-low'], empty: ['소진', 'is-danger'] };
+const OC_FUEL_STATUS = { ok: ['정상', 'is-ok'], warn: ['주의', 'is-warn'], low: ['부족', 'is-low'], empty: ['소진', 'is-danger'], error: ['다시 로그인 필요', 'is-danger'] };
 const OC_FUEL_ALIASES = {
   ok: 'ok', normal: 'ok', healthy: 'ok', 정상: 'ok',
   warn: 'warn', warning: 'warn', caution: 'warn', 주의: 'warn',
   low: 'low', short: 'low', 부족: 'low',
   empty: 'empty', exhausted: 'empty', depleted: 'empty', 소진: 'empty',
+  error: 'error', failed: 'error',
 };
 const OC_SERVER_STATUS = {
   ok: ['정상', 'is-ok'],
@@ -50,6 +51,7 @@ const OC_SERVER_ALIASES = {
   warn: 'warn', warning: 'warn', degraded: 'warn', 주의: 'warn',
   down: 'down', offline: 'down', error: 'down', failed: 'down', unreachable: 'down',
   off: 'off', stopped: 'off', terminated: 'off', sleeping: 'off', 꺼짐: 'off',
+  idle: 'ok', busy: 'ok', starting: 'warn', stopping: 'warn', unknown: 'unknown',
 };
 const OC_COMMAND_STATUS = {
   queued: ['대기 중', 'is-wait'],
@@ -147,8 +149,10 @@ function ocSyncIdentity() {
 }
 
 /* ── 자료 ── */
+// 서버(ops-cockpit.mjs workspace)는 fuel, servers, syncedAt, generatedAt을 응답 맨 위에 싣는다. 예전 꼴(snapshot 안)도 읽는다.
 function ocSnapshot() {
-  return ocObj(ocState.data?.snapshot);
+  const data = ocObj(ocState.data);
+  return data.snapshot && typeof data.snapshot === 'object' ? ocObj(data.snapshot) : data;
 }
 function ocCommands() {
   return ocList(ocState.data?.commands).map(ocObj).filter(row => row.id && OC_ACTIONS[row.action])
@@ -250,19 +254,28 @@ function ocFuelCard([key, name]) {
   if (!row) {
     return `<article class="oc-fuel-card is-empty"><div class="oc-card-head"><h4>${escape(name)}</h4>${ocBadge(['확인 전', 'is-muted'])}</div><p class="oc-muted">아직 PC에서 올린 값이 없어요.</p></article>`;
   }
-  const accounts = ocNum(ocPick(row, 'accounts', 'accountCount', 'count'));
+  const accounts = ocNum(ocPick(row, 'totalAccounts', 'accounts', 'accountCount', 'count'));
+  const activeAccounts = ocNum(ocPick(row, 'activeAccounts'));
   const pct = ocNum(ocPick(row, 'activeRemainingPct', 'remainingPct', 'remaining', 'pct'));
   const status = ocFuelStatus(row, pct);
   const badge = status ? OC_FUEL_STATUS[status] : ['확인 전', 'is-muted'];
-  const label = ocText(ocPick(row, 'label', 'alias')) || '';
+  const rawLabel = ocText(ocPick(row, 'note', 'plan')) || '';
+  const redundantCount = accounts !== null && activeAccounts !== null && rawLabel === `구독 ${Math.max(0, Math.floor(accounts))}개 중 ${Math.max(0, Math.floor(activeAccounts))}개 사용 가능`;
+  const label = redundantCount ? '' : rawLabel;
   const reset = ocTime(ocPick(row, 'resetsAt', 'resetAt'));
+  const meta = accounts !== null
+    ? (activeAccounts !== null
+      ? `계정 ${Math.max(0, Math.floor(accounts)).toLocaleString('ko-KR')}개 중 ${Math.max(0, Math.floor(activeAccounts)).toLocaleString('ko-KR')}개 사용 가능`
+      : `계정 ${Math.max(0, Math.floor(accounts)).toLocaleString('ko-KR')}개`)
+    : '계정 수 확인 전';
   return `<article class="oc-fuel-card">
       <div class="oc-card-head"><h4>${escape(name)}</h4>${ocBadge(badge)}</div>
-      <p class="oc-fuel-meta">${accounts !== null ? `계정 ${Math.max(0, Math.floor(accounts)).toLocaleString('ko-KR')}개` : '계정 수 확인 전'}${label ? `<span class="oc-dot-sep" aria-hidden="true"></span>${escape(label)}` : ''}</p>
+      <p class="oc-fuel-meta">${escape(meta)}</p>
       <div class="oc-fuel-gauge">
         ${ocBar(pct ?? 0, `is-${status || 'unknown'}`, `${name} 활성 계정 잔여 ${pct !== null ? Math.round(pct) : 0}%`)}
         <span class="oc-fuel-pct">${pct !== null ? `${Math.max(0, Math.min(100, Math.round(pct)))}%` : '확인 전'}</span>
       </div>
+      ${label ? `<p class="oc-muted">${escape(label)}</p>` : ''}
       ${reset ? `<p class="oc-muted">${escape(reset)} 다시 채워져요</p>` : ''}
     </article>`;
 }
@@ -286,14 +299,16 @@ function ocServerStatus(row) {
 }
 function ocAutoCard() {
   const row = ocServer('synk-auto-1');
-  const active = ocNum(ocPick(row, 'timersActive', 'activeTimers', 'timers'));
-  const total = ocNum(ocPick(row, 'timersTotal', 'totalTimers'));
+  // 서버는 타이머를 [{ name, state, lastRunAt, nextRunAt }] 목록으로 싣는다. 목록이 비어 있으면 0/0개 대신 확인 시각과 요약만 보여 준다.
+  const timers = Array.isArray(row?.timers) && row.timers.length ? row.timers.map(ocObj) : null;
+  const active = timers ? timers.filter(t => /^(active|running|waiting|ok|enabled)$/i.test(String(t.state || ''))).length : ocNum(ocPick(row, 'timersActive', 'activeTimers'));
+  const total = timers ? timers.length : ocNum(ocPick(row, 'timersTotal', 'totalTimers'));
   const checked = ocTime(ocPick(row, 'checkedAt', 'lastCheckedAt', 'updatedAt'));
-  const note = ocText(ocPick(row, 'summary', 'note'));
+  const note = ocText(ocPick(row, 'message', 'summary', 'note'));
   return `<article class="oc-server">
       <div class="oc-card-head"><h4>24시간 자동화 서버 (synk-auto-1)</h4>${ocBadge(ocServerStatus(row))}</div>
       <dl class="oc-facts">
-        <div><dt>타이머 가동</dt><dd>${active !== null ? `${Math.floor(active)}${total !== null ? ` / ${Math.floor(total)}` : ''}개` : '확인 전'}</dd></div>
+        ${active !== null ? `<div><dt>타이머 가동</dt><dd>${Math.floor(active)}${total !== null ? ` / ${Math.floor(total)}` : ''}개</dd></div>` : ''}
         <div><dt>최근 확인</dt><dd>${checked ? escape(checked) : '확인 전'}</dd></div>
       </dl>
       ${note ? `<p class="oc-muted">${escape(note)}</p>` : ''}
@@ -302,11 +317,11 @@ function ocAutoCard() {
 }
 function ocWorkerCard() {
   const row = ocServer('synk-worker-1');
-  const slots = ocNum(ocPick(row, 'activeSlots', 'slotsActive', 'busySlots'));
+  const slots = ocNum(ocPick(row, 'slotsBusy', 'activeSlots', 'slotsActive', 'busySlots'));
   const total = ocNum(ocPick(row, 'totalSlots', 'slotsTotal')) ?? 8;
   const keep = ocTime(ocPick(row, 'keepAliveUntil', 'keepUntil', 'keepAlive'));
   const checked = ocTime(ocPick(row, 'checkedAt', 'lastCheckedAt', 'updatedAt'));
-  const note = ocText(ocPick(row, 'summary', 'note'));
+  const note = ocText(ocPick(row, 'message', 'summary', 'note'));
   const pct = slots !== null && total > 0 ? (slots / total) * 100 : 0;
   return `<article class="oc-server">
       <div class="oc-card-head"><h4>32코어 작업 서버 (synk-worker-1)</h4>${ocBadge(ocServerStatus(row))}</div>

@@ -27,7 +27,7 @@ const 뿌리 = path.resolve(__dirname, '..', '..');
 const 액션 = () => require('./텔레그램액션.js');
 const 시안 = () => require('../시안승인.js');
 
-const 경로들 = Object.freeze({ sync: '/api/ops-approvals/sync', logout: '/api/logout' });
+const 경로들 = Object.freeze({ sync: '/api/ops-approvals/sync', logout: '/api/logout', media: '/api/ops-approvals/media' });
 const 한도 = Object.freeze({ items: 200, bytes: 850 * 1024, title: 200, summary: 500, detail: 4500, label: 40, url: 1000, metaText: 200,
   patchFiles: 30, patchFile: 300, choices: 6, choiceName: 120, choiceDescription: 500, result: 300, ackIds: 200, handoff: 20, fingerprint: 128 });
 const 최근ms = 14 * 24 * 3600_000;
@@ -294,23 +294,92 @@ function 시안상태(it) {
   return null;
 }
 
-/** 시안 카드 본문 — 텔레그램으로 보낸 첨부가 있으면 파일 이름만(로컬 경로 없이) 끝 줄에 붙인다 */
+/** 시안 카드 본문 — 텔레그램으로 보낸 첨부가 있으면 그 사실만 끝 줄에 붙인다(로컬 원본 파일 이름 · 경로는 서버에 올리지 않는다, CA8) */
 function 시안본문(it) {
-  const 첨부 = typeof it.첨부이름 === 'string' && 한줄(it.첨부이름, 120) ? `첨부 시안(텔레그램 전달됨): ${한줄(it.첨부이름, 120)}` : '';
+  const 첨부 = typeof it.첨부이름 === 'string' && it.첨부이름.trim() ? '첨부 시안: 텔레그램으로 전달됨' : '';
   const 본문 = 여러줄(it.displayText || '', 한도.detail);
   if (!첨부) return 본문;
   const 앞 = 본문.slice(0, Math.max(0, 한도.detail - 첨부.length - 1)).replace(/\s+$/, '');
   return 앞 ? `${앞}\n${첨부}` : 첨부;
 }
 
-/** 워크스페이스에서 실물을 볼 수 있는 시안인가 — 워크스페이스(또는 both)로 보낸 파일 없는 시안만. 텔레그램 단독 · 채널 칸이 없는 전환 전 시안 ·
- *  로컬 파일이 붙은 시안(hasFile · 첨부이름)은 텔레그램에서만 실물을 볼 수 있으므로 판에 올리지 않는다 */
-const 워크스페이스시안인가 = (it) => ['workspace', 'both'].includes(it?.channel) && it.hasFile !== true && !it.첨부이름;
+// ── 시안 실물 미디어(기능 1) ─────────────────────────────────────────────────
 
-function 시안항목(it) {
+/** 임시 파일에 쓰고 rename으로 바꿔 끼운다(쓰다 끊겨도 반쪽 파일이 남지 않는다) */
+function 원자쓰기(파일, 글) {
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 임시 = `${파일}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(임시, 글, 'utf8');
+  try { fs.renameSync(임시, 파일); } catch (e) { try { fs.rmSync(임시, { force: true }); } catch { /* 무시 */ } throw e; }
+}
+
+const 미디어 = Object.freeze({
+  최대바이트: 25 * 1024 * 1024,
+  생존확인ms: 7 * 24 * 3600_000,
+  최대개수: 4,
+  형식: Object.freeze({
+    '.png': Object.freeze({ mimeType: 'image/png', kind: 'image' }),
+    '.jpg': Object.freeze({ mimeType: 'image/jpeg', kind: 'image' }),
+    '.jpeg': Object.freeze({ mimeType: 'image/jpeg', kind: 'image' }),
+    '.mp4': Object.freeze({ mimeType: 'video/mp4', kind: 'video' }),
+    '.webm': Object.freeze({ mimeType: 'video/webm', kind: 'video' }),
+  }),
+});
+
+/** 시안 항목에 적힌 로컬 첨부 경로들(첨부목록 우선, 없으면 첨부경로 하나). 로컬 전용 칸이라 서버에 올리지 않는다 */
+function 시안첨부들(it) {
+  const 목록 = Array.isArray(it?.첨부목록) ? it.첨부목록 : (typeof it?.첨부경로 === 'string' ? [it.첨부경로] : []);
+  return 목록.filter((p) => typeof p === 'string' && p.trim()).slice(0, 미디어.최대개수);
+}
+
+/**
+ * 올릴 수 있는 시안 파일인가 — 심볼릭 링크가 아닌 일반 파일, 0 < 크기 <= 25 MiB, png · jpg · jpeg · mp4 · webm.
+ *   → { ok: true, 경로, size, mimeType, kind, ext } | { ok: false, reason: 'NO_PATH'|'MISSING'|'SYMLINK'|'NOT_FILE'|'UNSUPPORTED_TYPE'|'EMPTY'|'TOO_LARGE' }
+ */
+function 미디어파일검사(filePath) {
+  if (typeof filePath !== 'string' || !filePath.trim()) return { ok: false, reason: 'NO_PATH' };
+  const 경로 = path.resolve(filePath);
+  const ext = path.extname(경로).toLowerCase();
+  const 형식 = Object.hasOwn(미디어.형식, ext) ? 미디어.형식[ext] : null;
+  let st;
+  try { st = fs.lstatSync(경로); } catch { return { ok: false, reason: 'MISSING' }; }
+  if (st.isSymbolicLink()) return { ok: false, reason: 'SYMLINK' };
+  if (!st.isFile()) return { ok: false, reason: 'NOT_FILE' };
+  if (!형식) return { ok: false, reason: 'UNSUPPORTED_TYPE' };
+  if (!(st.size > 0)) return { ok: false, reason: 'EMPTY' };
+  if (st.size > 미디어.최대바이트) return { ok: false, reason: 'TOO_LARGE' };
+  return { ok: true, 경로, size: st.size, ext, ...형식 };
+}
+
+/** 워크스페이스에서 실물을 볼 수 있는 시안인가 — 워크스페이스(또는 both)로 보낸 시안 중
+ *  ① 첨부가 없는 시안, 또는 ② 로컬 첨부(첨부경로 · 첨부목록)가 모두 올릴 수 있는 파일(25 MiB 이하 png · jpg · jpeg · mp4 · webm)인 시안.
+ *  텔레그램 단독 · 채널 칸이 없는 전환 전 시안 · 텔레그램으로 실물을 보낸 시안(hasFile · 첨부이름)은 판에 올리지 않는다 */
+const 워크스페이스시안인가 = (it) => {
+  if (!['workspace', 'both'].includes(it?.channel) || it.hasFile === true || it.첨부이름) return false;
+  const 첨부 = 시안첨부들(it);
+  const 적힘 = it.첨부경로 !== undefined || it.첨부목록 !== undefined;
+  if (!적힘) return true;
+  return 첨부.length > 0 && 첨부.every((p) => 미디어파일검사(p).ok);
+};
+
+/** 미디어표(토큰 → 올린 media 목록)에서 그 시안의 meta.media를 만든다. 라벨은 중립 「시안 N」뿐이다(CA8) */
+function 시안미디어칸(it, 미디어표) {
+  const 첨부 = 시안첨부들(it);
+  if (!첨부.length) return { 필요: false, media: [] };
+  const 표 = 미디어표 instanceof Map ? 미디어표.get(it.token) : 미디어표?.[it.token];
+  const 목록 = (Array.isArray(표) ? 표 : []).filter((m) => m && UUID꼴.test(String(m.id || '')) && ['image', 'video'].includes(m.kind));
+  if (목록.length < 첨부.length) return { 필요: true, 준비됨: false, media: [] };
+  return { 필요: true, 준비됨: true, media: 목록.slice(0, 미디어.최대개수).map((m, i) => 빈칸뺌({ id: String(m.id).toLowerCase(), kind: m.kind,
+    mimeType: String(m.mimeType || ''), byteSize: Number.isSafeInteger(m.byteSize) && m.byteSize > 0 ? m.byteSize : undefined, label: `시안 ${i + 1}` })) };
+}
+
+function 시안항목(it, { 미디어표 } = {}) {
   const status = 시안상태(it || {});
   if (!status || !/^[0-9a-f]{10}$/.test(String(it.token || ''))) return null;
   if (!워크스페이스시안인가(it)) return null;
+  // 로컬 첨부가 있는 시안은 실물(meta.media)을 올린 뒤에만 판에 싣는다 — 보지 못한 시안을 승인하지 않게
+  const 미디어칸 = 시안미디어칸(it, 미디어표);
+  if (미디어칸.필요 && !미디어칸.준비됨) return null;
   const 후보 = (Array.isArray(it.후보) ? it.후보 : []).slice(0, 한도.choices);
   const 설명 = Array.isArray(it.후보설명) ? it.후보설명 : [];
   const 첫예측 = Array.isArray(it.predictionEvents) ? it.predictionEvents.find((e) => e && (e.편 || e.단계)) || {} : {};
@@ -321,7 +390,8 @@ function 시안항목(it) {
   const 여럿 = choices.length > 1;
   const 결과 = it.status === 'closed' || it.status === 'approved' || it.status === 'rejected'
     ? (it.판정 === '승인' ? '좋아로 기록했어요' : it.판정 === '반려' ? '다시로 기록했어요' : it.닫은까닭 ? '다른 곳에서 먼저 정해져 닫았어요' : '') : '';
-  const meta = 빈칸뺌({ episode: 한줄(편, 한도.metaText), stage: 한줄(단계, 한도.metaText), choices, resultSummary: 결과, decidedSource: 한줄(it.decidedSource, 한도.metaText) });
+  const meta = 빈칸뺌({ episode: 한줄(편, 한도.metaText), stage: 한줄(단계, 한도.metaText), choices, resultSummary: 결과, decidedSource: 한줄(it.decidedSource, 한도.metaText),
+    media: 미디어칸.media });
   return 빈칸뺌({
     id: `pv:${it.token}`, kind: 'preview-approval', title: 한줄(`시안 고르기 (${편 || it.묶음 || '시안'})`, 한도.title),
     summary: 한줄(여럿 ? `후보 ${choices.length}개 중 마음에 드는 시안을 골라 주세요. 모두 아니면 다시를 눌러 주세요.` : '좋으면 좋아, 고칠 게 있으면 다시를 눌러 주세요.', 한도.summary),
@@ -329,6 +399,171 @@ function 시안항목(it) {
     createdAt: 시각(it.sentAt), updatedAt: 시각(it.closedAt, it.decidedAt, it.sentAt),
     okLabel: 여럿 ? '' : '좋아', noLabel: 여럿 ? '모두 다시' : '다시', meta,
   });
+}
+
+// ── 시안 미디어 업로드 · SHA-256 캐시(GA4 · CA6) ──────────────────────────────
+
+/** 운영 상태 폴더(%LOCALAPPDATA%\synk\ops). 시험 자리에서 LOCALAPPDATA · SYNK_OPS_STATE_DIR가 없으면 실제 AppData로 떨어지지 않게 멈춘다 */
+function 운영상태경로(env = process.env) {
+  if (env?.SYNK_OPS_STATE_DIR) return path.resolve(env.SYNK_OPS_STATE_DIR);
+  if (env?.LOCALAPPDATA) return path.join(env.LOCALAPPDATA, 'synk', 'ops');
+  if (시험자리인가(env)) throw new Error('TEST_NO_STATE_DIR: 시험 자리에서는 LOCALAPPDATA나 SYNK_OPS_STATE_DIR를 주어야 해요.');
+  return path.join(os.homedir(), 'AppData', 'Local', 'synk', 'ops');
+}
+const 미디어캐시경로 = (env = process.env) => path.join(운영상태경로(env), 'ws-media-cache.json');
+
+function 미디어캐시읽기(파일) {
+  try {
+    const v = JSON.parse(fs.readFileSync(파일, 'utf8'));
+    const entries = {};
+    for (const [sha, x] of Object.entries(v?.entries || {})) {
+      if (!/^[0-9a-f]{64}$/.test(sha) || !x || !UUID꼴.test(String(x.id || '')) || !['image', 'video'].includes(x.kind)) continue;
+      entries[sha] = { id: String(x.id).toLowerCase(), kind: x.kind, mimeType: String(x.mimeType || ''), byteSize: Number(x.byteSize) || 0,
+        uploadedAt: String(x.uploadedAt || ''), checkedAt: String(x.checkedAt || x.uploadedAt || '') };
+    }
+    return { version: 1, entries };
+  } catch { return { version: 1, entries: {} }; }
+}
+function 미디어캐시쓰기(파일, 판) {
+  원자쓰기(파일, `${JSON.stringify({ version: 1, entries: 판.entries || {}, updatedAt: new Date().toISOString() }, null, 2)}\n`);
+}
+/** 서버가 없다고 알린(missingMediaIds) 미디어를 캐시에서 지운다 → 지운 수 */
+function 미디어캐시빼기(파일, ids) {
+  const 뺄 = new Set(uuid목록(ids));
+  if (!뺄.size || !파일) return 0;
+  const 판 = 미디어캐시읽기(파일);
+  let 수 = 0;
+  for (const [sha, x] of Object.entries(판.entries)) if (뺄.has(x.id)) { delete 판.entries[sha]; 수++; }
+  if (수) 미디어캐시쓰기(파일, 판);
+  return 수;
+}
+
+/** 연결에 미디어 요청을 보낸다. 시험 연결은 request(method, 경로, { headers, body })로, 실제 작업실 연결은 fetch · headers로 보낸다 → { status, data } */
+async function 미디어요청(ws, method, 경로, { headers = {}, body, signal } = {}) {
+  if (typeof ws?.request === 'function') return ws.request(method, 경로, { headers, body, ...(signal ? { signal } : {}) });
+  if (typeof ws?.fetch !== 'function' || typeof ws?.headers !== 'function') throw new Error('미디어를 올릴 연결이 없어요.');
+  const 마감 = AbortSignal.timeout(method === 'POST' ? 5 * 60_000 : 30_000);
+  const r = await ws.fetch(`${ws.base || ws.origin}${경로}`, { method, redirect: 'error', headers: ws.headers(headers), ...(body ? { body } : {}),
+    signal: signal ? AbortSignal.any([마감, signal]) : 마감 });
+  let data = {};
+  if (method !== 'HEAD') { const 글 = await r.text().catch(() => ''); try { data = 글 ? JSON.parse(글) : {}; } catch { data = {}; } }
+  return { status: r.status, data };
+}
+
+/** 파일을 심볼릭 링크를 따라가지 않고 한 번에 읽는다(검사 뒤 링크로 바꿔치기해도 따라가지 않는다) */
+function 미디어읽기(경로) {
+  const 깃발 = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+  const fd = fs.openSync(경로, 깃발);
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) throw Object.assign(new Error('일반 파일이 아니에요.'), { reason: 'NOT_FILE' });
+    if (!(st.size > 0) || st.size > 미디어.최대바이트) throw Object.assign(new Error('크기가 맞지 않아요.'), { reason: st.size > 0 ? 'TOO_LARGE' : 'EMPTY' });
+    const 버퍼 = Buffer.alloc(st.size);
+    let 읽은 = 0;
+    while (읽은 < st.size) { const n = fs.readSync(fd, 버퍼, 읽은, st.size - 읽은, 읽은); if (!n) break; 읽은 += n; }
+    if (읽은 !== st.size) throw Object.assign(new Error('읽는 사이 파일이 바뀌었어요.'), { reason: 'CHANGED' });
+    return 버퍼;
+  } finally { fs.closeSync(fd); }
+}
+
+const 미디어꼴 = (m) => ({ id: m.id, kind: m.kind, mimeType: m.mimeType, byteSize: m.byteSize });
+
+/**
+ * 시안 파일 하나를 회사 서버 POST /api/ops-approvals/media에 올린다(같은 내용은 SHA-256 캐시로 다시 올리지 않는다).
+ *   캐시가 7일 안이면 그대로 쓰고, 7일이 지났으면 HEAD /api/ops-approvals/media/:id로 살아 있는지 보고 404 · 410이면 다시 올린다.
+ *   보내는 파일 이름은 중립 「preview.<확장자>」뿐이다(원본 파일 이름 · 경로는 서버에 가지 않는다, CA8).
+ *   connect: 열린 연결 객체 또는 연결을 여는 함수. 없으면 캐시만 본다(미리보기).
+ * → { ok: true, media: { id, kind, mimeType, byteSize }, cached?, uploaded?, sha256 } | { ok: false, reason, error }
+ */
+async function 시안미디어올리기(filePath, { connect, cacheFile, env = process.env, now = () => Date.now(), forceUpload = false, signal } = {}) {
+  const 검사 = 미디어파일검사(filePath);
+  if (!검사.ok) return { ok: false, reason: 검사.reason, error: 미디어거절글[검사.reason] || '올릴 수 없는 시안 파일이에요.' };
+  let 버퍼;
+  try { 버퍼 = 미디어읽기(검사.경로); } catch (e) { return { ok: false, reason: e?.reason || (e?.code === 'ELOOP' ? 'SYMLINK' : 'READ_ERROR'), error: 한줄(e?.message || e, 200) }; }
+  const sha256 = crypto.createHash('sha256').update(버퍼).digest('hex');
+  const 지금 = Number(typeof now === 'function' ? now() : now) || Date.now();
+  let 캐시파일 = null;
+  try { 캐시파일 = path.resolve(cacheFile || 미디어캐시경로(env)); } catch (e) { 캐시파일 = null; }
+  const 판 = 캐시파일 ? 미디어캐시읽기(캐시파일) : { entries: {} };
+  const 있음 = forceUpload ? null : 판.entries[sha256];
+  let ws = null;
+  const 연결 = async () => {
+    if (ws) return ws;
+    if (typeof connect === 'function') ws = await connect(signal ? { signal } : {});
+    else if (connect && typeof connect === 'object') ws = connect;
+    return ws;
+  };
+  if (있음) {
+    const 확인때 = Date.parse(있음.checkedAt || 있음.uploadedAt || '') || 0;
+    if (지금 - 확인때 <= 미디어.생존확인ms) return { ok: true, media: 미디어꼴(있음), cached: true, sha256 };
+    const 열림 = await 연결().catch(() => null);
+    if (!열림) return { ok: true, media: 미디어꼴(있음), cached: true, checked: false, sha256 };
+    let 상태 = 0;
+    try { 상태 = Number((await 미디어요청(열림, 'HEAD', `${경로들.media}/${있음.id}`, { signal }))?.status) || 0; } catch { 상태 = 0; }
+    if (상태 >= 200 && 상태 < 300) {
+      const 새 = 미디어캐시읽기(캐시파일);
+      if (새.entries[sha256]) { 새.entries[sha256].checkedAt = new Date(지금).toISOString(); 미디어캐시쓰기(캐시파일, 새); }
+      return { ok: true, media: 미디어꼴(있음), cached: true, checked: true, sha256 };
+    }
+    if (상태 !== 404 && 상태 !== 410) return { ok: true, media: 미디어꼴(있음), cached: true, checked: false, sha256 };
+    // 서버에서 지워졌다 — 캐시를 비우고 다시 올린다(GA4 · CA6)
+    const 새 = 미디어캐시읽기(캐시파일); delete 새.entries[sha256]; 미디어캐시쓰기(캐시파일, 새);
+  }
+  const 열림 = await 연결();
+  if (!열림) return { ok: false, reason: 'NO_CONNECTION', error: '연결이 없어 시안 파일을 올리지 않았어요.' };
+  const r = await 미디어요청(열림, 'POST', 경로들.media, {
+    headers: { 'content-type': 검사.mimeType, 'x-file-name': `preview${검사.ext}` }, body: 버퍼, signal });
+  const m = r?.data?.media;
+  if (!(Number(r?.status) >= 200 && Number(r.status) < 300) || r?.data?.ok === false || !m || !UUID꼴.test(String(m.id || '')) || !['image', 'video'].includes(m.kind)) {
+    return { ok: false, reason: 'UPLOAD_FAILED', error: 한줄(r?.data?.error || `시안 파일을 올리지 못했어요(${r?.status ?? '응답 없음'}).`, 200) };
+  }
+  const media = { id: String(m.id).toLowerCase(), kind: m.kind, mimeType: String(m.mimeType || 검사.mimeType), byteSize: Number.isSafeInteger(m.byteSize) ? m.byteSize : 버퍼.length };
+  if (캐시파일) {
+    const 새 = 미디어캐시읽기(캐시파일);
+    const 때 = new Date(지금).toISOString();
+    새.entries[sha256] = { ...media, uploadedAt: 때, checkedAt: 때 };
+    미디어캐시쓰기(캐시파일, 새);
+  }
+  return { ok: true, media, uploaded: true, sha256 };
+}
+const 미디어거절글 = Object.freeze({
+  NO_PATH: '시안 파일 경로가 없어요.', MISSING: '시안 파일을 찾지 못했어요.', SYMLINK: '심볼릭 링크 시안 파일은 올리지 않아요.',
+  NOT_FILE: '일반 파일이 아니에요.', UNSUPPORTED_TYPE: 'png · jpg · mp4 · webm 시안만 올릴 수 있어요.', EMPTY: '빈 파일이에요.',
+  TOO_LARGE: '25 MiB를 넘는 시안 파일은 올리지 않아요.',
+});
+
+/**
+ * 판에 실을 시안들의 로컬 첨부를 올려 미디어표(토큰 → media 목록)를 만든다. 연결이 없으면(미리보기) 캐시만 본다.
+ *   진행 중이거나 최근 14일 안의 워크스페이스 시안만 본다. 실패한 시안은 표에 넣지 않는다(그 시안은 이번 판에서 빠진다).
+ */
+async function 시안미디어준비({ env = process.env, 시안상태파일, connect, cacheFile, now = () => Date.now(), 중단됨 = () => false, signal } = {}) {
+  const 표 = new Map(); const 실패 = [];
+  let 상태;
+  try {
+    const 파일 = 시안상태파일 ? path.resolve(시안상태파일) : 시안().상태경로(env);
+    const 읽음 = 시안().상태엄격읽기(파일);
+    if (!읽음.ok) return { 표, 실패 };
+    상태 = 읽음.state;
+  } catch { return { 표, 실패 }; }
+  const 지금 = Number(typeof now === 'function' ? now() : now) || Date.now();
+  for (const it of Object.values(상태?.items || {})) {
+    if (중단됨()) break;
+    if (!it || !/^[0-9a-f]{10}$/.test(String(it.token || '')) || !시안첨부들(it).length || !워크스페이스시안인가(it)) continue;
+    const st = 시안상태(it);
+    if (!st) continue;
+    const 때 = Date.parse(it.closedAt || it.decidedAt || it.sentAt || '') || 0;
+    if (!진행상태들.includes(st) && 지금 - 때 > 최근ms) continue;
+    const 목록 = [];
+    for (const 파일 of 시안첨부들(it)) {
+      if (중단됨()) break;
+      let r;
+      try { r = await 시안미디어올리기(파일, { connect, cacheFile, env, now, signal }); } catch (e) { r = { ok: false, reason: 'UPLOAD_FAILED', error: 한줄(e?.message || e, 200) }; }
+      if (!r.ok) { 실패.push({ token: it.token, reason: r.reason, error: r.error }); break; }
+      목록.push(r.media);
+    }
+    if (목록.length === 시안첨부들(it).length) 표.set(it.token, 목록);
+  }
+  return { 표, 실패 };
 }
 
 /** 정규화한 실경로(없거나 못 풀면 null) */
@@ -392,7 +627,8 @@ const uuid목록 = (목록) => [...new Set((Array.isArray(목록) ? 목록 : [])
  *   진행 중(pending · approved · rejected · executing*) 항목은 언제나, 끝난 항목은 최근 14일만 넣는다. 진행 중이 먼저, 그다음 최신순 · 최대 200건 ·
  *   850KB를 넘으면 끝난 항목부터 덜고, 그래도 넘으면 상세 글을 줄인다.
  */
-function 스냅샷짓기({ env = process.env, repoRoot, 액션상태파일, 시안상태파일, 전환점검포함 = true, 전환점검, 점검저장소, clock = () => new Date(), ackIds = [], invalidAckIds = [], 생성ms, 본적있음 = {} } = {}) {
+function 스냅샷짓기({ env = process.env, repoRoot, 액션상태파일, 시안상태파일, 전환점검포함 = true, 전환점검, 점검저장소, clock = () => new Date(), ackIds = [], invalidAckIds = [], 생성ms, 본적있음 = {},
+  미디어표 } = {}) {
   const 지금 = new Date(clock()).getTime();
   // generatedAt은 직전에 보낸 판보다 언제나 늦어야 한다(서버는 같거나 이른 판을 받지 않는다) — 동기화실행이 생성ms로 맞춰 준다
   const 생성 = Number.isFinite(생성ms) ? Math.max(지금, 생성ms) : 지금;
@@ -434,7 +670,7 @@ function 스냅샷짓기({ env = process.env, repoRoot, 액션상태파일, 시�
     if (s) {
       const 줄 = Object.values(s.items || {});
       if (줄.length) 본.preview = true;
-      for (const it of 줄) { const x = it && 시안항목(it); if (x) 모음.push(x); }
+      for (const it of 줄) { const x = it && 시안항목(it, { 미디어표 }); if (x) 모음.push(x); }
     }
   } catch (e) { 읽기실패('preview-approval', e); }
   const 진행 = (x) => 진행상태들.includes(x.status);
@@ -574,8 +810,64 @@ function 고아무효인가(d, { env, 액션상태파일, 시안상태파일 }) 
   return false;
 }
 
-async function 결정반영(d, { env, 액션상태파일, 시안상태파일, 시안장부, 시안저장소, 운영상태폴더 }) {
+// ── 상위 25% 후속 3편(기능 4, hit:<entryId>) ──────────────────────────────────
+
+const 후속id꼴 = /^[A-Za-z0-9._:/-]{1,76}$/;
+const 후속장부상대 = path.join('docs', '마케팅', '기획장부', '후속3편대기.jsonl');
+
+/** 후속3편대기.jsonl 경로. 시험 자리에서는 후속장부나 repoRoot를 명시해야 한다(공용 저장소 보호) */
+function 후속장부경로({ env = process.env, 후속장부, repoRoot } = {}) {
+  if (후속장부) return path.resolve(후속장부);
+  if (!repoRoot && 시험자리인가(env)) throw new Error('TEST_NO_REPO: 시험 자리에서는 후속장부나 repoRoot를 주어야 해요.');
+  return path.join(path.resolve(repoRoot || 뿌리), 후속장부상대);
+}
+
+function 후속장부줄들(파일) {
+  let 글 = '';
+  try { 글 = fs.readFileSync(파일, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { 글: '', 줄들: [] }; throw e; }
+  const 줄들 = [];
+  for (const 줄 of 글.split(/\r?\n/)) {
+    if (!줄.trim()) continue;
+    try { const v = JSON.parse(줄); if (v && typeof v === 'object') 줄들.push(v); } catch { /* 깨진 줄은 건너뛴다(지우지 않는다) */ }
+  }
+  return { 글, 줄들 };
+}
+
+/**
+ * 워크스페이스에서 내린 상위 25% 후속 3편 결정을 로컬에 멱등 반영한다.
+ *   approve → 후속3편대기.jsonl에 { entryId, decisionId, approvedAt, feedback, status: 'queued' } 한 줄(같은 entryId가 있으면 쓰지 않는다)
+ *   reject  → 파일을 건드리지 않고 확정만 한다
+ *   OS 잠금 안에서 읽고 원자 쓰기로 바꿔 끼우므로 두 동기화가 겹쳐도 같은 entryId가 두 줄이 되지 않는다
+ */
+function 후속결정반영(d, { env = process.env, 후속장부, repoRoot } = {}) {
+  const entryId = String(d?.id || '').slice(4);
+  if (!후속id꼴.test(entryId)) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
+  if (d.decision === 'reject') return { ok: true, applied: true, status: 'rejected' };
+  if (d.decision !== 'approve') return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
+  const 파일 = 후속장부경로({ env, 후속장부, repoRoot });
+  const { OS잠금 } = require('./OS잠금.js');
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 잠금 = OS잠금(`${파일}.lock.sqlite`, { 기다림ms: 2000 });
+  if (잠금.busy) return { ok: false, busy: true, error: '후속 3편 대기열 잠금을 잡지 못했어요.' };
+  try {
+    const { 글, 줄들 } = 후속장부줄들(파일);
+    if (줄들.some((x) => x.entryId === entryId)) return { ok: true, applied: true, alreadyApplied: true, status: 'queued' };
+    const 때 = Date.parse(d.decidedAt || '');
+    const 줄 = {
+      entryId,
+      decisionId: UUID꼴.test(String(d.decisionId || '')) ? String(d.decisionId).toLowerCase() : '',
+      approvedAt: Number.isFinite(때) ? new Date(때).toISOString() : new Date().toISOString(),
+      feedback: 한줄(d.feedback || '', 600),
+      status: 'queued',
+    };
+    원자쓰기(파일, `${글}${글 && !글.endsWith('\n') ? '\n' : ''}${JSON.stringify(줄)}\n`);
+    return { ok: true, applied: true, status: 'queued' };
+  } finally { 잠금.풀기(); }
+}
+
+async function 결정반영(d, { env, 액션상태파일, 시안상태파일, 시안장부, 시안저장소, 운영상태폴더, 후속장부, repoRoot }) {
   const id = String(d?.id || '');
+  if (id.startsWith('hit:')) return 후속결정반영(d, { env, 후속장부, repoRoot });
   const 공통 = { decision: d.decision, fingerprint: d.fingerprint, decidedAt: d.decidedAt, decidedBy: d.decidedBy, decisionId: d.decisionId, source: 'workspace' };
   if (id.startsWith('act:')) return 액션().외부결정적용({ ...공통, token: id.slice(4) }, { env, ...(액션상태파일 ? { 상태파일: 액션상태파일 } : {}) });
   if (id.startsWith('pv:')) {
@@ -669,7 +961,7 @@ const 응답요약 = (r) => (r && typeof r === 'object' ? { ok: r.ok === true, s
  */
 async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = true, 액션상태파일, 시안상태파일, 시안장부, 시안저장소, 운영상태폴더,
   ack파일, 트리거 = false, clock = () => new Date(), 전환점검포함 = true, 전환점검, 점검저장소, spawnImpl, signal, 시간제한ms,
-  logout = !(env || process.env).SYNK_WORKSPACE_SESSION, 게시확정, _운영저장소들 } = {}) {
+  logout = !(env || process.env).SYNK_WORKSPACE_SESSION, 게시확정, _운영저장소들, 미디어캐시파일, 후속장부 } = {}) {
   const 실행뿌리 = repoRoot ? path.resolve(repoRoot) : 뿌리;
   const ack경로 = ack파일 ? path.resolve(ack파일) : 기본ack경로(env, 액션상태파일);
   const 마감 = Number(시간제한ms) > 0 ? Date.now() + Number(시간제한ms) : null;
@@ -682,9 +974,13 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
     직전ms = ms;
     return ms;
   };
+  // 시안 실물 미디어(토큰 → media 목록). 미리보기는 캐시만 보고, 실제 동기화는 로그인 뒤 올려서 채운다
+  let 미디어표 = new Map(); let 미디어실패 = [];
+  const 미디어옵션 = { env, 시안상태파일, cacheFile: 미디어캐시파일, now: () => new Date(clock()).getTime() };
   const 짓기 = (ackIds, 생성ms, invalidAckIds = []) => 스냅샷짓기({ env, repoRoot, 액션상태파일, 시안상태파일, 전환점검포함, 전환점검, 점검저장소, clock, ackIds, invalidAckIds, 생성ms,
-    본적있음: ack판읽기(ack경로).seenSources });
+    본적있음: ack판읽기(ack경로).seenSources, 미디어표 });
   const 무효읽기 = () => ack판읽기(ack경로).invalidAckIds;
+  if (dryRun) { try { 미디어표 = (await 시안미디어준비(미디어옵션)).표; } catch { /* 미리보기는 미디어 없이 */ } }
   const 첫판 = 짓기(ack읽기(ack경로));
   const 기본 = { bytes: 첫판.bytes, counts: 첫판.counts, warnings: 첫판.warnings };
   if (dryRun) return { ok: true, sent: false, ...기본, partialRead: 첫판.partialRead, snapshot: 첫판.snapshot };
@@ -739,6 +1035,12 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
     const open = connect || ((o) => require('../작업실예약.js').connect({ ...(signal ? { fetchImpl: (u, i = {}) => fetch(u, { ...i, signal }) } : {}), ...o }));
     ws = await open(signal ? { signal } : {});
     if (중단됨()) return 시간끝('로그인 뒤');
+    // 워크스페이스 시안의 로컬 첨부를 올린다(SHA-256 캐시로 같은 파일은 다시 올리지 않는다). 실패한 시안은 이번 판에서 빠진다
+    const 미디어올림 = async () => {
+      try { ({ 표: 미디어표, 실패: 미디어실패 } = await 시안미디어준비({ ...미디어옵션, connect: ws, 중단됨, signal })); } catch (e) { 미디어실패 = [{ error: 한줄(e?.message || e, 200) }]; }
+    };
+    await 미디어올림();
+    if (중단됨()) return 시간끝('시안 미디어 올린 뒤');
     const 첫 = await 보내기(보낸ack, { 무효: 보낸무효 });
     if (첫.막힘) return { ok: false, sent: false, reason: 'PARTIAL_READ', ...기본, warnings: 첫.판.warnings, error: '승인 상태 파일을 읽지 못해 이번 동기화는 올리지 않았다' };
     const 판1 = 첫.판; const r1 = 첫.r;
@@ -748,6 +1050,18 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
     if (보낸ack.length || 보낸무효.length) {
       const 보냄 = new Set(보낸ack); const 무효보냄 = new Set(보낸무효);
       ack쓰기(ack경로, ack읽기(ack경로).filter((x) => !보냄.has(x)), clock(), undefined, { invalidAckIds: 무효읽기().filter((x) => !무효보냄.has(x)) });
+    }
+    // 서버가 판의 meta.media 중 없거나 지운 미디어를 알려 주면(missingMediaIds) 캐시에서 곧바로 빼고 다시 올려 두 번째 sync로 바로잡는다(GA4 · CA6)
+    const 빠진미디어 = uuid목록(r1.missingMediaIds);
+    let 미디어다시 = false;
+    if (빠진미디어.length) {
+      let 캐시파일 = null;
+      try { 캐시파일 = path.resolve(미디어캐시파일 || 미디어캐시경로(env)); } catch { 캐시파일 = null; }
+      if (캐시파일 && 미디어캐시빼기(캐시파일, 빠진미디어)) {
+        await 미디어올림();
+        미디어다시 = true;
+      }
+      if (중단됨()) return 시간끝('시안 미디어 다시 올린 뒤');
     }
     const 결정들 = Array.isArray(r1.pendingDecisions) ? r1.pendingDecisions : [];
     const 반영 = []; const 건너뜀 = []; const 보류 = []; const 새ack = []; const 새무효ack = []; const 고아정리 = [];
@@ -761,7 +1075,7 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
       }
       if (!d || typeof d.decisionId !== 'string' || !UUID꼴.test(d.decisionId)) continue;
       let r;
-      try { r = await 결정반영(d, { env, 액션상태파일, 시안상태파일, 시안장부, 시안저장소, 운영상태폴더 }); } catch (e) { r = { ok: false, error: 한줄(e?.message || e, 200) }; }
+      try { r = await 결정반영(d, { env, 액션상태파일, 시안상태파일, 시안장부, 시안저장소, 운영상태폴더, 후속장부, repoRoot }); } catch (e) { r = { ok: false, error: 한줄(e?.message || e, 200) }; }
       const 줄 = { id: String(d.id), kind: String(d.kind || ''), decision: d.decision, decisionId: d.decisionId.toLowerCase() };
       // 실제 적용(또는 이미 적용)만 ackIds다. 무효가 확인된 영구 건너뜀(NOT_PENDING · FINGERPRINT_MISMATCH 등)만 invalidAckIds로 돌려준다.
       // 항목 없음(NOT_FOUND, 한 회차 빠졌을 수 있다) · 상태 파일 없음(STATE_MISSING) · 읽기 오류 · 잠금 바쁨은 아무것도 돌려주지 않고
@@ -785,7 +1099,7 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
     const 새작업 = 작업만들기();
     if (새ack.length || 새무효ack.length || 새작업.length) 반영저장();
     let r2 = null;
-    if (새ack.length || 새무효ack.length) {
+    if (새ack.length || 새무효ack.length || 미디어다시) {
       if (중단됨()) return 시간끝('두 번째 동기화 전');
       const 둘째ack = ack읽기(ack경로); const 둘째무효 = 무효읽기();
       try {
@@ -811,7 +1125,8 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
       기동 = 띄움.map(({ 원래: _원래, ...x }) => x);
     }
     return { ok: true, sent: true, ...기본, bytes: 판1.bytes, counts: 판1.counts, first: 응답요약(r1), second: r2?.error ? r2 : 응답요약(r2),
-      applied: 반영, skippedDecisions: 건너뜀, deferred: 보류, acked: 새ack, invalidAcked: 새무효ack, orphansCleared: 고아정리, triggered: 기동 };
+      applied: 반영, skippedDecisions: 건너뜀, deferred: 보류, acked: 새ack, invalidAcked: 새무효ack, orphansCleared: 고아정리, triggered: 기동,
+      media: { ready: 미디어표.size, failed: 미디어실패.map((x) => ({ token: x.token || '', reason: x.reason || '', error: x.error || '' })), missing: 빠진미디어, reuploaded: 미디어다시 } };
   } catch (e) {
     if (중단됨()) return 시간끝('응답 대기');
     return { ok: false, sent: Boolean(ws), ...기본, error: 한줄(e?.message || e, 300) };
@@ -890,4 +1205,5 @@ function 동기화경고(이름, r) {
 module.exports = {
   마스킹글, 안전링크, 상대경로, 액션항목, 시안항목, 넘김점검, 점검저장소들, 스냅샷짓기, 기본ack경로, ack읽기, ack판읽기, ack쓰기, 결정반영, 트랙명령, 트랙기동,
   트랙작업들, 허용저장소, 계획본문, 계획본문복원, 시안본문, 결정상태파일, 기동합치기, 기동판정, 고아무효인가, 워크스페이스시안인가, 동기화실행, 비차단동기화, 동기화경고, 시험자리인가, 한도, 영구건너뜀, 종류바꿈,
+  미디어, 시안첨부들, 미디어파일검사, 시안미디어올리기, 시안미디어준비, 미디어캐시경로, 미디어캐시읽기, 미디어캐시빼기, 후속결정반영, 후속장부경로, 운영상태경로,
 };

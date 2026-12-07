@@ -74,5 +74,13 @@ export function workspaceMediaNames(database){
   // PULSE 채널 명단 그림(조각 ③ · pulse-people-media.mjs): 그림 하나에 문서 하나. 명단이 가리키지 않아도 문서가 있는 동안은 센다(올린 뒤 저장 전 한 시간 유예).
   // 지우는 중(gone)인 그림은 세지 않는다. 그 파일은 표시 뒤 하루가 지나야 지워지므로, 표시 전에 잡힌 백업은 읽기 한도 안에 다 읽는다.
   for(const row of database.prepare("SELECT body FROM documents WHERE kind='pulsePeopleMedia'").all()){const name=peopleMediaName(JSON.parse(row.body));if(name)names.push(name);}
+  // 운영 승인함 시안 미리보기(2026-12-07 설계 기능 1 · ops-approvals.mjs): 파일 하나에 문서 하나. 14일 동안 판이 가리키지 않으면
+  // 먼저 deletedAt 표식만 찍고(GA5) 그때부터 이 목록에서 빠진다. 파일은 mediaCloud의 unreferencedLocalMs(3일)가 지나서야 지워지므로
+  // 표식 전에 잡힌 백업은 읽기 한도(6시간) 안에 다 읽는다. 문서는 표식 24시간 뒤에 정리한다.
+  for(const row of database.prepare("SELECT body FROM documents WHERE kind='opsApprovalMedia'").all()){
+    const doc=JSON.parse(row.body);
+    if(!doc||typeof doc!=='object'||Array.isArray(doc))throw new Error('운영 승인함 시안 파일 기록을 확인해 주세요.');
+    if(!doc.deletedAt&&typeof doc.diskName==='string'&&doc.diskName)names.push(doc.diskName);
+  }
   return [...new Set(names)];
 }

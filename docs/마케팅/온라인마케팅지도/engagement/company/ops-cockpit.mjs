@@ -11,10 +11,14 @@
 // sync 본문(PC → 서버):
 //   { version:1, generatedAt:ISO, fuel:{ providers:[Provider], expiringCredits:[Credit] }, servers:[Server],
 //     commandUpdates?:[{ id, status:'running'|'done'|'failed', startedAt?, finishedAt?, resultSummary?, errorSummary? }], pullCommands?:boolean }
-//   Provider = { alias, provider?, plan?, remainingPct?, usedPct?, resetAt?, status?('ok'|'low'|'empty'|'unknown'), note? }
-//   Credit   = { alias, amount?, unit?, expiresAt?, daysLeft?, note? }
-//   Server   = { id('synk-auto-1'|'synk-worker-1'), label?, state('online'|'idle'|'busy'|'offline'|'error'|'unknown'), checkedAt?, message?,
-//               uptimeSec?, cpuPct?, memPct?, diskPct?, slotsBusy?, slotsTotal?, timers?:[{ name, state?, lastRunAt?, nextRunAt? }] }
+//   fuel     = { providers, expiringCredits, collectedAt?, creditError? }
+//   Provider = { alias?, id?, label?, provider?, plan?, totalAccounts?, activeAccounts?, remainingPct?, usedPct?, resetAt?,
+//                status?('ok'|'warn'|'low'|'empty'|'error'|'unknown'), note? } — alias가 없으면 label · id에서 만든다.
+//   Credit   = { alias, provider?, amount?, unit?, expiresAt?, daysLeft?, status?('ok'|'warn'|'danger'|'unknown'), note? }
+//   Server   = { id('synk-auto-1'|'synk-worker-1'), label?, state | status, checkedAt?, message? | summary?,
+//               uptimeSec?, cpuPct?, memPct?, diskPct?, slotsBusy? | busySlots?, slotsTotal? | totalSlots?, timers?:[{ name, state?, lastRunAt?, nextRunAt? }] }
+//   PC(tools/lib/워크스페이스조종석동기.js)는 서버를 { id, label, status, summary, busySlots?, totalSlots?, checkedAt }로 싣는다.
+//   서버는 state · message · slotsBusy · slotsTotal 한 벌로 맞춰 저장한다(둘 다 오면 state 쪽 이름이 이긴다).
 // 응답: { ok, stored, reason, revision, syncedAt, updated, pendingCommands:[{ id, action, label, requestedAt, dispatchedAt }] }
 import {randomUUID} from 'node:crypto';
 
@@ -30,8 +34,9 @@ export const OPS_COCKPIT_ACTIONS=Object.freeze({
 });
 export const OPS_COCKPIT_COMMAND_STATUSES=Object.freeze(['queued','running','done','failed','cancelled','timed_out','expired']);
 export const OPS_COCKPIT_SERVER_IDS=Object.freeze(['synk-auto-1','synk-worker-1']);
-export const OPS_COCKPIT_SERVER_STATES=Object.freeze(['online','idle','busy','offline','error','unknown']);
-export const OPS_COCKPIT_FUEL_STATES=Object.freeze(['ok','low','empty','unknown']);
+export const OPS_COCKPIT_SERVER_STATES=Object.freeze(['online','idle','busy','offline','error','unknown','running','stopped','starting','stopping']);
+export const OPS_COCKPIT_FUEL_STATES=Object.freeze(['ok','warn','low','empty','error','unknown']);
+export const OPS_COCKPIT_CREDIT_STATES=Object.freeze(['ok','warn','danger','unknown']);
 export const OPS_COCKPIT_LIMITS=Object.freeze({bytes:256*1024,providers:20,credits:50,servers:4,timers:30,updates:50,
   alias:60,provider:30,plan:60,note:200,unit:20,label:80,message:300,timerName:80,timerState:30,resultSummary:300,errorSummary:300,
   runningTimeoutMs:10*60000,queuedExpireMs:2*3600000,staleMs:3600000,futureSkewMs:5*60000,recent:30,keep:200,activeCommands:20,
@@ -43,9 +48,10 @@ const CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200e\u200f\
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_RE=/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,9})?)?(?:Z|[+-]\d\d:\d\d)$/;
 const SYNC_KEYS=['version','generatedAt','fuel','servers','commandUpdates','pullCommands'];
-const PROVIDER_KEYS=['alias','provider','plan','remainingPct','usedPct','resetAt','status','note'];
-const CREDIT_KEYS=['alias','amount','unit','expiresAt','daysLeft','note'];
-const SERVER_KEYS=['id','label','state','checkedAt','message','uptimeSec','cpuPct','memPct','diskPct','slotsBusy','slotsTotal','timers'];
+const FUEL_KEYS=['providers','expiringCredits','collectedAt','creditError'];
+const PROVIDER_KEYS=['alias','id','label','provider','plan','totalAccounts','activeAccounts','remainingPct','usedPct','resetAt','status','note'];
+const CREDIT_KEYS=['alias','provider','amount','unit','expiresAt','daysLeft','status','note'];
+const SERVER_KEYS=['id','label','state','status','checkedAt','message','summary','uptimeSec','cpuPct','memPct','diskPct','slotsBusy','slotsTotal','busySlots','totalSlots','timers'];
 const TIMER_KEYS=['name','state','lastRunAt','nextRunAt'];
 const UPDATE_KEYS=['id','status','startedAt','finishedAt','resultSummary','errorSummary'];
 
@@ -117,24 +123,42 @@ function numberOr(value,field,{min=0,max=Number.MAX_SAFE_INTEGER,integer=false}=
   return value;
 }
 
+const PROVIDER_ID_RE=/^[a-z0-9][a-z0-9_-]{0,29}$/;
 function providerOf(raw,i){
-  const field=`fuel.providers[${i}]`;exactKeys(raw,PROVIDER_KEYS,['alias'],field);
-  if(raw.status!==undefined&&!OPS_COCKPIT_FUEL_STATES.includes(raw.status))invalid(field+'.status');
-  return {alias:text(raw.alias,OPS_COCKPIT_LIMITS.alias,field+'.alias',{required:true}),provider:optionalText(raw.provider,OPS_COCKPIT_LIMITS.provider,field+'.provider'),
-    plan:optionalText(raw.plan,OPS_COCKPIT_LIMITS.plan,field+'.plan'),remainingPct:numberOr(raw.remainingPct,field+'.remainingPct',{max:100}),
+  const field=`fuel.providers[${i}]`;exactKeys(raw,PROVIDER_KEYS,[],field);
+  if(raw.status!==undefined&&raw.status!==null&&!OPS_COCKPIT_FUEL_STATES.includes(raw.status))invalid(field+'.status');
+  if(raw.id!==undefined&&raw.id!==null&&(typeof raw.id!=='string'||!PROVIDER_ID_RE.test(raw.id)))invalid(field+'.id');
+  const id=typeof raw.id==='string'?raw.id:'';
+  const label=optionalText(raw.label,OPS_COCKPIT_LIMITS.label,field+'.label');
+  // 별칭이 없으면(PC 연료통수집은 id · label만 싣는다) 이름표에서 만든다. 셋 다 없으면 받지 않는다.
+  const alias=raw.alias===undefined||raw.alias===null?(label||id):text(raw.alias,OPS_COCKPIT_LIMITS.alias,field+'.alias',{required:true});
+  if(!alias)invalid(field+'.alias');
+  const provider=optionalText(raw.provider,OPS_COCKPIT_LIMITS.provider,field+'.provider')||id;
+  const total=numberOr(raw.totalAccounts,field+'.totalAccounts',{max:1000,integer:true}),active=numberOr(raw.activeAccounts,field+'.activeAccounts',{max:1000,integer:true});
+  if(total!==null&&active!==null&&active>total)invalid(field+'.activeAccounts');
+  return {alias:alias.slice(0,OPS_COCKPIT_LIMITS.alias),id,label,provider,
+    plan:optionalText(raw.plan,OPS_COCKPIT_LIMITS.plan,field+'.plan'),totalAccounts:total,activeAccounts:active,
+    remainingPct:numberOr(raw.remainingPct,field+'.remainingPct',{max:100}),
     usedPct:numberOr(raw.usedPct,field+'.usedPct',{max:100}),resetAt:isoOrNull(raw.resetAt,field+'.resetAt'),status:raw.status||'unknown',
     note:optionalText(raw.note,OPS_COCKPIT_LIMITS.note,field+'.note')};
 }
 function creditOf(raw,i){
   const field=`fuel.expiringCredits[${i}]`;exactKeys(raw,CREDIT_KEYS,['alias'],field);
-  return {alias:text(raw.alias,OPS_COCKPIT_LIMITS.alias,field+'.alias',{required:true}),amount:numberOr(raw.amount,field+'.amount',{max:1e9}),
+  if(raw.status!==undefined&&raw.status!==null&&!OPS_COCKPIT_CREDIT_STATES.includes(raw.status))invalid(field+'.status');
+  return {alias:text(raw.alias,OPS_COCKPIT_LIMITS.alias,field+'.alias',{required:true}),provider:optionalText(raw.provider,OPS_COCKPIT_LIMITS.provider,field+'.provider'),
+    amount:numberOr(raw.amount,field+'.amount',{max:1e9}),
     unit:optionalText(raw.unit,OPS_COCKPIT_LIMITS.unit,field+'.unit'),expiresAt:isoOrNull(raw.expiresAt,field+'.expiresAt'),
-    daysLeft:numberOr(raw.daysLeft,field+'.daysLeft',{min:-3650,max:3650,integer:true}),note:optionalText(raw.note,OPS_COCKPIT_LIMITS.note,field+'.note')};
+    daysLeft:numberOr(raw.daysLeft,field+'.daysLeft',{min:-3650,max:3650,integer:true}),status:raw.status||'unknown',
+    note:optionalText(raw.note,OPS_COCKPIT_LIMITS.note,field+'.note')};
 }
+// 같은 뜻의 두 이름(state · status 같은)에서 하나를 고른다. 둘 다 있으면 앞 이름이 이긴다.
+const either=(raw,a,b)=>raw[a]!==undefined&&raw[a]!==null?raw[a]:raw[b];
 function serverOf(raw,i){
-  const field=`servers[${i}]`;exactKeys(raw,SERVER_KEYS,['id','state'],field);
+  const field=`servers[${i}]`;exactKeys(raw,SERVER_KEYS,['id'],field);
   if(!OPS_COCKPIT_SERVER_IDS.includes(raw.id))invalid(field+'.id');
-  if(!OPS_COCKPIT_SERVER_STATES.includes(raw.state))invalid(field+'.state');
+  const state=either(raw,'state','status');
+  if(!OPS_COCKPIT_SERVER_STATES.includes(state))invalid(field+'.state');
+  for(const key of ['state','status'])if(raw[key]!==undefined&&raw[key]!==null&&!OPS_COCKPIT_SERVER_STATES.includes(raw[key]))invalid(`${field}.${key}`);
   let timers=[];
   if(raw.timers!==undefined){
     if(!Array.isArray(raw.timers)||raw.timers.length>OPS_COCKPIT_LIMITS.timers)invalid(field+'.timers');
@@ -144,10 +168,13 @@ function serverOf(raw,i){
         lastRunAt:isoOrNull(timer.lastRunAt,at+'.lastRunAt'),nextRunAt:isoOrNull(timer.nextRunAt,at+'.nextRunAt')};
     });
   }
-  return {id:raw.id,label:optionalText(raw.label,OPS_COCKPIT_LIMITS.label,field+'.label'),state:raw.state,checkedAt:isoOrNull(raw.checkedAt,field+'.checkedAt'),
-    message:optionalText(raw.message,OPS_COCKPIT_LIMITS.message,field+'.message',{lines:true}),uptimeSec:numberOr(raw.uptimeSec,field+'.uptimeSec',{integer:true}),
+  const message=optionalText(raw.message,OPS_COCKPIT_LIMITS.message,field+'.message',{lines:true}),summary=optionalText(raw.summary,OPS_COCKPIT_LIMITS.message,field+'.summary',{lines:true});
+  const slotsBusy=numberOr(raw.slotsBusy,field+'.slotsBusy',{max:64,integer:true}),busySlots=numberOr(raw.busySlots,field+'.busySlots',{max:64,integer:true});
+  const slotsTotal=numberOr(raw.slotsTotal,field+'.slotsTotal',{max:64,integer:true}),totalSlots=numberOr(raw.totalSlots,field+'.totalSlots',{max:64,integer:true});
+  return {id:raw.id,label:optionalText(raw.label,OPS_COCKPIT_LIMITS.label,field+'.label'),state,checkedAt:isoOrNull(raw.checkedAt,field+'.checkedAt'),
+    message:message||summary,uptimeSec:numberOr(raw.uptimeSec,field+'.uptimeSec',{integer:true}),
     cpuPct:numberOr(raw.cpuPct,field+'.cpuPct',{max:100}),memPct:numberOr(raw.memPct,field+'.memPct',{max:100}),diskPct:numberOr(raw.diskPct,field+'.diskPct',{max:100}),
-    slotsBusy:numberOr(raw.slotsBusy,field+'.slotsBusy',{max:64,integer:true}),slotsTotal:numberOr(raw.slotsTotal,field+'.slotsTotal',{max:64,integer:true}),timers};
+    slotsBusy:slotsBusy??busySlots,slotsTotal:slotsTotal??totalSlots,timers};
 }
 
 // PC가 올린 sync 본문을 읽는다. 민감정보 검사를 먼저 전체에 걸고, 그다음 꼴을 엄격하게 본다.
@@ -161,7 +188,9 @@ export function normalizeOpsCockpitSync(input,{now=Date.now()}={}){
   const generatedMs=instantOf(input.generatedAt);
   if(generatedMs===null||generatedMs>now+OPS_COCKPIT_LIMITS.futureSkewMs)invalid('generatedAt');
   if(input.pullCommands!==undefined&&typeof input.pullCommands!=='boolean')invalid('pullCommands');
-  exactKeys(input.fuel,['providers','expiringCredits'],['providers','expiringCredits'],'fuel');
+  exactKeys(input.fuel,FUEL_KEYS,['providers','expiringCredits'],'fuel');
+  const collectedAt=isoOrNull(input.fuel.collectedAt,'fuel.collectedAt');
+  const creditError=optionalText(input.fuel.creditError,OPS_COCKPIT_LIMITS.note,'fuel.creditError',{lines:true});
   if(!Array.isArray(input.fuel.providers)||input.fuel.providers.length>OPS_COCKPIT_LIMITS.providers)invalid('fuel.providers');
   if(!Array.isArray(input.fuel.expiringCredits)||input.fuel.expiringCredits.length>OPS_COCKPIT_LIMITS.credits)invalid('fuel.expiringCredits');
   if(!Array.isArray(input.servers)||input.servers.length>OPS_COCKPIT_LIMITS.servers)invalid('servers');
@@ -182,7 +211,8 @@ export function normalizeOpsCockpitSync(input,{now=Date.now()}={}){
     });
   }
   return {generatedAt:new Date(generatedMs).toISOString(),generatedMs,pullCommands:input.pullCommands!==false,
-    fuel:{providers:input.fuel.providers.map(providerOf),expiringCredits:input.fuel.expiringCredits.map(creditOf)},servers,commandUpdates};
+    fuel:{providers:input.fuel.providers.map(providerOf),expiringCredits:input.fuel.expiringCredits.map(creditOf),
+      ...(collectedAt?{collectedAt}:{}),...(creditError?{creditError}:{})},servers,commandUpdates};
 }
 
 // 명령 한 건의 지금 상태(만료 계산). 저장하지 않는다.

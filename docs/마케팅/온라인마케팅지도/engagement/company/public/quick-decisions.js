@@ -16,6 +16,9 @@ const QD_SOURCES = [
 ];
 const QD_SOURCE_LABELS = Object.fromEntries(QD_SOURCES.slice(1));
 const QD_BY_SOURCE_KEYS = { 'ops-approvals': 'opsApprovals', 'tip-shares': 'tipShares', collected: 'collected', 'rsi-health': 'rsiHealth' };
+// 서버(quick-decisions.mjs)는 출처를 opsApprovals, tipShares, collected, rsiHealth로 싣는다. 화면 안에서는 위의 짧은 이름으로 맞춘다.
+const QD_SOURCE_FROM_SERVER = Object.fromEntries(Object.entries(QD_BY_SOURCE_KEYS).map(([id, server]) => [server, id]));
+const qdSourceOf = source => QD_SOURCE_FROM_SERVER[source] || String(source || '');
 const QD_FEEDBACK_PLACEHOLDER = '고칠 점을 한 줄로 적어 주세요. 예: 3초 자막이 너무 빨라요';
 
 const qdState = {
@@ -152,7 +155,8 @@ function qdItemKey(item) {
   return String(item?.key || `${item?.source || ''}:${item?.id || ''}`);
 }
 function qdItems() {
-  return qdList(qdState.data?.items).map(qdObj).filter(item => QD_SOURCE_LABELS[item.source] && (item.key || item.id));
+  return qdList(qdState.data?.items).map(qdObj).map(item => (QD_SOURCE_FROM_SERVER[item.source] ? { ...item, source: qdSourceOf(item.source) } : item))
+    .filter(item => QD_SOURCE_LABELS[item.source] && (item.key || item.id));
 }
 // 나중에로 미룬 카드는 미룬 차례대로 덱 맨 뒤에 선다.
 function qdDeck() {
@@ -393,29 +397,22 @@ function qdPaint() {
 }
 
 /* ── 결정 ── */
+// 서버가 카드마다 실어 준 decide({ method, url, ok, no })와 후보별 choices[].body를 그대로 보낸다(쓰기 로직 중복 0건).
+// ok · no · body는 각 출처의 정본 결정 API가 받는 본문 그대로다. 주소는 같은 서버의 /api/ 경로만 받는다.
 function qdRequest(item, decision, { choiceIndex, feedback } = {}) {
-  const payload = qdObj(item.payload);
-  const approve = decision === 'approve';
-  if (item.source === 'ops-approvals') {
-    const body = { id: payload.id ?? item.id, fingerprint: payload.fingerprint ?? item.fingerprint, decision };
-    if (choiceIndex != null) body.choiceIndex = choiceIndex;
-    if (feedback) body.feedback = feedback;
-    return ['/api/ops-approvals/decide', body];
-  }
-  // 공유 팁, 수집 자료, 시스템 제안은 각 화면이 쓰는 정본 결정 경로를 그대로 부른다.
-  if (item.source === 'tip-shares') {
-    const body = { row: payload.row ?? item.row, to: approve ? '적용 중' : '버림' };
-    if (payload.postId != null) body.postId = payload.postId;
-    return ['/api/tip-shares/decision', body];
-  }
-  if (item.source === 'collected') {
-    const section = String(payload.section ?? item.section ?? '');
-    return [`/api/collected/${encodeURIComponent(section)}/decision`, { id: payload.id ?? item.id, status: approve ? '써 볼 것' : '안 씀' }];
-  }
-  if (item.source === 'rsi-health') {
-    return ['/api/rsi-health/decision', { id: payload.id ?? item.id, status: approve ? '승인' : '안 함', expectedDecidedAt: payload.expectedDecidedAt ?? null }];
-  }
-  return null;
+  const decide = qdObj(item.decide);
+  const url = typeof decide.url === 'string' && /^\/api\/[a-z0-9/_%-]+$/i.test(decide.url) ? decide.url : '';
+  if (!url || (decide.method && decide.method !== 'POST')) return null;
+  let body;
+  if (decision === 'choose') {
+    const choice = qdList(item.choices).map(qdObj).find(row => row.index === choiceIndex);
+    body = choice ? choice.body : null;
+  } else body = decision === 'approve' ? decide.ok : decision === 'reject' ? decide.no : null;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  const out = { ...body };
+  // 다시 요청 사유는 운영 승인함 결정만 받는다.
+  if (feedback && item.source === 'ops-approvals' && out.decision === 'reject') out.feedback = String(feedback).slice(0, QD_FEEDBACK_MAX);
+  return [url, out];
 }
 function qdDropItem(item) {
   const key = qdItemKey(item);

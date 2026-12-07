@@ -751,6 +751,126 @@
   line-height: 1.5;
 }
 
+/* 시안 미리보기(2026-12-07): 그림과 영상을 카드 안에서 바로 본다. 세로 9:16 영상도 잘리지 않게 높이를 묶고 contain으로 맞춘다. */
+.ops-approvals .oa-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ops-approvals .oa-preview-title {
+  margin: 0;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.ops-approvals .oa-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.ops-approvals .oa-preview-grid.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ops-approvals .oa-preview-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+
+.ops-approvals .oa-preview-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--ws-line-muted);
+  border-radius: var(--ws-radius-sm);
+  background: #0f1012;
+}
+
+.ops-approvals .oa-preview-img,
+.ops-approvals .oa-preview-video {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: 420px;
+  object-fit: contain;
+  background: #0f1012;
+}
+
+.ops-approvals .oa-preview-cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.ops-approvals .oa-preview-name {
+  min-width: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ops-approvals .oa-preview-zoom {
+  min-height: 36px;
+}
+
+/* 후보 단추 안의 작은 미리보기 */
+.ops-approvals .oa-choice-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #0f1012;
+}
+
+.ops-approvals .oa-choice-img,
+.ops-approvals .oa-choice-video {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 160px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* 크게 보기 창(워크스페이스 공용 창 안) */
+.oa-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.oa-zoom-img {
+  display: block;
+  max-width: 100%;
+  max-height: 78vh;
+  object-fit: contain;
+}
+
+/* 검정 테마: 미리보기 판은 원래 어두운 바탕이라 그대로 두고, 테두리만 밝혀 검정 카드 바탕과 나눈다(바탕색은 검정 색 층이 맡는다) */
+[data-lobby-theme="night"] .ops-approvals .oa-preview-frame {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
 /* 빈 상태 */
 .ops-approvals .oa-empty {
   grid-column: 1 / -1;
@@ -822,6 +942,10 @@
   .ops-approvals .oa-choices { grid-template-columns: minmax(0, 1fr); }
   .ops-approvals .oa-decided .btn { width: 100%; min-height: 44px; }
   .ops-approvals .oa-feedback-actions .btn { flex: 1 1 0; min-height: 44px; }
+  .ops-approvals .oa-preview-grid { grid-template-columns: minmax(0, 1fr); }
+  .ops-approvals .oa-preview-img,
+  .ops-approvals .oa-preview-video { max-height: min(420px, 70vh); }
+  .ops-approvals .oa-preview-zoom { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

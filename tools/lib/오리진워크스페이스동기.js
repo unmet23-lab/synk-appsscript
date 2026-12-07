@@ -7,7 +7,7 @@
  * ackDirectiveIds · actionResults로 두 번째 sync에서 돌려준다(2단계 확정). 회사 서버는 PC 실행기에 직접 닿지 않는다.
  *
  *   스냅샷짓기({ repoRoot, boardDir, clock, ackDirectiveIds, directiveUpdates, actionResults, 생성ms, directivesFile })
- *     → { snapshot, bytes, counts } — 장마다 { id, dept, title, size, status, priority, summary, ownerNote, designFingerprint, updatedAt }
+ *     → { snapshot, bytes, counts } — 장마다 서버 CARD_KEYS 그대로 { id, title, status, dept, size, order, designFingerprint, summary, updatedAt, who }
  *       대표지시.jsonl의 지시 태그(#앞8자)가 판 본문에 보이면 그 장의 상태를 directiveUpdates로 자동 회신한다(A2)
  *   지시로컬기록(directives, { repoRoot, directivesFile, requestFile }) — 대표지시.jsonl · 요청.md를 서로 독립적으로 멱등 기록(GA8)
  *   카드결정반영(actions, { repoRoot, boardDir, actionLogFile, runBoardCli, env }) — approve · hold · revise를 지문 · 상태 재확인 뒤 오리진판.js로 반영(CA5 · GA9)
@@ -136,22 +136,35 @@ function 장읽기(판폴더) {
   return 판.판읽기({ 폴더: 판폴더 });
 }
 
+/**
+ * 회사 서버 origin-board.mjs의 CARD_KEYS와 한 글자도 다르지 않게 맞춘 열쇠(exactKeys라 모르는 열쇠가 하나라도 있으면 sync 전체가 400이다).
+ * 서버가 ownerNote(머리의 유호님 칸)를 받게 되면 여기와 시험의 서버 열쇠 대조가 함께 바뀌어야 한다.
+ */
+const 서버카드키 = Object.freeze(['id', 'title', 'status', 'dept', 'size', 'order', 'designFingerprint', 'summary', 'updatedAt', 'who']);
+const 카드id꼴 = /^[\p{L}\p{N}._-]{1,120}$/u;
+const 지시진행상태들 = Object.freeze(['planned', 'building', 'reviewing', 'done']);
+
 function 카드요약(장) {
   const 판 = 판도구();
   const h = 장.머리 || {};
-  const 차례 = /^[1-9]\d*$/.test(String(h.차례 || '')) ? Number(h.차례) : null;
-  return {
+  const 차례 = /^[1-9]\d*$/.test(String(h.차례 || '')) && Number(h.차례) <= 100000 ? Number(h.차례) : null;
+  const 최근 = [...(장.전체기록 || [])].reverse().find((e) => e && e.누가);
+  const 카드 = {
     id: 한줄(장.id, 120),
-    dept: 부서들.includes(h.부서) ? h.부서 : '전체',
-    title: 한줄(장.제목 || 장.id, 한도.title),
-    size: ['작음', '중간', '큼'].includes(h.크기) ? h.크기 : null,
+    title: 한줄(장.제목 || 장.id, 한도.title) || 한줄(장.id, 120),
     status: 판.상태목록.includes(h.상태) ? h.상태 : null,
-    priority: 차례,
+    dept: 부서들.includes(h.부서) ? h.부서 : '전체',
+    size: ['작음', '중간', '큼'].includes(h.크기) ? h.크기 : '',
+    order: 차례,
+    designFingerprint: String(판.설계지문(장) || '').slice(0, 128),
     summary: 한줄(절글(장, '한 문장'), 한도.summary),
-    ownerNote: 한줄(h.유호님 || '', 한도.ownerNote),
-    designFingerprint: 판.설계지문(장),
-    updatedAt: 장시각(장, 장.경로),
+    updatedAt: 장시각(장, 장.경로) || '',
+    who: 한줄(최근?.누가 || '', 80),
   };
+  // 서버가 받지 않는 장(알 수 없는 상태 · id 꼴)은 sync 전체를 막지 않게 빼고 경고로 남긴다
+  if (!카드.status) throw new Error(`알 수 없는 상태라 올리지 않았어요: ${한줄(h.상태 || '(없음)', 40)}`);
+  if (!카드id꼴.test(카드.id)) throw new Error('장 id 꼴이 서버 규칙과 달라 올리지 않았어요.');
+  return Object.fromEntries(서버카드키.map((k) => [k, 카드[k]]));
 }
 
 /** 대표지시.jsonl의 지시가 판 본문(태그 #앞8자 또는 전체 id)에 보이면 그 장 상태를 지시 진행으로 바꿔 돌려준다(A2) */
@@ -178,7 +191,8 @@ function 지시진행찾기(지시줄들, 장들) {
 }
 
 function 결과정리(x) {
-  if (!x || typeof x.actionId !== 'string' || !액션id꼴.test(x.actionId)) return null;
+  // 서버 actionResults[].actionId는 UUID만 받는다
+  if (!x || typeof x.actionId !== 'string' || !UUID꼴.test(x.actionId)) return null;
   return { actionId: x.actionId, status: 결과상태들.includes(x.status) ? x.status : 'failed', resultNote: 한줄(x.resultNote || '', 한도.resultNote) };
 }
 
@@ -201,9 +215,11 @@ function 스냅샷짓기({ env = process.env, repoRoot, boardDir, directivesFile
   const 합침 = new Map(자동.map((x) => [x.id, x]));
   for (const u of Array.isArray(directiveUpdates) ? directiveUpdates : []) {
     if (!u || !UUID꼴.test(String(u.id || ''))) continue;
-    const status = ['queued', 'synced', 'planned', 'building', 'reviewing', 'done', 'cancelled'].includes(u.status) ? u.status : null;
+    // 서버 sync는 진행 4상태(planned · building · reviewing · done)만 받는다
+    const status = 지시진행상태들.includes(u.status) ? u.status : null;
     if (!status) continue;
-    합침.set(String(u.id).toLowerCase(), { id: String(u.id).toLowerCase(), status, linkedCardId: u.linkedCardId ? 한줄(u.linkedCardId, 120) : null,
+    const 연결 = u.linkedCardId ? 한줄(u.linkedCardId, 120) : '';
+    합침.set(String(u.id).toLowerCase(), { id: String(u.id).toLowerCase(), status, ...(카드id꼴.test(연결) ? { linkedCardId: 연결 } : {}),
       ...(u.resultNote ? { resultNote: 한줄(u.resultNote, 한도.resultNote) } : {}) });
   }
   const ms = Number.isFinite(생성ms) ? 생성ms : new Date(clock()).getTime();
@@ -416,7 +432,9 @@ const 응답요약 = (r) => (r && typeof r === 'object' ? { ok: r.ok === true, s
  *   새 ack · 결과를 상태 파일에 원자 저장 → 두 번째 sync(바뀐 판 + ack + 결과) → finally 로그아웃.
  */
 async function 동기화실행({ env = process.env, repoRoot, boardDir, directivesFile, requestFile, actionLogFile, stateFile, connect, dryRun = true,
-  runBoardCli, clock = () => new Date(), signal, 시간제한ms, logout = !(env || process.env).SYNK_WORKSPACE_SESSION } = {}) {
+  runBoardCli, clock = () => new Date(), signal, 시간제한ms, logout = !(env || process.env).SYNK_WORKSPACE_SESSION, 받기 = true } = {}) {
+  // 받기: false — 판 스냅샷과 밀린 ack · 결과만 올리고 새 지시 · 카드 결정은 받지 않는다(pullPending:false).
+  //   운영 사본처럼 docs/오리진을 고치면 안 되는 저장소에서 부를 때 쓴다(받는 일은 작업본의 tools/오리진워크스페이스동기.js가 한다)
   const 위치 = { env, repoRoot, boardDir, directivesFile };
   const 마감 = Number(시간제한ms) > 0 ? Date.now() + Number(시간제한ms) : null;
   const 중단됨 = () => Boolean(signal?.aborted || (마감 !== null && Date.now() >= 마감));
@@ -441,6 +459,7 @@ async function 동기화실행({ env = process.env, repoRoot, boardDir, directiv
   const 보내기 = async (판상태) => {
     const 판 = 스냅샷짓기({ ...위치, clock, 생성ms: 다음ms(), ackDirectiveIds: 판상태.ackDirectiveIds, actionResults: 판상태.actionResults });
     if (판.tooLarge) throw new Error('오리진 판 스냅샷이 너무 커서 올리지 않았어요.');
+    if (!받기) 판.snapshot.pullPending = false;
     상태쓰기(상태파일, { ...상태읽기(상태파일), lastGeneratedAt: 판.snapshot.generatedAt });
     const r = await ws.post(경로들.sync, 판.snapshot, ...(signal ? [{ signal }] : []));
     return { 판, r };
@@ -462,12 +481,12 @@ async function 동기화실행({ env = process.env, repoRoot, boardDir, directiv
     덜기(첫.판);
     if (중단됨()) return 시간끝('첫 응답 뒤');
     // 지난 회차에 기록하지 못한 지시를 먼저 받고, 이번에 받은 지시는 기록 전에 상태 파일에 남긴다(기록 중 끊겨도 잃지 않게)
-    const 받은지시 = (Array.isArray(첫.r.pendingDirectives) ? 첫.r.pendingDirectives : []).map(지시정리).filter(Boolean);
-    const 지시맵 = new Map(상태읽기(상태파일).retryDirectives.map((x) => [x.directiveId, x]));
+    const 받은지시 = (받기 && Array.isArray(첫.r.pendingDirectives) ? 첫.r.pendingDirectives : []).map(지시정리).filter(Boolean);
+    const 지시맵 = new Map((받기 ? 상태읽기(상태파일).retryDirectives : []).map((x) => [x.directiveId, x]));
     for (const x of 받은지시) 지시맵.set(x.directiveId, x);
     const 지시들 = [...지시맵.values()];
     if (받은지시.length) 상태쓰기(상태파일, { ...상태읽기(상태파일), retryDirectives: 지시들 });
-    const 결정들목록 = Array.isArray(첫.r.pendingCardActions) ? 첫.r.pendingCardActions : [];
+    const 결정들목록 = 받기 && Array.isArray(첫.r.pendingCardActions) ? 첫.r.pendingCardActions : [];
     const 기록 = 지시들.length ? 지시로컬기록(지시들, { env, repoRoot: 자리.저장소, directivesFile: 자리.지시, requestFile: 자리.요청, clock }) : null;
     if (중단됨()) {
       if (기록?.recorded.length) {
@@ -524,5 +543,5 @@ async function 비차단동기화({ env = process.env, 시간제한ms = 10_000, 
 
 module.exports = {
   스냅샷짓기, 지시로컬기록, 카드결정반영, 동기화실행, 비차단동기화, 지시진행찾기, 요청덧붙이기, 요청줄, 지시태그, 상태폴더, 상태읽기,
-  경로들, 한도, 부서들, 우선순위들, 상태바꿈, 누가,
+  경로들, 한도, 부서들, 우선순위들, 상태바꿈, 누가, 서버카드키, 지시진행상태들,
 };

@@ -152,20 +152,10 @@
 }
 
 .ops-cockpit .oc-fuel-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
   margin: 0;
   color: var(--ws-ink-secondary);
   font-size: 13px;
-}
-
-.ops-cockpit .oc-dot-sep {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--ws-ink-muted);
+  line-height: 1.45;
 }
 
 .ops-cockpit .oc-fuel-gauge,
