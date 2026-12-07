@@ -91,18 +91,49 @@ function 멈추기(s, code, now, { resumeAt = null } = {}) {
 }
 function 쉬기(s, now) { s.state = 'idle'; s.job = null; s.slot = null; s.pid = null; s.since = iso(now); }
 
-/** 요청문: 요청문/<일>.md에 카드 규칙을 붙이고 자리 글을 채운다. */
-export function 요청문만들기(job, slot) {
+const 이미수집최대 = 120;
+
+const 한줄 = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n).trim() : '');
+/** known-contest.json → 「- 제목 (주최: … · 회차: … · 공고번호: … · 마감: … · 주소)」 줄들. 새 판(items)을 먼저 읽고 옛 판(titles 문자열 배열)도 읽는다. */
+export function 이미수집줄들(known) {
+  const 원 = Array.isArray(known?.items) ? known.items : Array.isArray(known?.titles) ? known.titles : [];
+  const 줄들 = [];
+  for (const x of 원) {
+    const it = typeof x === 'string' ? { title: x } : x && typeof x === 'object' ? x : null;
+    const title = 한줄(it?.title, 200);
+    if (!title) continue;
+    // 주소는 자르지 않는다(공고번호가 긴 주소 끝에 붙는 게시판이 있다).
+    const org = 한줄(it.org, 120), round = 한줄(it.round, 80), notice = 한줄(it.notice, 80), deadline = 한줄(it.deadline, 20), url = 한줄(it.url, 2048);
+    const 메타 = [org && `주최: ${org}`, round && `회차: ${round}`, notice && `공고번호: ${notice}`, deadline && `마감: ${deadline}`, url].filter(Boolean);
+    줄들.push(`- ${title}${메타.length ? ` (${메타.join(' · ')})` : ''}`);
+    if (줄들.length >= 이미수집최대) break;
+  }
+  return 줄들;
+}
+
+/** 요청문: 요청문/<일>.md에 카드 규칙을 붙이고 자리 글을 채운다.
+ *  뿌리를 주면 공모전(contest) 일에는 선별이 적어 둔 state/known-contest.json의 이미 수집한 공고(제목 · 주최 · 회차 · 공고번호 · 마감 · 공식 주소)를 끝에 붙인다(제미나이 제외). */
+export function 요청문만들기(job, slot, { 뿌리 = null } = {}) {
   let text = fs.readFileSync(path.join(코드자리, job.prompt), 'utf8');
   if (job.who !== 'gemini') text += '\n\n' + fs.readFileSync(path.join(코드자리, '요청문', '_카드규칙.md'), 'utf8');
-  return text
+  text = text
     .replaceAll('{{칸}}', job.section)
     .replaceAll('{{오늘}}', 서울날(slot))
     .replaceAll('{{회차}}', `${서울날(slot)} ${서울때(slot)}`)
     .replaceAll('{{기간시작}}', `${서울날(slot - 3 * 하루)} ${서울때(slot)}`)
     .replaceAll('{{기간끝}}', `${서울날(slot)} ${서울때(slot)}`);
+  if (job.section === 'contest' && job.who !== 'gemini' && 뿌리) {
+    const known = 너그럽게읽기(path.join(뿌리, 'state', 'known-contest.json'), null);
+    const 줄들 = 이미수집줄들(known);
+    if (줄들.length) {
+      text = text.replace(/\s*$/, '') + '\n\n## 이미 수집한 공고 (중복 제외 · 정정 공지는 예외)\n\n'
+        + '제목 · 주최 · 회차 · 공고번호 · 공식 주소가 모두 같은 공고는 중복해서 넣지 말고 새 공고만 찾는다. 제목이 같더라도 주최 · 회차 · 공고번호 · 부문 · 공식 주소 가운데 하나라도 다른 별개 · 다음 회차 공고이거나, '
+        + '이미 수집한 공고라도 공식 게시판에서 마감 연장 · 상금 변경 · 접수 재개 · 취소 같은 정정 공지가 새로 확인된 경우에는 카드로 포함해 바뀐 내용을 적는다.\n\n'
+        + 줄들.join('\n') + '\n';
+    }
+  }
+  return text;
 }
-
 export const gpt계정들 = (설정) => {
   const list = Array.isArray(설정?.gpt?.accounts) ? 설정.gpt.accounts.filter((a) => typeof a === 'string' && /^[a-z0-9-]{2,24}$/.test(a)) : [];
   return list.length ? [...new Set(list)] : ['bake1'];
@@ -244,7 +275,7 @@ async function gpt수집(ctx, s, { job, slot }) {
   const 시작 = now;
   s.state = 'running'; s.job = job.id; s.slot = iso(slot); s.since = iso(시작); s.pid = process.pid;
   상태쓰기(ctx.뿌리, ctx.줄, s);
-  const prompt = 요청문만들기(job, slot);
+  const prompt = 요청문만들기(job, slot, { 뿌리: ctx.뿌리 });
   const { 결과, 계정, 앞몫 } = await GPT돌리기(ctx, s, { 고름, 프롬프트: prompt, 스키마: 카드스키마파일, 시간ms: ctx.옵션.시간ms ?? job.timeoutMin * 분, 문턱값 });
   now = ctx.지금();
   // 이번에는 돌지 않음: 한 번도 부르지 못했다. 회차 기록(runs · history)을 건드리지 않아 회차가 그대로 때가 된 채로 남고,
@@ -355,7 +386,7 @@ async function grok줄(ctx, s) {
   const 시작 = ctx.지금();
   s.state = 'running'; s.job = job.id; s.slot = iso(slot); s.since = iso(시작); s.pid = process.pid;
   상태쓰기(ctx.뿌리, ctx.줄, s);
-  const prompt = 요청문만들기(job, slot);
+  const prompt = 요청문만들기(job, slot, { 뿌리: ctx.뿌리 });
   const 결과 = await grok.그록부르기({ bin: ctx.옵션.grokBin, 홈: ctx.홈, 프롬프트: prompt, 스키마: JSON.parse(fs.readFileSync(카드스키마파일, 'utf8')),
     시간ms: ctx.옵션.시간ms ?? job.timeoutMin * 분, 턴: Number(ctx.설정?.grok?.maxTurns) || grok.그록턴, 지금: ctx.지금 });
   const now = ctx.지금();
@@ -503,7 +534,7 @@ async function muse수집(ctx, s, { job, slot }, 값) {
   const 시작 = now;
   s.state = 'running'; s.job = job.id; s.slot = iso(slot); s.since = iso(시작); s.pid = process.pid;
   상태쓰기(ctx.뿌리, ctx.줄, s);
-  const prompt = 요청문만들기(job, slot);
+  const prompt = 요청문만들기(job, slot, { 뿌리: ctx.뿌리 });
   const { 결과, 계정, 모델막힘 } = await muse돌리기(ctx, s, { 고름, 프롬프트: prompt, 값, 시간ms: ctx.옵션.시간ms ?? job.timeoutMin * 분 });
   now = ctx.지금();
   // 이번에는 돌지 않음(gpt 줄과 같다): 회차 기록을 건드리지 않아 다음 깸(2분 안)이 새 시간으로 같은 회차를 돈다.

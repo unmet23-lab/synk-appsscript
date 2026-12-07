@@ -572,10 +572,33 @@ async function contestAlert(c) {
 async function contestElig(c) {
   // 리포는 읽기만 한다(synk-argon-ultra는 /srv/synk-ops/repo에 쓰지 못한다, GPT GB5). 최신화는 synk-ops 작업들이 한다.
   const m = 보고서합침(c);
-  const r = await 노드(c, 'tools/공모자격.js', ['--보관함', c.p.contest, '--분', '25'], {
-    env: { SYNK_AGY_BIN: c.agyBin, SYNK_AGY_SINGLE_ACCOUNT: '1', SYNK_AGY_SETTINGS: c.agySettings, HOME: c.env.HOME || os.homedir() }, timeoutMs: 35 * 60_000,
+  const r = await 노드(c, 'tools/공모자격.js', ['--보관함', c.p.contest, '--분', '35'], {
+    env: { SYNK_AGY_BIN: c.agyBin, SYNK_AGY_SINGLE_ACCOUNT: '1', SYNK_AGY_SETTINGS: c.agySettings, HOME: c.env.HOME || os.homedir() }, timeoutMs: 42 * 60_000,
   });
-  return 결과로(r, { reports: m });
+  // 공모자격.js는 로그인 · 한도로 일찍 그쳐도 끝 코드 0이다. 마지막 요약 JSON 줄의 stopped를 보고 실패로 남겨 health 경보에 걸리게 한다(12-08 GA6).
+  const elig = 자격요약(r.out);
+  if (r.code === 0 && elig?.stopped === 'login') return 실패로(r, '카본 로그인 오류로 중단(stopped: login)', { reports: m, elig });
+  if (r.code === 0 && elig?.stopped === 'quota' && elig.asked === 0 && (elig.due ?? 0) > 0) {
+    return 실패로(r, '카본 한도 오류로 한 건도 확인하지 못함(stopped: quota)', { reports: m, elig });
+  }
+  return 결과로(r, { reports: m, ...(elig && { elig }) });
+}
+
+/** 공모자격.js 출력에서 마지막 요약 JSON 객체 줄({"due":…}) → 객체 | null. */
+export function 자격요약(out) {
+  const 줄들 = String(out || '').split(/\r?\n/).map((x) => x.trim()).filter((x) => x.startsWith('{') && x.endsWith('}'));
+  for (let i = 줄들.length - 1; i >= 0; i--) {
+    try {
+      const v = JSON.parse(줄들[i]);
+      if (v && typeof v === 'object' && !Array.isArray(v) && 'due' in v) return v;
+    } catch { /* 다음 줄 */ }
+  }
+  return null;
+}
+
+/** 끝 코드는 0이지만 내용상 실패인 실행 → 실패 결과. */
+function 실패로(r, reason, extra = {}) {
+  return { status: 'failed', code: 'STOPPED', error: reason, reason, detail: { tail: 끝줄(r.out, 400), ...extra } };
 }
 
 async function contestMap(c) {

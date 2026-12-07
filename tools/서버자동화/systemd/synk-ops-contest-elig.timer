@@ -1,10 +1,12 @@
-# 공모 응모 자격 확인(카본): KST 06:15 · 13:10 = UTC 21:15:00 · 04:10:00
+# 공모 응모 자격 확인(카본): KST 06:15 · 12:10 · 17:10 · 22:10 = UTC 21:15:00 · 03:10:00 · 08:10:00 · 13:10:00
 [Unit]
 Description=SYNK ops contest-elig timer
 
 [Timer]
 OnCalendar=*-*-* 21:15:00 UTC
-OnCalendar=*-*-* 04:10:00 UTC
+OnCalendar=*-*-* 03:10:00 UTC
+OnCalendar=*-*-* 08:10:00 UTC
+OnCalendar=*-*-* 13:10:00 UTC
 AccuracySec=1min
 Persistent=true
 Unit=synk-ops-contest-elig.service
