@@ -218,19 +218,39 @@ test('고객 CRM · 브랜드 킷 및 통합 관리 허브 화면이 XSS 없이 
   },filmA);
   assert.equal(mismatch,null,'다른 영상으로 확정된 CSV는 영상 A 표에 채워지지 않는다(GB2)');
 
-  // r2 GA9: 금액 없는 크몽 선결제 고객 카드와 상단 요약이 0원 대신 금액 없음으로 표시된다
+  // r2 GA9 / r3 GA6: 금액 없는 크몽 선결제 건이 상단 요약, 개별 목록 카드, 상세 KPI, 프로젝트 카드 각각에서 구분 표시된다
   const unpricedHtml=staffCrmView({
     status:'ready',query:'',filter:'all',selected:'project:km1',
-    clients:[{
-      clientKey:'project:km1',company:'크몽 상점',contactName:'이사장',phone:'010-1111-2222',email:'km@synth.test',
-      brandKit:{},nextFollowUp:{},staffNote:'',
-      stats:{projectCount:1,activeCount:1,deliveredCount:0,totalPaidAmount:0,unpricedPaidCount:1,totalMinBuyers:0},
-      projects:[{id:'km1',title:'크몽 15초',stage:'producing',number:'P-KM1',paidAmount:0,paidUnpriced:true,paidLabel:'금액 없음',minBuyers:0}],
-      canEdit:true,
-    }],
+    clients:[
+      {
+        clientKey:'project:paid1',company:'일반 상점',contactName:'박사장',phone:'010-2222-3333',email:'paid@synth.test',
+        brandKit:{},nextFollowUp:{},staffNote:'',
+        stats:{projectCount:1,activeCount:1,deliveredCount:0,totalPaidAmount:290000,unpricedPaidCount:0,totalMinBuyers:0},
+        projects:[{id:'paid1',title:'일반 15초',stage:'producing',number:'P-100',paidAmount:290000,paidUnpriced:false,paidLabel:'290,000원',minBuyers:0}],
+        canEdit:true,
+      },
+      {
+        clientKey:'project:km1',company:'크몽 상점',contactName:'이사장',phone:'010-1111-2222',email:'km@synth.test',
+        brandKit:{},nextFollowUp:{},staffNote:'',
+        stats:{projectCount:1,activeCount:1,deliveredCount:0,totalPaidAmount:0,unpricedPaidCount:1,totalMinBuyers:0},
+        projects:[{id:'km1',title:'크몽 15초',stage:'producing',number:'P-KM1',paidAmount:0,paidUnpriced:true,paidLabel:'금액 없음',minBuyers:0}],
+        canEdit:true,
+      },
+    ],
   });
-  assert.match(unpricedHtml,/금액 없음/,'r2 GA9: 금액 없는 크몽 선결제 카드에 금액 없음이 표시된다');
-  assert.doesNotMatch(unpricedHtml,/확정 결제 0원/,'r2 GA9: 금액 없는 크몽 선결제가 확정 결제 0원으로 표시되지 않는다');
+  const summaryBlock=(unpricedHtml.match(/<div class="crm-summary">[\s\S]*?<\/div>/)||[])[0]||'';
+  const paidRowBlock=(unpricedHtml.match(/data-crm-pick="project:paid1"[\s\S]*?<\/button>/)||[])[0]||'';
+  const kmRowBlock=(unpricedHtml.match(/data-crm-pick="project:km1"[\s\S]*?<\/button>/)||[])[0]||'';
+  const detailKpiBlock=(unpricedHtml.match(/<div class="crm-detail-kpis">[\s\S]*?<\/div>/)||[])[0]||'';
+  const projCardBlock=(unpricedHtml.match(/<ul class="crm-projs">[\s\S]*?<\/ul>/)||[])[0]||'';
+  assert.match(summaryBlock,/29만원 \(\+금액 없음 1건\)/,'상단 합계에 확정 금액과 금액 없음 건수가 분리 표시된다');
+  assert.match(summaryBlock,/금액 없음 1건 별도/,'상단 합계 보조 설명에 금액 없음 1건 별도 표시된다');
+  assert.match(paidRowBlock,/확정 결제 29만원/,'금액 있는 고객 행은 29만원으로 표시된다');
+  assert.doesNotMatch(paidRowBlock,/금액 없음/,'금액 있는 고객 행에는 금액 없음이 섞이지 않는다');
+  assert.match(kmRowBlock,/확정 결제 금액 없음 \(결제 확인\)/,'금액 없는 고객 행에 금액 없음 (결제 확인)이 표시된다');
+  assert.doesNotMatch(kmRowBlock,/확정 결제 0원/,'금액 없는 고객 행이 확정 결제 0원으로 표시되지 않는다');
+  assert.match(detailKpiBlock,/<b>금액 없음<\/b><small>확정 결제<\/small>/,'상세 KPI에 금액 없음이 표시된다');
+  assert.match(projCardBlock,/금액 없음\(결제 확인\)/,'상세 프로젝트 카드에 금액 없음(결제 확인)이 표시된다');
 
   // FE Fable P1 #2 / P2 #3: package:'ask'이면 금액·수정 횟수를 빈 값으로 두고 a.name·a.facts를 읽는다
   const askDraft=autoDraftDirection({title:'제목 폴백',studio:{request:{answers:{package:'ask',name:'수제 그릭요거트',facts:'무첨가 48시간 유청 분리',oneThing:'꾸덕한 식감'}}}});

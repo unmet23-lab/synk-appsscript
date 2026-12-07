@@ -461,13 +461,13 @@ function addonsDeskBlock(r){
       ${item.note?`<p class="rd-addon-note">손님 메모: ${esc(item.note)}</p>`:''}
       ${storeHref?`<p class="rd-addon-note">가게 주소: <a href="${esc(storeHref)}" target="_blank" rel="noopener noreferrer">${esc(storeHref)}</a></p>`:''}
       ${item.staffNote?`<p class="rd-addon-note">지금 안내 메모: ${esc(item.staffNote)}</p>`:''}
-      ${edit&&!['done','closed'].includes(item.status)?`<form class="rd-addon-form" data-form="desk-addon-update" data-id="${esc(item.id)}">
-        <label class="rd-field">${item.status==='sent'?'진행 상태 (현재: 요청 도착 · 저장 시 아래 상태로 바뀜)':'진행 상태'}<select name="status">${statuses.map(([val,label])=>`<option value="${val}"${(item.status===val||(item.status==='sent'&&val==='reviewing'))?' selected':''}>${esc(label)}</option>`).join('')}</select></label>
+      ${edit&&!['done','closed'].includes(item.status)?(()=>{const itemStatuses=(item.status==='active'||item.startedAt)?statuses.filter(([val])=>val!=='reviewing'&&val!=='quoted'):statuses;return `<form class="rd-addon-form" data-form="desk-addon-update" data-id="${esc(item.id)}">
+        <label class="rd-field">${item.status==='sent'?'진행 상태 (현재: 요청 도착 · 저장 시 아래 상태로 바뀜)':'진행 상태'}<select name="status">${itemStatuses.map(([val,label])=>`<option value="${val}"${(item.status===val||(item.status==='sent'&&val==='reviewing'))?' selected':''}>${esc(label)}</option>`).join('')}</select></label>
         ${item.addonId==='sales-tracking'?`<label class="rd-field">안내 금액<input type="text" value="무료 기본 포함" disabled><input type="hidden" name="amount" value="0"></label>`:`<label class="rd-field">안내 금액(원 · 무료는 0 · 비우면 금액 지움)<input type="text" inputmode="numeric" name="amount" value="${Number.isSafeInteger(item.amount)?esc(String(item.amount)):''}" placeholder="예: 0 또는 150000" maxlength="12"></label>`}
         <label class="rd-field rd-addon-wide">손님에게 보일 안내 메모 (최대 500자)<textarea name="staffNote" rows="2" maxlength="500" placeholder="진행 일정이나 준비하실 내용을 적어 주세요.">${esc(item.staffNote||'')}</textarea></label>
         ${english?`<label class="rd-field rd-addon-wide">손님에게 보일 안내 메모 · 영어 (최대 1000자)<textarea name="staffNoteTr" rows="2" maxlength="1000" lang="en">${esc(said[`addon:${item.id}:staffNote`]?.text||'')}</textarea></label>`:''}
         <div class="rd-addon-acts"><button type="submit" class="rd-send" data-mutate>상태 · 안내 저장</button></div>
-      </form>`:''}
+      </form>`;} )():''}
     </article>`;
   };
   return `<section class="rd-addons" aria-label="마케팅 추가 서비스 요청">

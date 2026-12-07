@@ -417,7 +417,7 @@ function marketingEntry(s){
 }
 // 마케팅 성과 칸: 화면 모듈(marketing-view.mjs)은 처음 열 때 app.mjs가 불러 s.marketingView로 둔다. 오기 전에는 기다림 한 줄.
 function marketingRoom(s){
-  const m=s.marketing,body=s.marketingView?s.marketingView({...m,canUpload:s.mode==='customer'&&!s.demo&&!s.example},{failed:!!s.marketingViewFailed}):s.marketingViewFailed?`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><h1 class="sx-display" data-room-title>${esc(t('리포트를 불러오지 못했어요'))}</h1><p class="sx-body">${esc(t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><button type="button" class="sx-go is-solid" data-mk-do="retry"><span>${esc(t('다시 불러오기'))}</span>${arrow}</button></div>`:`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><p class="sx-small sx-mk-wait" role="status">${esc(t('리포트를 불러오고 있어요.'))}</p></div>`;
+  const m=s.marketing,body=s.marketingView?s.marketingView({...m,canUpload:s.mode==='customer'&&!s.demo&&!s.example&&m.wantedUpload===true},{failed:!!s.marketingViewFailed}):s.marketingViewFailed?`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><h1 class="sx-display" data-room-title>${esc(t('리포트를 불러오지 못했어요'))}</h1><p class="sx-body">${esc(t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><button type="button" class="sx-go is-solid" data-mk-do="retry"><span>${esc(t('다시 불러오기'))}</span>${arrow}</button></div>`:`<div class="sx-mk-page"><p class="sx-kicker">${esc(t('마케팅 성과'))}</p><p class="sx-small sx-mk-wait" role="status">${esc(t('리포트를 불러오고 있어요.'))}</p></div>`;
   return `<div class="sx-shell sx-room sx-mk" data-mode="customer" data-tab="marketing" data-state="marketing">${body}${journalOf(s,'drawer',{tab:'marketing'})}</div>`;
 }
 // 담당자 이름은 서버가 언어에 맞게 내려준다. 이름이 없을 때의 「담당자」만 화면 글이다.

@@ -875,7 +875,7 @@ main.addEventListener('change',event=>{
 });
 // 고객 10초 판매 통계 파일(CSV · TSV · PNG · JPG) 올리기(2026-12-07).
 main.addEventListener('change',async event=>{
-  const input=event.target?.closest?.('[data-mk-upload]'),m=marketingNow();if(!input||!m||!roomCustomer()||demo)return;
+  const input=event.target?.closest?.('[data-mk-upload]'),m=marketingNow();if(!input||!m||!m.wantedUpload||!roomCustomer()||demo)return;
   const file=input.files?.[0];input.value='';if(!file||m.uploading||busy)return;
   const lower=String(file.name||'').toLowerCase();
   const isImage=['image/png','image/jpeg'].includes(file.type)||/\.(png|jpe?g)$/.test(lower);
@@ -1130,11 +1130,11 @@ main.addEventListener('click',event=>{
       const next=h.applySalesUploadToDraft(snapDraft,up,film);
       if(!next){notice('이 파일에서 선택한 영상의 숫자를 자동으로 읽지 못했어요.');return;}
       d.drafts[snapRunKey]=next;d.draft=next;if(d.sentRun===snapRunKey)d.sentRun='';d.sendError='';
-      render();patchResults(d);notice('손님이 올린 CSV 숫자를 표에 채웠어요. 아래 맞춰 보기를 확인해 주세요.');
+      render();patchResults(d);notice('손님이 올린 CSV 숫자를 표에 채웠어요. 파일의 기간이 이 달과 맞는지와 아래 맞춰 보기를 확인해 주세요.');
     },()=>notice('도구를 불러오지 못했어요. 새로 고쳐 주세요.'));
     if(!up.parsedDraft?.matchedFilm){
       confirmAction=async()=>{closeDialog();await applyNow();};
-      openDialog('confirm',{title:`「${film.title}」 표에 이 CSV를 채울까요?`,text:'이 파일에는 영상 구분값(nt_source)이 없어 어느 영상의 통계인지 자동으로 확정할 수 없어요. 선택한 영상이 맞을 때만 채워 주세요.',button:'표에 채우기'});
+      openDialog('confirm',{title:`「${film.title}」 표에 이 CSV를 채울까요?`,text:'이 파일에는 영상 구분값(nt_source)이 없어 어느 영상의 통계인지 자동으로 확정할 수 없어요. 선택한 영상과 파일의 기간이 이 달과 맞을 때만 채워 주세요.',button:'표에 채우기'});
       return;
     }
     void applyNow();
@@ -1295,11 +1295,11 @@ main.addEventListener('click',event=>{
       const next=h.applySalesUploadToDraft(snapDraft,up,film);
       if(!next){notice('이 파일에서 선택한 영상의 숫자를 자동으로 읽지 못했어요.');return;}
       const dk=`${snapMonth}|${snapSel}`;b.drafts[dk]=next;b.draft=next;b.edited[dk]=true;if(b.sentKey===dk)b.sentKey='';b.sendError='';
-      renderBoard();notice('손님이 올린 CSV 숫자를 표에 채웠어요. 확인 후 올려 주세요.');
+      renderBoard();notice('손님이 올린 CSV 숫자를 표에 채웠어요. 파일의 기간이 이 달과 맞는지 확인한 뒤 올려 주세요.');
     },()=>notice('도구를 불러오지 못했어요. 새로 고쳐 주세요.'));
     if(!up.parsedDraft?.matchedFilm){
       confirmAction=async()=>{closeDialog();await applyNow();};
-      openDialog('confirm',{title:`「${film.title}」 표에 이 CSV를 채울까요?`,text:'이 파일에는 영상 구분값(nt_source)이 없어 어느 영상의 통계인지 자동으로 확정할 수 없어요. 선택한 영상이 맞을 때만 채워 주세요.',button:'표에 채우기'});
+      openDialog('confirm',{title:`「${film.title}」 표에 이 CSV를 채울까요?`,text:'이 파일에는 영상 구분값(nt_source)이 없어 어느 영상의 통계인지 자동으로 확정할 수 없어요. 선택한 영상과 파일의 기간이 이 달과 맞을 때만 채워 주세요.',button:'표에 채우기'});
       return;
     }
     void applyNow();
@@ -2065,18 +2065,18 @@ document.addEventListener('click',async event=>{
       if(!form.isConnected||!dialog.open||s.project?.id!==snapProjId)return;
       const draft=h.autoDraftDirection(s.project);
       let filled=0,kept=0;
-      const put=(name,val)=>{
+      const put=(name,val,{countKept=true}={})=>{
         const el=form.elements[name];if(!el||val===''||val===undefined||val===null)return;
         const before=snapValues.get(name)||'';
         if(typeof el.length==='number'&&!el.tagName){
           const radios=[...el],cur=radios.find(r=>r.checked)?.value||'';
-          if(cur||cur!==before){kept++;return;}
+          if(cur||cur!==before){if(countKept)kept++;return;}
           const hit=radios.find(r=>r.value===String(val));
           if(hit){hit.checked=true;hit.dispatchEvent(new Event('change',{bubbles:true}));filled++;}
           return;
         }
         const cur=String(el.value||'');
-        if(cur.trim()||cur!==before){kept++;return;}
+        if(cur.trim()||cur!==before){if(countKept)kept++;return;}
         el.value=String(val);el.dispatchEvent(new Event('input',{bubbles:true}));filled++;
       };
       put('lead',draft.lead);
@@ -2086,9 +2086,9 @@ document.addEventListener('click',async event=>{
         put('flow'+i,(opt.flow||[]).map(line=>`${line.at} ${line.text}`).join('\n'));
         put('why'+i,opt.why);
       });
-      if(draft.modelId&&form.elements.modelId)put('modelId',draft.modelId);
-      if(draft.price)put('price',draft.price);
-      if(draft.revisions!==''&&draft.revisions!==undefined)put('revisions',draft.revisions);
+      if(draft.modelId&&form.elements.modelId)put('modelId',draft.modelId,{countKept:false});
+      if(draft.price)put('price',draft.price,{countKept:false});
+      if(draft.revisions!==''&&draft.revisions!==undefined)put('revisions',draft.revisions,{countKept:false});
       const priceNote=draft.priceBlank?' 금액과 수정 횟수는 직접 적어 주세요.':'';
       notice(!filled?'이미 모든 칸에 내용이 채워져 있어 그대로 두었어요.':kept?`비어 있는 칸에만 방향 초안을 채웠어요. 기존에 적으신 내용은 그대로 두었어요.${priceNote}`:`의뢰서 내용을 바탕으로 방향 두 안 초안을 채웠어요.${priceNote||' 표현을 다듬어 보내 주세요.'}`);
     },()=>notice('도구를 불러오지 못했어요. 새로 고쳐 주세요.'));
@@ -2096,7 +2096,7 @@ document.addEventListener('click',async event=>{
   }
   // i18n-skip-end
   if(action==='desk-pay-request'||action==='desk-pay-confirm'||action==='desk-pay-cancel'){const model=deskModel(s.project)||{},guided=!!model.paymentGuide,kst=new Date(Date.now()+9*3600000),today=kst.toISOString().slice(0,10);if(model.payDays)kst.setUTCDate(kst.getUTCDate()+model.payDays);let defaultGuide='';if(guided&&action==='desk-pay-request'){const stamp=projectStamp();try{const ops=await request('/api/pulse/ops-settings');if(!current(stamp))return;s.opsSettings=ops;defaultGuide=ops?.bankGuide?.formatted||'';}catch{if(!current(stamp))return;defaultGuide='';notice('최신 기본 입금 계좌를 불러오지 못해 자동 채우기를 건너뛰었어요. 직접 입력해 주세요.');}}openDialog(action,{number:model.number,amount:model.payAmount,...(guided?{guided:true,paidOn:today,payDays:model.payDays||0,dueDate:''}:{dueDate:model.payDays?kst.toISOString().slice(0,10):''}),...(guided&&action==='desk-pay-request'?{...trOf(),defaultGuide,...(model.payment?.status==='requested'&&typeof model.payment.guide==='string'&&model.payment.guide.trim()?{guide:model.payment.guide}:{})}:{}),...(model.photo?{photo:true}:{}),...(model.seat&&action==='desk-pay-request'?{seatWarn:model.payment?.status==='requested'?(!guided||typeof model.payment.guide==='string'&&model.payment.guide.trim()?`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 결제 안내는 이미 남겼어요. 다시 적어도 자리 수를 넘겨 받아요.`:`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 손님 방에는 「결제 안내를 준비하고 있어요」가 떠 있어요. 받는 계좌를 적어 보내면 자리 수를 넘겨 받아요.`):`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 손님 화면에는 「결제 안내는 ${model.seat.when} 드려요」 줄이 떠 있어요. 그래도 보내면 자리 수를 넘겨 받아요.`}:model.seat&&action==='desk-pay-confirm'?{seatWarn:`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 결제를 확인하면 자리 수를 넘겨 제작을 시작해요.`}:{}),...(action==='desk-pay-confirm'&&s.project?.studio?.request?.paymentLedger?{ledger:true,requested:Number.isSafeInteger(s.project.studio.request.payment?.amount)&&s.project.studio.request.payment.status==='requested'?s.project.studio.request.payment.amount:null,...(Array.isArray(s.project.studio.request.paymentAmounts)&&s.project.studio.request.paymentAmounts.length>1&&s.project.studio.request.paymentAmounts.every(Number.isSafeInteger)?{amounts:s.project.studio.request.paymentAmounts}:{})}:{})});return;} // i18n-skip
-  if(action==='desk-ask'){const model=deskModel(s.project);const lines=(model?.checks||[]).filter(item=>!item.ok).map(item=>{const label=String(item.label||'').trim(),note=String(item.note||'').trim();if(/없어요$/.test(label))return `${label.replace(/[이가]? ?없어요$/,'').trim()} — ${note||'장면 구성에 꼭 필요해서 미리 받아 두고 싶어요.'}`;if(label.includes('사실 확인'))return `${label} — ${note||'화면에 그대로 들어갈 문구라 확정 여부를 확인해 주세요.'}`;return '';}).filter(Boolean).slice(0,6).join('\n');openDialog('desk-ask',{...trOf(),suggested:lines});return;} // i18n-skip
+  if(action==='desk-ask'){const model=deskModel(s.project);const lines=(model?.checks||[]).filter(item=>!item.ok).map(item=>{const label=String(item.label||'').trim();if(/없어요$/.test(label))return `${label.replace(/[이가]? ?없어요$/,'').trim()} — 장면 구성에 꼭 필요해서 미리 받아 두고 싶어요.`;if(label.includes('사실 확인'))return `${label} — 화면에 그대로 들어갈 문구라 확정 여부를 확인해 주세요.`;return '';}).filter(Boolean).slice(0,6).join('\n');openDialog('desk-ask',{...trOf(),suggested:lines});return;} // i18n-skip
   if(action==='desk-direction'){const r=s.project.studio?.request||{},prepaidDue=r.payment?.status==='confirmed'&&r.payment.prepaid===true&&r.payment.dueDate?r.payment.dueDate:'',d=r.directionProposal,a=r.answers||{},pkg=PACKAGES.find(item=>item.id===a.package),today=new Date(Date.now()+9*3600000);today.setUTCDate(today.getUTCDate()+(pkg?.days||14));const models=[...CASTING_MODELS].sort((x,y)=>Number(MODEL_LINES[y.id]?.fits?.includes(a.kind)||0)-Number(MODEL_LINES[x.id]?.fits?.includes(a.kind)||0));openDialog('desk-direction',{...trOf(),bold:a.bold||'',...(d?.status==='open'?{lead:d.lead,options:d.options,modelId:d.modelId,price:d.price,dueDate:prepaidDue||d.dueDate,revisions:d.revisions,round:d.round}:{round:d?.status==='declined'?d.round+1:1,prior:d?.status==='declined'?{names:d.options.map(o=>o.name),answer:d.answer}:null,modelId:a.models?.[0]||r.modelProposal?.modelId||'',price:(pkg?.price||0)*10000||'',dueDate:prepaidDue||(s.project.seat&&pkg?.days?'':today.toISOString().slice(0,10)),revisions:pkg?.revisions??3}),...deskNoModel(a,s.project.studio?.strategy?.data?.castingSelection),...(s.project.seat&&pkg?.days?{seatUndated:true,seat:`제작 자리가 차 있어요(${seatCount(s.project)}). 받으실 날을 비우고 보내면 손님에게 「결제한 날부터 ${pkg.days}일 · 결제 안내는 자리가 나는 대로」로 보여요. 날짜를 적으면 그 날로 약속해요.`}:s.project.seat?{seat:`제작 자리가 차 있어요(${seatCount(s.project)}). 이 구성은 기간이 정해져 있지 않아 받으실 날을 꼭 적어 주세요.`}:{}),models,assets:s.project.studio?.assets||[]});return;} // i18n-skip
   if(action==='desk-settle'){const d=s.project.studio?.request?.directionProposal;openDialog('desk-settle',{options:d?.options||[]});return;}
   if(action==='desk-propose'){openDialog('desk-propose',{...trOf(),kind:s.project.studio?.request?.answers?.kind||'',modelId:s.project.studio?.request?.modelProposal?.modelId||''});return;}

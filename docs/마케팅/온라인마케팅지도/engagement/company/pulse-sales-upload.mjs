@@ -24,11 +24,19 @@ const VALID_STATUS=new Set(['pending','applied','dismissed']);
 const SUMMARY_RE=/^(전체|합계|총계|소계|total|all|summary)$/i;
 const NT_SUMMARY_RE=/^(전체|합계|총계|소계|total|summary)$/i;
 const SUMMARY_LIKE=/(전체|합계|총계|소계|total|summary)/i;
-const PARSER_VERSION='v5';
-// 모든 '...당'(방문당·클릭당·구매자당·상담당·1인당 등), '1개 기준'/'1명 기준' 단가·비율·취소·비교·부분집단(신규·재구매·기존·회원·모바일·기기 등) 열 배제(GA1/GA3/GA6/GA9/GB4/r2 A1·GA1·GA12)
+const PARSER_VERSION='v6';
+// 모든 '...당'(방문당·클릭당·구매자당·상담당·1인당 등), '1개 기준'/'1명 기준' 단가·비율·취소·비교·부분집단(신규·재구매·기존·회원·모바일·기기 등) 열 배제(이중 안전망)
 const DENY_COL=/(?:[가-힣a-z0-9]당|\d+[가-힣a-z]*기준|평균|비율|율|전환|취소|환불|반품|단가|\+\d+일|이전|비교|증감|전일|전월|대비|신규|재구매|기존|첫구매|첫결제|재방문|이탈|비회원|회원|모바일|기기|pc전용|앱전용|웹전용|per|avg|rate|ratio|cancel|refund|return|new|returning|repeat|first|member|mobile|device)/;
-const SAFE_DANG_PREFIX=/(?:^|[\s()[\]_-])(?:해당(?=기간|분기|반기|연|년|월|주|일|[\s()[\]_-]|$)|담당자?(?=[\s()[\]_-]|$))/gi;
-const DIMENSION_COL=/(일자|날짜|기간|^월$|월별|월간|년월|기준월|집계월|기준일|집계일|주차|주간|연월|연도|년도|분기|date|period|month|week|year|quarter|기기|device|^pc$|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|시간대|요일)/;
+const SAFE_DANG_PREFIX=/(?:^|[\s()[\]_-])(?:해당(?=기간|분기|반기|연도|년도|연|년|월|주|일|[\s()[\]_-]|$)|담당자?(?=[\s()[\]_-]|$))/gi;
+// 비실적 차원 열(일자·집계기간·해당기간/분기/월/연도·월·기기·nt_detail 등) 전면 차단(설계 검토 2026-12-07)
+const DIMENSION_COL=/(일자|날짜|기간|^월$|월별|월간|년월|기준월|집계월|기준일|집계일|주차|주간|연월|연도|년도|분기|해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)|date|period|month|week|year|quarter|기기|device|^pc$|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|시간대|요일)/;
+// 실적 열 화이트리스트 허용 수식어(접두·접미 한 겹씩 제거 후 정확 일치만 채택 — 설계 검토 2026-12-07)
+const METRIC_PREFIX=/^(?:총|전체|합계|해당(?:기간|분기|반기|연도|년도|연|년|월|주|일))/;
+const METRIC_SUFFIX=/(?:해당(?:기간|분기|반기|연도|년도|연|년|월|주|일)|합계|원|krw|명|건|개)$/;
+const BUYER_EXACT=new Set(['결제고객수','결제자수','구매고객수','구매자수','buyers']);
+const ITEM_EXACT=new Set(['상품결제건수','결제상품수','결제건수','구매건수','주문건수','items']);
+const AMOUNT_EXACT=new Set(['판매금액','결제금액','매출액','주문금액','amount']);
+const METRIC_STEMS=[...BUYER_EXACT,...ITEM_EXACT,...AMOUNT_EXACT].filter(w=>!/^[a-z]+$/.test(w));
 const STRICT_NUM_RE=/^₩?(?:\d{1,3}(?:,\d{3})+|\d{1,12})(?:원|명|개|건)?$/;
 const NBSP_NUM_RE=/^₩?(\d{1,3}(?:[\u00A0\u202F]\d{3})+)(?:원|명|개|건)?$/;
 
@@ -117,11 +125,29 @@ function parseCellNumber(raw){
 }
 
 function normalizeHeader(cell){
-  return String(cell||'').toLowerCase().replace(/[\s()[\]_-]+/g,'');
+  return String(cell||'').normalize('NFKC').toLowerCase().replace(/[\s()[\]_-]+/g,'');
 }
 function isDeniedHeader(rawCell){
-  const stripped=String(rawCell||'').replace(SAFE_DANG_PREFIX,' ');
+  const stripped=String(rawCell||'').normalize('NFKC').replace(SAFE_DANG_PREFIX,' ');
   return DENY_COL.test(normalizeHeader(stripped));
+}
+// 화이트리스트 수식어 제거 후 정확 일치 판정(설계 검토 필수 #1: 일치 먼저 보고 한 겹씩 벗김 · 친척 열은 후보에서 제외)
+function matchesMetricExact(h,exactSet){
+  let cur=h;
+  for(let step=0;step<4;step++){
+    if(exactSet.has(cur))return true;
+    const next=cur.replace(METRIC_PREFIX,'').replace(METRIC_SUFFIX,'');
+    if(next===cur||!next)break;
+    cur=next;
+  }
+  return exactSet.has(cur);
+}
+// 실적 열 선택 규칙(설계 검토 필수 #1): 화이트리스트 정확 일치 후보 1개면 채택, 2개 이상이면 AMBIGUOUS, 0개면 미발견(친척 열 무시).
+function pickMetricColumn(norm,rawRow,used,exactSet){
+  const hits=norm.flatMap((h,i)=>!used.has(i)&&!isDeniedHeader(rawRow[i])&&matchesMetricExact(h,exactSet)?[i]:[]);
+  if(hits.length===1){used.add(hits[0]);return hits[0];}
+  if(hits.length>1)return AMBIGUOUS;
+  return -1;
 }
 
 // 1단계: 우선순위 티어별(정확 일치 → 부분 일치) 열 선택 + 단가·취소·비율 열 배제 + 복수 후보 거부(H-1~H-4, GA2, GA3, GA6)
@@ -157,27 +183,22 @@ function findColumns(rows){
     const rawRow=rows[i];
     const norm=rawRow.map(normalizeHeader);
     const used=new Set();
-    const buyers=pickColumn(norm,rawRow,used,
-      [{exact:['결제고객수','결제자수','구매고객수','구매자수','buyers'],alias:['결제고객수','결제자수','구매고객수','구매자수']}],
-      {strictUnique:true},
-    ).index;
-    const items=pickColumn(norm,rawRow,used,
-      [{exact:['상품결제건수','결제상품수','결제건수','구매건수','주문건수','items'],alias:['상품결제건수','결제상품수','결제건수','구매건수','주문건수']}],
-      {strictUnique:true},
-    ).index;
-    const amount=pickColumn(norm,rawRow,used,
-      [{exact:['판매금액','결제금액','매출액','주문금액','amount'],alias:['판매금액','결제금액','매출액','주문금액']}],
-      {strictUnique:true},
-    ).index;
+    const buyers=pickMetricColumn(norm,rawRow,used,BUYER_EXACT);
+    const items=pickMetricColumn(norm,rawRow,used,ITEM_EXACT);
+    const amount=pickMetricColumn(norm,rawRow,used,AMOUNT_EXACT);
     if(buyers===AMBIGUOUS||items===AMBIGUOUS||amount===AMBIGUOUS){
       return {error:'같은 의미의 실적 열(예: 기간 비교 리포트)이 여러 개라 자동 채우기를 멈췄어요. 단일 기간 리포트로 내보내거나 원본 파일을 확인해 주세요.'};
     }
     if(buyers<0||items<0||amount<0)continue;
-    // 차원 열(일자·집계기간·월·기기·nt_detail·nt_keyword 등)이 있는 리포트는 중복 계산을 막기 위해 자동 채우기 거부(H-3/GB5/r2 A1·GA1·GA13).
-    // 실적 열 자체의 허용 전체 기간 접두어('해당기간'·'해당분기' 등)만 벗겨내고 모든 열을 검사해 '모바일 판매금액' 같은 기기 한정 실적 열을 놓치지 않는다.
-    if(norm.some(h=>DIMENSION_COL.test(h.replace(/해당(?:기간|분기|반기|연|년|월|주|일)/g,'')))){
+    // 차원 열 검사(설계 검토 필수 #2): 선택된 실적 3열(화이트리스트 검증 통과)만 건너뛰고 모든 비실적 열을 원형 그대로 검사한다.
+    const metricSet=new Set([buyers,items,amount]);
+    if(norm.some((h,i)=>!metricSet.has(i)&&DIMENSION_COL.test(h))){
       return {error:'일자·기간·기기·세부(nt_detail) 등으로 나뉜 리포트는 중복 계산을 막기 위해 자동으로 채우지 않아요. 기간 합계 리포트로 내보내거나 원본 파일을 확인해 입력해 주세요.'};
     }
+    // 친척 실적 열('채널별 판매금액' 등)은 소스·매체 열로 오인되지 않게 used에 먼저 등록한다(설계 검토 필수 #2).
+    norm.forEach((h,i)=>{
+      if(!used.has(i)&&METRIC_STEMS.some(w=>h.includes(w)))used.add(i);
+    });
     // 티어별 우선순위: 전용 소스(tier 0~1: nt) → 일반 유입경로/채널(tier 2: generic)(GA2/GA13/GA18/GA19)
     const srcPick=pickColumn(norm,rawRow,used,[
       {exact:['ntsource','사용자정의소스'],alias:['ntsource','사용자정의소스']},
@@ -228,14 +249,17 @@ function chooseDelimiterAndGrid(cleaned){
 function parseSourceMedium(raw,{hasSeparateMedium=false,knownFilmSources=null,hasFilms=false}={}){
   const text=String(raw||'').trim();
   if(!text)return {ok:true,source:'',medium:'',explicitParam:false};
-  const paramPairs=[...text.matchAll(/(?:^|[?&#\s/])([^?&#\s/=]+)=([^&#\s]*)/g)];
+  const paramPairs=[...text.matchAll(/(?:^|[?&#\s/])([^?&#\s/=]+)=([^?&#\s]*)/g)];
   const sVals=[],mVals=[];
   let sawParamError=false;
-  for(const [,rawKey,rawVal] of paramPairs){
+  for(const match of paramPairs){
+    const rawKey=match[1],rawVal=match[2];
+    const nextCh=text[match.index+match[0].length]||'';
     let decodedKey='',decodedVal='';
     try{
       decodedKey=decodeURIComponent(rawKey).trim().toLowerCase();
       if(decodedKey!=='nt_source'&&decodedKey!=='nt_medium')continue;
+      if(nextCh==='?'){sawParamError=true;continue;}
       decodedVal=decodeURIComponent(rawVal).trim().toLowerCase();
     }catch{
       if(/^nt(?:_|%5f)(?:source|medium)$/i.test(rawKey))sawParamError=true;
@@ -487,7 +511,7 @@ export function parseSalesStatsText(rawText,{links=null}={}){
   const skippedEmptyRows=[];
   const stripUrlAndNtParams=tok=>String(tok||'')
     .replace(/https?:\/\/\S+/gi,' ')
-    .replace(/(?:^|[?&#\s/])nt_(?:source|medium)=[^&#\s,]+/gi,' ')
+    .replace(/(?:^|[?&#\s/])nt(?:_|%5f)(?:source|medium)=[^?&#\s,]+/gi,' ')
     .trim();
   for(const line of grid.slice(cols.headerIndex+1)){
     // T-1: 헤더 칸 수를 초과하는 행(따옴표 없는 천 단위 쉼표 등) 즉시 거부

@@ -61,15 +61,23 @@ export function derivedCrmFields(row){
   const rawContact=typeof row?.contact==='string'?row.contact.trim():'';
   const emailFromRow=(rawContact.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)||[])[0]||'';
   const contactNoEmail=emailFromRow?rawContact.replace(emailFromRow,''):rawContact;
-  const phoneStrict=(contactNoEmail.match(/(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]?\d{3,4}[\s.-]?\d{4}/)||[])[0]?.trim()||'';
-  const phoneFallback=(contactNoEmail.match(/(?:\+?[\d(][\d\s().-]{7,18}\d)/)||[])[0]?.trim()||'';
-  const phoneFromRow=phoneStrict||(phoneFallback.replace(/\D/g,'').length>=8?phoneFallback:'');
+  // 국제번호(+국가코드)를 먼저 추출하고, '+'로 시작한 숫자 덩어리는 국내·fallback 탐색에서 제외해 '+82'·'+44' 잘림을 원천 차단한다(설계 검토 필수 #4).
+  const validPhoneDigits=s=>{const n=s.replace(/\D/g,'').length;return n>=8&&n<=15;};
+  const intlRaw=(contactNoEmail.match(/(?<![+\d])(?:\(\+\d{1,3}\)|\+\d{1,3})(?:[\s.-]*(?:\(\d{1,4}\)|\d{1,7})){1,6}(?![\s.-]*\d)/)||[])[0]?.trim()||'';
+  const phoneIntl=validPhoneDigits(intlRaw)?intlRaw:'';
+  const noPlusRuns=contactNoEmail.replace(/(?:\(\+\d{1,3}\)|\+\d{1,3})(?:[\s().-]*\d+)+/g,' ');
+  const domesticRaw=(noPlusRuns.match(/(?<![+\d])(?:\d{1,3}[\s.-]+)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]?\d{3,4}[\s.-]?\d{4}(?!\d)/)||[])[0]?.trim()||'';
+  const fallbackRaw=(noPlusRuns.match(/(?<![+\d])[\d(][\d\s().-]{7,18}\d(?!\d)/)||[])[0]?.trim()||'';
+  const phoneFromRow=phoneIntl||(validPhoneDigits(domesticRaw)?domesticRaw:'')||(validPhoneDigits(fallbackRaw)?fallbackRaw:'');
   let nameFromRow='';
   if(!req.contactName&&rawContact){
     const cleaned=rawContact
       .replace(emailFromRow,'')
       .replace(phoneFromRow,'')
+      .replace(/(?:\(\+\d{1,3}\)|\+\d{1,3})(?:[\s().-]*\d+)+/g,' ')
+      .replace(/(?<![가-힣a-z])[\d(][\d\s().-]{5,}\d/gi,' ')
       .replace(/[·|/,()]+/g,' ')
+      .replace(/\s+/g,' ')
       .trim();
     if(cleaned&&cleaned.length<=40)nameFromRow=cleaned;
   }

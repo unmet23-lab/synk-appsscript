@@ -180,4 +180,21 @@ test('CRM은 프로젝트별 독립 키와 팀 ACL을 지키며 결제·성과·
   assert.equal(staleRevOnly.status,409,'r2 GA5: expectedSourceTag 생략 시에도 판 하한 갱신으로 409 차단된다');
   const staleAfterContact=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:mClient.clientKey,revision:mClient.revision,expectedSourceTag:mClient.sourceTag,email:'fixed@synth.test',nextFollowUp:{date:'2026-12-25',note:'후속'}});
   assert.equal(staleAfterContact.status,409,'GA1: 프로젝트 연락처 변경 뒤 낡은 CRM 판 번호/원본 태그 저장은 409로 차단된다');
+
+  // r3 GA3/GA5 & 설계 검토 필수 #4·#5: 국제번호(+44, (+82), 공백 둘, (0)10, 5묶음, +없는 국가번호) 온전 추출 및 과장 번호 이름 유입 차단
+  const intlCases=[
+    ['Alex · +44 7700 900123 · manual@synth.test','+44 7700 900123','Alex'],
+    ['김대표 · (+82) 10-1234-5678 · k@synth.test','(+82) 10-1234-5678','김대표'],
+    ['박대표 · +82  10-1234-5678 · p@synth.test','+82  10-1234-5678','박대표'],
+    ['최대표 · +82 (0)10-1234-5678 · c@synth.test','+82 (0)10-1234-5678','최대표'],
+    ['Jean · +33 6 12 34 56 78 · j@synth.test','+33 6 12 34 56 78','Jean'],
+    ['윤대표 · 82-10-1234-5678 · y@synth.test','82-10-1234-5678','윤대표'],
+    ['오대표 · +82 10-1234-5678901234 · o@synth.test','','오대표'],
+  ];
+  for(const [contact,expectedPhone,expectedName] of intlCases){
+    const pIntl=app.clientProjects.save(admin,{title:`국제번호 ${expectedName}`,customerName:'국제상점',contact,stage:'producing',ownerId:owner.id}).project;
+    const item=(await call(owner,tok(owner),'/api/pulse/crm')).data.clients.find(c=>c.clientKey===`project:${pIntl.id}`);
+    assert.equal(item?.phone,expectedPhone,`국제번호 추출 정확성: ${contact}`);
+    assert.equal(item?.contactName,expectedName,`전화번호 잔여 숫자가 담당자 이름에 섞이지 않는다: ${contact}`);
+  }
 });
