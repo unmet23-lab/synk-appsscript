@@ -36,7 +36,7 @@ export async function publicBackend({personaPick=null}={}){
   const expired=used=>{if(draft?.id!==used?.id)return 0;draft=null;return backend.onExpired?.()||0;};
   const again=async write=>{const used=draft;try{return await write();}catch(error){if(error.status!==401)throw error;expired(used);return write();}};
   const backend={
-    answers,step:draft?.step||'',alreadySent:draft?.status==='submitted',onExpired:null,features,
+    answers,step:draft?.step||'',alreadySent:draft?.status==='submitted',sending:draft?.status==='sending',onExpired:null,features,
     // 접수를 쉬는 동안에도 쓰던 초안은 이어 쓰고 보낼 수 있다(운영 조각 3) — 앱이 이 값으로 의뢰서를 열지 정한다.
     // 보낸 직후 응답을 못 받은 초안(10분 재전송) · 보내는 중인 초안은 그대로 잇고, 아무것도 적지 않은 빈 초안은 쓰던 것으로 치지 않는다.
     hasDraft:!!draft&&(draft.status!=='draft'||resumableDraft(draft)),
@@ -86,6 +86,6 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
     async save(values){await act('request_save',{answers:answersForServer(values)});},
     async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},
     async remove(id){accept(await send(`/pulse/api/studio/request-file/${encodeURIComponent(id)}`,{method:'DELETE',csrf:csrf()}));},
-    async submit(values){const result=await act('request_submit',{answers:answersForServer(values)});return {number:result.project.studio.request?.number||'',at:result.project.updatedAt,link:'',paidDue:result.project.studio.request?.payment?.status==='confirmed'&&result.project.studio.request.payment.dueDate?result.project.studio.request.payment.dueDate:''};},
+    async submit(values){const result=await act('request_submit',{answers:answersForServer(values)}),pay=result.project.studio.request?.payment;return {number:result.project.studio.request?.number||'',at:result.project.updatedAt,link:'',paidDue:pay?.status==='confirmed'&&pay.dueDate?pay.dueDate:'',prepaid:pay?.status==='confirmed'&&pay.channel==='kmong'&&pay.prepaid===true};},
   };
 }

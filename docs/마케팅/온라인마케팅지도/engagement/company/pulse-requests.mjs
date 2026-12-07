@@ -919,8 +919,8 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     /* 같은 크몽 주문 번호가 다른 의뢰의 확인 결제에 있으면 받지 않는다(GD2 — 한 주문으로 두 의뢰를 열지 않게, 대소문자는 가리지 않는다). */ if(kmongOrderNo&&typeof hasKmongOrderNo==='function'&&hasKmongOrderNo(kmongOrderNo,row?.id))throw fail('이미 다른 의뢰에 등록된 크몽 주문 번호예요.',409); // 크몽 선결제는 크몽 주문 번호가 있어야 한다(GC5) — 번호 없이 적힌 선결제는 크몽 분쟁 때 근거가 없다.
     if(prepaid&&!kmongOrderNo)throw fail('크몽 선결제는 크몽 주문 번호를 함께 적어 주세요.');
     /* GA24(v4-r2): 크몽에서 실제로 산 구성을 담당자가 함께 적으면 의뢰서 구성을 그 구성으로 잠그고 납기도 그 구성으로 센다. */ if(input.package!==undefined&&(!prepaid||!['s15','s30','s60','corp','photo'].includes(input.package)))throw fail('구매 구성을 확인해 주세요.');
-    const confirmedPkg=input.package||'';
-    /* GA4(v4-r3): 방향 제안이나 시안이 이미 나간 의뢰는 구매 구성을 바꾸지 않는다 — 보낸 제안과 다른 구성의 납기가 섞이지 않게. */ if(confirmedPkg&&(request.answers?.package||'')!==confirmedPkg&&(request.directionProposal||(request.rounds||[]).length>0))throw fail('이미 방향 제안이나 시안이 나간 의뢰는 구매 구성을 바꿀 수 없어요.',409);
+    const confirmedPkg=input.package||'',curPkg=request.answers?.package||'',pkgLocked=Boolean(curPkg&&curPkg!=='ask');
+    /* GA4(v4-r3) · GA1/GA7(v4-r4): 이미 방향 제안이나 시안이 나간 의뢰는 확정된 구성을 바꾸지 않는다. 다만 미정('' · ask)으로 방향 제안을 보낸 뒤 실제 영상 구성으로 채우는 것은 허용하고, 영상 방향 제안과 충돌하는 사진(photo)만 막는다. */ if(confirmedPkg&&(request.directionProposal||(request.rounds||[]).length>0)){if(pkgLocked&&curPkg!==confirmedPkg)throw fail('이미 방향 제안이나 시안이 나간 의뢰는 구매 구성을 바꿀 수 없어요.',409);if(!pkgLocked&&confirmedPkg==='photo'&&request.directionProposal)throw fail('이미 방향 제안이나 시안이 나간 의뢰는 구매 구성을 바꿀 수 없어요.',409);}
     /* GA26(v4-r3): 구성이 미정인 의뢰의 크몽 선결제는 실제로 산 구성을 함께 받아야 한다 — 납기가 비고 손님도 못 고치는 상태를 막는다. */ if(prepaid){const finalPkg=confirmedPkg||request.answers?.package||'';if(!finalPkg||finalPkg==='ask')throw fail('의뢰서 구성이 미정이에요. 크몽에서 실제로 구매하신 구성을 골라 주세요.',400);}
     if(input.ref!==undefined&&typeof input.ref!=='string')throw fail('입금 메모를 확인해 주세요.');
     const ref=text(input.ref||'',40);
