@@ -90,6 +90,22 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
   assert.equal(openedFinal.project.finals[0].externalUrl,'https://cdn.example.test/final.mp4');
   assert.equal(openedFinal.project.finals[0].guideEn,'Vertical final usage guide');
 
+  // r2 GA9: 두 번째 납품 묶음이 등록되면 공유 화면은 최신 납품 묶음만 노출하고 이전 납품 최종본은 제외한다
+  const rowV2=app.store.get('clientProjects',pid);
+  const prev2Id='22222222-2222-4222-8222-222222222222';
+  const final2Id='33333333-3333-4333-8333-333333333333';
+  app.store.put('clientProjects',pid,{
+    ...rowV2,
+    versions:[
+      ...rowV2.versions,
+      {id:prev2Id,kind:'preview',label:'2차 시안',url:'https://cdn.example.test/p2.mp4',approvedAt:'2026-12-07T03:00:00Z',createdAt:'2026-12-07T02:30:00Z'},
+      {id:final2Id,kind:'final',label:'2차 최종본',url:'https://cdn.example.test/final-v2.mp4',guide:'최신 납품',approvedPreviewId:prev2Id,createdAt:'2026-12-07T04:00:00Z'},
+    ],
+  });
+  const openedV2=await fetch(base+'/pulse/api/shared/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({token:issued.data.token})}).then(r=>r.json());
+  assert.equal(openedV2.project.finals.length,1,'최신 납품 묶음 1건만 공유한다(r2 GA9)');
+  assert.equal(openedV2.project.finals[0].id,final2Id);
+
   // 프로젝트 초대 해지 -> 공유 링크도 즉시 무효화(404)
   const rowBeforeRevoke=app.store.get('clientProjects',pid);
   const revoked=await staffReq(`/api/client-projects/${pid}/revoke`,{body:{revision:rowBeforeRevoke.revision}});

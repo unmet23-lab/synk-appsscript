@@ -383,7 +383,7 @@ export function createCompanyApp(options={}) {
   // 마케팅 성과(11-16, pulse-marketing.mjs): 직원이 올린 리포트를 프로젝트마다 둔다. 고객 방의 features.marketing은 스위치가 켜져 있고 그 프로젝트에 리포트가 있을 때만 참이다.
   const pulseMarketing=pulseMarketingModules?createPulseMarketing({store,clientProjects,features:pulseFeatures,salesUploads:pulseSalesUploads,clock}):null;
   // 인플루언서 광고 창(11-21 조각 ①): 스위치가 켜졌고 고를 수 있는 채널이 있을 때만 손님 방에 people이 참이다(pulse-people.mjs).
-  const customerStateWithFeatures=token=>{const state=pulseStudio.customerState(token);return {...state,features:{...pulseFeatures.projectView(state.project?.studio?.request?.answers),...(pulseMarketing?{marketing:pulseMarketing.visible(state.project?.id)}:{}),people:pulsePeople.visible()}};};
+  const customerStateWithFeatures=token=>{const state=pulseStudio.customerState(token);const marketingOn=!!pulseMarketing&&pulseFeatures.read().marketing===true;const proj=state.project;const canSalesUpload=marketingOn&&!!proj&&proj.stage!=='archived'&&(proj.stage==='delivered'||(proj.versions||[]).some(v=>v.kind==='final')||!!store.get('pulseSalesLinks',proj.id)||pulseSalesUploads.customerList(proj.id).length>0);return {...state,features:{...pulseFeatures.projectView(state.project?.studio?.request?.answers),...(pulseMarketing?{marketing:pulseMarketing.visible(state.project?.id)}:{}),...(canSalesUpload?{salesUpload:true}:{}),people:pulsePeople.visible()}};};
   const pulseAutoReplySchedule=options.pulseAutoReplySchedule??(workroomScheduleEnabled&&options.schedule!==false);
   let pulseAutoReplyTimer=null,pulseAutoReplySoonTimer=null;
   const scanPulseAutoReplies=()=>pulseAutoReply.tick().catch(()=>{});

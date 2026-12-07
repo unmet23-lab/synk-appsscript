@@ -15,6 +15,14 @@ const STAGE_LABEL=Object.freeze({
   delivered:k('납품 완료'),
 });
 
+const MIME_EXT=Object.freeze({'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov','image/png':'png','image/jpeg':'jpg','image/webp':'webp','audio/mpeg':'mp3','audio/wav':'wav','application/pdf':'pdf','application/zip':'zip','application/x-subrip':'srt','text/vtt':'vtt'});
+function shareDownloadName(v,title,label){
+  const orig=typeof v?.fileName==='string'?v.fileName.trim():'';
+  const origExt=/\.([a-z0-9]{2,5})$/i.exec(orig)?.[1]?.toLowerCase()||'';
+  const ext=origExt||MIME_EXT[String(v?.mimeType||'').toLowerCase()]||'';
+  const base=`${(title||'SYNK-PULSE').replace(/[\\/:*?"<>|]/g,'_')}_${label.replace(/[\\/:*?"<>|]/g,'_')}`;
+  return ext?`${base}.${ext}`:base;
+}
 function mediaCard(v,title){
   const url=safeUrl(v?.mediaUrl,{media:true});
   const extUrl=!url?safeUrl(v?.externalUrl||''):'';
@@ -22,8 +30,7 @@ function mediaCard(v,title){
   const isEn=locale()==='en';
   const label=(isEn&&v?.labelEn)||v?.label||t('전달 파일');
   const guide=(isEn&&v?.guideEn)||v?.guide||'';
-  const ext=mime==='video/webm'?'webm':mime==='image/png'?'png':mime==='image/jpeg'?'jpg':'mp4';
-  const fileName=`${(title||'SYNK-PULSE').replace(/[\\/:*?"<>|]/g,'_')}_${label.replace(/[\\/:*?"<>|]/g,'_')}.${ext}`;
+  const fileName=shareDownloadName(v,title,label);
   const player=!url?'':mime.startsWith('video/')
     ?`<div class="sx-share-player"><video controls playsinline preload="metadata" src="${esc(url)}" aria-label="${esc(label)}"></video></div>`
     :mime.startsWith('image/')
@@ -72,12 +79,12 @@ function memoBlock(memo){
 }
 
 export function shareView(state={}){
-  const top=`<header class="sx-share-top"><a class="sx-logo" href="./" aria-label="${esc(t('SYNK PULSE 처음으로'))}"><img src="./assets/request/logo-white.webp" alt="SYNK PULSE" width="164" height="44"></a><span class="sx-share-pill">${esc(t('공유된 읽기 전용 화면'))}</span></header>`;
+  const top=`<header class="sx-share-top"><a class="sx-logo" href="./" data-action="share-home" aria-label="${esc(t('SYNK PULSE 처음으로'))}"><img src="./assets/request/logo-white.webp" alt="SYNK PULSE" width="164" height="44"></a><span class="sx-share-pill">${esc(t('공유된 읽기 전용 화면'))}</span></header>`;
   if(!state||state.status==='loading'){
     return `<div class="sx-room sx-share" data-state="share"><div class="sx-share-page">${top}<div class="sx-share-state"><p class="sx-small" role="status">${esc(t('공유된 결과물을 불러오고 있어요.'))}</p></div></div></div>`;
   }
   if(state.status==='error'||!state.data?.project){
-    return `<div class="sx-room sx-share" data-state="share"><div class="sx-share-page">${top}<section class="sx-share-state"><h1 class="sx-display">${esc(t('이 공유 링크는 열 수 없어요'))}</h1><p class="sx-body">${esc(state.error||t('링크가 만료됐거나 닫혔을 수 있어요. 담당자나 공유해 주신 분께 새 링크를 요청해 주세요.'))}</p><p class="sx-share-act"><a class="sx-go is-solid" href="./"><span>${esc(t('SYNK PULSE 처음으로'))}</span>${arrow}</a></p></section></div></div>`;
+    return `<div class="sx-room sx-share" data-state="share"><div class="sx-share-page">${top}<section class="sx-share-state"><h1 class="sx-display">${esc(t('이 공유 링크는 열 수 없어요'))}</h1><p class="sx-body">${esc(state.error||t('링크가 만료됐거나 닫혔을 수 있어요. 담당자나 공유해 주신 분께 새 링크를 요청해 주세요.'))}</p><p class="sx-share-act"><a class="sx-go is-solid" href="./" data-action="share-home"><span>${esc(t('SYNK PULSE 처음으로'))}</span>${arrow}</a></p></section></div></div>`;
   }
   const p=state.data.project;
   const versions=Array.isArray(p.finals)&&p.finals.length?p.finals:p.latestPreview?[p.latestPreview]:[];
@@ -89,7 +96,7 @@ export function shareView(state={}){
       <header class="sx-share-hero">
         <p class="sx-small sx-share-meta">${esc(meta)}</p>
         <h1 class="sx-display">${esc(p.title||t('공유된 광고 결과물'))}</h1>
-        <p class="sx-body sx-share-desc">${esc(t('팀원이나 대표님께 결과물을 보여 드리는 읽기 전용 화면이에요. 승인이나 수정은 담당자 초대 링크에서 진행해 주세요.'))}</p>
+        <p class="sx-body sx-share-desc">${esc(t('팀원이나 대표님께 결과물을 보여 드리는 읽기 전용 화면이에요. 승인이나 수정은 의뢰하신 분의 전용 초대 링크에서 진행해 주세요.'))}</p>
       </header>
       <section class="sx-share-sec" aria-label="${esc(t('공유된 파일'))}">
         ${versions.length?`<div class="sx-share-media-list">${versions.map(v=>mediaCard(v,p.title)).join('')}</div>`:`<p class="sx-body">${esc(t('아직 공유할 완성본이나 시안이 올라오지 않았어요.'))}</p>`}
@@ -98,7 +105,7 @@ export function shareView(state={}){
       ${memoBlock(p.memo)}
       <footer class="sx-share-foot">
         <p class="sx-small">${esc(p.expiresAt?t('이 공유 링크는 {date}까지 열려 있어요.',{date:stamp(p.expiresAt)}):t('이 화면은 읽기 전용이에요.'))}</p>
-        <a class="sx-quiet" href="./">${esc(t('SYNK PULSE 둘러보기'))}</a>
+        <a class="sx-quiet" href="./" data-action="share-home">${esc(t('SYNK PULSE 둘러보기'))}</a>
       </footer>
     </div>
   </div>`;

@@ -39,7 +39,8 @@ test('applyFitPrefill fills untouched empty drafts only and never overwrites exi
   assert.equal(fresh.package, 'photo');
   assert.equal(fresh.win, 'story');
   assert.equal(fresh.name, '세럼');
-  assert.equal(fresh.screenText, '촉촉한 수분감');
+  assert.equal(fresh.oneThing, '촉촉한 수분감');
+  assert.equal(fresh.screenText, '');
 
   // Existing draft with user input is protected
   const existing = emptyAnswers();

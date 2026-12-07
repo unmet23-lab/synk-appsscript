@@ -1,9 +1,9 @@
-import { STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, NOTICES } from './data.mjs?v=2';
-import { cleanPick, isComplete, isDimBudget, resultOf, memoOf, makeStore, whatLabel, labelOf, auditRequestText, requestUrlOf } from './core.mjs?v=2';
+import { STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, NOTICES } from './data.mjs?v=3';
+import { cleanPick, isComplete, isDimBudget, resultOf, memoOf, makeStore, whatLabel, labelOf, auditRequestText, requestUrlOf } from './core.mjs?v=3';
 import {
   AUDIT_URL, AUDIT_TIMEOUT_MS, AUDIT_LIMITS, HOOK_LABELS, AUDIT_UNCHECKED_LINE, AUDIT_NONE_LINE, AUDIT_MAIL_FAILED,
   checkAuditForm, auditRequestBody, normalizeServerAudit, settleAudit, freshAuditState, auditAfterPick, auditText,
-} from './audit.mjs?v=2';
+} from './audit.mjs?v=3';
 
 const app = document.getElementById('app');
 
@@ -265,7 +265,7 @@ function renderResult(fresh) {
         h('button', { type: 'button', class: 'primary', id: 'copy-btn', onclick: () => doCopy() }, '준비 메모 복사하기'),
         h('p', { id: 'copy-note', class: 'copy-note', 'aria-live': 'polite' }),
         h('a', {
-          class: 'request', href: requestUrlOf(r, auditState.result), target: '_blank', rel: 'noopener',
+          class: 'request', id: 'memo-request-link', href: requestUrlOf(r, auditState.result), target: '_blank', rel: 'noopener',
           onclick: () => { doCopy(); },
         }, '준비 메모 복사하고 의뢰서 열기 ', h('span', { class: 'arr', 'aria-hidden': 'true' }, '→')),
         h('details', { class: 'memo-raw', id: 'memo-details' },
@@ -397,6 +397,9 @@ function paintAudit(focusId) {
   const old = document.getElementById('audit');
   if (!old) return;
   old.replaceWith(auditSection());
+  const memoLink = document.getElementById('memo-request-link');
+  const r = resultOf(state.pick);
+  if (memoLink && r) memoLink.setAttribute('href', requestUrlOf(r, auditState.result));
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: false });
 }
 

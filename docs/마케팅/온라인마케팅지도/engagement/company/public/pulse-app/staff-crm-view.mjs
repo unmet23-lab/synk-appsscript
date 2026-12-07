@@ -27,8 +27,8 @@ function filteredClients(crm){
 
 function followBadge(date,today){
   if(!date)return '';
-  const due=date<=today;
-  return `<span class="crm-badge${due?' is-hot':''}">${due?'제안일 도래 · ':''}${esc(date)}</span>`;
+  const overdue=date<today,isToday=date===today;
+  return `<span class="crm-badge${overdue||isToday?' is-hot':''}">${overdue?'제안일 지남 · ':isToday?'오늘 제안 · ':''}${esc(date)}</span>`;
 }
 
 export function staffCrmView(crm,{top=''}={}){
@@ -42,7 +42,7 @@ export function staffCrmView(crm,{top=''}={}){
   const today=kstToday();
   const all=Array.isArray(crm.clients)?crm.clients:[];
   const rows=filteredClients(crm);
-  const selected=rows.find(item=>item.clientKey===crm.selected)||all.find(item=>item.clientKey===crm.selected)||rows[0]||null;
+  const selected=rows.find(item=>item.clientKey===crm.selected)||rows[0]||null;
   const dueCount=all.filter(item=>item.nextFollowUp?.date&&item.nextFollowUp.date<=today).length;
   const totalPaid=all.reduce((sum,item)=>sum+(item.stats?.totalPaidAmount||0),0);
   const totalBuyers=all.reduce((sum,item)=>sum+(item.stats?.totalMinBuyers||0),0);
@@ -50,7 +50,7 @@ export function staffCrmView(crm,{top=''}={}){
   const summary=`<div class="crm-summary">
     <p class="crm-stat"><span>등록 고객사</span><b>${all.length}</b><small>열람 가능한 프로젝트 기준</small></p>
     <p class="crm-stat${dueCount?' is-hot':''}"><span>제안일 도래</span><b>${dueCount}</b><small>${dueCount?'오늘까지 챙길 리마인드':'밀린 리마인드 없음'}</small></p>
-    <p class="crm-stat"><span>누적 확인 결제</span><b>${esc(won(totalPaid))}</b><small>확정 결제 합계</small></p>
+    <p class="crm-stat"><span>확정 결제 합계</span><b>${esc(won(totalPaid))}</b><small>결제 확인 완료 건 기준</small></p>
     <p class="crm-stat"><span>누적 최소 구매자</span><b>${totalBuyers.toLocaleString('ko-KR')}명</b><small>전용 링크 판매 합계</small></p>
   </div>`;
 
@@ -63,7 +63,7 @@ export function staffCrmView(crm,{top=''}={}){
       const active=selected&&item.clientKey===selected.clientKey;
       return `<li><button type="button" class="crm-row${active?' is-on':''}" data-crm-pick="${esc(item.clientKey)}"${active?' aria-current="true"':''}>
         <span class="crm-row-top"><b>${esc(item.company||item.name||'이름 없는 고객')}</b>${followBadge(item.nextFollowUp?.date,today)}</span>
-        <span class="crm-row-meta">프로젝트 ${item.stats?.projectCount||0}건 · 결제 ${esc(won(item.stats?.totalPaidAmount))}${item.stats?.totalMinBuyers?` · 최소 ${item.stats.totalMinBuyers}명 구매`:''}</span>
+        <span class="crm-row-meta">프로젝트 ${item.stats?.projectCount||0}건 · 확정 결제 ${esc(won(item.stats?.totalPaidAmount))}${item.stats?.totalMinBuyers?` · 최소 ${item.stats.totalMinBuyers}명 구매`:''}</span>
         ${item.nextFollowUp?.note?`<span class="crm-row-note">${esc(item.nextFollowUp.note)}</span>`:''}
       </button></li>`;
     }).join('')}</ul>`
@@ -104,7 +104,7 @@ function crmDetail(c,today){
         <p class="crm-detail-sub">${[c.contactName,c.phone,c.email].filter(Boolean).map(esc).join(' · ')||'연락처 미입력'}${storeHref?` · <a href="${esc(storeHref)}" target="_blank" rel="noopener noreferrer">가게 열기 ↗</a>`:''}</p>
       </div>
       <div class="crm-detail-kpis">
-        <span><b>${esc(won(c.stats?.totalPaidAmount))}</b><small>누적 결제</small></span>
+        <span><b>${esc(won(c.stats?.totalPaidAmount))}</b><small>확정 결제</small></span>
         <span><b>${Number(c.stats?.totalMinBuyers||0).toLocaleString('ko-KR')}명</b><small>최소 구매자</small></span>
         <span><b>${c.stats?.projectCount||0}건</b><small>프로젝트</small></span>
       </div>
@@ -127,7 +127,7 @@ function crmDetail(c,today){
             <label class="field">연락처<input type="text" name="phone" value="${esc(c.phone||'')}" maxlength="40"></label>
             <label class="field">이메일<input type="email" name="email" value="${esc(c.email||'')}" maxlength="254"></label>
             <label class="field crm-wide">가게 · 스토어 주소<input type="url" name="storeUrl" value="${esc(c.storeUrl||'')}" maxlength="300" placeholder="https://smartstore.naver.com/..."></label>
-            <label class="field">다음 제안 리마인드 날짜${follow.date&&follow.date<=today?' <em>(오늘 도래)</em>':''}<input type="date" name="followDate" value="${esc(follow.date||'')}"></label>
+            <label class="field">다음 제안 리마인드 날짜${follow.date&&follow.date<today?' <em>(지남)</em>':follow.date&&follow.date===today?' <em>(오늘 도래)</em>':''}<input type="date" name="followDate" value="${esc(follow.date||'')}"></label>
             <label class="field crm-wide">다음에 제안할 내용<input type="text" name="followNote" value="${esc(follow.note||'')}" maxlength="300" placeholder="예: 1달 성과 점검 후 훅 변형 2편 제안"></label>
           </div>
         </section>

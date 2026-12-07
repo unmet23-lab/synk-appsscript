@@ -6,6 +6,7 @@
 import {createHash,randomBytes} from 'node:crypto';
 import {PACKAGES} from './public/pulse-app/request-data.mjs';
 import {freshTranslation} from './pulse-translations.mjs';
+import {clientDeliveryIdentity} from './client-closeout.mjs';
 
 const PULSE_SALES_INDEX='pulseSalesIndex';
 const PULSE_MARKETING_INDEX='pulseMarketingIndex';
@@ -77,8 +78,18 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
   function shareMediaVersions(row){
     const versions=Array.isArray(row.versions)?row.versions:[];
     const usable=v=>!!(v?.media?.diskName||safeHttps(v?.url));
-    const finals=versions.filter(v=>v?.kind==='final'&&usable(v));
-    if(finals.length)return {finals,latestPreview:null};
+    // 현재 납품 묶음(최신 승인 시안에 연결된 최종본 — clientDeliveryIdentity)만 공유한다(이전 납품 회차 혼입 방지).
+    const currentDelivery=clientDeliveryIdentity(row).finals.filter(usable);
+    if(currentDelivery.length)return {finals:currentDelivery,latestPreview:null};
+    const allFinals=versions.filter(v=>v?.kind==='final'&&usable(v));
+    if(allFinals.length){
+      const linked=allFinals.filter(v=>v.approvedPreviewId);
+      if(!linked.length)return {finals:allFinals,latestPreview:null};
+      if(row.stage==='delivered'){
+        const lastKey=linked.at(-1).approvedPreviewId;
+        return {finals:linked.filter(v=>v.approvedPreviewId===lastKey),latestPreview:null};
+      }
+    }
     const previews=versions.filter(v=>v?.kind==='preview'&&usable(v));
     return {finals:[],latestPreview:previews.at(-1)||null};
   }
@@ -144,10 +155,11 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
       const guideEn=freshTranslation(trMap,`version:${v.id}:guide`,v.guide||'','en')||'';
       return {
         id:v.id,
-        label:v.label||'',
-        guide:v.guide||'',
+        label:projectLocale==='en'?(labelEn||v.label||''):(v.label||''),
+        guide:projectLocale==='en'?(guideEn||v.guide||''):(v.guide||''),
         ...(labelEn?{labelEn}:{}),
         ...(guideEn?{guideEn}:{}),
+        fileName:hasFile?(v.media?.fileName||''):'',
         mimeType:hasFile?(v.media?.mimeType||''):'',
         mediaUrl:hasFile?`/pulse/api/shared/media/${encodeURIComponent(row.id)}/${encodeURIComponent(v.id)}`:'',
         ...(extUrl?{externalUrl:extUrl}:{}),

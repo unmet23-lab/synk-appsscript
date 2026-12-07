@@ -198,7 +198,8 @@ function actions(r){
 }
 function kakaoBlock(r){
   if(!r.showHelpers||r.status==='retired')return '';
-  const stage=r.kakaoStage||recommendedKakaoStage(r.roomState||'');
+  const stage=r.kakaoStage||recommendedKakaoStage(r.roomState||'',{payPhase:r.payPhase||''});
+  const hasInvite=!!(r.inviteUrl||r.inviteActive);
   const message=renderKakaoMessage(stage,r.projectRef||{title:r.title,customerName:'',studio:{request:{number:r.number}}},{templates:r.opsSettings?.kakaoTemplates,inviteUrl:r.inviteUrl||''});
   return `<section class="desk-kakao" data-desk-kakao>
     <h2>카톡 안내 1클릭 복사</h2>
@@ -206,7 +207,7 @@ function kakaoBlock(r){
     <textarea class="desk-kakao-text" data-kakao-text rows="4" aria-label="카톡 안내 문구">${esc(message)}</textarea>
     <div class="desk-pay-act">
       <button type="button" class="btn-main" data-action="desk-kakao-copy"><span>문구 복사하기</span>${arrow}</button>
-      ${!r.inviteUrl&&r.canEdit!==false?'<button type="button" class="btn-line" data-action="invite">초대 링크 먼저 만들기</button>':''}
+      ${!r.inviteUrl&&r.canEdit!==false?`<button type="button" class="btn-line" data-action="invite">${hasInvite?'새 초대 링크로 교체':'초대 링크 먼저 만들기'}</button>`:''}
     </div>
   </section>`;
 }
@@ -214,15 +215,21 @@ function accessLinksBlock(r){
   if(!r.showHelpers)return '';
   const share=r.share||{};
   const edit=r.canEdit!==false;
+  const hasInvite=!!(r.inviteUrl||r.inviteActive);
+  const shareScope=r.hasFinals
+    ?'완성 영상과 발행된 판매 결과 · 월간 요약 메모만 보여요(연락처 · 계좌 · 내부 메모 제외).'
+    :r.hasPreview
+    ?'아직 최종본 전이라 공유 시 현재 최신 시안 영상과 발행된 판매 결과 · 월간 요약 메모가 함께 보여요(연락처 · 계좌 · 내부 메모 제외).'
+    :'완성 영상(납품 전이면 최신 시안)과 발행된 판매 결과 · 월간 요약 메모만 보여요(연락처 · 계좌 · 내부 메모 제외).';
   return `<section class="desk-access" data-desk-access>
     <h2>고객 초대 · 팀 공유 링크</h2>
     <div class="desk-access-box">
-      <p class="desk-at"><b>고객 전용 방 링크</b> · 이 프로젝트만 열려요.</p>
+      <p class="desk-at"><b>고객 전용 방 링크</b> · 이 프로젝트만 열려요.${!r.inviteUrl&&r.inviteActive?' (현재 유효한 초대 링크가 열려 있어요. 교체하면 기존 링크와 손님 접속이 끊겨요.)':''}</p>
       ${r.inviteUrl?`<input type="text" class="desk-url-input" name="invite-url" value="${esc(r.inviteUrl)}" readonly aria-label="고객 초대 링크"><div class="desk-pay-act"><button type="button" class="btn-line" data-action="copy-invite">초대 복사</button><a class="btn-line" href="${esc(r.inviteUrl)}" target="_blank" rel="noopener noreferrer">고객 화면 열기 ↗</a></div>`:''}
-      ${edit?`<div class="desk-pay-act"><button type="button" class="btn-line" data-action="invite">${r.inviteUrl?'새 링크로 교체':'초대 링크 만들기'}</button><button type="button" class="btn-line is-danger" data-action="revoke">접근 끊기</button></div>`:''}
+      ${edit?`<div class="desk-pay-act"><button type="button" class="btn-line" data-action="invite">${hasInvite?'새 링크로 교체':'초대 링크 만들기'}</button><button type="button" class="btn-line is-danger" data-action="revoke">접근 끊기</button></div>`:''}
     </div>
     <div class="desk-access-box">
-      <p class="desk-at"><b>팀원 · 대표님 읽기 전용 공유</b> · 완성 영상과 판매 결과만 보여요(연락처 · 계좌 · 메모 제외).</p>
+      <p class="desk-at"><b>팀원 · 대표님 읽기 전용 공유</b> · ${shareScope}</p>
       ${share.url?`<input type="text" class="desk-url-input" value="${esc(share.url)}" readonly aria-label="읽기 전용 공유 링크"><div class="desk-pay-act"><button type="button" class="btn-line" data-action="share-copy" data-url="${esc(share.url)}">공유 복사</button><a class="btn-line" href="${esc(share.url)}" target="_blank" rel="noopener noreferrer">미리 보기 ↗</a></div>`:share.active?`<p class="desk-at">공유 링크가 열려 있어요(${esc(mailAt(share.createdAt))} 발급 · 30일 유효).</p>`:'<p class="desk-at">아직 열린 공유 링크가 없어요.</p>'}
       ${edit?`<div class="desk-pay-act"><button type="button" class="btn-line" data-action="share-issue">${share.active?'새 공유 링크 발급':'공유 링크 만들기'}</button>${share.active?'<button type="button" class="btn-line is-danger" data-action="share-revoke">공유 닫기</button>':''}</div>`:''}
     </div>
@@ -420,11 +427,11 @@ function addonsDeskBlock(r){
       ${item.note?`<p class="rd-addon-note">손님 메모: ${esc(item.note)}</p>`:''}
       ${storeHref?`<p class="rd-addon-note">가게 주소: <a href="${esc(storeHref)}" target="_blank" rel="noopener noreferrer">${esc(storeHref)}</a></p>`:''}
       ${item.staffNote?`<p class="rd-addon-note">지금 안내 메모: ${esc(item.staffNote)}</p>`:''}
-      ${edit?`<form class="rd-addon-form" data-form="desk-addon-update" data-id="${esc(item.id)}">
-        <label class="rd-field">진행 상태<select name="status">${statuses.map(([val,label])=>`<option value="${val}"${item.status===val?' selected':''}>${esc(label)}</option>`).join('')}</select></label>
-        ${item.addonId==='sales-tracking'?`<label class="rd-field">안내 금액<input type="text" value="무료 기본 포함" disabled><input type="hidden" name="amount" value="0"></label>`:`<label class="rd-field">안내 금액(원 · 무료는 0)<input type="text" inputmode="numeric" name="amount" value="${Number.isSafeInteger(item.amount)?esc(String(item.amount)):''}" placeholder="예: 0 또는 150000" maxlength="12"></label>`}
-        <label class="rd-field rd-addon-wide">손님에게 보일 안내 메모<textarea name="staffNote" rows="2" maxlength="500" placeholder="진행 일정이나 준비하실 내용을 적어 주세요.">${esc(item.staffNote||'')}</textarea></label>
-        ${english?`<label class="rd-field rd-addon-wide">손님에게 보일 안내 메모 · 영어<textarea name="staffNoteTr" rows="2" maxlength="1000" lang="en">${esc(said[`addon:${item.id}:staffNote`]?.text||'')}</textarea></label>`:''}
+      ${edit&&!['done','closed'].includes(item.status)?`<form class="rd-addon-form" data-form="desk-addon-update" data-id="${esc(item.id)}">
+        <label class="rd-field">${item.status==='sent'?'진행 상태 (현재: 요청 도착 · 저장 시 아래 상태로 바뀜)':'진행 상태'}<select name="status">${statuses.map(([val,label])=>`<option value="${val}"${(item.status===val||(item.status==='sent'&&val==='reviewing'))?' selected':''}>${esc(label)}</option>`).join('')}</select></label>
+        ${item.addonId==='sales-tracking'?`<label class="rd-field">안내 금액<input type="text" value="무료 기본 포함" disabled><input type="hidden" name="amount" value="0"></label>`:`<label class="rd-field">안내 금액(원 · 무료는 0 · 비우면 금액 지움)<input type="text" inputmode="numeric" name="amount" value="${Number.isSafeInteger(item.amount)?esc(String(item.amount)):''}" placeholder="예: 0 또는 150000" maxlength="12"></label>`}
+        <label class="rd-field rd-addon-wide">손님에게 보일 안내 메모 (최대 500자)<textarea name="staffNote" rows="2" maxlength="500" placeholder="진행 일정이나 준비하실 내용을 적어 주세요.">${esc(item.staffNote||'')}</textarea></label>
+        ${english?`<label class="rd-field rd-addon-wide">손님에게 보일 안내 메모 · 영어 (최대 1000자)<textarea name="staffNoteTr" rows="2" maxlength="1000" lang="en">${esc(said[`addon:${item.id}:staffNote`]?.text||'')}</textarea></label>`:''}
         <div class="rd-addon-acts"><button type="submit" class="rd-send" data-mutate>상태 · 안내 저장</button></div>
       </form>`:''}
     </article>`;
@@ -439,17 +446,24 @@ function uploadsDeskBlock(r){
   if(!list.length)return '';
   const edit=r.canEdit!==false;
   const stLabel={pending:'확인 전',applied:'반영 완료',dismissed:'제외'};
+  const film=r.links?.films?.[r.film]||r.links?.films?.[0];
+  const filmSrc=String(film?.source||'').trim().toLowerCase();
   const row=item=>{
     const sum=item.parsedSummary;
-    const canFill=item.kind==='csv'&&item.parsedDraft?.ok&&!!r.draft;
+    const pd=item.parsedDraft;
+    const matchedThisFilm=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&(pd?.byFilm?.[filmSrc]?.ok||(!pd?.byFilm&&String(pd?.filmSource||'').toLowerCase()===filmSrc&&pd?.ok)));
+    const otherFilmOnly=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&!matchedThisFilm);
+    const unmatchedFile=!!(item.kind==='csv'&&pd?.ok&&!pd?.matchedFilm);
+    const canFill=!!r.draft&&(matchedThisFilm||unmatchedFile);
     const imgUrl=item.kind==='image'&&item.mediaUrl?safeUrl(item.mediaUrl,{media:true}):'';
+    const filmHint=otherFilmOnly?` · 다른 영상(${pd.filmTitle||pd.filmSource}) 통계 파일이에요`:unmatchedFile?' (영상 구분값 없음 · 대상 확인 필요)':'';
     return `<li class="rd-up-row is-${esc(item.status||'pending')}" data-upload-id="${esc(item.id)}">
       <div class="rd-up-copy">
         <p class="rd-up-head"><span class="rd-up-tag">${item.kind==='csv'?'CSV · TSV':'통계 캡처'}</span><b>${esc(item.fileName)}</b><span class="rd-up-st">${esc(stLabel[item.status]||item.status)}</span></p>
-        <p class="rd-note">${esc(mailAt(item.at))}${sum?` · 자동 추출: 결제고객 ${fmt(sum.buyers)}명 · 상품 ${fmt(sum.items)}개 · ${fmt(sum.amount)}원${sum.matchedFilm?'':' (전용 주소 수동 확인 필요)'}`:item.kind==='csv'?' · 자동 추출 실패(직접 확인 필요)':' · 캡처 이미지를 보고 아래 표에 옮겨 주세요'}</p>
+        <p class="rd-note">${esc(mailAt(item.at))}${sum?` · 자동 추출: 결제고객 ${fmt(sum.buyers)}명 · 상품 ${fmt(sum.items)}개 · ${fmt(sum.amount)}원${esc(filmHint)}`:item.kind==='csv'?' · 자동 추출 실패(직접 확인 필요)':' · 캡처 이미지를 보고 아래 표에 옮겨 주세요'}</p>
       </div>
       <div class="rd-up-acts">
-        ${canFill?`<button type="button" class="rd-copy" data-rd-do="apply-upload" data-id="${esc(item.id)}">이 숫자로 표 채우기</button>`:''}
+        ${canFill?`<button type="button" class="rd-copy" data-rd-do="apply-upload" data-id="${esc(item.id)}"${unmatchedFile?' data-unmatched="1"':''}>${unmatchedFile?'대상 확인 후 표 채우기':'이 숫자로 표 채우기'}</button>`:''}
         ${item.kind==='image'&&imgUrl?`<button type="button" class="rd-copy" data-action="image" data-src="${esc(imgUrl)}" data-label="${esc(item.fileName)}">캡처 크게 보기</button>`:''}
         ${item.kind==='csv'&&item.mediaUrl?`<a class="rd-copy" href="${esc(item.mediaUrl)}" download="${esc(item.fileName)}">원본 파일 받기</a>`:''}
         ${edit&&item.status!=='applied'?`<button type="button" class="rd-text" data-rd-do="upload-status" data-id="${esc(item.id)}" data-status="applied">반영 완료</button>`:''}

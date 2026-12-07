@@ -86,10 +86,8 @@ export function createPulseOpsSettings({store,features=null,clock=()=>new Date()
 
     return store.transaction(()=>{
       const current=read();
-      if(input.revision!==undefined){
-        if(!Number.isSafeInteger(input.revision)||input.revision<0)throw fail('운영 설정 판 번호를 확인해 주세요.');
-        if(input.revision!==current.revision)throw fail('그사이 다른 창에서 운영 설정을 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.',409);
-      }
+      if(!Number.isSafeInteger(input.revision)||input.revision<0)throw fail('운영 설정 판 번호를 확인해 주세요.');
+      if(input.revision!==current.revision)throw fail('그사이 다른 창에서 운영 설정을 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.',409);
 
       let nextBank={bank:current.bankGuide.bank,account:current.bankGuide.account,holder:current.bankGuide.holder,note:current.bankGuide.note};
       if(input.bankGuide!==undefined){

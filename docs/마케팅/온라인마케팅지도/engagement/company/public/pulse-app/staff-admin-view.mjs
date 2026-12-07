@@ -6,8 +6,8 @@ import {KAKAO_STAGES,DEFAULT_KAKAO_TEMPLATES} from './staff-helpers.mjs';
 import {staffCrmView} from './staff-crm-view.mjs';
 
 const FEATURE_META=[
-  ['marketing','마케팅 성과 · 판매 결과 탭','손님 방에 판매 결과와 이번 달 요약, 통계 10초 올리기를 열어요.'],
-  ['people','인플루언서 채널 확산','손님 방에 인플루언서 광고 의뢰 창을 열어요.'],
+  ['marketing','마케팅 성과 · 판매 결과 탭','손님 방에 판매 결과와 이번 달 요약, 판매 통계 올리기를 열어요.'],
+  ['people','인플루언서 광고 의뢰 창','손님 방에 인플루언서 광고 의뢰 창을 열어요.'],
   ['myModels','내 모델 보관 · 재사용','손님이 SYNK ID로 전용 인물을 보관하고 재의뢰할 수 있어요.'],
   ['personaRequest','맞춤 인물 제작 의뢰','의뢰서에서 새 가상 인물 제작을 고를 수 있어요.'],
   ['personaReal','실제 인물 출연(동의 검증)','실제 인물 출연 의뢰와 동의 확인 절차를 열어요.'],
@@ -86,18 +86,20 @@ function opsSettingsSection(ops,s){
       </fieldset>
     </form>
 
-    ${canEdit&&feat?`<form class="admin-card" data-form="ops-features" data-revision="${rev}">
+    ${feat?`<form class="admin-card" data-form="ops-features" data-revision="${rev}">
       <input type="hidden" name="revision" value="${rev}">
       <div class="admin-card-head">
         <div>
           <h2>고객 기능 스위치</h2>
-          <p class="admin-sub">손님 화면에 열 기능을 한곳에서 켜고 끌 수 있어요.</p>
+          <p class="admin-sub">손님 화면에 열 기능을 한곳에서 확인하고 켜고 끌 수 있어요.</p>
         </div>
       </div>
-      <div class="admin-switches">
-        ${FEATURE_META.map(([key,label,desc])=>`<label class="admin-switch"><input type="checkbox" name="${esc(key)}" ${feat[key]===true?'checked':''}><span><b>${esc(label)}</b><small>${esc(desc)}</small></span></label>`).join('')}
-      </div>
-      <div class="button-row"><button type="submit" class="button primary" data-mutate>기능 스위치 저장</button></div>
+      <fieldset ${canEdit?'':'disabled'}>
+        <div class="admin-switches">
+          ${FEATURE_META.map(([key,label,desc])=>`<label class="admin-switch"><input type="checkbox" name="${esc(key)}" ${feat[key]===true?'checked':''}><span><b>${esc(label)}</b><small>${esc(desc)}</small></span></label>`).join('')}
+        </div>
+        ${canEdit?'<div class="button-row"><button type="submit" class="button primary" data-mutate>기능 스위치 저장</button></div>':'<p class="admin-sub">스위치 변경 권한은 관리자만 있어요.</p>'}
+      </fieldset>
     </form>`:''}
 
     ${seatsSection(s)}
@@ -130,9 +132,9 @@ export function staffAdminView(s,{top='',rosterHtml='',brandsHtml=''}={}){
     ...(isAdmin?[['roster','채널 명단']]:[]),
     ['brands','고객 브랜드 권한'],
   ];
-  const nav=`<div class="staff-subnav" role="tablist" aria-label="관리 메뉴">
-    ${tabs.map(([id,label])=>`<button type="button" role="tab" class="staff-subtab${tab===id?' is-on':''}" data-action="admin-tab" data-tab="${id}" aria-selected="${String(tab===id)}">${esc(label)}</button>`).join('')}
-  </div>`;
+  const nav=`<nav class="staff-subnav" aria-label="관리 메뉴">
+    ${tabs.map(([id,label])=>`<button type="button" class="staff-subtab${tab===id?' is-on':''}" data-action="admin-tab" data-tab="${id}"${tab===id?' aria-current="page"':''}>${esc(label)}</button>`).join('')}
+  </nav>`;
 
   let body='';
   if(tab==='crm')body=staffCrmView(admin.crm,{top});

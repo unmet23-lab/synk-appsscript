@@ -701,14 +701,14 @@ html.is-staff .desk-manage-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:
 html.is-staff .rd-addons,html.is-staff .rd-uploads,html.is-staff .rd-people{margin:0 0 28px;padding:20px 22px;background:var(--st-sheet);border:1px solid var(--st-line)}
 html.is-staff .rd-sec-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin-bottom:14px}
 html.is-staff .rd-sec-head h2{margin:0;font-size:18px;font-weight:700}
-html.is-staff .rd-addon-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+html.is-staff .rd-addon-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
 html.is-staff .rd-addon-card{padding:16px;background:#fff;border:1px solid var(--st-line);display:grid;gap:10px}
 html.is-staff .rd-addon-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 html.is-staff .rd-addon-top h3{margin:4px 0 0;font-size:16px;font-weight:700}
 html.is-staff .rd-addon-badge{display:inline-block;padding:2px 7px;background:var(--st-paper);color:var(--st-ink-70);font:600 12px/1.3 var(--st-sans)}
 html.is-staff .rd-addon-st{padding:3px 8px;background:var(--st-paper-2);color:var(--st-ink);font:700 12px/1.3 var(--st-sans);white-space:nowrap}
 html.is-staff .rd-addon-st.is-sent{background:var(--st-berry);color:#fff}
-html.is-staff .rd-addon-st.is-active,html.is-staff .rd-addon-st.is-done{background:var(--st-green);color:#fff}
+html.is-staff .rd-addon-st.is-active,html.is-staff .rd-addon-st.is-done{background:#157347;color:#fff}
 html.is-staff .rd-addon-note{margin:0;font-size:13px;line-height:1.5;color:var(--st-ink-70)}
 html.is-staff .rd-addon-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-top:10px;border-top:1px solid var(--st-line-soft)}
 html.is-staff .rd-addon-wide{grid-column:1/-1}
@@ -796,5 +796,6 @@ html.is-staff .admin-held-form{display:grid;grid-template-columns:180px minmax(0
   html.is-staff .crm-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
   html.is-staff .crm-stat:nth-child(2){border-right:0}
   html.is-staff .crm-stat:nth-child(n+3){border-top:1px solid var(--st-line)}
-  html.is-staff .crm-grid,html.is-staff .crm-fields,html.is-staff .admin-grid-3,html.is-staff .admin-kakao-grid,html.is-staff .admin-held-form,html.is-staff .rd-addon-form{grid-template-columns:minmax(0,1fr)}
+  html.is-staff .crm-stat b{font-size:clamp(20px,5.5vw,26px);overflow-wrap:anywhere}
+  html.is-staff .crm-grid,html.is-staff .crm-fields,html.is-staff .admin-grid-3,html.is-staff .admin-kakao-grid,html.is-staff .admin-held-form,html.is-staff .rd-addon-form,html.is-staff .rd-addon-grid{grid-template-columns:minmax(0,1fr)}
 }

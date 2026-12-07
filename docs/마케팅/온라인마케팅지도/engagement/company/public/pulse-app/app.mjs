@@ -30,7 +30,12 @@ import {LOCALE_EVENT,chooseLocale,storedLocale,setOfferedLocales} from './locale
 // The service worker stores the public shell, never project/API responses.
 let initialInvite=new URLSearchParams(location.hash.slice(1)).get('invite')||'';
 const parseShareToken=value=>{const token=String(value||'').trim();return /^[A-Za-z0-9_-]{24,120}$/.test(token)?token:'';};
-let initialShare=!initialInvite?parseShareToken(new URLSearchParams(location.hash.slice(1)).get('share')):'';
+const SHARE_SESSION_KEY='synk-pulse-share-token';
+const readSessionShare=()=>{try{return parseShareToken(sessionStorage.getItem(SHARE_SESSION_KEY));}catch{return '';}};
+const writeSessionShare=token=>{try{if(token)sessionStorage.setItem(SHARE_SESSION_KEY,token);else sessionStorage.removeItem(SHARE_SESSION_KEY);}catch{}};
+const hashShare=!initialInvite?parseShareToken(new URLSearchParams(location.hash.slice(1)).get('share')):'';
+const bootSearch=new URLSearchParams(location.search);
+let initialShare=hashShare||(!initialInvite&&!bootSearch.has('mode')&&!bootSearch.has('demo')&&!bootSearch.has('start')?readSessionShare():'');
 // 옛 체험의 주소는 ?demo=gift다. 옛 링크와 설치된 PC 앱(허용 목록이 ?demo=coffee만 받는다)을 위해 옛 주소도 같은 체험으로 잇는다.
 const demoMode=!initialInvite&&!initialShare&&['gift','coffee'].includes(new URLSearchParams(location.search).get('demo'));
 const demo=demoMode?(await import('./demo.mjs')).createDemoSession():null;
@@ -81,9 +86,10 @@ function ensureLegacyCss(){
 const wiredMedia=new WeakSet();
 const drafts=new Map();let epoch=0,busy=false,loading=false,noticeTimer,leaveAction,confirmAction;
 let pendingInvite='',inviteNavigationPrompt=false,inviteNavigationScheduled=false;
+let projectShareSeq=0,customerShareSeq=0;
 let pendingInviteRequest=null,pulseEntryReceiver=null,pulseEntrySuspended=false;
 // 고객 화면은 프로젝트를 확인하는 동안 「초대 링크 붙여 넣기」 첫 화면 대신 확인 중 표시를 둔다(10-19 검수: 링크를 눌렀는데 붙여 넣기 화면이 먼저 보였다).
-let booting=!demo&&!filmDemo&&!initialShare;
+let booting=!demo&&!filmDemo;
 if(staffMode){document.documentElement?.classList?.remove?.('sx');document.documentElement?.classList?.add?.('is-staff');const caption=document.querySelector?.('.header-caption');if(caption)caption.textContent='작업실';} // i18n-skip
 if(staffMode||demoMode||initialInvite||initialShare)void ensureLegacyCss();
 // 연결이 끝나 프로젝트를 닫을 때 쓰던 글을 이 창의 메모리에만 잠시 보관했다가, 같은 프로젝트로 다시 연결되면 되살린다(저장소에는 쓰지 않는다).
@@ -125,7 +131,8 @@ let hallLocale='';
 // 직원 첫 화면의 카드 그림(img[data-staff-pic])은 다시 그릴 때 같은 주소의 옛 노드를 옮겨 쓴다 — 직원 매체는 no-store라 새 img가 원본을 다시 받을 수 있다(실시간 갱신 · 단계 탭 · 쉬기 칸). 받기에 실패한(숨은 · 너비 0) 노드는 옮기지 않아 새 img가 다시 받는다.
 // 방과 영상 확인의 굴러가는 칸: 같은 차례를 다시 그릴 때만 읽던 자리를 돌려놓는다(차례가 바뀌면 맨 위에서 시작한다).
 const pillarNode=()=>main.querySelector('.sx-dr-right,.sx-room-main'),pillarName=node=>node.closest('[data-state]')?.dataset.state||'review';
-function render({remote=false}={}){if((s.mode==='staff'||s.project)&&!legacyCssReady){void ensureLegacyCss().then(()=>render({remote}));return;}followLocale();loadDesk();checkMarketing();loadMarketingView();checkPeople();loadPeople();loadResults();syncJournalSeen();s.feedbackDraftVersion=drafts.get([identity(),'feedback',''].join(':'))?.versionId||'';s.feedbackDraftAction=drafts.get([identity(),'feedback',''].join(':'))?.values.action||'';if(demo){s.demoGuide=demo.guide();s.demoPersistent=demo.snapshot().demo.persistent;}const files=remote?Array.from(main.querySelectorAll('input[type=file]')).filter(node=>node.files?.length).map(node=>({node,key:draftKey(node.form),name:node.name})):[];const headBox=document.querySelector('.app-header'),briefHost=document.querySelector('#room-brief'),previousFocus=remote&&(main.contains(document.activeElement)||headBox?.contains(document.activeElement)||briefHost?.contains(document.activeElement))?document.activeElement:null,focusKey=previousFocus?{head:!!headBox?.contains(previousFocus),brief:!!briefHost?.contains(previousFocus),more:!!previousFocus.closest('#room-more'),rb:previousFocus.dataset.rbDo?[previousFocus.dataset.rbDo,previousFocus.dataset.key||'',previousFocus.dataset.month||'',previousFocus.dataset.filter||''].join('|'):'',action:previousFocus.dataset.action,id:previousFocus.dataset.id,tab:previousFocus.dataset.tab,href:previousFocus.getAttribute('href'),room:previousFocus.dataset.roomGo||previousFocus.dataset.roomDo||previousFocus.dataset.draftDo||previousFocus.dataset.journalDo||previousFocus.dataset.journalGo||previousFocus.dataset.dpFold||previousFocus.dataset.dpPick||'',say:previousFocus.dataset.sayPhotoRemove??'',look:previousFocus.dataset.roomLookPick?previousFocus.dataset.roomLookPick+':'+previousFocus.dataset.value:'',cut:previousFocus.closest('[data-cut]')?.dataset.cut||'',summary:previousFocus.matches?.('summary')?[...((briefHost?.contains(previousFocus)?briefHost:main).querySelectorAll('summary'))].indexOf(previousFocus):-1}:null;const media=remote||main.querySelector('#review-video')?Array.from(main.querySelectorAll('video,audio')).map(node=>({node,playing:!node.paused,time:node.currentTime})):[],pillarWas=pillarNode(),pillarTop=pillarWas?.scrollTop||0,pillarKey=pillarWas?pillarName(pillarWas):'',journalTop=main.querySelector('[data-journal]')?.scrollTop||0,briefTop=briefHost?.querySelector('[data-brief]')?.scrollTop||0,halls=new Map(Array.from(main.querySelectorAll('[data-hall-key]')).map(node=>[node.dataset.hallKey,node])),details=remote?Array.from(main.querySelectorAll('details:not([data-mk-key])')).map((node,index)=>node.open?index:-1):[],briefDetails=remote&&briefHost?Array.from(briefHost.querySelectorAll('details')).map((node,index)=>node.open?index:-1):[],scroll=remote?{x:scrollX,y:scrollY}:null,staffPics=s.mode==='staff'&&!s.project?new Map(Array.from(main.querySelectorAll('img[data-staff-pic]')).filter(node=>!node.hidden&&(!node.complete||node.naturalWidth>0)).map(node=>[node.getAttribute('src'),node])):null;const sayPick=main.querySelector('[data-journal] [data-say-photos]'),sayNote=main.querySelector('[data-journal] [data-say-note]'),keepPics=new Map(Array.from(main.querySelectorAll('img[data-keep-pic]')).filter(node=>!node.hidden&&(!node.complete||node.naturalWidth>0)).map(node=>[node.getAttribute('src'),node]));document.querySelector('#header-actions').innerHTML=header(s);document.documentElement.classList.toggle('has-room-head',roomCustomer());document.documentElement.classList.toggle('view-share',!!s.shareView);const crumb=document.querySelector('#header-crumb');if(crumb)crumb.innerHTML=headerCrumb(s);if(briefHost)briefHost.innerHTML=s.project&&roomCustomer()?roomBriefView(s):'';if(s.shareView&&entryHandle){entryHandle.unmount();entryHandle=null;}const keepEntry=!!entryHandle&&!s.project&&s.mode!=='staff';if(keepEntry)entryHandle.update({resume:!!s.requestResume,paused:intakeBlocked(s.intake),entryError:s.entryError||null,busy:booting});else{entryHandle?.unmount();entryHandle=null;main.innerHTML=s.shareView?(s.shareModule?s.shareModule(s.shareView):loadingView()):s.project?projectView(s):booting?loadingView():s.mode==='staff'?(s.user?(s.admin?adminView():s.board?boardView():(s.brands?brandsView():s.ledger?ledgerView():s.roster?rosterView():picker(s))):login()):welcome(s);}if(s.project||!s.entryError)shownEntryError=null;else if(s.entryError!==shownEntryError){shownEntryError=s.entryError;main.querySelector('.sx-invite-alert')?.scrollIntoView?.({block:'nearest'});}for(const fresh of media.length?main.querySelectorAll('video,audio'):[]){const index=media.findIndex(old=>old.node.dataset.version===fresh.dataset.version&&old.node.getAttribute('src')===fresh.getAttribute('src')&&old.node.id===fresh.id);if(index!==-1){const old=media.splice(index,1)[0];fresh.replaceWith(old.node);if(old.playing&&old.node.paused)old.node.play().catch(()=>{});}}if(staffPics?.size)for(const fresh of main.querySelectorAll('img[data-staff-pic]')){const old=staffPics.get(fresh.getAttribute('src'));if(old){staffPics.delete(fresh.getAttribute('src'));fresh.replaceWith(old);}}if(keepPics.size)for(const fresh of main.querySelectorAll('img[data-keep-pic]')){const old=keepPics.get(fresh.getAttribute('src'));if(old){keepPics.delete(fresh.getAttribute('src'));fresh.replaceWith(old);}}const pillar=pillarNode();if(pillar&&pillarTop&&pillarName(pillar)===pillarKey)pillar.scrollTop=pillarTop;const journalNode=main.querySelector('[data-journal]');if(journalNode&&journalTop)journalNode.scrollTop=journalTop;if(halls.size&&hallLocale===locale())for(const fresh of main.querySelectorAll('[data-hall-key]')){const old=halls.get(fresh.dataset.hallKey);if(old&&old!==fresh){halls.delete(fresh.dataset.hallKey);fresh.replaceWith(old);}}hallLocale=locale();const briefNode=briefHost?.querySelector('[data-brief]');if(briefNode&&briefTop)briefNode.scrollTop=briefTop;restore(main);if(briefHost)restore(briefHost);drawSay(sayPick,sayNote);mountScreens();syncRosterShots(main);placeTimeline();if(s.ledger)s.ledgerPlace?.(main);wireCompare();const strategyForm=main.querySelector('[data-form=strategy]');if(strategyForm)syncCastingChoices(strategyForm,drafts.get(draftKey(strategyForm))?.values);refreshCasting(strategyForm);if(remote){for(const old of files){const form=Array.from(main.querySelectorAll('form[data-form]')).find(node=>draftKey(node)===old.key);const input=form&&Array.from(form.elements).find(node=>node.type==='file'&&node.name===old.name);if(input)input.replaceWith(old.node);}for(const [index,node] of Array.from(main.querySelectorAll('details:not([data-mk-key])')).entries())if(details.includes(index))node.open=true;if(briefHost)for(const [index,node] of Array.from(briefHost.querySelectorAll('details')).entries())if(briefDetails.includes(index))node.open=true;const briefBox=briefHost?.querySelector('[data-brief]');if(briefBox&&briefTop)briefBox.scrollTop=briefTop;if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});else if(focusKey){const inMain=[...main.querySelectorAll('button,a')],inHead=[...(headBox?.querySelectorAll('button,a')||[])],inBrief=[...(briefHost?.querySelectorAll('button,a')||[])],replacement=(focusKey.brief?[...inBrief,...inMain,...inHead]:focusKey.head?[...inHead,...inMain]:[...inMain,...inHead]).find(node=>node.offsetParent!==null&&(focusKey.rb?!!node.dataset.rbDo&&[node.dataset.rbDo,node.dataset.key||'',node.dataset.month||'',node.dataset.filter||''].join('|')===focusKey.rb:focusKey.look?node.dataset.roomLookPick+':'+node.dataset.value===focusKey.look:focusKey.room?[node.dataset.roomGo,node.dataset.roomDo,node.dataset.draftDo,node.dataset.journalDo,node.dataset.journalGo,node.dataset.dpFold,node.dataset.dpPick].includes(focusKey.room)&&(node.closest('[data-cut]')?.dataset.cut||'')===focusKey.cut:focusKey.action?node.dataset.action===focusKey.action&&node.dataset.id===focusKey.id&&node.dataset.tab===focusKey.tab:focusKey.href&&node.getAttribute('href')===focusKey.href));const summaryNode=focusKey.summary>=0?(focusKey.brief?briefHost:main)?.querySelectorAll('summary')[focusKey.summary]:null;if(replacement)replacement.focus({preventScroll:true});else if(summaryNode)summaryNode.focus({preventScroll:true});else if(focusKey.brief&&briefHost?.querySelector('[data-brief].is-open'))briefHost.querySelector('#room-brief-title')?.focus({preventScroll:true});else if(focusKey.more)headBox?.querySelector('[data-room-do="more"]')?.focus({preventScroll:true});if(focusKey.say!==''){const chips=main.querySelectorAll('[data-say-photo-remove]');(chips[Math.min(Number(focusKey.say),chips.length-1)]||main.querySelector('[data-say-photos]'))?.focus({preventScroll:true});}}if(scroll)window.scrollTo(scroll.x,scroll.y);}const inviteField=document.querySelector('[name="invite-url"]');if(inviteField)inviteField.readOnly=true;wireMedia();production.render();if(busy)setBusy(true);syncLive();renderLive();focusInitialStaffScene();focusInitialStaffHistory();}
+const shareFallbackView=()=>`<div class="sx-room sx-share" data-state="share"><div class="sx-share-page"><section class="sx-share-state"><h1 class="sx-display">${esc(t('공유 화면을 불러오지 못했어요'))}</h1><p class="sx-body">${esc(s.shareView?.error||t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><p class="sx-share-act"><button type="button" class="sx-go is-solid" data-action="share-retry"><span>${esc(t('다시 불러오기'))}</span></button><a class="sx-quiet" href="./" data-action="share-home">${esc(t('SYNK PULSE 처음으로'))}</a></p></section></div></div>`;
+function render({remote=false}={}){if((s.mode==='staff'||s.project)&&!legacyCssReady){void ensureLegacyCss().then(()=>render({remote}));return;}followLocale();loadDesk();checkMarketing();loadMarketingView();checkPeople();loadPeople();loadResults();syncJournalSeen();s.feedbackDraftVersion=drafts.get([identity(),'feedback',''].join(':'))?.versionId||'';s.feedbackDraftAction=drafts.get([identity(),'feedback',''].join(':'))?.values.action||'';if(demo){s.demoGuide=demo.guide();s.demoPersistent=demo.snapshot().demo.persistent;}const files=remote?Array.from(main.querySelectorAll('input[type=file]')).filter(node=>node.files?.length).map(node=>({node,key:draftKey(node.form),name:node.name})):[];const headBox=document.querySelector('.app-header'),briefHost=document.querySelector('#room-brief'),previousFocus=remote&&(main.contains(document.activeElement)||headBox?.contains(document.activeElement)||briefHost?.contains(document.activeElement))?document.activeElement:null,focusKey=previousFocus?{head:!!headBox?.contains(previousFocus),brief:!!briefHost?.contains(previousFocus),more:!!previousFocus.closest('#room-more'),rb:previousFocus.dataset.rbDo?[previousFocus.dataset.rbDo,previousFocus.dataset.key||'',previousFocus.dataset.month||'',previousFocus.dataset.filter||''].join('|'):'',action:previousFocus.dataset.action,id:previousFocus.dataset.id,tab:previousFocus.dataset.tab,addon:previousFocus.dataset.addon||'',href:previousFocus.getAttribute('href'),room:previousFocus.dataset.roomGo||previousFocus.dataset.roomDo||previousFocus.dataset.draftDo||previousFocus.dataset.journalDo||previousFocus.dataset.journalGo||previousFocus.dataset.dpFold||previousFocus.dataset.dpPick||'',say:previousFocus.dataset.sayPhotoRemove??'',look:previousFocus.dataset.roomLookPick?previousFocus.dataset.roomLookPick+':'+previousFocus.dataset.value:'',cut:previousFocus.closest('[data-cut]')?.dataset.cut||'',summary:previousFocus.matches?.('summary')?[...((briefHost?.contains(previousFocus)?briefHost:main).querySelectorAll('summary'))].indexOf(previousFocus):-1}:null;const media=remote||main.querySelector('#review-video')?Array.from(main.querySelectorAll('video,audio')).map(node=>({node,playing:!node.paused,time:node.currentTime})):[],pillarWas=pillarNode(),pillarTop=pillarWas?.scrollTop||0,pillarKey=pillarWas?pillarName(pillarWas):'',journalTop=main.querySelector('[data-journal]')?.scrollTop||0,briefTop=briefHost?.querySelector('[data-brief]')?.scrollTop||0,halls=new Map(Array.from(main.querySelectorAll('[data-hall-key]')).map(node=>[node.dataset.hallKey,node])),details=remote?Array.from(main.querySelectorAll('details:not([data-mk-key])')).map((node,index)=>node.open?index:-1):[],briefDetails=remote&&briefHost?Array.from(briefHost.querySelectorAll('details')).map((node,index)=>node.open?index:-1):[],scroll=remote?{x:scrollX,y:scrollY}:null,staffPics=s.mode==='staff'&&!s.project?new Map(Array.from(main.querySelectorAll('img[data-staff-pic]')).filter(node=>!node.hidden&&(!node.complete||node.naturalWidth>0)).map(node=>[node.getAttribute('src'),node])):null;const sayPick=main.querySelector('[data-journal] [data-say-photos]'),sayNote=main.querySelector('[data-journal] [data-say-note]'),keepPics=new Map(Array.from(main.querySelectorAll('img[data-keep-pic]')).filter(node=>!node.hidden&&(!node.complete||node.naturalWidth>0)).map(node=>[node.getAttribute('src'),node]));document.querySelector('#header-actions').innerHTML=header(s);document.documentElement.classList.toggle('has-room-head',roomCustomer());document.documentElement.classList.toggle('view-share',!!s.shareView);const crumb=document.querySelector('#header-crumb');if(crumb)crumb.innerHTML=headerCrumb(s);if(briefHost)briefHost.innerHTML=s.project&&roomCustomer()?roomBriefView(s):'';if(s.shareView&&entryHandle){entryHandle.unmount();entryHandle=null;}const keepEntry=!!entryHandle&&!s.project&&s.mode!=='staff';if(keepEntry)entryHandle.update({resume:!!s.requestResume,paused:intakeBlocked(s.intake),entryError:s.entryError||null,busy:booting});else{entryHandle?.unmount();entryHandle=null;main.innerHTML=s.shareView?(s.shareModule?s.shareModule(s.shareView):s.shareView.status==='error'?shareFallbackView():loadingView()):s.project?projectView(s):booting?loadingView():s.mode==='staff'?(s.user?(s.admin?adminView():s.board?boardView():(s.brands?brandsView():s.ledger?ledgerView():s.roster?rosterView():picker(s))):login()):welcome(s);}if(s.project||!s.entryError)shownEntryError=null;else if(s.entryError!==shownEntryError){shownEntryError=s.entryError;main.querySelector('.sx-invite-alert')?.scrollIntoView?.({block:'nearest'});}for(const fresh of media.length?main.querySelectorAll('video,audio'):[]){const index=media.findIndex(old=>old.node.dataset.version===fresh.dataset.version&&old.node.getAttribute('src')===fresh.getAttribute('src')&&old.node.id===fresh.id);if(index!==-1){const old=media.splice(index,1)[0];fresh.replaceWith(old.node);if(old.playing&&old.node.paused)old.node.play().catch(()=>{});}}if(staffPics?.size)for(const fresh of main.querySelectorAll('img[data-staff-pic]')){const old=staffPics.get(fresh.getAttribute('src'));if(old){staffPics.delete(fresh.getAttribute('src'));fresh.replaceWith(old);}}if(keepPics.size)for(const fresh of main.querySelectorAll('img[data-keep-pic]')){const old=keepPics.get(fresh.getAttribute('src'));if(old){keepPics.delete(fresh.getAttribute('src'));fresh.replaceWith(old);}}const pillar=pillarNode();if(pillar&&pillarTop&&pillarName(pillar)===pillarKey)pillar.scrollTop=pillarTop;const journalNode=main.querySelector('[data-journal]');if(journalNode&&journalTop)journalNode.scrollTop=journalTop;if(halls.size&&hallLocale===locale())for(const fresh of main.querySelectorAll('[data-hall-key]')){const old=halls.get(fresh.dataset.hallKey);if(old&&old!==fresh){halls.delete(fresh.dataset.hallKey);fresh.replaceWith(old);}}hallLocale=locale();const briefNode=briefHost?.querySelector('[data-brief]');if(briefNode&&briefTop)briefNode.scrollTop=briefTop;restore(main);if(briefHost)restore(briefHost);drawSay(sayPick,sayNote);mountScreens();syncRosterShots(main);placeTimeline();if(s.ledger)s.ledgerPlace?.(main);wireCompare();const strategyForm=main.querySelector('[data-form=strategy]');if(strategyForm)syncCastingChoices(strategyForm,drafts.get(draftKey(strategyForm))?.values);refreshCasting(strategyForm);if(remote){for(const old of files){const form=Array.from(main.querySelectorAll('form[data-form]')).find(node=>draftKey(node)===old.key);const input=form&&Array.from(form.elements).find(node=>node.type==='file'&&node.name===old.name);if(input)input.replaceWith(old.node);}for(const [index,node] of Array.from(main.querySelectorAll('details:not([data-mk-key])')).entries())if(details.includes(index))node.open=true;if(briefHost)for(const [index,node] of Array.from(briefHost.querySelectorAll('details')).entries())if(briefDetails.includes(index))node.open=true;const briefBox=briefHost?.querySelector('[data-brief]');if(briefBox&&briefTop)briefBox.scrollTop=briefTop;if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});else if(focusKey){const inMain=[...main.querySelectorAll('button,a')],inHead=[...(headBox?.querySelectorAll('button,a')||[])],inBrief=[...(briefHost?.querySelectorAll('button,a')||[])],replacement=(focusKey.brief?[...inBrief,...inMain,...inHead]:focusKey.head?[...inHead,...inMain]:[...inMain,...inHead]).find(node=>node.offsetParent!==null&&(focusKey.rb?!!node.dataset.rbDo&&[node.dataset.rbDo,node.dataset.key||'',node.dataset.month||'',node.dataset.filter||''].join('|')===focusKey.rb:focusKey.look?node.dataset.roomLookPick+':'+node.dataset.value===focusKey.look:focusKey.room?[node.dataset.roomGo,node.dataset.roomDo,node.dataset.draftDo,node.dataset.journalDo,node.dataset.journalGo,node.dataset.dpFold,node.dataset.dpPick].includes(focusKey.room)&&(node.closest('[data-cut]')?.dataset.cut||'')===focusKey.cut&&(node.dataset.addon||'')===focusKey.addon&&(node.dataset.id||'')===(focusKey.id||''):focusKey.action?node.dataset.action===focusKey.action&&node.dataset.id===focusKey.id&&node.dataset.tab===focusKey.tab:focusKey.href&&node.getAttribute('href')===focusKey.href));const summaryNode=focusKey.summary>=0?(focusKey.brief?briefHost:main)?.querySelectorAll('summary')[focusKey.summary]:null;if(replacement)replacement.focus({preventScroll:true});else if(summaryNode)summaryNode.focus({preventScroll:true});else if(focusKey.brief&&briefHost?.querySelector('[data-brief].is-open'))briefHost.querySelector('#room-brief-title')?.focus({preventScroll:true});else if(focusKey.more)headBox?.querySelector('[data-room-do="more"]')?.focus({preventScroll:true});if(focusKey.say!==''){const chips=main.querySelectorAll('[data-say-photo-remove]');(chips[Math.min(Number(focusKey.say),chips.length-1)]||main.querySelector('[data-say-photos]'))?.focus({preventScroll:true});}}if(scroll)window.scrollTo(scroll.x,scroll.y);}const inviteField=document.querySelector('[name="invite-url"]');if(inviteField)inviteField.readOnly=true;wireMedia();production.render();if(busy)setBusy(true);syncLive();renderLive();focusInitialStaffScene();focusInitialStaffHistory();}
 // 슬레이트 판 화면(첫 화면 · 고객 방 · 1차안): 움직임과 듣개는 새로 그린 칸에 붙인다. 같은 화면을 다시 그릴 때는 다시 움직이지 않는다.
 let screenKey='',draftHandle=null,entryHandle=null,reviewHandle=null,finalHandle=null,directionHandle=null,resumeChecked=false,entryLocale='';
 function mountScreens(){
@@ -538,7 +545,7 @@ function localizeEntryError(){
 }
 // 접수를 쉬는 동안(운영 조각 3): 쓰던 초안이 없으면 의뢰서를 열지 않고 첫 화면의 안내로 보낸다(바로 의뢰 주소 ?start=request · 오래 열어 둔 화면). 쓰던 초안은 그대로 연다.
 async function openBackend(settings){
-  const prefill=settings?.fitPrefill??initialFitPrefill;if(prefill===initialFitPrefill)initialFitPrefill=null;
+  const prefill=settings?.fitPrefill??initialFitPrefill;
   const [backend,intake]=await Promise.all([publicBackend({...settings,...(prefill?{fitPrefill:prefill}:{})}),readIntake({fresh:true})]);
   if(intake?.state==='paused'&&!backend.hasDraft){if(backend.features)await applyLocale(backend.features);s.intake=intake;s.requestResume=false;if(!s.project&&canApplyRemote())render();throw new PulseError(t('지금은 잠시 접수를 쉬어요. 다시 열리면 이 화면에서 바로 시작하실 수 있어요.'),409,'SYNK_PULSE_INTAKE_PAUSED');}
   // 운영 조각 6-B: 대기까지 찼으면 쉬는 동안과 같이 첫 화면의 안내로 보낸다(쓰던 초안은 그대로 연다 — 서버도 보내기는 받는다).
@@ -546,13 +553,14 @@ async function openBackend(settings){
   if(intake&&intakeKey(intake)!==intakeKey(s.intake))s.intake=intake;
   // 제작 자리가 찬 동안(queue · 쓰던 초안을 여는 full)은 의뢰서 첫 질문에 한 줄을 세운다(request-flow.mjs seatText).
   backend.seat=intake?.state==='queue'||intake?.state==='full'?{kinds:intake.kinds,noticeDate:intake.noticeDate}:null;
+  if(prefill===initialFitPrefill)initialFitPrefill=null;
   return backend;
 }
 function openPublicRequest(settings){return openFlow(()=>openBackend(settings),async()=>{resetContext();s.user=null;s.workspace=null;s.csrf='';booting=true;render();await start('');});}
 // 읽기 전용 팀원 · 대표님 공유 화면(#share=<token>, 2026-12-07).
 async function openSharedView(token){
   if(!token)return;
-  resetContext();s.shareView={status:'loading',token,data:null,error:''};render();
+  resetContext({clearShare:false});writeSessionShare(token);booting=false;s.shareView={status:'loading',token,data:null,error:''};render();
   try{
     const [mod]=await Promise.all([import('./share-view.mjs'),ensureLegacyCss()]);
     s.shareModule=mod.shareView;
@@ -566,22 +574,24 @@ async function openSharedView(token){
     render();
   }catch(error){
     if(s.shareView?.token!==token)return;
+    if(error?.status===404||error?.status===401||error?.status===403)writeSessionShare('');
     s.shareView={status:'error',token,data:null,error:error?.message||''};
     render();
   }
 }
 async function loadCustomerShare(projectId){
   if(!projectId||!roomCustomer())return;
+  const seq=++customerShareSeq;
   const prevUrl=s.customerShare?.projectId===projectId?s.customerShare.url:'';
   s.customerShare={projectId,active:!!s.customerShare?.active,url:prevUrl,loading:true};
   try{
     const result=await request('/pulse/api/share');
-    if(s.project?.id!==projectId)return;
+    if(s.project?.id!==projectId||seq!==customerShareSeq)return;
     const keepUrl=s.customerShare?.projectId===projectId?s.customerShare.url:prevUrl;
     s.customerShare={projectId,active:!!result?.active,url:result?.active?keepUrl:'',createdAt:result?.createdAt||null,expiresAt:result?.expiresAt||null};
     if(canApplyRemote())render({remote:true});
   }catch{
-    if(s.project?.id===projectId)s.customerShare={projectId,active:false,url:''};
+    if(s.project?.id===projectId&&seq===customerShareSeq)s.customerShare={projectId,active:false,url:''};
   }
 }
 // ── 「내 모델」(PULSE 인물 판 4, 설계 판4_설계_20261110.md 5-1 ~ 5-4) ──
@@ -800,19 +810,22 @@ function marketingOff(m){m.on=false;m.status='off';if(roomTab(s.tab)==='marketin
 // open은 칸에서 펼친 목록의 열쇠(data-mk-key)다 — 다시 그려도 그대로 연다.
 function checkMarketing(){
   if(!roomCustomer())return;
-  const want=projectFeatures?.marketing===true,m=marketingNow();
-  if(m&&m.wanted===want)return;
-  if(!want){s.marketing={projectId:s.project.id,wanted:false,on:false,status:'off',heads:[],picks:{},reports:{},open:new Set()};if(roomTab(s.tab)==='marketing')s.tab='overview';return;}
-  void loadMarketingHeads(s.marketing={projectId:s.project.id,wanted:true,on:true,status:'idle',heads:[],picks:{},reports:{},relisted:new Set(),open:new Set()},{draw:false});
+  const want=projectFeatures?.marketing===true,wantUpload=projectFeatures?.salesUpload===true,any=want||wantUpload,m=marketingNow();
+  if(m&&m.wanted===any&&m.wantedReports===want&&m.wantedUpload===wantUpload)return;
+  if(!any){s.marketing={projectId:s.project.id,wanted:false,wantedReports:false,wantedUpload:false,on:false,status:'off',heads:[],picks:{},reports:{},open:new Set()};if(roomTab(s.tab)==='marketing')s.tab='overview';return;}
+  const next={projectId:s.project.id,wanted:true,wantedReports:want,wantedUpload:wantUpload,on:true,status:want?'idle':'ready',heads:[],picks:{},reports:{},relisted:new Set(),open:new Set(),uploads:m?.uploads||[],uploadsStatus:m?.uploadsStatus||''};
+  s.marketing=next;
+  if(want)void loadMarketingHeads(next,{draw:false});
 }
 // draw: 처음 읽기(render 머리)는 그 그리기가 이미 「불러오는 중」을 그리므로 다시 그리지 않는다. 다시 불러오기 · 목록 다시 읽기는 그 자리에서 그린다.
 async function loadMarketingHeads(m,{draw=true}={}){
+  if(!m.wantedReports){m.status='ready';m.heads=[];if(draw)marketingRedraw(m);return;}
   m.status='loading';m.reports={};if(draw)marketingRedraw(m);
   try{
     const result=await marketingList();if(s.marketing!==m)return;
     m.heads=marketingHeads(result?.reports);m.status='ready';
     const picks={};for(const head of m.heads)if(!picks[head.kind])picks[head.kind]=m.picks[head.kind]&&m.heads.some(item=>item.kind===head.kind&&item.runId===m.picks[head.kind])?m.picks[head.kind]:head.runId;m.picks=picks;
-  }catch(error){if(s.marketing!==m)return;if(error?.status===404)marketingOff(m);else m.status='error';}
+  }catch(error){if(s.marketing!==m)return;if(error?.status===404){if(m.wantedUpload){m.heads=[];m.status='ready';}else marketingOff(m);}else m.status='error';}
   marketingRedraw(m);if(roomTab(s.tab)==='marketing')loadMarketingReports(m);
 }
 function loadMarketingReports(m=marketingNow()){
@@ -840,7 +853,7 @@ function loadMarketingView(){
   marketingViewLoading=import('./marketing-view.mjs').then(module=>{s.marketingView=module.marketingScreen;s.marketingViewFailed=false;},()=>{s.marketingViewFailed=true;}).then(()=>{marketingViewLoading=null;const m=marketingNow();if(m)marketingRedraw(m);});
 }
 function loadMarketingUploads(m){
-  if(!m||m.uploadsStatus||demo||!roomCustomer())return;
+  if(!m||(m.uploadsStatus&&m.uploadsStatus!=='error')||demo||!roomCustomer())return;
   m.uploadsStatus='loading';
   request('/pulse/api/sales-uploads').then(result=>{if(s.marketing!==m)return;m.uploads=Array.isArray(result?.uploads)?result.uploads:[];m.uploadsStatus='ready';marketingRedraw(m);},()=>{if(s.marketing===m){m.uploadsStatus='error';marketingRedraw(m);}});
 }
@@ -1108,13 +1121,20 @@ main.addEventListener('click',event=>{
   if(act==='apply-upload'){
     const up=(d.uploads||[]).find(item=>item.id===button.dataset.id),film=d.links?.films?.[d.film];
     if(!up||!film||!d.draft)return;
-    void loadStaffHelpers().then(h=>{
-      if(resultsHere()!==d||!d.draft)return;
-      const next=h.applySalesUploadToDraft(d.draft,up,film);
+    const snapFilm=d.film,snapRunKey=d.runKey,snapDraft=d.draft;
+    const applyNow=()=>loadStaffHelpers().then(h=>{
+      if(resultsHere()!==d||d.film!==snapFilm||d.runKey!==snapRunKey||d.draft!==snapDraft)return;
+      const next=h.applySalesUploadToDraft(snapDraft,up,film);
       if(!next){notice('이 파일에서 선택한 영상의 숫자를 자동으로 읽지 못했어요.');return;}
-      d.drafts[d.runKey]=next;d.draft=next;if(d.sentRun===d.runKey)d.sentRun='';d.sendError='';
+      d.drafts[snapRunKey]=next;d.draft=next;if(d.sentRun===snapRunKey)d.sentRun='';d.sendError='';
       render();patchResults(d);notice('손님이 올린 CSV 숫자를 표에 채웠어요. 아래 맞춰 보기를 확인해 주세요.');
     },()=>notice('도구를 불러오지 못했어요. 새로 고쳐 주세요.'));
+    if(!up.parsedDraft?.matchedFilm){
+      confirmAction=async()=>{closeDialog();await applyNow();};
+      openDialog('confirm',{title:`「${film.title}」 표에 이 CSV를 채울까요?`,text:'이 파일에는 영상 구분값(nt_source)이 없어 어느 영상의 통계인지 자동으로 확정할 수 없어요. 선택한 영상이 맞을 때만 채워 주세요.',button:'표에 채우기'});
+      return;
+    }
+    void applyNow();
     return;
   }
   if(act==='upload-status'){
@@ -1161,7 +1181,8 @@ function loadAdminView(){
   if(adminViewMod)return Promise.resolve(adminViewMod);
   return adminViewLoading||=import('./staff-admin-view.mjs').then(m=>{adminViewMod=m;adminViewLoading=null;return m;},err=>{adminViewLoading=null;throw err;});
 }
-const perfSubBar=active=>`<div class="staff-hub-head staff-perf-head"><div><p class="staff-date">성과 · 매출</p><h1>판매 결과 · 운영 장부</h1></div><div class="staff-subnav" role="tablist" aria-label="성과 · 매출 메뉴"><button type="button" role="tab" class="staff-subtab${active==='results'?' is-on':''}" data-action="results-board" aria-selected="${String(active==='results')}">판매 결과 · 받은편지함</button><button type="button" role="tab" class="staff-subtab${active==='ledger'?' is-on':''}" data-action="ledger" aria-selected="${String(active==='ledger')}">매출 · 일정 운영판</button></div></div>`;
+const copyText=text=>navigator.clipboard?.writeText?navigator.clipboard.writeText(text):Promise.reject(new Error('no clipboard'));
+const perfSubBar=active=>`<div class="staff-hub-head staff-perf-head"><div><p class="staff-date">성과 · 매출</p><h1>판매 결과 · 매출 운영판</h1></div><nav class="staff-subnav" aria-label="성과 · 매출 메뉴"><button type="button" class="staff-subtab${active==='results'?' is-on':''}" data-action="results-board"${active==='results'?' aria-current="page"':''}>판매 결과 · 받은편지함</button><button type="button" class="staff-subtab${active==='ledger'?' is-on':''}" data-action="ledger"${active==='ledger'?' aria-current="page"':''}>매출 · 일정 운영판</button></nav></div>`;
 function loadBoardModule(){
   if(boardModule)return Promise.resolve(boardModule);
   return boardLoading||=import('./results-board-view.mjs').then(module=>{boardModule=module;boardLoading=null;return module;},error=>{boardLoading=null;throw error;});
@@ -1264,13 +1285,20 @@ main.addEventListener('click',event=>{
     const project=b.data.projects[item.projectId],film=m.boardFilm(b.data,item);
     const up=(project?.uploads||[]).find(entry=>entry.id===button.dataset.id);
     if(!up||!film||!b.draft)return;
-    void loadStaffHelpers().then(h=>{
-      if(boardHere()!==b||!b.draft)return;
-      const next=h.applySalesUploadToDraft(b.draft,up,film);
+    const snapMonth=b.data.month,snapSel=b.sel,snapDraft=b.draft;
+    const applyNow=()=>loadStaffHelpers().then(h=>{
+      if(boardHere()!==b||b.data.month!==snapMonth||b.sel!==snapSel||b.draft!==snapDraft)return;
+      const next=h.applySalesUploadToDraft(snapDraft,up,film);
       if(!next){notice('이 파일에서 선택한 영상의 숫자를 자동으로 읽지 못했어요.');return;}
-      const dk=`${b.data.month}|${b.sel}`;b.drafts[dk]=next;b.draft=next;b.edited[dk]=true;if(b.sentKey===dk)b.sentKey='';b.sendError='';
+      const dk=`${snapMonth}|${snapSel}`;b.drafts[dk]=next;b.draft=next;b.edited[dk]=true;if(b.sentKey===dk)b.sentKey='';b.sendError='';
       renderBoard();notice('손님이 올린 CSV 숫자를 표에 채웠어요. 확인 후 올려 주세요.');
     },()=>notice('도구를 불러오지 못했어요. 새로 고쳐 주세요.'));
+    if(!up.parsedDraft?.matchedFilm){
+      confirmAction=async()=>{closeDialog();await applyNow();};
+      openDialog('confirm',{title:`「${film.title}」 표에 이 CSV를 채울까요?`,text:'이 파일에는 영상 구분값(nt_source)이 없어 어느 영상의 통계인지 자동으로 확정할 수 없어요. 선택한 영상이 맞을 때만 채워 주세요.',button:'표에 채우기'});
+      return;
+    }
+    void applyNow();
     return;
   }
   if(act==='send')void sendBoard(b);
@@ -1306,7 +1334,7 @@ let ledgerViewLoading=null;
 const ledgerAlert=()=>s.error?`<div class="sx-alert" role="alert"><strong>운영판을 불러오지 못했어요.</strong><div>${esc(s.error)}</div></div>`:''; // i18n-skip
 const ledgerView=()=>s.ledgerView?`<section class="staff-home staff-perf" aria-label="성과 · 매출">${perfSubBar('ledger')}${s.ledgerView(s.ledger,{seatsNow:s.staffIntake?.seatsNow||null,top:ledgerAlert(),failed:!!s.error})}</section>`:s.error?`<section class="staff-home staff-ledger" aria-label="운영판">${perfSubBar('ledger')}${ledgerAlert()}<div class="ledger-retry"><button type="button" class="button" data-action="ledger">운영판 다시 불러오기</button></div></section>`:`<section class="staff-home staff-perf" aria-label="성과 · 매출">${perfSubBar('ledger')}<div class="loading" role="status"><span class="loading-mark"></span>운영판을 불러오고 있어요.</div></section>`; // i18n-skip
 // 통합 「관리」 허브(2026-12-07): 고객 CRM · 운영 설정/제작 자리 · 채널 명단 · 고객 브랜드 권한.
-const adminView=()=>adminViewMod?adminViewMod.staffAdminView(s,{top:s.error?`<div class="sx-alert" role="alert"><strong>처리하지 못했어요.</strong><div>${esc(s.error)}</div></div>`:'',rosterHtml:s.roster?rosterView():'',brandsHtml:s.brands?brandsView():''}):'<div class="loading" role="status"><span class="loading-mark"></span>관리 화면을 불러오고 있어요.</div>';
+const adminView=()=>adminViewMod?adminViewMod.staffAdminView(s,{top:s.error?`<div class="sx-alert" role="alert"><strong>처리하지 못했어요.</strong><div>${esc(s.error)}</div></div>`:'',rosterHtml:s.roster?rosterView():'',brandsHtml:s.brands?brandsView():''}):s.error?`<section class="staff-home staff-admin" aria-label="관리"><div class="sx-alert" role="alert"><strong>관리 화면을 불러오지 못했어요.</strong><div>${esc(s.error)}</div></div><p><button type="button" class="button" data-action="admin-reload">다시 불러오기</button></p></section>`:'<div class="loading" role="status"><span class="loading-mark"></span>관리 화면을 불러오고 있어요.</div>';
 async function loadAdminCrm(a){
   a.crm={...(a.crm||{query:'',filter:'all',selected:''}),status:'loading',error:''};
   try{
@@ -1354,7 +1382,7 @@ async function openAdmin(tab='crm'){
 main.addEventListener('click',event=>{
   if(s.mode!=='staff'||!s.admin)return;
   const pick=event.target.closest?.('[data-crm-pick]');
-  if(pick&&s.admin.crm){s.admin.crm.selected=pick.dataset.crmPick||'';render();return;}
+  if(pick&&s.admin.crm){s.admin.crm.selected=pick.dataset.crmPick||'';render();main.querySelector(`[data-crm-pick="${CSS.escape(s.admin.crm.selected)}"]`)?.focus({preventScroll:true});return;}
   const filt=event.target.closest?.('[data-crm-filter]');
   if(filt&&s.admin.crm){s.admin.crm.filter=filt.dataset.crmFilter||'all';render();main.querySelector(`[data-crm-filter="${CSS.escape(s.admin.crm.filter)}"]`)?.focus({preventScroll:true});}
 });
@@ -1486,7 +1514,7 @@ function showInstallGuide(){openDialog('install',{guide:installationGuide(instal
 function updateInstallGuide(){document.querySelector('#header-actions').innerHTML=header(s);if(dialog.open&&dialog.dataset.installGuide==='true')showInstallGuide();}
 // Reused PWA windows can receive a new invitation without a page reload.
 // Keep the capability only in memory while an edit or request finishes.
-function cancelInviteNavigation(){const closeInvitePrompt=inviteNavigationPrompt;pendingInvite='';pendingInviteRequest=null;if(closeInvitePrompt)leaveAction=null;inviteNavigationPrompt=false;if(closeInvitePrompt)closeDialog();}
+function cancelInviteNavigation(){const closeInvitePrompt=inviteNavigationPrompt;pendingInvite='';s._pendingShare='';pendingInviteRequest=null;if(closeInvitePrompt)leaveAction=null;inviteNavigationPrompt=false;if(closeInvitePrompt)closeDialog();}
 function pulseEntryFailure(code){return Object.assign(new Error(code),{code});}
 function queuePulseEntryInvite(incoming){
   if(demo||s.mode!=='customer')throw pulseEntryFailure('HANDOFF_UNAVAILABLE');
@@ -1512,20 +1540,28 @@ function queueInviteNavigation(){
   const params=new URLSearchParams(location.hash.slice(1));
   if(params.has('share')&&!params.has('invite')){
     const token=parseShareToken(params.get('share'));history.replaceState({},'',location.pathname+location.search);
-    if(token)withLeave(()=>{void openSharedView(token);});
+    if(!token){notice(t('받은 공유 링크를 다시 확인해 주세요.'));return;}
+    s._pendingShare=token;
+    if(busy||loading||dialog.open||composing)notice(t('공유 링크를 받았어요. 하던 일을 마치면 열게요.'));
+    scheduleInviteNavigation();
     return;
   }
   if(!params.has('invite'))return;
   const invite=parseInvite(params.get('invite'));history.replaceState({},'',location.pathname+location.search);
   if(!invite){notice(t('받은 초대 링크를 다시 확인해 주세요.'));return;}
   if(pendingInviteRequest){notice(t('처리 중이에요. 끝난 뒤 이동해 주세요.'));return;}
-  pendingInvite=invite;
+  pendingInvite=invite;s._pendingShare='';
   if(busy||loading||dialog.open||composing)notice(t('새 초대 링크를 받았어요. 하던 일을 마치면 연결할게요.'));
   scheduleInviteNavigation();
 }
 function scheduleInviteNavigation(){
-  if(!pendingInvite||inviteNavigationScheduled)return;inviteNavigationScheduled=true;
-  queueMicrotask(()=>{inviteNavigationScheduled=false;if(!pendingInvite||inviteNavigationPrompt||busy||loading||dialog.open||composing)return;
+  if((!pendingInvite&&!s._pendingShare)||inviteNavigationScheduled)return;inviteNavigationScheduled=true;
+  queueMicrotask(()=>{inviteNavigationScheduled=false;if((!pendingInvite&&!s._pendingShare)||inviteNavigationPrompt||busy||loading||dialog.open||composing)return;
+    if(s._pendingShare&&!pendingInvite){
+      inviteNavigationPrompt=!!(drafts.size||(typeof boardDirty==='function'&&boardDirty()));
+      withLeave(()=>{inviteNavigationPrompt=false;const tok=s._pendingShare;s._pendingShare='';if(tok)void openSharedView(tok);});
+      return;
+    }
     inviteNavigationPrompt=!!drafts.size;
     withLeave(()=>{inviteNavigationPrompt=false;const invite=pendingInvite,received=pendingInviteRequest;pendingInvite='';pendingInviteRequest=null;if(!invite)return;
       if(demo||s.mode!=='customer'){if(received){notice(t('새 초대 링크를 받았어요. 하던 일을 마치면 연결할게요.'));return;}location.assign(location.pathname+'#invite='+encodeURIComponent(invite));return;}
@@ -1536,7 +1572,7 @@ function scheduleInviteNavigation(){
 // 받은편지함(s.board)에서 고치고 아직 올리지 않은 숫자가 있으면 다른 화면으로 갈 때 「떠나기」 확인을 묻는다(카본 검수 11-30 A4).
 const boardDirty=()=>!!s.board&&Object.values(s.board.edited||{}).some(Boolean);
 function withLeave(action){if(busy||loading){notice(t('처리 중이에요. 끝난 뒤 이동해 주세요.'));return;}if(drafts.size||boardDirty()){leaveAction=action;openDialog('leave');}else action();}
-function resetContext({preserveInvite=false}={}){loading=false;s.journalOpen=false;s.briefOpen=false;s.briefAt='';s.moreOpen=false;briefOpener=null;s.journalAll=false;s.journalTalk=false;s.journalSeenFor='';journalOpener=null;production.reset();pendingInitialScene='';if(!preserveInvite)cancelInviteNavigation();live?.stop();live=null;liveIdentity='';liveSnapshot=null;deviceState=null;deviceOperation++;deviceRefresh++;deviceBusy=false;s.live.deviceBusy=false;setBusy(false);epoch++;drafts.clear();s.salesDesk=null;pendingRemote=null;s.board=null;s.ledger=null;s.roster=null;s.admin=null;s.projectShare=null;s.kakaoStage='';closeDialog();s.customerShare=null;s.addonOpen='';s.shareView=null;s.opsSettings=null;Object.assign(s,{project:null,canEdit:false,editor:null,versionId:'',compare:false,showVersion:false,inviteUrl:'',error:'',conflict:false,workflow:[],historyTarget:null,notificationCommentId:null,tab:'strategy',castingCode:null,castingCodeOpen:null});castingCodeSave=null;s.brands=null;s.intakeSheet=false;s.seatsSheet=false;}
+function resetContext({preserveInvite=false,clearShare=true}={}){if(clearShare&&typeof writeSessionShare==='function')writeSessionShare('');loading=false;s.journalOpen=false;s.briefOpen=false;s.briefAt='';s.moreOpen=false;briefOpener=null;s.journalAll=false;s.journalTalk=false;s.journalSeenFor='';journalOpener=null;production.reset();pendingInitialScene='';if(!preserveInvite)cancelInviteNavigation();live?.stop();live=null;liveIdentity='';liveSnapshot=null;deviceState=null;deviceOperation++;deviceRefresh++;deviceBusy=false;s.live.deviceBusy=false;setBusy(false);epoch++;if(typeof projectShareSeq==='number')projectShareSeq++;if(typeof customerShareSeq==='number')customerShareSeq++;drafts.clear();s.salesDesk=null;pendingRemote=null;s.board=null;s.ledger=null;s.roster=null;s.admin=null;s.projectShare=null;s.kakaoStage='';closeDialog();s.customerShare=null;s.addonOpen='';s.shareView=null;s.opsSettings=null;Object.assign(s,{project:null,canEdit:false,editor:null,versionId:'',compare:false,showVersion:false,inviteUrl:'',error:'',conflict:false,workflow:[],historyTarget:null,notificationCommentId:null,tab:'strategy',castingCode:null,castingCodeOpen:null});castingCodeSave=null;s.brands=null;s.intakeSheet=false;s.seatsSheet=false;}
 function accept(result){noteFeatures(result.features);if(!result.project&&result.id&&Number.isFinite(result.revision))result={...result,project:result};if(result.project&&!result.project.studio&&result.project.id===s.project?.id)result.project.studio=s.project.studio;if(result.csrf)s.csrf=result.csrf;if(result.csrfToken)s.csrf=result.csrfToken;if(result.project){if(!s.project&&s.mode==='customer'&&!demo)s.tab='overview';else if(!s.project&&s.mode==='staff'&&result.project.studio?.request)s.tab='desk';else if(!s.project&&!result.project.studio?.strategy?.revision){const versions=result.project.versions||[];if(versions.some(v=>v.kind==='final')&&result.project.stage==='delivered')s.tab='history';else if(versions.some(v=>v.kind==='preview'))s.tab='review';}s.project=result.project;if(!s.project.studio)s.project.studio={preferences:{},assets:[],references:[],concepts:[],scenes:[],sceneReviews:[],comments:[]};if(result.canEdit!==undefined)s.canEdit=!!result.canEdit;}}
 function renderLive(){const box=document.querySelector('#pulse-live');if(!box)return;box.hidden=!!demo||!(s.project||s.user);if(box.hidden)return;const active=box.contains(document.activeElement)?document.activeElement.dataset?.id:null;box.innerHTML=liveView(s);if(active)Array.from(box.querySelectorAll('[data-action=open-notification]')).find(node=>node.dataset.id===active)?.focus({preventScroll:true});const badge=document.querySelector('[data-action=notifications]');if(badge){if(s.mode==='staff')badge.innerHTML=staffNotifyLabel(s.live.unreadCount||0);else badge.textContent=s.live.unreadCount?t('알림 {count}',{count:s.live.unreadCount}):t('알림');badge.setAttribute('aria-expanded',String(s.live.open));}const dot=document.querySelector('.app-header [data-more-new]');if(dot)dot.hidden=!moreNew(s);}
 function syncLive(){if(demo)return;const key=s.mode==='staff'?(s.user?`staff:${s.user.id}`:''):(s.project?`customer:${s.project.id}`:'');if(key===liveIdentity)return;live?.stop();live=null;liveIdentity=key;liveSnapshot=null;journalReadSent.clear();pendingRemote=null;deviceState=null;s.live={...s.live,deviceEnabled:false,deviceReady:false,deviceNote:t('기기 알림 상태를 확인하고 있어요.'),deviceIssue:'',deviceProgress:'',deviceUncertain:false,notifications:[],unreadCount:0,open:openNotificationsOnStart,pending:false,status:'connecting'};if(!key)return;refreshDevice();live=createLiveConnection({mode:s.mode,request,options,onSnapshot:snapshot=>{if(key!==liveIdentity)return;if((s.mode==='staff'&&snapshot.userId&&snapshot.userId!==s.user?.id)||(s.mode==='customer'&&snapshot.projectId&&snapshot.projectId!==s.project?.id)){connectionExpired();return;}liveSnapshot=snapshot;s.live.notifications=snapshot.notifications||[];s.live.unreadCount=snapshot.unreadCount||0;renderLive();fetchRemote();},onFresh:items=>{if(key!==liveIdentity)return;notice(items.length===1?items[0].title:t('새 알림 {count}개가 도착했어요.',{count:items.length}));},onStatus:status=>{s.live.status=status;renderLive();},onExpired:connectionExpired});}
@@ -1624,7 +1660,7 @@ function applyRemote(){if(!pendingRemote||!canApplyRemote())return;const pending
 async function fetchRemote(){if(!liveSnapshot||demo)return;if(busy||loading||autoFetching){autoAgain=true;return;}const stamp=projectStamp(),target=s.project?projectRevision(liveSnapshot,s.project.id,s.mode):null;if(s.project&&(target===undefined||Number(target)<=Number(s.project.revision))){if(target===undefined&&s.mode==='staff')connectionExpired();return;}const workspaceSignature=s.mode==='staff'&&!s.project?JSON.stringify(liveSnapshot.projects||[]):null;if(workspaceSignature!==null&&s.live.workspaceSignature===workspaceSignature)return;autoFetching=true;autoAgain=false;try{if(s.project){const result=await request(s.mode==='staff'?staffPath('/studio'):'/pulse/api/project');if(!current(stamp))return;if(result.project?.id!==s.project.id){connectionExpired();return;}if(Number(result.project?.revision)<Number(s.project.revision))return;let workflow=null;if(s.mode==='staff'){const response=await request('/api/client-workflow');if(!current(stamp))return;workflow=response.items||[];}pendingRemote={stamp,result,workflow};}else if(s.mode==='staff'&&s.user){const workspace=await request('/api/client-projects');if(!current(stamp))return;pendingRemote={stamp,workspace};s.live.workspaceSignature=workspaceSignature;}s.live.pending=!!pendingRemote;renderLive();applyRemote();}catch(error){if(current(stamp)){if(error.status===401||error.status===403||error.status===404)connectionExpired();else{s.live.status='reconnecting';renderLive();}}}finally{autoFetching=false;if(autoAgain){autoAgain=false;scheduleApply();}}}
 document.addEventListener('compositionstart',()=>{composing=true;});document.addEventListener('compositionend',()=>{composing=false;scheduleApply();});document.addEventListener('focusout',scheduleApply);dialog.addEventListener('close',scheduleApply);document.addEventListener('visibilitychange',scheduleApply);window.addEventListener('focus',scheduleApply);document.addEventListener('fullscreenchange',scheduleApply);document.addEventListener('leavepictureinpicture',scheduleApply,true);
 async function fetchWorkflow(){if(s.mode!=='staff')return;try{const stamp=projectStamp(),result=await request('/api/client-workflow');if(current(stamp))s.workflow=result.items||[];}catch{if(s.project)notice('내부 검토 상태를 불러오지 못했어요. 「최신 내용 불러오기」를 눌러 주세요.');}} // i18n-skip
-async function loadProject(id){const requestEpoch=epoch;const result=await request(s.mode==='staff'?`/api/client-projects/${encodeURIComponent(id)}/studio`:'/pulse/api/project');if(requestEpoch!==epoch)return;if(s.mode==='customer'&&s.project&&result.project?.id!==s.project.id){resetContext({preserveInvite:true});accept(result);render();notice(t('다른 프로젝트로 연결돼서 이전 프로젝트와 쓰던 글을 닫았어요.'));return;}accept(result);if(s.mode==='staff'){await fetchWorkflow();const keepUrl=s.projectShare?.projectId===id?s.projectShare.url:'';request(`/api/client-projects/${encodeURIComponent(id)}/share`).then(sh=>{if(s.project?.id===id){s.projectShare={projectId:id,...sh,url:sh?.active?keepUrl:''};if(canApplyRemote())render({remote:true});}}).catch(()=>{});}}
+async function loadProject(id){const requestEpoch=epoch;const result=await request(s.mode==='staff'?`/api/client-projects/${encodeURIComponent(id)}/studio`:'/pulse/api/project');if(requestEpoch!==epoch)return;if(s.mode==='customer'&&s.project&&result.project?.id!==s.project.id){resetContext({preserveInvite:true});accept(result);render();notice(t('다른 프로젝트로 연결돼서 이전 프로젝트와 쓰던 글을 닫았어요.'));return;}accept(result);if(s.mode==='staff'){await fetchWorkflow();if(typeof projectShareSeq==='number'){const seq=++projectShareSeq;const keepUrl=s.projectShare?.projectId===id?s.projectShare.url:'';request(`/api/client-projects/${encodeURIComponent(id)}/share`).then(sh=>{if(s.project?.id===id&&seq===projectShareSeq){s.projectShare={projectId:id,...sh,url:sh?.active?keepUrl:''};if(canApplyRemote())render({remote:true});}}).catch(()=>{});}}}
 // 새 의뢰 접수 스위치(운영 조각 3) · 운영 설정(계좌·카톡 템플릿): 직원 첫 화면에 상태를 함께 읽는다. 옛 서버(404) · 못 읽음이면 스위치를 그리지 않는다.
 let staffIntakeAt=0;
 async function loadWorkspace(){const requestEpoch=epoch,[result,intake,ops]=await Promise.all([request('/api/client-projects'),request('/api/settings/pulse-capacity').catch(()=>null),request('/api/pulse/ops-settings').catch(()=>null)]);if(requestEpoch!==epoch)return;s.workspace=result;s.staffIntake=['open','paused'].includes(intake?.state)?intake:null;s.opsSettings=ops||null;staffIntakeAt=Date.now();}
@@ -1704,7 +1740,7 @@ async function start(invite='',{manual=false}={}){if(initialShare){const tok=ini
 // 연결이 끝날 때(connectionExpired)의 입장 알림 두 줄은 한국어 원문 그대로 담고 그릴 때 옮긴다(localizeEntryError — 이 줄은 번역 틀 없이 도는 시험이 있다). 직원 알림은 한국어다.
 function restoreKeptDrafts(){const kept=keptDrafts;keptDrafts=null;if(!kept||s.mode!=='customer'||kept.projectId!==s.project?.id||!kept.entries.size)return false;for(const [key,entry] of kept.entries)if(!drafts.has(key))drafts.set(key,entry);return true;}
 function connectionExpired(){closeFlow();const keep=s.mode==='customer'&&!demo&&s.project&&drafts.size?{projectId:s.project.id,entries:new Map(drafts)}:null;resetContext();s.user=null;s.workspace=null;s.csrf='';if(s.mode==='customer'){keptDrafts=keep;s.entryError={title:'연결이 끝나 프로젝트를 닫았어요',text:keep?'받은 초대 링크를 아래 칸에 붙여 넣어 다시 열면, 쓰던 글이 그대로 남아 있어요. 이 창을 닫으면 쓰던 글은 사라져요.':'받은 초대 링크를 다시 누르거나 아래 칸에 붙여 넣어 주세요.'};}render();if(s.mode!=='customer')notice('연결이 끝났거나 권한이 바뀌어 프로젝트를 닫았어요. 다시 로그인해 주세요.');} // i18n-skip
-async function refresh(){if(busy||loading)return;loading=true;const stamp=projectStamp();try{if(s.mode==='staff'){const me=await request('/api/me');if(!current(stamp))return;if(!me.user||me.user.id!==s.user?.id){resetContext();s.user=me.user||null;s.csrf=me.csrfToken||'';if(s.user)await loadWorkspace();render();notice('로그인 계정이 바뀌어 이전 프로젝트를 닫았어요.');return;}s.csrf=me.csrfToken||s.csrf;}if(s.project){await loadProject(s.project.id);await recheckStaffIntake({force:true});}else if(s.user)await loadWorkspace();if(!current(stamp))return;s.error='';s.conflict=false;s.reloadFailed=false;render();notice(t('최신 내용을 불러왔어요. 쓰던 글은 그대로 있어요.'));}catch(error){if(current(stamp)){if(error.status===401||error.status===403)connectionExpired();else{s.error=error.message;s.reloadFailed=true;render();notice(error.message);}}}finally{loading=false;scheduleInviteNavigation();}} // i18n-skip
+async function refresh(){if(busy||loading)return;loading=true;const stamp=projectStamp();try{if(s.mode==='staff'){const me=await request('/api/me');if(!current(stamp))return;if(!me.user||me.user.id!==s.user?.id){resetContext();s.user=me.user||null;s.csrf=me.csrfToken||'';if(s.user)await loadWorkspace();render();notice('로그인 계정이 바뀌어 이전 프로젝트를 닫았어요.');return;}s.csrf=me.csrfToken||s.csrf;}if(s.project){await loadProject(s.project.id);await recheckStaffIntake({force:true});}else if(s.user)await loadWorkspace();if(s.mode==='staff'&&s.project&&current(stamp)){const ops=await request('/api/pulse/ops-settings').catch(()=>null);if(current(stamp)&&ops)s.opsSettings=ops;}if(!current(stamp))return;s.error='';s.conflict=false;s.reloadFailed=false;render();notice(t('최신 내용을 불러왔어요. 쓰던 글은 그대로 있어요.'));}catch(error){if(current(stamp)){if(error.status===401||error.status===403)connectionExpired();else{s.error=error.message;s.reloadFailed=true;render();notice(error.message);}}}finally{loading=false;scheduleInviteNavigation();}} // i18n-skip
 async function mutate(operation,{form=null,message=t('저장했어요.'),after,workflowAction=null}={}){if(busy||loading)return false;if(!editable()&&s.project&&!(s.mode==='staff'&&workflowAction&&s.workflow.some(row=>row.projectId===s.project.id&&row.messageId===workflowAction.messageId&&row.actions?.some(action=>action.action===workflowAction.action)))){notice(t('이 프로젝트는 보기만 할 수 있어요.'));return false;}const stamp=projectStamp(),key=form?draftKey(form):'',revision=drafts.get(key)?.revision;setBusy(true);dialog.querySelector('[data-mutation-error]')?.remove();let committed=false;try{const result=await operation();if(!current(stamp))return false;committed=true;accept(result||{});if(key)clearDraft(key,revision);s.error='';s.conflict=false;s.reloadFailed=false;if(after)await after(result||{});if(!current(stamp))return true;if(s.mode==='staff'&&s.project)await loadProject(s.project.id);render();notice(typeof message==='function'?message(result||{}):message);return true;}catch(error){if(current(stamp)){if(error.status===401||error.status===403)connectionExpired();else{s.error=committed?t('저장은 됐지만 최신 화면을 불러오지 못했어요. 「최신 내용 불러오기」를 눌러 주세요.'):s.mode==='customer'&&(/그사이 다른 창이나 고객이 내용을 바꿨어요/.test(error.message)||error.message===t('그사이 다른 창이나 고객이 내용을 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.'))?t('그사이 새 소식이 생겼어요(답이 도착했거나 담당자가 내용을 바꿨어요). 「최신 내용 불러오기」를 누른 뒤 다시 보내 주세요. 쓰던 글은 그대로 있어요.'):error.message;s.conflict=error.status===409;s.reloadFailed=!!committed;render();notice(s.error);showMutationError(s.error);}}return false;}finally{if(stamp.epoch===epoch)setBusy(false);}}
 function studioAction(action,values={}){return request(s.mode==='staff'?staffPath('/studio'):'/pulse/api/studio',{...options(),body:{...values,action,revision:s.project.revision}});}
 function projectAction(action,values={}){return request('/pulse/api/action',{...options(),body:{...values,action,revision:s.project.revision}});}
@@ -1831,7 +1867,7 @@ document.addEventListener('submit',async event=>{
     const amount=rawAmt===''?null:rawAmt==='0'?0:wonAmount(rawAmt);
     if(rawAmt!==''&&(!Number.isSafeInteger(amount)||(amount!==0&&(amount<10000||amount>100000000)))){notice('금액은 0원 또는 1만 원에서 1억 원 사이로 적어 주세요.');form.querySelector('[name=amount]')?.focus();return;}
     const staffNote=String(values.staffNote||'').trim();
-    await mutate(()=>{const tr=staffLocale();if(tr&&staffNote)needEnglish([[staffNote,values.staffNoteTr,'손님에게 보일 안내 메모']]);return studioAction('addon_update',{requestId:form.dataset.id,status:String(values.status||'reviewing'),staffNote,...(rawAmt!==''?{amount}:{}),...(tr&&staffNote?{translation:{staffNote:trText(values.staffNoteTr)}}:{})});},{form,message:'추가 서비스 상태와 안내를 저장했어요. 손님 방에 바로 반영돼요.'});
+    await mutate(()=>{const tr=staffLocale();if(tr&&staffNote)needEnglish([[staffNote,values.staffNoteTr,'손님에게 보일 안내 메모']]);return studioAction('addon_update',{requestId:form.dataset.id,status:String(values.status||'reviewing'),staffNote,amount,...(tr&&staffNote?{translation:{staffNote:trText(values.staffNoteTr)}}:{})});},{form,message:'추가 서비스 상태와 안내를 저장했어요. 손님 방에 바로 반영돼요.'});
     return;
   }
   // i18n-skip-end
@@ -1878,6 +1914,8 @@ document.addEventListener('click',async event=>{
   if(action==='install'){showInstallGuide();return;}
   if(action==='install-now'){const prompt=s.installPrompt;if(!prompt){showInstallGuide();return;}button.disabled=true;try{await prompt.prompt();const choice=await prompt.userChoice;if(choice.outcome==='accepted')notice(t('설치를 시작했어요. 끝나면 홈 화면의 PULSE를 열어 주세요.'));}catch{notice(t('브라우저 메뉴에서 ‘앱 설치’나 ‘홈 화면에 추가’를 골라 주세요.'));}finally{if(s.installPrompt===prompt)s.installPrompt=null;if(dialog.open&&dialog.dataset.installGuide==='true')showInstallGuide();}return;}
   if(action==='install-notifications'){closeDialog();s.live.open=true;renderLive();document.querySelector('#pulse-notifications h2')?.focus();refreshDevice();return;}
+  if(action==='share-home'){writeSessionShare('');return;}
+  if(action==='share-retry'&&s.shareView?.token){void openSharedView(s.shareView.token);return;}
   if(action==='retry'){await start('',{manual:true});return;}
   if(action==='refresh'){await refresh();return;}
   if(action==='reset-production-draft'){if(busy||loading)return;const form=button.closest('form');if(!form||!(/^(round-|preview-)/.test(form.dataset.form)||form.dataset.form==='deliverables'))return;const stamp=projectStamp();drafts.delete(draftKey(form));await refresh();if(current(stamp)&&!s.error)notice(t('쓰던 내용을 지우고 최신 내용을 불러왔어요. 새 내용에서 다시 골라 주세요.'));return;}
@@ -1939,14 +1977,14 @@ document.addEventListener('click',async event=>{
   if(action==='remember-device'){if(busy||loading||s.mode!=='customer'||demo||!s.project)return;button.disabled=true;try{const result=await deviceRequest('/pulse/api/remember-device',{csrf:s.csrf,body:{}});s.live.rememberKnown=true;s.live.remembered=!!result?.deviceConnection?.remembered;s.rememberOffer=false;render();renderLive();notice(locale()==='ko'?`이 기기를 기억했어요. 30일 동안 초대 링크 없이 ${s.desktopApp?'이 PC 앱':'이 브라우저'}에서 열려요.`:t('이 기기를 기억했어요. 30일 동안 초대 링크 없이 {where}에서 열려요.',{where:s.desktopApp?t('이 PC 앱'):t('이 브라우저')}));}catch(error){notice(error.message);}finally{button.disabled=false;}return;} // i18n-skip
   if(action==='remember-dismiss'){s.rememberOffer=false;try{localStorage.setItem(rememberDismissKey(),'1');}catch{}render();return;}
   if(action==='admin'&&s.mode==='staff'){withLeave(async()=>{resetContext();await openAdmin('crm');});return;} // i18n-skip
-  if(action==='admin-tab'&&s.mode==='staff'){const nextTab=button.dataset.tab||'crm';withLeave(async()=>{drafts.clear();await openAdmin(nextTab);});return;} // i18n-skip
+  if(action==='admin-tab'&&s.mode==='staff'){const nextTab=button.dataset.tab||'crm';withLeave(async()=>{drafts.clear();await openAdmin(nextTab);main.querySelector(`[data-action="admin-tab"][data-tab="${CSS.escape(nextTab)}"]`)?.focus({preventScroll:true});});return;} // i18n-skip
   if(action==='admin-reload'&&s.mode==='staff'&&s.admin){await openAdmin(s.admin.tab||'crm');return;} // i18n-skip
   // i18n-skip-start
   if(action==='board-nudge'&&s.mode==='staff'){
     const proj=(s.workspace?.projects||[]).find(item=>item.id===id);if(!proj)return;
     void loadStaffHelpers().then(h=>{
       const msg=h.renderKakaoMessage('nudge',proj,{templates:s.opsSettings?.kakaoTemplates});
-      return Promise.resolve().then(()=>navigator.clipboard?.writeText(msg)).then(()=>notice('안부 카톡 문구를 복사했어요. 카톡에 붙여 넣어 보내세요.'),()=>notice('복사하지 못했어요. 프로젝트 안에서 카톡 안내를 복사해 주세요.'));
+      return copyText(msg).then(()=>notice('안부 카톡 문구를 복사했어요. 카톡에 붙여 넣어 보내세요.'),()=>notice('복사하지 못했어요. 프로젝트 안에서 카톡 안내를 복사해 주세요.'));
     },()=>notice('도구를 불러오지 못했어요. 새로 고쳐 주세요.'));
     return;
   }
@@ -1954,7 +1992,9 @@ document.addEventListener('click',async event=>{
   if(action==='brands'&&s.mode==='staff'){withLeave(async()=>{resetContext();await openBrands();});return;}
   if(action==='people-roster'&&s.mode==='staff'){withLeave(async()=>{resetContext();await openRoster();});return;} // i18n-skip
   if(action.startsWith('people-')&&s.mode==='staff'&&s.roster){await rosterAct(action,button);return;}
-  if(action==='results-board'&&s.mode==='staff'){withLeave(async()=>{resetContext();await openBoard();});return;} // i18n-skip
+  if(action==='results-board'&&s.mode==='staff'&&button.closest('.staff-subnav')){withLeave(async()=>{resetContext();await openBoard('',{focus:'[data-action="results-board"]'});});return;} // i18n-skip
+  if(action==='ledger'&&s.mode==='staff'&&button.closest('.staff-subnav')){withLeave(async()=>{resetContext();await openLedger('',{focus:false});main.querySelector('[data-action="ledger"]')?.focus({preventScroll:true});});return;} // i18n-skip
+  if(action==='results-board'&&s.mode==='staff'){withLeave(async()=>{resetContext();await openBoard();});return;}
   if(action==='ledger'&&s.mode==='staff'){const retry=!!button.closest('.ledger-retry');withLeave(async()=>{resetContext();await openLedger('',{focus:retry});});return;}
   if(action==='ledger-month'&&s.ledger&&/^\d{4}-(0[1-9]|1[0-2])$/.test(button.dataset.month||'')){if(button.dataset.month!==s.ledger.month)void openLedger(button.dataset.month,{focus:true});return;}
   if(action==='brand-pick'&&s.brands){const pick={kind:button.dataset.kind,id};withLeave(async()=>{drafts.clear();s.brands.detail=null;await openBrands(pick);});return;}
@@ -1978,17 +2018,39 @@ document.addEventListener('click',async event=>{
   if(action==='desk-confirm'){confirmAction=()=>mutate(()=>studioAction('request_confirm'),{message:'확인을 마쳤어요. 답을 제작 설계로 옮겼어요.',after:closeDialog});openDialog('confirm',{title:'의뢰서 확인을 끝낼까요?',text:'답을 제작 설계로 옮기고, 고객 화면은 「1차안을 만들고 있어요」로 바뀌어요.',button:'확인 끝'});return;} // i18n-skip
   if(action==='desk-due'){openDialog(action,{dueDate:s.project?.studio?.request?.payment?.dueDate||''});return;}
   // 자리 경고(셋째 서버 검수 GC3): 「결제 안내는 이미 남겼어요」는 안내를 실제로 남긴 요청에만(앞 판 서버는 요청이 곧 「나눈 말」 안내), 받는 계좌 없이 열린 요청은 손님 방의 「준비하고 있어요」를 말한다.
-  if(action==='desk-kakao-stage'){s.kakaoStage=button.dataset.stage||'';render();return;} // i18n-skip
-  if(action==='desk-kakao-copy'){const box=main.querySelector('[data-kakao-text]');const text=box?box.value:'';if(!text)return;Promise.resolve().then(()=>navigator.clipboard?.writeText(text)).then(()=>notice('카톡 안내 문구를 복사했어요. 바로 붙여 넣어 보내세요.'),()=>notice('복사하지 못했어요. 글 상자를 직접 선택해 복사해 주세요.'));return;} // i18n-skip
-  if(action==='share-issue'){if(busy||loading)return;setBusy(true);try{const result=await request(staffPath('/share'),{...options(),body:{}});const url=`${location.origin}${location.pathname}#share=${encodeURIComponent(result.token)}`;s.projectShare={projectId:s.project.id,active:true,url,createdAt:result.createdAt,expiresAt:result.expiresAt};render();notice('팀원 · 대표님용 읽기 전용 공유 링크를 만들었어요.');}catch(error){if(error.status===401){connectionExpired();return;}notice(error.message);}finally{setBusy(false);}return;} // i18n-skip
-  if(action==='share-copy'){const url=button.dataset.url||s.projectShare?.url||'';if(!url)return;Promise.resolve().then(()=>navigator.clipboard?.writeText(url)).then(()=>notice('공유 링크를 복사했어요.'),()=>notice('복사하지 못했어요. 링크 칸에서 직접 복사해 주세요.'));return;} // i18n-skip
-  if(action==='share-revoke'){if(busy||loading)return;setBusy(true);try{await request(staffPath('/share'),{...options(),method:'DELETE'});s.projectShare={projectId:s.project.id,active:false,url:''};render();notice('읽기 전용 공유 링크를 닫았어요.');}catch(error){if(error.status===401){connectionExpired();return;}notice(error.message);}finally{setBusy(false);}return;} // i18n-skip
+  if(action==='desk-kakao-stage'){s.kakaoStage=button.dataset.stage||'';render();main.querySelector(`[data-action="desk-kakao-stage"][data-stage="${CSS.escape(s.kakaoStage)}"]`)?.focus({preventScroll:true});return;} // i18n-skip
+  if(action==='desk-kakao-copy'){const box=main.querySelector('[data-kakao-text]');const text=box?box.value:'';if(!text)return;copyText(text).then(()=>notice('카톡 안내 문구를 복사했어요. 바로 붙여 넣어 보내세요.'),()=>notice('복사하지 못했어요. 글 상자를 직접 선택해 복사해 주세요.'));return;} // i18n-skip
+  if(action==='share-issue'){if(busy||loading)return;const seq=++projectShareSeq;setBusy(true);try{const result=await request(staffPath('/share'),{...options(),body:{}});if(seq!==projectShareSeq)return;const url=`${location.origin}${location.pathname}#share=${encodeURIComponent(result.token)}`;s.projectShare={projectId:s.project.id,active:true,url,createdAt:result.createdAt,expiresAt:result.expiresAt};render();notice('팀원 · 대표님용 읽기 전용 공유 링크를 만들었어요.');}catch(error){if(error.status===401){connectionExpired();return;}notice(error.message);}finally{setBusy(false);}return;} // i18n-skip
+  if(action==='share-copy'){const url=button.dataset.url||s.projectShare?.url||'';if(!url)return;copyText(url).then(()=>notice('공유 링크를 복사했어요.'),()=>notice('복사하지 못했어요. 링크 칸에서 직접 복사해 주세요.'));return;} // i18n-skip
+  if(action==='share-revoke'){if(busy||loading)return;const seq=++projectShareSeq;setBusy(true);try{await request(staffPath('/share'),{...options(),method:'DELETE'});if(seq!==projectShareSeq)return;s.projectShare={projectId:s.project.id,active:false,url:''};render();notice('읽기 전용 공유 링크를 닫았어요.');}catch(error){if(error.status===401){connectionExpired();return;}notice(error.message);}finally{setBusy(false);}return;} // i18n-skip
   // i18n-skip-start
   if(action==='desk-direction-autofill'){
     const form=dialog.querySelector('form[data-form="desk-direction"]');if(!form||!s.project)return;
+    const snapProjId=s.project.id;
+    const snapValues=new Map();
+    for(const el of form.elements){
+      if(!el.name)continue;
+      if(el.type==='radio'){if(el.checked)snapValues.set(el.name,el.value);}
+      else if(!snapValues.has(el.name))snapValues.set(el.name,String(el.value||''));
+    }
     void loadStaffHelpers().then(h=>{
+      if(!form.isConnected||!dialog.open||s.project?.id!==snapProjId)return;
       const draft=h.autoDraftDirection(s.project);
-      const put=(name,val)=>{const el=form.elements[name];if(!el||val==='')return;el.value=String(val);el.dispatchEvent(new Event('input',{bubbles:true}));};
+      let filled=0,kept=0;
+      const put=(name,val)=>{
+        const el=form.elements[name];if(!el||val===''||val===undefined||val===null)return;
+        const before=snapValues.get(name)||'';
+        if(typeof el.length==='number'&&!el.tagName){
+          const radios=[...el],cur=radios.find(r=>r.checked)?.value||'';
+          if(cur||cur!==before){kept++;return;}
+          const hit=radios.find(r=>r.value===String(val));
+          if(hit){hit.checked=true;hit.dispatchEvent(new Event('change',{bubbles:true}));filled++;}
+          return;
+        }
+        const cur=String(el.value||'');
+        if(cur.trim()||cur!==before){kept++;return;}
+        el.value=String(val);el.dispatchEvent(new Event('input',{bubbles:true}));filled++;
+      };
       put('lead',draft.lead);
       (draft.options||[]).forEach((opt,i)=>{
         put('name'+i,opt.name);
@@ -1997,14 +2059,14 @@ document.addEventListener('click',async event=>{
         put('why'+i,opt.why);
       });
       if(draft.modelId&&form.elements.modelId)put('modelId',draft.modelId);
-      if(draft.price&&!form.elements.price?.value)put('price',draft.price);
-      if(draft.revisions!==undefined&&!form.elements.revisions?.value)put('revisions',draft.revisions);
-      notice('의뢰서 내용을 바탕으로 방향 두 안 초안을 채웠어요. 표현을 다듬어 보내 주세요.');
+      if(draft.price)put('price',draft.price);
+      if(draft.revisions!==undefined)put('revisions',draft.revisions);
+      notice(!filled?'이미 모든 칸에 내용이 채워져 있어 그대로 두었어요.':kept?'비어 있는 칸에만 방향 초안을 채웠어요. 기존에 적으신 내용은 그대로 두었어요.':'의뢰서 내용을 바탕으로 방향 두 안 초안을 채웠어요. 표현을 다듬어 보내 주세요.');
     },()=>notice('도구를 불러오지 못했어요. 새로 고쳐 주세요.'));
     return;
   }
   // i18n-skip-end
-  if(action==='desk-pay-request'||action==='desk-pay-confirm'||action==='desk-pay-cancel'){const model=deskModel(s.project)||{},guided=!!model.paymentGuide,kst=new Date(Date.now()+9*3600000),today=kst.toISOString().slice(0,10);if(model.payDays)kst.setUTCDate(kst.getUTCDate()+model.payDays);openDialog(action,{number:model.number,amount:model.payAmount,...(guided?{guided:true,paidOn:today,payDays:model.payDays||0,dueDate:''}:{dueDate:model.payDays?kst.toISOString().slice(0,10):''}),...(guided&&action==='desk-pay-request'?{...trOf(),defaultGuide:s.opsSettings?.bankGuide?.formatted||'',...(model.payment?.status==='requested'&&typeof model.payment.guide==='string'&&model.payment.guide.trim()?{guide:model.payment.guide}:{})}:{}),...(model.photo?{photo:true}:{}),...(model.seat&&action==='desk-pay-request'?{seatWarn:model.payment?.status==='requested'?(!guided||typeof model.payment.guide==='string'&&model.payment.guide.trim()?`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 결제 안내는 이미 남겼어요. 다시 적어도 자리 수를 넘겨 받아요.`:`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 손님 방에는 「결제 안내를 준비하고 있어요」가 떠 있어요. 받는 계좌를 적어 보내면 자리 수를 넘겨 받아요.`):`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 손님 화면에는 「결제 안내는 ${model.seat.when} 드려요」 줄이 떠 있어요. 그래도 보내면 자리 수를 넘겨 받아요.`}:model.seat&&action==='desk-pay-confirm'?{seatWarn:`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 결제를 확인하면 자리 수를 넘겨 제작을 시작해요.`}:{}),...(action==='desk-pay-confirm'&&s.project?.studio?.request?.paymentLedger?{ledger:true,requested:Number.isSafeInteger(s.project.studio.request.payment?.amount)&&s.project.studio.request.payment.status==='requested'?s.project.studio.request.payment.amount:null,...(Array.isArray(s.project.studio.request.paymentAmounts)&&s.project.studio.request.paymentAmounts.length>1&&s.project.studio.request.paymentAmounts.every(Number.isSafeInteger)?{amounts:s.project.studio.request.paymentAmounts}:{})}:{})});return;} // i18n-skip
+  if(action==='desk-pay-request'||action==='desk-pay-confirm'||action==='desk-pay-cancel'){const model=deskModel(s.project)||{},guided=!!model.paymentGuide,kst=new Date(Date.now()+9*3600000),today=kst.toISOString().slice(0,10);if(model.payDays)kst.setUTCDate(kst.getUTCDate()+model.payDays);let defaultGuide='';if(guided&&action==='desk-pay-request'){const stamp=projectStamp();try{const ops=await request('/api/pulse/ops-settings');if(!current(stamp))return;s.opsSettings=ops;defaultGuide=ops?.bankGuide?.formatted||'';}catch{if(!current(stamp))return;defaultGuide='';notice('최신 기본 입금 계좌를 불러오지 못해 자동 채우기를 건너뛰었어요. 직접 입력해 주세요.');}}openDialog(action,{number:model.number,amount:model.payAmount,...(guided?{guided:true,paidOn:today,payDays:model.payDays||0,dueDate:''}:{dueDate:model.payDays?kst.toISOString().slice(0,10):''}),...(guided&&action==='desk-pay-request'?{...trOf(),defaultGuide,...(model.payment?.status==='requested'&&typeof model.payment.guide==='string'&&model.payment.guide.trim()?{guide:model.payment.guide}:{})}:{}),...(model.photo?{photo:true}:{}),...(model.seat&&action==='desk-pay-request'?{seatWarn:model.payment?.status==='requested'?(!guided||typeof model.payment.guide==='string'&&model.payment.guide.trim()?`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 결제 안내는 이미 남겼어요. 다시 적어도 자리 수를 넘겨 받아요.`:`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 손님 방에는 「결제 안내를 준비하고 있어요」가 떠 있어요. 받는 계좌를 적어 보내면 자리 수를 넘겨 받아요.`):`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 손님 화면에는 「결제 안내는 ${model.seat.when} 드려요」 줄이 떠 있어요. 그래도 보내면 자리 수를 넘겨 받아요.`}:model.seat&&action==='desk-pay-confirm'?{seatWarn:`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 결제를 확인하면 자리 수를 넘겨 제작을 시작해요.`}:{}),...(action==='desk-pay-confirm'&&s.project?.studio?.request?.paymentLedger?{ledger:true,requested:Number.isSafeInteger(s.project.studio.request.payment?.amount)&&s.project.studio.request.payment.status==='requested'?s.project.studio.request.payment.amount:null,...(Array.isArray(s.project.studio.request.paymentAmounts)&&s.project.studio.request.paymentAmounts.length>1&&s.project.studio.request.paymentAmounts.every(Number.isSafeInteger)?{amounts:s.project.studio.request.paymentAmounts}:{})}:{})});return;} // i18n-skip
   if(action==='desk-ask'){const model=deskModel(s.project);const lines=(model?.checks||[]).filter(item=>!item.ok).map(item=>{const label=String(item.label||'').trim(),note=String(item.note||'').trim();if(/없어요$/.test(label))return `${label.replace(/[이가]? ?없어요$/,'').trim()} — ${note||'장면 구성에 꼭 필요해서 미리 받아 두고 싶어요.'}`;if(label.includes('사실 확인'))return `${label} — ${note||'화면에 그대로 들어갈 문구라 확정 여부를 확인해 주세요.'}`;return '';}).filter(Boolean).slice(0,6).join('\n');openDialog('desk-ask',{...trOf(),suggested:lines});return;} // i18n-skip
   if(action==='desk-direction'){const r=s.project.studio?.request||{},d=r.directionProposal,a=r.answers||{},pkg=PACKAGES.find(item=>item.id===a.package),today=new Date(Date.now()+9*3600000);today.setUTCDate(today.getUTCDate()+(pkg?.days||14));const models=[...CASTING_MODELS].sort((x,y)=>Number(MODEL_LINES[y.id]?.fits?.includes(a.kind)||0)-Number(MODEL_LINES[x.id]?.fits?.includes(a.kind)||0));openDialog('desk-direction',{...trOf(),bold:a.bold||'',...(d?.status==='open'?{lead:d.lead,options:d.options,modelId:d.modelId,price:d.price,dueDate:d.dueDate,revisions:d.revisions,round:d.round}:{round:d?.status==='declined'?d.round+1:1,prior:d?.status==='declined'?{names:d.options.map(o=>o.name),answer:d.answer}:null,modelId:a.models?.[0]||r.modelProposal?.modelId||'',price:(pkg?.price||0)*10000||'',dueDate:s.project.seat&&pkg?.days?'':today.toISOString().slice(0,10),revisions:pkg?.revisions??3}),...deskNoModel(a,s.project.studio?.strategy?.data?.castingSelection),...(s.project.seat&&pkg?.days?{seatUndated:true,seat:`제작 자리가 차 있어요(${seatCount(s.project)}). 받으실 날을 비우고 보내면 손님에게 「결제한 날부터 ${pkg.days}일 · 결제 안내는 자리가 나는 대로」로 보여요. 날짜를 적으면 그 날로 약속해요.`}:s.project.seat?{seat:`제작 자리가 차 있어요(${seatCount(s.project)}). 이 구성은 기간이 정해져 있지 않아 받으실 날을 꼭 적어 주세요.`}:{}),models,assets:s.project.studio?.assets||[]});return;} // i18n-skip
   if(action==='desk-settle'){const d=s.project.studio?.request?.directionProposal;openDialog('desk-settle',{options:d?.options||[]});return;}
@@ -2054,7 +2116,7 @@ document.addEventListener('click',async event=>{
   if(action==='approve-confirm'){if(busy)return;const approval=previewApprovalState(s.project,{demo:!!demo});if(!approval.canApprove){notice(approval.reason);closeDialog();return;}const still=s.project.studio?.request?.answers?.package==='photo'&&!latestPreview()?.media?.mimeType?.startsWith('video/');if(id!==latestPreview()?.id){notice(still?t('새 시안이 왔어요. 최신 시안을 보고 승인해 주세요.',null,'photo'):t('새 시안이 왔어요. 최신 시안을 보고 승인해 주세요.'));closeDialog();return;}await mutate(()=>request('/pulse/api/action',{...options(),body:{action:'approve',versionId:id,revision:Number(button.dataset.revision)}}),{message:still?t('시안을 승인했어요. 이 시안으로 최종본을 만들어요.',null,'photo'):t('시안을 승인했어요. 이 시안으로 최종본을 만들어요.'),after:closeDialog});return;}
   if(action==='resolve'){await mutate(()=>request(staffPath('/resolve'),{...options(),body:{revision:s.project.revision,messageId:id}}),{message:'문의를 답 없이 닫았어요.',after:async()=>loadProject(s.project.id)});return;} // i18n-skip
   if(action==='workflow'){await mutate(()=>request('/api/client-workflow',{...options(),body:{projectId:s.project.id,messageId:id,revision:s.project.revision,action:button.dataset.workflow}}),{workflowAction:{messageId:id,action:button.dataset.workflow},message:'검토 상태를 바꿨어요.',after:async()=>loadProject(s.project.id)});return;} // i18n-skip
-  if(action==='invite'){await mutate(()=>request(staffPath('/invite'),{...options(),body:{revision:s.project.revision}}),{message:'초대 링크를 만들었어요. 고객에게 보내 주세요.',after:async result=>{s.inviteUrl=location.origin+'/pulse-app/#invite='+encodeURIComponent(result.invite);await loadProject(s.project.id);}});return;} // i18n-skip
+  if(action==='invite'){const runInvite=()=>mutate(()=>request(staffPath('/invite'),{...options(),body:{revision:s.project.revision}}),{message:'초대 링크를 만들었어요. 고객에게 보내 주세요.',after:async result=>{s.inviteUrl=location.origin+'/pulse-app/#invite='+encodeURIComponent(result.invite);closeDialog();await loadProject(s.project.id);}});if(s.project?.inviteActive||s.inviteUrl){confirmAction=runInvite;openDialog('confirm',{title:'기존 초대 링크를 새 링크로 교체할까요?',text:'이미 열린 고객 초대 링크와 고객의 현재 접속이 바로 끊어지고 새 링크로 바뀌어요.',button:'새 링크로 교체'});return;}await runInvite();return;} // i18n-skip
   if(action==='revoke'){confirmAction=()=>mutate(()=>request(staffPath('/revoke'),{...options(),body:{revision:s.project.revision}}),{message:'고객 접근을 끊었어요.',after:async()=>{s.inviteUrl='';closeDialog();await loadProject(s.project.id);}});openDialog('confirm',{title:'고객 접근을 끊을까요?',text:'보낸 초대 링크로는 더 이상 열리지 않아요. 다시 열어 주려면 새 초대 링크를 만들어 주세요.',button:'접근 끊기'});return;} // i18n-skip
   if(action==='copy-invite'){try{await navigator.clipboard.writeText(s.inviteUrl);notice('초대 링크를 복사했어요.');}catch{const field=document.querySelector('[name="invite-url"]');field?.focus();field?.select();notice('여기서는 자동 복사가 안 돼요. 선택된 링크를 직접 복사해 주세요.');}} // i18n-skip
 });
@@ -2105,12 +2167,14 @@ main.addEventListener('click',event=>{
   const roomBtn=event.target.closest('[data-room-do]'),what=roomBtn?.dataset.roomDo||'';
   if(what==='customer-share-issue'){
     if(busy||loading)return;
+    const seq=++customerShareSeq;
     setBusy(true);
     void request('/pulse/api/share',{...options(),body:{}}).then(result=>{
+      if(seq!==customerShareSeq)return;
       const url=`${location.origin}${location.pathname}#share=${encodeURIComponent(result.token)}`;
       s.customerShare={projectId:s.project.id,active:true,url,createdAt:result.createdAt||null,expiresAt:result.expiresAt||null};
       render({remote:true});
-      Promise.resolve().then(()=>navigator.clipboard?.writeText(url)).catch(()=>{});
+      copyText(url).catch(()=>{});
       notice(t('공유 링크를 만들었어요. 팀원이나 대표님께 보내실 수 있어요.'));
     },error=>{
       if(error?.status===401||error?.status===403)connectionExpired();else notice(error?.message||t('요청을 저장하지 못했어요. 다시 시도해 주세요.'));
@@ -2119,13 +2183,15 @@ main.addEventListener('click',event=>{
   }
   if(what==='customer-share-copy'){
     const url=roomBtn.dataset.url||s.customerShare?.url||'';if(!url)return;
-    Promise.resolve().then(()=>navigator.clipboard?.writeText(url)).then(()=>notice(t('공유 링크를 복사했어요.')),()=>notice(t('복사하지 못했어요. 링크 칸을 눌러 직접 복사해 주세요.')));
+    copyText(url).then(()=>notice(t('공유 링크를 복사했어요.')),()=>notice(t('복사하지 못했어요. 링크 칸을 눌러 직접 복사해 주세요.')));
     return;
   }
   if(what==='customer-share-revoke'){
     if(busy||loading)return;
+    const seq=++customerShareSeq;
     setBusy(true);
     void request('/pulse/api/share',{...options(),method:'DELETE'}).then(()=>{
+      if(seq!==customerShareSeq)return;
       s.customerShare={projectId:s.project.id,active:false,url:''};
       render({remote:true});
       notice(t('공유 링크를 닫았어요.'));
@@ -2136,12 +2202,20 @@ main.addEventListener('click',event=>{
   }
   if(what==='addon-open'){
     const addonId=roomBtn.dataset.addon||'';
-    s.addonOpen=s.addonOpen===addonId?'':addonId;
+    const closing=s.addonOpen===addonId;
+    s.addonOpen=closing?'':addonId;
     render({remote:true});
     if(s.addonOpen)main.querySelector(`form[data-form="addon-request"][data-addon="${CSS.escape(s.addonOpen)}"] input, form[data-form="addon-request"][data-addon="${CSS.escape(s.addonOpen)}"] textarea`)?.focus();
+    else if(addonId)main.querySelector(`[data-room-do="addon-open"][data-addon="${CSS.escape(addonId)}"]`)?.focus({preventScroll:true});
     return;
   }
-  if(what==='addon-close'){s.addonOpen='';render({remote:true});return;}
+  if(what==='addon-close'){
+    const closed=roomBtn.dataset.addon||s.addonOpen||'';
+    s.addonOpen='';
+    render({remote:true});
+    if(closed)main.querySelector(`[data-room-do="addon-open"][data-addon="${CSS.escape(closed)}"]`)?.focus({preventScroll:true});
+    return;
+  }
   if(what==='addon-cancel'){
     const reqId=roomBtn.dataset.id||'',name=roomBtn.dataset.name||'';if(!reqId)return;
     confirmAction=()=>mutate(()=>studioAction('addon_cancel',{requestId:reqId,why:''}),{message:t('추가 서비스 요청을 취소했어요.'),after:closeDialog});

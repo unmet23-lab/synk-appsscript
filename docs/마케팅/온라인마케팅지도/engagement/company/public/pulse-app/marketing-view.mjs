@@ -278,7 +278,7 @@ function uploadPart(m){
   }).join('');
   return `<section class="sx-mk-upload" id="mk-upload" data-room-in aria-labelledby="mk-upload-h">
     <div class="sx-mk-upload-head">
-      <div><p class="sx-small sx-mk-label">${esc(t('판매 통계 보내기'))}</p><h2 class="sx-serif" id="mk-upload-h">${esc(t('판매 통계 10초 올리기'))}</h2><p class="sx-body">${esc(t('가게 판매 통계 파일(CSV · TSV)이나 화면 캡처(PNG · JPG)를 올려 주시면 담당자가 판매 결과표로 정리해 드려요.'))}</p></div>
+      <div><p class="sx-small sx-mk-label">${esc(t('판매 통계 보내기'))}</p><h2 class="sx-serif" id="mk-upload-h">${esc(t('판매 통계 10초 만에 올리기'))}</h2><p class="sx-body">${esc(t('가게 판매 통계 파일(CSV · TSV)이나 화면 캡처(PNG · JPG)를 올려 주시면 담당자가 판매 결과표로 정리해 드려요.'))}</p></div>
       <label class="sx-go is-solid sx-mk-upload-btn"><input type="file" class="sr" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain,image/png,image/jpeg" data-mk-upload${m.uploading?' disabled':''}><span>${esc(m.uploading?t('올리는 중이에요...'):t('통계 파일 · 캡처 고르기'))}</span>${arrow}</label>
     </div>
     <p class="sx-small sx-mk-upload-hint">${esc(t('CSV · TSV는 512KB까지, 화면 캡처(PNG · JPG)는 10MB까지 올릴 수 있어요.'))}</p>

@@ -37,16 +37,21 @@ test('운영 설정 HTTP 경로: 직원은 읽기 가능 · 관리자만 쓰기 
   assert.equal(initial.data.kakaoTemplates.direction,DEFAULT_KAKAO_TEMPLATES.direction);
 
   // 일반 직원은 저장 403
-  const denied=await req(member,mTok,'/api/pulse/ops-settings',{body:{bankGuide:{bank:'국민',account:'123',holder:'홍길동',note:''}}});
+  const denied=await req(member,mTok,'/api/pulse/ops-settings',{body:{revision:0,bankGuide:{bank:'국민',account:'123',holder:'홍길동',note:''}}});
   assert.equal(denied.status,403);
 
   // CSRF 불일치 403
-  const badCsrf=await req(admin,aTok,'/api/pulse/ops-settings',{csrf:'wrong',body:{bankGuide:{bank:'국민',account:'123',holder:'홍길동',note:''}}});
+  const badCsrf=await req(admin,aTok,'/api/pulse/ops-settings',{csrf:'wrong',body:{revision:0,bankGuide:{bank:'국민',account:'123',holder:'홍길동',note:''}}});
   assert.equal(badCsrf.status,403);
+
+  // 판 번호 누락 시 400 거절(CA12)
+  const noRev=await req(admin,aTok,'/api/pulse/ops-settings',{body:{bankGuide:{bank:'카카오뱅크',account:'3333',holder:'싱크',note:''}}});
+  assert.equal(noRev.status,400);
 
   // 관리자 저장 (계좌 + 카톡 템플릿 + 기능 스위치 동시 저장)
   const saved=await req(admin,aTok,'/api/pulse/ops-settings',{
     body:{
+      revision:0,
       bankGuide:{bank:'카카오뱅크',account:'3333-01-2345678',holder:'싱크',note:'입금 후 알려 주세요.'},
       kakaoTemplates:{nudge:'안녕하세요 {customer}님, {title} 확인 부탁드려요.\n{link}'},
       features:{marketing:true},

@@ -103,15 +103,62 @@ test('CRM은 팀 ACL을 지키며 프로젝트 결제 · 판매 성과를 합산
   const afterOverlap=await call(owner,tok(owner),'/api/pulse/crm');
   assert.equal(afterOverlap.data.clients[0].stats.totalMinBuyers,42+12,'겹치는 누적 리포트는 최댓값 12명만 센다');
 
-  // 90일 정리(retireRequest) 시 단독 프로젝트의 CRM 사본 연락처도 함께 지워져 재등장하지 않는다(GA2)
+  // 90일 정리(retireRequest) 시 단독 프로젝트의 CRM 사본 연락처도 함께 지워지고, 새 의뢰가 함께 있어도 리마인드만 저장한 경우 옛 연락처가 CRM에 복제되지 않는다(GA2/CA3)
   const pRetire=app.clientProjects.save(admin,{title:'미결제 의뢰',customerName:'사라질 가게',stage:'received',ownerId:owner.id}).project;
   const rRow=app.store.get('clientProjects',pRetire.id);
   app.store.put('clientProjects',pRetire.id,{...rRow,studio:{...rRow.studio,request:{schemaVersion:1,number:'P-2026-777',status:'draft',answers:{company:'사라질 가게',phone:'010-7777-8888',email:'gone@synth.test'}}}});
   const beforeRetire=await call(owner,tok(owner),'/api/pulse/crm');
   const retireClient=beforeRetire.data.clients.find(c=>c.company==='사라질 가게');
   assert.ok(retireClient);
-  const savedRetire=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:retireClient.clientKey,revision:0,phone:'010-7777-8888',email:'gone@synth.test',staffNote:'잠깐 메모'});
+  // 판 번호 누락 시 400 거절(CA11)
+  const noRevCrm=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:retireClient.clientKey,staffNote:'판 번호 없음'});
+  assert.equal(noRevCrm.status,400);
+  // 리마인드만 바꾸면서 의뢰서 연락처를 그대로 보낸 경우 -> CRM 문서에 연락처 사본을 복제하지 않는다
+  const savedRetire=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:retireClient.clientKey,revision:0,phone:'010-7777-8888',email:'gone@synth.test',nextFollowUp:{date:'2026-12-30',note:'연락'},staffNote:'잠깐 메모'});
   assert.equal(savedRetire.status,200);
+  assert.equal(Object.hasOwn(app.store.get('pulseClientCrm',retireClient.clientKey),'phone'),false,'고치지 않은 의뢰서 연락처는 CRM에 복제하지 않는다(CA3)');
   app.clientProjects.retireRequest(pRetire.id,{request:{schemaVersion:1,number:'P-2026-777',status:'retired'}});
   assert.equal(app.store.get('pulseClientCrm',retireClient.clientKey),null,'90일 정리 후 단독 고객 CRM 사본 삭제');
+
+  // 팀 없는 관리자 프로젝트의 담당자를 다른 관리자로 바꿔도 CRM 키와 메모가 유지된다(CA1)
+  const admin2=app.store.createUser({name:'관리자2',email:'admin2@synth.test',role:'admin',teamId:null});
+  const pAdmin=app.clientProjects.save(admin,{title:'관리자 단독 건',customerName:'단독 브랜드',stage:'producing',ownerId:admin.id}).project;
+  const adminCrm1=await call(admin,tok(admin),'/api/pulse/crm');
+  const solo=adminCrm1.data.clients.find(c=>c.company==='단독 브랜드');
+  assert.ok(solo);
+  assert.equal((await call(admin,tok(admin),'/api/pulse/crm/save',{clientKey:solo.clientKey,revision:0,staffNote:'유지될 메모'})).status,200);
+  const pAdminRow=app.store.get('clientProjects',pAdmin.id);
+  app.clientProjects.save(admin,{title:'관리자 단독 건',customerName:'단독 브랜드',stage:'producing',ownerId:admin2.id,revision:pAdminRow.revision},pAdmin.id);
+  const adminCrm2=await call(admin2,tok(admin2),'/api/pulse/crm');
+  const soloAfter=adminCrm2.data.clients.find(c=>c.company==='단독 브랜드');
+  assert.equal(soloAfter?.staffNote,'유지될 메모','관리자 담당자 변경 뒤에도 CRM 메모 유지(CA1)');
+
+  // 같은 팀 일반 직원끼리 동명 고객사를 맡아도 서로의 CRM 문서를 읽거나 덮어쓰지 못한다(r2 GA13)
+  const peer=app.store.createUser({name:'같은팀동료',email:'peer@synth.test',role:'member',teamId:'team-a'});
+  const pPeer=app.clientProjects.save(admin,{title:'동료 프로젝트',customerName:'합성 로스터리',stage:'producing',ownerId:peer.id}).project;
+  const peerRow=app.store.get('clientProjects',pPeer.id);
+  app.store.put('clientProjects',pPeer.id,{...peerRow,studio:{...peerRow.studio,request:{schemaVersion:1,number:'P-2026-105',status:'confirmed',answers:{company:'합성 로스터리',phone:'010-5555-6666',pageUrl:'http://shop.example.com/'+'x'.repeat(350)}}}});
+  const peerList=await call(peer,tok(peer),'/api/pulse/crm');
+  assert.equal(peerList.status,200);
+  assert.equal(peerList.data.clients.length,1);
+  assert.notEqual(peerList.data.clients[0].clientKey,client.clientKey,'같은 팀 일반 직원도 담당자별 CRM 키로 격리(GA13)');
+  assert.equal(peerList.data.clients[0].staffNote,'','동료의 내부 메모 노출 없음');
+  // 300자 초과 HTTP 주소가 의뢰서에 들어 있어도 리마인드 저장이 성공한다(r2 GA11)
+  const peerSave=await call(peer,tok(peer),'/api/pulse/crm/save',{
+    clientKey:peerList.data.clients[0].clientKey,
+    revision:0,
+    storeUrl:peerList.data.clients[0].storeUrl,
+    nextFollowUp:{date:'2026-12-28',note:'300자 초과 주소 고객 리마인드'},
+  });
+  assert.equal(peerSave.status,200,'300자 초과 HTTP 주소도 리마인드 저장 성공(GA11)');
+  // 프로젝트 담당자를 타팀으로 옮겨도 단일 프로젝트 고객 CRM 메모가 이관된다(r2 GA1)
+  const pMove=app.clientProjects.save(admin,{title:'이관 전용 프로젝트',customerName:'이관 전용 가게',stage:'producing',ownerId:peer.id}).project;
+  const moveList=await call(peer,tok(peer),'/api/pulse/crm');
+  const moveClient=moveList.data.clients.find(c=>c.company==='이관 전용 가게');
+  assert.ok(moveClient);
+  assert.equal((await call(peer,tok(peer),'/api/pulse/crm/save',{clientKey:moveClient.clientKey,revision:0,nextFollowUp:{date:'2026-12-28',note:'타팀 이관 유지 리마인드'}})).status,200);
+  const peerMovedRow=app.store.get('clientProjects',pMove.id);
+  app.clientProjects.save(admin,{title:'이관 전용 프로젝트',customerName:'이관 전용 가게',stage:'producing',ownerId:outsider.id,revision:peerMovedRow.revision},pMove.id);
+  const outAfterMove=await call(outsider,tok(outsider),'/api/pulse/crm');
+  assert.equal(outAfterMove.data.clients.some(c=>c.company==='이관 전용 가게'&&c.nextFollowUp?.note==='타팀 이관 유지 리마인드'),true,'다른 팀 담당자 이관 시 CRM 일정 유지(GA1)');
 });

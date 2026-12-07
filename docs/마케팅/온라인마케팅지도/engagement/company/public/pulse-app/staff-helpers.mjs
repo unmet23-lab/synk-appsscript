@@ -15,13 +15,31 @@ export const KAKAO_STAGES=Object.freeze([
 
 export const DEFAULT_KAKAO_TEMPLATES=Object.freeze({
   direction:'안녕하세요 {customer}님, SYNK PULSE입니다. 보내 주신 의뢰서를 바탕으로 방향 두 안을 준비해 두었어요. 아래 전용 링크에서 편한 쪽을 골라 주시면 바로 글 콘티를 써서 보내 드릴게요.\n{link}',
-  payment:'안녕하세요 {customer}님, SYNK PULSE입니다. 글 콘티 확인 감사해요. 방 안에 결제 안내(금액과 계좌)를 적어 두었어요. 입금 시 접수 번호 {number}을 함께 적어 주시면 확인 후 바로 제작에 들어갈게요.\n{link}',
+  payment:'안녕하세요 {customer}님, SYNK PULSE입니다. 글 콘티 확인 감사해요. 방 안에 결제 안내(금액과 계좌)를 적어 두었어요. 입금 시 접수 번호({number})를 함께 적어 주시면 확인 후 바로 제작에 들어갈게요.\n{link}',
   draft:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 1차안(장면 확인)을 올려 두었어요. 컷마다 보시고 고칠 곳이 있으면 편하게 남겨 주세요.\n{link}',
   preview:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 시안 영상이 도착했어요. 재생해 보시다가 바꿀 장면에 의견을 남겨 주시거나, 괜찮으면 승인 버튼을 눌러 주세요.\n{link}',
   final:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 최종 완성본을 올려 두었어요. 바로 내려받으실 수 있고, 원하시면 무료 판매 추적 링크도 바로 세팅해 드릴게요.\n{link}',
   results:'안녕하세요 {customer}님, SYNK PULSE입니다. 이번 달 영상 판매 결과 리포트를 방에 올려 두었어요. 영상 링크로 들어와 결제한 손님 숫자를 한눈에 보실 수 있어요.\n{link}',
   nudge:'안녕하세요 {customer}님, SYNK PULSE입니다. 바쁘실 텐데 혹시 {title} 확인하실 시간이 있으실까요? 애매하거나 고민되는 부분이 있으면 톡으로 편하게 말씀해 주세요.\n{link}',
 });
+
+function josa(word,withBatchim,withoutBatchim,{rieulAsWithout=false}={}){
+  const text=String(word||'').trim();
+  const last=text.codePointAt(text.length-1)||0;
+  if(last>=0xac00&&last<=0xd7a3){
+    const jong=(last-0xac00)%28;
+    if(jong===0)return text+withoutBatchim;
+    if(rieulAsWithout&&jong===8)return text+withoutBatchim;
+    return text+withBatchim;
+  }
+  if(/[0-9]$/.test(text)){
+    const d=text.at(-1);
+    const has='013678'.includes(d);
+    if(rieulAsWithout&&(d==='1'||d==='7'||d==='8'))return text+withoutBatchim;
+    return text+(has?withBatchim:withoutBatchim);
+  }
+  return text+withoutBatchim;
+}
 
 export const ADDON_META=Object.freeze({
   'sales-tracking':{name:'무료 판매 추적 세팅',badge:'무료 기본 포함',priceHint:'무료 포함'},
@@ -39,9 +57,9 @@ export const ADDON_STATUS_LABEL=Object.freeze({
   closed:'닫힘',
 });
 
-export function recommendedKakaoStage(state=''){
+export function recommendedKakaoStage(state='',{payPhase=''}={}){
   if(state==='direction'||state==='redirect')return 'direction';
-  if(state==='pay')return 'payment';
+  if(state==='pay')return ['open','legacy'].includes(payPhase)?'payment':'draft';
   if(state==='script'||state==='images')return 'draft';
   if(state==='review')return 'preview';
   if(state==='deliver'||state==='done')return 'final';
@@ -54,13 +72,17 @@ export function renderKakaoMessage(stageKey,project,{templates=null,inviteUrl=''
   const r=project?.studio?.request||{};
   const customer=String(r.answers?.contactName||project?.customerName||r.answers?.company||'고객').trim()||'고객';
   const title=String(project?.title||'프로젝트').trim()||'프로젝트';
-  const number=String(r.number||'접수 번호').trim()||'접수 번호';
+  const number=String(r.number||'').trim();
   const link=String(inviteUrl||'').trim();
-  const filled=raw
+  let filled=raw
     .replaceAll('{customer}',customer)
-    .replaceAll('{title}',title)
-    .replaceAll('{number}',number)
-    .replaceAll('{link}',link?link:'(초대 링크를 발급해 붙여 주세요)');
+    .replaceAll('{title}',title);
+  if(number){
+    filled=filled.replaceAll('{number}',number);
+  }else{
+    filled=filled.replace(/접수 번호\s*\(\{number\}\)/g,'접수 번호').replace(/접수 번호\s*\{number\}[을를]?/g,'접수 번호를').replaceAll('{number}','접수 번호');
+  }
+  filled=link?filled.replaceAll('{link}',link):filled.replace(/\n?\{link\}/g,'');
   return filled.trim();
 }
 
@@ -108,7 +130,7 @@ export function autoDraftDirection(project){
     sentence:firstLine.slice(0,150),
     flow:[
       {at:'0:00',text:`${product}의 가장 인상적인 순간을 클로즈업으로 바로 열어 시선을 붙잡아요`},
-      {at:ts(mid),text:`${oneThing}을 눈으로 확인하게 보여 주고 ${proof}으로 신뢰를 채워요`},
+      {at:ts(mid),text:`${josa(oneThing,'을','를')} 눈으로 확인하게 보여 주고 ${josa(proof,'으로','로',{rieulAsWithout:true})} 신뢰를 채워요`},
       {at:ts(end),text:`핵심 문구와 구매 행동 유도로 깔끔하게 마무리해요`},
     ],
     why:`${kindInfo?.label||'해당 업종'} 고객이 가장 빠르게 이해하고 반응하는 구조로, 의뢰하신 핵심 강점을 놓치지 않아요.`,
@@ -120,7 +142,7 @@ export function autoDraftDirection(project){
     sentence:secondLine.slice(0,150),
     flow:[
       {at:'0:00',text:bold==='safe'?`일상에서 누구나 겪는 작은 불편을 2초 안에 공감되게 꺼내요`:`평범한 광고처럼 시작하다가 2초 만에 예상을 깨는 장면으로 시선을 멈춰요`},
-      {at:ts(mid),text:`${product}이 등장하며 분위기가 단번에 바뀌고 ${oneThing}이 또렷하게 드러나요`},
+      {at:ts(mid),text:`${josa(product,'이','가')} 등장하며 분위기가 단번에 바뀌고 ${josa(oneThing,'이','가')} 또렷하게 드러나요`},
       {at:ts(end),text:`여운이 남는 한 줄과 제품 컷으로 다시 보고 싶게 닫아요`},
     ],
     why:bold==='safe'?'친근한 생활 맥락에 녹여 저장과 공유가 자연스럽게 일어나게 설계했어요.':'피드 스크롤을 멈추게 하는 첫 3초 변주를 넣어 기억에 오래 남기도록 설계했어요.',
@@ -131,8 +153,8 @@ export function autoDraftDirection(project){
     lead:`${product}의 핵심 강점은 그대로 두고, 첫 3초 시선을 잡는 방식만 두 가지로 나눠 제안해 드려요.`,
     options:[opt1,opt2],
     modelId,
-    price:(pkg?.price||0)*10000||'',
-    revisions:pkg?.revisions??3,
+    price:pkg?.price?Math.round(Number(pkg.price)*10000):'',
+    revisions:pkg?.revisions??2,
   };
 }
 
@@ -140,27 +162,47 @@ export function applySalesUploadToDraft(draft,upload,film){
   if(!draft||!upload?.parsedDraft)return null;
   const filmSrc=String(film?.source||'').trim().toLowerCase();
   const rawParsed=upload.parsedDraft;
-  // 여러 영상이 함께 담긴 CSV면 선택한 영상(film.source)에 해당하는 분기(byFilm)를 우선 꺼낸다.
-  // 다른 영상에 매칭된 업로드라면 현재 선택한 영상에 잘못 덮어쓰지 않고 null을 반환한다.
   const byFilm=rawParsed.byFilm&&typeof rawParsed.byFilm==='object'?rawParsed.byFilm:null;
   let parsed=null;
   if(filmSrc&&byFilm&&Object.hasOwn(byFilm,filmSrc)){
     parsed=byFilm[filmSrc];
-  }else if(rawParsed.matchedFilm&&rawParsed.filmSource&&filmSrc&&String(rawParsed.filmSource).toLowerCase()!==filmSrc){
-    return null;
+  }else if(rawParsed.matchedFilm){
+    // 파일에 영상 구분값(nt_source)이 있어 특정 영상으로 확인된 경우, 다른 영상의 표에는 절대 채우지 않는다.
+    if(!filmSrc||String(rawParsed.filmSource||'').toLowerCase()!==filmSrc)return null;
+    parsed=rawParsed;
   }else{
     parsed=rawParsed;
   }
   if(!parsed?.ok)return null;
   const places=Array.isArray(film?.places)?film.places:[];
   const channels=Array.isArray(parsed.channels)?parsed.channels:[];
+  const usedIdx=new Set();
+  const pickChannel=(med,name)=>{
+    const cleanName=String(name||'').trim();
+    if(cleanName&&med){
+      const exact=channels.findIndex((c,idx)=>!usedIdx.has(idx)&&String(c.name||'').trim()===cleanName&&String(c.medium||'').toLowerCase()===med);
+      if(exact>=0){usedIdx.add(exact);return channels[exact];}
+    }
+    if(cleanName){
+      const byName=channels.findIndex((c,idx)=>!usedIdx.has(idx)&&String(c.name||'').trim()===cleanName);
+      if(byName>=0){usedIdx.add(byName);return channels[byName];}
+    }
+    if(med){
+      const byMed=channels.findIndex((c,idx)=>!usedIdx.has(idx)&&String(c.medium||'').toLowerCase()===med);
+      if(byMed>=0){usedIdx.add(byMed);return channels[byMed];}
+    }
+    return null;
+  };
+  let matchedAny=false;
   const nextRows=draft.names.map((name,i)=>{
     const place=places[i];
     const med=String(place?.medium||'').toLowerCase();
-    const hit=channels.find(c=>(med&&String(c.medium||'').toLowerCase()===med)||String(c.name||'').trim()===String(name||'').trim())||(parsed.matchedFilm?null:(channels[i]||null));
+    const hit=pickChannel(med,name);
     if(!hit)return ['0','0','0'];
+    matchedAny=true;
     return [String(hit.buyers??0),String(hit.items??0),String(hit.amount??0)];
   });
+  if(!matchedAny)return null;
   const totalBuyers=parsed.total?.buyers??0;
   const totalItems=nextRows.reduce((s,r)=>s+Number(r[1]||0),0);
   const totalAmount=nextRows.reduce((s,r)=>s+Number(r[2]||0),0);

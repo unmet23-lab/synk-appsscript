@@ -7,6 +7,7 @@ import {join,dirname,resolve} from 'node:path';
 import {createCompanyApp} from './server.mjs';
 import {ADDON_CATALOG,applyAddonAction,addonRequestsView,addonEvents,openAddonRequests,ADDON_LIMITS} from './pulse-addons.mjs';
 import {localizeCustomerProject,staffSources} from './pulse-translations.mjs';
+import {emptyPulseStudio} from './pulse-studio.mjs';
 
 const AT='2026-12-07T01:00:00.000Z';
 const customerStamp={author:'customer',authorId:'customer',authorName:'합성 고객',at:AT};
@@ -104,4 +105,28 @@ test('영어 프로젝트 추가 서비스 staffNote 번역 및 서버 API 엔�
   assert.equal(sUpdate.status,200);
   assert.equal(sUpdate.data.project.studio.addons.requests[0].status,'done');
   assert.equal(ADDON_LIMITS.open,4);
+
+  // r2 GA4 & FE GB6: 유료 추가 서비스 금액 비우기(amount:null) 및 900자대 영어 staffNote 번역 재저장 확인
+  const pEn=app.clientProjects.save(admin,{title:'영어 추가 서비스',customerName:'글로벌 샵',stage:'producing',ownerId:admin.id}).project;
+  const enRow=app.store.get('clientProjects',pEn.id);
+  app.store.put('clientProjects',pEn.id,{...enRow,studio:{...emptyPulseStudio(),...(enRow.studio||{}),request:{schemaVersion:1,number:'P-EN-1',status:'confirmed',answers:{contactLocale:'en'}}}});
+  app.store.put('pulseFeatureSettings','main',{publicLocales:['ko','en'],projectLocales:['ko','en']});
+  const enInv=app.clientProjects.invite(admin,pEn.id,{revision:enRow.revision});
+  const enOpen=await fetch(base+'/pulse/api/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({invite:enInv.invite})});
+  assert.equal(enOpen.status,200);
+  const enCookie=enOpen.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
+  const enData=await enOpen.json();
+  const enReq=await fetch(base+'/pulse/api/studio',{method:'POST',headers:{Cookie:enCookie,Origin:app.origin,'X-Pulse-Csrf':enData.csrf,'Content-Type':'application/json'},body:JSON.stringify({action:'addon_request',revision:enData.project.revision,addonId:'detail-boost',note:'Hero banner'})}).then(r=>r.json());
+  const enReqId=enReq.project.studio.addons.requests[0].id;
+  const longEn='English hero copy note. '.repeat(38).trim(); // > 800 chars, <= 1000 chars
+  const q1=await staffReq(`/api/client-projects/${pEn.id}/studio`,{action:'addon_update',revision:enReq.project.revision,requestId:enReqId,status:'quoted',amount:150000,staffNote:'상단 전환 보강 안내입니다.',translation:{staffNote:longEn}});
+  assert.equal(q1.status,200);
+  assert.equal(q1.data.project.studio.addons.requests[0].amount,150000);
+  // 금액 비우기(null)
+  const q2=await staffReq(`/api/client-projects/${pEn.id}/studio`,{action:'addon_update',revision:q1.data.project.revision,requestId:enReqId,status:'reviewing',amount:null,staffNote:'상단 전환 보강 안내입니다.',translation:{staffNote:longEn}});
+  assert.equal(q2.status,200);
+  assert.equal(q2.data.project.studio.addons.requests[0].amount,null,'amount:null로 기존 금액을 비울 수 있다(GB6)');
+  // 데스크 save_translation 경로로 800자 초과(<=1000자) 영어 번역 재저장 성공(r2 GA4)
+  const trEdit=await staffReq(`/api/client-projects/${pEn.id}/studio`,{action:'save_translation',revision:q2.data.project.revision,key:`addon:${enReqId}:staffNote`,text:longEn+'!'});
+  assert.equal(trEdit.status,200,'900자대 영어 추가 서비스 안내를 번역 편집으로 다시 저장할 수 있다(r2 GA4)');
 });

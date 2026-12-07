@@ -143,7 +143,8 @@ test('correctionOnly rounds are excluded from counted revisions and display exem
   assert.match(customerHtml, /제작 오류 정정 · 수정 횟수 제외/);
   assert.match(customerHtml, /sx-round-exempt/);
   assert.match(customerHtml, /수정 2회 중 1회 남았어요/);
-  assert.match(customerHtml, /수정 2회 중 2회째를 써요/);
+  assert.match(customerHtml, /수정 2회 중 2회째를 써요\./);
+  assert.match(customerHtml, /제작 오류 정정만 든 의견은 담당자 분류 시 수정 횟수에서 제외돼요\./);
 
   const groupedHtml = feedbackRoundsColumn({ project, mode: 'customer', versionId: 'v1' }, { sheet: false });
   assert.match(groupedHtml, /제작 오류 정정 · 수정 횟수 제외/);
@@ -238,6 +239,22 @@ test('payCard includes 1-click bank guide copy button, shareCard and addonsCard 
   assert.match(roomDoneHtml, /data-share-card/);
   assert.match(roomDoneHtml, /data-addons/);
   assert.match(roomDoneHtml, /data-form="addon-request" data-addon="influencer-spread"/);
+
+  // FE B1/B2/GB5: closed 상태와 안내 메모 표시, 여러 완료 건 중 최신 건 표시, 빈 메타 박스 미출력
+  const multiAddonsHtml = addonsCard({
+    canAddon: true,
+    addons: [
+      { id: 'm1', addonId: 'monthly-hooks', status: 'done', amount: 100000, staffNote: '첫 달 완료', at: '2026-11-01T00:00:00Z', updatedAt: '2026-11-05T00:00:00Z' },
+      { id: 'm2', addonId: 'monthly-hooks', status: 'done', amount: 200000, staffNote: '둘째 달 완료', at: '2026-12-01T00:00:00Z', updatedAt: '2026-12-05T00:00:00Z' },
+      { id: 'c1', addonId: 'detail-boost', status: 'closed', staffNote: '이번 달 마감으로 닫았어요', at: '2026-12-02T00:00:00Z', updatedAt: '2026-12-06T00:00:00Z' },
+      { id: 'e1', addonId: 'influencer-spread', status: 'sent', note: '', staffNote: '', amount: null, at: '2026-12-07T00:00:00Z' },
+    ],
+  });
+  assert.match(multiAddonsHtml, /둘째 달 완료/);
+  assert.doesNotMatch(multiAddonsHtml, /첫 달 완료/);
+  assert.match(multiAddonsHtml, /닫힘/);
+  assert.match(multiAddonsHtml, /이번 달 마감으로 닫았어요/);
+  assert.doesNotMatch(multiAddonsHtml, /<div class="sx-addon-meta"><\/div>/);
 });
 
 test('marketingScreen renders 10-second sales stats upload block only when canUpload is enabled', () => {
@@ -250,11 +267,11 @@ test('marketingScreen renders 10-second sales stats upload block only when canUp
     ...base,
     canUpload: true,
     uploads: [
-      { id: 'u1', kind: 'stats', fileName: 'sales-dec.csv', status: 'applied', parsed: { ok: true, total: { buyers: 18 } }, at: '2026-12-07T02:00:00Z' },
+      { id: 'u1', kind: 'csv', fileName: 'sales-dec.csv', status: 'applied', parsedSummary: { buyers: 18, items: 22, amount: 540000 }, at: '2026-12-07T02:00:00Z' },
       { id: 'u2', kind: 'image', fileName: 'capture.png', status: 'pending', at: '2026-12-07T03:00:00Z' },
     ],
   });
-  assert.match(withUpload, /판매 통계 10초 올리기/);
+  assert.match(withUpload, /판매 통계 10초 만에 올리기/);
   assert.match(withUpload, /data-mk-upload/);
   assert.match(withUpload, /sales-dec\.csv/);
   assert.match(withUpload, /결제 고객 18명 읽음/);

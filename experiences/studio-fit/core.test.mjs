@@ -629,7 +629,7 @@ test('CA7 · CA8 · CA10 · CA11 · CA12 · GA9 · CA14: 보내는 중 초점 ·
   assert.match(css, /\.primary\[aria-disabled="true"\]/);
   assert.match(app, /raw\.textContent = text; raw\.hidden = false; selectNode\(raw\);/);
   for (const [f, text] of [['app.js', app], ['core.mjs', core]]) {
-    for (const m of text.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=2$/, `${f}: ${m[1]}`);
+    for (const m of text.matchAll(/from '(\.\/[^']+)'/g)) assert.match(m[1], /\?v=3$/, `${f}: ${m[1]}`);
   }
   for (const word of ['조심할 표현', '강점 ']) assert.ok(!app.includes(word) && !buildLocalAudit({ productName: 'a', productText: '바삭해요 최고' }).summary.includes(word), word);
 });

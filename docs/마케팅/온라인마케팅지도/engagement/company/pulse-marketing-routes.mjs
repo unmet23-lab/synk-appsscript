@@ -39,10 +39,10 @@ export function createPulseMarketingRoutes({service,salesUploads=null,serveUploa
       if(!salesUploads||!serveUploadMedia)throw fail('업로드한 통계 파일을 찾지 못했어요.',404);
       const doc=salesUploads.staffMedia(auth.user,id,mediaMatch[1]);
       if(doc.kind==='csv'){
-        const bodyBuf=Buffer.from(doc.text,'utf8');
+        const bodyBuf=Buffer.isBuffer(doc.buffer)?doc.buffer:Buffer.from(doc.text||'','utf8');
         const safeName=String(doc.fileName||'sales.csv').replace(/["\r\n\\]/g,'_');
         res.writeHead(200,{
-          'Content-Type':'text/plain; charset=utf-8',
+          'Content-Type':doc.mimeType||'text/plain; charset=utf-8',
           'Content-Length':bodyBuf.length,
           'Content-Disposition':`attachment; filename="sales.csv"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
           'Cache-Control':'no-store',

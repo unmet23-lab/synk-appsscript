@@ -173,7 +173,7 @@ function staffCares(item){
     item.uploads>0?`<span class="staff-care is-ask">통계 도착 ${item.uploads}</span>`:'',
     item.people>0?`<span class="staff-care is-ask">인플루언서 의뢰 ${item.people}</span>`:'',
     item.turn==='us'&&!item.fresh&&item.quiet>=2?`<span class="staff-care is-quiet">소식 없이 평일 ${item.quiet}일째</span>`:'',
-    item.dormant?`<span class="staff-care ${item.dormantHot?'is-ask':'is-quiet'}">확인 대기 ${item.waited}일째</span>`:'',
+    item.dormant?`<span class="staff-care ${item.dormantHot?'is-ask':'is-quiet'}">${item.dormantHot?'오래 대기':'안부 필요'}</span>`:'',
   ].filter(Boolean).join('');
 }
 const staffDue=item=>item.left===null||item.turn==='done'?'':item.left<0?`${-item.left}일 지남`:item.left===0?'오늘 전달':`D-${item.left}`;
@@ -410,8 +410,10 @@ function peopleRoom(s){
 }
 // 고객 방 왼쪽 단의 입구 한 줄: 이번 달 한 장의 결론(없으면 가장 최근 리포트의 한 문장)과 「리포트 보기」. 휴대폰은 머리의 칸 이름이 숨으므로 이 줄이 입구다.
 function marketingEntry(s){
-  const m=s.marketing,line=m.status==='ready'?marketingLine(m.heads)||t('아직 잰 것이 없어요. 첫 회차를 재면 여기에 올라와요.'):t('SYNK가 재서 올린 리포트를 여기에서 읽으실 수 있어요.');
-  return `<section class="sx-extra sx-mk-entry" data-room-in><div><h2>${esc(t('마케팅 성과'))}</h2><p class="sx-small">${esc(line)}</p></div><button type="button" class="sx-go" data-room-go="marketing"><span>${esc(t('리포트 보기'))}</span>${arrow}</button></section>`;
+  const m=s.marketing,uploadOnly=m?.wantedUpload&&!m?.wantedReports;
+  const line=uploadOnly?t('가게 판매 통계 파일이나 캡처를 올려 주시면 담당자가 판매 결과표로 정리해 드려요.'):m.status==='ready'?marketingLine(m.heads)||t('아직 잰 것이 없어요. 첫 회차를 재면 여기에 올라와요.'):t('SYNK가 재서 올린 리포트를 여기에서 읽으실 수 있어요.');
+  const cta=uploadOnly?t('판매 통계 올리기'):t('리포트 보기');
+  return `<section class="sx-extra sx-mk-entry" data-room-in><div><h2>${esc(t('마케팅 성과'))}</h2><p class="sx-small">${esc(line)}</p></div><button type="button" class="sx-go" data-room-go="marketing"><span>${esc(cta)}</span>${arrow}</button></section>`;
 }
 // 마케팅 성과 칸: 화면 모듈(marketing-view.mjs)은 처음 열 때 app.mjs가 불러 s.marketingView로 둔다. 오기 전에는 기다림 한 줄.
 function marketingRoom(s){
@@ -807,20 +809,21 @@ function staffProjectNav(s,active){
   const p=s.project,addons=(p?.studio?.addons?.requests||[]).filter(item=>['sent','reviewing','quoted','active'].includes(item?.status)).length;
   const mkCount=addons+(s.salesDesk?.projectId===p?.id?(s.salesDesk.uploads||[]).filter(u=>u.status==='pending').length:Number(p?.pendingSalesUploads||0));
   const talkOpen=deskModel(p)?.talk?.open||0;
-  const scenesCount=(p?.studio?.scenes||[]).length,versionsCount=(p?.versions||[]).length;
+  const scenesCount=(p?.studio?.scenes||[]).length,versionsCount=(p?.versions||[]).length,photoProj=p?.studio?.request?.answers?.package==='photo';
   const items=[
     ['desk','진행 · 소통',talkOpen?`문의 ${talkOpen}`:''],
-    ['studio','컷 · 영상',versionsCount?`영상 ${versionsCount}`:scenesCount?`장면 ${scenesCount}`:''],
+    ['studio',photoProj?'컷 · 사진':'컷 · 영상',versionsCount?`${photoProj?'사진':'영상'} ${versionsCount}`:scenesCount?`장면 ${scenesCount}`:''],
     ['results','마케팅 · 결과',mkCount?`${mkCount}`:''],
   ];
-  return `<nav class="staff-proj-nav" aria-label="프로젝트 작업 공간"><button type="button" class="staff-proj-back" data-action="projects">← 제작 보드</button><div class="staff-proj-tabs" role="tablist">${items.map(([key,label,badge])=>`<button type="button" role="tab" class="staff-proj-tab${active===key?' is-on':''}" data-action="tab" data-tab="${key}" aria-selected="${String(active===key)}"><span>${esc(label)}</span>${badge?`<b class="staff-proj-badge">${esc(badge)}</b>`:''}</button>`).join('')}</div>${btn('새로고침','refresh','','quiet small-button staff-proj-refresh')}</nav>`;
+  return `<nav class="staff-proj-nav" aria-label="프로젝트 작업 공간"><button type="button" class="staff-proj-back" data-action="projects">← 제작 보드</button><div class="staff-proj-tabs">${items.map(([key,label,badge])=>`<button type="button" class="staff-proj-tab${active===key?' is-on':''}" data-action="tab" data-tab="${key}"${active===key?' aria-current="page"':''}><span>${esc(label)}</span>${badge?`<b class="staff-proj-badge">${esc(badge)}</b>`:''}</button>`).join('')}</div>${btn('새로고침','refresh','','quiet small-button staff-proj-refresh')}</nav>`;
 }
 // 내부 확인(통합 「진행 · 소통」): 직원 화면에서만 불러온 desk-view가 그린다.
 function deskScreen(s){
   if(!s.deskView)return '<div class="loading" role="status"><span class="loading-mark"></span>의뢰서를 불러오고 있어요.</div>';
   const model=deskModel(s.project);
   const manageAccordion=`<details class="desk-manage-fold"><summary>고급 · 프로젝트 설정과 제작 설계</summary><div class="desk-manage-body">${manageView(s)}<div class="desk-manage-links">${btn('제작 설계 원문 열기','tab','data-tab="strategy"','quiet small-button')}${btn('취향 · 콘셉트 원문','tab','data-tab="direction"','quiet small-button')}</div></div></details>`;
-  return s.deskView({...model,at:model.at?stamp(model.at):'',note:model.note?{...model.note,at:stamp(model.note.at)}:null,canEdit:s.canEdit,translation:s.project.translation,personas:s.project.personas||[],personaRemoved:s.project.personaRemoved||null,requestRetention:s.project.requestRetention||null,queue:deskQueue(s.workspace?.projects||[],stamp),projectNav:staffProjectNav(s,'desk'),links:false,showHelpers:true,projectRef:s.project,opsSettings:s.opsSettings||null,kakaoStage:s.kakaoStage||'',inviteUrl:s.inviteUrl||'',share:s.projectShare||null,manageAccordion},{bar:false,top:roomAlert(s)});
+  const hasFinals=(s.project.versions||[]).some(v=>v?.kind==='final'),hasPreview=(s.project.versions||[]).some(v=>v?.kind==='preview');
+  return s.deskView({...model,at:model.at?stamp(model.at):'',note:model.note?{...model.note,at:stamp(model.note.at)}:null,canEdit:s.canEdit,translation:s.project.translation,personas:s.project.personas||[],personaRemoved:s.project.personaRemoved||null,requestRetention:s.project.requestRetention||null,queue:deskQueue(s.workspace?.projects||[],stamp),projectNav:staffProjectNav(s,'desk'),links:false,showHelpers:true,projectRef:s.project,opsSettings:s.opsSettings||null,kakaoStage:s.kakaoStage||'',inviteUrl:s.inviteUrl||'',inviteActive:!!s.project.inviteActive,hasFinals,hasPreview,share:s.projectShare||null,manageAccordion},{bar:false,top:roomAlert(s)});
 }
 // 통합 「컷 · 영상」 화면: 장면 구성 + 시안 · 최종본 + 납품 기록을 한 화면에서 바로 처리한다.
 function staffStudioScreen(s){
@@ -837,11 +840,11 @@ function staffStudioScreen(s){
         ${s.canEdit?`<button type="button" class="button primary small-button" data-action="desk-send">1차안 · 새 판 보내기</button>`:''}
       </div>
       <section class="staff-studio-sec" id="studio-scenes">
-        <header class="staff-studio-sec-h"><div><span class="mono">01</span><h2>장면 구성 · 콘티</h2></div></header>
+        <header class="staff-studio-sec-h"><span class="mono">01</span><h2>장면 구성 · 콘티</h2></header>
         ${storyboardView(s)}
       </section>
       <section class="staff-studio-sec" id="studio-review">
-        <header class="staff-studio-sec-h"><div><span class="mono">02</span><h2>시안 · 최종본 확인</h2></div></header>
+        <header class="staff-studio-sec-h"><span class="mono">02</span><h2>시안 · 최종본 확인</h2></header>
         ${reviewView(s)}
       </section>
       <section class="staff-studio-sec" id="studio-history">

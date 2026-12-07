@@ -53,7 +53,8 @@ test('staff-helpers: 카톡 1클릭 치환 · 방향 2안 자동 채우기 · CS
   assert.match(msg,/P-2026-077/);
   assert.match(msg,/https:\/\/workspace\.synk\.im\/pulse-app\/#invite=tok123/);
   assert.equal(recommendedKakaoStage('review'),'preview');
-  assert.equal(recommendedKakaoStage('pay'),'payment');
+  assert.equal(recommendedKakaoStage('pay',{payPhase:'open'}),'payment');
+  assert.equal(recommendedKakaoStage('pay',{payPhase:'preparing'}),'draft');
 
   const dir=autoDraftDirection(p);
   assert.equal(dir.options.length,2);
@@ -170,4 +171,30 @@ test('고객 CRM · 브랜드 킷 및 통합 관리 허브 화면이 XSS 없이 
   assert.match(adminHtml,/data-form="ops-features"/);
   assert.match(adminHtml,/data-form="ops-kakao"/);
   assert.match(adminHtml,/data-form="pulse-seats"/);
+
+  // FE GC3: CRM 검색으로 기존 선택 고객이 목록에서 제외되면 상세도 필터 결과로 전환된다
+  const crmFiltered=staffCrmView({
+    status:'ready',query:'마바사',filter:'all',selected:'k1',
+    clients:[
+      {clientKey:'k1',company:'가나다',brandKit:{},nextFollowUp:{},stats:{},projects:[],canEdit:true},
+      {clientKey:'k2',company:'마바사',brandKit:{},nextFollowUp:{},stats:{},projects:[],canEdit:true},
+    ],
+  });
+  assert.match(crmFiltered,/value="k2"/);
+  assert.doesNotMatch(crmFiltered,/value="k1"/);
+
+  // FE GC4: 일반 직원도 고객 기능 스위치 상태를 읽기 전용으로 볼 수 있다
+  const staffAdminRo=staffAdminView({
+    user:{id:'u2',name:'직원',role:'member'},
+    admin:{tab:'ops',ops:{status:'ready',data:{canEdit:false,bankGuide:{},kakaoTemplates:{},features:{marketing:true,people:false,myModels:false,personaRequest:false,personaReal:false}}}},
+  });
+  assert.match(staffAdminRo,/data-form="ops-features"/);
+  assert.match(staffAdminRo,/스위치 변경 권한은 관리자만 있어요/);
+
+  // FE GB2: 다른 영상(filmSource 불일치) CSV는 자동 채우기가 거절한다
+  const filmA={title:'영상 A',source:'film-a',postedAt:'2026-11-01',places:[{name:'릴스',medium:'reels'}]};
+  const mismatch=applySalesUploadToDraft(newSalesDraft(filmA,NOW),{
+    parsedDraft:{ok:true,matchedFilm:true,filmSource:'film-b',byFilm:{'film-b':{ok:true,total:{buyers:7,items:7,amount:70000},channels:[{name:'릴스',medium:'reels',buyers:7,items:7,amount:70000}]}},total:{buyers:7,items:7,amount:70000},channels:[{name:'릴스',medium:'reels',buyers:7,items:7,amount:70000}]},
+  },filmA);
+  assert.equal(mismatch,null,'다른 영상으로 확정된 CSV는 영상 A 표에 채워지지 않는다(GB2)');
 });

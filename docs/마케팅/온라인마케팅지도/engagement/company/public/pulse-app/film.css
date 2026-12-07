@@ -2781,9 +2781,11 @@ html.sx.has-room-head:not(.is-staff) .notification-panel .empty-note{font-size:1
 .sx-addon-price{font-size:13px;font-weight:800;color:var(--sx-dim)}
 .sx-addon-status{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;background:var(--sky-mark);color:var(--sky-navy);font-size:13px;font-weight:800;line-height:1.4}
 .sx-addon-status.is-done{background:var(--sky-ok);color:var(--sky-navy)}
+.sx-addon-status.is-closed{background:rgba(255,255,255,.16);color:var(--sx-dim)}
 .sx-addon-name{margin:0;font-size:15px;font-weight:800;line-height:1.4;color:#fff}
 .sx-addon-sum{margin:0;color:var(--sx-dim);line-height:1.5}
 .sx-addon-meta{display:grid;gap:4px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.08)}
+.sx-addon-meta:empty{display:none}
 .sx-addon-meta p{margin:0;color:var(--sx-dim)}
 .sx-addon-meta b,.sx-addon-staff{color:#fff}
 .sx-addon-act{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin-top:2px}

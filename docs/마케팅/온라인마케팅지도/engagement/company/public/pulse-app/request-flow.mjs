@@ -173,7 +173,7 @@ const whenBlock=(a,ctx={})=>{const rec=recDay(a),open=ctx.calOpen||!!a.date&&a.d
     `<details class="sx-q-cal" data-cal-box${open?' open':''}><summary class="sx-small">${esc(t('달력에서 고르기'))}</summary>${calendarView(a,ctx.page||0)}</details>`+
     `<p class="sx-small sx-q-advice" data-date-advice role="status"></p>`+
     (ctx.seat?`<p class="sx-small sx-q-seat">${esc(seatText(ctx.seat))}</p>`:'')+`</div>`;};
-const reviewRows=(a,hasModel)=>briefRows(a).filter(item=>REVIEW_KEYS.includes(item.key)&&(item.key!==k('모델')||hasModel&&(a.modelChoice||a.models.length)));
+const reviewRows=(a,hasModel)=>briefRows(a).filter(item=>(REVIEW_KEYS.includes(item.key)||(item.key===k('무엇으로')&&!!a.win)||(item.key===k('남길 것')&&!!a.oneThing))&&(item.key!==k('모델')||hasModel&&(a.modelChoice||a.models.length)));
 // 단계의 그림(12-04 하늘 한 벌 — docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md): 모든 단계의 바탕은 하늘 사진 한 장이다.
 // 고르기 단계 왼쪽에는 남긴 작품 「시스루」의 한 장면(11-26 결정: 내린 작품은 쓰지 않는다), 보내기 단계에는 고른 날이 선다. 11-26 세 막의 솔리오와 문 장면은 걷었다.
 const EXAMPLE_AD='./assets/request/still-opalin.webp';
@@ -196,9 +196,16 @@ export const recList=(a,photo,ctx={})=>{
   const win=FEEL_LABELS[a.win],bold=BOLD.find(item=>item.id===a.bold),voice=!photo&&!ctx.hasModel&&VOICES.find(item=>item.id===a.voice);
   return [...(photo?[]:[[k('마지막 화면'),k('로고 + 한 줄')],[k('문구 한 줄'),k('담당자가 써서 미리 보여 드려요')]]),
     [k('느낌'),win||(photo?k('첫 장을 먼저 보여 드리고 맞춰요'):k('두 가지 안으로 미리 제안해요'))],
+    ...(a.oneThing?[[k('참고 연출 · 남길 것'),a.oneThing,true]]:[]),
     ...(bold?[[k('과감함'),bold.label]]:[]),...(voice?[[k('목소리'),voice.label]]:[]),...(a.screenText?[[k('화면 글자'),a.screenText.split('\n')[0],true]]:[]),
     [k('나올 모델'),a.modelChoice==='persona'?k('내 모델에서 고르신 모델'):a.modelChoice==='custom'?k('요청하신 맞춤 인물'):a.models.length?k('고르신 모델'):k('저희가 골라 먼저 보여 드려요')]];
 };
+// 60초 진단(studio-fit)에서 이어받은 느낌 · 참고 연출은 값이 있을 때만 고치거나 비울 수 있게 보인다(일반 의뢰서는 묻지 않는다).
+function fitCarryBlock(a){
+  const feelChips=a.win?Object.entries(FEEL_LABELS).map(([id,label])=>chip(t(label),a.win===id,`data-do="fitfeel" data-id="${id}"`)).join(''):'';
+  return (feelChips?`<div class="sx-sub" data-in><span class="sx-small">${esc(t('느낌 · 다시 누르면 비워요'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('느낌'))}">${feelChips}</div></div>`:'')+
+    (a.oneThing?field({bind:'oneThing',label:t('참고 연출 · 남길 것 · 비워 두셔도 돼요'),value:a.oneThing,placeholder:t('예) 처음 3초에 공감 한마디로 시작해요'),rows:2,max:300}):'');
+}
 const views={
   what(a,step,i,n,ctx={}){
     const group=ctx.group||groupOf(a.kind)?.id||'',guess=ctx.guess||{},product=GROUPS[0];
@@ -243,11 +250,12 @@ const views={
     const photo=!!pkgOf(a)?.photo;
     if(a.finish!=='custom')return ask(step,i,n,t('나머지는 추천대로 할까요?'),t('보내신 뒤에 바꾸셔도 돼요.'),
       `<dl class="sx-rec" data-in>${recList(a,photo,ctx).map(([key,value,own])=>`<div><dt>${esc(t(key))}</dt><dd>${esc(own?value:t(value))}</dd></div>`).join('')}</dl>`+
-      `<button type="button" class="sx-link sx-small" data-do="finish" data-id="custom" data-in>${esc(t('직접 고를게요'))}</button>`+noticeBlock(a));
+      `<div class="sx-chips" data-in><button type="button" class="sx-link sx-small" data-do="finish" data-id="custom">${esc(t('직접 고를게요'))}</button>${a.win||a.oneThing?`<button type="button" class="sx-link sx-small" data-do="clearfit">${esc(t('미리 채운 느낌 · 연출 비우기'))}</button>`:''}</div>`+noticeBlock(a));
     const watch=WATCH_WORDS[a.kind]||WATCH_WORDS.brand,ref=a.refs[0]||{url:'',points:[],why:''};
     // 사진 주문에는 방향 두 안도 목소리도 없고 첫 장을 먼저 보여 드린다(3판 검수 A1 · P1, 추천 목록 · 확인 화면과 같은 약속).
     return ask(step,i,n,t('원하시는 것만 골라 주세요'),photo?t('비워 두신 것은 저희가 골라 첫 장으로 먼저 보여 드려요.'):t('비워 두신 것은 저희가 골라 보여 드려요. 느낌과 목소리는 방향 두 안을 보신 뒤에 정하셔도 돼요.'),
       (photo?'':`<div class="sx-sub" data-in><span class="sx-small">${esc(t('마지막 화면'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('마지막 화면'))}">${ENDS.map(item=>chip(t(item.label),a.endCard===item.id,`data-do="end" data-id="${item.id}"`)).join('')}</div></div>`)+
+      fitCarryBlock(a)+
       // 옛 초안에 적어 둔 끝 문구는 요약과 서버로 가므로, 값이 있을 때만 그 칸을 남겨 고치거나 지울 수 있게 한다(3판 검수 P2).
       // 「로고만」이면 쓰이지 않아 숨겨 두고, 「마지막 화면」 알약을 바꾸면 actions.end가 같이 켜고 끈다(3판 다시 검수 P2). .sx-field의 display가 hidden을 이기므로 감싼 div에 단다.
       (!photo&&a.endLine?`<div data-end-line${a.endCard==='logo'?' hidden':''}>${field({bind:'endLine',label:t('문구 한 줄 · 비워 두면 담당자가 써요'),value:a.endLine,max:80})}</div>`:'')+
@@ -573,6 +581,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     guessopen(){view.guess={...view.guess,open:true};render(0,{focus:false});form.querySelector('[data-guess]')?.focus();},
     guessgo(){const box=form.querySelector('[data-guess]'),text=box?.value.trim()||'';if(!text)return;view.guess={open:true,text,tried:true,group:guessGroup(text)};view.peek=view.guess.group;render(0,{focus:false});form.querySelector('[data-guess-out]')?.focus({preventScroll:true});},
     finish(el){a.finish=el.dataset.id;render(0,{focus:false});form.querySelector(`[data-do="finish"]`)?.focus({preventScroll:true});saved();},
+    fitfeel(el){a.win=a.win===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="fitfeel"]').forEach(item=>setChip(item,item.dataset.id===a.win));renderSlate();saved();},
+    clearfit(){a.win='';a.oneThing='';render(0,{focus:false});form.querySelector('[data-do="finish"]')?.focus({preventScroll:true});renderSlate();saved();},
     end(el){a.endCard=a.endCard===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="end"]').forEach(item=>setChip(item,item.dataset.id===a.endCard));const line=form.querySelector('[data-end-line]');if(line)line.hidden=a.endCard==='logo';renderSlate();saved();},
     day(el){if(el.disabled)return;a.date=el.dataset.id;a.dateFree=false;form.querySelectorAll('[data-do="day"]').forEach(item=>item.setAttribute('aria-pressed',item===el?'true':'false'));syncDatePicks();updateDateAdvice();skyDate();renderSlate();saved();},
     calmove(el){view.page=Math.max(0,Math.min(3,view.page+Number(el.dataset.id)));const cal=form.querySelector('[data-cal]');if(cal){const box=document.createElement('div');box.innerHTML=calendarView(a,view.page);cal.replaceWith(box.firstElementChild);form.querySelector(`[data-do="calmove"][data-id="${el.dataset.id}"]`)?.focus({preventScroll:true});}},

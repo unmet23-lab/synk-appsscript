@@ -363,7 +363,7 @@ export function parseFitPrefill(search=''){
 // 새 빈 초안에만 60초 진단 결과를 채운다(기존에 쓰던 초안은 절대 덮지 않는다).
 export function applyFitPrefill(answers,prefill){
   if(!answers||!prefill)return false;
-  const untouched=!answers.name&&!answers.kind&&!answers.package&&!(answers.channels||[]).length&&!answers.screenText;
+  const untouched=!answers.name&&!answers.kind&&!answers.package&&!(answers.channels||[]).length&&!answers.oneThing&&!answers.screenText;
   if(!untouched)return false;
   let changed=false;
   if(prefill.kind){answers.kind=prefill.kind;changed=true;}
@@ -371,6 +371,6 @@ export function applyFitPrefill(answers,prefill){
   if(prefill.package){answers.package=prefill.package;changed=true;}
   if(prefill.win){answers.win=prefill.win;changed=true;}
   if(prefill.name){answers.name=prefill.name;changed=true;}
-  if(prefill.note){answers.screenText=prefill.note;changed=true;}
+  if(prefill.note){answers.oneThing=prefill.note;changed=true;}
   return changed||!!prefill.group;
 }

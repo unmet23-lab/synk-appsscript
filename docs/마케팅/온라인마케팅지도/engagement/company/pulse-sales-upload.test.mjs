@@ -37,11 +37,15 @@ test('parseSalesStatsText는 스마트스토어 CSV/TSV에서 nt_source/nt_mediu
   // 전체 줄이 없으면 자리별 최댓값(최소 구매자 하한) 사용(GA9)
   assert.equal(parsedTsv.total.buyers,1000);
 
-  // 전체 줄만 있고 자리별 줄이 없으면 0원으로 덮지 않고 ok:false(GA10)
+  // 전체 줄만 있고 자리별 줄이 없거나, 일부 자리만 매칭돼 전체 합계와 어긋나면 ok:false(GA10/CA8)
   const totalOnly='nt_source,nt_medium,결제고객수,상품결제건수,판매금액\npulse-10,전체,28,37,1110000\n';
   const parsedTotalOnly=parseSalesStatsText(totalOnly,{links});
   assert.equal(parsedTotalOnly.ok,false);
   assert.equal(parsedTotalOnly.total.amount,1110000);
+  const partialMissing='nt_source,nt_medium,결제고객수,상품결제건수,판매금액\npulse-10,reels,18,22,660000\npulse-10,전체,28,37,1110000\n';
+  const parsedPartial=parseSalesStatsText(partialMissing,{links});
+  assert.equal(parsedPartial.ok,false,'자리 일부가 빠져 합계가 어긋나면 자동 채우기를 멈춘다(CA8)');
+  assert.equal(parsedPartial.total.amount,1110000);
 
   // 파싱 불가능한 자유 텍스트도 크래시 없이 ok:false 반환
   const unknown=parseSalesStatsText('아무 메모나 적은 텍스트\n숫자 없음',{links});
@@ -84,11 +88,11 @@ test('고객 CSV · 캡처 업로드 후 직원 마케팅 조회 · 원본 내�
   const offUp=await fetch(base+'/pulse/api/sales-uploads',{headers:{Cookie:cCookie}});
   assert.equal(offUp.status,404);
 
-  // 마케팅 스위치 켜면 리포트 0건이어도 전용 링크가 있으므로 features.marketing === true(GA7)
-  const featOn=await staffReq('/api/pulse/ops-settings',{features:{marketing:true}});
+  // 마케팅 스위치 켜면 리포트 0건이어도 전용 링크/납품이 있으면 features.salesUpload === true(r2 CA6 / FE GA7)
+  const featOn=await staffReq('/api/pulse/ops-settings',{revision:0,features:{marketing:true}});
   assert.equal(featOn.status,200);
   const projAfterOn=await fetch(base+'/pulse/api/project',{headers:{Cookie:cCookie}}).then(r=>r.json());
-  assert.equal(projAfterOn.features.marketing,true);
+  assert.equal(projAfterOn.features.salesUpload,true,'리포트 0건이어도 판매 통계 업로드 입구가 열린다');
 
   // 1) CSV 업로드 (40줄 원본 유지 확인, GA6)
   const extraLines=Array.from({length:35},(_,i)=>`row-${i},0,0,0`).join('\n');
@@ -168,6 +172,7 @@ test('고객 CSV · 캡처 업로드 후 직원 마케팅 조회 · 원본 내�
   }
   const afterEvictNames=workspaceMediaNames(app.store.db);
   assert.equal(afterEvictNames.includes(imgDiskName),false,'정리된 이미지 기록이 목록에서 빠진다');
+  assert.ok(app.store.get('studioMediaTrash',imgDiskName),'정리된 캡처는 즉시 삭제 대신 24시간 지연 삭제(studioMediaTrash)로 들어가 진행 중 백업을 깨뜨리지 않는다(r2 GA2)');
   // pending 20건이 가득 찬 상태에서 21번째 업로드는 409 거절
   const over20=await fetch(base+'/pulse/api/sales-upload',{
     method:'POST',
@@ -175,4 +180,30 @@ test('고객 CSV · 캡처 업로드 후 직원 마케팅 조회 · 원본 내�
     body:'nt_source,nt_medium,결제고객수,상품결제건수,판매금액\npulse-synth,ig,3,3,30000\n',
   });
   assert.equal(over20.status,409);
+
+  // r2 GA3 (NBSP 숫자) & GA7 (다른 영상의 medium이 영상 source와 우연히 겹칠 때 혼입 차단)
+  const nbspTsv='nt_source\tnt_medium\t결제고객수\t상품결제건수\t판매금액\nwinter\tshorts\t5\t5\t12\u00A0000\n';
+  const parsedMulti=parseSalesStatsText(nbspTsv,{links:{films:[
+    {title:'겨울 영상',source:'winter',places:[{name:'쇼츠',medium:'shorts'}]},
+    {title:'쇼츠 영상',source:'shorts',places:[{name:'쇼츠',medium:'shorts'}]},
+  ]}});
+  assert.equal(parsedMulti.ok,true);
+  assert.equal(parsedMulti.byFilm.winter?.total?.amount,12000,'U+00A0 NBSP 천 단위 구분자를 정상 파싱한다(r2 GA3)');
+  assert.equal(parsedMulti.byFilm.shorts,undefined,'winter 영상의 shorts 매체가 shorts 영상으로 오매칭되지 않는다(r2 GA7)');
+
+  // r2 GA6 (CP949/EUC-KR CSV 원본 바이트 보존 + EUC-KR 한글 헤더 정상 파싱)
+  // "결제고객수,판매금액\n10,50000" in CP949/EUC-KR bytes
+  const cp949Bytes=Buffer.from([0xb0,0xe1,0xc1,0xa6,0xb0,0xed,0xb0,0xb4,0xbc,0xf6,0x2c,0xc6,0xc7,0xb8,0xc5,0xb1,0xdd,0xbe,0xd7,0x0a,0x31,0x30,0x2c,0x35,0x30,0x30,0x30,0x30,0x0a]);
+  await staffReq(`/api/client-projects/${pid}/marketing/upload-status`,{uploadId:(await staffReq(`/api/client-projects/${pid}/marketing`)).data.uploads[0].id,status:'applied'});
+  const upCp949=await fetch(base+'/pulse/api/sales-upload',{
+    method:'POST',
+    headers:{Cookie:cCookie,Origin:app.origin,'X-Pulse-Csrf':cData.csrf,'Content-Type':'text/csv','X-File-Name':'cp949.csv'},
+    body:cp949Bytes,
+  }).then(async r=>({status:r.status,data:await r.json()}));
+  assert.equal(upCp949.status,201);
+  assert.equal(upCp949.data.upload.parsedSummary?.buyers,10,'CP949 한글 헤더도 정상 파싱한다');
+  const mkCp949=await staffReq(`/api/client-projects/${pid}/marketing`);
+  const cpEntry=mkCp949.data.uploads.find(u=>u.id===upCp949.data.upload.id);
+  const cpDown=Buffer.from(await (await fetch(base+cpEntry.mediaUrl,{headers:{Cookie:'synk_company_session='+staffToken}})).arrayBuffer());
+  assert.deepEqual(cpDown,cp949Bytes,'CP949 원본 바이트가 손상 없이 그대로 내려받아진다(r2 GA6)');
 });
