@@ -107,12 +107,34 @@ const resting = (list, a, day) => offDay(a, day) && list.every((p) => p.state ==
 // · dailyFormats(칸 형식) · dailyTimesFrom(그날부터 앞 칸) · dailyFrom(그날부터 줄 — 「미정」이면 시작 전). 날짜 · 시각 계산은 tools/lib/계정시간.js.
 // 그 계정은 칸마다 따로 센다 — 맨 끝 칸이 원래 칸(계정 이름 그대로), 앞 칸은 「<계정> 이야기」(형식이 없으면 「<계정> 13시」)이고,
 // 판은 현지 시각이 가장 가까운 칸에 든다. 칸이 안 열린 날은 쉼(–)이라 비축 · 빈 칸 · 알림에 안 든다. 날짜는 그 계정의 현지 날짜다.
-const extraSlots = (key, a) => {
+// 시간표가 바뀐 계정(원장 dailyHistory — 12-07 GA1 · GB1: 몽골 네 계정은 12-08부터 08:00 · 13:00 · 20:00, 그 앞은 12:00 · 20:00)은 날마다 그날의
+// 시간표(T.accountOn)를 따른다. range를 주면 그 안 날짜에 실제로 열린 옛 앞 칸(지금 시간표에 없는 시각 — 울란바토르 12:00 이야기)도 줄로 떼어,
+// 12-07 13시 · 21시 예약이 한 칸 두 편으로 합쳐지지 않게 한다. 옛 칸은 시간표가 바뀐 날부터 slotOpen이 거짓이라 쉼(closed)이다.
+const extraSlots = (key, a, range = []) => {
   const slots = T.allSlots(a);
-  return slots.length > 1 ? slots.slice(0, -1).map((s) => ({ key: T.slotKey(key, a, s), time: s.time })) : [];
+  const out = slots.length > 1 ? slots.slice(0, -1).map((s) => ({ key: T.slotKey(key, a, s), time: s.time, format: s.format })) : [];
+  if (!Array.isArray(a?.dailyHistory) || !a.dailyHistory.length) return out;
+  // 지금 시간표의 앞 칸(out에 이미 든 줄)과만 견준다(12-07 교차 검수 GC8) — 지금 맨 끝 칸과 시각이 같은 옛 앞 칸(옛 13:00 이야기 · 21:00 노래가
+  // 09:00 · 13:00으로 바뀐 계정의 13:00)을 지금 시간표에 있는 시각이라고 버리면, 옛 날의 그 칸 판이 원래 줄(옛 날은 21:00 칸)로 들어 한 칸 두 편이 된다.
+  // 그 옛 칸 줄은 새 시간표 날에는 「그날 맨 끝 칸과 같은 시각」이라 원래 줄 몫으로 닫힌다(accountRows).
+  for (const d of range) {
+    const past = T.accountOn(a, d);
+    if (past === a) continue;
+    const daySlots = T.allSlots(a, d);
+    for (const s of daySlots.slice(0, -1)) {
+      if (!T.isTime(s.time) || out.some((x) => x.time === s.time) || !slotOpen(a, d, s.time)) continue;
+      let k = T.slotKey(key, past, s, d);
+      if (k === key || out.some((x) => x.key === k)) k = `${key} ${Number(s.time.slice(0, 2))}시`;
+      out.push({ key: k, time: s.time, format: s.format, past: true });
+    }
+  }
+  return out.sort((x, y) => T.minuteOf(x.time) - T.minuteOf(y.time));
 };
 const slotOpen = (a, day, time) => T.slotsOn(a, day).some((s) => s.time === time);
-const lastSlot = (a) => { const slots = T.allSlots(a); return slots[slots.length - 1].time; };
+// 그날(현지 날짜) 시간표의 맨 끝 칸 시각 — day가 없으면 지금 시간표
+const lastSlot = (a, day) => { const slots = T.allSlots(a, day); return slots[slots.length - 1].time; };
+// 줄의 그날 칸 시각 — 앞 칸 줄은 제 칸, 원래 줄(계정 이름 그대로)은 그날 시간표의 맨 끝 칸
+const rowSlot = (row, a, day) => (row?.base && row.account !== row.base ? row.slot : lastSlot(a, day));
 // 첫 판 시험 계정(원장 postRouteVerified 「첫판」 — tools/게시장부.js가 판 하나만 걸게 막는다). 씨앗 계정은 아니다.
 const isTrial = (a) => Boolean(a) && !a.rotationSeed && a.postRouteVerified === TRIAL;
 
@@ -122,7 +144,7 @@ const isTrial = (a) => Boolean(a) && !a.rotationSeed && a.postRouteVerified === 
 function cellUntil(a, day, time) {
   const tz = T.tzOf(a);
   const end = T.zonedMs(addDays(day, 1), '00:00', tz);
-  const times = T.allSlots(a).map((s) => s.time).filter(Boolean);
+  const times = T.allSlots(a, day).map((s) => s.time).filter(Boolean);
   const next = time ? times[times.indexOf(time) + 1] : null;
   if (!next || !times.includes(time)) return end;
   const at = T.zonedMs(day, time, tz);
@@ -397,8 +419,17 @@ function pieceState(states) {
 }
 
 const fixNeeded = (x) => x.state !== '채움' && ['고칠 것', '다시 검사'].includes(x.check);
-// 판이 든 날 — 그 계정의 현지 날짜(timeZone, 없으면 한국 시각).
-const dayOf = (plate, item, accounts = {}) => (plate.time && Number.isFinite(Date.parse(plate.time)) ? T.localDate(Date.parse(plate.time), T.tzOf(accounts[plate.account])) : item.slot);
+// 판이 든 칸 · 날 — 칸이 있는 계정(dailyTimes)은 돌림 셈 · 돌림표 · 올리기 전 검사와 같은 셈(T.slotAt 돌아서 · 열린칸만 — 12-07 v2 확인 검수 GD1 · GD2)으로
+// 칸과 그 칸의 현지 날짜를 함께 고른다(울란바토르 00:10 판은 앞 날 20:00 칸). 걸린 판 · 안 건 판이 같은 셈이다. 칸이 없는 계정 · 칸 없는 판(줄이 열리기 전
+// 손으로 올린 판)은 판의 현지 날짜(timeZone, 없으면 한국 시각)이고 칸은 null이다.
+const cellOf = (plate, accounts = {}) => {
+  if (!plate.time || !Number.isFinite(Date.parse(plate.time))) return null;
+  const a = accounts[plate.account];
+  if (!Array.isArray(a?.dailyTimes) || !a.dailyTimes.length) return { day: T.localDate(Date.parse(plate.time), T.tzOf(a)), time: null };
+  const { day, slot } = T.slotAt(plate.time, a, { 돌아서: true, 열린칸만: true });
+  return { day, time: slot.time || null };
+};
+const dayOf = (plate, item, accounts = {}) => cellOf(plate, accounts)?.day || item.slot;
 // 아직 걸 판(예약 · 게시 · 보류 아님)이 든 날들(그 계정 현지 날짜, 겹침 없이 차례대로)
 const pendingDays = (item, accounts) => [...new Set(item.plates.filter((p) => !DONE.has(p.state) && p.state !== '보류').map((p) => dayOf(p, item, accounts)).filter(Boolean))].sort();
 
@@ -446,27 +477,30 @@ function accountRows(items, range, accounts = {}) {
       const done = DONE.has(plate.state) || (BLOG.has(plate.platform) && videoDone.has(item.folder));
       // 보류 판(버린 편)은 나가지 않으니 그 편의 옛 「고칠 것」 검사로 그날 칸을 막지 않는다(10-30 B2 보류 + 같은 날 B15).
       rowOf(plate.account, item.brand).byDay[day].push({ state: plate.state, done, folder: item.folder, fix: plate.state !== '보류' && fixNeeded(item),
-        title: item.title, time: plate.time, url: plate.url, unseen: plate.unseen, platform: plate.platform });
+        title: item.title, time: plate.time, url: plate.url, unseen: plate.unseen, platform: plate.platform, cell: cellOf(plate, accounts)?.time ?? null });
     }
   }
   // 시작 전(dailyFrom 「미정」) 계정은 판이 없으면 줄을 내지 않는다(「시작 전」 한 줄로 따로 보인다).
   for (const [key, a] of Object.entries(accounts)) if (a.dailyLine && !a.dailyBlocked && !T.notStarted(a)) rowOf(key, a.dailyLine.startsWith('LAB') ? 'LAB' : a.dailyLine);
-  // 하루 두 칸 계정은 앞 칸을 줄로 떼어 낸다(「lab-instagram 이야기」) — 판은 현지 시각이 가장 가까운 칸에, 그 칸이 아직 안 열린 날은 쉼.
+  // 하루 두 칸 · 세 칸 계정은 앞 칸을 줄로 떼어 낸다(「lab-instagram 이야기」, 몽골 B안은 「lab-instagram 손글씨이름」 · 「lab-instagram 오팔린실사」) — 판은 현지 시각이 가장 가까운 칸에, 그 칸이 아직 안 열린 날은 쉼.
   for (const row of [...rows.values()]) {
     const a = accounts[row.account];
     if (!a?.dailyLine) continue;
     // 줄이 안 열린 날(dailyFrom 앞)은 원래 칸도 쉼
     row.closed = range.filter((d) => !T.slotsOn(a, d).length);
-    const extras = extraSlots(row.account, a);
+    const extras = extraSlots(row.account, a, range);
     if (!extras.length) continue;
     row.base = row.account;
     row.slot = lastSlot(a);
     for (const x of extras) {
       const sub = { account: x.key, base: row.account, slot: x.time, brand: row.brand, line: row.line, byDay: Object.fromEntries(range.map((d) => [d, []])), closed: [] };
+      if (x.past) sub.past = true;
       for (const d of range) {
-        if (!slotOpen(a, d, x.time)) { sub.closed.push(d); continue; }
+        // 그날 시간표에 열린 칸일 때만(옛 칸은 바뀐 날부터, 새 칸은 바뀌기 전 날 쉼). 그날 맨 끝 칸과 같은 시각이면 원래 줄 몫이다.
+        if (!slotOpen(a, d, x.time) || x.time === lastSlot(a, d)) { sub.closed.push(d); continue; }
         const keep = [];
-        for (const p of row.byDay[d]) (T.slotFor(p.time, a).time === x.time ? sub.byDay[d] : keep).push(p);
+        // 판은 dayOf와 같은 셈(T.slotAt — 그날 시간표 dailyHistory · 자정 넘김 · 열린 칸)으로 고른 칸에 든다
+        for (const p of row.byDay[d]) (p.cell === x.time ? sub.byDay[d] : keep).push(p);
         row.byDay[d] = keep;
       }
       rows.set(x.key, sub);
@@ -478,10 +512,10 @@ function accountRows(items, range, accounts = {}) {
   for (const row of rows.values()) {
     const a = accounts[row.base || row.account];
     if (!a?.dailyLine) continue;
-    const slot = row.base ? row.slot : lastSlot(a);
     const trial = isTrial(a);
     if (trial) row.trial = true;
-    row.closed = [...new Set([...(row.closed || []), ...range.filter((d) => !slotOpen(a, d, slot) || (trial && !row.byDay[d].length))])];
+    // 원래 줄은 날마다 그날 시간표의 맨 끝 칸으로 본다(dailyHistory)
+    row.closed = [...new Set([...(row.closed || []), ...range.filter((d) => !slotOpen(a, d, rowSlot(row, a, d)) || (trial && !row.byDay[d].length))])];
   }
   for (const row of rows.values()) {
     row.off = range.filter((d) => (row.closed || []).includes(d) || resting(row.byDay[d], accounts[row.base || row.account], d));
@@ -512,7 +546,7 @@ function lineRows(accountList, range, accounts) {
   return dailyLines(accounts).filter((l) => l.accounts.length).map((l) => {
     const byDay = {};
     // 하루 두 칸 계정은 칸마다 따로 센다(앞 시각 칸 「<계정> 12시」 → 원래 칸 순서) — 칸이 아직 안 열린 날은 쉼
-    const keys = l.accounts.flatMap((a) => [...extraSlots(a, accounts[a]).map((x) => x.key), a]);
+    const keys = l.accounts.flatMap((a) => [...extraSlots(a, accounts[a], range).map((x) => x.key), a]);
     for (const d of range) {
       const cells = Object.fromEntries(keys.map((k) => {
         const row = byAccount.get(k);
@@ -534,13 +568,27 @@ function lineRows(accountList, range, accounts) {
     // 하루 두 칸 계정의 칸 이름(빈 칸 글이 「이야기 · 21:00 칸마다 한 편」, 형식이 없으면 「12:00 · 21:00 칸마다 한 편」을 쓰게) — 한 칸 계정은 넣지 않는다.
     // 「노래」 칸은 형식 이름 대신 시각으로 적는다 — 노래는 제작 회차가 만드는 칸이 아니다(씨앗의 21:00 칸은 노래 칸을 열기 전까지 지금 줄 편이
     // 채우고, 연 뒤에는 돌림표가 노래를 단다). 「노래 칸마다 한 편」이라고 쓰면 몽골 21:00에 노래를 만들라는 말로 읽힌다(11-11 Fable 검수).
+    const name = (s) => (s.format && s.format !== '노래' ? s.format : s.time);
+    const extrasOf = Object.fromEntries(l.accounts.map((a) => [a, extraSlots(a, accounts[a], range)]));
     const times = Object.fromEntries(l.accounts.flatMap((a) => {
       const slots = T.allSlots(accounts[a]);
       if (slots.length < 2) return [];
-      const name = (s) => (s.format && s.format !== '노래' ? s.format : s.time);
-      return [...extraSlots(a, accounts[a]).map((x, i) => [x.key, name(slots[i])]), [a, name(slots[slots.length - 1])]];
+      // 옛 시간표 칸(dailyHistory)은 시각으로 적는다 — 형식 이름이 지금 칸(20:00 이야기)과 겹친다
+      return [...extrasOf[a].map((x) => [x.key, x.past ? x.time : name(x)]), [a, name(slots[slots.length - 1])]];
     }));
-    return { line: l.line, accounts: l.accounts, byDay, times, lead: leadOf(l.line), ...(trial ? { trial: true } : {}),
+    // 날마다 그날 시간표(T.accountOn — dailyHistory)로 지은 칸 이름(12-07 교차 검수 GC7) — 지금 맨 끝 칸 이름(20:00 이야기)을 범위 전체에 쓰면
+    // 시간표가 바뀌기 앞 날(12-07: 12:00 이야기 · 20:00 노래)의 빈 칸 글이 「이야기 · 12:00 칸마다 한 편」으로 틀렸다. 그날 칸이 하나뿐인 계정은 넣지 않는다.
+    const timesByDay = Object.fromEntries(range.map((d) => [d, Object.fromEntries(l.accounts.flatMap((a) => {
+      const daySlots = T.allSlots(T.accountOn(accounts[a], d));
+      if (daySlots.length < 2) return [];
+      const last = daySlots[daySlots.length - 1];
+      const own = extrasOf[a].flatMap((x) => {
+        const s = daySlots.find((y) => y.time === x.time && y !== last);
+        return s ? [[x.key, name(s)]] : [];
+      });
+      return [...own, [a, name(last)]];
+    }))]));
+    return { line: l.line, accounts: l.accounts, byDay, times, timesByDay, lead: leadOf(l.line), ...(trial ? { trial: true } : {}),
       reserve: trial ? null : run((x) => x.mark === '●' || x.mark === '–'),
       made: trial ? null : run((x) => Object.values(x.cells).every((s) => s === '채움' || s === '만듦' || s === '쉼')) };
   });
@@ -684,8 +732,11 @@ function gapsOf(line, range) {
     const kinds = [...new Set(notDone.map(([, s]) => s))];
     const whole = notDone.length === live.length && kinds.length === 1;
     // 하루 두 칸이 열린 날 통째로 비면 칸마다 한 편이 필요하다는 것을 함께 적는다(「만든 편 없음(12:00 · 21:00 칸마다 한 편)」)
-    const order = (x) => (x === '이야기' ? 0 : x === '퀴즈' ? 1 : 2);
-    const times = [...new Set(live.map(([k]) => line.times?.[k]).filter(Boolean))].sort((x, y) => order(x) - order(y) || x.localeCompare(y));
+    // 몽골 하루 3편 B안(12-07)의 앞 두 칸(손글씨이름 · 오팔린실사)은 이른 칸이라 이야기보다 앞에 적는다 — 나머지 순서는 그대로
+    const order = (x) => (x === '손글씨이름' ? -2 : x === '오팔린실사' ? -1 : x === '이야기' ? 0 : x === '퀴즈' ? 1 : 2);
+    // 칸 이름은 그날 시간표로(timesByDay — 12-07 GC7), 없으면 지금 시간표 이름
+    const names = line.timesByDay?.[d] || line.times;
+    const times = [...new Set(live.map(([k]) => names?.[k]).filter(Boolean))].sort((x, y) => order(x) - order(y) || x.localeCompare(y));
     out.push(`${d.slice(5)} ${whole ? WHY[kinds[0]] + (times.length > 1 ? `(${times.join(' · ')} 칸마다 한 편)` : '') : notDone.map(([a, s]) => `${a} ${WHY[s]}`).join(', ')}`);
   }
   return out;
@@ -703,7 +754,7 @@ function todayCells(report, accounts = {}, now = Date.now()) {
       if (state === '채움' || state === '쉼') continue;
       const row = rows.get(account);
       const a = accounts[row?.base || account];
-      const gone = Boolean(a) && now >= cellUntil(a, d, row?.base ? row.slot : lastSlot(a));
+      const gone = Boolean(a) && now >= cellUntil(a, d, rowSlot(row, a, d));
       (gone ? passed : open).push({ line: l.line, account, state, why: WHY[state] });
     }
   }

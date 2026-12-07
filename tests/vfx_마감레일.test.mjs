@@ -7,11 +7,12 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { samplePlan } from '../tools/vfx/에펙_조립.mjs';
 import {
   checkAdobeCacheGuard, probeMedia, encodeDeliveryMp4, buildAbCompareSheet, buildDeliveryManifest, runFinishingRail,
-  scrubPaths, parseRailArgs, commitAtomicGroup, MANIFEST_NAME, AB_SHEET_NAME, MANIFEST_SCHEMA, FRAMEIO_CHECKLIST,
+  scrubPaths, parseRailArgs, commitAtomicGroup, withDirLock, MANIFEST_NAME, AB_SHEET_NAME, MANIFEST_SCHEMA, FRAMEIO_CHECKLIST,
 } from '../tools/vfx/마감레일.mjs';
 
 const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `synk-rail-${name}-`));
@@ -614,4 +615,94 @@ test('레일: AE가 기존 마스터를 덮어쓴 뒤 레일이 실패하면 원
   assert.notEqual(sha(master), origSha);
   assert.equal(r.manifest.files.master.sha256, sha(master));
   assert.deepEqual(fs.readdirSync(out).filter((n) => n.includes('orig-master')), []);
+});
+
+// 12-07 v2 확인 검수 GC4: 출력 폴더 잠금은 tools/lib/OS잠금.js(SQLite OS 잠금)로 잡는다 — 실제 자식 프로세스가 같은 .lock.sqlite를 쥐게 해 본다.
+const OS_LOCK_LIB = fileURLToPath(new URL('../tools/lib/OS잠금.js', import.meta.url));
+const holdOsLock = (lockFile, holdMs) => new Promise((resolve, reject) => {
+  const code = `const { OS잠금 } = require(${JSON.stringify(OS_LOCK_LIB)});
+const h = OS잠금(${JSON.stringify(lockFile)}, { 기다림ms: 2000 });
+if (h.busy) { process.stdout.write('busy\\n'); process.exit(3); }
+process.stdout.write('held\\n');
+setTimeout(() => { h.풀기(); process.exit(0); }, ${Number(holdMs)});`;
+  const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  let out = '', err = '';
+  const done = new Promise((res) => child.on('exit', (status) => res(status)));
+  child.stderr.on('data', (d) => { err += d; });
+  child.stdout.on('data', (d) => {
+    out += d;
+    if (out.includes('held\n')) resolve({ child, done });
+    else if (out.includes('busy')) reject(new Error('자식이 잠금을 잡지 못함'));
+  });
+  child.on('error', reject);
+  child.on('exit', (status) => { if (!out.includes('held\n')) reject(new Error(`자식 종료(${status}): ${err}`)); });
+});
+
+test('출력 폴더 잠금(OS잠금): 다른 프로세스가 쥐고 있으면 기다렸다가 놓는 즉시 잡는다', async () => {
+  const dir = tmp('oslock-wait');
+  const lockFile = path.join(dir, '.synk-commit.lock.sqlite');
+  const { done } = await holdOsLock(lockFile, 400);
+  const t0 = Date.now();
+  let ran = false;
+  const out = withDirLock(dir, () => { ran = true; return 7; }, { timeoutMs: 5000 });
+  const waited = Date.now() - t0;
+  assert.equal(out, 7);
+  assert.equal(ran, true);
+  assert.ok(waited >= 150, `쥔 쪽이 놓을 때까지 기다려야 한다(${waited}ms)`);
+  assert.ok(waited < 4500, `놓은 뒤 바로 잡아야 한다(${waited}ms)`);
+  assert.equal(await done, 0);
+  // 끝나면 풀려 있다 — 기다림 없이 다시 잡힌다. 예전 .synk-commit.lock 파일은 만들지 않는다
+  assert.equal(withDirLock(dir, () => 'again', { timeoutMs: 0 }), 'again');
+  assert.equal(fs.existsSync(path.join(dir, '.synk-commit.lock')), false);
+});
+
+test('출력 폴더 잠금(OS잠금): timeoutMs보다 오래 쥐고 있으면 잠금 경로와 기다린 ms를 담아 멈춘다', async () => {
+  const dir = tmp('oslock-timeout');
+  const lockFile = path.join(dir, '.synk-commit.lock.sqlite');
+  const { child, done } = await holdOsLock(lockFile, 4000);
+  try {
+    let ran = false;
+    const t0 = Date.now();
+    assert.throws(() => withDirLock(dir, () => { ran = true; }, { timeoutMs: 300 }), (e) => {
+      assert.match(e.message, /잠금 대기 시간 초과/);
+      assert.match(e.message, /\.synk-commit\.lock\.sqlite/);
+      assert.match(e.message, /300ms/);
+      return true;
+    });
+    assert.ok(Date.now() - t0 >= 200, '바로 포기하지 않고 timeoutMs만큼 기다린다');
+    assert.equal(ran, false);
+  } finally {
+    child.kill();
+    await done;
+  }
+  // 쥔 프로세스가 죽으면 커널이 잠금을 거둔다 — 낡은 잠금 회수 없이 바로 잡힌다
+  assert.equal(withDirLock(dir, () => 'ok', { timeoutMs: 1000 }), 'ok');
+});
+
+test('출력 폴더 잠금(OS잠금): fn이 던져도 finally에서 풀고, commitAtomicGroup 결과에 잠금 파일이 섞이지 않는다', () => {
+  const dir = tmp('oslock-throw');
+  assert.throws(() => withDirLock(dir, () => { throw new Error('일부러'); }), /일부러/);
+  assert.equal(withDirLock(dir, () => 'free', { timeoutMs: 0 }), 'free');
+  const src = path.join(dir, 'a.stage');
+  fs.writeFileSync(src, 'x');
+  assert.equal(commitAtomicGroup([{ src, dst: path.join(dir, 'a.mp4') }]), 1);
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => !n.startsWith('.synk-commit.lock.sqlite')).sort(), ['a.mp4']);
+});
+
+// 12-07 v3 GD6 — 전환 기간: 구판 .synk-commit.lock을 살아 있는 pid가 쥐면 timeoutMs 안에서 기다리다 멈추고, 죽은 pid · 없는 파일이면 바로 들어간다
+test('출력 폴더 잠금: 구판 .synk-commit.lock을 살아 있는 pid가 쥐면 기다리고, 죽은 pid · 없는 파일이면 바로 간다', () => {
+  const dir = tmp('oslock-legacy');
+  const legacy = path.join(dir, '.synk-commit.lock');
+  fs.writeFileSync(legacy, `${process.ppid}\n`);
+  let ran = false;
+  const t0 = Date.now();
+  assert.throws(() => withDirLock(dir, () => { ran = true; }, { timeoutMs: 200 }), /구판 실행/);
+  assert.ok(Date.now() - t0 >= 150, '바로 포기하지 않고 timeoutMs만큼 기다린다');
+  assert.equal(ran, false);
+  // 새 잠금은 풀려 있다(구판 대기 실패여도 finally에서 놓는다)
+  const dead = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' });
+  fs.writeFileSync(legacy, `${Number(dead.stdout)}\n`);
+  assert.equal(withDirLock(dir, () => 'dead', { timeoutMs: 0 }), 'dead');
+  fs.rmSync(legacy, { force: true });
+  assert.equal(withDirLock(dir, () => 'none', { timeoutMs: 0 }), 'none');
 });

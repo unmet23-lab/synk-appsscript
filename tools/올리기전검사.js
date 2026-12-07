@@ -93,6 +93,8 @@
  *      초 표기 셋 넘게(3단 쌓임) · 요약 카드 아닌 끝과 반전 · 끝 새 사건 근거 · 사건 효과음 두 곳 넘게(한 곳이면 확인할 것). 어기면 고칠 것.
  *      일부러 다르게 짠 자리는 준비.json 「이야기판단」 {"<code 또는 전체>": "까닭"}. 그림 굽기 전에는 node tools/lib/LAB이야기관문.js <편 폴더>로 먼저 본다.
  *      12-07 이후 편은 칸표 전체 길이가 26초를 넘으면 확인할 것(lab-story-long-runtime · 목표 18~24초)을 함께 낸다
+ *      몽골 하루 3편 B안(12-07)의 손글씨이름 편(준비.json 「형식」, 또는 몽골 편 폴더 이름 몽골이름 · 손글씨이름)은 이 짜임을 보지 않고, 오팔린실사 편(몽골 편 폴더 이름 오팔린,
+ *      또는 「형식」 오팔린실사)은 짜임 대신 입모양검사 기록 권장(lab-real-lipsync) · 26초 이하 권장(lab-real-runtime)만 확인할 것으로 낸다
  *      — 12-03 유호님 「끝의 힘이나 사건 없고 내용이 재미가 점점 없어지고 있거든」
  *   ㉗ 소리 박자(12-07, tools/lib/소리박자관문.js) — 영상마다 미디어 지문(tools/미디어지문.js)을 한 번 재어 게시/미디어지문.json(SHA-256 열쇠)에 남기고
  *      4초 넘는 단조 구간 · 의도 큐 대비 중앙 오차 120ms 넘음 · 오마주 원본보다 효과음 절반 미만을 본다. 처음 2주(12-21까지)는 기록 전용이라
@@ -132,7 +134,7 @@ const T = require('./lib/계정시간.js');
 const 돌림표 = require('./돌림표.js');
 const 장부 = require('./게시장부.js');
 const 그림검사 = require('./그림검사.js');
-const { FORMATS } = require('./lib/돌림.js'); // 이야기 · 노래 · 퀴즈(21:00 칸은 11-10 밤부터 노래)
+const { FORMATS, OWN_FORMATS } = require('./lib/돌림.js'); // 이야기 · 노래 · 퀴즈(21:00 칸은 11-10 밤부터 노래)
 const { 미디어경로 } = require('./lib/공용작업본.js');
 
 const { FIX, LOOK } = 규칙;
@@ -1044,7 +1046,7 @@ function rotationFindings(bundle, plates, { ledger = null, results = undefined }
     if (p.raw?.돌림 && Number.isFinite(at)) {
       const local = T.localTime(at, T.tzOf(a));
       const slot = T.slotFor(p.time, a);
-      if (slot.format !== format || slot.time !== local) add(FIX, 'rotation-slot', p.account, `현지 ${local}(${a.timeZone || 'Asia/Seoul'})은 이 계정의 ${format} 칸이 아니다(칸: ${T.allSlots(a).map((s) => `${s.time} ${s.format || ''}`.trim()).join(' · ')}) — node tools/돌림표.js --다시`);
+      if (slot.format !== format || slot.time !== local) add(FIX, 'rotation-slot', p.account, `현지 ${local}(${a.timeZone || 'Asia/Seoul'})은 이 계정의 ${format} 칸이 아니다(칸: ${T.allSlots(a, T.localDate(at, T.tzOf(a))).map((s) => `${s.time} ${s.format || ''}`.trim()).join(' · ')}) — node tools/돌림표.js --다시`);
     }
     // 쓸날(11-12) — 쓸날 없는(「미정」) 노래 원본의 판 · 쓸날 전 날짜의 판. 걸기도 같은 셈으로 거절한다(tools/게시장부.js readyDayWhy). 걸린 판은 확인할 것.
     const early = 장부.readyDayWhy(bundle.prep, p.raw, a);
@@ -1157,17 +1159,36 @@ function samePlatformFindings(plates, { apartHours = APART_HOURS, sameLanguageHo
 // ⑩-2 칸 시각(11-10 — 마무리 세션 대조: 버마어 틱톡 판이 양곤 20:00인데 원장 칸은 21:00이었고 아무 도구도 짚지 않았다). 손으로 단 LAB 판의
 // 현지 시각이 그 계정 칸(`dailyTimes`)에서 30분 넘게 벗어나면 확인할 것 — 가장 가까운 칸으로 세어지기는 하지만 약속한 현지 시각이 아니다.
 // 돌림 판은 rotationFindings의 `rotation-slot`이 고칠 것으로 본다. 이미 예약 · 게시된 판은 보지 않는다(옮기지 않는다).
+// 칸 형식(12-07 교차 검수 GC1 — 몽골 B안): 이 편의 형식과 그 판 시각에 그 현지 날짜의 열린 칸 형식이 다르면 고칠 것(slot-format-mismatch) —
+// 12-08 한국 09:00(손글씨이름 칸)에 오팔린실사 편을 걸고 14:00에 손글씨이름 편을 건 맞바꿈을 아무 데도 짚지 않았다. 몽골 B안 자체 형식(손글씨이름 · 오팔린실사)이
+// 한쪽에라도 걸릴 때만 본다 — 노래 칸을 열기 전 21:00(노래) 칸은 줄 편 · 이야기 편이 채우는 칸이라 이야기 · 노래끼리는 짚지 않는다.
+// 편 형식은 LAB이야기관문 편형식판정(12-07 v2 확인 검수 GB1 · CB2) — 준비.json 「형식」 · 「포맷」 · 「돌림」.형식 가운데 아는 칸 형식이 먼저고, 없으면 폴더 이름
+// (LAB_오팔린… → 오팔린실사, 몽골 손글씨이름 편 …)으로 짐작한다. 「포맷: 현지어인사」 같은 세부 포맷은 형식이 아니다. 형식을 알 길이 없으면 칸 형식은 보지 않는다.
+// 칸은 돌림 셈 · 돌림표 · 예약큐 · 성과 표와 같은 셈(T.slotAt 돌아서 · 열린칸만 — 12-07 v2 확인 검수 GD1 · GD2)으로 칸 시각 확인 · 칸 형식 둘 다 고르고,
+// 글에는 판의 실제 현지 날짜 · 시각과 세어지는 칸(칸의 현지 날짜 · 칸 시각)을 따로 적는다(울란바토르 12-08 00:10 판은 12-07 20:00 칸).
 function slotTimeFindings(bundle, plates, { posted = null } = {}) {
   const out = [];
   if (bundle.prep?.브랜드 !== 'LAB') return out;
+  const { 편형식판정 } = require('./lib/LAB이야기관문.js');
+  const 편형식 = 편형식판정(bundle.name || path.basename(String(bundle.dir || '')), bundle.prep || {}) || '';
   for (const p of plates) {
     const a = bundle.accounts?.[p.account];
     const at = Date.parse(p.time || '');
-    if (p.raw?.돌림 || !a || !a.timeZone || !Array.isArray(a.dailyTimes) || !a.dailyTimes.length || !Number.isFinite(at)) continue;
+    // 12-07 v3 GE9: timeZone을 생략한 계정도 T.tzOf(a)(기본 Asia/Seoul)로 칸을 센다 — 명시 timeZone을 요구하지 않는다
+    if (p.raw?.돌림 || !a || !Array.isArray(a.dailyTimes) || !a.dailyTimes.length || !Number.isFinite(at)) continue;
     if (posted && posted.has(p.account)) continue;
-    const slot = T.slotFor(p.time, a);
-    const off = Math.abs(T.localMinute(at, T.tzOf(a)) - T.minuteOf(slot.time));
-    if (off > 30 && off < 24 * 60 - 30) out.push({ level: LOOK, code: 'slot-time', where: p.account, message: `판 시각이 현지 ${T.localTime(at, T.tzOf(a))}(${a.timeZone})인데 이 계정 칸은 ${T.allSlots(a).map((s) => `${s.time}${s.format ? ` ${s.format}` : ''}`).join(' · ')}다 — 아직 안 건 판이면 칸 시각으로 맞춘다(이미 예약한 판은 옮기지 않는다)` });
+    const { slot: 칸, day, rawDay, rawTime } = T.slotAt(p.time, a, { 돌아서: true, 열린칸만: true });
+    // 칸 없는 판(그날 열린 칸이 없고 이웃 날 칸도 6시간 밖 — 줄이 열리기 전)은 닫힌 칸 셈(closedFindings)이 본다
+    if (!칸?.time) continue;
+    const 실제 = `현지 ${rawDay} ${rawTime}`;
+    const 세는칸 = `${day} ${칸.time}`;
+    const off = Math.abs(T.zonedMs(day, 칸.time, T.tzOf(a)) - at) / 60000;
+    if (off > 30) out.push({ level: LOOK, code: 'slot-time', where: p.account, message: `판 시각이 ${실제}(${T.tzOf(a)})인데 세어지는 칸은 ${세는칸}이고 그날 칸은 ${T.allSlots(a, day).map((s) => `${s.time}${s.format ? ` ${s.format}` : ''}`).join(' · ')}다 — 아직 안 건 판이면 칸 시각으로 맞춘다(이미 예약한 판은 옮기지 않는다)` });
+    const 칸형식 = 칸.format || '';
+    if (편형식 && 칸형식 && 칸형식 !== 편형식 && (OWN_FORMATS.includes(칸형식) || OWN_FORMATS.includes(편형식))) {
+      const 같은칸 = T.slotsOn(a, day).find((s) => s.format === 편형식);
+      out.push({ level: FIX, code: 'slot-format-mismatch', where: p.account, message: `이 편은 ${편형식} 편인데 판 시각(${실제}, ${T.tzOf(a)})은 ${세는칸} ${칸형식} 칸이다 — ${같은칸 ? `${편형식} 칸(현지 ${같은칸.time})으로 「시각」을 옮긴다` : `그날 ${편형식} 칸이 없다 — 칸이 열린 날로 옮긴다`}(아침 · 낮 칸 형식이 맞바뀌지 않게)` });
+    }
   }
   return out;
 }

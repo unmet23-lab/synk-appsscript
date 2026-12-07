@@ -1715,3 +1715,326 @@ test('기획 인계 때 앞 회차에만 실린 두 플랫폼의 확정 편과 �
   판정.당일튄편보존(전날, 요약, '2026-12-01', 28);
   assert.deepEqual(전날.튄편, {});
 });
+
+test('제외채널 · 제외어(12-07) — 설정 검사가 꼴을 보고, 없으면 설정 모양이 같으며, 노이즈인가가 이름 · 핸들 · 제목을 소문자 · 빈칸 없이 견준다', () => {
+  const 없음 = 판정.설정검사(기본설정());
+  assert.deepEqual(없음.오류, []);
+  assert.equal('제외' in 없음.설정, false);
+  const 있음 = 판정.설정검사({ ...기본설정(), 제외채널: ['Sheriff Labrador', 'cocomelon'], 제외어: ['nursery rhymes'] });
+  assert.deepEqual(있음.오류, []);
+  assert.deepEqual(있음.설정.제외, { 채널: ['sherifflabrador', 'cocomelon'], 어: ['nurseryrhymes'] });
+  assert.equal(판정.노이즈인가(있음.설정.제외, { 채널이름: 'CoComelon - Nursery Rhymes' }), 'cocomelon');
+  assert.equal(판정.노이즈인가(있음.설정.제외, { 핸들: '@SheriffLabrador' }), 'sherifflabrador');
+  assert.equal(판정.노이즈인가(있음.설정.제외, { 제목: 'Top NURSERY-rhymes 2026' }), 'nurseryrhymes');
+  assert.equal(판정.노이즈인가(있음.설정.제외, { 채널이름: 'Hayan Lee', 제목: 'one korean word' }), null);
+  assert.equal(판정.노이즈인가(null, { 채널이름: 'cocomelon' }), null, '제외가 없으면 늘 통과');
+  const 틀림 = 판정.설정검사({ ...기본설정(), 제외채널: 'cocomelon', 제외어: ['ab'] });
+  assert.ok(틀림.오류.some(e => /제외채널는 글자 목록/.test(e)));
+  assert.ok(틀림.오류.some(e => /제외어\[0\]/.test(e)));
+});
+
+test('lab-mn 오팔린 실사 시드(12-07) — 유튜브 다섯 · 틱톡 다섯이 「갈래」 오팔린실사로 들어 있다', () => {
+  const raw = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'tools', '수요스캔', '설정', '수요_lab-mn.json'), 'utf8'));
+  const 유 = raw.유튜브.filter(c => c.갈래 === '오팔린실사').map(c => c.핸들.toLowerCase()).sort();
+  assert.deepEqual(유, ['@danakxx', '@harukoreanofficial', '@hayanleekr', '@koreanfriendhailey', '@ma3lois']);
+  const 틱 = raw.틱톡.filter(c => c.갈래 === '오팔린실사').map(c => c.핸들).sort();
+  assert.deepEqual(틱, ['cake.learnkorean', 'korean_hamin', 'koreanhoon_', 'kunkorean', 'tomikorean']);
+});
+
+test('제외 채널(12-07 교차 검수 GA4) — 누적을 쓰는 회차에도 제외에 걸린 찾은 채널의 기준선 · 편 날짜를 지우지 않고, 이번 회차 수집 · 새 후보 · 결과에서만 뺀다', async () => {
+  const 출력 = 임시폴더();
+  try {
+    const P = 'UC' + 'p'.repeat(22);
+    const K = 'UC' + 'k'.repeat(22);
+    // 검색이 제외 채널(이름만 보면 모른다 — 핸들로만 걸린다)의 편을 다시 내도 새로 찾지 않고, 읽지도 않는다
+    const 부르개 = 가짜((종류, 값) => {
+      if (종류 === '검색') return { 상태: '됨', 줄들: [{ id: 'PINKaaaaaaa', ie_key: 'Youtube', title: '아기 노래', view_count: 90000, duration: 20, channel_id: P, channel: '핑크퐁' }], 오류: '', 오류글: '' };
+      if (종류 === '탭' && 값.id === K) return 탭응답(K, [{ id: 'HITkkkkkkkk', title: '튄 편', view_count: 9000 }, ...평범30('K')], { handle: '@keep', channel: '남길 채널' });
+      if (종류 === '영상') return { 상태: '됨', 줄들: [{ id: 'HITkkkkkkkk', title: '튄 편', upload_date: '20261025', duration: 30, view_count: 9100 }], 오류: '', 오류글: '' };
+      throw new Error(`제외 채널은 읽지 않는다: ${종류} ${값.id || 값.핸들 || 값.어}`);
+    }, () => ({ 상태: '됨', 글: rss글([{ id: 'HITkkkkkkkk', 날짜: '2026-10-25', 조회: 9000 }]), 오류: '' }));
+    const { 설정 } = 판정.설정검사({ 브랜드: 'lab-en', 이름: '시험', 유튜브: [{ id: 'UC' + 'z'.repeat(22) }], 검색: { 어: ['q'], 회차당: 1 }, 제외채널: ['pinkfong'] }, 'lab-en');
+    const 기준칸 = { 핸들: '@pinkfong', 구독: 900000, 중앙값: 50000, 편수: 30, 기준선잰날: '2026-10-19', 편: { PINKbbbbbbb: '2026-10-18', PINKccccccc: '2026-10-20' } };
+    const 누적 = { ...판정.빈누적('lab-en'),
+      찾은채널: { [P]: { 찾은날: '2026-10-12', 마지막튐: '2026-10-20' }, [K]: { 찾은날: '2026-10-19', 마지막튐: null } },
+      채널: { [P]: JSON.parse(JSON.stringify(기준칸)) } };
+    // 시드는 비워 찾은 채널만 본다
+    const r = await 스캔.브랜드스캔({ 설정: { ...설정, 유튜브: [] }, 누적, o: 스캔.인자(['lab-en', '--틱톡', '0']), 부르개, 캐시: new Map(), 오늘: '2026-10-26', 출력 });
+    assert.deepEqual(누적.찾은채널[P], { 찾은날: '2026-10-12', 마지막튐: '2026-10-20' }, '찾은 채널 칸을 지우지 않는다');
+    assert.deepEqual(누적.채널[P], 기준칸, '기준선 · 편 날짜가 그대로 남는다');
+    assert.ok(!부르개.불림.some(([종류, id]) => 종류 === '탭' && id === P), '이번 회차에 읽지 않는다');
+    assert.ok(!r.원자료.채널.some(c => c.id === P), '이번 결과(원자료)에 싣지 않는다');
+    assert.ok(!r.요약.새튄편.some(x => x.채널id === P || String(x.id).startsWith('PINK')), '새 튄 편에도 없다');
+    assert.equal(r.요약.표본.검색.새채널, 0, '검색에 다시 잡혀도 새 후보로 들이지 않는다');
+    assert.equal(r.요약.표본.제외채널, 1);
+    assert.ok(r.원자료.채널.some(c => c.id === K), '제외에 안 걸린 찾은 채널은 그대로 읽는다');
+  } finally {
+    require('node:fs').rmSync(출력, { recursive: true, force: true });
+  }
+});
+
+// ── 12-07 교차 검수 4절(GB7 · GB12 · GB13 · CB6 · GB14 · GB16 · CB4) ──
+
+test('제외어 낱말 경계(교차 검수 GB16 · CB4) — 빈칸 · 하이픈 차이는 봐주고, 영문 낱말 안의 조각은 걸지 않는다', () => {
+  const 제외 = 판정.제외검사({ 제외어: ['learning fun', 'kids songs', '아기상어'], 제외채널: ['pinkfong'] });
+  assert.equal(판정.노이즈인가(제외, { 제목: 'Learning Functional Korean for Work' }), null, 'learning fun ≠ Learning Functional');
+  assert.equal(판정.노이즈인가(제외, { 채널이름: 'Relearning Fun Korean' }), null, '앞 경계도 본다');
+  for (const t of ['learning fun', 'Learning-Fun!', 'LearningFun', 'Learning  Fun 한국어']) assert.equal(판정.노이즈인가(제외, { 제목: t }), 'learningfun', t);
+  assert.equal(판정.노이즈인가(제외, { 채널이름: 'Best KIDS-SONGS' }), 'kidssongs', '채널 이름에도 제외어');
+  assert.equal(판정.노이즈인가(제외, { 제목: '아기상어송 모음' }), '아기상어', '한글은 경계를 따지지 않는다(조사 · 붙임)');
+  assert.equal(판정.노이즈인가(제외, { 핸들: '@PinkfongBabyShark' }), 'pinkfong', '제외채널은 들어 있으면');
+});
+
+test('시드 「갈래」(교차 검수 GB13 · CB6) — 설정 검사가 유튜브 · 틱톡 갈래를 남기고, 스캔 요약 · 원자료 · 요약 글 · 합친 요약(기획 인계 재료)까지 간다', async () => {
+  const 꼴 = 판정.설정검사({ ...기본설정(), 유튜브: [{ id: 'UC' + 'a'.repeat(22), 갈래: ' 오팔린실사 ' }, { id: 'UC' + 'b'.repeat(22) }], 틱톡: [{ 핸들: 'tt_one', 갈래: '오팔린실사' }, { 핸들: 'tt_two' }] });
+  assert.deepEqual(꼴.오류, []);
+  assert.equal(꼴.설정.유튜브[0].갈래, '오팔린실사');
+  assert.equal('갈래' in 꼴.설정.유튜브[1], false, '갈래가 없으면 모양이 예전과 같다');
+  assert.equal(꼴.설정.틱톡[0].갈래, '오팔린실사');
+  assert.equal('갈래' in 꼴.설정.틱톡[1], false);
+  assert.ok(판정.설정검사({ ...기본설정(), 유튜브: [{ id: 'UC' + 'a'.repeat(22), 갈래: 3 }] }).오류.some(e => /갈래는 글자/.test(e)));
+  const 실제 = 스캔.설정읽기('lab-mn').설정;
+  assert.equal(실제.유튜브.filter(c => c.갈래 === '오팔린실사').length, 5);
+  assert.equal(실제.틱톡.filter(c => c.갈래 === '오팔린실사').length, 5);
+
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const 출력 = fs.mkdtempSync(path.join(os.tmpdir(), '수요스캔-갈래-'));
+  try {
+    const 장면 = 가짜장면();
+    const 부르개 = { 셈: { 호출: 0, 막힘: 0, 멈춘서비스: [] }, async yt(종류, 값) { return 장면.yt(종류, 값); }, async rss(url) { return 장면.rss(url); } };
+    const { 설정, 오류 } = 판정.설정검사({ 브랜드: 'lab-mn', 이름: '시험', 유튜브: [{ id: 장면.A, 이름: '가 채널', 핸들: '@aa', 갈래: '오팔린실사' }],
+      틱톡: [{ 핸들: 'tt_one', 갈래: '오팔린실사' }], 검색: { 어: ['q1'], 회차당: 1 }, 판정: { 최소조회: 3000 }, 틱톡판정: { 최소조회: 10000 } }, 'lab-mn');
+    assert.deepEqual(오류, []);
+    const 갈래누적 = 판정.빈누적('lab-mn');
+    const { 요약, 원자료 } = await 스캔.브랜드스캔({ 설정, 누적: 갈래누적, o: 스캔.인자(['lab-mn', '--상세', '2', '--댓글', '0']), 부르개, 캐시: new Map(), 오늘: '2026-10-26', 출력 });
+    // 누적 장부(튄편)에도 시드 갈래가 남는다 — 뜨는원본이 누적 편을 갈래로 가른다(12-07 v2 확인 검수 GC21 · CC8)
+    assert.equal(갈래누적.튄편.NEW1aaaaaaa.갈래, '오팔린실사', '유튜브 시드 편 장부');
+    assert.equal(갈래누적.튄편['7000000000000000001'].갈래, '오팔린실사', '틱톡 시드 편 장부');
+    assert.equal('갈래' in 갈래누적.튄편.NEWNaaaaaaa, false, '갈래 없는 찾은 채널 편은 장부 모양이 예전과 같다');
+    const 갈래 = Object.fromEntries(요약.새튄편.map(r => [r.id, r.갈래 ?? null]));
+    assert.equal(갈래.NEW1aaaaaaa, '오팔린실사', '시드 유튜브 편');
+    assert.equal(갈래['7000000000000000001'], '오팔린실사', '시드 틱톡 편');
+    assert.equal(갈래.NEWNaaaaaaa, null, '검색으로 찾은 채널은 갈래가 없다');
+    assert.equal(원자료.채널.find(c => c.id === 장면.A).갈래, '오팔린실사');
+    assert.equal(원자료.틱톡.find(t => t.핸들 === 'tt_one').갈래, '오팔린실사');
+    const 합친 = 판정.요약합치기(null, { 날짜: '2026-10-26', 브랜드: { 'lab-mn': 요약 } });
+    const 다시 = 판정.요약합치기(JSON.parse(JSON.stringify(합친)), { 날짜: '2026-10-26', 브랜드: { 'lab-mn': { ...요약, 새튄편: [] } } });
+    assert.equal(다시.브랜드['lab-mn'].새튄편.find(r => r.id === 'NEW1aaaaaaa').갈래, '오팔린실사', '같은 날 합친 요약(기획 인계가 쓰는 요약.json)에도 남는다');
+    assert.match(판정.요약글(합친), /가 채널 · 갈래 오팔린실사/);
+  } finally {
+    fs.rmSync(출력, { recursive: true, force: true });
+  }
+});
+
+test('보충 후보 제외(교차 검수 GB7) — 제외 채널의 보충 편은 영상 정보를 부르지 않고, 영상 정보로 처음 안 제목이 제외어면 장부를 고치지 않는다', async () => {
+  const 출력 = 임시폴더();
+  try {
+    const A = 'UC' + 'a'.repeat(22);
+    const P = 'UC' + 'p'.repeat(22);
+    const 장면 = api채널장면(A, { 튄: vid('B', 99) });
+    장면.영상[vid('B', 99)].조회 = 1000;
+    장면.영상.OLD1aaaaaaa = { 채널: A, 날짜: '2026-10-10', 조회: 8500, 길이: 20, 제목: 'Baby-Shark dance remix' };
+    장면.영상.OKAYaaaaaaa = { 채널: A, 날짜: '2026-10-11', 조회: 8600, 길이: 21, 제목: 'korean slang' };
+    장면.영상.PINKaaaaaaa = { 채널: P, 날짜: '2026-10-10', 조회: 9000, 길이: 20, 제목: 'song' };
+    const { api, 불림: api불림 } = 가짜api(장면);
+    const 부르개 = 가짜((종류) => { throw new Error(`${종류}는 부르지 않는다`); });
+    const { 설정 } = 판정.설정검사({ 브랜드: 'lab-en', 이름: '시험', 유튜브: [{ id: A, 이름: '가 채널' }], 검색: { 어: ['q'], 회차당: 0 }, 판정: { 최소조회: 3000 },
+      제외채널: ['pinkfong'], 제외어: ['baby shark'] }, 'lab-en');
+    const 보충칸 = (채널, 조회) => ({ 곳: '유튜브', 채널, 날짜: '2026-10-10', 조회, 배수: 8, 규칙: 'A', 잡은날: '2026-10-19', 보충: true });
+    const 누적 = { ...판정.빈누적('lab-en'),
+      채널: { [A]: { 중앙값: 1000, 편수: 30, 구독: 50000, 기준선잰날: '2026-10-19', 편: {} }, [P]: { 핸들: '@pinkfong', 중앙값: 1000, 편수: 30, 기준선잰날: '2026-10-19', 편: {} } },
+      튄편: { OLD1aaaaaaa: 보충칸(A, 8000), OKAYaaaaaaa: 보충칸(A, 8100), PINKaaaaaaa: 보충칸(P, 9000) } };
+    const { 요약 } = await 스캔.브랜드스캔({ 설정, 누적, o: 스캔.인자(['lab-en', '--상세', '0', '--댓글', '0', '--틱톡', '0']), 부르개, api, 캐시: new Map(), 오늘: '2026-10-26', 출력 });
+    const 영상부름 = api불림.filter(([자원]) => 자원 === 'videos').flatMap(([, 값]) => 값.id.split(','));
+    assert.ok(!영상부름.includes('PINKaaaaaaa'), '제외 채널의 보충 편은 영상 정보를 부르지 않는다');
+    assert.ok(영상부름.includes('OLD1aaaaaaa'));
+    assert.deepEqual(요약.보충.map(r => r.id), ['OKAYaaaaaaa']);
+    assert.equal(누적.튄편.OKAYaaaaaaa.길이, 21);
+    // 숫자는 고치지 않고, 보충 표만 떼어 제외됨으로 적는다 — 다음 회차에 다시 묻지 않게(12-07 v2 확인 검수 GC20 · CC2)
+    const 기대 = { ...보충칸(A, 8000), 제외됨: true };
+    delete 기대.보충;
+    assert.deepEqual(누적.튄편.OLD1aaaaaaa, 기대, '제목이 제외어(Baby-Shark)면 숫자를 고치지 않고 제외됨으로');
+    assert.ok(!판정.보충후보(누적.튄편, 누적.채널, '2026-10-01').some(h => h.id === 'OLD1aaaaaaa'), '다음 회차 보충 후보에 다시 들지 않는다');
+    assert.ok(요약.표본.제외 >= 1);
+  } finally {
+    require('node:fs').rmSync(출력, { recursive: true, force: true });
+  }
+});
+
+test('새 채널 확인(교차 검수 GB14) — 검색으로 찾은 채널은 핸들을 읽고 제외를 다시 본 뒤에만 새채널 · 찾은채널 · 원자료에 든다', async () => {
+  const 출력 = 임시폴더();
+  try {
+    const N = 'UC' + 'n'.repeat(22);
+    const G = 'UC' + 'g'.repeat(22);
+    const 부르개 = 가짜((종류, 값) => {
+      if (종류 === '검색') return { 상태: '됨', 줄들: [
+        { id: 'PINKaaaaaaa', ie_key: 'Youtube', title: '노래', view_count: 90000, duration: 20, channel_id: N, channel: '그냥 채널' },
+        { id: 'GOODaaaaaaa', ie_key: 'Youtube', title: 'korean slang', view_count: 50000, duration: 20, channel_id: G, channel: '좋은 채널' }], 오류: '', 오류글: '' };
+      if (종류 === '탭' && 값.id === N) return 탭응답(N, [{ id: 'PINKaaaaaaa', title: '노래', view_count: 90000 }, ...평범30('P')], { handle: '@pinkfong', channel: '그냥 채널' });
+      if (종류 === '탭' && 값.id === G) return 탭응답(G, [{ id: 'GOODaaaaaaa', title: 'korean slang', view_count: 50000 }, ...평범30('G')], { handle: '@goodkorean', channel: '좋은 채널' });
+      if (종류 === '영상') return { 상태: '됨', 줄들: [{ id: 값.id, title: 'korean slang', upload_date: '20261025', duration: 20, view_count: 50100 }], 오류: '', 오류글: '' };
+      throw new Error(`${종류} ${값.id || 값.어}`);
+    }, (url) => ({ 상태: '됨', 글: rss글(url.includes('g'.repeat(22)) ? [{ id: 'GOODaaaaaaa', 날짜: '2026-10-25', 조회: 50000 }] : [{ id: 'PINKaaaaaaa', 날짜: '2026-10-25', 조회: 90000 }]), 오류: '' }));
+    const { 설정 } = 판정.설정검사({ 브랜드: 'lab-en', 이름: '시험', 유튜브: [{ id: 'UC' + 'z'.repeat(22) }], 검색: { 어: ['q'], 회차당: 1, 찾기상한: 5 }, 제외채널: ['pinkfong'] }, 'lab-en');
+    const 누적 = 판정.빈누적('lab-en');
+    const r = await 스캔.브랜드스캔({ 설정: { ...설정, 유튜브: [] }, 누적, o: 스캔.인자(['lab-en', '--틱톡', '0']), 부르개, 캐시: new Map(), 오늘: '2026-10-26', 출력 });
+    assert.equal(r.요약.표본.검색.새채널, 1, '핸들로 걸린 채널은 새 채널로 세지 않는다');
+    assert.deepEqual(Object.keys(누적.찾은채널), [G]);
+    assert.ok(!r.원자료.채널.some(c => c.id === N), '원자료에 싣지 않는다');
+    assert.ok(!(N in 누적.채널), '누적 채널 칸도 남기지 않는다');
+    assert.ok(!r.요약.새튄편.some(x => x.채널id === N));
+    assert.ok(r.요약.새튄편.some(x => x.id === 'GOODaaaaaaa'));
+    assert.equal(r.요약.표본.제외채널, 1);
+    assert.equal(r.요약.표본.유튜브.대상, 1, '읽기 대상으로도 세지 않는다');
+  } finally {
+    require('node:fs').rmSync(출력, { recursive: true, force: true });
+  }
+});
+
+test('원자료 편 제외(12-07 검수 GE10) — 시드 · 찾은 채널의 탭 · RSS 편 가운데 제목이 제외어에 걸린 편은 원자료에 싣지 않고, 우리 채널 편은 그대로 싣는다', async () => {
+  const 출력 = 임시폴더();
+  try {
+    const S = 'UC' + 's'.repeat(22);
+    const U = 'UC' + 'u'.repeat(22);
+    const 부르개 = 가짜((종류, 값) => {
+      if (종류 === '탭' && 값.id === S) return 탭응답(S, [{ id: 'SHRKsssssss', title: 'Baby-Shark dance', view_count: 900 }, ...평범30('S')], { handle: '@seedone', channel: '시드 채널' });
+      if (종류 === '탭' && 값.id === U) return 탭응답(U, [{ id: 'SHRKuuuuuuu', title: 'Baby Shark 우리 편', view_count: 900 }, ...평범30('U')], { handle: '@ourone', channel: '우리 채널' });
+      if (종류 === '영상') return { 상태: '됨', 줄들: [], 오류: '', 오류글: '' };
+      throw new Error(`${종류} ${값.id || 값.어}`);
+    }, (url) => ({ 상태: '됨', 글: url.includes('s'.repeat(22))
+      ? rss글([{ id: 'RSSNsssssss', 날짜: '2026-10-25', 조회: 800 }, { id: 'RSSOsssssss', 날짜: '2026-10-25', 조회: 800 }])
+        .replace('<title>RSSNsssssss</title>', '<title>baby shark remix</title>').replace('<title>RSSOsssssss</title>', '<title>korean slang</title>')
+      : rss글([{ id: 'RSSUuuuuuuu', 날짜: '2026-10-25', 조회: 800 }]), 오류: '' }));
+    const { 설정, 오류 } = 판정.설정검사({ 브랜드: 'lab-en', 이름: '시험', 유튜브: [{ id: S, 이름: '시드 채널' }, { id: U, 이름: '우리 채널', 우리: true }], 검색: { 어: ['q'], 회차당: 0 }, 제외어: ['baby shark'] }, 'lab-en');
+    assert.deepEqual(오류, []);
+    const r = await 스캔.브랜드스캔({ 설정, 누적: 판정.빈누적('lab-en'), o: 스캔.인자(['lab-en', '--틱톡', '0', '--상세', '0', '--댓글', '0']), 부르개, 캐시: new Map(), 오늘: '2026-10-26', 출력 });
+    const 시드편 = r.원자료.채널.find(c => c.id === S).편.map(p => p.id);
+    assert.ok(!시드편.includes('SHRKsssssss'), '탭 편 제목이 제외어면 싣지 않는다');
+    assert.ok(시드편.some(id => id.startsWith('S') && id !== 'SHRKsssssss'), '걸리지 않은 탭 편은 싣는다');
+    assert.ok(!시드편.includes('RSSNsssssss'), 'RSS 편 제목이 제외어면 싣지 않는다');
+    assert.ok(시드편.includes('RSSOsssssss'), '걸리지 않은 RSS 편은 싣는다');
+    const 우리편 = r.원자료.채널.find(c => c.id === U).편.map(p => p.id);
+    assert.ok(우리편.includes('SHRKuuuuuuu'), '우리 채널 편은 제외를 보지 않는다');
+  } finally {
+    require('node:fs').rmSync(출력, { recursive: true, force: true });
+  }
+});
+
+test('LAB 스캔 설정 제외(교차 검수 GB12) — 수요_lab-en · 수요_lab-mn이 뜨는원본 LAB 갈래와 같은 어린이 만화 · 동요 제외를 갖고 설정 검사를 통과한다', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const 뜨는 = require('../tools/수요스캔/뜨는원본.js');
+  const 실제 = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'tools', '수요스캔', '설정', '뜨는원본.json'), 'utf8'));
+  for (const [b, g] of [['lab-en', 'LAB 영어'], ['lab-mn', 'LAB 몽골']]) {
+    const { 설정, 오류 } = 스캔.설정읽기(b);
+    assert.deepEqual(오류, []);
+    const 기준 = 뜨는.갈래칸(실제.갈래[g], 실제, g).제외;
+    assert.deepEqual([...설정.제외.채널].sort(), [...기준.채널].sort(), `${b} 제외채널`);
+    assert.deepEqual([...설정.제외.어].sort(), [...기준.어].sort(), `${b} 제외어`);
+    assert.ok(판정.노이즈인가(설정.제외, { 채널이름: 'Sheriff Labrador - Kids Cartoon' }));
+    assert.equal(판정.노이즈인가(설정.제외, { 채널이름: 'Hayan Lee', 제목: 'Learning Functional Korean for Work' }), null);
+  }
+});
+
+// ── 12-07 v2 확인 검수(GC8 · CC1 · GC18 · GC19 · GC20 · GC21) ──
+
+/** 검색이 채널 넷을 내는 장면 — N(핸들 @pinkfong, 제외) · F(탭 · RSS 다 막힘) · G · H(정당). 조회 큰 순 N > F > G > H */
+function 새채널장면() {
+  const 채널 = { N: 'UC' + 'n'.repeat(22), F: 'UC' + 'f'.repeat(22), G: 'UC' + 'g'.repeat(22), H: 'UC' + 'h'.repeat(22) };
+  const 편id = { N: 'PINKaaaaaaa', F: 'FAILaaaaaaa', G: 'GOODaaaaaaa', H: 'HHHHaaaaaaa' };
+  const 조회 = { N: 90000, F: 70000, G: 50000, H: 40000 };
+  const 이름 = { N: '그냥 채널', F: '막힌 채널', G: '좋은 채널', H: '또 좋은 채널' };
+  const 부르개 = 가짜((종류, 값) => {
+    if (종류 === '검색') return { 상태: '됨', 줄들: Object.keys(채널).map(k => ({ id: 편id[k], ie_key: 'Youtube', title: 'korean slang', view_count: 조회[k], duration: 20, channel_id: 채널[k], channel: 이름[k] })), 오류: '', 오류글: '' };
+    if (종류 === '탭') {
+      const k = Object.keys(채널).find(x => 채널[x] === 값.id);
+      if (k === 'F') return { 상태: '실패', 줄들: [], 오류: 'HTTP 500', 오류글: '' };
+      if (k) return 탭응답(채널[k], [{ id: 편id[k], title: 'korean slang', view_count: 조회[k] }, ...평범30(k)], { handle: k === 'N' ? '@pinkfong' : `@${k.toLowerCase()}korean`, channel: 이름[k] });
+    }
+    if (종류 === '영상') return { 상태: '됨', 줄들: [{ id: 값.id, title: 'korean slang', upload_date: '20261025', duration: 20, view_count: 50100 }], 오류: '', 오류글: '' };
+    throw new Error(`${종류} ${값.id || 값.어}`);
+  }, (url) => {
+    const k = Object.keys(채널).find(x => url.includes(채널[x].slice(2)));
+    if (!k || k === 'F') return { 상태: '실패', 글: '', 오류: 'HTTP 500' };
+    return { 상태: '됨', 글: rss글([{ id: 편id[k], 날짜: '2026-10-25', 조회: 조회[k] }]), 오류: '' };
+  });
+  return { 채널, 부르개 };
+}
+
+test('새 채널 여분(12-07 v2 확인 검수 GC18 · CC1) — 제외로 확정된 채널은 찾은채널 · 상한 자리에서 빠지고, 여분 후보로 상한을 채우며, 일시 실패 채널은 다음 회차에 다시 읽게 적는다', async () => {
+  const 출력 = 임시폴더();
+  try {
+    const { 채널, 부르개 } = 새채널장면();
+    const { 설정 } = 판정.설정검사({ 브랜드: 'lab-en', 이름: '시험', 유튜브: [{ id: 'UC' + 'z'.repeat(22) }], 검색: { 어: ['q'], 회차당: 1, 찾기상한: 2 }, 제외채널: ['pinkfong'] }, 'lab-en');
+    const 누적 = 판정.빈누적('lab-en');
+    const r = await 스캔.브랜드스캔({ 설정: { ...설정, 유튜브: [] }, 누적, o: 스캔.인자(['lab-en', '--틱톡', '0']), 부르개, 캐시: new Map(), 오늘: '2026-10-26', 출력 });
+    // 예전(상한 2로 먼저 자름)이면 N(제외) · F(실패)만 읽어 정당한 G를 못 찾았다
+    assert.deepEqual(Object.keys(누적.찾은채널).sort(), [채널.F, 채널.G].sort(), 'F(일시 실패)는 다시 읽게 적고, N(제외 확정)은 적지 않는다');
+    assert.ok(!(채널.N in 누적.찾은채널));
+    assert.ok(!부르개.불림.some(([종류, id]) => 종류 === '탭' && id === 채널.H), '상한(2)을 채우면 여분 후보(H)는 읽지 않는다');
+    assert.equal(r.요약.표본.검색.새채널, 1, '실제로 실은 채널(G)만 새 채널로 센다');
+    assert.equal(r.요약.표본.제외채널, 1);
+    assert.ok(r.요약.새튄편.some(x => x.id === 'GOODaaaaaaa'));
+  } finally {
+    require('node:fs').rmSync(출력, { recursive: true, force: true });
+  }
+  // 여분은 찾기상한×3, 많아야 찾기상한+10까지 — 새채널고르기에 넘기는 상한
+  const 결과 = Array.from({ length: 40 }, (_, i) => ({ id: vid('s', i), 채널id: `UC${String(i).padStart(22, '0')}`, 채널이름: 'x', 조회: 90000 - i, 길이: 20, 제목: 't' }));
+  assert.equal(판정.새채널고르기(결과, new Set(), { 찾기상한: Math.min(2 * 3, 2 + 10) }, 판정.기본.판정).length, 6);
+  assert.equal(판정.새채널고르기(결과, new Set(), { 찾기상한: Math.min(8 * 3, 8 + 10) }, 판정.기본.판정).length, 18);
+});
+
+test('채널 이름 보존(12-07 v2 확인 검수 GC19) — 읽은 채널의 확정 이름이 누적.채널[id].이름에 남아, 다음 회차 찾은 채널 제외가 이름으로도 건다', async () => {
+  const 출력 = 임시폴더();
+  const 출력2 = 임시폴더();
+  try {
+    const { 채널, 부르개 } = 새채널장면();
+    const { 설정 } = 판정.설정검사({ 브랜드: 'lab-en', 이름: '시험', 유튜브: [{ id: 'UC' + 'z'.repeat(22) }], 검색: { 어: ['q'], 회차당: 1, 찾기상한: 2 }, 제외채널: ['pinkfong'] }, 'lab-en');
+    const 누적 = 판정.빈누적('lab-en');
+    await 스캔.브랜드스캔({ 설정: { ...설정, 유튜브: [] }, 누적, o: 스캔.인자(['lab-en', '--틱톡', '0']), 부르개, 캐시: new Map(), 오늘: '2026-10-26', 출력 });
+    assert.equal(누적.채널[채널.G].이름, '좋은 채널');
+    // 다음 회차 — 「좋은 채널」을 제외채널로 두면 찾은 채널 G는 핸들(@gkorean)로는 안 걸려도 남은 이름으로 걸려 읽지 않는다
+    const 둘 = 새채널장면();
+    const 다음설정 = 판정.설정검사({ 브랜드: 'lab-en', 이름: '시험', 유튜브: [{ id: 'UC' + 'z'.repeat(22) }], 검색: { 어: ['q'], 회차당: 0 }, 제외채널: ['좋은채널'] }, 'lab-en').설정;
+    await 스캔.브랜드스캔({ 설정: { ...다음설정, 유튜브: [] }, 누적, o: 스캔.인자(['lab-en', '--틱톡', '0']), 부르개: 둘.부르개, 캐시: new Map(), 오늘: '2026-11-02', 출력: 출력2 });
+    assert.ok(!둘.부르개.불림.some(([종류, id]) => 종류 === '탭' && id === 채널.G), '이름으로 걸린 찾은 채널은 읽지 않는다');
+    assert.equal(누적.채널[채널.G].이름, '좋은 채널', '누적 칸은 그대로 남는다(GA4)');
+  } finally {
+    require('node:fs').rmSync(출력, { recursive: true, force: true });
+    require('node:fs').rmSync(출력2, { recursive: true, force: true });
+  }
+  // 채널정리 — 준 이름 > 탭 · RSS 채널 이름 > 지난 이름
+  const 탭 = { ...탭만들기([]), 채널이름: '탭 이름' };
+  assert.equal(판정.채널정리({ 탭, rss: null, 오늘: '2026-10-26', 이름: '준 이름' }).상태.이름, '준 이름');
+  assert.equal(판정.채널정리({ 탭, rss: null, 오늘: '2026-10-26' }).상태.이름, '탭 이름');
+  assert.equal(판정.채널정리({ 이전: { 이름: '지난 이름', 편수: 30, 중앙값: 1000 }, 탭: null, rss: null, 오늘: '2026-10-26' }).상태.이름, '지난 이름');
+});
+
+test('틱톡 후보 제외(12-07 v2 확인 검수 GC8 · GC21) — 제외어 · 제외채널에 걸린 틱톡 편은 새 튄 편 · 누적 장부에 들지 않고, 남은 편 장부에는 시드 갈래가 남는다', async () => {
+  const 출력 = 임시폴더();
+  try {
+    const 바닥 = 글자 => Array.from({ length: 30 }, (_, i) => ({ id: `71${글자}${String(i).padStart(16, '0')}`, title: 't', view_count: 2000, upload_date: '20261005' }));
+    const 목록 = {
+      tt_ok: [{ id: '7000000000000000001', title: '한국어 꿀팁', view_count: 30000, upload_date: '20261024', duration: 15 }, ...바닥('1')],
+      tt_mixed: [{ id: '7000000000000000002', title: 'Baby Shark dance', view_count: 30000, upload_date: '20261024', duration: 15 }, ...바닥('2')],
+      pinkfong_tt: [{ id: '7000000000000000003', title: 'fun', view_count: 30000, upload_date: '20261024', duration: 15 }, ...바닥('3')],
+    };
+    const 부르개 = 가짜((종류, 값) => {
+      if (종류 === '틱톡') return { 상태: '됨', 줄들: 목록[값.핸들], 오류: '', 오류글: '' };
+      throw new Error(`${종류}는 부르지 않는다`);
+    });
+    const { 설정, 오류 } = 판정.설정검사({ 브랜드: 'lab-mn', 이름: '시험', 유튜브: [{ id: 'UC' + 'z'.repeat(22) }], 검색: { 어: ['q'], 회차당: 0 },
+      틱톡: [{ 핸들: 'tt_ok', 갈래: '오팔린실사' }, { 핸들: 'tt_mixed' }, { 핸들: 'pinkfong_tt' }], 틱톡판정: { 최소조회: 10000 }, 제외채널: ['pinkfong'], 제외어: ['baby shark'] }, 'lab-mn');
+    assert.deepEqual(오류, []);
+    const 누적 = 판정.빈누적('lab-mn');
+    const { 요약 } = await 스캔.브랜드스캔({ 설정: { ...설정, 유튜브: [] }, 누적, o: 스캔.인자(['lab-mn', '--댓글', '0']), 부르개, 캐시: new Map(), 오늘: '2026-10-26', 출력 });
+    assert.deepEqual(요약.새튄편.map(x => x.id), ['7000000000000000001']);
+    assert.deepEqual(Object.keys(누적.튄편), ['7000000000000000001'], '노이즈는 누적 장부에도 없다(다음 회차에 「이미 보고한 편」으로 남지 않는다)');
+    assert.equal(누적.튄편['7000000000000000001'].갈래, '오팔린실사');
+    assert.equal(요약.표본.제외, 2, '제목(Baby Shark) 하나 · 핸들(pinkfong) 하나');
+  } finally {
+    require('node:fs').rmSync(출력, { recursive: true, force: true });
+  }
+});

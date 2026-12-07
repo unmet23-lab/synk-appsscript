@@ -1118,3 +1118,300 @@ test('3차 P1: ledgerLine은 게시 시각(publishedAt)을 지문칸에 넘겨, 
   assert.deepEqual(도구.지문칸(meta, '2026-12-06T00:00:00Z'), {});
   assert.equal(도구.지문칸(meta).fileHash, B, '게시 시각을 모르면 예전처럼 고른다');
 });
+
+test('12-07 교차 검수 GB6 — 성과 표 편 형식(형식Of)은 「형식」 · 「포맷」 · 「돌림」.형식을 읽고 몽골 B안 손글씨이름 · 오팔린실사도 그대로 가른다', () => {
+  const 나라 = require('../tools/lib/게시성과나라.js');
+  assert.equal(나라.형식Of({ 형식: '손글씨이름' }), '손글씨이름');
+  assert.equal(나라.형식Of({ 포맷: '오팔린실사' }), '오팔린실사');
+  assert.equal(나라.형식Of({ 돌림: { 형식: '오팔린실사' } }), '오팔린실사');
+  assert.equal(나라.형식Of({ 형식: ' 손글씨이름 ', 돌림: { 형식: '이야기' } }), '손글씨이름', '「형식」이 먼저');
+  assert.equal(나라.형식Of({ 돌림: { 형식: '노래' } }), '노래');
+  assert.equal(나라.형식Of({ 형식: '이야기' }), '이야기');
+  assert.equal(나라.형식Of({ 형식: '아무형식' }), 나라.LINE_PIECE);
+  assert.equal(나라.형식Of({}), 나라.LINE_PIECE);
+  assert.equal(나라.형식Of(null), 나라.LINE_PIECE);
+});
+
+// ── 12-07 2차 교차 검수 GA6 · GC13 · CC1 · CC4 — --실행 끝에 PULSE 실사 학습을 자동 갱신(멈추지 않음) ──
+const 실사학습파일 = 'docs/마케팅/제작양식/PULSE_실사학습.json';
+function 실사학습자료(dir) {
+  const 양식 = path.join(dir, 'docs', '마케팅', '제작양식');
+  fs.mkdirSync(양식, { recursive: true });
+  fs.writeFileSync(path.join(양식, '만족사례_장부.md'), '## 사례\n\n### S01 · 09-30 · PULSE 실사 연기 5초\n');
+  fs.writeFileSync(path.join(양식, '흠갈래.json'), JSON.stringify({ 묶음: {}, 줄: [{ 번호: 26, 묶음: 'G04' }] }));
+  const 실사편 = path.join(dir, 'docs', '마케팅', 'PULSE_실사시험_20261005', '게시');
+  fs.mkdirSync(실사편, { recursive: true });
+  fs.writeFileSync(path.join(실사편, '입모양.json'), JSON.stringify({ 걸림: 1, 컷: [] }));
+}
+const gitIn = (dir, args) => { const r = spawnSync('git', args, { cwd: dir, encoding: 'utf8', windowsHide: true }); assert.equal(r.status, 0, r.stderr); };
+
+test('GA6 · CC4 — --실행은 성과 요약 뒤 PULSE_실사학습.json을 다시 만들고, 내용이 바뀐 때만 올릴 파일에 넣는다', async t => {
+  const { dir } = tempRepo(t);
+  실사학습자료(dir);
+  gitIn(dir, ['add', '-A']); gitIn(dir, ['commit', '-q', '-m', '실사 자료']);
+  const server = data({ entries: [1, 2, 3, 4, 5].map(n => igEntry(n, n * 10)) });
+  const now = T0 + 9 * 24 * H;
+  const first = await 도구.run({ 실행: true, 안올림: true, 저장소: dir, 값들: [] }, { now, data: server, shorts: new Map() });
+  assert.equal(first.실사학습, '갱신');
+  assert.ok(first.쓴파일.includes(실사학습파일), first.쓴파일.join(','));
+  const 판 = JSON.parse(fs.readFileSync(path.join(dir, 실사학습파일), 'utf8'));
+  assert.equal(판.스키마, 'synk-pulse-real-learning/v1');
+  assert.ok(판.시행착오상위.some(x => x.열쇠 === '입모양-걸림'));
+  // 올린 뒤(커밋) 같은 자료로 다시 돌면 바뀐 것이 없어 올릴 파일에 넣지 않는다
+  gitIn(dir, ['add', '-A']); gitIn(dir, ['commit', '-q', '-m', '첫 판']);
+  const second = await 도구.run({ 실행: true, 안올림: true, 저장소: dir, 값들: [] }, { now: now + H, data: server, shorts: new Map() });
+  assert.equal(second.실사학습, '바뀐 것 없음');
+  assert.ok(!(second.쓴파일 || []).includes(실사학습파일));
+  // 주입한 환류가 바뀜 true / false를 돌려주는 대로
+  const 가짜 = 바뀜 => ({ 모으기: () => ({ 판: 1 }), 쓰기: () => Object.defineProperty({ 판: 1 }, '바뀜', { value: 바뀜 }) });
+  for (const 바뀜 of [true, false]) {
+    const written = new Set(); const report = { 건너뜀: [] };
+    도구.실사학습갱신(dir, written, report, { 실사학습: 가짜(바뀜) });
+    assert.equal(written.has(실사학습파일), 바뀜);
+    assert.deepEqual(report.건너뜀, []);
+  }
+});
+
+test('GA6 · CC1 — 실사 학습 자동 갱신이 실패해도 게시성과.js는 멈추지 않고 건너뜀에 남기며, 남의 미커밋이 있으면 건드리지 않는다', async t => {
+  const { dir } = tempRepo(t);
+  const server = data({ entries: [1, 2, 3, 4, 5].map(n => igEntry(n, n * 10)) });
+  const now = T0 + 9 * 24 * H;
+  // 만족 사례 · 흠갈래가 없는 저장소 — 환류가 오류를 던져도 판정 · 요약은 쓴다
+  const r = await 도구.run({ 실행: true, 안올림: true, 저장소: dir, 값들: [] }, { now, data: server, shorts: new Map() });
+  assert.equal(r.결과, '씀');
+  assert.equal(r.실사학습, '실패');
+  assert.ok(r.건너뜀.some(s => /PULSE_실사학습\.json: 실사 학습 자동 갱신 실패 — .*읽지 못했다/.test(s)), r.건너뜀.join('\n'));
+  assert.ok(!r.쓴파일.includes(실사학습파일));
+  assert.ok(!fs.existsSync(path.join(dir, 실사학습파일)));
+  const 던짐 = { 모으기: () => { throw new Error('일부러 실패'); }, 쓰기: () => { throw new Error('안 불림'); } };
+  const r2 = await 도구.run({ 실행: true, 안올림: true, 저장소: dir, 값들: [] }, { now: now + H, data: server, shorts: new Map(), 실사학습: 던짐 });
+  assert.ok(r2.건너뜀.some(s => /일부러 실패/.test(s)));
+  // 남의 미커밋(학습 파일이 아닌 내용)
+  fs.mkdirSync(path.join(dir, 'docs', '마케팅', '제작양식'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 실사학습파일), '{"남의":1}');
+  gitIn(dir, ['add', '-A']); gitIn(dir, ['commit', '-q', '-m', '남의 파일']);
+  fs.writeFileSync(path.join(dir, 실사학습파일), '{"남의":2}');
+  let 불림 = false;
+  const written = new Set(); const report = { 건너뜀: [] };
+  도구.실사학습갱신(dir, written, report, { 실사학습: { 모으기: () => { 불림 = true; return {}; }, 쓰기: () => ({}) } });
+  assert.equal(불림, false);
+  assert.ok(report.건너뜀.some(s => /남의 미커밋/.test(s)));
+  assert.equal(fs.readFileSync(path.join(dir, 실사학습파일), 'utf8'), '{"남의":2}');
+});
+
+// ── 12-07 v2 확인 검수 GC5 · GC16 · CA3 · CA6 · CC7 — 실사 학습 갱신은 도구 몫을 알아보고, 무엇이 던져도 성과 장부를 막지 않는다 ──
+const 실사상태 = require('../tools/lib/실사학습상태.js');
+function 환경없이(t) {
+  const 앞 = process.env.SYNK_POST_PERF_NO_PUSH;
+  delete process.env.SYNK_POST_PERF_NO_PUSH;
+  t.after(() => { if (앞 === undefined) delete process.env.SYNK_POST_PERF_NO_PUSH; else process.env.SYNK_POST_PERF_NO_PUSH = 앞; });
+}
+const gitOut = (dir, args) => { const r = spawnSync('git', args, { cwd: dir, encoding: 'utf8', windowsHide: true }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+
+test('12-07 v2 확인 검수 GC5 · CA3 — --안올림 뒤 다시 돌아도 도구가 쓴 미커밋을 남의 것으로 보지 않고, 바이트 · git 상태가 그대로이며 3회차도 같다', async t => {
+  환경없이(t);
+  const { dir } = tempRepo(t);
+  실사학습자료(dir);
+  gitIn(dir, ['add', '-A']); gitIn(dir, ['commit', '-q', '-m', '실사 자료']);
+  const server = data({ entries: [1, 2, 3, 4, 5].map(n => igEntry(n, n * 10)) });
+  const now = T0 + 9 * 24 * H;
+  const 파일 = path.join(dir, 실사학습파일);
+  const first = await 도구.run({ 실행: true, 안올림: true, 저장소: dir, 값들: [] }, { now, data: server, shorts: new Map() });
+  assert.equal(first.실사학습, '갱신');
+  const 바이트 = fs.readFileSync(파일);
+  assert.equal(실사상태.마지막쓰기읽기(dir, 실사학습파일)?.sha256, 실사상태.sha256(바이트), '도구가 쓴 바이트의 SHA-256을 .tmp에 적는다');
+  assert.ok(실사상태.마지막수집읽기(dir, 실사학습파일));
+  const 상태1 = gitOut(dir, ['status', '--porcelain', '--', 실사학습파일]);
+  assert.match(상태1, /PULSE_/, '올리지 않아 미커밋으로 남는다');
+  const second = await 도구.run({ 실행: true, 안올림: true, 저장소: dir, 값들: [] }, { now: now + H, data: server, shorts: new Map() });
+  assert.equal(second.실사학습, '바뀐 것 없음');
+  assert.ok(!second.건너뜀.some(s => /PULSE_실사학습\.json: 남의 미커밋/.test(s)), second.건너뜀.join('\n'));
+  assert.ok(!(second.쓴파일 || []).includes(실사학습파일), '안올림 회차는 바이트가 같으면 올릴 파일에 넣지 않는다');
+  assert.deepEqual(fs.readFileSync(파일), 바이트);
+  assert.equal(gitOut(dir, ['status', '--porcelain', '--', 실사학습파일]), 상태1);
+  const 전체2 = gitOut(dir, ['status', '--porcelain']);
+  const third = await 도구.run({ 실행: true, 안올림: true, 저장소: dir, 값들: [] }, { now: now + H, data: server, shorts: new Map() });
+  assert.equal(third.실사학습, second.실사학습);
+  assert.deepEqual(third.건너뜀, second.건너뜀);
+  assert.deepEqual(fs.readFileSync(파일), 바이트, '3회차도 같은 바이트');
+  assert.equal(gitOut(dir, ['status', '--porcelain']), 전체2, '3회차도 git 상태가 같다');
+  // 올리는 회차 — 바이트가 그대로여도 HEAD와 다른 도구 몫이면 올릴 파일에 넣는다
+  const written = new Set(); const report = { 건너뜀: [] };
+  도구.실사학습갱신(dir, written, report, { now: now + 2 * H, 올림: true });
+  assert.ok(written.has(실사학습파일), report.건너뜀.join('\n'));
+  assert.equal(report.실사학습, '바뀐 것 없음(앞서 쓴 판 올림)');
+  assert.deepEqual(fs.readFileSync(파일), 바이트);
+  // 커밋된 뒤에는 넣지 않는다
+  gitIn(dir, ['add', '-A']); gitIn(dir, ['commit', '-q', '-m', '올림']);
+  const w2 = new Set(); const r2 = { 건너뜀: [] };
+  도구.실사학습갱신(dir, w2, r2, { now: now + 3 * H, 올림: true });
+  assert.equal(w2.size, 0);
+  assert.equal(r2.실사학습, '바뀐 것 없음');
+  // 사람이 손대면(도구가 쓴 바이트와 다름) 남의 미커밋으로 보고 건드리지 않는다
+  fs.writeFileSync(파일, fs.readFileSync(파일, 'utf8').replace('"판": 1', '"판": 1, "손": true'));
+  const 손 = fs.readFileSync(파일);
+  const w3 = new Set(); const r3 = { 건너뜀: [] };
+  도구.실사학습갱신(dir, w3, r3, { now: now + 4 * H, 올림: true });
+  assert.ok(r3.건너뜀.some(s => /남의 미커밋/.test(s)));
+  assert.equal(w3.size, 0);
+  assert.deepEqual(fs.readFileSync(파일), 손);
+});
+
+test('12-07 v2 확인 검수 GC5 · GC16 — SYNK_POST_PERF_NO_PUSH=1이면 돌지 않고, 소유 확인이 던져도 성과 장부 저장을 막지 않는다', async t => {
+  환경없이(t);
+  const { dir } = tempRepo(t);
+  const server = data({ entries: [1, 2, 3, 4, 5].map(n => igEntry(n, n * 10)) });
+  const now = T0 + 9 * 24 * H;
+  let 불림 = 0;
+  const 가짜 = { 모으기: () => { 불림 += 1; return { 판: 1 }; }, 쓰기: () => Object.defineProperty({ 판: 1 }, '바뀜', { value: true }) };
+  process.env.SYNK_POST_PERF_NO_PUSH = '1';
+  const written = new Set(); const report = { 건너뜀: [] };
+  도구.실사학습갱신(dir, written, report, { 실사학습: 가짜 });
+  assert.equal(불림, 0);
+  assert.equal(written.size, 0);
+  assert.match(report.실사학습, /^건너뜀/);
+  const r = await 도구.run({ 실행: true, 저장소: dir, 값들: [] }, { now, data: server, shorts: new Map(), 실사학습: 가짜 });
+  assert.equal(r.결과, '씀');
+  assert.equal(불림, 0);
+  assert.ok(!r.쓴파일.includes(실사학습파일));
+  assert.match(r.올리기, /올리지 않음/);
+  delete process.env.SYNK_POST_PERF_NO_PUSH;
+  // 학습 파일 자리가 디렉터리면 onlyMine이 읽다가 던진다(EISDIR) — 갱신만 실패로 남기고 판정 · 요약은 쓴다
+  fs.mkdirSync(path.join(dir, 실사학습파일, '안'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 실사학습파일, '안', 'x.txt'), 'x');
+  assert.throws(() => 도구.onlyMine(dir, 실사학습파일, 'json'));
+  const r2 = await 도구.run({ 실행: true, 안올림: true, 저장소: dir, 값들: [] }, { now: now + H, data: server, shorts: new Map(), 실사학습: 가짜 });
+  assert.equal(r2.실사학습, '실패');
+  assert.ok(r2.건너뜀.some(s => /PULSE_실사학습\.json: 실사 학습 자동 갱신 실패/.test(s)), r2.건너뜀.join('\n'));
+  assert.equal(불림, 0);
+  assert.ok(fs.existsSync(path.join(dir, 도구.LEDGER)));
+});
+
+test('12-07 v2 확인 검수 CC7 — 새 판의 자료있는편수가 지금 파일보다 적으면 덮어쓰지 않는다', async t => {
+  환경없이(t);
+  const { dir } = tempRepo(t);
+  실사학습자료(dir);
+  gitIn(dir, ['add', '-A']); gitIn(dir, ['commit', '-q', '-m', '실사 자료']);
+  const server = data({ entries: [1, 2, 3, 4, 5].map(n => igEntry(n, n * 10)) });
+  const now = T0 + 9 * 24 * H;
+  const 파일 = path.join(dir, 실사학습파일);
+  const first = await 도구.run({ 실행: true, 안올림: true, 저장소: dir, 값들: [] }, { now, data: server, shorts: new Map() });
+  assert.equal(first.실사학습, '갱신');
+  const 앞 = JSON.parse(fs.readFileSync(파일, 'utf8'));
+  assert.ok(앞.자료있는편수 >= 1);
+  gitIn(dir, ['add', '-A']); gitIn(dir, ['commit', '-q', '-m', '첫 판']);
+  const 바이트 = fs.readFileSync(파일);
+  // 원본 기록(실사 편 입모양.json)이 이 저장소에서 빠짐 → 자료있는편수 0
+  fs.rmSync(path.join(dir, 'docs', '마케팅', 'PULSE_실사시험_20261005'), { recursive: true, force: true });
+  const second = await 도구.run({ 실행: true, 안올림: true, 저장소: dir, 값들: [] }, { now: now + H, data: server, shorts: new Map() });
+  assert.equal(second.실사학습, '건너뜀(자료 줄어듦)');
+  assert.ok(second.건너뜀.some(s => /자료있는편수가 \d+ → 0로 줄어 덮어쓰지 않는다/.test(s)), second.건너뜀.join('\n'));
+  assert.ok(!(second.쓴파일 || []).includes(실사학습파일));
+  assert.deepEqual(fs.readFileSync(파일), 바이트);
+  // 같거나 늘면 쓴다(주입한 환류)
+  for (const [편수, 불려야] of [[앞.자료있는편수, true], [앞.자료있는편수 + 1, true], [앞.자료있는편수 - 1, false]]) {
+    let 씀 = false;
+    const 가짜 = { 모으기: () => ({ 판: 1, 자료있는편수: 편수 }), 쓰기: () => { 씀 = true; return Object.defineProperty({ 판: 1 }, '바뀜', { value: false }); } };
+    도구.실사학습갱신(dir, new Set(), { 건너뜀: [] }, { 실사학습: 가짜 });
+    assert.equal(씀, 불려야, String(편수));
+  }
+});
+
+test('12-07 v2 확인 검수 CA6 — --요약 --실행도 PC에서 실사 학습을 비차단으로 다시 만들고(올리지 않음), SYNK_POST_PERF_NO_PUSH=1 · 미리 보기면 하지 않는다', async t => {
+  환경없이(t);
+  const { dir } = tempRepo(t);
+  실사학습자료(dir);
+  fs.mkdirSync(path.join(dir, 'docs', '_ops'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 도구.LEDGER), '');
+  gitIn(dir, ['add', '-A']); gitIn(dir, ['commit', '-q', '-m', '실사 자료']);
+  const now = T0 + 9 * 24 * H;
+  const 파일 = path.join(dir, 실사학습파일);
+  const 미리 = await 도구.run({ 요약: true, 저장소: dir, 값들: [] }, { now });
+  assert.equal(미리.실사학습, undefined);
+  assert.ok(!fs.existsSync(파일));
+  process.env.SYNK_POST_PERF_NO_PUSH = '1';
+  const 서버 = await 도구.run({ 요약: true, 실행: true, 저장소: dir, 값들: [] }, { now });
+  delete process.env.SYNK_POST_PERF_NO_PUSH;
+  assert.equal(서버.결과, '요약 다시 만듦');
+  assert.equal(서버.실사학습, undefined);
+  assert.ok(!fs.existsSync(파일));
+  const r = await 도구.run({ 요약: true, 실행: true, 저장소: dir, 값들: [] }, { now });
+  assert.equal(r.결과, '요약 다시 만듦');
+  assert.equal(r.실사학습, '갱신');
+  assert.deepEqual(r.쓴파일, [실사학습파일]);
+  assert.equal(r.올리기, null, '--요약은 올리지 않는다');
+  assert.ok(실사상태.도구가쓴그대로인가(dir, 실사학습파일));
+  // 던져도 요약은 끝난다
+  const 던짐 = { 모으기: () => { throw new Error('요약 중 실패'); }, 쓰기: () => ({}) };
+  const r2 = await 도구.run({ 요약: true, 실행: true, 저장소: dir, 값들: [] }, { now, 실사학습: 던짐 });
+  assert.equal(r2.결과, '요약 다시 만듦');
+  assert.equal(r2.실사학습, '실패');
+});
+
+// ── 12-07 v3 확인 검수 GD1 · GD2 · GE1 — 소유 확인 · 불완전 수집 방어는 출력 잠금 안에서, 풀린 뒤 쓰기 기록을 다시 적지 않는다 ──
+test('12-07 v3 확인 검수 GD2 — 잠금을 기다리는 사이 사람이 고친 학습 파일은 잠금 안의 소유 확인에서 걸러 덮어쓰지 않는다', async t => {
+  환경없이(t);
+  const { dir } = tempRepo(t);
+  실사학습자료(dir);
+  gitIn(dir, ['add', '-A']); gitIn(dir, ['commit', '-q', '-m', '실사 자료']);
+  const server = data({ entries: [1, 2, 3, 4, 5].map(n => igEntry(n, n * 10)) });
+  const now = T0 + 9 * 24 * H;
+  const 파일 = path.join(dir, 실사학습파일);
+  const first = await 도구.run({ 실행: true, 안올림: true, 저장소: dir, 값들: [] }, { now, data: server, shorts: new Map() });
+  assert.equal(first.실사학습, '갱신');
+  assert.ok(실사상태.도구가쓴그대로인가(dir, 실사학습파일), '잠금 전에는 도구 몫');
+  const 손글 = fs.readFileSync(파일, 'utf8').replace('"판": 1', '"판": 1, "손": true');
+  let 불림 = false;
+  const 환류 = require('../tools/실사학습환류.js');
+  const 가짜 = {
+    // 잠금을 잡기 직전(기다리는 사이) 사람이 고친다
+    잠그고: (출력, fn) => { fs.writeFileSync(출력, 손글); return 환류.잠그고(출력, fn); },
+    모으기: () => { 불림 = true; return { 판: 1 }; },
+    쓰기: () => { 불림 = true; return Object.defineProperty({ 판: 1 }, '바뀜', { value: true }); },
+  };
+  const written = new Set(); const report = { 건너뜀: [] };
+  도구.실사학습갱신(dir, written, report, { 실사학습: 가짜, now: now + H });
+  assert.equal(불림, false);
+  assert.ok(report.건너뜀.some(s => /남의 미커밋/.test(s)), report.건너뜀.join('\n'));
+  assert.equal(written.size, 0);
+  assert.equal(fs.readFileSync(파일, 'utf8'), 손글);
+});
+
+test('12-07 v3 확인 검수 GD1 — 쓰지 않은 회차(바뀜 false)는 잠금이 풀린 뒤 디스크를 다시 읽어 마지막쓰기기록을 적지 않는다', async t => {
+  환경없이(t);
+  const { dir } = tempRepo(t);
+  fs.mkdirSync(path.join(dir, 'docs', '마케팅', '제작양식'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 실사학습파일), '{"판":1,"스키마":"synk-pulse-real-learning/v1"}\n');
+  gitIn(dir, ['add', '-A']); gitIn(dir, ['commit', '-q', '-m', '사람이 올린 판']);
+  const 가짜 = { 모으기: () => ({ 판: 1 }), 쓰기: () => Object.defineProperty({ 판: 1 }, '바뀜', { value: false }) };
+  const report = { 건너뜀: [] };
+  도구.실사학습갱신(dir, new Set(), report, { 실사학습: 가짜 });
+  assert.equal(report.실사학습, '바뀐 것 없음');
+  assert.equal(실사상태.마지막쓰기읽기(dir, 실사학습파일), null, '사람이 올린 바이트를 도구 몫으로 적지 않는다');
+  assert.equal(실사상태.도구가쓴그대로인가(dir, 실사학습파일), false);
+});
+
+test('12-07 v3 확인 검수 GE1 — 게시성과.js도 실사학습환류.js 줄어듦검사(스캔편수 감소 · 앞 판 공개 편 빠짐)로 앞 파일을 지킨다', async t => {
+  환경없이(t);
+  const { dir } = tempRepo(t);
+  const 파일 = path.join(dir, 실사학습파일);
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 앞 = { 판: 1, 스키마: 'synk-pulse-real-learning/v1', 스캔편수: 5, 자료있는편수: 2, 시행착오상위: [{ 열쇠: '입모양-걸림', 최근편: 'PULSE_앞편_20261201' }], PULSE적용규칙: [], 관문본보기후보: [] };
+  fs.writeFileSync(파일, JSON.stringify(앞, null, 2) + '\n');
+  gitIn(dir, ['add', '-A']); gitIn(dir, ['commit', '-q', '-m', '앞 판']);
+  const 바이트 = fs.readFileSync(파일);
+  for (const 새 of [
+    { 판: 1, 스캔편수: 1, 자료있는편수: 2 },
+    Object.defineProperty({ 판: 1, 스캔편수: 5, 자료있는편수: 2 }, '편공개들', { value: ['PULSE_다른편_20261201'] }),
+  ]) {
+    let 씀 = false;
+    const 가짜 = { 모으기: () => 새, 쓰기: () => { 씀 = true; return Object.defineProperty({ 판: 1 }, '바뀜', { value: true }); } };
+    const report = { 건너뜀: [] };
+    도구.실사학습갱신(dir, new Set(), report, { 실사학습: 가짜 });
+    assert.equal(씀, false, JSON.stringify(새));
+    assert.equal(report.실사학습, '건너뜀(자료 줄어듦)');
+    assert.ok(report.건너뜀.some(s => /수집이 불완전해 보여 덮어쓰지 않는다/.test(s)), report.건너뜀.join('\n'));
+    assert.deepEqual(fs.readFileSync(파일), 바이트);
+    assert.equal(실사상태.마지막수집읽기(dir, 실사학습파일), null, '수집 시각도 그대로');
+  }
+});

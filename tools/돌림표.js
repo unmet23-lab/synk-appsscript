@@ -125,6 +125,11 @@ function rotationAccounts(accounts, { ignoreReady = false } = {}) {
   const notReady = [];
   const closedStory = [];
   const open = (v) => (ignoreReady && v === T.PENDING ? undefined : v);
+  const openFormats = (byFormat) => (byFormat && typeof byFormat === 'object' ? Object.fromEntries(Object.entries(byFormat).map(([f, v]) => [f, open(v)])) : byFormat);
+  // 시간표 전환 이력 항목도 같은 셈으로 푼다(12-07 v2 확인 검수 GC22) — 옛 시간표 날의 「미정」 칸이 --준비무시에도 닫힌 채 남지 않게.
+  // 항목의 dailyTimesFrom은 비우면(undefined) 지금 값을 물려받으므로(T.accountOn) 「미정」은 빈 글자(여는 날 없음 — 칸이 다 열림)로 둔다.
+  const openHistory = (list) => (ignoreReady ? list.map((e) => (e && typeof e === 'object' && !Array.isArray(e)
+    ? { ...e, ...(e.dailyTimesFrom === T.PENDING ? { dailyTimesFrom: '' } : {}), ...(e.dailyFormatsFrom !== undefined ? { dailyFormatsFrom: openFormats(e.dailyFormatsFrom) } : {}) } : e)) : list);
   for (const [key, a] of Object.entries(accounts)) {
     if (a.brand !== 'LAB' || !a.dailyLine || !Array.isArray(a.dailyFormats)) continue;
     const trial = !a.rotationSeed && a.postRouteVerified === 장부.TRIAL;
@@ -145,7 +150,9 @@ function rotationAccounts(accounts, { ignoreReady = false } = {}) {
     }
     out[key] = { platform: a.platform, language: a.language || null, group: a.languageGroup || a.language || null, versionKey: a.rotationVersion || a.countryCode || null,
       timeZone: a.timeZone, dailyTimes: a.dailyTimes, dailyFormats: a.dailyFormats, dailyFrom: open(a.dailyFrom), dailyTimesFrom: open(a.dailyTimesFrom),
-      dailyFormatsFrom: a.dailyFormatsFrom && typeof a.dailyFormatsFrom === 'object' ? Object.fromEntries(Object.entries(a.dailyFormatsFrom).map(([f, v]) => [f, open(v)])) : undefined,
+      dailyFormatsFrom: a.dailyFormatsFrom && typeof a.dailyFormatsFrom === 'object' ? openFormats(a.dailyFormatsFrom) : undefined,
+      // 시간표 전환 이력(12-07 GB3) — 돌림 셈도 그날의 시간표(옛 12:00 이야기 · 20:00 노래)로 칸을 짓고 판을 칸에 앉힌다
+      ...(Array.isArray(a.dailyHistory) && a.dailyHistory.length ? { dailyHistory: openHistory(a.dailyHistory) } : {}),
       seed: Boolean(a.rotationSeed), trial: trial && !ignoreReady, blocked };
   }
   return { rotation: out, notReady, closedStory };
@@ -402,9 +409,14 @@ function staleWhy(piece, plate, { rotation = {}, now = null, cells = new Map(), 
   if (piece.waiting) return piece.waiting;
   const a = rotation[plate.계정];
   if (!a || a.blocked) return `칸을 받는 돌림 계정이 아니다${a && a.blocked ? `(${a.blocked})` : '(준비 전 · 원장에 없음)'}`;
-  const day = T.localDate(at, T.tzOf(a));
-  const slot = T.slotFor(plate.시각, a);
-  if (!T.slotsOn(a, day).some((x) => x.time === slot.time && x.format)) return `현지 ${day} ${slot.time} 칸이 닫혀 있다`;
+  // 칸은 돌림 셈 · 칸 표 · --장부와 같은 셈(T.slotAt 돌아서 · 열린칸만 — 12-07 v2 확인 검수 GC2)으로 고른다. 열린 칸으로 옮겨 세어진 판(닫힌 13:00 칸
+  // 판이 21:00 칸으로)이나 칸 없는 판은 판 시각 자리의 칸이 닫힌 것이다.
+  const { day, slot, rawDay, rawTime } = T.slotAt(plate.시각, a, { 돌아서: true, 열린칸만: true });
+  const 칸 = slot.time ? T.slotsOn(a, day).find((x) => x.time === slot.time && x.format) : null;
+  if (!칸 || slot.time !== rawTime) return `현지 ${rawDay} ${rawTime} 칸이 닫혀 있다`;
+  // 칸 형식이 원본 형식과 다르다(12-07 v2 확인 검수 GC1) — 시간표가 바뀌어 옛 21:00 노래 판이 새 21:00 이야기 칸에 남지 않게
+  const 원본형식 = piece.original.형식 || piece.original.format || piece.prep?.돌림?.형식 || null;
+  if (원본형식 && 칸.format !== 원본형식) return `현지 ${day} ${slot.time} 칸은 ${칸.format} 칸이다(원본은 ${원본형식})`;
   // 쓸날을 미룬 뒤 그 앞 날짜에 남은 판(11-12 — 걸기 · 올리기 전 검사 ⑩과 같은 셈: 게시 장부 readyDayWhy)
   const early = 장부.readyDayWhy(piece.prep, plate, a);
   if (early) return early;
@@ -466,7 +478,10 @@ function cellOwners(pieces, rotation) {
       const a = rotation[plate.계정];
       const at = Date.parse(plate.시각 || '');
       if (!a || !Number.isFinite(at) || GONE.has(piece.stateOf(plate)?.상태)) continue;
-      const key = `${plate.계정}|${T.localDate(at, T.tzOf(a))}|${T.slotFor(plate.시각, a).time}`;
+      // 돌림 셈 · staleWhy · --장부와 같은 칸 셈(12-07 v2 확인 검수 GC2) — 칸 없는 판(줄이 열리기 전 손으로 올린 판)은 칸을 차지하지 않는다
+      const { day, slot } = T.slotAt(plate.시각, a, { 돌아서: true, 열린칸만: true });
+      if (!slot.time) continue;
+      const key = `${plate.계정}|${day}|${slot.time}`;
       if (!out.has(key)) out.set(key, new Set());
       out.get(key).add(piece.name);
     }
@@ -716,13 +731,12 @@ function ledgerRows(run, opts) {
       const a = run.accounts[plate.계정];
       const ms = Date.parse(plate.시각 || '');
       if (!a || a.brand !== 'LAB' || !Number.isFinite(ms)) continue;
-      const tz = T.tzOf(a);
-      const day = T.localDate(ms, tz);
+      // 칸과 그 칸의 현지 날짜를 함께 — 돌림 셈 · staleWhy · cellOwners와 같은 셈(12-07 v2 확인 검수 GC2): 자정 넘긴 판은 앞 날 칸
+      const { day, slot, rawTime } = T.slotAt(plate.시각, a, { 돌아서: true, 열린칸만: true });
       if (day < opts.from || day > lastDay) continue;
       const r = piece.stateOf(plate) || {};
       const elsewhere = 장부.held(r) ? null : run.holds?.byPlate.get(`${piece.name}|${plate.계정}`) || null;
-      const slot = T.slotFor(plate.시각, a);
-      rows.push({ 계정: plate.계정, 플랫폼: a.platform, 현지날짜: day, 칸: slot.time || T.localTime(ms, tz), 형식: slot.format || null, 시각: plate.시각,
+      rows.push({ 계정: plate.계정, 플랫폼: a.platform, 현지날짜: day, 칸: slot.time || rawTime, 형식: slot.format || null, 시각: plate.시각,
         원본: piece.name, 판본: plate.파일 || null, 지문: plate.지문 || r.지문 || null, 상태: elsewhere ? `${elsewhere}(다른 작업본)` : r.상태 || (piece.dead ? '버린 편' : '건 전'),
         게시물ID: r.게시물ID || r.작업 || null, 주소: r.주소 || null, 돌림: Boolean(plate.돌림) });
     }

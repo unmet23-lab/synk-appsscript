@@ -45,6 +45,7 @@ const 성과지문 = require('./lib/성과지문연결.js');
 const REPO_DEFAULT = path.resolve(__dirname, '..');
 const LEDGER = 'docs/_ops/게시성과.jsonl';
 const SUMMARY = 'docs/마케팅/게시성과.md';
+const 실사학습파일 = 'docs/마케팅/제작양식/PULSE_실사학습.json';
 const RECENT_DAYS = 14;
 const SCREEN_NAMES = Object.freeze({
   본비율: 'stayedToWatchPct', '3초유지율': 'earlyRetention3sPct', 평균시청: 'averageWatchSeconds', 평균조회율: 'averageViewPct',
@@ -459,7 +460,7 @@ function summarize({ ledger, now, unregistered = [], unmapped = [], index = null
   // LAB 칸별 표의 편 형식(11-11 Fable 5.2 P2-12) — 판정 줄의 편(색인 → 줄에 적힌 폴더)의 준비.json 「돌림」.형식, 편을 못 찾으면 null
   const 편형식 = index ? (l) => {
     const info = index.resolve?.(l.post)?.info || (l.folder ? index.folders?.get(l.folder) : null);
-    return info ? 나라.형식Of(info.prep) : null;
+    return info ? 나라.형식Of(info.prep, info.folder || path.basename(String(info.dir || ''))) : null; // 12-07 v2 확인 검수 GB7: 폴더 이름도 넘긴다
   } : null;
 
   const lines = [
@@ -637,7 +638,7 @@ async function 서버읽기(o) {
 /** 판정은 관측 10일 뒤에 굳힌다 — 서버가 옛 하루 숫자를 지우면(유튜브 공개 통계 연결은 30일) 비교 표본이 줄어 이미 낸 판정이 흔들리지 않게. */
 const FREEZE_MS = 10 * 86_400_000;
 
-async function run(o, { now = Date.now(), shorts = null, data = null } = {}) {
+async function run(o, { now = Date.now(), shorts = null, data = null, 실사학습 = null } = {}) {
   const repo = path.resolve(o.저장소 || REPO_DEFAULT);
   const ledgerFile = path.join(repo, LEDGER);
   const summaryFile = path.join(repo, SUMMARY);
@@ -647,6 +648,13 @@ async function run(o, { now = Date.now(), shorts = null, data = null } = {}) {
   if (o.요약) {
     const text = summarize({ ledger, now, index: 편.buildIndex(path.join(repo, 'docs', '마케팅'), 연결.latest(ledger)), accounts: loadAccounts(repo), labAccounts: loadLedgerAccounts(repo) });
     if (o.실행) writeSummary(summaryFile, text + '\n');
+    // 12-07 v2 확인 검수 CA6 — --요약 --실행(서버자동화 받기가 PC에서 부른다)도 PULSE 실사 학습을 비차단으로 다시 만든다.
+    // 올리기는 하지 않는다 — 바뀐 파일은 받기 남은일이 도구 몫(마지막 쓰기 해시)을 확인해 함께 올리거나 다음 --실행이 올린다.
+    if (o.실행 && process.env.SYNK_POST_PERF_NO_PUSH !== '1') {
+      const 쓴 = new Set();
+      실사학습갱신(repo, 쓴, report, { 실사학습, now, 올림: false });
+      if (쓴.size) report.쓴파일 = [...쓴];
+    }
     report.결과 = o.실행 ? '요약 다시 만듦' : '미리 보기';
     report.요약 = text;
     return report;
@@ -786,6 +794,7 @@ async function run(o, { now = Date.now(), shorts = null, data = null } = {}) {
     } else report.건너뜀.push(`${relPlan}: 남의 미커밋이 있어 다음에 쓴다`);
   }
   if (writeSummary(summaryFile, summarize({ ledger, now, unregistered, unmapped, index, accounts, labAccounts: loadLedgerAccounts(repo) }) + '\n')) written.add(SUMMARY);
+  실사학습갱신(repo, written, report, { 실사학습, now, 올림: !o.안올림 });
   report.결과 = written.size ? '씀' : '바뀐 것 없음';
   report.쓴파일 = [...written];
   if (written.size && (o.안올림 || process.env.SYNK_POST_PERF_NO_PUSH === '1')) report.올리기 = '올리지 않음(--안올림): 로컬에만 씀';
@@ -795,6 +804,67 @@ async function run(o, { now = Date.now(), shorts = null, data = null } = {}) {
     report.올리기 = 장부올리기글(r, '게시 성과') || r.결과;
   }
   return report;
+}
+
+/** PULSE 실사 학습 자동 갱신(12-07 2차 교차 검수 GA6 · GC13 · CC1 · CC4) — 성과 장부를 쓴 뒤 tools/실사학습환류.js 모으기 · 쓰기로
+ *  docs/마케팅/제작양식/PULSE_실사학습.json을 다시 만든다. 내용이 실제로 바뀐 때만 올릴 파일에 넣어 장부올리기가 함께 올린다.
+ *  남의 미커밋이 있으면 건드리지 않고, 실패해도 게시성과.js를 멈추지 않는다(report.건너뜀에 남긴다).
+ *
+ *  12-07 v2 확인 검수 GC5 · GC16 · CA3 · CA6 · CC7:
+ *  - 소유 확인(onlyMine)까지 통째로 try 안 — 무엇이 던져도 성과 장부 저장 · 올리기를 막지 않는다(GC16).
+ *  - SYNK_POST_PERF_NO_PUSH=1(서버 자동화)이면 돌지 않는다(GC5).
+ *  - 도구가 마지막으로 쓴 공개 JSON의 SHA-256을 git 밖 .tmp/실사학습_마지막쓰기.json에 적는다(tools/lib/실사학습상태.js).
+ *    --안올림 뒤 다음 회차는 HEAD와 다른 파일이 「도구가 쓴 그대로」면 남의 미커밋으로 보지 않고 이어서 쓰고,
+ *    올리는 회차(올림)면 바이트가 그대로여도 HEAD와 다른 그 파일을 올릴 파일에 넣는다(CA3).
+ *  - 새 판의 자료있는편수 · 스캔편수가 지금 파일보다 적거나 앞 판의 공개 편이 빠지면(원본 기록이 비어 이 PC · 서버에만 있던 편이 빠짐)
+ *    덮어쓰지 않는다(CC7 · 12-07 v3 GE1 — 실사학습환류.js 줄어듦검사, 소유 확인과 함께 출력 잠금 안에서).
+ *  opts.올림: 이번 회차가 장부올리기까지 하는가(--안올림 · --요약이면 false) */
+function 실사학습갱신(repo, written, report, { 실사학습 = null, now = Date.now(), 올림 = true } = {}) {
+  try {
+    if (process.env.SYNK_POST_PERF_NO_PUSH === '1') { report.실사학습 = '건너뜀(SYNK_POST_PERF_NO_PUSH)'; return; }
+    const 상태 = require('./lib/실사학습상태.js');
+    const 출력 = path.join(repo, 실사학습파일);
+    const 환류 = 실사학습 || require('./실사학습환류.js');
+    // 12-07 Fable 5.2 설계 검토: 수집 시작(모으기) → 편수 감소 방어 → 원자 교체(쓰기) 전체를 출력 OS 잠금 안에서 돌린다(CLI와 동일)
+    const 잠그고 = typeof 환류.잠그고 === 'function' ? 환류.잠그고 : ((_, fn) => fn());
+    // 불완전 수집 방어는 CLI 수집과 같은 함수(12-07 v3 확인 검수 GE1 · GD3) — 주입한 환류에 없으면 실제 환류의 것을 쓴다
+    const 줄어듦검사 = typeof 환류.줄어듦검사 === 'function' ? 환류.줄어듦검사 : require('./실사학습환류.js').줄어듦검사;
+    const 묶음 = 잠그고(출력, () => {
+      // 소유 확인도 잠금 안에서 — 잠금을 기다리는 사이 사람이 고친 파일을 덮어쓰지 않는다(12-07 v3 확인 검수 GD2)
+      if (!onlyMine(repo, 실사학습파일, 'json') && !상태.도구가쓴그대로인가(repo, 실사학습파일)) return { 남의: true };
+      const 결과 = 환류.모으기({
+        폴더: path.join(repo, 'docs', '마케팅'), 성과파일: path.join(repo, LEDGER),
+        사례파일: path.join(repo, 'docs', '마케팅', '제작양식', '만족사례_장부.md'), 흠파일: path.join(repo, 'docs', '마케팅', '제작양식', '흠갈래.json'),
+      });
+      const 줄어듦 = 줄어듦검사(결과, 출력);
+      if (줄어듦) return { 줄어듦 };
+      // 마지막쓰기기록(쓴 글의 SHA-256) · 마지막수집기록은 환류.쓰기가 잠금 안에서 적는다 — 풀린 뒤 디스크를 다시 읽어 덮어쓰지 않는다(GC7 · GD1)
+      return { 판: 환류.쓰기(결과, 출력, new Date(now), { 뿌리: repo }) };
+    });
+    if (묶음.남의) {
+      report.건너뜀.push(`${실사학습파일}: 남의 미커밋이 있어 다음에 쓴다`);
+      return;
+    }
+    if (묶음.줄어듦) {
+      const { 앞편수, 새편수, 까닭 } = 묶음.줄어듦;
+      report.실사학습 = '건너뜀(자료 줄어듦)';
+      report.건너뜀.push(Number.isFinite(앞편수) && Number.isFinite(새편수) && 새편수 < 앞편수
+        ? `${실사학습파일}: 자료있는편수가 ${앞편수} → ${새편수}로 줄어 덮어쓰지 않는다(이 저장소에 없는 편 기록 보호 — ${까닭.join(' · ')})`
+        : `${실사학습파일}: 수집이 불완전해 보여 덮어쓰지 않는다(${까닭.join(' · ')})`);
+      return;
+    }
+    const 판 = 묶음.판;
+    if (판 && 판.바뀜 === true) { written.add(실사학습파일); report.실사학습 = '갱신'; return; }
+    report.실사학습 = '바뀐 것 없음';
+    // 앞 회차(--안올림 · --요약)가 쓰고 못 올린 도구 몫이 남았으면 이번에 올린다
+    if (올림 && 상태.도구가쓴그대로인가(repo, 실사학습파일)) {
+      const st = git(repo, ['status', '--porcelain', '--', 실사학습파일]);
+      if (st.status === 0 && st.stdout.trim()) { written.add(실사학습파일); report.실사학습 = '바뀐 것 없음(앞서 쓴 판 올림)'; }
+    }
+  } catch (e) {
+    report.실사학습 = '실패';
+    report.건너뜀.push(`${실사학습파일}: 실사 학습 자동 갱신 실패 — ${String(e && e.message || e).split('\n')[0]}`);
+  }
 }
 
 /** 공용 작업본이면 먼저 origin을 따라간다(실패해도 이어서 한다). 잠금으로 두 번 겹쳐 돌지 않는다. */
@@ -879,4 +949,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { 인자, 화면값, run, 지문분석, 지문칸, summarize, readLedger, screensOf, latestJudgments, signature, ledgerLine, metaOf, onlyMine, unregisteredOf, LEDGER, SUMMARY };
+module.exports = { 인자, 화면값, run, 실사학습갱신, 실사학습파일, 지문분석, 지문칸, summarize, readLedger, screensOf, latestJudgments, signature, ledgerLine, metaOf, onlyMine, unregisteredOf, LEDGER, SUMMARY };

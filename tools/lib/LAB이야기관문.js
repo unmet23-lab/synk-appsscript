@@ -6,6 +6,7 @@
 //   슬라이드쇼 · 같은 크기 되풀이 · 요약 카드로 닫는 끝 · 소리 없는 사건이 다시 나왔다. 그래서 굽기 전에 기획 칸표를 센다.
 //
 // 누구에게: LAB 이야기 원본 가운데 편 폴더 날짜가 STORY_FROM 이후인 편. 노래 · 퀴즈 편(「돌림」.형식 노래 · 퀴즈, 이름에 _노래_ · _퀴즈_)은 보지 않는다.
+//   몽골 하루 3편 B안(12-07)의 손글씨이름 편은 보지 않고, 오팔린실사 편은 실사 권장 둘(lab-real-lipsync · lab-real-runtime, 확인할 것)만 본다.
 //   그 앞에 만든 편(이미 나간 · 걸린 원본과 그 나라 판본)은 보지 않는다 — 단독 실행에서 --강제로만 진단한다.
 // 무엇을 보나(모두 고칠 것, 사건 소리 한 곳만은 확인할 것):
 //   lab-story-plan          기획.md가 없거나 「## 칸표」 표가 비었다
@@ -25,7 +26,9 @@
 //   node tools/lib/LAB이야기관문.js <편 폴더> [--강제] [--json]   — 고칠 것이 있으면 끝 코드 1, 없으면 0, 사용법 오류 2
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { FIX, LOOK } = require('./게시글규칙.js');
+const 실사기록 = require('./실사기록.js');
 
 const STORY_FROM = '20261204';
 const RUNTIME_WARN_FROM = '20261207';
@@ -313,18 +316,64 @@ function 기획읽기(text) {
   return { 위, 칸표, 원본글 };
 }
 
-const 노래퀴즈인가 = (name, prep) => ['노래', '퀴즈'].includes(String(prep?.돌림?.형식 || '')) || /_(노래|퀴즈)_/.test(`_${String(name || '').replace(/^LAB_/, '')}`) || /^LAB_(노래|퀴즈)_/.test(String(name || ''));
+// 몽골 하루 3편 B안(12-07 유호님 확정 — 09:00 손글씨이름 · 14:00 오팔린실사 · 21:00 몽글 이야기). 앞 두 칸의 편은 펠트 몽글 이야기가 아니라
+// 8~16칸 · 3단 쌓임 · 끝 새 사건 짜임으로 재면 늘 오탐이 난다 — 손글씨이름은 이 관문 밖, 오팔린실사는 짜임 대신 실사 권장(입모양검사 기록 ·
+// 26초 이하)만 확인할 것으로 낸다. 준비.json 「형식」(또는 「포맷」 · 「돌림」.형식)이 먼저고, 폴더 이름은 몽골 LAB 편일 때만 본다 —
+// 「처음쓰는」 같은 흔한 낱말로 고르면 lab-us-youtube 이야기 편(LAB_처음쓰는닭_20261206)까지 관문을 건너뛴다(12-07 교차 검수 GA2).
+// 몽골 LAB 편: 준비.json 「계정」 또는 「판」 계정이 몽골 네 계정 가운데 하나, 계정 글이 없으면 폴더 이름에 _mn_이 있을 때.
+const 몽골계정 = Object.freeze(['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube']);
+const 별칸이름식 = /몽골이름|손글씨이름|오팔린/;
+function 계정들of(prep) {
+  const out = [];
+  const 더 = (v) => { if (typeof v === 'string' && v.trim()) out.push(v.trim()); };
+  더(prep?.계정);
+  if (Array.isArray(prep?.계정)) prep.계정.forEach(더);
+  for (const x of Array.isArray(prep?.판) ? prep.판 : []) 더(typeof x === 'string' ? x : x?.계정);
+  return out;
+}
 
-/** 이 편이 대상인가 → { 대상, 까닭 } */
+// 12-07 v2 확인 검수(GB1 · GB2 · GB3 · GB7 · CB2 · CB4 · GD1 · CD2) — 편 형식 판정 하나를 올리기전검사 · 게시성과나라가 함께 쓴다.
+// 아는 칸 형식 = 돌림 FORMATS(이야기 · 노래 · 퀴즈) + 몽골 B안 OWN_FORMATS(손글씨이름 · 오팔린실사) + 한줄.
+// ① 준비.json 「형식」 · 「포맷」 · 「돌림」.형식 가운데 아는 칸 형식에 드는 첫 값(「포맷: 현지어인사」 같은 오팔린 세부 포맷 · 모르는 값은 건너뛴다).
+// ② 없을 때만 폴더 이름 — LAB_오팔린 · LAB_OPALIN은 계정이 아직 없어도 오팔린실사(비몽골 계정만 적힌 편은 제외, 영상기준.js와 같음),
+//    몽골 편(계정 또는 계정이 없으면 _mn_)의 손글씨이름 · 몽골이름 · 오팔린, 그 밖은 노래 · 퀴즈 폴더 이름.
+const 칸형식들 = Object.freeze(['이야기', '노래', '퀴즈', '손글씨이름', '오팔린실사', '한줄']);
+function 편형식판정(name, prep = {}) {
+  for (const v of [prep?.형식, prep?.포맷, prep?.돌림?.형식]) {
+    const f = typeof v === 'string' ? v.trim() : '';
+    if (칸형식들.includes(f)) return f;
+  }
+  const n = path.basename(String(name || ''));
+  const 계정들 = 계정들of(prep);
+  const 몽골편 = 계정들.length ? 계정들.some((k) => 몽골계정.includes(k)) : /_mn_/.test(`${n}_`);
+  if (/^LAB_(?:오팔린|OPALIN)/i.test(n) && (!계정들.length || 몽골편)) return '오팔린실사';
+  if (몽골편 && 별칸이름식.test(n)) return /오팔린/.test(n) ? '오팔린실사' : '손글씨이름';
+  const m = /_(노래|퀴즈)_/.exec(`_${n.replace(/^LAB_/, '')}`);
+  if (m) return m[1];
+  return null;
+}
+// 별칸(돌림 밖 몽골 B안 칸) 형식 — 손글씨이름 · 오팔린실사만, 그 밖은 null
+const 별칸형식 = (name, prep) => {
+  const f = 편형식판정(name, prep);
+  return f === '손글씨이름' || f === '오팔린실사' ? f : null;
+};
+
+/** 이 편이 대상인가 → { 대상, 까닭 }
+ *  12-07 v2 확인 검수 GB7: 노래 · 퀴즈 · 별칸은 편형식판정 하나로 가른다(적은 「형식: 이야기」는 폴더 이름에 노래가 있어도 이야기, 「형식: 노래」는 제외).
+ *  보통 실행(--강제 아님)은 LAB 브랜드 · STORY_FROM 날짜를 오팔린실사 · 손글씨이름 갈래보다 먼저 본다 — 다른 브랜드 · 옛 편이 별칸 이름만으로 들어오지 않게. */
 function 대상(bundle, { 강제 = false } = {}) {
   const name = bundle.name || path.basename(String(bundle.dir || ''));
   const prep = bundle.prep || {};
   const 브랜드 = prep.브랜드 || (/^LAB_/.test(name) ? 'LAB' : '');
-  if (노래퀴즈인가(name, prep)) return { 대상: false, 까닭: '노래 · 퀴즈 편은 이야기 짜임을 보지 않는다' };
-  if (강제) return { 대상: true };
-  if (브랜드 !== 'LAB') return { 대상: false, 까닭: 'LAB 편이 아니다' };
-  const d = 날짜of(name);
-  if (!d || d < STORY_FROM) return { 대상: false, 까닭: `편 폴더 날짜가 ${STORY_FROM} 앞이거나 없다(새 원본만 — 옛 편은 --강제로 진단)` };
+  const 형식 = 편형식판정(name, prep);
+  if (형식 === '노래' || 형식 === '퀴즈') return { 대상: false, 까닭: '노래 · 퀴즈 편은 이야기 짜임을 보지 않는다' };
+  if (!강제) {
+    if (브랜드 !== 'LAB') return { 대상: false, 까닭: 'LAB 편이 아니다' };
+    const d = 날짜of(name);
+    if (!d || d < STORY_FROM) return { 대상: false, 까닭: `편 폴더 날짜가 ${STORY_FROM} 앞이거나 없다(새 원본만 — 옛 편은 --강제로 진단)` };
+  }
+  if (형식 === '손글씨이름') return { 대상: false, 까닭: '손글씨이름 편(몽골 09:00 칸)은 펠트 몽글 이야기 짜임을 보지 않는다' };
+  if (형식 === '오팔린실사') return { 대상: true, 형식: '오팔린실사' };
   return { 대상: true };
 }
 
@@ -443,10 +492,129 @@ function 판정(text, prep = {}, { 날짜 = '' } = {}) {
   return out;
 }
 
+/** 오팔린실사 편(몽골 14:00 칸) — 이야기 짜임 대신 실사 권장 둘만 확인할 것으로(막지 않는다).
+ *   lab-real-lipsync   지금 게시 영상의 입모양 검사 기록이 없거나(기록 없음) 그 기록에 걸림이 있다(입모양 걸림 N건) — 게시/입모양.json ·
+ *                      게시/입모양검사.json · <편>/(게시/)*_입모양/입모양.json(입모양검사.py 기본 출력) 가운데(tools/lib/실사기록.js).
+ *                      다음 편 · PULSE 학습 환류가 읽는다. 파일이 있어도 읽히는 기록이 없으면(깨진 json) 깨진 파일 경로와 함께 같은 갈래로 낸다(12-07 교차 검수 GB10)
+ *                      게시 영상이 여럿이면 서로 다른 영상(해시)마다 따로 본다(12-07 GC1~GC4 · GA2 · GA3 — 인스타판 기록이 유튜브판을 가리지 않게).
+ *   lab-real-runtime   게시/미디어지문.json에서 지금 게시 영상(게시/<판>/video.mp4마다 실제 SHA-256 · 최종확인 해시)의 잰 길이, 잰 값이 없는
+ *                      영상은 칸표 길이 합 — 하나라도 26초를 넘는다(옛 초안 항목이 남아도 가장 긴 값을 쓰지 않는다 — 12-07 교차 검수 GA9 · GB11).
+ *                      26초 상한은 LAB 몽골어 오팔린 학습 편(몽골 14:00 칸)에만 — 실사학습환류.오팔린학습편인가와 같은 셈이라 _en_ · _us_ · _jp_ 같은
+ *                      비몽골 꼬리표 · 공모전 · 광고 편은 길이를 보지 않는다(입모양 권장은 실사 편 모두, 12-07 GC6) */
+// 파일 내용 SHA-256(못 읽으면 null)
+function 파일해시(file) {
+  try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch { return null; }
+}
+// 미디어 지문 항목의 잰 길이 — null이 아니고 유한한 양수만(12-07 v2 확인 검수 GB6: 0 · 빈 글 · null은 잰 값이 아니다)
+const 잰길이of = (고름) => { const v = 고름?.[1]?.지문?.파일?.길이초; return v != null && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null; };
+const 해시꼴 = (h) => { const k = String(h || '').trim().toLowerCase(); return /^[0-9a-f]{64}$/.test(k) ? k : ''; };
+// 입모양 기록의 걸림 수 — 「걸림」 수가 있으면 그것, 없으면 컷[]의 판정 걸림 수
+const 걸림수 = (값) => { const n = Number(값?.걸림); return 값?.걸림 != null && Number.isFinite(n) ? n : (Array.isArray(값?.컷) ? 값.컷 : []).filter((c) => c?.판정 === '걸림').length; };
+function 실사판정(bundle) {
+  const out = [];
+  const dir = String(bundle.dir || '');
+  // 12-07 v2 확인 검수 GB9: 편 폴더에서 그대로 돌게 입모양검사.py는 저장소 절대 경로를 큰따옴표로 감싼다(영상 · --밖은 편 폴더 기준 상대 경로)
+  const 검사기 = path.resolve(__dirname, '..', '입모양검사.py');
+  // 12-07 GC1: 판마다 결과가 따로 남게 --밖은 게시/<판>/video_입모양(인스타판 · 유튜브판 기록이 서로 덮지 않는다)
+  const 안내of = (판 = '<판>') => `python -X utf8 "${검사기}" 게시/${판}/video.mp4 --종류 말 --밖 게시/${판}/video_입모양 (편 폴더에서 판마다 돌리면 결과가 게시/${판}/video_입모양/입모양.json에 남는다 — 「--json」 출력을 옮겨 적지 않는다. 입 굳음 · 밀림이 실사 편의 가장 잦은 흠)`;
+  const 입모양안내 = 안내of();
+  const 게시영상 = 실사기록.게시영상들(dir).map((x) => ({ ...x, 해시: 파일해시(path.join(dir, x.경로)) }));
+  // 12-07 교차 검수 GB10: 파일이 있기만 하면 통과로 보지 않는다 — 제대로 읽힌 기록이 하나는 있어야 한다(깨진 json · 배열은 기록이 아니다)
+  const 입모양파일 = 실사기록.입모양파일들(dir);
+  const 기록들 = 실사기록.입모양읽기(dir);
+  if (!기록들.length) {
+    if (입모양파일.length) {
+      const 깨짐 = 입모양파일.map((f) => path.relative(dir, f).split(path.sep).join('/'));
+      out.push({ level: LOOK, code: 'lab-real-lipsync', where: 깨짐.join(' · '), message: `입모양검사 기록 파일이 있지만 읽을 수 있는 기록이 없다(깨진 파일: ${깨짐.join(' · ')}) — 다시 돌려 기록을 새로 남긴다: ${입모양안내}` });
+    } else {
+      out.push({ level: LOOK, code: 'lab-real-lipsync', where: '게시/입모양.json', message: `입모양검사 기록 없음 — 오팔린 실사 편은 입모양검사 기록을 남기길 권한다: ${입모양안내}` });
+    }
+  } else {
+    // 12-07 v2 확인 검수 GB5 · CB1: 지금 게시 영상(게시/<판>/video.mp4)의 기록을 고른다 — 기록의 「영상sha256」이 있으면 해시로만, 없으면 「영상」 파일 이름으로.
+    // 12-07 GC2 · GC3 · GA2: 서로 다른 게시 영상(해시)마다 따로 본다 — 해시가 맞는 기록이 하나라도 있으면 그것만으로 판정하고(같은 이름의 해시 없는
+    //   옛 기록을 섞지 않는다), 해시 없는 옛 기록은 편에 영상이 하나뿐이거나 기록이 판(게시/<판>/*_입모양 · 「영상」의 판 폴더)으로 그 영상에 묶일 때만 보조로 쓴다.
+    // 12-07 GC4 · GA3: 게시 영상이 디스크에 없으면 최종확인 해시가 있을 때 그 해시와 맞는 기록만 견준다(초안 기록이 최종본 기록 없음을 가리지 않는다).
+    //   최종확인 해시도 없으면(기획 · 굽기 단계) 가릴 길이 없어 읽힌 기록을 모두 본다
+    const 해시of = (r) => 해시꼴(r.값.영상sha256);
+    const 이름맞음 = (r, 이름) => typeof r.값.영상 === 'string' && r.값.영상.toLowerCase() === 이름.toLowerCase();
+    const 걸림낼 = (고른, 안내) => {
+      const 걸린 = 고른.filter((r) => 걸림수(r.값) > 0);
+      if (!걸린.length) return;
+      const n = 걸림수(걸린[0].값);
+      out.push({ level: LOOK, code: 'lab-real-lipsync', where: 걸린[0].파일, message: `입모양 걸림 ${n}건(${걸린[0].파일}) — 걸린 컷의 입 굳음 · 밀림을 고쳐 다시 굽고 다시 잰다: ${안내}` });
+    };
+    if (게시영상.length) {
+      // 같은 해시의 판들은 한 영상으로 묶는다(해시를 못 읽은 파일은 제 경로 하나로)
+      const 묶음 = new Map();
+      for (const v of 게시영상) {
+        const k = v.해시 || `경로:${v.경로}`;
+        if (!묶음.has(k)) 묶음.set(k, { 해시: v.해시, 영상들: [] });
+        묶음.get(k).영상들.push(v);
+      }
+      const 하나뿐 = 묶음.size === 1;
+      for (const g of 묶음.values()) {
+        const 판들 = new Set(g.영상들.map((v) => v.경로.split('/')[1]));
+        const 해시맞은 = g.해시 ? 기록들.filter((r) => 해시of(r) === g.해시) : [];
+        const 고른 = 해시맞은.length ? 해시맞은 : 기록들.filter((r) => !해시of(r) && g.영상들.some((v) => 이름맞음(r, v.이름)) && (r.판 ? 판들.has(r.판) : 하나뿐));
+        const 안내 = 안내of(g.영상들[0].경로.split('/')[1]);
+        if (!고른.length) {
+          const 어디 = g.영상들.map((v) => v.경로).join(' · ');
+          out.push({ level: LOOK, code: 'lab-real-lipsync', where: 어디, message: `지금 게시 영상(${어디})의 입모양검사 기록 없음 — 남은 기록(${기록들.map((r) => r.파일).join(' · ')})은 다른 영상(해시 · 이름 · 판이 다름)이거나 어느 판 영상인지 가릴 수 없는 기록이다. 그 영상으로 다시 돌린다: ${안내}` });
+        } else 걸림낼(고른, 안내);
+      }
+    } else {
+      const 확정 = new Set(실사기록.최종확인해시들(dir));
+      const 고른 = 확정.size ? 기록들.filter((r) => 확정.has(해시of(r))) : 기록들;
+      if (!고른.length) {
+        out.push({ level: LOOK, code: 'lab-real-lipsync', where: 기록들.map((r) => r.파일).join(' · '), message: `최종확인한 영상(게시/최종확인.json 해시)의 입모양검사 기록 없음 — 남은 기록(${기록들.map((r) => r.파일).join(' · ')})은 초안 · 다른 영상이거나 영상 해시를 적지 않은 기록이다. 최종본으로 다시 돌린다: ${입모양안내}` });
+      } else 걸림낼(고른, 입모양안내);
+    }
+  }
+  // 길이(12-07 교차 검수 CA6 · GB11): 지금 게시 영상의 실제 SHA-256으로 게시/미디어지문.json 항목을 골라 잰 길이를 먼저 쓴다 —
+  // 옛 초안 항목(같은 경로 · 바이트)을 고르지 않고, 기획.md 칸표 길이(계획)보다 잰 길이가 앞선다. 잰 값이 없을 때만 칸표 길이.
+  // 12-07 v2 확인 검수 GB6: 게시 영상이 여럿이면 영상마다 제 해시 항목의 잰 길이(없으면 칸표 길이)를 보고 하나라도 26초를 넘으면 낸다
+  // 12-07 GC6: 26초 상한은 LAB 몽골어 오팔린 학습 편에만 — 실사학습환류와 같은 판정(비몽골 꼬리표 · 언어 · 공모전 · 광고 편은 길이를 보지 않는다)
+  const { 오팔린학습편인가 } = require('../실사학습환류.js');
+  if (!오팔린학습편인가(String(bundle.name || path.basename(dir)), bundle.prep || {})) return out;
+  const 지문 = 실사기록.json읽기(path.join(dir, '게시', '미디어지문.json'));
+  let 칸표길이;
+  const 칸표길이of = () => {
+    if (칸표길이 !== undefined) return 칸표길이;
+    칸표길이 = null;
+    try { const { 칸표 } = 기획읽기(fs.readFileSync(path.join(dir, '기획.md'), 'utf8').replace(/^﻿/, '')); if (칸표 && 칸표.칸.length) 칸표길이 = 총길이셈(칸표.칸); } catch { /* 기획.md 없음 */ }
+    return 칸표길이;
+  };
+  const 긴것 = [];
+  const 해시있는영상 = 게시영상.filter((x) => x.해시);
+  if (해시있는영상.length) {
+    for (const v of 해시있는영상) {
+      const 잰 = 잰길이of(실사기록.지문항목고르기(dir, 지문?.항목, [v.해시]));
+      const 길이 = 잰 !== null ? 잰 : 칸표길이of();
+      if (길이 !== null && 길이 > MAX_TARGET_SEC + 1e-9) 긴것.push({ 길이, 어디: `${v.경로}${잰 !== null ? '' : '(잰 값 없음 — 칸표)'}` });
+    }
+  } else {
+    // 게시 영상이 없으면 최종확인 해시로 가릴 수 있을 때만 잰 길이가 칸표보다 앞선다 — 가릴 길이 없으면 옛 차례(칸표 → 지문)
+    const 가림 = 실사기록.최종확인해시들(dir).length > 0;
+    const 잰초 = () => 잰길이of(실사기록.지문항목고르기(dir, 지문?.항목));
+    let 길이 = 가림 ? 잰초() : null;
+    if (길이 === null) 길이 = 칸표길이of();
+    if (길이 === null && !가림) 길이 = 잰초();
+    if (길이 !== null && 길이 > MAX_TARGET_SEC + 1e-9) 긴것.push({ 길이, 어디: '' });
+  }
+  if (긴것.length) {
+    const 가장 = 긴것.reduce((m, x) => (x.길이 > m.길이 ? x : m));
+    const 영상들 = 긴것.filter((x) => x.어디).map((x) => `${x.어디} ${둘째자리(x.길이)}초`);
+    out.push({ level: LOOK, code: 'lab-real-runtime', where: '기획.md 칸표 · 게시/미디어지문.json', message: `전체 길이가 약 ${둘째자리(가장.길이)}초다${영상들.length ? `(${영상들.join(' · ')})` : ''} — 오팔린 실사 편도 권장 상한 ${MAX_TARGET_SEC}초 이하로 줄인다(한 단어 · 한 억양에 집중)` });
+  }
+  return out;
+}
+
 /** 올리기 전 검사 ㉖ — bundle: { dir, name, prep } · opts.강제: 날짜 컷오프를 넘는다(진단용) */
 function storyFindings(bundle, opts = {}) {
   try {
-    if (!대상(bundle, opts).대상) return [];
+    const 판 = 대상(bundle, opts);
+    if (!판.대상) return [];
+    if (판.형식 === '오팔린실사') return 실사판정(bundle);
     let text;
     try { text = fs.readFileSync(path.join(bundle.dir, '기획.md'), 'utf8').replace(/^﻿/, ''); } catch {
       const why = 까닭of(bundle.prep || {}, 'lab-story-plan');
@@ -481,4 +649,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { storyFindings, 판정, 기획읽기, 칸들, 크기들, 대상, main, STORY_FROM, RUNTIME_WARN_FROM, MAX_TARGET_SEC, BEATS, SLOW_CUT, SLOW_HOOK, ESCALATION_MARKS, SFX_OK };
+module.exports = { storyFindings, 판정, 실사판정, 별칸형식, 편형식판정, 칸형식들, 기획읽기, 칸들, 크기들, 대상, main, STORY_FROM, RUNTIME_WARN_FROM, MAX_TARGET_SEC, BEATS, SLOW_CUT, SLOW_HOOK, ESCALATION_MARKS, SFX_OK };

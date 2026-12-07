@@ -18,6 +18,10 @@
 #   ⑤ --판표([[영상 안 초, 길이, 판 파일, 판 안 시작초], …])와 --곡을 주면 판에 딸린 소리와 곡의 시각 차이도 본다 — 남은 구간을 다른 구절에 붙인 컷을 잡는다.
 # 판정: 걸림(--노래컷에 든 컷만) · 확인(그 밖의 컷, 짧거나 얼굴이 여럿이거나 값이 문턱 언저리) · 통과 · 입 안 움직임(알림) · 못 잼(얼굴 없음 · 작음 · 옆모습).
 #   끝 코드 0 = 걸림 · 확인 없음, 2 = 확인만, 1 = 걸림 있음, 3 = 못 돌림.
+# 입모양.json 맨 위 「영상sha256」(입력 영상 파일의 SHA-256)과 컷마다 「원인코드」(밀림 · 따로 · 굳음 · 멈춤 · 무음입 · 판어긋남 · 입술닿음 · 문턱 —
+#   걸림 · 확인 컷만)를 적는다. 실사학습환류.js가 확정 영상 맞춤과 원인 셈에 그대로 쓴다(12-07 v2 확인 검수 GD10 · GD11).
+#   영상sha256은 검사 시작에 한 번 재서 고정하고 끝에 다시 재 맞춘다 — 도중에 영상이 바뀌면 결과를 쓰지 않고 끝 코드 3(GF2).
+#   결과 폴더의 입.npz · 소리_목소리.wav는 옆 <캐시>.meta.json의 입력 해시가 지금 입력과 같을 때만 다시 쓴다(GF1).
 # 맞춰 본 것(시스루 202초, 11-26): 잘 맞는 컷의 입을 일부러 0.2 · 0.3 · 0.5초 밀면 96 · 94 · 98%, 0.15초는 73%, 다른 자리 노래에 붙이면 78%가 문턱에 걸렸다.
 #   그 판은 빼고 배운 모델로 쟀다(판 하나씩 빼기). 눈으로 본 것과 맞은 것: 로하 손가락 컷(첫 음절 뒤 굳음) · 새봄 흰 종이 컷 · 해인 클로즈업 · 윤슬 커튼 컷(0.15초 이름).
 #   말 무게는 인터뷰 252초의 앞 절반으로 배워 뒤 절반을 쟀다: 2초 창 53개 가운데 83%가 0.1초 안, 자리 점수 0.15 아래는 4%. 노래 무게로 말을 재면 57%라 나눠 둔다.
@@ -282,15 +286,107 @@ def 띠(video, tr, db, a, b, out):
         cv2.imencode(".jpg", np.vstack([np.hstack(T[i:i + 10]) for i in range(0, len(T), 10)]))[1].tofile(out)
 
 
+def 영상자리(영상, 밖):
+    """결과 JSON의 「영상」 칸 — 결과 폴더 기준 상대 경로. 결과 폴더 밖(.. 로 시작) · 다른 드라이브(ValueError) · 절대경로면
+    파일 이름만 적는다(../../Users/<이름>/… 꼴이 공개 저장소 · 검수 글에 새지 않게, 12-07 교차 검수 GA3 · GC6 · CC7)."""
+    이름 = os.path.basename(str(영상).replace("\\", "/").rstrip("/")) or "video"
+    try:
+        r = os.path.relpath(os.path.abspath(영상), os.path.abspath(밖)).replace(os.sep, "/")
+    except ValueError:  # 윈도 다른 드라이브
+        return 이름
+    if not r or r == ".." or r.startswith("../") or os.path.isabs(r) or (len(r) > 1 and r[1] == ":"):
+        return 이름
+    return r
+
+
+def 파일sha256(f):
+    """입력 영상 파일의 SHA-256(소문자 64자) — 실사학습환류.js가 최종확인 확정 해시와 맞춰 본다(12-07 v2 확인 검수 GD10)."""
+    import hashlib
+    h = hashlib.sha256()
+    with open(f, "rb") as fp:
+        for b in iter(lambda: fp.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def 캐시표(f):
+    """캐시 파일 옆 meta(<캐시>.meta.json) 경로 — 입.npz · 소리_목소리.wav가 어떤 입력에서 나왔는지 적는다(12-07 검수 GF1)."""
+    return f + ".meta.json"
+
+
+def 캐시맞음(f, 열쇠, 값):
+    """캐시 f가 있고 옆 meta의 열쇠(영상sha256 · 입력sha256)가 지금 입력 해시와 같을 때만 True. meta가 없거나 깨졌거나 다르면 False → 다시 만든다."""
+    if not 값 or not os.path.exists(f):
+        return False
+    try:
+        with open(캐시표(f), encoding="utf-8") as fp:
+            m = json.load(fp)
+    except (OSError, ValueError):
+        return False
+    return isinstance(m, dict) and m.get(열쇠) == 값
+
+
+def 캐시적기(f, 열쇠, 값):
+    """캐시 f를 다 만든 뒤에 meta를 적는다(만드는 도중 끊기면 meta가 없어 다음에 다시 만든다)."""
+    with open(캐시표(f), "w", encoding="utf-8") as fp:
+        json.dump({열쇠: 값}, fp, ensure_ascii=False)
+
+
+def 캐시지우기(f):
+    """다시 만들기 전에 옛 meta를 지운다 — 새 캐시가 반쯤 써진 채 옛 meta와 짝지어지지 않게."""
+    try:
+        os.remove(캐시표(f))
+    except FileNotFoundError:
+        pass
+
+
+def 해시확인(f, 처음):
+    """검사 끝에 입력 영상을 다시 해시해 시작할 때 고정한 값과 같은지 본다. 검사 도중 파일이 바뀌었으면 잰 영상과
+    결과 JSON의 영상sha256이 다른 파일일 수 있어 결과를 쓰지 않고 멈춘다(12-07 검수 GF2)."""
+    지금 = 파일sha256(f)
+    if 지금 != 처음:
+        raise ValueError(f"검사 도중 입력 영상이 바뀌었다(시작 {처음[:12]}… · 끝 {지금[:12]}…) — 다시 돌린다")
+    return 처음
+
+
+# 까닭 글 → 구조화 원인 코드(12-07 v2 확인 검수 GD11) — 실사학습환류.js가 글을 다시 어림하지 않고 이 코드를 그대로 센다
+원인꼴 = (("입이 목소리보다", "밀림"), ("따로 움직인다", "따로"), ("굳어 있다", "굳음"), ("거의 움직이지 않는다", "멈춤"),
+         ("목소리가 없는 동안 입이", "무음입"), ("판에 딸린 소리", "판어긋남"), ("두 입술이", "입술닿음"), ("문턱 언저리", "문턱"))
+
+
+def 원인코드(r):
+    """한 컷의 원인 코드 목록 — 걸림 · 확인 컷만(통과 · 입 안 움직임 · 못 잼은 []), 까닭 차례 · 중복 없이."""
+    if r.get("판정") not in ("걸림", "확인"):
+        return []
+    out = []
+    for 글 in r.get("까닭") or []:
+        for 꼴, 코드 in 원인꼴:
+            if 꼴 in str(글) and 코드 not in out:
+                out.append(코드)
+    return out
+
+
+def 결과(영상, 밖, 종류, 줄, sha=None):
+    """입모양.json 본문 — 컷마다 원인코드, 맨 위에 영상sha256(12-07 v2 확인 검수 GD10 · GD11).
+    sha를 주면(검사 시작에 고정하고 끝에 해시확인으로 다시 맞춘 값, GF2) 그것을 적고, 없으면 지금 파일을 해시한다."""
+    컷 = [{**r, "원인코드": 원인코드(r)} for r in 줄]
+    return {"영상": 영상자리(영상, 밖), "영상sha256": sha or 파일sha256(영상), "종류": 종류, "컷": 컷,
+            "걸림": sum(r["판정"] == "걸림" for r in 컷), "확인": sum(r["판정"] == "확인" for r in 컷)}
+
+
 def 검사(o):
     import numpy as np
     밖 = o.밖 or os.path.splitext(o.영상)[0] + "_입모양"
     os.makedirs(밖, exist_ok=True)
+    # 검사 시작에 입력 영상 해시를 한 번 재서 고정한다 — 캐시 열쇠 · 결과 JSON의 영상sha256 모두 이 값, 끝에서 다시 맞춘다(12-07 검수 GF1 · GF2)
+    영상sha = 파일sha256(o.영상)
     npz = os.path.join(밖, "입.npz")
-    if not os.path.exists(npz) or os.path.getmtime(npz) < os.path.getmtime(o.영상):
+    if not 캐시맞음(npz, "영상sha256", 영상sha):
         if not os.path.exists(FACE_PY):
             raise SystemExit(f"입 재는 환경이 없다: {FACE_PY} (SYNK_FACE_PY)")
+        캐시지우기(npz)
         subprocess.run([FACE_PY, "-X", "utf8", os.path.abspath(__file__), "--재기", o.영상, npz], check=True, stderr=subprocess.DEVNULL)
+        캐시적기(npz, "영상sha256", 영상sha)
     목소리 = o.목소리
     tr, 경계 = 입줄(npz), 컷경계(o.영상)
     무트랙 = False
@@ -303,8 +399,11 @@ def 검사(o):
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", o.곡 or o.영상, "-vn", "-af",
                         "aresample=44100:async=1:min_hard_comp=0.001:first_pts=0", "-ac", "2", "-ar", "44100", wav], check=True)
         목소리 = os.path.join(밖, "소리_목소리.wav")
-        if not os.path.exists(목소리):
+        입력sha = 파일sha256(o.곡) if o.곡 else 영상sha     # 뗀 목소리는 그 소리를 뽑은 입력(곡 또는 영상)에 묶는다(GF1)
+        if not 캐시맞음(목소리, "입력sha256", 입력sha):
+            캐시지우기(목소리)
             subprocess.run([sys.executable, "-X", "utf8", os.path.join(HERE, "노래검수.py"), "떼기", 밖, wav], check=True)
+            캐시적기(목소리, "입력sha256", 입력sha)
     길이 = (len(tr) * SR + FPS - 1) // FPS
     x = np.zeros(길이, np.float32) if 무트랙 else 소리(목소리 or o.영상, 영상시각=True)
     if len(x) and len(x) < 길이 and not o.목소리 and not o.곡:
@@ -379,7 +478,8 @@ def 검사(o):
         n = 닿음(tr, a, b)
         if n >= 2:
             줄.append({"시각": a, "길이": round(b - a, 2), "판정": "걸림", "까닭": [f"입술소리가 없는 낱말인데 두 입술이 {n}장 닿는다(씨스루가 시프루로 보인다)"]})
-    out = {"영상": os.path.abspath(o.영상), "종류": o.종류, "컷": 줄, "걸림": sum(r["판정"] == "걸림" for r in 줄), "확인": sum(r["판정"] == "확인" for r in 줄)}
+    out = 결과(o.영상, 밖, o.종류, 줄, 해시확인(o.영상, 영상sha))
+    줄 = out["컷"]
     json.dump(out, open(os.path.join(밖, "입모양.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     if o.json:
         print(json.dumps(out, ensure_ascii=False))
@@ -445,6 +545,25 @@ def 자체시험():
         assert {"노래", "말"} <= set(z) and all(z[k].shape == (NB * (2 * CTX + 1) + 1, 3) for k in ("노래", "말"))
     X, db = 특징(np.sin(np.arange(SR * 2) * .1).astype(np.float32))
     assert X.shape == (60, NB * (2 * CTX + 1)) and len(db) == 60
+    assert 영상자리("/a/b/c/clip.mp4", "/a/b/c/clip_입모양") == "clip.mp4"
+    assert 영상자리("/a/b/c/clip_입모양/x.mp4", "/a/b/c/clip_입모양") == "x.mp4"
+    assert 영상자리("/home/someone/Users/clip.mp4", "/tmp/out") == "clip.mp4"
+    # 원인코드 · 영상sha256(12-07 v2 확인 검수 GD10 · GD11)
+    밀 = {**기본, "자리": -.03, "최고": .4, "밀림": .43}
+    판, 까 = 판정(밀, True)
+    assert 원인코드({"판정": 판, "까닭": 까}) == ["밀림"], 까
+    판, 까 = 판정({**기본, "굳음": 1.37, "움직임": .05}, True)
+    assert 원인코드({"판정": 판, "까닭": 까}) == ["굳음"], 까
+    assert 원인코드({"판정": "걸림", "까닭": ["입을 거의 움직이지 않는다"]}) == ["멈춤"]
+    assert 원인코드({"판정": "입 안 움직임", "까닭": ["입을 거의 움직이지 않는다"]}) == []
+    assert 원인코드({"판정": "통과", "까닭": []}) == []
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "clip.mp4")
+        with open(f, "wb") as fp:
+            fp.write(b"abc")
+        r = 결과(f, os.path.join(d, "clip_입모양"), "말", [{"시각": 0, "길이": 2, "판정": "걸림", "까닭": ["목소리가 나오는데 입이 1.4초 굳어 있다"]}])
+        assert r["영상sha256"] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", r["영상sha256"]
+        assert r["컷"][0]["원인코드"] == ["굳음"] and r["걸림"] == 1 and r["영상"] == "clip.mp4"
     print("자체시험 통과")
 
 

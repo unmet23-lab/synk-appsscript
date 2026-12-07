@@ -1836,12 +1836,32 @@
       "language": "mn",
       "timeZone": "Asia/Ulaanbaatar",
       "dailyTimes": [
-        "12:00",
+        "08:00",
+        "13:00",
         "20:00"
       ],
       "dailyFormats": [
-        "이야기",
-        "노래"
+        "손글씨이름",
+        "오팔린실사",
+        "이야기"
+      ],
+      "dailyFormatsFrom": {
+        "손글씨이름": "2026-12-08",
+        "오팔린실사": "2026-12-08"
+      },
+      "dailyHistory": [
+        {
+          "before": "2026-12-08",
+          "dailyTimes": [
+            "12:00",
+            "20:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyTimesFrom": "2026-11-22"
+        }
       ],
       "dailyTimesFrom": "2026-11-22",
       "postRoute": "workspace",
@@ -1864,7 +1884,8 @@
       "websiteStatus": "user-added-mobile-external-link-2026-09-14; public-link-synk-im-verified; stored-http-target-redirected-to-https-synk-im-on-actual-click; website-content-refresh-is-separate; link-set-to-mongolian-page-via-business-suite-profile-edit-2026-10-31-after-user-approved-meta-consent; logged-out-public-profile-confirmed; bio-unchanged",
       "dailyLine": "LAB 몽골",
       "dailyTimes": [
-        "12:00",
+        "08:00",
+        "13:00",
         "20:00"
       ],
       "dailyTimesFrom": "2026-11-13",
@@ -1876,8 +1897,27 @@
       "language": "mn",
       "timeZone": "Asia/Ulaanbaatar",
       "dailyFormats": [
-        "이야기",
-        "노래"
+        "손글씨이름",
+        "오팔린실사",
+        "이야기"
+      ],
+      "dailyFormatsFrom": {
+        "손글씨이름": "2026-12-08",
+        "오팔린실사": "2026-12-08"
+      },
+      "dailyHistory": [
+        {
+          "before": "2026-12-08",
+          "dailyTimes": [
+            "12:00",
+            "20:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyTimesFrom": "2026-11-13"
+        }
       ],
       "postRoute": "meta-business-suite",
       "postRouteVerified": true,
@@ -1901,7 +1941,8 @@
       "profileStatus": "google77-owner-login-confirmed-and-new-bio-79-saved-then-public-profile-reloaded-heading-exact-match-confirmed-2026-09-14; approved-LAB-instagram-copy-with-only-dot-synk-im-suffix-removed-for-80-char-limit; name-handle-photo-existing-videos-unchanged; no-new-posts; native-language-review-incomplete",
       "dailyLine": "LAB 몽골",
       "dailyTimes": [
-        "12:00",
+        "08:00",
+        "13:00",
         "20:00"
       ],
       "dailyTimesFrom": "2026-11-13",
@@ -1911,8 +1952,27 @@
       "language": "mn",
       "timeZone": "Asia/Ulaanbaatar",
       "dailyFormats": [
-        "이야기",
-        "노래"
+        "손글씨이름",
+        "오팔린실사",
+        "이야기"
+      ],
+      "dailyFormatsFrom": {
+        "손글씨이름": "2026-12-08",
+        "오팔린실사": "2026-12-08"
+      },
+      "dailyHistory": [
+        {
+          "before": "2026-12-08",
+          "dailyTimes": [
+            "12:00",
+            "20:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyTimesFrom": "2026-11-13"
+        }
       ],
       "postRoute": "tiktok-studio",
       "postRouteVerified": true,
@@ -2041,7 +2101,8 @@
       "profileStatus": "bio-196-saved-and-full-MN-KR-public-visibility-rechecked-2026-09-14; cover-saved-directly-by-user-and-public-page-reloaded-top-PNG-full-logo-two-MN-lines-one-KR-vision-line-no-clipping-confirmed-2026-09-14; user-authorized-public-system-cover-update-one-observed-separate-from-zero-new-content-posts; native-language-review-incomplete",
       "dailyLine": "LAB 몽골",
       "dailyTimes": [
-        "12:00",
+        "08:00",
+        "13:00",
         "20:00"
       ],
       "dailyTimesFrom": "2026-11-13",
@@ -2053,8 +2114,27 @@
       "language": "mn",
       "timeZone": "Asia/Ulaanbaatar",
       "dailyFormats": [
-        "이야기",
-        "노래"
+        "손글씨이름",
+        "오팔린실사",
+        "이야기"
+      ],
+      "dailyFormatsFrom": {
+        "손글씨이름": "2026-12-08",
+        "오팔린실사": "2026-12-08"
+      },
+      "dailyHistory": [
+        {
+          "before": "2026-12-08",
+          "dailyTimes": [
+            "12:00",
+            "20:00"
+          ],
+          "dailyFormats": [
+            "이야기",
+            "노래"
+          ],
+          "dailyTimesFrom": "2026-11-13"
+        }
       ],
       "postRoute": "meta-business-suite",
       "postRouteVerified": true,
@@ -2740,7 +2820,7 @@
   "loginRoutingAuditedAt": "2026-11-09",
   "labRotation": {
     "설계": "LAB_하루두편_설계_20261110/README.md",
-    "칸": "계정마다 dailyTimes(timeZone의 현지 시각) · dailyFormats — 13:00 이야기 · 21:00 노래(11-10 밤 유호님 — 퀴즈 대신), 텔레그램은 21:00 노래 한 편. 몽골 다섯 계정(11-21부터 유튜브 @synkkorean 포함)은 11-09 결정 시각(한국 13:00 · 21:00 = 울란바토르 12:00 · 20:00) 그대로",
+    "칸": "계정마다 dailyTimes(timeZone의 현지 시각) · dailyFormats — 13:00 이야기 · 21:00 노래(11-10 밤 유호님 — 퀴즈 대신), 텔레그램은 21:00 노래 한 편. 몽골 다섯 계정(11-21부터 유튜브 @synkkorean 포함)은 11-09 결정 시각(한국 13:00 · 21:00 = 울란바토르 12:00 · 20:00) 그대로였고, 12-08부터 몽골 네 계정(인스타 · 페북 · 틱톡 · 유튜브)은 하루 3편 B안(유호님 12-07 확정 — 한국 09:00 손글씨이름 · 14:00 오팔린실사 · 21:00 이야기 = 울란바토르 08:00 · 13:00 · 20:00, 앞 두 칸은 dailyFormatsFrom 2026-12-08부터). 12-08 앞(현지 날짜)의 옛 시간표(울란바토르 12:00 이야기 · 20:00 노래)는 그 계정의 dailyHistory [{before, dailyTimes, dailyFormats, dailyTimesFrom}]에 남겨, 지난 판 · 성과 · 예약이 그날의 칸으로 세어진다(tools/lib/계정시간.js accountOn — 지난 성과가 20:00 칸으로 옮겨지거나 12-07 두 편이 한 칸으로 합쳐지지 않게)",
     "시작": "dailyFrom · dailyTimesFrom이 「미정」이면 그 칸은 시작 전(tools/예약큐.js · tools/돌림표.js가 셈에서 뺀다). 여는 날(현지 날짜)을 적는다. 11-15부터 프로필 · 로그인이 된 계정은 판본과 비축을 기다리지 않고 「첫판」과 함께 연다 — 열린 계정의 빈 칸이 판본 회차의 할 일이 되고, 그 키 판본이 하나라도 검수를 넘기면 첫 판이 달린다(유호님 11-15 「응, 시작해」 · 제작 절차 「LAB 하루 두 편」 8). 처음 적은 「5일치 비축을 건 날을 적는다」는 한 번도 차지 않아 17곳이 닫힌 채 남아 바꿨다",
     "여는법": "나라별 계정은 13:00 이야기 칸부터 연다 — 21:00 노래 칸은 dailyFormatsFrom {\"노래\": 「미정」}으로 닫아 두고 노래 비축(리듬 한국어 준비안)이 차면 날짜를 적는다. 노래 원본은 「돌림」.형식 「노래」로 적고, 차례를 지키는 곡은 「돌림」.연재 {이름, 차례}, 다른 길로 이미 올린 계정은 「돌림」.이미받음에 적는다(tools/돌림표.js 머리말). 여는 차례: 프로필이 차고(publicProfileComplete true) 그 길로 로그인된 계정의 postRouteVerified를 「첫판」으로, dailyFrom을 여는 날로 → 판 하나(첫 판 시험) → 예약 목록 · 공개 뒤 대조 → true. 걸 길은 지금 길(브라우저 — 유호님 11-10 「지금 길로 열어」, 약관 근거는 postRoutePolicy · 게시경로.md)",
     "판본검수": [
