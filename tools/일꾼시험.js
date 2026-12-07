@@ -393,19 +393,77 @@ function 커밋글(폴더, 커밋, rel, env) {
   return String(b.stdout);
 }
 
+/** 격리 사본 안의 npm ci 폴더인가 → 정규화한 「/」 상대 경로(사본 자체는 '.') · 아니면 null(12-07 5차 GA2).
+ *  절대 경로 · 드라이브 경로 · 「..」(역슬래시 포함)를 거르고, package.json이 있는 폴더의 실제 경로(심볼릭 링크 · 정션을 따라간 것)도 사본 안이어야 한다. */
+function 사본안설치경로(폴더, p) {
+  const 사본실제 = fs.realpathSync(폴더);
+  if (p === '.') return '.';
+  if (typeof p !== 'string' || !p || path.isAbsolute(p) || path.win32.isAbsolute(p) || /^[a-zA-Z]:/.test(p)) return null;
+  const 바른 = p.replace(/\\/g, '/');
+  if (바른.startsWith('/') || 바른.split('/').includes('..')) return null;
+  const 안인가 = (상대) => Boolean(상대) && 상대 !== '..' && !상대.startsWith(`..${path.sep}`) && !path.isAbsolute(상대);
+  const 대상 = path.resolve(사본실제, 바른);
+  const 상대 = path.relative(사본실제, 대상);
+  if (!안인가(상대)) return null;
+  if (!fs.existsSync(path.join(대상, 'package.json'))) return null;
+  let 실제;
+  try { 실제 = fs.realpathSync(대상); } catch { return null; }
+  if (!안인가(path.relative(사본실제, 실제))) return null;
+  return 상대.split(path.sep).join('/');
+}
+
+/** conditional-qa가 고른 시험(도는것)을 도는 runner.os 집합(12-07 5차 GA3) — matrix include의 os · route 짝과 등록부(cases.json)의 route로 가른다.
+ *  짝 · 등록을 못 읽거나 모르는 os · route가 있으면 null(전부 설치 — 더 까는 쪽이 안전하다). */
+function 조건부OS목록(yaml, 파일읽기, 도는것) {
+  try {
+    const 항목 = [];
+    for (const 줄 of String(yaml).replace(/\r\n/g, '\n').split('\n')) {
+      const m = 줄.match(/^\s*(-\s+)?(os|route):\s*['"]?([\w.-]+)['"]?\s*$/);
+      if (!m) continue;
+      if (m[1] || !항목.length) 항목.push({});
+      항목[항목.length - 1][m[2]] = m[3];
+    }
+    const OS = (이름) => (/^windows-/.test(이름) ? 'Windows' : /^ubuntu-/.test(이름) ? 'Linux' : /^macos-/.test(이름) ? 'macOS' : null);
+    const 길OS = new Map();
+    for (const x of 항목) {
+      if (!x.os || !x.route) continue;
+      const o = OS(x.os);
+      if (!o) return null;
+      길OS.set(x.route, o);
+    }
+    if (!길OS.size) return null;
+    const 고른 = new Set(도는것);
+    const 길들 = new Set(JSON.parse(String(파일읽기('tools/conditional-qa/cases.json'))).cases.filter((c) => 고른.has(c.file)).map((c) => c.route));
+    if (!길들.size) return null;
+    const 집합 = new Set();
+    for (const 길 of 길들) if (길OS.has(길)) 집합.add(길OS.get(길));
+    return 집합.size ? 집합 : null;
+  } catch { return null; }
+}
+
 /** 워크플로 글에서 npm ci를 하는 폴더 — 주석 줄은 빼고 「(cd <경로> && … npm ci …)」 · 「npm ci … --prefix <경로>」의 <경로>.
- *  묶음(Set)을 주면(wide-tests) 「if [ "$BUNDLE" = "…" ]」 조건(한 줄 · 여러 줄 if … fi 블록)이 그 묶음에 맞을 때만 낸다. $BUNDLE 조건이 없는 줄은 늘 낸다. */
-function 워크플로설치폴더(yaml, 묶음 = null) {
+ *  묶음(Set)을 주면(wide-tests) 「if [ "$BUNDLE" = "…" ]」 조건(한 줄 · 여러 줄 if … fi 블록)이 그 묶음에 맞을 때만 낸다. $BUNDLE 조건이 없는 줄은 늘 낸다.
+ *  os집합(Set)을 주면(conditional-qa) 단계의 「if: runner.os == '…'」가 그 집합과 겹치지 않는 단계의 npm ci는 건너뛴다(12-07 5차 GA3). */
+function 워크플로설치폴더(yaml, 묶음 = null, os집합 = null) {
   const 나옴 = [];
+  let 현재OS = null;  // 지금 단계의 if:에 적힌 runner.os(없으면 null)
   const 조건묶음 = (줄) => { const 이름 = [...줄.matchAll(/"\$BUNDLE"\s*=\s*"([^"]+)"/g)].map((m) => m[1]); return 이름.length ? 이름 : null; };
   const 맞나 = (이름) => !묶음 || !이름 || 이름.some((x) => 묶음.has(x));
   const 쌓임 = [];  // 여러 줄 if 블록의 $BUNDLE 조건(없으면 null)
   for (const 원줄 of String(yaml).replace(/\r\n/g, '\n').split('\n')) {
     const 줄 = 원줄.trim();
     if (!줄 || 줄.startsWith('#')) continue;
+    if (/^-\s+(?:name|uses|run|id|if):/.test(줄)) 현재OS = null;
+    const 조건 = 줄.match(/^(?:-\s+)?if:\s*(.*)$/);
+    if (조건) {
+      const 같음 = [...조건[1].matchAll(/runner\.os\s*==\s*['"](Windows|Linux|macOS)['"]/g)].map((m) => m[1]);
+      현재OS = 같음.length ? 같음 : null;
+      continue;
+    }
     if (/^fi\b/.test(줄)) { 쌓임.pop(); continue; }
     if (/^if\b.*\bthen\s*$/.test(줄)) { 쌓임.push(조건묶음(줄)); continue; }
     if (!/\bnpm\s+ci\b/.test(줄)) continue;
+    if (os집합 && 현재OS && !현재OS.some((o) => os집합.has(o))) continue;
     if (!쌓임.every(맞나)) continue;
     if (/^if\b/.test(줄) && !맞나(조건묶음(줄))) continue;
     for (const m of 줄.matchAll(/\(\s*cd\s+("?)([^\s"&;)]+)\1\s*&&[^)]*\bnpm\s+ci\b/g)) 나옴.push(m[2]);
@@ -437,7 +495,8 @@ function 격리설치폴더(폴더, 커밋, 시험, env = 격리환경()) {
       const { 묶음들 } = require('./ci넓은시험.js');
       묶음 = new Set(Object.entries(묶음들).filter(([, 맞음]) => 도는것.some((t) => 맞음(t))).map(([k]) => k));
     }
-    for (const p of 워크플로설치폴더(yaml, 묶음)) 설치.add(p);
+    const os집합 = 이름 === 'conditional-qa' ? 조건부OS목록(yaml, 파일읽기, 도는것) : null;
+    for (const p of 워크플로설치폴더(yaml, 묶음, os집합)) 설치.add(p);
   }
   // 정적 import를 따라 꾸러미 폴더를 찾는다(예: experiences/racing/… 시험이 packages/atlas/src를 불러오면 packages/atlas)
   let 찾기 = null;
@@ -456,7 +515,8 @@ function 격리설치폴더(폴더, 커밋, 시험, env = 격리환경()) {
     }
   }
   if (고른.some((t) => path.posix.basename(t) === 'hermes-synk-validation-data.test.cjs')) 설치.add('영상');
-  const 남김 = [...설치].filter((p) => p !== '.' && !p.split('/').includes('..') && fs.existsSync(path.join(폴더, p, 'package.json'))).sort();
+  // 사본 밖(「..\」 · 절대 경로 · 링크)을 가리키는 폴더는 버린다 — npm ci가 사본 밖 node_modules를 지우지 않게(12-07 5차 GA2)
+  const 남김 = [...설치].filter((p) => p !== '.').map((p) => 사본안설치경로(폴더, p)).filter((p) => p && p !== '.').sort();
   return ['.', ...new Set(남김)];
 }
 
@@ -508,8 +568,12 @@ function 격리사본맞추기(사본, root, 커밋, 시험) {
   // 의존성 — 고른 시험을 도는 CI 워크플로의 npm ci 규칙 + 정적 import가 닿는 꾸러미(격리설치폴더), 잠금 파일이 바뀌었을 때만 npm ci(사본을 다시 쓰는 재시도는 건너뛴다)
   const 설치 = 격리설치폴더(폴더, 커밋, 시험, env);
   let 꾸러미있음 = false;
+  const 사본실제 = fs.realpathSync(폴더);
   for (const 상대 of 설치) {
-    const cwd = path.join(폴더, 상대);
+    // 이중 잠금 — 사본 밖에서는 npm ci를 돌리지 않는다(12-07 5차 GA2)
+    const 안 = 사본안설치경로(폴더, 상대);
+    if (!안) throw Error(`격리 시험 설치 폴더 ${상대}가 사본 밖이거나 꾸러미가 아니다`);
+    const cwd = 안 === '.' ? 사본실제 : path.join(사본실제, 안);
     const 패키지 = path.join(cwd, 'package.json'), 잠금 = path.join(cwd, 'package-lock.json');
     if (!fs.existsSync(패키지)) continue;
     꾸러미있음 = true;
@@ -588,4 +652,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 
-module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더 };
+module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로 };

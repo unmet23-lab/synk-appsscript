@@ -40,7 +40,10 @@ const 흐름들 = Object.freeze([
         .flatMap((m) => [...m[0].matchAll(/(?<![\w./-])tests\/[^\s'"`|;&()]+\.test\.[cm]?js(?![\w.-])/g)].map((x) => x[0])))];
       if (!무늬.length) throw new Error('node --test 줄에서 시험 파일을 못 찾았다');
       const 식들 = 무늬.map(무늬식);
-      return (p) => 식들.some((식) => 식.test(p));
+      const 도나 = (p) => 식들.some((식) => 식.test(p));
+      // 글로브(*) 없이 경로를 직접 적은 시험 — 지워져도 CI가 그 경로를 돌려 실패한다(12-07 5차 GA1)
+      도나.직접 = new Set(무늬.filter((m) => !m.includes('*')));
+      return 도나;
     },
   },
   {
@@ -67,7 +70,9 @@ const 흐름들 = Object.freeze([
         : fs.readFileSync(path.join(root, 'tools', 'conditional-qa', 'cases.json'), 'utf8');
       const 등록 = JSON.parse(String(글));
       const 파일 = new Set(등록.cases.filter((c) => 길.includes(c.route)).map((c) => c.file));
-      return (p) => 파일.has(p);
+      const 도나 = (p) => 파일.has(p);
+      도나.직접 = 파일;  // 등록부에 경로를 직접 적었다(12-07 5차 GA1)
+      return 도나;
     },
   },
 ].map((x) => Object.freeze({ ...x, 파일: 흐름글자리(x.이름) })));
@@ -271,6 +276,12 @@ function 희소판정({ root, 읽음 = {}, 인자 = {}, 직접읽음 = null, 커
         for (const t of 낡은) 도는오래됨.add(t);
         못봄.push(`${흐름.이름}: 다시 쌓은 커밋에서 시험·의존 파일이 바뀌어 시험 ${낡은.length}개(${낡은.slice(0, 2).join(', ')}${낡은.length > 2 ? ' …' : ''})의 읽기를 못 봤다`);
       }
+      // 올릴 커밋에서 지웠는데 워크플로 · 등록부에는 경로가 직접 남은 시험 — CI에서 그 경로를 못 찾아 실패한다(12-07 5차 GA1)
+      if (커밋파일 && 도나.직접 && 도나.직접.size) {
+        const 후보시험 = [...new Set([...오래됨, ...모름, ...로컬모름, ...시험들])];
+        const 빠진시험 = 후보시험.filter((t) => 도나.직접.has(t) && !커밋파일.has(t)).sort();
+        for (const t of 빠진시험) 걸림.push({ 흐름: 흐름.이름, 흐름파일: 흐름.파일, 시험: t, 파일들: [t], 시험없음: true });
+      }
       const 판 = 시험들.filter(도나).map((t) => [t, [...new Set([...(읽음[t] || []), ...(흐름.자식명령 ? 인자[t] || [] : [])])]]);
       if (!판.length) continue;
       const 내려옴 = CI에내려오나({ root, 흐름글: String(yaml), 파일들: 판.flatMap(([, 파일들]) => 파일들) });
@@ -292,6 +303,7 @@ function 희소판정({ root, 읽음 = {}, 인자 = {}, 직접읽음 = null, 커
 /** 걸림 하나를 사람이 읽는 한 줄로 — 무엇을 어디에 더하거나 빼면 되는지까지. */
 function 걸림글(x) {
   const 보기 = x.파일들.slice(0, 3).join(', ') + (x.파일들.length > 3 ? ` 외 ${x.파일들.length - 3}개` : '');
+  if (x.시험없음) return `${x.시험}가 ${x.흐름} CI에 직접 적혀 있는데 올릴 커밋에서 지워졌다 — ${x.흐름파일}에서도 빼거나 시험 파일을 되살려라`;
   if (x.커밋없음) return `${x.시험}가 올릴 커밋에 없는 파일을 읽는다(${보기}) — 이 파일도 함께 올리거나 시험이 읽지 않게 하라`;
   return `${x.시험}가 ${x.흐름} CI의 희소 체크아웃이 받지 않는 파일을 읽는다(${보기}) — ${x.흐름파일}의 sparse-checkout 예외 줄에 더하거나 시험이 읽지 않게 하라`;
 }
