@@ -76,6 +76,28 @@
       "원고": "게시/판본/TW/원고_youtube.json",
       "AI표시": false,
       "지문": "6dd5d1f9ecad54b22aad30a6db3de91c1a9db45591cedde8551e57dacd727d77"
+    },
+    {
+      "계정": "lab-np-facebook",
+      "파일": "게시/판본/NP/video.mp4",
+      "시각": "2026-12-11T13:00:00+05:45",
+      "언어": "ne",
+      "돌림": true,
+      "표지": "게시/판본/NP/cover.png",
+      "원고": "게시/판본/NP/원고_facebook.json",
+      "AI표시": false,
+      "지문": "0c9181c0bd22f310ba7790de3e3d8593a5b5f7b4758014e5ae852755621b6a0a"
+    },
+    {
+      "계정": "lab-br-youtube",
+      "파일": "게시/판본/BR/video.mp4",
+      "시각": "2026-12-12T13:00:00-03:00",
+      "언어": "pt-BR",
+      "돌림": true,
+      "표지": "게시/판본/BR/cover.png",
+      "원고": "게시/판본/BR/원고_youtube.json",
+      "AI표시": false,
+      "지문": "92868c731454d9ee7dfadc9699ff5cff3c0b7c243d1913aef0e1286ad55b0467"
     }
   ],
   "미룰편": [],
