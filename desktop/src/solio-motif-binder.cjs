@@ -473,7 +473,7 @@ async function mutateHostConfig(hostId, transformFn, envOpts = {}) {
       };
     });
   } catch (err) {
-    // CB3: 내부 영문 오류나 파일 경로(C:\Users\...)를 절대 사용자 메시지에 노출하지 않는다!
+    // CB3: 내부 영문 오류나 로컬 절대 경로를 절대 사용자 메시지에 노출하지 않는다!
     const code = err?.code || 'BIND_FAILED';
     const messageMap = {
       INVALID_CONFIG: '외부 AI 설정 파일 형식이 손상되어 안전하게 중단했습니다.',
