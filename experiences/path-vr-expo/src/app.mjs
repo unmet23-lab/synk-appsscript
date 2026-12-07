@@ -1,15 +1,21 @@
-// SYNK PATH hotel front cinema pilot: see, listen and speak. Text stays minimal; the film leads.
+// SYNK PATH hotel front cinema shift: see, listen and speak with three live-action guests.
+// Text stays minimal; the film leads. Pressure is felt (a hairline, a sigh on film), not counted.
 import { createCinemaState } from './cinema_state.mjs';
 import { createCinemaStage } from './cinema_stage.mjs';
 import { createVoiceMic } from './voice_mic.mjs';
 import { createVrSfx } from './sfx_vr.mjs';
 import {
-  VOICE_STATUS,
+  PULSE_AT,
   VOICE_STUCK,
   captionText,
   currentPropAction,
+  debriefView,
+  guestToast,
+  progressDots,
   roomLabel,
   shortcutProp,
+  tensionLevel,
+  voiceStatusText,
   xrPanelSpec
 } from './cinema_ui.mjs';
 
@@ -17,6 +23,9 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const FAST = params.get('fast') === '1';
 const NO_VIDEO = FAST || params.get('novideo') === '1';
+const PATIENCE_TICK_MS = 400;
+const PHONE_FIRST_MS = 4000;
+const PHONE_EVERY_MS = 11000;
 
 async function boot() {
   const pilot = await (await fetch('data/cinema_pilot.json', { cache: 'no-cache' })).json();
@@ -30,11 +39,18 @@ async function boot() {
     muted: false,
     playingClip: null,
     lastPhase: null,
+    lastSnap: null,
     activeProp: null,
     hintTimer: 0,
+    toastTimer: 0,
     voiceListening: false,
     voiceBusy: '',
-    voiceCode: null
+    voiceCode: null,
+    voiceToken: 0,
+    activeVoiceToken: 0,
+    voicePhase: null,
+    pulsed: {},
+    phoneAt: 0
   };
 
   let stage = null;
@@ -58,14 +74,15 @@ async function boot() {
   const voice = createVoiceMic({
     onLevel: (lvl) => $('voice-dock').style.setProperty('--lvl', lvl.toFixed(3)),
     onPartial: (text) => {
+      if (!ui.activeVoiceToken || state.snapshot().phase !== ui.voicePhase) return;
       $('voice-live').textContent = text;
       if (stage) syncXrPanel(state.snapshot());
     },
     onModel: (status) => {
       // A recording that waited for the model is now being recognised.
       if (status === 'ready' && ui.voiceCode === 'model-loading') ui.voiceCode = null;
-      if (state.snapshot().phase === 'guest_voice') {
-        renderVoice();
+      if (state.snapshot().voiceKind) {
+        renderVoice(state.snapshot());
         syncXrPanel(state.snapshot());
       }
     },
@@ -79,6 +96,16 @@ async function boot() {
     el.classList.toggle('show', Boolean(text));
     clearTimeout(ui.hintTimer);
     if (text) ui.hintTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  function toast(text, { badge = true } = {}) {
+    const el = $('badge-toast');
+    el.textContent = text;
+    el.classList.toggle('plain', !badge);
+    el.classList.add('show');
+    clearTimeout(ui.toastTimer);
+    ui.toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    if (badge) sfx.playBadge();
   }
 
   function syncCaption(snap = state.snapshot()) {
@@ -104,10 +131,11 @@ async function boot() {
 
   // ---------- render ----------
   function render(snap = state.snapshot()) {
+    const prev = ui.lastSnap;
     const phaseChanged = snap.phase !== ui.lastPhase;
-    document.body.className = `phase-${snap.phase.replace(/_/g, '-')}${ui.voiceListening ? ' voice-on' : ''}`;
+    document.body.className = `phase-${snap.phase.replace(/_/g, '-')}${ui.voiceListening ? ' voice-on' : ''}${snap.voiceKind ? ' dock-on' : ''}`;
 
-    // Film: play only when the phase asks for a different clip.
+    // Film: play only when the phase (or an interruption) asks for a different clip.
     if (snap.clip !== ui.playingClip) {
       ui.playingClip = snap.clip;
       if (snap.clip) stage.playClip(snap.clip, { onEnded: handleClipEnded, onProgress: handleClipProgress });
@@ -122,9 +150,11 @@ async function boot() {
     }
     stage.setInteractiveProps(snap.interactiveProps);
     renderPropAction(snap);
+    renderDots(snap);
+    renderMode(snap);
 
     $('title-bar').classList.toggle('hidden', snap.phase !== 'title');
-    $('passport-slip').classList.toggle('hidden', !(snap.phase === 'guest_passport' && snap.passportOpen));
+    renderIdCard(snap);
 
     const pms = $('pms-panel');
     const pmsWasHidden = pms.classList.contains('hidden');
@@ -134,29 +164,34 @@ async function boot() {
       if (pmsWasHidden) requestAnimationFrame(() => placeNear(pms, 'pms', 'right'));
     }
 
-    const voiceOn = snap.phase === 'guest_voice';
+    const voiceOn = Boolean(snap.voiceKind);
     $('voice-dock').classList.toggle('hidden', !voiceOn);
     if (voiceOn && phaseChanged) {
       $('voice-live').textContent = '';
       ui.voiceCode = null;
     }
-    if (voiceOn) renderVoice();
-    if (!voiceOn && ui.voiceListening) {
+    if (voiceOn) renderVoice(snap);
+    if (!voiceOn && (ui.voiceListening || ui.voiceBusy || ui.activeVoiceToken)) {
+      ui.activeVoiceToken = 0;
+      ui.voicePhase = null;
       ui.voiceListening = false;
+      ui.voiceBusy = '';
       void voice.cancel();
     }
 
     const done = snap.phase === 'complete';
     $('complete-card').classList.toggle('hidden', !done);
-    if (done) {
-      $('done-room').textContent = `${snap.assignedRoom || '802'}호`;
-      $('done-method').textContent = snap.method === 'voice' ? pilot.complete.methodVoice : pilot.complete.methodKey;
-      $('done-quote').textContent = snap.voiceText ? `“${snap.voiceText}”` : '';
-      $('done-quote-row').classList.toggle('hidden', !snap.voiceText);
-    }
+    if (done && phaseChanged) renderDebrief();
 
-    if (phaseChanged && snap.phase === 'guest_happy') sfx.playSuccess();
+    if (phaseChanged) {
+      if (snap.step === 'end' && !snap.phase.endsWith('_cold')) sfx.playSuccess();
+      if (snap.step !== prev?.step || snap.guestId !== prev?.guestId) stage.setTension(0);
+    }
+    const t = prev ? guestToast(prev, snap, pilot) : null;
+    if (t) toast(t.text, { badge: t.badge });
+
     ui.lastPhase = snap.phase;
+    ui.lastSnap = snap;
     syncXrPanel(snap);
   }
 
@@ -168,8 +203,64 @@ async function boot() {
     btn.dataset.prop = action ? action.id : '';
   }
 
-  // Buttons are made once and then only updated, so keyboard focus survives a wrong pick.
+  function renderDots(snap) {
+    const box = $('shift-dots');
+    const dots = progressDots(snap);
+    box.classList.toggle('hidden', !dots);
+    const sr = $('shift-dots-text');
+    if (!dots) {
+      if (sr.textContent) sr.textContent = '';
+      return;
+    }
+    const text = `손님 ${dots.label}`;
+    if (sr.textContent !== text) sr.textContent = text;
+    box.querySelectorAll('.dot').forEach((d, i) => {
+      d.classList.toggle('is-done', i < dots.done);
+      d.classList.toggle('is-now', i === dots.current - 1 && i >= dots.done);
+    });
+  }
+
+  function renderMode(snap) {
+    document.querySelectorAll('.mode-opt').forEach((b) => b.setAttribute('aria-checked', b.dataset.mode === snap.mode ? 'true' : 'false'));
+  }
+
+  function renderIdCard(snap) {
+    const slip = $('passport-slip');
+    const show = snap.step === 'id' && snap.idOpen && Boolean(snap.idCard);
+    slip.classList.toggle('hidden', !show);
+    if (!show) return;
+    const card = snap.idCard;
+    if (slip.dataset.guest === snap.guestId) return;
+    slip.dataset.guest = snap.guestId;
+    $('slip-tag').textContent = card.tag;
+    $('slip-title').textContent = card.title;
+    slip.setAttribute('aria-label', card.title);
+    const rows = $('slip-rows');
+    rows.textContent = '';
+    for (const [k, v] of card.rows) {
+      const row = document.createElement('div');
+      const dt = document.createElement('dt');
+      const dd = document.createElement('dd');
+      dt.textContent = k;
+      dd.textContent = v;
+      if (k === '여권 번호') dd.className = 'mono';
+      row.append(dt, dd);
+      rows.append(row);
+    }
+  }
+
+  // A new guest brings a new room list; within one guest the buttons are never rebuilt.
+  function clearPmsFor(guestId) {
+    const box = $('pms-rooms');
+    if (box.dataset.guest === guestId) return;
+    box.replaceChildren();
+    $('pms-perks').replaceChildren();
+    box.dataset.guest = guestId;
+  }
+
+  // Buttons are made once per guest and then only updated, so keyboard focus survives a wrong pick.
   function renderRooms(snap) {
+    clearPmsFor(snap.guestId);
     const box = $('pms-rooms');
     for (const r of snap.rooms) {
       let b = box.querySelector(`[data-room="${r.no}"]`);
@@ -185,18 +276,34 @@ async function boot() {
         b.addEventListener('click', () => pickRoom(r.no));
         box.append(b);
       }
-      b.className = `room-btn${r.selectable ? '' : ' is-busy'}${snap.roomHint?.no === r.no ? ' is-wrong' : ''}`;
+      b.className = `room-btn${r.selectable ? '' : ' is-busy'}${snap.roomHint?.no === r.no && !snap.roomHint?.perk ? ' is-wrong' : ''}`;
       b.querySelector('.room-no').textContent = r.no;
       b.querySelector('.room-state').textContent = [r.status, r.note].filter(Boolean).join(' ');
       b.setAttribute('aria-label', roomLabel(r));
       if (snap.roomHint?.no === r.no) b.setAttribute('aria-describedby', 'pms-hint');
       else b.removeAttribute('aria-describedby');
     }
+    const perks = $('pms-perks');
+    perks.classList.toggle('hidden', !snap.perkOptions.length);
+    for (const p of snap.perkOptions) {
+      let c = perks.querySelector(`[data-perk="${p.id}"]`);
+      if (!c) {
+        c = document.createElement('button');
+        c.type = 'button';
+        c.className = 'perk-chip';
+        c.dataset.perk = p.id;
+        c.textContent = p.label;
+        c.addEventListener('click', () => togglePerk(p.id));
+        perks.append(c);
+      }
+      c.setAttribute('aria-pressed', p.on ? 'true' : 'false');
+    }
     $('pms-hint').textContent = snap.roomHint?.text || '';
   }
 
-  function renderVoice() {
-    $('voice-prompt').textContent = pilot.voice.prompt;
+  function renderVoice(snap) {
+    $('voice-prompt').textContent = snap.voicePrompt;
+    $('btn-voice-skip').textContent = snap.voiceSkipLabel;
     const orb = $('voice-orb');
     const label = ui.voiceBusy === 'starting'
       ? '마이크 여는 중'
@@ -209,10 +316,98 @@ async function boot() {
     orb.setAttribute('aria-label', label);
     orb.disabled = Boolean(ui.voiceBusy);
     $('voice-label').textContent = label;
-    const code = ui.voiceCode;
-    $('voice-status').textContent = code ? VOICE_STATUS[code] || '' : '';
-    $('btn-voice-skip').classList.toggle('emphasis', VOICE_STUCK.includes(code));
+    $('voice-status').textContent = voiceStatusText(ui.voiceCode, snap);
+    $('btn-voice-skip').classList.toggle('emphasis', VOICE_STUCK.includes(ui.voiceCode));
   }
+
+  function renderDebrief() {
+    const view = debriefView(state.buildDebrief(), pilot);
+    $('done-mode').textContent = view.modeLabel;
+    $('done-title').textContent = view.title;
+    $('done-total').textContent = view.total ? `근무 시간 ${view.total}` : '';
+    const badges = $('done-badges');
+    badges.textContent = '';
+    for (const label of view.badges) {
+      const chip = document.createElement('span');
+      chip.className = 'badge-chip';
+      chip.textContent = label;
+      badges.append(chip);
+    }
+    const list = $('done-guests');
+    list.textContent = '';
+    for (const g of view.guests) {
+      const card = document.createElement('article');
+      card.className = 'guest-card';
+      const head = document.createElement('div');
+      head.className = 'guest-card-head';
+      const name = document.createElement('span');
+      name.className = 'guest-name';
+      name.textContent = `${g.name} 님`;
+      const reaction = document.createElement('span');
+      reaction.className = 'guest-reaction';
+      reaction.textContent = g.reaction;
+      head.append(name, reaction);
+      const meta = document.createElement('div');
+      meta.className = 'guest-meta';
+      for (const part of [g.room, g.perks, g.time, g.method]) {
+        if (!part) continue;
+        const span = document.createElement('span');
+        span.textContent = part;
+        meta.append(span);
+      }
+      card.append(head, meta);
+      for (const line of g.spoken) {
+        const said = document.createElement('p');
+        said.className = 'guest-said';
+        said.textContent = `“${line}”`;
+        card.append(said);
+      }
+      const tip = document.createElement('p');
+      tip.className = 'guest-tip';
+      tip.textContent = g.tip;
+      card.append(tip);
+      list.append(card);
+    }
+    const altBtn = $('btn-replay-rush');
+    altBtn.textContent = view.altModeLabel;
+    altBtn.dataset.mode = view.altMode;
+    altBtn.classList.remove('hidden');
+    $('complete-card').scrollTop = 0;
+  }
+
+  // ---------- patience, pressure and the lobby phone ----------
+  function patienceTick() {
+    const snap = state.snapshot();
+    const p = state.patience();
+    const level = p.waiting ? tensionLevel(p.ratio) : 0;
+    const edge = $('tension-edge');
+    edge.classList.toggle('on', level > 0);
+    edge.style.setProperty('--tension', level.toFixed(2));
+    stage.setTension(level * 0.8);
+    const speakingNow = Boolean(ui.voiceListening || ui.voiceBusy);
+    if (!p.waiting || speakingNow) return;
+    const key = `${snap.guestId}:${snap.impatientCount}`;
+    if (p.ratio >= PULSE_AT && !ui.pulsed[key]) {
+      ui.pulsed[key] = true;
+      sfx.playTensionPulse();
+    }
+    if (p.ratio >= 1) {
+      const res = state.triggerImpatience();
+      if (res.ok) render(res.snapshot);
+    }
+    const mode = pilot.modes?.[snap.mode];
+    if (mode?.phone && (mode.phoneGuests || []).includes(snap.guestId)) {
+      const nowMs = Date.now();
+      if (!ui.phoneAt) ui.phoneAt = nowMs + PHONE_FIRST_MS;
+      if (nowMs >= ui.phoneAt) {
+        sfx.playPhoneSoft();
+        ui.phoneAt = nowMs + PHONE_EVERY_MS;
+      }
+    } else {
+      ui.phoneAt = 0;
+    }
+  }
+  setInterval(patienceTick, PATIENCE_TICK_MS);
 
   // ---------- events from the stage ----------
   function handleClipEnded(clip) {
@@ -239,9 +434,10 @@ async function boot() {
     const res = state.triggerProp(id);
     if (res.sound === 'bell') sfx.playBell();
     else if (res.sound === 'encode') sfx.playEncode();
-    else if (res.opened === 'passport') sfx.playPassport();
+    else if (res.opened === 'passport' || res.opened === 'vip') sfx.playPassport();
     else if (res.ok) sfx.playTap();
     if (res.hint === 'passport') hint('여권을 먼저 확인해 주세요');
+    if (res.hint === 'vip') hint('단골 카드를 먼저 확인해 주세요');
     if (res.ok || res.sound) render(res.snapshot);
   }
 
@@ -252,32 +448,45 @@ async function boot() {
     render(res.snapshot);
   }
 
+  function togglePerk(perkId) {
+    const res = state.togglePerk(perkId);
+    if (res.ok) sfx.playTap();
+    render(res.snapshot);
+    return res;
+  }
+
   function confirmPassport() {
-    const res = state.confirmPassport();
+    const res = state.confirmId();
     if (res.ok) sfx.playTap();
     render(res.snapshot);
   }
 
   // ---------- voice ----------
   async function toggleVoice() {
-    if (state.snapshot().phase !== 'guest_voice' || ui.voiceBusy) return;
+    if (!state.snapshot().voiceKind || ui.voiceBusy) return;
     if (ui.voiceListening) {
       ui.voiceBusy = 'processing';
-      renderVoice();
+      renderVoice(state.snapshot());
       await voice.stop('user');
       return;
     }
+    const phase = state.snapshot().phase;
+    const tok = ++ui.voiceToken;
+    ui.activeVoiceToken = tok;
+    ui.voicePhase = phase;
     ui.voiceBusy = 'starting';
     ui.voiceCode = null;
     $('voice-live').textContent = '';
-    renderVoice();
+    renderVoice(state.snapshot());
     const res = await voice.start();
-    ui.voiceBusy = '';
-    if (state.snapshot().phase !== 'guest_voice') {
+    if (ui.activeVoiceToken !== tok || state.snapshot().phase !== phase) {
       if (res.ok) void voice.cancel();
       return;
     }
+    ui.voiceBusy = '';
     if (!res.ok) {
+      ui.activeVoiceToken = 0;
+      ui.voicePhase = null;
       ui.voiceCode = res.code === 'cancelled' ? null : res.code;
       ui.voiceListening = false;
     } else {
@@ -287,10 +496,13 @@ async function boot() {
     render();
   }
 
-  function handleVoiceFinal(result) {
+  function handleVoiceFinal(result, { direct = false } = {}) {
+    const stale = !direct && (!ui.activeVoiceToken || state.snapshot().phase !== ui.voicePhase);
     ui.voiceListening = false;
     ui.voiceBusy = '';
-    if (state.snapshot().phase !== 'guest_voice') return;
+    ui.activeVoiceToken = 0;
+    ui.voicePhase = null;
+    if (stale || !state.snapshot().voiceKind) return;
     const text = result?.text || '';
     if (!text) {
       ui.voiceCode = result?.code === 'model-loading' || result?.code === 'model-failed' ? result.code : 'empty';
@@ -304,7 +516,11 @@ async function boot() {
   }
 
   function skipVoice() {
-    if (ui.voiceListening) void voice.cancel();
+    if (ui.voiceListening || ui.voiceBusy || ui.activeVoiceToken) {
+      ui.activeVoiceToken = 0;
+      ui.voicePhase = null;
+      void voice.cancel();
+    }
     ui.voiceListening = false;
     ui.voiceBusy = '';
     sfx.playTap();
@@ -312,24 +528,42 @@ async function boot() {
   }
 
   // ---------- start / replay ----------
+  function setMode(mode) {
+    const res = state.setMode(mode);
+    if (res.ok) sfx.playTap();
+    render(res.snapshot);
+    return res.ok;
+  }
+
   function start() {
     sfx.playTap();
     sfx.startAmbience();
+    ui.pulsed = {};
+    ui.phoneAt = 0;
     const res = state.start();
     render(res.snapshot);
     // Load the speech model quietly while the manager speaks.
     setTimeout(() => { void voice.warmup(); }, 600);
   }
 
-  function replay() {
-    if (ui.voiceListening) void voice.cancel();
+  function replay(mode) {
+    if (ui.voiceListening || ui.voiceBusy || ui.activeVoiceToken) {
+      ui.activeVoiceToken = 0;
+      ui.voicePhase = null;
+      void voice.cancel();
+    }
     ui.voiceListening = false;
     ui.voiceBusy = '';
     ui.voiceCode = null;
     ui.playingClip = null;
+    ui.lastSnap = null;
+    clearTimeout(ui.toastTimer);
+    $('badge-toast').classList.remove('show');
+    $('passport-slip').dataset.guest = '';
     stage.stopVideo();
+    stage.setTension(0);
     stage.lookYaw(0);
-    state.reset();
+    state.reset(typeof mode === 'string' ? mode : undefined);
     start();
   }
 
@@ -337,6 +571,7 @@ async function boot() {
   function syncXrPanel(snap) {
     stage.setXrPanel(xrPanelSpec(snap, {
       pilot,
+      debrief: snap.phase === 'complete' ? state.buildDebrief() : null,
       voiceListening: ui.voiceListening,
       voiceLive: $('voice-live').textContent,
       voiceCode: ui.voiceCode
@@ -345,11 +580,16 @@ async function boot() {
 
   function handleXrAction(id) {
     if (id === 'start') start();
+    else if (id === 'mode-standard') setMode('standard');
+    else if (id === 'mode-rush') setMode('rush');
     else if (id === 'passport-ok') confirmPassport();
     else if (id.startsWith('room-')) pickRoom(id.slice(5));
+    else if (id.startsWith('perk-')) togglePerk(id.slice(5));
     else if (id === 'voice') void toggleVoice();
     else if (id === 'voice-skip') skipVoice();
     else if (id === 'replay') replay();
+    else if (id === 'replay-rush') replay('rush');
+    else if (id === 'replay-standard') replay('standard');
   }
 
   // ---------- controls ----------
@@ -375,7 +615,23 @@ async function boot() {
   const stepLook = (dir) => stage.nudgeStep(dir);
 
   $('btn-start').addEventListener('click', start);
-  $('btn-replay').addEventListener('click', replay);
+  const modeBtns = [...document.querySelectorAll('.mode-opt')];
+  modeBtns.forEach((b, idx) => {
+    b.addEventListener('click', () => setMode(b.dataset.mode));
+    b.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+      const next = modeBtns[(idx + step + modeBtns.length) % modeBtns.length];
+      if (next) {
+        setMode(next.dataset.mode);
+        next.focus();
+      }
+    });
+  });
+  $('btn-replay').addEventListener('click', () => replay());
+  $('btn-replay-rush').addEventListener('click', () => replay($('btn-replay-rush').dataset.mode || 'rush'));
   $('btn-cc').addEventListener('click', () => setCaptions(!ui.captions));
   $('btn-sound').addEventListener('click', () => setMuted(!ui.muted));
   $('btn-vr').addEventListener('click', () => {
@@ -404,12 +660,6 @@ async function boot() {
     if (!$('pms-panel').classList.contains('hidden')) placeNear($('pms-panel'), 'pms', 'right');
   });
 
-  const g = pilot.guest;
-  $('pp-name').textContent = `${g.name}  ${g.nameLatin}`;
-  $('pp-nation').textContent = g.nationality;
-  $('pp-no').textContent = g.passportNo;
-  $('pp-request').textContent = g.request;
-
   render();
 
   // Debug handle for automated browser checks.
@@ -418,10 +668,19 @@ async function boot() {
     fast: FAST,
     state: () => state.snapshot(),
     stage: () => stage.getDebugState(),
-    getDebugState: () => ({ state: state.snapshot(), stage: stage.getDebugState(), ui: { ...ui, voiceModel: voice.modelStatus } }),
+    getDebugState: () => ({ state: state.snapshot(), stage: stage.getDebugState(), ui: { ...ui, lastSnap: undefined, voiceModel: voice.modelStatus } }),
     start,
     replay,
     reset: replay,
+    setMode,
+    triggerImpatience: () => {
+      const res = state.triggerImpatience();
+      if (res.ok) render(res.snapshot);
+      return res.ok;
+    },
+    toggleVipPerk: (perk) => togglePerk(perk).ok,
+    patience: () => state.patience(),
+    buildDebrief: () => state.buildDebrief(),
     triggerProp: (id) => stage.triggerProp(id),
     lookYaw: (deg) => stage.lookYaw(deg),
     nudgeYaw: (deg) => stage.nudgeYaw(deg),
@@ -430,7 +689,7 @@ async function boot() {
     endClip: (key) => handleClipEnded(key || state.snapshot().clip),
     confirmPassport,
     selectRoom: pickRoom,
-    submitVoice: (text) => handleVoiceFinal({ text: String(text || ''), code: null }),
+    submitVoice: (text) => handleVoiceFinal({ text: String(text || ''), code: null }, { direct: true }),
     skipVoice,
     setCaptions,
     setMuted,

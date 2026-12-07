@@ -26,6 +26,7 @@
   --glass: rgba(20, 16, 12, 0.62);
   --glass-strong: rgba(16, 12, 9, 0.8);
   --hair: rgba(232, 198, 128, 0.28);
+  --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
 
@@ -68,8 +69,14 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
   top: 16px;
   right: 16px;
   display: flex;
+  align-items: center;
   gap: 8px;
   z-index: 30;
+}
+.top-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .mini {
   height: 34px;
@@ -201,7 +208,9 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
   z-index: 15;
   pointer-events: none;
 }
-body.voice-on .caption, body.phase-complete .caption, body.phase-title .caption { display: none; }
+body.phase-complete .caption, body.phase-title .caption { display: none; }
+/* A guest who speaks up while the voice dock is open: the line sits above the dock, never on it. */
+body.dock-on .caption { bottom: calc(236px + var(--safe-b)); }
 
 /* ---------- shared glass ---------- */
 .glass-bar, .glass-card {
@@ -254,7 +263,30 @@ body.voice-on .caption, body.phase-complete .caption, body.phase-title .caption 
   row-gap: 10px;
 }
 .title-copy { grid-area: copy; min-width: 0; }
-.title-bar .btn-gold { grid-area: btn; }
+.title-actions { grid-area: btn; display: flex; align-items: center; gap: 12px; }
+
+/* Two quiet options next to the start button. */
+.mode-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--hair);
+  background: rgba(10, 8, 6, 0.55);
+}
+.mode-opt {
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 13px;
+  background: transparent;
+  color: #d9cfbf;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.mode-opt:hover { color: var(--ink); }
+.mode-opt[aria-checked='true'] { background: rgba(232, 198, 128, 0.18); color: #f3d79d; box-shadow: inset 0 0 0 1px rgba(232, 198, 128, 0.45); }
 .title-bar .notice { grid-area: notice; text-align: center; padding-top: 8px; border-top: 1px solid rgba(232, 198, 128, 0.12); }
 .kicker { font: 700 11px/1 'InterTight', sans-serif; letter-spacing: 0.32em; color: var(--gold); }
 .title-bar h1 { margin: 6px 0 4px; font-size: clamp(22px, 2.4vw, 30px); font-weight: 800; letter-spacing: -0.02em; }
@@ -428,21 +460,138 @@ body.voice-on .caption, body.phase-complete .caption, body.phase-title .caption 
   font-size: 13.5px;
 }
 
-/* ---------- complete card ---------- */
+/* ---------- shift progress dots (top right, beside the controls) ---------- */
+.shift-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 17px;
+  background: rgba(14, 11, 8, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.shift-dots .dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(246, 239, 226, 0.28); transition: background 0.3s, transform 0.3s; }
+.shift-dots .dot.is-done { background: rgba(232, 198, 128, 0.62); }
+.shift-dots .dot.is-now { background: var(--gold); transform: scale(1.35); box-shadow: 0 0 8px rgba(232, 198, 128, 0.7); }
+
+/* ---------- 2px waiting pressure hairline ---------- */
+.tension-edge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 35;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--gold) 18%, #e9a24a 50%, var(--gold) 82%, transparent);
+  transition: opacity 0.8s ease;
+}
+.tension-edge.on { animation: tension-breathe 2.4s ease-in-out infinite; }
+@keyframes tension-breathe {
+  0%, 100% { opacity: calc(0.25 + var(--tension, 0) * 0.35); }
+  50% { opacity: calc(0.45 + var(--tension, 0) * 0.55); }
+}
+
+/* ---------- badge toast ---------- */
+.badge-toast {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translate(-50%, -6px);
+  z-index: 34;
+  padding: 9px 18px 9px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 198, 128, 0.5);
+  background: linear-gradient(180deg, rgba(40, 31, 20, 0.9), rgba(16, 12, 9, 0.92));
+  color: #f3d79d;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.badge-toast::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px var(--gold); vertical-align: 1px; }
+.badge-toast.plain { color: var(--ink); border-color: var(--hair); }
+.badge-toast.plain::before { background: rgba(246, 239, 226, 0.6); box-shadow: none; }
+.badge-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- VIP perk chips under the rooms ---------- */
+.pms-perks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(232, 198, 128, 0.14); }
+.perk-chip {
+  border: 1px solid rgba(232, 198, 128, 0.32);
+  border-radius: 999px;
+  padding: 7px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #d9cfbf;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.perk-chip::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; border: 1.5px solid currentColor; vertical-align: -1px; }
+.perk-chip[aria-pressed='true'] { background: rgba(232, 198, 128, 0.9); color: #1a140d; border-color: transparent; }
+.perk-chip[aria-pressed='true']::before { background: #1a140d; border-color: #1a140d; }
+
+/* ---------- closing card: first shift record ---------- */
 .complete-card {
   left: 50%;
   bottom: calc(22px + var(--safe-b));
   transform: translateX(-50%);
-  width: min(460px, calc(100vw - 32px));
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100dvh - 82px - var(--safe-t) - var(--safe-b));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: 20px;
   padding: 18px 22px 12px;
   text-align: center;
   animation: rise 0.32s ease-out;
 }
-.complete-card h2 { margin: 0 0 12px; font-size: 21px; font-weight: 800; letter-spacing: -0.02em; }
-.done-rows { margin: 0 auto 14px; display: grid; gap: 6px; text-align: left; max-width: 380px; }
-.done-rows div { grid-template-columns: 74px 1fr; }
-#done-quote { font-weight: 500; color: var(--ink-soft); }
+#done-mode { font-family: 'SUIT', sans-serif; letter-spacing: 0.08em; font-size: 12px; }
+.complete-card h2 { margin: 6px 0 4px; font-size: 21px; font-weight: 800; letter-spacing: -0.02em; }
+.done-total { font-size: 13px; color: var(--ink-soft); margin-bottom: 12px; }
+.done-total:empty { display: none; }
+.done-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 14px; }
+.done-badges:empty { display: none; }
+.badge-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 198, 128, 0.5);
+  background: rgba(232, 198, 128, 0.12);
+  color: #f3d79d;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.done-guests { display: grid; gap: 8px; text-align: left; margin-bottom: 14px; }
+.guest-card {
+  border-radius: 14px;
+  border: 1px solid rgba(232, 198, 128, 0.16);
+  background: rgba(255, 255, 255, 0.035);
+  padding: 11px 14px;
+}
+.guest-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.guest-name { font-size: 15px; font-weight: 800; }
+.guest-reaction { font-size: 12.5px; font-weight: 700; color: #f3d79d; }
+.guest-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 5px; font-size: 12.5px; color: var(--ink-soft); }
+.guest-said { margin: 8px 0 0; font-size: 13.5px; color: var(--ink); line-height: 1.5; }
+.guest-said::before { content: '내가 한 말  '; font-size: 11.5px; color: #bdb2a0; font-weight: 700; }
+.guest-tip { margin: 6px 0 0; font-size: 12.5px; color: #d9cfbf; line-height: 1.55; }
+.guest-tip::before { content: '현장 표현  '; font-size: 11.5px; color: var(--gold); font-weight: 700; }
+.done-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.btn-ghost {
+  border: 1px solid rgba(232, 198, 128, 0.55);
+  border-radius: 999px;
+  padding: 12px 24px;
+  background: rgba(14, 11, 8, 0.4);
+  color: #f3d79d;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.btn-ghost:hover { background: rgba(232, 198, 128, 0.12); }
 .complete-card .notice { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(232, 198, 128, 0.12); }
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -452,11 +601,17 @@ body.voice-on .caption, body.phase-complete .caption, body.phase-title .caption 
 
 @media (max-width: 720px) {
   .title-bar { grid-template-columns: 1fr; grid-template-areas: 'copy' 'btn' 'notice'; text-align: center; }
+  .title-actions { flex-direction: column; align-items: stretch; }
+  .mode-toggle { justify-content: center; }
+  .mode-opt { flex: 1; }
+  .shift-dots { padding: 0 8px; }
+  .complete-card { bottom: calc(12px + var(--safe-b)); padding: 16px 16px 10px; }
   .passport-slip { width: calc(100vw - 32px); left: 16px; }
   .edge-arrow { width: 40px; height: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .orb-ring { animation: none; }
+  .tension-edge.on { animation: none; opacity: 0.6; }
   .glass-bar, .glass-card, .voice-dock { animation: none; }
 }

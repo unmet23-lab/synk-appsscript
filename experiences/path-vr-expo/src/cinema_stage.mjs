@@ -62,6 +62,15 @@ export function fitFontSize(measure, text, maxWidth, start = 32, min = 20) {
   return min;
 }
 
+/** Poster slot swap: the incoming portrait goes into the hidden slot, then the mix fades to it.
+ * Any of the four people can follow any other without a black frame or a wrong face. */
+export function planPosterSwap({ a, b, target }, key) {
+  const shown = target === 0 ? a : b;
+  if (!key || key === shown) return { a, b, target, changed: false };
+  if (target === 0) return { a, b: key, target: 1, changed: true };
+  return { a: key, b, target: 0, changed: true };
+}
+
 const FRONT_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -78,6 +87,7 @@ uniform float uPosterMix;
 uniform float uAlphaA;
 uniform float uAlphaB;
 uniform float uTopB;
+uniform float uTension;
 varying vec2 vUv;
 vec3 srgbToLinear(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
@@ -96,6 +106,10 @@ void main() {
   // Soften the outer 2.5% so the film meets the side walls without a hard seam.
   float edge = smoothstep(0.0, 0.025, vUv.x) * smoothstep(0.0, 0.025, 1.0 - vUv.x);
   col *= mix(0.86, 1.0, edge);
+  // Waiting pressure: a faint warm dusk at the outer edges only, never a red filter over the faces.
+  float side = 1.0 - smoothstep(0.0, 0.09, min(vUv.x, 1.0 - vUv.x));
+  float topEdge = 1.0 - smoothstep(0.0, 0.07, 1.0 - vUv.y);
+  col = mix(col, col * vec3(1.02, 0.9, 0.72), max(side, topEdge) * clamp(uTension, 0.0, 1.0) * 0.38);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -197,8 +211,8 @@ export function createCinemaStage({
 
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const loader = new THREE.TextureLoader();
-  function loadTex(url) {
-    const t = loader.load(url);
+  function loadTex(url, onError, onLoad) {
+    const t = loader.load(url, onLoad, undefined, onError);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = maxAniso;
     t.generateMipmaps = true;
@@ -207,7 +221,27 @@ export function createCinemaStage({
 
   // ---------- Front wall: poster + double-buffered video ----------
   const posterTex = {};
-  for (const [key, url] of Object.entries(pilot.posters)) posterTex[key] = loadTex(url);
+  const pendingPosterFallbacks = [];
+  function copyBasePoster(key) {
+    const base = posterTex.eunjeong;
+    if (!base?.image || !posterTex[key]) return false;
+    posterTex[key].image = base.image;
+    posterTex[key].needsUpdate = true;
+    return true;
+  }
+  // A portrait that is not on disk yet borrows the manager's, never a black frame.
+  for (const [key, url] of Object.entries(pilot.posters)) {
+    posterTex[key] = loadTex(
+      url,
+      () => {
+        if (key === 'eunjeong') return;
+        if (!copyBasePoster(key) && !pendingPosterFallbacks.includes(key)) pendingPosterFallbacks.push(key);
+      },
+      key === 'eunjeong' ? () => {
+        while (pendingPosterFallbacks.length) copyBasePoster(pendingPosterFallbacks.shift());
+      } : undefined
+    );
+  }
   const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   blank.needsUpdate = true;
 
@@ -241,7 +275,8 @@ export function createCinemaStage({
     uPosterMix: { value: 0 },
     uAlphaA: { value: 0 },
     uAlphaB: { value: 0 },
-    uTopB: { value: 0 }
+    uTopB: { value: 0 },
+    uTension: { value: 0 }
   };
   const frontMat = new THREE.ShaderMaterial({ uniforms: frontUniforms, vertexShader: FRONT_VERT, fragmentShader: FRONT_FRAG, toneMapped: false });
   const front = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.width, ROOM.height), frontMat);
@@ -463,12 +498,24 @@ export function createCinemaStage({
   let globalMuted = false;
   let posterKey = 'eunjeong';
   let posterTarget = 0;
+  let posterSlots = { a: 'eunjeong', b: posterTex.junho ? 'junho' : 'eunjeong', target: 0 };
+  let tension = 0;
+  let tensionTarget = 0;
 
   function setPoster(keyName) {
     if (!posterTex[keyName]) return;
     posterKey = keyName;
-    // Poster A is always Eunjeong, poster B is Junho; fade between them.
-    posterTarget = keyName === 'junho' ? 1 : 0;
+    const next = planPosterSwap(posterSlots, keyName);
+    if (!next.changed) return;
+    posterSlots = { a: next.a, b: next.b, target: next.target };
+    frontUniforms.tPosterA.value = posterTex[next.a];
+    frontUniforms.tPosterB.value = posterTex[next.b];
+    posterTarget = next.target;
+  }
+
+  /** 0..1 waiting pressure; drawn only as a faint warm edge on the film. */
+  function setTension(level) {
+    tensionTarget = Math.max(0, Math.min(1, Number(level) || 0));
   }
 
   function finish(play) {
@@ -612,9 +659,11 @@ export function createCinemaStage({
     g.lineWidth = 3;
     g.stroke();
     g.fillStyle = '#f6efe2';
-    g.font = '700 46px SUIT, sans-serif';
+    const titleText = panelSpec.title || '';
+    const titleSize = fitFontSize((t, px) => { g.font = `700 ${px}px SUIT, sans-serif`; return g.measureText(t).width; }, titleText, PANEL_W - 112, 46, 24);
+    g.font = `700 ${titleSize}px SUIT, sans-serif`;
     g.textBaseline = 'top';
-    g.fillText(panelSpec.title || '', 56, 48);
+    g.fillText(titleText, 56, 48, PANEL_W - 112);
     g.fillStyle = '#cbbfae';
     (panelSpec.lines || []).forEach((line, i) => {
       const lSize = fitFontSize((t, px) => { g.font = `500 ${px}px SUIT, sans-serif`; return g.measureText(t).width; }, line, PANEL_W - 112, 32, 20);
@@ -815,6 +864,8 @@ export function createCinemaStage({
     frontUniforms.uAlphaB.value = slots[1].alpha;
     const pm = frontUniforms.uPosterMix;
     pm.value += Math.sign(posterTarget - pm.value) * Math.min(Math.abs(posterTarget - pm.value), step);
+    tension += (tensionTarget - tension) * (1 - Math.pow(0.05, dt));
+    frontUniforms.uTension.value = tension;
 
     // Clip progress, fallback timers and stall guard.
     if (current && !current.ended && !current.loop) {
@@ -868,6 +919,8 @@ export function createCinemaStage({
       interactiveProps: [...interactive],
       hoverProp,
       poster: posterKey,
+      posterSlots: { ...posterSlots, mix: Math.round(frontUniforms.uPosterMix.value * 100) / 100 },
+      tension: Math.round(tensionTarget * 100) / 100,
       clip: current ? {
         key: current.key,
         failed: current.failed,
@@ -901,6 +954,7 @@ export function createCinemaStage({
     playClip,
     stopVideo,
     setPoster,
+    setTension,
     setMuted,
     setActiveProp,
     setInteractiveProps,
