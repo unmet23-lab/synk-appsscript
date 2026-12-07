@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "폰으로 열자, 제목이 한 글자씩 세로로 꺾였어요.",
+ "dur": 2.642,
+ "words": [
+  {
+   "text": "폰으로",
+   "start": 0.08,
+   "end": 0.331
+  },
+  {
+   "text": "열자,",
+   "start": 0.373,
+   "end": 0.61
+  },
+  {
+   "text": "제목이",
+   "start": 0.932,
+   "end": 1.211
+  },
+  {
+   "text": "한",
+   "start": 1.267,
+   "end": 1.351
+  },
+  {
+   "text": "글자씩",
+   "start": 1.393,
+   "end": 1.756
+  },
+  {
+   "text": "세로로",
+   "start": 1.798,
+   "end": 2.022
+  },
+  {
+   "text": "꺾였어요.",
+   "start": 2.064,
+   "end": 2.642
+  }
+ ],
+ "source": {
+  "key": "c7d5c7c87dc39da0dad6eb5243bd28b4",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1207,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 171
+ }
+}

@@ -1,0 +1,39 @@
+{
+ "_예산": 360,
+ "o_shock": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_phone",
+  "key": "jolts its whole dome straight back"
+ },
+ "o_shockb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_phone",
+  "key": "springs back and up in surprise"
+ },
+ "o_nod": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_phone",
+  "key": "bounces its whole dome up and down twice"
+ },
+ "o_nodb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_phone",
+  "key": "gives two small happy nods"
+ }
+}
