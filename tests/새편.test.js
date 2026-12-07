@@ -710,3 +710,37 @@ test('명령줄 — --실행이 찍고 잇는다 · --갱신이 있어야 덮는
   assert.match(부품실행.stdout, /부품 있음/);
   assert.strictEqual(fs.existsSync(죽은), false, '부품 --실행이 죽은 임시 폴더를 치웠다');
 });
+
+test('효과음 틀 — 새 편에는 src/lib/SfxTrack.tsx를 원천과 같은 바이트로 찍고, 효과음 사전 · 무음 훅 점검을 안내한다. 12-07 편에는 요구하지 않는다', (t) => {
+  const 무 = 무대(t);
+  assert.ok(무.틀.같아야.includes('src/lib/SfxTrack.tsx'), '같아야 목록에 있다');
+  assert.deepStrictEqual([새편.요구하나(무.틀, 'src/lib/SfxTrack.tsx', '20261207'), 새편.요구하나(무.틀, 'src/lib/SfxTrack.tsx', '20261208')], [false, true]);
+  const 편 = 무.편('LAB_효과음_20261208');
+  const r = 새편.편찍기(편, { ...무.옵션, 실행: true });
+  assert.strictEqual(r.결과, '됨');
+  assert.ok(r.찍음.includes('src/lib/SfxTrack.tsx'));
+  assert.ok(읽기(path.join(편, 'remotion', 'src', 'lib', 'SfxTrack.tsx')).equals(읽기(path.join(무.원천, 'src', 'lib', 'SfxTrack.tsx'))), '원천과 같은 바이트');
+  assert.ok(읽기(path.join(무.원천, 'src', 'lib', 'SfxTrack.tsx')).equals(읽기(path.join(새편.기본원천, 'src', 'lib', 'SfxTrack.tsx'))), '가짜 원천은 진짜 원천을 옮긴 것');
+  const 글 = 새편.편글(r);
+  assert.match(글, /sfx_사전\.mjs 리모션변환/);
+  assert.match(글, /src\/lib\/SfxTrack\.tsx로 얹는다/);
+  assert.doesNotMatch(글, /첫3초무음관문/, 'LAB 편은 쇼츠 브랜드가 아니라 무음 훅 점검을 안내하지 않는다');
+  // synkbrief 12-08 편 — 효과음 · 무음 훅 둘 다
+  const 브리프편 = 무.편('synkbrief_효과음_20261208');
+  const 브 = 새편.편찍기(브리프편, { ...무.옵션, 실행: true });
+  assert.strictEqual(브.결과, '됨');
+  const 브글 = 새편.편글(브);
+  assert.match(브글, /sfx_사전\.mjs 리모션변환 뒤 src\/lib\/SfxTrack\.tsx로 얹는다/);
+  assert.match(브글, /첫3초무음관문\.js <영상\.mp4> --편 <편 폴더>로 점검한다/);
+  // 이미 찍은 12-07 편 — SfxTrack.tsx가 없어도 찍어 넣지 않고 다름 · 없음으로 몰지 않는다
+  const 앞편 = 무.편('LAB_앞편_20261207');
+  새편.편찍기(앞편, { ...무.옵션, 실행: true });
+  fs.rmSync(path.join(앞편, 'remotion', 'src', 'lib', 'SfxTrack.tsx'));
+  const 다시 = 새편.편찍기(앞편, { ...무.옵션, 실행: true });
+  assert.deepStrictEqual([다시.결과, 다시.찍음, 다시.다름], ['됨', [], []]);
+  assert.strictEqual(fs.existsSync(path.join(앞편, 'remotion', 'src', 'lib', 'SfxTrack.tsx')), false);
+  const 앞글 = 새편.편글(다시);
+  assert.match(앞글, /→ 다음: src\/Root\.tsx/, '다음 안내 자체는 나온다');
+  assert.doesNotMatch(앞글, /SfxTrack\.tsx/, 'SfxTrack.tsx가 없는 편에는 효과음 안내를 붙이지 않는다');
+  assert.doesNotMatch(앞글, /첫3초무음관문/);
+});

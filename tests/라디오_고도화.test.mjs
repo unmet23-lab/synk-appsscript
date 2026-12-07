@@ -665,3 +665,309 @@ test('썸네일 A/B 묶음 교체: 시트 rename이 실패하면 이미 바꾼 �
   for (const it of manifest.items) assert.equal(it.sha256, C.sha256File(path.join(outDir, it.file)), it.file);
   assert.equal(manifest.sheet.sha256, C.sha256File(path.join(outDir, 'thumb_ab_sheet.jpg')));
 });
+
+// ── 4. 무인 자동실행 3단계 연결(지난 회차 되먹임 → 브리프 --피드백 · 자막 뒤 지루함지도 · 썸네일 A/B 3종) ──
+const AUTO = await load('자동실행.mjs');
+const putFile = (file, body = '{}') => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body); return file; };
+const validFeedback = (src) => JSON.stringify({ schema: BM.FEEDBACK_SCHEMA, sourceEpisode: src, hotspotMinutes: [{ minuteIndex: 3, label: '03:00-04:00', boredomScore: 70, flags: ['monologue_long'] }], stats: { minutes: 40, meanScore: 30, maxScore: 70, hotspotCount: 1, flagCounts: { monologue_long: 1 } } });
+const stageRoots = [];
+after(() => { for (const d of stageRoots) fs.rmSync(d, { recursive: true, force: true }); });
+
+/** 가짜 index.mjs · sns-발행.js: 부른 명령을 calls에 적고 다음 단계가 읽을 파일만 쓴다. */
+function autoFakeRunner({ writeSentences = false, boredomFail = false, feedbackRejectOnce = false, videoId = 'W2vid000001' } = {}) {
+  const calls = [];
+  let rejected = false;
+  const runNode = (script, args) => {
+    calls.push([script, ...args]);
+    const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
+    if (script.endsWith('sns-발행.js')) {
+      if (args[0] === '--발행') putFile(args[1].replace(/\.json$/, '.결과.json'), JSON.stringify({ items: { '01-synkbrief-youtube': { state: 'private', id: videoId, url: `https://www.youtube.com/watch?v=${videoId}` } } }));
+      return ok();
+    }
+    const [cmd] = args;
+    const ep = cmd === '브리프' ? args[args.indexOf('--회차') + 1] : args[1];
+    if (cmd === '브리프') {
+      if (feedbackRejectOnce && !rejected && args.includes('--피드백')) { rejected = true; return { status: 1, stdout: '', stderr: '❌ --피드백 검증 실패(next_brief_feedback.json): 스키마가 다릅니다' }; }
+      putFile(path.join(ep, 'brief.json'), JSON.stringify({ corners: [1, 2, 3, 4].map((index) => ({ index, motion: `안건 ${index}`, cardTitle: `소식 ${index}` })), held: [] }));
+      putFile(path.join(ep, 'episode_state.json'), JSON.stringify({ corners: [1, 2, 3, 4].map((index) => ({ index, state: 'normalized' })) }));
+      return ok('보류 코너 없음');
+    }
+    if (cmd === '합본') { putFile(path.join(ep, 'assembly_verdict.json'), JSON.stringify({ status: 'ok', totalSec: 2520 })); putFile(path.join(ep, 'chapters.json'), JSON.stringify({ totalSec: 2520, corners: [] })); }
+    if (cmd === '자막' && writeSentences) putFile(path.join(ep, 'sentences.json'), '[]');
+    if (cmd === '지루함지도') {
+      if (boredomFail) return { status: 1, stdout: '', stderr: '❌ 지루함 지도: 문장이 비었습니다' };
+      putFile(path.join(ep, 'next_brief_feedback.json'), validFeedback(path.basename(ep)));
+    }
+    if (cmd === '발행정보') putFile(path.join(ep, '발행정보.json'), JSON.stringify({ title: '안건 1 | SYNK 브리핑', thumbSubtitle: '쉬운 부제' }));
+    if (cmd === '패키지') putFile(path.join(ep, '발행', '01-synkbrief-youtube', '원고.json'), '{}');
+    return ok(`${cmd} 끝`);
+  };
+  return { calls, runNode, cmds: () => calls.filter((c) => c[0].endsWith('index.mjs')).map((c) => c[1]) };
+}
+function autoSetup(name, date = '2026-12-07') {
+  const base = dir(name);
+  const cardsRoot = path.join(base, 'cards');
+  putFile(path.join(cardsRoot, date, 'card.json'));
+  const episodesRoot = path.join(base, 'episodes');
+  const episodeDir = path.join(episodesRoot, date);
+  stageRoots.push(AUTO.stageRootOf(date, episodeDir));
+  return { base, episodesRoot, episodeDir, common: { date, cardsRoot, episodesRoot, stateDir: path.join(base, 'state'), log: () => {}, skipTelegram: true } };
+}
+const mockThumb = async (o) => { putFile(o.outPath, 'jpg'); return { bytes: 3 }; };
+
+test('W2 되먹임 찾기: 오늘 · 미래와 이번 회차는 빼고, 깨졌거나 스키마가 다른 최신 파일은 건너뛰어 엄격히 이전의 가장 최신 유효 파일을 고른다', () => {
+  const root = dir('w2-find');
+  putFile(path.join(root, '2026-12-08', BM.FEEDBACK_FILE), validFeedback('2026-12-08')); // 미래
+  putFile(path.join(root, '2026-12-07', BM.FEEDBACK_FILE), validFeedback('2026-12-07')); // 오늘
+  putFile(path.join(root, '2026-12-06', BM.FEEDBACK_FILE), '{ 깨진 json');
+  putFile(path.join(root, '2026-12-05', BM.FEEDBACK_FILE), JSON.stringify({ schema: 'other/v1' }));
+  fs.mkdirSync(path.join(root, '2026-12-04'), { recursive: true }); // 파일 없음
+  putFile(path.join(root, '2026-12-03', BM.FEEDBACK_FILE), validFeedback('2026-12-03'));
+  putFile(path.join(root, '2026-12-01', BM.FEEDBACK_FILE), validFeedback('2026-12-01'));
+  putFile(path.join(root, 'notes', BM.FEEDBACK_FILE), validFeedback('notes'));
+  assert.equal(AUTO.findLatestPreviousFeedback({ episodesRoot: root, currentDate: '2026-12-07' }), path.join(root, '2026-12-03', BM.FEEDBACK_FILE));
+  putFile(path.join(root, '2026-12-06', BM.FEEDBACK_FILE), validFeedback('2026-12-06'));
+  assert.equal(AUTO.findLatestPreviousFeedback({ episodesRoot: root, currentDate: '2026-12-07' }), path.join(root, '2026-12-06', BM.FEEDBACK_FILE));
+  assert.equal(AUTO.findLatestPreviousFeedback({ episodesRoot: root, currentDate: '2026-12-07', currentEpisodeDir: path.join(root, '2026-12-06') }), path.join(root, '2026-12-03', BM.FEEDBACK_FILE));
+  assert.equal(AUTO.findLatestPreviousFeedback({ episodesRoot: root, currentDate: '2026-12-01' }), null);
+  assert.equal(AUTO.findLatestPreviousFeedback({ episodesRoot: path.join(root, '없는곳'), currentDate: '2026-12-07' }), null);
+  assert.equal(AUTO.findLatestPreviousFeedback({ currentDate: '2026-12-07' }), null);
+});
+
+test('W2 브리프 --피드백: 지난 회차 되먹임을 자동으로 넘기고, --피드백 처리 오류면 없이 한 번 다시 돌아 완주한다', async () => {
+  const s = autoSetup('w2-feedback');
+  const prev = putFile(path.join(s.episodesRoot, '2026-12-06', BM.FEEDBACK_FILE), validFeedback('2026-12-06'));
+  const fake = autoFakeRunner();
+  const { code, report } = await AUTO.runAutoEpisode({ ...s.common, skipUpload: true, runNode: fake.runNode, renderThumbImpl: mockThumb });
+  assert.equal(code, 0, JSON.stringify(report));
+  assert.equal(report.status, 'packaged');
+  assert.equal(report.prevFeedback, prev);
+  const brief = fake.calls.find((c) => c[1] === '브리프');
+  assert.equal(brief[brief.indexOf('--피드백') + 1], prev);
+  assert.equal(report.prevFeedbackFallback, undefined);
+
+  const s2 = autoSetup('w2-feedback-fallback');
+  putFile(path.join(s2.episodesRoot, '2026-12-05', BM.FEEDBACK_FILE), validFeedback('2026-12-05'));
+  const bad = autoFakeRunner({ feedbackRejectOnce: true });
+  const r2 = await AUTO.runAutoEpisode({ ...s2.common, skipUpload: true, runNode: bad.runNode, renderThumbImpl: mockThumb });
+  assert.equal(r2.code, 0, JSON.stringify(r2.report));
+  assert.equal(r2.report.status, 'packaged');
+  const briefs = bad.calls.filter((c) => c[1] === '브리프');
+  assert.equal(briefs.length, 2);
+  assert.ok(briefs[0].includes('--피드백'));
+  assert.equal(briefs[1].includes('--피드백'), false);
+  assert.match(r2.report.prevFeedbackFallback, /--피드백/);
+
+  // 지난 회차 되먹임이 없으면 브리프 인자는 예전과 똑같다.
+  const s3 = autoSetup('w2-feedback-none');
+  const none = autoFakeRunner();
+  const r3 = await AUTO.runAutoEpisode({ ...s3.common, skipUpload: true, runNode: none.runNode, renderThumbImpl: mockThumb });
+  assert.equal(r3.code, 0);
+  assert.equal(r3.report.prevFeedback, undefined);
+  assert.equal(none.calls.find((c) => c[1] === '브리프').includes('--피드백'), false);
+});
+
+test('W2 지루함지도: 자막이 sentences.json을 남기면 바로 뒤에 돌아 되먹임을 남기고, 실패해도 회차는 완주한다', async () => {
+  const s = autoSetup('w2-boredom');
+  const fake = autoFakeRunner({ writeSentences: true });
+  const { code, report } = await AUTO.runAutoEpisode({ ...s.common, skipUpload: true, runNode: fake.runNode, renderThumbImpl: mockThumb });
+  assert.equal(code, 0, JSON.stringify(report));
+  const seq = fake.cmds();
+  assert.equal(seq[seq.indexOf('자막') + 1], '지루함지도');
+  assert.equal(seq[seq.indexOf('지루함지도') + 1], '발행정보');
+  assert.equal(fake.calls.find((c) => c[1] === '지루함지도')[2], s.episodeDir);
+  assert.deepEqual(report.boredomMap, { ok: true, feedbackPath: path.join(s.episodeDir, BM.FEEDBACK_FILE) });
+  // 이번 회차가 남긴 되먹임은 다음 날 회차가 찾는다.
+  assert.equal(AUTO.findLatestPreviousFeedback({ episodesRoot: s.episodesRoot, currentDate: '2026-12-08' }), path.join(s.episodeDir, BM.FEEDBACK_FILE));
+
+  const s2 = autoSetup('w2-boredom-fail');
+  const failing = autoFakeRunner({ writeSentences: true, boredomFail: true });
+  const r2 = await AUTO.runAutoEpisode({ ...s2.common, skipUpload: true, runNode: failing.runNode, renderThumbImpl: mockThumb });
+  assert.equal(r2.code, 0, JSON.stringify(r2.report));
+  assert.equal(r2.report.status, 'packaged');
+  assert.match(r2.report.boredomError, /문장이 비었습니다/);
+  assert.equal(r2.report.boredomMap, undefined);
+  assert.ok(failing.cmds().includes('패키지'));
+
+  // sentences.json이 없으면 부르지 않는다.
+  const s3 = autoSetup('w2-boredom-skip');
+  const quiet = autoFakeRunner();
+  await AUTO.runAutoEpisode({ ...s3.common, skipUpload: true, runNode: quiet.runNode, renderThumbImpl: mockThumb });
+  assert.equal(quiet.cmds().includes('지루함지도'), false);
+});
+
+test('W2 썸네일 A/B: 주입한 구현으로 thumb_ab에 3종을 만들고, 실패해도 기본 썸네일 · 패키지 · 업로드를 잇고, --썸네일AB안함이면 부르지 않는다', async () => {
+  const s = autoSetup('w2-thumbab');
+  const abCalls = [];
+  const fake = autoFakeRunner();
+  const renderThumbAbImpl = async (o) => {
+    abCalls.push(o);
+    const variants = ['studio', 'contrast', 'cutout'].map((variant) => ({ variant, file: `thumb_${variant}.jpg` }));
+    putFile(path.join(o.outDir, 'thumb_ab_manifest.json'), JSON.stringify({ variants }));
+    return { variants, sheetPath: path.join(o.outDir, 'thumb_ab_sheet.jpg'), manifestPath: path.join(o.outDir, 'thumb_ab_manifest.json') };
+  };
+  const { code, report } = await AUTO.runAutoEpisode({ ...s.common, runNode: fake.runNode, renderThumbImpl: mockThumb, renderThumbAbImpl });
+  assert.equal(code, 0, JSON.stringify(report));
+  assert.equal(report.status, 'uploaded');
+  assert.equal(abCalls.length, 1);
+  assert.equal(abCalls[0].outDir, path.join(s.episodeDir, 'thumb_ab'));
+  assert.equal(abCalls[0].episodeId, '2026-12-07');
+  assert.equal(abCalls[0].title, '안건 1 | SYNK 브리핑');
+  assert.equal(abCalls[0].subtitle, '쉬운 부제');
+  assert.deepEqual(report.thumbAb, { dir: path.join(s.episodeDir, 'thumb_ab'), variants: ['studio', 'contrast', 'cutout'], sheetPath: path.join(s.episodeDir, 'thumb_ab', 'thumb_ab_sheet.jpg'), manifestPath: path.join(s.episodeDir, 'thumb_ab', 'thumb_ab_manifest.json') });
+
+  const s2 = autoSetup('w2-thumbab-fail');
+  const fake2 = autoFakeRunner();
+  const r2 = await AUTO.runAutoEpisode({ ...s2.common, runNode: fake2.runNode, renderThumbImpl: mockThumb, renderThumbAbImpl: async () => { throw new Error('Chrome을 띄우지 못했습니다'); } });
+  assert.equal(r2.code, 0, JSON.stringify(r2.report));
+  assert.equal(r2.report.status, 'uploaded');
+  assert.equal(r2.report.video.videoId, 'W2vid000001');
+  assert.match(r2.report.thumbAbError, /Chrome을 띄우지 못했습니다/);
+  assert.equal(r2.report.thumbAb, undefined);
+  assert.ok(fs.existsSync(path.join(s2.episodeDir, 'thumb.jpg')));
+  const pkg = fake2.calls.find((c) => c[1] === '패키지');
+  assert.equal(pkg[pkg.indexOf('--썸네일') + 1], path.join(s2.episodeDir, 'thumb.jpg'));
+  assert.ok(fake2.calls.some((c) => c[1] === '--발행'));
+
+  assert.deepEqual(AUTO.parseAutoArgs(['--썸네일AB안함']), { skipThumbAb: true });
+  assert.equal('skipThumbAb' in AUTO.parseAutoArgs(['--쇼츠제외']), false);
+  const s3 = autoSetup('w2-thumbab-skip');
+  let called = 0;
+  const r3 = await AUTO.runAutoEpisode({ ...s3.common, ...AUTO.parseAutoArgs(['--썸네일AB안함']), skipUpload: true, runNode: autoFakeRunner().runNode, renderThumbImpl: mockThumb, renderThumbAbImpl: async () => { called += 1; return {}; } });
+  assert.equal(r3.code, 0);
+  assert.equal(called, 0);
+  assert.equal(r3.report.thumbAb, undefined);
+  assert.equal(r3.report.thumbAbError, undefined);
+});
+
+// ── 6. 교차 검수 보강(GPT 6.2 SOL MAX + 클로드 오푸스 5.5) ─────────────
+test('W2 되먹임 찾기: 대소문자만 다른 이번 회차 폴더(Windows)도 빼고, 14일보다 묵은 되먹임은 쓰지 않는다', () => {
+  const root = dir('w2-find-case');
+  putFile(path.join(root, '2026-12-06', BM.FEEDBACK_FILE), validFeedback('2026-12-06'));
+  putFile(path.join(root, '2026-12-03', BM.FEEDBACK_FILE), validFeedback('2026-12-03'));
+  const sameCase = path.join(root, '2026-12-06');
+  assert.equal(AUTO.sameDir(sameCase, `${sameCase}${path.sep}`), true);
+  assert.equal(AUTO.findLatestPreviousFeedback({ episodesRoot: root, currentDate: '2026-12-07', currentEpisodeDir: sameCase }), path.join(root, '2026-12-03', BM.FEEDBACK_FILE));
+  if (process.platform === 'win32') {
+    const otherCase = sameCase.toUpperCase();
+    assert.notEqual(otherCase, sameCase);
+    assert.equal(AUTO.sameDir(sameCase, otherCase), true, 'Windows는 대소문자를 무시한다');
+    assert.equal(AUTO.findLatestPreviousFeedback({ episodesRoot: root, currentDate: '2026-12-07', currentEpisodeDir: otherCase }), path.join(root, '2026-12-03', BM.FEEDBACK_FILE));
+    assert.equal(AUTO.sameDir('C:\\radio\\episodes\\2026-12-06', 'C:\\radio\\Episodes\\2026-12-06'), true);
+  } else {
+    assert.equal(AUTO.sameDir('/radio/episodes/2026-12-06', '/radio/Episodes/2026-12-06'), false);
+  }
+
+  // 14일 상한: 2026-12-07 기준 11-23은 쓰고 11-22는 버린다.
+  const old = dir('w2-find-age');
+  putFile(path.join(old, '2026-11-22', BM.FEEDBACK_FILE), validFeedback('2026-11-22'));
+  assert.equal(AUTO.findLatestPreviousFeedback({ episodesRoot: old, currentDate: '2026-12-07' }), null, '15일 묵은 되먹임은 쓰지 않는다');
+  assert.equal(AUTO.findLatestPreviousFeedback({ episodesRoot: old, currentDate: '2026-12-07', maxAgeDays: 30 }), path.join(old, '2026-11-22', BM.FEEDBACK_FILE));
+  putFile(path.join(old, '2026-11-23', BM.FEEDBACK_FILE), validFeedback('2026-11-23'));
+  assert.equal(AUTO.findLatestPreviousFeedback({ episodesRoot: old, currentDate: '2026-12-07' }), path.join(old, '2026-11-23', BM.FEEDBACK_FILE));
+});
+
+test('W2 브리프 --피드백 폴백: 되먹임 파일 ENOENT면 없이 다시 돌고, 무관한 AI 실패는 다시 돌지 않으며, 기존 브리프 재사용이면 prevFeedback을 남기지 않는다', async () => {
+  assert.ok(AUTO.FEEDBACK_ERR_RE.test("ENOENT: no such file or directory, open 'C:\\x\\2026-12-06\\next_brief_feedback.json'"));
+  assert.equal(AUTO.FEEDBACK_ERR_RE.test('브리프 --피드백 적용 중\n❌ Gemini 호출 실패: 429'), false);
+
+  const withRunner = (fail) => {
+    const fake = autoFakeRunner();
+    let first = true;
+    const runNode = (script, args) => {
+      if (args[0] === '브리프' && first) { first = false; fake.calls.push([script, ...args]); return fail; }
+      return fake.runNode(script, args);
+    };
+    return { ...fake, runNode };
+  };
+
+  const s = autoSetup('w2-fb-enoent');
+  const prev = putFile(path.join(s.episodesRoot, '2026-12-06', BM.FEEDBACK_FILE), validFeedback('2026-12-06'));
+  const enoent = withRunner({ status: 1, stdout: '', stderr: `Error: ENOENT: no such file or directory, open '${prev}'` });
+  const r1 = await AUTO.runAutoEpisode({ ...s.common, skipUpload: true, runNode: enoent.runNode, renderThumbImpl: mockThumb });
+  assert.equal(r1.code, 0, JSON.stringify(r1.report));
+  const b1 = enoent.calls.filter((c) => c[1] === '브리프');
+  assert.equal(b1.length, 2);
+  assert.ok(b1[0].includes('--피드백'));
+  assert.equal(b1[1].includes('--피드백'), false);
+  assert.equal(r1.report.prevFeedback, prev, '실제로 넘겼으므로 기록');
+  assert.match(r1.report.prevFeedbackFallback, /ENOENT/);
+
+  const s2 = autoSetup('w2-fb-ai');
+  putFile(path.join(s2.episodesRoot, '2026-12-06', BM.FEEDBACK_FILE), validFeedback('2026-12-06'));
+  const ai = withRunner({ status: 1, stdout: '브리프 --피드백 적용 중', stderr: '❌ Gemini 호출 실패: 429 RESOURCE_EXHAUSTED' });
+  const r2 = await AUTO.runAutoEpisode({ ...s2.common, skipUpload: true, runNode: ai.runNode, renderThumbImpl: mockThumb });
+  assert.equal(r2.code, 1);
+  assert.equal(r2.report.step, '브리프');
+  assert.equal(ai.calls.filter((c) => c[1] === '브리프').length, 1, '무관한 실패는 다시 돌지 않는다(이중 과금 방지)');
+  assert.equal(r2.report.prevFeedbackFallback, undefined);
+
+  const s3 = autoSetup('w2-fb-reuse');
+  putFile(path.join(s3.episodesRoot, '2026-12-06', BM.FEEDBACK_FILE), validFeedback('2026-12-06'));
+  putFile(path.join(s3.episodeDir, 'brief.json'), JSON.stringify({ corners: [{ index: 1, motion: '안건 1' }], held: [] }));
+  const reuse = autoFakeRunner();
+  const r3 = await AUTO.runAutoEpisode({ ...s3.common, skipUpload: true, runNode: reuse.runNode, renderThumbImpl: mockThumb });
+  assert.equal(r3.code, 0, JSON.stringify(r3.report));
+  assert.equal(reuse.calls.some((c) => c[1] === '브리프'), false);
+  assert.equal(r3.report.prevFeedback, undefined, '기존 브리프를 다시 쓰면 되먹임을 넘기지 않았으므로 기록하지 않는다');
+});
+
+test('W2 썸네일 A/B 복구: manifest만 남고 시안 JPG 하나가 지워졌으면 일반 재실행으로 다시 만들고, 다 있으면 건너뛴다', async () => {
+  const s = autoSetup('w2-thumbab-repair');
+  let calls = 0;
+  const renderThumbAbImpl = async (o) => {
+    calls += 1;
+    const variants = ['studio', 'contrast', 'cutout'].map((variant) => ({ variant, file: `thumb_${variant}.jpg` }));
+    for (const v of variants) putFile(path.join(o.outDir, v.file), 'jpg');
+    putFile(path.join(o.outDir, 'thumb_ab_sheet.jpg'), 'jpg');
+    putFile(path.join(o.outDir, 'thumb_ab_manifest.json'), JSON.stringify({ variants }));
+    return { variants };
+  };
+  const run = () => AUTO.runAutoEpisode({ ...s.common, skipUpload: true, runNode: autoFakeRunner().runNode, renderThumbImpl: mockThumb, renderThumbAbImpl });
+  assert.equal((await run()).code, 0);
+  assert.equal(calls, 1);
+  const abDir = path.join(s.episodeDir, 'thumb_ab');
+  assert.equal(AUTO.hasCompleteThumbAb(abDir), true);
+  assert.equal((await run()).code, 0);
+  assert.equal(calls, 1, '다 있으면 다시 굽지 않는다');
+  fs.rmSync(path.join(abDir, 'thumb_contrast.jpg'));
+  assert.equal(AUTO.hasCompleteThumbAb(abDir), false);
+  const r = await run();
+  assert.equal(r.code, 0);
+  assert.equal(calls, 2, '빠진 시안을 일반 재실행으로 복구');
+  assert.ok(fs.existsSync(path.join(abDir, 'thumb_contrast.jpg')));
+  fs.rmSync(path.join(abDir, 'thumb_ab_sheet.jpg'));
+  assert.equal(AUTO.hasCompleteThumbAb(abDir), false, '시트가 빠져도 불완전');
+  fs.writeFileSync(path.join(abDir, 'thumb_ab_manifest.json'), JSON.stringify({ variants: [] }));
+  assert.equal(AUTO.hasCompleteThumbAb(abDir), false, '시안 목록이 비면 불완전');
+  // render_thumb.mjs 꼴(items · sheet.file)도 받는다
+  putFile(path.join(abDir, 'thumb_ab_sheet.jpg'), 'jpg');
+  fs.writeFileSync(path.join(abDir, 'thumb_ab_manifest.json'), JSON.stringify({ sheet: { file: 'thumb_ab_sheet.jpg' }, items: [{ file: 'thumb_studio.jpg' }] }));
+  assert.equal(AUTO.hasCompleteThumbAb(abDir), true);
+});
+
+test('W2 썸네일 A/B: undefined로 거절되거나 시간 제한을 넘겨도 패키지 · 업로드가 완주하고 thumbAbError를 남긴다', async () => {
+  const keep = setInterval(() => {}, 1000); // 멈춘 렌더 + unref 타이머만 남아도 테스트 이벤트 루프가 비지 않게
+  try {
+    const s = autoSetup('w2-thumbab-reject-undefined');
+    const fake = autoFakeRunner();
+    const r1 = await AUTO.runAutoEpisode({ ...s.common, runNode: fake.runNode, renderThumbImpl: mockThumb, renderThumbAbImpl: () => Promise.reject() });
+    assert.equal(r1.code, 0, JSON.stringify(r1.report));
+    assert.equal(r1.report.status, 'uploaded');
+    assert.equal(r1.report.thumbAbError, '알 수 없는 오류');
+    assert.ok(fake.calls.some((c) => c[1] === '패키지'));
+    assert.ok(fake.calls.some((c) => c[1] === '--발행'));
+
+    const s2 = autoSetup('w2-thumbab-timeout');
+    const fake2 = autoFakeRunner();
+    const started = Date.now();
+    const r2 = await AUTO.runAutoEpisode({ ...s2.common, runNode: fake2.runNode, renderThumbImpl: mockThumb, renderThumbAbImpl: () => new Promise(() => {}), thumbAbTimeoutMs: 50 });
+    assert.equal(r2.code, 0, JSON.stringify(r2.report));
+    assert.equal(r2.report.status, 'uploaded');
+    assert.equal(r2.report.video.videoId, 'W2vid000001');
+    assert.match(r2.report.thumbAbError, /50ms 안에 끝나지 않았습니다/);
+    assert.equal(r2.report.thumbAb, undefined);
+    assert.ok(Date.now() - started < 10_000);
+    assert.ok(fake2.calls.some((c) => c[1] === '--발행'));
+  } finally { clearInterval(keep); }
+});
