@@ -468,6 +468,37 @@ const INTEREST_DISPLAY_MAP = Object.freeze({
   'SYNK WORLD': { key: 'world', label: '나의 서울 드라마' },
   '솔리오': { key: 'solio', label: 'SYNK SOLIO' },
 });
+const APP_RESERVE_INTEREST_RE = /^(?:\(안 고름\)|(?:몽글 앱|SYNK WORLD|솔리오|한국어|유학|취업)(?: · (?:몽글 앱|SYNK WORLD|솔리오|한국어|유학|취업))*)$/;
+
+// 구판 website-inquiry-registration.mjs(interests 미제공)에서도 앱별 사전예약 관심 집계를 동일 규칙으로 계산한다.
+function fallbackAppReserveInterests(inquiries) {
+  const tallies = new Map(['몽글 앱', 'SYNK WORLD', '솔리오'].map(label => [label, { label, records: 0, emails: new Set() }]));
+  for (const item of inquiries || []) {
+    if (item?.status === 'closed') continue;
+    const reg = websiteInquiryRegistration(item);
+    if (!reg || reg.productId !== 'app-reserve') continue;
+    const email = String(item?.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+    const lines = String(item?.message || '').split(/\r?\n/).slice(1);
+    let picked = [];
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      if (line.startsWith('궁금한 점:')) break;
+      if (line.startsWith('관심:')) {
+        const value = line.slice(3).trim();
+        if (APP_RESERVE_INTEREST_RE.test(value)) picked = value.split(' · ');
+        break;
+      }
+    }
+    for (const label of new Set(picked)) {
+      const row = tallies.get(label) || { label, records: 0, emails: new Set() };
+      row.records++;
+      row.emails.add(email);
+      tallies.set(label, row);
+    }
+  }
+  return [...tallies.values()].map(({ label, records, emails }) => ({ label, records, uniqueEmails: emails.size }));
+}
 
 export function readPulseInvites(store, clock = () => new Date().toISOString()) {
   const nowMs = Date.parse(clock());
@@ -548,7 +579,8 @@ export function readCompanyAdminSnapshot({ store, clock = () => new Date().toISO
   const products = regSummary?.products || [];
   const appReserve = products.find(p => p.id === 'app-reserve');
   const bookPre = products.find(p => p.id === 'ai-manual-season1');
-  const interests = (appReserve?.interests || []).map(item => {
+  const rawInterests = Array.isArray(appReserve?.interests) ? appReserve.interests : fallbackAppReserveInterests(inquiries);
+  const interests = rawInterests.map(item => {
     const mapped = INTEREST_DISPLAY_MAP[item.label] || { key: item.label, label: item.label };
     return { key: mapped.key, label: mapped.label, uniqueEmails: item.uniqueEmails, records: item.records };
   });
