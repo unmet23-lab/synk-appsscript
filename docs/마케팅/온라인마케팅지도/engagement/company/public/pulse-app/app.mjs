@@ -1144,7 +1144,7 @@ main.addEventListener('click',event=>{
     if(!uploadId||!['applied','dismissed','pending'].includes(status))return;
     const cur=(d.uploads||[]).find(item=>item.id===uploadId);
     setBusy(true);
-    void request(staffPath('/marketing/upload-status'),{...options(),body:{uploadId,status,...(cur?.status?{expectedStatus:cur.status}:{})}}).then(result=>{
+    void request(staffPath('/marketing/upload-status'),{...options(),body:{uploadId,status,expectedStatus:cur?.status||'pending'}}).then(result=>{
       if(resultsHere()!==d)return;
       d.uploads=(d.uploads||[]).map(item=>item.id===uploadId?(result?.upload||{...item,status}):item);
       render();notice(status==='applied'?'반영 완료로 표시했어요.':status==='pending'?'대기 중으로 되돌렸어요.':'제외로 표시했어요.');
@@ -1309,7 +1309,7 @@ main.addEventListener('click',event=>{
     const project=b.data.projects[projectId],cur=(project?.uploads||[]).find(entry=>entry.id===uploadId);
     if(!projectId||!uploadId||!['applied','dismissed','pending'].includes(status))return;
     setBusy(true);
-    void request(`/api/client-projects/${encodeURIComponent(projectId)}/marketing/upload-status`,{...options(),body:{uploadId,status,...(cur?.status?{expectedStatus:cur.status}:{})}}).then(result=>{
+    void request(`/api/client-projects/${encodeURIComponent(projectId)}/marketing/upload-status`,{...options(),body:{uploadId,status,expectedStatus:cur?.status||'pending'}}).then(result=>{
       if(boardHere()!==b)return;
       const p=b.data.projects[projectId];
       if(p&&Array.isArray(p.uploads))p.uploads=p.uploads.map(entry=>entry.id===uploadId?(result?.upload||{...entry,status}):entry);

@@ -28,14 +28,16 @@ test('parseSalesStatsText는 스마트스토어 CSV/TSV에서 nt_source/nt_mediu
   assert.equal(parsed.channels[1].buyers,12);
 
   // 천 단위 쉼표가 많은 TSV도 탭 구분자로 정상 파싱(GA11/CA4)
-  const tsv='nt_source\tnt_medium\t결제고객수\t상품결제건수\t판매금액\npulse-1\tstory2\t1,000\t1,200\t12,000,000\npulse-1\tstory\t500\t600\t6,000,000\n';
+  const tsv='nt_source\tnt_medium\t결제고객수\t상품결제건수\t판매금액\npulse-1\tstory2\t1,000\t1,200\t12,000,000\npulse-1\tstory\t500\t600\t6,000,000\npulse-1\t전체\t1,350\t1,800\t18,000,000\n';
   const parsedTsv=parseSalesStatsText(tsv,{links});
   assert.equal(parsedTsv.ok,true);
   assert.equal(parsedTsv.filmSource,'pulse-1');
   assert.equal(parsedTsv.channels[0].buyers,500,'story가 story2에 먼저 매칭되지 않는다(CA5)');
   assert.equal(parsedTsv.channels[1].buyers,1000);
-  // 전체 줄이 없으면 자리별 최댓값(최소 구매자 하한) 사용(GA9)
-  assert.equal(parsedTsv.total.buyers,1000);
+  assert.equal(parsedTsv.total.buyers,1350);
+  // F-6: 전체 줄 없이 구매자가 있는 자리가 2곳 이상이면 중복 구매자 총계를 확정할 수 없어 ok:false
+  const tsvNoTotal='nt_source\tnt_medium\t결제고객수\t상품결제건수\t판매금액\npulse-1\tstory2\t1,000\t1,200\t12,000,000\npulse-1\tstory\t500\t600\t6,000,000\n';
+  assert.equal(parseSalesStatsText(tsvNoTotal,{links}).ok,false,'전체 줄 없는 2채널 중복 구매자 추정 차단(F-6)');
 
   // 전체 줄만 있고 자리별 줄이 없거나, 일부 자리만 매칭돼 전체 합계와 어긋나면 ok:false(GA10/CA8)
   const totalOnly='nt_source,nt_medium,결제고객수,상품결제건수,판매금액\npulse-10,전체,28,37,1110000\n';
@@ -95,7 +97,7 @@ test('고객 CSV · 캡처 업로드 후 직원 마케팅 조회 · 원본 내�
   assert.equal(projAfterOn.features.salesUpload,true,'리포트 0건이어도 판매 통계 업로드 입구가 열린다');
 
   // 1) CSV 업로드 (40줄 원본 유지 확인, GA6)
-  const extraLines=Array.from({length:35},(_,i)=>`row-${i},0,0,0`).join('\n');
+  const extraLines=Array.from({length:35},(_,i)=>`row-${i},ig,0,0,0`).join('\n');
   const csvBody=`nt_source,nt_medium,결제고객수,상품결제건수,판매금액\npulse-synth,ig,14,16,480000\n${extraLines}\n`;
   const upCsv=await fetch(base+'/pulse/api/sales-upload',{
     method:'POST',
@@ -147,12 +149,15 @@ test('고객 CSV · 캡처 업로드 후 직원 마케팅 조회 · 원본 내�
   const csvRawDownloaded=await csvFetch.text();
   assert.match(csvRawDownloaded,/row-34/,'31줄 이상 원본 CSV 전체 보존');
 
-  const marked=await staffReq(`/api/client-projects/${pid}/marketing/upload-status`,{uploadId:upCsv.data.upload.id,status:'applied'});
+  // S-1: expectedStatus 누락 시 400 거절
+  const noExpected=await staffReq(`/api/client-projects/${pid}/marketing/upload-status`,{uploadId:upCsv.data.upload.id,status:'applied'});
+  assert.equal(noExpected.status,400,'expectedStatus 누락 우회 차단(S-1)');
+  const marked=await staffReq(`/api/client-projects/${pid}/marketing/upload-status`,{uploadId:upCsv.data.upload.id,status:'applied',expectedStatus:'pending'});
   assert.equal(marked.status,200);
   assert.equal(marked.data.upload.status,'applied');
 
   // 6) 처리 완료된 이미지 1건 + pending 19건 채운 뒤 추가 업로드 시 처리 완료된 오래된 이미지가 정리되고, pending 20건이 차면 409(GA5/CA3)
-  await staffReq(`/api/client-projects/${pid}/marketing/upload-status`,{uploadId:upImg.data.upload.id,status:'dismissed'});
+  await staffReq(`/api/client-projects/${pid}/marketing/upload-status`,{uploadId:upImg.data.upload.id,status:'dismissed',expectedStatus:'pending'});
   for(let k=0;k<18;k++){
     const r=await fetch(base+'/pulse/api/sales-upload',{
       method:'POST',
@@ -191,9 +196,13 @@ test('고객 CSV · 캡처 업로드 후 직원 마케팅 조회 · 원본 내�
   assert.equal(parsedMulti.byFilm.winter?.total?.amount,12000,'U+00A0 NBSP 천 단위 구분자를 정상 파싱한다(r2 GA3)');
   assert.equal(parsedMulti.byFilm.shorts,undefined,'winter 영상의 shorts 매체가 shorts 영상으로 오매칭되지 않는다(r2 GA7)');
 
-  // r2 GA6 (CP949/EUC-KR CSV 원본 바이트 보존 + EUC-KR 한글 헤더 정상 파싱) + final GA13 (3개 숫자 열 필수)
-  // "결제고객수,상품결제건수,판매금액\n10,12,50000" in CP949/EUC-KR bytes
-  const cp949Bytes=Buffer.from([0xb0,0xe1,0xc1,0xa6,0xb0,0xed,0xb0,0xb4,0xbc,0xf6,0x2c,0xbb,0xf3,0xc7,0xb0,0xb0,0xe1,0xc1,0xa6,0xb0,0xc7,0xbc,0xf6,0x2c,0xc6,0xc7,0xb8,0xc5,0xb1,0xdd,0xbe,0xd7,0x0a,0x31,0x30,0x2c,0x31,0x32,0x2c,0x35,0x30,0x30,0x30,0x30,0x0a]);
+  // r2 GA6 (CP949/EUC-KR CSV 원본 바이트 보존 + EUC-KR 한글 헤더 정상 파싱) + final GA13 + 설계 검토 M-5
+  // "nt_source,nt_medium,결제고객수,상품결제건수,판매금액\npulse-synth,ig,10,12,50000\n" in CP949/EUC-KR bytes
+  const cp949Bytes=Buffer.concat([
+    Buffer.from('nt_source,nt_medium,','ascii'),
+    Buffer.from([0xb0,0xe1,0xc1,0xa6,0xb0,0xed,0xb0,0xb4,0xbc,0xf6,0x2c,0xbb,0xf3,0xc7,0xb0,0xb0,0xe1,0xc1,0xa6,0xb0,0xc7,0xbc,0xf6,0x2c,0xc6,0xc7,0xb8,0xc5,0xb1,0xdd,0xbe,0xd7,0x0a]),
+    Buffer.from('pulse-synth,ig,10,12,50000\n','ascii'),
+  ]);
   const firstPending=(await staffReq(`/api/client-projects/${pid}/marketing`)).data.uploads[0];
   await staffReq(`/api/client-projects/${pid}/marketing/upload-status`,{uploadId:firstPending.id,status:'applied',expectedStatus:firstPending.status});
   // 이미 적용된 파일에 옛 상태(pending)로 다시 보내면 409 충돌(GA19)
@@ -234,4 +243,115 @@ test('고객 CSV · 캡처 업로드 후 직원 마케팅 조회 · 원본 내�
   const pSummary=parseSalesStatsText(summaryCsv,{links:null});
   assert.equal(pSummary.ok,true);
   assert.equal(pSummary.total.amount,100000,'합계 행과 채널 행 이중 합산 방지(A3)');
+
+  // S-7: PNG 확장에 JPEG 바이트 교차 업로드 차단(415)
+  const JPEG_HEAD=Buffer.from([0xff,0xd8,0xff,0xe0,0x00,0x10,0x4a,0x46,0x49,0x46,0x00,0x01,0x01,0x00,0x00,0x01,0x00,0x01,0x00,0x00,0xff,0xd9]);
+  const mismatchImg=await fetch(base+'/pulse/api/sales-upload',{
+    method:'POST',
+    headers:{Cookie:cCookie,Origin:app.origin,'X-Pulse-Csrf':cData.csrf,'Content-Type':'image/png','X-File-Name':'wrong.png'},
+    body:JPEG_HEAD,
+  });
+  assert.equal(mismatchImg.status,415,'확장자와 실제 매직 바이트 불일치 차단(S-7)');
+
+  // S-5: applied 확정 시점의 파싱 초안 스냅샷 보존(이후 링크 변경에도 적용된 초안 유지)
+  assert.equal(marked.data.upload.parsedSummary?.buyers,14,'S-5 applied 시점 파싱 초안 스냅샷 보존');
+
+  // S-3: 디스크에서 삭제된 이미지 미디어 조회 시 500 대신 404 반환
+  const {unlink}=await import('node:fs/promises');
+  const p2=app.clientProjects.save(admin,{title:'삭제 이미지 확인',customerName:'테스트 사장님',stage:'producing',ownerId:admin.id}).project;
+  await staffReq(`/api/client-projects/${p2.id}/marketing/links`,{
+    base:null,store:{name:'테스트 스토어',url:'https://smartstore.naver.com/test2'},
+    films:[{title:'테스트 영상',source:'pulse-test2',postedAt:'2026-11-01',places:[{name:'릴스',medium:'ig'}]}],
+  });
+  const inv2=app.clientProjects.invite(admin,p2.id,{revision:app.store.get('clientProjects',p2.id).revision});
+  const open2=await fetch(base+'/pulse/api/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({invite:inv2.invite})});
+  const c2Cookie=open2.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
+  const c2Data=await open2.json();
+  const up2=await fetch(base+'/pulse/api/sales-upload',{
+    method:'POST',
+    headers:{Cookie:c2Cookie,Origin:app.origin,'X-Pulse-Csrf':c2Data.csrf,'Content-Type':'image/png','X-File-Name':'gone.png'},
+    body:PNG,
+  }).then(r=>r.json());
+  const goneDisk=app.store.get('pulseSalesUploads',p2.id).items[0].diskName;
+  await unlink(join(directory,'server','studio-media',goneDisk));
+  const goneRes=await fetch(base+`/api/client-projects/${p2.id}/marketing/upload-media/${up2.upload.id}`,{headers:{Cookie:'synk_company_session='+staffToken}});
+  assert.equal(goneRes.status,404,'디스크 원본 누락 시 404 반환(S-3)');
+
+  // S-4: 손상된 업로드 문서는 직원 조회에서 409 노출
+  app.store.put('pulseSalesUploads',p2.id,{projectId:p2.id,items:[null]});
+  const corruptMk=await staffReq(`/api/client-projects/${p2.id}/marketing`);
+  assert.equal(corruptMk.status,409,'손상된 업로드 문서 직원 조회 시 409 노출(S-4)');
+});
+
+test('설계 검토(2026-12-07) Fail-Closed 한계 잣대 픽스처 검증(T-1~T-2, H-1~H-4, R-1~R-3, F-1~F-6, M-1~M-6)',()=>{
+  const filmLinks={films:[{title:'봄 영상',source:'spring',places:[{name:'인스타',medium:'ig'},{name:'유튜브',medium:'yt'}]}]};
+
+  // T-1: 따옴표 없는 천 단위 쉼표로 칸 수 초과 시 차단
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nspring,ig,2,3,30,000\n',{links:filmLinks}).ok,false,'T-1 칸 수 초과 차단');
+  // T-2: 셀 중간 따옴표 및 닫히지 않은 따옴표 차단
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n55" TV,ig,1,1,100\n',{links:null}).ok,false,'T-2 셀 중간 따옴표 차단');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n"spring,ig,1,1,100\n',{links:filmLinks}).ok,false,'T-2 미닫힘 따옴표 차단');
+
+  // H-1: 단가·평균·취소·+14일 열 오인 차단
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,평균판매금액,결제고객수,상품결제건수,판매금액\nspring,ig,10000,2,3,30000\n',{links:filmLinks}).total?.amount,30000,'H-1 평균판매금액 대신 판매금액 선택');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수(+14일),상품결제건수,판매금액\nspring,ig,2,3,30000\n',{links:filmLinks}).ok,false,'H-1 +14일 열 차단');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,취소상품결제건수,판매금액\nspring,ig,2,1,30000\n',{links:filmLinks}).ok,false,'H-1 취소 열 차단');
+  // H-2: 기간 비교 등 같은 의미 열 중복 차단
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액,판매금액\nspring,ig,2,3,30000,20000\n',{links:filmLinks}).ok,false,'H-2 중복 실적 열 차단');
+  // H-3: 일자·기기·nt_detail·세부 차원 열 존재 시 차단
+  assert.equal(parseSalesStatsText('일자,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-12-01,spring,ig,2,3,30000\n',{links:filmLinks}).ok,false,'H-3 일자 열 차단');
+  assert.equal(parseSalesStatsText('nt_source,사용자정의 세부,결제고객수,상품결제건수,판매금액\nspring,ig,2,3,30000\n',{links:filmLinks}).ok,false,'H-3 nt_detail 세부 열 차단');
+  // H-4: 유입경로 + 사용자정의매체 조합 정상 분리
+  const h4=parseSalesStatsText('유입경로,사용자정의매체,결제고객수,상품결제건수,판매금액\nspring,ig,2,3,30000\n',{links:filmLinks});
+  assert.equal(h4.ok,true,'H-4 유입경로·사용자정의매체 정상 분리');
+  assert.equal(h4.total.amount,30000);
+
+  // R-1: 일부 숫자 누락·대시·음수·소수 행 침묵 무시 금지
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nspring,ig,2,3,30000\nspring,yt,1,1,\n',{links:filmLinks}).ok,false,'R-1 부분 누락 행 차단');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nspring,ig,2,3,30000\nspring,yt,1,1,-\n',{links:filmLinks}).ok,false,'R-1 대시(-) 행 차단');
+  assert.equal(parseSalesStatsText('매체,결제고객수,상품결제건수,판매금액\n인스타,2,3,30000\n환불,-1,-1,-10000\n',{links:null}).ok,false,'R-1 음수 환불 행 차단');
+  // R-2: 임의 공백·잘못된 쉼표·중간 단위 거부
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nspring,ig,1 2,3,30000\n',{links:filmLinks}).ok,false,'R-2 임의 공백 숫자 차단');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nspring,ig,2,3명5,30000\n',{links:filmLinks}).ok,false,'R-2 중간 단위 숫자 차단');
+  // R-3: 구분 열 없이 2줄 이상이면 요약 행 판별 불가로 차단
+  assert.equal(parseSalesStatsText('구분,결제고객수,상품결제건수,판매금액\n네이버,1,1,100\n합계,1,1,100\n',{links:null}).ok,false,'R-3 구분 열 없는 다중 행 차단');
+
+  // F-1: medium이 다른 행을 place.name으로 교차 매칭 금지
+  const f1Links={films:[{title:'교차',source:'spring',places:[{name:'insta',medium:'ig'},{name:'reels',medium:'insta'}]}]};
+  const f1Res=parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nspring,insta,2,2,20000\n',{links:f1Links});
+  assert.equal(f1Res.ok,true);
+  assert.equal(f1Res.channels[0].amount,0,'F-1 ig 자리가 insta medium 행을 뺏지 않음');
+  assert.equal(f1Res.channels[1].amount,20000,'F-1 insta 자리에 정확히 배분');
+  // F-2: 병합 셀(빈 source + 양수 실적) 차단
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nspring,ig,2,3,30000\n,yt,1,1,10000\n',{links:filmLinks}).ok,false,'F-2 빈 source 병합 셀 차단');
+  // F-3: 다중 영상 CSV는 최상위 ok:false(실패 은폐 방지), byFilm에는 각 영상별 결과 유지
+  const multiLinks={films:[
+    {title:'영상A',source:'fa',places:[{name:'릴스',medium:'ig'}]},
+    {title:'영상B',source:'fb',places:[{name:'쇼츠',medium:'yt'}]},
+  ]};
+  const f3Res=parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nfa,ig,2,2,20000\nfb,전체,5,5,50000\nfb,yt,1,1,10000\n',{links:multiLinks});
+  assert.equal(f3Res.ok,false,'F-3 다중 영상 파일에서 B 실패가 최상위 ok:true에 가려지지 않음');
+  assert.equal(f3Res.byFilm.fa?.ok,true,'F-3 정상 영상 A는 byFilm으로 개별 채우기 가능');
+  assert.equal(f3Res.byFilm.fb?.ok,false,'F-3 불일치 영상 B는 byFilm에서 실패 표시');
+  // F-4: nt_source=film_2가 film으로 잘려 혼입되지 않음
+  const f4Links={films:[{title:'원본',source:'film',places:[{name:'릴스',medium:'ig'}]}]};
+  assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\n"https://smartstore.naver.com/a?nt_source=film_2&nt_medium=ig",2,2,20000\n',{links:f4Links}).ok,false,'F-4 nt_source 밑줄 잘림 혼입 차단');
+  // F-5: 중복/빈 medium 자리 설정 차단
+  const f5Links={films:[{title:'중복',source:'spring',places:[{name:'릴스1',medium:'ig'},{name:'릴스2',medium:'ig'}]}]};
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nspring,ig,2,2,20000\n',{links:f5Links}).ok,false,'F-5 중복 medium 자리 설정 차단');
+
+  // M-1: source가 truthy여도 medium이 합계이면 요약 행 감지, 근사 요약어 차단
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nspring,ig,2,3,30000\nspring,yt,1,1,10000\nspring,합계,3,4,40000\n',{links:null}).total?.amount,40000,'M-1 medium=합계 이중 합산 방지');
+  assert.equal(parseSalesStatsText('매체,결제고객수,상품결제건수,판매금액\n릴스,2,2,20000\n총 합계,2,2,20000\n',{links:null}).ok,false,'M-1 근사 요약어 차단');
+  // M-2: 요약 행 2줄 이상 차단
+  assert.equal(parseSalesStatsText('매체,결제고객수,상품결제건수,판매금액\n전체,3,4,40000\n합계,3,4,40000\n',{links:null}).ok,false,'M-2 복수 요약 행 차단');
+  // M-3: 일반 경로 계층 소계 + 세부 매체 공존 차단
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액\na,,3,5,100\na,ig,2,3,60\na,yt,1,2,40\n',{links:null}).ok,false,'M-3 계층 소계 이중 합산 차단');
+  // M-4: 일반 경로 중복 키 행 차단
+  assert.equal(parseSalesStatsText('매체,결제고객수,상품결제건수,판매금액\n인스타,1,1,10000\n인스타,2,2,20000\n',{links:null}).ok,false,'M-4 일반 경로 중복 키 차단');
+  // M-5: 등록 영상이 있는데 source 열 없는 매장 전체 CSV 차단
+  assert.equal(parseSalesStatsText('결제고객수,상품결제건수,판매금액\n10,12,50000\n',{links:filmLinks}).ok,false,'M-5 등록 영상 프로젝트에 source 없는 매장 전체 CSV 차단');
+  // M-6: 일반 경로 13개 이상 채널 잘림 방지 차단
+  const manyRows=Array.from({length:13},(_,i)=>`ch-${i},0,1,1000`).join('\n');
+  assert.equal(parseSalesStatsText(`매체,결제고객수,상품결제건수,판매금액\n${manyRows}\n`,{links:null}).ok,false,'M-6 12개 초과 채널 잘림 차단');
 });
