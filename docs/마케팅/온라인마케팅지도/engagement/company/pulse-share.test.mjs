@@ -90,6 +90,7 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
   const openedFinal=await fetch(base+'/pulse/api/shared/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({token:issued.data.token})}).then(r=>r.json());
   assert.equal(openedFinal.project.locale,'en','영어 프로젝트의 locale이 en으로 내려온다(AC2)');
   assert.equal(openedFinal.project.title,'Synthetic Brand Film','영어 프로젝트 공유 제목이 번역문으로 내려온다(AC1)');
+  assert.equal(openedFinal.project.titleKo,'합성 브랜드 필름','영어 프로젝트에서도 한국어 원문 제목이 보존된다(r2 GA7)');
   assert.equal(openedFinal.project.packageLabel,'30s + 15s & 6s cutdowns','영어 프로젝트 패키지 라벨이 영문으로 내려온다(AC1)');
   assert.equal(openedFinal.project.ownerName,'Your producer','영문 표시 이름이 없는 담당자는 영문 기본 이름으로 내려온다(AC1)');
   assert.equal(openedFinal.project.finals.length,1);
@@ -97,6 +98,7 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
   assert.equal(openedFinal.project.finals[0].externalUrl,'https://cdn.example.test/final.mp4');
   assert.equal(openedFinal.project.finals[0].guide,'Vertical final usage guide','영어 프로젝트의 버전 guide가 번역문으로 내려온다(AC2)');
   assert.equal(openedFinal.project.finals[0].guideEn,'Vertical final usage guide');
+  assert.equal(openedFinal.project.finals[0].guideKo,'세로형 최종본 안내','영어 프로젝트에서도 버전 한국어 원문 안내가 보존된다(r2 GA7)');
 
   // r2 GA9: 두 번째 납품 묶음이 등록되면 공유 화면은 최신 납품 묶음만 노출하고 이전 납품 최종본은 제외한다
   const rowV2=app.store.get('clientProjects',pid);

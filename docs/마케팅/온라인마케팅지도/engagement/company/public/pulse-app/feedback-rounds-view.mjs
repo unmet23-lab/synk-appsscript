@@ -38,7 +38,7 @@ const FIX_PROMISE=k('합의와 다르게 만든 부분은 횟수와 상관없이
 // 보내는 분 이름과 정한 수정 횟수(위 두 가지를 의견 칸과 보내는 판이 같이 읽는다).
 function roundTerms(project){const request=project.studio?.request,proposed=request?.directionProposal?.revisions;return {sender:request?.answers?.contactName||'',total:Number.isSafeInteger(proposed)?proposed:request?pkgOf(request.answers||{})?.revisions??null:null};}
 // GA4(v4): 제작상 오류 정정만 든 묶음은 약정 수정 횟수에서 빼지 않는다.
-/* GA14 · GA20(v4-r2): 항목이 있는 묶음은 담당자가 정정 아닌 것으로 분류한 항목이 하나라도 있어야 약정 수정 한 회로 확정한다 — 미분류 · 정정만 든 묶음으로 다 썼다고 단정하지 않는다. GA17 · GA23(v4-r3): 합의한 범위 안의 수정(included)만 센다 — 제작 방향 변경 · 추가 협의는 별도 협의라 약정 수정을 쓰지 않는다. */const countedRounds=rounds=>(rounds||[]).filter(round=>!round?.correctionOnly&&(!round.items?.length||round.items.some(item=>item.classification?.classification==='included'))).length;
+/* GA14 · GA20(v4-r2): 항목이 있는 묶음은 담당자가 합의한 범위 안의 수정(included)으로 분류한 항목이 하나라도 있어야 약정 수정 한 회로 확정한다 — 미분류 · 제작 방향 변경 · 제작 오류 정정으로 다 썼다고 단정하지 않는다. */const countedRounds=rounds=>(rounds||[]).filter(round=>!round?.correctionOnly&&(!round.items?.length||round.items.some(item=>item.classification?.classification==='included'))).length;
 // 모은 의견을 보내는 판. 영상 확인의 새 화면은 유리 판 밖에 따로 그린다(feedbackRoundSheet) — 유리 판 안에서는 화면에 고정되는 판이 그 칸에 갇힌다.
 function roundSheet(project,data,current,{list=false}={}){
   const {sender,total}=roundTerms(project),used=countedRounds(data.rounds),exhausted=!!total&&used>=total;

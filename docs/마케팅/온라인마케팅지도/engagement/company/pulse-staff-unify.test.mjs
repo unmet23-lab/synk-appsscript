@@ -217,4 +217,26 @@ test('고객 CRM · 브랜드 킷 및 통합 관리 허브 화면이 XSS 없이 
     parsedDraft:{ok:true,matchedFilm:true,filmSource:'film-b',byFilm:{'film-b':{ok:true,total:{buyers:7,items:7,amount:70000},channels:[{name:'릴스',medium:'reels',buyers:7,items:7,amount:70000}]}},total:{buyers:7,items:7,amount:70000},channels:[{name:'릴스',medium:'reels',buyers:7,items:7,amount:70000}]},
   },filmA);
   assert.equal(mismatch,null,'다른 영상으로 확정된 CSV는 영상 A 표에 채워지지 않는다(GB2)');
+
+  // r2 GA9: 금액 없는 크몽 선결제 고객 카드와 상단 요약이 0원 대신 금액 없음으로 표시된다
+  const unpricedHtml=staffCrmView({
+    status:'ready',query:'',filter:'all',selected:'project:km1',
+    clients:[{
+      clientKey:'project:km1',company:'크몽 상점',contactName:'이사장',phone:'010-1111-2222',email:'km@synth.test',
+      brandKit:{},nextFollowUp:{},staffNote:'',
+      stats:{projectCount:1,activeCount:1,deliveredCount:0,totalPaidAmount:0,unpricedPaidCount:1,totalMinBuyers:0},
+      projects:[{id:'km1',title:'크몽 15초',stage:'producing',number:'P-KM1',paidAmount:0,paidUnpriced:true,paidLabel:'금액 없음',minBuyers:0}],
+      canEdit:true,
+    }],
+  });
+  assert.match(unpricedHtml,/금액 없음/,'r2 GA9: 금액 없는 크몽 선결제 카드에 금액 없음이 표시된다');
+  assert.doesNotMatch(unpricedHtml,/확정 결제 0원/,'r2 GA9: 금액 없는 크몽 선결제가 확정 결제 0원으로 표시되지 않는다');
+
+  // FE Fable P1 #2 / P2 #3: package:'ask'이면 금액·수정 횟수를 빈 값으로 두고 a.name·a.facts를 읽는다
+  const askDraft=autoDraftDirection({title:'제목 폴백',studio:{request:{answers:{package:'ask',name:'수제 그릭요거트',facts:'무첨가 48시간 유청 분리',oneThing:'꾸덕한 식감'}}}});
+  assert.equal(askDraft.price,'','미정 구성(ask)은 금액을 임의로 채우지 않는다');
+  assert.equal(askDraft.revisions,'','미정 구성(ask)은 수정 횟수를 임의로 채우지 않는다');
+  assert.equal(askDraft.priceBlank,true);
+  assert.match(askDraft.lead,/수제 그릭요거트/,'의뢰서 a.name을 제품명으로 사용한다');
+  assert.match(askDraft.options[0].flow[1].text,/48시간 유청 분리/,'의뢰서 a.facts를 신뢰 근거로 사용한다');
 });

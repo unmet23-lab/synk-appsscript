@@ -60,7 +60,10 @@ export function derivedCrmFields(row){
   const contactStale=Boolean(contactEmailRaw&&reqContact.basedOn!==undefined&&reqContact.basedOn!==answeredEmail);
   const rawContact=typeof row?.contact==='string'?row.contact.trim():'';
   const emailFromRow=(rawContact.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)||[])[0]||'';
-  const phoneFromRow=(rawContact.match(/(?:\+?\d[\d\s-]{7,16}\d)/)||[])[0]?.trim()||'';
+  const contactNoEmail=emailFromRow?rawContact.replace(emailFromRow,''):rawContact;
+  const phoneStrict=(contactNoEmail.match(/(?:\+?\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]?\d{3,4}[\s.-]?\d{4}/)||[])[0]?.trim()||'';
+  const phoneFallback=(contactNoEmail.match(/(?:\+?[\d(][\d\s().-]{7,18}\d)/)||[])[0]?.trim()||'';
+  const phoneFromRow=phoneStrict||(phoneFallback.replace(/\D/g,'').length>=8?phoneFallback:'');
   let nameFromRow='';
   if(!req.contactName&&rawContact){
     const cleaned=rawContact
@@ -156,6 +159,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       const minBuyers=projectMinBuyers(store,row.id);
       const deliveredCount=row.stage==='delivered'?1:0;
       const activeCount=row.stage!=='delivered'&&row.stage!=='archived'?1:0;
+      const paidLabel=paidAmount>0?`${paidAmount.toLocaleString('ko-KR')}원`:paidUnpriced?'금액 없음':'0원';
       const projectEntry={
         id:row.id,
         title:row.title||'',
@@ -164,6 +168,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
         updatedAt:row.updatedAt||row.createdAt||'',
         paidAmount,
         paidUnpriced,
+        paidLabel,
         minBuyers,
         packageId:req.package||'',
       };

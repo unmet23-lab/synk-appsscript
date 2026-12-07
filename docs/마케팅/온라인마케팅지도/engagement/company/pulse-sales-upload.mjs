@@ -25,10 +25,10 @@ const SUMMARY_RE=/^(전체|합계|총계|소계|total|all|summary)$/i;
 const NT_SUMMARY_RE=/^(전체|합계|총계|소계|total|summary)$/i;
 const SUMMARY_LIKE=/(전체|합계|총계|소계|total|summary)/i;
 const PARSER_VERSION='v5';
-// 모든 '...당'(방문당·클릭당·구매자당·상담당·1인당 등), '1개 기준'/'1명 기준' 단가·비율·취소·비교·부분집단(신규·재구매·기존 등) 열 배제(GA1/GA3/GA6/GA9/GB4)
-const DENY_COL=/(?:[가-힣a-z0-9]당|\d+[가-힣a-z]*기준|평균|비율|율|전환|취소|환불|반품|단가|\+\d+일|이전|비교|증감|전일|전월|대비|신규|재구매|기존|첫구매|첫결제|재방문|이탈|비회원|per|avg|rate|ratio|cancel|refund|return|new|returning|repeat|first)/;
+// 모든 '...당'(방문당·클릭당·구매자당·상담당·1인당 등), '1개 기준'/'1명 기준' 단가·비율·취소·비교·부분집단(신규·재구매·기존·회원·모바일·기기 등) 열 배제(GA1/GA3/GA6/GA9/GB4/r2 A1·GA1·GA12)
+const DENY_COL=/(?:[가-힣a-z0-9]당|\d+[가-힣a-z]*기준|평균|비율|율|전환|취소|환불|반품|단가|\+\d+일|이전|비교|증감|전일|전월|대비|신규|재구매|기존|첫구매|첫결제|재방문|이탈|비회원|회원|모바일|기기|pc전용|앱전용|웹전용|per|avg|rate|ratio|cancel|refund|return|new|returning|repeat|first|member|mobile|device)/;
 const SAFE_DANG_PREFIX=/(?:^|[\s()[\]_-])(?:해당(?=기간|분기|반기|연|년|월|주|일|[\s()[\]_-]|$)|담당자?(?=[\s()[\]_-]|$))/gi;
-const DIMENSION_COL=/(일자|날짜|기간|월별|주차|주간|연월|연도|분기|date|period|month|week|year|quarter|기기|device|^pc$|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|시간대|요일)/;
+const DIMENSION_COL=/(일자|날짜|기간|^월$|월별|월간|년월|기준월|집계월|기준일|집계일|주차|주간|연월|연도|년도|분기|date|period|month|week|year|quarter|기기|device|^pc$|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|시간대|요일)/;
 const STRICT_NUM_RE=/^₩?(?:\d{1,3}(?:,\d{3})+|\d{1,12})(?:원|명|개|건)?$/;
 const NBSP_NUM_RE=/^₩?(\d{1,3}(?:[\u00A0\u202F]\d{3})+)(?:원|명|개|건)?$/;
 
@@ -173,9 +173,9 @@ function findColumns(rows){
       return {error:'같은 의미의 실적 열(예: 기간 비교 리포트)이 여러 개라 자동 채우기를 멈췄어요. 단일 기간 리포트로 내보내거나 원본 파일을 확인해 주세요.'};
     }
     if(buyers<0||items<0||amount<0)continue;
-    // 차원 열(일자·집계기간·기기·nt_detail·nt_keyword 등)이 있는 리포트는 중복 계산을 막기 위해 자동 채우기 거부(H-3/GB5).
-    // 실적 열 자체의 기간 표기(예: 해당분기 결제금액)는 차원 열로 오인하지 않는다.
-    if(norm.some((h,idx)=>idx!==buyers&&idx!==items&&idx!==amount&&DIMENSION_COL.test(h))){
+    // 차원 열(일자·집계기간·월·기기·nt_detail·nt_keyword 등)이 있는 리포트는 중복 계산을 막기 위해 자동 채우기 거부(H-3/GB5/r2 A1·GA1·GA13).
+    // 실적 열 자체의 허용 전체 기간 접두어('해당기간'·'해당분기' 등)만 벗겨내고 모든 열을 검사해 '모바일 판매금액' 같은 기기 한정 실적 열을 놓치지 않는다.
+    if(norm.some(h=>DIMENSION_COL.test(h.replace(/해당(?:기간|분기|반기|연|년|월|주|일)/g,'')))){
       return {error:'일자·기간·기기·세부(nt_detail) 등으로 나뉜 리포트는 중복 계산을 막기 위해 자동으로 채우지 않아요. 기간 합계 리포트로 내보내거나 원본 파일을 확인해 입력해 주세요.'};
     }
     // 티어별 우선순위: 전용 소스(tier 0~1: nt) → 일반 유입경로/채널(tier 2: generic)(GA2/GA13/GA18/GA19)
@@ -228,22 +228,34 @@ function chooseDelimiterAndGrid(cleaned){
 function parseSourceMedium(raw,{hasSeparateMedium=false,knownFilmSources=null,hasFilms=false}={}){
   const text=String(raw||'').trim();
   if(!text)return {ok:true,source:'',medium:'',explicitParam:false};
-  const sMatches=[...text.matchAll(/(?:^|[?&#\s/])nt_source=([^&#\s]+)/gi)];
-  const mMatches=[...text.matchAll(/(?:^|[?&#\s/])nt_medium=([^&#\s]+)/gi)];
-  if(sMatches.length||mMatches.length){
-    if(sMatches.length>1||mMatches.length>1){
-      return {ok:false,reason:'한 줄에 전용 주소 파라미터(nt_source·nt_medium)가 여러 개 들어 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.'};
-    }
-    let source='',medium='';
+  const paramPairs=[...text.matchAll(/(?:^|[?&#\s/])([^?&#\s/=]+)=([^&#\s]*)/g)];
+  const sVals=[],mVals=[];
+  let sawParamError=false;
+  for(const [,rawKey,rawVal] of paramPairs){
+    let decodedKey='',decodedVal='';
     try{
-      source=sMatches[0]?decodeURIComponent(sMatches[0][1]).trim().toLowerCase():'';
-      medium=mMatches[0]?decodeURIComponent(mMatches[0][1]).trim().toLowerCase():'';
+      decodedKey=decodeURIComponent(rawKey).trim().toLowerCase();
+      if(decodedKey!=='nt_source'&&decodedKey!=='nt_medium')continue;
+      decodedVal=decodeURIComponent(rawVal).trim().toLowerCase();
     }catch{
-      return {ok:false,reason:'전용 주소 파라미터(nt_source·nt_medium) 형식을 읽지 못했어요.'};
+      if(/^nt(?:_|%5f)(?:source|medium)$/i.test(rawKey))sawParamError=true;
+      continue;
     }
-    if(source.includes(',')||medium.includes(',')){
-      return {ok:false,reason:'전용 주소 파라미터(nt_source·nt_medium)에 여러 값이 섞여 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.'};
+    if(decodedKey==='nt_source')sVals.push(decodedVal);
+    else if(decodedKey==='nt_medium')mVals.push(decodedVal);
+  }
+  if(sawParamError){
+    return {ok:false,reason:'전용 주소 파라미터(nt_source·nt_medium) 형식을 읽지 못했어요.'};
+  }
+  if(sVals.length||mVals.length){
+    if(sVals.some(v=>!v||v.includes(','))||mVals.some(v=>!v||v.includes(','))){
+      return {ok:false,reason:'전용 주소 파라미터(nt_source·nt_medium)에 빈 값이나 여러 값이 섞여 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.'};
     }
+    const uniqS=[...new Set(sVals)],uniqM=[...new Set(mVals)];
+    if(uniqS.length>1||uniqM.length>1){
+      return {ok:false,reason:'한 줄에 서로 다른 전용 주소 파라미터(nt_source·nt_medium)가 여러 개 들어 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.'};
+    }
+    const source=uniqS[0]||'',medium=uniqM[0]||'';
     if(source.length>80||medium.length>80){
       return {ok:false,reason:'전용 주소 파라미터(nt_source·nt_medium)가 너무 길어 자동 채우기를 멈췄어요.'};
     }
@@ -507,7 +519,7 @@ export function parseSalesStatsText(rawText,{links=null}={}){
         if(bCell.kind==='empty'&&iCell.kind==='empty'&&aCell.kind==='empty'){
           // GA8/GA14/GA24/GA27/GA3: 전용 파라미터 오류나 등록·파일 내 소스로 시작하는 3단 경로의 빈 수치 행은 거부한다.
           const headTok=rawSource.split(/[/>|·,:]+/)[0]?.trim().toLowerCase()||'';
-          if(!/nt_source=|nt_medium=/i.test(rawSource)&&!knownFilmSources.has(headTok)){
+          if(!/nt(?:_|%5f)(?:source|medium)=/i.test(rawSource)&&!knownFilmSources.has(headTok)){
             if(headTok)skippedEmptyRows.push({splitFailed:true,headTok});
             continue;
           }
@@ -922,15 +934,21 @@ function extractOriginalFilms(item){
     ?ch.map(p=>({name:normTitle(p?.name),medium:String(p?.medium||'').trim().toLowerCase()})).filter(p=>p.medium)
     :undefined;
   const byFilm=object(item?.parsedDraft?.byFilm)?item.parsedDraft.byFilm:null;
-  if(byFilm){
-    for(const [src,entry] of Object.entries(byFilm)){
-      const low=String(src).toLowerCase();
-      if(!Object.hasOwn(map,low))map[low]={title:normTitle(entry?.filmTitle),postedAt:Object.hasOwn(entry||{},'filmPostedAt')?normPostedAt(entry.filmPostedAt):undefined,places:extractPlaces(entry?.channels)};
+  const mergeLegacy=(low,entry)=>{
+    const places=extractPlaces(entry?.channels);
+    const posted=Object.hasOwn(entry||{},'filmPostedAt')?normPostedAt(entry.filmPostedAt):undefined;
+    if(!Object.hasOwn(map,low)){
+      map[low]={title:normTitle(entry?.filmTitle),postedAt:posted,places};
+    }else{
+      if(map[low].postedAt===undefined&&posted!==undefined)map[low].postedAt=posted;
+      if((!Array.isArray(map[low].places)||!map[low].places.length)&&Array.isArray(places)&&places.length)map[low].places=places;
     }
+  };
+  if(byFilm){
+    for(const [src,entry] of Object.entries(byFilm))mergeLegacy(String(src).toLowerCase(),entry);
   }
   if(item?.parsedDraft?.filmSource){
-    const low=String(item.parsedDraft.filmSource).toLowerCase();
-    if(!Object.hasOwn(map,low))map[low]={title:normTitle(item.parsedDraft.filmTitle),postedAt:Object.hasOwn(item.parsedDraft,'filmPostedAt')?normPostedAt(item.parsedDraft.filmPostedAt):undefined,places:extractPlaces(item.parsedDraft.channels)};
+    mergeLegacy(String(item.parsedDraft.filmSource).toLowerCase(),item.parsedDraft);
   }
   return Object.keys(map).length?map:null;
 }

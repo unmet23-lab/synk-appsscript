@@ -282,6 +282,7 @@ function uploadPart(m){
       <label class="sx-go is-solid sx-mk-upload-btn"><input type="file" class="sr" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain,image/png,image/jpeg" data-mk-upload${m.uploading?' disabled':''}><span>${esc(m.uploading?t('올리는 중이에요...'):t('통계 파일 · 캡처 고르기'))}</span>${arrow}</label>
     </div>
     <p class="sx-small sx-mk-upload-hint">${esc(t('CSV · TSV는 512KB까지, 화면 캡처(PNG · JPG)는 10MB까지 올릴 수 있어요.'))}</p>
+    ${m.uploadsStatus==='error'?`<p class="sx-small sx-mk-fail" role="alert">${esc(t('올린 통계 목록을 불러오지 못했어요.'))} <button type="button" class="sx-link" data-mk-do="retry">${esc(t('다시 불러오기'))}</button></p>`:''}
     ${rows?`<ul class="sx-mk-upload-list" aria-label="${esc(t('올린 통계 파일'))}">${rows}</ul>`:''}
   </section>`;
 }
@@ -292,7 +293,12 @@ export function marketingScreen(m){
   const kicker=`<p class="sx-kicker sx-mk-kicker">${esc(t('마케팅 성과'))}</p>`;
   if(!m||m.status==='loading'||m.status==='idle')return page(`${kicker}<p class="sx-small sx-mk-wait" role="status">${esc(t('리포트를 불러오고 있어요.'))}</p>`);
   if(m.status==='error')return page(`${kicker}<h1 class="sx-display sx-mk-headline" data-room-title>${esc(t('리포트를 불러오지 못했어요'))}</h1><p class="sx-body sx-mk-lead">${esc(t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><div class="sx-mk-act"><button type="button" class="sx-go is-solid" data-mk-do="retry"><span>${esc(t('다시 불러오기'))}</span>${arrow}</button></div>`);
-  if(!m.heads.length)return page(`${kicker}<h1 class="sx-display sx-mk-headline" data-room-title>${esc(t('아직 잰 것이 없어요'))}</h1><p class="sx-body sx-mk-lead">${esc(t('첫 회차를 재면 이번 달 한 장과 함께 AI 검색 노출, 경쟁사 광고, 표기와 규제 검수 리포트가 여기에 올라와요.'))}</p>${uploadPart(m)}<div class="sx-mk-act"><button type="button" class="sx-go" data-room-go="room"><span>${esc(t('내 광고 방으로'))}</span>${arrow}</button></div>`);
+  if(!m.heads.length){
+    const uploadOnly=!!m.canUpload&&m.wantedReports===false;
+    const emptyTitle=uploadOnly?t('판매 통계를 올려 주세요'):t('아직 잰 것이 없어요');
+    const emptyLead=uploadOnly?t('가게 판매 통계 파일이나 화면 캡처를 올려 주시면 담당자가 판매 결과표로 정리해 드려요.'):t('첫 회차를 재면 이번 달 한 장과 함께 AI 검색 노출, 경쟁사 광고, 표기와 규제 검수 리포트가 여기에 올라와요.');
+    return page(`${kicker}<h1 class="sx-display sx-mk-headline" data-room-title>${esc(emptyTitle)}</h1><p class="sx-body sx-mk-lead">${esc(emptyLead)}</p>${uploadPart(m)}<div class="sx-mk-act"><button type="button" class="sx-go" data-room-go="room"><span>${esc(t('내 광고 방으로'))}</span>${arrow}</button></div>`);
+  }
   const sections=MARKETING_ORDER.slice(1).map(kind=>({head:m.heads.find(item=>item.kind===kind&&item.runId===m.picks[kind])})).filter(item=>item.head);
   // 판매 결과가 있으면 맨 앞에 둔다. 판매 결과만 있는 프로젝트에는 「이번 달 한 장」 자리를 그리지 않는다.
   const sale=m.heads.find(item=>item.kind==='sales'&&item.runId===m.picks.sales),memoToo=!sale||sections.length>0||m.heads.some(item=>item.kind==='memo');

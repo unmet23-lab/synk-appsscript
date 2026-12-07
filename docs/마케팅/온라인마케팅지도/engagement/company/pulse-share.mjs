@@ -12,14 +12,14 @@ import {clientDeliveryIdentity} from './client-closeout.mjs';
 const PACKAGE_LABELS=Object.freeze({
   s15:'15초 한 편',
   s30:'30초 + 15초 · 6초 편집본',
-  s60:'60초 브랜드 필름 · 시리즈 3편',
+  s60:'60초 브랜드 필름, 또는 같은 모델 시리즈 3편',
   corp:'기업 캠페인',
   photo:'모델 제품 사진 5장',
 });
 const PACKAGE_LABELS_EN=Object.freeze({
   s15:'15s ad film',
   s30:'30s + 15s & 6s cutdowns',
-  s60:'60s brand film or 3-part series',
+  s60:'60s brand film, or 3-part series with the same model',
   corp:'Corporate campaign',
   photo:'5 model product photos',
 });
@@ -173,12 +173,16 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
     const mapVersion=v=>{
       const hasFile=!!v.media?.diskName;
       const extUrl=hasFile?'':safeHttps(v.url);
-      const labelEn=freshTranslation(trMap,`version:${v.id}:label`,v.label||'','en')||'';
-      const guideEn=freshTranslation(trMap,`version:${v.id}:guide`,v.guide||'','en')||'';
+      const labelKo=v.label||'';
+      const guideKo=v.guide||'';
+      const labelEn=freshTranslation(trMap,`version:${v.id}:label`,labelKo,'en')||'';
+      const guideEn=freshTranslation(trMap,`version:${v.id}:guide`,guideKo,'en')||'';
       return {
         id:v.id,
-        label:projectLocale==='en'?(labelEn||v.label||''):(v.label||''),
-        guide:projectLocale==='en'?(guideEn||v.guide||''):(v.guide||''),
+        label:projectLocale==='en'?(labelEn||labelKo):labelKo,
+        guide:projectLocale==='en'?(guideEn||guideKo):guideKo,
+        ...(projectLocale==='en'&&labelKo?{labelKo}:{}),
+        ...(projectLocale==='en'&&guideKo?{guideKo}:{}),
         ...(labelEn?{labelEn}:{}),
         ...(guideEn?{guideEn}:{}),
         fileName:hasFile?(v.media?.fileName||''):'',
@@ -187,15 +191,18 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
         ...(extUrl?{externalUrl:extUrl}:{}),
       };
     };
+    const titleKo=row.title||'';
     return {
       project:{
         id:row.id,
-        title:projectLocale==='en'?(titleEn||row.title||''):(row.title||''),
+        title:projectLocale==='en'?(titleEn||titleKo):titleKo,
+        ...(projectLocale==='en'&&titleKo?{titleKo}:{}),
         ...(titleEn?{titleEn}:{}),
         stage:row.stage||'',
         locale:projectLocale,
         ...(pkgId?{packageId:pkgId}:{}),
         packageLabel:projectLocale==='en'?(packageLabelEn||packageLabelKo):packageLabelKo,
+        ...(projectLocale==='en'&&packageLabelKo?{packageLabelKo}:{}),
         ...(packageLabelEn?{packageLabelEn}:{}),
         ownerName,
         finals:finals.map(mapVersion),

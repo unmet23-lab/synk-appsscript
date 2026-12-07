@@ -89,7 +89,7 @@ export function isCorrectionOnlyRound(round){
 export function feedbackRoundsView(studio,row,staff=false){
   const state=stateOf(studio),preview=latestPreview(row),open=!!preview&&!preview.approvedAt&&row.stage!=='archived';
   const rounds=state.rounds.map(round=>({id:round.id,number:round.number,versionId:round.versionId,versionLabel:round.versionLabel,representativeName:round.representativeName,confirmed:round.confirmed===true,submittedAt:round.submittedAt,correctionOnly:isCorrectionOnlyRound(round),items:round.items.map(item=>publicItem(item,row))}));
-  const countedRounds=rounds.filter(round=>!round.correctionOnly&&(!round.items.length||round.items.some(item=>item.classification?.classification==='included'))).length;
+  const countedRounds=rounds.filter(round=>!round.correctionOnly&&Array.isArray(round.items)&&round.items.some(item=>item.classification?.classification==='included')).length;
   return {latestVersionId:preview?.id||'',latestVersionLabel:preview?.label||'',canDraft:open,nextNumber:state.rounds.length+1,countedRounds,maxItems:LIMITS.items,
     ...(!staff?{drafts:state.drafts.map(draft=>({id:draft.id,versionId:draft.versionId,versionLabel:draft.versionLabel,createdAt:draft.createdAt,updatedAt:draft.updatedAt,current:draft.versionId===preview?.id,canSubmit:open&&draft.versionId===preview?.id&&draft.items.length>0,items:draft.items.map(item=>({id:item.id,text:item.text,seconds:item.seconds??null}))}))}:{}),
     rounds};

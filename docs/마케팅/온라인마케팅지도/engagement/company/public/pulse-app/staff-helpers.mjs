@@ -113,16 +113,20 @@ export function autoDraftDirection(project){
   const r=project?.studio?.request||{};
   const a=r.answers||{};
   const note=(r.notes||[]).at(-1)||null;
-  const pkg=PACKAGES.find(item=>item.id===a.package)||PACKAGES[0];
+  const pkg=PACKAGES.find(item=>item.id===a.package)||null;
   const kindInfo=KINDS.find(item=>item.id===a.kind);
-  const product=String(a.product||project?.title||'제품').trim();
+  const product=String(a.name||a.product||project?.title||'제품').trim();
   const oneThing=String(a.oneThing||a.screenText||`${product}의 가장 확실한 매력`).trim().slice(0,90);
-  const proof=String(a.proof||'실제 사용 장면과 디테일').trim().slice(0,80);
+  const proof=String(a.facts||a.proof||'실제 사용 장면과 디테일').trim().slice(0,80);
   const bold=a.bold||'twist';
-  const sec=pkg?.id==='s60'?60:pkg?.id==='s30'?30:15;
-  const mid=Math.max(3,Math.round(sec*0.35));
-  const end=Math.max(mid+3,sec-3);
+  const isPhoto=pkg?.id==='photo';
+  const sec=pkg?.id==='s60'||pkg?.id==='corp'?60:pkg?.id==='s30'?30:pkg?.id==='s15'?15:0;
+  const mid=sec?Math.max(3,Math.round(sec*0.35)):0;
+  const end=sec?Math.max(mid+3,sec-3):0;
   const ts=s=>`0:${String(Math.min(59,Math.max(0,s))).padStart(2,'0')}`;
+  const at1=isPhoto?'컷 1':sec?'0:00':'도입';
+  const at2=isPhoto?'컷 2':sec?ts(mid):'전개';
+  const at3=isPhoto?'컷 3':sec?ts(end):'마무리';
 
   const sortedModels=[...CASTING_MODELS].sort((x,y)=>Number(MODEL_LINES[y.id]?.fits?.includes(a.kind)||0)-Number(MODEL_LINES[x.id]?.fits?.includes(a.kind)||0));
   const modelId=a.models?.[0]||r.modelProposal?.modelId||sortedModels[0]?.id||'';
@@ -133,9 +137,9 @@ export function autoDraftDirection(project){
     name:bold==='wild'?'한 방에 각인되는 반전 훅':'첫 3초 집중 · 정석 매력',
     sentence:firstLine.slice(0,150),
     flow:[
-      {at:'0:00',text:`${product}의 가장 인상적인 순간을 클로즈업으로 바로 열어 시선을 붙잡아요`},
-      {at:ts(mid),text:`${josa(oneThing,'을','를')} 눈으로 확인하게 보여 주고 ${josa(proof,'으로','로',{rieulAsWithout:true})} 신뢰를 채워요`},
-      {at:ts(end),text:`핵심 문구와 구매 행동 유도로 깔끔하게 마무리해요`},
+      {at:at1,text:`${product}의 가장 인상적인 순간을 클로즈업으로 바로 열어 시선을 붙잡아요`},
+      {at:at2,text:`${josa(oneThing,'을','를')} 눈으로 확인하게 보여 주고 ${josa(proof,'으로','로',{rieulAsWithout:true})} 신뢰를 채워요`},
+      {at:at3,text:`핵심 문구와 구매 행동 유도로 깔끔하게 마무리해요`},
     ],
     why:`${kindInfo?.label||'해당 업종'} 고객이 가장 빠르게 이해하고 반응하는 구조로, 의뢰하신 핵심 강점을 놓치지 않아요.`,
     recommended:true,
@@ -145,20 +149,23 @@ export function autoDraftDirection(project){
     name:bold==='safe'?'생활 속 공감 스토리':'시선 강탈 · 의외의 한 컷',
     sentence:secondLine.slice(0,150),
     flow:[
-      {at:'0:00',text:bold==='safe'?`일상에서 누구나 겪는 작은 불편을 2초 안에 공감되게 꺼내요`:`평범한 광고처럼 시작하다가 2초 만에 예상을 깨는 장면으로 시선을 멈춰요`},
-      {at:ts(mid),text:`${josa(product,'이','가')} 등장하며 분위기가 단번에 바뀌고 ${josa(oneThing,'이','가')} 또렷하게 드러나요`},
-      {at:ts(end),text:`여운이 남는 한 줄과 제품 컷으로 다시 보고 싶게 닫아요`},
+      {at:at1,text:bold==='safe'?`일상에서 누구나 겪는 작은 불편을 2초 안에 공감되게 꺼내요`:`평범한 광고처럼 시작하다가 2초 만에 예상을 깨는 장면으로 시선을 멈춰요`},
+      {at:at2,text:`${josa(product,'이','가')} 등장하며 분위기가 단번에 바뀌고 ${josa(oneThing,'이','가')} 또렷하게 드러나요`},
+      {at:at3,text:`여운이 남는 한 줄과 제품 컷으로 다시 보고 싶게 닫아요`},
     ],
     why:bold==='safe'?'친근한 생활 맥락에 녹여 저장과 공유가 자연스럽게 일어나게 설계했어요.':'피드 스크롤을 멈추게 하는 첫 3초 변주를 넣어 기억에 오래 남기도록 설계했어요.',
     recommended:false,
   };
 
+  const price=pkg?.price?Math.round(Number(pkg.price)*10000):'';
+  const revisions=pkg&&Number.isSafeInteger(pkg.revisions)?pkg.revisions:'';
   return {
     lead:`${product}의 핵심 강점은 그대로 두고, 첫 3초 시선을 잡는 방식만 두 가지로 나눠 제안해 드려요.`,
     options:[opt1,opt2],
     modelId,
-    price:pkg?.price?Math.round(Number(pkg.price)*10000):'',
-    revisions:pkg?.revisions??2,
+    price,
+    revisions,
+    priceBlank:!price,
   };
 }
 

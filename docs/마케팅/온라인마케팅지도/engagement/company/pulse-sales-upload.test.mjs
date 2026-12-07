@@ -725,12 +725,19 @@ test('GA4/GA5/GA9/CA2: 삭제 영상 강등 차단, mixedSources 직렬화·화�
   const ytLinks={films:[{title:'유튜브 편',source:'youtube',places:[{name:'유튜브',medium:'yt'}]}]};
   const gb3=parseSalesStatsText('채널,nt_medium,결제고객수,상품결제건수,판매금액\nyoutube,yt,2,2,20000\n',{links:ytLinks});
   assert.equal(gb3.matchedFilm,false,'GB3 일반 채널명이 우연히 source와 같아도 matchedFilm:true로 자동 확정하지 않는다');
-  // GB4: 신규 구매고객수·신규 구매건수는 전체 결제고객수·상품결제건수로 오매칭 금지
+  // GB4/r2 A1·GA1·GA12: 신규·회원·모바일 등 부분집단 실적 열 차단
   assert.equal(parseSalesStatsText('nt_source,nt_medium,신규 구매고객수,신규 구매건수,판매금액\nspring,ig,2,3,50000\n',{links:springLinks}).ok,false,'GB4 신규 부분집단 열 차단');
-  // GB5: 집계기간 열이 있는 다기간 월별표 차단
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,회원 구매고객수,회원 구매건수,판매금액\nspring,ig,2,3,50000\n',{links:springLinks}).ok,false,'r2 GA12 회원 부분집단 열 차단');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,모바일 결제고객수,모바일 상품결제건수,모바일 판매금액\nspring,ig,2,3,50000\n',{links:springLinks}).ok,false,'r2 A1/GA1 모바일 한정 실적 열 차단');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,모바일 판매금액\nspring,ig,2,3,50000\n',{links:springLinks}).ok,false,'r2 A1/GA1 혼합 모바일 판매금액 차단');
+  // GB5/r2 A2·GA13: 집계기간·월·년월·기준월·집계월 다기간 차원 열 차단
   assert.equal(parseSalesStatsText('집계기간,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-10,spring,ig,2,2,20000\n2026-11,spring,ig,3,3,30000\n',{links:springLinks}).ok,false,'GB5 집계기간 다기간 차원 열 차단');
-  // GB6: 중복 nt_source= 또는 쉼표 혼재 파라미터 차단
+  assert.equal(parseSalesStatsText('월,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-10,spring,ig,2,2,20000\n2026-11,spring,ig,3,3,30000\n',{links:springLinks}).ok,false,'r2 A2/GA13 단독 월 차원 열 차단');
+  assert.equal(parseSalesStatsText('년월,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\n2026-10,spring,ig,2,2,20000\n',{links:springLinks}).ok,false,'r2 A2 년월 차원 열 차단');
+  // GB6/r2 GA4·GA14: 중복 충돌(%5F 인코딩 키 포함)·쉼표 혼재 차단 + 동일 값 중복 허용
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://shop.example/?nt_source=spring&nt_source=winter&nt_medium=ig,2,2,20000\n',{links:springLinks}).ok,false,'GB6 중복 nt_source 차단');
+  assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://shop.example/?nt_source=spring&nt%5Fsource=winter&nt_medium=ig,2,2,20000\n',{links:springLinks}).ok,false,'r2 GA14 퍼센트 인코딩 키 중복 충돌 차단');
+  assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nhttps://shop.example/?nt_source=spring&nt_source=spring&nt_medium=ig,2,2,20000\n',{links:springLinks}).ok,true,'r2 GA4 동일 값 중복 nt_source 허용');
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\n"nt_source=spring,winter&nt_medium=ig",2,2,20000\n',{links:springLinks}).ok,false,'GB6 쉼표 혼재 nt_source 차단');
   // GB7: 전용 주소 없는 프로젝트에서 첫 등장 채널 구분 행('인스타그램 / 릴스,,,') 빈 수치 차단
   assert.equal(parseSalesStatsText('채널,결제고객수,상품결제건수,판매금액\n검색,2,2,20000\n인스타그램 / 릴스,,,\n',{links:null}).ok,false,'GB7 빈 수치 채널 행 차단');
@@ -748,6 +755,12 @@ test('GA4/GA5/GA9/CA2: 삭제 영상 강등 차단, mixedSources 직렬화·화�
   app.store.put('pulseSalesLinks',swapProj.id,{store:{name:'합성',url:'https://smartstore.naver.com/swap'},films:[{title:'스왑 영상',source:'swap1',postedAt:'2026-12-01',places:[{name:'인스타그램',medium:'yt'},{name:'유튜브',medium:'ig'}]}],updatedAt:'2026-12-02T00:00:00Z'});
   const swapList=await fetch(base+`/api/client-projects/${swapProj.id}/marketing`,{headers:{Cookie:'synk_company_session='+staffTok}}).then(r=>r.json());
   assert.equal(swapList.uploads[0]?.parsedDraft?.ok,false,'GB1 두 자리 매체 교차 스왑 시 기존 CSV 자동 채우기 차단');
+  // r2 GA11: 구형 uploadFilmTitles만 있는 항목도 parsedDraft.channels의 자리 매핑을 복원해 교차 스왑을 차단한다
+  const swapDoc=app.store.get('pulseSalesUploads',swapProj.id);
+  const origSwapItem=swapDoc.items[0];
+  app.store.put('pulseSalesUploads',swapProj.id,{...swapDoc,items:[{...origSwapItem,uploadFilms:undefined,uploadFilmTitles:{swap1:'스왑 영상'},parsedDraft:{ok:true,matchedFilm:true,filmSource:'swap1',filmTitle:'스왑 영상',filmPostedAt:'2026-12-01',total:{buyers:5,items:5,amount:50000},channels:[{name:'인스타그램',medium:'ig',buyers:2,items:2,amount:20000},{name:'유튜브',medium:'yt',buyers:3,items:3,amount:30000}]}}]});
+  const legacySwapList=await fetch(base+`/api/client-projects/${swapProj.id}/marketing`,{headers:{Cookie:'synk_company_session='+staffTok}}).then(r=>r.json());
+  assert.equal(legacySwapList.uploads[0]?.parsedDraft?.ok,false,'r2 GA11 구형 uploadFilmTitles 항목도 자리 매체 교차 스왑 차단');
   // GB8/CB2: 링크 변경 후 원본 CSV 문서 누락 시 옛 초안으로 통과시키지 않고 fail-closed
   const swapId=swapList.uploads[0].id;
   app.store.remove('pulseSalesUploadRaw',`${swapProj.id}:${swapId}`);

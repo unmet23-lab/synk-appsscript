@@ -34,6 +34,7 @@ const SHARE_SESSION_KEY='synk-pulse-share-token';
 const readSessionShare=()=>{try{return parseShareToken(sessionStorage.getItem(SHARE_SESSION_KEY));}catch{return '';}};
 const writeSessionShare=token=>{try{if(token)sessionStorage.setItem(SHARE_SESSION_KEY,token);else sessionStorage.removeItem(SHARE_SESSION_KEY);}catch{}};
 const hashShare=!initialInvite?parseShareToken(new URLSearchParams(location.hash.slice(1)).get('share')):'';
+if(initialInvite)writeSessionShare('');
 const bootSearch=new URLSearchParams(location.search);
 let initialShare=hashShare||(!initialInvite&&!bootSearch.has('mode')&&!bootSearch.has('demo')&&!bootSearch.has('start')?readSessionShare():'');
 // 옛 체험의 주소는 ?demo=gift다. 옛 링크와 설치된 PC 앱(허용 목록이 ?demo=coffee만 받는다)을 위해 옛 주소도 같은 체험으로 잇는다.
@@ -593,7 +594,7 @@ async function loadCustomerShare(projectId){
     s.customerShare={projectId,active:!!result?.active,url:result?.active?keepUrl:'',createdAt:result?.createdAt||null,expiresAt:result?.expiresAt||null};
     if(canApplyRemote())render({remote:true});
   }catch{
-    if(s.project?.id===projectId&&seq===customerShareSeq)s.customerShare={projectId,active:false,url:''};
+    if(s.project?.id===projectId&&seq===customerShareSeq){s.customerShare={projectId,active:false,url:'',error:true};if(canApplyRemote())render({remote:true});}
   }
 }
 // ── 「내 모델」(PULSE 인물 판 4, 설계 판4_설계_20261110.md 5-1 ~ 5-4) ──
@@ -1752,7 +1753,7 @@ async function openedByMail(){mailEmail='';mailChoices=null;const kept=keptDraft
 // 들어가는 순간(시안 A, 2026-11-24): 첫 화면이 붙은 채 메일 코드 · 받은 링크로 열리면 복도가 이 모델에게 멈춘 뒤 방을 그린다(film-home arrive — 1.8초 안에 끝난다).
 // 모델은 고르거나 받아들인 모델 → 방향 제안의 모델 → 열린 모델 제안. 모르면 바로 방으로.
 function arrivalModel(p){const r=p?.studio?.request;if(!r)return '';return castingOf(r,p.studio?.strategy?.data?.castingSelection).modelId||r.directionProposal?.modelId||(r.modelProposal?.status==='open'?r.modelProposal.modelId:'')||'';}
-async function start(invite='',{manual=false}={}){if(initialShare){const tok=initialShare;initialShare='';return openSharedView(tok);}if(filmDemo)return;if(busy||loading)return;if(invite)closeFlow();loading=true;const requestEpoch=epoch;try{if(s.mode==='staff'){const result=await request('/api/me');if(requestEpoch!==epoch)return;booting=false;if(!result.user){s.user=null;s.opsSettings=null;s.csrf='';render();return;}if(s.user&&s.user.id!==result.user.id){resetContext();s.opsSettings=null;}s.user=result.user;s.csrf=result.csrfToken||'';await loadWorkspace();if(requestEpoch!==epoch)return;await openInitialStaffProject();}else{const result=invite?await request('/pulse/api/open',{body:{invite}}):await request('/pulse/api/project');if(requestEpoch!==epoch)return;await applyLocale(result.features);if(requestEpoch!==epoch)return;localeScreen=result.project?.id||'';accept(result);s.entryError=null;if(entryHandle&&s.project){await Promise.all([entryHandle.arrive(arrivalModel(s.project),{title:s.project.title||''}),s.mode==='customer'?ensureLegacyCss():null]);if(requestEpoch!==epoch)return;}}booting=false;s.error='';s.conflict=false;s.reloadFailed=false;const restored=restoreKeptDrafts();render();if(restored)notice(t('다시 연결했어요. 쓰던 글이 그대로 남아 있어요.'));}catch(error){if(requestEpoch!==epoch)return;booting=false;if(error.status===401||error.status===403){s.user=null;s.opsSettings=null;s.project=null;s.csrf='';}if(s.mode==='customer'){if(invite)s.entryError=error.status===401||error.status===403?{title:k('이 초대 링크로는 열 수 없어요'),text:k('링크가 끝났거나 새 링크로 바뀌었을 수 있어요. 담당자에게 새 링크를 요청해 주세요.')}:{title:k('프로젝트를 열지 못했어요'),text:error.message};else if(manual)s.entryError=error.status===401?{title:k('이 기기에 연결된 프로젝트가 없어요'),text:k('담당자에게 받은 초대 링크를 누르거나 아래 칸에 붙여 넣어 주세요. 「이 기기 기억하기」를 켜 둔 기기라면 30일 동안 링크 없이 열려요.')}:{title:k('연결을 확인하지 못했어요'),text:error.message};await screenLocale();if(requestEpoch!==epoch)return;}render();if((invite||error.status!==401)&&!s.entryError)notice(t(error.message));}finally{loading=false;scheduleInviteNavigation();if(booting){booting=false;render();}}}
+async function start(invite='',{manual=false}={}){if(initialShare){const tok=initialShare;initialShare='';return openSharedView(tok);}if(filmDemo)return;if(busy||loading)return;if(invite)closeFlow();loading=true;const requestEpoch=epoch;try{if(s.mode==='staff'){const result=await request('/api/me');if(requestEpoch!==epoch)return;booting=false;if(!result.user){s.user=null;s.opsSettings=null;s.csrf='';render();return;}if(s.user&&s.user.id!==result.user.id){resetContext();s.opsSettings=null;}s.user=result.user;s.csrf=result.csrfToken||'';await loadWorkspace();if(requestEpoch!==epoch)return;await openInitialStaffProject();}else{const result=invite?await request('/pulse/api/open',{body:{invite}}):await request('/pulse/api/project');if(requestEpoch!==epoch)return;writeSessionShare('');await applyLocale(result.features);if(requestEpoch!==epoch)return;localeScreen=result.project?.id||'';accept(result);s.entryError=null;if(entryHandle&&s.project){await Promise.all([entryHandle.arrive(arrivalModel(s.project),{title:s.project.title||''}),s.mode==='customer'?ensureLegacyCss():null]);if(requestEpoch!==epoch)return;}}booting=false;s.error='';s.conflict=false;s.reloadFailed=false;const restored=restoreKeptDrafts();render();if(restored)notice(t('다시 연결했어요. 쓰던 글이 그대로 남아 있어요.'));}catch(error){if(requestEpoch!==epoch)return;booting=false;if(error.status===401||error.status===403){s.user=null;s.opsSettings=null;s.project=null;s.csrf='';}if(s.mode==='customer'){if(invite)s.entryError=error.status===401||error.status===403?{title:k('이 초대 링크로는 열 수 없어요'),text:k('링크가 끝났거나 새 링크로 바뀌었을 수 있어요. 담당자에게 새 링크를 요청해 주세요.')}:{title:k('프로젝트를 열지 못했어요'),text:error.message};else if(manual)s.entryError=error.status===401?{title:k('이 기기에 연결된 프로젝트가 없어요'),text:k('담당자에게 받은 초대 링크를 누르거나 아래 칸에 붙여 넣어 주세요. 「이 기기 기억하기」를 켜 둔 기기라면 30일 동안 링크 없이 열려요.')}:{title:k('연결을 확인하지 못했어요'),text:error.message};await screenLocale();if(requestEpoch!==epoch)return;}render();if((invite||error.status!==401)&&!s.entryError)notice(t(error.message));}finally{loading=false;scheduleInviteNavigation();if(booting){booting=false;render();}}}
 // 같은 프로젝트로 다시 연결되면 보관해 둔 쓰던 글을 되살린다. 다른 프로젝트면 버린다.
 // 연결이 끝날 때(connectionExpired)의 입장 알림 두 줄은 한국어 원문 그대로 담고 그릴 때 옮긴다(localizeEntryError — 이 줄은 번역 틀 없이 도는 시험이 있다). 직원 알림은 한국어다.
 function restoreKeptDrafts(){const kept=keptDrafts;keptDrafts=null;if(!kept||s.mode!=='customer'||kept.projectId!==s.project?.id||!kept.entries.size)return false;for(const [key,entry] of kept.entries)if(!drafts.has(key))drafts.set(key,entry);return true;}
@@ -2087,8 +2088,9 @@ document.addEventListener('click',async event=>{
       });
       if(draft.modelId&&form.elements.modelId)put('modelId',draft.modelId);
       if(draft.price)put('price',draft.price);
-      if(draft.revisions!==undefined)put('revisions',draft.revisions);
-      notice(!filled?'이미 모든 칸에 내용이 채워져 있어 그대로 두었어요.':kept?'비어 있는 칸에만 방향 초안을 채웠어요. 기존에 적으신 내용은 그대로 두었어요.':'의뢰서 내용을 바탕으로 방향 두 안 초안을 채웠어요. 표현을 다듬어 보내 주세요.');
+      if(draft.revisions!==''&&draft.revisions!==undefined)put('revisions',draft.revisions);
+      const priceNote=draft.priceBlank?' 금액과 수정 횟수는 직접 적어 주세요.':'';
+      notice(!filled?'이미 모든 칸에 내용이 채워져 있어 그대로 두었어요.':kept?`비어 있는 칸에만 방향 초안을 채웠어요. 기존에 적으신 내용은 그대로 두었어요.${priceNote}`:`의뢰서 내용을 바탕으로 방향 두 안 초안을 채웠어요.${priceNote||' 표현을 다듬어 보내 주세요.'}`);
     },()=>notice('도구를 불러오지 못했어요. 새로 고쳐 주세요.'));
     return;
   }
@@ -2213,6 +2215,11 @@ main.addEventListener('click',event=>{
     copyText(url).then(()=>notice(t('공유 링크를 복사했어요.')),()=>notice(t('복사하지 못했어요. 링크 칸을 눌러 직접 복사해 주세요.')));
     return;
   }
+  if(what==='customer-share-retry'){
+    if(busy||loading||!s.project?.id)return;
+    void loadCustomerShare(s.project.id);
+    return;
+  }
   if(what==='customer-share-revoke'){
     if(busy||loading)return;
     const seq=++customerShareSeq;
@@ -2229,7 +2236,9 @@ main.addEventListener('click',event=>{
   }
   if(what==='addon-open'){
     const addonId=roomBtn.dataset.addon||'';
-    const closing=s.addonOpen===addonId;
+    const prevOpen=s.addonOpen||'';
+    const closing=prevOpen===addonId;
+    if(prevOpen)drafts.delete([identity(),'addon-request',prevOpen].join(':'));
     if(closing&&addonId)drafts.delete([identity(),'addon-request',addonId].join(':'));
     s.addonOpen=closing?'':addonId;
     render({remote:true});

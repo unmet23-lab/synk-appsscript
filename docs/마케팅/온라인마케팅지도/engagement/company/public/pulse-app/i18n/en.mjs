@@ -2613,4 +2613,9 @@ export default {
   "크몽 결제가 확인됐어요. 받으실 날과 수정 횟수는 구성에 맞춰 함께 정해요.":"Your Kmong payment is confirmed. We’ll set the delivery date and number of revisions together to fit your package.",
   "크몽에서 먼저 결제하신 주문이라 첫 장을 확인하신 뒤 나머지 사진을 만들어요.":"You already paid for this order on Kmong, so we make the rest of the photos once you approve the first one.",
   "첫 장을 승인하시기 전에 그만두시면 전액 돌려드리고, 나머지 장을 만들기 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 사진은 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.":"Stop before you approve the first photo and you get a full refund. Once we start the remaining photos, it’s custom work, so instead of a refund we fix things within your revisions. After you publish the finished photos, we may feature them as SYNK PULSE work. If you’d rather we didn’t, just tell your contact.",
+  "공유 링크 상태를 확인하지 못했어요. 새 링크를 만들면 기존 링크가 닫힐 수 있어요.":"We couldn’t check the share link status. Creating a new link may close an existing one.",
+  "다시 확인":"Check again",
+  "올린 통계 목록을 불러오지 못했어요.":"We couldn’t load your uploaded stats list.",
+  "판매 통계를 올려 주세요":"Upload your sales stats",
+  "가게 판매 통계 파일이나 화면 캡처를 올려 주시면 담당자가 판매 결과표로 정리해 드려요.":"Upload your store sales stats file or a screenshot and your producer will turn it into a results summary.",
 };

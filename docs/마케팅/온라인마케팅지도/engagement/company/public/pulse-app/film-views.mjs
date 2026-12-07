@@ -732,6 +732,8 @@ export function shareCard(share,{review=false}={}){
       ?`<div class="sx-share-card-row"><input class="sx-share-url" type="text" readonly value="${esc(url)}" aria-label="${esc(t('공유 링크'))}"><button type="button" class="sx-go is-solid sx-share-btn" data-room-do="customer-share-copy" data-url="${esc(url)}"><span>${esc(t('링크 복사'))}</span></button></div>`
       :share.loading
       ?`<p class="sx-small" role="status">${esc(t('공유 링크 상태를 확인하고 있어요.'))}</p>`
+      :share.error
+      ?`<p class="sx-small" role="alert">${esc(t('공유 링크 상태를 확인하지 못했어요. 새 링크를 만들면 기존 링크가 닫힐 수 있어요.'))}</p><div class="sx-share-card-acts"><button type="button" class="sx-go sx-share-btn" data-room-do="customer-share-retry"><span>${esc(t('다시 확인'))}</span></button><button type="button" class="sx-quiet" data-room-do="customer-share-issue" data-mutate>${esc(t('새 공유 링크 만들기'))}</button></div>`
       :active
       ?`<p class="sx-small sx-share-live">${esc(t('공유 링크가 열려 있어요. 새 링크를 만들면 이전 링크는 바로 닫혀요.'))}</p><div class="sx-share-card-acts"><button type="button" class="sx-go sx-share-btn" data-room-do="customer-share-issue" data-mutate><span>${esc(t('새 공유 링크 만들기'))}</span></button><button type="button" class="sx-quiet" data-room-do="customer-share-revoke" data-mutate>${esc(t('공유 닫기'))}</button></div>`
       :`<div class="sx-share-card-acts"><button type="button" class="sx-go sx-share-btn" data-room-do="customer-share-issue" data-mutate><span>${esc(t('공유 링크 만들기'))}</span></button></div>`}
