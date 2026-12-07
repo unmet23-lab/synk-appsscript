@@ -12,11 +12,14 @@
 //
 // 편 폴더 이름 끝 날짜가 11-19 이후인 편만 본다. 11-18 회차들은 규칙이 올라가기 전에 시작했다. 13:00 칸과 나라 판본(돌림) 판은 보지 않는다.
 // 12-06 판정(장부 머리말)은 「꼴」 칸으로 두 묶음을 가른다.
+// 12-07 시험 종료(유호님 승인): 11-23~12-05 21:00 실측(공유율 중앙값 0.51% · 저장율 1.47% · 조회 4,781회)이 바탕(1.35% · 2.30%)에 못 미쳐
+// END_FROM(20261207) 이후 편은 아무것도 내지 않는다(올리기전검사 ㉑ 호출도 함께 거둠).
 const fs = require('node:fs');
 const path = require('node:path');
 const { FIX, LOOK } = require('./게시글규칙.js');
 
 const FROM = '20261119';
+const END_FROM = '20261207';
 const ACCOUNT = 'lab-instagram';
 const EVENING = 21;
 const TARGET = 4; // 한 주 21:00 일곱 칸 가운데 쓸 말 여러 개 편
@@ -91,7 +94,7 @@ function weekCount(repo, week, { self = null } = {}) {
 function mnPickFindings(bundle, plates, { repo = bundle.repo } = {}) {
   const out = [];
   const date = folderDate(bundle.name);
-  if (!date || date < FROM || bundle.prep?.브랜드 !== 'LAB') return out;
+  if (!date || date < FROM || date >= END_FROM || bundle.prep?.브랜드 !== 'LAB') return out;
   const plate = eveningPlateOf(plates);
   if (!plate) return out;
   const add = (level, code, where, message) => out.push({ level, code, where, message });
@@ -125,4 +128,4 @@ function mnPickFindings(bundle, plates, { repo = bundle.repo } = {}) {
   return out;
 }
 
-module.exports = { mnPickFindings, rowsOf, kindOf, weekStart, weekCount, FROM, MANY, ONE };
+module.exports = { mnPickFindings, rowsOf, kindOf, weekStart, weekCount, FROM, END_FROM, MANY, ONE };

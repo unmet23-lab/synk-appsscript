@@ -604,3 +604,25 @@ test('r4 GPT P1 · Claude P2: 「찰칵 효과음 없음」은 0곳, 「조용�
   assert.deepEqual(레벨(관문.판정(기획(기본위, 말바꿈(['「똑똑하네요」', '「눈이 펑펑 와요」', '「띵하다」', '「쨍쨍해요」'])), {})), ['고칠 것:lab-story-event-sfx']);
   assert.deepEqual(관문.판정(기획(기본위, 말바꿈(['똑똑!', '펑!'])), {}), [], '홀로 선 소리는 센다');
 });
+
+test('12-07 이후 편 — 칸표 전체 길이 26초 초과는 확인할 것(lab-story-long-runtime), 26초 이하 및 12-06 이전 편은 조용하다', (t) => {
+  assert.equal(관문.RUNTIME_WARN_FROM, '20261207');
+  assert.equal(관문.MAX_TARGET_SEC, 26);
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), '이야기길이-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const 짧은칸 = 좋은칸.map((c, i) => [c[0], `${(i * 2.2).toFixed(2)}–${((i + 1) * 2.2).toFixed(2)}`, '2.20', c[3], c[4], c[5]]);
+  const 만들기 = (name, 글) => {
+    const dir = path.join(뿌리, name);
+    fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '기획.md'), 글);
+    fs.writeFileSync(path.join(dir, '게시', '준비.json'), JSON.stringify({ 브랜드: 'LAB' }));
+    return { dir, name, prep: { 브랜드: 'LAB' } };
+  };
+  // 좋은칸 = 31.85초 → 20261207 편은 확인할 것 1줄(막지 않음), 20261206 편은 조용함
+  const 긴새편 = 관문.storyFindings(만들기('LAB_긴새편_mn_20261207', 기획()));
+  assert.deepEqual(레벨(긴새편), ['확인할 것:lab-story-long-runtime']);
+  assert.match(긴새편[0].message, /31\.85초/);
+  assert.deepEqual(관문.storyFindings(만들기('LAB_긴옛편_mn_20261206', 기획())), []);
+  // 22.0초 짧은 칸표는 20261207에서도 통과
+  assert.deepEqual(관문.storyFindings(만들기('LAB_짧은새편_mn_20261207', 기획(기본위, 짧은칸))), []);
+});

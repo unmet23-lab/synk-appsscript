@@ -1266,3 +1266,29 @@ test('Flow 경고만 남은 계정 · 48시간 경계(Fable 5.2 P3-2 · GPT 6.2 
   // 48시간을 1밀리초라도 넘긴 두 경고는 24시간 쉼만
   assert.equal(계정고르기(24, t0 + 73 * 시, { '77yuhbs': { 크레딧: 25050, 경고: [t0, t0 + 48 * 시 + 1] } }, '77yuhbs', 메일맵).계정, '77yuhbs');
 });
+
+test('12-07 이후 LAB 편 — 배우는 말 최소 초 2.0초 · 자연스러운 1회 음성 통과, speed 감속 · tempo 0.8 미만 차단은 유지', () => {
+  const 한회말 = { 말: '잠깐만', 한글: '잠깐만!', 읽기: 'жамкканман', 뜻: 'Түр хүлээ!', 초: 2.2, 칸: ['S1'], 음성: ['m1'] };
+  const 통과 = 배움편([한회말], '20261207');
+  const 감속 = 배움편([한회말], '20261207');
+  const 빈음성 = 배움편([{ ...한회말, 초: 1.8, 음성: [] }], '20261207');
+  try {
+    fs.mkdirSync(path.join(통과.편폴더, 'remotion', 'public', 'vo'), { recursive: true });
+    fs.writeFileSync(path.join(통과.편폴더, 'remotion', 'public', 'vo', 'vo.json'), JSON.stringify({ lines: [{ id: 'm1', text: '잠깐만!', dur: 0.6 }] }));
+    줄기록(path.join(통과.편폴더, 'remotion', 'public', 'vo'), 'm1', 0.95, 1);
+    assert.deepEqual(점검(통과.편폴더).문제, []);
+
+    fs.mkdirSync(path.join(감속.편폴더, 'remotion', 'public', 'vo'), { recursive: true });
+    fs.writeFileSync(path.join(감속.편폴더, 'remotion', 'public', 'vo', 'vo.json'), JSON.stringify({ lines: [{ id: 'm1', text: '잠깐만!', dur: 0.9 }] }));
+    줄기록(path.join(감속.편폴더, 'remotion', 'public', 'vo'), 'm1', 0.75, 0.7);
+    const 감속문제 = 점검(감속.편폴더).문제.join('\n');
+    assert.match(감속문제, /ffmpeg atempo 감속\(speed 0\.7\)/);
+    assert.match(감속문제, /Typecast tempo가 0\.75/);
+
+    const 빈문제 = 점검(빈음성.편폴더).문제.join('\n');
+    assert.match(빈문제, /칸이 2초 넘어야 함\(지금 1\.8\)/);
+    assert.match(빈문제, /음성에 목소리 줄을 하나 이상 적음/);
+  } finally {
+    for (const x of [통과, 감속, 빈음성]) fs.rmSync(x.base, { recursive: true, force: true });
+  }
+});
