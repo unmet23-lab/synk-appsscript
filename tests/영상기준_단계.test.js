@@ -215,7 +215,8 @@ test('마감 단계는 기계가 못 잡는(owner ≠ machine) 마감 줄과 최
   const 자리 = new Map(색인.items.map(x => [x.id, x]));
 
   const 글 = 기준글(r, { 단계: '마감' });
-  assert.ok(글.length <= 5000, `마감 ${글.length}자`);
+  // 12-08부터 마감은 기계가 못 잡는 줄을 막는줄최대(26)까지 모두 보여 6,500자 안쪽이다(만드는 단계는 그대로 5,000자 안쪽).
+  assert.ok(글.length <= 6500, `마감 ${글.length}자`);
   assert.match(글, new RegExp(`색인 ${슬롭색인.색인자리.replace(/[.]/g, '\\.')}\\)`), '지문이 맞으면 저장된 색인을 쓴다');
   const 절 = /\[마감 · 기계가 아직 못 잡는 점검표 줄\]\n([\s\S]*?)\n\n/.exec(글)?.[1];
   assert.ok(절, '기계가 못 잡는 줄 절');
@@ -249,7 +250,9 @@ test('마감 단계는 기계가 못 잡는(owner ≠ machine) 마감 줄과 최
   assert.match(기준글(r, { 단계: '편집' }), /그 자리에서 지음 — 색인 없음/);
 });
 
-test('막는 단계 — 8줄을 넘으면 잘린 번호를 「(+ 외 N줄: …)」로 밝히고, 번호가 글자여도 색인과 맞춘다', t => {
+test('막는 단계 — 막는줄최대(26)를 넘으면 잘린 번호를 「(+ 외 N줄: …)」로 밝히고, 번호가 글자여도 색인과 맞춘다', t => {
+  const 최대 = 영상기준.막는줄최대;
+  assert.equal(최대, 26);
   const 실 = 실제기준();
   const d = 임시(t);
   const 원문 = fs.readFileSync(path.join(뿌리, 슬롭색인.원문자리), 'utf8');
@@ -263,14 +266,15 @@ test('막는 단계 — 8줄을 넘으면 잘린 번호를 「(+ 외 N줄: …)�
   const r = { ...실, 공용작업본: d, 원격원문: [], 점검표: 실.점검표.map(x => ({ ...x, 번호: String(x.번호) })) };
   const { 글, 요약 } = 단계자료(r, '마감');
   assert.equal(요약.색인, 슬롭색인.색인자리, '저장된 색인을 썼다');
-  assert.equal(요약.막는줄.length, 8);
-  assert.equal(요약.잘린줄.length, 실.점검표.length - 8);
+  assert.ok(실.점검표.length > 최대, `점검표 ${실.점검표.length}줄이 막는줄최대보다 많아야 이 시험이 자르기를 본다`);
+  assert.equal(요약.막는줄.length, 최대);
+  assert.equal(요약.잘린줄.length, 실.점검표.length - 최대);
   const 절 = /\[마감 · 기계가 아직 못 잡는 점검표 줄\]\n([\s\S]*?)\n\n/.exec(글)[1].split('\n');
-  assert.equal(절.filter(x => /^#\d+ /.test(x)).length, 8);
+  assert.equal(절.filter(x => /^#\d+ /.test(x)).length, 최대);
   const 끝 = 절.at(-1);
   assert.equal(끝, `(+ 외 ${요약.잘린줄.length}줄: ${요약.잘린줄.map(n => '#' + n).join(', ')} — 전체는 --단계 없이 확인)`);
   assert.deepEqual([...요약.막는줄, ...요약.잘린줄], 실.점검표.map(x => x.번호), '점검표(최근 말씀) 순서 그대로 자르고 잇는다');
-  // 8줄 이하면 그 줄이 없다
+  // 막는줄최대 이하면 그 줄이 없다
   색인.items = 색인.items.map((x, i) => ({ ...x, stages: i < 5 ? ['마감'] : ['기획'] }));
   쓰기(path.join(d, 슬롭색인.색인자리), 색인);
   const 짧음 = 단계자료(r, '마감');
@@ -376,11 +380,253 @@ test('CLI --json — 단계가 없으면 기준읽기 결과 그대로, --단계
   assert.equal(r.단계요약.단계, '마감');
   assert.equal(r.단계요약.만듦, false);
   assert.equal(r.단계요약.글자수, r.단계글.length);
-  assert.ok(Array.isArray(r.단계요약.막는줄) && r.단계요약.막는줄.length <= 8 && Array.isArray(r.단계요약.잘린줄));
+  assert.ok(Array.isArray(r.단계요약.막는줄) && r.단계요약.막는줄.length <= 영상기준.막는줄최대 && Array.isArray(r.단계요약.잘린줄));
   for (const 칸 of ['점검표', '원문', '기본원칙', '만족사례', '경로기준']) assert.ok(!(칸 in r), `${칸} 장문이 샜다`);
   const 기획 = JSON.parse(노드('영상기준.js', ['컷표영상', '--json', '--단계', '기획']).stdout);
   assert.equal(기획.단계요약.만듦, true);
   assert.ok(!('막는줄' in 기획.단계요약));
+});
+
+// ── 도달성 · 절단 방지(12-08) — 승인 사례 · 취향 · LAB 교훈 · 막는 줄 · 현장 카드가 단계 슬라이스에 조용히 빠지지 않는지 ──
+const 줄끝정리 = 글 => 글.replace(/^﻿/, '').replace(/\r\n/g, '\n');
+const 한국오늘 = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+const 카드끄기풀기 = t => {
+  const 원값 = process.env.SYNK_FIELD_CARDS;
+  delete process.env.SYNK_FIELD_CARDS;
+  t.after(() => { if (원값 === undefined) delete process.env.SYNK_FIELD_CARDS; else process.env.SYNK_FIELD_CARDS = 원값; });
+};
+
+test('만족 사례 장부 — 방법 줄이 있는 모든 사례가 「분야별 찾기」 표에 있다(S78 포함, 기각된 S30은 셈 밖)', () => {
+  const 글 = 줄끝정리(fs.readFileSync(path.join(뿌리, 영상기준.출처.만족사례), 'utf8'));
+  const 목차 = /^## 분야별 찾기[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(글)?.[1];
+  assert.ok(목차, '분야별 찾기 절');
+  const 표칸 = 목차.split('\n')
+    .filter(x => /^\|/.test(x) && !/^\|\s*(?:분야\s*\||-+)/.test(x))
+    .map(x => x.split('|')[2] || '')
+    .join('\n');
+  const 표 = new Set(표칸.match(/\bS\d+\b/g) || []);
+  const 절 = [...글.matchAll(/^### (S\d+)\b[^\n]*\n([\s\S]*?)(?=^###? |(?![\s\S]))/gm)];
+  const 방법있음 = m => /^- \*\*방법[:：]?\*\*/m.test(m[2]);
+  const 활성 = 절.filter(방법있음).map(m => m[1]);
+  const 기각 = 절.filter(m => !방법있음(m)).map(m => m[1]);
+  assert.ok(활성.length >= 70, `방법 줄이 있는 사례 ${활성.length}개`);
+  assert.deepEqual(활성.filter(id => !표.has(id)), [], '분야별 찾기 표에 빠진 사례');
+  assert.ok(활성.includes('S78') && 표.has('S78'), 'S78이 본문과 표에 모두 있다');
+  assert.ok(기각.includes('S30') && !활성.includes('S30'), 'S30은 방법 줄이 없는 기각 사례다');
+  // 기준 읽기의 「뮤직비디오 한 편」 줄이 S78을 맨 앞에 둔다(기획 슬라이스가 220자 안에서 보인다).
+  const 뮤직 = 실제기준().만족사례.분야.find(x => /^\|\s*뮤직비디오 한 편\s*\|/.test(x));
+  assert.match(뮤직 || '', /^\|\s*뮤직비디오 한 편\s*\|\s*S78 /);
+  assert.match(단계자료(실제기준(), '기획').글, /^뮤직비디오 한 편 {2}S78 OPALIN 30초 브랜드 홍보 뮤직 CF/m);
+});
+
+test('기획 · 콘티 — 공통 원칙 열 줄과 90/10 취향 블록이 실리고, 뮤직 한정 줄은 뮤직 편에만, 긴 영상 멀미 줄은 뮤직 편에서 빠지며, 얇은 팩은 바깥 참고 안내를 단다', t => {
+  const 실 = 실제기준();
+  assert.equal(영상기준.취향자리, 'docs/오리진/취향.md');
+  assert.equal(실.만족사례.공통원칙.length, 10, '장부의 공통 원칙 번호 줄');
+  const 취향블록 = 글 => /\[유호님 취향 · 90% 수집 근거 우선 \/ 10% 보조\][^\n]*\n((?: {2}[^\n]*\n?)+)/.exec(글)?.[1] || '';
+  for (const 단계 of ['기획', '콘티']) {
+    const { 글, 요약 } = 단계자료(실, 단계);
+    const 원칙 = /\[만족 사례 공통 원칙\][^\n]*\n((?:\d+\. [^\n]+\n?)+)/.exec(글)?.[1].trim().split('\n') || [];
+    assert.equal(원칙.length, 10, `${단계} 공통 원칙 줄`);
+    assert.equal(원칙[0], '1. 얼굴은 고정 얼굴 세트에서 시작한다');
+    assert.equal(원칙[9], '10. 글자는 장면과 한 장으로 만든다');
+    assert.ok(원칙.every(x => !x.includes('**') && !x.endsWith('.')), '굵은 제목만 짧게');
+    assert.equal(요약.공통원칙, 10);
+    const 취향 = 취향블록(글);
+    assert.match(취향, /^ {2}판단 순서 {2}대중 만족 수집 근거 90% 우선, 개인 취향은 나머지 10% 보조\(근거와 부딪치면 근거 우선\)$/m, `${단계} 판단 순서`);
+    assert.match(취향, /바깥 참고부터.*참고 다섯 편 이상/);
+    assert.match(취향, /감정 장면을 클로즈업/);
+    assert.doesNotMatch(취향, /3초 안 컷/, '컨셉이 없는 편에는 뮤직 한정 줄이 새지 않는다');
+    assert.equal(요약.취향, true);
+  }
+  // 그림 · 굽기 · 마감에는 공통 원칙도 취향도 싣지 않고, 편집에는 취향만 싣는다.
+  for (const 단계 of ['그림', '굽기', '편집', '마감']) {
+    const { 글, 요약 } = 단계자료(실, 단계);
+    assert.doesNotMatch(글, /\[만족 사례 공통 원칙\]/, 단계);
+    assert.equal(요약.공통원칙, 0);
+    assert.equal(요약.취향, 단계 === '편집', `${단계} 취향`);
+    assert.equal(/\[유호님 취향/.test(글), 단계 === '편집');
+  }
+  // 전역과 컨셉 한정을 가른다 — 감동에는 뮤직 줄이 새지 않고, 뮤직 · 오팔린 편에는 들고, 뮤직 · 스펙터클 · MV 편에서는 긴 영상 멀미 줄이 빠진다.
+  const 읽기 = 옵션 => 영상기준.취향참고읽기(뿌리, 옵션);
+  const 감동 = 취향블록(단계자료({ ...실, 취향: 읽기({ 컨셉: '감동' }) }, '기획').글);
+  assert.doesNotMatch(감동, /3초 안 컷/);
+  assert.match(감동, /감정 장면을 클로즈업/);
+  assert.match(감동, /길게 보는 영상에서 화면이 계속 움직이면 멀미/);
+  const 뮤직 = 취향블록(단계자료({ ...실, 취향: 읽기({ 컨셉: '뮤직' }) }, '기획').글);
+  assert.match(뮤직, /^ {2}· 이 편만 {2}뮤직비디오는 3초 안 컷에 앵글을 다양하게, 아이돌은 상큼하게$/m);
+  assert.doesNotMatch(뮤직, /멀미/, '뮤직 편에 긴 영상 카메라 줄이 섞이지 않는다');
+  assert.match(뮤직, /감정 장면을 클로즈업/);
+  const 오팔린 = 읽기({ 입력: path.join(os.tmpdir(), 'OPALIN_시험편_20261208') });
+  assert.deepEqual(오팔린.컨셉한정, ['뮤직비디오는 3초 안 컷에 앵글을 다양하게, 아이돌은 상큼하게']);
+  assert.ok(!오팔린.공통.some(x => x.includes('멀미')), '오팔린 편은 뮤직으로 보아 멀미 줄도 뺀다');
+  assert.ok(!읽기({ 컨셉: '스펙터클' }).공통.some(x => x.includes('멀미')), '스펙터클은 멀미 줄을 뺀다');
+  const 엠브이 = 읽기({ 입력: path.join(os.tmpdir(), '여름_MV_20261208') });
+  assert.deepEqual(엠브이.컨셉한정, ['뮤직비디오는 3초 안 컷에 앵글을 다양하게, 아이돌은 상큼하게'], '폴더 이름 MV는 뮤직 한정 줄도 싣는다');
+  assert.ok(!엠브이.공통.some(x => x.includes('멀미')), '폴더 이름의 MV는 멀미 줄을 뺀다');
+  assert.deepEqual(읽기({ 컨셉: '코믹' }).컨셉한정, []);
+  // 원문의 판단 비중이 80/20으로 바뀌면 90/10 상수를 쓰지 않고 원문 비중을 그대로 반영한다.
+  const d = 임시(t);
+  쓰기(path.join(d, 영상기준.취향자리), '**먼저 볼 것.** 수집된 근거 80%, 개인 취향 20%로 진행한다.\n');
+  const 팔십 = 영상기준.취향참고읽기(d);
+  assert.equal(팔십.근거비중, 80);
+  assert.equal(팔십.취향비중, 20);
+  assert.match(팔십.판단순서, /80% 우선.*20% 보조/);
+  assert.match(단계자료({ ...실, 취향: 팔십 }, '기획').글, /\[유호님 취향 · 80% 수집 근거 우선 \/ 20% 보조\]/);
+  // 파일이 없거나 비었거나 꼴을 못 읽으면 조용히 null.
+  const d2 = 임시(t);
+  assert.equal(영상기준.취향참고읽기(d2), null);
+  쓰기(path.join(d2, 영상기준.취향자리), '  \n');
+  assert.equal(영상기준.취향참고읽기(d2), null);
+  쓰기(path.join(d2, 영상기준.취향자리), '# 다른 문서\n\n본문만 있다.\n');
+  assert.equal(영상기준.취향참고읽기(d2), null);
+  assert.deepEqual(단계자료({ ...실, 취향: null }, '기획').요약.취향, false);
+  // 얇은 팩(멜로 — 감독 칸 0줄)은 팩 블록 끝에 바깥 참고 안내 한 줄을 단다. 실제 팩 파일로 읽는다.
+  const 편 = path.join(d, '멜로시험_20261208');
+  쓰기(path.join(편, '컷표.json'), { 컨셉: '멜로', 컷: [] });
+  const 멜로 = 기준읽기(편, { 편이력: false });
+  assert.equal(멜로.팩?.컨셉, '멜로');
+  assert.ok(!멜로.팩.없음 && 멜로.팩.줄.length <= 1, `멜로 팩 감독 줄 ${멜로.팩.줄?.length}`);
+  assert.equal(멜로.기준판 === 실.기준판, false, '팩이 있는 편은 기준판이 다르다(팩 지문)');
+  for (const 단계 of 만드는단계) {
+    // 팩 줄은 줄임()이 앞 공백을 걷어 내므로 들여쓰기와 상관없이 팩 머리 뒤 같은 덩이(빈 줄 전) 끝에 안내가 붙는지 본다.
+    assert.match(단계자료(멜로, 단계).글, /^\[컨셉 팩 · 이 단계\][^\n]*\n(?:[^\n]+\n)*? {2}안내 {2}이 컨셉 팩은 아직 비어 있어 바깥 검증 참고 5편부터 보고 시작한다$/m, 단계);
+  }
+  // 감독 줄이 둘 이상인 팩에는 안내가 없다.
+  const 찬팩 = { 컨셉: '시험', 이기나: '', 줄: [{ 칸: '작가', 번: 'T1', 기준: '하나', 근거: '' }, { 칸: '작가', 번: 'T2', 기준: '둘', 근거: '' }], 먼저볼: [] };
+  assert.doesNotMatch(단계자료({ ...실, 팩: 찬팩 }, '기획').글, /바깥 검증 참고 5편/);
+});
+
+test('LAB 교훈 — 기획 · 콘티 · 편집 · 마감 모두에 완결된 항목 줄로 실리고, 700자에서 문장 가운데가 잘리지 않으며 남은 수를 밝힌다', () => {
+  const r = 기준읽기('LAB');
+  const 교훈 = r.이력?.LAB교훈;
+  assert.ok(교훈 && !교훈.표없음 && 교훈.줄.length >= 6, 'LAB 교훈 표를 읽었다');
+  const 원문 = new Map(교훈.줄.map(e => [e.id, e.할것.replace(/\s+/g, ' ').trim()]));
+  for (const 단계 of ['기획', '콘티', '편집', '마감']) {
+    const { 글, 요약 } = 단계자료(r, 단계);
+    const 블록 = new RegExp(`\\[LAB 교훈 · ${단계}\\][^\\n]*\\n((?: {2}[^\\n]*\\n?)+)`).exec(글)?.[1];
+    assert.ok(블록, `${단계}에 LAB 교훈 블록`);
+    const 항목 = 블록.split('\n').filter(x => /^ {2}· [LP]\d{2} /.test(x));
+    assert.equal(항목.length, 6, `${단계} 교훈 줄`);
+    assert.equal(요약.LAB교훈, 6);
+    for (const x of 항목) {
+      assert.ok(!x.includes('…'), `${단계} 항목이 글자 수로 잘렸다: ${x}`);
+      assert.match(x, /다(?:\([^()]*(?:\([^()]*\)[^()]*)*\))?\.?( \(재발 \d+회\))?$/, `${단계} 항목이 문장으로 끝난다: ${x}`);
+      const [, id, 본문] = /^ {2}· ([LP]\d{2}) (.*?)(?: \(재발 \d+회\))?$/.exec(x);
+      assert.ok(원문.get(id)?.startsWith(본문), `${id}는 할 것 원문의 앞 문장 그대로다`);
+    }
+    if (교훈.교훈수 > 6) assert.match(블록, new RegExp(`^ {2}\\(\\+ 외 ${교훈.교훈수 - 6}개 — node tools/LAB교훈\\.js 시작 ${교훈.단계} --모두\\)$`, 'm'));
+    assert.doesNotMatch(글, /\[LAB 교훈\] 이 편을 기획하고/, '옛 시작글을 통째로 줄여 붙이지 않는다');
+  }
+  for (const 단계 of ['그림', '굽기']) assert.doesNotMatch(단계자료(r, 단계).글, /\[LAB 교훈/, 단계);
+  // 마감의 흠 장부 — 검사가 못 잡는 흠부터 세 줄, 줄마다 완결.
+  const 흠수 = (r.이력.줄 || []).length + (r.이력.넘김줄 || []).length;
+  const 마감 = 단계자료(r, '마감').글;
+  if (흠수) {
+    const 흠블록 = /\[흠 장부 · 최근 반복 흠\] LAB · 최근 \d+편[^\n]*\n((?: {2}[^\n]*\n?)+)/.exec(마감)?.[1];
+    assert.ok(흠블록, '마감에 흠 장부 블록');
+    const 흠줄 = 흠블록.split('\n').filter(x => /^ {2}· \S+ /.test(x));
+    assert.equal(흠줄.length, Math.min(3, 흠수));
+    for (const x of 흠줄) assert.match(x, / — \d+편/);
+    if (흠수 > 3) assert.match(흠블록, new RegExp(`\\(\\+ 외 ${흠수 - 3}개 — node tools/흠장부\\.js 시작 LAB\\)`));
+  }
+  for (const 단계 of ['기획', '콘티', '편집']) assert.doesNotMatch(단계자료(r, 단계).글, /\[흠 장부/, `${단계}에는 흠 장부를 싣지 않는다`);
+  // 이력단계줄 — 까닭만 있는 이력은 그 한 줄, 이력이 없으면 빈 블록.
+  assert.deepEqual(영상기준.이력단계줄({ 이력: { 줄: [], 까닭: 'SYNK_FLAW_LEDGER=off' } }, '마감'), { 줄: ['', '[흠 장부] SYNK_FLAW_LEDGER=off'], LAB교훈: 0 });
+  assert.deepEqual(영상기준.이력단계줄({ 이력: null }, '기획'), { 줄: [], LAB교훈: 0 });
+  assert.deepEqual(영상기준.이력단계줄({ 이력: { 줄: [], LAB교훈: { 표없음: true, 줄: [] } } }, '기획'), { 줄: [], LAB교훈: 0 });
+  // 긴 첫 문장만 그 항목 안에서 줄이고(…), 블록은 자르지 않는다.
+  const 긴 = '가'.repeat(200) + '다 — 뒤 문장';
+  const 합성 = 영상기준.이력단계줄({ 이력: { 줄: [], LAB교훈: { 단계: '원본', 교훈수: 1, 줄: [{ id: 'L99', 할것: 긴, 다시: 0 }] } } }, '기획');
+  assert.equal(합성.LAB교훈, 1);
+  assert.ok(합성.줄.at(-1).startsWith('  · L99 ') && 합성.줄.at(-1).endsWith('…') && 합성.줄.at(-1).length < 130);
+  assert.doesNotMatch(합성.줄.join('\n'), /\(\+ 외/, '보인 수가 전체 수와 같으면 남은 수 줄이 없다');
+  // 괄호 조건, 괄호 안 마침표, 보조사(-마다) 뒤 괄호 · 가운뎃점을 문장 끝으로 잘못 자르지 않는다.
+  for (const [id, 원, 기대] of [
+    ['L91', '최종 영상을 넘긴다(소리와 자막을 모두 확인한 뒤에만).', '최종 영상을 넘긴다(소리와 자막을 모두 확인한 뒤에만).'],
+    ['L92', '컷마다(첫 장 포함) 손가락과 소품을 대조한다.', '컷마다(첫 장 포함) 손가락과 소품을 대조한다.'],
+    ['L93', '칸마다 · 장면마다 구도를 바꾼다.', '칸마다 · 장면마다 구도를 바꾼다.'],
+    ['L94', '화면 글(자막을 포함한다. 이모지 제외)은 안전선 안에 둔다. 다음 문장은 뺀다.', '화면 글(자막을 포함한다. 이모지 제외)은 안전선 안에 둔다.'],
+  ]) {
+    const 결과 = 영상기준.이력단계줄({ 이력: { 줄: [], LAB교훈: { 단계: '원본', 교훈수: 1, 줄: [{ id, 할것: 원, 다시: 0 }] } } }, '마감');
+    assert.equal(결과.줄.at(-1), `  · ${id} ${기대}`, `${id} 문장 보존`);
+  }
+});
+
+test('막는 단계 — 실제 저장소의 편집 · 마감은 기계가 못 잡는 줄을 하나도 자르지 않고, 합성 입력(점검표 전체)에서는 잘린 번호를 그대로 밝힌다', t => {
+  const 실 = 실제기준();
+  const 색인 = 영상기준.색인고르기(실);
+  const 자리 = new Map(색인.항목.map(x => [Number(x.id), x]));
+  for (const 단계 of ['편집', '마감']) {
+    const { 글, 요약 } = 단계자료(실, 단계);
+    const 기대 = 실.점검표.map(x => 자리.get(Number(x.번호))).filter(x => x && x.owner !== 'machine' && x.stages.includes(단계)).map(x => Number(x.id));
+    assert.ok(기대.length >= 1 && 기대.length <= 영상기준.막는줄최대, `${단계} 기계가 못 잡는 줄 ${기대.length}개 — 막는줄최대를 넘으면 상한을 다시 정한다`);
+    assert.equal(요약.잘린줄.length, 0, `${단계}에서 ${요약.잘린줄.join(', ')}번이 잘렸다`);
+    assert.deepEqual([...요약.막는줄].sort((a, b) => a - b), [...기대].sort((a, b) => a - b));
+    assert.doesNotMatch(글, /\(\+ 외 \d+줄:/);
+    assert.ok(글.length <= 6500, `${단계} ${글.length}자`);
+    const 절 = new RegExp(`\\[${단계} · 기계가 아직 못 잡는 점검표 줄\\]\\n([\\s\\S]*?)\\n\\n`).exec(글)[1].split('\n');
+    assert.equal(절.length, 기대.length);
+    for (const x of 절) assert.match(x, /^#\d+ .{1,32}( \(유호님 눈\))? — .{1,85}$/, x);
+  }
+  // 합성 — 점검표 모든 줄을 기계가 못 잡는 마감 줄로 둔 색인이면 막는줄최대에서 자르고 남은 번호를 밝힌다.
+  const d = 임시(t);
+  const 원문 = fs.readFileSync(path.join(뿌리, 슬롭색인.원문자리), 'utf8');
+  const 흠갈래글 = fs.readFileSync(path.join(뿌리, 슬롭색인.흠갈래자리), 'utf8');
+  쓰기(path.join(d, 슬롭색인.원문자리), 원문);
+  쓰기(path.join(d, 슬롭색인.흠갈래자리), 흠갈래글);
+  const 합성색인 = 슬롭색인.색인짓기(원문, { 흠갈래글 });
+  합성색인.items = 합성색인.items.map(x => ({ ...x, owner: 'reviewer', stages: ['마감'] }));
+  쓰기(path.join(d, 슬롭색인.색인자리), 합성색인);
+  const r = { ...실, 공용작업본: d, 원격원문: [] };
+  const { 글, 요약 } = 단계자료(r, '마감');
+  assert.ok(실.점검표.length > 영상기준.막는줄최대, `점검표 ${실.점검표.length}행`);
+  assert.equal(요약.막는줄.length, 영상기준.막는줄최대);
+  assert.equal(요약.잘린줄.length, 실.점검표.length - 영상기준.막는줄최대);
+  assert.match(글, new RegExp(`^\\(\\+ 외 ${요약.잘린줄.length}줄: ${요약.잘린줄.map(n => '#' + n).join(', ')} — 전체는 --단계 없이 확인\\)$`, 'm'));
+});
+
+test('현장 카드 — 실제 영상 원장은 단계마다 활성 카드가 7장 이하이고, 넘치는 단계는 다섯 장만 싣고 빠진 카드 번호를 밝힌다', t => {
+  const 원장 = JSON.parse(fs.readFileSync(path.join(뿌리, 'docs', '현장카드', '영상.json'), 'utf8'));
+  const 활성 = 원장.카드.filter(c => c.상태 === '활성');
+  const 셈 = {};
+  for (const c of 활성) for (const s of c.단계) 셈[s] = (셈[s] || 0) + 1;
+  for (const [s, n] of Object.entries(셈)) assert.ok(n <= 7, `${s} 단계 활성 카드 ${n}장 — 다섯 장 상한에서 오래된 카드가 조용히 빠진다`);
+  // 12-08에 단계 태그만 덜어 낸 아홉 장은 활성 그대로이고, 도구 문맥으로는 여전히 뜬다(도구 배열 유지).
+  for (const id of ['VID-ED-03', 'VID-AUD-01', 'VID-GAT-01', 'VID-HF-01', 'VID-AE-01', 'VID-AE-02', 'VID-REV-04', 'VID-REV-05', 'VID-SDR-07']) {
+    const c = 활성.find(x => x.id === id);
+    assert.ok(c && c.단계.length && c.도구.length, `${id} 활성 · 단계 · 도구`);
+  }
+  assert.ok(활성.find(x => x.id === 'VID-AUD-01').단계.includes('마감검수'), 'VID-AUD-01은 렌더 뒤 올리기전검사 ㉕로 마감검수에도 든다');
+  // 시험 원장 — 같은 단계 일곱 장이면 다섯 장만 싣고 나머지 둘의 번호를 밝힌다.
+  카드끄기풀기(t);
+  const d = 임시(t);
+  const 카드 = n => Array.from({ length: n }, (_, i) => ({ id: `TST-PLN-${String(i + 1).padStart(2, '0')}`, 단계: ['영상지시문'], 도구: ['시험도구.js'], 스택: '시험', 상태: '활성',
+    중요도: '높음', 확인일: 한국오늘(), 유통일: 30, 제목: `시험 카드 ${i + 1}`, 행동: '짧게 본다' }));
+  쓰기(path.join(d, 'docs', '현장카드', '영상.json'), { 기본유통일: 45, 카드: 카드(7) });
+  const r = { ...실제기준(), 공용작업본: d };
+  const { 글, 요약 } = 단계자료(r, '기획');
+  assert.match(글, /\[현장 지식 카드\] 기획 단계에서 자주 놓치는 살아있는 함정 \(5건\)/);
+  assert.deepEqual([...글.matchAll(/^- \[(TST-PLN-\d+)\]/gm)].map(m => m[1]), ['TST-PLN-01', 'TST-PLN-02', 'TST-PLN-03', 'TST-PLN-04', 'TST-PLN-05']);
+  assert.match(글, /^\(\+ 외 2장: TST-PLN-06, TST-PLN-07 — 전체는 node tools\/현장주입\.js 뽑기 --단계 영상지시문,그림지시문 --최대 20\)$/m);
+  assert.deepEqual(요약.탈락카드, ['TST-PLN-06', 'TST-PLN-07']);
+  assert.equal(요약.현장카드, true);
+  // 21장 넘치는 원장이면 안내 명령의 --최대도 전체 장수(21)에 맞춘다.
+  쓰기(path.join(d, 'docs', '현장카드', '영상.json'), { 기본유통일: 45, 카드: 카드(21) });
+  const 스물하나 = 단계자료(r, '기획');
+  assert.equal(스물하나.요약.탈락카드.length, 16);
+  assert.match(스물하나.글, /--최대 21\)$/m);
+  // 다섯 장 이하면 빠진 줄이 없다.
+  쓰기(path.join(d, 'docs', '현장카드', '영상.json'), { 기본유통일: 45, 카드: 카드(5) });
+  const 다섯 = 단계자료(r, '기획');
+  assert.doesNotMatch(다섯.글, /\(\+ 외 \d+장:/);
+  assert.deepEqual(다섯.요약.탈락카드, []);
+  // 카드를 끄면 카드 블록도 빠진 줄도 없다.
+  process.env.SYNK_FIELD_CARDS = 'off';
+  쓰기(path.join(d, 'docs', '현장카드', '영상.json'), { 기본유통일: 45, 카드: 카드(7) });
+  const 꺼짐 = 단계자료(r, '기획');
+  assert.doesNotMatch(꺼짐.글, /\[현장 지식 카드\]|\(\+ 외 \d+장:/);
+  assert.deepEqual([꺼짐.요약.현장카드, 꺼짐.요약.탈락카드], [false, []]);
 });
 
 // ── 관문 효율 분석 ──
