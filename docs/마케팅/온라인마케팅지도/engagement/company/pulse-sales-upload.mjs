@@ -24,10 +24,10 @@ const VALID_STATUS=new Set(['pending','applied','dismissed']);
 const SUMMARY_RE=/^(전체|합계|총계|소계|total|all|summary)$/i;
 const NT_SUMMARY_RE=/^(전체|합계|총계|소계|total|summary)$/i;
 const SUMMARY_LIKE=/(전체|합계|총계|소계|total|summary)/i;
-const PARSER_VERSION='v3';
-// 모든 '...당'(방문당·클릭당·구매자당·상담당·1인당 등) 단가·비율·취소·비교 열 배제(단독 '해당'/'담당' 수식어는 isDeniedHeader에서 분리, GA3/GA6/GA9)
-const DENY_COL=/(?:[가-힣a-z0-9]당|평균|비율|율|전환|취소|환불|반품|단가|\+\d+일|이전|비교|증감|전일|전월|대비|per|avg|rate|ratio|cancel|refund|return)/;
-const SAFE_DANG_PREFIX=/(?:^|[\s()[\]_-])(?:해당|담당자?(?=[\s()[\]_-]|$))/gi;
+const PARSER_VERSION='v4';
+// 모든 '...당'(방문당·클릭당·구매자당·상담당·1인당 등) 및 '1개 기준'/'1명 기준' 단가·비율·취소·비교 열 배제(GA1/GA3/GA6/GA9)
+const DENY_COL=/(?:[가-힣a-z0-9]당|\d+[가-힣a-z]*기준|평균|비율|율|전환|취소|환불|반품|단가|\+\d+일|이전|비교|증감|전일|전월|대비|per|avg|rate|ratio|cancel|refund|return)/;
+const SAFE_DANG_PREFIX=/(?:^|[\s()[\]_-])(?:해당(?=기간|분기|반기|연|년|월|주|일|[\s()[\]_-]|$)|담당자?(?=[\s()[\]_-]|$))/gi;
 const DIMENSION_COL=/(일자|날짜|date|기기|device|^pc$|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|시간대|요일)/;
 const STRICT_NUM_RE=/^₩?(?:\d{1,3}(?:,\d{3})+|\d{1,12})(?:원|명|개|건)?$/;
 const NBSP_NUM_RE=/^₩?(\d{1,3}(?:[\u00A0\u202F]\d{3})+)(?:원|명|개|건)?$/;
@@ -512,14 +512,17 @@ export function parseSalesStatsText(rawText,{links=null}={}){
       explicitParam=split.explicitParam;
     }
 
-    // 3개 숫자 칸이 모두 빈 행: 안내·꼬리말 문구('집계일: 2026-12-07', '* 취소/환불 제외' 등, A5/CA4)는 건너뛰고,
-    // 별도 매체 열 값·등록 영상·등록 매체·전용 파라미터 또는 같은 파일 실적 행의 소스와 일치하는 줄(GA3)은 fail-closed 한다.
+    // 3개 숫자 칸이 모두 빈 행: 콜론(:) 기반 한국어 안내·꼬리말('집계일: 2026-12-07', '집계 매체: ig', '* 취소/환불 제외' 등, A5/CA4/GA5/GA7)은 건너뛰고,
+    // 별도 매체 열 값·전용 파라미터·등록 영상·채널 구분자(/, >, |, ·)로 적힌 미입력 실적 행(GA2/GA3)은 fail-closed 한다.
     if(bCell.kind==='empty'&&iCell.kind==='empty'&&aCell.kind==='empty'){
+      const isColonNote=!hasSeparateMedium&&!explicitParam&&/:/.test(rawSource)&&!/[/>|·]/.test(rawSource);
       const isNamedChannel=hasSeparateMedium
         ?Boolean(rawMedium||explicitParam||knownFilmSources.has(source)||knownMedia.has(source))
-        :Boolean(explicitParam||knownFilmSources.has(source)||knownMedia.has(source)||(medium&&knownMedia.has(medium)));
+        :isColonNote
+          ?Boolean(knownFilmSources.has(source))
+          :Boolean(explicitParam||knownFilmSources.has(source)||knownMedia.has(source)||(medium&&knownMedia.has(medium)));
       if(!isNamedChannel){
-        if(source||medium)skippedEmptyRows.push({splitFailed:false,source,medium});
+        if(source||medium)skippedEmptyRows.push({splitFailed:false,source,medium,isColonNote});
         continue;
       }
       return {ok:false,reason:'매체·영상이 적힌 줄의 숫자 칸이 비어 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',rows:[],preview};
@@ -541,14 +544,19 @@ export function parseSalesStatsText(rawText,{links=null}={}){
     const isTableSummary=(srcIsSummary&&(!medium||medIsSummary))||(!source&&medIsSummary);
     const isSourceSubtotal=Boolean(source&&!srcIsSummary&&medIsSummary);
     const isMediumSummary=Boolean(srcIsSummary&&medium&&!medIsSummary);
-    // GA4/GA6/GA7/A6/A10/GA21: URL 도메인·경로와 nt_source=/nt_medium= 파라미터 값만 제거해 URL 밖 설명어('소계 nt_source=spring', 'https://... 소계')는 잡아내고,
-    // 파라미터 없는 정상 URL('https://totalshop.example/products/1')이나 '#nt_source=totalshop'은 요약 행으로 오판하지 않는다.
-    const rawNear=hasSeparateMedium?[rawSource,rawMedium]:((explicitParam||/https?:\/\//i.test(rawSource))?[rawSource]:[]);
+    // GA4/GA6/GA7/GA10/A6/A10/GA21: URL·파라미터 셀에서 URL과 nt_source=/nt_medium=만 벗겨낸 나머지 설명어(strippedProse)는
+    // 타 영상 등록 매체명(total 등) 예외 없이 항상 요약어를 검사해 'URL total'·'소계 nt_source=spring'을 모두 차단한다.
+    const isParamOrUrlCell=explicitParam||/https?:\/\//i.test(rawSource);
+    const strippedProse=isParamOrUrlCell?[stripUrlAndNtParams(rawSource)].filter(Boolean):[];
+    const plainRawNear=hasSeparateMedium?[...(isParamOrUrlCell?[]:[rawSource]),rawMedium]:[];
     const nearTokens=[
-      ...rawNear.map(stripUrlAndNtParams),
+      ...plainRawNear.map(stripUrlAndNtParams),
       ...[source,medium].filter(tok=>tok&&!/^https?:\/\//i.test(tok)),
     ].filter(tok=>tok&&!knownFilmSources.has(tok.toLowerCase())&&!knownMedia.has(tok.toLowerCase()));
-    const nearSummary=!isTableSummary&&!isSourceSubtotal&&!isMediumSummary&&nearTokens.some(tok=>SUMMARY_LIKE.test(tok));
+    const nearSummary=!isTableSummary&&!isSourceSubtotal&&!isMediumSummary&&(
+      strippedProse.some(tok=>SUMMARY_LIKE.test(tok))
+      ||nearTokens.some(tok=>SUMMARY_LIKE.test(tok))
+    );
 
     // F-2: source 열이 있는데 source가 비어 있고 표 전체 요약 행이 아닌 실적 행(병합 셀 등) 거부
     if(cols.source>=0&&!source&&!isTableSummary&&(bCell.value>0||iCell.value>0||aCell.value>0)){
@@ -570,7 +578,8 @@ export function parseSalesStatsText(rawText,{links=null}={}){
   }
   if(!parsedRows.length)return {ok:false,reason:'결제고객수·상품결제건수·판매금액이 모두 든 숫자 행을 찾지 못했어요.',rows:[],preview};
   if(skippedEmptyRows.length){
-    // GA5/GA8: 명시적 nt_source=all까지 포함해 파일 내 실제 소스 목록을 만들고, 설명 꼬리말('집계 매체: ig,,,')의 매체명만 겹치는 경우는 건너뛴다.
+    // GA2/GA5/GA7/GA8: 명시적 nt_source=all까지 파일 내 실제 소스로 보존하고,
+    // 콜론(:) 안내 꼬리말('집계 매체: ig,,,')은 건너뛰되 채널 구분 행('winter / ig,,,', 'spring / yt,,,')은 매체·소스 일치 시 차단한다.
     const fileSources=new Set(
       parsedRows
         .filter(r=>r.source&&!((r.explicitParam||cols.sourceKind==='nt')?NT_SUMMARY_RE:SUMMARY_RE).test(r.source))
@@ -579,7 +588,9 @@ export function parseSalesStatsText(rawText,{links=null}={}){
     const fileMedia=new Set(parsedRows.map(r=>r.medium).filter(m=>m&&!SUMMARY_RE.test(m)));
     const badEmpty=skippedEmptyRows.some(e=>e.splitFailed
       ?fileSources.has(e.headTok)
-      :Boolean((e.source&&fileSources.has(e.source))||(!e.medium&&e.source&&fileMedia.has(e.source))));
+      :e.isColonNote
+        ?Boolean(e.source&&fileSources.has(e.source))
+        :Boolean((e.source&&fileSources.has(e.source))||(e.medium&&fileMedia.has(e.medium))||(e.source&&fileMedia.has(e.source))));
     if(badEmpty){
       return {ok:false,reason:'매체·영상이 적힌 줄의 숫자 칸이 비어 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',rows:[],preview};
     }
@@ -927,7 +938,13 @@ function extractOriginalMatchedSources(item){
   if(Array.isArray(item?.uploadMatchedSources)){
     return item.uploadMatchedSources.map(s=>String(s||'').trim().toLowerCase()).filter(Boolean);
   }
-  return extractMatchedSources(item?.parsedDraft);
+  const matched=extractMatchedSources(item?.parsedDraft);
+  if(matched.length)return matched;
+  // GA8: 이미 1회 차단 스냅샷으로 교체된 구형 항목은 hasExplicitSource·explicitSources에서 원래 매칭 소스를 복원한다.
+  if(item?.parsedDraft?.ok===false&&item?.parsedDraft?.hasExplicitSource&&Array.isArray(item?.parsedDraft?.explicitSources)){
+    return [...new Set(item.parsedDraft.explicitSources.map(s=>String(s||'').trim().toLowerCase()).filter(Boolean))];
+  }
+  return [];
 }
 
 // A2/A5/A7/GA4/GA16/GA20/GA24/GA25/CA7: 업로드 이후 새로 추가된 영상은 동적으로 맞춰 주되,
@@ -1284,11 +1301,11 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
       }
       const copy=[...items];
       let nextItem={...copy[at],status:input.status,statusAt:now,statusBy:user.id};
-      // GA9: uploadMatchedSources/uploadFilms가 없던 구형 항목도 첫 상태 변경 시 원래 매칭 소스를 불변 보존해 applied→dismissed→applied 토글로 유실되지 않게 한다.
+      // GA4/GA8/GA9: uploadMatchedSources가 없던 구형 항목은 첫 상태 변경 시 빈 배열([])까지 포함해 원래 매칭 여부를 불변 고정한다.
       if(nextItem.kind==='csv'){
         const origMatched=extractOriginalMatchedSources(nextItem);
         const origFilms=extractOriginalFilms(nextItem);
-        if(origMatched.length&&!Array.isArray(nextItem.uploadMatchedSources))nextItem={...nextItem,uploadMatchedSources:origMatched};
+        if(!Array.isArray(nextItem.uploadMatchedSources))nextItem={...nextItem,uploadMatchedSources:origMatched};
         if(origFilms&&!object(nextItem.uploadFilms))nextItem={...nextItem,uploadFilms:{...origFilms}};
       }
       // S-5: applied로 확정할 때 최신 링크(및 업로드 당시 영상 정체성 가드) 기준 파싱 초안을 스냅샷한다.

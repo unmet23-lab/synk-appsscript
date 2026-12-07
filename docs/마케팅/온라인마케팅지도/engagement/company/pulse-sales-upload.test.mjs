@@ -1,6 +1,7 @@
 // PULSE 고객 판매 통계 파일 업로드 & 스마트스토어 CSV/TSV 결정론적 파싱 테스트(2026-12-07).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
@@ -509,6 +510,21 @@ test('설계 검토(2026-12-07) Fail-Closed 한계 잣대 픽스처 검증(T-1~T
   assert.equal(ga6Hash.total.amount,20000);
   // GA8: 사전 업로드에서 nt_source=all 뒤 'all / yt,,,' 빈 수치 행 차단
   assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nnt_source=all&nt_medium=ig,2,2,20000\nall / yt,,,\n',{links:null}).ok,false,'v3 GA8 명시적 all 소스의 빈 수치 행 차단');
+
+  // v4 회귀 보강(GA1, GA2, GA7, GA10)
+  // GA1: '결제금액(해당상품 1개 기준)' 단가 열 차단
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,결제금액(해당상품 1개 기준)\nspring,ig,2,3,10000\n',{links:filmLinks}).ok,false,'v4 GA1 해당상품 1개 기준 단가 열 차단');
+  // GA2 & GA7: 등록 전 'winter / ig,,,' 빈 실적 행 차단 + 등록 전/후 모두 '집계 매체: ig,,,' 콜론 꼬리말 통과
+  assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nspring / ig,2,2,20000\nwinter / ig,,,\n',{links:null}).ok,false,'v4 GA2 등록 전 타 영상 채널 빈 수치 행 차단');
+  const ga7AfterLinks=parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nspring / ig,2,2,20000\n집계 매체: ig,,,\n',{links:filmLinks});
+  assert.equal(ga7AfterLinks.ok,true,'v4 GA7 spring/ig 등록 후에도 콜론 꼬리말 집계 매체: ig 정상 건너뛰기');
+  assert.equal(ga7AfterLinks.total.amount,20000);
+  // GA10: 다른 영상 매체명이 total일 때도 spring URL 뒤 ' total' 설명어 차단
+  const otherTotalLinks={films:[
+    {title:'봄 영상',source:'spring',places:[{name:'릴스',medium:'ig'}]},
+    {title:'겨울 영상',source:'winter',places:[{name:'토탈',medium:'total'}]},
+  ]};
+  assert.equal(parseSalesStatsText('유입경로,buyers,items,amount\nhttps://shop.example/p?nt_source=spring&nt_medium=ig total,1,1,10000\n',{links:otherTotalLinks}).ok,false,'v4 GA10 URL 뒤 total 설명어는 타 영상 total 매체 등록과 무관하게 차단');
 });
 
 test('GA4/GA5/GA9/CA2: 삭제 영상 강등 차단, mixedSources 직렬화·화면 차단, nt_medium 변경 차단, 게시일 불일치 시 버튼 숨김',async t=>{
@@ -536,6 +552,21 @@ test('GA4/GA5/GA9/CA2: 삭제 영상 강등 차단, mixedSources 직렬화·화�
   const reorderedApplied=applySalesUploadToDraft(twoRowDraft,{kind:'csv',parsedDraft:noPostedDraft},reorderedFilm);
   assert.ok(reorderedApplied,'v3 GA1 자리 순서 변경 후에도 이름 기준 매체 대조로 정상 배정');
   assert.deepEqual(reorderedApplied.rows,[['2','3','30000'],['0','0','0']],'v3 GA1 릴스 매출이 유튜브 행이 아닌 릴스 행에 채워진다');
+
+  // v4 GA3: 표시명만 '릴스'→'인스타'로 바꾼 경우(매체 ig 유일 일치) 지난 표와 확정 CSV의 '릴스' 행에 정상 채움
+  const renamedDisplayFilm={title:'봄 영상',source:'spring',postedAt:null,places:[{name:'인스타',medium:'ig'}]};
+  const renamedDisplayApplied=applySalesUploadToDraft(draft,{kind:'csv',parsedDraft:noPostedDraft},renamedDisplayFilm);
+  assert.ok(renamedDisplayApplied,'v4 GA3 자리 표시명만 변경된 경우 유일 매체로 안전 연결');
+  assert.deepEqual(renamedDisplayApplied.rows,[['2','3','30000']]);
+
+  // v4 GA6: 지난 표에 '유튜브' 행(15,000원)이 있는데 현재 영상에서 '유튜브'가 삭제돼 '릴스'만 남으면 적용 중단(0원 덮어쓰기 방지)
+  const withYtRevenue={from:'2026-12-01',to:'2026-12-07',names:['릴스','유튜브'],rows:[['0','0','0'],['1','1','15000']],total:['1','1','15000']};
+  const onlyReelsFilm={title:'봄 영상',source:'spring',postedAt:null,places:[{name:'릴스',medium:'ig'}]};
+  assert.equal(applySalesUploadToDraft(withYtRevenue,{kind:'csv',parsedDraft:noPostedDraft},onlyReelsFilm),null,'v4 GA6 삭제된 자리 행을 0원으로 덮어쓰지 않고 적용 중단');
+
+  // v4 GA9: 현재 자리가 릴스(fb)·유튜브(ig)로 매체 교차 변경된 경우 확정 CSV의 릴스(ig) 매출이 유튜브 행으로 흘러들지 않는다
+  const swappedMedFilm={title:'봄 영상',source:'spring',postedAt:null,places:[{name:'릴스',medium:'fb'},{name:'유튜브',medium:'ig'}]};
+  assert.equal(applySalesUploadToDraft(twoRowDraft,{kind:'csv',parsedDraft:noPostedDraft},swappedMedFilm),null,'v4 GA9 릴스(fb)·유튜브(ig) 매체 교차 변경 시 릴스 매출이 유튜브로 오배정되지 않는다');
 
   // GA9: 결과 화면(desk-view)과 통합 결과판(results-board-view) 모두 게시일 변경 시 자동 채우기 버튼을 숨기고 원본 다운로드 경로만 둔다.
   const uploadSnap={id:'up-1',kind:'csv',fileName:'sales.csv',at:'2026-12-07T00:00:00Z',status:'applied',mediaUrl:'/api/client-projects/p1/marketing/upload-media/up-1',parsedDraft:noPostedDraft,parsedSummary:{buyers:2,items:3,amount:30000}};
@@ -643,8 +674,10 @@ test('GA4/GA5/GA9/CA2: 삭제 영상 강등 차단, mixedSources 직렬화·화�
   assert.equal(st3.status,200);
   assert.equal(st3.data.upload.parsedDraft?.ok,false,'v3 GA9 applied→dismissed→applied 재토글 후에도 일반 초안 강등 차단');
 
-  // v3 GA2/GA7/GA11: 이전 파서 버전(v2) linksTag로 저장된 미확정 CSV도 링크 변경 없이 staffList에서 v3 파서로 재검사된다
+  // v3 GA2/GA7/GA11 & v4 GA5: 같은 링크로 계산한 실제 구버전(v2/v3) 태그를 넣어 링크 변경 없이도 v4 파서가 자동 재파싱하는지 검증
   const staleDoc=app.store.get('pulseSalesUploads',project.id);
+  const liveWinterLinks=app.store.get('pulseSalesLinks',project.id);
+  const realV2Tag=createHash('sha256').update(`v2:${JSON.stringify(liveWinterLinks)}`,'utf8').digest('hex').slice(0,16);
   app.store.put('pulseSalesUploadRaw',`${project.id}:00000000-0000-4000-8000-000000000099`,{
     projectId:project.id,id:'00000000-0000-4000-8000-000000000099',fileName:'old-v2.csv',mimeType:'text/csv',encoding:'utf-8',
     text:'nt_source,nt_medium,결제고객수,상품결제건수,상담당 결제금액\nwinter,ig,2,2,10000\n',
@@ -653,11 +686,37 @@ test('GA4/GA5/GA9/CA2: 삭제 영상 강등 차단, mixedSources 직렬화·화�
     ...staleDoc,
     items:[{
       id:'00000000-0000-4000-8000-000000000099',kind:'csv',fileName:'old-v2.csv',mimeType:'text/csv',byteSize:80,at:'2026-12-07T00:00:00Z',
-      status:'pending',linksTag:'0000000000000000',parsedDraft:{ok:true,matchedFilm:true,filmSource:'winter',total:{buyers:2,items:2,amount:10000},channels:[{name:'릴스',medium:'ig',buyers:2,items:2,amount:10000}]},
+      status:'pending',linksTag:realV2Tag,parsedDraft:{ok:true,matchedFilm:true,filmSource:'winter',total:{buyers:2,items:2,amount:10000},channels:[{name:'릴스',medium:'ig',buyers:2,items:2,amount:10000}]},
       parsedSummary:{buyers:2,items:2,amount:10000},
     },...staleDoc.items],
   });
-  const listV3=await fetch(base+`/api/client-projects/${project.id}/marketing`,{headers:{Cookie:'synk_company_session='+staffTok}}).then(r=>r.json());
-  const oldV2=listV3.uploads.find(u=>u.fileName==='old-v2.csv');
-  assert.equal(oldV2?.parsedDraft?.ok,false,'v3 GA2/GA11 구 파서 버전(v2) 캐시 초안은 PARSER_VERSION=v3에서 자동 재파싱되어 차단된다');
+  const listV4=await fetch(base+`/api/client-projects/${project.id}/marketing`,{headers:{Cookie:'synk_company_session='+staffTok}}).then(r=>r.json());
+  const oldV2=listV4.uploads.find(u=>u.fileName==='old-v2.csv');
+  assert.equal(oldV2?.parsedDraft?.ok,false,'v3 GA2/v4 GA5 실제 v2 링크 태그 캐시도 PARSER_VERSION=v4에서 자동 재파싱되어 차단된다');
+
+  // v4 GA4: 구형 항목(uploadMatchedSources 없음)이 최초 미매칭 일반 CSV였으면 spring 등록→applied→spring 삭제→dismissed 뒤에도 일반 초안 유지
+  const legacyGenId='00000000-0000-4000-8000-000000000088';
+  app.store.put('pulseSalesUploadRaw',`${project.id}:${legacyGenId}`,{
+    projectId:project.id,id:legacyGenId,fileName:'legacy-gen.csv',mimeType:'text/csv',encoding:'utf-8',
+    text:'채널,nt_medium,결제고객수,상품결제건수,결제금액\nspring,ig,2,2,20000\n',
+  });
+  const curDoc2=app.store.get('pulseSalesUploads',project.id);
+  app.store.put('pulseSalesUploads',project.id,{
+    ...curDoc2,
+    items:[{
+      id:legacyGenId,kind:'csv',fileName:'legacy-gen.csv',mimeType:'text/csv',byteSize:70,at:'2026-12-07T00:00:00Z',
+      status:'pending',linksTag:'old-pre-link-tag',parsedDraft:{ok:true,matchedFilm:false,hasExplicitSource:false,explicitSources:[],total:{buyers:2,items:2,amount:20000},channels:[{name:'spring / ig',medium:'ig',buyers:2,items:2,amount:20000}]},
+      parsedSummary:{buyers:2,items:2,amount:20000},
+    },...curDoc2.items],
+  });
+  const springLinks={store:{name:'합성 스토어',url:'https://smartstore.naver.com/synth'},films:[{title:'봄 영상',source:'spring',postedAt:'2026-11-01',places:[{name:'릴스',medium:'ig'}]}],updatedAt:'2026-12-08T00:00:00Z'};
+  app.store.put('pulseSalesLinks',project.id,springLinks);
+  const tagSpring=(await fetch(base+`/api/client-projects/${project.id}/marketing`,{headers:{Cookie:'synk_company_session='+staffTok}}).then(r=>r.json())).uploads.find(u=>u.id===legacyGenId).linksTag;
+  const g1=await fetch(base+`/api/client-projects/${project.id}/marketing/upload-status`,{method:'POST',headers:{Cookie:'synk_company_session='+staffTok,Origin:app.origin,'X-CSRF-Token':'csrf-ga4','Content-Type':'application/json'},body:JSON.stringify({uploadId:legacyGenId,status:'applied',expectedStatus:'pending',expectedLinksTag:tagSpring})});
+  assert.equal(g1.status,200);
+  app.store.put('pulseSalesLinks',project.id,liveWinterLinks);
+  const g2=await fetch(base+`/api/client-projects/${project.id}/marketing/upload-status`,{method:'POST',headers:{Cookie:'synk_company_session='+staffTok,Origin:app.origin,'X-CSRF-Token':'csrf-ga4','Content-Type':'application/json'},body:JSON.stringify({uploadId:legacyGenId,status:'dismissed',expectedStatus:'applied'})});
+  assert.equal(g2.status,200);
+  const genAfter=(await fetch(base+`/api/client-projects/${project.id}/marketing`,{headers:{Cookie:'synk_company_session='+staffTok}}).then(r=>r.json())).uploads.find(u=>u.id===legacyGenId);
+  assert.equal(genAfter?.parsedDraft?.ok,true,'v4 GA4 최초 미매칭 구형 일반 CSV는 빈 uploadMatchedSources가 보존되어 spring 삭제 후에도 일반 초안 유지');
 });

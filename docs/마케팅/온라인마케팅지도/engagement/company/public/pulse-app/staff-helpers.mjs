@@ -202,8 +202,10 @@ export function applySalesUploadToDraft(draft,upload,film){
   if(!parsed?.ok)return null;
   const places=Array.isArray(film?.places)?film.places:[];
   const channels=Array.isArray(parsed.channels)?parsed.channels:[];
-  // GA1/GA10: 지난 회차 표(draft.names)는 저장 당시 자리 순서를 유지하므로 인덱스(places[i])가 아닌
-  // 이름 기준으로 현재 영상의 places와 매체를 먼저 1:1 대조하고, 중복·미대응 시 오배정을 차단한다.
+  // GA1/GA3/GA6/GA9/GA10:
+  // 1) 지난 회차 표(draft.names) 각 행을 현재 영상 places와 1:1 대조(1차 이름 일치 → 2차 표시명만 바뀐 경우 CSV 채널 매체 기준 유일 미배정 자리 연결).
+  // 2) 대응 자리를 확정할 수 없는 행이 남아 있으면(삭제된 자리의 과거 매출을 0으로 덮어쓰는 위험, GA6) 즉시 중단한다.
+  // 3) byMed 폴백은 다른 행/자리의 이름이 명시된 채널을 가로채지 않는다(릴스(fb)·유튜브(ig) 교차 오배정 차단, GA9).
   const placeMap=new Map();
   for(const p of places){
     const key=String(p?.name||'').trim();
@@ -212,6 +214,7 @@ export function applySalesUploadToDraft(draft,upload,film){
     placeMap.set(key,p);
   }
   const seenDraftNames=new Set();
+  const claimedPlaces=new Set();
   const rowSpecs=[];
   for(const name of draft.names){
     const cleanName=String(name||'').trim();
@@ -219,13 +222,30 @@ export function applySalesUploadToDraft(draft,upload,film){
       if(seenDraftNames.has(cleanName))return null;
       seenDraftNames.add(cleanName);
     }
-    const matchedPlace=cleanName&&placeMap.has(cleanName)?placeMap.get(cleanName):null;
-    const med=matchedPlace?String(matchedPlace.medium||'').trim().toLowerCase():'';
-    const unmappedPlace=places.length>0&&!matchedPlace;
-    rowSpecs.push({cleanName,med,unmappedPlace});
+    const direct=cleanName&&placeMap.has(cleanName)?placeMap.get(cleanName):null;
+    if(direct)claimedPlaces.add(direct);
+    rowSpecs.push({cleanName,place:direct,med:direct?String(direct.medium||'').trim().toLowerCase():''});
   }
+  if(places.length>0){
+    for(const spec of rowSpecs){
+      if(spec.place)continue;
+      if(!spec.cleanName)return null;
+      const namedMeds=[...new Set(channels.filter(c=>String(c.name||'').trim()===spec.cleanName).map(c=>String(c.medium||'').trim().toLowerCase()).filter(Boolean))];
+      if(namedMeds.length===1){
+        const cands=places.filter(p=>!claimedPlaces.has(p)&&String(p?.medium||'').trim().toLowerCase()===namedMeds[0]);
+        if(cands.length===1){
+          spec.place=cands[0];
+          spec.med=namedMeds[0];
+          claimedPlaces.add(cands[0]);
+          continue;
+        }
+      }
+      return null;
+    }
+  }
+  const allKnownNames=new Set([...seenDraftNames,...placeMap.keys()]);
   const usedIdx=new Set();
-  const pickChannel=({med,cleanName,unmappedPlace})=>{
+  const pickChannel=({med,cleanName})=>{
     if(cleanName&&med){
       const exact=channels.findIndex((c,idx)=>!usedIdx.has(idx)&&String(c.name||'').trim()===cleanName&&String(c.medium||'').trim().toLowerCase()===med);
       if(exact>=0){usedIdx.add(exact);return channels[exact];}
@@ -234,15 +254,18 @@ export function applySalesUploadToDraft(draft,upload,film){
       const byName=channels.findIndex((c,idx)=>{
         if(usedIdx.has(idx)||String(c.name||'').trim()!==cleanName)return false;
         const cMed=String(c.medium||'').trim().toLowerCase();
-        // GA1/GA5/GA10: 대응 자리를 찾지 못했는데 채널에 매체가 있거나, 양쪽 매체가 서로 다르면 덮어쓰지 않는다.
-        if(unmappedPlace&&cMed)return false;
         if(med&&cMed&&cMed!==med)return false;
         return true;
       });
       if(byName>=0){usedIdx.add(byName);return channels[byName];}
     }
     if(med&&rowSpecs.filter(r=>r.med===med).length===1){
-      const byMed=channels.findIndex((c,idx)=>!usedIdx.has(idx)&&String(c.medium||'').trim().toLowerCase()===med);
+      const byMed=channels.findIndex((c,idx)=>{
+        if(usedIdx.has(idx)||String(c.medium||'').trim().toLowerCase()!==med)return false;
+        const cName=String(c.name||'').trim();
+        if(cName&&cName!==cleanName&&allKnownNames.has(cName))return false;
+        return true;
+      });
       if(byMed>=0){usedIdx.add(byMed);return channels[byMed];}
     }
     return null;
