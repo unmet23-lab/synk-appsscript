@@ -10,7 +10,7 @@ import { Store } from './store.mjs';
 import { createCompanyApp } from './server.mjs';
 import { NATIVE_ENTRY_IDENTITY, PORTAL_ENTRY_IDENTITY } from './entry-destinations.mjs';
 import { bookDownloadFile, isBookStorePath } from './book-store-routes.mjs';
-import { BOOK_CATALOG, BOOK_KINDS, PAYMENT_METHODS, createBookStore, resolvePgConfig, publicPg, verifyPortoneWebhook, verifyPgPayment, cancelPgPayment, normalizeAccessCode, publicCatalog } from './book-store.mjs';
+import { BOOK_CATALOG, BOOK_KINDS, PAYMENT_METHODS, createBookStore, resolvePgConfig, publicPg, verifyPortoneWebhook, verifyPgPayment, cancelPgPayment, normalizeAccessCode, publicCatalog, TOSS_CONFIRM_TIMEOUT_MS } from './book-store.mjs';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
@@ -30,10 +30,14 @@ async function tempStore(t) {
 
 /* PG 흉내: 포트원 결제 조회 · 취소와 토스 승인 · 취소. 금액과 상태를 시험마다 바꾼다 */
 /* state로 시험 중에 바꾸는 칸: status(포트원 조회 상태) · cancellations(포트원 진행 중 취소) · tossLookupStatus(토스 조회 상태) · lookupThrows(조회 연결 끊김)
-   · tossConfirm(body) → { http, code } | null(토스 승인 응답을 오류로 바꾼다). 토스 승인이 성공하면 paymentKey별로 tossPayments에 남아 조회에 쓰인다 */
+   · tossConfirm(body) → { http, code } | null(토스 승인 응답을 오류로 바꾼다). 토스 승인이 성공하면 paymentKey별로 tossPayments에 남아 조회에 쓰인다
+   · [R3] cancelThrows(취소 연결 끊김, 생성 값보다 우선) · tossCancel(init) → { http, code } | null(토스 취소 응답을 오류로) · tossLookup(paymentKey) → { http, code } | { body } | null(토스 조회 오류 · 칸 덧씌움)
+     · portoneCancelStatus(포트원 취소 응답 상태, 생성 값보다 우선) · portoneAmount(포트원 조회 amount 칸) */
 function pgMock({ total, status, tossStatus = 'DONE', tossCurrency, channelType, cancelHttp = 200, cancelThrows = false, portoneCancelStatus = 'SUCCEEDED', cancelId, tossCancelStatus = 'CANCELED' } = {}) {
   const calls = [];
-  const state = { status, cancellations: undefined, tossLookupStatus: undefined, lookupThrows: false, tossConfirm: null, tossPayments: new Map() };
+  const state = { status, cancellations: undefined, tossLookupStatus: undefined, lookupThrows: false, tossConfirm: null, tossPayments: new Map(),
+    cancelThrows: undefined, tossCancel: null, tossLookup: null, portoneCancelStatus: undefined, portoneAmount: undefined };
+  const throwsOnCancel = () => state.cancelThrows ?? cancelThrows;
   const tossAuthorized = init => init.headers.Authorization === 'Basic ' + Buffer.from(TOSS_ENV.TOSS_SECRET_KEY + ':').toString('base64');
   const fetcher = async (url, init = {}) => {
     calls.push({ url, init });
@@ -43,15 +47,15 @@ function pgMock({ total, status, tossStatus = 'DONE', tossCurrency, channelType,
       const rest = parsed.pathname.slice('/payments/'.length);
       if (rest.endsWith('/cancel')) {
         if (init.method !== 'POST') return new Response('{}', { status: 405 });
-        if (cancelThrows) throw new TypeError('network');
+        if (throwsOnCancel()) throw new TypeError('network');
         if (cancelHttp !== 200) return Response.json({ type: 'CANCEL_REJECTED' }, { status: cancelHttp });
-        return Response.json({ cancellation: { status: portoneCancelStatus, totalAmount: total ?? 39000, ...(cancelId ? { id: cancelId } : {}) } });
+        return Response.json({ cancellation: { status: state.portoneCancelStatus ?? portoneCancelStatus, totalAmount: total ?? 39000, ...(cancelId ? { id: cancelId } : {}) } });
       }
       if (state.lookupThrows) throw new TypeError('network');
       // 하위 상점에서도 조회되게 storeId 쿼리가 있어야 한다
       if (parsed.searchParams.get('storeId') !== PORTONE_ENV.PORTONE_STORE_ID) return new Response('{}', { status: 404 });
       const id = decodeURIComponent(rest);
-      return Response.json({ id, status: state.status ?? 'PAID', currency: 'KRW', amount: { total: total ?? 39000 }, ...(channelType ? { channel: { type: channelType } } : {}), ...(state.cancellations ? { cancellations: state.cancellations } : {}) });
+      return Response.json({ id, status: state.status ?? 'PAID', currency: 'KRW', amount: state.portoneAmount ?? { total: total ?? 39000 },...(channelType ? { channel: { type: channelType } } : {}), ...(state.cancellations ? { cancellations: state.cancellations } : {}) });
     }
     if (url === 'https://api.tosspayments.com/v1/payments/confirm') {
       if (!tossAuthorized(init)) return new Response('{}', { status: 401 });
@@ -66,7 +70,9 @@ function pgMock({ total, status, tossStatus = 'DONE', tossCurrency, channelType,
       if (!tossAuthorized(init)) return new Response('{}', { status: 401 });
       // [GB7] 취소는 POST만
       if (init.method !== 'POST') return new Response('{}', { status: 405 });
-      if (cancelThrows) throw new TypeError('network');
+      if (throwsOnCancel()) throw new TypeError('network');
+      const override = state.tossCancel?.(init);
+      if (override) return Response.json({ code: override.code, message: 'fixture' }, { status: override.http });
       if (cancelHttp !== 200) return Response.json({ code: 'REJECT' }, { status: cancelHttp });
       return Response.json({ status: tossCancelStatus });
     }
@@ -74,9 +80,11 @@ function pgMock({ total, status, tossStatus = 'DONE', tossCurrency, channelType,
       if (!tossAuthorized(init)) return new Response('{}', { status: 401 });
       if (state.lookupThrows) throw new TypeError('network');
       const paymentKey = decodeURIComponent(parsed.pathname.slice('/v1/payments/'.length));
+      const override = state.tossLookup?.(paymentKey);
+      if (override?.http) return Response.json({ code: override.code, message: 'fixture' }, { status: override.http });
       const known = state.tossPayments.get(paymentKey);
       if (!known) return Response.json({ code: 'NOT_FOUND_PAYMENT' }, { status: 404 });
-      return Response.json({ ...known, status: state.tossLookupStatus ?? known.status });
+      return Response.json({ ...known, status: state.tossLookupStatus ?? known.status, ...(override?.body || {}) });
     }
     return new Response('{}', { status: 404 });
   };
@@ -1222,9 +1230,17 @@ test('[GA2-RECONCILE] (a) 토스 취소 응답 유실: 조회로 CANCELED면 REF
   await assert.rejects(books.refundOrder(dark.id, { now: days(NOW, 1) }), error => error.code === 'PG_CANCEL_UNKNOWN');
   assert.equal(cancels(), before);
   assert.equal(store.get(BOOK_KINDS.orders, dark.id).refundingAt, NOW);
-  // 조회가 돌아왔고 토스는 DONE(취소 안 됨): 잠금이 풀리고 다시 내려받을 수 있다
+  // [R3-GA1] 조회가 돌아왔고 토스는 DONE: 취소 처리 중일 수 있으니 조회만으로는 풀지 않는다. 같은 멱등키 재전송도 결과 모름이면 잠금 유지
   mock.state.lookupThrows = false;
+  const kept = await books.reconcileOrder(dark.id, { now: NOW });
+  assert.deepEqual([kept.state, kept.reconciled], ['UNKNOWN', false]);
+  assert.equal(store.get(BOOK_KINDS.orders, dark.id).refundingAt, NOW);
+  // 같은 시도(같은 멱등키)를 토스가 명시적으로 거절했다: 이때만 잠금이 풀리고 다시 내려받을 수 있다
+  mock.state.cancelThrows = false;
+  mock.state.tossCancel = () => ({ http: 403, code: 'NOT_CANCELABLE_PAYMENT' });
   const cleared = await books.reconcileOrder(dark.id, { now: NOW });
+  const resent = mock.calls.filter(item => item.url.endsWith('/cancel') && item.url.includes('pk_dark')).map(item => item.init.headers['Idempotency-Key']);
+  assert.ok(resent.length >= 2 && resent.every(key => key === `${dark.id}:cancel:1`), JSON.stringify(resent));
   assert.deepEqual([cleared.state, cleared.reconciled, cleared.cleared], ['PAID', true, true]);
   const after = store.get(BOOK_KINDS.orders, dark.id);
   assert.deepEqual([after.status, after.refundingAt, after.pendingRefund], ['PAID', null, null]);
@@ -1232,7 +1248,7 @@ test('[GA2-RECONCILE] (a) 토스 취소 응답 유실: 조회로 CANCELED면 REF
   assert.deepEqual(await books.reconcileOrder(dark.id, { now: NOW }), { state: 'PAID', reconciled: false });
 });
 
-test('[GA2-RECONCILE] (b) 취소 응답을 기다리다 서버가 재시작됨: 새 인스턴스의 내려받기 길이 결제사를 대조해 DONE이면 잠금을 풀고 내려주고, CANCELED면 REFUNDED로 막는다', async t => {
+test('[GA2-RECONCILE] (b) 취소 응답을 기다리다 서버가 재시작됨: 새 인스턴스의 내려받기 길이 결제사를 대조해 같은 취소 시도가 명시적으로 거절됐으면 잠금을 풀고 내려주고, CANCELED면 REFUNDED로 막는다', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'synk-book-file-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const file = join(directory, 'manual.pdf');
@@ -1252,6 +1268,8 @@ test('[GA2-RECONCILE] (b) 취소 응답을 기다리다 서버가 재시작됨: 
   const alive = await paid('pk_restart');
   dying.refundOrder(alive.id, { now: NOW }).catch(() => {});
   assert.equal(app.store.get(BOOK_KINDS.orders, alive.id).refundingAt, NOW);
+  // [R3-GA1] 토스 조회는 DONE이다. 같은 멱등키로 다시 물었더니 토스가 그 취소를 명시적으로 거절했다(4xx): 그때만 잠금이 풀린다
+  mock.state.tossCancel = () => ({ http: 403, code: 'NOT_CANCELABLE_PAYMENT' });
   const download = await call('GET', `/api/store/downloads/pdf?token=${encodeURIComponent(alive.pdf)}`);
   assert.deepEqual([download.status, download.text], [200, '%PDF-restart']);
   const row = app.store.get(BOOK_KINDS.orders, alive.id);
@@ -1259,6 +1277,7 @@ test('[GA2-RECONCILE] (b) 취소 응답을 기다리다 서버가 재시작됨: 
   // 토스가 실제로는 취소를 끝냈다면 내려받기 길이 REFUNDED로 마감하고 403
   const gone = await paid('pk_cancelled');
   dying.refundOrder(gone.id, { now: NOW }).catch(() => {});
+  mock.state.tossCancel = null;
   mock.state.tossLookupStatus = 'CANCELED';
   const blocked = await call('GET', `/api/store/downloads/pdf?token=${encodeURIComponent(gone.pdf)}`);
   assert.equal(blocked.status, 403);
@@ -1402,8 +1421,8 @@ test('[GA7-TOSS-TIMEOUT] 토스 승인: 처리 중(409 IDEMPOTENT_REQUEST_PROCES
   };
   const books = createBookStore({ store, env: TOSS_ENV, fetcher, confirmTimeoutMs: 50 });
   const made = books.createOrder(order(), { now: NOW }), id = made.order.orderId;
-  // 시간 초과: 결과를 모르니 재시도 가능한 503
-  await assert.rejects(books.confirmOrder(id, made.receiptToken, { paymentKey: 'pk_slow' }, { now: NOW }), error => error.status === 503 && error.code === 'PG_UNAVAILABLE' && error.retryable === true);
+  // 시간 초과: 단건 조회로 대조했는데 아직 결제가 없다(404) → 결과를 모르니 재시도 가능한 503
+  await assert.rejects(books.confirmOrder(id, made.receiptToken, { paymentKey: 'pk_slow' }, { now: NOW }), error => error.status === 503 && error.code === 'PG_CONFIRM_PROCESSING' && error.retryable === true);
   stall = false;
   mock.state.tossConfirm = () => ({ http: 409, code: 'IDEMPOTENT_REQUEST_PROCESSING' });
   await assert.rejects(books.confirmOrder(id, made.receiptToken, { paymentKey: 'pk_slow' }, { now: NOW }), error => error.status === 503 && error.code === 'PG_CONFIRM_PROCESSING' && error.retryable === true);
@@ -1448,4 +1467,294 @@ test('[GA8-WEBHOOK-META] 강제 환불 중 포트원 취소 웹훅이 먼저 끝
   assert.deepEqual([result.order.status, result.duplicate, result.forced, result.pgCancelled], ['REFUNDED', false, true, true]);
   // 나중에 따로 부르면 중복
   assert.equal((await books.refundOrder(id, { now: days(NOW, 1) })).duplicate, true);
+});
+
+/* ---- GPT 6.2 델타 재검수(book-store-r129-r2) 회귀 시험 ---- */
+const cancelKeys = (mock, paymentKey) => mock.calls.filter(item => item.url.endsWith('/cancel') && item.url.includes(encodeURIComponent(paymentKey))).map(item => item.init.headers['Idempotency-Key']);
+const secondAdmin = app => {
+  const user = app.store.createUser({ name: '합성 admin2', email: 'admin2@book.example.test', role: 'admin' }), csrf = 'csrf-admin2';
+  return { user, csrf, cookie: 'synk_company_session=' + app.store.mint('session', user.id, { csrfToken: csrf }, 10) };
+};
+
+test('[R3-GA1-TOSS-LOCK] 토스 취소 처리 중(409) · 재시작 뒤 조회 DONE만으로는 잠금을 풀지 않고, 같은 멱등키 재확인으로 CANCELED면 REFUNDED · 명시적 거절일 때만 PAID', async t => {
+  const mock = pgMock();
+  const { call, staff, origin, app } = await companyServer(t, { env: TOSS_ENV, fetcher: mock.fetcher });
+  const admin = staff('admin'), headers = { Cookie: admin.cookie, Origin: origin, 'X-CSRF-Token': admin.csrf };
+  const paid = async paymentKey => {
+    const made = await call('POST', '/api/store/orders', { json: order() });
+    const id = made.data.order.orderId;
+    const confirmed = await call('POST', `/api/store/orders/${id}/confirm`, { json: { receiptToken: made.data.receiptToken, paymentKey } });
+    assert.equal(confirmed.data.order.status, 'PAID');
+    return { id, pdf: confirmed.data.order.downloads.pdf };
+  };
+  const row = id => app.store.get(BOOK_KINDS.orders, id);
+  const books = createBookStore({ store: app.store, env: TOSS_ENV, fetcher: mock.fetcher });
+
+  // (a) 토스가 같은 취소를 아직 처리 중(409 IDEMPOTENT_REQUEST_PROCESSING): 202 pending, 잠금 유지(내려받기 차단)
+  const busy = await paid('pk_busy');
+  mock.state.tossCancel = () => ({ http: 409, code: 'IDEMPOTENT_REQUEST_PROCESSING' });
+  const accepted = await call('POST', `/api/admin/book-orders/${busy.id}/refund`, { json: { reason: '단순 변심' }, headers });
+  assert.deepEqual([accepted.status, accepted.data.pending, accepted.data.duplicate, accepted.data.order.status], [202, true, false, 'PAID']);
+  const locked = row(busy.id);
+  assert.ok(locked.refundingAt);
+  assert.deepEqual([locked.cancelAttemptCount, locked.pendingRefund.idempotencyKey], [1, `${busy.id}:cancel:1`]);
+  assert.deepEqual(cancelKeys(mock, 'pk_busy'), [`${busy.id}:cancel:1`]);
+  assert.equal(books.verifyDownloadToken(busy.pdf, { now: new Date().toISOString() }), null);
+  assert.throws(() => books.beginDownload(busy.id), error => error.code === 'REFUND_IN_PROGRESS');
+  // 그동안 토스 조회는 DONE이다. 내려받기 길의 대조도 잠금을 풀지 않는다
+  assert.equal((await call('GET', `/api/store/downloads/pdf?token=${encodeURIComponent(busy.pdf)}`)).status, 403);
+  assert.ok(row(busy.id).refundingAt);
+  // 결과 모름(타임아웃 · 5xx) 뒤 조회 DONE이어도 잠금 유지(503 PG_CANCEL_UNKNOWN)
+  const unsure = await paid('pk_unsure');
+  mock.state.tossCancel = () => ({ http: 500, code: 'PROVIDER_ERROR' });
+  await assert.rejects(books.refundOrder(unsure.id, { now: NOW }), error => error.status === 503 && error.code === 'PG_CANCEL_UNKNOWN' && error.retryable === true);
+  assert.equal(row(unsure.id).refundingAt, NOW);
+
+  // (b) 취소 응답을 기다리다 서버가 재시작됐다
+  mock.state.tossCancel = null;
+  const dying = createBookStore({ store: app.store, env: TOSS_ENV, fetcher: (url, init) => new URL(url).pathname.endsWith('/cancel') ? new Promise(() => {}) : mock.fetcher(url, init) });
+  const restart = await paid('pk_restart');
+  dying.refundOrder(restart.id, { reason: '재시작', now: NOW }).catch(() => {});
+  const key = `${restart.id}:cancel:1`;
+  assert.deepEqual([row(restart.id).refundingAt, row(restart.id).pendingRefund.idempotencyKey], [NOW, key]);
+  const fresh = createBookStore({ store: app.store, env: TOSS_ENV, fetcher: mock.fetcher });
+  // 조회는 DONE, 같은 멱등키로 다시 물었더니 아직 처리 중(409): 잠금 유지
+  mock.state.tossCancel = () => ({ http: 409, code: 'IDEMPOTENT_REQUEST_PROCESSING' });
+  const processing = await fresh.reconcileOrder(restart.id, { now: NOW });
+  assert.deepEqual([processing.state, processing.reconciled, processing.pending, processing.duplicate], ['REQUESTED', false, true, true]);
+  assert.equal(row(restart.id).refundingAt, NOW);
+  assert.deepEqual(cancelKeys(mock, 'pk_restart'), [key]);
+  // 관리자가 다시 환불을 눌러도 새 시도(새 키)를 만들지 않고 같은 키로 재확인, 202 duplicate
+  const again = await call('POST', `/api/admin/book-orders/${restart.id}/refund`, { json: {}, headers });
+  assert.deepEqual([again.status, again.data.pending, again.data.duplicate], [202, true, true]);
+  assert.deepEqual(cancelKeys(mock, 'pk_restart'), [key, key]);
+  assert.equal(row(restart.id).cancelAttemptCount, 1);
+  // 같은 키 재확인도 결과 모름(연결 끊김)이면 잠금 유지
+  mock.state.cancelThrows = true;
+  const dark = await fresh.reconcileOrder(restart.id, { now: NOW });
+  assert.deepEqual([dark.state, dark.reconciled], ['UNKNOWN', false]);
+  assert.equal(row(restart.id).refundingAt, NOW);
+  // 토스가 취소를 끝냈다: CANCELED → REFUNDED
+  mock.state.cancelThrows = undefined; mock.state.tossCancel = null;
+  mock.state.tossLookupStatus = 'CANCELED';
+  const done = await fresh.reconcileOrder(restart.id, { now: NOW });
+  assert.deepEqual([done.state, done.reconciled, done.order.status], ['REFUNDED', true, 'REFUNDED']);
+  const refunded = row(restart.id);
+  assert.deepEqual([refunded.status, refunded.refundingAt, refunded.pgCancelRequired, refunded.refundVia], ['REFUNDED', null, true, 'admin']);
+  assert.equal(store_decrypt(app.store, refunded.refundReason), '재시작');
+  mock.state.tossLookupStatus = undefined;
+
+  // 명시적 4xx 거절이 확인될 때만 잠금이 풀린다(PAID)
+  const rejected = await paid('pk_rejected');
+  dying.refundOrder(rejected.id, { reason: '거절 확인', now: NOW }).catch(() => {});
+  mock.state.tossCancel = () => ({ http: 403, code: 'NOT_CANCELABLE_PAYMENT' });
+  const cleared = await fresh.reconcileOrder(rejected.id, { now: NOW });
+  assert.deepEqual([cleared.state, cleared.reconciled, cleared.cleared, cleared.order.status], ['PAID', true, true, 'PAID']);
+  assert.deepEqual(cancelKeys(mock, 'pk_rejected'), [`${rejected.id}:cancel:1`]);
+  assert.deepEqual([row(rejected.id).refundingAt, row(rejected.id).pendingRefund], [null, null]);
+  assert.equal(fresh.verifyDownloadToken(rejected.pdf, { now: new Date().toISOString() }).orderId, rejected.id);
+  // 다음 환불은 새 시도 번호 · 새 멱등키로 보낸다
+  mock.state.tossCancel = null;
+  const retried = await fresh.refundOrder(rejected.id, { now: NOW });
+  assert.equal(retried.order.status, 'REFUNDED');
+  assert.deepEqual(cancelKeys(mock, 'pk_rejected').at(-1), `${rejected.id}:cancel:2`);
+});
+
+test('[R3-GA2-PARTIAL] 포트원 PARTIAL_CANCELLED에서 잔액 취소 ID가 FAILED면 잠금이 풀려 내려받기 · 잔액 취소 재시도가 되고, 토스 PARTIAL_CANCELED도 잔액으로 대조한다', async t => {
+  // 포트원: 앞선 부분 취소(c_old) 뒤 잔액 취소(c_bal)가 비동기로 접수됐다
+  const { store, books, mock, id, paid } = await paidPortone(t, { mock: pgMock({ portoneCancelStatus: 'REQUESTED', cancelId: 'c_bal' }) });
+  const pending = await books.refundOrder(id, { reason: '잔액 환불', now: NOW });
+  assert.deepEqual([pending.pending, pending.pgCancelId, store.get(BOOK_KINDS.orders, id).pgCancelRequestedId], [true, 'c_bal', 'c_bal']);
+  mock.state.status = 'PARTIAL_CANCELLED';
+  mock.state.portoneAmount = { total: 39000, cancelled: 9000 };
+  mock.state.cancellations = [{ id: 'c_old', status: 'SUCCEEDED' }, { id: 'c_bal', status: 'REQUESTED' }];
+  assert.deepEqual(await books.reconcileOrder(id, { now: NOW }), { state: 'REQUESTED', reconciled: false });
+  assert.ok(store.get(BOOK_KINDS.orders, id).refundingAt);
+  // 잔액 취소가 명시적으로 실패했다: 잠금이 풀린다
+  mock.state.cancellations = [{ id: 'c_old', status: 'SUCCEEDED' }, { id: 'c_bal', status: 'FAILED' }];
+  const cleared = await books.reconcileOrder(id, { now: NOW });
+  assert.deepEqual([cleared.state, cleared.reconciled, cleared.cleared, cleared.order.status], ['PAID', true, true, 'PAID']);
+  assert.deepEqual([store.get(BOOK_KINDS.orders, id).refundingAt, store.get(BOOK_KINDS.orders, id).pgCancelRequestedId], [null, null]);
+  // 내려받기가 다시 열린다(끝까지 보내지 않고 끊김 → 기록 없음)
+  assert.equal(books.verifyDownloadToken(paid.order.downloads.pdf, { now: NOW }).orderId, id);
+  const dl = books.beginDownload(id, NOW);
+  assert.ok(store.get(BOOK_KINDS.orders, id).downloadPendingAt);
+  dl.release();
+  assert.equal(store.get(BOOK_KINDS.orders, id).downloadPendingAt, null);
+  // 관리자 잔액 취소 재시도: 새 취소를 보내고, 이번 취소(c_bal) SUCCEEDED + 누적 취소액이 전액이면 CANCELLED → REFUNDED
+  const before = mock.calls.filter(item => item.url.endsWith('/cancel')).length;
+  const retry = await books.refundOrder(id, { reason: '잔액 환불 재시도', now: NOW });
+  assert.equal(retry.pending, true);
+  assert.equal(mock.calls.filter(item => item.url.endsWith('/cancel')).length, before + 1);
+  mock.state.cancellations = [{ id: 'c_old', status: 'SUCCEEDED' }, { id: 'c_bal', status: 'SUCCEEDED' }];
+  mock.state.portoneAmount = { total: 39000, cancelled: 20000 };
+  // 이 취소는 성공했지만 잔액이 남았다: 전액 환불이 아니므로 잠금만 풀린다
+  assert.deepEqual((await books.reconcileOrder(id, { now: NOW })).state, 'PAID');
+  await books.refundOrder(id, { now: NOW });
+  mock.state.portoneAmount = { total: 39000, cancelled: 39000 };
+  const done = await books.reconcileOrder(id, { now: NOW });
+  assert.deepEqual([done.state, done.order.status], ['REFUNDED', 'REFUNDED']);
+
+  // 토스: 잔액이 남은 PARTIAL_CANCELED는 OPEN(조회만으로는 잠금 유지), 잔액 0이면 CANCELLED
+  const tossStore = await tempStore(t), toss = pgMock();
+  const tossBooks = createBookStore({ store: tossStore, env: TOSS_ENV, fetcher: toss.fetcher });
+  const tossPaid = async paymentKey => { const made = tossBooks.createOrder(order(), { now: NOW }); await tossBooks.confirmOrder(made.order.orderId, made.receiptToken, { paymentKey }, { now: NOW }); return made.order.orderId; };
+  const partial = await tossPaid('pk_partial');
+  toss.state.tossCancel = () => ({ http: 409, code: 'IDEMPOTENT_REQUEST_PROCESSING' });
+  assert.equal((await tossBooks.refundOrder(partial, { now: NOW })).pending, true);
+  toss.state.tossLookup = () => ({ body: { status: 'PARTIAL_CANCELED', balanceAmount: 10000 } });
+  const open = await tossBooks.reconcileOrder(partial, { now: NOW });
+  assert.deepEqual([open.state, open.reconciled], ['REQUESTED', false]);
+  assert.ok(tossStore.get(BOOK_KINDS.orders, partial).refundingAt);
+  toss.state.tossCancel = () => ({ http: 403, code: 'NOT_CANCELABLE_PAYMENT' });
+  assert.deepEqual((await tossBooks.reconcileOrder(partial, { now: NOW })).state, 'PAID');
+  assert.equal(tossStore.get(BOOK_KINDS.orders, partial).refundingAt, null);
+  toss.state.tossCancel = () => ({ http: 409, code: 'IDEMPOTENT_REQUEST_PROCESSING' });
+  assert.equal((await tossBooks.refundOrder(partial, { now: NOW })).pending, true);
+  toss.state.tossLookup = () => ({ body: { status: 'PARTIAL_CANCELED', balanceAmount: 0 } });
+  const whole = await tossBooks.reconcileOrder(partial, { now: NOW });
+  assert.deepEqual([whole.state, whole.order.status], ['REFUNDED', 'REFUNDED']);
+});
+
+test('[R3-GA3-GA8-TOSS-CONFIRM] 토스 승인 기본 60초, 시간 초과 · 처리 중이면 단건 조회로 DONE 복구, 조회 500은 503 재시도 가능', async t => {
+  // (a) 기본 승인 대기 시간은 60초(createBookStore · verifyPgPayment 모두)
+  assert.equal(TOSS_CONFIRM_TIMEOUT_MS, 60000);
+  const original = AbortSignal.timeout, seen = [];
+  AbortSignal.timeout = ms => { seen.push(ms); return original.call(AbortSignal, ms); };
+  t.after(() => { AbortSignal.timeout = original; });
+  const store = await tempStore(t), mock = pgMock();
+  const confirmTimeout = () => { const index = mock.calls.findIndex(item => item.url.endsWith('/confirm')); return seen[index]; };
+  const plain = createBookStore({ store, env: TOSS_ENV, fetcher: mock.fetcher });
+  const first = plain.createOrder(order(), { now: NOW });
+  assert.equal((await plain.confirmOrder(first.order.orderId, first.receiptToken, { paymentKey: 'pk_default' }, { now: NOW })).order.status, 'PAID');
+  assert.equal(confirmTimeout(), 60000);
+  seen.length = 0; mock.calls.length = 0;
+  await verifyPgPayment({ id: 'SYNK-202612-DEFAUL', amount: 39000 }, { paymentKey: 'pk_direct' }, { fetcher: mock.fetcher, pgConfig: resolvePgConfig(TOSS_ENV) });
+  assert.equal(confirmTimeout(), 60000);
+  AbortSignal.timeout = original;
+
+  // (b) 승인 응답이 시간 초과됐지만 토스는 승인을 끝냈다: 단건 조회 DONE으로 바로 PAID
+  let stall = true;
+  const fetcher = (url, init) => {
+    if (stall && url === 'https://api.tosspayments.com/v1/payments/confirm') return new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+    return mock.fetcher(url, init);
+  };
+  const books = createBookStore({ store, env: TOSS_ENV, fetcher, confirmTimeoutMs: 50 });
+  const late = books.createOrder(order(), { now: NOW });
+  mock.state.tossPayments.set('pk_late', { paymentKey: 'pk_late', orderId: late.order.orderId, status: 'DONE', currency: 'KRW', totalAmount: 39000 });
+  const recovered = await books.confirmOrder(late.order.orderId, late.receiptToken, { paymentKey: 'pk_late' }, { now: NOW });
+  assert.deepEqual([recovered.order.status, store.get(BOOK_KINDS.orders, late.order.orderId).pgPaymentId], ['PAID', 'pk_late']);
+  assert.deepEqual([mock.calls.at(-1).url, mock.calls.at(-1).init.method], ['https://api.tosspayments.com/v1/payments/pk_late', 'GET']);
+  // 처리 중(409) 응답도 조회로 대조: 아직 IN_PROGRESS면 503 PG_CONFIRM_PROCESSING, 조회한 결제 금액이 다르면 400 그대로
+  stall = false;
+  const busy = books.createOrder(order(), { now: NOW });
+  mock.state.tossConfirm = () => ({ http: 409, code: 'IDEMPOTENT_REQUEST_PROCESSING' });
+  mock.state.tossPayments.set('pk_busy', { paymentKey: 'pk_busy', orderId: busy.order.orderId, status: 'IN_PROGRESS', currency: 'KRW', totalAmount: 39000 });
+  await assert.rejects(books.confirmOrder(busy.order.orderId, busy.receiptToken, { paymentKey: 'pk_busy' }, { now: NOW }), error => error.status === 503 && error.code === 'PG_CONFIRM_PROCESSING' && error.retryable === true);
+  mock.state.tossPayments.set('pk_busy', { paymentKey: 'pk_busy', orderId: busy.order.orderId, status: 'DONE', currency: 'KRW', totalAmount: 100 });
+  await assert.rejects(books.confirmOrder(busy.order.orderId, busy.receiptToken, { paymentKey: 'pk_busy' }, { now: NOW }), error => error.status === 400 && error.code === 'AMOUNT_MISMATCH');
+  mock.state.tossPayments.set('pk_busy', { paymentKey: 'pk_busy', orderId: busy.order.orderId, status: 'DONE', currency: 'KRW', totalAmount: 39000 });
+  assert.equal((await books.confirmOrder(busy.order.orderId, busy.receiptToken, { paymentKey: 'pk_busy' }, { now: NOW })).order.status, 'PAID');
+
+  // (c) ALREADY_PROCESSED_PAYMENT 뒤 조회가 500(FAILED_PAYMENT_INTERNAL_SYSTEM_PROCESSING): 402가 아니라 503 재시도 가능, 다음 조회 DONE이면 PAID
+  const again = books.createOrder(order(), { now: NOW });
+  mock.state.tossConfirm = () => ({ http: 400, code: 'ALREADY_PROCESSED_PAYMENT' });
+  mock.state.tossPayments.set('pk_again', { paymentKey: 'pk_again', orderId: again.order.orderId, status: 'DONE', currency: 'KRW', totalAmount: 39000 });
+  mock.state.tossLookup = () => ({ http: 500, code: 'FAILED_PAYMENT_INTERNAL_SYSTEM_PROCESSING' });
+  await assert.rejects(books.confirmOrder(again.order.orderId, again.receiptToken, { paymentKey: 'pk_again' }, { now: NOW }), error => error.status === 503 && error.code === 'PG_UNAVAILABLE' && error.retryable === true);
+  assert.equal(store.get(BOOK_KINDS.orders, again.order.orderId).status, 'PENDING_PAYMENT');
+  mock.state.tossLookup = null;
+  assert.equal((await books.confirmOrder(again.order.orderId, again.receiptToken, { paymentKey: 'pk_again' }, { now: NOW })).order.status, 'PAID');
+  // 포트원 조회의 일시 오류(500 · 429)도 503 재시도 가능
+  for (const http of [500, 429]) {
+    await assert.rejects(verifyPgPayment({ id: 'SYNK-202612-PORTNE', amount: 39000 }, {}, { fetcher: async () => Response.json({ type: 'INTERNAL' }, { status: http }), pgConfig: resolvePgConfig(PORTONE_ENV) }),
+      error => error.status === 503 && error.code === 'PG_UNAVAILABLE' && error.retryable === true, String(http));
+  }
+});
+
+test('[R3-GA4-DOWNLOAD-BUSY] 전체 파일 전송 뒤 내려받기 기록이 SQLITE_BUSY로 실패해도 일반 환불이 막히고, DB 복구 뒤 downloadedAt이 원장에 반영된다', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'synk-book-file-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const file = join(directory, 'manual.pdf');
+  await writeFile(file, '%PDF-busy');
+  withEnv(t, { SYNK_BOOK_PDF_PATH: file });
+  const mock = pgMock();
+  const { call, staff, origin, app } = await companyServer(t, { env: PORTONE_ENV, fetcher: mock.fetcher });
+  const admin = staff('admin'), headers = { Cookie: admin.cookie, Origin: origin, 'X-CSRF-Token': admin.csrf };
+  const made = await call('POST', '/api/store/orders', { json: order() });
+  const id = made.data.order.orderId;
+  const confirmed = await call('POST', `/api/store/orders/${id}/confirm`, { json: { receiptToken: made.data.receiptToken } });
+  assert.equal(confirmed.data.order.status, 'PAID');
+  // 내려받기 완료 기록(downloadedAt 쓰기)만 SQLITE_BUSY로 실패하게 한다
+  let busy = true;
+  const originalPut = app.store.put;
+  app.store.put = function (kind, key, body) {
+    if (busy && kind === BOOK_KINDS.orders && body?.downloadedAt) throw Object.assign(new Error('database is locked'), { code: 'ERR_SQLITE_ERROR', errstr: 'SQLITE_BUSY' });
+    return originalPut.call(this, kind, key, body);
+  };
+  t.after(() => { app.store.put = originalPut; });
+  const download = await call('GET', `/api/store/downloads/pdf?token=${encodeURIComponent(confirmed.data.order.downloads.pdf)}`);
+  assert.deepEqual([download.status, download.text], [200, '%PDF-busy']);
+  const row = () => app.store.get(BOOK_KINDS.orders, id);
+  assert.equal(row().downloadedAt, undefined);
+  assert.ok(row().downloadPendingAt);
+  const cancels = () => mock.calls.filter(item => item.url.endsWith('/cancel')).length;
+  // DB가 아직 바쁘다: 보관된 완료 기록 때문에 일반 환불은 막힌다(전송 잠금이 풀릴 때까지 기다린다)
+  let blocked;
+  await waitFor(async () => { blocked = await call('POST', `/api/admin/book-orders/${id}/refund`, { json: {}, headers }); return blocked.data.error?.code !== 'DOWNLOAD_IN_PROGRESS'; }, '전송 잠금 해제');
+  assert.deepEqual([blocked.status, blocked.data.error.code], [409, 'REFUND_RESTRICTED']);
+  assert.ok(blocked.data.error.reasons.includes('DOWNLOADED'));
+  // 재시작한 인스턴스(보관 기록 없음)도 원장의 downloadPendingAt으로 일반 환불을 보류한다
+  const restarted = createBookStore({ store: app.store, env: PORTONE_ENV, fetcher: mock.fetcher });
+  assert.ok(restarted.refundEligibility(row(), NOW).reasons.includes('DOWNLOAD_PENDING_VERIFICATION'));
+  await assert.rejects(restarted.refundOrder(id, { now: NOW }), error => error.status === 409 && error.code === 'REFUND_RESTRICTED' && error.reasons.includes('DOWNLOAD_PENDING_VERIFICATION'));
+  // DB 복구 뒤 일반 환불: 먼저 완료 기록을 다시 써서 downloadedAt이 확정되고, PG 취소 없이 409
+  busy = false;
+  const after = await call('POST', `/api/admin/book-orders/${id}/refund`, { json: {}, headers });
+  assert.deepEqual([after.status, after.data.error.code], [409, 'REFUND_RESTRICTED']);
+  assert.deepEqual(after.data.error.reasons, ['DOWNLOADED']);
+  assert.ok(row().downloadedAt);
+  assert.deepEqual([row().downloadPendingAt, row().status, row().refundingAt ?? null], [null, 'PAID', null]);
+  assert.equal(cancels(), 0);
+  assert.deepEqual(restarted.refundEligibility(row(), NOW).reasons, ['DOWNLOADED']);
+});
+
+test('[R3-GA5-RECONCILE-CONSISTENCY] 포트원 조회가 PAID를 돌려준 사이 취소 웹훅이 REFUNDED로 바꾸면 reconcile 응답은 state · cleared · order.status가 서로 맞는다', async t => {
+  const base = pgMock();
+  const { store, id } = await paidPortone(t, { mock: base });
+  const dying = createBookStore({ store, env: PORTONE_ENV, fetcher: (url, init) => new URL(url).pathname.endsWith('/cancel') ? new Promise(() => {}) : base.fetcher(url, init) });
+  dying.refundOrder(id, { reason: '경합', now: NOW }).catch(() => {});
+  assert.equal(store.get(BOOK_KINDS.orders, id).refundingAt, NOW);
+  // 웹훅을 받는 쪽은 결제사가 CANCELLED라고 답한다
+  const hookBooks = createBookStore({ store, env: PORTONE_ENV, fetcher: pgMock({ status: 'CANCELLED' }).fetcher });
+  let raced = null;
+  const racing = async (url, init) => {
+    const response = await base.fetcher(url, init);
+    if (!raced && init.method === 'GET') { const event = portoneEvent('Transaction.Cancelled', id); raced = await hookBooks.handlePortoneWebhook(event, signWebhook(event), { now: NOW }); }
+    return response;
+  };
+  const books = createBookStore({ store, env: PORTONE_ENV, fetcher: racing });
+  const result = await books.reconcileOrder(id, { now: NOW });
+  assert.deepEqual([raced.status, raced.duplicate], ['REFUNDED', false]);
+  assert.deepEqual([result.state, result.reconciled, result.cleared, result.order.status], ['REFUNDED', false, false, 'REFUNDED']);
+  const row = store.get(BOOK_KINDS.orders, id);
+  assert.deepEqual([row.status, row.refundingAt, row.refundVia, row.refundRequestStamp], ['REFUNDED', null, 'admin', NOW]);
+});
+
+test('[R3-GA6-AUDIT-ONCE] 두 관리자가 같은 REQUESTED 주문에 차례로 환불해도 접수 감사 기록은 1회, 두 번째 응답은 duplicate:true', async t => {
+  const mock = pgMock({ portoneCancelStatus: 'REQUESTED', cancelId: 'c_1' });
+  const { call, staff, origin, app } = await companyServer(t, { env: PORTONE_ENV, fetcher: mock.fetcher });
+  const first = staff('admin'), second = secondAdmin(app);
+  const headersOf = who => ({ Cookie: who.cookie, Origin: origin, 'X-CSRF-Token': who.csrf });
+  const made = await call('POST', '/api/store/orders', { json: order() });
+  const id = made.data.order.orderId;
+  assert.equal((await call('POST', `/api/store/orders/${id}/confirm`, { json: { receiptToken: made.data.receiptToken } })).data.order.status, 'PAID');
+  const one = await call('POST', `/api/admin/book-orders/${id}/refund`, { json: { reason: '변심' }, headers: headersOf(first) });
+  assert.deepEqual([one.status, one.data.pending, one.data.duplicate], [202, true, false]);
+  mock.state.cancellations = [{ id: 'c_1', status: 'REQUESTED' }];
+  const two = await call('POST', `/api/admin/book-orders/${id}/refund`, { json: {}, headers: headersOf(second) });
+  assert.deepEqual([two.status, two.data.pending, two.data.duplicate, two.data.pgCancelId], [202, true, true, 'c_1']);
+  const requested = app.store.all('audit').filter(item => item.action === 'book-order-refund-requested' && item.subject === id);
+  assert.equal(requested.length, 1);
+  assert.equal(mock.calls.filter(item => item.url.endsWith('/cancel')).length, 1);
 });

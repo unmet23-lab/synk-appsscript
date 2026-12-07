@@ -193,13 +193,14 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
         throw fault(503, 'DOWNLOAD_UNAVAILABLE', '파일을 열지 못했어요. 잠시 후 다시 시도해 주세요.', true);
       }
       if (clientGone(req, res)) { stream.destroy(); return null; }
-      // 전송하는 동안 환불을 막는다(환불 진행 중이면 여기서 409)
-      let releaseDownload;
-      try { releaseDownload = books.beginDownload(verified.orderId); } catch (error) { stream.destroy(); throw error; }
+      // 전송하는 동안 환불을 막고(환불 진행 중이면 여기서 409), 원장에 전송 시도(downloadPendingAt)를 남긴다
+      let dl;
+      try { dl = books.beginDownload(verified.orderId, stamp()); } catch (error) { stream.destroy(); throw error; }
       try {
         res.writeHead(200, { 'Content-Type': kind === 'pdf' ? 'application/pdf' : 'application/zip', 'Content-Disposition': `attachment; filename="${target.fileName}"`, 'Cache-Control': 'no-store', 'Content-Length': size });
-        await sendFile(req, res, stream, size, () => { try { books.recordUsage(verified.orderId, 'download', stamp()); } catch { /* 기록 실패가 전송을 깨지 않는다 */ } });
-      } finally { releaseDownload(); }
+        // 끝까지 보냈을 때만 완료로 기록한다. 기록이 실패해도(SQLITE_BUSY) 완료 사실은 보관돼 일반 환불이 막힌다
+        await sendFile(req, res, stream, size, () => dl.complete(stamp()));
+      } finally { dl.release(); }
       return null;
     }
     if (path === BOOK_STORE_PATHS.webhook) {
@@ -262,7 +263,8 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
       // 포트원 · 토스 결제는 결제사 취소가 확인돼야 환불된다. skipPgCancel은 관리자가 결제사 화면에서 이미 취소했을 때만
       const result = await books.refundOrder(orderId, { force: input.force === true, reason: input.reason ?? '', skipPgCancel: input.skipPgCancel === true, now: stamp(), actor: 'admin:' + latest.user.id });
       // 결제사가 취소를 접수만 했으면(비동기) 202: 주문은 PAID 그대로, 내려받기만 잠긴다
-      if (result.pending) audit(latest.user, 'book-order-refund-requested', orderId);
+      // 이미 접수된 취소를 다시 확인한 것(duplicate)은 감사 기록을 다시 남기지 않는다
+      if (result.pending) { if (!result.duplicate) audit(latest.user, 'book-order-refund-requested', orderId); }
       else if (!result.duplicate) audit(latest.user, result.forced ? 'book-order-refunded-forced' : 'book-order-refunded', orderId);
       return [result.pending ? 202 : 200, { version: 1, ...result }];
     }

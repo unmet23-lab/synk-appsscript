@@ -175,6 +175,13 @@ export function pgProviderReady(provider, pgConfig) {
 const tossAuth = pgConfig => `Basic ${Buffer.from(pgSecrets(pgConfig).tossSecretKey + ':').toString('base64')}`;
 const portoneAuth = pgConfig => `PortOne ${pgSecrets(pgConfig).portoneApiSecret}`;
 
+/* 결제사 쪽 일시 오류(시간 초과 · 처리 중 · 요청 제한 · 5xx)는 결제 실패가 아니다. 402(재시도 불가)가 아니라 재시도 가능한 503으로 둔다 */
+function throwIfTransient(response) {
+  if (response.status === 408 || response.status === 409 || response.status === 429 || response.status >= 500) {
+    throw fault(503, 'PG_UNAVAILABLE', '결제사 조회가 일시적으로 지연되고 있어요. 잠시 후 다시 시도해 주세요.', true);
+  }
+}
+
 /* 포트원 v2 단건 조회. 하위 상점에서도 조회되게 storeId를 쿼리에 싣는다 */
 async function fetchPortonePayment(id, { fetcher, pgConfig, timeoutMs = 10000 }) {
   let response, data;
@@ -182,6 +189,7 @@ async function fetchPortonePayment(id, { fetcher, pgConfig, timeoutMs = 10000 })
     response = await fetcher(`https://api.portone.io/payments/${encodeURIComponent(id)}?storeId=${encodeURIComponent(portoneStoreIdOf(pgConfig))}`, { method: 'GET', headers: { Authorization: portoneAuth(pgConfig) }, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
     data = await response.json();
   } catch { throw fault(503, 'PG_UNAVAILABLE', '결제사를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.', true); }
+  throwIfTransient(response);
   if (!response.ok) throw fault(402, 'PAYMENT_NOT_CONFIRMED', '결제가 확인되지 않았어요.');
   if (data?.id !== undefined && data.id !== id) throw fault(400, 'PAYMENT_MISMATCH', '결제 번호가 주문과 맞지 않아요.');
   return data;
@@ -194,6 +202,7 @@ export async function fetchTossPayment(paymentKey, { fetcher = globalThis.fetch,
     response = await fetcher(`https://api.tosspayments.com/v1/payments/${encodeURIComponent(paymentKey)}`, { method: 'GET', headers: { Authorization: tossAuth(pgConfig) }, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
     data = await response.json();
   } catch { throw fault(503, 'PG_UNAVAILABLE', '결제사를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.', true); }
+  throwIfTransient(response);
   if (!response.ok) throw fault(402, 'PAYMENT_NOT_CONFIRMED', '결제가 확인되지 않았어요.');
   if (data?.paymentKey !== undefined && data.paymentKey !== paymentKey) throw fault(400, 'PAYMENT_MISMATCH', '결제 번호가 주문과 맞지 않아요.');
   return data;
@@ -210,8 +219,12 @@ function checkTossPayment(order, data, paymentKey) {
   return { pgProvider: 'toss', pgPaymentId, paidAmount: data.totalAmount };
 }
 
+/* 토스 승인 기본 대기 시간(토스 권장 60초). 더 짧게 끊으면 승인이 끝났는데 결과를 모르는 일이 잦아진다 */
+export const TOSS_CONFIRM_TIMEOUT_MS = 60000;
+const confirmProcessing = () => fault(503, 'PG_CONFIRM_PROCESSING', '결제 승인을 처리하고 있어요. 잠시 후 다시 확인해 주세요.', true);
+
 /* PG에 실제로 결제됐는지 묻는다. 금액은 주문(서버 원장)의 값과만 맞춘다. 돌려주는 paidAmount는 PG가 말한 값이다 */
-export async function verifyPgPayment(order, { paymentId, paymentKey, amount } = {}, { fetcher = globalThis.fetch, pgConfig, confirmTimeoutMs = 30000, lookupTimeoutMs = 10000 } = {}) {
+export async function verifyPgPayment(order, { paymentId, paymentKey, amount } = {}, { fetcher = globalThis.fetch, pgConfig, confirmTimeoutMs = TOSS_CONFIRM_TIMEOUT_MS, lookupTimeoutMs = 10000 } = {}) {
   // 주문을 연 결제사로 확인한다. 결제사 기록이 없는 주문(직접 부른 경우)만 현재 기본 결제사를 쓴다
   const provider = order?.pgProvider || (pgConfig?.mode === 'pg_live' ? pgConfig.provider : null);
   // 국내 PG는 원화 주문만 확인한다. 달러 · 투그릭 주문이 원화 결제로 확정되면 안 된다
@@ -235,16 +248,28 @@ export async function verifyPgPayment(order, { paymentId, paymentKey, amount } =
   }
   if (provider === 'toss') {
     if (typeof paymentKey !== 'string' || !paymentKey || paymentKey.length > 200 || CONTROL.test(paymentKey)) throw fault(400, 'INVALID_INPUT', '결제 정보를 확인해 주세요.');
+    // 승인 결과를 모를 때(시간 초과 · 연결 끊김 · 처리 중 · 요청 제한 · 5xx · 본문 손상) 단건 조회로 한 번 대조한다.
+    // DONE이면 주문과 맞춘 뒤 바로 정산하고, 아직 끝나지 않았거나(READY · IN_PROGRESS · 404) 조회도 일시 오류면 재시도 가능한 503이다
+    const recoverByLookup = async () => {
+      let found;
+      try { found = await fetchTossPayment(paymentKey, { fetcher, pgConfig, timeoutMs: lookupTimeoutMs }); } catch (error) {
+        if (error?.status === 400) throw error;
+        throw confirmProcessing();
+      }
+      if (found?.status !== 'DONE') throw confirmProcessing();
+      if (found.orderId !== order.id) throw fault(400, 'PAYMENT_MISMATCH', '결제 번호가 주문과 맞지 않아요.');
+      return checkTossPayment(order, found, paymentKey);
+    };
     try {
       // 승인 실패 뒤 다른 카드(새 paymentKey)로 다시 내면 새 승인 요청이다. 같은 paymentKey 재전송만 멱등으로 묶는다
       response = await fetcher('https://api.tosspayments.com/v1/payments/confirm', { method: 'POST', headers: { Authorization: tossAuth(pgConfig), 'Content-Type': 'application/json', 'Idempotency-Key': `${order.id}:${sha256(paymentKey).slice(0, 24)}` },
         body: JSON.stringify({ paymentKey, orderId: order.id, amount: order.amount }), redirect: 'error', signal: AbortSignal.timeout(confirmTimeoutMs) });
       data = await response.json().catch(() => null);
-    } catch { throw fault(503, 'PG_UNAVAILABLE', '결제사를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.', true); }
-    // 같은 승인 요청을 아직 처리 중 · 요청 제한 · 결제사 오류 · 본문을 못 읽은 성공 응답은 결과를 모른다. 거절로 확정하지 않는다
+    } catch { return recoverByLookup(); }
+    // 같은 승인 요청을 아직 처리 중 · 요청 제한 · 결제사 오류 · 본문을 못 읽은 성공 응답은 결과를 모른다. 거절로 확정하지 않고 조회로 대조한다
     if ((response.status === 409 && data?.code === 'IDEMPOTENT_REQUEST_PROCESSING') || response.status === 429 || response.status >= 500 || (response.ok && !data))
-      throw fault(503, 'PG_CONFIRM_PROCESSING', '결제 승인을 처리하고 있어요. 잠시 후 다시 확인해 주세요.', true);
-    // 앞선 승인이 이미 끝났다(응답 유실 뒤 재시도). 단건 조회로 실제 결제를 확인한다
+      return recoverByLookup();
+    // 앞선 승인이 이미 끝났다(응답 유실 뒤 재시도). 단건 조회로 실제 결제를 확인한다(조회 일시 오류는 503 · 재시도 가능으로 그대로 올라간다)
     if (!response.ok && data?.code === 'ALREADY_PROCESSED_PAYMENT') {
       const found = await fetchTossPayment(paymentKey, { fetcher, pgConfig, timeoutMs: lookupTimeoutMs });
       if (found?.status !== 'DONE') throw fault(402, 'PAYMENT_NOT_CONFIRMED', '결제가 확인되지 않았어요.');
@@ -258,7 +283,8 @@ export async function verifyPgPayment(order, { paymentId, paymentKey, amount } =
 }
 
 /* 결제사 결제 취소 요청. 결과를 네 갈래로 나눠 돌려준다(키 · 결제 번호가 없어 부르지도 못한 경우만 던진다)
-   - SUCCEEDED: 전액 취소 확정 · REQUESTED: 결제사가 접수만 함(비동기 취소, 포트원)
+   - SUCCEEDED: 전액 취소 확정 · REQUESTED: 결제사가 접수만 함(포트원 비동기 취소 · 토스 409 IDEMPOTENT_REQUEST_PROCESSING)
+   - 토스 Idempotency-Key는 환불 시도마다 다르다(pendingRefund.idempotencyKey). 같은 시도의 결과를 다시 물을 때는 같은 키로 보낸다
    - FAILED: 결제사가 거절한 것이 확실함 · UNKNOWN: 시간 초과 · 연결 끊김 · 5xx · 408/409/429 · 알 수 없는 응답(돈이 돌아갔을 수도 있다) */
 const UNCERTAIN_4XX = [408, 409, 429];
 export async function requestPgCancel(order, reason, { fetcher = globalThis.fetch, pgConfig, timeoutMs = 30000 } = {}) {
@@ -272,7 +298,7 @@ export async function requestPgCancel(order, reason, { fetcher = globalThis.fetc
     init = { method: 'POST', headers: { Authorization: portoneAuth(pgConfig), 'Content-Type': 'application/json' }, body: JSON.stringify({ storeId: portoneStoreIdOf(pgConfig), reason: cancelReason }) };
   } else {
     url = `https://api.tosspayments.com/v1/payments/${encodeURIComponent(order.pgPaymentId)}/cancel`;
-    init = { method: 'POST', headers: { Authorization: tossAuth(pgConfig), 'Content-Type': 'application/json', 'Idempotency-Key': `${order.id}:cancel` }, body: JSON.stringify({ cancelReason }) };
+    init = { method: 'POST', headers: { Authorization: tossAuth(pgConfig), 'Content-Type': 'application/json', 'Idempotency-Key': order.pendingRefund?.idempotencyKey || `${order.id}:cancel` }, body: JSON.stringify({ cancelReason }) };
   }
   try {
     response = await fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
@@ -289,6 +315,8 @@ export async function requestPgCancel(order, reason, { fetcher = globalThis.fetc
   const code = data?.code || null;
   // 전액 취소(CANCELED)만 환불 확정이다. PARTIAL_CANCELED는 전액 환불이 아니다
   if (response.ok && data?.status === 'CANCELED') return { outcome: 'SUCCEEDED', pgProvider: provider, pgPaymentId: order.pgPaymentId };
+  // 같은 멱등키의 취소를 토스가 아직 처리 중이다: 접수로 보고 잠금을 유지한다(그동안 단건 조회는 DONE을 돌려준다)
+  if (response.status === 409 && code === 'IDEMPOTENT_REQUEST_PROCESSING') return { outcome: 'REQUESTED', pgProvider: provider, pgPaymentId: order.pgPaymentId };
   // ALREADY_CANCELED_PAYMENT는 이미 취소됐다는 뜻일 수 있다. 거절로 보지 않고 조회로 대조한다
   if (!response.ok && definiteReject && code !== 'ALREADY_CANCELED_PAYMENT') return { outcome: 'FAILED', status: response.status, code };
   return { outcome: 'UNKNOWN', status: response.status ?? null, code };
@@ -302,32 +330,62 @@ export async function cancelPgPayment(order, reason, options = {}) {
   throw fault(503, 'PG_CANCEL_UNKNOWN', '결제사 취소 결과를 확인하지 못했어요. 잠시 후 다시 확인해 주세요.', true);
 }
 
-/* 결제사에 지금 이 결제가 어떤 상태인지 묻는다: CANCELLED(전액 취소됨) · REQUESTED(취소 진행 중) · PAID(취소 안 됨) · UNKNOWN(조회 실패 · 그 밖) */
+/* 결제사에 지금 이 결제가 어떤 상태인지 묻는다.
+   - 포트원: CANCELLED(전액 취소됨) · REQUESTED(취소 진행 중) · PAID(이 취소가 실패했거나 취소 안 됨, 잔액 있음) · UNKNOWN(조회 실패 · 그 밖)
+   - 토스: CANCELLED(전액 취소됨) · OPEN(잔액 있음) · UNKNOWN. 토스는 취소를 처리하는 중에도 DONE을 돌려주므로
+     OPEN은 "취소 안 됨"이 아니라 "조회만으로는 모름"이다. OPEN만 보고 환불 잠금을 풀지 않는다 */
 export async function lookupPgCancelStatus(order, { fetcher = globalThis.fetch, pgConfig, timeoutMs = 10000 } = {}) {
   try {
     if (!pgConfig || !pgProviderReady(order?.pgProvider, pgConfig)) return 'UNKNOWN';
     if (order.pgProvider === 'portone-v2') {
       const data = await fetchPortonePayment(order.pgPaymentId || order.id, { fetcher, pgConfig, timeoutMs });
       if (data?.status === 'CANCELLED') return 'CANCELLED';
-      if (data?.status === 'PAID') return Array.isArray(data.cancellations) && data.cancellations.some(item => item?.status === 'REQUESTED') ? 'REQUESTED' : 'PAID';
+      if (data?.status === 'PAID' || data?.status === 'PARTIAL_CANCELLED') {
+        const list = Array.isArray(data.cancellations) ? data.cancellations : [];
+        const mine = order.pgCancelRequestedId ? list.find(item => item?.id === order.pgCancelRequestedId) : undefined;
+        if (mine?.status === 'REQUESTED') return 'REQUESTED';
+        // 이 취소가 명시적으로 실패했다: 잠금을 풀고 잔액 취소를 다시 보낼 수 있다
+        if (mine?.status === 'FAILED') return 'PAID';
+        if (mine?.status === 'SUCCEEDED') {
+          const full = typeof data.amount?.total === 'number' && typeof data.amount?.cancelled === 'number' && data.amount.cancelled >= data.amount.total;
+          return full ? 'CANCELLED' : 'PAID';
+        }
+        return list.some(item => item?.status === 'REQUESTED') ? 'REQUESTED' : 'PAID';
+      }
       return 'UNKNOWN';
     }
     if (order.pgProvider === 'toss' && typeof order.pgPaymentId === 'string' && order.pgPaymentId) {
       const data = await fetchTossPayment(order.pgPaymentId, { fetcher, pgConfig, timeoutMs });
-      if (data?.status === 'CANCELED') return 'CANCELLED';
-      if (data?.status === 'DONE') return 'PAID';
+      if (data?.status === 'CANCELED' || (data?.status === 'PARTIAL_CANCELED' && data?.balanceAmount === 0)) return 'CANCELLED';
+      if (data?.status === 'DONE' || data?.status === 'PARTIAL_CANCELED') return 'OPEN';
     }
   } catch { /* 조회 실패는 모름이다 */ }
   return 'UNKNOWN';
 }
 
 export function createBookStore({ store, env = process.env, pgConfig = resolvePgConfig(env), fetcher = globalThis.fetch, clock = () => new Date().toISOString(), downloadTtlDays = 30,
-  confirmTimeoutMs = 30000, cancelTimeoutMs = 30000, lookupTimeoutMs = 10000 } = {}) {
+  confirmTimeoutMs = TOSS_CONFIRM_TIMEOUT_MS, cancelTimeoutMs = 30000, lookupTimeoutMs = 10000 } = {}) {
   if (!store) throw new Error('store가 필요합니다.');
   const K = BOOK_KINDS;
   // 이 프로세스 안에서 진행 중인 일: 결제 확인(confirmOrder) · 환불(refundOrder · reconcileOrder) · 파일 전송(내려받기)
   const confirming = new Map(), refunding = new Set(), activeDownloads = new Map();
   const bump = (map, key, delta) => { const next = (map.get(key) || 0) + delta; if (next > 0) map.set(key, next); else map.delete(key); };
+  // 파일을 끝까지 보냈는데 원장 기록(downloadedAt)이 실패한 주문(orderId → 전송 완료 시각). 기록될 때까지 일반 환불을 막고 다시 기록한다
+  const pendingDownloadUsage = new Map();
+  /* 보류된 내려받기 완료 기록을 원장에 다시 쓴다(best-effort). 다른 트랜잭션 안에서는 부르지 않는다(중첩 BEGIN 금지) */
+  function flushPendingDownload(orderId) {
+    if (!pendingDownloadUsage.has(orderId) || store.db?.isTransaction) return false;
+    const pendingStamp = pendingDownloadUsage.get(orderId);
+    try {
+      store.transaction(() => {
+        const order = store.get(K.orders, orderId);
+        if (order) store.put(K.orders, orderId, { ...order, downloadedAt: order.downloadedAt || pendingStamp, downloadPendingAt: null, updatedAt: pendingStamp });
+      });
+    } catch { return false; }
+    pendingDownloadUsage.delete(orderId);
+    return true;
+  }
+  const flushAllPendingDownloads = () => { for (const orderId of [...pendingDownloadUsage.keys()]) flushPendingDownload(orderId); };
   const pgOptions = { fetcher, pgConfig };
   const lookupStatus = order => lookupPgCancelStatus(order, { ...pgOptions, timeoutMs: lookupTimeoutMs });
   const keyed = (...parts) => createHmac('sha256', store.key).update(parts.join('\0')).digest('hex');
@@ -478,6 +536,7 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
   function getOrder(orderId) { const order = typeof orderId === 'string' && ORDER_ID.test(orderId) ? store.get(K.orders, orderId) : null; if (!order) throw fault(404, 'ORDER_NOT_FOUND', '주문을 찾을 수 없어요.'); return order; }
   function readOrder(orderId, token, { now } = {}) {
     if (!verifyReceiptToken(orderId, token)) throw fault(403, 'INVALID_RECEIPT_TOKEN', '주문 확인 정보가 맞지 않아요.');
+    flushPendingDownload(orderId);
     return publicOrder(getOrder(orderId), { now: at(now), withCode: true });
   }
 
@@ -643,11 +702,16 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
   }
 
   function refundEligibility(order, now) {
+    // 보류된 내려받기 완료 기록이 있으면 먼저 원장에 다시 써 본다(트랜잭션 밖에서만). 썼으면 최신 줄로 따진다
+    const latest = flushPendingDownload(order.id) ? (store.get(K.orders, order.id) || order) : order;
     const reasons = [];
-    if (order.downloadedAt) reasons.push('DOWNLOADED');
-    if (order.codeActivatedAt) reasons.push('CODE_ACTIVATED');
-    if (order.paidAt && Date.parse(at(now)) - Date.parse(order.paidAt) > REFUND_WINDOW_DAYS * DAY) reasons.push('WINDOW_EXPIRED');
-    return { canRefund: order.status === ORDER_STATUS.paid && reasons.length === 0, reasons };
+    // 파일을 끝까지 보냈는데 원장 기록만 실패했어도 내려받은 것이다
+    if (latest.downloadedAt || pendingDownloadUsage.has(order.id)) reasons.push('DOWNLOADED');
+    // 전송을 시작했는데 끝났는지 확인되지 않았다(기록 실패 뒤 재시작 등). 강제 옵션 없는 일반 환불은 보류한다
+    if (latest.downloadPendingAt && !((activeDownloads.get(order.id) || 0) > 0)) reasons.push('DOWNLOAD_PENDING_VERIFICATION');
+    if (latest.codeActivatedAt) reasons.push('CODE_ACTIVATED');
+    if (latest.paidAt && Date.parse(at(now)) - Date.parse(latest.paidAt) > REFUND_WINDOW_DAYS * DAY) reasons.push('WINDOW_EXPIRED');
+    return { canRefund: latest.status === ORDER_STATUS.paid && reasons.length === 0, reasons };
   }
 
   /* 환불 반영(트랜잭션 안에서만 부른다): 코드 · 서재 권한 회수, 주문을 REFUNDED로 */
@@ -663,14 +727,15 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
   const PG_CANCEL_PROVIDERS = ['portone-v2', 'toss'];
   const refundedView = (order, stamp) => ({ order: publicOrder(order, { now: stamp }), canRefund: false, reasons: [], forced: Boolean(order.refundForced),
     pgCancelRequired: order.pgCancelRequired ?? Boolean(order.pgProvider && order.pgProvider !== 'manual'), pgCancelled: Boolean(order.pgCancelledAt), duplicate: true });
-  /* 환불 잠금 · 요청 기록을 걷는다(결제사가 취소하지 않은 것이 확실할 때만). lockStamp가 지금 잠금과 같을 때만 */
+  /* 환불 잠금 · 요청 기록을 걷는다(결제사가 취소하지 않은 것이 확실할 때만). lockStamp가 지금 잠금과 같을 때만.
+     { order: 트랜잭션 뒤 주문, cleared: 이 트랜잭션이 실제로 잠금을 걷었는지 }. 웹훅이 먼저 REFUNDED로 바꾼 주문은 건드리지 않는다 */
   function clearRefundLock(orderId, lockStamp, stamp) {
     return store.transaction(() => {
       const current = store.get(K.orders, orderId);
-      if (!current || current.status !== ORDER_STATUS.paid || !current.refundingAt || (lockStamp !== undefined && current.refundingAt !== lockStamp)) return current || null;
+      if (!current || current.status !== ORDER_STATUS.paid || !current.refundingAt || (lockStamp !== undefined && current.refundingAt !== lockStamp)) return { order: current || null, cleared: false };
       const next = { ...current, refundingAt: null, pendingRefund: null, pgCancelRequestedId: null, updatedAt: stamp };
       store.put(K.orders, orderId, next);
-      return next;
+      return { order: next, cleared: true };
     });
   }
   /* 결제사가 전액 취소를 확인했다: 자격을 다시 따지지 않고 REFUNDED로 마감한다(pendingRefund의 사유 · 강제 여부 · 관리자를 보존).
@@ -689,8 +754,9 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
       return { order: publicOrder(next, { now: stamp }), canRefund: shown.canRefund, reasons: shown.reasons, forced: Boolean(next.refundForced), pgCancelRequired: true, pgCancelled: true, duplicate: false };
     });
   }
-  /* 결제사가 취소를 접수만 했다(비동기). 주문은 PAID 그대로, 열람 코드 · 서재 권한도 그대로, 내려받기만 refundingAt으로 잠근다 */
-  function pendingRefundView(orderId, stamp, { cancelId = null, eligibility, forced } = {}) {
+  /* 결제사가 취소를 접수만 했다(비동기). 주문은 PAID 그대로, 열람 코드 · 서재 권한도 그대로, 내려받기만 refundingAt으로 잠근다.
+     duplicate: 이미 접수된 취소를 다시 확인한 것(감사 기록은 최초 접수 때 한 번만) */
+  function pendingRefundView(orderId, stamp, { cancelId = null, eligibility, forced, duplicate = false } = {}) {
     return store.transaction(() => {
       const latest = getOrder(orderId);
       if (latest.status !== ORDER_STATUS.paid) return null;
@@ -698,11 +764,39 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
       store.put(K.orders, orderId, next);
       const shown = eligibility || refundEligibility(next, stamp);
       return { order: publicOrder(next, { now: stamp }), pending: true, pgCancelStatus: 'REQUESTED', pgCancelId: next.pgCancelRequestedId, canRefund: shown.canRefund, reasons: shown.reasons,
-        forced: forced ?? Boolean(next.pendingRefund?.forced), pgCancelRequired: true, pgCancelled: false, duplicate: false };
+        forced: forced ?? Boolean(next.pendingRefund?.forced), pgCancelRequired: true, pgCancelled: false, duplicate: Boolean(duplicate) };
     });
   }
   const cancelUnknown = () => fault(503, 'PG_CANCEL_UNKNOWN', '결제사 취소 결과를 확인하지 못했어요. 환불 잠금을 유지하니 잠시 후 다시 확인해 주세요.', true);
   const cancelFailed = retryable => fault(502, 'PG_CANCEL_FAILED', '결제사가 결제 취소를 받지 않았어요. 결제사 화면에서 확인해 주세요.', retryable);
+  /* 같은 취소 시도를 다시 보낼 때 쓸 사유. 처음 보낸 사유(암호화해 둔 pendingRefund.reasonEnc)를 그대로 복원해 같은 본문 · 같은 멱등키로 보낸다 */
+  const pendingCancelReason = order => { try { return order.pendingRefund?.reasonEnc ? store.decrypt(order.pendingRefund.reasonEnc).reason || '' : ''; } catch { return ''; } };
+  /* 잠금 해제 결과(clearRefundLock)를 응답으로. state · cleared · order는 모두 트랜잭션 뒤 원장에서 계산한다(웹훅이 먼저 REFUNDED로 바꿨어도 서로 맞는다) */
+  const clearedView = (orderId, { order: after, cleared }, stamp) => {
+    const finalOrder = after || getOrder(orderId);
+    const state = finalOrder.status === ORDER_STATUS.refunded ? 'REFUNDED' : finalOrder.status;
+    return { state, reconciled: cleared, cleared, order: publicOrder(finalOrder, { now: stamp }) };
+  };
+
+  /* 토스 낡은 잠금 대조(refundOrder의 stale · reconcileOrder 공통). 토스는 취소를 처리하는 중에도 조회가 DONE이라 조회만으로는 잠금을 풀지 않는다.
+     1) 조회 CANCELLED → REFUNDED, UNKNOWN → 잠금 유지
+     2) 조회 OPEN → 저장된 같은 멱등키로 같은 취소를 다시 보내 그 시도의 확정 결과를 본다
+        SUCCEEDED → REFUNDED · REQUESTED(409 처리 중) → 잠금 유지 · FAILED(명시적 4xx 거절) → 이때만 잠금 해제 · UNKNOWN → 한 번 더 조회해 CANCELLED면 REFUNDED, 아니면 잠금 유지
+     돌려주는 값: { state: 'REFUNDED', done } | { state: 'REQUESTED' } | { state: 'PAID', order, cleared } | { state: 'UNKNOWN' } */
+  async function reconcileToss(order, stamp) {
+    const requestStamp = order.pendingRefund?.requestedAt || order.refundingAt;
+    const refunded = () => ({ state: 'REFUNDED', done: finalizePgRefund(order.id, stamp, { requestStamp }) });
+    const first = await lookupStatus(order);
+    if (first === 'CANCELLED') return refunded();
+    if (first !== 'OPEN') return { state: 'UNKNOWN' };
+    let result;
+    try { result = await requestPgCancel(order, pendingCancelReason(order), { ...pgOptions, timeoutMs: cancelTimeoutMs }); } catch { result = { outcome: 'UNKNOWN' }; }
+    if (result.outcome === 'SUCCEEDED') return refunded();
+    if (result.outcome === 'REQUESTED') return { state: 'REQUESTED' };
+    if (result.outcome === 'FAILED') return { state: 'PAID', ...clearRefundLock(order.id, order.refundingAt, stamp) };
+    if (await lookupStatus(order) === 'CANCELLED') return refunded();
+    return { state: 'UNKNOWN' };
+  }
 
   /* 관리자 환불. 포트원 · 토스 결제는 결제사 취소가 확인돼야만 REFUNDED가 된다.
      skipPgCancel(관리자가 결제사 화면에서 이미 취소함)이나 manual 정산만 외부 호출을 건너뛴다 */
@@ -721,33 +815,47 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
         return { order: publicOrder(next, { now: stamp }), canRefund: eligibility.canRefund, reasons: eligibility.reasons, forced: !eligibility.canRefund, pgCancelRequired: next.pgCancelRequired, pgCancelled: false, duplicate: false };
       };
       // 1단계(원자적): 상태 · 자격 확인. 결제사 취소가 필요하면 refundingAt · pendingRefund를 디스크에 남겨 그동안 내려받기 · 코드 사용을 막는다
-      const prepare = () => store.transaction(() => {
-        const order = getOrder(orderId);
-        if (order.status === ORDER_STATUS.refunded) return { done: refundedView(order, stamp) };
-        if (order.status !== ORDER_STATUS.paid) throw fault(409, 'ORDER_NOT_PAID', '결제가 끝난 주문만 환불할 수 있어요.');
-        // 파일을 보내는 중에는 환불하지 않는다(전송이 끝나면 내려받음으로 기록돼 환불 자격이 바뀐다)
-        if ((activeDownloads.get(orderId) || 0) > 0) throw fault(409, 'DOWNLOAD_IN_PROGRESS', '이 주문의 파일을 내려받는 중이에요. 잠시 후 다시 시도해 주세요.', true);
-        const callPg = !skipPgCancel && PG_CANCEL_PROVIDERS.includes(order.pgProvider);
-        // 앞선 요청(재시작 전 · 접수만 된 취소 · 결과 모름)이 남긴 잠금: 새 취소를 부르기 전에 결제사 상태부터 대조한다
-        if (callPg && order.refundingAt) return { stale: order };
-        const eligibility = refundEligibility(order, stamp);
-        if (!eligibility.canRefund && force !== true) throw Object.assign(fault(409, 'REFUND_RESTRICTED', '이미 내려받았거나 웹북 코드를 썼거나 7일이 지나 환불이 제한돼요.'), { reasons: eligibility.reasons });
-        // 수동 정산 · skipPgCancel은 외부 호출이 없으니 이 트랜잭션에서 바로 끝낸다
-        if (!callPg) return { done: finish(order, eligibility) };
-        const marked = { ...order, refundingAt: stamp, pgCancelRequestedId: null, updatedAt: stamp,
-          pendingRefund: { forced: !eligibility.canRefund, reasonEnc: refundReason, actor: refundActor, via: 'admin', requestedAt: stamp } };
-        store.put(K.orders, order.id, marked);
-        return { order: marked, eligibility };
-      });
+      const prepare = () => {
+        // 보류된 내려받기 완료 기록부터 원장에 다시 쓴다(SQLite가 돌아왔으면 여기서 downloadedAt이 확정돼 일반 환불이 막힌다)
+        flushPendingDownload(orderId);
+        return store.transaction(() => {
+          const order = getOrder(orderId);
+          if (order.status === ORDER_STATUS.refunded) return { done: refundedView(order, stamp) };
+          if (order.status !== ORDER_STATUS.paid) throw fault(409, 'ORDER_NOT_PAID', '결제가 끝난 주문만 환불할 수 있어요.');
+          // 파일을 보내는 중에는 환불하지 않는다(전송이 끝나면 내려받음으로 기록돼 환불 자격이 바뀐다)
+          if ((activeDownloads.get(orderId) || 0) > 0) throw fault(409, 'DOWNLOAD_IN_PROGRESS', '이 주문의 파일을 내려받는 중이에요. 잠시 후 다시 시도해 주세요.', true);
+          const callPg = !skipPgCancel && PG_CANCEL_PROVIDERS.includes(order.pgProvider);
+          // 앞선 요청(재시작 전 · 접수만 된 취소 · 결과 모름)이 남긴 잠금: 새 취소를 부르기 전에 결제사 상태부터 대조한다
+          if (callPg && order.refundingAt) return { stale: order };
+          const eligibility = refundEligibility(order, stamp);
+          if (!eligibility.canRefund && force !== true) throw Object.assign(fault(409, 'REFUND_RESTRICTED', '이미 내려받았거나 웹북 코드를 썼거나 7일이 지나 환불이 제한돼요.'), { reasons: eligibility.reasons });
+          // 수동 정산 · skipPgCancel은 외부 호출이 없으니 이 트랜잭션에서 바로 끝낸다
+          if (!callPg) return { done: finish(order, eligibility) };
+          // 결제사 취소 시도마다 새 번호 · 새 멱등키(토스). 같은 시도의 결과를 다시 물을 때만 같은 키를 쓴다
+          const cancelAttemptCount = (order.cancelAttemptCount || 0) + 1;
+          const marked = { ...order, refundingAt: stamp, pgCancelRequestedId: null, cancelAttemptCount, updatedAt: stamp,
+            pendingRefund: { forced: !eligibility.canRefund, reasonEnc: refundReason, actor: refundActor, via: 'admin', requestedAt: stamp, idempotencyKey: `${order.id}:cancel:${cancelAttemptCount}` } };
+          store.put(K.orders, order.id, marked);
+          return { order: marked, eligibility };
+        });
+      };
       let prepared = prepare();
       if (prepared.stale) {
         const stale = prepared.stale, staleRequest = stale.pendingRefund?.requestedAt || stale.refundingAt;
-        const status = await lookupStatus(stale);
-        if (status === 'CANCELLED') return finalizePgRefund(orderId, stamp, { requestStamp: staleRequest });
-        if (status === 'REQUESTED') return pendingRefundView(orderId, stamp) || refundedView(getOrder(orderId), stamp);
-        if (status !== 'PAID') throw cancelUnknown();
-        // 결제사는 취소하지 않았다: 낡은 잠금을 걷고 처음부터(자격 확인 → 새 취소) 다시 한다
-        clearRefundLock(orderId, stale.refundingAt, stamp);
+        if (stale.pgProvider === 'toss') {
+          const settled = await reconcileToss(stale, stamp);
+          if (settled.state === 'REFUNDED') return settled.done;
+          if (settled.state === 'REQUESTED') return pendingRefundView(orderId, stamp, { duplicate: true }) || refundedView(getOrder(orderId), stamp);
+          // 토스가 앞선 취소 시도를 명시적으로 거절했을 때만 잠금이 풀린다. 그 밖(처리 중인지 모름)은 잠금 유지
+          if (settled.state !== 'PAID') throw cancelUnknown();
+        } else {
+          const status = await lookupStatus(stale);
+          if (status === 'CANCELLED') return finalizePgRefund(orderId, stamp, { requestStamp: staleRequest });
+          if (status === 'REQUESTED') return pendingRefundView(orderId, stamp, { duplicate: true }) || refundedView(getOrder(orderId), stamp);
+          if (status !== 'PAID') throw cancelUnknown();
+          // 결제사는 취소하지 않았다(또는 이 취소가 실패했다): 낡은 잠금을 걷고 처음부터(자격 확인 → 새 취소) 다시 한다
+          clearRefundLock(orderId, stale.refundingAt, stamp);
+        }
         prepared = prepare();
         if (prepared.stale) throw cancelUnknown();
       }
@@ -761,11 +869,15 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
       }
       const forced = !eligibility.canRefund;
       if (result.outcome === 'SUCCEEDED') return finalizePgRefund(orderId, stamp, context);
+      // 결제사 접수(포트원 비동기 · 토스 409 처리 중): 잠금을 유지하고 202 pending
       if (result.outcome === 'REQUESTED') return pendingRefundView(orderId, stamp, { cancelId: result.cancelId, eligibility, forced }) || finalizePgRefund(orderId, stamp, context);
+      // 결제사가 이 취소를 명시적으로 거절했을 때만 잠금을 걷는다
       if (result.outcome === 'FAILED') { clearRefundLock(orderId, stamp, stamp); throw cancelFailed(false); }
       // 결과 모름(시간 초과 · 연결 끊김 · 5xx · 409): 잠금을 함부로 걷지 않고 결제사 실제 상태를 조회해 대조한다
       const status = await lookupStatus(prepared.order);
       if (status === 'CANCELLED') return finalizePgRefund(orderId, stamp, context);
+      // 토스 조회 DONE · 잔액 있는 PARTIAL_CANCELED(OPEN)는 취소 처리 중일 수 있다: 잠금을 유지한다(재시도 · 대조가 같은 멱등키로 확정한다)
+      if (prepared.order.pgProvider === 'toss') throw cancelUnknown();
       if (status === 'REQUESTED') return pendingRefundView(orderId, stamp, { eligibility, forced }) || finalizePgRefund(orderId, stamp, context);
       if (status === 'PAID') { clearRefundLock(orderId, stamp, stamp); throw cancelFailed(true); }
       // 조회까지 실패: 돈이 돌아갔을 수 있으니 잠금을 유지한다(내려받기 토큰이 통과하지 못한다)
@@ -774,7 +886,7 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
   }
 
   /* 디스크에 남은 환불 잠금(재시작 · 응답 유실 · 비동기 취소 접수 뒤)을 결제사 상태와 대조한다.
-     CANCELLED면 REFUNDED로 마감, PAID면 잠금을 걷고, REQUESTED · UNKNOWN이면 잠금을 유지한다 */
+     CANCELLED면 REFUNDED로 마감, 취소 안 됨(포트원 PAID · 토스 명시적 거절)이 확인될 때만 잠금을 걷고, 그 밖(REQUESTED · UNKNOWN)은 잠금을 유지한다 */
   async function reconcileOrder(orderId, { now } = {}) {
     const stamp = at(now);
     const order = getOrder(orderId);
@@ -782,27 +894,68 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     if (refunding.has(orderId)) return { state: 'REFUNDING', reconciled: false };
     refunding.add(orderId);
     try {
+      if (order.pgProvider === 'toss') {
+        const settled = await reconcileToss(order, stamp);
+        if (settled.state === 'REFUNDED') return { state: 'REFUNDED', reconciled: true, order: settled.done.order };
+        if (settled.state === 'REQUESTED') return { state: 'REQUESTED', reconciled: false, pending: true, duplicate: true };
+        if (settled.state === 'PAID') return clearedView(orderId, settled, stamp);
+        return { state: 'UNKNOWN', reconciled: false };
+      }
       const status = await lookupStatus(order);
       if (status === 'CANCELLED') {
         const done = finalizePgRefund(orderId, stamp, { requestStamp: order.pendingRefund?.requestedAt || order.refundingAt });
         return { state: 'REFUNDED', reconciled: true, order: done.order };
       }
-      if (status === 'PAID') {
-        const cleared = clearRefundLock(orderId, order.refundingAt, stamp);
-        return { state: 'PAID', reconciled: true, cleared: Boolean(cleared && !cleared.refundingAt), order: publicOrder(cleared || getOrder(orderId), { now: stamp }) };
-      }
+      if (status === 'PAID') return clearedView(orderId, clearRefundLock(orderId, order.refundingAt, stamp), stamp);
       return { state: status, reconciled: false };
     } finally { refunding.delete(orderId); }
   }
 
-  /* 파일 전송 시작. 전송 중에는 환불을 막고(DOWNLOAD_IN_PROGRESS), 돌려준 release()를 한 번만 부르면 풀린다 */
-  function beginDownload(orderId) {
-    const order = getOrder(orderId);
-    if (order.status !== ORDER_STATUS.paid) throw fault(409, 'ORDER_NOT_PAID', '결제가 끝난 주문이 아니에요.');
-    if (order.refundingAt || refunding.has(order.id)) throw fault(409, 'REFUND_IN_PROGRESS', '이 주문의 환불을 처리하고 있어요.', true);
+  /* 파일 전송 시작. 전송 중에는 환불을 막고(DOWNLOAD_IN_PROGRESS), 원장에 downloadPendingAt(전송 시도)을 남긴다.
+     돌려주는 함수(= release)와 메서드:
+     - complete(now): 파일을 끝까지 보냈다. downloadedAt을 기록하고 downloadPendingAt을 걷는다. 기록이 실패하면(SQLITE_BUSY 등)
+       pendingDownloadUsage에 보관하고 downloadPendingAt을 남겨 일반 환불을 막는다(다음 환불 · 조회 때 다시 기록한다)
+     - release(): 전송 종료(finally)에서 한 번. 끝까지 보내지 못했고 다른 전송 · 보류 기록이 없으면 downloadPendingAt을 걷는다 */
+  function beginDownload(orderId, now) {
+    const stamp = at(now);
+    const order = store.transaction(() => {
+      const current = getOrder(orderId);
+      if (current.status !== ORDER_STATUS.paid) throw fault(409, 'ORDER_NOT_PAID', '결제가 끝난 주문이 아니에요.');
+      if (current.refundingAt || refunding.has(current.id)) throw fault(409, 'REFUND_IN_PROGRESS', '이 주문의 환불을 처리하고 있어요.', true);
+      // 이미 내려받은 주문은 전송 시도를 따로 남길 필요가 없다(이미 환불 제한)
+      if (!current.downloadedAt && !current.downloadPendingAt) store.put(K.orders, current.id, { ...current, downloadPendingAt: stamp });
+      return current;
+    });
     bump(activeDownloads, order.id, 1);
-    let released = false;
-    return () => { if (released) return; released = true; bump(activeDownloads, order.id, -1); };
+    let completed = false, released = false;
+    const complete = doneNow => {
+      if (completed) return;
+      completed = true;
+      const doneStamp = at(doneNow);
+      try {
+        store.transaction(() => {
+          const current = store.get(K.orders, order.id);
+          if (current) store.put(K.orders, order.id, { ...current, downloadedAt: current.downloadedAt || doneStamp, downloadPendingAt: null, updatedAt: doneStamp });
+        });
+      } catch {
+        // 기록 실패가 전송을 깨지 않는다. 대신 완료 사실을 보관하고 downloadPendingAt을 남겨 일반 환불을 막는다
+        if (!pendingDownloadUsage.has(order.id)) pendingDownloadUsage.set(order.id, doneStamp);
+      }
+    };
+    const release = () => {
+      if (released) return;
+      released = true;
+      bump(activeDownloads, order.id, -1);
+      if (completed || (activeDownloads.get(order.id) || 0) > 0 || pendingDownloadUsage.has(order.id)) return;
+      // 끝까지 보내지 못했다(중도 끊김 · 오류): 전송 시도 표시만 걷는다(실패하면 남아 일반 환불이 보류된다 · 강제 환불은 된다)
+      try {
+        store.transaction(() => {
+          const current = store.get(K.orders, order.id);
+          if (current?.downloadPendingAt && !current.downloadedAt) store.put(K.orders, order.id, { ...current, downloadPendingAt: null });
+        });
+      } catch { /* 표시가 남으면 DOWNLOAD_PENDING_VERIFICATION으로 일반 환불만 보류된다 */ }
+    };
+    return Object.assign(() => release(), { complete, release, abort: release });
   }
 
   function ownedRow(order, entitlement, stamp) {
@@ -818,6 +971,7 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
   function library(accountId, { now } = {}) {
     const stamp = at(now);
     if (!UUID.test(String(accountId || ''))) throw fault(401, 'AUTH_REQUIRED');
+    flushAllPendingDownloads();
     const owner = accountKey(accountId);
     const owned = [];
     for (const entitlement of rowsBy(K.entitlements, 'accountKey', owner)) {
@@ -834,11 +988,12 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
 
   function adminList({ now, status } = {}) {
     const stamp = at(now);
+    flushAllPendingDownloads();
     const rows = store.all(K.orders).filter(order => !status || order.status === status).reverse();
     const orders = rows.map(order => {
       const secret = secretOf(order);
       return { ...publicOrder(order, { now: stamp }), email: secret.email || null, receiptNumber: secret.receiptNumber || null, pgProvider: order.pgProvider, pgPaymentId: order.pgPaymentId || null,
-        paidBy: order.paidBy || null, pgCancelRequired: order.status === ORDER_STATUS.refunded ? (order.pgCancelRequired ?? null) : null, pgCancelledAt: order.pgCancelledAt || null, downloadedAt: order.downloadedAt || null, codeActivatedAt: order.codeActivatedAt || null, refundingAt: order.refundingAt || null, refundForced: Boolean(order.refundForced),
+        paidBy: order.paidBy || null, pgCancelRequired: order.status === ORDER_STATUS.refunded ? (order.pgCancelRequired ?? null) : null, pgCancelledAt: order.pgCancelledAt || null, downloadedAt: order.downloadedAt || null, downloadPendingAt: order.downloadPendingAt || null, codeActivatedAt: order.codeActivatedAt || null, refundingAt: order.refundingAt || null, refundForced: Boolean(order.refundForced),
         ...(order.settledCurrency ? { settledCurrency: order.settledCurrency, settledAmount: order.settledAmount ?? null } : {}),
         // 결제사 대조가 필요한 기록: 통화 불일치(pgMismatch) · 이미 확정된 주문에 들어온 다른 결제(pgConflicts) · 비동기 취소 접수 번호
         ...(order.pgMismatch ? { pgMismatch: order.pgMismatch } : {}), ...(Array.isArray(order.pgConflicts) && order.pgConflicts.length ? { pgConflicts: order.pgConflicts } : {}),
