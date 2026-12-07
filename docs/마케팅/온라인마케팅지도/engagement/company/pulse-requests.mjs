@@ -7,7 +7,7 @@ import {validMediaSignature} from './studio-media.mjs';
 import {ensureLocalMedia,MEDIA_NAME} from './studio-media-cloud.mjs';
 import {emptyPulseStudio} from './pulse-studio.mjs';
 import {recordSceneReview} from './client-scene-requests.mjs';
-import {CASTING_MODELS,OUTFIT_IDS,HAIR_IDS} from './public/pulse-app/casting-catalog.mjs';
+import {ALL_CASTING_MODELS,OUTFIT_IDS,HAIR_IDS,isOriginalCharacter} from './public/pulse-app/casting-catalog.mjs';
 import {castingOf,personaRefOf,MODEL_CHOICE_KINDS,MODEL_OPTIONAL_CHOICES} from './public/pulse-app/casting-choice.mjs';
 import {LOCALES} from './public/pulse-app/i18n.mjs';
 import {validPulseMailAddress} from './pulse-mail.mjs';
@@ -70,7 +70,8 @@ const DRAFT_SLOTS=[...REQUEST_SLOTS,...PERSONA_SLOTS];
 // 납품 언어, 대상 나라(ISO 두 글자), 견적을 보일 통화(표시만 — 값과 결제는 원화 그대로). 옛 화면이 안 보내면 빈 값으로 채운다.
 // 옷(outfit, 2026-11-10 옷 · 머리 고르기): 고른 모델의 옷 세 벌(fullbody 기본 옷 · look-1 · look-2). 의뢰서에는 칸이 없고 방향을 고를 때 받는다.
 const ANSWER_FIELDS=['name','kind','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent'];
-const MODEL_IDS=CASTING_MODELS.map(model=>model.id);
+// 12-08 3축 개편: 오리지널 캐릭터(IP01~IP05)도 정식 출연진이다. 예전 일반 모델(M01~M06 · F01~F07)은 화면에서만 빠지고 진행 중인 방이 읽도록 계속 받는다.
+const MODEL_IDS=ALL_CASTING_MODELS.map(model=>model.id);
 const HAIRS=HAIR_IDS,OUTFITS=OUTFIT_IDS,CURRENCIES=['KRW','USD','JPY','EUR'];
 // 맞춤 인물 요청(판 3, modelChoice custom일 때만 쓰인다): 인물 종류, 원하는 인상 · 나이대 · 헤어와 참고할 점, 원하는 쓰임, 이번만 / 다음 광고에도,
 // 실제 인물이면 관계(본인 · 소속 모델 · 그 밖)와 당사자 동의 확인 방법(확인 링크 · 서류). 국적 · 신체 치수 · 학습 설정은 묻지 않는다.
@@ -95,13 +96,14 @@ export function normalizeRequestAnswers(input,{strict=false}={}){
   // 점으로 나눈 번호(010.1234.5678 · +1 415.555.0134)도 받는다 — 국내 명함 · 북미에서 흔한 꼴인데 보내기 단계에서 거절되던 것(11-11 판 6 시나리오 12).
   const phone=text(input.phone,30);if(strict&&phone&&!/^[0-9+\-(). ]{7,30}$/.test(phone))throw fail('휴대폰 번호를 확인해 주세요.');
   // 「모델이 직접 말해요」는 사람이 나올 때만 뜻이 있다 — 「사람 없이」와 함께 오면 목소리를 비운다(화면도 같은 규칙).
-  const modelChoice=one(input.modelChoice,MODEL_CHOICES),voice=one(input.voice,VOICES);
+  const modelChoice=one(input.modelChoice,MODEL_CHOICES),voice=one(input.voice,VOICES),models=many(input.models,MODEL_IDS,2),noLook=isOriginalCharacter(models[0]);
+  // 오리지널 캐릭터는 옷 · 머리 사진이 없다 — 첫 출연진이 캐릭터면 옷 · 머리를 비운다.
   return {
     name:text(input.name,120),kind:one(input.kind,REQUEST_KINDS),channels:many(input.channels,REQUEST_CHANNELS),paid:input.paid===true,package:one(input.package,REQUEST_PACKAGES),
     slots,size:text(input.size,120),useNote:text(input.useNote,200),pageUrl:link(input.pageUrl,strict,'제품 페이지 주소를 확인해 주세요.'),driveUrl:link(input.driveUrl,strict,'드라이브 주소를 확인해 주세요.'),
     audience:text(input.audience,300),oneThing:text(input.oneThing,300),action:one(input.action,ACTIONS),
     screenText:text(input.screenText,300),avoid:many(input.avoid,null,12,40),avoidNote:text(input.avoidNote,300),facts:text(input.facts,300),notice:one(input.notice,NOTICES),noticeText:text(input.noticeText,300),
-    win:one(input.win,WINS),bold:one(input.bold,BOLDS),refs,avoidFeel:text(input.avoidFeel,200),models:many(input.models,MODEL_IDS,2),modelChoice,hair:one(input.hair,HAIRS),outfit:one(input.outfit,OUTFITS),voice:modelChoice==='none'&&voice==='model'?'':voice,
+    win:one(input.win,WINS),bold:one(input.bold,BOLDS),refs,avoidFeel:text(input.avoidFeel,200),models,modelChoice,hair:noLook?'':one(input.hair,HAIRS),outfit:noLook?'':one(input.outfit,OUTFITS),voice:modelChoice==='none'&&voice==='model'?'':voice,
     date,dateFree:input.dateFree===true,approver:one(input.approver,APPROVERS),approverName:text(input.approverName,80),contactName:text(input.contactName,80),company:text(input.company,100),email,phone,consent:input.consent===true,rights:input.rights===true,
     contactLocale:one(input.contactLocale,LOCALES),outputLocales:many(input.outputLocales,LOCALES,LOCALES.length,8),targetMarket:markets(input.targetMarket),quoteCurrency:one(input.quoteCurrency,CURRENCIES),personaRequest:personaRequestOf(input.personaRequest),
     finish:one(input.finish,FINISHES),endCard:one(input.endCard,ENDS),endLine:text(input.endLine,80),

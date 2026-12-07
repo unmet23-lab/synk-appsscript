@@ -160,8 +160,11 @@ test('the four candidates beside the big portrait add the scene photo’s cuts t
   }
   assert.equal(CAST_SIZES,'(max-width:820px) 18.3vw, (max-aspect-ratio:1/1) 18.3vw, max(14.7vw,calc(27.2vw - 185px),13.7vh)');
   const flow=read('request-flow.mjs');
-  assert.ok(flow.includes("${picks.map(item=>castTile(a,item,!!MODEL_LINES[item.id]?.fits.includes(a.kind),true)).join('')}"),'the four beside the big portrait');
-  assert.ok(flow.includes(".map(item=>castTile(a,item,fit(item))).join('')}"),'the 29-model wall keeps the casting photo alone — its boxes are small enough');
+  // 12-08 3축 개편: 출연진 무대의 칸은 팀 · 캐릭터 목록의 작은 칸이라 캐스팅 사진 그대로다(큰 판 srcset은 큰 칸 portraitImg만). 캐릭터는 srcset을 붙이지 않는다.
+  assert.ok(flow.includes("${team.members.map(modelOf).filter(Boolean).map(item=>castTile(a,item,fitOf(a,item))).join('')}"),'team tiles keep the casting photo alone — their boxes are small enough');
+  assert.ok(flow.includes("export const castSet=item=>{if(isOriginalCharacter(item.id))return '';"),'no large cuts for a character');
+  const {ORIGINAL_CHARACTERS}=await import('./public/pulse-app/casting-catalog.mjs');
+  for(const item of ORIGINAL_CHARACTERS)assert.equal(castSet(item),'',item.id);
 });
 
 test('pointing at a candidate previews them; leaving the candidates puts back what was chosen (「추천해 주세요」 no longer stays on that person)',()=>{
@@ -169,5 +172,6 @@ test('pointing at a candidate previews them; leaving the candidates puts back wh
   assert.ok(flow.includes("const previewCast=event=>{const cast=event.target.closest?.('.sx-cast');if(cast){clearTimeout(castBack);showModel(cast.dataset.id);}};"),'pointing still previews, and cancels a pending way back');
   assert.ok(flow.includes("const leaveCast=event=>{if(!event.target.closest?.('.sx-cast')||event.relatedTarget?.closest?.('.sx-cast'))return;clearTimeout(castBack);if(!choiceText(a)&&!a.models.length)return;castBack=setTimeout(()=>{if(host.isConnected)showChoice();},160);};"),'leaving for anything but another candidate goes back to the choice — nothing chosen keeps the last person (browsing)');
   assert.ok(flow.includes("host.addEventListener('mouseout',leaveCast);host.addEventListener('focusout',leaveCast);"),'by pointer and by keyboard');
-  assert.match(flow,/function showChoice\(\)\{const text=choiceText\(a\);if\(!text\)\{const first=a\.models\[0\]\|\|picksOf\(a\)\[0\]\?\.id;if\(first\)showModel\(first\);return;\}/,'with no choice text the way back is the first picked person');
+  // 12-08: 돌아가는 사람은 지금 탭의 첫 사람(고른 사람이 그 탭에 있으면 그 사람, 아니면 업종 추천 넷 가운데 그 탭의 첫 사람 — leadOf).
+  assert.match(flow,/function showChoice\(\)\{const text=choiceText\(a\);if\(!text\)\{const first=leadOf\(a,castTab\)\?\.id;if\(first\)showModel\(first\);return;\}/,'with no choice text the way back is the first picked person');
 });

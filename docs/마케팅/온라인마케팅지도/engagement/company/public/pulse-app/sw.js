@@ -88,7 +88,8 @@
 // v81(11-26): 예시 프로젝트와 옛 체험을 「첨벙댕」 한 편으로 바꾸고, 첫 화면 5쪽 · 7쪽 그림(shard.webp · end.webp)과 의뢰서의 예시 그림을 남긴 작품으로 바꿨다. 목록은 그대로이고 바뀐 화면 모듈을 새로 받게 판만 올린다.
 // v83(12-07): PULSE 통합 개편 — 직원 3탭/CRM/운영설정/카톡 생성기와 고객 공유 화면(share-view.mjs, 받을 때 담음) · 납품 후 추가 서비스 · 판매 통계 10초 올리기 · 60초 진단 프리필 · 제작 오류 정정 수정 횟수 제외.
 // v84(12-08): AI 모델 29명 4팀 전면 개편(OPALIN v5 · RIVET · SWELL · NOCTIN) — 새 대표 사진 8장(f12~f15 · m11~m14) 셸 추가 · 6x5 격자 · 글꼴 · 문구 반영.
-const CACHE = 'synk-pulse-shell-v84-29models-20261208';
+// v85(12-08): 3축 로스터 — 첫 화면 · 의뢰서에서 예전 일반 모델 열세 명을 빼고 버추얼 아이돌 4팀(대표 OPALIN · SWELL, 더보기 RIVET · NOCTIN) · 오리지널 캐릭터 5종 · 브랜드 맞춤 전속 제작을 세웠다. 캐릭터 스튜디오 그림 다섯 장을 셸에 더했다.
+const CACHE = 'synk-pulse-shell-v85-roster3axis-20261208';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m01.webp','assets/casting/f01.webp','assets/casting/f02.webp','assets/casting/f03.webp','assets/casting/m02.webp','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 FILES.push(BASE+'assets/casting/f04.webp');
@@ -96,6 +97,8 @@ FILES.push(BASE+'assets/casting/f04.webp');
 for(const id of ['f05','m04','f06','f07','m05','m06'])FILES.push(BASE+'assets/casting/'+id+'.webp');
 // 11-03 아이돌 두 팀 여덟 명 · 12-08 아이돌 2호 두 팀 여덟 명(총 29명)도 셸에 둔다.
 for(const id of ['f08','f09','f10','f11','f12','f13','f14','f15','m07','m08','m09','m10','m11','m12','m13','m14'])FILES.push(BASE+'assets/casting/'+id+'.webp');
+// 12-08 오리지널 캐릭터 5종의 스튜디오 정본 그림(첫 화면 1쪽 · 의뢰서 출연진 고르기).
+for(const name of ['mongle','solio','nero','yuzu','bito'])FILES.push(BASE+'assets/casting/ip/'+name+'-studio-169.webp');
 FILES.push(BASE+'motion.mjs',BASE+'request-data.mjs',BASE+'request-flow.mjs',BASE+'request-backend.mjs',BASE+'film-views.mjs',BASE+'room-view.mjs',BASE+'demo-film.mjs',BASE+'slate.css',BASE+'slate-screens.css',BASE+'slate-legacy.css',BASE+'staff.css',BASE+'assets/request/logo-paper.webp');
 FILES.push(BASE+'film.css',BASE+'film-legacy.css',BASE+'film-home.mjs',BASE+'hall.mjs',BASE+'film-review.mjs',BASE+'assets/request/reel-wide-poster.webp',BASE+'assets/request/reel-tall-poster.webp');
 for(const name of ['SYNKSans-pulse-latin','SYNKSans-pulse-first','SYNKSans-pulse-ui','NotoSerifKR-300-sym','NotoSerifKR-300-ui'])FILES.push(BASE+'assets/'+name+'.woff2');

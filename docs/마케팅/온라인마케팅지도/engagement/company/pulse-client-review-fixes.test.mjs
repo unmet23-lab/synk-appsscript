@@ -31,13 +31,18 @@ async function throughScenes(demo){
 // 11-05 첫 줄 판(유호님 「좋아 훌륭해」 · 「52에 같이」, 결정 표 「PULSE 첫 화면 제목」): 제목 · 소개 줄 · 만드는 사람 경력 문장 · 쪽 제목 · manifest를 새 말로. 「모든 컷 먼저」는 진행 설명 칸이 맡는다.
 const words=html=>html.replace(/<[^>]+>/g,' ').replace(/[\s\u00A0]+/g,' ');
 test('the entry page introduces PULSE in the approved words and keeps the invite door and the demo',()=>{
-  const html=welcome({}),text=words(html);
+  const html=welcome({publicCustom:true}),text=words(html);
   for(const line of [
     // 11-07 제목(결정 표 「… PULSE 제목 …」, synk.im/pulse와 같은 말)은 끝 쪽에 그대로다. 11-24 시안 A로 1쪽이 문 판(「내 광고 방」)이 되어
     // 1쪽에만 있던 공개 이력 소개 줄은 내렸다 — 같은 이력은 「만드는 사람」 쪽의 이력 줄에 있다.
     '카메라 앞에서 10년, 배우가 AI 모델을 연출합니다',
     '내 광고 방','의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.',
-    '영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. AI 모델 29명 캐스팅, 제품·로고는 실제 파일로 합성해요.',
+    '영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.',
+    // 12-08 출연진 3축(확정 문구표): 1쪽 출연진 · 5쪽 둘째 약속.
+    '광고에 나올 출연진','버추얼 아이돌','대표 여자 1팀 OPALIN, 남자 1팀 SWELL','다른 팀 더보기 (+2팀)','오리지널 캐릭터 5종','전속 제작','브랜드 맞춤 전속 제작',
+    '우리 브랜드 전용 AI 모델과 가게 마스코트를 새로 제작해 내 광고 방에 보관하고 다음 편에도 이어 써요.','맞춤 전속 제작으로 의뢰하기',
+    '버추얼 아이돌 4팀, 오리지널 캐릭터 5종, 브랜드 맞춤 전속 모델까지 다음 편에도 같은 자막 규격으로 이어 가요.',
+    '버추얼 아이돌 4팀과 오리지널 캐릭터 5종 가운데 고르거나, 우리 브랜드만의 전속 모델과 마스코트를 새로 제작해요. 다음 편도 같은 출연진과 자막 규격으로 이어 가요.',
     // 장면 이미지 단서 — 장면 이미지를 말할 때는 함께 둔다.
     '장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품·로고·글자는 합성이라 달라지지 않아요.',
     // 「영상 전에 세 번 확인해요」의 세 가지: 원고의 한 문장을 시사실 판에서는 그 말 그대로 세 줄로 놓는다(유호님이 A를 고르실 때 보신 짜임).
@@ -58,7 +63,9 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
   ])assert.ok(text.includes(line),line);
   // 이력 차례도 synk.im/pulse와 같다 — 서울로 당선이 맨 앞 줄.
   assert.match(html,/<ul class="sx-maker-credits"><li class="sx-small" data-in>2026 서울로미디어캔버스 단편 애니메이션 공모 당선/);
-  assert.equal(CASTING_MODELS.length,29,'모델 수가 바뀌면 소개글의 「29명」(첫 화면 · index.html · 원고)도 함께 고친다');
+  assert.equal(CASTING_MODELS.length,29,'카탈로그는 예전 방을 읽으려고 29명을 그대로 둔다(12-08 3축 개편 — 화면에는 내놓지 않는다)');
+  // 12-08 3축 개편: 소개글은 인원수 대신 버추얼 아이돌 4팀 · 오리지널 캐릭터 5종 · 브랜드 맞춤 전속 제작을 말한다. 옛 「AI 모델 29명」 줄은 어디에도 없다.
+  assert.doesNotMatch(text,/AI 모델 29명|광고에 나올 모델/);
   // 쓰지 않기로 한 말(원고 1절): 도구 이름, 최상급, 납기 · 부가세 · 세금계산서 약속, 실제 촬영을 고른다는 말, 같은 얼굴 보증, 옛 머리말.
   assert.doesNotMatch(text,/실제 촬영|실사 촬영|납기|부가세|세금계산서|같은 얼굴|무제한|최고|최초|유일|1위|솔서리|Seedance|Sora|Veo|Omni|Gemini|GPT|Suno|Higgsfield|힉스필드|시댄스|CLIENT ROOM|함께 완성해요/i);
   // 11-05: 옛 제목은 첫 화면에서 내렸고(목록 자리의 설명 줄로만 남는다), 경력은 「배우」만이 아니라 엔터테인먼트·광고 업계 10년이다. 「실사」 · 「자연스러운 ○○ 제작」 꼴은 쓰지 않는다.
@@ -85,7 +92,8 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
   assert.equal(JSON.parse(readFileSync(new URL('./public/pulse-app/manifest.webmanifest',import.meta.url),'utf8')).description,'카메라 앞에서 10년, 배우가 AI 모델을 연출합니다');
   // 옛 제목(11-05 판)은 손님이 보는 어느 자리에도 남지 않는다.
   assert.doesNotMatch(text+index+app,/연기를 가르칩니다/);
-  assert.ok(index.includes('content="영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. AI 모델 29명 캐스팅, 제품·로고는 실제 파일로 합성해요."'));
+  assert.ok(index.includes('<meta name="description" content="영상에 들어갈 모든 컷을 장면 이미지로 먼저 보여 드려요. 버추얼 아이돌, 오리지널 캐릭터, 브랜드 맞춤 전속 모델 캐스팅과 제품, 로고 원본 합성을 함께 진행해요.">'));
+  assert.doesNotMatch(index,/AI 모델 29명/);
   assert.ok(index.includes('<span class="header-caption">AI 광고 제작</span>'));
   assert.doesNotMatch(index,/CLIENT ROOM|함께 만드는 광고/);
 });

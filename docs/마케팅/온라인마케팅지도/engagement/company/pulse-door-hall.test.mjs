@@ -78,7 +78,10 @@ test('쪽 번호는 모든 쪽에서 제목 열 왼쪽 끝에 서서 오른쪽 �
   // 낮은 창에서 「시스루」 카드는 쪽 번호 위에서 끝나야 한다. 설명 글을 접고 칸을 줄이며, 좁고 낮은 창은 카드를 접는다
   assert.ok(css.includes('@media (min-width:821px) and (min-aspect-ratio:10001/10000) and (max-height:660px){.sx-door-film{--pH:clamp(120px,calc(100vh - 445px),160px)}@supports (height:1dvh){.sx-door-film{--pH:clamp(120px,calc(100dvh - 445px),160px)}}.sx-door-film figcaption{display:none}}'))   // 사용자 정의 속성의 dvh는 @supports 안에서만(pulse-trust-guide -r2 P2 ①);
   assert.ok(css.includes('@media (min-width:821px) and (max-width:960px) and (min-aspect-ratio:10001/10000) and (max-height:660px){.sx-door-film{display:none}}'));
-  assert.ok(css.indexOf('(max-height:660px){.sx-door-film{--pH')>css.indexOf('(max-height:700px){.sx-door-cast{display:none}'),'700px 규칙보다 뒤라 이긴다');
+  assert.ok(css.indexOf('(max-height:660px){.sx-door-film{--pH')>css.indexOf('(max-height:700px){.sx-door-hero{padding-top:20px}'),'700px 규칙보다 뒤라 이긴다');
+  // 12-08 출연진 3축: 낮은 창에서도 출연진을 접지 않는다 — 유리 판이 창보다 길면 판 안에서 내린다.
+  assert.doesNotMatch(css,/\.sx-door-cast\{display:none\}/);
+  assert.match(css,/@media \(min-width:821px\) and \(min-aspect-ratio:1001\/1000\)\{\n  \.sx-door\{max-height:calc\(100vh - clamp\(84px,11vh,104px\) - clamp\(20px,3\.4vh,36px\)\);overflow-y:auto;/);
 });
 
 test('복도: 캐스팅북 모델(실제 인물 없이) 사이에 세로 완성 광고, 그림 · 영상은 캐스팅북 주소, 세 벌 중 가운데 벌만 화면 읽기에',()=>{
@@ -127,4 +130,39 @@ test('열리는 순간: 1쪽 복도를 걷어 기다림 없이 방으로 간다 
   // 메일로 열기 확인 결과는 「내 광고 방」 칸이 받는다(꺼지면 링크 칸을 편다).
   assert.ok(app.includes("entryHandle.mail?.(!!mailOpenAvailable);"));
   assert.ok(home.includes("box.hidden=!available;linkButton.hidden=!available;if(!available){showLink(true);"));
+});
+
+// 화면 최종 검수(pulse-roster3axis-fe-20261208) F3: 접수를 쉬는 동안에는 이어 쓰기가 있어도 맞춤 전속 제작 단추가 숨고, 공개 스위치가 늦게 켜져도 다시 나오지 않는다.
+test('mountEntry 실제 실행: 쉬는 동안 그려진 첫 화면은 스위치가 켜져도 맞춤 전속 제작 단추를 숨기고, 쉼이 풀리면 보인다',async()=>{
+  const {mountEntry}=await import('./public/pulse-app/film-home.mjs');
+  const node=(extra={})=>{const listeners=new Map(),attrs=new Map(),classes=new Set();const self={dataset:{},style:{setProperty(){},removeProperty(){}},hidden:false,open:false,innerHTML:'',textContent:'',value:'',children:[],
+    classList:{add:(...a)=>a.forEach(c=>classes.add(c)),remove:(...a)=>a.forEach(c=>classes.delete(c)),toggle:(c,on)=>on===undefined?(classes.has(c)?classes.delete(c):classes.add(c)):on?classes.add(c):classes.delete(c),contains:c=>classes.has(c)},
+    setAttribute(k,v){attrs.set(k,String(v));},getAttribute(k){return attrs.has(k)?attrs.get(k):null;},removeAttribute(k){attrs.delete(k);},hasAttribute(k){return attrs.has(k);},toggleAttribute(){},
+    addEventListener(type,fn){(listeners.get(type)||listeners.set(type,[]).get(type)).push(fn);},removeEventListener(type,fn){const list=listeners.get(type);if(list&&list.includes(fn))list.splice(list.indexOf(fn),1);},
+    dispatchEvent(){return true;},querySelector(){return null;},querySelectorAll(){return [];},closest(){return null;},matches(){return false;},focus(){},scrollIntoView(){},remove(){},after(){},
+    ...extra};return self;};
+  const keys=['document','addEventListener','removeEventListener','matchMedia','cancelAnimationFrame','requestAnimationFrame'],prev=Object.fromEntries(keys.map(key=>[key,globalThis[key]]));
+  globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};globalThis.matchMedia=()=>({matches:false});globalThis.cancelAnimationFrame=()=>{};globalThis.requestAnimationFrame=()=>0;
+  globalThis.document={documentElement:node(),readyState:'complete',hidden:false,activeElement:null,querySelector:()=>null,createElement:()=>node()};
+  try{
+    const html=entryView({paused:{until:'2026-12-20'},resume:true,custom:false});
+    const home=html.match(/^<div class="sx-home[^"]*"([^>]*)>/);
+    assert.ok(home,'.sx-home first');assert.match(home[1],/ data-entry-paused="1"/,'the paused mark rides on .sx-home even while the draft can be resumed');
+    assert.match(html,/data-entry="start-custom"/);
+    // 그린 그대로: 맞춤 카드는 스위치가 꺼진 채(custom:false) 숨어 있다.
+    const customs=[node({hidden:true}),node({hidden:true})],box=node({hidden:true});
+    const bySel={'[data-door-custom]':box,'[data-reel]':node({pause(){},load(){},play(){return Promise.resolve();}}),'form[data-form="invite"]':node(),'[data-door-link]':node()};
+    const host=node({dataset:{entryPaused:'1'},querySelector:q=>bySel[q]||(bySel[q]=node()),querySelectorAll:q=>q==='[data-entry="start-custom"]'?customs:q==='.sx-p'?[node()]:[]});
+    const root=node({querySelector:q=>q==='.sx-home'?host:null});
+    const handle=mountEntry(root,{animate:false});
+    handle.update({paused:undefined,resume:true});
+    handle.setCustomFeatures({request:true,real:false});
+    assert.equal(box.hidden,false,'the custom card itself follows the switch');
+    assert.ok(customs.every(button=>button.hidden),'while intake is paused the custom start buttons stay hidden, even with a draft to resume');
+    handle.update({paused:null,resume:true});
+    assert.ok(customs.every(button=>!button.hidden),'once the pause lifts the custom start buttons show');
+    handle.update({paused:{until:'2026-12-22'}});
+    assert.ok(customs.every(button=>button.hidden),'a new pause hides them again');
+    handle.unmount();
+  }finally{for(const key of keys){if(prev[key]===undefined)delete globalThis[key];else globalThis[key]=prev[key];}}
 });

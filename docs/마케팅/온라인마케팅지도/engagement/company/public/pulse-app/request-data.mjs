@@ -1,4 +1,4 @@
-import {CASTING_MODELS} from './casting-catalog.mjs';
+import {ALL_CASTING_MODELS} from './casting-catalog.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 
 // 의뢰서에서 무엇을 왜 묻는지(2026-11-04). 칸마다 근거는 docs/마케팅/PULSE_의뢰흐름_20261104/README.md 「받는 정보 판단」.
@@ -12,11 +12,11 @@ export const KINDS=Object.freeze([
   // 업종마다 남긴 작품이 있으면 그 작품 그림을 두고(기업 도담중공업 — 진열 정본 docs/마케팅/PULSE_포트폴리오_제작준비_20261012/진열), 없으면 모델의 예시 장면을 둔다(2026-11-26 내린 작품의 그림 다섯을 바꿈).
   // 11-12: shotShape는 업종 그림의 꼴(tall 세로 9:16 · wide 가로 16:9 · scene 모델 장면 사진 폭 960). 늘리지 않고 꼴대로 놓는다 — 작품 그림은 큰 판이 없고(작품 원본 720p),
   // 모델 장면 사진은 의뢰서 큰 칸에서만 큰 판(srcset)으로 채운다(스크린 · 광고 틀에서는 꼴대로).
-  {id:'food',label:k('음료 · 식품'),note:k('먹고 마시는 제품'),shot:shot('f02'),shotShape:'scene',who:k('예시 장면 · 하린 · 상큼한 막내'),group:'product'},
-  {id:'beauty',label:k('화장품 · 뷰티'),note:k('스킨케어, 색조, 뷰티 기기'),shot:shot('f01'),shotShape:'scene',who:k('예시 장면 · 유나 · 도시의 뮤즈'),group:'product'},
+  {id:'food',label:k('음료 · 식품'),note:k('먹고 마시는 제품'),shot:shot('f10'),shotShape:'scene',who:k('예시 장면 · 미아 · 햇살 머금은 혼혈 하이틴 보컬'),group:'product'},
+  {id:'beauty',label:k('화장품 · 뷰티'),note:k('스킨케어, 색조, 뷰티 기기'),shot:shot('f09'),shotShape:'scene',who:k('예시 장면 · 세린 · 실버 라벤더빛 몽환 오팔 페어리'),group:'product'},
   {id:'fashion',label:k('패션 · 잡화'),note:k('옷, 가방, 신발, 액세서리'),shot:shot('m08'),shotShape:'scene',who:k('예시 장면 · 시우 · 눈 밑 매력점 장발 센터'),group:'wear'},
-  {id:'living',label:k('생활용품 · 가전'),note:k('집과 일상에서 쓰는 물건'),shot:shot('f05'),shotShape:'scene',who:k('예시 장면 · 소연 · 믿고 사는 언니'),group:'product'},
-  {id:'app',label:k('앱 · 웹 서비스'),note:k('화면으로 쓰는 서비스'),shot:shot('f03'),shotShape:'scene',who:k('예시 장면 · 서진 · 똑 부러진 선배'),group:'app'},
+  {id:'living',label:k('생활용품 · 가전'),note:k('집과 일상에서 쓰는 물건'),shot:shot('m07'),shotShape:'scene',who:k('예시 장면 · 노아 · 햇살 같은 혼혈 리더'),group:'product'},
+  {id:'app',label:k('앱 · 웹 서비스'),note:k('화면으로 쓰는 서비스'),shot:shot('f11'),shotShape:'scene',who:k('예시 장면 · 소이 · 브레이드 포인트의 힙한 막내 댄서'),group:'app'},
   {id:'place',label:k('매장 · 공간 · 서비스'),note:k('찾아오거나 예약하는 곳'),shot:shot('f08'),shotShape:'scene',who:k('예시 장면 · 윤슬 · 시크하고 맑은 칼단발 리더'),group:'place'},
   {id:'brand',label:k('브랜드 · 기업 전체'),note:k('제품 하나가 아니라 회사 이야기'),shot:'./assets/films/dodam-heavy-poster-v1.webp',shotShape:'wide',who:k('「이 아이를 보냅니다」 도담중공업 · 가상 브랜드로 만든 자체 작품'),group:'brand'},
 ]);
@@ -176,11 +176,11 @@ export const MODEL_LINES=Object.freeze({
   F07:{line:k('운동하는 언니'),fits:['food','fashion','living','place']},
   M05:{line:k('믿음직한 생활형'),fits:['living','brand','place','app']},
   M06:{line:k('청량한 운동부 후배'),fits:['food','app','fashion']},
-  F08:{line:k('시크하고 맑은 칼단발 리더'),fits:['food','fashion','app','place']},
-  F09:{line:k('실버 라벤더빛 몽환 오팔 페어리'),fits:['beauty','fashion']},
-  F10:{line:k('햇살 머금은 혼혈 하이틴 보컬'),fits:['food','fashion','beauty']},
+  F08:{line:k('시크하고 맑은 칼단발 리더'),fits:['food','fashion','app','place','beauty','brand']},
+  F09:{line:k('실버 라벤더빛 몽환 오팔 페어리'),fits:['beauty','fashion','living']},
+  F10:{line:k('햇살 머금은 혼혈 하이틴 보컬'),fits:['food','fashion','beauty','place']},
   F11:{line:k('브레이드 포인트의 힙한 막내 댄서'),fits:['app','food','fashion']},
-  M07:{line:k('햇살 같은 혼혈 리더'),fits:['food','fashion','beauty']},
+  M07:{line:k('햇살 같은 혼혈 리더'),fits:['food','fashion','beauty','living','place','brand']},
   M08:{line:k('눈 밑 매력점 장발 센터'),fits:['fashion','beauty','brand']},
   M09:{line:k('장난기 서린 무쌍 래퍼'),fits:['food','fashion','app']},
   M10:{line:k('뿔테 안경 천재 작곡가'),fits:['app','food','fashion']},
@@ -192,16 +192,23 @@ export const MODEL_LINES=Object.freeze({
   M12:{line:k('따뜻한 헤이즐 눈빛과 조각 같은 윤곽의 혼혈 비주얼 센터'),fits:['beauty','fashion','brand']},
   M13:{line:k('백금발 크롭과 날렵한 무쌍 눈매의 하이패션 퍼포머'),fits:['fashion','app','beauty']},
   M14:{line:k('얇은 은테 사각 안경 너머 차분한 시선의 긱시크 프로듀서'),fits:['app','brand','fashion']},
+  // 12-08 오리지널 캐릭터 5종: 한 줄은 카탈로그 설명과 같은 확정 문구다.
+  IP01:{line:k('따뜻한 코랄 펠트 정령, 친근하고 포근한 무드'),fits:['living','food','brand','place']},
+  IP02:{line:k('매트 블랙 오브제 정령, 깔끔한 AI와 비즈니스 무드'),fits:['app','brand']},
+  IP03:{line:k('시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드'),fits:['food','place','fashion','brand']},
+  IP04:{line:k('포근한 유자빛 니트 요정, 웰니스와 감성 리빙 무드'),fits:['living','beauty','food']},
+  IP05:{line:k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드'),fits:['app','brand','living']},
 });
-// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷. 빛 · 나이 · 성별이 겹치지 않게 골랐다. 29명 전체는 손님이 「모두 보기」를 누를 때만 펼친다(맹검 6차 「얼굴 격자는 판매 목록 같다」).
+// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷(12-08 3축 개편 — 대표 아이돌 OPALIN · SWELL과 오리지널 캐릭터 IP01~IP05 중심). 예전 일반 모델 열세 명(M01~M06 · F01~F07)은 새 의뢰에 내놓지 않는다.
+// 그 판에 맞춰 대표 아이돌의 업종(fits)을 넓혔다(F08 뷰티 · 브랜드, F09 리빙, F10 공간, M07 리빙 · 공간 · 브랜드).
 export const MODEL_PICKS=Object.freeze({
-  beauty:['F01','F09','M08','F06'],
-  food:['F02','M02','F10','M06'],
-  fashion:['M08','F01','F08','M02'],
-  living:['F05','M04','F06','M05'],
-  app:['M04','F03','M10','F11'],
-  place:['F05','F07','M05','F06'],
-  brand:['F03','M01','F06','M02'],
+  beauty:['F08','F09','M08','IP04'],
+  food:['F10','M07','IP03','IP01'],
+  fashion:['F08','M08','F12','M11'],
+  living:['IP01','IP04','F09','M07'],
+  app:['IP02','IP05','M10','F11'],
+  place:['IP03','F10','M07','IP01'],
+  brand:['F08','M07','IP01','IP02'],
 });
 // 손님이 적은 제품 주소 다듬기: http(s) 주소만 받는다. 「smartstore.naver.com/…」처럼 앞을 뺀 주소는 https://를 붙이고, 빈칸 · 띄어 쓴 글 · 주소가 아닌 글 · 아이디와 비밀번호가 든 주소는 버린다.
 // 넘기는 값은 적은 글자 그대로다(서버도 의뢰서 주소를 적은 그대로 두고 보낼 때 다듬는다). 한글을 %로 바꾸면 몇 배로 길어져 서버의 1000자 한도를 넘는다.
@@ -300,7 +307,7 @@ export const DRAFT_FILES_GONE=k('쓰던 의뢰서의 보관 기간이 지나 올
 export const pkgOf=a=>PACKAGES.find(item=>item.id===a.package);
 export const kindOf=a=>KINDS.find(item=>item.id===a.kind);
 export const channelText=a=>a.channels.map(id=>CHANNELS.find(item=>item.id===id)?.label).filter(Boolean).map(label=>t(label)).join(', ');
-export const modelOf=id=>CASTING_MODELS.find(item=>item.id===id);
+export const modelOf=id=>ALL_CASTING_MODELS.find(item=>item.id===id);
 export const modelList=a=>a.models.map(id=>modelOf(id)?.name).filter(Boolean).map(name=>t(name,null,'model')).join(', ');
 export const filesOf=(a,id)=>a.slots[id]?.files||[];
 export const ratioOf=a=>[...new Set((a.channels||[]).map(id=>CHANNELS.find(item=>item.id===id)?.ratio).filter(Boolean))][0]||'9:16';

@@ -230,7 +230,7 @@ export const BASE_OUTFIT = k('기본 옷');
 const HAIR_ONE = Object.freeze({ F04: './assets/casting/photos/f04-hair-1.webp' });
 export function modelLooks(id) {
   const model = CASTING_MODELS.find(item => item.id === id);
-  if (!model) return null;
+  if (!model) return null; // IP01..IP05 (ORIGINAL_CHARACTERS) have no outfits or hair — callers get null.
   const file = model.id.toLowerCase(), [full, look1, look2] = model.photos;
   return {
     outfits: [
@@ -241,3 +241,34 @@ export function modelLooks(id) {
     hairs: HAIR_IDS.map((hair, index) => ({ id: hair, label: model.hairLabels[index], src: index ? `./assets/casting/photos/${file}-hair-${index + 1}.webp` : HAIR_ONE[model.id] || model.image })),
   };
 }
+
+// 2026-12-08 three-axis roster: the customer screens show only the virtual idols (four teams) and the five
+// original characters. The 13 earlier stock models (M01~M06 · F01~F07) stay in CASTING_MODELS above so rooms, the server and
+// the human casting book keep reading old projects — they are just not offered anywhere new (ACTIVE_ROSTER_MODELS).
+// Original characters are studio key visuals (16:9) copied to assets/casting/ip/; they carry no outfits, hair or casting-book film.
+const character = (id, name, nameEn, file, description) => ({
+  id, name, nameEn, gender: '캐릭터', category: 'character', // i18n-skip
+  image: `./assets/casting/ip/${file}-studio-169.webp`,
+  description,
+  photos: [{ kind: 'scene', label: k('스튜디오 정본'), src: `./assets/casting/ip/${file}-studio-169.webp` }],
+});
+export const ORIGINAL_CHARACTERS = Object.freeze([
+  character('IP01', '몽글', 'MONGLE', 'mongle', k('따뜻한 코랄 펠트 정령, 친근하고 포근한 무드')), // i18n-skip
+  character('IP02', '솔리오', 'SOLIO', 'solio', k('매트 블랙 오브제 정령, 깔끔한 AI와 비즈니스 무드')), // i18n-skip
+  character('IP03', '네로', 'NERO', 'nero', k('시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드')), // i18n-skip
+  character('IP04', '유주', 'YUZU', 'yuzu', k('포근한 유자빛 니트 요정, 웰니스와 감성 리빙 무드')), // i18n-skip
+  character('IP05', '비토', 'BITO', 'bito', k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드')), // i18n-skip
+]);
+export const IDOL_TEAMS = Object.freeze([
+  { id: 'OPALIN', name: 'OPALIN', gender: '여', featured: true, tagline: k('대표 걸그룹 4인'), members: ['F08', 'F09', 'F10', 'F11'] }, // i18n-skip
+  { id: 'SWELL', name: 'SWELL', gender: '남', featured: true, tagline: k('대표 보이그룹 4인'), members: ['M07', 'M08', 'M09', 'M10'] }, // i18n-skip
+  { id: 'RIVET', name: 'RIVET', gender: '여', featured: false, tagline: k('스트리트 록 걸그룹 4인'), members: ['F12', 'F13', 'F14', 'F15'] }, // i18n-skip
+  { id: 'NOCTIN', name: 'NOCTIN', gender: '남', featured: false, tagline: k('하이패션 시크 보이그룹 4인'), members: ['M11', 'M12', 'M13', 'M14'] }, // i18n-skip
+]);
+export const ACTIVE_IDOL_MODELS = Object.freeze(IDOL_TEAMS.flatMap(team => team.members.map(id => CASTING_MODELS.find(model => model.id === id))));
+export const ACTIVE_ROSTER_MODELS = Object.freeze([...ACTIVE_IDOL_MODELS, ...ORIGINAL_CHARACTERS]);
+export const ALL_CASTING_MODELS = Object.freeze([...CASTING_MODELS, ...ORIGINAL_CHARACTERS]);
+export const isOriginalCharacter = id => ORIGINAL_CHARACTERS.some(item => item.id === id);
+// Staff pickers (desk-propose · desk-direction) list the active roster; a project that already holds an earlier stock model
+// keeps that one model as the last option so its saved choice still reads and can be sent again.
+export const rosterWith = (...ids) => [...ACTIVE_ROSTER_MODELS, ...[...new Set(ids.filter(Boolean))].map(id => CASTING_MODELS.find(model => model.id === id)).filter(model => model && !ACTIVE_ROSTER_MODELS.includes(model))];

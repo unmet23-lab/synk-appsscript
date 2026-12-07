@@ -1,7 +1,7 @@
 import {esc,dropSrcset,aboutDay} from './api.mjs';
 import {t,k,locale,intlLocale,htmlLang} from './i18n.mjs';
 import {localeMenu,offeredLocales,LOCALE_EVENT} from './locale-menu.mjs';
-import {CASTING_MODELS} from './casting-catalog.mjs';
+import {ACTIVE_ROSTER_MODELS,IDOL_TEAMS,ORIGINAL_CHARACTERS,isOriginalCharacter} from './casting-catalog.mjs';
 import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet,hasPage,needOf,pageLinkOk} from './request-data.mjs';
 import * as reqData from './request-data.mjs';
 const trustItems=({real=false}={})=>typeof reqData.trustGuideFor==='function'?reqData.trustGuideFor({real}):[];
@@ -44,7 +44,8 @@ const ownPhoto=a=>Object.entries(a.slots).filter(([id])=>!isPersonaSlot(id)).fla
 // 맞춤 인물 칸에 올린 첫 사진: 출연하실 분의 사진이 먼저, 없으면 분위기 참고 사진. 어느 칸 사진인지도 돌려준다(스크린 밑줄이 다르다).
 const personaPhoto=a=>{for(const slot of PERSONA_SLOTS){const file=(a.slots[slot.id]?.files||[]).find(item=>item.preview&&!item.error);if(file)return {src:file.preview,identity:slot.id==='persona-identity'};}return null;};
 const sceneOf=item=>item.photos?.find(photo=>photo.kind==='scene')?.src||item.image;
-const bigScene=item=>`${ASSET}model-scene-${String(item.id).toLowerCase()}.webp`;
+// 오리지널 캐릭터(12-08)는 장면 사진이 없다 — 스튜디오 정본 그림(16:9)이 큰 칸에 선다(없는 model-scene-ip01.webp를 부르지 않는다).
+const bigScene=item=>isOriginalCharacter(item.id)?item.image:`${ASSET}model-scene-${String(item.id).toLowerCase()}.webp`;
 // 큰 칸의 장면 사진(폭 960)을 실제 화소의 1.5배 넘게 늘릴 화면(화소비가 높은 큰 화면)만 큰 판(폭 1600)을 받는다.
 // sizes = cover로 그려지는 폭 ÷ 1.47 — 브라우저는 작은 판으로 1.47배를 넘을 때 큰 판을 고른다. 넓은 창은 칸 폭((창 − min(46%,680px)) × 3/5)과
 // 창 높이 × 0.805(사진 비율) 가운데 큰 쪽, 세로 창(820px 이하 · 정사각보다 좁음)은 창 폭과 62vh × 0.805 가운데 큰 쪽.
@@ -60,7 +61,7 @@ const portraitImg=src=>{const set=sceneSet(src),shape=set?'':shotShape(src);retu
 // 가로로 넓은 넷 칸에는 잘라 넣지 않는다. 영상이 없는 모델(M03) · 움직임 줄이기 · 데이터 절약은 사진 그대로. 계속 도는 영상이라 큰 칸에 멈춤 단추를 둔다.
 export const MODEL_FILM_BASE='https://synk.im/pulse/casting/';
 export const MOVING_MODELS=Object.freeze(['M01','F01','F02','F03','M02','F04','F05','M04','F06','F07','M05','M06']);
-export const modelFilm=item=>item&&MOVING_MODELS.includes(item.id)?{src:`${MODEL_FILM_BASE}video/${item.id}-wall.mp4`,poster:`${MODEL_FILM_BASE}img/${item.id}/wall.webp`}:null;
+export const modelFilm=item=>item&&!isOriginalCharacter(item.id)&&MOVING_MODELS.includes(item.id)?{src:`${MODEL_FILM_BASE}video/${item.id}-wall.mp4`,poster:`${MODEL_FILM_BASE}img/${item.id}/wall.webp`}:null;
 const stillOnly=()=>reduced()||!!globalThis.navigator?.connection?.saveData;
 const canHover=()=>typeof matchMedia==='function'&&matchMedia('(hover:hover)').matches;
 // 계속 도는 영상(큰 칸 lead · 예시 작품 win)의 멈춤 · 재생 단추. 보이는 글은 「멈춤」 · 「재생」, 읽는 이름에는 무엇을 멈추는지까지 담는다.
@@ -93,8 +94,8 @@ const castLabel=(item,fit)=>[nameOf(item),castLine(item),fit&&t('이 업종에 �
 // 12-08 RIVET(F12~F15) · NOCTIN(M11~M14)의 context도 3:4 원본을 줄인 540 × 720이다(실측).
 const CONTEXT_WIDE=new Set(['F01','F02','F03','F04','M01','M02','M03']),CONTEXT_540=new Set(['F08','F09','F10','F11','M07','M08','M09','M10','F12','F13','F14','F15','M11','M12','M13','M14']),OWN_CONTEXT=new Set([]);
 export const CAST_SIZES='(max-width:820px) 18.3vw, (max-aspect-ratio:1/1) 18.3vw, max(14.7vw,calc(27.2vw - 185px),13.7vh)';
-export const castSet=item=>{const src=sceneOf(item),scene=sceneSet(bigScene(item));return !OWN_CONTEXT.has(item.id)&&/-context\.webp$/.test(src)&&scene?`${src} ${CONTEXT_WIDE.has(item.id)?580:CONTEXT_540.has(item.id)?540:538}w, ${scene}`:'';};
-const castImg=(item,lead)=>{const set=lead?castSet(item):'';return `<img src="${esc(sceneOf(item))}"${set?` srcset="${esc(set)}" sizes="${CAST_SIZES}"`:''}${lead?' data-cap':''} alt="" loading="lazy" decoding="async" width="538" height="720">`;};
+export const castSet=item=>{if(isOriginalCharacter(item.id))return '';const src=sceneOf(item),scene=sceneSet(bigScene(item));return !OWN_CONTEXT.has(item.id)&&/-context\.webp$/.test(src)&&scene?`${src} ${CONTEXT_WIDE.has(item.id)?580:CONTEXT_540.has(item.id)?540:538}w, ${scene}`:'';};
+const castImg=(item,lead)=>{const set=lead?castSet(item):'',char=isOriginalCharacter(item.id);return `<img${char?' class="is-char-img"':''} src="${esc(sceneOf(item))}"${set?` srcset="${esc(set)}" sizes="${CAST_SIZES}"`:''}${lead?' data-cap':''} alt="" loading="lazy" decoding="async" width="${char?1400:538}" height="${char?788:720}">`;};
 const castTile=(a,item,fit,lead=false)=>`<button type="button" class="sx-cast ${a.models.includes(item.id)?'is-on':''}" aria-pressed="${a.models.includes(item.id)?'true':'false'}" aria-label="${esc(castLabel(item,fit))}" data-do="model" data-id="${item.id}">${castImg(item,lead)}<span class="sx-cast-name sx-small">${esc(nameOf(item))}</span><i class="sx-cast-mark sx-no" aria-hidden="true">${a.models.indexOf(item.id)+1||''}</i></button>`;
 const picksOf=a=>(MODEL_PICKS[a.kind]||MODEL_PICKS.brand).map(modelOf).filter(Boolean);
 // 모델 칸에서 「추천해 주세요」 · 「사람 없이 제품만」을 골랐을 때 이름 칸 · 큰 사진 밑줄에 쓰는 말(판 4 B6).
@@ -107,14 +108,52 @@ const pickedLabel=a=>pickedName(a)?t('내 모델 · {name}',{name:pickedName(a)}
 const choiceText=a=>a.modelChoice==='ask'?{name:t('추천해 주세요'),line:t('방향 두 안과 함께 어울리는 모델을 골라 보내 드려요.'),caption:t('어울리는 모델 후보 · 담당자가 방향과 함께 추천해요')}:a.modelChoice==='none'?{name:t('사람 없이 제품만'),line:t('제품 · 손 · 공간만으로 만들어요.'),caption:t('모델 없이 만드는 광고예요')}:a.modelChoice==='custom'?{name:t('맞춤 인물'),line:t('이 광고에 맞는 인물을 새로 만들어요.'),caption:personaCaption(a)}:a.modelChoice==='persona'?{name:pickedName(a)||t('내 모델의 모델'),line:t('내 모델에서 고른 모델로 만들어요. 사진을 다시 보내지 않아도 돼요.'),caption:pickedLabel(a)}:null;
 // 그때 큰 사진 자리에는 한 사람 대신 고른 업종의 작품 그림을 둔다(B7과 같은 그림, 판 4 화면 검수 F4). 내 모델은 그 인물의 기준 얼굴.
 const choiceShot=a=>a.modelChoice==='custom'&&personaPhoto(a)?.src||a.modelChoice==='persona'&&a.personaPick?.image||kindOf(a)?.shot||FIRST_SHOT.shot;
-const wall=a=>{
-  const chosen=a.models.map(modelOf).filter(Boolean),picks=[...new Set([...chosen,...picksOf(a)])].slice(0,4),lead=chosen[0]||picks[0];
-  return `<div class="sx-casting" role="group" aria-label="${esc(t('이 광고에 어울리는 모델'))}"><figure class="sx-casting-lead" role="presentation">${portraitImg(choiceText(a)?choiceShot(a):bigScene(lead))}<video data-portrait-film muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true"></video><figcaption class="sx-small" data-portrait-name aria-hidden="true">${esc(choiceText(a)?choiceText(a).caption:`${nameOf(lead)} · ${castLine(lead)}`)}</figcaption>${holdButton('lead',false)}</figure>${picks.map(item=>castTile(a,item,!!MODEL_LINES[item.id]?.fits.includes(a.kind),true)).join('')}<button type="button" class="sx-small sx-link sx-casting-all" data-do="allmodels">${esc(t('{count}명 모두 보기',{count:CASTING_MODELS.length}))}</button></div>`;
+// 출연진 무대(12-08 3축 개편): 탭 셋(버추얼 아이돌 · 오리지널 캐릭터 · 브랜드 맞춤 제작). 예전 일반 모델 열세 명은 어디에도 서지 않는다.
+// 아이돌 탭은 큰 칸 + 대표 팀(OPALIN · SWELL), 「다른 팀 더보기」를 누르면 추가 팀(RIVET · NOCTIN)이 펼쳐진다. 캐릭터 탭은 큰 칸 + 다섯 칸,
+// 맞춤 제작 탭은 브랜드 맞춤 전속 제작 안내다. ui: {tab, more} — 화면에만 있는 값(서버로 보내지 않는다).
+const CAST_TABS=Object.freeze([{id:'idol',label:k('버추얼 아이돌')},{id:'character',label:k('오리지널 캐릭터')},{id:'custom',label:k('브랜드 맞춤 제작')}]);
+const castTabsFor=ctx=>ctx?.flags?.request?CAST_TABS:CAST_TABS.filter(item=>item.id!=='custom');
+const MORE_IDOLS=k('다른 팀 더보기 (+2팀)'),LESS_IDOLS=k('추가 팀 접기');
+// 브랜드 맞춤 전속 제작의 세 갈래와 설명(스위치 real에 따라 실제 인물 안내를 가린다).
+const CUSTOM_KINDS_VIRTUAL=Object.freeze([k('브랜드 전용 AI 모델'),k('가게 마스코트'),k('내 광고 방 보관과 시리즈 재사용')]);
+const CUSTOM_KINDS_REAL=Object.freeze([k('브랜드 전용 AI 모델'),k('가게 마스코트'),k('대표나 직원 디지털 모델')]);
+const CUSTOM_DESC_VIRTUAL=k('브랜드 전용 AI 모델과 가게 마스코트를 새로 제작해 드려요. 승인 후 내 광고 방에 저장되어 시리즈로 계속 쓸 수 있어요.');
+const CUSTOM_DESC_REAL=k('브랜드 전용 AI 모델, 가게 마스코트, 대표나 직원 디지털 모델을 새로 제작해 드려요. 승인 후 내 광고 방에 저장되어 시리즈로 계속 쓸 수 있어요.');
+const MODEL_LEAD_CUSTOM=k('버추얼 아이돌, 오리지널 캐릭터 5종, 브랜드 맞춤 전속 제작 가운데 고르실 수 있어요. 출연진은 두 명까지 함께 고를 수 있어요.');
+const MODEL_LEAD_ROSTER=k('버추얼 아이돌과 오리지널 캐릭터 5종 가운데 고르실 수 있어요. 출연진은 두 명까지 함께 고를 수 있어요.');
+const fitOf=(a,item)=>!!MODEL_LINES[item.id]?.fits.includes(a.kind);
+const extraTeamOn=a=>IDOL_TEAMS.some(team=>!team.featured&&team.members.some(id=>a.models.includes(id)));
+export const castTabOf=(a,ctx={})=>a.modelChoice==='custom'&&ctx?.flags?.request!==false?'custom':isOriginalCharacter(a.models[0])?'character':'idol';
+// 큰 칸에 먼저 서는 사람: 고른 사람이 이 탭에 있으면 그 사람, 아니면 업종 추천 넷 가운데 이 탭의 첫 사람, 없으면 탭의 첫 사람.
+const leadOf=(a,tab)=>{const inTab=item=>!!item&&(tab==='character')===isOriginalCharacter(item.id);return a.models.map(modelOf).find(inTab)||picksOf(a).find(inTab)||(tab==='character'?ORIGINAL_CHARACTERS[0]:modelOf(IDOL_TEAMS[0].members[0]));};
+const tabChoice=(a,tab)=>a.modelChoice==='custom'&&tab!=='custom'?null:choiceText(a);
+const castLead=(a,lead,tab='idol')=>{const c=tabChoice(a,tab);return `<figure class="sx-casting-lead" role="presentation">${portraitImg(c?choiceShot(a):bigScene(lead))}<video data-portrait-film muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true"></video><figcaption class="sx-small" data-portrait-name aria-hidden="true">${esc(c?c.caption:`${nameOf(lead)} · ${castLine(lead)}`)}</figcaption>${holdButton('lead',false)}</figure>`;};
+const castTeam=(a,team)=>`<div class="sx-cast-team" role="group" aria-label="${esc(team.name)}"><p class="sx-cast-team-head"><b>${esc(team.name)}</b><span class="sx-small">${esc(t(team.tagline))}</span></p><div class="sx-cast-row">${team.members.map(modelOf).filter(Boolean).map(item=>castTile(a,item,fitOf(a,item))).join('')}</div></div>`;
+const castTabs=(tab,ctx={})=>`<div class="sx-cast-tabs" role="tablist" aria-label="${esc(t('광고에 나올 출연진'))}">${castTabsFor(ctx).map(item=>`<button type="button" role="tab" id="cast-tab-${item.id}" aria-controls="cast-panel" aria-selected="${tab===item.id?'true':'false'}" tabindex="${tab===item.id?'0':'-1'}" data-do="casttab" data-id="${item.id}">${esc(t(item.label))}</button>`).join('')}</div>`;
+const idolBoard=(a,more)=>{
+  const lead=leadOf(a,'idol');
+  return `<div class="sx-casting is-roster is-idols" id="cast-panel" role="tabpanel" aria-labelledby="cast-tab-idol">${castLead(a,lead,'idol')}<div class="sx-cast-list">`+
+    `<p class="sx-cast-group sx-small">${esc(t('대표 팀'))}</p>${IDOL_TEAMS.filter(team=>team.featured).map(team=>castTeam(a,team)).join('')}`+
+    `<button type="button" class="sx-small sx-link sx-cast-more" data-do="moreidols" aria-expanded="${more?'true':'false'}" aria-controls="cast-more-teams">${esc(t(more?LESS_IDOLS:MORE_IDOLS))}</button>`+
+    `<div class="sx-cast-extra" id="cast-more-teams" data-cast-extra${more?'':' hidden'}><p class="sx-cast-group sx-small">${esc(t('추가 팀'))}</p>${IDOL_TEAMS.filter(team=>!team.featured).map(team=>castTeam(a,team)).join('')}</div></div></div>`;
 };
-const allWall=a=>{
-  const fit=item=>!!MODEL_LINES[item.id]?.fits.includes(a.kind);
-  return `<div class="sx-wall" role="group" aria-label="${esc(t('모델 {count}명',{count:CASTING_MODELS.length}))}">${[...CASTING_MODELS.filter(fit),...CASTING_MODELS.filter(item=>!fit(item))].map(item=>castTile(a,item,fit(item))).join('')}<button type="button" class="sx-small sx-link sx-wall-close" data-do="allmodels">${esc(t('넷만 보기'))}</button></div>`;
+const charBoard=a=>{
+  const lead=leadOf(a,'character');
+  return `<div class="sx-casting is-roster is-chars" id="cast-panel" role="tabpanel" aria-labelledby="cast-tab-character">${castLead(a,lead,'character')}<div class="sx-cast-list"><p class="sx-cast-group sx-small">${esc(t('오리지널 캐릭터 5종'))}</p><div class="sx-cast-row is-chars">${ORIGINAL_CHARACTERS.map(item=>castTile(a,item,fitOf(a,item))).join('')}</div></div></div>`;
 };
+// 맞춤 제작 탭: 스위치 personaRequest가 켜졌을 때만 탭이 보이고, real 스위치에 따라 실제 인물 문구를 가린다.
+const customBoard=(a,ctx={})=>{
+  const on=a.modelChoice==='custom',real=!!ctx.flags?.real,kinds=real?CUSTOM_KINDS_REAL:CUSTOM_KINDS_VIRTUAL,desc=real?CUSTOM_DESC_REAL:CUSTOM_DESC_VIRTUAL;
+  return `<div class="sx-cast-custom" id="cast-panel" role="tabpanel" aria-labelledby="cast-tab-custom"><div class="sx-cast-custom-card${on?' is-on':''}"><span class="sx-cast-custom-badge">${esc(on?t('브랜드 맞춤 전속 제작 선택됨'):t('전속 제작'))}</span><h2 class="sx-cast-custom-title">${esc(t('우리 브랜드만의 전속 모델이나 마스코트가 필요하신가요?'))}</h2><p class="sx-cast-custom-text">${esc(t(desc))}</p>`+
+    `<ol class="sx-cast-custom-kinds">${kinds.map((label,i)=>`<li><span class="sx-no">${String(i+1).padStart(2,'0')}</span><b>${esc(t(label))}</b></li>`).join('')}</ol>`+
+    `${ctx.flags?.request?`<button type="button" class="sx-cast-custom-go${on?' is-on':''}" aria-pressed="${on?'true':'false'}" data-do="modelchoice" data-id="custom"><span>${esc(t('브랜드 맞춤 전속 제작 신청'))}</span>${arrow}</button>`:''}</div></div>`;
+};
+const castStage=(a,ui,ctx={})=>{
+  const tabs=castTabsFor(ctx),tab=tabs.some(item=>item.id===ui.tab)?ui.tab:'idol';
+  return `<div class="sx-cast-stage" data-cast-tab="${tab}">${castTabs(tab,ctx)}${tab==='custom'?customBoard(a,ctx):tab==='character'?charBoard(a):idolBoard(a,ui.more)}</div>`;
+};
+// 의뢰서 왼쪽 판의 브랜드 맞춤 전속 제작 카드(맞춤 인물 스위치가 켜졌을 때만): 누르면 고르고, 다시 누르면 푼다.
+const customAppeal=(a,ctx={})=>{const on=a.modelChoice==='custom',desc=ctx.flags?.real?CUSTOM_DESC_REAL:CUSTOM_DESC_VIRTUAL;return `<div class="sx-custom-appeal${on?' is-on':''}" data-custom-appeal data-in><span class="sx-custom-appeal-badge" data-custom-badge>${esc(on?t('브랜드 맞춤 전속 제작 선택됨'):t('전속 제작'))}</span><b class="sx-custom-appeal-title">${esc(t('우리 브랜드만의 전속 모델이나 마스코트가 필요하신가요?'))}</b><p class="sx-small">${esc(t(desc))}</p><button type="button" class="sx-custom-appeal-go${on?' is-on':''}" aria-pressed="${on?'true':'false'}" data-do="modelchoice" data-id="custom">${esc(t('브랜드 맞춤 전속 제작 신청'))}</button></div>`;};
 // 안내 · 메일 언어(허락 언어가 둘 이상일 때만 — 하나면 칸도 값도 없다). 언어 이름은 그 언어로 쓴다. 고르기 전의 값(지금 화면 언어)은 mount가 채운다.
 const contactLocaleView=a=>{
   const list=offeredLocales();if(list.length<2)return '';
@@ -277,8 +316,8 @@ const views={
   },
   // ctx(판 3): {flags:{request,real} — 서버가 허락한 맞춤 인물 스위치, photos — 인물 사진을 받는 길(공개 의뢰서)}. 스위치가 꺼져 있으면 판 3 전과 같은 화면이다.
   model(a,step,i,n,ctx={}){
-    return ask(step,i,n,t('누가 나올까요?'),t('이름과 얼굴이 정해진 AI 모델 {count}명이에요. 다음 편도 같은 모델로 이어 가요. 두 명까지 고르실 수 있어요.',{count:CASTING_MODELS.length}),
-      `<div class="sx-chips" data-in role="group" aria-label="${esc(t('모델을 어떻게 정할지'))}">${a.modelChoice==='persona'?chip(pickedLabel(a),true,'data-do="modelchoice" data-id="persona"'):''}${chip(t('추천해 주세요'),a.modelChoice==='ask','data-do="modelchoice" data-id="ask"')}${chip(t('사람 없이 제품만'),a.modelChoice==='none','data-do="modelchoice" data-id="none"')}${ctx.flags?.request?chip(t('맞춤 인물 요청하기'),a.modelChoice==='custom','data-do="modelchoice" data-id="custom"'):''}</div>`+
+    return ask(step,i,n,t('누가 나올까요?'),t(ctx.flags?.request?MODEL_LEAD_CUSTOM:MODEL_LEAD_ROSTER),
+      `${ctx.flags?.request?customAppeal(a,ctx):''}<div class="sx-chips" data-in role="group" aria-label="${esc(t('모델을 어떻게 정할지'))}">${a.modelChoice==='persona'?chip(pickedLabel(a),true,'data-do="modelchoice" data-id="persona"'):''}${chip(t('추천해 주세요'),a.modelChoice==='ask','data-do="modelchoice" data-id="ask"')}${chip(t('사람 없이 제품만'),a.modelChoice==='none','data-do="modelchoice" data-id="none"')}</div>`+
       modelDetail(a,ctx));
   },
   who(a,step,i,n,ctx={}){
@@ -301,11 +340,13 @@ const views={
 };
 // 시험이 단계 화면을 그려 보는 창(읽기 전용). 앱은 쓰지 않는다.
 export const stepView=(id,...args)=>views[id](...args);
+// 시험이 출연진 무대(탭 셋)를 그려 보는 창(읽기 전용). ui: {tab:'idol' | 'character' | 'custom', more}.
+export const castStageView=(a,ui,ctx={})=>castStage(a,ui,ctx);
 // 모델 칸 아래: 고른 사람 · 고른 길(추천 · 사람 없이)의 설명. 맞춤 인물을 고르면 그 자리가 요청 칸으로 바뀐다(판 3).
 function modelDetail(a,ctx={}){
   if(a.modelChoice==='custom'&&ctx.flags?.request)return personaBlock(a,ctx);
-  const first=modelOf(a.models[0])||picksOf(a)[0]||CASTING_MODELS[2];
-  return choiceText(a)?`<div class="sx-q-who" data-in><b class="sx-serif" data-cast-name>${esc(choiceText(a).name)}</b><span class="sx-body" data-cast-line>${esc(choiceText(a).line)}</span><small class="sx-small" data-cast-desc></small></div>`:`<div class="sx-q-who" data-in><b class="sx-serif" data-cast-name>${esc(nameOf(first))}</b><span class="sx-body" data-cast-line>${esc(MODEL_LINES[first.id]?.line?t(MODEL_LINES[first.id].line):'')}</span><small class="sx-small" data-cast-desc>${esc(t(first.description))}</small></div>`;
+  const first=modelOf(a.models[0])||picksOf(a)[0]||ACTIVE_ROSTER_MODELS[0];
+  return choiceText(a)?`<div class="sx-q-who" data-in><b class="sx-serif" data-cast-name>${esc(choiceText(a).name)}</b><span class="sx-body" data-cast-line>${esc(choiceText(a).line)}</span><small class="sx-small" data-cast-desc></small></div>`:`<div class="sx-q-who" data-in><b class="sx-serif" data-cast-name>${esc(nameOf(first))}</b><span class="sx-body" data-cast-line>${esc(MODEL_LINES[first.id]?.line?t(MODEL_LINES[first.id].line):'')}</span><small class="sx-small" data-cast-desc>${isOriginalCharacter(first.id)?'':esc(t(first.description))}</small></div>`;
 }
 // 맞춤 인물 요청(판 3): 인물 종류(실제 인물은 personaReal일 때만) · 원하는 인상 · 쓰임 · 이번만/다음에도 · 사진 칸(공개 의뢰서만) · 사진 쓰임 · 비용이 생기는 때.
 // 국적 · 신체 치수 · 학습 설정은 묻지 않는다(기획 4절). 사진 몇 장으로 같은 얼굴을 약속하지 않는다(칸 설명). 출연하실 분의 사진 칸은 실제 인물일 때만(또는 이미 올린 사진이 있을 때 — 지울 수 있게) 연다.
@@ -396,8 +437,11 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   a.personaPick=a.modelChoice==='persona'?backend.personaPick||null:null;
   if(ctx.flags.request&&a.personaRequest.kind==='real'&&!ctx.flags.real)a.personaRequest.kind='virtual';
   // 세 막(11-26): 모델 단계는 내 모델 · 맞춤 인물로 들어온 의뢰서만 보인다(11-25 결정). 옛 단계 이름으로 저장된 초안은 새 단계에서 연다.
-  const steps=STEPS.filter(item=>item.id!=='model'||a.modelChoice==='persona'||a.modelChoice==='custom'),hasModel=steps.some(item=>item.id==='model');
-  let index=Math.max(0,steps.findIndex(step=>step.id===(OLD_STEPS[backend.step]||backend.step)));
+  // 12-08: 첫 화면 「맞춤 전속 제작으로 의뢰하기」로 열면(backend.customExclusive) 출연진 단계를 세우고, 스위치가 켜져 있으면 브랜드 맞춤 전속 제작을 고른 채 시작한다(쓰던 고름이 있으면 그대로).
+  if(backend.customExclusive&&ctx.flags.request&&!a.modelChoice&&!a.models.length)a.modelChoice='custom';
+  const savedStep=OLD_STEPS[backend.step]||backend.step;
+  const steps=STEPS.filter(item=>item.id!=='model'||a.modelChoice==='persona'||a.modelChoice==='custom'||(Array.isArray(a.models)&&a.models.length>0)||savedStep==='model'||!!backend.customExclusive),hasModel=steps.some(item=>item.id==='model');
+  let index=Math.max(0,steps.findIndex(step=>step.id===savedStep));
   // 제작 자리 한 줄은 이번에 열어 처음 서는 단계에 — 쓰던 의뢰서는 저장된 단계에서 열린다(6-B 화면 최종 검수 F2).
   const seatAt=index;
   let busy=false,saveTimer=0,saving=null,saveAgain=false,sent=null,closed=false;
@@ -505,10 +549,11 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     [...mon.children].forEach(child=>play(child,[{opacity:0},{opacity:1}],{duration:520}));
     return old;
   }
-  let allModels=false;
+  // 출연진 무대의 탭 · 추가 팀 펼침(화면에만). 단계를 다시 열면 고른 것에 맞는 탭에서, 추가 팀 사람을 골랐으면 펼친 채 선다.
+  let castTab=castTabOf(a,ctx),moreIdols=extraTeamOn(a);
   function renderMonitor(id){
-    if(id!=='model')allModels=false;
-    if(id==='model'){monSwap(allModels?allWall(a):wall(a));if(!allModels&&!choiceText(a))leadFilm(modelOf(a.models[0])||picksOf(a)[0]);stage();return;}
+    if(id!=='model'){castTab=castTabOf(a,ctx);moreIdols=extraTeamOn(a);}
+    if(id==='model'){monSwap(castStage(a,{tab:castTab,more:moreIdols},ctx));if(castTab!=='custom'&&!tabChoice(a,castTab))leadFilm(leadOf(a,castTab));stage();return;}
     monSwap('');stage();
   }
   function stage(){skyDate();}
@@ -601,10 +646,12 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     filmhold(el){const lead=el.dataset.hold==='lead',film=$(lead?'[data-portrait-film]':'[data-win-film]');if(!film)return;if(lead)filmHeld=!film.paused;if(film.paused)film.play().catch(()=>{});else film.pause();},
     notice(el){a.notice=a.notice===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="notice"]').forEach(item=>setChip(item,item.dataset.id===a.notice));const more=$('[data-notice-more]');if(more){more.innerHTML=noticeMore(a);if(more.firstElementChild)rise(more,{y:6});}updateNoticeLine();saved();},
     refpoint(el){const ref=a.refs[0];toggleIn(ref.points,el.dataset.id);setChip(el,ref.points.includes(el.dataset.id));saved();},
-    allmodels(){allModels=!allModels;renderMonitor('model');$('.sx-cast')?.focus({preventScroll:true});},
-    model(el){toggleIn(a.models,el.dataset.id,2);a.modelChoice='';dropPick();swapDetail();host.querySelectorAll('[data-do="model"]').forEach(item=>{const on=a.models.includes(item.dataset.id);item.classList.toggle('is-on',on);item.setAttribute('aria-pressed',on?'true':'false');const mark=item.querySelector('.sx-cast-mark');if(mark)mark.textContent=on?String(a.models.indexOf(item.dataset.id)+1):'';});form.querySelectorAll('[data-do="modelchoice"]').forEach(item=>setChip(item,false));showModel(el.dataset.id);renderSlate();saved();},
+    // 출연진 탭(12-08): 탭 이동은 둘러보기 전용이라 기존 선택(내 모델 · 아이돌 · 캐릭터)을 건드리지 않는다. 아직 아무것도 안 골랐으면 왼쪽 소개도 새 탭 대표에 맞춘다.
+    casttab(el){const id=el.dataset.id;if(!castTabsFor(ctx).some(item=>item.id===id))return;castTab=id;renderMonitor('model');if(!choiceText(a)&&!a.models.length&&id!=='custom')showModel(leadOf(a,id)?.id);$(`[data-do="casttab"][data-id="${id}"]`)?.focus({preventScroll:true});},
+    moreidols(el){moreIdols=!moreIdols;const box=$('[data-cast-extra]');if(box)box.hidden=!moreIdols;el.setAttribute('aria-expanded',moreIdols?'true':'false');el.textContent=t(moreIdols?LESS_IDOLS:MORE_IDOLS);if(moreIdols&&box)rise(box,{y:6});},
+    model(el){toggleIn(a.models,el.dataset.id,2);a.modelChoice='';dropPick();swapDetail();if(isOriginalCharacter(a.models[0]))a.hair=a.outfit='';syncAppeal();host.querySelectorAll('[data-do="model"]').forEach(item=>{const on=a.models.includes(item.dataset.id);item.classList.toggle('is-on',on);item.setAttribute('aria-pressed',on?'true':'false');const mark=item.querySelector('.sx-cast-mark');if(mark)mark.textContent=on?String(a.models.indexOf(item.dataset.id)+1):'';});form.querySelectorAll('[data-do="modelchoice"]').forEach(item=>setChip(item,false));showModel(el.dataset.id);renderSlate();saved();},
     // 붙인 「내 모델」 칩은 다시 눌러도 꺼지지 않는다 — 끄면 붙임이 풀려 의뢰서 안에서는 되돌릴 길이 없다(판 4 화면 최종 검수 F1). 다른 칩 · 모델을 고를 때만 푼다.
-    modelchoice(el){if(el.dataset.id==='persona'&&a.modelChoice==='persona')return;a.modelChoice=a.modelChoice===el.dataset.id?'':el.dataset.id;a.models=[];if(a.modelChoice!=='persona')dropPick();if(a.modelChoice==='none'&&a.voice==='model')a.voice='';host.querySelectorAll('[data-do="model"]').forEach(item=>{item.classList.remove('is-on');item.setAttribute('aria-pressed','false');item.querySelector('.sx-cast-mark').textContent='';});form.querySelectorAll('[data-do="modelchoice"]').forEach(item=>setChip(item,item.dataset.id===a.modelChoice));swapDetail();showChoice();renderSlate();saved();},
+    modelchoice(el){if(el.dataset.id==='persona'&&a.modelChoice==='persona')return;a.modelChoice=a.modelChoice===el.dataset.id?'':el.dataset.id;a.models=[];if(a.modelChoice!=='persona')dropPick();if(a.modelChoice==='none'&&a.voice==='model')a.voice='';host.querySelectorAll('[data-do="model"]').forEach(item=>{item.classList.remove('is-on');item.setAttribute('aria-pressed','false');item.querySelector('.sx-cast-mark').textContent='';});syncChoice();swapDetail();if(a.modelChoice==='custom'||castTab==='custom'){if(a.modelChoice==='custom'&&ctx.flags.request)castTab='custom';renderMonitor('model');}showChoice();renderSlate();saved();},
     // 맞춤 인물 요청 칸(판 3). 종류를 바꾸면 묻는 칸이 달라져 그 칸만 다시 그리고 누른 단추에 초점을 둔다.
     personakind(el){a.personaRequest.kind=el.dataset.id;redrawPersona(`[data-do="personakind"][data-id="${el.dataset.id}"]`);showChoice();saved();},
     personarelation(el){pickPersona('relation','personarelation',el);},
@@ -640,6 +687,9 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 칸 찾기: 업종 준비물 칸, 또는 맞춤 인물 사진 칸(판 3).
   const slotOf=id=>slotsFor(a.kind).find(item=>item.id===id)||PERSONA_SLOTS.find(item=>item.id===id);
   // 내 모델 인물을 풀면(다른 모델 · 다른 길을 고르면) 그 칩을 뺀다 — 저장하면 서버가 붙임을 지우므로 이 화면에서 다시 고를 수 없다. 다시 쓰려면 내 모델에서 다시 고른다(설계 5-4).
+  // 브랜드 맞춤 전속 제작 카드(왼쪽 판 · 맞춤 제작 탭)의 고름 표시: 배지 글과 단추의 눌림을 지금 고름에 맞춘다.
+  function syncAppeal(){const on=a.modelChoice==='custom';host.querySelectorAll('[data-custom-appeal]').forEach(box=>{box.classList.toggle('is-on',on);const badge=box.querySelector('[data-custom-badge]');if(badge)badge.textContent=on?t('브랜드 맞춤 전속 제작 선택됨'):t('전속 제작');});host.querySelectorAll('.sx-custom-appeal-go,.sx-cast-custom-go').forEach(item=>{item.classList.toggle('is-on',on);item.setAttribute('aria-pressed',on?'true':'false');});}
+  function syncChoice(){host.querySelectorAll('[data-do="modelchoice"]').forEach(item=>setChip(item,item.dataset.id===a.modelChoice));syncAppeal();}
   function dropPick(){if(!a.personaPick&&!form.querySelector('[data-do="modelchoice"][data-id="persona"]'))return;a.personaPick=null;form.querySelector('[data-do="modelchoice"][data-id="persona"]')?.remove();}
   // 모델 칸 아래 설명 ↔ 맞춤 인물 요청 칸을 그 자리에서 바꾼다(단계를 다시 그리지 않아 읽던 자리 · 초점이 그대로다). 같은 종류면 그대로 둔다.
   function swapDetail(){
@@ -654,8 +704,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   }
   function pickPersona(key,group,el){const p=a.personaRequest;p[key]=p[key]===el.dataset.id?'':el.dataset.id;form.querySelectorAll(`[data-do="${group}"]`).forEach(item=>setChip(item,item.dataset.id===p[key]));saved();}
   // 판 4 B6: 「추천해 주세요」 · 「사람 없이」를 고르면 하린 같은 한 사람의 이름 · 큰 사진을 남기지 않는다. 고른 것을 풀면 첫 후보로 돌아간다.
-  function showChoice(){const text=choiceText(a);if(!text){const first=a.models[0]||picksOf(a)[0]?.id;if(first)showModel(first);return;}leadFilm(null);const name=$('[data-cast-name]');if(name){name.textContent=text.name;$('[data-cast-line]').textContent=text.line;$('[data-cast-desc]').textContent='';}const lead=$('[data-portrait-name]');if(lead)lead.textContent=text.caption;crossfade($('[data-portrait]'),choiceShot(a),sceneSet(choiceShot(a)));}
-  function showModel(id){const item=modelOf(id);if(!item)return;crossfade($('[data-portrait]'),bigScene(item),sceneSet(bigScene(item)));leadFilm(item);const lead=$('[data-portrait-name]');if(lead)lead.textContent=`${nameOf(item)} · ${castLine(item)}`;const name=$('[data-cast-name]');if(name){name.textContent=nameOf(item);$('[data-cast-line]').textContent=MODEL_LINES[id]?.line?t(MODEL_LINES[id].line):'';$('[data-cast-desc]').textContent=t(item.description);}}
+  function showChoice(){const text=choiceText(a);if(!text){const first=leadOf(a,castTab)?.id;if(first)showModel(first);return;}const name=$('[data-cast-name]');if(name){name.textContent=text.name;$('[data-cast-line]').textContent=text.line;$('[data-cast-desc]').textContent='';}const leadChoice=tabChoice(a,castTab);if(!leadChoice){const item=leadOf(a,castTab);if(item){crossfade($('[data-portrait]'),bigScene(item),sceneSet(bigScene(item)));leadFilm(item);const lead=$('[data-portrait-name]');if(lead)lead.textContent=`${nameOf(item)} · ${castLine(item)}`;}return;}leadFilm(null);const lead=$('[data-portrait-name]');if(lead)lead.textContent=leadChoice.caption;crossfade($('[data-portrait]'),choiceShot(a),sceneSet(choiceShot(a)));}
+  function showModel(id){const item=modelOf(id);if(!item)return;crossfade($('[data-portrait]'),bigScene(item),sceneSet(bigScene(item)));leadFilm(item);const lead=$('[data-portrait-name]');if(lead)lead.textContent=`${nameOf(item)} · ${castLine(item)}`;const name=$('[data-cast-name]');if(name){name.textContent=nameOf(item);$('[data-cast-line]').textContent=MODEL_LINES[id]?.line?t(MODEL_LINES[id].line):'';$('[data-cast-desc]').textContent=isOriginalCharacter(id)?'':t(item.description);}}
   // 큰 칸의 4초. 첫 장면 포스터를 받은 뒤에 영상 칸이 사진(장면)을 덮는다(has-film) — 그 전에 덮으면 검정 칸이 먼저 보인다.
   // 못 받으면(error) 사진으로 돌아가고, 자동 재생이 막히거나 손님이 멈춰 두었으면(filmHeld) 첫 장면에 선다.
   // 사람을 바꿀 때는 지금 영상을 먼저 걷고(0.32초) 새 것을 건다. 넷을 빠르게 훑으면 마지막 사람 것만 받는다.
@@ -821,6 +871,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const leaveCast=event=>{if(!event.target.closest?.('.sx-cast')||event.relatedTarget?.closest?.('.sx-cast'))return;clearTimeout(castBack);if(!choiceText(a)&&!a.models.length)return;castBack=setTimeout(()=>{if(host.isConnected)showChoice();},160);};
   host.addEventListener('mouseover',previewCast);host.addEventListener('focusin',previewCast);
   host.addEventListener('mouseout',leaveCast);host.addEventListener('focusout',leaveCast);
+  // 출연진 탭은 화살표 · Home · End로 옮긴다(탭 목록의 키 규칙). 옮긴 탭을 누른 것과 같다.
+  host.addEventListener('keydown',event=>{const tab=event.target.closest?.('[data-do="casttab"]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const list=[...host.querySelectorAll('[data-do="casttab"]')],at=list.indexOf(tab),next=event.key==='Home'?list[0]:event.key==='End'?list.at(-1):list[(at+(event.key==='ArrowRight'?1:-1)+list.length)%list.length];next?.click();});
   host.addEventListener('mouseover',event=>{const tile=event.target.closest?.('.sx-wall .sx-cast');if(!tile||tile.contains(event.relatedTarget))return;clearTimeout(tileTimer);tileTimer=setTimeout(()=>startTile(tile),150);});
   host.addEventListener('mouseout',event=>{const tile=event.target.closest?.('.sx-wall .sx-cast');if(!tile||tile.contains(event.relatedTarget))return;clearTimeout(tileTimer);tile.querySelectorAll('video').forEach(stopTile);});
   // 영상을 못 받으면 사진으로 돌아간다. 미디어 이벤트는 거품이 없어 붙잡기 단계로 듣는다.

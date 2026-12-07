@@ -6,7 +6,7 @@ import {emptyAnswers,answersFromServer,answersForServer,briefRows,price,SLOTS,KI
 import {publicBackend} from './public/pulse-app/request-backend.mjs';
 import {roomRail} from './public/pulse-app/film-views.mjs';
 import {roomState,roomStage,roomModel,draftModel,deskChecks,deskModel,usesRoom,ROOM_COPY,ROOM_STAGES} from './public/pulse-app/room-view.mjs';
-import {CASTING_MODELS} from './public/pulse-app/casting-catalog.mjs';
+import {CASTING_MODELS,ACTIVE_ROSTER_MODELS} from './public/pulse-app/casting-catalog.mjs';
 import {projectView,welcome,dialogContent,picker,headerCrumb,header} from './public/pulse-app/views.mjs';
 import {deskView} from './public/pulse-app/desk-view.mjs';
 import {deskQueue} from './public/pulse-app/room-view.mjs';
@@ -284,7 +284,7 @@ test('the room asks only what is open and offers the extra work staff requested'
   const html=projectView(roomState2(r));
   assert.match(html,/data-form="ask" data-id="a"/);assert.match(html,/끝 화면에 얹어요/);assert.match(html,/「받은 것」에 답했어요/,'an answered ask is a line in the journal');
   const model=projectView(roomState2(request({modelProposal:{modelId:'M06',status:'open',note:'잘 어울려요'}})));
-  assert.match(model,/이 모델로 갈까요/);assert.match(model,/data-room-do="model-accept"/);assert.match(model,/data-hall-key="models:M06:[^"]*"/);assert.match(model,/data-hall-id="F01"/);assert.match(model,/영상 전 확인/);
+  assert.match(model,/이 모델로 갈까요/);assert.match(model,/data-room-do="model-accept"/);assert.match(model,/data-hall-key="models:M06:[^"]*"/);assert.match(model,/data-hall-id="F08"/);assert.match(model,/data-hall-id="IP01"/);assert.doesNotMatch(model,/data-hall-id="F01"/);assert.match(model,/영상 전 확인/);
   const kickoff=projectView(roomState2(request(),{kickoff:{enabled:true,status:'waiting'}}));
   // 판 3: 준비 자료 · 바뀐 내용 · 납품 규격은 탭을 옮기지 않고 방 아래 준비 칸으로.
   assert.match(kickoff,/제작 전에 준비할 자료가 있어요/);assert.match(kickoff,/data-room-do="paper" data-paper="kickoff"/);assert.doesNotMatch(kickoff,/data-tab="strategy"/);
@@ -312,7 +312,9 @@ test('the desk shows staff what to do at each stage and never reaches the custom
   assert.match(headerCrumb({project:project(request())}),/crumb-no/);
 });
 test('staff and customer dialogs for the request flow are complete',()=>{
-  assert.match(dialogContent('recast'),/data-form="recast"/);assert.equal(dialogContent('recast').split('name="modelId"').length-1,CASTING_MODELS.length);
+  // 12-08 3축 개편: 고객의 「다른 모델로 바꾸기」는 버추얼 아이돌 16명 + 오리지널 캐릭터 5종(21)만 — 예전 일반 모델은 내놓지 않는다.
+  assert.match(dialogContent('recast'),/data-form="recast"/);assert.equal(dialogContent('recast').split('name="modelId"').length-1,ACTIVE_ROSTER_MODELS.length);assert.equal(ACTIVE_ROSTER_MODELS.length,21);
+  for(const id of ['M01','F01','F07','M06'])assert.doesNotMatch(dialogContent('recast'),new RegExp(`value="${id}"`),id);
   assert.match(dialogContent('desk-ask',{suggested:'로고 파일'}),/로고 파일/);
   const propose=dialogContent('desk-propose',{kind:'food',modelId:'M06'});assert.match(propose,/value="M06" selected/);assert.match(propose,/이 업종에 맞음/);
   assert.match(dialogContent('desk-send',{count:2,kind:'images',oneLine:'한 문장'}),/data-form="desk-send"/);
@@ -373,4 +375,64 @@ test('the app hands the customer answers to the two staff dialogs (boldness to t
   assert.match(line('desk-direction'),/a=r\.answers\|\|\{\}/);
   assert.ok(line('desk-direction').includes("openDialog('desk-direction',{...trOf(),bold:a.bold||'',"),'the direction dialog gets the boldness answer');
   assert.ok(line('desk-send').includes("...(st.request?.answers?{notice:st.request.answers.notice||'',noticeText:st.request.answers.noticeText||''}:{})});return;}"),'the send dialog gets the notice answers, and nothing when the project has no request');
+});
+
+// 화면 최종 검수(pulse-roster3axis-fe-20261208) F2 · F5: mountRequestFlow를 최소 DOM 대역으로 실제로 돌린다(외부 패키지 없음).
+function flowNode(extra={}){
+  const listeners=new Map(),attrs=new Map(),classes=new Set();
+  const node={dataset:{},style:{setProperty(){},removeProperty(){}},hidden:false,open:false,innerHTML:'',textContent:'',value:'',offsetHeight:0,clientHeight:0,scrollTop:0,children:[],
+    classList:{add:(...a)=>a.forEach(c=>classes.add(c)),remove:(...a)=>a.forEach(c=>classes.delete(c)),toggle:(c,on)=>on===undefined?(classes.has(c)?classes.delete(c):classes.add(c)):on?classes.add(c):classes.delete(c),contains:c=>classes.has(c)},
+    setAttribute(k,v){attrs.set(k,String(v));},getAttribute(k){return attrs.has(k)?attrs.get(k):null;},removeAttribute(k){attrs.delete(k);},hasAttribute(k){return attrs.has(k);},toggleAttribute(){},
+    addEventListener(type,fn){(listeners.get(type)||listeners.set(type,[]).get(type)).push(fn);},removeEventListener(type,fn){const list=listeners.get(type);if(list&&list.includes(fn))list.splice(list.indexOf(fn),1);},
+    dispatchEvent(event){if(!('target' in event))event.target=node;for(const fn of [...(listeners.get(event.type)||[])])fn(event);return true;},
+    querySelector(){return null;},querySelectorAll(){return [];},closest(){return null;},matches(){return false;},focus(){},scrollIntoView(){},insertAdjacentHTML(){},remove(){},
+    ...extra};
+  return node;
+}
+async function withFlow(run){
+  const keys=['document','addEventListener','removeEventListener','matchMedia','history','Image'],prev=Object.fromEntries(keys.map(key=>[key,globalThis[key]]));
+  globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};globalThis.matchMedia=()=>({matches:false});globalThis.history={state:{},pushState(){}};
+  globalThis.Image=class{decode(){return Promise.resolve();}};
+  globalThis.document={documentElement:flowNode(),readyState:'complete',hidden:false,activeElement:null,querySelector:()=>null,createElement:()=>{const key=flowNode(),value=flowNode();return flowNode({querySelector:q=>q==='.v'?value:q==='.k'?key:null});}};
+  const {mountRequestFlow}=await import('./public/pulse-app/request-flow.mjs');
+  const mount=(answers,backend={})=>{
+    const named={},rows=[];
+    const form=flowNode({querySelector:q=>q==='[data-title]'?flowNode():null}),mon=flowNode(),lines=flowNode({append:el=>rows.push(el),querySelectorAll:q=>q==='[data-k]'?rows:[]});
+    const fixed={'[data-ask]':form,'[data-mon]':mon,'[data-lines]':lines};
+    // 영상 칸은 없는 것으로 둔다(leadFilm은 칸이 없으면 그냥 돌아간다).
+    const host=flowNode({querySelector:q=>q==='[data-portrait-film]'?null:fixed[q]||(named[q]??=flowNode()),querySelectorAll:()=>[]});
+    const root=flowNode({querySelector:q=>q==='.sx-q'?host:null});
+    const flow=mountRequestFlow(root,{backend:{answers,save(){return Promise.resolve();},...backend}});
+    const click=(what,id)=>host.dispatchEvent({type:'click',target:{closest:q=>q==='[data-do]'?{dataset:{do:what,id}}:null}});
+    const slate=()=>Object.fromEntries(rows.map(el=>[el.dataset.k,el.querySelector('.v').dataset.v]));
+    return {flow,host,form,mon,named,click,slate};
+  };
+  try{await run(mount);}finally{for(const key of keys){if(prev[key]===undefined)delete globalThis[key];else globalThis[key]=prev[key];}}
+}
+
+test('F2: a saved draft that picked an original character on the cast step reopens on that step and keeps the model line',async()=>{
+  await withFlow(async mount=>{
+    const {flow,host,mon,slate}=mount({...emptyAnswers(),kind:'food',models:['IP03'],modelChoice:''},{step:'model',customExclusive:false});
+    assert.equal(host.dataset.step,'model','the cast step stays in the flow and the draft opens on it');
+    assert.match(mon.innerHTML,/<button type="button" class="sx-cast is-on" aria-pressed="true"[^>]*data-do="model" data-id="IP03">/,'IP03 stays picked on the board');
+    assert.equal(slate()['모델'],'네로','the confirm sheet keeps the model line');
+    flow.unmount?.();
+  });
+});
+
+test('F5: with brand custom picked, the idol and character tabs show their own lead in the big picture, not the custom caption',async()=>{
+  await withFlow(async mount=>{
+    const {flow,host,mon,named,click}=mount({...emptyAnswers(),kind:'food',models:[],modelChoice:'custom'},{step:'model',personaFlags:()=>({request:true,real:false,models:false})});
+    assert.equal(host.dataset.step,'model');
+    const caption=()=>mon.innerHTML.match(/data-portrait-name aria-hidden="true">([^<]*)</)?.[1];
+    click('casttab','idol');
+    assert.equal(caption(),'미아 · 햇살 머금은 혼혈 하이틴 보컬');assert.doesNotMatch(mon.innerHTML,/data-portrait-name aria-hidden="true">맞춤 인물/);
+    click('casttab','character');
+    assert.equal(caption(),'네로 · 시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드');
+    // 고름이 바뀌어 큰 사진을 다시 맞춰도(showChoice) 이 탭의 대표가 남고, 왼쪽 이름 칸만 맞춤 인물을 말한다.
+    click('personakind','virtual');
+    assert.equal(named['[data-portrait-name]'].textContent,'네로 · 시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드');
+    assert.equal(named['[data-cast-name]'].textContent,'맞춤 인물');
+    flow.unmount?.();
+  });
 });

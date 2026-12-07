@@ -25,7 +25,8 @@ const personaFlagsOf=features=>({request:features?.personaRequest===true,real:fe
 export const resumableDraft=draft=>!!(draft?.status==='draft'&&(draft.step||draft.answers?.name||draft.files?.length));
 // 공개 의뢰서: 처음 저장할 때 초안을 만들어 그냥 둘러보기만 한 사람은 서버에 아무것도 남기지 않는다.
 // personaPick(판 4): 「내 모델」에서 「이 모델로 의뢰」로 열 때 그 인물의 이름 · 그림(화면에만 쓴다 — 붙임은 서버가 이미 초안에 적었다).
-export async function publicBackend({personaPick=null,fitPrefill=null}={}){
+// customExclusive(12-08): 첫 화면 「맞춤 전속 제작으로 의뢰하기」로 열었다 — 의뢰서가 출연진 단계를 세우고, 스위치가 켜져 있으면 브랜드 맞춤 전속 제작을 고른 채 시작한다(화면에만).
+export async function publicBackend({personaPick=null,fitPrefill=null,customExclusive=false}={}){
   // features: 서버가 허락한 공개 메뉴 언어 · 전용 인물 스위치(판 1). 화면은 이 값만 믿는다.
   let {draft,features=null}=await send('/pulse/api/request'),starting=null;
   // 저장과 파일 올리기가 동시에 시작해도 초안은 하나만 만든다.
@@ -43,7 +44,7 @@ export async function publicBackend({personaPick=null,fitPrefill=null}={}){
     // 보낸 직후 응답을 못 받은 초안(10분 재전송) · 보내는 중인 초안은 그대로 잇고, 아무것도 적지 않은 빈 초안은 쓰던 것으로 치지 않는다.
     hasDraft:!!draft&&(draft.status!=='draft'||resumableDraft(draft)),fitApplied,fitGroup:fitApplied?(fitPrefill?.group||''):'',
     // 인물 사진은 초안 길로만 받는다(접수 뒤에는 고객 방의 인물 카드에서).
-    personaPhotos:true,personaFlags:()=>personaFlagsOf(features),personaPick,
+    personaPhotos:true,personaFlags:()=>personaFlagsOf(features),personaPick,customExclusive:customExclusive===true,
     save(values,step){return again(async()=>{const current=await ensure(),result=await send('/pulse/api/request/save',{csrf:current.csrf,body:{answers:answersForServer(values),step}});draft={...result.draft,csrf:current.csrf};});},
     upload(slot,file,onProgress){return again(async()=>{const current=await ensure(),result=await uploadWithProgress('/pulse/api/request/media',file,{csrf:current.csrf,slot,onProgress});return {...result.file,preview:draftPreview(result.file)};});},
     // 지우려던 파일이 초안과 함께 이미 사라졌으면 더 할 일이 없다.

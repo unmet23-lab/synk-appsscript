@@ -77,8 +77,9 @@ test('공개 전환 검사는 준비 코드마다 막는다',()=>{
 });
 
 test('공개 전환 검사는 기존 공개 모델의 자산 · 명단 줄을 통과시키고 준비 단계 줄은 건너뛴다',()=>{
-  const r=run('F01');
-  const lines=r.stdout.split('\n').filter((l)=>l.startsWith('[F01]'));
+  // 12-08 3축 개편: 예전 일반 모델(F01 등)은 업종 추천 넷(MODEL_PICKS)에서 빠졌다 — 지금 내놓는 공개 모델(OPALIN 윤슬 F08)로 본다.
+  const r=run('F08');
+  const lines=r.stdout.split('\n').filter((l)=>l.startsWith('[F08]'));
   assert.ok(lines.length>=10);
   assert.ok(lines.some((l)=>/준비 단계: 준비 목록에 없는 코드라 건너뜀/.test(l)&&l.includes('통과')));
   for(const l of lines)assert.ok(l.includes('통과'),l);

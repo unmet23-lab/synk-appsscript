@@ -1,6 +1,6 @@
 import {esc,safeUrl,stamp} from './api.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
-import {CASTING_MODELS,modelLooks} from './casting-catalog.mjs';
+import {rosterWith,modelLooks,isOriginalCharacter} from './casting-catalog.mjs';
 import {MODEL_PICKS,sceneSet,REVISION_BOUNDARY,MODEL_USE,RESPONSE_TIME} from './request-data.mjs';
 import {ROOM_STAGES,ROOM_COPY,CONFIRM_OF,PAY_TURN,modelCard,roomTab,lookOf,lookLine,ADDON_CATALOG,ADDON_OPEN} from './room-view.mjs';
 import {FINISHED_FILMS,filmNote,filmTitle} from './films-view.mjs';
@@ -16,7 +16,8 @@ const ASSET='./assets/request/';
 const pad=(value,size=2)=>String(value).padStart(size,'0');
 const secs=value=>t('{sec}초',{sec:Number(value).toFixed(value%1?2:0)});
 const cutName=(index,cut,react='',photo=false)=>{const vars={n:index+1,sec:cut.seconds.toFixed(1)};if(photo)return react==='ok'?t('{n}번째 장, 좋아요',vars):react==='fix'?t('{n}번째 장, 고칠 곳 있음',vars):t('{n}번째 장',vars);return react==='ok'?t('{n}번 컷, {sec}초, 좋아요',vars):react==='fix'?t('{n}번 컷, {sec}초, 고칠 곳 있음',vars):t('{n}번 컷, {sec}초',vars);};
-const modelScene=id=>`${ASSET}model-scene-${String(id).toLowerCase()}.webp`;
+// 오리지널 캐릭터(12-08)는 장면 사진이 없어 스튜디오 정본 그림을 쓴다(없는 model-scene-ip01.webp를 부르지 않는다).
+const modelScene=id=>isOriginalCharacter(id)?modelCard(id)?.image||'':`${ASSET}model-scene-${String(id).toLowerCase()}.webp`;
 // 고객 방의 장면 사진(11-13, 12-05 다시 잼): 화소비가 높은 큰 화면만 큰 판(폭 1600)을 받는다. sizes = 그려지는 폭 ÷ 1.47, 사진 비율은 0.805다.
 // 사진은 제 비율 그대로 선다. 넓은 창의 높이는 창 높이에서 머리와 제목(360px)을 뺀 만큼, 휴대폰은 창의 42%(많아도 310px)다.
 // 큰 판으로도 모자란 화면(5K 같은)과 다른 그림(받은 자료 · 소식 그림)은 data-cap이 칸을 실제 화소의 1.47배 안으로 줄인다(api.mjs capPixels).
@@ -170,7 +171,7 @@ const stageImg=src=>`<img class="sx-q-fill" src="${esc(src)}" data-cap alt="" de
 // 멈춘 복도(의뢰서 쓰기 차례 · 마지막 대체): 입장의 복도 그대로, 넘기지 않고 영상 없이. 꾸밈이라 누르거나 Tab에 걸리지 않는다(inert).
 const stoppedHall=()=>`<div class="sx-room-hall" inert>${hallView(hallItems(),{hold:false,key:'stopped'})}</div>`;
 // 모델 제안 차례의 복도: 지금 모델 벽과 같은 모든 모델, 제안 모델(또는 손님이 가운데로 데려온 모델)이 가운데. 누르면 가운데로 올 뿐 정해지지 않는다 — 정하는 것은 왼쪽 판 주 단추다.
-const modelHall=(m,ui)=>{const ids=CASTING_MODELS.map(item=>item.id),start=ids.includes(ui.pick)?ui.pick:m.id;return `${hallView(hallModels(ids),{start,key:`models:${m.key||m.id}`,hold:false,label:t('모델 고르기')})}<p class="sx-small sx-room-hint">${esc(t('사진을 누르면 그 모델이 가운데로 와요'))}</p>`;};
+const modelHall=(m,ui)=>{const ids=rosterWith(m.id,ui.pick).map(item=>item.id),start=ids.includes(ui.pick)?ui.pick:m.id;return `${hallView(hallModels(ids),{start,key:`models:${m.key||m.id}`,hold:false,label:t('모델 고르기')})}<p class="sx-small sx-room-hint">${esc(t('사진을 누르면 그 모델이 가운데로 와요'))}</p>`;};
 const draftCap=p=>`<p class="sx-small sx-room-cap">${esc(p.photo?t('첫 장 {round}판 · {count}장',{round:String(p.draft.round),count:p.draft.cuts.length}):t('{round}판 · {count}컷. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있어요.',{round:String(p.draft.round),count:p.draft.cuts.length}))}</p>`;
 function stageFall(p){
   const list=[],chosen=p.chosen?.id||'';
@@ -826,7 +827,10 @@ function mountStage(host){
   sweepHalls();
   const halls=()=>{
     stage.querySelectorAll('.sx-room-hall [data-hall]').forEach(box=>mountHall(box,{items:hallItems(),auto:false,still:()=>true,quiet:()=>true}));
-    stage.querySelectorAll('[data-hall-key^="models:"]').forEach(box=>mountHall(box,{items:hallModels(CASTING_MODELS.map(item=>item.id)),auto:false,center:true,still:stageStill}));
+    stage.querySelectorAll('[data-hall-key^="models:"]').forEach(box=>{
+      const ids=[...new Set([...box.querySelectorAll('[data-hall-id]')].map(el=>el.dataset.hallId).filter(Boolean))];
+      mountHall(box,{items:hallModels(ids.length?ids:rosterWith().map(item=>item.id)),auto:false,center:true,still:stageStill});
+    });
     stage.querySelectorAll('[data-hall-one]').forEach(box=>mountOne(box,{still:stageStill}));
   };
   const next=()=>{

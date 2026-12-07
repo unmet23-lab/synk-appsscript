@@ -1,4 +1,4 @@
-import {CASTING_MODELS,modelLooks} from './casting-catalog.mjs';
+import {ALL_CASTING_MODELS,isOriginalCharacter,modelLooks} from './casting-catalog.mjs';
 import {KINDS,MODEL_LINES,briefRows,slotsFor,needOf,emptyAnswers,ratioOf,pkgOf,PACKAGES,price,channelText} from './request-data.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {castingOf,MODEL_OPTIONAL_CHOICES} from './casting-choice.mjs';
@@ -153,7 +153,8 @@ export const ROOM_COPY={
   pay:{turn:'us',title:k('글 콘티를 확인해 주셨어요'),text:k('결제 안내를 곧 이 방에 적어 드려요. 결제가 확인되면 장면 이미지를 만들기 시작해요.')},
   done:{turn:'done',title:k('완성본을 받으셨어요'),text:k('함께 만들어 주셔서 고마워요. 받은 파일을 확인하고 따로 보관해 주시면 이 의뢰가 끝나요.'),action:{label:k('완성본 다시 보기'),go:'review'}},
 };
-export const modelCard=id=>{const item=CASTING_MODELS.find(model=>model.id===id);return item?{id,name:item.name,line:MODEL_LINES[id]?.line||item.description,image:item.image}:null;};
+// 12-08 오리지널 캐릭터(IP01~IP05)도 같은 카드다. 캐릭터는 장면 사진(model-scene-*.webp)이 없어 scene이 스튜디오 정본 그림(item.image)이다 — 없는 주소를 부르지 않는다.
+export const modelCard=id=>{const item=ALL_CASTING_MODELS.find(model=>model.id===id);return item?{id,name:item.name,line:MODEL_LINES[id]?.line||item.description,image:item.image,...(isOriginalCharacter(id)?{character:true,scene:item.image}:{})}:null;};
 // 옷 · 머리(11-10): 그 모델의 옷 · 머리 id를 이름(카탈로그 한국어 — 그리는 자리에서 번역)과 사진으로. 고르지 않았거나 그 모델에 없는 값은 ''(맡김).
 export function lookOf(modelId,{outfit='',hair=''}={}){
   const looks=modelLooks(modelId),o=looks?.outfits.find(item=>item.id===outfit),h=looks?.hairs.find(item=>item.id===hair);
