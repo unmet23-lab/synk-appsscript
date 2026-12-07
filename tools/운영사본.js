@@ -656,7 +656,7 @@ async function 갱신(옵션 = {}) {
     if (다시올릴.length && 옵션.실행) {
       // 이미 운영 사본 잠금을 소유한다. Git 코어만 불러 후속 운영 갱신의 재진입을 없앤다.
       const 올리기 = async (경로들) => {
-        try { return await require('./lib/git-publish-core.cjs').올리기({ 저장소: f.운영사본, 경로들, 메시지: 'chore(장부): 운영 사본에서 못 올렸던 기록', 실행: true, 공용안따라감: true, 관련시험돌리기: 운영시험 }); }
+        try { return await require('./lib/git-publish-core.cjs').올리기({ 저장소: f.운영사본, 경로들, 메시지: 'chore(장부): 운영 사본에서 못 올렸던 기록', 실행: true, 공용안따라감: true, 관련시험돌리기: 운영시험, 격리재실행: false }); }
         catch (e) { return { 결과: '실패', 이유: e.이유 || e.message }; }
       };
       let r = require('./lib/ledger-publish-policy.cjs').holdResult(process.env, true) || await 올리기(다시올릴);

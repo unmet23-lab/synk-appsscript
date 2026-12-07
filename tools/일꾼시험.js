@@ -344,6 +344,146 @@ function PC커밋시험(root, 머리, 시험) {
   }
 }
 
+// ── 격리 사본 재실행(12-07 3차 GA1) ───────────────────────────────────────────────
+// push가 거절돼 다시 쌓은 커밋(또는 작업본이 origin보다 뒤처진 첫 판의 올릴 커밋)에서 읽기 기록이 낡은 시험을, 일꾼을 못 쓸 때 이 PC의
+// 임시 사본에서 그 커밋 그대로 다시 돈다. 사본은 os.tmpdir() 아래에 둔다 — 작업본(.tmp)에 두면 .gitignore가 없는 저장소의 git status를 더럽힌다.
+// 같은 올리기 안의 재시도는 사본 하나를 다시 쓰고(커밋만 갈아 꺼낸다), 올리기가 끝나면 닫기로 치운다.
+
+const 격리설치후보 = ['.', 'desktop', 'experiences/synk-account', 'experiences/solo-backup', 'experiences/solo-backup-rust/engine', 'packages/atlas', '영상', 'tools/공모최종조립'];
+const 격리흐름 = ['syntax-check', 'wide-tests', 'conditional-qa'];
+
+/** 사본에서 git을 부를 환경 — 훅에서 불러도 원래 작업본 · 색인을 가리키지 않게 저장소 지정 GIT_* 를 뺀다. */
+function 격리환경() {
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) {
+    if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|PREFIX|NAMESPACE|CEILING_DIRECTORIES)$/i.test(k)) delete env[k];
+  }
+  delete env.NODE_TEST_CONTEXT;
+  return env;
+}
+
+/** 빈 격리 사본을 연다 → { 사본, 원본, 닫기 }. 원본의 객체를 빌려 쓰는(--shared) 체크아웃 없는 클론이다. */
+function 격리사본만들기(root) {
+  const 원본 = fs.realpathSync(root);
+  const 폴더 = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-격리시험-')));
+  const env = 격리환경();
+  const 닫기 = () => {
+    try { fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 }); } catch (e) {
+      process.stderr.write(`[일꾼] 경고: 격리 시험 사본을 치우지 못했다 (${폴더}) — ${e.code || e.message}\n`);
+    }
+  };
+  try {
+    const p = git(폴더, ['clone', '-q', '--shared', '--no-checkout', '--single-branch', '--no-tags', '--', 원본, '.'], { env, timeout: 600000 });
+    if (p.status !== 0 || p.error) throw Error(`격리 사본 clone 실패 — ${(p.error?.message || String(p.stderr || '').trim()).slice(-300)}`);
+    for (const args of [['config', 'core.longpaths', 'true'], ['config', 'core.hooksPath', path.join(폴더, '.git', '빈훅')], ['config', 'core.autocrlf', 'false']]) {
+      const q = git(폴더, args, { env });
+      if (q.status !== 0 || q.error) throw Error(`격리 사본 설정 실패 — ${String(q.stderr || '').trim().slice(-300)}`);
+    }
+  } catch (e) { 닫기(); throw e; }
+  return { 사본: 폴더, 원본, 닫기 };
+}
+
+/** 커밋 안 파일 글(없으면 null). */
+function 커밋글(폴더, 커밋, rel, env) {
+  const t = git(폴더, ['-c', 'core.quotepath=false', 'ls-tree', '--format=%(objectname)', 커밋, '--', rel], { env });
+  if (t.status !== 0 || t.error) throw Error(`커밋 ${String(커밋).slice(0, 10)}의 ${rel}을 찾지 못했다`);
+  const 객체 = String(t.stdout).trim();
+  if (!객체) return null;
+  const b = git(폴더, ['cat-file', 'blob', 객체], { env });
+  if (b.status !== 0 || b.error) throw Error(`커밋 ${String(커밋).slice(0, 10)}의 ${rel}을 읽지 못했다`);
+  return String(b.stdout);
+}
+
+/** 희소 규칙 — 커밋에 tools/lib/일꾼자리희소.txt가 없으면 null(전부 꺼냄). 있으면 그 줄들 뒤에, 고른 시험을 도는 CI 워크플로(못 가르면 셋 다)의
+ *  sparse-checkout에서 다시 넣는 줄(/로 시작)을 붙인다 — CI가 받는 파일은 사본에도 있어 가짜 ENOENT가 없고, CI가 뺀 파일은 읽기 기록과
+ *  바깥 희소판정이 잡는다. */
+function 격리희소규칙(폴더, 커밋, 시험, env) {
+  const 바탕 = 커밋글(폴더, 커밋, 'tools/lib/일꾼자리희소.txt', env);
+  if (바탕 === null) return null;
+  const { 희소단계들 } = require('./ci읽기대조.cjs');
+  const 희소 = require('./lib/희소읽기.cjs');
+  const 파일읽기 = (rel) => { const 글 = 커밋글(폴더, 커밋, rel, env); if (글 === null) throw Object.assign(Error(`${rel} 없음`), { code: 'ENOENT' }); return 글; };
+  const 더할 = [];
+  for (const 이름 of 격리흐름) {
+    let yaml;
+    try { yaml = 파일읽기(`.github/workflows/${이름}.yml`); } catch { continue; }
+    let 도는가 = true;
+    try {
+      const 흐름 = 희소.흐름들.find((x) => x.이름 === 이름);
+      const 도나 = 흐름.시험(폴더, yaml, 파일읽기);
+      도는가 = 시험.some((t) => 도나(String(t).replace(/\\/g, '/')));
+    } catch { /* 못 가르면 넣는다(더 받는 쪽이 안전하다) */ }
+    if (!도는가) continue;
+    for (const 단계 of 희소단계들(yaml)) for (const 줄 of 단계.규칙) if (줄.startsWith('/')) 더할.push(줄);
+  }
+  return [...바탕.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim()), ...new Set(더할)].join('\n') + '\n';
+}
+
+/** 격리 사본을 커밋으로 맞추고(희소 체크아웃 · 지난 커밋 잔재 정리 · 필요한 의존성 설치) → { 추가환경 }. */
+function 격리사본맞추기(사본, root, 커밋, 시험) {
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(String(커밋))) throw Error('격리 시험에 확정된 커밋 해시가 필요하다');
+  const 폴더 = typeof 사본 === 'string' ? 사본 : 사본.사본;
+  const env = 격리환경();
+  const 확인 = (p, 단계) => {
+    if (p.status !== 0 || p.error) throw Error(`격리 시험 ${단계} 실패 — ${(p.error?.message || String(p.stderr || '').trim()).slice(-500)}`);
+    return p.stdout;
+  };
+  const git실행 = (args, opts) => 확인(git(폴더, args, { env, timeout: 600000, ...opts }), args[0] === 'sparse-checkout' ? `sparse-checkout ${args[1]}` : args[0]);
+  git실행(['update-ref', '--no-deref', 'HEAD', 커밋]);
+  git실행(['update-ref', 'refs/remotes/origin/master', 커밋]);
+  const 규칙 = 격리희소규칙(폴더, 커밋, 시험, env);
+  if (규칙 === null) git실행(['sparse-checkout', 'disable']);
+  else git실행(['sparse-checkout', 'set', '--no-cone', '--stdin'], { input: 규칙 });
+  git실행(['checkout', '--detach', '--force', '-q', 커밋]);
+  git실행(['clean', '-q', '-fdx', '-e', 'node_modules']);
+
+  // 의존성 — 루트와 고른 시험이 속한 꾸러미만, 잠금 파일이 바뀌었을 때만 npm ci(사본을 다시 쓰는 재시도는 건너뛴다)
+  const 고른 = 시험.map((t) => String(t).replace(/\\/g, '/'));
+  const 설치 = 격리설치후보.filter((p) => p === '.' || 고른.some((t) => t.startsWith(`${p}/`))
+    || (p === '영상' && 고른.some((t) => path.posix.basename(t) === 'hermes-synk-validation-data.test.cjs')));
+  let 꾸러미있음 = false;
+  for (const 상대 of 설치) {
+    const cwd = path.join(폴더, 상대);
+    const 패키지 = path.join(cwd, 'package.json'), 잠금 = path.join(cwd, 'package-lock.json');
+    if (!fs.existsSync(패키지)) continue;
+    꾸러미있음 = true;
+    if (!fs.existsSync(잠금)) continue;
+    const 지문 = crypto.createHash('sha256').update(fs.readFileSync(잠금)).digest('hex');
+    const 표 = path.join(cwd, 'node_modules', '.synk-lock');
+    let 앞지문 = null;
+    try { 앞지문 = fs.readFileSync(표, 'utf8').trim(); } catch { /* 처음 */ }
+    if (앞지문 === 지문) continue;
+    const args = ['ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--no-fund'];
+    const npmcli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    const node로 = fs.existsSync(npmcli);
+    if (node로) args.unshift(npmcli);
+    const npmEnv = { ...env };
+    delete npmEnv.NODE_OPTIONS;
+    확인(spawnSync(node로 ? process.execPath : 'npm', args, { cwd, env: npmEnv, shell: !node로 && process.platform === 'win32', windowsHide: true, encoding: 'utf8', timeout: 600000 }), `npm ci ${상대}`);
+    fs.writeFileSync(표, `${지문}\n`);
+  }
+  if (!꾸러미있음) return { 추가환경: null };
+  const 경계 = path.join(폴더, '.git', 'worker-pc-modules.cjs');
+  fs.writeFileSync(경계, `'use strict';\n(${PC모듈경계.toString()})();\n`);
+  return { 추가환경: { NODE_OPTIONS: '--no-global-search-paths --require=' + JSON.stringify(경계.split(path.sep).join('/')) } };
+}
+
+/** 격리 사본에서 커밋 그대로 시험을 돈다 → { 결과, 희소기록 }. 이 프로세스의 관련시험.돌리기를 직접 불러 기호 칸 · 콜백을 그대로 받는다
+ *  (사본 커밋에 tools/관련시험.js가 없어도 된다). 사본(격리사본만들기 결과)을 주면 다시 쓰고 닫지 않는다 — 주지 않으면 새로 열고 닫는다. */
+function 격리희소시험({ root, 커밋, 시험, 새파일 = [], 사본 = null, 한도ms = 15 * 60e3 }) {
+  const 열린 = 사본 || 격리사본만들기(root);
+  try {
+    const { 추가환경 } = 격리사본맞추기(열린, root, 커밋, 시험);
+    const 관련시험 = require('./관련시험.js');
+    let 희소기록 = null;
+    const 결과 = 관련시험.돌리기({ root: 열린.사본, 시험, 새파일, 워크트리: true, 자리: false, 한도ms, 머리: 커밋, 격리커밋: true, 추가환경,
+      희소기록받기: (v) => { 희소기록 = v; } });
+    return { 결과, 희소기록: 희소기록 || (결과 && 결과[관련시험.희소기록표]) || null };
+  } finally {
+    if (!사본) 열린.닫기();
+  }
+}
+
 function 실패판(판들) {
   const { 시간만넘김 } = require('./관련시험.js');
   return 판들.find((판) => !판.통과함 && !시간만넘김(판)) || 판들.find((판) => !판.통과함);
@@ -382,4 +522,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 
-module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판 };
+module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙 };

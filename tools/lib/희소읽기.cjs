@@ -128,9 +128,11 @@ function 커밋추적목록(root, 커밋) {
   return String(r.stdout).split('\0').filter(Boolean);
 }
 
-/** 두 커밋 사이에 바뀐 경로(추가 · 지움 · 고침) — push가 거절돼 다시 쌓은 커밋에서 어느 시험의 읽기 기록이 낡았나 가른다(12-07 GA2). 못 돌리면 던진다. */
+/** 두 커밋 사이에 바뀐 경로(추가 · 지움 · 고침) — push가 거절돼 다시 쌓은 커밋에서 어느 시험의 읽기 기록이 낡았나 가른다(12-07 GA2). 못 돌리면 던진다.
+ *  --no-renames: 이름을 바꾼 파일도 옛 경로(지움)와 새 경로(더함)를 둘 다 낸다 — 옛 경로를 읽던 시험을 놓치지 않는다(12-07 3차 GA2 · GA4).
+ *  사용자 설정 diff.renames(copies 포함)보다 이 플래그가 이긴다. */
 function 커밋바뀐파일(root, 앞커밋, 뒤커밋) {
-  const r = spawnSync('git', ['-c', 'core.quotepath=false', 'diff', '--name-only', '-z', String(앞커밋), String(뒤커밋)],
+  const r = spawnSync('git', ['-c', 'core.quotepath=false', 'diff', '--no-renames', '--name-only', '-z', String(앞커밋), String(뒤커밋)],
     { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20, timeout: 30000 });
   if (r.error || r.status !== 0) throw new Error(`커밋 ${String(앞커밋).slice(0, 10)}..${String(뒤커밋).slice(0, 10)}의 바뀐 파일을 못 읽었다(${r.error ? r.error.code || r.error.message : String(r.stderr).trim().split('\n')[0]})`);
   return String(r.stdout).split('\0').filter(Boolean);
