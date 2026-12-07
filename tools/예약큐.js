@@ -327,7 +327,7 @@ function collect(server, accounts, now) {
         } else if (server && state === '예약됨' && Number.isFinite(at) && at + GRACE_MS < now) {
           const ids = channelsFor(p.계정, accounts, server);
           const seen = ids.length ? server.posts.find((post) => ids.includes(post.channelId) && Math.abs(Date.parse(post.publishedAt) - at) <= WINDOW_MS) : null;
-          if (seen) { state = '게시됨'; url = url || seen.url; } else if (ids.length) { unseen = true; warnings.push(`슬롯이 지났는데 나가지 않음: ${p.계정} · ${whenText(at, accounts[p.계정])} · ${dir.name}`); }
+          if (seen) { state = '게시됨'; url = url || seen.url; } else if (ids.length) { unseen = true; const w = `슬롯이 지났는데 나가지 않음: ${p.계정} · ${whenText(at, accounts[p.계정])} · ${dir.name}`; UNSENT_AT.set(w, at); warnings.push(w); }
         }
         // 작업실 줄 뒤에 거둔 줄을 덧붙인 판(11-11 P3-4) — 거둔 줄에는 「방법: 작업실」이 없어 위 서버 대조를 건너뛴다. 그 계정의 앞선 작업실
         // 줄의 작업이 서버에 살아 있으면(예약 · 승인 대기 · 게시됨) 장부는 거뒀는데 글은 나간다 — 서버 상태로 보이고 알린다.
@@ -788,7 +788,10 @@ function send(text) {
 }
 
 // 비축이 목표(4일)보다 모자라면 21시 뒤 하루 한 번 빈 칸을 한 통으로(10-26 — 10-23 「비축 모자람 알리지 않음」을 되돌림).
+// 12-07 헤르메스 소음 정리 — 비축 · 오늘 빈 계정 알림은 기본 꺼짐. SYNK_QUEUE_STOCK_ALERTS=1일 때만 텔레그램으로 보낸다(출력 · report에는 그대로).
+const stockAlertsOn = () => process.env.SYNK_QUEUE_STOCK_ALERTS === '1';
 function reserveAlert(report, now) {
+  if (!stockAlertsOn()) return { sent: false, reason: 'stock-alerts-muted' };
   if (!report.lines.length) return { sent: false, reason: 'no-lines' };
   // 첫 판 시험 계정만 있는 줄(비축 null)은 셈 밖이다 — null < 5가 참이 되지 않게 따로 뺀다
   const short = report.lines.filter((l) => l.reserve !== null && l.reserve < (l.lead || report.lead));
@@ -808,6 +811,7 @@ function reserveAlert(report, now) {
 // 오늘 빈 계정이 남으면 17시(채울 시간이 남을 때) · 21시(슬롯 시각) 뒤 한 번씩 한 통으로(10-29).
 const TODAY_ALERT_HOURS = [17, 21];
 function todayAlert(report, now) {
+  if (!stockAlertsOn()) return { sent: false, reason: 'stock-alerts-muted' };
   // 그 계정 현지 시각으로 이미 지난 칸(todayPassed — 11-11 P3-9)은 채우라고 하지 않고 「놓침」 한 줄로만 적는다
   const passed = report.todayPassed || [];
   if (!report.todayGaps.length && !passed.length) return { sent: false, reason: 'filled' };
@@ -845,8 +849,34 @@ function addressSummary(all) {
   const first = all.indexOf(addr[0]);
   return all.flatMap((w, i) => (i === first ? [line] : w.startsWith(ADDRESS_WARNING) ? [] : [w]));
 }
-function alert(report) {
-  const warnings = addressSummary(report.warnings.filter((w) => !APPROVAL_WARNING.test(w)));
+// 12-07 헤르메스 소음 정리(GPT P1 #9 · Fable P1-8) — 「슬롯이 지났는데 나가지 않음」 중 72시간(3일) 넘게 지난 묵은 슬롯만 텔레그램에서 뺀다.
+// report.warnings · --json · 터미널 출력에는 그대로 남는다. 「예약됨인데 서버에 없음」 · 「거둔 판이 서버에 살아 있음」 · 최근 72시간 미게시는 그대로 알린다.
+// GC11: 경고 글의 날짜는 그 계정 현지 날짜다 — 뉴욕처럼 한국보다 늦은 계정은 하루 앞 날짜가 찍혀 69시간 경고가 「4일」로 잘못 숨었다.
+// 그래서 원래 판의 실제 시각(UTC, UNSENT_AT)과 지금으로 잰다. 글만 있을 때는 「한국 MM-DD」(없으면 그 날짜가 곧 한국 날짜)로 날 수를 세고
+// 4일 이상일 때만 뺀다 — 한국 날짜로 4일 차이면 늘 72시간을 넘으니 72시간 안의 경고는 숨지 않는다.
+const STALE_UNSENT = /^슬롯이 지났는데 나가지 않음: [^·]+ · (\d{4})-(\d{2}-\d{2})(?:\(현지 날짜, 한국 (\d{2}-\d{2}) \d{2}:\d{2}\))?/;
+const STALE_UNSENT_MS = 72 * 3600_000;
+const STALE_UNSENT_DAYS = 4;
+const UNSENT_AT = new Map(); // 경고 글 → 그 판의 실제 예약 시각(ms). build()가 채운다
+function koreaDayOf(m) {
+  if (!m[3]) return `${m[1]}-${m[2]}`;
+  const local = Date.parse(`${m[1]}-${m[2]}T00:00:00Z`);
+  const y = Number(m[1]);
+  // 해가 바뀌는 날(현지 12-31 ↔ 한국 01-01)은 현지 날짜에 가장 가까운 해를 고른다
+  return [y - 1, y, y + 1].map((k) => `${k}-${m[3]}`).filter(isDay)
+    .sort((a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - local) - Math.abs(Date.parse(`${b}T00:00:00Z`) - local))[0] || null;
+}
+function staleUnsent(w, today, { at = UNSENT_AT.get(w), now } = {}) {
+  const m = STALE_UNSENT.exec(w);
+  if (!m) return false;
+  if (Number.isFinite(at) && Number.isFinite(now)) return now - at > STALE_UNSENT_MS;
+  const day = koreaDayOf(m);
+  if (!day || !isDay(today)) return false;
+  const gap = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86400000;
+  return Number.isFinite(gap) && gap >= STALE_UNSENT_DAYS;
+}
+function alert(report, now) {
+  const warnings = addressSummary(report.warnings.filter((w) => !APPROVAL_WARNING.test(w) && !staleUnsent(w, report.today, { now })));
   // SHIFT 판을 품은 편은 브랜드 줄과 SHIFT 줄 두 번 나오니 폴더로 한 번만 적는다. 까닭(맹검 · 검사 뒤 바뀜 · 판 더해짐)이 있으면 괄호에,
   // 슬롯이 지난 편(돌림 원본 · 옮긴 판)은 아직 걸 판의 날도 괄호에 적는다(11-11 Fable 5.2 검수 P2-9 — 어느 편 · 무슨 까닭인지).
   const fix = [...new Map(report.fix.map((x) => [x.folder, x])).values()].map((x) => {
@@ -963,7 +993,7 @@ async function main() {
     if (process.argv.includes('--서버읽기')) { console.error(`서버 읽기 실패: ${error.message}`); process.exitCode = 1; }
   }
   const report = build(today, days, server, accounts, now);
-  if (process.argv.includes('--알림')) { report.alert = alert(report); report.reserveAlert = reserveAlert(report, now); report.todayAlert = todayAlert(report, now); }
+  if (process.argv.includes('--알림')) { report.alert = alert(report, now); report.reserveAlert = reserveAlert(report, now); report.todayAlert = todayAlert(report, now); }
   // 30분 정기 작업(--서버읽기)마다 앞뒤 1주 업로드표를 새로 쓴다(10-30 유호님 「1주일 앞뒤로 … o x 표시로 가시성 좋게 업로드 스케줄표」).
   // 표가 깨져도 대조 · 알림은 그대로 간다.
   if (process.argv.includes('--서버읽기') && !argValue('--폴더')) {
@@ -977,5 +1007,5 @@ async function main() {
 }
 
 // tools/업로드표.js가 같은 셈을 앞뒤 1주로 다시 쓴다.
-module.exports = { build, loadServer, readJson, kstDate, addDays, ROOT, REPO, STATE_DIR };
+module.exports = { build, loadServer, readJson, kstDate, addDays, staleUnsent, ROOT, REPO, STATE_DIR };
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 1; });

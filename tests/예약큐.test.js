@@ -214,6 +214,43 @@ test('--알림은 대조 경고·검사 「고칠 것」을 비축 목표 없이
   assert.equal(fs.readFileSync(sentFile, 'utf8').split('---').length, 2, '한 통만');
 });
 
+test('12-07 헤르메스 소음 정리 — 3일 넘게 지난 「슬롯이 지났는데 나가지 않음」만 텔레그램에서 빠지고, warnings · 서버에 없음 경고는 그대로', () => {
+  const { staleUnsent } = require('../tools/예약큐.js');
+  assert.equal(staleUnsent('슬롯이 지났는데 나가지 않음: lab-youtube · 2026-10-20 · lab-missing', '2026-10-23'), false, '3일째는 알린다');
+  assert.equal(staleUnsent('슬롯이 지났는데 나가지 않음: lab-youtube · 2026-10-20 · lab-missing', '2026-10-24'), true, '4일째부터 뺀다');
+  assert.equal(staleUnsent('슬롯이 지났는데 나가지 않음: lab-mx-youtube · 2026-10-11(현지 날짜, 한국 10-12 04:00) · 편', '2026-10-21'), true);
+  assert.equal(staleUnsent('예약됨인데 서버에 없음: yuhobuilds-youtube · yuho-gone', '2026-12-01'), false);
+  assert.equal(staleUnsent('거둔 판(보류)인데 작업실 서버에는 예약됨: lab-youtube · 2026-10-01', '2026-12-01'), false);
+  // GC11: 뉴욕(한국보다 늦은) 계정은 현지 날짜가 하루 앞으로 찍힌다 — 69시간 지난 경고는 숨지 않는다(72시간(3일) 넘게 지난 것만 뺀다)
+  const 뉴욕 = '슬롯이 지났는데 나가지 않음: lab-us-youtube · 2026-10-20(현지 날짜, 한국 10-21 10:00) · 편'; // 10-20 21:00 EDT = 10-21 01:00Z
+  const 뉴욕시각 = Date.parse('2026-10-20T21:00:00-04:00');
+  assert.equal(staleUnsent(뉴욕, '2026-10-24'), false, '글만 있을 때도 한국 날짜(10-21)로 세어 3일 — 알린다');
+  assert.equal(staleUnsent(뉴욕, '2026-10-24', { at: 뉴욕시각, now: 뉴욕시각 + 69 * 3600_000 }), false, '69시간은 알린다');
+  assert.equal(staleUnsent(뉴욕, '2026-10-24', { at: 뉴욕시각, now: 뉴욕시각 + 73 * 3600_000 }), true, '72시간 넘으면 뺀다');
+  assert.equal(staleUnsent(뉴욕, '2026-10-25'), true, '한국 날짜로 4일째부터 뺀다');
+  assert.equal(staleUnsent('슬롯이 지났는데 나가지 않음: lab-youtube · 2026-10-20 · x', '2026-10-24', { at: Date.parse('2026-10-20T23:00:00+09:00'), now: Date.parse('2026-10-23T22:00:00+09:00') }), false, '실제 시각이 있으면 날짜 차이보다 먼저');
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-묵은슬롯-'));
+  try {
+    const sentFile = path.join(state, '보낸글.txt');
+    const run = (today) => {
+      const env = { ...process.env, SYNK_QUEUE_DIR: path.join(state, today), SYNK_HERMES_EXE: 'file:' + sentFile };
+      delete env.SYNK_QUEUE_STOCK_ALERTS; // 부모 셸 환경이 「기본 꺼짐」 확인을 흔들지 않게(GB14)
+      return spawnSync(process.execPath, [tool, '--폴더', 대조, '--서버캐시', 캐시, '--오늘', today, '--json', '--알림'], { encoding: 'utf8', env });
+    };
+    const r = run('2026-10-25');
+    assert.equal(r.status, 0, r.stderr);
+    const j = JSON.parse(r.stdout);
+    assert.ok(j.warnings.some((w) => w.startsWith('슬롯이 지났는데 나가지 않음: lab-youtube · 2026-10-20 · lab-missing')), '--json warnings에는 남는다');
+    const text = fs.existsSync(sentFile) ? fs.readFileSync(sentFile, 'utf8') : '';
+    assert.doesNotMatch(text, /나가지 않음: lab-youtube · 2026-10-20/, '닷새 지난 슬롯은 텔레그램 밖');
+    assert.match(text, /^! 예약됨인데 서버에 없음: yuhobuilds-youtube · yuho-gone$/m, '서버에 없음 경고는 그대로');
+    // 비축 · 오늘 빈 계정 알림은 기본 꺼짐(SYNK_QUEUE_STOCK_ALERTS 없음)
+    assert.deepEqual(j.reserveAlert, { sent: false, reason: 'stock-alerts-muted' });
+    assert.deepEqual(j.todayAlert, { sent: false, reason: 'stock-alerts-muted' });
+    assert.doesNotMatch(text, /\[비축\]|\[오늘 빈 계정\]/);
+  } finally { fs.rmSync(state, { recursive: true, force: true }); }
+});
+
 // ── 비축 목표 없앰(10-23): 비축이 0일이어도 알릴 것이 없으면 보내지 않는다. 서버 캐시 없이(--폴더만) 돌린다. ──
 const 조용 = fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-조용-'));
 test.after(() => fs.rmSync(조용, { recursive: true, force: true }));
@@ -291,7 +328,7 @@ function 매일판(name, files) {
 
 function 매일큐(base, args, env = {}) {
   const r = spawnSync(process.execPath, [tool, '--폴더', base, '--json', ...args],
-    { encoding: 'utf8', env: { ...process.env, SYNK_QUEUE_DIR: path.join(base, '상태'), SYNK_HERMES_EXE: 'file:' + path.join(base, '보낸글.txt'), ...env } });
+    { encoding: 'utf8', env: { ...process.env, SYNK_QUEUE_DIR: path.join(base, '상태'), SYNK_HERMES_EXE: 'file:' + path.join(base, '보낸글.txt'), SYNK_QUEUE_STOCK_ALERTS: '1', ...env } });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 }
@@ -787,8 +824,9 @@ function 돌림원본(t, { recorded = { MX: ['lab-mx-youtube'], PY: ['lab-py-you
 }
 function 돌림큐(base, args) {
   const sentFile = path.join(base, '보낸글.txt');
+  // 비축 · 오늘 빈 계정 알림은 12-07부터 기본 꺼짐 — 이 묶음은 알림 글을 보니 켜고 돈다
   const r = spawnSync(process.execPath, [tool, '--폴더', base, ...args],
-    { encoding: 'utf8', env: { ...process.env, SYNK_QUEUE_DIR: path.join(base, '상태'), SYNK_HERMES_EXE: 'file:' + sentFile } });
+    { encoding: 'utf8', env: { ...process.env, SYNK_QUEUE_DIR: path.join(base, '상태'), SYNK_HERMES_EXE: 'file:' + sentFile, SYNK_QUEUE_STOCK_ALERTS: '1' } });
   assert.equal(r.status, 0, r.stderr);
   return { out: r.stdout, sent: fs.existsSync(sentFile) ? fs.readFileSync(sentFile, 'utf8') : '' };
 }

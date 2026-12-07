@@ -132,25 +132,26 @@ const EXPECTED_CREDS = {
   'path-refresh': ['claude-keys.json', 'telegram.env'],
   'mail-sweep': ['mail-accounts.json', 'claude-keys.json', 'telegram.env'],
   'nightly-qa': [],
+  'sns-comment-auto': ['claude-keys.json', 'workspace.json', 'telegram.env'],
   health: ['telegram.env'],
 };
 const 성공 = { code: 0, out: '', err: '', ms: 1, timedOut: false };
 
 // ---------- 단위 ----------
 
-test('단위: 22파일(일시정지 넷은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 세 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
+test('단위: 24파일(일시정지 넷은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 세 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /단위 22개 같음/);
+  assert.match(r.stdout, /단위 24개 같음/);
   const { 단위들, 잉여단위, 쓰기자리 } = await imp('단위만들기.mjs');
   const files = 단위들();
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
-  assert.equal(목록.length, 12);
+  assert.equal(목록.length, 13);
   assert.deepEqual(fs.readdirSync(path.join(AUTO, 'systemd')).sort(), Object.keys(files).sort());
   assert.deepEqual(목록.map((u) => u.id).sort(), Object.keys(EXPECTED_CREDS).sort());
-  const 사용자 = { 'tip-sync': 'synk-auto', 'design-ref': 'synk-auto', 'nightly-qa': 'synk-auto', health: 'synk-auto', 'mail-sweep': 'synk-auto-mail' };
+  const 사용자 = { 'tip-sync': 'synk-auto', 'design-ref': 'synk-auto', 'nightly-qa': 'synk-auto', 'sns-comment-auto': 'synk-auto', health: 'synk-auto', 'mail-sweep': 'synk-auto-mail' };
   for (const u of 목록) {
-    const s = files[`synk-auto-${u.id}.service`];
+    const s = files[`${u.unit}.service`];
     assert.doesNotMatch(s, /LoadCredentialDirectory/);
     assert.deepEqual([...s.matchAll(/^LoadCredential=(.+)$/gm)].map((m) => m[1]), EXPECTED_CREDS[u.id].map((c) => `${c}:/etc/synk-auto/secrets/${c}`));
     assert.match(s, new RegExp(`^User=${사용자[u.id] || 'synk-auto-agent'}$`, 'm'), u.id);
@@ -176,7 +177,7 @@ test('단위 목록은 설계 표 그대로다(시각 · 시한 · 자격 · 기
   const 표 = {
     'tip-sync': ['*:05,35:00', 15, 3, 2], 'tip-judge': ['*:20:00', 45, 5, 4], 'design-ref': ['*-*-* 06:30:00', 30, 1, 48], 'rsi-health': ['*-*-* 03:40:00', 45, 3, 36],
     'seoul-day': ['*-*-* 10:30:00', 60, 2, 36], 'origin-plan': ['*-*-* 05:20:00', 75, 2, 36], 'origin-chief': ['*-*-* 21:10:00', 45, 2, 36], 'origin-build': ['*-*-* 02,10,18:40:00', 90, 2, 36],
-    'path-refresh': ['*-*-* 04,16:30:00', 75, 2, 24], 'mail-sweep': ['*-*-* 18:30:00', 20, 3, 36], 'nightly-qa': ['*-*-* 03:30:00', 15, 0, 36], health: ['*-*-* 09:10:00', 5, 1, 36],
+    'path-refresh': ['*-*-* 04,16:30:00', 75, 2, 24], 'mail-sweep': ['*-*-* 18:30:00', 20, 3, 36], 'nightly-qa': ['*-*-* 03:30:00', 15, 0, 36], 'sns-comment-auto': ['*:10,30,50:00', 10, 3, 2], health: ['*-*-* 09:10:00', 5, 1, 36],
   };
   for (const [id, [cal, min, creds, age]] of Object.entries(표)) assert.deepEqual([u[id].calendar[0], u[id].timeoutMin, u[id].credentials.length, u[id].maxAgeHours], [`${cal} Asia/Seoul`, min, creds, age], id);
   for (const x of Object.values(u)) assert.deepEqual(x.credentials, EXPECTED_CREDS[x.id], x.id);
@@ -1439,7 +1440,7 @@ test('설치: 서버 몫만 묶고(PC 도구 · 일꾼 밖 코드 없음), sha25
   const d = tmp(t, 'app');
   for (const f of b.files) write(path.join(d, ...f.path.split('/')), Buffer.from(f.b64, 'base64'));
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(pathToFileURL(path.join(d, 'tools', '자동화서버', 'lib', '작업.mjs')).href)}); console.log(Object.keys(m.작업표).length)`], { encoding: 'utf8' });
-  assert.equal(r.stdout.trim(), '11', r.stderr);
+  assert.equal(r.stdout.trim(), '12', r.stderr);
   // CD3: 텔레그램 도구는 앱 묶음의 것이고, 묶음만으로 돈다
   const { 텔레그램도구, 텔레그램보내기 } = await imp('lib/작업.mjs');
   assert.equal(텔레그램도구, path.join(REPO, 'tools', 'lib', '텔레그램보내기.js'));
@@ -4390,4 +4391,66 @@ test('야간QA: 새 영수증이 시간 넘김 없이 나오면 ok로 날파일�
   assert.equal(r.status, 'ok');
   assert.equal(r.code, null);
   assert.ok(fs.existsSync(path.join(방, '2026-12-07.json')) && fs.existsSync(path.join(방, 'latest.json')));
+});
+
+test('SNS 댓글 자동 소통 단위: 기본은 섀도(--초안만), 환경변수 · /etc/synk-auto/sns-comment-mode 파일이 run일 때만 --실행(state/의 mode 파일은 무시), 리포 쓰기, 지금실행은 synk-auto-sns-comment 단위를 넘긴다(12-07)', async (t) => {
+  const { 댓글모드, 작업표 } = await imp('lib/작업.mjs');
+  assert.equal(typeof 작업표['sns-comment-auto'], 'function');
+  const root = tmp(t, 'sns-comment');
+  const etc = path.join(root, 'etc'), 방 = path.join(root, 'state', 'sns-comment-auto');
+  fs.mkdirSync(etc, { recursive: true }); fs.mkdirSync(방, { recursive: true });
+  const c = (env = {}) => ({ env, p: { etc, state: path.join(root, 'state') } });
+  assert.equal(댓글모드(c()), '--초안만');
+  assert.equal(댓글모드(c({ SYNK_SNS_COMMENT_MODE: 'run' })), '--실행');
+  // GC1 · CC4: 서비스 사용자가 쓸 수 있는 state/ 안의 mode 파일로는 실제 게시를 켜지 못한다
+  fs.writeFileSync(path.join(방, 'mode'), 'run\n');
+  assert.equal(댓글모드(c()), '--초안만', 'state/sns-comment-auto/mode는 스위치가 아니다');
+  fs.writeFileSync(path.join(etc, 'sns-comment-mode'), 'run\n');
+  assert.equal(댓글모드(c()), '--실행');
+  assert.equal(댓글모드(c({ SYNK_SNS_COMMENT_MODE: 'draft' })), '--초안만', '환경변수가 파일보다 먼저');
+  assert.equal(댓글모드({ env: {} }), '--초안만', 'etc 경로가 없으면 섀도');
+  // GC12: c.sync()가 공용 리포를 당겨 맞추므로 리포 쓰기가 열려 있어야 한다
+  const { 단위들 } = await imp('단위만들기.mjs');
+  assert.match(단위들()['synk-auto-sns-comment.service'], /^ReadWritePaths=\/srv\/synk-auto\/state \/srv\/synk-auto\/repo$/m);
+  const m = await imp('설치.mjs');
+  assert.deepEqual([m.runNowTimeout('sns-comment-auto').unit, m.runNowTimeout('synk-auto-sns-comment').id], ['synk-auto-sns-comment', 'sns-comment-auto']);
+  const sh = 읽(path.join(AUTO, '서버준비.sh'));
+  assert.match(sh, /run-now\)\s+run_now "\$\{1:-\}" "\$\{2:-\}" "\$\{3:-\}"/);
+  assert.ok(sh.includes('[ -e "$ETC/sns-comment-mode" ] && { chown root:root "$ETC/sns-comment-mode"; chmod 0644 "$ETC/sns-comment-mode"; }'), '스위치 파일은 root 것');
+});
+
+test('GB12 · GC1: 작업표[sns-comment-auto]를 직접 돌리면 기본은 자식에 --초안만, etc/sns-comment-mode가 run일 때만 --실행을 넘기고 상태 폴더는 0700으로 격리한다(12-07)', async (t) => {
+  const { 맥락, 작업표 } = await imp('lib/작업.mjs');
+  const root = tmp(t, 'sns-comment-job');
+  const p = { etc: path.join(root, 'etc'), state: path.join(root, 'state'), repo: path.join(root, 'repo'), cred: path.join(root, 'cred') };
+  for (const d of [p.etc, p.state, p.repo]) fs.mkdirSync(d, { recursive: true });
+  write(path.join(p.cred, 'claude-keys.json'), JSON.stringify(번들()));
+  write(path.join(p.cred, 'workspace.json'), '{}');
+  write(path.join(p.cred, 'telegram.env'), 'X=1\n');
+  const 부른 = [];
+  const c = 맥락({
+    p, env: {}, log: () => {}, sync: () => ({ ok: true, head: 'abc123' }),
+    run: async (cmd, args, o) => { 부른.push({ args, env: o.env }); return { code: 0, out: JSON.stringify({ status: 'ok', counts: { hold: 1 } }), err: '' }; },
+  });
+  const 방 = path.join(p.state, 'sns-comment-auto');
+  const r1 = await 작업표['sns-comment-auto'](c);
+  assert.equal(r1.status, 'ok');
+  assert.equal(r1.detail.mode, '--초안만');
+  assert.ok(부른[0].args.some((a) => /sns댓글소통[\\/]실행\.js$/.test(a)), '리포의 실행.js를 부른다');
+  assert.ok(부른[0].args.includes('--초안만') && !부른[0].args.includes('--실행'), '기본은 섀도');
+  assert.equal(부른[0].env.SYNK_SNS_COMMENT_STATE, 방);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(방).mode & 0o777, 0o700, '상태 폴더는 synk-auto 전용 0700');
+  // state/ 안의 mode 파일은 스위치가 아니다
+  write(path.join(방, 'mode'), 'run\n');
+  await 작업표['sns-comment-auto'](c);
+  assert.ok(부른[1].args.includes('--초안만'));
+  write(path.join(p.etc, 'sns-comment-mode'), 'run\n');
+  const r3 = await 작업표['sns-comment-auto'](c);
+  assert.equal(r3.detail.mode, '--실행');
+  assert.ok(부른[2].args.includes('--실행') && !부른[2].args.includes('--초안만'), 'etc 스위치가 run일 때만 실제 게시');
+  write(path.join(p.etc, 'sns-comment-mode'), 'draft\n');
+  await 작업표['sns-comment-auto'](c);
+  assert.ok(부른[3].args.includes('--초안만'), 'draft로 되돌리면 다시 섀도');
+  // 서버준비.sh tmpfiles가 상태 폴더를 synk-auto 전용 0700으로 만든다
+  assert.ok(읽(path.join(AUTO, '서버준비.sh')).includes('\nd $ROOT/state/sns-comment-auto 0700 $BASE $BASE -\n'));
 });

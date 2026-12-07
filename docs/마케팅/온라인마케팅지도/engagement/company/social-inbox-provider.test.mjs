@@ -381,3 +381,29 @@ test('the recent lane reads the first page of every new post before a busy post 
   for(let post=201;post<=209;post++)assert.ok(seen.has(String(post)),'post '+post+' is read on the first scan');
   assert.ok(f.store.all('socialInbox').filter(row=>row.nativePostId==='200').length>=50,'the busy post still gets its pages');
 });
+
+test('Meta top-level comments keep the author id and mark the account’s own comments without a revision bump for old rows',async t=>{
+  const f=fixture(t);f.enable();
+  f.setHandler(path=>path==='200/comments'?json({data:[{id:'300',text:'고정 안내',timestamp:'2026-10-13T00:00:00Z',username:'synk',from:{id:'100'}},{id:'302',text:'질문',timestamp:'2026-10-13T00:00:00Z',username:'reader',from:{id:'777'}}]}):null);
+  await f.sync();const rows=f.store.all('socialInbox'),own=rows.find(r=>r.externalId==='300'),other=rows.find(r=>r.externalId==='302');
+  assert.equal(own.isOwnComment,true);assert.equal(own.authorExternalId,'100');assert.equal(own.parentExternalId,null);
+  assert.equal(other.isOwnComment,false);assert.equal(other.authorExternalId,'777');
+  // A row saved before these fields existed gains them on the next scan without changing its revision.
+  const {authorExternalId,isOwnComment,...legacy}=other;f.store.put('socialInbox',other.id,{...legacy,revision:4});f.advance(1000);
+  const again=await f.sync();const upgraded=f.store.get('socialInbox',other.id);assert.equal(upgraded.revision,4);assert.equal(upgraded.authorExternalId,'777');assert.equal(again.updated,0);
+  // GA1: if a later rescan omits from.id, keep the already-verified authorExternalId and isOwnComment without bumping revision.
+  f.setHandler(path=>path==='200/comments'?json({data:[{id:'300',text:'고정 안내',timestamp:'2026-10-13T00:00:00Z',username:'synk'},{id:'302',text:'질문',timestamp:'2026-10-13T00:00:00Z',username:'reader'}]}):null);
+  f.advance(1000);const ownRev=own.revision,rescan=await f.sync();
+  const keptOwn=f.store.get('socialInbox',own.id),keptOther=f.store.get('socialInbox',other.id);
+  assert.equal(keptOwn.isOwnComment,true);assert.equal(keptOwn.authorExternalId,'100');assert.equal(keptOwn.revision,ownRev);
+  assert.equal(keptOther.isOwnComment,false);assert.equal(keptOther.authorExternalId,'777');assert.equal(rescan.updated,0);
+});
+
+test('Meta progress item validation accepts optional numeric authorExternalId and boolean isOwnComment and rejects invalid values',()=>{
+  const at='2026-12-07T00:00:00.000Z',base={externalId:'300',nativePostId:'200',parentExternalId:null,text:'hi',accountReply:false,hiddenAccountReply:false,authorKnown:true};
+  const wrap=item=>({schema:1,binding:'b',history:[{kind:'item',item,scanId:'s',scanLane:'recent',startedAt:at,observedAt:at}]});
+  assert.equal(loadInboxProgress(wrap({...base,authorExternalId:'777',isOwnComment:false}),'b',at).resetReason,undefined);
+  assert.equal(loadInboxProgress(wrap({...base,authorExternalId:null,isOwnComment:true}),'b',at).resetReason,undefined);
+  assert.equal(loadInboxProgress(wrap({...base,authorExternalId:'not-numeric',isOwnComment:false}),'b',at).resetReason,'invalid-progress');
+  assert.equal(loadInboxProgress(wrap({...base,authorExternalId:'777',isOwnComment:'yes'}),'b',at).resetReason,'invalid-progress');
+});

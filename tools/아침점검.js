@@ -266,15 +266,49 @@ function 앱예약고르기(지금, 지금ms) {
   return 알림계획(null, { ...지금, 회차들 }, 지금ms).새것들;
 }
 
+// 앱에 남겨 계속 감시하는 정본 작업 — 이관 기록이 있어도 앱 멈춤 경보에서 빼지 않는다(12-07 GPT P1 #10).
+const 앱정본작업 = new Set(['origin-plan', 'origin-chief']);
+
+/**
+ * Windows 예약(tools/클로드예약)으로 실제로 옮겨 간 작업 id(12-07 헤르메스 소음 정리).
+ * 목록.json의 mode가 local-rotate이고, 상태 폴더에 정본(skills/<id>/SKILL.md)이 살아 있거나 state.json에 실행 기록(lastRunAt)이 있는 것만 든다.
+ * 미이관 작업 · 앱 정본 작업(origin-plan · origin-chief)은 들지 않아 계속 감시한다.
+ * 원복 정지 파일(restored-<id>.flag, tools/클로드예약/이관.js 되돌리기)이 있으면 앱으로 되돌아간 것이라 정본 · 돈 기록이 남아 있어도 빼지 않는다(GC10).
+ */
+function 이관된앱작업({ 목록 = 클로드예약목록읽기(), 상태폴더 = 클로드예약폴더() } = {}) {
+  const 이관 = new Set();
+  if (!목록 || !Array.isArray(목록.tasks)) return 이관;
+  let 상태 = null;
+  try { 상태 = JSON.parse(fs.readFileSync(path.join(상태폴더, 'state.json'), 'utf8').replace(/^\uFEFF/, '')); } catch { /* 기록이 없으면 정본만 본다 */ }
+  let 정본검사 = null;
+  try { 정본검사 = require('./클로드예약/lib/공통.js').validateCanonicalSkill; } catch { /* 못 읽으면 파일이 있는지만 본다 */ }
+  for (const 작업 of 목록.tasks) {
+    const id = String(작업?.id || '');
+    if (작업?.mode !== 'local-rotate' || !/^[a-z0-9-]+$/.test(id) || 앱정본작업.has(id)) continue;
+    if (fs.existsSync(path.join(상태폴더, `restored-${id}.flag`))) continue; // 앱으로 원복됨 — 앱 멈춤 감시에 남긴다
+    const 정본 = path.join(상태폴더, 'skills', id, 'SKILL.md');
+    const 정본있음 = 정본검사 ? 정본검사(정본).ok === true : fs.existsSync(정본);
+    const st = 상태?.tasks?.[id];
+    // 앱 SKILL.md가 멈추지 않아(APP_NOT_STOPPED) 거절된 실패 기록만 있으면 이관된 것이 아니다 — 앱이 아직 돈다(GC12).
+    // 그런 경우엔 실제 정상 실행 기록(lastSuccessAt)이나 정본이 있을 때만 이관으로 본다.
+    const 앱미정지 = Boolean(st) && (st.lastStatus === 'app_not_stopped'
+      || (st.lastStatus === 'failed' && /APP_NOT_STOPPED/.test(String(st.lastCode || st.lastError || ''))));
+    const 정상실행 = Boolean(st) && Number.isFinite(Date.parse(st.lastSuccessAt || ''));
+    const 돈기록 = Boolean(st && Number.isFinite(Date.parse(st.lastRunAt || '')) && (!앱미정지 || 정상실행));
+    if (정본있음 || 돈기록) 이관.add(id);
+  }
+  return 이관;
+}
+
 /** 앱 예약 상태를 아침 점검 한 줄로. 알릴 것이 없으면 null. 못 읽었으면 감시가 조용히 멈추지 않게 그것도 한 줄로 알린다. */
-function 앱예약이벤트(지금, 지금ms) {
+function 앱예약이벤트(지금, 지금ms, 이관 = new Set()) {
   if (지금?.상태 !== '읽음') {
     return {
       id: 'app-task-watch', kind: 'app_tasks', needs_attention: true, notify: true,
       title: 'Claude 앱 예약 작업이 멈췄는지 확인하지 못했어요', detail: clean(지금?.이유 || '까닭을 모름', 200),
     };
   }
-  const 항목들 = 앱예약고르기(지금, 지금ms);
+  const 항목들 = 앱예약고르기(지금, 지금ms).filter((x) => 앱정본작업.has(x.작업) || !이관.has(x.작업));
   if (!항목들.length) return null;
   const 이름 = (x) => String(x.제목 || '이름 없는 작업').replace(/^【[^】]*】\s*/, '').split(' — ')[0];
   const 때 = (x) => new Date((x.예정 ?? x.시작) + 지금.오프셋분 * 60_000).toISOString().slice(5, 16).replace('T', ' ');
@@ -710,8 +744,14 @@ async function 실행(옵션 = {}) {
   // Claude 앱 예약 작업 멈춤 (건강하면 0건, 12-04). 시험에서는 함수를 넘겼을 때만 본다(이 PC의 실제 앱 기록을 읽지 않게).
   if (옵션.skipAppTaskCheck !== true && (옵션.appTaskCheck || !process.env.NODE_TEST_CONTEXT)) {
     let 이벤트;
+    // Windows 예약으로 옮겨 간 작업은 앱에서 「시작 안 함」이 당연하니 뺀다. 시험에서는 넘긴 것만 본다(이 PC의 예약 상태를 읽지 않게).
+    let 이관 = new Set();
     try {
-      이벤트 = 앱예약이벤트(옵션.appTaskCheck ? await 옵션.appTaskCheck({ 지금: now }) : 앱예약읽기(), now.getTime());
+      if (옵션.migratedAppTasks) 이관 = new Set(옵션.migratedAppTasks);
+      else if (옵션.claudeSchedStateDir || !process.env.NODE_TEST_CONTEXT) 이관 = 이관된앱작업({ 상태폴더: 옵션.claudeSchedStateDir || 클로드예약폴더(), ...(옵션.claudeSchedCatalog ? { 목록: 옵션.claudeSchedCatalog } : {}) });
+    } catch { /* 이관 확인이 깨지면 다 감시한다 */ }
+    try {
+      이벤트 = 앱예약이벤트(옵션.appTaskCheck ? await 옵션.appTaskCheck({ 지금: now }) : 앱예약읽기(), now.getTime(), 이관);
     } catch (error) {
       이벤트 = 앱예약이벤트({ 상태: '모름', 이유: error.message }); // 아침 점검은 막지 않되, 감시가 조용히 멈추지도 않게 한다
     }
@@ -827,8 +867,10 @@ async function 실행(옵션 = {}) {
   const 본알림 = new Set(JSON읽기(본알림파일, []));
   const 잠금안내 = 전체이벤트.filter((e) => e.kind === 'notice' && e.needs_attention && !본알림.has(e.id));
 
+  // 문서·장부 크기 점검(doc-bloat-audit)은 세션이 고칠 일이라 유호님 텔레그램 본문에서는 뺀다(12-07 헤르메스 소음 정리). 반환값 docBloatAudit에는 남긴다.
+  const 문서비대 = 수집이벤트.find((e) => e.id === 'doc-bloat-audit') || null;
   const 알림항목 = [
-    ...수집이벤트.filter((e) => e.needs_attention === true && e.notify !== false),
+    ...수집이벤트.filter((e) => e.needs_attention === true && e.notify !== false && e.id !== 'doc-bloat-audit'),
     ...잠금안내,
   ];
 
@@ -847,6 +889,7 @@ async function 실행(옵션 = {}) {
       attention: 알림항목.length,
     },
     attentionIds: 알림항목.map((x) => x.id),
+    docBloatAudit: 문서비대 ? { title: 문서비대.title, detail: 문서비대.detail } : null,
   };
 
   if (!알림항목.length && !되살림?.예약) {
@@ -898,7 +941,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 앱예약읽기, 클로드예약목록읽기 };
+module.exports = { 실행, 본문만들기, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 티스토리세션건강점검, 앱예약읽기, 클로드예약목록읽기 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

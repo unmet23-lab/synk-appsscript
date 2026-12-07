@@ -31,6 +31,31 @@ function date(value){
 function zone(value){const v=clean(value||'Asia/Seoul',80);try{new Intl.DateTimeFormat('en',{timeZone:v}).format();}catch{throw fail('시간대를 확인해 주세요.');}return v;}
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const safeAsset=row=>({...Object.fromEntries(['id','fileName','mimeType','byteSize','width','height','duration','sha256','createdAt','inspection','type','alt'].filter(key=>row[key]!==undefined).map(key=>[key,row[key]])),name:row.fileName||row.name,url:'/api/social/media/'+encodeURIComponent(row.id)});
+// Optional machine triage note written by the comment automation (tools/sns댓글소통). It never changes the collected
+// original; null clears it, undefined keeps the saved value.
+const TRIAGE_STATES=new Set(['auto_replied','needs_human','hold','ignored','dm_owned']);
+// Strict ISO-8601 instant with real calendar date and valid clock/offset; prevents Date.parse rollover (e.g. 02-30 or space separator).
+const ISO_INSTANT=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|([+-])(\d{2}):(\d{2}))$/i;
+function validIsoInstant(value){
+  const match=ISO_INSTANT.exec(value);if(!match)return false;
+  const [y,m,d,hh,mm,ss]=match.slice(1,7).map(Number);
+  if(hh>23||mm>59||ss>59)return false;
+  if(match[7]&&(Number(match[8])>23||Number(match[9])>59))return false;
+  // setUTCFullYear keeps years 0~99 as written (Date.UTC maps them to 1900~1999).
+  const date=new Date(0);date.setUTCFullYear(y,m-1,d);
+  return date.getUTCFullYear()===y&&date.getUTCMonth()===m-1&&date.getUTCDate()===d&&Number.isFinite(Date.parse(value));
+}
+function triage(value,old,now){
+  if(value===undefined)return old??null;
+  if(value===null)return null;
+  if(!value||typeof value!=='object'||Array.isArray(value))throw fail('자동 분류 기록을 확인해 주세요.');
+  const extra=Object.keys(value).filter(key=>!['state','reasonKo','commentKo','category','personaId','updatedAt'].includes(key));
+  if(extra.length||JSON.stringify(value).length>6000||!TRIAGE_STATES.has(value.state))throw fail('자동 분류 기록을 확인해 주세요.');
+  const category=clean(value.category,60),personaId=clean(value.personaId,100);
+  if(category&&!/^[a-z0-9_-]{1,60}$/.test(category)||personaId&&!/^[A-Za-z0-9._:-]{1,100}$/.test(personaId))throw fail('자동 분류 기록을 확인해 주세요.');
+  const updatedAt=value.updatedAt==null?now:clean(value.updatedAt,40);if(!validIsoInstant(updatedAt))throw fail('자동 분류 시각을 확인해 주세요.');
+  return {state:value.state,reasonKo:clean(value.reasonKo,500),commentKo:clean(value.commentKo,2000),category,personaId,updatedAt:new Date(updatedAt).toISOString()};
+}
 const isNumber=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0;
 const attention=new Set(['failed','blocked','unknown','missed','manual','manual_required','manual-required','reconnect_required']);
 
@@ -74,10 +99,10 @@ export function createSocialMarketingService({store,studio,publicationPackages,c
     if(!assignee?.active||!canWriteChannel(assignee,c))throw fail('이 계정을 담당할 수 있는 크루를 선택해 주세요.');
     const status=input.status??old?.status??'open';if(!['open','assigned','resolved'].includes(status))throw fail('문의 상태를 확인해 주세요.');
     const kind=input.kind??old?.kind??'comment';if(!['comment','message','mention'].includes(kind))throw fail('문의 종류를 확인해 주세요.');
-    const text=clean(imported?old.text:input.text??old?.text,10000);if(!text)throw fail('문의 내용을 입력해 주세요.');
+    const text=clean(imported?old.text:input.text??old?.text,10000);if(!text&&!imported)throw fail('문의 내용을 입력해 주세요.');
     const postId=clean(input.postId??old?.postId,100);
     if(postId&&!imported){const post=store.get('socialPosts',postId);if(!post?.variants?.some(v=>v.channelId===c.id)||!post.variants.every(v=>{const target=store.get('channels',v.channelId);return target&&target.active!==false&&!target.hidden&&canReadChannel(user,target);}))throw fail('접근 가능한 이 계정의 게시물을 연결해 주세요.');}
-    const row={...old,id:old?.id||randomUUID(),revision:(old?.revision||0)+1,channelId:c.id,postId,kind,author:clean(imported?old.author:input.author??old?.author,120),text,url:href(input.url??old?.url),status,assigneeId,replyDraft:clean(input.replyDraft??old?.replyDraft,10000),source:old?.source||'manual',outboundSent:old?.outboundSent===true,createdBy:old?.createdBy||user.id,createdAt:old?.createdAt||clock(),updatedAt:clock()};
+    const row={...old,id:old?.id||randomUUID(),revision:(old?.revision||0)+1,channelId:c.id,postId,kind,author:clean(imported?old.author:input.author??old?.author,120),text,url:href(input.url??old?.url),status,assigneeId,replyDraft:clean(input.replyDraft??old?.replyDraft,10000),...(input.autoTriage!==undefined||old?.autoTriage!=null?{autoTriage:triage(input.autoTriage,old?.autoTriage,clock())}:{}),source:old?.source||'manual',outboundSent:old?.outboundSent===true,createdBy:old?.createdBy||user.id,createdAt:old?.createdAt||clock(),updatedAt:clock()};
     store.put('socialInbox',row.id,row);return {item:inboxView(row)};
   }
   function clientReference(user,id){
