@@ -104,6 +104,7 @@ const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { spawnSync } = require('node:child_process');
 const { ffprobe돌리기 } = require('./lib/그림눈.js');
+const { OS잠금 } = require('./lib/OS잠금.js');
 
 const 색인판 = 1;
 const 칸목록 = Object.freeze(['말소리', '감정 자리', '겉의 결', '글자의 결', '화면 시안', '발표물 첫 시안']);
@@ -345,69 +346,62 @@ function 자물쇠보기(파일) {
   } finally { fs.closeSync(fd); }
 }
 
-/** 그 토큰의 자물쇠를 걷는 길의 문지기 이름 — 토큰마다 따로다(토큰은 파일에서 읽은 글이라 지문으로 줄인다) */
+/** 옛 판 실행이 끊긴 자물쇠를 넘겨받을 때 쥐던 문지기 이름(<파일>.<토큰 지문>.takeover) — 이 판은 문지기를 만들지 않고, 옛 판 실행이 넘겨받는 중인 표시로만 읽는다 */
 const 문지기이름 = (파일, 토큰) => `${파일}.${crypto.createHash('sha256').update(토큰 == null ? '__빈토큰__' : String(토큰)).digest('hex').slice(0, 16)}.takeover`;
 
 /**
- * 파일의 토큰이 기대 그대로일 때만(오래된것만이면 10분이 넘었을 때만) 걷는다 → 걷었으면 참.
- * 토큰이 기대인 파일을 걷는 길(제 자물쇠 풀기 · 끊긴 자물쇠 넘겨받기)은 모두 「<파일>.<토큰 지문>.takeover」 문지기를 wx로 쥔 한 실행만 지난다.
- * 그 파일을 지울 수 있는 것은 이 문지기를 쥔 실행뿐이고 새 자물쇠는 자리가 빈 뒤에만 서므로, 문지기 안에서 다시 읽은 토큰은 옮기는 순간까지 그대로다 —
- * 토큰 확인과 옮기기 사이에 남이 넘겨받아 새로 쥔 자물쇠를 옮기거나 되돌려 놓다 셋째 실행과 겹치지 않는다(origin-261205-…-close GB2).
- * 끊긴 실행이 남긴 문지기도 10분이 넘으면 같은 길(그 문지기의 토큰으로 한 단 위 문지기)로 걷어, 남은 문지기 때문에 영영 거절되지 않는다(GB5)
+ * 자물쇠 파일 하나의 임계 구역(읽기 → 만료 판단 → 지우기 · 만들기)을 OS 커널 잠금으로 감싼다(origin-261205-…-close-r2 GA9).
+ * 파일만으로 줄 세우면 한 실행이 토큰을 읽고 멈춘 사이 다른 실행이 문지기와 자물쇠를 넘겨받고, 앞 실행이 깨어나 그 새 자물쇠를 옮긴다(TOCTOU).
+ * node:sqlite의 BEGIN IMMEDIATE(busy_timeout 5초)는 OS 파일 잠금이라 임계 구역 안의 실행이 멈추면 다른 실행이 들어오지 못하고, 죽으면 커널이 바로 푼다.
+ * 잠금 DB는 자물쇠 폴더 밖(<임시 폴더>/synk-gate-locks/<자물쇠 경로 지문>.sqlite)에 둔다 — 자물쇠 폴더에는 자물쇠 파일 말고 아무것도 남지 않는다.
  */
-function 토큰대로걷기(파일, 기대, 오래된것만, 깊이 = 0) {
-  const 문지기 = 문지기이름(파일, 기대);
-  const 내토큰 = 새토큰();
-  let 문fd = null;
-  for (let i = 0; 문fd == null; i += 1) {
-    try { 문fd = fs.openSync(문지기, 'wx'); } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      const 본 = 자물쇠보기(문지기);
-      if (!본) continue;   // 막 풀렸다 — 다시 쥐어 본다
-      if (본.오래됨 && 깊이 < 4 && 토큰대로걷기(문지기, 본.토큰, true, 깊이 + 1)) continue;
-      if (i >= 20) return false;
-      잠깐(50);
-    }
-  }
-  try {
-    try { fs.writeSync(문fd, `${내토큰} ${new Date().toISOString()}\n`); } finally { fs.closeSync(문fd); }
-    const 본 = 자물쇠보기(파일);
-    if (!본 || (본.토큰 ?? null) !== (기대 ?? null) || (오래된것만 && !본.오래됨)) return false;
-    // 윈도우는 열린 파일을 지워도 이름이 잠깐 남으니 제 이름으로 옮긴 뒤 걷는다
-    const 옆 = `${파일}.${내토큰}.걷기`;
-    try { 이름바꾸기(파일, 옆); } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
-    try { fs.rmSync(옆, { force: true }); } catch { /* 이미 없음 */ }
-    return true;
-  } finally {
-    if (자물쇠토큰(문지기) === 내토큰) { try { fs.rmSync(문지기, { force: true }); } catch { /* 이미 없음 */ } }
-  }
+function 자물쇠구역(자물쇠, 일) {
+  const 절대 = path.resolve(자물쇠);
+  const 열쇠 = process.platform === 'win32' ? 절대.toLowerCase() : 절대;
+  const 파일 = path.join(os.tmpdir(), 'synk-gate-locks', `${crypto.createHash('sha256').update(열쇠).digest('hex').slice(0, 24)}.sqlite`);
+  const 잠금 = OS잠금(파일, { 기다림ms: 5000 });
+  if (잠금.busy) throw new 사용오류(`자물쇠(${자물쇠})의 잠금 문을 5초 안에 잡지 못했다 — 다른 일이 자물쇠를 고치는 중이다. 잠시 뒤 다시 돌린다`);
+  try { return 일(); } finally { 잠금.풀기(); }
 }
 
 /**
  * 자물쇠 파일 하나를 쥔다 → 푸는 함수. 자물쇠에는 이 실행만의 토큰(pid.nonce)을 적는다(GPT 검수 GB4).
- * 오래된(10분 넘은) 자물쇠는 끊긴 것이라 넘겨받는다. 넘겨받기와 풀기는 모두 토큰대로걷기로만 걷는다 — 본 토큰 그대로인 자물쇠만 걷고,
- * 그 사이 다른 실행이 넘겨받아 새로 쥔 자물쇠는 건드리지 않는다.
+ * 오래된(10분 넘은) 자물쇠는 끊긴 것이라 넘겨받는다. 쥐기(넘겨받기 포함)와 풀기는 모두 자물쇠구역 안에서만 자물쇠를 읽고 고친다 —
+ * 풀기는 제 토큰인 자물쇠만 걷으니, 실제 일을 하다 10분이 넘어 다른 실행이 넘겨받은 뒤 부른 풀기는 그 새 자물쇠를 건드리지 않는다.
+ * 옛 판 실행이 넘겨받는 중(그 토큰의 .takeover 문지기가 10분 안)이면 빼앗지 않는다. 10분 넘은 문지기는 끊긴 것이라 걷는다.
  */
 function 자물쇠쥐기(자물쇠, 설명) {
   const 토큰 = 새토큰();
-  // 넘겨받기는 한 번만 한다. 자물쇠가 막 풀려 읽기가 ENOENT면 오래된 것으로 치지 않고 wx로 다시 쥐어 본다(넘겨받기 수에 넣지 않는다 — GPT 6.2 재검수 GB6)
-  let 넘겨받음 = false;
-  for (let 차례 = 0; 차례 < 50; 차례 += 1) {
-    try {
-      const fd = fs.openSync(자물쇠, 'wx');
-      try { fs.writeSync(fd, `${토큰} ${new Date().toISOString()}\n`); } finally { fs.closeSync(fd); }
-      return () => { try { 토큰대로걷기(자물쇠, 토큰, false); } catch { /* 걷지 못함 — 10분 뒤 넘겨받는다 */ } };
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
+  const 쥠 = 자물쇠구역(자물쇠, () => {
+    for (let 차례 = 0; 차례 < 50; 차례 += 1) {
       const 본 = 자물쇠보기(자물쇠);
-      if (!본) continue;
-      if (!본.오래됨 || 넘겨받음 || !토큰대로걷기(자물쇠, 본.토큰, true)) {
-        throw new 사용오류(`다른 일이 ${설명}을(를) 쥐고 있다(${자물쇠}). 그 일이 끝난 뒤 다시 돌린다. 10분 넘게 남으면 끊긴 것이라 다시 돌리면 넘겨받는다`);
+      if (!본) {
+        // 비었다(막 풀림) — wx로 세운다. 그 사이 구역 밖(옛 판 실행)이 세웠으면 다시 본다
+        let fd;
+        try { fd = fs.openSync(자물쇠, 'wx'); } catch (e) { if (e.code === 'EEXIST') continue; throw e; }
+        try { fs.writeSync(fd, `${토큰} ${new Date().toISOString()}\n`); } finally { fs.closeSync(fd); }
+        return true;
       }
-      넘겨받음 = true;
+      if (!본.오래됨) return false;
+      const 문지기 = 문지기이름(자물쇠, 본.토큰);
+      const 문본 = 자물쇠보기(문지기);
+      if (문본 && !문본.오래됨) return false;   // 옛 판 실행이 넘겨받는 중
+      if (문본) fs.rmSync(문지기, { force: true });
+      // 본 시각 · 토큰을 읽은 뒤 자물쇠가 바뀌었으면 걷지 않고 다시 본다(GB4 — 새로 선 남의 자물쇠를 오래된 시각과 짝짓지 않는다)
+      if ((자물쇠토큰(자물쇠) ?? null) !== (본.토큰 ?? null)) continue;
+      fs.rmSync(자물쇠, { force: true });
     }
-  }
-  throw new 사용오류(`${설명}을(를) 쥐지 못했다`);
+    return false;
+  });
+  if (!쥠) throw new 사용오류(`다른 일이 ${설명}을(를) 쥐고 있다(${자물쇠}). 그 일이 끝난 뒤 다시 돌린다. 10분 넘게 남으면 끊긴 것이라 다시 돌리면 넘겨받는다`);
+  let 풀림 = false;
+  return () => {
+    if (풀림) return;
+    풀림 = true;
+    try {
+      자물쇠구역(자물쇠, () => { if (자물쇠토큰(자물쇠) === 토큰) fs.rmSync(자물쇠, { force: true }); });
+    } catch { /* 걷지 못함 — 10분 뒤 넘겨받는다 */ }
+  };
 }
 
 /** 고치는 명령(더하기 · 고치기 · 빼기 · 사본)이 색인을 쥔다. 10분 넘은 자물쇠는 끊긴 것이라 넘겨받는다. → 푸는 함수 */
@@ -431,10 +425,13 @@ function 편회차잠그기(폴더) {
   const 자리 = 회차자리(폴더);
   const 폴더들 = 자리 ? 회차폴더들(자리.편, 자리.관문).map((x) => path.resolve(x.폴더)) : [];
   const 나 = path.resolve(폴더);
-  if (!폴더들.some((x) => x === 나)) 폴더들.push(나);
+  // Windows는 경로의 대소문자를 가리지 않는다 — 「마감_…_A」와 --출력의 「마감_…_a」를 두 폴더로 세어 같은 자물쇠를 두 번 쥐다 제 자물쇠와 부딪히지 않게(origin-261205-…-close-r2 GA3)
+  const 같은경로 = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (!폴더들.some((x) => 같은경로(x, 나))) 폴더들.push(나);
   폴더들.sort((a, b) => 글비교(path.basename(a), path.basename(b)) || 글비교(a, b));
+  const 한번씩 = 폴더들.filter((x, i) => 폴더들.findIndex((y) => 같은경로(x, y)) === i);
   const 풀기들 = [];
-  try { for (const f of 폴더들) 풀기들.push(회차잠그기(f)); } catch (e) { for (const f of 풀기들.reverse()) f(); throw e; }
+  try { for (const f of 한번씩) 풀기들.push(회차잠그기(f)); } catch (e) { for (const f of 풀기들.reverse()) f(); throw e; }
   return () => { for (const f of [...풀기들].reverse()) f(); };
 }
 
@@ -2015,6 +2012,9 @@ function 줄상태읽기(회차들) {
     }
     // (2) 견줌을 실은 전체 회차
     if (감정칸들.length && f.결과.다시 !== true) for (const s of 상태.values()) if (s.O === '견줌 파일 없음') { s.O = null; s.O폴더 = null; }
+    // 바뀐 실림(지금 실림으로 채점하지 않음)에 다른 감정 자리 컷은 남고 앞 채점의 컷 하나만 빠졌어도 그 컷의 판정을 잃는다 — 견줌 파일 없음으로 덮어
+    // 앞 회차의 옛 닫힘이 되살아나지 않게 한다(origin-261205-…-close-r2 GA15 · 컷연속성검사.py와 같다)
+    if (f.실림 && !채점됨 && !감정빠짐) for (const c of 견결감정컷) if (!실린지문.has(c) && !적힌.has(c)) { const s = 자리(c); s.O = '견줌 파일 없음'; s.O폴더 = 이름; }
     // (3) 실렸는데 상태가 적히지 않은 컷
     for (const k of 감정칸들) {
       const 차림수 = 차림수읽기(k);
@@ -2045,8 +2045,12 @@ function 줄상태읽기(회차들) {
         // 채점했어도 앞 판정을 찾지 못해 잇지 못한 컷(못이은컷)은 덮개를 걷지 않고 채점 전으로 세운다(GPT 검수 GB3)
         // 앞 유효 판정(S)이 없는 컷의 덮개(견줌 파일 없음)는 이어감 채점만으로 걷지 않는다(origin-261205-video-gate-e GC2 · 컷연속성검사.py와 같다)
         // 견줌 파일 없음은 이 장이 앞에서 확정된 그 장일 때만, 채점 전은 앞 판정이 있거나 같은 장이 확정됐을 때 걷는다(GA2 · GA12)
+        // 채점 전 덮개는 앞 판정(S)이 이 장(j.지문)에 내린 것이거나 열린 상태(확인 · 유지 — 걷어도 서 있다)일 때만 걷는다. 다른 장에 내린 닫힌 판정(기각 · 닫힘 · 고쳐짐)을
+        // 이유로 걷으면 갈려 채점 전이던 새 장 위로 옛 장의 닫힘이 되살아난다(origin-261205-…-close-r2 GA8 · 컷연속성검사.py와 같다)
         const 같은장 = s.확정지문 != null && s.확정지문 === (j.지문 ?? null);
-        if (!채점됨 || 못이은.has(c)) { s.O = '채점 전'; s.O폴더 = 이름; } else if (s.O === '견줌 파일 없음' ? 같은장 : s.S || 같은장) { s.O = null; s.O폴더 = null; }
+        const 같은판정장 = !!s.S && (s.S줄 ? (s.S줄.장지문 ?? null) : null) === (j.지문 ?? null);
+        const 걷음 = s.O === '견줌 파일 없음' ? 같은장 : (같은장 || (!!s.S && (!닫힌상태.has(s.S) || 같은판정장)));
+        if (!채점됨 || 못이은.has(c)) { s.O = '채점 전'; s.O폴더 = 이름; } else if (걷음) { s.O = null; s.O폴더 = null; }
       }
     }
     // (4) 적힌 줄
@@ -2238,7 +2242,10 @@ function 채점({ 출력, 창고: 창고인자 } = {}) {
       for (const x of 관문결과.값.견줌) {
         if (!객체(x)) continue;
         const 열쇠말 = `${붙임(x.칸)}|${차림글(x.차림)}|${정수(x.묶음)}`;
-        const 까닭 = (정수(x.못연그림수) || 0) > 0 ? '못 연 그림' : x.응답없음 === true || !/fable-5-2|opus-5-5/.test(String(x.모델 ?? '')) ? '받지 않는 모델' : null;
+        // 못연그림수 · 답한장수가 비음수 정수가 아니면(빠짐 · null · 글) 그림을 다 열었는지 확인할 수 없다 — 0으로 치지 않고 받지 않는 모델로 버린다(origin-261205-…-close-r2 GA10)
+        const 셀수 = (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+        const 까닭 = !셀수(x.못연그림수) || !셀수(x.답한장수) ? '받지 않는 모델'
+          : x.못연그림수 > 0 ? '못 연 그림' : x.응답없음 === true || !/fable-5-2|opus-5-5/.test(String(x.모델 ?? '')) ? '받지 않는 모델' : null;
         if (까닭) 못연.set(열쇠말, 까닭); else 적힌.add(열쇠말);
       }
       // 「견줌」 목록이 있는데 그 칸 · 차림 · 묶음의 기록이 아예 없으면 모델도 그림 열람도 확인할 수 없다 — 받지 않는 모델로 버린다(origin-261205-…-close GC1).
@@ -2324,7 +2331,10 @@ function 채점({ 출력, 창고: 창고인자 } = {}) {
         const 컷 = 컷글(j.컷);
         if (!컷 || 줄.some((z) => z.컷 === 컷 && 감정인가(z.칸))) continue;
         const 지문 = j.지문 ?? null;
-        const R = [...앞읽음.기록].reverse().find((r) => r.칸키 === 붙임(감정칸) && r.컷 === 컷 && r.줄.장지문 === 지문 && (상태목록.includes(r.줄.상태) || 온가린쪽(r.줄.가린쪽)));
+        // 상태 없이 가린 쪽만 있는 줄은 두 차림이 같은 쪽(둘다좋음 · 둘다나쁨)일 때만 유효한 앞 판정이다 — 갈린(참고) 줄을 이으면 채점 전이던 장이 앞 판정을 얻은
+        // 것으로 보여 못이은컷에서 빠진다(origin-261205-…-close-r2 GA8)
+        const R = [...앞읽음.기록].reverse().find((r) => r.칸키 === 붙임(감정칸) && r.컷 === 컷 && r.줄.장지문 === 지문
+          && (상태목록.includes(r.줄.상태) || (온가린쪽(r.줄.가린쪽) && ['둘다좋음', '둘다나쁨'].includes(가린갈래(r.줄.가린쪽)))));
         if (!R) {
           if (!못이은컷.includes(컷)) 못이은컷.push(컷);
           글.push(`알림: 이어간 컷 ${컷}의 그 장에 내려진 앞 판정을 찾지 못했다 — 채점 전으로 둔다(검수 세션이 그 장을 열어 정하기로 정한다)`);
@@ -2967,7 +2977,7 @@ module.exports = {
   고르기, 편표식, 창고자리, 뽑기, 더하기, 고치기, 빼기, 점검, 수, 주,
   열린줄, 채점, 정하기, 되돌려셈, 사본, 답풀기, 실림글지문, 그림크기, 방향,
   화면본보기뽑기, 화면띠뜨기, 등급본보기뽑기, 화면칸단계,
-  색인읽기, png글, 칸목록, 단계목록, 흠목록, 등급목록, 긴변, 묶음상한, 사용오류, 자물쇠쥐기, 안올라가는지, 실림꼴인가,
+  색인읽기, png글, 칸목록, 단계목록, 흠목록, 등급목록, 긴변, 묶음상한, 사용오류, 자물쇠쥐기, 편회차잠그기, 안올라가는지, 실림꼴인가,
 };
 
 if (require.main === module) process.exitCode = 주();

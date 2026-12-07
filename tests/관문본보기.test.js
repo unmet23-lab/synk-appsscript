@@ -2880,3 +2880,142 @@ test('GA3 — --칸 constructor · toString 같은 원형 이름은 칸으로 �
   }
   assert.equal(fs.readFileSync(path.join(창고, '색인.json'), 'utf8'), 전, '색인이 바뀌지 않는다');
 });
+
+/* ── GPT 재검수(origin-261205-전체-video-gate-hear-and-compare-close-r2) 회귀 — GA3 · GA8 · GA9 · GA10 · GA15 ── */
+// 손으로 짓는 회차 — 실림 글의 sha256이 실림지문이다(BOM · CR이 없으면 Node 실림글지문 · 파이썬 _견실림지문과 같다)
+function 손회차(편, 이름, { 다시 = false, 견줌칸 = 나무.견줌칸(감정칸이름), 실림, 줄 = [], 묶음 = null, 덧 = {} }) {
+  const f = 나무.회차(편, { 이름, 다시, 컷별: ['C1'], 견줌칸 });
+  const 글 = JSON.stringify(실림);
+  fs.writeFileSync(path.join(f, '견줌실림.json'), 글);
+  const 받은묶음 = 묶음 || ['1', '2'].map((차림) => ({ 칸: 감정칸이름, 묶음: 1, 차림, 받음: true, 버린갈래: null }));
+  fs.writeFileSync(path.join(f, '견줌결과.json'), JSON.stringify({ 판: 1, 실림지문: sha256(글), 묶음: 받은묶음, 줄, 못가린줄: [], ...덧 }));
+  return f;
+}
+const 손줄 = (컷, 장지문, 가린쪽, 상태) => ({ 이름: `견줌-감정자리-${컷}`, 칸: 감정칸이름, 컷, 장지문, 가린쪽, 상태, 붙임: null });
+
+test('GA8(close-r2) — 장 A 닫힘 → 새 장 B 갈림(채점 전) → B 이어감: 채점은 갈린 기록을 앞 판정으로 잇지 않아 못이은컷에 넣고, 열린줄(Node · 파이썬)은 옛 장 A의 닫힘으로 덮개를 걷지 않는다', 파이썬필요, () => {
+  const 뿌리 = 새폴더('견줌뿌리');
+  const 창고 = path.join(뿌리, '창고');
+  const 편 = 나무.편짓기(뿌리, { 컷: ['C1'] });
+  const A = 'a'.repeat(64), B = 'b'.repeat(64);
+  손회차(편, '굽기전_20261207-1000', { 실림: { 판: 1, 칸: [{ 칸: 감정칸이름, 잴장: [{ 컷: 'C1', 지문: A, 묶음: 1 }] }] }, 줄: [손줄('C1', A, ['나쁜 쪽', '나쁜 쪽'], '닫힘')] });
+  손회차(편, '굽기전_20261207-1100', { 다시: true, 실림: { 판: 1, 칸: [{ 칸: 감정칸이름, 잴장: [{ 컷: 'C1', 지문: B, 묶음: 1 }] }] }, 줄: [손줄('C1', B, ['좋은 쪽', '나쁜 쪽'], null)] });
+  assert.deepEqual(상태표(줄표(편)), { C1: '채점 전' }, '새 장이 갈렸으면 채점 전');
+  assert.deepEqual(파이썬읽기(편, ['C1']).열린, { C1: '채점 전' });
+  // 셋째 회차 — 장 B를 이어감으로만 실어 채점한다
+  const f3 = 나무.회차(편, { 이름: '굽기전_20261207-1200', 다시: true, 컷별: ['C1'], 견줌칸: [] });
+  나무.싣기(f3, 창고, [{ 칸: 감정칸이름, 잴장: [], 이어감: [{ 컷: 'C1', 지문: B }] }]);
+  본보기.채점({ 출력: f3, 창고 });
+  const 결 = 견결읽기(f3);
+  assert.deepEqual(결.못이은컷, ['C1'], '갈린(참고) 기록은 유효한 앞 판정이 아니다');
+  assert.ok(!결.줄.some((z) => z.컷 === 'C1' && z.상태 === '닫힘'), JSON.stringify(결.줄));
+  assert.deepEqual(상태표(줄표(편)), { C1: '채점 전' });
+  assert.deepEqual(파이썬읽기(편, ['C1']).열린, { C1: '채점 전' });
+  // 옛 채점이 못이은컷을 비워 두었어도(읽기 쪽 덮개) 다른 장의 닫힘으로 채점 전을 걷지 않는다
+  fs.writeFileSync(path.join(f3, '견줌결과.json'), JSON.stringify({ ...결, 못이은컷: [] }));
+  assert.deepEqual(상태표(줄표(편)), { C1: '채점 전' });
+  assert.deepEqual(파이썬읽기(편, ['C1']).열린, { C1: '채점 전' });
+});
+
+test('GA15(close-r2) — 채점 뒤 바뀐 실림에서 다른 감정 자리 컷(C02)은 남고 C01만 빠지면 C01은 견줌 파일 없음이다(앞 회차 닫힘이 되살아나지 않는다 · Node · 파이썬 같다)', 파이썬필요, () => {
+  const 뿌리 = 새폴더('견줌뿌리');
+  const 편 = 나무.편짓기(뿌리, { 컷: ['C01', 'C02'] });
+  const A = 'a'.repeat(64), B = 'b'.repeat(64), X = 'c'.repeat(64);
+  손회차(편, '굽기전_20261207-1000', { 실림: { 판: 1, 칸: [{ 칸: 감정칸이름, 잴장: [{ 컷: 'C01', 지문: A, 묶음: 1 }] }] }, 줄: [손줄('C01', A, ['나쁜 쪽', '나쁜 쪽'], '닫힘')] });
+  const f2 = 손회차(편, '굽기전_20261207-1100', {
+    다시: true,
+    실림: { 판: 1, 칸: [{ 칸: 감정칸이름, 잴장: [{ 컷: 'C01', 지문: B, 묶음: 1 }, { 컷: 'C02', 지문: X, 묶음: 1 }] }] },
+    줄: [손줄('C01', B, ['나쁜 쪽', '나쁜 쪽'], '확인'), 손줄('C02', X, ['나쁜 쪽', '나쁜 쪽'], '확인')],
+  });
+  assert.deepEqual(상태표(줄표(편)), { C01: '확인', C02: '확인' });
+  // 실림을 C02만 남긴 파일로 바꿨다 — 지문이 달라 채점한 실림이 아니다
+  fs.writeFileSync(path.join(f2, '견줌실림.json'), JSON.stringify({ 판: 1, 칸: [{ 칸: 감정칸이름, 잴장: [{ 컷: 'C02', 지문: X, 묶음: 1 }] }] }));
+  const 기대 = { C01: '견줌 파일 없음', C02: '채점 전' };
+  assert.deepEqual(상태표(줄표(편)), 기대);
+  assert.deepEqual(파이썬읽기(편, ['C01', 'C02']).열린, 기대);
+});
+
+test('GA10(close-r2) — 결과.json 「견줌」 행에 못연그림수 · 답한장수가 비음수 정수로 적히지 않았으면(빠짐 · null · 글) 그 차림의 답을 「받지 않는 모델」로 버린다', () => {
+  const 뿌리 = 새폴더('견줌뿌리');
+  const 창고 = path.join(뿌리, '창고');
+  const 편 = 나무.편짓기(뿌리, { 컷: ['C1'] });
+  const 경우 = [
+    ['못연그림수 빠짐', (x) => { const y = { ...x }; delete y.못연그림수; return y; }],
+    ['못연그림수 null', (x) => ({ ...x, 못연그림수: null })],
+    ['못연그림수 글', (x) => ({ ...x, 못연그림수: '0' })],
+    ['못연그림수 음수', (x) => ({ ...x, 못연그림수: -1 })],
+    ['답한장수 빠짐', (x) => { const y = { ...x }; delete y.답한장수; return y; }],
+    ['답한장수 글', (x) => ({ ...x, 답한장수: '3' })],
+  ];
+  경우.forEach(([이름, 고침], i) => {
+    const 견줌칸 = 나무.견줌칸(감정칸이름).map((x) => (x.차림 === '1' ? 고침(x) : x));
+    const f = 나무.회차(편, { 이름: `굽기전_20261207-${String(1000 + i)}`, 다시: i > 0, 컷별: ['C1'], 견줌칸 });
+    const s = 나무.싣기(f, 창고, [{ 칸: 감정칸이름, 잴장: [{ 컷: 'C1' }] }]);
+    나무.답쓰기(f, s.열쇠, { [감정칸이름]: { C1: ['나쁨', '나쁨'] } });
+    본보기.채점({ 출력: f, 창고 });
+    assert.deepEqual(견결읽기(f).묶음.map((m) => [m.차림, m.받음, m.버린갈래]), [['1', false, '받지 않는 모델'], ['2', true, null]], 이름);
+  });
+});
+
+test('GA3(close-r2) — Windows에서는 대소문자만 다른 회차 폴더(마감_…_A와 --출력의 마감_…_a)를 한 폴더로 세어 한 번만 쥔다', () => {
+  const 뿌리 = 새폴더('대소문자');
+  const 편 = path.join(뿌리, '편');
+  const 큰 = path.join(편, '검수', '마감_20261207-1040_A');
+  fs.mkdirSync(큰, { recursive: true });
+  fs.writeFileSync(path.join(큰, '결과.json'), '{}');
+  const 옛 = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  let 풀기;
+  try { 풀기 = 본보기.편회차잠그기(path.join(편, '검수', '마감_20261207-1040_a')); } finally { Object.defineProperty(process, 'platform', 옛); }
+  assert.deepEqual(fs.readdirSync(path.join(편, '검수')), ['마감_20261207-1040_A'], '대소문자만 다른 둘째 폴더를 따로 만들거나 쥐지 않는다');
+  assert.ok(fs.existsSync(path.join(큰, '메모', '.견줌결과.lock')));
+  풀기();
+  assert.equal(fs.existsSync(path.join(큰, '메모', '.견줌결과.lock')), false);
+});
+
+test('GA9(close-r2) — 자물쇠 쥐기 · 넘겨받기 · 풀기는 OS 커널 잠금(node:sqlite BEGIN IMMEDIATE) 안에서만 자물쇠를 고친다: 임계 구역을 쥔 실행이 있으면 기다리거나 손대지 않고, 자물쇠 폴더에는 자물쇠 말고 남는 파일이 없다', async () => {
+  const { spawn } = require('node:child_process');
+  const 폴더 = 새폴더('자물쇠');
+  const 자물쇠 = path.join(폴더, 'x.lock');
+  const 절대자물쇠 = path.resolve(자물쇠);
+  const 열쇠경로 = process.platform === 'win32' ? 절대자물쇠.toLowerCase() : 절대자물쇠;
+  const 잠금파일 = path.join(os.tmpdir(), 'synk-gate-locks', `${sha256(열쇠경로).slice(0, 24)}.sqlite`);
+  // 다른 실행이 임계 구역 안에서 멈춘 것과 같다 — 그 실행이 OS 잠금을 쥔 채 ms 동안 머문다
+  const 쥔실행 = (ms) => new Promise((풀림, 실패) => {
+    const 몸 = `const { OS잠금 } = require(${JSON.stringify(path.join(__dirname, '..', 'tools', 'lib', 'OS잠금.js'))});
+const 잠금 = OS잠금(${JSON.stringify(잠금파일)}, { 기다림ms: 0 });
+if (잠금.busy) { console.log('busy'); process.exit(1); }
+console.log('ready');
+setTimeout(() => { 잠금.풀기(); process.exit(0); }, ${ms});`;
+    const c = spawn(process.execPath, ['-e', 몸], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let 글 = '';
+    c.stdout.on('data', (d) => { 글 += d; if (글.includes('ready')) 풀림(c); else if (글.includes('busy')) 실패(new Error('busy')); });
+    c.on('error', 실패);
+  });
+  const 끝남 = (c) => new Promise((r) => (c.exitCode !== null ? r() : c.on('exit', r)));
+  const 옛때 = new Date(Date.now() - 3600_000);
+  // ① 짧게 쥔 실행 — 끝날 때까지 기다렸다가 끊긴 자물쇠를 넘겨받는다
+  fs.writeFileSync(자물쇠, '끊긴실행.토큰 t\n');
+  fs.utimesSync(자물쇠, 옛때, 옛때);
+  const 짧은 = await 쥔실행(1200);
+  const 처음 = Date.now();
+  const 풀기 = 본보기.자물쇠쥐기(자물쇠, '시험');
+  assert.ok(Date.now() - 처음 >= 800, `임계 구역이 비기를 기다렸다(${Date.now() - 처음}ms)`);
+  assert.match(fs.readFileSync(자물쇠, 'utf8'), new RegExp(`^${process.pid}\\.[0-9a-f]{16} `));
+  await 끝남(짧은);
+  // ② 풀기도 임계 구역 안에서만 — 다른 실행이 쥔 동안에는 기다렸다가 제 토큰일 때만 걷는다
+  const 또 = await 쥔실행(800);
+  풀기();
+  assert.equal(fs.existsSync(자물쇠), false);
+  await 끝남(또);
+  // ③ 임계 구역을 5초 넘게 쥐고 있으면 끊긴 자물쇠라도 손대지 않고 멈춘다(토큰을 읽고 멈춘 다른 실행의 자물쇠를 옮기지 않는다)
+  fs.writeFileSync(자물쇠, '끊긴실행.토큰 t\n');
+  fs.utimesSync(자물쇠, 옛때, 옛때);
+  const 긴 = await 쥔실행(7000);
+  assert.throws(() => 본보기.자물쇠쥐기(자물쇠, '시험'), /잠금 문을 5초 안에 잡지 못했다/);
+  assert.equal(fs.readFileSync(자물쇠, 'utf8'), '끊긴실행.토큰 t\n');
+  await 끝남(긴);
+  const 셋째 = 본보기.자물쇠쥐기(자물쇠, '시험');
+  셋째();
+  assert.deepEqual(fs.readdirSync(폴더), [], '.takeover · .걷기 같은 옆 파일이 남지 않는다');
+});

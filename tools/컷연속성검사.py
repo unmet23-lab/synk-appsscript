@@ -1250,6 +1250,11 @@ def _견줌열린줄(편폴더, 관문, 컷표컷=None):
         if 감정칸들 and 결과.get("다시") is not True:
             for s in 상태.values():
                 if s["O"] == "견줌 파일 없음": s["O"] = None
+        # 바뀐 실림(지금 실림으로 채점하지 않음)에 다른 감정 자리 컷은 남고 앞 채점의 컷 하나만 빠졌어도 그 컷의 판정을 잃는다 — 견줌 파일 없음으로 덮어
+        # 앞 회차의 옛 닫힘이 되살아나지 않게 한다(origin-261205-…-close-r2 GA15 · 관문본보기.js와 같다)
+        if 실림 is not None and not 채점됨 and not 감정빠짐:
+            for c in 견결감정컷:
+                if c not in 실린지문 and c not in 적힌: 자리(c)["O"] = "견줌 파일 없음"
         묶음들 = [m for m in (견결.get("묶음") if 견결 is not None and isinstance(견결.get("묶음"), list) else []) if isinstance(m, dict)]
 
         def 답없음(칸, 묶음):
@@ -1300,7 +1305,9 @@ def _견줌열린줄(편폴더, 관문, 컷표컷=None):
                 s = 자리(c)
                 같은장 = s["확정지문"] is not None and s["확정지문"] == j.get("지문")
                 if not (채점됨 and c not in 못이은): s["O"] = "채점 전"
-                elif (같은장 if s["O"] == "견줌 파일 없음" else (s["S"] is not None or 같은장)): s["O"] = None
+                # 채점 전 덮개는 앞 판정이 이 장에 내린 것이거나 열린 상태(확인 · 유지)일 때만 걷는다 — 다른 장의 닫힌 판정으로 걷으면
+                # 갈려 채점 전이던 새 장 위로 옛 장의 닫힘이 되살아난다(origin-261205-…-close-r2 GA8 · 관문본보기.js와 같다)
+                elif (같은장 if s["O"] == "견줌 파일 없음" else (같은장 or (s["S"] is not None and (s["S"] not in ("기각", "닫힘", "고쳐짐") or s["S지문"] == j.get("지문"))))): s["O"] = None
         for c, z in 적힌.items():
             s = 자리(c); s["S"] = z["상태"]; s["S지문"] = z.get("장지문"); s["O"] = None; s["확정지문"] = z.get("장지문")
     표 = None if 컷표컷 is None else set(컷표컷)
@@ -1334,6 +1341,16 @@ def 관문결과검사(seq, 표경로, 컷들, 판수, 그림폴더=None, 구운
         지문표 = 그림지문읽기(f.parent)
         m = re.search(r"굽기전_(\d{8})", f.parent.name)
         새검수 = 지문표 is not None or (bool(m) and m.group(1) >= 지문검수부터)
+        # 모델 확인이 맞음이 아닌 회차(받지 않는 모델 · 못 본 컷 · 다시 검수에서 요청한 컷이 판목록에 없음)는 쓰지 않는 결과다 — 그 회차의 「그대로」를 채택하지 않고,
+        # 컷별의 컷과 판에없는컷 모두 「검수 무효」로 덮어 앞 회차의 「그대로」로 넘어가지 못하게 한다(origin-261205-…-close-r2 GA5)
+        모델확인 = r.get("모델확인") if isinstance(r, dict) else None
+        무효 = isinstance(모델확인, dict) and 모델확인.get("맞음") is False
+        if 무효:
+            무효컷 = [str(x["cut"]) for x in (r.get("컷별") or []) if isinstance(x, dict) and x.get("cut")]
+            무효컷 += [str(c) for c in (모델확인.get("판에없는컷") if isinstance(모델확인.get("판에없는컷"), list) else []) if c]
+            for c in 무효컷:
+                판정[c] = "검수 무효"; 때[c] = 결과때; 본[c] = None
+            continue
         for x in r.get("컷별") or []:
             if isinstance(x, dict) and x.get("cut"):
                 c = str(x["cut"]); 판정[c] = str(x.get("판정") or ""); 때[c] = 결과때

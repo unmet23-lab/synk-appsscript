@@ -914,6 +914,7 @@ print(json.dumps({"열림": 열림, "닫힘": 닫힘}, ensure_ascii=False))
   assert.equal(나감.열림.됨, false, JSON.stringify(나감.열림));
   assert.match(나감.열림.까닭, /그림_C01\.jpg|판_검사견본\.jpg/);
   assert.ok(나감.열림.확인한것.includes('판/그림_C01.jpg'));
-  assert.ok(나감.열림.확인한것.includes('판/판_검사견본.jpg'));
+  // 짓지 않는 견본 이름(판_검사견본.jpg)은 묻지 않는다 — 지은 그림만 개별로 무시한 폴더가 됨이 아니게 되는 일을 막는다(origin-261205-…-close-r2 GA4 · 옛 기대를 뒤집었다)
+  assert.ok(!나감.열림.확인한것.includes('판/판_검사견본.jpg'));
   assert.equal(나감.닫힘.됨, true, JSON.stringify(나감.닫힘));
 });
