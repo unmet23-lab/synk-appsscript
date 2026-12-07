@@ -1,4 +1,4 @@
-import { GOALS, OPPORTUNITIES, OFFICIAL_LINKS, EXISTING_TOOLS } from './content.mjs';
+import { GOALS, OPPORTUNITIES, OFFICIAL_LINKS, EXISTING_TOOLS, PATH_SCENES, GOAL_SCENES, TRACK_TEXT, RESERVE_URL, STUDY_CHECK_URL } from './content.mjs';
 import { createPathSession } from './account.mjs';
 import { renderAccountPanel, renderAccountNotice, getAccountErrorMessage } from './account-ui.mjs';
 import { createJobsFeed, renderJobs, updateJobSections, jobOpportunity } from './jobs-ui.mjs';
@@ -31,30 +31,30 @@ void SCHEMA_VERSION; void STORAGE_KEY;
 const root = document.getElementById('app');
 const announcer = document.getElementById('announcer');
 
-// 화면 결: 「패스」 — 줄에 매단 카드 한 장(내 목표)과 한 걸음마다 찍히는 도장. 2026-11-13 리디자인(시안 C).
+// 화면 결: 시안 A 「시네마 스테이지」(2026-12-08 확정) — 딥 옵시디언 다크 위 대형 실사 무대와 우측 결정 패널, 1px 헤어라인 구획.
 const DICT = {
   langLabel: ['언어', 'Language'], navLabel: ['주요 메뉴', 'Main menu'],
   today: ['오늘', 'Today'], channels: ['채널', 'News'], univ: ['대학', 'Schools'], explore: ['찾기', 'Explore'], prepare: ['준비', 'Prepare'], help: ['도움', 'Help'], profile: ['나', 'Me'],
-  signIn: ['가입 · 로그인', 'Sign in'], myAccount: ['내 계정', 'My account'], ask: ['물어보기', 'Ask'],
+  signIn: ['로그인', 'Sign in'], myAccount: ['내 계정', 'My account'], ask: ['물어보기', 'Ask'],
   q1: ['지금, 어떤 준비를 하고 있나요?', 'What are you preparing for right now?'],
   obT1: ['한국에서 쓸', 'Pick the first card'], obT2: ['첫 카드를 고르세요.', 'you’ll carry in Korea.'],
   obLead: ['지금, 어떤 준비를 하고 있나요? 맞는 카드를 고르면 첫 화면이 그 준비에 맞춰져요.', 'What are you preparing for right now? Pick a card and your first screen will match it.'],
-  startCard: ['이 카드로 시작', 'Start with this card'], browse: ['둘러보기만 할게요', 'Just browse for now'],
-  obFine: ['고른 카드는 나중에 바꿀 수 있어요.', 'You can change your card later.'], fineTune: ['조금 더 맞추기', 'Fine-tune'],
+  startCard: ['시작하기', 'Start'], browse: ['둘러보기', 'Browse first'],
+  obFine: ['목표는 나중에 바꿀 수 있습니다.', 'You can change your goal later.'], fineTune: ['조금 더 맞추기', 'Fine-tune'],
   obHint: ['카드를 누르면 앞으로 나와요.', 'Tap a card to bring it forward.'], picked: ['고른 카드', 'Your card'],
   step2: ['선택 · 조금 더 맞추기', 'Optional · Fine-tune'],
-  next: ['다음', 'Next'], skip: ['건너뛰기', 'Skip'], back: ['이전', 'Back'], cancel: ['취소', 'Cancel'], start: ['이 카드로 시작', 'Start with this card'], save: ['저장', 'Save'],
-  q2: ['조금 더 알려 주세요.', 'Tell us a little more.'], q2lead: ['모두 선택 사항이에요.', 'Everything here is optional.'],
+  next: ['다음', 'Next'], skip: ['건너뛰기', 'Skip'], back: ['이전', 'Back'], cancel: ['취소', 'Cancel'], start: ['시작하기', 'Start'], save: ['저장', 'Save'],
+  q2: ['조금 더 알려 주세요.', 'Tell us a little more.'], q2lead: ['모두 선택 사항입니다.', 'Everything here is optional.'],
   interests: ['관심 있는 것', 'Interests'], secondary: ['함께 보고 싶은 목표', 'Other goals to follow'], location: ['지금 있는 곳', 'Where you are now'],
-  locHint: ['카드에 맞춰 미리 골라 두었어요. 바꿀 수 있어요.', 'Pre-selected from your card. You can change it.'],
+  locHint: ['목표에 맞춰 미리 골라 두었습니다. 바꿀 수 있습니다.', 'Pre-selected from your goal. You can change it.'],
   abroad: ['해외', 'Abroad'], korea: ['한국', 'Korea'], unknown: ['정하지 않음', 'Not decided'],
-  myCard: ['내 카드', 'Your card'], changeCard: ['카드 바꾸기', 'Change card'], pickCard: ['카드 고르기', 'Pick a card'], nextStep: ['다음 한 걸음', 'Next step'],
+  myCard: ['내 목표', 'Your goal'], changeCard: ['목표 바꾸기', 'Change goal'], pickCard: ['목표 고르기', 'Pick a goal'], nextStep: ['다음 한 걸음', 'Next step'],
   hNone1: ['오늘은 여기부터예요.', 'Start here today.'], hNone2: ['기회를 둘러보고 하나를 골라요.', 'Browse and pick one to prepare.'],
   hNone2Study: ['대학을 둘러보고 과정 하나를 골라요.', 'Browse universities and pick a program.'],
   hPick1: ['과정을 골랐어요.', 'You picked a program.'], hPick2: ['이제 원서 서류를 챙길 차례예요.', 'Now it’s time to gather your application documents.'],
   hSent1: ['원서를 냈어요.', 'Your application is in.'], hSent2: ['이제 발표와 다음 날짜를 직접 확인해요.', 'Now check the results and next dates yourself.'],
-  hDraft1: ['첫 도장을 받았어요.', 'You got your first stamp.'], hDraft2: ['이제 자료를 준비할 차례예요.', 'Now it’s time to prepare your materials.'],
-  hDone1: ['도장 세 개를 모두 받았어요.', 'All three stamps collected.'], hDone2: ['이제 공식 창구에 낼 차례예요.', 'Now it’s time to submit through the official channel.'],
+  hDraft1: ['첫 단계를 마쳤습니다.', 'You finished the first step.'], hDraft2: ['이제 자료를 준비할 차례입니다.', 'Now it’s time to prepare your materials.'],
+  hDone1: ['세 단계를 모두 마쳤습니다.', 'All three steps completed.'], hDone2: ['이제 공식 창구에 낼 차례입니다.', 'Now it’s time to submit through the official channel.'],
   doneNext: ['다른 기회도 하나 더 준비해 볼까요?', 'Prepare for one more opportunity?'],
   nT1: ['어디서부터 시작할까요?', 'Where would you like to start?'], nT2: ['하나를 고르면 그 준비에 맞는 화면이 열려요.', 'Pick one to open the screen for that goal.'],
   stampsLabel: ['준비의 세 칸', 'Three steps'], sDone: ['마침', 'Done'], sNow: ['지금', 'Now'], sNext: ['다음', 'Next'],
@@ -92,8 +92,8 @@ const DICT = {
   helpLead: ['공식 기관에 물어볼 질문을 정리해요. 답을 대신 판단하지 않아요.', 'Draft a question for official sources. PATH does not judge answers.'],
   topic: ['주제', 'Topic'], general: ['일반 체류 안내', 'General stay info'], template: ['질문 틀', 'Question template'], copy: ['복사하기', 'Copy'],
   copied: ['복사했어요.', 'Copied.'], copyFail: ['복사하지 못했어요. 아래 글을 직접 선택해 복사하세요.', 'Copy failed. Select the text below and copy it manually.'],
-  profileTitle: ['내 정보', 'Profile'], profileT2: ['계정 · 카드 · 언어 · 저장', 'Account, card, language and storage'], goal: ['내 카드', 'Your card'], none: ['고르지 않음', 'Not selected'], lang: ['언어', 'Language'],
-  changeGoal: ['카드 바꾸기', 'Change card'], storage: ['저장 방식', 'Storage'],
+  profileTitle: ['내 정보', 'Profile'], profileT2: ['계정, 목표, 언어, 저장', 'Account, goal, language and storage'], goal: ['내 목표', 'Your goal'], none: ['고르지 않음', 'Not selected'], lang: ['언어', 'Language'],
+  changeGoal: ['목표 바꾸기', 'Change goal'], storage: ['저장 방식', 'Storage'],
   storageText: ['로그인하지 않으면 작성 내용은 이 탭에만 저장돼요. 로그인하면 이 탭의 자료를 계정으로 가져올지, 계정에 저장된 자료를 쓸지 고를 수 있어요. 공용 기기라면 사용 후 데이터를 지워 주세요.', 'Without signing in, drafts are saved only in this tab. When you sign in, you can choose to import this tab’s data into your account or use the data saved in your account. On a shared device, clear the data when you are done.'],
   deleteFail: ['저장된 데이터를 지우지 못했어요. 지금 상태는 그대로 두었어요.', 'Could not delete saved data. Your current state was kept as is.'],
   clear: ['이 탭의 PATH 데이터 지우기', 'Clear PATH data in this tab'], clearAsk: ['이 탭에 저장된 PATH 데이터를 지울까요?', 'Clear PATH data saved in this tab?'], cleared: ['지웠어요.', 'Cleared.'],
@@ -104,7 +104,22 @@ const DICT = {
   datesStore: ['「다가오는 날」은 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
   studyStore: ['「내 조건」(한국어 · 성적 · 준비한 돈)과 「다가오는 날」은 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“My conditions” (Korean level, grades, funds) and “Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
   settleStore: ['「내 날짜」(체류 기간 · TOPIK 유효기간 · 시간제 취업 시간 · 할 일)는 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요. 「입국 첫 90일」의 입국일과 완료 표시도 같아요.', '“My dates” (period of stay, TOPIK validity, part-time hours, tasks) are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out. The same goes for your arrival date and checks in “First 90 days”.'],
-  toolsLead: ['공식 안내와 별개인 SYNK 페이지예요. 새 탭에서 열리고 PATH 저장 내용과 분리돼요.', 'Separate SYNK pages, not official sources. They open in a new tab, apart from PATH data.']
+  toolsLead: ['공식 안내와 별개인 SYNK 페이지예요. 새 탭에서 열리고 PATH 저장 내용과 분리돼요.', 'Separate SYNK pages, not official sources. They open in a new tab, apart from PATH data.'],
+  // 시안 A 확정 문구표(docs/디자인/PATH_전면리디자인_20261208/README.md 4절)
+  launch: ['2027년 2월 정식 출시 예정', 'Official launch planned for February 2027'],
+  heroTitle: ['한국 유학부터 첫 출근까지 한 화면에서 준비합니다', 'Prepare from studying in Korea to your first day at work, on one screen'],
+  heroSubN: ['실제 대학 모집 요강 비교, 한국 일터 실사 VR 체험, {n}건의 실시간 한국 근무 공고를 지금 바로 이용할 수 있습니다.', 'Compare real admissions guides, try live-action VR of Korean workplaces and browse {n} live job postings in Korea right now.'],
+  heroSub0: ['실제 대학 모집 요강 비교, 한국 일터 실사 VR 체험, 공식 채용 안내를 한 화면에서 확인할 수 있습니다.', 'Compare real admissions guides, try live-action VR of Korean workplaces and check official job links on one screen.'],
+  vrTitle: ['지금 바로 체험하는 한국 일터와 면접', 'Korean workplaces and interviews to try now'],
+  reserve: ['사전예약', 'Pre-register'],
+  statVr: ['실사 VR', 'Live VR'], statVrV: ['2곳', '2 sites'], statProg: ['공개 과정', 'Programs'], statJobs: ['실시간 공고', 'Live jobs'],
+  statJobsOff: ['공식 공고 안내', 'Official postings'],
+  basis: ['대학 공개 모집 요강 기준', 'Based on published university admissions guides'],
+  verified: ['2026년 12월 7일 공식 원문 대조 완료', 'Checked against official sources on 7 December 2026'],
+  disclaimer: ['입학과 비자, 채용 결과를 보장하지 않으며 공식 출처 확인을 돕습니다.', 'We do not guarantee admission, visas or hiring. We help you check official sources.'],
+  // 확정 문구표에 없는 보조 문구(완료 보고에 따로 적는다)
+  sceneMenu: ['장면 전환', 'Switch scene'], trackPick: ['목표를 고르면 첫 화면이 그 준비에 맞춰집니다.', 'Pick a goal and your first screen will match it.'],
+  homeMore: ['내 준비 한눈에', 'My preparation at a glance']
 };
 const t = (k) => (DICT[k] || [k, k])[state.lang === 'en' ? 1 : 0];
 const pick = (o) => (o ? o[state.lang] ?? o.ko : '');
@@ -118,28 +133,7 @@ const oppById = (id) => {
 };
 const say = (m) => { announcer.textContent = ''; setTimeout(() => { announcer.textContent = m; }, 30); };
 
-// 움직임: 매단 카드가 가만히 흔들리고, 고르면 튕긴다. 움직임 줄이기 설정 · 시험 환경(requestAnimationFrame 없음)에서는 멈춰 둔다.
-const RM = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-const MOTION = typeof requestAnimationFrame === 'function' && !(RM && RM.matches);
-const bodies = new Map();
-let raf = 0, lastTs = 0;
-function sway() {
-  if (!MOTION) return;
-  for (const el of [...bodies.keys()]) if (!root.contains(el)) bodies.delete(el);
-  root.querySelectorAll('.hang').forEach((el) => { if (!bodies.has(el)) bodies.set(el, { a: (Math.random() - 0.5) * 4, v: 0, amp: 0.8, ph: Math.random() * 6.283 }); });
-  if (bodies.size && !raf) { lastTs = 0; raf = requestAnimationFrame(tick); }
-}
-function tick(ts) {
-  const dt = Math.min(0.034, lastTs ? (ts - lastTs) / 1000 : 0.016); lastTs = ts;
-  for (const [el, b] of bodies) {
-    const target = b.amp * Math.sin(ts / 1000 * 1.3 + b.ph);
-    b.v += (-36 * (b.a - target) - 2.4 * b.v) * dt; b.a += b.v * dt;
-    el.style.setProperty('--a', `${b.a.toFixed(3)}deg`);
-    el.style.setProperty('--shx', `${(12 + b.a * 1.8).toFixed(1)}px`);
-  }
-  raf = bodies.size ? requestAnimationFrame(tick) : 0;
-}
-const kick = (goal, v) => { if (MOTION) for (const [el, b] of bodies) if (el.dataset.goal === goal) b.v += v; };
+// 움직임은 CSS 전환만 쓰고 prefers-reduced-motion: reduce에서 모두 끈다(스크립트 애니메이션 없음).
 
 let state, blocked = false, storageError = false, localMutation = false, hadDoc = false, activeOwner = null, wasOnboarded = false;
 let composingEl = null, composingOwner = null, deferredRender = false, deferredFocus = false, compTimer = null, pendingBackup = null;
@@ -313,7 +307,7 @@ const session = createPathSession({
 state = session.document()?.state || createInitialState('ko');
 hadDoc = !!session.document()?.state;
 
-const S = { consentAsk: false, consentRefused: false, consentMinor: null, consentGuardian: false, consentBusy: false, consentError: '', consentReturn: null, studyChoice: false, page: state.onboarded ? 'today' : 'onboard', step: 1, draft: null, filter: state.primaryGoal || 'all', compare: [], oppId: null, taskId: null, help: state.primaryGoal || 'study', flash: null, copyMsg: null, error: null, drop: MOTION, practiceOpen: false, univId: null, univFilter: 'all', studyText: {}, studyErrors: {}, channelId: null, postId: null, dateNote: null, docFull: false, ladderFrom: 'today' };
+const S = { consentAsk: false, consentRefused: false, consentMinor: null, consentGuardian: false, consentBusy: false, consentError: '', consentReturn: null, studyChoice: false, page: state.onboarded ? 'today' : 'onboard', step: 1, draft: null, filter: state.primaryGoal || 'all', compare: [], oppId: null, taskId: null, help: state.primaryGoal || 'study', flash: null, copyMsg: null, error: null, scene: null, practiceOpen: false, univId: null, univFilter: 'all', studyText: {}, studyErrors: {}, channelId: null, postId: null, dateNote: null, docFull: false, ladderFrom: 'today' };
 activeOwner = ownerKey(); wasOnboarded = !!state.onboarded;
 S.workHours = {}; resetPathDraft(null);
 
@@ -361,31 +355,40 @@ const TAB_ICON = {
   help: svg(24, 1.6, '<path d="M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"/><path d="M10.4 8.9a1.7 1.7 0 1 1 2.3 1.6c-.5.2-.7.6-.7 1.1M12 13.4v.1"/>'),
   profile: svg(24, 1.6, '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c1.2-3.6 4-5.4 7-5.4s5.8 1.8 7 5.4"/>')
 };
-const SYMBOL = {
-  study: svg(48, 1.6, '<rect x="11" y="3.5" width="26" height="41" rx="13"/><rect x="15.5" y="8" width="17" height="32" rx="8.5"/><path d="M15.6 16.8h16.8"/><path d="M24 16.8v2.6"/><path d="M16 32.4c4.6-3 11.2-4.6 16.2-2.9"/><circle cx="27.6" cy="24.2" r="1.7"/>'),
-  student: svg(48, 1.6, '<path d="M24 14.2c-4.7-3.3-11.1-4-17.2-2.7v24.4c6.1-1.3 12.5-.6 17.2 2.7 4.7-3.3 11.1-4 17.2-2.7V11.5c-6.1-1.3-12.5-.6-17.2 2.7z"/><path d="M24 14.2v24.4"/><path d="M11.2 18.6c3-.4 6.1 0 8.6 1M11.2 23.6c3-.4 6.1 0 8.6 1M28.2 19.6c2.5-1 5.6-1.4 8.6-1"/>'),
-  job: svg(48, 1.6, '<rect x="6.5" y="15.5" width="35" height="25" rx="3.6"/><path d="M18 15.5v-3.4a2.6 2.6 0 0 1 2.6-2.6h6.8a2.6 2.6 0 0 1 2.6 2.6v3.4"/><path d="M6.5 26.5h13.5M28 26.5h13.5"/><rect x="20" y="23.6" width="8" height="6" rx="1.4"/>')
-};
-const CARD_NO = { study: '01', student: '02', job: '03' };
-const CLIP = '<svg class="clip" viewBox="0 0 22 38" aria-hidden="true" focusable="false"><path d="M5.5 0h11v6.6a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2z" fill="url(#metal)"/><path d="M7.4 2.2h7.2" stroke="rgba(0,0,0,.18)" stroke-width=".8"/><circle cx="11" cy="12.6" r="3.8" fill="none" stroke="url(#metal)" stroke-width="2"/><rect x="9" y="16.1" width="4" height="4.6" rx="1.2" fill="url(#metal)"/><path d="M11 20.6v6.1a4.6 4.6 0 1 0 4.6-4.6" fill="none" stroke="url(#metal)" stroke-width="2.2" stroke-linecap="round"/></svg>';
-function seal(n = 0) {
-  const txt = state.lang === 'en'
-    ? '<text x="60" y="69" text-anchor="middle" font-family="Inter Tight, SUIT Variable, sans-serif" font-weight="800" font-size="25" letter-spacing="1" fill="#c43a2b">DONE</text>'
-    : '<text x="60" y="56" text-anchor="middle" font-family="SUIT Variable, sans-serif" font-weight="800" font-size="27" fill="#c43a2b">완</text><text x="60" y="86" text-anchor="middle" font-family="SUIT Variable, sans-serif" font-weight="800" font-size="27" fill="#c43a2b">료</text>';
-  return `<svg class="seal" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><g filter="url(#ink${n % 3 ? n % 3 + 1 : ''})"><circle cx="60" cy="60" r="52.5" fill="none" stroke="#c43a2b" stroke-width="5.6"/><circle cx="60" cy="60" r="45" fill="none" stroke="#c43a2b" stroke-width="1.4"/>${txt}</g></svg>`;
+// 끝낸 칸 표시: 도장 대신 에메랄드 체크 하나(다크 위 흰 스티커 금지)
+const doneMark = () => `<span class="done-mark" aria-hidden="true">${ICON.check}</span>`;
+
+/* ── 시네마 스테이지: 좌측 대형 실사 무대(16:10) + 4칸 장면 전환 줄 ── */
+const sceneById = (id) => PATH_SCENES.find((x) => x.id === id);
+function sceneNow(goal) {
+  if (S.scene && sceneById(S.scene)) return sceneById(S.scene);
+  return sceneById((GOAL_SCENES[goal] || ['hotel'])[0]);
 }
-// 매단 카드 한 장. radio = 첫 실행의 고르기 단추, action = 누르면 그 일을 하는 카드, 둘 다 없으면 보기만 하는 카드
-function hang(goal, { i = 0, slot = 'mid', radio = false, on = false, action = '', kicker = '', name = '', desc = null, mode = 'goal' } = {}) {
-  const g = goalById(goal);
-  const nm = name || pick(g.label), ds = desc ?? pick(g.description);
-  const bottom = `${kicker ? `<span class="pass-kicker">${esc(kicker)}</span>` : ''}<span class="pass-name">${esc(nm)}</span>${ds ? `<span class="pass-desc">${esc(ds)}</span>` : ''}`;
-  const face = `<span class="pass-band" aria-hidden="true"></span><span class="pass-face" aria-hidden="true"><span class="pass-top"><span class="pass-brand">PATH</span><span class="pass-no">No.${CARD_NO[goal]}</span></span><span class="pass-symbol">${SYMBOL[goal]}</span><span class="pass-bottom">${bottom}</span></span><span class="pick-mark" aria-hidden="true">${ICON.check}</span>`;
-  const card = radio
-    ? `<button type="button" class="pass goal-choice" role="radio" aria-checked="${on}" tabindex="${on || (!S.draft?.primaryGoal && i === 0) ? 0 : -1}" data-action="pickGoal" data-id="${goal}" data-mode="${mode}" aria-label="${esc(`${pick(g.label)} — ${pick(g.description)}`)}">${face}</button>`
-    : action ? `<button type="button" class="pass" data-action="${action}" data-id="${goal}" data-mode="${mode}" aria-label="${esc(ds ? `${nm} — ${ds}` : nm)}">${face}</button>`
-      : `<div class="pass" data-mode="${mode}" role="img" aria-label="${esc(ds ? `${nm} — ${ds}` : nm)}">${face}</div>`;
-  return `<div class="hang${S.drop ? ' is-drop' : ''}${on ? ' is-on' : ''}" data-goal="${goal}" data-i="${i}" data-slot="${slot}"><div class="strap" aria-hidden="true"><span class="strap-print">PATH PATH PATH PATH PATH PATH PATH PATH</span></div>${CLIP}<div class="card-wrap"><span class="card-shadow" aria-hidden="true"></span>${card}</div></div>`;
+const jobsCount = () => { const f = jobsFeed.snapshot(); return f.status === 'ready' && f.jobs.length ? f.jobs.length : 0; };
+const heroSub = () => { const n = jobsCount(); return n ? t('heroSubN').replace('{n}', n.toLocaleString(state.lang === 'en' ? 'en-US' : 'ko-KR')) : t('heroSub0'); };
+function stageHtml(sc, { strip = true } = {}) {
+  const items = PATH_SCENES.map((x) => `<button type="button" class="strip-item" data-action="scene" data-id="${x.id}" aria-pressed="${x.id === sc.id}"><img class="strip-thumb is-${x.id}" src="${x.img}" alt="" width="${x.w}" height="${x.h}" loading="lazy" decoding="async"><span>${esc(pick(x.title))}</span></button>`).join('');
+  return `<div class="cine-stage"><figure class="cine-frame"><img class="cine-img is-${sc.id}" src="${sc.img}" alt="${esc(pick(sc.title))}" width="${sc.w}" height="${sc.h}" fetchpriority="high" decoding="async"><figcaption class="cine-cap"><span class="cine-place">${esc(pick(sc.place))}</span><span class="cine-name">${esc(pick(sc.title))}</span></figcaption></figure>${strip ? `<div class="cine-strip" role="group" aria-label="${t('sceneMenu')}">${items}</div>` : ''}</div>`;
 }
+const extBtn = (url, label, cls) => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}${ICON.out}<span class="sr-only"> (${t('openNew')})</span></a>`;
+function statsHtml() {
+  const n = jobsCount();
+  return `<dl class="cine-stats"><div><dt>${t('statVr')}</dt><dd>${t('statVrV')}</dd></div><div><dt>${t('statProg')}</dt><dd>${STUDY_PROGRAMS.length.toLocaleString()}${state.lang === 'en' ? '' : '개'}</dd></div><div><dt>${t('statJobs')}</dt><dd id="hero-jobs"${n ? '' : ' class="is-quiet"'}>${n ? `${n.toLocaleString(state.lang === 'en' ? 'en-US' : 'ko-KR')}${state.lang === 'en' ? '' : '건'}` : t('statJobsOff')}</dd></div></dl>`;
+}
+// 목표 트랙 3종 젤리 세그먼트. 첫 실행은 고르기(pickGoal), 오늘은 바로 바꾸기(setGoal)다.
+function trackSeg(cur, action) {
+  return `<div class="jelly" role="radiogroup" aria-label="${t('q1')}">${GOALS.map((g, i) => {
+    const on = cur === g.id, tab = on || (!cur && i === 0) ? 0 : -1;
+    const tt = TRACK_TEXT[g.id];
+    return `<button type="button" class="jelly-btn goal-choice" role="radio" aria-checked="${on}" tabindex="${tab}" data-action="${action}" data-id="${g.id}" aria-label="${esc(`${pick(tt.name)}, ${pick(tt.sub)}`)}">${esc(pick(tt.name))}</button>`;
+  }).join('')}</div>`;
+}
+// 실사 체험 카드 3종 + 바로가기(오늘 화면 히어로 아래)
+function vrStripHtml() {
+  const cards = PATH_SCENES.filter((x) => x.card).map((x) => `<li class="vr-card"><img class="vr-img is-${x.id}" src="${x.img}" alt="" width="${x.w}" height="${x.h}" loading="lazy" decoding="async"><div class="vr-body"><h3>${esc(pick(x.title))}</h3><p>${esc(pick(x.desc))}</p><p class="vr-tags">${x.tags.map((g) => `<span>${esc(pick(g))}</span>`).join('')}</p>${extBtn(x.url, pick(x.cta), 'btn-line vr-go')}</div></li>`).join('');
+  return `<section class="vr-sec" aria-labelledby="vr-h"><div class="sec-h"><h2 id="vr-h">${t('vrTitle')}</h2><span>${t('offSub')}</span></div><ul class="vr-grid">${cards}</ul><div class="vr-more">${extBtn(STUDY_CHECK_URL, pick(sceneById('campus').cta), 'btn-line')}${extBtn(RESERVE_URL, state.lang === 'en' ? 'Pre-register for the February 2027 launch' : '2027년 2월 정식 출시 사전예약', 'btn-quiet')}</div></section>`;
+}
+const basisHtml = () => `<p class="basis"><span>${t('basis')}</span><span>${t('verified')}</span><span>${t('disclaimer')}</span></p>`;
 const sec = (title, sub, body, cls = '') => `<section class="sec${cls ? ` ${cls}` : ''}"><div class="sec-h"><h2>${title}</h2>${sub ? `<span>${sub}</span>` : ''}</div>${body}</section>`;
 const head = (title, eyebrow, lead, title2) => `<header class="page-head">${eyebrow ? `<p class="eyebrow">${eyebrow}</p>` : ''}<h1 class="title page-title" tabindex="-1"><span>${title}</span>${title2 ? ` <span class="title-2">${title2}</span>` : ''}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</header>`;
 const ext = (url, label) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}<span class="sr-only"> (${t('openNew')})</span></a>`;
@@ -409,10 +412,11 @@ function shell(main) {
   const cur = (p) => (navActive(p) ? ' aria-current="page"' : '');
   const tabs = TABS.map((p) => `<button type="button" data-action="nav" data-page="${p}"${cur(p)}>${t(p)}</button>`).join('');
   const bar = TABS.map((p) => `<button type="button" data-action="nav" data-page="${p}"${cur(p)}>${TAB_ICON[p]}<span>${t(p)}</span></button>`).join('');
-  const lang = `<div class="lang" role="group" aria-label="${t('langLabel')}"><button type="button" data-action="setLang" data-id="ko" aria-pressed="${state.lang !== 'en'}" lang="ko">한국어</button><span class="lang-sep" aria-hidden="true"></span><button type="button" data-action="setLang" data-id="en" aria-pressed="${state.lang === 'en'}" lang="en">English</button></div>`;
+  const lang = `<div class="lang" role="group" aria-label="${t('langLabel')}"><button type="button" data-action="setLang" data-id="ko" aria-pressed="${state.lang !== 'en'}" lang="ko">한국어</button><button type="button" data-action="setLang" data-id="en" aria-pressed="${state.lang === 'en'}" lang="en">English</button></div>`;
+  const reserve = `<a class="reserve" href="${RESERVE_URL}" target="_blank" rel="noopener noreferrer">${t('reserve')}<span class="sr-only"> (${t('openNew')})</span></a>`;
   return `<div class="app-shell${nav ? ' has-nav' : ''}" data-page="${S.page}"><header class="bar">
-<button type="button" class="logo" data-action="${nav || S.page !== 'onboard' ? 'nav' : 'noop'}" data-page="${nav ? 'today' : 'onboard'}" aria-label="PATH"><span class="logo-mark" aria-hidden="true"></span>PATH</button>
-${nav ? `<nav class="tabs" aria-label="${t('navLabel')}">${tabs}</nav>` : ''}<div class="bar-right"><button type="button" class="ask-open" data-action="askOpen"${S.page === 'ask' || S.page === 'askBrief' ? ' aria-current="page"' : ''}>${t('ask')}</button>${lang}${acct}</div></header>
+<button type="button" class="logo" data-action="${nav || S.page !== 'onboard' ? 'nav' : 'noop'}" data-page="${nav ? 'today' : 'onboard'}" aria-label="SYNK PATH"><span class="logo-mark" aria-hidden="true">PATH</span><span class="logo-full" aria-hidden="true">SYNK PATH</span></button>
+${nav ? `<nav class="tabs" aria-label="${t('navLabel')}">${tabs}</nav>` : ''}<div class="bar-right"><button type="button" class="ask-open" data-action="askOpen"${S.page === 'ask' || S.page === 'askBrief' ? ' aria-current="page"' : ''}>${t('ask')}</button>${lang}${acct}${reserve}</div></header>
 ${main}${nav ? `<nav class="tabbar" aria-label="${t('navLabel')}">${bar}</nav>` : ''}</div>`;
 }
 function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (S.page === 'ladder' && p === S.ladderFrom) || (p === 'today' && ['path', 'settle', 'care', 'arrival'].includes(S.page)); }
@@ -434,41 +438,45 @@ function notices(quiet = false, noFlash = false) {
   return `<div class="notices">${h}</div>`;
 }
 
-/* ── 첫 실행: 카드 고르기 ── */
+/* ── 첫 실행: 시네마 스테이지 + 목표 트랙 고르기 ── */
 function onboard() {
   const d = S.draft;
-  if (S.step === 1) {
-    const cards = GOALS.map((g, i) => hang(g.id, { i, slot: ['left', 'mid', 'right'][i], radio: true, on: d.primaryGoal === g.id })).join('');
-    const g = goalById(d.primaryGoal);
-    return `<main class="ob" id="main"><div class="ob-title">${notices(true)}<h1 class="title page-title" id="q1" tabindex="-1"><span>${t('obT1')}</span> <span class="title-2">${t('obT2')}</span></h1></div>
-<div class="ob-lead"><p class="lead" id="ob-lead" aria-live="polite">${g ? `<b class="lead-pick">${esc(pick(g.label))}</b>${esc(pick(g.note))}` : t('obLead')}</p></div>
-<div class="stage ob-stage${d.primaryGoal ? ' has-pick' : ''}" role="radiogroup" aria-label="${t('q1')}"><div class="rod" aria-hidden="true"></div>${cards}</div>
-<div class="ob-actions"><button type="button" class="btn" data-action="finish"${d.primaryGoal ? '' : ' disabled'}>${t('startCard')} ${ICON.arrow}</button><button type="button" class="link" data-action="skip">${t('browse')}</button>${state.onboarded ? `<button type="button" class="link" data-action="cancelOnboard">${t('cancel')}</button>` : ''}</div>
-<p class="fine ob-fine">${t('obFine')}${d.primaryGoal ? ` <button type="button" class="link link-sm" data-action="step2">${t('fineTune')}</button>` : ''}</p></main>`;
-  }
   const g = goalById(d.primaryGoal);
+  const sc = sceneNow(d.primaryGoal);
+  if (S.step === 1) {
+    return `<main class="cine-page ob" id="main">${notices(true)}<section class="cine" aria-labelledby="q1">${stageHtml(sc)}
+<div class="cine-panel"><p class="launch">${t('launch')}</p><h1 class="title page-title cine-title" id="q1" tabindex="-1">${t('heroTitle')}</h1><p class="cine-sub">${esc(heroSub())}</p>
+${trackSeg(d.primaryGoal, 'pickGoal')}<p class="track-sub" id="ob-lead" aria-live="polite">${g ? esc(pick(TRACK_TEXT[g.id].sub)) : t('trackPick')}</p>
+<div class="cine-acts"><button type="button" class="btn btn-gold" data-action="finish"${d.primaryGoal ? '' : ' disabled'}>${t('startCard')} ${ICON.arrow}</button><button type="button" class="link" data-action="skip">${t('browse')}</button>${state.onboarded ? `<button type="button" class="link" data-action="cancelOnboard">${t('cancel')}</button>` : ''}</div>
+<p class="fine ob-fine">${t('obFine')}${d.primaryGoal ? ` <button type="button" class="link link-sm" data-action="step2">${t('fineTune')}</button>` : ''} ${extBtn(sc.url, pick(sc.cta), 'link link-sm')}</p>
+${statsHtml()}</div></section>${basisHtml()}</main>`;
+  }
   const chips = (list, key) => list.map((x) => `<button type="button" class="chip" aria-pressed="${d[key].includes(x.id)}" data-action="toggle" data-key="${key}" data-id="${x.id}">${esc(pick(x.label))}</button>`).join('');
   const locs = ['abroad', 'korea', 'unknown'].map((l) => `<option value="${l}"${d.location === l ? ' selected' : ''}>${t(l)}</option>`).join('');
-  return `<main class="ob2" id="main"><div class="ob2-card">${hang(g.id, { slot: 'mid' })}</div><div class="ob2-main">${notices(true)}<p class="eyebrow">${t('step2')}</p><h1 class="title page-title" tabindex="-1"><span>${t('q2')}</span> <span class="title-2">${t('q2lead')}</span></h1>
+  return `<main class="cine-page ob2" id="main"><section class="cine">${stageHtml(sc, { strip: false })}<div class="cine-panel ob2-main">${notices(true)}<p class="launch">${t('step2')}</p><h1 class="title page-title" tabindex="-1"><span>${t('q2')}</span> <span class="title-2">${t('q2lead')}</span></h1>
+<p class="track-sub"><b>${esc(pick(TRACK_TEXT[g.id].name))}</b> ${esc(pick(TRACK_TEXT[g.id].sub))}</p>
 <fieldset class="field"><legend>${t('interests')}</legend><div class="chips">${chips(g.interests, 'interests')}</div></fieldset>
-<fieldset class="field"><legend>${t('secondary')}</legend><div class="chips">${chips(GOALS.filter((x) => x.id !== g.id), 'secondaryGoals')}</div></fieldset>
+<fieldset class="field"><legend>${t('secondary')}</legend><div class="chips">${GOALS.filter((x) => x.id !== g.id).map((x) => `<button type="button" class="chip" aria-pressed="${d.secondaryGoals.includes(x.id)}" data-action="toggle" data-key="secondaryGoals" data-id="${x.id}">${esc(pick(TRACK_TEXT[x.id].name))}</button>`).join('')}</div></fieldset>
 <div class="field"><label for="loc">${t('location')}</label><span class="hint" id="loc-hint">${t('locHint')}</span><select id="loc" class="select" aria-describedby="loc-hint" data-action="loc">${locs}</select></div>
-<div class="actions"><button type="button" class="btn" data-action="finish">${t('start')} ${ICON.arrow}</button><button type="button" class="link" data-action="step1">${t('back')}</button>${state.onboarded ? `<button type="button" class="link" data-action="cancelOnboard">${t('cancel')}</button>` : ''}</div></div></main>`;
+<div class="actions"><button type="button" class="btn btn-gold" data-action="finish">${t('start')} ${ICON.arrow}</button><button type="button" class="link" data-action="step1">${t('back')}</button>${state.onboarded ? `<button type="button" class="link" data-action="cancelOnboard">${t('cancel')}</button>` : ''}</div></div></section></main>`;
 }
 
-/* ── 오늘: 매단 내 카드 + 도장 세 칸 ── */
+/* ── 오늘: 시네마 스테이지 히어로(내 목표 장면 + 지금 단계 3칸 + 다음 한 걸음) ── */
 function stamps(states, descs) {
   const names = ['j1', 'j2', 'j3'];
-  return `<ol class="stamps" aria-label="${t('stampsLabel')}">${states.map((s, i) => `<li class="stamp is-${s}"${s === 'now' ? ' aria-current="step"' : ''}><span class="slot" aria-hidden="true">${s === 'done' ? seal(i) : s === 'now' ? t('sNow') : `<span class="slot-num">${i + 1}</span>`}</span><h3>${t(names[i])} <span class="stamp-state">${t(s === 'done' ? 'sDone' : s === 'now' ? 'sNow' : 'sNext')}</span></h3><p>${esc(descs[i])}</p></li>`).join('')}</ol>`;
+  return `<ol class="stamps" aria-label="${t('stampsLabel')}">${states.map((s, i) => `<li class="stamp is-${s}"${s === 'now' ? ' aria-current="step"' : ''}><span class="slot" aria-hidden="true">${s === 'done' ? doneMark() : `<span class="slot-num">${i + 1}</span>`}</span><h3>${t(names[i])} <span class="stamp-state">${t(s === 'done' ? 'sDone' : s === 'now' ? 'sNow' : 'sNext')}</span></h3><p>${esc(descs[i])}</p></li>`).join('')}</ol>`;
 }
+// 아래 위젯은 비어 있지 않은 것만 1px 헤어라인 그리드 칸에 담는다(카드 안 카드 없이 칸만 나눈다).
+const widgets = (list) => { const on = list.filter(Boolean); return on.length ? `<div class="home-widgets">${on.map((h) => `<div class="hw">${h}</div>`).join('')}</div>` : ''; };
 function today() {
   const g = goalById(state.primaryGoal);
+  const sc = sceneNow(state.primaryGoal);
   if (!g) {
-    const cards = GOALS.map((x, i) => hang(x.id, { i, slot: ['left', 'mid', 'right'][i], action: 'exploreGoal' })).join('');
-    return `<main class="home" id="main"><aside class="stage home-stage is-three" aria-label="${t('pickCard')}"><div class="rod" aria-hidden="true"></div>${cards}<div class="home-cap"><span></span><button type="button" class="link" data-action="changeGoal">${t('pickCard')}</button></div></aside>
-<div class="home-main">${notices()}<p class="eyebrow">${t('today')}</p><h1 class="title page-title" tabindex="-1"><span>${t('nT1')}</span> <span class="title-2">${t('nT2')}</span></h1>
-<ul class="goal-list">${GOALS.map((x) => `<li><button type="button" class="goal-row" data-action="exploreGoal" data-id="${x.id}"><span class="goal-sym" data-goal="${x.id}">${SYMBOL[x.id]}</span><span class="goal-txt"><b>${esc(pick(x.label))}</b><small>${esc(pick(x.description))}</small></span><span class="row-go" aria-hidden="true">${ICON.arrow}</span></button></li>`).join('')}</ul>
-${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}<div class="home-grid">${sec(t('official'), t('offSub'), officialList('all'))}${sec(t('tools'), '', toolRows())}</div></div></main>`;
+    return `<main class="cine-page home" id="main">${notices()}<section class="cine" aria-labelledby="home-h">${stageHtml(sc)}
+<div class="cine-panel"><p class="launch">${t('launch')}</p><h1 class="title page-title" id="home-h" tabindex="-1"><span>${t('nT1')}</span> <span class="title-2">${t('nT2')}</span></h1>
+${trackSeg(null, 'setGoal')}<p class="track-sub">${t('trackPick')}</p>
+<div class="cine-acts">${extBtn(sc.url, pick(sc.cta), 'btn btn-gold')}</div>${statsHtml()}</div></section>
+${vrStripHtml()}${widgets([pathHtml(), askCtl.casesHtml(), upcomingHtml(), newsHtml()])}<div class="home-grid">${sec(t('official'), t('offSub'), officialList('all'))}${sec(t('tools'), '', toolRows())}</div>${basisHtml()}</main>`;
   }
   const mine = state.tasks.filter((x) => x.goal === g.id);
   const nt = getNextTask(state);
@@ -488,18 +496,25 @@ ${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}<div class="home
     card = pathHtml();
   } else if (task) {
     const so = oppById(task.sourceId);
-    card = `<section class="resume" aria-label="${t('resume')}"><div><span class="resume-k">${t('resume')}</span><span class="resume-t">${so ? `${demoBadge(so)}${esc(pick(so.title))}` : t('missing')}</span><span class="resume-s"><i aria-hidden="true"></i>${t('resumeS')}</span></div><button type="button" class="btn" data-action="openTask" data-id="${esc(task.id)}">${t('resume')} ${ICON.arrow}</button></section>`;
+    card = `<section class="resume" aria-label="${t('resume')}"><div><span class="resume-k">${t('resume')}</span><span class="resume-t">${so ? `${demoBadge(so)}${esc(pick(so.title))}` : t('missing')}</span><span class="resume-s"><i aria-hidden="true"></i>${t('resumeS')}</span></div><button type="button" class="btn btn-gold" data-action="openTask" data-id="${esc(task.id)}">${t('resume')} ${ICON.arrow}</button></section>`;
   } else if (allDone) {
-    card = `<section class="resume is-done"><div><span class="resume-k">${t('nextStep')}</span><span class="resume-t">${t('doneNext')}</span></div><div class="resume-acts"><button type="button" class="btn" data-action="exploreGoal" data-id="${g.id}">${t('exploreMore')} ${ICON.arrow}</button><button type="button" class="link" data-action="nav" data-page="prepare">${t('viewPrep')}</button></div></section>`;
+    card = `<section class="resume is-done"><div><span class="resume-k">${t('nextStep')}</span><span class="resume-t">${t('doneNext')}</span></div><div class="resume-acts"><button type="button" class="btn btn-gold" data-action="exploreGoal" data-id="${g.id}">${t('exploreMore')} ${ICON.arrow}</button><button type="button" class="link" data-action="nav" data-page="prepare">${t('viewPrep')}</button></div></section>`;
   } else {
-    card = `<section class="resume is-start"><div><span class="resume-k">${t('nextStep')}</span><span class="resume-t">${esc(pick(g.homeTitle))}</span><span class="resume-s">${esc(pick(g.steps[0]))}</span></div><button type="button" class="btn" data-action="exploreGoal" data-id="${g.id}">${esc(pick(g.homeAction))} ${ICON.arrow}</button></section>`;
+    card = `<section class="resume is-start"><div><span class="resume-k">${t('nextStep')}</span><span class="resume-t">${esc(pick(g.homeTitle))}</span><span class="resume-s">${esc(pick(g.steps[0]))}</span></div><button type="button" class="btn btn-gold" data-action="exploreGoal" data-id="${g.id}">${esc(pick(g.homeAction))} ${ICON.arrow}</button></section>`;
   }
   const opps = OPPORTUNITIES.filter((o) => o.goal === g.id).slice(0, 2);
   const off = g.id === 'job' && jobsFeed.snapshot().status === 'disabled' ? `<p class="off"><i aria-hidden="true"></i>${t('jobsOff')}</p>` : '';
-  return `<main class="home" id="main"><aside class="stage home-stage" aria-label="${t('myCard')}"><div class="rod" aria-hidden="true"></div>${hang(g.id, { kicker: t('myCard'), mode: 'next' })}<div class="home-cap"><span></span><button type="button" class="link" data-action="changeGoal">${t('changeCard')}</button></div></aside>
-<div class="home-main">${notices()}<p class="eyebrow">${t('today')}</p><h1 class="title page-title" tabindex="-1"><span>${h1a}</span> <span class="title-2">${h1b}</span></h1>
-${stamps(st, g.steps.map(pick))}${card}${g.id === 'student' || g.id === 'job' ? ladderCtl.cardHtml() : ''}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${g.id === 'student' ? settleCtl.cardHtml() + arrivalCtl.cardHtml() + careCtl.cardHtml() : ''}${picked ? '' : pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}
-<div class="home-grid${studyReal ? ' is-one' : ''}">${studyReal ? '' : sec(t('homeOpps'), t('demoSub'), `<ul class="rows">${opps.map(oppRow).join('')}</ul>`)}${sec(t('official'), t('offSub'), officialList(g.id) + off)}</div></div></main>`;
+  const list = [
+    g.id === 'student' || g.id === 'job' ? ladderCtl.cardHtml() : '',
+    g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : '',
+    g.id === 'student' ? settleCtl.cardHtml() : '', g.id === 'student' ? arrivalCtl.cardHtml() : '', g.id === 'student' ? careCtl.cardHtml() : '',
+    picked ? '' : pathHtml(), askCtl.casesHtml(), upcomingHtml(), newsHtml()
+  ];
+  return `<main class="cine-page home" id="main">${notices()}<section class="cine" aria-labelledby="home-h">${stageHtml(sc)}
+<div class="cine-panel"><p class="launch">${t('launch')}</p><h1 class="title page-title" id="home-h" tabindex="-1"><span>${h1a}</span> <span class="title-2">${h1b}</span></h1>
+${trackSeg(g.id, 'setGoal')}${stamps(st, g.steps.map(pick))}${card}<p class="cine-also">${extBtn(sc.url, pick(sc.cta), 'link link-sm')}</p></div></section>
+${vrStripHtml()}${widgets(list)}
+<div class="home-grid${studyReal ? ' is-one' : ''}">${studyReal ? '' : sec(t('homeOpps'), t('demoSub'), `<ul class="rows">${opps.map(oppRow).join('')}</ul>`)}${sec(t('official'), t('offSub'), officialList(g.id) + off)}</div>${basisHtml()}</main>`;
 }
 
 function officialList(goal) {
@@ -576,8 +591,8 @@ function editor() {
   const goal = goalById(task.goal) ? task.goal : 'job';
   const st = session.status(), signed = st.signedIn;
   const savedOk = st.canEdit && !st.error;
-  let h = `<main class="ed" id="main"><aside class="stage ed-stage" aria-label="${t('source')}"><div class="rod" aria-hidden="true"></div>${hang(goal, { kicker: t('srcK'), name: pick(o.title), desc: '', mode: 'source' })}
-<div class="ed-src"><b>${t('source')}</b><p>${demoBadge(o)}<span>${esc(pick(o.title))}</span></p><small>${o.source === 'live' ? t('liveNote') : t('srcNote')}</small>${liveLink(o)}<button type="button" class="link" data-action="detail" data-id="${esc(o.id)}">${t('reopen')}</button></div></aside>
+  let h = `<main class="ed" id="main"><aside class="ed-stage" aria-label="${t('source')}" data-goal="${goal}">
+<div class="ed-src"><span class="launch">${t('srcK')}</span><b>${t('source')}</b><p>${demoBadge(o)}<span>${esc(pick(o.title))}</span></p><small>${o.source === 'live' ? t('liveNote') : t('srcNote')}</small>${liveLink(o)}<button type="button" class="link" data-action="detail" data-id="${esc(o.id)}">${t('reopen')}</button></div></aside>
 <div class="ed-main">${notices(false, true)}<button type="button" class="back" data-action="nav" data-page="prepare">${ICON.back}${t('backPrep')}</button>
 <p class="eyebrow">${t('edEyebrow')}</p><h1 class="title page-title" tabindex="-1"><span>${esc(pick(o.prompt))}</span></h1>
 <ol class="reqs" aria-label="${t('requirements')}">${o.requirements.map((r, i) => `<li><b>${i + 1}</b>${esc(pick(r))}</li>`).join('')}</ol>
@@ -587,7 +602,7 @@ function editor() {
 <p id="task-status" class="task-status">${statusHtml(task)}</p>
 <label class="check"><input type="checkbox" id="ack"${task.confirmedAt ? ' checked' : ''}><span class="box" aria-hidden="true">${ICON.check}</span><span>${t('confirmCheck')}</span></label>
 <p id="edit-err" class="err" role="alert">${S.error ? t(S.error) : ''}</p>
-<div class="confirm-row"><button type="button" class="btn" data-action="confirm">${t('confirm')}</button><span class="slot slot-sm${task.confirmedAt ? ' is-sealed' : ''}" id="seal-slot" aria-hidden="true">${task.confirmedAt ? seal() : t('sealSlot')}</span></div>
+<div class="confirm-row"><button type="button" class="btn" data-action="confirm">${t('confirm')}</button><span class="slot slot-sm${task.confirmedAt ? ' is-sealed' : ''}" id="seal-slot" aria-hidden="true">${task.confirmedAt ? doneMark() : t('sealSlot')}</span></div>
 ${S.flash ? `<div id="flash" class="notice flash-inline" role="status">${S.flash}</div>` : ''}<p class="fine">${t('confirmNote')}</p></section>`;
   if (task.confirmedAt) {
     const nx = getNextTask(state);
@@ -828,7 +843,7 @@ async function trRunCheck(tr) {
   say(reply.compared ? accL(`견주기를 마쳤어요. 뜻이 달라 보이는 줄 ${n}곳.`, `Check finished. ${n} line(s) may differ in meaning.`) : accL('자동 대조를 하지 못했어요. 원문과 다시 옮긴 몽골어를 직접 견줘 보세요.', 'The automatic check did not run. Compare the original and the back-translation yourself.'));
 }
 const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, ask: () => askCtl.page(), askBrief: () => askCtl.briefPage(), settle: () => settleCtl.page() + arrivalCtl.cardHtml(), arrival: () => arrivalCtl.page(), ladder: () => ladderCtl.page(), care: () => careCtl.page() };
-const LOCKED_ACTIONS = ['pickGoal', 'step2', 'toggle', 'finish', 'skip', 'prepareThis', 'confirm', 'body', 'loc', 'setLang', 'changeGoal', 'prepareJob', 'saveJob', 'removeJob'];
+const LOCKED_ACTIONS = ['pickGoal', 'setGoal', 'step2', 'toggle', 'finish', 'skip', 'prepareThis', 'confirm', 'body', 'loc', 'setLang', 'changeGoal', 'prepareJob', 'saveJob', 'removeJob'];
 function render(focus = true) {
   if (composingEl && root.contains(composingEl) && document.activeElement === composingEl) { deferredRender = true; deferredFocus = deferredFocus || focus; return; }
   composingEl = null;
@@ -873,7 +888,6 @@ function render(focus = true) {
   const openFolds = focus ? [] : [...root.querySelectorAll('[data-fold]')].filter((d) => d.open).map((d) => d.getAttribute('data-fold'));
   root.innerHTML = shell(main);
   for (const f of openFolds) { const d = root.querySelector(`[data-fold="${f}"]`); if (d) d.open = true; }
-  S.drop = false;
   if (!accSt.canEdit) {
     root.querySelectorAll('[data-action]').forEach((c) => { if (LOCKED_ACTIONS.includes(c.dataset.action) && 'disabled' in c) c.disabled = true; });
     const ackLock = root.querySelector('#ack'); if (ackLock) ackLock.disabled = true;
@@ -889,7 +903,6 @@ function render(focus = true) {
   const h1Text = h1 ? h1.textContent.replace(/\s+/g, ' ').trim() : '';
   document.title = `${h1Text} · PATH`;
   if (focus && h1) { h1.focus(); say(h1Text); }
-  sway();
 }
 // 화면을 옮기면 맨 위에서 시작한다(앞 화면에서 내려 둔 자리에 머물러 뒤로 · 출처 줄이 머리 막대 밑에 숨지 않게).
 const toTop = () => { try { if (typeof scrollTo === 'function') scrollTo(0, 0); } catch { /* 시험 환경 */ } };
@@ -905,7 +918,7 @@ function go(page) {
   } else if (!TR_WAIT_PAGES.includes(page)) trReturnClear();
   if (S.page === 'path' && page !== 'path') S.serviceFees = {};
   S.prepStep = null;
-  S.drop = MOTION && page !== S.page && (page === 'onboard' || page === 'today'); S.page = page; S.flash = null; S.dateNote = null; S.docFull = false; S.error = null; S.copyMsg = null; S.studyText = {}; S.studyErrors = {}; render(); toTop(); }
+  S.page = page; S.flash = null; S.dateNote = null; S.docFull = false; S.error = null; S.copyMsg = null; S.studyText = {}; S.studyErrors = {}; render(); toTop(); }
 
 function ensureTask(oppId) {
   const o = oppById(oppId);
@@ -927,6 +940,13 @@ const jobsFeed = createJobsFeed({
   configUrl: './config.json',
   autoRefresh: true,
   onChange(feed) {
+    const heroJobs = root.querySelector('#hero-jobs');
+    if (heroJobs && (S.page === 'onboard' || S.page === 'today')) {
+      const n = feed.status === 'ready' ? feed.jobs.length : 0;
+      heroJobs.textContent = n ? `${n.toLocaleString(state.lang === 'en' ? 'en-US' : 'ko-KR')}${state.lang === 'en' ? '' : '건'}` : t('statJobsOff');
+      heroJobs.classList?.toggle('is-quiet', !n);
+      const sub = root.querySelector('.cine-sub'); if (sub) sub.textContent = n ? t('heroSubN').replace('{n}', n.toLocaleString(state.lang === 'en' ? 'en-US' : 'ko-KR')) : t('heroSub0');
+    }
     const homeNoticeChanged = S.page === 'today' && state.primaryGoal === 'job'
       && Boolean(root.querySelector('p.off')) !== (feed.status === 'disabled');
     const jobs = root.querySelector('section.jobs');
@@ -1280,13 +1300,13 @@ const ACT = {
     S.draft.primaryGoal = g.id; S.draft.location = g.defaultLocation;
     S.draft.interests = S.draft.interests.filter((i) => g.interests.some((x) => x.id === i));
     S.draft.secondaryGoals = S.draft.secondaryGoals.filter((x) => x !== g.id);
-    render(false); root.querySelector(`[data-action="pickGoal"][data-id="${g.id}"]`)?.focus(); say(pick(g.label));
-    kick(g.id, 70);
+    S.scene = GOAL_SCENES[g.id][0];
+    render(false); root.querySelector(`[data-action="pickGoal"][data-id="${g.id}"]`)?.focus(); say(pick(TRACK_TEXT[g.id].name));
   },
   step2() { if (S.draft.primaryGoal) { S.step = 2; render(); toTop(); } },
   step1() { S.step = 1; render(); toTop(); },
-  skip() { if (!session.status().canEdit) return; if (!commit(updateProfile(state, { onboarded: true, primaryGoal: null }))) { render(false); return; } S.filter = 'all'; go('today'); },
-  cancelOnboard() { S.draft = newDraft(); if (state.onboarded) go('profile'); else { S.step = 1; render(); } },
+  skip() { if (!session.status().canEdit) return; if (!commit(updateProfile(state, { onboarded: true, primaryGoal: null }))) { render(false); return; } S.scene = null; S.filter = 'all'; go('today'); },
+  cancelOnboard() { S.draft = newDraft(); S.scene = null; if (state.onboarded) go('profile'); else { S.step = 1; render(); } },
   toggle(el) {
     if (!session.status().canEdit) return;
     const arr = S.draft[el.dataset.key], id = el.dataset.id, i = arr.indexOf(id);
@@ -1323,7 +1343,6 @@ const ACT = {
     if (!next) return;
     if (!commit(next)) { render(false); return; }
     S.error = null; S.flash = t('confirmed'); render(); say(t('confirmed'));
-    kick(state.tasks.find((x) => x.id === S.taskId)?.goal, 90);
   },
   copy() {
     const txt = helpTemplate(S.help);
@@ -1331,7 +1350,21 @@ const ACT = {
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(() => done('copied'), () => done('copyFail'));
     else done('copyFail');
   },
-  changeGoal() { if (!session.status().canEdit) return; S.draft = newDraft(); S.step = 1; go('onboard'); },
+  changeGoal() { if (!session.status().canEdit) return; S.draft = newDraft(); S.scene = null; S.step = 1; go('onboard'); },
+  // 장면 전환 줄: 고른 장면만 큰 무대로 올린다(저장하지 않는 화면 상태)
+  scene(el) {
+    if (!sceneById(el.dataset.id)) return;
+    S.scene = el.dataset.id; render(false);
+    root.querySelector(`[data-action="scene"][data-id="${el.dataset.id}"]`)?.focus(); say(pick(sceneById(el.dataset.id).title));
+  },
+  // 오늘 화면의 목표 트랙 세그먼트: 고른 트랙으로 바로 바꾸고 그 트랙 장면을 세운다
+  setGoal(el) {
+    const g = goalById(el.dataset.id);
+    if (!g || !session.status().canEdit) return;
+    if (state.primaryGoal !== g.id && !commit(updateProfile(state, { primaryGoal: g.id }))) { render(false); return; }
+    S.scene = GOAL_SCENES[g.id][0]; S.filter = g.id; S.help = g.id;
+    render(false); root.querySelector(`[data-action="setGoal"][data-id="${g.id}"]`)?.focus(); say(pick(TRACK_TEXT[g.id].name));
+  },
   clear() { return ACT.clearGuest(); },
   reset() { return ACT.clearGuest(); }
 };
@@ -1675,12 +1708,6 @@ root.addEventListener('change', (e) => {
     render(false); if (id) root.querySelector('#' + id)?.focus();
   }
 });
-// 마우스가 카드를 스치면 살짝 흔들린다(움직임을 켠 화면에서만)
-root.addEventListener('pointerover', (e) => {
-  if (!MOTION || e.pointerType !== 'mouse') return;
-  const h = e.target.closest?.('.hang'), b = h && bodies.get(h);
-  if (b && !b.hot) { b.v += (e.movementX >= 0 ? -1 : 1) * 22; b.hot = true; setTimeout(() => { b.hot = false; }, 600); }
-});
 root.addEventListener('submit', (e) => {
   if (feeEvent(e)) return;
   if (!e.target.classList?.contains('jobs-filters')) return;
@@ -1695,7 +1722,8 @@ root.addEventListener('keydown', (e) => {
   e.preventDefault();
   const all = [...root.querySelectorAll('.goal-choice')], i = all.indexOf(el);
   const n = all[(i + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
-  ACT.pickGoal(n);
+  if (n.disabled) return;
+  (n.dataset.action === 'setGoal' ? ACT.setGoal : ACT.pickGoal)(n);
 });
 
 S.draft = newDraft();
