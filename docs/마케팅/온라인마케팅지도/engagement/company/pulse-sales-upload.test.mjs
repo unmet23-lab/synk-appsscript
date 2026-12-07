@@ -7,6 +7,9 @@ import {join,dirname,resolve} from 'node:path';
 import {createCompanyApp} from './server.mjs';
 import {parseSalesStatsText} from './pulse-sales-upload.mjs';
 import {workspaceMediaNames} from './workspace-media.mjs';
+import {applySalesUploadToDraft} from './public/pulse-app/staff-helpers.mjs';
+import {resultsDeskView} from './public/pulse-app/desk-view.mjs';
+import {resultsBoardView} from './public/pulse-app/results-board-view.mjs';
 
 const PNG=Buffer.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,12,73,68,65,84,8,153,99,248,255,255,63,0,5,254,2,254,167,53,129,132,0,0,0,0,73,69,78,68,174,66,96,130]);
 
@@ -472,4 +475,125 @@ test('설계 검토(2026-12-07) Fail-Closed 한계 잣대 픽스처 검증(T-1~T
   assert.equal(ga6Mix.mixedSources,true,'GA6 혼합 소스 파일은 mixedSources 표시');
   // GA8/GA14: 등록 소스의 분해 실패 빈 수치 행('spring / yt / detail,,,')은 건너뛰지 않고 차단
   assert.equal(parseSalesStatsText('유입경로,buyers,items,amount\nspring / ig,1,1,1000\nspring / yt / detail,,,\n',{links:filmLinks}).ok,false,'GA8/GA14 등록 소스 3단 경로 빈 수치 행 차단');
+
+  // 최종 검증 회귀 보강(GA2, GA3, GA6, GA7)
+  // GA2: total과 ig가 모두 등록 매체일 때 nt_medium=total,ig 조합을 합계로 오인하지 않고 모호성 차단
+  const totalAndIgLinks={films:[{title:'토탈+인스타',source:'spring',places:[{name:'토탈',medium:'total'},{name:'인스타',medium:'ig'}]}]};
+  assert.equal(parseSalesStatsText('nt_medium,buyers,items,amount\ntotal,1,1,10000\nig,1,1,10000\n',{links:totalAndIgLinks}).ok,false,'GA2 등록 매체 total+ig 일반 경로 모호성 차단');
+  // GA3: 영상 등록 전 사전 업로드에서도 같은 파일 소스로 시작하는 빈 수치 행('spring / yt,,,')은 꼬리말이 아닌 오류로 차단
+  assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nspring / ig,2,2,20000\nspring / yt,,,\n',{links:null}).ok,false,'GA3 사전 업로드 동일 소스 빈 수치 행 차단');
+  assert.equal(parseSalesStatsText('유입경로,결제고객수,상품결제건수,판매금액\nspring / yt,,,\nspring / ig,2,2,20000\n',{links:null}).ok,false,'GA3 빈 수치 행이 위에 있어도 동일 소스 차단');
+  // GA6: '상담당 결제금액'은 단위당 열로 차단하고, '해당 기간 결제금액'만 정상 허용
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,상담당 결제금액\nspring,ig,2,2,10000\n',{links:filmLinks}).ok,false,'GA6 상담당 결제금액 단가 열 차단');
+  // GA7: '소계 nt_source=spring'은 URL 밖 요약어('소계')를 잡아 차단하고, 파라미터 없는 정상 URL 도메인 내 total은 허용
+  assert.equal(parseSalesStatsText('유입경로,nt_medium,buyers,items,amount\n소계 nt_source=spring,ig,2,2,20000\n',{links:filmLinks}).ok,false,'GA7 파라미터 옆 요약어(소계) 차단');
+  const plainTotalUrl=parseSalesStatsText('채널,nt_medium,buyers,items,amount\nhttps://totalshop.example/products/1,ig,2,2,20000\n',{links:filmLinks});
+  assert.equal(plainTotalUrl.ok,true,'GA7 파라미터 없는 정상 URL 도메인 total 허용');
+});
+
+test('GA4/GA5/GA9/CA2: 삭제 영상 강등 차단, mixedSources 직렬화·화면 차단, nt_medium 변경 차단, 게시일 불일치 시 버튼 숨김',async t=>{
+  // GA5 & CA2: applySalesUploadToDraft는 mixedSources:true, filmPostedAt 불일치(null↔값), nt_medium 변경(ig→fb)을 모두 차단한다.
+  const film={title:'봄 영상',source:'spring',postedAt:'2026-12-01',places:[{name:'릴스',medium:'ig'}]};
+  const draft={from:'2026-12-01',to:'2026-12-07',names:['릴스'],rows:[['0','0','0']],total:['0','0','0']};
+  const mixParsed=parseSalesStatsText('유입경로,buyers,items,amount\n"https://smartstore.naver.com/a?nt_source=spring&nt_medium=ig",1,1,1000\n네이버,1,1,9000\n전체,2,2,10000\n',{links:null});
+  assert.equal(mixParsed.mixedSources,true);
+  assert.equal(applySalesUploadToDraft(draft,{kind:'csv',parsedDraft:mixParsed},film),null,'CA2 mixedSources:true 초안은 표에 채우지 않는다');
+
+  const noPostedDraft=parseSalesStatsText('nt_source,nt_medium,buyers,items,amount\nspring,ig,2,3,30000\n',{
+    links:{films:[{title:'봄 영상',source:'spring',places:[{name:'릴스',medium:'ig'}]}]},
+  });
+  assert.equal(noPostedDraft.ok,true);
+  assert.equal(noPostedDraft.filmPostedAt,null);
+  assert.equal(applySalesUploadToDraft(draft,{kind:'csv',parsedDraft:noPostedDraft},film),null,'CA2 filmPostedAt null↔값 불일치 차단');
+
+  // GA5: 같은 영상의 자리 이름('릴스')은 유지하되 nt_medium이 ig→fb로 바뀐 경우 적용 차단
+  const renamedMedFilm={title:'봄 영상',source:'spring',postedAt:null,places:[{name:'릴스',medium:'fb'}]};
+  assert.equal(applySalesUploadToDraft(draft,{kind:'csv',parsedDraft:noPostedDraft},renamedMedFilm),null,'GA5 nt_medium 변경(ig→fb) 시 자리 이름 일치만으로 오배정 차단');
+
+  // GA9: 결과 화면(desk-view)과 통합 결과판(results-board-view) 모두 게시일 변경 시 자동 채우기 버튼을 숨기고 원본 다운로드 경로만 둔다.
+  const uploadSnap={id:'up-1',kind:'csv',fileName:'sales.csv',at:'2026-12-07T00:00:00Z',status:'applied',mediaUrl:'/api/client-projects/p1/marketing/upload-media/up-1',parsedDraft:noPostedDraft,parsedSummary:{buyers:2,items:3,amount:30000}};
+  const deskHtml=resultsDeskView({
+    canEdit:true,
+    links:{store:{name:'스토어',url:'https://smartstore.naver.com/a'},films:[film]},
+    film:0,
+    draft,
+    runs:[],
+    uploads:[uploadSnap],
+    reports:[],
+    month:'2026-12',
+    today:'2026-12-07',
+  });
+  assert.equal(deskHtml.includes('data-rd-do="apply-upload"'),false,'GA9 결과 화면에서 게시일 불일치 시 표 채우기 버튼 숨김');
+  assert.equal(deskHtml.includes('원본 파일 받기'),true,'GA9 결과 화면에서 원본 파일 받기 경로 유지');
+
+  const boardUpload={...uploadSnap,status:'pending'};
+  const boardHtml=resultsBoardView({
+    filter:'all',
+    sel:'p1:spring',
+    draft,
+    data:{
+      month:'2026-12',
+      current:'2026-12',
+      today:'2026-12-07',
+      months:[{month:'2026-12',todo:1,total:1}],
+      items:[{projectId:'p1',source:'spring',filmIndex:0,status:'numbers',title:'봄 프로젝트',customerName:'합성',filmTitle:'봄 영상'}],
+      projects:{p1:{id:'p1',canEdit:true,links:{store:{name:'스토어',url:'https://smartstore.naver.com/a'},films:[film]},reports:[],uploads:[boardUpload]}},
+    },
+  });
+  assert.equal(boardHtml.includes('data-rb-do="apply-upload"'),false,'GA9 통합 결과판에서 게시일 불일치 시 표 채우기 버튼 숨김');
+  assert.equal(boardHtml.includes('원본 파일 받기'),true,'GA9 통합 결과판에서도 원본 파일 받기 경로 유지');
+
+  // GA4 & CA2 서버 통합 검증:
+  // 1) mixedSources:true 사전 업로드가 직원 조회 응답(parsedDraft.mixedSources)에 보존된다.
+  // 2) 채널,nt_medium 업로드 당시 spring 영상에 매칭된 뒤 spring이 삭제되고 winter(ig)만 남아도 일반 초안으로 강등되지 않는다.
+  const directory=await mkdtemp(join(tmpdir(),'synk-pulse-up-ga4-'));
+  const app=createCompanyApp({dataDir:join(directory,'server'),clientIntakeDir:join(directory,'inbox'),host:'127.0.0.1',port:0,origin:'http://127.0.0.1:0',allowTestHost:true,schedule:false,workNotificationsEnabled:false,webPushEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null});
+  const address=await app.start(),base='http://127.0.0.1:'+address.port;
+  t.after(async()=>{await app.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));await rm(directory,{recursive:true,force:true});});
+
+  const admin=app.store.createUser({name:'관리자',email:'admin@synth.test',role:'admin',teamId:null});
+  const staffTok=app.store.mint('session',admin.id,{csrfToken:'csrf-ga4'},120);
+  await fetch(base+'/api/pulse/ops-settings',{method:'POST',headers:{Cookie:'synk_company_session='+staffTok,Origin:app.origin,'X-CSRF-Token':'csrf-ga4','Content-Type':'application/json'},body:JSON.stringify({revision:0,features:{marketing:true}})});
+  const project=app.clientProjects.save(admin,{title:'GA4 프로젝트',customerName:'합성',stage:'producing',ownerId:admin.id}).project;
+  app.store.put('clientProjects',project.id,{...app.store.get('clientProjects',project.id),stage:'delivered'});
+  const inv=app.clientProjects.invite(admin,project.id,{revision:project.revision});
+  const entered=await fetch(base+'/pulse/api/open',{method:'POST',headers:{'Content-Type':'application/json',Origin:app.origin},body:JSON.stringify({invite:inv.invite})});
+  assert.equal(entered.status,200);
+  const custCookie=entered.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
+  const custCsrf=(await entered.json()).csrf;
+
+  // 1) 영상 등록 전 mixedSources CSV 업로드 → 직원 목록 응답에 mixedSources:true 보존(CA2)
+  const mixRes=await fetch(base+'/pulse/api/sales-upload',{
+    method:'POST',
+    headers:{Cookie:custCookie,Origin:app.origin,'X-Pulse-CSRF':custCsrf,'Content-Type':'text/csv; charset=utf-8','X-File-Name':encodeURIComponent('mix.csv')},
+    body:'유입경로,buyers,items,amount\n"https://smartstore.naver.com/a?nt_source=spring&nt_medium=ig",1,1,1000\n네이버,1,1,9000\n전체,2,2,10000\n',
+  });
+  assert.equal(mixRes.status,201);
+  const listBefore=await fetch(base+`/api/client-projects/${project.id}/marketing`,{headers:{Cookie:'synk_company_session='+staffTok}}).then(r=>r.json());
+  assert.equal(listBefore.uploads[0].parsedDraft?.mixedSources,true,'CA2 서버 직렬화 응답에 parsedDraft.mixedSources:true가 보존된다');
+
+  // 2) spring 영상 등록 후 채널,nt_medium 업로드 → spring 삭제 후 winter(ig)만 남겨도 일반 초안으로 강등 차단(GA4)
+  app.store.put('pulseSalesLinks',project.id,{
+    store:{name:'합성 스토어',url:'https://smartstore.naver.com/synth'},
+    films:[{title:'봄 영상',source:'spring',postedAt:'2026-11-01',places:[{name:'릴스',medium:'ig'}]}],
+    updatedAt:'2026-12-01T00:00:00Z',
+  });
+  const springRes=await fetch(base+'/pulse/api/sales-upload',{
+    method:'POST',
+    headers:{Cookie:custCookie,Origin:app.origin,'X-Pulse-CSRF':custCsrf,'Content-Type':'text/csv; charset=utf-8','X-File-Name':encodeURIComponent('spring.csv')},
+    body:'채널,nt_medium,결제고객수,상품결제건수,결제금액\nspring,ig,2,3,30000\n',
+  });
+  assert.equal(springRes.status,201);
+  app.store.put('pulseSalesLinks',project.id,{
+    store:{name:'합성 스토어',url:'https://smartstore.naver.com/synth'},
+    films:[{title:'겨울 영상',source:'winter',postedAt:'2026-12-01',places:[{name:'릴스',medium:'ig'}]}],
+    updatedAt:'2026-12-07T00:00:00Z',
+  });
+  const listAfter=await fetch(base+`/api/client-projects/${project.id}/marketing`,{headers:{Cookie:'synk_company_session='+staffTok}}).then(r=>r.json());
+  const springUpload=listAfter.uploads.find(u=>u.fileName==='spring.csv');
+  assert.equal(springUpload.parsedDraft?.ok,false,'GA4 기존 매칭 영상 삭제 후 다른 영상(winter)에 채워질 일반 초안으로 강등되지 않는다');
+  assert.equal(springUpload.parsedDraft?.hasExplicitSource,true);
+  assert.deepEqual(springUpload.parsedDraft?.explicitSources,['spring']);
+  const winterFilm={title:'겨울 영상',source:'winter',postedAt:'2026-12-01',places:[{name:'릴스',medium:'ig'}]};
+  assert.equal(applySalesUploadToDraft(draft,springUpload,winterFilm),null,'GA4 삭제된 spring 파일은 winter 표에 채울 수 없다');
 });

@@ -162,28 +162,29 @@ export function autoDraftDirection(project){
   };
 }
 
+export function isSameFilmIdentity(pDraft,film){
+  if(pDraft?.filmTitle&&film?.title&&String(pDraft.filmTitle).trim().normalize('NFC')!==String(film.title).trim().normalize('NFC'))return false;
+  if(Object.hasOwn(pDraft||{},'filmPostedAt')){
+    const draftPosted=typeof pDraft.filmPostedAt==='string'&&pDraft.filmPostedAt.trim()?pDraft.filmPostedAt.trim():null;
+    const curPosted=typeof film?.postedAt==='string'&&film.postedAt.trim()?film.postedAt.trim():null;
+    if(draftPosted!==curPosted)return false;
+  }
+  return true;
+}
+
 export function applySalesUploadToDraft(draft,upload,film){
   if(!draft||!upload?.parsedDraft)return null;
   const filmSrc=String(film?.source||'').trim().toLowerCase();
   const rawParsed=upload.parsedDraft;
   const byFilm=rawParsed.byFilm&&typeof rawParsed.byFilm==='object'?rawParsed.byFilm:null;
   let parsed=null;
-  const sameFilmIdentity=(pDraft)=>{
-    if(pDraft?.filmTitle&&film?.title&&String(pDraft.filmTitle).trim().normalize('NFC')!==String(film.title).trim().normalize('NFC'))return false;
-    if(Object.hasOwn(pDraft||{},'filmPostedAt')){
-      const draftPosted=typeof pDraft.filmPostedAt==='string'&&pDraft.filmPostedAt.trim()?pDraft.filmPostedAt.trim():null;
-      const curPosted=typeof film?.postedAt==='string'&&film.postedAt.trim()?film.postedAt.trim():null;
-      if(draftPosted!==curPosted)return false;
-    }
-    return true;
-  };
   if(filmSrc&&byFilm&&Object.hasOwn(byFilm,filmSrc)){
     parsed=byFilm[filmSrc];
-    if(!sameFilmIdentity(parsed))return null;
+    if(!isSameFilmIdentity(parsed,film))return null;
   }else if(rawParsed.matchedFilm){
     // 파일에 영상 구분값(nt_source)이 있어 특정 영상으로 확인된 경우, 다른 영상의 표에는 절대 채우지 않는다.
     if(!filmSrc||String(rawParsed.filmSource||'').toLowerCase()!==filmSrc)return null;
-    if(!sameFilmIdentity(rawParsed))return null;
+    if(!isSameFilmIdentity(rawParsed,film))return null;
     parsed=rawParsed;
   }else{
     // 영상 등록 전에 올라온 CSV에 다른 영상이나 혼합 채널(mixedSources)이 섞여 있으면 차단하고(GA6),
@@ -209,7 +210,13 @@ export function applySalesUploadToDraft(draft,upload,film){
       if(exact>=0){usedIdx.add(exact);return channels[exact];}
     }
     if(cleanName){
-      const byName=channels.findIndex((c,idx)=>!usedIdx.has(idx)&&String(c.name||'').trim()===cleanName);
+      const byName=channels.findIndex((c,idx)=>{
+        if(usedIdx.has(idx)||String(c.name||'').trim()!==cleanName)return false;
+        const cMed=String(c.medium||'').trim().toLowerCase();
+        // GA5: 양쪽 매체(nt_medium)가 모두 지정되어 서로 다르면 자리 이름만 같다고 덮어쓰지 않는다.
+        if(med&&cMed&&cMed!==med)return false;
+        return true;
+      });
       if(byName>=0){usedIdx.add(byName);return channels[byName];}
     }
     if(med){

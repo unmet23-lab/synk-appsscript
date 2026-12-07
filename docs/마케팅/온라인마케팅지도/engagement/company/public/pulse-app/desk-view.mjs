@@ -1,5 +1,5 @@
 import {esc,safeUrl} from './api.mjs';
-import {KAKAO_STAGES,ADDON_META,ADDON_STATUS_LABEL,recommendedKakaoStage,renderKakaoMessage} from './staff-helpers.mjs';
+import {KAKAO_STAGES,ADDON_META,ADDON_STATUS_LABEL,recommendedKakaoStage,renderKakaoMessage,applySalesUploadToDraft,isSameFilmIdentity} from './staff-helpers.mjs';
 
 // 내부 확인 화면: 손님 답을 담당자가 보는 자리. 직원 화면에서만 불러온다(손님이 받는 묶음 · 오프라인 목록에 넣지 않는다).
 // 자동 점검 → 1차 확인(도구가 올린 메모) → 사람이 묻기 · 모델 제안 · 확인 끝 · 판 보내기를 고른다.
@@ -451,15 +451,20 @@ function uploadsDeskBlock(r){
   const row=item=>{
     const sum=item.parsedSummary;
     const pd=item.parsedDraft;
-    const filmDraft=filmSrc&&pd?.byFilm?.[filmSrc]?.ok?pd.byFilm[filmSrc]:null;
+    const filmDraft=filmSrc&&pd?.byFilm&&Object.hasOwn(pd.byFilm,filmSrc)&&pd.byFilm[filmSrc]?.ok?pd.byFilm[filmSrc]:null;
+    const matchedDraft=filmDraft||(!pd?.byFilm&&String(pd?.filmSource||'').toLowerCase()===filmSrc&&pd?.ok?pd:null);
+    const identityOk=!matchedDraft||isSameFilmIdentity(matchedDraft,film);
     const displaySum=filmDraft?filmDraft.total:sum;
-    const matchedThisFilm=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&(filmDraft||(!pd?.byFilm&&String(pd?.filmSource||'').toLowerCase()===filmSrc&&pd?.ok)));
-    const otherFilmOnly=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&!matchedThisFilm);
+    const matchedThisFilm=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&matchedDraft&&identityOk);
+    const identityChanged=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&matchedDraft&&!identityOk);
+    const otherFilmOnly=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&!matchedDraft);
     const explicitMatchesThis=!!(!pd?.mixedSources&&pd?.hasExplicitSource&&Array.isArray(pd?.explicitSources)&&pd.explicitSources.length===1&&pd.explicitSources[0]===filmSrc);
     const unmatchedFile=!!(item.kind==='csv'&&pd?.ok&&!pd?.matchedFilm&&!pd?.mixedSources&&(!pd?.hasExplicitSource||explicitMatchesThis));
-    const canFill=!!r.draft&&(matchedThisFilm||unmatchedFile);
+    // GA5/GA9: 버튼 표시와 실제 적용 함수(applySalesUploadToDraft)를 일치시켜 게시일·제목·매체가 바뀐 스냅샷에는 원본 확인 경로만 노출한다.
+    const canFill=!!r.draft&&(matchedThisFilm||unmatchedFile)&&Boolean(applySalesUploadToDraft(r.draft,item,film));
+    const channelMismatch=!!r.draft&&(matchedThisFilm||unmatchedFile)&&!canFill;
     const imgUrl=item.kind==='image'&&item.mediaUrl?safeUrl(item.mediaUrl,{media:true}):'';
-    const filmHint=otherFilmOnly?(pd.multiFilm?' · 다른 영상들의 통계 파일이에요':` · 다른 영상(${pd.filmTitle||pd.filmSource}) 통계 파일이에요`):unmatchedFile?' (영상 구분값 없음 · 대상 확인 필요)':'';
+    const filmHint=identityChanged?' · 영상 제목이나 게시일이 바뀌어 원본 파일을 확인해 주세요':channelMismatch?' · 매체 구성이 바뀌어 원본 파일을 확인해 주세요':otherFilmOnly?(pd.multiFilm?' · 다른 영상들의 통계 파일이에요':` · 다른 영상(${pd.filmTitle||pd.filmSource}) 통계 파일이에요`):unmatchedFile?' (영상 구분값 없음 · 대상 확인 필요)':'';
     return `<li class="rd-up-row is-${esc(item.status||'pending')}" data-upload-id="${esc(item.id)}">
       <div class="rd-up-copy">
         <p class="rd-up-head"><span class="rd-up-tag">${item.kind==='csv'?'CSV · TSV':'통계 캡처'}</span><b>${esc(item.fileName)}</b><span class="rd-up-st">${esc(stLabel[item.status]||item.status)}</span></p>

@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {createCompanyApp} from './server.mjs';
 import {PULSE_SALES_INDEX,PULSE_MARKETING_REPORTS} from './pulse-marketing.mjs';
+import {PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf} from './pulse-crm.mjs';
 
 test('CRM은 프로젝트별 독립 키와 팀 ACL을 지키며 결제·성과·브랜드 킷·리마인드·이관·90일 정리를 안전하게 처리한다',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'synk-pulse-crm-'));
@@ -29,9 +30,9 @@ test('CRM은 프로젝트별 독립 키와 팀 ACL을 지키며 결제·성과·
   const p1=app.clientProjects.save(admin,{title:'봄 신메뉴 15초',customerName:'합성 로스터리',stage:'producing',ownerId:owner.id}).project;
   const p2=app.clientProjects.save(admin,{title:'여름 빙수 30초',customerName:'합성 로스터리',stage:'producing',ownerId:owner.id}).project;
 
-  // 결제 확정 금액과 판매 결과 색인 주입
+  // 결제 확정 금액과 판매 결과 색인 주입 (GA11: 의뢰서에 실제 전화번호를 넣어 빈 문자열 덮어쓰기 회귀를 검증)
   const row1=app.store.get('clientProjects',p1.id);
-  app.store.put('clientProjects',p1.id,{...row1,studio:{...row1.studio,request:{schemaVersion:1,number:'P-2026-001',status:'confirmed',answers:{company:'합성 로스터리',avoid:['최고급'],screenText:'매일 로스팅'},payment:{status:'confirmed',amount:290000}}}});
+  app.store.put('clientProjects',p1.id,{...row1,studio:{...row1.studio,request:{schemaVersion:1,number:'P-2026-001',status:'confirmed',answers:{company:'합성 로스터리',phone:'010-9999-1111',avoid:['최고급'],screenText:'매일 로스팅'},payment:{status:'confirmed',amount:290000}}}});
   const row2=app.store.get('clientProjects',p2.id);
   app.store.put('clientProjects',p2.id,{...row2,studio:{...row2.studio,request:{schemaVersion:1,number:'P-2026-002',status:'confirmed',answers:{company:'합성 로스터리',package:'s30'},payment:{status:'confirmed',amount:590000}}}});
   app.store.put(PULSE_SALES_INDEX,p1.id,{projectId:p1.id,heads:[
@@ -52,6 +53,7 @@ test('CRM은 프로젝트별 독립 키와 팀 ACL을 지키며 결제·성과·
   assert.equal(client.stats.projectCount,1);
   assert.equal(client.stats.totalPaidAmount,290000);
   assert.equal(client.stats.totalMinBuyers,42,'기간·영상 간 중복 구매자 과대 계상을 막기 위해 최댓값 하한(42명) 사용');
+  assert.equal(client.phone,'010-9999-1111','초기 조회는 의뢰서 전화번호를 보여 준다');
   assert.equal(client.canEdit,true);
 
   // 타팀 직원은 열람 불가(0건) 및 수정 403
@@ -77,6 +79,8 @@ test('CRM은 프로젝트별 독립 키와 팀 ACL을 지키며 결제·성과·
   assert.equal(saved.status,200);
   assert.equal(saved.data.client.revision,1);
   assert.equal(saved.data.client.phone,'','빈 문자열로 지운 연락처가 의뢰서 값으로 되돌아가지 않는다');
+  const reloadedAfterClear=(await call(owner,tok(owner),'/api/pulse/crm')).data.clients.find(c=>c.clientKey===client.clientKey);
+  assert.equal(reloadedAfterClear?.phone,'','재조회에서도 지운 연락처가 의뢰서 값으로 되돌아가지 않는다');
   assert.equal(saved.data.client.brandKit.avoidWords,'','빈 문자열로 지운 금지어가 의뢰서 값으로 되돌아가지 않는다');
   assert.equal(saved.data.client.storeUrl,'http://legacy-shop.example.com/synth','기존 http 가게 링크도 저장된다');
   assert.equal(saved.data.client.nextFollowUp.date,'2026-12-20');
@@ -132,7 +136,22 @@ test('CRM은 프로젝트별 독립 키와 팀 ACL을 지키며 결제·성과·
   assert.match(String(crmAudit?.subject||''),/^crm:[0-9a-f-]{36}$/i,'감사 기록 주체가 불투명 UUID(crm:<uuid>)로 기록된다');
   app.clientProjects.retireRequest(pRetire.id,{request:{schemaVersion:1,number:'P-2026-777',status:'retired'}});
   assert.equal(app.store.get('pulseClientCrm',retireKey),null,'90일 정리 후 해당 프로젝트 CRM 사본 삭제');
+  // GA10: 정리 직후 해당 키의 단조 판 바닥(pulseClientCrmRev)이 삭제 전 판(1)보다 커지고, 다른 프로젝트 CRM과 판 번호는 그대로 유지된다.
+  const revFloor=app.store.get(PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf(retireKey));
+  assert.ok(Number.isSafeInteger(revFloor?.revision)&&revFloor.revision>1,'90일 정리 후 pulseClientCrmRev 바닥 판 번호가 삭제 전 판(1)보다 증가한다');
+  const untouchedDraft=app.store.get('pulseClientCrm',draftKey);
+  assert.equal(untouchedDraft?.staffNote,'초안 단계 메모','90일 정리 후에도 다른 프로젝트의 CRM 문서는 그대로 보존된다');
+  assert.equal(untouchedDraft?.revision,1,'90일 정리 후에도 다른 프로젝트의 CRM 판 번호는 그대로 유지된다');
   assert.equal((await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:retireKey,revision:1,staffNote:'정리 후 저장'})).status,403);
+
+  // GA8/CA4: 보관(archived) 프로젝트는 관리자 목록에서도 canEdit:false이고, 저장 시 보관 해제 안내(409)를 반환한다.
+  const pArch=app.clientProjects.save(admin,{title:'보관된 의뢰',customerName:'보관 상점',stage:'archived',ownerId:owner.id}).project;
+  const archKey=`project:${pArch.id}`;
+  const adminList=await call(admin,tok(admin),'/api/pulse/crm');
+  const archClient=adminList.data.clients.find(c=>c.clientKey===archKey);
+  assert.equal(archClient?.canEdit,false,'보관 프로젝트는 관리자 목록에서도 canEdit:false로 표시된다');
+  const archSave=await call(admin,tok(admin),'/api/pulse/crm/save',{clientKey:archKey,revision:0,staffNote:'보관 중 메모 시도'});
+  assert.equal(archSave.status,409,'보관 프로젝트 CRM 저장 시 403 대신 409(보관 해제 필요)를 반환한다');
 
   // 동명이인 개인 고객 두 명도 서로 다른 프로젝트 키로 완전 격리
   const pInd1=app.clientProjects.save(admin,{title:'개인 의뢰 1',customerName:'김민수',stage:'producing',ownerId:owner.id}).project;

@@ -126,7 +126,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
         logoNote:pickStored(savedKit,'logoNote',''),
         visualNote:pickStored(savedKit,'visualNote',''),
       };
-      const canEdit=live.role==='admin'||canEditSet.has(row.id);
+      const canEdit=canEditSet.has(row.id);
       const effectiveRev=Math.max(Number.isSafeInteger(stored?.revision)?stored.revision:0,floorRevOf(clientKey));
 
       clients.push({
@@ -182,7 +182,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
     return store.transaction(()=>{
       const row=readableActiveRows(live).find(item=>clientKeyOf(item)===clientKey);
       if(!row)throw fail('이 고객 정보를 고칠 권한이 없어요.',403);
-      try{clientProjects.project(live,row.id,true);}catch{throw fail('이 고객 정보를 고칠 권한이 없어요.',403);}
+      try{clientProjects.project(live,row.id,true);}catch(err){if(err?.status===409)throw err;throw fail('이 고객 정보를 고칠 권한이 없어요.',403);}
 
       const existing=store.get(PULSE_CLIENT_CRM_KIND,clientKey)||null;
       const currentRev=Math.max(Number.isSafeInteger(existing?.revision)?existing.revision:0,floorRevOf(clientKey));

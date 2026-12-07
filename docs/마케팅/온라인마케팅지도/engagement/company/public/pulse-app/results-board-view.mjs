@@ -1,5 +1,6 @@
 import {esc,safeUrl} from './api.mjs';
 import {salesChecks,salesLinkUrl,salesDraftOf,newSalesDraft,salesReportOf,SALES_MENU_PATH} from './desk-view.mjs';
+import {applySalesUploadToDraft,isSameFilmIdentity} from './staff-helpers.mjs';
 
 // 담당자 「결과」 받은편지함(11-30, 시안 바 「회차 받은편지함」): 담당 손님들의 영상을 달마다 할 일 순서로 모은다. 직원 화면에서만 불러온다.
 // 왼쪽은 회차 목록(숫자 옮길 차례 · 주소 보낼 차례 · 기다리는 중 · 올림), 오른쪽은 고른 회차의 전용 주소와 그 달 숫자다.
@@ -97,12 +98,15 @@ function boardUploadsHtml(project,film,draft,open){
   const filmSrc=String(film?.source||'').trim().toLowerCase();
   const rowOf=item=>{
     const sum=item.parsedSummary,pd=item.parsedDraft;
-    const matchedThisFilm=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&(pd?.byFilm?.[filmSrc]?.ok||(!pd?.byFilm&&String(pd?.filmSource||'').toLowerCase()===filmSrc&&pd?.ok)));
+    const filmDraft=filmSrc&&pd?.byFilm&&Object.hasOwn(pd.byFilm,filmSrc)&&pd.byFilm[filmSrc]?.ok?pd.byFilm[filmSrc]:null;
+    const matchedDraft=filmDraft||(!pd?.byFilm&&String(pd?.filmSource||'').toLowerCase()===filmSrc&&pd?.ok?pd:null);
+    const matchedThisFilm=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&matchedDraft&&isSameFilmIdentity(matchedDraft,film));
     const explicitMatchesThis=!!(!pd?.mixedSources&&pd?.hasExplicitSource&&Array.isArray(pd?.explicitSources)&&pd.explicitSources.length===1&&pd.explicitSources[0]===filmSrc);
     const unmatchedFile=!!(item.kind==='csv'&&pd?.ok&&!pd?.matchedFilm&&!pd?.mixedSources&&(!pd?.hasExplicitSource||explicitMatchesThis));
-    const canFill=open&&!!draft&&(matchedThisFilm||unmatchedFile);
+    const canFill=open&&!!draft&&(matchedThisFilm||unmatchedFile)&&Boolean(applySalesUploadToDraft(draft,item,film));
     const img=item.kind==='image'&&item.mediaUrl?safeUrl(item.mediaUrl,{media:true}):'';
-    return `<li><span><b>${esc(item.fileName)}</b>${sum?` · 결제고객 ${fmt(sum.buyers)}명 · ${fmt(sum.amount)}원`:''}</span><span class="rb-up-acts">${canFill?`<button type="button" class="rb-copy" data-rb-do="apply-upload" data-id="${esc(item.id)}" data-project="${esc(project.id||'')}"${unmatchedFile?' data-unmatched="1"':''}>${unmatchedFile?'확인 후 채우기':'표에 채우기'}</button>`:''}${img?`<button type="button" class="rb-copy" data-action="image" data-src="${esc(img)}" data-label="${esc(item.fileName)}">캡처 보기</button>`:''}${open?`<button type="button" class="rb-text" data-rb-do="upload-status" data-id="${esc(item.id)}" data-project="${esc(project.id||'')}" data-status="applied">반영 완료</button><button type="button" class="rb-text" data-rb-do="upload-status" data-id="${esc(item.id)}" data-project="${esc(project.id||'')}" data-status="dismissed">제외</button>`:''}</span></li>`;
+    const csvUrl=item.kind==='csv'&&typeof item.mediaUrl==='string'&&/^\/api\/client-projects\//.test(item.mediaUrl)?item.mediaUrl:'';
+    return `<li><span><b>${esc(item.fileName)}</b>${sum?` · 결제고객 ${fmt(sum.buyers)}명 · ${fmt(sum.amount)}원`:''}</span><span class="rb-up-acts">${canFill?`<button type="button" class="rb-copy" data-rb-do="apply-upload" data-id="${esc(item.id)}" data-project="${esc(project.id||'')}"${unmatchedFile?' data-unmatched="1"':''}>${unmatchedFile?'확인 후 채우기':'표에 채우기'}</button>`:''}${csvUrl?`<a class="rb-copy" href="${esc(csvUrl)}" download="${esc(item.fileName)}">원본 파일 받기</a>`:''}${img?`<button type="button" class="rb-copy" data-action="image" data-src="${esc(img)}" data-label="${esc(item.fileName)}">캡처 보기</button>`:''}${open?`<button type="button" class="rb-text" data-rb-do="upload-status" data-id="${esc(item.id)}" data-project="${esc(project.id||'')}" data-status="applied">반영 완료</button><button type="button" class="rb-text" data-rb-do="upload-status" data-id="${esc(item.id)}" data-project="${esc(project.id||'')}" data-status="dismissed">제외</button>`:''}</span></li>`;
   };
   const rest=list.slice(4);
   return `<section class="rb-uploads" aria-label="손님이 올린 통계 파일">
