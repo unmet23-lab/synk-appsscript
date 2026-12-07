@@ -57,7 +57,7 @@ test('every channel the preload invokes or listens to is handled by the main pro
 test('subscriptions need a callback and hand back an unsubscribe that removes exactly their listener', () => {
   const {exposed, listeners} = load();
   const api = exposed[0][1];
-  for (const [name, subscribe] of [['office', api.office.onChanged], ['pcAudit', api.pcAudit.onChanged]]) {
+  for (const [name, subscribe] of [['office', api.office.onChanged], ['pcAudit', api.pcAudit.onChanged], ['oneclickInspect', api.oneclickInspect.onChanged], ['siteProbe', api.siteProbe.onChanged]]) {
     assert.throws(() => subscribe('not a function'), /callback/, name);
     const heard = [];
     const off = subscribe(value => heard.push(value));
@@ -73,7 +73,7 @@ test('the new Solio bridges refuse junk without crossing, and never carry absolu
   const {exposed, calls} = load();
   const api = exposed[0][1];
   const junk = [undefined, null, 'C:\\Windows\\System32', '/etc/passwd', 42, [], {__proto__: {polluted: true}}, {path: 'C:\\x'}, 'x'.repeat(100_000)];
-  for (const ns of ['solioExport', 'pcAudit']) {
+  for (const ns of ['solioExport', 'pcAudit', 'oneclickInspect', 'siteProbe']) {
     for (const [name, fn] of Object.entries(api[ns])) {
       if (name === 'onChanged') continue;
       for (const a of junk) for (const b of [undefined, ...junk.slice(1, 4)]) {
@@ -201,4 +201,42 @@ test('CA5: officeRules.saveDepartmentRules forwards a valid 64-hex expectedRules
     const res = await officeRules.saveDepartmentRules({departmentId: 'mkt001', role: '역할', expectedRulesSha256: bad});
     assert.deepEqual([calls.length, res.ok, res.code], [n, false, 'VALUE'], JSON.stringify(bad));
   }
+});
+
+test('oneclickInspect and siteProbe are frozen, use their own channels, and pass only rebuilt whitelisted values', async () => {
+  const {exposed, calls, listeners} = load();
+  const {oneclickInspect, siteProbe} = exposed[0][1];
+  assert.ok(Object.isFrozen(oneclickInspect) && Object.isFrozen(siteProbe));
+  assert.deepEqual(Object.keys(oneclickInspect), ['snapshot', 'run', 'refreshOffice', 'onChanged']);
+  assert.deepEqual(Object.keys(siteProbe), ['snapshot', 'add', 'remove', 'run', 'onChanged']);
+  // 건너간 호출이 있으면 그 [채널, 값], 없으면 preload가 바로 돌려준 답. 호출은 차례로 기다리므로 지난번 뒤에 쌓인 것만 본다
+  let seen = calls.length;
+  const sent = async p => { const out = await p; const fresh = calls.length > seen; seen = calls.length; return fresh ? plain(calls.at(-1)) : plain(out); };
+  const VALUE = {ok: false, code: 'VALUE'};
+
+  assert.deepEqual(await sent(oneclickInspect.snapshot()), ['synk:oneclick-inspect-snapshot']);
+  assert.deepEqual(await sent(oneclickInspect.run()), ['synk:oneclick-inspect-run', {scope: 'all'}]);
+  for (const scope of ['ai-runtime', 'pc-hygiene', 'all']) assert.deepEqual(await sent(oneclickInspect.run({scope, extra: 'C:\\x'})), ['synk:oneclick-inspect-run', {scope}]);
+  for (const bad of [{scope: 'everything'}, {scope: 'C:\\x'}, 'all', 5, null, []]) assert.deepEqual(await sent(oneclickInspect.run(bad)), VALUE, JSON.stringify(bad));
+  for (const target of ['sns', 'visits']) assert.deepEqual(await sent(oneclickInspect.refreshOffice({target, script: 'x.js'})), ['synk:oneclick-refresh-office', {target}]);
+  for (const bad of [undefined, 'sns', {target: 'rsi'}, {target: '../tools/계정건강.js'}, null]) assert.deepEqual(await sent(oneclickInspect.refreshOffice(bad)), VALUE, JSON.stringify(bad));
+
+  assert.deepEqual(await sent(siteProbe.snapshot()), ['synk:site-probe-snapshot']);
+  assert.deepEqual(await sent(siteProbe.run('https://x.example')), ['synk:site-probe-run'], 'run takes no value');
+  const input = {url: 'https://example.com/a', label: '내 가게', id: 'hijack', owner: 'tester'};
+  const add = await sent(siteProbe.add(input));
+  assert.deepEqual(add, ['synk:site-probe-add', {url: 'https://example.com/a', label: '내 가게'}]);
+  assert.notEqual(calls.at(-1)[1], input, 'a new object crosses');
+  assert.deepEqual(await sent(siteProbe.add({url: 'http://example.com/'})), ['synk:site-probe-add', {url: 'http://example.com/'}]);
+  for (const bad of [{url: 'C:\\Users\\yuho\\site.html'}, {url: 'file:///etc/passwd'}, {url: 'ftp://example.com/'}, {url: 'https://example.com/' + 'a'.repeat(500)},
+    {url: 'https://exa mple.com/'}, {url: 'https://example.com/\u0000'}, {url: 'https://example.com/', label: 'x'.repeat(61)}, {url: 'https://example.com/', label: 'a\nb'},
+    {url: 'https://example.com/', label: 5}, {url: 42}, 'https://example.com/', null, []])
+    assert.deepEqual(await sent(siteProbe.add(bad)), VALUE, JSON.stringify(bad));
+  assert.deepEqual(await sent(siteProbe.remove({id: 'default-synk', url: 'x'})), ['synk:site-probe-remove', {id: 'default-synk'}]);
+  assert.deepEqual(await sent(siteProbe.remove('u0123456789abcdef')), ['synk:site-probe-remove', {id: 'u0123456789abcdef'}]);
+  for (const bad of ['../x', 'abc', 'C:\\x', 'a'.repeat(65), {id: 'a/b/c/d'}, 5, null]) assert.deepEqual(await sent(siteProbe.remove(bad)), VALUE, JSON.stringify(bad));
+
+  oneclickInspect.onChanged(() => {});
+  siteProbe.onChanged(() => {});
+  assert.deepEqual(listeners.slice(-2).map(x => x[0]), ['synk:oneclick-inspect-changed', 'synk:site-probe-changed']);
 });

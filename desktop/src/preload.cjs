@@ -277,6 +277,15 @@ const SOLIO_WORKFLOW_MODELS=['claude-opus-5-5','claude-fable-5-2','claude-haiku-
 const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','claude_lead'];
 const solioInvalid=()=>Promise.resolve({ok:false,code:'VALUE'});
 const solioPlain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+// 솔리오 점검실 · 사무실 원클릭(12-07): 점검 범위와 최신화 대상은 정해진 이름만, 사이트 주소는 http(s) 글만 새 객체로 건너간다. 로컬 경로는 본체에 닿지 않는다
+const ONECLICK_SCOPES=['ai-runtime','pc-hygiene','all'],ONECLICK_TARGETS=['sns','visits'],SITE_PROBE_ID=/^[A-Za-z0-9_-]{4,64}$/;
+function siteProbeAdd(input){
+  if(!solioPlain(input))return null;
+  const url=input.url,label=input.label;
+  if(typeof url!=='string'||url.length>512||!/^https?:\/\//i.test(url)||/[\u0000-\u0020\u007f-\u009f\\]/.test(url))return null;
+  if(label!==undefined&&!(typeof label==='string'&&label.length<=60&&!/[\u0000-\u001f\u007f-\u009f]/.test(label)))return null;
+  return label===undefined?{url}:{url,label};
+}
 function solioPrefsPatch(input){
   if(!solioPlain(input))return null;
   const keys=Object.keys(input);
@@ -768,6 +777,21 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     run:input=>{const scope=input&&typeof input==='object'?input.scope??'all':'all';return PC_AUDIT_SCOPES.includes(scope)?ipcRenderer.invoke('synk:pc-audit-run',{scope}):Promise.resolve({ok:false,code:'VALUE'});},
     openSetting:key=>PC_AUDIT_SETTINGS.includes(key)?ipcRenderer.invoke('synk:pc-audit-open-setting',key):Promise.resolve({ok:false,code:'VALUE'}),
     onChanged:callback=>subscribe('synk:pc-audit-changed',callback),
+  }),
+  // 솔리오 점검실 원클릭(12-07): AI 도구 연결 · PC 위생 점검과 사무실 최신화. 범위와 대상은 정해진 이름만 건너간다
+  oneclickInspect:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:oneclick-inspect-snapshot'),
+    run:input=>{const scope=input===undefined?'all':solioPlain(input)?input.scope??'all':null;return ONECLICK_SCOPES.includes(scope)?ipcRenderer.invoke('synk:oneclick-inspect-run',{scope}):solioInvalid();},
+    refreshOffice:input=>solioPlain(input)&&ONECLICK_TARGETS.includes(input.target)?ipcRenderer.invoke('synk:oneclick-refresh-office',{target:input.target}):solioInvalid(),
+    onChanged:callback=>subscribe('synk:oneclick-inspect-changed',callback),
+  }),
+  // 솔리오 사무실 원클릭(12-07): 내 사이트와 공개 링크 생존 점검. 주소와 이름, 안전한 번호만 건너간다
+  siteProbe:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:site-probe-snapshot'),
+    add:input=>{const value=siteProbeAdd(input);return value?ipcRenderer.invoke('synk:site-probe-add',value):solioInvalid();},
+    remove:input=>{const id=solioPlain(input)?input.id:input;return typeof id==='string'&&SITE_PROBE_ID.test(id)?ipcRenderer.invoke('synk:site-probe-remove',{id}):solioInvalid();},
+    run:()=>ipcRenderer.invoke('synk:site-probe-run'),
+    onChanged:callback=>subscribe('synk:site-probe-changed',callback),
   }),
   onAuthChanged:callback=>{if(typeof callback!=='function')throw new TypeError('A callback is required');const listener=(_event,status)=>callback(status);ipcRenderer.on('synk:auth-changed',listener);return ()=>ipcRenderer.removeListener('synk:auth-changed',listener);},
   onClientsChanged:callback=>subscribe('synk:clients-changed',callback),

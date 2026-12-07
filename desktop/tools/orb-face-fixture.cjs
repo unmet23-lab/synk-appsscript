@@ -23,6 +23,23 @@ const pcSample=()=>{const G=1024**3,t=new Date(Date.now()-60e3).toISOString();re
 const pcBlank=()=>({ok:true,available:true,reading:false,changed:[],profile:null});
 let pcSnap=null;
 const listeners=new Set(),subsListeners=new Set(),calls=[];
+// 점검실 · 사무실 원클릭(2026-12-07): 본체 점검(oneclick-inspector.cjs), 내 사이트 생존 점검(site-probe.cjs), 명세와 영수증 대조의 합성 판.
+// 실제 CLI · Git · 네트워크는 없다. 판의 꼴만 본체와 같다(아래 값은 꾸민 것)
+const inspectListeners=new Set(),siteListeners=new Set();
+let inspectChecked=null;
+const inspectFull=()=>({
+  aiRuntime:{status:'warn',tools:[{id:'claude',label:'Claude',authState:'ok',status:'ok',version:'2.1.3'},{id:'codex',label:'Codex',authState:'needs-login',status:'warn',version:'0.48.0'},
+    {id:'gemini',label:'Gemini',authState:'ok',status:'ok',version:'0.9.1'},{id:'node',label:'Node.js',status:'ok',version:'22.11.0'},{id:'git',label:'Git',status:'ok',version:'2.47.1'}]},
+  pcHygiene:{secrets:{status:'warn',reposChecked:2,failedRepos:0,riskCount:1,items:[{repoName:'shop-site',file:'.env',kind:'tracked',type:'env'}]},
+    aiCaches:{totalBytes:Math.round(3.2*1024**3),capped:true,items:[{id:'huggingface',label:'Hugging Face 모델',bytes:Math.round(2.1*1024**3),capped:true},{id:'npm',label:'npm 캐시',bytes:Math.round(0.8*1024**3),capped:false},{id:'pip',label:'pip 캐시',bytes:Math.round(0.3*1024**3),capped:false}]}},
+});
+const inspectView=()=>{const f=inspectFull(),c=inspectChecked||{aiRuntime:null,pcHygiene:null};
+  return {ok:true,aiRuntime:c.aiRuntime?f.aiRuntime:{status:'idle',tools:[]},pcHygiene:c.pcHygiene?f.pcHygiene:{secrets:{status:'idle',reposChecked:0,failedRepos:0,riskCount:0,items:[]},aiCaches:null},running:[],checkedAt:{aiRuntime:c.aiRuntime,pcHygiene:c.pcHygiene}};};
+const siteSeed=()=>[{id:'u-shop0001',url:'https://shop.example.com/',label:'쇼핑몰',result:null,ok:{status:'ok',reason:null,http:200,ms:180,sslDaysLeft:80}},
+  {id:'u-old00002',url:'https://old.example.com/',label:'예전 소개 페이지',result:null,ok:{status:'error',reason:'SSL_EXPIRED',reasonText:'인증서 만료',http:null,ms:null,sslDaysLeft:null}}];
+let siteItems=siteSeed(),siteChecked=null,siteSeq=1;
+const siteView=()=>({ok:true,limit:10,checkedAt:siteChecked,running:false,items:siteItems.map(i=>({id:i.id,url:i.url,label:i.label,result:i.result}))});
+const siteTell=()=>setTimeout(()=>tell(siteListeners,{type:'changed'}),0);
 // 계정 관리 방(2단계 둘째 조각)이 부르는 구독 다리. 부른 것을 적고, 저장은 이 창의 합성 자료에만 고쳐 넣는다(실제 로그인 · 설치 · 브라우저 열기는 없다)
 let subsSeq=100;
 let heldSubscriptionRead = null;
@@ -417,6 +434,27 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       return {ok:true};},
     onChanged:fn=>{officeListeners.add(fn);return ()=>officeListeners.delete(fn);},
   }),
+  oneclickInspect:Object.freeze({
+    snapshot:async()=>{calls.push('inspect-snapshot');return auth.signedIn===true?inspectView():{ok:false,code:'SIGN_IN_REQUIRED'};},
+    run:async input=>{const scope=input?.scope||'all';calls.push('inspect-run:'+scope);if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};
+      const t=Date.now();inspectChecked={...(inspectChecked||{aiRuntime:null,pcHygiene:null})};if(scope!=='pc-hygiene')inspectChecked.aiRuntime=t;if(scope!=='ai-runtime')inspectChecked.pcHygiene=t;
+      setTimeout(()=>tell(inspectListeners,{type:'changed'}),0);return inspectView();},
+    refreshOffice:async input=>{calls.push('inspect-refresh:'+input?.target);return {ok:true,skipped:true,reason:'NOT_ALLOWED'};},
+    onChanged:fn=>{inspectListeners.add(fn);return ()=>inspectListeners.delete(fn);},
+  }),
+  siteProbe:Object.freeze({
+    snapshot:async()=>{calls.push('site-snapshot');return auth.signedIn===true?siteView():{ok:false,code:'SIGN_IN_REQUIRED'};},
+    add:async input=>{calls.push('site-add:'+input?.url);let u;try{u=new URL(input.url);}catch{return {ok:false,code:'VALUE'};}
+      if(!/^https?:$/.test(u.protocol))return {ok:false,code:'VALUE'};if(siteItems.some(i=>i.url===u.href))return {ok:false,code:'DUPLICATE'};if(siteItems.length>=10)return {ok:false,code:'LIMIT'};
+      const id='u-qa'+String(++siteSeq).padStart(6,'0');siteItems.push({id,url:u.href,label:input.label||u.hostname,result:null,ok:{status:'ok',reason:null,http:200,ms:240,sslDaysLeft:61}});siteTell();return {...siteView(),added:id};},
+    remove:async input=>{const id=input?.id;calls.push('site-remove:'+id);const at=siteItems.findIndex(i=>i.id===id);if(at<0)return {ok:false,code:'NOT_FOUND'};siteItems.splice(at,1);siteTell();return siteView();},
+    run:async()=>{calls.push('site-run');siteChecked=Date.now();for(const i of siteItems)i.result={id:i.id,redirected:false,...i.ok};siteTell();return {ok:true,checkedAt:siteChecked,items:siteItems.map(i=>({...i.result,url:i.url,label:i.label}))};},
+    onChanged:fn=>{siteListeners.add(fn);return ()=>siteListeners.delete(fn);},
+  }),
+  cardReconciliation:Object.freeze({
+    status:async owner=>{calls.push('card-status');return auth.signedIn===true?{ok:true,statementFiles:1,receiptFiles:1,statementRows:12,receiptRows:10,pending:0,invalid:0,report:{unmatchedReceipts:2,unmatchedStatements:0}}:{ok:false,code:'SIGN_IN_REQUIRED'};},
+    select:async role=>({ok:true,canceled:true}),compare:async()=>({ok:true}),clear:async()=>({ok:true}),
+  }),
 }));
 contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   configure:value=>{
@@ -463,6 +501,9 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   // 지금 구독 자료에 로그인 단계 하나를 얹어 알린다(계정 더하기의 단계를 흉내 낸다)
   setLogin:login=>{nextSubs(b=>{b.login=login||null;});emitSubs();},
   subs:()=>JSON.parse(JSON.stringify(subs)),
+  // 점검실 · 사무실 원클릭: 사이트 목록과 본체 점검을 처음 판으로 되돌린다. siteItems()는 지금 등록한 주소다
+  resetOneclick:()=>{siteItems=siteSeed();siteChecked=null;inspectChecked=null;},
+  siteItems:()=>siteItems.map(i=>({id:i.id,url:i.url,label:i.label,status:i.result?.status||null})),
   // 방문자 분석 요약의 답을 바꾼다(다음 읽기부터)
   setVisits:value=>{visits=value||null;},
   // 계정 건강 요약의 답을 바꾼다(다음 읽기부터)
