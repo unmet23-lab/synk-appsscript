@@ -47,11 +47,11 @@ function organizationLockForm(form) {
   return () => { for (const [element, disabled] of controls) if (element.isConnected) element.disabled = disabled; };
 }
 // layout: 사원증 벽(wall) 또는 목록(list). openId: 지금 옆 창에 연 직원. sheetTab: 옆 창 탭(work/access/workload/handoff)
-const organizationView = { userId: null, brand: 'all', query: '', team: 'all', status: 'active', incomplete: false, layout: 'wall', openId: null, sheetTab: 'work', workload: null, workloadFor: '', workloadLoading: false, workloadError: '', workloadReq: 0 };
+const organizationView = { userId: null, brand: 'all', query: '', team: 'all', status: 'active', incomplete: false, layout: 'wall', openId: null, sheetTab: 'work', workload: null, workloadFor: '', workloadLoading: false, workloadError: '', workloadReq: 0, savedHandoff: null, handoffActionBusyIds: new Set() };
 
 function organizationSyncIdentity() {
   if (organizationView.userId !== state.user?.id) {
-    Object.assign(organizationView, { userId: state.user?.id, brand: 'all', query: '', team: 'all', status: 'active', incomplete: false, layout: 'wall', openId: null, sheetTab: 'work', workload: null, workloadFor: '', workloadLoading: false, workloadError: '', workloadReq: 0 });
+    Object.assign(organizationView, { userId: state.user?.id, brand: 'all', query: '', team: 'all', status: 'active', incomplete: false, layout: 'wall', openId: null, sheetTab: 'work', workload: null, workloadFor: '', workloadLoading: false, workloadError: '', workloadReq: 0, savedHandoff: null, handoffActionBusyIds: new Set() });
   }
 }
 function organizationDetails(member) {
@@ -385,6 +385,7 @@ function organizationLoadWorkload(userId) {
     organizationView.workload = data;
     organizationView.workloadLoading = false;
     organizationPaintWorkloadSlot(userId);
+    organizationPaintHandoffSlot(userId);
   }).catch(error => {
     if (req !== organizationView.workloadReq) return;
     organizationView.workloadLoading = false;
@@ -429,31 +430,72 @@ function organizationPaintWorkloadSlot(userId) {
   const member = (state.data?.members || []).find(row => row.id === userId);
   if (slot && member) slot.innerHTML = organizationWorkloadHtml(member);
 }
+function organizationPaintHandoffSlot(userId) {
+  // 부재 인계 탭은 업무량 상세 응답이 오면 사유·건수를 다시 그린다(검수 GC10). 작성 중인 인계 양식은 건드리지 않는다.
+  const slot = overlay?.querySelector?.('[data-org-handoff-slot]');
+  const member = (state.data?.members || []).find(row => row.id === userId);
+  if (!slot || !member || slot.dataset.id !== userId || slot.querySelector?.('[data-org-handoff-form]')) return;
+  // 복귀·해제 요청이 진행 중일 때 상세 응답이 와서 다시 그려도 잠금과 초점을 잃지 않는다(검수 GA3).
+  // 잠금은 렌더 HTML 자체(직원별 handoffActionBusyIds)에 반영하고, 교체 전 초점을 받던 버튼으로 교체 뒤 초점을 되돌린다.
+  const active = typeof document !== 'undefined' ? document.activeElement : null;
+  const focusedAction = active && slot.contains?.(active) ? active.dataset?.orgAction || '' : '';
+  const errorLine = slot.querySelector?.('[data-org-handoff-error]');
+  const errorText = errorLine && !errorLine.hidden ? errorLine.textContent : '';
+  slot.innerHTML = organizationHandoffHtml(member);
+  if (errorText) {
+    const nextError = slot.querySelector?.('[data-org-handoff-error]');
+    if (nextError) { nextError.textContent = errorText; nextError.hidden = false; }
+  }
+  if (focusedAction) slot.querySelector?.(`[data-org-action="${focusedAction}"]`)?.focus?.({ preventScroll: true });
+}
+// 같은 팀 매니저도 서버(canManageHandoff)와 똑같이 부재 인계를 맡을 수 있다(검수 GC6).
+function organizationCanHandoff(member) {
+  if (!state.user || !member) return false;
+  if (isAdmin()) return true;
+  if (organizationView.workloadFor === member.id && organizationView.workload && typeof organizationView.workload.canHandoff === 'boolean') return organizationView.workload.canHandoff;
+  return state.user.role === 'manager' && Boolean(state.user.teamId) && state.user.teamId === member.teamId && member.role !== 'admin';
+}
+// 목록 응답에는 사유가 없으므로 업무량 상세 응답(workload.absence)을 먼저 읽고, 방금 저장한 사유도 바로 보여 준다(검수 GC10).
+function organizationAbsenceFor(member) {
+  if (!member?.absence?.active) return null;
+  const w = organizationView.workloadFor === member.id ? organizationView.workload : null;
+  const detail = w?.absence?.active && (!member.absence.handoffId || !w.absence.handoffId || w.absence.handoffId === member.absence.handoffId) ? w.absence : null;
+  const saved = organizationView.savedHandoff?.userId === member.id && (!member.absence.handoffId || organizationView.savedHandoff.handoffId === member.absence.handoffId) ? organizationView.savedHandoff : null;
+  const reason = typeof detail?.reason === 'string' ? detail.reason : (typeof saved?.reason === 'string' ? saved.reason : (typeof member.absence.reason === 'string' ? member.absence.reason : null));
+  return { ...member.absence, ...(detail || {}), reason, handoffId: member.absence.handoffId || detail?.handoffId || saved?.handoffId || '' };
+}
 function organizationHandoffHtml(member) {
-  const absence = member.absence?.active ? member.absence : null;
+  const absence = organizationAbsenceFor(member);
   if (absence) {
     const counts = absence.counts || {};
     const backupName = absence.backupUserName || absence.backupName || '지정됨';
     const total = (counts.projects || 0) + (counts.pathCases || 0) + (counts.companyWork || 0) + (counts.channels || 0);
+    // 복귀·해제 요청이 이 직원에 대해 진행 중이면 새로 그린 버튼도 잠근 채 그린다(검수 GA3).
+    // 잠금은 직원별로 따로 둔다(검수 R3 GA6·GA8) — 다른 직원의 요청이 이 직원의 잠금을 덮거나 지우지 않게.
+    const busy = organizationView.handoffActionBusyIds.has(member.id) ? ' disabled aria-busy="true"' : '';
     return `<div class="org-handoff-active">
       <div class="org-absent-panel">
         <strong>현재 부재 인계가 적용 중이에요</strong>
         <dl class="org-handoff-dl">
           <div><dt>대리 담당자</dt><dd>${escape(backupName)}</dd></div>
           <div><dt>복귀 예정일</dt><dd>${escape(absence.returnDate || '미정')}</dd></div>
-          <div><dt>부재 사유</dt><dd>${escape(absence.reason || '없음')}</dd></div>
+          <div><dt>부재 사유</dt><dd>${absence.reason === null ? (organizationView.workloadLoading && organizationView.workloadFor === member.id ? '불러오는 중…' : '확인 중') : escape(absence.reason || '없음')}</dd></div>
           <div><dt>인계한 담당 건수</dt><dd>총 ${total}건 (프로젝트 ${counts.projects || 0} / 상담 ${counts.pathCases || 0} / 일정 ${counts.companyWork || 0} / 채널 ${counts.channels || 0})</dd></div>
         </dl>
       </div>
       <p class="org-hint">${member.active === false
         ? '이용 중지된 직원이라 담당을 되돌리지 않고 부재 표시만 해제해요. 인계된 업무는 대리 담당자에게 그대로 유지됩니다.'
-        : '복귀 버튼을 누르면 인계했던 프로젝트, 상담, 일정, 채널 담당자가 이 직원으로 한 번에 원복됩니다.'}</p>
+        : '복귀 버튼을 누르면 인계했던 프로젝트, 상담, 일정, 채널 담당자가 이 직원으로 한 번에 원복됩니다. 부재 중 권한이 바뀌어 되돌릴 수 없으면 「부재 상태만 해제」로 대리 담당을 유지한 채 부재만 끝낼 수 있어요.'}</p>
+      <p class="org-conflict" role="alert" data-org-handoff-error hidden></p>
       <div class="org-inline-actions">${member.active === false
-        ? organizationButton('부재 상태만 해제 (담당 유지)', 'handoff-release-only', `data-id="${escape(member.id)}"`, 'primary')
-        : organizationButton('복귀 완료 및 담당 일괄 원복', 'handoff-restore', `data-id="${escape(member.id)}"`, 'primary')}</div>
+        ? organizationButton('부재 상태만 해제 (담당 유지)', 'handoff-release-only', `data-id="${escape(member.id)}" data-handoff-id="${escape(absence.handoffId || '')}"${busy}`, 'primary')
+        : organizationButton('복귀 완료 및 담당 일괄 원복', 'handoff-restore', `data-id="${escape(member.id)}" data-handoff-id="${escape(absence.handoffId || '')}"${busy}`, 'primary')
+          + organizationButton('부재 상태만 해제 (담당 유지)', 'handoff-release-only', `data-id="${escape(member.id)}" data-handoff-id="${escape(absence.handoffId || '')}"${busy}`, 'small')}</div>
     </div>`;
   }
-  const backups = (state.data?.members || []).filter(m => m.id !== member.id && m.active !== false && m.role !== 'viewer' && !m.absence?.active);
+  // 팀 매니저는 같은 팀 동료에게만 넘길 수 있다(서버와 같은 규칙).
+  const sameTeamOnly = !isAdmin();
+  const backups = (state.data?.members || []).filter(m => m.id !== member.id && m.active !== false && m.role !== 'viewer' && !m.absence?.active && (!sameTeamOnly || m.teamId === state.user?.teamId));
   return `<form data-org-handoff-form data-id="${escape(member.id)}" class="form-stack org-handoff-form">
     <div class="form-error" role="alert"></div>
     <p class="org-hint">휴가나 출장으로 자리를 비울 때 대리 담당자를 고르면 맡고 있던 프로젝트, 상담, 일정, 채널을 한 번에 넘기고 복귀 시 클릭 한 번으로 되돌릴 수 있어요.</p>
@@ -475,7 +517,8 @@ function organizationDetail(userId, { conflict = false, draft = null, base = nul
   if (!member) { notify('목록이 바뀌었어요. 새로고침한 뒤 직원을 다시 골라 주세요.'); return; }
   organizationDetailEpoch++;
   const details = organizationDetails(member), editable = isAdmin();
-  const allowedTabs = editable ? ['work', 'access', 'workload', 'handoff'] : (member.id === state.user?.id || state.user?.role === 'manager' ? ['work', 'workload'] : ['work']);
+  const canHandoff = organizationCanHandoff(member);
+  const allowedTabs = editable ? ['work', 'access', 'workload', 'handoff'] : [...(member.id === state.user?.id || state.user?.role === 'manager' ? ['work', 'workload'] : ['work']), ...(canHandoff ? ['handoff'] : [])];
   const requestedTab = tab || (organizationView.openId === userId ? organizationView.sheetTab : 'work');
   const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : 'work';
   organizationView.sheetTab = activeTab;
@@ -493,8 +536,8 @@ function organizationDetail(userId, { conflict = false, draft = null, base = nul
     tabContent = `${typeof waFields === 'function' ? `<form data-form="wa-member" data-id="${escape(member.id)}" data-revision="${access.revision || 0}" class="form-stack org-access-inline"><div class="form-error" role="alert"></div>${stoppedNote}${waFields(access)}<p class="org-hint">저장하면 이 직원의 다른 기기 로그인은 정리되고 새 권한이 적용돼요.</p><div class="modal-actions"><button type="submit" class="btn primary">소속과 직무 저장</button></div></form>` : ''}${accessActions ? `<div class="org-account-management"><h4>계정과 팀 관리</h4><p>팀이나 이용 상태를 바꾸면 직원이 다시 로그인해야 할 수 있어요.</p><div>${accessActions}</div></div>` : ''}`;
   } else if (activeTab === 'workload') {
     tabContent = `<div data-org-workload-slot>${organizationWorkloadHtml(member)}</div>`;
-  } else if (activeTab === 'handoff' && editable) {
-    tabContent = organizationHandoffHtml(member);
+  } else if (activeTab === 'handoff' && canHandoff) {
+    tabContent = `<div data-org-handoff-slot data-id="${escape(member.id)}">${organizationHandoffHtml(member)}</div>`;
   } else {
     tabContent = `${!pendingLatest && conflict ? '<p role="status" class="org-conflict">최신 업무 정보를 불러왔어요. 내용을 확인하고 다시 수정해 주세요.</p>' : ''}${editable ? `<form data-org-form data-id="${escape(member.id)}" class="form-stack"><div class="form-error" role="alert"></div>${conflictBox}<div class="org-company-field"><h3>소속 회사</h3><div class="org-badges">${organizationBadges(member)}</div><p class="org-hint">회사와 직무는 위 소속 권한 탭에서 바로 바꿀 수 있어요.</p></div><label class="field">업무 역할<input name="jobTitle" maxlength="80" value="${escape(currentDraft.jobTitle)}" placeholder="예: 한국어 교육, 영상 제작, 고객 운영"></label><label class="field">맡은 일<textarea name="responsibilities" maxlength="600" rows="4" placeholder="담당 업무와 동료가 도움을 요청할 수 있는 일을 적어 주세요">${escape(currentDraft.responsibilities)}</textarea></label><p class="org-hint">업무 역할과 맡은 일만 저장해요.</p><div class="modal-actions">${organizationButton('최신 정보 다시 읽기', 'reload-detail', `data-id="${escape(member.id)}"`, 'quiet')}<button type="submit" class="btn primary"${pendingLatest ? ' disabled' : ''}>업무 정보 저장</button></div></form>` : `<div class="org-read-profile"><h3>소속 회사</h3><div class="org-badges">${organizationBadges(member)}</div><h3>업무 역할</h3><p>${escape(details.jobTitle || '미입력')}</p><h3>맡은 일</h3><p>${escape(details.responsibilities || '미입력')}</p><p class="org-hint">업무 정보를 바꾸려면 관리자에게 알려 주세요.</p></div>`}${accessActions ? `<details class="org-account-management"${detailsOpen ? ' open' : ''}><summary>소속과 계정 빠른 관리</summary><p>팀이나 이용 권한을 바꾸면 직원이 다시 로그인해야 할 수 있어요.</p><div>${accessActions}</div></details>` : ''}`;
   }
@@ -521,7 +564,7 @@ function organizationDetail(userId, { conflict = false, draft = null, base = nul
   }
   const extraForm = overlay?.querySelector?.('[data-form="wa-member"], [data-org-handoff-form]');
   if (extraForm) extraForm._orgInitialSnapshot = organizationFormSnapshot(extraForm);
-  if (activeTab === 'workload' && (organizationView.workloadFor !== userId || (!organizationView.workload && !organizationView.workloadLoading))) {
+  if ((activeTab === 'workload' || (activeTab === 'handoff' && member.absence?.active)) && (organizationView.workloadFor !== userId || (!organizationView.workload && !organizationView.workloadLoading))) {
     organizationLoadWorkload(userId);
   }
   if (tab && typeof requestAnimationFrame === 'function') {
@@ -595,12 +638,42 @@ document.addEventListener('click', async event => {
     else if (action === 'handoff-restore' || action === 'handoff-release-only') {
       const id = target.dataset.id, auth = companyAuthSnapshot(), epoch = organizationDetailEpoch, modalReq = state.modalRequest;
       const releaseOnly = action === 'handoff-release-only';
-      target.disabled = true;
-      const result = await api(`/api/members/${encodeURIComponent(id)}/handoff/restore`, releaseOnly ? { releaseAbsenceOnly: true } : {});
-      if (!companyAuthCurrent(auth)) return;
-      organizationView.workload = null;
-      organizationView.workloadFor = '';
-      await loadState();
+      // 화면에 보이던 인계 ID를 그대로 보내, 그사이 바뀐 인계를 서버가 409로 거절하게 한다(검수 GC1).
+      const handoffId = target.dataset.handoffId || (state.data?.members || []).find(row => row.id === id)?.absence?.handoffId || '';
+      if (organizationView.handoffActionBusyIds.has(id)) return;
+      const actions = [...(target.closest('.org-inline-actions')?.querySelectorAll?.('button') || [target])];
+      const errorLine = target.closest('.org-handoff-active')?.querySelector?.('[data-org-handoff-error]');
+      organizationView.handoffActionBusyIds.add(id);
+      for (const button of actions) { button.disabled = true; button.setAttribute?.('aria-busy', 'true'); }
+      if (errorLine) { errorLine.hidden = true; errorLine.textContent = ''; }
+      let result;
+      try {
+        result = await api(`/api/members/${encodeURIComponent(id)}/handoff/restore`, { ...(handoffId ? { handoffId } : {}), ...(releaseOnly ? { releaseAbsenceOnly: true } : {}) });
+      } catch (error) {
+        organizationView.handoffActionBusyIds.delete(id);
+        // 요청 중 상세 응답으로 칸이 다시 그려졌으면 지금 화면의 버튼·안내 줄을 다룬다(검수 GA3).
+        const slot = overlay?.querySelector?.('[data-org-handoff-slot]');
+        const liveSlot = slot && slot.dataset?.id === id ? slot : null;
+        const liveActions = actions.some(button => button.isConnected) ? actions : [...(liveSlot?.querySelectorAll?.('.org-inline-actions button') || [])];
+        // 잠금을 풀 때 aria-busy도 함께 지워 보조기기가 계속 '처리 중'으로 읽지 않게 한다(검수 R3 GA10).
+        for (const button of liveActions) if (button.isConnected) { button.disabled = false; button.removeAttribute?.('aria-busy'); }
+        const liveError = errorLine?.isConnected ? errorLine : liveSlot?.querySelector?.('[data-org-handoff-error]');
+        if (error?.code !== 'SESSION_CHANGED' && companyAuthCurrent(auth) && liveError?.isConnected) {
+          liveError.textContent = error.code === 'TARGET_INELIGIBLE' ? `${error.message} 아래 「부재 상태만 해제」를 누르면 대리 담당은 그대로 두고 부재만 끝내요.` : error.message;
+          liveError.hidden = false;
+        }
+        throw error;
+      }
+      // 성공 뒤 새 목록을 받을 때까지 잠금을 유지해, 그사이 도착한 상세 응답이 이미 끝난 인계 버튼을 다시 풀어 그리지 않게 한다(검수 GA3).
+      try {
+        if (!companyAuthCurrent(auth)) return;
+        organizationView.savedHandoff = null;
+        organizationView.workload = null;
+        organizationView.workloadFor = '';
+        await loadState();
+      } finally {
+        organizationView.handoffActionBusyIds.delete(id);
+      }
       if (!companyAuthCurrent(auth)) return;
       if (epoch === organizationDetailEpoch && modalReq === state.modalRequest && overlay?.children?.length) {
         organizationDetail(id, { tab: 'handoff' });
@@ -710,6 +783,7 @@ document.addEventListener('submit', async event => {
     try {
       const res = await api(`/api/members/${encodeURIComponent(id)}/handoff`, { toUserId: backupUserId, returnDate, reason, scopes });
       if (!companyAuthCurrent(auth)) return;
+      organizationView.savedHandoff = { userId: id, handoffId: res.handoff?.id || '', reason: typeof res.handoff?.reason === 'string' ? res.handoff.reason : reason };
       organizationView.workload = null;
       organizationView.workloadFor = '';
       await loadState();

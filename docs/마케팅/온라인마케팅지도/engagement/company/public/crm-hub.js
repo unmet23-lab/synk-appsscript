@@ -253,11 +253,36 @@ async function crmLoadCustomerDetail(key, { quiet = false } = {}) {
   if (!quiet && state.tab === 'crm') crmRenderPreservingSearch();
   try {
     const data = await api('/api/crm/customers/' + encodeURIComponent(key));
+    const canonicalKey = typeof data?.customer?.key === 'string' ? data.customer.key : '';
+    // GA6(R3): 응답을 기다리는 사이 주소창이 다른 고객(B)으로 바뀌었으면 늦게 온 A 응답은 선택 키 · 상세 · 주소를 건드리지 않고 버린다
+    if (typeof location !== 'undefined') {
+      try {
+        const now = new URL(location.href);
+        const inUrl = now.searchParams.get('tab') === 'crm' ? (now.searchParams.get('customer') || '') : '';
+        if (inUrl && inUrl.toLowerCase() !== String(key).toLowerCase() && (!canonicalKey || inUrl.toLowerCase() !== canonicalKey.toLowerCase())) return;
+      } catch { /* 주소를 읽지 못하면 아래 요청 번호 · 선택 키 검사에 맡긴다 */ }
+    }
     if (req !== crmHubState.detailRequest || crmHubState.identity !== id || crmHubState.selectedKey !== key) return;
+    if (canonicalKey && canonicalKey !== crmHubState.selectedKey) {
+      // 구 키나 병합 전 고객 링크로 들어온 경우 선택 키와 주소창을 정규 고객 키(crm:<uuid>)로 맞춘다
+      crmHubState.selectedKey = canonicalKey;
+      if (typeof history !== 'undefined' && typeof location !== 'undefined') {
+        const url = new URL(location.href);
+        const inUrl = url.searchParams.get('customer');
+        // 주소창이 아직 방금 요청한 고객을 가리킬 때만 고친다(그사이 다른 고객으로 옮긴 주소를 늦게 온 응답이 덮지 않게).
+        // 기존 history.state와 #해시는 그대로 둔다.
+        const sameCustomer = typeof inUrl === 'string' && (inUrl.toLowerCase() === String(key).toLowerCase() || (canonicalKey && inUrl.toLowerCase() === canonicalKey.toLowerCase()));
+        if (url.searchParams.get('tab') === 'crm' && sameCustomer) {
+          url.searchParams.set('customer', canonicalKey);
+          history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+          crmHubState.lastUrlSearch = url.search;
+        }
+      }
+    }
     crmHubState.detail = data.customer || null;
   } catch (error) {
     if (error?.code === 'SESSION_CHANGED') return;
-    if (req === crmHubState.detailRequest && crmHubState.identity === id) {
+    if (req === crmHubState.detailRequest && crmHubState.identity === id && crmHubState.selectedKey === key) {
       crmHubState.detail = null;
       crmHubState.detailError = error.message || '고객 정보를 불러오지 못했어요.';
     }
@@ -470,6 +495,9 @@ function crmCustomersTabHtml() {
     const stages = Array.isArray(selected.journey?.stages) ? selected.journey.stages : [];
     const timeline = Array.isArray(selected.timeline) ? selected.timeline : [];
     const tags = Array.isArray(selected.tags) ? selected.tags : [];
+    // GA12: 쉼표가 든 기존 태그('A, B')는 텍스트 칸에서 쪼개지지 않게 유지 체크박스 칩으로 따로 보여 준다
+    const commaTags = tags.filter(t => String(t).includes(','));
+    const plainTags = tags.filter(t => !String(t).includes(','));
     const colors = Array.isArray(bk.colors) ? bk.colors : [];
     const readOnly = typeof isViewer === 'function' && isViewer();
     const detailStatusNote = s.detailLoading && !hasFullDetail
@@ -509,10 +537,15 @@ function crmCustomersTabHtml() {
 
       ${readOnly ? '' : `<section class="crm-section">
         <div class="crm-section-head"><h3>직원 메모와 태그 추가</h3><small>내부 동료만 볼 수 있는 고객 맥락 메모예요.</small></div>
-        <form data-crm-form="note" data-key="${escape(selected.key)}">
+        <form data-crm-form="note" data-key="${escape(selected.key)}"${crmRevisionAttr(selected)}>
           <div class="crm-form-grid">
             <label class="crm-field">메모 내용<textarea name="text" required maxlength="2000" placeholder="고객 성향, 선호 톤, 다음 제안 포인트를 남겨 주세요."></textarea></label>
-            <label class="crm-field">태그 (쉼표로 구분)<input type="text" name="tags" value="${escape(tags.join(', '))}" placeholder="단골후보, 카페, 숏폼관심"></label>
+            ${(() => {
+              const tagsField = `<input type="text" name="tags" value="${escape(plainTags.join(', '))}" data-initial-tags="${escape(plainTags.join(', '))}" data-initial-keep-tags="${escape(JSON.stringify(commaTags))}" placeholder="단골후보, 카페, 숏폼관심"${commaTags.length ? ' aria-label="태그 (쉼표로 구분)"' : ''}>`;
+              if (!commaTags.length) return `<label class="crm-field">태그 (쉼표로 구분)${tagsField}</label>`;
+              // 라벨 안에 라벨을 넣지 않도록 쉼표 태그 유지 칩이 있을 때는 div로 감싼다
+              return `<div class="crm-field"><span>태그 (쉼표로 구분)</span><div class="crm-tag-keeps" data-crm-keep-tags>${commaTags.map(t => `<label class="crm-tag-keep"><input type="checkbox" name="keepTag" value="${escape(t)}" checked><span>#${escape(t)}</span></label>`).join('')}</div>${tagsField}</div>`;
+            })()}
           </div>
           <div class="crm-form-foot"><span class="muted tiny">작성한 메모는 시간순으로 모두 보관돼요.</span><button type="submit" class="btn primary small">메모 저장</button></div>
         </form>
@@ -521,7 +554,7 @@ function crmCustomersTabHtml() {
       <section class="crm-section">
         <div class="crm-section-head"><h3>브랜드 킷 (동의된 고객 자산)</h3><small>마케팅 제작과 시안 검토 때 참고하는 브랜드 기준이에요.</small></div>
         ${colors.length ? `<div class="crm-swatches">${colors.map(hex => `<span class="crm-swatch">${escape(hex)}</span>`).join('')}</div>` : ''}
-        ${readOnly ? `<p class="muted">${bk.brandName ? escape(bk.brandName) : '등록된 브랜드 킷이 없어요.'}</p>` : `<form data-crm-form="brand-kit" data-key="${escape(selected.key)}">
+        ${readOnly ? `<p class="muted">${bk.brandName ? escape(bk.brandName) : '등록된 브랜드 킷이 없어요.'}</p>` : `<form data-crm-form="brand-kit" data-key="${escape(selected.key)}"${crmRevisionAttr(selected)} data-brand-kit-id="${escape(bk.consented && bk.id ? bk.id : '')}">
           <label class="crm-check"><input type="checkbox" name="consented" ${bk.consented ? 'checked' : ''}><span>고객으로부터 브랜드 자료 활용 동의를 확인했어요</span></label>
           <div class="crm-form-grid">
             <label class="crm-field">브랜드 이름<input type="text" name="brandName" maxlength="100" value="${escape(bk.brandName || '')}" placeholder="예: 한옥베이커리"></label>
@@ -1081,6 +1114,25 @@ document.addEventListener('change', event => {
   }
 });
 
+// 지금 열린 고객 상세(같은 고객일 때만) — 태그 원문을 양식에서 못 읽을 때의 마지막 폴백
+function crmDetailFor(key) {
+  const detail = crmHubState.detail;
+  return detail && detail.key === key ? detail : null;
+}
+
+// GA15(R3): 양식이 그려진 시점의 revision을 양식에 직접 박아 두고, 저장 때는 그 값만 보낸다
+// (그사이 crmHubState.detail이 같은 고객의 새 revision이나 다른 고객으로 바뀌어도 사용자가 본 화면 기준으로 409 판정)
+function crmRevisionAttr(selected) {
+  return Number.isSafeInteger(selected?.revision) ? ` data-revision="${escape(String(selected.revision))}"` : '';
+}
+
+function crmFormRevision(form) {
+  const raw = form?.dataset?.revision;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return {};
+  const revision = Number(raw);
+  return Number.isSafeInteger(revision) ? { revision } : {};
+}
+
 document.addEventListener('submit', async event => {
   const form = event.target.closest?.('form[data-crm-form]');
   if (!form || typeof state === 'undefined' || !state.user) return;
@@ -1090,27 +1142,57 @@ document.addEventListener('submit', async event => {
   const errBox = form.querySelector('.form-error');
   if (submit) submit.disabled = true;
   if (errBox) errBox.textContent = '';
+  const submitIdentity = crmHubState.identity;
   const values = Object.fromEntries(new FormData(form));
   try {
     if (kind === 'note') {
       const key = form.dataset.key;
-      const tags = String(values.tags || '').split(',').map(s => s.trim()).filter(Boolean);
-      await api(`/api/crm/customers/${encodeURIComponent(key)}/notes`, { text: values.text, tags });
+      const detail = crmDetailFor(key);
+      // GA14(R3): 태그 칸을 고치지 않았으면(그려진 원문 그대로) 태그를 보내지 않는다
+      // GA12(R4): 쉼표가 든 기존 태그('A, B')는 유지 체크박스(keepTag)로 따로 받아 쪼개지 않고 그대로 보내고, 텍스트 칸의 새 태그를 더한다
+      const tagsInput = form.querySelector('[name="tags"]');
+      const rawTags = String(values.tags || '');
+      const initialRawTags = typeof tagsInput?.dataset?.initialTags === 'string'
+        ? tagsInput.dataset.initialTags
+        : (typeof tagsInput?.defaultValue === 'string'
+          ? tagsInput.defaultValue
+          : (Array.isArray(detail?.tags) ? detail.tags.join(', ') : null));
+      const keepInputs = [...(form.querySelectorAll?.('input[name="keepTag"]') || [])];
+      const keptCommaTags = keepInputs.filter(el => el.checked).map(el => String(el.value || '').trim()).filter(Boolean);
+      let initialKeepTags = [];
+      if (typeof tagsInput?.dataset?.initialKeepTags === 'string' && tagsInput.dataset.initialKeepTags) {
+        try {
+          const parsed = JSON.parse(tagsInput.dataset.initialKeepTags);
+          initialKeepTags = Array.isArray(parsed) ? parsed.map(t => String(t)) : [];
+        } catch { initialKeepTags = []; }
+      }
+      const plainUnchanged = initialRawTags !== null && rawTags === initialRawTags;
+      const keepUnchanged = initialKeepTags.length === keptCommaTags.length && initialKeepTags.every((t, i) => t === keptCommaTags[i]);
+      const tagsUnchanged = plainUnchanged && keepUnchanged;
+      const tags = [...new Set([...keptCommaTags, ...rawTags.split(',').map(s => s.trim()).filter(Boolean)])];
+      await api(`/api/crm/customers/${encodeURIComponent(key)}/notes`, {
+        text: values.text,
+        ...(tagsUnchanged ? {} : { tags }),
+        ...crmFormRevision(form),
+      });
       notify('고객 메모를 저장했어요.');
-      await crmLoadCustomerDetail(key);
+      if (crmHubState.identity === submitIdentity && crmHubState.selectedKey === key) await crmLoadCustomerDetail(key);
     } else if (kind === 'brand-kit') {
       const key = form.dataset.key;
       const colors = String(values.colors || '').split(',').map(s => s.trim()).filter(Boolean);
       await api(`/api/crm/customers/${encodeURIComponent(key)}/brand-kit`, {
         consented: form.querySelector('[name="consented"]')?.checked === true,
+        // GA2/GA3: 화면이 표시하던 브랜드 킷 id로 저장 · 철회 대상을 고정한다(빈 양식이면 '' — 그사이 킷이 생기면 서버가 409)
+        ...(typeof form.dataset.brandKitId === 'string' ? { brandKitId: form.dataset.brandKitId } : {}),
         brandName: values.brandName || '',
         logoUrl: values.logoUrl || '',
         colors,
         mascotNote: values.mascotNote || '',
         toneNote: values.toneNote || '',
+        ...crmFormRevision(form),
       });
       notify('브랜드 킷을 저장했어요.');
-      await crmLoadCustomerDetail(key);
+      if (crmHubState.identity === submitIdentity && crmHubState.selectedKey === key) await crmLoadCustomerDetail(key);
     } else if (kind === 'send-inquiry-reply') {
       const id = form.dataset.id;
       const res = await api(`/api/website-inquiries/${encodeURIComponent(id)}/send-reply`, {

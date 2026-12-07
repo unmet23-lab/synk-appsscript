@@ -404,3 +404,254 @@ test('role x tab/section access matrix aligns waViewAllowed, selectWorkspaceView
     }
   }
 });
+
+test('crmLoadCustomerDetail normalizes a legacy or merged customer key to the canonical crm:<uuid> in state and URL', async () => {
+  const legacyKey = 'email:0123456789abcdef01234567';
+  const canonicalKey = 'crm:550e8400-e29b-41d4-a716-446655440000';
+  const replaced = [];
+  const { context } = makeBaseContext({
+    location: new URL('http://localhost:4191/?tab=crm&section=customers&customer=' + encodeURIComponent(legacyKey)),
+    history: { replaceState: (_s, _t, url) => replaced.push(url) },
+    onApi: async path => {
+      if (path === '/api/crm/customers/' + encodeURIComponent(legacyKey)) return { customer: { key: canonicalKey, displayName: '정규 고객', timeline: [], counts: {} } };
+      return {};
+    },
+  });
+  vm.runInContext(readPublic('crm-hub.js'), context);
+  vm.runInContext(`
+    crmHubState.userId = 'admin-1';
+    crmHubState.identity = 'admin-1:admin';
+    crmHubState.selectedKey = '${legacyKey}';
+  `, context);
+  await vm.runInContext(`crmLoadCustomerDetail('${legacyKey}', { quiet: true })`, context);
+  assert.equal(vm.runInContext('crmHubState.selectedKey', context), canonicalKey);
+  assert.equal(vm.runInContext('crmHubState.detail && crmHubState.detail.key', context), canonicalKey);
+  assert.equal(replaced.length, 1);
+  assert.equal(new URLSearchParams(replaced[0].split('?')[1]).get('customer'), canonicalKey);
+});
+
+function crmFormEvent(dataset, values, checks = {}, inputs = {}) {
+  const form = {
+    dataset,
+    _values: values,
+    querySelector: sel => {
+      const m = /\[name="([^"]+)"\]/.exec(sel);
+      if (m && m[1] in inputs) return inputs[m[1]];
+      return m && m[1] in checks ? { checked: checks[m[1]] } : null;
+    },
+    // 여러 개인 입력(쉼표 태그 유지 체크박스 keepTag 등)은 inputs[name]에 배열로 넘긴다
+    querySelectorAll: sel => {
+      const m = /\[name="([^"]+)"\]/.exec(sel);
+      return m && Array.isArray(inputs[m[1]]) ? inputs[m[1]] : [];
+    },
+  };
+  return { target: { closest: sel => (sel === 'form[data-crm-form]' ? form : null) }, preventDefault() {} };
+}
+
+const unesc = value => String(value)
+  .replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+
+// 렌더된 HTML에서 양식 여는 태그의 data-* 속성을 브라우저 dataset처럼 읽는다
+function renderedDataset(html, selectorRe) {
+  const tag = (html.match(selectorRe) || [])[0];
+  assert.ok(tag, '렌더된 양식 태그를 찾지 못함: ' + selectorRe);
+  const dataset = {};
+  for (const [, name, value] of tag.matchAll(/data-([a-z-]+)="([^"]*)"/g)) {
+    dataset[name.replace(/-([a-z])/g, (_m, c) => c.toUpperCase())] = unesc(value);
+  }
+  return dataset;
+}
+
+test('GB2/R3 GA14/GA15: 렌더된 양식의 data-revision · data-initial-tags로 저장한다(그사이 상세가 바뀌어도 화면이 본 revision 전송, 쉼표 든 태그 보존)', async () => {
+  const key = 'crm:550e8400-e29b-41d4-a716-446655440000';
+  const otherKey = 'crm:11111111-2222-4333-8444-555555555555';
+  const { context, listeners, apiCalls } = makeBaseContext({ FormData: function FormData(form) { return Object.entries(form._values); } });
+  vm.runInContext(readPublic('crm-hub.js'), context);
+  vm.runInContext(`
+    crmHubState.userId = 'admin-1';
+    crmHubState.identity = 'admin-1:admin';
+    crmHubState.selectedKey = '${key}';
+    crmHubState.detail = { key: '${key}', revision: 7, tags: ['A, B', '카페'], brandKit: { consented: true, brandName: '성수카페', colors: [] }, timeline: [], counts: {} };
+  `, context);
+  const html = vm.runInContext('crmCustomersTabHtml()', context);
+  // 실제 렌더 HTML에 양식별 revision과 태그 원문이 박혀 있어야 한다
+  assert.match(html, /<form data-crm-form="note" data-key="[^"]+" data-revision="7">/);
+  assert.match(html, /<form data-crm-form="brand-kit" data-key="[^"]+" data-revision="7" data-brand-kit-id="">/);
+  // GA12(R4): 쉼표 든 태그('A, B')는 유지 체크박스 칩으로, 텍스트 칸에는 쉼표 없는 태그만
+  assert.match(html, /<input type="checkbox" name="keepTag" value="A, B" checked><span>#A, B<\/span>/);
+  assert.match(html, /name="tags" value="카페" data-initial-tags="카페" data-initial-keep-tags="\[&quot;A, B&quot;\]"/);
+  const noteDataset = renderedDataset(html, /<form data-crm-form="note"[^>]*>/);
+  const kitDataset = renderedDataset(html, /<form data-crm-form="brand-kit"[^>]*>/);
+  const tagsDataset = renderedDataset(html, /<input type="text" name="tags"[^>]*>/);
+  assert.equal(noteDataset.key, key);
+  assert.equal(noteDataset.revision, '7');
+  assert.equal(tagsDataset.initialTags, '카페');
+  assert.equal(tagsDataset.initialKeepTags, '["A, B"]');
+  const tagsInput = { dataset: { initialTags: tagsDataset.initialTags, initialKeepTags: tagsDataset.initialKeepTags } };
+  const keepAB = (checked = true) => [{ value: 'A, B', checked }];
+
+  const submit = async (...args) => { for (const fn of listeners.submit) await fn(crmFormEvent(...args)); };
+  const posts = () => apiCalls.filter(c => c.body !== undefined);
+
+  // GA15: 렌더 뒤 같은 고객의 상세가 새 revision으로 바뀌어도 양식은 자기가 그려진 시점의 revision을 보낸다
+  vm.runInContext(`crmHubState.detail = { key: '${key}', revision: 8, tags: ['A, B', '카페'], timeline: [], counts: {} };`, context);
+  // GA14 (a): 쉼표가 든 기존 태그('A, B')가 있어도 태그 칸 · 유지 칩을 손대지 않으면 tags를 보내지 않는다(원래 태그 보존)
+  await submit(noteDataset, { text: '그대로 태그', tags: '카페' }, {}, { tags: tagsInput, keepTag: keepAB() });
+  let body = posts().at(-1).body;
+  assert.equal(posts().at(-1).path, `/api/crm/customers/${encodeURIComponent(key)}/notes`);
+  assert.equal(body.revision, 7, '양식이 그려진 시점의 revision');
+  assert.equal('tags' in body, false, '바뀌지 않은 태그(쉼표 포함)는 보내지 않음');
+
+  // GA12 (b): 텍스트 칸에 새 태그를 더하면 'A, B'는 쪼개지지 않고 그대로, 새 태그와 함께 보낸다
+  await submit(noteDataset, { text: '태그 변경', tags: '카페, 숏폼' }, {}, { tags: tagsInput, keepTag: keepAB() });
+  body = posts().at(-1).body;
+  assert.equal(body.revision, 7);
+  assert.deepEqual([...body.tags], ['A, B', '카페', '숏폼'], '쉼표 든 기존 태그 보존 + 새 태그 추가');
+
+  // GA12 (c): '#A, B' 유지 칩을 해제하면 그 태그만 빠진다
+  await submit(noteDataset, { text: '쉼표 태그 빼기', tags: '카페' }, {}, { tags: tagsInput, keepTag: keepAB(false) });
+  body = posts().at(-1).body;
+  assert.deepEqual([...body.tags], ['카페'], '유지 해제한 쉼표 태그만 제외');
+
+  // GA15: 다른 고객 상세로 바뀌어도 브랜드 킷 양식은 자기 revision(7)을 보낸다(다른 고객 revision을 섞지 않음)
+  vm.runInContext(`crmHubState.detail = { key: '${otherKey}', revision: 3, tags: [], timeline: [], counts: {} };`, context);
+  await submit(kitDataset, { brandName: '성수카페', colors: '#112233' }, { consented: true });
+  body = posts().at(-1).body;
+  assert.equal(posts().at(-1).path, `/api/crm/customers/${encodeURIComponent(key)}/brand-kit`);
+  assert.equal(body.revision, 7);
+  assert.equal(body.consented, true);
+  assert.equal(body.brandKitId, '', 'id 없는 킷을 그린 양식은 빈 brandKitId를 보낸다');
+
+  // revision이 박히지 않은 양식은 revision을 보내지 않는다(상태의 revision을 추측해 섞지 않음)
+  vm.runInContext(`crmHubState.detail = { key: '${key}', revision: 9, tags: [], timeline: [], counts: {} };`, context);
+  await submit({ crmForm: 'note', key }, { text: 'revision 없는 양식', tags: '' }, {}, { tags: { dataset: { initialTags: '' } } });
+  body = posts().at(-1).body;
+  assert.equal('revision' in body, false);
+  assert.equal('tags' in body, false);
+});
+
+test('R4 GA2/GA3: 브랜드 킷 양식은 표시하던 동의 킷 id를 data-brand-kit-id로 박아 저장 · 철회 요청에 그대로 싣는다(철회 상태 킷 id는 싣지 않음)', async () => {
+  const key = 'crm:550e8400-e29b-41d4-a716-446655440000';
+  const { context, listeners, apiCalls } = makeBaseContext({ FormData: function FormData(form) { return Object.entries(form._values); } });
+  vm.runInContext(readPublic('crm-hub.js'), context);
+  const renderWith = brandKit => {
+    vm.runInContext(`
+      crmHubState.userId = 'admin-1';
+      crmHubState.identity = 'admin-1:admin';
+      crmHubState.selectedKey = '${key}';
+      crmHubState.detail = ${JSON.stringify({ key, revision: 4, tags: [], brandKit, timeline: [], counts: {} })};
+    `, context);
+    return vm.runInContext('crmCustomersTabHtml()', context);
+  };
+  const submit = async (...args) => { for (const fn of listeners.submit) await fn(crmFormEvent(...args)); };
+
+  const html = renderWith({ consented: true, id: 'kit-<"P1">', brandName: '팀A킷', colors: [] });
+  const kitDataset = renderedDataset(html, /<form data-crm-form="brand-kit"[^>]*>/);
+  assert.equal(kitDataset.brandKitId, 'kit-<"P1">', 'id는 이스케이프되어 박히고 그대로 복원된다');
+  await submit(kitDataset, { brandName: '' }, { consented: false });
+  const body = apiCalls.filter(c => c.body !== undefined).at(-1).body;
+  assert.equal(body.consented, false);
+  assert.equal(body.brandKitId, 'kit-<"P1">', '철회 요청은 화면에 보이던 킷 하나만 가리킨다');
+
+  // 철회 상태(동의 아님)의 킷은 id가 있어도 빈 값으로 박는다(대상 없음 = 빈 양식)
+  const withdrawnHtml = renderWith({ consented: false, id: 'kit-old', withdrawnAt: '2026-12-01T00:00:00.000Z', colors: [] });
+  assert.equal(renderedDataset(withdrawnHtml, /<form data-crm-form="brand-kit"[^>]*>/).brandKitId, '');
+});
+
+test('R3 GA6: A 상세 응답 전 주소가 B로 바뀌면 늦게 온 A 응답은 선택 키 · 상세 · 주소를 건드리지 않고 버려진다', async () => {
+  const aKey = 'crm:550e8400-e29b-41d4-a716-446655440000';
+  const legacyA = 'email:0123456789abcdef01234567';
+  const bKey = 'crm:11111111-2222-4333-8444-555555555555';
+  const replaced = [];
+  const gates = [];
+  const { context } = makeBaseContext({
+    location: new URL('http://localhost:4191/?tab=crm&section=customers&customer=' + encodeURIComponent(aKey)),
+    history: { state: null, replaceState: (s, _t, url) => replaced.push({ s, url }) },
+    onApi: async path => {
+      if (path === '/api/crm/customers/' + encodeURIComponent(aKey) || path === '/api/crm/customers/' + encodeURIComponent(legacyA)) {
+        await new Promise(resolve => gates.push(resolve));
+        return { customer: { key: aKey, displayName: 'A 고객', revision: 4, timeline: [], counts: {} } };
+      }
+      return {};
+    },
+  });
+  vm.runInContext(readPublic('crm-hub.js'), context);
+  vm.runInContext(`
+    crmHubState.userId = 'admin-1';
+    crmHubState.identity = 'admin-1:admin';
+    crmHubState.selectedKey = '${aKey}';
+    crmHubState.detail = null;
+  `, context);
+  // 정규 키 A 그대로 요청한 경우
+  let pending = vm.runInContext(`crmLoadCustomerDetail('${aKey}', { quiet: true })`, context);
+  await Promise.resolve();
+  context.location = new URL('http://localhost:4191/?tab=crm&section=customers&customer=' + encodeURIComponent(bKey));
+  gates.shift()();
+  await pending;
+  assert.equal(vm.runInContext('crmHubState.detail', context), null, '늦게 온 A 상세가 B 화면 상태를 오염시키면 안 됨');
+  assert.equal(vm.runInContext('crmHubState.selectedKey', context), aKey, '선택 키를 A 응답으로 다시 쓰지 않음');
+  assert.equal(replaced.length, 0, '주소도 A로 되돌리지 않음');
+
+  // 구 키(email:)로 요청한 경우에도 정규 A로 선택 키 · 주소를 바꾸지 않는다
+  context.location = new URL('http://localhost:4191/?tab=crm&section=customers&customer=' + encodeURIComponent(legacyA));
+  vm.runInContext(`crmHubState.selectedKey = '${legacyA}'; crmHubState.detail = null;`, context);
+  pending = vm.runInContext(`crmLoadCustomerDetail('${legacyA}', { quiet: true })`, context);
+  await Promise.resolve();
+  context.location = new URL('http://localhost:4191/?tab=crm&section=customers&customer=' + encodeURIComponent(bKey));
+  gates.shift()();
+  await pending;
+  assert.equal(vm.runInContext('crmHubState.selectedKey', context), legacyA);
+  assert.equal(vm.runInContext('crmHubState.detail', context), null);
+  assert.equal(replaced.length, 0);
+
+  // 주소가 그대로 A면 정상 반영된다
+  context.location = new URL('http://localhost:4191/?tab=crm&section=customers&customer=' + encodeURIComponent(aKey));
+  vm.runInContext(`crmHubState.selectedKey = '${aKey}';`, context);
+  pending = vm.runInContext(`crmLoadCustomerDetail('${aKey}', { quiet: true })`, context);
+  await Promise.resolve();
+  gates.shift()();
+  await pending;
+  assert.equal(vm.runInContext('crmHubState.detail && crmHubState.detail.key', context), aKey);
+  assert.equal(vm.runInContext('crmHubState.detail.revision', context), 4);
+});
+
+test('GB3/GB4: 늦게 온 상세 응답은 바뀐 주소를 덮지 않고, 주소를 고칠 때는 history.state와 #해시를 보존한다', async () => {
+  const legacyKey = 'email:0123456789abcdef01234567';
+  const canonicalKey = 'crm:550e8400-e29b-41d4-a716-446655440000';
+  const otherKey = 'crm:11111111-2222-4333-8444-555555555555';
+  const replaced = [];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const { context } = makeBaseContext({
+    location: new URL('http://localhost:4191/?tab=crm&section=customers&customer=' + encodeURIComponent(legacyKey)),
+    history: { state: { crmScroll: 42 }, replaceState: (s, _t, url) => replaced.push({ s, url }) },
+    onApi: async path => {
+      if (path === '/api/crm/customers/' + encodeURIComponent(legacyKey)) {
+        await gate;
+        return { customer: { key: canonicalKey, displayName: '정규 고객', timeline: [], counts: {} } };
+      }
+      return {};
+    },
+  });
+  vm.runInContext(readPublic('crm-hub.js'), context);
+  vm.runInContext(`
+    crmHubState.userId = 'admin-1';
+    crmHubState.identity = 'admin-1:admin';
+    crmHubState.selectedKey = '${legacyKey}';
+  `, context);
+  // GB3: 응답이 오기 전에 주소가 다른 고객 B로 바뀌었다
+  const pending = vm.runInContext(`crmLoadCustomerDetail('${legacyKey}', { quiet: true })`, context);
+  context.location = new URL('http://localhost:4191/?tab=crm&section=customers&customer=' + encodeURIComponent(otherKey));
+  release();
+  await pending;
+  assert.equal(replaced.length, 0, '다른 고객 B의 주소를 늦게 온 A 응답이 덮으면 안 됨');
+
+  // GB4: 같은 고객 주소면 정규 키로 고치되 history.state와 #해시를 보존한다
+  context.location = new URL('http://localhost:4191/?tab=crm&section=customers&customer=' + encodeURIComponent(legacyKey) + '#crm-notes');
+  vm.runInContext(`crmHubState.selectedKey = '${legacyKey}';`, context);
+  await vm.runInContext(`crmLoadCustomerDetail('${legacyKey}', { quiet: true })`, context);
+  assert.equal(replaced.length, 1);
+  assert.deepEqual(replaced[0].s, { crmScroll: 42 }, 'history.state 보존');
+  assert.equal(replaced[0].url.endsWith('#crm-notes'), true, '#해시 보존');
+  assert.equal(new URLSearchParams(replaced[0].url.split('?')[1].split('#')[0]).get('customer'), canonicalKey);
+});

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { hasWorkspaceFeature, workspaceAccess } from './workspace-access.mjs';
 import { PATH_CASE_KINDS } from './path-cases.mjs';
+import { recordOwnershipChange } from './organization.mjs';
 
 // 워크스페이스 통합 운영 서비스 (2026-12-07):
 // 1) 전사 통합 검색 (Ctrl+K, 권한별 ACL 엄격 필터링)
@@ -55,6 +56,10 @@ export function createWorkspaceOpsService({
     return live;
   }
 
+  // 인계 적용 범위 전체. 범위 기록(scopes)이 없는 미검증 구형 인계는 작성자의 현재 권한으로 이관·추론하지 않는다(검수 R5 GA1·GA6) —
+  // 작성자 권한이 인계 뒤 바뀌면 복귀 가능 여부가 어긋나므로, restoreHandoff가 관리자에게만 전체 범위 복귀를 허용한다(fail-closed).
+  const ALL_HANDOFF_SCOPES = Object.freeze(['projects', 'pathCases', 'companyWork', 'channels']);
+
   function canManageHandoff(actor, target) {
     if (!actor || !target) return false;
     if (actor.role === 'admin') return true;
@@ -91,7 +96,8 @@ export function createWorkspaceOpsService({
     const hasSplitWork = Object.hasOwn(rawCounts, 'companyWorkPath') || Object.hasOwn(rawCounts, 'companyWorkShift');
     const companyWorkCount = hasSplitWork
       ? ((canSeePathWork ? pathWorkCount : 0) + (canSeeShiftWork ? shiftWorkCount : 0))
-      : ((canSeePathWork && canSeeShiftWork) || (canSeeCompanyWork && !hasSplitWork) ? Number(rawCounts.companyWork || 0) : 0);
+      // 구 형식(미분리) 합계는 PATH·SHIFT 일정을 모두 볼 수 있을 때만 보여 준다(검수 GE6) — 한쪽 권한만으로 다른 회사 일정 수가 섞여 보이지 않게.
+      : (canSeePathWork && canSeeShiftWork ? Number(rawCounts.companyWork || 0) : 0);
     const counts = {
       projects: canSeeProjects ? Number(rawCounts.projects || 0) : 0,
       pathCases: canSeePath ? Number(rawCounts.pathCases || 0) : 0,
@@ -113,8 +119,13 @@ export function createWorkspaceOpsService({
     return out;
   }
 
-  function sanitizeHandoff(record, { includeReason = true, canSeeProjects = false, canSeePath = false, canSeePathWork = false, canSeeShiftWork = false, canSeeCompanyWork = false, canSeeChannels = false } = {}) {
+  function sanitizeHandoff(record, { includeReason = true, canSeeProjects = false, canSeePath = false, canSeePathWork = false, canSeeShiftWork = false, canSeeCompanyWork = false, canSeeChannels = false, visibleProjectIds = null, visiblePathCaseIds = null, visibleChannelIds = null } = {}) {
     if (!record) return null;
+    // 기록 단위 열람 범위(검수 GE2): 도메인 권한이 있어도 호출자가 볼 수 없는 타 팀 항목 ID는 내려보내지 않는다. null이면 전체(관리자).
+    const seesProject = id => visibleProjectIds === null || visibleProjectIds.has(id);
+    const seesPathCase = id => visiblePathCaseIds === null || visiblePathCaseIds.has(id);
+    const seesChannel = id => visibleChannelIds === null || visibleChannelIds.has(id);
+    const pickKeys = (obj, keep) => Object.fromEntries(Object.entries(obj || {}).filter(([key]) => keep(key)));
     const allowPathW = canSeePathWork || (!canSeeShiftWork && canSeeCompanyWork);
     const allowShiftW = canSeeShiftWork || (!canSeePathWork && canSeeCompanyWork);
     const srcMoved = record.moved || {};
@@ -126,12 +137,12 @@ export function createWorkspaceOpsService({
       return allowPathW && allowShiftW;
     });
     const moved = {
-      projects: canSeeProjects ? [...(srcMoved.projects || [])] : [],
-      pathCases: canSeePath ? [...(srcMoved.pathCases || [])] : [],
+      projects: canSeeProjects ? (srcMoved.projects || []).filter(seesProject) : [],
+      pathCases: canSeePath ? (srcMoved.pathCases || []).filter(seesPathCase) : [],
       companyWork: allowedWorkIds,
-      channels: canSeeChannels ? [...(srcMoved.channels || [])] : [],
-      clearedReviewers: canSeeProjects ? { ...(srcMoved.clearedReviewers || {}) } : {},
-      projectPrevTeamIds: canSeeProjects ? { ...(srcMoved.projectPrevTeamIds || {}) } : {},
+      channels: canSeeChannels ? (srcMoved.channels || []).filter(c => seesChannel(c?.id)).map(c => ({ ...c })) : [],
+      clearedReviewers: canSeeProjects ? pickKeys(srcMoved.clearedReviewers, seesProject) : {},
+      projectPrevTeamIds: canSeeProjects ? pickKeys(srcMoved.projectPrevTeamIds, seesProject) : {},
     };
     const rawRestored = record.restoredCounts;
     const restoredWorkCount = rawRestored
@@ -177,22 +188,149 @@ export function createWorkspaceOpsService({
     return `${kind}:${itemId}`;
   }
 
-  function reconcileChannelLedger(doc, currentOwnerIds, at = null) {
-    const currentSet = new Set(currentOwnerIds || []);
-    // 채널 소유자 목록에서 수동 회수된 보유자의 활성 위임은 즉시 만료(superseded)해 권한 부활을 차단한다.
+  // 채널 담당 변경 이벤트(ownershipEvents, organization.mjs의 recordOwnershipChange가 남긴다)를 시간순으로 읽는다.
+  function channelOwnershipEvents(channelId) {
+    let rows;
+    try { rows = store.all('ownershipEvents') || []; } catch { rows = []; }
+    return rows
+      .filter(e => e && e.channelId === channelId && Array.isArray(e.afterOwnerIds) && typeof e.id === 'string')
+      .map((e, index) => ({ e, index, at: Date.parse(e.effectiveAt) }))
+      .sort((a, b) => (Number.isFinite(a.at) ? a.at : 0) - (Number.isFinite(b.at) ? b.at : 0)
+        || (Number.isSafeInteger(a.e.sequence) && Number.isSafeInteger(b.e.sequence) ? a.e.sequence - b.e.sequence : 0)
+        || a.index - b.index)
+      .map(row => row.e);
+  }
+
+  // 원장이 이미 반영한 이벤트 목록. 처음 만들 때는 그 시점까지의 이벤트가 현재 소유자에 이미 녹아 있다고 본다.
+  // 재생 기록이 없던 옛 원장은 마지막 위임·복귀 시각 이후의 수동 변경만 아직 반영하지 않은 것으로 본다.
+  function initialReconciledEventIds(channelId, delegations = [], { all = false } = {}) {
+    const events = channelOwnershipEvents(channelId);
+    if (all) return events.map(e => e.id);
+    // 가장 이른 위임 생성 시각 이후의 이벤트는 모두 다시 재생한다(검수 GA12) — 최근 위임 1건 시각으로 자르면
+    // 그 사이 회수·재지정 이벤트가 건너뛰어져 옛 위임이 만료되지 않는다. 위임별 적용 시각은 reconcileChannelLedger가 거른다.
+    const stamps = delegations.map(d => Date.parse(d.createdAt || '')).filter(Number.isFinite);
+    if (!stamps.length) return events.map(e => e.id);
+    const cutoff = Math.min(...stamps);
+    return events.filter(e => !(Date.parse(e.effectiveAt) > cutoff)).map(e => e.id);
+  }
+
+  function markChannelEventsReconciled(doc) {
+    if (!doc || doc.kind !== 'channels') return doc;
+    const seen = new Set(Array.isArray(doc.reconciledEventIds) ? doc.reconciledEventIds : []);
+    for (const e of channelOwnershipEvents(doc.itemId)) seen.add(e.id);
+    doc.reconciledEventIds = [...seen];
+    return doc;
+  }
+
+  // 위임 d가 끝난 시각(복귀·만료). 활성이거나 종료 시각 기록이 없으면 Infinity.
+  function delegationEndMs(d) {
+    const endIso = d?.status === 'restored' ? d.restoredAt : d?.status === 'superseded' ? d.supersededAt : null;
+    if (endIso === null) return Infinity;
+    const ms = Date.parse(endIso || '');
+    return Number.isFinite(ms) ? ms : Infinity;
+  }
+
+  // 이벤트 시각(eventMs)에 위임 d를 실제로 보유하고 있던 직원 ID(검수 R4 GA1·GA4·R5 GA2·GA5).
+  // 각 홉 인계 기록의 시각·받는 사람으로 보유 타임라인을 만들고, 위임 시작 전이거나 이미 끝났으면 null을 돌려준다.
+  // 같은 밀리초의 홉과 이벤트는 홉 인계가 남긴 채널 이벤트의 sequence와 재생 중인 이벤트의 sequence로 순서를 가린다.
+  function holderAtEvent(d, eventMs, { eventSeq = null, channelEvents = null } = {}) {
+    const createdMs = Date.parse(d?.createdAt || '');
+    if (Number.isFinite(createdMs) && eventMs < createdMs) return null;
+    const endMs = delegationEndMs(d);
+    if (Number.isFinite(endMs) && eventMs >= endMs) return null;
+    const hops = Array.isArray(d?.hops) && d.hops.length ? d.hops : (d?.handoffId ? [d.handoffId] : []);
+    const timeline = [];
+    hops.forEach((hid, i) => {
+      const h = hid ? store.get(OPS_KINDS.handoffs, hid) : null;
+      const atMs = i === 0
+        ? (Number.isFinite(createdMs) ? createdMs : Date.parse(h?.createdAt || ''))
+        : Date.parse(h?.createdAt || '');
+      const holder = i === hops.length - 1 ? (d.currentHolderId || h?.toUserId || '') : (h?.toUserId || '');
+      if (!Number.isFinite(atMs) || !holder) return;
+      let seq = null;
+      if (Array.isArray(channelEvents) && h) {
+        const hit = channelEvents.find(e => e && Date.parse(e.effectiveAt) === atMs
+          && Array.isArray(e.afterOwnerIds) && e.afterOwnerIds.includes(holder)
+          && typeof e.reason === 'string' && e.reason.includes('부재 인계'));
+        seq = hit && Number.isSafeInteger(hit.sequence) ? hit.sequence : null;
+      }
+      timeline.push({ atMs, holder, seq });
+    });
+    timeline.sort((a, b) => a.atMs - b.atMs
+      || (Number.isSafeInteger(a.seq) && Number.isSafeInteger(b.seq) ? a.seq - b.seq : 0));
+    if (!timeline.length) return d?.currentHolderId || null;
+    if (eventMs < timeline[0].atMs) return null;
+    let holder = null;
+    for (const step of timeline) {
+      let applies;
+      if (step.atMs < eventMs) applies = true;
+      else if (step.atMs === eventMs) {
+        applies = Number.isSafeInteger(eventSeq) && Number.isSafeInteger(step.seq) ? step.seq <= eventSeq : true;
+      } else applies = false;
+      if (applies) holder = step.holder;
+      else if (step.atMs > eventMs) break;
+    }
+    return holder;
+  }
+
+  function syncChannelOwners(doc, ownerIds, at, { eventAt = null, eventSeq = null, channelEvents = null } = {}) {
+    const ownerSet = new Set(ownerIds || []);
+    const eventMs = eventAt ? Date.parse(eventAt) : NaN;
+    const hasEventMs = Number.isFinite(eventMs);
+    // 이벤트 재생 시에는 그 이벤트 시각의 실제 홉 보유자를 기준으로 위임 만료를 판단한다(검수 GA12·R3 GA3·R4 GA1·GA4·R5 GA5) —
+    // 연쇄 인계 중간의 옛 소유자 목록에는 지금 보유자가 없을 수 있고, 그 시점 보유자가 빠졌다면 위임은 그때 만료된다.
+    const holderOf = d => (hasEventMs ? holderAtEvent(d, eventMs, { eventSeq, channelEvents }) : d.currentHolderId);
     for (const d of doc.delegations) {
-      if (d.status === 'active' && !currentSet.has(d.currentHolderId)) {
+      if (d.status !== 'active') continue;
+      const expectedHolder = holderOf(d);
+      if (expectedHolder && !ownerSet.has(expectedHolder)) {
         d.status = 'superseded';
         if (at) d.supersededAt = at;
       }
     }
-    const activeHolders = new Set(doc.delegations.filter(d => d.status === 'active').map(d => d.currentHolderId));
-    const nextDirect = doc.directOwnerIds.filter(id => currentSet.has(id));
-    for (const id of currentOwnerIds || []) {
+    // 이벤트 재생 시에는 지금은 복귀·만료됐어도 그 이벤트 시각에 유효했던 위임의 보유자까지 위임 보유자로 본다(검수 R5 GA2) —
+    // 그래야 당시 위임으로 들고 있던 사람이 직접 담당으로 잘못 편입되지 않는다. 방금 이 이벤트로 만료된 위임은 holderAtEvent가 null을 돌려 빠진다.
+    const activeHolders = new Set(hasEventMs
+      ? doc.delegations.map(d => holderAtEvent(d, eventMs, { eventSeq, channelEvents })).filter(Boolean)
+      : doc.delegations.filter(d => d.status === 'active').map(d => d.currentHolderId).filter(Boolean));
+    const nextDirect = doc.directOwnerIds.filter(id => ownerSet.has(id));
+    for (const id of ownerIds || []) {
       if (!activeHolders.has(id) && !nextDirect.includes(id)) nextDirect.push(id);
     }
     doc.directOwnerIds = nextDirect;
+  }
+
+  function reconcileChannelLedger(doc, currentOwnerIds, at = null) {
+    // 1) 수동 담당 변경 이벤트를 시간순으로 재생한다(검수 GE3): 회수(B 제거)는 그 시점에 위임을 만료시키고,
+    //    다시 지정(B 추가)은 직접 담당으로 편입해, 나중의 복귀 원복이 새 직접 담당 권한을 빼앗지 않게 한다.
+    //    재생 기록(reconciledEventIds)이 없는 임시 문서(레거시 재구성 중간 단계)는 재생하지 않는다.
+    if (doc.kind === 'channels' && Array.isArray(doc.reconciledEventIds)) {
+      const done = new Set(doc.reconciledEventIds);
+      const events = channelOwnershipEvents(doc.itemId);
+      for (const ev of events) {
+        if (done.has(ev.id)) continue;
+        syncChannelOwners(doc, ev.afterOwnerIds, ev.effectiveAt || at, {
+          eventAt: ev.effectiveAt || null,
+          eventSeq: Number.isSafeInteger(ev.sequence) ? ev.sequence : null,
+          channelEvents: events,
+        });
+        done.add(ev.id);
+      }
+      doc.reconciledEventIds = [...done];
+    }
+    // 2) 이벤트 없이 채널 소유자를 직접 바꾼 경우도 현재 소유자와 한 번 더 맞춘다.
+    syncChannelOwners(doc, currentOwnerIds, at);
     return doc;
+  }
+
+  // 인계·복귀가 바꾼 채널 소유자도 담당 변경 이벤트로 남겨(서버의 수동 변경과 같은 장부) 이후 수동 변경이 어긋나지 않게 하고,
+  // 자기 자신이 만든 이벤트는 원장에서 다시 재생하지 않도록 처리 완료로 표시한다.
+  function recordChannelOwnerChange(user, before, after, at, reason) {
+    try {
+      recordOwnershipChange(store, before, after, { actorId: user.id, at, reason });
+    } catch { /* 옛 기록과 어긋난 채널은 이벤트 없이 진행한다(현재 소유자 동기화가 대신 맞춘다) */ }
+    const doc = store.get(OPS_KINDS.ledger, ledgerKey('channels', before.id));
+    if (doc && typeof doc === 'object') store.put(OPS_KINDS.ledger, doc.key || ledgerKey('channels', before.id), markChannelEventsReconciled({ ...doc, kind: 'channels', itemId: doc.itemId || before.id }));
   }
 
   function applyTransferToLedgerDoc(doc, { handoffId, fromUserId, toUserId, at, currentOwnerIds = null }) {
@@ -264,6 +402,7 @@ export function createWorkspaceOpsService({
         currentOwnerIds: stepOwners,
       });
     }
+    if (kind === 'channels') doc.reconciledEventIds = initialReconciledEventIds(itemId, doc.delegations, { all: matchingHandoffs.length === 0 });
     if (kind === 'channels' && Array.isArray(currentOwnerIds)) {
       reconcileChannelLedger(doc, currentOwnerIds, at);
     }
@@ -354,6 +493,7 @@ export function createWorkspaceOpsService({
           itemId,
           directOwnerIds: baseDirectOwners,
           delegations: mergedDelegations,
+          ...(kind === 'channels' ? { reconciledEventIds: Array.isArray(raw.reconciledEventIds) ? [...raw.reconciledEventIds] : initialReconciledEventIds(itemId, mergedDelegations) } : {}),
         };
         if (kind === 'channels' && Array.isArray(currentOwnerIds)) {
           reconcileChannelLedger(merged, currentOwnerIds, at);
@@ -366,6 +506,7 @@ export function createWorkspaceOpsService({
         itemId,
         directOwnerIds: Array.isArray(raw.directOwnerIds) ? [...raw.directOwnerIds] : (Array.isArray(currentOwnerIds) ? [...currentOwnerIds] : []),
         delegations,
+        ...(kind === 'channels' ? { reconciledEventIds: Array.isArray(raw.reconciledEventIds) ? [...raw.reconciledEventIds] : initialReconciledEventIds(itemId, delegations) } : {}),
       };
       if (kind === 'channels' && Array.isArray(currentOwnerIds)) reconcileChannelLedger(doc, currentOwnerIds, at);
       return doc;
@@ -584,6 +725,30 @@ export function createWorkspaceOpsService({
   }
 
   // 2) 직원 업무량 조회 & 부재 일괄 인수인계 / 복귀 원복
+  // 호출자가 기록 단위로 볼 수 있는 프로젝트·상담·채널 ID. 관리자는 null(전체). 도메인 권한이 없으면 빈 집합.
+  function visibleRecordSets(user, { channelFeature = 'any' } = {}) {
+    if (user.role === 'admin') return { visibleProjectIds: null, visiblePathCaseIds: null, visibleChannelIds: null };
+    const safeIds = read => { try { return new Set((read() || []).map(row => row?.id).filter(Boolean)); } catch { return new Set(); } };
+    const canChannels = channelFeature === 'pages'
+      ? hasWorkspaceFeature(user, 'pages')
+      : hasWorkspaceFeature(user, 'social') || hasWorkspaceFeature(user, 'pages');
+    return {
+      visibleProjectIds: hasWorkspaceFeature(user, 'clients') && clientProjects ? safeIds(() => clientProjects.workspace(user)?.projects) : new Set(),
+      visiblePathCaseIds: pathCases?.roleOf?.(user) ? safeIds(() => pathCases.list(user)?.items) : new Set(),
+      visibleChannelIds: canChannels ? safeIds(() => channelsFor(user)) : new Set(),
+    };
+  }
+
+  // 상담 기한은 암호화된 본문 안에 있어 원본 문서에서는 읽히지 않는다(검수 GE7) — 상담 서비스가 복호화한 목록에서 가져온다.
+  function pathCaseDeadlines(user) {
+    const out = new Map();
+    if (!pathCases?.roleOf?.(user)) return out;
+    try {
+      for (const c of pathCases.list(user)?.items || []) if (c?.id) out.set(c.id, c.deadline || '');
+    } catch { /* 기한 없이 보여 준다 */ }
+    return out;
+  }
+
   function rawMemberWorkload(targetId) {
     const projects = store.all('clientProjects')
       .filter(p => p && p.stage !== 'archived' && p.ownerId === targetId)
@@ -591,7 +756,7 @@ export function createWorkspaceOpsService({
 
     const pathCasesList = store.all(PATH_CASE_KINDS.cases)
       .filter(c => c && c.status !== 'closed' && c.assigneeId === targetId)
-      .map(c => ({ id: c.id, status: c.status, urgent: Boolean(c.urgent), deadline: c.deadline || '' }));
+      .map(c => ({ id: c.id, status: c.status, urgent: Boolean(c.urgent), deadline: '' }));
 
     const companyWorkList = store.all('companyWork')
       .filter(w => w && w.status === 'open' && w.ownerId === targetId)
@@ -619,10 +784,16 @@ export function createWorkspaceOpsService({
     const canSeeLectures = hasWorkspaceFeature(user, 'lectures');
     const canSeeChannels = hasWorkspaceFeature(user, 'social') || hasWorkspaceFeature(user, 'pages');
 
-    const projects = canSeeProjects ? raw.projects : [];
-    const openPathCases = canSeePath ? raw.pathCases : [];
+    // 기록 단위 열람 범위로 한 번 더 거른다(검수 GE2): 같은 팀 매니저라도 볼 수 없는 타 팀 프로젝트·상담·채널은 빼고 보여 준다.
+    const visible = visibleRecordSets(user);
+    const sees = (set, id) => set === null || set.has(id);
+    const deadlines = canSeePath ? pathCaseDeadlines(user) : new Map();
+    const projects = canSeeProjects ? raw.projects.filter(p => sees(visible.visibleProjectIds, p.id)) : [];
+    const openPathCases = canSeePath
+      ? raw.pathCases.filter(c => sees(visible.visiblePathCaseIds, c.id)).map(c => ({ ...c, deadline: deadlines.get(c.id) || '' }))
+      : [];
     const openCompanyWork = raw.companyWork.filter(w => (w.company === 'PATH' && canSeePathWork) || (w.company === 'SHIFT' && canSeeLectures));
-    const channels = canSeeChannels ? raw.channels : [];
+    const channels = canSeeChannels ? raw.channels.filter(c => sees(visible.visibleChannelIds, c.id)) : [];
 
     const viewerPerms = {
       canSeeProjects,
@@ -635,12 +806,23 @@ export function createWorkspaceOpsService({
     const rawAbsence = absenceOf(target.id);
     const activeAbsence = sanitizeAbsence(rawAbsence, { includeReason: true, ...viewerPerms });
     const rawHandoff = rawAbsence?.handoffId ? store.get(OPS_KINDS.handoffs, rawAbsence.handoffId) : null;
-    const activeHandoff = sanitizeHandoff(rawHandoff, viewerPerms);
+    const handoffView = { ...viewerPerms, ...visible };
+    const activeHandoff = sanitizeHandoff(rawHandoff, handoffView);
+    // 부재 합계도 기록 단위 열람 범위로 다시 센다(검수 GA11) — 2건 중 1건만 보이는 매니저에게 합계가 2건으로 보이지 않게.
+    if (activeAbsence && user.role !== 'admin') {
+      const sameHandoff = activeHandoff && activeHandoff.id === rawAbsence.handoffId;
+      activeAbsence.counts = {
+        ...activeAbsence.counts,
+        projects: sameHandoff ? activeHandoff.moved.projects.length : 0,
+        pathCases: sameHandoff ? activeHandoff.moved.pathCases.length : 0,
+        channels: sameHandoff ? activeHandoff.moved.channels.length : 0,
+      };
+    }
     const recentHandoffs = store.all(OPS_KINDS.handoffs)
       .filter(h => h && h.fromUserId === target.id)
       .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
       .slice(0, 5)
-      .map(h => sanitizeHandoff(h, viewerPerms));
+      .map(h => sanitizeHandoff(h, handoffView));
 
     return {
       member: { id: target.id, name: target.name, role: target.role, active: target.active !== false, workspaceAccess: workspaceAccess(target) },
@@ -745,32 +927,29 @@ export function createWorkspaceOpsService({
 
     const warnings = [];
     const skippedScopes = [];
-    const denyOrSkip = (scope, hasItems, msg, warnMsg) => {
+    // 권한 없는 범위는 항목이 있든 없든 똑같이 건너뛰고 같은 안내를 준다(검수 GE5) — 응답 차이로 다른 도메인 항목의 존재를 알 수 없게.
+    const denyOrSkip = (scope, msg, warnMsg) => {
       if (scopes.length === 1) throw fail(msg, 403, 'FORBIDDEN');
-      if (hasItems) {
-        skippedScopes.push(scope);
-        warnings.push(warnMsg);
-      }
+      skippedScopes.push(scope);
+      warnings.push(warnMsg);
     };
     if (scopes.includes('projects') && !canMoveProjects) {
-      denyOrSkip('projects', raw.projects.length > 0, '광고 프로젝트를 인계하려면 고객 프로젝트 관리 권한이 필요해요.', '권한이 없는 광고 프로젝트 범위는 건너뛰었어요.');
+      denyOrSkip('projects', '광고 프로젝트를 인계하려면 고객 프로젝트 관리 권한이 필요해요.', '권한이 없는 광고 프로젝트 범위는 건너뛰었어요.');
     } else if (scopes.includes('projects') && hiddenProjectCount > 0) {
       warnings.push(`열람 권한 밖 타 팀 광고 프로젝트 ${hiddenProjectCount}건은 건너뛰었어요.`);
     }
     if (scopes.includes('pathCases') && !canMovePath) {
-      denyOrSkip('pathCases', raw.pathCases.length > 0, '유학 정착 상담을 인계하려면 PATH 상담 권한이 필요해요.', '열람 권한이 없는 유학 정착 상담 범위는 건너뛰었어요. PATH 상담 권한이 있는 담당자나 관리자가 별도로 확인해 주세요.');
+      denyOrSkip('pathCases', '유학 정착 상담을 인계하려면 PATH 상담 권한이 필요해요.', '열람 권한이 없는 유학 정착 상담 범위는 건너뛰었어요. PATH 상담 권한이 있는 담당자나 관리자가 별도로 확인해 주세요.');
     } else if (scopes.includes('pathCases') && hiddenPathCaseCount > 0) {
       warnings.push(`열람 권한 밖 유학 정착 상담 ${hiddenPathCaseCount}건은 건너뛰었어요.`);
     }
-    if (scopes.includes('companyWork') && blockedCompanyWork.length > 0) {
-      if (scopes.length === 1 && allowedCompanyWork.length === 0) {
-        throw fail('회사 업무 일정을 인계할 도메인 권한이 없어요.', 403, 'FORBIDDEN');
-      }
-      if (allowedCompanyWork.length === 0) skippedScopes.push('companyWork');
+    if (scopes.includes('companyWork') && !canMovePathWork && !canMoveShiftWork) {
+      denyOrSkip('companyWork', '회사 업무 일정을 인계할 도메인 권한이 없어요.', '권한이 없는 회사 업무 일정 항목은 건너뛰었어요.');
+    } else if (scopes.includes('companyWork') && !(canMovePathWork && canMoveShiftWork)) {
       warnings.push('권한이 없는 회사 업무 일정 항목은 건너뛰었어요.');
     }
     if (scopes.includes('channels') && !canMoveChannels) {
-      denyOrSkip('channels', raw.channels.length > 0, 'SNS 채널을 인계하려면 채널 관리 권한이 필요해요.', '권한이 없는 SNS 채널 범위는 건너뛰었어요.');
+      denyOrSkip('channels', 'SNS 채널을 인계하려면 채널 관리 권한이 필요해요.', '권한이 없는 SNS 채널 범위는 건너뛰었어요.');
     }
 
     if (scopes.includes('projects') && allowedProjects.length > 0 && !hasWorkspaceFeature(backup, 'clients')) {
@@ -861,7 +1040,9 @@ export function createWorkspaceOpsService({
             at,
             currentOwnerIds: ch.ownerIds,
           });
-          store.put('channels', ch.id, { ...ch, ownerIds: nextOwners, updatedAt: at });
+          const updatedChannel = { ...ch, ownerIds: nextOwners, updatedAt: at };
+          store.put('channels', ch.id, updatedChannel);
+          recordChannelOwnerChange(user, ch, updatedChannel, at, `부재 인계 (${target.name || '직원'} → ${backup.name || '대리인'})`);
           moved.channels.push({ id: ch.id, previousOwnerIds: [...ch.ownerIds], backupWasAlreadyOwner: backupWasAlreadyDirect });
         }
       }
@@ -874,7 +1055,10 @@ export function createWorkspaceOpsService({
         toUserId: backup.id,
         toUserName: backup.name || '대리인',
         actorId: user.id,
-        scopes,
+        // 실제로 다룬 범위만 남긴다(권한 없어 건너뛴 범위 제외) — 복귀 때 이 범위로 권한을 일관되게 판단한다(검수 GA13).
+        scopes: scopes.filter(s => !skippedScopes.includes(s)),
+        requestedScopes: scopes,
+        skippedScopes: [...skippedScopes],
         returnDate,
         reason,
         moved,
@@ -905,7 +1089,8 @@ export function createWorkspaceOpsService({
       return record;
     });
 
-    audit(user, 'member-bulk-handoff', target.id, { toUserId: backup.id, handoffId, movedTotal: receipt.movedTotal });
+    // 감사 기록 실패가 이미 커밋된 인계를 500으로 바꾸지 않게 격리한다(검수 GE10).
+    try { audit(user, 'member-bulk-handoff', target.id, { toUserId: backup.id, handoffId, movedTotal: receipt.movedTotal }); } catch (err) { console.error('[workspace-ops] audit failed:', err?.message || err); /* 감사 실패 격리 — 응답 성공은 유지 */ }
     const safeReceipt = sanitizeHandoff(receipt, viewerDomainPerms(user));
     return { ok: true, handoff: safeReceipt, movedTotal: safeReceipt.movedTotal, warnings, skippedScopes };
   }
@@ -916,12 +1101,40 @@ export function createWorkspaceOpsService({
     if (!target) throw fail('직원을 찾지 못했어요.', 404);
     if (!canManageHandoff(user, target)) throw fail('복귀 원복 권한이 없어요.', 403, 'FORBIDDEN');
     const absence = absenceOf(target.id);
-    const handoffId = String(input?.handoffId || absence?.handoffId || '').trim();
+    const requestedHandoffId = typeof input?.handoffId === 'string' ? input.handoffId.trim() : '';
+    // 화면에 보이던 인계와 지금 활성 인계가 다르거나 이미 끝났으면 거절한다(검수 GC1) — 다른 관리자가 그사이 바꾼 인계를 잘못 되돌리지 않게.
+    if (requestedHandoffId && (!absence || (absence.handoffId && absence.handoffId !== requestedHandoffId))) {
+      throw fail('화면에 보이던 부재 인계가 그사이 바뀌었거나 이미 끝났어요. 새로고침한 뒤 다시 확인해 주세요.', 409, 'HANDOFF_CHANGED');
+    }
+    const handoffId = String(requestedHandoffId || absence?.handoffId || '').trim();
     if (!handoffId) throw fail('되돌릴 활성 인계 기록이 없어요.', 404);
     const record = store.get(OPS_KINDS.handoffs, handoffId);
     if (!record || record.fromUserId !== target.id || record.status !== 'active') {
       throw fail('이미 복귀 처리되었거나 유효하지 않은 인계 기록이에요.', 409);
     }
+    // 부재 상태만 해제는 담당을 전혀 건드리지 않으므로 기록 단위 권한 검사보다 먼저 처리한다(검수 GA1) —
+    // 그사이 타 팀으로 넘어간 항목이 남아 있어도 부재 표시만은 풀 수 있게. 관리 권한·인계 ID 검사는 위에서 이미 끝났다.
+    if (input?.releaseAbsenceOnly === true) {
+      const at = nowIso();
+      const closed = store.transaction(() => {
+        const next = {
+          ...record,
+          status: 'closed_without_restore',
+          restoredAt: at,
+          restoredBy: user.id,
+          restoredCounts: { projects: 0, pathCases: 0, companyWork: 0, companyWorkPath: 0, companyWorkShift: 0, channels: 0 },
+          restoredTotal: 0,
+        };
+        store.put(OPS_KINDS.handoffs, handoffId, next);
+        store.put(OPS_KINDS.absences, target.id, { userId: target.id, active: false, restoredAt: at, handoffId });
+        return next;
+      });
+      try { audit(user, 'member-absence-released-without-restore', target.id, { handoffId }); } catch (err) { console.error('[workspace-ops] audit failed:', err?.message || err); /* 감사 실패 격리 — 응답 성공은 유지 */ }
+      // 응답도 업무량 조회와 같은 기록 단위 열람 범위로 거른다(검수 R3 GA1) — 타 팀으로 넘어간 권한 밖 항목 ID가 새지 않게.
+      const safeClosed = sanitizeHandoff(closed, { ...viewerDomainPerms(user), ...visibleRecordSets(user) });
+      return { ok: true, releasedOnly: true, handoff: safeClosed, restoredTotal: 0 };
+    }
+
     const movedPathCases = Array.isArray(record.moved?.pathCases) ? record.moved.pathCases : [];
     const canRestorePath = Boolean(pathCases?.roleOf?.(user));
 
@@ -951,42 +1164,57 @@ export function createWorkspaceOpsService({
       return Boolean(holderId) && ch.ownerIds.includes(holderId);
     });
 
-    if (remainingProjects.length > 0 && !hasWorkspaceFeature(user, 'clients')) {
-      throw fail('광고 프로젝트 복귀 처리 권한이 없어요.', 403, 'FORBIDDEN');
+    // 권한 밖 범위가 남아 있으면 어떤 도메인인지 드러내지 않고 같은 말로 거절한다(검수 GE5).
+    const restoreForbidden = () => fail('권한이 없는 업무 범위가 포함된 인계는 복귀 처리할 수 없어요.', 403, 'FORBIDDEN');
+    // 인계 기록이 원래 다룬 범위(record.scopes)에 호출자 권한 밖 도메인이 있으면, 지금 남은 항목 유무와 관계없이 늘 같은 403으로 거절한다(검수 GA13) —
+    // 남은 상담·프로젝트 유무가 403/200 차이로 새어 나가지 않게. 범위 기록이 없는 옛 인계는 실제로 옮긴 목록으로 범위를 정한다.
+    const canRestoreProjects = hasWorkspaceFeature(user, 'clients');
+    const canRestorePathWork = hasWorkspaceFeature(user, 'path');
+    const canRestoreShiftWork = hasWorkspaceFeature(user, 'lectures');
+    const canRestoreChannels = hasWorkspaceFeature(user, 'pages');
+    const canRestoreScope = s => (s === 'projects' ? canRestoreProjects
+      : s === 'pathCases' ? canRestorePath
+        : s === 'companyWork' ? (canRestorePathWork || canRestoreShiftWork)
+          : s === 'channels' ? canRestoreChannels : false);
+    let recordScopes;
+    if (!Array.isArray(record.scopes)) {
+      // 범위 기록이 아예 없는 미검증 구형 기록은 숨은 항목 유무로 추론하면 오라클이 생기고,
+      // 작성자의 현재 권한으로 추론하면 권한 변동에 어긋난다(검수 R3 GA12·R5 GA1·GA6).
+      // 따라서 관리자에게만 전체 범위 복귀를 허용하고 비관리자는 숨은 항목 유무와 무관하게 늘 같은 403으로 닫는다(fail-closed).
+      if (user.role !== 'admin') throw restoreForbidden();
+      recordScopes = [...ALL_HANDOFF_SCOPES];
+    } else if (!Array.isArray(record.requestedScopes)) {
+      // 이전 판 스키마(scopes에 요청 원문만 있고 requestedScopes가 없는 인계, 검수 R3 GA2·R4 GA2):
+      // 기록된 범위를 호출자가 모두 다룰 수 있으면 작성자와 무관하게 그대로 다룬다.
+      // 만든 본인은 당시 자기 권한 밖 범위를 건너뛰었음이 보장되므로 자기 권한 범위만 다룬다. 그 밖은 늘 같은 403.
+      if (user.role === 'admin' || record.scopes.every(canRestoreScope)) recordScopes = record.scopes;
+      else if (record.actorId && record.actorId === user.id) recordScopes = record.scopes.filter(canRestoreScope);
+      else throw restoreForbidden();
+    } else {
+      // 새 인계: scopes에 실제 적용 범위만 있다. 건너뛴 범위 기록이 있으면 한 번 더 뺀다.
+      const skipped = Array.isArray(record.skippedScopes) ? record.skippedScopes : [];
+      recordScopes = record.scopes.filter(s => !skipped.includes(s));
     }
-    if (remainingPathCases.length > 0 && !canRestorePath) {
-      throw fail('이 인계 기록에는 유학 정착 상담이 포함되어 있어 PATH 상담 권한이 있는 관리자나 담당자만 복귀 처리할 수 있어요.', 403, 'FORBIDDEN');
-    }
-    if (remainingWorkRows.some(w => w.company === 'PATH') && !hasWorkspaceFeature(user, 'path')) {
-      throw fail('PATH 일정 복귀 처리 권한이 없어요.', 403, 'FORBIDDEN');
-    }
-    if (remainingWorkRows.some(w => w.company === 'SHIFT') && !hasWorkspaceFeature(user, 'lectures')) {
-      throw fail('SHIFT 강의 일정 복귀 처리 권한이 없어요.', 403, 'FORBIDDEN');
-    }
-    if (remainingChannels.length > 0 && !hasWorkspaceFeature(user, 'pages')) {
-      throw fail('SNS 채널 복귀 처리 권한이 없어요.', 403, 'FORBIDDEN');
+    if (recordScopes.some(s => !canRestoreScope(s))) throw restoreForbidden();
+    // 회사 일정은 인계 당시 옮긴 목록(현재 상태가 아닌 고정 기록)의 회사 구분으로 판단한다.
+    const movedWorkCompanies = (record.moved?.companyWork || []).map(wid => record.moved?.companyWorkCompanies?.[wid] || store.get('companyWork', wid)?.company || '');
+    if (movedWorkCompanies.includes('PATH') && !canRestorePathWork) throw restoreForbidden();
+    if (movedWorkCompanies.includes('SHIFT') && !canRestoreShiftWork) throw restoreForbidden();
+    if (remainingProjects.length > 0 && !hasWorkspaceFeature(user, 'clients')) throw restoreForbidden();
+    if (remainingPathCases.length > 0 && !canRestorePath) throw restoreForbidden();
+    if (remainingWorkRows.some(w => w.company === 'PATH') && !hasWorkspaceFeature(user, 'path')) throw restoreForbidden();
+    if (remainingWorkRows.some(w => w.company === 'SHIFT') && !hasWorkspaceFeature(user, 'lectures')) throw restoreForbidden();
+    if (remainingChannels.length > 0 && !hasWorkspaceFeature(user, 'pages')) throw restoreForbidden();
+    // 비관리자는 인계 때와 같은 기록 단위 열람 범위 안의 항목만 되돌릴 수 있다(검수 GE1) — 그사이 타 팀으로 옮겨진 항목이 섞여 있으면 거절.
+    if (user.role !== 'admin' && (remainingProjects.length || remainingPathCases.length || remainingChannels.length)) {
+      const visible = visibleRecordSets(user, { channelFeature: 'pages' });
+      const outside = remainingProjects.some(pid => !visible.visibleProjectIds.has(pid))
+        || remainingPathCases.some(cid => !visible.visiblePathCaseIds.has(cid))
+        || remainingChannels.some(c => !visible.visibleChannelIds.has(c.id));
+      if (outside) throw restoreForbidden();
     }
 
     const at = nowIso();
-    if (input?.releaseAbsenceOnly === true) {
-      const closed = store.transaction(() => {
-        const next = {
-          ...record,
-          status: 'closed_without_restore',
-          restoredAt: at,
-          restoredBy: user.id,
-          restoredCounts: { projects: 0, pathCases: 0, companyWork: 0, companyWorkPath: 0, companyWorkShift: 0, channels: 0 },
-          restoredTotal: 0,
-        };
-        store.put(OPS_KINDS.handoffs, handoffId, next);
-        store.put(OPS_KINDS.absences, target.id, { userId: target.id, active: false, restoredAt: at, handoffId });
-        return next;
-      });
-      audit(user, 'member-absence-released-without-restore', target.id, { handoffId });
-      const safeClosed = sanitizeHandoff(closed, viewerDomainPerms(user));
-      return { ok: true, releasedOnly: true, handoff: safeClosed, restoredTotal: 0 };
-    }
-
     // 복귀 대상 직원의 현재 활성 상태·역할·실제 남은 역이관 대상 범위별 권한 검증 (비활성·권한 회수 계정으로 소유권 역이관 차단)
     const targetBlockedReasons = [];
     const hasAnyRemaining = remainingProjects.length + remainingPathCases.length + remainingWorkRows.length + remainingChannels.length > 0;
@@ -1089,7 +1317,10 @@ export function createWorkspaceOpsService({
         const { downstreamHopIds } = settled;
         const hopRecords = [record, ...downstreamHopIds.map(id => store.get(OPS_KINDS.handoffs, id)).filter(Boolean)];
         const clearedInChain = hopRecords.map(h => h.moved?.clearedReviewers?.[pid]).find(Boolean) || null;
-        const restoredReviewer = !p.reviewerId && clearedInChain ? clearedInChain : (p.reviewerId || null);
+        // 비활성·보기 전용·프로젝트 권한 회수된 검토자는 되살리지 않는다(검수 GE4).
+        const clearedReviewer = clearedInChain ? store.get('users', clearedInChain) : null;
+        const reviewerRestorable = Boolean(clearedReviewer && clearedReviewer.active === true && clearedReviewer.role !== 'viewer' && hasWorkspaceFeature(clearedReviewer, 'clients'));
+        const restoredReviewer = !p.reviewerId && clearedInChain && reviewerRestorable ? clearedInChain : (p.reviewerId || null);
         const restoredTeamId = Object.hasOwn(record.moved?.projectPrevTeamIds || {}, pid)
           ? record.moved.projectPrevTeamIds[pid]
           : (target.teamId || p.teamId || null);
@@ -1151,7 +1382,9 @@ export function createWorkspaceOpsService({
         const activeDelegations = doc.delegations.filter(d => d.status === 'active');
         const nextOwners = [...new Set([...doc.directOwnerIds, ...activeDelegations.map(d => d.currentHolderId)])];
         if (!nextOwners.includes(target.id)) nextOwners.push(target.id);
-        store.put('channels', chInfo.id, { ...ch, ownerIds: nextOwners, updatedAt: at });
+        const updatedChannel = { ...ch, ownerIds: nextOwners, updatedAt: at };
+        store.put('channels', chInfo.id, updatedChannel);
+        recordChannelOwnerChange(user, ch, updatedChannel, at, `부재 복귀 원복 (${record.toUserName || '대리인'} → ${target.name || '직원'})`);
         const stillUsedHops = new Set(activeDelegations.flatMap(d => d.hops));
         const detachable = [...removedHopIds].filter(h => !stillUsedHops.has(h));
         detachHopsForItem(detachable, 'channels', chInfo.id);
@@ -1187,7 +1420,7 @@ export function createWorkspaceOpsService({
       store.put(OPS_KINDS.absences, target.id, { userId: target.id, active: false, restoredAt: at, handoffId });
       return next;
     });
-    audit(user, 'member-handoff-restored', target.id, { handoffId, restoredTotal: restored.restoredTotal });
+    try { audit(user, 'member-handoff-restored', target.id, { handoffId, restoredTotal: restored.restoredTotal }); } catch (err) { console.error('[workspace-ops] audit failed:', err?.message || err); /* 감사 실패 격리 — 응답 성공은 유지 */ }
     const safeRestored = sanitizeHandoff(restored, viewerDomainPerms(user));
     return { ok: true, handoff: safeRestored, restoredTotal: safeRestored.restoredTotal };
   }
@@ -1229,9 +1462,99 @@ export function createWorkspaceOpsService({
     // 오늘 처리한 PATH 상담 (본인 담당 · 실제 답장/종료 시각 기준, 단순 인계 updatedAt 제외)
     if (pathCases && pathCases.roleOf?.(user)) {
       try {
+        const personId = id => (typeof id === 'string' && id && id !== 'staff' && id !== 'student' && id !== 'system' ? id : '');
+        // 답장·종료자 ID가 없는 상담은 그 행동이 일어난 시점에 실제로 담당하던 사람에게 귀속한다(검수 GE8·GA14).
+        // 원장의 위임 이력 전체(활성·복귀·만료)를 구간 [createdAt, restoredAt || supersededAt || ∞)로 펼쳐 시각과 대조한다.
+        // 위임 구간 밖이면 직접 재배정 시각(assignedAt)·최종 수정 시각(updatedAt)으로 행동 당시 담당자를 확정하고,
+        // 확정할 수 없으면 자동 집계에서 뺀다(검수 R4 GA3·GA5·GA6) — 답변 뒤 재배정된 사람에게 오집계하지 않게.
+        const holderAt = (c, iso) => {
+          const t = Date.parse(iso || '');
+          if (!Number.isFinite(t)) return '';
+          // 1) 위임 원장의 모든 홉 구간(활성·복귀·만료)을 [createdAt, restoredAt || supersededAt || ∞)로 펼친다.
+          const doc = store.get(OPS_KINDS.ledger, ledgerKey('pathCases', c.id));
+          const delegations = (Array.isArray(doc?.delegations) ? doc.delegations : []).filter(d => d && Number.isFinite(Date.parse(d.createdAt || '')));
+          const segments = [];
+          for (const d of delegations) {
+            const start = Date.parse(d.createdAt);
+            const endIso = d.status === 'restored' ? d.restoredAt : d.status === 'superseded' ? d.supersededAt : null;
+            const end = endIso && Number.isFinite(Date.parse(endIso)) ? Date.parse(endIso) : Infinity;
+            // 연쇄 인계(hops)는 각 인계 기록의 시각·받는 사람으로 구간을 나눈다. 기록이 없으면 현재 보유자로 본다.
+            const hops = (Array.isArray(d.hops) && d.hops.length ? d.hops : [d.handoffId])
+              .map((hid, i) => {
+                const h = hid ? store.get(OPS_KINDS.handoffs, hid) : null;
+                const at = i === 0 ? start : Date.parse(h?.createdAt || '');
+                return { at, holder: h?.toUserId || '' };
+              })
+              .filter(hop => Number.isFinite(hop.at));
+            const lastIdx = hops.length - 1;
+            hops.forEach((hop, i) => {
+              const segEnd = i < lastIdx ? Math.min(hops[i + 1].at, end) : end;
+              const holder = i === lastIdx ? (d.currentHolderId || hop.holder) : (hop.holder || d.currentHolderId);
+              if (hop.at < segEnd) segments.push({ start: hop.at, end: segEnd, holder, rootOwnerId: d.rootOwnerId, status: d.status });
+            });
+          }
+          const covering = segments.filter(seg => seg.start <= t && t < seg.end).sort((x, y) => y.start - x.start);
+          const ended = segments.filter(seg => seg.end <= t).sort((x, y) => y.end - x.end)[0] || null;
+          // 2) 명시적 재배정 이력: 행동 시각 직전(before)·직후(after) 항목.
+          let before = null, after = null;
+          if (Array.isArray(c.assignmentHistory)) {
+            const history = c.assignmentHistory
+              .map(row => ({ at: Date.parse(row?.at || ''), assigneeId: row?.assigneeId || '', fromAssigneeId: row?.fromAssigneeId || '' }))
+              .filter(row => Number.isFinite(row.at))
+              .sort((x, y) => x.at - y.at);
+            const prior = history.filter(row => row.at <= t);
+            before = prior.length ? prior[prior.length - 1] : null;
+            after = history.find(row => row.at > t) || null;
+          }
+          const updatedMs = Date.parse(c.updatedAt || '');
+          const modifiedAfterAction = Number.isFinite(updatedMs) && updatedMs > t;
+          // 우선순위 1) 대리 기간 중의 행동은 그 구간 보유자로 확정한다. 단, 위임 도중 더 늦게 일어난 명시적 재배정이 있으면 그것을 따른다.
+          if (covering.length) {
+            if (before && before.at > covering[0].start) return before.assigneeId || '';
+            return covering[0].holder || '';
+          }
+          // 우선순위 2) 명시적 재배정 이력으로 확정한다(검수 R5 GA3·GA7).
+          if (Array.isArray(c.assignmentHistory)) {
+            if (before && (!ended || before.at >= ended.end)) return before.assigneeId || '';
+            // 직전 이력이 없거나 그 뒤 위임이 끝났어도, 행동과 다음 재배정 사이에 위임 시작·종료가 끼지 않았다면
+            // 그 재배정 직전 담당자(fromAssigneeId)가 행동 당시 담당자다.
+            if (after && after.fromAssigneeId
+              && !segments.some(seg => (t < seg.start && seg.start < after.at) || (t < seg.end && seg.end < after.at))) {
+              return after.fromAssigneeId;
+            }
+            if (before && ended?.status === 'restored' && ended.end > before.at) {
+              return c.assigneeId === ended.rootOwnerId && !modifiedAfterAction ? (ended.rootOwnerId || '') : '';
+            }
+          }
+          // 우선순위 3) 재배정 시각·최종 수정 시각으로 확정할 수 있을 때만 귀속하고, 추정으로 오집계하지 않는다(검수 R5 GA4·GA8·GA9).
+          const assignedMs = Date.parse(c.assignedAt || '');
+          const assignedAtValid = Number.isFinite(assignedMs);
+          const stableAfterAction = Number.isFinite(updatedMs) && updatedMs <= t;
+          if (!segments.length) {
+            // 배정 시각·수정 시각이 모두 행동 이전으로 확인될 때만 지금 담당자로 확정한다. 그 밖(구형 미확정 상담)은 자동 집계에서 뺀다.
+            return assignedAtValid && assignedMs <= t && stableAfterAction ? (c.assigneeId || '') : '';
+          }
+          const earliest = [...segments].sort((x, y) => x.start - y.start)[0];
+          if (t < earliest.start) {
+            if (assignedAtValid && assignedMs > t) return '';
+            return earliest.rootOwnerId || '';
+          }
+          if (ended) {
+            // 원복 뒤 배정되고 그 뒤 행동, 이후 변동 없음 → 지금 담당자로 확정.
+            if (assignedAtValid && assignedMs >= ended.end) {
+              return assignedMs <= t && stableAfterAction ? (c.assigneeId || '') : '';
+            }
+            // 배정 시각이 없거나 위임 종료 전의 옛 배정 시각이면, 원복 뒤 변동 없이 원래 소유자로 남은 경우만 확정한다.
+            return ended.status === 'restored' && c.assigneeId === ended.rootOwnerId && !modifiedAfterAction ? (ended.rootOwnerId || '') : '';
+          }
+          return '';
+        };
         for (const c of pathCases.list(user).items || []) {
-          const isMine = c.assigneeId === user.id || c.lastReplyBy === user.id;
+          const replier = personId(c.lastReplyBy), closer = personId(c.closedBy);
           const doneAt = c.status === 'answered' ? (c.answeredAt || c.lastReplyAt || '') : (c.closedAt || '');
+          const isMine = c.status === 'answered'
+            ? (replier ? replier === user.id : holderAt(c, c.lastReplyAt || c.answeredAt) === user.id)
+            : (closer ? closer === user.id : holderAt(c, c.closedAt || c.updatedAt) === user.id);
           if (['answered', 'closed'].includes(c.status) && isMine && isToday(doneAt)) {
             doneItems.push({ kind: 'path', title: c.wants || '유학 정착 상담', detail: c.status === 'answered' ? '학생 답장 완료' : '상담 종료', href: '/?tab=crm&section=path&caseId=' + encodeURIComponent(c.id) });
           }
@@ -1367,7 +1690,8 @@ export function createWorkspaceOpsService({
         cards.push({
           id: 'rsi',
           title: '시스템 건강 및 제안',
-          status: proposals.length ? 'warn' : 'ok',
+          // 아직 한 번도 받지 못한 판은 정상으로 세지 않는다(검수 GE9).
+          status: !rsi?.receivedAt ? 'off' : proposals.length ? 'warn' : 'ok',
           metricLabel: '승인 대기',
           metricValue: proposals.length,
           subText: rsi?.receivedAt ? '최신 판 수신됨' : '아직 수신된 판 없음',

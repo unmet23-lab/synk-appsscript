@@ -44,7 +44,7 @@ const link=value=>{if(!value)return '';let url;try{url=new URL(clean(value,2000,
 export function clientFollowUpToday(value){const at=Date.parse(value);if(!Number.isFinite(at))throw fail('서버 시계를 읽지 못했어요. 잠시 뒤 다시 해 주세요.',500);return new Date(at+9*3600000).toISOString().slice(0,10);}
 
 // localeOf(row): 프로젝트 소통 언어(pulse-locale.mjs). 영어 프로젝트의 최종본은 사용 안내의 영어를 함께 받아야 올린다(다국어 판 2).
-export function createClientProjectsService({store,clock=()=>new Date().toISOString(),localeOf=()=>'ko'}){
+export function createClientProjectsService({store,clock=()=>new Date().toISOString(),localeOf=()=>'ko',onStored=null}){
   const canAssign=user=>Boolean(user?.active&&user.role!=='viewer'&&hasWorkspaceFeature(user,'clients'));
   const devices=createPulseDeviceService({store,clock});
   const changeListeners=new Set();
@@ -96,9 +96,21 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     return false;
   }
   function append(row,action,actor){return {...row,revision:row.revision+1,updatedAt:clock(),history:[...row.history,{id:randomUUID(),action,actor,at:clock()}].slice(-300)};}
+  // GA1: 트랜잭션 안에서 저장한 프로젝트는 커밋(또는 롤백) 직후 지금 저장된 행으로 고객 연결 훅을 다시 부른다
+  const storedInTx=new Set();
+  function flushStored(){
+    if(typeof onStored!=='function'||store.db?.isTransaction===true)return;
+    for(const id of [...storedInTx]){storedInTx.delete(id);let row;try{row=store.get('clientProjects',id);}catch{continue;}if(row){try{onStored(row,null);}catch{}}}
+  }
+  // GA7(R3): 이 서비스가 직접 연 트랜잭션(tx) 깊이. 바깥(외부) store.transaction 안에서 저장한 행은 storedInTx에 담지 않는다(다음 tx가 과거 행을 재처리하지 않게)
+  let ownTxDepth=0;
+  function tx(fn){ownTxDepth++;try{return store.transaction(fn);}finally{ownTxDepth--;if(ownTxDepth===0)flushStored();}}
   function storeRow(row){
     const previous=store.get('clientProjects',row.id),updated=appendClientNotificationEvents(previous,row),writeMarker=updated.history?.at(-1)?.id;
     store.put('clientProjects',updated.id,updated);
+    // 통합 고객관리(crm-hub) 고객 연결 훅(선택적 동기 훅). 트랜잭션 밖이면 바로 맞춘다. 트랜잭션 안이면 훅이 은퇴 해제(엔티티 없음)만 SAVEPOINT 안에서 즉시 하고
+    // 일반 저장은 건너뛴다 — 한 트랜잭션에 여러 프로젝트를 묶어 저장할 때 첫 행만 보고 조기 병합하지 않게(GA1). 이 서비스가 연 트랜잭션은 커밋 직후 tx()가 다시 부른다.
+    if(typeof onStored==='function'){try{onStored(updated,previous);}catch{}if(store.db?.isTransaction===true){if(ownTxDepth>0)storedInTx.add(updated.id);else queueMicrotask(()=>{if(store.db?.isTransaction===true)return;let row;try{row=store.get('clientProjects',updated.id);}catch{return;}if(row){try{onStored(row,null);}catch{}}});}}
     const userIds=[...new Set([previous?.ownerId,previous?.reviewerId,updated.ownerId,updated.reviewerId].filter(Boolean))];
     // Defer until an enclosing synchronous transaction has committed. A rolled
     // back import must never announce a state that was not durably written.
@@ -145,7 +157,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     if(previous)bumpCrmRevIfContactChanged(store,previous,row,at);
     return storeRow(row);
   }
-  function save(user,input,id=null){return store.transaction(()=>saveWithin(user,input,id));}
+  function save(user,input,id=null){return store.db?.isTransaction===true?saveWithin(user,input,id):tx(()=>saveWithin(user,input,id));}
   // 공개 의뢰서를 보냈을 때 서버가 스스로 만드는 프로젝트(2026-11-04). 직원 계정 없이 도는 유일한 생성 길이라 입력은 pulse-requests.mjs에서 검사한 값만 받는다.
   // 담당자는 설정값(pulseRequestSettings), 없으면 가장 먼저 만든 활성 관리자다. 담당자가 있어야 새 의뢰 알림이 간다.
   // 설정에 담당자가 없으면 회사 주인, 주인도 맡을 수 없으면 가장 먼저 만든 활성 관리자다(관리자 직접부여 설계 4절).
@@ -170,7 +182,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   const RETIRE_SIDE=['clientRights','clientMaterialUsage'];
   const withoutPersonaName=list=>(Array.isArray(list)?list:[]).map(entry=>entry&&typeof entry==='object'&&'personaName' in entry?(({personaName,...rest})=>rest)(entry):entry);
   // retireRequestWithin은 부르는 쪽 트랜잭션 안에서(의뢰 기록 쓸기가 다시 판정한 같은 트랜잭션 — 저장소 트랜잭션은 겹쳐 열 수 없다), retireRequest는 혼자 부를 때.
-  function retireRequest(id,studio){return store.transaction(()=>retireRequestWithin(id,studio));}
+  function retireRequest(id,studio){return tx(()=>retireRequestWithin(id,studio));}
   function retireRequestWithin(id,studio){
     const row=store.get('clientProjects',id);if(!row)return [];
     const persona=new Set(PERSONA_MEDIA_KINDS.flatMap(kind=>store.all(kind).flatMap(doc=>personaMediaOf(kind,doc))));
@@ -208,7 +220,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     return pending;
   }
   // 지운 의뢰의 파일을 다 지운 뒤(pulse-requests finishRetire) 남은 이름 목록을 비운다 — 시스템 쓰기라 updatedAt을 옮기지 않는다.
-  function settleRetire(id,left){return store.transaction(()=>{const row=store.get('clientProjects',id);if(!row||!Array.isArray(row.retirePendingUnlink))return;const {retirePendingUnlink,...rest}=row;store.put('clientProjects',id,left.length?{...rest,retirePendingUnlink:left}:rest);});}
+  function settleRetire(id,left){return tx(()=>{const row=store.get('clientProjects',id);if(!row||!Array.isArray(row.retirePendingUnlink))return;const {retirePendingUnlink,...rest}=row;store.put('clientProjects',id,left.length?{...rest,retirePendingUnlink:left}:rest);});}
   // 의뢰 기록 지우기 예고(판 4 설계 11-7): 예고 기록은 프로젝트에(requestRetentionNotice), 담당자 · 검토자에게는 알림 한 줄(기록의 시스템 줄 — client-notifications가
   // request_retention_notice로 싣는다, 보관한 프로젝트에서도). 시스템 쓰기라 updatedAt을 옮기지 않는다(옮기면 예고가 곧바로 풀린다).
   function noticeRequestRetention(id,{at,deleteAt}){
@@ -218,35 +230,35 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   }
   function latestPreview(row){return row.versions.filter(v=>v.kind==='preview').at(-1);}
   function sceneRequests(user,id,input){
-    object(input);return store.transaction(()=>{
+    object(input);return tx(()=>{
       user=current(user,true);const row=project(user,id);revision(row,input);
       const sceneRequestWorkflows=applySceneRequestAction(row,input,{...sceneRequestContext(row,user),actor:user.id,at:clock()}),events={start:'장면 고치기 시작',submit:'고친 장면 제출',accept:'고친 장면 검토 통과',request_changes:'고친 장면 더 고치기',reopen:'장면 요청 다시 열기'};
       storeRow({...append(row,events[input.action],user.id),sceneRequestWorkflows});return {project:staffView(store.get('clientProjects',id),user)};
     });
   }
   function schedule(user,id,input){
-    object(input);return store.transaction(()=>{
+    object(input);return tx(()=>{
       user=current(user,true);const row=project(user,id,true);revision(row,input);
       const schedulePlan=applyClientScheduleAction(row,input,{actor:user.id,at:clock()});
       storeRow({...append(row,'일정 목표일 바꿈',user.id),schedulePlan});return {project:staffView(store.get('clientProjects',id),user)};
     });
   }
   function changes(user,id,input){
-    object(input);return store.transaction(()=>{
+    object(input);return tx(()=>{
       user=current(user,true);const row=project(user,id,true);revision(row,input);
       const changeControl=applyClientChangesAction(row,input,{actor:user.id,at:clock()}),events={capture:'바뀐 것 기준 잡음',review:'바뀐 것 다시 봄',reset:'바뀐 것 다시 보기 취소',advance:'바뀐 것 새 기준',set_enabled:'바뀐 것 보기 켜고 끔'};
       storeRow({...append(row,events[input.action],user.id),changeControl});return {project:staffView(store.get('clientProjects',id),user)};
     });
   }
   function kickoff(user,id,input){
-    object(input);return store.transaction(()=>{
+    object(input);return tx(()=>{
       user=current(user,true);const row=project(user,id,true);revision(row,input);
       const kickoffPlan=applyClientKickoffAction(row,input,{actor:user.id,at:clock()}),events={configure:'필요한 자료 목록 바꿈',link:'받은 자료 연결',review:'자료 쓸 수 있음 표시',waive:'자료 뺌',reset:'자료 표시 지움'};
       storeRow({...append(row,events[input.action],user.id),kickoffPlan});return {project:staffView(store.get('clientProjects',id),user)};
     });
   }
   function submitKickoffSource(raw,csrf,input){
-    object(input);return store.transaction(()=>{
+    object(input);return tx(()=>{
       const {auth,row}=session(raw);if(typeof csrf!=='string'||csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);revision(row,input);
       const kickoffPlan=applyClientKickoffAction(row,input,{actor:'customer',at:clock(),customer:true}),updated={...append(row,'고객이 자료 연결','customer'),kickoffPlan};storeRow(updated);return {project:customerView(updated)};
     });
@@ -254,7 +266,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   function closeout(user,id,input){
     object(input);const fields=input.action==='set_reminder'?['action','revision','deliveryKey','remindAfterDays']:input.action==='close'?['action','revision','deliveryKey','confirmed']:null;
     if(!fields||Object.keys(input).some(key=>!fields.includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
-    return store.transaction(()=>{
+    return tx(()=>{
       user=current(user,true);const row=project(user,id,true);revision(row,input);const report=buildClientCloseout(row,{now:clock()});
       if(input.deliveryKey!==report.deliveryKey)throw fail('납품 파일이 바뀌었어요. 새로 불러와 주세요.',409);
       let updated;
@@ -277,7 +289,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   function submitDeliveryReview(raw,csrf,input){
     object(input);if(Object.keys(input).some(key=>!['action','revision','deliveryKey','expectedReviewUpdatedAt','beforeWorry','helpfulPoint','changeAfter','consent','displayName'].includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
     if(input.expectedReviewUpdatedAt!==undefined&&typeof input.expectedReviewUpdatedAt!=='string')throw fail('입력 내용을 다시 봐 주세요.');
-    return store.transaction(()=>{
+    return tx(()=>{
       const {auth,row}=session(raw);if(typeof csrf!=='string'||csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);
       if(input.expectedReviewUpdatedAt===undefined){if(input.revision===undefined)throw fail('입력 내용을 다시 봐 주세요.');revision(row,input);}
       // 새 후기는 지금 묶음을 수령 확인한 뒤에만 남긴다. 이미 남긴 후기는 묶음이 바뀌어도(최종본 추가 · 후속 시안) 그 묶음 열쇠와 수정 시각으로 고치거나 동의를 거둘 수 있다(v2-r2 GA7).
@@ -309,7 +321,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   function confirmDelivery(raw,csrf,input){
     object(input);if(Object.keys(input).some(key=>!['action','revision','deliveryKey','confirmed','portfolioConsent'].includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
     const portfolio=portfolioValue(input.portfolioConsent);
-    return store.transaction(()=>{
+    return tx(()=>{
       const {auth,row}=session(raw);if(csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);
       if(input.confirmed!==true)throw fail('파일과 사용 안내를 보신 뒤에 받았다고 눌러 주세요.');
       const identity=clientDeliveryIdentity(row);
@@ -329,7 +341,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     object(input);if(Object.keys(input).some(key=>!['action','value','deliveryKey','revision'].includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
     if(input.value===undefined)throw fail('작품 소개 동의를 다시 골라 주세요.');
     const value=portfolioValue(input.value);
-    return store.transaction(()=>{
+    return tx(()=>{
       const {auth,row}=session(raw);if(csrf!==auth.body.csrf)throw fail('고객 화면을 새로 열어 주세요.',403);
       /* GA1(v4): 화면이 본 판 번호를 꼭 보낸다 — 그 뒤에 저장된 고름(예: 거절)을 오래된 중복 요청이 덮지 못한다. */ if(!Number.isInteger(input.revision))throw fail('화면 정보를 다시 불러온 뒤 골라 주세요.',400);if(input.revision!==row.revision)throw fail('작품 소개 고름이 그 사이 바뀌었어요. 화면을 새로 보고 다시 골라 주세요.',409);
       const deliveryKey=clientDeliveryIdentity(row).deliveryKey;
@@ -342,7 +354,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     object(input);if(Object.keys(input).some(key=>!['revision','note','disposition','nextContactDate'].includes(key)))throw fail('입력 내용을 다시 봐 주세요.');
     const note=clean(input.note,3000,'연락 결과',true),disposition=input.disposition;
     if(!['schedule','done'].includes(disposition))throw fail('다음 연락일을 잡을지, 여기서 끝낼지 골라 주세요.');
-    return store.transaction(()=>{
+    return tx(()=>{
       user=current(user,true);const row=project(user,id,true);revision(row,input);
       if(!row.nextContactDate)throw fail('잡힌 연락이 없어요. 프로젝트 기록에서 다음 연락일을 먼저 정해 주세요.',409);
       const previousContactDate=date(row.nextContactDate),at=clock(),today=clientFollowUpToday(at),history=row.followUpHistory||[];
@@ -440,13 +452,13 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   function mediaFor(user,mediaId){user=current(user);const row=store.all('clientProjects').find(p=>p.versions.some(v=>v.media?.id===mediaId));if(!row||!allowed(user,row))throw fail('파일을 찾지 못했어요.',404);return row.versions.find(v=>v.media?.id===mediaId).media;}
   function customerMedia(raw,mediaId){const {row}=session(raw);const media=row.versions.find(v=>v.media?.id===mediaId)?.media;if(!media)throw fail('파일을 찾지 못했어요.',404);return media;}
   function findImportedReceipt(user,receiptId){user=current(user,true);if(user.role!=='admin')throw fail('접수 가져오기는 관리자만 할 수 있어요.',403);const existing=store.all('clientProjects').find(p=>p.receiptId===receiptId);return existing?{project:staffView(existing),existing:true}:null;}
-  function importReceipt(user,receipt){user=current(user,true);if(user.role!=='admin')throw fail('접수 가져오기는 관리자만 할 수 있어요.',403);return store.transaction(()=>{const existing=findImportedReceipt(user,receipt.id);if(existing)return existing;const result=saveWithin(user,{title:(receipt.subject||'PULSE 접수').slice(0,160),customerName:(receipt.contact||'고객 확인 필요').slice(0,100),contact:(receipt.responseContact||'').slice(0,300),summary:receipt.message||'',terms:'',nextStep:'접수 내용을 보고 일정과 범위를 고객과 정해요.',internalNotes:'고객이 쓴 접수 내용이에요. 일정과 요청은 아직 합의 전이에요.',dueDate:'',nextContactDate:'',stage:'received'});const row=store.get('clientProjects',result.project.id);row.receiptId=receipt.id;row.intake={receivedAt:receipt.receivedAt,requestedDeadline:receipt.deadline||'',notes:receipt.notes||'',reportText:receipt.reportText||'',files:receipt.files||[],source:'verified-local-intake'};return storeRow(row);});}
+  function importReceipt(user,receipt){user=current(user,true);if(user.role!=='admin')throw fail('접수 가져오기는 관리자만 할 수 있어요.',403);return tx(()=>{const existing=findImportedReceipt(user,receipt.id);if(existing)return existing;const result=saveWithin(user,{title:(receipt.subject||'PULSE 접수').slice(0,160),customerName:(receipt.contact||'고객 확인 필요').slice(0,100),contact:(receipt.responseContact||'').slice(0,300),summary:receipt.message||'',terms:'',nextStep:'접수 내용을 보고 일정과 범위를 고객과 정해요.',internalNotes:'고객이 쓴 접수 내용이에요. 일정과 요청은 아직 합의 전이에요.',dueDate:'',nextContactDate:'',stage:'received'});const row=store.get('clientProjects',result.project.id);row.receiptId=receipt.id;row.intake={receivedAt:receipt.receivedAt,requestedDeadline:receipt.deadline||'',notes:receipt.notes||'',reportText:receipt.reportText||'',files:receipt.files||[],source:'verified-local-intake'};return storeRow(row);});}
   // 서버 안에서만 부른다(HTTP 경로 없음): 자동 안내가 고객 화면과 같은 사실만 읽게 고객용 보기를 그대로 준다.
   // 고객 후기(비공개 포함)는 자동 문의 답변 사실에 싣지 않는다(12-05 검수 GA1 이중 방어).
   function customerSnapshot(id){const row=store.get('clientProjects',id);if(!row)throw fail('그 프로젝트를 찾지 못했어요.',404);const view=customerView(row);if(view.closeout&&typeof view.closeout==='object'){const {review:_review,earlierReviews:_earlier,...closeout}=view.closeout;view.closeout=closeout;}return view;}
   // 고객 문의(support) 하나에 자동 안내 한 개를 붙인다. 문의는 미해결로 두고(담당자 할 일에 그대로 남음), 담당자가 그사이 답했거나
   // 같은 문의에 자동 안내가 이미 있거나 보관·처리된 문의면 쓰지 않는다.
-  function postAutoReply(id,input={}){return store.transaction(()=>{
+  function postAutoReply(id,input={}){return tx(()=>{
     const row=store.get('clientProjects',id);if(!row||row.stage==='archived')return {posted:false,reason:'project'};
     const index=row.messages.findIndex(m=>m.id===input.messageId),target=row.messages[index];
     if(!target||target.author!=='customer'||target.action!=='support'||target.resolved)return {posted:false,reason:'target'};

@@ -11,8 +11,11 @@ const opsResearchState = {
   summary: null,
   summaryLoading: false,
   summaryError: '',
+  summaryAt: 0,
   request: 0,
 };
+// 한눈에 화면에 다시 들어왔을 때 이 시간보다 오래된 요약은 새로 읽는다(검수 GC11).
+const OPSR_SUMMARY_STALE_MS = 30000;
 
 function opsrIdentity() {
   return typeof state !== 'undefined' && state.user ? `${state.user.id}:${state.user.role || ''}` : '';
@@ -34,6 +37,7 @@ function opsrSyncIdentity() {
       summary: null,
       summaryLoading: false,
       summaryError: '',
+      summaryAt: 0,
       request: opsResearchState.request + 1,
     });
   }
@@ -124,6 +128,7 @@ async function opsrLoadSummary({ force = false } = {}) {
     if (req !== opsResearchState.request || opsResearchState.identity !== id) return;
     opsResearchState.summary = data;
     opsResearchState.summaryError = '';
+    opsResearchState.summaryAt = Date.now();
   } catch (error) {
     if (error?.code === 'SESSION_CHANGED') return;
     if (opsResearchState.identity === id) opsResearchState.summaryError = error.message || '운영 현황을 불러오지 못했어요.';
@@ -144,6 +149,8 @@ function opsrEnsureOps() {
   if (changed) render();
   if (opsResearchState.opsSection === 'overview' && !opsResearchState.summary && !opsResearchState.summaryLoading && !opsResearchState.summaryError) {
     void opsrLoadSummary();
+  } else if (opsResearchState.opsSection === 'overview' && opsResearchState.summary && !opsResearchState.summaryLoading && !opsResearchState.summaryError && Date.now() - (opsResearchState.summaryAt || 0) >= OPSR_SUMMARY_STALE_MS) {
+    void opsrLoadSummary({ force: true });
   }
   if (opsResearchState.opsSection === 'automation' && typeof automationHealthEnsure === 'function') {
     automationHealthEnsure();
@@ -211,7 +218,9 @@ function opsrOpsOverviewHtml() {
             const targetSec = allowed.includes(a.section) ? a.section : 'automation';
             return `<li class="opsr-alert-row"><div class="opsr-alert-main"><strong>${escape(a.title)}</strong>${a.detail ? `<p>${escape(a.detail)}</p>` : ''}</div><button type="button" class="btn small" data-opsr-ops="${escape(targetSec)}">자세히 보기</button></li>`;
           }).join('')}</ul>`
-        : '<p class="muted">모든 자동화, 워크플로우, 시스템 건강 항목이 안정적으로 돌고 있어요.</p>'}
+        : (data.cards || []).some(card => card?.status === 'off')
+          ? `<p class="muted" role="status">아직 상태 기록이 들어오지 않은 영역(${escape((data.cards || []).filter(card => card?.status === 'off').map(card => card.title).join(', '))})이 있어요. 첫 기록이 들어오면 여기서 바로 보여 드릴게요.</p>`
+          : '<p class="muted">모든 자동화, 워크플로우, 시스템 건강 항목이 안정적으로 돌고 있어요.</p>'}
     </section>`;
 }
 
@@ -312,7 +321,7 @@ document.addEventListener('click', event => {
   if (target.dataset.opsrAction === 'reload-ops') {
     const sec = opsResearchState.opsSection;
     if (sec === 'overview') void opsrLoadSummary({ force: true });
-    else if (sec === 'automation' && typeof automationHealthLoad === 'function') void automationHealthLoad({ force: true });
+    else if (sec === 'automation' && typeof ahLoad === 'function') void ahLoad({ force: true });
     else if (sec === 'workflows' && typeof workflowBoardLoad === 'function') void workflowBoardLoad();
     else if (sec === 'rsi' && typeof rsiHealthLoad === 'function') void rsiHealthLoad();
     else void opsrLoadSummary({ force: true });

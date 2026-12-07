@@ -4,11 +4,13 @@ import { hasWorkspaceFeature } from './workspace-access.mjs';
 // 통합 고객관리(CRM Hub · 2026-12-07):
 // - 이메일 · SYNK ID · 프로젝트 기준으로 한 사람 360도 고객 카드(사장님 사다리 / 학생 여정)와 타임라인을 묶는다.
 // - 권한 경계를 엄격히 지킨다: 홈페이지 문의는 관리자, PULSE 프로젝트는 clients 권한 범위, PATH 상담은 pathCases.list(user)가 허용한 범위만 읽는다.
-// - 모든 저장은 기존 documents 테이블의 새 kind(crmCustomerProfiles, crmInquiryMeta, crmReminderDismissals, crmProjectPerformanceShares)를 쓰며 SQL 스키마를 바꾸지 않는다.
+// - 모든 저장은 기존 documents 테이블의 새 kind(crmCustomerProfiles, crmEntityLinks, crmIdentityIndex, crmInquiryMeta, crmReminderDismissals, crmProjectPerformanceShares)를 쓰며 SQL 스키마를 바꾸지 않는다.
+// - 고객 1차 키는 불변 crm:<uuid>다(운영 최초 스키마). email: · synk: · proj: · inq: 키는 읽기 조회로만 받고, 쓰기는 crm:<uuid>만 받는다.
 
 export const CRM_KINDS = Object.freeze({
   profiles: 'crmCustomerProfiles',
-  projectLinks: 'crmProjectProfileLinks',
+  entityLinks: 'crmEntityLinks',
+  identityIndex: 'crmIdentityIndex',
   inquiryMeta: 'crmInquiryMeta',
   reminderDismissals: 'crmReminderDismissals',
   performanceShares: 'crmProjectPerformanceShares',
@@ -19,12 +21,19 @@ const DAY_MS = 86400000;
 const CTRL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const SINGLE_LINE_BLOCKED = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
 const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+// 메모 저장의 태그 목록: 이미 보이는 태그는 개수 제한 없이 그대로 다시 보낼 수 있고(무손실 · 사전 절단 없음), 새로 더하는 태그만 한 번에 20개까지
+const TAG_NEW_LIMIT = 20;
 const HEX_COLOR_RE = /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i;
-const CUSTOMER_KEY_RE = /^(?:email:[a-f0-9]{24}|synk:[a-z0-9-]{8,64}|proj:[a-f0-9-]{36}|inq:[a-z0-9_-]{4,80}|name:[a-f0-9]{24})$/i;
+const CRM_UUID_SRC = 'crm:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const CRM_ID_RE = new RegExp('^' + CRM_UUID_SRC + '$');
+const CUSTOMER_KEY_RE = new RegExp('^(?:' + CRM_UUID_SRC + '|email:[a-f0-9]{24}|synk:[a-z0-9-]{8,64}|proj:[a-f0-9-]{36}|inq:[a-z0-9_-]{4,80}|name:[a-f0-9]{24})$', 'i');
 
 const fail = (message, status = 400, code = 'CRM_ERROR') => Object.assign(new Error(message), { status, code });
 const sha256 = value => createHash('sha256').update(String(value ?? '')).digest('hex');
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+// GA5: 태그 이름이 toString · constructor · valueOf · __proto__여도 프로토타입 속성을 메타로 오인하지 않게 자기 속성만 읽고, 태그 키 맵은 프로토타입 없는 객체로 만든다
+const ownMeta = (obj, key) => (obj && typeof obj === 'object' && Object.hasOwn(obj, key) ? obj[key] : undefined);
+const tagMap = (src = null) => Object.assign(Object.create(null), src && typeof src === 'object' ? src : {});
 const kstDay = iso => {
   const ms = Date.parse(iso);
   return Number.isFinite(ms) ? new Date(ms + 9 * HOUR_MS).toISOString().slice(0, 10) : '';
@@ -248,8 +257,10 @@ export function createCrmHubService({
   }
 
   function canReadTag(user, tag, tagScopes, visibleIds = null) {
+    const meta = ownMeta(tagScopes, tag) || null;
+    // 모든 참조가 분리되어 복원 대기 중인 휴면 태그(scopes: [])는 재병합 전까지 관리자 포함 화면에서 숨긴다
+    if (meta && Array.isArray(meta.scopes) && meta.scopes.length === 0) return false;
     if (user.role === 'admin') return true;
-    const meta = tagScopes && typeof tagScopes === 'object' ? tagScopes[tag] : null;
     if (!meta) return true;
     return canReadScoped(user, meta.scopes, meta.refs, visibleIds);
   }
@@ -274,103 +285,1042 @@ export function createCrmHubService({
     };
   }
 
-  function projectKeyOf(proj) {
-    if (!proj) return '';
-    const reqEmail = extractEmail(proj.contact || proj.studio?.request?.contact?.email || proj.studio?.request?.answers?.email || '');
-    return customerKeyFor({ email: reqEmail, projectId: proj.id, name: proj.customerName });
+  // 저장 참조는 스코프에 결속한다('clients'가 없으면 projects, 'path'가 없으면 pathCases를 비운다)
+  function scopedRefsFor(scopes, refs) {
+    return {
+      projects: scopes.includes('clients') ? [...refs.projects] : [],
+      pathCases: scopes.includes('path') ? [...refs.pathCases] : [],
+    };
   }
 
-  function allProjectIdsForKey(canonicalKey) {
-    if (!canonicalKey) return [];
-    const ids = [];
-    for (const proj of store.all('clientProjects')) {
-      if (proj?.id && projectKeyOf(proj) === canonicalKey) ids.push(proj.id);
-    }
-    return ids;
+  // ── 불변 고객 UUID(crm:<uuid>) 식별 계층 ─────────────────────────────────────────
+  // 모든 고객 카드는 바뀌지 않는 crm:<uuid>를 1차 키로 쓴다. 프로젝트 · 문의 · PATH 상담은 crmEntityLinks로 한 고객에 1:1로 묶이고,
+  // 강한 식별자(email:<해시> · synk:<id>)는 crmIdentityIndex로 새 엔티티를 기존 고객에 붙일 때만 쓴다.
+  // 이메일이 바뀌어도 고객 UUID는 유지되고(단독), 다른 고객과 같아지면 병합 + 리디렉션 툼스톤(mergedInto), 공유 고객에서 갈라지면 분리한다.
+  // 프로필 문서에는 평문 이메일을 두지 않는다(익명화 은퇴 뒤에도 사본이 남지 않게). 이메일은 호출자가 볼 수 있는 원본 엔티티에서만 채운다.
+
+  function runAtomic(fn) {
+    if (store.db?.isTransaction === true) return fn();
+    return store.transaction(fn);
   }
 
-  // 열람자 권한 필터를 거치지 않은 전역 저장소 기준으로 키가 다른 고객(문의·다른 프로젝트·PATH 상담)에서 살아 있는지 확인
-  function isKeyGloballyActive(candidateKey, ignoreProjectIds = []) {
-    if (!candidateKey || candidateKey.startsWith('proj:')) return false;
-    const ignored = new Set(ignoreProjectIds);
-    for (const proj of store.all('clientProjects')) {
-      if (!proj || ignored.has(proj.id)) continue;
-      if (projectKeyOf(proj) === candidateKey) return true;
+  const newCustomerId = () => 'crm:' + randomUUID().toLowerCase();
+  const isCustomerId = id => typeof id === 'string' && CRM_ID_RE.test(id);
+
+  // 리디렉션 툼스톤을 끝까지 따라간다(횟수 상한 없이 순환만 막는다)
+  function resolveCustomerId(id) {
+    let cur = typeof id === 'string' ? id : '';
+    const seen = new Set();
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      const doc = store.get(CRM_KINDS.profiles, cur);
+      const next = doc && typeof doc === 'object' ? doc.mergedInto : null;
+      if (!isCustomerId(next) || next === cur) break;
+      cur = next;
     }
-    for (const row of store.all('websiteInquiries')) {
-      if (!row) continue;
-      try {
-        const data = row.payload ? store.decrypt(row.payload) : row;
-        const email = normalizeEmail(data?.email || '');
-        const k = customerKeyFor({ email, inquiryId: row.id });
-        if (k === candidateKey) return true;
-      } catch { /* 복호화 불가 테스트 행 무시 */ }
-    }
-    for (const c of store.all('pathCases')) {
-      if (!c) continue;
-      const k = customerKeyFor({ synkUserId: c.synkUserId || c.id, inquiryId: c.id });
-      if (k === candidateKey) return true;
-    }
-    return false;
+    return cur;
   }
 
-  function findUnlinkedProfileKeysForProject(projectId, currentKey) {
-    if (store.get(CRM_KINDS.projectLinks, projectId)?.profileKey === currentKey) return [];
-    const matches = [];
-    for (const raw of store.all(CRM_KINDS.profiles)) {
-      if (!raw || !raw.key || raw.key === currentKey) continue;
-      const linked = Array.isArray(raw.linkedProjectIds) && raw.linkedProjectIds.includes(projectId);
-      const referenced = Array.isArray(raw.notes) && raw.notes.some(n => Array.isArray(n?.refs?.projects) && n.refs.projects.includes(projectId));
-      if (linked || referenced) matches.push(raw.key);
+  function activeProfileRaw(id) {
+    const raw = id ? store.get(CRM_KINDS.profiles, id) : null;
+    return raw && typeof raw === 'object' && !raw.mergedInto ? raw : null;
+  }
+
+  const emailIdentity = email => (email ? 'email:' + sha256(email).slice(0, 24) : '');
+  const payloadHashOf = row => (typeof row?.payload === 'string' ? sha256(row.payload).slice(0, 16) : '');
+
+  function projectEmail(proj) {
+    if (!proj || proj.studio?.request?.retiredAt) return '';
+    return extractEmail(proj.contact || proj.studio?.request?.contact?.email || proj.studio?.request?.answers?.email || '');
+  }
+
+  function projectEntity(proj) {
+    if (!proj?.id || proj.studio?.request?.retiredAt) return null;
+    const email = projectEmail(proj);
+    return { entityKey: 'project:' + proj.id, entityType: 'project', entityId: proj.id, identKey: emailIdentity(email) };
+  }
+
+  // 원본 payload가 그대로면(해시 일치) 복호화하지 않고 마지막 식별자를 재사용한다. 복호화가 실패하면 이메일 삭제로 오판하지 않는다.
+  // decryptCache(payloadHash -> identKey): 한 번의 동기화 안에서 같은 원본을 두 번 복호화하지 않는다
+  function inquiryEntity(row, existingLink = null, decryptCache = null) {
+    if (!row?.id || row.classification?.isTest === true) return null;
+    const base = { entityKey: 'inquiry:' + row.id, entityType: 'inquiry', entityId: row.id };
+    const payloadHash = payloadHashOf(row);
+    if (payloadHash && existingLink && existingLink.payloadHash === payloadHash) {
+      return { ...base, identKey: existingLink.lastIdentityKey || '', payloadHash };
     }
-    return matches;
+    if (payloadHash && decryptCache?.has(payloadHash)) return { ...base, identKey: decryptCache.get(payloadHash), payloadHash };
+    let email = '';
+    try {
+      const data = row.payload ? store.decrypt(row.payload) : row;
+      email = normalizeEmail(data?.email || '');
+    } catch {
+      return { ...base, identKey: null, unreadable: true, payloadHash: '', email: '' };
+    }
+    const identKey = emailIdentity(email);
+    if (payloadHash && decryptCache) decryptCache.set(payloadHash, identKey);
+    return { ...base, identKey, payloadHash };
   }
 
-  function hasUnmergedProfileForProject(projectId, targetKey) {
-    const existingLink = store.get(CRM_KINDS.projectLinks, projectId);
-    if (existingLink?.profileKey && existingLink.profileKey !== targetKey) return true;
-    const projKey = 'proj:' + String(projectId || '').toLowerCase();
-    if (projKey !== targetKey && store.get(CRM_KINDS.profiles, projKey)) return true;
-    return findUnlinkedProfileKeysForProject(projectId, targetKey).length > 0;
+  function pathEntity(c) {
+    if (!c?.id) return null;
+    const synk = typeof c.synkUserId === 'string' && /^[a-z0-9-]{8,64}$/i.test(c.synkUserId.trim()) ? c.synkUserId.trim().toLowerCase() : '';
+    return { entityKey: 'path:' + c.id, entityType: 'path', entityId: c.id, identKey: synk ? 'synk:' + synk : '' };
   }
 
-  // 배포 전 기존 프로젝트-프로필 연결을 서비스 초기화 시 1회 보충(다른 미이관 프로필이 있는 프로젝트는 덮어쓰지 않음)
-  try {
-    const at = nowIso();
-    for (const proj of store.all('clientProjects')) {
-      if (!proj?.id || store.get(CRM_KINDS.projectLinks, proj.id)) continue;
-      const key = projectKeyOf(proj);
-      if (key && store.get(CRM_KINDS.profiles, key) && !hasUnmergedProfileForProject(proj.id, key)) {
-        store.put(CRM_KINDS.projectLinks, proj.id, { projectId: proj.id, profileKey: key, updatedAt: at });
+  function collectEntities(links, decryptCache = null) {
+    const entities = new Map();
+    const add = ent => { if (ent && !entities.has(ent.entityKey)) entities.set(ent.entityKey, ent); };
+    for (const proj of store.all('clientProjects')) add(projectEntity(proj));
+    for (const row of store.all('websiteInquiries')) add(inquiryEntity(row, row?.id ? links.get('inquiry:' + row.id) || null : null, decryptCache));
+    for (const c of store.all('pathCases')) add(pathEntity(c));
+    return entities;
+  }
+
+  // 휴면 링크(dormant: 테스트로 분류돼 숨겨졌지만 원본이 남은 문의)는 활성 링크 · 개수 · 색인 판정에서 완전히 뺀다
+  function loadLinks() {
+    const links = new Map(), dormantLinks = new Map();
+    for (const link of store.all(CRM_KINDS.entityLinks)) {
+      if (!link?.entityKey || !isCustomerId(link.customerId)) continue;
+      if (link.dormant === true) dormantLinks.set(link.entityKey, link);
+      else links.set(link.entityKey, link);
+    }
+    return { links, dormantLinks };
+  }
+
+  // 휴면 링크 중 원본 문의가 아예 사라진 것(삭제)은 정리 대상이다
+  const dormantGone = link => !link?.entityId || !store.get('websiteInquiries', link.entityId);
+
+  // 복호화할 수 없는 문의는 마지막으로 확인한 식별자를 그대로 쓰는 것으로 본다
+  const effectiveIdent = (ent, link) => (ent?.unreadable ? (link?.lastIdentityKey || '') : (ent?.identKey || ''));
+  const bumpCount = (map, key, delta) => {
+    if (!key) return;
+    const next = (map.get(key) || 0) + delta;
+    if (next > 0) map.set(key, next);
+    else map.delete(key);
+  };
+
+  // override: 저장 훅이 막 저장한 행으로 엔티티 하나를 바꿔 끼운다(ent가 null이면 제거)
+  function loadCtx(override = null, decryptCache = null) {
+    const { links, dormantLinks } = loadLinks();
+    const entities = collectEntities(links, decryptCache);
+    if (override) {
+      if (override.ent) entities.set(override.key, override.ent);
+      else entities.delete(override.key);
+    }
+    const customerEntityCounts = new Map();
+    // linkedIdentCounts(`${ownerId}\n${identKey}` -> 수): ownerId에 묶인 활성 엔티티 중 지금 identKey를 쓰는 수(O(1) 색인 생존 판정)
+    // ownerIdents(ownerId -> Set<identKey>): 병합 때 카운터를 O(k)로 옮기기 위한 역참조
+    const ctx = { entities, links, dormantLinks, customerEntityCounts, linkedIdentCounts: new Map(), ownerIdents: new Map() };
+    for (const [key, ent] of entities) {
+      const link = links.get(key) || null;
+      if (!link) continue;
+      const ownerId = resolveCustomerId(link.customerId);
+      bumpCount(customerEntityCounts, ownerId, 1);
+      bumpOwnerIdent(ctx, ownerId, effectiveIdent(ent, link), 1);
+    }
+    return ctx;
+  }
+
+  function bumpOwnerIdent(ctx, ownerId, identKey, delta) {
+    if (!ownerId || !identKey || !delta) return;
+    const key = ownerId + '\n' + identKey;
+    bumpCount(ctx.linkedIdentCounts, key, delta);
+    if (ctx.linkedIdentCounts.has(key)) {
+      if (!ctx.ownerIdents.has(ownerId)) ctx.ownerIdents.set(ownerId, new Set());
+      ctx.ownerIdents.get(ownerId).add(identKey);
+      return;
+    }
+    const set = ctx.ownerIdents.get(ownerId);
+    if (!set) return;
+    set.delete(identKey);
+    if (!set.size) ctx.ownerIdents.delete(ownerId);
+  }
+
+  // 병합 뒤 열람 참조 복구에 쓰는 고객별 활성 프로젝트 · PATH 상담 ID(병합 · 분리 때만 부르는 O(N) 경로)
+  function linkedIdsOf(ctx, customerIds) {
+    const ids = new Set(customerIds.filter(Boolean));
+    const out = { projects: new Set(), pathCases: new Set() };
+    for (const [key, link] of ctx.links) {
+      const ent = ctx.entities.get(key);
+      if (!ent || !ids.has(resolveCustomerId(link.customerId))) continue;
+      if (ent.entityType === 'project') out.projects.add(ent.entityId);
+      else if (ent.entityType === 'path') out.pathCases.add(ent.entityId);
+    }
+    return out;
+  }
+
+  function customerAlive(ctx, id) {
+    if (!isCustomerId(id)) return false;
+    return (ctx.customerEntityCounts.get(id) || 0) > 0 || Boolean(activeProfileRaw(id));
+  }
+
+  function indexTarget(ctx, identKey) {
+    if (!identKey) return '';
+    const idx = store.get(CRM_KINDS.identityIndex, identKey);
+    if (!idx || !isCustomerId(idx.customerId)) return '';
+    const id = resolveCustomerId(idx.customerId);
+    return customerAlive(ctx, id) ? id : '';
+  }
+
+  function putIndex(identKey, customerId, at) {
+    if (!identKey) return;
+    const prev = store.get(CRM_KINDS.identityIndex, identKey);
+    if (prev?.customerId === customerId) return;
+    store.put(CRM_KINDS.identityIndex, identKey, { identityKey: identKey, customerId, updatedAt: at });
+  }
+
+  // ownerId에 묶인 활성 엔티티가 더는 쓰지 않는 구 식별자 색인만 정리한다(O(1) 카운터 판정, 엔티티 전체 순회 없음).
+  // 미연결 엔티티는 색인을 붙잡지 못한다(삭제 · 테스트 분류된 엔티티의 구 색인이 새 고객을 가로채지 않게).
+  // 다른 살아 있는 고객을 가리키는 색인은 건드리지 않는다.
+  function dropIndexIfUnused(ctx, identKey, ownerId) {
+    if (!identKey) return;
+    const idx = store.get(CRM_KINDS.identityIndex, identKey);
+    if (!idx) return;
+    if (ownerId && (ctx.linkedIdentCounts.get(ownerId + '\n' + identKey) || 0) > 0) return;
+    const pointsTo = resolveCustomerId(idx.customerId);
+    if (ownerId && pointsTo !== ownerId && customerAlive(ctx, pointsTo)) return;
+    store.remove(CRM_KINDS.identityIndex, identKey);
+  }
+
+  function putLink(ctx, ent, customerId, at) {
+    const prev = ctx.links.get(ent.entityKey) || null;
+    const link = {
+      entityKey: ent.entityKey,
+      entityType: ent.entityType,
+      entityId: ent.entityId,
+      customerId,
+      lastIdentityKey: ent.identKey || '',
+      ...(ent.entityType === 'inquiry' ? { payloadHash: ent.payloadHash || '' } : {}),
+      updatedAt: at,
+    };
+    store.put(CRM_KINDS.entityLinks, ent.entityKey, link);
+    ctx.dormantLinks?.delete(ent.entityKey);
+    if (ctx.entities.has(ent.entityKey)) {
+      const live = ctx.entities.get(ent.entityKey);
+      if (prev) {
+        const prevOwner = resolveCustomerId(prev.customerId);
+        bumpCount(ctx.customerEntityCounts, prevOwner, -1);
+        bumpOwnerIdent(ctx, prevOwner, effectiveIdent(live, prev), -1);
+      }
+      const nextOwner = resolveCustomerId(customerId);
+      bumpCount(ctx.customerEntityCounts, nextOwner, 1);
+      bumpOwnerIdent(ctx, nextOwner, effectiveIdent(live, link), 1);
+    }
+    ctx.links.set(ent.entityKey, link);
+    return link;
+  }
+
+  // 예전 구조가 프로필에 남긴 평문 이메일 사본을 지운다(revision은 그대로: 사용자 내용 변경이 아님)
+  function scrubProfileEmail(id) {
+    const raw = activeProfileRaw(id);
+    if (!raw || !raw.email) return;
+    const { email: _email, ...rest } = raw;
+    store.put(CRM_KINDS.profiles, id, rest);
+  }
+
+  const strArray = value => (Array.isArray(value) ? value.filter(v => typeof v === 'string') : []);
+
+  const uniqStr = value => [...new Set(strArray(value))];
+
+  // 스코프 결속 참조 불변식: refs.projects는 'clients' 스코프가 있을 때만, refs.pathCases는 'path' 스코프가 있을 때만 비지 않는다.
+  // _detachedRefs.projects는 'clients' 스코프에서, _detachedRefs.pathCases는 'path' 스코프에서 떼어 낸 ID만 담는 단순 배열이다.
+  // scopes가 없는(undefined) 구 메모는 관리자 전용으로 그대로 둔다(참조는 비운다).
+  function normalizeScopedMeta(meta) {
+    const src = plain(meta) ? meta : {};
+    const scopes = Array.isArray(src.scopes) ? uniqStr(src.scopes) : undefined;
+    const hasClients = Boolean(scopes && scopes.includes('clients'));
+    const hasPath = Boolean(scopes && scopes.includes('path'));
+    const out = {
+      ...src,
+      refs: {
+        projects: hasClients ? uniqStr(src.refs?.projects) : [],
+        pathCases: hasPath ? uniqStr(src.refs?.pathCases) : [],
+      },
+    };
+    if (scopes === undefined) delete out.scopes;
+    else out.scopes = scopes;
+    const det = { projects: uniqStr(src._detachedRefs?.projects), pathCases: uniqStr(src._detachedRefs?.pathCases) };
+    if (det.projects.length || det.pathCases.length) out._detachedRefs = det;
+    else delete out._detachedRefs;
+    return out;
+  }
+
+  // 양쪽을 먼저 정규화한 뒤 스코프 · 참조 · 떼어 둔 참조를 합집합으로 합친다(양쪽 모두 스코프가 없던 구 메타는 스코프 없음 그대로 — 관리자 전용 유지)
+  function scopedMetaUnion(a, b) {
+    const na = normalizeScopedMeta(a), nb = normalizeScopedMeta(b);
+    const scopes = na.scopes === undefined && nb.scopes === undefined
+      ? undefined
+      : uniqStr([...(na.scopes || []), ...(nb.scopes || [])]);
+    const out = {
+      ...(scopes !== undefined ? { scopes } : {}),
+      refs: {
+        projects: uniqStr([...na.refs.projects, ...nb.refs.projects]),
+        pathCases: uniqStr([...na.refs.pathCases, ...nb.refs.pathCases]),
+      },
+    };
+    const det = {
+      projects: uniqStr([...(na._detachedRefs?.projects || []), ...(nb._detachedRefs?.projects || [])]),
+      pathCases: uniqStr([...(na._detachedRefs?.pathCases || []), ...(nb._detachedRefs?.pathCases || [])]),
+    };
+    if (det.projects.length || det.pathCases.length) out._detachedRefs = det;
+    return out;
+  }
+
+  // 동명 태그는 양쪽 스코프·참조를 합집합으로 보존한다(어느 한쪽이 스코프 없는 공개 태그면 공개로 유지). 병합에서는 개수를 자르지 않는다.
+  function mergeTagSets(base, donor) {
+    const tags = [...new Set([...(base.tags || []), ...(donor.tags || [])])];
+    const tagScopes = tagMap();
+    for (const t of tags) {
+      const inBase = (base.tags || []).includes(t), inDonor = (donor.tags || []).includes(t);
+      const metaBase = inBase ? ownMeta(base.tagScopes, t) || null : undefined;
+      const metaDonor = inDonor ? ownMeta(donor.tagScopes, t) || null : undefined;
+      if (inBase && inDonor) {
+        if (metaBase && metaDonor) tagScopes[t] = scopedMetaUnion(metaBase, metaDonor);
+      } else {
+        const meta = inBase ? metaBase : metaDonor;
+        if (meta) tagScopes[t] = normalizeScopedMeta(meta);
       }
     }
-  } catch { /* 초기 빈 저장소나 최소 목업 무시 */ }
-
-  function legacyProfileStillNeededByOther(lk, migratedProjectIds, allLinks) {
-    const migratedSet = new Set(migratedProjectIds);
-    const linkMap = new Map(allLinks.filter(l => l && l.projectId).map(l => [l.projectId, l.profileKey]));
-    const projectNeedsLegacy = pid => {
-      if (!pid || migratedSet.has(pid)) return false;
-      const proj = store.get('clientProjects', pid);
-      if (!proj) return false;
-      const curKey = projectKeyOf(proj);
-      return linkMap.get(pid) !== curKey;
-    };
-    if (allLinks.some(l => l && l.profileKey === lk && projectNeedsLegacy(l.projectId))) return true;
-    const lkDoc = store.get(CRM_KINDS.profiles, lk);
-    if (lkDoc && typeof lkDoc === 'object') {
-      if (Array.isArray(lkDoc.linkedProjectIds) && lkDoc.linkedProjectIds.some(projectNeedsLegacy)) return true;
-      if (Array.isArray(lkDoc.notes) && lkDoc.notes.some(n => Array.isArray(n?.refs?.projects) && n.refs.projects.some(projectNeedsLegacy))) return true;
-    }
-    return isKeyGloballyActive(lk, migratedProjectIds);
+    return { tags, tagScopes };
   }
 
-  function updateScopedTags(user, currentTags, currentTagScopes, submittedTags, scopes, refs, visibleIds) {
-    if (submittedTags === null) return { tags: [...currentTags], tagScopes: { ...(currentTagScopes || {}) } };
-    const nextTagScopes = { ...(currentTagScopes || {}) };
-    const submittedSet = new Set(submittedTags);
+  // ── 휴면 태그 코호트(dormantTagCohorts · A2/A3/GA8/GA10) ─────────────────────
+  // 모든 참조가 떨어져 활성 스코프가 0이 된 태그는 tags/tagScopes에 두지 않고 [{ tag, refs: { projects, pathCases } }]로 따로 격리한다.
+  // 그래야 같은 고객에 남은 다른 팀이 동명 태그를 새로 붙여도 떼어 둔 참조와 섞이지 않는다(내부 필드 — 응답에는 절대 싣지 않는다).
+  function normalizeTagCohorts(list) {
+    const out = [], seen = new Set();
+    for (const c of Array.isArray(list) ? list : []) {
+      if (!plain(c) || typeof c.tag !== 'string' || !c.tag) continue;
+      const refs = { projects: uniqStr(c.refs?.projects), pathCases: uniqStr(c.refs?.pathCases) };
+      if (!refs.projects.length && !refs.pathCases.length) continue;
+      const sig = JSON.stringify([c.tag, [...refs.projects].sort(), [...refs.pathCases].sort()]);
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      out.push({ tag: c.tag, refs });
+    }
+    return out;
+  }
+
+  const cohortFromDetached = (tag, det) => ({
+    tag,
+    refs: { projects: uniqStr(det?.projects), pathCases: uniqStr(det?.pathCases) },
+  });
+
+  // 코호트 참조 중 돌아온(active) ID는 열람 참조 · 스코프로, 아직 안 돌아온 ID는 _detachedRefs로 둔 태그 메타
+  function cohortMeta(refs, active = null) {
+    const matched = {
+      projects: refs.projects.filter(id => !active || active.projects.has(id)),
+      pathCases: refs.pathCases.filter(id => !active || active.pathCases.has(id)),
+    };
+    const remain = {
+      projects: refs.projects.filter(id => !matched.projects.includes(id)),
+      pathCases: refs.pathCases.filter(id => !matched.pathCases.includes(id)),
+    };
+    if (!matched.projects.length && !matched.pathCases.length) return null;
+    return {
+      scopes: [...(matched.projects.length ? ['clients'] : []), ...(matched.pathCases.length ? ['path'] : [])],
+      refs: matched,
+      ...(remain.projects.length || remain.pathCases.length ? { _detachedRefs: remain } : {}),
+    };
+  }
+
+  // 되살린 태그 메타 묶음(tags · tagScopes)에 하나를 더한다(같은 태그는 합집합)
+  function addRevivedTag(acc, tag, meta) {
+    if (Object.hasOwn(acc.tagScopes, tag)) acc.tagScopes[tag] = scopedMetaUnion(acc.tagScopes[tag], meta);
+    else {
+      acc.tags.push(tag);
+      acc.tagScopes[tag] = meta;
+    }
+  }
+
+  // 저장 프로필 문서 모양(평문 이메일은 저장하지 않는다)
+  function profileOut(key, d, at) {
+    const dormantTagCohorts = normalizeTagCohorts(d.dormantTagCohorts);
+    return {
+      schemaVersion: 2,
+      key,
+      displayName: d.displayName || '',
+      tags: Array.isArray(d.tags) ? d.tags : [],
+      tagScopes: d.tagScopes && typeof d.tagScopes === 'object' ? d.tagScopes : {},
+      notes: Array.isArray(d.notes) ? d.notes : [],
+      // 브랜드 킷 단일 정본(R3): 권한 범위별 [{ id, brandKit, scope }] 배열(개수 제한 없음). 구 brandKit · brandKitScope · brandKitAlternates는 쓰지 않는다(이중 정본 금지).
+      // 응답에는 싣지 않고 호출자 시점의 투영(visibleBrandKit)만 싣는다
+      brandKits: Array.isArray(d.brandKits) ? d.brandKits : [],
+      // 휴면 태그 코호트는 비어 있지 않을 때만 저장한다(내부 필드 — 응답 미노출)
+      ...(dormantTagCohorts.length ? { dormantTagCohorts } : {}),
+      revision: Number.isSafeInteger(d.revision) ? d.revision : 0,
+      createdAt: d.createdAt || at,
+      updatedAt: d.updatedAt || at,
+    };
+  }
+
+  const REF_FIELDS = [['projects', 'clients'], ['pathCases', 'path']];
+
+  // 분리 때 떼어 둔 참조(_detachedRefs) 중 지금 이 고객에 다시 묶인 프로젝트 · PATH 상담만 열람 참조로 되돌리고 그 스코프를 되살린다.
+  // 불변식상 _detachedRefs[field]의 ID는 모두 그 스코프를 가졌던 항목에서 떼어 낸 것이라 권한을 새로 만들어 내지 않는다.
+  function restoreDetachedMeta(meta, active) {
+    const n = normalizeScopedMeta(meta);
+    if (!n._detachedRefs) return meta;
+    // 스코프가 없는 구 메타에는 떼어 둔 참조가 생길 수 없다(생겼다면 fail-closed로 그대로 둔다)
+    if (!Array.isArray(n.scopes)) return meta;
+    const next = { ...n, scopes: [...n.scopes], refs: { projects: [...n.refs.projects], pathCases: [...n.refs.pathCases] } };
+    const remain = { projects: [], pathCases: [] };
+    let changed = false;
+    for (const [field, scope] of REF_FIELDS) {
+      for (const id of n._detachedRefs[field]) {
+        if (!active[field].has(id)) { remain[field].push(id); continue; }
+        changed = true;
+        if (!next.refs[field].includes(id)) next.refs[field].push(id);
+        if (!next.scopes.includes(scope)) next.scopes.push(scope);
+      }
+    }
+    if (!changed) return meta;
+    if (remain.projects.length || remain.pathCases.length) next._detachedRefs = remain;
+    else delete next._detachedRefs;
+    return next;
+  }
+
+  function restoreDetachedDoc(doc, active) {
+    let changed = false;
+    const notes = doc.notes.map(note => {
+      const next = restoreDetachedMeta(note, active);
+      if (next !== note) changed = true;
+      return next;
+    });
+    let tagScopes = tagMap();
+    for (const [t, meta] of Object.entries(doc.tagScopes || {})) {
+      const next = restoreDetachedMeta(meta, active);
+      if (next !== meta) changed = true;
+      tagScopes[t] = next;
+    }
+    // 휴면 태그 코호트: 참조 하나라도 돌아왔으면 코호트에서 빼서 활성 태그로 되살린다(안 돌아온 참조는 _detachedRefs로)
+    let tags = [...(doc.tags || [])];
+    const dormantTagCohorts = [];
+    const revived = { tags: [], tagScopes: tagMap() };
+    for (const cohort of normalizeTagCohorts(doc.dormantTagCohorts)) {
+      const meta = cohortMeta(cohort.refs, active);
+      if (!meta) { dormantTagCohorts.push(cohort); continue; }
+      changed = true;
+      addRevivedTag(revived, cohort.tag, meta);
+    }
+    if (revived.tags.length) {
+      const mergedTags = mergeTagSets({ tags, tagScopes }, revived);
+      tags = mergedTags.tags;
+      tagScopes = mergedTags.tagScopes;
+    }
+    // 브랜드 킷도 메모 · 태그와 같은 규칙으로 동의 · 철회 엔트리 모두 복원한다(범위 없는 구판 킷은 그대로)
+    const brandKits = (doc.brandKits || []).map(entry => {
+      if (!plain(entry?.scope)) return entry;
+      const next = restoreDetachedMeta(entry.scope, active);
+      if (next === entry.scope) return entry;
+      changed = true;
+      return { ...entry, scope: next };
+    });
+    return { changed, notes, tags, tagScopes, brandKits, dormantTagCohorts };
+  }
+
+  const metaHasDetached = meta => plain(meta) && plain(meta._detachedRefs)
+    && (strArray(meta._detachedRefs.projects).length > 0 || strArray(meta._detachedRefs.pathCases).length > 0);
+  const docHasDetached = doc => (doc.notes || []).some(metaHasDetached)
+    || Object.values(doc.tagScopes || {}).some(metaHasDetached)
+    || (doc.brandKits || []).some(e => metaHasDetached(e?.scope))
+    || normalizeTagCohorts(doc.dormantTagCohorts).length > 0;
+
+  // 이미 있는 고객에 엔티티가 합류했을 때 그 고객 문서의 떼어 둔 참조를 복구하고(자기 문서가 있을 때만),
+  // 다른 고객에 휴면으로 남은 코호트(A4/GA9)는 자기 문서 유무와 무관하게 이 고객으로 재합류시킨다
+  function restoreDetachedOn(ctx, customerId, at) {
+    if (activeProfileRaw(customerId)) {
+      const doc = readProfileDoc(customerId);
+      if (docHasDetached(doc)) {
+        const restored = restoreDetachedDoc(doc, linkedIdsOf(ctx, [customerId]));
+        // A1/GA1: 복원으로 범위가 되살아난 철회가 덮는 더 이른 동의를 즉시 다시 판정한다(복원 변화가 없어도 철회 정리로 줄면 저장)
+        const brandKits = pruneWithdrawnBrandKits(restored.brandKits);
+        if (restored.changed || brandKits.length !== restored.brandKits.length) {
+          store.put(CRM_KINDS.profiles, customerId, profileOut(customerId, {
+            ...doc,
+            notes: restored.notes,
+            tags: restored.tags,
+            tagScopes: restored.tagScopes,
+            dormantTagCohorts: restored.dormantTagCohorts,
+            brandKits,
+            revision: doc.revision + 1,
+            updatedAt: at,
+          }, at));
+          if (ctx) ctx.dormantCohortKeys = null;
+        }
+      }
+    }
+    reuniteDormantCohorts(ctx, customerId, at);
+  }
+
+  // ── 교차 프로필 휴면 코호트 재합류(R3 A4/GA9) ───────────────────────────────
+  // 공유 메모 · 태그 · 브랜드 킷의 참조 엔티티가 차례로 서로 다른 고객으로 갈라지면 원래 고객에는 scopes: [] + _detachedRefs뿐인 휴면 항목이 남는다.
+  // 떼어 둔 엔티티가 나중에 한 고객(destId)에 모두 모이면(병합 · 이동 어느 쪽이든) 그 휴면 항목을 destId로 옮기며 원래 스코프 · 참조를 되살린다.
+  // 순수 휴면 항목만 대상이다(관리자 스코프 · 살아 있는 참조가 남은 항목은 건드리지 않는다).
+  function dormantCohortOf(meta) {
+    if (!plain(meta)) return null;
+    const n = normalizeScopedMeta(meta);
+    if (!Array.isArray(n.scopes) || n.scopes.length !== 0 || n.refs.projects.length || n.refs.pathCases.length) return null;
+    const detP = n._detachedRefs?.projects || [], detC = n._detachedRefs?.pathCases || [];
+    if (detP.length + detC.length === 0) return null;
+    return { n, detP, detC };
+  }
+
+  function canReuniteDormant(meta, destIds) {
+    const d = dormantCohortOf(meta);
+    if (!d) return null;
+    if (!d.detP.every(id => destIds.projects.has(id)) || !d.detC.every(id => destIds.pathCases.has(id))) return null;
+    const { _detachedRefs: _d, ...rest } = d.n;
+    return {
+      ...rest,
+      scopes: [...(d.detP.length ? ['clients'] : []), ...(d.detC.length ? ['path'] : [])],
+      refs: { projects: [...d.detP], pathCases: [...d.detC] },
+    };
+  }
+
+  const docHasDormantCohort = doc => (doc.notes || []).some(n => Boolean(dormantCohortOf(n)))
+    || normalizeTagCohorts(doc.dormantTagCohorts).length > 0
+    || Object.values(doc.tagScopes || {}).some(m => Boolean(dormantCohortOf(m)))
+    || (doc.brandKits || []).some(e => Boolean(dormantCohortOf(e?.scope)));
+
+  // 휴면 코호트를 가진 활성 프로필 키 목록(한 동기화 ctx 안에서 캐시 — 프로필을 바꾸는 병합 · 분리 · 복원 · 재합류가 무효화한다)
+  function dormantCohortKeys(ctx) {
+    if (ctx.dormantCohortKeys) return ctx.dormantCohortKeys;
+    const keys = new Set();
+    for (const raw of store.all(CRM_KINDS.profiles)) {
+      if (!raw || typeof raw !== 'object' || raw.mergedInto || !isCustomerId(raw.key)) continue;
+      if (docHasDormantCohort(profileDocFromRaw(raw.key, raw))) keys.add(raw.key);
+    }
+    ctx.dormantCohortKeys = keys;
+    return keys;
+  }
+
+  function reuniteDormantCohorts(ctx, destId, at) {
+    if (!ctx || !isCustomerId(destId)) return;
+    const candidates = [...dormantCohortKeys(ctx)].filter(k => k !== destId);
+    if (!candidates.length) return;
+    const destIds = linkedIdsOf(ctx, [destId]);
+    if (destIds.projects.size === 0 && destIds.pathCases.size === 0) return;
+    const reunitedNotes = [], reunitedKits = [];
+    const reunited = { tags: [], tagScopes: tagMap() };
+    let wrote = false;
+    for (const key of candidates) {
+      if (!activeProfileRaw(key)) continue;
+      const other = readProfileDoc(key);
+      let moved = false;
+      const keptNotes = [];
+      for (const note of other.notes) {
+        const restored = canReuniteDormant(note, destIds);
+        if (restored) { reunitedNotes.push(restored); moved = true; } else keptNotes.push(note);
+      }
+      const keptTags = [], keptTagScopes = tagMap();
+      // 하위 호환: 구 문서의 tagScopes 안 순수 휴면(scopes: []) 태그
+      for (const t of other.tags) {
+        const meta = ownMeta(other.tagScopes, t);
+        const restored = meta ? canReuniteDormant(meta, destIds) : null;
+        if (restored) {
+          addRevivedTag(reunited, t, restored);
+          moved = true;
+          continue;
+        }
+        keptTags.push(t);
+        if (meta) keptTagScopes[t] = meta;
+      }
+      // 격리된 휴면 태그 코호트: 떼어 둔 참조가 모두 destId에 모였을 때만 활성 태그로 되살려 옮긴다
+      const keptCohorts = [];
+      for (const cohort of other.dormantTagCohorts) {
+        const all = cohort.refs.projects.every(id => destIds.projects.has(id)) && cohort.refs.pathCases.every(id => destIds.pathCases.has(id));
+        if (!all) { keptCohorts.push(cohort); continue; }
+        addRevivedTag(reunited, cohort.tag, cohortMeta(cohort.refs));
+        moved = true;
+      }
+      const keptKits = [];
+      for (const entry of other.brandKits) {
+        const restored = plain(entry.scope) ? canReuniteDormant(entry.scope, destIds) : null;
+        if (restored) { reunitedKits.push({ ...entry, scope: restored }); moved = true; } else keptKits.push(entry);
+      }
+      if (!moved) continue;
+      wrote = true;
+      store.put(CRM_KINDS.profiles, other.key, profileOut(other.key, {
+        ...other,
+        notes: keptNotes,
+        tags: keptTags,
+        tagScopes: keptTagScopes,
+        dormantTagCohorts: keptCohorts,
+        brandKits: keptKits,
+        revision: other.revision + 1,
+        updatedAt: at,
+      }, at));
+    }
+    if (wrote) ctx.dormantCohortKeys = null;
+    if (!reunitedNotes.length && !reunited.tags.length && !reunitedKits.length) return;
+    const destRaw = activeProfileRaw(destId);
+    const dest = readProfileDoc(destId);
+    const merged = mergeTagSets(dest, reunited);
+    store.put(CRM_KINDS.profiles, destId, profileOut(destId, {
+      ...dest,
+      notes: mergeNotesUnique([dest.notes, reunitedNotes]),
+      tags: merged.tags,
+      tagScopes: merged.tagScopes,
+      brandKits: reunitedKits.length ? resolveMergedBrandKits(dest, [{ brandKits: reunitedKits }]) : dest.brandKits,
+      revision: destRaw ? dest.revision + 1 : 1,
+      createdAt: dest.createdAt || at,
+      updatedAt: at,
+    }, at));
+  }
+
+  // fromId 고객을 toId로 병합하고 fromId에는 리디렉션 툼스톤을 남긴다(메모 scopes/refs, 태그 스코프, withdrawnAt 툼스톤 존중).
+  // 병합이 일어나면 내용이 늘지 않아도 revision을 올려 병합 전 revision을 든 낡은 화면의 저장을 409로 막는다.
+  function mergeCustomerInto(fromId, toId, at, ctx = null) {
+    if (!fromId || !toId || fromId === toId) return;
+    // 양쪽 모두 프로필 문서가 없어도 toId 문서를 revision 1 이상으로 남겨, 병합 전 화면의 revision: 0 저장을 409로 막는다
+    {
+      const from = readProfileDoc(fromId), to = readProfileDoc(toId);
+      const merged = mergeTagSets(to, from);
+      let notes = mergeNotesUnique([to.notes, from.notes]);
+      let tags = merged.tags;
+      let tagScopes = merged.tagScopes;
+      let brandKits = resolveMergedBrandKits(to, [from]);
+      // 양쪽 휴면 태그 코호트는 중복을 걸러 합친다
+      let dormantTagCohorts = normalizeTagCohorts([...to.dormantTagCohorts, ...from.dormantTagCohorts]);
+      if (ctx) {
+        const restored = restoreDetachedDoc({ notes, tags, tagScopes, brandKits, dormantTagCohorts }, linkedIdsOf(ctx, [toId, fromId]));
+        notes = restored.notes;
+        tags = restored.tags;
+        tagScopes = restored.tagScopes;
+        dormantTagCohorts = restored.dormantTagCohorts;
+        // A1/GA1: 복원으로 범위가 되살아난 철회가 덮는 더 이른 동의를 다시 판정한다
+        brandKits = pruneWithdrawnBrandKits(restored.brandKits);
+      }
+      // 병합 결과는 스코프 결속 불변식으로 정규화해 저장한다(예: 관리자 전용 메모 · 태그의 refs는 비운다)
+      notes = notes.map(n => (plain(n) ? normalizeScopedMeta(n) : n));
+      tagScopes = Object.assign(Object.create(null), Object.fromEntries(Object.entries(tagScopes).map(([t, meta]) => [t, plain(meta) ? normalizeScopedMeta(meta) : meta])));
+      store.put(CRM_KINDS.profiles, toId, profileOut(toId, {
+        ...to,
+        displayName: to.displayName || from.displayName || '',
+        notes,
+        tags,
+        tagScopes,
+        dormantTagCohorts,
+        brandKits,
+        revision: Math.max(to.revision, from.revision) + 1,
+        createdAt: to.createdAt || from.createdAt || at,
+        updatedAt: at,
+      }, at));
+    }
+    // 경로 압축: fromId를 가리키던 기존 툼스톤도 곧바로 toId를 가리키게 한다
+    for (const doc of store.all(CRM_KINDS.profiles)) {
+      if (doc && typeof doc.key === 'string' && doc.key !== fromId && doc.mergedInto === fromId) {
+        store.put(CRM_KINDS.profiles, doc.key, { ...doc, mergedInto: toId, updatedAt: at });
+      }
+    }
+    store.put(CRM_KINDS.profiles, fromId, { key: fromId, mergedInto: toId, updatedAt: at });
+    if (ctx) {
+      const moved = ctx.customerEntityCounts.get(fromId) || 0;
+      ctx.customerEntityCounts.delete(fromId);
+      bumpCount(ctx.customerEntityCounts, toId, moved);
+      for (const k of [...(ctx.ownerIdents.get(fromId) || [])]) {
+        const n = ctx.linkedIdentCounts.get(fromId + '\n' + k) || 0;
+        bumpOwnerIdent(ctx, fromId, k, -n);
+        bumpOwnerIdent(ctx, toId, k, n);
+      }
+      // GA6: 휴면 코호트 캐시는 통째로 비우지 않고 증분 갱신한다(fromId는 툼스톤, toId는 병합 결과로 다시 판정)
+      if (ctx.dormantCohortKeys) {
+        ctx.dormantCohortKeys.delete(fromId);
+        if (docHasDormantCohort(readProfileDoc(toId))) ctx.dormantCohortKeys.add(toId);
+        else ctx.dormantCohortKeys.delete(toId);
+      }
+      // A4/GA9: fromId 툼스톤을 쓴 뒤, 다른 고객에 휴면으로 남은 코호트가 병합 결과(toId)에 모두 모였으면 재합류시킨다
+      reuniteDormantCohorts(ctx, toId, at);
+    }
+  }
+
+  // 엔티티 종류별 참조 필드: 프로젝트는 refs.projects + 'clients', PATH 상담은 refs.pathCases + 'path'
+  const refFieldOf = ent => (ent.entityType === 'project' ? ['projects', 'clients', 'pathCases'] : ent.entityType === 'path' ? ['pathCases', 'path', 'projects'] : null);
+
+  // 이 엔티티만 참조하는 메모 · 태그 · 브랜드 킷이면 통째로 옮긴다. 원래 공유였던(떼어 둔 참조가 있는) 항목은 떼어 둔 동료가 모두 이미 목적지 고객에
+  // 모여 있을 때만(코호트 재합류, A1) 떼어 둔 참조를 되살린 사본으로 옮긴다. 그 밖에는 옮기지 않는다(떼어 둔 엔티티가 돌아오면 이 고객에서 복원돼야 한다).
+  function movesWithCohort(meta, field, otherField, entityId, destIds) {
+    const n = normalizeScopedMeta(meta);
+    const own = n.refs[field], other = n.refs[otherField];
+    const scopes = n.scopes || [];
+    if (!(own.length === 1 && own[0] === entityId && !other.length && !scopes.includes('admin'))) return { move: false };
+    if (!n._detachedRefs) return { move: true, restored: meta };
+    const det = n._detachedRefs;
+    if (det[otherField].length === 0 && det[field].every(id => Boolean(destIds?.[field]?.has(id)))) {
+      const { _detachedRefs: _d, ...rest } = n;
+      return { move: true, restored: { ...rest, refs: { ...n.refs, [field]: uniqStr([entityId, ...det[field]]) } } };
+    }
+    return { move: false };
+  }
+
+  // 마지막 참조가 빠질 때 해당 스코프까지 떼지 않으면 빈 참조가 전체 와일드카드로 열리는 누출이 생긴다.
+  // 떼어 낸 ID는 비공개 복원 메타(_detachedRefs)에만 남긴다(열람 판정은 이 메타를 보지 않는다).
+  // 정규화 뒤 참조에 없는 ID(그 스코프가 없던 관리자 전용 항목 등)는 떼지도 기록하지도 않는다(재병합 권한 승격 원천 차단).
+  function withoutEntityRef(meta, field, scope, entityId) {
+    const n = normalizeScopedMeta(meta);
+    const prevRefs = n.refs[field];
+    if (!prevRefs.includes(entityId)) return meta;
+    const nextRefs = prevRefs.filter(id => id !== entityId);
+    const nextScopes = prevRefs.length > 0 && nextRefs.length === 0 ? n.scopes.filter(sc => sc !== scope) : [...n.scopes];
+    const detached = {
+      projects: [...(n._detachedRefs?.projects || [])],
+      pathCases: [...(n._detachedRefs?.pathCases || [])],
+    };
+    if (!detached[field].includes(entityId)) detached[field].push(entityId);
+    return { ...n, scopes: nextScopes, refs: { ...n.refs, [field]: nextRefs }, _detachedRefs: detached };
+  }
+
+  // 공유 고객에서 갈라지는 프로젝트 · PATH 상담의 전용 메모·태그·브랜드 킷만 새 고객으로 옮기고, 공유 항목에서는 그 참조를 뗀다
+  function splitEntityData(currentId, destId, ent, at, ctx = null) {
+    const fields = refFieldOf(ent);
+    if (!fields || !activeProfileRaw(currentId)) return;
+    const [field, scope, otherField] = fields;
+    const entityId = ent.entityId;
+    const cur = readProfileDoc(currentId);
+    // 목적지 고객에 이미 묶인 프로젝트 · PATH 상담(이 엔티티 포함) — 코호트 재합류 판정용
+    const destIds = ctx ? linkedIdsOf(ctx, [destId]) : { projects: new Set(), pathCases: new Set() };
+    const keptNotes = [], movedNotes = [];
+    let curChanged = false;
+    for (const note of cur.notes) {
+      if (!normalizeScopedMeta(note).refs[field].includes(entityId)) { keptNotes.push(note); continue; }
+      curChanged = true;
+      const m = movesWithCohort(note, field, otherField, entityId, destIds);
+      if (m.move) movedNotes.push(m.restored);
+      else keptNotes.push(withoutEntityRef(note, field, scope, entityId));
+    }
+    const keptTags = [], movedTags = [], keptTagScopes = tagMap(), movedTagScopes = tagMap();
+    const keptDormantTagCohorts = [...cur.dormantTagCohorts];
+    for (const t of cur.tags) {
+      const meta = ownMeta(cur.tagScopes, t);
+      if (!meta || !normalizeScopedMeta(meta).refs[field].includes(entityId)) {
+        keptTags.push(t);
+        if (meta) keptTagScopes[t] = meta;
+        continue;
+      }
+      curChanged = true;
+      const m = movesWithCohort(meta, field, otherField, entityId, destIds);
+      if (m.move) {
+        movedTags.push(t);
+        movedTagScopes[t] = m.restored;
+      } else {
+        // 모든 스코프가 떨어지면 활성 태그에서 빼고, 떼어 둔 참조가 있으면 휴면 태그 코호트로 격리 보존한다
+        // (A2/A3/GA8/GA10: 같은 고객에 남은 팀이 동명 태그를 새로 붙여도 떼어 둔 참조와 섞이지 않게 — 재병합 · 재합류 때 되살린다)
+        const stripped = withoutEntityRef(meta, field, scope, entityId);
+        const hasDetached = Boolean(stripped._detachedRefs?.projects?.length || stripped._detachedRefs?.pathCases?.length);
+        if (Array.isArray(stripped.scopes) && stripped.scopes.length === 0) {
+          if (hasDetached) keptDormantTagCohorts.push(cohortFromDetached(t, stripped._detachedRefs));
+        } else {
+          keptTags.push(t);
+          keptTagScopes[t] = stripped;
+        }
+      }
+    }
+    // 브랜드 킷(R3): 동의 · 철회 엔트리 모두 메모 · 태그와 같은 규칙 — 이 엔티티 전용(또는 코호트 재합류) 엔트리는 목적지로 옮기고,
+    // 공유 엔트리는 권한 범위에서 이 엔티티 참조만 떼어 휴면으로라도 보존한다(재병합 · 재합류 때 복원). 범위 없는 구판 킷(scope: null)은 옮기지 않는다
+    const touches = sc => plain(sc) && normalizeScopedMeta(sc).refs[field].includes(entityId);
+    const keptKits = [], movedKits = [];
+    for (const entry of cur.brandKits) {
+      if (!plain(entry.scope) || !touches(entry.scope)) { keptKits.push(entry); continue; }
+      curChanged = true;
+      const m = movesWithCohort(entry.scope, field, otherField, entityId, destIds);
+      if (m.move) { movedKits.push({ ...entry, scope: m.restored }); continue; }
+      const stripped = withoutEntityRef(entry.scope, field, scope, entityId);
+      const hasDetached = Boolean(stripped._detachedRefs?.projects?.length || stripped._detachedRefs?.pathCases?.length);
+      if (!Array.isArray(stripped.scopes) || stripped.scopes.length > 0 || hasDetached) keptKits.push({ ...entry, scope: stripped });
+    }
+    if (!curChanged) return;
+    store.put(CRM_KINDS.profiles, currentId, profileOut(currentId, {
+      ...cur,
+      notes: keptNotes,
+      tags: keptTags,
+      tagScopes: keptTagScopes,
+      dormantTagCohorts: keptDormantTagCohorts,
+      brandKits: keptKits,
+      revision: cur.revision + 1,
+      updatedAt: at,
+    }, at));
+    if (ctx) ctx.dormantCohortKeys = null;
+    if (!movedNotes.length && !movedTags.length && !movedKits.length) return;
+    const destRaw = activeProfileRaw(destId);
+    const dest = readProfileDoc(destId);
+    const { tags, tagScopes } = mergeTagSets(dest, { tags: movedTags, tagScopes: movedTagScopes });
+    store.put(CRM_KINDS.profiles, destId, profileOut(destId, {
+      ...dest,
+      notes: mergeNotesUnique([dest.notes, movedNotes]),
+      tags,
+      tagScopes,
+      brandKits: movedKits.length ? resolveMergedBrandKits(dest, [{ brandKits: movedKits }]) : dest.brandKits,
+      revision: destRaw ? dest.revision + 1 : 1,
+      createdAt: dest.createdAt || at,
+      updatedAt: at,
+    }, at));
+  }
+
+  // dropIndex: false면 색인 정리는 호출자가 전체 상태를 본 뒤 staleIndexKeys로 한 번에 한다(조기 삭제 금지)
+  function unlinkEntity(ctx, entityKey, link, { dropIndex = true } = {}) {
+    // GA5: 원본이 남아 있는 문의(테스트로 분류돼 숨김)는 링크를 지우지 않고 휴면으로 남긴다 — 테스트 분류를 되돌리면 원래 고객 UUID · 메모 · 태그로 복귀한다.
+    // 삭제된 문의 · 은퇴 프로젝트 · 파기된 PATH 상담은 링크를 지운다. 어느 쪽이든 활성 링크 · 색인에서는 즉시 빠진다.
+    const liveInquiry = entityKey.startsWith('inquiry:') && link?.entityId && store.get('websiteInquiries', link.entityId);
+    if (liveInquiry) {
+      const dormant = { ...link, dormant: true, updatedAt: nowIso() };
+      store.put(CRM_KINDS.entityLinks, entityKey, dormant);
+      ctx.dormantLinks?.set(entityKey, dormant);
+    } else {
+      store.remove(CRM_KINDS.entityLinks, entityKey);
+    }
+    const ownerId = resolveCustomerId(link?.customerId);
+    if (ctx.entities.has(entityKey)) {
+      bumpCount(ctx.customerEntityCounts, ownerId, -1);
+      bumpOwnerIdent(ctx, ownerId, effectiveIdent(ctx.entities.get(entityKey), link), -1);
+    }
+    ctx.links.delete(entityKey);
+    if (dropIndex) dropIndexIfUnused(ctx, link?.lastIdentityKey || '', ownerId);
+    scrubProfileEmail(ownerId);
+  }
+
+  function entityNeedsSync(ent, link) {
+    if (!ent) return Boolean(link);
+    if (!link) return true;
+    // 복호화할 수 없는 문의는 기존 연결 · 마지막 식별자 · 색인을 그대로 둔다
+    if (ent.unreadable === true) return false;
+    if (resolveCustomerId(link.customerId) !== link.customerId) return true;
+    if ((link.lastIdentityKey || '') !== ent.identKey) return true;
+    if (ent.entityType === 'inquiry' && (link.payloadHash || '') !== (ent.payloadHash || '')) return true;
+    return Boolean(ent.identKey) && !store.get(CRM_KINDS.identityIndex, ent.identKey);
+  }
+
+  // 엔티티 하나를 현재 강한 식별자에 맞춰 불변 고객 UUID에 다시 묶는다(호출자가 원자 구간을 연다)
+  function syncEntity(ctx, entityKey, at) {
+    const ent = ctx.entities.get(entityKey) || null;
+    const link = ctx.links.get(entityKey) || null;
+    if (!entityNeedsSync(ent, link)) return false;
+    if (!ent) {
+      unlinkEntity(ctx, entityKey, link);
+      return true;
+    }
+    const identKey = ent.identKey || '';
+    if (!link) {
+      // GA5: 휴면 링크가 있으면(테스트 분류에서 복귀) 원래 고객으로 돌아간다.
+      // 그사이 같은 식별자의 다른 고객(idxTarget)이 생겼으면, 원래 고객이 비어 있을 때만(단독 문의) 병합하고 동료 엔티티가 남아 있으면 합치지 않는다.
+      const dormant = ctx.dormantLinks?.get(entityKey) || null;
+      const dormantId = dormant && isCustomerId(dormant.customerId) ? resolveCustomerId(dormant.customerId) : '';
+      const idxTarget = indexTarget(ctx, identKey);
+      // A3/GA4(R3): 휴면 사이 원래 고객의 남은 동료가 다른 식별자로 바뀌었거나 다른 고객으로 병합됐으면 원래 고객으로 돌아가지 않는다.
+      // 원래 고객이 비어 있거나(단독 문의) 지금도 같은 식별자를 쓰는 동료가 있을 때만 복귀한다
+      const dormantCompatible = Boolean(dormantId) && (
+        (ctx.customerEntityCounts.get(dormantId) || 0) === 0
+        || (Boolean(identKey) && (ctx.linkedIdentCounts.get(dormantId + '\n' + identKey) || 0) > 0)
+      );
+      let customerId;
+      if (dormantId && idxTarget && idxTarget !== dormantId) {
+        if ((ctx.customerEntityCounts.get(dormantId) || 0) === 0) mergeCustomerInto(dormantId, idxTarget, at, ctx);
+        customerId = idxTarget;
+      } else {
+        customerId = idxTarget || (dormantCompatible ? dormantId : '') || newCustomerId();
+      }
+      putLink(ctx, ent, customerId, at);
+      putIndex(identKey, customerId, at);
+      ctx.dormantLinks?.delete(entityKey);
+      // A3: 기존 고객에 합류하면 떼어 둔 참조를 복구한다
+      if (idxTarget || dormantCompatible) restoreDetachedOn(ctx, customerId, at);
+      return true;
+    }
+    const prevIdentityKey = link.lastIdentityKey || '';
+    const currentId = resolveCustomerId(link.customerId);
+    if (prevIdentityKey === identKey) {
+      // 식별자는 그대로인데 병합 리디렉션 해소 · 문의 원본 해시 갱신 · 색인 보충만 필요한 경우
+      if (link.customerId !== currentId || (ent.entityType === 'inquiry' && (link.payloadHash || '') !== (ent.payloadHash || ''))) {
+        putLink(ctx, ent, currentId, at);
+      }
+      putIndex(identKey, currentId, at);
+      return true;
+    }
+    // 이 엔티티 자신도 currentId에 세어져 있으므로 1보다 크면 동료가 있다(O(1))
+    const hasOtherOnCurrent = (ctx.customerEntityCounts.get(currentId) || 0) > 1;
+    const targetId = indexTarget(ctx, identKey);
+    if (!hasOtherOnCurrent) {
+      if (!targetId || targetId === currentId) {
+        // B1a: 단독 엔티티의 이메일 추가·오타 정정·비움 — 고객 UUID와 메모·태그·브랜드킷·revision 유지(평문 이메일은 프로필에 적지 않음)
+        putLink(ctx, ent, currentId, at);
+        scrubProfileEmail(currentId);
+        dropIndexIfUnused(ctx, prevIdentityKey, currentId);
+        putIndex(identKey, currentId, at);
+      } else {
+        // B1b: 단독 엔티티가 다른 기존 고객의 식별자와 같아짐 — currentId를 targetId로 원자 병합
+        putLink(ctx, ent, targetId, at);
+        mergeCustomerInto(currentId, targetId, at, ctx);
+        dropIndexIfUnused(ctx, prevIdentityKey, targetId);
+        putIndex(identKey, targetId, at);
+      }
+      return true;
+    }
+    // B2: 공유 고객에서 한 엔티티만 식별자가 달라짐 — 동료 엔티티는 currentId에 두고 이 엔티티만 분리
+    const joinsExisting = Boolean(targetId && targetId !== currentId);
+    const destId = joinsExisting ? targetId : newCustomerId();
+    putLink(ctx, ent, destId, at);
+    dropIndexIfUnused(ctx, prevIdentityKey, currentId);
+    putIndex(identKey, destId, at);
+    splitEntityData(currentId, destId, ent, at, ctx);
+    if (joinsExisting) restoreDetachedOn(ctx, destId, at);
+    return true;
+  }
+
+  // 2단계: 낡은 색인(맞교환 · 오타 정정 · 타 고객 이동 · 고아 프로필 · 삭제 엔티티 잔재)을 찾는다. 색인 (k -> owner)는 아래 둘 중 하나일 때만 유지한다
+  //  - staying: owner에 묶인 활성 엔티티 중 지금 k를 쓰는 것이 있다
+  //  - owner에 묶인 활성 엔티티가 k를 떠나는 중(lastIdentityKey === k, 지금 식별자는 다름)이고 같은 k를 쓰는 미연결 엔티티가 있다
+  //    (3단계에서 그 미연결 동료가 원래 고객에 먼저 묶인다 — 저장 훅과 같은 귀속)
+  //  그 밖(고객 UUID가 아닌 대상, 엔티티 0개 고아, 미연결 엔티티만 쓰는 식별자 등)은 모두 삭제한다
+  function staleIndexKeys(ctx) {
+    const staying = new Set(), activeLeavers = new Set(), unlinkedIdents = new Set();
+    for (const [key, ent] of ctx.entities) {
+      const link = ctx.links.get(key) || null;
+      if (!link) {
+        if (ent.identKey) unlinkedIdents.add(ent.identKey);
+        continue;
+      }
+      const owner = resolveCustomerId(link.customerId);
+      const ident = effectiveIdent(ent, link);
+      if (ident) staying.add(owner + '\n' + ident);
+      const last = link.lastIdentityKey || '';
+      if (last && ident !== last) activeLeavers.add(owner + '\n' + last);
+    }
+    const out = [];
+    for (const idx of store.all(CRM_KINDS.identityIndex)) {
+      const k = idx?.identityKey;
+      if (typeof k !== 'string' || !k) continue;
+      if (!isCustomerId(idx.customerId)) { out.push(k); continue; }
+      const owner = resolveCustomerId(idx.customerId);
+      if (staying.has(owner + '\n' + k)) continue;
+      if (activeLeavers.has(owner + '\n' + k) && unlinkedIdents.has(k)) continue;
+      out.push(k);
+    }
+    return out;
+  }
+
+  function syncPending(ctx) {
+    for (const [key, ent] of ctx.entities) if (entityNeedsSync(ent, ctx.links.get(key) || null)) return true;
+    for (const key of ctx.links.keys()) if (!ctx.entities.has(key)) return true;
+    for (const link of ctx.dormantLinks.values()) if (dormantGone(link)) return true;
+    return staleIndexKeys(ctx).length > 0;
+  }
+
+  // 전체 엔티티를 동기화한다. 바뀐 것이 없으면 쓰기 0건(트랜잭션도 열지 않음)
+  function syncAllEntities() {
+    const decryptCache = new Map();
+    if (!syncPending(loadCtx(null, decryptCache))) return 0;
+    return runAtomic(() => {
+      const ctx = loadCtx(null, decryptCache);
+      const at = nowIso();
+      let changed = 0;
+      // 1단계: 사라진 · 은퇴한 · 테스트 분류된 엔티티의 링크만 푼다(색인은 여기서 지우지 않는다 — 2단계가 전체 상태를 보고 판정)
+      for (const key of [...ctx.links.keys()]) {
+        if (ctx.entities.has(key)) continue;
+        unlinkEntity(ctx, key, ctx.links.get(key), { dropIndex: false });
+        changed++;
+      }
+      // 원본 문의가 삭제된 휴면 링크는 지운다
+      for (const [key, link] of [...ctx.dormantLinks]) {
+        if (!dormantGone(link)) continue;
+        store.remove(CRM_KINDS.entityLinks, key);
+        ctx.dormantLinks.delete(key);
+        changed++;
+      }
+      // 2단계: 낡은 색인 정리(A↔B 맞교환 · 타 고객 이동 · 고아 프로필이 새 엔티티를 가로채지 않게)
+      for (const k of staleIndexKeys(ctx)) {
+        store.remove(CRM_KINDS.identityIndex, k);
+        changed++;
+      }
+      // 3단계: 미연결 엔티티를 먼저 묶는다(떠나는 엔티티의 미연결 동료가 원래 고객에 남는다 — 저장 훅과 같은 귀속)
+      for (const key of [...ctx.entities.keys()]) if (!ctx.links.has(key) && syncEntity(ctx, key, at)) changed++;
+      // 4단계: 기존 연결 엔티티의 식별자 변경 · 병합 · 분리
+      for (const key of [...ctx.entities.keys()]) if (ctx.links.has(key) && syncEntity(ctx, key, at)) changed++;
+      return changed;
+    });
+  }
+
+  // clientProjects 저장 직후 같은 트랜잭션 안에서 부르는 동기 훅(실패해도 프로젝트 저장은 막지 않고 다음 동기화가 다시 맞춘다)
+  function onProjectStored(row, _previous = null) {
+    if (!row?.id) return;
+    const entityKey = 'project:' + row.id;
+    // GA1: 바깥 트랜잭션이 아직 열려 있으면(여러 프로젝트를 한 트랜잭션에 묶어 저장 중일 수 있음) 일반 저장은 조기 병합하지 않는다.
+    // 커밋 뒤 clientProjects가 다시 부르거나 다음 조회의 syncAllEntities()가 맞교환까지 한 번에 맞춘다. 은퇴 해제(엔티티 없음)만 SAVEPOINT 안에서 즉시 푼다.
+    if (store.db?.isTransaction === true && projectEntity(row) !== null) return;
+    try {
+      const quickLink = store.get(CRM_KINDS.entityLinks, entityKey);
+      if (!entityNeedsSync(projectEntity(row), quickLink && isCustomerId(quickLink.customerId) ? quickLink : null)) return;
+      const work = () => {
+        const ent = projectEntity(row);
+        const ctx = loadCtx({ key: entityKey, ent });
+        const at = nowIso();
+        const link = ctx.links.get(entityKey) || null;
+        const prevIdentityKey = link?.lastIdentityKey || '';
+        const newIdentKey = ent?.identKey || '';
+        // 이 저장과 관련된 식별자 · 고객만 대상으로 삼는다(무관한 다른 고객 상태는 건드리지 않는다)
+        const watchedIdents = new Set([prevIdentityKey, newIdentKey].filter(Boolean));
+        const watchedOwners = new Set([
+          link ? resolveCustomerId(link.customerId) : '',
+          ...[...watchedIdents].map(k => {
+            const idx = store.get(CRM_KINDS.identityIndex, k);
+            return idx && isCustomerId(idx.customerId) ? resolveCustomerId(idx.customerId) : '';
+          }),
+        ].filter(Boolean));
+        // 1) 대상 범위의 사라진(삭제 · 은퇴 · 테스트 분류) 엔티티 링크만 푼다(색인은 2단계가 전체 상태를 보고 판정 — 조기 삭제 금지)
+        for (const [k, l] of [...ctx.links]) {
+          if (ctx.entities.has(k)) continue;
+          if (watchedOwners.has(resolveCustomerId(l.customerId)) || watchedIdents.has(l.lastIdentityKey || '')) unlinkEntity(ctx, k, l, { dropIndex: false });
+        }
+        // 2) 대상 식별자의 낡은 색인만 정리(전체 동기화와 같은 엄격 2조건)
+        for (const k of staleIndexKeys(ctx)) {
+          if (watchedIdents.has(k)) store.remove(CRM_KINDS.identityIndex, k);
+        }
+        // 3) 정리 뒤에도 이전 식별자 색인이 원래 고객을 가리킬 때만, 같은 이전 식별자를 쓰는 미연결 동료(예: 막 접수된 홈페이지 문의)를
+        //    먼저 원래 고객에 묶어 단독으로 오판하지 않게 한다
+        if (ent && link && prevIdentityKey && ent.identKey !== prevIdentityKey) {
+          const currentId = resolveCustomerId(link.customerId);
+          if (indexTarget(ctx, prevIdentityKey) === currentId) {
+            for (const [key, other] of ctx.entities) {
+              if (key !== entityKey && !ctx.links.has(key) && other.identKey === prevIdentityKey) putLink(ctx, other, currentId, at);
+            }
+          }
+        }
+        // 4) 이 엔티티 동기화
+        syncEntity(ctx, entityKey, at);
+      };
+      if (store.db?.isTransaction === true && typeof store.db.exec === 'function') {
+        store.db.exec('SAVEPOINT crm_hub_project_sync');
+        try {
+          work();
+          store.db.exec('RELEASE crm_hub_project_sync');
+        } catch (error) {
+          store.db.exec('ROLLBACK TO crm_hub_project_sync');
+          store.db.exec('RELEASE crm_hub_project_sync');
+          throw error;
+        }
+      } else {
+        runAtomic(work);
+      }
+    } catch { /* 고객 연결 동기화 실패는 다음 고객 목록 조회 때 다시 맞춘다 */ }
+  }
+
+  function updateScopedTags(user, currentTags, currentTagScopes, submittedTags, scopes, refs, visibleIds, currentCohorts = []) {
+    const dormantTagCohorts = [...(currentCohorts || [])];
+    if (submittedTags === null) return { tags: [...currentTags], tagScopes: tagMap(currentTagScopes), dormantTagCohorts };
+    const nextTagScopes = tagMap(currentTagScopes);
+    // A2: 호출자에게 이미 보이는 기존 태그는 개수와 무관하게 유지하고, 새로 더하는 태그만 20개로 제한한다(병합된 40개 태그가 저장 한 번에 잘리지 않게)
+    const existingVisible = new Set(currentTags.filter(t => canReadTag(user, t, currentTagScopes || {}, visibleIds)));
+    let added = 0;
+    const limitedSubmitted = submittedTags.filter(t => {
+      if (existingVisible.has(t)) return true;
+      if (added >= TAG_NEW_LIMIT) return false;
+      added++;
+      return true;
+    });
+    const submittedSet = new Set(limitedSubmitted);
     const keptExisting = [];
     for (const t of currentTags) {
+      // 호출자가 못 보는 태그와 휴면 태그(scopes: [] + 떼어 둔 참조)는 그대로 보존한다
       if (!canReadTag(user, t, nextTagScopes, visibleIds)) {
         keptExisting.push(t);
         continue;
@@ -381,128 +1331,309 @@ export function createCrmHubService({
         delete nextTagScopes[t];
         continue;
       }
-      const prev = nextTagScopes[t];
-      if (!prev) continue;
-      const remProjects = (prev.refs?.projects || []).filter(id => !visibleIds?.projects?.has(id));
-      const remCases = (prev.refs?.pathCases || []).filter(id => !visibleIds?.pathCases?.has(id));
+      if (!ownMeta(nextTagScopes, t)) continue;
+      const prev = normalizeScopedMeta(nextTagScopes[t]);
+      const remProjects = prev.refs.projects.filter(id => !visibleIds?.projects?.has(id));
+      const remCases = prev.refs.pathCases.filter(id => !visibleIds?.pathCases?.has(id));
       const remScopes = (prev.scopes || []).filter(sc => {
         if (sc === 'clients' && hasWorkspaceFeature(user, 'clients')) return remProjects.length > 0;
         if (sc === 'path' && Boolean(pathCases?.roleOf?.(user))) return remCases.length > 0;
         return true;
       });
+      const hasDetached = Boolean(prev._detachedRefs?.projects?.length || prev._detachedRefs?.pathCases?.length);
       if (remScopes.length > 0) {
-        nextTagScopes[t] = { scopes: remScopes, refs: { projects: remProjects, pathCases: remCases } };
+        nextTagScopes[t] = normalizeScopedMeta({ ...prev, scopes: remScopes, refs: { projects: remProjects, pathCases: remCases } });
         keptExisting.push(t);
       } else {
+        // 활성 스코프가 모두 빠지면 활성 태그에서 지우고, 떼어 둔 참조는 휴면 태그 코호트로 격리한다(A2/A3/GA8/GA10)
+        if (hasDetached) dormantTagCohorts.push(cohortFromDetached(t, prev._detachedRefs));
         delete nextTagScopes[t];
       }
     }
-    const nextTags = [...new Set([...keptExisting, ...submittedTags])].slice(0, 20);
-    for (const t of submittedTags) {
-      const prev = nextTagScopes[t];
-      if (!prev) {
+    // 호출자에게 숨겨진 기존 태그(keptExisting)는 밀려나지 않게 그대로 둔다
+    const nextTags = [...new Set([...keptExisting, ...limitedSubmitted])];
+    for (const t of limitedSubmitted) {
+      const prev = ownMeta(nextTagScopes, t);
+      const legacyDormant = prev ? dormantCohortOf(prev) : null;
+      if (!prev || legacyDormant) {
+        // 구 문서의 tagScopes 안 순수 휴면 태그와 같은 이름을 새로 붙이면 휴면 쪽을 코호트로 격리하고 새 태그는 호출자 범위로만 만든다
+        if (legacyDormant) dormantTagCohorts.push(cohortFromDetached(t, legacyDormant.n._detachedRefs));
         nextTagScopes[t] = { scopes: [...scopes], refs: { projects: [...refs.projects], pathCases: [...refs.pathCases] } };
       } else if (!canReadTag(user, t, { [t]: prev }, visibleIds)) {
         // 호출자에게 숨겨져 있던 동명 태그를 새로 추가한 경우에만 호출자 스코프·참조를 병합(기존 가시 태그 범위는 불필요하게 넓히지 않음)
-        nextTagScopes[t] = {
-          scopes: [...new Set([...(prev.scopes || []), ...scopes])],
-          refs: {
-            projects: [...new Set([...(prev.refs?.projects || []), ...refs.projects])],
-            pathCases: [...new Set([...(prev.refs?.pathCases || []), ...refs.pathCases])],
-          },
-        };
+        nextTagScopes[t] = scopedMetaUnion(prev, { scopes, refs });
       }
     }
     const keptSet = new Set(nextTags);
     for (const k of Object.keys(nextTagScopes)) {
       if (!keptSet.has(k)) delete nextTagScopes[k];
     }
-    return { tags: nextTags, tagScopes: nextTagScopes };
+    return { tags: nextTags, tagScopes: nextTagScopes, dormantTagCohorts };
+  }
+
+  // 메모 · 태그 메타의 내부 속성(_detachedRefs 등 _로 시작)은 응답에 싣지 않는다
+  // GA4: 비관리자에게는 메모 참조(refs)를 호출자가 볼 수 있는 프로젝트 · PATH 상담 ID로만 좁혀 보낸다(다른 팀 프로젝트 ID 노출 금지)
+  function publicNote(note, user = null, visibleIds = null) {
+    const out = Object.fromEntries(Object.entries(note).filter(([k]) => !k.startsWith('_')));
+    if (user && user.role !== 'admin' && plain(out.refs)) {
+      out.refs = {
+        projects: strArray(out.refs.projects).filter(id => Boolean(visibleIds?.projects?.has(id))),
+        pathCases: strArray(out.refs.pathCases).filter(id => Boolean(visibleIds?.pathCases?.has(id))),
+      };
+    }
+    return out;
   }
 
   function toPublicProfile(doc, user, visibleIds) {
-    const { tagScopes: _ts, linkedProjectIds: _lp, ...pub } = doc;
+    // 저장 프로필 이메일은 다른 권한 영역의 엔티티에서 왔을 수 있어 저장 응답에 싣지 않는다
+    const {
+      tagScopes: _ts, linkedProjectIds: _lp, mergedInto: _mi, schemaVersion: _sv, email: _em,
+      brandKit: _bk, brandKits: _bks, brandKitScope: _bkScope, brandKitAlternates: _bka, dormantTagCohorts: _dtc, ...rest
+    } = doc;
+    const pub = Object.fromEntries(Object.entries(rest).filter(([k]) => !k.startsWith('_')));
     return {
       ...pub,
+      // 저장 정본(brandKits)은 싣지 않고 호출자 시점의 투영만 싣는다
+      brandKit: visibleBrandKit(user, profileDocFromRaw(doc.key, doc).brandKits, visibleIds),
       tags: (doc.tags || []).filter(t => canReadTag(user, t, doc.tagScopes, visibleIds)),
-      notes: (doc.notes || []).filter(n => canReadNote(user, n, visibleIds)),
+      notes: (doc.notes || []).filter(n => canReadNote(user, n, visibleIds)).map(n => publicNote(n, user, visibleIds)),
     };
   }
 
-  function resolveMergedBrandKit(baseKit, donorDocs) {
-    const kits = [baseKit, ...donorDocs.map(d => d.brandKit)].filter(Boolean);
-    const latestWithdrawnAt = kits
-      .map(k => k.withdrawnAt || '')
+  // ── 브랜드 킷 단일 정본(R3 · brandKits) ─────────────────────────────────────────
+  // 저장 정본은 개수 제한 없는 권한 범위별 배열 brandKits: [{ id, brandKit, scope }]다(대표 슬롯 · 전역 철회 시각 · 개수 절단 없음).
+  //  - scope === null: 범위를 모르는 구판 킷 — fail-closed로 관리자만 본다
+  //  - scope.scopes === []: 모든 참조가 떨어져 복원 대기 중인 휴면 킷 — 관리자 포함 화면에서 숨기고 재병합 · 재합류 때 되살린다
+  //  - 철회 엔트리(consented: false + withdrawnAt)는 같은 범위(withdrawalScopeCovers)의 더 이른 동의만 무효화한다(다른 팀 킷은 건드리지 않는다)
+  function emptyBrandKit(withdrawnAt = null) {
+    return { consented: false, consentedAt: null, withdrawnAt, brandName: '', logoUrl: '', colors: [], mascotNote: '', toneNote: '' };
+  }
+
+  function brandKitOf(kit) {
+    return {
+      consented: kit?.consented === true,
+      consentedAt: kit?.consentedAt || null,
+      withdrawnAt: kit?.withdrawnAt || null,
+      brandName: String(kit?.brandName || ''),
+      logoUrl: String(kit?.logoUrl || ''),
+      colors: Array.isArray(kit?.colors) ? kit.colors.filter(c => typeof c === 'string') : [],
+      mascotNote: String(kit?.mascotNote || ''),
+      toneNote: String(kit?.toneNote || ''),
+    };
+  }
+
+  // 동의도 철회도 아닌 빈 엔트리는 버린다(의미 없는 자리 차지 방지)
+  function normalizeBrandKitEntry(entry, fallbackId) {
+    if (!plain(entry) || !plain(entry.brandKit)) return null;
+    const brandKit = brandKitOf(entry.brandKit);
+    if (brandKit.consented !== true && !brandKit.withdrawnAt) return null;
+    return {
+      id: typeof entry.id === 'string' && entry.id ? entry.id.slice(0, 160) : fallbackId,
+      brandKit,
+      scope: plain(entry.scope) ? normalizeScopedMeta(entry.scope) : null,
+    };
+  }
+
+  // 저장 문서에서 brandKits를 읽는다. brandKits가 없는 구판 문서(brandKit · brandKitScope · brandKitAlternates)는 읽을 때만 변환한다.
+  // 구판 ID는 고객 키를 붙여 결정적으로 만든다(서로 다른 고객의 구판 킷이 병합 때 같은 ID로 뭉개지지 않게)
+  function brandKitsFromRaw(raw, key) {
+    if (Array.isArray(raw?.brandKits)) {
+      return raw.brandKits.map((entry, i) => normalizeBrandKitEntry(entry, `brand-kit:${key}:${i}`)).filter(Boolean);
+    }
+    const out = [];
+    if (raw?.brandKit?.consented === true || raw?.brandKit?.withdrawnAt) {
+      const main = normalizeBrandKitEntry({ id: 'legacy-brand-kit:' + key, brandKit: raw.brandKit, scope: raw.brandKitScope }, 'legacy-brand-kit:' + key);
+      if (main) out.push(main);
+    }
+    if (Array.isArray(raw?.brandKitAlternates)) {
+      raw.brandKitAlternates.forEach((alt, i) => {
+        if (!plain(alt)) return;
+        const id = `legacy-brand-kit-alt:${key}:${i}`;
+        const entry = normalizeBrandKitEntry({ id, brandKit: alt.brandKit, scope: alt.brandKitScope }, id);
+        if (entry) out.push(entry);
+      });
+    }
+    return out;
+  }
+
+  function canReadBrandKitEntry(user, entry, visibleIds) {
+    if (!plain(entry)) return false;
+    // 구판 · 무범위 킷: fail-closed(관리자만)
+    if (entry.scope === null || entry.scope === undefined) return user.role === 'admin';
+    if (!plain(entry.scope)) return false;
+    // 휴면 킷(모든 참조가 분리되어 복원 대기): 관리자 포함 화면에서 숨긴다(canReadTag와 같은 규칙)
+    if (Array.isArray(entry.scope.scopes) && entry.scope.scopes.length === 0) return false;
+    return canReadScoped(user, entry.scope.scopes, entry.scope.refs, visibleIds);
+  }
+
+  // 동의 엔트리 중 가장 늦게 동의한 1개(동률이면 배열 앞쪽 — 병합 기준 고객 우선으로 결정적)
+  function pickActiveBrandKitEntry(entries) {
+    let chosen = null;
+    for (const entry of entries || []) {
+      if (entry?.brandKit?.consented !== true) continue;
+      if (!chosen || String(entry.brandKit.consentedAt || '') > String(chosen.brandKit.consentedAt || '')) chosen = entry;
+    }
+    return chosen;
+  }
+
+  // 호출자 시점의 브랜드 킷 투영: 읽을 수 있는 엔트리 중 (철회 재판정 뒤) 활성 동의 킷, 없으면 읽을 수 있는 철회 중 최신 철회 시각만 담은 빈 킷.
+  // 활성 동의 킷에는 엔트리 id를 실어 화면이 저장 · 철회 대상을 1:1로 고정하게 한다(GA2/GA3). 빈 킷에는 id가 없다
+  function visibleBrandKit(user, brandKits, visibleIds) {
+    const readable = (brandKits || []).filter(entry => canReadBrandKitEntry(user, entry, visibleIds));
+    // A1/GA1 안전망: 저장본에 철회가 덮는 더 이른 동의가 남아 있어도 화면에는 보이지 않게 한다
+    const effective = pruneWithdrawnBrandKits(readable);
+    const chosen = pickActiveBrandKitEntry(effective);
+    if (chosen) return { ...chosen.brandKit, id: chosen.id, colors: [...chosen.brandKit.colors] };
+    const latestWithdrawnAt = effective
+      .map(entry => entry.brandKit?.withdrawnAt || '')
       .filter(Boolean)
+      .map(String)
       .sort()
       .at(-1) || null;
-    if (baseKit?.consented) {
-      if (!latestWithdrawnAt || (baseKit.consentedAt && baseKit.consentedAt > latestWithdrawnAt)) {
-        return baseKit;
-      }
-    }
-    const donor = donorDocs
-      .filter(d => d.brandKit?.consented && (!latestWithdrawnAt || (d.brandKit.consentedAt && d.brandKit.consentedAt > latestWithdrawnAt)))
-      .sort((a, b) => String(b.brandKit.consentedAt || b.updatedAt || '').localeCompare(String(a.brandKit.consentedAt || a.updatedAt || '')))[0];
-    if (donor) return donor.brandKit;
-    return {
-      consented: false,
-      consentedAt: null,
-      withdrawnAt: latestWithdrawnAt,
-      brandName: '',
-      logoUrl: '',
-      colors: [],
-      mascotNote: '',
-      toneNote: '',
-    };
+    return emptyBrandKit(latestWithdrawnAt);
   }
 
-  function readProfileDoc(key) {
-    const raw = store.get(CRM_KINDS.profiles, key);
-    if (!raw || typeof raw !== 'object') {
+  // 철회 범위가 동의 킷 범위를 덮는가(비대칭): 관리자 철회는 전사 적용(범위 없는 구판 철회는 아무것도 덮지 않음), 비관리자 철회는 같은 스코프의 겹치는 참조에만 적용한다.
+  // 비관리자 철회는 범위 없는 구판(관리자 전용) 킷이나 다른 팀 프로젝트의 킷을 절대 무효화하지 못한다(A1/A5).
+  function withdrawalScopeCovers(wScope, cScope) {
+    // 범위가 없는 구판 철회(scope: null)는 소속 팀을 알 수 없으므로 병합 시 다른 엔트리를 임의로 무효화하지 않는다(GA7/GA9/GA11).
+    // 같은 고객의 동일 구판 ID끼리는 mergeSameBrandKit이 이미 시각 비교로 처리한다.
+    if (wScope === null || wScope === undefined || !plain(wScope)) return false;
+    const nw = normalizeScopedMeta(wScope);
+    if (!Array.isArray(nw.scopes) || nw.scopes.length === 0) return false;
+    if (nw.scopes.includes('admin')) return true;
+    if (cScope === null || cScope === undefined || !plain(cScope)) return false;
+    const nc = normalizeScopedMeta(cScope);
+    if (!Array.isArray(nc.scopes) || nc.scopes.length === 0) return false;
+    if (nw.scopes.includes('clients') && nc.scopes.includes('clients')) {
+      if (nw.refs.projects.some(id => nc.refs.projects.includes(id))) return true;
+      if (!nw.refs.projects.length && !nc.refs.projects.length) return true;
+    }
+    if (nw.scopes.includes('path') && nc.scopes.includes('path')) {
+      if (nw.refs.pathCases.some(id => nc.refs.pathCases.includes(id))) return true;
+      if (!nw.refs.pathCases.length && !nc.refs.pathCases.length) return true;
+    }
+    return false;
+  }
+
+  function withdrawalAppliesTo(w, c) {
+    if (!(w?.brandKit?.consented !== true && Boolean(w?.brandKit?.withdrawnAt))) return false;
+    if (c?.brandKit?.consented !== true) return false;
+    if (c.brandKit.consentedAt && String(c.brandKit.consentedAt) > String(w.brandKit.withdrawnAt)) return false;
+    return withdrawalScopeCovers(w.scope, c.scope);
+  }
+
+  // 같은 ID 엔트리 사본 둘을 합친다: 범위는 한쪽이라도 구판(null)이면 null(관리자 전용 — 넓히지 않음), 아니면 합집합.
+  // 내용은 동의 · 철회 시각이 더 늦은 쪽, 동률이면 철회 쪽
+  function mergeSameBrandKit(a, b) {
+    const stamp = e => String(e.brandKit.consentedAt || e.brandKit.withdrawnAt || '');
+    const ta = stamp(a), tb = stamp(b);
+    let brandKit;
+    if (ta !== tb) brandKit = ta > tb ? a.brandKit : b.brandKit;
+    else brandKit = a.brandKit.consented !== true ? a.brandKit : b.brandKit;
+    const scope = a.scope === null || b.scope === null ? null : normalizeScopedMeta(scopedMetaUnion(a.scope, b.scope));
+    return { id: a.id, brandKit, scope };
+  }
+
+  // 병합 결과 brandKits: 모든 엔트리를 모으고(같은 ID는 합침) 같은 범위 철회가 덮는 더 이른 동의만 뺀다. 개수 절단 없음(GA5)
+  function resolveMergedBrandKits(baseDoc, donorDocs) {
+    const byId = new Map();
+    const order = [];
+    for (const doc of [baseDoc, ...(donorDocs || [])]) {
+      for (const raw of doc?.brandKits || []) {
+        const entry = normalizeBrandKitEntry(raw, 'brand-kit:' + randomUUID());
+        if (!entry) continue;
+        if (byId.has(entry.id)) byId.set(entry.id, mergeSameBrandKit(byId.get(entry.id), entry));
+        else {
+          byId.set(entry.id, entry);
+          order.push(entry.id);
+        }
+      }
+    }
+    return pruneWithdrawnBrandKits(order.map(id => byId.get(id)));
+  }
+
+  // 같은 범위 철회가 덮는 더 이른 동의를 뺀다(병합 · 복원 직후 재판정과 화면 투영 안전망에 공통으로 쓴다)
+  function pruneWithdrawnBrandKits(entries) {
+    const list = entries || [];
+    const withdrawals = list.filter(entry => entry.brandKit?.consented !== true && Boolean(entry.brandKit?.withdrawnAt));
+    if (!withdrawals.length) return list;
+    return list.filter(entry => !withdrawals.some(w => withdrawalAppliesTo(w, entry)));
+  }
+
+  const scopeSignature = scope => {
+    if (!plain(scope)) return 'null';
+    const n = normalizeScopedMeta(scope);
+    return JSON.stringify([n.scopes === undefined ? null : [...n.scopes].sort(), [...n.refs.projects].sort(), [...n.refs.pathCases].sort()]);
+  };
+
+  function profileDocFromRaw(key, raw) {
+    if (!raw || typeof raw !== 'object' || raw.mergedInto) {
       return {
         key,
         displayName: '',
-        email: '',
         tags: [],
         tagScopes: {},
         notes: [],
-        linkedProjectIds: [],
-        brandKit: { consented: false, consentedAt: null, withdrawnAt: null, brandName: '', logoUrl: '', colors: [], mascotNote: '', toneNote: '' },
+        brandKits: [],
+        dormantTagCohorts: [],
         revision: 0,
+        createdAt: null,
         updatedAt: null,
       };
     }
     return {
       key,
       displayName: String(raw.displayName || ''),
-      email: String(raw.email || ''),
       tags: Array.isArray(raw.tags) ? raw.tags : [],
       tagScopes: raw.tagScopes && typeof raw.tagScopes === 'object' && !Array.isArray(raw.tagScopes) ? raw.tagScopes : {},
       notes: Array.isArray(raw.notes) ? raw.notes : [],
-      linkedProjectIds: Array.isArray(raw.linkedProjectIds) ? raw.linkedProjectIds : [],
-      brandKit: {
-        consented: raw.brandKit?.consented === true,
-        consentedAt: raw.brandKit?.consentedAt || null,
-        withdrawnAt: raw.brandKit?.withdrawnAt || null,
-        brandName: String(raw.brandKit?.brandName || ''),
-        logoUrl: String(raw.brandKit?.logoUrl || ''),
-        colors: Array.isArray(raw.brandKit?.colors) ? raw.brandKit.colors : [],
-        mascotNote: String(raw.brandKit?.mascotNote || ''),
-        toneNote: String(raw.brandKit?.toneNote || ''),
-      },
+      brandKits: brandKitsFromRaw(raw, key),
+      dormantTagCohorts: normalizeTagCohorts(raw.dormantTagCohorts),
       revision: Number.isSafeInteger(raw.revision) ? raw.revision : 0,
+      createdAt: raw.createdAt || null,
       updatedAt: raw.updatedAt || null,
     };
   }
 
+  function readProfileDoc(key) {
+    return profileDocFromRaw(key, store.get(CRM_KINDS.profiles, key));
+  }
+
+  // 같은 note.id의 사본 둘(예: 배분 · 분리로 고객별로 좁혀진 사본)을 하나로 합친다.
+  // 본문은 더 최근에 고친 쪽(updatedAt) 또는 먼저 있던 쪽, 스코프 · 참조 · 떼어 둔 참조는 합집합, 철회(withdrawnAt)는 어느 쪽이든 보존한다.
+  function mergeSameNote(prev, note) {
+    const union = scopedMetaUnion(prev, note);
+    const newer = note.updatedAt && (!prev.updatedAt || String(note.updatedAt) > String(prev.updatedAt)) ? note : prev;
+    const out = { ...newer, refs: union.refs };
+    if (union.scopes === undefined) delete out.scopes;
+    else out.scopes = union.scopes;
+    if (union._detachedRefs) out._detachedRefs = union._detachedRefs;
+    else delete out._detachedRefs;
+    const withdrawnAt = [prev.withdrawnAt, note.withdrawnAt].filter(Boolean).map(String).sort().at(-1);
+    if (withdrawnAt) out.withdrawnAt = withdrawnAt;
+    return out;
+  }
+
+  // note.id가 있는 메모는 같은 ID끼리 합집합 병합, ID 없는 구 메모는 at:text 기준으로 중복만 거른다(구 동작 유지)
   function mergeNotesUnique(lists) {
     const seen = new Set();
+    const byId = new Map();
     const out = [];
     for (const list of lists) {
       for (const note of list || []) {
         if (!note || typeof note !== 'object') continue;
-        const id = note.id || `${note.at || ''}:${note.text || ''}`;
+        if (typeof note.id === 'string' && note.id) {
+          if (byId.has(note.id)) {
+            const i = byId.get(note.id);
+            out[i] = mergeSameNote(out[i], note);
+            continue;
+          }
+          byId.set(note.id, out.length);
+          out.push(note);
+          continue;
+        }
+        const id = `${note.at || ''}:${note.text || ''}`;
         if (seen.has(id)) continue;
         seen.add(id);
         out.push(note);
@@ -517,7 +1648,14 @@ export function createCrmHubService({
     return doc && typeof doc === 'object' ? doc : null;
   }
 
+  function customerIdOf(entityKey) {
+    const link = store.get(CRM_KINDS.entityLinks, entityKey);
+    return link && link.dormant !== true && isCustomerId(link.customerId) ? resolveCustomerId(link.customerId) : '';
+  }
+
   function buildCustomerRecords(user) {
+    // 저장 훅을 거치지 않고 바뀐 엔티티(직접 store.put, 파기, 은퇴)도 먼저 반영한다(바뀐 것이 없으면 쓰기 0건)
+    syncAllEntities();
     const now = nowIso(), nowMs = Date.parse(now);
     const map = new Map();
     const ensure = (key, seed = {}) => {
@@ -530,15 +1668,21 @@ export function createCrmHubService({
           displayName: '',
           _storedDisplayName: stored.displayName || '',
           _seedNames: [],
-          _legacyKeys: [],
           _rawNotes: [...stored.notes],
           _rawTags: [...stored.tags],
           _tagScopes: { ...stored.tagScopes },
-          email: stored.email || seed.email || '',
+          // 고객 이메일은 호출자가 볼 수 있는 엔티티(문의·프로젝트)에서 온 값만 채운다(저장 프로필 이메일은 노출하지 않음)
+          email: seed.email || '',
           synkUserId: seed.synkUserId || '',
           tags: [],
           notes: [],
-          brandKit: stored.brandKit,
+          // 저장 정본(권한 범위별 브랜드 킷 전체). 4단계에서 호출자 시점으로 투영한 brandKit만 응답 · 검색 · 대표 이름에 쓴다
+          brandKit: null,
+          _brandKits: [...stored.brandKits],
+          // 호출자가 볼 수 있는 엔티티에서 온 이메일 식별자(email: 키 조회용)
+          _emailIdents: new Set(seed.email ? [emailIdentity(seed.email)] : []),
+          // 호출자가 볼 수 있는 PATH 상담의 SYNK ID 식별자(synk: 키 조회용)
+          _synkIdents: new Set(),
           revision: stored.revision,
           inquiries: [],
           projects: [],
@@ -551,6 +1695,7 @@ export function createCrmHubService({
         map.set(key, entry);
       } else {
         if (!entry.email && seed.email) entry.email = seed.email;
+        if (seed.email) entry._emailIdents.add(emailIdentity(seed.email));
         if (!entry.synkUserId && seed.synkUserId) entry.synkUserId = seed.synkUserId;
       }
       if (seed.displayName) {
@@ -569,7 +1714,7 @@ export function createCrmHubService({
     // 1) 홈페이지 문의 · 솔리오 피드백
     for (const row of safeInquiries(user)) {
       const email = normalizeEmail(row.email || '');
-      const key = customerKeyFor({ email, inquiryId: row.id });
+      const key = customerIdOf('inquiry:' + row.id);
       const entry = ensure(key, { displayName: inquiryCustomerName(row), email });
       if (!entry) continue;
       const meta = readInquiryMeta(row.id);
@@ -602,8 +1747,10 @@ export function createCrmHubService({
 
     // 2) PULSE / 마케팅 프로젝트
     for (const proj of safeProjects(user)) {
-      const reqEmail = extractEmail(proj.contact || proj.studio?.request?.contact?.email || proj.studio?.request?.answers?.email || '');
-      const key = customerKeyFor({ email: reqEmail, projectId: proj.id, name: proj.customerName });
+      // 보존 기한이 지나 지운 의뢰(익명화)는 고객 카드에 묶지 않는다
+      if (proj.studio?.request?.retiredAt) continue;
+      const reqEmail = projectEmail(proj);
+      const key = customerIdOf('project:' + proj.id);
       const entry = ensure(key, { displayName: proj.customerName || proj.title, email: reqEmail });
       if (!entry) continue;
       const openMsgs = (proj.messages || []).filter(m => m.author === 'customer' && !m.resolved && m.action !== 'approve');
@@ -638,9 +1785,11 @@ export function createCrmHubService({
 
     // 3) PATH 유학 · 정착 상담함 (권한자만)
     for (const c of safePathCases(user)) {
-      const key = customerKeyFor({ synkUserId: c.synkUserId || c.id, inquiryId: c.id });
+      const key = customerIdOf('path:' + c.id);
       const entry = ensure(key, { displayName: c.wants ? c.wants.slice(0, 32) : '유학 정착 상담 학생', synkUserId: c.synkUserId || '' });
       if (!entry) continue;
+      const synkIdent = pathEntity(store.get('pathCases', c.id) || c)?.identKey || '';
+      if (synkIdent) entry._synkIdents.add(synkIdent);
       const href = '/?tab=crm&section=path&caseId=' + encodeURIComponent(c.id);
       entry.pathCases.push({
         id: c.id,
@@ -670,44 +1819,6 @@ export function createCrmHubService({
       }
     }
 
-    // 3.5) 프로젝트 연락처 추가·수정으로 키가 바뀐 경우 기존 proj:<id> 및 전역 고아 이전 링크·참조 프로필을 안전 승계 병합
-    for (const entry of map.values()) {
-      if (!entry.projects.length) continue;
-      const entryProjectIds = entry.projects.map(p => p.id).filter(Boolean);
-      const candidateKeys = new Set();
-      for (const proj of entry.projects) {
-        const projKey = 'proj:' + String(proj.id || '').toLowerCase();
-        if (projKey !== entry.key && store.get(CRM_KINDS.profiles, projKey)) {
-          candidateKeys.add(projKey);
-        }
-        const link = store.get(CRM_KINDS.projectLinks, proj.id);
-        if (
-          link?.profileKey
-          && link.profileKey !== entry.key
-          && store.get(CRM_KINDS.profiles, link.profileKey)
-          && !isKeyGloballyActive(link.profileKey, entryProjectIds)
-        ) {
-          candidateKeys.add(link.profileKey);
-        }
-        for (const backKey of findUnlinkedProfileKeysForProject(proj.id, entry.key)) {
-          if (backKey.startsWith('proj:') || !isKeyGloballyActive(backKey, entryProjectIds)) {
-            candidateKeys.add(backKey);
-          }
-        }
-      }
-      if (!candidateKeys.size) continue;
-      const legacyDocs = [...candidateKeys].map(k => readProfileDoc(k));
-      entry._legacyKeys = [...candidateKeys];
-      entry._rawNotes = mergeNotesUnique([entry._rawNotes, ...legacyDocs.map(d => d.notes)]);
-      entry._rawTags = [...new Set([...entry._rawTags, ...legacyDocs.flatMap(d => d.tags)])].slice(0, 20);
-      for (const d of legacyDocs) {
-        Object.assign(entry._tagScopes, d.tagScopes || {});
-        if (!entry._storedDisplayName && d.displayName) entry._storedDisplayName = d.displayName;
-        bumpActivity(entry, d.updatedAt);
-      }
-      entry.brandKit = resolveMergedBrandKit(entry.brandKit, legacyDocs);
-    }
-
     // 4) 기록 단위 권한으로 메모·태그 필터링, 시드 순서 무관 대표 이름 확정, 타임라인 및 SYNK 여정 계산
     const records = [];
     for (const entry of map.values()) {
@@ -715,7 +1826,10 @@ export function createCrmHubService({
         projects: new Set(entry.projects.map(p => p.id)),
         pathCases: new Set(entry.pathCases.map(c => c.id)),
       };
+      entry._visibleIds = visibleIds;
       entry.notes = entry._rawNotes.filter(n => canReadNote(user, n, visibleIds));
+      // GA2/R3: 호출자가 읽을 수 있는 권한 범위의 브랜드 킷만 투영한다(대표 이름 폴백 · 검색도 이 투영만 쓴다)
+      entry.brandKit = visibleBrandKit(user, entry._brandKits, visibleIds);
       entry.tags = entry._rawTags.filter(t => canReadTag(user, t, entry._tagScopes, visibleIds));
       const isGenericName = (name, email) => {
         const prefix = String(email || entry.email || '').split('@')[0];
@@ -813,84 +1927,114 @@ export function createCrmHubService({
     return {
       total: all.length,
       waitingTotal: all.filter(r => Boolean(r.waitingSince)).length,
-      items: filtered.map(toPublicCustomer),
+      items: filtered.map(row => toPublicCustomer(row, user)),
       canWrite: user.role !== 'viewer',
     };
   }
 
-  function requireVisibleCustomer(user, key) {
-    if (!CUSTOMER_KEY_RE.test(String(key || ''))) throw fail('고객 식별자가 올바르지 않아요.', 400);
+  function requireVisibleCustomer(user, rawKey, { write = false } = {}) {
+    const key = String(rawKey || '');
+    if (!CUSTOMER_KEY_RE.test(key)) throw fail('고객 식별자가 올바르지 않아요.', 400);
+    // 쓰기는 정규 불변 키(crm:<uuid>)만 받는다(구 파생 키의 재할당 충돌 · 권한 오라클이 구조적으로 생기지 않게)
+    if (write && !CRM_ID_RE.test(key.toLowerCase())) throw fail('고객 정보를 저장할 때는 정규 고객 식별자(crm:<uuid>)를 사용해 주세요.', 400);
+    // 동기화(buildCustomerRecords) 뒤에 해소해야 방금 병합 · 분리된 고객도 정규 UUID로 찾는다
     const records = buildCustomerRecords(user);
-    const keyLower = String(key).toLowerCase();
-    const found = records.find(row => row.key === key)
-      || records.find(row => (row._legacyKeys || []).includes(key) || (row.projects || []).some(p => ('proj:' + String(p.id || '').toLowerCase()) === keyLower));
+    const lower = key.toLowerCase();
+    const id = key.slice(key.indexOf(':') + 1), idLower = id.toLowerCase();
+    let found = null;
+    // GA3: 파생 키(email: · synk: · proj: · inq:)는 전역 색인 · 링크가 아니라 호출자 권한으로 이미 걸러진 records 안에서만 찾는다
+    // (권한 밖 문의 · 프로젝트 · 상담의 존재 여부가 응답 차이로 새지 않게). crm:<uuid>는 리디렉션 툼스톤을 따라간 뒤 같은 목록에서 찾는다.
+    if (lower.startsWith('crm:')) {
+      const targetId = resolveCustomerId(lower);
+      found = records.find(r => r.key === targetId);
+    } else if (lower.startsWith('email:')) {
+      found = records.find(r => r._emailIdents?.has(lower) || (r.email && emailIdentity(r.email) === lower));
+    } else if (lower.startsWith('proj:')) {
+      found = records.find(r => r.projects.some(p => p.id === id))
+        || records.find(r => r.projects.some(p => String(p.id).toLowerCase() === idLower));
+    } else if (lower.startsWith('inq:')) {
+      // GA8(R3): 같은 원본 ID의 홈페이지 문의와 PATH 상담이 서로 다른 고객에 있으면 홈페이지 문의를 우선한다(대소문자 무관 폴백도 같은 순서)
+      found = records.find(r => r.inquiries.some(i => i.id === id))
+        || records.find(r => r.pathCases.some(c => c.id === id))
+        || records.find(r => r.inquiries.some(i => String(i.id).toLowerCase() === idLower))
+        || records.find(r => r.pathCases.some(c => String(c.id).toLowerCase() === idLower));
+    } else if (lower.startsWith('synk:')) {
+      found = records.find(r => r._synkIdents?.has(lower) || (r.synkUserId && ('synk:' + String(r.synkUserId).toLowerCase()) === lower))
+        || records.find(r => r.pathCases.some(c => c.id === id))
+        || records.find(r => r.pathCases.some(c => String(c.id).toLowerCase() === idLower));
+    }
     if (!found) throw fail('해당 고객 정보를 찾을 수 없거나 열람 권한이 없어요.', 404, 'NOT_FOUND');
     return found;
   }
 
-  function toPublicCustomer(record) {
+  function toPublicCustomer(record, user = null) {
     const {
       _storedDisplayName: _sd,
       _seedNames: _sn,
-      _legacyKeys: _l,
       _rawNotes: _rn,
       _rawTags: _rt,
       _tagScopes: _ts,
-      ...pub
+      ...rest
     } = record;
-    return pub;
+    const { tagScopes: _t2, linkedProjectIds: _lp, mergedInto: _mi, brandKits: _bk2, brandKitScope: _bks, brandKitAlternates: _bka, dormantTagCohorts: _dtc, ...pub } = rest;
+    const out = Object.fromEntries(Object.entries(pub).filter(([k]) => !k.startsWith('_')));
+    if (Array.isArray(out.notes)) out.notes = out.notes.map(n => publicNote(n, user, record._visibleIds || null));
+    return out;
   }
 
   function getCustomer(actor, key) {
     const user = requireCrm(actor);
     const found = requireVisibleCustomer(user, key);
-    return { customer: toPublicCustomer(found), canWrite: user.role !== 'viewer' };
+    return { customer: toPublicCustomer(found, user), canWrite: user.role !== 'viewer' };
   }
 
-  function mergeLegacyDocsIntoCanonical(canonicalKey, legacyKeys, baseDoc, ignoreProjectIds = []) {
-    const safeLegacy = (legacyKeys || []).filter(k =>
-      k
-      && k !== canonicalKey
-      && store.get(CRM_KINDS.profiles, k)
-      && (k.startsWith('proj:') || !isKeyGloballyActive(k, ignoreProjectIds)),
-    );
-    if (!safeLegacy.length) return { merged: baseDoc, migratedKeys: [] };
-    const docs = safeLegacy.map(k => readProfileDoc(k));
-    const notes = mergeNotesUnique([baseDoc.notes, ...docs.map(d => d.notes)]);
-    const tags = [...new Set([...baseDoc.tags, ...docs.flatMap(d => d.tags)])].slice(0, 20);
-    const tagScopes = { ...baseDoc.tagScopes };
-    for (const d of docs) Object.assign(tagScopes, d.tagScopes || {});
-    const linkedProjectIds = [...new Set([...(baseDoc.linkedProjectIds || []), ...docs.flatMap(d => d.linkedProjectIds || [])])];
-    const brandKit = resolveMergedBrandKit(baseDoc.brandKit, docs);
-    const displayName = baseDoc.displayName || docs.map(d => d.displayName).find(Boolean) || '';
-    return {
-      merged: { ...baseDoc, displayName, tags, tagScopes, notes, linkedProjectIds, brandKit },
-      migratedKeys: safeLegacy,
-    };
+  // 쓰기 키는 정규 불변 키(crm:<uuid>)만 받는다(순수 형식 검증 — 권한 · 존재 확인은 트랜잭션 안에서)
+  function assertWriteKey(key) {
+    const raw = String(key || '');
+    if (!CUSTOMER_KEY_RE.test(raw)) throw fail('고객 식별자가 올바르지 않아요.', 400);
+    if (!CRM_ID_RE.test(raw.toLowerCase())) throw fail('고객 정보를 저장할 때는 정규 고객 식별자(crm:<uuid>)를 사용해 주세요.', 400);
+  }
+
+  // GA13(R3): 권한 · 가시 고객 확인을 저장과 같은 원자 구간 안에서 한다(조회와 저장 사이에 이관 · 권한 변경 · 병합이 끼어들 수 없게).
+  // 반드시 runAtomic 안에서 부른다.
+  function writableCustomerInTx(actor, key) {
+    const user = requireCrm(actor, { write: true });
+    const rawLower = String(key || '').toLowerCase();
+    const records = buildCustomerRecords(user);
+    const resolved = resolveCustomerId(rawLower);
+    const visible = records.find(r => r.key === resolved);
+    // 권한 밖 · 이관됨 · 존재하지 않음은 모두 같은 404(병합 여부 오라클 없음)
+    if (!visible) throw fail('해당 고객 정보를 찾을 수 없거나 열람 권한이 없어요.', 404, 'NOT_FOUND');
+    // 병합 툼스톤 키로 온 쓰기는 툼스톤을 덮지 않고 막는다(r2 GA7)
+    if (resolved !== rawLower) throw fail('그사이 고객 정보가 다른 고객과 병합되었어요. 새로고침한 뒤 다시 저장해 주세요.', 409, 'CONFLICT');
+    const scopes = noteScopesFor(user, visible);
+    const visibleRefs = noteRefsFor(visible);
+    const refs = scopedRefsFor(scopes, visibleRefs);
+    const visibleIds = { projects: new Set(visibleRefs.projects), pathCases: new Set(visibleRefs.pathCases) };
+    return { user, canonicalKey: visible.key, scopes, refs, visibleIds };
   }
 
   function addCustomerNote(actor, key, input = {}) {
-    const user = requireCrm(actor, { write: true });
-    const visible = requireVisibleCustomer(user, key);
-    const canonicalKey = visible.key;
-    const legacyKeys = Array.isArray(visible._legacyKeys) ? visible._legacyKeys : [];
+    // 인증(401) · CRM 쓰기 권한(403)을 입력 형식 검증(400)보다 먼저 확인하고, 트랜잭션 안에서도 최신 권한을 다시 검증한다(GA13)
+    requireCrm(actor, { write: true });
+    assertWriteKey(key);
     if (!plain(input)) throw fail('메모 입력을 확인해 주세요.');
     const text = cleanText(input.text, 2000, '메모', true);
+    // GA10/GA12(R3): 사전 절단 없음 — 이미 보이는 태그는 개수와 무관하게 보존하고 새 태그만 updateScopedTags가 20개로 제한한다
     const tags = input.tags !== undefined
-      ? (Array.isArray(input.tags) ? [...new Set(input.tags.map(t => cleanText(String(t || ''), 24, '태그')).filter(Boolean))].slice(0, 20) : (() => { throw fail('태그는 목록 형태로 보내 주세요.'); })())
+      ? (Array.isArray(input.tags) ? [...new Set(input.tags.map(t => cleanText(String(t || ''), 24, '태그')).filter(Boolean))] : (() => { throw fail('태그는 목록 형태로 보내 주세요.'); })())
       : null;
     const displayName = input.displayName !== undefined ? cleanText(String(input.displayName || ''), 80, '고객 이름') : null;
-    const at = nowIso();
-    const scopes = noteScopesFor(user, visible);
-    const refs = noteRefsFor(visible);
-    const visibleIds = { projects: new Set(refs.projects), pathCases: new Set(refs.pathCases) };
-    const projectIds = refs.projects;
-    const saved = store.transaction(() => {
-      const rawCurrent = readProfileDoc(canonicalKey);
-      if (input.revision !== undefined && input.revision !== rawCurrent.revision) {
+    let auditUser = null, auditKey = '';
+    const saved = runAtomic(() => {
+      const { user, canonicalKey, scopes, refs, visibleIds } = writableCustomerInTx(actor, key);
+      auditUser = user;
+      auditKey = canonicalKey;
+      const at = nowIso();
+      const current = readProfileDoc(canonicalKey);
+      if (input.revision !== undefined && input.revision !== current.revision) {
         throw fail('그사이 다른 담당자가 고객 정보를 수정했어요. 새로고침 후 다시 저장해 주세요.', 409, 'CONFLICT');
       }
-      const { merged: current, migratedKeys } = mergeLegacyDocsIntoCanonical(canonicalKey, legacyKeys, rawCurrent, projectIds);
       const note = {
         id: randomUUID(),
         text,
@@ -902,7 +2046,7 @@ export function createCrmHubService({
         ...(input.fromMessenger ? { fromMessenger: true } : {}),
         ...(typeof input.href === 'string' && input.href.startsWith('/?') ? { href: input.href.slice(0, 400) } : {}),
       };
-      const { tags: nextTags, tagScopes: nextTagScopes } = updateScopedTags(
+      const { tags: nextTags, tagScopes: nextTagScopes, dormantTagCohorts: nextCohorts } = updateScopedTags(
         user,
         current.tags,
         current.tagScopes,
@@ -910,42 +2054,36 @@ export function createCrmHubService({
         scopes,
         refs,
         visibleIds,
+        current.dormantTagCohorts,
       );
-      // 호출자 가시 프로젝트(병합 완료)와, 아직 다른 미이관 프로필이 없는 동일 키 전역 프로젝트만 안전하게 링크 보충
-      const safeExtraProjectIds = allProjectIdsForKey(canonicalKey).filter(
-        pid => !projectIds.includes(pid) && !store.get(CRM_KINDS.projectLinks, pid) && !hasUnmergedProfileForProject(pid, canonicalKey),
-      );
-      const safeLinkProjectIds = [...new Set([...projectIds, ...safeExtraProjectIds])];
-      const next = {
+      const next = profileOut(canonicalKey, {
         ...current,
         ...(displayName ? { displayName } : {}),
         tags: nextTags,
         tagScopes: nextTagScopes,
-        linkedProjectIds: [...new Set([...(current.linkedProjectIds || []), ...safeLinkProjectIds])],
+        dormantTagCohorts: nextCohorts,
         notes: [note, ...current.notes],
-        revision: rawCurrent.revision + 1,
+        revision: current.revision + 1,
+        createdAt: current.createdAt || at,
         updatedAt: at,
-      };
+      }, at);
       store.put(CRM_KINDS.profiles, canonicalKey, next);
-      for (const pid of safeLinkProjectIds) store.put(CRM_KINDS.projectLinks, pid, { projectId: pid, profileKey: canonicalKey, updatedAt: at });
-      const allLinks = store.all(CRM_KINDS.projectLinks);
-      for (const lk of migratedKeys) {
-        if (!legacyProfileStillNeededByOther(lk, projectIds, allLinks)) store.remove(CRM_KINDS.profiles, lk);
-      }
       return {
         profile: toPublicProfile(next, user, visibleIds),
-        note,
+        note: publicNote(note, user, visibleIds),
       };
     });
-    audit(user, 'crm-customer-note-added', canonicalKey);
+    audit(auditUser, 'crm-customer-note-added', auditKey);
     return saved;
   }
 
+  // 브랜드 킷 저장(R3): 호출자가 읽을 수 있는 엔트리만 고치거나 철회하고, 읽을 수 없는 다른 팀 엔트리는 하나도 건드리지 않는다.
+  //  - 동의 저장: 읽을 수 있는 동의 킷이 있으면 그 자리 내용만 갱신(범위는 넓히지 않음 — GA1), 없으면 호출자 범위로 새 엔트리 추가(403 없음 — A2)
+  //  - 철회: 화면에 표시된 대상(brandKitId) 동의 킷 1개만 철회 툼스톤으로 바꾸고 범위는 유지(GA2/GA3), 없으면 호출자 범위 철회 기록을 남긴다
   function saveBrandKit(actor, key, input = {}) {
-    const user = requireCrm(actor, { write: true });
-    const visible = requireVisibleCustomer(user, key);
-    const canonicalKey = visible.key;
-    const legacyKeys = Array.isArray(visible._legacyKeys) ? visible._legacyKeys : [];
+    // 인증(401) · CRM 쓰기 권한(403)을 입력 형식 검증(400)보다 먼저 확인하고, 트랜잭션 안에서도 최신 권한을 다시 검증한다(GA13)
+    requireCrm(actor, { write: true });
+    assertWriteKey(key);
     if (!plain(input)) throw fail('브랜드 키트 입력을 확인해 주세요.');
     const consented = input.consented === true;
     const brandName = cleanText(String(input.brandName || ''), 80, '브랜드 이름');
@@ -954,60 +2092,97 @@ export function createCrmHubService({
     const colors = [...new Set(colorsRaw.map(c => String(c || '').trim().toUpperCase()).filter(c => HEX_COLOR_RE.test(c)))].slice(0, 6);
     const mascotNote = cleanText(String(input.mascotNote || ''), 400, '마스코트 메모');
     const toneNote = cleanText(String(input.toneNote || ''), 400, '말투 메모');
-    const at = nowIso();
     const hasAssetInput = Boolean(brandName || logoUrl || colors.length || mascotNote || toneNote);
-    const refs = noteRefsFor(visible);
-    const visibleIds = { projects: new Set(refs.projects), pathCases: new Set(refs.pathCases) };
-    const projectIds = refs.projects;
-    const saved = store.transaction(() => {
-      const rawCurrent = readProfileDoc(canonicalKey);
-      if (input.revision !== undefined && input.revision !== rawCurrent.revision) {
+    // GA2/GA3: 화면이 표시하던 브랜드 킷 id(빈 양식이면 '')
+    const hasBrandKitId = typeof input.brandKitId === 'string';
+    const requestedKitId = hasBrandKitId ? input.brandKitId.trim() : null;
+    let auditUser = null, auditKey = '';
+    const saved = runAtomic(() => {
+      const { user, canonicalKey, scopes, refs, visibleIds } = writableCustomerInTx(actor, key);
+      auditUser = user;
+      auditKey = canonicalKey;
+      const at = nowIso();
+      const current = readProfileDoc(canonicalKey);
+      if (input.revision !== undefined && input.revision !== current.revision) {
         throw fail('그사이 다른 담당자가 브랜드 키트를 수정했어요. 새로고침 후 다시 저장해 주세요.', 409, 'CONFLICT');
       }
-      const { merged: current, migratedKeys } = mergeLegacyDocsIntoCanonical(canonicalKey, legacyKeys, rawCurrent, projectIds);
-      if (!consented && !current.brandKit?.consented && hasAssetInput) {
-        throw fail('브랜드 자료를 저장하려면 먼저 고객 활용 동의 확인을 체크해 주세요.', 400, 'CONSENT_REQUIRED');
+      const callerScope = { scopes: [...scopes], refs: { projects: [...refs.projects], pathCases: [...refs.pathCases] } };
+      const readable = current.brandKits.filter(entry => canReadBrandKitEntry(user, entry, visibleIds));
+      // 화면 투영(visibleBrandKit)과 같은 기준: 철회 재판정 뒤 살아 있는 읽을 수 있는 동의 킷
+      const readableConsented = pruneWithdrawnBrandKits(readable).filter(entry => entry.brandKit.consented === true);
+      const assets = { brandName, logoUrl, colors, mascotNote, toneNote };
+      // GA2/GA3: 화면이 보낸 brandKitId로 저장 · 철회 대상을 1:1로 고정한다(그사이 대상이 바뀌면 409). brandKitId 없는 직접 API 호출은 최신 동의 킷(하위 호환)
+      let target;
+      if (hasBrandKitId && requestedKitId) {
+        target = readableConsented.find(entry => entry.id === requestedKitId) || null;
+        if (!target) throw fail('그사이 표시되던 브랜드 킷이 바뀌었어요. 새로고침한 뒤 다시 저장해 주세요.', 409, 'CONFLICT');
+      } else if (hasBrandKitId) {
+        if (readableConsented.length > 0) throw fail('그사이 표시할 브랜드 킷이 추가되었어요. 새로고침한 뒤 다시 저장해 주세요.', 409, 'CONFLICT');
+        target = null;
+      } else {
+        target = pickActiveBrandKitEntry(readableConsented);
       }
-      const safeExtraProjectIds = allProjectIdsForKey(canonicalKey).filter(
-        pid => !projectIds.includes(pid) && !store.get(CRM_KINDS.projectLinks, pid) && !hasUnmergedProfileForProject(pid, canonicalKey),
-      );
-      const safeLinkProjectIds = [...new Set([...projectIds, ...safeExtraProjectIds])];
-      const next = {
-        ...current,
-        linkedProjectIds: [...new Set([...(current.linkedProjectIds || []), ...safeLinkProjectIds])],
-        brandKit: consented
-          ? {
-              consented: true,
-              consentedAt: current.brandKit.consentedAt || at,
-              withdrawnAt: null,
-              brandName,
-              logoUrl,
-              colors,
-              mascotNote,
-              toneNote,
+      let brandKits;
+      if (consented) {
+        if (target) {
+          // 대상 1개만 내용 갱신(범위는 그대로 — GA1)
+          brandKits = current.brandKits.map(entry => (entry === target
+            ? { ...entry, brandKit: { consented: true, consentedAt: target.brandKit.consentedAt || at, withdrawnAt: null, ...assets } }
+            : entry));
+        } else {
+          // GA4: 호출자가 볼 수 있던 옛 철회 기록에서는 호출자 참조만 뗀다(관리자 철회 · 타 팀 공유 참조 · 떼어 둔 참조(_detachedRefs)는 보존)
+          const readableSet = new Set(readable);
+          const stripCallerFromWithdrawal = entry => {
+            if (entry.brandKit.consented === true) return entry;
+            if (entry.scope === null) return user.role === 'admin' ? null : entry;
+            if (!withdrawalScopeCovers(entry.scope, callerScope) || !plain(entry.scope)) return entry;
+            const ns = normalizeScopedMeta(entry.scope);
+            if (user.role === 'admin') {
+              if (!metaHasDetached(ns)) return null;
+              return { ...entry, scope: normalizeScopedMeta({ ...ns, scopes: [], refs: { projects: [], pathCases: [] } }) };
             }
-          : {
-              consented: false,
-              consentedAt: null,
-              withdrawnAt: at,
-              brandName: '',
-              logoUrl: '',
-              colors: [],
-              mascotNote: '',
-              toneNote: '',
-            },
-        revision: rawCurrent.revision + 1,
-        updatedAt: at,
-      };
-      store.put(CRM_KINDS.profiles, canonicalKey, next);
-      for (const pid of safeLinkProjectIds) store.put(CRM_KINDS.projectLinks, pid, { projectId: pid, profileKey: canonicalKey, updatedAt: at });
-      const allLinks = store.all(CRM_KINDS.projectLinks);
-      for (const lk of migratedKeys) {
-        if (!legacyProfileStillNeededByOther(lk, projectIds, allLinks)) store.remove(CRM_KINDS.profiles, lk);
+            if (!Array.isArray(ns.scopes) || ns.scopes.includes('admin')) return entry;
+            const projects = ns.refs.projects.filter(id => !visibleIds?.projects?.has(id));
+            const pathCaseIds = ns.refs.pathCases.filter(id => !visibleIds?.pathCases?.has(id));
+            const remScopes = ns.scopes.filter(sc => {
+              if (sc === 'clients') return projects.length > 0;
+              if (sc === 'path') return pathCaseIds.length > 0;
+              return true;
+            });
+            if (!remScopes.length && !metaHasDetached(ns)) return null;
+            return { ...entry, scope: normalizeScopedMeta({ ...ns, scopes: remScopes, refs: { projects, pathCases: pathCaseIds } }) };
+          };
+          brandKits = [
+            ...current.brandKits.map(entry => (readableSet.has(entry) ? stripCallerFromWithdrawal(entry) : entry)).filter(Boolean),
+            { id: randomUUID(), brandKit: { consented: true, consentedAt: at, withdrawnAt: null, ...assets }, scope: callerScope },
+          ];
+        }
+      } else {
+        if (!target && hasAssetInput) {
+          throw fail('브랜드 자료를 저장하려면 먼저 고객 활용 동의 확인을 체크해 주세요.', 400, 'CONSENT_REQUIRED');
+        }
+        if (target) {
+          // GA2: 화면에 표시된 대상 1개만 철회한다(표시되지 않던 다른 프로젝트의 동의 킷은 비우지 않는다)
+          brandKits = current.brandKits.map(entry => (entry === target ? { ...entry, brandKit: emptyBrandKit(at) } : entry));
+        } else {
+          const sig = scopeSignature(callerScope);
+          const same = readable.find(entry => entry.brandKit.consented !== true && !metaHasDetached(entry.scope) && scopeSignature(entry.scope) === sig);
+          brandKits = same
+            ? current.brandKits.map(entry => (entry === same ? { ...entry, brandKit: emptyBrandKit(at) } : entry))
+            : [...current.brandKits, { id: randomUUID(), brandKit: emptyBrandKit(at), scope: callerScope }];
+        }
       }
+      const next = profileOut(canonicalKey, {
+        ...current,
+        brandKits,
+        revision: current.revision + 1,
+        createdAt: current.createdAt || at,
+        updatedAt: at,
+      }, at);
+      store.put(CRM_KINDS.profiles, canonicalKey, next);
       return toPublicProfile(next, user, visibleIds);
     });
-    audit(user, 'crm-brand-kit-saved', canonicalKey);
+    audit(auditUser, 'crm-brand-kit-saved', auditKey);
     return { profile: saved, brandKit: saved.brandKit };
   }
 
@@ -1403,33 +2578,57 @@ export function createCrmHubService({
     const row = clientProjects.project(user, projectId, false);
     const now = nowIso();
     const prevShare = store.get(CRM_KINDS.performanceShares, row.id) || null;
+    const readPostMetrics = item => {
+      const cps = Array.isArray(item?.checkpoints)
+        ? [...item.checkpoints].sort((a, b) => (Number(b?.hours || 0) - Number(a?.hours || 0)))
+        : [];
+      const pick = field => {
+        for (const cp of cps) {
+          const val = cp?.metrics?.[field];
+          if (typeof val === 'number' && Number.isFinite(val) && val >= 0) return val;
+        }
+        // 체크포인트에도 최상위에도 관측값이 없으면 0이 아니라 null(미관측) — 미관측 지표가 이전 공유 값을 0으로 덮지 않게
+        const raw = item?.[field];
+        if (raw === null || raw === undefined || raw === '') return null;
+        const top = Number(raw);
+        return Number.isFinite(top) && top >= 0 ? top : null;
+      };
+      return { views: pick('views'), likes: pick('likes'), comments: pick('comments'), shares: pick('shares') };
+    };
+    const linkedIds = new Set([row.id, row.receiptId, row.publicationPackageId].filter(Boolean));
     let views = 0, likes = 0, comments = 0, shares = 0, matchedPosts = 0;
+    let hasObservedViews = false, hasObservedReactions = false;
     if (postPerformance && typeof postPerformance.observations === 'function') {
       try {
         const obs = postPerformance.observations(user)?.entries || [];
         for (const item of obs) {
           const linkedById = Boolean(item?.projectId && item.projectId === row.id);
           const linkedByReceipt = Boolean(row.receiptId && item?.receiptId && item.receiptId === row.receiptId);
-          if (linkedById || linkedByReceipt) {
+          const linkedByPkg = Boolean(item?.publicationPackageId && linkedIds.has(item.publicationPackageId));
+          if (linkedById || linkedByReceipt || linkedByPkg) {
             matchedPosts++;
-            views += Number(item.views || 0) || 0;
-            likes += Number(item.likes || 0) || 0;
-            comments += Number(item.comments || 0) || 0;
-            shares += Number(item.shares || 0) || 0;
+            const m = readPostMetrics(item);
+            if (m.views !== null) hasObservedViews = true;
+            if (m.likes !== null || m.comments !== null || m.shares !== null) hasObservedReactions = true;
+            views += m.views ?? 0;
+            likes += m.likes ?? 0;
+            comments += m.comments ?? 0;
+            shares += m.shares ?? 0;
           }
         }
       } catch { /* 관측이 없어도 수동 입력으로 공유 가능 */ }
     }
+    const observedReactions = likes + comments + shares;
     return {
       project: { id: row.id, title: row.title, customerName: row.customerName, stage: row.stage, deliveredAt: row.deliveredAt || row.updatedAt || null },
-      observed: { matchedPosts, views, reactions: likes + comments + shares, likes, comments, shares },
+      observed: { matchedPosts, views, reactions: observedReactions, likes, comments, shares },
       lastShared: prevShare,
       suggested: {
         title: oneLine(`${row.title} 성과 요약`, 80),
         headline: oneLine(`${row.customerName || '고객'}님 영상 납품 후 성과를 한 장으로 정리했어요`, 160),
-        periodDays: 14,
-        views,
-        reactions: likes + comments + shares,
+        periodDays: prevShare?.periodDays ?? 14,
+        views: hasObservedViews ? views : (prevShare?.views ?? 0),
+        reactions: hasObservedReactions ? observedReactions : (prevShare?.reactions ?? 0),
         inquiries: prevShare?.inquiries ?? 0,
         orders: prevShare?.orders ?? 0,
         nextActions: ['반응이 좋았던 초반 장면을 후속 숏폼에도 이어서 활용해요', '유입이 많았던 채널에 고정 게시물과 문의 링크를 유지해요'],
@@ -1558,12 +2757,15 @@ export function createCrmHubService({
     const href = input.channelId && input.messageId
       ? `/?tab=messenger&channelId=${encodeURIComponent(String(input.channelId))}&messageId=${encodeURIComponent(String(input.messageId))}`
       : '';
-    const saved = addCustomerNote(user, customerKey, { text: clipLine, fromMessenger: true, href });
+    // 메신저에 남은 구 UUID(병합 툼스톤) 링크는 지금의 정규 키로 풀어 넘긴다(권한 · 병합 경합 확인은 addCustomerNote 트랜잭션 안에서)
+    const clipKey = CRM_ID_RE.test(customerKey.toLowerCase()) ? resolveCustomerId(customerKey.toLowerCase()) : customerKey;
+    const saved = addCustomerNote(user, clipKey, { text: clipLine, fromMessenger: true, href });
+    const canonicalKey = saved.profile.key;
     return {
       ok: true,
       targetType: 'customer',
-      targetId: customerKey,
-      href: '/?tab=crm&section=customers&customer=' + encodeURIComponent(customerKey),
+      targetId: canonicalKey,
+      href: '/?tab=crm&section=customers&customer=' + encodeURIComponent(canonicalKey),
       note: saved.note,
     };
   }
@@ -1643,6 +2845,9 @@ export function createCrmHubService({
     };
   }
 
+  // 기동 시 현존 엔티티 바인딩(이미 맞춰진 저장소에서는 쓰기 0건). 최소 목업 저장소에서 실패해도 첫 조회 · 저장 훅이 다시 맞춘다.
+  try { syncAllEntities(); } catch { /* 다음 조회 때 다시 맞춘다 */ }
+
   return {
     listCustomers,
     getCustomer,
@@ -1658,5 +2863,8 @@ export function createCrmHubService({
     clipMessengerMessage,
     assist,
     readInquiryMeta,
+    onProjectStored,
+    syncAllEntities,
+    resolveCustomerId,
   };
 }

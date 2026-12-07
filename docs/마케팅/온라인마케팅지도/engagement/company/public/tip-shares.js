@@ -766,8 +766,8 @@ window.addEventListener('resize',()=>{clearTimeout(tipResizeTimer);tipResizeTime
 document.fonts?.ready?.then(()=>tipSharesMeasureSoon());
 // 화면이 보이는 동안 조용히 다시 읽는다. 열린 링크 접수가 있으면 20초, 없으면 1분마다.
 setInterval(()=>{
-  if(document.visibilityState==='visible'&&state.tab==='tips'&&tipSharesAllowed()&&!tipShares.loading&&!tipShares.busy.size&&!tipShares.intakeBusy.size&&!tipShares.intakeRetryBusy.size&&!tipShares.submitting&&Date.now()-Math.max(tipShares.loadedAt,tipShares.triedAt)>=tipRefreshMs())void tipSharesLoad({quiet:true});
+  if(document.visibilityState==='visible'&&tipSharesViewActive()&&tipSharesAllowed()&&!tipShares.loading&&!tipShares.busy.size&&!tipShares.intakeBusy.size&&!tipShares.intakeRetryBusy.size&&!tipShares.submitting&&Date.now()-Math.max(tipShares.loadedAt,tipShares.triedAt)>=tipRefreshMs())void tipSharesLoad({quiet:true});
 },10000);
 document.addEventListener('visibilitychange',()=>{
-  if(document.visibilityState==='visible'&&state.tab==='tips'&&tipSharesAllowed()&&!tipShares.loading&&Date.now()-tipShares.loadedAt>120000)void tipSharesLoad({quiet:true});
+  if(document.visibilityState==='visible'&&tipSharesViewActive()&&tipSharesAllowed()&&!tipShares.loading&&Date.now()-tipShares.loadedAt>120000)void tipSharesLoad({quiet:true});
 });
