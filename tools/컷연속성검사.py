@@ -1236,7 +1236,8 @@ def _견줌열린줄(편폴더, 관문, 컷표컷=None):
         # 결과에 감정 자리 견줌 기록이 있는데 실림에 감정 자리 칸이 통째로 없어도 실림이 없는 것과 같다(GA15)
         # 「견줌」이 빈 목록인 이어감 회차는 결과에 감정 자리 흔적이 없다 — 견줌결과에 감정 자리 줄 · 묶음이 있는데 지금 실림에 감정 자리 칸이 없어도
         # 실림이 바뀐(겉의 결만 남은) 것이라 그 회차의 감정 자리 판정을 잃는다. 앞 회차의 옛 판정이 되살아나지 않게 견줌 파일 없음으로 덮는다(GPT 마감 검수 GE1)
-        견결감정컷 = {_견컷(z.get("컷")) for z in 결과줄 if _견붙임(z.get("칸")) == 감정 and _견컷(z.get("컷"))}
+        못이은목록 = {_견컷(x) for x in (견결.get("못이은컷") if 견결 is not None and isinstance(견결.get("못이은컷"), list) else []) if _견컷(x)}
+        견결감정컷 = {_견컷(z.get("컷")) for z in 결과줄 if _견붙임(z.get("칸")) == 감정 and _견컷(z.get("컷"))} | 못이은목록
         견결감정 = bool(견결감정컷) or any(isinstance(m, dict) and _견붙임(m.get("칸")) == 감정 for m in (견결.get("묶음") if 견결 is not None and isinstance(견결.get("묶음"), list) else []))
         감정빠짐 = 실림 is not None and not 감정칸들 and (
             (isinstance(견줌칸, list) and any(isinstance(x, dict) and _견붙임(x.get("칸")) == 감정 for x in 견줌칸)) or 견결감정)
