@@ -16,6 +16,8 @@
  *   syntax-check — 스텝의 run 글에서 실제로 실행되는 `node --test`의 위치 인자(파일 · 무늬). 세 단계 순수 함수로 읽는다(12-07 7차):
  *     run블록들(YAML → 스텝 run 글) → 셸명령나누기(POSIX 셸 → 명령마다 토큰) → nodeTest인자들(명령 → 무늬 · 직접 지정).
  *     확신하지 못하는 `node … --test` 꼴(동적 인자 · xargs · 비 bash 셸 · 모르는 래퍼)은 버리지 않고 던져 못봄으로 보고한다.
+ *     셸은 서브셸 경계를 남긴 나무(셸명령트리 → nodeTest트리)로 읽어 ( cd … )가 바깥 기준 폴더를 바꾸지 않게 하고, 스텝 · 명령마다 따로
+ *     잡아 한 곳을 못 읽어도 다른 곳에서 확정한 무늬 · 직접 지정은 남긴다(못 읽은 까닭은 도나.못봄 → 희소판정 못봄, 12-07 8차).
  *     한계(해석하지 않음): npm run · package.json 스크립트 · 다른 도구가 띄우는 node --test, 셸 함수 · 별칭 호출부, if: false 스텝(과다 집계).
  *   wide-tests — matrix bundle 줄의 묶음(tools/ci넓은시험.js 묶음들).
  *   conditional-qa — matrix route 줄의 길(windows · linux)로 tools/conditional-qa/cases.json에 등록된 파일.
@@ -44,9 +46,11 @@ function 무늬식(무늬, { 인용됨 = false } = {}) {
     if (c === '*') {
       let j = i;
       while (s[j] === '*') j++;
-      if (j - i >= 2 && 인용됨) {
+      // `**`는 경로 조각 전체일 때만 `/`를 넘는다(12-07 8차 GA5) — Node의 "tests/**.test.js"는 하위 폴더와 맞지 않고, `***`도 `*`와 같다.
+      const 조각전체 = (i === 0 || s[i - 1] === '/') && (j === s.length || s[j] === '/');
+      if (j - i === 2 && 인용됨 && 조각전체) {
         // 「**/」는 0단계 이상(tests/**/a.test.js는 tests/a.test.js와도 맞는다)
-        if (s[j] === '/' && (i === 0 || s[i - 1] === '/')) { re += '(?:.*/)?'; j++; } else re += '.*';
+        if (s[j] === '/') { re += '(?:.*/)?'; j++; } else re += '.*';
       } else re += '[^/]*';
       i = j - 1;
       continue;
@@ -118,7 +122,62 @@ function YAML스칼라풀기(값글) {
 
 const 들여 = (줄) => 줄.length - 줄.replace(/^ +/, '').length;
 const 블록머리 = /^([|>])([1-9]?[-+]?|[-+]?[1-9]?)\s*(?:#.*)?$/;
-const 키줄 = /^([^\s#'"{[\]\-?:][^:#]*?|-[^\s:#][^:#]*?)[ \t]*:(?:[ \t]+(.*))?$/;
+/** 키 줄 → { 키, 값 } 또는 null(12-07 8차 GA2). "steps": · 'run': 같은 인용 키를 풀고, plain 키는 「:」 뒤에 공백 · 줄끝이 올 때만 끊는다
+ *  (foo:bar: baz → 키 foo:bar). */
+function 키줄풀기(나머지) {
+  const s = String(나머지);
+  const 뒤풀기 = (끝) => {
+    const m = /^[ \t]*:(?:[ \t]+(.*)|[ \t]*$)/.exec(s.slice(끝));
+    if (!m) return null;
+    let 키;
+    try { 키 = YAML스칼라풀기(s.slice(0, 끝)); } catch { return null; }
+    return { 키, 값: m[1] ?? '' };
+  };
+  if (s.startsWith('"')) {
+    for (let i = 1; i < s.length; i++) {
+      if (s[i] === '\\') { i++; continue; }
+      if (s[i] === '"') return 뒤풀기(i + 1);
+    }
+    return null;
+  }
+  if (s.startsWith("'")) {
+    for (let i = 1; i < s.length; i++) {
+      if (s[i] !== "'") continue;
+      if (s[i + 1] === "'") { i++; continue; }
+      return 뒤풀기(i + 1);
+    }
+    return null;
+  }
+  const m = /^([^\s#'"{[\]\-?:](?:[^:#]|:(?![ \t]|$))*?|-[^\s:#](?:[^:#]|:(?![ \t]|$))*?)[ \t]*:(?:[ \t]+(.*))?$/.exec(s);
+  return m ? { 키: m[1].trim(), 값: m[2] ?? '' } : null;
+}
+
+/** 흐름 매핑 · 시퀀스(`{ … }` · `[ … ]`)를 따옴표와 괄호 깊이를 세어 진짜 닫힘까지 모은다(12-07 8차 GA2) → { 글, 끝(마지막 줄 번호), 열림? } */
+function 흐름모으기(줄들, i, 첫) {
+  let 깊이 = 0, 따옴 = null, 앞 = '', 글 = '', k = i, 줄 = 첫;
+  for (;;) {
+    for (let p = 0; p < 줄.length; p++) {
+      const c = 줄[p];
+      if (따옴 === '"') { if (c === '\\') p++; else if (c === '"') 따옴 = null; continue; }
+      if (따옴 === "'") { if (c === "'") { if (줄[p + 1] === "'") p++; else 따옴 = null; } continue; }
+      if ((c === '"' || c === "'") && (앞 === '' || '{[,:'.includes(앞))) { 따옴 = c; 앞 = c; continue; }
+      if (c === '#' && (p === 0 || /[ \t]/.test(줄[p - 1]))) break;  // 주석
+      if (c === '{' || c === '[') 깊이++;
+      else if ((c === '}' || c === ']') && --깊이 === 0) return { 글: 글 + 줄.slice(0, p + 1), 끝: k };
+      if (!/[ \t]/.test(c)) 앞 = c;
+    }
+    글 += `${줄}\n`;
+    if (k + 1 >= 줄들.length) return { 글, 끝: k, 열림: true };
+    줄 = 줄들[++k];
+  }
+}
+
+/** i번 줄 뒤로 기준열보다 깊은 줄(과 빈 줄)을 넘긴 다음 줄 번호 — 못 읽은 스텝의 몸을 건너뛴다. */
+function 몸넘기기(줄들, i, 기준열) {
+  let j = i + 1;
+  while (j < 줄들.length && (!줄들[j].trim() || 들여(줄들[j]) > 기준열)) j++;
+  return j;
+}
 const 노드시험글 = (글) => /(^|[^\w.$-])node(?:\.exe)?(?=[\s;&|)]|$)/m.test(글) && /(^|[\s"'])--test(?=[\s"';&|)]|$)/m.test(글);
 
 /** 인용 스칼라가 닫혔나(첫 글자가 따옴표). */
@@ -232,18 +291,22 @@ function 작업폴더풀기(값) {
 /** 1단계: 워크플로 글 → 스텝의 run 글들 [{ 글, 줄번호, 셸, 작업폴더 }].
  *  `steps:` 시퀀스 항목(또는 맨 위에 바로 놓인 `- run:` 조각)의 직속 키 run · shell · working-directory만 읽는다 —
  *  defaults.run 매핑이나 with: · env: 아래의 run은 스텝 명령이 아니다(Y1). job · 워크플로의 defaults.run.shell · working-directory는 물려준다.
- *  bash · sh가 아닌 셸 스텝에 node와 --test가 함께 보이면 POSIX로 읽을 수 없어 던진다(Y8). */
-function run블록들(yaml) {
-  const 줄들 = String(yaml ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+ *  bash · sh가 아닌 셸 스텝에 node와 --test가 함께 보이면 POSIX로 읽을 수 없어 던진다(Y8).
+ *  「-」만 있는 줄 다음 줄의 매핑 · 인용 키("steps": · 'run':) · 여러 줄 흐름 매핑도 읽고, steps: 값이 블록 시퀀스가 아니면 오류다(12-07 8차 GA2).
+ *  계속: 참이면 던지지 않고 스텝별 오류를 모아 { 블록들, 오류들 }을 돌려준다(GA1). 거짓(기본)이면 처음 오류에서 던지고 블록 배열을 돌려준다. */
+function run블록들(yaml, { 계속 = false } = {}) {
+  const 줄들 = String(yaml ?? '').replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n');
   if (줄들.length > 1 && 줄들[줄들.length - 1] === '') 줄들.pop();  // 끝 줄바꿈 뒤는 줄이 아니다
   const 스택 = [];
   const 스텝들 = [];
   const 전역 = { 기본: {} };
-  let i = 0;
-  while (i < 줄들.length) {
+  const 오류들 = [];
+  // 계속: 참이면 스텝 하나를 못 읽어도 오류들에 적고 나머지 스텝을 읽는다(12-07 8차 GA1). 거짓이면 처음 오류에서 던진다.
+  const 오류 = (글) => { if (!계속) throw new Error(글); 오류들.push(글); };
+  const 한줄 = (i) => {
     const 줄 = 줄들[i];
     const 내용 = 줄.trim();
-    if (!내용 || 내용.startsWith('#') || /^(?:---|\.\.\.)(?:\s|$)/.test(내용)) { i++; continue; }
+    if (!내용 || 내용.startsWith('#') || /^(?:---|\.\.\.)(?:\s|$)/.test(내용)) return i + 1;
     let 열 = 들여(줄);
     let 나머지 = 줄.slice(열).trimEnd();
     const 항목 = /^-(?:[ \t]+|$)/.exec(나머지);
@@ -254,47 +317,57 @@ function run블록들(yaml) {
       스택.pop();
     }
     let 부모 = 스택[스택.length - 1];
+    // 「-」만 있는 줄 다음의 매핑 — 첫 자식 키 줄의 열이 그 항목의 키 열이다(12-07 8차 GA2)
+    if (!항목 && 부모 && 부모.종류 === '항목' && 부모.키열 === null && 열 > 부모.열) 부모.키열 = 열;
     if (항목) {
       const 스텝 = !부모 || (부모.종류 === '키' && 부모.키 === 'steps');
-      const 엔트리 = { 종류: '항목', 열, 키열: 열 + 항목[0].length, 스텝, 조상: [...스택], 값: {} };
+      나머지 = 나머지.slice(항목[0].length);
+      const 빈항목 = !나머지 || 나머지.startsWith('#');
+      const 엔트리 = { 종류: '항목', 열, 키열: 빈항목 ? null : 열 + 항목[0].length, 스텝, 조상: [...스택], 값: {} };
       스택.push(엔트리);
       if (스텝) 스텝들.push(엔트리);
-      나머지 = 나머지.slice(항목[0].length);
+      if (빈항목) return i + 1;
       열 = 엔트리.키열;
-      if (!나머지 || 나머지.startsWith('#')) { i++; continue; }
       if (나머지.startsWith('{')) {
-        let 흐름 = 나머지;
-        let k2 = i;
-        while (!흐름.includes('}') && k2 + 1 < 줄들.length) 흐름 += `\n${줄들[++k2]}`;
-        if (스텝 && /(^|[{,\s])(?:['"])?run(?:['"])?\s*:/.test(흐름)) throw new Error(`${i + 1}번 줄: 흐름 매핑 스텝({ run: … })은 읽지 않는다`);
-        i = k2 + 1;
-        continue;
+        // 따옴표 · 괄호 깊이를 세어 진짜 닫힘까지 모은다 — 「{ env: { A: 1 },\n run: … }」의 안쪽 } 에서 멈추지 않게(12-07 8차 GA2)
+        const f = 흐름모으기(줄들, i, 나머지);
+        if (스텝 && f.열림) 오류(`${i + 1}번 줄: 닫히지 않은 흐름 매핑 스텝이라 읽지 않는다`);
+        else if (스텝 && /(^|[{,\s])(?:['"])?run(?:['"])?\s*:/.test(f.글)) 오류(`${i + 1}번 줄: 흐름 매핑 스텝({ run: … })은 읽지 않는다`);
+        return f.끝 + 1;
       }
       부모 = 엔트리;
     }
-    const k = 키줄.exec(나머지);
+    if (!항목 && 나머지.startsWith('{') && 부모 && 부모.종류 === '항목' && 부모.스텝 && 열 === 부모.키열) {
+      const f = 흐름모으기(줄들, i, 나머지);
+      if (f.열림) 오류(`${i + 1}번 줄: 닫히지 않은 흐름 매핑 스텝이라 읽지 않는다`);
+      else if (/(^|[{,\s])(?:['"])?run(?:['"])?\s*:/.test(f.글)) 오류(`${i + 1}번 줄: 흐름 매핑 스텝({ run: … })은 읽지 않는다`);
+      return f.끝 + 1;
+    }
+    const k = 키줄풀기(나머지);
     if (!k) {
       // 시퀀스의 스칼라 항목 등 — 이어지는 더 깊은 줄까지 넘긴다
-      i = 스칼라읽기(줄들, i, 항목 ? 부모.열 : 열, 나머지, false).다음;
-      continue;
+      return 스칼라읽기(줄들, i, 항목 ? 부모.열 : 열, 나머지, false).다음;
     }
-    const 키 = k[1].trim();
-    const 값 = k[2] ?? '';
+    const { 키, 값 } = k;
     const 빈값 = !값.trim() || 값.trim().startsWith('#');
+    // 「steps: *별칭」 · 「steps: [{ run: … }]」 — 스텝을 읽지 못하니 조용히 넘기지 않는다(12-07 8차 GA2)
+    if (키 === 'steps' && !빈값) {
+      const 정리 = 값.replace(/(^|[ \t])#.*$/, '').trim();
+      if (정리 !== '[]') 오류(`${i + 1}번 줄: steps 값(${정리.slice(0, 24)})이 블록 시퀀스가 아니라 읽지 않는다`);
+      return 스칼라읽기(줄들, i, 열, 값, false).다음;
+    }
     const 스텝직속 = 부모 && 부모.종류 === '항목' && 부모.스텝 && 열 === 부모.키열;
     if (스텝직속 && 키 === 'run') {
       const r = 스칼라읽기(줄들, i, 열, 빈값 ? '' : 값, true);
       부모.run = r.글;
       부모.줄번호 = i + 1;
-      i = r.다음;
-      continue;
+      return r.다음;
     }
     if ((스텝직속 || (부모 && 부모.기본대상)) && (키 === 'shell' || 키 === 'working-directory')) {
       const r = 스칼라읽기(줄들, i, 열, 빈값 ? '' : 값, false);
       if (스텝직속) 부모.값[키] = r.글;
       else 부모.기본대상.기본 = { ...부모.기본대상.기본, [키]: r.글 };
-      i = r.다음;
-      continue;
+      return r.다음;
     }
     if (빈값) {
       const 엔트리 = { 종류: '키', 열, 키 };
@@ -302,12 +375,23 @@ function run블록들(yaml) {
         엔트리.기본대상 = 스택.length >= 2 ? 스택[스택.length - 2] : 전역;
       }
       스택.push(엔트리);
-      i++;
-      continue;
+      return i + 1;
     }
-    i = 스칼라읽기(줄들, i, 열, 값, false).다음;
+    return 스칼라읽기(줄들, i, 열, 값, false).다음;
+  };
+  let i = 0;
+  while (i < 줄들.length) {
+    const 시작 = i;
+    try {
+      i = 한줄(i);
+    } catch (e) {
+      오류(e.message);  // 계속이 아니면 여기서 다시 던진다
+      i = 몸넘기기(줄들, 시작, 들여(줄들[시작]));
+    }
   }
-  return 스텝들.filter((s) => typeof s.run === 'string').map((s) => {
+  const 블록들 = [];
+  for (const s of 스텝들) {
+    if (typeof s.run !== 'string') continue;
     const 물림 = (키) => {
       if (s.값[키] != null) return s.값[키];
       for (let a = s.조상.length - 1; a >= 0; a--) if (s.조상[a].기본 && s.조상[a].기본[키] != null) return s.조상[a].기본[키];
@@ -315,10 +399,12 @@ function run블록들(yaml) {
     };
     const 셸 = 물림('shell');
     if (셸 && !/^(?:\/(?:usr\/)?bin\/)?(?:bash|sh)(?:\s|$)/.test(셸.trim()) && 노드시험글(s.run)) {
-      throw new Error(`${s.줄번호}번 줄: shell ${셸} 스텝의 node --test는 POSIX 셸로 읽을 수 없다`);
+      오류(`${s.줄번호}번 줄: shell ${셸} 스텝의 node --test는 POSIX 셸로 읽을 수 없다`);
+      continue;
     }
-    return { 글: s.run, 줄번호: s.줄번호, 셸, 작업폴더: 작업폴더풀기(물림('working-directory')) };
-  });
+    블록들.push({ 글: s.run, 줄번호: s.줄번호, 셸, 작업폴더: 작업폴더풀기(물림('working-directory')) });
+  }
+  return 계속 ? { 블록들, 오류들 } : 블록들;
 }
 
 // ── 2단계: POSIX 셸 명령 나누기 ─────────────────────────────────────────────────────────────
@@ -407,31 +493,45 @@ function 구분자읽기(s, i) {
   return { 구분자: 글, 끝: j };
 }
 
-/** 2단계: 셸 글 → 명령마다 토큰 배열 [[{ 값, 인용됨, 원문, 리다이렉션? }]].
+/** 2단계(나무): 셸 글 → 노드 배열 [{ 명령: 토큰 배열, 파이프앞? } | { 서브셸: 노드 배열 }](12-07 8차 GA1).
  *  따옴표('…' · "…" · $'…') · 이스케이프 · 줄 이음을 풀고, 주석 · heredoc 본문은 건너뛴다(본문은 명령의 heredoc들에 단다).
- *  $( ) · 백틱 · <( ) · >( ) 안쪽도 실행되므로 다시 나눠 결과에 더한다. 리다이렉션 연산자와 그 대상은 리다이렉션: true로 표시한다. */
-function 셸명령나누기(script) {
+ *  서브셸 경계를 남긴다 — 명령 자리의 ( … ) · $( ) · 백틱 · <( ) · >( ) 안쪽은 { 서브셸 }이라 그 안의 cd가 바깥 기준 폴더를 바꾸지 않는다.
+ *  { …; } 묶음은 현재 셸이라 경계가 아니다. (( … )) 산술식은 건너뛴다. arr=( … ) · fn() 처럼 단어에 붙은 (는 서브셸이 아니다.
+ *  명령 자리의 ( … )는 한 번에 읽어 가며 층을 쌓는다 — 안쪽 heredoc 본문이 ) 뒤 줄에 있어도 놓치지 않는다.
+ *  파이프 | · |& 바로 앞 노드에는 파이프앞: true를 단다. <<< 대상 토큰은 명령의 herestring들에도 단다(GA3).
+ *  리다이렉션 연산자와 그 대상은 리다이렉션: true로 표시한다. */
+function 셸명령트리(script) {
   const s = String(script ?? '').replace(/\r\n?/g, '\n');
-  const 결과 = [];
-  const 안쪽 = (글) => { for (const c of 셸명령나누기(글)) 결과.push(c); };
+  const 뿌리 = [];
+  const 층들 = [{ 노드들: 뿌리, 일반괄호: 0 }];
+  const 지금 = () => 층들[층들.length - 1];
+  const 안쪽 = (글) => { 지금().노드들.push({ 서브셸: 셸명령트리(글) }); };
   let cmd = [];
   let tok = null;
   let 대상기다림 = false;
+  let 히어스트링기다림 = false;
   let 대기 = [];
   let i = 0;
   const 새토큰 = () => { if (!tok) tok = { 값: '', 인용됨: false, 시작: i }; return tok; };
   const 끝토큰 = () => {
     if (!tok) return;
     const t = { 값: tok.값, 인용됨: tok.인용됨, 원문: s.slice(tok.시작, i) };
-    if (대상기다림) { t.리다이렉션 = true; 대상기다림 = false; }
+    if (대상기다림) {
+      t.리다이렉션 = true;
+      대상기다림 = false;
+      if (히어스트링기다림) { (cmd.herestring들 ||= []).push(t); 히어스트링기다림 = false; }
+    }
     cmd.push(t);
     tok = null;
   };
   const 끝명령 = () => {
     끝토큰();
     대상기다림 = false;
-    if (cmd.length) 결과.push(cmd);
+    히어스트링기다림 = false;
+    let 노드 = null;
+    if (cmd.length) { 노드 = { 명령: cmd }; 지금().노드들.push(노드); }
     cmd = [];
+    return 노드;
   };
   const 본문읽기 = () => {
     for (const h of 대기) {
@@ -533,7 +633,16 @@ function 셸명령나누기(script) {
     if (c === ' ' || c === '\t') { 끝토큰(); i++; continue; }
     if (c === '\n') { 끝명령(); i++; if (대기.length) 본문읽기(); continue; }
     if (c === ';') { 끝명령(); i += s.startsWith(';;&', i) ? 3 : s.startsWith(';;', i) || s.startsWith(';&', i) ? 2 : 1; continue; }
-    if (c === '|') { 끝명령(); i += s[i + 1] === '|' || s[i + 1] === '&' ? 2 : 1; continue; }
+    if (c === '|') {
+      const 파이프 = s[i + 1] !== '|';
+      const 노드 = 끝명령();
+      if (파이프) {
+        const 앞노드 = 노드 || 지금().노드들[지금().노드들.length - 1];
+        if (앞노드) 앞노드.파이프앞 = true;
+      }
+      i += s[i + 1] === '|' || s[i + 1] === '&' ? 2 : 1;
+      continue;
+    }
     if (c === '&' && s[i + 1] === '>') {
       끝토큰();
       const op = s[i + 2] === '>' ? '&>>' : '&>';
@@ -543,7 +652,27 @@ function 셸명령나누기(script) {
       continue;
     }
     if (c === '&') { 끝명령(); i += s[i + 1] === '&' ? 2 : 1; continue; }
-    if (c === '(' || c === ')') { 끝명령(); i++; continue; }
+    if (c === '(') {
+      // 명령 자리(앞에 키워드 · 리다이렉션뿐)의 ( 만 서브셸이다
+      const 명령자리 = !tok && cmd.every((x) => x.리다이렉션 || (!x.인용됨 && 키워드.has(x.값)));
+      if (명령자리 && s[i + 1] === '(') {
+        let 산술끝 = -1;
+        try { const e = 짝괄호(s, i); if (짝괄호(s, i + 1) === e - 1) 산술끝 = e; } catch { /* 서브셸로 본다 */ }
+        if (산술끝 > 0) { 끝명령(); i = 산술끝; continue; }
+      }
+      끝명령();
+      if (명령자리) 층들.push({ 노드들: [], 일반괄호: 0 });
+      else 지금().일반괄호++;
+      i++;
+      continue;
+    }
+    if (c === ')') {
+      끝명령();
+      if (지금().일반괄호 > 0) 지금().일반괄호--;
+      else if (층들.length > 1) { const 층 = 층들.pop(); 지금().노드들.push({ 서브셸: 층.노드들 }); }
+      i++;
+      continue;
+    }
     if (c === '{' && !tok && (i + 1 >= s.length || /\s/.test(s[i + 1]))) { 끝명령(); i++; continue; }
     if (c === '}' && !tok && (i + 1 >= s.length || /[\s;&|)]/.test(s[i + 1]))) { 끝명령(); i++; continue; }
     if (c === '<' || c === '>') {
@@ -559,13 +688,29 @@ function 셸명령나누기(script) {
         continue;
       }
       대상기다림 = true;
+      if (op === '<<<') 히어스트링기다림 = true;
       continue;
     }
     새토큰().값 += c;
     i++;
   }
   끝명령();
+  if (층들.length > 1) throw new Error('닫히지 않은 ( … )');
+  return 뿌리;
+}
+
+/** 노드 배열을 깊이 우선으로 편 명령 배열. */
+function 명령펴기(노드들, 결과 = []) {
+  for (const n of 노드들) {
+    if (n.서브셸) 명령펴기(n.서브셸, 결과);
+    else 결과.push(n.명령);
+  }
   return 결과;
+}
+
+/** 2단계: 셸 글 → 명령마다 토큰 배열 [[{ 값, 인용됨, 원문, 리다이렉션? }]] — 셸명령트리를 깊이 우선으로 편다(각 명령의 heredoc들 · herestring들 포함). */
+function 셸명령나누기(script) {
+  return 명령펴기(셸명령트리(script));
 }
 
 // ── 3단계: node --test 위치 인자 ────────────────────────────────────────────────────────────
@@ -577,11 +722,39 @@ const 출력유틸 = new Set(['echo', 'printf', 'grep', 'egrep', 'fgrep', 'rg', 
 const 조회 = new Set(['type', 'which', 'hash']);
 const 실어나름 = new Set(['xargs', 'find', 'parallel', 'eval', 'sudo', 'npx', 'nodemon']);
 const 실행아님 = new Set(['-e', '--eval', '-p', '--print', '-pe', '-ep', '--run', '-c', '--check', '-v', '--version', '-h', '--help', '-i', '--interactive', '--v8-options']);
-const 값옵션 = new Set(['-r', '--require', '--import', '-C', '--conditions', '--loader', '--experimental-loader', '--input-type', '--env-file', '--env-file-if-exists',
-  '--disable-warning', '--localstorage-file', '--experimental-config-file', '--test-name-pattern', '--test-skip-pattern', '--test-reporter',
+/** 값을 다음 인자로 받는 Node 옵션(12-07 8차 GA4) — Node 20 · 22 · 24 · 26의 값 옵션을 정적으로 두고, 돌고 있는 node --help의
+ *  「--옵션=…」 줄을 한 번 읽어 더한다. `--inspect[=…]`처럼 값이 선택인 옵션은 「[=」라 맞지 않아 빠진다(다음 경로를 삼키지 않는다).
+ *  불린인 --experimental-default-config-file(help에 --config-file=…의 별칭으로 나온다)과 실행아님 옵션은 뺀다. */
+const 정적값옵션 = ['-r', '--require', '--import', '-C', '--conditions', '--loader', '--experimental-loader', '--input-type', '--env-file', '--env-file-if-exists',
+  '--disable-warning', '--localstorage-file', '--config-file', '--experimental-config-file', '--test-name-pattern', '--test-skip-pattern', '--test-reporter',
   '--test-reporter-destination', '--test-concurrency', '--test-timeout', '--test-shard', '--test-coverage-include', '--test-coverage-exclude',
-  '--test-global-setup', '--watch-path', '--test-isolation', '--test-coverage-branches', '--test-coverage-functions', '--test-coverage-lines',
-  '--unhandled-rejections', '--title', '--redirect-warnings', '--diagnostic-dir', '--report-dir', '--dns-result-order']);
+  '--test-global-setup', '--watch-path', '--test-isolation', '--experimental-test-isolation', '--test-coverage-branches', '--test-coverage-functions',
+  '--test-coverage-lines', '--test-rerun-failures', '--test-random-seed', '--experimental-test-tag-filter', '--watch-kill-signal',
+  '--unhandled-rejections', '--title', '--redirect-warnings', '--diagnostic-dir', '--report-dir', '--report-directory', '--report-filename', '--report-signal',
+  '--dns-result-order', '--debug-port', '--inspect-port', '--inspect-publish-uid', '--cpu-prof-dir', '--cpu-prof-interval', '--cpu-prof-name',
+  '--heap-prof-dir', '--heap-prof-interval', '--heap-prof-name', '--heapsnapshot-near-heap-limit', '--heapsnapshot-signal', '--icu-data-dir',
+  '--max-http-header-size', '--max-old-space-size-percentage', '--network-family-autoselection-attempt-timeout', '--openssl-config', '--process-timeout',
+  '--secure-heap', '--secure-heap-min', '--snapshot-blob', '--build-snapshot-config', '--experimental-sea-config', '--build-sea', '--tls-cipher-list',
+  '--tls-keylog', '--trace-event-categories', '--trace-event-file-pattern', '--trace-require-module', '--use-largepages', '--v8-pool-size',
+  '--disable-proto', '--allow-fs-read', '--allow-fs-write', '--experimental-package-map', '--experimental-default-type', '--experimental-policy',
+  '--policy-integrity', '--experimental-specifier-resolution', '--vfs-load', '--bench-isolation', '--bench-name-pattern', '--bench-reporter',
+  '--bench-reporter-destination', '--bench-samples', '--bench-warmup'];
+const 값옵션아님 = new Set(['--experimental-default-config-file', '-e', '--eval', '-p', '--print', '--run']);
+let 값옵션캐시 = null;
+function 값옵션목록() {
+  if (값옵션캐시) return 값옵션캐시;
+  const 모음 = new Set(정적값옵션);
+  try {
+    const r = spawnSync(process.execPath, ['--help'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
+    for (const 줄 of String(r.stdout || '').split('\n')) {
+      const m = /^\s+((?:-[A-Za-z]|--[a-z0-9-]+)(?:,\s*(?:-[A-Za-z]|--[a-z0-9-]+))*)=/.exec(줄);
+      if (m) for (const 옵 of m[1].split(/,\s*/)) 모음.add(옵);
+    }
+  } catch { /* 정적 목록만 쓴다 */ }
+  for (const 옵 of 값옵션아님) 모음.delete(옵);
+  값옵션캐시 = 모음;
+  return 모음;
+}
 
 /** 따옴표 없는 {a,b} · {1..3} 중괄호를 bash처럼 펼친다(범위: false면 Node 글로브의 {a,b}만, 너무 많으면 던진다). */
 function 중괄호펼치기(값, { 범위 = true } = {}) {
@@ -589,15 +762,25 @@ function 중괄호펼치기(값, { 범위 = true } = {}) {
   for (let 번 = 0; 번 < 16; 번++) {
     let 바뀜 = false;
     판 = 판.flatMap((v) => {
-      const m = /\{([^{}]*,[^{}]*)\}/.exec(v) || (범위 ? /\{(-?\d+)\.\.(-?\d+)\}/.exec(v) : null);
+      const m = /\{([^{}]*,[^{}]*)\}/.exec(v) || (범위 ? /\{(-?\d+)\.\.(-?\d+)(?:\.\.(-?\d+))?\}/.exec(v) : null);
       if (!m) return [v];
       바뀜 = true;
       const 앞 = v.slice(0, m.index), 뒤 = v.slice(m.index + m[0].length);
       if (m[2] !== undefined) {
-        const a = Number(m[1]), b = Number(m[2]);
-        if (Math.abs(b - a) > 256) throw new Error(`중괄호 ${m[0]}가 너무 넓다`);
+        // BigInt — Number는 2^53 너머에서 두 끝이 같아지고 n += 1이 값을 못 바꿔 멈추지 않았다(12-07 8차 GA6)
+        const a = BigInt(m[1]), b = BigInt(m[2]);
+        const 보폭 = m[3] !== undefined ? BigInt(m[3]) : 1n;
+        if (보폭 === 0n) throw new Error(`중괄호 ${m[0]}의 보폭이 0이다`);
+        const 절보폭 = 보폭 < 0n ? -보폭 : 보폭;
+        const 차 = a <= b ? b - a : a - b;
+        const 개수 = 차 / 절보폭 + 1n;
+        if (개수 > 256n) throw new Error(`중괄호 ${m[0]}가 너무 넓다`);
+        // bash처럼 한쪽 끝이라도 0으로 시작하면 그 너비로 0을 채운다({01..03} → 01 02 03)
+        const 너비 = /^-?0\d/.test(m[1]) || /^-?0\d/.test(m[2]) ? Math.max(m[1].length, m[2].length) : 0;
+        const 글 = (n) => (n < 0n ? `-${String(-n).padStart(Math.max(너비 - 1, 0), '0')}` : String(n).padStart(너비, '0'));
+        const 방향 = a <= b ? 절보폭 : -절보폭;
         const 수 = [];
-        for (let n = a; a <= b ? n <= b : n >= b; n += a <= b ? 1 : -1) 수.push(`${앞}${n}${뒤}`);
+        for (let k = 0n; k < 개수; k++) 수.push(`${앞}${글(a + 방향 * k)}${뒤}`);
         return 수;
       }
       return m[1].split(',').map((x) => `${앞}${x}${뒤}`);
@@ -619,18 +802,10 @@ function 첫명령어(cmd) {
   return '';
 }
 
-/** 3단계: 명령 하나 → 그 명령이 node --test로 돌리는 위치 인자 { 무늬들: [{ 값, 인용됨 }], 직접들: [글로브 없는 경로] }.
- *  셸 키워드 · 환경 대입 · 래퍼(exec · time · nohup · nice · stdbuf · env · timeout · command · builtin)를 벗기고, bash -c '…'는 다시 나눈다.
- *  node와 --test가 함께 보이는데 확정하지 못하면(xargs · find -exec · eval · 모르는 래퍼 · 동적 인자 · 저장소 밖 경로) 던진다. */
-function nodeTest인자들(cmd, 선택 = {}) {
-  const { 줄번호 = null, 작업폴더 = '.' } = 선택;
-  const 결과 = { 무늬들: [], 직접들: [] };
-  const 원문 = cmd.map((t) => t.원문).join(' ');
-  const 던져 = (이유) => { throw new Error(`${줄번호 ? `${줄번호}번 줄 ` : ''}node --test를 확정하지 못했다(${이유}): ${원문.slice(0, 200)}`); };
-  const 이름 = (v) => String(v).replace(/^.*\//, '');
-  const 보임 = (토큰들) => 토큰들.some((t) => !t.인용됨 && 노드실행.test(t.값)) && 토큰들.some((t) => t.값 === '--test');
-  const 합치기 = (r) => { 결과.무늬들.push(...r.무늬들); 결과.직접들.push(...r.직접들); };
-  let a = cmd.filter((t) => !t.리다이렉션);
+/** 래퍼(셸 키워드 · 환경 대입 · exec · time · nohup · nice · stdbuf · env · timeout · command · builtin)를 벗긴다.
+ *  → { a: 남은 토큰, 불확실, 조회? (command -v · -V) }. 던져: env -S로 쪼갠 node --test를 만나면 부른다. */
+function 래퍼벗기기(토큰들, 던져) {
+  let a = 토큰들;
   let 불확실 = null;
   const 옵션건너뛰기 = (값받음, 시작 = 1) => {
     let j = 시작;
@@ -642,7 +817,7 @@ function nodeTest인자들(cmd, 선택 = {}) {
     return j;
   };
   for (;;) {
-    if (!a.length) return 결과;
+    if (!a.length) return { a, 불확실 };
     const v = a[0].값;
     if (!a[0].인용됨 && 키워드.has(v)) { a = a.slice(1); continue; }
     if (/^[A-Za-z_]\w*\+?=/.test(a[0].원문)) { a = a.slice(1); continue; }
@@ -671,38 +846,133 @@ function nodeTest인자들(cmd, 선택 = {}) {
     }
     if (v === 'command') {
       const j = 옵션건너뛰기(() => false);
-      if (a.slice(1, j).some((t) => /^-[^-]*[vV]/.test(t.값))) return 결과;  // command -v · -V는 정의 조회다
+      if (a.slice(1, j).some((t) => /^-[^-]*[vV]/.test(t.값))) return { a: [], 불확실, 조회: true };  // command -v · -V는 정의 조회다
       a = a.slice(j);
       continue;
     }
-    break;
+    return { a, 불확실 };
   }
+}
+
+/** 셸 실행(bash · sh …)의 옵션 → { j: 첫 비옵션 자리, c: -c, 표준입력: 스크립트를 표준입력에서 읽나(-s이거나 스크립트 파일 인자가 없다) }. */
+function 셸옵션(a) {
+  let j = 1, c = false, s = false;
+  while (j < a.length && /^[-+]./.test(a[j].값)) {
+    const w = a[j].값;
+    if (w === '--') { j++; break; }
+    if (/^-[A-Za-z]*c[A-Za-z]*$/.test(w)) c = true;
+    if (/^-[A-Za-z]*s[A-Za-z]*$/.test(w)) s = true;
+    if (/^[-+]O?o$/.test(w) || w === '--rcfile' || w === '--init-file') j++;
+    j++;
+  }
+  return { j, c, 표준입력: !c && (s || j >= a.length) };
+}
+
+/** 표준입력을 스크립트로 읽어 돌리는 셸 명령인가(echo … | bash · cat <<EOF | sh). */
+function 표준입력셸인가(cmd) {
+  const { a, 조회 } = 래퍼벗기기(cmd.filter((t) => !t.리다이렉션), () => {});
+  return !조회 && a.length > 0 && 셸실행.test(a[0].값) && 셸옵션(a).표준입력;
+}
+
+/** 노드(명령 · 서브셸)의 글 — 토큰 값 · heredoc · here-string에 node --test가 보이나. */
+function 노드에시험글(노드) {
+  return 명령펴기(노드.서브셸 ? 노드.서브셸 : [노드]).some((cmd) => 노드시험글(cmd.map((t) => t.값).join(' '))
+    || (cmd.heredoc들 || []).some(노드시험글) || (cmd.herestring들 || []).some((h) => 노드시험글(h.값)));
+}
+
+/** 셸 나무 → { 무늬들, 직접들, 오류들 }(12-07 8차 GA1). cd본(cd · pushd · popd를 지났나)을 따라가며 서브셸에는 물려주되,
+ *  서브셸 안의 cd는 바깥을 바꾸지 않는다. 명령마다 따로 잡아, 한 명령을 못 읽어도 다른 명령에서 확정한 경로는 남는다.
+ *  파이프로 node --test 글을 표준입력 셸에 넘기면(echo '…' | bash) 오류로 적는다(GA3). */
+function nodeTest트리(노드들, 선택 = {}, 초기cd본 = false) {
+  const 줄머리 = 선택.줄번호 ? `${선택.줄번호}번 줄: ` : '';
+  const 결과 = { 무늬들: [], 직접들: [], 오류들: [] };
+  const 합치기 = (r) => { 결과.무늬들.push(...r.무늬들); 결과.직접들.push(...r.직접들); if (r.오류들) 결과.오류들.push(...r.오류들); };
+  let cd본 = 초기cd본;
+  let 파이프앞들 = [];
+  for (const 노드 of 노드들) {
+    if (노드.서브셸) {
+      try {
+        if (파이프앞들.length && 노드.서브셸.length && !노드.서브셸[0].서브셸 && 표준입력셸인가(노드.서브셸[0].명령) && 파이프앞들.some(노드에시험글)) {
+          throw new Error(`${줄머리}파이프로 셸에 넘긴 node --test를 확정하지 못했다: ${노드.서브셸[0].명령.map((t) => t.원문).join(' ').slice(0, 200)}`);
+        }
+      } catch (e) { 결과.오류들.push(e.message); }
+      합치기(nodeTest트리(노드.서브셸, 선택, cd본));
+      if (노드.파이프앞) 파이프앞들.push(노드); else 파이프앞들 = [];
+      continue;
+    }
+    const cmd = 노드.명령;
+    try {
+      if (파이프앞들.length && 표준입력셸인가(cmd) && 파이프앞들.some(노드에시험글)) {
+        throw new Error(`${줄머리}파이프로 셸에 넘긴 node --test를 확정하지 못했다: ${cmd.map((t) => t.원문).join(' ').slice(0, 200)}`);
+      }
+    } catch (e) { 결과.오류들.push(e.message); }
+    if (노드.파이프앞) 파이프앞들.push(노드); else 파이프앞들 = [];
+    try {
+      const r = nodeTest인자들(cmd, { ...선택, 계속: true });
+      if (r.무늬들.length && cd본) throw new Error(`${줄머리}cd 뒤의 node --test라 시험 경로의 기준 폴더를 확정하지 못했다`);
+      합치기(r);
+    } catch (e) { 결과.오류들.push(e.message); }
+    if (/^(?:cd|pushd|popd)$/.test(첫명령어(cmd))) cd본 = true;
+  }
+  return 결과;
+}
+
+/** 3단계: 명령 하나 → 그 명령이 node --test로 돌리는 위치 인자 { 무늬들: [{ 값, 인용됨 }], 직접들: [글로브 없는 경로] }.
+ *  셸 키워드 · 환경 대입 · 래퍼(exec · time · nohup · nice · stdbuf · env · timeout · command · builtin)를 벗기고, bash -c '…'와
+ *  표준입력 셸의 here-string(bash -e <<< '…')은 다시 나눈다(서브셸 cd까지 나무로 읽는다, 12-07 8차 GA3).
+ *  node와 --test가 함께 보이는데 확정하지 못하면(xargs · find -exec · eval · 모르는 래퍼 · 동적 인자 · 저장소 밖 경로) 던진다. */
+function nodeTest인자들(cmd, 선택 = {}) {
+  const { 줄번호 = null, 작업폴더 = '.', 계속 = false } = 선택;
+  const 결과 = { 무늬들: [], 직접들: [] };
+  const 안오류들 = [];
+  const 원문 = cmd.map((t) => t.원문).join(' ');
+  const 던져 = (이유) => { throw new Error(`${줄번호 ? `${줄번호}번 줄 ` : ''}node --test를 확정하지 못했다(${이유}): ${원문.slice(0, 200)}`); };
+  const 이름 = (v) => String(v).replace(/^.*\//, '');
+  const 보임 = (토큰들) => 토큰들.some((t) => !t.인용됨 && 노드실행.test(t.값)) && 토큰들.some((t) => t.값 === '--test');
+  const 합치기 = (r) => { 결과.무늬들.push(...r.무늬들); 결과.직접들.push(...r.직접들); };
+  const 벗김 = 래퍼벗기기(cmd.filter((t) => !t.리다이렉션), 던져);
+  if (벗김.조회) return 결과;
+  const a = 벗김.a;
+  const 불확실 = 벗김.불확실;
+  if (!a.length) return 결과;
   const v0 = a[0].값;
   if (조회.has(v0)) return 결과;
   const 이음 = a.map((t) => t.값).join(' ');
   if (v0 === 'eval') { if (노드시험글(이음)) 던져('eval'); return 결과; }
   if (셸실행.test(v0)) {
-    let j = 1, c = false;
-    while (j < a.length && /^[-+]./.test(a[j].값)) {
-      const w = a[j].값;
-      if (w === '--') { j++; break; }
-      if (/^-[A-Za-z]*c[A-Za-z]*$/.test(w)) c = true;
-      if (/^[-+]O?o$/.test(w) || w === '--rcfile' || w === '--init-file') j++;
-      j++;
-    }
+    const { j, c, 표준입력 } = 셸옵션(a);
+    // 안쪽 셸 글을 나무로 읽는다 — 계속: 참이면 확정한 경로를 남기고 오류만 함께 올려 다른 명령 · 줄의 검사를 잃지 않는다.
+    const 안읽기 = (글, 어디) => {
+      let 나무;
+      try { 나무 = 셸명령트리(글); } catch (e) {
+        const msg = `${줄번호 ? `${줄번호}번 줄 ` : ''}node --test를 확정하지 못했다(${어디}를 셸 명령으로 못 나눴다 — ${e.message}): ${원문.slice(0, 200)}`;
+        if (!계속) throw new Error(msg);
+        안오류들.push(msg);
+        return;
+      }
+      const r = nodeTest트리(나무, { 줄번호, 작업폴더 });
+      합치기(r);
+      if (r.오류들.length) {
+        const msg = `${r.오류들.join('; ')} — ${어디} 안`;
+        if (!계속) throw new Error(msg);
+        안오류들.push(msg);
+      }
+    };
+    const 마무리 = () => (안오류들.length ? { ...결과, 오류들: 안오류들 } : 결과);
     if (c) {
       if (j >= a.length) return 결과;
-      let 안cd = false;
-      for (const 안 of 셸명령나누기(a[j].값)) {
-        const r = nodeTest인자들(안, 선택);
-        if (r.무늬들.length && 안cd) 던져('cd 뒤의 node --test');
-        if (/^(?:cd|pushd|popd)$/.test(첫명령어(안))) 안cd = true;
-        합치기(r);
-      }
-      return 결과;
+      안읽기(a[j].값, `${v0} -c`);
+      return 마무리();
     }
-    if (보임(a) || 노드시험글(이음) || (cmd.heredoc들 || []).some(노드시험글)) 던져(`${v0}가 읽어 돌리는 스크립트 · heredoc 안의 node --test`);
-    return 결과;
+    // 스크립트 파일 인자 없이(또는 -s로) 표준입력을 스크립트로 읽으면 here-string이 곧 스크립트다(bash -e <<< 'node --test …').
+    // 파일 인자가 있으면(bash script.sh <<< '…') here-string은 그 스크립트의 입력 자료라 돌리지 않는다.
+    if (표준입력 && cmd.herestring들?.length) 안읽기(cmd.herestring들[cmd.herestring들.length - 1].값, `${v0} <<<`);
+    if (보임(a) || 노드시험글(이음) || (cmd.heredoc들 || []).some(노드시험글)) {
+      const msg = `${줄번호 ? `${줄번호}번 줄 ` : ''}node --test를 확정하지 못했다(${v0}가 읽어 돌리는 스크립트 · heredoc 안의 node --test): ${원문.slice(0, 200)}`;
+      if (!계속) throw new Error(msg);
+      안오류들.push(msg);
+    }
+    return 마무리();
   }
   if (!노드실행.test(v0)) {
     if (출력유틸.has(이름(v0))) return 결과;
@@ -719,10 +989,12 @@ function nodeTest인자들(cmd, 선택 = {}) {
     if (끝옵션) { 위치.push(t); continue; }
     if (w === '--') { 끝옵션 = true; continue; }
     if (/^-./.test(w)) {
-      const 옵 = w.split('=')[0];
+      const 옵원 = w.split('=')[0];
+      // Node는 「--」 옵션의 _를 -로 읽는다(--report_filename = --report-filename)
+      const 옵 = 옵원.startsWith('--') ? 옵원.replace(/_/g, '-') : 옵원;
       if (w === '--test') { if (!위치시작) 시험 = true; continue; }
       if (!위치시작 && 실행아님.has(옵)) return 결과;
-      if (값옵션.has(옵) && !w.includes('=')) j++;
+      if (값옵션목록().has(옵) && !w.includes('=')) j++;
       continue;
     }
     위치.push(t);
@@ -759,25 +1031,29 @@ const 흐름들 = Object.freeze([
     이름: 'syntax-check',
     시험: (root, yaml) => {
       // YAML 스텝 run → 셸 명령 → node --test 위치 인자(12-07 7차). 주석 · echo 문자열 · heredoc 본문은 실행되지 않으니 세지 않는다.
+      // 스텝 · 명령마다 따로 잡는다(12-07 8차 GA1) — 한 스텝을 못 읽어도 다른 스텝에서 확정한 무늬 · 직접 지정은 남기고, 못 읽은 까닭은 도나.못봄에 단다.
       const 무늬 = new Map();
       const 직접 = new Set();
-      for (const 블록 of run블록들(yaml)) {
-        let 명령들;
-        try { 명령들 = 셸명령나누기(블록.글); } catch (e) { throw new Error(`${블록.줄번호}번 줄 run을 셸 명령으로 못 나눴다(${e.message})`); }
-        let cd본 = false;
-        for (const cmd of 명령들) {
-          const r = nodeTest인자들(cmd, { 줄번호: 블록.줄번호, 작업폴더: 블록.작업폴더 });
-          if (r.무늬들.length && cd본) throw new Error(`${블록.줄번호}번 줄: cd 뒤의 node --test라 시험 경로의 기준 폴더를 확정하지 못했다`);
-          if (/^(?:cd|pushd|popd)$/.test(첫명령어(cmd))) cd본 = true;
+      const { 블록들, 오류들 } = run블록들(yaml, { 계속: true });
+      const 못봄들 = [...오류들];
+      for (const 블록 of 블록들) {
+        try {
+          let 나무;
+          try { 나무 = 셸명령트리(블록.글); } catch (e) { throw new Error(`${블록.줄번호}번 줄 run을 셸 명령으로 못 나눴다(${e.message})`); }
+          const r = nodeTest트리(나무, { 줄번호: 블록.줄번호, 작업폴더: 블록.작업폴더 });
           for (const m of r.무늬들) 무늬.set(`${m.인용됨 ? '"' : ''}${m.값}`, m);
           for (const d of r.직접들) 직접.add(d);
+          못봄들.push(...r.오류들);
+        } catch (e) {
+          못봄들.push(e.message);
         }
       }
-      if (!무늬.size) throw new Error('node --test 줄에서 시험 파일을 못 찾았다');
+      if (!무늬.size) throw new Error(못봄들.length ? 못봄들.join('; ') : 'node --test 줄에서 시험 파일을 못 찾았다');
       const 식들 = [...무늬.values()].map((m) => 무늬식(m.값, { 인용됨: m.인용됨 }));
       const 도나 = (p) => 식들.some((식) => 식.test(p));
       // 글로브 없이 경로를 직접 적은 시험 — 지워져도 CI가 그 경로를 돌려 실패한다(12-07 5차 GA1)
       도나.직접 = 직접;
+      if (못봄들.length) 도나.못봄 = 못봄들;
       return 도나;
     },
   },
@@ -1000,6 +1276,8 @@ function 희소판정({ root, 읽음 = {}, 인자 = {}, 직접읽음 = null, 커
     }
     try {
       const 도나 = 흐름.시험(root, String(yaml), 파일읽기);
+      // 일부 스텝만 못 읽었으면 확정한 것으로 판정하되 못 읽은 까닭도 남긴다(12-07 8차 GA1)
+      if (도나.못봄?.length) for (const 이유 of 도나.못봄) 못봄.push(`${흐름.이름}: ${이유}`);
       // 올릴 커밋에서 지워진 시험 파일은 CI가 돌지 않는다 — 못봄 · 오래됨(재실행)에 넣지 않는다(12-07 4차 GA1)
       const 존재 = (t) => !커밋파일 || 커밋파일.has(t);
       const 못본 = 모름.filter((t) => 도나(t) && 존재(t));
@@ -1049,4 +1327,4 @@ function 기록환경(폴더, 앞 = process.env.NODE_OPTIONS) {
 }
 
 module.exports = {
-  흐름들, run블록들, 셸명령나누기, nodeTest인자들, YAML스칼라풀기, 무늬식, CI에내려오나, 시험읽음, 희소판정, 걸림글, 기록환경, 기록읽기, 추적목록, 커밋추적목록, 커밋바뀐파일, 커밋파일읽기 };
+  흐름들, run블록들, 셸명령나누기, 셸명령트리, nodeTest인자들, nodeTest트리, YAML스칼라풀기, 무늬식, CI에내려오나, 시험읽음, 희소판정, 걸림글, 기록환경, 기록읽기, 추적목록, 커밋추적목록, 커밋바뀐파일, 커밋파일읽기 };

@@ -1418,3 +1418,160 @@ test('7차 흐름들 syntax-check — 설계 검토 반례 묶음과 실제 저�
   assert.deepEqual([...실제.직접], ['tests/git-storage-check.test.cjs']);
   assert.deepEqual(['tests/a.test.js', 'tests/git-storage-check.test.cjs', 'tests/sub/a.test.js', 'tests/a.test.mjs', 'tools/a.test.js'].map(실제), [true, true, false, false, false]);
 });
+
+// ── 8차 재검수(아스트라 GA1~GA6) ──────────────────────────────────────────────────────────────
+/** syntax-check 하나만 있는 저장소의 희소판정 — 커밋파일에 없는 직접 지정 시험은 시험없음으로 걸린다. */
+const 문법판정 = (yaml, 덧 = {}) => {
+  const 읽기 = (rel) => { if (rel.endsWith('syntax-check.yml')) return yaml; throw Object.assign(Error('없음'), { code: 'ENOENT' }); };
+  return 희소.희소판정({ root: ROOT, 오래됨: [], 흐름글읽기: 읽기, 파일읽기: 읽기, ...덧 });
+};
+const 시험없음들 = (판) => 판.걸림.filter((x) => x.시험없음).map((x) => x.시험);
+
+test('8차 GA1 — 서브셸 ( cd … )는 바깥 기준 폴더를 바꾸지 않고, 스텝 · 명령마다 따로 잡아 앞 스텝에서 확정한 직접 지정을 잃지 않는다', () => {
+  // (1) 서브셸 · 명령 치환 안의 cd는 바깥으로 새지 않는다 → 뒤 node --test는 저장소 뿌리 기준이라 직접 지정으로 남는다
+  for (const run of [`(cd tools && :); node --test ${직접시험}`, `x=$(cd tools && pwd); node --test ${직접시험}`, `if (cd tools); then :; fi; node --test ${직접시험}`]) {
+    const yaml = 한스텝(run);
+    assert.deepEqual(읽어(yaml).직접, [직접시험], run);
+    const 판 = 문법판정(yaml, { 커밋파일: new Set(['tests/a.test.js']) });
+    assert.deepEqual(시험없음들(판), [직접시험], `${run} — 지우면 시험없음으로 막는다`);
+    assert.deepEqual(판.못봄, [], run);
+  }
+  // (2) 여전히 닫힌 실패: 서브셸 안의 cd 뒤 · 부모 cd를 물려받은 서브셸 · 현재 셸 { …; } 묶음의 cd 뒤
+  for (const 본문 of ['(cd tools && node --test a.test.js)', 'cd tools; (node --test a.test.js)', '{ cd tools; }; node --test a.test.js', 'pushd tools\n(node --test a.test.js)']) {
+    assert.throws(() => 문법시험(블록스텝(본문)), /cd 뒤의 node --test/, 본문);
+  }
+  // (3) 다른 스텝의 cd 뒤 node --test가 실패해도 앞 스텝의 직접 지정 시험 삭제는 시험없음으로 막고, 뒤 스텝 실패는 못봄에 남긴다
+  const 두스텝 = `jobs:\n  a:\n    steps:\n      - run: node --test ${직접시험}\n      - run: cd sub && node --test b.test.js\n`;
+  const 도나 = 문법시험(두스텝);
+  assert.deepEqual([...도나.직접], [직접시험]);
+  assert.equal(도나.못봄.length, 1);
+  assert.match(도나.못봄[0], /5번 줄: cd 뒤의 node --test/);
+  const 판 = 문법판정(두스텝, { 커밋파일: new Set(['tests/a.test.js']) });
+  assert.deepEqual(시험없음들(판), [직접시험]);
+  assert.ok(판.못봄.some((x) => /^syntax-check: 5번 줄: cd 뒤의 node --test/.test(x)), JSON.stringify(판.못봄));
+  // 같은 스텝 안에서도 명령마다 따로 잡는다
+  const 한스텝둘 = 문법시험(블록스텝(`node --test ${직접시험}\nnode --test "$X"`));
+  assert.deepEqual([...한스텝둘.직접], [직접시험]);
+  assert.match(한스텝둘.못봄.join(), /동적 인자/);
+  // 다른 스텝의 비 bash 셸 node --test도 스텝 단위로 못봄에 남는다
+  const 비bash = 문법시험(`jobs:\n  a:\n    steps:\n      - run: node --test ${직접시험}\n      - shell: pwsh\n        run: node --test tests/b.test.js\n`);
+  assert.deepEqual([...비bash.직접], [직접시험]);
+  assert.match(비bash.못봄.join(), /shell pwsh/);
+  // run블록들 계속: 거짓(기본)은 여전히 던지고, 참이면 { 블록들, 오류들 }
+  const y = 'steps:\n  - run: *a\n  - run: echo ok\n';
+  assert.throws(() => 희소.run블록들(y), /별칭/);
+  const 계속 = 희소.run블록들(y, { 계속: true });
+  assert.deepEqual(계속.블록들.map((b) => b.글), ['echo ok']);
+  assert.equal(계속.오류들.length, 1);
+  // 셸명령트리: 서브셸 경계 · 파이프앞 · 산술식 · 단어에 붙은 ( — 셸명령나누기는 그 나무를 편 것과 같다
+  const 나무 = 희소.셸명령트리('(cd a; b) | c; arr=(x y); ((i++)); d');
+  assert.deepEqual(나무[0].서브셸.map((n) => n.명령.map((t) => t.값)), [['cd', 'a'], ['b']]);
+  assert.equal(나무[0].파이프앞, true);
+  assert.deepEqual(셸값('(cd a; b) | c; arr=(x y); ((i++)); d'), [['cd', 'a'], ['b'], ['c'], ['arr='], ['x', 'y'], ['d']]);
+  assert.throws(() => 희소.셸명령트리('(cd a; b'), /닫히지 않은/);
+});
+
+test('8차 GA2 — 「-」만 있는 줄 다음 매핑 · 인용 키 · 여러 줄 중첩 흐름 매핑 · 블록이 아닌 steps:', () => {
+  const 글들 = (yaml) => 희소.run블록들(yaml).map((b) => b.글);
+  assert.deepEqual(글들('jobs:\n  a:\n    steps:\n      -\n        name: x\n        run: node --test tests/a.test.js\n'), ['node --test tests/a.test.js']);
+  assert.deepEqual(글들('steps:\n-\n  name: x\n  run: a\n-\n  run: b\n'), ['a', 'b']);
+  assert.deepEqual(글들('steps:\n  - # 메모\n    run: a\n'), ['a']);
+  assert.deepEqual(글들('steps:\n  -\n    with:\n      run: 가짜\n    run: 진짜\n'), ['진짜'], '대시 다음 매핑에서도 with.run은 스텝 명령이 아니다');
+  // 인용 키
+  const 인용 = 희소.run블록들('jobs:\n  a:\n    "defaults":\n      \'run\':\n        "shell": bash\n    "steps":\n      - \'run\': node --test tests/a.test.js\n        "working-directory": sub\n');
+  assert.deepEqual(인용.map((b) => [b.글, b.셸, b.작업폴더]), [['node --test tests/a.test.js', 'bash', 'sub']]);
+  assert.deepEqual(읽어('jobs:\n  a:\n    "steps":\n      - \'run\': node --test tests/a.test.js\n').직접, ['tests/a.test.js']);
+  assert.throws(() => 희소.run블록들("steps:\n  - 'shell': pwsh\n    \"run\": node --test tests/a.test.js\n"), /shell pwsh/);
+  // plain 키 안의 「:」(뒤에 공백이 없으면 키의 일부)
+  assert.deepEqual(글들('steps:\n  - foo:bar: baz\n    run: a\n'), ['a']);
+  // 여러 줄 중첩 흐름 매핑 — 안쪽 } 에서 멈추지 않는다
+  assert.throws(() => 희소.run블록들('steps:\n  - { env: { A: 1 },\n      run: node --test tests/a.test.js }\n'), /흐름 매핑/);
+  assert.throws(() => 희소.run블록들('steps:\n  - { name: "a } b",\n      run: x }\n'), /흐름 매핑/);
+  assert.deepEqual(글들('steps:\n  - { uses: x/y@v1, with: { a: 1 } }\n  - run: b\n'), ['b'], 'run 없는 흐름 매핑 스텝은 건너뛴다');
+  // 대시 다음 줄의 흐름 매핑도 놓치지 않는다
+  assert.throws(() => 희소.run블록들('steps:\n  -\n    { run: node --test tests/a.test.js }\n'), /흐름 매핑/);
+  // 블록 시퀀스가 아닌 steps:
+  assert.throws(() => 희소.run블록들('jobs:\n  a:\n    steps: *s\n'), /steps 값/);
+  assert.throws(() => 희소.run블록들('jobs:\n  a:\n    steps: [{ run: node --test tests/a.test.js }]\n'), /steps 값/);
+  assert.deepEqual(글들('jobs:\n  a:\n    steps: [] # 없음\n  b:\n    steps:\n      - run: c\n'), ['c']);
+  // 흐름들 syntax-check: 다른 스텝이 확정되면 못봄만 남기고, 아무것도 없으면 그 이유로 던진다
+  const 흐름 = 문법시험('jobs:\n  a:\n    steps:\n      - { env: { A: 1 },\n          run: node --test tests/b.test.js }\n      - run: node --test tests/a.test.js\n  b:\n    steps: *s\n');
+  assert.deepEqual([...흐름.직접], ['tests/a.test.js']);
+  assert.equal(흐름.못봄.length, 2, JSON.stringify(흐름.못봄));
+  assert.throws(() => 문법시험('jobs:\n  a:\n    steps: *s\n'), /steps 값/);
+});
+
+test('8차 GA3 — 표준입력 셸의 here-string(bash -e <<< …)을 읽고, 파이프로 셸에 넘긴 node --test는 닫힌 실패다', () => {
+  // (1) 여러 줄 here-string 안의 직접 지정 시험 — 지우면 시험없음으로 막는다
+  const hs = 블록스텝(`bash -e <<< 'set -e\nnode --test ${직접시험}'`);
+  assert.deepEqual(읽어(hs).직접, [직접시험]);
+  assert.deepEqual(시험없음들(문법판정(hs, { 커밋파일: new Set(['tests/a.test.js']) })), [직접시험]);
+  assert.deepEqual(읽어(한스텝(`bash -s <<<"node --test ${직접시험}"`)).직접, [직접시험], '-s도 표준입력 스크립트다');
+  assert.deepEqual(읽어(한스텝(`bash -e <<< '(cd tools && :); node --test ${직접시험}'`)).직접, [직접시험], 'here-string 안 서브셸 cd');
+  assert.deepEqual(노드인자(`bash -c '(cd tools && :); node --test ${직접시험}'`).flatMap((r) => r.직접들), [직접시험], 'bash -c 안 서브셸 cd');
+  assert.throws(() => 노드인자("bash -c '(cd tools && node --test a.test.js)'"), /cd 뒤의 node --test/);
+  // (2) 닫힌 실패: here-string 안 동적 인자 · cd 뒤 · 파이프로 셸에 넘김(echo · heredoc)
+  for (const 본문 of [`bash -e <<< 'node --test "$X"'`, "bash <<< 'cd sub && node --test a.test.js'", 'echo "node --test tests/a.test.js" | bash',
+    'echo node --test tests/a.test.js | sh -e', 'cat <<EOF | sh\nnode --test tests/a.test.js\nEOF', 'printf "%s" "node --test x" |& bash -s']) {
+    assert.throws(() => 문법시험(블록스텝(본문)), /node --test/, 본문);
+  }
+  const 못봄 = 문법판정(한스텝('echo "node --test tests/a.test.js" | bash'), { 커밋파일: new Set() }).못봄;
+  assert.ok(못봄.some((x) => /^syntax-check: 4번 줄: 파이프로 셸에 넘긴 node --test/.test(x)), JSON.stringify(못봄));
+  // (3) 스크립트 파일 인자가 있으면 here-string은 입력 자료라 돌리지 않는다 · 셸이 아닌 쪽으로 넘긴 파이프 · 셸 -c는 표준입력을 읽지 않는다
+  const 자료 = 문법시험(`jobs:\n  a:\n    steps:\n      - run: bash script.sh <<< 'node --test fake.test.js'\n      - run: node --test tests/a.test.js\n`);
+  assert.deepEqual([[...자료.직접], 자료.못봄, 자료('fake.test.js')], [['tests/a.test.js'], undefined, false]);
+  // here-string 안 일부 줄이 실패해도 먼저 확정한 직접 지정은 잃지 않는다 · 파이프 끝 서브셸 뒤 다른 명령에 파이프 상태가 새지 않는다
+  const 부분hs = 문법시험(블록스텝(`bash -e <<< 'node --test ${직접시험}\ncd sub && node --test b.test.js'`));
+  assert.deepEqual([...부분hs.직접], [직접시험]);
+  assert.match(부분hs.못봄.join(), /cd 뒤의 node --test/);
+  const 파이프서브 = 문법시험(블록스텝(`echo "node --test x" | (cat)\nbash -e <<< 'node --test ${직접시험}'`));
+  assert.deepEqual([[...파이프서브.직접], 파이프서브.못봄], [[직접시험], undefined]);
+  assert.throws(() => 문법시험(블록스텝('echo "node --test tests/a.test.js" | (bash)')), /파이프로 셸에 넘긴/);
+  assert.deepEqual(읽어(블록스텝('echo "node --test x" | grep node\necho "node --test x" | bash -c "echo hi"\nnode --test tests/a.test.js')).직접, ['tests/a.test.js']);
+});
+
+test('8차 GA4 — Node 값 옵션(--report-filename 등 · _ 표기)은 다음 인자를 삼키고, 선택 값 · 불린 옵션은 시험 경로를 삼키지 않는다', () => {
+  const 직접 = (글) => 노드인자(글).flatMap((r) => r.직접들);
+  for (const 옵션 of ['--report-filename report.json', '--report_filename report.json', '--report-directory out', '--report-dir out', '--debug-port 9229',
+    '--inspect-port 9229', '--config-file c.json', '--test-isolation none', '--test-random-seed 1', '--cpu-prof-dir out', '--heap-prof-name h',
+    '--inspect', '--inspect-brk', '--experimental-default-config-file', '--watch', '--test-only']) {
+    assert.deepEqual(직접(`node --test ${옵션} ${직접시험}`), [직접시험], 옵션);
+  }
+  assert.deepEqual(읽어(한스텝(`node --test --report-filename report.json ${직접시험}`)).직접, [직접시험]);
+});
+
+test('8차 GA5 — 무늬식의 ** 는 경로 조각 전체일 때만 / 를 넘는다(path.posix.matchesGlob과 같다) · 하위 시험의 로컬 전용 파일 읽기로 막지 않는다', () => {
+  const 표 = [
+    ['tests/**.test.js', 'tests/sub/a.test.js'], ['tests/**.test.js', 'tests/a.test.js'], ['tests/**/*.test.js', 'tests/sub/deep/a.test.js'],
+    ['tests/**/*.test.js', 'tests/a.test.js'], ['tests/**', 'tests/sub/a.test.js'], ['tests/a**', 'tests/a/b'], ['tests/a**', 'tests/abc'],
+    ['tests/***/a.test.js', 'tests/sub/deep/a.test.js'], ['tests/***/a.test.js', 'tests/sub/a.test.js'], ['**/a.test.js', 'x/y/a.test.js'],
+    ['tests/**b/a.test.js', 'tests/x/b/a.test.js'],
+  ];
+  const 기대 = [false, true, true, true, true, false, true, false, true, true, false];
+  assert.deepEqual(표.map(([무늬, p]) => 희소.무늬식(무늬, { 인용됨: true }).test(p)), 기대);
+  if (typeof path.posix.matchesGlob === 'function') assert.deepEqual(표.map(([무늬, p]) => path.posix.matchesGlob(p, 무늬)), 기대, 'Node 글로브와 같다');
+  // 희소판정: "tests/**.test.js"는 tests/sub/a.test.js를 돌지 않으니, 그 시험이 로컬 전용 파일을 읽어도 커밋없음으로 막지 않는다
+  const yaml = 한스텝('node --test "tests/**.test.js"');
+  const 판 = 문법판정(yaml, { 읽음: { 'tests/sub/a.test.js': ['tests/로컬.txt'], 'tests/a.test.js': ['tests/로컬2.txt'] },
+    직접읽음: { 'tests/sub/a.test.js': ['tests/로컬.txt'], 'tests/a.test.js': ['tests/로컬2.txt'] }, 커밋파일: new Set(['tests/a.test.js', 'tests/sub/a.test.js']) });
+  assert.deepEqual(판.걸림.map((x) => [x.시험, x.커밋없음]), [['tests/a.test.js', true]], JSON.stringify(판.걸림));
+});
+
+test('8차 GA6 — 중괄호 정수 범위는 BigInt로 펼쳐 멈춘다 · 0 채움 · 보폭 · 너무 넓으면 던진다', () => {
+  const 직접 = (글) => 노드인자(글).flatMap((r) => r.직접들);
+  assert.deepEqual(직접('node --test tests/seq-{9007199254740992..9007199254740993}.test.js'), ['tests/seq-9007199254740992.test.js', 'tests/seq-9007199254740993.test.js']);
+  assert.deepEqual(직접('node --test tests/{01..03}.test.js'), ['tests/01.test.js', 'tests/02.test.js', 'tests/03.test.js']);
+  assert.deepEqual(직접('node --test tests/{1..5..2}.test.js tests/{5..1..2}.test.js tests/{3..1}.test.js'),
+    ['tests/1.test.js', 'tests/3.test.js', 'tests/5.test.js', 'tests/5.test.js', 'tests/3.test.js', 'tests/1.test.js', 'tests/3.test.js', 'tests/2.test.js', 'tests/1.test.js']);
+  assert.deepEqual(직접('node --test tests/{-1..1}.test.js'), ['tests/-1.test.js', 'tests/0.test.js', 'tests/1.test.js']);
+  assert.throws(() => 노드인자('node --test tests/{1..1000}.test.js'), /너무 넓다/);
+  assert.throws(() => 노드인자('node --test tests/{1..99999999999999999999}.test.js'), /너무 넓다/);
+  assert.throws(() => 노드인자('node --test tests/{1..5..0}.test.js'), /보폭이 0/);
+  assert.equal(직접('node --test tests/{1..1000..10}.test.js').length, 100, '보폭으로 줄면 256개 안이다');
+});
+
+test('8차 실제 저장소 syntax-check.yml — 여전히 tests/*.test.js 무늬 · 직접 지정 tests/git-storage-check.test.cjs · 못봄 없음', () => {
+  const 실제 = 문법시험(fs.readFileSync(path.join(ROOT, '.github/workflows/syntax-check.yml'), 'utf8'));
+  assert.deepEqual([[...실제.직접], 실제.못봄], [['tests/git-storage-check.test.cjs'], undefined]);
+  assert.deepEqual(['tests/a.test.js', 'tests/sub/a.test.js'].map(실제), [true, false]);
+});
