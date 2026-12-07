@@ -2449,7 +2449,7 @@ export default {
   "통계 파일은 512KB 이하만 올릴 수 있어요.":"Stats files must be 512 KB or smaller.",
   "빈 파일은 올릴 수 없어요.":"You can’t upload an empty file.",
   "읽을 수 없는 파일 형식이에요. CSV로 내보낸 파일을 올려 주세요.":"We couldn’t read that file format. Please upload an exported CSV file.",
-  "이미지 내용을 읽을 수 없어요. PNG · JPEG 캡처를 올려 주세요.":"We couldn’t read the image. Please upload a PNG or JPEG screenshot.",
+  "이미지 확장자와 실제 파일 형식이 다르거나 읽을 수 없어요. 올바른 PNG · JPEG 캡처를 올려 주세요.":"The image file format does not match its extension or couldn’t be read. Please upload a valid PNG or JPEG screenshot.",
   // 통합 개편(2026-12-07): 공유 링크 · 납품 후 마케팅 추가 서비스 · 판매 통계 10초 올리기 · 정정 횟수 제외 · 60초 진단 이어받기
   "판매 통계 파일(CSV · TSV)이나 화면 캡처(PNG · JPG)만 올릴 수 있어요.":"You can only upload sales stats files (CSV/TSV) or screenshots (PNG/JPG).",
   "화면 캡처는 10MB까지 올릴 수 있어요.":"Screenshots can be up to 10 MB.",

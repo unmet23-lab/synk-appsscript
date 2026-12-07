@@ -451,16 +451,18 @@ function uploadsDeskBlock(r){
   const row=item=>{
     const sum=item.parsedSummary;
     const pd=item.parsedDraft;
-    const matchedThisFilm=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&(pd?.byFilm?.[filmSrc]?.ok||(!pd?.byFilm&&String(pd?.filmSource||'').toLowerCase()===filmSrc&&pd?.ok)));
+    const filmDraft=filmSrc&&pd?.byFilm?.[filmSrc]?.ok?pd.byFilm[filmSrc]:null;
+    const displaySum=filmDraft?filmDraft.total:sum;
+    const matchedThisFilm=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&(filmDraft||(!pd?.byFilm&&String(pd?.filmSource||'').toLowerCase()===filmSrc&&pd?.ok)));
     const otherFilmOnly=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&!matchedThisFilm);
-    const unmatchedFile=!!(item.kind==='csv'&&pd?.ok&&!pd?.matchedFilm);
+    const unmatchedFile=!!(item.kind==='csv'&&pd?.ok&&!pd?.matchedFilm&&!pd?.hasExplicitSource);
     const canFill=!!r.draft&&(matchedThisFilm||unmatchedFile);
     const imgUrl=item.kind==='image'&&item.mediaUrl?safeUrl(item.mediaUrl,{media:true}):'';
-    const filmHint=otherFilmOnly?` · 다른 영상(${pd.filmTitle||pd.filmSource}) 통계 파일이에요`:unmatchedFile?' (영상 구분값 없음 · 대상 확인 필요)':'';
+    const filmHint=otherFilmOnly?(pd.multiFilm?' · 다른 영상들의 통계 파일이에요':` · 다른 영상(${pd.filmTitle||pd.filmSource}) 통계 파일이에요`):unmatchedFile?' (영상 구분값 없음 · 대상 확인 필요)':'';
     return `<li class="rd-up-row is-${esc(item.status||'pending')}" data-upload-id="${esc(item.id)}">
       <div class="rd-up-copy">
         <p class="rd-up-head"><span class="rd-up-tag">${item.kind==='csv'?'CSV · TSV':'통계 캡처'}</span><b>${esc(item.fileName)}</b><span class="rd-up-st">${esc(stLabel[item.status]||item.status)}</span></p>
-        <p class="rd-note">${esc(mailAt(item.at))}${sum?` · 자동 추출: 결제고객 ${fmt(sum.buyers)}명 · 상품 ${fmt(sum.items)}개 · ${fmt(sum.amount)}원${esc(filmHint)}`:item.kind==='csv'?' · 자동 추출 실패(직접 확인 필요)':' · 캡처 이미지를 보고 아래 표에 옮겨 주세요'}</p>
+        <p class="rd-note">${esc(mailAt(item.at))}${displaySum?` · 자동 추출: 결제고객 ${fmt(displaySum.buyers)}명 · 상품 ${fmt(displaySum.items)}개 · ${fmt(displaySum.amount)}원${esc(filmHint)}`:item.kind==='csv'?(pd?.multiFilm?' · 여러 영상 통합 통계 파일이에요(해당 영상에서 채울 수 있어요)':' · 자동 추출 실패(직접 확인 필요)'):' · 캡처 이미지를 보고 아래 표에 옮겨 주세요'}</p>
       </div>
       <div class="rd-up-acts">
         ${canFill?`<button type="button" class="rd-copy" data-rd-do="apply-upload" data-id="${esc(item.id)}"${unmatchedFile?' data-unmatched="1"':''}>${unmatchedFile?'대상 확인 후 표 채우기':'이 숫자로 표 채우기'}</button>`:''}

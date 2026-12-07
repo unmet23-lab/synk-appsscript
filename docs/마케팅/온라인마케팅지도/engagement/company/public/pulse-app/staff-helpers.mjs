@@ -177,6 +177,9 @@ export function applySalesUploadToDraft(draft,upload,film){
     if(rawParsed.filmTitle&&film?.title&&String(rawParsed.filmTitle).trim()!==String(film.title).trim())return null;
     parsed=rawParsed;
   }else{
+    // 영상 등록 전에 올라온 CSV라도 다른 영상의 nt_source가 명시돼 있었다면 현재 영상 표에 채우지 않는다(GA17/A4).
+    const hasExplicit=rawParsed.hasExplicitSource===true||(Array.isArray(rawParsed.rows)&&rawParsed.rows.some(r=>r?.source&&!/^(전체|합계|총계|소계|total|all|summary)$/i.test(String(r.source).trim())));
+    if(filmSrc&&hasExplicit)return null;
     parsed=rawParsed;
   }
   if(!parsed?.ok)return null;

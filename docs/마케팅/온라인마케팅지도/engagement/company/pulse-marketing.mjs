@@ -479,7 +479,8 @@ export function createPulseMarketing({store,clientProjects,features,salesUploads
       for(const head of index.heads){const report=salesBody(row.id,head.runId);if(report)reports.set(head.runId,{report,uploadedAt:head.uploadedAt});}
       let canEdit=true;try{clientProjects.project(user,row.id,true);}catch{canEdit=false;}
       const film=(row.versions||[]).filter(v=>v.kind==='final'&&v.media?.id&&typeof v.media.mimeType==='string'&&v.media.mimeType.startsWith('video/')).at(-1);
-      const uploads=salesUploads?salesUploads.staffList(row.id):null;
+      let uploads=null;
+      if(salesUploads){try{uploads=salesUploads.staffList(row.id);}catch{broken.push({projectId:row.id,title:row.title||'',reason:'uploads'});}}
       const pendingUploads=uploads?uploads.filter(item=>item.status==='pending').length:0;
       projects[row.id]={title:row.title||'',customer:row.customerName||'',canEdit,links,filmSrc:film?'/api/client-media/'+film.media.id:'',...(uploads?{uploads,pendingUploads}:{})};
       const tiedFilms=boundFilms(row.id,index.heads);

@@ -1,10 +1,8 @@
 // PULSE 사장님 미니 CRM 직원 경로(2026-12-07).
 //   GET  /api/pulse/crm        고객 목록 · 브랜드 킷 · 누적 성과
 //   POST /api/pulse/crm/save   고객 브랜드 킷 · 메모 · 다음 제안 일정 저장
-import {createHash} from 'node:crypto';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const SAVE_LIMIT={maxBytes:30000,maxChars:15000};
-const auditSubject=key=>'crm:'+createHash('sha256').update(String(key||''),'utf8').digest('hex').slice(0,16);
 
 export function createPulseCrmRoutes({service,body,send,session,origin,audit,isStopped=()=>false}){
   function running(){if(isStopped())throw fail('서버가 잠시 멈추는 중이에요. 조금 뒤 다시 해 주세요.',503);}
@@ -32,7 +30,7 @@ export function createPulseCrmRoutes({service,body,send,session,origin,audit,isS
     if(typeof latest.body?.csrfToken!=='string'||!latest.body.csrfToken||req.headers['x-csrf-token']!==latest.body.csrfToken)throw fail('회사 프로그램 화면에서 요청해 주세요.',403);
 
     const result=service.save(latest.user,input,{
-      onCommit:res=>{audit(latest.user,'pulse-crm-saved',auditSubject(res.client?.clientKey||input?.clientKey));},
+      onCommit:res=>{audit(latest.user,'pulse-crm-saved',`crm:${res.auditId}`);},
     });
     send(res,200,result);
     return true;

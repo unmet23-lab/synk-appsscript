@@ -1,10 +1,13 @@
 // PULSE 사장님/고객사 미니 CRM과 브랜드 킷(2026-12-07).
 // 직원이 열람 권한을 가진 프로젝트만 팀/담당 범위와 고객 키(clientKey)별로 묶고, 누적 결제 · 판매 성과 · 브랜드 킷 · 다음 제안 리마인드를 관리한다.
 // 선택 기능(pulse-marketing.mjs) 파일이 빠진 배포에서도 서버가 정상 기동하도록 저장소 kind 상수만 로컬에 둔다.
+import {createHash,randomUUID} from 'node:crypto';
 const PULSE_SALES_INDEX='pulseSalesIndex';
 const PULSE_MARKETING_REPORTS='pulseMarketingReports';
 
 export const PULSE_CLIENT_CRM_KIND='pulseClientCrm';
+export const PULSE_CLIENT_CRM_REV_KIND='pulseClientCrmRev';
+export const crmRevKeyOf=clientKey=>createHash('sha256').update(String(clientKey||''),'utf8').digest('hex');
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const DAY=/^\d{4}-\d{2}-\d{2}$/;
@@ -42,8 +45,10 @@ export function clientKeyOf(row,store=null){
     const k=row.crmKey.trim().toLowerCase();
     return (k.includes('::')?k:`${scope}::${k}`).slice(0,160);
   }
-  const raw=String(row?.studio?.request?.answers?.company||row?.customerName||'').trim().toLowerCase().replace(/\s+/g,' ');
-  return `${scope}::${raw||`project:${row?.id||'unknown'}`}`.slice(0,160);
+  // 상호·브랜드명(answers.company)이 명시된 고객사만 같은 담당자 아래 재의뢰를 묶고,
+  // 회사명 없는 개인 고객은 동명이인 혼입·타인 연락처 노출을 원천 차단하기 위해 프로젝트별로 격리한다.
+  const company=String(row?.studio?.request?.answers?.company||'').trim().toLowerCase().replace(/\s+/g,' ');
+  return `${scope}::${company?`company:${company}`:`project:${row?.id||'unknown'}`}`.slice(0,160);
 }
 
 // 같은 프로젝트의 여러 판매 리포트(월별 · 영상별) 사이에는 중복 구매자를 식별할 정보가 없으므로,
@@ -99,6 +104,11 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       counts.set(key,(counts.get(key)||0)+1);
     }
     return counts;
+  }
+
+  function floorRevOf(clientKey){
+    const rec=store.get(PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf(clientKey));
+    return Number.isSafeInteger(rec?.revision)&&rec.revision>0?rec.revision:0;
   }
 
   function list(user){
@@ -162,9 +172,11 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       };
       const canEdit=hasFullScope&&(live.role==='admin'||groupRows.some(row=>canEditSet.has(row.id)));
 
+      const revFloor=hasFullScope?floorRevOf(clientKey):0;
+      const effectiveRev=Math.max(Number.isSafeInteger(stored?.revision)?stored.revision:0,revFloor);
       clients.push({
         clientKey,
-        revision:Number.isSafeInteger(stored?.revision)?stored.revision:0,
+        revision:effectiveRev,
         name:pickStored(stored,'name',latest.customerName||latestReq.company||''),
         company:pickStored(stored,'company',latestReq.company||latest.customerName||''),
         contactName:pickStored(stored,'contactName',latestReq.contactName||''),
@@ -222,7 +234,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       if(!hasEdit)throw fail('이 고객 정보를 고칠 권한이 없어요.',403);
 
       const existing=store.get(PULSE_CLIENT_CRM_KIND,clientKey)||null;
-      const currentRev=Number.isSafeInteger(existing?.revision)?existing.revision:0;
+      const currentRev=Math.max(Number.isSafeInteger(existing?.revision)?existing.revision:0,floorRevOf(clientKey));
       if(!Number.isSafeInteger(input.revision)||input.revision<0)throw fail('고객 CRM 판 번호를 확인해 주세요.');
       if(input.revision!==currentRev)throw fail('그사이 다른 창에서 고객 정보를 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.',409);
 
@@ -255,8 +267,10 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
         return {storeUrl:cleanUrl(input.storeUrl)};
       };
 
+      const auditId=typeof prev.auditId==='string'&&prev.auditId?prev.auditId:randomUUID();
       const nextDoc={
         clientKey,
+        auditId,
         revision:currentRev+1,
         ...(input.name!==undefined?{name:clean(input.name,100,'고객 이름')}:(Object.hasOwn(prev,'name')?{name:prev.name}:{})),
         ...(input.company!==undefined?{company:clean(input.company,100,'브랜드명')}:(Object.hasOwn(prev,'company')?{company:prev.company}:{})),
@@ -282,7 +296,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
 
       store.put(PULSE_CLIENT_CRM_KIND,clientKey,nextDoc);
       const updated=list(live).clients.find(item=>item.clientKey===clientKey)||null;
-      if(typeof onCommit==='function')onCommit({client:updated});
+      if(typeof onCommit==='function')onCommit({client:updated,auditId});
       return {client:updated};
     });
   }

@@ -166,4 +166,27 @@ test('CRM은 팀 ACL을 지키며 프로젝트 결제 · 판매 성과를 합산
   app.clientProjects.save(admin,{title:'이관 전용 프로젝트',customerName:'이관 전용 가게',stage:'producing',ownerId:outsider.id,revision:peerMovedRow.revision},pMove.id);
   const outAfterMove=await call(outsider,tok(outsider),'/api/pulse/crm');
   assert.equal(outAfterMove.data.clients.some(c=>c.company==='이관 전용 가게'&&c.nextFollowUp?.note==='타팀 이관 유지 리마인드'),true,'다른 팀 담당자 이관 시 CRM 일정 유지(GA1)');
+
+  // r2 GA14/A3: 회사명 없는 동명이인 개인 고객 두 명은 같은 담당자라도 서로 다른 CRM 키로 격리된다
+  const pInd1=app.clientProjects.save(admin,{title:'개인 의뢰 1',customerName:'김민수',stage:'producing',ownerId:owner.id}).project;
+  const pInd2=app.clientProjects.save(admin,{title:'개인 의뢰 2',customerName:'김민수',stage:'producing',ownerId:owner.id}).project;
+  const indList=await call(owner,tok(owner),'/api/pulse/crm');
+  const indClients=indList.data.clients.filter(c=>c.name==='김민수');
+  assert.equal(indClients.length,2,'동명이인 개인 고객 2명이 서로 다른 CRM 키로 격리된다(GA14/A3)');
+  assert.notEqual(indClients[0].clientKey,indClients[1].clientKey);
+  assert.equal(indClients[0].clientKey.includes('김민수'),false,'개인 고객 clientKey에 실명이 포함되지 않는다');
+  // r2 GA15: 90일 정리로 마지막 프로젝트가 삭제된 뒤 같은 회사명으로 새 의뢰가 들어와도 정리 전 판(0) 저장은 409로 막힌다
+  const pReborn=app.clientProjects.save(admin,{title:'재의뢰',customerName:'사라질 가게',stage:'received',ownerId:owner.id}).project;
+  const rebornRow=app.store.get('clientProjects',pReborn.id);
+  app.store.put('clientProjects',pReborn.id,{...rebornRow,studio:{...rebornRow.studio,request:{schemaVersion:1,number:'P-2026-778',status:'draft',answers:{company:'사라질 가게',email:'new@synth.test'}}}});
+  const rebornList=await call(owner,tok(owner),'/api/pulse/crm');
+  const rebornClient=rebornList.data.clients.find(c=>c.company==='사라질 가게');
+  assert.ok(rebornClient.revision>=1,'90일 정리 후 같은 키 재등장 시 단조 증가 판 번호 유지(GA15)');
+  const staleAfterRetire=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:rebornClient.clientKey,revision:0,email:'old@synth.test'});
+  assert.equal(staleAfterRetire.status,409,'정리 전 열어 둔 판 0 화면으로 새 고객 이메일 덮어쓰기 차단(GA15)');
+  // r2 GA16/CA6: CRM 감사 기록 주체는 고객명과 무관한 불투명 UUID(crm:<uuid>)로 남는다
+  const auditSave=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:rebornClient.clientKey,revision:rebornClient.revision,staffNote:'감사 테스트'});
+  assert.equal(auditSave.status,200);
+  const crmAudit=app.store.all('audit').filter(a=>a?.action==='pulse-crm-saved').at(-1);
+  assert.match(String(crmAudit?.subject||''),/^crm:[0-9a-f-]{36}$/i,'감사 기록 주체가 불투명 UUID(crm:<uuid>)로 기록된다(GA16/CA6)');
 });

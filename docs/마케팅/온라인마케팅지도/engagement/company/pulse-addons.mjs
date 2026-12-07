@@ -136,8 +136,10 @@ export function applyAddonAction({studio,row,input,staff,stamp,locale='ko'}){
   const {list,at,item}=find(studio,input.requestId);
   const put=next=>{const copy=[...list];copy[at]={...next,updatedAt:now};save(copy);};
 
+  const hasStarted=entry=>!!(entry?.startedAt||entry?.status==='active'||(Array.isArray(entry?.trail)&&entry.trail.some(tr=>tr?.kind==='active'||tr?.status==='active')));
+
   if(action==='addon_cancel'){
-    if(!CUSTOMER_CANCEL.includes(item.status)||item.startedAt)throw fail('이미 진행 중이거나 끝난 요청은 직접 취소할 수 없어요. 담당자에게 알려 주세요.',409);
+    if(!CUSTOMER_CANCEL.includes(item.status)||hasStarted(item))throw fail('이미 진행 중이거나 끝난 요청은 직접 취소할 수 없어요. 담당자에게 알려 주세요.',409);
     const why=text(input.why,300,'취소 이유를 확인해 주세요.');
     put({...item,status:'closed',closed:{by,why,at:now,from:item.status},trail:trail(item,'closed',by,now)});
     return;
@@ -146,7 +148,7 @@ export function applyAddonAction({studio,row,input,staff,stamp,locale='ko'}){
   if(action==='addon_update'){
     if(['done','closed'].includes(item.status))throw fail('이미 끝났거나 닫힌 추가 서비스 요청이에요.',409);
     if(!STAFF_NEXT.includes(input.status))throw fail('바꿀 진행 상태를 확인해 주세요.');
-    if((item.status==='active'||item.startedAt)&&['reviewing','quoted'].includes(input.status))throw fail('이미 진행 중인 요청은 검토 · 견적 단계로 되돌릴 수 없어요.',409);
+    if(hasStarted(item)&&['reviewing','quoted'].includes(input.status))throw fail('이미 진행 중인 요청은 검토 · 견적 단계로 되돌릴 수 없어요.',409);
     const staffNote=input.staffNote===undefined?item.staffNote||'':text(input.staffNote,500,'안내 메모를 확인해 주세요.',{lines:true});
     const parsedAmount=amountOf(input.amount);
     if(item.addonId==='sales-tracking'&&parsedAmount!==undefined&&parsedAmount!==null&&parsedAmount!==0)throw fail('무료 판매 추적 세팅은 금액을 0원으로만 둘 수 있어요.');

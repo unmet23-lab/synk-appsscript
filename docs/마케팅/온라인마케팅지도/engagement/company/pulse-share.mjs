@@ -4,9 +4,17 @@
 // 토큰은 해시만 저장하고 프로젝트의 inviteRevision에 묶어 초대 해지/재발급/보관 시 자동 무효화된다.
 // 선택 기능(pulse-marketing.mjs) 파일이 빠진 배포에서도 서버가 정상 기동하도록 저장소 kind 상수만 로컬에 둔다.
 import {createHash,randomBytes} from 'node:crypto';
-import {PACKAGES} from './public/pulse-app/request-data.mjs';
 import {freshTranslation} from './pulse-translations.mjs';
 import {clientDeliveryIdentity} from './client-closeout.mjs';
+
+// 정적 자산 분리 배포(deploy-static-swap)를 지키기 위해 public/pulse-app 모듈을 직접 불러오지 않는다.
+const PACKAGE_LABELS=Object.freeze({
+  s15:'15초 한 편',
+  s30:'30초 30초 + 15초 · 6초 편집본',
+  s60:'60초 브랜드 필름, 또는 같은 모델 시리즈 3편',
+  corp:'기업 기업 캠페인',
+  photo:'사진 모델이 제품을 든 사진 5장',
+});
 
 const PULSE_SALES_INDEX='pulseSalesIndex';
 const PULSE_MARKETING_INDEX='pulseMarketingIndex';
@@ -97,7 +105,9 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
   function readSharedMarketing(projectId){
     const marketingOn=features?.read?.().marketing===true;
     if(!marketingOn)return {sales:[],memo:null};
-    const byNewest=(a,b)=>(Date.parse(b?.measuredAt?.to||b?.uploadedAt||'')||0)-(Date.parse(a?.measuredAt?.to||a?.uploadedAt||'')||0)||String(b?.runId||'').localeCompare(String(a?.runId||''));
+    const byNewest=(a,b)=>(Date.parse(b?.measuredAt?.to||'')||0)-(Date.parse(a?.measuredAt?.to||'')||0)
+      ||(Date.parse(b?.uploadedAt||'')||0)-(Date.parse(a?.uploadedAt||'')||0)
+      ||String(b?.runId||'').localeCompare(String(a?.runId||''));
     const sales=[];
     const salesIdx=store.get(PULSE_SALES_INDEX,projectId);
     if(object(salesIdx)&&salesIdx.projectId===projectId&&Array.isArray(salesIdx.heads)){
@@ -144,7 +154,7 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
     const {doc,row}=verify(rawToken);
     const {finals,latestPreview}=shareMediaVersions(row);
     const pkgId=row.studio?.request?.answers?.package||'';
-    const pkg=PACKAGES.find(item=>item.id===pkgId)||null;
+    const packageLabel=Object.hasOwn(PACKAGE_LABELS,pkgId)?PACKAGE_LABELS[pkgId]:'';
     const owner=store.get('users',row.ownerId);
     const {sales,memo}=readSharedMarketing(row.id);
     const projectLocale=typeof localeOf==='function'?localeOf(row):'ko';
@@ -172,7 +182,7 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
         title:row.title||'',
         stage:row.stage||'',
         locale:projectLocale,
-        packageLabel:pkg?`${pkg.label} ${pkg.title}`:'',
+        packageLabel,
         ownerName:owner?.name||'SYNK PULSE',
         finals:finals.map(mapVersion),
         latestPreview:latestPreview?mapVersion(latestPreview):null,

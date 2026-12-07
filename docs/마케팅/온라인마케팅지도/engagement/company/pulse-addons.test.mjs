@@ -49,6 +49,12 @@ test('카탈로그 4종 요청 · 중복 방지 · 진행 전 취소 · 직원 �
   assert.equal(addonEvents(before,studio).length,1);
   // 진행 중(active)은 고객 직접 취소 불가
   refuses(()=>run(studio,{action:'addon_cancel',requestId:item.id,why:'취소'}),/직접 취소할 수 없어요/,409);
+  // r2 GA21: startedAt이 없는 구형 데이터라도 trail에 active 이력이 있으면 고객 취소·역행 불가(409)
+  const legacyStudio=structuredClone(studio);
+  delete legacyStudio.addons.requests[0].startedAt;
+  legacyStudio.addons.requests[0].status='quoted';
+  refuses(()=>run(legacyStudio,{action:'addon_cancel',requestId:item.id,why:'구형 취소'}),/직접 취소할 수 없어요/,409);
+  refuses(()=>run(legacyStudio,{action:'addon_update',requestId:item.id,status:'reviewing'},{staff:true}),/되돌릴 수 없어요/,409);
 
   // 고객 보기에서는 updatedBy 내부 필드 제거
   const cView=addonRequestsView(studio,{staff:false});

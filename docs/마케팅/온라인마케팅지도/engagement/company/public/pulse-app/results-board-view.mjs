@@ -98,7 +98,7 @@ function boardUploadsHtml(project,film,draft,open){
   const rowOf=item=>{
     const sum=item.parsedSummary,pd=item.parsedDraft;
     const matchedThisFilm=!!(item.kind==='csv'&&pd?.matchedFilm&&filmSrc&&(pd?.byFilm?.[filmSrc]?.ok||(!pd?.byFilm&&String(pd?.filmSource||'').toLowerCase()===filmSrc&&pd?.ok)));
-    const unmatchedFile=!!(item.kind==='csv'&&pd?.ok&&!pd?.matchedFilm);
+    const unmatchedFile=!!(item.kind==='csv'&&pd?.ok&&!pd?.matchedFilm&&!pd?.hasExplicitSource);
     const canFill=open&&!!draft&&(matchedThisFilm||unmatchedFile);
     const img=item.kind==='image'&&item.mediaUrl?safeUrl(item.mediaUrl,{media:true}):'';
     return `<li><span><b>${esc(item.fileName)}</b>${sum?` · 결제고객 ${fmt(sum.buyers)}명 · ${fmt(sum.amount)}원`:''}</span><span class="rb-up-acts">${canFill?`<button type="button" class="rb-copy" data-rb-do="apply-upload" data-id="${esc(item.id)}" data-project="${esc(project.id||'')}"${unmatchedFile?' data-unmatched="1"':''}>${unmatchedFile?'확인 후 채우기':'표에 채우기'}</button>`:''}${img?`<button type="button" class="rb-copy" data-action="image" data-src="${esc(img)}" data-label="${esc(item.fileName)}">캡처 보기</button>`:''}${open?`<button type="button" class="rb-text" data-rb-do="upload-status" data-id="${esc(item.id)}" data-project="${esc(project.id||'')}" data-status="applied">반영 완료</button><button type="button" class="rb-text" data-rb-do="upload-status" data-id="${esc(item.id)}" data-project="${esc(project.id||'')}" data-status="dismissed">제외</button>`:''}</span></li>`;

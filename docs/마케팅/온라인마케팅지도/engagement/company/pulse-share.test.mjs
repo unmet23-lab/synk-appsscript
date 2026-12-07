@@ -106,6 +106,17 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
   assert.equal(openedV2.project.finals.length,1,'최신 납품 묶음 1건만 공유한다(r2 GA9)');
   assert.equal(openedV2.project.finals[0].id,final2Id);
 
+  // r2 GA8: 같은 measuredAt.to일 때 uploadedAt이 더 최신인 메모를 반환한다(runId 알파벳 순이 아님)
+  await staffReq('/api/pulse/ops-settings',{body:{revision:0,features:{marketing:true}}});
+  app.store.put('pulseMarketingIndex',pid,{projectId:pid,heads:[
+    {kind:'memo',runId:'z-old',title:'구 메모',measuredAt:{from:'2026-11-01T00:00:00Z',to:'2026-11-30T14:59:59Z'},uploadedAt:'2026-12-01T00:00:00Z'},
+    {kind:'memo',runId:'a-new',title:'신 메모',measuredAt:{from:'2026-11-01T00:00:00Z',to:'2026-11-30T14:59:59Z'},uploadedAt:'2026-12-03T00:00:00Z'},
+  ]});
+  app.store.put('pulseMarketingReports',`${pid}:memo:z-old`,{projectId:pid,kind:'memo',runId:'z-old',report:{kind:'memo',runId:'z-old',title:'구 메모',measuredAt:{from:'2026-11-01T00:00:00Z',to:'2026-11-30T14:59:59Z'},headline:'예전 메모',body:['옛'],nextActions:[]}});
+  app.store.put('pulseMarketingReports',`${pid}:memo:a-new`,{projectId:pid,kind:'memo',runId:'a-new',report:{kind:'memo',runId:'a-new',title:'신 메모',measuredAt:{from:'2026-11-01T00:00:00Z',to:'2026-11-30T14:59:59Z'},headline:'최신 메모',body:['새'],nextActions:[]}});
+  const openedNewest=await fetch(base+'/pulse/api/shared/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({token:issued.data.token})}).then(r=>r.json());
+  assert.equal(openedNewest.project.memo.headline,'최신 메모','같은 측정 종료일이면 uploadedAt 최신 메모 우선(GA8)');
+
   // 프로젝트 초대 해지 -> 공유 링크도 즉시 무효화(404)
   const rowBeforeRevoke=app.store.get('clientProjects',pid);
   const revoked=await staffReq(`/api/client-projects/${pid}/revoke`,{body:{revision:rowBeforeRevoke.revision}});

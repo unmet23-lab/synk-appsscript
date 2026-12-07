@@ -281,6 +281,34 @@ test('고객 CSV · 캡처 업로드 후 직원 마케팅 조회 · 원본 내�
   app.store.put('pulseSalesUploads',p2.id,{projectId:p2.id,items:[null]});
   const corruptMk=await staffReq(`/api/client-projects/${p2.id}/marketing`);
   assert.equal(corruptMk.status,409,'손상된 업로드 문서 직원 조회 시 409 노출(S-4)');
+
+  // r2 GA7 & GA20/CA7/A5: 같은 source가 다른 영상 제목으로 바뀌면 동적 재파싱이 기존 CSV를 새 영상에 적용하지 않고, 링크 변경 후 옛 linksTag로 applied 시도 시 409 차단
+  const p3=app.clientProjects.save(admin,{title:'제목 바뀜 검증',customerName:'검증 가게',stage:'producing',ownerId:admin.id}).project;
+  const l1=await staffReq(`/api/client-projects/${p3.id}/marketing/links`,{
+    base:null,store:{name:'검증 스토어',url:'https://smartstore.naver.com/verify3'},
+    films:[{title:'영상 A',source:'f-same',postedAt:'2026-11-01',places:[{name:'릴스',medium:'ig'}]}],
+  });
+  const inv3=app.clientProjects.invite(admin,p3.id,{revision:app.store.get('clientProjects',p3.id).revision});
+  const open3=await fetch(base+'/pulse/api/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({invite:inv3.invite})});
+  const c3Cookie=open3.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
+  const c3Data=await open3.json();
+  const up3=await fetch(base+'/pulse/api/sales-upload',{
+    method:'POST',
+    headers:{Cookie:c3Cookie,Origin:app.origin,'X-Pulse-Csrf':c3Data.csrf,'Content-Type':'text/csv','X-File-Name':'film-a.csv'},
+    body:'nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nf-same,ig,2,2,20000\n',
+  }).then(r=>r.json());
+  const mk3Before=await staffReq(`/api/client-projects/${p3.id}/marketing`);
+  const oldTag=mk3Before.data.uploads[0].linksTag;
+  // 같은 source(f-same)의 제목을 영상 B로 변경
+  const l2=await staffReq(`/api/client-projects/${p3.id}/marketing/links`,{
+    base:l1.data.links.revision,store:{name:'검증 스토어',url:'https://smartstore.naver.com/verify3'},
+    films:[{title:'영상 B',source:'f-same',postedAt:'2026-11-01',places:[{name:'릴스',medium:'ig'}]}],
+  });
+  assert.equal(l2.status,200);
+  const mk3After=await staffReq(`/api/client-projects/${p3.id}/marketing`);
+  assert.equal(mk3After.data.uploads[0].parsedDraft.ok,false,'같은 source가 다른 영상 제목으로 바뀌면 동적 재파싱 차단(GA20/CA7/A5)');
+  const staleApplied=await staffReq(`/api/client-projects/${p3.id}/marketing/upload-status`,{uploadId:up3.upload.id,status:'applied',expectedStatus:'pending',expectedLinksTag:oldTag});
+  assert.equal(staleApplied.status,409,'링크 변경 뒤 옛 linksTag로 반영 완료 시도 차단(GA7)');
 });
 
 test('설계 검토(2026-12-07) Fail-Closed 한계 잣대 픽스처 검증(T-1~T-2, H-1~H-4, R-1~R-3, F-1~F-6, M-1~M-6)',()=>{
@@ -354,4 +382,35 @@ test('설계 검토(2026-12-07) Fail-Closed 한계 잣대 픽스처 검증(T-1~T
   // M-6: 일반 경로 13개 이상 채널 잘림 방지 차단
   const manyRows=Array.from({length:13},(_,i)=>`ch-${i},0,1,1000`).join('\n');
   assert.equal(parseSalesStatsText(`매체,결제고객수,상품결제건수,판매금액\n${manyRows}\n`,{links:null}).ok,false,'M-6 12개 초과 채널 잘림 차단');
+
+  // r2 회귀: GA2/GA3/GA4/GA5/GA6/GA12/GA19/A1
+  // GA2/GA18: 설명이 붙은 전용 소스 열이 일반 채널 열보다 우선
+  const ga2=parseSalesStatsText('사용자정의 소스(nt_source),채널,nt_medium,buyers,items,amount\nf,g,ig,2,3,30000\n',{links:{films:[{title:'F',source:'f',places:[{name:'릴스',medium:'ig'}]},{title:'G',source:'g',places:[{name:'릴스',medium:'ig'}]}]}});
+  assert.equal(ga2.ok,true);
+  assert.equal(ga2.filmSource,'f','GA2 설명 포함 nt_source가 채널 열보다 우선');
+  // GA3: 구매자당 결제금액은 단가 열로 제외(판매금액과 공존 가능, 단독이면 거절)
+  const ga3Ok=parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,판매금액,구매자당 결제금액\nspring,ig,3,3,30000,10000\n',{links:filmLinks});
+  assert.equal(ga3Ok.ok,true);
+  assert.equal(ga3Ok.total.amount,30000,'GA3 구매자당 결제금액 공존 시 판매금액 정상 채택');
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,결제고객수,상품결제건수,구매자당 결제금액\nspring,ig,3,3,10000\n',{links:filmLinks}).ok,false,'GA3 구매자당 결제금액 단독 거절');
+  // GA4: 일반 경로에서 다른 소스의 소계(a,total)와 다른 소스(b,ig) 혼재 차단
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,buyers,items,amount\na,total,1,1,10000\nb,ig,1,1,10000\n',{links:null}).ok,false,'GA4 이종 소스 소계 오인 차단');
+  // GA5: 등록 매체명이 summary여도 합계 행으로 삼키지 않음
+  const ga5Links={films:[{title:'요약매체',source:'spring',places:[{name:'요약',medium:'summary'},{name:'인스타',medium:'ig'}]}]};
+  const ga5=parseSalesStatsText('nt_source,nt_medium,buyers,items,amount\nspring,summary,1,1,10000\nspring,ig,1,1,10000\nspring,전체,2,2,20000\n',{links:ga5Links});
+  assert.equal(ga5.ok,true);
+  assert.equal(ga5.total.amount,20000,'GA5 등록 매체 summary 정상 계상');
+  // GA6: 영상 등록 후에도 영상 구분 없는 매체 전용 CSV는 대상 확인 후 채우기 경로(ok:true, matchedFilm:false) 유지
+  const ga6=parseSalesStatsText('nt_medium,buyers,items,amount\nig,1,1,10000\n',{links:filmLinks});
+  assert.equal(ga6.ok,true,'GA6 매체 전용 CSV는 확인 후 채우기 허용');
+  assert.equal(ga6.matchedFilm,false);
+  assert.equal(ga6.hasExplicitSource,false);
+  // GA12: 등록 매체 0건 매칭 시 0원 전체 행만 있어도 거절
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,buyers,items,amount\nspring,total,0,0,0\n',{links:filmLinks}).ok,false,'GA12 매칭 0건 0원 전체 행 거절');
+  // GA19: 매체가 명시된 행의 3숫자 모두 빈칸이면 조용히 건너뛰지 않고 거절
+  assert.equal(parseSalesStatsText('nt_source,nt_medium,buyers,items,amount\nspring,ig,1,1,1000\nspring,yt,,,\n',{links:filmLinks}).ok,false,'GA19 매체 명시 빈 숫자 행 거절');
+  // A1: 별도 매체 열이 있을 때 무관한 3단 경로 행이 등록 영상 파싱을 깨뜨리지 않음
+  const a1=parseSalesStatsText('nt_source,nt_medium,buyers,items,amount\n네이버 > 쇼핑 > 통합검색,,1,1,10000\nspring,ig,2,3,30000\n',{links:filmLinks});
+  assert.equal(a1.ok,true,'A1 무관한 3단 경로 행 허용');
+  assert.equal(a1.total.amount,30000);
 });

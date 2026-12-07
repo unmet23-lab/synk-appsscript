@@ -2495,7 +2495,7 @@ export function createCompanyApp(options={}) {
       if(publicationDetail){if(demoRequest)throw httpError('게시 묶음은 실제 작업실에서 확인해 주세요.');return send(res,200,publicationPackages.get(user,publicationDetail[1]));}
       const deliveryRead=path.match(/^\/api\/client-projects\/([a-f0-9-]{36})\/delivery$/);
       if(deliveryRead){const id=deliveryRead[1],originalHash=auth.hash,authorize=()=>{const latest=session(req);if(!latest||latest.hash!==originalHash)throw httpError('로그인 상태를 다시 확인해 주세요.',401);clientProjects.project(latest.user,id);};return send(res,200,await clientDelivery.refreshChecks(user,id,{authorize}));}
-      if(path==='/api/client-projects'){const ws=clientProjects.workspace(user);return send(res,200,{...ws,projects:ws.projects.map(p=>{const n=pulseSalesUploads.pendingCount(p.id);return n?{...p,pendingSalesUploads:n}:p;})});}
+      if(path==='/api/client-projects'){const ws=clientProjects.workspace(user);const pendingMap=pulseSalesUploads.pendingCounts();return send(res,200,{...ws,projects:ws.projects.map(p=>{const n=pendingMap.get(p.id)||0;return n?{...p,pendingSalesUploads:n}:p;})});}
     const startupRoute=path.match(/^\/api\/client-projects\/([a-f0-9-]{36})\/startup$/);
     if(startupRoute)return send(res,200,clientStartup.workspace(user,startupRoute[1]));
       const progressUpdateRoute=path.match(/^\/api\/client-projects\/([a-f0-9-]{36})\/progress-update$/);

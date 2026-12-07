@@ -1,6 +1,6 @@
 import {openPeopleRequests} from './pulse-people-requests.mjs';
 import {openAddonRequests} from './pulse-addons.mjs';
-import {clientKeyOf,PULSE_CLIENT_CRM_KIND} from './pulse-crm.mjs';
+import {clientKeyOf,PULSE_CLIENT_CRM_KIND,PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf} from './pulse-crm.mjs';
 import {hasWorkspaceFeature,requireWorkspaceFeature} from './workspace-access.mjs';
 import {workspaceOwner} from './workspace-owner.mjs';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
@@ -120,7 +120,39 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     const fields=['id','revision','title','customerName','receiptId','summary','terms','nextStep','internalNotes','stage','updatedAt','messages','versions','deleted','deletedAt','hidden','visibility'];
     return {...Object.fromEntries(fields.filter(key=>Object.hasOwn(row,key)).map(key=>[key,row[key]])),intake:row.intake?{files:row.intake.files,receivedAt:row.intake.receivedAt}:null,studio:row.studio?Object.fromEntries(['assets','references','concepts','scenes','sceneReviews','comments'].map(key=>[key,row.studio[key]])):null};
   });}
-  function save(user,input,id=null){user=current(user,true);object(input);const previous=id?project(user,id):null;if(previous){if(user.role!=='admin'&&previous.ownerId!==user.id&&!(user.role==='manager'&&user.teamId&&user.teamId===previous.teamId))throw fail('이 프로젝트의 담당자나 관리자만 바꿀 수 있어요.',403);revision(previous,input);}if(previous?.stage==='archived'&&input.stage!=='received')throw fail('보관한 프로젝트는 먼저 「접수」로 되돌려 주세요.',409);
+  const bumpCrmRevFloor=(crmKey,existingRev,at)=>{
+    const revKey=crmRevKeyOf(crmKey);
+    const prevFloor=store.get(PULSE_CLIENT_CRM_REV_KIND,revKey)?.revision||0;
+    const nextFloor=Math.max(Number.isSafeInteger(existingRev)?existingRev:0,Number.isSafeInteger(prevFloor)?prevFloor:0)+1;
+    store.put(PULSE_CLIENT_CRM_REV_KIND,revKey,{revision:nextFloor,updatedAt:at});
+    return nextFloor;
+  };
+  const mergeCrmInto=(target,source,nextCrmKey,at)=>{
+    const merged={...target,clientKey:nextCrmKey};
+    for(const k of ['name','company','contactName','phone','email','storeUrl']){
+      if((!Object.hasOwn(merged,k)||!merged[k])&&typeof source[k]==='string'&&source[k])merged[k]=source[k];
+    }
+    const tKit=merged.brandKit&&typeof merged.brandKit==='object'?{...merged.brandKit}:{};
+    const sKit=source.brandKit&&typeof source.brandKit==='object'?source.brandKit:{};
+    for(const k of ['tone','avoidWords','mustInclude','logoNote','visualNote']){
+      if(!tKit[k]&&typeof sKit[k]==='string'&&sKit[k])tKit[k]=sKit[k];
+    }
+    merged.brandKit=tKit;
+    const tFollow=merged.nextFollowUp&&typeof merged.nextFollowUp==='object'?{...merged.nextFollowUp}:{date:'',note:''};
+    const sFollow=source.nextFollowUp&&typeof source.nextFollowUp==='object'?source.nextFollowUp:{};
+    if(!tFollow.date&&typeof sFollow.date==='string'&&sFollow.date)tFollow.date=sFollow.date;
+    if(!tFollow.note&&typeof sFollow.note==='string'&&sFollow.note)tFollow.note=sFollow.note;
+    merged.nextFollowUp=tFollow;
+    const tNote=typeof merged.staffNote==='string'?merged.staffNote.trim():'';
+    const sNote=typeof source.staffNote==='string'?source.staffNote.trim():'';
+    if(sNote&&!tNote)merged.staffNote=sNote;
+    else if(sNote&&tNote&&!tNote.includes(sNote))merged.staffNote=`${tNote}\n\n[이관 메모]\n${sNote}`.slice(0,1000);
+    const floor=store.get(PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf(nextCrmKey))?.revision||0;
+    merged.revision=Math.max(Number.isSafeInteger(merged.revision)?merged.revision:0,Number.isSafeInteger(floor)?floor:0)+1;
+    merged.updatedAt=at;
+    return merged;
+  };
+  function saveWithin(user,input,id=null){user=current(user,true);object(input);const previous=id?project(user,id):null;if(previous){if(user.role!=='admin'&&previous.ownerId!==user.id&&!(user.role==='manager'&&user.teamId&&user.teamId===previous.teamId))throw fail('이 프로젝트의 담당자나 관리자만 바꿀 수 있어요.',403);revision(previous,input);}if(previous?.stage==='archived'&&input.stage!=='received')throw fail('보관한 프로젝트는 먼저 「접수」로 되돌려 주세요.',409);
     const ownerId=input.ownerId||previous?.ownerId||user.id,owner=store.get('users',ownerId);if(!canAssign(owner)||!(user.role==='admin'||owner.id===user.id||user.role==='manager'&&user.teamId&&owner.teamId===user.teamId))throw fail('그 사람은 담당자로 정할 수 없어요.',403);
     const reviewerId=input.reviewerId===undefined?(previous?.reviewerId||null):(input.reviewerId||null),reviewer=reviewerId&&store.get('users',reviewerId);if(reviewerId===ownerId)throw fail('담당자와 검토자는 서로 다른 사람으로 골라 주세요.',403);if(reviewerId&&(!canAssign(reviewer)||!(reviewer.role==='admin'||owner.teamId&&reviewer.teamId===owner.teamId)))throw fail('검토자는 고객 업무를 맡을 수 있는 같은 팀 사람이어야 해요.',403);
     const stage=input.stage||previous?.stage||'received';if(!stages.includes(stage))throw fail('단계 값이 이상해요.');
@@ -135,25 +167,29 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     if(stage==='archived'){row.inviteHash=null;row.inviteRevision++;}
     const prevCrmKey=previous&&!previous.studio?.request?.retiredAt?clientKeyOf(previous,store):'';
     const nextCrmKey=clientKeyOf(row,store);
-    return store.transaction(()=>{
-      const saved=storeRow(row);
-      // 담당자/팀 변경으로 CRM 키가 바뀌고 이전 키를 쓰는 다른 비정리 프로젝트가 없으면
-      // 새 키가 비어 있을 때 CRM 문서를 옮기고, 이미 새 키가 있더라도 이전 고아 문서는 정리해 옛 메모가 되살아나지 않게 한다.
-      if(prevCrmKey&&nextCrmKey&&prevCrmKey!==nextCrmKey){
-        const oldCrm=store.get(PULSE_CLIENT_CRM_KIND,prevCrmKey);
-        if(oldCrm){
-          const otherOnOld=store.all('clientProjects').some(other=>other?.id!==row.id&&!other?.studio?.request?.retiredAt&&clientKeyOf(other,store)===prevCrmKey);
-          if(!otherOnOld){
-            if(!store.get(PULSE_CLIENT_CRM_KIND,nextCrmKey)){
-              store.put(PULSE_CLIENT_CRM_KIND,nextCrmKey,{...oldCrm,clientKey:nextCrmKey,revision:(Number.isSafeInteger(oldCrm.revision)?oldCrm.revision:0)+1,updatedAt:at});
-            }
-            store.remove(PULSE_CLIENT_CRM_KIND,prevCrmKey);
+    const saved=storeRow(row);
+    // 담당자/팀 변경으로 CRM 키가 바뀌고 이전 키를 쓰는 다른 비정리 프로젝트가 없으면
+    // 새 키가 비어 있으면 이관하고, 이미 있으면 빈 항목·메모를 병합한 뒤 이전 키 문서를 정리해 고아 메모와 유실을 모두 막는다.
+    if(prevCrmKey&&nextCrmKey&&prevCrmKey!==nextCrmKey){
+      const oldCrm=store.get(PULSE_CLIENT_CRM_KIND,prevCrmKey);
+      if(oldCrm){
+        const otherOnOld=store.all('clientProjects').some(other=>other?.id!==row.id&&!other?.studio?.request?.retiredAt&&clientKeyOf(other,store)===prevCrmKey);
+        if(!otherOnOld){
+          const existingNext=store.get(PULSE_CLIENT_CRM_KIND,nextCrmKey);
+          if(!existingNext){
+            const nextFloor=store.get(PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf(nextCrmKey))?.revision||0;
+            store.put(PULSE_CLIENT_CRM_KIND,nextCrmKey,{...oldCrm,clientKey:nextCrmKey,revision:Math.max(Number.isSafeInteger(oldCrm.revision)?oldCrm.revision:0,nextFloor)+1,updatedAt:at});
+          }else{
+            store.put(PULSE_CLIENT_CRM_KIND,nextCrmKey,mergeCrmInto(existingNext,oldCrm,nextCrmKey,at));
           }
+          store.remove(PULSE_CLIENT_CRM_KIND,prevCrmKey);
+          bumpCrmRevFloor(prevCrmKey,oldCrm.revision,at);
         }
       }
-      return saved;
-    });
+    }
+    return saved;
   }
+  function save(user,input,id=null){return store.transaction(()=>saveWithin(user,input,id));}
   // 공개 의뢰서를 보냈을 때 서버가 스스로 만드는 프로젝트(2026-11-04). 직원 계정 없이 도는 유일한 생성 길이라 입력은 pulse-requests.mjs에서 검사한 값만 받는다.
   // 담당자는 설정값(pulseRequestSettings), 없으면 가장 먼저 만든 활성 관리자다. 담당자가 있어야 새 의뢰 알림이 간다.
   // 설정에 담당자가 없으면 회사 주인, 주인도 맡을 수 없으면 가장 먼저 만든 활성 관리자다(관리자 직접부여 설계 4절).
@@ -210,10 +246,12 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
       store.remove('pulseSalesUploads',id);
     }
     const liveOthers=store.all('clientProjects').filter(other=>other?.id!==id&&!other?.studio?.request?.retiredAt&&clientKeyOf(other,store)===retiringCrmKey);
+    const existingCrm=store.get(PULSE_CLIENT_CRM_KIND,retiringCrmKey);
     if(!liveOthers.length){
       store.remove(PULSE_CLIENT_CRM_KIND,retiringCrmKey);
+      // 마지막 프로젝트가 90일 정리된 뒤 같은 키로 새 의뢰가 들어와도 정리 전 열린 옛 CRM 화면(revision 0 등)이 덮어쓰지 못하도록 단조 증가 판 하한을 올린다(GA15).
+      bumpCrmRevFloor(retiringCrmKey,existingCrm?.revision,retired.updatedAt);
     }else{
-      const existingCrm=store.get(PULSE_CLIENT_CRM_KIND,retiringCrmKey);
       const hadRetiringContact=['phone','email','contactName','pageUrl'].some(field=>typeof retiringAnswers[field]==='string'&&retiringAnswers[field].trim()!=='');
       if(existingCrm&&typeof existingCrm==='object'){
         const nextCrm={...existingCrm};
@@ -226,13 +264,13 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
           }
         }
         if(scrubbed||hadRetiringContact){
-          nextCrm.revision=(Number.isSafeInteger(nextCrm.revision)?nextCrm.revision:0)+1;
+          nextCrm.revision=bumpCrmRevFloor(retiringCrmKey,nextCrm.revision,retired.updatedAt);
           nextCrm.updatedAt=retired.updatedAt;
           store.put(PULSE_CLIENT_CRM_KIND,retiringCrmKey,nextCrm);
         }
       }else if(hadRetiringContact){
-        // 정리 전 열어 둔 CRM 화면이 자동 채워졌던 옛 연락처를 다시 저장하지 못하도록 판 번호만 올려 둔다.
-        store.put(PULSE_CLIENT_CRM_KIND,retiringCrmKey,{clientKey:retiringCrmKey,revision:1,updatedAt:retired.updatedAt});
+        const nextRev=bumpCrmRevFloor(retiringCrmKey,0,retired.updatedAt);
+        store.put(PULSE_CLIENT_CRM_KIND,retiringCrmKey,{clientKey:retiringCrmKey,revision:nextRev,updatedAt:retired.updatedAt});
       }
     }
     return pending;
@@ -443,7 +481,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   function mediaFor(user,mediaId){user=current(user);const row=store.all('clientProjects').find(p=>p.versions.some(v=>v.media?.id===mediaId));if(!row||!allowed(user,row))throw fail('파일을 찾지 못했어요.',404);return row.versions.find(v=>v.media?.id===mediaId).media;}
   function customerMedia(raw,mediaId){const {row}=session(raw);const media=row.versions.find(v=>v.media?.id===mediaId)?.media;if(!media)throw fail('파일을 찾지 못했어요.',404);return media;}
   function findImportedReceipt(user,receiptId){user=current(user,true);if(user.role!=='admin')throw fail('접수 가져오기는 관리자만 할 수 있어요.',403);const existing=store.all('clientProjects').find(p=>p.receiptId===receiptId);return existing?{project:staffView(existing),existing:true}:null;}
-  function importReceipt(user,receipt){user=current(user,true);if(user.role!=='admin')throw fail('접수 가져오기는 관리자만 할 수 있어요.',403);return store.transaction(()=>{const existing=findImportedReceipt(user,receipt.id);if(existing)return existing;const result=save(user,{title:(receipt.subject||'PULSE 접수').slice(0,160),customerName:(receipt.contact||'고객 확인 필요').slice(0,100),contact:(receipt.responseContact||'').slice(0,300),summary:receipt.message||'',terms:'',nextStep:'접수 내용을 보고 일정과 범위를 고객과 정해요.',internalNotes:'고객이 쓴 접수 내용이에요. 일정과 요청은 아직 합의 전이에요.',dueDate:'',nextContactDate:'',stage:'received'});const row=store.get('clientProjects',result.project.id);row.receiptId=receipt.id;row.intake={receivedAt:receipt.receivedAt,requestedDeadline:receipt.deadline||'',notes:receipt.notes||'',reportText:receipt.reportText||'',files:receipt.files||[],source:'verified-local-intake'};return storeRow(row);});}
+  function importReceipt(user,receipt){user=current(user,true);if(user.role!=='admin')throw fail('접수 가져오기는 관리자만 할 수 있어요.',403);return store.transaction(()=>{const existing=findImportedReceipt(user,receipt.id);if(existing)return existing;const result=saveWithin(user,{title:(receipt.subject||'PULSE 접수').slice(0,160),customerName:(receipt.contact||'고객 확인 필요').slice(0,100),contact:(receipt.responseContact||'').slice(0,300),summary:receipt.message||'',terms:'',nextStep:'접수 내용을 보고 일정과 범위를 고객과 정해요.',internalNotes:'고객이 쓴 접수 내용이에요. 일정과 요청은 아직 합의 전이에요.',dueDate:'',nextContactDate:'',stage:'received'});const row=store.get('clientProjects',result.project.id);row.receiptId=receipt.id;row.intake={receivedAt:receipt.receivedAt,requestedDeadline:receipt.deadline||'',notes:receipt.notes||'',reportText:receipt.reportText||'',files:receipt.files||[],source:'verified-local-intake'};return storeRow(row);});}
   // 서버 안에서만 부른다(HTTP 경로 없음): 자동 안내가 고객 화면과 같은 사실만 읽게 고객용 보기를 그대로 준다.
   // 고객 후기(비공개 포함)는 자동 문의 답변 사실에 싣지 않는다(12-05 검수 GA1 이중 방어).
   function customerSnapshot(id){const row=store.get('clientProjects',id);if(!row)throw fail('그 프로젝트를 찾지 못했어요.',404);const view=customerView(row);if(view.closeout&&typeof view.closeout==='object'){const {review:_review,earlierReviews:_earlier,...closeout}=view.closeout;view.closeout=closeout;}return view;}
