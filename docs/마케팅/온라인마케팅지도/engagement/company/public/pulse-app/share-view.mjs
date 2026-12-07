@@ -90,19 +90,22 @@ export function shareView(state={}){
     return `<div class="sx-room sx-share" data-state="share"><div class="sx-share-page">${top}<section class="sx-share-state"><h1 class="sx-display">${esc(t('이 공유 링크는 열 수 없어요'))}</h1><p class="sx-body">${esc(state.error||t('링크가 만료됐거나 닫혔을 수 있어요. 담당자나 공유해 주신 분께 새 링크를 요청해 주세요.'))}</p><p class="sx-share-act"><a class="sx-go is-solid" href="./" data-action="share-home"><span>${esc(t('SYNK PULSE 처음으로'))}</span>${arrow}</a></p></section></div></div>`;
   }
   const p=state.data.project;
+  const isEn=locale()==='en'||p.locale==='en';
+  const titleText=(isEn&&p.titleEn)||p.title||t('공유된 광고 결과물');
+  const pkgText=(isEn&&p.packageLabelEn)||p.packageLabel||'';
   const versions=Array.isArray(p.finals)&&p.finals.length?p.finals:p.latestPreview?[p.latestPreview]:[];
   const stageText=STAGE_LABEL[p.stage]?t(STAGE_LABEL[p.stage]):'';
-  const meta=[p.packageLabel,stageText,p.ownerName?t('담당 {name}',{name:p.ownerName}):''].filter(Boolean).join(' · ');
+  const meta=[pkgText,stageText,p.ownerName?t('담당 {name}',{name:p.ownerName}):''].filter(Boolean).join(' · ');
   return `<div class="sx-room sx-share" data-state="share">
     <div class="sx-share-page">
       ${top}
       <header class="sx-share-hero">
         <p class="sx-small sx-share-meta">${esc(meta)}</p>
-        <h1 class="sx-display">${esc(p.title||t('공유된 광고 결과물'))}</h1>
+        <h1 class="sx-display">${esc(titleText)}</h1>
         <p class="sx-body sx-share-desc">${esc(t('팀원이나 대표님께 결과물을 보여 드리는 읽기 전용 화면이에요. 승인이나 수정은 의뢰하신 분의 전용 초대 링크에서 진행해 주세요.'))}</p>
       </header>
       <section class="sx-share-sec" aria-label="${esc(t('공유된 파일'))}">
-        ${versions.length?`<div class="sx-share-media-list">${versions.map(v=>mediaCard(v,p.title)).join('')}</div>`:`<p class="sx-body">${esc(t('아직 공유할 완성본이나 시안이 올라오지 않았어요.'))}</p>`}
+        ${versions.length?`<div class="sx-share-media-list">${versions.map(v=>mediaCard(v,titleText)).join('')}</div>`:`<p class="sx-body">${esc(t('아직 공유할 완성본이나 시안이 올라오지 않았어요.'))}</p>`}
       </section>
       ${salesBlock(p.sales)}
       ${memoBlock(p.memo)}

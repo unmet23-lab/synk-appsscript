@@ -76,4 +76,11 @@ test('운영 설정 HTTP 경로: 직원은 읽기 가능 · 관리자만 쓰기 
   const fresh=await req(admin,aTok,'/api/pulse/ops-settings',{body:{revision:1,bankGuide:{bank:'신한은행',account:'110-555-666',holder:'싱크',note:'확인'}}});
   assert.equal(fresh.status,200);
   assert.equal(fresh.data.revision,2);
+
+  // GB2: 서로게이트 쌍 이모지(💳)가 300번째 문자에 와도 UTF-16 단위로 쪼개지지 않고 정상 보존된다
+  const emojiNote='가'.repeat(299)+'💳';
+  const emojiSaved=await req(admin,aTok,'/api/pulse/ops-settings',{body:{revision:2,bankGuide:{bank:'신한은행',account:'110-555-666',holder:'싱크',note:emojiNote}}});
+  assert.equal(emojiSaved.status,200);
+  assert.equal(emojiSaved.data.bankGuide.note,emojiNote,'300번째 이모지가 깨지지 않는다');
+  assert.equal(emojiSaved.data.bankGuide.note.isWellFormed(),true);
 });

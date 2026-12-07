@@ -130,7 +130,10 @@ test('직원 머리의 「성과 · 매출」 통합 탭: 운영판을 열면 ar
   const tabs=html=>[...html.matchAll(/<button type="button" class="button quiet staff-tab" data-action="([\w-]+)" ([^>]*)>([^<]*)<\/button>/g)].map(m=>[m[1],m[2].includes('aria-current="page"'),m[3]]);
   assert.deepEqual(tabs(header(base)),[['projects',true,'제작 보드'],['results-board',false,'성과 · 매출'],['admin',false,'관리']]);
   assert.deepEqual(tabs(header({...base,ledger:{month:'',data:null}})),[['projects',false,'제작 보드'],['results-board',true,'성과 · 매출'],['admin',false,'관리']]);
-  assert.equal(header({mode:'customer'}).includes('data-action="ledger"'),false,'손님 머리에는 없다');
+  const customerHead=header({mode:'customer'});
+  assert.equal(customerHead.includes('data-action="ledger"'),false,'손님 머리에는 없다');
+  assert.equal(customerHead.includes('data-action="results-board"'),false,'손님 머리에 성과·매출 탭은 없다');
+  assert.equal(customerHead.includes('data-action="admin"'),false,'손님 머리에 관리 탭은 없다');
 });
 
 test('결제 확인 창: 서버가 장부를 알면(ledger) 받은 곳 · 금액 · 실수령 칸, 요청한 금액이 있으면 그 금액으로 채운 칸(다르게 받았으면 고침) — 모르면 옛 창 그대로',()=>{

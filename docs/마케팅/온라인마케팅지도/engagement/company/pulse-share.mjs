@@ -5,15 +5,23 @@
 // 선택 기능(pulse-marketing.mjs) 파일이 빠진 배포에서도 서버가 정상 기동하도록 저장소 kind 상수만 로컬에 둔다.
 import {createHash,randomBytes} from 'node:crypto';
 import {freshTranslation} from './pulse-translations.mjs';
+import {staffDisplayName} from './pulse-locale.mjs';
 import {clientDeliveryIdentity} from './client-closeout.mjs';
 
 // 정적 자산 분리 배포(deploy-static-swap)를 지키기 위해 public/pulse-app 모듈을 직접 불러오지 않는다.
 const PACKAGE_LABELS=Object.freeze({
   s15:'15초 한 편',
-  s30:'30초 30초 + 15초 · 6초 편집본',
-  s60:'60초 브랜드 필름, 또는 같은 모델 시리즈 3편',
-  corp:'기업 기업 캠페인',
-  photo:'사진 모델이 제품을 든 사진 5장',
+  s30:'30초 + 15초 · 6초 편집본',
+  s60:'60초 브랜드 필름 · 시리즈 3편',
+  corp:'기업 캠페인',
+  photo:'모델 제품 사진 5장',
+});
+const PACKAGE_LABELS_EN=Object.freeze({
+  s15:'15s ad film',
+  s30:'30s + 15s & 6s cutdowns',
+  s60:'60s brand film or 3-part series',
+  corp:'Corporate campaign',
+  photo:'5 model product photos',
 });
 
 const PULSE_SALES_INDEX='pulseSalesIndex';
@@ -154,11 +162,14 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
     const {doc,row}=verify(rawToken);
     const {finals,latestPreview}=shareMediaVersions(row);
     const pkgId=row.studio?.request?.answers?.package||'';
-    const packageLabel=Object.hasOwn(PACKAGE_LABELS,pkgId)?PACKAGE_LABELS[pkgId]:'';
+    const packageLabelKo=Object.hasOwn(PACKAGE_LABELS,pkgId)?PACKAGE_LABELS[pkgId]:'';
+    const packageLabelEn=Object.hasOwn(PACKAGE_LABELS_EN,pkgId)?PACKAGE_LABELS_EN[pkgId]:'';
     const owner=store.get('users',row.ownerId);
     const {sales,memo}=readSharedMarketing(row.id);
     const projectLocale=typeof localeOf==='function'?localeOf(row):'ko';
     const trMap=row.studio?.translations;
+    const titleEn=freshTranslation(trMap,'project:title',row.title||'','en')||'';
+    const ownerName=staffDisplayName(projectLocale,owner,owner?.name||'SYNK PULSE');
     const mapVersion=v=>{
       const hasFile=!!v.media?.diskName;
       const extUrl=hasFile?'':safeHttps(v.url);
@@ -179,11 +190,14 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
     return {
       project:{
         id:row.id,
-        title:row.title||'',
+        title:projectLocale==='en'?(titleEn||row.title||''):(row.title||''),
+        ...(titleEn?{titleEn}:{}),
         stage:row.stage||'',
         locale:projectLocale,
-        packageLabel,
-        ownerName:owner?.name||'SYNK PULSE',
+        ...(pkgId?{packageId:pkgId}:{}),
+        packageLabel:projectLocale==='en'?(packageLabelEn||packageLabelKo):packageLabelKo,
+        ...(packageLabelEn?{packageLabelEn}:{}),
+        ownerName,
         finals:finals.map(mapVersion),
         latestPreview:latestPreview?mapVersion(latestPreview):null,
         sales,

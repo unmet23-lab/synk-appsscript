@@ -80,7 +80,7 @@ export function renderKakaoMessage(stageKey,project,{templates=null,inviteUrl=''
   if(number){
     filled=filled.replaceAll('{number}',number);
   }else{
-    filled=filled.replace(/접수 번호\s*\(\{number\}\)/g,'접수 번호').replace(/접수 번호\s*\{number\}[을를]?/g,'접수 번호를').replaceAll('{number}','접수 번호');
+    filled=filled.replace(/접수\s*번호\s*\(\{number\}\)/g,'접수 번호').replace(/접수\s*번호\s*\{number\}[을를]?/g,'접수 번호를').replaceAll('{number}','접수 번호');
   }
   if(link){
     filled=filled.replaceAll('{link}',link);

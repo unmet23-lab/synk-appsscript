@@ -684,6 +684,8 @@ html.is-staff .staff-studio-sec-h .mono{font:500 13px var(--st-mono);color:var(-
 html.is-staff .staff-studio-sec-h h2{margin:0;font-size:20px;font-weight:700}
 html.is-staff .staff-studio-fold>summary{display:flex;align-items:baseline;gap:10px;list-style:none;cursor:pointer;padding:2px 0}
 html.is-staff .staff-studio-fold>summary::-webkit-details-marker{display:none}
+html.is-staff .staff-studio-fold>summary::after{content:'▸';margin-left:auto;font-size:13px;color:var(--st-ink-56)}
+html.is-staff .staff-studio-fold[open]>summary::after{content:'▾'}
 html.is-staff .staff-studio-fold>summary .mono{font:500 13px var(--st-mono);color:var(--st-ink-56)}
 html.is-staff .staff-studio-fold>summary h2{margin:0;font-size:18px;font-weight:700}
 html.is-staff .staff-studio-fold-body{margin-top:18px;padding-top:18px;border-top:1px solid var(--st-line)}
@@ -698,7 +700,10 @@ html.is-staff .desk-access-box:first-of-type{border-top:0;padding-top:4px}
 html.is-staff .desk-url-input{width:100%;min-height:36px;padding:0 10px;margin:6px 0;background:#fff;border:1px solid var(--st-line);font:400 12px var(--st-mono);color:var(--st-ink)}
 html.is-staff .desk-access .btn-line.is-danger{color:var(--st-berry);border-color:var(--st-berry)}
 html.is-staff .desk-manage-fold{margin-top:28px;border-top:1px solid var(--st-line);padding-top:14px}
-html.is-staff .desk-manage-fold>summary{display:inline-flex;align-items:center;min-height:36px;font:700 14px var(--st-sans);color:var(--st-ink-70);cursor:pointer}
+html.is-staff .desk-manage-fold>summary{display:inline-flex;align-items:center;gap:6px;min-height:36px;font:700 14px var(--st-sans);color:var(--st-ink-70);cursor:pointer;list-style:none}
+html.is-staff .desk-manage-fold>summary::-webkit-details-marker{display:none}
+html.is-staff .desk-manage-fold>summary::before{content:'▸';font-size:12px;color:var(--st-ink-56)}
+html.is-staff .desk-manage-fold[open]>summary::before{content:'▾'}
 html.is-staff .desk-manage-body{margin-top:14px}
 html.is-staff .desk-manage-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 

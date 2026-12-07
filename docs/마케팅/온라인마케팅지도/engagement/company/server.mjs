@@ -1418,7 +1418,9 @@ export function createCompanyApp(options={}) {
       const versionId=sharedMediaScoped[2];
       const rawCookie=(req.headers.cookie||'').match(/(?:^|;\s*)synk_pulse_share=([A-Za-z0-9_%-]+)/)?.[1]||'';
       let shareToken='';try{shareToken=decodeURIComponent(rawCookie);}catch{shareToken='';}
+      const release=pulseShareAttempts.reserve(clientAddress(req));
       const doc=pulseShare.mediaDoc(shareToken,versionId,expectedProjectId);
+      release();
       return await serveDeliveryMedia(req,res,store.directory,doc,()=>pulseShare.mediaDoc(shareToken,versionId,expectedProjectId));
     }
     if(path.startsWith('/pulse/api/')){

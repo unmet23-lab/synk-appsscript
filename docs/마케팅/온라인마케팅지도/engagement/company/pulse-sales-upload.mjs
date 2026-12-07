@@ -24,11 +24,11 @@ const VALID_STATUS=new Set(['pending','applied','dismissed']);
 const SUMMARY_RE=/^(전체|합계|총계|소계|total|all|summary)$/i;
 const NT_SUMMARY_RE=/^(전체|합계|총계|소계|total|summary)$/i;
 const SUMMARY_LIKE=/(전체|합계|총계|소계|total|summary)/i;
-const PARSER_VERSION='v4';
-// 모든 '...당'(방문당·클릭당·구매자당·상담당·1인당 등) 및 '1개 기준'/'1명 기준' 단가·비율·취소·비교 열 배제(GA1/GA3/GA6/GA9)
-const DENY_COL=/(?:[가-힣a-z0-9]당|\d+[가-힣a-z]*기준|평균|비율|율|전환|취소|환불|반품|단가|\+\d+일|이전|비교|증감|전일|전월|대비|per|avg|rate|ratio|cancel|refund|return)/;
+const PARSER_VERSION='v5';
+// 모든 '...당'(방문당·클릭당·구매자당·상담당·1인당 등), '1개 기준'/'1명 기준' 단가·비율·취소·비교·부분집단(신규·재구매·기존 등) 열 배제(GA1/GA3/GA6/GA9/GB4)
+const DENY_COL=/(?:[가-힣a-z0-9]당|\d+[가-힣a-z]*기준|평균|비율|율|전환|취소|환불|반품|단가|\+\d+일|이전|비교|증감|전일|전월|대비|신규|재구매|기존|첫구매|첫결제|재방문|이탈|비회원|per|avg|rate|ratio|cancel|refund|return|new|returning|repeat|first)/;
 const SAFE_DANG_PREFIX=/(?:^|[\s()[\]_-])(?:해당(?=기간|분기|반기|연|년|월|주|일|[\s()[\]_-]|$)|담당자?(?=[\s()[\]_-]|$))/gi;
-const DIMENSION_COL=/(일자|날짜|date|기기|device|^pc$|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|시간대|요일)/;
+const DIMENSION_COL=/(일자|날짜|기간|월별|주차|주간|연월|연도|분기|date|period|month|week|year|quarter|기기|device|^pc$|모바일|mobile|ntdetail|ntkeyword|세부|키워드|keyword|detail|시간대|요일)/;
 const STRICT_NUM_RE=/^₩?(?:\d{1,3}(?:,\d{3})+|\d{1,12})(?:원|명|개|건)?$/;
 const NBSP_NUM_RE=/^₩?(\d{1,3}(?:[\u00A0\u202F]\d{3})+)(?:원|명|개|건)?$/;
 
@@ -173,9 +173,10 @@ function findColumns(rows){
       return {error:'같은 의미의 실적 열(예: 기간 비교 리포트)이 여러 개라 자동 채우기를 멈췄어요. 단일 기간 리포트로 내보내거나 원본 파일을 확인해 주세요.'};
     }
     if(buyers<0||items<0||amount<0)continue;
-    // 차원 열(일자·기기·nt_detail·nt_keyword 등)이 있는 리포트는 중복 계산을 막기 위해 자동 채우기 거부(H-3)
-    if(norm.some(h=>DIMENSION_COL.test(h))){
-      return {error:'일자·기기·세부(nt_detail) 등으로 나뉜 리포트는 중복 계산을 막기 위해 자동으로 채우지 않아요. 기간 합계 리포트로 내보내거나 원본 파일을 확인해 입력해 주세요.'};
+    // 차원 열(일자·집계기간·기기·nt_detail·nt_keyword 등)이 있는 리포트는 중복 계산을 막기 위해 자동 채우기 거부(H-3/GB5).
+    // 실적 열 자체의 기간 표기(예: 해당분기 결제금액)는 차원 열로 오인하지 않는다.
+    if(norm.some((h,idx)=>idx!==buyers&&idx!==items&&idx!==amount&&DIMENSION_COL.test(h))){
+      return {error:'일자·기간·기기·세부(nt_detail) 등으로 나뉜 리포트는 중복 계산을 막기 위해 자동으로 채우지 않아요. 기간 합계 리포트로 내보내거나 원본 파일을 확인해 입력해 주세요.'};
     }
     // 티어별 우선순위: 전용 소스(tier 0~1: nt) → 일반 유입경로/채널(tier 2: generic)(GA2/GA13/GA18/GA19)
     const srcPick=pickColumn(norm,rawRow,used,[
@@ -227,15 +228,21 @@ function chooseDelimiterAndGrid(cleaned){
 function parseSourceMedium(raw,{hasSeparateMedium=false,knownFilmSources=null,hasFilms=false}={}){
   const text=String(raw||'').trim();
   if(!text)return {ok:true,source:'',medium:'',explicitParam:false};
-  const sMatch=/(?:^|[?&#\s/])nt_source=([^&#\s,]+)/i.exec(text);
-  const mMatch=/(?:^|[?&#\s/])nt_medium=([^&#\s,]+)/i.exec(text);
-  if(sMatch||mMatch){
+  const sMatches=[...text.matchAll(/(?:^|[?&#\s/])nt_source=([^&#\s]+)/gi)];
+  const mMatches=[...text.matchAll(/(?:^|[?&#\s/])nt_medium=([^&#\s]+)/gi)];
+  if(sMatches.length||mMatches.length){
+    if(sMatches.length>1||mMatches.length>1){
+      return {ok:false,reason:'한 줄에 전용 주소 파라미터(nt_source·nt_medium)가 여러 개 들어 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.'};
+    }
     let source='',medium='';
     try{
-      source=sMatch?decodeURIComponent(sMatch[1]).trim().toLowerCase():'';
-      medium=mMatch?decodeURIComponent(mMatch[1]).trim().toLowerCase():'';
+      source=sMatches[0]?decodeURIComponent(sMatches[0][1]).trim().toLowerCase():'';
+      medium=mMatches[0]?decodeURIComponent(mMatches[0][1]).trim().toLowerCase():'';
     }catch{
       return {ok:false,reason:'전용 주소 파라미터(nt_source·nt_medium) 형식을 읽지 못했어요.'};
+    }
+    if(source.includes(',')||medium.includes(',')){
+      return {ok:false,reason:'전용 주소 파라미터(nt_source·nt_medium)에 여러 값이 섞여 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.'};
     }
     if(source.length>80||medium.length>80){
       return {ok:false,reason:'전용 주소 파라미터(nt_source·nt_medium)가 너무 길어 자동 채우기를 멈췄어요.'};
@@ -301,11 +308,11 @@ function certifyDraft(draft){
   return draft;
 }
 
-// 3단계: 영상·매체 엄격 1:1 매칭(F-1~F-7, GA5, GA12, GA14, GA18, A6)
-function matchFilmRows(film,parsedRows){
+// 3단계: 영상·매체 엄격 1:1 매칭(F-1~F-7, GA5, GA12, GA14, GA18, A6, GB3)
+function matchFilmRows(film,parsedRows,isExplicitSourceRow=null){
   const src=String(film?.source||'').trim().toLowerCase();
   if(!src)return null;
-  const strictHits=parsedRows.filter(row=>row.source===src);
+  const strictHits=parsedRows.filter(row=>(!isExplicitSourceRow||isExplicitSourceRow(row))&&row.source===src);
   if(!strictHits.length)return null;
   const filmPostedAt=normPostedAt(film?.postedAt);
 
@@ -512,17 +519,18 @@ export function parseSalesStatsText(rawText,{links=null}={}){
       explicitParam=split.explicitParam;
     }
 
-    // 3개 숫자 칸이 모두 빈 행: 콜론(:) 기반 한국어 안내·꼬리말('집계일: 2026-12-07', '집계 매체: ig', '* 취소/환불 제외' 등, A5/CA4/GA5/GA7)은 건너뛰고,
-    // 별도 매체 열 값·전용 파라미터·등록 영상·채널 구분자(/, >, |, ·)로 적힌 미입력 실적 행(GA2/GA3)은 fail-closed 한다.
+    // 3개 숫자 칸이 모두 빈 행: 콜론(:)·불릿(*, ※, #, •, -) 기반 안내·꼬리말('집계일: 2026-12-07', '집계 매체: ig', '* 취소/환불 제외' 등, A5/CA4/GA5/GA7)은 건너뛰고,
+    // 별도 매체 열 값·전용 파라미터·등록 영상·채널 구분자(/, >, |, ·)로 적힌 미입력 실적 행(GA2/GA3/GB7)은 fail-closed 한다.
     if(bCell.kind==='empty'&&iCell.kind==='empty'&&aCell.kind==='empty'){
+      const isBulletNote=!explicitParam&&/^\s*(?:[*※#•]|-\s)/.test(rawSource);
       const isColonNote=!hasSeparateMedium&&!explicitParam&&/:/.test(rawSource)&&!/[/>|·]/.test(rawSource);
       const isNamedChannel=hasSeparateMedium
         ?Boolean(rawMedium||explicitParam||knownFilmSources.has(source)||knownMedia.has(source))
-        :isColonNote
+        :(isColonNote||isBulletNote)
           ?Boolean(knownFilmSources.has(source))
-          :Boolean(explicitParam||knownFilmSources.has(source)||knownMedia.has(source)||(medium&&knownMedia.has(medium)));
+          :Boolean(explicitParam||knownFilmSources.has(source)||knownMedia.has(source)||medium);
       if(!isNamedChannel){
-        if(source||medium)skippedEmptyRows.push({splitFailed:false,source,medium,isColonNote});
+        if(source||medium)skippedEmptyRows.push({splitFailed:false,source,medium,isColonNote:isColonNote||isBulletNote});
         continue;
       }
       return {ok:false,reason:'매체·영상이 적힌 줄의 숫자 칸이 비어 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',rows:[],preview};
@@ -601,9 +609,17 @@ export function parseSalesStatsText(rawText,{links=null}={}){
     return {ok:false,reason:'구분 열(nt_source·매체)이 없는 여러 줄 파일은 요약 행이 섞일 수 있어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.',rows:parsedRows.slice(0,30),preview};
   }
 
+  // GA5/A4/GA7/GA15/GA19/GA22/GB3: 전용 nt_source 열, nt_source= 파라미터, 또는 단일 결합 열의 'f / ig' 2단 소스를 명시적 영상 식별자로 취급한다.
+  // 일반 '채널' + 별도 'nt_medium' 2열 조합(예: 채널=youtube, nt_medium=yt)은 일반 채널명이 영상 식별자와 우연히 겹쳐도 대상 확인 경로(matchedFilm:false)로 보낸다.
+  const isExplicitSourceRow=r=>Boolean(r.source&&(
+    r.explicitParam
+    ||(cols.sourceKind==='nt'&&!NT_SUMMARY_RE.test(r.source))
+    ||(!hasSeparateMedium&&cols.sourceKind==='generic'&&r.medium&&!SUMMARY_RE.test(r.source))
+  ));
+
   const byFilm=Object.create(null);
   for(const film of films){
-    const matched=matchFilmRows(film,parsedRows);
+    const matched=matchFilmRows(film,parsedRows,isExplicitSourceRow);
     if(!matched)continue;
     byFilm[String(film.source||'').toLowerCase()]=matched;
   }
@@ -634,13 +650,6 @@ export function parseSalesStatsText(rawText,{links=null}={}){
     };
   }
 
-  // GA5/A4/GA7/GA15/GA19/GA22: 전용 nt_source 열, nt_source= 파라미터, 또는 단일 결합 열의 'f / ig' 2단 소스를 명시적 영상 식별자로 수집한다.
-  // 일반 '채널' + 별도 'nt_medium' 2열 조합(예: 채널=네이버쇼핑, nt_medium=ig)은 명시적 nt_source가 없는 대상 확인 경로(GA19)로 유지한다.
-  const isExplicitSourceRow=r=>Boolean(r.source&&(
-    r.explicitParam
-    ||(cols.sourceKind==='nt'&&!NT_SUMMARY_RE.test(r.source))
-    ||(!hasSeparateMedium&&cols.sourceKind==='generic'&&r.medium&&!SUMMARY_RE.test(r.source))
-  ));
   const explicitSources=[...new Set(parsedRows.filter(isExplicitSourceRow).map(r=>r.source))];
   const hasExplicitSource=explicitSources.length>0;
 
@@ -885,7 +894,12 @@ function filmMetaMap(links){
   const map=Object.create(null);
   for(const film of Array.isArray(links?.films)?links.films:[]){
     const src=String(film?.source||'').trim().toLowerCase();
-    if(src)map[src]={title:normTitle(film?.title),postedAt:normPostedAt(film?.postedAt)};
+    if(src){
+      const places=(Array.isArray(film?.places)?film.places:[])
+        .map(p=>({name:normTitle(p?.name),medium:String(p?.medium||'').trim().toLowerCase()}))
+        .filter(p=>p.medium);
+      map[src]={title:normTitle(film?.title),postedAt:normPostedAt(film?.postedAt),places};
+    }
   }
   return {...map};
 }
@@ -904,16 +918,19 @@ function extractOriginalFilms(item){
       map[String(src).toLowerCase()]={title:normTitle(title),postedAt:undefined};
     }
   }
+  const extractPlaces=ch=>Array.isArray(ch)
+    ?ch.map(p=>({name:normTitle(p?.name),medium:String(p?.medium||'').trim().toLowerCase()})).filter(p=>p.medium)
+    :undefined;
   const byFilm=object(item?.parsedDraft?.byFilm)?item.parsedDraft.byFilm:null;
   if(byFilm){
     for(const [src,entry] of Object.entries(byFilm)){
       const low=String(src).toLowerCase();
-      if(!Object.hasOwn(map,low))map[low]={title:normTitle(entry?.filmTitle),postedAt:Object.hasOwn(entry||{},'filmPostedAt')?normPostedAt(entry.filmPostedAt):undefined};
+      if(!Object.hasOwn(map,low))map[low]={title:normTitle(entry?.filmTitle),postedAt:Object.hasOwn(entry||{},'filmPostedAt')?normPostedAt(entry.filmPostedAt):undefined,places:extractPlaces(entry?.channels)};
     }
   }
   if(item?.parsedDraft?.filmSource){
     const low=String(item.parsedDraft.filmSource).toLowerCase();
-    if(!Object.hasOwn(map,low))map[low]={title:normTitle(item.parsedDraft.filmTitle),postedAt:Object.hasOwn(item.parsedDraft,'filmPostedAt')?normPostedAt(item.parsedDraft.filmPostedAt):undefined};
+    if(!Object.hasOwn(map,low))map[low]={title:normTitle(item.parsedDraft.filmTitle),postedAt:Object.hasOwn(item.parsedDraft,'filmPostedAt')?normPostedAt(item.parsedDraft.filmPostedAt):undefined,places:extractPlaces(item.parsedDraft.channels)};
   }
   return Object.keys(map).length?map:null;
 }
@@ -969,6 +986,15 @@ function reparseWithTitleGuard(rawText,liveLinks,origFilms,origMatchedSources=[]
     return parsed;
   }
   if(!origFilms||typeof origFilms!=='object')return parsed;
+  const livePlacesBySrc=Object.create(null);
+  for(const film of Array.isArray(liveLinks?.films)?liveLinks.films:[]){
+    const s=String(film?.source||'').trim().toLowerCase();
+    if(s){
+      livePlacesBySrc[s]=(Array.isArray(film?.places)?film.places:[])
+        .map(p=>({name:normTitle(p?.name),medium:String(p?.medium||'').trim().toLowerCase()}))
+        .filter(p=>p.medium);
+    }
+  }
   let mutated=false;
   for(const [src,entry] of Object.entries(byFilm)){
     if(!Object.hasOwn(origFilms,src))continue;
@@ -979,8 +1005,22 @@ function reparseWithTitleGuard(rawText,liveLinks,origFilms,origMatchedSources=[]
     const curPostedAt=normPostedAt(entry?.filmPostedAt);
     const titleMismatch=Boolean(origTitle&&curTitle&&origTitle!==curTitle);
     const postedMismatch=origPostedAt!==undefined&&origPostedAt!==curPostedAt;
-    if(titleMismatch||postedMismatch){
-      byFilm[src]=rejectDraft(`업로드 당시 「${origTitle||src}」 영상에 쓰이던 구분값(${src})이 다른 영상(「${curTitle||src}」)으로 바뀌어 자동 채우기를 멈췄어요.`,{
+    // GB1: 업로드 당시 등록돼 있던 자리 이름↔매체(nt_medium) 매핑이 바뀌거나 교차 스왑(예: 인스타그램 ig↔유튜브 yt)된 경우 차단한다.
+    let placeMedMismatch=false;
+    const origPlaces=Array.isArray(orig?.places)?orig.places:null;
+    const livePlaces=Array.isArray(livePlacesBySrc[src])?livePlacesBySrc[src]:null;
+    if(origPlaces&&origPlaces.length&&livePlaces){
+      const origMedByName=new Map(origPlaces.filter(p=>p.name).map(p=>[p.name,p.medium]));
+      const origNameByMed=new Map(origPlaces.filter(p=>p.name&&p.medium).map(p=>[p.medium,p.name]));
+      placeMedMismatch=livePlaces.some(lp=>(
+        (lp.name&&origMedByName.has(lp.name)&&origMedByName.get(lp.name)!==lp.medium)
+        ||(lp.name&&lp.medium&&origNameByMed.has(lp.medium)&&origNameByMed.get(lp.medium)!==lp.name)
+      ));
+    }
+    if(titleMismatch||postedMismatch||placeMedMismatch){
+      byFilm[src]=rejectDraft(placeMedMismatch
+        ?`업로드 당시 「${origTitle||src}」 영상의 자리 매체(nt_medium) 구성이 바뀌어 자동 채우기를 멈췄어요. 원본 파일을 확인해 입력해 주세요.`
+        :`업로드 당시 「${origTitle||src}」 영상에 쓰이던 구분값(${src})이 다른 영상(「${curTitle||src}」)으로 바뀌어 자동 채우기를 멈췄어요.`,{
         matchedFilm:true,filmSource:entry.filmSource||src,filmTitle:origTitle||curTitle,filmPostedAt:origPostedAt??null,
       });
       mutated=true;
@@ -1169,6 +1209,10 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
         if(typeof rawDoc?.text==='string'){
           parsedDraft=reparseWithTitleGuard(rawDoc.text,liveLinks,extractOriginalFilms(item),extractOriginalMatchedSources(item));
           parsedSummary=summarizeDraft(parsedDraft);
+        }else{
+          // GB8/CB2: 전용 주소가 바뀌었는데 원본 CSV 텍스트가 없으면 옛 초안을 liveTag와 묶어 통과시키지 않고 fail-closed 한다.
+          parsedDraft=rejectDraft('원본 CSV 파일을 찾지 못해 변경된 전용 주소 기준으로 다시 확인할 수 없어요. 원본 파일을 직접 확인해 주세요.');
+          parsedSummary=null;
         }
       }
       itemTag=liveTag;
@@ -1308,12 +1352,16 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
         if(!Array.isArray(nextItem.uploadMatchedSources))nextItem={...nextItem,uploadMatchedSources:origMatched};
         if(origFilms&&!object(nextItem.uploadFilms))nextItem={...nextItem,uploadFilms:{...origFilms}};
       }
-      // S-5: applied로 확정할 때 최신 링크(및 업로드 당시 영상 정체성 가드) 기준 파싱 초안을 스냅샷한다.
+      // S-5/GB8/CB2: applied로 확정할 때 최신 링크(및 업로드 당시 영상 정체성 가드) 기준 파싱 초안을 스냅샷한다.
+      // 전용 주소가 바뀐 상태에서 원본 CSV 텍스트가 누락됐다면 옛 초안을 그대로 확정하지 않고 fail-closed 스냅샷을 저장한다.
       if(input.status==='applied'&&nextItem.kind==='csv'){
         const rawDoc=store.get(PULSE_SALES_UPLOAD_RAW_KIND,`${projectId}:${nextItem.id}`);
         if(typeof rawDoc?.text==='string'){
           const snapDraft=reparseWithTitleGuard(rawDoc.text,liveLinks,extractOriginalFilms(nextItem),extractOriginalMatchedSources(nextItem));
           nextItem={...nextItem,linksTag:liveTag,parsedDraft:snapDraft,parsedSummary:summarizeDraft(snapDraft),appliedLinksAt:liveLinks?.updatedAt||null};
+        }else if(nextItem.linksTag!==liveTag){
+          const snapDraft=rejectDraft('원본 CSV 파일을 찾지 못해 변경된 전용 주소 기준으로 다시 확인할 수 없어요. 원본 파일을 직접 확인해 주세요.');
+          nextItem={...nextItem,linksTag:liveTag,parsedDraft:snapDraft,parsedSummary:null,appliedLinksAt:liveLinks?.updatedAt||null};
         }
       }
       copy[at]=nextItem;

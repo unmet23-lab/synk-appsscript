@@ -169,28 +169,35 @@ test('form payloads retain exact version bindings and explicit submit confirmati
   }finally{globalThis.FormData=Original;}
 });
 
-test('correction-only rounds are marked correctionOnly and excluded from countedRounds',()=>{
+test('correction-only rounds are marked correctionOnly and countedRounds counts only included rounds',()=>{
   const f=fixture();
   add(f,'자막 오타 수정해 주세요',1.2);
   add(f,'로고 위치 어긋남',3.0);
   const r1=submit(f);
-  assert.equal(view(f).countedRounds,1);
+  assert.equal(view(f).countedRounds,0,'미분류 묶음은 약정 수정 차감으로 단정하지 않는다');
   assert.equal(view(f).rounds[0].correctionOnly,false);
-  // Classify first item only -> still counted
+  // Classify first item only -> still unclassified round, not correctionOnly yet
   act(f,{action:'classify_feedback_round',roundId:r1.id,itemId:r1.items[0].id,classification:'correction',scopeNote:'오타 수정',scheduleNote:'유지'},true);
-  assert.equal(view(f).countedRounds,1);
+  assert.equal(view(f).countedRounds,0);
   assert.equal(view(f).rounds[0].correctionOnly,false);
   // Classify second item as correction -> now entire round is correctionOnly
   act(f,{action:'classify_feedback_round',roundId:r1.id,itemId:r1.items[1].id,classification:'correction',scopeNote:'로고 정렬 수정',scheduleNote:'유지'},true);
   assert.equal(view(f).countedRounds,0);
   assert.equal(view(f).rounds[0].correctionOnly,true);
-  // Add a second round with included classification -> countedRounds becomes 1 while nextNumber is 3
+  // Add a direction_change round -> separate consultation, still not counted toward agreed revisions
+  add(f,'콘셉트 전면 변경 요청',2.0);
+  const rDir=submit(f);
+  act(f,{action:'classify_feedback_round',roundId:rDir.id,itemId:rDir.items[0].id,classification:'direction_change',scopeNote:'별도 협의',scheduleNote:'추가 일정'},true);
+  assert.equal(view(f).countedRounds,0);
+  assert.equal(view(f).rounds[1].correctionOnly,false);
+  // Add a third round with included classification -> countedRounds becomes 1 while nextNumber is 4
   add(f,'음악 분위기 변경',4.5);
   const r2=submit(f);
   act(f,{action:'classify_feedback_round',roundId:r2.id,itemId:r2.items[0].id,classification:'included',scopeNote:'배경음 교체',scheduleNote:'유지'},true);
   const v=view(f);
-  assert.equal(v.nextNumber,3);
+  assert.equal(v.nextNumber,4);
   assert.equal(v.countedRounds,1);
   assert.equal(v.rounds[0].correctionOnly,true);
   assert.equal(v.rounds[1].correctionOnly,false);
+  assert.equal(v.rounds[2].correctionOnly,false);
 });

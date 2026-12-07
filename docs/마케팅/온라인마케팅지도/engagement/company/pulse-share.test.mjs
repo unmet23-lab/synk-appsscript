@@ -68,9 +68,12 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
   assert.equal(okMedia.status,200);
   assert.equal(okMedia.headers.get('content-type'),'image/png');
 
-  // 링크 전용 최종본(externalUrl) + 영어 번역(guideEn)이 이전 시안을 덮어쓰고 정상 반환된다(GA13/GA14)
+  // 링크 전용 최종본(externalUrl) + 영어 의뢰 프로젝트(locale:'en')의 제목·패키지·담당자 영문 표시 이름·안내 번역이 일관되게 내려온다(GA13/GA14/AC1/AC2)
+  await staffReq('/api/pulse/ops-settings',{body:{revision:0,features:{projectLocales:['ko','en']}}});
   const rowApprove=app.store.get('clientProjects',pid);
   const prevId=rowApprove.versions[0].id;
+  let trEn=withTranslation({},{key:'project:title',source:'합성 브랜드 필름',max:160,text:'Synthetic Brand Film',status:'reviewed',locale:'en'});
+  trEn=withTranslation(trEn,{key:'version:11111111-1111-4111-8111-111111111111:guide',source:'세로형 최종본 안내',max:3000,text:'Vertical final usage guide',status:'reviewed',locale:'en'});
   app.store.put('clientProjects',pid,{
     ...rowApprove,
     stage:'delivered',
@@ -80,14 +83,19 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
     ],
     studio:{
       ...rowApprove.studio,
-      request:{...(rowApprove.studio?.request||{}),locale:'en'},
-      translations:withTranslation({},{key:'version:11111111-1111-4111-8111-111111111111:guide',source:'세로형 최종본 안내',max:3000,text:'Vertical final usage guide',status:'reviewed',locale:'en'}),
+      request:{...(rowApprove.studio?.request||{}),answers:{...(rowApprove.studio?.request?.answers||{}),contactLocale:'en',package:'s30'}},
+      translations:trEn,
     },
   });
   const openedFinal=await fetch(base+'/pulse/api/shared/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({token:issued.data.token})}).then(r=>r.json());
+  assert.equal(openedFinal.project.locale,'en','영어 프로젝트의 locale이 en으로 내려온다(AC2)');
+  assert.equal(openedFinal.project.title,'Synthetic Brand Film','영어 프로젝트 공유 제목이 번역문으로 내려온다(AC1)');
+  assert.equal(openedFinal.project.packageLabel,'30s + 15s & 6s cutdowns','영어 프로젝트 패키지 라벨이 영문으로 내려온다(AC1)');
+  assert.equal(openedFinal.project.ownerName,'Your producer','영문 표시 이름이 없는 담당자는 영문 기본 이름으로 내려온다(AC1)');
   assert.equal(openedFinal.project.finals.length,1);
   assert.equal(openedFinal.project.latestPreview,null,'링크 최종본이 있으면 이전 시안으로 떨어지지 않는다');
   assert.equal(openedFinal.project.finals[0].externalUrl,'https://cdn.example.test/final.mp4');
+  assert.equal(openedFinal.project.finals[0].guide,'Vertical final usage guide','영어 프로젝트의 버전 guide가 번역문으로 내려온다(AC2)');
   assert.equal(openedFinal.project.finals[0].guideEn,'Vertical final usage guide');
 
   // r2 GA9: 두 번째 납품 묶음이 등록되면 공유 화면은 최신 납품 묶음만 노출하고 이전 납품 최종본은 제외한다
@@ -107,7 +115,7 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
   assert.equal(openedV2.project.finals[0].id,final2Id);
 
   // r2 GA8: 같은 measuredAt.to일 때 uploadedAt이 더 최신인 메모를 반환한다(runId 알파벳 순이 아님)
-  await staffReq('/api/pulse/ops-settings',{body:{revision:0,features:{marketing:true}}});
+  await staffReq('/api/pulse/ops-settings',{body:{revision:1,features:{marketing:true}}});
   app.store.put('pulseMarketingIndex',pid,{projectId:pid,heads:[
     {kind:'memo',runId:'z-old',title:'구 메모',measuredAt:{from:'2026-11-01T00:00:00Z',to:'2026-11-30T14:59:59Z'},uploadedAt:'2026-12-01T00:00:00Z'},
     {kind:'memo',runId:'a-new',title:'신 메모',measuredAt:{from:'2026-11-01T00:00:00Z',to:'2026-11-30T14:59:59Z'},uploadedAt:'2026-12-03T00:00:00Z'},
@@ -117,12 +125,20 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
   const openedNewest=await fetch(base+'/pulse/api/shared/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({token:issued.data.token})}).then(r=>r.json());
   assert.equal(openedNewest.project.memo.headline,'최신 메모','같은 측정 종료일이면 uploadedAt 최신 메모 우선(GA8)');
 
-  // 프로젝트 초대 해지 -> 공유 링크도 즉시 무효화(404)
+  // 프로젝트 초대 해지 -> 현재 공유 대상인 활성 최종본 미디어와 공유 열기 모두 즉시 무효화(404, GC1)
+  const rowActiveFile=app.store.get('clientProjects',pid);
+  app.store.put('clientProjects',pid,{...rowActiveFile,versions:rowActiveFile.versions.map(v=>v.id===final2Id?{...v,media:rowApprove.versions[0].media}:v)});
+  const activeShare=await fetch(base+'/pulse/api/shared/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({token:issued.data.token})}).then(r=>r.json());
+  const activeFinalUrl=activeShare.project.finals[0]?.mediaUrl;
+  assert.ok(activeFinalUrl);
+  assert.equal((await fetch(base+activeFinalUrl,{headers:{Cookie:shareCookie}})).status,200,'초대 해지 전 활성 최종본 미디어 200 허용');
   const rowBeforeRevoke=app.store.get('clientProjects',pid);
   const revoked=await staffReq(`/api/client-projects/${pid}/revoke`,{body:{revision:rowBeforeRevoke.revision}});
   assert.equal(revoked.status,200);
   const afterRevoke=await fetch(base+'/pulse/api/shared/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({token:issued.data.token})});
   assert.equal(afterRevoke.status,404);
+  const afterActiveMedia=await fetch(base+activeFinalUrl,{headers:{Cookie:shareCookie}});
+  assert.equal(afterActiveMedia.status,404,'초대 해지 시 활성 공유 최종본 미디어도 즉시 404 차단(GC1)');
   const afterMedia=await fetch(base+shareBody.project.latestPreview.mediaUrl,{headers:{Cookie:shareCookie}});
   assert.equal(afterMedia.status,404);
 });

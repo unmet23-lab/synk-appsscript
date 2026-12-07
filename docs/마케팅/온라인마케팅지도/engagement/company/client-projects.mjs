@@ -1,6 +1,6 @@
 import {openPeopleRequests} from './pulse-people-requests.mjs';
 import {openAddonRequests} from './pulse-addons.mjs';
-import {clientKeyOf,PULSE_CLIENT_CRM_KIND,PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf} from './pulse-crm.mjs';
+import {clientKeyOf,PULSE_CLIENT_CRM_KIND,PULSE_CLIENT_CRM_REV_KIND,crmRevKeyOf,bumpCrmRevIfContactChanged} from './pulse-crm.mjs';
 import {hasWorkspaceFeature,requireWorkspaceFeature} from './workspace-access.mjs';
 import {workspaceOwner} from './workspace-owner.mjs';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
@@ -141,6 +141,8 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     if(previous&&(row.nextContactDate!==previous.nextContactDate||row.stage!==previous.stage))row.closeoutWorkRevision=(previous.closeoutWorkRevision||0)+1;
     if(stage==='archived'){row.inviteHash=null;row.inviteRevision++;}
     // 프로젝트별 독립 CRM 키(project:<id>)는 담당자 이관·상태 변경에도 바뀌지 않으므로 별도 이관/병합 없이 그대로 보존된다.
+    // 단, 프로젝트 연락처·고객 이름이 바뀐 경우 CRM 판 하한을 올려 열어 둔 CRM 창의 낡은 연락처 덮어쓰기를 차단한다(GA1).
+    if(previous)bumpCrmRevIfContactChanged(store,previous,row,at);
     return storeRow(row);
   }
   function save(user,input,id=null){return store.transaction(()=>saveWithin(user,input,id));}

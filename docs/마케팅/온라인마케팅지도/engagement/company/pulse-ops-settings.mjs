@@ -38,13 +38,14 @@ export function formatBankGuide(bankGuide){
   return [line1,note].filter(Boolean).join('\n');
 }
 
+const clipChars=(value,max)=>typeof value==='string'?[...value.trim()].slice(0,max).join(''):'';
 function readStored(stored){
   const bankRaw=object(stored?.bankGuide)?stored.bankGuide:EMPTY_BANK;
   const bankGuide={
-    bank:typeof bankRaw.bank==='string'?bankRaw.bank.trim().slice(0,40):'',
-    account:typeof bankRaw.account==='string'?bankRaw.account.trim().slice(0,60):'',
-    holder:typeof bankRaw.holder==='string'?bankRaw.holder.trim().slice(0,40):'',
-    note:typeof bankRaw.note==='string'?bankRaw.note.trim().slice(0,300):'',
+    bank:clipChars(bankRaw.bank,40),
+    account:clipChars(bankRaw.account,60),
+    holder:clipChars(bankRaw.holder,40),
+    note:clipChars(bankRaw.note,300),
   };
   const tplRaw=object(stored?.kakaoTemplates)?stored.kakaoTemplates:{};
   const kakaoTemplates=Object.fromEntries(KAKAO_TEMPLATE_KEYS.map(key=>{

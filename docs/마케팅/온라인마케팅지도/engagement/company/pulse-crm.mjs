@@ -51,10 +51,63 @@ function projectMinBuyers(store,projectId){
   return best;
 }
 
-function projectPaidAmount(row){
+export function derivedCrmFields(row){
+  const reqObj=row?.studio?.request||{};
+  const req=reqObj.answers||{};
+  const reqContact=object(reqObj.contact)?reqObj.contact:{};
+  const answeredEmail=typeof req.email==='string'?req.email.trim():'';
+  const contactEmailRaw=typeof reqContact.email==='string'?reqContact.email.trim():'';
+  const contactStale=Boolean(contactEmailRaw&&reqContact.basedOn!==undefined&&reqContact.basedOn!==answeredEmail);
+  const rawContact=typeof row?.contact==='string'?row.contact.trim():'';
+  const emailFromRow=(rawContact.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)||[])[0]||'';
+  const phoneFromRow=(rawContact.match(/(?:\+?\d[\d\s-]{7,16}\d)/)||[])[0]?.trim()||'';
+  let nameFromRow='';
+  if(!req.contactName&&rawContact){
+    const cleaned=rawContact
+      .replace(emailFromRow,'')
+      .replace(phoneFromRow,'')
+      .replace(/[·|/,()]+/g,' ')
+      .trim();
+    if(cleaned&&cleaned.length<=40)nameFromRow=cleaned;
+  }
+  const email=(!contactStale&&contactEmailRaw)||answeredEmail||emailFromRow;
+  const phone=(typeof req.phone==='string'?req.phone.trim():'')||phoneFromRow;
+  const contactName=(typeof req.contactName==='string'?req.contactName.trim():'')||nameFromRow;
+  const name=typeof row?.customerName==='string'&&row.customerName.trim()?row.customerName.trim():(typeof req.company==='string'?req.company.trim():'');
+  const company=(typeof req.company==='string'&&req.company.trim()?req.company.trim():'')||name;
+  const storeUrl=typeof req.pageUrl==='string'?req.pageUrl.trim():'';
+  const autoAvoid=[...(Array.isArray(req.avoid)?req.avoid:[]),req.avoidNote||''].filter(Boolean).join(', ');
+  const clip=(s,n)=>[...String(s||'').trim()].slice(0,n).join('');
+  const tone=clip(String(req.win||'').replace(/[\r\n]+/g,' '),200);
+  const avoidWords=clip(autoAvoid,300);
+  const mustInclude=clip(String(req.screenText||''),300);
+  return {name,company,contactName,phone,email,storeUrl,tone,avoidWords,mustInclude};
+}
+
+export function crmSourceTag(row){
+  return createHash('sha256').update(JSON.stringify(derivedCrmFields(row)),'utf8').digest('hex').slice(0,16);
+}
+
+export function bumpCrmRevIfContactChanged(store,prevRow,nextRow,at){
+  if(!store||!prevRow||!nextRow)return false;
+  if(crmSourceTag(prevRow)===crmSourceTag(nextRow))return false;
+  const key=clientKeyOf(nextRow);
+  const revId=crmRevKeyOf(key);
+  const existingCrm=store.get(PULSE_CLIENT_CRM_KIND,key);
+  const floorRec=store.get(PULSE_CLIENT_CRM_REV_KIND,revId);
+  const current=Math.max(
+    Number.isSafeInteger(existingCrm?.revision)?existingCrm.revision:0,
+    Number.isSafeInteger(floorRec?.revision)?floorRec.revision:0,
+  );
+  store.put(PULSE_CLIENT_CRM_REV_KIND,revId,{revision:current+1,updatedAt:at||new Date().toISOString()});
+  return true;
+}
+
+function projectPaidInfo(row){
   const pay=row?.studio?.request?.payment;
-  if(pay?.status==='confirmed'&&Number.isSafeInteger(pay.amount)&&pay.amount>0)return pay.amount;
-  return 0;
+  if(pay?.status!=='confirmed')return {amount:0,unpriced:false};
+  if(Number.isSafeInteger(pay.amount)&&pay.amount>0)return {amount:pay.amount,unpriced:false};
+  return {amount:0,unpriced:true};
 }
 
 const pickStored=(obj,key,fallback)=>obj&&Object.hasOwn(obj,key)&&typeof obj[key]==='string'?obj[key]:fallback;
@@ -94,8 +147,12 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
     for(const row of rows){
       const clientKey=clientKeyOf(row);
       const req=row?.studio?.request?.answers||{};
+      const derived=derivedCrmFields(row);
+      const sourceTag=crmSourceTag(row);
       const stored=store.get(PULSE_CLIENT_CRM_KIND,clientKey)||null;
-      const paidAmount=projectPaidAmount(row);
+      const paidInfo=projectPaidInfo(row);
+      const paidAmount=paidInfo.amount;
+      const paidUnpriced=paidInfo.unpriced;
       const minBuyers=projectMinBuyers(store,row.id);
       const deliveredCount=row.stage==='delivered'?1:0;
       const activeCount=row.stage!=='delivered'&&row.stage!=='archived'?1:0;
@@ -106,15 +163,15 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
         number:row.studio?.request?.number||'',
         updatedAt:row.updatedAt||row.createdAt||'',
         paidAmount,
+        paidUnpriced,
         minBuyers,
         packageId:req.package||'',
       };
 
-      const autoAvoid=[...(Array.isArray(req.avoid)?req.avoid:[]),req.avoidNote||''].filter(Boolean).join(', ');
       const autoBrandKit={
-        tone:req.win||'',
-        avoidWords:autoAvoid.slice(0,300),
-        mustInclude:String(req.screenText||'').trim().slice(0,300),
+        tone:derived.tone,
+        avoidWords:derived.avoidWords,
+        mustInclude:derived.mustInclude,
         logoNote:'',
         visualNote:'',
       };
@@ -132,12 +189,13 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       clients.push({
         clientKey,
         revision:effectiveRev,
-        name:pickStored(stored,'name',row.customerName||req.company||''),
-        company:pickStored(stored,'company',req.company||row.customerName||''),
-        contactName:pickStored(stored,'contactName',req.contactName||''),
-        phone:pickStored(stored,'phone',req.phone||''),
-        email:pickStored(stored,'email',req.email||''),
-        storeUrl:pickStored(stored,'storeUrl',req.pageUrl||''),
+        sourceTag,
+        name:pickStored(stored,'name',derived.name),
+        company:pickStored(stored,'company',derived.company),
+        contactName:pickStored(stored,'contactName',derived.contactName),
+        phone:pickStored(stored,'phone',derived.phone),
+        email:pickStored(stored,'email',derived.email),
+        storeUrl:pickStored(stored,'storeUrl',derived.storeUrl),
         brandKit,
         nextFollowUp:{
           date:stored?.nextFollowUp?.date||'',
@@ -149,6 +207,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
           activeCount,
           deliveredCount,
           totalPaidAmount:paidAmount,
+          unpricedPaidCount:paidUnpriced?1:0,
           totalMinBuyers:minBuyers,
         },
         projects:[projectEntry],
@@ -173,11 +232,12 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
   function save(user,input,{onCommit=null}={}){
     const live=liveUser(user);
     if(live.role==='viewer')throw fail('보기 전용 계정은 고객 메모를 저장할 수 없어요.',403);
-    const ALLOWED=['clientKey','revision','name','company','contactName','phone','email','storeUrl','brandKit','nextFollowUp','staffNote'];
+    const ALLOWED=['clientKey','revision','expectedSourceTag','name','company','contactName','phone','email','storeUrl','brandKit','nextFollowUp','staffNote'];
     if(!object(input)||Object.keys(input).some(key=>!ALLOWED.includes(key)))throw fail('고객 CRM 입력 항목을 확인해 주세요.');
 
     const clientKey=clean(input.clientKey,160,'고객 키').toLowerCase();
     if(!clientKey)throw fail('고객을 찾을 수 없어요.');
+    if(input.expectedSourceTag!==undefined&&(typeof input.expectedSourceTag!=='string'||!/^[a-f0-9]{16}$/i.test(input.expectedSourceTag)))throw fail('고객 원본 확인 값을 확인해 주세요.');
 
     return store.transaction(()=>{
       const row=readableActiveRows(live).find(item=>clientKeyOf(item)===clientKey);
@@ -188,8 +248,12 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       const currentRev=Math.max(Number.isSafeInteger(existing?.revision)?existing.revision:0,floorRevOf(clientKey));
       if(!Number.isSafeInteger(input.revision)||input.revision<0)throw fail('고객 CRM 판 번호를 확인해 주세요.');
       if(input.revision!==currentRev)throw fail('그사이 다른 창에서 고객 정보를 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.',409);
+      const liveSourceTag=crmSourceTag(row);
+      if(input.expectedSourceTag!==undefined&&input.expectedSourceTag.toLowerCase()!==liveSourceTag){
+        throw fail('그사이 프로젝트 연락처나 의뢰서 정보가 바뀌었어요. 새로 불러온 뒤 다시 저장해 주세요.',409);
+      }
 
-      const latestReq=row?.studio?.request?.answers||{};
+      const derived=derivedCrmFields(row);
       const prev=existing||{};
       const kitIn=input.brandKit===undefined?prev.brandKit||{}:input.brandKit;
       if(!object(kitIn)||Object.keys(kitIn).some(key=>!['tone','avoidWords','mustInclude','logoNote','visualNote'].includes(key)))throw fail('브랜드 킷 항목을 확인해 주세요.');
@@ -212,7 +276,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       const persistStoreUrl=()=>{
         if(input.storeUrl===undefined)return Object.hasOwn(prev,'storeUrl')?{storeUrl:prev.storeUrl}:{};
         const rawUrl=typeof input.storeUrl==='string'?input.storeUrl.trim():'';
-        const autoUrl=typeof latestReq.pageUrl==='string'?latestReq.pageUrl.trim():'';
+        const autoUrl=derived.storeUrl;
         if(!Object.hasOwn(prev,'storeUrl')&&rawUrl===autoUrl)return {};
         return {storeUrl:cleanUrl(input.storeUrl)};
       };
@@ -224,9 +288,9 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
         revision:currentRev+1,
         ...(input.name!==undefined?{name:clean(input.name,100,'고객 이름')}:(Object.hasOwn(prev,'name')?{name:prev.name}:{})),
         ...(input.company!==undefined?{company:clean(input.company,100,'브랜드명')}:(Object.hasOwn(prev,'company')?{company:prev.company}:{})),
-        ...(input.contactName!==undefined?persistIfEdited('contactName',clean(input.contactName,100,'담당자 이름'),latestReq.contactName):(Object.hasOwn(prev,'contactName')?{contactName:prev.contactName}:{})),
-        ...(input.phone!==undefined?persistIfEdited('phone',clean(input.phone,40,'연락처'),latestReq.phone):(Object.hasOwn(prev,'phone')?{phone:prev.phone}:{})),
-        ...(input.email!==undefined?persistIfEdited('email',clean(input.email,254,'이메일'),latestReq.email):(Object.hasOwn(prev,'email')?{email:prev.email}:{})),
+        ...(input.contactName!==undefined?persistIfEdited('contactName',clean(input.contactName,100,'담당자 이름'),derived.contactName):(Object.hasOwn(prev,'contactName')?{contactName:prev.contactName}:{})),
+        ...(input.phone!==undefined?persistIfEdited('phone',clean(input.phone,40,'연락처'),derived.phone):(Object.hasOwn(prev,'phone')?{phone:prev.phone}:{})),
+        ...(input.email!==undefined?persistIfEdited('email',clean(input.email,254,'이메일'),derived.email):(Object.hasOwn(prev,'email')?{email:prev.email}:{})),
         ...persistStoreUrl(),
         brandKit:{
           ...(kitIn.tone!==undefined?{tone:clean(kitIn.tone,200,'브랜드 톤')}:(Object.hasOwn(prev.brandKit||{},'tone')?{tone:prev.brandKit.tone}:{})),

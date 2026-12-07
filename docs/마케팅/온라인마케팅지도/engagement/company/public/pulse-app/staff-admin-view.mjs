@@ -51,12 +51,12 @@ function seatsSection(s){
   </section>`;
 }
 
-function opsSettingsSection(ops,s){
+function opsSettingsSection(ops,s,{top=''}={}){
   if(!ops||ops.status==='loading'){
-    return `<section class="admin-ops" aria-label="운영 설정"><div class="loading" role="status"><span class="loading-mark"></span>운영 설정을 불러오고 있어요.</div>${seatsSection(s)}</section>`;
+    return `<section class="admin-ops" aria-label="운영 설정">${top}<div class="loading" role="status"><span class="loading-mark"></span>운영 설정을 불러오고 있어요.</div>${seatsSection(s)}</section>`;
   }
   if(ops.status==='error'){
-    return `<section class="admin-ops" aria-label="운영 설정"><div class="sx-alert" role="alert"><strong>운영 설정을 불러오지 못했어요.</strong><div>${esc(ops.error||'잠시 뒤 다시 시도해 주세요.')}</div></div><p><button type="button" class="button" data-action="admin-reload">다시 불러오기</button></p>${seatsSection(s)}</section>`;
+    return `<section class="admin-ops" aria-label="운영 설정">${top}<div class="sx-alert" role="alert"><strong>운영 설정을 불러오지 못했어요.</strong><div>${esc(ops.error||'잠시 뒤 다시 시도해 주세요.')}</div></div><p><button type="button" class="button" data-action="admin-reload">다시 불러오기</button></p>${seatsSection(s)}</section>`;
   }
   const d=ops.data||{};
   const bank=d.bankGuide||{};
@@ -66,6 +66,7 @@ function opsSettingsSection(ops,s){
 
   const rev=Number.isSafeInteger(d.revision)?d.revision:0;
   return `<div class="admin-ops">
+    ${top}
     <form class="admin-card" data-form="ops-bank" data-revision="${rev}">
       <input type="hidden" name="revision" value="${rev}">
       <div class="admin-card-head">
@@ -138,7 +139,7 @@ export function staffAdminView(s,{top='',rosterHtml='',brandsHtml=''}={}){
 
   let body='';
   if(tab==='crm')body=staffCrmView(admin.crm,{top});
-  else if(tab==='ops')body=`${top}${opsSettingsSection(admin.ops,s)}`;
+  else if(tab==='ops')body=opsSettingsSection(admin.ops,s,{top});
   else if(tab==='roster')body=rosterHtml||'<div class="loading" role="status"><span class="loading-mark"></span>채널 명단을 불러오고 있어요.</div>';
   else if(tab==='brands')body=brandsHtml||'<div class="loading" role="status"><span class="loading-mark"></span>고객 브랜드 권한을 불러오고 있어요.</div>';
 

@@ -171,6 +171,8 @@ test('통합 관리 허브(운영 설정 · 제작 자리): 보드 첫 화면에
   const crew=staffAdminView(opsState({...INTAKE,canEdit:false}));
   assert.match(text(crew),/영상 3\/3 \(대기 받는 중\) · 사진 1\/5 · 대기 1\/6/);
   assert.doesNotMatch(crew,/data-form="pulse-seats"/,'크루는 자리 수를 바꿀 수 없다');
+  assert.doesNotMatch(crew,/data-form="pulse-held"/,'크루는 잡은 자리를 추가할 수 없다(GC6/CC5)');
+  assert.doesNotMatch(crew,/data-action="seat-held-remove"/,'크루는 잡은 자리를 풀 수 없다(GC6/CC5)');
   const sheet=staffAdminView(opsState(INTAKE));
   for(const [name,value] of [['video','3'],['photo','5'],['queue','6']]){
     const input=sheet.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))[0];

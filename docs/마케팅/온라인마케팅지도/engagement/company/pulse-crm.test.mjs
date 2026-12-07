@@ -160,4 +160,21 @@ test('CRM은 프로젝트별 독립 키와 팀 ACL을 지키며 결제·성과·
   assert.equal(indClients.length,2);
   assert.notEqual(indClients[0].clientKey,indClients[1].clientKey);
   assert.equal(indClients[0].clientKey.includes('김민수'),false,'clientKey에 실명이 포함되지 않는다');
+
+  // ship-be GA1/GA2/GA3/CA4: 수동 접수 연락처·담당자 정정 이메일(request.contact.email)·금액 없는 크몽 선결제(unpriced)·연락처 변경 시 판 하한 증가·긴 win 자동 톤 잘림
+  const pManual=app.clientProjects.save(admin,{title:'수동 접수 건',customerName:'수동상점',contact:'박사장 · 010-2222-3333 · manual@synth.test',stage:'producing',ownerId:owner.id}).project;
+  const mRow=app.store.get('clientProjects',pManual.id);
+  const longWin='가'.repeat(230)+'\n둘째 줄';
+  app.store.put('clientProjects',pManual.id,{...mRow,studio:{...mRow.studio,request:{schemaVersion:1,number:'P-2026-990',status:'confirmed',answers:{company:'수동상점',email:'old@synth.test',win:longWin},contact:{email:'fixed@synth.test',basedOn:'old@synth.test'},payment:{status:'confirmed',channel:'kmong',prepaid:true,kmongOrderNo:'KM-9901'}}}});
+  const mClient=(await call(owner,tok(owner),'/api/pulse/crm')).data.clients.find(c=>c.clientKey===`project:${pManual.id}`);
+  assert.equal(mClient?.email,'fixed@synth.test','GA2: 담당자가 request_contact로 정정한 이메일이 우선 보인다');
+  assert.equal(mClient?.phone,'010-2222-3333','GA2: 수동 접수 row.contact의 전화번호가 CRM에 반영된다');
+  assert.equal(mClient?.stats?.unpricedPaidCount,1,'GA3: 금액 없는 크몽 선결제는 unpricedPaidCount로 별도 표기된다');
+  assert.equal(mClient?.projects?.[0]?.paidUnpriced,true);
+  assert.ok([...mClient.brandKit.tone].length<=200&&!mClient.brandKit.tone.includes('\n'),'CA4: 긴 win 자동 톤은 200자·줄바꿈 제거로 저장 가능하다');
+  // 프로젝트 연락처가 바뀌면 CRM 판 하한이 올라가 열어 둔 CRM의 낡은 저장을 409로 막는다(GA1)
+  const mCur=app.store.get('clientProjects',pManual.id);
+  app.clientProjects.save(admin,{title:'수동 접수 건',customerName:'수동상점',contact:'박사장 · 010-4444-5555 · manual@synth.test',stage:'producing',ownerId:owner.id,revision:mCur.revision},pManual.id);
+  const staleAfterContact=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:mClient.clientKey,revision:mClient.revision,expectedSourceTag:mClient.sourceTag,email:'fixed@synth.test',nextFollowUp:{date:'2026-12-25',note:'후속'}});
+  assert.equal(staleAfterContact.status,409,'GA1: 프로젝트 연락처 변경 뒤 낡은 CRM 판 번호/원본 태그 저장은 409로 차단된다');
 });

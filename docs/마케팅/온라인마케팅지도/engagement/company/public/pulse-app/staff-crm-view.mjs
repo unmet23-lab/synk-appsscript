@@ -45,12 +45,14 @@ export function staffCrmView(crm,{top=''}={}){
   const selected=rows.find(item=>item.clientKey===crm.selected)||rows[0]||null;
   const dueCount=all.filter(item=>item.nextFollowUp?.date&&item.nextFollowUp.date<=today).length;
   const totalPaid=all.reduce((sum,item)=>sum+(item.stats?.totalPaidAmount||0),0);
+  const totalUnpriced=all.reduce((sum,item)=>sum+(item.stats?.unpricedPaidCount||0),0);
   const totalBuyers=all.reduce((sum,item)=>sum+(item.stats?.totalMinBuyers||0),0);
+  const paidText=(amount,unpriced)=>amount>0?(unpriced?`${won(amount)} (+미기재 ${unpriced}건)`:won(amount)):(unpriced?'금액 미기재 (결제 확인)':'0원');
 
   const summary=`<div class="crm-summary">
     <p class="crm-stat"><span>등록 고객사</span><b>${all.length}</b><small>열람 가능한 프로젝트 기준</small></p>
     <p class="crm-stat${dueCount?' is-hot':''}"><span>제안일 도래</span><b>${dueCount}</b><small>${dueCount?'오늘까지 챙길 리마인드':'밀린 리마인드 없음'}</small></p>
-    <p class="crm-stat"><span>확정 결제 합계</span><b>${esc(won(totalPaid))}</b><small>결제 확인 완료 건 기준</small></p>
+    <p class="crm-stat"><span>확정 결제 합계</span><b>${esc(paidText(totalPaid,totalUnpriced))}</b><small>${totalUnpriced?`결제 확인 완료 · 금액 미기재 ${totalUnpriced}건 별도`:'결제 확인 완료 건 기준'}</small></p>
     <p class="crm-stat"><span>누적 최소 구매자</span><b>${totalBuyers.toLocaleString('ko-KR')}명</b><small>전용 링크 판매 합계</small></p>
   </div>`;
 
@@ -63,7 +65,7 @@ export function staffCrmView(crm,{top=''}={}){
       const active=selected&&item.clientKey===selected.clientKey;
       return `<li><button type="button" class="crm-row${active?' is-on':''}" data-crm-pick="${esc(item.clientKey)}"${active?' aria-current="true"':''}>
         <span class="crm-row-top"><b>${esc(item.company||item.name||'이름 없는 고객')}</b>${followBadge(item.nextFollowUp?.date,today)}</span>
-        <span class="crm-row-meta">프로젝트 ${item.stats?.projectCount||0}건 · 확정 결제 ${esc(won(item.stats?.totalPaidAmount))}${item.stats?.totalMinBuyers?` · 최소 ${item.stats.totalMinBuyers}명 구매`:''}</span>
+        <span class="crm-row-meta">프로젝트 ${item.stats?.projectCount||0}건 · 확정 결제 ${esc(paidText(item.stats?.totalPaidAmount||0,item.stats?.unpricedPaidCount||0))}${item.stats?.totalMinBuyers?` · 최소 ${item.stats.totalMinBuyers}명 구매`:''}</span>
         ${item.nextFollowUp?.note?`<span class="crm-row-note">${esc(item.nextFollowUp.note)}</span>`:''}
       </button></li>`;
     }).join('')}</ul>`
@@ -93,7 +95,7 @@ function crmDetail(c,today){
   const projects=(c.projects||[]).map(p=>`<li>
     <button type="button" class="crm-proj" data-action="open-project" data-id="${esc(p.id)}">
       <b>${esc(p.title)}</b>
-      <span>${esc(STAGE_LABEL[p.stage]||p.stage)}${p.number?` · ${esc(p.number)}`:''}${p.paidAmount?` · ${esc(won(p.paidAmount))}`:''}${p.minBuyers?` · 최소 ${p.minBuyers}명`:''}</span>
+      <span>${esc(STAGE_LABEL[p.stage]||p.stage)}${p.number?` · ${esc(p.number)}`:''}${p.paidAmount?` · ${esc(won(p.paidAmount))}`:p.paidUnpriced?' · 금액 미기재(결제 확인)':''}${p.minBuyers?` · 최소 ${p.minBuyers}명`:''}</span>
     </button>
   </li>`).join('');
 
@@ -104,7 +106,7 @@ function crmDetail(c,today){
         <p class="crm-detail-sub">${[c.contactName,c.phone,c.email].filter(Boolean).map(esc).join(' · ')||'연락처 미입력'}${storeHref?` · <a href="${esc(storeHref)}" target="_blank" rel="noopener noreferrer">가게 열기 ↗</a>`:''}</p>
       </div>
       <div class="crm-detail-kpis">
-        <span><b>${esc(won(c.stats?.totalPaidAmount))}</b><small>확정 결제</small></span>
+        <span><b>${esc((c.stats?.totalPaidAmount||0)>0?won(c.stats.totalPaidAmount):(c.stats?.unpricedPaidCount?'금액 미기재':'0원'))}</b><small>확정 결제</small></span>
         <span><b>${Number(c.stats?.totalMinBuyers||0).toLocaleString('ko-KR')}명</b><small>최소 구매자</small></span>
         <span><b>${c.stats?.projectCount||0}건</b><small>프로젝트</small></span>
       </div>

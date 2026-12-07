@@ -498,6 +498,7 @@ function uploadsDeskBlock(r){
     const canFill=!!r.draft&&(matchedThisFilm||unmatchedFile)&&Boolean(applySalesUploadToDraft(r.draft,item,film));
     const channelMismatch=!!r.draft&&(matchedThisFilm||unmatchedFile)&&!canFill;
     const imgUrl=item.kind==='image'&&item.mediaUrl?safeUrl(item.mediaUrl,{media:true}):'';
+    const csvUrl=item.kind==='csv'&&typeof item.mediaUrl==='string'&&/^\/api\/client-projects\//.test(item.mediaUrl)?item.mediaUrl:'';
     const filmHint=identityChanged?' · 영상 제목이나 게시일이 바뀌어 원본 파일을 확인해 주세요':channelMismatch?' · 매체 구성이 바뀌어 원본 파일을 확인해 주세요':otherFilmOnly?(pd.multiFilm?' · 다른 영상들의 통계 파일이에요':` · 다른 영상(${pd.filmTitle||pd.filmSource}) 통계 파일이에요`):unmatchedFile?' (영상 구분값 없음 · 대상 확인 필요)':'';
     return `<li class="rd-up-row is-${esc(item.status||'pending')}" data-upload-id="${esc(item.id)}">
       <div class="rd-up-copy">
@@ -507,7 +508,7 @@ function uploadsDeskBlock(r){
       <div class="rd-up-acts">
         ${canFill?`<button type="button" class="rd-copy" data-rd-do="apply-upload" data-id="${esc(item.id)}"${unmatchedFile?' data-unmatched="1"':''}>${unmatchedFile?'대상 확인 후 표 채우기':'이 숫자로 표 채우기'}</button>`:''}
         ${item.kind==='image'&&imgUrl?`<button type="button" class="rd-copy" data-action="image" data-src="${esc(imgUrl)}" data-label="${esc(item.fileName)}">캡처 크게 보기</button>`:''}
-        ${item.kind==='csv'&&item.mediaUrl?`<a class="rd-copy" href="${esc(item.mediaUrl)}" download="${esc(item.fileName)}">원본 파일 받기</a>`:''}
+        ${csvUrl?`<a class="rd-copy" href="${esc(csvUrl)}" download="${esc(item.fileName)}">원본 파일 받기</a>`:''}
         ${edit&&item.status!=='applied'?`<button type="button" class="rd-text" data-rd-do="upload-status" data-id="${esc(item.id)}" data-status="applied">반영 완료</button>`:''}
         ${edit&&item.status!=='dismissed'?`<button type="button" class="rd-text" data-rd-do="upload-status" data-id="${esc(item.id)}" data-status="dismissed">제외</button>`:''}
       </div>
