@@ -558,3 +558,295 @@
     border-left: 0;
   }
 }
+
+/* 공모 지도(2026-12-07): 공모전 칸의 다섯째 보기. 카드를 겹치지 않고 1px 줄과 행으로만 나눈다. */
+.collected .cl-map {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+.collected .cl-map-section {
+  min-width: 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--ws-line);
+}
+.collected .cl-map-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  min-width: 0;
+}
+.collected .cl-map-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 680;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+.collected .cl-map-asof {
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.collected .cl-map-sub {
+  margin: 6px 0 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13.5px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.collected .cl-map-filters {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.collected .cl-map-list,
+.collected .cl-map-board {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.collected .cl-map-pick,
+.collected .cl-map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  align-items: start;
+  min-width: 0;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--ws-line-muted);
+}
+.collected .cl-map-pick {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+}
+.collected .cl-map-list > li:last-child {
+  border-bottom: 0;
+}
+.collected .cl-map-rank {
+  color: var(--ws-accent);
+  font: 680 16px/1.5 var(--ws-latin);
+  font-variant-numeric: tabular-nums;
+}
+.collected .cl-map-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.collected .cl-map-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  min-width: 0;
+}
+.collected .cl-map-name {
+  min-width: 0;
+  color: var(--ws-ink);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.collected .cl-map-due {
+  min-width: 0;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.collected .cl-map-due.is-soon {
+  color: var(--ws-warn);
+  font-weight: 620;
+}
+.collected .cl-map-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.collected .cl-map-badge {
+  padding: 1px 8px;
+  border: 1px solid var(--ws-line);
+  border-radius: 999px;
+  color: var(--ws-ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.collected .cl-map-badge.is-strong {
+  border-color: var(--ws-accent-line);
+  color: var(--ws-accent);
+}
+.collected .cl-map-badge.is-accent {
+  color: var(--ws-ink);
+}
+.collected .cl-map-badge.is-warn {
+  border-color: var(--ws-warn-line);
+  background: var(--ws-warn-bg);
+  color: var(--ws-warn);
+}
+.collected .cl-map-badge.is-danger {
+  border-color: var(--ws-danger-line);
+  background: var(--ws-danger-bg);
+  color: var(--ws-danger);
+}
+.collected .cl-map-badge.is-ok {
+  border-color: var(--ws-ok-line);
+  background: var(--ws-ok-bg);
+  color: var(--ws-ok);
+}
+.collected .cl-map-badge.is-muted {
+  color: var(--ws-ink-muted);
+}
+.collected .cl-map-summary,
+.collected .cl-map-note {
+  margin: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13.5px;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.collected .cl-map-when {
+  color: var(--ws-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.collected .cl-map-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.collected .cl-map-reasons li {
+  overflow-wrap: anywhere;
+}
+.collected .cl-map-open {
+  padding-top: 2px;
+  white-space: nowrap;
+}
+/* 진행 현황: 다섯 수를 한 줄에, 사이는 1px 줄 */
+.collected .cl-map-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 14px 0 0;
+  border-top: 1px solid var(--ws-line-muted);
+  border-bottom: 1px solid var(--ws-line-muted);
+}
+.collected .cl-map-stats > div {
+  min-width: 0;
+  padding: 12px 14px;
+  border-left: 1px solid var(--ws-line-muted);
+}
+.collected .cl-map-stats > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.collected .cl-map-stats dt {
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.collected .cl-map-stats dd {
+  margin: 4px 0 0;
+  color: var(--ws-ink);
+  font: 680 20px/1.2 var(--ws-latin);
+  font-variant-numeric: tabular-nums;
+}
+.collected .cl-map-stats > div.is-warn dt,
+.collected .cl-map-stats > div.is-warn dd {
+  color: var(--ws-warn);
+}
+.collected .cl-map-group {
+  margin-top: 16px;
+  min-width: 0;
+}
+.collected .cl-map-group h3 {
+  display: inline;
+  margin: 0;
+  color: var(--ws-ink-secondary);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.collected .cl-map-fold > summary {
+  cursor: pointer;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+.collected .cl-map-board {
+  margin-top: 6px;
+}
+.collected .cl-map-board-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ws-line-muted);
+}
+.collected .cl-map-board-row:last-child {
+  border-bottom: 0;
+}
+.collected .cl-map-board-row .cl-map-name {
+  font-size: 14px;
+}
+.collected .cl-map-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+  margin: 0;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.collected .cl-map-meta span + span::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 10px;
+  margin: 0 8px;
+  background: var(--ws-line);
+  vertical-align: -1px;
+}
+.collected .cl-map .cl-empty {
+  margin-top: 12px;
+}
+
+@media (max-width: 560px) {
+  .collected .cl-map-pick,
+  .collected .cl-map-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .collected .cl-map-pick {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+  .collected .cl-map-pick .cl-map-open {
+    grid-column: 2;
+  }
+  .collected .cl-map-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .collected .cl-map-stats > div {
+    padding: 10px 10px 10px 0;
+    border-left: 0;
+  }
+  .collected .cl-map-stats dd {
+    font-size: 18px;
+  }
+  .collected .cl-map-badge {
+    white-space: normal;
+  }
+}

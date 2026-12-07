@@ -174,8 +174,13 @@ function 추천점수(o, 기준일) {
   if (g.서명날인) 더(-5, '서명 · 날인 서류');
   if (g.확인전화) 더(-5, '확인 전화');
   if (g.작품수상한 === 1) 더(-3, '1인 1작품');
+  // 가성비 보정(12-08): 자격 판정이 원문에서 읽은 값이 있을 때만 더한다. 유료 결제가 필수면 점수가 높아도 추천하지 않는다.
+  if (g.수상편수 >= 20) 더(10, `수상 ${g.수상편수}편 · 높은 확률`);
+  else if (g.수상편수 >= 10) 더(5, `수상 ${g.수상편수}편`);
+  if (g.참가보상 === true) 더(5, '참가 전원 보상');
+  if (g.유료툴필수 === true) 더(-25, '유료 결제 필수');
   점 = Math.max(0, Math.min(100, 점));
-  return { 점수: 점, 까닭, 추천: 점 >= 70 && 날 != null && 날 >= 3 };
+  return { 점수: 점, 까닭, 추천: 점 >= 70 && 날 != null && 날 >= 3 && !g.유료툴필수 };
 }
 
 /** 접수 중인 영상 공모 — 통합목록에서 ai_video가 「AI 영상」이나 「영상」이고, 마감이 안 지났고, 신청현황에 없고, 자격 판정이 「안 됨」이 아닌 것.
@@ -211,7 +216,9 @@ function 열린영상(통합, 현황, 기준일, 지금, 자격판정 = null, �
               : (SHIFT공모인가(o) ? 'SHIFT · AI' : '기타 공모'))
       : 기존값;
     if (값 !== 'AI 영상' && 값 !== '영상' && 값 !== 'SHIFT · AI' && !그록공고) continue;
-    const 판정 = 자격판정 ? 자격.판정찾기(자격판정, o.title) : null;
+    let 판정 = 자격판정 ? 자격.판정찾기(자격판정, o.title) : null;
+    // 최신 보고서가 접수 재개(accepting: true)를 알리면 과거 원문 조기마감으로만 닫혔던 판정을 되살린다(12-08 GA3).
+    if (판정 && 자격.접수재개됨(판정, 그록공고)) 판정 = 자격.조기마감해제(판정, 선택.조건 || null, 그록공고);
     if (판정?.status === '안 됨' && !선택.안됨포함) continue;
     const 공식마감 = 판정?.공고?.마감 || '';
     const 장부마감 = 공고마감(o);
@@ -252,20 +259,227 @@ function 열린영상(통합, 현황, 기준일, 지금, 자격판정 = null, �
     x.추천 = 추천점수(x, 기준일);
     // 추천은 마감 3일 안쪽을 빼서, 급한 공고일수록 「추천만」에서 안 보였다(11-23 세라믹 · 광명역). 맡은 세션 없는 7일 안쪽 AI 영상 · SHIFT 공고는 「마감 임박」으로 늘 보인다.
     const 날 = x.마감 ? Math.round((Date.parse(x.마감) - Date.parse(기준일)) / 864e5) : null;
-    x.급함 = (x.값 === 'AI 영상' || x.값 === 'SHIFT · AI') && 날 != null && 날 >= 0 && 날 <= 7;
+    x.급함 = (x.값 === 'AI 영상' || x.값 === 'SHIFT · AI') && !x.공고조건?.유료툴필수 && 날 != null && 날 >= 0 && 날 <= 7;
   }
   합침.sort((a, b) => (a.마감 || '9999') .localeCompare(b.마감 || '9999') || a.이름.localeCompare(b.이름, 'ko'));
   return 합침;
 }
 
+const 추천트랙 = ['AI 영상', 'SHIFT · AI'];
+const 실존날 = (d) => {
+  const ms = Date.parse(`${d}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === d;
+};
+const 판글 = (v, n) => {
+  let s = String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+  if (s && typeof s.isWellFormed === 'function' && !s.isWellFormed()) s = s.slice(0, -1).toWellFormed().slice(0, n);
+  return s;
+};
+const 판날 = (v) => {
+  const m = /^(\d{4}-\d\d-\d\d)(?:$|[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?$)/.exec(판글(v, 40));
+  return m && 실존날(m[1]) ? m[1] : '';
+};
+const 판마감 = (v) => {
+  const m = /^(\d{4}-\d\d-\d\d)(?:[T ]([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d{1,9})?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?)?$/.exec(판글(v, 40));
+  if (!m || !실존날(m[1])) return '';
+  return m[2] ? `${m[1]} ${m[2]}:${m[3]}` : m[1];
+};
+const 남은날수 = (마감, 기준일) => {
+  const d = 판날(마감), b = 판날(기준일);
+  if (!d || !b) return null;
+  return Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 864e5);
+};
+
+/** 추천 한 줄 — 「AI 영상 · 총상금 750만 원 · 수상 22편 · D-5」처럼 핵심만. */
+function 요약한줄(o, 날) {
+  const g = o.공고조건 || {};
+  return [
+    o.값,
+    g.상금합계만원 > 0 && `총상금 ${g.상금합계만원.toLocaleString('ko-KR')}만 원`,
+    g.수상편수 > 0 && `수상 ${g.수상편수}편`,
+    g.참가보상 === true && '참가 전원 보상',
+    날 == null ? '마감 미정' : 날 === 0 ? '오늘 마감' : `D-${날}`,
+  ].filter(Boolean).join(' · ');
+}
+
+/**
+ * 지금 할 만한 공모 추천(12-08) — 열린 공모 가운데 AI 영상 · SHIFT 트랙, 유료 결제 필수가 아니고 자격이 「안 됨」이 아닌 것.
+ * 점수 높은 순 → 마감 14일 안쪽 우선 · 마감 빠른 순 → 이름순. 두 트랙이 다 있으면 한쪽이 독식하지 않게 반대 트랙 상위 후보를 2건까지 넣는다.
+ */
+function 추천요약(열린, 기준일, 최대 = 5) {
+  const 후보 = (열린 || []).filter((o) => 추천트랙.includes(o.값) && !o.공고조건?.유료툴필수 && o.자격 !== '안 됨')
+    .map((o) => {
+      const 날 = 남은날수(o.마감, 기준일);
+      return { o, 날, 점수: o.추천?.점수 ?? 추천점수(o, 기준일).점수 };
+    })
+    .filter((x) => x.날 == null || x.날 >= 0);
+  const 가까움 = (x) => (x.날 != null && x.날 <= 14 ? 0 : 1);
+  후보.sort((a, b) => b.점수 - a.점수 || 가까움(a) - 가까움(b) || (a.날 ?? 1e9) - (b.날 ?? 1e9)
+    || String(a.o.이름 || '').localeCompare(String(b.o.이름 || ''), 'ko'));
+  // 두 트랙이 다 있으면 트랙마다 상위 2건(없으면 있는 만큼)을 먼저 맡아 두고, 남은 자리는 점수 차례로 채운다.
+  const 트랙들 = new Set(후보.map((x) => x.o.값));
+  const 맡음 = 트랙들.size > 1 ? 추천트랙.flatMap((t) => 후보.filter((x) => x.o.값 === t).slice(0, Math.min(2, Math.floor(최대 / 2)))) : [];
+  const 뽑음 = new Set(맡음);
+  for (const x of 후보) { if (뽑음.size >= 최대) break; 뽑음.add(x); }
+  const 고른것 = 후보.filter((x) => 뽑음.has(x)).slice(0, 최대);
+  return 고른것.map(({ o, 날, 점수 }) => {
+    const g = o.공고조건 || {};
+    return {
+      id: o.id, 이름: o.이름, 전체이름: o.전체이름, 값: o.값, 마감: o.마감 || '', 마감글: o.마감글 || '', 주소: o.주소 || '',
+      점수, 까닭: o.추천?.까닭 || [], 요약한줄: 요약한줄(o, 날),
+      상금만원: g.상금합계만원 > 0 ? g.상금합계만원 : null, 수상편수: g.수상편수 > 0 ? g.수상편수 : null, 참가보상: g.참가보상 === true,
+      자격: o.자격 || '확인 전', 급함: !!o.급함,
+    };
+  });
+}
+
 function 자료만들기(현황, 통합, 지금 = new Date(), 자격판정 = null) {
   const 기준일 = 오늘(지금);
+  const 열린 = 열린영상(통합, 현황, 기준일, 지금, 자격판정);
   return {
     기준: new Date(지금.getTime() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' '),
     기준일,
     진행: (현황.items || []).map(카드),
-    열린: 열린영상(통합, 현황, 기준일, 지금, 자격판정),
+    열린,
+    추천목록: 추천요약(열린, 기준일),
   };
+}
+
+// ── 워크스페이스 판(12-08): POST /api/collected/contest-map 계약(collected.mjs contestMapDoc) ──
+const 판한도 = Object.freeze({ topPicks: 10, board: 300, open: 500, bytes: 950000 });
+const 판열린트랙 = new Set(['AI 영상', 'SHIFT · AI', '영상', '기타 공모']);
+const 판자격 = new Set(['됨', '확인 필요', '확인 전']);
+const 판주소 = (v) => {
+  const u = 판글(v, 4096);
+  if (!u || u.length > 1000) return '';
+  try {
+    const p = new URL(u);
+    if ((p.protocol === 'http:' || p.protocol === 'https:') && p.hostname && !p.username && !p.password && p.href.length <= 1000) return p.href;
+  } catch {}
+  return '';
+};
+const 판정수 = (v, 최대 = 10000000) => (Number.isInteger(v) && v >= 1 && v <= 최대 ? v : null);
+const 판점수 = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 0);
+const 판일정 = (v) => {
+  if (!v || typeof v !== 'object') return null;
+  const 원날 = 판글(v.date, 40), 원글 = 판글(v.text, 200);
+  if (!원날 && !원글) return null;
+  const 날 = 판날(원날);
+  const 글 = !날 && 원날 ? 판글(원글 ? `${원날} · ${원글}` : 원날, 200) : 원글;
+  return { date: 날, text: 글 };
+};
+const 고유아이디만들기 = (접두) => {
+  const 본 = new Set();
+  return (raw, idx) => {
+    let 기본 = 판글(raw, 180) || `${접두}-${idx + 1}`;
+    let id = 기본, n = 2;
+    while (본.has(id)) { const 꼬리 = `#${n++}`; id = `${기본.slice(0, 200 - 꼬리.length)}${꼬리}`; }
+    본.add(id);
+    return id;
+  };
+};
+const 판단계차례 = { '준비 중': 0, 선정: 1, '결과 기다림': 2, '안 됨': 3, 접음: 3 };
+
+function 워크스페이스판(자료, 지금 = new Date()) {
+  const 기준일 = 판날(자료.기준일) || 오늘(지금);
+  const 진행 = 자료.진행 || [], 열린 = 자료.열린 || [];
+  const 셈 = (f) => 진행.filter(f).length;
+  const 결과지남 = (o) => o.단계 === '결과 기다림' && 판날(o.결과?.date) && 판날(o.결과.date) < 기준일;
+  const summary = {
+    prep: 셈((o) => o.단계 === '준비 중'), wait: 셈((o) => o.단계 === '결과 기다림'), win: 셈((o) => o.단계 === '선정'),
+    end: 셈((o) => o.단계 === '안 됨' || o.단계 === '접음'), overdue: 셈(결과지남),
+    open: 열린.length, aiVideo: 열린.filter((o) => o.값 === 'AI 영상').length, shift: 열린.filter((o) => o.값 === 'SHIFT · AI').length,
+    recommended: 열린.filter((o) => o.추천?.추천).length,
+  };
+  const 추천아이디 = 고유아이디만들기('pick');
+  const topPicks = (자료.추천목록 || 추천요약(열린, 기준일))
+    .filter((x) => x.값 === 'AI 영상' || x.값 === 'SHIFT · AI')
+    .slice(0, 판한도.topPicks).map((x, idx) => ({
+      id: 추천아이디(x.id, idx), name: 판글(x.이름 || x.전체이름 || x.id, 200) || '(이름 없음)', fullName: 판글(x.전체이름, 240), track: x.값, deadline: 판날(x.마감),
+      deadlineText: 판글(x.마감글, 60), url: 판주소(x.주소), score: 판점수(x.점수), reasons: (x.까닭 || []).slice(0, 12).map((r) => 판글(r, 80)),
+      summary: 판글(x.요약한줄, 240), prizeManwon: 판정수(x.상금만원, 10000000), awardCount: 판정수(x.수상편수, 100000), participationReward: x.참가보상 === true,
+      eligibility: 판자격.has(x.자격) ? x.자격 : '확인 전', urgent: !!x.급함,
+    }));
+  const 진행아이디 = 고유아이디만들기('board');
+  const board = 진행.filter((o) => o.단계 in 판단계차례)
+    .map((o, i) => ({ o, i })).sort((a, b) => 판단계차례[a.o.단계] - 판단계차례[b.o.단계] || a.i - b.i).slice(0, 판한도.board)
+    .map(({ o }, idx) => ({
+      id: 진행아이디(o.id, idx), name: 판글(o.이름 || o.전체이름 || o.id, 200) || '(이름 없음)', fullName: 판글(o.전체이름, 240), stage: o.단계, kind: 판글(o.갈래, 40), aiVideo: o.ai영상 === true,
+      deadline: 판마감(o.마감), owner: 판글(o.맡은곳, 120), result: 판일정(o.결과), next: 판일정(o.다음),
+    }));
+  const 우선 = (o) => (o.추천?.추천 ? 0 : 4) + (o.급함 ? 0 : 2) + (추천트랙.includes(o.값) ? 0 : 1);
+  const 열린아이디 = 고유아이디만들기('open');
+  const open = 열린.map((o, i) => ({ o, i })).sort((a, b) => 우선(a.o) - 우선(b.o) || a.i - b.i).slice(0, 판한도.open).map(({ o }, idx) => {
+    const g = o.공고조건 || {};
+    const 바뀜 = 판글(o.마감바뀜, 120);
+    const 유료근거 = g.유료툴필수 === true ? 판글(g.유료툴quote, 240) : '';
+    return {
+      id: 열린아이디(o.id, idx), name: 판글(o.이름 || o.전체이름 || o.id, 200) || '(이름 없음)', fullName: 판글(o.전체이름, 240),
+      track: 판열린트랙.has(o.값) ? o.값 : '기타 공모', deadline: 판날(o.마감),
+      deadlineText: 판글(o.마감글, 60), url: 판주소(o.주소), unverified: !!o.원문확인안함, eligibility: 판자격.has(o.자격) ? o.자격 : '확인 전',
+      foundBy: (o.찾은곳 || []).slice(0, 6).map((x) => 판글(x, 24)).filter(Boolean), score: 판점수(o.추천?.점수),
+      recommended: !!o.추천?.추천, urgent: !!o.급함, reasons: (o.추천?.까닭 || []).slice(0, 12).map((r) => 판글(r, 80)), basis: 판글(o.근거, 600),
+      paidToolRequired: g.유료툴필수 === true, onsiteRequired: g.현장참석 === true, prizeManwon: 판정수(g.상금합계만원, 10000000), awardCount: 판정수(g.수상편수, 100000),
+      participationReward: g.참가보상 === true, entryLimit: 판정수(g.작품수상한, 1000),
+      ...(바뀜 && { deadlineChanged: 바뀜 }),
+      ...(유료근거 && { paidToolQuote: 유료근거 }),
+    };
+  });
+  const 판 = {
+    version: 1, generatedAt: new Date(지금).toISOString(), asOf: 판글(자료.기준, 40) || 기준일, today: 기준일, summary, topPicks, board, open,
+  };
+  // 1MB 요청 한도 안쪽(950,000바이트)으로 open 뒤 → board 뒤(끝난 공고부터) → topPicks 뒤 차례로 줄인다(12-08 GA6).
+  for (const 목록 of [판.open, 판.board, 판.topPicks]) {
+    while (Buffer.byteLength(JSON.stringify(판)) > 판한도.bytes && 목록.length) {
+      const 넘침 = Buffer.byteLength(JSON.stringify(판)) - 판한도.bytes;
+      const 한줄 = Math.max(1, Buffer.byteLength(JSON.stringify(목록[목록.length - 1])));
+      목록.splice(-Math.min(목록.length, Math.max(1, Math.ceil(넘침 / 한줄))));
+    }
+  }
+  return 판;
+}
+
+async function 워크스페이스로그아웃(ws) {
+  for (let 시도 = 0; ; 시도++) {
+    try { await ws.post('/api/logout', {}); return; }
+    catch (e) {
+      if (e.status === 401) return;
+      if (시도 || (e.status && e.status < 500)) throw e;
+    }
+  }
+}
+
+/** 워크스페이스에 공모 지도 판을 올린다. 늘 새로 로그인하고(셸 세션 재사용 안 함) 끝에 로그아웃한다. */
+async function 워크스페이스올리기(자료, { 지금 = new Date(), 연결 = (o) => require('./작업실예약.js').connect(o) } = {}) {
+  const body = 워크스페이스판(자료, 지금);
+  let ws, 결과, 본문오류;
+  try {
+    ws = await 연결({ session: null });
+    const 답 = await ws.post('/api/collected/contest-map', body);
+    결과 = { ok: true, topPicks: body.topPicks.length, board: body.board.length, open: body.open.length, ...(답 && typeof 답 === 'object' && 'changed' in 답 && { changed: !!답.changed }) };
+    return 결과;
+  } catch (e) {
+    본문오류 = e;
+    throw e;
+  } finally {
+    if (ws) {
+      try { await 워크스페이스로그아웃(ws); } catch {
+        if (본문오류) 본문오류.로그아웃확인 = false;
+        else if (결과) 결과.로그아웃확인 = false;
+      }
+    }
+  }
+}
+
+function 원자쓰기(파일, 글) {
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 준비파일 = 파일 + '.' + randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(준비파일, 글, { encoding: 'utf8', flag: 'wx' });
+    fs.renameSync(준비파일, 파일);
+  } finally {
+    fs.rmSync(준비파일, { force: true });
+  }
 }
 
 const 안전 = (s) => String(s).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
@@ -374,6 +588,15 @@ section.open h2 { margin: 0; font-size: clamp(28px, 4vw, 44px); font-weight: 800
 .row .name a:hover { border-bottom-color: currentColor; }
 .row .note { font-size: 13px; color: var(--ink3); }
 .row > :not(.dday), .prep .item > :not(.dday) { grid-column: 2; }
+.picks { display: grid; gap: 14px; }
+.picks h2 { margin: 0; font-size: clamp(24px, 3vw, 34px); font-weight: 800; letter-spacing: -.04em; line-height: 1.05; }
+.pick-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line2); border-radius: 12px; background: var(--panel); }
+.pick { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; padding: 12px 16px; border-top: 1px solid var(--line); align-items: baseline; }
+.pick:first-child { border-top: 0; }
+.pick .dday { font-size: 18px; }
+.pick .name a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--line2); }
+.pick .note { grid-column: 2 / -1; font-size: 13px; color: var(--ink3); }
+.pick .score { font-family: var(--f-mono); font-size: 13px; color: var(--ink2); }
 .foot { font-size: 13px; color: var(--ink3); border-top: 1px solid var(--line2); padding-top: 12px; display: grid; gap: 4px; }
 @media (max-width: 1100px) { .board { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 720px) {
@@ -397,6 +620,10 @@ section.open h2 { margin: 0; font-size: clamp(28px, 4vw, 44px); font-weight: 800
     </div>
   </header>
   <div class="board" id="board"></div>
+  <section class="picks" aria-labelledby="picks-title">
+    <div class="open-head"><div><span class="label">Top picks · AI video &amp; SHIFT</span><h2 id="picks-title">지금 할 만한 공모 추천</h2></div></div>
+    <ol class="pick-list" id="picks"></ol>
+  </section>
   <section class="open" aria-labelledby="open-title">
     <div class="open-head">
       <div><span class="label">Open calls · AI video &amp; SHIFT</span><h2 id="open-title">낼 수 있는 공모</h2></div>
@@ -579,6 +806,9 @@ function 열린판() {
     if (g.확인전화) t.append(el('span', 'tag', '확인 전화'));
     if (g.작품수상한) t.append(el('span', 'tag kind', '1인 ' + g.작품수상한 + '작품'));
     if (g.상금합계만원) t.append(el('span', 'tag kind', '총상금 ' + g.상금합계만원.toLocaleString('ko-KR') + '만 원'));
+    if (g.유료툴필수) { const b = el('span', 'tag warn', '유료 결제 필수'); b.title = g.유료툴quote || '참가비나 지정 유료 도구 결제가 필요하다'; t.append(b); }
+    if (g.수상편수) t.append(el('span', 'tag kind', '수상 ' + g.수상편수 + '편'));
+    if (g.참가보상) t.append(el('span', 'tag kind', '참가 전원 보상'));
     r.append(t);
     if (o.근거) r.append(el('div', 'note', o.근거));
     if (o.추천) r.append(el('div', 'note', '추천 점수 ' + o.추천.점수 + ': ' + o.추천.까닭.join(' · ')));
@@ -590,6 +820,22 @@ function 열린판() {
   document.getElementById('o-rec').setAttribute('aria-pressed', String(열린보기 === 'rec'));
 }
 
+function 추천판() {
+  const box = document.getElementById('picks'); box.textContent = '';
+  const xs = 자료.추천목록 || [];
+  if (!xs.length) { box.append(el('li', 'empty', '지금 추천할 AI 영상 · SHIFT 공모가 없습니다.')); return; }
+  for (const o of xs) {
+    const li = el('li', 'pick');
+    const n = o.마감 ? 남은날(o.마감) : null;
+    li.append(el('div', 'dday' + (n != null && n <= 3 ? ' hot' : ''), o.마감 ? 디데이(o.마감) : '미정'));
+    const nm = el('div', 'name');
+    if (o.주소) { const a = el('a', '', o.이름); a.href = o.주소; a.target = '_blank'; a.rel = 'noopener'; a.title = o.전체이름 || o.이름; nm.append(a); } else nm.textContent = o.이름;
+    li.append(nm, el('span', 'score', o.점수 + '점'));
+    li.append(el('div', 'note', o.요약한줄 + (o.자격 && o.자격 !== '됨' ? ' · 자격 확인 필요' : '')));
+    box.append(li);
+  }
+}
+
 function 저장() { try { localStorage.setItem('공모지도-보기', 보기); localStorage.setItem('공모지도-열린', 열린보기); } catch (e) {} }
 document.getElementById('f-all').onclick = () => { 보기 = 'all'; 저장(); 판(); };
 document.getElementById('f-ai').onclick = () => { 보기 = 'ai'; 저장(); 판(); };
@@ -598,7 +844,7 @@ document.getElementById('o-shift').onclick = () => { 열린보기 = 'shift'; 저
 document.getElementById('o-all').onclick = () => { 열린보기 = 'all'; 저장(); 열린판(); };
 document.getElementById('o-rec').onclick = () => { 열린보기 = 'rec'; 저장(); 열린판(); };
 document.getElementById('asof').textContent = '장부 기준 ' + 자료.기준 + ' KST';
-판(); 열린판();
+판(); 추천판(); 열린판();
 </script>
 `;
 }
@@ -611,7 +857,7 @@ function 읽기(폴더) {
   return { 현황, 통합: 그록.합치기(통합, includeReviews(폴더, 그록.보고서읽기(폴더))), 설정, 자격판정: 자격.판정읽기(폴더) };
 }
 
-async function main(argv) {
+async function main(argv, 선택 = {}) {
   function 값(옵션) {
     if (!argv.includes(옵션)) return '';
     const value = argv[argv.indexOf(옵션) + 1];
@@ -631,28 +877,62 @@ async function main(argv) {
     if (문제.length) { console.log(`빠진 칸 ${문제.length}곳:`); for (const p of 문제) console.log('  - ' + p); return 1; }
     console.log('빠진 칸 없음'); return 0;
   }
-  const 자료 = 자료만들기(현황, 통합, new Date(), 자격판정);
-  let 폰트 = '';
-  try { 폰트 = require('./lib/브랜드폰트.js').블록(); } catch (e) { console.log('브랜드 폰트를 못 심었다(대체 서체로 보인다): ' + e.message); }
+  const 지금 = new Date();
+  const 자료 = 자료만들기(현황, 통합, 지금, 자격판정);
+  const 워크스페이스만 = argv.includes('--워크스페이스만');
   const 파일 = path.resolve(값('--출력') || path.join(출력폴더, '공모지도.html'));
-  fs.mkdirSync(path.dirname(파일), { recursive: true });
-  const 준비파일 = 파일 + '.' + randomUUID() + '.tmp';
-  try {
-    fs.writeFileSync(준비파일, 페이지(자료, 폰트), { encoding: 'utf8', flag: 'wx' });
-    fs.renameSync(준비파일, 파일);
-  } finally {
-    fs.rmSync(준비파일, { force: true });
+  const json출력 = 값('--json출력');
+  const json대상 = json출력 ? path.resolve(json출력) : '';
+  // 보관함 장부 · 설정 파일 덮어쓰기 방지(12-08 GA2 · r2 GA5): 어떤 출력도 쓰기 전에 먼저 검사한다.
+  const 보호파일들 = ['신청현황.json', '통합목록.json', '자격판정.json', '신청자조건.json', '공모지도.json'];
+  const 같음 = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  const 실경로 = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+  const 출력검사 = (옵션명, 경로) => {
+    for (const 이름 of 보호파일들) {
+      const 보호 = path.resolve(보관함, 이름);
+      if (같음(경로, 보호) || 같음(실경로(경로), 실경로(보호))) {
+        throw Error(`${옵션명} 경로가 보관함의 ${이름} 파일과 같습니다. 다른 파일 이름을 지정해 주세요.`);
+      }
+    }
+  };
+  if (!워크스페이스만) 출력검사('--출력', 파일);
+  if (json대상) 출력검사('--json출력', json대상);
+  if (!워크스페이스만 && json대상 && (같음(파일, json대상) || 같음(실경로(파일), 실경로(json대상)))) {
+    throw Error('--출력 경로와 --json출력 경로가 같습니다. 서로 다른 파일 이름을 지정해 주세요.');
   }
+  if (!워크스페이스만) {
+    let 폰트 = '';
+    try { 폰트 = require('./lib/브랜드폰트.js').블록(); } catch (e) { console.log('브랜드 폰트를 못 심었다(대체 서체로 보인다): ' + e.message); }
+    원자쓰기(파일, 페이지(자료, 폰트));
+  }
+  if (json대상) 원자쓰기(json대상, JSON.stringify(워크스페이스판(자료, 지금)));
   const 셈 = (s) => 자료.진행.filter((o) => o.단계 === s).length;
-  console.log(`만들었다: ${파일}`);
+  if (!워크스페이스만) console.log(`만들었다: ${파일}`);
   console.log(`  준비 중 ${셈('준비 중')} · 결과 기다림 ${셈('결과 기다림')} · 선정 ${셈('선정')} · 안 됨 ${셈('안 됨')} · 접음 ${셈('접음')} · 열린 공모 ${자료.열린.length}(AI 영상 ${자료.열린.filter((o) => o.값 === 'AI 영상').length} · SHIFT ${자료.열린.filter((o) => o.값 === 'SHIFT · AI').length})`);
   if (문제.length) { console.log(`  빠진 칸 ${문제.length}곳(지도에는 그대로 실었다):`); for (const p of 문제) console.log('    - ' + p); }
-  if (설정.artifact_url) console.log(`올리기: Artifact 도구로 이 파일을 url ${설정.artifact_url} 에 publish 한다(처음 보는 세션은 action "read"로 한 번 읽은 뒤).`);
-  else console.log('올리기: 아직 올린 주소가 없다. 처음 올린 뒤 그 주소를 지원사업 폴더의 공모지도.json {"artifact_url": "…"}에 적는다.');
+  if (!워크스페이스만) {
+    if (설정.artifact_url) console.log(`올리기: Artifact 도구로 이 파일을 url ${설정.artifact_url} 에 publish 한다(처음 보는 세션은 action "read"로 한 번 읽은 뒤).`);
+    else console.log('올리기: 아직 올린 주소가 없다. 처음 올린 뒤 그 주소를 지원사업 폴더의 공모지도.json {"artifact_url": "…"}에 적는다.');
+  }
+  // 워크스페이스 올리기(12-08): --워크스페이스올리기 · --워크스페이스만은 실패하면 1, --워크스페이스선택은 올리기만 실패하면 경고하고 HTML 성공(0)을 지킨다.
+  const 꼭올림 = argv.includes('--워크스페이스올리기') || 워크스페이스만, 골라올림 = argv.includes('--워크스페이스선택');
+  if (꼭올림 || 골라올림) {
+    try {
+      const r = await (선택.워크스페이스올리기 || 워크스페이스올리기)(자료, { 지금 });
+      console.log(JSON.stringify({ workspaceUpload: r }));
+      if (r?.로그아웃확인 === false) console.log('경고: 워크스페이스 세션 로그아웃을 확인하지 못했다.');
+    } catch (e) {
+      const error = 판글(e?.message || e, 300);
+      if (꼭올림) { console.error('워크스페이스 올리기 실패: ' + error); return 1; }
+      console.log('경고: 워크스페이스 올리기 실패(HTML은 만들었다): ' + error);
+      console.log(JSON.stringify({ workspaceUpload: { ok: false, error } }));
+    }
+  }
   return 0;
 }
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; })
   .catch((error) => { console.error(error.message); process.exitCode = 1; });
 
-module.exports = { 단계들, 오늘, 짧은이름, 공고마감, 공고주소, 카드, 검사, SHIFT공모인가, 열린영상, 중복합치기, 제목열쇠, 추천점수, 자료만들기, 페이지, 읽기, 기본보관함 };
+module.exports = { 단계들, 오늘, 짧은이름, 공고마감, 공고주소, 카드, 검사, SHIFT공모인가, 열린영상, 중복합치기, 제목열쇠, 추천점수, 추천요약, 자료만들기, 페이지, 읽기, 기본보관함,
+  워크스페이스판, 워크스페이스올리기, main };

@@ -974,7 +974,7 @@ test('muse 상태 문서: lanes.muse는 다른 줄과 같은 꼴이고 quotas.mu
   assert.deepEqual(상태문서(p.뿌리, { 목록: p.목록, now: p.지금() }).quotas.muse, { windowUsedPct: null, weeklyUsedPct: null, at: s.quota.at });
 });
 
-test('선별: muse 줄이 쓴 편지도 다른 줄처럼 집어 원문을 raw/<날>/muse에 보관하고, 카드의 찾은 쪽은 muse, 판에는 「Muse」로 싣는다(contest-muse는 export가 none이라 내보내지 않는다)', async (t) => {
+test('선별: muse 줄이 쓴 편지도 다른 줄처럼 집어 원문을 raw/<날>/muse에 보관하고, 카드의 찾은 쪽은 muse, 판에는 「Muse」로 싣는다(contest-muse는 contest-report로 PC 공모 지도에 내보낸다)', async (t) => {
   const { 선별돌리기 } = await 부르기('lib/선별.mjs');
   const p = await 판(t);
   p.계정('muse1');
@@ -992,5 +992,5 @@ test('선별: muse 줄이 쓴 편지도 다른 줄처럼 집어 원문을 raw/<�
   assert.deepEqual(rows.map((row) => row.foundBy), [['Muse']]);
   assert.deepEqual(워크.collectedRow(rows[0], 0).foundBy, ['Muse'], '워크스페이스 줄 검사를 통과한다');
   const 내보낸 = fs.existsSync(path.join(p.뿌리, 'exports')) ? fs.readdirSync(path.join(p.뿌리, 'exports'), { recursive: true }) : [];
-  assert.deepEqual(내보낸.filter((n) => /\.(json|md)$/.test(String(n))), [], 'contest-muse는 export가 none이라 PC로 내보내지 않는다');
+  assert.deepEqual(내보낸.map((n) => String(n).replace(/\\/g, '/')).filter((n) => /\.(json|md)$/.test(n)), ['contest/report-20261203-1330-server-muse.json'], 'contest-muse는 contest-report로 PC 공모 지도에 내보낸다');
 });

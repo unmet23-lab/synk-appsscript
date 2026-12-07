@@ -144,6 +144,8 @@ function 급한공고(열린, 상태, 지금) {
   const out = [];
   for (const o of 열린 || []) {
     if (o.값 !== 'AI 영상' && o.값 !== 'SHIFT · AI') continue;
+    // 참가비 · 지정 유료 도구 결제가 필수인 공고는 자동 마감 임박 알림에서 뺀다(12-08). 지도에는 「유료 결제 필수」로 남는다.
+    if (o.공고조건?.유료툴필수 === true) continue;
     const 끝 = 열린마감시각(o);
     if (!Number.isFinite(끝)) continue;
     const 남은 = (끝 - +지금) / 36e5;
@@ -155,6 +157,7 @@ function 급한공고(열린, 상태, 지금) {
     out.push({
       id: o.id, 갈래: o.값, 이름: o.전체이름 || o.이름, 마감: o.마감, 마감시각: new Date(끝).toISOString(), 남은시간: Math.round(남은 * 10) / 10, 단계,
       자격: o.자격 || '확인 전', 주소: o.주소 || '', 상금만원: g.상금합계만원 || null, 작품수: g.작품수상한 || null, 현장참석: !!g.현장참석,
+      수상편수: g.수상편수 || null, 참가보상: !!g.참가보상,
       // 「조건부 허용」에는 AI 그림 · 영상을 막고 소리만 허용하거나, 글쓰기에서 AI 대필을 금지하고 직접 작성만 허용하는 공고가 포함된다.
       AI조건부: o.AI허용 === '조건부 허용',
     });
@@ -180,7 +183,8 @@ function 급한글(목록, 지도주소 = '') {
     : `맡은 세션 없이 마감이 다가온 AI 영상 공모가 ${목록.length}건 있습니다. 낼지 정해 주세요.`;
   const 줄 = [머리];
   for (const x of 목록.slice(0, 12)) {
-    const 덧 = [x.갈래 === 'SHIFT · AI' && 'SHIFT', x.상금만원 && `총상금 ${x.상금만원.toLocaleString('ko-KR')}만 원`, x.작품수 && `1인 ${x.작품수}작품`, x.현장참석 && '현장 참석',
+    const 덧 = [x.갈래 === 'SHIFT · AI' && 'SHIFT', x.상금만원 && `총상금 ${x.상금만원.toLocaleString('ko-KR')}만 원`, x.작품수 && `1인 ${x.작품수}작품`,
+      x.수상편수 && '수상 ' + x.수상편수 + '편', x.참가보상 && '참가 전원 보상', x.현장참석 && '현장 참석',
       x.AI조건부 && 'AI는 조건부 허용이라 조건 확인 필요', x.자격 !== '됨' && '자격 확인 필요'].filter(Boolean);
     줄.push('', `• ${한국때(x.마감시각)} 마감 · ${남은글(x.남은시간)}`, `  ${x.이름}${덧.length ? ` (${덧.join(', ')})` : ''}`);
     if (x.주소) 줄.push(`  ${x.주소}`);
@@ -360,8 +364,12 @@ function 적기(상태, 고침, 키, 칸) {
   고침.push([키, 칸]);
 }
 
-function 급한공고보내기(보관함, 상태, 지금, 고침) {
-  const { 열린, 지도주소 } = 열린목록(보관함, 지금);
+// 공모 지도 artifact 주소가 없을 때 --알림회차가 넘기는 기본 주소(12-08, 서버 contest-map이 워크스페이스에 올린다).
+const 기본지도주소 = 'https://workspace.synk.im';
+
+function 급한공고보내기(보관함, 상태, 지금, 고침, 빈주소 = '') {
+  const 목록 = 열린목록(보관함, 지금);
+  const 열린 = 목록.열린, 지도주소 = 목록.지도주소 || 빈주소;
   const 낼것 = 급한공고(열린, 상태, 지금);
   if (!낼것.length) return { 보냄: 0 };
   const 결과 = 보내기(급한글(낼것, 지도주소));
@@ -491,7 +499,7 @@ function main(argv) {
   if (argv.includes('--알림회차')) {
     const 고침 = [];
     let 급;
-    try { 급 = 급한공고보내기(보관함, 상태, 지금, 고침); } catch (e) { 급 = { 보냄: 0, 오류: String(e.message || e).slice(0, 300) }; }
+    try { 급 = 급한공고보내기(보관함, 상태, 지금, 고침, 기본지도주소); } catch (e) { 급 = { 보냄: 0, 오류: String(e.message || e).slice(0, 300) }; }
     const 접 = 접수여유보내기(볼, 상태, 지금, 고침, false, 보관함);
     상태반영(상태경로, 고침);
     console.log(JSON.stringify({ 지금: 지금.toISOString(), 급한공고: 급, 접수여유: 접 }));
@@ -529,4 +537,4 @@ if (require.main === module) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exitCode = 1; }
 }
 
-module.exports = { 마감시각, 볼것, 판정, 문턱분, 급한공고, 급한글, 열린마감시각, 접수여유, 세션글대기, 접수글, 접수세션글, 예약명령, 예약이름, main };
+module.exports = { 기본지도주소, 마감시각, 볼것, 판정, 문턱분, 급한공고, 급한글, 열린마감시각, 접수여유, 세션글대기, 접수글, 접수세션글, 예약명령, 예약이름, main };

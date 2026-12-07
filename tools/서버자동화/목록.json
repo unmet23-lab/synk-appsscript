@@ -11,6 +11,7 @@
     "contest-alert": { "title": "급한 공고 · 접수 여유 텔레그램", "tool": "tools/공모멈춤감시.js --알림회차" },
     "contest-elig": { "title": "공모 응모 자격 확인(카본)", "tool": "tools/공모자격.js --분 35" },
     "contest-map": { "title": "공모 지도 HTML", "tool": "tools/공모지도.js --출력 <html>" },
+    "contest-map-upload": { "title": "공모 지도 워크스페이스 올리기", "tool": "tools/공모지도.js --워크스페이스만" },
     "opensource": { "title": "허깅페이스 · GitHub 오픈소스 조사(조사와 올리기를 다른 사용자로)", "tool": "tools/수집/오픈소스조사.js 모으기 · 조사 carbon · 보고 · 올리기" },
     "demand-scan": { "title": "수요 스캔 원천(유튜브 · 틱톡 · 뜨는 원본, 로그인 없음)", "tool": "tools/수요스캔/스캔.js 전부 --누적안씀 --기획인계 · tools/수요스캔/뜨는원본.js" },
     "tool-trends": { "title": "AI 도구 인기(공개 GitHub · 허깅페이스)", "tool": "tools/수요스캔/도구인기.js" },
@@ -77,6 +78,12 @@
       "user": "synk-ops", "kst": "09:30 · 15:30 · 21:00", "calendarUtc": ["*-*-* 00:30:00", "*-*-* 06:30:00", "*-*-* 12:00:00"],
       "credentials": [], "timeoutMin": 10, "maxAgeHours": 36,
       "exports": ["contest/공모지도.html", "contest/자격판정.json"], "replaces": ["SYNK 공모 지도"]
+    },
+    {
+      "id": "contest-map-upload", "unit": "synk-ops-contest-map-upload", "job": "contest-map-upload", "mode": null,
+      "user": "synk-ops", "kst": "09:35 · 15:35 · 21:05", "calendarUtc": ["*-*-* 00:35:00", "*-*-* 06:35:00", "*-*-* 12:05:00"],
+      "credentials": ["workspace.json"], "timeoutMin": 10, "maxAgeHours": 36,
+      "exports": [], "replaces": []
     },
     {
       "id": "opensource-collect", "unit": "synk-ops-opensource-collect", "job": "opensource", "mode": "수집",

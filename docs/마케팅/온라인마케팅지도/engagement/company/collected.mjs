@@ -8,7 +8,7 @@ import {createHash,timingSafeEqual} from 'node:crypto';
 import {lstatSync,openSync,fstatSync,readSync,closeSync,constants as FS} from 'node:fs';
 import {join,resolve} from 'node:path';
 
-export const COLLECTED_KINDS=Object.freeze({snapshot:'collectedItems',decision:'collectedDecisions',status:'collectedStatus'});
+export const COLLECTED_KINDS=Object.freeze({snapshot:'collectedItems',decision:'collectedDecisions',status:'collectedStatus',contestMap:'collectedContestMap'});
 // 칸 여섯(2판). 수집 서버는 contest · content · info · benchmark, PC는 design · opensource를 올린다(설계 6-8 「한 칸은 한 곳만 올린다」).
 export const COLLECTED_SECTIONS=Object.freeze(['contest','content','info','benchmark','design','opensource']);
 export const COLLECTED_LABELS=Object.freeze({contest:'공모전과 지원사업',content:'콘텐츠 소재',info:'정보',benchmark:'벤치마킹',design:'디자인 참고',opensource:'오픈소스와 도구'});
@@ -209,6 +209,82 @@ export function collectedStatusDoc(raw){
   });
   return {version:1,generatedAt:instantIso(raw.generatedAt,'generatedAt'),lanes,jobs,quotas,
     screen:{pendingJudge:count(screen.pendingJudge,'screen.pendingJudge'),lastRunAt:nullable(screen.lastRunAt,value=>instantIso(value,'screen.lastRunAt'))},outbox,alerts};
+}
+
+// 공모 지도(2026-12-07): 자동화 서버가 하루 세 번 올리는 「지금 할 만한 공모 추천 · 진행 현황 · 낼 수 있는 공모」 한 판.
+// 판은 하나(id 'latest')만 두고 통째로 바꾼다. 모르는 열쇠는 받지 않고, 링크는 http · https만, 글은 한 줄 · 길이 한도를 지킨다.
+export const COLLECTED_MAP_KEYS=Object.freeze(['version','generatedAt','asOf','today','summary','topPicks','board','open']);
+export const COLLECTED_MAP_SUMMARY=Object.freeze(['prep','wait','win','end','overdue','open','aiVideo','shift','recommended']);
+export const COLLECTED_MAP_PICK_TRACKS=Object.freeze(['AI 영상','SHIFT · AI']);
+export const COLLECTED_MAP_TRACKS=Object.freeze(['AI 영상','SHIFT · AI','영상','기타 공모']);
+export const COLLECTED_MAP_STAGES=Object.freeze(['준비 중','결과 기다림','선정','안 됨','접음']);
+export const COLLECTED_MAP_ELIGIBILITY=Object.freeze(['됨','확인 필요','확인 전']);
+export const COLLECTED_MAP_LIMITS=Object.freeze({topPicks:10,board:300,open:500,reasons:12,reason:80,foundBy:6,finder:24,summaryCount:100000,
+  prizeManwon:10000000,awardCount:100000,entryLimit:1000});
+const MAP_PICK_KEYS=['id','name','fullName','track','deadline','deadlineText','url','score','reasons','summary','prizeManwon','awardCount','participationReward','eligibility','urgent'];
+const MAP_BOARD_KEYS=['id','name','fullName','stage','kind','aiVideo','deadline','owner','result','next'];
+const MAP_OPEN_KEYS=['id','name','fullName','track','deadline','deadlineText','url','unverified','eligibility','foundBy','score','recommended','urgent','reasons','basis',
+  'paidToolRequired','onsiteRequired','prizeManwon','awardCount','participationReward','entryLimit'];
+const MAP_OPEN_OPTIONAL=['deadlineChanged','paidToolQuote'];
+const flag=(value,field)=>{if(typeof value!=='boolean')invalid(field);return value;};
+const oneOf=(value,list,field)=>{if(!list.includes(value))invalid(field);return value;};
+const dayOrEmpty=(value,field)=>value===''?'':day(value,field);
+// 진행 판의 마감: 빈 글, 날짜, 날짜와 시:분(T 또는 빈칸으로 잇는다)
+function boardDeadline(value,field){
+  if(value==='')return '';
+  line(value,16,field);
+  const m=/^(\d{4}-\d\d-\d\d)(?:[T ]([01]\d|2[0-3]):[0-5]\d)?$/.exec(value);
+  if(!m||!realDay(m[1]))invalid(field);
+  return value;
+}
+function mapList(value,max,field){if(!Array.isArray(value)||value.length>max)invalid(field);return value;}
+const mapReasons=(value,field)=>mapList(value,COLLECTED_MAP_LIMITS.reasons,field).map((reason,i)=>line(reason,COLLECTED_MAP_LIMITS.reason,`${field}[${i}]`));
+const mapNote=(value,field)=>nullable(value,raw=>{exactKeys(raw,['date','text'],['date','text'],field);return {date:dayOrEmpty(raw.date,field+'.date'),text:line(raw.text,200,field+'.text')};});
+const mapPrize=(value,field)=>nullable(value,raw=>count(raw,field,{max:COLLECTED_MAP_LIMITS.prizeManwon}));
+const mapAwards=(value,field)=>nullable(value,raw=>count(raw,field,{min:1,max:COLLECTED_MAP_LIMITS.awardCount}));
+function uniqueIds(items,field){const seen=new Set();for(const item of items){if(seen.has(item.id))invalid(field+'.id');seen.add(item.id);}}
+// 공모 지도 판 검사(순수 함수). now는 앞선 시각 한도를 재는 지금(밀리초)이다. 돌려주는 것은 정리한 판이다(generatedAt은 UTC Z).
+export function contestMapDoc(raw,{now=Date.now()}={}){
+  exactKeys(raw,COLLECTED_MAP_KEYS,COLLECTED_MAP_KEYS,'body');
+  if(raw.version!==1)invalid('version');
+  const generated=isoTime(raw.generatedAt,'generatedAt');
+  if(generated>now+COLLECTED_LIMITS.futureSkewMs)invalid('generatedAt');
+  const asOf=name(raw.asOf,40,'asOf');
+  const today=day(raw.today,'today');
+  exactKeys(raw.summary,COLLECTED_MAP_SUMMARY,COLLECTED_MAP_SUMMARY,'summary');
+  const summary=Object.fromEntries(COLLECTED_MAP_SUMMARY.map(key=>[key,count(raw.summary[key],'summary.'+key,{max:COLLECTED_MAP_LIMITS.summaryCount})]));
+  const topPicks=mapList(raw.topPicks,COLLECTED_MAP_LIMITS.topPicks,'topPicks').map((pick,i)=>{
+    const at=`topPicks[${i}]`;exactKeys(pick,MAP_PICK_KEYS,MAP_PICK_KEYS,at);
+    return {id:itemId(pick.id,at+'.id'),name:name(pick.name,200,at+'.name'),fullName:line(pick.fullName,240,at+'.fullName'),track:oneOf(pick.track,COLLECTED_MAP_PICK_TRACKS,at+'.track'),
+      deadline:dayOrEmpty(pick.deadline,at+'.deadline'),deadlineText:line(pick.deadlineText,60,at+'.deadlineText'),url:collectedLink(pick.url,at+'.url'),
+      score:count(pick.score,at+'.score',{max:100}),reasons:mapReasons(pick.reasons,at+'.reasons'),summary:line(pick.summary,240,at+'.summary'),
+      prizeManwon:mapPrize(pick.prizeManwon,at+'.prizeManwon'),awardCount:mapAwards(pick.awardCount,at+'.awardCount'),
+      participationReward:flag(pick.participationReward,at+'.participationReward'),eligibility:line(pick.eligibility,20,at+'.eligibility'),urgent:flag(pick.urgent,at+'.urgent')};
+  });
+  const board=mapList(raw.board,COLLECTED_MAP_LIMITS.board,'board').map((item,i)=>{
+    const at=`board[${i}]`;exactKeys(item,MAP_BOARD_KEYS,MAP_BOARD_KEYS,at);
+    return {id:itemId(item.id,at+'.id'),name:name(item.name,200,at+'.name'),fullName:line(item.fullName,240,at+'.fullName'),stage:oneOf(item.stage,COLLECTED_MAP_STAGES,at+'.stage'),
+      kind:line(item.kind,40,at+'.kind'),aiVideo:flag(item.aiVideo,at+'.aiVideo'),deadline:boardDeadline(item.deadline,at+'.deadline'),owner:line(item.owner,120,at+'.owner'),
+      result:mapNote(item.result,at+'.result'),next:mapNote(item.next,at+'.next')};
+  });
+  uniqueIds(board,'board');
+  const open=mapList(raw.open,COLLECTED_MAP_LIMITS.open,'open').map((item,i)=>{
+    const at=`open[${i}]`;exactKeys(item,[...MAP_OPEN_KEYS,...MAP_OPEN_OPTIONAL],MAP_OPEN_KEYS,at);
+    const out={id:itemId(item.id,at+'.id'),name:name(item.name,200,at+'.name'),fullName:line(item.fullName,240,at+'.fullName'),track:oneOf(item.track,COLLECTED_MAP_TRACKS,at+'.track'),
+      deadline:dayOrEmpty(item.deadline,at+'.deadline'),deadlineText:line(item.deadlineText,60,at+'.deadlineText'),url:collectedLink(item.url,at+'.url'),
+      unverified:flag(item.unverified,at+'.unverified'),eligibility:oneOf(item.eligibility,COLLECTED_MAP_ELIGIBILITY,at+'.eligibility'),
+      foundBy:mapList(item.foundBy,COLLECTED_MAP_LIMITS.foundBy,at+'.foundBy').map((who,j)=>line(who,COLLECTED_MAP_LIMITS.finder,`${at}.foundBy[${j}]`)),
+      score:count(item.score,at+'.score',{max:100}),recommended:flag(item.recommended,at+'.recommended'),urgent:flag(item.urgent,at+'.urgent'),
+      reasons:mapReasons(item.reasons,at+'.reasons'),basis:text(item.basis,600,at+'.basis'),
+      paidToolRequired:flag(item.paidToolRequired,at+'.paidToolRequired'),onsiteRequired:flag(item.onsiteRequired,at+'.onsiteRequired'),
+      prizeManwon:mapPrize(item.prizeManwon,at+'.prizeManwon'),awardCount:mapAwards(item.awardCount,at+'.awardCount'),
+      participationReward:flag(item.participationReward,at+'.participationReward'),entryLimit:nullable(item.entryLimit,value=>count(value,at+'.entryLimit',{min:1,max:COLLECTED_MAP_LIMITS.entryLimit}))};
+    if(Object.hasOwn(item,'deadlineChanged'))out.deadlineChanged=line(item.deadlineChanged,120,at+'.deadlineChanged');
+    if(Object.hasOwn(item,'paidToolQuote'))out.paidToolQuote=line(item.paidToolQuote,240,at+'.paidToolQuote');
+    return out;
+  });
+  uniqueIds(open,'open');
+  return {version:1,generatedAt:new Date(generated).toISOString(),asOf,today,summary,topPicks,board,open};
 }
 
 // 수집 서버 올리기 토큰 설정. 토큰 원문은 서버에 두지 않고 sha256(64자리 hex)만 둔다. 해시가 없거나 꼴이 틀리면 토큰 길 셋이 모두 꺼진다(404).
@@ -483,6 +559,32 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
     return {stored:true,receivedAt};
   }
 
+  // 공모 지도(관리자 세션 길). 읽기는 저장된 판 그대로, 올리기는 판을 올리는 자동화 연결(pushers)로 등록한다 — 판 올리기(snapshot)와 같은 세션 가르기.
+  const MAP_ID='latest';
+  function contestMap(user){
+    admin(user);
+    const doc=store.get(COLLECTED_KINDS.contestMap,MAP_ID);
+    if(!doc)return {ready:false,generatedAt:null,receivedAt:null,map:null};
+    return {ready:true,generatedAt:doc.generatedAt,receivedAt:doc.receivedAt,map:doc.map};
+  }
+  function saveContestMap(user,input,ctx){
+    admin(user);
+    const hash=sessionOf(ctx);
+    const map=contestMapDoc(input,{now:nowMs()}),contentHash=hashRows(map),generated=Date.parse(map.generatedAt);
+    return store.transaction(()=>{
+      if(inList(DECIDERS_ID,hash))throw collectedError('판단을 남긴 연결로는 수집 자료를 올릴 수 없어요. 새로 로그인해 올려 주세요.',403,'SYNK_COLLECTED_DECIDER');
+      // 판을 올리는 세션은 자동화 연결이다 — snapshot과 같이 올린 판이 옛 판이라 받지 않아도 등록해 이후 판단 쓰기를 막는다.
+      enrollIn(PUSHERS_ID,ctx,'수집 자료를 올리는 연결이 너무 많이 남아 있어요. 서버 담당에게 알려 주세요.','SYNK_COLLECTED_PUSHERS_FULL');
+      const current=store.get(COLLECTED_KINDS.contestMap,MAP_ID);
+      const storedAt=current?Date.parse(current.generatedAt):-Infinity;
+      // 더 오래된 판, 같은 시각인데 내용이 다른 판은 받지 않는다(storeBoard와 같은 규칙)
+      if(current&&(storedAt>generated||storedAt===generated&&contentHash!==current.contentHash))return {stored:false,changed:false,contentHash:current.contentHash,receivedAt:current.receivedAt};
+      const receivedAt=iso(nowMs()),changed=contentHash!==current?.contentHash;
+      store.put(COLLECTED_KINDS.contestMap,MAP_ID,{version:1,generatedAt:map.generatedAt,receivedAt,receivedBy:user.id,contentHash,map});
+      return {stored:true,changed,contentHash,receivedAt};
+    });
+  }
+
   function badgeCount(user){
     admin(user);
     const bySection=new Map();
@@ -499,5 +601,5 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
     return {undecided};
   }
 
-  return {sections,badgeCount,view,decide,snapshot,pushEnabled,authenticatePush,pushBoard,pushDecisions,pushStatus};
+  return {sections,badgeCount,view,decide,snapshot,contestMap,saveContestMap,pushEnabled,authenticatePush,pushBoard,pushDecisions,pushStatus};
 }

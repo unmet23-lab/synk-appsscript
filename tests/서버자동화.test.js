@@ -685,12 +685,12 @@ test('systemd: 목록.json과 같은 단위 · UTC 시각(KST 주석과 9시간 
   const slice = fs.readFileSync(path.join(dir, 'synk-ops.slice'), 'utf8');
   assert.match(slice, /^MemoryHigh=2G$/m);
   assert.match(slice, /^MemoryMax=3G$/m);
-  assert.equal(목록.units.length, 16);
-  assert.equal(Object.keys(files).length, 33);
+  assert.equal(목록.units.length, 17);
+  assert.equal(Object.keys(files).length, 35);
   const 기대 = {
     'account-metrics': ['00:20', '12:20'], analytics: ['00,03,06,09,12,15,18,21:15'], 'post-perf': ['00,03,06,09,12,15,18,21:34'], 'media-gc': ['02:20'],
     'path-diff': ['18:20', '06:20'], 'path-expiry': ['01:40'], 'contest-alert': ['*:05', '*:35'], 'contest-elig': ['21:15', '03:10', '08:10', '13:10'],
-    'contest-map': ['00:30', '06:30', '12:00'], 'opensource-collect': ['22:35'], 'opensource-upload': ['23:30', '00:00'], health: ['00:05'],
+    'contest-map': ['00:30', '06:30', '12:00'], 'contest-map-upload': ['00:35', '06:35', '12:05'], 'opensource-collect': ['22:35'], 'opensource-upload': ['23:30', '00:00'], health: ['00:05'],
     'demand-scan': ['08:40'], 'tool-trends': ['22:10'], 'site-visits-ai': ['Sun *-*-* 19:15'], 'channel-followers': ['01:34'],
   };
   for (const u of 목록.units) {
@@ -3068,7 +3068,7 @@ test('auto1 실행 channel-followers: 리포 잠금 안에서 서버 줄을 합�
 test('auto1 목록 · 단위: channel-followers는 16번째 단위(KST 10:34 = UTC 01:34, synk-ops, workspace · lab-youtube 자격)이고 쓰기 자리는 리포 · 자기 칸 · sns-health뿐이다', async () => {
   const 목록 = JSON.parse(fs.readFileSync(path.join(OPS, '목록.json'), 'utf8'));
   const u = 목록.units.find((x) => x.id === 'channel-followers');
-  assert.equal(목록.units.length, 16);
+  assert.equal(목록.units.length, 17);
   assert.deepEqual(u, {
     id: 'channel-followers', unit: 'synk-ops-channel-followers', job: 'channel-followers', mode: null, user: 'synk-ops', kst: '10:34', calendarUtc: ['*-*-* 01:34:00'],
     credentials: ['workspace.json', 'lab-youtube.json'], timeoutMin: 25, maxAgeHours: 36,
@@ -3945,4 +3945,40 @@ test('12-07 v2 확인 검수 GC5 · CA6 — 남은일은 PULSE_실사학습.json
   fs.rmSync(path.join(작업본, 상태.쓰기파일), { force: true });
   assert.deepEqual(await 한번(), 두경로);
   assert.equal(받기.실사학습도구변경인가(path.join(d, '없는곳')), false);
+});
+
+test('실행 contest-map · contest-map-upload(12-08 r2 GA4): HTML 생성은 자격 없이 돌고, 워크스페이스 올리기는 별도 유닛이 workspace.json으로 돌린다', async (t) => {
+  const { 실행 } = await imp('tools/서버자동화/lib/작업.mjs');
+  const { p, deps } = await 환경(t, 'cmws');
+  const 부름 = [];
+  const run = async (cmd, args, opts) => {
+    if (path.basename(args[0]) === '공모지도.js') {
+      부름.push({ args: args.slice(1), env: opts.env || {} });
+      const idx = args.indexOf('--출력');
+      if (idx > 0) write(args[idx + 1], '<html></html>');
+    }
+    return { code: 0, out: '', err: '' };
+  };
+  // 1) workspace.json이 없어도 contest-map HTML 생성은 정상 성공한다
+  fs.rmSync(path.join(p.cred, 'workspace.json'));
+  const 지도결과 = await 실행('contest-map', {}, { ...deps, p, run });
+  assert.equal(지도결과.결과.status, 'ok');
+  assert.deepEqual(부름[0].args, ['--보관함', p.contest, '--출력', path.join(p.exports, 'contest', '공모지도.html')]);
+  assert.equal(부름[0].env.SYNK_WORKSPACE_CREDENTIAL_FILE, undefined);
+
+  // 2) contest-map-upload는 workspace.json이 있으면 --워크스페이스만으로 올리고, 없으면 실패한다
+  const 없음 = await 실행('contest-map-upload', {}, { ...deps, p, run });
+  assert.equal(없음.결과.status, 'failed');
+  write(path.join(p.cred, 'workspace.json'), '{}');
+  const 올림결과 = await 실행('contest-map-upload', {}, { ...deps, p, run });
+  assert.equal(올림결과.결과.status, 'ok');
+  assert.deepEqual(부름[1].args, ['--보관함', p.contest, '--워크스페이스만']);
+  assert.equal(부름[1].env.SYNK_WORKSPACE_CREDENTIAL_FILE, path.join(p.cred, 'workspace.json'));
+
+  // 3) systemd 단위 격리: contest-map은 LoadCredential 없음, contest-map-upload는 workspace.json 필수
+  const 목록 = JSON.parse(fs.readFileSync(path.join(OPS, '목록.json'), 'utf8')).units;
+  assert.deepEqual(목록.find((u) => u.id === 'contest-map').credentials, []);
+  assert.deepEqual(목록.find((u) => u.id === 'contest-map-upload').credentials, ['workspace.json']);
+  assert.doesNotMatch(fs.readFileSync(path.join(OPS, 'systemd', 'synk-ops-contest-map.service'), 'utf8'), /^LoadCredential=/m);
+  assert.match(fs.readFileSync(path.join(OPS, 'systemd', 'synk-ops-contest-map-upload.service'), 'utf8'), /^LoadCredential=workspace\.json:\/etc\/synk-ops\/secrets\/workspace\.json$/m);
 });

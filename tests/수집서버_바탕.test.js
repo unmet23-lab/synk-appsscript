@@ -351,3 +351,34 @@ test('요청문 · 조건표: 공모 일 넷은 마감을 새로 지원하는 �
   assert.match(공모조건, /글쓰기 · 수기 · 사례 · 정책 · 아이디어 · 기획서 공모/);
   assert.match(공모조건, /선착순 인원 마감 등으로 조기 종료/);
 });
+
+test('contest-muse(12-08): 공식 게시판 훑기 공모도 contest-report로 PC 공모 지도에 내보내고, info-muse만 워크스페이스에 남긴다', async () => {
+  const { 목록읽기 } = await 부르기('lib/목록.mjs');
+  const 목록 = 목록읽기();
+  const 뮤즈 = 목록.find((j) => j.id === 'contest-muse');
+  assert.equal(뮤즈.export, 'contest-report');
+  assert.match(뮤즈.readers, /PC 공모 지도 갱신 15:30 · 21:00 · 다음 날 09:30\(공식 게시판 훑기 포함\)/);
+  const raw = JSON.parse(fs.readFileSync(path.join(코드, '목록.json'), 'utf8'));
+  assert.doesNotMatch(raw.설명, /contest-muse · info-muse/);
+  assert.match(raw.설명, /info-muse는 워크스페이스에만/);
+});
+
+test('요청문 · 조건표 · 카드검사(12-08): SHIFT 전문 고정 원천과 비용 · 수상 규모 사실, 유료 결제 필수 메모', async () => {
+  const 읽기 = (...p) => fs.readFileSync(path.join(코드, ...p), 'utf8');
+  for (const name of ['contest-gpt.md', 'contest-grok.md', 'contest-muse.md', 'gemini-contest-gemini.md']) {
+    const 글 = 읽기('요청문', name);
+    for (const 원천 of ['dacon.io', 'aifactory.space', 'devpost.com', 'kaggle.com', 'aihub.or.kr', 'event-us.kr', 'data.go.kr', 'k-startup.go.kr', 'nipa.kr', 'nia.or.kr', '과학기술정보통신부', '위비티 · 씽굿 · 올콘']) {
+      assert.ok(글.includes(원천), `${name}: ${원천}`);
+    }
+    assert.match(글, /논문\/리포트 · 기획\/아이디어 · 글쓰기\/에세이 · IT\/SW/, `${name}: 모음 사이트 카테고리`);
+    assert.match(글, /`비용`.*`유료 결제 필수`.*`무료 크레딧 지원`.*`무료`/, `${name}: 비용 사실`);
+    assert.match(글, /`수상 규모`.*총 22편, 750만 원/, `${name}: 수상 규모 사실`);
+  }
+  assert.match(읽기('요청문', 'contest-muse.md'), /20장 안에서 AI 영상 공고와 SHIFT 커리어 공고를 균형/);
+  const 공모조건 = 읽기('조건표', 'contest.md');
+  const 거르지않음 = 공모조건.indexOf('## 거르지 않을 것'), 유료 = 공모조건.indexOf('유료 결제 필수');
+  assert.ok(거르지않음 > 0 && 유료 > 거르지않음, '유료 결제 필수 공고는 거르지 않을 것에 든다');
+  const { 사실이름 } = await 부르기('lib/카드검사.mjs');
+  assert.deepEqual(['참가비', '유료 여부', 'cost', '수상 규모', '시상 규모', '수상편수', '시상 내역', '접수 상태', 'track'].map(사실이름),
+    ['비용', '비용', '비용', '수상 규모', '수상 규모', '수상 규모', '수상 규모', '접수 상태', '트랙']);
+});

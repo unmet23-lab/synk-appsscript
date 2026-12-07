@@ -5,12 +5,17 @@
 // 칸 머리의 「수집 상태」 한 줄은 요약에 실린 수집 서버 소식 문서(summary.status)에서 그 칸 일들의 오늘 회차를 읽는다.
 // 카드의 칸을 다른 이름으로 나눠 보인다: 「가져올 것」(take, 조사관 의견) · 「직접 읽은 값」 또는 「사실과 근거」(facts) · 「README에 적힌 것」(readme).
 // skipping: 「안 씀」을 눌러 까닭을 고르는 중인 카드(까닭을 고르면 판단과 메모를 한 번에 보낸다)
-const collected={userId:null,summary:null,views:{},section:'contest',view:'new',loading:false,queued:false,error:'',busy:new Set(),request:0,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:'',notes:new Set(),drafts:new Map(),skipping:new Set(),stash:new Map()};
+const collected={userId:null,summary:null,views:{},section:'contest',view:'new',loading:false,queued:false,error:'',busy:new Set(),request:0,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:'',notes:new Set(),drafts:new Map(),skipping:new Set(),stash:new Map(),contestMap:null,contestMapLoading:false,contestMapError:'',mapFilter:'rec'};
 const COLLECTED_SECTIONS=[['contest','공모전과 지원사업'],['content','콘텐츠 소재'],['info','정보'],['benchmark','벤치마킹'],['design','디자인 참고'],['opensource','오픈소스와 도구']];
 // PC가 사흘마다 올리는 칸(설계 6-8 「한 칸은 한 곳만 올린다」). 나머지 넷은 수집 서버가 올린다.
 const COLLECTED_PC_SECTIONS=['design','opensource'];
 const COLLECTED_STATUSES=['써 볼 것','써 봄','보류','안 씀'];
 const COLLECTED_VIEWS=[['new','새로 들어옴'],['decided','판단함'],['filtered','걸러짐'],['expired','지남']];
+// 공모전 칸에만 있는 다섯째 보기(2026-12-07): 자동화 서버가 올린 공모 지도. 기본 보기는 그대로 새로 들어옴이다.
+const COLLECTED_MAP_VIEW=['map','공모 지도'];
+const COLLECTED_MAP_FILTERS=[['rec','추천과 임박'],['ai','AI 영상'],['shift','SHIFT · AI'],['all','전체']];
+// 진행 현황 요약 다섯(지도 summary의 열쇠 → 화면 이름)
+const COLLECTED_MAP_PROGRESS=[['prep','준비 중'],['wait','결과 기다림'],['win','선정'],['end','끝남'],['overdue','결과 확인 필요']];
 const COLLECTED_EMPTY={new:'새로 들어온 카드가 없어요.',decided:'아직 판단한 카드가 없어요.',filtered:'걸러진 카드가 없어요.',expired:'마감이 지난 카드가 없어요.'};
 // 「안 씀」의 까닭 단추. 누른 글이 그대로 판단 메모가 되고, 수집 서버가 받아 다음 판정에 쓴다(설계 6-12).
 const COLLECTED_SKIP_REASONS=['자격 안 됨','이 출처 빼기','이 주제 빼기'];
@@ -36,7 +41,7 @@ const COLLECTED_KST_MS=9*3600000;
 function collectedIdentity(){
   const id=state.user?.id||null;
   if(collected.userId===id)return;
-  Object.assign(collected,{userId:id,summary:null,views:{},view:'new',loading:false,queued:false,error:'',request:collected.request+1,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:''});
+  Object.assign(collected,{userId:id,summary:null,views:{},view:'new',contestMap:null,contestMapLoading:false,contestMapError:'',mapFilter:'rec',loading:false,queued:false,error:'',request:collected.request+1,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:''});
   collected.busy=new Set();collected.notes=new Set();collected.drafts=new Map();collected.skipping=new Set();collected.stash=new Map();
 }
 function collectedAllowed(){return Boolean(state.user)&&isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode());}
@@ -74,24 +79,37 @@ async function collectedLoad({quiet=false}={}){
   if(!collectedAllowed())return;
   if(quiet&&typeof synkCompanyReadsWaitForFocus==='function'&&synkCompanyReadsWaitForFocus())return;
   const request=++collected.request,user=collected.userId,section=collected.section,wantView=collectedViewActive(),order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
+  // 공모 지도 보기면 지도도 함께 읽는다. 지도를 못 읽어도 칸 자료는 그대로 보인다(지도 오류는 지도 자리에만).
+  const wantMap=wantView&&collectedMapActive();
   collected.loading=true;collected.triedAt=Date.now();if(!quiet)collected.error='';
+  collected.contestMapLoading=wantMap;
+  if(wantMap&&!quiet)collected.contestMapError='';
   collectedPaint();
+  const applyMap=mapped=>{
+    if(request!==collected.request||user!==collected.userId)return;
+    if(mapped?.map){collected.contestMap=mapped.map;collected.contestMapError='';}
+    else if(mapped?.error&&(!quiet||!collected.contestMap))collected.contestMapError=mapped.error.message||'공모 지도를 불러오지 못했어요.';
+    collected.contestMapLoading=false;collectedPaint();
+  };
+  const mapRead=wantMap?api('/api/collected/contest-map').then(map=>({map}),error=>({error})).then(applyMap):Promise.resolve();
   try{
     const [summary,view]=await Promise.all([api('/api/collected'),wantView?api('/api/collected/'+encodeURIComponent(section)):Promise.resolve(null)]);
     if(request!==collected.request||user!==collected.userId)return;
     collected.summary=summary;if(view){collected.views[section]=view;collectedPruneNotes(section,view);}
     collected.error='';collected.loadedAt=Date.now();collected.badgeOrder=order;collected.readFailed=false;
+    collectedPaint();
   }catch(error){
     if(request!==collected.request||user!==collected.userId)return;
     // 조용한 읽기의 실패는 오류로 굳히지 않는다. 받은 것이 없는 채로 이 화면을 보고 있을 때만 오류를 보인다.
     if(!quiet||!collected.views[section]&&collectedViewActive())collected.error=error.message||'수집 자료를 불러오지 못했어요.';
     else collected.readFailed=true;
-  }finally{
-    if(request===collected.request){
-      collected.loading=false;collectedPaint();
-      // 메뉴 수가 요약만 읽는 사이에 이 화면을 열었으면 칸 자료가 아직 없다 — 기다리지 않고 한 번 더 읽는다(Fable collected-screen F1)
-      if(!wantView&&collectedViewActive()&&!collected.views[collected.section]&&!collected.error&&!collected.queued&&user===collected.userId){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad();});}
-    }
+    collectedPaint();
+  }
+  await mapRead;
+  if(request===collected.request){
+    collected.loading=false;collected.contestMapLoading=false;collectedPaint();
+    // 메뉴 수가 요약만 읽는 사이에 이 화면을 열었으면 칸 자료가 아직 없다 — 기다리지 않고 한 번 더 읽는다(Fable collected-screen F1)
+    if(!wantView&&collectedViewActive()&&!collected.views[collected.section]&&!collected.error&&!collected.queued&&user===collected.userId){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad();});}
   }
 }
 // 판에서 빠진 줄의 메모 칸 · 초안은 지운다 — 닫을 단추가 없는 메모 칸이 주기 읽기를 붙잡지 않게(Fable collected-screen F5)
@@ -376,10 +394,17 @@ function collectedBody(){
   }
   const pc=COLLECTED_PC_SECTIONS.includes(collected.section);
   const runs=collectedRuns(collected.section);
+  if(collectedMapActive()){
+    const rows=view.rows||[],counts=Object.fromEntries(COLLECTED_VIEWS.map(([id])=>[id,rows.filter(row=>collectedViewOf(row)===id).length]));
+    const error=collected.error?`<div class="cl-inline-error" role="alert">${escape(collected.error)}</div>`:'';
+    return `${error}${runs}<div class="cl-toolbar">${collectedViewsBar(counts)}</div>${collectedMapBody()}`;
+  }
   if(!view.ready){
     const when=pc?'PC가 사흘마다 모아 이 칸에 올려요. 첫 판이 오면 여기에 보여요.':'수집 서버가 정해진 때에 모아 이 칸에 올려요. 첫 판이 오면 여기에 보여요.';
     const error=collected.error?`<div class="cl-inline-error" role="alert">${escape(collected.error)}</div>`:'';
-    return `${error}${runs}<div class="cl-state"><p><b>아직 받은 판이 없어요.</b></p><p>${when}</p></div>`;
+    const mapSwitch=collected.section==='contest'?`<div class="cl-toolbar">${collectedViewsBar(null)}</div>`:'';
+    // 칸 판이 아직 없어도 공모 지도는 따로 올라오므로 빈 안내 아래에 지도 단추를 둔다
+    return `${error}${runs}<div class="cl-state"><p><b>아직 받은 판이 없어요.</b></p><p>${when}</p></div>${mapSwitch}`;
   }
   const rows=view.rows||[];
   const counts=Object.fromEntries(COLLECTED_VIEWS.map(([id])=>[id,rows.filter(row=>collectedViewOf(row)===id).length]));
@@ -388,11 +413,124 @@ function collectedBody(){
   const stale=!runs&&pc&&view.receivedAt&&Date.now()-Date.parse(view.receivedAt)>COLLECTED_STALE_MS;
   const error=collected.error?`<div class="cl-inline-error" role="alert">${escape(collected.error)}</div>`:'';
   const note=collected.readFailed?'<p class="cl-stale-note">화면이 자료를 다시 읽지 못하고 있어요. 잠시 뒤 다시 읽을게요.</p>':stale?'<p class="cl-stale-note">나흘 넘게 새 판이 오지 않았어요. PC 수집이 멈췄는지 확인해 주세요.</p>':'';
-  const views=`<div class="segmented cl-views" role="group" aria-label="카드 보기">${COLLECTED_VIEWS.map(([id,label])=>`<button type="button" data-cl-action="view" data-cl-view="${id}" data-cl-key="view:${id}" aria-pressed="${collected.view===id}">${escape(label)}<span class="cl-filter-count">${counts[id]}</span></button>`).join('')}</div>`;
+  const views=collectedViewsBar(counts);
   const list=shown.length?`<div class="cl-list">${shown.map(row=>collectedCard(row,view)).join('')}</div>`:`<p class="cl-empty">${rows.length?COLLECTED_EMPTY[collected.view]:'이번 판에 들어온 카드가 없어요.'}</p>`;
   return `${error}${runs}${note}<div class="cl-toolbar">${views}</div>${list}`;
 }
+// 보기 고르기 줄. 공모전 칸에서만 다섯째 「공모 지도」가 붙는다. counts가 없으면(판이 아직 없음) 지도 단추만.
+function collectedViewsBar(counts){
+  const buttons=counts?COLLECTED_VIEWS.map(([id,label])=>`<button type="button" data-cl-action="view" data-cl-view="${id}" data-cl-key="view:${id}" aria-pressed="${collected.view===id}">${escape(label)}<span class="cl-filter-count">${counts[id]}</span></button>`):[];
+  if(collected.section==='contest')buttons.push(`<button type="button" data-cl-action="view" data-cl-view="${COLLECTED_MAP_VIEW[0]}" data-cl-key="view:${COLLECTED_MAP_VIEW[0]}" aria-pressed="${collected.view===COLLECTED_MAP_VIEW[0]}">${escape(COLLECTED_MAP_VIEW[1])}</button>`);
+  return `<div class="segmented cl-views" role="group" aria-label="카드 보기">${buttons.join('')}</div>`;
+}
+
+// ── 공모 지도(2026-12-07) ──
+function collectedMapActive(){return collected.section==='contest'&&collected.view===COLLECTED_MAP_VIEW[0];}
+function collectedMapNumber(value){const n=Number(value);return Number.isFinite(n)?n.toLocaleString('ko-KR'):'0';}
+function collectedMapBadge(label,tone='',title=''){return `<span class="cl-map-badge${tone?' '+tone:''}"${title?` title="${escape(title)}"`:''}>${escape(label)}</span>`;}
+function collectedMapTrack(track){
+  if(track==='AI 영상')return collectedMapBadge('AI 영상','is-accent');
+  if(track==='SHIFT · AI')return collectedMapBadge('SHIFT · AI','is-accent');
+  if(track==='영상')return collectedMapBadge('AI 확인 필요','is-warn');
+  return collectedMapBadge('기타 공모');
+}
+// 상 · 보상 배지: 수상 N편, 참가 전원 보상, 총상금 N만 원
+function collectedMapRewards(item){
+  const out=[];
+  if(Number.isInteger(item.prizeManwon)&&item.prizeManwon>0)out.push(collectedMapBadge(`총상금 ${collectedMapNumber(item.prizeManwon)}만 원`));
+  if(Number.isInteger(item.awardCount))out.push(collectedMapBadge(`수상 ${collectedMapNumber(item.awardCount)}편`));
+  if(item.participationReward===true)out.push(collectedMapBadge('참가 전원 보상','is-ok'));
+  return out.join('');
+}
+function collectedMapDeadline(item){
+  const text=String(item.deadlineText||'').trim()||(item.deadline?collectedDay(item.deadline)+' 마감':'');
+  return text?`<span class="cl-map-due${item.urgent?' is-soon':''}">${escape(text)}</span>`:'';
+}
+function collectedMapReasons(reasons){
+  const list=(reasons||[]).map(reason=>String(reason||'').trim()).filter(Boolean);
+  return list.length?`<ul class="cl-map-reasons">${list.map(reason=>`<li>${escape(reason)}</li>`).join('')}</ul>`:'';
+}
+function collectedMapTitle(item){
+  const full=String(item.fullName||'').trim(),name=String(item.name||'').trim()||full;
+  return `<span class="cl-map-name"${full&&full!==name?` title="${escape(full)}"`:''}>${escape(name)}</span>`;
+}
+function collectedMapPick(item,rank){
+  const elig=String(item.eligibility||'').trim();
+  const eligBadge=!elig||elig==='됨'?'':elig==='확인 필요'||elig==='확인 전'?collectedMapBadge('자격 확인 필요','is-warn'):collectedMapBadge(elig,'is-muted');
+  const badges=[collectedMapBadge(`추천 ${Number(item.score)||0}`,'is-strong'),item.urgent?collectedMapBadge('마감 임박','is-warn'):'',collectedMapTrack(item.track),
+    eligBadge,collectedMapRewards(item)].join('');
+  const summary=String(item.summary||'').trim();
+  return `<li class="cl-map-pick"><span class="cl-map-rank" aria-hidden="true">${rank}</span><div class="cl-map-main">
+    <p class="cl-map-line">${collectedMapTitle(item)}${collectedMapDeadline(item)}</p>
+    <p class="cl-map-badges">${badges}</p>
+    ${summary?`<p class="cl-map-summary">${escape(summary)}</p>`:''}${collectedMapReasons(item.reasons)}
+  </div><div class="cl-map-open">${collectedLink(item.url,'원문 열기')}</div></li>`;
+}
+function collectedMapIsOpen(item){
+  const left=collectedDaysLeft(item?.deadline);
+  return left===null||left>=0;
+}
+function collectedMapOpenFilter(list,filter=collected.mapFilter){
+  if(filter==='rec')return list.filter(item=>item.recommended===true||item.urgent===true);
+  if(filter==='ai')return list.filter(item=>item.track==='AI 영상');
+  if(filter==='shift')return list.filter(item=>item.track==='SHIFT · AI');
+  return list;
+}
+function collectedMapOpenRow(item){
+  const badges=[item.recommended?collectedMapBadge(`추천 ${Number(item.score)||0}`,'is-strong'):'',item.urgent?collectedMapBadge('마감 임박','is-warn'):'',collectedMapTrack(item.track),
+    item.paidToolRequired?collectedMapBadge('유료 결제 필수','is-danger',item.paidToolQuote||''):'',item.onsiteRequired?collectedMapBadge('현장 참석','is-warn'):'',
+    item.eligibility&&item.eligibility!=='됨'?collectedMapBadge('자격 확인 필요','is-warn'):'',collectedMapRewards(item),item.unverified?collectedMapBadge('원문 확인 전','is-muted'):''].join('');
+  const changed=String(item.deadlineChanged||'').trim();
+  return `<li class="cl-map-row"><div class="cl-map-main">
+    <p class="cl-map-line">${collectedMapTitle(item)}${collectedMapDeadline(item)}</p>
+    <p class="cl-map-badges">${badges}</p>
+    ${changed?`<p class="cl-map-note">${escape(changed)}</p>`:''}${collectedMapReasons(item.reasons)}
+  </div><div class="cl-map-open">${collectedLink(item.url,'원문 열기')}</div></li>`;
+}
+function collectedMapBoardRow(item){
+  const due=String(item.deadline||'').replace('T',' ');
+  const detail=item.next&&(item.next.text||item.next.date)?item.next:item.result&&(item.result.text||item.result.date)?item.result:null;
+  const note=detail?.text||'';
+  const when=detail?.date||'';
+  const meta=[item.kind,item.owner,due?`${collectedDay(due)}${due.length>10?' '+due.slice(11,16):''} 마감`:''].map(part=>String(part||'').trim()).filter(Boolean);
+  return `<li class="cl-map-board-row"><p class="cl-map-line">${collectedMapTitle(item)}${item.aiVideo?collectedMapBadge('AI 영상','is-accent'):''}</p>
+    ${meta.length?`<p class="cl-map-meta">${meta.map(part=>`<span>${escape(part)}</span>`).join('')}</p>`:''}
+    ${note||when?`<p class="cl-map-note">${when?`<span class="cl-map-when">${escape(collectedDay(when))}</span>`:''}${when&&note?' ':''}${escape(note)}</p>`:''}</li>`;
+}
+function collectedMapBody(){
+  const data=collected.contestMap;
+  if(!data){
+    if(collected.contestMapError)return `<div class="cl-state is-error" role="alert"><p>${escape(collected.contestMapError)}</p><button type="button" class="btn small" data-cl-action="refresh" data-cl-key="map-refresh">다시 불러오기</button></div>`;
+    return '<div class="cl-state" role="status"><p>공모 지도를 불러오고 있어요.</p></div>';
+  }
+  const error=collected.contestMapError?`<div class="cl-inline-error" role="alert">${escape(collected.contestMapError)}</div>`:'';
+  if(!data.ready||!data.map)return `${error}<div class="cl-state"><p><b>아직 올라온 공모 지도가 없습니다.</b></p><p>자동화 서버가 하루 세 번 공모 지도를 올리면 여기에 바로 표시됩니다.</p></div>`;
+  const map=data.map,summary=map.summary||{};
+  const picks=(map.topPicks||[]).filter(collectedMapIsOpen).sort((a,b)=>(Number(b.score)||0)-(Number(a.score)||0)).slice(0,5);
+  const asOf=String(map.asOf||'').trim();
+  const pickPart=`<section class="cl-map-section" aria-labelledby="cl-map-picks"><div class="cl-map-head"><h2 id="cl-map-picks">지금 할 만한 공모 추천</h2>${asOf?`<span class="cl-map-asof">${escape(asOf)}</span>`:''}</div>
+    <p class="cl-map-sub">무료 또는 보유 도구로 바로 도전할 수 있는 공고 중 점수가 높은 순으로 추렸습니다.</p>
+    ${picks.length?`<ol class="cl-map-list">${picks.map((item,i)=>collectedMapPick(item,i+1)).join('')}</ol>`:'<p class="cl-empty">지금 바로 추천할 만한 공고가 없습니다.</p>'}</section>`;
+  const board=map.board||[];
+  const stage=name=>board.filter(item=>item.stage===name);
+  const group=(label,items)=>items.length?`<div class="cl-map-group"><h3>${escape(label)} <span class="cl-filter-count">${items.length}</span></h3><ul class="cl-map-board">${items.map(collectedMapBoardRow).join('')}</ul></div>`:'';
+  const waiting=stage('결과 기다림');
+  const progress=`<section class="cl-map-section" aria-labelledby="cl-map-progress"><div class="cl-map-head"><h2 id="cl-map-progress">진행 현황</h2></div>
+    <dl class="cl-map-stats">${COLLECTED_MAP_PROGRESS.map(([key,label])=>`<div${key==='overdue'&&Number(summary[key])>0?' class="is-warn"':''}><dt>${escape(label)}</dt><dd>${collectedMapNumber(summary[key])}</dd></div>`).join('')}</dl>
+    ${group('준비 중',stage('준비 중'))}${group('선정',stage('선정'))}
+    ${waiting.length?`<details class="cl-map-group cl-map-fold"><summary><h3>결과 기다림 <span class="cl-filter-count">${waiting.length}</span></h3></summary><ul class="cl-map-board">${waiting.map(collectedMapBoardRow).join('')}</ul></details>`:''}</section>`;
+  const open=(map.open||[]).filter(collectedMapIsOpen),shown=collectedMapOpenFilter(open);
+  const filters=`<div class="segmented cl-map-filters" role="group" aria-label="열린 공모 거르기">${COLLECTED_MAP_FILTERS.map(([id,label])=>`<button type="button" data-cl-action="map-filter" data-cl-filter="${id}" data-cl-key="map-filter:${id}" aria-pressed="${collected.mapFilter===id}">${escape(label)}<span class="cl-filter-count">${collectedMapOpenFilter(open,id).length}</span></button>`).join('')}</div>`;
+  const openPart=`<section class="cl-map-section" aria-labelledby="cl-map-open"><div class="cl-map-head"><h2 id="cl-map-open">낼 수 있는 공모</h2>${filters}</div>
+    ${shown.length?`<ul class="cl-map-list">${shown.map(collectedMapOpenRow).join('')}</ul>`:'<p class="cl-empty">조건에 맞는 열린 공모가 없습니다.</p>'}</section>`;
+  return `<div class="cl-map" data-cl-map>${error}${pickPart}${progress}${openPart}</div>`;
+}
+
 function collectedFresh(){
+  if(collectedMapActive()){
+    const received=collected.contestMap?.receivedAt;
+    return received?`<span class="cl-fresh">${escape(collectedAgoAt(received))} 받은 지도</span>`:'';
+  }
   const view=collected.views[collected.section];
   if(!view?.receivedAt)return '';
   const failed=collected.readFailed?', 다시 읽지 못했어요':'';
@@ -451,10 +589,21 @@ document.addEventListener('click',event=>{
   if(action==='refresh'){collected.focus='refresh';void collectedLoad();return;}
   if(action==='section'){
     const next=COLLECTED_SECTIONS.some(([id])=>id===button.dataset.clSection)?button.dataset.clSection:COLLECTED_SECTIONS[0][0];
-    if(next!==collected.section){collected.section=next;collected.view='new';collected.painted='';collected.error='';collected.readFailed=false;}
+    if(next!==collected.section){collected.section=next;collected.view='new';collected.painted='';collected.error='';collected.readFailed=false;collected.contestMapLoading=false;}
     collected.focus=`section:${collected.section}`;collectedPaint();void collectedLoad({quiet:Boolean(collected.views[next])});return;
   }
-  if(action==='view'){collected.view=COLLECTED_VIEWS.some(([id])=>id===button.dataset.clView)?button.dataset.clView:'new';collected.focus=`view:${collected.view}`;collectedPaint();return;}
+  if(action==='view'){
+    const map=button.dataset.clView===COLLECTED_MAP_VIEW[0]&&collected.section==='contest';
+    collected.view=map?COLLECTED_MAP_VIEW[0]:COLLECTED_VIEWS.some(([id])=>id===button.dataset.clView)?button.dataset.clView:'new';
+    collected.focus=`view:${collected.view}`;collectedPaint();
+    // 공모 지도로 오면 그때 지도를 읽는다(받아 둔 지도가 있으면 먼저 보이고 조용히 새로 읽는다). 같은 칸에서 이미 지도 요청이 돌고 있으면 중복 요청하지 않는다.
+    if(map&&!collected.contestMapLoading)void collectedLoad({quiet:Boolean(collected.contestMap)});
+    return;
+  }
+  if(action==='map-filter'){
+    collected.mapFilter=COLLECTED_MAP_FILTERS.some(([id])=>id===button.dataset.clFilter)?button.dataset.clFilter:'rec';
+    collected.focus=`map-filter:${collected.mapFilter}`;collectedPaint();return;
+  }
   const row=view?.rows?.find(item=>item.id===button.dataset.clId);
   if(!row)return;
   const key=collectedKey(collected.section,row.id);

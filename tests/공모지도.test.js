@@ -885,3 +885,308 @@ test('grok-contests 가져오기 · 갱신은 구조화 track과 accepting을 �
   assert.strictEqual(정정.items[0].grok_contest.track, undefined);
   assert.strictEqual(지도.열린영상(정정, { items: [] }, '2026-12-08')[0].값, 'AI 영상');
 });
+
+// ── 12-08: 가성비 추천 · TOP 5 · 워크스페이스 판 ──
+test('추천 점수 가성비 보정: 수상 편수 · 참가 전원 보상은 더하고, 유료 결제 필수는 25점 빼고 점수가 높아도 추천하지 않는다(12-08)', () => {
+  const 기본 = { 값: 'AI 영상', 자격: '됨', 마감: '2026-12-10', 공고조건: { 주최종류: '공공', 상금합계만원: 1000 } };
+  assert.strictEqual(지도.추천점수(기본, '2026-11-20').점수, 90, '새 값이 없으면 옛 점수 그대로');
+  const 많이 = 지도.추천점수({ ...기본, 공고조건: { 주최종류: '기업', 수상편수: 22, 참가보상: true } }, '2026-11-20');
+  assert.strictEqual(많이.점수, 20 + 15 + 25 + 15 + 10 + 5);
+  assert.match(많이.까닭.join(' · '), /수상 22편 · 높은 확률 \+10/);
+  assert.match(많이.까닭.join(' · '), /참가 전원 보상 \+5/);
+  assert.match(지도.추천점수({ ...기본, 공고조건: { 수상편수: 12 } }, '2026-11-20').까닭.join(' · '), /수상 12편 \+5/);
+  assert.strictEqual(지도.추천점수({ ...기본, 공고조건: { 수상편수: 9 } }, '2026-11-20').점수, 20 + 15 + 25 + 5);
+  const 유료 = 지도.추천점수({ ...기본, 공고조건: { 주최종류: '공공', 상금합계만원: 1000, 수상편수: 30, 참가보상: true, 유료툴필수: true } }, '2026-11-20');
+  assert.strictEqual(유료.점수, 20 + 15 + 25 + 20 + 10 + 10 + 5 - 25, '합에서 빼고 0~100으로 자른다');
+  assert.strictEqual(유료.추천, false);
+  assert.match(유료.까닭.join(' · '), /유료 결제 필수 -25/);
+  assert.strictEqual(지도.추천점수({ 값: '기타 공모', 공고조건: { 유료툴필수: true } }, '2026-11-20').점수, 0, '0 밑으로 내려가지 않는다');
+});
+
+const 열린줄 = (id, 값, 점수, 마감, 덧 = {}) => ({ id, 이름: id, 전체이름: `${id} 전체`, 값, 마감, 마감글: 마감, 주소: `https://example.org/${id}`, 자격: '됨',
+  추천: { 점수, 까닭: [`점수 ${점수}`], 추천: 점수 >= 70 }, 공고조건: { 상금합계만원: 750, 수상편수: 22 }, ...덧 });
+
+test('추천요약: AI 영상 · SHIFT만, 유료 결제 필수와 자격 안 됨은 빼고, 점수 → 마감 → 이름순으로 다섯 건, 한 트랙이 독식하지 않는다(12-08)', () => {
+  const 열린 = [
+    열린줄('a1', 'AI 영상', 95, '2026-12-13'), 열린줄('a2', 'AI 영상', 94, '2026-12-14'), 열린줄('a3', 'AI 영상', 93, '2026-12-15'),
+    열린줄('a4', 'AI 영상', 92, '2026-12-16'), 열린줄('a5', 'AI 영상', 91, '2026-12-17'),
+    열린줄('s1', 'SHIFT · AI', 60, '2026-12-20'), 열린줄('s2', 'SHIFT · AI', 50, '2026-12-20'), 열린줄('s3', 'SHIFT · AI', 40, '2026-12-20'),
+    열린줄('p', 'AI 영상', 99, '2026-12-12', { 공고조건: { 유료툴필수: true } }),
+    열린줄('n', 'AI 영상', 99, '2026-12-12', { 자격: '안 됨' }),
+    열린줄('o', '기타 공모', 99, '2026-12-12'),
+  ];
+  const r = 지도.추천요약(열린, '2026-12-08');
+  assert.deepStrictEqual(r.map((x) => x.id), ['a1', 'a2', 'a3', 's1', 's2']);
+  assert.deepStrictEqual(Object.keys(r[0]).sort(), ['id', '이름', '전체이름', '값', '마감', '마감글', '주소', '점수', '까닭', '요약한줄', '상금만원', '수상편수', '참가보상', '자격', '급함'].sort());
+  assert.strictEqual(r[0].요약한줄, 'AI 영상 · 총상금 750만 원 · 수상 22편 · D-5');
+  assert.deepStrictEqual([r[0].상금만원, r[0].수상편수, r[0].참가보상, r[0].급함], [750, 22, false, false]);
+  // 한 트랙만 있으면 그 트랙으로 다섯 건
+  assert.deepStrictEqual(지도.추천요약(열린.filter((x) => x.값 === 'AI 영상'), '2026-12-08').map((x) => x.id), ['a1', 'a2', 'a3', 'a4', 'a5']);
+  // SHIFT가 한 건뿐이면 그 한 건만 맡는다
+  assert.deepStrictEqual(지도.추천요약([...열린.slice(0, 5), 열린[5]], '2026-12-08').map((x) => x.id), ['a1', 'a2', 'a3', 'a4', 's1']);
+  // 같은 점수는 마감 가까운 순 → 이름순
+  const 같음 = 지도.추천요약([열린줄('나', 'AI 영상', 80, '2026-12-20'), 열린줄('가', 'AI 영상', 80, '2026-12-20'), 열린줄('다', 'AI 영상', 80, '2026-12-10')], '2026-12-08');
+  assert.deepStrictEqual(같음.map((x) => x.id), ['다', '가', '나']);
+  assert.deepStrictEqual(지도.추천요약([], '2026-12-08'), []);
+});
+
+test('자료만들기는 추천목록을 싣고, 페이지에 「지금 할 만한 공모 추천」이 「낼 수 있는 공모」 위에 오며 유료 결제 · 수상 편수 · 참가 보상 배지를 단다(12-08)', () => {
+  const 자료 = 지도.자료만들기(장부(), 목록(), 지금);
+  assert.ok(Array.isArray(자료.추천목록));
+  assert.ok(자료.추천목록.length <= 5);
+  const html = 지도.페이지(자료);
+  const 추천 = html.indexOf('지금 할 만한 공모 추천'), 낼 = html.indexOf('낼 수 있는 공모</h2>');
+  assert.ok(추천 > 0 && 낼 > 추천);
+  assert.match(html, /id="picks"/);
+  assert.match(html, /'tag warn', '유료 결제 필수'/);
+  assert.match(html, /'수상 ' \+ g\.수상편수 \+ '편'/);
+  assert.match(html, /'참가 전원 보상'/);
+  assert.match(html, /\.pick-list \{[^}]*border: 1px solid/);
+  assert.doesNotMatch(html.slice(html.indexOf('.pick-list'), html.indexOf('.foot {')), /box-shadow|glow/);
+});
+
+test('워크스페이스판: POST /api/collected/contest-map 계약 키만 담고, 판 · 열린 · 추천을 한도와 차례에 맞춘다(12-08)', () => {
+  const 자료 = {
+    기준: '2026-12-08 09:30', 기준일: '2026-12-08',
+    진행: [
+      { id: 'w1', 이름: '기다림', 전체이름: '기다림 공모', 단계: '결과 기다림', 갈래: '공모전', ai영상: true, 마감: '', 맡은곳: '', 결과: { date: '2026-12-01' }, 다음: null },
+      { id: 'e1', 이름: '접음', 전체이름: '접음', 단계: '접음', 갈래: '공모전', ai영상: false, 마감: '', 맡은곳: '', 결과: null, 다음: null },
+      { id: 'p1', 이름: '준비', 전체이름: '준비 공모', 단계: '준비 중', 갈래: '공모전', ai영상: true, 마감: '2026-12-08T23:59', 맡은곳: '곁 세션', 결과: null, 다음: { date: '2026-12-10', text: '발표' } },
+      { id: 's1', 이름: '선정', 전체이름: '선정', 단계: '선정', 갈래: '지원사업', ai영상: false, 마감: '', 맡은곳: '', 결과: null, 다음: null },
+    ],
+    열린: [
+      열린줄('etc', '기타 공모', 10, '2026-12-30'),
+      { ...열린줄('rec', 'AI 영상', 85, '2026-12-13'), 급함: true, 찾은곳: ['sol'], 근거: 'AI 사용 허용', 원문확인안함: false, 마감바뀜: '장부 2026-12-10 → 공고 원문 2026-12-13' },
+      { ...열린줄('paid', 'SHIFT · AI', 60, '2026-12-20'), 주소: 'javascript:alert(1)', 공고조건: { 유료툴필수: true, 유료툴quote: '유료 구독 필수', 현장참석: true, 작품수상한: 1 } },
+    ],
+  };
+  자료.추천목록 = 지도.추천요약(자료.열린, 자료.기준일);
+  const 판 = 지도.워크스페이스판(자료, new Date('2026-12-08T00:30:00Z'));
+  assert.deepStrictEqual(Object.keys(판), ['version', 'generatedAt', 'asOf', 'today', 'summary', 'topPicks', 'board', 'open']);
+  assert.deepStrictEqual([판.version, 판.generatedAt, 판.asOf, 판.today], [1, '2026-12-08T00:30:00.000Z', '2026-12-08 09:30', '2026-12-08']);
+  assert.deepStrictEqual(판.summary, { prep: 1, wait: 1, win: 1, end: 1, overdue: 1, open: 3, aiVideo: 1, shift: 1, recommended: 1 });
+  assert.deepStrictEqual(판.board.map((x) => x.stage), ['준비 중', '선정', '결과 기다림', '접음']);
+  assert.deepStrictEqual(Object.keys(판.board[0]), ['id', 'name', 'fullName', 'stage', 'kind', 'aiVideo', 'deadline', 'owner', 'result', 'next']);
+  assert.deepStrictEqual([판.board[0].deadline, 판.board[0].result, 판.board[0].next], ['2026-12-08 23:59', null, { date: '2026-12-10', text: '발표' }]);
+  assert.strictEqual(판.board[1].deadline, '', '마감이 없으면 빈 글');
+  assert.deepStrictEqual(판.board[2].result, { date: '2026-12-01', text: '' });
+  assert.deepStrictEqual(판.topPicks.map((x) => x.id), ['rec']);
+  assert.deepStrictEqual(Object.keys(판.topPicks[0]), ['id', 'name', 'fullName', 'track', 'deadline', 'deadlineText', 'url', 'score', 'reasons', 'summary', 'prizeManwon', 'awardCount', 'participationReward', 'eligibility', 'urgent']);
+  assert.deepStrictEqual([판.topPicks[0].url, 판.topPicks[0].urgent, 판.topPicks[0].awardCount], ['https://example.org/rec', true, 22]);
+  assert.deepStrictEqual(판.open.map((x) => x.id), ['rec', 'paid', 'etc'], '추천 · 급함 · AI 영상 · SHIFT 먼저');
+  const 기본키 = ['id', 'name', 'fullName', 'track', 'deadline', 'deadlineText', 'url', 'unverified', 'eligibility', 'foundBy', 'score', 'recommended', 'urgent', 'reasons', 'basis',
+    'paidToolRequired', 'onsiteRequired', 'prizeManwon', 'awardCount', 'participationReward', 'entryLimit'];
+  assert.deepStrictEqual(Object.keys(판.open[0]), [...기본키, 'deadlineChanged']);
+  assert.deepStrictEqual(Object.keys(판.open[1]), [...기본키, 'paidToolQuote']);
+  assert.deepStrictEqual(Object.keys(판.open[2]), 기본키, '선택 필드는 값이 있을 때만');
+  assert.deepStrictEqual([판.open[1].url, 판.open[1].paidToolRequired, 판.open[1].onsiteRequired, 판.open[1].entryLimit, 판.open[1].paidToolQuote], ['', true, true, 1, '유료 구독 필수']);
+  assert.deepStrictEqual(판.open[0].foundBy, ['sol']);
+});
+
+test('워크스페이스판: board 300 · open 500 · topPicks 10 상한과 950,000바이트 안쪽으로 open 뒤부터 줄인다(12-08)', () => {
+  const 긴 = 'ㄱ'.repeat(5000);
+  const 자료 = {
+    기준: '2026-12-08 09:30', 기준일: '2026-12-08',
+    진행: Array.from({ length: 320 }, (_, i) => ({ id: 'b' + i, 이름: 'b' + i, 전체이름: 'b' + i, 단계: '준비 중', 갈래: '공모전', ai영상: true, 마감: '2026-12-20', 맡은곳: 'x', 결과: null, 다음: null })),
+    열린: Array.from({ length: 700 }, (_, i) => ({ ...열린줄('o' + String(i).padStart(3, '0'), 'AI 영상', 50, '2026-12-20'), 근거: 긴, 전체이름: 긴 })),
+  };
+  자료.추천목록 = Array.from({ length: 12 }, (_, i) => ({ id: 't' + i, 이름: 't', 전체이름: 't', 값: 'AI 영상', 마감: '', 마감글: '', 주소: '', 점수: 1, 까닭: [], 요약한줄: '', 상금만원: null, 수상편수: null, 참가보상: false, 자격: '됨', 급함: false }));
+  const 판 = 지도.워크스페이스판(자료, new Date('2026-12-08T00:30:00Z'));
+  assert.strictEqual(판.board.length, 300);
+  assert.strictEqual(판.topPicks.length, 10);
+  assert.ok(판.open.length > 0 && 판.open.length <= 500);
+  assert.ok(Buffer.byteLength(JSON.stringify(판)) <= 950000);
+  assert.strictEqual(판.open[0].id, 'o000', '앞(우선순위 높은 쪽)은 남는다');
+  assert.ok(판.open[0].fullName.length <= 240 && 판.open[0].basis.length <= 600, '글 길이 한도');
+});
+
+test('워크스페이스판 결과는 회사 서버 collected.mjs contestMapDoc 검사를 그대로 통과한다(비정형 날짜 · 극단 길이 · 유료 결제 급함 제외 포함)(12-08)', async () => {
+  const { pathToFileURL } = require('node:url');
+  const { contestMapDoc } = await import(pathToFileURL(path.join(__dirname, '..', 'docs', '마케팅', '온라인마케팅지도', 'engagement', 'company', 'collected.mjs')).href);
+  const 지금시각 = new Date('2026-12-08T00:30:00Z');
+  const 통합 = {
+    items: [
+      {
+        id: 'paid-urgent', title: '마감 임박 유료 앱 영상 공모전',
+        grok_contest: { title: '마감 임박 유료 앱 영상 공모전', organizer: '앱사', video: true, track: 'video', officialUrl: 'https://example.org/paid', discoveryUrl: 'https://example.org/paid', ai: { status: 'allowed', quote: 'AI 허용' }, deadline: { date: '2026-12-10', kst: '' }, deliverables: { items: ['영상'] } },
+      },
+      {
+        id: 'free-urgent', title: '마감 임박 무료 AI 영상 공모전',
+        grok_contest: { title: '마감 임박 무료 AI 영상 공모전', organizer: '공공기관', video: true, track: 'video', officialUrl: 'https://example.org/free', discoveryUrl: 'https://example.org/free', ai: { status: 'allowed', quote: 'AI 허용' }, deadline: { date: '2026-12-10', kst: '' }, deliverables: { items: ['영상'] } },
+      },
+    ],
+  };
+  const 판정 = {
+    schema: 'synk-contest-eligibility-v1',
+    items: {
+      [자격열쇠('마감 임박 유료 앱 영상 공모전')]: { title: '마감 임박 유료 앱 영상 공모전', status: '됨', 공고: { 마감: '2026-12-10', 유료툴필수: true, 유료툴quote: '유료 결제 필수' } },
+      [자격열쇠('마감 임박 무료 AI 영상 공모전')]: { title: '마감 임박 무료 AI 영상 공모전', status: '됨', 공고: { 마감: '2026-12-10', 주최종류: '공공', 수상편수: 20, 참가보상: true } },
+    },
+  };
+  const 현황 = {
+    items: [
+      { id: 'b1', name: '마감 없는 준비 중', stage: '선정', kind: '공모전', ai_video: true, deadline: '', owner: '유호', result: { date: '2026년 12월 중순', text: '개별 통보' }, next_event: null },
+      { id: 'b1', name: '중복 아이디 항목', stage: '준비 중', kind: '공모전', ai_video: false, deadline: '2026-12-15T18:00:00+09:00', owner: '세션', result: null, next_event: { date: '2026-02-30', text: '없는 날 방어' } },
+    ],
+  };
+  const 자료 = 지도.자료만들기(현황, 통합, 지금시각, 판정);
+  const byId = Object.fromEntries(자료.열린.map((x) => [x.id, x]));
+  assert.strictEqual(byId['paid-urgent'].급함, false, '유료 결제 필수 공고는 마감 임박(급함)에서도 제외한다');
+  assert.strictEqual(byId['free-urgent'].급함, true);
+  const 판 = 지도.워크스페이스판(자료, 지금시각);
+  const 검증됨 = contestMapDoc(판, { now: 지금시각.getTime() });
+  assert.strictEqual(검증됨.version, 1);
+  assert.strictEqual(검증됨.board.length, 2);
+  assert.strictEqual(검증됨.board[0].deadline, '2026-12-15 18:00');
+  assert.strictEqual(검증됨.board[0].next.date, '');
+  assert.match(검증됨.board[0].next.text, /2026-02-30/);
+  assert.strictEqual(검증됨.board[1].deadline, '');
+  assert.strictEqual(검증됨.board[1].result.date, '');
+  assert.match(검증됨.board[1].result.text, /2026년 12월 중순/);
+});
+
+test('워크스페이스올리기: 새로 로그인(session: null)해 contest-map 판을 보내고 끝에 로그아웃하며, 실패해도 로그아웃한다(12-08)', async () => {
+  const 자료 = 지도.자료만들기(장부(), 목록(), 지금);
+  const 부름 = [];
+  const 가짜 = (실패) => async (옵션) => {
+    부름.push(['connect', 옵션]);
+    return { post: async (p, body) => { 부름.push(['post', p, body.version]); if (p !== '/api/logout' && 실패) throw Object.assign(Error('점검 중'), { status: 503 }); return { stored: true, changed: true }; } };
+  };
+  const r = await 지도.워크스페이스올리기(자료, { 지금, 연결: 가짜(false) });
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(부름, [['connect', { session: null }], ['post', '/api/collected/contest-map', 1], ['post', '/api/logout', undefined]]);
+  부름.length = 0;
+  await assert.rejects(지도.워크스페이스올리기(자료, { 지금, 연결: 가짜(true) }), /점검 중/);
+  assert.deepStrictEqual(부름.map((x) => (x[0] === 'connect' ? 'connect' : x[1])), ['connect', '/api/collected/contest-map', '/api/logout']);
+});
+
+test('명령줄 --json출력은 워크스페이스 판을 쓰고, --워크스페이스선택은 올리기만 실패하면 경고하고 0, --워크스페이스올리기는 1로 끝난다(12-08)', (t) => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '공모지도-ws-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(폴더, '신청현황.json'), JSON.stringify(장부()));
+  fs.writeFileSync(path.join(폴더, '통합목록.json'), JSON.stringify(목록()));
+  const env = { ...process.env, SYNK_WORKSPACE_CREDENTIAL_FILE: path.join(폴더, '없는-workspace.json'), SYNK_WORKSPACE_SESSION: '' };
+  const html = path.join(폴더, 'out', '공모지도.html'), json = path.join(폴더, 'out', '판.json');
+  const 선택 = spawnSync(process.execPath, [도구, '--보관함', 폴더, '--출력', html, '--json출력', json, '--워크스페이스선택'], { encoding: 'utf8', env });
+  assert.strictEqual(선택.status, 0, 선택.stdout + 선택.stderr);
+  assert.ok(fs.existsSync(html));
+  const 판 = JSON.parse(fs.readFileSync(json, 'utf8'));
+  assert.strictEqual(판.version, 1);
+  assert.ok(Array.isArray(판.topPicks) && Array.isArray(판.board) && Array.isArray(판.open));
+  assert.match(선택.stdout, /경고: 워크스페이스 올리기 실패/);
+  const 줄 = 선택.stdout.split('\n').find((x) => x.startsWith('{"workspaceUpload"'));
+  assert.strictEqual(JSON.parse(줄).workspaceUpload.ok, false);
+  assert.match(JSON.parse(줄).workspaceUpload.error, /자격 파일/);
+  const 꼭 = spawnSync(process.execPath, [도구, '--보관함', 폴더, '--출력', html, '--워크스페이스올리기'], { encoding: 'utf8', env });
+  assert.strictEqual(꼭.status, 1, 꼭.stdout + 꼭.stderr);
+  assert.match(꼭.stderr, /워크스페이스 올리기 실패/);
+  // GA2 · r2 GA5: --출력 · --json출력에 보관함 보호 파일(공모지도.json · 통합목록.json 등)을 지정하면 아무 파일도 쓰지 않고 오류로 멈춘다
+  const 설정경로 = path.join(폴더, '공모지도.json');
+  const 통합경로 = path.join(폴더, '통합목록.json');
+  fs.writeFileSync(설정경로, JSON.stringify({ artifact_url: 'https://claude.ai/artifact/keep' }));
+  const 원통합 = fs.readFileSync(통합경로, 'utf8');
+  const 덮어쓰기차단 = spawnSync(process.execPath, [도구, '--보관함', 폴더, '--출력', 설정경로, '--json출력', 설정경로], { encoding: 'utf8', env });
+  assert.strictEqual(덮어쓰기차단.status, 1);
+  assert.match(덮어쓰기차단.stderr, /공모지도\.json/);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(설정경로, 'utf8')), { artifact_url: 'https://claude.ai/artifact/keep' });
+  const 통합덮기차단 = spawnSync(process.execPath, [도구, '--보관함', 폴더, '--출력', html, '--json출력', 통합경로], { encoding: 'utf8', env });
+  assert.strictEqual(통합덮기차단.status, 1);
+  assert.match(통합덮기차단.stderr, /통합목록\.json/);
+  assert.strictEqual(fs.readFileSync(통합경로, 'utf8'), 원통합);
+  // r3 GA3: --출력 경로와 --json출력 경로가 서로 같으면 충돌을 차단하고 둘 다 쓰지 않는다
+  const 같은출력 = path.join(폴더, 'out', 'same.html');
+  const 같은출력차단 = spawnSync(process.execPath, [도구, '--보관함', 폴더, '--출력', 같은출력, '--json출력', 같은출력], { encoding: 'utf8', env });
+  assert.strictEqual(같은출력차단.status, 1);
+  assert.match(같은출력차단.stderr, /같습니다/);
+  assert.strictEqual(fs.existsSync(같은출력), false);
+});
+
+test('12-08 검수 보강(GA3·GA5·GA6·GA9·A2·A3 · r2 GA1·GA3·GA6): 보고서 합치기 acceptingAt, ISO 소수초 날짜, 기간 날짜 보존, 1000자 초과 URL 절단 금지, board 바이트 절단, topPicks 자격 정규화, 접수 재개 새 마감 복원', async () => {
+  const { pathToFileURL } = require('node:url');
+  const 그록 = require('../tools/lib/grok-contests.cjs');
+  const { contestMapDoc } = await import(pathToFileURL(path.join(__dirname, '..', 'docs', '마케팅', '온라인마케팅지도', 'engagement', 'company', 'collected.mjs')).href);
+  const 지금시각 = new Date('2026-12-11T01:00:00Z');
+  // r2 GA1 · r2 GA6: 합치기가 acceptingAt을 싣고, 옛 보고서(12-06)는 12-08 조기마감을 뒤집지 못하며, 새 재개 보고서(12-10, 마감 12-20)는 옛 마감(12-08)과 조기마감을 해제한다
+  const 합친옛 = 그록.합치기({ items: [] }, [{
+    reportId: '2026-12-06_0900-sol', importedAt: '2026-12-06T00:00:00Z',
+    items: [{ title: '닫힌 AI 해커톤', organizer: '기관', video: false, track: 'shift', accepting: true, officialUrl: 'https://example.org/closed', discoveryUrl: 'https://example.org/closed', ai: { status: 'allowed' }, deadline: { date: '2026-12-20', kst: '' }, deliverables: { items: ['기획서'] } }],
+  }]);
+  const 합친새 = 그록.합치기({ items: [] }, [{
+    reportId: '2026-12-10_0900-sol', importedAt: '2026-12-10T00:00:00Z',
+    items: [{ title: '접수 재개 AI 해커톤', organizer: '기관', video: false, track: 'shift', accepting: true, officialUrl: 'https://example.org/reopened', discoveryUrl: 'https://example.org/reopened', ai: { status: 'allowed' }, deadline: { date: '2026-12-20', kst: '' }, deliverables: { items: ['기획서'] } }],
+  }]);
+  const 판정 = {
+    schema: 'synk-contest-eligibility-v1',
+    items: {
+      [자격열쇠('닫힌 AI 해커톤')]: {
+        title: '닫힌 AI 해커톤', status: '안 됨', reason: '선착순 조기 마감 또는 접수 종료된 공고다', by: '카본',
+        checkedAt: '2026-12-08T00:00:00Z',
+        제한: { 누구나: true, 지역: [], 학생만: false, 직장인만: false, 단체만: false, 소속만: '', 최소나이: null, 최대나이: null, 현장지역: [] },
+        공고: { 마감: '2026-12-08', 조기마감: true, 조기마감quote: '선착순 마감되었습니다' },
+      },
+      [자격열쇠('접수 재개 AI 해커톤')]: {
+        title: '접수 재개 AI 해커톤', status: '안 됨', reason: '선착순 조기 마감 또는 접수 종료된 공고다', by: '카본',
+        checkedAt: '2026-12-08T00:00:00Z',
+        제한: { 누구나: true, 지역: [], 학생만: false, 직장인만: false, 단체만: false, 소속만: '', 최소나이: null, 최대나이: null, 현장지역: [] },
+        공고: { 마감: '2026-12-08', 조기마감: true, 조기마감quote: '선착순 마감되었습니다' },
+      },
+    },
+  };
+  assert.strictEqual(지도.열린영상(합친옛, { items: [] }, '2026-12-11', 지금시각, 판정).length, 0, 'r2 GA1: 옛 accepting:true 보고서는 이후 조기마감을 해제하지 못한다');
+  const 열린 = 지도.열린영상(합친새, { items: [] }, '2026-12-11', 지금시각, 판정);
+  assert.strictEqual(열린.length, 1, 'r2 GA6: 새 재개 보고서와 새 마감 12-20으로 열린 공모에 복원된다');
+  assert.strictEqual(열린[0].자격, '됨');
+  assert.strictEqual(열린[0].마감, '2026-12-20');
+  // r3 GA2: 같은 날(2026-12-20) 재개 보고서에 날짜만 있고 원문 마감 시각이 17:00이면 19:00 KST에는 마감 제외된다
+  const 시각판정 = {
+    schema: 'synk-contest-eligibility-v1',
+    items: {
+      [자격열쇠('접수 재개 AI 해커톤')]: {
+        ...판정.items[자격열쇠('접수 재개 AI 해커톤')],
+        공고: { 마감: '2026-12-20 17:00', 조기마감: true, 조기마감quote: '선착순 마감되었습니다' },
+      },
+    },
+  };
+  assert.strictEqual(지도.열린영상(합친새, { items: [] }, '2026-12-20', new Date('2026-12-20T19:00:00+09:00'), 시각판정).length, 0);
+  assert.strictEqual(지도.열린영상(합친새, { items: [] }, '2026-12-20', new Date('2026-12-20T16:00:00+09:00'), 시각판정).length, 1);
+
+  // GA5(기간 날짜) + r2 GA3(ISO 소수초 날짜) + GA9(1000자 초과 URL) + A2(topPicks 자격 정규화) + A3(비정형 마감 NaN 방어)
+  const 긴주소 = 'https://example.org/contest?ref=' + 'a'.repeat(970) + '&apply=1';
+  const 자료 = {
+    기준: '2026-12-11 10:00', 기준일: '2026-12-11',
+    진행: [
+      { id: 'w-range', 이름: '기간 발표', 전체이름: '기간 발표 공모', 단계: '결과 기다림', 갈래: '공모전', ai영상: true, 마감: '', 맡은곳: '', 결과: { date: '2026-12-10~2026-12-12', text: '발표 기간' }, 다음: null },
+      { id: 'w-iso', 이름: '소수초 발표', 전체이름: '소수초 발표 공모', 단계: '결과 기다림', 갈래: '공모전', ai영상: true, 마감: '', 맡은곳: '', 결과: { date: '2026-12-10T09:00:00.000Z', text: '지남' }, 다음: null },
+    ],
+    열린: [
+      { ...열린줄('longurl', 'AI 영상', 80, '2026-12-20'), 주소: 긴주소, 자격: '확인필요' },
+      { ...열린줄('bad-date', 'AI 영상', 80, '상시'), 자격: '됨' },
+    ],
+  };
+  자료.추천목록 = 지도.추천요약(자료.열린, 자료.기준일);
+  assert.strictEqual(자료.추천목록.length, 2, 'A3: 비정형 마감(상시)도 NaN으로 버려지지 않는다');
+  const 판 = 지도.워크스페이스판(자료, 지금시각);
+  assert.strictEqual(판.summary.overdue, 1, 'GA5 + r2 GA3: 기간 진행 중은 0, ISO 소수초 지남은 1로 집계');
+  assert.strictEqual(판.board[0].result.date, '');
+  assert.match(판.board[0].result.text, /2026-12-10~2026-12-12/);
+  assert.strictEqual(판.board[1].result.date, '2026-12-10');
+  assert.strictEqual(판.open[0].url, '', 'GA9: 1000자 초과 URL은 잘라서 변조하지 않고 비운다');
+  assert.strictEqual(판.topPicks[0].eligibility, '확인 전', 'A2: topPicks 자격도 3값으로 정규화');
+  assert.doesNotThrow(() => contestMapDoc(판, { now: 지금시각.getTime() }));
+
+  // GA6: board 300건이 풀 한글로 950KB를 넘어도 open 다음 board 뒤부터 줄여 950KB 안쪽을 지킨다
+  const 풀글 = '한'.repeat(240);
+  const 큰자료 = {
+    기준: '2026-12-11 10:00', 기준일: '2026-12-11',
+    진행: Array.from({ length: 300 }, (_, i) => ({
+      id: '한'.repeat(100) + '-' + i, 이름: '한'.repeat(200), 전체이름: 풀글, 단계: i < 10 ? '준비 중' : '접음', 갈래: '한'.repeat(40),
+      ai영상: true, 마감: '2026-12-20', 맡은곳: '한'.repeat(120), 결과: { date: '2026-12-15', text: '한'.repeat(200) }, 다음: { date: '2026-12-16', text: '한'.repeat(200) },
+    })),
+    열린: [],
+    추천목록: [],
+  };
+  const 줄인판 = 지도.워크스페이스판(큰자료, 지금시각);
+  assert.ok(Buffer.byteLength(JSON.stringify(줄인판)) <= 950000);
+  assert.strictEqual(줄인판.board[0].stage, '준비 중', '앞쪽 진행 중 항목이 남는다');
+  assert.doesNotThrow(() => contestMapDoc(줄인판, { now: 지금시각.getTime() }));
+});

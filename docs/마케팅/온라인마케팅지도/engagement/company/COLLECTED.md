@@ -77,8 +77,22 @@
 | `GET /api/collected/<칸>` | 그 칸의 줄에 판단 `{status, note, decidedAt}`을 붙여 돌려줍니다. `canDecide`는 판을 올린 세션이면 거짓입니다 |
 | `POST /api/collected/<칸>/snapshot` | `{version:1, generatedAt, rows}`. 판을 통째로 갈아 끼웁니다. 저장된 판보다 먼저 읽은 판과, 같은 때인데 내용이 다른 판은 받지 않습니다. 수집 서버가 2판을 올린 칸은 403 `SYNK_COLLECTED_SERVER_SECTION`입니다. 답은 `{stored, changed, decisions:[{id, status}]}`입니다 |
 | `POST /api/collected/<칸>/decision` | `{id, status, note?}`. 판에 있는 줄만 고릅니다. `status:''`는 판단을 지웁니다. 판을 올린 세션은 403입니다 |
+| `GET /api/collected/contest-map` | 공모 지도 `{ready, generatedAt, receivedAt, map}`. 아직 없으면 `{ready:false, generatedAt:null, receivedAt:null, map:null}`입니다 |
+| `POST /api/collected/contest-map` | 공모 지도 한 판(아래 「공모 지도」)을 통째로 바꿉니다. 본문 1,000,000바이트까지. 판단을 남긴 세션은 403 `SYNK_COLLECTED_DECIDER`, 올린 세션은 판 올리기와 같이 판단을 쓰지 못합니다. 더 오래된 판과 같은 때인데 내용이 다른 판은 받지 않습니다. 답은 `{stored, changed, contentHash, receivedAt}`입니다 |
 
 모든 경로가 관리자만입니다. 디자인과 개발 직무에 열 때는 서버 읽기 검사와 체험 차단을 함께 넣습니다. 체험(데모) 요청과 주소 뒤 쿼리는 거절합니다. POST는 같은 출처와 세션의 CSRF 토큰을 요구하고, 본문을 읽은 뒤 세션이 그대로인지 다시 봅니다. 1판은 200줄 · 본문 1,000,000바이트, 수집 서버 2판은 300줄 · 본문 1,500,000바이트, 판단 본문은 4,000바이트까지입니다. 칸마다 판단이 있는 줄은 3,000개까지입니다. 판단은 브라우저가 스스로 붙이는 `Sec-Fetch-Site: same-origin`이 있는 요청만 받습니다. PC 수집 도구(Node)는 이 머리말을 보내지 않아 어느 세션으로도 판단을 쓰지 못합니다.
+
+## 공모 지도
+
+자동화 서버가 하루 세 번 올리는 한 판입니다. 저장은 `documents` 표의 `collectedContestMap` / `latest` 한 문서이고 `{version:1, generatedAt, receivedAt, receivedBy, contentHash, map}`을 둡니다. 판 꼴은 `contestMapDoc`이 봅니다. 열쇠는 정확히 아래 여덟이고 모르는 열쇠는 400입니다.
+
+- `version` 1, `generatedAt` UTC Z 시각(지금보다 5분 넘게 앞서면 안 됨), `asOf` 한 줄 40자, `today` 날짜.
+- `summary`: `prep, wait, win, end, overdue, open, aiVideo, shift, recommended` 아홉 수(0~100,000).
+- `topPicks` 10개까지: `id, name, fullName, track(AI 영상 | SHIFT · AI), deadline('' | 날짜), deadlineText, url('' | http(s)), score(0~100), reasons(12개), summary, prizeManwon, awardCount, participationReward, eligibility(한 줄 20자), urgent`.
+- `board` 300개까지: `id, name, fullName, stage(준비 중 | 결과 기다림 | 선정 | 안 됨 | 접음), kind, aiVideo, deadline('' | 날짜 | 날짜와 시:분), owner, result, next`(`result`와 `next`는 `null` 또는 `{date, text}`). 같은 `id` 두 번 금지.
+- `open` 500개까지: `id, name, fullName, track(AI 영상 | SHIFT · AI | 영상 | 기타 공모), deadline, deadlineText, url, unverified, eligibility(됨 | 확인 필요 | 확인 전), foundBy(6개), score, recommended, urgent, reasons, basis(600자), paidToolRequired, onsiteRequired, prizeManwon, awardCount, participationReward, entryLimit`와 선택 `deadlineChanged, paidToolQuote`. 같은 `id` 두 번 금지.
+
+화면은 공모전 칸의 다섯째 보기 「공모 지도」에서 「지금 할 만한 공모 추천」(위 다섯), 「진행 현황」(준비 중, 결과 기다림, 선정, 끝남, 결과 확인 필요. 결과 기다림 목록은 접어 둠), 「낼 수 있는 공모」(추천과 임박, AI 영상, SHIFT · AI, 전체)를 보입니다. 이 보기를 열 때와 새로고침 · 1분 주기 읽기 때 지도를 함께 읽습니다.
 
 ## 수집 서버 토큰 길(2판)
 
@@ -156,7 +170,7 @@
 
 - **칸 여섯**: 공모전과 지원사업부터 오픈소스와 도구까지. 처음 여는 칸은 공모전과 지원사업입니다.
 - **수집 상태**: 수집 서버가 맡은 칸의 머리에 도구마다 오늘(한국 날짜) 회차를 한 마디로 보입니다. 예를 들면 「GPT 10:30에 돌았어요, 새 카드 3장. 다음은 19:30」, 「그록 11:00 회차를 못 마쳤어요. 로그인이 풀렸어요」, 「Gemini 19:30 예정」입니다. 오늘 잡힌 회차가 없으면 「오늘은 이 칸에 잡힌 수집이 없어요.」입니다. 소식 문서를 받은 지 30분이 넘으면 회차 줄 대신 「수집 서버 소식이 끊겼어요. 마지막 소식은 N분 전에 왔어요.」를 보입니다. PC가 올리는 칸은 지금처럼 나흘 넘게 새 판이 없을 때 알립니다.
-- **보기 넷**: 새로 들어옴(판단이 없고 걸러짐과 지남이 아닌 카드, 기본), 판단함, 걸러짐, 지남. 보기 단추마다 수가 붙습니다. 칸을 바꾸면 새로 들어옴부터 보입니다.
+- **보기 넷**: 새로 들어옴(판단이 없고 걸러짐과 지남이 아닌 카드, 기본), 판단함, 걸러짐, 지남. 보기 단추마다 수가 붙습니다. 칸을 바꾸면 새로 들어옴부터 보입니다. 공모전 칸에만 다섯째 「공모 지도」가 있습니다(위 「공모 지도」).
 - **차례**: 공모전 칸은 다가오는 마감이 가까운 순, 그다음 지난 마감이 최근인 순, 마감이 없는 카드는 끝입니다. 나머지 칸은 처음 본 날이 늦은 순, 같으면 수집한 날이 늦은 순입니다.
 - **카드**: 마감(D-n), 출처, 주최, 수집한 날, 처음 본 날, 판단 표시가 머리에 있고, 제목, 원본 링크, 요약, 「가져올 것」, 「사실과 근거」(확인 결과와 근거 링크) 또는 「직접 읽은 값」, 「README에 적힌 것」, 그리고 찾은 곳, 판정과 까닭, 함께 나온 곳이 이어집니다.
 - **판단**: 「써 볼 것, 써 봄, 보류」는 누르면 바로 남습니다. 「안 씀」은 누르면 까닭 줄(자격 안 됨, 이 출처 빼기, 이 주제 빼기, 기타)이 먼저 열리고, 까닭을 고르면 판단과 그 글이 메모로 한 번에 남습니다. 「기타」는 한 줄을 써서 남기고, 비워 두면 까닭 없이 「안 씀」만 남습니다. 다른 판단으로 바꾸면 까닭 단추 글은 따라가지 않고, 직접 쓴 메모는 따라갑니다.
@@ -166,4 +180,4 @@
 
 ## 파일
 
-`collected.mjs`(서비스, 토큰 설정 읽기), `collected-routes.mjs`(세션 길 넷, 토큰 길 셋), `collected.test.mjs`(시험 31, FIFO 시험 하나는 리눅스와 macOS에서만 돕니다), 화면 `public/collected.js`, `public/collected.css`와 `collected-client.test.mjs`(시험 25). `server.mjs`에는 선택 기능 묶음 한 줄, 경로를 만드는 한 줄(토큰 길 설정은 이 앱이 연 저장소 폴더에서 읽음), `/api/collected` 갈래 한 줄, 정적 파일 한 줄이 있습니다. 셸은 `index.html` 두 줄, `app.js`의 화면 표와 관리자 막기와 로그인 뒤 다시 고르기, `workspace.js`의 관리자 묶음 단추와 「더보기」 줄, `workspace-access.js`의 관리자만 보기입니다. 환경변수 자리는 `cloud.env.example`에 있습니다.
+`collected.mjs`(서비스, 토큰 설정 읽기), `collected-routes.mjs`(세션 길 넷과 공모 지도, 토큰 길 셋), `collected.test.mjs`(시험 36, FIFO 시험 하나는 리눅스와 macOS에서만 돕니다), 화면 `public/collected.js`, `public/collected.css`와 `collected-client.test.mjs`(시험 31). `server.mjs`에는 선택 기능 묶음 한 줄, 경로를 만드는 한 줄(토큰 길 설정은 이 앱이 연 저장소 폴더에서 읽음), `/api/collected` 갈래 한 줄, 정적 파일 한 줄이 있습니다. 셸은 `index.html` 두 줄, `app.js`의 화면 표와 관리자 막기와 로그인 뒤 다시 고르기, `workspace.js`의 관리자 묶음 단추와 「더보기」 줄, `workspace-access.js`의 관리자만 보기입니다. 환경변수 자리는 `cloud.env.example`에 있습니다.

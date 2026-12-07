@@ -244,7 +244,7 @@ function 갱신(old, entry) {
   return {
     ...next,
     ...(next.geminiOnly && !old.geminiOnly && { geminiOnly: false }),
-    ...(next.accepting === undefined && typeof old.accepting === 'boolean' && { accepting: old.accepting }),
+    ...(next.accepting === undefined && typeof old.accepting === 'boolean' && { accepting: old.accepting, ...(old.acceptingAt && { acceptingAt: old.acceptingAt }) }),
     ...(next.track === undefined && ['shift', 'video', 'general'].includes(old.track) && !트랙충돌 && { track: old.track }),
     officialUrl: next.officialUrl || old.officialUrl,
     organizer: next.organizer || old.organizer,
@@ -282,8 +282,14 @@ function 합치기(통합, reports) {
   const keys = items.map(기존공고);
   const 더함 = (a, b) => [...new Set([...(a || []), ...(b || [])])];
   for (const report of reports) {
+    const 시각 = 회차시각(report);
+    const 시각글 = Number.isFinite(시각) ? new Date(시각).toISOString() : '';
     for (const raw of report.items) {
-      const row = { ...raw, foundBy: [raw.geminiOnly ? 'gemini' : 찾은곳(report.finder) || 'grok'] };
+      const row = {
+        ...raw,
+        ...(typeof raw.accepting === 'boolean' && 시각글 && !raw.acceptingAt && { acceptingAt: 시각글 }),
+        foundBy: [raw.geminiOnly ? 'gemini' : 찾은곳(report.finder) || 'grok'],
+      };
       const matching = [];
       for (let i = 0; i < items.length; i++) {
         const current = items[i].grok_contest;

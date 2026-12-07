@@ -543,3 +543,183 @@ test('the reviewers beside 「가져올 것」 use the same tool names as the re
   assert.ok(body.includes('가져올 것 <span class="cl-who">GPT, Claude 함께 고름</span>'),body);
   assert.ok(body.includes('가져올 것 <span class="cl-who">그록 혼자 고름</span>'),body);
 });
+
+// 공모 지도(2026-12-07)
+const mapPick=(over={})=>({id:'pick:a',name:'AI 영상 공모',fullName:'2027 AI 영상 공모전',track:'AI 영상',deadline:kstDay(3),deadlineText:'12월 20일 마감',url:'https://pick.example.test/a',
+  score:91,reasons:['무료 도구로 가능'],summary:'1분 AI 영상을 받아요.',prizeManwon:1000,awardCount:12,participationReward:false,eligibility:'됨',urgent:true,...over});
+const mapOpen=(over={})=>({id:'open:a',name:'열린 AI 영상',fullName:'열린 AI 영상 공모',track:'AI 영상',deadline:'',deadlineText:'상시',url:'https://open.example.test/a',unverified:false,
+  eligibility:'됨',foundBy:['gpt'],score:80,recommended:true,urgent:false,reasons:['상금이 큼'],basis:'',paidToolRequired:false,onsiteRequired:false,prizeManwon:null,awardCount:null,
+  participationReward:false,entryLimit:null,...over});
+const mapBoard=(over={})=>({id:'b:a',name:'준비하는 공모',fullName:'준비하는 공모',stage:'준비 중',kind:'영상',aiVideo:true,deadline:'2026-12-20 18:00',owner:'유호',result:null,next:{date:'2026-12-10',text:'편집본 확인'},...over});
+const contestMapReply=(over={})=>({ready:true,generatedAt:'2026-12-02T05:00:00.000Z',receivedAt:new Date().toISOString(),map:{version:1,generatedAt:'2026-12-02T05:00:00.000Z',asOf:'12월 2일 14시 기준',today:'2026-12-02',
+  summary:{prep:1,wait:1,win:1,end:2,overdue:1,open:4,aiVideo:2,shift:1,recommended:2},topPicks:[mapPick()],
+  board:[mapBoard(),mapBoard({id:'b:w',name:'기다리는 공모',stage:'결과 기다림',next:null,result:{date:'2027-01-05',text:'1월 발표'}}),mapBoard({id:'b:s',name:'뽑힌 공모',stage:'선정'}),mapBoard({id:'b:x',name:'떨어진 공모',stage:'안 됨'})],
+  open:[mapOpen(),mapOpen({id:'open:s',name:'SHIFT 기획',track:'SHIFT · AI',recommended:true,awardCount:5,participationReward:true}),
+    mapOpen({id:'open:u',name:'마감 임박 영상',track:'AI 영상',recommended:false,urgent:true}),
+    mapOpen({id:'open:p',name:'유료 도구 공모',track:'영상',recommended:false,paidToolRequired:true,paidToolQuote:'유료 요금제 필수',onsiteRequired:true,eligibility:'확인 필요',unverified:true,prizeManwon:300}),
+    mapOpen({id:'open:o',name:'기타 공모전',track:'기타 공모',recommended:false})],...over}});
+const mapApi=(reply=contestMapReply)=>async path=>path==='/api/collected'?summary():path==='/api/collected/contest-map'?reply():contestView([contest()]);
+const mapNames=body=>[...body.matchAll(/<li class="cl-map-row">[\s\S]*?<span class="cl-map-name"[^>]*>([^<]+)<\/span>/g)].map(m=>m[1]);
+
+test('the 「공모 지도」 view shows only in the contest section, and the default view stays 「새로 들어옴」',async()=>{
+  const f=fixture({api:mapApi()});
+  await f.run('collectedLoad()');
+  assert.equal(f.run('collected.view'),'new');
+  let body=f.run('collectedBody()');
+  assert.match(body,/data-cl-action="view" data-cl-view="map" data-cl-key="view:map" aria-pressed="false">공모 지도<\/button>/);
+  assert.equal(f.calls.some(c=>c[0]==='/api/collected/contest-map'),false,'the map is not read before it is opened');
+  for(const section of ['content','info','opensource']){
+    const other=fixture({api:async path=>path==='/api/collected'?summary():view([item()],{section})});
+    other.run(`collected.section='${section}'`);await other.run('collectedLoad()');
+    assert.equal(other.run('collectedBody()').includes('공모 지도'),false,section);
+    other.click({clAction:'view',clView:'map'});assert.equal(other.run('collected.view'),'new','the map view cannot be opened outside the contest section');
+  }
+  // 칸 판이 아직 없어도 지도 단추는 있다
+  const empty=fixture({api:async path=>path==='/api/collected'?summary():contestView([],{ready:false})});await empty.run('collectedLoad()');
+  assert.match(empty.run('collectedBody()'),/아직 받은 판이 없어요[\s\S]*data-cl-view="map"/);
+});
+
+test('opening 「공모 지도」 reads the map and draws picks, progress and open contests; refresh reads the map again',async()=>{
+  const f=fixture({api:mapApi()});
+  await f.run('collectedLoad()');
+  f.click({clAction:'view',clView:'map'});await settle();
+  assert.ok(f.calls.some(c=>c[0]==='/api/collected/contest-map'));
+  assert.equal(f.run('collected.view'),'map');
+  const body=f.run('collectedBody()');
+  assert.match(body,/data-cl-view="map"[^>]*aria-pressed="true">공모 지도/);
+  assert.match(body,/<h2 id="cl-map-picks">지금 할 만한 공모 추천<\/h2><span class="cl-map-asof">12월 2일 14시 기준<\/span>/);
+  assert.match(body,/무료 또는 보유 도구로 바로 도전할 수 있는 공고 중 점수가 높은 순으로 추렸습니다./);
+  assert.match(body,/<h2 id="cl-map-progress">진행 현황<\/h2>/);
+  assert.match(body,/<h2 id="cl-map-open">낼 수 있는 공모<\/h2>/);
+  for(const label of ['준비 중','결과 기다림','선정','끝남','결과 확인 필요'])assert.match(body,new RegExp(`<dt>${label}</dt><dd>\\d+</dd>`),label);
+  assert.match(body,/<span class="cl-map-badge is-strong">추천 91<\/span><span class="cl-map-badge is-warn">마감 임박<\/span><span class="cl-map-badge is-accent">AI 영상<\/span>/);
+  assert.match(body,/총상금 1,000만 원/);assert.match(body,/수상 12편/);
+  assert.match(body,/<a class="cl-link " href="https:\/\/pick.example.test\/a" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">원문 열기/);
+  assert.match(body,/<span class="cl-map-name" title="2027 AI 영상 공모전">AI 영상 공모<\/span>/);
+  // 준비 중 · 선정은 바로, 결과 기다림은 접어 둔다. 안 됨은 그리지 않는다
+  assert.match(body,/<h3>준비 중 <span class="cl-filter-count">1<\/span><\/h3>[\s\S]*준비하는 공모[\s\S]*편집본 확인/);
+  assert.match(body,/<h3>선정 <span class="cl-filter-count">1<\/span><\/h3>[\s\S]*뽑힌 공모/);
+  assert.match(body,/<details class="cl-map-group cl-map-fold"><summary><h3>결과 기다림 <span class="cl-filter-count">1<\/span><\/h3><\/summary>[\s\S]*기다리는 공모[\s\S]*1월 발표/);
+  assert.equal(body.includes('떨어진 공모'),false);
+  assert.match(f.run('collectedFresh()'),/받은 지도/);
+  const before=f.calls.filter(c=>c[0]==='/api/collected/contest-map').length;
+  f.click({clAction:'refresh'});await settle();
+  assert.equal(f.calls.filter(c=>c[0]==='/api/collected/contest-map').length,before+1,'refresh reads the map too');
+  // 다른 칸으로 가면 새로 들어옴으로 돌아가고 지도는 읽지 않는다
+  f.click({clAction:'section',clSection:'info'});await settle();
+  assert.equal(f.run('collected.view'),'new');
+  assert.equal(f.calls.filter(c=>c[0]==='/api/collected/contest-map').length,before+1);
+});
+
+test('the map says when nothing has been uploaded yet, when there is nothing to pick, and when the read fails',async()=>{
+  const none=fixture({api:mapApi(()=>({ready:false,generatedAt:null,receivedAt:null,map:null}))});
+  await none.run('collectedLoad()');none.click({clAction:'view',clView:'map'});await settle();
+  const empty=none.run('collectedBody()');
+  assert.match(empty,/아직 올라온 공모 지도가 없습니다./);assert.match(empty,/자동화 서버가 하루 세 번 공모 지도를 올리면 여기에 바로 표시됩니다./);
+  const quiet=fixture({api:mapApi(()=>{const reply=contestMapReply();reply.map.topPicks=[];reply.map.open=[];return reply;})});
+  await quiet.run('collectedLoad()');quiet.click({clAction:'view',clView:'map'});await settle();
+  const body=quiet.run('collectedBody()');
+  assert.match(body,/지금 바로 추천할 만한 공고가 없습니다./);assert.match(body,/조건에 맞는 열린 공모가 없습니다./);
+  const failed=fixture({api:mapApi(()=>{throw Object.assign(new Error('지도를 읽지 못했어요'),{status:500});})});
+  await failed.run('collectedLoad()');failed.click({clAction:'view',clView:'map'});await settle();
+  assert.match(failed.run('collectedBody()'),/class="cl-state is-error" role="alert"><p>지도를 읽지 못했어요<\/p>/);
+  assert.equal(failed.run('collected.error'),'','a failed map read does not break the section');
+});
+
+test('the open list filters by 추천과 임박, AI 영상, SHIFT · AI and 전체, and shows paid, onsite, eligibility, award and reward badges',async()=>{
+  const f=fixture({api:mapApi()});
+  await f.run('collectedLoad()');f.click({clAction:'view',clView:'map'});await settle();
+  assert.equal(f.run('collected.mapFilter'),'rec');
+  let body=f.run('collectedBody()');
+  for(const [id,label,count] of [['rec','추천과 임박',3],['ai','AI 영상',2],['shift','SHIFT · AI',1],['all','전체',5]])
+    assert.match(body,new RegExp(`data-cl-action="map-filter" data-cl-filter="${id}"[^>]*aria-pressed="${id==='rec'}">${label}<span class="cl-filter-count">${count}</span>`),id);
+  assert.deepEqual(mapNames(body),['열린 AI 영상','SHIFT 기획','마감 임박 영상']);
+  assert.match(body,/수상 5편/);assert.match(body,/참가 전원 보상/);
+  f.click({clAction:'map-filter',clFilter:'ai'});body=f.run('collectedBody()');
+  assert.deepEqual(mapNames(body),['열린 AI 영상','마감 임박 영상']);assert.equal(f.run('collected.focus'),'map-filter:ai');
+  f.click({clAction:'map-filter',clFilter:'shift'});body=f.run('collectedBody()');
+  assert.deepEqual(mapNames(body),['SHIFT 기획']);
+  assert.match(body,/<span class="cl-map-badge is-accent">SHIFT · AI<\/span>/);
+  f.click({clAction:'map-filter',clFilter:'all'});body=f.run('collectedBody()');
+  assert.deepEqual(mapNames(body),['열린 AI 영상','SHIFT 기획','마감 임박 영상','유료 도구 공모','기타 공모전']);
+  assert.match(body,/<span class="cl-map-badge is-danger" title="유료 요금제 필수">유료 결제 필수<\/span>/);
+  for(const badge of ['현장 참석','자격 확인 필요','AI 확인 필요','원문 확인 전','총상금 300만 원','기타 공모'])assert.ok(body.includes(`>${badge}</span>`),badge);
+  f.click({clAction:'map-filter',clFilter:'nope'});assert.equal(f.run('collected.mapFilter'),'rec');
+});
+
+test('map text is escaped and unsafe links are not drawn',async()=>{
+  const evil='<img src=x onerror=alert(1)>';
+  const reply=()=>contestMapReply({asOf:'<b>기준</b>',topPicks:[mapPick({name:evil,fullName:'"><script>x</script>',summary:'<u>요약</u>',reasons:['<i>까닭</i>'],deadlineText:'<s>마감</s>',url:'javascript:alert(1)'})],
+    board:[mapBoard({name:'<em>판</em>',owner:'<q>사람</q>',next:{date:'',text:'<big>다음</big>'}}),mapBoard({id:'b:w',stage:'결과 기다림',kind:'<small>종류</small>',next:null,result:{date:'',text:'<mark>결과</mark>'}})],
+    open:[mapOpen({name:'<code>열린</code>',deadlineChanged:'<del>바뀜</del>',paidToolQuote:'"><a>',paidToolRequired:true,url:'data:text/html,x'})]});
+  const f=fixture({api:mapApi(reply)});
+  await f.run('collectedLoad()');f.click({clAction:'view',clView:'map'});await settle();
+  const body=f.run('collectedBody()');
+  for(const bad of ['<img src=x','<script>','<b>기준','<u>','<i>까닭','<s>','<em>','<q>','<big>','<small>','<mark>','<code>','<del>','"><a>','javascript:','data:text'])assert.equal(body.includes(bad),false,bad);
+  assert.ok(body.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.equal(body.includes('원문 열기'),false,'unsafe links get no button');
+});
+
+test('contest map sorts topPicks by score, hides past deadlines, keeps board note/date paired, and survives tab switch or section error (GPT GA2·GA3·GA5·GA6·GA8 · 카본 A1·A2)',async()=>{
+  // 1) 점수 내림차순 상위 5건 + 마감 지난 공고 제외 + board next/result 날짜·글 혼합 방지
+  const reply=()=>contestMapReply({
+    topPicks:[
+      mapPick({id:'p1',name:'70점 공모',score:70,deadline:kstDay(3)}),
+      mapPick({id:'p2',name:'72점 공모',score:72,deadline:kstDay(3)}),
+      mapPick({id:'p3',name:'74점 공모',score:74,deadline:kstDay(3)}),
+      mapPick({id:'p4',name:'76점 공모',score:76,deadline:kstDay(3)}),
+      mapPick({id:'p5',name:'78점 공모',score:78,deadline:kstDay(3)}),
+      mapPick({id:'p6',name:'95점 공모',score:95,deadline:kstDay(3),eligibility:'제한 없음'}),
+      mapPick({id:'p-old',name:'어제 마감 추천',score:99,deadline:kstDay(-1)}),
+    ],
+    board:[mapBoard({id:'b:pair',name:'짝 맞춤 공모',next:{date:'',text:'편집본 확인'},result:{date:'2026-12-21',text:'12월 발표'}})],
+    open:[mapOpen({id:'o:ok',name:'오늘 마감',deadline:kstDay(0)}),mapOpen({id:'o:past',name:'어제 마감',deadline:kstDay(-1)})],
+  });
+  const f=fixture({api:mapApi(reply)});
+  await f.run('collectedLoad()');f.click({clAction:'view',clView:'map'});await settle();
+  const body=f.run('collectedBody()');
+  assert.ok(body.includes('95점 공모')&&!body.includes('70점 공모'),'topPicks are sorted by descending score before slicing 5');
+  assert.match(body,/<span class="cl-map-badge is-muted">제한 없음<\/span>/,'free-form eligibility text on topPicks is shown verbatim instead of turning into 자격 확인 필요');
+  assert.ok(!body.includes('어제 마감 추천')&&!body.includes('어제 마감')&&body.includes('오늘 마감'),'past-deadline items are hidden');
+  assert.match(body,/짝 맞춤 공모[\s\S]*<p class="cl-map-note">편집본 확인<\/p>/,'board note does not borrow result.date when next.date is empty');
+  assert.equal(body.includes('12월 21일'),false);
+
+  // 2) 첫 지도 로딩 중 같은 칸 안 왕복은 중복 요청하지 않고, 다른 칸 갔다 돌아오면 새 지도 요청을 보낸다(GA2 · r2 GA3)
+  let resolveSlowMap,mapCalls=0;
+  const slow=fixture({api:async path=>{
+    if(path==='/api/collected')return summary();
+    if(path==='/api/collected/contest-map'){
+      mapCalls++;
+      if(mapCalls===1)return new Promise(r=>{resolveSlowMap=r;});
+      return contestMapReply();
+    }
+    return contestView([contest()]);
+  }});
+  await slow.run('collectedLoad()');
+  slow.click({clAction:'view',clView:'map'});
+  slow.click({clAction:'view',clView:'new'});
+  slow.click({clAction:'view',clView:'map'});
+  assert.equal(mapCalls,1,'toggling views inside the same contest section reuses the in-flight map fetch');
+  slow.click({clAction:'section',clSection:'info'});
+  slow.click({clAction:'section',clSection:'contest'});
+  slow.click({clAction:'view',clView:'map'});
+  await settle();
+  assert.equal(mapCalls,2,'returning to map after switching sections issues a fresh map fetch');
+  assert.match(slow.run('collectedBody()'),/지금 할 만한 공모 추천/);
+  resolveSlowMap?.(contestMapReply());await settle();
+
+  // 3) 칸 API가 먼저 실패해도 지도 응답을 기다리지 않고 오류를 바로 보이고, 뒤늦게 성공한 지도 응답도 살려 그린다(GA8 · r2 GA2)
+  let failSection=false,resolveDelayedMap;
+  const partial=fixture({api:async path=>{
+    if(path==='/api/collected')return summary();
+    if(path==='/api/collected/contest-map')return new Promise(r=>{resolveDelayedMap=r;});
+    if(failSection)throw Object.assign(new Error('칸 오류'),{status:500});
+    return contestView([contest()]);
+  }});
+  await partial.run('collectedLoad()');
+  failSection=true;
+  partial.click({clAction:'view',clView:'map'});await settle();
+  assert.equal(partial.run('collected.error'),'칸 오류','section error is recorded immediately without waiting for slow map fetch');
+  resolveDelayedMap(contestMapReply());await settle();
+  assert.match(partial.run('collectedBody()'),/지금 할 만한 공모 추천/);
+});

@@ -604,10 +604,18 @@ function 실패로(r, reason, extra = {}) {
 async function contestMap(c) {
   const m = 보고서합침(c);
   const out = path.join(c.p.exports, 'contest', '공모지도.html');
+  // PC용 HTML 생성은 자격 파일 없이도 늘 돈다(12-08 r2 GA4). 워크스페이스 올리기는 별도 유닛 contest-map-upload가 맡는다.
   const r = await 노드(c, 'tools/공모지도.js', ['--보관함', c.p.contest, '--출력', out], { timeoutMs: 8 * 60_000 });
   try { fs.chmodSync(out, 0o640); } catch { /* 없음 */ }
   const exported = 자격내보내기(c);
   return 결과로(r, { reports: m, exported });
+}
+
+async function contestMapUpload(c) {
+  const 자격파일 = 자격(c, 'workspace.json');
+  const r = await 노드(c, 'tools/공모지도.js', ['--보관함', c.p.contest, '--워크스페이스만'],
+    { timeoutMs: 8 * 60_000, env: { SYNK_WORKSPACE_CREDENTIAL_FILE: 자격파일 } });
+  return 결과로(r);
 }
 
 const 날차 = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
@@ -944,6 +952,7 @@ const 작업표 = {
   'contest-alert': contestAlert,
   'contest-elig': contestElig,
   'contest-map': contestMap,
+  'contest-map-upload': contestMapUpload,
   'opensource-collect': opensourceCollect,
   'opensource-upload': opensourceUpload,
   health,

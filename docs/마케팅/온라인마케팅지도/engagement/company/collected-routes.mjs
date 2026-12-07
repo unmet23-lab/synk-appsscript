@@ -1,5 +1,6 @@
 // 수집 자료 API(2026-12-01, 2판 2026-12-03, COLLECTED.md). 자격이 둘로 나뉜다.
-// 1) 사람 관리자 세션(지금 그대로): GET /api/collected · /api/collected/<칸>, POST /api/collected/<칸>/snapshot · /decision.
+// 1) 사람 관리자 세션(지금 그대로): GET /api/collected · /api/collected/<칸>, POST /api/collected/<칸>/snapshot · /decision,
+//    공모 지도 GET · POST /api/collected/contest-map(2026-12-07).
 //    보기 전용 체험(데모) 요청과 주소 뒤 쿼리는 받지 않는다. POST는 같은 출처 · 세션의 CSRF 토큰을 요구하고,
 //    본문을 다 읽은 뒤 세션이 그대로인지 한 번 더 본다(읽는 동안 로그아웃 · 권한 회수). 공유한 게시물(tip-share-routes.mjs)과 같은 관문이다.
 // 2) 수집 서버 올리기 토큰 전용(2판): POST /api/collected/<칸>/push, GET /api/collected/<칸>/decisions, POST /api/collected/status.
@@ -8,6 +9,8 @@
 import {collectedError,collectedSection,COLLECTED_LIMITS} from './collected.mjs';
 
 const ROOT='/api/collected';
+// 공모 지도(2026-12-07): 관리자 세션 길만. GET은 읽기, POST는 자동화 연결이 한 판을 통째로 올린다(snapshot과 같은 관문).
+const MAP_PATH='/api/collected/contest-map';
 const PATTERN=/^\/api\/collected\/([a-z]+)(?:\/(snapshot|decision))?$/;
 // 토큰 길의 칸 자리는 어떤 글자든 받아 칸 검사(모르는 칸 404)까지 보낸다 — 대문자 · 하이픈 오타가 세션 길의 401로 새지 않게(GPT collect-server-backend GA4)
 const TOKEN_PATTERN=/^\/api\/collected\/(?:([^/]+)\/(push|decisions)|(status))$/;
@@ -45,6 +48,29 @@ export function createCollectedRoutes({service,body,send,session,origin,isStoppe
     return true;
   }
 
+  // 출처와 CSRF는 비어 있지 않은 글자일 때만 맞다고 본다(둘 다 없어서 같아지는 일이 없게).
+  function sameOrigin(req,auth){
+    const token=auth.body?.csrfToken;
+    if(typeof origin!=='string'||!origin||req.headers.origin!==origin||typeof token!=='string'||!token||req.headers['x-csrf-token']!==token)throw collectedError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_COLLECTED_CSRF');
+  }
+  // 본문을 다 읽은 뒤 세션이 그대로인지(읽는 동안 로그아웃 · 권한 회수) 한 번 더 본다
+  function sessionStill(req,auth){
+    const latest=session(req);
+    if(!latest||latest.hash!==auth.hash||latest.user.id!==auth.user.id)throw collectedError('로그인 상태를 다시 확인해 주세요.',401,'SYNK_COLLECTED_LOGIN');
+    if(typeof latest.body?.csrfToken!=='string'||req.headers['x-csrf-token']!==latest.body.csrfToken)throw collectedError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_COLLECTED_CSRF');
+    return {user:adminOf(latest),latestCtx:{session:latest.hash,expiresAt:latest.expiresAt}};
+  }
+  async function contestMapRoute(req,res,auth,noBody){
+    if(req.method==='GET'){noBody();send(res,200,service.contestMap(auth.user));return true;}
+    if(req.method!=='POST')throw collectedError('수집 자료 요청을 확인해 주세요.',405,'SYNK_COLLECTED_METHOD');
+    sameOrigin(req,auth);
+    const input=await body(req,{maxBytes:COLLECTED_LIMITS.bytes,maxChars:COLLECTED_LIMITS.bytes});
+    running();
+    const {user,latestCtx}=sessionStill(req,auth);
+    send(res,200,service.saveContestMap(user,input,latestCtx));
+    return true;
+  }
+
   return async function collectedRoutes(req,res,{url,demoRequest=false}){
     const path=url.pathname;
     if(path!==ROOT&&!path.startsWith(ROOT+'/'))return false;
@@ -61,6 +87,7 @@ export function createCollectedRoutes({service,body,send,session,origin,isStoppe
       if(req.method!=='GET')throw collectedError('수집 자료 요청을 확인해 주세요.',405,'SYNK_COLLECTED_METHOD');
       noBody();send(res,200,service.sections(auth.user,ctx));return true;
     }
+    if(path===MAP_PATH)return contestMapRoute(req,res,auth,noBody);
     const match=PATTERN.exec(path);
     if(!match)throw collectedError('수집 자료 주소를 확인해 주세요.',404,'SYNK_COLLECTED_NOT_FOUND');
     const section=collectedSection(match[1]),action=match[2]||null;
@@ -69,18 +96,13 @@ export function createCollectedRoutes({service,body,send,session,origin,isStoppe
       noBody();send(res,200,service.view(auth.user,section,ctx));return true;
     }
     if(req.method!=='POST')throw collectedError('수집 자료 요청을 확인해 주세요.',405,'SYNK_COLLECTED_METHOD');
-    // 출처와 CSRF는 비어 있지 않은 글자일 때만 맞다고 본다(둘 다 없어서 같아지는 일이 없게).
-    const token=auth.body?.csrfToken;
-    if(typeof origin!=='string'||!origin||req.headers.origin!==origin||typeof token!=='string'||!token||req.headers['x-csrf-token']!==token)throw collectedError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_COLLECTED_CSRF');
+    sameOrigin(req,auth);
     // 판단은 브라우저 화면에서만 받는다. 브라우저는 같은 출처 fetch에 Sec-Fetch-Site: same-origin을 스스로 붙이고 지우지 못한다.
     // PC 수집 도구(Node fetch)는 이 머리말을 보내지 않아, 어느 세션으로도 판단을 쓰지 못한다(GPT collected-backend d GA5 · 경로 사례 path-case-routes와 같은 방법).
     if(action==='decision'&&req.headers['sec-fetch-site']!=='same-origin')throw collectedError('판단은 회사 프로그램 화면에서 남겨 주세요.',403,'SYNK_COLLECTED_BROWSER');
     const input=await body(req,action==='decision'?{maxBytes:4000,maxChars:2000}:{maxBytes:COLLECTED_LIMITS.bytes,maxChars:COLLECTED_LIMITS.bytes});
     running();
-    const latest=session(req);
-    if(!latest||latest.hash!==auth.hash||latest.user.id!==auth.user.id)throw collectedError('로그인 상태를 다시 확인해 주세요.',401,'SYNK_COLLECTED_LOGIN');
-    if(typeof latest.body?.csrfToken!=='string'||req.headers['x-csrf-token']!==latest.body.csrfToken)throw collectedError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_COLLECTED_CSRF');
-    const user=adminOf(latest),latestCtx={session:latest.hash,expiresAt:latest.expiresAt};
+    const {user,latestCtx}=sessionStill(req,auth);
     send(res,200,action==='decision'?service.decide(user,section,input,latestCtx):service.snapshot(user,section,input,latestCtx));
     return true;
   };
