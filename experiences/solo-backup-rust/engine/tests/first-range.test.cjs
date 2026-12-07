@@ -1125,6 +1125,237 @@ test('GPT GA3: 진단이 로그인 자리로 본 폴더를 품은 하위 폴더�
   assert.deepEqual(again.guard, again.blocked);
 });
 
+test('FA1: 보안 제외 경로가 있는 하위 폴더 중 목록에 없는 곳만 센다', async (t) => {
+  const base = await temp('swb-range-guard-');
+  const docs = path.join(base, 'Documents'), core = line(docs, 'documents', 81 * GB);
+  const listed = path.join(docs, 'listed'), added = path.join(docs, 'manual'), omitted = path.join(docs, 'omitted');
+  const alias = path.join(docs, 'alias'), inside = path.join(added, 'inside');
+  const guard = [listed, inside, omitted].map((p) => path.join(p, 'credentials'));
+  await Promise.all([...guard, alias].map((p) => fs.mkdir(p, { recursive: true })));
+  const r = new FirstRange({ root: path.join(base, 'state'), home: base });
+  r.data = { ...r.blank(), folders: [core, line(listed, 'work', GB)], added: [line(added, 'added', GB)] };
+  r.guard = guard;
+  // 처음에는 제외 경로와 겹치지 않지만 열어 보면 이미 추가한 폴더 안이다.
+  const opens = t.mock.method(r, 'opens', async () => inside);
+  await r.expandCore(core);
+  assert.deepEqual(opens.mock.calls.map((call) => call.arguments[0]), [alias]);
+  assert.equal(core.more, 1);
+  assert.deepEqual(r.state().folders.map((f) => f.path).sort(), [docs, listed, added].sort());
+});
+
+test('GPT GA1: 보안 제외로 빠진 안 폴더를 「추가 보호」로 넣으면 다시 세우지 않아도 more가 바로 줄고, 빼면 다시 는다', async (t) => {
+  const base = await temp('swb-range-live-');
+  const docs = path.join(base, 'Documents'), core = line(docs, 'documents', 81 * GB);
+  const work = path.join(docs, 'work'), held = path.join(docs, 'held');
+  const guard = [path.join(held, 'credentials')];
+  await Promise.all([work, ...guard].map((p) => fs.mkdir(p, { recursive: true })));
+  const r = new FirstRange({ root: path.join(base, 'state'), home: base });
+  r.data = { ...r.blank(), folders: [core], added: [] };
+  r.guard = guard;
+  t.mock.method(r, 'opens', async (p) => p);
+  t.mock.method(r, 'measure', () => {});
+  await r.expandCore(core);
+  assert.deepEqual(core.omitted, [held]);
+  assert.equal(byName(r.state().folders).Documents.more, 1);
+  // 화면에 넘기는 줄에는 경로 목록을 싣지 않는다
+  assert.equal('omitted' in byName(r.state().folders).Documents, false);
+  // 「추가 보호」와 같은 자리 — add()가 더하는 줄 모양 그대로(Linux에서는 드라이브 글자가 없어 add()가 거절한다)
+  r.data.added.push({ path: held, bytes: null, files: null, partial: true, measured: false });
+  r.data.choices[path.resolve(held).toLowerCase()] = true;
+  assert.equal(byName(r.state().folders).Documents.more, undefined);
+  r.data.added = r.data.added.filter((a) => a.path !== held);
+  delete r.data.choices[path.resolve(held).toLowerCase()];
+  assert.equal(byName(r.state().folders).Documents.more, 1);
+});
+
+test('GPT GA1: 수로만 more를 적은 앞 판 범위 파일은 열 때 한 번 다시 세워 경로로 적고, 이미 넣은 폴더는 세지 않는다', async () => {
+  const base = await temp('swb-range-legacy-');
+  const docs = path.join(base, 'Documents'), state = path.join(base, 'state');
+  const work = path.join(docs, 'work'), held = path.join(docs, 'held');
+  const guard = [path.join(held, 'credentials')];
+  await Promise.all([work, ...guard, state].map((p) => fs.mkdir(p, { recursive: true })));
+  const k = (p) => path.resolve(p).toLowerCase();
+  await fs.writeFile(path.join(state, 'range.json'), JSON.stringify({ v: 2, at: new Date().toISOString(), complete: true, failed: null, more: 0,
+    folders: [line(docs, 'documents', 81 * GB, { more: 1 }), line(work, 'work', GB, { parentCore: docs })],
+    added: [{ path: held, bytes: GB, files: 1, partial: false, measured: true, current: true }],
+    choices: { [k(held)]: true }, expandedCores: [k(docs)], blocked: [], guard }));
+  const r = new FirstRange({ root: state, home: base });
+  await r.open(); await settle(r); await r.saving;
+  assert.equal(byName(r.state().folders).Documents.more, undefined);
+  assert.equal(r.data.added[0].current, undefined, '앞 판의 current는 걷는다(CA1)');
+  const saved = JSON.parse(await fs.readFile(path.join(state, 'range.json'), 'utf8'));
+  const doc = saved.folders.find((f) => f.path === docs);
+  // 이미 추가 보호에 들어 있는 held도 경로는 omitted에 남겨 두고, 표시 more만 0으로 숨긴다(GPT r2 GA2)
+  assert.deepEqual([doc.omitted, doc.more, saved.expandedCores], [[held], undefined, [k(docs)]]);
+  // 설정에서 held를 빼 added 줄이 걷히면 다시 세우지 않아도 제외 수 1이 바로 되살아난다(GPT r2 GA2)
+  r.data.added = [];
+  delete r.data.choices[k(held)];
+  assert.equal(byName(r.state().folders).Documents.more, 1);
+  // 다음에 열 때는 다시 세우지 않는다
+  const again = new FirstRange({ root: state, home: base });
+  let expanded = 0; again.expandCore = async () => { expanded++; };
+  await again.open();
+  assert.equal(expanded, 0);
+});
+
+test('GPT r2 GA1: 상한 밖 폴더 2,500곳과 제외 경로 1,500개도 색인과 양보로 빠르게 끝내고 이벤트 루프를 막지 않는다', async (t) => {
+  const base = await temp('swb-range-perf-');
+  const docs = path.join(base, 'Documents'), core = line(docs, 'documents', 81 * GB);
+  await fs.mkdir(docs, { recursive: true });
+  const fakeDirs = Array.from({ length: 2500 }, (_, i) => ({ name: `p${String(i).padStart(4, '0')}`, isDirectory: () => true, isSymbolicLink: () => false }));
+  const r = new FirstRange({ root: path.join(base, 'state'), home: base });
+  const lastAdded = path.join(docs, fakeDirs[2499].name);
+  r.data = { ...r.blank(), folders: [core], added: [line(lastAdded, 'added', GB)], choices: { [path.resolve(lastAdded).toLowerCase()]: true } };
+  r.guard = Array.from({ length: 1500 }, (_, i) => path.join(docs, `guard_other_${i}`, 'credentials'));
+  t.mock.method(fs, 'readdir', async () => fakeDirs);
+  t.mock.method(fs, 'lstat', async () => ({ mtimeMs: 1000 }));
+  t.mock.method(r, 'opens', async (p) => p);
+  t.mock.method(r, 'measure', () => {});
+  let ticks = 0, running = true;
+  const pump = () => { ticks++; if (running) setImmediate(pump); };
+  setImmediate(pump);
+  const t0 = Date.now();
+  try { await r.expandCore(core); } finally { running = false; }
+  const elapsed = Date.now() - t0;
+  assert.ok(elapsed < 2000, `상한 밖 대조가 너무 오래 걸림: ${elapsed}ms`);
+  assert.ok(ticks >= 5, `묶음 사이 이벤트 루프 양보 부족: ${ticks}`);
+  // 2500곳 중 자동 추천 16곳과 이미 추가된 2500번째 1곳을 뺀 2483곳이 제외 수다
+  assert.equal(byName(r.state().folders).Documents.more, 2500 - 16 - 1);
+  // GPT r3 GA3: OMITTED_MAX(2000)을 넘긴 뒤 나온 이미 추가된 폴더도 설정에서 빼면 제외 수가 1 는다
+  r.data.added = [];
+  delete r.data.choices[path.resolve(lastAdded).toLowerCase()];
+  assert.equal(byName(r.state().folders).Documents.more, 2500 - 16);
+});
+
+test('GPT r3 GA1: lstat 대기 중 하위 폴더를 넣기로 바꿔도 색인이 갱신되어 부모를 추천한다', async (t) => {
+  const base = await temp('swb-range-r3-ga1-');
+  const docs = path.join(base, 'Documents'), core = line(docs, 'documents', 81 * GB);
+  const firstDir = path.join(docs, 'a_first'), parentDir = path.join(docs, 'b_parent'), childDir = path.join(parentDir, 'sub');
+  const k = (p) => path.resolve(p).toLowerCase();
+  await Promise.all([firstDir, childDir].map((p) => fs.mkdir(p, { recursive: true })));
+  const r = new FirstRange({ root: path.join(base, 'state'), home: base });
+  r.data = { ...r.blank(), folders: [core, line(childDir, 'work', GB)], added: [], choices: { [k(childDir)]: false } };
+  t.mock.method(fs, 'readdir', async () => ['a_first', 'b_parent'].map((name) => ({ name, isDirectory: () => true, isSymbolicLink: () => false })));
+  const origLstat = fs.lstat.bind(fs);
+  t.mock.method(fs, 'lstat', async (p) => {
+    const st = await origLstat(p);
+    // 첫 폴더 lstat 중에 다음 후보의 하위 폴더를 「넣기」로 바꾼다
+    if (k(p) === k(firstDir)) await r.set(childDir, true);
+    return st;
+  });
+  t.mock.method(r, 'opens', async (p) => p);
+  t.mock.method(r, 'measure', () => {});
+  await r.expandCore(core);
+  assert.ok(r.data.folders.some((f) => k(f.path) === k(parentDir)), 'lstat 대기 중 선택 변경을 반영해 부모를 추천해야 함');
+});
+
+test('GPT r3 GA2: 이미 추가된 폴더가 먼저 나와도 일반 누락 OMITTED_MAX(2000)곳의 마지막 경로를 밀어내지 않는다', async (t) => {
+  const base = await temp('swb-range-r3-ga2-');
+  const docs2 = path.join(base, 'Documents2'), core2 = line(docs2, 'documents', 81 * GB);
+  const k = (p) => path.resolve(p).toLowerCase();
+  await fs.mkdir(docs2, { recursive: true });
+  const addedFirst = path.join(docs2, 'a_added_first');
+  const dirs2 = [{ name: 'a_added_first', isDirectory: () => true, isSymbolicLink: () => false },
+    ...Array.from({ length: 16 + 2000 }, (_, i) => ({ name: `p${String(i).padStart(4, '0')}`, isDirectory: () => true, isSymbolicLink: () => false }))];
+  const lastOmitted = path.join(docs2, dirs2.at(-1).name);
+  const r2 = new FirstRange({ root: path.join(base, 'state2'), home: base });
+  r2.data = { ...r2.blank(), folders: [core2], added: [line(addedFirst, 'added', GB)], choices: { [k(addedFirst)]: true } };
+  t.mock.method(fs, 'readdir', async () => dirs2);
+  t.mock.method(fs, 'lstat', async () => ({ mtimeMs: 1000 }));
+  t.mock.method(r2, 'opens', async (p) => p);
+  t.mock.method(r2, 'measure', () => {});
+  await r2.expandCore(core2);
+  assert.equal(byName(r2.state().folders).Documents2.more, 2000);
+  r2.data.added.push(line(lastOmitted, 'added', GB));
+  r2.data.choices[k(lastOmitted)] = true;
+  assert.equal(byName(r2.state().folders).Documents2.more, 1999, '2000번째 누락 폴더를 추가 보호로 넣으면 바로 1 줄어야 함');
+});
+
+test('GPT r4 GA1 · Claude CA1: 앞 판 파일에 more가 없어도 omitted가 없으면 1회 갱신해 설정 제거 시 1이 되고, 2000곳 초과(omittedExtra) 폴더를 추가해도 바로 1 준다', async (t) => {
+  const base = await temp('swb-range-r4-');
+  const docs = path.join(base, 'Documents'), state = path.join(base, 'state');
+  const work = path.join(docs, 'work'), held = path.join(docs, 'held');
+  const guard = [path.join(held, 'credentials')];
+  const k = (p) => path.resolve(p).toLowerCase();
+  await Promise.all([work, ...guard, state].map((p) => fs.mkdir(p, { recursive: true })));
+  // 앞 판 range.json: held가 이미 added에 있어 Documents에 more가 아예 없고 omitted도 없다
+  await fs.writeFile(path.join(state, 'range.json'), JSON.stringify({ v: 2, at: new Date().toISOString(), complete: true, failed: null, more: 0,
+    folders: [line(docs, 'documents', 81 * GB), line(work, 'work', GB, { parentCore: docs })],
+    added: [{ path: held, bytes: GB, files: 1, partial: false, measured: true }],
+    choices: { [k(held)]: true }, expandedCores: [k(docs)], blocked: [], guard }));
+  const r = new FirstRange({ root: state, home: base });
+  await r.open(); await settle(r); await r.saving;
+  assert.equal(byName(r.state().folders).Documents.more, undefined);
+  // 설정에서 held를 빼면 제외 수 1이 바로 되살아난다
+  r.data.added = [];
+  delete r.data.choices[k(held)];
+  assert.equal(byName(r.state().folders).Documents.more, 1);
+
+  // OMITTED_MAX(2000) 밖의 omittedExtra 폴더를 나중에 추가 보호로 넣으면 바로 1 줄고 빼면 다시 는다
+  const docs2 = path.join(base, 'Documents2'), core2 = line(docs2, 'documents', 81 * GB);
+  await fs.mkdir(docs2, { recursive: true });
+  const dirs2 = Array.from({ length: 16 + 2005 }, (_, i) => ({ name: `p${String(i).padStart(4, '0')}`, isDirectory: () => true, isSymbolicLink: () => false }));
+  const extraOne = path.join(docs2, dirs2.at(-1).name);
+  const r2 = new FirstRange({ root: path.join(base, 'state2'), home: base });
+  r2.data = { ...r2.blank(), folders: [core2], added: [] };
+  t.mock.method(fs, 'readdir', async () => dirs2);
+  t.mock.method(fs, 'lstat', async () => ({ mtimeMs: 1000 }));
+  t.mock.method(r2, 'opens', async (p) => p);
+  t.mock.method(r2, 'measure', () => {});
+  await r2.expandCore(core2);
+  assert.equal(byName(r2.state().folders).Documents2.more, 2005);
+  // GPT r5 GA1 · Claude r5 CA1: 스캔 뒤 새로 만든 직속 폴더나 이미 추천된 폴더를 추가 보호에 넣어도 제외 수가 잘못 줄지 않는다
+  const brandNew = path.join(docs2, 'created_after_scan');
+  const recommendedOne = r2.data.folders.find((f) => f.parentCore && f.path !== docs2).path;
+  r2.data.added.push(line(brandNew, 'added', GB), line(recommendedOne, 'added', GB));
+  r2.data.choices[k(brandNew)] = true; r2.data.choices[k(recommendedOne)] = true;
+  assert.equal(byName(r2.state().folders).Documents2.more, 2005, '새 폴더·추천 폴더 추가로 제외 수가 줄면 안 됨');
+  // 실제 2005번째 누락 폴더를 추가 보호로 넣어야만 정확히 1 줄고, 빼면 다시 2005가 된다
+  r2.data.added.push(line(extraOne, 'added', GB));
+  r2.data.choices[k(extraOne)] = true;
+  assert.equal(byName(r2.state().folders).Documents2.more, 2004, '실제 2005번째 누락 폴더를 추가하면 바로 1 줄어야 함');
+  r2.data.added = r2.data.added.filter((a) => a.path !== extraOne);
+  delete r2.data.choices[k(extraOne)];
+  assert.equal(byName(r2.state().folders).Documents2.more, 2005, '실제 2005번째 누락 폴더를 빼면 다시 1 늘어야 함');
+});
+
+test('GPT GA1: 앞 판에서 큰 문서를 선택해 둔 범위 파일도 나중에 빼면 한 번 다시 세워 omitted를 채우고, whole 줄은 more를 가리지 않는다', async () => {
+  const base = await temp('swb-range-legacy-on-');
+  const docs = path.join(base, 'Documents'), state = path.join(base, 'state');
+  const work = path.join(docs, 'work'), held = path.join(docs, 'held');
+  const guard = [path.join(held, 'credentials')];
+  await Promise.all([work, ...guard, state].map((p) => fs.mkdir(p, { recursive: true })));
+  const k = (p) => path.resolve(p).toLowerCase();
+  await fs.writeFile(path.join(state, 'range.json'), JSON.stringify({ v: 2, at: new Date().toISOString(), complete: true, failed: null, more: 0,
+    folders: [line(base, 'desktop', 10 * GB, { why: 'whole' }), line(docs, 'documents', 81 * GB, { more: 1 }), line(work, 'work', GB, { parentCore: docs })],
+    added: [], choices: { [k(docs)]: true }, expandedCores: [k(docs)], blocked: [], guard }));
+  const r = new FirstRange({ root: state, home: base });
+  await r.open();
+  // 선택 중에는 펼치지 않고, 빼기를 누르면 바로 다시 세워 경로(omitted)를 채운다. 상위 whole 줄은 more를 지우지 않는다
+  assert.deepEqual(r.data.expandedCores, []);
+  await r.set(docs, false); await settle(r); await r.saving;
+  assert.equal(byName(r.state().folders).Documents.more, 1);
+  r.data.added.push({ path: held, bytes: null, files: null, partial: true, measured: false });
+  r.data.choices[k(held)] = true;
+  assert.equal(byName(r.state().folders).Documents.more, undefined);
+});
+
+test('GPT GA2: 여는 상한(500곳) 밖의 폴더도 이미 목록에 있으면 more에 세지 않는다', async (t) => {
+  const base = await temp('swb-range-read-');
+  const docs = path.join(base, 'Documents'), core = line(docs, 'documents', 81 * GB);
+  await Promise.all(Array.from({ length: 501 }, (_, i) => fs.mkdir(path.join(docs, `p${String(i).padStart(3, '0')}`), { recursive: true })));
+  // 디스크가 내주는 차례의 501번째 폴더를 이미 「추가 보호」로 넣어 두었다
+  const dirs = (await fs.readdir(docs, { withFileTypes: true })).filter((d) => d.isDirectory());
+  const last = path.join(docs, dirs[500].name);
+  const r = new FirstRange({ root: path.join(base, 'state'), home: base });
+  r.data = { ...r.blank(), folders: [core], added: [line(last, 'added', GB)], choices: { [path.resolve(last).toLowerCase()]: true } };
+  t.mock.method(r, 'opens', async (p) => p);
+  t.mock.method(r, 'measure', () => {});
+  await r.expandCore(core);
+  assert.equal(r.data.folders.filter((f) => f.parentCore).length, 16);
+  assert.equal(byName(r.state().folders).Documents.more, 501 - 16 - 1);
+});
+
 test('GPT GA4: 「추가 보호」로 넣고 적용한 폴더를 설정 서랍에서 빼면 범위에서도 걷혀 다시 켜지지 않는다', { skip: windowsPaths }, async () => {
   const { base, home, state } = await sandbox();
   const extra = path.join(base, 'extra'); await fs.mkdir(extra);
