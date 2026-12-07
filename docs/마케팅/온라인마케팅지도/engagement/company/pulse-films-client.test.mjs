@@ -16,7 +16,7 @@ const present=(t,src)=>{if(!process.env.CI||!/\.mp4$/.test(src)||existsSync(new 
 // [id, kind, title, 파일 이름, 길이, 세로 · 넓은 판, featured, 출연, 구분, 포스터 sha256, 본편 sha256, 출품, 완성(없으면 2026년 11월)]
 const OWN=[
   ['seoullo-bridge','animation','다리가 기억하는 것','seoullo-bridge','2분 58초','pano',true,undefined,'공모전 당선작','9df19497755b40e1486572c21b6148c2b9cfa5abcc785837e3814039db2027f3','bd35b07c195f5f426bfc79c8d914da262dec3e787fd21956a340cef8c7d4a4ee','2026 서울로미디어캔버스 단편 애니메이션 공모'],
-  ['opalin-seethrough','music-video','시스루','opalin-seethrough','3분 27초',undefined,true,'윤슬 · 로하 · 새봄 · 해인','AI 아이돌 뮤직비디오','44528f136ebd3db6078c20991e89962bbc6e6d541220b58e969034b210e844d9','dd79178733a0b8e0da1f7dbaab707e3c1440640631c5e5dc0d9446f843f0e3e6'],
+  ['opalin-seethrough','music-video','시스루','opalin-seethrough','3분 27초',undefined,true,'오팔린','AI 아이돌 뮤직비디오','44528f136ebd3db6078c20991e89962bbc6e6d541220b58e969034b210e844d9','dd79178733a0b8e0da1f7dbaab707e3c1440640631c5e5dc0d9446f843f0e3e6'],
   ['dodam-heavy','film','이 아이를 보냅니다','dodam-heavy','1분 1초',undefined,true,'준호','가상 브랜드로 만든 자체 작품','6dc8a4c252880328743db47891922aabf6707650903fef7a9d9aa2df005d86c7','e8eb024b412f695548aa29ec016523608c0d95769653337a506fd38c9ddefe7a'],
   ['kkenoni-wake','song','깨노니로 깨어나라','kkenoni-wake','25초','portrait',true,'유나 · 한결 · 민재 · 채원 · 소연 · 준호 · 은정','공모전 출품작','aa12617abc1dfa8b75caaf7dbd315420fb0bb61aa3f8b39a1382f31c9a09e02d','1111a22889fb1e168eda4bbbc979a96e80d6e17db4edb872bdc031bb6a3d4668','2026 깨노니 CM송 가요제','2026년 12월'],
 ];
@@ -253,7 +253,7 @@ test('the staff films page has its own head, the next step and the film list, an
 test('live refresh waits while a film excerpt plays, and the offline shell caches the films module instead of the withdrawn plan module',()=>{
   const app=readFileSync(new URL('app.mjs',appDir),'utf8'),sw=readFileSync(new URL('sw.js',appDir),'utf8');
   assert.match(app,/Array\.from\(document\.querySelectorAll\('\[data-preview-test\],\[data-film-player\]'\)\)\.some\(video=>!video\.paused&&!video\.ended\)/);
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v83-unify-20261207';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v84-29models-20261208';/);
   assert.match(sw,/'casting-catalog\.mjs','films-view\.mjs',/);
   assert.doesNotMatch(sw,/production-catalog/);
 });

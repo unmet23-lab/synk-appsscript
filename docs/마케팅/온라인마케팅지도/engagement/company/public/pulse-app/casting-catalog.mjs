@@ -165,7 +165,7 @@ export const CASTING_MODELS = Object.freeze([
     id: 'M10', name: '유찬', gender: '남', description: k('지적인 · 개성 있는 · 친근한'), // i18n-skip
     image: './assets/casting/m10.webp',
     hairLabels: [k('기본 · 애쉬 브라운 텍스처 컷'), k('이마 드러낸 쉼표 머리'), k('라운드 안경 컬리 펌')],
-    photos: photos('m10', [k('버터 크림 가디건 · 코발트 티 · 생지 데님'), k('스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰')], k('햇살 드는 음악 작업실 · 건반과 헤드폰')),
+    photos: photos('m10', [k('버터 크림 카디건 · 코발트 티 · 생지 데님'), k('스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰')], k('햇살 드는 음악 작업실 · 건반과 헤드폰')),
   },
   {
     id: 'F12', name: '카린', gender: '여', description: k('세련된 · 강렬한 · 개성 있는'), // i18n-skip
@@ -201,7 +201,7 @@ export const CASTING_MODELS = Object.freeze([
     id: 'M12', name: '카일', gender: '남', description: k('고급스러운 · 신비로운 · 세련된'), // i18n-skip
     image: './assets/casting/m12.webp',
     hairLabels: [k('기본 · 다크 에스프레소 가르마 웨이브'), k('브러시드 백 하이패션'), k('내추럴 에어리 웨이브 펌')],
-    photos: photos('m12', [k('아이보리 캐시미어 코트'), k('펄 실버 실크 이브닝 재킷')], k('블루아워 석조 미술관 · 유리 향수병')),
+    photos: photos('m12', [k('네이비 울 코트 · 아이보리 터틀넥'), k('블랙 이브닝 재킷 · 실버 실크 셔츠')], k('블루아워 석조 미술관 · 유리 향수병')),
   },
   {
     id: 'M13', name: '제이든', gender: '남', description: k('시크한 · 개성 있는 · 날카로운'), // i18n-skip
