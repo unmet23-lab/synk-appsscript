@@ -195,47 +195,54 @@ func _ready() -> void:
 
 
 ## Runs from before the job split kept one save.json; it becomes the hotel slot.
-## Never renames onto the hotel slot: on Windows that rename deletes the target first, so two
-## windows racing here could lose both files. Instead one window claims the old save by renaming
-## it to a unique name nobody else uses, and only that window writes the hotel slot.
+## Never renames onto the hotel slot and never moves save.json away before the slot holds
+## verified bytes. An atomic lock directory serializes two windows starting together, and if
+## a hotel slot already exists at any point, the legacy file is kept intact instead of deleted.
 func _migrate_legacy_save() -> void:
 	if not save_paths.has("hotel"):
 		return
 	_migrate_legacy_to(legacy_save_path, str(save_paths.hotel))
 
 
-static func _migrate_legacy_to(legacy: String, hotel_slot: String) -> bool:
+static func _migrate_legacy_to(legacy: String, hotel_slot: String, test_hook := Callable()) -> bool:
 	if not FileAccess.file_exists(legacy) or FileAccess.file_exists(hotel_slot):
 		return false
-	var claimed := legacy + ".claim." + str(OS.get_process_id()) + "." + str(Time.get_ticks_usec())
-	var legacy_abs := ProjectSettings.globalize_path(legacy)
-	var claimed_abs := ProjectSettings.globalize_path(claimed)
-	if FileAccess.file_exists(claimed):
+	var lock_abs := ProjectSettings.globalize_path(hotel_slot + ".miglock")
+	var locked := false
+	for _i in 20:
+		if DirAccess.make_dir_absolute(lock_abs) == OK:
+			locked = true
+			break
+		if FileAccess.file_exists(hotel_slot) or not FileAccess.file_exists(legacy):
+			return false
+		OS.delay_msec(10)
+	if not locked:
 		return false
-	# a racing window finds the old save gone here and leaves without touching the hotel slot
-	if DirAccess.rename_absolute(legacy_abs, claimed_abs) != OK or not FileAccess.file_exists(claimed):
-		return false
-	var txt := FileAccess.get_file_as_string(claimed)
-	if txt.strip_edges() == "" or typeof(JSON.parse_string(txt)) != TYPE_DICTIONARY:
-		# not a readable save: put it back where it was and leave the hotel slot alone
-		if not FileAccess.file_exists(legacy):
-			DirAccess.rename_absolute(claimed_abs, legacy_abs)
-		return false
-	if FileAccess.file_exists(hotel_slot):
-		DirAccess.remove_absolute(claimed_abs)
-		return false
-	var f := FileAccess.open(hotel_slot, FileAccess.WRITE)
-	var wrote := false
-	if f != null:
-		wrote = f.store_string(txt)
-		f.close()
-	if wrote and FileAccess.file_exists(hotel_slot) and FileAccess.get_file_as_string(hotel_slot) == txt:
-		DirAccess.remove_absolute(claimed_abs)
-		return true
-	# the write failed: give the old save back so the next launch can try again
-	if not FileAccess.file_exists(legacy):
-		DirAccess.rename_absolute(claimed_abs, legacy_abs)
-	return false
+	var ok := false
+	if FileAccess.file_exists(legacy) and not FileAccess.file_exists(hotel_slot):
+		var txt := FileAccess.get_file_as_string(legacy)
+		if txt.strip_edges() != "" and typeof(JSON.parse_string(txt)) == TYPE_DICTIONARY:
+			if test_hook.is_valid():
+				test_hook.call()
+			# If another window created a hotel slot while we were preparing, keep legacy intact
+			# instead of deleting old progress or overwriting the slot.
+			if not FileAccess.file_exists(hotel_slot):
+				var f := FileAccess.open(hotel_slot, FileAccess.WRITE)
+				var wrote := false
+				var ferr := ERR_CANT_OPEN
+				if f != null:
+					wrote = f.store_string(txt)
+					ferr = f.get_error()
+					f.close()
+				if wrote and ferr == OK and FileAccess.file_exists(hotel_slot) and FileAccess.get_file_as_string(hotel_slot) == txt:
+					DirAccess.remove_absolute(ProjectSettings.globalize_path(legacy))
+					ok = true
+				elif FileAccess.file_exists(hotel_slot):
+					var cur := FileAccess.get_file_as_string(hotel_slot)
+					if cur.strip_edges() == "" or typeof(JSON.parse_string(cur)) != TYPE_DICTIONARY:
+						DirAccess.remove_absolute(ProjectSettings.globalize_path(hotel_slot))
+	DirAccess.remove_absolute(lock_abs)
+	return ok
 
 
 ## Switches the whole client to a job: its campaign, save slot, desk props, dock and labels.

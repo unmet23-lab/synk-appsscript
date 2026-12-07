@@ -1127,39 +1127,36 @@ func t_gpt_review_fixes() -> void:
 	st.set_clock_time("09:75")
 	ok(not st.has_clock_time and (st.clock_labels[0] as Label).text == "13:00", "r2 GA2 분이 60 이상이면 받지 않음")
 	st.queue_free()
-	# r2 GA7: the legacy save is claimed under a unique name first and the hotel slot is never renamed onto
+	# r3 GA1/GA5: atomic lock directory + never delete legacy when another window creates hotel_slot
 	var MainScript = load("res://scripts/main.gd")
 	var src := "user://test_legacy_src.json"
 	var dst := "user://test_legacy_dst.json"
+	var lock_abs := ProjectSettings.globalize_path(dst + ".miglock")
 	for pth in [src, dst]:
 		_rm(pth)
-	for fn in _claim_leftovers(src):
-		_rm("user://" + fn)
-	ok(not MainScript._migrate_legacy_to(src, dst) and not FileAccess.file_exists(dst), "r2 GA7 옛 저장이 없으면 아무것도 안 씀")
+	DirAccess.remove_absolute(lock_abs)
+	ok(not MainScript._migrate_legacy_to(src, dst) and not FileAccess.file_exists(dst), "r3 GA1 옛 저장이 없으면 아무것도 안 씀")
 	_write(src, "")
-	ok(not MainScript._migrate_legacy_to(src, dst) and not FileAccess.file_exists(dst) and FileAccess.file_exists(src) and _claim_leftovers(src).is_empty(), "r2 GA7 빈 옛 저장은 호텔 칸을 만들지 않고 제자리로 돌려 둠")
+	ok(not MainScript._migrate_legacy_to(src, dst) and not FileAccess.file_exists(dst) and FileAccess.file_exists(src) and not DirAccess.dir_exists_absolute(lock_abs), "r3 GA1 빈 옛 저장은 호텔 칸을 만들지 않고 제자리에 둠")
 	_write(dst, "{\"day_index\": 3}")
 	_write(src, "{\"day_index\": 1}")
-	ok(not MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 3}" and FileAccess.file_exists(src), "r2 GA7 이미 있는 호텔 칸은 건드리지 않음")
+	ok(not MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 3}" and FileAccess.file_exists(src), "r3 GA1 이미 있는 호텔 칸은 건드리지 않고 옛 저장도 유지함")
 	_rm(dst)
-	ok(MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 1}" and not FileAccess.file_exists(src) and _claim_leftovers(src).is_empty(), "r2 GA7 정상 옛 저장은 선점 뒤 호텔 칸에 쓰고 선점 파일을 지움")
-	ok(not MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 1}", "r2 GA7 두 번째 실행도 호텔 칸을 그대로 둠")
-	# race: window A already claimed the old save (renamed away) and is writing; window B arrives with the old check passed
+	ok(MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 1}" and not FileAccess.file_exists(src) and not DirAccess.dir_exists_absolute(lock_abs), "r3 GA1 정상 옛 저장은 호텔 칸에 검증 기록 뒤 원본을 정리함")
+	ok(not MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 1}", "r3 GA1 두 번째 실행도 호텔 칸을 그대로 둠")
+	# race 1: another window holds the migration lock -> racing window leaves legacy and dst untouched
 	_rm(dst)
 	_write(src, "{\"day_index\": 2}")
-	var claim_a := src + ".claim.1.1"
-	DirAccess.rename_absolute(ProjectSettings.globalize_path(src), ProjectSettings.globalize_path(claim_a))
-	ok(not MainScript._migrate_legacy_to(src, dst) and not FileAccess.file_exists(dst) and FileAccess.file_exists(claim_a), "r2 GA7 경합: 선점을 놓친 창은 호텔 칸도 A의 선점 파일도 건드리지 않음")
-	_write(dst, FileAccess.get_file_as_string(claim_a))
-	_rm(claim_a)
-	ok(not MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 2}", "r2 GA7 경합: A가 옮겨 둔 호텔 칸은 뒤늦은 창이 지우지 않음")
-	# race: the hotel slot appears after the old file passed the first check -> old save is claimed, slot kept
-	_write(src, "{\"day_index\": 9}")
-	ok(not MainScript._migrate_legacy_to(src, dst) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 2}", "r2 GA7 호텔 칸이 있으면 옛 저장으로 덮지 않음")
+	DirAccess.make_dir_absolute(lock_abs)
+	ok(not MainScript._migrate_legacy_to(src, dst) and not FileAccess.file_exists(dst) and FileAccess.file_exists(src), "r3 GA1 경합: 다른 창이 잠금을 쥔 동안 옛 저장과 호텔 칸을 건드리지 않음")
+	DirAccess.remove_absolute(lock_abs)
+	# race 2: another window creates a new Day 1 slot mid-migration (after lock acquired & legacy read) -> neither dst nor legacy is lost
+	var mid_race := func() -> void:
+		_write(dst, "{\"day_index\": 0}")
+	ok(not MainScript._migrate_legacy_to(src, dst, mid_race) and FileAccess.get_file_as_string(dst) == "{\"day_index\": 0}" and FileAccess.get_file_as_string(src) == "{\"day_index\": 2}" and not DirAccess.dir_exists_absolute(lock_abs), "r3 GA1 경합: 이전 도중 다른 창이 호텔 칸을 만들어도 옛 저장을 지우지 않고 둘 다 보존함")
 	for pth in [src, dst]:
 		_rm(pth)
-	for fn in _claim_leftovers(src):
-		_rm("user://" + fn)
+	DirAccess.remove_absolute(lock_abs)
 	# GA2 GB4 GC2 GC3 GC4 through the real client
 	var main = load("res://scenes/main.tscn").instantiate()
 	main.save_paths = {"hotel": "user://test_rt_hotel.json", "trade": "user://test_rt_trade.json"}
