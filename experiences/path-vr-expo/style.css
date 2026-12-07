@@ -756,3 +756,5 @@ a.job-tab:hover { color: var(--ink); border-color: rgba(232, 198, 128, 0.5); bac
 @media (prefers-reduced-motion: reduce) {
   .save-toast { transition: none; }
 }
+.btn-share { border-color: rgba(143, 199, 173, 0.55); color: #cde9dc; }
+.btn-share:hover { background: rgba(143, 199, 173, 0.16); border-color: #8fc7ad; }

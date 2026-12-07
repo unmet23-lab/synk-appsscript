@@ -1698,9 +1698,11 @@ test('기록 카드 그리기와 저장: 모든 글은 최대 폭 안에, PNG는
   assert.deepEqual(revoked, ['blob:t']);
 });
 
-test('화면 틀: 언어 선택기, 직무 탭 5종, OG 메타, 2단 자막, 말하기 도우미, 체험 기록 저장 단추', () => {
+test('화면 틀: 언어 선택기, 직무 탭 6종, OG 메타, 2단 자막, 말하기 도우미, 체험 기록 저장 및 공유 단추', () => {
   const html = read('index.html');
   assert.match(html, /property="og:image" content="https:\/\/synk\.im\/path\/vr\/assets\/og\/og-trade\.png"/);
+  assert.match(html, /href="style\.css\?v=\d+"/);
+  assert.match(html, /src="src\/app\.mjs\?v=\d+"/);
   const top = html.slice(html.indexOf('<div class="top-controls">'), html.indexOf('role="toolbar"'));
   assert.match(top, /<div id="lang-switch" class="lang-switch" role="group" aria-label="언어 선택">/);
   for (const [code, label] of [['ko', 'KO'], ['mn', 'MN'], ['en', 'EN'], ['vi', 'VI']]) {
@@ -1710,10 +1712,16 @@ test('화면 틀: 언어 선택기, 직무 탭 5종, OG 메타, 2단 자막, 말
   assert.match(nav, /<a class="job-tab" href="\/path\/vr\/" data-job="hub">일터 로비<\/a>/);
   assert.match(nav, /<a class="job-tab" href="\/path\/medical\/" data-job="medical">의료 코디네이터<\/a>/);
   assert.match(nav, /<a class="job-tab" href="\/path\/kbeauty\/" data-job="kbeauty">K-뷰티 어드바이저<\/a>/);
-  assert.equal((nav.match(/class="job-tab/g) || []).length, 5);
+  assert.match(nav, /<a class="job-tab" href="\/path\/cafe\/" data-job="cafe">카페 바리스타<\/a>/);
+  assert.equal((nav.match(/class="job-tab/g) || []).length, 6);
   assert.ok(html.indexOf('id="voice-hint-box"') > html.indexOf('id="voice-prompt"'));
   const actions = html.slice(html.indexOf('class="done-actions"'), html.indexOf('</div>', html.indexOf('class="done-actions"')));
   assert.match(actions, /<button id="btn-save-record" class="btn-ghost" type="button">체험 기록 저장<\/button>/);
+  assert.match(actions, /<button id="btn-share-record" class="btn-ghost btn-share" type="button">/);
+  assert.equal(typeof card.shareRecordCard, 'function');
+  assert.match(read('src/app.mjs'), /if \(ui\.sharing \|\| !ui\.recordView\)/, 'C1: 중복 공유 잠금');
+  assert.equal(i18n.COMMON_I18N.ko.recordShared, '체험 기록 카드를 공유했습니다', 'C3: 합쇼체 통일');
+  assert.equal(i18n.COMMON_I18N.ko.recordSavedCopied, '카드를 저장하고 링크를 복사했습니다', 'C3: 합쇼체 통일');
   assert.match(html, /<a id="btn-other-jobs" class="job-switch-link" href="\/path\/vr\/">다른 일터 체험 보러 가기<\/a>/);
   const css = read('style.css');
   assert.match(css, /\.caption \.cap-tr \{[^}]*color: #f0ddb0;[^}]*font-size: 0\.9em;/);

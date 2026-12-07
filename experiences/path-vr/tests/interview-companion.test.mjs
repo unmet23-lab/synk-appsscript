@@ -128,7 +128,9 @@ test('rehearsal.html에 OG 메타, 4개국 전환기, 로비 링크, 기록 카�
   assert.match(html, /id="question-caption-native"/);
   assert.match(html, /id="answer-hint"/);
   assert.match(html, /id="btn-save-record"/);
+  assert.match(html, /id="btn-share-record"/);
   assert.match(html, /id="btn-reserve-path"[^>]*href="\/reserve\/path\/\?from=path-care-interview&amp;lang=ko"/);
   assert.match(html, /id="btn-result-lobby"[^>]*href="\/path\/vr\/"/);
-  assert.match(html, /src="\.\/rehearsal-companion\.mjs"/);
+  assert.match(html, /src="\.\/rehearsal-companion\.mjs\?v=\d+"/);
+  assert.match(html, /href="\.\/rehearsal\.css\?v=\d+"/);
 });

@@ -780,3 +780,5 @@ a.job-tab:hover { color: var(--ink); border-color: rgba(238, 191, 163, 0.55); ba
   .tension-tint { transition: none; }
   .glass-bar, .glass-card, .voice-dock { animation: none; }
 }
+.btn-share { border-color: rgba(156, 219, 209, 0.58); color: #cef0ea; }
+.btn-share:hover { background: rgba(156, 219, 209, 0.16); border-color: #9cdbd1; }

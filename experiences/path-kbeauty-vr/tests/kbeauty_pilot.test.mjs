@@ -298,7 +298,7 @@ test('화면 보조, 4개국 언어 힌트, 1080x1350 기록 카드 PNG 저장',
   for (const bad of BANNED_MARKS) assert.equal(allCardText.includes(bad), false, `기록 카드 금지어: ${bad}`);
 });
 
-test('HTML, CSS, 대비 4.5:1, 5직무 탭, OG 메타, 로컬 완주 도장, 금지 표현 없음', () => {
+test('HTML, CSS, 대비 4.5:1, 6직무 탭, OG 메타, 로컬 완주 도장, 공유 단추, 금지 표현 없음', () => {
   const html = read('index.html');
   const css = read('style.css');
   const appSrc = read('src/app.mjs');
@@ -307,11 +307,15 @@ test('HTML, CSS, 대비 4.5:1, 5직무 탭, OG 메타, 로컬 완주 도장, 금
   assert.match(html, /property="og:url" content="https:\/\/synk\.im\/path\/kbeauty\/"/);
   assert.match(html, /property="og:image" content="https:\/\/synk\.im\/path\/vr\/assets\/og\/og-kbeauty\.png"/);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
+  assert.match(html, /href="style\.css\?v=\d+"/);
+  assert.match(html, /src="src\/app\.mjs\?v=\d+"/);
   assert.match(html, /href="\/path\/vr\/"/);
   assert.match(html, /href="\/path\/workday\/"/);
   assert.match(html, /href="\/path\/trade\/"/);
   assert.match(html, /href="\/path\/medical\/"/);
+  assert.match(html, /href="\/path\/cafe\/"/);
   assert.match(html, /<span class="job-tab is-active" aria-current="page">K-뷰티 어드바이저<\/span>/);
+  assert.match(html, /id="btn-share-record"/);
   assert.match(html, /id="btn-sound"[^>]*aria-pressed="true"/);
   assert.match(html, /href="\/reserve\/path\/\?from=path-kbeauty-vr&amp;lang=ko"/);
   assert.match(css, /#btn-sound\[aria-pressed='false'\]/);

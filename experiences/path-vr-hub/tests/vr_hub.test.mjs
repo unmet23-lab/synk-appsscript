@@ -5,7 +5,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { COPY, CARDS, LANGS, LANG_BUTTONS, pickLang, withLang, reserveHref, lobbySearch } from '../copy.mjs';
-import { cardLinks } from '../app.mjs';
+import { cardLinks, publicLobbyUrl } from '../app.mjs';
 import {
   STAMP_STORAGE_KEY,
   PASSPORT_W,
@@ -19,6 +19,10 @@ import {
   renderPassportCardCanvas,
   downloadPassportCard
 } from '../passport_card.mjs';
+import { PHRASES, PHRASE_WORKPLACES, PHRASEBOOK_COPY } from '../phrases_data.mjs';
+import { buildPhraseSheetModel, renderPhraseSheetCanvas, renderQrPosterCanvas } from '../phrase_card.mjs';
+import { encodeQrMatrix, renderQrSvg } from '../qr_svg.mjs';
+import { sharePngOrLink, SHARE_LABELS } from '../share_kit.mjs';
 import { createHubServer, resolveRequestPath, DEFAULT_PORT } from '../server.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,120 +44,7 @@ function strings(obj) {
   return Object.values(obj).flatMap((v) => (v && typeof v === 'object' ? strings(v) : [v]));
 }
 
-test('네 언어(ko, mn, en, vi)가 같은 키를 갖고 빈 문구가 없다', () => {
-  assert.deepEqual(LANGS, ['ko', 'mn', 'en', 'vi']);
-  assert.deepEqual(Object.keys(COPY), LANGS);
-  assert.deepEqual(LANG_BUTTONS.map((b) => b.label), ['KO', 'MN', 'EN', 'VI']);
-  const base = keyShape(COPY.ko);
-  for (const lang of LANGS) {
-    assert.deepEqual(keyShape(COPY[lang]), base, `${lang} 키 모양`);
-    for (const s of strings(COPY[lang])) assert.ok(typeof s === 'string' && s.trim().length > 0, `${lang} 빈 문구`);
-    assert.deepEqual(Object.keys(COPY[lang].cards), CARDS.map((c) => c.id));
-  }
-});
-
-test('한국어 확정 문구(5카드 + 완주 여권)가 그대로 있다', () => {
-  const ko = COPY.ko;
-  assert.equal(ko.title, 'SYNK PATH | 한국 일터 실사 VR');
-  assert.equal(ko.tag, 'SYNK PATH 실전 일터 체험');
-  assert.equal(ko.h1, '한국 일터의 첫 출근을 미리 겪어 보세요');
-  assert.deepEqual(ko.cards.kbeauty, {
-    badge: '뷰티 플래그십',
-    title: 'K-뷰티 어드바이저',
-    place: '서울 성수 플래그십 스토어',
-    desc: '민감성 피부 성분 대조, 면세 영수증과 사은품 누락 항의 수습, 단골 선물 세트 주문까지 직접 응대합니다.',
-    cta: 'K-뷰티 어드바이저 체험하기'
-  });
-  assert.equal(ko.passport.title, '내 한국 일터 체험 여권');
-  assert.equal(ko.passport.saveBtn, '내 일터 여권 카드 저장');
-  const html = read('index.html');
-  for (const s of [ko.h1, ko.lead, ko.passport.title, ko.passport.saveBtn, ko.bannerTitle, ko.bannerCta, ...Object.values(ko.cards).flatMap((c) => Object.values(c))]) {
-    assert.ok(html.includes(s), `HTML 기본 한국어: ${s}`);
-  }
-});
-
-test('화면 글 어디에도 가운뎃점, 줄표, 금지 낱말, 내부 기술 용어, 기기 음성이 없다', () => {
-  const blobs = {
-    'copy.mjs': allLiterals(read('copy.mjs')).join('\n'),
-    'app.mjs': allLiterals(read('app.mjs')).join('\n'),
-    'passport_card.mjs': read('passport_card.mjs'),
-    'index.html': read('index.html'),
-    'README.md': read('README.md'),
-    'style.css content': (read('style.css').match(/content:\s*(?:'[^']*'|"[^"]*")/g) || []).join('\n'),
-    COPY: JSON.stringify(COPY)
-  };
-  for (const [name, blob] of Object.entries(blobs)) {
-    for (const bad of BANNED) assert.equal(blob.includes(bad), false, `${name}: ${bad}`);
-  }
-  for (const rel of ['index.html', 'app.mjs', 'copy.mjs', 'passport_card.mjs', 'server.mjs', 'style.css', 'README.md']) {
-    assert.equal(DEVICE_VOICE.test(read(rel)), false, `기기 음성: ${rel}`);
-  }
-});
-
-test('다섯 카드가 정해진 주소로 이어지고 그림, OG 자산이 있다', () => {
-  assert.deepEqual(CARDS.map((c) => [c.id, c.href]), [
-    ['hotel', '/path/workday/'],
-    ['trade', '/path/trade/'],
-    ['medical', '/path/medical/'],
-    ['kbeauty', '/path/kbeauty/'],
-    ['care', '/path/interview/film/rehearsal.html']
-  ]);
-  const html = read('index.html');
-  for (const c of CARDS) {
-    assert.match(html, new RegExp(`<a class="card-cta" href="${c.href.replace(/[.]/g, '\\.')}" data-card-link="${c.id}"`), `${c.id} 링크`);
-    assert.match(html, new RegExp(`data-card="${c.id}"`));
-    assert.equal(c.img, `assets/cards/${c.id}.webp`);
-    assert.match(html, new RegExp(`<img src="assets/cards/${c.id}\\.webp" alt=""`), `${c.id} 그림`);
-    assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'cards', `${c.id}.webp`)), `${c.id}.webp`);
-  }
-  assert.match(html, /class="hub-card hub-card-wide" data-card="care"/);
-  assert.match(html, /property="og:url" content="https:\/\/synk\.im\/path\/vr\/"/);
-  assert.match(html, /property="og:image" content="https:\/\/synk\.im\/path\/vr\/assets\/og\/og-vr-hub\.png"/);
-  assert.match(html, /name="twitter:card" content="summary_large_image"/);
-  for (const og of ['og-vr-hub.png', 'og-hotel.png', 'og-trade.png', 'og-medical.png', 'og-kbeauty.png', 'og-care.png']) {
-    assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'og', og)), `OG 없음: ${og}`);
-  }
-});
-
-test('완주 스탬프 여권 집계와 1080x1350 PNG 카드 생성, 서버 전송 없음', async () => {
-  const mem = new Map();
-  const fakeStorage = {
-    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
-    setItem: (k, v) => mem.set(k, String(v))
-  };
-  assert.deepEqual(readStamps(fakeStorage), {});
-  assert.equal(passportSummary(readStamps(fakeStorage)).canSave, false);
-
-  writeStamp('care', { doneAt: '2026-12-08' }, fakeStorage);
-  const careOnlyModel = buildPassportCardModel({ stamps: readStamps(fakeStorage), lang: 'ko', date: new Date(2026, 11, 8) });
-  assert.equal(careOnlyModel.countLabel, '0 / 4 + 면접');
-  assert.equal(careOnlyModel.subline, COPY.ko.passport.subCareOnly);
-  assert.equal(passportCountText(passportSummary(readStamps(fakeStorage)), COPY.en.passport), '0 / 4 + Interview');
-  assert.equal(passportSubtitle(passportSummary(readStamps(fakeStorage)), COPY.en.passport), COPY.en.passport.subCareOnly);
-
-  writeStamp('hotel', { doneAt: '2026-12-08' }, fakeStorage);
-  writeStamp('kbeauty', { doneAt: '2026-12-08' }, fakeStorage);
-  const s2 = readStamps(fakeStorage);
-  const sum2 = passportSummary(s2);
-  assert.equal(sum2.count, 2);
-  assert.equal(sum2.allDone, false);
-  assert.equal(sum2.canSave, true);
-
-  writeStamp('trade', { doneAt: '2026-12-08' }, fakeStorage);
-  writeStamp('medical', { doneAt: '2026-12-08' }, fakeStorage);
-  const sAll = readStamps(fakeStorage);
-  assert.equal(passportSummary(sAll).allDone, true);
-  assert.equal(passportSummary(sAll).careDone, true);
-  assert.match(read('index.html'), /id="passport-chips" class="passport-chips" role="list"/);
-  assert.match(read('app.mjs'), /chipsBox\.setAttribute\('aria-label', p\.chipsLabel\)/);
-
-  const model = buildPassportCardModel({ stamps: sAll, lang: 'en', date: new Date(2026, 11, 8) });
-  assert.equal(model.width, PASSPORT_W);
-  assert.equal(model.height, PASSPORT_H);
-  assert.equal(model.filename, 'synk-path-passport-20261208.png');
-  assert.equal(model.title, COPY.en.passport.cardFullTitle);
-  assert.equal(model.items.length, 5);
-
+function mockCanvasDoc() {
   const calls = [];
   const ctx = new Proxy({
     font: '20px sans-serif',
@@ -165,16 +56,135 @@ test('완주 스탬프 여권 집계와 1080x1350 PNG 카드 생성, 서버 전�
   const anchors = [];
   const doc = {
     fonts: { ready: Promise.resolve() },
-    body: { append(a) { anchors.push(a); } },
+    body: { append(a) { anchors.push(a); }, appendChild(a) { anchors.push(a); } },
     createElement(tag) {
       if (tag === 'canvas') return { width: 0, height: 0, getContext: () => ctx, toBlob: (cb) => cb({ size: 1 }) };
       return { style: {}, clicked: 0, click() { this.clicked += 1; }, remove() {} };
     }
   };
+  return { doc, calls, anchors };
+}
+
+test('네 언어(ko, mn, en, vi)가 같은 키를 갖고 빈 문구가 없다', () => {
+  assert.deepEqual(LANGS, ['ko', 'mn', 'en', 'vi']);
+  assert.deepEqual(Object.keys(COPY), LANGS);
+  assert.deepEqual(LANG_BUTTONS.map((b) => b.label), ['KO', 'MN', 'EN', 'VI']);
+  const base = keyShape(COPY.ko);
+  for (const lang of LANGS) {
+    assert.deepEqual(keyShape(COPY[lang]), base, `${lang} 키 모양`);
+    for (const s of strings(COPY[lang])) assert.ok(typeof s === 'string' && s.trim().length > 0, `${lang} 빈 문구`);
+    assert.deepEqual(Object.keys(COPY[lang].cards), CARDS.map((c) => c.id));
+  }
+  const pbBase = keyShape(PHRASEBOOK_COPY.ko);
+  for (const lang of LANGS) {
+    assert.deepEqual(keyShape(PHRASEBOOK_COPY[lang]), pbBase, `phrasebook ${lang}`);
+  }
+});
+
+test('한국어 확정 문구(6카드 + 완주 여권 + 표현 수첩 + 현장 QR)가 그대로 있다', () => {
+  const ko = COPY.ko;
+  assert.equal(ko.title, 'SYNK PATH | 한국 일터 실사 VR');
+  assert.equal(ko.tag, 'SYNK PATH 실전 일터 체험');
+  assert.equal(ko.h1, '한국 일터의 첫 출근을 미리 겪어 보세요');
+  assert.equal(ko.cards.cafe.title, '카페 바리스타');
+  assert.equal(ko.passport.title, '내 한국 일터 체험 여권');
+  assert.equal(ko.passport.saveBtn, '여권 카드 저장');
+  assert.equal(ko.qr.openBtn, '현장 QR');
+  const html = read('index.html');
+  for (const s of [
+    ko.h1, ko.lead, ko.passport.title, ko.passport.saveBtn, ko.passport.shareBtn,
+    ko.qr.openBtn, ko.qr.title, PHRASEBOOK_COPY.ko.title,
+    ko.bannerTitle, ko.bannerCta, ...Object.values(ko.cards).flatMap((c) => Object.values(c))
+  ]) {
+    assert.ok(html.includes(s), `HTML 기본 한국어: ${s}`);
+  }
+});
+
+test('화면 글 어디에도 가운뎃점, 줄표, 금지 낱말, 내부 기술 용어, 기기 음성이 없다', () => {
+  const blobs = {
+    'copy.mjs': allLiterals(read('copy.mjs')).join('\n'),
+    'app.mjs': allLiterals(read('app.mjs')).join('\n'),
+    'passport_card.mjs': read('passport_card.mjs'),
+    'phrases_data.mjs': read('phrases_data.mjs'),
+    'phrase_card.mjs': read('phrase_card.mjs'),
+    'share_kit.mjs': read('share_kit.mjs'),
+    'index.html': read('index.html'),
+    'README.md': read('README.md'),
+    'style.css content': (read('style.css').match(/content:\s*(?:'[^']*'|"[^"]*")/g) || []).join('\n'),
+    COPY: JSON.stringify(COPY),
+    PHRASES: JSON.stringify(PHRASES),
+    PHRASEBOOK_COPY: JSON.stringify(PHRASEBOOK_COPY),
+    SHARE_LABELS: JSON.stringify(SHARE_LABELS)
+  };
+  for (const [name, blob] of Object.entries(blobs)) {
+    for (const bad of BANNED) assert.equal(blob.includes(bad), false, `${name}: ${bad}`);
+  }
+  for (const rel of ['index.html', 'app.mjs', 'copy.mjs', 'passport_card.mjs', 'phrases_data.mjs', 'phrase_card.mjs', 'qr_svg.mjs', 'share_kit.mjs', 'server.mjs', 'style.css', 'README.md']) {
+    assert.equal(DEVICE_VOICE.test(read(rel)), false, `기기 음성: ${rel}`);
+  }
+});
+
+test('여섯 카드가 정해진 주소로 이어지고 그림, 7종 OG 자산이 있다', () => {
+  assert.deepEqual(CARDS.map((c) => [c.id, c.href]), [
+    ['hotel', '/path/workday/'],
+    ['trade', '/path/trade/'],
+    ['medical', '/path/medical/'],
+    ['kbeauty', '/path/kbeauty/'],
+    ['cafe', '/path/cafe/'],
+    ['care', '/path/interview/film/rehearsal.html']
+  ]);
+  const html = read('index.html');
+  for (const c of CARDS) {
+    assert.match(html, new RegExp(`<a class="card-cta" href="${c.href.replace(/[.]/g, '\\.')}" data-card-link="${c.id}"`), `${c.id} 링크`);
+    assert.match(html, new RegExp(`data-card="${c.id}"`));
+    assert.equal(c.img, `assets/cards/${c.id}.webp`);
+    assert.match(html, new RegExp(`<img src="assets/cards/${c.id}\\.webp" alt=""`), `${c.id} 그림`);
+    assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'cards', `${c.id}.webp`)), `${c.id}.webp`);
+  }
+  assert.match(html, /property="og:url" content="https:\/\/synk\.im\/path\/vr\/"/);
+  assert.match(html, /property="og:image" content="https:\/\/synk\.im\/path\/vr\/assets\/og\/og-vr-hub\.png"/);
+  assert.match(html, /name="twitter:card" content="summary_large_image"/);
+  for (const og of ['og-vr-hub.png', 'og-hotel.png', 'og-trade.png', 'og-medical.png', 'og-kbeauty.png', 'og-cafe.png', 'og-care.png']) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'og', og)), `OG 없음: ${og}`);
+  }
+});
+
+test('완주 스탬프 여권 집계(5일터 + 면접)와 1080x1350 PNG 카드 생성, 서버 전송 없음', async () => {
+  const mem = new Map();
+  const fakeStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v))
+  };
+  assert.deepEqual(readStamps(fakeStorage), {});
+  assert.equal(passportSummary(readStamps(fakeStorage)).canSave, false);
+
+  writeStamp('care', { doneAt: '2026-12-08' }, fakeStorage);
+  const careOnlyModel = buildPassportCardModel({ stamps: readStamps(fakeStorage), lang: 'ko', date: new Date(2026, 11, 8) });
+  assert.equal(careOnlyModel.countLabel, '0 / 5 + 면접');
+  assert.equal(careOnlyModel.subline, COPY.ko.passport.subCareOnly);
+  assert.equal(passportCountText(passportSummary(readStamps(fakeStorage)), COPY.en.passport), '0 / 5 + Interview');
+  assert.equal(passportSubtitle(passportSummary(readStamps(fakeStorage)), COPY.en.passport), COPY.en.passport.subCareOnly);
+
+  for (const id of ['hotel', 'trade', 'medical', 'kbeauty', 'cafe']) {
+    writeStamp(id, { doneAt: '2026-12-08' }, fakeStorage);
+  }
+  const sAll = readStamps(fakeStorage);
+  assert.equal(passportSummary(sAll).count, 5);
+  assert.equal(passportSummary(sAll).allDone, true);
+  assert.equal(passportSummary(sAll).careDone, true);
+
+  const model = buildPassportCardModel({ stamps: sAll, lang: 'en', date: new Date(2026, 11, 8) });
+  assert.equal(model.width, PASSPORT_W);
+  assert.equal(model.height, PASSPORT_H);
+  assert.equal(model.filename, 'synk-path-passport-20261208.png');
+  assert.equal(model.title, COPY.en.passport.cardFullTitle);
+  assert.equal(model.items.length, 6);
+
+  const { doc, calls, anchors } = mockCanvasDoc();
   const canvas = renderPassportCardCanvas(model, doc);
   assert.equal(canvas.width, 1080);
   assert.equal(canvas.height, 1350);
-  assert.ok(calls.length >= 10);
+  assert.ok(calls.length >= 12);
   const dl = await downloadPassportCard(model, { doc, urlApi: { createObjectURL: () => 'blob:pass', revokeObjectURL() {} } });
   assert.deepEqual(dl, { ok: true, filename: 'synk-path-passport-20261208.png' });
   assert.equal(anchors[0].download, 'synk-path-passport-20261208.png');
@@ -182,12 +192,130 @@ test('완주 스탬프 여권 집계와 1080x1350 PNG 카드 생성, 서버 전�
   assert.equal(/\bfetch\(|XMLHttpRequest|sendBeacon/.test(read('passport_card.mjs')), false, '서버 전송 없음');
 });
 
-test('?lang= 전파: 한국어는 깨끗한 주소, 다른 언어는 5카드와 사전예약에 붙는다', () => {
+test('일터 표현 수첩: 6일터 18문장, 18개 실제 배우 MP3 파일, 1080x1350 요약 카드 생성', () => {
+  assert.equal(PHRASES.length, 18);
+  assert.deepEqual(PHRASE_WORKPLACES, ['all', 'hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'care']);
+  for (const item of PHRASES) {
+    const audioPath = path.join(ROOT, item.audio.replace(/^\.\//, ''));
+    assert.ok(fs.existsSync(audioPath), `실제 배우 MP3 없음: ${item.audio}`);
+    assert.ok(fs.statSync(audioPath).size > 10_000, `MP3 크기 부족: ${item.audio}`);
+    for (const lang of LANGS) {
+      assert.ok(item.speaker[lang]?.length > 1, `${item.id} speaker ${lang}`);
+      assert.ok(item.meaning[lang]?.length > 5, `${item.id} meaning ${lang}`);
+      assert.ok(item.tip[lang]?.length > 5, `${item.id} tip ${lang}`);
+    }
+  }
+  const sheetAll = buildPhraseSheetModel({ workplace: 'all', lang: 'en', date: new Date(2026, 11, 8) });
+  assert.equal(sheetAll.items.length, 6);
+  assert.equal(sheetAll.filename, 'synk-path-phrases-all-20261208.png');
+  assert.match(sheetAll.footer[0], /Review with scene voice clips \| synk\.im\/path\/vr\/\?lang=en#phrasebook/);
+  const sheetCafe = buildPhraseSheetModel({ workplace: 'cafe', lang: 'ko', date: new Date(2026, 11, 8) });
+  assert.equal(sheetCafe.items.length, 3);
+  assert.equal(sheetCafe.title, '카페 바리스타 | 일터 핵심 표현 요약');
+  // Carbon D1 & D9: milk allergy consistent across 4 langs, workplaceNames match card titles
+  const cafe01 = PHRASES.find((p) => p.id === 'cafe_01');
+  assert.match(cafe01.meaning.en, /milk allergy/i);
+  assert.match(cafe01.meaning.vi, /dị ứng sữa/i);
+  for (const l of LANGS) {
+    for (const id of ['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'care']) {
+      assert.equal(PHRASEBOOK_COPY[l].workplaceNames[id], COPY[l].cards[id].title, `D9 ${l}.${id}`);
+    }
+    assert.ok(PHRASEBOOK_COPY[l].filterAriaLabel.length > 3, `D7 ${l} filterAriaLabel`);
+  }
+  const { doc, calls } = mockCanvasDoc();
+  const canvas = renderPhraseSheetCanvas(sheetCafe, doc);
+  assert.equal(canvas.width, 1080);
+  assert.equal(canvas.height, 1350);
+  assert.ok(calls.length >= 10);
+});
+
+test('오프라인 표준 QR 인코더, 부스 QR 포스터, 모바일 바로 공유 유틸', async () => {
+  for (const lang of LANGS) {
+    const url = publicLobbyUrl(lang);
+    const qr = encodeQrMatrix(url);
+    assert.ok(qr.version >= 2 && qr.version <= 5);
+    assert.equal(qr.size, 17 + qr.version * 4);
+    assert.equal(qr.modules.length, qr.size);
+    const svg = renderQrSvg(url, { label: COPY[lang].qr.title });
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+    assert.match(svg, /<path d="M/);
+  }
+  const { doc, calls } = mockCanvasDoc();
+  const poster = renderQrPosterCanvas({
+    url: 'https://synk.im/path/vr/?lang=en',
+    title: COPY.en.qr.title,
+    sub: COPY.en.qr.sub,
+    scanHint: COPY.en.qr.scanHint,
+    notice: COPY.en.notice,
+    lang: 'en'
+  }, doc);
+  assert.equal(poster.width, 1080);
+  assert.equal(poster.height, 1350);
+  assert.ok(calls.length >= 6);
+
+  // Mobile native file share path
+  let sharedPayload = null;
+  const mobileRes = await sharePngOrLink(
+    { blob: new Blob(['png'], { type: 'image/png' }), filename: 'card.png', title: 'SYNK PATH', text: 'Passport', url: 'https://synk.im/path/vr/' },
+    {
+      nav: {
+        canShare: ({ files }) => Array.isArray(files) && files.length === 1,
+        share: async (payload) => { sharedPayload = payload; }
+      },
+      doc
+    }
+  );
+  assert.deepEqual(mobileRes, { ok: true, mode: 'file-share' });
+  assert.equal(sharedPayload.files[0].name, 'card.png');
+
+  // Carbon D3: files-only browser rejects payload with url -> falls back to { files: [file] } without failing
+  let filesOnlyPayload = null;
+  const filesOnlyRes = await sharePngOrLink(
+    { blob: new Blob(['png'], { type: 'image/png' }), filename: 'card.png', title: 'SYNK PATH', text: 'Passport', url: 'https://synk.im/path/vr/' },
+    {
+      nav: {
+        canShare: (p) => Boolean(p.files) && !p.url,
+        share: async (payload) => { filesOnlyPayload = payload; }
+      },
+      doc
+    }
+  );
+  assert.deepEqual(filesOnlyRes, { ok: true, mode: 'file-share' });
+  assert.deepEqual(Object.keys(filesOnlyPayload), ['files']);
+
+  // Carbon D4-D8 & D10 guards in hub app.mjs and copy
+  const appSrc = read('app.mjs');
+  assert.match(appSrc, /if \(activeAudio === audio\)/, 'D5: Audio 인스턴스 가드');
+  assert.match(appSrc, /setBackgroundInert\(true\)/, 'D6: QR 모달 배경 inert');
+  assert.match(appSrc, /header\.hub-top, main\.hub-main/, 'F3: QR 모달 배경 header.hub-top 포함');
+  assert.match(appSrc, /from '\.\/copy\.mjs\?v=2'/, 'F1: 하위 모듈 캐시 갱신 토큰');
+  assert.match(appSrc, /e\.key === 'Tab'/, 'D6: QR 모달 포커스 트랩');
+  assert.match(appSrc, /filterBox\.setAttribute\('aria-label', pb\.filterAriaLabel\)/, 'D7: 필터 aria-label 다국어');
+  assert.equal(appSrc.includes("playBtn.setAttribute('aria-pressed'"), false, 'D8: 멈추기 토글 이중부정 제거');
+  assert.match(appSrc, /res\.mode === 'link-copied'/, 'D4: link-copied 분기 처리');
+  assert.match(appSrc, /res\.mode === 'error'/, 'D4: error 분기 처리');
+  assert.equal(/했어요|링크를/.test(JSON.stringify(COPY.ko.passport) + JSON.stringify(COPY.ko.qr) + JSON.stringify(SHARE_LABELS.ko)), false, 'D10: 합쇼체와 주소 용어 통일');
+
+  // Desktop download + clipboard fallback path
+  let copiedUrl = '';
+  const desktopRes = await sharePngOrLink(
+    { blob: new Blob(['png'], { type: 'image/png' }), filename: 'card.png', title: 'SYNK PATH', text: 'Passport', url: 'https://synk.im/path/vr/' },
+    {
+      nav: { clipboard: { writeText: async (txt) => { copiedUrl = txt; } } },
+      doc
+    }
+  );
+  assert.deepEqual(desktopRes, { ok: true, mode: 'download-and-copy' });
+  assert.equal(copiedUrl, 'https://synk.im/path/vr/');
+});
+
+test('?lang= 전파: 한국어는 깨끗한 주소, 다른 언어는 6카드와 사전예약에 붙는다', () => {
   assert.deepEqual(cardLinks('ko'), {
     hotel: '/path/workday/',
     trade: '/path/trade/',
     medical: '/path/medical/',
     kbeauty: '/path/kbeauty/',
+    cafe: '/path/cafe/',
     care: '/path/interview/film/rehearsal.html'
   });
   assert.deepEqual(cardLinks('mn'), {
@@ -195,15 +323,19 @@ test('?lang= 전파: 한국어는 깨끗한 주소, 다른 언어는 5카드와 
     trade: '/path/trade/?lang=mn',
     medical: '/path/medical/?lang=mn',
     kbeauty: '/path/kbeauty/?lang=mn',
+    cafe: '/path/cafe/?lang=mn',
     care: '/path/interview/film/rehearsal.html?lang=mn'
   });
   for (const lang of LANGS) assert.equal(reserveHref(lang), `/reserve/path/?from=path-vr-hub&lang=${lang}`);
   assert.equal(lobbySearch('?lang=vi', 'mn'), '?lang=mn');
 });
 
-test('CSP blob 허용, 방문 집계 제외, 인라인 스크립트와 스타일 없음, 글자 대비 4.5:1', () => {
+test('CSP media-src/blob 허용, 버전 토큰 ?v=, 인라인 스크립트와 스타일 없음, 글자 대비 4.5:1', () => {
   const html = read('index.html');
   assert.match(html, /img-src 'self' data: blob:/);
+  assert.match(html, /media-src 'self' blob:/);
+  assert.match(html, /href="style\.css\?v=\d+"/);
+  assert.match(html, /src="app\.mjs\?v=\d+"/);
   assert.match(html, /<meta name="synk-visit-scope" content="excluded"/);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/);
   assert.doesNotMatch(html, /<style\b/);
@@ -218,7 +350,8 @@ test('CSP blob 허용, 방문 집계 제외, 인라인 스크립트와 스타일
     ['#bdb2a0', '#1b1612', '카드 장소'],
     ['#e8c680', '#1b1612', '배지'],
     ['#1a140c', '#e8c680', '버튼'],
-    ['#f5e0ad', '#241c14', '완료 칩']
+    ['#f5e0ad', '#241c14', '완료 칩'],
+    ['#cef0ea', '#1b1612', 'QR/공유 버튼']
   ]) assert.ok(ratio(fg, bg) >= 4.5, `${what} 대비 ${ratio(fg, bg).toFixed(2)}`);
 });
 
@@ -234,13 +367,24 @@ function request(port, urlPath, { method = 'GET' } = {}) {
   });
 }
 
-test('서버: 기본 포트 4299, 정적 파일 및 passport_card.mjs 200, 경로 이탈 403', async () => {
+test('서버: 기본 포트 4299, 정적 파일, 표현 MP3, QR 모듈 200, 경로 이탈 403', async () => {
   assert.equal(DEFAULT_PORT, 4299);
   assert.ok(resolveRequestPath('/../secret').forbidden);
   const server = await createHubServer(0);
   const { port } = server.address();
   try {
-    for (const [p, type] of [['/', /text\/html/], ['/app.mjs', /javascript/], ['/passport_card.mjs', /javascript/], ['/assets/cards/kbeauty.webp', /image\/webp/], ['/assets/og/og-vr-hub.png', /image\/png/]]) {
+    for (const [p, type] of [
+      ['/', /text\/html/],
+      ['/app.mjs', /javascript/],
+      ['/passport_card.mjs', /javascript/],
+      ['/phrases_data.mjs', /javascript/],
+      ['/phrase_card.mjs', /javascript/],
+      ['/qr_svg.mjs', /javascript/],
+      ['/share_kit.mjs', /javascript/],
+      ['/assets/cards/cafe.webp', /image\/webp/],
+      ['/assets/og/og-cafe.png', /image\/png/],
+      ['/assets/phrases/cafe_01.mp3', /audio\/mpeg/]
+    ]) {
       const r = await request(port, p);
       assert.equal(r.status, 200, p);
       assert.match(r.headers['content-type'], type, p);

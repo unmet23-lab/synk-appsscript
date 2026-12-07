@@ -1,4 +1,4 @@
-import { GOALS, OPPORTUNITIES, OFFICIAL_LINKS, EXISTING_TOOLS, PATH_SCENES, GOAL_SCENES, TRACK_TEXT, RESERVE_URL, STUDY_CHECK_URL } from './content.mjs';
+import { GOALS, OPPORTUNITIES, OFFICIAL_LINKS, EXISTING_TOOLS, PATH_SCENES, GOAL_SCENES, TRACK_TEXT, RESERVE_URL, STUDY_CHECK_URL, VR_HUB_URL, VR_PHRASEBOOK_URL } from './content.mjs';
 import { createPathSession } from './account.mjs';
 import { renderAccountPanel, renderAccountNotice, getAccountErrorMessage } from './account-ui.mjs';
 import { createJobsFeed, renderJobs, updateJobSections, jobOpportunity } from './jobs-ui.mjs';
@@ -112,7 +112,12 @@ const DICT = {
   heroSub0: ['실제 대학 모집 요강 비교, 한국 일터 실사 VR 체험, 공식 채용 안내를 한 화면에서 확인할 수 있습니다.', 'Compare real admissions guides, try live-action VR of Korean workplaces and check official job links on one screen.'],
   vrTitle: ['지금 바로 체험하는 한국 일터와 면접', 'Korean workplaces and interviews to try now'],
   reserve: ['사전예약', 'Pre-register'],
-  statVr: ['실사 VR', 'Live VR'], statVrV: ['2곳', '2 sites'], statProg: ['공개 과정', 'Programs'], statJobs: ['실시간 공고', 'Live jobs'],
+  statVr: ['실사 VR', 'Live VR'], statVrV: ['5곳', '5 sites'], statProg: ['공개 과정', 'Programs'], statJobs: ['실시간 공고', 'Live jobs'],
+  vrDoneBadge: ['완주함', 'Completed'],
+  vrProgress: ['이 브라우저 실사 일터 완주 {n} / 5', 'Completed live VR workplaces in this browser: {n} / 5'],
+  vrProgressNote: ['도장은 이 브라우저에만 저장되며 계정으로 전송되지 않습니다', 'Stamps stay only in this browser and are never sent to servers'],
+  vrLobbyBtn: ['일터 실사 VR 로비 열기', 'Open live VR workplace lobby'],
+  vrPhraseBtn: ['일터 표현 수첩 음성 듣기', 'Listen to workplace phrasebook'],
   statJobsOff: ['공식 공고 안내', 'Official postings'],
   basis: ['대학 공개 모집 요강 기준', 'Based on published university admissions guides'],
   verified: ['2026년 12월 7일 공식 원문 대조 완료', 'Checked against official sources on 7 December 2026'],
@@ -359,6 +364,25 @@ const TAB_ICON = {
 const doneMark = () => `<span class="done-mark" aria-hidden="true">${ICON.check}</span>`;
 
 /* ── 시네마 스테이지: 좌측 대형 실사 무대(16:10) + 4칸 장면 전환 줄 ── */
+const VR_STAMP_KEY = 'synk-path-vr-stamps';
+const VR_WORKPLACE_IDS = ['hotel', 'trade', 'medical', 'kbeauty', 'cafe'];
+function readVrStamps() {
+  try {
+    const store = globalThis.localStorage;
+    if (!store) return {};
+    const raw = store.getItem(VR_STAMP_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch { return {}; }
+}
+const vrUrl = (base, addLang = true) => {
+  if (!addLang || state.lang !== 'en') return base;
+  const hashIdx = base.indexOf('#');
+  const head = hashIdx >= 0 ? base.slice(0, hashIdx) : base;
+  const hash = hashIdx >= 0 ? base.slice(hashIdx) : '';
+  return `${head}${head.includes('?') ? '&' : '?'}lang=en${hash}`;
+};
 const sceneById = (id) => PATH_SCENES.find((x) => x.id === id);
 function sceneNow(goal) {
   if (S.scene && sceneById(S.scene)) return sceneById(S.scene);
@@ -367,7 +391,8 @@ function sceneNow(goal) {
 const jobsCount = () => { const f = jobsFeed.snapshot(); return f.status === 'ready' && f.jobs.length ? f.jobs.length : 0; };
 const heroSub = () => { const n = jobsCount(); return n ? t('heroSubN').replace('{n}', n.toLocaleString(state.lang === 'en' ? 'en-US' : 'ko-KR')) : t('heroSub0'); };
 function stageHtml(sc, { strip = true } = {}) {
-  const items = PATH_SCENES.map((x) => `<button type="button" class="strip-item" data-action="scene" data-id="${x.id}" aria-pressed="${x.id === sc.id}"><img class="strip-thumb is-${x.id}" src="${x.img}" alt="" width="${x.w}" height="${x.h}" loading="lazy" decoding="async"><span>${esc(pick(x.title))}</span></button>`).join('');
+  const heroScenes = PATH_SCENES.filter((x) => x.hero);
+  const items = heroScenes.map((x) => `<button type="button" class="strip-item" data-action="scene" data-id="${x.id}" aria-pressed="${x.id === sc.id}"><img class="strip-thumb is-${x.id}" src="${x.img}" alt="" width="${x.w}" height="${x.h}" loading="lazy" decoding="async"><span>${esc(pick(x.title))}</span></button>`).join('');
   return `<div class="cine-stage"><figure class="cine-frame"><img class="cine-img is-${sc.id}" src="${sc.img}" alt="${esc(pick(sc.title))}" width="${sc.w}" height="${sc.h}" fetchpriority="high" decoding="async"><figcaption class="cine-cap"><span class="cine-place">${esc(pick(sc.place))}</span><span class="cine-name">${esc(pick(sc.title))}</span></figcaption></figure>${strip ? `<div class="cine-strip" role="group" aria-label="${t('sceneMenu')}">${items}</div>` : ''}</div>`;
 }
 const extBtn = (url, label, cls) => `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}${ICON.out}<span class="sr-only"> (${t('openNew')})</span></a>`;
@@ -383,10 +408,17 @@ function trackSeg(cur, action) {
     return `<button type="button" class="jelly-btn goal-choice" role="radio" aria-checked="${on}" tabindex="${tab}" data-action="${action}" data-id="${g.id}" aria-label="${esc(`${pick(tt.name)}, ${pick(tt.sub)}`)}">${esc(pick(tt.name))}</button>`;
   }).join('')}</div>`;
 }
-// 실사 체험 카드 3종 + 바로가기(오늘 화면 히어로 아래)
+// 실사 체험 카드 6종 + 브라우저 로컬 완주 도장 + 로비/표현 수첩 바로가기(오늘 화면 히어로 아래)
 function vrStripHtml() {
-  const cards = PATH_SCENES.filter((x) => x.card).map((x) => `<li class="vr-card"><img class="vr-img is-${x.id}" src="${x.img}" alt="" width="${x.w}" height="${x.h}" loading="lazy" decoding="async"><div class="vr-body"><h3>${esc(pick(x.title))}</h3><p>${esc(pick(x.desc))}</p><p class="vr-tags">${x.tags.map((g) => `<span>${esc(pick(g))}</span>`).join('')}</p>${extBtn(x.url, pick(x.cta), 'btn-line vr-go')}</div></li>`).join('');
-  return `<section class="vr-sec" aria-labelledby="vr-h"><div class="sec-h"><h2 id="vr-h">${t('vrTitle')}</h2><span>${t('offSub')}</span></div><ul class="vr-grid">${cards}</ul><div class="vr-more">${extBtn(STUDY_CHECK_URL, pick(sceneById('campus').cta), 'btn-line')}${extBtn(RESERVE_URL, state.lang === 'en' ? 'Pre-register for the February 2027 launch' : '2027년 2월 정식 출시 사전예약', 'btn-quiet')}</div></section>`;
+  const stamps = readVrStamps();
+  const doneCount = VR_WORKPLACE_IDS.filter((id) => Boolean(stamps[id]?.doneAt)).length;
+  const cards = PATH_SCENES.filter((x) => x.card).map((x) => {
+    const done = Boolean(x.stampId && stamps[x.stampId]?.doneAt);
+    const donePill = done ? `<span class="vr-done">${ICON.check}${t('vrDoneBadge')}</span>` : '';
+    return `<li class="vr-card${done ? ' is-done' : ''}"><img class="vr-img is-${x.id}" src="${x.img}" alt="" width="${x.w}" height="${x.h}" loading="lazy" decoding="async"><div class="vr-body"><div class="vr-head"><h3>${esc(pick(x.title))}</h3>${donePill}</div><p>${esc(pick(x.desc))}</p><p class="vr-tags">${x.tags.map((g) => `<span>${esc(pick(g))}</span>`).join('')}</p>${extBtn(vrUrl(x.url, x.langParam), pick(x.cta), 'btn-line vr-go')}</div></li>`;
+  }).join('');
+  const progressBar = `<div class="vr-progress"><span class="vr-progress-count">${esc(t('vrProgress').replace('{n}', String(doneCount)))}</span><span class="vr-progress-note">${esc(t('vrProgressNote'))}</span></div>`;
+  return `<section class="vr-sec" aria-labelledby="vr-h"><div class="sec-h"><h2 id="vr-h">${t('vrTitle')}</h2><span>${t('offSub')}</span></div>${progressBar}<ul class="vr-grid">${cards}</ul><div class="vr-more">${extBtn(vrUrl(VR_HUB_URL), t('vrLobbyBtn'), 'btn-line')}${extBtn(vrUrl(VR_PHRASEBOOK_URL), t('vrPhraseBtn'), 'btn-line')}${extBtn(STUDY_CHECK_URL, pick(sceneById('campus').cta), 'btn-quiet')}${extBtn(RESERVE_URL, state.lang === 'en' ? 'Pre-register for the February 2027 launch' : '2027년 2월 정식 출시 사전예약', 'btn-quiet')}</div></section>`;
 }
 const basisHtml = () => `<p class="basis"><span>${t('basis')}</span><span>${t('verified')}</span><span>${t('disclaimer')}</span></p>`;
 const sec = (title, sub, body, cls = '') => `<section class="sec${cls ? ` ${cls}` : ''}"><div class="sec-h"><h2>${title}</h2>${sub ? `<span>${sub}</span>` : ''}</div>${body}</section>`;
@@ -448,7 +480,7 @@ function onboard() {
 <div class="cine-panel"><p class="launch">${t('launch')}</p><h1 class="title page-title cine-title" id="q1" tabindex="-1">${t('heroTitle')}</h1><p class="cine-sub">${esc(heroSub())}</p>
 ${trackSeg(d.primaryGoal, 'pickGoal')}<p class="track-sub" id="ob-lead" aria-live="polite">${g ? esc(pick(TRACK_TEXT[g.id].sub)) : t('trackPick')}</p>
 <div class="cine-acts"><button type="button" class="btn btn-gold" data-action="finish"${d.primaryGoal ? '' : ' disabled'}>${t('startCard')} ${ICON.arrow}</button><button type="button" class="link" data-action="skip">${t('browse')}</button>${state.onboarded ? `<button type="button" class="link" data-action="cancelOnboard">${t('cancel')}</button>` : ''}</div>
-<p class="fine ob-fine">${t('obFine')}${d.primaryGoal ? ` <button type="button" class="link link-sm" data-action="step2">${t('fineTune')}</button>` : ''} ${extBtn(sc.url, pick(sc.cta), 'link link-sm')}</p>
+<p class="fine ob-fine">${t('obFine')}${d.primaryGoal ? ` <button type="button" class="link link-sm" data-action="step2">${t('fineTune')}</button>` : ''} ${extBtn(vrUrl(sc.url, sc.langParam), pick(sc.cta), 'link link-sm')}</p>
 ${statsHtml()}</div></section>${basisHtml()}</main>`;
   }
   const chips = (list, key) => list.map((x) => `<button type="button" class="chip" aria-pressed="${d[key].includes(x.id)}" data-action="toggle" data-key="${key}" data-id="${x.id}">${esc(pick(x.label))}</button>`).join('');
@@ -475,7 +507,7 @@ function today() {
     return `<main class="cine-page home" id="main">${notices()}<section class="cine" aria-labelledby="home-h">${stageHtml(sc)}
 <div class="cine-panel"><p class="launch">${t('launch')}</p><h1 class="title page-title" id="home-h" tabindex="-1"><span>${t('nT1')}</span> <span class="title-2">${t('nT2')}</span></h1>
 ${trackSeg(null, 'setGoal')}<p class="track-sub">${t('trackPick')}</p>
-<div class="cine-acts">${extBtn(sc.url, pick(sc.cta), 'btn btn-gold')}</div>${statsHtml()}</div></section>
+<div class="cine-acts">${extBtn(vrUrl(sc.url, sc.langParam), pick(sc.cta), 'btn btn-gold')}</div>${statsHtml()}</div></section>
 ${vrStripHtml()}${widgets([pathHtml(), askCtl.casesHtml(), upcomingHtml(), newsHtml()])}<div class="home-grid">${sec(t('official'), t('offSub'), officialList('all'))}${sec(t('tools'), '', toolRows())}</div>${basisHtml()}</main>`;
   }
   const mine = state.tasks.filter((x) => x.goal === g.id);

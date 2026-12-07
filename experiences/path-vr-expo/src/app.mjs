@@ -31,8 +31,8 @@ import {
   tr,
   voiceHintView,
   withLang
-} from './i18n_hints.mjs';
-import { buildRecordCardModel, downloadRecordCard, formatCardDate } from './record_card.mjs';
+} from './i18n_hints.mjs?v=2';
+import { buildRecordCardModel, downloadRecordCard, shareRecordCard, formatCardDate } from './record_card.mjs?v=2';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -690,7 +690,7 @@ async function boot() {
   // ---------- language hint mode ----------
   const LINKS = [...document.querySelectorAll('nav.job-switch a.job-tab'), $('btn-switch-trade'), $('btn-other-jobs')];
   LINKS.forEach((a) => { a.dataset.href = a.getAttribute('href'); });
-  const JOB_TAB_KEY = { hub: 'hubTab', hotel: 'hotelTab', trade: 'tradeTab', medical: 'medicalTab', kbeauty: 'kbeautyTab' };
+  const JOB_TAB_KEY = { hub: 'hubTab', hotel: 'hotelTab', trade: 'tradeTab', medical: 'medicalTab', kbeauty: 'kbeautyTab', cafe: 'cafeTab' };
 
   function applyLang(lang, { push = false } = {}) {
     ui.lang = normalizeLang(lang);
@@ -723,6 +723,7 @@ async function boot() {
     $('done-badges').setAttribute('aria-label', T('얻은 실전 감각'));
     $('btn-replay').textContent = common(L, 'replay');
     $('btn-save-record').textContent = common(L, 'saveRecord');
+    if ($('btn-share-record')) $('btn-share-record').textContent = common(L, 'shareRecord');
     $('btn-reserve-path').textContent = common(L, 'reserve');
     $('btn-switch-trade').textContent = T('해외영업과 무역 실사 VR도 체험하기');
     $('btn-other-jobs').textContent = common(L, 'otherJobsLink');
@@ -741,6 +742,25 @@ async function boot() {
     el.classList.add('show');
     clearTimeout(ui.saveTimer);
     ui.saveTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  async function shareRecord() {
+    if (ui.sharing || !ui.recordView) return { ok: false };
+    ui.sharing = true;
+    const btn = $('btn-share-record');
+    if (btn) btn.disabled = true;
+    try {
+      const model = buildRecordCardModel({ job: 'hotel', debriefView: ui.recordView, lang: ui.lang, dateText: formatCardDate(new Date()) });
+      const shareUrl = 'https://synk.im/path/workday/' + (ui.lang !== 'ko' ? '?lang=' + ui.lang : '');
+      const res = await shareRecordCard(model, shareUrl);
+      if (res.mode === 'file-share') { sfx.playTap(); showSaveToast(common(ui.lang, 'recordShared')); }
+      else if (res.mode === 'download-and-copy') { sfx.playTap(); showSaveToast(common(ui.lang, 'recordSavedCopied')); }
+      else if (res.mode === 'download-only') { sfx.playTap(); showSaveToast(common(ui.lang, 'recordSaved')); }
+      return res;
+    } finally {
+      ui.sharing = false;
+      if (btn) btn.disabled = false;
+    }
   }
 
   async function saveRecord() {
@@ -774,6 +794,7 @@ async function boot() {
   });
   $('btn-replay').addEventListener('click', () => replay());
   $('btn-save-record').addEventListener('click', () => { void saveRecord(); });
+  if ($('btn-share-record')) $('btn-share-record').addEventListener('click', () => { void shareRecord(); });
   document.querySelectorAll('.lang-opt').forEach((b) => b.addEventListener('click', () => applyLang(b.dataset.lang, { push: true })));
   $('btn-replay-rush').addEventListener('click', () => replay($('btn-replay-rush').dataset.mode || 'rush'));
   $('btn-cc').addEventListener('click', () => setCaptions(!ui.captions));

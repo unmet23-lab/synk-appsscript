@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' blob: https://storage.googleapis.com/synk-path-media/path/; object-src 'none'; base-uri 'none'" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#16110e" />
+  <meta name="synk-visit-scope" content="excluded" />
+  <meta name="description" content="서울 연남동 스페셜티 카페에서 우유 알레르기 오트밀크 디카페인 주문 확인, 텀블러 할인 누락과 샷 착오 항의 수습, 단골 원두 분쇄와 선물 포장까지 세 건의 바리스타 응대를 보고 듣고 직접 말하며 먼저 겪어 보는 SYNK PATH 실사 VR 체험입니다." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="SYNK PATH | 카페 바리스타 실사 VR" />
+  <meta property="og:description" content="서울 연남동 스페셜티 카페에서 오트밀크 알레르기 주문 확인, 텀블러 할인 재결제, 단골 원두 상담까지 직접 말하며 체험하는 SYNK PATH 실사 VR입니다." />
+  <meta property="og:url" content="https://synk.im/path/cafe/" />
+  <meta property="og:image" content="https://synk.im/path/vr/assets/og/og-cafe.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <title>SYNK PATH | 카페 바리스타 실사 VR</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316110e'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23e2a86b' stroke-width='2.4'/%3E%3Cpath d='M12 14h8v4a4 4 0 0 1-8 0z' fill='%238fc7ad'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css?v=1" />
+  <link rel="preload" href="assets/cinema/poster_siwoo.webp" as="image" />
+</head>
+<body class="phase-title">
+  <main>
+  <canvas id="stage" aria-label="서울 연남동 스페셜티 카페 카운터에서 점장과 손님들을 맞이하는 장면"></canvas>
+
+  <div id="tension-tint" class="tension-tint" aria-hidden="true"></div>
+  <div id="tension-bar" class="tension-bar" aria-hidden="true"></div>
+
+  <div id="progress-chips" class="progress-chips hidden" role="status" aria-live="polite" aria-atomic="true">
+    <span id="progress-chips-text" class="sr-only"></span>
+    <span class="chip" aria-hidden="true"><span class="chip-dot"></span><span class="chip-name">강시우 점장</span></span><span class="chip-arrow" aria-hidden="true">›</span><span class="chip" aria-hidden="true"><span class="chip-dot"></span><span class="chip-name">송미아 손님</span></span><span class="chip-arrow" aria-hidden="true">›</span><span class="chip" aria-hidden="true"><span class="chip-dot"></span><span class="chip-name">이태혁 손님</span></span><span class="chip-arrow" aria-hidden="true">›</span><span class="chip" aria-hidden="true"><span class="chip-dot"></span><span class="chip-name">윤카린 손님</span></span>
+  </div>
+
+  <div class="top-controls">
+    <div id="lang-switch" class="lang-switch" role="radiogroup" aria-label="힌트 언어">
+      <button type="button" class="lang-opt" role="radio" aria-checked="true" data-lang="ko" lang="ko" aria-label="한국어"><span class="lang-full">한국어</span><span class="lang-short" aria-hidden="true">KO</span></button>
+      <button type="button" class="lang-opt" role="radio" aria-checked="false" data-lang="mn" lang="mn" aria-label="Монгол"><span class="lang-full">Монгол</span><span class="lang-short" aria-hidden="true">MN</span></button>
+      <button type="button" class="lang-opt" role="radio" aria-checked="false" data-lang="en" lang="en" aria-label="English"><span class="lang-full">English</span><span class="lang-short" aria-hidden="true">EN</span></button>
+      <button type="button" class="lang-opt" role="radio" aria-checked="false" data-lang="vi" lang="vi" aria-label="Tiếng Việt"><span class="lang-full">Tiếng Việt</span><span class="lang-short" aria-hidden="true">VI</span></button>
+    </div>
+    <div class="top-toolbar" role="toolbar" aria-label="화면 설정">
+      <button id="btn-cc" class="mini" type="button" aria-pressed="false" aria-label="자막" title="자막 켜기">자막</button>
+      <button id="btn-sound" class="mini" type="button" aria-pressed="true" aria-label="소리" title="소리 끄기">소리</button>
+      <button id="btn-vr" class="mini hidden" type="button" aria-pressed="false" aria-label="헤드셋으로 보기" title="헤드셋으로 보기">VR</button>
+    </div>
+  </div>
+
+  <button id="look-left" class="edge-arrow edge-left" type="button" aria-label="왼쪽 둘러보기">‹</button>
+  <button id="look-right" class="edge-arrow edge-right" type="button" aria-label="오른쪽 둘러보기">›</button>
+
+  <button id="prop-exec-btn" class="sr-action hidden" type="button"></button>
+
+  <div id="hint" class="hint" role="status" aria-live="polite"></div>
+  <div id="badge-toast" class="badge-toast" role="status" aria-live="polite"></div>
+  <div id="caption" class="caption hidden" aria-live="polite"><span id="caption-ko" class="caption-ko" lang="ko"></span><span id="caption-native" class="caption-native"></span></div>
+
+  <section id="title-bar" class="glass-bar title-bar" aria-label="체험 시작">
+    <nav class="job-switch" aria-label="직무 선택">
+      <a class="job-tab" href="/path/vr/">일터 로비</a>
+      <a class="job-tab" href="/path/workday/">호텔 프런트</a>
+      <a class="job-tab" href="/path/trade/">해외영업과 무역</a>
+      <a class="job-tab" href="/path/medical/">의료 코디네이터</a>
+      <a class="job-tab" href="/path/kbeauty/">K-뷰티 어드바이저</a>
+      <span class="job-tab is-active" aria-current="page">카페 바리스타</span>
+    </nav>
+    <div class="title-copy">
+      <span class="brand-badge">SYNK PATH</span>
+      <h1>카페 바리스타</h1>
+      <p>서울 연남동 스페셜티 카페, 세 건의 실전 바리스타 응대</p>
+      <p id="lang-help" class="lang-help" aria-live="polite"></p>
+    </div>
+    <div class="title-actions">
+      <div class="mode-toggle" role="radiogroup" aria-label="근무 방식">
+        <button type="button" class="mode-opt" role="radio" aria-checked="true" data-mode="standard">기본 근무</button>
+        <button type="button" class="mode-opt" role="radio" aria-checked="false" data-mode="rush">점심 피크 러시</button>
+      </div>
+      <button id="btn-start" class="btn-gold" type="button">출근하기</button>
+    </div>
+    <div class="notice">체험 시안 | 2027년 2월 정식 출시 예정</div>
+  </section>
+
+  <section id="doc-card" class="glass-card doc-card hidden" aria-labelledby="doc-title">
+    <div class="doc-head"><span id="doc-tag" class="doc-tag">ALLERGY CHECK</span><span id="doc-title">음료 알레르기 주문표</span></div>
+    <dl id="doc-rows" class="doc-rows"></dl>
+    <button id="btn-card-ok" class="btn-gold btn-small" type="button">주문표 확인</button>
+  </section>
+
+  <section id="pos-panel" class="glass-card pos-panel hidden" aria-label="카페 POS 주문 확인">
+    <div id="pos-title" class="pos-head">카페 POS 주문 확인</div>
+    <div id="pos-orders" class="pos-orders"></div>
+    <div id="pos-perks" class="pos-perks hidden" role="group" aria-label="필수 요청"></div>
+    <div id="pos-hint" class="pos-hint" aria-live="polite"></div>
+  </section>
+
+  <section id="voice-dock" class="voice-dock hidden" aria-label="직접 말하기">
+    <div id="voice-prompt" class="voice-prompt"></div>
+    <div id="voice-hint" class="voice-hint hidden">
+      <span id="voice-hint-label" class="voice-hint-label"></span>
+      <span id="voice-hint-ko" class="voice-hint-ko" lang="ko"></span>
+      <span id="voice-hint-native" class="voice-hint-native"></span>
+    </div>
+    <button id="voice-orb" class="voice-orb" type="button" aria-pressed="false" aria-label="직접 말하기" title="말하기 시작">
+      <span class="orb-ring r1"></span><span class="orb-ring r2"></span><span class="orb-ring r3"></span>
+      <span class="orb-core"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3.5"/></svg></span>
+    </button>
+    <div id="voice-label" class="voice-label">말하기 시작</div>
+    <div id="voice-live" class="voice-live"></div>
+    <div id="voice-status" class="voice-status" aria-live="polite"></div>
+    <button id="btn-voice-skip" class="link-skip" type="button">마이크 없이 주문 확인표 건네기</button>
+  </section>
+
+  <section id="complete-card" class="glass-card complete-card hidden" role="dialog" aria-labelledby="done-title">
+    <div id="done-mode" class="kicker"></div>
+    <h2 id="done-title" tabindex="-1">첫 연남동 스페셜티 카페 근무를 마쳤습니다</h2>
+    <div id="done-total" class="done-total"></div>
+    <div id="done-badges" class="done-badges" aria-label="획득 배지"></div>
+    <div id="done-case" class="done-case"></div>
+    <div class="done-actions">
+      <button id="btn-replay" class="btn-gold" type="button">다시 체험하기</button>
+      <button id="btn-replay-rush" class="btn-ghost" type="button">점심 러시로 도전</button>
+      <button id="btn-save-record" class="btn-ghost btn-record" type="button">체험 기록 저장</button>
+      <button id="btn-share-record" class="btn-ghost btn-share" type="button">카드 바로 공유</button>
+      <a id="btn-reserve-path" class="btn-reserve" href="/reserve/path/?from=path-cafe-vr&amp;lang=ko">2027년 2월 출시 사전예약</a>
+    </div>
+    <a id="btn-back-lobby" class="job-switch-link" href="/path/vr/">일터 실사 VR 로비로 돌아가기</a>
+    <div class="notice">체험 시안 | 2027년 2월 정식 출시 예정</div>
+  </section>
+  </main>
+
+  <script type="module" src="src/app.mjs?v=1"></script>
+</body>
+</html>

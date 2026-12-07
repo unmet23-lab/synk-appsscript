@@ -17,7 +17,11 @@ export const COPY = Object.freeze({
     intro: '요양보호사에 지원한 이유를 묻는 질문에 말이나 글로 답해요. 첫 답을 들은 면접관이 한 번 더 물어요.',
     exampleLabel: '한국어로 말해 보세요',
     saveRecord: '면접 기록 저장',
+    shareRecord: '카드 바로 공유',
     recordSaved: '면접 기록 카드를 저장했어요',
+    recordShared: '면접 기록 카드를 공유했어요',
+    recordSavedCopied: '카드를 저장하고 링크를 복사했어요',
+    recordShareError: '카드를 공유하지 못했어요. 다시 눌러 주세요',
     reserve: '2027년 2월 출시 사전예약',
     backLobby: '일터 실사 VR 로비로 돌아가기',
     cardTitle: '요양보호사 실전 면접 기록',
@@ -36,7 +40,11 @@ export const COPY = Object.freeze({
     intro: 'Асрагчаар ажилд орох шалтгааныг асуухад яриа эсвэл бичгээр хариулна. Эхний хариултыг сонсоод ярилцлага авагч дахин нэг асуулт асууна.',
     exampleLabel: 'Солонгосоор ингэж хариулаад үзээрэй',
     saveRecord: 'Ярилцлагын карт хадгалах',
+    shareRecord: 'Шууд хуваалцах',
     recordSaved: 'Ярилцлагын картыг зургаар хадгаллаа',
+    recordShared: 'Ярилцлагын картыг хуваалцлаа',
+    recordSavedCopied: 'Картыг хадгалж, холбоосыг хууллаа',
+    recordShareError: 'Хуваалцаж чадсангүй. Дахин дарна уу',
     reserve: '2027 оны 2 сарын нээлтэд бүртгүүлэх',
     backLobby: 'Ажлын VR лобби руу буцах',
     cardTitle: 'Асрагчийн бодит ярилцлагын тэмдэглэл',
@@ -55,7 +63,11 @@ export const COPY = Object.freeze({
     intro: 'Answer why you applied to be a care worker by voice or text. After listening to your first answer, the interviewer asks one follow-up question.',
     exampleLabel: 'Try answering in Korean like this',
     saveRecord: 'Save interview card',
+    shareRecord: 'Share card now',
     recordSaved: 'Saved your interview record card',
+    recordShared: 'Shared your interview record card',
+    recordSavedCopied: 'Saved card and copied link',
+    recordShareError: 'Could not share right now. Please try again',
     reserve: 'Pre-register for Feb 2027',
     backLobby: 'Back to VR workplace lobby',
     cardTitle: 'Care Worker Interview Record',
@@ -74,7 +86,11 @@ export const COPY = Object.freeze({
     intro: 'Hãy trả lời lý do ứng tuyển điều dưỡng chăm sóc bằng giọng nói hoặc gõ chữ. Nghe xong câu đầu, người phỏng vấn sẽ hỏi thêm một câu tiếp theo.',
     exampleLabel: 'Hãy thử trả lời bằng tiếng Hàn như sau',
     saveRecord: 'Lưu thẻ phỏng vấn',
+    shareRecord: 'Chia sẻ ngay',
     recordSaved: 'Đã lưu ảnh thẻ phỏng vấn',
+    recordShared: 'Đã chia sẻ thẻ phỏng vấn',
+    recordSavedCopied: 'Đã lưu thẻ và sao chép liên kết',
+    recordShareError: 'Không thể chia sẻ lúc này. Hãy bấm lại',
     reserve: 'Đăng ký trước ra mắt 02/2027',
     backLobby: 'Quay lại sảnh VR nơi làm việc',
     cardTitle: 'Nhật ký phỏng vấn điều dưỡng',
@@ -367,6 +383,51 @@ export function renderInterviewRecordCanvas(model, doc = document) {
   return canvas;
 }
 
+export async function shareInterviewRecord(model, shareUrl = '', { doc = document, nav = navigator, urlApi = URL } = {}) {
+  try {
+    await doc.fonts?.ready;
+    const canvas = renderInterviewRecordCanvas(model, doc);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) return { ok: false, mode: 'error' };
+    if (typeof File === 'function' && nav && typeof nav.share === 'function' && typeof nav.canShare === 'function') {
+      try {
+        const file = new File([blob], model.filename, { type: 'image/png' });
+        const payload = { files: [file], title: model.title, text: model.badge };
+        if (shareUrl) payload.url = shareUrl;
+        const shareData = nav.canShare(payload)
+          ? payload
+          : nav.canShare({ files: [file] })
+            ? { files: [file] }
+            : null;
+        if (shareData) {
+          await nav.share(shareData);
+          return { ok: true, mode: 'file-share' };
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return { ok: false, mode: 'cancelled' };
+      }
+    }
+    if (urlApi?.createObjectURL) {
+      const href = urlApi.createObjectURL(blob);
+      const a = doc.createElement('a');
+      a.href = href;
+      a.download = model.filename;
+      a.style.display = 'none';
+      doc.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { urlApi.revokeObjectURL(href); } catch {} }, 1500);
+    }
+    let copied = false;
+    if (shareUrl && nav?.clipboard?.writeText) {
+      try { await nav.clipboard.writeText(shareUrl); copied = true; } catch { copied = false; }
+    }
+    return { ok: true, mode: copied ? 'download-and-copy' : 'download-only' };
+  } catch {
+    return { ok: false, mode: 'error' };
+  }
+}
+
 export async function downloadInterviewRecord(model, { doc = document, urlApi = URL } = {}) {
   try {
     await doc.fonts?.ready;
@@ -404,6 +465,7 @@ function mount() {
   const elHintNative = document.getElementById('answer-hint-native');
   const elAnswerLabel = document.getElementById('answer-label');
   const elSaveBtn = document.getElementById('btn-save-record');
+  const elShareBtn = document.getElementById('btn-share-record');
   const elReserve = document.getElementById('btn-reserve-path');
   const elResultLobby = document.getElementById('btn-result-lobby');
   const elToast = document.getElementById('save-record-toast');
@@ -469,6 +531,7 @@ function mount() {
     }
     if (elIntro) elIntro.textContent = lang === 'ko' ? origIntroText : t.intro;
     if (elSaveBtn) elSaveBtn.textContent = t.saveRecord;
+    if (elShareBtn) elShareBtn.textContent = t.shareRecord;
     if (elReserve) {
       elReserve.textContent = t.reserve;
       elReserve.setAttribute('href', reserveHref(lang));
@@ -502,6 +565,39 @@ function mount() {
         elToast.textContent = COPY[lang].recordSaved;
         elToast.hidden = false;
         setTimeout(() => { elToast.hidden = true; }, 2800);
+      }
+    });
+  }
+
+  if (elShareBtn) {
+    let sharing = false;
+    elShareBtn.addEventListener('click', async () => {
+      if (sharing) return;
+      sharing = true;
+      elShareBtn.disabled = true;
+      try {
+        const summary = readBranchSummary();
+        const model = buildInterviewRecordModel({ lang, ...summary, date: new Date() });
+        const shareUrl = 'https://synk.im/path/interview/film/rehearsal.html' + (lang !== 'ko' ? '?lang=' + lang : '');
+        const res = await shareInterviewRecord(model, shareUrl);
+        if (elToast) {
+          if (res.ok) {
+            elToast.textContent = res.mode === 'file-share'
+              ? COPY[lang].recordShared
+              : res.mode === 'download-and-copy'
+                ? COPY[lang].recordSavedCopied
+                : COPY[lang].recordSaved;
+            elToast.hidden = false;
+            setTimeout(() => { elToast.hidden = true; }, 2800);
+          } else if (res.mode !== 'cancelled') {
+            elToast.textContent = COPY[lang].recordShareError;
+            elToast.hidden = false;
+            setTimeout(() => { elToast.hidden = true; }, 2800);
+          }
+        }
+      } finally {
+        sharing = false;
+        elShareBtn.disabled = false;
       }
     });
   }

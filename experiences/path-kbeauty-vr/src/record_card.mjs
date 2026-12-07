@@ -275,3 +275,57 @@ export async function saveRecordCard(spec, { doc = globalThis.document, url = gl
     return false;
   }
 }
+
+export async function shareRecordCard(spec, { shareUrl = '', doc = globalThis.document, nav = globalThis.navigator, url = globalThis.URL } = {}) {
+  if (!doc?.createElement) return { ok: false, mode: 'error' };
+  try {
+    if (doc.fonts?.ready) await doc.fonts.ready;
+    const canvas = doc.createElement('canvas');
+    canvas.width = spec.width;
+    canvas.height = spec.height;
+    const g = canvas.getContext('2d');
+    if (!g) return { ok: false, mode: 'error' };
+    drawRecordCard(g, spec);
+    const blob = await new Promise((resolve) => {
+      try { canvas.toBlob((b) => resolve(b), 'image/png'); } catch { resolve(null); }
+    });
+    if (!blob) return { ok: false, mode: 'error' };
+    if (typeof File === 'function' && nav && typeof nav.share === 'function' && typeof nav.canShare === 'function') {
+      try {
+        const file = new File([blob], spec.fileName, { type: 'image/png' });
+        const payload = { files: [file], title: spec.title, text: spec.headline };
+        if (shareUrl) payload.url = shareUrl;
+        const shareData = nav.canShare(payload)
+          ? payload
+          : nav.canShare({ files: [file] })
+            ? { files: [file] }
+            : null;
+        if (shareData) {
+          await nav.share(shareData);
+          return { ok: true, mode: 'file-share' };
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return { ok: false, mode: 'cancelled' };
+      }
+    }
+    if (url?.createObjectURL) {
+      const href = url.createObjectURL(blob);
+      const a = doc.createElement('a');
+      a.href = href;
+      a.download = spec.fileName;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      doc.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => url.revokeObjectURL(href), 4000);
+    }
+    let copied = false;
+    if (shareUrl && nav?.clipboard?.writeText) {
+      try { await nav.clipboard.writeText(shareUrl); copied = true; } catch { copied = false; }
+    }
+    return { ok: true, mode: copied ? 'download-and-copy' : 'download-only' };
+  } catch {
+    return { ok: false, mode: 'error' };
+  }
+}

@@ -1,6 +1,6 @@
 // "My live shift record" card: one 1080 x 1350 PNG made in the browser with Canvas 2D.
 // No library, nothing sent anywhere. buildRecordCardModel() is pure so Node can check every line.
-import { common, durationText, normalizeLang, personName, tr } from './i18n_hints.mjs';
+import { common, durationText, normalizeLang, personName, tr } from './i18n_hints.mjs?v=2';
 
 export const CARD_W = 1080;
 export const CARD_H = 1350;
@@ -311,4 +311,47 @@ export async function downloadRecordCard(model, filename = model.filename, { doc
   a.remove();
   setTimeout(() => urlApi.revokeObjectURL(url), 1500);
   return { ok: true, filename };
+}
+
+/** Mobile native file share via Web Share API, falling back to download + clipboard copy. */
+export async function shareRecordCard(model, shareUrl = '', { doc = globalThis.document, nav = globalThis.navigator, urlApi = globalThis.URL } = {}) {
+  try { await doc.fonts?.ready; } catch {}
+  const canvas = renderRecordCardCanvas(model, doc);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return { ok: false, mode: 'error' };
+  if (typeof File === 'function' && nav && typeof nav.share === 'function' && typeof nav.canShare === 'function') {
+    try {
+      const file = new File([blob], model.filename, { type: 'image/png' });
+      const payload = { files: [file], title: model.title, text: model.headline };
+      if (shareUrl) payload.url = shareUrl;
+      const shareData = nav.canShare(payload)
+        ? payload
+        : nav.canShare({ files: [file] })
+          ? { files: [file] }
+          : null;
+      if (shareData) {
+        await nav.share(shareData);
+        return { ok: true, mode: 'file-share' };
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return { ok: false, mode: 'cancelled' };
+    }
+  }
+  if (urlApi?.createObjectURL) {
+    const url = urlApi.createObjectURL(blob);
+    const a = doc.createElement('a');
+    a.href = url;
+    a.download = model.filename;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    doc.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => urlApi.revokeObjectURL(url), 1500);
+  }
+  let copied = false;
+  if (shareUrl && nav?.clipboard?.writeText) {
+    try { await nav.clipboard.writeText(shareUrl); copied = true; } catch { copied = false; }
+  }
+  return { ok: true, mode: copied ? 'download-and-copy' : 'download-only' };
 }

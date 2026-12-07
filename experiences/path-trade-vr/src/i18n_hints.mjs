@@ -40,44 +40,44 @@ export function withLang(href, lang) {
 /** Shared words for every SYNK PATH live VR workplace. */
 export const COMMON_I18N = Object.freeze({
   ko: {
-    hubTab: '일터 로비', hotelTab: '호텔 프런트', tradeTab: '해외영업과 무역', medicalTab: '의료 코디네이터', kbeautyTab: 'K-뷰티 어드바이저',
+    hubTab: '일터 로비', hotelTab: '호텔 프런트', tradeTab: '해외영업과 무역', medicalTab: '의료 코디네이터', kbeautyTab: 'K-뷰티 어드바이저', cafeTab: '카페 바리스타',
     cc: '자막', sound: '소리', mute: '음소거',
     speakHintLabel: '한국어로 말해 보세요',
     micStart: '말하기 시작', micStop: '말하기 마침', micOpening: '마이크 여는 중', micBusy: '인식하는 중',
-    saveRecord: '체험 기록 저장', recordSaved: '체험 기록 카드를 저장했습니다',
+    saveRecord: '체험 기록 저장', shareRecord: '카드 바로 공유', recordSaved: '체험 기록 카드를 저장했습니다', recordShared: '체험 기록 카드를 공유했습니다', recordSavedCopied: '카드를 저장하고 링크를 복사했습니다',
     replay: '다시 체험하기', reserve: '2027년 2월 출시 사전예약',
     notice: '체험 시안 | 2027년 2월 정식 출시 예정',
     methodVoice: '직접 음성 응대', methodHand: '직접 전달',
     otherJobsLink: '다른 일터 체험 보러 가기'
   },
   mn: {
-    hubTab: 'Ажлын лобби', hotelTab: 'Зочид буудал', tradeTab: 'Гадаад худалдаа', medicalTab: 'Эмнэлгийн зохицуулагч', kbeautyTab: 'K-Beauty зөвлөх',
+    hubTab: 'Ажлын лобби', hotelTab: 'Зочид буудал', tradeTab: 'Гадаад худалдаа', medicalTab: 'Эмнэлгийн зохицуулагч', kbeautyTab: 'K-Beauty зөвлөх', cafeTab: 'Кафе бариста',
     cc: 'Хадмал', sound: 'Дуу', mute: 'Дуугүй',
     speakHintLabel: 'Солонгосоор хэлж үзээрэй',
     micStart: 'Ярьж эхлэх', micStop: 'Яриа дуусгах', micOpening: 'Микрофон нээж байна', micBusy: 'Таниж байна',
-    saveRecord: 'Туршлагын карт хадгалах', recordSaved: 'Туршлагын картыг зургаар хадгаллаа',
+    saveRecord: 'Туршлагын карт хадгалах', shareRecord: 'Шууд хуваалцах', recordSaved: 'Туршлагын картыг зургаар хадгаллаа', recordShared: 'Туршлагын картыг хуваалцлаа', recordSavedCopied: 'Картыг хадгалж, холбоосыг хууллаа',
     replay: 'Дахин турших', reserve: '2027 оны 2 сарын нээлтэд бүртгүүлэх',
     notice: 'Туршилтын хувилбар | 2027 оны 2 сард албан ёсоор нээгдэнэ',
     methodVoice: 'Дуу хоолойгоор хариулсан', methodHand: 'Шууд гардуулсан',
     otherJobsLink: 'Өөр ажлын байр сонгох'
   },
   en: {
-    hubTab: 'VR Lobby', hotelTab: 'Hotel Front Desk', tradeTab: 'Export Trade', medicalTab: 'Medical Coordinator', kbeautyTab: 'K-Beauty Advisor',
+    hubTab: 'VR Lobby', hotelTab: 'Hotel Front Desk', tradeTab: 'Export Trade', medicalTab: 'Medical Coordinator', kbeautyTab: 'K-Beauty Advisor', cafeTab: 'Cafe Barista',
     cc: 'Captions', sound: 'Sound', mute: 'Muted',
     speakHintLabel: 'Try saying in Korean',
     micStart: 'Start speaking', micStop: 'Finish speaking', micOpening: 'Opening mic', micBusy: 'Recognizing',
-    saveRecord: 'Save record card', recordSaved: 'Saved your shift record card',
+    saveRecord: 'Save record card', shareRecord: 'Share card now', recordSaved: 'Saved your shift record card', recordShared: 'Shared your shift record card', recordSavedCopied: 'Saved card and copied link',
     replay: 'Try again', reserve: 'Pre-register for Feb 2027',
     notice: 'Preview | Launching February 2027',
     methodVoice: 'Spoken in Korean', methodHand: 'Handed over',
     otherJobsLink: 'Explore other workplaces'
   },
   vi: {
-    hubTab: 'Sảnh trải nghiệm', hotelTab: 'Lễ tân khách sạn', tradeTab: 'Xuất nhập khẩu', medicalTab: 'Điều phối y tế', kbeautyTab: 'Cố vấn K-Beauty',
+    hubTab: 'Sảnh trải nghiệm', hotelTab: 'Lễ tân khách sạn', tradeTab: 'Xuất nhập khẩu', medicalTab: 'Điều phối y tế', kbeautyTab: 'Cố vấn K-Beauty', cafeTab: 'Pha chế cà phê',
     cc: 'Phụ đề', sound: 'Âm thanh', mute: 'Tắt tiếng',
     speakHintLabel: 'Thử nói bằng tiếng Hàn',
     micStart: 'Bắt đầu nói', micStop: 'Dừng nói', micOpening: 'Đang mở micro', micBusy: 'Đang nhận diện',
-    saveRecord: 'Lưu thẻ trải nghiệm', recordSaved: 'Đã lưu ảnh thẻ trải nghiệm',
+    saveRecord: 'Lưu thẻ trải nghiệm', shareRecord: 'Chia sẻ ngay', recordSaved: 'Đã lưu ảnh thẻ trải nghiệm', recordShared: 'Đã chia sẻ thẻ trải nghiệm', recordSavedCopied: 'Đã lưu thẻ và sao chép liên kết',
     replay: 'Trải nghiệm lại', reserve: 'Đăng ký trước ra mắt 02/2027',
     notice: 'Bản trải nghiệm | Dự kiến ra mắt tháng 2/2027',
     methodVoice: 'Trả lời bằng giọng nói', methodHand: 'Trao trực tiếp',

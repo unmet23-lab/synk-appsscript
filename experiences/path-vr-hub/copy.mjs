@@ -16,7 +16,8 @@ export const CARDS = Object.freeze([
   { id: 'trade', href: '/path/trade/', img: 'assets/cards/trade.webp', wide: false },
   { id: 'medical', href: '/path/medical/', img: 'assets/cards/medical.webp', wide: false },
   { id: 'kbeauty', href: '/path/kbeauty/', img: 'assets/cards/kbeauty.webp', wide: false },
-  { id: 'care', href: '/path/interview/film/rehearsal.html', img: 'assets/cards/care.webp', wide: true }
+  { id: 'cafe', href: '/path/cafe/', img: 'assets/cards/cafe.webp', wide: false },
+  { id: 'care', href: '/path/interview/film/rehearsal.html', img: 'assets/cards/care.webp', wide: false }
 ]);
 
 export const RESERVE_BASE = '/reserve/path/';
@@ -31,20 +32,34 @@ export const COPY = Object.freeze({
     tag: 'SYNK PATH 실전 일터 체험',
     h1: '한국 일터의 첫 출근을 미리 겪어 보세요',
     lead: '읽고 고르는 설문이 아니라 실제 사람이 연기한 손님, 바이어, 환자를 마주 보고 한국어로 직접 말하며 응대하는 실사 VR 체험입니다. 상단에서 모국어를 고르면 힌트 자막과 함께 체험할 수 있습니다.',
+    qr: {
+      openBtn: '현장 QR',
+      title: '박람회 현장 접속 QR',
+      sub: '휴대폰 카메라로 찍으면 지금 고른 언어 그대로 일터 실사 VR 로비가 열립니다.',
+      scanHint: '카메라로 QR을 찍어 바로 시작하세요',
+      copyBtn: '주소 복사',
+      copiedToast: '로비 주소를 복사했습니다',
+      posterBtn: 'QR 포스터 저장',
+      posterSavedToast: '현장용 QR 포스터를 저장했습니다',
+      closeBtn: '닫기'
+    },
     passport: {
       title: '내 한국 일터 체험 여권',
       subEmpty: '실사 일터를 마칠 때마다 이 기기에 완료 도장이 자동으로 찍힙니다.',
-      subCareOnly: '요양보호사 지원 면접 도장을 받았습니다. 실사 일터 네 곳도 이어서 채워 보세요.',
-      subProgress: '{n}개 일터를 마쳤습니다. 네 일터를 모두 돌면 완주 여권이 완성됩니다.',
-      subFull: '한국 일터 실사 체험 네 곳을 모두 완주했습니다!',
+      subCareOnly: '요양보호사 지원 면접 도장을 받았습니다. 실사 일터 다섯 곳도 이어서 채워 보세요.',
+      subProgress: '{n}개 일터를 마쳤습니다. 다섯 일터를 모두 돌면 완주 여권이 완성됩니다.',
+      subFull: '한국 일터 실사 체험 다섯 곳을 모두 완주했습니다!',
       chipsLabel: '일터 완주 도장',
       careTag: '면접',
       doneBadge: '체험 완료',
       pendingBadge: '체험 전',
-      saveBtn: '내 일터 여권 카드 저장',
+      saveBtn: '여권 카드 저장',
+      shareBtn: '여권 바로 공유',
       savedToast: '일터 여권 카드를 저장했습니다',
+      sharedToast: '일터 여권 카드를 공유했습니다',
+      savedAndCopiedToast: '여권 카드를 저장하고 주소를 복사했습니다',
       cardTitle: '한국 일터 체험 여권',
-      cardFullTitle: '한국 일터 4종 완주 여권'
+      cardFullTitle: '한국 일터 5종 완주 여권'
     },
     cards: {
       hotel: {
@@ -75,6 +90,13 @@ export const COPY = Object.freeze({
         desc: '민감성 피부 성분 대조, 면세 영수증과 사은품 누락 항의 수습, 단골 선물 세트 주문까지 직접 응대합니다.',
         cta: 'K-뷰티 어드바이저 체험하기'
       },
+      cafe: {
+        badge: '스페셜티 카페',
+        title: '카페 바리스타',
+        place: '서울 연남동 스페셜티 카페',
+        desc: '우유 알레르기 오트밀크 디카페인 주문 확인, 텀블러 할인 누락 재결제, 단골 원두 분쇄와 포장까지 직접 응대합니다.',
+        cta: '카페 바리스타 체험하기'
+      },
       care: {
         badge: '돌봄 면접',
         title: '요양보호사 지원 면접',
@@ -96,20 +118,34 @@ export const COPY = Object.freeze({
     tag: 'SYNK PATH бодит ажлын туршлага',
     h1: 'Солонгос дахь анхны ажлын өдрөө урьдчилан мэдэрч үзээрэй',
     lead: 'Уншаад сонгодог асуулга биш, жинхэнэ жүжигчдийн тоглосон зочин, худалдан авагч, өвчтөнтэй нүүр тулан солонгосоор өөрөө ярьж үйлчилдэг бодит VR туршлага юм. Дээд хэсгээс эх хэлээ сонговол туслах хадмалтай хамт туршиж болно.',
+    qr: {
+      openBtn: 'QR нээх',
+      title: 'Үзэсгэлэнгийн шууд QR',
+      sub: 'Утасны камераар уншуулахад сонгосон хэл дээрээ шууд ажлын VR лобби нээгдэнэ.',
+      scanHint: 'Камераар уншуулаад шууд эхлээрэй',
+      copyBtn: 'Холбоос хуулах',
+      copiedToast: 'Лоббийн холбоосыг хууллаа',
+      posterBtn: 'QR зураг хадгалах',
+      posterSavedToast: 'QR постерыг хадгаллаа',
+      closeBtn: 'Хаах'
+    },
     passport: {
       title: 'Миний Солонгос ажлын туршлагын паспорт',
       subEmpty: 'Бодит ажлын байр бүрийг дуусгахад энэ төхөөрөмжид тамга автоматаар дарагдана.',
-      subCareOnly: 'Асрагчийн ярилцлагын тамга авлаа. Дөрвөн бодит ажлын байраа үргэлжлүүлэн дүүргээрэй.',
-      subProgress: '{n} ажлын байр дуусгалаа. Дөрвүүлэнг нь дуусгавал бүрэн паспорт нээгдэнэ.',
-      subFull: 'Солонгосын дөрвөн бодит ажлын байрыг бүгдийг нь амжилттай дуусгалаа!',
+      subCareOnly: 'Асрагчийн ярилцлагын тамга авлаа. Таван бодит ажлын байраа үргэлжлүүлэн дүүргээрэй.',
+      subProgress: '{n} ажлын байр дуусгалаа. Тавууланг нь дуусгавал бүрэн паспорт нээгдэнэ.',
+      subFull: 'Солонгосын таван бодит ажлын байрыг бүгдийг нь амжилттай дуусгалаа!',
       chipsLabel: 'Ажлын байрны тамга',
       careTag: 'ярилцлага',
       doneBadge: 'Дуусгасан',
       pendingBadge: 'Хүлээгдэж буй',
-      saveBtn: 'Ажлын паспортын карт хадгалах',
+      saveBtn: 'Паспорт хадгалах',
+      shareBtn: 'Шууд хуваалцах',
       savedToast: 'Ажлын паспортын картыг хадгаллаа',
+      sharedToast: 'Ажлын паспортын картыг хуваалцлаа',
+      savedAndCopiedToast: 'Паспортыг хадгалж, холбоосыг хууллаа',
       cardTitle: 'Солонгос ажлын туршлагын паспорт',
-      cardFullTitle: 'Солонгос 4 ажлын байрны бүрэн паспорт'
+      cardFullTitle: 'Солонгос 5 ажлын байрны бүрэн паспорт'
     },
     cards: {
       hotel: {
@@ -140,6 +176,13 @@ export const COPY = Object.freeze({
         desc: 'Эмзэг арьсны найрлага шалгах, татварын баримт болон бэлгийн гомдлыг шийдэх, байнгын зочны захиалгыг өөрөө хийнэ.',
         cta: 'K-Beauty зөвлөхийг турших'
       },
+      cafe: {
+        badge: 'Тусгай кофе шоп',
+        title: 'Кафе бариста',
+        place: 'Сөүлийн Ённамдон кофе шоп',
+        desc: 'Сүүний харшлын овъёосны сүүтэй захиалга шалгах, хувийн аяганы хөнгөлөлт дахин тооцох, кофены үр нунтаглаж боох ажлыг өөрөө хийнэ.',
+        cta: 'Кафе баристаг турших'
+      },
       care: {
         badge: 'Асаргааны ярилцлага',
         title: 'Асрагчийн ажлын ярилцлага',
@@ -161,20 +204,34 @@ export const COPY = Object.freeze({
     tag: 'SYNK PATH live workplace shifts',
     h1: 'Live your first day at a Korean workplace before it begins',
     lead: 'Skip multiple-choice quizzes. Face guests, buyers and patients played by real actors, and respond in your own Korean voice in live-action VR. Pick your language at the top to play with hint captions.',
+    qr: {
+      openBtn: 'Event QR',
+      title: 'Booth QR Quick Entry',
+      sub: 'Scan with any phone camera to open the live VR lobby directly in your chosen language.',
+      scanHint: 'Scan with your phone camera to start now',
+      copyBtn: 'Copy link',
+      copiedToast: 'Copied lobby link',
+      posterBtn: 'Save QR poster PNG',
+      posterSavedToast: 'Saved booth QR poster',
+      closeBtn: 'Close'
+    },
     passport: {
       title: 'My Korean Workplace Passport',
       subEmpty: 'Each live shift you finish automatically stamps your passport on this device.',
-      subCareOnly: 'You earned the Care Worker Interview stamp. Try the four live workplaces next to fill your passport.',
-      subProgress: 'You completed {n} of 4 workplaces. Finish all four to complete your passport.',
-      subFull: 'You completed all four live Korean workplace shifts!',
+      subCareOnly: 'You earned the Care Worker Interview stamp. Try the five live workplaces next to fill your passport.',
+      subProgress: 'You completed {n} of 5 workplaces. Finish all five to complete your passport.',
+      subFull: 'You completed all five live Korean workplace shifts!',
       chipsLabel: 'Workplace completion stamps',
       careTag: 'Interview',
       doneBadge: 'Completed',
       pendingBadge: 'Not yet',
-      saveBtn: 'Save passport card',
+      saveBtn: 'Save passport',
+      shareBtn: 'Share passport',
       savedToast: 'Saved your workplace passport card',
+      sharedToast: 'Shared your workplace passport card',
+      savedAndCopiedToast: 'Saved passport card and copied link',
       cardTitle: 'Korean Workplace Passport',
-      cardFullTitle: 'All 4 Korean Workplaces Completed'
+      cardFullTitle: 'All 5 Korean Workplaces Completed'
     },
     cards: {
       hotel: {
@@ -205,6 +262,13 @@ export const COPY = Object.freeze({
         desc: 'Check skincare ingredients for sensitive skin, calm a missing tax-refund claim, and handle a regular gift order in your own Korean voice.',
         cta: 'Try K-Beauty advisor'
       },
+      cafe: {
+        badge: 'Specialty Cafe',
+        title: 'Cafe Barista',
+        place: 'Specialty cafe in Yeonnam, Seoul',
+        desc: 'Confirm an oat-milk decaf allergy order, fix a missed tumbler discount and shot error, and grind and gift-wrap beans for a regular.',
+        cta: 'Try cafe barista'
+      },
       care: {
         badge: 'Care Interview',
         title: 'Care Worker Job Interview',
@@ -226,20 +290,34 @@ export const COPY = Object.freeze({
     tag: 'SYNK PATH trải nghiệm nơi làm việc thực tế',
     h1: 'Trải nghiệm trước ngày đi làm đầu tiên tại Hàn Quốc',
     lead: 'Không phải bài khảo sát đọc rồi chọn, mà là trải nghiệm VR thực cảnh nơi bạn đối diện khách hàng, người mua và bệnh nhân do diễn viên thật thể hiện, rồi tự nói tiếng Hàn để phục vụ. Chọn tiếng mẹ đẻ ở phía trên để trải nghiệm cùng phụ đề gợi ý.',
+    qr: {
+      openBtn: 'Mã QR',
+      title: 'Mã QR truy cập tại sự kiện',
+      sub: 'Quét bằng camera điện thoại để mở ngay sảnh VR thực cảnh theo ngôn ngữ bạn chọn.',
+      scanHint: 'Quét mã QR bằng điện thoại để bắt đầu ngay',
+      copyBtn: 'Sao chép liên kết',
+      copiedToast: 'Đã sao chép liên kết sảnh',
+      posterBtn: 'Lưu poster QR PNG',
+      posterSavedToast: 'Đã lưu poster QR sự kiện',
+      closeBtn: 'Đóng'
+    },
     passport: {
       title: 'Hộ chiếu trải nghiệm nơi làm việc Hàn Quốc',
       subEmpty: 'Mỗi ca thực cảnh hoàn thành sẽ tự động đóng dấu trên thiết bị này.',
-      subCareOnly: 'Bạn đã nhận dấu phỏng vấn điều dưỡng. Hãy tiếp tục trải nghiệm bốn nơi làm việc thực cảnh nhé.',
-      subProgress: 'Bạn đã hoàn thành {n} trên 4 nơi làm việc. Hoàn thành cả bốn để đủ dấu hộ chiếu.',
-      subFull: 'Bạn đã hoàn thành trọn vẹn cả bốn nơi làm việc thực cảnh tại Hàn Quốc!',
+      subCareOnly: 'Bạn đã nhận dấu phỏng vấn điều dưỡng. Hãy tiếp tục trải nghiệm năm nơi làm việc thực cảnh nhé.',
+      subProgress: 'Bạn đã hoàn thành {n} trên 5 nơi làm việc. Hoàn thành cả năm để đủ dấu hộ chiếu.',
+      subFull: 'Bạn đã hoàn thành trọn vẹn cả năm nơi làm việc thực cảnh tại Hàn Quốc!',
       chipsLabel: 'Dấu hoàn thành nơi làm việc',
       careTag: 'Phỏng vấn',
       doneBadge: 'Đã hoàn thành',
       pendingBadge: 'Chưa thử',
-      saveBtn: 'Lưu thẻ hộ chiếu',
+      saveBtn: 'Lưu hộ chiếu',
+      shareBtn: 'Chia sẻ ngay',
       savedToast: 'Đã lưu ảnh thẻ hộ chiếu trải nghiệm',
+      sharedToast: 'Đã chia sẻ thẻ hộ chiếu trải nghiệm',
+      savedAndCopiedToast: 'Đã lưu thẻ hộ chiếu và sao chép liên kết',
       cardTitle: 'Hộ chiếu trải nghiệm nơi làm việc',
-      cardFullTitle: 'Hoàn thành trọn vẹn 4 nơi làm việc'
+      cardFullTitle: 'Hoàn thành trọn vẹn 5 nơi làm việc'
     },
     cards: {
       hotel: {
@@ -269,6 +347,13 @@ export const COPY = Object.freeze({
         place: 'Cửa hàng chính hãng tại Seongsu, Seoul',
         desc: 'Tự mình đối chiếu thành phần cho da nhạy cảm, xử lý khiếu nại thiếu hoàn thuế và quà tặng, chốt đơn quà tặng cho khách quen.',
         cta: 'Trải nghiệm cố vấn K-Beauty'
+      },
+      cafe: {
+        badge: 'Quán cà phê đặc sản',
+        title: 'Nhân viên pha chế cà phê',
+        place: 'Quán cà phê đặc sản tại Yeonnam, Seoul',
+        desc: 'Kiểm tra đơn sữa yến mạch decaf cho khách dị ứng sữa, xử lý sót giảm giá bình cá nhân và pha nhầm shot, xay hạt và gói quà cho khách quen.',
+        cta: 'Trải nghiệm pha chế cà phê'
       },
       care: {
         badge: 'Phỏng vấn chăm sóc',

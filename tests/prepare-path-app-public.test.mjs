@@ -143,7 +143,15 @@ test('public images: example programs ship no image, real programs ship only app
   const { PROGRAMS } = await import('../experiences/path-app/study-data.mjs');
   assert.deepEqual(publicImages(PROGRAMS.filter(program => program.example)), []);
   assert.deepEqual(built.manifest.files.filter(file => file.name.endsWith('.webp')).map(file => file.name), [...UI_IMAGES], 'the current all-example data adds no university image; only the approved UI hero scenes ship');
-  assert.deepEqual([...UI_IMAGES], ['assets/campus-hero.webp', 'assets/hotel-vr.webp', 'assets/interview-study.webp', 'assets/trade-vr.webp']);
+  assert.deepEqual([...UI_IMAGES], [
+    'assets/cafe-vr.webp',
+    'assets/campus-hero.webp',
+    'assets/hotel-vr.webp',
+    'assets/interview-study.webp',
+    'assets/kbeauty-vr.webp',
+    'assets/medical-vr.webp',
+    'assets/trade-vr.webp',
+  ]);
   const real = PROGRAMS.map(program => ({ ...program, example: false }));
   assert.deepEqual(publicImages(real), ['assets/univ-a.webp', 'assets/univ-b.webp', 'assets/univ-c.webp']);
   assert.deepEqual(publicImages([real[0], real[0]]), ['assets/univ-a.webp']);

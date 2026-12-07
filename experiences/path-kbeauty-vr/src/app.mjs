@@ -6,7 +6,7 @@ import { createKbeautyStage } from './kbeauty_stage.mjs';
 import { createVoiceMic } from './voice_mic.mjs';
 import { createVrSfx } from './sfx_vr.mjs';
 import { LANGS, LANG_LABELS, LANG_STORAGE_KEY, captionJoined, dockHint, hintUi, initialLang, normalizeLang } from './hint_lang.mjs';
-import { recordCardSpec, saveRecordCard } from './record_card.mjs';
+import { recordCardSpec, saveRecordCard, shareRecordCard } from './record_card.mjs?v=2';
 import {
   PULSE_AT,
   VOICE_STUCK,
@@ -619,6 +619,27 @@ async function boot() {
     start();
   }
 
+  async function shareRecord() {
+    if (ui.saving || state.snapshot().phase !== 'complete') return { ok: false };
+    ui.saving = true;
+    const btn = $('btn-share-record');
+    if (btn) btn.disabled = true;
+    sfx.playTap();
+    try {
+      const spec = recordCardSpec(state.buildDebrief(), { pilot, lang: ui.lang, date: new Date() });
+      const shareUrl = 'https://synk.im/path/kbeauty/' + (ui.lang !== 'ko' ? '?lang=' + ui.lang : '');
+      const res = await shareRecordCard(spec, { shareUrl });
+      if (res.mode === 'file-share') hint('체험 기록 카드를 공유했어요', 3200);
+      else if (res.mode === 'download-and-copy') hint('카드를 저장하고 링크를 복사했어요', 3200);
+      else if (res.mode === 'download-only') hint('체험 기록 이미지를 저장했어요', 3200);
+      else if (res.mode !== 'cancelled') hint('카드를 공유하지 못했어요. 다시 눌러 주세요', 3200);
+      return res;
+    } finally {
+      ui.saving = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
   async function saveRecord() {
     if (ui.saving || state.snapshot().phase !== 'complete') return false;
     ui.saving = true;
@@ -735,6 +756,7 @@ async function boot() {
     });
   });
   $('btn-save-record').addEventListener('click', () => { void saveRecord(); });
+  if ($('btn-share-record')) $('btn-share-record').addEventListener('click', () => { void shareRecord(); });
   $('btn-replay').addEventListener('click', () => replay());
   $('btn-replay-rush').addEventListener('click', () => replay($('btn-replay-rush').dataset.mode || 'rush'));
   $('btn-cc').addEventListener('click', () => setCaptions(!ui.captions));
