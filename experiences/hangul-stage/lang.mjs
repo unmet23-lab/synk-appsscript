@@ -19,7 +19,7 @@ export function useLang(value){current=supported(value)||'ko';return current;}
 export function missingStrings(){return [...missing.values()];}
 
 export const STRINGS={
- 'docTitle':{ko:'한글 단계 · SYNK WORLD',en:'Meet Hangul · SYNK WORLD',mn:'Солонгос үсэг · SYNK WORLD'},
+ 'docTitle':{ko:'한글 단계 · 나의 서울 드라마',en:'Meet Hangul · My Seoul Drama',mn:'Солонгос үсэг · My Seoul Drama'},
  'effects':{ko:'효과음 켜고 끄기',en:'Turn sound effects on or off',mn:'Дууны эффектийг асаах, унтраах'},
  'heroTitle':{ko:'한글 만나기',en:'Meet Hangul',mn:'Солонгос үсэгтэй танилцах'},
  'heroGraduated':{ko:'한글 졸업',en:'Hangul done',mn:'Солонгос үсэг сурч дууслаа'},

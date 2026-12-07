@@ -107,7 +107,7 @@ function setPlace(next,{focus=false,title=true}={}){
 function setTitle(where){
  $('.world-shell').dataset.title=where;
  $('.place-kicker').textContent=where==='room'?'OUR ROOM':'OUR TOWN';$('.place-heading h1').textContent=t(where==='room'?'home.place.room':'home.place.town');
- document.title=`${t(where==='room'?'home.place.room':'home.place.town')} · SYNK WORLD`;
+ document.title=`${t(where==='room'?'home.place.room':'home.place.town')} · ${t('app.name')}`;
 }
 // 문 열림 전환(10-17 팁 장부 7행): 동네 사진을 가운데에서 가른 두 짝이 열리며(3D 첫 그림은 최대 1.2초만 기다림) 방이 되고, 맞물리며 동네가 된다.
 // 들어갈 때는 닫힌 문 뒤에서 바로 방으로 바꾸되, 문이 화면에 오른 뒤에야 3D를 그리기 시작한다(hold) — 3D가 화면 일을 오래 붙잡아도 문은 제때 열린다.
@@ -192,7 +192,7 @@ function closePanel(){
  queueMicrotask(()=>education?.refresh());
  if(!fade)restore();
 }
-function openPanel(title,html,{type='',eyebrow='SYNK WORLD',nav='home',paper=false}={}){
+function openPanel(title,html,{type='',eyebrow='MY SEOUL DRAMA',nav='home',paper=false}={}){
  if(panel.__closeTimer){clearTimeout(panel.__closeTimer);panel.__closeTimer=0;}
  panelEpoch++;
  if(!panel.open)lastFocus=document.activeElement;disposePanelContent();

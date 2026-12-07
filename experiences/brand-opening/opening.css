@@ -39,7 +39,7 @@
 .opening-sound[aria-pressed=true]::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 9.5h3.5L12 5.5v13l-4.5-4H4z' fill='none' stroke='black' stroke-width='1.9' stroke-linejoin='round'/%3E%3Cpath d='M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 9.5h3.5L12 5.5v13l-4.5-4H4z' fill='none' stroke='black' stroke-width='1.9' stroke-linejoin='round'/%3E%3Cpath d='M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E")}
 .opening-copyright{font-size:11px;letter-spacing:.14em;color:rgba(255,255,255,.62)}
 /* 2026-11-02 펠트 안녕 콘서트(유호님 「B 펠트 콘서트」, 결정 11-02 · docs/WORLD_게임방향_재설계_20261031.md 9절 ②).
- * 구운 사진 한 장(한강 둔치 무대의 크림 펠트 「안녕」) 위에 무대 빛 · 빔 · 응원봉 반짝임을 캔버스로 얹는다. 글은 로고 · WORLD · 한 줄 · 시작 글자만,
+ * 구운 사진 한 장(한강 둔치 무대의 크림 펠트 「안녕」) 위에 무대 빛 · 빔 · 응원봉 반짝임을 캔버스로 얹는다. 글은 로고 · 앱 이름 · 한 줄 · 시작 글자만,
  * 위 모서리는 언어 · 소리 유리 알약, 아래 모서리는 ©. 세로는 로고 위 · 글 아래, 가로는 로고 왼쪽 · 무대 오른쪽. */
 .synk-opening[data-concert]{background:#03060f}
 .opening-concert{position:absolute;inset:0;z-index:1;overflow:hidden;background:var(--concert-sky,#040b1a);opacity:0;transition:opacity .65s ease}
@@ -54,7 +54,9 @@
 .concert-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(2,6,16,.5) 0,transparent 22%,transparent 72%,rgba(2,4,10,.6) 86%,rgba(2,4,10,.86) 100%)}
 .concert-copy{position:absolute;z-index:1;top:calc(max(14px,env(safe-area-inset-top)) + 7.4% + var(--synk-launch-h,0px));left:0;right:0;display:flex;flex-direction:column;align-items:center;pointer-events:none}
 .concert-logo{display:block;width:clamp(164px,48vw,206px);height:auto;filter:drop-shadow(0 0 18px rgba(255,236,214,.32))}
-.concert-world{margin:4px 0 0 .9em;font-family:OpeningInter,system-ui,sans-serif;font-size:14px;font-weight:800;line-height:1;letter-spacing:.9em;color:#F3E7D3;text-shadow:0 0 12px rgba(255,236,214,.45)}
+.concert-world{margin:4px 0 0 .32em;font-family:OpeningInter,system-ui,sans-serif;font-size:14px;font-weight:800;line-height:1;letter-spacing:.32em;text-transform:uppercase;white-space:nowrap;color:#F3E7D3;text-shadow:0 0 12px rgba(255,236,214,.45)}
+/* 한국어 이름(나의 서울 드라마)은 대문자가 없으니 조금 크게, 자간은 좁게 둔다. */
+.concert-world:lang(ko){margin-left:.26em;font-size:17px;letter-spacing:.26em}
 .concert-world-letter{display:inline-block}
 .concert-line{position:absolute;z-index:1;left:24px;right:24px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 7.4% + 46px);margin:0;text-align:center;font-size:15px;font-weight:600;line-height:1.45;letter-spacing:-.01em;color:rgba(255,255,255,.84);text-shadow:0 1px 14px rgba(0,0,0,.95);word-break:keep-all;text-wrap:balance;pointer-events:none}
 .concert-start{position:absolute;left:50%;width:max-content;max-width:calc(100% - 32px);transform:translateX(-50%);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 7.4% + 10px);font-family:OpeningInter,system-ui,sans-serif;font-size:18px;font-weight:800;line-height:1;letter-spacing:.32em;text-indent:.32em;text-align:center;color:#fff;text-shadow:0 0 18px rgba(255,79,168,.95),0 0 4px rgba(255,255,255,.5),0 1px 3px rgba(0,0,0,.9)}
@@ -81,6 +83,7 @@
  .concert-copy{top:auto;bottom:52%;left:7.5%;right:auto;align-items:flex-start}
  .concert-logo{width:clamp(164px,16vw,232px)}
  .concert-world{margin:6px 0 0 .1em;font-size:18px}
+ .concert-world:lang(ko){margin-left:.1em;font-size:21px}
  .concert-line{font-size:17px;bottom:calc(7% + 50px);left:max(24px,22%);right:max(24px,22%)}
  .concert-start{font-size:19px;bottom:7%}
 }
@@ -88,6 +91,7 @@
  .concert-copy{bottom:auto;top:calc(16% + var(--synk-launch-h,0px))}
  .concert-logo{width:128px}
  .concert-world{font-size:12px;margin-top:4px}
+ .concert-world:lang(ko){font-size:14px}
  .concert-line{font-size:13px;bottom:52px}
  .concert-start{font-size:14px;bottom:22px}
  .concert-lang-wrap,.synk-opening[data-concert] .opening-controls{top:calc(10px + var(--synk-launch-h,0px))}

@@ -25,7 +25,7 @@ test('모든 줄에 ko·en·mn이 있고 en·mn의 값 자리가 같다',()=>{
 test('몽골어는 키릴로, 라틴 글자는 브랜드·약어만',()=>{
  const problems=[];
  for(const [key,entry]of Object.entries(STRINGS)){
-  const bare=String(entry.mn).replace(/\{\w+\}/g,'').replace(/\b(?:SYNK|WORLD|O|X)\b/g,'');
+  const bare=String(entry.mn).replace(/\{\w+\}/g,'').replace(/\b(?:My Seoul Drama|SYNK|WORLD|O|X)\b/g,''); // My Seoul Drama는 앱 이름(12-07)
   if(/[A-Za-z]/.test(bare))problems.push(`${key}: «${bare}»`);
   for(const text of forms(entry.en))if(/[А-Яа-яЁёӨөҮү]/.test(text))problems.push(`${key}: en에 키릴`);
  }

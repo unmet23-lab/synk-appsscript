@@ -4,7 +4,7 @@
 // 푸시 몸통은 {type, kind, lang, token}뿐이다. 잠금 화면 글은 아래 세 문장 표에서 고른다 — brand-opening/world-strings.mjs의 reminder.push.*와
 // 같아야 한다(qa/world-push.test.mjs가 대조한다). 일의 종류·약점·급수·점수·이름·남은 수는 쓰지 않는다.
 const TEXT = {
-  title: { ko: 'SYNK WORLD', en: 'SYNK WORLD', mn: 'SYNK WORLD' },
+  title: { ko: '나의 서울 드라마', en: 'My Seoul Drama', mn: 'My Seoul Drama' },
   review: { ko: '다시 만날 표현이 돌아왔어요.', en: 'Expressions are back for review.', mn: 'Давтах хэллэгүүд дахин гарч ирлээ.' },
   plan: { ko: '이번 주 연습이 준비돼 있어요.', en: 'This week’s practice is ready.', mn: 'Энэ долоо хоногийн дасгал бэлэн байна.' },
   exam: { ko: '알려 준 날이 다가와요. 준비한 연습이 있어요.', en: 'The day you told us about is coming up. Practice is ready for you.', mn: 'Таны хэлсэн өдөр ойртож байна. Танд зориулсан дасгал бэлэн байна.' },
