@@ -211,7 +211,7 @@ function toolScore(item, q) {
    hub: buildOneclickHub의 결과(거르지 않은 것). seg: 머리 젤리 탭({ tabs, on }). officeSubnav: 사무실 하위 탭({ items }).
    theme: 지금 테마(light · dark). communityOn: 커뮤니티를 열 수 있다.
    subsOn: 이 계정이 구독 방을 열 수 있다. 사무실 하위 탭이 없는 일반 회원에게도 「구독」으로 가는 길을 둔다(GPT 검수 GA4) */
-export function buildCommandPalette({ query = '', hub = null, seg = null, officeSubnav = null, theme = 'light', communityOn = false, subsOn = false } = {}) {
+export function buildCommandPalette({ query = '', hub = null, seg = null, officeSubnav = null, theme = 'light', communityOn = false, subsOn = false, motifable = false } = {}) {
   const items = [];
   const add = (it, order) => items.push({ ...it, label: cleanText(it.label), hint: cleanText(it.hint || ''), order });
   let order = 0;
@@ -232,6 +232,9 @@ export function buildCommandPalette({ query = '', hub = null, seg = null, office
     add({ id: 'sub:' + s.key, section: '사무실', label: OFFICE_SUBNAV_LABEL[s.key], hint: '사무실', run: { kind: 'room', key: s.key }, keywords: SUBNAV_KEYWORDS[s.key] || [] }, order++);
   }
   if (subsOn && !items.some(it => it.id === 'sub:subs')) add({ id: 'sub:subs', section: '이동', label: OFFICE_SUBNAV_LABEL.subs, hint: '연결한 AI 구독', run: { kind: 'room', key: 'subs' }, keywords: SUBNAV_KEYWORDS.subs }, order++);
+  if (motifable) {
+    add({ id: 'tool:motif', section: '원클릭', label: '내 모티프', hint: '성격 카테고리, 나 설명서, AI 원클릭 연결', desc: '성격 카테고리, 나 설명서, AI 원클릭 연결을 관리합니다.', run: { kind: 'room', key: 'motif' }, keywords: ['모티프', '내모티프', '성격', '나설명서', 'mcp', 'ai연결', 'motif', 'persona'] }, order++);
+  }
   // 화면과 계정
   add({ id: 'theme', section: '화면', label: '화면 테마 바꾸기 (라이트/다크)', hint: theme === 'dark' ? '라이트로 바꿉니다' : '다크로 바꿉니다', run: { kind: 'theme-toggle' }, keywords: ['테마', '다크', '라이트', '어둡게', '밝게', 'theme', 'dark', 'light', 'mode'] }, order++);
   add({ id: 'settings', section: '계정', label: '설정', hint: '', run: { kind: 'aside', key: 'settings' }, keywords: ['설정', '환경설정', 'settings', 'preferences', 'config'] }, order++);
@@ -440,7 +443,7 @@ export function sweepProgress(sweep) {
    update: PC 앱 업데이트 판(rooms.updateSnapshot). version: 지금 앱 판(rooms.envSnapshot().version). exportable: 설정 내보내기를 열 수 있다.
    sweep: 한 번에 점검의 상태. reduced: 움직임 줄이기 */
 export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = false, backupOn = false, backup = null, backupRaw = null, subs = null, subsOn = false,
-  update = null, version = '', exportable = false, sweep = null, paletteOn = true, subsError = false, subsLive = true, firstrunDue = false, now = Date.now() } = {}) {
+  update = null, version = '', exportable = false, motifable = false, sweep = null, paletteOn = true, subsError = false, subsLive = true, firstrunDue = false, now = Date.now() } = {}) {
   const sw = isObj(sweep) ? sweep : { phase: 'idle' };
   const phase = ['running', 'done'].includes(sw.phase) ? sw.phase : 'idle';
   const results = isObj(sw.results) ? sw.results : {};
@@ -650,6 +653,7 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
   const links = [
     // 처음 안내를 아직 마치지 않은 회원에게만 맨 앞에 선다(Fable 최종 F1)
     ...(firstrunDue === true ? [{ key: 'firstrun', label: '처음 안내 시작하기', run: { kind: 'room', key: 'todo' } }] : []),
+    ...(motifable ? [{ key: 'motif', label: '내 모티프', run: { kind: 'room', key: 'motif' } }] : []),
     ...(exportable ? [{ key: 'export', label: '설정 내보내기', run: { kind: 'room', key: 'export' } }] : []),
     ...(paletteOn ? [{ key: 'palette', label: '모든 도구 찾기', kbd: 'Ctrl K', run: { kind: 'palette' } }] : []),
   ];

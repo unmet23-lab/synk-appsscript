@@ -1,0 +1,981 @@
+// SYNK 모티프 사건 원장(Trail) 및 결정론적 접기(foldLedger):
+// - 불변 메타 표식과 물리 삭제 가능한 payload 분리
+// - 2층 구조(1층 Universal Core + 2층 도메인 공존 Overlay 최대 6슬롯)
+// - 개별 삭제(memory_version +1, confirm_seq 유지, 관련 체크포인트만 무효화, 개인->회사 계보 연쇄 삭제)
+// - 유예 기반 통째 삭제(wipe_requested -> wipe_cancelled | wipe_finalized, wipe_epoch +1)
+// - 사후 미성년 재잠금(minor_relocked) 및 만 14세 미만 확인->격리/저장 중단(under_14_*)
+
+import {
+  CATEGORY_CATALOG,
+  COMPANY_SYNC_WHITELIST,
+  GUIDE_DOMAINS,
+  GUIDE_DOMAIN_LABELS,
+  MAX_OVERLAY_SLOTS_PER_DOMAIN,
+  allowedCategoriesForCompartment,
+  humanSlotLabel,
+  koreanRoParticle,
+} from './constants.mjs';
+import { HEALTH_SENSITIVE_RAW_RE } from './gate.mjs';
+import {
+  applyDirectionalFeedback,
+  applySlowLearningSignal,
+  cancelCategorySwitch,
+  confirmWeeklyCard,
+  createInitialPersonaState,
+  evaluateSycophancyGuard,
+  invalidatePersonaForDeletedEvent,
+  rollbackWeeklyCard,
+  setAxisHardLock,
+  setHonorific,
+  switchCategory,
+} from './persona.mjs';
+
+export function createEvent({
+  id,
+  ts,
+  kind,
+  subject_id,
+  compartment_id = 'personal',
+  sensitivity_tag = 'daily_taste',
+  memory_version = 1,
+  wipe_epoch = 0,
+  source_personal_event_id = null,
+  payload = {},
+}) {
+  if (!id || typeof id !== 'string') throw new TypeError('Event id is required');
+  if (!kind || typeof kind !== 'string') throw new TypeError('Event kind is required');
+  return {
+    id,
+    ts: ts || new Date().toISOString(),
+    kind,
+    subject_id: String(subject_id || 'local-subject'),
+    compartment_id: compartment_id === 'company' ? 'company' : 'personal',
+    sensitivity_tag,
+    memory_version: Number(memory_version) || 1,
+    wipe_epoch: Number(wipe_epoch) || 0,
+    ...(source_personal_event_id ? { source_personal_event_id } : {}),
+    payload: payload && typeof payload === 'object' ? payload : {},
+  };
+}
+
+/**
+ * 디스크 쓰기 직전 삭제된 사건들의 payload를 물리 제거한다(불변 메타 + purged 표식만 보존).
+ */
+export function stripDeletedPayloads(events, deletedIds) {
+  const set = deletedIds instanceof Set ? deletedIds : new Set(deletedIds || []);
+  return (events || []).map(ev => {
+    if (!ev || typeof ev !== 'object') return ev;
+    if (set.has(ev.id) || ev.purged === true) {
+      const { payload: _drop, ...meta } = ev;
+      return { ...meta, purged: true, payload: null };
+    }
+    return ev;
+  });
+}
+
+/**
+ * 통째 삭제 확정(finalizeWipe) 시 원장 본문 전체를 파기하고 무덤 헤더 1줄만 남긴다.
+ */
+export function purgeForWipe({ subjectId, compartmentId, wipeEpoch, wipedAt, storageFrozenUnder14 = false }) {
+  return [
+    {
+      id: `wipe-header-${wipeEpoch}`,
+      ts: wipedAt || new Date().toISOString(),
+      kind: 'wipe_header',
+      subject_id: subjectId,
+      compartment_id: compartmentId,
+      sensitivity_tag: null,
+      memory_version: 0,
+      wipe_epoch: wipeEpoch,
+      purged: true,
+      payload: { storage_frozen_under_14: !!storageFrozenUnder14 },
+    },
+  ];
+}
+
+function defaultOverlayMap() {
+  const map = {};
+  for (const d of GUIDE_DOMAINS) map[d] = {};
+  return map;
+}
+
+function isUnderTopicPath(candidatePath, blockedPath) {
+  if (!candidatePath || !blockedPath) return false;
+  return candidatePath === blockedPath || candidatePath.startsWith(`${blockedPath}>`);
+}
+
+export function foldLedger(
+  events = [],
+  {
+    subjectId = 'local-subject',
+    compartmentId = 'personal',
+    initialAgeStatus = 'unknown',
+    trialTier = 'T1',
+    now = new Date().toISOString(),
+    characterEnvelope = null,
+  } = {},
+) {
+  const list = Array.isArray(events) ? events : [];
+
+  // 먼저 통째 삭제 완료 헤더(wipe_header / wipe_finalized) 중 가장 높은 wipe_epoch와 개별 삭제 목록 및 불변 메타 색인 파악
+  let highestFinalWipeEpoch = 0;
+  let finalWipeIndex = -1;
+  const deletedIds = new Set();
+  const metaById = new Map();
+  const deletedApprovedProposalIds = new Set();
+  for (let i = 0; i < list.length; i++) {
+    const ev = list[i];
+    if (!ev || typeof ev !== 'object') continue;
+    if (ev.subject_id && ev.subject_id !== subjectId) continue;
+    if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
+    if (ev.id) {
+      metaById.set(ev.id, {
+        kind: ev.kind,
+        index: i,
+        ts: ev.ts,
+        mode: ev.payload?.mode || null,
+        proposal_id: ev.payload?.proposal_id || null,
+      });
+    }
+    if ((ev.kind === 'wipe_header' || ev.kind === 'wipe_finalized') && Number(ev.wipe_epoch) >= highestFinalWipeEpoch) {
+      highestFinalWipeEpoch = Number(ev.wipe_epoch) || 0;
+      finalWipeIndex = i;
+    }
+    if (ev.kind === 'event_deleted' && ev.payload?.target_event_id) {
+      deletedIds.add(ev.payload.target_event_id);
+      const target = metaById.get(ev.payload.target_event_id);
+      if (target?.kind === 'quarantine_approved' && target.proposal_id) {
+        deletedApprovedProposalIds.add(target.proposal_id);
+      }
+    }
+  }
+
+  let seqCounter = 0;
+  const deterministicId = tag => `${tag}-${highestFinalWipeEpoch}-${++seqCounter}`;
+  const VERSION_BUMPING_KINDS = new Set([
+    'category_selected', 'category_switched', 'category_switch_cancelled',
+    'core_declared', 'overlay_upserted', 'overlay_deleted',
+    'safe_boundary_added', 'company_sync_mirrored',
+    'persona_feedback', 'persona_locked', 'honorific_set',
+    'weekly_confirmed', 'weekly_rolled_back',
+    'topic_blocked', 'topic_unblocked',
+    'quarantine_approved', 'consent_updated', 'adult_verified', 'minor_relocked',
+    'company_sync_toggled', 'under_14_confirmed',
+  ]);
+  const CONFIRM_SEQ_BUMPING_KINDS = new Set([
+    'weekly_confirmed', 'weekly_rolled_back', 'category_switch_cancelled',
+  ]);
+
+  let persona = createInitialPersonaState({
+    subjectId,
+    compartmentId,
+    wipeEpoch: highestFinalWipeEpoch,
+    now,
+    idGen: deterministicId,
+  });
+
+  const state = {
+    subject_id: subjectId,
+    compartment_id: compartmentId,
+    trial_tier: trialTier,
+    memory_version: 0,
+    wipe_epoch: highestFinalWipeEpoch,
+    pending_wipe: null,
+    age_status: initialAgeStatus,
+    minor_relocked: false,
+    pending_under_14_confirm: false,
+    storage_frozen_under_14: false,
+    access_quarantined: false,
+    sensitive_derived_consent: false,
+    destination_sensitive_consents: {},
+    company_sync_enabled: false,
+    universal_core: {}, // slotKey -> { slot_key, value, source, status, confidence, event_id, sensitivity_tag, updated_at, source_personal_event_id }
+    domain_overlays: defaultOverlayMap(), // guideDomain -> { slotKey -> entry } (도메인당 최대 6슬롯)
+    forbidden_lines: [], // L2 금지선 원문(내부 필터링 전용, 외부 브리프 비노출)
+    safe_boundaries: [], // 탈민감 안전 경계(예: 하체 운동 제안 제외)
+    blocked_topics: {}, // topic_path -> { topic_path, reason, event_id, blocked_at }
+    cooldown_topics: {}, // topic_path -> { topic_path, until, reason, event_id }
+    quarantine: [], // [{ id, slot_key, claim, evidence, source, host_id, status: 'pending'|'approved'|'rejected', warning_badge, created_at }]
+    outcomes: {}, // proposal_id -> { proposal_id, adopted, edit_count, recorded_at, kind: 'external_self_report' }
+    explore_predictions: {}, // question_id -> { predicted_option, ts, event_id }
+    explore_history: [], // [{ question_id, framing_key, outcome, ts, event_id }]
+    recent_receipts: [], // 최근 기억 영수증 목록
+    honorific_event_id: null,
+    tombstones: [...deletedIds],
+    last_delivery_by_host: {},
+    card_copied_at: null,
+    persona,
+    character_envelope: characterEnvelope,
+  };
+
+  // finalWipeIndex 이후 사건부터 순차 접기
+  const startIdx = finalWipeIndex >= 0 ? finalWipeIndex : 0;
+
+  for (let i = startIdx; i < list.length; i++) {
+    const ev = list[i];
+    if (!ev || typeof ev !== 'object') continue;
+    if (ev.subject_id && ev.subject_id !== subjectId) continue;
+    if (ev.compartment_id && ev.compartment_id !== compartmentId) continue;
+
+    if (ev.kind === 'wipe_header' || ev.kind === 'wipe_finalized') {
+      state.wipe_epoch = Math.max(state.wipe_epoch, Number(ev.wipe_epoch) || 0);
+      state.pending_wipe = null;
+      if (ev.payload?.storage_frozen_under_14) state.storage_frozen_under_14 = true;
+      state.persona = createInitialPersonaState({
+        subjectId,
+        compartmentId,
+        wipeEpoch: state.wipe_epoch,
+        now: ev.ts || now,
+        idGen: deterministicId,
+      });
+      continue;
+    }
+
+    if (ev.kind === 'under_14_confirmed') {
+      state.age_status = 'minor_under_14';
+      state.pending_under_14_confirm = false;
+      state.storage_frozen_under_14 = true;
+      state.access_quarantined = true;
+      state.sensitive_derived_consent = false;
+      state.memory_version += 1;
+      if (ev.payload?.purge === true) {
+        state.wipe_epoch += 1;
+        state.universal_core = {};
+        state.domain_overlays = defaultOverlayMap();
+        state.forbidden_lines = [];
+        state.safe_boundaries = [];
+        state.quarantine = [];
+        state.recent_receipts = [];
+        state.persona = createInitialPersonaState({
+          subjectId,
+          compartmentId,
+          wipeEpoch: state.wipe_epoch,
+          now: ev.ts || now,
+          idGen: deterministicId,
+        });
+      }
+      continue;
+    }
+
+    if (ev.kind === 'under_14_pending') {
+      state.pending_under_14_confirm = true;
+      continue;
+    }
+
+    if (ev.kind === 'under_14_dismissed') {
+      state.pending_under_14_confirm = false;
+      continue;
+    }
+
+    if (ev.kind === 'wipe_requested') {
+      const nextEpoch = Math.max(state.wipe_epoch + 1, Number(ev.payload?.target_wipe_epoch) || state.wipe_epoch + 1);
+      state.wipe_epoch = nextEpoch;
+      state.persona.wipe_epoch = nextEpoch;
+      if (state.persona.last_confirmed_checkpoint) state.persona.last_confirmed_checkpoint.wipe_epoch = nextEpoch;
+      if (state.persona.pre_switch_checkpoint) state.persona.pre_switch_checkpoint.valid = false;
+      state.pending_wipe = {
+        started_at: ev.ts,
+        finalize_at: ev.payload?.finalize_at || ev.ts,
+        target_wipe_epoch: nextEpoch,
+      };
+      continue;
+    }
+
+    // D1/GD5: 현재 사건의 고유 ID에 고정된 idGen을 사용해 앞선 사건 삭제가 뒤 사건의 switch_id·ckpt_id를 밀지 못하게 함!
+    const evIdGen = tag => `${tag}-${highestFinalWipeEpoch}-${ev.id || i}`;
+
+    if (ev.kind === 'wipe_cancelled') {
+      state.pending_wipe = null;
+      const reissued = evIdGen('ckpt');
+      state.persona.card_checkpoint_id = reissued;
+      if (state.persona.last_confirmed_checkpoint) {
+        state.persona.last_confirmed_checkpoint.card_checkpoint_id = reissued;
+      }
+      continue;
+    }
+
+    // 개별 삭제 사건은 항상 반영(memory_version +1, confirm_seq 유지)
+    if (ev.kind === 'event_deleted') {
+      const targetId = ev.payload?.target_event_id;
+      state.memory_version += 1;
+      if (targetId) {
+        const res = invalidatePersonaForDeletedEvent(state.persona, { deletedEventId: targetId, idGen: evIdGen });
+        state.persona = res.state;
+        // 리플레이 시 삭제 대상 본문은 이미 건너뛰었으므로 불변 메타의 kind로 성격 관련 삭제 여부를 함께 판별해 card_checkpoint_id 재발급
+        // GC14: 일반 core_declared 삭제는 성격 전환 복원 지점(pre_switch_checkpoint)을 무효화하지 않는다!
+        const targetMeta = metaById.get(targetId);
+        const personaRelatedKinds = new Set(['persona_feedback', 'persona_slow_signal', 'category_selected', 'weekly_confirmed']);
+        if (!res.cardReissued && (!targetMeta || personaRelatedKinds.has(targetMeta.kind))) {
+          const reissued = evIdGen('ckpt');
+          state.persona.card_checkpoint_id = reissued;
+          if (state.persona.last_confirmed_checkpoint) {
+            state.persona.last_confirmed_checkpoint.card_checkpoint_id = reissued;
+          }
+        }
+        // pre_switch_checkpoint는 전환 시점 이전 성격 사건이 삭제된 경우에만 무효화(전환 후 무관한 사건 e3 또는 일반 core_declared 삭제는 유지)
+        if (
+          !res.switchInvalidated &&
+          targetMeta &&
+          personaRelatedKinds.has(targetMeta.kind) &&
+          state.persona.pre_switch_checkpoint?.valid === true &&
+          Number.isFinite(state.persona.pre_switch_checkpoint._switch_event_index) &&
+          targetMeta.index < state.persona.pre_switch_checkpoint._switch_event_index
+        ) {
+          state.persona.pre_switch_checkpoint.valid = false;
+        }
+        state.recent_receipts = state.recent_receipts.filter(r => r.event_id !== targetId);
+      }
+      continue;
+    }
+
+    // D1/GD4/GD5: 삭제된 본문 사건을 건너뛰더라도 과거 판 번호·confirm_seq 단조 증가분을 유지해 캐시 충돌 및 후속 CAS 붕괴를 방지!
+    if (ev.purged === true || deletedIds.has(ev.id) || ev.payload === null) {
+      if (deletedIds.has(ev.id)) {
+        if (VERSION_BUMPING_KINDS.has(ev.kind)) state.memory_version += 1;
+        if (CONFIRM_SEQ_BUMPING_KINDS.has(ev.kind) || (ev.kind === 'category_switched' && ev.payload?.mode !== 'B')) {
+          state.persona.confirm_seq += 1;
+        }
+      }
+      continue;
+    }
+
+    // 만 14세 미만 저장 중단/확인 대기 중에는 신규 기억 저장 사건 무시
+    if (state.storage_frozen_under_14 || state.pending_under_14_confirm) {
+      if (!['consent_updated', 'minor_relocked', 'wipe_requested', 'wipe_finalized'].includes(ev.kind)) {
+        continue;
+      }
+    }
+
+    const p = ev.payload || {};
+
+    switch (ev.kind) {
+      case 'category_selected': {
+        const allowed = allowedCategoriesForCompartment(compartmentId);
+        if (allowed.includes(p.category_id)) {
+          // GC15/CC10: 새 시작 카테고리 적용 전 기존 호칭 하드 스위치와 하드 잠금 축을 반드시 보존한다!
+          const prevHonorific = state.persona.honorific;
+          const prevLocked = JSON.parse(JSON.stringify(state.persona.locked));
+          const prevDeclared = JSON.parse(JSON.stringify(state.persona.declared));
+          state.persona = createInitialPersonaState({
+            subjectId,
+            compartmentId,
+            categoryId: p.category_id,
+            seedOverride: p.seed_override || null,
+            pCore: state.persona.p_core,
+            wipeEpoch: state.wipe_epoch,
+            now: ev.ts,
+            idGen: evIdGen,
+          });
+          // CD5: 명시적 본인 요청(explicit_user_request) 없이 category_selected가 반말로 무단 전환하지 못하도록 보호
+          state.persona.honorific = (p.honorific === 'casual' && p.explicit_user_request === true) ? 'casual' : prevHonorific;
+          state.persona.locked = prevLocked;
+          state.persona.declared = prevDeclared;
+          state.memory_version += 1;
+          const catName = p.category_id === 'neutral_default' ? '기본 파트너' : CATEGORY_CATALOG[p.category_id].label;
+          state.recent_receipts.push({
+            event_id: ev.id,
+            ts: ev.ts,
+            label: `시작 카테고리를 ${catName}${koreanRoParticle(catName)} 설정했습니다.`,
+            kind: ev.kind,
+          });
+        }
+        break;
+      }
+
+      case 'category_switched': {
+        const allowed = allowedCategoriesForCompartment(compartmentId);
+        if (!allowed.includes(p.next_category_id)) break;
+        const switchMode = p.mode === 'B' ? 'B' : 'A';
+        const res = switchCategory(state.persona, {
+          nextCategoryId: p.next_category_id,
+          mode: switchMode,
+          seedOverride: p.seed_override || null,
+          now: ev.ts,
+          idGen: evIdGen,
+          graceDays: p.grace_days,
+        });
+        if (res.ok) {
+          state.persona = res.state;
+          // CD3: 옵션 B 전환 시 기존 옵션 A 체크포인트의 _switch_event_index를 덮어쓰지 않는다!
+          if (switchMode === 'A' && state.persona.pre_switch_checkpoint) {
+            state.persona.pre_switch_checkpoint._switch_event_index = i;
+          }
+          state.memory_version += 1;
+          const catName = p.next_category_id === 'neutral_default' ? '기본 파트너' : CATEGORY_CATALOG[p.next_category_id].label;
+          state.recent_receipts.push({
+            event_id: ev.id,
+            ts: ev.ts,
+            label: `카테고리를 ${catName}${koreanRoParticle(catName)} 전환했습니다.`,
+            kind: ev.kind,
+          });
+        }
+        break;
+      }
+
+      case 'category_switch_cancelled': {
+        const res = cancelCategorySwitch(state.persona, {
+          subjectId: p.subject_id ?? subjectId,
+          compartmentId: p.compartment_id ?? compartmentId,
+          wipeEpoch: p.wipe_epoch,
+          confirmSeq: p.confirm_seq,
+          switchId: p.switch_id,
+          now: ev.ts,
+          idGen: evIdGen,
+        });
+        if (res.ok) {
+          state.persona = res.state;
+          state.memory_version += 1;
+        }
+        break;
+      }
+
+      case 'core_declared':
+      case 'company_sync_mirrored': {
+        if (!p.slot_key || typeof p.value !== 'string' || !p.value.trim()) break;
+        if (ev.kind === 'company_sync_mirrored' && !COMPANY_SYNC_WHITELIST.includes(p.slot_key)) break;
+        if (p.slot_key === 'forbid_list') {
+          state.forbidden_lines.push({
+            event_id: ev.id,
+            text: p.value.trim(),
+            sensitivity_tag: ev.sensitivity_tag || 'sensitive_raw',
+            ts: ev.ts,
+          });
+        } else {
+          state.universal_core[p.slot_key] = {
+            slot_key: p.slot_key,
+            value: p.value.trim(),
+            source: ev.kind === 'company_sync_mirrored' ? 'personal_sync' : (p.source || 'self_declared'),
+            status: 'confirmed',
+            confidence: 1.0,
+            event_id: ev.id,
+            sensitivity_tag: ev.sensitivity_tag || (compartmentId === 'company' ? 'work_strength' : 'daily_taste'),
+            updated_at: ev.ts,
+            is_execution_push: p.is_execution_push === true,
+            source_personal_event_id: ev.source_personal_event_id || p.source_personal_event_id || null,
+          };
+          if (p.slot_key === 'honorific' && p.value === 'casual' && p.explicit_user_request === true) {
+            state.persona = setHonorific(state.persona, { mode: 'casual', explicitUserRequest: true }).state;
+            state.honorific_event_id = ev.id;
+          } else if (p.slot_key === 'honorific' && p.value === 'polite') {
+            state.persona = setHonorific(state.persona, { mode: 'polite', explicitUserRequest: true }).state;
+            state.honorific_event_id = ev.id;
+          }
+        }
+        state.memory_version += 1;
+        if (ev.kind === 'core_declared') {
+          state.recent_receipts.push({
+            event_id: ev.id,
+            ts: ev.ts,
+            label: `공통 기준(${humanSlotLabel(p.slot_key)})을 저장했습니다.`,
+            kind: ev.kind,
+          });
+        }
+        break;
+      }
+
+      case 'safe_boundary_added': {
+        if (p.code && p.text) {
+          state.safe_boundaries = state.safe_boundaries.filter(b => b.code !== p.code);
+          state.safe_boundaries.push({
+            event_id: ev.id,
+            code: p.code,
+            text: p.text,
+            sensitivity_tag: 'daily_taste',
+            ts: ev.ts,
+          });
+          state.memory_version += 1;
+          state.recent_receipts.push({
+            event_id: ev.id,
+            ts: ev.ts,
+            label: `안전 제외 규칙(${p.text})을 저장했습니다.`,
+            kind: ev.kind,
+          });
+        }
+        break;
+      }
+
+      case 'overlay_upserted': {
+        const gd = GUIDE_DOMAINS.includes(p.guide_domain) ? p.guide_domain : null;
+        if (!gd || !p.slot_key || typeof p.value !== 'string' || !p.value.trim()) break;
+        // 회사 칸에는 개인 생활/관계 도메인 오버레이 저장 금지
+        if (compartmentId === 'company' && ['routine_life', 'daily_taste', 'relation_values'].includes(gd)) break;
+        // 미성년/재잠금 시 relation_values 차단
+        if (gd === 'relation_values' && (state.age_status !== 'adult' || state.minor_relocked)) break;
+        const bucket = state.domain_overlays[gd];
+        const existingKeys = Object.keys(bucket);
+        if (!Object.prototype.hasOwnProperty.call(bucket, p.slot_key) && existingKeys.length >= MAX_OVERLAY_SLOTS_PER_DOMAIN) {
+          // 도메인당 최대 6슬롯 상한 강제: 새 키 초과 거절
+          break;
+        }
+        bucket[p.slot_key] = {
+          guide_domain: gd,
+          slot_key: p.slot_key,
+          value: p.value.trim(),
+          source: p.source || 'self_declared',
+          status: p.status || 'confirmed',
+          confidence: Number.isFinite(Number(p.confidence)) ? Number(p.confidence) : 1.0,
+          event_id: ev.id,
+          sensitivity_tag: ev.sensitivity_tag || (gd === 'relation_values' ? 'sensitive_derived' : 'daily_taste'),
+          topic_path: p.topic_path || null,
+          is_execution_push: p.is_execution_push === true,
+          updated_at: ev.ts,
+        };
+        state.memory_version += 1;
+        state.recent_receipts.push({
+          event_id: ev.id,
+          ts: ev.ts,
+          label: `${GUIDE_DOMAIN_LABELS[gd] || gd} 맞춤 설정(${humanSlotLabel(p.slot_key)})을 저장했습니다.`,
+          kind: ev.kind,
+        });
+        break;
+      }
+
+      case 'overlay_deleted': {
+        const gd = GUIDE_DOMAINS.includes(p.guide_domain) ? p.guide_domain : null;
+        if (gd && p.slot_key && state.domain_overlays[gd][p.slot_key]) {
+          delete state.domain_overlays[gd][p.slot_key];
+          state.memory_version += 1;
+        }
+        break;
+      }
+
+      case 'persona_feedback': {
+        const res = applyDirectionalFeedback(state.persona, {
+          axis: p.axis,
+          direction: p.direction,
+          scope: p.scope || 'global',
+          eventId: ev.id,
+        });
+        if (res.ok) {
+          state.persona = res.state;
+          state.memory_version += 1;
+        }
+        break;
+      }
+
+      case 'persona_locked': {
+        const res = setAxisHardLock(state.persona, {
+          scope: p.scope || 'global',
+          axis: p.axis,
+          value: p.value,
+          locked: p.locked !== false,
+        });
+        if (res.ok) {
+          state.persona = res.state;
+          state.memory_version += 1;
+        }
+        break;
+      }
+
+      case 'honorific_set': {
+        const res = setHonorific(state.persona, {
+          mode: p.mode,
+          explicitUserRequest: p.explicit_user_request === true,
+        });
+        if (res.ok) {
+          state.persona = res.state;
+          state.honorific_event_id = ev.id;
+          state.memory_version += 1;
+        }
+        break;
+      }
+
+      case 'persona_slow_signal': {
+        const res = applySlowLearningSignal(state.persona, {
+          ...p,
+          ageStatus: state.age_status,
+          sensitiveConsent: state.sensitive_derived_consent,
+          eventId: ev.id,
+        });
+        if (res.ok) {
+          state.persona = res.state;
+          if (res.applied) state.memory_version += 1;
+        }
+        break;
+      }
+
+      case 'weekly_confirmed': {
+        const res = confirmWeeklyCard(state.persona, {
+          subjectId: p.subject_id ?? subjectId,
+          compartmentId: p.compartment_id ?? compartmentId,
+          wipeEpoch: p.wipe_epoch,
+          confirmSeq: p.confirm_seq,
+          cardCheckpointId: p.card_checkpoint_id,
+          now: ev.ts,
+          idGen: evIdGen,
+        });
+        if (res.ok) {
+          state.persona = res.state;
+          state.memory_version += 1;
+        }
+        break;
+      }
+
+      case 'weekly_rolled_back': {
+        const res = rollbackWeeklyCard(state.persona, {
+          subjectId: p.subject_id ?? subjectId,
+          compartmentId: p.compartment_id ?? compartmentId,
+          wipeEpoch: p.wipe_epoch,
+          confirmSeq: p.confirm_seq,
+          cardCheckpointId: p.card_checkpoint_id,
+          now: ev.ts,
+          idGen: evIdGen,
+        });
+        if (res.ok) {
+          state.persona = res.state;
+          state.memory_version += 1;
+        }
+        break;
+      }
+
+      case 'sycophancy_checked': {
+        state.persona = evaluateSycophancyGuard(state.persona, { sycophancyRate: p.sycophancy_rate }).state;
+        break;
+      }
+
+      case 'topic_blocked': {
+        if (p.topic_path) {
+          state.blocked_topics[p.topic_path] = {
+            topic_path: p.topic_path,
+            reason: p.reason || 'user_strong_reject',
+            event_id: ev.id,
+            blocked_at: ev.ts,
+          };
+          // D7: 주제 차단 즉시 해당 주제의 도메인 오버레이를 비워 6슬롯 상한을 확보!
+          for (const gd of GUIDE_DOMAINS) {
+            for (const [k, entry] of Object.entries(state.domain_overlays[gd])) {
+              if (entry.topic_path && isUnderTopicPath(entry.topic_path, p.topic_path)) {
+                delete state.domain_overlays[gd][k];
+              }
+            }
+          }
+          state.memory_version += 1;
+          const readableTopic = String(p.topic_path).split('>').pop() || p.topic_path;
+          state.recent_receipts.push({
+            event_id: ev.id,
+            ts: ev.ts,
+            label: `주제(${readableTopic})를 먼저 꺼내지 않도록 설정했습니다.`,
+            kind: ev.kind,
+          });
+        }
+        break;
+      }
+
+      case 'topic_unblocked': {
+        if (p.topic_path && state.blocked_topics[p.topic_path]) {
+          delete state.blocked_topics[p.topic_path];
+          state.memory_version += 1;
+        }
+        break;
+      }
+
+      case 'topic_cooldown': {
+        if (p.topic_path && p.until) {
+          state.cooldown_topics[p.topic_path] = {
+            topic_path: p.topic_path,
+            until: p.until,
+            reason: p.reason || 'light_skip',
+            event_id: ev.id,
+          };
+        }
+        break;
+      }
+
+      case 'explore_predicted': {
+        if (p.question_id) {
+          state.explore_predictions[p.question_id] = {
+            predicted_option: p.predicted_option,
+            framing_key: p.framing_key || 'neutral_default',
+            ts: ev.ts,
+            event_id: ev.id,
+          };
+        }
+        break;
+      }
+
+      case 'explore_answered': {
+        if (p.question_id) {
+          state.explore_history.push({
+            question_id: p.question_id,
+            framing_key: p.framing_key || 'neutral_default',
+            choice: p.choice || null,
+            ts: ev.ts,
+            event_id: ev.id,
+          });
+        }
+        break;
+      }
+
+      case 'quarantine_proposed': {
+        if (p.proposal_id && p.slot_key && p.claim) {
+          // CD4/GD6: 승인된 기억 영수증을 사용자가 개별 삭제한 경우 같은 제안이 검역소에 다시 '대기'로 되살아나지 않도록 dismissed 처리!
+          const alreadyDismissed = deletedApprovedProposalIds.has(p.proposal_id);
+          state.quarantine.push({
+            id: p.proposal_id,
+            event_id: ev.id,
+            slot_key: p.slot_key,
+            claim: p.claim,
+            evidence: p.evidence || '',
+            source: 'external_mcp',
+            host_id: p.host_id || 'external',
+            status: alreadyDismissed ? 'rejected' : 'pending',
+            warning_badge: true,
+            created_at: ev.ts,
+          });
+        }
+        break;
+      }
+
+      case 'quarantine_approved': {
+        const item = state.quarantine.find(q => q.id === p.proposal_id && q.status === 'pending');
+        if (item) {
+          const isHealthRaw = HEALTH_SENSITIVE_RAW_RE.test(item.claim);
+          if (p.guide_domain && GUIDE_DOMAINS.includes(p.guide_domain)) {
+            // D2/CD2: 회사 칸 개인 도메인 금지 및 미성년·재잠금 시 relation_values 차단!
+            if (compartmentId === 'company' && ['routine_life', 'daily_taste', 'relation_values'].includes(p.guide_domain)) {
+              break;
+            }
+            if (p.guide_domain === 'relation_values' && (state.age_status !== 'adult' || state.minor_relocked || !state.sensitive_derived_consent)) {
+              break;
+            }
+            const bucket = state.domain_overlays[p.guide_domain];
+            if (!Object.prototype.hasOwnProperty.call(bucket, item.slot_key) && Object.keys(bucket).length >= MAX_OVERLAY_SLOTS_PER_DOMAIN) {
+              break;
+            }
+            const tag = isHealthRaw
+              ? 'sensitive_raw'
+              : (p.guide_domain === 'relation_values' ? 'sensitive_derived' : (compartmentId === 'company' ? 'work_strength' : 'daily_taste'));
+            bucket[item.slot_key] = {
+              guide_domain: p.guide_domain,
+              slot_key: item.slot_key,
+              value: item.claim,
+              source: 'quarantine_approved',
+              status: 'confirmed',
+              confidence: 1.0,
+              event_id: ev.id,
+              sensitivity_tag: tag,
+              updated_at: ev.ts,
+            };
+          } else {
+            // GD2: 승인된 외부 제안에 건강 원사실이 포함되면 자동 sensitive_raw 꼬리표 부여해 T1 브리프 유출 차단!
+            const tag = isHealthRaw ? 'sensitive_raw' : (compartmentId === 'company' ? 'work_strength' : 'daily_taste');
+            state.universal_core[item.slot_key] = {
+              slot_key: item.slot_key,
+              value: item.claim,
+              source: 'quarantine_approved',
+              status: 'confirmed',
+              confidence: 1.0,
+              event_id: ev.id,
+              sensitivity_tag: tag,
+              updated_at: ev.ts,
+            };
+          }
+          item.status = 'approved';
+          item.resolved_at = ev.ts;
+          state.memory_version += 1;
+          state.recent_receipts.push({
+            event_id: ev.id,
+            ts: ev.ts,
+            label: `외부 제안(${humanSlotLabel(item.slot_key)})을 승인해 나 설명서에 반영했습니다.`,
+            kind: ev.kind,
+          });
+        }
+        break;
+      }
+
+      case 'quarantine_rejected': {
+        const item = state.quarantine.find(q => q.id === p.proposal_id && q.status === 'pending');
+        if (item) {
+          item.status = 'rejected';
+          item.resolved_at = ev.ts;
+        }
+        break;
+      }
+
+      case 'outcome_recorded': {
+        if (p.proposal_id && !state.outcomes[p.proposal_id]) {
+          state.outcomes[p.proposal_id] = {
+            proposal_id: p.proposal_id,
+            adopted: !!p.adopted,
+            edit_count: Math.max(0, Number(p.edit_count) || 0),
+            recorded_at: ev.ts,
+            kind: 'external_self_report',
+            l4_promoted: false,
+          };
+        }
+        break;
+      }
+
+      case 'consent_updated': {
+        if (p.age_status && !state.minor_relocked && !state.storage_frozen_under_14) {
+          state.age_status = p.age_status;
+        }
+        if (typeof p.sensitive_derived_consent === 'boolean') {
+          state.sensitive_derived_consent = state.age_status === 'adult' ? p.sensitive_derived_consent : false;
+        }
+        if (p.destination_id && typeof p.destination_consented === 'boolean') {
+          state.destination_sensitive_consents[p.destination_id] = {
+            consented: state.age_status === 'adult' && state.sensitive_derived_consent ? p.destination_consented : false,
+            consented_at: ev.ts,
+          };
+        }
+        state.memory_version += 1;
+        break;
+      }
+
+      case 'adult_verified': {
+        // CC12: 실제 본인인증 성인 소명 경로로만 minor_relocked 해제 가능
+        if (p.verified_by === 'identity_check' && !state.storage_frozen_under_14) {
+          state.age_status = 'adult';
+          state.minor_relocked = false;
+          state.memory_version += 1;
+        }
+        break;
+      }
+
+      case 'minor_relocked': {
+        state.age_status = 'minor_14_18';
+        state.minor_relocked = true;
+        state.sensitive_derived_consent = false;
+        state.destination_sensitive_consents = {};
+        // 기생성된 연애·가족·가치관 노드 및 daily_social 관계 오프셋 즉시 비활성 격리
+        state.domain_overlays.relation_values = {};
+        const zeroSocial = Object.fromEntries(Object.keys(state.persona.deltas.daily_social).map(a => [a, 0]));
+        state.persona.deltas.daily_social = { ...zeroSocial };
+        if (state.persona.auto_deltas?.daily_social) state.persona.auto_deltas.daily_social = { ...zeroSocial };
+        // GC3/CD1/D3/GD3: 전환 취소나 주간 롤백으로 미성년 daily_social 오프셋이 부활하지 않도록 모든 체크포인트에서 완전 정화!
+        if (state.persona.pre_switch_checkpoint?.previous_deltas?.daily_social) {
+          state.persona.pre_switch_checkpoint.previous_deltas.daily_social = { ...zeroSocial };
+        }
+        if (state.persona.pre_switch_checkpoint?.previous_auto_deltas?.daily_social) {
+          state.persona.pre_switch_checkpoint.previous_auto_deltas.daily_social = { ...zeroSocial };
+        }
+        if (state.persona.pre_switch_checkpoint?.previous_last_confirmed_checkpoint?.deltas?.daily_social) {
+          state.persona.pre_switch_checkpoint.previous_last_confirmed_checkpoint.deltas.daily_social = { ...zeroSocial };
+        }
+        if (state.persona.pre_switch_checkpoint?.previous_last_confirmed_checkpoint?.auto_deltas?.daily_social) {
+          state.persona.pre_switch_checkpoint.previous_last_confirmed_checkpoint.auto_deltas.daily_social = { ...zeroSocial };
+        }
+        if (state.persona.last_confirmed_checkpoint?.deltas?.daily_social) {
+          state.persona.last_confirmed_checkpoint.deltas.daily_social = { ...zeroSocial };
+        }
+        if (state.persona.last_confirmed_checkpoint?.auto_deltas?.daily_social) {
+          state.persona.last_confirmed_checkpoint.auto_deltas.daily_social = { ...zeroSocial };
+        }
+        state.memory_version += 1;
+        break;
+      }
+
+      case 'company_sync_toggled': {
+        state.company_sync_enabled = p.enabled === true;
+        state.memory_version += 1;
+        break;
+      }
+
+      case 'brief_delivered': {
+        if (p.host_id) {
+          state.last_delivery_by_host[p.host_id] = { at: ev.ts, wipe_epoch: state.wipe_epoch };
+        }
+        break;
+      }
+
+      case 'card_copied': {
+        state.card_copied_at = ev.ts;
+        break;
+      }
+
+      default:
+        break;
+    }
+  }
+
+  // 모든 차단 주제에 해당하는 도메인 오버레이 항목 선제 표면 동기화
+  const blockedPaths = Object.keys(state.blocked_topics);
+  if (blockedPaths.length) {
+    for (const gd of GUIDE_DOMAINS) {
+      for (const [k, entry] of Object.entries(state.domain_overlays[gd])) {
+        if (entry.topic_path && blockedPaths.some(bp => isUnderTopicPath(entry.topic_path, bp))) {
+          delete state.domain_overlays[gd][k];
+        }
+      }
+    }
+  }
+
+  state.recent_receipts = state.recent_receipts.slice(-30);
+  return state;
+}
+
+/**
+ * 대표 본인 선택 토글이 켜진 경우, 개인 칸의 5개 형식 슬롯 화이트리스트만 회사 칸으로 동기화할 미러 사건 생성.
+ */
+export function extractCompanySyncEvents(personalState, { now = new Date().toISOString(), idGen = null } = {}) {
+  if (!personalState || personalState.compartment_id !== 'personal') return [];
+  if (!personalState.company_sync_enabled || personalState.pending_wipe || personalState.storage_frozen_under_14) return [];
+  const gen = typeof idGen === 'function' ? idGen : slot => `sync-${slot}-${personalState.memory_version}`;
+  const out = [];
+
+  for (const slotKey of COMPANY_SYNC_WHITELIST) {
+    if (slotKey === 'honorific') {
+      // GC2: 실제 개인 honorific 설정 사건 ID를 기록해 개별 삭제 시 회사 칸 사본도 연쇄 물리 삭제되게 함
+      if (!personalState.honorific_event_id) continue;
+      out.push(createEvent({
+        id: gen('honorific'),
+        ts: now,
+        kind: 'company_sync_mirrored',
+        subject_id: personalState.subject_id,
+        compartment_id: 'company',
+        sensitivity_tag: 'work_strength',
+        memory_version: personalState.memory_version,
+        wipe_epoch: 0,
+        source_personal_event_id: personalState.honorific_event_id,
+        payload: {
+          slot_key: 'honorific',
+          value: personalState.persona.honorific,
+          explicit_user_request: personalState.persona.honorific === 'casual',
+        },
+      }));
+      continue;
+    }
+    const entry = personalState.universal_core?.[slotKey];
+    if (!entry || !entry.value) continue;
+    // GC1: 민감 원사실이나 제3자 꼬리표가 붙은 선언은 절대 회사 칸에 연동하지 않는다!
+    if (entry.sensitivity_tag === 'sensitive_raw' || entry.sensitivity_tag === 'third_party' || entry.sensitivity_tag === 'sensitive_derived') {
+      continue;
+    }
+    out.push(createEvent({
+      id: gen(slotKey),
+      ts: now,
+      kind: 'company_sync_mirrored',
+      subject_id: personalState.subject_id,
+      compartment_id: 'company',
+      sensitivity_tag: 'work_strength',
+      memory_version: personalState.memory_version,
+      wipe_epoch: 0,
+      source_personal_event_id: entry.event_id,
+      payload: {
+        slot_key: slotKey,
+        value: entry.value,
+      },
+    }));
+  }
+  return out;
+}
+
+/**
+ * 개인 칸의 선언 개별 삭제 또는 통째 삭제 시 회사 칸 사본(source_personal_event_id 계보)을 즉시 연쇄 물리 삭제.
+ */
+export function cascadePersonalDeletionToCompany(companyEvents = [], { deletedPersonalEventIds = [], wipeAllPersonal = false } = {}) {
+  const targetSet = new Set(deletedPersonalEventIds || []);
+  const purgedIds = [];
+  const nextEvents = (companyEvents || []).map(ev => {
+    if (!ev || typeof ev !== 'object' || ev.kind !== 'company_sync_mirrored') return ev;
+    const srcId = ev.source_personal_event_id || ev.payload?.source_personal_event_id;
+    if (wipeAllPersonal || (srcId && targetSet.has(srcId))) {
+      purgedIds.push(ev.id);
+      const { payload: _drop, ...meta } = ev;
+      return { ...meta, purged: true, payload: null };
+    }
+    return ev;
+  });
+  return { events: nextEvents, purgedIds };
+}

@@ -32,6 +32,7 @@ import { createFeatureTourGate } from './solio-feature-tour.mjs';
 import { createWorkflowMap } from './solio-workflow-map-model.mjs';
 import { FIRSTRUN_KEY, FIRSTRUN_PLAN_WAIT, firstrunMemoRead, firstrunMemoAfter, firstrunScene, FIRSTRUN_SAVE_FAILED, firstrunTodoItems, firstrunSettingsRow } from './solio-firstrun.mjs';
 import { exportSettingsRow } from './solio-export-model.mjs';
+import { motifSettingsRow } from './solio-motif-model.mjs';
 import { buildOneclickHub, buildOneclickCockpit, cockpitAudit, cockpitReclaim, cockpitSubs, AXIS_TABS, OFFICE_AXIS_PROGS, OFFICE_ROOM_PROGS, OFFICE_SUBNAV_LABEL, SWEEP_STEPS } from './solio-oneclick-hub.mjs';
 
 /* 구 위의 자리(places)와 점 로고(signature)를 켜고 끄는 값. 하나를 false로 바꾸면 그 모양이 빠진다(설계 12절) */
@@ -556,15 +557,17 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function talkable(state) {
     return Boolean(options.solioFeedback) && windowable(state);
   }
-  /* 「솔리오 없이 이어 하기」도 피드백과 같은 자리에 서는 창이다. 한 번에 하나만 연다(talkAs) */
+  /* 「솔리오 없이 이어 하기」와 「내 모티프」도 피드백과 같은 자리에 서는 창이다. 한 번에 하나만 연다(talkAs) */
   function exportable(state) { return typeof options.solioExport?.preview === 'function' && windowable(state); }
+  function motifable(state) { return typeof options.solioMotif?.snapshot === 'function' && windowable(state); }
   function windowable(state) {
     return clientMode() === 'app' && space === 'solio' && !legacyKind && memberShown(state) && Boolean(state.accountKey);
   }
   /* 펼침과 알림함을 먼저 닫고 창을 연다. 뒤의 방은 그대로다 */
   function openTalk(kind = 'feedback', { checked = false } = {}) {
     const state = machine.read();
-    if (talkAs || !(kind === 'export' ? exportable(state) : talkable(state))) return;
+    const okKind = kind === 'export' ? exportable(state) : kind === 'motif' ? motifable(state) : talkable(state);
+    if (talkAs || !okKind) return;
     // 「작업 지침 내보내기」를 처음 여는 회원에게는 안내 한 장이 먼저 선다(solio-feature-tour.mjs). 「이해하고 시작하기」가 저장되면 이어서 연다
     // 회원 설정을 아직 모르면 다 읽은 뒤에 정한다. 그사이 계정이 바뀌거나 취소하면 아무것도 열지 않는다
     if (kind === 'export') prefsSync(state);
@@ -585,7 +588,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     inboxShut();
     talkAs = state.accountKey;
     if (switchOpen) closeSwitch({ focusHere: true }); else render();
-    if ((kind === 'export' ? view.openExport?.() : view.openFeedback?.()) !== true) talkShut();
+    if ((kind === 'export' ? view.openExport?.() : kind === 'motif' ? view.openMotif?.() : view.openFeedback?.()) !== true) talkShut();
   }
   function talkShut() { if (!talkAs) return false; talkAs = ''; render(); return true; }
 
@@ -1034,6 +1037,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (!set || !Array.isArray(set.rows) || space !== 'solio' || !memberShown(state) || !state.accountKey) return scene;
     const row = firstrunSettingsRow(frMemo(state.accountKey)), at = set.rows.findIndex(r => r && r.key === 'pc');
     const rows = at >= 0 ? [...set.rows.slice(0, at + 1), row, ...set.rows.slice(at + 1)] : [...set.rows, row];
+    if (motifable(state)) rows.push(motifSettingsRow());
     if (exportable(state)) rows.push(exportSettingsRow());
     return { ...scene, settings: { ...set, rows } };
   }
@@ -1310,6 +1314,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       return todoStart({ keepFocus });
     }
     if (key === 'bizplan') return openBizplan({ keepFocus });
+    if (key === 'motif') { if (!motifable(state)) return false; openTalk('motif'); return true; }
     if (key === 'export') { if (!exportable(state)) return false; openTalk('export'); return true; }
     // 오른쪽 레일의 「PC 보안 진단」: 이 PC 진단 곁방을 연다(진단 다리가 있는 PC에서만)
     if (key === 'pc') { if (!pcBridge) return false; openAside('pc'); return aside === 'pc'; }
@@ -1773,12 +1778,12 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         pcOn: !!pcBridge, backupOn: programs.some(p => p.key === 'backup'), backup: scenes.backup, backupRaw: mineRes('backup'), subs: sol.account === state.accountKey ? sol.snapshot : null,
         subsOn: member && !!state.accountKey,
         // 첫 구독 조회가 실패해 아직 판이 없으면 「불러오는 중」에 머물지 않는다. 구독 다리가 없는 PC는 불러올 것이 없다(GPT 3차 검수 GB5)
-        subsError: sol.account === state.accountKey && !sol.snapshot && !!sol.error && !sol.loading && !sol.checking, subsLive: !!subs, update: rooms.updateSnapshot?.() || null, version: rooms.envSnapshot?.()?.version || '', exportable: exportable(state),
+        subsError: sol.account === state.accountKey && !sol.snapshot && !!sol.error && !sol.loading && !sol.checking, subsLive: !!subs, update: rooms.updateSnapshot?.() || null, version: rooms.envSnapshot?.()?.version || '', exportable: exportable(state), motifable: motifable(state),
         sweep: sweepShown(state.accountKey), firstrunDue: due, now: now() }) : null;
       const side = solioSideRail({ member: memberShown(state), office: scenes.office, subs: sol.account === state.accountKey ? sol.snapshot : null,
         subsOpenable: subsOn, tasks: Array.isArray(offRes?.tasking?.tasks) ? offRes.tasking.tasks : null,
         backup: programs.some(p => p.key === 'backup'), pc: !!pcBridge, exportable: exportable(state), exclude: mainBizplan ? ['bizplan'] : [], now: now() });
-      return { space, account: member && state.accountKey ? state.accountKey : null, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, officeSubnav, oneclick, cockpit, subsOn, communityOn: communityOn(state), bizplan, side, inbox: inboxOf(state, scenes, programs, at, t),
+      return { space, account: member && state.accountKey ? state.accountKey : null, solio: solioScene(state), prog: at, programs, ...scenes, todo: t, seg, officeSubnav, oneclick, cockpit, subsOn, motifable: motifable(state), communityOn: communityOn(state), bizplan, side, inbox: inboxOf(state, scenes, programs, at, t),
         canOpenEstimate: memberShown(state) && typeof options.onOpenEstimate === 'function', estimateError };
     }
     // 다른 공간으로 가면 알림함과 사업계획서 방을 닫는다(솔리오 안의 방이다)
@@ -2030,7 +2035,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     }
     ensureOrb(state);
     // 로그아웃하거나 계정 · 공간이 바뀌면 「피드백 · 문의」 창을 닫는다(적던 글은 그 계정의 자리에 남는다)
-    if (talkAs && (talkAs !== state.accountKey || !windowable(state))) { talkAs = ''; view.closeFeedback?.(); view.closeExport?.(); }
+    if (talkAs && (talkAs !== state.accountKey || !windowable(state))) { talkAs = ''; view.closeFeedback?.(); view.closeExport?.(); view.closeMotif?.(); }
     const scene = buildScene();
     view.render(scene);
     const announced = `${scene.active}|${scene.phase}|${scene.mode}`;
@@ -3795,6 +3800,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
         if (payload.act === 'pc-open') { if (aside === 'settings') openAside('pc', { parent: { name: 'settings', key: String(payload.key || 'pc'), act: 'pc-open' } }); return true; }
         // 설정 방의 「처음 안내 다시 열기」는 방을 닫고 첫 화면 맨 앞에 처음 안내 카드를 다시 세운다
         if (payload.act === 'firstrun-open') { if (aside === 'settings') firstrunReopen(); return true; }
+        if (payload.act === 'motif-open') { if (aside === 'settings') openTalk('motif'); return true; }
         if (payload.act === 'export-open') { if (aside === 'settings') openTalk('export'); return true; }
         void rooms.handle(payload);
         return true;
