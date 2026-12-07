@@ -337,6 +337,14 @@ PATH 앱 준비 탭을 「고른 과정의 수속 한 장」으로 다시 짓기
   - **시안 C 토스 원시트 체크아웃(미색 종이 `#F6F4F1` + 순백 시트 · 초간결 거래):** Toss Payments + Apple Store + Ramp + X Subscription Modal. 첫 화면에서 책+12주 웹북+스타터 킷 구성을 3초 안에 확인하고, 오른쪽에서 열리는 깨끗한 순백 결제 시트(간편결제 원클릭 + 영수증/세금계산서 + 즉시 웹북 열람 코드 발급)로 10초 안에 결제를 마치는 구조.
 - 캡처 · 실측 · 한눈 판(`sheet-desktop-1.jpg`, `sheet-desktop-2.jpg`, `sheet-mobile.jpg`, `measurements.json`, `recent-checkout.json`): 보관함 `조사/디자인참고_20261106/자체결제_20261207/`. 시안: `docs/디자인/자체결제_시안_20261207/`.
 
+## 5-22. PULSE 3축 로스터 · 에디토리얼 개편 견줌(2026-12-08)
+
+`synk.im` 광고 페이지(`연출` 구역)와 PULSE 캐스팅북의 일반 스톡 모델 12명·마린·까몽을 정리하고 3축 로스터(버추얼 아이돌 3팀 · 오리지널 캐릭터 몽글 · 브랜드 맞춤 전속 제작)와 상단 연출 크레딧으로 개편하면서, 벤토 카드·3색 분할 슬롭을 걷어내기 위해 세계 최상위 엔터·프로덕션·탤런트 로스터 13곳을 1440×900으로 직접 크롤링·실측했다.
+
+- **실측한 곳:** `division.global` · `/talent`(TimesNow 84px/300, 풀블리드 시네마 무대 + 호버 전환 로스터), `theblacklabel.com`(단일 풀블리드 아티스트 무대 + 절제된 인덱스), `buck.co/work`(Mabry 34px/100, 순백 바탕 + 각진 0px 풀와이드 비대칭 격자 · 박스·그림자 0), `mvsm.com`(UniversusSans 36px/400, `#F4F4F4` 단일 톤 + 각진 0px 격자), `riffrafffilms.tv/directors/`(순백 바탕 + 좌측 고정 1px 로스터 인덱스 레일 + 우측 각진 0px 에디토리얼 모자이크), `parkpictures.com/directors/`(순백 바탕 + 타이포 로스터 목록), `preymaker.com`(0px), `a24films.com`(0px), `thelineanimation.com`(0px), `smugglersite.com`(0px), `hybecorp.com`.
+- **가져온 것:** ① 카드 박스·드롭 섀도우·베이지·거대 검정 박스 전면 폐기, 모든 사진 각진 0px + 1px 선 단일 지면 통일(BUCK · ManvsMachine), ② 광고 페이지 연출 구역에 16:9 살아있는 대형 무대 + 4칸 1px 인덱스 레일(`OPALIN` · `SWELL` · `NOCTIN` · `MONGLE`, 호버·클릭 0.4초 교차 페이드, DIVISION · THEBLACKLABEL), ③ 몽글 누끼 스티커 대신 서울 자연광 석회암 스튜디오 실사 펠트 화보 신규 생성, ④ 새 캐스팅북 데스크톱 좌측 220px 고정 목차 레일 + 우측 대형 타이포 팀 스위처와 각진 4열 멤버 격자(Riff Raff · Park Pictures). 유호님 「후. 훨씬 낫다 진짜 다행이다」(12-08).
+- 캡처 · 실측 · 스크립트: 보관함 `조사/디자인참고_20261106/PULSE로스터_크롤링_20261208/`. 시안: [PULSE 로스터 개편 시안 README](../synk.im_PULSE로스터개편_시안_20261208/README.md).
+
 ## 6. 다시 재는 법
 
 보관함 폴더의 스크립트를 그 폴더에서 돌린다(Playwright는 저장소 `node_modules`, 브라우저는 설치된 크롬).
