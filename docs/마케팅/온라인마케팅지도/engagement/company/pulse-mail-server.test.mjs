@@ -46,13 +46,18 @@ async function fixture(t){
   return {app,call,staff,fake,base,admin,advance:minutes=>{offset+=minutes*60000;}};
 }
 
-// GA2: app.js의 settings 제출에서 요청 본문을 만드는 부분만 떼어 가짜 폼으로 돌린다.
-function settingsPayload(appSrc,values,initial,{via='querySelector'}={}){
-  const start=appSrc.indexOf('const payload = { companyName: values.companyName'),end=appSrc.indexOf("await api('/api/settings', payload);",start);
+// GA2 · GA1(merge3): app.js의 settings 제출에서 요청 본문을 만드는 부분만 떼어 가짜 폼으로 돌린다.
+// initial은 연락처 칸의 data-initial, formInitial은 <form>의 data-initial-company · data-initial-enabled · data-initial-hours(없으면 속성 없는 옛 폼).
+function settingsPayload(appSrc,values,initial,{via='querySelector',formInitial}={}){
+  const start=appSrc.indexOf("case 'settings': { const hoursKst = settingsHoursPayload(values);"),end=appSrc.indexOf("const saved = await api('/api/settings', payload);",start);
   assert.ok(start>0&&end>start,'settings 요청 본문 식');
+  const hoursStart=appSrc.indexOf('function settingsHoursPayload('),hoursEnd=appSrc.indexOf('\n',hoursStart);
+  assert.ok(hoursStart>0&&hoursEnd>hoursStart,'settingsHoursPayload 식');
   const input=name=>({name,dataset:{initial:initial[name]??''}});
   const form=via==='querySelector'?{querySelector:selector=>{const name=selector.match(/^\[name="([^"]+)"\]$/)?.[1];return name in initial?input(name):null;}}:{elements:Object.fromEntries(Object.keys(initial).map(name=>[name,input(name)]))};
-  return new Function('values','form','hoursKst',`${appSrc.slice(start,end)}return payload;`)(values,form,[9]);
+  if(formInitial){form.dataset={};if(formInitial.company!==undefined)form.dataset.initialCompany=formInitial.company;if(formInitial.enabled!==undefined)form.dataset.initialEnabled=formInitial.enabled;if(formInitial.hours!==undefined)form.dataset.initialHours=formInitial.hours;}
+  const body=appSrc.slice(start+"case 'settings': {".length,end);
+  return new Function('values','form',`${appSrc.slice(hoursStart,hoursEnd)}\n${body}return payload;`)({hourKst:'9',hourKst2:'',...values},form);
 }
 
 test('메일 알림 · 회사 서버 길: 관리자만 켜고, 방향 제안 한 통이 중계로 나가고, 담당자 주소 고치기는 손님 보기에 안 보인다',async t=>{
@@ -240,14 +245,14 @@ test('v4-r2 GA19: 메일 설정의 sender.ready는 회사 설정에 전화 · �
   assert.deepEqual(payload,{companyName:'SYNK',hourKst:9,hoursKst:[9],enabled:true,contactPhone:'02-3333-4444'});
 });
 
-// GA22(v4-r3) · GA3(merge2): 회사 설정 화면은 전화번호 · 주소가 비어 있으면 새 발송을 만들지 않고 이미 대기 중이던 메일은 건너뛴다고 실제 동작대로 안내한다.
-test('v4-r3 GA22 · GA3: 설정 화면이 전화 · 주소가 빈 동안의 발송 기준과 건너뜀을 안내한다',async()=>{
+// GA22(v4-r3) · GA3(merge2) · GA4(merge3): 회사 설정 화면은 전화번호 · 주소가 비어 있으면 새 발송을 만들지 않고, 발송 시점에 비어 있으면 대기 중이던 메일은 건너뛴다고 실제 동작대로 안내한다.
+test('v4-r3 GA22 · GA3 · merge3 GA4: 설정 화면이 전화 · 주소가 빈 동안의 발송 기준과 건너뜀을 안내한다',async()=>{
   const appSrc=await readFile(new URL('./public/app.js',import.meta.url),'utf8');
   const start=appSrc.indexOf('${schedule.contactPhone && schedule.businessAddress ? '),end=appSrc.indexOf('}',appSrc.indexOf('이미 대기 중이던 메일은 발송 시점에 비어 있으면 건너뛰어요.',start));
   assert.ok(start>0&&end>start,'안내 식');assert.ok(start>appSrc.indexOf('<input name="businessAddress"'),'주소 칸 아래');
   const notice=new Function('schedule',`return ${appSrc.slice(start+2,end)};`);
   for(const schedule of [{},{contactPhone:'02-1111-2222'},{businessAddress:'서울시 합성구 설정로 2'}])assert.equal(notice(schedule),'<small class="warn">전화번호와 주소를 모두 저장해야 후속 안내(광고) 메일이 나가요. 비어 있는 동안은 새 발송을 만들지 않고, 이미 대기 중이던 메일은 발송 시점에 비어 있으면 건너뛰어요.</small>',JSON.stringify(schedule));
-  assert.equal(notice({contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'}),'<small>후속 안내(광고) 메일 발송에 필요한 보낸 곳 정보가 준비됐어요. 대기 중인 메일이 있을 때 비우면 해당 메일은 건너뛰고 다시 보내지 않아요.</small>');
+  assert.equal(notice({contactPhone:'02-1111-2222',businessAddress:'서울시 합성구 설정로 2'}),'<small>후속 안내(광고) 메일 발송에 필요한 보낸 곳 정보가 준비됐어요. 발송 시점에 비어 있으면 대기 중이던 메일은 건너뛰고 다시 보내지 않아요.</small>');
 });
 
 // GA1: 보낸 곳 전화 · 사업장 주소는 관리자 전용 — 비관리자 /api/state의 schedule에는 두 칸이 없다.
@@ -281,4 +286,65 @@ test('GA2: 설정 제출은 data-initial과 같은 연락처 칸을 빼고, 고�
   assert.equal(cleared.contactPhone,'');assert.equal(Object.hasOwn(cleared,'businessAddress'),false);
   assert.equal((await f.staff('/api/settings',{body:cleared})).status,200);
   assert.deepEqual([f.app.store.get('settings','company').contactPhone,f.app.store.get('settings','company').businessAddress],['','서울시 합성구 설정로 2']);
+});
+
+// merge3 GA1: 두 탭 동시 편집 — 둘째 탭이 전화번호만 저장해도 첫 탭이 바꾼 수집 시각 · 회사 이름 · 자동 수집을 옛 값으로 되돌리지 않는다.
+test('merge3 GA1: 설정 제출은 회사 이름 · 자동 수집 · 수집 시각도 처음 값과 다를 때만 보낸다',async t=>{
+  const f=await fixture(t);
+  const appSrc=await readFile(new URL('./public/app.js',import.meta.url),'utf8');
+  assert.ok(appSrc.includes(`<form class="form-stack" data-form="settings" data-initial-company="$`+`{escape(state.data.companyName || 'SYNK')}" data-initial-enabled="$`+`{schedule.enabled ? '1' : '0'}" data-initial-hours="$`+`{escape(settingsHours(schedule).filter(h => h !== null).join(','))}">`),'폼에 처음 값');
+  const {contactPhone,businessAddress,...rest}=f.app.store.get('settings','company');
+  f.app.store.put('settings','company',{...rest,companyName:'SYNK',enabled:true,hourKst:9,hoursKst:[9]});
+  const formInitial={company:'SYNK',enabled:'1',hours:'9'},contacts={contactPhone:'',businessAddress:''};
+  // 첫 탭: 수집 시각만 11:00으로.
+  const first=settingsPayload(appSrc,{companyName:'SYNK',enabled:'on',hourKst:'11',contactPhone:'',businessAddress:''},contacts,{formInitial});
+  assert.deepEqual(first,{hourKst:11,hoursKst:[11]});
+  const saved=await f.staff('/api/settings',{body:first});assert.equal(saved.status,200);assert.deepEqual(saved.data.hoursKst,[11]);
+  // 둘째 탭(09:00으로 열림): 전화번호만 넣는다 — 이름 · 자동 수집 · 시각은 본문에 없다.
+  const second=settingsPayload(appSrc,{companyName:'SYNK',enabled:'on',hourKst:'9',contactPhone:'02-1111-2222',businessAddress:''},contacts,{formInitial,via:'elements'});
+  assert.deepEqual(second,{contactPhone:'02-1111-2222'});
+  const again=await f.staff('/api/settings',{body:second});assert.equal(again.status,200);assert.deepEqual(again.data.hoursKst,[11],'응답도 11:00');
+  const company=f.app.store.get('settings','company');
+  assert.deepEqual([company.hourKst,company.hoursKst,company.enabled,company.companyName,company.contactPhone],[11,[11],true,'SYNK','02-1111-2222'],'09:00으로 되돌아가지 않는다');
+  // 두 시각([9, 21])도 시각 칸을 안 보내면 그대로 남는다.
+  f.app.store.put('settings','company',{...f.app.store.get('settings','company'),hourKst:9,hoursKst:[9,21]});
+  assert.equal((await f.staff('/api/settings',{body:{contactPhone:'02-3333-4444'}})).status,200);
+  assert.deepEqual(f.app.store.get('settings','company').hoursKst,[9,21]);
+  // 실제로 바꾼 칸은 보낸다: 이름 · 자동 수집 끄기 · 둘째 시각.
+  const changed=settingsPayload(appSrc,{companyName:'합성 회사',hourKst:'9',hourKst2:'21'},contacts,{formInitial});
+  assert.deepEqual(changed,{companyName:'합성 회사',enabled:false,hourKst:9,hoursKst:[9,21]});
+});
+
+// merge3 GA2: 여러 줄 주소는 한 줄로 정리해 저장하고, 옛 레코드의 줄바꿈 때문에 안 건드린 주소를 고친 것으로 보지 않는다.
+test('merge3 GA2: 주소 줄바꿈은 공백 하나로 저장되고, 줄바꿈이 남은 옛 주소도 수집 시각만 바꿀 때 본문에서 빠진다',async t=>{
+  const f=await fixture(t);
+  const appSrc=await readFile(new URL('./public/app.js',import.meta.url),'utf8');
+  assert.equal((await f.staff('/api/settings',{body:{businessAddress:'서울시 종로구 시험로 1\n2층'}})).status,200);
+  assert.equal(f.app.store.get('settings','company').businessAddress,'서울시 종로구 시험로 1 2층');
+  assert.equal((await f.staff('/api/settings',{body:{businessAddress:'  서울시\r\n종로구\t\t시험로   1  '}})).status,200);
+  assert.equal(f.app.store.get('settings','company').businessAddress,'서울시 종로구 시험로 1');
+  // 옛 레코드: DB에 줄바꿈이 그대로 남아 있다. 한 줄 <input>은 줄바꿈을 지운 값을 보여 주고 data-initial에는 줄바꿈이 남는다.
+  const legacy='서울시 종로구 시험로 1\n2층';
+  f.app.store.put('settings','company',{...f.app.store.get('settings','company'),businessAddress:legacy,contactPhone:'02-1111-2222',hourKst:9,hoursKst:[9],enabled:true,companyName:'SYNK'});
+  const payload=settingsPayload(appSrc,{companyName:'SYNK',enabled:'on',hourKst:'10',contactPhone:'02-1111-2222',businessAddress:legacy.replace(/[\r\n]+/g,'')},{contactPhone:'02-1111-2222',businessAddress:legacy},{formInitial:{company:'SYNK',enabled:'1',hours:'9'}});
+  assert.deepEqual(payload,{hourKst:10,hoursKst:[10]},'주소 · 전화는 본문에 없다');
+  assert.equal((await f.staff('/api/settings',{body:payload})).status,200);
+  const company=f.app.store.get('settings','company');
+  assert.deepEqual([company.businessAddress,company.hoursKst],[legacy,[10]],'주소는 덮어쓰지 않는다');
+});
+
+// merge3 GA3: 연락처 전화는 숫자 · + · - · 공백 · 괄호만, 숫자 7자리 이상 — 빈 글은 지우기로 받는다.
+test('merge3 GA3: /api/settings는 전화번호 형식이 아닌 contactPhone을 400으로 거절한다',async t=>{
+  const f=await fixture(t);
+  for(const contactPhone of ['준비 중','1234','abc-1234-5678','02-123-456a']){
+    const result=await f.staff('/api/settings',{body:{contactPhone}});
+    assert.equal(result.status,400,contactPhone);
+    assert.equal(f.app.store.get('settings','company').contactPhone,'02-0000-0000','거절하면 그대로');
+  }
+  for(const [contactPhone,stored] of [['1588-0000','1588-0000'],['02-1234-5678','02-1234-5678'],['+82-2-1234-5678','+82-2-1234-5678'],[' (02) 123-4567 ','(02) 123-4567'],['','']]){
+    const result=await f.staff('/api/settings',{body:{contactPhone}});
+    assert.equal(result.status,200,contactPhone);
+    assert.equal(f.app.store.get('settings','company').contactPhone,stored,contactPhone);
+  }
+  assert.deepEqual((await f.staff('/api/settings/pulse-mail')).data.sender.ready,false,'비우면 발송 준비가 풀린다');
 });
