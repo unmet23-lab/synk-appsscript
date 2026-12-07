@@ -49,11 +49,13 @@ test('거르기는 고른 조건만 보고, 업종·키 구간도 거른다', ()
   // 12-08 OPALIN 소이 「댄스·운동」, RIVET 루이 「운동화·스포츠」, 12-07 SWELL 재윤 「운동화·스트리트 패션」 · 「스포츠」도 스포츠
   assert.deepEqual(L.filterModels(models, { industry: 'sports' }).map((m) => m.code), ['F07', 'M06', 'F11', 'M09', 'F14'], '2차 한결(10-24)이 스포츠의 남자 자리');
   assert.deepEqual(L.filterModels(models, { industry: 'health' }).map((m) => m.code), ['F05', 'F06', 'M05']);
-  assert.deepEqual(L.filterModels(models, { height: '180cm대' }).map((m) => m.code).sort(), ['M01', 'M02', 'M03', 'M07', 'M08'], '12-07 SWELL 노아 183 · 시우 181');
+  assert.deepEqual(L.filterModels(models, { height: '180cm대' }).map((m) => m.code).sort(), ['M01', 'M02', 'M03', 'M07', 'M08', 'M11', 'M12'], '12-07 SWELL 노아 183 · 시우 181, 12-08 NOCTIN 태혁 185 · 카일 183');
   assert.deepEqual(L.filterModels(models, { group: 'SWELL' }).map((m) => m.code), ['M07', 'M08', 'M09', 'M10'], '그룹 거르기(11-02 · 12-07 SWELL)');
   assert.deepEqual(L.filterModels(models, { group: 'OPALIN', height: '160cm대' }).map((m) => m.code), ['F08', 'F09', 'F10', 'F11']);
   assert.deepEqual(L.filterModels(models, { group: 'RIVET' }).map((m) => m.code), ['F12', 'F13', 'F14', 'F15'], '그룹 거르기(12-08 RIVET)');
   assert.deepEqual(L.filterModels(models, { group: 'RIVET', height: '170cm대' }).map((m) => m.code), ['F12'], 'RIVET 카린 172cm');
+  assert.deepEqual(L.filterModels(models, { group: 'NOCTIN' }).map((m) => m.code), ['M11', 'M12', 'M13', 'M14'], '그룹 거르기(12-08 NOCTIN)');
+  assert.deepEqual(L.filterModels(models, { group: 'NOCTIN', height: '170cm대' }).map((m) => m.code), ['M13', 'M14'], 'NOCTIN 제이든 179 · 도하 178');
   assert.equal(L.filterModels(models, { group: '전체' }).length, models.length);
   assert.equal(L.heightBand(165), '160cm대');
   assert.equal(L.heightBand(null), '');
@@ -77,7 +79,8 @@ test('브리프 추천: 제품 설명의 세부 분야와 성별 낱말', () => 
   assert.ok(top('가계부 앱').slice(0, 2).includes('F03'), '금융 낱말(가계부)이 맞는 서진이 앞쪽');
   assert.ok(!top('딸기 라떼 신메뉴').includes('M02'), '라떼에 위스키·주류 모델을 올리지 않는다');
   // 12-07 SWELL 시우는 업종 문구에 「향수」, 광고 장면이 유리 향수병이라 근거 사진이 있어 사진 없는 태준보다 위(같은 점수면 명단 순서로 이안 다음)
-  assert.deepEqual(top('남성 향수'), ['M01', 'M08', 'M02'], '설명에 남성이 있으면 남자 모델만');
+  // 12-08 NOCTIN 카일도 업종 문구에 「향수」, 손 컷 · 장면 컷이 유리 향수병(fragrance 근거 사진)이라 3.5점으로 사진 없는 태준 · 태혁 · 도하(3점)보다 위 — 3위가 태준에서 카일로
+  assert.deepEqual(top('남성 향수'), ['M01', 'M08', 'M12'], '설명에 남성이 있으면 남자 모델만');
   assert.ok(top('여성 니트').every((c) => c.startsWith('F')));
   const it = L.recommend(models, { product: 'IT 솔루션 소개 영상' }, T, 1)[0];
   assert.equal(it.model.code, 'F03');
@@ -283,11 +286,11 @@ test('명단의 모든 모델에 명세서(몸 비율·색)와 얼굴 기준·�
   }
 });
 
-// 12-08 아이돌 세 팀(OPALIN · RIVET · SWELL): 그룹 페이지 주소 #g-<id>, 멤버 넷은 명단에 있고 한 팀에만, 멤버 색은 대문자 HEX
+// 12-08 아이돌 네 팀(OPALIN · RIVET · SWELL · NOCTIN): 그룹 페이지 주소 #g-<id>, 멤버 넷은 명단에 있고 한 팀에만, 멤버 색은 대문자 HEX
 test('그룹: 멤버는 명단의 같은 성별 넷이고, 주소 id는 모델 코드 꼴과 겹치지 않으며, 화면이 그룹 페이지를 연다', () => {
   const fs = require('node:fs');
   const groups = catalog.groups || [];
-  assert.deepEqual(groups.map((g) => g.id), ['OPALIN', 'RIVET', 'SWELL']);
+  assert.deepEqual(groups.map((g) => g.id), ['OPALIN', 'RIVET', 'SWELL', 'NOCTIN']);
   const seen = new Set();
   for (const g of groups) {
     assert.match(g.id, /^[A-Z][A-Z0-9]{2,}$/, `${g.id}: 주소에 「-」가 들어가면 #g-… 를 나눌 때 깨진다`);
@@ -361,8 +364,8 @@ test('문의 글: 들어 보고 싶은 문장 · 대사 줄은 쓰지 않는다'
   }
 });
 
-// 12-07 SWELL(M07~M10) · 12-08 OPALIN v5(F08~F11) · RIVET(F12~F15)은 새 얼굴이라 아직 움직이는 사진이 없다 — 옛 영상 참조 금지(새로 만들면 여기서 뺀다)
-const LOOP_PENDING = new Set(['F08', 'F09', 'F10', 'F11', 'M07', 'M08', 'M09', 'M10', 'F12', 'F13', 'F14', 'F15']);
+// 12-07 SWELL(M07~M10) · 12-08 OPALIN v5(F08~F11) · RIVET(F12~F15) · NOCTIN(M11~M14)은 새 얼굴이라 아직 움직이는 사진이 없다 — 옛 영상 참조 금지(새로 만들면 여기서 뺀다)
+const LOOP_PENDING = new Set(['F08', 'F09', 'F10', 'F11', 'M07', 'M08', 'M09', 'M10', 'F12', 'F13', 'F14', 'F15', 'M11', 'M12', 'M13', 'M14']);
 test('움직이는 사진: 명단의 모델이 loop/<코드>.mp4를 가리키고, 루프 대기 모델은 loop 칸이 없다', () => {
   for (const m of roster) {
     if (LOOP_PENDING.has(m.code)) { assert.equal('loop' in catalog.models[m.code], false, `${m.code} 옛 영상 참조 없음`); continue; }

@@ -121,12 +121,12 @@ b,strong{font-weight:600}
 .book-head .g-of{margin-top:8px}
 .book-head .g-of .gtag{margin-top:0;font-size:14px}
 
-/* 그룹 띠(보드 머리 아래): 팀마다 다른 바탕 — 검정 카드 위 전용 로고(OPALIN · RIVET · SWELL) */
+/* 그룹 띠(보드 머리 아래): 팀마다 다른 바탕 — 검정 카드 위 전용 로고(OPALIN · RIVET · SWELL · NOCTIN) */
 .teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;padding-bottom:30px}
 .teams.late{padding-bottom:72px} /* 광고 내용을 적어 모델 목록 뒤로 갔을 때 — 아래 안내와 보드 끝처럼 띄운다 */
 .team{position:relative;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:248px;overflow:hidden;isolation:isolate}
 @media (min-width:1101px){
-  /* 3팀(OPALIN · RIVET · SWELL)일 때 넓은 화면에서 3열 수직 카드로 빈칸 없이 균형을 맞춘다 */
+  /* 3팀일 때만 넓은 화면에서 3열 수직 카드로 빈칸 없이 균형을 맞춘다(12-08 NOCTIN이 들어와 4팀이면 기본 2열 2×2라 이 규칙은 걸리지 않는다) */
   .teams:has(> .team:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
   .teams:has(> .team:nth-child(3):last-child) .team{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;min-height:0}
   .teams:has(> .team:nth-child(3):last-child) .team-ph{aspect-ratio:16/10}
@@ -152,7 +152,7 @@ b,strong{font-weight:600}
 .team-go{margin-top:10px;font-size:13px;font-weight:600}
 .team-go span{display:inline-block;transition:transform .2s var(--ease)}
 .team:hover .team-go span{transform:translateX(3px)}
-/* 팀 칸: 두 팀 로고가 검정 위에서 만든 판이라 글자 칸을 검정으로 맞춘다 */
+/* 팀 칸: 팀 로고가 검정 위에서 만든 판이라 글자 칸을 검정으로 맞춘다 */
 [data-team]{color:#fff;background:#000}
 [data-team] .team-k,[data-team] .team-ko,[data-team] .team-line{color:rgba(255,255,255,.82)}
 .team[data-team] .team-ph{background:#111}
