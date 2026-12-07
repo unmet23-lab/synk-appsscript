@@ -339,7 +339,7 @@ export const PROGRAM_FORMATS = Object.freeze([
   {
     id: 'special', no: '01', title: '단일 특별강의', duration: '90분에서 2시간', tag: '도서 연계 특강',
     inquiryDur: '2h', inquiryAud: 'company',
-    summary: '기업 전 직원, 기관, 학교를 대상으로 실제 AI 업무 방식을 시연하고 현장에서 내 업무 하나를 완성합니다.',
+    summary: '기업 전 직원, 기관, 학교를 대상으로 실제 AI 업무 방식을 시연합니다. 30명 이내는 현장에서 내 업무 하나를 완성하고, 31명 이상은 강사 시연과 다시 쓸 요청문 한 장으로 진행합니다.',
     audience: '기업 전 직원, 공공기관, 대학, 교직원',
     capacity: '30명 이내 실습, 강당형 다인원 시연 가능',
     highlightLabel: '도서 연계',

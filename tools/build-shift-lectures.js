@@ -81,8 +81,10 @@ function inspectCsp(html) {
 
 // 고객에게 보이는 글의 말투(2026-12-07 유호님 확정: 담백한 합니다체, 억지 순우리말과 해요체 금지)와 가운뎃점, 줄표.
 const TONE_RULES = [
-  // 「어떠세요?」 같은 손님 말 견본과 「필요」, 「중요」는 빼고, 글자 뒤에 바로 붙은 「요.」 「요?」를 본다.
-  ['해요체 말투', /해요|드려요|봐요|돼요|거예요|예요|이에요|(?<=[가-힣])(?<![세니필중수개])요(?=[.,!?'"」)])/],
+  // 「어떠세요?」 같은 손님 말 견본과 「필요」, 「중요」, 「주요」, 「소요」 같은 이름씨는 빼고, 글자 뒤에 바로 붙은 「요」가
+  // 문장 부호, 따옴표, 태그 닫힘(<), 줄 끝 앞에 오면 해요체로 본다(<button>다시 골라요</button>도 잡는다).
+  // 「요약」, 「요청」, 「요금」, 「요구」처럼 요 뒤에 글자가 이어지면 걸리지 않는다.
+  ['해요체 말투', /해요|드려요|봐요|돼요|거예요|예요|이에요|(?<=[가-힣])(?<![세니필중수개소주강])요(?=[.,!?'"`」)<]|$)/m],
   ['억지 순우리말', /강의 일곱|쪽 안 길|듣는 분|어디로 답드릴지|손에 남아요|챙겨 드려요|견줘/],
   ['가운뎃점이나 줄표', /[·—]/],
 ];
@@ -113,7 +115,8 @@ function inspectLinks(dir = OUT_DIR) {
   const rd = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   const urls = [];
   const html = rd('index.html').replace(/<!--[\s\S]*?-->/g, '');
-  for (const m of html.matchAll(/\s(?:href|src)\s*=\s*"([^"]*)"/gi)) urls.push(['index.html', m[1]]);
+  // 큰따옴표와 작은따옴표 주소를 모두 본다(src='./x.mjs'도 빠지지 않게).
+  for (const m of html.matchAll(/\s(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) urls.push(['index.html', m[1] ?? m[2]]);
   for (const f of ['app.js', 'data.mjs', 'core.mjs']) {
     for (const m of rd(f).matchAll(/['"`]((?:\.\.?\/|https?:\/\/|mailto:)[^'"`\s]*)['"`]/g)) urls.push([f, m[1]]);
   }
@@ -175,7 +178,9 @@ async function inspectData(changed = {}) {
   }
   bad.push(...inspectFormats({ PROGRAM_FORMATS, LECTURES, PILOT, AUDIENCES, DURATIONS }));
   const lead = INSTRUCTORS?.[0];
-  for (const a of lead?.awards ?? []) {
+  // 화면의 수상 명판과 출강 운영 도구(tools/shift-ops/lib/catalog.mjs)가 lead.awards를 바로 자르므로 빈 목록이나 다른 모양은 흠이다.
+  if (!Array.isArray(lead?.awards) || lead.awards.length === 0) bad.push('첫 강사의 수상 목록(awards)이 없거나 비었음');
+  for (const a of Array.isArray(lead?.awards) ? lead.awards : []) {
     // month, result, text는 출강 운영 도구의 증거 카드가, org, title, sub는 화면의 수상 명판이 쓴다.
     for (const k of ['month', 'result', 'text', 'org', 'title', 'sub']) if (!a[k]) bad.push(`수상 ${a.title || a.text || '?'}: ${k} 비었음`);
   }

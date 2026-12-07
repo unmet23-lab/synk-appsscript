@@ -803,3 +803,87 @@ test('app.js는 시안 A 3차 구역을 모두 그리고 순수 함수를 core.m
   assert.ok(!/\.(studio|stepper|pane|lecs|inp|ppl|two|err|done-card|rail)\b/.test(css));
   assert.ok(/\.fmt-stage::after,\.mail-stage::after\{display:none\}/.test(css));
 });
+
+/* ---------- 1차 검수 보완 회귀 시험 ---------- */
+
+test('말투 검사는 태그 닫힘과 글 끝 앞의 해요체도 잡고, 요로 끝나거나 시작하는 이름씨는 잡지 않는다', () => {
+  const tone = (text) => inspectTone(['x'], () => text);
+  const yo = '요';
+  for (const s of [`<button>다시 골라${yo}</button>`, `다시 골라${yo}`, `<p>바로 보내${yo}<br>`, `'다시 골라${yo}'`, `\`다시 골라${yo}\``, `첫 줄\n다시 골라${yo}\n끝`, `첫 줄\r\n다시 골라${yo}\r\n끝`]) {
+    assert.ok(tone(s).some((x) => x.includes('해요체')), JSON.stringify(s));
+  }
+  for (const s of ['<td>소요</td>', '<b>요약</b>', '<span>주요</span>', '<p>준비물이 필요</p>', '<p>정말 중요</p>', '<b>요청</b>', '<b>요금</b>', '<h4>개요</h4>', '<p>강요</p>', '<p>요구</p>', '<p>수요</p>', '소요', '필요', '중요\n', '주요 과정', '요약하고 요청합니다.', '오늘 점심은 멸치국수 어떠세요?']) {
+    assert.deepEqual(tone(s), [], s);
+  }
+});
+
+test('링크 검사는 작은따옴표 주소도 본다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shift-links-q-'));
+  try {
+    for (const f of ['app.js', 'data.mjs', 'core.mjs', 'style.css']) fs.writeFileSync(path.join(dir, f), '');
+    fs.writeFileSync(path.join(dir, 'index.html'), "<script type='module' src='./missing.mjs'></script><a href='https://example.com/'>x</a><a href='mailto:hello@synk.im'>y</a>");
+    const bad = inspectLinks(dir);
+    assert.deepEqual(bad, ['index.html: 없는 파일 「./missing.mjs」', 'index.html: 허용하지 않은 바깥 주소 「https://example.com/」']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('첫 강사의 수상 목록이 없거나 비었거나 배열이 아니면 자료 점검에 걸린다', async () => {
+  for (const awards of [undefined, null, [], 'x', { length: 1 }]) {
+    const changed = INSTRUCTORS.map((p, i) => (i ? p : { ...p, awards }));
+    assert.deepEqual(await inspectData({ INSTRUCTORS: changed }), ['첫 강사의 수상 목록(awards)이 없거나 비었음'], String(awards));
+  }
+  assert.deepEqual(await inspectData({ INSTRUCTORS: [] }), ['첫 강사의 수상 목록(awards)이 없거나 비었음']);
+});
+
+test('특강 포맷 설명은 정원 안내와 어긋나지 않는다', () => {
+  const special = PROGRAM_FORMATS.find((f) => f.id === 'special');
+  assert.ok(special.summary.includes('30명 이내는 현장에서 내 업무 하나를 완성'), special.summary);
+  assert.ok(special.summary.includes('31명 이상은 강사 시연과 다시 쓸 요청문 한 장'), special.summary);
+  assert.ok(!/시연하고 현장에서 내 업무 하나를 완성합니다/.test(special.summary));
+  assert.ok(special.capacity.startsWith('30명 이내 실습'));
+});
+
+test('과정 교체는 앞선 예약을 지우고 지금 고른 과정만 그리며, 문의는 고른 과정을 넣는다', () => {
+  const app = read('app.js');
+  const show = /function showLecture\(id\) \{[\s\S]*?\n\}/.exec(app)[0];
+  assert.ok(/let swapTimer = 0;/.test(app));
+  assert.ok(/^\s*clearTimeout\(swapTimer\);/m.test(show), '호출마다 앞선 교체 예약을 지운다');
+  assert.ok(/if \(id !== current\) return;/.test(show), '교체할 때 지금 고른 과정인지 본다');
+  assert.ok(/swapTimer = setTimeout\(swap, 150\)/.test(show));
+  assert.ok(app.includes("directMailContext('과정', current || a.dataset.ask)"));
+  assert.ok(/\.stage-in\.out\{[^}]*pointer-events:none/.test(read('style.css')), '사라지는 동안 남은 단추를 누르지 못한다');
+});
+
+test('페이지 안 이동과 연계 과정 열기는 키보드 초점도 목적지로 옮긴다', () => {
+  const app = read('app.js');
+  assert.ok(/function focusInto\(el\)[\s\S]*?setAttribute\('tabindex', '-1'\)[\s\S]*?focus\(\{ preventScroll: true \}\)/.test(app));
+  const open = /function openLecture\(id\) \{[\s\S]*?\n\}/.exec(app)[0];
+  assert.ok(open.includes('focusInto(panel)'), open);
+  const anchor = /document\.addEventListener\('click', \(e\) => \{[\s\S]*?\n\}\);/.exec(app)[0];
+  assert.ok(/e\.preventDefault\(\);[\s\S]*scrollIntoView[\s\S]*focusInto\(t\);/.test(anchor), anchor);
+});
+
+test('과정 탭은 상세 칸(tabpanel)과 서로 이어진다', () => {
+  const app = read('app.js');
+  const html = read('index.html');
+  assert.ok(app.includes("id: `lec-tab-${l.id}`, 'aria-controls': 'lecPanel'"));
+  assert.ok(app.includes("$('#lecPanel').setAttribute('aria-labelledby', `lec-tab-${id}`)"));
+  assert.ok(/<div class="stage" id="lecPanel" role="tabpanel" tabindex="-1" aria-labelledby="lec-tab-talk"/.test(html));
+});
+
+test('대비와 초점 보완: 고른 과정 초점 선, 고르지 않은 포맷 줄, 선택 해제, 바닥 저작권 글', () => {
+  const css = read('style.css');
+  assert.ok(/\.jl button:focus-visible\{outline:1px solid var\(--ivory\);outline-offset:2px\}/.test(css));
+  const row = /\.fmt-row\{[^}]*\}/.exec(css)[0];
+  assert.ok(Number(/opacity:([\d.]+)/.exec(row)[1]) >= 0.78, row);
+  assert.ok(/\.mail-ctx button\{[^}]*color:var\(--ink2\);text-decoration:underline;text-underline-offset:3px/.test(css));
+  assert.ok(/\.inq-scope dd\{[^}]*word-break:keep-all;text-wrap:balance/.test(css));
+  assert.ok(/\.foot \.copy\{[^}]*color:var\(--cap\)/.test(css));
+  // 고르지 않은 포맷 줄의 보조 글(불투명도 반영)이 바탕 #050608과 4.5:1 이상이다.
+  const lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const bg = [5, 6, 8];
+  const op = Number(/opacity:([\d.]+)/.exec(row)[1]);
+  const hex = /\.fr-tag\{[^}]*color:#([0-9A-Fa-f]{6})/.exec(css)[1];
+  const c = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).map((v, i) => bg[i] + op * (v - bg[i]));
+  assert.ok((lum(c) + 0.05) / (lum(bg) + 0.05) >= 4.5);
+});

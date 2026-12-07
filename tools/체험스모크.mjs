@@ -215,6 +215,55 @@ async function 바뀜기다리기(page, 누르기, ms = 단계한도ms) {
   }, 앞, { timeout: ms });
 }
 
+/**
+ * SHIFT 출강 메일 선택 판정(순수 함수). 선택 배너가 보이고 글이 「선택한 X: <이름>」과 같으며,
+ * 큰 메일 주소와 「메일 바로 쓰기」의 제목이 「SHIFT 출강 문의: <이름>」과 정확히 같고 본문 첫 줄이 배너 글과 같아야 참이다.
+ * 공통 접두어만 맞고 다른 과정이나 포맷 이름이 남은 경우를 놓치지 않는다.
+ */
+export function 메일선택맞나({ 숨김, 배너, hero, btn } = {}, 글, 주소 = 'hello@synk.im') {
+  const 이름 = /^선택한 [^:]+: (.+)$/.exec(글 || '')?.[1];
+  if (!이름 || 숨김 !== false || 배너 !== 글) return false;
+  for (const href of [hero, btn]) {
+    let u;
+    try { u = new URL(href || ''); } catch { return false; }
+    if (!String(href).startsWith(`mailto:${주소}?`)) return false;
+    if (u.searchParams.get('subject') !== `SHIFT 출강 문의: ${이름}`) return false;
+    if ((u.searchParams.get('body') ?? '').split('\n')[0] !== 글) return false;
+  }
+  return true;
+}
+
+/**
+ * SHIFT 출강 「메일 주소 복사」 확인. 클립보드 쓰기가 실제로 끝났을 때(또는 대체 복사가 참을 돌려줄 때)만 복사한 글을 기록하고,
+ * 단추 글이 「복사했습니다」이고 기록한 글이 기대 주소일 때만 통과한다. 「복사할 수 없습니다」는 실패다.
+ */
+export async function 메일복사확인(page, 기대 = 'hello@synk.im', ms = 단계한도ms) {
+  // 클립보드 읽기 권한은 주지 않으므로 화면이 넘긴 글을 가로채 본다.
+  await page.evaluate(() => {
+    window.__스모크복사 = undefined;
+    const 원래 = navigator.clipboard?.writeText?.bind(navigator.clipboard);
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText = (t) => (원래 ? 원래(t) : Promise.reject(new Error('없음'))).then((v) => { window.__스모크복사 = t; return v; });
+    }
+    const 원래명령 = document.execCommand.bind(document);
+    document.execCommand = (c, ...a) => {
+      const 됨 = 원래명령(c, ...a);
+      if (c === 'copy' && 됨 === true) window.__스모크복사 ??= document.activeElement?.value;
+      return 됨;
+    };
+  });
+  const 단추 = page.locator('[data-qa=inq-copy]');
+  await 단추.scrollIntoViewIfNeeded();
+  await 단추.click();
+  const 알림 = await (await page.waitForFunction(() => {
+    const t = document.querySelector('[data-qa=inq-copy]')?.textContent || '';
+    return /복사했습니다|복사할 수 없습니다/.test(t) ? t : false;
+  }, null, { timeout: ms })).jsonValue();
+  if (!/복사했습니다/.test(알림)) throw new Error(`메일 주소 복사가 실패했다: 단추 글 「${String(알림).slice(0, 40)}」`);
+  const 복사 = await page.evaluate(() => window.__스모크복사);
+  if (복사 !== 기대) throw new Error(`복사한 글이 메일 주소가 아니다: ${String(복사).slice(0, 40)}`);
+}
+
 export const 시나리오 = {
   async 기본(page, 단계, 맥락) {
     await 단계('첫 화면', () => page.locator('body').waitFor());
@@ -248,13 +297,25 @@ export const 시나리오 = {
   async 'shift-lectures'(page, 단계) {
     const 과정 = (id) => page.locator(`[data-qa=lecture-pick][data-v=${id}]`);
     const 무대과정 = (id) => page.waitForFunction((want) => document.querySelector('#stageIn')?.dataset.lecture === want, id, { timeout: 단계한도ms });
-    // 선택 배너 글과 큰 메일 주소의 제목이 함께 바뀔 때까지 기다린다.
-    const 메일선택 = (글) => page.waitForFunction((want) => {
-      const ctx = document.querySelector('#mailCtx');
-      const href = document.querySelector('#mailHero')?.getAttribute('href') || '';
-      if (!ctx || ctx.hidden || (document.querySelector('#mailCtxText')?.textContent || '') !== want) return false;
-      try { const u = new URL(href); return href.startsWith('mailto:hello@synk.im?') && u.searchParams.get('body').startsWith(want) && u.searchParams.get('subject').startsWith('SHIFT 출강 문의: '); } catch { return false; }
-    }, 글, { timeout: 단계한도ms });
+    // 선택 배너 글, 큰 메일 주소와 「메일 바로 쓰기」의 제목과 본문이 고른 이름과 정확히 같아질 때까지 기다린다(메일선택맞나).
+    const 메일선택 = async (글) => {
+      const 끝 = Date.now() + 단계한도ms;
+      let 지금 = {};
+      for (;;) {
+        지금 = await page.evaluate(() => ({
+          숨김: document.querySelector('#mailCtx')?.hidden !== false,
+          배너: document.querySelector('#mailCtxText')?.textContent || '',
+          hero: document.querySelector('#mailHero')?.getAttribute('href') || '',
+          btn: document.querySelector('#mailBtn')?.getAttribute('href') || '',
+        }));
+        if (메일선택맞나(지금, 글)) return;
+        if (Date.now() > 끝) break;
+        await page.waitForTimeout(100);
+      }
+      let 제목 = '';
+      try { 제목 = new URL(지금.hero).searchParams.get('subject') ?? ''; } catch { /* 주소가 아니다 */ }
+      throw new Error(`메일 선택이 「${글}」과 다르다: 배너 「${지금.배너}」 제목 「${제목}」`);
+    };
     await 단계('첫 화면', async () => { await page.locator('[data-qa=hero]').waitFor(); await 과정('talk').waitFor(); });
     await 단계('과정 고르기(도구 만들기)', async () => { await 과정('maker').click(); await 무대과정('maker'); await page.locator('[data-qa=takeaways] li').first().waitFor(); });
     await 단계('커리큘럼 상세 펼치기', async () => {
@@ -302,21 +363,7 @@ export const 시나리오 = {
       await page.locator('#ctxClear').click();
       await page.waitForFunction(() => document.querySelector('#mailCtx')?.hidden === true && document.querySelector('#mailHero')?.getAttribute('href') === 'mailto:hello@synk.im', null, { timeout: 단계한도ms });
     });
-    await 단계('「메일 주소 복사」', async () => {
-      // 클립보드 읽기 권한은 주지 않으므로 화면이 넘긴 글을 가로채 본다(쓰기가 막혀도 화면은 대체 복사로 넘어간다).
-      await page.evaluate(() => {
-        const 원래 = navigator.clipboard?.writeText?.bind(navigator.clipboard);
-        if (navigator.clipboard) navigator.clipboard.writeText = (t) => { window.__스모크복사 = t; return 원래 ? 원래(t) : Promise.reject(new Error('없음')); };
-        const 원래명령 = document.execCommand.bind(document);
-        document.execCommand = (c, ...a) => { if (c === 'copy') window.__스모크복사 ??= document.activeElement?.value; return 원래명령(c, ...a); };
-      });
-      const 단추 = page.locator('[data-qa=inq-copy]');
-      await 단추.scrollIntoViewIfNeeded();
-      await 단추.click();
-      await page.waitForFunction(() => /복사했습니다|복사할 수 없습니다/.test(document.querySelector('[data-qa=inq-copy]')?.textContent || ''), null, { timeout: 단계한도ms });
-      const 복사 = await page.evaluate(() => window.__스모크복사);
-      if (복사 !== 'hello@synk.im') throw new Error(`복사한 글이 메일 주소가 아니다: ${String(복사).slice(0, 40)}`);
-    });
+    await 단계('「메일 주소 복사」', () => 메일복사확인(page));
   },
   async 'lab-idioms'(page, 단계) {
     await 단계('첫 화면', () => page.locator('button.pick').first().waitFor());

@@ -163,21 +163,35 @@ function drawStage(id) {
   planHost.replaceChildren(planOf(l));
 }
 
+// 과정을 빠르게 연달아 바꾸면 앞서 예약한 교체를 지우고, 교체할 때도 지금 고른 과정일 때만 그린다.
+let swapTimer = 0;
 function showLecture(id) {
-  if (id === current && stageIn.childElementCount) return;
+  clearTimeout(swapTimer);
+  swapTimer = 0;
+  if (id === current && stageIn.dataset.lecture === id) { stageIn.classList.remove('out'); return; }
   current = id;
   const swap = () => {
+    swapTimer = 0;
+    if (id !== current) return;
     drawStage(id);
     stageIn.classList.remove('out');
     if (!reduced() && stageIn.animate) stageIn.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
   };
   if (reduced() || !stageIn.childElementCount) swap();
-  else { stageIn.classList.add('out'); setTimeout(swap, 150); }
+  else { stageIn.classList.add('out'); swapTimer = setTimeout(swap, 150); }
 }
+// 문의에는 무대에 남은 글이 아니라 지금 고른 과정을 넣는다.
 stageIn.addEventListener('click', (e) => {
   const a = e.target.closest('[data-ask]');
-  if (a) setInquiryContext(directMailContext('과정', a.dataset.ask));
+  if (a) setInquiryContext(directMailContext('과정', current || a.dataset.ask));
 });
+
+/** 페이지 안에서 옮긴 곳으로 키보드 초점도 함께 옮긴다. 초점을 받지 못하는 구역은 tabindex -1을 준다. */
+function focusInto(el) {
+  if (!el) return;
+  if (!el.matches('a[href],button,input,select,textarea,[tabindex]')) el.setAttribute('tabindex', '-1');
+  el.focus({ preventScroll: true });
+}
 
 /* ---------- 대상과 과정 고르기 ---------- */
 const audBar = $('#audBar');
@@ -186,13 +200,18 @@ let lecJelly = null;
 function buildLecBar(aud, want) {
   const list = lecturesFor(aud || null);
   const bar = h('div', { class: 'jl jl-lec', id: 'lecBar', role: 'tablist', 'aria-label': '과정' }, pillSpan(),
-    list.map((l) => h('button', { type: 'button', role: 'tab', 'data-qa': 'lecture-pick', 'data-v': l.id },
+    list.map((l) => h('button', { type: 'button', role: 'tab', id: `lec-tab-${l.id}`, 'aria-controls': 'lecPanel', 'data-qa': 'lecture-pick', 'data-v': l.id },
       h('span', { class: 'n', text: noLabel(l) }), l.title)));
   $('#lecBar').replaceWith(bar);
   const ids = list.map((l) => l.id);
   const pick = want && ids.includes(want) ? want : ids.includes(current) ? current : ids[0];
-  lecJelly = mountJelly(bar, { value: pick, pickFn: (v) => showLecture(v) });
+  lecJelly = mountJelly(bar, { value: pick, pickFn: (v) => { labelPanel(v); showLecture(v); } });
+  labelPanel(pick);
   if (pick !== current) showLecture(pick);
+}
+/** 과정 상세 칸(탭 패널)의 이름을 고른 과정 탭에 잇는다. */
+function labelPanel(id) {
+  $('#lecPanel').setAttribute('aria-labelledby', `lec-tab-${id}`);
 }
 const audJelly = mountJelly(audBar, { value: '', pickFn: (v) => buildLecBar(v) });
 
@@ -205,7 +224,10 @@ function openLecture(id) {
     audJelly.pick(aud, { silent: true });
     buildLecBar(aud, id);
   }
-  $('#lectures .stage').scrollIntoView({ behavior: smooth(), block: 'start' });
+  const panel = $('#lecPanel');
+  panel.scrollIntoView({ behavior: smooth(), block: 'start' });
+  // 다음 Tab이 연 과정의 「이 과정으로 문의하기」로 이어지게 상세 칸으로 초점을 옮긴다.
+  focusInto(panel);
 }
 
 /* ---------- 진행 형태: 헤어라인 인덱스와 아틀리에 무대 ---------- */
@@ -337,5 +359,7 @@ document.addEventListener('click', (e) => {
   if (!t) return;
   e.preventDefault();
   t.scrollIntoView({ behavior: smooth(), block: 'start' });
+  // 키보드로 눌러도 초점이 옮긴 구역으로 따라가 다음 Tab이 그 구역에서 이어진다.
+  focusInto(t);
 });
 reveal();

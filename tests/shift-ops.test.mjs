@@ -2364,3 +2364,19 @@ test('PDF GA8(4차): --force는 같은 폴더 임시 파일에서 이름을 바�
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
+
+test('출강 운영 카드가 쓰는 첫 강사 수상 목록이 없거나 비면 화면 공개 전 자료 점검이 먼저 막는다', async () => {
+  const { createRequire } = await import('node:module');
+  const { inspectData } = createRequire(import.meta.url)('../tools/build-shift-lectures.js');
+  const lead = LIVE_INSTRUCTORS[0];
+  // 운영 카드(catalog.mjs)는 첫 강사의 awards를 바로 자른다. 지금 자료는 배열이고 증거 두 줄을 채운다.
+  assert.ok(Array.isArray(lead.awards) && lead.awards.length >= 2);
+  assert.equal(INSTRUCTOR_CARD.evidence.length, 3);
+  for (const awards of [undefined, [], 'x']) {
+    // 이런 자료라면 운영 카드를 만드는 순간 깨지거나 증거가 빈다.
+    if (awards === undefined) assert.throws(() => ({ ...lead, awards }).awards.slice(0, 2), TypeError);
+    const bad = await inspectData({ INSTRUCTORS: [{ ...lead, awards }, ...LIVE_INSTRUCTORS.slice(1)] });
+    assert.ok(bad.includes('첫 강사의 수상 목록(awards)이 없거나 비었음'), `${String(awards)}: ${bad.join(' / ')}`);
+  }
+  assert.deepEqual(await inspectData(), []);
+});

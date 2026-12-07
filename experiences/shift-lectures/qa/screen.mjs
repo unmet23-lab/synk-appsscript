@@ -8,6 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { directMailContext } from '../core.mjs?v=3';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const site = path.resolve(here, '..');
@@ -71,9 +72,11 @@ async function run() {
   fs.mkdirSync(outDir, { recursive: true });
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}${BASE_PATH}`;
-  const browser = await launch(chromium);
   const results = [];
+  // 브라우저를 띄우다 실패해도 로컬 서버는 아래 finally에서 반드시 닫는다.
+  let browser = null;
   try {
+    browser = await launch(chromium);
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });
       const page = await ctx.newPage();
@@ -90,6 +93,11 @@ async function run() {
       const stage = page.locator('[data-qa=stage]');
       const lectureNow = () => page.locator('#stageIn').getAttribute('data-lecture');
       const overflow = () => page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }));
+      const mailOf = async () => {
+        const href = await page.locator('#mailHero').getAttribute('href');
+        const u = new URL(href);
+        return { href, subject: u.searchParams.get('subject') ?? '', body: u.searchParams.get('body') ?? '' };
+      };
 
       await page.goto(base, { waitUntil: 'networkidle' });
       await page.evaluate(() => document.fonts.ready);
@@ -148,6 +156,38 @@ async function run() {
         await shot('02-stage-automation');
       });
 
+      // 기본 움직임에서 과정 탭을 100ms 간격으로 연달아 누르면, 앞선 교체 예약이 뒤늦게 덮어쓰지 않고
+      // 그 사이에 「이 과정으로 문의하기」를 눌러도 지금 고른 과정이 메일에 들어간다.
+      await step('과정 탭 빠른 연타', async () => {
+        await page.locator('[data-qa=lecture-pick][data-v=talk]').click();
+        await page.waitForTimeout(550);
+        const seen = await page.evaluate(() => new Promise((ok) => {
+          const pick = (v) => document.querySelector(`[data-qa=lecture-pick][data-v=${v}]`).click();
+          pick('report');
+          setTimeout(() => {
+            pick('automation');
+            // 첫 예약(150ms)이 지난 뒤에도 02가 무대에 그려지면 안 된다.
+            setTimeout(() => {
+              const mid = document.getElementById('stageIn').dataset.lecture;
+              document.querySelector('#stageIn [data-ask]')?.click();
+              setTimeout(() => ok({ mid, end: document.getElementById('stageIn').dataset.lecture, sel: document.querySelector('[data-qa=lecture-pick][aria-selected=true]')?.dataset.v }), 450);
+            }, 70);
+          }, 100);
+        }));
+        const title = await page.locator('[data-qa=stage-title]').innerText();
+        const m = await mailOf();
+        const want = directMailContext('과정', 'automation').label;
+        rec('과정 탭 빠른 연타', seen.mid !== 'report' && seen.end === 'automation' && seen.sel === 'automation' && title === titles.automation && m.subject === `SHIFT 출강 문의: ${want}`,
+          `중간 ${seen.mid} 끝 ${seen.end} 탭 ${seen.sel} ${title} | ${m.subject}`);
+        // 과정 탭은 상세 칸과 이어져 있다.
+        const aria = await page.evaluate(() => ({
+          controls: [...document.querySelectorAll('[data-qa=lecture-pick]')].every((b) => b.getAttribute('aria-controls') === 'lecPanel' && b.id === `lec-tab-${b.dataset.v}`),
+          role: document.getElementById('lecPanel')?.getAttribute('role'),
+          by: document.getElementById('lecPanel')?.getAttribute('aria-labelledby'),
+        }));
+        rec('과정 탭과 상세 칸 연결', aria.controls && aria.role === 'tabpanel' && aria.by === 'lec-tab-automation', JSON.stringify(aria));
+      });
+
       // 2) 진행 형태 4포맷: 탭 전환, 키보드, 연계 과정 바로 보기, 이 포맷으로 문의하기
       await step('진행 형태 4포맷 전환', async () => {
         const rows = page.locator('[data-qa=format-pick]');
@@ -181,7 +221,7 @@ async function run() {
         await page.waitForTimeout(1300);
         const aud = await page.locator('[data-qa=audience-pick][aria-selected=true]').getAttribute('data-v');
         const top = await stage.evaluate((e) => e.getBoundingClientRect().top);
-        rec('진행 형태 → 연계 과정(시범 수업)', (await lectureNow()) === 'pilot' && aud === 'school' && top < 200, `${await lectureNow()} 필터 「${aud}」 위치 ${Math.round(top)}`);
+        rec('진행 형태 → 연계 과정(시범 수업)', (await lectureNow()) === 'pilot' && aud === 'school' && top >= -80 && top < 200,`${await lectureNow()} 필터 「${aud}」 위치 ${Math.round(top)}`);
       });
       await step('진행 형태 → 연계 과정(전체 목록)', async () => {
         await page.locator('#days').scrollIntoViewIfNeeded();
@@ -193,15 +233,12 @@ async function run() {
         rec('진행 형태 → 연계 과정(전체 목록)', (await lectureNow()) === 'video' && aud === '' && (await page.locator('[data-qa=lecture-pick]').count()) === 7, `${await lectureNow()} 필터 「${aud}」`);
       });
       // 「이 포맷으로 문의하기」: 메일 직통 무대로 옮기고, 고른 포맷을 선택 배너와 메일 제목, 본문에 넣는다.
-      const mailOf = async () => {
-        const href = await page.locator('#mailHero').getAttribute('href');
-        const u = new URL(href);
-        return { href, subject: u.searchParams.get('subject') ?? '', body: u.searchParams.get('body') ?? '' };
-      };
       await step('이 포맷으로 문의하기', async () => {
         const note = await page.locator('#fmt-panel-oneday .fp-cta small').textContent();
         const got = [];
-        for (const [id, label] of [['oneday', '03 하루 종일 마스터 과정'], ['custom', '04 ']]) {
+        for (const id of ['oneday', 'custom']) {
+          // 고른 포맷의 이름 전체(번호, 제목, 시간)가 배너, 제목, 본문 첫 줄에 그대로 들어가야 한다.
+          const label = directMailContext('포맷', id).label;
           await page.locator('#days').scrollIntoViewIfNeeded();
           await page.locator(`[data-qa=format-pick][data-fmt=${id}]`).click();
           await page.waitForTimeout(500);
@@ -212,7 +249,9 @@ async function run() {
           const m = await mailOf();
           const btn = new URL(await page.locator('#mailBtn').getAttribute('href'));
           const top = await page.locator('#inquiry').evaluate((e) => Math.abs(e.getBoundingClientRect().top));
-          got.push({ id, ok: ctxShown && ctxText.startsWith(`선택한 포맷: ${label}`) && m.subject.startsWith(`SHIFT 출강 문의: ${label}`) && m.body.startsWith(`선택한 포맷: ${label}`) && btn.searchParams.get('subject') === m.subject && top < 100, detail: `${ctxShown} ${ctxText} | ${m.subject} | ${Math.round(top)}` });
+          const ok = ctxShown && ctxText === `선택한 포맷: ${label}` && m.subject === `SHIFT 출강 문의: ${label}` && m.body.split('\n')[0] === `선택한 포맷: ${label}`
+            && btn.searchParams.get('subject') === m.subject && (btn.searchParams.get('body') ?? '') === m.body && top < 100;
+          got.push({ id, ok, detail: `${ctxShown} ${ctxText} | ${m.subject} | ${Math.round(top)}` });
         }
         rec('이 포맷으로 문의하기', note === '선택한 포맷을 메일 문의에 바로 연결합니다.' && got.every((g) => g.ok), `${note} / ${got.map((g) => g.detail).join(' / ')}`);
         if (w === 1440) await shot('04-format-ask');
@@ -313,7 +352,9 @@ async function run() {
         await page.waitForTimeout(1100);
         const swapped = await page.locator('#mailCtxText').innerText();
         const m2 = await mailOf();
-        rec('포맷 문의로 선택 갱신', swapped === '선택한 포맷: 02 실무 집중 워크숍 (4시간)' && m2.subject === 'SHIFT 출강 문의: 02 실무 집중 워크숍 (4시간)', `${swapped} | ${m2.subject}`);
+        const btn2 = new URL(await page.locator('#mailBtn').getAttribute('href'));
+        rec('포맷 문의로 선택 갱신', swapped === '선택한 포맷: 02 실무 집중 워크숍 (4시간)' && m2.subject === 'SHIFT 출강 문의: 02 실무 집중 워크숍 (4시간)'
+          && m2.body.split('\n')[0] === swapped && (btn2.searchParams.get('body') ?? '') === m2.body, `${swapped} | ${m2.subject}`);
         // 선택 해제: 배너가 사라지고 큰 주소는 주소만, 메일 바로 쓰기는 기본 제목으로 돌아간다.
         await page.locator('#ctxClear').click();
         await page.waitForTimeout(200);
@@ -321,7 +362,8 @@ async function run() {
         const heroHref = await page.locator('#mailHero').getAttribute('href');
         const btn = new URL(await page.locator('#mailBtn').getAttribute('href'));
         const focused = await page.evaluate(() => document.activeElement?.id);
-        rec('선택 해제', hiddenAfter && heroHref === 'mailto:hello@synk.im' && btn.searchParams.get('subject') === 'SHIFT 출강 문의' && !btn.searchParams.get('body').startsWith('선택한') && focused === 'mailHero', `${hiddenAfter} ${heroHref} ${btn.searchParams.get('subject')} ${focused}`);
+        const body = btn.searchParams.get('body') ?? '';
+        rec('선택 해제', hiddenAfter && heroHref === 'mailto:hello@synk.im' && btn.searchParams.get('subject') === 'SHIFT 출강 문의' && body.length > 0 && !body.startsWith('선택한') && focused === 'mailHero', `${hiddenAfter} ${heroHref} ${btn.searchParams.get('subject')} ${focused}`);
       });
 
       // 메일 주소 복사: hello@synk.im, 단추 글은 「복사했습니다」에서 2.2초 뒤 「메일 주소 복사」로 돌아온다.
@@ -336,6 +378,60 @@ async function run() {
         await page.waitForTimeout(2300);
         const later = await copy.innerText();
         rec('메일 주소 복사', clip === 'hello@synk.im' && before === '메일 주소 복사' && now === '복사했습니다' && later === '메일 주소 복사', `${JSON.stringify(clip)} ${before} → ${now} → ${later}`);
+      });
+
+      // 키보드(Enter)로 문의나 연계 과정으로 옮기면 초점도 목적지로 가고, 다음 Tab이 그 구역 안에서 이어진다.
+      await step('키보드 초점 이동', async () => {
+        const where = () => page.evaluate(() => {
+          const a = document.activeElement;
+          return { id: a?.id || '', tag: a?.tagName.toLowerCase(), inInquiry: !!a?.closest('#inquiry'), inPanel: !!a?.closest('#lecPanel'), ask: a?.dataset?.ask || '' };
+        });
+        await page.locator('[data-qa=lecture-pick][data-v=promo]').scrollIntoViewIfNeeded();
+        await page.locator('[data-qa=lecture-pick][data-v=promo]').click();
+        await page.waitForTimeout(550);
+        await page.locator('[data-qa=lecture-ask][data-ask=promo]').focus();
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(250);
+        const a1 = await where();
+        await page.keyboard.press('Tab');
+        const a2 = await where();
+        rec('키보드: 이 과정으로 문의하기', a1.id === 'inquiry' && a2.inInquiry, `${JSON.stringify(a1)} → ${JSON.stringify(a2)}`);
+        await page.locator('#days').scrollIntoViewIfNeeded();
+        await page.locator('[data-qa=format-pick][data-fmt=workshop]').click();
+        await page.waitForTimeout(500);
+        await page.locator('#fmt-panel-workshop [data-qa=format-lecture][data-go-lec=maker]').focus();
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(500);
+        const b1 = await where();
+        await page.keyboard.press('Tab');
+        const b2 = await where();
+        rec('키보드: 연계 과정 바로 보기', (await lectureNow()) === 'maker' && b1.id === 'lecPanel' && b2.inPanel && b2.ask === 'maker', `${JSON.stringify(b1)} → ${JSON.stringify(b2)}`);
+        // 포맷 문의도 키보드로 누르면 문의 구역으로 초점이 간다.
+        await page.locator('#days').scrollIntoViewIfNeeded();
+        await page.locator('#fmt-panel-workshop [data-qa=format-ask]').focus();
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(250);
+        const c1 = await where();
+        rec('키보드: 이 포맷으로 문의하기', c1.id === 'inquiry', JSON.stringify(c1));
+      });
+
+      // 고르지 않은 포맷 줄의 보조 글(불투명도 반영)과 바닥 저작권 글이 바탕과 4.5:1 이상이다.
+      await step('글자 대비', async () => {
+        const low = await page.evaluate(() => {
+          const rgb = (s) => (s.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+          const lum = ([r, g, b]) => { const f = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+          const bg = rgb(getComputedStyle(document.body).backgroundColor);
+          const ratio = (e) => {
+            let op = 1;
+            for (let p = e; p; p = p.parentElement) op *= Number(getComputedStyle(p).opacity);
+            const c = rgb(getComputedStyle(e).color).map((v, i) => bg[i] + op * (v - bg[i]));
+            return (lum(c) + 0.05) / (lum(bg) + 0.05);
+          };
+          const els = [...document.querySelectorAll('.fmt-row[aria-selected=false] .fr-tag, .fmt-row[aria-selected=false] .fr-dur, .fmt-row[aria-selected=false] .fr-title, .foot .copy, #ctxClear')]
+            .filter((e) => getComputedStyle(e).display !== 'none' && e.getClientRects().length);
+          return els.map((e) => [e.className || e.id, Math.round(ratio(e) * 100) / 100]).filter(([, r]) => r < 4.5);
+        });
+        rec('글자 대비 4.5:1 이상', low.length === 0, JSON.stringify(low));
       });
 
       // 화면 글 점검: 해요체, 가운뎃점, 금지어
@@ -368,7 +464,8 @@ async function run() {
       await ctx.close();
     }
   } finally {
-    await close(browser);
+    if (browser) await close(browser);
+    server.closeAllConnections?.();
     server.close();
   }
   fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(results, null, 2));
