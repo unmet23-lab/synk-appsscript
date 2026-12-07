@@ -9,7 +9,7 @@ import { BookFault, ORDER_STATUS } from './book-store.mjs';
 // - 솔리오 앱: /api/native/solio/library* (솔리오 피드백과 같은 PC 앱 Bearer 확인)
 // - 관리자: /api/admin/book-orders* (회사 관리자 세션 + 같은 출처 + CSRF)
 // 모든 응답은 Cache-Control: no-store. 이메일 · 코드 · 토큰을 로그에 남기지 않는다.
-export const BOOK_STORE_PATHS = Object.freeze({ books: '/api/store/books', orders: '/api/store/orders', downloads: '/api/store/downloads', webhook: '/api/store/webhooks/portone', polarWebhook: '/api/store/webhooks/polar', library: '/api/native/solio/library', admin: '/api/admin/book-orders' });
+export const BOOK_STORE_PATHS = Object.freeze({ books: '/api/store/books', orders: '/api/store/orders', downloads: '/api/store/downloads', webhook: '/api/store/webhooks/portone', library: '/api/native/solio/library', admin: '/api/admin/book-orders' });
 const ALLOWED_ORIGINS = ['https://synk.im', 'https://www.synk.im'];
 const LOCAL_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -31,7 +31,7 @@ export function bookDownloadFile(lang, kind) {
 
 export function isBookStorePath(path) {
   return path === BOOK_STORE_PATHS.books || path === BOOK_STORE_PATHS.orders || path.startsWith(BOOK_STORE_PATHS.orders + '/') || path.startsWith(BOOK_STORE_PATHS.downloads + '/') || path === BOOK_STORE_PATHS.webhook
-    || path === BOOK_STORE_PATHS.polarWebhook || path === BOOK_STORE_PATHS.library || path === BOOK_STORE_PATHS.library + '/claim' || path === BOOK_STORE_PATHS.admin || path.startsWith(BOOK_STORE_PATHS.admin + '/');
+    || path === BOOK_STORE_PATHS.library || path === BOOK_STORE_PATHS.library + '/claim' || path === BOOK_STORE_PATHS.admin || path.startsWith(BOOK_STORE_PATHS.admin + '/');
 }
 
 /* identity: createNativeBearerIdentity가 만든 함수(req, clientId?) → synkUserId
@@ -149,13 +149,6 @@ export function createBookStoreRoutes({ books, identity, staffSession = () => nu
       const body = await raw(req, 65536);
       available();
       return [200, await books.handlePortoneWebhook(body, req.headers, { now: stamp() })];
-    }
-    if (path === BOOK_STORE_PATHS.polarWebhook) {
-      if (method !== 'POST') throw fault(405, 'METHOD_NOT_ALLOWED');
-      noQuery(url);
-      const body = await raw(req, 65536);
-      available();
-      return [200, await books.handlePolarWebhook(body, req.headers, { now: stamp() })];
     }
     if (path === BOOK_STORE_PATHS.library || path === BOOK_STORE_PATHS.library + '/claim') {
       const claim = path.endsWith('/claim');

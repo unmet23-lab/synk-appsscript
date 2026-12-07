@@ -9,8 +9,8 @@ import { createHmac, randomBytes, createHash } from 'node:crypto';
 import { Store } from './store.mjs';
 import { createCompanyApp } from './server.mjs';
 import { NATIVE_ENTRY_IDENTITY, PORTAL_ENTRY_IDENTITY } from './entry-destinations.mjs';
-import { bookDownloadFile } from './book-store-routes.mjs';
-import { BOOK_CATALOG, BOOK_KINDS, PAYMENT_METHODS, createBookStore, resolvePgConfig, publicPg, verifyPortoneWebhook, verifyPolarWebhook, verifyPgPayment, cancelPgPayment, normalizeAccessCode, publicCatalog } from './book-store.mjs';
+import { bookDownloadFile, isBookStorePath } from './book-store-routes.mjs';
+import { BOOK_CATALOG, BOOK_KINDS, PAYMENT_METHODS, createBookStore, resolvePgConfig, publicPg, verifyPortoneWebhook, verifyPgPayment, cancelPgPayment, normalizeAccessCode, publicCatalog } from './book-store.mjs';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
@@ -796,22 +796,13 @@ test('[A5] 파일 열기 실패는 200 전에 503, 받는 중 끊기면 파일 �
   assert.equal((await fixture.call('GET', '/api/store/books')).status, 200);
 });
 
-/* ---- 다국어 · 다중통화(영어판 USD · 몽골어판 MNT) · Polar.sh 글로벌 MoR ---- */
-const POLAR_SECRET = 'polar_whs_fixture_secret_0123456789';
-const POLAR_LINKS = { 'ai-manual-en-12w': 'https://buy.polar.sh/polar_cl_en12', 'ai-manual-en-24w': 'https://buy.polar.sh/polar_cl_en24', 'ai-manual-mn-12w': 'https://buy.polar.sh/polar_cl_mn12', 'ai-manual-mn-24w': 'https://buy.polar.sh/polar_cl_mn24' };
-// 액세스 토큰은 결제창 여부를 정하지 않는다(새어 나가지 않는지만 본다)
-const POLAR_ENV = { POLAR_WEBHOOK_SECRET: POLAR_SECRET, POLAR_ACCESS_TOKEN: 'polar_oat_fixture_TOKEN', POLAR_CHECKOUT_URL_EN_12W: POLAR_LINKS['ai-manual-en-12w'], POLAR_CHECKOUT_URL_EN_24W: POLAR_LINKS['ai-manual-en-24w'],
-  POLAR_CHECKOUT_URL_MN_12W: POLAR_LINKS['ai-manual-mn-12w'], POLAR_CHECKOUT_URL_MN_24W: POLAR_LINKS['ai-manual-mn-24w'] };
-const ALL_POLAR_PRODUCTS = ['ai-manual-en-12w', 'ai-manual-en-24w', 'ai-manual-mn-12w', 'ai-manual-mn-24w'];
+/* ---- 다국어 · 다중통화(영어판 USD · 몽골어판 MNT). 원화가 아닌 주문은 예약 접수 뒤 관리자 수동 정산 ---- */
+// 예전에 넣어 둔 Polar 환경 변수가 서버에 남아 있어도 아무 길도 열리지 않아야 한다
+const STALE_POLAR_ENV = { POLAR_WEBHOOK_SECRET: 'polar_whs_fixture_secret_0123456789', POLAR_ACCESS_TOKEN: 'polar_oat_fixture_TOKEN', POLAR_CHECKOUT_URL_EN_12W: 'https://buy.polar.sh/polar_cl_en12',
+  POLAR_CHECKOUT_URL_MN_12W: 'https://buy.polar.sh/polar_cl_mn12', POLAR_CHECKOUT_URLS: JSON.stringify({ 'ai-manual-en-24w': 'https://buy.polar.sh/polar_cl_en24' }) };
+const GLOBAL_PREORDER = { mode: 'preorder_ready', provider: 'none' };
 const enOrder = (extra = {}) => order({ productId: 'ai-manual-en-12w', ...extra });
 const mnOrder = (extra = {}) => order({ productId: 'ai-manual-mn-12w', ...extra });
-// rawKey: Polar 기존 엔드포인트처럼 whsec_ 문자열 전체를 UTF-8 키로 서명한다
-function signPolar(body, { secret = POLAR_SECRET, id = 'msg_' + randomBytes(6).toString('hex'), timestamp = Math.floor(Date.parse(NOW) / 1000), rawKey = false } = {}) {
-  const key = secret.startsWith('whsec_') && !rawKey ? Buffer.from(secret.slice(6), 'base64') : Buffer.from(secret, 'utf8');
-  const signature = createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest('base64');
-  return { 'webhook-id': id, 'webhook-timestamp': String(timestamp), 'webhook-signature': 'v1,' + signature };
-}
-const polarEvent = (type, data) => JSON.stringify({ type, timestamp: NOW, data });
 const failing = () => { const calls = []; return { calls, fetcher: async url => { calls.push(url); throw new Error('외부 호출 금지'); } }; };
 
 test('[I18N-1] 영어판 · 몽골어판 원장 문구 · 금액, 한국어판은 lang만 추가되고 그대로다', () => {
@@ -882,255 +873,55 @@ test('[I18N-4] 결제 수단 격리: 원화 주문은 polar 불가, USD는 card�
   assert.equal(store.get(BOOK_KINDS.orders, mn.order.orderId).usdEquivalent, 15);
 });
 
-test('[I18N-5] Polar 설정: 시크릿은 비열거, globalPg만 켜지고 원화 mode · provider · publicPg는 그대로', () => {
-  const both = resolvePgConfig({ ...PORTONE_ENV, ...POLAR_ENV }), polarOnly = resolvePgConfig(POLAR_ENV);
-  const live = { mode: 'pg_live', provider: 'polar', liveProducts: ALL_POLAR_PRODUCTS };
-  assert.deepEqual([both.mode, both.provider, both.globalPg], ['pg_live', 'portone-v2', live]);
-  assert.deepEqual([polarOnly.mode, polarOnly.provider, polarOnly.globalPg], ['preorder_ready', 'none', live]);
-  assert.deepEqual(publicPg(both), { mode: 'pg_live', provider: 'portone-v2', storeId: 'store-fixture-1', channelKey: 'channel-key-fixture' });
-  assert.deepEqual([polarOnly.secrets.polarWebhookSecret, { ...polarOnly.secrets.polarCheckoutUrls }], [POLAR_SECRET, POLAR_LINKS]);
-  const shown = JSON.stringify([both, polarOnly, { ...polarOnly }]);
-  for (const secret of [POLAR_SECRET, POLAR_ENV.POLAR_ACCESS_TOKEN, ...Object.values(POLAR_LINKS)]) assert.ok(!shown.includes(secret));
-  // 웹훅 시크릿만 있거나, 상품별 https 체크아웃 링크가 하나도 없으면 예약 접수다. 액세스 토큰 · 예전 단일 주소로는 켜지지 않는다
-  const off = { mode: 'preorder_ready', provider: 'none', liveProducts: [] };
-  assert.deepEqual(resolvePgConfig({ POLAR_WEBHOOK_SECRET: POLAR_SECRET }).globalPg, off);
-  assert.deepEqual(resolvePgConfig({ POLAR_WEBHOOK_SECRET: POLAR_SECRET, POLAR_ACCESS_TOKEN: 'polar_oat_x' }).globalPg, off);
-  assert.deepEqual(resolvePgConfig({ POLAR_WEBHOOK_SECRET: POLAR_SECRET, POLAR_CHECKOUT_BASE_URL: 'https://buy.polar.sh/x' }).globalPg, off);
-  assert.deepEqual(resolvePgConfig({ POLAR_ACCESS_TOKEN: 'x', POLAR_CHECKOUT_URL_EN_12W: 'https://buy.polar.sh/x' }).globalPg, off);
-  assert.deepEqual(resolvePgConfig({ POLAR_WEBHOOK_SECRET: POLAR_SECRET, POLAR_CHECKOUT_URL_EN_12W: 'http://buy.polar.sh/x', POLAR_CHECKOUT_URL_MN_12W: 'not a url' }).globalPg, off);
-  assert.deepEqual(resolvePgConfig({ POLAR_WEBHOOK_SECRET: POLAR_SECRET, POLAR_CHECKOUT_URL_EN_12W: 'https://buy.polar.sh/x' }).globalPg, { mode: 'pg_live', provider: 'polar', liveProducts: ['ai-manual-en-12w'] });
-  assert.deepEqual(resolvePgConfig({}).globalPg, off);
-});
-
-test('[POLAR-LINKS] 상품별 체크아웃 링크: JSON 맵 + 개별 키(우선), https · Polar 판매 상품만, 망가진 JSON은 무시', () => {
-  const json = JSON.stringify({ 'ai-manual-en-12w': 'https://buy.polar.sh/json_en12', 'ai-manual-mn-24w': 'https://buy.polar.sh/json_mn24', 'ai-manual-en-24w': 'http://buy.polar.sh/plain', 'ai-manual-12w': 'https://buy.polar.sh/krw', toString: 'https://buy.polar.sh/proto' });
-  const config = resolvePgConfig({ POLAR_WEBHOOK_SECRET: POLAR_SECRET, POLAR_CHECKOUT_URLS: json, POLAR_CHECKOUT_URL_EN_12W: 'https://buy.polar.sh/env_en12' });
-  assert.deepEqual({ ...config.secrets.polarCheckoutUrls }, { 'ai-manual-en-12w': 'https://buy.polar.sh/env_en12', 'ai-manual-mn-24w': 'https://buy.polar.sh/json_mn24' });
-  assert.deepEqual(config.globalPg.liveProducts, ['ai-manual-en-12w', 'ai-manual-mn-24w']);
-  for (const broken of ['{not json', '["https://buy.polar.sh/x"]', '"https://buy.polar.sh/x"', 'null']) assert.equal(resolvePgConfig({ POLAR_WEBHOOK_SECRET: POLAR_SECRET, POLAR_CHECKOUT_URLS: broken }).globalPg.mode, 'preorder_ready', broken);
-});
-
-test('[POLAR-ROUTE] 링크가 있는 상품 · 카드/Polar 결제만 Polar 결제창, 링크 없는 상품 · MNT 토스페이/계좌이체는 예약 접수', async t => {
-  const store = await tempStore(t), mock = failing();
-  const books = createBookStore({ store, env: { ...TOSS_ENV, POLAR_WEBHOOK_SECRET: POLAR_SECRET, POLAR_CHECKOUT_URL_EN_12W: POLAR_LINKS['ai-manual-en-12w'], POLAR_CHECKOUT_URL_MN_12W: POLAR_LINKS['ai-manual-mn-12w'] }, fetcher: mock.fetcher });
-  const view = books.catalogView();
-  assert.deepEqual(view.globalPg, { mode: 'pg_live', provider: 'polar', liveProducts: ['ai-manual-en-12w', 'ai-manual-mn-12w'] });
-  assert.ok(!JSON.stringify(view).includes('buy.polar.sh'));
-  const cases = [
-    [enOrder({ paymentMethod: 'polar' }), 'PENDING_PAYMENT', 'pg_live', 'polar'],
-    [enOrder({ paymentMethod: 'card' }), 'PENDING_PAYMENT', 'pg_live', 'polar'],
-    [enOrder({ productId: 'ai-manual-en-24w', paymentMethod: 'polar' }), 'RESERVED', 'preorder_ready', null],
-    [mnOrder({ paymentMethod: 'card' }), 'PENDING_PAYMENT', 'pg_live', 'polar'],
-    [mnOrder({ paymentMethod: 'polar' }), 'PENDING_PAYMENT', 'pg_live', 'polar'],
-    [mnOrder({ paymentMethod: 'tosspay' }), 'RESERVED', 'preorder_ready', null],
-    [mnOrder({ paymentMethod: 'transfer' }), 'RESERVED', 'preorder_ready', null],
-    [mnOrder({ productId: 'ai-manual-mn-24w', paymentMethod: 'polar' }), 'RESERVED', 'preorder_ready', null],
-  ];
-  for (const [input, status, mode, pgProvider] of cases) {
-    const made = books.createOrder(input, { now: NOW });
-    const row = store.get(BOOK_KINDS.orders, made.order.orderId), label = `${input.productId}/${input.paymentMethod}`;
-    assert.deepEqual([made.order.status, made.order.mode, row.pgProvider], [status, mode, pgProvider], label);
-    if (status === 'RESERVED') { assert.deepEqual([made.order.payment.provider, made.order.payment.mode], ['none', 'preorder_ready'], label); continue; }
-    const checkout = new URL(made.order.payment.checkoutUrl);
-    assert.equal(checkout.origin + checkout.pathname, POLAR_LINKS[input.productId], label);
-    assert.equal(checkout.searchParams.get('custom_field_data.order_id'), made.order.orderId, label);
-    assert.equal(checkout.searchParams.get('custom_field_data.orderId'), null, label);
+test('[I18N-5] 예전 Polar 환경 변수가 남아 있어도 원화가 아닌 주문은 예약 접수, globalPg는 preorder_ready, 시크릿 · 링크는 어디에도 없다', async t => {
+  for (const env of [STALE_POLAR_ENV, { ...PORTONE_ENV, ...STALE_POLAR_ENV }, { ...TOSS_ENV, ...STALE_POLAR_ENV }]) {
+    const config = resolvePgConfig(env);
+    assert.equal('globalPg' in config, false);
+    assert.deepEqual(Object.keys(config.secrets).filter(key => /polar/i.test(key)), []);
+    const store = await tempStore(t), mock = failing(), books = createBookStore({ store, env, fetcher: mock.fetcher });
+    assert.equal('handlePolarWebhook' in books, false);
+    const view = books.catalogView();
+    assert.deepEqual(view.globalPg, GLOBAL_PREORDER);
+    for (const input of [enOrder({ paymentMethod: 'polar' }), enOrder({ paymentMethod: 'card' }), enOrder({ productId: 'ai-manual-en-24w', paymentMethod: 'polar' }), mnOrder({ paymentMethod: 'card' }), mnOrder({ paymentMethod: 'polar' }), mnOrder({ paymentMethod: 'tosspay' }), mnOrder({ paymentMethod: 'transfer' })]) {
+      const made = books.createOrder(input, { accountId: ALICE, now: NOW });
+      assert.deepEqual([made.order.status, made.order.mode, made.order.payment], ['RESERVED', 'preorder_ready', { provider: 'none', mode: 'preorder_ready', message: made.order.payment.message }], JSON.stringify(input));
+      assert.equal(store.get(BOOK_KINDS.orders, made.order.orderId).pgProvider, null);
+      await assert.rejects(books.confirmOrder(made.order.orderId, made.receiptToken, {}, { now: NOW }), error => error.code === 'PG_NOT_READY');
+    }
+    const shown = JSON.stringify([config, { ...config }, view, books.library(ALICE, { now: NOW }), books.adminList({ now: NOW })]);
+    for (const value of Object.values(STALE_POLAR_ENV)) assert.ok(!shown.includes(value));
+    assert.ok(!shown.includes('buy.polar.sh'));
+    assert.equal(mock.calls.length, 0);
   }
-  // 원화 주문은 Polar 링크와 무관하게 국내 PG(토스)다
-  assert.equal(books.createOrder(order(), { now: NOW }).order.payment.provider, 'toss');
-  assert.equal(mock.calls.length, 0);
 });
 
-test('[I18N-6] verifyPolarWebhook: 원문 시크릿 · whsec_ 모두 받고, 위조 · 오래된 서명 · 빈 시크릿은 거부', () => {
-  const body = polarEvent('order.paid', { id: 'ord_1' }), now = Date.parse(NOW);
-  assert.equal(verifyPolarWebhook(body, signPolar(body), POLAR_SECRET, { now }), true);
-  assert.equal(verifyPolarWebhook(Buffer.from(body), signPolar(body), POLAR_SECRET, { now }), true);
-  const whsec = 'whsec_' + Buffer.from('polar-standard-secret').toString('base64');
-  assert.equal(verifyPolarWebhook(body, signPolar(body, { secret: whsec }), whsec, { now }), true);
-  assert.equal(verifyPolarWebhook(body, signPolar(body), whsec, { now }), false);
-  assert.equal(verifyPolarWebhook(body + ' ', signPolar(body), POLAR_SECRET, { now }), false);
-  assert.equal(verifyPolarWebhook(body, signPolar(body, { timestamp: Math.floor(now / 1000) - 3600 }), POLAR_SECRET, { now }), false);
-  assert.equal(verifyPolarWebhook(body, signPolar(body), '', { now }), false);
-  // 같은 서명 한 벌에서 버전만 v2로 바꾼다(webhook-id가 달라 실패하는 것이 아님을 보인다)
-  const signed = signPolar(body);
-  assert.equal(verifyPolarWebhook(body, signed, POLAR_SECRET, { now }), true);
-  assert.equal(verifyPolarWebhook(body, { ...signed, 'webhook-signature': 'v2,' + signed['webhook-signature'].slice(3) }, POLAR_SECRET, { now }), false);
-  assert.equal(verifyPortoneWebhook(body, signPolar(body), POLAR_SECRET, { now }), true);
-});
-
-test('[I18N-6b] verifyPolarWebhook: whsec_ 시크릿은 Base64 디코딩 키 · 원문 UTF-8 키 모두 받고, v1 접두사 · 300초 창은 그대로 엄격', () => {
-  const body = polarEvent('order.paid', { id: 'ord_2' }), now = Date.parse(NOW);
-  const whsec = 'whsec_' + Buffer.from('polar-standard-secret').toString('base64');
-  const legacy = signPolar(body, { secret: whsec, rawKey: true }), standard = signPolar(body, { secret: whsec });
-  assert.notEqual(legacy['webhook-signature'], standard['webhook-signature']);
-  assert.equal(verifyPolarWebhook(body, legacy, whsec, { now }), true);
-  assert.equal(verifyPolarWebhook(body, standard, whsec, { now }), true);
-  // 여러 서명 중 하나만 맞아도 된다
-  assert.equal(verifyPolarWebhook(body, { ...legacy, 'webhook-signature': 'v1,AAAA ' + legacy['webhook-signature'] }, whsec, { now }), true);
-  // 원문 키 서명이라도 v1 접두사가 아니면 거부
-  assert.equal(verifyPolarWebhook(body, { ...legacy, 'webhook-signature': 'v2,' + legacy['webhook-signature'].slice(3) }, whsec, { now }), false);
-  assert.equal(verifyPolarWebhook(body, { ...legacy, 'webhook-signature': legacy['webhook-signature'].slice(3) }, whsec, { now }), false);
-  // 300초 창: 299초 전은 통과, 301초 전 · 301초 뒤는 거부
-  const at = offset => signPolar(body, { secret: whsec, rawKey: true, timestamp: Math.floor(now / 1000) + offset });
-  assert.equal(verifyPolarWebhook(body, at(-299), whsec, { now }), true);
-  assert.equal(verifyPolarWebhook(body, at(-301), whsec, { now }), false);
-  assert.equal(verifyPolarWebhook(body, at(301), whsec, { now }), false);
-  // 변조 본문 · 다른 시크릿은 어느 키로도 맞지 않는다
-  assert.equal(verifyPolarWebhook(body + ' ', legacy, whsec, { now }), false);
-  assert.equal(verifyPolarWebhook(body, legacy, 'whsec_' + Buffer.from('other').toString('base64'), { now }), false);
-  // 포트원 검증은 Standard Webhooks 그대로(원문 whsec_ 키 서명은 받지 않는다)
-  assert.equal(verifyPortoneWebhook(body, legacy, whsec, { now }), false);
-  assert.equal(verifyPortoneWebhook(body, standard, whsec, { now }), true);
-});
-
-test('[POLAR-1] USD 주문: Polar 결제창 → order.paid(cents) 통화 · 금액 확인 뒤 정산, 멱등, 미지 이벤트 무시', async t => {
-  const store = await tempStore(t), mock = failing();
-  const books = createBookStore({ store, env: { ...PORTONE_ENV, ...POLAR_ENV }, fetcher: mock.fetcher });
-  const made = books.createOrder(enOrder({ paymentMethod: 'polar' }), { accountId: ALICE, now: NOW }), id = made.order.orderId;
-  assert.deepEqual([made.order.status, made.order.payment.provider, made.order.payment.currency, made.order.payment.amount], ['PENDING_PAYMENT', 'polar', 'USD', 29]);
-  const checkout = new URL(made.order.payment.checkoutUrl);
-  assert.equal(checkout.origin + checkout.pathname, POLAR_LINKS['ai-manual-en-12w']);
-  assert.equal(checkout.searchParams.get('custom_field_data.order_id'), id);
-  assert.ok(!JSON.stringify(made).includes(POLAR_ENV.POLAR_ACCESS_TOKEN) && !JSON.stringify(made).includes(POLAR_SECRET));
-  // 결제 확인 버튼으로는 확정하지 않는다. 서명된 웹훅만 믿는다
-  await assert.rejects(books.confirmOrder(id, made.receiptToken, {}), error => error.code === 'AWAITING_PG_WEBHOOK' && error.retryable === true);
-  const send = (type, data, headers) => { const body = polarEvent(type, data); return books.handlePolarWebhook(body, headers ?? signPolar(body), { now: NOW }); };
-  const paidData = extra => ({ id: 'polar_ord_1', status: 'paid', currency: 'usd', amount: 2900, metadata: { orderId: id }, ...extra });
-  await assert.rejects(send('order.paid', paidData(), { ...signPolar('{}') }), error => error.status === 401 && error.code === 'INVALID_SIGNATURE');
-  await assert.rejects(send('order.paid', paidData({ amount: 29 })), error => error.code === 'AMOUNT_MISMATCH');
-  await assert.rejects(send('order.paid', paidData({ amount: '2900' })), error => error.code === 'AMOUNT_MISMATCH');
-  await assert.rejects(send('order.paid', paidData({ currency: 'krw', amount: 29 })), error => error.code === 'CURRENCY_MISMATCH');
-  await assert.rejects(send('order.paid', paidData({ currency: 'eur' })), error => error.code === 'CURRENCY_MISMATCH');
-  await assert.rejects(send('order.paid', paidData({ status: 'pending' })), error => error.code === 'PAYMENT_NOT_CONFIRMED');
-  assert.equal(store.get(BOOK_KINDS.orders, id).status, 'PENDING_PAYMENT');
-  assert.deepEqual(await send('checkout.updated', { id: 'x' }), { ok: true, ignored: true });
-  assert.deepEqual(await send('order.paid', paidData({ metadata: { orderId: 'SYNK-202612-ZZZZZZ' } })), { ok: true, ignored: true });
-  const settled = await send('order.paid', paidData());
-  assert.deepEqual([settled.ok, settled.orderId, settled.status, settled.duplicate], [true, id, 'PAID', false]);
-  const row = store.get(BOOK_KINDS.orders, id);
-  assert.deepEqual([row.pgProvider, row.pgPaymentId, row.paidAmount, row.paidBy], ['polar', 'polar_ord_1', 29, 'pg:polar-webhook']);
-  assert.equal((await send('order.paid', paidData())).duplicate, true);
-  assert.equal(store.count(BOOK_KINDS.codes), 1);
+test('[I18N-MARK-PAID] 관리자 수동 정산: USD · MNT 주문은 주문 통화 · 금액으로 정산하고 서재에 lang · currency, 집계는 통화별로 따로 센다', async t => {
+  const store = await tempStore(t), books = createBookStore({ store, env: PORTONE_ENV, fetcher: failing().fetcher });
+  const ko = books.createOrder(order({ paymentMethod: 'transfer' }), { accountId: ALICE, now: NOW }).order.orderId;
+  const en = books.createOrder(enOrder({ productId: 'ai-manual-en-24w' }), { accountId: ALICE, now: NOW }).order.orderId;
+  const mn = books.createOrder(mnOrder({ paymentMethod: 'transfer' }), { accountId: ALICE, now: NOW }).order.orderId;
+  assert.throws(() => books.settleOrderPaid(en, { paidAmount: 29, now: NOW }), error => error.code === 'AMOUNT_MISMATCH');
+  assert.throws(() => books.settleOrderPaid(mn, { paidAmount: 15, now: NOW }), error => error.code === 'AMOUNT_MISMATCH');
+  for (const [id, paidAmount] of [[ko, 39000], [en, 49], [mn, 49000]]) {
+    const paid = books.settleOrderPaid(id, { paidAmount, now: NOW, actor: 'admin:test' });
+    assert.deepEqual([paid.order.status, paid.entitled, typeof paid.accessCode], ['PAID', true, 'string']);
+  }
+  const rows = [ko, en, mn].map(id => store.get(BOOK_KINDS.orders, id));
+  assert.deepEqual(rows.map(row => [row.pgProvider, row.currency, row.paidAmount, row.settledCurrency, row.settledAmount]),
+    [['manual', 'KRW', 39000, 'KRW', 39000], ['manual', 'USD', 49, 'USD', 49], ['manual', 'MNT', 49000, 'MNT', 49000]]);
   const owned = books.library(ALICE, { now: NOW }).owned;
-  assert.deepEqual(owned.map(item => [item.bookId, item.lang, item.currency, item.title]), [['ai-manual-en-v1', 'en', 'USD', 'Practical AI & Vibe Coding Manual']]);
-  assert.equal(books.verifyDownloadToken(owned[0].downloads.pdf, { now: NOW }).lang, 'en');
-  // 같은 Polar 주문 번호로 다른 주문을 정산하지 못한다
-  const other = books.createOrder(enOrder({ paymentMethod: 'polar' }), { now: NOW });
-  await assert.rejects(send('order.paid', paidData({ metadata: { orderId: other.order.orderId } })), error => error.code === 'PAYMENT_REUSED');
-  assert.equal(mock.calls.length, 0);
+  assert.deepEqual(owned.map(item => [item.lang, item.currency, item.productId]), [['ko', 'KRW', 'ai-manual-12w'], ['en', 'USD', 'ai-manual-en-24w'], ['mn', 'MNT', 'ai-manual-mn-12w']]);
+  for (const item of owned) assert.equal(books.verifyDownloadToken(item.downloads.pdf, { now: NOW }).lang, item.lang);
+  const admin = books.adminList({ now: NOW });
+  assert.deepEqual([admin.totals.paidAmount, admin.totals.paidAmountByCurrency, admin.globalPg], [39000, { KRW: 39000, USD: 49, MNT: 49000 }, GLOBAL_PREORDER]);
+  assert.deepEqual(admin.orders.find(row => row.orderId === mn).settledCurrency, 'MNT');
+  // 수동 정산 주문 환불은 결제사 취소 없이 마감된다
+  const refunded = await books.refundOrder(en, { now: NOW });
+  assert.deepEqual([refunded.order.status, refunded.pgCancelRequired, refunded.pgCancelled], ['REFUNDED', false, false]);
+  assert.deepEqual(books.adminList({ now: NOW }).totals.paidAmountByCurrency, { KRW: 39000, MNT: 49000 });
 });
 
-test('[POLAR-2] MNT 주문: custom_field_data로 찾고 USD 환산가(cents) 또는 MNT×100을 맞추며, 원화 주문은 Polar로 확정되지 않는다', async t => {
-  const store = await tempStore(t), books = createBookStore({ store, env: { ...TOSS_ENV, ...POLAR_ENV }, fetcher: failing().fetcher });
-  const send = (type, data) => { const body = polarEvent(type, data); return books.handlePolarWebhook(body, signPolar(body), { now: NOW }); };
-  const mn12 = books.createOrder(mnOrder(), { now: NOW }).order, mn24 = books.createOrder(mnOrder({ productId: 'ai-manual-mn-24w' }), { now: NOW }).order;
-  assert.deepEqual([mn12.status, mn12.payment.provider, mn12.payment.currency, mn12.payment.amount], ['PENDING_PAYMENT', 'polar', 'MNT', 49000]);
-  await assert.rejects(send('order.paid', { id: 'p_mn_1', currency: 'usd', amount: 2500, custom_field_data: { orderId: mn12.orderId } }), error => error.code === 'AMOUNT_MISMATCH');
-  assert.equal((await send('order.paid', { id: 'p_mn_1', currency: 'usd', amount: 1500, custom_field_data: { orderId: mn12.orderId } })).status, 'PAID');
-  assert.equal((await send('order.paid', { id: 'p_mn_2', currency: 'MNT', amount: 7900000, metadata: { orderId: mn24.orderId } })).status, 'PAID');
-  assert.equal(store.get(BOOK_KINDS.orders, mn12.orderId).paidAmount, 49000);
-  // 원화 주문은 토스 결제창이고, Polar 웹훅이 와도 정산하지 않는다
-  const ko = books.createOrder(order(), { now: NOW }).order;
-  assert.equal(ko.payment.provider, 'toss');
-  assert.deepEqual(await send('order.paid', { id: 'p_ko', currency: 'krw', amount: 39000, metadata: { orderId: ko.orderId } }), { ok: true, ignored: true });
-  assert.equal(store.get(BOOK_KINDS.orders, ko.orderId).status, 'PENDING_PAYMENT');
-  // 통화별 합계는 실제 정산 통화 · 금액 기준이다(MNT 12주는 Polar에서 USD 15로, 24주는 MNT 79,000으로 결제)
-  const totals = books.adminList({ now: NOW }).totals;
-  assert.deepEqual([totals.paidAmount, totals.paidAmountByCurrency], [0, { USD: 15, MNT: 79000 }]);
-  const rows = [store.get(BOOK_KINDS.orders, mn12.orderId), store.get(BOOK_KINDS.orders, mn24.orderId)];
-  assert.deepEqual(rows.map(row => [row.currency, row.paidAmount, row.settledCurrency, row.settledAmount]), [['MNT', 49000, 'USD', 15], ['MNT', 79000, 'MNT', 79000]]);
-  const adminRow = books.adminList({ now: NOW }).orders.find(row => row.orderId === mn12.orderId);
-  assert.deepEqual([adminRow.settledCurrency, adminRow.settledAmount], ['USD', 15]);
-});
-
-test('[POLAR-KEYS] 웹훅 주문번호: metadata.order_id · metadata.orderId · custom_field_data.order_id · custom_field_data.orderId 모두 찾는다', async t => {
-  const store = await tempStore(t), books = createBookStore({ store, env: POLAR_ENV, fetcher: failing().fetcher });
-  const send = data => { const body = polarEvent('order.paid', data); return books.handlePolarWebhook(body, signPolar(body), { now: NOW }); };
-  const keys = [id => ({ metadata: { order_id: id } }), id => ({ metadata: { orderId: id } }), id => ({ custom_field_data: { order_id: id } }), id => ({ custom_field_data: { orderId: id } })];
-  for (const [index, where] of keys.entries()) {
-    const id = books.createOrder(enOrder({ paymentMethod: 'polar' }), { now: NOW }).order.orderId;
-    const result = await send({ id: 'p_key_' + index, status: 'paid', currency: 'usd', amount: 2900, ...where(id) });
-    assert.deepEqual([result.orderId, result.status], [id, 'PAID'], String(index));
-  }
-  // 빈 metadata.order_id는 다음 후보로 넘어간다
-  const id = books.createOrder(enOrder({ paymentMethod: 'polar' }), { now: NOW }).order.orderId;
-  assert.equal((await send({ id: 'p_key_x', currency: 'usd', amount: 2900, metadata: { order_id: '' }, custom_field_data: { order_id: id } })).status, 'PAID');
-});
-
-test('[POLAR-TAX] 세금 포함 결제: total_amount를 먼저 본다($29 → total 2900 · net 2417 통과, total이 틀리면 거부)', async t => {
-  const store = await tempStore(t), books = createBookStore({ store, env: POLAR_ENV, fetcher: failing().fetcher });
-  const send = data => { const body = polarEvent('order.paid', data); return books.handlePolarWebhook(body, signPolar(body), { now: NOW }); };
-  const a = books.createOrder(enOrder({ paymentMethod: 'polar' }), { now: NOW }).order.orderId;
-  const ok = await send({ id: 'p_tax_1', status: 'paid', currency: 'usd', total_amount: 2900, amount: 2417, net_amount: 2417, metadata: { order_id: a } });
-  assert.equal(ok.status, 'PAID');
-  assert.deepEqual([store.get(BOOK_KINDS.orders, a).settledCurrency, store.get(BOOK_KINDS.orders, a).settledAmount], ['USD', 29]);
-  const b = books.createOrder(enOrder({ paymentMethod: 'polar' }), { now: NOW }).order.orderId;
-  await assert.rejects(send({ id: 'p_tax_2', status: 'paid', currency: 'usd', total_amount: 2417, amount: 2900, metadata: { order_id: b } }), error => error.code === 'AMOUNT_MISMATCH');
-  // total_amount가 없으면 amount → net_amount 순서
-  assert.equal((await send({ id: 'p_tax_3', currency: 'usd', net_amount: 2900, metadata: { order_id: b } })).status, 'PAID');
-});
-
-test('[POLAR-DUP] 같은 SYNK 주문에 다른 Polar 결제가 또 오면 이중 청구로 기록(중복 없이), 같은 결제 재전송은 duplicate', async t => {
-  const store = await tempStore(t), books = createBookStore({ store, env: POLAR_ENV, fetcher: failing().fetcher });
-  const send = data => { const body = polarEvent('order.paid', data); return books.handlePolarWebhook(body, signPolar(body), { now: NOW }); };
-  const id = books.createOrder(enOrder({ paymentMethod: 'polar' }), { now: NOW }).order.orderId;
-  const pay = polarId => send({ id: polarId, status: 'paid', currency: 'usd', amount: 2900, metadata: { order_id: id } });
-  assert.equal((await pay('p_first')).duplicate, false);
-  assert.deepEqual(await pay('p_first'), { ok: true, received: true, orderId: id, status: 'PAID', duplicate: true });
-  const expected = { ok: true, received: true, orderId: id, status: 'PAID', duplicate: false, duplicatePaymentDetected: true, duplicatePolarPaymentId: 'p_second' };
-  assert.deepEqual(await pay('p_second'), expected);
-  assert.deepEqual(await pay('p_second'), expected);
-  await pay('p_third');
-  const row = store.get(BOOK_KINDS.orders, id);
-  assert.deepEqual([row.status, row.pgPaymentId, row.duplicatePolarPaymentIds], ['PAID', 'p_first', ['p_second', 'p_third']]);
-  assert.equal(store.count(BOOK_KINDS.codes), 1);
-  assert.deepEqual(books.adminList({ now: NOW }).orders.find(item => item.orderId === id).duplicatePolarPaymentIds, ['p_second', 'p_third']);
-});
-
-test('[POLAR-ORDER] 역순 웹훅: 환불이 결제보다 먼저 오면 바로 REFUNDED, 늦게 온 결제는 PAID로 되돌리지 않는다', async t => {
-  const store = await tempStore(t), books = createBookStore({ store, env: POLAR_ENV, fetcher: failing().fetcher });
-  const send = (type, data) => { const body = polarEvent(type, data); return books.handlePolarWebhook(body, signPolar(body), { now: NOW }); };
-  const id = books.createOrder(enOrder({ paymentMethod: 'polar' }), { accountId: ALICE, now: NOW }).order.orderId;
-  // 부분 환불은 결제 대기 주문에서도 무시
-  assert.deepEqual(await send('order.refunded', { id: 'p_late', status: 'partially_refunded', metadata: { order_id: id } }), { ok: true, ignored: true });
-  assert.equal(store.get(BOOK_KINDS.orders, id).status, 'PENDING_PAYMENT');
-  assert.deepEqual(await send('order.refunded', { id: 'p_late', status: 'refunded', metadata: { order_id: id } }), { ok: true, received: true, orderId: id, status: 'REFUNDED', duplicate: false });
-  const row = store.get(BOOK_KINDS.orders, id);
-  assert.deepEqual([row.status, row.refundedAt, row.pgPaymentId, row.pgCancelRequired, row.pgCancelledAt, row.refundReason], ['REFUNDED', NOW, 'p_late', false, NOW, 'Polar 전액 환불 웹훅(결제 웹훅 선행 도착)']);
-  assert.deepEqual(await send('order.paid', { id: 'p_late', status: 'paid', currency: 'usd', amount: 2900, metadata: { order_id: id } }),
-    { ok: true, received: true, orderId: id, status: 'REFUNDED', ignored: true, alreadyRefunded: true });
-  const after = store.get(BOOK_KINDS.orders, id);
-  assert.deepEqual([after.status, after.paidAt, after.accessCodeHash], ['REFUNDED', undefined, undefined]);
-  assert.equal(store.count(BOOK_KINDS.codes), 0);
-  assert.equal(books.library(ALICE, { now: NOW }).owned.length, 0);
-  assert.equal((await send('order.refunded', { id: 'p_late', status: 'refunded', metadata: { order_id: id } })).duplicate, true);
-});
-
-test('[POLAR-ADMIN-REFUND] 관리자 환불: Polar 주문은 skipPgCancel 없으면 503(권한 유지), 마감 뒤 온 환불 웹훅이 대사 이력을 채운다', async t => {
-  const store = await tempStore(t), books = createBookStore({ store, env: POLAR_ENV, fetcher: failing().fetcher });
-  const send = (type, data) => { const body = polarEvent(type, data); return books.handlePolarWebhook(body, signPolar(body), { now: NOW }); };
-  const id = books.createOrder(enOrder({ paymentMethod: 'polar' }), { accountId: ALICE, now: NOW }).order.orderId;
-  await send('order.paid', { id: 'p_admin', status: 'paid', currency: 'usd', amount: 2900, metadata: { order_id: id } });
-  await assert.rejects(books.refundOrder(id, { now: NOW }), error => error.status === 503 && error.code === 'PG_CANCEL_FAILED' && /Polar 대시보드/.test(error.message));
-  await assert.rejects(books.refundOrder(id, { force: true, now: NOW }), error => error.code === 'PG_CANCEL_FAILED');
-  assert.equal(store.get(BOOK_KINDS.orders, id).status, 'PAID');
-  assert.equal(books.library(ALICE, { now: NOW }).owned.length, 1);
-  const closed = await books.refundOrder(id, { skipPgCancel: true, reason: 'Polar 대시보드 환불 완료', now: NOW });
-  assert.deepEqual([closed.order.status, closed.pgCancelRequired, closed.pgCancelled], ['REFUNDED', false, false]);
-  const before = store.get(BOOK_KINDS.orders, id);
-  assert.deepEqual([before.pgCancelSkipped, before.pgCancelledAt], [true, undefined]);
-  const later = days(NOW, 1);
-  const body = polarEvent('order.refunded', { id: 'p_admin', status: 'refunded', metadata: { order_id: id } });
-  assert.equal((await books.handlePolarWebhook(body, signPolar(body, { timestamp: Math.floor(Date.parse(later) / 1000) }), { now: later })).duplicate, true);
-  const after = store.get(BOOK_KINDS.orders, id);
-  assert.deepEqual([after.status, after.pgCancelledAt, after.pgPaymentId], ['REFUNDED', later, 'p_admin']);
-  // 다시 와도 첫 기록 시각을 덮지 않는다
-  await send('order.refunded', { id: 'p_admin', status: 'refunded', metadata: { order_id: id } });
-  assert.equal(store.get(BOOK_KINDS.orders, id).pgCancelledAt, later);
-  assert.equal(books.adminList({ now: NOW }).orders.find(row => row.orderId === id).pgCancelledAt, later);
-});
-
-test('[POLAR-REFUND-FLAG] pgCancelRequired 대상: 포트원 · 토스 · Polar는 결제사 취소 필요, manual은 아니다', async t => {
+test('[REFUND-FLAG] 수동 정산 주문 환불은 pgCancelRequired=false, 정산 통화 · 금액은 주문 통화 · 결제 금액', async t => {
   const store = await tempStore(t), books = createBookStore({ store, env: {}, fetcher: failing().fetcher });
   const id = books.createOrder(order(), { now: NOW }).order.orderId;
   books.settleOrderPaid(id, { paidAmount: 39000, now: NOW });
@@ -1140,94 +931,67 @@ test('[POLAR-REFUND-FLAG] pgCancelRequired 대상: 포트원 · 토스 · Polar�
   assert.deepEqual([row.settledCurrency, row.settledAmount], ['KRW', 39000]);
 });
 
-test('[SETTLE] settleOrderPaid: settledCurrency · settledAmount 기본값은 주문 통화 · 결제 금액, 형식이 틀리면 400', async t => {
+test('[SETTLE] settleOrderPaid: 정산 통화 · 금액은 언제나 주문 통화 · 결제 금액이고, 통화별 집계는 정산 칸이 없는 예전 줄도 같게 센다', async t => {
   const store = await tempStore(t), books = createBookStore({ store, env: {}, fetcher: failing().fetcher });
   const a = books.createOrder(mnOrder(), { now: NOW }).order.orderId;
   books.settleOrderPaid(a, { paidAmount: 49000, now: NOW });
   assert.deepEqual([store.get(BOOK_KINDS.orders, a).settledCurrency, store.get(BOOK_KINDS.orders, a).settledAmount], ['MNT', 49000]);
-  const b = books.createOrder(mnOrder(), { now: NOW }).order.orderId;
-  for (const bad of [{ settledCurrency: 'usd' }, { settledCurrency: 'US' }, { settledAmount: -1 }, { settledAmount: '15' }, { settledAmount: Infinity }]) {
-    assert.throws(() => books.settleOrderPaid(b, { paidAmount: 49000, ...bad, now: NOW }), error => error.code === 'INVALID_INPUT', JSON.stringify(bad));
-  }
-  assert.equal(store.get(BOOK_KINDS.orders, b).status, 'RESERVED');
-  books.settleOrderPaid(b, { paidAmount: 49000, settledCurrency: 'USD', settledAmount: 15, now: NOW });
-  const totals = books.adminList({ now: NOW }).totals;
-  assert.deepEqual(totals.paidAmountByCurrency, { MNT: 49000, USD: 15 });
-  // 정산 통화 칸이 없는 예전 줄은 주문 통화 · paidAmount로 센다
+  // 호출하는 쪽이 다른 정산 통화 · 금액을 넣어도 주문 통화 · 금액으로 남는다
+  const b = books.createOrder(enOrder(), { now: NOW }).order.orderId;
+  books.settleOrderPaid(b, { paidAmount: 29, settledCurrency: 'MNT', settledAmount: 1, now: NOW });
+  assert.deepEqual([store.get(BOOK_KINDS.orders, b).settledCurrency, store.get(BOOK_KINDS.orders, b).settledAmount], ['USD', 29]);
+  assert.deepEqual(books.adminList({ now: NOW }).totals.paidAmountByCurrency, { MNT: 49000, USD: 29 });
+  // 정산 칸이 없는 예전 줄, 엉뚱한 정산 칸이 남은 줄도 주문 통화 · paidAmount로 센다
   const { settledCurrency, settledAmount, ...legacy } = store.get(BOOK_KINDS.orders, a);
   store.put(BOOK_KINDS.orders, a, legacy);
-  assert.deepEqual(books.adminList({ now: NOW }).totals.paidAmountByCurrency, { MNT: 49000, USD: 15 });
+  store.put(BOOK_KINDS.orders, b, { ...store.get(BOOK_KINDS.orders, b), settledCurrency: 'KRW', settledAmount: 99999 });
+  const totals = books.adminList({ now: NOW }).totals;
+  assert.deepEqual([totals.paidAmount, totals.paidAmountByCurrency], [0, { MNT: 49000, USD: 29 }]);
 });
 
-test('[POLAR-3] order.refunded: 전액 환불은 코드 · 서재 권한 회수(멱등), 부분 환불 · 다른 결제 번호는 무시, 웹훅 키 없으면 503', async t => {
-  const store = await tempStore(t), books = createBookStore({ store, env: POLAR_ENV, fetcher: failing().fetcher });
-  const send = (type, data) => { const body = polarEvent(type, data); return books.handlePolarWebhook(body, signPolar(body), { now: NOW }); };
-  const made = books.createOrder(enOrder({ productId: 'ai-manual-en-24w' }), { accountId: ALICE, now: NOW }), id = made.order.orderId;
-  await send('order.paid', { id: 'polar_ord_r', status: 'paid', currency: 'usd', amount: 4900, metadata: { orderId: id } });
-  const row = store.get(BOOK_KINDS.orders, id);
-  assert.deepEqual(await send('order.refunded', { id: 'polar_other', status: 'refunded', metadata: { orderId: id } }), { ok: true, ignored: true });
-  assert.deepEqual(await send('order.refunded', { id: 'polar_ord_r', status: 'partially_refunded', metadata: { orderId: id } }), { ok: true, ignored: true });
-  assert.equal(store.get(BOOK_KINDS.orders, id).status, 'PAID');
-  // 내려받은 뒤라도 결제사가 환불했으면 권한을 거둔다(force)
-  books.recordUsage(id, 'download', NOW);
-  const refunded = await send('order.refunded', { id: 'polar_ord_r', status: 'refunded', metadata: { orderId: id } });
-  assert.deepEqual([refunded.ok, refunded.status, refunded.duplicate], [true, 'REFUNDED', false]);
-  const after = store.get(BOOK_KINDS.orders, id);
-  assert.deepEqual([after.status, after.refundForced, after.pgCancelSkipped, after.pgCancelRequired, after.accessCodeSecret], ['REFUNDED', true, true, false, null]);
-  assert.ok(store.get(BOOK_KINDS.codes, row.accessCodeHash).revokedAt);
-  assert.ok(store.get(BOOK_KINDS.entitlements, id).revokedAt);
-  assert.equal(books.library(ALICE, { now: NOW }).owned.length, 0);
-  assert.equal((await send('order.refunded', { id: 'polar_ord_r', status: 'refunded', metadata: { orderId: id } })).duplicate, true);
-  const disabled = createBookStore({ store, env: PORTONE_ENV });
-  const body = polarEvent('order.paid', {});
-  await assert.rejects(disabled.handlePolarWebhook(body, signPolar(body), { now: NOW }), error => error.status === 503 && error.code === 'WEBHOOK_DISABLED');
-});
-
-/* HTTP: 언어별 내려받기 파일 · Polar 웹훅 길 */
+/* HTTP: 언어별 내려받기 파일 · 관리자 수동 정산 길 */
 function withEnv(t, values) {
   const previous = {};
   for (const [key, value] of Object.entries(values)) { previous[key] = process.env[key]; if (value === undefined) delete process.env[key]; else process.env[key] = value; }
   t.after(() => { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
 }
 
-test('[HTTP-I18N] Polar 웹훅 길로 USD 정산 → 서재 · 주문 요약에 lang, 영어판 · 몽골어판은 자기 파일만 내려준다', async t => {
+test('[HTTP-I18N] 관리자 mark-paid로 USD · MNT 정산 → 서재 · 주문 요약에 lang, 영어판 · 몽골어판은 자기 파일만 내려준다', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'synk-book-file-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const files = {};
   for (const name of ['ko.pdf', 'ko.zip', 'en.pdf', 'en.zip', 'mn.pdf', 'mn.zip']) { files[name] = join(directory, name); await writeFile(files[name], 'fixture-' + name); }
   // 영어판 파일 길은 아직 비워 둔다. 한국어 파일로 대신 나가면 안 된다
   withEnv(t, { SYNK_BOOK_PDF_PATH: files['ko.pdf'], SYNK_BOOK_KIT_PATH: files['ko.zip'], SYNK_BOOK_PDF_PATH_EN: undefined, SYNK_BOOK_KIT_PATH_EN: undefined, SYNK_BOOK_PDF_PATH_MN: files['mn.pdf'], SYNK_BOOK_KIT_PATH_MN: files['mn.zip'] });
-  const server = await companyServer(t, { env: { ...PORTONE_ENV, ...POLAR_ENV }, fetcher: pgMock().fetcher });
-  const { call, token } = server;
+  const server = await companyServer(t, { env: { ...PORTONE_ENV, ...STALE_POLAR_ENV }, fetcher: failing().fetcher });
+  const { call, token, origin } = server, admin = server.staff('admin');
+  const adminHeaders = { Cookie: admin.cookie, Origin: origin, 'X-CSRF-Token': admin.csrf };
   const books = await call('GET', '/api/store/books');
   assert.deepEqual(books.data.books.map(book => [book.bookId, book.lang, book.currency]), [['ai-manual-v1', 'ko', 'KRW'], ['ai-manual-en-v1', 'en', 'USD'], ['ai-manual-mn-v1', 'mn', 'MNT']]);
-  assert.deepEqual([books.data.mode, books.data.pg.provider, books.data.globalPg], ['pg_live', 'portone-v2', { mode: 'pg_live', provider: 'polar', liveProducts: ALL_POLAR_PRODUCTS }]);
-  for (const secret of [POLAR_SECRET, POLAR_ENV.POLAR_ACCESS_TOKEN, ...Object.values(POLAR_LINKS)]) assert.ok(!books.text.includes(secret));
+  assert.deepEqual([books.data.mode, books.data.pg.provider, books.data.globalPg], ['pg_live', 'portone-v2', GLOBAL_PREORDER]);
+  for (const value of Object.values(STALE_POLAR_ENV)) assert.ok(!books.text.includes(value));
+  // 걷어낸 Polar 웹훅 길은 도서 길이 아니다(도서 라우터가 받지 않고 서버 공통 인증 · 출처 확인에서 멈춘다)
+  assert.equal(isBookStorePath('/api/store/webhooks/polar'), false);
+  for (const [method, status] of [['GET', 401], ['POST', 403]]) assert.equal((await call(method, '/api/store/webhooks/polar', method === 'POST' ? { raw: '{}' } : {})).status, status, method);
   const en = await call('POST', '/api/store/orders', { json: enOrder({ source: 'solio-app', paymentMethod: 'polar' }), bearer: token(ALICE) });
-  const mn = await call('POST', '/api/store/orders', { json: mnOrder({ source: 'solio-app' }), bearer: token(ALICE) });
-  assert.deepEqual([en.status, en.data.order.lang, en.data.order.currency, en.data.order.payment.provider], [201, 'en', 'USD', 'polar']);
+  const mn = await call('POST', '/api/store/orders', { json: mnOrder({ source: 'solio-app', paymentMethod: 'tosspay' }), bearer: token(ALICE) });
+  for (const [made, lang, currency] of [[en, 'en', 'USD'], [mn, 'mn', 'MNT']]) {
+    assert.deepEqual([made.status, made.data.order.status, made.data.order.lang, made.data.order.currency, made.data.order.payment.provider], [201, 'RESERVED', lang, currency, 'none']);
+  }
   const pending = await call('GET', '/api/native/solio/library', { bearer: token(ALICE) });
   assert.deepEqual(pending.data.pendingOrders.map(item => item.lang).sort(), ['en', 'mn']);
-  assert.equal((await call('GET', '/api/store/webhooks/polar')).status, 405);
-  const pay = async (orderId, data) => {
-    const raw = polarEvent('order.paid', { status: 'paid', metadata: { orderId }, ...data });
-    return call('POST', '/api/store/webhooks/polar', { raw, headers: signPolar(raw, { timestamp: Math.floor(Date.now() / 1000) }) });
-  };
-  const forged = polarEvent('order.paid', { id: 'p_forged', currency: 'usd', amount: 2900, metadata: { orderId: en.data.order.orderId } });
-  // 현재 시각으로 서명해 시간 만료가 아닌 본문 불일치로 401임을 보인다(같은 헤더로 원문은 통과할 수 있어야 한다)
-  const nowSec = () => Math.floor(Date.now() / 1000);
-  const otherBody = polarEvent('checkout.updated', { id: 'x' }), otherHeaders = signPolar(otherBody, { timestamp: nowSec() });
-  assert.equal(verifyPolarWebhook(otherBody, otherHeaders, POLAR_SECRET), true);
-  const tampered = await call('POST', '/api/store/webhooks/polar', { raw: forged, headers: otherHeaders });
-  assert.deepEqual([tampered.status, tampered.data.error.code], [401, 'INVALID_SIGNATURE']);
-  const signedEn = signPolar(forged, { timestamp: nowSec() });
-  const tamperedEn = await call('POST', '/api/store/webhooks/polar', { raw: forged.replace('2900', '2901'), headers: signedEn });
-  assert.deepEqual([tamperedEn.status, tamperedEn.data.error.code], [401, 'INVALID_SIGNATURE']);
-  assert.equal(server.app.store.get(BOOK_KINDS.orders, en.data.order.orderId).status, 'PENDING_PAYMENT');
-  assert.equal((await call('POST', '/api/store/webhooks/polar?x=1', { raw: forged, headers: signPolar(forged, { timestamp: Math.floor(Date.now() / 1000) }) })).status, 400);
-  const paidEn = await pay(en.data.order.orderId, { id: 'p_en', currency: 'usd', amount: 2900 });
-  assert.deepEqual([paidEn.status, paidEn.data.ok, paidEn.data.status], [200, true, 'PAID']);
-  assert.equal((await pay(mn.data.order.orderId, { id: 'p_mn', currency: 'usd', amount: 1500 })).data.status, 'PAID');
+  assert.deepEqual(pending.data.globalPg, GLOBAL_PREORDER);
+  const markPaid = (orderId, paidAmount, extra = {}) => call('POST', `/api/admin/book-orders/${orderId}/mark-paid`, { json: { paidAmount, ...extra }, headers: adminHeaders });
+  // 정산 통화 · 금액을 따로 받지 않는다. 주문 통화 금액이 아니면 거부한다
+  assert.equal((await markPaid(mn.data.order.orderId, 49000, { settledCurrency: 'USD' })).data.error.code, 'INVALID_INPUT');
+  assert.equal((await markPaid(mn.data.order.orderId, 15)).data.error.code, 'AMOUNT_MISMATCH');
+  assert.equal((await markPaid(en.data.order.orderId, 29000)).data.error.code, 'AMOUNT_MISMATCH');
+  const paidEn = await markPaid(en.data.order.orderId, 29, { pgPaymentId: 'bank-en-1' });
+  assert.deepEqual([paidEn.status, paidEn.data.order.status, paidEn.data.order.currency, paidEn.data.entitled], [200, 'PAID', 'USD', true]);
+  assert.equal((await markPaid(mn.data.order.orderId, 49000)).data.order.status, 'PAID');
+  const list = await call('GET', '/api/admin/book-orders', { headers: { Cookie: admin.cookie } });
+  assert.deepEqual([list.data.totals.paidAmount, list.data.totals.paidAmountByCurrency], [0, { USD: 29, MNT: 49000 }]);
+  assert.deepEqual(list.data.orders.map(row => [row.currency, row.settledCurrency, row.settledAmount, row.pgProvider]).sort(), [['MNT', 'MNT', 49000, 'manual'], ['USD', 'USD', 29, 'manual']]);
   const receipt = await call('GET', `/api/store/orders/${en.data.order.orderId}?token=${en.data.receiptToken}`);
   assert.deepEqual([receipt.data.order.lang, receipt.data.order.currency, receipt.data.order.amount], ['en', 'USD', 29]);
   const library = await call('GET', '/api/native/solio/library', { bearer: token(ALICE) });
@@ -1274,40 +1038,6 @@ test('[I18N-LEGACY] 다국어 이전 주문 줄(currency · lang 칸 없음)은 
   assert.equal(paid.order.status, 'PAID');
   assert.equal(books.verifyDownloadToken(paid.order.downloads.pdf, { now: NOW }).lang, 'ko');
   assert.equal(books.adminList({ now: NOW }).totals.paidAmount, 39000);
-});
-
-test('[HTTP-POLAR] 역순 웹훅 · MNT 토스페이 예약 · Polar 관리자 환불 잠금 · 정산 통화 집계를 HTTP 길로 확인', async t => {
-  const server = await companyServer(t, { env: { ...TOSS_ENV, ...POLAR_ENV }, fetcher: failing().fetcher });
-  const { call, origin } = server, admin = server.staff('admin');
-  const adminHeaders = { Cookie: admin.cookie, Origin: origin, 'X-CSRF-Token': admin.csrf };
-  const hook = (type, data) => { const raw = polarEvent(type, data); return call('POST', '/api/store/webhooks/polar', { raw, headers: signPolar(raw, { timestamp: Math.floor(Date.now() / 1000) }) }); };
-  // MNT 토스페이는 Polar가 켜져 있어도 예약 접수
-  const tosspay = await call('POST', '/api/store/orders', { json: mnOrder({ paymentMethod: 'tosspay' }) });
-  assert.deepEqual([tosspay.status, tosspay.data.order.status, tosspay.data.order.payment.provider], [201, 'RESERVED', 'none']);
-  // 환불 웹훅이 먼저 → REFUNDED, 늦은 결제 웹훅은 되돌리지 않는다
-  const early = await call('POST', '/api/store/orders', { json: enOrder({ paymentMethod: 'polar' }) }), earlyId = early.data.order.orderId;
-  assert.equal(new URL(early.data.order.payment.checkoutUrl).searchParams.get('custom_field_data.order_id'), earlyId);
-  assert.deepEqual((await hook('order.refunded', { id: 'p_h_early', status: 'refunded', metadata: { order_id: earlyId } })).data, { ok: true, received: true, orderId: earlyId, status: 'REFUNDED', duplicate: false });
-  const late = await hook('order.paid', { id: 'p_h_early', status: 'paid', currency: 'usd', total_amount: 2900, net_amount: 2417, metadata: { order_id: earlyId } });
-  assert.deepEqual([late.status, late.data.status, late.data.alreadyRefunded], [200, 'REFUNDED', true]);
-  // MNT 주문을 USD로 결제 → 집계는 USD 15
-  const mn = await call('POST', '/api/store/orders', { json: mnOrder({ paymentMethod: 'card' }) }), mnId = mn.data.order.orderId;
-  assert.equal((await hook('order.paid', { id: 'p_h_mn', status: 'paid', currency: 'usd', total_amount: 1500, custom_field_data: { order_id: mnId } })).data.status, 'PAID');
-  // 같은 주문에 다른 Polar 결제 → 이중 청구 기록
-  const dup = await hook('order.paid', { id: 'p_h_mn_2', status: 'paid', currency: 'usd', total_amount: 1500, custom_field_data: { order_id: mnId } });
-  assert.deepEqual([dup.data.duplicatePaymentDetected, dup.data.duplicatePolarPaymentId], [true, 'p_h_mn_2']);
-  const list = await call('GET', '/api/admin/book-orders', { headers: { Cookie: admin.cookie } });
-  assert.deepEqual(list.data.totals.paidAmountByCurrency, { USD: 15 });
-  assert.deepEqual(list.data.orders.find(row => row.orderId === mnId).duplicatePolarPaymentIds, ['p_h_mn_2']);
-  // Polar 주문 관리자 환불: skipPgCancel 없으면 503, 권한 유지
-  const locked = await call('POST', `/api/admin/book-orders/${mnId}/refund`, { json: { force: true }, headers: adminHeaders });
-  assert.deepEqual([locked.status, locked.data.error.code], [503, 'PG_CANCEL_FAILED']);
-  assert.equal(server.app.store.get(BOOK_KINDS.orders, mnId).status, 'PAID');
-  const closed = await call('POST', `/api/admin/book-orders/${mnId}/refund`, { json: { skipPgCancel: true, reason: 'Polar 대시보드 환불' }, headers: adminHeaders });
-  assert.deepEqual([closed.status, closed.data.order.status], [200, 'REFUNDED']);
-  assert.equal(server.app.store.get(BOOK_KINDS.orders, mnId).pgCancelledAt, undefined);
-  assert.equal((await hook('order.refunded', { id: 'p_h_mn', status: 'refunded', custom_field_data: { order_id: mnId } })).data.duplicate, true);
-  assert.ok(server.app.store.get(BOOK_KINDS.orders, mnId).pgCancelledAt);
 });
 
 test('[A6] bookDownloadFile: 상속 키(toString · __proto__ · constructor)는 null, 정상 키만 파일을 돌려준다', () => {
