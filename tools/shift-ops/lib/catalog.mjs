@@ -120,7 +120,7 @@ export const AFTERCARE_POLICY = Object.freeze({
 });
 
 export const LINKS = Object.freeze({
-  lectures: 'https://synk.im/shift/lectures/',
+  lectures: 'https://synk.im/ai/',
   oneTask: LIVE_LINKS.trial,
 });
 

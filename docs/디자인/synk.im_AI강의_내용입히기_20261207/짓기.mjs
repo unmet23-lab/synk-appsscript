@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 기존 synk.im/ai/ 화이트 디자인(detail.css)은 그대로 두고, 최신 SHIFT 출강 내용만 입힌다.
 // 사용: node 짓기.mjs <공개본폴더> <출력폴더> [--자산복사]
+// 공개본폴더에 en/ai/index.html 이 있으면 영문판(/en/ai/)도 함께 짓는다(없으면 한국어판만).
 // 입력은 원본 ai/index.html 이든, 이미 이 스크립트를 거친 출력이든 같은 결과를 낸다(멱등).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,7 +22,7 @@ const die = msg => { console.error(`[짓기] 중단: ${msg}`); process.exit(1); 
 // ───────────────────────── 카본(gemini-4-carbon-high) 확정 문구 ─────────────────────────
 const TITLE = 'AI 강의 | SYNK';
 const DESC = '기업, 공공기관, 학교, 소상공인 맞춤 AI 출강. 이론 설명 대신 당장 현업에 쓸 결과물을 수업 시간 안에 완성합니다.';
-const PDF_URL = '/shift/lectures/files/shift-instructor-intro.pdf';
+const PDF_URL = '/ai/files/shift-instructor-intro.pdf';
 const PDF_NAME = 'SYNK_SHIFT_양유호_AI강사소개서.pdf';
 
 const FORMATS = [
@@ -211,7 +212,7 @@ ${AWARDS.map(([m, t, d, org]) => `        <li><span class="aw-m">${esc(m)}</span
     </div>
   </section>`;
 
-const SEC_ASK = `<section class="sec warm" id="ask" aria-labelledby="ask-title">
+const SEC_ASK = `<section class="sec warm" id="ask" tabindex="-1" aria-labelledby="ask-title">
     <div class="sec-head">
       <p class="tag">출강 문의</p>
       <h2 id="ask-title">문의 메일을 보내 주시면<br>일정과 견적을 안내합니다</h2>
@@ -229,29 +230,31 @@ const SEC_ASK = `<section class="sec warm" id="ask" aria-labelledby="ask-title">
     <div class="ask-act"><a class="pill" id="mailBtn" href="${esc(mailHref(null))}">메일 바로 쓰기</a><button type="button" class="pill line" id="copyBtn" aria-live="polite">메일 주소 복사</button><a class="text-link" id="pdfBtn" href="${PDF_URL}" download="${PDF_NAME}">강사 소개서 PDF</a></div>
   </section>`;
 
-const SCRIPT_BODY = `(()=>{
-const C=${JSON.stringify(COURSES)};
-const F=${JSON.stringify(FORMATS.map(f => f[1]))};
-${esc.toString()}
-${mailHref.toString()}
+// 언어마다 다른 것: 과정 · 형태 자료, 메일 · 무대 함수, 선택 종류 값, 배너 글, 복사 알림. 나머지 동작은 한 벌이다.
+const scriptBody = o => `(()=>{
+const C=${JSON.stringify(o.courses)};
+const F=${JSON.stringify(o.formats)};
+${o.pre || ''}${esc.toString()}
+${o.mailHref}
 ${askHref.toString()}
-${stageHTML.toString()}
+${o.stageHTML}
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ctx=$('#mailCtx'),ctxTxt=$('#mailCtxText'),hero=$('#mailHero'),mbtn=$('#mailBtn'),askEl=$('#ask');
-const validAsk=(k,l)=>(k==='출강 과정'&&F.includes(l))||(k==='과정'&&C.some(c=>c.title===l));
-const setCtx=sel=>{const h=mailHref(sel);if(hero)hero.href=h;if(mbtn)mbtn.href=h;if(!ctx)return;if(sel){ctxTxt.textContent='선택한 '+sel.kind+': '+sel.label;ctx.hidden=false;}else{ctxTxt.textContent='';ctx.hidden=true;}};
-const qp=new URLSearchParams(location.search);
-if(validAsk(qp.get('askKind'),qp.get('askLabel')))setCtx({kind:qp.get('askKind'),label:qp.get('askLabel')});
+const validAsk=(k,l)=>(k===${o.kindFormat}&&F.includes(l))||(k===${o.kindCourse}&&C.some(c=>c.title===l));
+const setCtx=sel=>{const h=mailHref(sel);if(hero)hero.href=h;if(mbtn)mbtn.href=h;if(!ctx)return;if(sel){ctxTxt.textContent=${o.ctxText};ctx.hidden=false;}else{ctxTxt.textContent='';ctx.hidden=true;}};
+const syncFromUrl=()=>{const p=new URLSearchParams(location.search);if(validAsk(p.get('askKind'),p.get('askLabel')))setCtx({kind:p.get('askKind'),label:p.get('askLabel')});else setCtx(null);};
+syncFromUrl();
+addEventListener('popstate',syncFromUrl);
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-ask-label]');if(!a)return;
 if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
 e.preventDefault();setCtx({kind:a.dataset.askKind,label:a.dataset.askLabel});
-try{history.replaceState(null,'',a.getAttribute('href'));}catch(_){}
-if(askEl)askEl.scrollIntoView({block:'start',behavior:still?'auto':'smooth'});});
-const clr=$('#mailCtxClear');if(clr)clr.addEventListener('click',()=>{setCtx(null);try{history.replaceState(null,'',location.pathname+'#ask');}catch(_){}});
+const nextHref=a.getAttribute('href');if(nextHref&&location.search+location.hash!==nextHref){try{history.pushState(null,'',nextHref);}catch(_){}}
+if(askEl){askEl.scrollIntoView({block:'start',behavior:still?'auto':'smooth'});askEl.focus({preventScroll:true});}});
+const clr=$('#mailCtxClear');if(clr)clr.addEventListener('click',()=>{setCtx(null);if(location.search){try{history.pushState(null,'',location.pathname+'#ask');}catch(_){}}});
 const copy=$('#copyBtn');if(copy){const idle=copy.textContent;let t=0;copy.addEventListener('click',async()=>{let ok=false;
 try{await navigator.clipboard.writeText('hello@synk.im');ok=true;}catch(_){const ta=document.createElement('textarea');ta.value='hello@synk.im';ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();try{ok=document.execCommand('copy');}catch(__){}ta.remove();}
-copy.textContent=ok?'복사했습니다':'직접 복사: hello@synk.im';clearTimeout(t);t=setTimeout(()=>{copy.textContent=idle;},ok?2200:3200);});}
+copy.textContent=ok?${o.copied}:${o.copyFail};clearTimeout(t);t=setTimeout(()=>{copy.textContent=idle;},ok?2200:3200);});}
 const sec=$('#curriculum');if(!sec)return;
 const bar=$('.tour-tabs',sec),jelly=$('.jelly',bar),tabs=$$('[role=tab]',bar),rows=$$('.cur-row',sec),stage=$('#curStage',sec),panel=$('#curPanel',sec);
 let at=null,sel=(rows.find(r=>r.getAttribute('aria-pressed')==='true')||rows[0]).dataset.id;
@@ -276,6 +279,12 @@ const edge=()=>{const m=bar.scrollWidth-bar.clientWidth;bar.classList.toggle('mo
 bar.classList.add('on');place(now(),false);edge();bar.addEventListener('scroll',edge,{passive:true});
 const fit=()=>{place(now(),false);edge();};addEventListener('resize',fit);document.fonts&&document.fonts.ready.then(fit);window.ResizeObserver&&new ResizeObserver(fit).observe(tabs[tabs.length-1]);
 })();`;
+const SCRIPT_BODY = scriptBody({
+  courses: COURSES, formats: FORMATS.map(f => f[1]),
+  mailHref: mailHref.toString(), stageHTML: stageHTML.toString(),
+  kindFormat: "'출강 과정'", kindCourse: "'과정'", ctxText: "'선택한 '+sel.kind+': '+sel.label",
+  copied: "'복사했습니다'", copyFail: "'직접 복사: hello@synk.im'",
+});
 const GRAFT_SCRIPT = `<script id="shift-ai-graft-script">${SCRIPT_BODY}</script>`;
 
 const STYLE = `<style id="shift-ai-graft-style">
@@ -288,11 +297,11 @@ const STYLE = `<style id="shift-ai-graft-style">
 .cur{display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);gap:var(--g4) var(--split-gap);align-items:start}
 .cur-list{border-top:1px solid var(--hair)}
 .cur-list li[hidden]{display:none}
-.cur-row{display:grid;grid-template-columns:clamp(36px,3.6vw,52px) minmax(0,1fr) auto;align-items:baseline;gap:6px 16px;width:100%;padding:20px 16px 20px 18px;border:0;border-bottom:1px solid var(--hair);border-radius:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer;box-shadow:inset 3px 0 0 transparent;transition:background-color .25s var(--ease),box-shadow .25s var(--ease)}
+.cur-row{display:grid;grid-template-columns:clamp(44px,4.2vw,58px) minmax(0,1fr) auto;align-items:baseline;gap:6px 16px;width:100%;padding:20px 16px 20px 18px;border:0;border-bottom:1px solid var(--hair);border-radius:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer;box-shadow:inset 3px 0 0 transparent;transition:background-color .25s var(--ease),box-shadow .25s var(--ease)}
 .cur-row:hover{background:var(--mist)}
 .cur-row[aria-pressed="true"]{background:var(--mist);box-shadow:inset 3px 0 0 var(--acc)}
 .cur-row:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
-.cur-row .no{font:var(--t-cap);font-weight:800;font-variant-numeric:tabular-nums}
+.cur-row .no{font:var(--t-cap);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .cur-row b{font:var(--t-h4);letter-spacing:-.02em}
 .cur-row small{font:var(--t-cap);color:var(--cap);white-space:nowrap}
 .cur-stage{display:grid;gap:var(--g3);align-content:start;min-width:0;background:var(--mist);border-radius:var(--r-lg);padding:var(--pad-s)}
@@ -334,6 +343,7 @@ const STYLE = `<style id="shift-ai-graft-style">
 .aw-say b{font:var(--t-h4);letter-spacing:-.02em}
 .aw-say span{font:var(--t-body);color:var(--cap)}
 .aw-org{font:var(--t-cap);color:var(--cap);text-align:right}
+#ask:focus{outline:none}
 #ask .ask-arms{padding-top:0}
 .mail-ctx{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:var(--g4);padding:14px 18px 14px 22px;border-radius:var(--r-md);background:var(--paper);box-shadow:inset 3px 0 0 var(--acc);font:var(--t-body);font-weight:700}
 .mail-ctx[hidden]{display:none}
@@ -364,102 +374,846 @@ button.pill{border:0;cursor:pointer;font:600 17px/1 var(--sans)}
 @media (prefers-reduced-motion:reduce){.cur-row,.cur-more summary::after,.mail-hero{transition:none}}
 </style>`;
 
-// ───────────────────────── 읽기 ─────────────────────────
-const srcHtmlPath = path.join(SRC, 'ai', 'index.html');
-if (!fs.existsSync(srcHtmlPath)) die(`입력 파일이 없습니다: ${srcHtmlPath}`);
-let raw = fs.readFileSync(srcHtmlPath, 'utf8');
-const BOM = raw.charCodeAt(0) === 0xfeff ? '﻿' : '';
-if (BOM) raw = raw.slice(1);
-const EOL = /\r\n/.test(raw) ? '\r\n' : '\n';
-let html = raw.replace(/\r\n/g, '\n');
-const already = html.includes('id="shift-ai-graft-style"');
-
-const take = (re, where, label) => {
-  const m = re.exec(where);
-  if (!m) die(`원본에서 「${label}」 구역을 찾지 못했습니다.`);
-  return m;
+// ───────────────────── 영문판(en/ai) 카본(gemini-4-carbon-high) 확정 문구표, 글자 그대로 ─────────────────────
+// 아래 EN 은 지시서의 확정 영문 문구표 JSON 을 한 글자도 바꾸지 않고 옮긴 것이다. 문구를 고칠 때는 표부터 다시 받는다.
+const EN = {
+  "title": "AI Lectures | SYNK",
+  "description": "Tailored on-site AI lectures for companies, public institutions, schools, and small businesses. Skip theory and finish ready-to-use work deliverables in class.",
+  "hero": {
+    "eyebrow": "On-site practical AI lectures",
+    "h1Line1": "Instructors who run a company with AI",
+    "h1Line2": "teach practical skills you can use today",
+    "lead": "Instead of feature walkthroughs, participants finish ready-to-use work deliverables through hands-on practice. We run on-site sessions for companies, public institutions, schools, and small businesses starting February 2027.",
+    "ctaAsk": "Inquire about lectures",
+    "ctaTry": "Finish one task with AI in 3 min (Korean)",
+    "ctaPdf": "Instructor profile PDF (Korean)",
+    "footnote": "Single lecture, 4-hour workshop, 7-hour full day, custom 4-week institutional program",
+    "imgAlt": "An instructor presenting on a dark auditorium stage to an audience with open laptops. A 3D illustration."
+  },
+  "edgeArmsLabel": "Key strengths",
+  "edgeArms": [
+    {
+      "head": "KRW 50M, 3,000 hours",
+      "body": "After real trial and error, we kept only the methods that work on the job"
+    },
+    {
+      "head": "Even if you're new to computers",
+      "body": "Apply every step right in the room without getting stuck on your own"
+    },
+    {
+      "head": "Up to 2 weeks after class",
+      "body": "We directly answer email questions that come up as you apply it at work"
+    }
+  ],
+  "formatsHead": {
+    "tag": "Lecture formats",
+    "h2Line1": "Four lecture formats tailored",
+    "h2Line2": "to your schedule and goals",
+    "lead": "From single lectures to full-day intensives and 4-week courses, we structure each program around your on-site conditions.",
+    "targetLabel": "Audience",
+    "cta": "Inquire",
+    "ariaAskSuffix": " inquiry"
+  },
+  "formats": [
+    {
+      "no": "01",
+      "name": "Single Special Lecture",
+      "time": "90 min to 2 hr",
+      "desc": "Learn practical AI methods for immediate use through live work demos and core hands-on exercises. Sessions led directly by the author of SYNK's practical AI book are also available.",
+      "who": "Companies, public institutions, universities, faculty and staff"
+    },
+    {
+      "no": "02",
+      "name": "Hands-On Intensive Workshop",
+      "time": "4 hours",
+      "desc": "Choose one priority task from document drafting, automation, web tools, ad video, or marketing, and complete it on-site.",
+      "who": "Working teams, planners, marketers, founders, small business owners"
+    },
+    {
+      "no": "03",
+      "name": "One-Day Master Course",
+      "time": "1 day (7 hours)",
+      "desc": "Cover practical document design in the morning, then complete task automation and web tool building in the afternoon, all in one day.",
+      "who": "Office staff, civil servants, team leads, non-developers, founders"
+    },
+    {
+      "no": "04",
+      "name": "Custom Institutional & 4-Week Course",
+      "time": "2 sessions to 4 weeks",
+      "desc": "From regular school classes and public-sector training to 4-week corporate cohorts, we design the curriculum around your goals and skill level.",
+      "who": "Middle and high school students, parents, faculty and staff, civil servants, corporate teams"
+    }
+  ],
+  "curriculumHead": {
+    "tag": "Curriculum",
+    "h2Line1": "Seven core courses tailored",
+    "h2Line2": "to your audience and role",
+    "lead": "Hands-on exercises are adjusted to match participants' skill levels and actual day-to-day work.",
+    "tablistLabel": "Audience",
+    "audiences": [
+      [
+        "All",
+        ""
+      ],
+      [
+        "Companies",
+        "company"
+      ],
+      [
+        "Public sector",
+        "public"
+      ],
+      [
+        "Schools",
+        "school"
+      ],
+      [
+        "Small business",
+        "shop"
+      ]
+    ],
+    "ui": {
+      "specWho": "Audience",
+      "specTime": "Duration",
+      "specCap": "Recommended size",
+      "outTitle": "Hands-on deliverables",
+      "moreSummary": "Detailed agenda and preparation",
+      "prepLabel": "Preparation",
+      "courseCta": "Inquire about this course",
+      "minUnit": "min"
+    }
+  },
+  "teachers": {
+    "tag": "Instructors",
+    "h2Line1": "We build and run our own services",
+    "h2Line2": "and teach only proven methods",
+    "lead": "From web services and an AI video studio to Korean-language education channels, we run daily operations across the company directly with AI.",
+    "yuho": {
+      "role": "AI automation, solo business & practical vibe coding",
+      "name": "Yuho Yang",
+      "alt": "Yuho Yang. A 3D illustration.",
+      "topicsLabel": "Topics",
+      "topics": "AI work automation, solo business operations, building tools with vibe coding, AI ad video, school career lectures",
+      "opsLabel": "Operations",
+      "ops": "CEO of SYNK, directly running 60+ automated daily tasks, in-house web services, and an AI ad studio",
+      "talksLabel": "Past lectures",
+      "talks": "Incheon Foreign Language High School, Bundang Daejin High School, Suseong High School, Korea Childcare Center, and others",
+      "channelsLabel": "Channels",
+      "igLabel": "Instagram (@synk.mn)",
+      "fbLabel": "Facebook (SYNK)",
+      "profileLink": "View full company profile"
+    },
+    "jaeheon": {
+      "role": "Practical AI instructor",
+      "name": "Jaeheon Kim",
+      "alt": "Jaeheon Kim. A 3D illustration.",
+      "introLabel": "About",
+      "intro": "Runs real day-to-day operations through AI automation and shares practical on-the-job implementation on his channel",
+      "channelsLabel": "Channels",
+      "fbLabel": "Facebook (Korea with Zeo)"
+    }
+  },
+  "awards": {
+    "title": "Recent awards and official selections by SYNK instructors",
+    "yearLabel": "As of 2026",
+    "items": [
+      {
+        "month": "Dec",
+        "title": "Seoul Yongsan AI Smart City Award Winner",
+        "desc": "Excellence Award, Yongsan International Business District Idea Contest, \"The First 100 Days Together\"",
+        "org": "Seoul Metropolitan Government"
+      },
+      {
+        "month": "Nov",
+        "title": "Seoullo Media Canvas Official Exhibition",
+        "desc": "Short Animation Open Call Winner, \"What the Bridge Remembers,\" public media screening",
+        "org": "Seoul Metropolitan Government"
+      },
+      {
+        "month": "Nov",
+        "title": "Uiwang Startup Idea Competition Finalist",
+        "desc": "Advanced to the Youth e-Room final round",
+        "org": "Uiwang City"
+      },
+      {
+        "month": "Oct",
+        "title": "MSS Startup for All Official Selection",
+        "desc": "Round 1, AI Korean-language education track",
+        "org": "Ministry of SMEs and Startups"
+      },
+      {
+        "month": "Sep",
+        "title": "Social Venture Prep School, Cohort 14 Selection",
+        "desc": "Startup incubation program",
+        "org": "U1 Univ. Chungnam Anchor Center"
+      }
+    ]
+  },
+  "ask": {
+    "tag": "Lecture inquiry",
+    "h2Line1": "Send us an inquiry email",
+    "h2Line2": "and we will share dates and a quote",
+    "lead": "We tailor every program to your audience and on-site schedule across companies, public institutions, schools, and small businesses.",
+    "scopeAria": "Lecture scope",
+    "scope": [
+      {
+        "k": "Who can inquire",
+        "v": "Companies, public institutions, schools, small businesses"
+      },
+      {
+        "k": "Available durations",
+        "v": "90 min to 2 hr lecture, 4 hr workshop, 7 hr full day, 2 sessions to 4 weeks custom"
+      },
+      {
+        "k": "Schedule & quote",
+        "v": "Available from February 2027, custom quote"
+      }
+    ],
+    "clearBtn": "Clear selection",
+    "guide": "Share your audience, preferred duration, estimated group size, and target dates for a quick reply.",
+    "privacyLead": "Please exclude any personal information of students or employees.",
+    "privacyLink": "Privacy notice for inquiries",
+    "btnSend": "Write an email",
+    "btnCopy": "Copy email address",
+    "copiedText": "Copied",
+    "copyFailText": "Copy manually: hello@synk.im",
+    "btnPdf": "Instructor profile PDF (Korean)",
+    "mailSubjectBase": "AI Lecture Inquiry",
+    "mailSubjectPrefix": "AI Lecture Inquiry: ",
+    "mailBodyLines": [
+      "Audience:",
+      "Preferred duration:",
+      "Estimated group size:",
+      "Preferred date:"
+    ],
+    "mailKindFormat": "format",
+    "mailKindCourse": "course",
+    "selectedFormatPrefix": "Selected format: ",
+    "selectedCoursePrefix": "Selected course: "
+  },
+  "courses": [
+    {
+      "id": "talk",
+      "no": "01",
+      "cat": "AI Lecture",
+      "aud": [
+        "company",
+        "public"
+      ],
+      "title": "Practical AI at Work for Non-Developers",
+      "worry": "When you've tried AI, but your actual work time hasn't dropped",
+      "who": "All staff at companies and institutions",
+      "time": "2 hours",
+      "cap": "Up to 30 people",
+      "out": [
+        "One finished task of your own: email, meeting minutes, or document summary",
+        "Prompt templates ready for immediate use at work"
+      ],
+      "steps": [
+        [
+          15,
+          "Live demo of handling real office tasks with AI"
+        ],
+        [
+          20,
+          "Testing the same task across AI tools to compare their strengths"
+        ],
+        [
+          45,
+          "Reviewing security rules, then running and refining one task of your own"
+        ],
+        [
+          20,
+          "Fact-checking practice to catch wrong numbers and false information"
+        ],
+        [
+          20,
+          "Organizing tasks to apply immediately at work, followed by Q&A"
+        ]
+      ],
+      "prep": "One free AI account and a laptop or smartphone. Groups of 31 or more focus primarily on instructor demonstrations."
+    },
+    {
+      "id": "report",
+      "no": "02",
+      "cat": "Document Lab",
+      "aud": [
+        "company",
+        "public"
+      ],
+      "title": "AI Documents and Reports",
+      "worry": "When drafting reports and official correspondence takes too long every time",
+      "who": "Office staff and public officials who write reports, official correspondence, and work emails every week",
+      "time": "2-4 hours",
+      "cap": "Up to 20 people",
+      "out": [
+        "A 1-page report draft formatted to your organization's template",
+        "Ready-to-use prompt templates for each document type",
+        "A document review checklist to catch numerical and factual errors"
+      ],
+      "steps": [
+        [
+          15,
+          "Comparing report phrasing and structure before and after editing"
+        ],
+        [
+          25,
+          "Building a report outline and structure from notes and meeting minutes"
+        ],
+        [
+          35,
+          "Completing a draft matched to your organization's template and tone"
+        ],
+        [
+          25,
+          "Cross-checking numbers, dates, and proper nouns against source materials"
+        ],
+        [
+          20,
+          "Converting the finished report into a short summary and an email to share it"
+        ]
+      ],
+      "prep": "One free AI account and a blank report template. Practice runs safely on instructor-prepared sample materials instead of internal data."
+    },
+    {
+      "id": "automation",
+      "no": "03",
+      "cat": "Automation Workshop",
+      "aud": [
+        "company",
+        "shop"
+      ],
+      "title": "Intro to AI Work Automation",
+      "worry": "When you want to cut routine tasks that repeat the same way every week",
+      "who": "Staff and team leads with heavy repetitive work, solo founders, and small business owners",
+      "time": "4 hours",
+      "cap": "Up to 12 people",
+      "out": [
+        "A dedicated prompt for a task you repeat every week",
+        "A work automation blueprint designed to run on a schedule",
+        "Error stop criteria and a review manual for the task owner"
+      ],
+      "steps": [
+        [
+          35,
+          "Reviewing real automation cases and choosing one recurring task of your own"
+        ],
+        [
+          45,
+          "Running the task manually with AI first, then locking in the output format"
+        ],
+        [
+          45,
+          "Defining automation rules, stop conditions, and prohibited actions"
+        ],
+        [
+          35,
+          "Connecting a recurring run schedule or repeat reminders"
+        ],
+        [
+          45,
+          "Testing stop behavior with faulty data and writing the operating manual"
+        ],
+        [
+          15,
+          "Sharing finished automation flows and planning how to apply them at work"
+        ]
+      ],
+      "prep": "One free AI account and a list of tasks you repeat every week. Recommended for participants with basic AI experience."
+    },
+    {
+      "id": "maker",
+      "no": "04",
+      "cat": "Vibe Coding",
+      "aud": [
+        "company",
+        "shop"
+      ],
+      "title": "Build Your Own Tools Without Coding",
+      "worry": "When you need a custom work tool right away, without a developer",
+      "who": "Office staff, planners, solo founders, and small business owners with no coding experience",
+      "time": "4 hours",
+      "cap": "Up to 12 people",
+      "out": [
+        "One practical web tool ready to open via a shareable link or HTML file",
+        "A prompt guide for fixing errors and adding features",
+        "A design prompt for building new tools on your own"
+      ],
+      "steps": [
+        [
+          20,
+          "Comparing outputs from brief requests versus detailed feature descriptions"
+        ],
+        [
+          35,
+          "Defining your tool's core features and a checklist to verify it works"
+        ],
+        [
+          25,
+          "Building a first working version in the browser with nothing to install"
+        ],
+        [
+          60,
+          "Three rounds of fixing runtime errors and making the tool easier to use"
+        ],
+        [
+          10,
+          "Creating a shareable link and saving the HTML file"
+        ],
+        [
+          50,
+          "Testing each other's tools and fixing sticking points on the spot"
+        ],
+        [
+          20,
+          "Organizing your design prompt and ways to apply it to other tasks"
+        ]
+      ],
+      "prep": "A laptop and one free AI account. You build a single-screen tool for immediate use, without login or payment integration."
+    },
+    {
+      "id": "video",
+      "no": "05",
+      "cat": "Video Workshop",
+      "aud": [
+        "shop"
+      ],
+      "title": "AI Brand Video Ad Production",
+      "worry": "When AI videos look too awkward to use in real promotions",
+      "who": "Ages 18+: small business owners, solo marketers, aspiring founders, and beginners",
+      "time": "4 hours",
+      "cap": "6-8 participants",
+      "out": [
+        "One 15-second vertical brand video ad (4 shots)",
+        "Pre-publish video quality checklist"
+      ],
+      "steps": [
+        [
+          null,
+          "Plan 4 shots for a 15-second vertical ad highlighting your brand's appeal"
+        ],
+        [
+          null,
+          "Create 4 shots matched in color and mood using web image tools"
+        ],
+        [
+          null,
+          "Add natural motion to each scene using web video tools"
+        ],
+        [
+          null,
+          "Join the shots and place captions to complete your 15-second vertical ad"
+        ],
+        [
+          null,
+          "Review together, then remake the single most awkward shot to fix it"
+        ]
+      ],
+      "prep": "Prepare free web image and video tool accounts plus materials for the product you want to promote. We follow copyright rules and disclosure standards for virtual AI presenters."
+    },
+    {
+      "id": "promo",
+      "no": "06",
+      "cat": "Small Business Hands-On",
+      "aud": [
+        "shop",
+        "public"
+      ],
+      "title": "Small Business AI Marketing Content",
+      "worry": "When writing store promos and replying to customer reviews alone gets overwhelming",
+      "who": "Small business owners, solo operators, local governments, and small business support agencies",
+      "time": "2 hours",
+      "cap": "Up to 20 participants",
+      "out": [
+        "Store and brand profile copy for search portals",
+        "3 ready-to-post social media promo posts",
+        "1 promotional image built from your product photo",
+        "Situation-based review reply templates and prompt set"
+      ],
+      "steps": [
+        [
+          20,
+          "Summarize your store's core strength in one sentence and review existing copy"
+        ],
+        [
+          10,
+          "Review AI disclosure standards and customer privacy protection rules"
+        ],
+        [
+          25,
+          "Draft your search portal store profile and polish it into a natural tone"
+        ],
+        [
+          15,
+          "Write 3 social media promo posts based on your completed profile"
+        ],
+        [
+          20,
+          "Edit product photos and check that results do not exaggerate the actual item"
+        ],
+        [
+          12,
+          "Create tailored reply templates for positive and critical reviews"
+        ],
+        [
+          8,
+          "Save your custom prompts and set next week's promo posting schedule"
+        ]
+      ],
+      "prep": "Bring a smartphone, 5 product photos, and your signature menu and price list. Also offered as a training program for local governments and small business support agencies."
+    },
+    {
+      "id": "literacy",
+      "no": "07",
+      "cat": "Schools & Institutions",
+      "aud": [
+        "school",
+        "public"
+      ],
+      "title": "AI Literacy and Career Paths",
+      "worry": "When you need student career guidance or safe AI use standards for your institution",
+      "who": "Middle and high school students, parents, school faculty and staff, and all staff at public institutions",
+      "time": "2 sessions / 2 hours",
+      "cap": "One class or full auditorium",
+      "out": [
+        "School track: Individual career planning worksheet for the AI era",
+        "Institution track: Workplace AI security rules and fact-checking standards"
+      ],
+      "steps": [
+        [
+          null,
+          "Analyze real cases where AI gives plausible but incorrect answers"
+        ],
+        [
+          null,
+          "Apply 3-step fact-checking: identify sources, check originals, and cross-verify"
+        ],
+        [
+          null,
+          "Clarify rules for personal data protection, copyright, and AI output disclosure"
+        ],
+        [
+          null,
+          "Complete the student career planning worksheet or institutional security standards"
+        ]
+      ],
+      "prep": "Runs via instructor demonstrations and worksheets, with no individual accounts required. Auditorium lectures for the entire student body or all staff are also available."
+    },
+    {
+      "id": "pilot",
+      "no": "Pilot",
+      "cat": "School Pilot Class",
+      "aud": [
+        "school"
+      ],
+      "title": "Middle & High School AI Creative Workshop",
+      "worry": "When you need a hands-on class where students plan and finish their own creative work",
+      "who": "Middle and high school students (school-level pilot program)",
+      "time": "4 class periods",
+      "cap": "Classroom group",
+      "out": [
+        "3 progressive creative pieces built by making questions more specific"
+      ],
+      "steps": [
+        [
+          null,
+          "Choose a topic and create a first piece with an initial question"
+        ],
+        [
+          null,
+          "Address weak points in the first result to create a second piece"
+        ],
+        [
+          null,
+          "Refine mood and composition for the final piece, then compare and present"
+        ]
+      ],
+      "prep": "Run as a small-scale pilot class using school-managed accounts or free accounts that meet age requirements."
+    }
+  ]
 };
 
-// ───────────────────────── head ─────────────────────────
-html = html.replace(/<style id="shift-ai-graft-style">[\s\S]*?<\/style>\n?/g, '');
-const cssLink = take(/<link rel="stylesheet" href="\/assets\/v11\/detail\.css[^"]*">/, html, 'detail.css 링크');
-html = html.slice(0, cssLink.index + cssLink[0].length) + '\n' + STYLE + html.slice(cssLink.index + cssLink[0].length);
-take(/<title>[^<]*<\/title>/, html, 'title');
-html = html.replace(/<title>[^<]*<\/title>/, `<title>${TITLE}</title>`);
-take(/<meta name="description" content="[^"]*">/, html, 'meta description');
-html = html.replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(DESC)}">`);
-// 공유 미리보기도 같은 문구로 맞춘다(옛 문구에 줄표, 가운뎃점이 있음)
-html = html.replace(/(<meta property="og:title" content=")[^"]*(">)/, `$1${TITLE}$2`);
-html = html.replace(/(<meta property="og:description" content=")[^"]*(">)/, `$1${esc(DESC)}$2`);
+const EN_PDF_NAME = 'SYNK_SHIFT_Yuho_Yang_AI_Instructor_Profile_KR.pdf';
+const EN_TRY_URL = '/shift/ai-one-task/';
+const EN_FOUNDER_URL = '/en/founder/';
+const U = EN.curriculumHead.ui;
+// 브라우저 스크립트에도 같은 이름(A)으로 심는 문의 문구 묶음
+const A = Object.fromEntries(['mailSubjectBase', 'mailSubjectPrefix', 'mailBodyLines', 'selectedFormatPrefix', 'selectedCoursePrefix'].map(k => [k, EN.ask[k]]));
 
-// ───────────────────────── article ─────────────────────────
-const artOpen = take(/<article id="ai"[^>]*>/, html, 'article#ai');
-const artStart = artOpen.index + artOpen[0].length;
-const artEnd = html.indexOf('</article>', artStart);
-if (artEnd < 0) die('</article> 를 찾지 못했습니다.');
-const art = html.slice(artStart, artEnd);
+// 영문판 브라우저 공유 함수(이름은 브라우저에서 mailHref, stageHTML 로 붙는다)
+function mailHrefEn(sel) {
+  const base = A.mailBodyLines.join('\r\n') + '\r\n';
+  const subject = sel ? A.mailSubjectPrefix + sel.label : A.mailSubjectBase;
+  const body = sel ? (sel.kind === 'format' ? A.selectedFormatPrefix : A.selectedCoursePrefix) + sel.label + '\r\n\r\n' + base : base;
+  return 'mailto:hello@synk.im?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+}
+function stageHTMLEn(c) {
+  const hasMin = c.steps.some(s => s[0] != null);
+  return '<p class="cur-meta"><span class="cur-no">' + esc(c.no) + '</span><span>' + esc(c.cat) + '</span></p>'
+    + '<h3 id="curStageTitle">' + esc(c.title) + '</h3>'
+    + '<p class="cur-worry">' + esc(c.worry) + '</p>'
+    + '<dl class="cur-spec">'
+    + '<div><dt>' + esc(U.specWho) + '</dt><dd>' + esc(c.who) + '</dd></div>'
+    + '<div><dt>' + esc(U.specTime) + '</dt><dd>' + esc(c.time) + '</dd></div>'
+    + '<div><dt>' + esc(U.specCap) + '</dt><dd>' + esc(c.cap) + '</dd></div>'
+    + '</dl>'
+    + '<div class="cur-out"><h4>' + esc(U.outTitle) + '</h4><ul>' + c.out.map(o => '<li>' + esc(o) + '</li>').join('') + '</ul></div>'
+    + '<details class="cur-more"><summary>' + esc(U.moreSummary) + '</summary>'
+    + '<ol class="cur-steps' + (hasMin ? '' : ' no-min') + '">'
+    + c.steps.map(s => '<li><span>' + esc(s[1]) + '</span>' + (s[0] != null ? '<span class="cur-min">' + s[0] + ' ' + esc(U.minUnit) + '</span>' : '') + '</li>').join('')
+    + '</ol>'
+    + '<p class="cur-prep"><b>' + esc(U.prepLabel) + '</b><span>' + esc(c.prep) + '</span></p>'
+    + '</details>'
+    + '<a class="text-link cur-go" href="' + esc(askHref('course', c.title)) + '" data-ask-kind="course" data-ask-label="' + esc(c.title) + '">' + esc(U.courseCta) + ' <span class="arr" aria-hidden="true">→</span></a>';
+}
 
-take(/<header class="hero dark"[\s\S]*?<\/header>/, art, '첫 화면(.hero.dark)');
-let edge = take(/<section class="edge"[\s\S]*?<\/section>/, art, '증거(.edge)')[0];
-if (!/<li class="e first">/.test(edge) || !/id="live-now"/.test(edge)) die('.edge 안의 라이브 시계(li.e.first)를 찾지 못했습니다.');
-edge = edge.replace(
-  /<ul class="arms" aria-label="핵심 세 가지">[\s\S]*?<\/ul>/,
-  `<ul class="arms" aria-label="핵심 세 가지">
+const EN_ARMS = `<ul class="arms" aria-label="${esc(EN.edgeArmsLabel)}">
+${EN.edgeArms.map(a => `      <li><b>${esc(a.head)}</b><span>${esc(a.body)}</span></li>`).join('\n')}
+    </ul>`;
+
+const EN_HERO = `<header class="hero dark" data-tone="dark">
+    <img class="hero-bg" src="/assets/v11/hall-front.webp" style="object-position:66% 28%" alt="${esc(EN.hero.imgAlt)}">
+    <div class="hero-say">
+      <span class="hero-n">${esc(EN.hero.eyebrow)}</span>
+      <h1>${esc(EN.hero.h1Line1)}<br>${esc(EN.hero.h1Line2)}</h1>
+      <p class="hero-lead">${esc(EN.hero.lead)}</p>
+      <div class="hero-go"><a class="pill light" href="#ask">${esc(EN.hero.ctaAsk)} ${ARR}</a><a class="text-link" href="${EN_TRY_URL}">${esc(EN.hero.ctaTry)} ${ARR}</a><a class="text-link" href="${PDF_URL}" download="${EN_PDF_NAME}">${esc(EN.hero.ctaPdf)} <span class="arr" aria-hidden="true">↓</span></a><span>${esc(EN.hero.footnote)}</span></div>
+    </div>
+  </header>`;
+
+const EN_SEC_FORMATS = `<section class="sec warm" id="formats" aria-labelledby="formats-title">
+    <div class="sec-head">
+      <p class="tag">${esc(EN.formatsHead.tag)}</p>
+      <h2 id="formats-title">${esc(EN.formatsHead.h2Line1)}<br>${esc(EN.formatsHead.h2Line2)}</h2>
+      <p>${esc(EN.formatsHead.lead)}</p>
+    </div>
+    <ol class="lines fmt">
+${EN.formats.map(f => `      <li><span class="no">${esc(f.no)}</span><h3>${esc(f.name)}<small>${esc(f.time)}</small></h3><div class="fmt-say"><p>${esc(f.desc)}</p><dl class="fmt-who"><dt>${esc(EN.formatsHead.targetLabel)}</dt><dd>${esc(f.who)}</dd></dl><a class="text-link fmt-go" href="${esc(askHref('format', f.name))}" data-ask-kind="format" data-ask-label="${esc(f.name)}" aria-label="${esc(EN.formatsHead.cta + ': ' + f.name)}">${esc(EN.formatsHead.cta)} ${ARR}</a></div></li>`).join('\n')}
+    </ol>
+  </section>`;
+
+const EN_SEC_CURRICULUM = `<section class="sec" id="curriculum" aria-labelledby="curriculum-title">
+    <div class="sec-head">
+      <p class="tag">${esc(EN.curriculumHead.tag)}</p>
+      <h2 id="curriculum-title">${esc(EN.curriculumHead.h2Line1)}<br>${esc(EN.curriculumHead.h2Line2)}</h2>
+      <p>${esc(EN.curriculumHead.lead)}</p>
+    </div>
+    <div class="tour-tabs cur-tabs" role="tablist" aria-label="${esc(EN.curriculumHead.tablistLabel)}"><span class="jelly" aria-hidden="true"></span>${EN.curriculumHead.audiences.map(([label, aud], i) => `<button type="button" role="tab" id="cur-t-${aud || 'all'}" data-aud="${aud}" aria-controls="curPanel" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ''}>${esc(label)}</button>`).join('')}</div>
+    <div class="cur" id="curPanel" role="tabpanel" aria-labelledby="cur-t-all">
+      <ol class="cur-list" id="curList">
+${EN.courses.map((c, i) => `        <li><button type="button" class="cur-row" data-id="${c.id}" aria-pressed="${i === 0}" aria-controls="curStage"><span class="no">${esc(c.no)}</span><b>${esc(c.title)}</b><small>${esc(c.time)}</small></button></li>`).join('\n')}
+      </ol>
+      <div class="cur-stage" id="curStage" aria-live="polite">${stageHTMLEn(EN.courses[0])}</div>
+    </div>
+  </section>`;
+
+const ENY = EN.teachers.yuho, ENJ = EN.teachers.jaeheon;
+const EN_SEC_TEACHERS = `<section class="sec" id="teachers" aria-labelledby="teachers-title">
+    <div class="sec-head">
+      <p class="tag">${esc(EN.teachers.tag)}</p>
+      <h2 id="teachers-title">${esc(EN.teachers.h2Line1)}<br>${esc(EN.teachers.h2Line2)}</h2>
+      <p>${esc(EN.teachers.lead)}</p>
+    </div>
+    <div class="teachers">
+    <div class="teacher">
+      <div class="teacher-pic"><img src="/assets/v11/d/t-yuho.webp" alt="${esc(ENY.alt)}" loading="lazy"></div>
+      <div class="teacher-say">
+        <h3><small>${esc(ENY.role)}</small>${esc(ENY.name)}</h3>
+        <dl class="cv">
+          <dt>${esc(ENY.topicsLabel)}</dt><dd>${esc(ENY.topics)}</dd>
+          <dt>${esc(ENY.opsLabel)}</dt><dd>${esc(ENY.ops)}</dd>
+          <dt>${esc(ENY.talksLabel)}</dt><dd data-qa="talk-history">${esc(ENY.talks)}</dd>
+          <dt>${esc(ENY.channelsLabel)}</dt><dd><a href="https://www.instagram.com/synk.mn/" target="_blank" rel="noopener">${esc(ENY.igLabel)}</a><br><a href="https://www.facebook.com/synkworld" target="_blank" rel="noopener">${esc(ENY.fbLabel)}</a></dd>
+        </dl>
+        <a class="text-link" href="${EN_FOUNDER_URL}">${esc(ENY.profileLink)} ${ARR}</a>
+      </div>
+    </div>
+    <div class="teacher">
+      <div class="teacher-pic"><img src="/assets/v11/d/t-jaeheon.webp" alt="${esc(ENJ.alt)}" loading="lazy"></div>
+      <div class="teacher-say">
+        <h3><small>${esc(ENJ.role)}</small>${esc(ENJ.name)}</h3>
+        <dl class="cv">
+          <dt>${esc(ENJ.introLabel)}</dt><dd>${esc(ENJ.intro)}</dd>
+          <dt>${esc(ENJ.channelsLabel)}</dt><dd><a href="https://www.facebook.com/profile.php?id=61596436391833" target="_blank" rel="noopener">${esc(ENJ.fbLabel)}</a></dd>
+        </dl>
+      </div>
+    </div>
+    </div>
+    <div class="awards" aria-labelledby="awards-title">
+      <div class="awards-head"><h3 id="awards-title">${esc(EN.awards.title)}</h3><span>${esc(EN.awards.yearLabel)}</span></div>
+      <ol class="awards-list">
+${EN.awards.items.map(a => `        <li><span class="aw-m">${esc(a.month)}</span><span class="aw-say"><b>${esc(a.title)}</b><span>${esc(a.desc)}</span></span><span class="aw-org">${esc(a.org)}</span></li>`).join('\n')}
+      </ol>
+    </div>
+  </section>`;
+
+const EN_SEC_ASK = `<section class="sec warm" id="ask" tabindex="-1" aria-labelledby="ask-title">
+    <div class="sec-head">
+      <p class="tag">${esc(EN.ask.tag)}</p>
+      <h2 id="ask-title">${esc(EN.ask.h2Line1)}<br>${esc(EN.ask.h2Line2)}</h2>
+      <p>${esc(EN.ask.lead)}</p>
+    </div>
+    <ul class="arms ask-arms" aria-label="${esc(EN.ask.scopeAria)}">
+${EN.ask.scope.map(s => `      <li><b>${esc(s.k)}</b><span>${esc(s.v)}</span></li>`).join('\n')}
+    </ul>
+    <p class="mail-ctx" id="mailCtx" hidden><span id="mailCtxText"></span><button type="button" id="mailCtxClear">${esc(EN.ask.clearBtn)}</button></p>
+    <a class="mail-hero" id="mailHero" data-qa="inq-mail" href="${esc(mailHrefEn(null))}">hello@synk.im <span aria-hidden="true">↗</span></a>
+    <p class="mail-guide">${esc(EN.ask.guide)}</p>
+    <p class="mail-privacy">${esc(EN.ask.privacyLead)} <a href="https://synk.im/privacy/#website-questions">${esc(EN.ask.privacyLink)}</a></p>
+    <div class="ask-act"><a class="pill" id="mailBtn" href="${esc(mailHrefEn(null))}">${esc(EN.ask.btnSend)}</a><button type="button" class="pill line" id="copyBtn" aria-live="polite">${esc(EN.ask.btnCopy)}</button><a class="text-link" id="pdfBtn" href="${PDF_URL}" download="${EN_PDF_NAME}">${esc(EN.ask.btnPdf)}</a></div>
+  </section>`;
+
+const EN_SCRIPT_BODY = scriptBody({
+  courses: EN.courses, formats: EN.formats.map(f => f.name),
+  pre: `const U=${JSON.stringify(U)};\nconst A=${JSON.stringify(A)};\n`,
+  mailHref: `const mailHref=${mailHrefEn.toString()};`, stageHTML: `const stageHTML=${stageHTMLEn.toString()};`,
+  kindFormat: "'format'", kindCourse: "'course'",
+  ctxText: "(sel.kind==='format'?A.selectedFormatPrefix:A.selectedCoursePrefix)+sel.label",
+  copied: JSON.stringify(EN.ask.copiedText), copyFail: JSON.stringify(EN.ask.copyFailText),
+});
+const EN_GRAFT_SCRIPT = `<script id="shift-ai-graft-script">${EN_SCRIPT_BODY}</script>`;
+
+// ───────────────────────── 접붙이기(한·영 공통) ─────────────────────────
+const stripCode = h => h.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, m => m.replace(/>[\s\S]*</, '><'));
+const BRANDS = /\b(ChatGPT|GPT-?\d*|OpenAI|Claude|Anthropic|Gemini|Bard|Midjourney|Copilot|Perplexity|Sora|Runway|Kling|Veo|Suno|Grok|Codex|Cursor|Gamma|Lovable|Replit|Pika|Luma|Higgsfield|Firefly|DALL-?E|Genspark|Notion AI|Wrtn)\b|챗GPT|챗지피티|클로드|제미나이|미드저니|코파일럿|퍼플렉시티|런웨이|그록|뤼튼/;
+
+/** 한 언어판을 읽어 접붙인다. 문제가 있으면 [언어] 를 붙여 중단한다. 돌려줌: { html, BOM, EOL, already, input } */
+function graft(P) {
+  const stop = msg => die(`[${P.lang}] ${msg}`);
+  const srcHtmlPath = path.join(SRC, ...P.rel);
+  if (!fs.existsSync(srcHtmlPath)) stop(`입력 파일이 없습니다: ${srcHtmlPath}`);
+  let raw = fs.readFileSync(srcHtmlPath, 'utf8');
+  const BOM = raw.charCodeAt(0) === 0xfeff ? '﻿' : '';
+  if (BOM) raw = raw.slice(1);
+  const EOL = /\r\n/.test(raw) ? '\r\n' : '\n';
+  let html = raw.replace(/\r\n/g, '\n');
+  const already = html.includes('id="shift-ai-graft-style"');
+  const take = (re, where, label) => {
+    const m = re.exec(where);
+    if (!m) stop(`원본에서 「${label}」 구역을 찾지 못했습니다.`);
+    return m;
+  };
+  // 원본 바이트를 그대로 지켜야 하는 바깥 구역(있으면)
+  const keepOuter = [/<nav class="nav"[\s\S]*?<\/nav>/, /<footer class="foot">[\s\S]*?<\/footer>/].map(re => (re.exec(html) || [])[0]).filter(Boolean);
+
+  // ── head
+  html = html.replace(/<style id="shift-ai-graft-style">[\s\S]*?<\/style>\n?/g, '');
+  const cssLink = P.cssAnchors.map(re => re.exec(html)).find(Boolean);
+  if (!cssLink) stop('스타일 기준 링크(en-fix.css 또는 detail.css)를 찾지 못했습니다.');
+  html = html.slice(0, cssLink.index + cssLink[0].length) + '\n' + STYLE + html.slice(cssLink.index + cssLink[0].length);
+  take(/<title>[^<]*<\/title>/, html, 'title');
+  html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(P.title)}</title>`);
+  take(/<meta name="description" content="[^"]*">/, html, 'meta description');
+  html = html.replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(P.desc)}">`);
+  // 공유 미리보기도 같은 문구로 맞춘다(옛 문구에 줄표, 가운뎃점이 있음)
+  if (P.strictOg) { take(/<meta property="og:title" content="[^"]*">/, html, 'og:title'); take(/<meta property="og:description" content="[^"]*">/, html, 'og:description'); }
+  html = html.replace(/(<meta property="og:title" content=")[^"]*(">)/, `$1${esc(P.title)}$2`);
+  html = html.replace(/(<meta property="og:description" content=")[^"]*(">)/, `$1${esc(P.desc)}$2`);
+
+  // ── article
+  const artOpen = take(/<article id="ai"[^>]*>/, html, 'article#ai');
+  const artStart = artOpen.index + artOpen[0].length;
+  const artEnd = html.indexOf('</article>', artStart);
+  if (artEnd < 0) stop('</article> 를 찾지 못했습니다.');
+  const art = html.slice(artStart, artEnd);
+
+  take(/<header class="hero dark"[\s\S]*?<\/header>/, art, '첫 화면(.hero.dark)');
+  let edge = take(/<section class="edge"[\s\S]*?<\/section>/, art, '증거(.edge)')[0];
+  const clockLi = /<li class="e first">[\s\S]*?id="live-now"[\s\S]*?<\/li>/.exec(edge);
+  if (!clockLi) stop('.edge 안의 라이브 시계(li.e.first)를 찾지 못했습니다.');
+  if (P.strictArms && !P.armsRe.test(edge)) stop('.edge 안의 <ul class="arms"> 를 찾지 못했습니다.');
+  edge = edge.replace(P.armsRe, P.arms);
+  if (!edge.includes(clockLi[0])) stop('.edge 라이브 시계 구조가 바뀌었습니다.');
+  const solioM = take(/<section class="sec app-sec" id="solio"[\s\S]*?<\/section>/, art, '솔리오(#solio)');
+  const afterSolio = art.slice(solioM.index + solioM[0].length);
+  const solioScriptM = /^\s*<script>\(\(\)=>\{const s=document\.getElementById\('solio'\)[\s\S]*?<\/script>/.exec(afterSolio);
+  if (!solioScriptM) stop('#solio 바로 뒤의 젤리 탭 <script> 를 찾지 못했습니다.');
+  const solio = solioM[0] + solioScriptM[0]; // 사이 공백까지 한 글자도 바꾸지 않는다
+  const next = take(P.nextRe, art, '다음(a.next)')[0];
+
+  const newArt = '\n  ' + [P.hero, edge, P.formats, P.curriculum, P.teachers, solio, P.ask + '\n' + P.script, next].join('\n\n  ') + '\n';
+  html = html.slice(0, artStart) + newArt + html.slice(artEnd);
+
+  // ── 하단 메인 스크립트: 시계 구분자(와 언어별 고정 문구)만
+  const clockRe = /\$\{(prev|next)\[0\]\} · \$\{\1\[1\]\}/g;
+  const clockDone = /\$\{(prev|next)\[0\]\}, \$\{\1\[1\]\}/g;
+  const nClock = (html.match(clockRe) || []).length;
+  if (nClock === 0 && (html.match(clockDone) || []).length !== 2) stop('라이브 시계 구분자를 찾지 못했습니다.');
+  html = html.replace(clockRe, (_, k) => `\${${k}[0]}, \${${k}[1]}`);
+  for (const [from, to] of P.scriptFixes || []) {
+    if (!html.includes(from) && !html.includes(to)) stop(`하단 스크립트에서 「${from}」 를 찾지 못했습니다.`);
+    html = html.split(from).join(to);
+  }
+
+  // ── 자체 검증
+  const problems = [];
+  {
+    const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+    const body = stripCode(html), stack = [];
+    const re = /<(\/?)([a-zA-Z][\w-]*)\b(?:[^>"']|"[^"]*"|'[^']*')*?(\/?)>/g;
+    let m;
+    while ((m = re.exec(body))) {
+      const [, close, tagRaw, self] = m, tag = tagRaw.toLowerCase();
+      if (VOID.has(tag) || self) continue;
+      if (!close) { stack.push(tag); continue; }
+      const top = stack.pop();
+      if (top !== tag) { problems.push(`태그 짝 어긋남: </${tag}> 앞에 <${top}> (위치 ${m.index})`); break; }
+    }
+    if (stack.length && !problems.length) problems.push(`닫히지 않은 태그: ${stack.join(' > ')}`);
+    const ids = [...body.matchAll(/\sid="([^"]+)"/g)].map(x => x[1]);
+    const dup = [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))];
+    if (dup.length) problems.push(`중복 id: ${dup.join(', ')}`);
+  }
+  for (const w of P.banned) if (html.includes(w)) problems.push(`금지어: ${w}`);
+  const brand = BRANDS.exec(html); if (brand) problems.push(`AI 도구 브랜드명: ${brand[0]}`);
+  const fresh = [P.title, P.desc, P.hero, P.freshEdge ?? edge, P.formats, P.curriculum, P.teachers, P.ask, P.script, STYLE].join('\n');
+  if (/[·—]/.test(fresh)) problems.push('새로 넣은 문구에 가운뎃점(·) 또는 줄표(—)가 있습니다.');
+  const head = html.slice(0, html.indexOf('</head>'));
+  for (const re of [/<title>([^<]*)<\/title>/, /<meta name="description" content="([^"]*)">/, /<meta property="og:title" content="([^"]*)">/, /<meta property="og:description" content="([^"]*)">/]) {
+    const m = re.exec(head); if (m && /[·—]/.test(m[1])) problems.push(`title/meta 에 가운뎃점(·) 또는 줄표(—): ${m[0].slice(0, 60)}`);
+  }
+  for (const id of ['formats', 'curriculum', 'teachers', 'solio', 'ask', 'mailCtx', 'mailHero', 'mailBtn', 'copyBtn', 'pdfBtn', 'curStage', 'curPanel', 'curList', 'live-now']) {
+    if (!new RegExp(`\\sid="${id}"`).test(html)) problems.push(`필수 id 누락: ${id}`);
+  }
+  const order = ['class="hero dark"', 'class="edge"', 'id="formats"', 'id="curriculum"', 'id="teachers"', 'id="solio"', 'id="ask"', 'class="next"'].map(s => html.indexOf(s));
+  if (order.some((v, i) => v < 0 || (i && v < order[i - 1]))) problems.push(`구역 순서 이상: ${order.join(',')}`);
+  if (!html.includes(solio)) problems.push('#solio 구역이 원본과 다릅니다.');
+  for (const k of keepOuter) if (!html.includes(k)) problems.push(`원본 구역이 바뀌었습니다: ${k.slice(0, 40)}`);
+  if (!html.includes(PDF_URL)) problems.push(`PDF 경로 누락: ${PDF_URL}`);
+  if (problems.length) stop('자체 검증 실패\n - ' + problems.join('\n - '));
+  return { html, BOM, EOL, already, input: srcHtmlPath };
+}
+
+const PAGES = [{
+  lang: 'ko', rel: ['ai', 'index.html'],
+  title: TITLE, desc: DESC,
+  cssAnchors: [/<link rel="stylesheet" href="\/assets\/v11\/detail\.css[^"]*">/],
+  armsRe: /<ul class="arms" aria-label="핵심 세 가지">[\s\S]*?<\/ul>/,
+  arms: `<ul class="arms" aria-label="핵심 세 가지">
       <li><b>5천만 원, 3,000시간</b><span>시행착오 끝에 현업에서 통하는 방법만 남겼습니다</span></li>
       <li><b>컴퓨터가 낯설어도</b><span>혼자 헤매는 시간 없이 현장에서 바로 적용합니다</span></li>
       <li><b>강의 후 2주까지</b><span>실무에 적용하며 생긴 질문에 메일로 직접 답변합니다</span></li>
     </ul>`,
-);
-const solioM = take(/<section class="sec app-sec" id="solio"[\s\S]*?<\/section>/, art, '솔리오(#solio)');
-const afterSolio = art.slice(solioM.index + solioM[0].length);
-const solioScriptM = /^\s*<script>\(\(\)=>\{const s=document\.getElementById\('solio'\)[\s\S]*?<\/script>/.exec(afterSolio);
-if (!solioScriptM) die('#solio 바로 뒤의 젤리 탭 <script> 를 찾지 못했습니다.');
-const solio = solioM[0] + solioScriptM[0]; // 사이 공백까지 한 글자도 바꾸지 않는다
-const next = take(/<a class="next" href="\/studio\/">[\s\S]*?<\/a>/, art, '다음(a.next)')[0];
+  hero: HERO, formats: SEC_FORMATS, curriculum: SEC_CURRICULUM, teachers: SEC_TEACHERS, ask: SEC_ASK, script: GRAFT_SCRIPT,
+  nextRe: /<a class="next" href="\/studio\/">[\s\S]*?<\/a>/,
+  banned: ['가게', '수업 후 남는 것', '실제 가동 중인 자동화', '요청문 한 장', '한 벌', '2027년 1월'],
+  courses: COURSES.length,
+}];
+if (fs.existsSync(path.join(SRC, 'en', 'ai', 'index.html'))) PAGES.push({
+  lang: 'en', rel: ['en', 'ai', 'index.html'],
+  title: EN.title, desc: EN.description, strictOg: true, strictArms: true,
+  cssAnchors: [/<link rel="stylesheet" href="\/assets\/v11\/en-fix\.css[^"]*">/, /<link rel="stylesheet" href="\/assets\/v11\/detail\.css[^"]*">/],
+  armsRe: /<ul class="arms" aria-label="[^"]*">[\s\S]*?<\/ul>/,
+  arms: EN_ARMS, freshEdge: EN_ARMS,
+  hero: EN_HERO, formats: EN_SEC_FORMATS, curriculum: EN_SEC_CURRICULUM, teachers: EN_SEC_TEACHERS, ask: EN_SEC_ASK, script: EN_GRAFT_SCRIPT,
+  nextRe: /<a class="next" href="\/en\/studio\/">[\s\S]*?<\/a>/,
+  scriptFixes: [["'Company server · encrypted database backup'", "'Company server, encrypted database backup'"]],
+  banned: ['docs.google.com/forms', 'Finding an instructor', '2027년 1월'],
+  courses: EN.courses.length,
+});
 
-const newArt = '\n  ' + [HERO, edge, SEC_FORMATS, SEC_CURRICULUM, SEC_TEACHERS, solio, SEC_ASK + '\n' + GRAFT_SCRIPT, next].join('\n\n  ') + '\n';
-html = html.slice(0, artStart) + newArt + html.slice(artEnd);
-
-// ───────────────────────── 하단 메인 스크립트: 시계 구분자만 ─────────────────────────
-const clockRe = /\$\{(prev|next)\[0\]\} · \$\{\1\[1\]\}/g;
-const clockDone = /\$\{(prev|next)\[0\]\}, \$\{\1\[1\]\}/g;
-const nClock = (html.match(clockRe) || []).length;
-if (nClock === 0 && (html.match(clockDone) || []).length !== 2) die('라이브 시계 구분자를 찾지 못했습니다.');
-html = html.replace(clockRe, (_, k) => `\${${k}[0]}, \${${k}[1]}`);
-
-// ───────────────────────── 자체 검증 ─────────────────────────
-const problems = [];
-const stripCode = h => h.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, m => m.replace(/>[\s\S]*</, '><'));
-{
-  const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
-  const body = stripCode(html), stack = [];
-  const re = /<(\/?)([a-zA-Z][\w-]*)\b(?:[^>"']|"[^"]*"|'[^']*')*?(\/?)>/g;
-  let m;
-  while ((m = re.exec(body))) {
-    const [, close, tagRaw, self] = m, tag = tagRaw.toLowerCase();
-    if (VOID.has(tag) || self) continue;
-    if (!close) { stack.push(tag); continue; }
-    const top = stack.pop();
-    if (top !== tag) { problems.push(`태그 짝 어긋남: </${tag}> 앞에 <${top}> (위치 ${m.index})`); break; }
-  }
-  if (stack.length && !problems.length) problems.push(`닫히지 않은 태그: ${stack.join(' > ')}`);
-  const ids = [...body.matchAll(/\sid="([^"]+)"/g)].map(x => x[1]);
-  const dup = [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))];
-  if (dup.length) problems.push(`중복 id: ${dup.join(', ')}`);
-}
-const BANNED = ['가게', '수업 후 남는 것', '실제 가동 중인 자동화', '요청문 한 장', '한 벌', '2027년 1월'];
-const BRANDS = /\b(ChatGPT|GPT-?\d*|OpenAI|Claude|Anthropic|Gemini|Bard|Midjourney|Copilot|Perplexity|Sora|Runway|Kling|Veo|Suno|Grok|Codex|Cursor|Gamma|Lovable|Replit|Pika|Luma|Higgsfield|Firefly|DALL-?E|Genspark|Notion AI|Wrtn)\b|챗GPT|챗지피티|클로드|제미나이|미드저니|코파일럿|퍼플렉시티|런웨이|그록|뤼튼/;
-for (const w of BANNED) if (html.includes(w)) problems.push(`금지어: ${w}`);
-const brand = BRANDS.exec(html); if (brand) problems.push(`AI 도구 브랜드명: ${brand[0]}`);
-const fresh = [TITLE, DESC, HERO, edge, SEC_FORMATS, SEC_CURRICULUM, SEC_TEACHERS, SEC_ASK, SCRIPT_BODY, STYLE].join('\n');
-if (/[·—]/.test(fresh)) problems.push('새로 넣은 문구에 가운뎃점(·) 또는 줄표(—)가 있습니다.');
-for (const id of ['formats', 'curriculum', 'teachers', 'solio', 'ask', 'mailCtx', 'mailHero', 'mailBtn', 'copyBtn', 'pdfBtn', 'curStage']) {
-  if (!new RegExp(`\\sid="${id}"`).test(html)) problems.push(`필수 id 누락: ${id}`);
-}
-const order = ['class="hero dark"', 'class="edge"', 'id="formats"', 'id="curriculum"', 'id="teachers"', 'id="solio"', 'id="ask"', 'class="next"'].map(s => html.indexOf(s));
-if (order.some((v, i) => v < 0 || (i && v < order[i - 1]))) problems.push(`구역 순서 이상: ${order.join(',')}`);
-if (!html.includes(solioM[0] + solioScriptM[0])) problems.push('#solio 구역이 원본과 다릅니다.');
-if (problems.length) die('자체 검증 실패\n - ' + problems.join('\n - '));
+// 두 판을 모두 검증한 뒤에야 쓴다(하나라도 실패하면 아무것도 쓰지 않는다)
+const built = PAGES.map(P => ({ P, ...graft(P) }));
 
 // ───────────────────────── 쓰기와 자산 ─────────────────────────
 const same = path.resolve(SRC) === path.resolve(OUT);
@@ -473,7 +1227,7 @@ if (needTree && !same) {
 }
 const COPY = [
   ['experiences/shift-lectures/img/hall-front.webp', 'assets/v11/hall-front.webp'],
-  ['experiences/shift-lectures/files/shift-instructor-intro.pdf', 'shift/lectures/files/shift-instructor-intro.pdf'],
+  ['experiences/shift-lectures/files/shift-instructor-intro.pdf', 'ai/files/shift-instructor-intro.pdf'],
 ];
 for (const [from, to] of COPY) {
   const a = path.join(ROOT, from);
@@ -482,16 +1236,27 @@ for (const [from, to] of COPY) {
   fs.mkdirSync(path.dirname(b), { recursive: true });
   fs.copyFileSync(a, b);
 }
-const outPath = path.join(OUT, 'ai', 'index.html');
-fs.writeFileSync(outPath, BOM + html.replace(/\n/g, EOL), 'utf8');
+const report = {};
+for (const { P, html, BOM, EOL, already, input } of built) {
+  const outPath = path.join(OUT, ...P.rel);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, BOM + html.replace(/\n/g, EOL), 'utf8');
+  report[P.lang] = {
+    input,
+    output: outPath,
+    regraft: already,
+    sections: ['hero', 'edge', 'formats', 'curriculum', 'teachers', 'solio', 'ask', 'next'],
+    courses: P.courses,
+    bytes: Buffer.byteLength(html),
+  };
+}
 
+// 앞판 호출과 맞게 한국어 결과는 맨 위에도 그대로 두고, ko · en 에 언어별로 담는다(en 은 입력에 있을 때만).
 console.log(JSON.stringify({
   ok: true,
-  input: srcHtmlPath,
-  output: outPath,
-  regraft: already,
+  ...report.ko,
   assetsTreeCopied: needTree && !same,
-  sections: ['hero', 'edge', 'formats', 'curriculum', 'teachers', 'solio', 'ask', 'next'],
-  courses: COURSES.length,
-  bytes: Buffer.byteLength(html),
+  pdf: PDF_URL,
+  ko: report.ko,
+  en: report.en || null,
 }, null, 2));
