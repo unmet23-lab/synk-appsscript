@@ -10,7 +10,7 @@ function clientRightsReset(){clientRights.identity=null;clientRights.records.cle
 function clientRightsSync(){const identity=clientRightsIdentity();if(clientRights.identity!==identity){clientRightsReset();clientRights.identity=identity;}}
 function clientRightsProject(id){return clientDesk.data?.projects?.find(project=>project.id===id);}
 function clientRightsRecord(id){let row=clientRights.records.get(id);if(!row){row={source:null,loading:false,saving:false,request:0,error:'',message:'',editor:null,stale:false,denied:false};clientRights.records.set(id,row);}return row;}
-function clientRightsVisible(id){return !!state.user&&clientDesk.userId===state.user.id&&state.tab==='workroom'&&wr.view==='clients'&&clientDesk.id===id&&!!clientRightsProject(id);}
+function clientRightsVisible(id){return !!state.user&&clientDesk.userId===state.user.id&&(typeof cdViewActive==='function'?cdViewActive():state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='clients')&&clientDesk.id===id&&!!clientRightsProject(id);}
 function clientRightsCurrent(id,row,stamp,request){clientRightsSync();return stamp===clientRights.identity&&clientRights.records.get(id)===row&&row.request===request&&!!clientRightsProject(id);}
 function clientRightsHasDrafts(){return [...clientRights.records.values()].some(row=>row.saving||row.editor?.dirty);}
 function clientRightsProjectsLoaded(){clientRightsSync();for(const [id,row]of clientRights.records){const project=clientRightsProject(id);if(!project){clientRights.records.delete(id);continue;}if(row.source&&row.source.projectRevision!==project.revision){row.stale=true;if(row.editor)row.editor.confirmed=false;}}}

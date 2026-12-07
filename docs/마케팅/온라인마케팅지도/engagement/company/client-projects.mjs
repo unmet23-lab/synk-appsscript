@@ -100,7 +100,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
   const storedInTx=new Set();
   function flushStored(){
     if(typeof onStored!=='function'||store.db?.isTransaction===true)return;
-    for(const id of [...storedInTx]){storedInTx.delete(id);let row;try{row=store.get('clientProjects',id);}catch{continue;}if(row)onStored(row,null);}
+    for(const id of [...storedInTx]){storedInTx.delete(id);let row;try{row=store.get('clientProjects',id);}catch{continue;}if(row){try{onStored(row,null);}catch{}}}
   }
   // GA7(R3): 이 서비스가 직접 연 트랜잭션(tx) 깊이. 바깥(외부) store.transaction 안에서 저장한 행은 storedInTx에 담지 않는다(다음 tx가 과거 행을 재처리하지 않게)
   let ownTxDepth=0;
@@ -110,7 +110,7 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     store.put('clientProjects',updated.id,updated);
     // 통합 고객관리(crm-hub) 고객 연결 훅(선택적 동기 훅). 트랜잭션 밖이면 바로 맞춘다. 트랜잭션 안이면 훅이 은퇴 해제(엔티티 없음)만 SAVEPOINT 안에서 즉시 하고
     // 일반 저장은 건너뛴다 — 한 트랜잭션에 여러 프로젝트를 묶어 저장할 때 첫 행만 보고 조기 병합하지 않게(GA1). 이 서비스가 연 트랜잭션은 커밋 직후 tx()가 다시 부른다.
-    if(typeof onStored==='function'){onStored(updated,previous);if(ownTxDepth>0&&store.db?.isTransaction===true)storedInTx.add(updated.id);}
+    if(typeof onStored==='function'){try{onStored(updated,previous);}catch{}if(store.db?.isTransaction===true){if(ownTxDepth>0)storedInTx.add(updated.id);else queueMicrotask(()=>{if(store.db?.isTransaction===true)return;let row;try{row=store.get('clientProjects',updated.id);}catch{return;}if(row){try{onStored(row,null);}catch{}}});}}
     const userIds=[...new Set([previous?.ownerId,previous?.reviewerId,updated.ownerId,updated.reviewerId].filter(Boolean))];
     // Defer until an enclosing synchronous transaction has committed. A rolled
     // back import must never announce a state that was not durably written.

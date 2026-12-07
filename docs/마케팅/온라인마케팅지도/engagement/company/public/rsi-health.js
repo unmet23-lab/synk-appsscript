@@ -528,5 +528,5 @@ document.addEventListener('input',event=>{
 });
 // 화면이 보이는 동안 1분마다 조용히 다시 읽는다. 메모를 쓰는 중이면 쉰다.
 setInterval(()=>{
-  if(document.visibilityState==='visible'&&state.tab==='rsi'&&rsiHealthAllowed()&&!rsiHealth.loading&&!rsiHealth.busy.size&&!rsiHealthNotesOpen()&&Date.now()-Math.max(rsiHealth.loadedAt,rsiHealth.triedAt)>=RSI_HEALTH_REFRESH_MS)void rsiHealthLoad({quiet:true});
+  if(document.visibilityState==='visible'&&rsiHealthViewActive()&&rsiHealthAllowed()&&!rsiHealth.loading&&!rsiHealth.busy.size&&!rsiHealthNotesOpen()&&Date.now()-Math.max(rsiHealth.loadedAt,rsiHealth.triedAt)>=RSI_HEALTH_REFRESH_MS)void rsiHealthLoad({quiet:true});
 },15000);

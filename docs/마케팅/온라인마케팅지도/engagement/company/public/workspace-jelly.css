@@ -1692,7 +1692,8 @@ html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([
 .wscmd-pill.is-on{background-color:#F4F2ED;color:#1A1D24;border-color:#F4F2ED}
 .wscmd-group{color:#AEACA6}
 .wscmd-item{border-color:transparent;background-color:transparent;color:#F4F2ED}
-.wscmd-item:hover,.wscmd-item:focus-visible{background-color:#252935;border-color:rgba(255,255,255,.15)}
+.wscmd-item:hover{background-color:#252935;border-color:rgba(255,255,255,.15);outline-color:currentColor}
+.wscmd-item:focus-visible{background-color:#252935;border-color:#F4F2ED;outline-color:#F4F2ED}
 .wscmd-item-title{color:#F4F2ED}
 .wscmd-item-sub{color:#B3B1AB}
 .wscmd-badge{background-color:#292E3A;color:#D0CEC9}

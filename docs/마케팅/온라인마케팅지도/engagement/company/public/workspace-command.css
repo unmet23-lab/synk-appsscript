@@ -9,7 +9,8 @@
 .wscmd-results{display:flex;flex-direction:column;gap:4px;max-height:380px;overflow-y:auto;padding-right:2px}
 .wscmd-group{font-size:11.5px;font-weight:700;color:#66635B;padding:10px 6px 4px;letter-spacing:.01em}
 .wscmd-item{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:10px 12px;border-radius:11px;border:1px solid transparent;background:transparent;color:#1C1B18;cursor:pointer;transition:background .12s,border-color .12s}
-.wscmd-item:hover,.wscmd-item:focus-visible{background:#F3F1EB;border-color:rgba(28,27,24,.12);outline:none}
+.wscmd-item:hover{background:#F3F1EB;border-color:rgba(28,27,24,.12);outline:none}
+.wscmd-item:focus-visible{background:#F3F1EB;border-color:#1C1B18;outline:2px solid #1C1B18;outline-offset:1px;box-shadow:inset 3px 0 0 #1C1B18}
 .wscmd-item-main{min-width:0;flex:1}
 .wscmd-item-title{display:block;font-size:14px;font-weight:600;color:#1C1B18;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wscmd-item-sub{display:block;font-size:12.5px;color:#625F57;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -24,7 +25,8 @@ html[data-lobby-theme="night"] .wscmd-pill{background:#232220;border-color:rgba(
 html[data-lobby-theme="night"] .wscmd-pill.is-on{background:#F5F2EB;color:#161614;border-color:#F5F2EB}
 html[data-lobby-theme="night"] .wscmd-group{color:#9E9A92}
 html[data-lobby-theme="night"] .wscmd-item{color:#F5F2EB}
-html[data-lobby-theme="night"] .wscmd-item:hover,html[data-lobby-theme="night"] .wscmd-item:focus-visible{background:#2A2926;border-color:rgba(245,242,235,.16)}
+html[data-lobby-theme="night"] .wscmd-item:hover{background:#2A2926;border-color:rgba(245,242,235,.16)}
+html[data-lobby-theme="night"] .wscmd-item:focus-visible{background:#2A2926;border-color:#F5F2EB;outline:2px solid #F5F2EB;outline-offset:1px;box-shadow:inset 3px 0 0 #F5F2EB}
 html[data-lobby-theme="night"] .wscmd-item-title{color:#F5F2EB}
 html[data-lobby-theme="night"] .wscmd-item-sub{color:#AAA69E}
 html[data-lobby-theme="night"] .wscmd-badge{background:#2E2D29;color:#DAD6CE}

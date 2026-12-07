@@ -15,7 +15,8 @@ function wiActive(){return !!state.user&&(state.tab==='crm'&&typeof crmHubState!
 function websiteInquiriesEnsure(){
   const s=websiteInquiryState;
   if(s.identity!==wiIdentity()){websiteInquiriesReset();s.identity=wiIdentity();}
-  if(state.user?.role!=='admin'||!wiActive())return;
+  // 문의 화면을 떠나면 마지막 깊은 링크 기억을 지운다(검수 GC7) — 사무실에서 같은 카드를 다시 눌러도 그 문의가 열린다.
+  if(state.user?.role!=='admin'||!wiActive()){s.lastTarget='';return;}
   if(!s.attempted&&!s.loading){void wiLoad();return;}
   if(s.data&&wiTarget())wiRender();
 }
@@ -28,6 +29,7 @@ function wiTarget(){
   s.lastTarget=target;if(s.selected!==target)wiSelect(target);if(s.product&&!wiProductMatch(row,s.product))s.product='';if(!wiVisibleOpen(row))s.scope='all';s.picking=false;return true;
 }
 function wiRender(){if(wiActive())render();}
+function wiForgetTargetUrl(){if(typeof location==='undefined'||typeof history==='undefined'||typeof history.replaceState!=='function')return;try{const url=new URL(location.href);if(!url.searchParams.has('inquiryId'))return;url.searchParams.delete('inquiryId');history.replaceState(history.state,'',url.pathname+url.search+url.hash);}catch{}}
 async function wiLoad(){
   const s=websiteInquiryState,identity=wiIdentity(),request=++s.request;
   if(!identity||!wiActive())return;s.loading=true;s.attempted=true;s.registrationStale=true;s.error='';wiRender();
@@ -45,6 +47,8 @@ async function wiLoad(){
 }
 function wiSelect(id){
   const s=websiteInquiryState,row=s.data?.items.find(item=>item.id===id);
+  // 깊은 링크가 아닌 다른 문의를 고르면 링크 기억과 주소의 inquiryId를 함께 지운다(검수 GC7).
+  if(s.lastTarget&&(row?.id||null)!==s.lastTarget){s.lastTarget='';wiForgetTargetUrl();}
   s.selected=row?.id||null;s.draft=row?{revision:row.revision,status:row.status,replyDraft:row.replyDraft}:null;s.dirty=false;
   if(s.erasure?.id!==s.selected)s.erasure=null;
   if(s.eraseError?.id!==s.selected)s.eraseError=null;
