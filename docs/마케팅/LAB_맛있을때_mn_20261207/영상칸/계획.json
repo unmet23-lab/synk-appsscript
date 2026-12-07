@@ -1,0 +1,142 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "진짜 맛있어요",
+      "한글": "진짜 맛있어요!",
+      "읽기": "жинчча масиссөё!",
+      "뜻": "Үнэхээр амттай байна!",
+      "초": 4.2,
+      "칸": [
+        "s2"
+      ],
+      "음성": [
+        "m2",
+        "m2b"
+      ]
+    },
+    {
+      "말": "입에서 녹아요",
+      "한글": "입에서 녹아요~",
+      "읽기": "ибэсө ногаё~",
+      "뜻": "Амандаа хайлж байна~",
+      "초": 4.2,
+      "칸": [
+        "s3"
+      ],
+      "음성": [
+        "m4",
+        "m4b"
+      ]
+    },
+    {
+      "말": "밥도둑이네요",
+      "한글": "밥도둑이네요!",
+      "읽기": "бабдодүгинэё!",
+      "뜻": "Будааны хулгайч = их амттай!",
+      "초": 4.2,
+      "칸": [
+        "s4"
+      ],
+      "음성": [
+        "m6",
+        "m6b"
+      ]
+    },
+    {
+      "말": "사장님, 최고예요",
+      "한글": "사장님, 최고예요!",
+      "읽기": "сажан-ним, чүэгоеё!",
+      "뜻": "Та хамгийн шилдэг нь!",
+      "초": 4.2,
+      "칸": [
+        "s7"
+      ],
+      "음성": [
+        "m10",
+        "m10b"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "her head sinks down and her shoulders slump in disappointment"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "lifts her head up straight in surprise and perks up, standing taller"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "spins around happily once on one foot with her round tray held up high above her head"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "hugs her round tray to her chest and hops up and down with joy twice"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "its whole dome stretches up tall in shock"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "rubs the back of its head with one wing tip sheepishly"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "tilts its whole dome forward in a warm little bow"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "sweeping her open small hand over them proudly"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "stretches one lime-green wing out straight toward Mongle, pointing"
+  }
+}

@@ -1,0 +1,40 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k9",
+ "text": "헤헤…",
+ "dur": 0.488,
+ "words": [
+  {
+   "text": "헤헤…",
+   "start": 0.02,
+   "end": 0.488
+  }
+ ],
+ "source": {
+  "key": "86e3479c1b0f15f45ffe7f5305e63be3",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 5207,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 447
+ }
+}

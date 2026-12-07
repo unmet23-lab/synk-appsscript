@@ -2,10 +2,12 @@
    짜임: (계기판이 있는 PC면) 두 탭 「협업 지도와 모델 설정 · 예약 작업 계기판」, 큰 결론 문장, 프리셋 넷과 「기본값 되돌리기」,
    3열 지도(기획과 작성 → 검수 시스템 → 수집 시스템, 1440px은 가로 화살표, 좁은 창은 세로 흐름), 고른 단계의 모델 고르기 판과 예비 모델 줄.
    카드와 모델은 한 번 누르면 바로 바뀐다. 처음 여는 회원에게는 기능 안내 한 장이 먼저 선다. 글은 모두 textContent로 넣는다.
-   send({ act, arg }): wf-retry · wf-tab · wf-node · wf-model · wf-preset · wf-reset · tour-done */
+   send({ act, arg }): wf-retry · wf-tab · wf-node · wf-model · wf-preset · wf-reset · tour-done.
+   topSlot: 탭 줄 바로 아래에 둘 자리(AI 도구 연결 상태 줄, 2026-12-07). 지도 탭에서만 보이고 계기판 탭에서는 접힌다(계기판은 탭 줄 아래에 바로 선다) */
 import { mountFeatureTour } from './solio-feature-tour.mjs';
+import { aiRuntimeBar, agoWords } from './solio-oneclick-hub.mjs';
 
-export function mountWorkflowMap(host, { doc = host.ownerDocument || globalThis.document, send = () => {} } = {}) {
+export function mountWorkflowMap(host, { doc = host.ownerDocument || globalThis.document, send = () => {}, topSlot = null } = {}) {
   const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null && text !== '') n.textContent = String(text); return n; };
   const btn = (text, act, arg = '', cls = '', { pressed = null, off = false, label = null } = {}) => {
     const b = el('button', cls, text); b.type = 'button'; b.dataset.wfAct = act; b.dataset.wfArg = String(arg);
@@ -102,7 +104,9 @@ export function mountWorkflowMap(host, { doc = host.ownerDocument || globalThis.
     tourView.render(showMap && sc.tour ? sc.tour : null);
     body.replaceChildren(...(showMap && !sc.tour ? map(sc.map) : []));
     body.hidden = !showMap || !!sc.tour;
-    if (tabsBox.parentNode !== host || body.parentNode !== host || tourBox.parentNode !== host) host.replaceChildren(tabsBox, tourBox, body);
+    if (topSlot) topSlot.classList.toggle('wfm-slot-off', !showMap);
+    const kids = topSlot ? [tabsBox, topSlot, tourBox, body] : [tabsBox, tourBox, body];
+    if (kids.some(n => n.parentNode !== host)) host.replaceChildren(...kids);
     if (inside !== null) focusBack(inside);
   }
   /* 다시 그린 뒤의 초점. 저장하는 동안 막힌 단추면 열쇠를 기억해 제목에 잠시 두고, 풀리면 그 단추로 돌린다. 그사이 사람이 다른 단추로 옮겼으면 잊는다 */
@@ -130,5 +134,89 @@ export function mountWorkflowMap(host, { doc = host.ownerDocument || globalThis.
     tabsHeight() { if (host.hidden || tabsBox.hidden) return 0; const r = tabsBox.getBoundingClientRect?.(); return r && r.height > 0 ? Math.ceil(r.height) : 0; },
     focusHead: () => (host.querySelector('[data-tour-head]') || host.querySelector('[data-wf-head]'))?.focus?.(),
     dispose() { host.removeEventListener('click', onClick); tourView.dispose(); host.replaceChildren(); key = ''; },
+  };
+}
+
+/* ── AI 도구 연결 상태 줄(2026-12-07 설계 0절 P1-11) ──
+   Claude, Codex, Gemini, Node.js, Git이 이 PC에 깔려 있는지, 판이 무엇인지, 구독 로그인이 살아 있는지를 1px 헤어라인 한 줄로 보인다.
+   협업 흐름 방(탭 줄 아래)과 누구나 여는 구독과 정산 방 맨 위에 같은 줄이 선다. 판은 본체 점검(oneclickInspect)의 것이고,
+   「다시 확인」은 AI 도구만 다시 잰다(run ai-runtime). 찾았지만 답하지 않은 도구는 미설치가 아니라 확인 못함이다. 모든 글은 textContent로 넣는다 */
+export function mountRuntimeBar(host, api, { doc = host?.ownerDocument || globalThis.document, now = () => Date.now() } = {}) {
+  if (!host) return { show() { return Promise.resolve(); }, dispose() {} };
+  const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null && text !== '') n.textContent = String(text); return n; };
+  host.classList.add('rtb');
+  host.setAttribute('role', 'region');
+  host.setAttribute('aria-label', 'AI 도구 연결 상태');
+  const top = el('div', 'rtb-top');
+  const name = el('h2', 'rtb-h', 'AI 도구 연결 상태');
+  const say = el('span', 'rtb-say');
+  say.setAttribute('role', 'status');
+  say.setAttribute('aria-live', 'polite');
+  const again = el('button', 'rtb-again', '다시 확인');
+  again.type = 'button';
+  top.append(name, say, again);
+  const list = el('ul', 'rtb-list');
+  list.setAttribute('aria-label', 'AI 도구');
+  host.replaceChildren(top, list);
+  host.hidden = true;
+  let owner = '', gen = 0, seq = 0, snap = null, busy = false, off = null, disposed = false, key = '', failed = '';
+  function paint() {
+    if (disposed || !owner) return;
+    host.hidden = false;
+    const bar = aiRuntimeBar(snap);
+    const when = bar.when ? agoWords(bar.when, now()) : '';
+    const text = busy || bar.running ? 'AI 도구를 확인하고 있습니다' : failed || [bar.say, when ? '확인 ' + when : ''].filter(Boolean).join(', ');
+    if (say.textContent !== text) say.textContent = text;
+    again.disabled = busy || bar.running;
+    again.textContent = busy || bar.running ? '확인하는 중' : bar.checked ? '다시 확인' : '지금 확인';
+    const k = JSON.stringify(bar.items);
+    if (k === key) return;
+    key = k;
+    list.replaceChildren(...bar.items.map(t => {
+      const li = el('li', 'rtb-item');
+      li.dataset.status = t.status;
+      li.append(el('b', 'rtb-n', t.label));
+      if (t.version) li.append(el('span', 'rtb-v', t.version));
+      li.append(el('span', 'rtb-w', t.word));
+      li.setAttribute('aria-label', [t.label, t.version, t.word].filter(Boolean).join(', '));
+      return li;
+    }));
+    list.hidden = !bar.items.length;
+  }
+  const call = (n, ...a) => { try { return typeof api?.[n] === 'function' ? Promise.resolve(api[n](...a)).catch(() => null) : Promise.resolve(null); } catch { return Promise.resolve(null); } };
+  async function load() {
+    const g = gen, n = ++seq, r = await call('snapshot');
+    if (g !== gen || n !== seq) return;
+    if (r && r.ok !== false && 'aiRuntime' in r) snap = r;
+    else if (r?.code === 'SIGN_IN_REQUIRED' || r?.code === 'AUTH_CHANGED') snap = null;
+    paint();
+  }
+  async function check() {
+    if (busy || !owner) return;
+    const g = gen;
+    busy = true; failed = ''; paint();
+    const r = await call('run', { scope: 'ai-runtime' });
+    if (g !== gen) return;
+    busy = false; seq++;
+    if (r && 'aiRuntime' in r) snap = r;
+    // 본체가 앞 판을 붙여 ok:false(INSPECT_FAILED)로 답해도 이번 확인은 실패다. 실패 문구를 반드시 띄운다(GPT 검수 GB17)
+    failed = !r || r.ok === false ? 'AI 도구를 확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.' : '';
+    paint();
+  }
+  const onClick = e => { if (e.target?.closest?.('.rtb-again') && host.contains(e.target)) { e.preventDefault(); void check(); } };
+  host.addEventListener('click', onClick);
+  function clear() { gen++; owner = ''; snap = null; busy = false; failed = ''; key = ''; try { off?.(); } catch { /* 무시 */ } off = null; list.replaceChildren(); host.hidden = true; }
+  return {
+    show(next) {
+      const k = !disposed && typeof api?.snapshot === 'function' && next ? String(next) : '';
+      if (k === owner) return Promise.resolve();
+      clear();
+      if (!k) return Promise.resolve();
+      owner = k;
+      try { const o = typeof api.onChanged === 'function' ? api.onChanged(() => { if (!busy) void load(); }) : null; off = typeof o === 'function' ? o : null; } catch { off = null; }
+      paint();
+      return load();
+    },
+    dispose() { if (disposed) return; clear(); disposed = true; host.removeEventListener('click', onClick); },
   };
 }

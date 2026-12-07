@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{UI.title}}</title>
+<meta name="description" content="{{UI.description}}">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta name="synk-visit-scope" content="excluded">
+<link rel="canonical" href="https://synk.im/ai/book/">
+<meta property="og:type" content="product">
+<meta property="og:title" content="{{UI.title}}">
+<meta property="og:description" content="{{UI.description}}">
+<meta property="og:url" content="https://synk.im/ai/book/">
+<link rel="icon" href="data:,">
+<!-- 서체는 정본(docs/브랜드_폰트)을 book.css의 @font-face로 싣는다. 빌드가 fonts/로 복사하고 주소를 바꾼다. 바깥 CDN은 부르지 않는다. -->
+<link rel="preload" href="../../../docs/브랜드_폰트/SUIT/SUIT-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="book.css">
+<script type="module" src="book.mjs"></script>
+</head>
+<body>
+<a class="skip" href="#main">{{UI.skip}}</a>
+<header class="b-nav">
+  <span class="b-logo">{{COPY.logo}}</span>
+  <button type="button" class="b-nav-buy" data-open-checkout data-qa="nav-buy">{{COPY.navBuy}}</button>
+</header>
+
+<main id="main">
+  <section class="b-hero" data-qa="hero">
+    <div class="b-copy">
+      <p class="b-when"><i aria-hidden="true"></i>{{COPY.eyebrow}}</p>
+      <h1 class="b-h1">{{COPY.titleA}}<br>{{COPY.titleB|em=바이브 코딩}}</h1>
+      <p class="b-promise">{{COPY.promise|br=차리고,}}</p>
+      <p class="b-set"><b>{{COPY.setLabel}}</b><span>{{COPY.setBody}}</span></p>
+      <button type="button" class="b-cta" data-open-checkout data-qa="hero-buy">{{COPY.cta}}</button>
+      <p class="b-cta-note">{{COPY.ctaNote}}</p>
+      <p class="b-cta-sub">{{COPY.ctaSub}}</p>
+    </div>
+    <figure class="b-stage"><span class="b-book"><img class="obs" src="assets/book_obsidian.webp" alt="{{UI.coverAlt}}" width="900" height="1033" fetchpriority="high"><i class="b-pages" aria-hidden="true"></i></span></figure>
+  </section>
+
+  <div class="b-inc" data-qa="inc">
+    <div><b class="num">{{COPY.inc.0.big}}<small>{{COPY.inc.0.unit}}</small></b><strong>{{COPY.inc.0.name}}</strong><p>{{COPY.inc.0.body}}</p></div>
+    <div><b class="num">{{COPY.inc.1.big}}<small>{{COPY.inc.1.unit}}</small></b><strong>{{COPY.inc.1.name}}</strong><p>{{COPY.inc.1.body}}</p></div>
+    <div><b class="num">{{COPY.inc.2.big}}<small>{{COPY.inc.2.unit}}</small></b><strong>{{COPY.inc.2.name}}</strong><p>{{COPY.inc.2.body}}</p></div>
+  </div>
+
+  <section class="b-sec" aria-labelledby="cmp-h">
+    <h2 id="cmp-h">{{UI.cmpTitle}}</h2>
+    <p class="b-lead">{{UI.cmpLead}}</p>
+    <div class="b-cmp-wrap">
+      <table class="b-cmp" data-qa="cmp">
+        <thead><tr><td></td><th scope="col">{{UI.cmpHead.0}}</th><th scope="col">{{UI.cmpHead.1}}</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">{{UI.cmpRows.0.0}}</th><td>{{UI.cmpRows.0.1}}</td><td>{{UI.cmpRows.0.2}}</td></tr>
+          <tr><th scope="row">{{UI.cmpRows.1.0}}</th><td>{{UI.cmpRows.1.1}}</td><td>{{UI.cmpRows.1.2}}</td></tr>
+          <tr><th scope="row">{{UI.cmpRows.2.0}}</th><td>{{UI.cmpRows.2.1}}</td><td>{{UI.cmpRows.2.2}}</td></tr>
+          <tr><th scope="row">{{UI.cmpRows.3.0}}</th><td>{{UI.cmpRows.3.1}}</td><td>{{UI.cmpRows.3.2}}</td></tr>
+          <tr><th scope="row">{{UI.cmpRows.4.0}}</th><td>{{UI.cmpRows.4.1}}</td><td>{{UI.cmpRows.4.2}}</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">{{UI.cmpFoot}}</th><td class="num" data-price="ai-manual-12w">{{COPY.plans.0.priceText}}</td><td class="num" data-price="ai-manual-24w">{{COPY.plans.1.priceText}}</td></tr></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <section class="b-sec" aria-labelledby="parts-h">
+    <h2 id="parts-h">{{UI.partsTitle}}</h2>
+    <p class="b-lead">{{UI.partsLead}}</p>
+    <ol class="b-parts" data-qa="parts">
+      <li><span class="mono">{{UI.parts.0.0}}</span><b>{{UI.parts.0.1}}</b><p>{{UI.parts.0.2}}</p></li>
+      <li><span class="mono">{{UI.parts.1.0}}</span><b>{{UI.parts.1.1}}</b><p>{{UI.parts.1.2}}</p></li>
+      <li><span class="mono">{{UI.parts.2.0}}</span><b>{{UI.parts.2.1}}</b><p>{{UI.parts.2.2}}</p></li>
+      <li><span class="mono">{{UI.parts.3.0}}</span><b>{{UI.parts.3.1}}</b><p>{{UI.parts.3.2}}</p></li>
+      <li><span class="mono">{{UI.parts.4.0}}</span><b>{{UI.parts.4.1}}</b><p>{{UI.parts.4.2}}</p></li>
+    </ol>
+  </section>
+
+  <section class="b-sec" aria-labelledby="info-h">
+    <h2 id="info-h">{{UI.infoTitle}}</h2>
+    <dl class="b-info" data-qa="info">
+      <div><dt>{{UI.info.0.0}}</dt><dd>{{UI.info.0.1}}</dd></div>
+      <div><dt>{{UI.info.1.0}}</dt><dd>{{UI.info.1.1}}</dd></div>
+      <div><dt>{{UI.info.2.0}}</dt><dd>{{UI.info.2.1}}</dd></div>
+      <div><dt>{{UI.info.3.0}}</dt><dd>{{UI.info.3.1}}</dd></div>
+      <div><dt>{{UI.info.4.0}}</dt><dd>{{UI.info.4.1}}</dd></div>
+      <div><dt>{{UI.info.5.0}}</dt><dd>{{UI.info.5.1}}</dd></div>
+    </dl>
+  </section>
+
+  <section class="b-sec" aria-labelledby="faq-h">
+    <h2 id="faq-h">{{UI.faqTitle}}</h2>
+    <div class="b-faq" data-qa="faq">
+      <div><h3>{{COPY.faq.0.q}}</h3><p>{{COPY.faq.0.a}}</p></div>
+      <div><h3>{{COPY.faq.1.q}}</h3><p>{{COPY.faq.1.a}}</p></div>
+      <div><h3>{{COPY.faq.2.q}}</h3><p>{{COPY.faq.2.a}}</p></div>
+      <div><h3>{{COPY.faq.3.q}}</h3><p>{{COPY.faq.3.a}}</p></div>
+    </div>
+  </section>
+
+  <section class="b-sec b-again" aria-labelledby="again-h">
+    <div class="b-again-in">
+      <span class="b-book b-again-book"><img class="obs" src="assets/book_obsidian.webp" alt="" width="900" height="1033" loading="lazy"><i class="b-pages" aria-hidden="true"></i></span>
+      <div>
+        <h2 id="again-h">{{UI.buyAgainTitle}}</h2>
+        <p class="b-lead">{{COPY.ctaNote}}</p>
+        <button type="button" class="b-cta" data-open-checkout data-qa="foot-buy">{{COPY.cta}}</button>
+        <p class="b-cta-sub">{{COPY.ctaSub}}</p>
+        <p class="b-reader" data-qa="reader-note">{{UI.readerNote}} <a href="{{UI.webbookUrl}}" rel="noopener noreferrer">{{UI.readerLink}}</a></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="b-foot" data-qa="foot">
+  <span>{{COPY.footBrand}}</span> <span class="b-foot-sep" aria-hidden="true">|</span> <span>문의 <a href="mailto:{{COPY.footEmail}}">{{COPY.footEmail}}</a></span> <span class="b-foot-sep" aria-hidden="true">|</span> <a href="{{COPY.footPrivacyHref}}">{{COPY.footPrivacy}}</a>
+</footer>
+
+<div class="sheet-scrim" data-close-checkout data-qa="scrim"></div>
+<aside class="sheet" id="checkout" role="dialog" aria-modal="true" aria-labelledby="sheet-title" data-qa="sheet" inert>
+  <div class="sheet-head">
+    <h2 id="sheet-title" class="sheet-title">{{UI.bookTitle}}</h2>
+    <button type="button" class="sheet-x" data-close-checkout data-qa="sheet-x" aria-label="{{UI.close}}">×</button>
+  </div>
+  <div class="sheet-body" data-qa="sheet-body">
+    <form class="ck" id="ck" data-qa="checkout" novalidate>
+      <section class="ck-sec">
+        <h3 class="ck-lab" id="plan-h">{{COPY.planTitle}}</h3>
+        <p class="ck-common" data-qa="common">{{COPY.common}}</p>
+        <div class="ck-opts" role="group" aria-labelledby="plan-h">
+          <button type="button" class="ck-opt" data-qa="opt" data-v="{{COPY.plans.0.productId}}" aria-pressed="true"><span class="ck-opt-name">{{COPY.plans.0.name}}</span><span class="ck-opt-sub">{{COPY.plans.0.sub|save}}</span><span class="ck-opt-price num" data-price="{{COPY.plans.0.productId}}">{{COPY.plans.0.priceText}}</span></button>
+          <button type="button" class="ck-opt" data-qa="opt" data-v="{{COPY.plans.1.productId}}" aria-pressed="false"><span class="ck-opt-name">{{COPY.plans.1.name}}</span><span class="ck-opt-sub">{{COPY.plans.1.sub|save}}</span><span class="ck-opt-price num" data-price="{{COPY.plans.1.productId}}">{{COPY.plans.1.priceText}}</span></button>
+        </div>
+        <p class="ck-note">{{COPY.noAuto}}</p>
+      </section>
+      <section class="ck-sec">
+        <h3 class="ck-lab" id="method-h">{{COPY.methodTitle}}</h3>
+        <div class="ck-methods" role="group" aria-labelledby="method-h">
+          <button type="button" class="ck-m" data-qa="method" data-v="{{COPY.methods.0.v}}" aria-pressed="true">{{COPY.methods.0.name}}</button>
+          <button type="button" class="ck-m" data-qa="method" data-v="{{COPY.methods.1.v}}" aria-pressed="false">{{COPY.methods.1.name}}</button>
+          <button type="button" class="ck-m" data-qa="method" data-v="{{COPY.methods.2.v}}" aria-pressed="false">{{COPY.methods.2.name}}</button>
+          <button type="button" class="ck-m" data-qa="method" data-v="{{COPY.methods.3.v}}" aria-pressed="false">{{COPY.methods.3.name}}</button>
+          <button type="button" class="ck-m" data-qa="method" data-v="{{COPY.methods.4.v}}" aria-pressed="false">{{COPY.methods.4.name}}</button>
+        </div>
+      </section>
+      <section class="ck-sec ck-mail">
+        <label class="ck-lab" for="ck-email">{{COPY.emailLabel}}</label>
+        <input class="ck-input" id="ck-email" name="email" data-qa="email" type="email" inputmode="email" autocomplete="email" maxlength="254" spellcheck="false" aria-describedby="ck-email-hint ck-email-err" required>
+        <p class="ck-err" id="ck-email-err" data-qa="err-email" role="alert" hidden>{{UI.errEmail}}</p>
+        <p class="ck-hint" id="ck-email-hint">{{COPY.emailHint}}</p>
+      </section>
+      <section class="ck-sec ck-proof">
+        <h3 class="ck-lab" id="proof-h">{{COPY.proofTitle}}</h3>
+        <div class="ck-proof-row" role="group" aria-labelledby="proof-h">
+          <button type="button" class="ck-pf" data-qa="proof" data-v="{{COPY.proofs.0.v}}" aria-pressed="true">{{COPY.proofs.0.name}}</button>
+          <button type="button" class="ck-pf" data-qa="proof" data-v="{{COPY.proofs.1.v}}" aria-pressed="false">{{COPY.proofs.1.name}}</button>
+          <button type="button" class="ck-pf" data-qa="proof" data-v="{{COPY.proofs.2.v}}" aria-pressed="false">{{COPY.proofs.2.name}}</button>
+        </div>
+        <input class="ck-input ck-proof-no" id="ck-proof-no" data-qa="proof-no" inputmode="numeric" autocomplete="off" maxlength="32" aria-labelledby="proof-h" placeholder="{{COPY.proofPlaceholder}}">
+        <p class="ck-err" data-qa="err-proof" role="alert" hidden>{{UI.errProof}}</p>
+      </section>
+      <dl class="ck-sum">
+        <div><dt>{{UI.supply}}</dt><dd class="num" data-qa="supply">35,455원</dd></div>
+        <div><dt>{{UI.vat}}</dt><dd class="num" data-qa="vat">3,545원</dd></div>
+        <div class="ck-total"><dt>{{UI.total}} <small>{{UI.totalSub}}</small></dt><dd class="num" data-qa="price">{{COPY.plans.0.priceText}}</dd></div>
+      </dl>
+      <label class="ck-agree"><input type="checkbox" id="ck-agree" data-qa="agree" aria-describedby="ck-agree-err"><span class="ck-agree-t"><span class="ck-agree-i">{{COPY.agreeA}}</span><span class="ck-agree-i">{{COPY.agreeB}}</span></span></label>
+      <p class="ck-err" id="ck-agree-err" data-qa="err-agree" role="alert" hidden>{{UI.errAgree}}</p>
+      <div class="ck-alert" data-qa="alert" role="alert" hidden><p data-qa="alert-text"></p><button type="button" class="ck-retry" data-qa="retry">{{UI.retry}}</button></div>
+      <button type="submit" class="ck-pay" data-qa="pay"><span data-qa="pay-label">{{PAYLABEL}}</span></button>
+      <p class="ck-fine">{{COPY.refund}}</p>
+    </form>
+    <div class="ck-result" data-qa="result" tabindex="-1" hidden></div>
+  </div>
+</aside>
+</body>
+</html>

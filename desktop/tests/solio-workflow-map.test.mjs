@@ -141,7 +141,9 @@ test('화면 문구와 연결: 가운뎃점 · 줄표 · 개발자 말이 없고
   const text = JSON.stringify([sc, WF_NODE_NAMES]);
   for (const bad of ['·', '—', 'JSON', '프롬프트', '토큰', '노드', '파서']) assert.ok(!text.includes(bad), bad);
   const face = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
-  assert.match(face, /data-room="solio-workflows" hidden>\r?\n\s*<section data-solio-workflow-map hidden><\/section>/);
+  // 2026-12-07: 지도 자리 바로 앞에 AI 도구 연결 상태 줄 자리가 서고, 지도 화면이 그 자리를 탭 줄 아래로 옮긴다
+  assert.match(face, /data-room="solio-workflows" hidden>\r?\n\s*<section data-runtime-bar="workflows" hidden><\/section>\r?\n\s*<section data-solio-workflow-map hidden><\/section>/);
+  assert.ok(face.includes(`topSlot: $('[data-runtime-bar="workflows"]')`), '지도 화면이 AI 도구 줄 자리를 받는다');
   assert.match(face, /mountWorkflowMap\(\$\('\[data-solio-workflow-map\]'\)/);
   const view2 = fs.readFileSync(new URL('../renderer/solio-workflow-map-view.mjs', import.meta.url), 'utf8');
   assert.match(view2, /\['협업 지도와 모델 설정', 'map'\], \['예약 작업 계기판', 'board'\]/);
@@ -193,6 +195,14 @@ test('얼굴: 계기판과 지도가 함께 있으면 지도 탭이 먼저이고
   await settle();
   assert.deepEqual(b.calls.find(c => c[0] === 'setAssignment'), ['setAssignment', { nodeId: 'reviewPrimary', modelId: 'gemini-4-neon' }]);
   assert.equal(wf().map.columns[1].cards[0].model, 'Gemini 4 Neon');
+  // 점검실 04는 지도가 서는 계정에서 지도 탭을 연다. 계기판 탭을 보던 중이어도 지도 탭으로 바꿔 AI 도구 연결 상태 줄이 바로 보인다(GPT 검수 GA8 · GB13)
+  const row04 = scenes.at(-1).room.cockpit.rows.find(r => r.key === 'runtime');
+  assert.deepEqual(row04.open, { kind: 'room', key: 'workflows', tab: 'map' });
+  f.handle('workflow-map', { act: 'wf-tab', arg: 'board' }); await settle();
+  assert.equal(wf().tab, 'board');
+  f.handle('prog', 'oneclick'); await settle();
+  assert.equal(f.handle('oneclick-run', row04.open), true); await settle();
+  assert.deepEqual([scenes.at(-1).room.prog, wf().tab], ['workflows', 'map']);
 });
 
 test('얼굴: Ctrl+K 팔레트나 커뮤니티 방이 서 있는 동안 계기판 네이티브 화면을 내리고, 닫히면 곧바로 제자리로 돌린다(GPT 검수 GA3)', async t => {
@@ -386,4 +396,98 @@ test('R2-N2-P2-4 · P2-5: 모델 단추 이름에 연결 상태가 들고, 저�
   assert.equal(at[i + 1].textContent, '저장하지 못했습니다.');
   s.draw(view(DEFAULT));
   assert.equal(s.host.querySelector('.wfm-live.bad'), null);
+});
+
+/* ── AI 도구 연결 상태 줄(2026-12-07 설계 0절 P1-11): 협업 흐름의 탭 줄 아래와 구독과 정산 맨 위 ── */
+const RT_TOOLS = [
+  { id: 'claude', label: 'Claude', version: '2.1.3', status: 'ok', authState: 'ok' },
+  { id: 'codex', label: 'Codex', version: '0.60.1', status: 'warn', authState: 'needs-login' },
+  { id: 'gemini', label: 'Gemini', version: null, status: 'unknown', reason: 'TIMEOUT' },
+  { id: 'node', label: 'Node.js', version: '22.11.0', status: 'ok' },
+  { id: 'git', label: 'Git', version: null, status: 'missing' },
+];
+const rtSnap = (tools, checked = true) => ({ ok: true, aiRuntime: { status: tools.length ? 'warn' : 'idle', tools }, pcHygiene: null, checkedAt: { aiRuntime: checked ? Date.now() - 120000 : null, pcHygiene: null }, running: [] });
+
+async function barView(answers = {}) {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { mountRuntimeBar } = await import('../renderer/solio-workflow-map-view.mjs');
+  const { document, window } = createMiniWindow(), host = document.createElement('section');
+  document.body.append(host);
+  const calls = [];
+  const call = (name, fallback) => (...a) => { calls.push([name, ...a]); const v = answers[name] ?? fallback; return Promise.resolve(typeof v === 'function' ? v(...a) : v); };
+  const api = { snapshot: call('snapshot', rtSnap([], false)), run: call('run', rtSnap(RT_TOOLS)), onChanged: () => () => {} };
+  const bar = mountRuntimeBar(host, api, { doc: document });
+  return { document, window, host, bar, calls };
+}
+
+test('AI 도구 연결 상태 줄: 다섯 도구의 이름 · 판 · 정상/미설치/재로그인 필요/확인 못함을 한 줄에 보이고, 다시 확인은 ai-runtime만 잰다', async () => {
+  const s = await barView({ snapshot: rtSnap(RT_TOOLS) });
+  assert.equal(s.host.hidden, true, '회원을 받기 전에는 숨는다');
+  await s.bar.show('acct-1'); await flush();
+  assert.equal(s.host.hidden, false);
+  assert.equal(s.host.getAttribute('aria-label'), 'AI 도구 연결 상태');
+  assert.equal(s.host.querySelector('.rtb-h').textContent, 'AI 도구 연결 상태');
+  const items = [...s.host.querySelectorAll('.rtb-item')].map(li => [li.dataset.status, li.querySelector('.rtb-n').textContent, li.querySelector('.rtb-v')?.textContent || '', li.querySelector('.rtb-w').textContent]);
+  assert.deepEqual(items, [['ok', 'Claude', '2.1.3', '정상'], ['warn', 'Codex', '0.60.1', '재로그인 필요'], ['unknown', 'Gemini', '', '확인 못함'], ['ok', 'Node.js', '22.11.0', '정상'], ['missing', 'Git', '', '미설치']]);
+  assert.match(s.host.querySelector('.rtb-say').textContent, /^AI 도구 5개 가운데 3개를 확인해 주세요, 확인 2분 전$/);
+  const again = s.host.querySelector('.rtb-again');
+  assert.equal(again.textContent, '다시 확인');
+  again.click(); await flush();
+  assert.deepEqual(s.calls.filter(c => c[0] === 'run'), [['run', { scope: 'ai-runtime' }]]);
+  assert.doesNotMatch(s.host.textContent, /[·—]|Claude Code/);
+  s.bar.show(null); await flush();
+  assert.equal(s.host.hidden, true, '로그아웃하면 비우고 숨는다');
+  assert.equal(s.host.querySelectorAll('.rtb-item').length, 0);
+  s.bar.dispose();
+  assert.deepEqual(s.window.__errors || [], []);
+});
+
+test('AI 도구 연결 상태 줄: 한 번도 재지 않았으면 「지금 확인」을 두고 도구를 지어내지 않으며, 실패하면 그렇게 말한다', async () => {
+  const s = await barView({ run: { ok: false, code: 'SIGN_IN_REQUIRED' } });
+  await s.bar.show('acct-1'); await flush();
+  assert.equal(s.host.querySelector('.rtb-say').textContent, 'AI 도구를 아직 확인하지 않았습니다');
+  assert.equal(s.host.querySelector('.rtb-again').textContent, '지금 확인');
+  assert.equal(s.host.querySelector('.rtb-list').hidden, true);
+  s.host.querySelector('.rtb-again').click(); await flush();
+  assert.equal(s.host.querySelector('.rtb-say').textContent, 'AI 도구를 확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+  s.bar.dispose();
+});
+
+test('AI 도구 연결 상태 줄: 본체가 앞 판을 붙여 ok:false(INSPECT_FAILED)로 답해도 실패 문구를 띄운다(GPT 검수 GB17)', async () => {
+  const s = await barView({ snapshot: rtSnap(RT_TOOLS), run: { ...rtSnap(RT_TOOLS), ok: false, code: 'INSPECT_FAILED' } });
+  await s.bar.show('acct-1'); await flush();
+  s.host.querySelector('.rtb-again').click(); await flush();
+  assert.equal(s.host.querySelector('.rtb-say').textContent, 'AI 도구를 확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+  assert.equal(s.host.querySelectorAll('.rtb-item').length, 5, '앞 판의 도구 줄은 그대로 남는다');
+  s.bar.dispose();
+});
+
+test('AI 도구 연결 상태 줄: 좁은 창(640px 아래)에서는 줄을 바꿔 다시 확인이 잘리지 않고, 방은 줄의 실제 높이(--rt-h) 아래에서 시작한다(GPT 검수 GB16)', () => {
+  const css = fs.readFileSync(new URL('../renderer/solio-workflow-map.css', import.meta.url), 'utf8');
+  const narrow = css.slice(css.indexOf('@media (max-width:640px)'));
+  assert.ok(narrow.length > 0 && css.includes('@media (max-width:640px)'));
+  assert.match(narrow, /#portal-entry \.rtb\{flex-wrap:wrap;white-space:normal;row-gap:6px\}/);
+  assert.match(narrow, /#portal-entry \.rtb-list\{flex-wrap:wrap;gap:4px 12px\}/);
+  assert.match(narrow, /var\(--rt-h,38px\)/);
+  const view = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
+  assert.match(view, /setProperty\('--rt-h'/, '화면이 줄의 실제 높이를 넘긴다');
+});
+
+test('협업 흐름 지도: topSlot(AI 도구 줄)은 탭 줄 바로 아래에 서고, 계기판 탭에서는 접힌다', async () => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { mountWorkflowMap } = await import('../renderer/solio-workflow-map-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div'), slot = document.createElement('section');
+  document.body.append(host);
+  const v = mountWorkflowMap(host, { doc: document, topSlot: slot });
+  v.render({ tabs: true, tab: 'map', map: wfMapScene(view(DEFAULT), {}), tour: null });
+  assert.deepEqual([...host.children].map(n => n.className.split(' ')[0] || n.tagName.toLowerCase()), ['wfm-tabs', 'section', 'wfm-tour', 'wfm']);
+  assert.equal(host.children[1], slot);
+  assert.equal(slot.classList.contains('wfm-slot-off'), false);
+  v.render({ tabs: true, tab: 'board', map: wfMapScene(view(DEFAULT), {}), tour: null });
+  assert.equal(slot.classList.contains('wfm-slot-off'), true, '계기판 탭에서는 계기판이 탭 줄 바로 아래에 서게 접는다');
+  const css = fs.readFileSync(new URL('../renderer/solio-workflow-map.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('#portal-entry .rtb[hidden],#portal-entry .rtb.wfm-slot-off{display:none}'));
+  assert.match(css, /#portal-entry \.rtb\{[^}]*border-top:1px solid rgba\(var\(--rt-ink-rgb\),\.10\);border-bottom:1px solid rgba\(var\(--rt-ink-rgb\),\.10\)/, '위아래 1px 헤어라인 한 줄');
+  assert.ok(!/border-radius:(1[2-9]|2\d)px/.test(css.slice(css.indexOf('#portal-entry .rtb{'))), '카드 상자 없음');
+  v.dispose();
 });

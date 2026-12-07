@@ -176,6 +176,8 @@ export function createWorkflowMap({ api = null, changed = () => {} } = {}) {
     reloadIfFailed() { if (account && snap?.ok === false && !loading) { void load(); changed(); return true; } return false; },
     /* 첫 답이 왔는가 · 이 계정에 허용되지 않는가 */
     loaded: () => !!snap,
+    /* 지금 판 그대로(점검실 04 줄이 경고만 센다). 이 계정에 허용되지 않거나 못 읽었으면 그 답이다 */
+    raw: () => snap,
     denied: () => snap?.ok === false && snap.code === 'NOT_ALLOWED',
     scene: () => wfMapScene(snap, { sel, busy, live, error, loading }),
     async handle(act, arg = '') {

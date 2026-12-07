@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m6b",
+ "text": "밥도둑, 이네요!",
+ "dur": 1.288,
+ "words": [
+  {
+   "text": "밥도둑,",
+   "start": 0.03,
+   "end": 0.638
+  },
+  {
+   "text": "이네요!",
+   "start": 0.699,
+   "end": 1.288
+  }
+ ],
+ "source": {
+  "key": "6684f2b93e9512ddf8d202ecb16f52a7",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.85,
+   "seed": 3207,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "외국인 친구도 따라 할 수 있게, 같은 목소리 그대로 한 마디씩 천천히, 자연스럽게 한 번 더 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 455
+ }
+}
