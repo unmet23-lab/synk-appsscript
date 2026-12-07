@@ -320,7 +320,12 @@ function run블록들(yaml, { 계속 = false } = {}) {
     // 「-」만 있는 줄 다음의 매핑 — 첫 자식 키 줄의 열이 그 항목의 키 열이다(12-07 8차 GA2)
     if (!항목 && 부모 && 부모.종류 === '항목' && 부모.키열 === null && 열 > 부모.열) 부모.키열 = 열;
     if (항목) {
-      const 스텝 = !부모 || (부모.종류 === '키' && 부모.키 === 'steps');
+      // 워크플로 스키마 경로로만 스텝을 가린다 — jobs.<id>.steps · 맨 위 steps: 조각 · 맨 위 「- run:」 조각(12-07 9차 GA3).
+      // strategy.matrix.steps · env.steps · with.steps · outputs.steps · on.*.steps 아래의 「- run:」은 자료다.
+      const 키길 = (n) => 스택.length === n && 스택.every((x) => x.종류 === '키');
+      const 스텝 = 스택.length === 0
+        || (키길(1) && 스택[0].키 === 'steps')
+        || (키길(3) && 스택[0].키 === 'jobs' && 스택[2].키 === 'steps');
       나머지 = 나머지.slice(항목[0].length);
       const 빈항목 = !나머지 || 나머지.startsWith('#');
       const 엔트리 = { 종류: '항목', 열, 키열: 빈항목 ? null : 열 + 항목[0].length, 스텝, 조상: [...스택], 값: {} };
@@ -351,7 +356,8 @@ function run블록들(yaml, { 계속 = false } = {}) {
     const { 키, 값 } = k;
     const 빈값 = !값.trim() || 값.trim().startsWith('#');
     // 「steps: *별칭」 · 「steps: [{ run: … }]」 — 스텝을 읽지 못하니 조용히 넘기지 않는다(12-07 8차 GA2)
-    if (키 === 'steps' && !빈값) {
+    const 스텝키자리 = 스택.length === 0 || (스택.length === 2 && 스택.every((x) => x.종류 === '키') && 스택[0].키 === 'jobs');
+    if (키 === 'steps' && !빈값 && 스텝키자리) {
       const 정리 = 값.replace(/(^|[ \t])#.*$/, '').trim();
       if (정리 !== '[]') 오류(`${i + 1}번 줄: steps 값(${정리.slice(0, 24)})이 블록 시퀀스가 아니라 읽지 않는다`);
       return 스칼라읽기(줄들, i, 열, 값, false).다음;
@@ -371,8 +377,10 @@ function run블록들(yaml, { 계속 = false } = {}) {
     }
     if (빈값) {
       const 엔트리 = { 종류: '키', 열, 키 };
-      if (키 === 'run' && 부모 && 부모.종류 === '키' && 부모.키 === 'defaults') {
-        엔트리.기본대상 = 스택.length >= 2 ? 스택[스택.length - 2] : 전역;
+      // 워크플로 맨 위 defaults.run · jobs.<id>.defaults.run만 물려준다(12-07 9차 GA3) — strategy.matrix.defaults.run 등은 자료다.
+      if (키 === 'run' && 스택.every((x) => x.종류 === '키')) {
+        if (스택.length === 1 && 스택[0].키 === 'defaults') 엔트리.기본대상 = 전역;
+        else if (스택.length === 3 && 스택[0].키 === 'jobs' && 스택[2].키 === 'defaults') 엔트리.기본대상 = 스택[1];
       }
       스택.push(엔트리);
       return i + 1;
@@ -493,6 +501,29 @@ function 구분자읽기(s, i) {
   return { 구분자: 글, 끝: j };
 }
 
+/** 산술식((( … )) · $(( … ))) 안의 명령 치환 $( … ) · 백틱을 찾아 안쪽(글)으로 넘긴다(12-07 9차 GA1).
+ *  작은따옴표 · $'…' 안은 치환이 없고, 큰따옴표 안 · 밖은 치환이 돈다. 안쪽 $(( … ))는 다시 산술식으로 읽는다. */
+function 산술안명령들(글, 안쪽) {
+  const s = String(글);
+  let 큰 = false;
+  for (let p = 0; p < s.length; p++) {
+    const c = s[p];
+    if (c === '\\') { p++; continue; }
+    if (s.startsWith('${{', p)) { p = 식끝(s, p) - 1; continue; }
+    if (!큰 && c === '$' && s[p + 1] === "'") { p = 안시끝(s, p) - 1; continue; }
+    if (!큰 && c === "'") { const e = s.indexOf("'", p + 1); if (e < 0) throw new Error('닫히지 않은 작은따옴표'); p = e; continue; }
+    if (c === '"') { 큰 = !큰; continue; }
+    if (c === '$' && s[p + 1] === '(') {
+      const e = 짝괄호(s, p + 1);
+      if (s[p + 2] === '(' && 짝괄호(s, p + 2) === e - 1) 산술안명령들(s.slice(p + 3, e - 2), 안쪽);
+      else 안쪽(s.slice(p + 2, e - 1));
+      p = e - 1;
+      continue;
+    }
+    if (c === '`') { const e = 백틱끝(s, p); 안쪽(s.slice(p + 1, e - 1).replace(/\\([`\\$])/g, '$1')); p = e - 1; continue; }
+  }
+}
+
 /** 2단계(나무): 셸 글 → 노드 배열 [{ 명령: 토큰 배열, 파이프앞? } | { 서브셸: 노드 배열 }](12-07 8차 GA1).
  *  따옴표('…' · "…" · $'…') · 이스케이프 · 줄 이음을 풀고, 주석 · heredoc 본문은 건너뛴다(본문은 명령의 heredoc들에 단다).
  *  서브셸 경계를 남긴다 — 명령 자리의 ( … ) · $( ) · 백틱 · <( ) · >( ) 안쪽은 { 서브셸 }이라 그 안의 cd가 바깥 기준 폴더를 바꾸지 않는다.
@@ -503,23 +534,48 @@ function 구분자읽기(s, i) {
 function 셸명령트리(script) {
   const s = String(script ?? '').replace(/\r\n?/g, '\n');
   const 뿌리 = [];
-  const 층들 = [{ 노드들: 뿌리, 일반괄호: 0 }];
+  // 케이스들: case … esac 상태 스택 — { 상태: '머리' | '패턴' | '몸', 대상봄 }(12-07 9차 GA5)
+  const 층들 = [{ 노드들: 뿌리, 일반괄호: 0, 케이스들: [] }];
   const 지금 = () => 층들[층들.length - 1];
   const 안쪽 = (글) => { 지금().노드들.push({ 서브셸: 셸명령트리(글) }); };
   let cmd = [];
   let tok = null;
   let 대상기다림 = false;
-  let 히어스트링기다림 = false;
+  let 히어스트링기다림 = null;  // { 표준입력대상, fd } — <<< 대상 토큰을 기다린다
+  let 파일리다기다림 = null;  // fd 0의 < · <> · <& 대상 토큰을 기다린다(12-07 9차 GA2)
   let 대기 = [];
   let i = 0;
-  const 새토큰 = () => { if (!tok) tok = { 값: '', 인용됨: false, 시작: i }; return tok; };
+  // 바깥동적: 작은따옴표 · $'…' 밖의 ${{ }} · $( ) · ${ } · 백틱 · $변수 — 바깥 셸이 런타임에 값을 만든다(12-07 9차 GA6)
+  const 새토큰 = () => { if (!tok) tok = { 값: '', 인용됨: false, 바깥동적: false, 시작: i }; return tok; };
+  const 변수머리 = /[A-Za-z_@*#?$!0-9-]/;
+  const 명령자리인가 = () => cmd.every((x) => x.리다이렉션 || (!x.인용됨 && 키워드.has(x.값)));
+  const 케이스위 = () => { const k = 지금().케이스들; return k[k.length - 1]; };
   const 끝토큰 = () => {
     if (!tok) return;
-    const t = { 값: tok.값, 인용됨: tok.인용됨, 원문: s.slice(tok.시작, i) };
+    const t = { 값: tok.값, 인용됨: tok.인용됨, 바깥동적: tok.바깥동적, 원문: s.slice(tok.시작, i) };
     if (대상기다림) {
       t.리다이렉션 = true;
       대상기다림 = false;
-      if (히어스트링기다림) { (cmd.herestring들 ||= []).push(t); 히어스트링기다림 = false; }
+      if (히어스트링기다림) {
+        t.fd = 히어스트링기다림.fd;
+        (cmd.herestring들 ||= []).push(t);
+        if (히어스트링기다림.표준입력대상) cmd.최종표준입력 = { 종류: 'herestring', 토큰: t };
+        히어스트링기다림 = null;
+      }
+      if (파일리다기다림) { cmd.최종표준입력 = { 종류: '파일', 연산자: 파일리다기다림, 대상: t }; 파일리다기다림 = null; }
+    } else {
+      // case 머리 · 패턴 · 몸 상태(12-07 9차 GA5) — 따옴표 없는 case · in · esac만 낱말이고, 패턴 자리의 낱말은 명령이 아니다
+      const 위 = 케이스위();
+      const 맨 = !t.인용됨;
+      if (위 && 위.상태 === '머리') {
+        if (!위.대상봄) 위.대상봄 = true;
+        else if (맨 && t.값 === 'in') 위.상태 = '패턴';
+      } else if (위 && 위.상태 === '패턴') {
+        if (맨 && t.값 === 'esac') 지금().케이스들.pop();
+      } else if (맨 && 명령자리인가()) {
+        if (t.값 === 'case') 지금().케이스들.push({ 상태: '머리', 대상봄: false });
+        else if (t.값 === 'esac' && 위 && 위.상태 === '몸') 지금().케이스들.pop();
+      }
     }
     cmd.push(t);
     tok = null;
@@ -527,7 +583,8 @@ function 셸명령트리(script) {
   const 끝명령 = () => {
     끝토큰();
     대상기다림 = false;
-    히어스트링기다림 = false;
+    히어스트링기다림 = null;
+    파일리다기다림 = null;
     let 노드 = null;
     if (cmd.length) { 노드 = { 명령: cmd }; 지금().노드들.push(노드); }
     cmd = [];
@@ -549,7 +606,7 @@ function 셸명령트리(script) {
   };
   while (i < s.length) {
     const c = s[i];
-    if (s.startsWith('${{', i)) { const e = 식끝(s, i); 새토큰().값 += s.slice(i, e); i = e; continue; }
+    if (s.startsWith('${{', i)) { const e = 식끝(s, i); 새토큰().값 += s.slice(i, e); tok.바깥동적 = true; i = e; continue; }
     if (c === '\\') {
       if (s[i + 1] === '\n') { i += 2; continue; }
       새토큰();
@@ -563,7 +620,7 @@ function 셸명령트리(script) {
       let j = i + 1;
       for (;;) {
         if (j >= s.length) throw new Error('닫히지 않은 작은따옴표');
-        if (s.startsWith('${{', j)) { const e = 식끝(s, j); tok.값 += s.slice(j, e); j = e; continue; }
+        if (s.startsWith('${{', j)) { const e = 식끝(s, j); tok.값 += s.slice(j, e); tok.바깥동적 = true; j = e; continue; }
         if (s[j] === "'") break;
         tok.값 += s[j++];
       }
@@ -587,7 +644,7 @@ function 셸명령트리(script) {
       let j = i + (c === '$' ? 2 : 1);
       for (;;) {
         if (j >= s.length) throw new Error('닫히지 않은 큰따옴표');
-        if (s.startsWith('${{', j)) { const e = 식끝(s, j); tok.값 += s.slice(j, e); j = e; continue; }
+        if (s.startsWith('${{', j)) { const e = 식끝(s, j); tok.값 += s.slice(j, e); tok.바깥동적 = true; j = e; continue; }
         const d = s[j];
         if (d === '"') { j++; break; }
         if (d === '\\') {
@@ -600,13 +657,16 @@ function 셸명령트리(script) {
         }
         if (d === '$' && s[j + 1] === '(') {
           const e = 짝괄호(s, j + 1);
-          if (s[j + 2] !== '(') 안쪽(s.slice(j + 2, e - 1));
+          if (s[j + 2] === '(' && 짝괄호(s, j + 2) === e - 1) 산술안명령들(s.slice(j + 3, e - 2), 안쪽);
+          else 안쪽(s.slice(j + 2, e - 1));
           tok.값 += s.slice(j, e);
+          tok.바깥동적 = true;
           j = e;
           continue;
         }
-        if (d === '$' && s[j + 1] === '{') { const e = 짝중괄호(s, j + 1); tok.값 += s.slice(j, e); j = e; continue; }
-        if (d === '`') { const e = 백틱끝(s, j); 안쪽(s.slice(j + 1, e - 1).replace(/\\([`\\$])/g, '$1')); tok.값 += s.slice(j, e); j = e; continue; }
+        if (d === '$' && s[j + 1] === '{') { const e = 짝중괄호(s, j + 1); tok.값 += s.slice(j, e); tok.바깥동적 = true; j = e; continue; }
+        if (d === '`') { const e = 백틱끝(s, j); 안쪽(s.slice(j + 1, e - 1).replace(/\\([`\\$])/g, '$1')); tok.값 += s.slice(j, e); tok.바깥동적 = true; j = e; continue; }
+        if (d === '$' && 변수머리.test(s[j + 1] ?? '')) tok.바깥동적 = true;
         tok.값 += d;
         j++;
       }
@@ -615,13 +675,15 @@ function 셸명령트리(script) {
     }
     if (c === '$' && s[i + 1] === '(') {
       const e = 짝괄호(s, i + 1);
-      if (s[i + 2] !== '(') 안쪽(s.slice(i + 2, e - 1));
+      if (s[i + 2] === '(' && 짝괄호(s, i + 2) === e - 1) 산술안명령들(s.slice(i + 3, e - 2), 안쪽);
+      else 안쪽(s.slice(i + 2, e - 1));
       새토큰().값 += s.slice(i, e);
+      tok.바깥동적 = true;
       i = e;
       continue;
     }
-    if (c === '$' && s[i + 1] === '{') { const e = 짝중괄호(s, i + 1); 새토큰().값 += s.slice(i, e); i = e; continue; }
-    if (c === '`') { const e = 백틱끝(s, i); 안쪽(s.slice(i + 1, e - 1).replace(/\\([`\\$])/g, '$1')); 새토큰().값 += s.slice(i, e); i = e; continue; }
+    if (c === '$' && s[i + 1] === '{') { const e = 짝중괄호(s, i + 1); 새토큰().값 += s.slice(i, e); tok.바깥동적 = true; i = e; continue; }
+    if (c === '`') { const e = 백틱끝(s, i); 안쪽(s.slice(i + 1, e - 1).replace(/\\([`\\$])/g, '$1')); 새토큰().값 += s.slice(i, e); tok.바깥동적 = true; i = e; continue; }
     if ((c === '<' || c === '>') && s[i + 1] === '(') {
       const e = 짝괄호(s, i + 1);
       안쪽(s.slice(i + 2, e - 1));
@@ -632,7 +694,32 @@ function 셸명령트리(script) {
     if (c === '#' && !tok) { const e = s.indexOf('\n', i); i = e < 0 ? s.length : e; continue; }
     if (c === ' ' || c === '\t') { 끝토큰(); i++; continue; }
     if (c === '\n') { 끝명령(); i++; if (대기.length) 본문읽기(); continue; }
-    if (c === ';') { 끝명령(); i += s.startsWith(';;&', i) ? 3 : s.startsWith(';;', i) || s.startsWith(';&', i) ? 2 : 1; continue; }
+    if (c === ';') {
+      끝명령();
+      const 길이 = s.startsWith(';;&', i) ? 3 : s.startsWith(';;', i) || s.startsWith(';&', i) ? 2 : 1;
+      const 위 = 케이스위();
+      if (길이 > 1 && 위 && 위.상태 === '몸') 위.상태 = '패턴';
+      i += 길이;
+      continue;
+    }
+    // case 패턴 자리(12-07 9차 GA5): ( 는 패턴 머리 괄호, | 는 패턴 OR, ) 는 패턴 끝 — 서브셸 · 파이프가 아니고,
+    // case 머리 · 패턴 낱말(case cd in cd) …)은 명령으로 남기지 않고 버린다
+    // 패턴 앞의 「(」는 선택 괄호라 패턴은 「)」 하나로 닫힌다(case x in (a|b) … — bash와 같다). 「esac)」처럼 앞 토큰이 case를 닫으면 여기서 다루지 않는다.
+    if ((c === '(' || c === '|' || c === ')') && 케이스위()?.상태 === '패턴') 끝토큰();
+    if ((c === '(' || c === '|' || c === ')') && 케이스위()?.상태 === '패턴') {
+      if (c === ')') {
+        if (지금().일반괄호 > 0) 지금().일반괄호--;
+        else {
+          cmd = [];
+          대상기다림 = false;
+          히어스트링기다림 = null;
+          파일리다기다림 = null;
+          케이스위().상태 = '몸';
+        }
+      }
+      i++;
+      continue;
+    }
     if (c === '|') {
       const 파이프 = s[i + 1] !== '|';
       const 노드 = 끝명령();
@@ -658,10 +745,10 @@ function 셸명령트리(script) {
       if (명령자리 && s[i + 1] === '(') {
         let 산술끝 = -1;
         try { const e = 짝괄호(s, i); if (짝괄호(s, i + 1) === e - 1) 산술끝 = e; } catch { /* 서브셸로 본다 */ }
-        if (산술끝 > 0) { 끝명령(); i = 산술끝; continue; }
+        if (산술끝 > 0) { 끝명령(); 산술안명령들(s.slice(i + 2, 산술끝 - 2), 안쪽); i = 산술끝; continue; }
       }
       끝명령();
-      if (명령자리) 층들.push({ 노드들: [], 일반괄호: 0 });
+      if (명령자리) 층들.push({ 노드들: [], 일반괄호: 0, 케이스들: [] });
       else 지금().일반괄호++;
       i++;
       continue;
@@ -681,16 +768,24 @@ function 셸명령트리(script) {
       const op = ['<<<', '<<-', '<<', '<>', '<&', '>>', '>&', '>|'].find((x) => s.startsWith(x, i)) || c;
       i += op.length;
       cmd.push({ 값: 앞 + op, 인용됨: false, 원문: 앞 + op, 리다이렉션: true });
+      // 표준입력(fd 0)을 바꾸는 리다이렉션만 셸 스크립트 입력이다 — 3<<< · 3<<EOF는 아니다. 나중 것이 앞 것을 덮는다(12-07 9차 GA2)
+      const 표준입력대상 = c === '<' && (앞 === '' || 앞 === '0');
       if (op === '<<' || op === '<<-') {
         const { 구분자, 끝 } = 구분자읽기(s, i);
-        대기.push({ 구분자, 탭: op === '<<-', 주인: cmd });
+        if (표준입력대상) {
+          const 차례 = (cmd.heredoc들?.length || 0) + 대기.filter((h) => h.주인 === cmd).length;
+          cmd.최종표준입력 = { 종류: 'heredoc', 차례 };
+        }
+        대기.push({ 구분자, 탭: op === '<<-', 주인: cmd, 표준입력대상 });
         i = 끝;
         continue;
       }
       대상기다림 = true;
-      if (op === '<<<') 히어스트링기다림 = true;
+      if (op === '<<<') 히어스트링기다림 = { 표준입력대상, fd: 앞 || '0' };
+      else if (표준입력대상 && (op === '<' || op === '<>' || op === '<&')) 파일리다기다림 = op;
       continue;
     }
+    if (c === '$' && 변수머리.test(s[i + 1] ?? '')) 새토큰().바깥동적 = true;
     새토큰().값 += c;
     i++;
   }
@@ -763,15 +858,29 @@ function 중괄호펼치기(값, { 범위 = true } = {}) {
     let 바뀜 = false;
     판 = 판.flatMap((v) => {
       const m = /\{([^{}]*,[^{}]*)\}/.exec(v) || (범위 ? /\{(-?\d+)\.\.(-?\d+)(?:\.\.(-?\d+))?\}/.exec(v) : null);
-      if (!m) return [v];
+      const 문자 = !m && 범위 ? /\{([a-zA-Z])\.\.([a-zA-Z])(?:\.\.(-?\d+))?\}/.exec(v) : null;
+      if (!m && !문자) return [v];
       바뀜 = true;
+      if (문자) {
+        // bash 영문 한 글자 범위 {a..c} · {a..e..2} — 보폭 0은 1이다(12-07 9차 GA4)
+        const 앞 = v.slice(0, 문자.index), 뒤 = v.slice(문자.index + 문자[0].length);
+        const a = 문자[1].codePointAt(0), b = 문자[2].codePointAt(0);
+        const 보폭 = 문자[3] !== undefined ? BigInt(문자[3]) : 1n;
+        const 절보폭 = 보폭 === 0n ? 1n : (보폭 < 0n ? -보폭 : 보폭);
+        const 개수 = BigInt(Math.abs(b - a)) / 절보폭 + 1n;
+        if (개수 > 256n) throw new Error(`중괄호 ${문자[0]}가 너무 넓다`);
+        const 방향 = a <= b ? Number(절보폭) : -Number(절보폭);
+        const 글자들 = [];
+        for (let k = 0; k < Number(개수); k++) 글자들.push(`${앞}${String.fromCodePoint(a + 방향 * k)}${뒤}`);
+        return 글자들;
+      }
       const 앞 = v.slice(0, m.index), 뒤 = v.slice(m.index + m[0].length);
       if (m[2] !== undefined) {
         // BigInt — Number는 2^53 너머에서 두 끝이 같아지고 n += 1이 값을 못 바꿔 멈추지 않았다(12-07 8차 GA6)
         const a = BigInt(m[1]), b = BigInt(m[2]);
         const 보폭 = m[3] !== undefined ? BigInt(m[3]) : 1n;
-        if (보폭 === 0n) throw new Error(`중괄호 ${m[0]}의 보폭이 0이다`);
-        const 절보폭 = 보폭 < 0n ? -보폭 : 보폭;
+        // bash는 보폭 0을 1로 본다({1..3..0} → 1 2 3, 12-07 9차 GA4)
+        const 절보폭 = 보폭 === 0n ? 1n : (보폭 < 0n ? -보폭 : 보폭);
         const 차 = a <= b ? b - a : a - b;
         const 개수 = 차 / 절보폭 + 1n;
         if (개수 > 256n) throw new Error(`중괄호 ${m[0]}가 너무 넓다`);
@@ -892,7 +1001,8 @@ function nodeTest트리(노드들, 선택 = {}, 초기cd본 = false) {
   for (const 노드 of 노드들) {
     if (노드.서브셸) {
       try {
-        if (파이프앞들.length && 노드.서브셸.length && !노드.서브셸[0].서브셸 && 표준입력셸인가(노드.서브셸[0].명령) && 파이프앞들.some(노드에시험글)) {
+        if (파이프앞들.length && 노드.서브셸.length && !노드.서브셸[0].서브셸 && !노드.서브셸[0].명령.최종표준입력
+          && 표준입력셸인가(노드.서브셸[0].명령) && 파이프앞들.some(노드에시험글)) {
           throw new Error(`${줄머리}파이프로 셸에 넘긴 node --test를 확정하지 못했다: ${노드.서브셸[0].명령.map((t) => t.원문).join(' ').slice(0, 200)}`);
         }
       } catch (e) { 결과.오류들.push(e.message); }
@@ -902,7 +1012,8 @@ function nodeTest트리(노드들, 선택 = {}, 초기cd본 = false) {
     }
     const cmd = 노드.명령;
     try {
-      if (파이프앞들.length && 표준입력셸인가(cmd) && 파이프앞들.some(노드에시험글)) {
+      // 셸에 붙은 표준입력 리다이렉션(<<< · <<EOF · <)이 파이프 입력을 덮으면 파이프 글은 돌지 않는다(12-07 9차 GA2)
+      if (파이프앞들.length && !cmd.최종표준입력 && 표준입력셸인가(cmd) && 파이프앞들.some(노드에시험글)) {
         throw new Error(`${줄머리}파이프로 셸에 넘긴 node --test를 확정하지 못했다: ${cmd.map((t) => t.원문).join(' ').slice(0, 200)}`);
       }
     } catch (e) { 결과.오류들.push(e.message); }
@@ -938,11 +1049,21 @@ function nodeTest인자들(cmd, 선택 = {}) {
   const v0 = a[0].값;
   if (조회.has(v0)) return 결과;
   const 이음 = a.map((t) => t.값).join(' ');
+  // bash -c '…' · bash <<< '…' 안쪽(셸안): 실행어가 $ · 백틱이거나 eval "$X"면 무엇을 돌리는지 정적으로 모른다(12-07 9차 GA6)
+  if (선택.셸안 && (/[$`]/.test(v0) || (v0 === 'eval' && a.slice(1).some((t) => /[$`]/.test(t.값))))) 던져(`안쪽 동적 셸 명령 ${a[0].원문}`);
   if (v0 === 'eval') { if (노드시험글(이음)) 던져('eval'); return 결과; }
   if (셸실행.test(v0)) {
     const { j, c, 표준입력 } = 셸옵션(a);
     // 안쪽 셸 글을 나무로 읽는다 — 계속: 참이면 확정한 경로를 남기고 오류만 함께 올려 다른 명령 · 줄의 검사를 잃지 않는다.
-    const 안읽기 = (글, 어디) => {
+    const 안읽기 = (토큰, 어디) => {
+      // 바깥 셸이 $변수 · $( ) · 백틱 · ${{ }}로 스크립트를 만들면 내용을 정적으로 확정할 수 없다(12-07 9차 GA6)
+      if (토큰.바깥동적) {
+        const msg = `${줄번호 ? `${줄번호}번 줄 ` : ''}node --test를 확정하지 못했다(${어디}의 동적 스크립트(${토큰.원문.slice(0, 80)})를 확정하지 못했다): ${원문.slice(0, 200)}`;
+        if (!계속) throw new Error(msg);
+        안오류들.push(msg);
+        return;
+      }
+      const 글 = 토큰.값;
       let 나무;
       try { 나무 = 셸명령트리(글); } catch (e) {
         const msg = `${줄번호 ? `${줄번호}번 줄 ` : ''}node --test를 확정하지 못했다(${어디}를 셸 명령으로 못 나눴다 — ${e.message}): ${원문.slice(0, 200)}`;
@@ -950,7 +1071,7 @@ function nodeTest인자들(cmd, 선택 = {}) {
         안오류들.push(msg);
         return;
       }
-      const r = nodeTest트리(나무, { 줄번호, 작업폴더 });
+      const r = nodeTest트리(나무, { 줄번호, 작업폴더, 셸안: true });
       합치기(r);
       if (r.오류들.length) {
         const msg = `${r.오류들.join('; ')} — ${어디} 안`;
@@ -961,13 +1082,16 @@ function nodeTest인자들(cmd, 선택 = {}) {
     const 마무리 = () => (안오류들.length ? { ...결과, 오류들: 안오류들 } : 결과);
     if (c) {
       if (j >= a.length) return 결과;
-      안읽기(a[j].값, `${v0} -c`);
+      안읽기(a[j], `${v0} -c`);
       return 마무리();
     }
     // 스크립트 파일 인자 없이(또는 -s로) 표준입력을 스크립트로 읽으면 here-string이 곧 스크립트다(bash -e <<< 'node --test …').
     // 파일 인자가 있으면(bash script.sh <<< '…') here-string은 그 스크립트의 입력 자료라 돌리지 않는다.
-    if (표준입력 && cmd.herestring들?.length) 안읽기(cmd.herestring들[cmd.herestring들.length - 1].값, `${v0} <<<`);
-    if (보임(a) || 노드시험글(이음) || (cmd.heredoc들 || []).some(노드시험글)) {
+    // 표준입력은 마지막 fd 0 리다이렉션만 본다(12-07 9차 GA2) — 3<<< · 3<<EOF는 fd 3이고, 뒤의 < /dev/null은 앞 <<<을 덮는다.
+    const 최종 = cmd.최종표준입력;
+    if (표준입력 && 최종?.종류 === 'herestring') 안읽기(최종.토큰, `${v0} <<<`);
+    const 표준heredoc = 최종?.종류 === 'heredoc' ? (cmd.heredoc들 || [])[최종.차례] : undefined;
+    if (보임(a) || 노드시험글(이음) || (표준heredoc !== undefined && 노드시험글(표준heredoc))) {
       const msg = `${줄번호 ? `${줄번호}번 줄 ` : ''}node --test를 확정하지 못했다(${v0}가 읽어 돌리는 스크립트 · heredoc 안의 node --test): ${원문.slice(0, 200)}`;
       if (!계속) throw new Error(msg);
       안오류들.push(msg);
