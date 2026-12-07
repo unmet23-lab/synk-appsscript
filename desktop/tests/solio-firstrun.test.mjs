@@ -206,7 +206,7 @@ async function enter(t, { storage = memoryStorage(), office = null, backup = nul
   await settle(30);
   // 2축 재편(원클릭 | 사무실)에서 일감 확인(처음 안내 카드 자리)은 사무실 탭의 첫 방이다. 원클릭 콕핏이 미리 읽은 PC 사양 호출은 비우고 일감 확인 진입만 잰다
   pcCalls.length = 0;
-  face.handle('seg', 'office');
+  face.handle('subnav', 'todo');
   await settle(20);
   return { face, view, storage, biz, pcCalls, todo: () => view.last().room?.todo };
 }
@@ -541,7 +541,7 @@ test('N2-P0-1: 「이대로 시작」을 누른 뒤 계정이 바뀌면 앞 회�
   h.face.handle('firstrun', 'style:detailed');
   h.face.handle('firstrun', 'start'); await settle(3);
   h.face.setState({ status: 'signed-in', accountKey: OTHER, generation: 2 }); await settle(40);
-  h.face.handle('seg', 'office'); await settle(20);
+  h.face.handle('subnav', 'todo'); await settle(20);
   d.give({ ok: true, preferences: PREFS({ reportStyle: 'detailed', tutorialCompletedAt: 9 }) }); await settle();
   assert.equal(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT), null);
   assert.equal(h.storage.getItem(FIRSTRUN_KEY + OTHER), null);

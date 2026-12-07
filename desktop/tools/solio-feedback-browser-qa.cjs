@@ -213,8 +213,7 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     await wait(160);
     await press(w, '[data-sf="close"]');
     await settle(w, x => !x.open);
-    await openFan();
-    await w.js("document.querySelector('#portal-entry [data-orb-act=\"room-go\"][data-orb-arg=\"subs\"]').click();true");
+    await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=\"subs\"]').click();true");
     await wait(900);
     await openIt();
     s = await settle(w, x => x.open && x.rows[3]?.includes(ACCOUNT));

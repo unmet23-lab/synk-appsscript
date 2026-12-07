@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+EDIT the first attached image (the start frame of this shot) into its END frame. Keep EVERYTHING exactly the same — same camera, same framing, same room, same table, same dishes and bowls in the same places, same light, same three characters in the same places with the same size and look — and change ONLY this:
+- MARIN (the navy-helmet owner standing at the right end of the table, holding the round wooden tray) now droops much more in disappointment: its whole navy helmet hangs down low and tilted to one side, its body slumped and bent forward, the tray hanging low in one hand at its side. Its two yellow lens eyes stay plain solid matte yellow discs (no pupils, no rings), and it still has no mouth.
+- MONGLE (the coral-pink dome at the front-left) keeps its flat blank face with plain small bead eyes, no smile.
+Attached images in order: (1) the start frame to edit, (2) Mongle reference, (3) Marin reference.
+Everything is handmade needle-felt and wool miniature craft. No text, letters, numbers, signs, speech bubbles, emoji or watermarks anywhere. No steam, no smoke, no motion lines. Mongle has NO arms and NO legs.

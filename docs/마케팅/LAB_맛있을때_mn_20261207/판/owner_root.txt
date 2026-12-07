@@ -1,0 +1,9 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a character reference sheet panel for a vertical comedy short: a handmade needle-felt miniature doll photographed with a macro lens, portrait 9:16, bright soft midday daylight from a window on the left, gentle depth of field, cozy handmade wool-felt textures everywhere.
+
+CHARACTER: THE OWNER of a small Korean home-style lunch restaurant — a Korean woman in her mid-forties made as a needle-felt wool doll in exactly the same handmade felt-doll craft style as image (2): felted wool skin with soft rosy felt cheeks, small glossy black bead eyes, a small soft felt nose, a gentle stitched felt smile, fine wool fibres visible. Her face shape, warm kind expression and hairstyle follow the woman in image (1) but translated fully into felt-doll craft (NOT a real photo, NOT realistic skin). She has neat shoulder-length dark brown wool-felt hair tied back loosely in a low bun, thin soft dark felt eyebrows. She wears a plain cream felt long-sleeve top, a plain mustard-yellow felt apron with nothing written on it, and holds one round honey-wood felt tray in both small felt hands against her waist. Full body, standing, facing the camera, friendly, on a plain soft sage-green felt wall background with a honey-wood felt floor.
+
+Attached images in order: (1) face and hairstyle reference of the woman (follow only her face shape, kindness and hair — translate into felt), (2) felt-doll craft style reference (follow only the felting craft, bead eyes, felt skin and rosy cheeks — NOT her age, hair or clothes).
+
+Absolutely no text, letters, numbers, symbols, logos, name tags or watermarks anywhere. No glasses, no jewellery. No steam, no smoke, no motion lines.

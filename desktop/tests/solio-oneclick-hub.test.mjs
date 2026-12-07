@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  ONECLICK_TOOLS, ONECLICK_GROUPS, ONECLICK_TITLE, ONECLICK_NEED_DEPT, OFFICE_AXIS_PROGS, OFFICE_SUBNAV_LABEL, AXIS,
+  ONECLICK_TOOLS, ONECLICK_GROUPS, ONECLICK_TITLE, ONECLICK_NEED_DEPT, OFFICE_AXIS_PROGS, OFFICE_SUBNAV_LABEL, AXIS, CHECKUP_AXIS_PROGS, OFFICE_ROOM_PROGS, SUBNAV_LABEL,
   buildOneclickHub, filterOneclickHub, buildCommandPalette, bizplanStatus, backupStatus, normalizeQuery, cleanText,
 } from '../renderer/solio-oneclick-hub.mjs';
 
@@ -141,17 +141,19 @@ test('department names are kept as the person wrote them, so 「Claude Code 운�
   assert.equal(hub.activeDeptName, 'Claude Code 운영');
 });
 
-test('a plain member without the office axis still finds 「구독」 in the palette (GPT 검수 GA4)', () => {
+test('a plain member without the office axis still finds 「구독과 정산」 in the palette (GPT 검수 GA4)', () => {
   const plain = buildCommandPalette({ hub: buildOneclickHub({ programs: [{ key: 'subs' }] }), seg: { tabs: ['work', 'oneclick'], on: 'work' }, subsOn: true });
   const subs = plain.items.find(i => i.id === 'sub:subs');
-  assert.ok(subs, '구독 항목이 있다');
-  assert.equal(subs.label, '구독');
+  assert.ok(subs, '구독과 정산 항목이 있다');
+  assert.equal(subs.label, '구독과 정산');
+  assert.equal(subs.section, '점검실', '구독과 정산은 점검실 축의 하위 방이다(2026-12-07)');
   assert.deepEqual(subs.run, { kind: 'room', key: 'subs' });
   assert.equal(buildCommandPalette({ query: '구독', seg: { tabs: ['work', 'oneclick'] }, subsOn: true }).items[0].id, 'sub:subs');
+  assert.equal(buildCommandPalette({ query: '정산', seg: { tabs: ['work', 'oneclick'] }, subsOn: true }).items[0].id, 'sub:subs');
   assert.equal(buildCommandPalette({ seg: { tabs: ['work', 'oneclick'] } }).items.some(i => i.id === 'sub:subs'), false, 'without the subs room there is no entry');
-  // 사무실 하위 탭에 이미 있으면 두 번 세우지 않는다
-  const officeSubnav = { items: ['office', 'subs'].map(key => ({ key })) };
-  assert.equal(buildCommandPalette({ officeSubnav, subsOn: true }).items.filter(i => i.id === 'sub:subs').length, 1);
+  // 점검실 하위 탭에 이미 있으면 두 번 세우지 않는다
+  const checkupSubnav = { items: ['oneclick', 'subs'].map(key => ({ key })) };
+  assert.equal(buildCommandPalette({ checkupSubnav, subsOn: true }).items.filter(i => i.id === 'sub:subs').length, 1);
 });
 
 test('search filters by name, Korean and English synonyms, and hides empty groups', () => {
@@ -180,16 +182,23 @@ test('search filters by name, Korean and English synonyms, and hides empty group
   assert.equal(normalizeQuery(' Auto Reply '), 'autoreply');
 });
 
-test('command palette: tools, the two axes and community, the office sub rooms, theme, settings and account, sorted by match (2축 12-06 최종)', () => {
+test('command palette: tools, the two axes and community, both axes sub rooms, theme, settings and account, sorted by match (2026-12-07 점검실 | 사무실)', () => {
   const hub = buildOneclickHub(FULL);
   const seg = { tabs: ['oneclick', 'office'], on: 'oneclick' };
-  const officeSubnav = { items: ['todo', 'bizplan', 'office', 'workflows'].map(key => ({ key, label: OFFICE_SUBNAV_LABEL[key] })), on: null };
-  const all = buildCommandPalette({ hub, seg, officeSubnav, theme: 'light', communityOn: true, subsOn: true });
+  const checkupSubnav = { axis: 'oneclick', items: ['oneclick', 'pc', 'backup', 'subs', 'workflows'].map(key => ({ key, label: SUBNAV_LABEL[key] })), on: 'oneclick' };
+  const officeSubnav = { axis: 'office', items: ['office-oneclick', 'todo', 'office', 'bizplan'].map(key => ({ key, label: SUBNAV_LABEL[key] })), on: null };
+  const all = buildCommandPalette({ hub, seg, checkupSubnav, officeSubnav, theme: 'light', communityOn: true, subsOn: true });
   const ids = all.items.map(i => i.id);
   assert.equal(ids.filter(i => i.startsWith('tool:')).length, 13);
   assert.deepEqual(ids.filter(i => i.startsWith('nav:')), ['nav:oneclick', 'nav:office', 'nav:community']);
-  // 사업계획서는 원클릭 도구의 「사업계획서 심사」가 같은 방을 연다. 구독은 사무실 하위 탭이 아니라 따로 선다
-  assert.deepEqual(ids.filter(i => i.startsWith('sub:')), ['sub:todo', 'sub:office', 'sub:workflows', 'sub:subs']);
+  assert.deepEqual(all.items.filter(i => i.id.startsWith('nav:')).map(i => i.label), ['점검실', '사무실', '커뮤니티']);
+  // 같은 곳을 여는 도구(내 PC 진단 = PC 보안 진단, 업무 백업 = 업무 폴더 백업, 사업계획서 = 사업계획서 심사)는 줄을 둘 세우지 않는다
+  assert.deepEqual(ids.filter(i => i.startsWith('sub:')), ['sub:oneclick', 'sub:subs', 'sub:workflows', 'sub:office-oneclick', 'sub:todo', 'sub:office']);
+  assert.deepEqual(all.items.find(i => i.id === 'sub:oneclick').run, { kind: 'room', key: 'oneclick' });
+  assert.deepEqual(all.items.find(i => i.id === 'sub:office-oneclick').run, { kind: 'room', key: 'office-oneclick' });
+  assert.deepEqual(['sub:oneclick', 'sub:subs', 'sub:workflows'].map(id => all.items.find(i => i.id === id).section), ['점검실', '점검실', '점검실']);
+  assert.deepEqual(['sub:office-oneclick', 'sub:todo', 'sub:office'].map(id => all.items.find(i => i.id === id).section), ['사무실', '사무실', '사무실']);
+  assert.equal(all.items.find(i => i.id === 'sub:workflows').label, '협업 흐름');
   assert.deepEqual(all.items.find(i => i.id === 'sub:todo').run, { kind: 'room', key: 'todo' });
   assert.equal(all.items.find(i => i.id === 'sub:todo').label, '일감 확인');
   assert.deepEqual(ids.slice(-3), ['theme', 'settings', 'account']);
@@ -203,7 +212,7 @@ test('command palette: tools, the two axes and community, the office sub rooms, 
   const plain = buildCommandPalette({ hub: buildOneclickHub({}), seg: { tabs: ['oneclick', 'office'], on: 'oneclick' } });
   assert.deepEqual(plain.items.filter(i => i.id.startsWith('nav:')).map(i => i.id), ['nav:oneclick', 'nav:office']);
   assert.deepEqual(buildCommandPalette({ hub: buildOneclickHub({}) }).items.filter(i => i.id.startsWith('nav:')).map(i => i.id), ['nav:oneclick', 'nav:office'], '탭을 모르면 2축 기본');
-  const first = (query, extra = {}) => buildCommandPalette({ query, hub, seg, officeSubnav, communityOn: true, subsOn: true, ...extra }).items[0]?.id;
+  const first = (query, extra = {}) => buildCommandPalette({ query, hub, seg, checkupSubnav, officeSubnav, communityOn: true, subsOn: true, ...extra }).items[0]?.id;
   assert.equal(first('백업'), 'tool:backup');
   assert.equal(first('공모전'), 'tool:contests');
   assert.equal(first('경쟁사'), 'tool:competitors');
@@ -217,6 +226,11 @@ test('command palette: tools, the two axes and community, the office sub rooms, 
   assert.equal(first('내보내기'), 'tool:export');
   assert.equal(first('구독'), 'sub:subs');
   assert.equal(first('워크플로우'), 'sub:workflows');
+  assert.equal(first('협업흐름'), 'sub:workflows');
+  assert.equal(first('점검실 원클릭'), 'sub:oneclick');
+  assert.equal(first('사무실 원클릭'), 'sub:office-oneclick');
+  assert.equal(first('내 PC 진단'), 'tool:pc', '내 PC 진단 하위 탭 이름으로도 같은 도구 줄이 찾힌다');
+  assert.equal(first('업무 백업'), 'tool:backup');
   assert.equal(first('테마'), 'theme');
   assert.equal(first('다크'), 'theme');
   assert.equal(first('light'), 'theme');
@@ -224,7 +238,7 @@ test('command palette: tools, the two axes and community, the office sub rooms, 
   assert.equal(first('커뮤니티'), 'nav:community');
   assert.equal(first('today'), 'sub:todo');
   assert.equal(first('일감'), 'sub:todo');
-  assert.equal(first('원클릭'), 'nav:oneclick');
+  assert.equal(first('점검실'), 'nav:oneclick');
   assert.equal(first('사무실'), 'nav:office');
   const none = buildCommandPalette({ query: '아무것도없음', hub, seg });
   assert.equal(none.empty, true);
@@ -237,11 +251,12 @@ test('no screen string carries a middle dot, an em dash or the words Claude Code
   const ours = v => (Array.isArray(v) ? v.map(ours) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !['departments', 'activeDeptName', 'deptName'].includes(k)).map(([k, x]) => [k, ours(x)])) : v);
   for (const s of strings(ours(hub))) assert.ok(!BANNED.test(s), s);
   assert.equal(hub.activeDeptName, 'Claude Code · 개발 — 부');
-  const pal = buildCommandPalette({ hub, seg: { tabs: ['oneclick', 'office'] }, officeSubnav: { items: OFFICE_AXIS_PROGS.map(key => ({ key })) }, communityOn: true, subsOn: true });
+  const pal = buildCommandPalette({ hub, seg: { tabs: ['oneclick', 'office'] }, checkupSubnav: { items: CHECKUP_AXIS_PROGS.map(key => ({ key })) }, officeSubnav: { items: OFFICE_AXIS_PROGS.map(key => ({ key })) }, communityOn: true, subsOn: true });
   for (const it of pal.items) for (const s of [it.label, it.hint, it.section]) assert.ok(!BANNED.test(s), s);
   for (const t of ONECLICK_TOOLS) for (const s of [t.name, t.desc]) assert.ok(!BANNED.test(s), s);
   for (const a of AXIS) assert.ok(!BANNED.test(a.label));
   for (const s of Object.values(OFFICE_SUBNAV_LABEL)) assert.ok(!BANNED.test(s));
+  for (const s of Object.values(SUBNAV_LABEL)) assert.ok(!BANNED.test(s));
   assert.equal(cleanText('A · B — C'), 'A B C');
   const view = fs.readFileSync(new URL('../renderer/solio-oneclick-hub-view.mjs', import.meta.url), 'utf8');
   const literals = [...view.matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)].map(m => m[1]);
@@ -285,7 +300,14 @@ test('the cockpit sheet: linked after the lobby sheet, scoped under #portal-entr
   assert.match(css, /\.ck-cta\.busy\{background:transparent;/);
   // 1px 헤어라인 줄과 2px 왼쪽 광선, 1px 계기와 1px × 9px 눈금
   assert.match(css, /\.ck-row\{[^}]*border-top:1px solid var\(--ck-hair\)/);
-  assert.match(css, /\.ck-row::before\{content:"";position:absolute;left:0;top:20px;bottom:20px;width:2px;/);
+  assert.match(css, /\.ck-row::before\{content:"";position:absolute;left:0;top:16px;bottom:16px;width:2px;/);
+  // 다섯 줄이 1280×720에서도 시원하게 들어가게 줄 위아래를 16px로 줄였다(2026-12-07)
+  assert.match(css, /\.room-oneclick \.ck-row\{[^}]*padding:16px 4px 16px 16px;/);
+  // 하위 탭 줄이 선 동안 두 콕핏과 내 PC 진단 곁방은 그 줄 아래에서 시작한다(설계 0절 P1-3)
+  assert.ok(css.includes('#portal-entry .orb-stage[data-subnav] .room-oneclick:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 96px)}'));
+  assert.ok(css.includes('#portal-entry .orb-stage[data-seg][data-subnav] .room-oneclick:not([hidden]){padding-top:calc(clamp(12px,3.4vh,38px) + 136px)}'));
+  assert.ok(css.includes('#portal-entry .orb-stage[data-subnav] .room.room-aside[data-room="pc"]{top:calc(clamp(12px,3.4vh,38px) + 88px);'));
+  assert.ok(css.includes('#portal-entry .orb-stage[data-seg][data-subnav] .room.room-aside[data-room="pc"]{top:calc(clamp(12px,3.4vh,38px) + 130px);'));
   assert.match(css, /\.oc-line-gauge\{position:relative;display:block;[^}]*height:1px;/);
   assert.match(css, /\.oc-line-gauge \.tick\{position:absolute;top:-4px;width:1px;height:9px;/);
   // 색 역할: 조치 필요는 정본 주황 글자만, 끝난 확인은 세이지 4px 점만
@@ -643,19 +665,20 @@ test('GD6: the literal scan catches banned marks in single quotes, double quotes
 });
 
 /* ── 원클릭 콕핏 장면(buildOneclickCockpit, 2026-12-06 유호님 최종) ── */
-test('cockpit model: four areas in a fixed order, honest 점검 전 without data, and one ivory call to action', async () => {
+test('cockpit model: five areas in a fixed order, honest 점검 전 without data, and one ivory call to action', async () => {
   const { buildOneclickCockpit, COCKPIT_TITLE, SWEEP_STEPS } = await import('../renderer/solio-oneclick-hub.mjs');
-  assert.deepEqual(SWEEP_STEPS, ['pc', 'backup', 'ai', 'update']);
+  assert.deepEqual(SWEEP_STEPS, ['pc', 'backup', 'ai', 'runtime', 'update']);
   const c = buildOneclickCockpit({ now: Date.UTC(2026, 11, 6, 3) });
-  assert.deepEqual(c.rows.map(r => [r.no, r.key, r.title]), [['01', 'pc', COCKPIT_TITLE.pc], ['02', 'backup', '업무 파일 자동 백업'], ['03', 'ai', 'AI 구독과 남은 한도'], ['04', 'update', '앱과 설정 최신 유지']]);
-  assert.deepEqual(c.rows.map(r => [r.tone, r.word]), [['idle', '점검 전'], ['off', '열리지 않음'], ['idle', '불러오는 중'], ['idle', '확인 전']], '읽지 못한 판을 양호로 세지 않는다. 첫 구독 조회 전은 불러오는 중이다(GPT 3차 검수 GB5)');
-  assert.deepEqual([c.phase, c.percent, c.progress, c.stage, c.step], ['idle', 0, 0, '점검 전', -1]);
-  assert.equal(c.headline, 'PC 점검과 AI 구독을 한 번에 확인합니다', '백업이 열리지 않은 계정의 머리글은 백업을 말하지 않는다(GPT 3차 검수 GD1)');
+  assert.deepEqual(c.rows.map(r => [r.no, r.key, r.title]), [['01', 'pc', COCKPIT_TITLE.pc], ['02', 'backup', '업무 파일 자동 백업'], ['03', 'ai', 'AI 구독, 비용과 정산'], ['04', 'runtime', 'AI 도구와 협업 흐름'], ['05', 'update', '앱과 설정 최신 유지']]);
+  assert.equal(COCKPIT_TITLE.pc, '내 PC 보안과 공간 정리');
+  assert.deepEqual(c.rows.map(r => [r.tone, r.word]), [['idle', '점검 전'], ['off', '열리지 않음'], ['idle', '불러오는 중'], ['idle', '점검 전'], ['idle', '확인 전']], '읽지 못한 판을 양호로 세지 않는다. 첫 구독 조회 전은 불러오는 중이다(GPT 3차 검수 GB5)');
+  assert.deepEqual([c.kind, c.steps, c.phase, c.percent, c.progress, c.stage, c.step], ['checkup', [...SWEEP_STEPS], 'idle', 0, 0, '점검 전', -1]);
+  assert.equal(c.headline, 'PC 점검과 AI 구독, AI 도구를 한 번에 확인합니다', '백업이 열리지 않은 계정의 머리글은 백업을 말하지 않는다(GPT 3차 검수 GD1)');
   // 주 단추는 실제로 하는 일만 약속한다. 백업이 준비되지 않았으면 점검만, 새 판은 확인만 한다(GPT 검수 GB8 · GC1)
   assert.deepEqual(c.cta, { label: '한 번에 점검하기', busy: false, disabled: false });
-  assert.equal(c.lead, 'PC 점검, 구독 한도, 새 판 확인을 한 번에 합니다.', '백업이 열리지 않았으면 백업을 약속하지 않는다(GPT 2차 검수 GC1)');
+  assert.equal(c.lead, 'PC 점검, 구독과 AI 도구, 새 판 확인을 한 번에 합니다.', '백업이 열리지 않았으면 백업을 약속하지 않는다(GPT 2차 검수 GC1)');
   assert.deepEqual(c.links.map(l => [l.key, l.label, l.kbd || '']), [['palette', '모든 도구 찾기', 'Ctrl K']]);
-  assert.equal(c.rows[3].open.focus, 'update', '04 줄은 설정의 업데이트 줄로 간다');
+  assert.equal(c.rows[4].open.focus, 'update', '05 줄은 설정의 업데이트 줄로 간다');
   assert.equal(c.rows[0].open, null, '진단 다리가 없으면 01 줄은 열 곳이 없다');
 });
 
@@ -674,7 +697,8 @@ test('cockpit model: real numbers from the PC audit, the C drive, the backup eng
       { id: 'c', service: 'gemini', source: 'auto', kind: 'weekly', live: { readAt: now - 60000, weekly: { usedPercent: 10, resetsAt: now + 86400e3 } } }], check: { at: now - 5 * 60000 } },
     update: { state: 'current', currentVersion: '0.6.2' },
   });
-  const [pc, bak, ai, up] = c.rows;
+  const [pc, bak, ai, rt, up] = c.rows;
+  assert.deepEqual([rt.tone, rt.word], ['idle', '점검 전'], 'AI 도구를 아직 확인하지 않았으면 04는 양호가 아니다');
   assert.deepEqual([pc.tone, pc.word, pc.value, pc.unit], ['warn', '확인 필요', '100', 'GB 여유'], 'C 드라이브를 먼저 본다');
   assert.equal(pc.gauge.label, 'C 드라이브 전체 400GB', '여유 숫자는 큰 숫자 한 번만 말한다');
   assert.equal(pc.line, '보안 항목 1건 확인 필요, 주의할 시작 앱 1개, 12.0GB 비울 수 있음');
@@ -692,7 +716,7 @@ test('cockpit model: real numbers from the PC audit, the C drive, the backup eng
   assert.deepEqual([up.tone, up.word, up.value], ['warn', '업데이트 필요', '0.6.2'], '자동 백업 새 판도 업데이트로 센다');
   assert.equal(up.line, 'PC 앱 0.6.2 최신, 자동 백업 새 판 1.5.0 있음');
   assert.equal(c.warns, 2);
-  assert.equal(c.headline, '확인이 필요한 영역이 2곳 있습니다', '네 영역 가운데 경고인 곳을 세고, 고친다고 약속하지 않는다(GPT 3차 검수 GD2)');
+  assert.equal(c.headline, '확인이 필요한 영역이 2곳 있습니다', '다섯 영역 가운데 경고인 곳을 세고, 고친다고 약속하지 않는다(GPT 3차 검수 GD2)');
   assert.equal(c.cta.label, '한 번에 비우고 백업', '비우기를 켠 PC의 지키는 중인 백업이면 누를 때 비우고 백업한다(GPT 2차 검수 GB1)');
   assert.deepEqual(c.links.map(l => l.key), ['export', 'palette']);
   // 열 수 없는 PC 진단이면 백업 방을 연다
@@ -705,25 +729,30 @@ test('cockpit model: the running phase lights one row, fills by finished steps, 
   const { buildOneclickCockpit, sweepProgress } = await import('../renderer/solio-oneclick-hub.mjs');
   const now = Date.UTC(2026, 11, 6, 3);
   const run = buildOneclickCockpit({ now, sweep: { phase: 'running', step: 1, results: { pc: 'done' } } });
-  assert.deepEqual([run.phase, run.step, run.stepKey, run.percent, run.stage], ['running', 1, 'backup', 25, '02 파일 백업']);
-  assert.deepEqual(run.rows.map(r => r.tone), ['ok', 'run', 'idle', 'idle']);
+  assert.deepEqual([run.phase, run.step, run.stepKey, run.percent, run.stage], ['running', 1, 'backup', 20, '02 파일 백업']);
+  assert.deepEqual(run.rows.map(r => r.tone), ['ok', 'run', 'idle', 'idle', 'idle']);
   assert.deepEqual([run.rows[0].word, run.rows[1].word], ['완료', '점검 중']);
   assert.equal(run.headline, '한 번에 점검하고 있습니다');
   assert.equal(run.foot, '업무 파일 백업을 확인하고 있습니다');
   assert.deepEqual(run.cta, { label: '점검하는 중', busy: true, disabled: true }, '숫자는 계기판 하나만 말한다');
-  assert.equal(sweepProgress({ phase: 'running', results: { pc: 'done', backup: 'warn', ai: 'skip' } }), 0.75);
+  assert.equal(sweepProgress({ phase: 'running', results: { pc: 'done', backup: 'warn', ai: 'skip' } }), 0.6);
+  // 04 도구 확인 단계
+  const rtRun = buildOneclickCockpit({ now, sweep: { phase: 'running', step: 3, stepKey: 'runtime', results: { pc: 'done', backup: 'skip', ai: 'done' } } });
+  assert.deepEqual([rtRun.stepKey, rtRun.percent, rtRun.stage, rtRun.foot], ['runtime', 60, '04 도구 확인', 'AI 도구의 설치와 로그인, 협업 흐름을 확인하고 있습니다']);
   assert.equal(sweepProgress(null), 0);
   // 백업이 열리지 않았고 구독도 연결 전이면 경고는 없어도 「모두 최신」이라 하지 않는다(GPT 검수 GC3)
-  const done = buildOneclickCockpit({ now, update: { state: 'current', currentVersion: '1.0.0' }, sweep: { phase: 'done', results: { pc: 'done', backup: 'skip', ai: 'done', update: 'done' }, lastRunAt: now - 3 * 60000 } });
+  const done = buildOneclickCockpit({ now, update: { state: 'current', currentVersion: '1.0.0' }, sweep: { phase: 'done', results: { pc: 'done', backup: 'skip', ai: 'done', runtime: 'skip', update: 'done' }, lastRunAt: now - 3 * 60000 } });
   assert.deepEqual([done.percent, done.stage, done.headline, done.foot, done.cta.label], [100, '점검 완료', '확인을 마쳤습니다', '마지막 확인 3분 전', '다시 점검하기']);
-  assert.deepEqual(done.rows.map(r => [r.tone, r.word]), [['ok', '완료'], ['off', '열리지 않음'], ['idle', '불러오는 중'], ['ok', '최신']], '불러오는 중인 구독은 완료로 바꾸지 않는다');
+  assert.deepEqual(done.rows.map(r => [r.tone, r.word]), [['ok', '완료'], ['off', '열리지 않음'], ['idle', '불러오는 중'], ['idle', '점검 전'], ['ok', '최신']], '불러오는 중인 구독과 확인하지 않은 AI 도구는 완료로 바꾸지 않는다');
   // 비울 공간이 남아 있어도 끝난 뒤 제목은 결과를 말한다
   const GB = 1024 ** 3;
   const fresh = { view: 'status', status: { state: 'safe', writer: true, spaceFree: 'on' }, space: { createdAt: new Date(now - 3600e3).toISOString(), drives: [{ letter: 'C', size: 400 * GB, free: 100 * GB }], groups: [{ grade: 'auto', group: 'build', bytes: 12 * GB }] } };
   const okSubs = { rows: [{ id: 'a', service: 'claude', source: 'auto', kind: 'weekly', live: { readAt: now - 60000, weekly: { usedPercent: 20, resetsAt: now + 86400e3 } } }], check: { at: now } };
-  const doneRoom = buildOneclickCockpit({ now, backupOn: true, update: { state: 'current', currentVersion: '1.0.0' }, backupRaw: fresh, subs: okSubs,
-    sweep: { phase: 'done', results: { pc: 'done', backup: 'done', ai: 'done', update: 'done' }, lastRunAt: now } });
-  assert.deepEqual([doneRoom.stage, doneRoom.headline], ['모두 최신', '모든 영역을 최신으로 확인했습니다'], '네 영역이 모두 양호일 때만 모두 최신');
+  const doneRoom = buildOneclickCockpit({ now, backupOn: true, update: { state: 'current', currentVersion: '1.0.0' }, backupRaw: fresh, subs: okSubs, inspect: inspectOk(now),
+    sweep: { phase: 'done', results: { pc: 'done', backup: 'done', ai: 'done', runtime: 'done', update: 'done' }, lastRunAt: now } });
+  assert.deepEqual([doneRoom.stage, doneRoom.headline], ['모두 최신', '모든 영역을 최신으로 확인했습니다'], '다섯 영역이 모두 양호일 때만 모두 최신');
+  assert.equal(buildOneclickCockpit({ now, backupOn: true, update: { state: 'current', currentVersion: '1.0.0' }, backupRaw: fresh, subs: okSubs,
+    sweep: { phase: 'done', results: { pc: 'done', backup: 'done', ai: 'done', runtime: 'done', update: 'done' }, lastRunAt: now } }).stage, '점검 완료', 'AI 도구를 확인하지 못한 채면 모두 최신이라 하지 않는다');
   assert.equal(buildOneclickCockpit({ now, backupOn: true, update: { state: 'current', currentVersion: '1.0.0' }, backupRaw: fresh }).headline, '12.0GB 비우고 백업까지 한 번에');
   const warn = buildOneclickCockpit({ now, sweep: { phase: 'done', results: { pc: 'warn', backup: 'skip', ai: 'done', update: 'done' }, lastRunAt: now } });
   assert.deepEqual([warn.stage, warn.rows[0].tone, warn.rows[0].word], ['점검 완료', 'warn', '확인 필요'], '확인하지 못한 단계는 확인 필요로 남긴다');
@@ -742,8 +771,8 @@ test('cockpit view: the dial, the eyes and the counter follow the scene, the one
   const v = createOneclickCockpitView(host, p => sent.push(p), document, { reduced: () => true });
   v.render(buildOneclickCockpit({ pcOn: true, subsOn: true, sweep: { phase: 'running', step: 2, results: { pc: 'done', backup: 'skip' } } }));
   const arc = host.querySelector('.ck-arc');
-  assert.equal(arc.getAttribute('stroke-dashoffset'), dialOffset(0.5).toFixed(2), '움직임 줄이기면 원호가 바로 정착한다');
-  assert.equal(host.querySelector('.ck-pct-n').textContent, '50');
+  assert.equal(arc.getAttribute('stroke-dashoffset'), dialOffset(0.4).toFixed(2), '움직임 줄이기면 원호가 바로 정착한다');
+  assert.equal(host.querySelector('.ck-pct-n').textContent, '40');
   assert.equal(host.querySelector('[data-ck-stage]').textContent, '03 구독 확인');
   assert.equal(host.querySelector('[data-ck]').dataset.phase, 'running');
   assert.equal(host.querySelector('[data-ck-orb]').style.getPropertyValue('--ex'), String(EYE_LOOK.rows[2][0]), '눈이 지금 점검하는 03 줄을 본다');
@@ -756,7 +785,7 @@ test('cockpit view: the dial, the eyes and the counter follow the scene, the one
   host.querySelector('[data-ck-open="ai"]').click();
   host.querySelector('[data-ck-open="backup"]').click();
   host.querySelector('[data-ck-link="palette"]').click();
-  assert.deepEqual(sent, [{ act: 'sweep' }, { act: 'run', run: { kind: 'room', key: 'subs' } }, { act: 'run', run: { kind: 'palette' } }], '열리지 않은 백업 줄은 보내지 않는다');
+  assert.deepEqual(sent, [{ act: 'sweep', kind: 'checkup' }, { act: 'run', run: { kind: 'room', key: 'subs' } }, { act: 'run', run: { kind: 'palette' } }], '열리지 않은 백업 줄은 보내지 않는다');
   assert.equal(host.querySelector('[data-ck-open="backup"]').getAttribute('aria-disabled'), 'true');
   assert.ok(DIAL.track === 166 && DIAL.ref === 190);
   const src = fs.readFileSync(new URL('../renderer/solio-oneclick-cockpit-view.mjs', import.meta.url), 'utf8');
@@ -807,7 +836,7 @@ test('GB3 · GC3: a backup still waiting for the engine, an unopened backup or n
   const subs = { rows: [ckWeekly('a', 'claude', 70)], check: { at: CK_NOW } };
   const update = { state: 'current', currentVersion: '0.6.2' };
   const pcAudit = { ok: true, security: { checks: [{ status: 'ok' }] }, startup: { items: [] } };
-  const allDone = { phase: 'done', results: { pc: 'done', backup: 'done', ai: 'done', update: 'done' }, lastRunAt: CK_NOW };
+  const allDone = { phase: 'done', results: { pc: 'done', backup: 'done', ai: 'done', runtime: 'done', update: 'done' }, lastRunAt: CK_NOW };
   for (const [what, raw, backup] of [
     ['oneclick sent', ckSafe({ oneclick: { stage: 'sent' } }), { visible: true }],
     ['oneclick claimed', ckSafe({ oneclick: { stage: 'claimed' } }), { visible: true }],
@@ -824,7 +853,7 @@ test('GB3 · GC3: a backup still waiting for the engine, an unopened backup or n
   assert.deepEqual([noSubs.rows[2].tone, noSubs.rows[2].word, noSubs.stage], ['idle', '연결 전', '점검 완료'], '연결 전 구독은 완료로 바뀌지 않는다');
   const start = buildOneclickCockpit({ now: CK_NOW, pcOn: true, pcAudit, backupOn: true, backupRaw: ckSafe({ status: { state: 'starting', writer: true } }), subs, update, sweep: allDone });
   assert.deepEqual([start.rows[1].word, start.stage], ['첫 백업 전', '점검 완료']);
-  const every = buildOneclickCockpit({ now: CK_NOW, pcOn: true, pcAudit, backupOn: true, backupRaw: ckSafe(), subs, update, sweep: allDone });
+  const every = buildOneclickCockpit({ now: CK_NOW, pcOn: true, pcAudit, backupOn: true, backupRaw: ckSafe(), subs, update, inspect: inspectOk(CK_NOW), sweep: allDone });
   assert.deepEqual([every.stage, every.headline], ['모두 최신', '모든 영역을 최신으로 확인했습니다']);
 });
 
@@ -871,7 +900,7 @@ test('GB5: a credit subscription with no credits left is 한도 적음, never �
 test('GB6: an update check that failed says 확인 실패 and keeps the summary off 모두 최신', async () => {
   const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
   const c = buildOneclickCockpit({ now: CK_NOW, update: { state: 'error', currentVersion: '0.6.2' }, sweep: { phase: 'done', results: { pc: 'done', backup: 'skip', ai: 'done', update: 'done' }, lastRunAt: CK_NOW } });
-  assert.deepEqual([c.rows[3].tone, c.rows[3].word, c.rows[3].line], ['warn', '확인 실패', '업데이트 확인 실패']);
+  assert.deepEqual([c.rows[4].tone, c.rows[4].word, c.rows[4].line], ['warn', '확인 실패', '업데이트 확인 실패']);
   assert.notEqual(c.stage, '모두 최신');
   assert.equal(c.headline, '확인이 필요한 영역이 1곳 남아 있습니다');
 });
@@ -963,9 +992,9 @@ test('GA8: a new run after a finished one starts the dial at 0 instead of draini
   for (const k of [0.25, 0.5, 1]) { const fn = frames.shift(); if (!fn) break; fn(t0 + 900 * k); seen.push(Number(host.querySelector('.ck-pct-n').textContent)); }
   // 다음 프레임이 하나도 예약되지 않으면 빈 배열이 거짓으로 통과한다(GPT 2차 검수 GC6)
   assert.ok(seen.length > 0, '다시 점검의 첫 단계 뒤에 계기판 프레임이 예약된다');
-  assert.ok(seen.every((p, i) => p >= 0 && p <= 25 && (i === 0 || p >= seen[i - 1])), '앞으로만 차오른다: ' + seen.join(','));
-  // 0에서 멈춰도 위 두 검사는 통과한다. 끝에는 목표 25%까지 차올라야 한다(GPT 3차 검수 GD5)
-  assert.equal(seen.at(-1), 25, '첫 단계 뒤 목표 25%에 닿는다: ' + seen.join(','));
+  assert.ok(seen.every((p, i) => p >= 0 && p <= 20 && (i === 0 || p >= seen[i - 1])), '앞으로만 차오른다: ' + seen.join(','));
+  // 0에서 멈춰도 위 두 검사는 통과한다. 끝에는 목표 20%(다섯 단계 가운데 하나)까지 차올라야 한다(GPT 3차 검수 GD5)
+  assert.equal(seen.at(-1), 20, '첫 단계 뒤 목표 20%에 닿는다: ' + seen.join(','));
   v.dispose();
   assert.deepEqual(window.__errors || [], []);
 });
@@ -1067,14 +1096,14 @@ test('GB4: a service still 확인 전 (no fresh reading after a reset) keeps 03 
 
 test('GB6: with the backup engine installed, its unread or failed update list keeps 04 off 최신', async () => {
   const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
-  const up = feed => buildOneclickCockpit({ now: CK_NOW, backupOn: true, backupRaw: ckSafe({ engine: { version: '0.7.1' }, feed }), update: { state: 'current', currentVersion: '0.6.2' } }).rows[3];
+  const up = feed => buildOneclickCockpit({ now: CK_NOW, backupOn: true, backupRaw: ckSafe({ engine: { version: '0.7.1' }, feed }), update: { state: 'current', currentVersion: '0.6.2' } }).rows[4];
   assert.deepEqual([up({ state: 'unknown', version: null }).tone, up({ state: 'unknown', version: null }).word], ['idle', '확인 전']);
   assert.match(up({ state: 'unknown', version: null }).line, /자동 백업 0\.7\.1, 새 판 확인 전/);
   assert.deepEqual([up({ state: 'error', version: null }).tone, up({ state: 'error', version: null }).word], ['warn', '확인 실패']);
   assert.deepEqual([up({ state: 'available', version: '0.7.2' }).tone, up({ state: 'available', version: '0.7.2' }).word], ['warn', '업데이트 필요']);
   assert.deepEqual([up({ state: 'available', version: '0.7.1' }).tone, up({ state: 'available', version: '0.7.1' }).word], ['ok', '최신']);
   // 백업이 열리지 않은 계정은 엔진 피드를 보지 않는다
-  const noBak = buildOneclickCockpit({ now: CK_NOW, backupOn: false, backupRaw: ckSafe({ engine: { version: '0.7.1' }, feed: { state: 'unknown' } }), update: { state: 'current', currentVersion: '0.6.2' } }).rows[3];
+  const noBak = buildOneclickCockpit({ now: CK_NOW, backupOn: false, backupRaw: ckSafe({ engine: { version: '0.7.1' }, feed: { state: 'unknown' } }), update: { state: 'current', currentVersion: '0.6.2' } }).rows[4];
   assert.deepEqual([noBak.tone, noBak.word], ['ok', '최신']);
 });
 
@@ -1101,11 +1130,11 @@ test('GC1: the lead promises backup only where a press really backs up', async (
   const { buildOneclickCockpit, COCKPIT_LEADS } = await import('../renderer/solio-oneclick-hub.mjs');
   const lead = (over) => buildOneclickCockpit({ now: CK_NOW, ...over }).lead;
   assert.equal(lead({ backupOn: false }), COCKPIT_LEADS.plain);
-  assert.equal(COCKPIT_LEADS.plain, 'PC 점검, 구독 한도, 새 판 확인을 한 번에 합니다.');
-  assert.equal(lead({ backupOn: true, backupRaw: { ok: true, view: 'no-engine', engine: { installed: false } } }), 'PC 점검, 백업 상태, 구독 한도, 새 판 확인을 한 번에 합니다.');
+  assert.equal(COCKPIT_LEADS.plain, 'PC 점검, 구독과 AI 도구, 새 판 확인을 한 번에 합니다.');
+  assert.equal(lead({ backupOn: true, backupRaw: { ok: true, view: 'no-engine', engine: { installed: false } } }), 'PC 점검, 백업 상태, 구독과 AI 도구, 새 판 확인을 한 번에 합니다.');
   assert.equal(lead({ backupOn: true, backupRaw: ckSafe({ status: { state: 'paused', writer: true } }) }), COCKPIT_LEADS.status);
-  assert.equal(lead({ backupOn: true, backupRaw: ckSafe() }), 'PC 점검, 파일 백업, 구독 한도, 새 판 확인을 한 번에 합니다.');
-  assert.equal(lead({ backupOn: true, backupRaw: ckSafe({ space: r2Space([{ grade: 'auto', group: 'temp', bytes: 2 * CK_GB }]) }) }), 'PC 점검, 공간 정리와 파일 백업, 구독 한도, 새 판 확인을 한 번에 합니다.');
+  assert.equal(lead({ backupOn: true, backupRaw: ckSafe() }), 'PC 점검, 파일 백업, 구독과 AI 도구, 새 판 확인을 한 번에 합니다.');
+  assert.equal(lead({ backupOn: true, backupRaw: ckSafe({ space: r2Space([{ grade: 'auto', group: 'temp', bytes: 2 * CK_GB }]) }) }), 'PC 점검, 공간 정리와 파일 백업, 구독과 AI 도구, 새 판 확인을 한 번에 합니다.');
   for (const v of Object.values(COCKPIT_LEADS)) assert.ok(!BANNED.test(v), v);
 });
 
@@ -1129,7 +1158,7 @@ test('r3 GB1: on a PC with freeing on, a press frees even before the screen has 
   assert.equal(build(unread, { phase: 'done', results: {}, lastRunAt: CK_NOW }).cta.label, '다시 비우고 백업');
   // 엔진에 보고서가 아예 없다고 본체가 답한 판(space.missing)은 본체 readFreePick도 비우지 않으므로 비우기를 약속하지 않는다(Fable 설계 검토 P2-2)
   assert.equal(build({ ...unread, space: { missing: true } }).cta.label, '한 번에 점검하고 백업', '보고서가 없는 PC는 비운다고 하지 않는다');
-  assert.equal(build(unread).lead, 'PC 점검, 공간 정리와 파일 백업, 구독 한도, 새 판 확인을 한 번에 합니다.');
+  assert.equal(build(unread).lead, 'PC 점검, 공간 정리와 파일 백업, 구독과 AI 도구, 새 판 확인을 한 번에 합니다.');
   assert.ok(!/GB/.test(build(unread).headline), '모르는 양을 약속하지 않는다');
   // 세기만 하는 PC(off)와 읽은 보고서에 후보가 없는 PC는 그대로 점검하고 백업
   assert.equal(build({ ...unread, status: { ...unread.status, spaceFree: 'off' } }).cta.label, '한 번에 점검하고 백업');
@@ -1139,7 +1168,7 @@ test('r3 GB1: on a PC with freeing on, a press frees even before the screen has 
 test('r3 GB2: a late scheduled backup (view checking) is 확인 중, and a failed restore proof (확인 필요) is a warning, never 지키는 중 or 모두 최신', async () => {
   const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
   const pcAudit = r2Audit, subs = { rows: [ckWeekly('a', 'claude', 70)], check: { at: CK_NOW } }, update = { state: 'current', currentVersion: '0.6.2' };
-  const allDone = { phase: 'done', results: { pc: 'done', backup: 'done', ai: 'done', update: 'done' }, lastRunAt: CK_NOW };
+  const allDone = { phase: 'done', results: { pc: 'done', backup: 'done', ai: 'done', runtime: 'done', update: 'done' }, lastRunAt: CK_NOW };
   const late = buildOneclickCockpit({ now: CK_NOW, pcOn: true, pcAudit, backupOn: true, backup: { visible: true, note: '확인 중' }, backupRaw: ckSafe({ view: 'checking' }), subs, update, sweep: allDone });
   assert.deepEqual([late.rows[1].tone, late.rows[1].word], ['idle', '확인 중']);
   assert.notEqual(late.stage, '모두 최신');
@@ -1220,13 +1249,14 @@ test('r3 GB8: the model still keeps a sweep warning over an old good reading; th
   const sweep = { phase: 'done', results: { pc: 'done', backup: 'skip', ai: 'done', update: 'warn' }, lastRunAt: CK_NOW };
   // 컨트롤러가 경고를 넘기면(새 자료가 오지 않았으면) 예전 최신 판으로 덮지 않는다(GPT 2차 검수 GA2 · GA5 · GA6)
   const stale = buildOneclickCockpit({ now: CK_NOW, update: { state: 'current', currentVersion: '0.6.2' }, sweep });
-  assert.deepEqual([stale.rows[3].tone, stale.rows[3].word], ['warn', '확인 필요']);
+  assert.deepEqual([stale.rows[4].tone, stale.rows[4].word], ['warn', '확인 필요']);
   // 컨트롤러가 새로 온 최신 판을 보고 그 경고를 done으로 걷으면 최신이다
   const healed = buildOneclickCockpit({ now: CK_NOW, update: { state: 'current', currentVersion: '0.6.2' }, sweep: { ...sweep, results: { ...sweep.results, update: 'done' } } });
-  assert.deepEqual([healed.rows[3].tone, healed.rows[3].word, healed.rows[3].line], ['ok', '최신', 'PC 앱 0.6.2 최신']);
+  assert.deepEqual([healed.rows[4].tone, healed.rows[4].word, healed.rows[4].line], ['ok', '최신', 'PC 앱 0.6.2 최신']);
   assert.ok(!/확인이 필요한/.test(healed.headline), healed.headline);
   const src = fs.readFileSync(new URL('../renderer/orb-face.mjs', import.meta.url), 'utf8');
-  assert.ok(/sweep: sweepShown\(state\.accountKey\)/.test(src), '콕핏은 걷어 낸 점검 결과를 받는다');
+  assert.ok(src.includes("sweep: sweepShown(state.accountKey, 'checkup')"), '점검실 콕핏은 걷어 낸 점검 결과를 받는다');
+  assert.ok(src.includes("sweep: sweepShown(state.accountKey, 'office')"), '사무실 콕핏도 따로 걷어 낸 결과를 받는다');
 });
 
 test('r3 GB9: engine-unknown says 확인 중 and windows-only says Windows 전용, never 설치 필요', async () => {
@@ -1239,7 +1269,7 @@ test('r3 GB9: engine-unknown says 확인 중 and windows-only says Windows 전�
 
 test('r3 GD1 · GD2: the headline never promises backup to an account without it and counts warning areas, not items', async () => {
   const { buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
-  assert.equal(buildOneclickCockpit({ now: CK_NOW, backupOn: false }).headline, 'PC 점검과 AI 구독을 한 번에 확인합니다');
+  assert.equal(buildOneclickCockpit({ now: CK_NOW, backupOn: false }).headline, 'PC 점검과 AI 구독, AI 도구를 한 번에 확인합니다');
   assert.equal(buildOneclickCockpit({ now: CK_NOW, backupOn: true, backupRaw: ckSafe({ status: { state: 'starting', writer: false } }) }).headline, 'PC 점검, 백업 상태, 구독을 한 번에 확인합니다');
   assert.equal(buildOneclickCockpit({ now: CK_NOW, backupOn: true, backupRaw: ckSafe({ status: { state: 'starting', writer: true, spaceFree: 'on' } }) }).headline, 'PC 점검부터 백업, 구독까지 한 번에');
   // 보안 1건, 주의할 시작 앱 1개(같은 01 영역), 자동 백업 새 판(04 영역): 두 영역
@@ -1346,4 +1376,325 @@ test('r4 GB3: a later scheduled backup clears an old backup failure but not a se
   // 백업 요청 자체의 실패는 예전처럼 뒤의 정기 백업 성공이 지운다
   const bak = buildOneclickCockpit({ now: CK_NOW, backupOn: true, backup: { visible: true }, backupRaw: ckSafe({ oneclick: { stage: 'answered', result: 'failed', at: ago(11), answeredAt: ago(10) }, status: { ...ckSafe().status, lastBackupAt: ago(1) } }) }).rows[1];
   assert.equal(bak.tone, 'ok');
+});
+
+/* ── 2026-12-07 점검실 | 사무실 2축 재편과 두 원클릭 콕핏(docs/디자인/솔리오_점검실사무실원클릭_20261207/설계.md) ── */
+const MB = 1024 ** 2;
+// 본체 점검 판(oneclickInspect.snapshot)의 합성: 도구 다섯이 모두 정상이고 위생도 양호한 PC
+function inspectOk(now, over = {}) {
+  const tool = (id, label, version, service) => ({ id, label, version, status: 'ok', ...(service ? { authState: 'ok' } : {}) });
+  return {
+    ok: true,
+    aiRuntime: { status: 'ok', tools: [tool('claude', 'Claude', '2.1.3', true), tool('codex', 'Codex', '0.60.1', true), tool('gemini', 'Gemini', '0.18.0', true), tool('node', 'Node.js', '22.11.0'), tool('git', 'Git', '2.47.1')] },
+    pcHygiene: { secrets: { status: 'ok', reposChecked: 2, failedRepos: 0, riskCount: 0, items: [] }, aiCaches: { totalBytes: 40 * MB, capped: false, items: [{ id: 'npm', label: 'npm 캐시', bytes: 40 * MB, capped: false }] } },
+    checkedAt: { aiRuntime: now - 60000, pcHygiene: now - 60000 }, running: [], ...over,
+  };
+}
+
+test('2축 상수: 점검실과 사무실의 하위 방이 섞이지 않고, 탭 이름에 가운뎃점이 없다(설계 0절 P1-4 · P2-1)', () => {
+  assert.deepEqual(AXIS.map(a => [a.key, a.label]), [['oneclick', '점검실'], ['office', '사무실'], ['community', '커뮤니티']]);
+  for (const w of ['점검실', '원클릭', 'pc', 'ai세팅', '최적화']) assert.ok(AXIS[0].keywords.includes(w), w);
+  assert.deepEqual(CHECKUP_AXIS_PROGS, ['oneclick', 'pc', 'backup', 'subs', 'workflows']);
+  assert.deepEqual(OFFICE_ROOM_PROGS, ['office', 'health', 'visits', 'rsi']);
+  assert.deepEqual(OFFICE_AXIS_PROGS, ['office-oneclick', 'todo', 'office', 'bizplan', 'health', 'visits', 'rsi']);
+  assert.ok(!OFFICE_AXIS_PROGS.includes('workflows') && !OFFICE_ROOM_PROGS.includes('workflows'), '협업 흐름은 사무실 길에 섞이지 않는다');
+  assert.deepEqual(CHECKUP_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['점검실 원클릭', '내 PC 진단', '업무 백업', '구독과 정산', '협업 흐름']);
+  assert.deepEqual(OFFICE_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['사무실 원클릭', '일감 확인', 'AI 직원', '사업계획서', 'SNS 상태', '방문자와 사이트', '시스템 건강']);
+  assert.equal(OFFICE_SUBNAV_LABEL, SUBNAV_LABEL, '예전 이름도 같은 표를 내보낸다');
+  for (const s of Object.values(SUBNAV_LABEL)) assert.ok(!BANNED.test(s), s);
+});
+
+test('점검실 01: 비밀키 위생과 AI 캐시를 정직하게 합친다(점검할 폴더 없음은 양호로 세지 않고, 상한에 닿은 캐시는 이상)', async () => {
+  const { buildOneclickCockpit, cockpitHygiene } = await import('../renderer/solio-oneclick-hub.mjs');
+  const pcAudit = { ok: true, security: { checks: [{ status: 'ok' }] }, startup: { items: [] } };
+  const row = inspect => buildOneclickCockpit({ now: CK_NOW, pcOn: true, pcAudit, inspect }).rows[0];
+  const ok = row(inspectOk(CK_NOW));
+  assert.deepEqual([ok.tone, ok.word], ['ok', '양호']);
+  assert.match(ok.line, /비밀키 위생 양호, 저장소 2곳/);
+  assert.doesNotMatch(ok.line, /AI 캐시/, '0.1GB 아래 캐시는 말하지 않는다');
+  const risk = row(inspectOk(CK_NOW, { pcHygiene: { secrets: { status: 'warn', reposChecked: 1, riskCount: 2, items: [{ repoName: 'shop', file: '.env', kind: 'tracked', type: 'env' }] }, aiCaches: { totalBytes: 3.2 * CK_GB, capped: true, items: [] } } }));
+  assert.deepEqual([risk.tone, risk.word], ['warn', '확인 필요']);
+  assert.match(risk.line, /비밀키 노출 위험 2건/);
+  assert.match(risk.line, /AI 캐시 3\.2GB 이상 확인/, '상한에 닿은 실측은 이상을 붙인다');
+  const none = row(inspectOk(CK_NOW, { pcHygiene: { secrets: { status: 'idle', reposChecked: 0, failedRepos: 0, riskCount: 0, items: [] }, aiCaches: null } }));
+  assert.match(none.line, /비밀키 점검할 폴더 없음/);
+  // 등록 폴더 0개는 OS 진단이 양호여도 양호로 세지 않고, 점검을 마쳐도 완료로 올리지 않는다(설계 P1-12, GPT 검수 GB5)
+  assert.deepEqual([none.tone, none.word], ['idle', '폴더 없음']);
+  const noneDone = buildOneclickCockpit({ now: CK_NOW, pcOn: true, pcAudit, inspect: inspectOk(CK_NOW, { pcHygiene: { secrets: { status: 'idle', reposChecked: 0, riskCount: 0, items: [] }, aiCaches: null } }), sweep: { phase: 'done', results: { pc: 'done' } } });
+  assert.deepEqual([noneDone.rows[0].tone, noneDone.rows[0].word], ['idle', '폴더 없음']);
+  assert.notEqual(noneDone.stage, '모두 최신');
+  assert.equal(cockpitHygiene(inspectOk(CK_NOW, { pcHygiene: { secrets: { status: 'idle', reposChecked: 0, riskCount: 0, items: [] }, aiCaches: null } })).status, 'none');
+  const unknown = row(inspectOk(CK_NOW, { pcHygiene: { secrets: { status: 'unknown', reposChecked: 0, failedRepos: 1, riskCount: 0, items: [], reason: 'GIT_MISSING' }, aiCaches: null } }));
+  assert.deepEqual([unknown.tone, unknown.line.includes('비밀키 위생 확인 못함')], ['warn', true], '확인하지 못한 위생은 확인 필요다');
+  // 한 번도 재지 않은 판(checkedAt 없음)은 아무 말도 더하지 않는다
+  assert.equal(cockpitHygiene({ pcHygiene: { secrets: { status: 'idle' } }, checkedAt: { pcHygiene: null } }).status, 'unread');
+  for (const r of [ok, risk, none, unknown]) assert.ok(!BANNED.test(r.line + r.aria), r.line);
+});
+
+test('점검실 03: 결제 실패, 끝나는 체험, 읽지 못한 영수증 줄은 한도가 넉넉해도 확인 필요이고, 결제 예정과 사라질 크레딧은 알림이다', async () => {
+  const { buildOneclickCockpit, cockpitMoney } = await import('../renderer/solio-oneclick-hub.mjs');
+  const subs = { rows: [ckWeekly('a', 'claude', 70)], check: { at: CK_NOW } };
+  const day = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const ai = over => buildOneclickCockpit({ now: CK_NOW, subsOn: true, subs, ...over }).rows[2];
+  assert.deepEqual([ai({}).tone, ai({}).word], ['ok', '양호']);
+  const pastDue = ai({ billing: { ok: true, subscriptions: [{ service: 'Figma', status: 'past_due' }] } });
+  assert.deepEqual([pastDue.tone, pastDue.word], ['warn', '결제 실패']);
+  assert.match(pastDue.line, /결제 실패 1건/);
+  const trial = ai({ billing: { ok: true, subscriptions: [{ service: 'Notion', status: 'trial', nextBillingDate: day(CK_NOW + 3 * 864e5) }, { service: 'X', status: 'trial', nextBillingDate: day(CK_NOW + 20 * 864e5) }] } });
+  assert.deepEqual([trial.tone, trial.word], ['warn', '체험 종료']);
+  assert.match(trial.line, /7일 안에 끝나는 체험 1건/, '20일 뒤 끝나는 체험은 세지 않는다');
+  assert.match(ai({ billing: { ok: true, subscriptions: [{ status: 'trial_expired' }] } }).line, /체험이 끝난 구독 1건/);
+  const pending = ai({ card: { ok: true, pending: 2, invalid: 0 } });
+  assert.deepEqual([pending.tone, pending.line.includes('보류 거래 2건')], ['ok', true], '보류 거래는 알리되 경고는 아니다');
+  const invalid = ai({ card: { ok: true, pending: 1, invalid: 1 } });
+  assert.deepEqual([invalid.tone, invalid.word, invalid.line.includes('보류 거래 1건'), invalid.line.includes('명세와 영수증 오류 1건')], ['warn', '영수증 확인', true, true]);
+  // 대조 보고서의 미대조 영수증과 미대조 명세를 따로 센다(GPT 검수 GB1)
+  const unmatched = ai({ card: { ok: true, pending: 0, invalid: 0, report: { unmatchedReceipts: 2, unmatchedStatements: 3 } } });
+  assert.deepEqual([unmatched.tone, unmatched.line.includes('미대조 영수증 2건'), unmatched.line.includes('미대조 명세 3건')], ['ok', true, true]);
+  // 결제 비서의 이용 중 구독도 7일 안 결제로 세고, 구독 판과 겹치는 결제는 두 번 세지 않는다(GPT 검수 GB2)
+  const active = cockpitMoney({ billing: { ok: true, subscriptions: [{ service: 'Figma', status: 'active', nextBillingDate: day(CK_NOW + 2 * 864e5) }, { service: 'Canva', status: 'active', nextBillingDate: day(CK_NOW + 30 * 864e5) }, { service: 'Old', status: 'canceled', nextBillingDate: day(CK_NOW + 1 * 864e5) }] }, now: CK_NOW });
+  assert.deepEqual([active.soon, active.warn], [1, false]);
+  assert.match(active.parts.join(), /7일 안 결제 1건/);
+  // 실패한 판(ok:false)은 아무것도 세지 않는다
+  assert.deepEqual(cockpitMoney({ billing: { ok: false, code: 'X' }, card: { ok: false } }).parts, []);
+  // 7일 안 결제(결제일 넣은 구독)는 알림이다
+  const billed = cockpitMoney({ subs: { rows: [{ id: 'm', service: 'claude', source: 'manual', kind: 'monthly', price: 20, currency: 'USD', billDay: new Date(CK_NOW + 2 * 864e5).getDate() }] }, now: CK_NOW });
+  assert.deepEqual([billed.soon, billed.warn], [1, false]);
+  assert.match(billed.parts.join(), /7일 안 결제 1건/);
+  for (const r of [pastDue, trial, invalid, unmatched]) assert.ok(!BANNED.test(r.line + r.aria), r.line);
+  // Gemini Flow는 가장 이른 계정 하나가 아니라 모든 Gemini 계정을 본다(GPT 검수 GB3)
+  const flow = cockpitMoney({ subs: { rows: [
+    { id: 'g1', service: 'gemini', source: 'manual', flowCredit: 0, flowCreditUntil: CK_NOW + 2 * 864e5 },
+    { id: 'g2', service: 'gemini', source: 'manual', flowCredit: 300, flowCreditUntil: CK_NOW + 5 * 864e5 },
+  ] }, now: CK_NOW });
+  assert.ok(flow.fading.includes('Gemini Flow'), flow.fading.join());
+  // GPT API 크레딧은 OpenAI API라 부른다(GPT 검수 GB4)
+  const fs = await import('node:fs');
+  const hubSrc = fs.readFileSync(new URL('../renderer/solio-oneclick-hub.mjs', import.meta.url), 'utf8');
+  assert.match(hubSrc, /gpt: 'OpenAI API'/);
+  assert.doesNotMatch(hubSrc, /Codex API/);
+  // 점검실 콕핏도 사무실 최신화가 도는 동안 주 단추를 막는다(GPT 검수 GA10)
+  assert.deepEqual(buildOneclickCockpit({ now: CK_NOW, otherRunning: 'office' }).cta, { label: '사무실 최신화 중', busy: false, disabled: true });
+});
+
+test('점검실 04: AI 도구 다섯과 협업 흐름 경고를 합치고, 열린 계정은 협업 흐름으로, 일반 회원은 구독과 정산으로 간다(설계 0절 P1-11)', async () => {
+  const { buildOneclickCockpit, cockpitRuntime, aiRuntimeBar } = await import('../renderer/solio-oneclick-hub.mjs');
+  const rt = over => buildOneclickCockpit({ now: CK_NOW, subsOn: true, ...over }).rows[3];
+  const fine = rt({ inspect: inspectOk(CK_NOW) });
+  assert.deepEqual([fine.key, fine.tone, fine.word, fine.value, fine.unit], ['runtime', 'ok', '정상', '5/5', '정상']);
+  assert.equal(fine.line, 'Claude, Codex, Gemini, Node.js, Git 정상');
+  assert.match(fine.aria, /Claude 2\.1\.3 정상/, '낭독기는 판 번호까지 듣는다');
+  assert.deepEqual(fine.open, { kind: 'room', key: 'subs' }, '협업 흐름을 열 수 없는 회원은 구독과 정산의 도구 줄로 간다');
+  // 협업 흐름 지도가 서는 계정만 지도 탭으로 간다. 계기판만 있는 계정은 AI 도구 연결 상태 줄이 바로 보이는 구독과 정산으로 간다(GPT 검수 GA8 · GB13)
+  assert.deepEqual(rt({ inspect: inspectOk(CK_NOW), workflowsOn: true, workflowsMapOn: true }).open, { kind: 'room', key: 'workflows', tab: 'map' });
+  assert.deepEqual(rt({ inspect: inspectOk(CK_NOW), workflowsOn: true }).open, { kind: 'room', key: 'subs' });
+  const tools = inspectOk(CK_NOW).aiRuntime.tools;
+  const mixed = inspectOk(CK_NOW, { aiRuntime: { status: 'warn', tools: [{ ...tools[0], status: 'warn', authState: 'needs-login' }, { ...tools[1], status: 'missing', version: null }, { ...tools[2], status: 'unknown', version: null }, tools[3], tools[4]] } });
+  const m = rt({ inspect: mixed });
+  assert.deepEqual([m.tone, m.word, m.value, m.unit], ['warn', '설치 필요', '1', '개 미설치']);
+  assert.equal(m.line, 'Codex 미설치, Claude 재로그인 필요, Gemini 확인 못함, 나머지 2개 정상');
+  assert.deepEqual(aiRuntimeBar(mixed).items.map(i => [i.label, i.word]), [['Claude', '재로그인 필요'], ['Codex', '미설치'], ['Gemini', '확인 못함'], ['Node.js', '정상'], ['Git', '정상']]);
+  // 협업 흐름: 작성과 1차 검수가 같은 회사면 경고, 예약 작업 가동 수도 말한다
+  const map = { ok: true, nodes: [], warnings: [{ code: 'SAME_VENDOR_REVIEW', nodes: ['writer', 'reviewPrimary'] }, { code: 'UNCONNECTED_VENDOR', node: 'collect', model: 'x' }] };
+  const flow = cockpitRuntime({ inspect: inspectOk(CK_NOW), workflowMap: map, workflowBoard: { ok: true, available: true, summary: { totalWorkflows: 6, activeWorkflows: 2 } } });
+  assert.deepEqual([flow.tone, flow.word, flow.value, flow.unit], ['warn', '확인 필요', '2', '건 경고']);
+  assert.match(flow.line, /작성과 1차 검수가 같은 회사 모델, 구독을 연결하지 않은 단계 1곳, 예약 작업 6개 가운데 2개 가동/);
+  // 아무것도 읽지 않았으면 점검 전, 협업 흐름만 읽었으면 도구 확인 전으로 양호라 하지 않는다
+  assert.deepEqual([rt({}).tone, rt({}).word], ['idle', '점검 전']);
+  const mapOnly = cockpitRuntime({ workflowMap: { ok: true, nodes: [], warnings: [] } });
+  assert.deepEqual([mapOnly.tone, mapOnly.word], ['idle', '점검 전']);
+  // 찾았지만 답하지 않은 도구는 미설치가 아니라 확인 못함이다(설계 0절 P1-5)
+  assert.equal(cockpitRuntime({ inspect: inspectOk(CK_NOW, { aiRuntime: { status: 'unknown', tools: tools.map(t => ({ ...t, status: 'unknown', version: null })) } }) }).word, '확인 못함');
+  for (const r of [fine, m]) assert.ok(!BANNED.test(r.line + r.aria), r.line);
+});
+
+test('sweepProgress와 sweepStepKey: 분모는 그 회차의 steps이고, 지금 줄은 순번이 아니라 stepKey로 찾는다(설계 0절 P1-2)', async () => {
+  const { sweepProgress, sweepStepKey, SWEEP_STEPS, OFFICE_SWEEP_STEPS } = await import('../renderer/solio-oneclick-hub.mjs');
+  assert.deepEqual(OFFICE_SWEEP_STEPS, ['todo', 'sns', 'site', 'biz', 'rsi']);
+  assert.equal(sweepProgress({ phase: 'running', steps: ['todo', 'site', 'biz'], results: { todo: 'done' } }), 1 / 3);
+  assert.equal(sweepProgress({ phase: 'running', results: { todo: 'done', site: 'warn' } }, ['todo', 'site', 'biz']), 2 / 3);
+  assert.equal(sweepProgress({ phase: 'running', results: { pc: 'done' } }), 1 / SWEEP_STEPS.length);
+  assert.equal(sweepProgress({ phase: 'done', steps: ['todo'] }), 1);
+  assert.equal(sweepStepKey({ phase: 'running', step: 0, stepKey: 'biz', steps: ['todo', 'site', 'biz'] }), 'biz', '순번이 어긋나도 열쇠가 먼저다');
+  assert.equal(sweepStepKey({ phase: 'running', step: 1, steps: ['todo', 'site', 'biz'] }), 'site');
+  assert.equal(sweepStepKey({ phase: 'running', stepKey: 'nope', step: 2 }, SWEEP_STEPS), 'ai', '모르는 열쇠면 순번으로 찾는다');
+  assert.equal(sweepStepKey({ phase: 'done', stepKey: 'pc' }), null);
+});
+
+/* 사무실 원클릭 콕핏의 합성 판 */
+const OFC_NOW = CK_NOW;
+const snsRows = (...vals) => vals.map((val, i) => ({ key: 'a' + i, nm: '계정' + i, val, unread: 0, now: val === '건강하지 않음' ? 1 : 0, more: [] }));
+const probeSnap = items => ({ ok: true, limit: 10, checkedAt: OFC_NOW - 2 * 60000, running: false, items });
+const probeItem = (id, result) => ({ id, url: `https://${id}.example.com/`, label: id, result });
+
+test('사무실 원클릭: 일반 회원은 일감, 내 사이트, 사업 조사 세 줄이고, 읽지 못한 판은 확인 중 · 등록 전 · 조사 전이며 모두 최신이라 하지 않는다', async () => {
+  const { buildOfficeCockpit, OFFICE_COCKPIT_TITLE, OFFICE_CTA } = await import('../renderer/solio-oneclick-hub.mjs');
+  const c = buildOfficeCockpit({ now: OFC_NOW });
+  assert.deepEqual(c.rows.map(r => [r.no, r.key, r.title]), [['01', 'todo', OFFICE_COCKPIT_TITLE.todo], ['02', 'site', '내 사이트와 공개 링크'], ['03', 'biz', '사업과 실무 조사 최신화']]);
+  assert.deepEqual(c.rows.map(r => [r.tone, r.word]), [['idle', '확인 중'], ['idle', '등록 전'], ['idle', '조사 전']], '등록 URL 0개, 미실행 조사관은 idle이다(설계 0절 P1-12)');
+  assert.deepEqual([c.kind, c.steps, c.phase, c.percent, c.stage, c.warns], ['office', ['todo', 'site', 'biz'], 'idle', 0, '최신화 전', 0]);
+  assert.equal(c.headline, '오늘 사무실 일을 한 번에 최신화합니다');
+  assert.equal(c.lead, '일감과 고객 문의, 내 사이트, 사업 조사를 한 번에 다시 읽습니다.');
+  assert.deepEqual(c.cta, { label: OFFICE_CTA.run, busy: false, disabled: false });
+  assert.equal(OFFICE_CTA.run, '사무실 한 번에 최신화');
+  assert.deepEqual(c.rows.map(r => r.open), [{ kind: 'room', key: 'todo' }, { kind: 'room', key: 'visits' }, { kind: 'room', key: 'bizplan' }]);
+  assert.deepEqual(c.links.map(l => l.key), ['bizplan', 'palette'], '사업계획서 바로가기는 늘 선다(GPT 검수 GB20)');
+  assert.deepEqual(c.links[0], { key: 'bizplan', label: '사업계획서', run: { kind: 'room', key: 'bizplan' } });
+  // 열린 운영 계정: SNS 상태와 시스템 건강이 더해져 다섯 줄, 방문자 분석을 보면 03 이름이 바뀐다
+  const v = buildOfficeCockpit({ now: OFC_NOW, healthOn: true, rsiOn: true, visitsOn: true });
+  assert.deepEqual(v.rows.map(r => [r.no, r.key]), [['01', 'todo'], ['02', 'sns'], ['03', 'site'], ['04', 'biz'], ['05', 'rsi']]);
+  assert.equal(v.rows[2].title, '방문자와 내 사이트 생존');
+  assert.deepEqual(v.rows.map(r => r.open.key || r.open.kind), ['todo', 'health', 'visits', 'bizplan', 'rsi']);
+  for (const r of [...c.rows, ...v.rows]) for (const s of [r.title, r.line, r.word, r.aria]) assert.ok(!BANNED.test(s), s);
+});
+
+test('사무실 01 · 03: 일감과 고객 문의, 승인 대기, 답장 초안을 세고, 사이트 오류와 인증서 문제와 평균 응답을 말한다', async () => {
+  const { buildOfficeCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
+  const load = { office: 'ok', backup: 'none', bizplan: 'ok', subs: 'ok' };
+  const queue = [{ key: 'quote:q1', src: 'office' }, { key: 'ask:v1', src: 'office' }, { key: 'task:t1', src: 'office' }];
+  const autoReply = [{ ok: true, drafts: [{ status: 'pending' }, { status: 'sent' }] }, { ok: false }];
+  const c = buildOfficeCockpit({ now: OFC_NOW, todo: { queue, load }, autoReply,
+    siteProbe: probeSnap([probeItem('shop', { status: 'ok', http: 200, ms: 180, sslDaysLeft: 80 }), probeItem('old', { status: 'error', reason: 'SSL_EXPIRED', reasonText: '인증서 만료' }), probeItem('cdn', { status: 'ok', http: 200, ms: 320 })]) });
+  const [todo, site] = c.rows;
+  assert.deepEqual([todo.tone, todo.word, todo.value, todo.unit], ['warn', '확인 필요', '4', '건']);
+  assert.equal(todo.line, '대기 일감 3건, 고객 견적 문의 1건, 승인 대기 1건, 보내기 전 답장 초안 1건');
+  assert.deepEqual([site.tone, site.word, site.value, site.unit], ['warn', '접속 오류', '2/3', '곳 정상']);
+  assert.equal(site.line, '등록 주소 3곳, 접속 오류 1곳, 인증서 문제 1곳, 평균 응답 250ms, 확인 2분 전');
+  // 다 처리했으면 모두 처리, 주소가 모두 정상이면 정상
+  const calm = buildOfficeCockpit({ now: OFC_NOW, todo: { queue: [], load }, siteProbe: probeSnap([probeItem('shop', { status: 'ok', http: 200, ms: 90 })]) });
+  assert.deepEqual(calm.rows.slice(0, 2).map(r => [r.tone, r.word]), [['ok', '모두 처리'], ['ok', '정상']]);
+  // 일감을 불러오지 못했으면 확인 필요, 답을 기다리는 주소는 확인 전, 시간 안에 답이 없던 주소는 확인 못함이고 양호가 아니다
+  assert.deepEqual([buildOfficeCockpit({ todo: { queue: [], load: { ...load, office: 'failed' } } }).rows[0].tone], ['warn']);
+  assert.deepEqual(buildOfficeCockpit({ siteProbe: probeSnap([probeItem('a', null)]) }).rows[1].word, '확인 전');
+  assert.deepEqual(buildOfficeCockpit({ siteProbe: probeSnap([probeItem('a', { status: 'unknown', reason: 'TIMEOUT' })]) }).rows[1].tone, 'idle');
+  assert.deepEqual(buildOfficeCockpit({ siteProbe: { ...probeSnap([probeItem('a', null)]), running: true } }).rows[1].tone, 'run');
+  // 방문자 숫자가 오래됐으면(볼 계정) 03은 확인 필요다
+  const vis = buildOfficeCockpit({ visitsOn: true, visits: { visible: true, stale: true, problem: null }, siteProbe: probeSnap([]) }).rows[1];
+  assert.deepEqual([vis.title, vis.tone, vis.line], ['방문자와 내 사이트 생존', 'warn', '방문자 숫자를 새로 모으지 못했습니다']);
+});
+
+test('사무실 02 · 04 · 05: SNS 상태, 사업 조사관 변동과 마감, 시스템 건강의 멈춤 · 끊김 · 결정 대기와 최신화 중', async () => {
+  const { buildOfficeCockpit, officeResearch } = await import('../renderer/solio-oneclick-hub.mjs');
+  const health = { visible: true, rows: snsRows('건강함', '지켜볼 것', '건강하지 않음'), stale: false, problem: null };
+  const sns = buildOfficeCockpit({ healthOn: true, health }).rows[1];
+  assert.deepEqual([sns.key, sns.tone, sns.word, sns.value, sns.unit], ['sns', 'warn', '확인 필요', '3', '개 계정']);
+  assert.equal(sns.line, '진단한 계정 3개, 건강하지 않은 계정 1개, 지켜볼 계정 1개');
+  assert.deepEqual(buildOfficeCockpit({ healthOn: true, health: { ...health, rows: snsRows('건강함') } }).rows[1].word, '건강');
+  assert.deepEqual(buildOfficeCockpit({ healthOn: true, health: { ...health, stale: true } }).rows[1].word, '오래됨');
+  const pending = buildOfficeCockpit({ healthOn: true, health, refreshing: { sns: true } }).rows[1];
+  assert.deepEqual([pending.tone, pending.word], ['run', '최신화 중'], '시간 안에 끝나지 않은 진단은 최신화 중으로 남는다(설계 0절 P1-10)');
+  // 04: 경쟁사 변동이 먼저, 그다음 마감 임박 공모전, 그다음 오픈소스 후보로 그 부서 화면을 연다
+  const day = n => new Date(OFC_NOW + n * 864e5 + 9 * 3600e3).toISOString().slice(0, 10);
+  const research = [
+    { feature: 'competitors', deptId: 'dmk', snap: { ok: true, departmentId: 'dmk', read: { changes: [{}, {}] }, state: { unseen: ['x'] } } },
+    { feature: 'contests', deptId: 'dpl', snap: { ok: true, departmentId: 'dpl', read: { picks: [{ id: 'p1', title: 'A', fit: 80, deadline: day(3) }, { id: 'p2', title: 'B', fit: 90, deadline: day(30) }, { id: 'p3', title: 'C', fit: 40, deadline: day(2) }] } } },
+    { feature: 'oss', deptId: 'ddev', snap: { ok: true, departmentId: 'ddev', unseen: true, read: { fit: [{ id: 'gh:a' }, { id: 'gh:b' }] }, list: { hidden: ['gh:b'] } } },
+  ];
+  assert.deepEqual(officeResearch(research, OFC_NOW), { ran: true, notRan: 0, competitors: 2, competitorsDept: 'dmk', contests: 1, contestsDept: 'dpl', oss: 1, ossDept: 'ddev', failed: 0 });
+  const biz = buildOfficeCockpit({ now: OFC_NOW, research, features: { competitors: 'dmk', contests: 'dpl', oss: 'ddev' } });
+  const b = biz.rows.find(r => r.key === 'biz');
+  assert.deepEqual([b.tone, b.word, b.value, b.unit], ['warn', '마감 임박', '4', '건 새 소식']);
+  assert.equal(b.line, '경쟁사 변동 2건, 마감 7일 안 공모전 1건, 새 오픈소스 후보 1개');
+  assert.deepEqual(b.open, { kind: 'office-feature', feature: 'competitors', deptId: 'dmk' });
+  assert.deepEqual(buildOfficeCockpit({ research: research.slice(1) }).rows.find(r => r.key === 'biz').open, { kind: 'office-feature', feature: 'contests', deptId: 'dpl' });
+  assert.deepEqual(buildOfficeCockpit({ research: research.slice(2) }).rows.find(r => r.key === 'biz').open, { kind: 'office-feature', feature: 'oss', deptId: 'ddev' });
+  assert.deepEqual(biz.links.map(l => [l.key, l.label]), [['competitors', '경쟁사'], ['contests', '공모전 조사관'], ['oss', '오픈소스'], ['bizplan', '사업계획서'], ['palette', '모든 도구 찾기']]);
+  // 조사 결과가 있고 변동이 없으면 최신, 심사 결과를 내지 못했으면 확인 필요
+  const quiet = [{ feature: 'competitors', deptId: 'dmk', snap: { ok: true, departmentId: 'dmk', read: { changes: [] }, state: { unseen: [] } } }];
+  assert.deepEqual(buildOfficeCockpit({ research: quiet }).rows.find(r => r.key === 'biz').word, '최신');
+  // 열린 조사관 가운데 한 번도 돌리지 않은 곳이 남았으면 사업계획서 심사가 끝났어도 최신이 아니다(GPT 검수 GB7)
+  const half = buildOfficeCockpit({ research: [...quiet, { feature: 'oss', deptId: 'ddev', snap: { ok: true, departmentId: 'ddev' } }] }).rows.find(r => r.key === 'biz');
+  assert.deepEqual([half.tone, half.word], ['idle', '조사 전']);
+  assert.match(half.line, /아직 돌리지 않은 조사관 1곳/);
+  // 지켜볼 계정이 있으면 건강이 아니라 지켜볼 것이다(GPT 검수 GB6)
+  const watchOnly = buildOfficeCockpit({ healthOn: true, health: { ...health, rows: snsRows('건강함', '지켜볼 것') } }).rows[1];
+  assert.deepEqual([watchOnly.tone, watchOnly.word], ['warn', '지켜볼 것']);
+  const failed = buildOfficeCockpit({ bizplan: { ok: true, notice: { code: 'JUDGES_FAILED' } } }).rows.find(r => r.key === 'biz');
+  assert.deepEqual([failed.tone, failed.line], ['warn', '사업계획서 심사 결과를 내지 못했습니다']);
+  // 05: 멈춤, 끊김, 결정 대기, 최신화 중
+  const rsiView = { visible: true, stale: false, unchecked: false, problem: null, say: '자동 개선이 정상으로 돌고 있습니다.', rows: [{ key: 'proposals', unread: 0, more: [['acts', '', '결정'], ['acts', '', '결정']] }] };
+  const rsi = over => buildOfficeCockpit({ rsiOn: true, rsi: rsiView, rsiRaw: { summary: { latest: { day: '2026-12-06' }, runs: [] } }, ...over }).rows.find(r => r.key === 'rsi');
+  assert.deepEqual([rsi({}).tone, rsi({}).word, rsi({}).value, rsi({}).unit], ['warn', '결정 대기', '2', '건 결정 대기']);
+  assert.equal(rsi({ rsiRaw: { summary: { off: true, latest: {} } } }).word, '멈춤');
+  assert.equal(rsi({ rsiRaw: { summary: { latest: {}, runs: [{ 상태: '끊김' }] } } }).word, '끊김');
+  assert.deepEqual([rsi({ rsi: { ...rsiView, rows: [] } }).tone, rsi({ rsi: { ...rsiView, rows: [] } }).word], ['ok', '건강']);
+  assert.deepEqual([rsi({ refreshing: { rsi: true } }).tone, rsi({ refreshing: { rsi: true } }).word], ['run', '최신화 중']);
+  for (const r of [sns, b, rsi({})]) assert.ok(!BANNED.test(r.line + r.aria), r.line);
+});
+
+test('사무실 원클릭의 회차: 보이는 줄만큼 고르게 차오르고, 도는 줄은 stepKey로 찾으며, 끝난 뒤 모두 최신은 모든 줄이 실제 양호일 때만이다', async () => {
+  const { buildOfficeCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
+  const run = buildOfficeCockpit({ now: OFC_NOW, sweep: { phase: 'running', step: 1, stepKey: 'site', steps: ['todo', 'site', 'biz'], results: { todo: 'done' }, lastRunAt: null } });
+  assert.deepEqual([run.phase, run.stepKey, run.step, run.percent, run.stage], ['running', 'site', 1, 33, '02 사이트 확인']);
+  assert.deepEqual(run.rows.map(r => r.tone), ['idle', 'run', 'idle']);
+  assert.equal(run.rows[1].word, '최신화 중');
+  assert.deepEqual([run.headline, run.foot, run.cta.label, run.cta.disabled], ['사무실을 한 번에 최신화하고 있습니다', '내 사이트와 공개 링크가 살아 있는지 확인하고 있습니다', '최신화하는 중', true]);
+  const load = { office: 'ok', bizplan: 'ok' };
+  const calm = { now: OFC_NOW, todo: { queue: [], load }, siteProbe: probeSnap([probeItem('a', { status: 'ok', http: 200, ms: 10 })]), research: [{ feature: 'oss', deptId: 'd', snap: { ok: true, departmentId: 'd', read: { fit: [] } } }] };
+  const done = buildOfficeCockpit({ ...calm, sweep: { phase: 'done', steps: ['todo', 'site', 'biz'], results: { todo: 'done', site: 'done', biz: 'done' }, lastRunAt: OFC_NOW - 60000 } });
+  assert.deepEqual([done.percent, done.stage, done.headline, done.foot, done.cta.label], [100, '모두 최신', '모든 영역을 최신으로 확인했습니다', '마지막 최신화 1분 전', '다시 최신화하기']);
+  const warn = buildOfficeCockpit({ ...calm, sweep: { phase: 'done', steps: ['todo', 'site', 'biz'], results: { todo: 'done', site: 'warn', biz: 'done' }, lastRunAt: OFC_NOW } });
+  assert.deepEqual([warn.rows[1].tone, warn.rows[1].word, warn.stage, warn.headline], ['warn', '확인 필요', '최신화 완료', '확인이 필요한 영역이 1곳 남아 있습니다']);
+  // 아직 최신화 중인 SNS 칸(refreshing)은 그 회차의 경고로 덮지 않는다
+  const pend = buildOfficeCockpit({ healthOn: true, health: { visible: true, rows: snsRows('건강함') }, refreshing: { sns: true }, sweep: { phase: 'done', results: { sns: 'warn' }, lastRunAt: OFC_NOW } });
+  assert.deepEqual([pend.rows[1].tone, pend.rows[1].word], ['run', '최신화 중']);
+  // 아직 최신화 중인 줄이 남았으면 완료 문구를 쓰지 않는다(GPT 검수 GB8)
+  assert.deepEqual([pend.stage, pend.headline], ['최신화 중', '일부 영역을 아직 최신화하고 있습니다']);
+  // 다른 콕핏이 도는 중이면 주 단추를 막고 그 사실을 말한다(GPT 검수 GA10)
+  assert.deepEqual(buildOfficeCockpit({ now: OFC_NOW, otherRunning: 'checkup' }).cta, { label: '점검실 점검 중', busy: false, disabled: true });
+  // 처음 안내가 남은 회원에게는 맨 앞에 그 길이 선다
+  assert.deepEqual(buildOfficeCockpit({ firstrunDue: true }).links[0], { key: 'firstrun', label: '처음 안내 시작하기', run: { kind: 'room', key: 'todo' } });
+});
+
+test('콕핏 화면: 줄 수에 맞춰 눈의 높이를 나누고, 사무실 콕핏의 주 단추는 kind office를 보내며, 콕핏이 바뀌면 원호를 거꾸로 내리지 않는다', async () => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { window, document } = createMiniWindow();
+  const { createOneclickCockpitView, eyeLookFor, EYE_LOOK, dialOffset } = await import('../renderer/solio-oneclick-cockpit-view.mjs');
+  const { buildOfficeCockpit, buildOneclickCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
+  assert.deepEqual([eyeLookFor(0, 3)[1], eyeLookFor(2, 3)[1], eyeLookFor(1, 3)[1]], [-0.22, 0.24, 0.01], '첫 줄 -0.22, 끝 줄 +0.24, 가운데는 고르게 나눈다');
+  assert.equal(EYE_LOOK.rows.length, 5);
+  assert.deepEqual(EYE_LOOK.rows[0], eyeLookFor(0, 5));
+  const host = document.createElement('section');
+  document.body.append(host);
+  const sent = [];
+  const v = createOneclickCockpitView(host, p => sent.push(p), document, { reduced: () => true });
+  v.render(buildOfficeCockpit({ now: OFC_NOW, sweep: { phase: 'running', step: 0, stepKey: 'biz', steps: ['todo', 'site', 'biz'], results: { todo: 'done', site: 'done' } } }));
+  assert.equal(host.querySelector('[data-ck]').dataset.kind, 'office');
+  assert.equal(host.querySelector('#orb-ck-areas-h').textContent, '함께 점검하는 영역', '두 콕핏 모두 같은 제목을 쓴다(GPT 검수 GA14)');
+  assert.ok(host.querySelector('[data-ck-open="biz"]').classList.contains('now'), '순번(step 0)이 아니라 stepKey(biz)의 줄이 빛난다');
+  assert.ok(!host.querySelector('[data-ck-open="todo"]').classList.contains('now'));
+  assert.equal(host.querySelector('[data-ck-orb]').style.getPropertyValue('--ey'), String(eyeLookFor(2, 3)[1]), '눈이 셋째 줄을 본다');
+  v.render(buildOfficeCockpit({ now: OFC_NOW }));
+  host.querySelector('[data-ck-run]').click();
+  host.querySelector('[data-ck-open="site"]').click();
+  assert.deepEqual(sent, [{ act: 'sweep', kind: 'office' }, { act: 'run', run: { kind: 'room', key: 'visits' } }]);
+  // 점검실 콕핏으로 바뀌면 그 진행에서 바로 시작한다
+  v.render(buildOneclickCockpit({ now: OFC_NOW, sweep: { phase: 'running', step: 1, results: { pc: 'done' } } }));
+  assert.equal(host.querySelector('[data-ck]').dataset.kind, 'checkup');
+  assert.equal(host.querySelector('#orb-ck-areas-h').textContent, '함께 점검하는 영역');
+  assert.equal(host.querySelector('.ck-arc').getAttribute('stroke-dashoffset'), dialOffset(0.2).toFixed(2));
+  assert.equal(host.querySelectorAll('[data-ck-open]').length, 5);
+  // 줄의 글이 같아도 누를 대상(부서)만 바뀌면 새 대상으로 연다(GPT 검수 GA7)
+  const rowScene = deptId => ({ visible: true, kind: 'office', phase: 'idle', progress: 0, percent: 0, stage: '', headline: '', lead: '', foot: '', cta: { label: '최신화하기' }, links: [],
+    rows: [{ key: 'biz', no: '04', title: '사업과 실무 조사', tone: 'idle', word: '조사 전', line: '', open: { kind: 'room', room: 'competitors', deptId } }] });
+  sent.length = 0;
+  v.render(rowScene('d1'));
+  v.render(rowScene('d2'));
+  host.querySelector('[data-ck-open="biz"]').click();
+  assert.deepEqual(sent, [{ act: 'run', run: { kind: 'room', room: 'competitors', deptId: 'd2' } }]);
+  v.dispose();
+  assert.deepEqual(window.__errors || [], []);
+});
+
+/* GPT 2차 재검수 GA7: 사이트 목록 손상(BROKEN)은 「등록 전」이나 「정상」이 아니라 「목록 손상」 경고다 */
+test('GA7: a broken site list shows 목록 손상 in the office cockpit, never 등록 전 or 정상', async () => {
+  const { buildOfficeCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
+  for (const siteProbe of [{ ok: false, code: 'BROKEN', broken: true, limit: 10, items: [] }, { ok: false, code: 'BROKEN' }, { ok: true, broken: true, items: [] }]) {
+    const row = buildOfficeCockpit({ now: OFC_NOW, siteProbe }).rows.find(r => r.key === 'site');
+    assert.deepEqual([row.tone, row.word], ['warn', '목록 손상'], JSON.stringify(siteProbe));
+    assert.match(row.line, /^저장한 주소 목록이 손상되어 불러오지 못했습니다/);
+    assert.ok(!/[·—]|Claude Code/.test(row.line + row.word), row.line);
+  }
+  const fresh = buildOfficeCockpit({ now: OFC_NOW, siteProbe: { ok: true, limit: 10, items: [] } }).rows.find(r => r.key === 'site');
+  assert.equal(fresh.word, '등록 전', 'an empty but healthy list is still 등록 전');
 });

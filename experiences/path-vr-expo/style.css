@@ -594,6 +594,29 @@ body.dock-on .caption { bottom: calc(236px + var(--safe-b)); }
   cursor: pointer;
 }
 .btn-ghost:hover { background: rgba(232, 198, 128, 0.12); }
+/* 근무 완료 카드의 사전예약 링크: 샴페인 골드 테두리, 어두운 바탕 위 밝은 금빛 글자(대비 9:1 넘음). 좁은 화면에서는 한 줄을 다 쓴다. */
+.btn-reserve {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  border: 1.5px solid #e8c680;
+  border-radius: 999px;
+  padding: 11px 24px;
+  background: rgba(14, 11, 8, 0.72);
+  color: #f6e3b4;
+  font-size: 15px;
+  font-weight: 800;
+  text-decoration: none;
+  text-align: center;
+  white-space: nowrap;
+  transition: background 0.2s, border-color 0.2s;
+}
+.btn-reserve:hover { background: rgba(232, 198, 128, 0.16); border-color: #f1d595; }
+.btn-reserve:focus-visible { outline: 3px solid #f1d595; outline-offset: 3px; }
+@media (max-width: 720px) {
+  .done-actions .btn-reserve { flex: 1 1 100%; white-space: normal; }
+}
 .complete-card .notice { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(232, 198, 128, 0.12); }
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

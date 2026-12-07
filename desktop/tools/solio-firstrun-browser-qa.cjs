@@ -65,7 +65,7 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
       && s.steps[0].value === '계획서를 이 카드에 놓으면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.' && s.steps[0].act === '파일 고르기'
       && s.steps[1].value === '논리 코어 16개, 메모리 32GB 노트북입니다.' && s.steps[1].note === '드라이브 둘(C: 953GB, D: 1.9TB)을 씁니다.' && s.fine.startsWith('이 PC의 값은 밖으로 보내지 않습니다.') && !s.close && s.steps[1].act === '자세히'
       && s.main === '이대로 시작' && !s.change && s.backs.length === 1 && s.backs[0] === 'Claude home 계정에 다시 로그인해야 합니다.' && plainText(s)
-      && s.seg.join('|') === 'oneclick|*office' && s.sub?.[0] === '*todo' && s.subBox && s.frBox && s.frBox.t >= s.subBox.b, s);
+      && s.seg.join('|') === 'oneclick|*office' && s.sub?.includes('*todo') && s.subBox && s.frBox && s.frBox.t >= s.subBox.b, s);
     const c1 = await calls(w);
     check('firstrun 1b the PC values come from the presence-only diagnosis, read once by the card (the cockpit’s own read aside)', w.pcBefore <= 1 && c1.filter(c => c === 'pc-snapshot').length - w.pcBefore === 1, { before: w.pcBefore, pc: c1.filter(c => c.startsWith('pc-')) });
     await capture(w, 'firstrun-member-1440');

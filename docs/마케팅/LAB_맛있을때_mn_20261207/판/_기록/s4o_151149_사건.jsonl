@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24f21-c2ad-7861-9279-47122b0b610a"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll preserve the scene and composition, replacing only the owner with the woman from image (2).\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"The felt lunch scene with the woman owner joyfully jumping and hugging her tray."}}
+{"type":"turn.completed","usage":{"input_tokens":98073,"cached_input_tokens":65664,"cache_write_input_tokens":0,"output_tokens":1171,"reasoning_output_tokens":0}}
