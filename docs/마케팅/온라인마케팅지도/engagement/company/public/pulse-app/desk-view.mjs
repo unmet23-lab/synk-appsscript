@@ -122,7 +122,7 @@ const won=value=>Number.isSafeInteger(value)?(value&&value%10000===0?`${value/10
 // 크몽 선결제(12-07 Track 1): 크몽 손님은 먼저 결제하고 들어온다. 의뢰서 확인 전에도 크몽 주문 번호로 결제를 확인해 두면 글 콘티를 승인해도 결제 안내 · 결제 메일이 다시 뜨지 않는다.
 // 이 서버가 안다고 알릴 때만(kmongPrepaid), 확인한 결제가 없을 때만(GA3 · CA5 — 의뢰서를 먼저 확인했거나 잘못 적은 결제를 취소한 뒤에도).
 function prepaidBlock(r){
-  /* GA4(v3): 계좌 안내가 대기 중이거나 취소된 결제도 크몽 선결제로 바로잡을 수 있다 — 확인한 결제만 막는다. */ if(!r.kmongPrepaid||r.payment?.status==='confirmed'||!['submitted','asking','confirmed'].includes(r.status))return '';
+  /* GA4(v3) · GA1(v4-r5): 확인한 결제가 없고 방향 제안 · 시안이 나가기 전인 접수 · 검토 단계에만 크몽 선결제를 연다. */ if(!r.kmongPrepaid||r.payment?.status==='confirmed'||r.direction||(r.rounds||[]).length>0||!['submitted','asking','confirmed'].includes(r.status))return '';
   return `<section class="desk-pay" data-kmong-prepaid><h2>크몽 선결제</h2><p class="desk-at">크몽에서 먼저 결제하고 들어온 주문이면 지금 크몽 주문 번호로 결제를 확인해 두세요. 그러면 글 콘티를 승인해도 손님 방에 결제 안내가 다시 뜨지 않고 결제 메일도 나가지 않아요.</p><div class="desk-actions">${line('크몽 선결제 확인','desk-kmong-prepaid')}</div></section>`;
 }
 // 크몽 메시지 한 줄(12-07 Track 1 — 이중 장부 방어): 크몽 주문은 크몽 대화창에도 같은 매듭이 남아야 분쟁 때 근거가 된다. 네 매듭(방향 제안 · 글 콘티 승인 · 수정 횟수 · 최종본 납품)을

@@ -31,6 +31,7 @@ export async function publicBackend({personaPick=null}={}){
   // 저장과 파일 올리기가 동시에 시작해도 초안은 하나만 만든다.
   const ensure=()=>draft?Promise.resolve(draft):starting||=send('/pulse/api/request/start',{body:{}}).then(result=>{draft=result.draft;return draft;}).finally(()=>{starting=null;});
   const answers=draft?answersFromServer(draft.answers,draft.files,draftPreview):emptyAnswers();
+  if(draft?.status==='sending')answers.consent=answers.rights=true;
   // 초안이 기한으로 사라지면(401) 쓰던 글은 새 초안에 담아 잇는다. 올린 파일은 초안과 함께 지워졌으니 화면도 그 파일을 뺀다(onExpired는 뺀 개수를 돌려준다).
   // 함께 돌던 요청이 이미 새 초안으로 옮겼으면 그 초안을 다시 버리지 않는다.
   const expired=used=>{if(draft?.id!==used?.id)return 0;draft=null;return backend.onExpired?.()||0;};

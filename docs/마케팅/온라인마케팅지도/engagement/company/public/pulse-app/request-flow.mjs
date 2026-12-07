@@ -436,7 +436,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(saving){saveAgain=true;return saving;}
     saving=(async()=>{
       const mark=$('[data-saved]');let ok=true;
-      try{/* GA2(v4-r2): 저장을 보낸 그 구성만 잠근다 — 저장하는 동안 바꾼 화면 선택은 서버에 잠긴 구성으로 되돌린다. */const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){a.package=savedPkg;/* GA13(v4-r3) · GA2(v4-r4): 확인 화면(review)은 본문을 다시 그리고, 다른 입력 단계는 포커스를 끊지 않고 요약만 맞춘다. */if(step().id==='where')setRows('package',a.package);else if(step().id==='review'&&!busy)render(0,{focus:false});renderSlate();}}mark.classList.remove('is-error');mark.textContent=t('저장됨');mark.getAnimations?.().forEach(item=>item.cancel());play(mark,[{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.8},{opacity:0}],{duration:1600});}
+      try{/* GA2(v4-r2): 저장을 보낸 그 구성만 잠근다 — 저장하는 동안 바꾼 화면 선택은 서버에 잠긴 구성으로 되돌린다. */const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){const prevPkg=a.package;a.package=savedPkg;/* GA4(v4-r5): 확인 화면(review)과 사진↔영상 전환(files 슬롯 변경)만 본문을 다시 그리고, 같은 슬롯의 입력 단계는 포커스를 지킨다. */const slotChanged=Boolean(pkgOf({package:prevPkg})?.photo)!==Boolean(pkgOf(a)?.photo);if(step().id==='where')setRows('package',a.package);else if((step().id==='review'||step().id==='files'&&slotChanged)&&!busy)render(0,{focus:false});renderSlate();}}mark.classList.remove('is-error');mark.textContent=t('저장됨');mark.getAnimations?.().forEach(item=>item.cancel());play(mark,[{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.8},{opacity:0}],{duration:1600});}
       catch{ok=false;mark.getAnimations?.().forEach(item=>item.cancel());mark.classList.add('is-error');mark.textContent=t('저장하지 못했어요. 다시 시도할게요');if(!closed)saveTimer=setTimeout(writeNow,8000);}
       saving=null;
       if(saveAgain){saveAgain=false;return writeNow();}
@@ -478,7 +478,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   }
   // 보내기 단추는 막지 않는다. 빠진 게 있으면 단추에 무엇인지 쓰고, 누르면 그 칸으로 데려간다.
   // 주소 칸은 서버가 보낼 때 읽지 못하는 글(빈칸 섞인 검색어 따위)이면 거절하므로, 보내기 전에 자료 화면 맨 위 그 칸으로 데려간다(3판 검수 P2).
-  const missing=()=>!a.name?{step:'files',bind:'name',text:k('광고할 것의 이름을 알려 주세요')}:!pageLinkOk(a.pageUrl)?{step:'files',bind:'pageUrl',text:k('적어 주신 주소를 다시 확인해 주세요')}:!(a.contactName&&(a.email||a.phone))?{step:'who',bind:a.contactName?'email':'contactName',text:k('성함과 연락받을 곳을 알려 주세요')}:!(a.consent&&a.rights)?{step:'review',bind:a.consent?'rights':'consent',text:k('동의 칸을 확인해 주세요')}:null;
+  const missing=()=>view.sending?null:!a.name?{step:'files',bind:'name',text:k('광고할 것의 이름을 알려 주세요')}:!pageLinkOk(a.pageUrl)?{step:'files',bind:'pageUrl',text:k('적어 주신 주소를 다시 확인해 주세요')}:!(a.contactName&&(a.email||a.phone))?{step:'who',bind:a.contactName?'email':'contactName',text:k('성함과 연락받을 곳을 알려 주세요')}:!(a.consent&&a.rights)?{step:'review',bind:a.consent?'rights':'consent',text:k('동의 칸을 확인해 주세요')}:null;
   function updateNext(){
     const gap=step().id==='review'?missing():null;
     const id=step().id,later=id==='files'&&slotsFor(a.kind).some(slot=>needOf(a,slot)&&!filesOf(a,slot.id).length&&!a.slots[slot.id]?.none);

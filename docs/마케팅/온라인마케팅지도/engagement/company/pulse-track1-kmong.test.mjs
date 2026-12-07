@@ -560,7 +560,7 @@ test('v4-r2 화면: 수령 확인 알림 · 올리기 안내 · 의뢰서 저장
   assert.ok(!doneGuideLines({finals:['제품 (Cleanser) 16x9'],pkg:'s30'}).some(line=>/클린본/.test(line)));
   // GA2 · GA3 · GA15 · GA16 · GA24: 의뢰서 화면(긴 한 줄 파일이라 원문으로 확인).
   const flow=src('request-flow.mjs');
-  assert.ok(flow.includes("const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){a.package=savedPkg;"));
+  assert.ok(flow.includes("const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){const prevPkg=a.package;a.package=savedPkg;"));
   assert.ok(flow.includes("if(bind==='email'){if(!view.sending)a.marketingConsent=false;"));assert.ok(flow.includes("if(!(bind==='marketingConsent'&&view.sending))a[bind]=el.checked;"));
   assert.ok(flow.includes("if(a.email!==el.dataset.id&&!view.sending)a.marketingConsent=false;"));
   assert.ok(flow.includes("due?dayLabel(due):isPrepaid&&pkg?.days?t('결제와 필수 자료 확인이 모두 끝난 날부터 {days}일',{days:pkg.days}):"));
@@ -572,16 +572,14 @@ test('v4-r2 화면: 수령 확인 알림 · 올리기 안내 · 의뢰서 저장
 
 test('v4-r3 실전 경계: 구성 변경 차단 · 미정 구성 선결제 · 보내는 중 이메일 잠금 · 잠긴 구성 재렌더 · 접수증 최신 날 · 설정 보류 안내',async()=>{
   const vm=await import('node:vm');
-  // GA4: 방향 제안이 이미 나간 15초 의뢰는 크몽 선결제로 구성을 바꾸지 않는다. 같은 구성 · 구성 미지정은 그대로 받는다.
+  // GA1 · GA2 · GA5(v4-r5): 방향 제안이나 시안이 이미 나간 의뢰는 크몽 선결제(prepaid)를 막고 일반 결제 확인을 쓴다.
   const proposed=()=>studioOf({directionProposal:{round:1,status:'sent',options:[],price:290000,revisions:2,dueDate:'2026-12-24'}});
-  assert.throws(()=>act(proposed(),{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4041',package:'photo'}),error=>error.status===409&&/구매 구성을 바꿀 수 없어요/.test(error.message));
+  assert.throws(()=>act(proposed(),{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4041',package:'photo'}),error=>error.status===409&&/일반 결제 확인/.test(error.message));
+  assert.throws(()=>act(proposed(),{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4041',package:'s15'}),error=>error.status===409&&/일반 결제 확인/.test(error.message));
   assert.throws(()=>act(studioOf({rounds:[{round:1,kind:'images'}]}),{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4042',package:'s30'}),error=>error.status===409,'시안이 나간 의뢰도 같다');
-  const same=proposed();act(same,{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4041',package:'s15'});assert.equal(same.request.payment.status,'confirmed');assert.equal(same.request.answers.package,'s15');
-  const keep=proposed();act(keep,{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4041'});assert.equal(keep.request.payment.status,'confirmed');
-  // GA1 · GA7(v4-r4): 미정('ask')으로 방향 제안을 보낸 뒤 실제 영상 구성(s30)으로 선결제 확인은 통과하고, 영상 방향 제안에 사진(photo)만 막는다.
-  const openProposed=()=>studioOf({answers:answers({package:'ask'}),directionProposal:{round:1,status:'sent',options:[],price:590000,revisions:3,dueDate:'2026-12-24'}});
-  assert.throws(()=>act(openProposed(),{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4043',package:'photo'}),error=>error.status===409);
-  const filledProposed=openProposed();act(filledProposed,{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4043',package:'s30'});assert.equal(filledProposed.request.answers.package,'s30');assert.equal(filledProposed.request.payment.status,'confirmed');
+  const openProposed=studioOf({status:'confirmed',answers:answers({package:'ask'}),directionProposal:{round:1,status:'sent',options:[],price:590000,revisions:3,dueDate:'2026-12-24'}});
+  assert.throws(()=>act(openProposed,{action:'payment_confirm',prepaid:true,kmongOrderNo:'KM-4043',package:'s30'}),error=>error.status===409);
+  act(openProposed,{action:'payment_confirm',channel:'kmong',kmongOrderNo:'KM-4043',amount:590000});assert.equal(openProposed.request.payment.status,'confirmed','방향 제안 뒤에는 일반 크몽 결제 확인을 쓴다');
   // GA26: 구성이 미정인 의뢰의 크몽 선결제는 실제 구매 구성을 함께 받아야 한다 — 30초를 적으면 잠그고 확인 뒤 14일로 센다.
   for(const open of ['','ask']){
     const free=studioOf({answers:answers({package:open})});
@@ -618,11 +616,13 @@ test('v4-r3 실전 경계: 구성 변경 차단 · 미정 구성 선결제 · �
   // 상태 조회가 「아직 안 보냄」으로 확인될 때만 잠금을 푼다(알 수 없으면 그대로 잠근 채 같은 값으로만 다시 보낸다).
   assert.ok(flow.includes("const state=(!error?.status||error.status===409)&&backend.sentState?await backend.sentState():'draft';"));
   assert.ok(flow.includes("if(state==='draft')lock(false);"));
-  // GA5 · GA13(v4-r3) · GA2(v4-r4): 저장 응답으로 구성이 잠겨 되돌리면 확인 화면(review)은 본문을 다시 그리고, 다른 입력 단계는 요약만 갱신한다.
-  assert.ok(flow.includes("if(step().id==='where')setRows('package',a.package);else if(step().id==='review'&&!busy)render(0,{focus:false});renderSlate();"));
-  // GA3 · GA4 · GA5 · GA6(v4-r4): sending 초안 재입장 시 잠금 복원, 제출 응답의 최신 paidDue(빈 값 포함) · prepaid 우선 반영.
+  // GA4(v4-r5): 저장 응답으로 구성이 잠겨 되돌리면 확인 화면과 사진↔영상 전환(files)만 본문을 다시 그리고, 같은 슬롯 입력 단계는 포커스를 지킨다.
+  assert.ok(flow.includes("const slotChanged=Boolean(pkgOf({package:prevPkg})?.photo)!==Boolean(pkgOf(a)?.photo);if(step().id==='where')setRows('package',a.package);else if((step().id==='review'||step().id==='files'&&slotChanged)&&!busy)render(0,{focus:false});renderSlate();"));
+  // GA3 · GA6 · GA7(v4-r5): sending 잠금 시 제출본 answers 보존 · 재입장 시 consent/rights 복원 · missing() 우회, 제출 응답의 최신 paidDue/prepaid 우선 반영.
+  assert.ok(src('request-backend.mjs').includes("if(draft?.status==='sending')answers.consent=answers.rights=true;"));
   assert.ok(src('request-backend.mjs').includes("sending:draft?.status==='sending'"));
   assert.ok(flow.includes('sending:!!backend.sending'));
+  assert.ok(flow.includes('const missing=()=>view.sending?null:'));
   assert.ok(flow.includes("due=receipt&&Object.hasOwn(receipt,'paidDue')?receipt.paidDue:ctx.paidDue,isPrepaid=receipt&&Object.hasOwn(receipt,'prepaid')?receipt.prepaid:ctx.prepaid;"));
   const {projectBackend}=await import('./public/pulse-app/request-backend.mjs');
   const project=(due,status='confirmed')=>({revision:3,updatedAt:'2026-12-07T02:00:00.000Z',studio:{request:{number:'P-1207-ABCD',answers:answers(),files:[],payment:{status,dueDate:due}}}});
