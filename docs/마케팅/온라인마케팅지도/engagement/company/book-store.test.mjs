@@ -1047,3 +1047,59 @@ test('[A6] bookDownloadFile: 상속 키(toString · __proto__ · constructor)는
     assert.equal(bookDownloadFile(lang, kind), null, `${lang}/${kind}`);
   }
 });
+
+/* 결제사 취소 응답을 붙잡아 두는 흉내: 취소 호출이 들어오면 entered가 풀리고, release(ok)로 응답을 돌려준다 */
+function gatedCancelMock(base = pgMock()) {
+  let enter, release;
+  const entered = new Promise(resolve => { enter = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const fetcher = async (url, init = {}) => {
+    if (!new URL(url).pathname.endsWith('/cancel')) return base.fetcher(url, init);
+    base.calls.push({ url, init });
+    enter();
+    const ok = await gate;
+    return ok ? Response.json({ cancellation: { status: 'SUCCEEDED', totalAmount: 39000 } }) : Response.json({ type: 'INTERNAL' }, { status: 500 });
+  };
+  return { fetcher, calls: base.calls, entered, release };
+}
+
+test('[FABLE-P1] 결제사 취소 응답 대기 중 내려받기는 막히고, 취소 성공이면 REFUNDED · 회수, 실패면 PAID로 깔끔히 복구', async t => {
+  // 성공 흐름
+  const ok = await paidPortone(t, { mock: gatedCancelMock() });
+  const dlToken = ok.paid.order.downloads.pdf;
+  assert.ok(ok.books.verifyDownloadToken(dlToken, { now: NOW }));
+  const codeHash = ok.store.get(BOOK_KINDS.orders, ok.id).accessCodeHash;
+  const pending = ok.books.refundOrder(ok.id, { reason: '단순 변심', now: NOW });
+  await ok.mock.entered;
+  assert.equal(ok.store.get(BOOK_KINDS.orders, ok.id).refundingAt, NOW);
+  assert.throws(() => ok.books.recordUsage(ok.id, 'download', NOW), error => error.status === 409 && error.code === 'REFUND_IN_PROGRESS');
+  assert.equal(ok.books.verifyDownloadToken(dlToken, { now: NOW }), null);
+  await assert.rejects(ok.books.refundOrder(ok.id, { now: NOW }), error => error.code === 'REFUND_IN_PROGRESS');
+  assert.equal(ok.books.adminList({ now: NOW }).orders.find(row => row.orderId === ok.id).refundingAt, NOW);
+  ok.mock.release(true);
+  const result = await pending;
+  assert.equal(result.order.status, 'REFUNDED');
+  assert.equal(result.pgCancelled, true);
+  assert.equal(result.forced, false);
+  const stored = ok.store.get(BOOK_KINDS.orders, ok.id);
+  assert.deepEqual([stored.status, stored.refundingAt, stored.downloadedAt, stored.pgCancelRequired, stored.pgCancelledAt], ['REFUNDED', null, undefined, true, NOW]);
+  assert.ok(ok.store.get(BOOK_KINDS.entitlements, ok.id).revokedAt);
+  assert.ok(ok.store.get(BOOK_KINDS.codes, codeHash).revokedAt);
+  assert.equal(ok.books.library(ALICE, { now: NOW }).owned.length, 0);
+  assert.equal(ok.books.verifyDownloadToken(dlToken, { now: NOW }), null);
+  assert.equal(ok.books.adminList({ now: NOW }).orders.find(row => row.orderId === ok.id).refundingAt, null);
+
+  // 실패 흐름(500)
+  const bad = await paidPortone(t, { mock: gatedCancelMock() });
+  const badToken = bad.paid.order.downloads.pdf;
+  const failing = bad.books.refundOrder(bad.id, { now: NOW });
+  await bad.mock.entered;
+  assert.equal(bad.books.verifyDownloadToken(badToken, { now: NOW }), null);
+  bad.mock.release(false);
+  await assert.rejects(failing, error => error.status === 502 && error.code === 'PG_CANCEL_FAILED');
+  const after = bad.store.get(BOOK_KINDS.orders, bad.id);
+  assert.deepEqual([after.status, after.refundingAt], ['PAID', null]);
+  assert.equal(bad.store.get(BOOK_KINDS.entitlements, bad.id).revokedAt, null);
+  assert.equal(bad.books.verifyDownloadToken(badToken, { now: NOW }).orderId, bad.id);
+  assert.equal(bad.books.recordUsage(bad.id, 'download', NOW).first, true);
+});

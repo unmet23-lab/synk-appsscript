@@ -279,7 +279,8 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     let data; try { data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); } catch { return null; }
     if (!DOWNLOAD_KINDS.includes(data?.k) || !ORDER_ID.test(data?.o || '') || !(Date.parse(data.e) > Date.parse(at(now)))) return null;
     const order = store.get(K.orders, data.o);
-    if (!order || order.status !== ORDER_STATUS.paid) return null;
+    // 환불 진행 중(결제사 취소 응답 대기)이면 내려받기를 막는다
+    if (!order || order.status !== ORDER_STATUS.paid || order.refundingAt) return null;
     return { orderId: data.o, kind: data.k, expiresAt: data.e, lang: langOf(order) };
   }
 
@@ -498,6 +499,7 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     return store.transaction(() => {
       const order = getOrder(orderId);
       if (order.status !== ORDER_STATUS.paid) throw fault(409, 'ORDER_NOT_PAID', '결제가 끝난 주문이 아니에요.');
+      if (order.refundingAt) throw fault(409, 'REFUND_IN_PROGRESS', '이 주문의 환불을 처리하고 있어요.', true);
       if (order[field]) return { orderId: order.id, [field]: order[field], first: false };
       store.put(K.orders, order.id, { ...order, [field]: stamp, updatedAt: stamp });
       return { orderId: order.id, [field]: stamp, first: true };
@@ -517,7 +519,7 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     if (order.accessCodeHash) { const row = store.get(K.codes, order.accessCodeHash); if (row && !row.revokedAt) store.put(K.codes, row.id, { ...row, revokedAt: stamp }); }
     const entitlement = store.get(K.entitlements, order.id);
     if (entitlement && !entitlement.revokedAt) store.put(K.entitlements, order.id, { ...entitlement, revokedAt: stamp });
-    const next = { ...order, status: ORDER_STATUS.refunded, refundedAt: stamp, accessCodeSecret: null, ...extra, updatedAt: stamp };
+    const next = { ...order, status: ORDER_STATUS.refunded, refundedAt: stamp, accessCodeSecret: null, ...extra, refundingAt: null, updatedAt: stamp };
     store.put(K.orders, order.id, next);
     return next;
   }
@@ -533,29 +535,45 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     const stamp = at(now);
     if (typeof reason !== 'string' || reason.length > 500 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(reason)) throw fault(400, 'INVALID_INPUT', '환불 사유를 확인해 주세요.');
     if (typeof skipPgCancel !== 'boolean') throw fault(400, 'INVALID_INPUT');
-    const check = () => {
-      const order = getOrder(orderId);
-      if (order.status === ORDER_STATUS.refunded) return { order, done: refundedView(order, stamp) };
-      if (order.status !== ORDER_STATUS.paid) throw fault(409, 'ORDER_NOT_PAID', '결제가 끝난 주문만 환불할 수 있어요.');
-      const eligibility = refundEligibility(order, stamp);
-      if (!eligibility.canRefund && force !== true) throw Object.assign(fault(409, 'REFUND_RESTRICTED', '이미 내려받았거나 웹북 코드를 썼거나 7일이 지나 환불이 제한돼요.'), { reasons: eligibility.reasons });
-      return { order, eligibility };
-    };
-    const first = check();
-    if (first.done) return first.done;
     if (refunding.has(orderId)) throw fault(409, 'REFUND_IN_PROGRESS', '이 주문의 환불을 처리하고 있어요. 잠시 후 다시 확인해 주세요.', true);
     refunding.add(orderId);
     try {
-      const callPg = !skipPgCancel && PG_CANCEL_PROVIDERS.includes(first.order.pgProvider);
-      // 결제사 취소가 실패하면 여기서 던지고 주문은 PAID 그대로 남는다
-      if (callPg) await cancelPgPayment(first.order, reason, { fetcher, pgConfig });
-      return store.transaction(() => {
-        const latest = check();
-        if (latest.done) return latest.done;
-        const { order, eligibility } = latest;
-        const next = applyRefund(order, stamp, { refundForced: !eligibility.canRefund, refundReason: reason.trim() ? store.encrypt({ reason: reason.trim() }) : null, refundVia: 'admin',
-          pgCancelRequired: !skipPgCancel && PG_CANCEL_PROVIDERS.includes(order.pgProvider),...(callPg ? { pgCancelledAt: stamp } : {}), ...(skipPgCancel ? { pgCancelSkipped: true } : {}) });
+      const refundReason = reason.trim() ? store.encrypt({ reason: reason.trim() }) : null;
+      const finish = (order, eligibility, callPg) => {
+        const next = applyRefund(order, stamp, { refundForced: !eligibility.canRefund, refundReason, refundVia: 'admin',
+          pgCancelRequired: !skipPgCancel && PG_CANCEL_PROVIDERS.includes(order.pgProvider), ...(callPg ? { pgCancelledAt: stamp } : {}), ...(skipPgCancel ? { pgCancelSkipped: true } : {}) });
         return { order: publicOrder(next, { now: stamp }), canRefund: eligibility.canRefund, reasons: eligibility.reasons, forced: !eligibility.canRefund, pgCancelRequired: next.pgCancelRequired, pgCancelled: callPg, duplicate: false };
+      };
+      // 1단계(원자적): 상태 · 자격 확인. 결제사 취소가 필요하면 refundingAt 표식을 디스크에 남겨 그동안 내려받기 · 코드 사용을 막는다
+      const prepared = store.transaction(() => {
+        const order = getOrder(orderId);
+        if (order.status === ORDER_STATUS.refunded) return { done: refundedView(order, stamp) };
+        if (order.status !== ORDER_STATUS.paid) throw fault(409, 'ORDER_NOT_PAID', '결제가 끝난 주문만 환불할 수 있어요.');
+        const eligibility = refundEligibility(order, stamp);
+        if (!eligibility.canRefund && force !== true) throw Object.assign(fault(409, 'REFUND_RESTRICTED', '이미 내려받았거나 웹북 코드를 썼거나 7일이 지나 환불이 제한돼요.'), { reasons: eligibility.reasons });
+        const callPg = !skipPgCancel && PG_CANCEL_PROVIDERS.includes(order.pgProvider);
+        // 수동 정산 · skipPgCancel은 외부 호출이 없으니 이 트랜잭션에서 바로 끝낸다
+        if (!callPg) return { done: finish(order, eligibility, false) };
+        const marked = { ...order, refundingAt: stamp, updatedAt: stamp };
+        store.put(K.orders, order.id, marked);
+        return { order: marked, eligibility };
+      });
+      if (prepared.done) return prepared.done;
+      try {
+        await cancelPgPayment(prepared.order, reason, { fetcher, pgConfig });
+      } catch (error) {
+        // 결제사 취소 실패: 주문은 PAID 그대로, 이 요청이 남긴 표식만 걷는다
+        store.transaction(() => {
+          const current = store.get(K.orders, prepared.order.id);
+          if (current && current.status === ORDER_STATUS.paid && current.refundingAt === stamp) store.put(K.orders, current.id, { ...current, refundingAt: null, updatedAt: stamp });
+        });
+        throw error;
+      }
+      // 2단계: 돈은 이미 돌려줬다. 자격을 다시 따지지 않고 반드시 REFUNDED로 마무리한다
+      return store.transaction(() => {
+        const latest = getOrder(orderId);
+        if (latest.status === ORDER_STATUS.refunded) return refundedView(latest, stamp);
+        return finish(latest, prepared.eligibility, true);
       });
     } finally { refunding.delete(orderId); }
   }
@@ -593,7 +611,7 @@ export function createBookStore({ store, env = process.env, pgConfig = resolvePg
     const orders = rows.map(order => {
       const secret = secretOf(order);
       return { ...publicOrder(order, { now: stamp }), email: secret.email || null, receiptNumber: secret.receiptNumber || null, pgProvider: order.pgProvider, pgPaymentId: order.pgPaymentId || null,
-        paidBy: order.paidBy || null, pgCancelRequired: order.status === ORDER_STATUS.refunded ? (order.pgCancelRequired ?? null) : null, pgCancelledAt: order.pgCancelledAt || null, downloadedAt: order.downloadedAt || null, codeActivatedAt: order.codeActivatedAt || null, refundForced: Boolean(order.refundForced),
+        paidBy: order.paidBy || null, pgCancelRequired: order.status === ORDER_STATUS.refunded ? (order.pgCancelRequired ?? null) : null, pgCancelledAt: order.pgCancelledAt || null, downloadedAt: order.downloadedAt || null, codeActivatedAt: order.codeActivatedAt || null, refundingAt: order.refundingAt || null, refundForced: Boolean(order.refundForced),
         ...(order.settledCurrency ? { settledCurrency: order.settledCurrency, settledAmount: order.settledAmount ?? null } : {}),
         refund: order.status === ORDER_STATUS.paid ? refundEligibility(order, stamp) : null };
     });
