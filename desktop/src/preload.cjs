@@ -514,7 +514,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   }),
   // 솔리오 백업·복구(11-20): 엔진 상태를 읽은 결과만 받고, 넘기는 값은 정해진 낱말 하나뿐이다(경로 · 자유 글 없음).
   solioBackup:Object.freeze({
-    snapshot:()=>ipcRenderer.invoke('synk:solio-backup-snapshot'),
+    snapshot:options=>options?.forceFeed===true?ipcRenderer.invoke('synk:solio-backup-snapshot',{forceFeed:true}):ipcRenderer.invoke('synk:solio-backup-snapshot'),
     start:mode=>['protect','move'].includes(mode)?ipcRenderer.invoke('synk:solio-backup-start',mode):Promise.resolve({ok:false,code:'INVALID'}),
     open:topic=>typeof topic==='string'&&/^[a-z]{1,16}$/.test(topic)?ipcRenderer.invoke('synk:solio-backup-open',topic):Promise.resolve({ok:false,code:'INVALID'}),
     dismiss:()=>ipcRenderer.invoke('synk:solio-backup-dismiss'),
@@ -684,6 +684,70 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     exportBundle:input=>{const value=exportOptions(input);return value?ipcRenderer.invoke('synk:solio-export-run',value):Promise.resolve({ok:false,code:'VALUE'});},
     openLastFolder:()=>ipcRenderer.invoke('synk:solio-export-open'),
   }),
+  // 솔리오 「내 모티프」(12-07): 시작 카테고리 · 2층 나 설명서 · 7축 성격 · 원클릭 MCP 연결. 허용 칸만 다시 만들어 건네며 경로는 오가지 않는다
+  solioMotif:(()=>{
+    const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
+    const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:null;
+    const str=(v,max)=>typeof v==='string'&&v.length<=max;
+    const optComp=o=>o?.compartmentId===undefined?{}:['personal','company'].includes(o.compartmentId)?{compartmentId:o.compartmentId}:null;
+    const COMPS=['personal','company'];
+    const CATS=['routine_coach','work_chief','warm_companion','study_pacemaker','creative_mate','neutral_default'];
+    const AXES=['warmth','directness_push','energy','humor','structure_accountability','analytical_depth','brevity_density'];
+    const SCOPES=['global','work','routine','daily_social','study','creative'];
+    const GUIDES=['work_finance','creative_leisure','study','routine_life','daily_taste','relation_values'];
+    const INTENTS=['work_biz','writing_shortform','study','routine_life','relation_philosophy'];
+    const HOSTS=['claude_cli','claude_desktop','codex','gemini_cli'];
+    const DESTS=[...HOSTS,'card_copy'];
+    const go=(action,payload)=>ipcRenderer.invoke('synk:solio-motif-act',action,payload);
+    const rebuild=(action,input)=>{
+      const o=obj(input)||{};
+      const comp=optComp(o);
+      if(comp===null)return null;
+      switch(action){
+        case 'setCompartment': return COMPS.includes(o.compartmentId)?{compartmentId:o.compartmentId}:null;
+        case 'selectCategory': return CATS.includes(o.categoryId)&&(o.mode===undefined||['A','B'].includes(o.mode))?{...comp,categoryId:o.categoryId,...(o.mode?{mode:o.mode}:{})}:null;
+        case 'applyDirectText': return str(o.text,160)&&(o.mode===undefined||['A','B'].includes(o.mode))?{...comp,text:o.text,...(o.mode?{mode:o.mode}:{})}:null;
+        case 'cancelCategorySwitch': return Number.isInteger(o.wipeEpoch)&&Number.isInteger(o.confirmSeq)&&str(o.switchId,80)?{...comp,wipeEpoch:o.wipeEpoch,confirmSeq:o.confirmSeq,switchId:o.switchId}:null;
+        case 'declareCore': return str(o.slotKey,40)&&str(o.value,240)?{...comp,slotKey:o.slotKey,value:o.value}:null;
+        case 'upsertOverlay': return GUIDES.includes(o.guideDomain)&&str(o.slotKey,60)&&str(o.value,240)?{...comp,guideDomain:o.guideDomain,slotKey:o.slotKey,value:o.value}:null;
+        case 'deleteOverlay': return GUIDES.includes(o.guideDomain)&&str(o.slotKey,60)?{...comp,guideDomain:o.guideDomain,slotKey:o.slotKey}:null;
+        case 'updatePersonaAxis': { const hasVal=o.value!==undefined; const valOk=typeof o.value==='number'&&Number.isFinite(o.value)&&o.value>=0&&o.value<=1; return SCOPES.includes(o.scope??'global')&&AXES.includes(o.axis)&&typeof o.locked==='boolean'&&(o.locked?valOk:(!hasVal||valOk))?{...comp,scope:o.scope??'global',axis:o.axis,locked:o.locked,...(hasVal?{value:o.value}:{})}:null; }
+        case 'feedbackTone': return AXES.includes(o.axis)&&['up','down'].includes(o.direction)&&SCOPES.includes(o.scope??'global')?{...comp,axis:o.axis,direction:o.direction,scope:o.scope??'global'}:null;
+        case 'setHonorific': return ['polite','casual'].includes(o.mode)&&typeof o.explicitUserRequest==='boolean'?{...comp,mode:o.mode,explicitUserRequest:o.explicitUserRequest}:null;
+        case 'confirmWeeklyCard':
+        case 'rollbackWeeklyCard': return Number.isInteger(o.wipeEpoch)&&Number.isInteger(o.confirmSeq)&&str(o.cardCheckpointId,80)?{...comp,wipeEpoch:o.wipeEpoch,confirmSeq:o.confirmSeq,cardCheckpointId:o.cardCheckpointId}:null;
+        case 'answerExplore': return str(o.questionId,60)&&CATS.includes(o.framingKey)&&['optionA','optionB','skip','block'].includes(o.action)&&(o.predictedOption===undefined||str(o.predictedOption,60))?{...comp,questionId:o.questionId,framingKey:o.framingKey,action:o.action,...(o.predictedOption?{predictedOption:o.predictedOption}:{})}:null;
+        case 'approveQuarantine':
+        case 'rejectQuarantine': return str(o.proposalId,80)&&(o.guideDomain===undefined||GUIDES.includes(o.guideDomain))?{...comp,proposalId:o.proposalId,...(o.guideDomain?{guideDomain:o.guideDomain}:{})}:null;
+        case 'deleteEvent': return str(o.eventId,80)?{...comp,eventId:o.eventId}:null;
+        case 'unblockTopic': return str(o.topicPath,120)?{...comp,topicPath:o.topicPath}:null;
+        case 'updateConsent': {
+          const out={...comp};let has=false;
+          if(typeof o.sensitiveDerivedConsent==='boolean'){out.sensitiveDerivedConsent=o.sensitiveDerivedConsent;has=true;}
+          if(DESTS.includes(o.destinationId)&&typeof o.destinationConsented==='boolean'){out.destinationId=o.destinationId;out.destinationConsented=o.destinationConsented;has=true;}
+          if(['unknown','minor_under_14','minor_14_18','adult'].includes(o.ageStatus)){out.ageStatus=o.ageStatus;has=true;}
+          return has?out:null;
+        }
+        case 'confirmUnder14': return {...comp,purge:o.purge===true};
+        case 'dismissUnder14':
+        case 'requestWipe':
+        case 'cancelWipe':
+        case 'finalizeWipe':
+        case 'recordCopiedCard': return {...comp};
+        case 'setCompanySync': return typeof o.enabled==='boolean'?{enabled:o.enabled}:null;
+        case 'previewBrief': return INTENTS.includes(o.intentEnum)&&str(o.taskSummary??'',600)&&(o.destinationId===undefined||DESTS.includes(o.destinationId))?{...comp,intentEnum:o.intentEnum,taskSummary:o.taskSummary??'',...(o.destinationId?{destinationId:o.destinationId}:{})}:null;
+        case 'bindMcp':
+        case 'unbindMcp':
+        case 'rotateToken': return HOSTS.includes(o.hostId)?{...comp,hostId:o.hostId}:null;
+        default: return null;
+      }
+    };
+    return Object.freeze({
+      snapshot:input=>{const o=input==null?{}:obj(input);const comp=o?optComp(o):null;return comp===null?bad():ipcRenderer.invoke('synk:solio-motif-snapshot',comp);},
+      act:(action,input)=>{if(typeof action!=='string')return bad();const p=rebuild(action,input);return p?go(action,p):bad();},
+      onChanged:callback=>subscribe('synk:solio-motif-changed',callback),
+    });
+  })(),
   // 솔리오 「PC 점검」(보안 · 시작 프로그램): 읽기만 하고, 고칠 곳은 정해진 설정 화면만 연다
   pcAudit:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:pc-audit-snapshot'),

@@ -26,6 +26,7 @@ const argv = process.argv.slice(2); const get = (k) => argv[argv.indexOf(k) + 1]
 const wd = get('--작업폴더');
 if (process.env.FAKE_ARGS_OUT) fs.writeFileSync(process.env.FAKE_ARGS_OUT, JSON.stringify({ argv, prompt: fs.readFileSync(get('--지시문'), 'utf8'), cwd: process.cwd(), lightOff: process.env.SYNK_LIGHT_OFF || null }));
 if (process.env.FAKE_TIMES_OUT) fs.appendFileSync(process.env.FAKE_TIMES_OUT, 'start ' + Date.now() + '\\n');
+if (process.env.FAKE_LS_OUT) fs.writeFileSync(process.env.FAKE_LS_OUT, JSON.stringify(fs.readdirSync(wd, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(wd, path.join(e.parentPath || e.path, e.name)).split(path.sep).join('/')).filter((p) => !p.startsWith('.git'))));
 const mode = process.env.FAKE_MODE || 'ok';
 const g = (...a) => cp.execFileSync('git', ['-C', wd, ...a]);
 if (mode === 'dirty') fs.writeFileSync(path.join(wd, 'new.txt'), 'x');
@@ -2121,4 +2122,356 @@ test('아침 점검: 클로드 예약 — restored 정지는 끈 작업, 전부 
     fs.writeFileSync(path.join(f.stateDir, 'disabled.flag'), '');
     assert.deepEqual(아침점검.클로드예약건강점검({ 상태파일: file, 지금, 목록: cat }), ['클로드 예약 자동 순환이 전체 정지(disabled.flag)되어 있음']);
   } finally { f.cleanup(); }
+});
+
+// ───────────────────────── 2026-12-07 실운영 장애: 워크트리 시간 초과 · 병렬 경합 · 누수 ─────────────────────────
+
+const 실행 = require('../tools/클로드예약/실행.js');
+const WT_LOCK = (f) => path.join(f.stateDir, 'locks', 'worktree-create.lock.sqlite');
+
+/** 시험 저장소에 미디어 · 문서를 올린다(origin/master까지). */
+function seedMedia(f) {
+  const files = {
+    'docs/캐릭터/몽글/a.png': 'p', 'docs/캐릭터/설명.md': 'm', 'docs/홍보물/b.pdf': 'b',
+    'docs/마케팅/편1/소리.wav': 'w', 'docs/마케팅/편1/큰.WAV': 'W', 'docs/마케팅/편1/컷.jpg': 'j', 'docs/마케팅/편1/기획.md': '기획',
+    'tools/lib/x.js': 'x',
+  };
+  for (const [rel, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(f.mainRepo, rel)), { recursive: true });
+    fs.writeFileSync(path.join(f.mainRepo, rel), body);
+  }
+  git(f.mainRepo, 'add', '-A');
+  git(f.mainRepo, 'commit', '-q', '-m', 'media');
+  git(f.mainRepo, 'push', '-q', 'origin', 'master');
+  git(f.mainRepo, 'fetch', '-q', 'origin');
+}
+
+/** 진짜 git을 부르되 명령을 적어 두고, hook이 값을 주면 그것을 결과로 쓴다. */
+function recordingSpawnSync(hook = () => undefined) {
+  const real = require('node:child_process').spawnSync;
+  const calls = [];
+  const fn = (cmd, a, o) => {
+    const c = { cmd, args: a, opts: o, at: Date.now() };
+    calls.push(c);
+    const fake = hook(cmd, a, o, c);
+    if (fake !== undefined) return fake;
+    return real(cmd, a, o);
+  };
+  fn.calls = calls;
+  fn.find = (pred) => calls.filter((c) => c.cmd === 'git' && pred(c.args));
+  return fn;
+}
+const isAdd = (a) => a[2] === 'worktree' && a[3] === 'add';
+const gitConfigGet = (cwd, ...a) => { try { return git(cwd, 'config', ...a); } catch { return ''; } };
+
+test('워크트리: light는 --no-checkout + sparse-checkout + checkout HEAD로 미디어를 풀지 않고 본 저장소 설정을 오염시키지 않는다 · full은 다 푼다', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    seedMedia(f);
+    for (const id of ['session-retro', 'synk-daily-lab']) f.writeSkill(id);
+    const ls = f.out('ls.json');
+    const spy = recordingSpawnSync();
+    let r = await f.run('session-retro', { spawnSyncImpl: spy, env: { FAKE_LS_OUT: ls, FAKE_LIGHT_OUT: f.out('light.txt') } });
+    assert.equal(r.status, 'ok');
+    const adds = spy.find(isAdd);
+    assert.equal(adds.length, 1);
+    assert.ok(adds[0].args.includes('--no-checkout'), 'light는 --no-checkout으로 만든다');
+    const sparse = spy.find((a) => a[2] === 'sparse-checkout');
+    assert.equal(sparse.length, 1);
+    assert.deepEqual(sparse[0].args.slice(2), ['sparse-checkout', 'set', '--no-cone', '--stdin']);
+    assert.equal(sparse[0].opts.input, `${실행.buildLightSparsePatterns().join('\n')}\n`, '무늬는 stdin으로 넘긴다');
+    assert.equal(spy.find((a) => a[2] === 'checkout' && a[3] === 'HEAD').length, 1);
+    assert.match(fs.readFileSync(f.out('light.txt'), 'utf8'), /가볍게 --실행/, '가볍게 호출은 그대로');
+    const files = JSON.parse(fs.readFileSync(ls, 'utf8'));
+    assert.ok(!files.some((p) => p.startsWith('docs/캐릭터/')), `docs/캐릭터는 풀지 않는다: ${files}`);
+    assert.ok(!files.some((p) => p.startsWith('docs/홍보물/')));
+    assert.ok(!files.some((p) => /^docs\/마케팅\/.*\.(wav|jpg)$/i.test(p)), `docs/마케팅 미디어(대소문자 무시)는 풀지 않는다: ${files}`);
+    assert.ok(files.includes('docs/마케팅/편1/기획.md'));
+    assert.ok(files.includes('tools/lib/x.js'));
+    assert.ok(files.includes('tools/예약사본.js'));
+    assert.equal(r.preservedWorktree, null, 'sparse 워크트리도 깨끗하면 지운다');
+    assert.equal(gitConfigGet(f.mainRepo, '--get', 'core.sparseCheckout'), '', '본 저장소 core.sparseCheckout은 그대로');
+    assert.equal(gitConfigGet(f.mainRepo, '--bool', '--get', 'extensions.worktreeConfig'), 'true');
+    assert.equal(fs.existsSync(path.join(f.mainRepo, '.git', 'info', 'sparse-checkout')), false);
+    assert.ok(fs.existsSync(path.join(f.mainRepo, 'docs', '캐릭터', '몽글', 'a.png')), '본 저장소 파일은 그대로');
+
+    // full은 미디어까지 다 푼다
+    fs.rmSync(ls);
+    const spy2 = recordingSpawnSync();
+    r = await f.run('synk-daily-lab', { spawnSyncImpl: spy2, env: { FAKE_LS_OUT: ls } });
+    assert.equal(r.status, 'ok');
+    const add2 = spy2.find(isAdd);
+    assert.equal(add2.length, 1);
+    assert.ok(!add2[0].args.includes('--no-checkout'));
+    assert.equal(spy2.find((a) => a[2] === 'sparse-checkout').length, 0);
+    const all = JSON.parse(fs.readFileSync(ls, 'utf8'));
+    for (const p of ['docs/캐릭터/몽글/a.png', 'docs/홍보물/b.pdf', 'docs/마케팅/편1/소리.wav', 'docs/마케팅/편1/큰.WAV', 'docs/마케팅/편1/기획.md']) assert.ok(all.includes(p), p);
+  } finally { f.cleanup(); }
+});
+
+test('워크트리: extensions.worktreeConfig를 켤 수 없으면 공유 설정을 건드리지 않고 일반 worktree add로 간다', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    seedMedia(f);
+    f.writeSkill('session-retro');
+    const ls = f.out('ls.json');
+    const spy = recordingSpawnSync((cmd, a) => (cmd === 'git' && a[2] === 'config' && a.includes('extensions.worktreeConfig')
+      ? { status: a.includes('--get') ? 1 : 255, stdout: '', stderr: 'locked' } : undefined));
+    const r = await f.run('session-retro', { spawnSyncImpl: spy, env: { FAKE_LS_OUT: ls } });
+    assert.equal(r.status, 'ok');
+    assert.ok(!spy.find(isAdd)[0].args.includes('--no-checkout'));
+    assert.equal(spy.find((a) => a[2] === 'sparse-checkout').length, 0);
+    assert.ok(JSON.parse(fs.readFileSync(ls, 'utf8')).includes('docs/캐릭터/몽글/a.png'));
+    assert.equal(gitConfigGet(f.mainRepo, '--get', 'core.sparseCheckout'), '');
+  } finally { f.cleanup(); }
+});
+
+test('워크트리: 체크아웃이 실패하면 반쯤 만든 폴더 · 가지를 지우고 worktree_failed(light · full)', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    for (const id of ['session-retro', 'synk-daily-lab']) f.writeSkill(id);
+    const args = f.out('args.json');
+    // light: --no-checkout까지는 진짜로 만들고 checkout HEAD가 시간 초과로 잘린 것처럼 돌려준다
+    let spy = recordingSpawnSync((cmd, a) => (cmd === 'git' && a[2] === 'checkout' && a[3] === 'HEAD'
+      ? { status: null, stdout: '', stderr: '', error: Object.assign(new Error('spawnSync git ETIMEDOUT'), { code: 'ETIMEDOUT' }) } : undefined));
+    let r = await f.run('session-retro', { spawnSyncImpl: spy, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'worktree_failed');
+    assert.equal(r.exitCode, 1);
+    assert.equal(fs.existsSync(args), false, '워커를 띄우지 않는다');
+    assert.deepEqual(fs.readdirSync(f.wtRoot), [], '반쪽 폴더를 남기지 않는다');
+    assert.equal(git(f.mainRepo, 'branch', '--list', 'wsched/*'), '', '반쪽 가지를 남기지 않는다');
+    assert.ok(!git(f.mainRepo, 'worktree', 'list').includes('wsched-'));
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /반쪽 워크트리 정리: 폴더 지움 · 가지 지움/);
+
+    // full: worktree add가 진짜로 일부를 만든 뒤 비0(시간 초과)으로 끝난 상황
+    const real = require('node:child_process').spawnSync;
+    spy = recordingSpawnSync((cmd, a, o) => {
+      if (cmd === 'git' && isAdd(a)) { real(cmd, a, o); return { status: null, stdout: '', stderr: 'killed', error: Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' }) }; }
+      return undefined;
+    });
+    r = await f.run('synk-daily-lab', { spawnSyncImpl: spy, env: { FAKE_ARGS_OUT: args } });
+    assert.equal(r.status, 'worktree_failed');
+    assert.deepEqual(fs.readdirSync(f.wtRoot), []);
+    assert.equal(git(f.mainRepo, 'branch', '--list', 'wsched/*'), '');
+    assert.ok(spy.find((a) => a[2] === 'worktree' && a[3] === 'remove' && a[4] === '--force' && a[5] === '--force').length >= 1);
+  } finally { f.cleanup(); }
+});
+
+test('워크트리: cleanupFailedWorktree는 등록 안 된 반쪽 폴더도 지우고, 이전부터 있던 폴더 · 가지와 경계 밖 경로는 건드리지 않는다(fail-closed)', () => {
+  const f = fixture({ withGit: true });
+  try {
+    const env = { ...process.env, ...GIT_ENV };
+    const base = { mainRepo: f.mainRepo, wtRoot: f.wtRoot, env, spawnSyncImpl: require('node:child_process').spawnSync };
+    fs.mkdirSync(f.wtRoot, { recursive: true });
+    // 1) git에 등록되지 않은 반쪽 폴더 + 가지 → 둘 다 지운다
+    const half = { dir: path.join(f.wtRoot, 'wsched-x-half'), branch: 'wsched/x-half' };
+    fs.mkdirSync(path.join(half.dir, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(half.dir, 'docs', 'a.txt'), 'a');
+    git(f.mainRepo, 'branch', half.branch, 'master');
+    let out = 실행.cleanupFailedWorktree({ ...base, wt: half, existedBefore: false, branchTakenBefore: false });
+    assert.equal(out.dirRemoved, true);
+    assert.equal(out.branchRemoved, true);
+    assert.equal(fs.existsSync(half.dir), false);
+    assert.equal(git(f.mainRepo, 'branch', '--list', half.branch), '');
+
+    // 2) 등록된 워크트리(미커밋 변경 있음) → --force로 지운다
+    const reg = { dir: path.join(f.wtRoot, 'wsched-x-reg'), branch: 'wsched/x-reg' };
+    git(f.mainRepo, 'worktree', 'add', '-q', '-b', reg.branch, reg.dir, 'master');
+    fs.writeFileSync(path.join(reg.dir, 'new.txt'), 'n');
+    out = 실행.cleanupFailedWorktree({ ...base, wt: reg, existedBefore: false, branchTakenBefore: false });
+    assert.equal(fs.existsSync(reg.dir), false);
+    assert.equal(git(f.mainRepo, 'branch', '--list', reg.branch), '');
+    assert.ok(!git(f.mainRepo, 'worktree', 'list').includes('wsched-x-reg'));
+
+    // 2-1) 끊긴 worktree add가 남긴 locked(initializing) 표지가 있어도 지운다(--force --force · unlock 뒤 prune)
+    const locked = { dir: path.join(f.wtRoot, 'wsched-x-locked'), branch: 'wsched/x-locked' };
+    git(f.mainRepo, 'worktree', 'add', '-q', '-b', locked.branch, locked.dir, 'master');
+    fs.writeFileSync(path.join(f.mainRepo, '.git', 'worktrees', 'wsched-x-locked', 'locked'), 'initializing\n');
+    out = 실행.cleanupFailedWorktree({ ...base, wt: locked, existedBefore: false, branchTakenBefore: false });
+    assert.equal(out.dirRemoved, true);
+    assert.equal(out.branchRemoved, true);
+    assert.equal(git(f.mainRepo, 'branch', '--list', locked.branch), '');
+    assert.ok(!git(f.mainRepo, 'worktree', 'list').includes('wsched-x-locked'));
+    // 폴더는 이미 사라지고 잠긴 등록만 남은 경우
+    const ghost = { dir: path.join(f.wtRoot, 'wsched-x-ghost'), branch: 'wsched/x-ghost' };
+    git(f.mainRepo, 'worktree', 'add', '-q', '-b', ghost.branch, ghost.dir, 'master');
+    fs.writeFileSync(path.join(f.mainRepo, '.git', 'worktrees', 'wsched-x-ghost', 'locked'), 'initializing\n');
+    fs.rmSync(ghost.dir, { recursive: true, force: true });
+    out = 실행.cleanupFailedWorktree({ ...base, wt: ghost, existedBefore: false, branchTakenBefore: false });
+    assert.equal(out.branchRemoved, true);
+    assert.ok(!git(f.mainRepo, 'worktree', 'list').includes('wsched-x-ghost'));
+
+    // 3) 이전부터 있던 폴더 · 가지 → 하나도 건드리지 않는다
+    const keep = { dir: path.join(f.wtRoot, 'wsched-x-keep'), branch: 'wsched/x-keep' };
+    git(f.mainRepo, 'worktree', 'add', '-q', '-b', keep.branch, keep.dir, 'master');
+    fs.writeFileSync(path.join(keep.dir, 'result.mp4'), 'v');
+    out = 실행.cleanupFailedWorktree({ ...base, wt: keep, existedBefore: true, branchTakenBefore: true });
+    assert.equal(out.dirRemoved, false);
+    assert.equal(out.branchRemoved, false);
+    assert.ok(fs.existsSync(path.join(keep.dir, 'result.mp4')));
+    assert.match(git(f.mainRepo, 'branch', '--list', keep.branch), /wsched\/x-keep/);
+    assert.ok(git(f.mainRepo, 'worktree', 'list').includes('wsched-x-keep'));
+    // 폴더만 새로 생겼고 가지는 이전 것 → 가지만 남긴다
+    const mixed = { dir: path.join(f.wtRoot, 'wsched-x-mixed'), branch: keep.branch };
+    fs.mkdirSync(mixed.dir);
+    out = 실행.cleanupFailedWorktree({ ...base, wt: mixed, existedBefore: false, branchTakenBefore: true });
+    assert.equal(fs.existsSync(mixed.dir), false);
+    assert.match(git(f.mainRepo, 'branch', '--list', keep.branch), /wsched\/x-keep/);
+
+    // 4) 경계 밖 · 이름이 wsched-가 아님 · wsched/가 아닌 가지 → 건드리지 않는다
+    const outside = { dir: path.join(f.dir, 'wsched-outside'), branch: 'master' };
+    fs.mkdirSync(outside.dir);
+    out = 실행.cleanupFailedWorktree({ ...base, wt: outside, existedBefore: false, branchTakenBefore: false });
+    assert.ok(fs.existsSync(outside.dir));
+    assert.equal(git(f.mainRepo, 'rev-parse', '--abbrev-ref', 'HEAD'), 'master');
+    assert.match(git(f.mainRepo, 'branch', '--list', 'master'), /master/);
+    const badName = { dir: path.join(f.wtRoot, 'other'), branch: 'wsched/x-bad' };
+    fs.mkdirSync(badName.dir);
+    실행.cleanupFailedWorktree({ ...base, wt: badName, existedBefore: false, branchTakenBefore: false });
+    assert.ok(fs.existsSync(badName.dir));
+
+    // 5) 링크면 따라가 지우지 않는다
+    if (process.platform !== 'win32') {
+      const target = path.join(f.dir, 'precious');
+      fs.mkdirSync(target);
+      fs.writeFileSync(path.join(target, 'a.mp4'), 'v');
+      const link = { dir: path.join(f.wtRoot, 'wsched-x-link'), branch: 'wsched/x-link' };
+      fs.symlinkSync(target, link.dir, 'dir');
+      out = 실행.cleanupFailedWorktree({ ...base, wt: link, existedBefore: false, branchTakenBefore: false });
+      assert.equal(out.dirRemoved, false);
+      assert.ok(fs.existsSync(path.join(target, 'a.mp4')));
+    }
+  } finally { f.cleanup(); }
+});
+
+test('워크트리: 이름이 50번 모두 겹치면 기존 폴더 · 가지를 건드리지 않고 worktree_failed', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    const spy = recordingSpawnSync((cmd, a) => (cmd === 'git' && a[2] === 'show-ref' ? { status: 0, stdout: '', stderr: '' } : undefined));
+    const r = await f.run('session-retro', { spawnSyncImpl: spy, env: { FAKE_ARGS_OUT: f.out('args.json') } });
+    assert.equal(r.status, 'worktree_failed');
+    assert.equal(spy.find((a) => a[2] === 'show-ref').length, 50);
+    assert.equal(spy.find(isAdd).length, 0, 'worktree add를 부르지 않는다');
+    assert.equal(spy.find((a) => (a[2] === 'worktree' && (a[3] === 'remove' || a[3] === 'prune')) || a[2] === 'branch').length, 0, '정리도 하지 않는다');
+  } finally { f.cleanup(); }
+});
+
+test('워크트리: worktree-create.lock.sqlite가 생성을 차례로 돌리고 워커 전에 풀며, 대기 중 정지 파일이면 disabled · 예산이 바닥나면 skipped_budget_exhausted', async () => {
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    // 1) 잠금이 풀린 뒤에야 fetch · worktree add를 부르고, 워커가 뜰 때는 잠금이 이미 풀려 있다
+    let held = OS잠금(WT_LOCK(f));
+    assert.ok(!held.busy);
+    let releasedAt = 0;
+    setTimeout(() => { releasedAt = Date.now(); held.풀기(); }, 300);
+    const spy = recordingSpawnSync();
+    let lockFreeAtWorker = null;
+    const realSpawn = require('node:child_process').spawn;
+    const spawnImpl = (...a) => {
+      const l = OS잠금(WT_LOCK(f));
+      lockFreeAtWorker = !l.busy;
+      if (!l.busy) l.풀기();
+      return realSpawn(...a);
+    };
+    let r = await f.run('session-retro', { spawnSyncImpl: spy, spawnImpl, worktreeLockPollMs: 20, env: { FAKE_ARGS_OUT: f.out('args.json') } });
+    assert.equal(r.status, 'ok');
+    assert.ok(releasedAt > 0);
+    const fetchCall = spy.find((a) => a[2] === 'fetch')[0];
+    assert.ok(fetchCall.at >= releasedAt, 'fetch는 잠금이 풀린 뒤');
+    assert.ok(spy.find(isAdd)[0].at >= releasedAt, 'worktree add는 잠금이 풀린 뒤');
+    assert.equal(lockFreeAtWorker, true, '워커를 띄울 때 생성 잠금을 쥐고 있지 않다');
+
+    // 2) 잠금을 기다리는 사이 정지 파일이 생기면 워크트리를 만들지 않고 disabled
+    held = OS잠금(WT_LOCK(f));
+    const flagFile = path.join(f.stateDir, 'disabled-session-retro.flag');
+    setTimeout(() => { fs.writeFileSync(flagFile, 'x'); held.풀기(); }, 150);
+    const spy2 = recordingSpawnSync();
+    r = await f.run('session-retro', { spawnSyncImpl: spy2, worktreeLockPollMs: 20, env: { FAKE_ARGS_OUT: f.out('args2.json') } });
+    assert.equal(r.status, 'disabled');
+    assert.equal(r.flag, 'disabled-session-retro.flag');
+    assert.equal(spy2.find(isAdd).length, 0);
+    assert.equal(spy2.find((a) => a[2] === 'fetch').length, 0);
+    assert.equal(fs.existsSync(f.out('args2.json')), false);
+    assert.deepEqual(fs.readdirSync(f.wtRoot), []);
+    const free = OS잠금(WT_LOCK(f));
+    assert.ok(!free.busy, 'disabled로 끝나도 잠금을 푼다');
+    free.풀기();
+    fs.rmSync(flagFile);
+
+    // 3) 잠금을 기다리다 절대 마감 예산이 바닥나면 skipped_budget_exhausted(잠금 대기는 마감에 묶인다)
+    held = OS잠금(WT_LOCK(f));
+    const spy3 = recordingSpawnSync();
+    const t0 = Date.now();
+    try {
+      r = await f.run('session-retro', { spawnSyncImpl: spy3, worktreeLockPollMs: 20, outerLimitMs: 15 * 60_000 + 1500, env: { FAKE_ARGS_OUT: f.out('args3.json') } });
+    } finally { held.풀기(); }
+    assert.equal(r.status, 'skipped_budget_exhausted', fs.readFileSync(r.logFile, 'utf8'));
+    assert.equal(r.exitCode, 0);
+    assert.ok(Date.now() - t0 < 10_000, '25분이 아니라 마감까지만 기다린다');
+    assert.equal(spy3.find(isAdd).length, 0);
+    assert.equal(fs.existsSync(f.out('args3.json')), false);
+    assert.equal(C.readState(f.stateDir).tasks['session-retro'].consecutiveFailures || 0, 0, '실패로 세지 않는다');
+    // 시작부터 예산이 없으면 잠금도 잡지 않고 끝낸다
+    r = await f.run('session-retro', { spawnSyncImpl: spy3, outerLimitMs: 14 * 60_000 + 30_000 });
+    assert.equal(r.status, 'skipped_budget_exhausted');
+    assert.equal(spy3.find(isAdd).length, 0);
+
+    // 4) 대기 한도를 넘겨도 마감 예산이 넉넉하면 잠금 없이 진행한다(교착 방지)
+    held = OS잠금(WT_LOCK(f));
+    try {
+      r = await f.run('session-retro', { worktreeLockWaitMs: 100, worktreeLockPollMs: 20, env: { FAKE_ARGS_OUT: f.out('args4.json') } });
+    } finally { held.풀기(); }
+    assert.equal(r.status, 'ok');
+    assert.match(fs.readFileSync(r.logFile, 'utf8'), /\[실행기\] 워크트리 생성 잠금 대기 한도 초과 — 잠금 없이 진행/);
+  } finally { f.cleanup(); }
+});
+
+test('워크트리: 생성 한도는 30분이고 남은 마감 예산으로 줄어들며(바닥 60초) worktreeAddTimeoutMs로 바꿀 수 있다', async () => {
+  assert.equal(실행.WORKTREE_ADD_TIMEOUT_MS, 1_800_000);
+  assert.equal(실행.WORKTREE_LOCK_WAIT_MS, 25 * 60_000);
+  const f = fixture({ withGit: true });
+  try {
+    for (const id of ['session-retro', 'synk-daily-lab']) f.writeSkill(id);
+    const timeoutOf = (spy, pred) => spy.find(pred)[0].opts.timeout;
+    const isCo = (a) => a[2] === 'checkout' && a[3] === 'HEAD';
+    // 마감이 넉넉하면 30분
+    let spy = recordingSpawnSync();
+    await f.run('synk-daily-lab', { spawnSyncImpl: spy, outerLimitMs: 300 * 60_000 });
+    assert.equal(timeoutOf(spy, isAdd), 1_800_000);
+    spy = recordingSpawnSync();
+    await f.run('session-retro', { spawnSyncImpl: spy, outerLimitMs: 300 * 60_000 });
+    assert.equal(timeoutOf(spy, isCo), 1_800_000, 'light checkout HEAD도 30분');
+    assert.equal(timeoutOf(spy, isAdd), 120_000, 'light --no-checkout은 2분');
+    // 마감이 20분이면 20 - 14 - 1 = 5분 안쪽
+    spy = recordingSpawnSync();
+    await f.run('synk-daily-lab', { spawnSyncImpl: spy, outerLimitMs: 20 * 60_000 });
+    let t = timeoutOf(spy, isAdd);
+    assert.ok(t <= 5 * 60_000 && t > 4 * 60_000, String(t));
+    spy = recordingSpawnSync();
+    await f.run('session-retro', { spawnSyncImpl: spy, outerLimitMs: 20 * 60_000 });
+    t = timeoutOf(spy, isCo);
+    assert.ok(t <= 5 * 60_000 && t > 4 * 60_000, String(t));
+    assert.equal(timeoutOf(spy, isAdd), 120_000);
+    // 마감이 빠듯해도 바닥 60초
+    spy = recordingSpawnSync();
+    await f.run('synk-daily-lab', { spawnSyncImpl: spy, outerLimitMs: 15 * 60_000 + 5_000 });
+    assert.equal(timeoutOf(spy, isAdd), 60_000);
+    // 주입값이 있으면 그것
+    spy = recordingSpawnSync();
+    await f.run('session-retro', { spawnSyncImpl: spy, worktreeAddTimeoutMs: 45_000 });
+    assert.equal(timeoutOf(spy, isCo), 45_000);
+    assert.equal(timeoutOf(spy, isAdd), 45_000, '--no-checkout은 2분과 주입값 중 작은 쪽');
+  } finally { f.cleanup(); }
+});
+
+test('워크트리: buildLightSparsePatterns는 git-publish-core 가볍게()와 같은 무늬', () => {
+  const core = require('../tools/lib/git-publish-core.cjs');
+  const p = 실행.buildLightSparsePatterns();
+  assert.equal(p[0], '/*');
+  for (const d of core.가볍게뺄) assert.ok(p.includes(`!/${d}/`), d);
+  assert.ok(p.includes('!/docs/마케팅/**/*.[wW][aA][vV]'));
+  assert.ok(p.includes('!/docs/마케팅/**/*.[mM][pP]4'));
+  assert.equal(p.length, 1 + core.가볍게뺄.length + core.가볍게미디어.확장자.length);
 });

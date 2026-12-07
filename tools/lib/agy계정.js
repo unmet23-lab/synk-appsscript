@@ -9,10 +9,15 @@
  * 폴더에 로그인하거나 다시 로그인할 때는 tools/agy폴더로그인.js를 쓴다.
  *
  * 고르는 법(12-01 유호님 「더 남은 계정을 골라 부르는건 굳이 필요가 없어. 그냥 다 쓰면 교체하는식으로」): 차례대로 쓴다.
- * 기본 계정을 쓰다가 그 계정의 Gemini 주간이나 5시간 몫이 바닥난 것을 알면 다음 계정으로 넘어간다. 몫을 잠깐 못 읽은 것은 바닥이 아니다.
+ * 12-07 유호님 「계정마다 역할별로 세션 나눠서 집행하면 서버에 문제가 없을것같은데」 — 차례는 역할마다 다르다(tools/lib/제미나이역할.js, 웹과 같은 표):
+ * 카본검수는 unmet25, 현지어대조는 unmet23, 기본은 yuhobuilds 계정 폴더부터, 그다음 표의 계정, 표에 없는 폴더, 맨 뒤가 기본 로그인(Windows 자격 증명 —
+ * 사람이 쓰는 agy 창과 같은 로그인)이다. 역할은 고르기({ 역할 }) · SYNK_AGY_ROLE(부르는 쪽이 자식에게 물려준다) · 없으면 기본.
+ * 그 계정의 Gemini 주간이나 5시간 몫이 바닥난 것을 알면 다음 계정으로 넘어간다. 몫을 잠깐 못 읽은 것은 바닥이 아니다.
  * 몫은 `/usage`(토큰 0)로 읽고 10분 동안 기억한다. 계정 폴더는 고를 때마다 실제 로그인이 이름표와 같은지 다시 본다.
- * 실패한 호출은 그 계정의 기억을 지운다. 다음 고르기가 몫을 새로 읽어 바닥이면 다음 계정을 고른다. 같은 호출을 다른 계정으로 다시 보내지는 않는다(제미나이구독호출.js).
- * SYNK_AGY_ACCOUNT=<메일 · 메일 앞부분 · 폴더 이름 · 기본>이면 그 계정만 쓴다.
+ * 호출이 서버 오류 · 한도 · 로그인 문제로 막히면 제미나이구독호출.js가 그 계정을 잠깐 쉬게 하고(쉬게) 같은 요청을 다음 계정으로 보낸다(12-07 —
+ * 12-01의 「같은 호출을 다른 계정으로 다시 보내지 않는다」를 유호님 말씀으로 바꿨다). 쉬는 계정과 이 PC에서 동시에 SYNK_AGY_ACCOUNT_CAP(기본 3)개 넘게
+ * 부르고 있는 계정은 차례 뒤로 민다 — 그런 계정밖에 없으면 그대로 쓴다.
+ * SYNK_AGY_ACCOUNT=<메일 · 메일 앞부분 · 폴더 이름 · 기본>이면 그 계정만 쓴다(넘기지 않는다).
  *
  * 로그인이 없는 계정으로는 agy를 띄우지 않는다. 로그인되지 않은 agy를 print 모드로 띄우면 브라우저에 로그인 창을 연다
  * (12-01 시험에서 유호님 화면에 떴다).
@@ -21,11 +26,19 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const 폴더규칙 = require('../../desktop/src/agy-file-login.cjs');
+const 제미나이역할 = require('./제미나이역할.js');
 
 const 기억Ms = 10 * 60_000;
 const 남김하한 = 0.02;
+/* 막힌 계정을 쉬게 하는 분(12-07) — 한도는 몫이 몇 시간 단위로 돌아와 길게 둔다. 쉬는 동안 고르기는 다른 계정을 먼저 본다.
+ * 시간 넘김과 빈 답은 계정 탓이 아니라 묶음 크기 · 출력 한도 탓이라(현장 노트 AI_CLI 11-04 · 11-18) 쉬게 하지 않는다 */
+const 쉼분 = Object.freeze({ 한도: 180, 서버오류: 30, 로그인: 60, 설정: 60 });
+const 동시상한 = () => Math.max(1, Math.floor(Number(process.env.SYNK_AGY_ACCOUNT_CAP)) || 3);
+/* 기억 · 동시 호출 표시의 칸 이름 — 계정 폴더는 그 경로, 기본 로그인은 「기본」 */
+const 칸이름 = (계정) => 계정?.집 || '기본';
 
 function 앱폴더(env = process.env) {
   const appData = env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
@@ -162,11 +175,12 @@ function 몫읽기(계정, 옵션 = {}) {
   return r.확인 ? r.몫 : null;
 }
 
+/* 기억 파일: { 몫: { 칸: { 때, 값, 실패? } }, 쉼: { 칸: { 까지, 꼴, 까닭 } } }. 쉼은 12-07에 더했다 — 옛 파일(몫만)도 그대로 읽는다. */
 function 기억읽기() {
-  try {
-    const j = JSON.parse(fs.readFileSync(기억파일(), 'utf8'));
-    return j && typeof j === 'object' && j.몫 && typeof j.몫 === 'object' ? j : { 몫: {} };
-  } catch { return { 몫: {} }; }
+  let j = null;
+  try { j = JSON.parse(fs.readFileSync(기억파일(), 'utf8')); } catch { /* 없거나 깨짐 — 빈 기억 */ }
+  const 칸들 = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  return { 몫: 칸들(j?.몫), 쉼: 칸들(j?.쉼) };
 }
 
 function 기억쓰기(j) {
@@ -181,14 +195,87 @@ const 기본없음말 = '이 PC의 agy 기본 로그인이 없다 — 터미널�
 /* 서버 단일 계정(SYNK_AGY_SINGLE_ACCOUNT=1): 장부 · 계정 폴더 · 몫 읽기 없이 지금 HOME의 agy 로그인을 그대로 쓴다(tools/서버자동화). */
 const 단일계정 = () => ({ 이름: '기본', 집: null, 몫: null, 까닭: '단일계정' });
 
-function 고르기({ 지금 = Date.now(), 목록: 받은목록, 읽기 = 몫읽기, 확인하기 = (a) => 읽어보기(a), 기본있음 = () => 가짜agy() || 기본로그인있음() } = {}) {
+/* 이 PC에서 지금 그 계정으로 부르고 있는 수(12-07). 부르는 프로세스가 표시 파일을 두고(부르기시작) 끝나면 지운다.
+ * 죽은 프로세스의 표시와 2시간 넘은 표시는 세지 않고 지운다(강제 종료 · 정전에도 수가 쌓이지 않게). 시각은 늘 실제 시각으로 잰다. */
+const 표시수명Ms = 2 * 60 * 60_000;
+const 동시폴더 = () => process.env.SYNK_AGY_INFLIGHT_DIR || path.join(os.tmpdir(), 'synk-agy-inflight');
+const 칸머리 = (계정) => `${crypto.createHash('sha1').update(칸이름(계정)).digest('hex').slice(0, 12)}-`;
+function 살았나(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
+}
+function 부르는중수(계정, { 폴더 = 동시폴더() } = {}) {
+  const 머리 = 칸머리(계정);
+  let 이름들;
+  try { 이름들 = fs.readdirSync(폴더); } catch { return 0; }
+  let 수 = 0;
+  for (const n of 이름들) {
+    if (!n.startsWith(머리) || !n.endsWith('.json')) continue;
+    const 파일 = path.join(폴더, n);
+    const pid = Number(n.slice(머리.length).split('-')[0]);
+    let 때;
+    try { 때 = fs.statSync(파일).mtimeMs; } catch { continue; }
+    if (!Number.isInteger(pid) || pid <= 0 || Date.now() - 때 > 표시수명Ms || !살았나(pid)) {
+      try { fs.unlinkSync(파일); } catch { /* 다른 프로세스가 먼저 지웠다 */ }
+      continue;
+    }
+    수 += 1;
+  }
+  return 수;
+}
+/* 부르기 직전에 표시를 두고, 돌려준 함수로 지운다(여러 번 불러도 한 번만 지운다). 표시를 못 두면 아무것도 막지 않는다. */
+function 부르기시작(계정, { 폴더 = 동시폴더(), pid = process.pid } = {}) {
+  const 파일 = path.join(폴더, `${칸머리(계정)}${pid}-${crypto.randomBytes(4).toString('hex')}.json`);
+  try {
+    fs.mkdirSync(폴더, { recursive: true });
+    fs.writeFileSync(파일, JSON.stringify({ pid, 때: Date.now() }), 'utf8');
+  } catch { return () => {}; }
+  let 지움 = false;
+  return () => { if (지움) return; 지움 = true; try { fs.unlinkSync(파일); } catch { /* 이미 없음 */ } };
+}
+
+/* 막힌 계정을 쉼분[꼴]만큼 쉬게 한다(12-07). 이미 더 길게 쉬는 중이면 줄이지 않는다. 그 계정의 몫 기억도 지워 쉼이 끝나면 다시 읽게 한다.
+ * 쓰기 직전에 다시 읽어 다른 프로세스가 적은 칸을 덮지 않는다. 까닭 글의 메일 주소는 가린다. */
+function 쉬게(계정, 꼴, 까닭 = '', 지금 = Date.now()) {
+  const 분 = 쉼분[꼴];
+  if (!분) throw new Error(`모르는 쉼 꼴 「${꼴}」 — ${Object.keys(쉼분).join(' · ')}`);
+  const 칸 = 칸이름(계정);
+  const 기억 = 기억읽기();
+  const 까지 = 지금 + 분 * 60_000;
+  const 옛 = 기억.쉼[칸];
+  if (!(옛 && 옛.까지 >= 까지)) 기억.쉼[칸] = { 까지, 꼴, 까닭: String(까닭 || '').replace(/[^\s@()<>]+@[^\s@()<>]+/g, '(메일)').slice(0, 300) };
+  delete 기억.몫[칸];
+  기억쓰기(기억);
+  return 기억.쉼[칸];
+}
+/* 쉬던 계정으로 부른 호출이 성공했으면 쉼을 푼다 — 그 계정이 돌아왔다 */
+function 쉼풀기(계정) {
+  const 기억 = 기억읽기();
+  if (!기억.쉼[칸이름(계정)]) return false;
+  delete 기억.쉼[칸이름(계정)];
+  기억쓰기(기억);
+  return true;
+}
+const 쉬는중 = (계정, 지금 = Date.now(), 기억 = 기억읽기()) => {
+  const s = 기억.쉼[칸이름(계정)];
+  return s && s.까지 > 지금 ? s : null;
+};
+
+/* 쓸 계정 하나를 고른다(12-07 역할 차례). 돌려주는 값: { 이름, 집, 메일, 몫, 까닭, 확인토큰?, 쉬던? }.
+ * 역할: 받은 값 · SYNK_AGY_ROLE · 없으면 기본(tools/lib/제미나이역할.js). 제외: 이 요청이 이미 막힌 계정(칸 이름이나 계정) — 넘김에 쓴다.
+ * 첫 바퀴는 쉬는 계정과 동시 상한에 찬 계정을 뒤로 밀고, 다른 계정이 모두 못 쓰면 둘째 바퀴에서 민 계정을 본다.
+ * 몫 바닥 · 로그인 확인 실패 기억은 두 바퀴 모두 지킨다. 부르는중은 시험이 바꿔 끼운다. */
+function 고르기({ 지금 = Date.now(), 목록: 받은목록, 읽기 = 몫읽기, 확인하기 = (a) => 읽어보기(a), 기본있음 = () => 가짜agy() || 기본로그인있음(),
+  역할: 받은역할, 제외 = [], 부르는중 = (a) => 부르는중수(a) } = {}) {
   // 단일 계정 모드를 먼저 본다 — 계정 폴더 목록(계정들())은 그 밖일 때만 읽는다(GPT GA13).
   if (process.env.SYNK_AGY_SINGLE_ACCOUNT === '1') return 단일계정();
+  // 역할 이름을 먼저 확인한다 — 오타가 조용히 기본 차례로 가지 않게 멈춘다
+  const 역할 = 제미나이역할.역할정하기(받은역할 ?? process.env.SYNK_AGY_ROLE);
   const 목록 = 받은목록 ?? 계정들();
+  const 기본칸 = 목록.find((a) => !a.집) || { 이름: '기본', 집: null };
   // 기본 계정을 돌려주는 모든 길은 기본 로그인이 있을 때만 돌려준다(Fable 3)
   const 기본으로 = (까닭, 몫 = null) => {
     if (!기본있음()) throw new Error(기본없음말);
-    return { ...목록[0], 몫, 까닭 };
+    return { ...기본칸, 몫, 까닭 };
   };
   const 지정 = String(process.env.SYNK_AGY_ACCOUNT || '').trim().toLowerCase();
   if (지정) {
@@ -206,35 +293,67 @@ function 고르기({ 지금 = Date.now(), 목록: 받은목록, 읽기 = 몫읽�
     return { ...고른, 몫: 확인.몫 || null, 까닭: '지정', 확인토큰: 토큰 };
   }
   if (목록.length === 1) return 기본으로('계정 하나');
+  // 역할 차례: 표의 계정 폴더(표 차례) → 표에 없는 폴더 → 기본 로그인(사람이 쓰는 agy 창과 같은 로그인이라 맨 뒤). 이 요청에서 막힌 계정은 뺀다
+  const 뺄 = new Set((제외 || []).map((a) => (typeof a === 'string' ? a : 칸이름(a))));
+  const 차례 = [...제미나이역할.역할차례로(목록.filter((a) => a.집), 역할, (a) => a.이름), ...목록.filter((a) => !a.집)]
+    .filter((a) => !뺄.has(칸이름(a)));
   const 기억 = 기억읽기();
   const 바뀐 = new Set();
-  const 적기 = (a, 값) => { 기억.몫[a.집 || '기본'] = { 때: 지금, 값 }; 바뀐.add(a.집 || '기본'); };
-  const 기억값 = (a) => { const 옛 = 기억.몫[a.집 || '기본']; return 옛 && 지금 - 옛.때 < 기억Ms ? 옛 : null; };
+  const 적기 = (a, 값) => { 기억.몫[칸이름(a)] = { 때: 지금, 값 }; 바뀐.add(칸이름(a)); };
+  const 기억값 = (a) => { const 옛 = 기억.몫[칸이름(a)]; return 옛 && 지금 - 옛.때 < 기억Ms ? 옛 : null; };
+  /* 한 계정을 살핀다 → 쓸 수 있으면 { 몫, 확인토큰?, 몫모름? }, 못 쓰면 null */
+  const 살피기 = (a) => {
+    if (!a.집) {
+      // 기본 계정: 로그인이 없으면 건너뛴다. 몫을 잠깐 못 읽은 것은 바닥이 아니라 그대로 쓴다(Fable 7 — 「다 쓰면 교체」).
+      if (!기본있음()) return null;
+      // 바닥으로 읽은 기억이 있는 10분 동안만 읽지 않고 건너뛴다. 쓸 만한 몫은 고를 때마다 다시 읽는다 —
+      // 기억한 몫으로 골랐다가 부르는 중에 바닥나 실패하는 일을 줄인다(GPT agy-unmet23-k GA1). 폴더 계정과 같은 규칙이다.
+      const 옛 = 기억값(a);
+      if (옛 && !쓸만함(옛.값)) return null;
+      const 값 = 읽기(a);
+      if (값) 적기(a, 값);
+      if (!값) return { 몫: null, 몫모름: true };
+      return 쓸만함(값) ? { 몫: 값 } : null;
+    }
+    // 계정 폴더: 바닥으로 기억한 동안은 건너뛴다. 실패(로그인 확인 실패)도 기억해 같은 10분 안에 되풀이해 띄우지 않는다(Fable 8).
+    const 옛 = 기억값(a);
+    if (옛 && (옛.실패 || !쓸만함(옛.값))) return null;
+    // 고를 때마다 실제 로그인이 이름표와 같은지 다시 본다 — 기억한 10분 사이에 폴더 로그인이 바뀌었을 수 있다(Fable 4)
+    const 토큰 = 토큰표(a);
+    const 확인 = 확인하기(a);
+    if (!확인?.확인) { 기억.몫[a.집] = { 때: 지금, 값: null, 실패: true }; 바뀐.add(a.집); return null; }
+    if (확인.몫) 적기(a, 확인.몫);
+    return 쓸만함(확인.몫) ? { 몫: 확인.몫, 확인토큰: 토큰 } : null;
+  };
+  const 담기 = (a, r, 까닭) => {
+    const 고른 = { ...a, 몫: r.몫, 까닭: r.몫모름 ? '몫을 못 읽음 — 바닥인지 모르니 기본 계정 그대로' : 까닭 };
+    if (r.확인토큰 !== undefined) 고른.확인토큰 = r.확인토큰;
+    return 고른;
+  };
+  const 상한 = 동시상한();
+  const 밀린 = [];
+  let 넘김 = 0;
   let 고름 = null;
   try {
-    for (const [i, a] of 목록.entries()) {
-      if (!a.집) {
-        // 기본 계정: 로그인이 없으면 건너뛴다. 몫을 잠깐 못 읽은 것은 바닥이 아니라 그대로 쓴다(Fable 7 — 「다 쓰면 교체」).
-        if (!기본있음()) continue;
-        // 바닥으로 읽은 기억이 있는 10분 동안만 읽지 않고 건너뛴다. 쓸 만한 몫은 고를 때마다 다시 읽는다 —
-        // 기억한 몫으로 골랐다가 부르는 중에 바닥나 실패하는 일을 줄인다(GPT agy-unmet23-k GA1). 폴더 계정과 같은 규칙이다.
-        const 옛 = 기억값(a);
-        if (옛 && !쓸만함(옛.값)) continue;
-        const 값 = 읽기(a);
-        if (값) 적기(a, 값);
-        if (!값) { 고름 = { ...a, 몫: null, 까닭: '몫을 못 읽음 — 바닥인지 모르니 기본 계정 그대로' }; break; }
-        if (쓸만함(값)) { 고름 = { ...a, 몫: 값, 까닭: '차례' }; break; }
-        continue;
+    for (const a of 차례) {
+      const 쉼 = 쉬는중(a, 지금, 기억);
+      const 붐빔 = 부르는중(a) >= 상한;
+      if (쉼 || 붐빔) { 밀린.push({ a, 쉼, 붐빔 }); continue; }
+      const r = 살피기(a);
+      if (!r) { 넘김 += 1; continue; }
+      const 앞 = [넘김 && '앞 계정 몫 바닥', 밀린.length && '앞 계정 쉼 · 붐빔'].filter(Boolean);
+      고름 = 담기(a, r, 앞.length ? `역할 ${역할} — ${앞.join(' · ')} — 다음 계정` : `역할 ${역할} 차례`);
+      break;
+    }
+    // 둘째 바퀴: 쉬거나 붐비는 계정밖에 없으면 그 가운데 차례가 앞선 계정을 그대로 쓴다
+    if (!고름) {
+      for (const { a, 쉼, 붐빔 } of 밀린) {
+        const r = 살피기(a);
+        if (!r) continue;
+        고름 = 담기(a, r, `역할 ${역할} — 쉬거나 붐비는 계정밖에 없어 그대로(${쉼 ? `${쉼.꼴}로 쉬는 중` : `이 PC에서 ${상한}개 부르는 중`})`);
+        if (쉼) 고름.쉬던 = true;
+        break;
       }
-      // 계정 폴더: 바닥으로 기억한 동안은 건너뛴다. 실패(로그인 확인 실패)도 기억해 같은 10분 안에 되풀이해 띄우지 않는다(Fable 8).
-      const 옛 = 기억값(a);
-      if (옛 && (옛.실패 || !쓸만함(옛.값))) continue;
-      // 고를 때마다 실제 로그인이 이름표와 같은지 다시 본다 — 기억한 10분 사이에 폴더 로그인이 바뀌었을 수 있다(Fable 4)
-      const 토큰 = 토큰표(a);
-      const 확인 = 확인하기(a);
-      if (!확인?.확인) { 기억.몫[a.집] = { 때: 지금, 값: null, 실패: true }; 바뀐.add(a.집); continue; }
-      if (확인.몫) 적기(a, 확인.몫);
-      if (쓸만함(확인.몫)) { 고름 = { ...a, 몫: 확인.몫, 까닭: i === 0 ? '차례' : '앞 계정 몫 바닥 — 다음 계정', 확인토큰: 토큰 }; break; }
     }
   } finally {
     // 읽는 사이 다른 프로세스가 적은 기록(한도 바닥 등)을 덮지 않게, 쓰기 직전에 다시 읽고 이 고르기가 바꾼 칸만 더 늦은 것으로 합친다(GPT agy-unmet23-e GA11)
@@ -250,8 +369,11 @@ function 고르기({ 지금 = Date.now(), 목록: 받은목록, 읽기 = 몫읽�
 /* 쓴 계정의 기억한 몫을 지운다(그 계정 호출이 실패했을 때 다음 고르기가 다시 읽게). */
 function 기억지우기(계정) {
   const 기억 = 기억읽기();
-  delete 기억.몫[계정?.집 || '기본'];
+  delete 기억.몫[칸이름(계정)];
   기억쓰기(기억);
 }
 
-module.exports = { 단일계정, 가짜agy, 토큰표, 쓸만함, 계정들, 환경, 설정파일, 안전환경, 로그계정, 계정맞음, 키링로그인있음, 기본로그인있음, 몫풀기, 읽어보기, 몫읽기, 고르기, 기억지우기, 로그인됨, 앱폴더 };
+module.exports = {
+  단일계정, 가짜agy, 토큰표, 쓸만함, 계정들, 환경, 설정파일, 안전환경, 로그계정, 계정맞음, 키링로그인있음, 기본로그인있음, 몫풀기, 읽어보기, 몫읽기,
+  고르기, 기억지우기, 로그인됨, 앱폴더, 칸이름, 쉼분, 동시상한, 쉬게, 쉼풀기, 쉬는중, 부르는중수, 부르기시작,
+};

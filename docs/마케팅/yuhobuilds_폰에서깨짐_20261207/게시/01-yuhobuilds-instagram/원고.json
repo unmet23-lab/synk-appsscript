@@ -1,0 +1,33 @@
+{
+  "id": "01-yuhobuilds-instagram",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 영상은 최종.mp4(자료 안내 말 「그 한 줄과 점검표는, 댓글에 폰 남기시면 PDF로 드려요」). 키워드 DM 「폰」은 PDF 주소와 항목 주소를 보낸다. 등록은 게시 뒤다.",
+  "platform": "instagram",
+  "account": "@yuhobuilds",
+  "format": "reels",
+  "caption": "PC에선 멀쩡했는데, 폰으로 열자 제목이 세로로 👇\n\nAI로 만든 채용 공고 화면을 PC에서만 보고 넘겼는데, 폰 크기로 열어 보니 공고 제목이 한 글자씩 세로로 꺾여 있었어요. 카드를 「글 칸 + 단추 칸」 두 칸으로 나눈 탓에, 좁은 화면에서 단추 칸이 자리를 먼저 가져갔거든요.\n\n그래서 새 클로드 대화에 페이지 파일과 이 한 줄을 붙여 세 번 맡겨 봤어요.\n「다 만들었으면 창 폭을 1440부터 360까지 줄여 가며, 글자가 세로로 꺾이거나 단추가 잘리는 폭을 찾아 고쳐 줘.」\n세 번 모두 깨진 자리를 찾아 고쳤고, 고친 화면은 폰 크기 끝까지 줄여도 제목이 한 줄 그대로였어요.\n\n먼저 알아 둘 것\n- 2026년 12월 3일 저희가 AI로 만든 공고 화면에서 실제로 겪은 일이에요. 영상의 화면은 그때 코드 그대로 다시 띄운 것이고, 회사 이름을 가리려고 카드 글만 예시로 바꿨어요\n- 고친 뒤 화면은 새 클로드 첫 대화가 준 고침을 그대로 넣은 거예요\n- 고친 판도 폰에서 한 번 더 열어 보세요. 몽글이 그림과 목소리는 AI로 만들었어요\n\n댓글에 「폰」이라고 남겨 주세요. 붙이는 한 줄과 세 크기 점검표를 PDF로 DM 보내 드려요.\n\n#AI활용 #AI초보 #홈페이지만들기 #클로드\n\n화면 점검 자료 https://synk.im/prompts/#phone-width-check\n\n직접 해보기 https://synk.im/shift/ai-one-task/",
+  "dm": {
+    "account_id": "17841431575383549",
+    "title": "AI로 만든 화면, 폰 크기 점검 한 줄",
+    "keyword": "폰",
+    "message": "「폰」 남겨 주셔서 고마워요! AI로 만든 화면이 폰에서 깨지지 않게 하는 자료예요.\nPDF(붙이는 한 줄, 세 크기 점검표, 깨진 까닭): https://synk.im/prompts/pdf/phone-width-check.pdf\n항목 주소: https://synk.im/prompts/#phone-width-check\n자동으로 보낸 메시지예요. 그만 받으려면 “중단”이라고 보내 주세요.",
+    "duration_mode": "evergreen",
+    "ends_at": null,
+    "resource": {
+      "kind": "url",
+      "folder_id": "1a_7-bLI1v0r9kFnMFe8yRUiZJrDvLjfo",
+      "library_root": "1aavZGSCHjV1dOgM_z5NUgq2V_rMQJkph",
+      "url": "https://synk.im/prompts/"
+    },
+    "opening_mode": "resource",
+    "public_reply_text": "DM으로 자료 보내 드렸어요 🙌 안 보이면 메시지 요청함을 확인해 주세요!"
+  },
+  "자동끝줄": {
+    "문단": "직접 해보기 https://synk.im/shift/ai-one-task/",
+    "원고해시": "a3d14e5e0564962033249689fb001df93f3c953617340ec329ae8e8fa59278f1"
+  }
+}

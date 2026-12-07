@@ -670,7 +670,11 @@ test('들린 말 그라운딩 — 모델이 받아 적은 말이 로컬 받아�
   assert.equal(버린.판정, '못 들음');
   assert.ok(!듣기.받은.some((b) => b.salt === `confirm-${이름넷[2]}`), '버린 답으로 확인 청취를 하지 않는다');
   assert.equal(줄찾기(r, 이름넷[0]).판정, '통과');
-  assert.equal(r.귀.모델의귀.상태, '들음');
+  // 버린 줄도 판정을 얻지 못한 줄이다 — 한 줄이라도 있으면 「들음」(끝 코드 0)으로 넘기지 않는다(origin-261205-…-close-r2 GA12 · 옛 기대 「들음」을 고쳤다)
+  assert.equal(r.귀.모델의귀.상태, '못 들음');
+  assert.match(r.귀.모델의귀.까닭, /4개 중 1개의 판정을 얻지 못했다\(답 빠짐 0 · 받아쓰기와 어긋나 버림 1/);
+  assert.equal(r.끝코드, 2);
+  assert.equal(r.귀.모델의귀.안들은줄수, 1);
   assert.equal(r.귀.모델의귀.들은줄수, 3);
 });
 
@@ -1845,8 +1849,10 @@ test('GC6(d) — 판목록이 이번 회차 마감귀를 못 받았다고 적었
   fs.writeFileSync(path.join(판, '귀.json'), 귀글('새지문'));
   assert.equal(귀.싣기(검수).끝코드, 0);
   fs.rmSync(path.join(검수, '귀결과.json'));
-  // 관문이 마감귀를 끈 회차(「안 켬」)에 손으로 이번 최종본을 돌린 귀는 지문이 같으면 싣는다
+  // 관문이 마감귀를 끈 회차(「안 켬」)에 판을 지은 뒤 손으로 이번 최종본을 돌린 귀는 지문이 같으면 싣는다(판목록보다 뒤에 쓴 귀.json — GD5)
   판목록({ 최종지문: '새지문', 마감귀: { 상태: '안 켬', 까닭: '' } });
+  const 판때 = fs.statSync(path.join(판, '판목록.json')).mtime;
+  fs.utimesSync(path.join(판, '귀.json'), 판때, new Date(판때.getTime() + 60_000));
   assert.equal(귀.싣기(검수).끝코드, 0);
   // 판목록이 깨졌으면 가리지 못해 싣지 않는다
   fs.writeFileSync(path.join(판, '판목록.json'), '{깨짐');
@@ -1892,7 +1898,7 @@ print(json.dumps({"무시": m.메모자리(무시, 무시 / "판"), "공개": m.
   assert.equal(나감.없음.상태, '못함');
   // 판만들기 · 견줌만판이 판목록에 메모자리 · 최종지문 · 마감귀를 싣는다
   const 원천 = fs.readFileSync(판도구파일, 'utf8');
-  assert.match(원천, /"메모자리": 메모자리\(출력\.parent, 출력, 견줌목록\)/);
+  assert.match(원천, /"메모자리": 메모자리\(출력\.parent, 출력, 견줌목록, 등급=등급본보기, 관문=o\.관문\)/);
   assert.match(원천, /"메모자리": 메모자리\(출력, 판, 목록, 맹검=False\)/);
   assert.match(원천, /판목록\["최종지문"\] = 카본입력\["최종"\]/);
   assert.match(원천, /판목록\["마감귀"\] = 귀상태/);
@@ -1978,4 +1984,278 @@ print(json.dumps({"그림샘": 그림샘, "견줌만": 견줌만, "천장": 천�
   try {
     assert.throws(() => 귀.공개자리막기(path.join(저장소, '공개', '귀.json'), '귀.json'), /무시되지 않는 자리/);
   } finally { if (옛 === undefined) delete process.env.GIT_CEILING_DIRECTORIES; else process.env.GIT_CEILING_DIRECTORIES = 옛; }
+});
+
+/* ───────── 영상 관문 마감 검수(origin-261205-전체-video-gate-hear-and-compare-close) GD1~GD6 회귀 ───────── */
+
+test('마감 검수 GD1 — 귀 절 아래 빈칸 넷 · 탭으로 들여쓴 코드 블록에 든 시작 · 끝 표식과 맨 위 줄은 실제 표식으로 보지 않고 그 메모를 지우지 않는다', () => {
+  const 결과 = { 상태: '잼', 줄얻은길: '원고', 모델의귀: { 상태: '들음', 갈래: '들음', agy호출: 1, 들은줄: 1, 안들은줄: 0 }, 수: { 줄: 1, 걸림: 0, 다시재지못함: 0, 확인: 0, 다시듣지못함: 0, 참고: 0, 못맞춤: 0, 못들음: 0, 먼저들어보실자리: 0 }, 줄: [], 먼저들어보실자리: [] };
+  const 한번 = 귀.보고고치기('# 마감 관문 보고\n\n본문\n', 결과);
+  const 메모 = ['', '## 검수 메모', '', '귀 절 표식은 이렇게 생겼다:', '', `    ${귀.절시작}`, '    검수자 메모 — 지우면 안 되는 줄', `    ${귀.절끝}`, `\t귀 — 따온 맨 위 줄 ${귀.맨위표식}`, '', '메모 끝.'].join('\n');
+  const 덧붙인 = `${한번.replace(/\n+$/, '')}\n${메모}\n`;
+  const 다시 = 귀.보고고치기(덧붙인, 결과);
+  assert.ok(다시.includes('    검수자 메모 — 지우면 안 되는 줄'), '들여쓴 코드 블록의 메모는 남는다');
+  assert.ok(다시.includes(`\t귀 — 따온 맨 위 줄 ${귀.맨위표식}`), '들여써 따온 맨 위 줄도 남는다');
+  assert.ok(다시.includes('메모 끝.'));
+  // 들여쓰지 않은 실제 절은 한 벌만 남는다(옛 절을 지우고 새 절을 하나 쓴다)
+  const 실제시작 = 다시.split('\n').filter((l) => l === 귀.절시작).length;
+  assert.equal(실제시작, 1);
+  assert.equal(다시.split('\n').filter((l) => l.endsWith(귀.맨위표식) && !/^\s/.test(l)).length, 1);
+  assert.equal(귀.보고고치기(다시, 결과), 다시, '여러 번 돌려도 한 벌');
+});
+
+test('마감 검수 GD2 — 앞뒤 문맥(「딱」)이 맞은편 글과 어긋나도 원래 숫자 표기를 버리지 않는다(받아쓰기가 숫자로 적은 「12초」를 한글 읽기로 바꿔 구간을 놓치지 않게)', () => {
+  assert.equal(귀.수맞춤('12초', '12초', { 앞: '딱' }), '12초');
+  assert.equal(귀.수맞춤('12초', '네12초면돼', { 앞: '딱' }), '12초');
+  // 맞은편이 한글로 적었으면 여전히 한글 읽기를 고른다
+  assert.equal(귀.수맞춤('12초', '십이초', { 앞: '딱' }), '십이초');
+  assert.equal(귀.수맞춤('3', '삼촌이왔다사과세개', { 앞: '사과', 뒤: '개' }), '세');
+});
+
+test('마감 검수 GD3 — 듣기로 고른 줄 가운데 일부만 답에서 빠져도 「들음」 · 끝 코드 0으로 넘기지 않고 「못 들음」 · 끝 코드 2, 안 들은 줄로 센다', async (t) => {
+  const 빠진이름 = 이름넷[1];
+  const 일부빠짐 = 듣기짓기(글넷, { 답하기: (x) => (!x.ref && x.id === 빠진이름 ? null : {}) });
+  const r = await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }), { 설정: 설정짓기(t, 귀켬), 듣기: 일부빠짐, 본보기: 본보기짓기(t) });
+  assert.deepEqual([r.귀.모델의귀.상태, r.귀.상태, r.끝코드], ['못 들음', '모델의 귀 못 들음', 2]);
+  assert.deepEqual([r.귀.모델의귀.들은줄수, r.귀.모델의귀.안들은줄수, r.귀.수.못들음], [3, 1, 1]);
+  assert.match(r.귀.모델의귀.까닭, /들을 줄 4개 중 1개의 판정이 답에서 빠졌다/);
+  assert.equal(줄찾기(r, 빠진이름).판정, '못 들음');
+  assert.ok(r.귀.줄.filter((z) => z.이름 !== 빠진이름).every((z) => z.판정 === '통과'));
+  const 결과 = 귀.귀결과만들기(r.귀);
+  assert.deepEqual([결과.모델의귀.안들은줄, 결과.모델의귀.들은줄], [1, 3]);
+  // 모두 답하면 그대로 들음 · 끝 코드 0
+  const 다 = await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }), { 설정: 설정짓기(t, 귀켬), 듣기: 듣기짓기(글넷), 본보기: 본보기짓기(t) });
+  assert.deepEqual([다.귀.모델의귀.상태, 다.끝코드, 다.귀.모델의귀.안들은줄수], ['들음', 0, 0]);
+});
+
+test('마감 검수 GD4 — 앞 회차에 줄 빠르기로 걸린 줄을 이번에 정렬기 없이(받아쓰기 시각 · 숫자만) 재면 통과로 풀지 않고 「걸림(다시 재지 못함)」 · 끝 코드 1로 잇는다', async (t) => {
+  const 설정 = 설정짓기(t, (s) => 빠르기걸림(s, 1));
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷), 정렬없음: true });
+  앞회차쓰기(짓은.편, [0, 2].map((k) => ({ 이름: 이름넷[k], 컷: 줄넷[k].컷, 초: [줄넷[k].시작, 줄넷[k].끝], 판정: '걸림', 출처: ['기계'], 갈래: ['빠르기'], 값: { 빠르기: 6 }, 세기: { 빠르기: '걸림' }, 고칠곳: ['그 줄의 목소리'], 고칠법: ['앞 회차 고칠 법'] })));
+  const r = await 재어(t, 짓은, { 설정, 출력: 지금판(짓은.편) });
+  assert.equal(r.귀.정렬.길, '받아쓰기 낱말 시각');
+  for (const k of [0, 2]) {
+    const z = 줄찾기(r, 이름넷[k]);
+    assert.ok(z.시작 !== null, '구간은 잡았다');
+    assert.equal(z.보인.빠르기.세기, '보이기만');
+    assert.deepEqual([z.판정, z.출처, z.갈래, z.이어온고칠.고칠법], ['걸림(다시 재지 못함)', ['기계'], ['빠르기'], ['앞 회차 고칠 법']]);
+  }
+  assert.deepEqual([줄찾기(r, 이름넷[1]).판정, 줄찾기(r, 이름넷[3]).판정], ['통과', '통과']);
+  assert.deepEqual([r.귀.수.다시재지못함, r.끝코드], [2, 1]);
+  // 정렬기로 다시 재어 문턱 안이면 풀린다
+  const 풀림 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  앞회차쓰기(풀림.편, [{ 이름: 이름넷[0], 컷: 'C1', 초: [1, 2.6], 판정: '걸림', 출처: ['기계'], 갈래: ['빠르기'], 세기: { 빠르기: '걸림' } }]);
+  const r2 = await 재어(t, 풀림, { 설정: 설정짓기(t, (s) => 빠르기걸림(s, 100)), 출력: 지금판(풀림.편) });
+  assert.deepEqual([줄찾기(r2, 이름넷[0]).판정, r2.끝코드], ['통과', 0]);
+  // 앞 회차 걸림이 문턱을 잰 컨셉 밖이라 숫자만 보인 항목뿐이면 잇지 않는다(이 편에 걸지 않는 항목)
+  const 컨셉 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  앞회차쓰기(컨셉.편, [{ 이름: 이름넷[0], 컷: 'C1', 초: [1, 2.6], 판정: '걸림', 출처: ['기계'], 갈래: ['빠르기'], 세기: { 빠르기: '걸림' } }]);
+  const r3 = await 재어(t, 컨셉, { 설정: 설정짓기(t, (s) => { 빠르기걸림(s, 1); s.기계값.빠르기.컨셉 = ['다른 컨셉']; }), 출력: 지금판(컨셉.편) });
+  assert.equal(줄찾기(r3, 이름넷[0]).판정, '통과');
+});
+
+test('마감 검수 GD5 — 판목록 마감귀가 「안 켬」인 회차에 이번 판목록보다 먼저 쓰인 옛 귀.json은 최종본 지문이 같아도 싣지 않는다', (t) => {
+  const 검수 = 임시(t, '마감귀-싣기-');
+  const 판 = path.join(검수, '판');
+  fs.mkdirSync(판, { recursive: true });
+  const 귀파일 = path.join(판, '귀.json');
+  const 목록파일 = path.join(판, '판목록.json');
+  fs.writeFileSync(귀파일, JSON.stringify({ 상태: '잼', 줄얻은길: '원고', 최종: { 이름: '최종.mp4', 지문: '같은지문' }, 수: { 줄: 1, 걸림: 0, 다시재지못함: 0, 확인: 0, 다시듣지못함: 0, 참고: 0, 못맞춤: 0, 못들음: 0 }, 줄: [], 모델의귀: { 상태: '들음' } }));
+  fs.writeFileSync(목록파일, JSON.stringify({ 끝코드: 0, 컷: [], 최종지문: '같은지문', 마감귀: { 상태: '안 켬', 까닭: '설정에서 마감관문에서돌림이 켜지지 않음' } }));
+  const 판때 = fs.statSync(목록파일).mtime;
+  fs.utimesSync(귀파일, 판때, new Date(판때.getTime() - 60_000));
+  const 옛 = 귀.싣기(검수);
+  assert.equal(옛.끝코드, 2);
+  assert.match(옛.까닭, /안 켬.*판목록보다 먼저 쓰였다/);
+  assert.equal(fs.existsSync(path.join(검수, '귀결과.json')), false);
+  // 명령줄도 2
+  const 줄 = spawnSync(process.execPath, [path.join(뿌리, 'tools', '마감귀.js'), '싣기', 검수], { encoding: 'utf8' });
+  assert.equal(줄.status, 2, 줄.stderr);
+  // 판을 지은 뒤 손으로 다시 돌린 귀(판목록보다 뒤)는 싣는다
+  fs.utimesSync(귀파일, 판때, new Date(판때.getTime() + 60_000));
+  assert.equal(귀.싣기(검수).끝코드, 0);
+});
+
+test('마감 검수 GD6 — 무시되는 판/귀.json이 다른 파일과 하드링크로 묶여 있으면 그 파일을 잘라 쓰지 않고 이 이름만 새 파일로 갈아 끼운다', async (t) => {
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  const 출력 = 임시(t, '마감귀-판-');
+  const 추적 = path.join(임시(t, '마감귀-추적-'), '추적파일.json');
+  const 원래글 = '{"추적":"원래 내용"}\n';
+  fs.writeFileSync(추적, 원래글);
+  fs.linkSync(추적, path.join(출력, '귀.json'));
+  assert.equal(fs.statSync(추적).nlink, 2);
+  const r = await 재어(t, 짓은, { 출력 });
+  assert.equal(r.끝코드, 0);
+  assert.equal(fs.readFileSync(추적, 'utf8'), 원래글, '하드링크된 다른 파일은 그대로');
+  assert.equal(fs.statSync(추적).nlink, 1);
+  const 쓴 = JSON.parse(fs.readFileSync(path.join(출력, '귀.json'), 'utf8'));
+  assert.equal(쓴.도구, 'tools/마감귀.js');
+  assert.deepEqual(fs.readdirSync(출력).filter((n) => n.endsWith('.tmp')), [], '임시 파일이 남지 않는다');
+});
+
+/* ── GPT 재검수(origin-261205-전체-video-gate-hear-and-compare-close-r2) 회귀 — GA2 · GA4 · GA6 · GA11 · GA13 · GA14 · GA16 ── */
+test('GA2(close-r2) — 귀.json 한 파일만 .gitignore에 적힌 폴더에서는 무시되지 않는 임시 파일(.tmp)을 만들지 않고, 하드링크를 끊은 뒤 귀.json만 직접 쓴다', { skip: git있나 ? false : 'git이 없다' }, async (t) => {
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  const 저장소 = 임시(t, '마감귀-한파일-');
+  assert.equal(spawnSync('git', ['init', '-q', 저장소]).status, 0);
+  fs.writeFileSync(path.join(저장소, '.gitignore'), '출력/귀.json\n');
+  const 출력 = path.join(저장소, '출력');
+  fs.mkdirSync(출력);
+  const 추적 = path.join(저장소, '추적파일.json');
+  const 원래글 = '{"추적":"원래 내용"}\n';
+  fs.writeFileSync(추적, 원래글);
+  fs.linkSync(추적, path.join(출력, '귀.json'));
+  // 임시 파일 자리는 무시되지 않는다(이 시험의 전제)
+  assert.equal(spawnSync('git', ['-C', 저장소, 'check-ignore', '-q', '--', path.join(출력, '.귀.json.1.x.tmp')]).status, 1);
+  const 쓴곳 = [];
+  const 옛쓰기 = fs.writeFileSync, 옛열기 = fs.openSync;
+  fs.writeFileSync = function 지켜본쓰기(p, ...나머지) { if (typeof p === 'string') 쓴곳.push(p); return 옛쓰기.call(this, p, ...나머지); };
+  fs.openSync = function 지켜본열기(p, ...나머지) { if (typeof p === 'string') 쓴곳.push(p); return 옛열기.call(this, p, ...나머지); };
+  let r;
+  try { r = await 재어(t, 짓은, { 출력 }); } finally { fs.writeFileSync = 옛쓰기; fs.openSync = 옛열기; }
+  assert.equal(r.끝코드, 0);
+  assert.deepEqual(쓴곳.filter((p) => p.startsWith(출력) && p.endsWith('.tmp')), [], '출력 폴더에 임시 파일을 한 번도 만들지 않는다');
+  assert.deepEqual(fs.readdirSync(출력), ['귀.json']);
+  assert.equal(fs.readFileSync(추적, 'utf8'), 원래글, '하드링크된 추적 파일은 그대로');
+  assert.equal(fs.statSync(추적).nlink, 1);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(출력, '귀.json'), 'utf8')).도구, 'tools/마감귀.js');
+  // 폴더째 무시되는 자리는 그 전처럼 임시 파일을 거쳐 갈아 끼운다(임시 파일은 남지 않는다)
+  fs.writeFileSync(path.join(저장소, '.gitignore'), '출력/\n');
+  const r2 = await 재어(t, 짓은, { 출력 });
+  assert.equal(r2.끝코드, 0);
+  assert.deepEqual(fs.readdirSync(출력), ['귀.json']);
+});
+
+test('GA11(close-r2) — 빈칸 1~3칸 뒤 탭으로 들여쓴 줄(열 4 · 들여쓴 코드 블록)의 표식은 실제 귀 절로 보지 않고 그 메모를 지우지 않는다', () => {
+  const 결과 = { 상태: '잼', 줄얻은길: '원고', 모델의귀: { 상태: '들음', 갈래: '들음', agy호출: 1, 들은줄: 1, 안들은줄: 0 }, 수: { 줄: 1, 걸림: 0, 다시재지못함: 0, 확인: 0, 다시듣지못함: 0, 참고: 0, 못맞춤: 0, 못들음: 0, 먼저들어보실자리: 0 }, 줄: [], 먼저들어보실자리: [] };
+  const 한번 = 귀.보고고치기('# 마감 관문 보고\n\n본문\n', 결과);
+  for (const 앞 of [' \t', '  \t', '   \t']) {
+    const 메모 = ['', '## 검수 메모', '', `${앞}${귀.절시작}`, `${앞}검수자 메모 — 지우면 안 되는 줄`, `${앞}${귀.절끝}`, `${앞}귀 — 따온 맨 위 줄 ${귀.맨위표식}`, '', '메모 끝.'].join('\n');
+    const 다시 = 귀.보고고치기(`${한번.replace(/\n+$/, '')}\n${메모}\n`, 결과);
+    assert.ok(다시.includes(`${앞}검수자 메모 — 지우면 안 되는 줄`), JSON.stringify(앞));
+    assert.ok(다시.includes(`${앞}귀 — 따온 맨 위 줄 ${귀.맨위표식}`), JSON.stringify(앞));
+    assert.equal(다시.split('\n').filter((l) => l === 귀.절시작).length, 1, JSON.stringify(앞));
+    assert.equal(귀.보고고치기(다시, 결과), 다시, '여러 번 돌려도 한 벌');
+  }
+});
+
+test('GA13(close-r2) — 앞 회차 빠르기 걸림 줄을 거친 구간에서 닮음만 다시 재면 귀결과 「세기」에 이어온 빠르기 걸림을 남겨, 두 번째 다시 회차에서도 풀리지 않는다', async (t) => {
+  const 설정 = 설정짓기(t, (s) => { 빠르기걸림(s, 100); s.기계값.닮음 = { ...s.기계값.닮음, 세기: '확인', 문턱: { 아래: 1.5, 위: null } }; });
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷), 정렬없음: true });
+  앞회차쓰기(짓은.편, [{ 이름: 이름넷[0], 컷: 'C1', 초: [1, 2.6], 판정: '걸림', 출처: ['기계'], 갈래: ['빠르기'], 값: { 빠르기: 9 }, 세기: { 빠르기: '걸림' }, 고칠곳: ['그 줄의 목소리'], 고칠법: ['천천히'] }]);
+  const 첫판 = path.join(짓은.편, '검수', '마감_20261205-1200', '판');
+  const r1 = await 재어(t, 짓은, { 설정, 출력: 첫판 });
+  const z1 = 줄찾기(r1, 이름넷[0]);
+  assert.ok(z1.걸린항목.some((x) => x.항목 === '닮음' && x.세기 === '확인'), JSON.stringify(z1.걸린항목));
+  assert.equal(z1.판정, '걸림(다시 재지 못함)');
+  assert.deepEqual(z1.이어온세기, { 빠르기: '걸림' });
+  const 결과1 = 귀.귀결과만들기(r1.귀);
+  const 줄1 = 결과1.줄.find((z) => z.이름 === 이름넷[0]);
+  assert.deepEqual(줄1.세기, { 빠르기: '걸림', 닮음: '확인' }, '이번에 잰 닮음과 다시 재지 못한 빠르기를 함께 남긴다');
+  fs.writeFileSync(path.join(path.dirname(첫판), '귀결과.json'), JSON.stringify(결과1));
+  // 두 번째 다시 회차 — 여전히 정렬기 없음. 앞 회차 세기에 빠르기가 남아 있어 풀지 않는다
+  const r2 = await 재어(t, 짓은, { 설정, 출력: path.join(짓은.편, '검수', '마감_20261206-1200', '판') });
+  const z2 = 줄찾기(r2, 이름넷[0]);
+  assert.equal(z2.판정, '걸림(다시 재지 못함)');
+  assert.deepEqual(귀.귀결과만들기(r2.귀).줄.find((z) => z.이름 === 이름넷[0]).세기, { 빠르기: '걸림', 닮음: '확인' });
+  assert.ok(r2.끝코드 >= 1);
+});
+
+test('GA14(close-r2) — 마감귀는 잰 컷표의 지문을 귀.json에 적고, 싣기는 판목록의 컷표지문과 다르거나 없으면 옛 원고의 귀라 싣지 않는다', async (t) => {
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  const r = await 재어(t, 짓은);
+  const 표지문 = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(짓은.편, '컷표.json'))).digest('hex');
+  assert.equal(r.귀.컷표지문, 표지문);
+  const 검수 = 임시(t, '마감귀-싣기-');
+  const 판 = path.join(검수, '판');
+  fs.mkdirSync(판, { recursive: true });
+  const 귀쓰기 = (덧) => fs.writeFileSync(path.join(판, '귀.json'), JSON.stringify({ 상태: '잼', 줄얻은길: '원고', 최종: { 이름: '최종.mp4', 지문: '같은지문' }, 수: { 줄: 0, 걸림: 0, 다시재지못함: 0, 확인: 0, 다시듣지못함: 0, 참고: 0, 못맞춤: 0, 못들음: 0 }, 줄: [], 모델의귀: { 상태: '들음' }, ...덧 }));
+  fs.writeFileSync(path.join(판, '판목록.json'), JSON.stringify({ 끝코드: 0, 컷: [], 최종지문: '같은지문', 컷표지문: '새표', 마감귀: { 상태: '받음', 까닭: '' } }));
+  귀쓰기({ 컷표지문: '옛표' });
+  const 옛 = 귀.싣기(검수);
+  assert.equal(옛.끝코드, 2);
+  assert.match(옛.까닭, /컷표가 이번 회차 판목록의 컷표와 다르다/);
+  assert.equal(fs.existsSync(path.join(검수, '귀결과.json')), false);
+  귀쓰기({});
+  assert.equal(귀.싣기(검수).끝코드, 2, '귀.json에 컷표지문이 없으면 싣지 않는다');
+  귀쓰기({ 컷표지문: '새표' });
+  assert.equal(귀.싣기(검수).끝코드, 0);
+  // 판 도구가 마감 판목록에 지금 컷표의 지문을 적는다
+  assert.match(fs.readFileSync(판도구파일, 'utf8'), /판목록\["컷표지문"\] = hashlib\.sha256\(표내용\)\.hexdigest\(\)/);
+});
+
+test('GA4 · GA6 · GA16(close-r2) — 판 도구: 짓지 않는 판_검사견본.jpg는 묻지 않고, 미공개 회차는 결과.json · 보고.md까지 물으며, 무시되지 않는 자리의 판 그림은 한 바이트도 쓰지 않는다', { skip: git있나 && 파이썬있나 ? false : 'git · 파이썬이 없다' }, (t) => {
+  const 나감 = 판도구(t, `
+저장소 = 임시 / "저장소"
+assert subprocess.run(["git", "init", "-q", str(저장소)]).returncode == 0
+# GA4 — 지은 그림과 판 파일만 하나하나 무시한 폴더
+(저장소 / ".gitignore").write_text(chr(10).join(["편/검수/*/메모/", "편/검수/*/판/판목록.json", "편/검수/*/판/판_검사견본.png", "편/검수/*/판/귀.json", "편/검수/*/판/그림_C01.jpg", ""]), encoding="utf-8")
+자리 = 저장소 / "편" / "검수" / "마감_1"
+(자리 / "판").mkdir(parents=True)
+(자리 / "판" / "그림_C01.jpg").write_bytes(b"x")
+낱낱 = m.메모자리(자리, 자리 / "판")
+# GA6 — 정식 편 검수 폴더(공개 회차) · 미공개 회차(비공개 · .tmp · 편 검수 꼴이 아닌 자리 · docs/마케팅 밖 docs)
+(저장소 / ".gitignore").write_text(chr(10).join(["**/검수/*/메모/", "**/검수/*/판/", ".tmp/", "docs/다른/", ""]), encoding="utf-8")
+공개회차 = m.메모자리(자리, 자리 / "판")
+비공개 = m.메모자리(자리, 자리 / "판", 비공개=True)
+임시자리 = 저장소 / ".tmp" / "검수" / "마감_1"
+(임시자리 / "판").mkdir(parents=True)
+점tmp = m.메모자리(임시자리, 임시자리 / "판")
+다른docs = 저장소 / "docs" / "다른" / "검수" / "마감_1"
+(다른docs / "판").mkdir(parents=True)
+docs밖 = m.메모자리(다른docs, 다른docs / "판")
+마케팅 = 저장소 / "docs" / "마케팅" / "편" / "검수" / "마감_1"
+(마케팅 / "판").mkdir(parents=True)
+정식 = m.메모자리(마케팅, 마케팅 / "판")
+편비공개 = [m.편비공개({"편": {"분야": "공모전"}}), m.편비공개({"편": {"비공개": True}}), m.편비공개({"편": {"분야": "광고"}})]
+# GA16 — 쓰기 직전에 묻는다: 무시되지 않는 판 그림은 쓰지 않고 막힘에 모아 메모자리가 계획된 그림으로 함께 묻는다
+class 가짜그림:
+    size = (8, 8)
+    def convert(s, 꼴): return s
+    def save(s, 곳, *a, **k):
+        if hasattr(곳, "write"): 곳.write(b"jpg")
+        else: pathlib.Path(곳).write_bytes(b"jpg")
+(저장소 / ".gitignore").write_text(chr(10).join(["편/검수/*/메모/", "편/검수/*/판/판목록.json", "편/검수/*/판/판_검사견본.png", "편/검수/*/판/귀.json", ""]), encoding="utf-8")
+새자리 = 저장소 / "편" / "검수" / "마감_2"
+(새자리 / "판").mkdir(parents=True)
+문 = m.그림문열기()
+지문 = {}
+m.저장(가짜그림(), 새자리 / "판" / "띠_C01.jpg")
+m.저장(가짜그림(), 새자리 / "판" / "끝.jpg", 지문)
+막힘 = [pathlib.Path(x).name for x in 문["막힘"]]
+막힌자리 = m.메모자리(새자리, 새자리 / "판")
+밖 = 임시 / "밖" / "판"
+밖.mkdir(parents=True)
+m.저장(가짜그림(), 밖 / "띠_C01.jpg")
+(저장소 / ".gitignore").write_text(chr(10).join(["편/검수/*/메모/", "편/검수/*/판/", ""]), encoding="utf-8")
+m.저장(가짜그림(), 새자리 / "판" / "띠_C02.jpg")
+남은 = sorted(p.name for p in (새자리 / "판").iterdir())
+m._그림문 = None
+print(json.dumps({"낱낱": 낱낱, "공개회차": 공개회차, "비공개": 비공개, "점tmp": 점tmp, "docs밖": docs밖, "정식": 정식, "편비공개": 편비공개,
+  "막힘": 막힘, "막힌자리": 막힌자리, "지문": len(지문), "밖씀": (밖 / "띠_C01.jpg").exists(), "남은": 남은}, ensure_ascii=False))
+`);
+  // GA4
+  assert.equal(나감.낱낱.됨, true, JSON.stringify(나감.낱낱));
+  assert.ok(!나감.낱낱.확인한것.includes('판/판_검사견본.jpg'));
+  assert.ok(나감.낱낱.확인한것.includes('판/그림_C01.jpg'));
+  // GA6
+  assert.equal(나감.공개회차.됨, true, JSON.stringify(나감.공개회차));
+  assert.ok(!나감.공개회차.확인한것.includes('결과.json') && !('비공개' in 나감.공개회차), '정식 편 검수 회차는 결과.json · 보고.md를 편과 함께 올린다');
+  for (const k of ['비공개', '점tmp', 'docs밖']) {
+    assert.equal(나감[k].됨, k === '점tmp' || k === 'docs밖', `${k}: ${JSON.stringify(나감[k])}`);
+    assert.equal(나감[k].비공개, true, k);
+    for (const x of ['결과.json', '보고.md']) assert.ok(나감[k].확인한것.includes(x), `${k} ${x}`);
+  }
+  assert.match(나감.비공개.까닭, /결과\.json|보고\.md|그림지문\.json|귀결과\.json/);
+  assert.equal(나감.정식.됨, true, JSON.stringify(나감.정식));
+  assert.ok(!('비공개' in 나감.정식));
+  assert.deepEqual(나감.편비공개, [true, true, false]);
+  // GA16
+  assert.deepEqual(나감.막힘, ['띠_C01.jpg', '끝.jpg']);
+  assert.equal(나감.지문, 0, '쓰지 않은 그림의 지문을 적지 않는다');
+  assert.equal(나감.막힌자리.됨, false, '막혀 디스크에 없는 계획된 그림도 묻는다');
+  assert.ok(나감.막힌자리.확인한것.includes('판/띠_C01.jpg'));
+  assert.equal(나감.밖씀, true, '저장소 밖은 쓴다');
+  assert.deepEqual(나감.남은, ['띠_C02.jpg'], '막힌 그림은 디스크에 없고, 무시되는 자리가 된 뒤의 그림만 썼다');
+  assert.match(fs.readFileSync(판도구파일, 'utf8'), /if 그림문\["막힘"\]:\r?\n\s+막힌 = 그림문\["막힘"\]\r?\n\s+못함\.append\(f"판 그림/);
 });

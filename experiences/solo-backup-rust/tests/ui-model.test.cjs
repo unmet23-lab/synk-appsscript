@@ -9,6 +9,41 @@ const { pathToFileURL } = require('node:url');
 
 const load = (name) => import(pathToFileURL(path.join(__dirname, '..', 'ui', name)).href);
 
+test('FA2: 수동 추가 폴더를 적용하면 처음부터 보호하던 폴더와 같은 문구로 보인다', async (t) => {
+  const { FirstRange } = require('../engine/src/first-range.cjs');
+  const { renderScreen } = await load('screen-view.js');
+  const { homeModel } = await load('screen-model.js');
+  const { STATES, NOW } = await load('engine-fixtures.js');
+  const range = new FirstRange({ root: __dirname });
+  t.mock.method(range, 'save', async () => {});
+  const old = 'D:\\old-keep', manual = 'D:\\manual-add';
+  const measured = { bytes: 1024, files: 1, partial: false, measured: true };
+  range.status = 'ready';
+  range.data = { ...range.blank(), at: new Date(NOW).toISOString(), added: [
+    { path: old, ...measured, current: true }, { path: manual, ...measured },
+  ] };
+  const draw = () => {
+    const state = { ...STATES['home-range-edit'], range: range.state() };
+    return renderScreen('range-edit', { state, model: homeModel(state, { now: NOW }), now: NOW, fake: true }).html;
+  };
+  range.syncCurrent([old]);
+  const before = draw();
+  assert.ok(before.includes('지금 지키는 폴더 · ' + old));
+  assert.ok(before.includes('더한 폴더 · ' + manual));
+  range.syncCurrent([old, manual]);
+  const applied = draw();
+  assert.ok(applied.includes('지금 지키는 폴더 · ' + old));
+  assert.ok(applied.includes('지금 지키는 폴더 · ' + manual));
+  range.syncCurrent(null);
+  const inactive = draw();
+  assert.ok(inactive.includes('더한 폴더 · ' + old));
+  assert.ok(inactive.includes('더한 폴더 · ' + manual));
+  assert.equal(range.syncCurrent([old, manual]), false);
+  assert.ok(draw().includes('지금 지키는 폴더 · ' + manual));
+  range.syncCurrent([manual]);
+  assert.ok(!draw().includes(old));
+});
+
 test('표기: 오전 · 오후 시각, 요일 붙은 날짜, 크기, 개수', async () => {
   const f = await load('ko-format.js');
   assert.equal(f.timeKo('2026-11-13T14:02:00+09:00'), '오후 2:02');

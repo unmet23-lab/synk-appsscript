@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실전 AI &amp; 바이브 코딩 매뉴얼 | SYNK 1호 도서 (시안 A)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="shared.css">
+<style>
+:root{--paper:#FFFFFF;--side:#F6F5F2;--ink:#111111;--ink2:#3D3C3A;--mute:#77746E;--hair:#E6E4DF;--coral:#E04F3E}
+body{background:var(--paper);color:var(--ink)}
+.a-wrap{display:grid;grid-template-columns:58fr 42fr;align-items:start}
+.a-left{min-width:0;padding:0 clamp(32px,4.4vw,72px) 96px}
+.a-right{position:sticky;top:0;height:100vh;overflow:auto;border-left:1px solid var(--hair);padding:28px clamp(28px,3vw,48px) 40px;background:var(--paper)}
+
+.a-mast{display:flex;justify-content:space-between;align-items:center;height:64px;border-bottom:1px solid var(--hair)}
+.a-logo{font:600 15px/1 var(--num);letter-spacing:.16em}
+.a-mast span{font:400 13px/1 var(--sans);color:var(--ink2)}
+.a-hero{display:grid;grid-template-columns:1fr minmax(260px,44%);gap:clamp(24px,3vw,48px);align-items:center;padding:clamp(28px,4vh,52px) 0 clamp(28px,4vh,44px);border-bottom:1px solid var(--hair)}
+.a-ed{font:600 13px/1 var(--sans);letter-spacing:.02em;color:var(--ink2);margin:0 0 20px}
+.a-h1{margin:0;font:700 clamp(32px,3vw,46px)/1.16 var(--sans);letter-spacing:-.03em;text-wrap:balance}
+.a-promise{margin:20px 0 0;font:500 clamp(17px,1.35vw,20px)/1.6 var(--sans);color:var(--ink);max-width:28em;text-wrap:balance}
+.a-by{margin:18px 0 0;font:400 14px/1.5 var(--sans);color:var(--ink2);text-wrap:balance}
+.a-book{margin:0;position:relative}
+.a-mbuy{display:none}
+.a-book img{width:100%;max-width:440px;margin-left:auto}
+/* 렌더 바탕을 순백 종이에 녹이는 타원 페이드: 책과 그 그림자만 남긴다 */
+.a-fade{-webkit-mask-image:radial-gradient(ellipse 78% 78% at 50% 50%,#000 66%,transparent 98%);mask-image:radial-gradient(ellipse 78% 78% at 50% 50%,#000 66%,transparent 98%);filter:brightness(1.01) contrast(1.01)}
+
+.a-sec{padding:44px 0;border-bottom:1px solid var(--hair)}
+.a-sec h2{margin:0 0 24px;font:700 22px/1.3 var(--sans);letter-spacing:-.02em}
+.a-inc{border-top:1px solid var(--ink)}
+/* 구성품 셋: 위 1px 먹선 아래 같은 너비 3열, 숫자와 이름과 설명이 같은 리듬으로 선다 */
+.a-inc-main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.a-inc-main>div{padding:22px 22px 6px 0}
+.a-inc-main>div+div{padding-left:22px;border-left:1px solid var(--hair)}
+.a-inc b{display:block;font:600 48px/.95 var(--num);letter-spacing:-.035em;margin-bottom:14px}
+.a-inc b small{font:600 17px/1 var(--sans);margin-left:4px;letter-spacing:0}
+.a-inc strong{display:block;font:600 16px/1.4 var(--sans);margin-bottom:6px}
+.a-inc p{margin:0;font:400 14px/1.6 var(--sans);color:var(--ink2)}
+
+.a-spec{width:100%;border-collapse:collapse;font:400 15px/1.5 var(--sans)}
+.a-spec th{width:34%;text-align:left;font-weight:500;color:var(--ink2);padding:12px 0;border-bottom:1px solid var(--hair);vertical-align:top}
+.a-spec td{padding:12px 0;border-bottom:1px solid var(--hair)}
+.a-spec .num{font-weight:500}
+
+.a-parts{list-style:none;margin:0;padding:0;counter-reset:p}
+.a-parts li{display:grid;grid-template-columns:64px 160px 1fr;gap:12px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--hair)}
+.a-parts li:first-child{border-top:1px solid var(--hair)}
+.a-parts .mono{font-size:13px;color:var(--ink2)}
+.a-parts b{font:600 16px/1.4 var(--sans)}
+.a-parts span{font:400 15px/1.55 var(--sans);color:var(--ink2)}
+
+.a-weeks{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--ink)}
+.a-weeks div{padding:16px 16px 0 0}
+.a-weeks div+div{padding-left:16px;border-left:1px solid var(--hair)}
+.a-weeks .mono{font-size:12px;color:var(--ink2)}
+.a-weeks b{display:block;margin:8px 0 6px;font:600 16px/1.35 var(--sans)}
+.a-weeks p{margin:0;font:400 14px/1.6 var(--sans);color:var(--ink2)}
+
+.a-faq details{border-bottom:1px solid var(--hair)}
+.a-faq details:first-of-type{border-top:1px solid var(--hair)}
+.a-faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:16px;padding:16px 0;font:600 16px/1.45 var(--sans)}
+.a-faq summary::-webkit-details-marker{display:none}
+.a-faq summary::after{content:"+";font:400 20px/1 var(--num)}
+.a-faq details[open] summary::after{content:"−"}
+.a-faq p{margin:0 0 18px;font:400 15px/1.7 var(--sans);color:var(--ink2);max-width:40em}
+.a-foot{padding-top:28px;font:400 12px/1.7 var(--sans);color:var(--mute)}
+
+/* 오른쪽 결제 칸: 1440×900 첫 화면 안에 동의와 결제 버튼까지 들어오도록 간격을 조였다 */
+html:not([data-step="done"]) .a-right{padding-top:20px}
+.a-rhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+.a-rhead h2{margin:0;font:700 20px/1.3 var(--sans);letter-spacing:-.02em}
+.a-rhead-n{font:500 13px/1 var(--sans);color:var(--ink2)}
+.a-rsub{margin:0 0 4px;font:400 14px/1.55 var(--sans);color:var(--ink2)}
+
+.ck-sec{padding:14px 0;border-top:1px solid var(--hair)}
+.ck-lab{display:block;margin:0 0 9px;font:600 14px/1.3 var(--sans);color:var(--ink)}
+/* 구성: 테두리 상자 대신 1px 가로선 목록. 고른 줄만 왼쪽 코랄 막대와 옅은 채움 */
+.ck-opts{display:grid;border-top:1px solid var(--hair)}
+.ck-opt{display:grid;grid-template-columns:1fr auto;gap:2px 16px;text-align:left;padding:10px 14px 10px 16px;border:0;border-bottom:1px solid var(--hair);border-radius:0;background:var(--paper);box-shadow:inset 0 0 0 0 var(--coral);transition:background-color .25s ease,box-shadow .3s var(--ease)}
+.ck-opt:hover{background:#FCFBF9}
+.ck-opt[aria-pressed="true"]{background:#FAF9F6;box-shadow:inset 2.5px 0 0 0 var(--coral)}
+.ck-opt-name{font:600 15px/1.4 var(--sans)}
+.ck-opt-sub{grid-row:2;font:400 12.5px/1.45 var(--sans);color:var(--ink2);text-wrap:balance}
+.ck-opt-price{grid-row:1/3;grid-column:2;align-self:center;font-weight:400;font-size:17px;color:var(--ink2);transition:color .2s ease}
+.ck-opt[aria-pressed="true"] .ck-opt-price{font-weight:600;color:var(--ink)}
+.ck-note,.ck-hint,.ck-fine{margin:7px 0 0;font:400 12px/1.5 var(--sans);color:var(--mute)}
+/* 결제 수단과 증빙: 밑줄 입력칸과 한 가족인 편집 탭. 1px 헤어라인 위에서 고른 항목만 2px 먹색 밑줄이 선다 */
+.ck-methods,.ck-proof-row{display:grid;border-bottom:1px solid #D8D5CE}
+.ck-methods{grid-template-columns:repeat(5,auto);justify-content:space-between}
+.ck-m,.ck-pf{position:relative;height:36px;padding:0 2px;border:0;border-radius:0;background:none;font:500 13.5px/1 var(--sans);color:var(--mute);white-space:nowrap;transition:color .2s ease}
+.ck-m::after,.ck-pf::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--ink);transform:scaleX(0);transition:transform .3s var(--ease)}
+.ck-m:hover,.ck-pf:hover{color:var(--ink)}
+.ck-m[aria-pressed="true"],.ck-pf[aria-pressed="true"]{color:var(--ink);font-weight:600}
+.ck-m[aria-pressed="true"]::after,.ck-pf[aria-pressed="true"]::after{transform:none}
+.ck-common{color:var(--ink2)}
+/* 이메일과 증빙 번호: 밑줄 하나짜리 헤어라인 입력 */
+.ck-input{width:100%;height:36px;padding:0 1px;border:0;border-bottom:1px solid #D8D5CE;border-radius:0;background:transparent;font:400 15px/1 var(--sans);transition:border-color .2s ease}
+.ck-input:focus{outline:0;border-bottom-color:#111111}
+/* 증빙은 이름, 종류, 번호를 한 줄에 단정하게. 종류 탭과 번호 칸이 같은 밑줄 높이에 선다 */
+.ck-proof{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:22px;align-items:end}
+.ck-proof .ck-lab{margin:0;align-self:center}
+.ck-proof-row{grid-template-columns:auto auto;gap:18px}
+.ck-proof .ck-proof-no{height:36px;font-size:14px}
+.ck-sum{margin:0;padding:10px 0 12px;border-top:1px solid var(--hair);display:grid;grid-template-columns:1fr 1fr;column-gap:28px}
+.ck-sum div{display:flex;justify-content:space-between;padding:2px 0;font:400 14px/1.5 var(--sans);color:var(--ink2)}
+.ck-sum dd{margin:0}
+.ck-sum .ck-total{grid-column:1/-1;margin-top:6px;padding-top:8px;border-top:1px solid var(--ink);color:var(--ink);align-items:baseline}
+.ck-total dt{font-weight:600;font-size:15px}
+.ck-total small{font-weight:400;font-size:12px;color:var(--ink2);margin-left:4px}
+.ck-total dd{font-size:26px;font-weight:600;color:var(--coral)}
+.ck-agree{display:flex;gap:10px;align-items:flex-start;font:400 13px/1.5 var(--sans);color:var(--ink);cursor:pointer}
+.ck-agree input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--ink);flex:none}
+.ck-err{margin:8px 0 0;font:500 13px/1.5 var(--sans);color:var(--coral)}
+[data-err="1"] .ck-agree input{outline:1px solid var(--coral);outline-offset:2px}
+.ck-pay{margin-top:12px;width:100%;height:52px;border:0;border-radius:4px;background:var(--ink);color:#fff;font:600 16px/1 var(--sans);transition:background-color .2s ease}
+.ck-pay:hover{background:#2A2A29}
+[data-paying="1"] .ck-pay{background:#2A2A29;cursor:progress}
+[data-paying="1"] .ck-pay span::after{content:"";display:inline-block;width:14px;height:14px;margin-left:10px;vertical-align:-2px;border:1.5px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:aSpin .6s linear infinite}
+@keyframes aSpin{to{transform:rotate(360deg)}}
+
+/* 결제 완료: 톱니 절취선 종이 영수증 */
+.rc{position:relative;background:var(--side);padding:30px 26px 34px;outline:0;
+  -webkit-mask:conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) top/14px 51% repeat-x,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/14px 51% repeat-x;
+  mask:conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) top/14px 51% repeat-x,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/14px 51% repeat-x;
+  animation:aPrint 1s var(--ease) both}
+@keyframes aPrint{from{clip-path:inset(0 0 100% 0);transform:translateY(-14px)}to{clip-path:inset(0 0 -2px 0);transform:none}}
+.rc-kick{margin:0 0 6px;font:500 13px/1 var(--sans);color:var(--ink2)}
+.rc-title{margin:0 0 18px;font:700 22px/1.3 var(--sans);letter-spacing:-.02em}
+.rc-rows{margin:0;padding:14px 0;border-top:1px dashed #C9C6BF;border-bottom:1px dashed #C9C6BF}
+.rc-rows div{display:flex;justify-content:space-between;gap:16px;padding:4px 0;font:400 14px/1.5 var(--sans)}
+.rc-rows dt{color:var(--ink2);flex:none}
+.rc-rows dd{margin:0;text-align:right;min-width:0;overflow-wrap:anywhere}
+.rc-rows .mono{font-size:13px}
+.rc-total{margin-top:4px;font-weight:600}
+.rc-total dd{font-size:18px;font-weight:600}
+.rc-get{display:grid;gap:8px;margin-top:18px}
+.rc-dl{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:50px;padding:10px 16px;border:1px solid var(--ink);border-radius:4px;background:var(--paper);color:var(--ink);text-decoration:none;font:600 15px/1.3 var(--sans)}
+.rc-dl small{display:block;margin-top:3px;font-size:11px;color:var(--ink2);font-weight:500}
+.rc-dl-main{background:var(--ink);color:#fff}
+.rc-arrow{font:400 18px/1 var(--num)}
+.rc-code{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;padding:14px 16px;border:1px solid var(--hair);border-radius:4px;background:var(--paper)}
+.rc-code-lab{grid-column:1/-1;font:500 12px/1.3 var(--sans);color:var(--ink2)}
+.rc-code code{font-size:19px;color:var(--ink)}
+.rc-copy{height:34px;min-width:72px;padding:0 14px;border:1px solid var(--ink);border-radius:4px;background:var(--paper);font:600 13px/1 var(--sans)}
+.rc-copy[data-done="1"]{background:var(--ink);color:#fff}
+.rc-sync{display:flex;align-items:center;gap:8px;margin:4px 0 0;font:500 14px/1.4 var(--sans)}
+.rc-dot{width:8px;height:8px;border-radius:50%;background:#2F8F5B}
+.rc-restart{margin-top:16px;width:100%;height:44px;background:none;border:1px solid var(--hair);border-radius:4px;font:500 14px/1 var(--sans);color:var(--ink)}
+.rc-fine{margin:14px 0 0;font:400 12px/1.5 var(--sans);color:var(--mute)}
+[data-step="done"] .a-rhead,[data-step="done"] .a-rsub{display:none}
+
+/* 솔리오 앱 안: 오른쪽 정밀 영수증 분할 시트 */
+.a-appsheet{color-scheme:light;--paper:#FFFFFF;--ink:#111111;--ink2:#3D3C3A;--hair:#E6E4DF;position:absolute;top:44px;right:0;bottom:0;width:440px;background:var(--paper);color:var(--ink);overflow:auto;padding:18px 28px 32px;
+  transform:translateX(100%);visibility:hidden;transition:transform .5s var(--ease),visibility 0s linear .5s;border-left:1px solid var(--hair)}
+.sx[data-sheet="1"] .a-appsheet{transform:none;visibility:visible;transition:transform .5s var(--ease),visibility 0s}
+.sx[data-sheet="1"] .sx-shelf{padding-right:500px}
+.a-appsheet .a-rhead button{background:none;border:0;font:400 22px/1 var(--num);color:var(--ink2);padding:4px}
+.a-appsheet .a-store{display:grid;grid-template-columns:56px 1fr;gap:14px;align-items:center;padding:6px 0 12px}
+.a-appsheet .a-store img{width:56px}
+.a-appsheet .ck-m{font-size:13px}
+.a-appsheet .a-store b{display:block;font:600 15px/1.4 var(--sans)}
+.a-appsheet .a-store span{font:400 13px/1.5 var(--sans);color:var(--ink2)}
+.a-appsheet .ck-proof,.a-appsheet .ck-fine,.a-appsheet .ck-hint{display:none}
+.a-appsheet .ck-opt-sub{font-size:12px}
+.a-appsheet .ck-opt-save{display:block}
+.a-appsheet .ck-agree{font-size:12.5px;letter-spacing:-.01em}
+.a-appsheet .ck-opt{gap:1px 12px;padding:10px 12px 10px 14px}
+.a-appsheet .ck-opt-price{font-size:16px}
+
+@media (max-width:1100px){.a-hero{grid-template-columns:1fr}.a-book img{margin:0 auto;max-width:360px}.a-parts li{grid-template-columns:48px 1fr}.a-parts span{grid-column:2}}
+@media (max-width:860px){
+  .a-wrap{display:block}
+  .a-right{position:static;height:auto;border-left:0;border-top:1px solid var(--ink);padding:28px 20px 48px}
+  .a-left{padding:0 20px 24px}
+  .a-hero{padding-top:24px}
+  /* 모바일 주문: 상자 없이 가로선 아래 큰 가격과 풀폭 검정 버튼 */
+  .a-mbuy{display:block;margin-top:22px;padding-top:16px;border-top:1px solid var(--hair)}
+  .a-mbuy p{display:flex;align-items:baseline;gap:8px;margin:0 0 12px;font:400 13px/1.4 var(--sans);color:var(--ink2)}
+  .a-mbuy b{font:600 30px/1 var(--num);letter-spacing:-.02em;color:var(--ink)}
+  .a-mbuy-go{display:block;height:52px;border-radius:4px;background:var(--ink);color:#fff;text-align:center;text-decoration:none;font:600 16px/52px var(--sans)}
+  .a-h1{font-size:34px}
+  .a-promise{font-size:17px;max-width:21em}
+  .a-inc-main{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .a-inc-main>div{padding:16px 10px 4px 0}
+  .a-inc-main>div+div{padding-left:10px}
+  .a-inc b{font-size:32px;margin-bottom:10px}
+  .a-inc b small{font-size:13px;margin-left:2px}
+  .a-inc strong{font-size:14px}
+  .a-inc p{font-size:12.5px;line-height:1.55}
+  .ck-methods{grid-template-columns:repeat(3,1fr);justify-content:stretch;border-bottom:0}
+  .ck-m{border-bottom:1px solid #D8D5CE}
+  .ck-m::after{bottom:-1px}
+  /* 렌더 위쪽 흰 여백을 잘라 주문하기 버튼과 책 사이를 26px 안팎으로 붙인다 */
+  .a-book{margin-top:2px;overflow:hidden}
+  .a-book img{max-width:300px;margin-top:-52px}
+  .a-weeks{grid-template-columns:1fr}
+  .a-weeks div+div{padding-left:0;border-left:0;border-top:1px solid var(--hair)}
+  .ck-proof{grid-template-columns:auto 1fr;row-gap:8px;align-items:center}
+  .ck-proof .ck-proof-no{grid-column:1/-1}
+  .a-appsheet{width:100%}
+  .sx[data-sheet="1"] .sx-shelf{padding-right:20px}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import { ctx, boot, mountCheckout, showReceipt, appHTML, unlockShelf, state } from './pay.mjs';
+
+const left = `
+  <main class="a-left">
+    <header class="a-mast"><span class="a-logo">SYNK</span><span>도서</span></header>
+    <section class="a-hero" data-qa="hero">
+      <div>
+        <p class="a-ed">유호 지음 · 개정 1.3판</p>
+        <h1 class="a-h1">실전 AI &amp;<br>바이브 코딩 매뉴얼</h1>
+        <p class="a-promise">코딩을 몰라도 내 컴퓨터에 AI&nbsp;작업실을 차리고, 매주&nbsp;쏟아지는 도구 중 쓸 것만 골라 쓰게 해 드립니다.</p>
+        <p class="a-by">결제&nbsp;직후 전자책 PDF, 바로 쓰는 작업 폴더 11종, 매주 갱신되는 웹북 비밀번호를 바로 받습니다.</p>
+        <div class="a-mbuy"><p><b class="num">39,000원<span style="font:600 18px/1 var(--sans);margin-left:2px">부터</span></b> 부가세 포함</p><a class="a-mbuy-go" href="#order">주문하기</a></div>
+      </div>
+      <figure class="a-book"><img class="a-fade" src="assets/book_white.webp" alt="실전 AI &amp; 바이브 코딩 매뉴얼 산호색 표지" width="900" height="1033"></figure>
+    </section>
+
+    <section class="a-sec">
+      <h2>무엇을 받으시나요</h2>
+      <div class="a-inc">
+        <div class="a-inc-main">
+          <div><b class="num">84<small>쪽</small></b><strong>전자책 PDF</strong><p>B5 판형 고해상도 전자책. 실전 화면 캡처와 도해, 비교표를 담았습니다.</p></div>
+          <div><b class="num">12<small>주</small></b><strong>도구 추천 웹북</strong><p>매주 월요일, 지금 쓸 도구와 돈 아까운 도구를 골라 드립니다.</p></div>
+          <div><b class="num">11<small>종</small></b><strong>바로 쓰는 작업 폴더</strong><p>압축을 풀면 바로 AI 작업 환경이 세팅되는 설정 파일 묶음입니다.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="a-sec">
+      <h2>책 정보</h2>
+      <table class="a-spec">
+        <tr><th>판형과 분량</th><td>B5, <span class="num">84</span>쪽 고해상도 PDF</td></tr>
+        <tr><th>담은 자료</th><td>실전 화면 캡처 <span class="num">5</span>종, 구성 도해 <span class="num">20</span>종, 비교표 <span class="num">24</span>종, 작업실 원본 문서 <span class="num">6</span>종</td></tr>
+        <tr><th>AI 작업 폴더</th><td>설정 파일 <span class="num">11</span>종. Claude Code, Codex, Gemini CLI, Antigravity에서 그대로 씁니다.</td></tr>
+        <tr><th>독자 웹북</th><td>synk.im/ai/manual, <span class="num">12</span>주 동안 매주 월요일 업데이트</td></tr>
+        <tr><th>지은이와 판</th><td>유호, 개정 1.3판 정식 출시</td></tr>
+      </table>
+    </section>
+
+    <section class="a-sec">
+      <h2>다섯 부로 나눈 차례</h2>
+      <ol class="a-parts">
+        <li><span class="mono">1부</span><b>마인드셋</b><span>코딩을 몰라도 AI에게 일을 맡기는 사람의 관점부터 잡습니다.</span></li>
+        <li><span class="mono">2부</span><b>작업실 세팅</b><span>내 컴퓨터에 폴더 네 개로 AI 작업실을 차리는 순서입니다.</span></li>
+        <li><span class="mono">3부</span><b>작업 규칙 설계</b><span>AI가 같은 실수를 되풀이하지 않게 하는 규칙 문서를 씁니다.</span></li>
+        <li><span class="mono">4부</span><b>AI 3대장</b><span>세 가지 코딩 AI를 일의 종류에 맞게 나눠 맡깁니다.</span></li>
+        <li><span class="mono">5부</span><b>실전 운용</b><span>매일 돌리는 흐름과 비용을 관리하는 법입니다.</span></li>
+      </ol>
+    </section>
+
+    <section class="a-sec">
+      <h2>12주 동안 이렇게 이어집니다</h2>
+      <div class="a-weeks">
+        <div><span class="mono">결제 직후</span><b>PDF와 작업 폴더 받기</b><p>PDF와 작업 폴더를 받고, 전용 웹북 비밀번호가 메일로 옵니다.</p></div>
+        <div><span class="mono">매주 월요일</span><b>AI 도구 추천과 비추천 정리</b><p>직접 써 보고 지금 쓸 도구와 돈 아까운 도구를 골라 정리해 드립니다.</p></div>
+        <div><span class="mono">매주 함께</span><b>바로 쓰는 예시</b><p>그 주에 추천한 도구에 바로 붙여 쓰는 명령어를 드립니다.</p></div>
+        <div><span class="mono">12주 뒤</span><b>연장은 직접 고를 때만</b><p>연장이나 월 구독은 원하실 때만 고릅니다. 자동 결제는 없습니다.</p></div>
+      </div>
+    </section>
+
+    <section class="a-sec a-faq">
+      <h2>자주 묻는 질문</h2>
+      <details open><summary>업데이트 기간이 끝나면 자동으로 결제되나요?</summary><p>아닙니다. 12주가 끝나면 메일로 알려 드리고, 연장이나 월 구독은 직접 고르실 때만 결제됩니다.</p></details>
+      <details><summary>환불은 어떻게 되나요?</summary><p>PDF를 내려받거나 웹북에 로그인하기 전이라면 결제 후 7일 안에 전액 환불됩니다. 디지털 파일을 받은 뒤에는 전자상거래법에 따라 청약철회가 제한됩니다.</p></details>
+      <details><summary>어떤 AI 도구에서 쓸 수 있나요?</summary><p>AI 작업 폴더는 Claude Code, Codex, Gemini CLI, Antigravity에서 그대로 쓰도록 만들었습니다.</p></details>
+      <details><summary>회사 비용으로 처리할 수 있나요?</summary><p>결제할 때 사업자 지출증빙을 고르시면 사업자등록번호로 증빙이 발급됩니다.</p></details>
+    </section>
+    <p class="a-foot">모든 가격은 부가세 포함입니다. SYNK, 실전 AI &amp; 바이브 코딩 매뉴얼 개정 1.3판.</p>
+  </main>`;
+
+function web() {
+  document.getElementById('root').innerHTML = `<div class="a-wrap">${left}
+    <aside class="a-right" id="order" aria-label="주문">
+      <div class="a-rhead"><h2>주문</h2><span class="a-rhead-n">개정 1.3판</span></div>
+      <p class="a-rsub">구성을 고르고 결제하시면 그 자리에서 바로 받습니다.</p>
+      <div id="slot"></div>
+    </aside></div>`;
+  const slot = document.getElementById('slot');
+  const right = document.querySelector('.a-right');
+  if (ctx.step === 'done') { showReceipt(slot); return; }
+  mountCheckout(slot, { look: 'list', id: 'a', onPaid: () => { right.scrollTop = 0; } });
+  if (ctx.step === 'checkout') {
+    requestAnimationFrame(() => {
+      if (innerWidth <= 860) right.scrollIntoView();
+      else document.querySelectorAll('.a-sec')[1].scrollIntoView();
+    });
+  }
+}
+
+function app() {
+  const sheet = `<aside class="a-appsheet" aria-label="구매">
+      <div class="a-rhead"><h2>상점</h2><button type="button" data-qa="sheet-close" aria-label="닫기">×</button></div>
+      <div class="a-store"><img class="a-fade" src="assets/book_white.webp" alt="" width="900" height="1033"><div><b>실전 AI &amp; 바이브 코딩 매뉴얼</b><span>결제하면 이 서재에서 바로 열립니다.</span></div></div>
+      <div id="slot"></div>
+    </aside>`;
+  document.getElementById('root').innerHTML = appHTML({ sheet });
+  const sx = document.querySelector('.sx');
+  const slot = document.getElementById('slot');
+  sx.dataset.sheet = '1';
+  sx.querySelector('[data-qa=sheet-close]').onclick = () => { sx.dataset.sheet = '0'; };
+  sx.querySelector('[data-qa=app-buy]').onclick = () => { sx.dataset.sheet = '1'; };
+  if (ctx.step === 'done') { showReceipt(slot); unlockShelf(sx); return; }
+  mountCheckout(slot, { look: 'list', id: 'a-app', onPaid: () => unlockShelf(sx) });
+}
+
+boot({ web, app });
+</script>
+</body>
+</html>

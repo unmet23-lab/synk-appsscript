@@ -86,8 +86,10 @@ const 기본모델 = 제미나이픽.model;
 /* 구독 통로는 그 파일의 비동기 「부르기」가 **자식 프로세스로** 부른다(agy 를 동기로 기다리는 동안 먼저 띄운
  * 맞춤법 요청이 멈추지 않게). 이 길에서만 가져온다(검문 판정 시험은 정해 둔 의존만 허용한다). */
 async function 구독으로부르기(model, prompt, { schema, thinking } = {}) {
-  const 기록 = await require('./lib/제미나이구독호출.js').부르기({ model, prompt, schema, thinking: thinking || 'high' });
-  return { text: String((기록 && 기록.text) || ''), model: 실제구독모델(기록) };
+  // 12-07 역할 차례 — 현지어 대조는 unmet23 계정부터 쓰고, 막히면 다음 계정으로 넘긴다(tools/lib/제미나이역할.js)
+  const 기록 = await require('./lib/제미나이구독호출.js').부르기({ model, prompt, schema, thinking: thinking || 'high', 역할: '현지어대조' });
+  // 답한 계정(계정 폴더면 기록.account, 없으면 이 PC의 기본 로그인) — 화면의 구독 문 줄에 적는다
+  return { text: String((기록 && 기록.text) || ''), model: 실제구독모델(기록), 계정: 기록 ? (기록.account || '기본 로그인') : null };
 }
 
 /* 구독 통로 기록에서 실제로 부른 모델 이름(12-03 GA8 · CA3) — 기록 꼴(selectedModel · modelVersion)과 다른 꼴(servedModel · model)을 다 읽는다.
@@ -362,7 +364,7 @@ async function main() {
   const 부르기 = async (층, prompt, 옵션, 쓸모델 = model) => {
     if (구독문) {
       const r = await 구독으로부르기(쓸모델, prompt, 옵션);
-      구독호출[층] = { 요청: 쓸모델, 모델: r.model || 구독모델계산(쓸모델, 옵션.thinking) };
+      구독호출[층] = { 요청: 쓸모델, 모델: r.model || 구독모델계산(쓸모델, 옵션.thinking), 계정: r.계정 };
       return r.text;
     }
     const r = await 제미나이(key, 쓸모델, prompt, { ...옵션, 용도: 열쇠용도, 상세: true, 구독대체: 열쇠용도 === '글' && !대체없음 });
@@ -405,8 +407,9 @@ async function main() {
   const 넘김글 = [...new Set(넘김들.map(넘김모델))].length <= 1
     ? (넘김들.length ? 넘김모델(넘김들[0]) : '')
     : 넘김들.map((넘김) => `${넘김.층} ${넘김모델(넘김)}`).join(' · ');
+  const 쓴계정 = [...new Set(Object.values(구독호출).map((h) => h.계정).filter(Boolean))];
   console.log(`모델: ${model}${thinking ? ' · thinking=' + thinking : ''}${본구독 ? ` (구독 통로에서는 ${본구독})` : ''}${문법모델 !== model ? ` (문법 채점은 ${문법모델} · thinking=${문법사고}${문법구독 ? ` · 구독 통로에서는 ${문법구독}` : ''})` : ''} · ${구독문
-    ? '구독 문(Google AI 구독 · agy 로그인 계정 · API 키·결제 없음 · 서빙 모델 확인 · 학생 개인정보 금지)'
+    ? `구독 문(Google AI 구독 · agy ${쓴계정.length ? `${쓴계정.join(' · ')} 계정` : '로그인 계정'} · API 키·결제 없음 · 서빙 모델 확인 · 학생 개인정보 금지)`
     : 넘김들.length
       ? `무료 몫 상한(${넘김들[0].사유}) → 구독 문으로 넘김(${넘김글} · agy 로그인 계정 · API 키·결제 없음)`
     : 열쇠용도 === '돈'
@@ -547,6 +550,8 @@ async function main() {
 module.exports = { 키추출, 판정추출, 문법파싱, 파일분해, 실물에서뽑기, 재시도가능, 토큰대조, 지문, 장부쓰기, 장부경로 };
 
 if (require.main === module) {
+  // 무료 몫이 차 구독으로 넘어가는 호출(lib/제미나이호출.js 구독대체)도 현지어 대조 차례로 고르게 역할을 물려준다(12-07)
+  process.env.SYNK_AGY_ROLE ||= '현지어대조';
   main().catch((e) => {
     console.error('실행 오류:', e.message);
     process.exitCode = 1; // 위 §종료코드와 같은 까닭 — 호출 뒤 exit() 는 노드를 죽인다(09-08)

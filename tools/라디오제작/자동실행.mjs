@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SYNK 브리핑 라디오 무인 자동 제작(설계 정본: docs/마케팅/synkbrief_AI토론라디오_설계.md v4).
 //   node tools/라디오제작/자동실행.mjs [--날짜 YYYY-MM-DD] [--회차 <폴더>] [--소재폴더 <dir>] [--회차뿌리 <dir>]
-//        [--업로드생략] [--알림생략] [--쇼츠제외] [--다시] [--미리보기]
+//        [--업로드생략] [--알림생략] [--쇼츠제외] [--썸네일AB안함] [--다시] [--미리보기]
 // 수집 서버가 내려 준 <공용 작업본>/.tmp/라디오소재/<YYYY-MM-DD>/의 카드를 읽어
 // 브리프 → 노트북 → 합본(35분 미만이면 예비 5부 한 번 보강) → 자막 · 발행정보(--자동번역) → 자료받기 → 큐시트 → 매니페스트 → 렌더
 // → 1280×720 썸네일 → 패키지(공개 묶음이 막히면 --초안 비공개 묶음) → @synkbrief 유튜브 비공개 업로드 → 무음 텔레그램 보고까지 한 번에 돈다.
@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { readJson, writeJsonAtomic, withFileLock } from './lib/공용.mjs';
 import { maskSecrets } from './lib/허깅페이스연동.mjs';
 import { chaptersDurationSec } from './lib/자막.mjs';
+import { checkToolVersion } from './lib/도구판.mjs';
+import { FEEDBACK_FILE, loadLatestBoredomFeedback } from './lib/지루함지도.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -87,6 +89,67 @@ export function discoverLatestCards({ cardsRoot, today = kstToday(), lookbackDay
     cards.push(...picked.map((f) => path.join(folder, f)));
   }
   return { cards, latestDate: datesUsed[0] || null, datesUsed };
+}
+
+/** 두 경로가 같은 폴더인가. 실제 경로(realpath)를 먼저 보고, 없으면 path.resolve. Windows는 대소문자를 무시한다. */
+export function sameDir(a, b) {
+  const norm = (p) => {
+    let r;
+    try { r = fs.realpathSync(p); } catch { r = path.resolve(p); }
+    return process.platform === 'win32' ? r.toLowerCase() : r;
+  };
+  return norm(a) === norm(b);
+}
+
+/** promise가 ms 안에 끝나지 않으면 거절한다. 타이머는 프로세스를 붙잡지 않고(unref) 끝나면 치운다. */
+export async function withTimeout(promise, ms, label = '작업') {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label}이(가) ${ms}ms 안에 끝나지 않았습니다`)), ms);
+    timer.unref?.();
+  });
+  try { return await Promise.race([Promise.resolve(promise), timeout]); } finally { clearTimeout(timer); }
+}
+
+/**
+ * thumb_ab_manifest.json이 읽히고, 시안이 하나 이상 있으며, 모든 시안 파일과 비교 시트가 실제로 있을 때만 true.
+ * render_thumb.mjs가 쓰는 꼴(items[].file · sheet.file)과 단순 꼴(variants[].file · sheet 문자열)을 모두 받는다.
+ */
+export function hasCompleteThumbAb(thumbAbDir) {
+  let m;
+  try { m = JSON.parse(fs.readFileSync(path.join(thumbAbDir, 'thumb_ab_manifest.json'), 'utf8')); } catch { return false; }
+  const variants = Array.isArray(m?.variants) ? m.variants : Array.isArray(m?.items) ? m.items : null;
+  if (!variants || variants.length === 0) return false;
+  const sheet = typeof m.sheet === 'string' ? m.sheet : (m.sheet?.file || 'thumb_ab_sheet.jpg');
+  const files = [...variants.map((v) => v?.file), sheet];
+  return files.every((f) => typeof f === 'string' && f && fs.existsSync(path.join(thumbAbDir, path.basename(f))));
+}
+
+/** 브리프 --피드백 처리 자체의 오류(경로 · 검증 · 파일 읽기)만 잡는다. 진행 로그에 --피드백이 우연히 찍힌 다른 실패는 다시 돌지 않는다. */
+export const FEEDBACK_ERR_RE = /(?:--피드백\s*(?:경로|자리|JSON|검증|파일|오류|실패|읽지|없습니다|형식)|next_brief_feedback\.json)/i;
+
+/**
+ * 이번 회차보다 엄격히 이전 날짜 폴더 중 가장 최신의 유효한 next_brief_feedback.json 경로(없으면 null).
+ * 깨졌거나 스키마가 다른 파일은 건너뛰고 그 앞 날짜를 계속 찾는다. 이번 회차 폴더 자체는 제외한다(Windows는 대소문자 무시).
+ * maxAgeDays보다 오래된 폴더는 쓰지 않는다(묵은 되먹임을 끝없이 다시 쓰지 않게, discoverLatestCards와 같은 규칙).
+ */
+export function findLatestPreviousFeedback({ episodesRoot, currentDate, currentEpisodeDir = null, maxAgeDays = 14 } = {}) {
+  if (!episodesRoot || !fs.existsSync(episodesRoot)) return null;
+  let entries;
+  try { entries = fs.readdirSync(episodesRoot, { withFileTypes: true }); } catch { return null; }
+  const base = Date.parse(`${currentDate}T00:00:00Z`);
+  const oldest = Number.isFinite(base) && Number.isFinite(maxAgeDays) ? new Date(base - maxAgeDays * 86400000).toISOString().slice(0, 10) : '';
+  const dates = entries.filter((d) => d.isDirectory() && DATE_RE.test(d.name) && d.name < currentDate && d.name >= oldest).map((d) => d.name).sort().reverse();
+  for (const name of dates) {
+    const folder = path.join(episodesRoot, name);
+    if (currentEpisodeDir && sameDir(folder, currentEpisodeDir)) continue;
+    const candidate = path.join(folder, FEEDBACK_FILE);
+    if (!fs.existsSync(candidate)) continue;
+    let feedback = null;
+    try { feedback = loadLatestBoredomFeedback(candidate, { strict: false }); } catch { feedback = null; }
+    if (feedback) return candidate;
+  }
+  return null;
 }
 
 export const MAIN_PACKAGE_ID = '01-synkbrief-youtube';
@@ -263,6 +326,7 @@ export async function runAutoEpisode(options = {}) {
   const {
     lookbackDays = 3, skipUpload = false, skipTelegram = false, skipShorts = false, force = false, preview = false,
     log = console.log, runNode = defaultRunNode, renderThumbImpl = null, sendTelegramImpl = null, env = process.env,
+    skipThumbAb = false, renderThumbAbImpl = null, thumbAbTimeoutMs = 120_000,
   } = options;
   const date = options.date || kstToday();
   if (!DATE_RE.test(date)) throw new Error(`--날짜는 YYYY-MM-DD 꼴입니다: ${date}`);
@@ -466,11 +530,26 @@ export async function runAutoEpisode(options = {}) {
       // 브리프: 이미 통과한 브리프가 있으면 다시 쓰지 않는다(다시 쓰면 합본 지문이 어긋난다).
       const briefFile = path.join(episodeDir, 'brief.json');
       const existingBrief = readJson(briefFile, null);
-      const briefArgs = (extra = []) => ['브리프', ...cards, '--회차', episodeDir, '--수집일', date, ...extra];
+      // 지난 회차 지루함 지도의 다음 회차 되먹임(next_brief_feedback.json)이 있으면 브리프 --피드백으로 넘긴다.
+      const feedbackSearchRoot = options.episodesRoot ? path.resolve(options.episodesRoot) : path.dirname(episodeDir);
+      const prevFeedback = findLatestPreviousFeedback({ episodesRoot: feedbackSearchRoot, currentDate: date, currentEpisodeDir: episodeDir });
+      const briefArgs = (extra = [], { useFeedback = true } = {}) => ['브리프', ...cards, '--회차', episodeDir, '--수집일', date, ...extra, ...(useFeedback && prevFeedback ? ['--피드백', prevFeedback] : [])];
+      /** --피드백을 붙인 브리프가 피드백 처리 오류로 실패하면 --피드백 없이 한 번만 다시 돈다(되먹임은 회차를 막지 않는다). */
+      const runBrief = async (name, extra) => {
+        // 실제로 브리프에 --피드백을 넘길 때만 기록한다(기존 브리프를 다시 쓰는 경로에서는 남기지 않는다).
+        if (prevFeedback) report.prevFeedback = prevFeedback;
+        const b = await radio(name, briefArgs(extra), { okCodes: [0, 2] });
+        if (prevFeedback && !b.ok && b.status !== 2 && FEEDBACK_ERR_RE.test(b.out)) {
+          report.prevFeedbackFallback = tail(b.out, 300);
+          log(`⚠ 지난 회차 되먹임(--피드백)을 쓰지 못해 되먹임 없이 ${name}를 다시 돕니다: ${report.prevFeedbackFallback}`);
+          return radio(name, briefArgs(extra, { useFeedback: false }), { okCodes: [0, 2] });
+        }
+        return b;
+      };
       if (!existingBrief || force || existingBrief.held?.length) {
         fs.mkdirSync(episodeDir, { recursive: true });
         writeJsonAtomic(pinnedFile, { cards, datesUsed: report.datesUsed, pinnedAt: new Date().toISOString() });
-        const r = await radio('브리프', briefArgs(force ? ['--덮어쓰기'] : []), { okCodes: [0, 2] });
+        const r = await runBrief('브리프', force ? ['--덮어쓰기'] : []);
         if (r.status === 2) return finish('held_brief', 2, { step: '브리프', reason: tail(r.out.match(/보류 코너[^\n]*/)?.[0] || r.out, 300) });
         if (!r.ok) return fail('브리프', r);
       } else log('── 브리프(이미 있어 그대로 씁니다)');
@@ -485,7 +564,7 @@ export async function runAutoEpisode(options = {}) {
           // 예비 5부 한 번: 브리프에 5부를 쓰고 → 상태에 5부를 더하고 → 5부를 만들고 → 다시 합본.
           log('35분 미만이라 예비 5부를 한 번 자동으로 보강합니다.');
           report.reserveAdded = true;
-          const b = await radio('브리프(예비)', briefArgs(['--예비']), { okCodes: [0, 2] });
+          const b = await runBrief('브리프(예비)', ['--예비']);
           if (b.status === 2) return finish('held_brief', 2, { step: '브리프(예비)', reason: tail(b.out.match(/보류 코너[^\n]*/)?.[0] || b.out, 300) });
           if (!b.ok) return fail('브리프(예비)', b);
           const add = await radio('합본(예비추가)', ['합본', episodeDir, '--예비추가'], { okCodes: [0, 2] });
@@ -524,6 +603,19 @@ export async function runAutoEpisode(options = {}) {
         if (!fs.existsSync(enSrtPath) && filledEnCount() <= before) break;
       }
 
+      // 지루함 지도: 자막이 남긴 sentences.json으로 boredom_map.json · 다음 회차용 next_brief_feedback.json을 만든다(실패해도 회차는 잇는다).
+      const sentencesPath = path.join(episodeDir, 'sentences.json');
+      if (fs.existsSync(sentencesPath)) {
+        const br = await radio('지루함지도', ['지루함지도', episodeDir]);
+        if (!br.ok) {
+          report.boredomError = tail(br.out, 300) || `종료 코드 ${br.status}`;
+          log(`⚠ 지루함 지도를 만들지 못했습니다(회차는 그대로 잇습니다): ${report.boredomError}`);
+        } else {
+          const feedbackOut = path.join(episodeDir, FEEDBACK_FILE);
+          report.boredomMap = { ok: true, feedbackPath: fs.existsSync(feedbackOut) ? feedbackOut : null };
+        }
+      }
+
       for (const [name, args] of [
         ['발행정보', ['발행정보', episodeDir, '--자동번역']],
         ['자료받기', ['자료받기', episodeDir]],
@@ -546,6 +638,31 @@ export async function runAutoEpisode(options = {}) {
         } catch (error) {
           report.thumbError = tail(error.message, 300);
           log(`⚠ 썸네일을 만들지 못해 썸네일 없이 묶습니다: ${report.thumbError}`);
+        }
+      }
+      // 썸네일 A/B 3종(thumb_ab/): 운영 실행(기본 썸네일 구현)이나 A/B 구현을 주입했을 때만 만든다. 실패해도 기본 썸네일 · 패키지 · 업로드는 잇는다.
+      if (!skipThumbAb && (renderThumbAbImpl || !renderThumbImpl)) {
+        const thumbAbDir = path.join(episodeDir, 'thumb_ab');
+        const thumbAbManifest = path.join(thumbAbDir, 'thumb_ab_manifest.json');
+        // manifest만 남고 시안 · 시트가 빠졌으면(손상 · 수동 삭제) 일반 재실행으로도 다시 만든다.
+        if (!hasCompleteThumbAb(thumbAbDir) || force) {
+          log('── 썸네일 A/B 3종');
+          try {
+            const renderAb = renderThumbAbImpl || (await import('./스튜디오/render_thumb.mjs')).renderThumbAbVariants;
+            // Chrome이 멈춰도 패키지 · 업로드를 영원히 막지 않게 시간 제한을 건다.
+            const ab = await withTimeout(renderAb({ ...thumbTextOf(episodeDir), episodeId: date, outDir: thumbAbDir }), thumbAbTimeoutMs, '썸네일 A/B 3종');
+            report.thumbAb = {
+              dir: thumbAbDir,
+              variants: Array.isArray(ab?.variants) ? ab.variants.map((v) => v.variant || v.file) : [],
+              sheetPath: ab?.sheetPath || path.join(thumbAbDir, 'thumb_ab_sheet.jpg'),
+              manifestPath: ab?.manifestPath || thumbAbManifest,
+            };
+            log(`썸네일 A/B ${report.thumbAb.variants.length}종 → ${thumbAbDir}`);
+          } catch (error) {
+            const errMsg = error && typeof error === 'object' && 'message' in error ? error.message : String(error ?? '알 수 없는 오류');
+            report.thumbAbError = tail(errMsg, 300);
+            log(`⚠ 썸네일 A/B 3종을 만들지 못해 기본 썸네일만 사용합니다: ${report.thumbAbError}`);
+          }
         }
       }
       const thumbExists = fs.existsSync(thumbPath);
@@ -608,7 +725,7 @@ export async function runAutoEpisode(options = {}) {
   }
 }
 
-const FLAGS = { '--업로드생략': 'skipUpload', '--알림생략': 'skipTelegram', '--쇼츠제외': 'skipShorts', '--다시': 'force', '--미리보기': 'preview' };
+const FLAGS = { '--업로드생략': 'skipUpload', '--알림생략': 'skipTelegram', '--쇼츠제외': 'skipShorts', '--썸네일AB안함': 'skipThumbAb', '--다시': 'force', '--미리보기': 'preview' };
 const VALUES = { '--날짜': 'date', '--회차': 'episodeDir', '--소재폴더': 'cardsRoot', '--회차뿌리': 'episodesRoot' };
 export function parseAutoArgs(argv) {
   const o = {};
@@ -636,5 +753,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!process.argv.includes('--help') && !process.argv.includes('--도움')) {
+    checkToolVersion();
+    process.env.SYNK_RADIO_PARENT_CHECKED = '1';
+  }
   main().then((code) => { process.exitCode = code; }).catch((e) => { console.error(`\n❌ ${maskAll(e.message)}\n`); process.exitCode = 1; });
 }

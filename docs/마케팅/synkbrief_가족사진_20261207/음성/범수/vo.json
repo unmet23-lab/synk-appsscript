@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1207,
+  "lufs": -17
+ },
+ "made": "2026-12-06T23:19:47.572Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "가족사진 뒤에 찍힌 이분, 한 줄로 지워 봤어요.",
+   "dur": 2.54,
+   "syllablesPerSec": 7.09,
+   "src": "N1.wav",
+   "key": "6efb00780c7be8cfb7670f448fd28a4c",
+   "words": 8
+  },
+  {
+   "id": "N2",
+   "text": "사진을 올리고, 뒤에 지나가는 사람만 지워 달랬더니,",
+   "dur": 2.955,
+   "syllablesPerSec": 7.11,
+   "src": "N2.wav",
+   "key": "093c00c36f989f813b5e75b38778ce55",
+   "words": 7
+  },
+  {
+   "id": "N3",
+   "text": "뒤에는 눈 쌓인 담장만 남았어요.",
+   "dur": 2.101,
+   "syllablesPerSec": 6.19,
+   "src": "N3.wav",
+   "key": "98a8fa752dc4eb1ccff7c081040f1835",
+   "words": 5
+  },
+  {
+   "id": "N4",
+   "text": "네 번을 해 봐도, 우리 가족 얼굴은 그대로였고요.",
+   "dur": 2.765,
+   "syllablesPerSec": 6.87,
+   "src": "N4.wav",
+   "key": "7ad7ec3734892bb72e5a51cd5ea9d619",
+   "words": 8
+  },
+  {
+   "id": "N5",
+   "text": "그런데 가족 단톡방에 올리자마자, 답이 왔어요.",
+   "dur": 3.061,
+   "syllablesPerSec": 6.21,
+   "src": "N5.wav",
+   "key": "493f1ab2dc87069efff421eb070a7082",
+   "words": 6
+  },
+  {
+   "id": "N6",
+   "text": "나 왜 지웠어? 늦게 온 삼촌이었어요.",
+   "dur": 2.11,
+   "syllablesPerSec": 6.64,
+   "src": "N6.wav",
+   "key": "8b8fbfba244e8b5f9a2f23f5c024a353",
+   "words": 6
+  },
+  {
+   "id": "N7",
+   "text": "지우기 전에, 누군지부터 꼭 확인하세요.",
+   "dur": 2.413,
+   "syllablesPerSec": 6.63,
+   "src": "N7.wav",
+   "key": "f398606994719770cf055cdfa1bfe9ee",
+   "words": 5
+  },
+  {
+   "id": "N8",
+   "text": "지울 때 붙이는 한 줄, 영상 아래 글에 그대로 적어 뒀어요.",
+   "dur": 3.109,
+   "syllablesPerSec": 7.08,
+   "src": "N8.wav",
+   "key": "d0d60205d34db45a7547872b2cda65f7",
+   "words": 11
+  }
+ ]
+}

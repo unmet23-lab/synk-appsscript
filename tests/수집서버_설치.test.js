@@ -2202,6 +2202,18 @@ test('서버 준비 스크립트: 설정은 허용한 키와 값 꼴만 받는�
     assert.equal(검사({ ...보기, sections: ['contest', 'secret'] }).code, 6);
     assert.equal(검사({ ...보기, grok: { maxTurns: '40' } }).code, 6);
     assert.equal(검사({ ...보기, gws: { bin: '/opt/../tmp/gws' } }).code, 6);
+    // gws.configDir: docs 줄이 05:00 조사(unmet23)와 따로 쓰는 계정의 자격 폴더만 받는다.
+    assert.equal(검사({ ...보기, gws: { ...보기.gws, configDir: '/var/lib/synk-argon-77yuhbs/.config/gws-docs-unmet25' } }).code, 0, 'unmet25 자격 폴더는 받는다');
+    assert.equal(검사({ gws: { configDir: '/var/lib/synk-argon-77yuhbs/.config/gws-docs' } }).code, 0, '기본 자격 폴더도 받는다');
+    for (const [이름, 값] of [
+      ['경로 이탈(..)', '/var/lib/synk-argon-77yuhbs/.config/gws-docs-unmet25/../../.ssh'],
+      ['상위로 올라감', '/var/lib/synk-argon-77yuhbs/.config/../gws-docs-unmet25'],
+      ['허용 밖 경로', '/tmp/gws-docs-unmet25'],
+      ['다른 이름', '/var/lib/synk-argon-77yuhbs/.config/gws'],
+      ['대문자 꼬리', '/var/lib/synk-argon-77yuhbs/.config/gws-docs-UNMET25'],
+      ['상대 경로', 'gws-docs-unmet25'],
+      ['글 아님', 25],
+    ]) assert.deepEqual(검사({ ...보기, gws: { ...보기.gws, configDir: 값 } }), { code: 6, err: 'KEY=gws.configDir\n' }, 이름);
     assert.equal(검사({ ...보기, docs: { ...보기.docs, pauseWindows: [['4:55', '06:00']] } }).code, 6);
     assert.equal(검사({ ...보기, apiKey: 'x' }).code, 4, '비밀값 꼴은 4');
     assert.equal(검사([보기]).code, 3);

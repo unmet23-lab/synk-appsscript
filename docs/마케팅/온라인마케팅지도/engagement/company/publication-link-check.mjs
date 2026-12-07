@@ -32,11 +32,59 @@ export function createPublicationLinkCheckService({store,studio,publicationPacka
     const fingerprint=hash(url),key=`${target.kind}:${target.id}:${fingerprint}`;
     return {user,kind:target.kind,id:target.id,url,canCheck,key,fingerprint};
   }
-  function view(selected){
-    if(!selected.url)return {check:null};const saved=store.get(KIND,selected.key),valid=saved?.url===selected.url&&saved?.fingerprint===selected.fingerprint?saved:null;
+  function view(selected,savedByKey=null){
+    if(!selected.url)return {check:null};const saved=savedByKey?savedByKey.get(selected.key):store.get(KIND,selected.key),valid=saved?.url===selected.url&&saved?.fingerprint===selected.fingerprint?saved:null;
     return {check:{kind:selected.kind,id:selected.id,url:selected.url,status:valid?.status||'unchecked',reason:valid?.reason||'not-checked',label:labels[valid?.status]||labels.unchecked,detail:valid?.detail||'이 주소에 아직 접속해 보지 않았어요.',checkedAt:valid?.checkedAt||null,httpStatus:valid?.httpStatus??null,finalUrl:valid?.finalUrl||null,canCheck:selected.canCheck,revision:valid?.revision||0,nextCheckAt:valid?.nextCheckAt||null,cooldownUntil:valid?.cooldownUntil||null}};
   }
   function get(user,target){return view(source(user,target));}
+  let bulkSavedStmt=null;
+  function loadSavedByKey(keys){
+    const savedByKey=new Map();
+    if(!keys.length)return savedByKey;
+    const uniqueKeys=[...new Set(keys)];
+    if(uniqueKeys.length<=8||!store.db||typeof store.db.prepare!=='function'||store.db.isTransaction){
+      for(const key of uniqueKeys){const row=store.get(KIND,key);if(row)savedByKey.set(key,row);}
+      return savedByKey;
+    }
+    if(!bulkSavedStmt)bulkSavedStmt=store.db.prepare('SELECT id, body FROM documents WHERE kind=? AND id IN (SELECT value FROM json_each(?))');
+    for(const row of bulkSavedStmt.all(KIND,JSON.stringify(uniqueKeys)))savedByKey.set(row.id,JSON.parse(row.body));
+    return savedByKey;
+  }
+  function getMany(user,targets){
+    user=current(user);
+    if(!Array.isArray(targets)||!targets.length)return [];
+    const postIds=[],postIndex=new Map();
+    if(typeof postPerformance.linkSources==='function'){
+      for(let i=0;i<targets.length;i++){
+        const target=targets[i];
+        if(target&&typeof target==='object'&&!Array.isArray(target)&&!Object.keys(target).some(key=>!['kind','id'].includes(key))&&target.kind==='post'&&typeof target.id==='string'){
+          postIndex.set(i,postIds.length);postIds.push(target.id);
+        }
+      }
+    }
+    const postSources=postIds.length?postPerformance.linkSources(user,postIds):null;
+    const keys=[];
+    const resolved=targets.map((target,index)=>{
+      try{
+        let selected;
+        if(postSources&&postIndex.has(index)){
+          const item=postSources[postIndex.get(index)];
+          if(!item?.ok)throw item?.error||fail('볼 수 있는 게시 기록이 없어요.',404);
+          const url=item.entry.url,canCheck=user.role!=='viewer'&&item.entry.canEdit===true;
+          if(!url)selected={user,kind:'post',id:target.id,url:'',canCheck,key:null};
+          else{
+            if(typeof url!=='string'||url.length>4096)throw fail('저장된 링크가 너무 길거나 형식이 맞지 않아요. 주소를 다시 넣어 주세요.',409);
+            const fingerprint=hash(url),key=`post:${target.id}:${fingerprint}`;
+            selected={user,kind:'post',id:target.id,url,canCheck,key,fingerprint};
+          }
+        }else selected=source(user,target);
+        if(selected.key)keys.push(selected.key);
+        return {ok:true,selected};
+      }catch(error){return {ok:false,error};}
+    });
+    const savedByKey=loadSavedByKey(keys);
+    return resolved.map(item=>item.ok?{ok:true,check:view(item.selected,savedByKey).check}:item);
+  }
   function safeResult(response){
     const status=statuses.has(response?.status)?response.status:'manual-required';let finalUrl=null;
     if(typeof response?.finalUrl==='string')try{const parsed=new URL(response.finalUrl);if(parsed.protocol==='https:'&&!parsed.username&&!parsed.password&&(!parsed.port||parsed.port==='443'))finalUrl=parsed.href.slice(0,4096);}catch{}
@@ -91,5 +139,5 @@ export function createPublicationLinkCheckService({store,studio,publicationPacka
   function scanDue(options={}){if(stopping)return Promise.resolve({checked:0,skipped:0,failed:0});if(scan)return scan;scan=scanWork(options).finally(()=>{scan=null;});return scan;}
   async function waitForIdle(){await Promise.allSettled([...running.values(),...(scan?[scan]:[])]);}
   async function stop(){stopping=true;for(const controller of controllers)controller.abort();await waitForIdle();}
-  return {get,check,scanDue,waitForIdle,stop};
+  return {get,getMany,check,scanDue,waitForIdle,stop};
 }

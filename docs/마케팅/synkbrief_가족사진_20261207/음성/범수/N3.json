@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "뒤에는 눈 쌓인 담장만 남았어요.",
+ "dur": 2.101,
+ "words": [
+  {
+   "text": "뒤에는",
+   "start": 0.02,
+   "end": 0.381
+  },
+  {
+   "text": "눈",
+   "start": 0.702,
+   "end": 0.803
+  },
+  {
+   "text": "쌓인",
+   "start": 0.863,
+   "end": 1.064
+  },
+  {
+   "text": "담장만",
+   "start": 1.124,
+   "end": 1.465
+  },
+  {
+   "text": "남았어요.",
+   "start": 1.525,
+   "end": 2.101
+  }
+ ],
+ "source": {
+  "key": "98a8fa752dc4eb1ccff7c081040f1835",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1207,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 151
+ }
+}

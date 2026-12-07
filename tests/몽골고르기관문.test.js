@@ -101,3 +101,17 @@ test('칸표 읽기 — 굵은 이름 · 머리 줄 · 칸막이를 가르고, �
   assert.deepEqual(관문.kindOf('한 가지(높임 한 낱말)'), { kind: '한 가지', count: null });
   assert.deepEqual(관문.kindOf('이야기'), { kind: null, count: null });
 });
+
+test('20261207 이후 편은 11-18 시험 종료로 아무것도 내지 않는다', () => {
+  assert.equal(관문.END_FROM, '20261207');
+  const repo = 저장소({
+    LAB_새편_mn_20261207: { 시각: '2026-12-10T21:00:00+09:00', 기획: 기획(['| 누구에게 | 몽골 유학생 |']) },
+    LAB_전날편_mn_20261206: { 시각: '2026-12-09T21:00:00+09:00', 기획: 기획(['| 누구에게 | 몽골 유학생 |']) },
+  });
+  try {
+    const 새 = 묶음(repo, 'LAB_새편_mn_20261207');
+    assert.deepEqual(관문.mnPickFindings(새.bundle, 새.plates), []);
+    const 전날 = 묶음(repo, 'LAB_전날편_mn_20261206');
+    assert.ok(관문.mnPickFindings(전날.bundle, 전날.plates).length > 0);
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+});

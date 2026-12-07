@@ -122,3 +122,166 @@ test('실제 설정 — 회차 14번 안, 갈래마다 지역 · 언어, LAB은 
   assert.equal(뜨는.검색값(차례.find(c => c.갈래 === 'LAB 영어'), 'x').relevanceLanguage, 'en');
   assert.equal(뜨는.검색값(차례.find(c => c.갈래 === 'AI 활용'), 'x').regionCode, 'KR');
 });
+
+// ── --지문상위 N — 튄 편 상위 N편의 소리(tools/미디어지문.js). 받기 · 지문은 가짜로 주입한다 ──
+/** 튄 편이 나오는 가짜 API — 검색마다 10만 회 편 하나, 그 채널 평소 쇼츠는 1,000회 */
+function 튄api() {
+  let n = 0;
+  return {
+    셈: { 호출: 0, 실패: 0, 멈춤: false, 까닭: '' },
+    async 부르기() { this.셈.호출 += 1; n += 1; return { 상태: '됨', 몸: { items: [{ id: { videoId: vid('t', n) } }] } }; },
+    async 영상들(ids) {
+      this.셈.호출 += 1;
+      return { 상태: '됨', 상세: new Map(ids.map(id => [id, id.startsWith('t')
+        ? { id, 조회: 100000 + Number(id.slice(1)), 좋아요: 5000, 댓글수: 10, 길이: 30, 날짜: '2026-11-01', 채널id: 'UC' + id, 채널이름: '가', 제목: '합성' }
+        : { id, 조회: 1000 }])) };
+    },
+    async 채널들(ids) { this.셈.호출 += 1; return new Map(ids.map(id => [id, { 구독: 1000 }])); },
+    async 쇼츠목록(채널id) { this.셈.호출 += 1; return { 상태: '됨', ids: Array.from({ length: 6 }, (_, i) => vid('p' + 채널id.slice(-2), i)) }; },
+  };
+}
+const 한갈래 = () => ({ 회차당: 3, 하루몫: 3500, 검색뒤여유: 300, 갈래: { 'AI 활용': { 어: ['가', '나', '다'] } }, 누적: [] });
+
+test('--지문상위 기본 0 — 소리를 재지 않고 표도 예전 그대로', async () => {
+  const 폴더 = 임시();
+  assert.equal(뜨는.인자([]).지문상위, 0);
+  assert.equal(뜨는.인자(['--지문상위', '2']).지문상위, 2);
+  let 불림 = 0;
+  const r = await 뜨는.돌리기(뜨는.인자(['--출력', 폴더]), { api: 튄api(), 설정: 한갈래(), 장부: path.join(폴더, '단위.json'), 지금: () => 서울정오, 소리재기: async () => { 불림 += 1; return {}; } });
+  assert.equal(r.튄.length, 3);
+  assert.equal(불림, 0);
+  const md = fs.readFileSync(path.join(폴더, '뜨는원본.md'), 'utf8');
+  assert.ok(!/소리 \|/.test(md));
+  assert.ok(!('소리' in JSON.parse(fs.readFileSync(path.join(폴더, '뜨는원본.json'), 'utf8')).튄[0]));
+});
+
+test('--지문상위 2 — 상위 두 편만 소리 칸, 한 편이 실패해도 목록 · 다른 편은 남는다', async () => {
+  const 폴더 = 임시();
+  const 잰 = [];
+  const r = await 뜨는.돌리기(뜨는.인자(['--출력', 폴더, '--지문상위', '2']), { api: 튄api(), 설정: 한갈래(), 장부: path.join(폴더, '단위.json'), 지금: () => 서울정오,
+    소리재기: async (id) => { 잰.push(id); if (잰.length === 2) throw new Error('yt-dlp 막힘'); return { BGM의존의심: true, 첫3초소리사건있음: false, 분당밀도: 0.5, 컷간격중앙초: 2.1 }; } });
+  assert.equal(잰.length, 2);
+  assert.deepEqual(잰, r.튄.slice(0, 2).map(p => p.id), '배수 높은 순 상위 두 편');
+  assert.equal(r.튄.length, 3, '후보 목록은 그대로');
+  assert.ok(r.못잼.some(s => /^소리 .+ — yt-dlp 막힘$/.test(s)));
+  const j = JSON.parse(fs.readFileSync(path.join(폴더, '뜨는원본.json'), 'utf8'));
+  assert.deepEqual(j.튄[0].소리, { BGM의존의심: true, 첫3초소리사건있음: false, 분당밀도: 0.5, 컷간격중앙초: 2.1 });
+  assert.deepEqual(j.튄[1].소리, { 못잼: 'yt-dlp 막힘' });
+  assert.ok(!('소리' in j.튄[2]));
+  const md = fs.readFileSync(path.join(폴더, '뜨는원본.md'), 'utf8');
+  assert.match(md, /\| 제목 \| 소리 \|/);
+  assert.match(md, /BGM 의존 의심 · 첫 3초 효과음 없음 · 분당 0.5개 · 컷 2.1초 \|/);
+  assert.match(md, /못 잼\(yt-dlp 막힘\) \|/);
+});
+
+test('소리재기 — 받은 영상은 재고 나면 지우고(실패해도), 요약 네 칸만 돌려준다', async () => {
+  const 뿌리 = 임시();
+  let 받은폴더 = null;
+  const 받기 = (id, 폴더) => { 받은폴더 = 폴더; const f = path.join(폴더, '원본.mp4'); fs.writeFileSync(f, id); return f; };
+  const 지문뽑기 = (f) => { assert.ok(fs.existsSync(f)); return { 시각: { 컷간격중앙초: 1.5 }, 효과음: { 분석가능: true, BGM의존의심: false, 첫3초소리사건있음: true, 분당밀도: 12.3, 사건: [{ 태그: 'x' }] } }; };
+  const r = await 뜨는.소리재기('abcdefghijk', { 임시뿌리: 뿌리, 받기, 지문뽑기 });
+  assert.deepEqual(r, { BGM의존의심: false, 첫3초소리사건있음: true, 분당밀도: 12.3, 컷간격중앙초: 1.5 });
+  assert.ok(path.basename(받은폴더).startsWith('synk-viral-fp-'));
+  assert.equal(fs.existsSync(받은폴더), false);
+  const 못들음 = await 뜨는.소리재기('abcdefghijk', { 임시뿌리: 뿌리, 받기, 지문뽑기: () => ({ 시각: {}, 효과음: { 분석가능: false, 까닭: 'earshot 없음' } }) });
+  assert.equal(못들음.효과음못들음, 'earshot 없음');
+  assert.equal(뜨는.소리글(못들음), '효과음 못 들음');
+  await assert.rejects(뜨는.소리재기('abcdefghijk', { 임시뿌리: 뿌리, 받기, 지문뽑기: () => { throw new Error('고장'); } }), /고장/);
+  assert.equal(fs.existsSync(받은폴더), false, '실패해도 지운다');
+  assert.deepEqual(fs.readdirSync(뿌리), []);
+});
+
+test('소리 표 — earshot이 못 들었으면 컷 간격 옆에 「효과음 못 들음」을 밝힌다(12-07 교차 검수 P2)', async () => {
+  assert.equal(뜨는.소리글({ BGM의존의심: null, 첫3초소리사건있음: null, 분당밀도: null, 컷간격중앙초: 1.8, 효과음못들음: 'earshot 없음' }), '컷 1.8초 · 효과음 못 들음');
+  assert.equal(뜨는.소리글({ 컷간격중앙초: 2, 효과음못들음: true }), '컷 2초 · 효과음 못 들음');
+  assert.equal(뜨는.소리글({ BGM의존의심: false, 첫3초소리사건있음: true, 분당밀도: 3, 컷간격중앙초: 2 }), '첫 3초 효과음 있음 · 분당 3개 · 컷 2초', '들었으면 붙이지 않는다');
+  const 폴더 = 임시();
+  await 뜨는.돌리기(뜨는.인자(['--출력', 폴더, '--지문상위', '1']), { api: 튄api(), 설정: 한갈래(), 장부: path.join(폴더, '단위.json'), 지금: () => 서울정오,
+    소리재기: async () => ({ BGM의존의심: null, 첫3초소리사건있음: null, 분당밀도: null, 컷간격중앙초: 1.8, 효과음못들음: 'earshot 없음' }) });
+  assert.match(fs.readFileSync(path.join(폴더, '뜨는원본.md'), 'utf8'), /\| 컷 1\.8초 · 효과음 못 들음 \|/);
+});
+
+test('API 단위 장부 — 소리 재기 전에 먼저 적는다(소리 재다 끊겨도 단위가 남는다, 12-07 교차 검수 P1)', async () => {
+  const 폴더 = 임시();
+  const 장부 = path.join(폴더, '단위.json');
+  let 잴때장부 = null;
+  await 뜨는.돌리기(뜨는.인자(['--출력', 폴더, '--지문상위', '1']), { api: 튄api(), 설정: 한갈래(), 장부, 지금: () => 서울정오,
+    소리재기: async () => { 잴때장부 = JSON.parse(fs.readFileSync(장부, 'utf8')); throw new Error('끊김 흉내'); } });
+  const 날 = Object.keys(잴때장부);
+  assert.equal(날.length, 1);
+  assert.ok(잴때장부[날[0]] > 0, '소리 재기 전에 이미 API 단위가 장부에 있다');
+  assert.deepEqual(JSON.parse(fs.readFileSync(장부, 'utf8')), 잴때장부, '끝에 다시 더하지 않는다(두 번 세지 않음)');
+});
+
+test('소리재기 끊김 — SIGINT · SIGTERM이 오면 받은 영상 폴더를 지우고 130 · 143으로 끝내며, 끝나면 손잡이를 푼다(12-07 교차 검수 P1)', async () => {
+  const { EventEmitter } = require('node:events');
+  for (const [sig, 코드] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+    const 뿌리 = 임시();
+    const 신호곳 = new EventEmitter();
+    let 받은폴더 = null, 끝 = null;
+    const 받기 = (id, 폴더) => { 받은폴더 = 폴더; const f = path.join(폴더, '원본.mp4'); fs.writeFileSync(f, id); assert.equal(신호곳.listenerCount(sig), 1, '받는 동안 손잡이가 달려 있다'); 신호곳.emit(sig, sig); return f; };
+    await 뜨는.소리재기('abcdefghijk', { 임시뿌리: 뿌리, 받기, 지문뽑기: () => ({ 시각: {}, 효과음: {} }), 신호곳, 끝내기: (c) => { 끝 = c; } });
+    assert.equal(끝, 코드);
+    assert.equal(fs.existsSync(받은폴더), false, '끊겨도 남의 영상을 남기지 않는다');
+    assert.equal(신호곳.listenerCount('SIGINT') + 신호곳.listenerCount('SIGTERM'), 0);
+  }
+  // 정상으로 끝나도 손잡이를 남기지 않는다(실제 process)
+  const 앞 = [process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')];
+  const 뿌리 = 임시();
+  await 뜨는.소리재기('abcdefghijk', { 임시뿌리: 뿌리, 받기: (id, 폴더) => { const f = path.join(폴더, 'a.mp4'); fs.writeFileSync(f, 'x'); return f; }, 지문뽑기: () => ({ 시각: {}, 효과음: {} }) });
+  assert.deepEqual([process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')], 앞);
+});
+
+test('소리재기 고아 정리 — 2시간 지난 synk-viral-fp-* 폴더만 지우고 새 폴더 · 다른 이름은 둔다', async () => {
+  const 뿌리 = 임시();
+  const 옛 = path.join(뿌리, 'synk-viral-fp-old123'), 새 = path.join(뿌리, 'synk-viral-fp-new456'), 남 = path.join(뿌리, 'other-old');
+  for (const d of [옛, 새, 남]) { fs.mkdirSync(d); fs.writeFileSync(path.join(d, '원본.mp4'), 'x'); fs.writeFileSync(path.join(d, 뜨는.주인표), JSON.stringify({ tool: 'tools/수요스캔/뜨는원본.js', dir: path.resolve(d), pid: 1 })); }
+  const 세시간전 = new Date(Date.now() - 3 * 3600e3);
+  fs.utimesSync(옛, 세시간전, 세시간전);
+  fs.utimesSync(남, 세시간전, 세시간전);
+  await 뜨는.소리재기('abcdefghijk', { 임시뿌리: 뿌리, 받기: (id, 폴더) => { const f = path.join(폴더, 'a.mp4'); fs.writeFileSync(f, 'x'); return f; }, 지문뽑기: () => ({ 시각: {}, 효과음: {} }) });
+  assert.equal(fs.existsSync(옛), false, '2시간 지난 고아는 지운다');
+  assert.equal(fs.existsSync(새), true, '다른 회차가 쓰는 중일 수 있는 새 폴더는 둔다');
+  assert.equal(fs.existsSync(남), true, '이름이 다른 폴더는 건드리지 않는다');
+  assert.equal(뜨는.고아치우기(path.join(뿌리, '없는 폴더')), 0);
+});
+
+test('소리재기 고아 정리 — 이름만 synk-viral-fp-로 시작하고 주인표가 없는 남의 폴더는 2시간이 지나도 지우지 않는다(12-07 2차 교차 검수 P1)', async () => {
+  const 뿌리 = 임시();
+  const 남의백업 = path.join(뿌리, 'synk-viral-fp-backup-2026');
+  fs.mkdirSync(남의백업);
+  fs.writeFileSync(path.join(남의백업, '중요.txt'), '지우면 안 됨');
+  const 세시간전 = new Date(Date.now() - 3 * 3600e3);
+  fs.utimesSync(남의백업, 세시간전, 세시간전);
+  assert.equal(뜨는.고아치우기(뿌리), 0);
+  assert.equal(fs.readFileSync(path.join(남의백업, '중요.txt'), 'utf8'), '지우면 안 됨');
+  // 이 도구가 만든 폴더에는 주인표가 있다 — 재는 동안 표가 폴더 안에 있다
+  let 표있음 = null;
+  await 뜨는.소리재기('abcdefghijk', { 임시뿌리: 뿌리, 받기: (id, 폴더) => { 표있음 = fs.existsSync(path.join(폴더, 뜨는.주인표)); const f = path.join(폴더, 'a.mp4'); fs.writeFileSync(f, 'x'); return f; }, 지문뽑기: () => ({ 시각: {}, 효과음: {} }) });
+  assert.equal(표있음, true);
+  assert.equal(fs.existsSync(남의백업), true, '소리재기 앞의 고아 정리도 남의 폴더를 건드리지 않는다');
+});
+
+test('소리재기 고아 정리 — 주인표째 다른 이름으로 복사한 백업 · 옛 글 표 · 다른 도구 표는 지우지 않는다(12-07 3차 교차 검수 P1)', async () => {
+  const 뿌리 = 임시();
+  // 이 도구가 실제로 쓰는 표 모양을 그대로 얻는다
+  let 진짜표 = null, 진짜폴더 = null;
+  await 뜨는.소리재기('abcdefghijk', { 임시뿌리: 뿌리, 받기: (id, 폴더) => { 진짜폴더 = 폴더; 진짜표 = fs.readFileSync(path.join(폴더, 뜨는.주인표), 'utf8'); const f = path.join(폴더, 'a.mp4'); fs.writeFileSync(f, 'x'); return f; }, 지문뽑기: () => ({ 시각: {}, 효과음: {} }) });
+  const 표 = JSON.parse(진짜표);
+  assert.equal(표.tool, 'tools/수요스캔/뜨는원본.js');
+  assert.equal(path.resolve(표.dir), path.resolve(진짜폴더));
+  assert.equal(표.pid, process.pid);
+
+  const 세시간전 = new Date(Date.now() - 3 * 3600e3);
+  const 만들기 = (이름, 표글) => { const d = path.join(뿌리, 이름); fs.mkdirSync(d); fs.writeFileSync(path.join(d, '중요.txt'), '지우면 안 됨'); fs.writeFileSync(path.join(d, 뜨는.주인표), 표글); fs.utimesSync(d, 세시간전, 세시간전); return d; };
+  const 원래자리 = path.join(뿌리, 'synk-viral-fp-orig01');
+  const 복사본 = 만들기('synk-viral-fp-backup-2026', JSON.stringify({ tool: 'tools/수요스캔/뜨는원본.js', dir: 원래자리, pid: 1 }));
+  const 옛글표 = 만들기('synk-viral-fp-oldtext', 'tools/수요스캔/뜨는원본.js pid 1\n');
+  const 남의도구 = 만들기('synk-viral-fp-other', JSON.stringify({ tool: 'tools/다른도구.js', dir: path.join(뿌리, 'synk-viral-fp-other'), pid: 1 }));
+  const 진짜고아 = path.join(뿌리, 'synk-viral-fp-real01');
+  만들기('synk-viral-fp-real01', JSON.stringify({ tool: 'tools/수요스캔/뜨는원본.js', dir: 진짜고아, pid: 1 }));
+
+  assert.equal(뜨는.고아치우기(뿌리), 1);
+  for (const d of [복사본, 옛글표, 남의도구]) assert.equal(fs.readFileSync(path.join(d, '중요.txt'), 'utf8'), '지우면 안 됨', d);
+  assert.equal(fs.existsSync(진짜고아), false, '표의 자리가 지금 폴더와 같은 진짜 고아만 지운다');
+});

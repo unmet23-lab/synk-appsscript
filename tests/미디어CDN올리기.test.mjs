@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   normalizePrefix,
   objectNameFor,
@@ -307,4 +308,70 @@ test('--동기화원본버킷: 목록 · rewrite가 대상 프로젝트로 청�
 
   const badMd5 = recorder((url, init) => (!init.method ? json(404, {}) : json(200, { done: true, resource: { md5Hash: 'OTHER' } })));
   await assert.rejects(syncOne('tok', a, { project: NEW_PROJECT, bucket: NEW_BUCKET, fetchImpl: badMd5 }), /md5 불일치/);
+});
+
+test('scanMediaFiles는 3D(.glb) · ONNX(.onnx)만 추가 허용하고 모든 .gz · .pdf · 비밀 파일은 원천 차단한다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-cdn-ext-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'internal'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'vosk-model-small-ko-0.22.tar.gz'), Buffer.alloc(1024, 1));
+  fs.writeFileSync(path.join(dir, 'internal', 'vosk-model-small-ko-0.22.tar.gz'), Buffer.alloc(1024, 1));
+  fs.writeFileSync(path.join(dir, 'scene.glb'), Buffer.alloc(1024, 2));
+  fs.writeFileSync(path.join(dir, 'enc.onnx'), Buffer.alloc(1024, 3));
+  fs.writeFileSync(path.join(dir, 'measurements-20261202.json.gz'), Buffer.alloc(1024, 4));
+  fs.writeFileSync(path.join(dir, 'backup.sql.gz'), Buffer.alloc(1024, 5));
+  fs.writeFileSync(path.join(dir, 'internal-guide.pdf'), Buffer.alloc(1024, 6));
+  fs.writeFileSync(path.join(dir, 'key.pem'), Buffer.alloc(1024, 7));
+
+  const items = scanMediaFiles(dir, { minBytes: 0, prefix: 'site/v1/models', bucket: NEW_BUCKET, domain: CDN });
+  assert.deepEqual(items.map((x) => [x.rel, x.contentType]), [
+    ['enc.onnx', 'application/octet-stream'],
+    ['scene.glb', 'model/gltf-binary'],
+  ]);
+  for (const it of items) assert.ok(it.cdnUrl.startsWith(`${CDN}/site/v1/models/`));
+});
+
+test('정본 매니페스트(docs/_ops/cdn-media-manifest.json)와 소스 내 CDN URL 및 WORLD 노래 호스트 분기가 일치한다', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs', '_ops', 'cdn-media-manifest.json'), 'utf8'));
+  const validCdnUrls = new Set(Object.values(manifest.liveMedia).map((v) => v.cdnUrl));
+  const sources = [
+    'docs/디자인/synk.im_줄이기_20261125/광고_20261127/광고.js',
+    'docs/디자인/synk.im_줄이기_20261125/광고_20261127/본문_ko.html',
+    'docs/디자인/synk.im_줄이기_20261125/광고_20261127/본문_en.html',
+    'experiences/path-vr/interview/voice.mjs',
+    'experiences/drama/pilot/pilot.mjs',
+    'experiences/synk-world-app/app-shell.mjs',
+    'experiences/synk-world-home/app.mjs',
+  ];
+  let matchedCount = 0;
+  for (const rel of sources) {
+    const text = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+    const urls = text.match(/https:\/\/cdn\.synk\.im\/site\/v1\/[^\s'"`<>]+/g) || [];
+    assert.ok(urls.length > 0, `${rel}에 CDN URL이 없다`);
+    for (const u of urls) {
+      assert.ok(validCdnUrls.has(u), `${rel}의 CDN URL이 정본 매니페스트에 없다: ${u}`);
+      matchedCount += 1;
+    }
+  }
+  assert.ok(matchedCount >= 20, `예상보다 적은 CDN 참조(${matchedCount})`);
+
+  // CA1 회귀: synk-world-app/app-shell.mjs와 synk-world-home/app.mjs의 songVideoSrc 분기 검증
+  const worldSongs = ['vowel-dance', 'geu-a-ga', 'batchim'];
+  for (const rel of ['experiences/synk-world-app/app-shell.mjs', 'experiences/synk-world-home/app.mjs']) {
+    const src = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+    const fnMatch = src.match(/const SONG_VIDEO_CDN=Object\.freeze\([^;]+\);\r?\nfunction songVideoSrc\([^\n]+\n/);
+    assert.ok(fnMatch, `${rel}에 songVideoSrc 정의가 없다`);
+    const makeFn = new Function('location', 'worldUrl', `${fnMatch[0]} return songVideoSrc;`);
+    const pubFn = makeFn({ hostname: 'synk.im' }, (p) => `/world/${p}`);
+    const wwwFn = makeFn({ hostname: 'www.synk.im' }, (p) => `/world/${p}`);
+    const localFn = makeFn({ hostname: '127.0.0.1' }, (p) => `/world/${p}`);
+    for (const id of worldSongs) {
+      const expected = manifest.liveMedia[`world/assets/videos/${id}.mp4`].cdnUrl;
+      assert.equal(pubFn(id), expected, `${rel} synk.im ${id}`);
+      assert.equal(wwwFn(id), expected, `${rel} www.synk.im ${id}`);
+      assert.ok(!localFn(id).startsWith('https://cdn.synk.im/'), `${rel} localhost ${id} must stay local`);
+      assert.ok(localFn(id).endsWith(`assets/videos/${id}.mp4`), `${rel} localhost ${id}`);
+    }
+  }
 });

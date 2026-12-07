@@ -6,8 +6,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { Store, now, today, token, hash, publicUser, passwordMatches, passwordHashAsync } from './store.mjs';
-import {createJsonCompressor} from './json-compression.mjs';
+import {createJsonCompressor,acceptsGzip} from './json-compression.mjs';
 import { createClientAddress, createAttemptLimiter, reserveAttempts, createConcurrencyGuard, publicRequestError } from './request-security.mjs';
 import { normalizeChannelUrl, collectChannel, PLATFORM_CAPABILITIES } from './collectors.mjs';
 import { analyze, companyOverview, analyticsCsv, shiftDate, dateRange, METRICS, metricPoint, compareMetric, metricIndex } from '../analytics.mjs';
@@ -167,6 +168,10 @@ const createCollectedRoutes=collectedModules?.[1].createCollectedRoutes;
 const workflowBoardModules=await loadOptionalFeature('workflowBoardModules',[{file:'./workflow-board.mjs',exports:['createWorkflowBoardService']},{file:'./workflow-board-routes.mjs',exports:['createWorkflowBoardRoutes']},{file:'./public/workflow-board.js',kind:'asset'},{file:'./public/workflow-board.css',kind:'asset'}]);
 const createWorkflowBoardService=workflowBoardModules?.[0].createWorkflowBoardService;
 const createWorkflowBoardRoutes=workflowBoardModules?.[1].createWorkflowBoardRoutes;
+// 운영 승인함(2026-12-07): PC가 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인 대기를 올리고 관리자가 워크스페이스에서 결정한다. 화면은 public/ops-approvals.js, ops-approvals.css.
+const opsApprovalModules=await loadOptionalFeature('opsApprovalModules',[{file:'./ops-approvals.mjs',exports:['createOpsApprovalsService']},{file:'./ops-approval-routes.mjs',exports:['createOpsApprovalRoutes']},{file:'./public/ops-approvals.js',kind:'asset'},{file:'./public/ops-approvals.css',kind:'asset'}]);
+const createOpsApprovalsService=opsApprovalModules?.[0].createOpsApprovalsService;
+const createOpsApprovalRoutes=opsApprovalModules?.[1].createOpsApprovalRoutes;
 // 시스템 건강(2026-12-02, RSI-HEALTH.md): PC 자기 개선 동기화 도구가 계기판 판을 올리고 관리자가 재설계 제안을 고른다. 화면은 public/rsi-health.js와 rsi-health.css.
 const rsiHealthModules=await loadOptionalFeature('rsiHealthModules',[{file:'./rsi-health.mjs',exports:['createRsiHealthService']},{file:'./rsi-health-routes.mjs',exports:['createRsiHealthRoutes']},{file:'./public/rsi-health.js',kind:'asset'},{file:'./public/rsi-health.css',kind:'asset'}]);
 const createRsiHealthService=rsiHealthModules?.[0].createRsiHealthService;
@@ -273,6 +278,7 @@ export function createCompanyApp(options={}) {
   messenger=createMessenger({dataDir:messengerDataDir,staticResponderFactory:createStaticResponder,publicFile:file=>staticSet.file(file),driveStorage:options.messengerDriveStorage,voice:options.messengerVoice,basePath:'/messenger',platformUrl,backgroundJobsEnabled,workNotificationsEnabled,integration:{
     origin,identityLinks:options.messengerIdentityLinks??integrationConfig.identityLinks??[],
     directoryRevision:documentChanges.directoryRevision,
+    withReadScope:fn=>store.readScope(fn),
     listUsers:()=>store.all('users'),listTeams:()=>store.all('teams'),workspaceName:()=>store.get('settings','company')?.companyName||'SYNK',
     notifications:{
       list:companyUserId=>{const user=store.get('users',companyUserId);return [...(hasWorkspaceFeature(user,'clients')?clientNotifications?.list(user).notifications||[]:[]),...(hasWorkspaceFeature(user,'production')?automationNotifications?.list(user).notifications||[]:[]),...(hasWorkspaceFeature(user,'social')?socialMarketing?.notifications(user,socialPublishing.summary(user))||[]:[]),...(user?.active&&ownerAlerts?ownerAlerts.list(user).notifications:[]),...(pathCases?pathCases.notifications(user):[])];},
@@ -572,13 +578,29 @@ export function createCompanyApp(options={}) {
   const staffStories=staffStoryModules?createStaffStories({store,origin,clock,pages:!!staffStoryScreens}):null;
   const staffStoryRoutes=staffStories?createStaffStoryRoutes({service:staffStories,body,send,session,origin,clientAddress,isStopped:()=>stopRequested}):null;
   // 공유한 게시물(11-16, TIP-SHARES.md): 관리자 화면과 PC 팁 장부 동기 도구가 쓰는 줄 묶음 · 단추 요청.
-  const tipShareRoutes=tipShareModules?createTipShareRoutes({service:createTipSharesService({store,clock}),body,send,session,origin,isStopped:()=>stopRequested}):null;
+  const tipShareService=tipShareModules?createTipSharesService({store,clock}):null;
+  const tipShareRoutes=tipShareService?createTipShareRoutes({service:tipShareService,body,send,session,origin,isStopped:()=>stopRequested}):null;
   // 수집 서버 토큰 설정은 이 앱이 실제로 연 저장소 폴더(store.directory)의 collected-push.json에서 읽는다. 판에 실린 토큰 해시는 운영 컨테이너 표시 둘
   // (Dockerfile과 deploy/compose.yaml의 NODE_ENV=production · SYNK_COMPANY_DATA=/data)이 모두 있고 그 저장소가 /data일 때만 쓴다(collected.mjs의 collectedPushPlace).
   // 로컬 실행기(launch.mjs)와 dataDir을 따로 준 앱은 꺼진 채로 남는다(GPT collect-server-backend GB2 · b GB1).
-  const collectedRoutes=collectedModules?createCollectedRoutes({service:createCollectedService({store,clock,push:options.collectedPush??{env:process.env,dataDir:store.directory,log:line=>console.error(line)}}),body,send,session,origin,isStopped:()=>stopRequested}):null;
-  const workflowBoardRoutes=workflowBoardModules?createWorkflowBoardRoutes({service:createWorkflowBoardService({store,clock}),body,send,session,origin,isStopped:()=>stopRequested}):null;
-  const rsiHealthRoutes=rsiHealthModules?createRsiHealthRoutes({service:createRsiHealthService({store,clock}),body,send,session,origin,isStopped:()=>stopRequested}):null;
+  const collectedService=collectedModules?createCollectedService({store,clock,push:options.collectedPush??{env:process.env,dataDir:store.directory,log:line=>console.error(line)}}):null;
+  const collectedRoutes=collectedService?createCollectedRoutes({service:collectedService,body,send,session,origin,isStopped:()=>stopRequested}):null;
+  const workflowBoardService=workflowBoardModules?createWorkflowBoardService({store,clock}):null;
+  const workflowBoardRoutes=workflowBoardService?createWorkflowBoardRoutes({service:workflowBoardService,body,send,session,origin,isStopped:()=>stopRequested}):null;
+  const opsApprovalsService=opsApprovalModules?createOpsApprovalsService({store,clock}):null;
+  const opsApprovalRoutes=opsApprovalsService?createOpsApprovalRoutes({service:opsApprovalsService,body,send,session,origin,isStopped:()=>stopRequested}):null;
+  const rsiHealthService=rsiHealthModules?createRsiHealthService({store,clock}):null;
+  const rsiHealthRoutes=rsiHealthService?createRsiHealthRoutes({service:rsiHealthService,body,send,session,origin,isStopped:()=>stopRequested}):null;
+  function adminBadgesFor(user){
+    const out={};
+    const read=(key,service)=>{if(!service||typeof service.badgeCount!=='function')return;try{out[key]=service.badgeCount(user);}catch(error){console.error('[workspace-summary] adminBadges',key,error?.message||error);}};
+    read('opsApprovals',opsApprovalsService);
+    read('tips',tipShareService);
+    read('collected',collectedService);
+    read('workflowBoard',workflowBoardService);
+    read('rsiHealth',rsiHealthService);
+    return out;
+  }
   const pulseMarketingRoutes=pulseMarketing?createPulseMarketingRoutes({service:pulseMarketing,body,send,session,origin,audit,isStopped:()=>stopRequested}):null;
   // 명단 그림(조각 ③): 작업실 파일 자리(studio-media)에 두고 같은 내주기(serveStudioMedia — 버킷에서 받아 놓기 · nosniff · sandbox)를 쓴다.
   const pulsePeopleRoutes=createPulsePeopleRoutes({service:pulsePeople,body,send,session,origin,audit,isStopped:()=>stopRequested,media:{receive:req=>receivePeopleImage(req,store.directory),commit:upload=>commitPeopleImage(upload,store.directory),discard:upload=>discardPeopleImage(upload,store.directory),remove:name=>removePeopleImageFile(store.directory,name),serve:(req,res,doc,authorize)=>serveStudioMedia(req,res,store.directory,doc,authorize)}});
@@ -1148,7 +1170,7 @@ export function createCompanyApp(options={}) {
       for(const s of legacy.channelSnapshots){const channelId=mappings.get(s.channelId);if(!channelId)continue;const id=`${channelId}:${s.date}`;store.put('channelSnapshots',id,{...s,id,channelId,source:'manual-import'});}
       audit(user,'import-legacy',`${added.length} channels`);return {added:added.length,skipped};});
   }
-  const respondStatic=createStaticResponder();
+  const respondStatic=createStaticResponder({maxEntries:384,maxDigestEntries:512,maxBytes:32*1024*1024});
   // Only assets directly named by the public workspace entry may be immutable.
   // A new static set may name new ones, so the list follows the entry being served.
   let versionedEntry=null,versionedCompanyAssets=new Set();
@@ -1159,7 +1181,41 @@ export function createCompanyApp(options={}) {
   }
   companyVersionedAssets();
   function responseHeaders(type){return{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https: blob:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"};}
-  function writeResponse(res,status,body,type='application/json; charset=utf-8'){res.writeHead(status,responseHeaders(type));res.end(type.startsWith('application/json')?JSON.stringify(body):body);}
+  function withVaryAcceptEncoding(headers,res){
+    const existing=res.getHeader?.('vary');
+    if(!existing)return {...headers,'Vary':'Accept-Encoding'};
+    const list=String(existing).split(',').map(v=>v.trim().toLowerCase());
+    return list.includes('accept-encoding')?headers:{...headers,'Vary':`${existing}, Accept-Encoding`};
+  }
+  let dataResponseSeq=0;
+  const dataVersionPath=rawUrl=>{
+    const p=String(rawUrl||'').split('?')[0];
+    return p==='/api/workspace-summary'||p==='/api/ops-approvals'||p.startsWith('/api/ops-approvals/')||p==='/api/tip-shares'||p.startsWith('/api/tip-shares/')||p==='/api/collected'||p.startsWith('/api/collected/')||p==='/api/workflow-board'||p.startsWith('/api/workflow-board/')||p==='/api/rsi-health'||p.startsWith('/api/rsi-health/');
+  };
+  function writeResponse(res,status,body,type='application/json; charset=utf-8'){
+    const headers=responseHeaders(type);
+    if(status===204||status===304){res.writeHead(status,headers);res.end();return;}
+    if(!type.startsWith('application/json')){res.writeHead(status,headers);res.end(res.req?.method==='HEAD'?undefined:body);return;}
+    const versionHeader=status>=200&&status<300&&typeof store.dataVersion==='function'&&dataVersionPath(res.req?.url)?{'X-SYNK-Data-Version':`${store.dataVersion()}:${++dataResponseSeq}`}:{};
+    const jsonHeaders={...headers,...versionHeader};
+    const raw=Buffer.from(JSON.stringify(body));
+    if(raw.length>=1024){
+      const outHeaders=withVaryAcceptEncoding(jsonHeaders,res);
+      if(acceptsGzip(res.req?.headers?.['accept-encoding'])){
+        const zipped=gzipSync(raw,{level:1});
+        if(zipped.length<raw.length){
+          res.writeHead(status,{...outHeaders,'Content-Encoding':'gzip','Content-Length':String(zipped.length)});
+          res.end(res.req?.method==='HEAD'?undefined:zipped);
+          return;
+        }
+      }
+      res.writeHead(status,{...outHeaders,'Content-Length':String(raw.length)});
+      res.end(res.req?.method==='HEAD'?undefined:raw);
+      return;
+    }
+    res.writeHead(status,{...jsonHeaders,'Content-Length':String(raw.length)});
+    res.end(res.req?.method==='HEAD'?undefined:raw);
+  }
   function send(res,status,body,type='application/json; charset=utf-8'){messenger.disconnectRevoked();writeResponse(res,status,body,type);}
   const encodeResearchJson=createJsonCompressor();
   async function body(req,{maxBytes=768000,maxChars=256000}={}){
@@ -1483,6 +1539,7 @@ export function createCompanyApp(options={}) {
     if(tipShareRoutes&&(path==='/api/tip-shares'||path.startsWith('/api/tip-shares/'))&&await tipShareRoutes(req,res,{url,demoRequest}))return;
     if(collectedRoutes&&(path==='/api/collected'||path.startsWith('/api/collected/'))&&await collectedRoutes(req,res,{url,demoRequest}))return;
     if(workflowBoardRoutes&&(path==='/api/workflow-board'||path.startsWith('/api/workflow-board/'))&&await workflowBoardRoutes(req,res,{url,demoRequest}))return;
+    if(opsApprovalRoutes&&(path==='/api/ops-approvals'||path.startsWith('/api/ops-approvals/'))&&await opsApprovalRoutes(req,res,{url,demoRequest}))return;
     if(rsiHealthRoutes&&(path==='/api/rsi-health'||path.startsWith('/api/rsi-health/'))&&await rsiHealthRoutes(req,res,{url,demoRequest}))return;
     if(staffStoryRoutes&&(path==='/api/my-stories'||path.startsWith('/api/my-stories/'))&&await staffStoryRoutes.staffRoutes(req,res,{url,demoRequest}))return;
     if(pulseMarketingRoutes&&(path==='/api/pulse/results'||path.startsWith('/api/client-projects/')&&/\/marketing(?:\/|$)/.test(path))&&await pulseMarketingRoutes(req,res,{url,demoRequest}))return;
@@ -2354,7 +2411,7 @@ export function createCompanyApp(options={}) {
       if(path==='/api/automation-health'){
         if(demoRequest)throw httpError('자동화 상태는 실제 작업실에서 확인해 주세요.');
         if(url.search)throw httpError('내 자동화 상태만 확인할 수 있습니다.');
-        return send(res,200,readAutomationHealth(user));
+        return send(res,200,store.readScope(()=>readAutomationHealth(user)));
       }
       // 운영판 장부(운영 조각 8-A · 설계 S4): 그 직원이 지금 읽을 수 있는 프로젝트 줄만(readableSources) 세고 합계도 그 줄의 합 — 관리자는 전부, 직원은 자기가 볼 수 있는 건.
       // ?month=YYYY-MM 하나만 받는다. .csv는 같은 장부를 월 CSV로(수식 첫 글자 막음 · UTF-8 BOM).
@@ -2369,16 +2426,16 @@ export function createCompanyApp(options={}) {
       if(path==='/api/weekly-summary'){
         if(demoRequest)throw httpError('주간 정리는 실제 작업실에서 확인해 주세요.');
         if([...url.searchParams.keys()].some(key=>key!=='week')||url.searchParams.getAll('week').length>1)throw httpError('확인할 주만 선택해 주세요.');
-        return send(res,200,readWeeklySummary(user,{week:url.searchParams.has('week')?url.searchParams.get('week'):undefined}));
+        return send(res,200,store.readScope(()=>readWeeklySummary(user,{week:url.searchParams.has('week')?url.searchParams.get('week'):undefined})));
       }
       if(path==='/api/publication-workspace'){
         if(demoRequest)throw httpError('게시 준비와 성과는 실제 작업실에서 확인해 주세요.');
         const originalHash=auth.hash,catalog=await publicationPackages.catalog(user),latest=session(req);if(!latest||latest.hash!==originalHash)throw httpError('로그인 상태를 다시 확인해 주세요.',401);
-        return send(res,200,{studio:studio.workspace(latest.user),packages:publicationPackages.list(latest.user),catalog,performance:postPerformance.list(latest.user),inbox:publicationInbox.state(latest.user),learning:publicationLearning.workspace(latest.user)});
+        return send(res,200,store.readScope(()=>({studio:studio.workspace(latest.user),packages:publicationPackages.list(latest.user),catalog,performance:postPerformance.list(latest.user),inbox:publicationInbox.state(latest.user),learning:publicationLearning.workspace(latest.user)})));
       }
       if(path==='/api/publication-learning'){
         if(demoRequest)throw httpError('성과에서 기획하기는 실제 작업실에서 이용해 주세요.');
-        return send(res,200,publicationLearning.workspace(user));
+        return send(res,200,store.readScope(()=>publicationLearning.workspace(user)));
       }
       if(path==='/api/publication-inbox'){
         if(demoRequest)throw httpError('완성본 자동 가져오기는 실제 작업실에서 확인해 주세요.');
@@ -2395,7 +2452,7 @@ export function createCompanyApp(options={}) {
         const originalHash=auth.hash,authorize=()=>{const latest=session(req);if(stopRequested||!latest||latest.hash!==originalHash||latest.user.id!==user.id)throw httpError('로그인 상태를 다시 확인해 주세요.',401);return latest.user;};
         const result=await postPerformance.lookup(user,{channelId:url.searchParams.get('channelId'),url:url.searchParams.get('url')},{authorize,signal:publicationAbort.signal});authorize();return send(res,200,result);
       }
-      if(path==='/api/post-performance'){if(demoRequest)throw httpError('게시 성과는 실제 작업실에서 확인해 주세요.');return send(res,200,postPerformance.list(user));}
+      if(path==='/api/post-performance'){if(demoRequest)throw httpError('게시 성과는 실제 작업실에서 확인해 주세요.');return send(res,200,store.readScope(()=>postPerformance.list(user)));}
       if(path==='/api/publication-packages'){if(demoRequest)throw httpError('게시 묶음은 실제 작업실에서 확인해 주세요.');return send(res,200,publicationPackages.list(user));}
       const publicationReviewDetail=path.match(/^\/api\/publication-packages\/([^/]+)\/review$/);
       if(publicationReviewDetail){if(demoRequest)throw httpError('게시 전 점검은 실제 작업실에서 확인해 주세요.');return send(res,200,publicationReview.get(user,publicationReviewDetail[1]));}
@@ -2424,7 +2481,7 @@ export function createCompanyApp(options={}) {
       const personaConsentRoute=path.match(/^\/api\/personas\/([a-f0-9-]{36})\/consent$/);
       if(personaConsentRoute)return send(res,200,pulsePersonas.consentRead(user,personaConsentRoute[1]));
       if(path==='/api/client-workflow')return send(res,200,clientWorkflow.workspace(user));
-      if(path==='/api/publication-workflow'){if(demoRequest)throw httpError('게시 할 일은 실제 작업실에서 확인해 주세요.');return send(res,200,readPublicationWorkday(user));}
+      if(path==='/api/publication-workflow'){if(demoRequest)throw httpError('게시 할 일은 실제 작업실에서 확인해 주세요.');return send(res,200,store.readScope(()=>readPublicationWorkday(user)));}
       if(path==='/api/client-intake'){admin(user);const result=await clientIntake.list(),latest=session(req);if(!latest||latest.hash!==auth.hash)throw httpError('로그인 상태를 다시 확인해 주세요.',401);admin(latest.user);return send(res,200,result);}
       if(path==='/api/brand-quality')return send(res,200,brandQuality.workspace(user));
       if(path==='/api/workroom-practice/state'){
@@ -2446,7 +2503,7 @@ export function createCompanyApp(options={}) {
         if(path==='/api/demo/export.csv'){res.setHeader('Content-Disposition','attachment; filename="synk-demo-growth.csv"');return send(res,200,demo.report(url.searchParams)._csv(),'text/csv; charset=utf-8');}
         throw httpError('데모 요청을 찾을 수 없습니다.',404);
       }
-      if(path==='/api/workspace-summary')return send(res,200,{messenger:store.readScope(()=>messenger.summary(req))});
+      if(path==='/api/workspace-summary')return send(res,200,store.readScope(()=>({messenger:messenger.summary(req),...(!demoRequest&&user.role==='admin'?{adminBadges:adminBadgesFor(user)}:{})})));
       if(path==='/api/crew-profile'){if(url.search)throw httpError('본인의 업무카드만 조회할 수 있습니다.',400);return send(res,200,crewProfiles.own(user));}
       if(path==='/api/crew-work/roster'){if(url.search)throw httpError('조회할 조직 범위는 현재 계정 권한으로 정해집니다.',400);return send(res,200,crewProfiles.roster(user));}
       if(path==='/api/workroom-guide')return send(res,200,workroomGuide(clock()));
@@ -2538,6 +2595,7 @@ export function createCompanyApp(options={}) {
     if(tipShareRoutes)Object.assign(files,{'/tip-shares.js':['public/tip-shares.js','text/javascript; charset=utf-8'],'/tip-shares.css':['public/tip-shares.css','text/css; charset=utf-8']});
     if(collectedRoutes)Object.assign(files,{'/collected.js':['public/collected.js','text/javascript; charset=utf-8'],'/collected.css':['public/collected.css','text/css; charset=utf-8']});
     if(workflowBoardRoutes)Object.assign(files,{'/workflow-board.js':['public/workflow-board.js','text/javascript; charset=utf-8'],'/workflow-board.css':['public/workflow-board.css','text/css; charset=utf-8']});
+    if(opsApprovalRoutes)Object.assign(files,{'/ops-approvals.js':['public/ops-approvals.js','text/javascript; charset=utf-8'],'/ops-approvals.css':['public/ops-approvals.css','text/css; charset=utf-8']});
     if(rsiHealthRoutes)Object.assign(files,{'/rsi-health.js':['public/rsi-health.js','text/javascript; charset=utf-8'],'/rsi-health.css':['public/rsi-health.css','text/css; charset=utf-8']});
     Object.assign(files,{'/admin-workspace.js':['public/admin-workspace.js','text/javascript; charset=utf-8'],'/admin-workspace.css':['public/admin-workspace.css','text/css; charset=utf-8'],'/admin-grants.js':['public/admin-grants.js','text/javascript; charset=utf-8'],'/admin-grants.css':['public/admin-grants.css','text/css; charset=utf-8'],'/admin-community.js':['public/admin-community.js','text/javascript; charset=utf-8'],'/admin-community.css':['public/admin-community.css','text/css; charset=utf-8']});
     Object.assign(files,{'/workspace.js':['public/workspace.js','text/javascript; charset=utf-8'],'/workspace.css':['public/workspace.css','text/css; charset=utf-8'],'/signal.css':['public/signal.css','text/css; charset=utf-8'],'/member-organization.js':['public/member-organization.js','text/javascript; charset=utf-8'],'/member-organization.css':['public/member-organization.css','text/css; charset=utf-8'],'/team-overview.js':['public/team-overview.js','text/javascript; charset=utf-8']});

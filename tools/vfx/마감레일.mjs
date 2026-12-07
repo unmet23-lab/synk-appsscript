@@ -1,0 +1,630 @@
+#!/usr/bin/env node
+// 마감 레일 — 고단가 PULSE 수주의 표준 마감을 한 번에 돌린다.
+//
+//   node tools/vfx/마감레일.mjs <vfx_계획.json> --밖 <출력폴더> [--패스 <블렌더_출력폴더>] [--원판 <영상|패스폴더>]
+//                              [--건너뛰기-AE] [--프로필 delivery|review] [--json]
+//
+// 흐름: 블렌더 멀티패스 → 에펙_조립.mjs(AfterFX -noui · aerender ProRes 마스터) → ffmpeg H.264 납품 MP4
+//       → 원판 대 마감 A/B 비교 시트 → SHA-256 납품 매니페스트와 C드라이브 Adobe 임시 캐시 점검
+//
+// 쓰는 프로그램은 AfterFX.exe -noui · aerender · ffmpeg · ffprobe뿐이다(GUI 앱을 무인으로 띄우지 않는다).
+// 매니페스트에는 개인 절대 경로를 적지 않고 파일 이름과 논리 라벨만 적는다.
+// --패스를 주지 않으면 계획의 passDir(계획 파일 기준) 또는 계획 폴더의 pass 폴더를 쓴다.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadContext, readJson, assemble, VfxError } from './에펙_조립.mjs';
+
+export const MANIFEST_NAME = '납품_매니페스트.json';
+export const AB_SHEET_NAME = '마감_AB비교.jpg';
+export const MANIFEST_SCHEMA = 'synk-pulse-finish-manifest/v1';
+export const FRAMEIO_CHECKLIST = [
+  'H.264 yuv420p faststart 인코딩 확인',
+  '원판 대비 마감 A/B 비교 시트 육안 확인',
+  '브랜드 벡터 로고(.svg/.ai) 선명도 확인',
+  'SHA-256 해시 봉인 완료',
+  'C드라이브 Adobe 임시 캐시 0GB 수준 확인',
+];
+export const PROFILES = {
+  delivery: { crf: 18, preset: 'medium', maxrate: '20M', bufsize: '40M' },
+  review: { crf: 21, preset: 'veryfast', maxrate: '10M', bufsize: '20M' },
+};
+export const LABEL_FONT_CANDIDATES = [
+  'C:/Windows/Fonts/arial.ttf',
+  '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+  '/usr/share/fonts/dejavu/DejaVuSans.ttf',
+  '/usr/share/fonts/TTF/DejaVuSans.ttf',
+];
+
+const ffmpegBin = () => process.env.SYNK_FFMPEG_EXE || 'ffmpeg';
+const ffprobeBin = () => process.env.SYNK_FFPROBE_EXE || 'ffprobe';
+const secSince = (t0) => Math.round((Date.now() - t0) / 100) / 10;
+const round3 = (x) => Math.round(x * 1000) / 1000;
+
+export function sha256File(file) {
+  const h = crypto.createHash('sha256');
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.allocUnsafe(1 << 20);
+    let n;
+    while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) h.update(buf.subarray(0, n));
+  } finally { fs.closeSync(fd); }
+  return h.digest('hex');
+}
+
+const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
+
+/** rename. Windows에서 백신 · 탐색기 · 미리보기가 잠깐 쥐고 있으면 EPERM/EBUSY가 나므로 짧게 다섯 번까지 다시 해 본다. */
+export function renameWithRetry(src, dst, { tries = 5, baseMs = 40, renameImpl = fs.renameSync } = {}) {
+  for (let i = 0; ; i++) {
+    try { return renameImpl(src, dst); }
+    catch (e) {
+      if (!(e && (e.code === 'EPERM' || e.code === 'EBUSY' || e.code === 'EACCES')) || i >= tries - 1) throw e;
+      sleepSync(baseMs * (i + 1));
+    }
+  }
+}
+
+/** JSON을 임시 파일에 쓰고 rename으로 바꿔 끼운다. */
+export function writeJsonAtomic(file, value) {
+  const tmp = `${file}.tmp-${process.pid}`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(value, null, 1) + '\n', 'utf8');
+    renameWithRetry(tmp, file);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
+/**
+ * 여러 결과 파일을 한 묶음으로 바꿔 끼운다(pairs: [{ src, dst }]).
+ * 각 dst가 이미 있으면 dst.bak-<pid>로 비켜 두고 src를 dst로 옮긴다. 도중에 실패하면 이미 옮긴 dst를 치우고
+ * 모든 .bak-<pid>를 원래 자리로 되돌린 뒤 예외를 다시 던진다(매니페스트와 파일 해시가 어긋나지 않는다). 다 되면 .bak-<pid>를 지운다.
+ * renameImpl은 시험에서 실패를 주입할 때만 바꾼다. 되돌리기는 언제나 실제 fs.renameSync로 한다.
+ */
+const COMMIT_LOCK = '.synk-commit.lock';
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
+
+function withDirLock(dir, fn, { timeoutMs = 15000 } = {}) {
+  const lockPath = path.join(dir, COMMIT_LOCK);
+  const deadline = Date.now() + timeoutMs;
+  let fd = null;
+  while (fd === null) {
+    try {
+      fd = fs.openSync(lockPath, 'wx');
+      fs.writeSync(fd, `${process.pid}\n`);
+      fs.closeSync(fd);
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      let stale = false;
+      try {
+        const st = fs.statSync(lockPath);
+        const raw = fs.readFileSync(lockPath, 'utf8').trim();
+        const pid = Number(raw);
+        stale = (Number.isInteger(pid) && pid > 0 && pid !== process.pid && !pidAlive(pid)) || (Date.now() - st.mtimeMs > 30000);
+      } catch { stale = false; }
+      if (stale) {
+        const trash = `${lockPath}.stale-${process.pid}-${Date.now()}`;
+        try { fs.renameSync(lockPath, trash); fs.rmSync(trash, { force: true }); } catch {}
+        continue;
+      }
+      if (Date.now() >= deadline) throw new VfxError(`출력 폴더 잠금 대기 시간 초과: ${path.basename(dir)}`, 1);
+      sleepSync(25);
+    }
+  }
+  try { return fn(); } finally { try { fs.rmSync(lockPath, { force: true }); } catch {} }
+}
+
+export function commitAtomicGroup(pairs, { renameImpl = fs.renameSync, pid = process.pid, lockDir = null } = {}) {
+  if (!pairs.length) return 0;
+  const dir = lockDir || path.dirname(path.resolve(pairs[0].dst));
+  return withDirLock(dir, () => {
+    const backups = [];
+    const moved = [];
+    try {
+      for (const { src, dst } of pairs) {
+        if (fs.existsSync(dst)) {
+          const bak = `${dst}.bak-${pid}`;
+          fs.rmSync(bak, { force: true });
+          renameWithRetry(dst, bak, { renameImpl });
+          backups.push({ dst, bak });
+        }
+        renameWithRetry(src, dst, { renameImpl });
+        moved.push(dst);
+      }
+    } catch (e) {
+      const rbErrors = [];
+      for (const dst of moved.reverse()) { try { fs.rmSync(dst, { force: true }); } catch (re) { rbErrors.push(`치우기 실패(${path.basename(dst)}): ${re.message}`); } }
+      for (const { dst, bak } of backups.reverse()) { try { renameWithRetry(bak, dst); } catch (re) { rbErrors.push(`되돌리기 실패(${path.basename(dst)}): ${re.message}`); } }
+      if (rbErrors.length) throw new VfxError(`파일 교체 실패(${e.message}) 및 롤백 일부 실패: ${rbErrors.join('; ')}`, 1);
+      throw e;
+    }
+    for (const { bak } of backups) { try { fs.rmSync(bak, { force: true }); } catch {} }
+    return moved.length;
+  });
+}
+
+/**
+ * 문자열 속 개인 절대 경로를 가린다. 홈 폴더 · C:\Users\이름 · /home/이름 · /Users/이름은 ~로,
+ * 그 밖의 드라이브 경로(공백 포함 D:\영상 작업\고객A\원본.mov 등)는 통째로 [PATH]로 바꾼다.
+ */
+export function scrubPaths(s) {
+  let out = String(s ?? '');
+  const home = os.homedir();
+  if (home && home.length > 3) {
+    for (const h of new Set([home, home.replace(/\\/g, '/')])) out = out.split(h).join('~');
+  }
+  return out
+    .replace(/[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"']+/gi, '~')
+    .replace(/\/home\/[^/\s"']+/g, '~')
+    .replace(/\/Users\/[^/\s"']+/g, '~')
+    // 공백이 든 중간 폴더(D:\영상 작업\고객A\원본.mov)까지 통째로 가리고, 다른 경로 · ~ · 구분자(·)는 넘지 않는다
+    .replace(/(?<![A-Za-z0-9])[A-Za-z]:\\(?:[^\\/"'<>|\r\n,;·:~]+\\)+[^\\/"'<>|\r\n,;·:~\s]+/g, '[PATH]')
+    .replace(/(?<![A-Za-z0-9])[A-Za-z]:\/(?:[^\\/"'<>|\r\n,;·:~]+\/)+[^\\/"'<>|\r\n,;·:~\s]+/g, '[PATH]')
+    // http:// 같은 URL 체계(앞에 영숫자가 붙은 X:)는 건드리지 않는다
+    .replace(/(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s"'<>|]+/g, '[PATH]');
+}
+
+function run(spawnImpl, cmd, args, opts = {}) {
+  const r = spawnImpl(cmd, args, { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, ...opts });
+  if (r.error) throw new VfxError(`${path.basename(cmd)} 실행 실패: ${r.error.message}`, 1);
+  if (r.status !== 0) {
+    const tail = String(r.stderr || r.stdout || '').trim().split(/\r?\n/).slice(-6).join('\n');
+    throw new VfxError(`${path.basename(cmd)} 종료 코드 ${r.status}\n${scrubPaths(tail)}`, 1);
+  }
+  return r;
+}
+
+// ─────────────────────────────── C드라이브 캐시 점검 ───────────────────────────────
+function defaultAdobeTemp() {
+  return process.platform === 'win32' ? path.join(os.homedir(), 'AppData', 'Local', 'Temp', 'Adobe') : null;
+}
+function defaultMediaCacheDirs() {
+  if (process.platform !== 'win32') return [];
+  const common = path.join(os.homedir(), 'AppData', 'Roaming', 'Adobe', 'Common');
+  return [path.join(common, 'Media Cache Files'), path.join(common, 'Media Cache')];
+}
+const DEFAULT_D_CACHE = 'D:\\AdobeCache\\AE';
+
+function walkSize(dir) {
+  let files = 0, bytes = 0, unreadable = 0;
+  const stack = [dir];
+  while (stack.length) {
+    const d = stack.pop();
+    let entries = [];
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); }
+    catch (e) {
+      // 있는 폴더를 못 읽으면 0바이트로 치지 않고 '읽지 못함'으로 센다(안전하게 실패)
+      if (e && e.code !== 'ENOENT') unreadable++;
+      continue;
+    }
+    for (const e of entries) {
+      const p = path.join(d, e.name);
+      if (e.isSymbolicLink()) continue;
+      if (e.isDirectory()) stack.push(p);
+      else if (e.isFile()) {
+        try { bytes += fs.statSync(p).size; files++; } catch (er) { if (er && er.code !== 'ENOENT') unreadable++; }
+      }
+    }
+  }
+  return { files, bytes, unreadable };
+}
+
+/**
+ * C드라이브 Adobe 캐시(기본: Windows LocalTemp/Adobe와 Roaming/Adobe/Common의 Media Cache 두 곳)가 커졌는지 본다.
+ * tempDir을 직접 주면 그 폴더와 mediaCacheDirs(주면)만 본다(시험 격리). 결과에는 개인 경로 없이 논리 라벨만 담는다.
+ */
+export function checkAdobeCacheGuard({ tempDir, cacheDir, mediaCacheDirs, warnMb = 200, walkImpl = walkSize } = {}) {
+  const explicitTemp = tempDir !== undefined;
+  const temp = explicitTemp ? tempDir : defaultAdobeTemp();
+  const media = Array.isArray(mediaCacheDirs) ? mediaCacheDirs : (explicitTemp ? [] : defaultMediaCacheDirs());
+  const cache = cacheDir !== undefined && cacheDir !== null ? cacheDir : (cacheDir === undefined && process.platform === 'win32' ? DEFAULT_D_CACHE : null);
+  let cacheConfigured = false;
+  try { cacheConfigured = !!(cache && fs.existsSync(cache)); } catch {}
+  const report = { tempLabel: 'LocalTemp/Adobe', mediaCacheLabels: media.length ? ['Roaming/Adobe/Common/Media Cache*'] : [], cacheConfigured, tempFileCount: 0, tempBytes: 0, tempMb: 0, unreadableCount: 0, warnMb, status: 'ok', message: '' };
+  // existsSync는 상위 폴더 권한 오류(EACCES/EPERM)도 '없음'으로 돌려주므로 stat 오류 코드를 직접 본다
+  const dirs = [];
+  let unreadable = 0;
+  for (const d of [temp, ...media]) {
+    if (!d) continue;
+    try { fs.statSync(d); } catch (e) {
+      if (e && e.code === 'ENOENT') continue;
+      unreadable++;
+      continue;
+    }
+    dirs.push(d);
+  }
+  if (!dirs.length && !unreadable) {
+    report.message = 'Adobe 임시 · 미디어 캐시 폴더가 없어 C드라이브 캐시가 0입니다.';
+    return report;
+  }
+  let files = 0, bytes = 0;
+  for (const d of dirs) { const r = walkImpl(d); files += r.files; bytes += r.bytes; unreadable += r.unreadable || 0; }
+  report.tempFileCount = files;
+  report.tempBytes = bytes;
+  report.tempMb = Math.round((bytes / (1024 * 1024)) * 10) / 10;
+  report.unreadableCount = unreadable;
+  if (unreadable > 0) {
+    report.status = 'warn';
+    report.message = `Adobe 캐시 폴더 중 ${unreadable}곳을 권한 문제로 읽지 못해 크기를 확인할 수 없습니다(읽은 만큼 ${report.tempMb}MB). 권한을 확인해 주세요.`;
+  } else if (report.tempMb >= warnMb) {
+    report.status = 'warn';
+    report.message = `Adobe 임시 캐시가 ${report.tempMb}MB로 기준 ${warnMb}MB 이상입니다. AE 미디어 캐시를 D: 등 다른 드라이브로 옮기거나 비워 주세요.`;
+  } else {
+    report.message = `Adobe 임시 캐시 ${report.tempMb}MB(파일 ${files}개)로 기준 ${warnMb}MB 아래입니다.`;
+  }
+  return report;
+}
+
+// ─────────────────────────────── ffprobe ───────────────────────────────
+function parseRate(r) {
+  if (!r || typeof r !== 'string') return 0;
+  const [a, b] = r.split('/').map(Number);
+  if (!Number.isFinite(a)) return 0;
+  if (!b) return a;
+  return a / b;
+}
+
+/** ffprobe로 해상도 · 길이 · fps · 코덱 · 오디오 유무 · 바이트를 읽는다. */
+export function probeMedia(filePath, { spawnImpl = spawnSync } = {}) {
+  // 절대 경로로 넘겨야 '-master.mov'처럼 하이픈으로 시작하는 이름이 옵션으로 읽히지 않는다
+  filePath = path.resolve(filePath);
+  const r = run(spawnImpl, ffprobeBin(), ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,duration:format=duration,size', '-of', 'json', filePath]);
+  let j;
+  try { j = JSON.parse(r.stdout); } catch (e) { throw new VfxError(`ffprobe 결과를 읽지 못했습니다(${path.basename(filePath)}): ${e.message}`, 1); }
+  const streams = Array.isArray(j.streams) ? j.streams : [];
+  const v = streams.find((s) => s.codec_type === 'video') || null;
+  const fps = v ? (parseRate(v.avg_frame_rate) || parseRate(v.r_frame_rate)) : 0;
+  let bytes = Number(j.format && j.format.size);
+  if (!Number.isFinite(bytes)) { try { bytes = fs.statSync(filePath).size; } catch { bytes = 0; } }
+  const durationSec = Number(j.format && j.format.duration);
+  const vDur = v ? Number(v.duration) : NaN;
+  const containerDur = Number.isFinite(durationSec) ? durationSec : 0;
+  const videoDurationSec = Number.isFinite(vDur) && vDur > 0 ? (containerDur > 0 ? Math.min(vDur, containerDur) : vDur) : containerDur;
+  return {
+    width: v ? Number(v.width) || 0 : 0,
+    height: v ? Number(v.height) || 0 : 0,
+    durationSec: containerDur,
+    videoDurationSec,
+    fps: round3(fps),
+    videoCodec: v ? v.codec_name || null : null,
+    hasAudio: streams.some((s) => s.codec_type === 'audio'),
+    bytes,
+  };
+}
+
+// ─────────────────────────────── 납품 MP4 ───────────────────────────────
+/** 마스터(ProRes 등)를 H.264 yuv420p faststart 납품 MP4로 인코딩한다. 메타데이터를 지우고 원자적으로 바꿔 끼운다. */
+export function encodeDeliveryMp4(masterPath, outMp4, { profile = 'delivery', spawnImpl = spawnSync } = {}) {
+  const P = PROFILES[profile];
+  if (!P) throw new VfxError(`모르는 프로필: ${profile}(delivery 또는 review)`);
+  if (!fs.existsSync(masterPath)) throw new VfxError(`마스터 파일이 없습니다: ${path.basename(masterPath)}`);
+  const src = probeMedia(masterPath, { spawnImpl });
+  if (!src.videoCodec) throw new VfxError(`마스터에 영상 스트림이 없습니다: ${path.basename(masterPath)}`);
+  outMp4 = path.resolve(outMp4);
+  fs.mkdirSync(path.dirname(outMp4), { recursive: true });
+  const tmp = `${outMp4}.${process.pid}.tmp.mp4`;
+  // 전역 · 스트림 메타데이터와 트랙 handler_name(원본 MOV가 경로나 표식을 담을 수 있다)을 모두 지우고 중립 이름으로 바꾼다
+  const args = ['-hide_banner', '-y', '-nostdin', '-loglevel', 'error', '-i', path.resolve(masterPath),
+    '-map', '0:v:0', ...(src.hasAudio ? ['-map', '0:a:0'] : []),
+    '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1',
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(P.crf), '-preset', P.preset, '-maxrate', P.maxrate, '-bufsize', P.bufsize,
+    ...(src.hasAudio ? ['-c:a', 'aac', '-b:a', '192k'] : ['-an']),
+    '-map_metadata', '-1', '-map_metadata:s:v', '-1', ...(src.hasAudio ? ['-map_metadata:s:a', '-1'] : []),
+    '-metadata:s:v:0', 'handler_name=VideoHandler', ...(src.hasAudio ? ['-metadata:s:a:0', 'handler_name=SoundHandler'] : []),
+    '-map_chapters', '-1', '-movflags', '+faststart', tmp];
+  const t0 = Date.now();
+  try {
+    run(spawnImpl, ffmpegBin(), args);
+    if (!fs.existsSync(tmp) || fs.statSync(tmp).size === 0) throw new VfxError('ffmpeg가 끝났지만 납품 MP4가 비어 있습니다.', 1);
+    renameWithRetry(tmp, outMp4);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+  const encodeSec = secSince(t0);
+  return { outPath: outMp4, bytes: fs.statSync(outMp4).size, sha256: sha256File(outMp4), profile, encodeSec, probe: probeMedia(outMp4, { spawnImpl }) };
+}
+
+// ─────────────────────────────── A/B 비교 시트 ───────────────────────────────
+function ratios(n) { return n <= 1 ? [0] : Array.from({ length: n }, (_, i) => i / (n - 1)); }
+
+function listSequence(dir) {
+  const files = fs.readdirSync(dir).filter((f) => /\.png$/i.test(f)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  if (!files.length) throw new VfxError(`원판 폴더에 PNG가 없습니다: ${path.basename(dir)}`);
+  return files.map((f) => path.join(dir, f));
+}
+
+function grabFrames(spawnImpl, video, n, workDir, prefix) {
+  video = path.resolve(video);
+  const pr = probeMedia(video, { spawnImpl });
+  if (!pr.videoCodec) throw new VfxError(`영상 스트림이 없습니다: ${path.basename(video)}`, 1);
+  const fps = pr.fps > 0 ? pr.fps : 24;
+  // 마지막 칸은 영상 트랙 길이 기준(오디오가 영상보다 길어도 영상 밖을 찍지 않는다) 마지막 프레임 시작 시각에서 뽑는다.
+  const vDur = pr.videoDurationSec > 0 ? pr.videoDurationSec : pr.durationSec;
+  const lastAt = Math.max(0, vDur - 1 / fps);
+  const fallbackAt = Math.max(0, vDur - 1.5 / fps);
+  const grab = (at, out) => {
+    fs.rmSync(out, { force: true });
+    run(spawnImpl, ffmpegBin(), ['-hide_banner', '-y', '-nostdin', '-loglevel', 'error', '-ss', at.toFixed(3), '-i', video, '-frames:v', '1', '-update', '1', out]);
+    return fs.existsSync(out) && fs.statSync(out).size > 0;
+  };
+  const times = [];
+  const frames = ratios(n).map((r, i) => {
+    const out = path.join(workDir, `${prefix}_${i}.png`);
+    let at = r * lastAt;
+    let ok = false;
+    try { ok = grab(at, out); } catch (e) { if (r === 0) throw e; }
+    if (!ok && r > 0 && r * fallbackAt < at) { at = r * fallbackAt; ok = grab(at, out); }
+    if (!ok) throw new VfxError(`프레임을 뽑지 못했습니다: ${path.basename(video)} ${at.toFixed(3)}초`, 1);
+    times.push(round3(at));
+    return out;
+  });
+  return { probe: pr, frames, times };
+}
+
+/**
+ * 원판 위 줄, 마감 MP4 아래 줄로 같은 비율 지점 프레임을 나란히 놓은 JPG를 만든다.
+ * 원판은 영상 파일, beauty PNG 폴더, 또는 검증된 프레임 파일 경로 배열(string[])이다.
+ * 배열을 주면 폴더에 남은 예전 렌더 잔재가 섞이지 않는다.
+ */
+export function buildAbCompareSheet(rawSource, finishedMp4, outJpg, { frameCount = 4, labels = ['RAW BASE', 'PULSE FINISH'], spawnImpl = spawnSync, fontCandidates = LABEL_FONT_CANDIDATES, tileWidth = 480 } = {}) {
+  if (!Number.isInteger(frameCount) || frameCount < 1 || frameCount > 12) throw new VfxError('frameCount는 1~12 정수여야 합니다.');
+  let rawKind, rawList = null, rawPath = null;
+  if (Array.isArray(rawSource)) {
+    if (!rawSource.length) throw new VfxError('원판 프레임 목록이 비어 있습니다.');
+    rawList = rawSource.map((f) => path.resolve(String(f)));
+    const missing = rawList.filter((f) => !fs.existsSync(f));
+    if (missing.length) throw new VfxError(`원판 프레임 ${missing.length}개가 없습니다(첫째: ${path.basename(missing[0])}).`);
+    rawKind = 'sequence';
+  } else {
+    if (!rawSource || !fs.existsSync(rawSource)) throw new VfxError(`원판이 없습니다: ${rawSource ? path.basename(String(rawSource)) : '(지정 안 함)'}`);
+    rawPath = path.resolve(rawSource);
+    rawKind = fs.statSync(rawPath).isDirectory() ? 'sequence' : 'video';
+  }
+  if (!fs.existsSync(finishedMp4)) throw new VfxError(`마감 영상이 없습니다: ${path.basename(finishedMp4)}`);
+  outJpg = path.resolve(outJpg);
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ab-'));
+  const tmp = `${outJpg}.${process.pid}.tmp.jpg`;
+  try {
+    const fin = grabFrames(spawnImpl, finishedMp4, frameCount, workDir, 'fin');
+    let rawFrames;
+    if (rawKind === 'sequence') {
+      const seq = rawList || listSequence(rawPath);
+      // 원본 이름의 %가 image2 패턴으로 읽히지 않도록 작업 폴더에 안전한 이름으로 복사해 넣는다
+      rawFrames = ratios(frameCount).map((r, i) => {
+        const dst = path.join(workDir, `raw_src_${i}.png`);
+        fs.copyFileSync(seq[Math.round(r * (seq.length - 1))], dst);
+        return dst;
+      });
+    } else {
+      rawFrames = grabFrames(spawnImpl, rawPath, frameCount, workDir, 'raw').frames;
+    }
+    const W = tileWidth;
+    const aspect = fin.probe.width > 0 && fin.probe.height > 0 ? fin.probe.height / fin.probe.width : 9 / 16;
+    const H = Math.max(2, Math.round((W * aspect) / 2) * 2);
+    const bannerH = 40, totalW = W * frameCount;
+    const font = (fontCandidates || []).find((f) => { try { return fs.existsSync(f); } catch { return false; } }) || null;
+    if (font) {
+      fs.copyFileSync(font, path.join(workDir, `font${path.extname(font)}`));
+      labels.slice(0, 2).forEach((t, i) => fs.writeFileSync(path.join(workDir, `label_${i}.txt`), String(t), 'utf8'));
+    }
+    const inputs = [];
+    // 모든 입력은 작업 폴더 안의 raw_src_<i>.png · raw_<i>.png · fin_<i>.png라 이름에 %가 없어 image2 패턴으로 오인되지 않는다
+    for (const f of [...rawFrames, ...fin.frames]) inputs.push('-i', path.resolve(f));
+    const f = [];
+    const tile = (idx, label) => f.push(`[${idx}:v]scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=rgb24[${label}]`);
+    for (let i = 0; i < frameCount; i++) tile(i, `r${i}`);
+    for (let i = 0; i < frameCount; i++) tile(frameCount + i, `f${i}`);
+    const row = (p, out) => (frameCount === 1 ? f.push(`[${p}0]null[${out}]`) : f.push(`${Array.from({ length: frameCount }, (_, i) => `[${p}${i}]`).join('')}hstack=inputs=${frameCount}[${out}]`));
+    row('r', 'rowR'); row('f', 'rowF');
+    const banner = (color, i, out) => {
+      let s = `color=c=${color}:s=${totalW}x${bannerH}:d=1,format=rgb24`;
+      if (font) s += `,drawtext=fontfile=font${path.extname(font)}:textfile=label_${i}.txt:fontsize=24:fontcolor=white:x=16:y=(h-text_h)/2`;
+      f.push(`${s}[${out}]`);
+    };
+    banner('0x4a4a4a', 0, 'bR'); banner('0x0047ab', 1, 'bF');
+    f.push('[bR][rowR][bF][rowF]vstack=inputs=4,format=yuvj420p[out]');
+    run(spawnImpl, ffmpegBin(), ['-hide_banner', '-y', '-nostdin', '-loglevel', 'error', ...inputs, '-filter_complex', f.join(';'), '-map', '[out]', '-frames:v', '1', '-q:v', '2', '-update', '1', path.resolve(tmp)], { cwd: workDir });
+    if (!fs.existsSync(tmp) || fs.statSync(tmp).size === 0) throw new VfxError('A/B 비교 시트가 비어 있습니다.', 1);
+    renameWithRetry(tmp, outJpg);
+    return { outPath: outJpg, bytes: fs.statSync(outJpg).size, sha256: sha256File(outJpg), frameCount, rawKind, labeled: !!font, finishedTimesSec: fin.times };
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+// ─────────────────────────────── 매니페스트 ───────────────────────────────
+export function buildDeliveryManifest({ plan, comp, masterPath, delivery, abSheet, aeResult, cacheReport, profile, timings, deliveryFile = null, abSheetFile = null }) {
+  const warnings = (aeResult && Array.isArray(aeResult.warnings) ? aeResult.warnings : []).map(scrubPaths);
+  const t = timings || {};
+  const num = (x) => (Number.isFinite(x) ? x : 0);
+  const assembleSec = num(t.assembleSec), renderSec = num(t.renderSec), encodeSec = num(t.encodeSec), abSheetSec = num(t.abSheetSec);
+  const masterExists = masterPath && fs.existsSync(masterPath);
+  return {
+    schema: MANIFEST_SCHEMA,
+    generatedAt: new Date().toISOString(),
+    profile,
+    title: (plan && plan.title) || (comp && comp.name) ? scrubPaths((plan && plan.title) || comp.name) : null,
+    comp: comp ? { name: scrubPaths(comp.name), width: comp.width, height: comp.height, fps: comp.fps, frameCount: comp.frameCount, duration: comp.duration } : null,
+    files: {
+      master: masterPath ? { file: path.basename(masterPath), bytes: masterExists ? fs.statSync(masterPath).size : 0, sha256: masterExists ? sha256File(masterPath) : null } : null,
+      deliveryMp4: delivery ? { file: deliveryFile || path.basename(delivery.outPath), bytes: delivery.bytes, sha256: delivery.sha256, width: delivery.probe ? delivery.probe.width : 0, height: delivery.probe ? delivery.probe.height : 0, durationSec: delivery.probe ? delivery.probe.durationSec : 0, videoCodec: delivery.probe ? delivery.probe.videoCodec : null } : null,
+      abSheet: abSheet ? { file: abSheetFile || path.basename(abSheet.outPath), bytes: abSheet.bytes, sha256: abSheet.sha256, frameCount: abSheet.frameCount } : null,
+    },
+    ae: {
+      skipped: !aeResult || !!aeResult.skipped,
+      warningsCount: warnings.length,
+      warnings,
+      rsTemplate: (aeResult && aeResult.rsTemplate) || null,
+      omTemplate: (aeResult && aeResult.omTemplate) || null,
+    },
+    cacheGuard: cacheReport || null,
+    timings: { assembleSec, renderSec, encodeSec, abSheetSec, totalSec: num(t.totalSec) || Math.round((assembleSec + renderSec + encodeSec + abSheetSec) * 10) / 10 },
+    frameIoChecklist: [...FRAMEIO_CHECKLIST],
+    readyForReview: !!(delivery && delivery.bytes > 0 && warnings.length === 0 && cacheReport && cacheReport.status === 'ok'),
+  };
+}
+
+// ─────────────────────────────── 레일 ───────────────────────────────
+/** 패스 폴더: 지정값 → 계획의 passDir(계획 기준) → 계획 폴더의 pass. */
+export function resolvePassDir(planPath, passDir) {
+  if (passDir) return path.resolve(passDir);
+  const plan = readJson(path.resolve(planPath), '계획(vfx_계획.json)');
+  const base = path.dirname(path.resolve(planPath));
+  if (plan && typeof plan.passDir === 'string' && plan.passDir) return path.resolve(base, plan.passDir);
+  return path.join(base, 'pass');
+}
+
+export async function runFinishingRail({ planPath, outDir, passDir = null, rawSource = null, skipAe = false, profile = 'delivery', aeBin = null, assembleImpl = assemble, spawnImpl = spawnSync, cacheGuardOpts = {}, renameImpl = fs.renameSync, log = () => {} } = {}) {
+  if (!planPath) throw new VfxError('<vfx_계획.json>이 필요합니다.');
+  if (!outDir) throw new VfxError('--밖 <출력 폴더>가 필요합니다.');
+  if (!PROFILES[profile]) throw new VfxError(`모르는 프로필: ${profile}(delivery 또는 review)`);
+  const tAll = Date.now();
+  const resolvedPass = resolvePassDir(planPath, passDir);
+  const ctx = loadContext({ planPath, passDir: resolvedPass, outDir });
+  fs.mkdirSync(ctx.outDir, { recursive: true });
+  const timings = { assembleSec: 0, renderSec: 0, encodeSec: 0, abSheetSec: 0, totalSec: 0 };
+
+  // --건너뛰기-AE여도 계획 점검 경고(depth/mask 누락 등)는 검토 준비 판정에서 빠지지 않는다
+  let aeResult = { skipped: true, warnings: [...(ctx.warnings || [])], rsTemplate: null, omTemplate: null };
+  const defaultMaster = path.join(ctx.outDir, ctx.output.file);
+  // AE가 기존 마스터를 덮어쓰기 전에 비켜 두고, 레일이 도중에 실패하면 되돌린다(기존 매니페스트 해시와 어긋나지 않게)
+  let masterBackup = null;
+  const restoreMaster = () => {
+    if (!masterBackup) return;
+    try { fs.rmSync(defaultMaster, { force: true }); renameWithRetry(masterBackup, defaultMaster); masterBackup = null; } catch {}
+  };
+
+  const stem = path.basename(ctx.output.file, path.extname(ctx.output.file));
+  const deliveryPath = path.join(ctx.outDir, `${stem}_${profile === 'review' ? '검토' : '납품'}.mp4`);
+  const abPath = path.join(ctx.outDir, AB_SHEET_NAME);
+  const manifestPath = path.join(ctx.outDir, MANIFEST_NAME);
+  // 납품 MP4 · A/B 시트 · 매니페스트를 모두 스테이징에 만든 뒤 마지막에 한꺼번에 바꿔 끼운다.
+  // 도중에 실패하면 스테이징만 지우므로, 이미 있던 납품본과 매니페스트가 서로 어긋나지 않는다.
+  const deliveryStage = path.join(ctx.outDir, `.${path.basename(deliveryPath)}.${process.pid}.stage.mp4`);
+  const abStage = path.join(ctx.outDir, `.${AB_SHEET_NAME}.${process.pid}.stage.jpg`);
+  const manifestTmp = `${manifestPath}.tmp-${process.pid}`;
+  // 이번 실행이 직접 만드는 스테이징 · 임시 경로만 정확히 추적해 지운다.
+  // 출력 폴더를 훑어 이름으로 고르면 cut123.tmp.mov 같은 기존 마스터를 지울 수 있으므로 폴더 나열은 하지 않는다.
+  const ownedTemps = [deliveryStage, abStage, manifestTmp,
+    `${deliveryStage}.${process.pid}.tmp.mp4`, `${abStage}.${process.pid}.tmp.jpg`];
+  const cleanup = () => {
+    // 되돌리지 못한 마스터 백업은 유일한 원본이라 지우지 않는다
+    for (const f of ownedTemps) { if (f === masterBackup) continue; try { fs.rmSync(f, { force: true }); } catch {} }
+  };
+  try {
+    if (!skipAe) {
+      log('AE 조립과 aerender 마스터 렌더를 시작합니다.');
+      if (fs.existsSync(defaultMaster)) {
+        const bak = path.join(ctx.outDir, `.${path.basename(defaultMaster)}.orig-master-${process.pid}`);
+        fs.rmSync(bak, { force: true });
+        renameWithRetry(defaultMaster, bak);
+        masterBackup = bak;
+        ownedTemps.push(bak);
+      }
+      const t0 = Date.now();
+      const rep = await assembleImpl({ planPath: ctx.planPath, passDir: ctx.passDir, outDir: ctx.outDir, run: true, render: true, useQueued: true, aeBin });
+      const ae = rep && rep.ae;
+      if (!ae) throw new VfxError('After Effects가 준비되지 않아 마스터를 만들지 못했습니다(에펙_조립.mjs --점검 확인, 이미 마스터가 있으면 --건너뛰기-AE).', 1);
+      aeResult = { skipped: false, warnings: [...new Set([...(rep.warnings || ctx.warnings || []), ...(ae.warnings || [])])], rsTemplate: ae.rsTemplate || null, omTemplate: ae.omTemplate || null, output: ae.output || null };
+      timings.assembleSec = Number.isFinite(ae.buildSec) ? ae.buildSec : secSince(t0);
+      timings.renderSec = Number.isFinite(ae.renderSec) ? ae.renderSec : 0;
+    }
+
+    const masterPath = [aeResult.output, defaultMaster].find((p) => p && fs.existsSync(p));
+    if (!masterPath) throw new VfxError(`마스터 파일이 없습니다: ${ctx.output.file}(출력 폴더에 두거나 AE 렌더를 먼저 돌려 주세요).`);
+
+    log(`납품 MP4 인코딩(${profile}): ${path.basename(deliveryPath)}`);
+    const delivery = encodeDeliveryMp4(masterPath, deliveryStage, { profile, spawnImpl });
+    timings.encodeSec = delivery.encodeSec;
+
+    // 원판을 따로 안 주면 manifest로 검증한 이번 beauty 프레임 목록만 쓴다(폴더에 남은 예전 렌더 잔재를 섞지 않는다)
+    const raw = rawSource ? path.resolve(rawSource) : ctx.passFiles.beauty.files;
+    const tAb = Date.now();
+    log(`A/B 비교 시트: 원판 ${Array.isArray(raw) ? `beauty ${raw.length}프레임` : path.basename(raw)} 대 ${path.basename(deliveryPath)}`);
+    const abSheet = buildAbCompareSheet(raw, deliveryStage, abStage, { spawnImpl });
+    timings.abSheetSec = secSince(tAb);
+
+    const cacheReport = checkAdobeCacheGuard(cacheGuardOpts);
+    timings.totalSec = secSince(tAll);
+    const manifest = buildDeliveryManifest({ plan: ctx.plan, comp: ctx.comp, masterPath, delivery, abSheet, aeResult, cacheReport, profile, timings, deliveryFile: path.basename(deliveryPath), abSheetFile: AB_SHEET_NAME });
+    fs.writeFileSync(manifestTmp, JSON.stringify(manifest, null, 1) + '\n', 'utf8');
+
+    // 셋을 한 묶음으로 바꿔 끼운다. 중간에 하나라도 실패하면 이미 바꾼 것까지 원래 파일로 되돌린다.
+    commitAtomicGroup([
+      { src: deliveryStage, dst: deliveryPath },
+      { src: abStage, dst: abPath },
+      { src: manifestTmp, dst: manifestPath },
+    ], { renameImpl });
+    if (masterBackup) { try { fs.rmSync(masterBackup, { force: true }); } catch {} masterBackup = null; }
+    delivery.outPath = deliveryPath;
+    abSheet.outPath = abPath;
+    log(`납품 매니페스트: ${MANIFEST_NAME} (검토 준비 ${manifest.readyForReview ? '됨' : '안 됨'})`);
+    return { manifestPath, manifest, masterPath, delivery, abSheet, cacheReport };
+  } catch (e) {
+    restoreMaster();
+    cleanup();
+    throw e;
+  }
+}
+
+// ─────────────────────────────── CLI ───────────────────────────────
+export function parseRailArgs(argv) {
+  const flags = new Set(['--건너뛰기-AE', '--json', '--도움말', '-h', '--help']);
+  const valued = new Set(['--밖', '--원판', '--프로필', '--패스']);
+  const o = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (flags.has(a)) o[a] = true;
+    else if (valued.has(a)) {
+      if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) throw new VfxError(`${a} 뒤에 값이 필요합니다.`);
+      o[a] = argv[++i];
+    } else if (a.startsWith('--')) throw new VfxError(`모르는 옵션: ${a}`);
+    else o._.push(a);
+  }
+  if (o['--프로필'] && !PROFILES[o['--프로필']]) throw new VfxError(`--프로필은 delivery 또는 review입니다: ${o['--프로필']}`);
+  return o;
+}
+
+const HELP = `마감 레일 — AE 마스터 → H.264 납품 MP4 → A/B 비교 시트 → SHA-256 납품 매니페스트
+  node tools/vfx/마감레일.mjs <vfx_계획.json> --밖 <출력폴더> [--패스 <블렌더_출력폴더>] [--원판 <영상|패스폴더>]
+                             [--건너뛰기-AE] [--프로필 delivery|review] [--json]`;
+
+export async function main(argv = process.argv.slice(2)) {
+  let o;
+  try { o = parseRailArgs(argv); } catch (e) { console.error(e.message); return 2; }
+  if (o['--도움말'] || o['-h'] || o['--help'] || argv.length === 0) { console.log(HELP); return 0; }
+  const json = !!o['--json'];
+  try {
+    if (o._.length !== 1) throw new VfxError('계획 파일 <vfx_계획.json> 하나가 필요합니다.');
+    const r = await runFinishingRail({
+      planPath: o._[0], outDir: o['--밖'], passDir: o['--패스'] || null, rawSource: o['--원판'] || null,
+      skipAe: !!o['--건너뛰기-AE'], profile: o['--프로필'] || 'delivery', log: json ? () => {} : console.log,
+    });
+    if (json) console.log(JSON.stringify({ ok: true, manifest: r.manifest }, null, 1));
+    else console.log(`완료: ${path.basename(r.delivery.outPath)} · ${AB_SHEET_NAME} · ${MANIFEST_NAME}`);
+    return 0;
+  } catch (e) {
+    if (e instanceof VfxError) {
+      if (json) console.log(JSON.stringify({ ok: false, exitCode: e.exitCode, problems: e.problems.map(scrubPaths) }, null, 1));
+      else { console.error('멈췄습니다:'); for (const p of e.problems) console.error(`  - ${p}`); }
+      return e.exitCode;
+    }
+    console.error(e && e.stack ? e.stack : String(e));
+    return 1;
+  }
+}
+
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  main().then((code) => { process.exitCode = code; });
+}
+
+export const RAIL_FILE = fileURLToPath(import.meta.url);

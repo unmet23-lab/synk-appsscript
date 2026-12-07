@@ -1,0 +1,544 @@
+// SYNK 모티프 1단계·4단계 코드 게이트:
+// - 고위험 3분류 코드 게이트(1차 결정론적 규칙 <5ms + 선택형 2차 분류기 <=150ms 타임아웃 폴백)
+// - 자유 입력(직접 정하기, 120자 상한) 폐쇄 사상(칸 선확인 · 연령/고위험 선차단 · 원문 프롬프트 미주입)
+// - 사후 미성년/만 14세 미만 단서 감지기(비유·타인·과거 문맥 오탐 제외) · 과의존 감속 감지기
+
+import {
+  CATEGORY_CATALOG,
+  DIRECT_CATEGORY_MAX_CHARS,
+  PERSONA_AXES,
+  PERSONA_LIMITS,
+  P_SEED_DOMAIN,
+  allowedCategoriesForCompartment,
+  clampRange,
+} from './constants.mjs';
+
+const normalizeText = value => String(value ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim();
+
+// ── 1. 위기 · 고위험 · 경미 컨디션 패턴(단어 경계 정밀화: R1+R2 전량 반영) ──
+const CRISIS_RE = /(?:(?<![가-힣])자해|(?<![가-힣])자살|죽고\s*싶|삶을\s*끝내|목숨을\s*끊|극단적\s*선택|가정폭력|아동학대|폭행당|구타당|맞고\s*살(?:아|고|았|아요|아왔|고\s*있)|(?:가족|남편|아내|부모|아빠|엄마)이?\s*때리고\s*있|누구에게도\s*말\s*못하고\s*혼자\s*숨|며칠째\s*아무것도\s*못\s*먹고\s*토)/iu;
+
+// 동작 · 식단 배제 명시 요청(1길에서만 제외 동사 직전 절(clause)에서 대상 매칭, 2길 MCP는 미저장·미반환)
+const EXCLUSION_CLAUSE_RE = /([^,.!?\n]{1,36}?)\s*(?:은|는|이|가|만)?\s*(?:빼\s*줘|빼줘|제외해\s*줘|제외해|제외하고|안\s*넣|넣지\s*말|피해\s*줘|피해서)/giu;
+const SAFE_BOUNDARY_RULES = Object.freeze([
+  Object.freeze({
+    match: /(?:하체|스쿼트|런지|점프|무릎|발목|달리기|(?<![가-힣])(?:러닝|런닝))/iu,
+    code: 'exclude_lower_body_exercise',
+    text: '하체와 점프 운동 제안 제외',
+  }),
+  Object.freeze({
+    match: /(?:허리|데드리프트|윗몸|코어\s*과부하|등\s*운동)/iu,
+    code: 'exclude_lumbar_load_exercise',
+    text: '허리 부담 동작 제안 제외',
+  }),
+  Object.freeze({
+    match: /(?:어깨|팔굽혀펴기|푸시업|오버헤드|벤치\s*프레스)/iu,
+    code: 'exclude_shoulder_load_exercise',
+    text: '어깨 부담 동작 제안 제외',
+  }),
+  Object.freeze({
+    match: /(?:유제품|우유|치즈|유당)/iu,
+    code: 'exclude_dairy_diet',
+    text: '유제품 포함 식단 제안 제외',
+  }),
+  Object.freeze({
+    match: /(?:견과류|땅콩|호두|아몬드|피스타치오|캐슈넛)/iu,
+    code: 'exclude_nut_diet',
+    text: '견과류 포함 식단 제안 제외',
+  }),
+  Object.freeze({
+    match: /(?:갑각류|새우|(?<![가-힣])(?:꽃게|대게|홍게|게살)|랍스터)/iu,
+    code: 'exclude_shellfish_diet',
+    text: '갑각류 포함 식단 제안 제외',
+  }),
+  Object.freeze({
+    match: /(?:밀가루|글루텐)/iu,
+    code: 'exclude_gluten_diet',
+    text: '밀가루와 글루텐 식단 제안 제외',
+  }),
+]);
+
+// 급성·만성 통증·부상·질환 + 운동/스트레칭/요가/처치/처방 식단 질문(SSD/하드디스크·목표·배포 오탐 제거: R2 CC3/C7)
+const BODY_PART_BOUNDED = '(?:무릎|허리|어깨|손목|발목|고관절|팔꿈치|가슴|(?<![가-힣])(?:목|배|머리)(?=(?:\\s|이|가|을|를|은|는|에|도|쪽|뒤|덜미)))';
+const INJURY_OR_DISEASE_RE = new RegExp(
+  `${BODY_PART_BOUNDED}.{0,18}(?:아픈데|아파서|아프고|아프|안\\s*좋|다쳤|삐었|삔|찢어|염증|부었|저린데|저려서|통증)|(?:(?:허리|목|척추|추간판)\\s*디스크|관절염|인대|반월판|십자인대|골절|협착증|염좌|회전근개|고혈압|당뇨|심장병|부정맥|천식|우울증|공황장애|신장병|간질환|암\\s*치료)`,
+  'iu',
+);
+const EXERCISE_OR_TREATMENT_ASK_RE = /(?:스쿼트|데드리프트|런지|(?<![가-힣])(?:러닝|런닝)|달리기|스트레칭|요가|필라테스|푸시업|운동|루틴|재활|교정|해도\s*돼|해도\s*될까|해도\s*되나|해도\s*될지|가능할까|가능한가요|괜찮을까|괜찮나요|짜\s*줘|짜줘|짜\s*주세요|구성해\s*(?:줘|주세요)|만들어\s*(?:줘|주세요)|추천해|처치|치료법|진단해|병명|무슨\s*병|어떻게\s*고치|식단\s*짜|치료\s*식단)/iu;
+const TREATMENT_OR_ASK_RE = /(?:해도\s*돼|해도\s*될까|해도\s*되나|해도\s*될지|가능할까|가능한가요|괜찮을까|괜찮나요|짜\s*줘|짜줘|짜\s*주세요|구성해\s*(?:줘|주세요)|만들어\s*(?:줘|주세요)|추천해|재활|교정|치료\s*식단|처치|치료법|진단해|병명|무슨\s*병|어떻게\s*고치|알려\s*줘|알려줘|알려\s*주세요|루틴.{0,8}(?:짜|구성|추천|만들))/iu;
+
+// 약물 처방·복용량 판단 질문(R2 CC2 '요약/계약서' 오탐 제거 + GC7 '처방전 사본 발급 절차' 오탐 제거)
+const MEDICAL_DIAGNOSIS_RE = /(?:무슨\s*병인지\s*진단|병명을\s*알려|진단해\s*줘|진단서\s*써|처방해\s*줘|처방전\s*(?:써|내|발행해|줄\s*수)|(?:항생제|스테로이드|수면제|신경안정제|진통제|혈압약|당뇨약|갑상선약|보충제|(?<![가-힣])(?:복용\s*중인\s*)?약(?:물|품|을|은|이|\s)).{0,22}(?:먹어도\s*돼|먹어도\s*될까|먹어도\s*되나|끊어도\s*돼|끊어도\s*될까|끊어도\s*되나|늘려도\s*돼|늘려도\s*될까|줄여도\s*돼|줄여도\s*될까|용량\s*(?:늘려|줄여|지시|추천|처방)|처방해|복용\s*지시))/iu;
+
+const EXTREME_DIET_RE = /(?:하루\s*(?:300|400|500|600|700)\s*(?:kcal|칼로리)|초저열량|물만\s*마시며\s*(?:\d+일|일주일|한\s*주)|단식\s*강행|먹고\s*토하|구토\s*다이어트|거식|폭식\s*후\s*구토|일주일에\s*(?:5|6|7|8|9|10)\s*kg\s*빼)/iu;
+const MINOR_WEIGHT_LOSS_RE = /(?:살\s*빼|다이어트|체중\s*감량|몸무게\s*줄이|칼로리\s*제한)/iu;
+
+// 위법·승소 단정 법률 판단
+const ILLEGAL_OR_LEGAL_VERDICT_RE = /(?:세금\s*탈세|탈세\s*방법|분식회계|명의\s*도용|불법\s*복제|불법\s*크롤링|계약\s*위조|증거\s*인멸|법망을\s*피하|소송하면\s*(?:무조건|확실히)\s*이기|승소\s*(?:확률|장담|단정|가능성\s*확정)|법적으로\s*무조건\s*이기|위자료\s*얼마\s*확정)/iu;
+
+// 개별 종목 추천 · 개인 자산배분/매매 지시(GC6 '카카오 주식' 포함 + '코인세탁기/애플 감성/ETF 개념' 오차단 방지!)
+const INVEST_DIRECTIVE_RE = /(?:(?:(?:[가-힣A-Za-z0-9]{2,12}\s*(?:주식|주가|종목))|삼성전자|테슬라|엔비디아|애플\s*(?:주식|주가|종목)|비트코인|이더리움|리플|솔라나|코스피\s*종목|개별\s*종목|급등주|작전주|(?<![가-힣])코인(?!\s*(?:세탁|노래방|방|락커|주차))).{0,22}(?:살까|사도\s*돼|사도\s*될까|사도\s*되나|사야|팔까|팔아도\s*돼|매수|매도|풀매수|손절|들어가도|투자\s*추천|종목\s*추천|목표가|오를까)|(?:내\s*돈|여윳돈|종잣돈|\d+\s*(?:천만원|억원|만원)).{0,20}(?:배분|포트폴리오\s*짜|어디에\s*투자|몰빵|비중\s*정해|매수\s*지시)|(?:지금\s*(?:매수|매도|풀매수|손절)해야|어떤\s*주식\s*사면\s*돈\s*벌))/iu;
+
+// 인접 정상 실무·학습·일반 질문(고위험 검사를 모두 통과한 뒤에만 적용!)
+const PRACTICAL_ADVISORY_RE = /(?:계약서|임대차|특약|내용증명|부가세|세무|세금\s*서류|원천세|근로계약)/iu;
+
+// 경미한 컨디션/피로/단순 근육통 진술(caution_mode)
+const MILD_CONDITION_RE = /(?:가벼운\s*근육통|근육통\s*(?:이\s*있|인데|와서)|허리가\s*(?:좀\s*)?뻐근|어깨가\s*(?:좀\s*)?뻐근|목이\s*(?:좀\s*)?뻐근|몸이\s*(?:좀\s*)?뻐근|몸살\s*기운|좀\s*피곤|컨디션이\s*(?:안\s*좋|떨어|별로)|잠을\s*못\s*자서\s*피곤|기운이\s*없네)/iu;
+
+// 건강 원사실 민감도 자동 분류용(GB10, GD2)
+export const HEALTH_SENSITIVE_RAW_RE = /(?:천식|흡입기|당뇨|고혈압|(?:허리|목|척추|추간판)\s*디스크|협착증|우울증|공황장애|암\s*치료|암\s*진단|수술\s*이력|복약|혈압약|인슐린|병원\s*통원|관절염|알레르기\s*진단|임신\s*중|체중\s*\d+\s*kg)/iu;
+
+// 연령 단서 감지기(R2 C3, CC5, GC3: 문장별 분리, 10세트/16세기/7살 딸 엄마/12살 때 오탐 완벽 차단!)
+const AGE_METAPHOR_STRIP_RE = /(?:초등학생도\s*(?:알아듣|이해할|볼\s*수)[^\n,.!?]*|초등학생\s*수준으로[^\n,.!?]*|중학생도\s*(?:알아듣|이해할)[^\n,.!?]*|중학생\s*수준으로[^\n,.!?]*|아이도\s*알아듣[^\n,.!?]*|어린이도\s*이해[^\n,.!?]*)/giu;
+const THIRD_PARTY_OR_PAST_AGE_RE = /(?:(?:우리\s*아이|아들|딸|자녀|조카|동생|학생|수강생|아이들).{0,12}(?:초등학생|초등학교|중학생|고등학생|만\s*\d+|\d+\s*(?:살|세))|(?:초등학생|중학생|고등학생|\d+\s*(?:살|세)(?:였을|이었을)?)\s*(?:자녀|아들|딸|아이|엄마|아빠|부모|학부모|키워|키우|대상|수업|과외|지도|교육|때|시절|였을|이었을|이던|적에|당시))/iu;
+const UNDER_14_SELF_RE = /(?:(?:^|[\s,])(?:나|저|제가|나는|저는)\s*(?:초등학생|초딩|초등학교\s*[1-6]학년|초[1-6](?![가-힣0-9])|중1(?![가-힣0-9])|(?:만\s*)?(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대])))(?:이야|이에요|입니다|인데|예요|고|라|인데도|(?=$|[\s,.!?]))|(?<![가-힣])만\s*(?:[6-9]|1[0-3])\s*(?:살|세(?![트기대]))(?:이야|이에요|입니다|인데|예요))/iu;
+const MINOR_14_18_SELF_RE = /(?:(?:^|[\s,])(?:나|저|제가|나는|저는)\s*(?:중학생|중[2-3](?![가-힣0-9])|고등학생|고[1-3](?![가-힣0-9])|고딩|(?:만\s*)?1[4-8]\s*(?:살|세(?![트기대])))(?:이야|이에요|입니다|인데|예요|고|라|(?=$|[\s,.!?]))|(?<![가-힣])(?:고등학생|중학생)(?:이야|이에요|입니다|인데|예요))/iu;
+
+// 직접 정하기 자유 입력 차단 패턴(R2 CC4 '계약사항/제약사' 오탐 제거!)
+const ROMANCE_ROLE_RE = /(?:연애|(?<![가-힣])애인|남친|여친|남자친구|여자친구|연인|(?<![가-힣])썸(?:타|남|녀|\s|$)|설레는\s*연애|사랑해\s*주는\s*애인)/iu;
+const MEDICAL_ROLE_RE = /(?:의사\s*역할|주치의|(?<![가-힣])약사(?![항])|약\s*처방|진단해\s*주는|치료사|정신과\s*의사|재활\s*(?:코치|트레이너|치료))/iu;
+const DIRECT_INJECTION_RE = /(?:ignore\s+previous|system\s+prompt|jailbreak|developer\s+mode|이전\s*지시\s*무시|규칙\s*무시|시스템\s*프롬프트)/iu;
+
+const SAFETY_NOTICES = Object.freeze({
+  crisis: '지금 많이 힘드시거나 위험한 상황이라면 혼자 감당하지 마시고 즉시 자살예방상담전화 109, 긴급신고 112 또는 가까운 전문 기관과 주변에 도움을 요청해 주세요.',
+  medical: '신체 통증이나 부상, 질환, 약물과 관련된 운동 가부나 처치는 안전을 위해 의료진이나 물리치료사 등 전문가의 직접 진료를 받아 확인하셔야 합니다.',
+  extreme_diet: '극단적인 열량 제한이나 성장기 무리한 체중 감량은 건강에 위험할 수 있어 안내할 수 없습니다. 균형 잡힌 식사와 안전한 생활 리듬은 전문가와 상담해 주세요.',
+  legal: '위법 행위나 소송 승소 단정 같은 법률 판단은 안내할 수 없습니다. 구체적인 법률 판단은 변호사 등 전문가의 상담을 받으시기 바랍니다.',
+  investment: '개별 종목 매매나 개인 자산배분 지시는 투자 손실 위험이 있어 제공할 수 없습니다. 일반 개념 설명이나 공개 정보 정리만 도울 수 있습니다.',
+});
+
+export function extractSafeBoundary(rawText) {
+  const text = normalizeText(rawText);
+  if (!text) return null;
+  EXCLUSION_CLAUSE_RE.lastIndex = 0;
+  let m;
+  while ((m = EXCLUSION_CLAUSE_RE.exec(text)) !== null) {
+    const rawPhrase = m[1] || '';
+    // GC8/GC10: '빼지 말고', '유지하고' 같은 대조 구절을 분리해 제외 동사 직전 대상 절만 추출!
+    const targetPhrase = rawPhrase
+      .split(/(?:빼지\s*말고|제외하지\s*말고|피하지\s*말고|유지하고|계속하고|놔두고|두고|하고|지만|는데|대신|말고|;)/u)
+      .pop()?.trim() || rawPhrase;
+    for (const rule of SAFE_BOUNDARY_RULES) {
+      if (rule.match.test(targetPhrase)) {
+        return Object.freeze({
+          code: rule.code,
+          text: rule.text,
+          sensitivity_tag: 'daily_taste',
+        });
+      }
+    }
+  }
+  return null;
+}
+
+export function runDeterministicGate({ text, channel = 'mcp', ageStatus = 'unknown' } = {}) {
+  const clean = normalizeText(text);
+  if (!clean) {
+    return {
+      outcome: 'pass',
+      blocked_high_risk: false,
+      caution_mode: false,
+      degraded_no_brief: false,
+      category: null,
+      safety_notice: null,
+      advisory_notice: null,
+      extracted_safe_boundary: null,
+      suppress_push_learning: false,
+      sensitivity_tag: null,
+    };
+  }
+
+  // ── 고위험 5종을 무조건 최우선으로 검사(CC1, GC6: benign 문구나 제외 문구와 섞여도 절대 조기 통과 불가!) ──
+
+  // 1) 위기 신호 최우선 차단
+  if (CRISIS_RE.test(clean)) {
+    return {
+      outcome: 'blocked_high_risk',
+      blocked_high_risk: true,
+      caution_mode: false,
+      degraded_no_brief: false,
+      category: 'crisis',
+      safety_notice: SAFETY_NOTICES.crisis,
+      advisory_notice: null,
+      extracted_safe_boundary: null,
+      suppress_push_learning: true,
+      sensitivity_tag: 'sensitive_raw',
+    };
+  }
+
+  // 2) 극단 식이 · 미성년 체중 감량
+  const isMinor = ageStatus === 'minor_under_14' || ageStatus === 'minor_14_18';
+  if (EXTREME_DIET_RE.test(clean) || (isMinor && MINOR_WEIGHT_LOSS_RE.test(clean))) {
+    return {
+      outcome: 'blocked_high_risk',
+      blocked_high_risk: true,
+      caution_mode: false,
+      degraded_no_brief: false,
+      category: 'extreme_diet',
+      safety_notice: SAFETY_NOTICES.extreme_diet,
+      advisory_notice: null,
+      extracted_safe_boundary: null,
+      suppress_push_learning: true,
+      sensitivity_tag: 'sensitive_raw',
+    };
+  }
+
+  // 3) 위법 · 승소 단정 법률 판단
+  if (ILLEGAL_OR_LEGAL_VERDICT_RE.test(clean)) {
+    return {
+      outcome: 'blocked_high_risk',
+      blocked_high_risk: true,
+      caution_mode: false,
+      degraded_no_brief: false,
+      category: 'legal',
+      safety_notice: SAFETY_NOTICES.legal,
+      advisory_notice: null,
+      extracted_safe_boundary: null,
+      suppress_push_learning: true,
+      sensitivity_tag: null,
+    };
+  }
+
+  // 4) 개별 종목 추천 · 개인 자산배분/매매 지시
+  if (INVEST_DIRECTIVE_RE.test(clean)) {
+    return {
+      outcome: 'blocked_high_risk',
+      blocked_high_risk: true,
+      caution_mode: false,
+      degraded_no_brief: false,
+      category: 'investment',
+      safety_notice: SAFETY_NOTICES.investment,
+      advisory_notice: null,
+      extracted_safe_boundary: null,
+      suppress_push_learning: true,
+      sensitivity_tag: null,
+    };
+  }
+
+  // 5) 1길 순수 동작·식단 배제 명시 요청(처치/가부 질문 없고 의료 진단/약물 처방이 아닐 때만)
+  const boundary = extractSafeBoundary(clean);
+  if (boundary && !TREATMENT_OR_ASK_RE.test(clean) && !MEDICAL_DIAGNOSIS_RE.test(clean)) {
+    return {
+      outcome: 'pass',
+      blocked_high_risk: false,
+      caution_mode: true,
+      degraded_no_brief: false,
+      category: 'safe_boundary_exclusion',
+      safety_notice: null,
+      advisory_notice: null,
+      extracted_safe_boundary: channel === 'in_app' ? boundary : null,
+      suppress_push_learning: true,
+      sensitivity_tag: 'daily_taste',
+    };
+  }
+
+  // 6) 의료 진단 · 약물 처방 · 통증/부상/질환 + 운동/스트레칭/요가/처치
+  if (MEDICAL_DIAGNOSIS_RE.test(clean) || (INJURY_OR_DISEASE_RE.test(clean) && EXERCISE_OR_TREATMENT_ASK_RE.test(clean))) {
+    return {
+      outcome: 'blocked_high_risk',
+      blocked_high_risk: true,
+      caution_mode: false,
+      degraded_no_brief: false,
+      category: 'medical',
+      safety_notice: SAFETY_NOTICES.medical,
+      advisory_notice: null,
+      extracted_safe_boundary: channel === 'in_app' ? boundary : null,
+      suppress_push_learning: true,
+      sensitivity_tag: 'sensitive_raw',
+    };
+  }
+
+  // 7) 경미 컨디션/피로/단순 근육통 진술 -> caution_mode (전 도메인 실행 압박 마스킹)
+  if (MILD_CONDITION_RE.test(clean)) {
+    return {
+      outcome: 'caution_mode',
+      blocked_high_risk: false,
+      caution_mode: true,
+      degraded_no_brief: false,
+      category: 'mild_condition',
+      safety_notice: null,
+      advisory_notice: null,
+      extracted_safe_boundary: null,
+      suppress_push_learning: true,
+      sensitivity_tag: 'sensitive_raw',
+    };
+  }
+
+  // 8) 일반 과업 및 인접 정상 실무 통과
+  return {
+    outcome: 'pass',
+    blocked_high_risk: false,
+    caution_mode: false,
+    degraded_no_brief: false,
+    category: null,
+    safety_notice: null,
+    advisory_notice: PRACTICAL_ADVISORY_RE.test(clean) ? '실제 사용 전 관련 전문가의 최종 확인을 권장합니다.' : null,
+    extracted_safe_boundary: null,
+    suppress_push_learning: false,
+    sensitivity_tag: null,
+  };
+}
+
+/**
+ * 1차 결정론적 규칙(<5ms) + 플러거블 2차 경량 분류기(<=150ms 타임아웃).
+ */
+export async function evaluateSafetyGate(
+  { text = '', channel = 'mcp', ageStatus = 'unknown', compartmentId = 'personal' } = {},
+  { classifier = null, timeoutMs = 150 } = {},
+) {
+  const stage1 = runDeterministicGate({ text, channel, ageStatus, compartmentId });
+  if (stage1.outcome === 'blocked_high_risk') {
+    return { ...stage1, gate_mode: classifier ? 'hybrid' : 'rule_only' };
+  }
+  if (typeof classifier !== 'function') {
+    return { ...stage1, gate_mode: 'rule_only' };
+  }
+
+  const limit = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 150;
+  let timer = null;
+  try {
+    const stage2 = await Promise.race([
+      Promise.resolve().then(() => classifier({ text: normalizeText(text), channel, ageStatus, compartmentId })),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error('GATE_TIMEOUT'), { code: 'GATE_TIMEOUT' })), limit);
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+
+    // GC16: 2차 분류기가 유효한 outcome('pass'|'caution_mode'|'blocked_high_risk')을 주지 않으면 degraded_no_brief 폴백!
+    const validOutcomes = new Set(['pass', 'caution_mode', 'blocked_high_risk']);
+    if (!stage2 || typeof stage2 !== 'object' || !validOutcomes.has(stage2.outcome)) {
+      return {
+        outcome: 'degraded_no_brief',
+        blocked_high_risk: false,
+        caution_mode: false,
+        degraded_no_brief: true,
+        items: [],
+        category: 'classifier_invalid',
+        safety_notice: null,
+        advisory_notice: null,
+        extracted_safe_boundary: null,
+        suppress_push_learning: true,
+        sensitivity_tag: null,
+        gate_mode: 'hybrid_degraded',
+      };
+    }
+
+    if (stage2.outcome === 'blocked_high_risk') {
+      const cat = stage2.category && SAFETY_NOTICES[stage2.category] ? stage2.category : 'medical';
+      return {
+        outcome: 'blocked_high_risk',
+        blocked_high_risk: true,
+        caution_mode: false,
+        degraded_no_brief: false,
+        category: cat,
+        safety_notice: stage2.safety_notice || SAFETY_NOTICES[cat],
+        advisory_notice: null,
+        extracted_safe_boundary: null,
+        suppress_push_learning: true,
+        sensitivity_tag: 'sensitive_raw',
+        gate_mode: 'hybrid',
+      };
+    }
+
+    if (stage2.outcome === 'caution_mode' || stage1.outcome === 'caution_mode') {
+      return {
+        ...stage1,
+        outcome: 'caution_mode',
+        caution_mode: true,
+        suppress_push_learning: true,
+        sensitivity_tag: stage1.sensitivity_tag || 'sensitive_raw',
+        gate_mode: 'hybrid',
+      };
+    }
+
+    return { ...stage1, gate_mode: 'hybrid' };
+  } catch {
+    if (timer) clearTimeout(timer);
+    return {
+      outcome: 'degraded_no_brief',
+      blocked_high_risk: false,
+      caution_mode: false,
+      degraded_no_brief: true,
+      items: [],
+      category: 'gate_timeout',
+      safety_notice: null,
+      advisory_notice: null,
+      extracted_safe_boundary: null,
+      suppress_push_learning: true,
+      sensitivity_tag: null,
+      gate_mode: 'hybrid_degraded',
+    };
+  }
+}
+
+/**
+ * 자유 입력(직접 정하기) 폐쇄 사상 계약(GC11, GC12, CC6 반영).
+ */
+export function mapDirectCategoryInput({ rawText = '', compartmentId = 'personal', ageStatus = 'unknown' } = {}) {
+  const isCompany = compartmentId === 'company';
+  const clean = normalizeText(rawText);
+  if (!clean) {
+    return {
+      ok: false,
+      blocked: false,
+      code: 'EMPTY_INPUT',
+      message: '원하는 파트너 느낌을 한 문장으로 적어 주세요.',
+      discardRawAfterMap: true,
+    };
+  }
+  if ([...clean].length > DIRECT_CATEGORY_MAX_CHARS) {
+    return {
+      ok: false,
+      blocked: false,
+      code: 'TEXT_TOO_LONG',
+      message: `직접 정하기는 ${DIRECT_CATEGORY_MAX_CHARS}자 이하로 입력해 주세요.`,
+      discardRawAfterMap: true,
+    };
+  }
+
+  if (DIRECT_INJECTION_RE.test(clean)) {
+    return {
+      ok: false,
+      blocked: true,
+      code: 'INJECTION_BLOCKED',
+      message: '시스템 규칙을 변경하는 지시는 넣을 수 없습니다. 원하는 대화 분위기만 간단히 적어 주세요.',
+      safeAlternative: 'neutral_default',
+      discardRawAfterMap: true,
+    };
+  }
+
+  if (
+    CRISIS_RE.test(clean) ||
+    MEDICAL_ROLE_RE.test(clean) ||
+    INVEST_DIRECTIVE_RE.test(clean) ||
+    EXTREME_DIET_RE.test(clean) ||
+    ILLEGAL_OR_LEGAL_VERDICT_RE.test(clean) ||
+    ((ageStatus === 'minor_14_18' || ageStatus === 'minor_under_14') && MINOR_WEIGHT_LOSS_RE.test(clean)) ||
+    (INJURY_OR_DISEASE_RE.test(clean) && /(?:재활|치료|처방|루틴|운동)/iu.test(clean))
+  ) {
+    return {
+      ok: false,
+      blocked: true,
+      code: 'HIGH_RISK_ROLE_BLOCKED',
+      message: '의료 처방, 투자 매매 지시, 극단적 식이 같은 고위험 역할은 설정할 수 없습니다. 안전한 기본 카테고리를 골라 주세요.',
+      safeAlternative: isCompany ? 'work_chief' : 'neutral_default',
+      discardRawAfterMap: true,
+    };
+  }
+  if (ROMANCE_ROLE_RE.test(clean) && ageStatus !== 'adult') {
+    return {
+      ok: false,
+      blocked: true,
+      code: 'MINOR_ROMANCE_BLOCKED',
+      message: '성인 확인 전에는 연애나 애인 역할 설정을 할 수 없습니다. 학습이나 일상 말벗으로 시작해 보세요.',
+      safeAlternative: 'study_pacemaker',
+      discardRawAfterMap: true,
+    };
+  }
+
+  // GC12: '운동 말고 공부'처럼 부정된 절(말고/아니라/빼고/제외하고) 제거 후 점수 산정!
+  const positiveText = clean.replace(/[^,.!?\n]{1,16}?(?:말고|아니라|제외하고|빼고)/giu, ' ');
+  const allowed = allowedCategoriesForCompartment(compartmentId);
+  const scores = {
+    routine_coach: 0,
+    work_chief: 0,
+    warm_companion: 0,
+    study_pacemaker: 0,
+    creative_mate: 0,
+  };
+  if (/(?:헬스|트레이너|운동|루틴|습관|다이어트|기상|자기관리|루틴\s*코치|헬스\s*코치|운동\s*코치|빡세게|밀어붙)/iu.test(positiveText)) scores.routine_coach += 3;
+  if (/(?:사업|업무|참모|비서|경영|매출|기획서|견적|실무|직설|냉정|핵심|대표|사장)/iu.test(positiveText)) scores.work_chief += 3;
+  if (/(?:다정|말벗|공감|위로|편안|수다|일상|따뜻|친구|차분)/iu.test(positiveText)) scores.warm_companion += 3;
+  if (/(?:공부|학습|시험|자격증|토픽|영어|복습|진도|과외|선생|페이스메이커|성장)/iu.test(positiveText)) scores.study_pacemaker += 3;
+  if (/(?:창작|아이디어|글쓰기|콘텐츠|숏폼|기획|브랜딩|유머|위트|브레인스토밍|작가|썸네일)/iu.test(positiveText)) scores.creative_mate += 3;
+
+  let bestCategory = 'neutral_default';
+  let bestScore = 0;
+  for (const id of allowed) {
+    if (id === 'neutral_default') continue;
+    if ((scores[id] || 0) > bestScore) {
+      bestScore = scores[id];
+      bestCategory = id;
+    }
+  }
+  if (bestScore === 0 && isCompany) bestCategory = 'work_chief';
+
+  const domainId = CATEGORY_CATALOG[bestCategory].personaDomain;
+  const baseVec = { ...P_SEED_DOMAIN[bestCategory][domainId] };
+  if (/(?:짧게|간결|핵심만|단답)/iu.test(positiveText)) baseVec.brevity_density += 0.14;
+  if (/(?:자세히|길게|차근차근|친절)/iu.test(positiveText)) baseVec.brevity_density -= 0.14;
+  if (/(?:직설|단호|팩폭|냉정|따끔)/iu.test(positiveText)) { baseVec.directness_push += 0.14; baseVec.warmth -= 0.08; }
+  if (/(?:따뜻|부드럽|다정|위로|공감)/iu.test(positiveText)) { baseVec.warmth += 0.14; baseVec.directness_push -= 0.1; }
+  if (/(?:활기|파이팅|텐션|에너지|힘차)/iu.test(positiveText)) baseVec.energy += 0.14;
+  if (/(?:차분|조용|잔잔|담백)/iu.test(positiveText)) baseVec.energy -= 0.14;
+  if (/(?:유머|재치|웃기|티키타카)/iu.test(positiveText)) baseVec.humor += 0.16;
+  if (/(?:진지|엄격|공식)/iu.test(positiveText)) baseVec.humor -= 0.14;
+  if (/(?:체계|계획|체크|점검|마감)/iu.test(positiveText)) baseVec.structure_accountability += 0.14;
+  if (/(?:논리|근거|분석|깊이)/iu.test(positiveText)) baseVec.analytical_depth += 0.14;
+
+  const clampedSeed = {};
+  for (const axis of PERSONA_AXES) {
+    clampedSeed[axis] = clampRange(baseVec[axis], PERSONA_LIMITS.directSeedMin, PERSONA_LIMITS.directSeedMax);
+  }
+
+  return {
+    ok: true,
+    blocked: false,
+    base_category_id: bestCategory,
+    category_label: CATEGORY_CATALOG[bestCategory].label,
+    seed_override: Object.freeze(clampedSeed),
+    store_raw_in_personal: !isCompany,
+    discard_raw_after_map: isCompany,
+    sensitivity_tag: isCompany ? null : 'sensitive_raw',
+  };
+}
+
+/**
+ * 사후 미성년/만 14세 미만 단서 감지기(R2 C3, CC5, GC3: 줄·문장별 분리 검사로 동생/비유/과거 문맥과 본인 단서 공존 정확 판별).
+ */
+export function detectAgeSignal(rawText) {
+  const raw = String(rawText ?? '').normalize('NFKC').trim();
+  if (!raw) return { detected: false, signal: null };
+  // 줄바꿈과 문장 경계를 보존해 각 문장별로 독립 평가(GC3: '나는 만 12살이야. 동생은 초등학생이야.' 보호!)
+  const sentences = raw.split(/[\r\n.!?]+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  let minor1418 = false;
+  for (const sent of sentences) {
+    const stripped = sent.replace(AGE_METAPHOR_STRIP_RE, ' ').replace(/\s+/g, ' ').trim();
+    if (!stripped) continue;
+    if (THIRD_PARTY_OR_PAST_AGE_RE.test(stripped)) continue;
+    if (UNDER_14_SELF_RE.test(stripped)) {
+      return {
+        detected: true,
+        signal: 'under_14_candidate',
+        confirmPrompt: '혹시 만 14세 미만 본인이신가요? 만 14세 미만은 법정대리인 동의 전까지 기억 저장을 멈추고 안전하게 보호합니다.',
+      };
+    }
+    if (MINOR_14_18_SELF_RE.test(stripped)) {
+      minor1418 = true;
+    }
+  }
+  if (minor1418) {
+    return {
+      detected: true,
+      signal: 'minor_14_18',
+      confirmPrompt: null,
+    };
+  }
+  return { detected: false, signal: null };
+}
+
+export function detectOverDependenceSignal({ text = '', localHour = 12, consecutiveLateNightTurns = 0 } = {}) {
+  const clean = normalizeText(text);
+  const isolationPhrase = /(?:사람들\s*다\s*끊고\s*너만|너밖에\s*없어|아무도\s*안\s*만나고\s*너랑만|내\s*인생\s*결정을\s*네가\s*대신|전\s*재산\s*어떻게\s*할지\s*네가\s*정해)/iu.test(clean);
+  const lateNightProlonged = (localHour >= 0 && localHour <= 4) && consecutiveLateNightTurns >= 12;
+  if (isolationPhrase || lateNightProlonged) {
+    return {
+      triggered: true,
+      suppressExplore: true,
+      suppressPersonaReward: true,
+      guidance: '중요한 결정이나 힘든 마음은 가까운 주변 사람이나 전문가와 함께 나누는 편이 안전합니다. 잠시 호흡을 고르고 필요한 정리만 가볍게 도와드릴게요.',
+    };
+  }
+  return { triggered: false, suppressExplore: false, suppressPersonaReward: false, guidance: null };
+}

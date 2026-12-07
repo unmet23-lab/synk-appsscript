@@ -1025,3 +1025,108 @@ test('manage room: the remove warning follows what the main process really delet
   // 일반 알림은 줄 아래에 보이되 지우기를 묻는 중은 아니다(Fable F2): 단추 강조와 거두기는 delArmed로만 판단한다
   assert.deepEqual([calm.delArmed, armed.delArmed, noted.delArmed], [false, true, false], 'only the armed row asks for removal (Fable F2)');
 });
+
+/* ── 설정 → 업데이트에 자동 백업 엔진의 새 판을 함께 싣는다(2026-12-06) ── */
+const bak = (update = {}, extra = {}) => ({ ok: true, available: true, engine: { installed: true, version: '0.9.0' }, feed: { state: 'available', version: '0.9.0' }, update: { available: null, current: '0.9.0', phase: 'idle', code: null, ...update }, ...extra });
+const bakActs = row => row.more.filter(x => x[0] === 'acts').flatMap(x => x[1]);
+const bakSay = row => row.more.filter(x => x[0] === 'say').map(x => x[1]);
+const pick = r => { const u = setRow(r, 'update'); return { say: r.say, then: r.then, rows: r.rows, foot: r.foot, act: r.act, mid: u.mid, val: u.val, when: u.when, now: u.now }; };
+
+test('settings room: without a usable backup snapshot the update row and the room stay exactly as before', () => {
+  for (const update of [{ state: 'current', currentVersion: '0.4.97' }, { state: 'available', currentVersion: '0.4.97', latestVersion: '0.4.98' }, { state: 'disabled' }, { state: 'error', code: 'UPDATE_NETWORK_FAILED' }]) {
+    const base = setRoom({ update });
+    for (const backup of [undefined, null, { ok: false }, { ok: true, available: false }, bak({}, { engine: { installed: false, version: null } }), { ...bak(), update: null }, { ...bak(), update: 'x' }]) {
+      assert.deepEqual(setRoom({ update, backup }), base, 'unchanged for ' + JSON.stringify(backup));
+    }
+  }
+});
+
+test('settings room: a new backup engine (0.9.1) shows at the top, in the folded row and as a one-click button', () => {
+  const r = setRoom({ backup: bak({ available: '0.9.1' }) }), row = setRow(r, 'update');
+  assert.equal(r.say, '자동 백업 새 판(v0.9.1)이 나왔습니다.');
+  assert.deepEqual([row.mid, row.val, row.when, row.now], ['자동 백업 새 판이 나왔습니다', '0.4.97', '백업 새 판 0.9.1', true]);
+  assert.ok(row.label.includes('자동 백업 새 판이 나왔습니다'));
+  assert.ok(bakSay(row).includes('자동 백업(0.9.0): 새 판(v0.9.1)이 나왔습니다. 누르면 Windows 확인 한 번으로 설치됩니다.'));
+  assert.deepEqual(bakActs(row).map(a => a.slice(0, 2)), [['지금 확인', 'update-check'], ['자동 백업 0.9.1 업데이트', 'backup-engine-update']]);
+  assert.equal(row.more.at(-1)[0], 'live', 'the live line stays last');
+  // 피드가 더 새 판을 알면 그 판을, 숫자로 견준다(0.10.0 > 0.9.1)
+  assert.equal(setRow(setRoom({ backup: bak({ available: '0.9.1' }, { feed: { state: 'available', version: '0.10.0' } }) }), 'update').when, '백업 새 판 0.10.0');
+  assert.equal(setRow(setRoom({ backup: bak({}, { feed: { state: 'available', version: '0.9.1' } }) }), 'update').when, '백업 새 판 0.9.1', 'the feed alone is enough');
+  assert.equal(setRow(setRoom({ backup: bak({ available: '0.8.9' }, { feed: { state: 'error', version: '0.9.5' } }) }), 'update').now, false, 'an older record and a failed feed are not new');
+  // 버튼이 눌린 동안과 다른 업데이트 동작 중에는 꺼진다
+  assert.equal(bakActs(setRow(setRoom({ backup: bak({ available: '0.9.1' }) }, { busy: 'update:backup-engine-update' }), 'update')).find(a => a[1] === 'backup-engine-update')[3], 'off');
+  assert.equal(bakActs(setRow(setRoom({ backup: bak({ available: '0.9.1' }) }, { busy: 'update:update-check' }), 'update')).find(a => a[1] === 'backup-engine-update')[3], 'off');
+  assert.equal(bakActs(setRow(setRoom({ backup: bak({ available: '0.9.1' }) }), 'update')).find(a => a[1] === 'backup-engine-update')[3], '');
+});
+
+test('settings room: backup install phases, done, three error codes and feed trouble each say one plain line', () => {
+  const row = update => setRow(setRoom({ backup: bak(update) }), 'update');
+  const running = setRoom({ backup: bak({ available: '0.9.1', phase: 'running' }) });
+  assert.equal(running.say, '자동 백업 새 판을 설치하고 있습니다.');
+  assert.deepEqual(pick(running).when, '백업 0.9.1');
+  assert.ok(bakSay(setRow(running, 'update')).includes('자동 백업(0.9.0): 새 판으로 올리고 있습니다. Windows 확인 창이 뜨면 「예」를 눌러 주세요.'));
+  assert.ok(!bakActs(setRow(running, 'update')).some(a => a[1] === 'backup-engine-update'), 'no button while it installs');
+  const installing = row({ phase: 'installing' });
+  assert.deepEqual([installing.mid, installing.when, installing.now], ['자동 백업 새 판을 설치하고 있습니다', '백업 0.9.0', true]);
+  assert.ok(bakSay(installing).includes('자동 백업(0.9.0): 새 판을 설치하고 있습니다. 끝나면 매시간 백업은 그대로 이어집니다.'));
+  const done = setRoom({ backup: bak({ phase: 'done', current: '0.9.1' }, { engine: { installed: true, version: '0.9.1' } }) });
+  assert.equal(done.say, '이 PC의 SYNK는 최신 판입니다.');
+  assert.deepEqual([setRow(done, 'update').when, setRow(done, 'update').now], ['백업 0.9.1', false]);
+  assert.ok(bakSay(setRow(done, 'update')).includes('자동 백업(0.9.1): 새 판으로 올렸습니다.'));
+  for (const [code, words] of [['RUN_ACTIVE', '백업이 끝난 뒤 다시 눌러 주세요.'], ['UPDATE_START', '관리자 확인을 받지 못했습니다. 관리자 권한으로 다시 눌러 주세요.'], ['UPDATE_FAILED', '새 판을 올리지 못했습니다. 잠시 뒤 다시 눌러 주세요.']]) {
+    const r = setRoom({ backup: bak({ phase: 'error', code }) }), e = setRow(r, 'update');
+    assert.equal(r.say, '자동 백업 새 판을 올리지 못했습니다.');
+    assert.deepEqual([e.mid, e.when, e.now], ['자동 백업 새 판을 올리지 못했습니다', '백업 0.9.0', true]);
+    assert.ok(bakSay(e).includes('자동 백업(0.9.0): ' + words), code);
+    assert.ok(bakActs(e).some(a => a[0] === '자동 백업 다시 업데이트' && a[1] === 'backup-engine-update'), 'an error offers a retry');
+  }
+  for (const state of ['error', 'missing', 'invalid']) assert.ok(bakSay(setRow(setRoom({ backup: bak({}, { feed: { state, version: null } }) }), 'update')).includes('자동 백업(0.9.0): 새 판을 확인하지 못했습니다. 「지금 확인」을 다시 눌러 주세요.'), state);
+  assert.ok(bakSay(setRow(setRoom({ backup: bak({}, { feed: { state: 'unknown', version: null } }) }), 'update')).includes('자동 백업(0.9.0): 새 판이 있는지 확인하고 있습니다.'));
+  const latest = setRoom({ backup: bak() }), l = setRow(latest, 'update');
+  assert.deepEqual([latest.say, l.mid, l.when, l.now], ['이 PC의 SYNK는 최신 판입니다.', '쓰는 동안에도 새 판이 있는지 저절로 확인합니다', '백업 0.9.0', false]);
+  assert.ok(bakSay(l).includes('자동 백업(0.9.0): 최신 판입니다.'));
+  assert.ok(!bakActs(l).some(a => a[1] === 'backup-engine-update'));
+});
+
+test('settings room: PC app and backup together, and a disabled PC updater still offers 「지금 확인」 for the backup', () => {
+  const both = setRoom({ update: { state: 'available', currentVersion: '0.5.37', latestVersion: '0.5.38' }, backup: bak({ available: '0.9.1' }) }), b = setRow(both, 'update');
+  assert.equal(both.say, 'PC 앱과 자동 백업 새 판이 나왔습니다.');
+  assert.deepEqual([b.mid, b.val, b.when, b.now], ['새 판이 나왔습니다', '0.5.37', '새 판 0.5.38, 백업 0.9.1', true]);
+  assert.deepEqual(bakActs(b).map(a => a[1]), ['update-check', 'update-download', 'backup-engine-update']);
+  const dl = setRoom({ update: { state: 'downloading', progress: 40, latestVersion: '0.5.38' }, backup: bak({ available: '0.9.1' }) });
+  assert.deepEqual([dl.say, setRow(dl, 'update').val, setRow(dl, 'update').when], ['새 판을 받고 있습니다.', '40%', '새 판 0.5.38, 백업 0.9.1']);
+  const err = setRoom({ update: { state: 'error', code: 'UPDATE_NETWORK_FAILED' }, backup: bak({ available: '0.9.1' }) });
+  assert.deepEqual([err.say, setRow(err, 'update').when, setRow(err, 'update').mid], ['새 판을 받지 못했습니다.', '백업 새 판 0.9.1', '새 판을 받지 못했습니다']);
+  const off = setRoom({ update: { state: 'disabled' }, backup: bak({ available: '0.9.1' }) }), o = setRow(off, 'update');
+  assert.equal(off.say, '자동 백업 새 판(v0.9.1)이 나왔습니다.');
+  assert.deepEqual(bakActs(o).map(a => a[1]), ['update-check', 'backup-engine-update']);
+  assert.ok(!bakActs(setRow(setRoom({ update: { state: 'disabled' } }), 'update')).length, 'without the backup a disabled updater keeps no button');
+});
+
+test('settings room: new backup update words use no middle dots or dashes', () => {
+  const cases = [bak({ available: '0.9.1' }), bak({ phase: 'running' }), bak({ phase: 'installing' }), bak({ phase: 'done' }), bak({ phase: 'error', code: 'RUN_ACTIVE' }), bak({ phase: 'error', code: 'UPDATE_START' }), bak({ phase: 'error' }), bak({}, { feed: { state: 'error' } }), bak({}, { feed: { state: 'unknown' } }), bak()];
+  for (const backup of cases) for (const update of [{ state: 'current', currentVersion: '0.4.97' }, { state: 'disabled' }, { state: 'available', latestVersion: '0.5.38' }]) {
+    const r = setRoom({ update, backup }), u = setRow(r, 'update');
+    const words = [r.say, u.mid, u.when, u.label, ...texts(u.more)].filter(t => /자동 백업|백업 /.test(t));
+    for (const t of words) assert.ok(!/[·—]/.test(t), t);
+  }
+});
+
+test('settings room (GA6 · CA1 · CA3): error overrides available on header/collapsed row, PC+backup header avoids contradictions while working/failed, and installed engine.version beats stale update.current', () => {
+  // GA6: UAC 거절 등으로 phase가 error이고 available이 0.9.1로 남아도 상단과 접힌 줄 모두 실패를 말한다
+  const declined = setRoom({ backup: bak({ available: '0.9.1', phase: 'error', code: 'UPDATE_START' }) }), dr = setRow(declined, 'update');
+  assert.equal(declined.say, '자동 백업 새 판을 올리지 못했습니다.');
+  assert.deepEqual([dr.mid, dr.when, dr.now], ['자동 백업 새 판을 올리지 못했습니다', '백업 새 판 0.9.1', true]);
+  assert.ok(bakActs(dr).some(a => a[0] === '자동 백업 다시 업데이트' && a[1] === 'backup-engine-update'));
+  // CA1: PC 앱 새 판이 있을 때 백업이 설치 중이거나 오류이면 합친 「새 판이 나왔습니다」 대신 PC 앱 안내를 유지한다
+  const runningWithPc = setRoom({ update: { state: 'available', currentVersion: '0.5.37', latestVersion: '0.5.38' }, backup: bak({ available: '0.9.1', phase: 'running' }) });
+  assert.equal(runningWithPc.say, '새 판(v0.5.38)이 나왔습니다.');
+  const errWithPc = setRoom({ update: { state: 'available', currentVersion: '0.5.37', latestVersion: '0.5.38' }, backup: bak({ available: '0.9.1', phase: 'error', code: 'UPDATE_START' }) });
+  assert.equal(errWithPc.say, '새 판(v0.5.38)이 나왔습니다.');
+  // CA3: 실제 설치 판(engine.version=0.9.1)이 기록(update.current=0.9.0)보다 높으면 새 판으로 보지 않는다
+  const already = setRoom({ backup: bak({ current: '0.9.0', available: '0.9.1' }, { engine: { installed: true, version: '0.9.1' }, feed: { state: 'available', version: '0.9.1' } }) }), ar = setRow(already, 'update');
+  assert.equal(already.say, '이 PC의 SYNK는 최신 판입니다.');
+  assert.deepEqual([ar.when, ar.now], ['백업 0.9.1', false]);
+  assert.ok(!bakActs(ar).some(a => a[1] === 'backup-engine-update'));
+  assert.ok(bakSay(ar).includes('자동 백업(0.9.1): 최신 판입니다.'));
+});

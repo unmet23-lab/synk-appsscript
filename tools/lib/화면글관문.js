@@ -196,12 +196,13 @@ function screenTextFindingsInner(bundle, videoFiles, { run = runTool, save = tru
   return findings;
 }
 
-// ── 배우는 말 칸은 천천히(11-26 유호님 — 제작 절차 「배우는 말 칸은 천천히」 #lab-learn-pace) ──
-// LAB 편(폴더 날짜 PACE_FROM부터)은 배우는 말마다 그 한국어 글이 렌더한 화면에 3.5초 넘게, 한글 · 읽기 · 뜻 글자를 초당 13자로 읽을 만큼 머문다.
+// ── 배우는 말 칸은 천천히(11-26 유호님 · 12-07 완화 — 제작 절차 「배우는 말 칸은 천천히」 #lab-learn-pace) ──
+// LAB 편(폴더 날짜 PACE_FROM부터)은 배우는 말마다 그 한국어 글이 렌더한 화면에 3.5초 넘게(PACE_RELAX_FROM 2026-12-07 이후 새 편은 2.0초 이상으로 완화 — 18~24초 길이 복귀), 한글 · 읽기 · 뜻 글자를 초당 13자로 읽을 만큼 머문다.
 // 계획 때의 점검(tools/플로우영상.js 점검)은 편 코드에서 칸의 at · to를 못 찾으면 알림만 내서, 11-26 「키읔」의 「ㅋㅋㅋ」가 계획 3.8초 · 화면 3.3초로 지나갔다.
 // 그래서 렌더한 영상의 시간표로 다시 잰다. 기록은 영상칸/계획.json 「_배우는말」이고, 영상 칸이 없는 편(정지 그림 판)은 게시/준비.json 「배우는말」에 같은 꼴로 적는다.
 const PACE_FROM = '20261126';
-const 배움 = { 초: 3.5, 글: 13, 틈: 0.05 }; // 틈: 시간표가 1/10초 표본이라 3.5초로 잰 칸은 넘긴다
+const PACE_RELAX_FROM = '20261207';
+const 배움 = { 초: 3.5, 완화초: 2.0, 글: 13, 틈: 0.05 }; // 틈: 시간표가 1/10초 표본이라 기준 초로 잰 칸은 넘긴다
 const 고른글 = (s) => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim();
 const 글자수 = (s) => [...고른글(s)].length;
 
@@ -214,7 +215,10 @@ function 배우는말읽기(편dir, prep) {
 }
 
 function 배우는말줄(편dir, name, r, prep, where) {
-  if (!/^LAB_/.test(String(name)) || (편날짜(name) || '') < PACE_FROM || !r || r.못잼) return [];
+  const 날짜 = 편날짜(name) || '';
+  if (!/^LAB_/.test(String(name)) || 날짜 < PACE_FROM || !r || r.못잼) return [];
+  const 완화 = 날짜 >= PACE_RELAX_FROM;
+  const 최소초 = 완화 ? 배움.완화초 : 배움.초;
   const why = reasonFor(prep, { 항목: '배우는말' });
   const 등급 = why ? LOOK : FIX;
   const 꼬리 = why ? ` · 「화면글판단」: ${why}` : ' — 일부러 다르게 둔 편이면 준비.json 「화면글판단」 {"배우는말": "까닭"}';
@@ -227,12 +231,12 @@ function 배우는말줄(편dir, name, r, prep, where) {
     if (!ko) continue;
     const 맞음 = 표.filter((e) => e.글.includes(ko));
     if (!맞음.length) {
-      out.push({ level: LOOK, code: 'screen-text-배우는말', where, message: `배우는 말 「${ko}」을 화면 글에서 못 찾았다 — 1/10초 띠로 머무는 시간을 눈으로 잰다(${배움.초}초 넘게)` });
+      out.push({ level: LOOK, code: 'screen-text-배우는말', where, message: `배우는 말 「${ko}」을 화면 글에서 못 찾았다 — 1/10초 띠로 머무는 시간을 눈으로 잰다(${최소초}초 넘게)` });
       continue;
     }
     const 잰 = Math.max(...맞음.map((e) => e.머묾));
-    const 필요 = Math.max(배움.초, Math.round(((글자수(m.한글 || m.말) + 글자수(m.읽기) + 글자수(m.뜻)) / 배움.글) * 10) / 10);
-    if (잰 + 배움.틈 < 필요) out.push({ level: 등급, code: 'screen-text-배우는말', where, message: `배우는 말 「${ko}」이 화면에 ${잰}초만 있다 — ${필요}초 넘게 둔다(제작 절차 「배우는 말 칸은 천천히」 · 11-26 유호님)${꼬리}` });
+    const 필요 = Math.max(최소초, Math.round(((글자수(m.한글 || m.말) + 글자수(m.읽기) + 글자수(m.뜻)) / 배움.글) * 10) / 10);
+    if (잰 + 배움.틈 < 필요) out.push({ level: 등급, code: 'screen-text-배우는말', where, message: `배우는 말 「${ko}」이 화면에 ${잰}초만 있다 — ${필요}초 넘게 둔다(제작 절차 「배우는 말 칸은 천천히」${완화 ? ' · 12-07 완화' : ' · 11-26 유호님'})${꼬리}` });
   }
   return out;
 }
@@ -349,4 +353,4 @@ function 시험전검사(file, { 언어 = null, run = runTool, 기록폴더 = �
   }
 }
 
-module.exports = { screenTextFindings, applies, reasonFor, 모으기, 결과줄, 자막튐줄, 배우는말줄, 끝말줄, 편폴더, 시험전검사, FROM, FIX_FROM, PACE_FROM, END_FROM, BRANDS, HARD, 남길못잼 };
+module.exports = { screenTextFindings, applies, reasonFor, 모으기, 결과줄, 자막튐줄, 배우는말줄, 끝말줄, 편폴더, 시험전검사, FROM, FIX_FROM, PACE_FROM, PACE_RELAX_FROM, END_FROM, BRANDS, HARD, 남길못잼 };

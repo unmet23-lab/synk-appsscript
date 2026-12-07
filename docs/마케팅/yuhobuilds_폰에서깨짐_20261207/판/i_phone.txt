@@ -1,0 +1,16 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a needle-felt miniature diorama photo, portrait 9:16, a tiny cosy work desk in a bright DAYTIME room: soft white daylight from a window off-frame on the RIGHT, a pale sage-green felt wall behind, a light oak felt desk top, shallow depth of field, handmade felt-and-wool textures everywhere (copy only the craft style and miniature scale of the felt reference photo — NOT its place, NOT its objects, NOT its colours, NOT its night light).
+
+Attached images in order: (1) mascot reference, (2) felt craft-style reference.
+
+MONGLE: a small coral-pink felt blob mascot — use the mascot reference ONLY for its body shape, coral wool colour, fine short smooth felted fuzz (tightly felted, smooth matte surface, NO curly loops, NO looped or bouclé yarn texture), scalloped bottom hem with one thin continuous cream running stitch and glossy black bead eyes (no white sclera). Mongle has NO arms, NO legs, NO hands, NO neck, ever — its head and body are one soft dome.
+
+SCENE: medium shot at desk height, seen from slightly to the left front.
+- The TOP 30% of the image is plain, soft, out-of-focus pale sage felt wall with nothing on it — keep it empty for titles.
+- The oak felt desk runs across the image from 70% of the image height down to the bottom edge.
+- On the LEFT, a small closed grey felt laptop lies flat on the desk.
+- On the RIGHT half, a white felt smartphone stands upright on a small felt stand, its screen facing Mongle at a slight angle so we see it from the side: the screen is plain soft glowing white felt with nothing on it.
+- Mongle sits on the desk at the centre-left, at about 40% of the image width, about 42% of the image width wide, its top at about 40% of the image height, turned a little toward the phone, face at rest: only its two round glossy black bead eyes, no mouth.
+
+Exactly ONE Mongle, nobody else, no people anywhere. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, icons, charts or watermarks anywhere, not on the phone screen either. No real brand, no logos. No spirals, no mesh, no grids of dots, no tiles, no rings or holes patterns, no polka dots, no perforations.

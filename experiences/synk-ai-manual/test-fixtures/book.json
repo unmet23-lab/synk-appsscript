@@ -48,17 +48,22 @@
  ],
  "kit": {
   "howto": [
-   "받은 ZIP의 압축을 풉니다.",
-   "안의 파일 여섯 개를 작업 폴더에 넣습니다.",
+   "받은 ZIP을 바탕화면이나 문서 폴더에서 바로 풀면 폴더 하나가 나옵니다. 원하면 이 폴더 이름을 이번 일 이름으로 바꾼 뒤, 안의 폴더 넷과 맨 위 파일들은 이름과 자리를 바꾸지 않고 그대로 씁니다. 맥에서는 안의 파일만 따로 끌어 옮기면 숨은 파일인 .gitignore가 빠질 수 있으니 폴더째 둡니다.",
+   "압축을 풀어 나온 그 폴더(폴더 넷과 작업실안내.md가 바로 들어 있는 안쪽 폴더) 자체를 작업 폴더로 열어 AI를 켜고, 작업실안내.md에 있는 첫 요청문을 붙여 넣습니다. AI가 묻는 세 가지에 답하면 빈칸이 채워지고 세팅이 끝납니다.",
    "작업실안내.md의 요청문을 AI에게 붙여 넣습니다."
   ],
   "files": [
    { "name": "작업실안내.md", "role": "까는 법과 매일 쓰는 법입니다." },
-   { "name": "규칙.md", "role": "AI가 일하기 전에 먼저 읽는 규칙입니다." },
-   { "name": "프로젝트한장.md", "role": "내 일을 한 장에 적습니다." },
-   { "name": "작업순서.md", "role": "일하는 순서입니다." },
-   { "name": "점검표.md", "role": "이 쪽의 점검표와 같습니다." },
-   { "name": "빼둘것.txt", "role": "올리지 않을 파일 목록입니다." }
+   { "name": "CLAUDE.md", "role": "AI가 일하기 전에 먼저 읽는 규칙입니다." },
+   { "name": "GEMINI.md", "role": "Gemini가 읽는 입구입니다." },
+   { "name": "AGENTS.md", "role": "Codex가 읽는 입구입니다." },
+   { "name": "01_brand/brand_voice.md", "role": "손님과 말투입니다." },
+   { "name": "02_rules/anti_patterns.md", "role": "하지 않을 것입니다." },
+   { "name": "02_rules/workflow_rules.md", "role": "일하는 순서입니다." },
+   { "name": "03_references/reference_guide.md", "role": "참고할 것과 버릴 것입니다." },
+   { "name": "04_memory/current_status.md", "role": "지금 상태 다섯 줄입니다." },
+   { "name": ".gitignore", "role": "올리지 않을 파일 목록입니다." },
+   { "name": "점검표.md", "role": "이 쪽의 점검표와 같습니다." }
   ]
  },
  "lab": {
@@ -67,7 +72,7 @@
    "empty": "아직 안 정함",
    "make": "만들어 줄 것",
    "rules": "지킬 것",
-   "kit": "작업 폴더에 규칙.md가 있으면 먼저 읽고 함께 지킨다.",
+   "kit": "작업 폴더에 CLAUDE.md와 02_rules 폴더 규칙이 있으면 먼저 읽고 함께 지킨다.",
    "close": "[아직 안 정함]인 칸이 있으면 바로 만들지 말고 먼저 세 개까지만 물어봐. 다 정해지면 만들고, 끝에 내가 직접 확인할 것 세 가지를 적어 줘."
   },
   "roles": [
@@ -77,11 +82,11 @@
    { "id": "dev", "name": "1인 개발" }
   ],
   "rules": [
-   { "id": "noerase", "file": "규칙.md", "text": "지우기 전에 묻는다." },
-   { "id": "secret", "file": "규칙.md", "text": "비밀값은 적지 않는다." },
-   { "id": "verify", "file": "규칙.md", "text": "끝나면 확인한다." },
-   { "id": "planfirst", "file": "작업순서.md", "text": "계획을 먼저 보인다." },
-   { "id": "onefile", "file": "작업순서.md", "text": "한 번에 한 파일만 고친다." }
+   { "id": "noerase", "file": "CLAUDE.md", "text": "지우기 전에 묻는다." },
+   { "id": "secret", "file": "02_rules/anti_patterns.md", "text": "비밀값은 적지 않는다." },
+   { "id": "verify", "file": "CLAUDE.md", "text": "끝나면 확인한다." },
+   { "id": "planfirst", "file": "02_rules/workflow_rules.md", "text": "계획을 먼저 보인다." },
+   { "id": "onefile", "file": "02_rules/workflow_rules.md", "text": "한 번에 한 파일만 고친다." }
   ],
   "tasks": [
    { "id": "shop-detail", "role": "shop", "name": "상세페이지 글 쓰기", "gain": "첫 줄과 사진 설명을 빨리 씁니다",

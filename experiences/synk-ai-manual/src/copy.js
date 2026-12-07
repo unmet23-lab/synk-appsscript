@@ -11,7 +11,7 @@
   'use strict';
 
   // 책 제목은 인계문(11-30, 가장 최근 말씀)의 것이다. 책 플랜(11-24)은 『자동 모드를 꺼라: AI 실전 매뉴얼』이라 바뀌면 여기 한 곳만 고친다.
-  const BOOK = { title: '실전 AI & 바이브 코딩 매뉴얼', edition: 'v1.2' };
+  const BOOK = { title: '실전 AI & 바이브 코딩 매뉴얼', edition: 'v1.3' };
 
   // 사전예약 판(2026-12-01 유호님 「아직 준비가 안됐어 예시로 만들어서 만들어봐. 그림 그려놓고 흐리게 처리하고 (2027.2 출시, 현재 사전예약중)」).
   // 켜져 있으면 build.mjs가 index.html의 PRE 표식만 남긴 정적 쪽을 짓는다. 열람 코드 칸 · 책 본문 · 자료 파일은 싣지 않는다.
@@ -65,7 +65,7 @@
   const BUY = { open: false, links: [] };
 
   // 받는 파일 이름의 「하네스」는 책 부록 2가 부르는 이름이라 그대로 둔다. 화면 제목과 안내 글에는 쓰지 않는다(설계 E21, DESIGN 5).
-  const KIT = { file: 'assets/harness-starter-kit-v1.2.zip', downloadName: '하네스_스타터킷_v1.2.zip' };
+  const KIT = { file: 'assets/harness-starter-kit-v1.3.zip', downloadName: '하네스_스타터킷_v1.3.zip' };
 
   const LIGHTS = {
     keep: { label: '그대로 두세요' },

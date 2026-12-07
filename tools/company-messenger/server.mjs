@@ -156,6 +156,7 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   const workspaceName = () => integration?.workspaceName?.() || one("SELECT value FROM settings WHERE key='workspace_name'")?.value || 'SYNK';
   const hasSetup = () => Boolean(one('SELECT id FROM users LIMIT 1'));
   let rosterRead = null;
+  const withCompanyReadScope = fn => typeof integration?.withReadScope === 'function' ? integration.withReadScope(fn) : fn();
   function members() {
     if (rosterRead?.people && rosterRead.revision === bridge?.revision) return rosterRead.people;
     const people = (bridge ? bridge.members() : all('SELECT id,username,name,role,created_at FROM users ORDER BY created_at,id')).map(publicUser);
@@ -165,7 +166,7 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   function withMemberSnapshot(read) {
     if (rosterRead) return read();
     rosterRead = {};
-    try { return read(); } finally { rosterRead = null; }
+    try { return withCompanyReadScope(read); } finally { rosterRead = null; }
   }
   function pageMembers(ids) {
     if (rosterRead?.people && rosterRead.revision === bridge?.revision) return rosterRead.people;
@@ -464,10 +465,12 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
   function channelsFor(userId) { return readChannelList(userId).channels; }
   async function bootstrap(user, identity) {
     const active = await drive.active();
-    syncDirectory();
-    const basic = { needsSetup: !hasSetup(), workspace: { name: workspaceName() }, storage: { provider: active ? 'google-drive' : 'local' }, platformUrl: platformEntryUrl, sendRecovery: { messages: true, uploads: true } };
-    if (!user) return basic;
-    return { ...basic, user: publicUser(user), channels: channelsFor(user.id), members: members(), teams: bridge?.teamsFor(user.id) || [], notificationUnread: collaboration.unreadCount(user.id), scheduledNotifications: { enabled: workNotificationsEnabled }, voice: voiceService.capabilities(), limits: { fileBytes: FILE_LIMIT }, ...(identity ? { integrated: { csrfToken: identity.csrfToken, companyUserId: identity.companyUserId, role: identity.role, canWrite: identity.canWrite, canManage: identity.canManage, parentOrigin: identity.parentOrigin } } : {}) };
+    return withMemberSnapshot(() => {
+      syncDirectory();
+      const basic = { needsSetup: !hasSetup(), workspace: { name: workspaceName() }, storage: { provider: active ? 'google-drive' : 'local' }, platformUrl: platformEntryUrl, sendRecovery: { messages: true, uploads: true } };
+      if (!user) return basic;
+      return { ...basic, user: publicUser(user), channels: channelsFor(user.id), members: members(), teams: bridge?.teamsFor(user.id) || [], notificationUnread: collaboration.unreadCount(user.id), scheduledNotifications: { enabled: workNotificationsEnabled }, voice: voiceService.capabilities(), limits: { fileBytes: FILE_LIMIT }, ...(identity ? { integrated: { csrfToken: identity.csrfToken, companyUserId: identity.companyUserId, role: identity.role, canWrite: identity.canWrite, canManage: identity.canManage, parentOrigin: identity.parentOrigin } } : {}) };
+    });
   }
   function createChannel(name, description, kind, userIds, pairKey = null, category = 'generic', creatorId = null, teamId = null, scope = 'public') {
     const id = randomUUID();
@@ -940,9 +943,11 @@ export function createMessenger({ dataDir = process.env.MESSENGER_DATA_DIR || pa
     },
     notificationsForCompanyUser(companyUserId) {
       if (!bridge) return [];
-      syncDirectory();
-      const member = bridge.resolveActive(companyUserId);
-      return member ? collaboration.notificationsForPush(member.id) : [];
+      return withMemberSnapshot(() => {
+        syncDirectory();
+        const member = bridge.resolveActive(companyUserId);
+        return member ? collaboration.notificationsForPush(member.id) : [];
+      });
     },
     notifyCompanyUsers(companyUserIds) {
       if (!bridge || !Array.isArray(companyUserIds)) return;

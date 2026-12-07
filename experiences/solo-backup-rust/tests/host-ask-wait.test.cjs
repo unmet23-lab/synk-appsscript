@@ -18,8 +18,8 @@ function dispatcher() {
   const quiet = { on() { return this; }, pause() {}, write(text) { sent.push(JSON.parse(text)); return true; }, end() {} };
   const fakeProcess = { stdin: quiet, stdout: quiet, on() {}, env: {}, exit() {} };
   const setTimer = (fn, ms) => { timers.push(ms); return { ms, unref() {} }; };
-  const run = new Function('require', 'process', 'setTimeout', 'clearTimeout', 'Buffer', `${fs.readFileSync(DISPATCHER, 'utf8')}\nreturn { host };`);
-  const { host } = run(createRequire(DISPATCHER), fakeProcess, setTimer, () => {}, Buffer);
+  const run = new Function('require', '__dirname', 'process', 'setTimeout', 'clearTimeout', 'Buffer', `${fs.readFileSync(DISPATCHER, 'utf8')}\nreturn { host };`);
+  const { host } = run(createRequire(DISPATCHER), path.dirname(DISPATCHER), fakeProcess, setTimer, () => {}, Buffer);
   return { host, sent, timers };
 }
 

@@ -483,5 +483,21 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
     return {stored:true,receivedAt};
   }
 
-  return {sections,view,decide,snapshot,pushEnabled,authenticatePush,pushBoard,pushDecisions,pushStatus};
+  function badgeCount(user){
+    admin(user);
+    const bySection=new Map();
+    for(const item of store.all(COLLECTED_KINDS.decision)){
+      if(!COLLECTED_STATUSES.includes(item.status))continue;
+      let set=bySection.get(item.section);if(!set)bySection.set(item.section,set=new Set());
+      set.add(item.id);
+    }
+    let undecided=0;
+    for(const section of COLLECTED_SECTIONS){
+      const rows=snapshotOf(section)?.rows||[],decided=bySection.get(section);
+      for(const row of rows)if(!decided?.has(row.id)&&waitsForDecision(row))undecided++;
+    }
+    return {undecided};
+  }
+
+  return {sections,badgeCount,view,decide,snapshot,pushEnabled,authenticatePush,pushBoard,pushDecisions,pushStatus};
 }

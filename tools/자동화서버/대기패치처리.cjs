@@ -1949,7 +1949,18 @@ async function main(argv = process.argv.slice(2)) {
   if (하나 === '--전환점검') { const r = 전환점검(기본옵션); 보이기(r, r.글); return 0; }
   const 일 = { '--실행': 실행, '--검증': 사전검증, '--승인반영': 승인처리 }[하나];
   if (!일) { console.error(사용법); return 1; }
+  // 워크스페이스 운영 승인함(12-07) — 실제 실행 회차의 앞(최신 결정 받기) · 뒤(새 승인 카드 · 결과 올리기). 미리보기 · 시험 자리는 0회, 실패해도 막지 않는다
+  const 동기 = !미리보기 && !(process.env.NODE_TEST_CONTEXT) ? async () => {
+    try { return await require('../lib/워크스페이스승인동기.js').비차단동기화({}); } catch (e) { return { ok: false, error: String(e?.message || e).slice(0, 200) }; }
+  } : null;
+  const 동기경고 = (이름, v) => { try { const 글 = require('../lib/워크스페이스승인동기.js').동기화경고(이름, v); if (글) console.warn(글); } catch { /* 경고만 못 남긴다 */ } };
+  const 앞동기 = 동기 ? await 동기() : null;
+  동기경고('서버 패치 앞', 앞동기);
   const r = await 일({ ...기본옵션, 미리보기 });
+  const 뒤동기 = 동기 ? await 동기() : null;
+  동기경고('서버 패치 뒤', 뒤동기);
+  // 앞뒤 동기화 결과를 결과에 함께 남긴다(기존 키는 그대로) — 동기화를 부른 회차에만
+  if (동기 && r && typeof r === 'object') r.workspaceSync = { before: 앞동기, after: 뒤동기 };
   보이기(r, 결과글(r));
   return r.격리거절 ? (r.코드 || 2) : r.ok === false ? 1 : 0;
 }

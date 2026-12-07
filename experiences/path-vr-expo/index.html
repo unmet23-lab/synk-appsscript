@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' blob: https://storage.googleapis.com/synk-path-media/path/; object-src 'none'; base-uri 'none'" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0907" />
+  <meta name="synk-visit-scope" content="excluded" />
+  <meta name="description" content="호텔 프런트 손님 세 분을 보고 듣고 직접 말하며 먼저 겪어 보는 SYNK PATH 실사 VR 체험입니다." />
+  <title>SYNK PATH | 호텔 프런트</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0907'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23e8c680' stroke-width='2.4'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preload" href="assets/cinema/poster_eunjeong.webp" as="image" />
+</head>
+<body class="phase-title">
+  <main>
+  <canvas id="stage" aria-label="호텔 프런트 카운터에 서서 손님을 맞이하는 장면"></canvas>
+
+  <div id="tension-edge" class="tension-edge" aria-hidden="true"></div>
+
+  <div class="top-controls">
+    <div id="shift-dots" class="shift-dots hidden" role="status" aria-live="polite" aria-atomic="true">
+      <span id="shift-dots-text" class="sr-only"></span>
+      <span class="dot" aria-hidden="true"></span><span class="dot" aria-hidden="true"></span><span class="dot" aria-hidden="true"></span>
+    </div>
+    <div class="top-toolbar" role="toolbar" aria-label="화면 설정">
+      <button id="btn-cc" class="mini mini-cc" type="button" aria-pressed="false" aria-label="자막 켜기" title="자막 켜기">자막</button>
+      <button id="btn-sound" class="mini" type="button" aria-pressed="false" title="소리 끄기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+        <span class="sr-only">음소거</span>
+      </button>
+      <button id="btn-vr" class="mini mini-vr hidden" type="button" title="헤드셋으로 보기">VR 보기</button>
+    </div>
+  </div>
+
+  <button id="look-left" class="edge-arrow edge-left" type="button" aria-label="왼쪽 둘러보기">‹</button>
+  <button id="look-right" class="edge-arrow edge-right" type="button" aria-label="오른쪽 둘러보기">›</button>
+
+  <button id="btn-prop-action" class="sr-action hidden" type="button"></button>
+
+  <div id="hint" class="hint" role="status" aria-live="polite"></div>
+  <div id="badge-toast" class="badge-toast" role="status" aria-live="polite"></div>
+  <div id="caption" class="caption hidden" aria-live="polite"></div>
+
+  <section id="title-bar" class="glass-bar title-bar" aria-label="체험 시작">
+    <div class="title-copy">
+      <a class="kicker kicker-link" href="/study-abroad/">SYNK PATH</a>
+      <h1>호텔 프런트</h1>
+      <p>보고 듣고 직접 말하며 손님 세 분을 맞이해 보세요</p>
+    </div>
+    <div class="title-actions">
+      <div class="mode-toggle" role="radiogroup" aria-label="근무 방식">
+        <button type="button" class="mode-opt" role="radio" aria-checked="true" data-mode="standard">기본 근무</button>
+        <button type="button" class="mode-opt" role="radio" aria-checked="false" data-mode="rush">러시아워</button>
+      </div>
+      <button id="btn-start" class="btn-gold" type="button">근무 시작</button>
+    </div>
+    <div class="notice">체험 시안 | 2027년 2월 정식 출시 예정</div>
+  </section>
+
+  <section id="passport-slip" class="glass-card passport-slip hidden" aria-labelledby="slip-title">
+    <div class="slip-head"><span id="slip-tag" class="slip-tag">PASSPORT</span><span id="slip-title">여권</span></div>
+    <dl id="slip-rows" class="slip-rows"></dl>
+    <button id="btn-passport-ok" class="btn-gold btn-small" type="button">확인</button>
+  </section>
+
+  <section id="pms-panel" class="glass-card pms-panel hidden" aria-label="객실 배정">
+    <div class="pms-head">객실 배정</div>
+    <div id="pms-rooms" class="pms-rooms"></div>
+    <div id="pms-perks" class="pms-perks hidden" role="group" aria-label="함께 챙길 요청"></div>
+    <div id="pms-hint" class="pms-hint" aria-live="polite"></div>
+  </section>
+
+  <section id="voice-dock" class="voice-dock hidden" aria-label="직접 말하기">
+    <div id="voice-prompt" class="voice-prompt"></div>
+    <button id="voice-orb" class="voice-orb" type="button" aria-pressed="false" aria-labelledby="voice-label" aria-label="말하기 시작">
+      <span class="orb-ring r1"></span><span class="orb-ring r2"></span><span class="orb-ring r3"></span>
+      <span class="orb-core"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3.5"/></svg></span>
+    </button>
+    <div id="voice-label" class="voice-label">말하기 시작</div>
+    <div id="voice-live" class="voice-live"></div>
+    <div id="voice-status" class="voice-status" aria-live="polite"></div>
+    <button id="btn-voice-skip" class="link-skip" type="button">마이크 없이 키 전달하기</button>
+  </section>
+
+  <section id="complete-card" class="glass-card complete-card hidden" role="dialog" aria-labelledby="done-title">
+    <div id="done-mode" class="kicker"></div>
+    <h2 id="done-title">첫 출근 실전 근무를 마쳤습니다</h2>
+    <div id="done-total" class="done-total"></div>
+    <div id="done-badges" class="done-badges" aria-label="얻은 실전 감각"></div>
+    <div id="done-guests" class="done-guests"></div>
+    <div class="done-actions">
+      <button id="btn-replay" class="btn-gold" type="button">다시 체험하기</button>
+      <button id="btn-replay-rush" class="btn-ghost" type="button">러시아워로 도전</button>
+    </div>
+    <div class="notice">체험 시안 | 2027년 2월 정식 출시 예정</div>
+  </section>
+  </main>
+
+  <script type="module" src="src/app.mjs"></script>
+</body>
+</html>

@@ -70,6 +70,10 @@ const 공식문구 = Object.freeze({
   버튼후보: (이름) => `텔레그램 버튼: ${이름}`,
   답장좋아: '텔레그램 단독답장: 좋아',
   답장다시: '텔레그램 단독답장: 다시',
+  // 워크스페이스 운영 승인함(2026-12-07) — 공개 장부에는 정형 문구만, 다시 요청 사유는 비공개 feedback.jsonl에만 남긴다
+  워크스페이스좋아: '워크스페이스: 좋아',
+  워크스페이스다시: '워크스페이스: 다시',
+  워크스페이스후보: (이름) => `워크스페이스: ${이름}`,
 });
 const 승인말 = new Set(['좋아', '좋아요', '오케이', 'ㅇㅋ', 'ok', '통과', '승인', '이대로', '이대로 가자', '이대로 진행해']);
 const 반려말 = new Set(['다시', '기각', '별로', '다시 해', '다시 뽑아']);
@@ -304,6 +308,23 @@ const 일반객체인가 = (v) => Boolean(v) && typeof v === 'object' && !Array.
 function 상태읽기(파일) {
   let 바이트;
   try { 바이트 = 파일 ? fs.readFileSync(파일) : Buffer.alloc(0); } catch (e) { if (e.code === 'ENOENT') 바이트 = Buffer.alloc(0); else throw e; }
+  return 상태풀기(바이트);
+}
+/**
+ * 엄격 읽기 — 파일을 단 한 번(readFileSync) 읽어 그 결과 하나로만 판정한다(stat · exists와 나눠 읽지 않는다).
+ *   ENOENT → { ok: false, reason: 'STATE_MISSING' } · 빈 파일 · JSON/모양 오류 · 그 밖의 I/O 오류 → { ok: false, reason: 'READ_ERROR', error }
+ *   정상 → { ok: true, state }. 「항목이 없다(NOT_FOUND)」는 ok: true인 state에서만 확정한다
+ */
+function 상태엄격읽기(파일) {
+  let 바이트;
+  try { 바이트 = fs.readFileSync(파일); } catch (e) {
+    if (e?.code === 'ENOENT') return { ok: false, reason: 'STATE_MISSING' };
+    return { ok: false, reason: 'READ_ERROR', error: String(e?.message || e).slice(0, 200) };
+  }
+  if (!바이트.toString('utf8').trim()) return { ok: false, reason: 'READ_ERROR', error: '빈 상태 파일' };
+  try { return { ok: true, state: 상태풀기(바이트) }; } catch (e) { return { ok: false, reason: 'READ_ERROR', error: String(e?.message || e).slice(0, 200) }; }
+}
+function 상태풀기(바이트) {
   const 원문 = 바이트.toString('utf8');
   // 파싱에 실패하면 방금 읽은 바로 그 바이트를 오류에 싣는다(v6 GA2) — 깨진상태보존이 파일을 다시 읽지 않고 이 바이트를 보존하게
   const 깨짐 = (e) => { try { Object.defineProperty(e, 'rawBytes', { value: 바이트, enumerable: false, configurable: true }); } catch { /* 얼린 오류 */ } return e; };
@@ -585,7 +606,26 @@ async function 보내기(o = {}) {
     후보검사(지금 && 지금.후보.length ? 지금.후보 : 새후보);
     // 망 검사는 읽기 전용 입력 검사(묶음 · 후보 · 예측) 바로 뒤, 장부 · state를 쓰거나 텔레그램을 부르기 전에 한다 —
     // 잘못된 입력은 토큰과 상관없이 코드 1로 알리고, 운영 토큰이면 아무것도 쓰지 않고 코드 2로 멈춘다
-    if (!o.미리보기) { const 망 = 격리망검사(판, env, o.fetchImpl); if (망) return 망; }
+    // 워크스페이스 채널(운영 기본)은 텔레그램을 부르지 않으므로 망 검사가 필요 없다
+    const 채널정보 = 액션.전달채널정보(o.env || process.env, o.fetchImpl);
+    let 채널 = 채널정보.channel;
+    // 단일 불변식: 로컬 시안 파일은 워크스페이스에 실물을 띄울 수 없으므로 워크스페이스 카드로 올리지 않는다.
+    // 명시한 workspace면 장부도 쓰지 않고 거절하고, 운영 기본(자동)이면 텔레그램 단독으로 실물 파일을 보낸다
+    const 파일있음 = Boolean(o.파일 && String(o.파일).trim()) && !o.미리보기;
+    let 자동파일 = false;
+    if (채널 === 'workspace' && 파일있음) {
+      if (채널정보.explicit) return { ok: false, 코드: 2, error: '시안 파일(--파일)은 아직 워크스페이스 운영 승인함에 직접 올릴 수 없다 — SYNK_OPS_APPROVAL_CHANNEL=both 또는 telegram으로 보내거나 파일 없이 보낸다' };
+      채널 = 'telegram'; 자동파일 = true;
+    }
+    // both나 운영 자동 전환으로 보낼 시안 파일은 장부 · state를 쓰기 전에 실제로 있는 일반 파일인지 본다 — 없는 파일을 글로 대체해 첨부 없이 승인받지 않게.
+    // 명시한 telegram 채널과 시험 주입 fetchImpl의 글 대체는 예전처럼 성공으로 둔다(호환)
+    const 첨부보냄 = 파일있음 && (채널 === 'both' || 자동파일);
+    if (첨부보냄) {
+      let 읽힘 = false;
+      try { const 실 = path.resolve(String(o.파일)); 읽힘 = fs.existsSync(실) && fs.statSync(실).isFile(); if (읽힘) fs.accessSync(실, fs.constants.R_OK); } catch { 읽힘 = false; }
+      if (!읽힘) return { ok: false, 코드: 1, error: '시안 첨부 파일을 찾지 못했다' };
+    }
+    if (!o.미리보기 && 채널 !== 'workspace') { const 망 = 격리망검사(판, env, o.fetchImpl); if (망) return 망; }
     게시 = 게시준비(판, o);
     if (o.미리보기) {
       const 묶음 = 지금 && 지금.후보.length ? 지금 : { 묶음: o.묶음, 편: o.편, 단계: o.단계, 후보: 새후보 };
@@ -602,6 +642,32 @@ async function 보내기(o = {}) {
     const predictionEvents = 묶음.예측.map((e) => ({ ...e }));
     const 이름들 = 묶음.후보.map((c) => c.이름);
     const 잠금파일 = 잠금경로(판.상태경로);
+    const 화면 = { channel: 채널, displayText: 안내글(묶음, o.설명).slice(0, 액션.화면글최대), ...(묶음.편 ? { 편: String(묶음.편) } : {}), ...(묶음.단계 ? { 단계: String(묶음.단계) } : {}),
+      후보설명: 묶음.후보.map((c) => String(c.설명 || '').slice(0, 500)),
+      // 워크스페이스 카드에서 첨부를 알아보게 파일 이름만 남긴다(로컬 경로는 저장하지 않는다)
+      ...(첨부보냄 ? { 첨부이름: path.basename(path.resolve(String(o.파일))).slice(0, 120), 첨부전달: 'telegram' } : {}),
+      ...(파일있음 ? { hasFile: true } : {}) };
+    if (채널 === 'workspace') {
+      // 텔레그램 0회 — OS 잠금 안에서 곧바로 pending으로 저장하고 같은 묶음의 앞선 대기는 superseded로 닫는다
+      const 잠금 = 잠그기(잠금파일, { 기다림ms: 보내기잠금ms });
+      if (잠금.busy) throw new 받지않음(`state 잠금을 ${보내기잠금ms / 1000}초 안에 잡지 못해 저장하지 않았다 — 잠시 뒤 다시`);
+      let 토큰; const 밀림 = [];
+      try {
+        const 상태 = 상태읽기(판.상태경로);
+        낡은발송정리(상태);
+        do { 토큰 = crypto.randomBytes(5).toString('hex'); } while (상태.items[토큰]);
+        상태.seq = (상태.seq || 0) + 1;
+        const 때 = new Date().toISOString();
+        for (const it of Object.values(상태.items)) {
+          if (it && it.묶음 === o.묶음 && it.status === 'pending') { it.status = 'superseded'; it.closedAt = 때; 밀림.push(it.token); }
+        }
+        상태.items[토큰] = { token: 토큰, seq: 상태.seq, 묶음: o.묶음, 후보: 이름들, predictionEvents, ...화면, status: 'pending', sentAt: 때 };
+        잠금.지키기();
+        상태쓰기(판.상태경로, 상태);
+      } finally { 잠금.풀기(); }
+      const 결과 = await 게시하기();
+      return { ok: true, token: 토큰, 묶음: o.묶음, status: 'pending', channel: 'workspace', method: 'workspace', superseded: 밀림, 게시: 결과 };
+    }
     // ① 텔레그램을 부르기 전에 토큰을 sending으로 먼저 등록한다 — 발송 직후 message_id 기록 전에 눌린 버튼도 받기가 알아보고
     //    수신 위치를 전진하지 않은 채 다음 회차로 미룬다(GB2 · GA7)
     let 토큰;
@@ -612,7 +678,7 @@ async function 보내기(o = {}) {
       낡은발송정리(상태);
       do { 토큰 = crypto.randomBytes(5).toString('hex'); } while (상태.items[토큰]);
       상태.seq = (상태.seq || 0) + 1;   // 단조 증가 예약 번호 — 같은 밀리초에 예약해도 차례가 갈린다(GA13)
-      상태.items[토큰] = { token: 토큰, seq: 상태.seq, 묶음: o.묶음, chat_id: 대상채팅(o.대상 || 기본대상), 후보: 이름들, predictionEvents, status: 'sending', sentAt: new Date().toISOString() };
+      상태.items[토큰] = { token: 토큰, seq: 상태.seq, 묶음: o.묶음, chat_id: 대상채팅(o.대상 || 기본대상), 후보: 이름들, predictionEvents, ...화면, status: 'sending', sentAt: new Date().toISOString() };
       예약잠금.지키기();
       상태쓰기(판.상태경로, 상태);
     } finally { 예약잠금.풀기(); }
@@ -622,10 +688,17 @@ async function 보내기(o = {}) {
       replyMarkup: 버튼만들기(토큰, 이름들), silent: Boolean(o.무음), 자동준비: Boolean(o.자동준비), fetchImpl: o.fetchImpl, env, ...(o.uploadTimeout ? { uploadTimeout: o.uploadTimeout } : {}),
     });
     // ③ 확정(pending + message_id) 또는 회수 — 확실히 안 간 발송(not-started · failed)만 예약을 지우고, uncertain은 sending으로 두어 5분 뒤 정리한다
-    const 지움 = !보냄.ok && 보냄.delivery !== 'uncertain';
+    // both 채널이나 운영 자동 전환에서 파일을 못 올리고 글로 대체됐으면 첨부 없는 승인 요청이 되므로 성공으로 넘기지 않고 예약을 회수한다
+    const 첨부빠짐 = 첨부보냄 && 보냄.ok && Boolean(보냄.fallback);
+    const 지움 = (!보냄.ok && 보냄.delivery !== 'uncertain') || 첨부빠짐;
+    const 첨부실패 = async (더 = {}) => {
+      try { await tg.버튼지우기(보냄.chat_id, 보냄.message_id, { fetchImpl: o.fetchImpl, env }); } catch { /* 버튼은 받기가 모르는 토큰으로 무시한다 */ }
+      return { ok: false, 코드: 1, error: '시안 첨부 파일을 텔레그램으로 보내지 못했다 — 글 대체로 넘기지 않고 멈춘다', fallback: 보냄.fallback, ...더, 게시: await 게시하기() };
+    };
     if (!보냄.ok && !지움) return { ok: false, error: 보냄.error, delivery: 보냄.delivery, token: 토큰, 게시: await 게시하기() };
     const 잠금 = 잠그기(잠금파일, { 기다림ms: 보내기잠금ms });
     if (잠금.busy) {
+      if (첨부빠짐) return 첨부실패({ token: 토큰 });
       return 보냄.ok
         ? { ok: false, error: '보냈지만 state 잠금을 잡지 못해 확정하지 못했다 — 버튼은 sending으로 남아 5분 뒤 정리된다. 다시 보낸다', message_id: 보냄.message_id, 게시: await 게시하기() }
         : { ok: false, error: 보냄.error, delivery: 보냄.delivery, 게시: await 게시하기() };
@@ -667,6 +740,7 @@ async function 보내기(o = {}) {
       잠금.지키기();
       상태쓰기(판.상태경로, 상태);
     } finally { 잠금.풀기(); }
+    if (첨부빠짐) return 첨부실패();
     if (지움) return { ok: false, error: 보냄.error, delivery: 보냄.delivery, 게시: await 게시하기() };
     let 내버튼지움 = null;
     for (const x of 바뀜) {
@@ -1062,16 +1136,37 @@ async function 받기안(ctx, 결과) {
 
 /** 정본 장부가 든 저장소에서 best-effort로 origin을 받고(3초) origin/master의 고르심기록.jsonl을 읽는다. 못 읽으면 ''.
  *  받은 판은 이 도구 전용 참조(refs/synk/preview-approval/master)에 둔다 — 같은 작업본에서 다른 세션이 무엇을 fetch해도
- *  FETCH_HEAD처럼 덮어쓰이지 않게(GA5) */
+ *  FETCH_HEAD처럼 덮어쓰이지 않게(GA5).
+ *  폴백안함: true(게시 확정용, PC R3 GA10)면 이번 호출만의 임시 참조(refs/synk/preview-check-<pid>-<난수>)로 받고, fetch가 실제로
+ *  성공(종료 0)했을 때만 그 참조의 SHA로 읽은 뒤 finally에서 임시 참조를 지운다. fetch가 실패하면 로컬 추적 판(refs/remotes/origin/master)으로
+ *  넘어가지 않고 null을 돌려준다 — 오래된 로컬 판으로 「원격에 올랐다」고 판정하지 않게 */
 const 전용참조 = 'refs/synk/preview-approval/master';
-function 원격장부읽기(장부경로, 저장소, { 시간ms = 3000, spawn = spawnSync } = {}) {
+function 원격장부읽기(장부경로, 저장소, { 시간ms = 3000, spawn = spawnSync, 폴백안함 = false } = {}) {
   const 곳 = 저장소 || path.resolve(장부경로, '..', '..', '..');
-  if (!같은경로(path.join(곳, 정본상대), 장부경로) || !fs.existsSync(path.join(곳, '.git'))) return '';
+  if (!같은경로(path.join(곳, 정본상대), 장부경로) || !fs.existsSync(path.join(곳, '.git'))) return 폴백안함 ? null : '';
   // 시간ms 전체를 fetch와 show가 나눠 쓴다 — fetch는 show 몫(300ms)을 남기고, 남는 시간이 없으면 건너뛴다(GA3)
   const 끝 = Date.now() + Math.max(0, Number(시간ms) || 0);
   const 깃 = (ms, ...a) => spawn('git', ['-C', 곳, ...a], { encoding: 'utf8', windowsHide: true, timeout: ms, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
-  // 추적 가지는 건드리지 않고(--refmap=) 전용 참조로 최신 origin/master를 받는다 — 운영 사본 갱신의 따라가기 판단을 흔들지 않게(GC4 · GA5)
   const fetch몫 = 끝 - Date.now() - 300;
+  if (폴백안함) {
+    const 참조 = `refs/synk/preview-check-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+    try {
+      if (fetch몫 < 200) return null;
+      let f;
+      try { f = 깃(fetch몫, 'fetch', '-q', '--no-tags', '--refmap=', 'origin', `+refs/heads/master:${참조}`); } catch { return null; }
+      if (!f || f.status !== 0) return null;
+      const v = 깃(Math.max(50, 끝 - Date.now()), 'rev-parse', '--verify', '-q', `${참조}^{commit}`);
+      const sha = String(v?.stdout || '').trim();
+      if (!v || v.status !== 0 || !/^[0-9a-f]{40,64}$/i.test(sha)) return null;
+      const show몫 = 끝 - Date.now();
+      if (show몫 < 50) return null;
+      const r = 깃(show몫, 'show', `${sha}:${정본상대}`);
+      return r && r.status === 0 ? String(r.stdout || '') : null;
+    } catch { return null; } finally {
+      try { 깃(2000, 'update-ref', '-d', 참조); } catch { /* 남은 임시 참조는 해롭지 않다 */ }
+    }
+  }
+  // 추적 가지는 건드리지 않고(--refmap=) 전용 참조로 최신 origin/master를 받는다 — 운영 사본 갱신의 따라가기 판단을 흔들지 않게(GC4 · GA5)
   let 받음 = false;
   if (fetch몫 >= 200) {
     try { const f = 깃(fetch몫, 'fetch', '-q', '--no-tags', '--refmap=', 'origin', `+refs/heads/master:${전용참조}`); 받음 = Boolean(f && f.status === 0); } catch { /* 못 받아도 가진 추적 판으로 본다 */ }
@@ -1216,12 +1311,31 @@ async function 받기(opts = {}) {
     if (밀린게시) {
       결과.게시 = await 마감안게시(게시, ctx.마감, { 상태경로: 판.상태경로, 세대: 게시세대 });
       반영됨 = 게시반영됨(결과.게시);
-      if (반영됨) { try { 게시완료표시(판.상태경로, 게시세대); } catch { /* 다음 받기가 올릴 것 없음으로 닫는다 */ } }
+      if (반영됨) {
+        try { 게시완료표시(판.상태경로, 게시세대); } catch { /* 다음 받기가 올릴 것 없음으로 닫는다 */ }
+        // 방금 올린 장부가 origin 판이다 — 그 장부에 행이 보이는 워크스페이스 결정을 closed로 올린다(PC GA5)
+        try {
+          const 글 = fs.existsSync(판.장부경로) ? fs.readFileSync(판.장부경로, 'utf8') : '';
+          결과.워크스페이스확정 = 워크스페이스게시확정({ env, 상태파일: 판.상태경로, 원격장부글: 글 });
+        } catch { /* 운영 사본 갱신 · 다음 받기가 다시 본다 */ }
+      }
     }
     if (반영됨 && (확인대기 || ctx.장부씀)) {
       // 방금 게시가 origin에 반영됐거나(올림 · 올릴 것 없음) 밀린 게시가 없다 — 작업본 장부를 origin과 같은 판으로 본다(final2 GC4)
       결과.확정 = await 확정알림안(판, { env, fetchImpl, 마감: ctx.마감, 원격가져오기: opts._원격장부읽기, 게시완료확인: Boolean(밀린게시 && 반영됨), 일반: true });
     }
+  }
+  // 밀린 게시가 없어도 원격 확인만 남은 워크스페이스 결정(remotePublished: false)이 있으면 이번 회차에 다시 확인한다(PC R3 GA6) —
+  // 게시는 됐는데 그때 원격을 못 읽은 항목이 「처리 중」에 영영 머물지 않게. 격리 판은 결정 즉시 닫히므로 해당이 없다
+  if (!판.격리 && 시안 && !결과.워크스페이스확정) {
+    try {
+      const 남은확인 = Object.values(상태읽기(판.상태경로).items || {}).some((it) => it && it.decidedSource === 'workspace' && it.remotePublished === false && it.decisionId);
+      const 시간 = Math.min(3000, ctx.마감 - Date.now());
+      if (남은확인 && 시간 >= 300) {
+        결과.워크스페이스확정 = 워크스페이스게시확정({ env, 상태파일: 판.상태경로, ...(판.저장소 ? { 저장소: 판.저장소 } : {}),
+          ...(opts._원격장부읽기 ? { _원격장부읽기: opts._원격장부읽기 } : {}), 시간ms: 시간 });
+      }
+    } catch { /* 다음 회차가 다시 본다 */ }
   }
   return 보존붙이기(결과);
 }
@@ -1311,6 +1425,295 @@ function 예약받기동기({ 시간제한ms = 예약한도ms, env = process.env
   return { ok: false, error: tg.가림(r.error?.message || String(r.stderr || '').trim() || `종료 ${r.status}`).slice(0, 200) };
 }
 
+// ── 워크스페이스 결정 반영(2026-12-07, docs/설계_워크스페이스_운영승인함_20261207.md) ─────────────────
+
+/** 워크스페이스에 올리는 시안 지문 — 토큰 · 묶음 · 후보 · 예약 번호가 같을 때만 같은 지문이다 */
+function 시안지문(it) {
+  return `pv:${crypto.createHash('sha256').update([it?.token, it?.묶음, ...(Array.isArray(it?.후보) ? it.후보 : []), it?.seq ?? ''].map((x) => String(x ?? '')).join('\u0001')).digest('hex').slice(0, 40)}`;
+}
+
+/**
+ * 워크스페이스 운영 승인함에서 고른 시안 결정을 정본 장부에 반영한다(OS 잠금 안, 텔레그램 0회).
+ *   기존 결정적기 경로를 그대로 쓴다 — 공개 장부(고르심기록.jsonl)에는 정형 문구만, 다시 요청 사유는 비공개 feedback.jsonl에만,
+ *   공용 작업본이면 pendingPush, 운영 사본(저장소)이면 남은장부에 등록해 같은 회차 장부 올리기가 push한다. 반영한 항목은 closed로 마감한다.
+ *   같은 decisionId면 alreadyApplied, pending이 아니면 NOT_PENDING(덮어쓰지 않음).
+ * 옵션: env · 상태파일(별도 state) · 장부(별도 장부, 상태파일과 함께) · 저장소(운영 사본) · 운영상태폴더 · 시간제한ms
+ */
+async function 외부결정적용({ token, decision, choiceIndex, feedback, fingerprint, decidedAt, decidedBy, decisionId, source = 'workspace' } = {},
+  { env = process.env, 상태파일, 장부, 저장소, 운영상태폴더, 시간제한ms = 8000, _게시, _정본저장소인가, _원격장부읽기 } = {}) {
+  if (!['approve', 'reject', 'choose'].includes(decision)) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
+  if (typeof token !== 'string' || !/^[0-9a-f]{10}$/.test(token)) return { ok: false, skipped: true, reason: 'NOT_FOUND' };
+  if (typeof decisionId !== 'string' || !decisionId.trim()) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
+  if (상태파일) env = { ...env, SYNK_PREVIEW_APPROVAL_STATE: path.resolve(상태파일) };
+  let 판;
+  if (저장소 && !장부) {
+    const 정본 = path.join(path.resolve(저장소), 정본상대);
+    판 = 격리판정({ 장부: 정본, env, 기본장부: 정본, 저장소들: [뿌리, 공용작업본(뿌리), path.resolve(저장소)] });
+    if (판.ok) 판 = { ...판, 저장소: path.resolve(저장소) };
+  } else if (장부) {
+    판 = 격리판정({ 장부, env });
+  } else {
+    const 공용정본 = 받기정본();
+    판 = 격리판정({ env, 기본장부: 공용정본?.장부 });
+    if (판.ok && 공용정본 && !판.격리) 판.저장소 = 공용정본.저장소;
+  }
+  if (!판.ok) return { ok: false, 코드: 2, error: 판.error };
+  // 운영 시안 state와 함께 쓸 저장소는 공용 작업본이나 등록된 운영 사본만 — 개발 워크트리 장부에 운영 결정을 적지 않게(PC GA6)
+  if (저장소 && !장부 && !판.격리 && !(_정본저장소인가 || 정본저장소인가)(저장소)) {
+    return { ok: false, 코드: 2, error: '격리 규칙: 운영 시안 상태와 함께 쓸 시안 저장소는 공용 작업본이나 등록된 운영 사본만 허용한다' };
+  }
+  if (시험자리인가(env) && !판.격리 && 로드때운영상태경로들().some((p) => 같은실경로(판.상태경로, p))) {
+    return { ok: false, 코드: 2, error: '격리 규칙: 시험 자리에서는 실제 운영 시안 승인 state에 워크스페이스 결정을 쓰지 않는다 — 상태파일과 장부를 별도 경로로 준다' };
+  }
+  let 운영사본임 = false;
+  if (!판.격리 && 저장소 && !장부 && !_게시) { try { 운영사본임 = Boolean(require('./운영사본.js').운영사본인가(path.resolve(저장소))); } catch { 운영사본임 = false; } }
+  const 운영주입 = 운영사본임
+    ? { 종류: '운영', 남은장부적기: (경로들, 결과) => require('./운영사본.js').남은장부적기(경로들, 결과, 운영상태폴더 || undefined) } : _게시;
+  const 게시 = 게시준비(판, { _게시: 운영주입 });
+  const 잠금 = 잠그기(잠금경로(판.상태경로), { 기다림ms: 3000 });
+  if (잠금.busy) return { ok: false, busy: true, error: '시안 state 잠금을 잡지 못했다 — 다음 동기화에 다시' };
+  const 마감 = Date.now() + Math.max(1000, Number(시간제한ms) || 8000);
+  const ctx = {
+    잠금, 게시, 장부: 판.장부경로, 상태경로: 판.상태경로, 피드백: 피드백경로(판.상태경로), 마감, 장부씀: false, 상태: null,
+    t: () => null,   // 워크스페이스 결정은 텔레그램 후속 호출(버튼 응답 · 답장 · 버튼 제거)을 하지 않는다
+    원격고정: Boolean(판.격리), 원격사건: null,
+    원격가져오기: (시간ms) => 원격장부읽기(판.장부경로, 판.저장소, { 시간ms }),
+  };
+  let 결과; let 밀린게시 = false; let 세대 = 0;
+  try {
+    // 잠금 안에서 상태 파일을 단 한 번 읽고 그 결과만 쓴다 — 없으면(옮기는 중 · 일시 삭제) STATE_MISSING, 비었거나 깨졌거나
+    // EBUSY · EPERM이면 READ_ERROR로 보류한다. NOT_FOUND는 정상으로 읽은 state에 토큰이 없을 때만이다
+    const 읽음 = 상태엄격읽기(판.상태경로);
+    if (!읽음.ok) return (결과 = 읽음.reason === 'STATE_MISSING' ? { ok: false, skipped: true, reason: 'STATE_MISSING' } : { ok: false, reason: 'READ_ERROR', error: 읽음.error });
+    ctx.상태 = 읽음.state;
+    const it = ctx.상태.items[token];
+    if (!it) return (결과 = { ok: false, skipped: true, reason: 'NOT_FOUND' });
+    if (it.decisionId && it.decisionId === decisionId) return (결과 = { ok: true, alreadyApplied: true, status: it.status });
+    if (fingerprint !== undefined && fingerprint !== null && fingerprint !== 시안지문(it)) return (결과 = { ok: false, skipped: true, reason: 'FINGERPRINT_MISMATCH' });
+    if (it.status !== 'pending') return (결과 = { ok: false, skipped: true, reason: 'NOT_PENDING', status: it.status });
+    const 후보 = Array.isArray(it.후보) ? it.후보 : [];
+    const 지적 = String(feedback ?? '').trim().slice(0, 600);
+    let d;
+    if (decision === 'reject') d = { 고름: [], 말씀: 공식문구.워크스페이스다시, 판정: '반려' };
+    else if (decision === 'choose') {
+      const 이름 = Number.isSafeInteger(choiceIndex) ? 후보[choiceIndex] : undefined;
+      if (이름 === undefined) return (결과 = { ok: false, skipped: true, reason: 'INVALID_CHOICE' });
+      d = { 고름: [이름], 말씀: 후보.length === 1 ? 공식문구.워크스페이스좋아 : 공식문구.워크스페이스후보(이름), 판정: '승인' };
+    } else {
+      if (후보.length !== 1) return (결과 = { ok: false, skipped: true, reason: 'CHOICE_REQUIRED' });
+      d = { 고름: [후보[0]], 말씀: 공식문구.워크스페이스좋아, 판정: '승인' };
+    }
+    const r = await 결정적기(ctx, it, { ...d, 출처: '워크스페이스', 출처id: `ws:${decisionId}`, ...(지적 ? { 지적 } : {}) });
+    // 텔레그램 확인 답장은 없다 — 확인 대기를 남기지 않는다
+    delete it.pendingConfirm;
+    const 때 = Number.isFinite(Date.parse(decidedAt || '')) ? new Date(Date.parse(decidedAt)).toISOString() : new Date().toISOString();
+    // 원격 정본(origin)에 오르기 전에는 끝났다고 하지 않는다(PC GA5). 격리(시험)는 올릴 곳이 없어 바로 마감하고,
+    // 정본은 approved · rejected + remotePublished: false로 두었다가 게시가 확인되면(아래 finally · 워크스페이스게시확정) closed로 올린다
+    if (r.판정 === '지연응답') it.remotePublished = true;
+    else if (판.격리) { it.status = 'closed'; it.closedAt = 때; it.닫은까닭 = '워크스페이스 결정'; it.remotePublished = true; }
+    else {
+      it.status = r.판정 === '반려' ? 'rejected' : 'approved'; it.remotePublished = false;
+      // 어느 장부 · 저장소 · 운영 상태 폴더에 적었는지 함께 둔다 — 다른 프로세스가 저장소 인자 없이 게시 확정을 돌려도
+      // 이 결정이 실제로 적힌 곳의 미게시 행과 남은장부를 보고 보류할 수 있게(PC R5 GA4 · GA6)
+      it.장부경로 = 판.장부경로; it.게시저장소 = 판.저장소 || ''; it.운영상태폴더 = 운영상태폴더 || '';
+    }
+    Object.assign(it, { decidedAt: 때, decidedBy: String(decidedBy ?? '').slice(0, 80), decidedSource: String(source || 'workspace').slice(0, 40), decisionId });
+    ctx.잠금.지키기();
+    상태쓰기(판.상태경로, ctx.상태);
+    결과 = r.판정 === '지연응답' ? { ok: true, status: it.status, 판정: '지연응답', late: true } : { ok: true, status: it.status, 판정: r.판정, 고름: r.고름 };
+    return 결과;
+  } catch (e) {
+    if (e instanceof 받지않음 || e instanceof 장부도구.받지않음) return (결과 = { ok: false, error: e.message });
+    return (결과 = { ok: false, ...(e instanceof 잠금잃음 ? { lockLost: true } : {}), error: tg.가림(e?.message || e) });
+  } finally {
+    if (ctx.상태 && 게시.종류 === '일반') { 밀린게시 = Boolean(ctx.상태.pendingPush); 세대 = Number(ctx.상태.pushGen) || 0; }
+    잠금.풀기();
+    // 공용 작업본에 쓴 결정은 잠금 밖에서 마감 안에 올려 본다 — 못 올리면 pendingPush가 남아 다음 받기가 올린다
+    if (밀린게시 && 결과 && 결과.ok && !결과.alreadyApplied) {
+      try {
+        결과.게시 = await 마감안게시(게시, 마감, { 상태경로: 판.상태경로, 세대 });
+        if (게시반영됨(결과.게시)) {
+          try { 게시완료표시(판.상태경로, 세대); } catch { /* 다음 받기가 닫는다 */ }
+          // 게시가 됐다는 것만으로 닫지 않는다 — 원격 정본을 다시 읽어 그 묶음의 공식 최종 판정과 맞춘 뒤에 닫는다(PC R2 GA11).
+          // 원격을 못 읽으면 remotePublished: false로 두어 다음 회차(워크스페이스게시확정)가 확정한다
+          try {
+            // 원격은 이번 호출 전용 참조로 새로 받은 판만 믿는다(로컬 추적 판으로 넘어가지 않는다)
+            const 확정 = 워크스페이스게시확정({ env, 상태파일: 판.상태경로, ...(판.저장소 ? { 저장소: 판.저장소 } : {}),
+              ...(_원격장부읽기 ? { _원격장부읽기 } : {}), 시간ms: Math.max(300, Math.min(3000, 마감 - Date.now())) });
+            if (확정.승격.includes(token)) {
+              const 닫힌 = 상태읽기(판.상태경로).items[token];
+              결과.status = 'closed';
+              if (닫힌) { 결과.판정 = 닫힌.판정 || null; if (Array.isArray(닫힌.고름)) 결과.고름 = 닫힌.고름; }
+            }
+          } catch { /* 워크스페이스게시확정이 다음 회차에 올린다 */ }
+        }
+      } catch (e) { 결과.게시 = { 결과: '실패', 이유: String(e?.message || e).slice(0, 200) }; }
+    }
+  }
+}
+
+/** 공용 작업본이거나 등록된 운영 사본인가(실경로로 견준다) */
+function 정본저장소인가(저장소) {
+  const p = path.resolve(저장소);
+  if (같은실경로(p, 공용작업본(뿌리))) return true;
+  try { return Boolean(require('./운영사본.js').운영사본인가(p)); } catch { return false; }
+}
+
+/** 원격 게시가 확인된 워크스페이스 결정(remotePublished: false)을 closed로 원자 승격한다 → 승격한 토큰 목록.
+ *  닫음: { [token]: true }이면 내 기록 대신 다른 곳의 결정이 원격에 있어 PC 쪽으로 닫는다 */
+function 원격반영표시(상태파일, 토큰들, { 기다림ms = 2000, 닫음 = {}, 맞춤 = {}, 미게시보류 = false } = {}) {
+  원격반영표시.마지막보류 = false;
+  if (!상태파일 || !토큰들.length) return [];
+  const 잠금 = 잠그기(잠금경로(상태파일), { 기다림ms });
+  if (잠금.busy) return [];
+  try {
+    const s = 상태읽기(상태파일);
+    // 잠금 안에서 다시 본다 — 그사이 새 결정이 로컬 장부에 쓰여 아직 못 올라갔으면(pendingPush) 아무것도 닫지 않는다
+    if (미게시보류 && s.pendingPush === true) { 원격반영표시.마지막보류 = true; return []; }
+    const 때 = new Date().toISOString();
+    const 올림 = [];
+    for (const t of 토큰들) {
+      const it = s.items[t];
+      if (!it || it.remotePublished !== false || !['approved', 'rejected'].includes(it.status)) continue;
+      const 최종 = 맞춤[t];
+      if (최종 && 최종.판정) {
+        // 원격 정본의 공식 최종 판정으로 맞춘다 — 내 결정과 다르면 다른 곳(PC)의 결정이 이긴 것이다
+        const 내것 = 최종.출처id === `ws:${it.decisionId}`;
+        it.판정 = 최종.판정; it.고름 = [...(최종.고름 || [])];
+        it.닫은까닭 = 내것 ? '워크스페이스 결정' : 'PC에서 먼저 결정';
+      } else if (닫음[t]) { it.닫은까닭 = 'PC에서 먼저 결정'; delete it.판정; } else it.닫은까닭 = '워크스페이스 결정';
+      it.status = 'closed'; it.closedAt = 때; it.remotePublished = true;
+      올림.push(t);
+    }
+    if (올림.length) { 잠금.지키기(); 상태쓰기(상태파일, s); }
+    return 올림;
+  } finally { 잠금.풀기(); }
+}
+
+/** 원격 정본 묶음의 공식 최종 판정 — 고르심장부.맞힘표가 정답으로 쓰는 규칙 그대로(텔레그램 출처 tg-*가 아닌 고르심이 있으면
+ *  그중 마지막, 없으면 모든 고르심 중 마지막의 고름). 고름이 있으면 승인, 비었으면 반려. 고르심이 없으면 null */
+function 원격최종판정(m) {
+  if (!m || !Array.isArray(m.고르심) || !m.고르심.length) return null;
+  const pc = m.고르심.filter((e) => !String(e.출처id || '').startsWith('tg-'));
+  const 마지막 = (pc.length ? pc : m.고르심).at(-1);
+  const 고름 = Array.isArray(마지막?.고름) ? 마지막.고름.map(String) : [];
+  return { 판정: 고름.length ? '승인' : '반려', 고름, 출처id: String(마지막?.출처id || '') };
+}
+
+/**
+ * 워크스페이스에서 정한 시안 중 원격 정본에 오르기를 기다리는 항목(remotePublished: false)을, origin 장부에 그 결정 행
+ * (출처id ws:<decisionId>)이 실제로 보이면 closed로 올린다. 운영 사본 갱신이 남은장부를 올린 직후 · 공용 작업본 밀린 게시 뒤에 부른다.
+ * 원격에 그 묶음의 다른 결정(고르심 · 닫음)만 있으면 PC 결정이 이긴 것으로 닫는다. → { ok, 승격: [token], 남음 }
+ * 옵션: env · 상태파일 · 저장소(정본 장부를 품은 저장소, 기본 공용 작업본) · 원격장부글(시험) · _원격장부읽기(시간ms → 글)
+ */
+function 워크스페이스게시확정({ env = process.env, 상태파일, 저장소, 장부, 운영상태폴더, 원격장부글, _원격장부읽기, _남은장부읽기, _운영사본, 시간ms = 3000 } = {}) {
+  const 파일 = 상태파일 ? path.resolve(상태파일) : 상태경로(env);
+  let 대기; let 밀림 = false;
+  try {
+    const s = 상태읽기(파일);
+    밀림 = s.pendingPush === true;
+    대기 = Object.values(s.items || {}).filter((it) => it && it.decidedSource === 'workspace' && it.remotePublished === false && it.decisionId);
+  } catch (e) { return { ok: false, error: tg.가림(e?.message || e), 승격: [] }; }
+  if (!대기.length) return { ok: true, 승격: [], 남음: 0 };
+  // 아직 원격에 못 올린 로컬 장부 행이 남아 있으면(공용 작업본의 pendingPush · 운영 사본의 남은장부) 내 결정이 원격에 없을 수 있다 —
+  // 원격의 다른 결정으로 먼저 닫지 않도록 이번 회차는 아무것도 닫지 않고 보류한다(PC R4 GA3 · GA9)
+  if (밀림) return { ok: true, skipped: true, reason: 'PENDING_PUSH', 승격: [], 남음: 대기.length };
+  const 곳 = 저장소 ? path.resolve(저장소) : 공용작업본(뿌리);
+  let 운영폴더 = 운영상태폴더 || '';
+  if (!운영폴더 && 저장소 && !_남은장부읽기) { try { if (require('./운영사본.js').운영사본인가(곳)) 운영폴더 = '(기본)'; } catch { /* 운영 사본이 아니다 */ } }
+  if (운영폴더 || _남은장부읽기) {
+    let 남은 = {};
+    try {
+      남은 = _남은장부읽기 ? _남은장부읽기() : 운영폴더 === '(기본)' ? require('./운영사본.js').남은장부읽기() : require('./운영사본.js').남은장부읽기(운영폴더);
+    } catch { 남은 = {}; }
+    if (남은 && 남은[정본상대]) return { ok: true, skipped: true, reason: 'PENDING_PUSH', 승격: [], 남음: 대기.length };
+  }
+  // 로컬 장부에 적힌 워크스페이스 결정 행(ws:<decisionId>) — 원격에 아직 없으면 미게시 상태다. 장부마다 한 번만 읽는다
+  const 장부출처 = new Map();
+  const 출처읽기 = (장부파일) => {
+    const 열쇠 = path.resolve(장부파일);
+    if (!장부출처.has(열쇠)) {
+      let 모음 = new Set();
+      try {
+        const 로컬 = fs.existsSync(열쇠) ? 원격사건풀기(fs.readFileSync(열쇠, 'utf8')) : null;
+        모음 = new Set((로컬 || []).filter((e) => e && e.종류 === '고르심').map((e) => String(e.출처id || '')));
+      } catch { 모음 = new Set(); }
+      장부출처.set(열쇠, 모음);
+    }
+    return 장부출처.get(열쇠);
+  };
+  const 기본장부 = 장부 ? path.resolve(장부) : path.join(곳, 정본상대);
+  // 운영 상태 폴더별 남은장부(아직 원격에 못 올린 장부)에 정본 장부가 남았는가. 폴더마다 한 번만 읽는다
+  const 남은들 = new Map();
+  const 남은있음 = (폴더) => {
+    if (!남은들.has(폴더)) {
+      let 남은 = {};
+      try {
+        남은 = _남은장부읽기 ? _남은장부읽기(폴더 === '(기본)' ? undefined : 폴더)
+          : 폴더 === '(기본)' ? require('./운영사본.js').남은장부읽기() : require('./운영사본.js').남은장부읽기(폴더);
+      } catch { 남은 = {}; }
+      남은들.set(폴더, Boolean(남은 && 남은[정본상대]));
+    }
+    return 남은들.get(폴더);
+  };
+  // 이 디스크의 운영 사본(있으면) — 출처 메타가 없는 옛 항목도 운영 사본 쪽 미게시 흔적을 본다
+  // 시험 자리에서는 실제 운영 사본을 찾지 않는다(_운영사본으로 줄 수 있다)
+  let 운영사본곳 = typeof _운영사본 === 'string' ? (_운영사본 ? path.resolve(_운영사본) : '') : 시험자리인가(env) ? '' : null;
+  const 운영사본찾기 = () => {
+    if (운영사본곳 === null) {
+      운영사본곳 = '';
+      try { const f = require('./운영사본.js').찾기(곳); if (f.운영사본 && fs.existsSync(f.운영사본)) 운영사본곳 = path.resolve(f.운영사본); } catch { /* 없음 */ }
+    }
+    return 운영사본곳;
+  };
+  const 운영사본이다 = (p) => { try { return Boolean(require('./운영사본.js').운영사본인가(p)); } catch { return false; } };
+  // 항목이 실제로 적힌 곳(외부결정적용이 남긴 장부경로 · 게시저장소 · 운영상태폴더)을 기준으로 미게시 흔적을 본다.
+  //   남은게시: 그 운영 상태 폴더의 남은장부에 정본 장부가 남았다(원격 판정이 아직 끝난 판이 아닐 수 있다)
+  //   로컬행: 그 장부(또는 기본 장부)에 내 결정 행(ws:<decisionId>)이 있다 — 원격에 없으면 아직 안 올라간 것이다
+  // 출처 메타가 없는 옛 항목은 디스크에 운영 사본이 있으면 그 남은장부와 장부도 본다
+  const 항목곳 = (it) => ({
+    장부: typeof it.장부경로 === 'string' && it.장부경로 ? path.resolve(it.장부경로) : '',
+    저장소: typeof it.게시저장소 === 'string' && it.게시저장소 ? path.resolve(it.게시저장소) : '',
+    폴더: typeof it.운영상태폴더 === 'string' && it.운영상태폴더 ? it.운영상태폴더 : '',
+  });
+  const 남은게시 = (it) => {
+    const q = 항목곳(it);
+    if (q.폴더) return 남은있음(q.폴더);
+    if (q.저장소 && 운영사본이다(q.저장소)) return 남은있음('(기본)');
+    return !q.장부 && Boolean(운영사본찾기()) && 남은있음('(기본)');
+  };
+  const 로컬행 = (it) => {
+    const 표 = `ws:${it.decisionId}`; const q = 항목곳(it);
+    if (출처읽기(기본장부).has(표)) return true;
+    if (q.장부) return 출처읽기(q.장부).has(표);
+    const 운영 = 운영사본찾기();
+    return Boolean(운영) && 출처읽기(path.join(운영, 정본상대)).has(표);
+  };
+  let 글 = '';
+  // 잠금 밖에서 먼저 origin을 새로 받는다. 받기에 실패하면 로컬 추적 판(오래됐을 수 있다)으로 판정하지 않고 아무것도 닫지 않는다 —
+  // 다음 회차(받기 · 동기화)가 다시 본다. 받은 판으로만 잠금 안에서 상태를 다시 확인해 닫는다(원격반영표시)
+  try { 글 = typeof 원격장부글 === 'string' ? 원격장부글 : _원격장부읽기 ? _원격장부읽기(시간ms) : 원격장부읽기(path.join(곳, 정본상대), 곳, { 시간ms, 폴백안함: true }); } catch { 글 = null; }
+  const 사건 = 원격사건풀기(글);
+  if (!사건) return { ok: true, 승격: [], 남음: 대기.length, 이유: '원격 장부를 새로 받지 못했다(다음 회차에 다시)' };
+  const 출처들 = new Set(사건.filter((e) => e && e.종류 === '고르심').map((e) => String(e.출처id || '')));
+  const 묶음들 = 장부도구.묶음들(사건);
+  const 토큰들 = []; const 닫음 = {}; const 맞춤 = {}; let 보류수 = 0;
+  for (const it of 대기) {
+    const m = 묶음들.get(it.묶음);
+    const 최종 = 원격최종판정(m);
+    // 그 결정을 적은 곳에 올리지 못한 장부가 남았으면 원격 판정이 아직 끝난 판이 아닐 수 있어 닫지 않는다
+    if (남은게시(it)) { 보류수++; continue; }
+    if (출처들.has(`ws:${it.decisionId}`)) { 토큰들.push(it.token); if (최종) 맞춤[it.token] = 최종; continue; }
+    // 내 행이 그 결정을 적은 로컬 장부에는 있는데 원격에는 아직 없다 — 아직 안 올라간 것이니 원격의 다른 결정으로 먼저 닫지 않는다
+    if (로컬행(it)) { 보류수++; continue; }
+    if (m && (m.닫음 || m.고르심.length)) { 토큰들.push(it.token); 닫음[it.token] = true; if (최종) 맞춤[it.token] = 최종; }
+  }
+  if (!토큰들.length && 보류수) return { ok: true, skipped: true, reason: 'PENDING_PUSH', 승격: [], 남음: 대기.length };
+  const 승격 = 원격반영표시(파일, 토큰들, { 닫음, 맞춤, 미게시보류: true });
+  if (토큰들.length && !승격.length && 원격반영표시.마지막보류) return { ok: true, skipped: true, reason: 'PENDING_PUSH', 승격: [], 남음: 대기.length };
+  return { ok: true, 승격, 남음: 대기.length - 승격.length };
+}
+
 // ── 조회 · 닫기 · 기다리기 ───────────────────────────────────────────────────
 
 function 목록(opts = {}) {
@@ -1369,21 +1772,44 @@ async function 기다리기(o = {}) {
   const env = o.env || process.env;
   let 게시 = null;   // 기다리는 동안 받기가 한 게시 결과(공용 작업본 일반 받기) — 결과에 함께 싣는다(GC8 · CC4)
   const 시간끝 = () => ({ ok: false, 코드: 3, 묶음: o.묶음, status: 'pending', error: '기다리는 시간이 끝났다', ...(게시 ? { 게시 } : {}) });
+  const 정함 = (항목) => {
+    // 마감 안에 내려진 결정만 성공이다 — 마감 뒤에 다른 수신이 적은 결정은 이 기다리기의 답이 아니다
+    const 때 = Date.parse(항목.decidedAt || 항목.closedAt || 0);
+    return !(때 > 끝) ? { ok: true, 묶음: o.묶음, status: 항목.status, 판정: 항목.판정 || null, ...(게시 ? { 게시 } : {}) } : 시간끝();
+  };
+  const 최신 = () => 묶음항목들(상태읽기(상태경로(env)), o.묶음)[0];
   for (;;) {
     // 마감이 지났으면 새 받기를 부르지 않는다. 받기에는 남은 시간만 준다(최소 시간을 억지로 주지 않는다 — GB9 · GA14)
     const 남은 = 끝 - Date.now();
     if (남은 <= 0) return 시간끝();
-    const r = await 받기({ ...o, 한도ms: Math.min(받기한도ms, 남은) });
-    if (r.게시) 게시 = r.게시;
-    if (r.코드 === 2 || r.code === 'CONFLICT_OTHER_POLLER_OR_WEBHOOK' || r.lockLost || /TELEGRAM_BOT_TOKEN/.test(r.error || '')) return { ...r, ok: false };
-    const 항목 = 묶음항목들(상태읽기(상태경로(env)), o.묶음)[0];
-    if (!항목) return { ok: false, 코드: 1, error: `묶음 ${o.묶음}으로 보낸 시안이 없다` };
-    if (!['pending', 'sending'].includes(항목.status)) {
-      // 마감 안에 내려진 결정만 성공이다 — 마감 뒤에 다른 수신이 적은 결정은 이 기다리기의 답이 아니다
-      const 때 = Date.parse(항목.decidedAt || 항목.closedAt || 0);
-      if (!(때 > 끝)) return { ok: true, 묶음: o.묶음, status: 항목.status, 판정: 항목.판정 || null, ...(게시 ? { 게시 } : {}) };
-      return 시간끝();
+    // 이미 정해졌으면(워크스페이스 · 텔레그램 어디서든) 봇 토큰이나 수신 없이 바로 돌려준다
+    const 앞 = 최신();
+    if (앞 && !['pending', 'sending'].includes(앞.status)) return 정함(앞);
+    // 전환 전에 channel 칸 없이 텔레그램으로 보낸 옛 시안(message_id · chat_id가 남아 있다)은 운영 기본 채널이 workspace여도 텔레그램으로 받는다
+    const 채널 = 앞?.channel || ((앞?.message_id || 앞?.chat_id) ? 'telegram' : 액션.전달채널(env, o.fetchImpl));
+    const 봇있음 = Boolean(o.fetchImpl) || 액션.지금토큰들(env).length > 0;
+    const 워크스페이스본다 = 채널 === 'workspace' || 채널 === 'both';
+    const 텔레그램본다 = 채널 === 'telegram' || (채널 === 'both' && 봇있음);
+    if (워크스페이스본다) {
+      // 워크스페이스 결정은 운영 승인함 동기화로 받아 온다(실패해도 다음 회차에 다시)
+      try {
+        await require('./lib/워크스페이스승인동기.js').비차단동기화({ env, 시간제한ms: Math.min(10_000, 남은),
+          ...(o.connect ? { connect: o.connect } : {}), ...(o.장부 ? { 시안장부: o.장부 } : {}) });
+      } catch { /* 다음 회차에 다시 */ }
+      const 뒤 = 최신();
+      if (뒤 && !['pending', 'sending'].includes(뒤.status)) return 정함(뒤);
     }
+    if (텔레그램본다) {
+      // 워크스페이스 동기화가 마감을 다 썼으면 받기를 부르지 않는다(0ms 받기로 텔레그램을 부르지 않게). 받기에는 늘 양수 한도만 준다
+      const 남은텔레그램 = 끝 - Date.now();
+      if (남은텔레그램 <= 0) return 시간끝();
+      const r = await 받기({ ...o, 한도ms: Math.min(받기한도ms, 남은텔레그램) });
+      if (r.게시) 게시 = r.게시;
+      if (r.코드 === 2 || r.code === 'CONFLICT_OTHER_POLLER_OR_WEBHOOK' || r.lockLost || /TELEGRAM_BOT_TOKEN/.test(r.error || '')) return { ...r, ok: false };
+    }
+    const 항목 = 최신();
+    if (!항목) return { ok: false, 코드: 1, error: `묶음 ${o.묶음}으로 보낸 시안이 없다` };
+    if (!['pending', 'sending'].includes(항목.status)) return 정함(항목);
     // 간격보다 남은 시간이 짧으면 마지막 확인을 할 수 있는 만큼만 쉰다. 그만한 시간도 없으면 바로 끝낸다
     const 쉼 = Math.min(간격, 끝 - Date.now() - 마지막수신ms);
     if (쉼 < 0) return 시간끝();
@@ -1440,6 +1866,7 @@ async function main(argv = process.argv.slice(2)) {
     case '보내기': {
       const r = await 보내기(o);
       if (!r.ok) console.error(`받지 않음: ${r.error}`);
+      else if (r.channel === 'workspace') 찍기(o, r, `워크스페이스 운영 승인함에 올림 — ${r.묶음} · 토큰 ${r.token}${r.superseded.length ? ` · 이전 ${r.superseded.length}건 대체` : ''}`);
       else 찍기(o, r, r.미리보기 ? `[미리 보기]\n${r.글}\n버튼: ${JSON.stringify(r.버튼)}` : `보냄 — ${r.묶음}${r.status && r.status !== 'pending' ? ` (보내는 사이 ${r.status} — ${r.내버튼지움 ? '버튼을 지웠다' : '버튼 제거에 실패했다'})` : ''} · ${r.method}${r.fallback ? `(폴백: ${r.fallback})` : ''} · 토큰 ${r.token}${r.superseded.length ? ` · 이전 ${r.superseded.length}건 대체` : ''}`);
       if (o.json && !r.ok) console.log(JSON.stringify(r));
       return 끝코드(r);
@@ -1481,6 +1908,7 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 module.exports = {
+  외부결정적용, 상태엄격읽기, 시안지문, 워크스페이스게시확정, 원격반영표시, 원격최종판정, 정본저장소인가,
   공식문구, 승인말, 반려말, 답글, 기본상태경로, 시안켬, 시안격리인가, 액션사용인가, 운영기본상태경로들, 로드때운영상태경로들, 확정알림, 묶음항목들, 게시완료표시, 대기상태인가, 상태경로, 피드백경로, 잠금경로, 격리판정, 받기정본, 게시준비, 상태읽기, 상태쓰기, 대기있음, 낡은발송정리,
   상태모양오류, 깨진상태인가, 깨진상태보존, 깨진상태다루기,
   잠그기, 가리기, 단독판정, 실경로, 같은실경로, 마감안게시, 원격장부읽기, 격리망검사, 저장소안인가, 만족후보인가, 버튼만들기, 안내글, 보내기, 받기, 예약받기, 예약받기동기, 목록, 상태보기, 닫기, 기다리기, 인자, main, 받지않음, 잠금잃음,

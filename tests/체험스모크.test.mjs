@@ -356,3 +356,57 @@ test('2차 GC1(실제 브라우저): 단추가 fetch POST · 양식 제출을 �
   assert.ok(r.결과들[0].참고.some((x) => x.종류 === '차단' && /^POST /.test(x.글)), JSON.stringify(r.결과들[0].참고));
   assert.ok(!JSON.stringify(r).includes('SECRET123'));
 });
+
+// ── SHIFT 출강 1차 검수 보완(포맷 제목 정확 일치, 복사 실패 거부) ──
+test('SHIFT 출강 메일 선택 판정: 제목과 본문 첫 줄이 고른 이름과 정확히 같아야 참', async () => {
+  const { 메일선택맞나 } = await import('../tools/체험스모크.mjs');
+  const 메일 = (제목, 본문) => `mailto:hello@synk.im?subject=${encodeURIComponent(제목)}&body=${encodeURIComponent(본문)}`;
+  const 글 = '선택한 포맷: 03 하루 종일 마스터 과정 (7시간에서 8시간)';
+  const 맞음 = 메일('SHIFT 출강 문의: 03 하루 종일 마스터 과정 (7시간에서 8시간)', `${글}\n\n대상(기업, 회사, 학교 등): `);
+  assert.equal(메일선택맞나({ 숨김: false, 배너: 글, hero: 맞음, btn: 맞음 }, 글), true);
+  // 공통 접두어만 같고 다른 포맷 제목이 남은 경우
+  const 다른제목 = 메일('SHIFT 출강 문의: 02 실무 집중 워크숍 (4시간)', `${글}\n\n`);
+  assert.equal(메일선택맞나({ 숨김: false, 배너: 글, hero: 다른제목, btn: 맞음 }, 글), false);
+  assert.equal(메일선택맞나({ 숨김: false, 배너: 글, hero: 맞음, btn: 다른제목 }, 글), false);
+  // 본문 첫 줄에 다른 글이 덧붙은 경우, 배너가 숨은 경우, 받는 주소가 다른 경우
+  assert.equal(메일선택맞나({ 숨김: false, 배너: 글, hero: 메일('SHIFT 출강 문의: 03 하루 종일 마스터 과정 (7시간에서 8시간)', `${글} 외\n`), btn: 맞음 }, 글), false);
+  assert.equal(메일선택맞나({ 숨김: true, 배너: 글, hero: 맞음, btn: 맞음 }, 글), false);
+  assert.equal(메일선택맞나({ 숨김: false, 배너: 글, hero: 맞음.replace('hello@', 'other@'), btn: 맞음 }, 글), false);
+  assert.equal(메일선택맞나({ 숨김: false, 배너: 글, hero: 'mailto:hello@synk.im', btn: 맞음 }, 글), false);
+  assert.equal(메일선택맞나(undefined, 글), false);
+});
+
+const 복사쪽 = (스크립트) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body><button type="button" data-qa="inq-copy" id="c">메일 주소 복사</button><script>${스크립트}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true;}catch{}const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();let ok=false;try{ok=document.execCommand('copy');}catch{ok=false;}ta.remove();return ok;}
+document.getElementById('c').addEventListener('click',async(e)=>{const ok=await copyText('hello@synk.im');e.currentTarget.textContent=ok?'복사했습니다':'복사할 수 없습니다';});</script></body></html>`;
+
+async function 복사돌리기(t, 쪽, 권한) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'smoke-copy-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(d, 'index.html'), 쪽);
+  const { 메일복사확인 } = await import('../tools/체험스모크.mjs');
+  const { chromium } = await import('playwright');
+  const { browser } = await 브라우저열기(chromium);
+  const s = await 정적서버(d);
+  try {
+    const ctx = await browser.newContext();
+    if (권한) await ctx.grantPermissions(['clipboard-write'], { origin: new URL(s.url).origin }).catch(() => {});
+    const page = await ctx.newPage();
+    await page.goto(s.url);
+    return await 메일복사확인(page, 'hello@synk.im', 4000).then(() => '통과', (e) => e.message);
+  } finally { await browser.close(); await s.닫기(); }
+}
+
+test('SHIFT 출강 메일 주소 복사: 클립보드와 대체 복사가 모두 실패해 「복사할 수 없습니다」가 뜨면 통과하지 않는다', { timeout: 120000 }, async (t) => {
+  const 까닭 = await 브라우저되나(); if (까닭) { t.skip(`브라우저를 못 띄움: ${까닭}`); return; }
+  const 실패 = await 복사돌리기(t, 복사쪽("navigator.clipboard.writeText=()=>Promise.reject(new Error('막힘'));document.execCommand=()=>false;"), false);
+  assert.match(실패, /메일 주소 복사가 실패했다: 단추 글 「복사할 수 없습니다」/);
+});
+
+test('SHIFT 출강 메일 주소 복사: 클립보드가 실패해도 대체 복사가 참이면 통과하고, 쓰기 전 기록에 속지 않는다', { timeout: 120000 }, async (t) => {
+  const 까닭 = await 브라우저되나(); if (까닭) { t.skip(`브라우저를 못 띄움: ${까닭}`); return; }
+  assert.equal(await 복사돌리기(t, 복사쪽("navigator.clipboard.writeText=()=>Promise.reject(new Error('막힘'));document.execCommand=()=>true;"), false), '통과');
+  // 화면이 실패를 숨기고 「복사했습니다」를 띄워도, 실제로 써진 글이 없으면 통과하지 않는다.
+  const 거짓 = 복사쪽("navigator.clipboard.writeText=()=>Promise.reject(new Error('막힘'));document.execCommand=()=>false;").replace("ok?'복사했습니다':'복사할 수 없습니다'", "'복사했습니다'");
+  assert.match(await 복사돌리기(t, 거짓, false), /복사한 글이 메일 주소가 아니다: undefined/);
+});

@@ -1,0 +1,849 @@
+// SYNK 모티프 7축 적응형 성격 진화 엔진(Core x Vellum):
+// - P_seed_domain(active_cat, d) x P_core 명시 Prior Decay alpha(n_d)
+// - 일상 방향 피드백(정확히 +-0.20 Step Shift + 반대 방향 가드 해제, 잠금 축 보호: GD7, GD8, CD1, CD3)
+// - 장기 자동 학습(비대상 축 무오염, 신호 방향 유지, 세션/주간 상한 엄수: GD4)
+// - 주간 변화 카드는 오직 자동 학습 누적분(auto_deltas)만 감지(GD5, GD6, CD4)
+// - 개별 삭제 시 대기 신호 제거, 전환/복원 후 기여 내역 동기화, 체크포인트 정밀 갱신(GD1, GD2, GD3, CD2, CD5)
+
+import {
+  ALL_CATEGORY_IDS,
+  DEFAULT_P_CORE,
+  PERSONA_AXES,
+  PERSONA_AXIS_META,
+  PERSONA_DOMAINS,
+  PERSONA_LIMITS,
+  P_SEED_DOMAIN,
+  allowedCategoriesForCompartment,
+  clamp01,
+  clampRange,
+} from './constants.mjs';
+
+const zeroVec = () => Object.fromEntries(PERSONA_AXES.map(a => [a, 0]));
+const cloneVec = v => Object.fromEntries(PERSONA_AXES.map(a => [a, clamp01(v?.[a] ?? 0.5)]));
+const cloneDeltaVec = v => Object.fromEntries(PERSONA_AXES.map(a => [a, Number.isFinite(Number(v?.[a])) ? Math.round(Number(v[a]) * 10000) / 10000 : 0]));
+
+function cloneDomainMap(src, fn) {
+  const out = {};
+  for (const d of PERSONA_DOMAINS) out[d] = fn(src?.[d]);
+  return out;
+}
+
+function defaultGuards() {
+  const floor = {};
+  const ceil = {};
+  for (const d of PERSONA_DOMAINS) {
+    floor[d] = Object.fromEntries(PERSONA_AXES.map(a => [a, 0]));
+    ceil[d] = Object.fromEntries(PERSONA_AXES.map(a => [a, 1]));
+  }
+  return { floor, ceil };
+}
+
+function defaultLocks() {
+  const locked = { global: {} };
+  const declared = { global: {} };
+  for (const d of PERSONA_DOMAINS) {
+    locked[d] = {};
+    declared[d] = {};
+  }
+  return { locked, declared };
+}
+
+function makeSeedMap(categoryId, seedOverride = null) {
+  const cat = ALL_CATEGORY_IDS.includes(categoryId) ? categoryId : 'neutral_default';
+  const base = P_SEED_DOMAIN[cat] || P_SEED_DOMAIN.neutral_default;
+  const out = {};
+  for (const d of PERSONA_DOMAINS) {
+    out[d] = cloneVec(base[d]);
+    if (seedOverride && typeof seedOverride === 'object') {
+      for (const a of PERSONA_AXES) {
+        if (Number.isFinite(Number(seedOverride[a]))) {
+          const blended = base[d][a] * 0.4 + clampRange(seedOverride[a], PERSONA_LIMITS.directSeedMin, PERSONA_LIMITS.directSeedMax) * 0.6;
+          out[d][a] = clampRange(blended, PERSONA_LIMITS.directSeedMin, PERSONA_LIMITS.directSeedMax);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+export function computePriorDecay(effectiveInteractions = 0) {
+  const n = Math.max(0, Number(effectiveInteractions) || 0);
+  return Math.round((1 / (1 + n / 6)) * 10000) / 10000;
+}
+
+function snapshotPLong(state) {
+  const out = {};
+  for (const d of PERSONA_DOMAINS) {
+    out[d] = computeEffectivePersona(state, { domainId: d }).p_long;
+  }
+  return out;
+}
+
+export function createInitialPersonaState({
+  subjectId = 'local-subject',
+  compartmentId = 'personal',
+  categoryId = null,
+  seedOverride = null,
+  pCore = null,
+  wipeEpoch = 0,
+  now = new Date().toISOString(),
+  idGen = null,
+} = {}) {
+  const allowed = allowedCategoriesForCompartment(compartmentId);
+  const defaultCat = compartmentId === 'company' ? 'work_chief' : 'neutral_default';
+  const resolvedCat = categoryId && allowed.includes(categoryId) ? categoryId : defaultCat;
+  const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${wipeEpoch}-0`;
+  const guards = defaultGuards();
+  const locks = defaultLocks();
+  const deltas = cloneDomainMap(null, zeroVec);
+  const autoDeltas = cloneDomainMap(null, zeroVec);
+  const interactions = Object.fromEntries(PERSONA_DOMAINS.map(d => [d, 0]));
+  const cardId = genId('ckpt');
+
+  const initial = {
+    subject_id: subjectId,
+    compartment_id: compartmentId,
+    active_chat_category_id: resolvedCat,
+    category_chosen: categoryId !== null && allowed.includes(categoryId),
+    seed_domain: makeSeedMap(resolvedCat, seedOverride),
+    p_core: cloneVec(pCore || DEFAULT_P_CORE),
+    domain_interactions: interactions,
+    deltas,
+    // 자동 학습으로만 누적된 실효 이동량(주간 변화 카드 트리거와 「원래대로」의 정확한 기준: GD6, CD4)
+    auto_deltas: autoDeltas,
+    guards,
+    locked: locks.locked,
+    declared: locks.declared,
+    honorific: 'polite',
+    sycophancy_frozen: false,
+    challenge_floor_boosted: false,
+    wipe_epoch: wipeEpoch,
+    confirm_seq: 0,
+    card_checkpoint_id: cardId,
+    last_confirmed_checkpoint: null,
+    pre_switch_checkpoint: null,
+    delta_contributions: [], // [{ event_id, source_event_ids[], domain_id, axis, delta, kind, confirmed_at_seq? }]
+    pending_signals: {}, // `${domain}:${axis}` -> [{ day_key, sign, magnitude, event_id }]
+    session_delta_used: {},
+    weekly_delta_used: {},
+    sensitivity_tag: 'daily_taste',
+  };
+  initial.last_confirmed_checkpoint = {
+    card_checkpoint_id: cardId,
+    confirm_seq: 0,
+    wipe_epoch: wipeEpoch,
+    category_id: resolvedCat,
+    deltas: cloneDomainMap(deltas, cloneDeltaVec),
+    auto_deltas: cloneDomainMap(autoDeltas, cloneDeltaVec),
+    domain_interactions: { ...interactions },
+    p_long_snapshot: snapshotPLong(initial),
+    source_event_ids: [],
+    created_at: now,
+  };
+  return initial;
+}
+
+export function clonePersonaState(state) {
+  return JSON.parse(JSON.stringify(state));
+}
+
+function applyCharacterEnvelope(val, axis, characterEnvelope) {
+  if (!characterEnvelope || typeof characterEnvelope !== 'object') return clamp01(val);
+  const band = characterEnvelope[axis] || characterEnvelope.default || null;
+  if (!band || !Array.isArray(band) || band.length !== 2) return clamp01(val);
+  return clampRange(val, band[0], band[1]);
+}
+
+export function computeEffectivePersona(
+  state,
+  { domainId = 'work', sessionOffset = null, characterEnvelope = null } = {},
+) {
+  const d = PERSONA_DOMAINS.includes(domainId) ? domainId : 'work';
+  const alpha = computePriorDecay(state.domain_interactions?.[d] || 0);
+  const pBase = {};
+  const pLong = {};
+  const pEff = {};
+
+  for (const axis of PERSONA_AXES) {
+    const seedVal = state.seed_domain?.[d]?.[axis] ?? 0.5;
+    const coreVal = state.p_core?.[axis] ?? 0.5;
+    const rawBase = alpha * seedVal + (1 - alpha) * coreVal;
+    pBase[axis] = applyCharacterEnvelope(rawBase, axis, characterEnvelope);
+
+    if (state.locked?.[d]?.[axis] === true && Number.isFinite(Number(state.declared?.[d]?.[axis]))) {
+      pLong[axis] = applyCharacterEnvelope(state.declared[d][axis], axis, characterEnvelope);
+    } else if (state.locked?.global?.[axis] === true && Number.isFinite(Number(state.declared?.global?.[axis]))) {
+      pLong[axis] = applyCharacterEnvelope(state.declared.global[axis], axis, characterEnvelope);
+    } else {
+      const floor = state.guards?.floor?.[d]?.[axis] ?? 0;
+      const ceil = state.guards?.ceil?.[d]?.[axis] ?? 1;
+      const delta = state.deltas?.[d]?.[axis] ?? 0;
+      pLong[axis] = applyCharacterEnvelope(clampRange(pBase[axis] + delta, floor, ceil), axis, characterEnvelope);
+    }
+
+    const l5 = clampRange(Number(sessionOffset?.[axis] ?? 0), -PERSONA_LIMITS.sessionMaxOffset, PERSONA_LIMITS.sessionMaxOffset);
+    pEff[axis] = applyCharacterEnvelope(clamp01(pLong[axis] + l5), axis, characterEnvelope);
+  }
+
+  return {
+    domain_id: d,
+    alpha,
+    honorific: state.honorific === 'casual' ? 'casual' : 'polite',
+    sycophancy_frozen: !!state.sycophancy_frozen,
+    challenge_floor_boosted: !!state.challenge_floor_boosted,
+    p_base: pBase,
+    p_long: pLong,
+    p_eff: pEff,
+  };
+}
+
+/**
+ * 일상 대화 방향 피드백(GD7, GD8, CD1, CD3 수정):
+ * - global 잠긴 축은 p_core도 건드리지 않고 거부.
+ * - p_core 이동 전에 도메인별 before를 스냅샷해 정확히 +-0.20 Step Shift 적용.
+ * - 반대 방향 가드(ceil/floor)는 새 목표 방향에 막히지 않도록 즉시 해제!
+ * - 사용자 직접 피드백은 자동 학습 주간 카드(auto_deltas)에 섞지 않는다.
+ */
+export function applyDirectionalFeedback(
+  state,
+  { axis, direction = 'up', scope = 'global', eventId = null } = {},
+) {
+  if (!PERSONA_AXES.includes(axis)) return { ok: false, code: 'INVALID_AXIS', state };
+  const dir = direction === 'down' ? -1 : 1;
+  const targets = scope === 'global' ? PERSONA_DOMAINS : (PERSONA_DOMAINS.includes(scope) ? [scope] : []);
+  if (!targets.length) return { ok: false, code: 'INVALID_SCOPE', state };
+  if (scope === 'global' && state.locked?.global?.[axis]) {
+    return { ok: false, code: 'AXIS_LOCKED', state };
+  }
+  if (scope !== 'global' && (state.locked?.[scope]?.[axis] || state.locked?.global?.[axis])) {
+    return { ok: false, code: 'AXIS_LOCKED', state };
+  }
+
+  const next = clonePersonaState(state);
+
+  // 1) p_core 변경 전에 각 도메인 현재 실효값을 스냅샷(GD8/CD3 이중 이동 차단!)
+  const beforeByDomain = {};
+  for (const d of targets) {
+    beforeByDomain[d] = computeEffectivePersona(next, { domainId: d }).p_long[axis];
+  }
+
+  if (scope === 'global') {
+    next.p_core[axis] = clamp01((next.p_core[axis] ?? 0.5) + dir * PERSONA_LIMITS.stepShift);
+  }
+
+  for (const d of targets) {
+    if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
+    const before = beforeByDomain[d];
+    const targetVal = clamp01(before + dir * PERSONA_LIMITS.stepShift);
+    const pBaseNow = computeEffectivePersona(next, { domainId: d }).p_base[axis];
+
+    // GD7/CD1: 새 목표 방향으로 이동할 때 이전 반대 방향 가드가 목표를 막지 않도록 즉시 해제!
+    if (dir > 0) {
+      next.guards.ceil[d][axis] = 1;
+      next.guards.floor[d][axis] = Math.min(targetVal, 0.55);
+    } else {
+      next.guards.floor[d][axis] = 0;
+      next.guards.ceil[d][axis] = Math.max(targetVal, 0.45);
+    }
+
+    const newDelta = Math.round((targetVal - pBaseNow) * 10000) / 10000;
+    const oldDelta = next.deltas[d][axis] || 0;
+    next.deltas[d][axis] = newDelta;
+    // 사용자 직접 피드백은 자동 학습 오프셋을 변경하지 않고 기준 체크포인트에도 직접 반영해 주간 카드 오탐을 막는다(CD4)
+    if (next.last_confirmed_checkpoint?.deltas?.[d]) {
+      next.last_confirmed_checkpoint.deltas[d][axis] = Math.round(
+        ((next.last_confirmed_checkpoint.deltas[d][axis] || 0) + (newDelta - oldDelta)) * 10000,
+      ) / 10000;
+      next.last_confirmed_checkpoint.p_long_snapshot = snapshotPLong(next);
+    }
+    if (eventId) {
+      next.delta_contributions.push({
+        event_id: eventId,
+        source_event_ids: [eventId],
+        domain_id: d,
+        axis,
+        delta: Math.round((newDelta - oldDelta) * 10000) / 10000,
+        kind: 'directional_feedback',
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    state: next,
+    sync_core_patch: scope === 'global' ? { axis, value: next.p_core[axis] } : null,
+  };
+}
+
+export function setAxisHardLock(state, { scope = 'global', axis, value, locked = true } = {}) {
+  if (!PERSONA_AXES.includes(axis)) return { ok: false, code: 'INVALID_AXIS', state };
+  if (scope !== 'global' && !PERSONA_DOMAINS.includes(scope)) return { ok: false, code: 'INVALID_SCOPE', state };
+  const next = clonePersonaState(state);
+  const targets = scope === 'global' ? PERSONA_DOMAINS : [scope];
+
+  if (locked) {
+    const v = clamp01(value);
+    next.locked[scope][axis] = true;
+    next.declared[scope][axis] = v;
+    if (scope === 'global') next.p_core[axis] = v;
+    for (const d of targets) {
+      next.deltas[d][axis] = 0;
+      next.auto_deltas[d][axis] = 0;
+      // D5/GD8: 핀 고정 시 확인 체크포인트의 기준 auto_deltas/deltas도 함께 0으로 맞춰 추후 핀 해제 시 허위 주간 카드 방지!
+      if (next.last_confirmed_checkpoint?.deltas?.[d]) next.last_confirmed_checkpoint.deltas[d][axis] = 0;
+      if (next.last_confirmed_checkpoint?.auto_deltas?.[d]) next.last_confirmed_checkpoint.auto_deltas[d][axis] = 0;
+    }
+  } else {
+    delete next.locked[scope][axis];
+    delete next.declared[scope][axis];
+    // GB12/A1/CA1: 핀 없이 슬라이더 값을 조절한 경우(locked: false + 유한한 value) 즉시 비잠금 선호로 반영!
+    if (value !== null && value !== undefined && Number.isFinite(Number(value))) {
+      const targetVal = clamp01(value);
+      if (scope === 'global') {
+        next.p_core[axis] = targetVal;
+      }
+      for (const d of targets) {
+        if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
+        const alpha = computePriorDecay(next.domain_interactions[d] || 0);
+        const pBase = alpha * (next.seed_domain[d]?.[axis] ?? 0.5) + (1 - alpha) * (next.p_core[axis] ?? 0.5);
+        if (next.guards.floor[d][axis] > targetVal) next.guards.floor[d][axis] = 0;
+        if (next.guards.ceil[d][axis] < targetVal) next.guards.ceil[d][axis] = 1;
+        const newDelta = Math.round((targetVal - pBase) * 10000) / 10000;
+        const oldDelta = next.deltas[d][axis] || 0;
+        next.deltas[d][axis] = newDelta;
+        if (next.last_confirmed_checkpoint?.deltas?.[d]) {
+          next.last_confirmed_checkpoint.deltas[d][axis] = Math.round(
+            ((next.last_confirmed_checkpoint.deltas[d][axis] || 0) + (newDelta - oldDelta)) * 10000,
+          ) / 10000;
+        }
+      }
+    }
+  }
+  if (next.last_confirmed_checkpoint) {
+    next.last_confirmed_checkpoint.p_long_snapshot = snapshotPLong(next);
+  }
+  return { ok: true, state: next };
+}
+
+export function setHonorific(state, { mode = 'polite', explicitUserRequest = false } = {}) {
+  if (mode !== 'polite' && mode !== 'casual') return { ok: false, code: 'INVALID_MODE', state };
+  if (mode === 'casual' && explicitUserRequest !== true) {
+    return { ok: false, code: 'EXPLICIT_REQUEST_REQUIRED', state };
+  }
+  const next = clonePersonaState(state);
+  next.honorific = mode;
+  return { ok: true, state: next };
+}
+
+/**
+ * 장기 자동 학습 신호(Slow Layer — GD1, GD4, GD6 완벽 수정):
+ * - n_d 증가로 인한 P_base 변화가 신호 없는 타 축을 움직이지 않도록 비대상 축 Δ를 자동 보정(GD4).
+ * - 대상 축은 반드시 요청된 신호 방향(sign)으로, remaining 상한 이내로만 이동(GD4).
+ * - 참여한 모든 날짜의 event_id를 기여 내역에 함께 기록(GD1).
+ */
+export function applySlowLearningSignal(
+  state,
+  {
+    domainId = 'work',
+    axis,
+    rawToneDelta = 0,
+    baselineLength = 40,
+    turnLength = null,
+    isPostProbeTurn = false,
+    isTopicDeltaTurn = false,
+    isDwellOrRechatOnly = false,
+    isOutcomeSignal = false,
+    isRelationSubtopic = false,
+    ageStatus = 'unknown',
+    sensitiveConsent = false,
+    dayKey = '2026-12-07',
+    weekKey = '2026-W50',
+    sessionId = 's1',
+    eventId = null,
+    minDistinctDays = 2,
+  } = {},
+) {
+  if (!PERSONA_DOMAINS.includes(domainId) || !PERSONA_AXES.includes(axis)) {
+    return { ok: false, applied: false, reason: 'INVALID_ARGS', state };
+  }
+  if (state.sycophancy_frozen) {
+    return { ok: true, applied: false, reason: 'SYCOPHANCY_FROZEN', state };
+  }
+  if (isPostProbeTurn || isTopicDeltaTurn || isDwellOrRechatOnly) {
+    return { ok: true, applied: false, reason: 'EXCLUDED_TURN', state };
+  }
+  if (state.locked?.[domainId]?.[axis] || state.locked?.global?.[axis]) {
+    return { ok: true, applied: false, reason: 'AXIS_LOCKED', state };
+  }
+  if (domainId === 'daily_social' && isRelationSubtopic && (ageStatus !== 'adult' || !sensitiveConsent)) {
+    return { ok: true, applied: false, reason: 'ADULT_CONSENT_REQUIRED', state };
+  }
+
+  let normalizedSignal = Number(rawToneDelta) || 0;
+  if (turnLength !== null && Number.isFinite(Number(turnLength)) && Number(baselineLength) > 0) {
+    const ratio = (Number(turnLength) - Number(baselineLength)) / Math.max(10, Number(baselineLength));
+    if (Math.abs(ratio) < 0.25 && !isOutcomeSignal && Math.abs(normalizedSignal) < 0.05) {
+      normalizedSignal = 0;
+    }
+  }
+  if (Math.abs(normalizedSignal) < 0.005) {
+    return { ok: true, applied: false, reason: 'ZERO_SIGNAL', state };
+  }
+
+  const next = clonePersonaState(state);
+  const key = `${domainId}:${axis}`;
+  const sign = normalizedSignal > 0 ? 1 : -1;
+  const bucket = Array.isArray(next.pending_signals[key]) ? next.pending_signals[key] : [];
+  bucket.push({ day_key: String(dayKey), sign, magnitude: Math.abs(normalizedSignal), event_id: eventId });
+  next.pending_signals[key] = bucket.slice(-12);
+
+  const matchingSignals = bucket.filter(s => s.sign === sign);
+  const sameSignDays = new Set(matchingSignals.map(s => s.day_key));
+  const requiredDays = Math.max(2, Math.min(3, Number(minDistinctDays) || 2));
+  if (sameSignDays.size < requiredDays) {
+    return { ok: true, applied: false, reason: 'AWAITING_MULTI_DAY_CONSISTENCY', distinctDays: sameSignDays.size, state: next };
+  }
+
+  const isDailySocial = domainId === 'daily_social';
+  const sessionCap = isDailySocial ? PERSONA_LIMITS.dailySocialSessionCap : PERSONA_LIMITS.normalSessionCap;
+  const weeklyCap = isDailySocial ? PERSONA_LIMITS.dailySocialWeeklyCap : PERSONA_LIMITS.normalWeeklyCap;
+  const sKey = `${sessionId}:${domainId}:${axis}`;
+  const wKey = `${weekKey}:${domainId}:${axis}`;
+  const usedSession = next.session_delta_used[sKey] || 0;
+  const usedWeekly = next.weekly_delta_used[wKey] || 0;
+  const remaining = Math.max(0, Math.min(sessionCap - usedSession, weeklyCap - usedWeekly));
+
+  if (remaining <= 0.0001) {
+    return { ok: true, applied: false, reason: 'RATE_CAPPED', state: next };
+  }
+
+  // GD4: n_d 증가 전 도메인 전체 축의 실효 P_long과 P_base를 스냅샷!
+  const beforeEff = computeEffectivePersona(next, { domainId });
+  const beforeLong = beforeEff.p_long[axis];
+  const step = Math.min(remaining, Math.max(0.01, Math.min(sessionCap, Math.abs(normalizedSignal) * 0.25)));
+  const floor = next.guards?.floor?.[domainId]?.[axis] ?? 0;
+  const ceil = next.guards?.ceil?.[domainId]?.[axis] ?? 1;
+  const desiredLong = clampRange(beforeLong + sign * step, floor, ceil);
+  const actualMove = Math.round((desiredLong - beforeLong) * 10000) / 10000;
+
+  // 요청 방향과 반대이거나 가드에 막혀 이동 0이면 적용하지 않고 n_d도 건드리지 않음
+  if (Math.abs(actualMove) < 0.0001 || Math.sign(actualMove) !== sign) {
+    return { ok: true, applied: false, reason: 'GUARD_CLAMPED', state: next };
+  }
+
+  // n_d 증가 후:
+  // 1) 신호 없는 타 축들은 P_base 변화분만큼 Δ를 상쇄 보정해 실효 이동 0 유지(GD4!)
+  // 2) 대상 축은 정확히 desiredLong이 되도록 Δ를 설정해 신호 방향과 상한을 100% 보장(GD4!)
+  next.domain_interactions[domainId] = (next.domain_interactions[domainId] || 0) + 1;
+  const afterBase = computeEffectivePersona(next, { domainId }).p_base;
+  for (const a of PERSONA_AXES) {
+    if (next.locked[domainId]?.[a] || next.locked.global?.[a]) continue;
+    if (a === axis) {
+      next.deltas[domainId][a] = Math.round((desiredLong - afterBase[a]) * 10000) / 10000;
+    } else {
+      const baseShift = afterBase[a] - beforeEff.p_base[a];
+      next.deltas[domainId][a] = Math.round(((next.deltas[domainId][a] || 0) - baseShift) * 10000) / 10000;
+    }
+  }
+
+  next.auto_deltas[domainId][axis] = Math.round(((next.auto_deltas[domainId][axis] || 0) + actualMove) * 10000) / 10000;
+  next.session_delta_used[sKey] = Math.round((usedSession + Math.abs(actualMove)) * 10000) / 10000;
+  next.weekly_delta_used[wKey] = Math.round((usedWeekly + Math.abs(actualMove)) * 10000) / 10000;
+  const contributingIds = [...new Set(matchingSignals.map(s => s.event_id).filter(Boolean))];
+  if (eventId && !contributingIds.includes(eventId)) contributingIds.push(eventId);
+  next.pending_signals[key] = [];
+  next.delta_contributions.push({
+    event_id: eventId,
+    source_event_ids: contributingIds,
+    domain_id: domainId,
+    axis,
+    delta: actualMove,
+    day_key: String(dayKey),
+    session_id: String(sessionId),
+    kind: 'slow_learning',
+  });
+
+  const afterLong = computeEffectivePersona(next, { domainId }).p_long[axis];
+  return { ok: true, applied: true, actualMove, beforeLong, afterLong, state: next };
+}
+
+/**
+ * 미확인 자동 학습 누적 이동분 임계치 도달 여부 확인(GD6, CD4: 사용자 직접 피드백 제외, 순수 auto_deltas 기준!).
+ */
+export function checkWeeklyDriftCard(state) {
+  const baseAuto = state.last_confirmed_checkpoint?.auto_deltas || {};
+  const drifts = [];
+
+  for (const d of PERSONA_DOMAINS) {
+    const threshold = d === 'daily_social'
+      ? PERSONA_LIMITS.dailySocialWeeklyCardThreshold
+      : PERSONA_LIMITS.normalWeeklyCardThreshold;
+    for (const axis of PERSONA_AXES) {
+      if (state.locked?.[d]?.[axis] || state.locked?.global?.[axis]) continue;
+      const diff = Math.round(((state.auto_deltas?.[d]?.[axis] || 0) - (baseAuto?.[d]?.[axis] || 0)) * 10000) / 10000;
+      if (Math.abs(diff) >= threshold - 0.0001) {
+        drifts.push({ domain_id: d, axis, diff });
+      }
+    }
+  }
+
+  if (!drifts.length) {
+    return { needed: false, drifts: [], summary: null };
+  }
+  drifts.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+  const top = drifts[0];
+  const meta = PERSONA_AXIS_META[top.axis];
+  // GD9: 관형어(highNoun/lowNoun)를 사용해 '담백한 쪽으로', '따뜻한 쪽으로' 등 자연스러운 한국어 보장
+  const dirLabel = top.diff > 0 ? (meta.highNoun || meta.high) : (meta.lowNoun || meta.low);
+  return {
+    needed: true,
+    drifts,
+    wipe_epoch: state.wipe_epoch,
+    confirm_seq: state.confirm_seq,
+    card_checkpoint_id: state.card_checkpoint_id,
+    summary: `최근 대화를 바탕으로 ${meta.label} 성향을 조금 더 ${dirLabel} 쪽으로 맞췄습니다.`,
+  };
+}
+
+/**
+ * 카테고리 중도 전환(GD2, CD2: 옵션 A 시 기존 기여 내역 스냅샷 이동 후 현재 활성 목록 초기화).
+ */
+export function switchCategory(
+  state,
+  { nextCategoryId, mode = 'A', seedOverride = null, now = new Date().toISOString(), idGen = null, graceDays = PERSONA_LIMITS.switchGraceDays } = {},
+) {
+  const allowed = allowedCategoriesForCompartment(state.compartment_id);
+  if (!allowed.includes(nextCategoryId)) {
+    return { ok: false, code: 'CATEGORY_NOT_ALLOWED', state };
+  }
+  const next = clonePersonaState(state);
+  if (mode === 'B') {
+    next.active_chat_category_id = nextCategoryId;
+    next.category_chosen = true;
+    return { ok: true, mode: 'B', state: next };
+  }
+
+  const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${next.wipe_epoch}-${next.confirm_seq + 1}`;
+  const nowMs = Date.parse(now) || Date.now();
+  const expiresAt = new Date(nowMs + graceDays * 24 * 60 * 60 * 1000).toISOString();
+  const nextSeq = next.confirm_seq + 1;
+  const switchId = genId('switch');
+  const newCardId = genId('ckpt');
+
+  const priorEventIds = [...new Set(
+    (next.delta_contributions || []).flatMap(c => c.source_event_ids || (c.event_id ? [c.event_id] : [])),
+  )];
+  next.pre_switch_checkpoint = {
+    switch_id: switchId,
+    valid: true,
+    wipe_epoch: next.wipe_epoch,
+    confirm_seq: nextSeq,
+    created_at: now,
+    expires_at: expiresAt,
+    source_event_ids: priorEventIds,
+    previous_category_id: next.active_chat_category_id,
+    previous_seed_domain: JSON.parse(JSON.stringify(next.seed_domain)),
+    previous_p_core: cloneVec(next.p_core),
+    previous_guards: JSON.parse(JSON.stringify(next.guards)),
+    previous_domain_interactions: { ...next.domain_interactions },
+    previous_deltas: cloneDomainMap(next.deltas, cloneDeltaVec),
+    previous_auto_deltas: cloneDomainMap(next.auto_deltas, cloneDeltaVec),
+    previous_contributions: JSON.parse(JSON.stringify(next.delta_contributions || [])),
+    previous_last_confirmed_checkpoint: JSON.parse(JSON.stringify(next.last_confirmed_checkpoint)),
+  };
+
+  next.confirm_seq = nextSeq;
+  next.active_chat_category_id = nextCategoryId;
+  next.category_chosen = true;
+  next.seed_domain = makeSeedMap(nextCategoryId, seedOverride);
+  next.domain_interactions = Object.fromEntries(PERSONA_DOMAINS.map(d => [d, 0]));
+  // D4: 옵션 A 전환 시 이전 카테고리의 비잠금 단방향 가드도 초기화해 새 카테고리 시드가 잘리지 않도록 보장!
+  next.guards = defaultGuards();
+  for (const d of PERSONA_DOMAINS) {
+    for (const axis of PERSONA_AXES) {
+      if (!next.locked[d]?.[axis] && !next.locked.global?.[axis]) {
+        next.deltas[d][axis] = 0;
+        next.auto_deltas[d][axis] = 0;
+      }
+    }
+  }
+  // GD2/CD2: 리셋된 이전 기여 내역은 현재 활성 deltas에 더 이상 없으므로 비운다(전환 취소 시 previous_contributions에서 복원!)
+  next.delta_contributions = [];
+  next.pending_signals = {};
+
+  next.card_checkpoint_id = newCardId;
+  next.last_confirmed_checkpoint = {
+    card_checkpoint_id: newCardId,
+    confirm_seq: nextSeq,
+    wipe_epoch: next.wipe_epoch,
+    category_id: nextCategoryId,
+    deltas: cloneDomainMap(next.deltas, cloneDeltaVec),
+    auto_deltas: cloneDomainMap(next.auto_deltas, cloneDeltaVec),
+    domain_interactions: { ...next.domain_interactions },
+    p_long_snapshot: snapshotPLong(next),
+    source_event_ids: [],
+    created_at: now,
+  };
+
+  return { ok: true, mode: 'A', switch_id: switchId, state: next };
+}
+
+export function confirmWeeklyCard(
+  state,
+  { subjectId, compartmentId, wipeEpoch, confirmSeq, cardCheckpointId, now = new Date().toISOString(), idGen = null } = {},
+) {
+  if (
+    subjectId !== state.subject_id ||
+    compartmentId !== state.compartment_id ||
+    wipeEpoch !== state.wipe_epoch ||
+    confirmSeq !== state.confirm_seq ||
+    cardCheckpointId !== state.card_checkpoint_id
+  ) {
+    return {
+      ok: false,
+      code: 'CAS_MISMATCH',
+      message: '이미 확인되거나 삭제되거나 변경된 기억이 있어 예전 카드로 반영할 수 없습니다.',
+      state,
+    };
+  }
+  const next = clonePersonaState(state);
+  const nextSeq = next.confirm_seq + 1;
+  const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${next.wipe_epoch}-${nextSeq}`;
+  const newCardId = genId('ckpt');
+  const eventIds = [...new Set(
+    (next.delta_contributions || []).flatMap(c => c.source_event_ids || (c.event_id ? [c.event_id] : [])),
+  )];
+  for (const c of next.delta_contributions || []) {
+    if (c.confirmed_at_seq === undefined) c.confirmed_at_seq = nextSeq;
+  }
+
+  next.confirm_seq = nextSeq;
+  next.card_checkpoint_id = newCardId;
+  next.last_confirmed_checkpoint = {
+    card_checkpoint_id: newCardId,
+    confirm_seq: nextSeq,
+    wipe_epoch: next.wipe_epoch,
+    category_id: next.active_chat_category_id,
+    deltas: cloneDomainMap(next.deltas, cloneDeltaVec),
+    auto_deltas: cloneDomainMap(next.auto_deltas, cloneDeltaVec),
+    domain_interactions: { ...next.domain_interactions },
+    p_long_snapshot: snapshotPLong(next),
+    source_event_ids: eventIds,
+    created_at: now,
+  };
+  if (next.pre_switch_checkpoint) next.pre_switch_checkpoint.valid = false;
+  return { ok: true, state: next };
+}
+
+/**
+ * 주간 카드 「원래대로」 분리 CAS 복원(GD5, CD2, CD4 수정):
+ * 현재 카테고리와 하드 잠금 축, 사용자 직접 피드백은 유지한 채 last_confirmed_checkpoint 이후
+ * 자동 학습으로 이동한 Δ_domain · auto_deltas · domain_interactions를 정확히 직전 기준선으로 되돌린다.
+ */
+export function rollbackWeeklyCard(
+  state,
+  { subjectId, compartmentId, wipeEpoch, confirmSeq, cardCheckpointId, now = new Date().toISOString(), idGen = null } = {},
+) {
+  if (
+    subjectId !== state.subject_id ||
+    compartmentId !== state.compartment_id ||
+    wipeEpoch !== state.wipe_epoch ||
+    confirmSeq !== state.confirm_seq ||
+    cardCheckpointId !== state.card_checkpoint_id
+  ) {
+    return {
+      ok: false,
+      code: 'CAS_MISMATCH',
+      message: '이미 확인되거나 삭제되거나 변경된 기억이 있어 예전 상태로 되돌릴 수 없습니다. 지금 상태에서 바로 조절해 드릴게요.',
+      state,
+    };
+  }
+  const next = clonePersonaState(state);
+  const ckpt = next.last_confirmed_checkpoint || {};
+  const savedAuto = ckpt.auto_deltas || {};
+  // GD5 + GD7: 되돌리기 전 각 축의 실효 P_long에서 미확인 자동 학습분(curAuto - savedAuto)만 정확히 차감해
+  // Prior Decay 변화로 인해 사용자의 직접 피드백(+/-0.20)까지 함께 되돌려지는 현상을 완벽히 차단한다!
+  const beforePLong = snapshotPLong(next);
+  if (ckpt.domain_interactions) {
+    next.domain_interactions = { ...ckpt.domain_interactions };
+  }
+  for (const d of PERSONA_DOMAINS) {
+    const newAlpha = computePriorDecay(next.domain_interactions[d] || 0);
+    for (const axis of PERSONA_AXES) {
+      if (next.locked[d]?.[axis] || next.locked.global?.[axis]) continue;
+      const curAuto = next.auto_deltas?.[d]?.[axis] ?? 0;
+      const baseAuto = savedAuto?.[d]?.[axis] ?? 0;
+      const unconfirmedAuto = curAuto - baseAuto;
+      const desiredPLong = clamp01((beforePLong[d]?.[axis] ?? 0.5) - unconfirmedAuto);
+      const newBase = newAlpha * (next.seed_domain[d]?.[axis] ?? 0.5) + (1 - newAlpha) * (next.p_core[axis] ?? 0.5);
+      next.deltas[d][axis] = Math.round((desiredPLong - newBase) * 10000) / 10000;
+      next.auto_deltas[d][axis] = baseAuto;
+    }
+  }
+  // CD2: 되돌려진 미확인 slow_learning 기여 내역은 제거해 추후 개별 삭제 시 중복 차감 방지
+  next.delta_contributions = (next.delta_contributions || []).filter(c => c.kind !== 'slow_learning' || c.confirmed_at_seq !== undefined);
+  next.pending_signals = {};
+
+  const nextSeq = next.confirm_seq + 1;
+  const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${next.wipe_epoch}-${nextSeq}`;
+  const newCardId = genId('ckpt');
+  next.confirm_seq = nextSeq;
+  next.card_checkpoint_id = newCardId;
+  next.last_confirmed_checkpoint = {
+    card_checkpoint_id: newCardId,
+    confirm_seq: nextSeq,
+    wipe_epoch: next.wipe_epoch,
+    category_id: next.active_chat_category_id,
+    deltas: cloneDomainMap(next.deltas, cloneDeltaVec),
+    auto_deltas: cloneDomainMap(next.auto_deltas, cloneDeltaVec),
+    domain_interactions: { ...next.domain_interactions },
+    p_long_snapshot: snapshotPLong(next),
+    source_event_ids: [...(ckpt.source_event_ids || [])],
+    created_at: now,
+  };
+  if (next.pre_switch_checkpoint) next.pre_switch_checkpoint.valid = false;
+  return { ok: true, state: next };
+}
+
+export function cancelCategorySwitch(
+  state,
+  { subjectId, compartmentId, wipeEpoch, confirmSeq, switchId, now = new Date().toISOString(), idGen = null } = {},
+) {
+  const snap = state.pre_switch_checkpoint;
+  const nowMs = Date.parse(now) || Date.now();
+  const expMs = snap ? Date.parse(snap.expires_at) : 0;
+  if (
+    !snap ||
+    snap.valid !== true ||
+    subjectId !== state.subject_id ||
+    compartmentId !== state.compartment_id ||
+    wipeEpoch !== state.wipe_epoch ||
+    confirmSeq !== state.confirm_seq ||
+    switchId !== snap.switch_id ||
+    (Number.isFinite(expMs) && nowMs > expMs)
+  ) {
+    return {
+      ok: false,
+      code: 'CAS_MISMATCH',
+      message: '전환 취소 기한이 지났거나 그사이 다른 확인 또는 삭제가 있어 되돌릴 수 없습니다. 지금 상태에서 바로 조절해 드릴게요.',
+      state,
+    };
+  }
+
+  const next = clonePersonaState(state);
+  next.active_chat_category_id = snap.previous_category_id;
+  next.seed_domain = JSON.parse(JSON.stringify(snap.previous_seed_domain));
+  next.domain_interactions = { ...snap.previous_domain_interactions };
+  if (snap.previous_p_core) {
+    for (const axis of PERSONA_AXES) {
+      if (!next.locked.global?.[axis]) next.p_core[axis] = snap.previous_p_core[axis];
+    }
+  }
+  if (snap.previous_guards) {
+    next.guards = JSON.parse(JSON.stringify(snap.previous_guards));
+  }
+  for (const d of PERSONA_DOMAINS) {
+    for (const axis of PERSONA_AXES) {
+      if (next.locked[d]?.[axis] || next.locked.global?.[axis]) {
+        next.deltas[d][axis] = 0;
+        next.auto_deltas[d][axis] = 0;
+      } else {
+        next.deltas[d][axis] = snap.previous_deltas?.[d]?.[axis] ?? 0;
+        next.auto_deltas[d][axis] = snap.previous_auto_deltas?.[d]?.[axis] ?? 0;
+      }
+    }
+  }
+  next.delta_contributions = JSON.parse(JSON.stringify(snap.previous_contributions || []));
+  next.pending_signals = {};
+
+  const nextSeq = next.confirm_seq + 1;
+  const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${next.wipe_epoch}-${nextSeq}`;
+  const newCardId = genId('ckpt');
+  next.confirm_seq = nextSeq;
+  next.card_checkpoint_id = newCardId;
+  next.last_confirmed_checkpoint = {
+    ...(snap.previous_last_confirmed_checkpoint || {}),
+    card_checkpoint_id: newCardId,
+    confirm_seq: nextSeq,
+    wipe_epoch: next.wipe_epoch,
+    p_long_snapshot: snapshotPLong(next),
+  };
+  next.pre_switch_checkpoint = { ...snap, valid: false };
+  return { ok: true, state: next };
+}
+
+export function evaluateSycophancyGuard(state, { sycophancyRate = 0 } = {}) {
+  const next = clonePersonaState(state);
+  if (Number(sycophancyRate) > PERSONA_LIMITS.sycophancyMaxRate) {
+    next.sycophancy_frozen = true;
+    next.challenge_floor_boosted = true;
+    return { ok: true, triggered: true, state: next };
+  }
+  return { ok: true, triggered: false, state: next };
+}
+
+/**
+ * 개별 기억 삭제 시 영향받는 대기 신호 · 기여 내역 · 체크포인트만 선별 정밀 갱신(GD1, GD2, GD3, CD2, CD5).
+ */
+export function invalidatePersonaForDeletedEvent(state, { deletedEventId, idGen = null } = {}) {
+  const next = clonePersonaState(state);
+  let touchedDelta = false;
+  const remaining = [];
+
+  // GD1: 대기 중인 다일 신호(pending_signals)에서도 삭제된 사건 제거!
+  for (const [k, list] of Object.entries(next.pending_signals || {})) {
+    if (Array.isArray(list)) {
+      next.pending_signals[k] = list.filter(item => item.event_id !== deletedEventId);
+    }
+  }
+
+  for (const item of next.delta_contributions || []) {
+    const ids = Array.isArray(item.source_event_ids) ? item.source_event_ids : (item.event_id ? [item.event_id] : []);
+    if (ids.includes(deletedEventId)) {
+      touchedDelta = true;
+      if (!next.locked[item.domain_id]?.[item.axis] && !next.locked.global?.[item.axis]) {
+        next.deltas[item.domain_id][item.axis] = Math.round(((next.deltas[item.domain_id][item.axis] || 0) - item.delta) * 10000) / 10000;
+        if (item.kind === 'slow_learning') {
+          next.auto_deltas[item.domain_id][item.axis] = Math.round(((next.auto_deltas[item.domain_id][item.axis] || 0) - item.delta) * 10000) / 10000;
+        }
+        // GD3/CD5: 확인 완료된 사건을 지울 때 체크포인트 전체를 현재(미확인 학습 포함!) 값으로 덮지 않고,
+        // 체크포인트 스냅샷에서 지워진 사건의 기여분만 정확히 차감해 이후 미확인 학습분(+0.15)을 보존한다!
+        if (item.confirmed_at_seq !== undefined && next.last_confirmed_checkpoint?.deltas?.[item.domain_id]) {
+          next.last_confirmed_checkpoint.deltas[item.domain_id][item.axis] = Math.round(
+            ((next.last_confirmed_checkpoint.deltas[item.domain_id][item.axis] || 0) - item.delta) * 10000,
+          ) / 10000;
+          if (item.kind === 'slow_learning' && next.last_confirmed_checkpoint.auto_deltas?.[item.domain_id]) {
+            next.last_confirmed_checkpoint.auto_deltas[item.domain_id][item.axis] = Math.round(
+              ((next.last_confirmed_checkpoint.auto_deltas[item.domain_id][item.axis] || 0) - item.delta) * 10000,
+            ) / 10000;
+          }
+        }
+      }
+    } else {
+      remaining.push(item);
+    }
+  }
+  next.delta_contributions = remaining;
+
+  const inCard = Array.isArray(next.last_confirmed_checkpoint?.source_event_ids) &&
+    next.last_confirmed_checkpoint.source_event_ids.includes(deletedEventId);
+  const inSwitch = Array.isArray(next.pre_switch_checkpoint?.source_event_ids) &&
+    next.pre_switch_checkpoint.source_event_ids.includes(deletedEventId);
+
+  if (inCard || touchedDelta) {
+    const genId = typeof idGen === 'function' ? idGen : tag => `${tag}-${next.wipe_epoch}-${next.confirm_seq}-reissued-${deletedEventId}`;
+    const reissued = genId('ckpt');
+    next.card_checkpoint_id = reissued;
+    if (next.last_confirmed_checkpoint) {
+      next.last_confirmed_checkpoint.card_checkpoint_id = reissued;
+      next.last_confirmed_checkpoint.source_event_ids = (next.last_confirmed_checkpoint.source_event_ids || []).filter(id => id !== deletedEventId);
+      next.last_confirmed_checkpoint.p_long_snapshot = snapshotPLong(next);
+    }
+  }
+
+  if (inSwitch && next.pre_switch_checkpoint) {
+    next.pre_switch_checkpoint.valid = false;
+  }
+
+  return { ok: true, state: next, cardReissued: inCard || touchedDelta, switchInvalidated: inSwitch };
+}

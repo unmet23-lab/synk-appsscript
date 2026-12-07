@@ -19,7 +19,7 @@ const 뿌리 = path.join(__dirname, '..');
 const 읽기 = rel => fs.readFileSync(path.join(뿌리, rel), 'utf8');
 const 워크플로 = '.claude/workflows/video-gate.js';
 // 판 도구가 판목록에 새로 싣는 칸(origin-261205-video-gate-d GA1 · GC6) — 고치기 전 판 도구와 견줄 때 뺀다
-const 새판칸빼기 = j => { const o = { ...j }; for (const k of ['메모자리', '최종지문', '마감귀']) delete o[k]; return o; };
+const 새판칸빼기 = j => { const o = { ...j }; for (const k of ['메모자리', '최종지문', '마감귀', '컷표지문']) delete o[k]; return o; };
 const 소스 = 읽기(워크플로);
 
 function 메타() {
@@ -82,7 +82,8 @@ function 영문으로(v, 틀) {
 
 // 판 도구가 git으로 물은 메모 자리 판정(GA1 — origin-261205-video-gate-d) — 판이 「메모자리」를 따로 주지 않으면 args.출력이 무시되는 자리라고 답한다
 // 판 도구는 워크플로가 쓸 메모 파일을 하나하나 물어 「확인한것」에 적는다(origin-261205-video-gate-e GA3)
-const 쓸메모 = 판 => ['메모/이야기_맹검.md', '메모/관문메모.md', '판/판목록.json', '판/판_검사견본.png', ...(Array.isArray(판.견줌) ? 판.견줌 : []).flatMap(k => (k.차림 || []).flatMap(c => (c.묶음 || []).map(b => `메모/견줌_${String(k.칸).replace(/\s+/g, '')}_${c.차림}_${b.묶음}.txt`)))];
+// 견줌만 · 비공개 회차는 결과.json · 보고.md도 물어야 한다(origin-261205-…-close-r2 GA6) — 판 도구가 물은 것처럼 함께 적는다
+const 쓸메모 = 판 => ['메모/이야기_맹검.md', '메모/관문메모.md', '판/판목록.json', '판/판_검사견본.png', '결과.json', '보고.md', ...(Array.isArray(판.견줌) ? 판.견줌 : []).flatMap(k => (k.차림 || []).flatMap(c => (c.묶음 || []).map(b => `메모/견줌_${String(k.칸).replace(/\s+/g, '')}_${c.차림}_${b.묶음}.txt`)))];
 const 받는자리 = (판, 출력) => ('메모자리' in 판 ? 판 : { 메모자리: { 자리: 출력, 됨: true, 까닭: '', 확인한것: 쓸메모(판) }, ...판 });
 // 기본 관점은 판의 컷을 모두 봤다고 답한다(GA2 — 본컷에 빠진 컷이 있으면 모델 확인이 맞음이 아니다)
 const 모든컷 = 판 => () => (Array.isArray(판 && 판.컷) ? 판.컷.map(c => c.cut) : []);
@@ -2360,4 +2361,106 @@ test('GA3(r4) — 전체 판 30장 + 끝 판 1장 + 등급 본보기 4장(마감
   for (let i = 1; i < 판그림2.length; i += 1) assert.ok(차례(판그림2[i - 1]) < 차례(판그림2[i]));
   assert.ok(결과2.빠짐.some(x => /이야기 관점 · 판 5장을/.test(x)), 결과2.빠짐.join('\n'));
   assert.match(이야기2[0].prompt, /전체 판 35장 가운데 시간 순서와 처음 · 끝 판을 지켜 30장으로 줄였다 — 사이 판 5장은 이 묶음에 없다/);
+});
+
+/* ── GPT 마감 검수(origin-261205-전체-video-gate-hear-and-compare-close) 회귀 — GA1 · GA2 · GA4 (GA3은 설계상 유지: 결과.json · 보고.md는 편과 함께 올라간다) ── */
+test('GA1(close) — 다시 검수에서 고친 컷(args.컷)이 판목록에 없으면 빠짐에 적고 모델 확인이 맞음이 아니다', async () => {
+  const 판 = 가짜판(2); // C1 · C2
+  const 덧 = { 다시: true, 컷: ['C1', 'C5'], 앞결과: 'C:/편/검수/마감_0/결과.json' };
+  const 빠진 = await 견줌모의({ 판, 덧 });
+  assert.equal(빠진.결과.모델확인.맞음, false);
+  assert.deepEqual(빠진.결과.모델확인.판에없는컷, ['C5']);
+  assert.ok(빠진.결과.빠짐.some(x => /판목록에 없음.*C5/.test(x)), 빠진.결과.빠짐.join('\n'));
+  const 한칸 = await 견줌모의({ 판, 덧: { ...덧, 컷: ['C1,C5'] } });
+  assert.deepEqual(한칸.결과.모델확인.판에없는컷, ['C5']);
+  const 다있음 = await 견줌모의({ 판, 덧: { ...덧, 컷: ['C1', 'C2'] } });
+  assert.equal(다있음.결과.모델확인.맞음, true);
+  assert.equal('판에없는컷' in 다있음.결과.모델확인, false);
+});
+
+test('GA2(close) — 마감을 막지 않는 겉의 결의 한 차림만 응답이 없으면 회차는 맞음이고 그 차림만 버린다(감정 자리는 그대로 엄격)', async () => {
+  const 겉 = await 견줌모의({ 판: 견줌실은판(), 빈: '견줌 겉의 결 2-1' });
+  assert.equal(겉.반환.모델확인.맞음, true);
+  assert.deepEqual(겉.반환.모델확인.견줌버림, ['겉의 결 2-1']);
+  assert.equal('견줌응답없음' in 겉.반환.모델확인, false);
+  assert.deepEqual(겉.결과.견줌.find(x => x.칸 === '겉의 결' && x.차림 === '2'), { 칸: '겉의 결', 차림: '2', 묶음: 1, 모델: '', 답한장수: 0, 못연그림수: 1, 응답없음: true });
+  const 감정 = await 견줌모의({ 판: 견줌실은판(), 빈: l => l === '견줌 감정 자리 1-1' || l === '견줌 겉의 결 1-1' });
+  assert.equal(감정.반환.모델확인.맞음, false);
+  assert.deepEqual(감정.반환.모델확인.견줌응답없음, ['감정 자리 1-1']);
+  assert.deepEqual(감정.반환.모델확인.견줌버림, ['겉의 결 1-1']);
+  const 기본빔 = await 견줌모의({ 판: 견줌실은판(), 빈: l => l.startsWith('견줌 겉의 결') || /^컷 전수|^컷 사이|^얼굴|^이야기/.test(l) });
+  assert.equal(기본빔.반환.모델확인.맞음, false, '기본 관점이 비면 겉의 결만 빠졌어도 맞음이 아니다');
+});
+
+test('GA4(close) — 「C2 현재 그림을 열었음. 대조용 이전 판 없음.」은 C2를 못 본 것으로 치지 않고, 그림을 못 열었다는 문장은 그대로 못 본 컷이다', async () => {
+  const 판 = 가짜판(2);
+  for (const 글 of ['C2 현재 그림을 열었음. 대조용 이전 판 없음.', 'C2 대조용 이전 판 없음', 'C2 그림을 열었음; 앞 판과 비교할 판 누락']) {
+    const r = await 견줌모의({ 판, 본컷답: () => ['C1 · C2'], 못본것답: () => [글] });
+    assert.equal(r.결과.모델확인.맞음, true, 글);
+    assert.equal('못본컷' in r.결과.모델확인, false, 글);
+  }
+  for (const 글 of ['C2 그림 없음', 'C2 그림을 열었음. C2 끝 그림은 열지 못함.', 'C2 그림 누락', 'C2를 열지 못함', 'C2']) {
+    const r = await 견줌모의({ 판, 본컷답: () => ['C1 · C2'], 못본것답: () => [글] });
+    assert.deepEqual(r.결과.모델확인.못본컷, ['C2'], 글);
+    assert.equal(r.결과.컷별.find(x => x.cut === 'C2').판정, '확인', 글);
+  }
+});
+
+/* ── GPT 재검수(origin-261205-전체-video-gate-hear-and-compare-close-r2) 회귀 — GA1 · GA7 · GA5 · GA6 ── */
+test('GA1 · GA7(close-r2) — 「C2 그림은 열 수 없어 컷표만 확인함」은 C2를 못 본 컷으로 빼고, 「C2 현재 그림을 열었음. C2 대조용 이전 판을 열지 못함.」은 C2를 본 컷으로 둔다', async () => {
+  const 판 = 가짜판(2);
+  for (const 글 of ['C2 그림은 열 수 없어 컷표만 확인함', 'C2는 원고만 읽음', 'C2 현재 그림을 열지 못해 앞 판과 비교하지 못함', 'C2 그림을 보지 못함']) {
+    const r = await 견줌모의({ 판, 본컷답: () => ['C1 · C2'], 못본것답: () => [글] });
+    assert.equal(r.결과.모델확인.맞음, false, 글);
+    assert.deepEqual(r.결과.모델확인.못본컷, ['C2'], 글);
+    assert.equal(r.결과.컷별.find(x => x.cut === 'C2').판정, '확인', 글);
+  }
+  for (const 글 of ['C2 현재 그림을 열었음. C2 대조용 이전 판을 열지 못함.', 'C2 그림을 열어 확인함. 앞 판은 열 수 없음', 'C2 이미지 확인함']) {
+    const r = await 견줌모의({ 판, 본컷답: () => ['C1 · C2'], 못본것답: () => [글] });
+    assert.equal(r.결과.모델확인.맞음, true, 글);
+    assert.equal('못본컷' in r.결과.모델확인, false, 글);
+  }
+});
+
+test('GA5(close-r2) — 다시 검수에서 요청한 컷이 판목록에 없으면 컷별의 어떤 컷도 「그대로」가 아니고(무효(쓰지 않음)), 판에 없는 컷도 「무효(판에 없음)」 줄로 남는다', async () => {
+  const 판 = 가짜판(2); // C1 · C2
+  const 덧 = { 다시: true, 컷: ['C1', 'C5'], 앞결과: 'C:/편/검수/마감_0/결과.json' };
+  const r = await 견줌모의({ 판, 덧 });
+  assert.equal(r.결과.모델확인.맞음, false);
+  assert.deepEqual(r.결과.모델확인.판에없는컷, ['C5']);
+  assert.deepEqual(r.결과.컷별.map(x => [x.cut, x.판정]), [['C1', '무효(쓰지 않음)'], ['C2', '무효(쓰지 않음)'], ['C5', '무효(판에 없음)']]);
+  assert.ok(!r.결과.컷별.some(x => x.판정 === '그대로'));
+  assert.equal(r.결과.요약.판정.그대로, undefined);
+  assert.deepEqual(r.결과.요약.판정, { '무효(쓰지 않음)': 2, '무효(판에 없음)': 1 });
+  assert.deepEqual(r.반환.컷별.map(x => x.cut), ['C1', 'C2', 'C5'], '반환에도 모두 실린다(그대로가 아니다)');
+  // 판목록에 다 있으면 그 전처럼 「그대로」
+  const 다있음 = await 견줌모의({ 판, 덧: { ...덧, 컷: ['C1', 'C2'] } });
+  assert.deepEqual(다있음.결과.컷별.map(x => x.판정), ['그대로', '그대로']);
+});
+
+test('GA6(close-r2) — 미공개 회차(견줌만 · args.비공개 · 판 도구가 비공개로 본 회차 · .tmp/ 출력)는 판목록 메모자리가 결과.json · 보고.md를 묻지 않았으면 띄우지 않는다', async () => {
+  const 판 = 가짜판(4);
+  const 결과뺌 = 판 => 쓸메모(판).filter(x => x !== '결과.json' && x !== '보고.md');
+  const 자리 = (출력, 덧 = {}) => ({ 자리: 출력, 됨: true, 까닭: '', 확인한것: 결과뺌(판), ...덧 });
+  // 정식 편 검수 회차는 결과.json · 보고.md를 편과 함께 올린다 — 묻지 않아도 띄운다
+  const 정식 = await 견줌모의({ 판: { ...판, 메모자리: 자리('C:/편/검수/마감_1') } });
+  assert.ok(정식.결과);
+  for (const [이름, 모의] of [
+    ['args.비공개', { 판: { ...판, 메모자리: 자리('C:/편/검수/마감_1') }, 덧: { 비공개: true } }],
+    ['판 도구 비공개', { 판: { ...판, 메모자리: 자리('C:/편/검수/마감_1', { 비공개: true }) } }],
+    ['.tmp 출력', { 판: { ...판, 메모자리: 자리('C:/SYNK/.tmp/편/검수/마감_1') }, 인자: { 관문: '마감', 편: 'C:/편', 컷표: 'C:/편/컷표.json', 출력: 'C:/SYNK/.tmp/편/검수/마감_1', 판폴더: 'C:/SYNK/.tmp/편/검수/마감_1/판', 최종: 'C:/편/최종.mp4' } }],
+  ]) {
+    const 부름 = [];
+    await assert.rejects(견줌모의({ ...모의, 부름 }), /결과\.json, 보고\.md/, 이름);
+    assert.deepEqual(부름.map(b => b.opts.phase), ['준비'], 이름);
+    // 결과.json · 보고.md까지 물었으면 띄운다
+    const 물음 = { ...모의, 판: { ...모의.판, 메모자리: { ...모의.판.메모자리, 확인한것: 쓸메모(판) } } };
+    assert.ok((await 견줌모의(물음)).결과, 이름);
+  }
+  // 견줌만도 미공개 회차다(견줌만은 결과.json만 쓰므로 보고.md는 요구하지 않는다 — close-r3 GA5)
+  const 견판 = { 견줌: [견줌칸('감정 자리', { 잴수: 2, 뿌리폴더: 'C:/창고/되돌려/1/판/견줌' })] };
+  견판.메모자리 = { 자리: 'C:/창고/되돌려/1', 됨: true, 까닭: '', 확인한것: 결과뺌(견판).filter(x => x !== '메모/이야기_맹검.md') };
+  await assert.rejects(견줌모의({ 판: 견판, 인자: { 견줌만: true, 출력: 'C:/창고/되돌려/1', 판폴더: 'C:/창고/되돌려/1/판' } }), /결과\.json/);
+  견판.메모자리.확인한것.push('결과.json');
+  assert.ok((await 견줌모의({ 판: 견판, 인자: { 견줌만: true, 출력: 'C:/창고/되돌려/1', 판폴더: 'C:/창고/되돌려/1/판' } })).결과, '견줌만은 결과.json만 물어도 통과');
 });

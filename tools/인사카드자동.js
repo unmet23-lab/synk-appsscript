@@ -44,7 +44,8 @@ const FFPROBE = process.env.SYNK_FFPROBE_EXE || 'ffprobe';
 // 12-03 확장 — 베트남 · 네팔 · 우즈베키스탄 · 브라질(기본 장 인사말 Xin chào · Namaste · Salom · Olá, 지시문 틀 인사_<KEY>.txt).
 // secondSize = 조판 둘째 줄(한글 나라 이름) 시작 크기 — 없으면 넉 자 이상 260px · 그 아래 기본(330px). 우즈베키스탄(여섯 자)은 220px
 const GREETING_KEYS = ['AU', 'CA', 'NZ', 'US', 'MX', 'PY', 'VN', 'NP', 'UZ', 'BR'];
-// 12-04 시범 — 몽골(MN)은 유일 언어 주력 원본 채널이라 새 몽골 원본 2편에만 --키 MN으로 명시해 A/B 시험한다(인사카드/README 「몽골 2편 시범 테스트」).
+// 12-04 시범 — 몽골(MN)은 유일 언어 주력 원본 채널이라 새 몽골 원본 2편에만 --키 MN으로 명시해 A/B 시험했다(인사카드/README 「몽골 2편 시범 테스트」).
+// 12-07 시범 조기 중단(유호님 승인): 1편 「하얘졌어」 3초 유지 39.9% · 페북 483회로 새 몽골 원본에는 더 이상 붙이지 않으며, 기존 MN.json baseCoverAt 호환과 테스트만 유지한다.
 // GREETING_KEYS에 넣지 않으니 activeGreetingKeys() · 기본 --점검 · tools/판본할일.js는 기존 편에서 MN을 빠짐으로 띄우지 않는다.
 const TRIAL_GREETING_KEYS = ['MN'];
 const ALL_GREETING_KEYS = [...GREETING_KEYS, ...TRIAL_GREETING_KEYS];

@@ -4,7 +4,8 @@ import {
   DEFAULT_STATE, TRACKS, MAX_TOPIK, MAX_FUNDS_MANWON, MAX_LIVING_MANWON, MAX_FX_RATE, APP_URL,
   createStore, detectLang, normalizeState, isReady, parseAmount, fundChips, evaluate, buildSummary,
   windowText, lineLabel, missingNames, conditionTexts, livingLine, localText, gapSentence, programNotes,
-  currencyPatch, proofText, hiddenText, scholarshipPendingText, dataNoteText, conditionsLine, glossaryText
+  currencyPatch, proofText, hiddenText, scholarshipPendingText, dataNoteText, conditionsLine, glossaryText,
+  hasConditionalScholarship, hasNextPublishedSchedule
 } from './core.mjs';
 import {
   LANGS, LANG_NAMES, HTML_LANG, CURRENCIES, t, pickData, dataLang, formatWon, formatWonShort, formatGap, regionName
@@ -27,6 +28,7 @@ let actsBox = null;
 let notesBox = null;
 let listBox = null;
 let mineLine = null;
+let lastResult = null;
 // 복사 시도 번호와 조건 변경 번호. 늦게 끝난 복사가 더 새 복사나 바뀐 조건을 덮지 않게 견준다.
 let copySeq = 0;
 let stateRev = 0;
@@ -188,7 +190,7 @@ function picked(patch) {
     chooseFunds(next.fundsManwon);
     return;
   }
-  if (isReady(next)) needFirst = false;
+  if (next.track && next.topik !== null) needFirst = false;
   setState(patch);
 }
 
@@ -209,7 +211,7 @@ function chooseFunds(manwon) {
   pendingOpen = false;
   setState({ fundsManwon: manwon, screen: 'result' });
   if (opening) {
-    try { history.pushState({ studyCheck: 'result' }, ''); } catch { /* 기록을 못 남겨도 화면은 연다 */ }
+    try { if (history.state?.studyCheck !== 'result') history.pushState({ studyCheck: 'result' }, ''); } catch { /* 기록을 못 남겨도 화면은 연다 */ }
     window.scrollTo(0, 0);
     root.querySelector('.hero h1')?.focus({ preventScroll: true });
   }
@@ -531,7 +533,7 @@ function programCard(item, r) {
   kids.push(el('p', { class: 'status is-' + item.window.state, 'data-status': item.window.state, 'data-closed': item.closed ? '' : null },
     el('span', { class: 'status-chip' }, el('span', { class: 'vh', text: L('statusLabel') + ': ' }),
       closedNow ? L('closedShort') : nobrDates(windowText(item, state.lang))),
-    closedNow ? el('span', { class: 'status-sub', text: L('closedNext') }) : null));
+    closedNow ? el('span', { class: 'status-sub', text: L(hasNextPublishedSchedule(p) ? 'closedSeeSchedule' : 'closedNext') }) : null));
   // ② 대학명 · 지역 · 입학 시기
   kids.push(dataText('h4', 'pg-nm', p.name));
   kids.push(el('p', { class: 'pg-sub' }, dataText('span', '', p.place), ', ', dataText('span', '', p.majors)));
@@ -554,7 +556,7 @@ function programCard(item, r) {
   // 90일 경과 과정(stale)과 장학금 확인 대기(scholarshipPending)에는 붙이지 않는다(옛 자료로 없다고 단정하지 않는다).
   if (!item.stale && !item.costs.scholarshipPending && !item.costs.lines.some((x) => x.key === 'scholarship')) {
     dl.append(el('dt', { class: 'is-none', 'data-scholarship-none': '' }, L('scholarshipNoneLabel')),
-      el('dd', { class: 'is-none', text: L('scholarshipNone') }));
+      el('dd', { class: 'is-none', text: L(hasConditionalScholarship(p) ? 'scholarshipConditional' : 'scholarshipNone') }));
   }
   // 합계는 따로 묶어 비용 상자 아래쪽에 붙인다(장학금 줄이 없는 카드도 넓은 화면에서 합계 선이 같은 높이에 온다).
   const totalDl = el('dl', { class: 'cost-total' },
@@ -631,6 +633,7 @@ function listContent(r) {
 
 function resultScreen() {
   const r = evaluate(state);
+  lastResult = r;
   heroBox = el('section', { class: 'hero', 'aria-live': 'polite' }, heroContent(r));
   actsBox = el('div', { class: 'acts' }, actsContent(r));
   notesBox = el('div', { class: 'side-notes', 'data-side-notes': '' }, notesContent(r));
@@ -681,6 +684,7 @@ window.addEventListener('resize', () => { if (WIDE.matches) syncWide(); });
 function refresh() {
   if (state.screen !== 'result' || !heroBox) return;
   const r = evaluate(state);
+  lastResult = r;
   heroBox.replaceChildren(...clean(heroContent(r)));
   actsBox.replaceChildren(...clean(actsContent(r)));
   notesBox.replaceChildren(...clean(notesContent(r)));
@@ -694,7 +698,7 @@ function render() {
   const activeId = active ? null : document.activeElement?.id || null;
   document.documentElement.lang = HTML_LANG[state.lang];
   document.title = L('pageTitle');
-  heroBox = actsBox = notesBox = listBox = mineLine = null;
+  heroBox = actsBox = notesBox = listBox = mineLine = lastResult = null;
   root.replaceChildren(state.screen === 'result' ? resultScreen() : inputScreen());
   if (active) {
     const again = [...root.querySelectorAll('[data-key]')].find((n) => n.getAttribute('data-key') === active);
@@ -752,7 +756,7 @@ function copyDone(seq, rev, ok, summaryText, startedOnCopyBtn = false) {
   const active = document.activeElement;
   const hadCopyFocus = active?.id === 'btn-copy' || (startedOnCopyBtn && (!active || active === document.body));
   const hadAppFocus = active?.classList?.contains('cta-2') === true;
-  actsBox.replaceChildren(...clean(actsContent(evaluate(state))));
+  actsBox.replaceChildren(...clean(actsContent(lastResult || evaluate(state))));
   if (ok && hadCopyFocus) root.querySelector('#btn-copy')?.focus({ preventScroll: true });
   else if (ok && hadAppFocus) root.querySelector('.cta-2')?.focus({ preventScroll: true });
   if (!ok) {
@@ -768,7 +772,9 @@ async function doCopy() {
   const seq = ++copySeq;
   const rev = stateRev;
   const startedOnCopyBtn = document.activeElement?.id === 'btn-copy';
-  const summaryText = buildSummary(evaluate(state), state.lang);
+  const fresh = evaluate(state);
+  if (lastResult && fresh.today !== lastResult.today) refresh();
+  const summaryText = buildSummary(lastResult || fresh, state.lang);
   // 대체 복사(execCommand) 직전에 묻는다: 더 새 복사가 없고 조건도 그대로인가.
   const isStillCurrent = () => seq === copySeq && rev === stateRev;
   const ok = await copyText(summaryText, isStillCurrent);
@@ -779,9 +785,22 @@ async function doCopy() {
   }
 }
 
-window.addEventListener('popstate', () => {
-  if (state.screen === 'result') { copyStatus = null; fundsDraft = null; setState({ screen: 'input' }); }
+window.addEventListener('popstate', (ev) => {
+  if (ev.state && ev.state.studyCheck === 'result' && state.track && state.topik !== null) {
+    if (state.screen !== 'result') { copyStatus = null; fundsDraft = null; setState({ screen: 'result' }); }
+  } else if (state.screen === 'result') {
+    copyStatus = null; fundsDraft = null; setState({ screen: 'input' });
+  }
 });
+
+// 한국 날짜 자정이 지나 탭으로 돌아오면 복사 전에도 접수 상태를 바로 다시 계산한다.
+function refreshIfDateChanged() {
+  if (state.screen !== 'result' || !lastResult) return;
+  const fresh = evaluate(state);
+  if (fresh.today !== lastResult.today) refresh();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshIfDateChanged(); });
+window.addEventListener('focus', refreshIfDateChanged);
 
 save();
 render();

@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V1",
+ "text": "AI로 만든 공고 화면, PC에선 멀쩡했는데요,",
+ "dur": 2.412,
+ "words": [
+  {
+   "text": "AI로",
+   "start": 0.02,
+   "end": 0.328
+  },
+  {
+   "text": "만든",
+   "start": 0.366,
+   "end": 0.574
+  },
+  {
+   "text": "공고",
+   "start": 0.624,
+   "end": 0.821
+  },
+  {
+   "text": "화면,",
+   "start": 0.858,
+   "end": 1.056
+  },
+  {
+   "text": "PC에선",
+   "start": 1.253,
+   "end": 1.598
+  },
+  {
+   "text": "멀쩡했는데요,",
+   "start": 1.634,
+   "end": 2.412
+  }
+ ],
+ "source": {
+  "key": "f36a6d87d457f822c7ab77e3bf36e3a2",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1207,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 132
+ }
+}

@@ -156,10 +156,11 @@ function got(m) {
   if (plan.hang) { setTimeout(() => {}, 60000); return; }
   if (plan.local) for (const [f, v] of Object.entries(plan.local)) fs.writeFileSync(f, v);
   if (plan.refresh) fs.writeFileSync(path.join(auth, '.credentials.json'), JSON.stringify({ claudeAiOauth: { ...cred.claudeAiOauth, accessToken: cred.claudeAiOauth.accessToken + '-new', expiresAt: plan.refresh } }));
-  out({ type: 'assistant', message: { content: [{ type: 'text', text: who + ' works' }, { type: 'tool_use', name: 'Edit', input: {} }] } });
+  // say: 진행 글 · 결과 글에 그대로 섞어 낼 글(앞 단계 키 원문이 새는지 보는 시험용).
+  out({ type: 'assistant', message: { content: [{ type: 'text', text: who + ' works' + (plan.say ? ' ' + plan.say : '') }, { type: 'tool_use', name: 'Edit', input: {} }] } });
   if (plan.overage) { out({ type: 'rate_limit_event', rate_limit_info: { isUsingOverage: true } }); setTimeout(() => process.exit(0), 300); return; }
-  const bad = plan.limit ? "You've hit your weekly limit" : plan.error ? 'something broke' : null;
-  out({ type: 'result', subtype: 'success', is_error: Boolean(bad), result: bad || 'done:' + who });
+  const bad = plan.limit ? "You've hit your weekly limit" : plan.rateNotUsage ? 'API Error: 429 rate_limit_error\\nThis is not your usage limit.' : plan.rate ? 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit for your organization of 30,000 input tokens per minute"}}' : plan.error ? 'something broke' : null;
+  out({ type: 'result', subtype: 'success', is_error: Boolean(bad), result: (bad || 'done:' + who) + (plan.say ? ' ' + plan.say : '') });
   process.exitCode = bad ? 4 : 0;
   process.stdin.destroy();
 }
@@ -327,7 +328,7 @@ function 무대(t, { 서버저장소 = true } = {}) {
   /** runner의 환경 — 과금 변수와 runner에만 있는 표시를 일부러 넣어 둔다(claude-worker로 넘어가면 안 된다). */
   판.서버환경 = () => {
     const 도구길 = [빈, ...(윈도우 ? [path.dirname(배시)] : []), path.dirname(process.execPath)];
-    const 서버환경 = { ...process.env, HOME: 러너, ANTHROPIC_API_KEY: 'sk-server', CLAUDECODE: '1', SYNK_TEST_RUNNER_ONLY: '1' };
+    const 서버환경 = { ...process.env, HOME: 러너, ANTHROPIC_API_KEY: 'sk-server', CLAUDECODE: '1', SYNK_TEST_RUNNER_ONLY: '1', SYNK_MIN_FREE_KB: process.env.SYNK_MIN_FREE_KB ?? '0' };
     delete 서버환경.FAKE_PLAN;
     const 길열쇠 = Object.keys(서버환경).find(k => k.toUpperCase() === 'PATH');
     서버환경[길열쇠] = [...도구길, 서버환경[길열쇠]].join(path.delimiter);

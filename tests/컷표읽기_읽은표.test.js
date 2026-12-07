@@ -846,3 +846,75 @@ print(json.dumps([g.표식잡기(sys.argv[2], "굽기전"), g.표식잡기(sys.a
   assert.equal(r.status, 1, 'GA3 — 다른 실행이 표식을 만든 검수 폴더에는 짓지 않는다');
   assert.ok(!fs.existsSync(path.join(검수, '판')));
 });
+
+/* ── GPT 마감 검수(origin-261205-전체-video-gate-hear-and-compare-close) GE2 · GE3 — 판 도구 안올라가는지 · 메모자리 ── */
+const 깃있음 = spawnSync('git', ['--version'], { encoding: 'utf8' }).status === 0;
+// 판 도구를 numpy · Pillow 없이 불러 도우미만 돌린다(tests/마감귀.test.js의 판도구와 같은 셈)
+function 판도구만(몸) {
+  const 임 = 임시();
+  try {
+    for (const p of ['numpy/__init__.py', 'PIL/__init__.py', 'PIL/Image.py', 'PIL/ImageDraw.py', 'PIL/ImageFont.py']) {
+      fs.mkdirSync(path.dirname(path.join(임, '빈모듈', p)), { recursive: true });
+      fs.writeFileSync(path.join(임, '빈모듈', p), '');
+    }
+    const 앞 = ['import sys, json, os, pathlib, subprocess, importlib.util', 'sys.path.insert(0, sys.argv[2])',
+      'spec = importlib.util.spec_from_file_location("판도구", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)',
+      '임시 = pathlib.Path(sys.argv[3])'].join('\n');
+    const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', `${앞}\n${몸}`, path.join(뿌리, 'tools', '영상관문판.py'), path.join(임, '빈모듈'), 임], { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 120000 });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout.trim().split('\n').at(-1));
+  } finally { fs.rmSync(임, { recursive: true, force: true }); }
+}
+
+test('GE2(마감 검수) — 판 도구 안올라가는지는 링크 자리도 묻는다: git이 추적하는 귀.json 심볼릭 링크가 저장소 밖을 가리켜도 막고(귀띄우기가 링크를 지우지 않는다), 무시되는 자리의 링크는 받는다', { skip: (!파이썬 || !깃있음) && 'git · 파이썬 없음' }, () => {
+  const 나감 = 판도구만(`
+저장소 = 임시 / "저장소"
+assert subprocess.run(["git", "init", "-q", str(저장소)]).returncode == 0
+(저장소 / ".gitignore").write_text(chr(10).join(["*.txt", "무시/", ""]), encoding="utf-8")
+출력 = 저장소 / "판"
+출력.mkdir(parents=True)
+밖 = 임시 / "밖" / "귀.json"
+밖.parent.mkdir(parents=True)
+밖.write_text("{}", encoding="utf-8")
+try:
+    os.symlink(밖, 출력 / "귀.json")
+except OSError:
+    print(json.dumps({"건너뜀": True})); sys.exit(0)
+subprocess.run(["git", "-C", str(저장소), "add", "판/귀.json"], check=True, capture_output=True)
+못함 = []
+일 = m.귀띄우기(저장소, 저장소 / "최종.mp4", 출력, 저장소 / "설정.json", 1, 못함)
+무시 = 저장소 / "무시"
+무시.mkdir()
+os.symlink(밖, 무시 / "귀.json")
+print(json.dumps({"건너뜀": False, "판정": m.안올라가는지([출력 / "귀.json", 출력 / "마감귀.오류.txt"]), "일": 일 is not None, "못함": 못함,
+  "링크남음": os.path.islink(출력 / "귀.json"), "무시링크": m.안올라가는지([무시 / "귀.json"])}, ensure_ascii=False))
+`);
+  if (나감.건너뜀) return;
+  assert.equal(나감.판정[0], false, JSON.stringify(나감.판정));
+  assert.match(나감.판정[1], /무시 규칙에 걸리지 않아/);
+  assert.equal(나감.일, false);
+  assert.match(나감.못함.join('\n'), /마감귀를 띄우지 않음/);
+  assert.equal(나감.링크남음, true, '추적되는 링크를 지우지 않는다');
+  assert.deepEqual(나감.무시링크, [true, null], '무시되는 자리의 링크(대상이 저장소 밖)는 받는다');
+});
+
+test('GE3(마감 검수) — 판 도구 메모자리는 판 폴더에 실제로 지은 그림(그림_C01.jpg 따위)까지 묻는다: 판목록.json · 판_검사견본.png · 귀.json만 무시되는 폴더는 됨이 아니다', { skip: (!파이썬 || !깃있음) && 'git · 파이썬 없음' }, () => {
+  const 나감 = 판도구만(`
+저장소 = 임시 / "저장소"
+assert subprocess.run(["git", "init", "-q", str(저장소)]).returncode == 0
+(저장소 / ".gitignore").write_text(chr(10).join(["편/검수/*/메모/", "편/검수/*/판/판목록.json", "편/검수/*/판/판_검사견본.png", "편/검수/*/판/귀.json", ""]), encoding="utf-8")
+자리 = 저장소 / "편" / "검수" / "마감_1"
+(자리 / "판").mkdir(parents=True)
+(자리 / "판" / "그림_C01.jpg").write_bytes(b"x")
+열림 = m.메모자리(자리, 자리 / "판")
+(저장소 / ".gitignore").write_text(chr(10).join(["편/검수/*/메모/", "편/검수/*/판/", ""]), encoding="utf-8")
+닫힘 = m.메모자리(자리, 자리 / "판")
+print(json.dumps({"열림": 열림, "닫힘": 닫힘}, ensure_ascii=False))
+`);
+  assert.equal(나감.열림.됨, false, JSON.stringify(나감.열림));
+  assert.match(나감.열림.까닭, /그림_C01\.jpg|판_검사견본\.jpg/);
+  assert.ok(나감.열림.확인한것.includes('판/그림_C01.jpg'));
+  // 짓지 않는 견본 이름(판_검사견본.jpg)은 묻지 않는다 — 지은 그림만 개별로 무시한 폴더가 됨이 아니게 되는 일을 막는다(origin-261205-…-close-r2 GA4 · 옛 기대를 뒤집었다)
+  assert.ok(!나감.열림.확인한것.includes('판/판_검사견본.jpg'));
+  assert.equal(나감.닫힘.됨, true, JSON.stringify(나감.닫힘));
+});

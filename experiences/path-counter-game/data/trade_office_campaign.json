@@ -1,0 +1,1051 @@
+{
+  "schemaVersion": 1,
+  "gameId": "trade-office",
+  "title": "트레이드 데스크",
+  "jobId": "trade-office",
+  "locale": "ko-KR",
+  "realitySource": "experiences/path-vr/workday/reality/trade-office.json",
+  "updatedAt": "2026-12-07",
+  "sidekick": "lead",
+  "ui": {
+    "jobTab": "2. 해외영업과 무역",
+    "titleLatin": "TRADE DESK",
+    "titleKo": "트레이드 데스크",
+    "subtitle": "수출 책상에서 치르는 사흘 실무",
+    "startHint": "바이어와 사건 아홉 건, 사흘 실무",
+    "doneLabel": "사흘 실무 마침",
+    "startButton": "출근하기",
+    "titleFoot": "책상 위 세계 시계도 눌러 볼 수 있어요 (단축키 B)  |  소리 켜기 권장",
+    "bellLabel": "세계 시계 맞추기",
+    "bellPop": "째깍!",
+    "hintLabel": "강 팀장 쪽지",
+    "dockPassport": "선적 서류",
+    "dockPms": "무역 ERP",
+    "dockEncoder": "승인 도장",
+    "dockPay": "견적과 정산",
+    "dockRadio": "공장과 포워더",
+    "modalPassport": "선적 서류",
+    "modalPms": "무역 ERP",
+    "modalEncoder": "승인 도장 찍기",
+    "modalPay": "견적과 정산",
+    "modalRadio": "공장과 포워더",
+    "modalPhone": "본부장 보고 전화",
+    "radioIdle": "뚜르르... 지금은 조용해요. 급할 때 누르면 공장이나 포워더가 받아요.",
+    "passportNone": "이 건은 따로 볼 서류가 없어요",
+    "passportOk": "서류 확인했어요",
+    "roomSuffix": "",
+    "pmsRoomsTab": "선적 건 현황",
+    "pmsAutoBadge": "ERP 자동 매칭",
+    "pmsNeedLine": "주문 조건: %s, 서류가 모두 맞는 건(일치)만 승인해요",
+    "pmsLegend": "일치 서류 모두 맞음   오류 오타나 누락   완료 이미 처리   불일치 수량이나 금액 다름   보류 확인 대기",
+    "pmsFirst": "건을 먼저 골라요",
+    "pmsPickButton": "%s 건 도장 찍기",
+    "pmsPickToast": "%s 건 선택. 이제 아래 승인 도장을 눌러요",
+    "pmsViewOnly": "지금은 승인할 차례가 아니에요. 현황만 볼 수 있어요.",
+    "encNotNow": "지금은 도장 찍을 건이 없어요",
+    "encPickFirst": "먼저 무역 ERP에서 건을 골라요",
+    "encCardLabel": "APPROVED",
+    "encHoldHint": "아래 도장을 꾹 누르고 있어요 (%.1f초)",
+    "encHoldButton": "도장 꾹 눌러 승인",
+    "encRetry": "끝까지 눌러야 찍혀요. 다시 꾹!",
+    "encDone": "승인 도장이 찍혔어요! 서류를 위로 밀거나 버튼을 눌러 보내요",
+    "encGive": "바이어에게 전달",
+    "wrongToast": "바이어 불만이 쌓였어요. 맞는 건으로 다시 보내요",
+    "recoveredToast": "바로잡긴 했지만 아까 불만은 남아요",
+    "followUpTitle": "포워더 윤 대리 전화",
+    "followUpToast": "%s 건이 %s에서 %s로 바뀌었어요. 도장을 찍어 보내요",
+    "replyPrompt": "서류를 보낸 뒤 %s 님께 뭐라고 할까요?",
+    "talkNone": "지금은 말보다 서류가 먼저예요.",
+    "payNone": "이 건에는 견적도 정산도 필요 없어요.",
+    "needRadioToast": "먼저 김 본부장 결재 전화부터 해요",
+    "boardRadioHint": "제안하기 전에 김 본부장 결재 전화부터 받아요.",
+    "boardOtherHint": "다른 선택은 말로 대응이나 무역 ERP에 있어요.",
+    "boardChoiceTitle": "다른 바이어 물량을 돌릴까요",
+    "radioChoiceTitle": "이렇게 정리할래요",
+    "recordsChoiceTitle": "기록을 바이어와 같이 볼까요",
+    "auditChoiceTitle": "송금 결재 전에",
+    "payChoiceTitle": "팀장님 지시를 어떻게 처리할까요",
+    "timeoutToast": "상대 기다림이 한계까지 갔어요",
+    "nextGuest": "다음 건",
+    "lastGuest": "퇴근 정산",
+    "briefGuests": "오늘 처리할 건 %d개",
+    "briefOwned": "들여놓은 것: ",
+    "receiptTitle": "퇴근 전 정산",
+    "receiptServed": "처리한 건",
+    "receiptServedUnit": "%d건",
+    "receiptCash": "정산 차이",
+    "receiptCashLogged": "회사 처리 비용",
+    "receiptStars": "오늘 바이어 반응",
+    "receiptLog": "업무 일지",
+    "receiptFoot": "THANK YOU  TRADE DESK",
+    "receiptShopButton": "사무실 꾸미러 가기",
+    "shopTitle": "사무실과 책상 꾸미기",
+    "roadmapTitle": "이 회사에서 올라갈 길",
+    "roadmapButton": "이 회사에서 올라갈 길 보기",
+    "promoShopButton": "사무실 꾸미고 둘러보기",
+    "promoMiss": "오늘은 승급 없이 퇴근",
+    "afterGiveStatusKo": "승인 끝, 방금 전달",
+    "afterGiveNote": "방금 승인해서 보냄",
+    "followUpNote": "포워더가 방금 서류를 고쳐 올림",
+    "pmsBoardRoomsTab": "선적 건 보기",
+    "stepPassport": "1 서류 확인",
+    "stepPassportDone": "1 서류",
+    "stepPick": "2 건 선택",
+    "stepKey": "3 도장 찍기",
+    "stepGive": "3 승인 전달",
+    "stepReply": "[완료] 1~3 승인 전달  >  [지금] 4 마무리 한마디",
+    "stepRadio": "2 포워더 전화",
+    "stepRadioDone": "[완료] 1~2 전화",
+    "stepPick3": "3 건 선택",
+    "stepKey4": "4 도장 찍기",
+    "stepGive4": "4 승인 전달"
+  },
+  "roadmapIntro": "신입부터 팀장까지, 이 수출 회사에서 올라가는 세 층의 길이에요.",
+  "careerRoadmap": [
+    { "floor": 1, "rankTitle": "해외영업 신입", "unlocks": "선적 서류 대조, 말로 받은 지시 기록, 공장과 포워더 일정 조율을 익혀요." },
+    { "floor": 2, "rankTitle": "해외영업 대리와 과장 후보", "unlocks": "인코텀즈 견적, FTA 원산지증명서, 클레임 첫 답장, 디머리지 정산까지 혼자 처리해요." },
+    { "floor": 3, "rankTitle": "해외영업 팀장", "unlocks": "연간 계약과 생산, 선복을 함께 짜고 팀의 실적과 사람을 책임지는 자리예요." }
+  ],
+  "stats": {
+    "satisfaction": { "label": "바이어 신뢰", "start": 50, "min": 0, "max": 100 },
+    "trust": { "label": "회사 실적", "start": 50, "min": 0, "max": 100 },
+    "mental": { "label": "내 멘탈", "start": 70, "min": 0, "max": 100 }
+  },
+  "currency": {
+    "rp": { "label": "RP", "desc": "그날 실무로 쌓는 경험치예요. 퇴근 뒤 업그레이드에 써요." },
+    "cash": { "label": "정산", "unit": "원" }
+  },
+  "cast": {
+    "lead": { "name": "강태훈 팀장", "noteName": "강 팀장", "avatar": "trade_lead_kang", "role": "해외영업팀 팀장, 10년 차", "tone": "바쁘면 말로 툭 지시하는 반말, 속은 따뜻함", "appearance": { "skinHex": "#E9BE98", "outfitHex": "#1E2433", "accentHex": "#F4F4F4", "hairStyle": "short", "prop": "none", "heightScale": 1.04, "voicePitch": 0.92 } },
+    "factory": { "name": "최영진 공장장", "noteName": "최 공장장", "avatar": "trade_factory_choi", "role": "생산 공장장, 현장 25년", "tone": "투박하고 숫자로 말하는 존댓말 반 반말 반", "appearance": { "skinHex": "#D9A27C", "outfitHex": "#4F6D8F", "accentHex": "#E3E6EA", "hairStyle": "short", "prop": "none", "heightScale": 1.0, "voicePitch": 0.84 } },
+    "manager": { "name": "김 본부장", "noteName": "김 본부장", "avatar": "manager", "role": "영업본부장, 결재권자", "tone": "짧고 단호한 반말, 결론부터 듣고 싶어 함", "appearance": { "skinHex": "#E3B48C", "outfitHex": "#1B1F2A", "accentHex": "#B8BEC9", "hairStyle": "glasses", "prop": "none", "heightScale": 1.06, "voicePitch": 0.86 } },
+    "jihoon": { "name": "지훈", "noteName": "지훈", "avatar": "jihoon", "role": "무역팀 인턴, 몽골 출신 유학생", "tone": "긴장한 존댓말, 영어 메일 앞에서 자주 멈춤", "appearance": { "skinHex": "#D9A77F", "outfitHex": "#24324A", "accentHex": "#7FB7E8", "hairStyle": "short", "prop": "none", "heightScale": 1.04, "voicePitch": 0.98 } },
+    "forwarder": { "name": "포워더 윤 대리", "noteName": "포워더 윤 대리", "role": "운송 주선 회사 담당, 전화로만 등장", "tone": "빠르고 정확한 존댓말" }
+  },
+  "roomStatusCodes": {
+    "VC": "서류가 모두 일치. 바로 승인할 수 있어요",
+    "VD": "오타나 누락이 있어요. 승인하면 안 돼요",
+    "OC": "이미 처리가 끝난 건이에요",
+    "OD": "수량이나 금액이 서로 달라요",
+    "OOO": "확인이 끝나지 않아 보류된 건이에요"
+  },
+  "statusBadges": { "VC": "일치", "VD": "오류", "OC": "완료", "OD": "불일치", "OOO": "보류" },
+  "faces": ["happy", "angry", "relieved", "shocked"],
+  "tools": {
+    "passport": "선적 서류 보기",
+    "pms": "무역 ERP",
+    "encoder": "승인 도장",
+    "pos_cancel": "확인 메일 남기기",
+    "cash_box": "견적서 바로 발송",
+    "talk_only": "말로 대응",
+    "radio": "공장과 포워더 전화",
+    "phone": "본부장 보고 전화"
+  },
+  "days": [
+    {
+      "day": 1,
+      "floor": 1,
+      "rankTitle": "해외영업 신입",
+      "hotelTier": "스테인리스와 유리 용기 수출 중소기업 (직원 40명)",
+      "shiftLabel": "주간 근무 (오전 9시부터 저녁 6시까지)",
+      "lighting": "trade_morning",
+      "sidekickOnFloor": true,
+      "morningBrief": [
+        { "speaker": "lead", "line": "첫날이지? 밤사이 온 메일부터 읽고, 서류는 C/I, P/L, B/L 세 장을 한 줄씩 맞춰 봐. 하나라도 다르면 도장 찍지 마." },
+        { "speaker": "manager", "line": "우리 수출의 절반이 베트남이다. 민 대표 건은 특히 꼼꼼히 봐." }
+      ],
+      "rooms": [
+        { "number": "EX-1201", "type": "호치민행 텀블러 FOB", "status": "OC", "statusKo": "선적 완료", "note": "지난주 출항, B/L 원본 발행됨" },
+        { "number": "EX-1202", "type": "호치민행 텀블러 FOB", "status": "VD", "statusKo": "수하인 오타", "note": "B/L Draft 수하인이 MINH RETAL로 적힘" },
+        { "number": "EX-1203", "type": "호치민행 텀블러 FOB", "status": "OD", "statusKo": "수량 불일치", "note": "C/I 1,200개, P/L 1,000개. 원자재 지연분 200개" },
+        { "number": "EX-1204", "type": "호치민행 텀블러 CIF", "status": "VC", "statusKo": "서류 세 장 일치", "note": "조건이 CIF, 이번 주문 조건과 다름" },
+        { "number": "EX-1205", "type": "호치민행 텀블러 FOB", "status": "VC", "statusKo": "서류 세 장 일치", "note": "상호, 수량, 중량, 항구 모두 일치" },
+        { "number": "EX-1206", "type": "호치민행 텀블러 FOB", "status": "OOO", "statusKo": "HS코드 보류", "note": "새 뚜껑 부품, 관세사 회신 대기" }
+      ],
+      "cashLedger": {
+        "openingFloat": 0,
+        "ledgerExpected": 0,
+        "note": "오늘은 정산할 비용이 없어요. 견적과 서류만 챙겨요."
+      },
+      "guests": [
+        {
+          "id": "t1_minh_bl_draft",
+          "name": "응우옌 민",
+          "roleTag": "베트남 리테일 바이어",
+          "arrivalTime": "09:20",
+          "patienceSec": 65,
+          "appearance": { "skinHex": "#D9A77F", "outfitHex": "#3A3D44", "accentHex": "#9CC3E6", "hairStyle": "short", "prop": "none", "heightScale": 1.02, "voicePitch": 1.0 },
+          "kind": "checkin",
+          "openingLine": "안녕하세요, 민입니다. 이번 주 출장 와서 직접 들렀어요. 호치민 매장 오픈이 다음 달이라 B/L Draft를 오늘 꼭 승인받고 싶어요.",
+          "passport": {
+            "docTitle": "주문서와 서류 요청",
+            "headerLabel": "PURCHASE ORDER",
+            "guestName": "MINH RETAIL CO., LTD.",
+            "nationality": "베트남 호치민",
+            "roomType": "호치민행 텀블러 FOB",
+            "fields": [
+              ["주문 번호", "PO-VN-1205"],
+              ["품목", "스테인리스 텀블러 500ml"],
+              ["조건", "FOB 부산", "hi"],
+              ["수량", "1,200개 (100상자)"],
+              ["요청", "B/L Draft 오늘 승인, 수하인 상호 정확히"]
+            ]
+          },
+          "flow": ["passport", "pms", "encoder", "hand_key"],
+          "expectedRoomStatus": "VC",
+          "expectedRoomType": "호치민행 텀블러 FOB",
+          "correctRoom": "EX-1205",
+          "correctFeedback": {
+            "guestLine": "상호, 수량, 항구까지 다 맞네요. 이 정도면 은행에서도 문제없겠어요. 고마워요!",
+            "guestFace": "happy",
+            "minjiLine": "그래, 세 장 다 펴 놓고 한 줄씩. 그게 신입이 제일 먼저 익힐 습관이야.",
+            "effect": { "satisfaction": 8, "trust": 6, "mental": 2, "rp": 15 },
+            "review": { "stars": 5, "author": "민 대표, 베트남", "text": "B/L 초안을 C/I, P/L이랑 한 줄씩 맞춰 보고 승인해 줌. 신입이라는데 꼼꼼해서 안심됨" }
+          },
+          "wrongRoomFeedback": {
+            "VD": {
+              "guestLine": "은행에서 연락 왔어요. 수하인 상호가 MINH RETAL로 돼 있어서 서류 불일치래요!",
+              "guestFace": "angry",
+              "minjiLine": "EX-1202는 수하인 오타 건이잖아. 글자 하나가 은행 수수료로 돌아온다;;",
+              "penalty": { "satisfaction": -12, "trust": -8, "mental": -6 },
+              "review": { "stars": 1, "author": "민 대표, 베트남", "text": "수하인 상호 오타 난 초안을 그대로 승인함. 은행 불일치 수수료는 누가 내나요" }
+            },
+            "OC": {
+              "guestLine": "이건 지난주에 이미 출항한 건이잖아요. 원본까지 나온 걸 왜 또 승인해요?",
+              "guestFace": "shocked",
+              "minjiLine": "EX-1201은 선적 완료 건이야. 끝난 건에 도장 찍으면 서류가 두 벌이 돼.",
+              "penalty": { "satisfaction": -14, "trust": -10, "mental": -6 },
+              "review": { "stars": 1, "author": "민 대표, 베트남", "text": "이미 출항한 건 서류를 다시 승인해서 보냄. 어느 서류가 진짜인지 헷갈림" }
+            },
+            "OD": {
+              "guestLine": "C/I는 1,200개인데 P/L은 1,000개예요. 세관에서 바로 걸려요.",
+              "guestFace": "angry",
+              "minjiLine": "EX-1203은 수량 불일치야. 원자재 늦은 200개가 아직 안 들어갔어.",
+              "penalty": { "satisfaction": -16, "trust": -12, "mental": -8 },
+              "review": { "stars": 1, "author": "민 대표, 베트남", "text": "인보이스와 패킹 리스트 수량이 다른 서류를 승인함. 통관에서 멈출 뻔함" }
+            },
+            "OOO": {
+              "guestLine": "HS코드 확인도 안 끝난 건을 보내면 통관에서 멈춰요.",
+              "guestFace": "shocked",
+              "minjiLine": "EX-1206은 HS코드 보류 건이야. 관세사 회신 오기 전엔 못 보내.",
+              "penalty": { "satisfaction": -10, "trust": -8, "mental": -5 },
+              "review": { "stars": 1, "author": "민 대표, 베트남", "text": "HS코드 확인 중인 건을 그냥 보냄. 우리 쪽 관세사가 놀라서 연락함" }
+            },
+            "wrong_type": {
+              "guestLine": "이건 CIF 조건이잖아요. 우리 주문은 FOB예요. 운임은 누가 내는 거예요?",
+              "guestFace": "shocked",
+              "minjiLine": "EX-1204는 CIF야. 서류가 맞아도 주문 조건이 다르면 안 돼.",
+              "penalty": { "satisfaction": -8, "trust": -6, "mental": -4 },
+              "review": { "stars": 1, "author": "민 대표, 베트남", "text": "주문은 FOB인데 CIF 건 서류가 옴. 운임 정산이 꼬였음" }
+            }
+          },
+          "minjiHint": "주문서는 FOB야. FOB 건 중에 세 장이 다 맞는(일치) 건은 딱 하나야.",
+          "patienceLines": {
+            "at50": "혹시 서류에 문제 있어요? 오후에 은행 가야 해서요.",
+            "at80": "오늘 승인 안 되면 매장 오픈이 밀려요."
+          },
+          "valueLesson": "B/L 초안은 세 장을 나란히 펴 놓고 한 줄씩 맞춰 본 뒤에 도장을 찍는다."
+        },
+        {
+          "id": "t1_verbal_discount",
+          "name": "강태훈 팀장",
+          "roleTag": "말로 지시하는 팀장님",
+          "arrivalTime": "11:05",
+          "patienceSec": 55,
+          "appearance": { "skinHex": "#E9BE98", "outfitHex": "#1E2433", "accentHex": "#F4F4F4", "hairStyle": "short", "prop": "none", "heightScale": 1.04, "voicePitch": 0.92 },
+          "kind": "pos_conflict",
+          "hintBy": "manager",
+          "openingFace": "neutral",
+          "openingLine": "아, 그 민 대표 추가 주문 견적 있지? 3% 깎아 줘도 돼. 오늘 오후에 바로 보내. 나 회의 들어간다!",
+          "passport": {
+            "docTitle": "견적 초안",
+            "headerLabel": "QUOTATION DRAFT",
+            "guestName": "MINH RETAIL CO., LTD.",
+            "nationality": "다음 분기 추가 주문 견적",
+            "roomType": "",
+            "fields": [
+              ["품목", "스테인리스 텀블러 500ml"],
+              ["수량", "3,000개"],
+              ["기존 단가", "USD 4.20"],
+              ["3% 인하 시", "USD 4.07", "hi"],
+              ["지시", "강 팀장 구두 지시, 기록 없음", "hi"]
+            ]
+          },
+          "paymentAlert": {
+            "source": "사내 메신저 공지",
+            "text": "[김 본부장] 이번 분기 베트남 단가 인하는 2%까지만 승인"
+          },
+          "quoteSheet": {
+            "title": "견적서 발송 화면",
+            "rows": [
+              ["받는 사람", "민 대표, MINH RETAIL"],
+              ["단가", "USD 4.07 (3% 인하)"],
+              ["합계", "USD 12,210 (3,000개)"],
+              ["근거", "구두 지시, 메일 기록 없음"]
+            ]
+          },
+          "choices": [
+            {
+              "id": "confirm_by_mail",
+              "tool": "pos_cancel",
+              "say": "팀장님, 3% 인하 맞는지 메일로 남기고 보내겠습니다.",
+              "followLine": "본부장님 공지엔 2%까지라고 되어 있어서, 한 줄만 회신 부탁드립니다.",
+              "guestLine": "아, 맞다. 본부장님이 2%라고 했지. 메일 보고 다시 답할게. 잘 잡았다.",
+              "guestFace": "relieved",
+              "managerLine": "말로 들은 걸 글로 남긴 거, 그게 너를 지켜 주는 기록이야.",
+              "effect": { "satisfaction": 6, "trust": 12, "mental": 4, "rp": 15 },
+              "setFlag": { "kang_email_habit": true },
+              "review": { "stars": 5, "author": "강 팀장 메모", "text": "구두 지시를 바로 메일로 정리해 확인받음. 2%와 3% 혼선을 미리 막음" }
+            },
+            {
+              "id": "send_quote_now",
+              "tool": "cash_box",
+              "say": "네, 3% 깎아서 지금 바로 민 대표님께 보낼게요.",
+              "guestLine": "(오후) 누가 3%라고 했어? 본부장님이 2%까지라고 했잖아. 벌써 보냈으면 어떡해.",
+              "guestFace": "angry",
+              "managerLine": "보낸 견적을 다시 올리면 바이어 신뢰가 깎인다. 지시는 기록부터 남겨.",
+              "effect": { "satisfaction": -6, "trust": -12, "mental": -8, "rp": 3 },
+              "setFlag": { "kang_email_habit": false },
+              "review": { "stars": 2, "author": "민 대표, 베트남", "text": "견적 받은 지 반나절 만에 단가를 다시 올려 달라는 연락이 옴. 어느 숫자를 믿어야 할지 모르겠음" }
+            },
+            {
+              "id": "refuse_verbal",
+              "tool": "talk_only",
+              "say": "단가는 제 권한이 아니라서 못 하겠습니다, 팀장님.",
+              "guestLine": "권한 얘기가 아니라 확인하고 보내라는 거였는데... 그럼 이 견적은 누가 해?",
+              "guestFace": "shocked",
+              "managerLine": "안 된다고 끊으면 일이 멈춘다. 확인하고 처리하는 길이 있잖아.",
+              "effect": { "satisfaction": -4, "trust": -6, "mental": -4, "rp": 2 },
+              "setFlag": { "kang_email_habit": false, "kang_quote_delayed": true },
+              "review": { "stars": 3, "author": "강 팀장 메모", "text": "견적 지시를 거절만 하고 대안이 없었음. 오후 발송이 하루 밀림" }
+            }
+          ],
+          "minjiHint": "말로 받은 단가 지시는 메일 한 줄로 남겨. 메신저 공지랑 숫자가 다르면 그 자리에서 물어봐.",
+          "patienceLines": {
+            "at50": "아직이야? 오후에 꼭 나가야 하는 견적이야.",
+            "at80": "나 회의 들어간다니까, 알아서 해 줘!"
+          },
+          "valueLesson": "말로 받은 지시는 한 줄 메일로 남겨야 나중에 바뀌어도 나를 지킨다."
+        },
+        {
+          "id": "t1_choi_delay",
+          "name": "최영진 공장장",
+          "roleTag": "원자재가 늦은 공장장",
+          "arrivalTime": "14:30",
+          "patienceSec": 65,
+          "appearance": { "skinHex": "#D9A27C", "outfitHex": "#4F6D8F", "accentHex": "#E3E6EA", "hairStyle": "short", "prop": "none", "heightScale": 1.0, "voicePitch": 0.84 },
+          "kind": "radio_checkin",
+          "openingFace": "angry",
+          "giveLabel": "공장과 포워더에 전달",
+          "openingLine": "원자재가 사흘 늦게 들어와서 15일까지 1,200개를 다 못 만들어요. 1,000개는 되는데 나머지 200개는 다음 주요. 바이어한테 뭐라고 할 거요?",
+          "passport": {
+            "docTitle": "생산 일정표",
+            "headerLabel": "PRODUCTION PLAN",
+            "guestName": "EX-1203 호치민행",
+            "nationality": "15일 부산 출항 예정",
+            "roomType": "호치민행 텀블러 FOB",
+            "fields": [
+              ["주문 수량", "1,200개"],
+              ["15일까지 생산", "1,000개"],
+              ["늦는 수량", "200개, 다음 주 2차 생산 (원자재 입고 사흘 지연)", "hi"],
+              ["반입 마감", "13일 오전"],
+              ["바이어 사정", "매장 오픈용 200개가 가장 급함", "hi"]
+            ]
+          },
+          "targetRoom": "EX-1203",
+          "expectedRoomStatus": "VC",
+          "expectedRoomType": "호치민행 텀블러 FOB",
+          "radioDialog": [
+            { "speaker": "player", "line": "윤 대리님, 다 만든 1,000개 중 급한 200개는 13일 항공으로, 800개는 15일 배로, 늦는 200개는 다음 주 배로 나눌 수 있을까요?" },
+            { "speaker": "forwarder", "line": "13일 인천 출발 항공에 자리 있고, 다음 주 22일 배도 잡을 수 있어요. 항공 운임은 해상의 4배쯤이고, 분할 서류는 30분이면 준비돼요." },
+            { "speaker": "player", "line": "알겠습니다. 바이어 동의 받는 대로 바로 진행할게요." }
+          ],
+          "choices": [
+            {
+              "id": "split_air",
+              "tool": "radio",
+              "say": "급한 200개 항공, 800개 15일 배, 늦는 200개는 다음 주 배로요.",
+              "followLine": "바이어에게 오늘 안에 세 갈래 새 일정과 항공 운임을 같이 알리고 동의를 받겠습니다.",
+              "guestLine": "그래, 쪼개면 되겠네. 항공 200개는 13일 아침까지 먼저 포장하고, 나머지 200개는 다음 주 배에 맞출게.",
+              "guestFace": "relieved",
+              "followUp": {
+                "waitMin": 30,
+                "radioTitle": "포워더 윤 대리 전화",
+                "radioLine": "분할 서류 나왔어요. EX-1203을 13일 항공 200개, 15일 해상 800개로 나누고, 남은 200개는 22일 2차 선적으로 ERP에 올렸습니다.",
+                "roomStatusChange": { "room": "EX-1203", "from": "OD", "to": "VC" },
+                "roomNote": "분할 서류 일치, 항공 200개와 해상 800개, 2차 선적 200개",
+                "issueKey": true,
+                "guestLine": "도장 찍었으면 됐어. 바이어도 오픈 날짜 지킬 수 있겠네.",
+                "guestFace": "happy"
+              },
+              "minjiLine": "그거야. 전부 아니면 전무가 아니라, 쪼갠 선택지를 들고 가는 거야.",
+              "effect": { "satisfaction": 8, "trust": 8, "mental": 2, "rp": 15 },
+              "review": { "stars": 5, "author": "민 대표, 베트남", "text": "원자재가 늦었다는 소식을 먼저 알려 주고, 급한 200개는 항공으로 먼저, 늦는 200개는 다음 주 배로 정리해 줌. 매장 오픈 날짜 지켰어요" }
+            },
+            {
+              "id": "promise_all",
+              "tool": "radio",
+              "say": "전량 15일 배로 맞출 수 있다고 바이어께 말해 둘게요.",
+              "guestLine": "내가 1,000개라고 했잖아! 못 만드는 200개를 약속하면 뒷감당은 누가 해?",
+              "guestFace": "angry",
+              "minjiLine": "공장이 1,000개라 했는데 왜 1,200개라 그래;; 숫자는 들은 그대로만 전해.",
+              "effect": { "satisfaction": -8, "trust": -10, "mental": -6, "rp": 3 },
+              "review": { "stars": 2, "author": "민 대표, 베트남", "text": "15일 전량 선적이라더니 출항 이틀 전에 200개가 빠진다고 연락 옴. 매장 오픈 일정 다시 짬" }
+            },
+            {
+              "id": "blame_factory",
+              "tool": "talk_only",
+              "say": "원자재 늦은 건 공장 사정이니 공장에서 해결해 주세요.",
+              "guestLine": "공장 사정? 바이어 앞에선 우리 다 같은 회사요. 그럼 바이어한텐 누가 말해요?",
+              "guestFace": "angry",
+              "minjiLine": "샌드위치 자리라고 빠지면 안 돼. 양쪽 사실을 모아 대안을 만드는 게 우리 일이야.",
+              "effect": { "satisfaction": -10, "trust": -6, "mental": -4, "rp": 2 },
+              "review": { "stars": 1, "author": "민 대표, 베트남", "text": "선적이 늦는 걸 출항 전날에야 알았음. 미리 말해 줬으면 항공이라도 탔을 텐데" }
+            }
+          ],
+          "wrongRoomFeedback": {
+            "VD": {
+              "guestLine": "그건 수하인 오타 난 건이잖아요. 우리 분할 건은 EX-1203이에요.",
+              "guestFace": "angry",
+              "minjiLine": "EX-1202는 수하인 오타 건이야. 오늘 분할한 건은 EX-1203이고.",
+              "penalty": { "satisfaction": -10, "trust": -8, "mental": -5 },
+              "review": { "stars": 1, "author": "최 공장장 메모", "text": "분할 선적 건 대신 수하인 오타 건에 도장이 찍혀 포워더가 서류를 되돌려 보냄" }
+            },
+            "OC": {
+              "guestLine": "그건 이미 처리 끝난 건이에요. 분할 서류는 EX-1203으로 나왔잖아요.",
+              "guestFace": "shocked",
+              "minjiLine": "끝난 건에 또 도장 찍으면 서류가 두 벌이 돼. 분할 건 번호부터 봐.",
+              "penalty": { "satisfaction": -10, "trust": -8, "mental": -5 },
+              "review": { "stars": 1, "author": "최 공장장 메모", "text": "처리 끝난 건에 승인이 다시 나가 분할 선적 서류가 늦어짐" }
+            },
+            "OD": {
+              "guestLine": "그건 아직 수량이 안 맞는 건이에요. 이대로 나가면 통관에서 멈춰요.",
+              "guestFace": "angry",
+              "minjiLine": "수량 불일치 건은 분할 서류가 올라와 일치로 바뀐 다음에 찍어.",
+              "penalty": { "satisfaction": -12, "trust": -10, "mental": -6 },
+              "review": { "stars": 1, "author": "최 공장장 메모", "text": "수량이 맞지 않는 서류에 도장이 찍혀 포워더가 반입을 멈춤" }
+            },
+            "OOO": {
+              "guestLine": "HS코드 보류 건이잖아요. 관세사 회신도 안 왔는데 왜 그걸 보내요?",
+              "guestFace": "shocked",
+              "minjiLine": "EX-1206은 관세사 회신 대기야. 오늘 분할한 건은 EX-1203.",
+              "penalty": { "satisfaction": -10, "trust": -8, "mental": -5 },
+              "review": { "stars": 1, "author": "최 공장장 메모", "text": "보류 중인 건이 승인돼 관세사가 급히 연락함" }
+            },
+            "wrong_type": {
+              "guestLine": "그건 다른 건이에요. 이번 분할은 FOB 조건 EX-1203이라니까요. 운임 조건이 다르면 선적이 꼬여요.",
+              "guestFace": "shocked",
+              "minjiLine": "주문 조건이 FOB야. CIF 건이나 다른 건 말고 분할 서류가 올라온 EX-1203에 도장 찍어.",
+              "penalty": { "satisfaction": -8, "trust": -6, "mental": -4 },
+              "review": { "stars": 1, "author": "최 공장장 메모", "text": "분할 선적 건 대신 조건이 다른 건에 승인이 나가 포워더가 다시 물어봄" }
+            }
+          },
+          "minjiHint": "포워더한테 항공 자리부터 물어봐. 다 만든 1,000개 중 급한 200개는 항공, 800개는 배, 늦는 200개는 다음 주 배로 쪼개는 길이 있어.",
+          "patienceLines": {
+            "at50": "생산 라인 세워 두고 왔어요. 빨리 정합시다.",
+            "at80": "바이어 답 기다리다 반입 마감 놓치겠어요."
+          },
+          "valueLesson": "나쁜 소식은 바이어가 알아채기 전에, 새 날짜와 쪼갠 대안을 함께 들고 간다."
+        }
+      ]
+    },
+    {
+      "day": 2,
+      "floor": 2,
+      "rankTitle": "해외영업 대리",
+      "hotelTier": "스테인리스와 유리 용기 수출 중소기업, 유럽과 미주 담당 추가",
+      "shiftLabel": "오후 근무 (오후 1시부터 저녁 8시까지)",
+      "lighting": "trade_afternoon",
+      "sidekickOnFloor": true,
+      "morningBrief": [
+        { "speaker": "manager", "line": "오늘부터 대리 직함이다. 독일 바이어가 공장 둘러보러 오고, 미국 쪽 클레임도 하나 들어왔다." },
+        { "speaker": "lead", "line": "인코텀즈 표 책상에 붙여 놔. 운임은 누가, 위험은 어디서. 그 두 줄이면 돼." }
+      ],
+      "rooms": [
+        { "number": "QT-2201", "type": "함부르크행 산업 용기 CIF", "status": "VC", "statusKo": "운임과 적하보험 포함", "note": "보험 110% 부보, 위험은 부산 선적 때 바이어로" },
+        { "number": "QT-2202", "type": "함부르크행 산업 용기 FOB", "status": "VC", "statusKo": "서류 일치", "note": "운임과 보험 바이어 부담, 지난 주문 조건" },
+        { "number": "QT-2203", "type": "함부르크행 산업 용기 CIF", "status": "VD", "statusKo": "적하보험 누락", "note": "CIF인데 보험료 칸이 비어 있음" },
+        { "number": "QT-2204", "type": "함부르크행 산업 용기 CIF", "status": "OC", "statusKo": "발송 완료", "note": "지난 분기 견적, 이미 보냄" },
+        { "number": "QT-2205", "type": "함부르크행 산업 용기 CIF", "status": "OD", "statusKo": "금액 불일치", "note": "단가와 수량을 곱한 값이 합계와 USD 1,200 다름" },
+        { "number": "QT-2206", "type": "함부르크행 산업 용기 CIF", "status": "OOO", "statusKo": "HS코드 보류", "note": "새 실링 부품, 관세사 회신 대기" }
+      ],
+      "cashLedger": {
+        "openingFloat": 0,
+        "ledgerExpected": 0,
+        "note": "오늘은 견적과 클레임 응대가 중심이에요."
+      },
+      "guests": [
+        {
+          "id": "t2_lukas_incoterms",
+          "name": "루카스 베버",
+          "roleTag": "독일 산업재 바이어",
+          "arrivalTime": "14:10",
+          "patienceSec": 70,
+          "appearance": { "skinHex": "#F1CFB4", "outfitHex": "#4A4D55", "accentHex": "#1E1E1E", "hairStyle": "glasses", "prop": "none", "heightScale": 1.07, "voicePitch": 0.9 },
+          "kind": "vip_english",
+          "languageToggle": { "default": "en", "options": ["en", "ko", "hint"] },
+          "openingNote": { "speaker": "강 팀장", "line": "ERP 자동 매칭이랑 바이어 요청서, 둘 다 봐. 말풍선 오른쪽 위에 EN, 한, 핵심 버튼 있어." },
+          "openingLine": {
+            "en": "Good afternoon, Lukas Weber. This time we need the quote on CIF Hamburg, not FOB. And please be clear on who covers the cargo insurance.",
+            "ko": "안녕하세요, 루카스 베버입니다. 이번엔 견적을 FOB가 아니라 CIF 함부르크로 받아야 해요. 적하보험은 누가 드는지도 분명히 해 주세요.",
+            "hint": "이번엔 CIF 함부르크, 적하보험 책임을 분명히"
+          },
+          "passport": {
+            "docTitle": "견적 요청서",
+            "headerLabel": "REQUEST FOR QUOTATION",
+            "guestName": "WEBER INDUSTRIETECHNIK GMBH",
+            "nationality": "독일 함부르크",
+            "roomType": "함부르크행 산업 용기 CIF",
+            "fields": [
+              ["품목", "스테인리스 산업용 보관 용기 50L"],
+              ["수량", "800개"],
+              ["조건", "CIF 함부르크 (이번 주문부터)", "hi"],
+              ["지난 주문", "FOB 부산"],
+              ["요청", "적하보험 책임 명시", "hi"]
+            ]
+          },
+          "pmsAssignment": { "room": "QT-2202", "type": "함부르크행 산업 용기 FOB", "note": "ERP가 지난 주문 조건으로 자동 매칭" },
+          "flow": ["passport", "pms", "encoder", "hand_key"],
+          "expectedRoomStatus": "VC",
+          "expectedRoomType": "함부르크행 산업 용기 CIF",
+          "correctRoom": "QT-2201",
+          "correctFeedback": {
+            "guestLine": {
+              "en": "CIF Hamburg with insurance at 110 percent. That's exactly the basis we need. Thank you.",
+              "ko": "CIF 함부르크에 보험 110% 부보네요. 딱 우리가 필요한 조건이에요. 고마워요."
+            },
+            "guestFace": "happy",
+            "minjiLine": "ERP 자동 매칭은 지난 주문 조건이야. 바이어가 말한 조건으로 다시 고른 거, 잘했다.",
+            "effect": { "satisfaction": 9, "trust": 8, "mental": 3, "rp": 15 },
+            "review": { "stars": 5, "author": "Lukas, 독일", "text": "The team spotted that the system had pulled last order's FOB terms and sent the right CIF quote with insurance. Precise.", "textKo": "시스템이 지난 주문의 FOB 조건을 끌어온 걸 잡아서, 보험까지 들어간 CIF 견적을 정확히 보내 줬어요." }
+          },
+          "replyChoices": [
+            {
+              "id": "natural_en",
+              "say": "Under CIF we pay freight and insurance, and the risk passes once it's loaded in Busan.",
+              "sayKo": "CIF라 운임과 보험은 저희가 내고, 위험은 부산에서 배에 실릴 때 넘어가요.",
+              "guestLine": { "en": "Clear and correct. I'll sign off today.", "ko": "분명하고 정확하네요. 오늘 결재할게요." },
+              "effect": { "satisfaction": 3, "rp": 3 }
+            },
+            {
+              "id": "stiff_en",
+              "say": "We hereby inform you that all costs are included in the price.",
+              "sayKo": "모든 비용이 가격에 포함되어 있음을 알려 드립니다.",
+              "guestLine": { "en": "All costs? Including import duty? That's not what CIF means.", "ko": "모든 비용이요? 수입 관세까지요? CIF는 그런 뜻이 아닌데요." },
+              "effect": { "satisfaction": -1, "rp": 1 }
+            },
+            {
+              "id": "korean_only",
+              "say": "보험은 저희가 들어요. 걱정 마세요.",
+              "sayKo": "보험은 저희가 들어요. 걱정 마세요.",
+              "guestLine": { "en": "Sorry, could you put that in the email, in English?", "ko": "죄송한데, 그 내용을 영어 메일로 보내 주실래요?" },
+              "effect": { "satisfaction": -2, "rp": 0 }
+            }
+          ],
+          "wrongRoomFeedback": {
+            "VD": {
+              "guestLine": { "en": "This CIF quote has no insurance premium. Who covers the cargo then?", "ko": "이 CIF 견적엔 보험료가 없네요. 그럼 화물 보험은 누가 들죠?" },
+              "guestFace": "shocked",
+              "minjiLine": "QT-2203은 보험 누락 건이야. CIF면 적하보험은 수출자인 우리 몫이야.",
+              "penalty": { "satisfaction": -12, "trust": -8, "mental": -6 },
+              "review": { "stars": 1, "author": "Lukas, 독일", "text": "A CIF quote without the insurance line. Basic terms were missed.", "textKo": "보험 줄이 빠진 CIF 견적이었어요. 기본 조건을 놓쳤네요." }
+            },
+            "OC": {
+              "guestLine": { "en": "This is last quarter's quote. The prices have changed since.", "ko": "이건 지난 분기 견적이잖아요. 단가가 그 뒤로 바뀌었어요." },
+              "guestFace": "angry",
+              "minjiLine": "QT-2204는 이미 보낸 지난 분기 견적이야. 끝난 건을 다시 보내면 숫자가 꼬여.",
+              "penalty": { "satisfaction": -14, "trust": -10, "mental": -6 },
+              "review": { "stars": 1, "author": "Lukas, 독일", "text": "Received last quarter's quote again. Old prices, wasted a morning.", "textKo": "지난 분기 견적을 또 받았어요. 옛 단가라 오전을 날렸어요." }
+            },
+            "OD": {
+              "guestLine": { "en": "Your unit price times quantity doesn't match the total. Which one is right?", "ko": "단가에 수량을 곱한 값이 합계랑 안 맞아요. 어느 쪽이 맞죠?" },
+              "guestFace": "angry",
+              "minjiLine": "QT-2205는 금액 불일치야. 합계 하나 틀리면 견적 전체를 못 믿어.",
+              "penalty": { "satisfaction": -16, "trust": -12, "mental": -8 },
+              "review": { "stars": 1, "author": "Lukas, 독일", "text": "The totals in the quote didn't add up. Hard to trust the rest of it.", "textKo": "견적 합계가 맞지 않았어요. 나머지도 믿기 어려웠어요." }
+            },
+            "OOO": {
+              "guestLine": { "en": "The HS code is still pending? Our customs broker will stop this.", "ko": "HS코드가 아직 보류라고요? 우리 관세사가 이건 막을 거예요." },
+              "guestFace": "shocked",
+              "minjiLine": "QT-2206은 HS코드 보류 건이야. 확인 안 된 번호로는 못 보내.",
+              "penalty": { "satisfaction": -10, "trust": -8, "mental": -5 },
+              "review": { "stars": 1, "author": "Lukas, 독일", "text": "Got a quote with an unconfirmed HS code. Our broker flagged it at once.", "textKo": "HS코드가 확인되지 않은 견적을 받았어요. 우리 관세사가 바로 짚었어요." }
+            },
+            "wrong_type": {
+              "guestLine": { "en": "This is FOB again. I said CIF Hamburg. So the freight is on us now?", "ko": "또 FOB네요. CIF 함부르크라고 했잖아요. 그럼 운임을 우리가 내라는 거예요?" },
+              "guestFace": "angry",
+              "minjiLine": "ERP 자동 매칭이 FOB였잖아. 서류가 맞아도 조건이 다르면 안 돼.",
+              "penalty": { "satisfaction": -8, "trust": -6, "mental": -4 },
+              "review": { "stars": 1, "author": "Lukas, 독일", "text": "Asked for CIF, received FOB. The terms are the whole point of a quote.", "textKo": "CIF를 요청했는데 FOB가 왔어요. 견적은 조건이 전부인데요." }
+            }
+          },
+          "minjiHint": "바이어가 말한 조건은 CIF야. CIF면 운임이랑 적하보험은 우리가 내. 보험이 들어간 CIF 견적을 찾아.",
+          "patienceLines": {
+            "at50": { "en": "Is there an issue with the terms?", "ko": "조건에 무슨 문제 있나요?" },
+            "at80": { "en": "I have a factory tour at four. Could we wrap this up?", "ko": "4시에 공장 견학이 있어요. 이거 마무리할 수 있을까요?" }
+          },
+          "valueLesson": "인코텀즈는 운임은 누가, 위험은 어디서 넘어가는지 두 줄로 확인하고 견적을 보낸다."
+        },
+        {
+          "id": "t2_minh_fta_co",
+          "name": "응우옌 민",
+          "roleTag": "다시 찾아온 베트남 바이어",
+          "arrivalTime": "16:20",
+          "patienceSec": 60,
+          "appearance": { "skinHex": "#D9A77F", "outfitHex": "#3A3D44", "accentHex": "#9CC3E6", "hairStyle": "short", "prop": "none", "heightScale": 1.02, "voicePitch": 1.0 },
+          "kind": "revisit_echo",
+          "openingLine": "다시 왔어요. 지난번 추가 주문 건으로요.",
+          "branchOnFlag": "kang_email_habit",
+          "branches": {
+            "true": {
+              "openingLine": "팀장님이 메일로 정리해 준 견적 덕분에 본사 결재가 하루 만에 났어요. 이거 호치민 커피예요. 원산지증명서 하나만 같이 봐 줄래요?",
+              "guestFace": "happy",
+              "gift": "iced_coffee",
+              "minjiLine": "봤지? 그때 메일 한 줄이 결재를 하루 당겼어. 이제 C/O도 꼼꼼히 봐.",
+              "patienceLines": {
+                "at50": "커피 식기 전에 같이 봐요.",
+                "at80": "바쁘면 서류만 두고 갈게요!"
+              },
+              "pmsForm": {
+                "tab": "원산지증명서 점검",
+                "title": "FTA 원산지증명서 (C/O) 초안",
+                "rows": [
+                  ["협정", "한국과 베트남 FTA"],
+                  ["적힌 HS코드", "7323.93-0000 (수출국 기준 10단위)", "hi"],
+                  ["수입국 기준", "7323.93 (6단위로 적어야 함)"],
+                  ["인증수출자 번호", "비어 있음", "hi"],
+                  ["C/I 번호와 중량", "C/I-2402, 1,320kg로 일치"]
+                ]
+              },
+              "choices": [
+                {
+                  "id": "fix_co",
+                  "tool": "pms",
+                  "say": "HS코드는 수입국 기준으로 고치고 인증수출자 번호 넣을게요.",
+                  "followLine": "오늘 오후에 재발급해서 C/I랑 한 줄씩 맞춘 뒤 보내 드릴게요.",
+                  "guestLine": "역시요. 이렇게 잡아 주니까 관세 혜택 걱정이 없네요. 다음 분기도 같이 해요.",
+                  "guestFace": "happy",
+                  "minjiLine": "C/O는 수입국 기준 HS코드, 그리고 인증수출자 번호. 이 두 칸만 기억하면 반려 안 나.",
+                  "effect": { "satisfaction": 10, "trust": 10, "mental": 8, "rp": 20 },
+                  "review": { "stars": 5, "author": "민 대표, 베트남", "text": "견적은 메일로 깔끔하게, C/O는 HS코드와 인증수출자 번호까지 고쳐서 재발급. 다음 분기 물량 늘림" }
+                },
+                {
+                  "id": "send_as_is",
+                  "tool": "talk_only",
+                  "say": "C/O는 지난번이랑 같으니 그대로 보내도 될 거예요.",
+                  "guestLine": "그대로 보냈다가 반려되면 관세를 우리가 다 내요. 진짜 괜찮아요?",
+                  "guestFace": "shocked",
+                  "minjiLine": "지난번이랑 같다는 게 제일 위험해. HS 기준이랑 인증수출자 번호부터 봐.",
+                  "effect": { "satisfaction": -10, "trust": -10, "mental": -4, "rp": 0 },
+                  "review": { "stars": 1, "author": "민 대표, 베트남", "text": "원산지증명서를 그대로 보내도 된다더니 수입국에서 반려됨. 일반 관세 냈음" }
+                }
+              ]
+            },
+            "false": {
+              "openingLine": "그런데 견적 단가가 메일마다 달라서 본사에서 계속 물어봐요. 게다가 원산지증명서도 반려될 것 같대요.",
+              "guestFace": "angry",
+              "minjiLine": "단가가 흔들린 게 이렇게 돌아오네. 일단 C/O부터 바로잡아.",
+              "openingLineIfFlag": {
+                "kang_quote_delayed": "그런데 추가 주문 견적이 하루 늦게 와서 본사 결재가 밀렸어요. 게다가 원산지증명서도 반려될 것 같대요."
+              },
+              "minjiLineIfFlag": {
+                "kang_quote_delayed": "그때 견적을 멈춰 둔 하루가 이렇게 돌아오네. 늦어진 사정부터 말하고 C/O를 바로잡아."
+              },
+              "choicesIfFlag": {
+                "kang_quote_delayed": [
+                  {
+                    "id": "fix_co",
+                    "tool": "pms",
+                    "say": "견적이 하루 늦어 죄송해요. C/O도 오늘 바로 고쳐서 재발급할게요.",
+                    "followLine": "앞으로는 결재 일정부터 미리 챙기고, 오늘 HS코드와 인증수출자 번호도 바로잡아 재발급하겠습니다.",
+                    "guestLine": "...늦은 이유를 먼저 말해 주니 좀 낫네요. 다음엔 늦어질 것 같으면 그날 바로 알려 주세요.",
+                    "guestFace": "relieved",
+                    "minjiLine": "그래, 일이 멈출 땐 멈춘다고 먼저 알리는 거야. 거절만 하고 말없이 두면 하루가 그냥 사라져.",
+                    "effect": { "satisfaction": 3, "trust": 6, "mental": -2, "rp": 9 },
+                    "review": { "stars": 3, "author": "민 대표, 베트남", "text": "견적이 하루 늦어 결재가 밀렸지만, 늦은 사정을 먼저 설명하고 C/O까지 바로 고쳐서 재발급해 줌" }
+                  },
+                  {
+                    "id": "send_as_is",
+                    "tool": "talk_only",
+                    "say": "하루 늦은 건 어쩔 수 없고, C/O는 그대로 보내도 될 거예요.",
+                    "guestLine": "하루 늦어 결재가 밀렸는데 사과도 없고, 서류까지 그대로라니요. 본사에 다른 거래처도 알아보라고 할게요.",
+                    "guestFace": "angry",
+                    "minjiLine": "늦어진 사정도 설명 안 하고 C/O까지 그대로 두면 바이어를 잃어.",
+                    "effect": { "satisfaction": -14, "trust": -12, "mental": -6, "rp": 0 },
+                    "review": { "stars": 1, "author": "민 대표, 베트남", "text": "추가 주문 견적이 하루 늦어 결재가 밀렸는데 사과도 없었고, 원산지증명서도 그대로 보내서 결국 반려됨" }
+                  }
+                ]
+              },
+              "pmsForm": {
+                "tab": "원산지증명서 점검",
+                "title": "FTA 원산지증명서 (C/O) 초안",
+                "rows": [
+                  ["협정", "한국과 베트남 FTA"],
+                  ["적힌 HS코드", "7323.93-0000 (수출국 기준 10단위)", "hi"],
+                  ["수입국 기준", "7323.93 (6단위로 적어야 함)"],
+                  ["인증수출자 번호", "비어 있음", "hi"],
+                  ["C/I 번호와 중량", "C/I-2402, 1,320kg로 일치"]
+                ]
+              },
+              "choices": [
+                {
+                  "id": "fix_co",
+                  "tool": "pms",
+                  "say": "단가 혼선은 죄송해요. C/O도 오늘 바로 고쳐서 재발급할게요.",
+                  "followLine": "확정 단가는 메일 한 장으로 정리하고, HS코드와 인증수출자 번호도 바로잡겠습니다.",
+                  "guestLine": "...사과부터 하니까 좀 풀리네요. 이번엔 숫자 하나로만 메일 주세요.",
+                  "guestFace": "relieved",
+                  "minjiLine": "그래, 숫자는 메일 한 장으로. 그때 기록 안 남긴 값을 지금 치르는 거야.",
+                  "effect": { "satisfaction": 2, "trust": 6, "mental": -2, "rp": 8 },
+                  "review": { "stars": 3, "author": "민 대표, 베트남", "text": "견적 단가가 오락가락해서 불편했는데, C/O까지 바로 고쳐서 재발급해 준 건 고마움" }
+                },
+                {
+                  "id": "send_as_is",
+                  "tool": "talk_only",
+                  "say": "단가는 팀장님께 여쭤보시고, C/O는 그대로 보내도 돼요.",
+                  "guestLine": "또 팀장님이요? 숫자도 서류도 다 불안해요. 본사에 거래처를 다시 알아보라고 할게요.",
+                  "guestFace": "angry",
+                  "minjiLine": "단가도 떠넘기고 C/O도 그대로면 바이어를 잃어.",
+                  "effect": { "satisfaction": -15, "trust": -12, "mental": -6, "rp": 0 },
+                  "review": { "stars": 1, "author": "민 대표, 베트남", "text": "단가는 팀장님께 물어보라 하고 원산지증명서는 그대로 보냄. 결국 반려되고 관세 더 냄" }
+                }
+              ]
+            }
+          },
+          "minjiHint": "C/O는 수입국 기준 HS코드랑 인증수출자 번호부터 봐. 무역 ERP에 초안이 떠 있어.",
+          "minjiHintIfFlag": { "kang_email_habit": "그때 메일 한 줄 덕에 결재가 빨랐대. 커피 고맙게 받고, C/O 두 칸만 고쳐 주면 돼." },
+          "patienceLines": {
+            "at50": "저 오늘 저녁 비행기예요.",
+            "at80": "됐어요, 본사에 그냥 그대로 보내라고 할게요."
+          },
+          "valueLesson": "FTA 원산지증명서는 수입국 기준 HS코드와 인증수출자 번호 두 칸이 관세를 가른다."
+        },
+        {
+          "id": "t2_rachel_claim",
+          "name": "레이첼 킴",
+          "roleTag": "미국 뷰티 브랜드 디렉터",
+          "arrivalTime": "18:40",
+          "patienceSec": 65,
+          "appearance": { "skinHex": "#EBC3A3", "outfitHex": "#1F5C3F", "accentHex": "#F5F0E6", "hairStyle": "bob", "prop": "none", "heightScale": 1.0, "voicePitch": 1.12 },
+          "kind": "pms_dispute",
+          "openingLine": "LA 창고에서 받은 앰플 병이 깨져서 왔어요. 사진 보냈죠? 출시가 다음 주인데, 이거 전부 보상해 줄 거예요, 아니에요?",
+          "inspectionReport": {
+            "room": "LOT-B1108",
+            "recordsTab": "점검 기록",
+            "logTitle": "출고 전 품질 점검 기록 (LOT-B1108)",
+            "detectorLog": [
+              "출고 전 낙하 시험 30상자 모두 이상 없음",
+              "포장 사양: 칸막이 완충재, 상자당 24병",
+              "부산 선적 때 컨테이너 온습도 기록 정상"
+            ],
+            "memoTitle": "물류 메모",
+            "housekeepingMemo": "포워더 기록: LA 항구 하역 중 팔레트 하나가 넘어졌다는 보고 있음. 손상 범위는 아직 모름. 바이어 사진 6장 받음.",
+            "termsTitle": "계약 조건",
+            "signedTerms": "인코텀즈 CIF LA. 위험은 부산 선적 때 바이어에게 넘어가고, 적하보험은 우리가 들어 둠. 클레임은 받은 날부터 7일 안에 사진과 수량으로 접수.",
+            "photos": 6
+          },
+          "choices": [
+            {
+              "id": "first_reply_pro",
+              "tool": "pms",
+              "say": "불편 드려 죄송합니다. 점검 기록과 보험 조건부터 같이 볼게요.",
+              "followLine": "로트 번호와 깨진 수량, 포장 사진을 보내 주시면 한국 시각 내일 오후 3시까지 1차 답을 드릴게요.",
+              "guestLine": "...출고 전 기록은 깨끗하네요. 하역 때 넘어졌다면 보험 쪽이겠군요. 사진이랑 수량 오늘 보낼게요.",
+              "guestFace": "shocked",
+              "afterFace": "relieved",
+              "minjiLine": "그래, 첫 답장은 사과, 확인 절차, 다음 연락 시각. 보상은 사실 확인 뒤에 회사가 정해.",
+              "effect": { "satisfaction": 4, "trust": 14, "mental": 4, "rp": 20 },
+              "setFlag": { "rachel_claim_pro": true },
+              "review": { "stars": 4, "author": "레이첼, 미국", "text": "파손 클레임 첫 답장이 빠르고 차분했음. 기록을 보여 주고 다음 연락 시각까지 약속해서 믿음이 감" }
+            },
+            {
+              "id": "promise_full",
+              "tool": "talk_only",
+              "say": "죄송해요, 깨진 건 저희가 전부 바로 보상해 드릴게요.",
+              "guestLine": "전부요? 좋아요. 그럼 1,000병 새로 보내 주세요. 항공으로요.",
+              "guestFace": "happy",
+              "managerLine": "원인도 모르고 전부 보상이라니. 보험으로 받을 수 있는 걸 회사 돈으로 내게 생겼다.",
+              "effect": { "satisfaction": 6, "trust": -16, "mental": -6, "rp": 0 },
+              "setFlag": { "rachel_claim_pro": false },
+              "review": { "stars": 4, "author": "레이첼, 미국", "text": "전부 보상해 준다고 해서 일단 안심했는데, 다음 날 본사 확인 뒤 말이 바뀜" }
+            },
+            {
+              "id": "deny_blame",
+              "tool": "talk_only",
+              "say": "출고 때는 이상 없었으니 저희 책임은 아닌 것 같아요.",
+              "guestLine": "확인도 안 하고 책임이 없다고요? 출시 망치면 다음 계약은 없어요.",
+              "guestFace": "angry",
+              "minjiLine": "출고 기록이 깨끗해도 첫마디가 책임 없음이면 바이어는 떠나. 사과와 확인 절차부터.",
+              "effect": { "satisfaction": -14, "trust": -6, "mental": -6, "rp": 3 },
+              "setFlag": { "rachel_claim_pro": false },
+              "review": { "stars": 1, "author": "레이첼, 미국", "text": "깨진 병 사진을 보냈는데 확인도 없이 자기네 책임 아니라는 답부터 옴" }
+            }
+          ],
+          "minjiHint": "확인 전에 전부 보상도, 책임 없음도 말하지 마. 기록 보여 주고, 로트 번호랑 수량 받고, 다음 연락 시각을 약속해.",
+          "patienceLines": {
+            "at50": "출시 일정 때문에 본사가 계속 물어요.",
+            "at80": "답이 이렇게 늦으면 다른 공급사를 찾을게요."
+          },
+          "valueLesson": "클레임 첫 답장은 사과와 확인 절차, 다음 연락 시각만 담고 보상은 사실 확인 뒤에 정한다."
+        }
+      ]
+    },
+    {
+      "day": 3,
+      "floor": 2,
+      "rankTitle": "해외영업 과장 후보",
+      "hotelTier": "스테인리스와 유리 용기 수출 중소기업, 연간 계약 시즌",
+      "shiftLabel": "야근 (저녁 6시부터 밤 11시까지, 미주 시차 대응)",
+      "lighting": "trade_evening",
+      "sidekickOnFloor": true,
+      "morningBrief": [
+        { "speaker": "lead", "line": "부산항에 있는 컨테이너 Free Time이 모레 끝난다. 정산표 오늘 못 맞추면 디머리지 붙어." },
+        { "speaker": "manager", "line": "과장 후보 심사가 오늘이다. 레이첼 대표가 연간 독점 계약 얘기를 들고 온다." }
+      ],
+      "jihoonPresence": {
+        "withUpgrade": "junior_intern_support를 샀으면 야근 시작부터 인턴 지훈이 옆자리에서 서류 정리를 도와요.",
+        "withoutUpgrade": "사지 않았으면 롤오버 사건 때 인턴 지훈이 불려 와서 그때부터 옆에 있어요."
+      },
+      "rooms": [
+        { "number": "BK-2501", "type": "LA행 앰플 병 40ft", "status": "OC", "statusKo": "선적 완료", "note": "지난주 출항" },
+        { "number": "BK-2502", "type": "LA행 앰플 병 40ft", "status": "OOO", "statusKo": "롤오버", "note": "선복 부족, 10일 배에서 17일 배로 밀림" },
+        { "number": "BK-2503", "type": "호치민행 텀블러 20ft", "status": "VC", "statusKo": "부킹 확정", "note": "민 대표 다음 분기 물량, 확정 부킹" },
+        { "number": "BK-2504", "type": "함부르크행 산업 용기 20ft", "status": "VD", "statusKo": "서류 대기", "note": "CIF 보험 증권 발급 중" },
+        { "number": "BK-2505", "type": "LA행 앰플 병 40ft", "status": "VC", "statusKo": "부킹 확정", "note": "다음 달 선복 확보, 레이첼 계약용" },
+        { "number": "BK-2506", "type": "함부르크행 산업 용기 20ft", "status": "OD", "statusKo": "중량 불일치", "note": "P/L 2,400kg, B/L 2,240kg" }
+      ],
+      "cashLedger": {
+        "openingFloat": 0,
+        "ledgerExpected": 2490000,
+        "countedActual": 2670000,
+        "diff": 180000,
+        "entries": [
+          { "time": "08:00", "item": "포워더 해상 운임 40ft 1대", "amount": 1850000 },
+          { "time": "08:00", "item": "부산항 터미널 작업비 (THC)", "amount": 180000 },
+          { "time": "09:30", "item": "B/L, C/O 서류 발급 수수료", "amount": 70000 },
+          { "time": "11:00", "item": "창고 보관료 3일", "amount": 150000 },
+          { "time": "15:00", "item": "지난달 LA 건 디머리지 2일", "amount": 240000 }
+        ],
+        "hiddenClue": {
+          "time": "11:20",
+          "room": "INV-3307",
+          "ref": "청구서 INV-3307 2쪽",
+          "text": "부산항 THC 180,000원이 한 번 더 찍혀 있음",
+          "amount": 180000,
+          "revealedBy": "match_invoice"
+        }
+      },
+      "guests": [
+        {
+          "id": "t3_demurrage_audit",
+          "name": "강태훈 팀장",
+          "roleTag": "퇴근 급한 팀장님",
+          "arrivalTime": "18:20",
+          "patienceSec": 60,
+          "appearance": { "skinHex": "#E9BE98", "outfitHex": "#1E2433", "accentHex": "#F4F4F4", "hairStyle": "short", "prop": "none", "heightScale": 1.04, "voicePitch": 0.92 },
+          "kind": "cash_audit",
+          "hintBy": "manager",
+          "openingFace": "neutral",
+          "openingLine": "포워더 청구서 왔지? Free Time이 모레 끝나니까 오늘 송금 올려야 돼. 숫자 대충 맞을 거야, 결재만 올려 줘. 나 애 데리러 가야 해.",
+          "auditView": {
+            "title": "포워딩 정산표와 청구서",
+            "ledgerLabel": "우리 정산표 합계",
+            "ledgerAmount": 2490000,
+            "countLabel": "포워더 청구서 합계",
+            "countAmount": 2670000,
+            "gapLabel": "더 청구됨",
+            "gapAmount": 180000
+          },
+          "choices": [
+            {
+              "id": "match_invoice",
+              "tool": "cash_box",
+              "say": "18만 원 더 청구됐어요. 청구서랑 한 줄씩 맞춰 볼게요.",
+              "followLine": "THC가 두 번이면 수정 청구서를 받아서, 맞는 금액으로 오늘 송금 올리겠습니다.",
+              "guestLine": "어? 진짜네. THC가 두 번 찍혔어. 수정본 받아서 오늘 안에 보내. 잘 잡았다.",
+              "guestFace": "shocked",
+              "afterFace": "relieved",
+              "managerLine": "숫자 안 맞을 때 바로 말하는 사람이 제일 고맙다. Free Time 안에 끝내.",
+              "effect": { "satisfaction": 2, "trust": 16, "mental": 4, "rp": 20, "cashDelta": 0 },
+              "ledgerResolved": true,
+              "shiftLog": "18:30 포워더 청구서 18만 원 초과 발견, 부산항 THC 중복 청구 확인. 수정 청구서 받아 당일 송금."
+            },
+            {
+              "id": "pay_as_billed",
+              "tool": "cash_box",
+              "say": "Free Time이 급하니까 청구서대로 일단 송금 올릴게요.",
+              "guestLine": "그래, 빨리 보내. 디머리지 붙는 것보단 낫지.",
+              "guestFace": "happy",
+              "managerLine": "(다음 달 결산) THC가 두 번 나갔네. 송금 결재 올린 사람이 누구야?",
+              "effect": { "satisfaction": 0, "trust": -12, "mental": -6, "rp": 5, "cashDelta": 0 },
+              "ledgerResolved": false,
+              "auditGap": -180000,
+              "shiftLog": "18:30 포워더 청구서대로 송금 결재. THC 18만 원이 두 번 나가 정산 차이 -180,000원."
+            },
+            {
+              "id": "delay_month",
+              "tool": "talk_only",
+              "say": "차액은 다음 달 정산 때 따로 맞춰 볼게요. 일단 보류해요.",
+              "guestLine": "보류하면 송금이 늦어지잖아. Free Time 모레야, 알지?",
+              "guestFace": "shocked",
+              "managerLine": "(모레) 송금이 안 가서 컨테이너 반출이 막혔다. 디머리지가 하루씩 붙는다.",
+              "effect": { "satisfaction": -6, "trust": -14, "mental": -8, "rp": 0, "cashDelta": 0 },
+              "ledgerResolved": false,
+              "shiftLog": "18:30 청구서 차액 18만 원, 다음 달 확인으로 보류. 송금 지연."
+            }
+          ],
+          "minjiHint": "정산표 249만에 청구서 267만이지? 결재 올리기 전에 말하면 확인이고, 송금하고 나서 나오면 손해야.",
+          "patienceLines": {
+            "at50": "아직이야? 어린이집 문 닫아.",
+            "at80": "그냥 결재 올려 주면 안 돼? 내일 내가 볼게."
+          },
+          "valueLesson": "Free Time이 급해도 청구서와 정산표를 한 줄씩 맞춘 뒤에 송금해야 돈이 새지 않는다."
+        },
+        {
+          "id": "t3_rollover_emergency",
+          "name": "최영진 공장장",
+          "roleTag": "롤오버에 화난 공장장",
+          "arrivalTime": "20:10",
+          "patienceSec": 50,
+          "appearance": { "skinHex": "#D9A27C", "outfitHex": "#4F6D8F", "accentHex": "#E3E6EA", "hairStyle": "short", "prop": "none", "heightScale": 1.0, "voicePitch": 0.84 },
+          "kind": "protect_rookie",
+          "target": "jihoon",
+          "openingLine": "컨테이너 반입 다 해 놨는데 롤오버라니! 포워더 메일을 이 인턴이 어제 저녁에 받아 놓고 아무 말도 안 했다면서요?",
+          "jihoonLine": "죄, 죄송합니다... 메일이 영어라서... 내일 아침에 여쭤보려고...",
+          "choices": [
+            {
+              "id": "head_first_report",
+              "tool": "talk_only",
+              "say": "결론부터요. 10일 배가 17일 배로 밀렸고, 제 책임입니다.",
+              "followLine": "원인은 선복 부족이고, 인턴 확인은 제가 챙겼어야 했습니다. 대안은 항공 일부 전환이고, 본부장님 결정을 오늘 받겠습니다.",
+              "guestLine": "...책임자가 먼저 정리해서 말하니 할 말이 없네. 항공으로 돌릴 수량만 빨리 알려 줘요.",
+              "guestFace": "shocked",
+              "afterFace": "relieved",
+              "jihoonAfter": "선배, 막아 주셔서... 다음부턴 영어 메일 오면 바로 말씀드릴게요.",
+              "jihoonFace": "relieved",
+              "managerLine": "(전화) 결론, 원인, 대안, 결정. 보고 깔끔하다. 급한 300병만 항공으로 돌려.",
+              "effect": { "satisfaction": 4, "trust": 14, "mental": 6, "rp": 20 },
+              "setFlag": { "intern_protected": true },
+              "review": { "stars": 4, "author": "최 공장장", "text": "롤오버는 열받았지만, 담당이 결론부터 보고하고 대안까지 들고 와서 일이 빨랐음" }
+            },
+            {
+              "id": "blame_intern",
+              "tool": "talk_only",
+              "say": "지훈 씨, 메일은 바로 말해야죠. 공장장님, 죄송합니다.",
+              "guestLine": "그렇지. 인턴 교육 좀 제대로 시켜요.",
+              "guestFace": "happy",
+              "jihoonAfter": "...네. 죄송합니다.",
+              "jihoonFace": "neutral",
+              "managerLine": "(전화) 인턴 탓하는 사이에 바이어 통보가 한 시간 늦었다. 그래서 대안은 뭔데?",
+              "effect": { "satisfaction": 2, "trust": -10, "mental": -8, "rp": 3 },
+              "setFlag": { "intern_hurt": true },
+              "review": { "stars": 3, "author": "최 공장장", "text": "인턴 탓은 시원했는데 정작 새 일정이랑 대안은 한참 뒤에 나옴" }
+            },
+            {
+              "id": "promise_air_all",
+              "tool": "talk_only",
+              "say": "전량 항공으로 바꿔서 원래 날짜에 맞춰 드릴게요.",
+              "guestLine": "오, 그럼 됐네! 근데 운임 네 배는 누가 내요?",
+              "guestFace": "happy",
+              "managerLine": "(전화) 전량 항공이면 이번 건 이익이 다 날아간다. 그건 네가 정할 수 있는 돈이 아니야.",
+              "effect": { "satisfaction": 6, "trust": -14, "mental": -5, "rp": 0 },
+              "setFlag": { "air_overpromise": true },
+              "review": { "stars": 5, "author": "최 공장장", "text": "전량 항공으로 바꿔 준다고 해서 일단 속은 시원함. 운임은 모르겠고" }
+            }
+          ],
+          "minjiHint": "인턴 앞에 서는 건 네 몫이야. 공장장님께도 본부장님께도 결론, 원인, 대안, 결정 순서로 말해.",
+          "rookieAside": "인턴 지훈이 옆에서 굳어 있어요.",
+          "patienceLines": {
+            "at50": "뭐야, 둘이 뭘 속닥거려요? 빨리 정해요.",
+            "at80": "본부장 어디 있어요! 직접 얘기할게요."
+          },
+          "valueLesson": "나쁜 소식은 결론부터 보고하고, 신입의 실수는 책임자가 앞에 서서 받는다."
+        },
+        {
+          "id": "t3_rachel_annual_contract",
+          "name": "레이첼 킴",
+          "roleTag": "연간 계약을 들고 온 디렉터",
+          "arrivalTime": "21:30",
+          "patienceSec": 75,
+          "appearance": { "skinHex": "#EBC3A3", "outfitHex": "#1F5C3F", "accentHex": "#F5F0E6", "hairStyle": "bob", "prop": "none", "heightScale": 1.0, "voicePitch": 1.12 },
+          "kind": "overbooking_climax",
+          "openingFace": "neutral",
+          "openingLine": "LA 본사 아침 회의 끝나고 바로 왔어요. 내년 연간 독점 공급 계약이에요. 매달 4,000병, 가능하죠?",
+          "openingLineIfFlag": { "rachel_claim_pro": "지난번 파손 건, 첫 답장이 정확해서 보험으로 깔끔하게 끝났어요. 그래서 내년 연간 독점 계약을 들고 왔어요. 매달 4,000병, 가능하죠?" },
+          "openingNote": { "speaker": "강 팀장 (문자)", "line": "기존 확정 물량은 손대지 마. 가용량 현황판부터 열어 봐." },
+          "statusBoard": {
+            "title": "다음 달 공급 가용량",
+            "unit": "병",
+            "labels": { "total": "월 생산", "inHouse": "기존 확정", "outOfOrder": "설비 점검", "available": "남는 물량", "arrivals": "레이첼 요청" },
+            "totalRooms": 12000,
+            "inHouse": 7500,
+            "outOfOrder": 1000,
+            "available": 3500,
+            "arrivalsConfirmed": 4000,
+            "shortage": 500,
+            "formula": "월 생산 12,000병 - 기존 확정 7,500병 - 설비 점검 1,000병 = 남는 물량 3,500병, 요청 4,000병",
+            "otherShortGuest": "선복은 다음 달 40ft 한 대(BK-2505)만 확정이에요. 다른 바이어 확정 물량은 뺄 수 없어요."
+          },
+          "partnerHotel": { "title": "가능한 대안", "label": "첫 달 3,500병, 둘째 달부터 매달 4,000병 단계 공급", "costLine": "둘째 달부터 협력 공장 라인 추가, 선복은 매달 40ft 한 대 장기 계약", "taxiFare": 0 },
+          "radioDialog": [
+            { "speaker": "player", "line": "본부장님, 레이첼 대표 연간 독점 건입니다. 결론은 첫 달 3,500병, 둘째 달부터 4,000병 단계 공급 제안입니다. 다른 바이어 물량은 건드리지 않습니다." },
+            { "speaker": "manager", "line": "좋다. 협력 공장 라인은 내가 잡아 두지. 선복 장기 계약도 진행해. 단가는 지금 견적 그대로, 계약서엔 단계 공급을 분명히 적어." }
+          ],
+          "choices": [
+            {
+              "id": "staged_supply",
+              "tool": "phone",
+              "requiresRadio": true,
+              "say": "첫 달은 3,500병, 둘째 달부터 매달 4,000병으로 드릴게요.",
+              "followLine": "다른 바이어 물량은 지키고, 둘째 달부터 협력 공장 라인과 선복 장기 계약으로 맞추겠습니다.",
+              "guestLine": "못 하는 걸 한다고 하지 않아서 오히려 믿음이 가요. 단계 공급으로 서명할게요.",
+              "guestFace": "relieved",
+              "effect": { "satisfaction": 8, "trust": 22, "mental": 6, "rp": 30 },
+              "promotion": true,
+              "review": { "stars": 5, "author": "레이첼, 미국", "text": "무리한 약속 대신 생산 가용량을 숫자로 보여 주고 단계 공급을 제안함. 연간 독점 계약 서명" }
+            },
+            {
+              "id": "promise_4000",
+              "tool": "talk_only",
+              "say": "네, 첫 달부터 매달 4,000병 전부 맞춰 드릴게요.",
+              "guestLine": "좋아요. 그럼 첫 달 4,000병, 날짜 어기면 위약금이에요.",
+              "guestFace": "happy",
+              "managerLine": "(전화) 남는 물량이 3,500병인데 4,000병을 약속했다고? 첫 달 위약금은 누가 내나.",
+              "effect": { "satisfaction": 4, "trust": -16, "mental": -8, "rp": 2 },
+              "promotion": false,
+              "review": { "stars": 3, "author": "레이첼, 미국", "text": "첫 달부터 4,000병 된다더니 계약서 쓰는 날 일정이 바뀜. 다시 협상함" }
+            },
+            {
+              "id": "pull_other_buyer",
+              "tool": "pms",
+              "say": "다른 바이어 확정 물량에서 500병을 빼서 맞춰 드릴게요.",
+              "guestLine": "다른 바이어 걸 빼 온다고요? 그럼 우리 물량도 언젠가 그렇게 빠지겠네요.",
+              "guestFace": "shocked",
+              "managerLine": "(전화) 확정 물량을 빼면 그 바이어와의 신뢰가 끝난다. 그건 마지막 수단도 아니야.",
+              "effect": { "satisfaction": -10, "trust": -16, "mental": -8, "rp": 2 },
+              "promotion": false,
+              "review": { "stars": 1, "author": "레이첼, 미국", "text": "다른 바이어 물량을 빼서 주겠다는 말에 오히려 불안해짐. 계약은 보류" }
+            }
+          ],
+          "promotion": {
+            "onChoice": "staged_supply",
+            "fromFloor": 2,
+            "toFloor": 3,
+            "newRankTitle": "해외영업 팀장",
+            "speakerName": "김 본부장",
+            "speakerAvatar": "manager",
+            "managerLine": "레이첼 건 숫자로 깔끔하게 풀었다며. 다음 달부터 해외영업 2팀을 맡아. 3층 팀장 자리 비워 둘게.",
+            "missLine": "오늘 고생했다. 계약 얘기는 내일 숫자 다시 맞춰 보고 하자."
+          },
+          "minjiHint": "가용량 현황판부터 보고, 본부장님 결재 전화 먼저. 남는 물량 이상은 약속하지 마.",
+          "minjiHintIfFlag": { "rachel_claim_pro": "클레임 첫 답장을 잘해서 계약까지 온 거야. 이번에도 숫자 그대로 말해." },
+          "patienceLines": {
+            "at50": "숫자 나왔어요? LA는 지금 아침이라 본사가 기다려요.",
+            "at80": "오늘 서명 못 하면 다른 공급사 견적도 받을 거예요."
+          },
+          "valueLesson": "큰 계약일수록 남는 물량을 숫자로 보여 주고 단계로 약속하는 쪽이 오래 간다."
+        }
+      ]
+    }
+  ]
+}

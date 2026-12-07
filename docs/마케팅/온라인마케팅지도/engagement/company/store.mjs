@@ -54,6 +54,7 @@ export class Store {
   constructor(directory) {
     mkdirSync(directory,{recursive:true,mode:0o700});
     this.directory=directory;
+    this.bootId=randomUUID();
     const keyFile=join(directory,'encryption.key');
     if (!existsSync(keyFile)) {
       if (existsSync(join(directory,'company.sqlite'))) throw Object.assign(new Error('기존 회사 데이터의 암호화 키가 없습니다. 백업의 원래 키를 함께 복구해 주세요.'),{code:'SYNK_ENCRYPTION_KEY_MISSING'});
@@ -99,8 +100,10 @@ export class Store {
     return rows.map(x=>JSON.parse(x.body));}
   // How many times this process wrote a kind: a cheap way to tell whether anything of that kind changed.
   #generation=new Map();
-  #bump(kind){this.#generation.set(kind,(this.#generation.get(kind)||0)+1);}
+  #writeSeq=0;
+  #bump(kind){this.#generation.set(kind,(this.#generation.get(kind)||0)+1);this.#writeSeq++;}
   generation(kind){return this.#generation.get(kind)||0;}
+  dataVersion(){return `${this.bootId}:${this.#writeSeq}`;}
   count(kind) { return this.#statement('SELECT COUNT(*) AS count FROM documents WHERE kind=?').get(kind).count; }
   createdBefore(kind,iso) { return this.#statement("SELECT id, json_extract(body,'$.createdAt') AS createdAt FROM documents WHERE kind=? AND json_extract(body,'$.createdAt')<?").all(kind,iso); }
   remove(kind,id) {if(id==null)return;this.#forget();this.#bump(kind);this.#statement('DELETE FROM documents WHERE kind=? AND id=?').run(kind,id);}

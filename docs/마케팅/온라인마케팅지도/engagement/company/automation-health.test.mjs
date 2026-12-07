@@ -29,13 +29,66 @@ test('performance receipt projection matches full live health across ownership, 
   user.active=false;assert.throws(()=>f.service.getForNotifications(user,['performance']),{status:401});
 });
 
-test('performance receipt reads avoid unrelated sources without narrowing mixed or unknown receipt sets',()=>{
-  const f=fixture(),user=f.data.users[0];f.post();let projectReads=0,linkReads=0;
-  f.services.clientProjects.workspace=()=>{projectReads++;return {projects:[]};};
-  f.services.publicationLinks.get=()=>{linkReads++;return {check:{canCheck:false}};};
-  f.service.getForNotifications(user,['performance']);assert.equal(projectReads,0);assert.equal(linkReads,0);
-  for(const ids of [[],['performance','links'],['unknown'],null])assert.deepEqual(f.service.getForNotifications(user,ids),f.get());
-  assert.ok(projectReads>0);assert.ok(linkReads>0);
+test('scheduled receipt reads avoid unrelated sources and match full health across all 5 scoped ids',()=>{
+  let projectReads=0,linkReads=0,weeklyReads=0,inboxReads=0,deliveryReads=0,perfReads=0;
+  const f=fixture({clientDelivery:{get:()=>{deliveryReads++;return {status:'preparing',items:[],deliveryCheck:{status:'pending',statusLabel:'파일 확인 필요',confirmed:true,fingerprint:'fp-dc',pendingCount:1,blockingCount:1,manualCount:0,checkedAt:BEFORE}};}}}),user=f.data.users[0];
+  const prod=f.production(),pkg=f.pack(prod),post=f.post();
+  f.state.checks['package:'+pkg.id]={status:'error',canCheck:true,checkedAt:BEFORE,nextCheckAt:FUTURE};
+  f.state.checks['post:'+post.id]={status:'manual-required',canCheck:true,checkedAt:BEFORE,nextCheckAt:FUTURE};
+  f.state.inbox={available:true,active:true,entries:[{id:'in-1',ownerId:'owner',title:'실패 파일',status:'error',productionId:prod.id,versionId:'version',updatedAt:BEFORE}],lastScanAt:BEFORE,message:null};
+  f.data.publicationInboxEntries=f.state.inbox.entries;
+  f.state.weekly={period:{startDate:'2026-10-05',endAt:'2026-10-11T15:00:00.000Z'},generatedAt:null,sections:[],schedule:{nextRunAt:'2026-10-18T15:00:00.000Z'}};
+  f.state.runtime.weekly.startAt='2026-10-12T02:00:00.000Z';
+  f.state.projects=[{id:'proj-1',title:'납품 프로젝트',ownerId:'owner',stage:'active',updatedAt:BEFORE,versions:[{id:'prev-1',kind:'preview',approvedAt:BEFORE,createdAt:BEFORE}],studio:{deliverables:{revision:1,items:[{id:'d1'}],confirmation:{deliverableRevision:1,at:BEFORE}}}}];
+  f.state.runtime.deliveryCheck={enabled:true,running:false,startAt:BEFORE,lastAttemptAt:BEFORE,lastSuccessAt:BEFORE,intervalMs:MINUTE,projects:{'proj-1':{fingerprint:'fp-dc',lastAttemptAt:BEFORE,lastSuccessAt:null,lastErrorAt:NOW,running:false}}};
+  f.services.postPerformance.list=()=>{perfReads++;return f.state.performance;};
+  f.services.clientProjects.workspace=()=>{projectReads++;return {projects:f.state.projects};};
+  f.services.publicationLinks.get=(_u,target)=>{linkReads++;return {check:f.state.checks[target.kind+':'+target.id]||{status:'unchecked',canCheck:false}};};
+  f.services.weeklySummary.get=()=>{weeklyReads++;return f.state.weekly;};
+  f.services.publicationInbox.state=()=>{inboxReads++;return f.state.inbox;};
+  const reset=()=>{projectReads=linkReads=weeklyReads=inboxReads=deliveryReads=perfReads=0;};
+  const sliceOf=(full,ids)=>{const set=new Set(ids);return {cards:full.cards.filter(row=>set.has(row.id)),issues:full.issues.filter(row=>set.has(row.automationId)),observedIssueIds:full.observedIssueIds.filter(id=>set.has(id.split(':',1)[0]))};};
+
+  // Verify every single scheduled automation id and key combinations individually against full get()
+  reset();
+  const full=f.get();
+  assert.ok(full.issues.some(r=>r.automationId==='performance'));
+  assert.ok(full.issues.some(r=>r.automationId==='links'));
+  assert.ok(full.issues.some(r=>r.automationId==='inbox'));
+  assert.ok(full.issues.some(r=>r.automationId==='weekly'));
+  assert.ok(full.issues.some(r=>r.automationId==='deliveryCheck'));
+
+  reset();
+  assert.deepEqual(f.service.getForNotifications(user,['performance']),sliceOf(full,['performance']));
+  assert.equal(projectReads,0);assert.equal(linkReads,0);assert.equal(weeklyReads,0);assert.equal(inboxReads,0);assert.equal(deliveryReads,0);
+
+  reset();
+  assert.deepEqual(f.service.getForNotifications(user,['links']),sliceOf(full,['links']));
+  assert.equal(projectReads,0);assert.equal(weeklyReads,0);assert.equal(inboxReads,0);assert.equal(deliveryReads,0);assert.ok(linkReads>0);
+
+  reset();
+  assert.deepEqual(f.service.getForNotifications(user,['inbox']),sliceOf(full,['inbox']));
+  assert.equal(projectReads,0);assert.equal(linkReads,0);assert.equal(weeklyReads,0);assert.equal(perfReads,0);assert.ok(inboxReads>0);
+
+  reset();
+  assert.deepEqual(f.service.getForNotifications(user,['weekly']),sliceOf(full,['weekly']));
+  assert.equal(projectReads,0);assert.equal(linkReads,0);assert.equal(inboxReads,0);assert.equal(perfReads,0);assert.ok(weeklyReads>0);
+
+  reset();
+  assert.deepEqual(f.service.getForNotifications(user,['deliveryCheck']),sliceOf(full,['deliveryCheck']));
+  assert.equal(linkReads,0);assert.equal(weeklyReads,0);assert.equal(inboxReads,0);assert.equal(perfReads,0);assert.ok(projectReads>0);assert.ok(deliveryReads>0);
+
+  reset();
+  assert.deepEqual(f.service.getForNotifications(user,['performance','links']),sliceOf(full,['performance','links']));
+  assert.equal(projectReads,0);assert.equal(weeklyReads,0);assert.equal(inboxReads,0);assert.equal(deliveryReads,0);assert.ok(linkReads>0);
+
+  reset();
+  assert.deepEqual(f.service.getForNotifications(user,['inbox','weekly','deliveryCheck']),sliceOf(full,['inbox','weekly','deliveryCheck']));
+  assert.equal(linkReads,0);assert.equal(perfReads,0);assert.ok(inboxReads>0);assert.ok(weeklyReads>0);assert.ok(deliveryReads>0);
+
+  reset();
+  for(const ids of [[],['performance','client'],['unknown'],null])assert.deepEqual(f.service.getForNotifications(user,ids),f.get());
+  assert.ok(projectReads>0);assert.ok(weeklyReads>0);assert.ok(linkReads>0);
 });
 
 test('seventeen source cards are read-only; no targets is idle even after a runner failure',()=>{

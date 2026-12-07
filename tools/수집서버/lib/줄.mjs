@@ -622,7 +622,7 @@ function 막힌까닭(칸, 차례) {
  * 블록 밖의 글이 나오면 거기서 멈추고, 그 뒤는 안전해도 지우지 않는다. 맨 앞 칸부터 막히면 지우지 않고, 시간이 지나도 풀리지 않는 까닭이면 알린다.
  * 지운 글은 따로 남기지 않는다. 실패하면 알림 코드만 남기고 줄은 멈추지 않는다(다음 바퀴에 다시 읽고 다시 잰다).
  */
-async function 문서정리(ctx, s, { 문서id, jobs, doc, 차례, 오래전, gws }) {
+async function 문서정리(ctx, s, { 문서id, jobs, doc, 차례, 오래전, gws, gwsConfigDir }) {
   const now = ctx.지금();
   const 이름 = jobs.map((j) => j.id).join(', ');
   const 안전한가 = (칸) => {
@@ -644,7 +644,7 @@ async function 문서정리(ctx, s, { 문서id, jobs, doc, 차례, 오래전, gw
   }
   const 범위 = 문서.지울범위(doc, 자를.끝자리);
   if (!범위 || typeof doc.revisionId !== 'string' || !doc.revisionId) { 알림(s, 'DOC_TRIM_SHAPE', `${이름} 문서에서 오래된 블록을 지울 자리를 찾지 못했다`, now); return; }
-  const r = await 문서.문서앞지우기({ 문서id, revisionId: doc.revisionId, 범위, bin: gws, 홈: ctx.홈, 시간ms: ctx.옵션.문서시간ms });
+  const r = await 문서.문서앞지우기({ 문서id, revisionId: doc.revisionId, 범위, bin: gws, 홈: ctx.홈, configDir: gwsConfigDir, 시간ms: ctx.옵션.문서시간ms });
   if (!r.됨) 알림(s, r.code, `${이름} 문서의 오래된 블록을 지우지 못했다(다음 바퀴에 다시 한다)`, ctx.지금());
 }
 
@@ -662,9 +662,10 @@ async function docs줄(ctx, s) {
   const 받음 = [];
   const 오래전 = 서울날(now - 3 * 하루);
   const gws = ctx.설정?.gws?.bin || ctx.옵션.gwsBin;
+  const gwsConfigDir = ctx.설정?.gws?.configDir;
   for (const { 문서id, jobs } of 문서들) {
     if (ctx.지금() - now > 문서예산) break;
-    const r = await 문서.문서가져오기({ 문서id, bin: gws, 홈: ctx.홈, 시간ms: ctx.옵션.문서시간ms });
+    const r = await 문서.문서가져오기({ 문서id, bin: gws, 홈: ctx.홈, configDir: gwsConfigDir, 시간ms: ctx.옵션.문서시간ms });
     if (r.code === 'LOGIN_EXPIRED') { 알림(s, r.code, 'gws 로그인이 풀려 문서를 읽지 못했다(다시 로그인하면 저절로 다시 읽는다)', ctx.지금()); break; } // 문서들이 한 로그인을 함께 쓴다
     if (!r.됨) { 알림(s, r.code, `${jobs.map((j) => j.id).join(', ')} 문서를 읽지 못했다`, ctx.지금()); continue; }
     const 글 = 문서.문서글(r.문서);
@@ -685,7 +686,7 @@ async function docs줄(ctx, s) {
       기록(s, { job: job.id, slot: iso(slot), startedAt: null, finishedAt: iso(받은때), result: 풀린.status, code: 풀린.code, cards: 풀린.cards.length });
       받음.push(key);
     }
-    if (글.length > 문서정리기준) await 문서정리(ctx, s, { 문서id, jobs, doc: r.문서, 차례, 오래전, gws });
+    if (글.length > 문서정리기준) await 문서정리(ctx, s, { 문서id, jobs, doc: r.문서, 차례, 오래전, gws, gwsConfigDir });
   }
   // 받은 표는 60일만 둔다(그보다 오래된 블록은 위의 사흘 규칙으로 다시 받지 않는다).
   for (const [k, v] of Object.entries(s.docs.received)) { const 칸 = 받은칸(v); if (!칸 || now - 칸.at > 60 * 하루) delete s.docs.received[k]; }

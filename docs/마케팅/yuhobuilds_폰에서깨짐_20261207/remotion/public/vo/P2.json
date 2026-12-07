@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "한 줄은 복사해 가세요. 댓글에 폰이라고 쓰시면 점검표까지 드려요.",
+ "dur": 3.27,
+ "words": [
+  {
+   "text": "한",
+   "start": 0.03,
+   "end": 0.132
+  },
+  {
+   "text": "줄은",
+   "start": 0.17,
+   "end": 0.335
+  },
+  {
+   "text": "복사해",
+   "start": 0.386,
+   "end": 0.654
+  },
+  {
+   "text": "가세요.",
+   "start": 0.693,
+   "end": 0.947
+  },
+  {
+   "text": "댓글에",
+   "start": 1.278,
+   "end": 1.52
+  },
+  {
+   "text": "폰이라고",
+   "start": 1.584,
+   "end": 1.876
+  },
+  {
+   "text": "쓰시면",
+   "start": 1.915,
+   "end": 2.259
+  },
+  {
+   "text": "점검표까지",
+   "start": 2.335,
+   "end": 2.87
+  },
+  {
+   "text": "드려요.",
+   "start": 2.909,
+   "end": 3.27
+  }
+ ],
+ "source": {
+  "key": "969bb9efd4b7268cddbb8cfe434d337d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1207,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 168
+ }
+}

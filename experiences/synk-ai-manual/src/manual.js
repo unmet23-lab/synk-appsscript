@@ -25,7 +25,7 @@
   const TOKEN = /\{\w+\}/;
   const LAB_MAX = 120;
   const SAVED_MAX = 6;
-  const RULE_FILES = ['규칙.md', '작업순서.md'];
+  const RULE_FILES = ['CLAUDE.md', '01_brand/brand_voice.md', '02_rules/anti_patterns.md', '02_rules/workflow_rules.md'];
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   /** 자기 속성만 본다(constructor 같은 열쇠가 함수 글을 넣지 않게, 설계 E13). */
   const own = (o, k) => o !== null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
@@ -172,13 +172,13 @@
       list(c.items, `${at}.items`, 4, 5).forEach((it, j) => { const a2 = `${at}.items[${j}]`; idOk(it.id, a2, itemIds); need(it, a2, ['text']); keys(it, a2, ['id', 'text']); });
     });
 
-    // 킷 안내와 파일 여섯
+    // 킷 안내와 파일 열하나(책 8장 · 부록 2: 폴더 넷과 맨 위 파일)
     const kit = isObj(data.kit) ? data.kit : {};
     if (!isObj(data.kit)) add('kit', '객체여야 해요');
     keys(kit, 'kit', ['howto', 'files']);
     if (!Array.isArray(kit.howto) || kit.howto.length < 1 || kit.howto.length > 5 || !kit.howto.every(str)) add('kit.howto', '한~다섯 줄이어야 해요');
     const names = new Set();
-    list(kit.files, 'kit.files', 6, 6).forEach((f, i) => {
+    list(kit.files, 'kit.files', 11, 11).forEach((f, i) => {
       const at = `kit.files[${i}]`;
       need(f, at, ['name', 'role']); keys(f, at, ['name', 'role']);
       if (str(f.name)) { const n = f.name.normalize('NFC'); if (names.has(n)) add(`${at}.name`, `겹쳐요(${n})`); names.add(n); }
@@ -254,8 +254,9 @@
     const extra = [...byName.keys()].filter(n => !want.includes(n));
     if (miss.length) errors.push(`ZIP에 없는 파일: ${miss.join(', ')}`);
     if (extra.length) errors.push(`book.json에 없는 파일: ${extra.join(', ')}`);
-    const dirs = new Set(files.map(f => String(f.path || '').split('/').slice(0, -1).join('/')));
-    if (dirs.size !== 1 || dirs.has('')) errors.push(`파일이 한 폴더 안에 있어야 해요: ${[...dirs].map(d => d || '(맨 위)').join(' | ')}`);
+    // 맨 위 폴더는 하나: 모든 파일이 <맨 위 폴더>/… 꼴이고 첫 조각이 같다. 그 아래 하위 폴더(01_brand/…)는 된다
+    const tops = new Set(files.map(f => { const parts = String(f.path || '').split('/'); return parts.length > 1 && parts.every(Boolean) ? parts[0] : ''; }));
+    if (tops.size !== 1 || tops.has('')) errors.push(`파일이 한 폴더 안에 있어야 해요: ${[...tops].map(d => d || '(맨 위)').join(' | ')}`);
     for (const f of files) if (/\r/.test(f.text)) errors.push(`${f.name}: 줄끝이 LF여야 해요(CR이 있어요)`);
     for (const r of (book && book.lab && book.lab.rules) || []) {
       const f = byName.get(r.file);

@@ -1,0 +1,105 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "그래서 새 대화창에 한 줄을 붙여 똑같이 세 번 맡겼더니, 세 번 다 고쳤어요.",
+ "dur": 3.533,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.219
+  },
+  {
+   "text": "새",
+   "start": 0.266,
+   "end": 0.337
+  },
+  {
+   "text": "대화창에",
+   "start": 0.396,
+   "end": 0.759
+  },
+  {
+   "text": "한",
+   "start": 0.806,
+   "end": 0.876
+  },
+  {
+   "text": "줄을",
+   "start": 0.912,
+   "end": 1.076
+  },
+  {
+   "text": "붙여",
+   "start": 1.111,
+   "end": 1.299
+  },
+  {
+   "text": "똑같이",
+   "start": 1.357,
+   "end": 1.639
+  },
+  {
+   "text": "세",
+   "start": 1.686,
+   "end": 1.757
+  },
+  {
+   "text": "번",
+   "start": 1.803,
+   "end": 1.897
+  },
+  {
+   "text": "맡겼더니,",
+   "start": 1.932,
+   "end": 2.331
+  },
+  {
+   "text": "세",
+   "start": 2.671,
+   "end": 2.73
+  },
+  {
+   "text": "번",
+   "start": 2.777,
+   "end": 2.871
+  },
+  {
+   "text": "다",
+   "start": 2.906,
+   "end": 2.976
+  },
+  {
+   "text": "고쳤어요.",
+   "start": 3.024,
+   "end": 3.533
+  }
+ ],
+ "source": {
+  "key": "40975d049f384a85bbdc7068d0588c64",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1207,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 161
+ }
+}

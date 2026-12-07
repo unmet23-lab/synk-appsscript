@@ -41,6 +41,22 @@ function syncDock() {
 }
 if (window.ResizeObserver && dockEl) new ResizeObserver(syncDock).observe(dockEl);
 
+const DRAMA_VIDEO_CDN = Object.freeze({
+ 'media/taeo-listen.mp4': 'https://cdn.synk.im/site/v1/world-drama/52b5c52cfa6cc6a7/taeo-listen.mp4',
+ 'media/c1-reply.mp4': 'https://cdn.synk.im/site/v1/world-drama/dbc839563c1b459d/c1-reply.mp4',
+ 'media/c2-listen.mp4': 'https://cdn.synk.im/site/v1/world-drama/7781fb23d235d14c/c2-listen.mp4',
+ 'media/c2-reply.mp4': 'https://cdn.synk.im/site/v1/world-drama/ce02afa72a3f905b/c2-reply.mp4',
+ 'media/c3-listen.mp4': 'https://cdn.synk.im/site/v1/world-drama/7431781e21482d9d/c3-listen.mp4',
+ 'media/c3-reask.mp4': 'https://cdn.synk.im/site/v1/world-drama/a38541c3a1980774/c3-reask.mp4',
+ 'media/c4-listen.mp4': 'https://cdn.synk.im/site/v1/world-drama/e1afb603943a3d3b/c4-listen.mp4',
+ 'media/c4-reply.mp4': 'https://cdn.synk.im/site/v1/world-drama/fbfe2c185db6fca7/c4-reply.mp4',
+});
+const isPublicSynkHost = () => typeof location !== 'undefined' && /^(?:www\.)?synk\.im$/i.test(location.hostname);
+function resolveDramaMediaUrl(url) {
+ if (!url || !isPublicSynkHost()) return url;
+ const key = String(url).replace(/^\/+/, '');
+ return DRAMA_VIDEO_CDN[key] || url;
+}
 // bootstrap이 아래 칸을 넘기지 않아도 돌도록 둔 기본값(content.mjs와 같은 파일).
 const FALLBACK = {
  reasks: [
@@ -287,6 +303,7 @@ function playUrl(url, s) {
  });
 }
 function playVideo(url, from, to, s) {
+ url = resolveDramaMediaUrl(url);
  return new Promise((res) => {
   if (!url || !live(s) || S.rec) return res(false);
   stopSound();
@@ -324,7 +341,7 @@ function stageMode(mode, listen = null) {
  ui.stage.dataset.mode = mode;
  S.loopHeld = false;
  if (mode === 'listen') {
-  const url = listen || S.listenLoop;
+  const url = resolveDramaMediaUrl(listen || S.listenLoop);
   if (url && !ui.loop.src.endsWith(url)) {
    ui.loop.src = url;
    ui.stage.dataset.mode = 'still';
@@ -759,9 +776,10 @@ async function boot() {
   return;
  }
  const a = { ...FALLBACK.assets, ...(S.boot.lesson.assets || {}) };
- ui.still.src = a.poster; ui.loop.src = a.listenLoop; S.listenLoop = a.listenLoop;
+ const listenLoop = resolveDramaMediaUrl(a.listenLoop);
+ ui.still.src = a.poster; ui.loop.src = listenLoop; S.listenLoop = listenLoop;
  document.documentElement.style.setProperty('--backdrop', `url("${a.backdrop}")`);
- const firstVideo = sceneItems().find((x) => x.video); if (firstVideo) { ui.reply.src = firstVideo.video; ui.reply.preload = 'auto'; }
+ const firstVideo = sceneItems().find((x) => x.video); if (firstVideo) { ui.reply.src = resolveDramaMediaUrl(firstVideo.video); ui.reply.preload = 'auto'; }
  updateChip();
  if (TODAY) return startToday();
  intro();

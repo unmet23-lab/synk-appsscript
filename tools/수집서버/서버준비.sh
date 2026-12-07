@@ -549,8 +549,9 @@ if ("grok" in j) {
   if ("maxTurns" in j.grok) want(Number.isInteger(j.grok.maxTurns) && j.grok.maxTurns >= 1 && j.grok.maxTurns <= 200, "grok.maxTurns");
 }
 if ("gws" in j) {
-  want(obj(j.gws), "gws"); only(j.gws, ["bin"], "gws.");
+  want(obj(j.gws), "gws"); only(j.gws, ["bin", "configDir"], "gws.");
   if ("bin" in j.gws) want(typeof j.gws.bin === "string" && /^\/[A-Za-z0-9._\/+-]{1,200}$/.test(j.gws.bin) && !j.gws.bin.split("/").includes(".."), "gws.bin");
+  if ("configDir" in j.gws) want(typeof j.gws.configDir === "string" && /^\/var\/lib\/synk-argon-77yuhbs\/\.config\/gws-docs(?:-[a-z0-9]{2,20})?$/.test(j.gws.configDir), "gws.configDir");
 }
 if ("docs" in j) {
   want(obj(j.docs), "docs");

@@ -100,8 +100,11 @@ async function api(path, body, method = body === undefined ? 'GET' : 'POST', {si
     throw err;
   }
   if(adminWrite&&typeof adminNoteWriteSucceeded==='function')adminNoteWriteSucceeded(authStamp);
+  const dataVersion=typeof response.headers?.get==='function'?(response.headers.get('x-synk-data-version')||''):'';
+  if(dataVersion&&content&&typeof content==='object'&&typeof apiResponseVersions!=='undefined'&&apiResponseVersions)apiResponseVersions.set(content,dataVersion);
   return content;
 }
+const apiResponseVersions=typeof WeakMap==='function'?new WeakMap():null;
 // Track every identity assignment, including expiry messages from the messenger module.
 // A logout followed by the same account still starts a distinct session generation.
 let companyAuthGeneration=0;
@@ -236,7 +239,7 @@ async function initialize() {
   } catch (err) { if(err.code==='SESSION_CHANGED')return; app.classList?.add('boot-shell'); app.innerHTML = `<main class="initial-loading" id="main"><img class="brand-logo" src="/brand-logo.svg" alt="SYNK"><div class="empty"><h3>워크스페이스를 열지 못했어요</h3><p>${escape(err.message)}</p>${button('다시 불러오기', 'reload', 'refresh', 'primary')}</div></main>`;if(typeof renderSynkPlatformEntryRecovery==='function')renderSynkPlatformEntryRecovery(err); }
 }
 // Team and settings links depend on the role, so the first choice runs before sign-in fails them; choose them again once the user is known.
-function selectRequestedView() { const requested = state.requestedView; state.requestedView = null; if ((['members','settings','admin','tips','collected','workflow-board'].includes(requested?.[0])||requested?.[0]==='rsi') && state.tab !== requested[0]) selectWorkspaceView(...requested); }
+function selectRequestedView() { const requested = state.requestedView; state.requestedView = null; if ((['members','settings','admin','tips','collected','workflow-board'].includes(requested?.[0])||requested?.[0]==='ops-approvals'||requested?.[0]==='rsi') && state.tab !== requested[0]) selectWorkspaceView(...requested); }
 async function loadState() {
   // Polling passes {quiet:true}: an unchanged answer keeps the screen as it is, a changed one repaints in the background.
   const quiet=arguments[0]?.quiet===true;
@@ -424,7 +427,7 @@ function shell(content) {
   if(state.tab==='handbook'&&typeof ensureCompanyGuide==='function')ensureCompanyGuide();
   if(typeof adminWorkspaceSyncMount==='function')adminWorkspaceSyncMount();
 }
-function render() { if(typeof workspaceEntryPending!=='undefined'&&workspaceEntryPending&&state.authMode==='join'){renderAuth();return;}waNormalizeView(); if(typeof clientSearchSyncIdentity==='function')clientSearchSyncIdentity(); if(typeof wpSyncIdentity==='function')wpSyncIdentity(); if(typeof wrSuspendDaily==='function'&&(!state.user||state.tab!=='workroom'))wrSuspendDaily(); if(typeof studentsLeave==='function'&&(!state.user||state.tab!=='students'))studentsLeave(); if (!state.user) { if(state.tab==='teaching'&&!isDemoMode()&&typeof renderTeachingOnly==='function')renderTeachingOnly();else renderAuth();return; } if (!state.data) return; if(isDemoMode() && (!['overview','analysis','history'].includes(state.tab)||state.marketingView==='channels'))selectWorkspaceView('all'); if(['channels','collection','studio'].includes(state.tab))selectWorkspaceView(state.tab); if (!isAdmin() && ['settings','admin','tips','collected','workflow-board'].includes(state.tab)) state.tab = 'home'; if (!isAdmin() && state.tab === 'rsi') state.tab = 'home'; if(state.tab!=='admin'&&typeof adminLeaveIfNeeded==='function')adminLeaveIfNeeded(); if(isMarketingWorkspace())state.lastMarketingTab=state.tab; shell(({ lectures:waWorkPage,path:waWorkPage,students:typeof studentsPage==='function'?studentsPage:()=>'',teaching:typeof teachingWorkspacePage==='function'?teachingWorkspacePage:()=>'',home: typeof marinHomePage==='function'?marinHomePage:()=>'<section class="empty"><h1>홈을 준비하고 있어요</h1><p>잠시 뒤 다시 불러와 주세요.</p></section>', social: renderSocialWorkspace, workroom: marinWorkroomPage, handbook: companyGuidePage, overview: marketingPage, analysis: analysisPage, history: historyPage, members: membersPage, admin: typeof adminWorkspacePage==='function'?adminWorkspacePage:()=>'', tips: typeof tipSharesPage==='function'?tipSharesPage:()=>'', collected: typeof collectedPage==='function'?collectedPage:()=>'', 'workflow-board': typeof workflowBoardPage==='function'?workflowBoardPage:()=>'', rsi: typeof rsiHealthPage==='function'?rsiHealthPage:()=>'', settings: settingsPage, messenger: messengerWorkspacePage, content: contentPage })[state.tab]()); }
+function render() { if(typeof workspaceEntryPending!=='undefined'&&workspaceEntryPending&&state.authMode==='join'){renderAuth();return;}waNormalizeView(); if(typeof clientSearchSyncIdentity==='function')clientSearchSyncIdentity(); if(typeof wpSyncIdentity==='function')wpSyncIdentity(); if(typeof wrSuspendDaily==='function'&&(!state.user||state.tab!=='workroom'))wrSuspendDaily(); if(typeof studentsLeave==='function'&&(!state.user||state.tab!=='students'))studentsLeave(); if (!state.user) { if(state.tab==='teaching'&&!isDemoMode()&&typeof renderTeachingOnly==='function')renderTeachingOnly();else renderAuth();return; } if (!state.data) return; if(isDemoMode() && (!['overview','analysis','history'].includes(state.tab)||state.marketingView==='channels'))selectWorkspaceView('all'); if(['channels','collection','studio'].includes(state.tab))selectWorkspaceView(state.tab); if (!isAdmin() && ['settings','admin','tips','collected','workflow-board'].includes(state.tab)) state.tab = 'home'; if (state.tab === 'ops-approvals' && (!isAdmin() || isDemoMode())) state.tab = 'home'; if (!isAdmin() && state.tab === 'rsi') state.tab = 'home'; if(state.tab!=='admin'&&typeof adminLeaveIfNeeded==='function')adminLeaveIfNeeded(); if(isMarketingWorkspace())state.lastMarketingTab=state.tab; shell(({ lectures:waWorkPage,path:waWorkPage,students:typeof studentsPage==='function'?studentsPage:()=>'',teaching:typeof teachingWorkspacePage==='function'?teachingWorkspacePage:()=>'',home: typeof marinHomePage==='function'?marinHomePage:()=>'<section class="empty"><h1>홈을 준비하고 있어요</h1><p>잠시 뒤 다시 불러와 주세요.</p></section>', social: renderSocialWorkspace, workroom: marinWorkroomPage, handbook: companyGuidePage, overview: marketingPage, analysis: analysisPage, history: historyPage, members: membersPage, admin: typeof adminWorkspacePage==='function'?adminWorkspacePage:()=>'', tips: typeof tipSharesPage==='function'?tipSharesPage:()=>'', collected: typeof collectedPage==='function'?collectedPage:()=>'', 'workflow-board': typeof workflowBoardPage==='function'?workflowBoardPage:()=>'', 'ops-approvals': typeof opsApprovalsPage==='function'?opsApprovalsPage:()=>'', rsi: typeof rsiHealthPage==='function'?rsiHealthPage:()=>'', settings: settingsPage, messenger: messengerWorkspacePage, content: contentPage })[state.tab]()); }
 function pageHeading(kicker,title,description,actions='') { const names={'EXPLORE YOUR GROWTH':'성과 분석','CHANNEL LIBRARY':'채널','PEOPLE & TEAMS':'사람·조직','COLLECTION CENTER':'수집 센터'};return `<header class="page-heading"><div><h1>${names[kicker]||title}</h1><p>${description}</p></div>${actions?`<div class="heading-actions">${actions}</div>`:''}</header>`; }
 function marketingScopeDescription() {
   return state.scope === 'mine' ? '내가 맡은 채널의 성과예요.' : state.scope === 'team' ? '팀마다 성과를 나란히 비교해요.' : isAdmin() ? '회사 전체 채널의 성과와 수집 상태예요.' : '내가 볼 수 있는 채널을 모두 모았어요.';
@@ -554,10 +557,37 @@ function commandModal(){
   renderCommandResults('');
 }
 function renderCommandResults(value){
-  const menuAliases={path:'path 상담·정착',members:'사람·조직 직원'};
+  const menuAliases={
+    path:'path 상담·정착 상담 정착 유학',
+    members:'사람·조직 사람 조직 직원',
+    'ops-approvals':'운영 승인함 승인 릴스 댓글 dm 패치 영업 팔로업 시안 헤르메스 텔레그램',
+    'workflow-board':'워크플로우 계기판 자동화 예약 github 허깅페이스 모델',
+    rsi:'시스템 건강 자기개선 rsi 제안',
+    collected:'수집 자료 공모전 지원사업 벤치마킹 오픈소스',
+    tips:'공유한 게시물 팁 링크 시안',
+    admin:'관리자 권한 초대 계정',
+    settings:'설정 비밀번호 알림',
+  };
+  const menuBadge=id=>{
+    if(id==='messenger'){
+      const n=Math.max(0,Number(typeof workspaceModule==='object'&&workspaceModule?.summary?.messenger?.unread)||0);
+      return n?`<b class="command-badge" aria-hidden="true">${n>99?'99+':n}</b><span class="sr-only">, 안 읽은 메시지 ${n}개</span>`:'';
+    }
+    if(typeof workspaceAdminAllowed==='function'&&!workspaceAdminAllowed())return '';
+    if(id==='ops-approvals'&&typeof opsApprovalsPendingCount==='function'){const n=opsApprovalsPendingCount();return n?`<b class="command-badge" aria-hidden="true">${n>99?'99+':n}</b><span class="sr-only">, 승인 대기 ${n}건</span>`:'';}
+    if(id==='tips'&&typeof tipSharesWaitingCount==='function'){const n=tipSharesWaitingCount();return n?`<b class="command-badge" aria-hidden="true">${n>99?'99+':n}</b><span class="sr-only">, 고르실 시안 ${n}개</span>`:'';}
+    if(id==='collected'&&typeof collectedUndecided==='function'){const n=collectedUndecided();return n?`<b class="command-badge" aria-hidden="true">${n>99?'99+':n}</b><span class="sr-only">, 판단 전 ${n}개</span>`:'';}
+    if(id==='workflow-board'&&typeof workflowBoardAttentionCount==='function'){
+      const n=workflowBoardAttentionCount();
+      if(n)return `<b class="command-badge" aria-hidden="true">${n>99?'99+':n}</b><span class="sr-only">, 확인 필요 ${n}건</span>`;
+      if(typeof workflowBoardStaleFlag==='function'&&workflowBoardStaleFlag())return '<b class="command-badge is-stale" aria-hidden="true">!</b><span class="sr-only">, 동기화 확인 필요</span>';
+    }
+    if(id==='rsi'&&typeof rsiHealthUndecided==='function'){const n=rsiHealthUndecided();return n?`<b class="command-badge" aria-hidden="true">${n>99?'99+':n}</b><span class="sr-only">, 판단 전 제안 ${n}개</span>`:'';}
+    return '';
+  };
   const q=value.trim().toLocaleLowerCase(),menuQ=value.trim().toLowerCase(),menus=[...workspaceAvailableTabs().map(([id,label,glyph])=>[id,workspaceNavDisplayLabel(id,label),glyph,label]),...workspaceMarketingTabs.filter(([id])=>waViewAllowed(id)).map(([id,label,glyph])=>[id,`마케팅 · ${label}`,glyph,label]),...workspaceUtilityTabs().map(([id,label,glyph])=>[id,label,glyph,label])].filter(([id,display,,raw])=>!menuQ||`${display} ${raw} ${menuAliases[id]||''}`.toLowerCase().includes(menuQ));
   const channels=(state.data?.channels||[]).filter(c=>!q||channelSearchText(c).includes(q)).slice(0,8);
-  $('.command-results',overlay).innerHTML=`${menus.length?'<div class="command-label">메뉴</div>':''}${menus.map(([id,label,glyph])=>`<button class="command-item" data-action="command-tab" data-tab="${id}">${icon(glyph)}<span>${label}</span>${icon('right')}</button>`).join('')}${channels.length?'<div class="command-label">채널</div>':''}${channels.map(c=>`<button class="command-item" data-action="command-channel" data-id="${escape(c.id)}">${platformMark(c.platform)}<span><strong>${escape(channelName(c))}</strong><small>${escape((c.owners||[]).map(u=>u.name).join(', '))} · ${escape(c.teamName||'팀 없음')}</small></span>${icon('right')}</button>`).join('')}${!menus.length&&!channels.length?'<p class="command-empty">맞는 결과가 없어요. 다른 이름으로 찾아보세요.</p>':''}`;
+  $('.command-results',overlay).innerHTML=`${menus.length?'<div class="command-label">메뉴</div>':''}${menus.map(([id,label,glyph])=>`<button class="command-item" data-action="command-tab" data-tab="${id}">${icon(glyph)}<span>${label}</span>${menuBadge(id)}${icon('right')}</button>`).join('')}${channels.length?'<div class="command-label">채널</div>':''}${channels.map(c=>`<button class="command-item" data-action="command-channel" data-id="${escape(c.id)}">${platformMark(c.platform)}<span><strong>${escape(channelName(c))}</strong><small>${escape((c.owners||[]).map(u=>u.name).join(', '))} · ${escape(c.teamName||'팀 없음')}</small></span>${icon('right')}</button>`).join('')}${!menus.length&&!channels.length?'<p class="command-empty">맞는 결과가 없어요. 다른 이름으로 찾아보세요.</p>':''}`;
 }
 document.addEventListener('input',event=>{if(event.target.matches('[data-command-search]'))renderCommandResults(event.target.value);});
 document.addEventListener('keydown',event=>{

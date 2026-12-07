@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24d7e-38ae-7121-8aec-661b7c0d2fb6"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’m using the imagegen skill to create one winter family selfie, with the uncle clearly separated in the snowy background.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":294384,"cached_input_tokens":263680,"cache_write_input_tokens":0,"output_tokens":1958,"reasoning_output_tokens":626}}

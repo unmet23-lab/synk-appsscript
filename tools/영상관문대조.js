@@ -192,11 +192,14 @@ function 화면목록({ 파일, r }) {
   };
 }
 
+// 결과의 「컷」 — 그 회차가 다시 검수로 받은 컷 목록. 컷별 · 다시결과가 비어 있어도 그 회차가 본 범위다(GPT 마감 검수 GD7)
+const 받은컷 = r => (Array.isArray(r.컷) ? r.컷 : []).map(c => String(c ?? '').normalize('NFC').trim()).filter(Boolean);
+
 function 회차별컷수(회차) {
   const 수 = new Map();
   for (const { r } of 회차) {
-    const 컷들 = Array.isArray(r.컷별) ? r.컷별.map(x => x.cut)
-      : [...r.지적, ...(r.다시결과 || [])].flatMap(x => 컷나눔(x.컷 || ''));
+    const 컷들 = [...(Array.isArray(r.컷별) ? r.컷별.map(x => x.cut)
+      : [...r.지적, ...(r.다시결과 || [])].flatMap(x => 컷나눔(x.컷 || ''))), ...받은컷(r)];
     for (const 컷 of new Set(컷들.filter(x => x && x !== '전체'))) 수.set(컷, (수.get(컷) || 0) + 1);
   }
   return Object.fromEntries(수);
@@ -269,7 +272,7 @@ function 대조(결과파일, 앞결과파일, 순환 = true) {
     if (줄.적힌등급 !== 줄.지난등급 || (뿌리.고칠곳 && f.고칠곳 !== 뿌리.고칠곳)) 참고.push({ ...줄, 지난고칠곳: 뿌리.고칠곳 || '' });
   }
   // 열려 있던 P0 · P1 가운데 이번에 아무 줄도 없는 것 — 이번 판의 컷에 걸렸으면 다시 보지 않은 것, 아니면 아직 남은 일
-  const 이번컷 = new Set((r.컷별 || []).map(c => c.cut));
+  const 이번컷 = new Set([...(Array.isArray(r.컷별) ? r.컷별 : []).map(c => c && c.cut), ...받은컷(r)].filter(Boolean));
   const 걸림 = 컷글 => 컷글 === '전체' || 컷나눔(컷글).some(c => 이번컷.has(c));
   for (const 줄 of 장부.values()) {
     if (!줄.열림 || 본열쇠.has(줄.열쇠)) continue;

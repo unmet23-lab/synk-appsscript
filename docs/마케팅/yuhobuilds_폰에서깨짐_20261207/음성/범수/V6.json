@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "AI가 만든 화면은, 폰 크기까지 줄여 보라고 시키세요.",
+ "dur": 2.745,
+ "words": [
+  {
+   "text": "AI가",
+   "start": 0.02,
+   "end": 0.342
+  },
+  {
+   "text": "만든",
+   "start": 0.383,
+   "end": 0.583
+  },
+  {
+   "text": "화면은,",
+   "start": 0.624,
+   "end": 0.906
+  },
+  {
+   "text": "폰",
+   "start": 1.227,
+   "end": 1.348
+  },
+  {
+   "text": "크기까지",
+   "start": 1.401,
+   "end": 1.764
+  },
+  {
+   "text": "줄여",
+   "start": 1.804,
+   "end": 1.965
+  },
+  {
+   "text": "보라고",
+   "start": 2.005,
+   "end": 2.193
+  },
+  {
+   "text": "시키세요.",
+   "start": 2.233,
+   "end": 2.745
+  }
+ ],
+ "source": {
+  "key": "62b0237bca665fcd75dbfa0f0b5c6032",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1207,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 154
+ }
+}

@@ -297,5 +297,23 @@ export function createWorkflowBoardService({store,clock=()=>Date.now()}){
     });
   }
 
-  return {getSnapshot,saveSnapshot};
+  const KNOWN_STATUSES=new Set(['active','running','attention','paused','one_off']);
+  const STALE_MS=24*3600000;
+  function badgeCount(user){
+    admin(user);
+    const doc=current();
+    if(!doc||!plain(doc.snapshot))return {attention:0,stale:false};
+    const workflows=Array.isArray(doc.snapshot.workflows)?doc.snapshot.workflows:[];
+    let attention=0;
+    for(const item of workflows){
+      const status=plain(item)&&KNOWN_STATUSES.has(item.status)?item.status:'attention';
+      if(status==='attention')attention++;
+    }
+    const times=[doc.snapshot.generatedAt,doc.syncedAt].map(iso=>typeof iso==='string'?Date.parse(iso):NaN).filter(Number.isFinite);
+    const basisMs=times.length?Math.min(...times):NaN;
+    const stale=Number.isFinite(basisMs)&&nowMs()-basisMs>STALE_MS;
+    return {attention,stale};
+  }
+
+  return {getSnapshot,badgeCount,saveSnapshot};
 }

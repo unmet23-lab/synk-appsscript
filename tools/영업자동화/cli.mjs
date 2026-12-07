@@ -14,6 +14,7 @@
 // 공통: --미리보기(기본, 아무것도 쓰지 않음) · --실행(쓰기) · --json · --보관폴더 <폴더>(기본 ~/Documents/SYNK-보관함/영업, SYNK_SALES_DIR)
 // 이 도구는 메일을 보내지 않는다. 초안을 만들고 Gmail 임시보관함에 넣는 데까지만 하고, 보내기는 유호님이 직접 하신다.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { 전체대상읽기, 기관정규화 } from './lib/파서.mjs';
@@ -21,6 +22,9 @@ import { 기본보관폴더, 보관폴더확인, 초기화, 연락처저장, 프
 import { 꾸러미만들기, 초안문안조립, 체크리스트검사, 제안서첨부단계인가 } from './lib/꾸러미.mjs';
 import { 임시보관함연결, 임시보관함계정읽기 } from './lib/지메일.mjs';
 import { 동기화, 초안적재, 초안기록 } from './lib/팔로업.mjs';
+import { createRequire } from 'node:module';
+
+const 워크스페이스모듈 = () => createRequire(import.meta.url)('../lib/워크스페이스승인동기.js');
 
 const 값옵션 = new Set(['--주소', '--도메인', '--담당', '--출처', '--표시이름', '--팔로업일', '--단계', '--보관폴더', '--일수', '--제목', '--본문', '--메모', '--메시지', '--스레드']);
 const 깃발옵션 = new Set(['--실행', '--미리보기', '--json', '--확인함', '--pdf', '--강제', '--명단동기화', '--기관바꿈']);
@@ -56,11 +60,42 @@ function 초안계정읽기(store) {
 /**
  * deps(시험 주입): { 출력, store(자격 보관소), fetchImpl, renderPdf, targets, now }
  */
-export async function main(argv, { 출력 = console.log, store, fetchImpl, renderPdf, targets: 대상들, now, 동기화주입 = {} } = {}) {
+/**
+ * 이 보관함이 격리(시험 · 임시) 보관함인가 — lib/팔로업.mjs 동기화(338~341줄)가 시험 자리를 가리는 것과 같은 판정이다.
+ *   ① 보관폴더확인(원장.mjs): 실경로로 저장소 · 공용 작업본 · 그 밖의 git 작업본 안이면 거절 → 격리로 본다
+ *   ② 임시 폴더(os.tmpdir()) 안인가: 경로를 풀고(Windows는 대소문자 무시) path.relative로 견준다(팔로업.mjs 임시폴더안과 같은 식)
+ *   임시 폴더 밖의 명시 SYNK_SALES_DIR 운영 보관함은 팔로업.mjs처럼 운영으로 인정한다. 임시뿌리는 시험이 바꿔 넣는 자리다
+ */
+const 경로풀기 = (p) => { const q = path.resolve(p); return process.platform === 'win32' ? q.toLowerCase() : q; };
+const 안쪽인가 = (뿌리, 대상) => { const r = path.relative(경로풀기(뿌리), 경로풀기(대상)); return !(r === '..' || r.startsWith(`..${path.sep}`) || path.isAbsolute(r)); };
+export function 영업격리보관함인가(dir, { 임시뿌리 = os.tmpdir() } = {}) {
+  let d;
+  try { d = 보관폴더확인(dir); } catch { return true; }
+  return 안쪽인가(임시뿌리, d);
+}
+
+/**
+ * 운영 승인함 동기화를 이 회차에서 불러도 되는가 — 실제 --실행이고, 시험 자리나 별도(격리) 상태가 아니며, 보관함이 팔로업 동기화와 같은 판정으로
+ * 운영 보관함일 때만. 임시 보관함이나 저장소 안 보관함으로 도는 회차가 운영 승인함의 결정을 받아 운영 state에 반영하지 않게(PC GA7 · R3 GA4)
+ */
+export function 워크스페이스동기허용({ 실행, dir, env = process.env, 임시뿌리 } = {}) {
+  if (!실행) return false;
+  if (env.NODE_TEST_CONTEXT || env.SYNK_SALES_VAULT_DIR || env.SYNK_TELEGRAM_ACTIONS_STATE || env.SYNK_PREVIEW_APPROVAL_STATE) return false;
+  const 기본 = 기본보관폴더(env);
+  const 대상 = dir || 기본;
+  // ① 임시 폴더 · 저장소 안 보관함은 격리다
+  if (영업격리보관함인가(대상, 임시뿌리 ? { 임시뿌리 } : {})) return false;
+  // ② 기본 보관함(SYNK_SALES_DIR 또는 기본 자리)과 다른 보관함을 --보관폴더로 따로 준 회차는 운영 승인함을 동기화하지 않는다(PC R4 GA4)
+  if (dir && 실경로풀기(dir) !== 실경로풀기(기본)) return false;
+  return true;
+}
+const 실경로풀기 = (p) => { let q = path.resolve(p); try { q = fs.realpathSync.native(q); } catch { /* 없는 경로는 그대로 */ } return process.platform === 'win32' ? q.toLowerCase() : q; };
+
+export async function main(argv, { 출력 = console.log, store, fetchImpl, renderPdf, targets: 대상들, now, 동기화주입 = {}, env = process.env, 워크스페이스동기화, 경고 = console.warn, 임시뿌리 } = {}) {
   const { 명령, 옵션, 위치 } = 인자풀기(argv);
   const 실행 = Boolean(옵션['--실행']);
   const json = Boolean(옵션['--json']);
-  const dir = 옵션['--보관폴더'] ? path.resolve(옵션['--보관폴더']) : 기본보관폴더();
+  const dir = 옵션['--보관폴더'] ? path.resolve(옵션['--보관폴더']) : 기본보관폴더(env);
   const 보임 = (v, 글) => 출력(json ? JSON.stringify(v, null, 2) : 글);
   const 지금 = () => now ?? Date.now();
 
@@ -183,6 +218,14 @@ export async function main(argv, { 출력 = console.log, store, fetchImpl, rende
     return 0;
   }
   if (명령 === '동기화') {
+    // 워크스페이스 운영 승인함(12-07) — 실제 --실행 회차의 앞(최신 결정 받기) · 뒤(새 팔로업 카드 · 결과 올리기). 미리보기 · 시험 자리는 0회, 실패해도 막지 않는다
+    //   임시 · 다른 보관함(--보관폴더)이나 격리 state로 도는 회차는 앞뒤 모두 0회다
+    const 워크스페이스 = 워크스페이스동기허용({ 실행, dir, env, ...(임시뿌리 ? { 임시뿌리 } : {}) }) ? async () => {
+      try { return await (워크스페이스동기화 || ((o) => 워크스페이스모듈().비차단동기화(o)))({}); } catch (e) { return { ok: false, error: String(e?.message || e).slice(0, 200) }; }
+    } : null;
+    const 동기경고 = (이름, v) => { try { const 글 = 워크스페이스모듈().동기화경고(이름, v); if (글) 경고(글); } catch { /* 경고만 못 남긴다 */ } };
+    const 앞동기 = 워크스페이스 ? await 워크스페이스() : null;
+    동기경고('영업 팔로업 앞', 앞동기);
     const r = await 동기화({
       dir, execute: 실행, ...(store !== undefined ? { store } : {}), ...(fetchImpl ? { fetchImpl } : {}), ...(대상들 ? { targets: 대상들 } : {}), syncPublicList: Boolean(옵션['--명단동기화']), withPdf: Boolean(옵션['--pdf']),
       ...(옵션['--일수'] ? { sinceDays: Number(옵션['--일수']) } : {}), ...(옵션['--팔로업일'] ? { defaultFollowupDays: Number(옵션['--팔로업일']) } : {}),
@@ -198,6 +241,10 @@ export async function main(argv, { 출력 = console.log, store, fetchImpl, rende
       ...(r.publicList ? [`공개 명단: ${r.publicList.ok ? (r.publicList.changed ? '올림' : '바뀐 것 없음') : `실패(${r.publicList.code})`}`] : []),
       ...((r.publicList?.skippedConflicts || []).length ? [`공개 명단: 그사이 사람이 고친 행 ${r.publicList.skippedConflicts.length}곳은 덮지 않았어요(${r.publicList.skippedConflicts.map((x) => x.key).join(', ')})`] : []),
     ];
+    const 뒤동기 = 워크스페이스 ? await 워크스페이스() : null;
+    동기경고('영업 팔로업 뒤', 뒤동기);
+    // 결과에 앞뒤 동기화를 함께 남긴다(기존 결과 키는 그대로)
+    if (r && typeof r === 'object') r.workspaceSync = { before: 앞동기, after: 뒤동기 };
     보임(r, 요약.join('\n'));
     return r.ok ? 0 : 1;
   }

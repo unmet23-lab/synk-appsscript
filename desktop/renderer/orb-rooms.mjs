@@ -48,7 +48,8 @@ const hasRows = res => !!res && res.ok !== false && Array.isArray(res.rows);
 
 /* account: 내 계정 어댑터 { request(op, params), identity(), security(section), securityOpened(), changed() }. 없으면 내 계정 방을 열지 않는다.
    confirmLeave: 모든 곳에서 로그아웃 전 쓰던 글 확인(런처의 confirmDraftExit). signOut: 이 PC 로그아웃. openOld: 옛 내 계정 화면을 연다(마을 기록 · 내려받기)
-   pc: 설정 방의 어댑터 { desktop{get, update, onChange}, drafts{status, set, onChange}, notices{get, set}, care{status, configure, onChange}, updates{status, check, download, install, confirmInstall, onChange}, environment(), copyDiagnostics() }.
+   pc: 설정 방의 어댑터 { desktop{get, update, onChange}, drafts{status, set, onChange}, notices{get, set}, care{status, configure, onChange}, updates{status, check, download, install, confirmInstall, onChange}, environment(), copyDiagnostics(),
+     backupUpdate()(자동 백업 엔진 업데이트, { ok, code, notice }를 돌려준다), backupRefresh()(백업 피드와 상태 다시 읽기) }.
        없는 칸은 그 줄을 세우지 않는다 */
 // tour: 기능별 첫 진입 안내의 문지기(solio-feature-tour.mjs). accountKey(): 지금 보이는 회원의 계정 열쇠
 export function createOrbRooms({ subs = null, account = null, pc = {}, tour = null, accountKey = () => tour?.account?.() ?? null, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, onThemeChange = theme => applyTheme(theme), currentTheme = () => { try { return readTheme(); } catch { return 'night'; } }, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
@@ -58,6 +59,9 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
   const card = createCardReconciliationView({ getOwner, changed });
   let gen = 0, armTimer = null, lastLogin, loginEmail;
   let focusReq = null, openReq = null, closeReq = null, seq = 0, current = null;
+  // 단독 단위 테스트처럼 dev.backupRefreshing이 주입되지 않을 때만 쓰는 로컬 폴백. 실제 앱은 orb-face.mjs의 reads.backup(dev.backupRefreshing)을 단일 진실 원천으로 읽는다(r4 GA2 · 설계 검토 H4)
+  let localBackupRefreshing = false, localBackupRefreshSeq = 0;
+  const isBackupRefreshing = () => (typeof dev.backupRefreshing === 'function' ? dev.backupRefreshing() === true : localBackupRefreshing);
   /* 모델별 토큰(설계 3.4, 설계 검토 D8). 솔리오에 들어오면 한 번 읽고 알림을 듣는다. 실시간은 줄이 열려 보이는 동안만 부탁한다 */
   // samples · since: 구독 방의 「지금 출력」이 최근 10분을 세는 기억(솔리오 구독 비서 설계 검토 D8). 계정이 바뀌면 tok째 지워진다
   const freshTok = () => ({ state: null, loaded: false, loading: false, open: false, live: false, unsub: null, paint: null, painted: 0, timer: null, samples: [], since: null });
@@ -68,7 +72,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
   /* 설정(설계 6.4). 방이 열릴 때 데스크톱 설정 · 쓰던 글 되살리기 · 업데이트 상태를 읽고, 열린 동안 바뀜 알림을 듣고, 닫으면 듣기를 뗀다.
      rev는 업데이트 판이 들어온 차례다. 동작을 보낸 뒤 알림으로 새 판이 먼저 오면 늦게 온 답으로 덮지 않는다(update-view.mjs와 같다).
      member는 방을 그릴 때 받은 「회원으로 보이는가」다. 손님에게 잠긴 칸(쓰던 글 되살리기, 구독 팁)은 동작도 받지 않는다 */
-  const freshSet = () => ({ desktop: null, drafts: null, care: null, prefs: null, prefsRead: 0, prefsAsk: false, chatgpt: null, chatgptRead: 0, chatgptAction: null, closed: false, update: null, rev: 0, unsubs: [], member: false });
+  const freshSet = () => ({ openRow: null, desktop: null, drafts: null, care: null, prefs: null, prefsRead: 0, prefsAsk: false, chatgpt: null, chatgptRead: 0, chatgptAction: null, closed: false, update: null, rev: 0, unsubs: [], member: false });
   let sets = freshSet();
   /* 「이 PC에 이렇게 맞췄습니다」(PC 진단 설계 5.2). 설정 방과 이 판을 열 때 본체가 잰 값을 읽는다(10분 넘은 값은 본체가 다시 잰다).
      판을 열어 「이 PC가 바뀌었습니다」를 보였으면 본체에 본 것으로 알리고, 판이 열린 동안은 그 글을 그대로 둔다(changedShown) */
@@ -563,8 +567,36 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
   }
   function setStop() { for (const off of sets.unsubs) { try { off(); } catch { /* 무시 */ } } sets = freshSet(); }
   /* 업데이트 동작(update-view.mjs run과 같은 규칙). 설치는 쓰던 글 확인(런처의 confirmUpdateInstall)을 먼저 거치고, 그사이 판이 바뀌었으면 보내지 않는다 */
+  /* 자동 백업 엔진의 피드와 상태를 함께 다시 읽는다. 실패해도 PC 앱 확인은 그대로 간다 */
+  const backupRefresh = () => (typeof dev.backupRefresh === 'function' ? Promise.resolve().then(() => dev.backupRefresh()).catch(() => null) : Promise.resolve(null));
+  /* 백업 피드를 다시 읽는 동안에는 PC 앱 단추를 묶지 않되, 기존 캐시 판으로 자동 백업 업데이트가 시작되지 않게 백업 단추만 잠근다(r2 GA1 · r3 GA2 · r4 GA1 · GA2).
+     임의 해제 타이머 없이 요청 완료(또는 본체 30초 전체 기한)로만 푼다 */
+  function startBackupRefresh(my) {
+    if (typeof dev.backupRefresh !== 'function') return Promise.resolve(null);
+    if (typeof dev.backupRefreshing === 'function') {
+      return backupRefresh().finally(() => { if (my === gen) changed(); });
+    }
+    const rSeq = ++localBackupRefreshSeq;
+    localBackupRefreshing = true;
+    changed();
+    return backupRefresh().finally(() => {
+      if (my === gen && rSeq === localBackupRefreshSeq) {
+        localBackupRefreshing = false;
+        changed();
+      }
+    });
+  }
   async function updateRun(act) {
     const u = dev.updates, s = sets, cur = s.update, platform = envNow()?.platform || '';
+    // PC 앱 업데이터가 없거나 받을 수 없는 판이어도 「지금 확인」은 자동 백업의 새 판을 다시 본다(2026-12-06)
+    if (act === 'update-check' && typeof dev.backupRefresh === 'function' && (!u || !cur || cur.state === 'disabled')) {
+      if (st.busy) { refuseBusy('update'); return; }
+      const my = gen;
+      st.busy = 'update:update-check';
+      changed();
+      try { await startBackupRefresh(my); } finally { if (my === gen) { st.busy = null; changed(); } }
+      return;
+    }
     if (u && cur && st.busy) { refuseBusy('update'); return; }
     if (!u || !cur || st.busy || ['disabled', 'checking', 'downloading', 'opening'].includes(cur.state) || (cur.state === 'ready' && updateAuto(cur, platform))) return;
     if ((act === 'update-download' && cur.state !== 'available') || (act === 'update-install' && cur.state !== 'ready')) return;
@@ -581,6 +613,8 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
         if (!go || my !== gen || s !== sets || s.update?.state !== 'ready' || s.rev !== start) return;
       }
       start = s.rev;
+      // 백업 피드 새로고침은 따로 돌린다. 피드 응답이 늦어져도 PC 앱 확인과 「받기」 단추 잠금은 바로 풀리고, 백업 업데이트 단추만 응답까지 잠긴다(r1 GA4 · r2 GA1 · r3 GA2)
+      if (act === 'update-check') void startBackupRefresh(my);
       const result = await u[method]();
       if (my !== gen || s !== sets || s.rev !== start) return;
       if (!takeUpdate(result, s) && result?.ok === false) takeUpdate({ ...s.update, state: 'error', code: result.code || result.error?.code }, s);
@@ -885,6 +919,24 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
       case 'prefs-perm': if (['readonly', 'confirm', 'auto_scoped'].includes(arg)) await prefsAct(key, act, { name: 'update', args: [{ permissionMode: arg }] }, '실행 권한을 바꿨습니다. 다음 일부터 적용합니다.'); return true;
       case 'prefs-tours-reset': await prefsAct(key, act, { name: 'resetTutorials', args: [] }, '기능을 처음 열 때 안내가 다시 섭니다. 첫 화면에 처음 안내 카드도 다시 섭니다.'); return true;
       case 'update-check': case 'update-download': case 'update-install': await updateRun(act); return true;
+      // 자동 백업 엔진의 새 판(설정 → 업데이트, 2026-12-06). 본체가 계정을 다시 확인하고 Windows 확인 창을 띄운다
+      case 'backup-engine-update': {
+        if (typeof dev.backupUpdate !== 'function') return true;
+        if (st.busy || isBackupRefreshing()) { refuseBusy('update'); return true; }
+        const my = gen, s = sets;
+        st.busy = 'update:backup-engine-update';
+        changed();
+        try {
+          let result;
+          try { result = await dev.backupUpdate(); } catch { result = { ok: false }; }
+          if (my !== gen || s !== sets) return true;
+          if (result?.ok === false) note('update', result.notice || '자동 백업 업데이트를 시작하지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+          else if (result?.ok === true) note('update', '');
+        } finally {
+          if (my === gen) { st.busy = null; changed(); }
+        }
+        return true;
+      }
       case 'pref': {
         const p = sets.desktop?.preferences;
         // 트레이로 시작은 자동 시작이 켜져 있을 때만 바꾼다
@@ -1141,7 +1193,8 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
 
   /* 방을 열 때: 구독 줄에서 왔으면 그 구독의 첫 계정 줄, 손볼 계정이 있으면 그 계정 줄, 계정이 없으면 계정 더하기를 연 채 연다(설계 9.3) */
   /* back: 다른 방(이 PC에 맞춘 것)에서 돌아왔으면 그 방을 연 단추 { key, act }에 초점을 둔다 */
-  function open(name, { svc = null, back = null } = {}) {
+  /* row: 설정 방을 열며 펼쳐 둘 줄(콕핏 「최신 유지」가 업데이트 줄을 펼친 채 연다, 2026-12-06) */
+  function open(name, { svc = null, back = null, row = null } = {}) {
     close();
     current = name;
     if (back && typeof back.key === 'string' && typeof back.act === 'string') focusReq = ask({ key: back.key, act: back.act });
@@ -1152,7 +1205,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     // 내 계정은 열 때마다 읽는다. 앞에 읽은 자료가 있으면 그것을 보이며 조용히 읽는다
     if (name === 'account') void accLoad({ quiet: !!acc.data });
     // 설정은 열 때 읽고, 열린 동안 바뀜 알림을 듣는다(설계 6.4)
-    if (name === 'settings') { setStart(); void pcRead(); }
+    if (name === 'settings') { setStart(); void pcRead(); if (row === 'update') sets.openRow = 'update'; }
     if (name === 'pc') { pcs.changedShown = null; void pcRead({ opened: true }); }
   }
   function close() {
@@ -1176,6 +1229,8 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     Object.assign(st, { add: { svc: '' }, relogin: null, kinds: {}, busy: null, tokAll: false, tokLegacyAll: false, restChoice: '' });
     st.tipDone.clear();
     setStop();
+    localBackupRefreshing = false;
+    localBackupRefreshSeq += 1;
     st.installing.clear();
     lastLogin = undefined; loginEmail = undefined;
     tokReset();
@@ -1292,7 +1347,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
     reloadAccount() { if (current === 'account') void accLoad({ quiet: true }); },
     /* ctx: { checking, name(로그인 정보의 이름), accountKey, member(회원으로 보이는가) } */
     /* features: 「이 PC에 맞춘 것」 판이 말해도 되는 기능(원클릭 · 사무실이 이 계정에 보이는가, 사무실에서 직접 정한 수) — Fable 최종 P1 · P2-3 */
-    scene({ aside = null, checking = false, name = '', accountKey = '', member = false, features = null } = {}) {
+    scene({ aside = null, checking = false, name = '', accountKey = '', member = false, features = null, backup = null } = {}) {
       const req = { focus: focusReq, opening: openReq, closing: closeReq };
       if (aside === 'manage') return { manage: { ...manageRoom(snapshot(), view(), now(), { checking, sentence }), ...req } };
       if (aside === 'account') return { account: { ...accountRoom(acc, view(), now(), { name, accountKey }), ...req } };
@@ -1307,7 +1362,9 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, tour = nu
         // 본체가 테마를 아직 저장하지 않았으면(solio-theme.json 없음, GPT 검수 GC4) 화면에 칠해 둔 고른 값을 설정 줄에 보여 준다
         const deskShown = sets.desktop?.preferences && sets.desktop.preferences.theme === undefined ? { ...sets.desktop, preferences: { ...sets.desktop.preferences, theme: currentTheme() } } : sets.desktop;
         const room = settingsRoom({ update: sets.update, loading: typeof dev.updates?.status === 'function', desktop: deskShown, drafts: sets.drafts, care: sets.care, chatgpt: sets.chatgpt,
-          ...(member && typeof dev.solioPrefs?.snapshot === 'function' ? { solioPrefs: sets.prefs || { loading: true } } : {}), notices: noticesNow(), env: envNow(), member: !!member, tipsOff, pc: dev.pcProfile ? pcs.snap : undefined, pcFeatures: features || {} }, view(), now());
+          ...(member && typeof dev.solioPrefs?.snapshot === 'function' ? { solioPrefs: sets.prefs || { loading: true } } : {}), notices: noticesNow(), env: envNow(), member: !!member, tipsOff, pc: dev.pcProfile ? pcs.snap : undefined, pcFeatures: features || {}, backup }, { ...view(), backupRefreshing: isBackupRefreshing() }, now());
+        // 펼쳐 둘 줄은 그 줄이 선 뒤에 한 번만 부탁한다(업데이트 판을 읽기 전에는 업데이트 줄이 없다)
+        if (sets.openRow && room.rows.some(r => r.key === sets.openRow)) { openReq = ask({ key: sets.openRow }); sets.openRow = null; return { settings: { ...room, ...req, opening: openReq } }; }
         return { settings: { ...room, ...req } };
       }
       if (aside === 'pc') return { pc: { ...pcRoom(pcs.snap, { ...view(), changedShown: pcs.changedShown, features: features || {} }, now()), ...req } };

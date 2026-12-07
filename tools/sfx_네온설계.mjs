@@ -4,7 +4,8 @@
 //
 //   node tools/sfx_네온설계.mjs 프롬프트 --영상 최종.mp4 [--컷표 관문_컷표.json] [--밖 sfx_지시문.txt]
 //   node tools/sfx_네온설계.mjs 검증 --큐 sfx_큐.json [--영상 최종.mp4]
-//   node tools/sfx_네온설계.mjs 믹스스크립트 --큐 sfx_큐.json --매칭 매칭결과.json --영상 최종.mp4 --밖 최종_sfx.mp4 [--실행]
+//   node tools/sfx_네온설계.mjs 믹스스크립트 --큐 sfx_큐.json --매칭 매칭결과.json --영상 최종.mp4 --밖 최종_sfx.mp4 [--덕킹] [--me스템 ME.wav] [--실행]
+//   node tools/sfx_네온설계.mjs 판본맞추기 --큐 sfx_큐.json --샷표 판본샷표.json --밖 판본_sfx_큐.json
 //
 // 흐름: 프롬프트 → (Gemini Neon이 큐 시트 JSON 작성) → 검증 → sfx_오픈버스.mjs 일괄 → 믹스스크립트 → earshot timeline으로 전후 비교
 
@@ -14,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const 층들 = ['사건', '바탕', '연출'];
+export const 기본사전경로 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', '마케팅', '제작양식', '소리사전_장부.json');
 export const 이득범위 = { 최소: -40, 최대: 6 };
 const 필수키 = ['id', 'atSec', 'durSec', 'layer', 'sceneEvent', 'query', 'earshotDesc', 'gainDb', 'fadeInSec', 'fadeOutSec'];
 
@@ -74,9 +76,112 @@ export function 컷표요약(컷표, 최대줄 = 60) {
   return 줄.filter((x) => x.이름 || x.설명).sort((a, b) => (a.시각 ?? 1e9) - (b.시각 ?? 1e9)).slice(0, 최대줄);
 }
 
+// ─────────────────────────────── 오마주 소리 악보 · 소리 사전 요약
+
+const 둘째자리 = (x) => Math.round(Number(x) * 100) / 100;
+
+/** 시각 하나를 읽는다(숫자 · "1.2" · { 시각 | at | t | 시작 | start }). */
+function 시각값(x) {
+  if (x == null) return null;
+  if (typeof x === 'number' || typeof x === 'string') { const n = Number(x); return Number.isFinite(n) ? n : null; }
+  if (typeof x === 'object') return 시각값(x.시각 ?? x.at ?? x.atSec ?? x.t ?? x.시작 ?? x.시작초 ?? x.start ?? null);
+  return null;
+}
+
+/** 미디어 지문(tools/미디어지문.js, 스키마 v1)인가 — 파일 · 음향 · 시각(객체) · 효과음 칸으로 본다. */
+function 지문v1인가(x) {
+  return Boolean(x && typeof x === 'object' && ((x.음향 && typeof x.음향 === 'object') || (x.시각 && typeof x.시각 === 'object' && !Array.isArray(x.시각)) || (x.파일 && typeof x.파일 === 'object')));
+}
+
+/** 미디어 지문 v1을 소리악보 꼴로 옮긴다(길이 · 무음 · 컷 · 박자 · 소리 사건 · 첫 3초 소리). */
+function 지문v1소리악보(fp) {
+  const 효 = fp.효과음 && typeof fp.효과음 === 'object' ? fp.효과음 : {};
+  const 악보 = {};
+  if (효.분당밀도 != null) 악보.분당밀도 = 효.분당밀도;
+  if (fp.파일?.길이초 != null) 악보.길이 = fp.파일.길이초;
+  if (Array.isArray(fp.음향?.무음구간)) 악보.무음구간 = fp.음향.무음구간;
+  if (Array.isArray(fp.시각?.컷)) 악보.컷 = fp.시각.컷;
+  if (Array.isArray(fp.시각?.박자)) 악보.박자 = fp.시각.박자;
+  if (Array.isArray(효.사건)) 악보.사건 = 효.사건.map((e) => (e && typeof e === 'object' ? e.시작초 ?? e.시각 ?? e.시작 : e));
+  if (typeof 효.첫3초소리사건있음 === 'boolean') 악보.첫3초소리사건있음 = 효.첫3초소리사건있음;
+  return 악보;
+}
+
+/** 게시/미디어지문.json 캐시({ 판, 항목: { <sha256>: { 시각, 지문 } } })면 가장 최근 항목의 지문을 꺼낸다. */
+function 캐시지문꺼내기(입력) {
+  if (!입력 || typeof 입력 !== 'object' || !입력.항목 || typeof 입력.항목 !== 'object' || Array.isArray(입력.항목)) return 입력;
+  const 줄들 = Object.values(입력.항목).filter((r) => r && typeof r === 'object' && r.지문 && typeof r.지문 === 'object');
+  if (!줄들.length) return null;
+  줄들.sort((a, b) => String(b.시각 || '').localeCompare(String(a.시각 || '')));
+  return 줄들[0].지문;
+}
+
+/** 구간 하나를 [시작, 끝]으로 읽는다([a, b] · { 시작, 끝 } · { start, end } · { at, dur }). */
+function 구간값(x) {
+  if (Array.isArray(x) && x.length >= 2) { const a = Number(x[0]); const b = Number(x[1]); return Number.isFinite(a) && Number.isFinite(b) ? [a, b] : null; }
+  if (x && typeof x === 'object') {
+    const a = Number(x.시작 ?? x.start ?? x.from ?? x.at ?? x.atSec);
+    let b = Number(x.끝 ?? x.end ?? x.to);
+    if (!Number.isFinite(b)) { const d = Number(x.길이 ?? x.dur ?? x.durSec); if (Number.isFinite(a) && Number.isFinite(d)) b = a + d; }
+    return Number.isFinite(a) && Number.isFinite(b) ? [a, b] : null;
+  }
+  return null;
+}
+
+/**
+ * 오마주.json(「소리악보」 칸)이나 미디어지문.json, 또는 소리악보 객체 자체를 받아 지시문에 넣을 줄을 만든다.
+ * 박자 문법(소리가 들어가는 자리 · 밀도 · 쉼)만 옮기고, 원본 음원이나 목소리를 가리키는 내용은 넣지 않는다.
+ */
+export function 소리악보요약(입력, 최대줄 = 24) {
+  if (!입력 || typeof 입력 !== 'object') return [];
+  입력 = 캐시지문꺼내기(입력);
+  if (!입력 || typeof 입력 !== 'object') return [];
+  let s = 입력.소리악보 && typeof 입력.소리악보 === 'object' ? 입력.소리악보 : 입력;
+  if (지문v1인가(s)) s = 지문v1소리악보(s);
+  const 줄 = [];
+  const 밀도 = Number(s.분당밀도 ?? s.효과음?.분당밀도 ?? s.밀도);
+  if (Number.isFinite(밀도)) 줄.push(`원본 효과음 밀도: 분당 약 ${둘째자리(밀도)}개`);
+  const 길이 = Number(s.길이 ?? s.durationSec ?? 입력.길이 ?? 입력.durationSec);
+  if (Number.isFinite(길이) && 길이 > 0) 줄.push(`원본 길이: ${둘째자리(길이)}초`);
+  const 무음 = (s.무음구간 ?? s.무음 ?? s.silences ?? s.쉼 ?? []);
+  const 무음줄 = (Array.isArray(무음) ? 무음 : []).map(구간값).filter(Boolean).slice(0, 8);
+  if (무음줄.length) 줄.push(`무음 · 쉼 구간: ${무음줄.map(([a, b]) => `${둘째자리(a)}~${둘째자리(b)}초`).join(', ')}`);
+  const 첫 = s.첫3초 ?? s.첫3초소리 ?? s.first3s ?? s.훅소리;
+  if (typeof 첫 === 'string' && 첫.trim()) 줄.push(`첫 3초 소리 문법: ${첫.trim().slice(0, 160)}`);
+  else if (Array.isArray(첫) && 첫.length) {
+    줄.push(`첫 3초 소리 자리: ${첫.slice(0, 8).map((x) => {
+      const t = 시각값(x);
+      const 설명 = typeof x === 'object' && x ? String(x.갈래 ?? x.종류 ?? x.설명 ?? x.label ?? '').slice(0, 40) : '';
+      return t != null ? `${둘째자리(t)}초${설명 ? ` ${설명}` : ''}` : String(설명 || x).slice(0, 40);
+    }).join(', ')}`);
+  }
+  if (typeof s.첫3초소리사건있음 === 'boolean') 줄.push(`첫 3초 소리 사건: ${s.첫3초소리사건있음 ? '있음' : '없음'}`);
+  const 입력컷 = Array.isArray(입력.컷) ? 입력.컷 : null;
+  const 입력박자 = Array.isArray(입력.박자) ? 입력.박자 : null;
+  for (const [이름, 값] of [['컷', s.컷 ?? 입력컷], ['박자', s.박자 ?? 입력박자], ['소리 사건', s.사건 ?? s.효과음?.사건 ?? s.효과음?.시각]]) {
+    const 시각들 = (Array.isArray(값) ? 값 : []).map(시각값).filter((x) => x != null).slice(0, 24);
+    if (시각들.length) 줄.push(`원본 ${이름} 시각(${시각들.length}개): ${시각들.map((t) => `${둘째자리(t)}`).join(', ')}초`);
+  }
+  const 다룬키 = new Set(['분당밀도', '효과음', '밀도', '길이', 'durationSec', '무음구간', '무음', 'silences', '쉼', '첫3초', '첫3초소리', 'first3s', '훅소리', '컷', '박자', '사건', '첫3초소리사건있음']);
+  for (const [k, v] of Object.entries(s)) {
+    if (다룬키.has(k) || 줄.length >= 최대줄) continue;
+    if ((typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.trim() && v.length <= 120 && !/https?:|[\\/]/.test(v))) 줄.push(`${k}: ${typeof v === 'number' ? 둘째자리(v) : v.trim()}`);
+  }
+  return 줄.slice(0, 최대줄);
+}
+
+/** 소리사전_장부.json이나 갈래 배열에서 지시문에 넣을 갈래 줄을 만든다. */
+export function 사전갈래요약(입력) {
+  const 갈래들 = Array.isArray(입력) ? 입력 : Array.isArray(입력?.갈래목록) ? 입력.갈래목록 : [];
+  return 갈래들.filter((g) => g && g.id).map((g) => ({
+    id: String(g.id), 이름: String(g.이름 ?? ''), 설명: String(g.설명 ?? ''), layer: String(g.layer ?? ''),
+    defaultQuery: String(g.defaultQuery ?? ''), 추천게인dB: g.추천게인dB ?? null, 항목수: Array.isArray(g.항목) ? g.항목.length : Number(g.항목수) || 0,
+  }));
+}
+
 // ─────────────────────────────── 지시문
 
-export function 지시문만들기({ 영상이름, 정보, 컷줄 = [], 편이름 = '' }) {
+export function 지시문만들기({ 영상이름, 정보, 컷줄 = [], 편이름 = '', 소리악보 = null, 사전갈래 = null }) {
   const L = 정보?.durationSec;
   const 메타 = [
     `파일: ${영상이름}`,
@@ -96,6 +201,24 @@ export function 지시문만들기({ 영상이름, 정보, 컷줄 = [], 편이�
       { id: 'b01', atSec: 0, durSec: Math.min(8, L || 8), layer: '바탕', sceneEvent: '조용한 사무실 공기', descKo: '멀리 냉난방기와 낮은 실내 웅성임', descEn: 'quiet office room tone', query: 'office room tone', earshotDesc: 'soft quiet indoor room tone with distant air conditioning hum', gainDb: -30, fadeInSec: 0.5, fadeOutSec: 0.8 },
     ],
   };
+  const 악보줄 = 소리악보요약(소리악보);
+  const 악보절 = 악보줄.length
+    ? `
+## 참고 원본 소리 악보(박자 문법만 참고, 원본 음원 복사 금지)
+${악보줄.map((x) => `- ${x}`).join('\n')}
+
+이 악보는 원본 영상에서 소리가 「어디에, 얼마나 자주, 어디서 쉬는지」만 적은 것이다. 원본의 음원 · 멜로디 · 목소리 · 특정 효과음을 찾거나 흉내 내지 말고, 밀도와 쉼의 리듬만 우리 영상의 컷 경계에 맞춰 옮긴다. 원본 시각을 그대로 베끼지 말고 우리 화면의 사건 시각을 기준으로 잡는다.
+`
+    : '';
+  const 갈래줄 = 사전갈래요약(사전갈래);
+  const 사전절 = 갈래줄.length
+    ? `
+## SYNK 검증 CC0 소리 사전 우선 갈래
+${갈래줄.map((g) => `- ${g.id}${g.이름 ? `(${g.이름})` : ''}${g.설명 ? `: ${g.설명}` : ''} — 층 ${g.layer || '자유'}, 기본 query "${g.defaultQuery}"${g.추천게인dB != null ? `, 추천 gainDb ${g.추천게인dB}` : ''}${g.항목수 ? `, 검증 항목 ${g.항목수}개` : ''}`).join('\n')}
+
+사건이 위 갈래 중 하나에 들어가면 그 event에 "category": "<갈래 id>"를 적고 query는 그 갈래의 기본 query를 그대로 쓴다. 이 갈래의 소리는 SYNK가 CC0로 검증해 둔 것이라 먼저 고른다. 어느 갈래에도 맞지 않는 사건만 category 없이 새 query를 짓는다.
+`
+    : '';
   return `너는 SYNK 영상의 효과음(SFX) 디자이너다. 첨부한 영상을 처음부터 끝까지 프레임 단위로 보고, 화면에서 일어나는 시각 사건에 맞는 SFX 큐 시트를 만든다.
 ${편이름 ? `\n편: ${편이름}\n` : ''}
 ## 영상 정보
@@ -103,7 +226,7 @@ ${메타.join('\n')}
 
 ## 컷 시각표
 ${컷}
-
+${악보절}${사전절}
 ## SYNK 효과음 규칙
 1. 시각은 0.1초 단위로 적는다(소수 첫째 자리). 사건 효과음의 어택은 해당 프레임에서 ±0.05초 안에 들어오게 atSec을 잡는다.
 2. 층(layer)은 셋 중 하나만 쓴다.
@@ -122,7 +245,7 @@ ${컷}
 
 ## 답 형식
 설명 없이 아래 꼴의 JSON 하나만 낸다. events는 atSec 순서로 정렬하고, id는 겹치지 않게 짓는다(사건 e01…, 바탕 b01…, 연출 f01…).
-필수 키: ${필수키.join(', ')} (descKo · descEn은 사람이 읽는 한/영 묘사로 함께 적는다)
+필수 키: ${필수키.join(', ')} (descKo · descEn은 사람이 읽는 한/영 묘사로 함께 적는다)${갈래줄.length ? '\n선택 키: category(소리 사전 갈래 id), shotId · shotRelSec(그 샷 시작 뒤 몇 초) — 나라 판본에서 샷 길이가 바뀌어도 효과음이 따라 옮겨진다' : ''}
 
 \`\`\`json
 ${JSON.stringify(예시, null, 2)}
@@ -206,9 +329,8 @@ export function 매칭맵(매칭, 매칭파일 = '') {
  * - 모든 갈래는 apad=whole_dur=L,atrim=0:L 로 길이를 못 박는다(끝없는 apad 멈춤 함정)
  * - amix=normalize=0:dropout_transition=0 로 음량이 갈래 수에 따라 줄지 않게 한다
  */
-export function 믹스계획({ 큐, 파일맵, 영상, 밖, 영상길이, 원음있음 = true, 파일길이 = {}, sfx파일 }) {
-  const L = Number(영상길이);
-  if (!(L > 0)) throw new Error('영상 길이를 알아야 믹스를 짤 수 있습니다.');
+/** 영상 길이 안의 큐 중 파일이 매칭된 것과 빠진 것. */
+function 쓸효과음(큐, 파일맵, L) {
   const events = (Array.isArray(큐) ? 큐 : 큐?.events ?? []).filter((e) => e && 수(e.atSec) && e.atSec >= 0 && e.atSec < L);
   const 쓴것 = [];
   const 빠진것 = [];
@@ -217,11 +339,15 @@ export function 믹스계획({ 큐, 파일맵, 영상, 밖, 영상길이, 원음
     if (f) 쓴것.push({ e, f }); else 빠진것.push(String(e.id));
   }
   if (!쓴것.length) throw new Error('매칭된 효과음 파일이 하나도 없습니다.');
+  return { 쓴것, 빠진것 };
+}
 
+/** 효과음 갈래마다 자르기 · 페이드 · 음량 · 늦춤 · 길이 고정을 건다. 입력 번호는 시작번호부터. 끝 라벨은 [d0]… */
+function 효과음갈래그래프(쓴것, L, 시작번호, 파일길이 = {}) {
   const 그래프 = [];
   const 라벨 = [];
   쓴것.forEach(({ e, f }, i) => {
-    const 입력 = i + 1;
+    const 입력 = i + 시작번호;
     const 남은 = L - e.atSec;
     let d = Math.min(수(e.durSec) && e.durSec > 0 ? e.durSec : 남은, 남은);
     const 실길이 = 파일길이[f] ?? 파일길이[e.id];
@@ -247,8 +373,36 @@ export function 믹스계획({ 큐, 파일맵, 영상, 밖, 영상길이, 원음
     }
     라벨.push(`[d${i}]`);
   });
+  return { 그래프, 라벨 };
+}
+
+/** 덕킹 깊이(dB)를 sidechaincompress의 mix 값으로 바꾼다. 압축이 끝까지 걸려도 -dB 아래로는 내려가지 않는다. */
+export function 덕킹mix(dB) {
+  const d = Math.max(1, Math.min(24, Number(dB) || 7));
+  return Math.round((1 - 10 ** (-d / 20)) * 10000) / 10000;
+}
+
+/** 원래 소리(말)를 열쇠로 효과음 버스만 눌러 주는 sidechaincompress 필터 한 줄. */
+export function 덕킹필터(dB = 7) {
+  return `sidechaincompress=threshold=0.02:ratio=20:attack=15:release=300:knee=2:makeup=1:mix=${덕킹mix(dB)}`;
+}
+
+/**
+ * - 덕킹: 원래 소리가 있을 때 말이 나오는 동안 효과음 버스만 덕킹dB(기본 7)만큼 부드럽게 낮춘다.
+ *   sfx_only.wav는 덕킹 전 소리 그대로 남긴다(음악층 6dB 관문과 겹치지 않게 효과음만 눌림).
+ */
+export function 믹스계획({ 큐, 파일맵, 영상, 밖, 영상길이, 원음있음 = true, 파일길이 = {}, sfx파일, 덕킹 = false, 덕킹dB = 7 }) {
+  const L = Number(영상길이);
+  if (!(L > 0)) throw new Error('영상 길이를 알아야 믹스를 짤 수 있습니다.');
+  const { 쓴것, 빠진것 } = 쓸효과음(큐, 파일맵, L);
+  const { 그래프, 라벨 } = 효과음갈래그래프(쓴것, L, 1, 파일길이);
   그래프.push(`${라벨.join('')}amix=inputs=${라벨.length}:normalize=0:dropout_transition=0,apad=whole_dur=${초(L)},atrim=0:${초(L)},asplit=2[sfxw][sfxm]`);
-  if (원음있음) {
+  const 덕킹함 = !!덕킹 && 원음있음;
+  if (덕킹함) {
+    그래프.push(`[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${초(L)},atrim=0:${초(L)},asplit=2[va][vsc]`);
+    그래프.push(`[sfxm][vsc]${덕킹필터(덕킹dB)},atrim=0:${초(L)}[sfxd]`);
+    그래프.push(`[va][sfxd]amix=inputs=2:normalize=0:dropout_transition=0,atrim=0:${초(L)},alimiter=limit=0.97[mix]`);
+  } else if (원음있음) {
     그래프.push(`[0:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad=whole_dur=${초(L)},atrim=0:${초(L)}[va]`);
     그래프.push(`[va][sfxm]amix=inputs=2:normalize=0:dropout_transition=0,atrim=0:${초(L)},alimiter=limit=0.97[mix]`);
   } else {
@@ -267,10 +421,146 @@ export function 믹스계획({ 큐, 파일맵, 영상, 밖, 영상길이, 원음
     빠진것,
     filterGraph,
     sfxOnly,
+    덕킹: 덕킹함 ? { dB: Math.max(1, Math.min(24, Number(덕킹dB) || 7)), mix: 덕킹mix(덕킹dB) } : null,
     // 그래프를 인자로 바로 넣는 꼴(보여주기용)과 파일로 넣는 꼴(실행용, Windows 명령줄 길이 한도 회피)
     args: ['-nostdin', '-hide_banner', '-y', ...입력args, '-filter_complex', filterGraph.replace(/\n/g, ''), ...출력args],
     args파일용: (그래프파일) => ['-nostdin', '-hide_banner', '-y', ...입력args, '-/filter_complex', 그래프파일, ...출력args],
   };
+}
+
+/**
+ * M&E 스템 — 성우 목소리 없이 효과음(+선택 BGM)만 48kHz 스테레오 WAV로 뽑는 ffmpeg 인자.
+ * 영상은 입력에 넣지 않는다(원래 소리의 말이 새어 들어가지 않게). 나라 판본은 이 스템 위에 그 나라 말만 얹는다.
+ */
+export function me스템인자만들기({ 큐, 파일맵, 영상길이, 파일길이 = {}, me스템경로, bgm, bgmGainDb = 0 }) {
+  const L = Number(영상길이);
+  if (!(L > 0)) throw new Error('영상 길이를 알아야 M&E 스템을 짤 수 있습니다.');
+  if (!me스템경로) throw new Error('M&E 스템 파일 경로가 필요합니다.');
+  const { 쓴것, 빠진것 } = 쓸효과음(큐, 파일맵, L);
+  const { 그래프, 라벨 } = 효과음갈래그래프(쓴것, L, 0, 파일길이);
+  const 버스 = `${라벨.join('')}amix=inputs=${라벨.length}:normalize=0:dropout_transition=0,apad=whole_dur=${초(L)},atrim=0:${초(L)}`;
+  if (bgm) {
+    const g = Math.max(이득범위.최소, Math.min(이득범위.최대, Number(bgmGainDb) || 0));
+    그래프.push(`${버스}[sfxbus]`);
+    그래프.push(`[${쓴것.length}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=${g}dB,apad=whole_dur=${초(L)},atrim=0:${초(L)},asetpts=PTS-STARTPTS[bgm]`);
+    그래프.push(`[sfxbus][bgm]amix=inputs=2:normalize=0:dropout_transition=0,atrim=0:${초(L)},alimiter=limit=0.97[me]`);
+  } else {
+    그래프.push(`${버스},alimiter=limit=0.97[me]`);
+  }
+  const filterGraph = 그래프.join(';\n');
+  const 입력args = [...쓴것.flatMap(({ f }) => ['-i', f]), ...(bgm ? ['-i', bgm] : [])];
+  const 출력args = ['-map', '[me]', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', '-t', 초(L), me스템경로];
+  return {
+    영상길이: L,
+    쓴것: 쓴것.map(({ e, f }) => ({ id: e.id, atSec: e.atSec, layer: e.layer, 파일: f })),
+    빠진것,
+    bgm: bgm || null,
+    filterGraph,
+    밖: me스템경로,
+    args: ['-nostdin', '-hide_banner', '-y', ...입력args, '-filter_complex', filterGraph.replace(/\n/g, ''), ...출력args],
+    args파일용: (그래프파일) => ['-nostdin', '-hide_banner', '-y', ...입력args, '-/filter_complex', 그래프파일, ...출력args],
+  };
+}
+
+// ─────────────────────────────── 나라 판본 샷 상대 큐
+
+/** 샷표를 [{ shotId, startSec, durSec }]로 맞춘다. 배열 · { shots } · { 샷 } 꼴과 끝(endSec) 표기를 받는다. */
+export function 샷목록읽기(입력) {
+  const 줄 = Array.isArray(입력) ? 입력 : 입력?.shots ?? 입력?.샷 ?? 입력?.샷목록 ?? [];
+  return 줄.map((s) => {
+    const shotId = s?.shotId ?? s?.id ?? s?.샷;
+    const startSec = Number(s?.startSec ?? s?.시작 ?? s?.start);
+    let durSec = Number(s?.durSec ?? s?.길이 ?? s?.dur);
+    if (!Number.isFinite(durSec)) durSec = Number(s?.endSec ?? s?.끝 ?? s?.end) - startSec;
+    return { shotId: shotId == null ? null : String(shotId), startSec, durSec };
+  }).filter((s) => s.shotId && Number.isFinite(s.startSec) && s.startSec >= 0 && Number.isFinite(s.durSec) && s.durSec > 0)
+    .sort((a, b) => a.startSec - b.startSec);
+}
+
+const 셋째자리 = (x) => Math.round(x * 1000) / 1000;
+// 셋째 자리 내림 — 부동소수 오차(0.3 → 0.29999…)로 한 칸 덜 내려가지 않게 아주 작은 여유를 더한다
+const 셋째자리내림 = (x) => Math.floor(x * 1000 + 1e-6) / 1000;
+
+/**
+ * 원본 큐의 효과음을 나라 판본의 샷 길이에 맞춰 다시 놓는다.
+ * - event.shotId + shotRelRatio(0~1, 샷 안 상대 위치)가 있으면 그 비율로, shotRelSec이 있으면 샷 시작 뒤 그 초로 놓는다.
+ * - shotId가 없어도 원본 샷표(옵션 원본샷목록 또는 원본큐.shots)가 있으면 atSec이 든 샷을 찾아 상대 초로 옮긴다.
+ * - 새 atSec은 샷 안에 들고, durSec은 샷 끝과 영상 끝을 넘지 않게 줄인다(바탕 층은 영상 끝까지만 본다).
+ * - 판본에 없는 샷의 효과음은 빼고 판본맞춤.빠진것에 남긴다. 샷 정보가 전혀 없는 효과음은 그대로 둔다.
+ */
+export function 판본큐맞추기(원본큐, 판본샷목록, { 영상길이, 원본샷목록 } = {}) {
+  const 새샷 = 샷목록읽기(판본샷목록);
+  if (!새샷.length) throw new Error('판본 샷표가 비었습니다([{ shotId, startSec, durSec }]).');
+  const 새맵 = new Map(새샷.map((s) => [s.shotId, s]));
+  const 옛샷 = 샷목록읽기(원본샷목록 ?? (Array.isArray(원본큐) ? [] : 원본큐?.shots ?? 원본큐?.샷 ?? []));
+  const 옛맵 = new Map(옛샷.map((s) => [s.shotId, s]));
+  const L = Number(영상길이) > 0 ? Number(영상길이) : Math.max(...새샷.map((s) => s.startSec + s.durSec));
+  const 여유 = 0.05; // 샷 끝에 딱 붙지 않게 남기는 최소 길이
+  const 보고 = { 옮김: [], 그대로: [], 빠진것: [] };
+  const events = [];
+  for (const e of Array.isArray(원본큐) ? 원본큐 : 원본큐?.events ?? []) {
+    if (!e || typeof e !== 'object') continue;
+    let shotId = e.shotId != null ? String(e.shotId) : null;
+    let relSec = 수(e.shotRelSec) ? e.shotRelSec : null;
+    const ratio = 수(e.shotRelRatio) ? Math.max(0, Math.min(1, e.shotRelRatio)) : null;
+    // 바탕 층은 영상 전체에 깔리는 소리다 — 샷 id가 없으면 첫 샷에 묶지 않고 자리를 그대로 두되 판본 영상 길이에만 맞춘다(12-07 교차 검수 P2).
+    // 샷 id가 붙어 있어도 그 샷이 판본에 없으면 바탕 소리를 버리지 않고 같은 방식으로 영상 길이 L 안에서만 맞춘다(12-07 R2 P2)
+    if (e.layer === '바탕' && (shotId == null || !새맵.has(shotId))) {
+      if (수(e.atSec) && e.atSec >= L) { 보고.빠진것.push({ id: String(e.id), shotId, 까닭: '판본 영상 길이 밖' }); continue; }
+      const 새것 = { ...e };
+      if (shotId != null) { delete 새것.shotId; delete 새것.shotRelSec; delete 새것.shotRelRatio; }
+      if (수(e.atSec)) {
+        const 남은 = 셋째자리내림(L - e.atSec);
+        if (!(남은 > 0)) { 보고.빠진것.push({ id: String(e.id), shotId, 까닭: '판본 영상 길이 밖' }); continue; }
+        if (!(수(e.durSec) && e.durSec > 0) || e.durSec > 남은) 새것.durSec = 남은;
+        const fi = Math.max(0, Number(e.fadeInSec) || 0);
+        const fo = Math.max(0, Number(e.fadeOutSec) || 0);
+        if (fi + fo > 새것.durSec + 1e-9) {
+          const 비 = 새것.durSec / (fi + fo);
+          if ('fadeInSec' in e) 새것.fadeInSec = 셋째자리(fi * 비);
+          if ('fadeOutSec' in e) 새것.fadeOutSec = 셋째자리(fo * 비);
+        }
+      }
+      events.push(새것);
+      보고.그대로.push(String(e.id));
+      continue;
+    }
+    if (shotId == null && 옛샷.length && 수(e.atSec)) {
+      const s = 옛샷.find((x) => e.atSec >= x.startSec - 1e-9 && e.atSec < x.startSec + x.durSec - 1e-9);
+      if (s) { shotId = s.shotId; relSec = 셋째자리(e.atSec - s.startSec); }
+    }
+    if (shotId == null) { events.push({ ...e }); 보고.그대로.push(String(e.id)); continue; }
+    const s = 새맵.get(shotId);
+    if (!s) { 보고.빠진것.push({ id: String(e.id), shotId, 까닭: '판본에 이 샷이 없음' }); continue; }
+    let rel;
+    if (ratio != null) rel = ratio * s.durSec;
+    else if (relSec != null) rel = Math.max(0, relSec);
+    else if (옛맵.has(shotId) && 수(e.atSec)) rel = Math.max(0, e.atSec - 옛맵.get(shotId).startSec);
+    else rel = 0;
+    rel = Math.min(rel, Math.max(0, s.durSec - 여유));
+    const atSec = 셋째자리(s.startSec + rel);
+    if (atSec >= L) { 보고.빠진것.push({ id: String(e.id), shotId, 까닭: '판본 영상 길이 밖' }); continue; }
+    const 끝한계 = e.layer === '바탕' ? L : Math.min(s.startSec + s.durSec, L);
+    // 샷 끝을 넘겨 다음 샷까지 늘이지 않는다 — 남은 자리가 없으면 뺀다(12-07 교차 검수 P2).
+    // 길이는 반올림이 아니라 내림한다 — 1/24초(0.041667) 샷이 0.042초로 올라가 샷 끝을 넘지 않게(12-07 R2 P2)
+    const 남은 = 끝한계 - atSec;
+    const durSec = 남은 > 0 ? 셋째자리내림(Math.min(수(e.durSec) && e.durSec > 0 ? e.durSec : 남은, 남은)) : 0;
+    if (!(durSec > 0)) { 보고.빠진것.push({ id: String(e.id), shotId, 까닭: '샷 끝에 남은 자리가 없음' }); continue; }
+    const 새것 = { ...e, atSec, durSec, shotId };
+    if (relSec != null && !수(e.shotRelSec) && ratio == null) 새것.shotRelSec = relSec;
+    const fi = Math.max(0, Number(e.fadeInSec) || 0);
+    const fo = Math.max(0, Number(e.fadeOutSec) || 0);
+    if (fi + fo > durSec + 1e-9) {
+      const 비 = durSec / (fi + fo);
+      if ('fadeInSec' in e) 새것.fadeInSec = 셋째자리(fi * 비);
+      if ('fadeOutSec' in e) 새것.fadeOutSec = 셋째자리(fo * 비);
+    }
+    events.push(새것);
+    보고.옮김.push({ id: String(e.id), shotId, 전: e.atSec ?? null, 후: atSec });
+  }
+  events.sort((a, b) => (수(a.atSec) ? a.atSec : 1e9) - (수(b.atSec) ? b.atSec : 1e9));
+  const 바탕 = Array.isArray(원본큐) ? {} : 원본큐 ?? {};
+  return { ...바탕, durationSec: 셋째자리(L), shots: 새샷, events, 판본맞춤: { 옮김: 보고.옮김.length, 그대로: 보고.그대로, 빠진것: 보고.빠진것, 자세히: 보고.옮김 } };
 }
 
 function 셸인용(a) {
@@ -299,9 +589,19 @@ function 인자읽기(argv) {
 const 도움말 = `Gemini Neon SFX 설계 다리 (큐 시트 지시문 · 검증 · ffmpeg 믹스)
 
 쓰는 법
-  node tools/sfx_네온설계.mjs 프롬프트 --영상 <파일.mp4> [--컷표 <컷표.json>] [--밖 <프롬프트.txt>]
+  node tools/sfx_네온설계.mjs 프롬프트 --영상 <파일.mp4> [--컷표 <컷표.json>] [--소리악보 <오마주.json|미디어지문.json>] [--사전 [<소리사전_장부.json>]] [--밖 <프롬프트.txt>]
   node tools/sfx_네온설계.mjs 검증 --큐 <큐시트.json> [--영상 <파일.mp4>] [--json]
-  node tools/sfx_네온설계.mjs 믹스스크립트 --큐 <큐시트.json> --매칭 <매칭결과.json> --영상 <입력.mp4> --밖 <출력.mp4> [--실행]
+  node tools/sfx_네온설계.mjs 믹스스크립트 --큐 <큐시트.json> --매칭 <매칭결과.json> --영상 <입력.mp4> --밖 <출력.mp4>
+        [--덕킹] [--덕킹dB 7] [--me스템 <M&E.wav>] [--bgm <음악.wav> --bgmdB -18] [--실행]
+  node tools/sfx_네온설계.mjs 판본맞추기 --큐 <원본큐.json> --샷표 <판본샷표.json> --밖 <판본큐.json> [--원본샷표 <원본샷표.json>] [--영상길이 초]
+
+옵션
+  --소리악보  오마주 원본의 소리 악보(무음 구간 · 분당 밀도 · 첫 3초 · 컷/박자)를 박자 문법으로만 지시문에 넣는다(원본 음원 복사 금지).
+  --사전      SYNK CC0 소리 사전 갈래를 지시문에 넣어 그 갈래부터 고르게 한다(값을 안 주면 docs/마케팅/제작양식/소리사전_장부.json).
+  --덕킹      원래 소리(말)가 나올 때 효과음 버스만 덕킹dB(기본 7, --덕킹dB만 줘도 켜짐)만큼 sidechaincompress로 낮춘다.
+  --me스템    성우 목소리 없이 효과음(+--bgm)만 담은 48kHz 스테레오 WAV를 따로 뽑는다(20개국 나라 판본의 M&E).
+  판본맞추기  큐의 shotId + shotRelSec/shotRelRatio로 나라 판본 샷 길이에 맞춰 atSec · durSec을 다시 놓는다.
+             판본샷표는 [{ shotId, startSec, durSec }] 꼴이다.
 
 흐름
   1. 프롬프트로 지시문을 만들고, 영상과 함께 Gemini Neon(Antigravity 직접 열람 또는 아르곤웹.js MP4 첨부)에 넘긴다.
@@ -312,6 +612,7 @@ const 도움말 = `Gemini Neon SFX 설계 다리 (큐 시트 지시문 · 검증
 
 큐 시트 항목
   { id, atSec, durSec, layer(사건|바탕|연출), sceneEvent, query, earshotDesc, gainDb(-40~+6), fadeInSec, fadeOutSec }
+  선택: category(소리 사전 갈래 id), shotId, shotRelSec 또는 shotRelRatio(0~1)
 
 종료 코드  0 정상 · 1 검증 오류 또는 실행 실패 · 2 인자 잘못
 `;
@@ -341,7 +642,10 @@ async function main(argv) {
       컷줄 = 컷표요약(컷표);
       편이름 = 컷표?.편?.이름 ?? '';
     }
-    const 글 = 지시문만들기({ 영상이름: path.basename(옵션.영상), 정보, 컷줄, 편이름 });
+    const 소리악보 = 옵션.소리악보 && 옵션.소리악보 !== true ? json읽기(옵션.소리악보, '소리악보') : null;
+    const 사전경로 = 옵션.사전 === true ? 기본사전경로 : 옵션.사전 || null;
+    const 사전갈래 = 사전경로 ? json읽기(사전경로, '사전') : null;
+    const 글 = 지시문만들기({ 영상이름: path.basename(옵션.영상), 정보, 컷줄, 편이름, 소리악보, 사전갈래 });
     if (옵션.밖 && 옵션.밖 !== true) {
       fs.mkdirSync(path.dirname(path.resolve(옵션.밖)), { recursive: true });
       fs.writeFileSync(옵션.밖, 글, 'utf8');
@@ -382,17 +686,58 @@ async function main(argv) {
     }
     for (const [id, f] of 파일맵) if (!fs.existsSync(f)) { console.warn(`  파일이 없어 뺍니다: ${id} → ${f}`); 파일맵.delete(id); }
     const 밖 = path.resolve(옵션.밖);
-    const 계획 = 믹스계획({ 큐, 파일맵, 영상: path.resolve(옵션.영상), 밖, 영상길이: L, 원음있음: 정보.hasAudio, 파일길이 });
+    const 덕킹 = (!!옵션.덕킹 && 옵션.덕킹 !== '끔') || 옵션.덕킹dB !== undefined;
+    const 덕킹dB = 옵션.덕킹dB !== undefined && 옵션.덕킹dB !== true ? Number(옵션.덕킹dB) : 7;
+    const 계획 = 믹스계획({ 큐, 파일맵, 영상: path.resolve(옵션.영상), 밖, 영상길이: L, 원음있음: 정보.hasAudio, 파일길이, 덕킹, 덕킹dB });
     if (계획.빠진것.length) console.warn(`매칭 파일이 없어 빠진 큐: ${계획.빠진것.join(', ')}`);
-    console.log(`효과음 ${계획.쓴것.length}개를 ${L}초 영상에 얹습니다${정보.hasAudio ? '(원래 소리와 섞음)' : '(원래 소리 없음)'}.\n`);
+    if (덕킹 && !계획.덕킹) console.warn('원래 소리가 없어 덕킹은 건너뜁니다.');
+    console.log(`효과음 ${계획.쓴것.length}개를 ${L}초 영상에 얹습니다${정보.hasAudio ? '(원래 소리와 섞음)' : '(원래 소리 없음)'}${계획.덕킹 ? `, 말이 나오면 효과음을 ${계획.덕킹.dB}dB 낮춤` : ''}.\n`);
     console.log(['ffmpeg', ...계획.args].map(셸인용).join(' '));
+    const me경로 = 옵션.me스템 && 옵션.me스템 !== true ? path.resolve(옵션.me스템) : null;
+    const me계획 = me경로 ? me스템인자만들기({ 큐, 파일맵, 영상길이: L, 파일길이, me스템경로: me경로, bgm: 옵션.bgm && 옵션.bgm !== true ? path.resolve(옵션.bgm) : null, bgmGainDb: Number(옵션.bgmdB) || 0 }) : null;
+    if (me계획) console.log(`\nM&E 스템(목소리 없음)\n${['ffmpeg', ...me계획.args].map(셸인용).join(' ')}`);
     if (!옵션.실행) { console.log('\n실제로 만들려면 --실행을 붙이세요.'); return 0; }
     fs.mkdirSync(path.dirname(밖), { recursive: true });
+    // 임시 필터 파일(.sfx_filter.txt · .me_filter.txt)은 성공 · 실패 어느 쪽이든 지운다(12-07 교차 검수 P2)
     const 그래프파일 = path.join(path.dirname(밖), `${path.parse(밖).name}.sfx_filter.txt`);
-    fs.writeFileSync(그래프파일, 계획.filterGraph, 'utf8');
-    const r = spawnSync('ffmpeg', 계획.args파일용(그래프파일), { stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
-    if (r.error || r.status !== 0) { console.error(`ffmpeg 실패(종료 ${r.status ?? r.error?.message})`); return 1; }
-    console.log(`\n만들었습니다\n  효과음만  ${계획.sfxOnly}\n  합본      ${밖}\n전후 비교: earshot timeline "${밖}" --json  /  earshot timeline "${path.resolve(옵션.영상)}" --json`);
+    try {
+      fs.writeFileSync(그래프파일, 계획.filterGraph, 'utf8');
+      const r = spawnSync('ffmpeg', 계획.args파일용(그래프파일), { stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
+      if (r.error || r.status !== 0) { console.error(`ffmpeg 실패(종료 ${r.status ?? r.error?.message})`); return 1; }
+    } finally { fs.rmSync(그래프파일, { force: true }); }
+    if (me계획) {
+      fs.mkdirSync(path.dirname(me경로), { recursive: true });
+      const me그래프 = path.join(path.dirname(me경로), `${path.parse(me경로).name}.me_filter.txt`);
+      try {
+        fs.writeFileSync(me그래프, me계획.filterGraph, 'utf8');
+        const r2 = spawnSync('ffmpeg', me계획.args파일용(me그래프), { stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
+        if (r2.error || r2.status !== 0) { console.error(`M&E 스템 ffmpeg 실패(종료 ${r2.status ?? r2.error?.message})`); return 1; }
+      } finally { fs.rmSync(me그래프, { force: true }); }
+    }
+    console.log(`\n만들었습니다\n  효과음만  ${계획.sfxOnly}\n  합본      ${밖}${me계획 ? `\n  M&E       ${me경로}` : ''}\n전후 비교: earshot timeline "${밖}" --json  /  earshot timeline "${path.resolve(옵션.영상)}" --json`);
+    return 0;
+  }
+
+  if (명령 === '판본맞추기') {
+    for (const k of ['큐', '샷표', '밖']) if (!옵션[k] || 옵션[k] === true) { console.error(`--${k}가 필요합니다.`); return 2; }
+    const 큐 = json읽기(옵션.큐, '큐');
+    const 샷표 = json읽기(옵션.샷표, '샷표');
+    const 원본샷목록 = 옵션.원본샷표 && 옵션.원본샷표 !== true ? json읽기(옵션.원본샷표, '원본샷표') : undefined;
+    const 영상길이 = Number(옵션.영상길이) > 0 ? Number(옵션.영상길이) : (Array.isArray(샷표) ? undefined : Number(샷표?.durationSec) || undefined);
+    const 새큐 = 판본큐맞추기(큐, 샷표, { 영상길이, 원본샷목록 });
+    const 검 = 큐검증(새큐, { 영상길이: 새큐.durationSec });
+    const m = 새큐.판본맞춤;
+    // 검증에 걸린 큐는 쓰지 않는다 — 앞서 통과한 --밖 파일을 망가진 큐로 덮지 않게(12-07 교차 검수 P1)
+    if (!검.통과) {
+      console.error(`판본 큐에 오류 ${검.오류.length}건이 있어 ${path.resolve(옵션.밖)}에 쓰지 않았습니다.`);
+      for (const x of m.빠진것) console.error(`  뺌  ${x.id} (샷 ${x.shotId}): ${x.까닭}`);
+      for (const x of 검.오류) console.error(`  오류  ${x}`);
+      return 1;
+    }
+    fs.mkdirSync(path.dirname(path.resolve(옵션.밖)), { recursive: true });
+    fs.writeFileSync(옵션.밖, JSON.stringify(새큐, null, 2) + '\n', 'utf8');
+    console.log(`효과음 ${m.옮김}개를 판본 샷에 맞춰 옮겼습니다(그대로 ${m.그대로.length}개, 뺀 것 ${m.빠진것.length}개) → ${path.resolve(옵션.밖)}`);
+    for (const x of m.빠진것) console.log(`  뺌  ${x.id} (샷 ${x.shotId}): ${x.까닭}`);
     return 0;
   }
 

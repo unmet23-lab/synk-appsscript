@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
-import { createVoiceInput, mergeVoiceResults, voiceError } from '../interview/voice.mjs';
+import { createVoiceInput, mergeVoiceResults, voiceError, LOCAL_SPEECH_MODEL_URL, SPEECH_MODEL_CDN_URL, resolveSpeechModelUrl } from '../interview/voice.mjs';
 
 function fixturePlatform({ deny = false, noLoad = false, delayedPermission = false } = {}) {
   let recognizer;
@@ -238,4 +238,13 @@ test('stop during model preparation never opens a late microphone', async () => 
 test('memory failures have actionable Korean feedback', () => {
   assert.equal(voiceError(new Error('memory access out of bounds')).code, 'memory');
   assert.equal(voiceError(new Error('HTTP error! status: 404')).code, 'model-download');
+});
+
+test('resolveSpeechModelUrl uses cdn.synk.im on public synk.im hosts and local path elsewhere', () => {
+  assert.equal(resolveSpeechModelUrl('synk.im'), SPEECH_MODEL_CDN_URL);
+  assert.equal(resolveSpeechModelUrl('www.synk.im'), SPEECH_MODEL_CDN_URL);
+  assert.equal(resolveSpeechModelUrl('127.0.0.1'), LOCAL_SPEECH_MODEL_URL);
+  assert.equal(resolveSpeechModelUrl('localhost'), LOCAL_SPEECH_MODEL_URL);
+  assert.equal(resolveSpeechModelUrl(''), LOCAL_SPEECH_MODEL_URL);
+  assert.match(SPEECH_MODEL_CDN_URL, /^https:\/\/cdn\.synk\.im\/site\/v1\/path-models\/[0-9a-f]{16}\/vosk-model-small-ko-0\.22\.tar\.gz$/);
 });

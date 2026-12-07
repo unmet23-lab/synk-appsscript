@@ -1,0 +1,969 @@
+{
+  "schema": "synk-site-cdn-migration/v1",
+  "at": "2026-12-07T02:11:54.189Z",
+  "project": "project-ca6bc991-c9d4-42ba-8b2",
+  "bucket": "synk-cdn-media-unmet25",
+  "cdnBase": "https://cdn.synk.im",
+  "summary": {
+    "studio": {
+      "count": 4,
+      "totalMB": 71.14,
+      "uploaded": 4,
+      "kept": 0,
+      "verified": 4,
+      "cdnVerified": 4,
+      "cdnFailed": 0
+    },
+    "casting": {
+      "count": 41,
+      "totalMB": 25.4,
+      "uploaded": 41,
+      "kept": 0,
+      "verified": 41,
+      "cdnVerified": 41,
+      "cdnFailed": 0
+    },
+    "name": {
+      "count": 1,
+      "totalMB": 10.96,
+      "uploaded": 1,
+      "kept": 0,
+      "verified": 1,
+      "cdnVerified": 1,
+      "cdnFailed": 0
+    },
+    "path-models": {
+      "count": 1,
+      "totalMB": 84.98,
+      "uploaded": 1,
+      "kept": 0,
+      "verified": 1,
+      "cdnVerified": 1,
+      "cdnFailed": 0
+    },
+    "world-drama": {
+      "count": 8,
+      "totalMB": 10.05,
+      "uploaded": 8,
+      "kept": 0,
+      "verified": 8,
+      "cdnVerified": 8,
+      "cdnFailed": 0
+    },
+    "archive-orphans": {
+      "count": 72,
+      "totalMB": 218.36,
+      "prefix": "archive/synk-im-20261207",
+      "note": "삭제 전 무손실 백업"
+    },
+    "world-songs": {
+      "count": 3,
+      "totalMB": 55.93,
+      "uploaded": 3,
+      "kept": 0,
+      "verified": 3,
+      "cdnVerified": 3,
+      "cdnFailed": 0
+    }
+  },
+  "liveMedia": {
+    "assets/v10/pulse-film-dodam-20261109c.mp4": {
+      "group": "studio",
+      "object": "site/v1/studio/d0f862393b02c5fd/pulse-film-dodam-20261109c.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/studio/d0f862393b02c5fd/pulse-film-dodam-20261109c.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/studio/d0f862393b02c5fd/pulse-film-dodam-20261109c.mp4",
+      "bytes": 7520427,
+      "sha256": "d0f862393b02c5fd31d45e0ad51f29fedae0e00cbdc698a9f2ea3e0e20835947"
+    },
+    "assets/v10/pulse-film-kkenoni-20261202.mp4": {
+      "group": "studio",
+      "object": "site/v1/studio/15662958321542bb/pulse-film-kkenoni-20261202.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/studio/15662958321542bb/pulse-film-kkenoni-20261202.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/studio/15662958321542bb/pulse-film-kkenoni-20261202.mp4",
+      "bytes": 7433445,
+      "sha256": "15662958321542bb930e222bfd066eab7a6c49e7676d87c9a2dfebbff98934c1"
+    },
+    "assets/v10/pulse-film-opalin-20261126.mp4": {
+      "group": "studio",
+      "object": "site/v1/studio/0397b3e9fb77b4f1/pulse-film-opalin-20261126.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/studio/0397b3e9fb77b4f1/pulse-film-opalin-20261126.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/studio/0397b3e9fb77b4f1/pulse-film-opalin-20261126.mp4",
+      "bytes": 32493571,
+      "sha256": "0397b3e9fb77b4f1ebec7118d881c8621f82101e94d6c4c2054eb58ea2e58763"
+    },
+    "assets/v10/pulse-film-seoullo-20261119.mp4": {
+      "group": "studio",
+      "object": "site/v1/studio/68107ffe0107a861/pulse-film-seoullo-20261119.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/studio/68107ffe0107a861/pulse-film-seoullo-20261119.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/studio/68107ffe0107a861/pulse-film-seoullo-20261119.mp4",
+      "bytes": 27145683,
+      "sha256": "68107ffe0107a861291468139e13d491310b38731da1d2c62924a1cc51084796"
+    },
+    "pulse/casting/video/F01-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/47dd06cd4f5f6110/F01-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/47dd06cd4f5f6110/F01-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/47dd06cd4f5f6110/F01-loop.mp4",
+      "bytes": 430841,
+      "sha256": "47dd06cd4f5f611023496c0b829fc813e48a95d6eae83ac37b96269aa20607e3"
+    },
+    "pulse/casting/video/F01-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/584ebf5e6359e909/F01-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/584ebf5e6359e909/F01-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/584ebf5e6359e909/F01-wall.mp4",
+      "bytes": 746904,
+      "sha256": "584ebf5e6359e909bb8fe937887abccb0646079cb36d7d9274d9c4d9e6cdef98"
+    },
+    "pulse/casting/video/F02-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/f596b7d26946c27f/F02-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/f596b7d26946c27f/F02-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/f596b7d26946c27f/F02-loop.mp4",
+      "bytes": 233173,
+      "sha256": "f596b7d26946c27f2adcc057b84f37e74e9619a976476fe78e073679fca46040"
+    },
+    "pulse/casting/video/F02-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/526d0352cdf2bb04/F02-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/526d0352cdf2bb04/F02-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/526d0352cdf2bb04/F02-wall.mp4",
+      "bytes": 1106399,
+      "sha256": "526d0352cdf2bb04ddbde3da27c589d7d515b97c3dc755bb446a8905cb7d2f73"
+    },
+    "pulse/casting/video/F03-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/0846a86c6d923443/F03-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/0846a86c6d923443/F03-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/0846a86c6d923443/F03-loop.mp4",
+      "bytes": 176689,
+      "sha256": "0846a86c6d923443379cc53934ef7255af372f2d2f86c7609983ff3fb702c69e"
+    },
+    "pulse/casting/video/F03-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/b5b890c3014aa12e/F03-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/b5b890c3014aa12e/F03-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/b5b890c3014aa12e/F03-wall.mp4",
+      "bytes": 638451,
+      "sha256": "b5b890c3014aa12eb1d91c837111f4049db4eb9c498a8d3b7496541a28f533d3"
+    },
+    "pulse/casting/video/F04-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/5a1c5f762d5137ad/F04-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/5a1c5f762d5137ad/F04-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/5a1c5f762d5137ad/F04-loop.mp4",
+      "bytes": 225121,
+      "sha256": "5a1c5f762d5137ad38a4a0b3afe312e89773ce30aa67c25e1f57beb7e1a70d54"
+    },
+    "pulse/casting/video/F04-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/242edaebb61fe148/F04-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/242edaebb61fe148/F04-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/242edaebb61fe148/F04-wall.mp4",
+      "bytes": 1104459,
+      "sha256": "242edaebb61fe148afbc4ae3ca2e6e75813e2ccf6974713f6807ec84547b3bcd"
+    },
+    "pulse/casting/video/F05-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/9ce28bc76745226b/F05-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/9ce28bc76745226b/F05-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/9ce28bc76745226b/F05-loop.mp4",
+      "bytes": 439901,
+      "sha256": "9ce28bc76745226b2836a5b5cb0b780b8be5bb343ecdb288a4fc312ab1059c2f"
+    },
+    "pulse/casting/video/F05-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/086355274ea2504d/F05-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/086355274ea2504d/F05-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/086355274ea2504d/F05-wall.mp4",
+      "bytes": 1019539,
+      "sha256": "086355274ea2504d90f84d12ed547f50af657dbfaaaa7f55e974dee248233a0b"
+    },
+    "pulse/casting/video/F06-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/098814d3ff5d698f/F06-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/098814d3ff5d698f/F06-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/098814d3ff5d698f/F06-loop.mp4",
+      "bytes": 234171,
+      "sha256": "098814d3ff5d698fdc22cdfe7808f70adc3d20462511457d51b440cf47ccf6a5"
+    },
+    "pulse/casting/video/F06-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/5e9d91967f16d1af/F06-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/5e9d91967f16d1af/F06-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/5e9d91967f16d1af/F06-wall.mp4",
+      "bytes": 1135224,
+      "sha256": "5e9d91967f16d1af1a90050f87a1c8f586f08d33abe51623b0e026f6414eb546"
+    },
+    "pulse/casting/video/F07-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/a565954333880882/F07-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/a565954333880882/F07-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/a565954333880882/F07-loop.mp4",
+      "bytes": 114141,
+      "sha256": "a565954333880882159a4a4f28d2a2661a277f1cd6b3aab68c7abd32a2e8d919"
+    },
+    "pulse/casting/video/F07-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/6b419fa93d8a7978/F07-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/6b419fa93d8a7978/F07-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/6b419fa93d8a7978/F07-wall.mp4",
+      "bytes": 844936,
+      "sha256": "6b419fa93d8a797882de6ccd7867a90429fec29846223c974b02ca96eeceb5d1"
+    },
+    "pulse/casting/video/F08-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/bb452b7adcefd6ad/F08-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/bb452b7adcefd6ad/F08-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/bb452b7adcefd6ad/F08-loop.mp4",
+      "bytes": 260221,
+      "sha256": "bb452b7adcefd6adfda80f4fadb41c7bb8a22eceb68f3f4d42bccc120870d811"
+    },
+    "pulse/casting/video/F08-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/4c1ae67d33217504/F08-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/4c1ae67d33217504/F08-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/4c1ae67d33217504/F08-wall.mp4",
+      "bytes": 1361318,
+      "sha256": "4c1ae67d33217504608611ed30bdd8af65eae9e4e3c410b30e4a903bbb0151dd"
+    },
+    "pulse/casting/video/F09-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/47d3898cb092b2b4/F09-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/47d3898cb092b2b4/F09-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/47d3898cb092b2b4/F09-loop.mp4",
+      "bytes": 381172,
+      "sha256": "47d3898cb092b2b4a05596f5e5e53e9a1e310f08be52815ef123142a183412b2"
+    },
+    "pulse/casting/video/F09-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/b6d73c0944700ede/F09-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/b6d73c0944700ede/F09-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/b6d73c0944700ede/F09-wall.mp4",
+      "bytes": 1208675,
+      "sha256": "b6d73c0944700edecdd5a0cff32498eae32b8da1e5424d5ef8f3273e63068559"
+    },
+    "pulse/casting/video/F10-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/b509daf3334465ed/F10-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/b509daf3334465ed/F10-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/b509daf3334465ed/F10-loop.mp4",
+      "bytes": 375263,
+      "sha256": "b509daf3334465edd50deac85f525364152eed058f6b5273886d530dd0f5fcb9"
+    },
+    "pulse/casting/video/F10-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/b0d7928a74f41dc3/F10-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/b0d7928a74f41dc3/F10-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/b0d7928a74f41dc3/F10-wall.mp4",
+      "bytes": 1734828,
+      "sha256": "b0d7928a74f41dc3d0a91e3661c1cdb8c10f00da1f4d898cd057e3d91a2fcb21"
+    },
+    "pulse/casting/video/F11-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/3dc0139f6fbeafb2/F11-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/3dc0139f6fbeafb2/F11-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/3dc0139f6fbeafb2/F11-loop.mp4",
+      "bytes": 292495,
+      "sha256": "3dc0139f6fbeafb287d888d08f5484c1f36a4c4d0e264856eea52ceabdd29c3b"
+    },
+    "pulse/casting/video/F11-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/c52968cfde9aaed0/F11-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/c52968cfde9aaed0/F11-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/c52968cfde9aaed0/F11-wall.mp4",
+      "bytes": 1209641,
+      "sha256": "c52968cfde9aaed0fb670b83c207a131be0943aaace1a076e6319c561a2f6113"
+    },
+    "pulse/casting/video/M01-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/776956bc648c5abf/M01-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/776956bc648c5abf/M01-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/776956bc648c5abf/M01-loop.mp4",
+      "bytes": 232140,
+      "sha256": "776956bc648c5abf42c69e1a81e4d86614144e02ccf5ef395a45f4c4e4aacbc8"
+    },
+    "pulse/casting/video/M01-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/bb33dba53e4d9f2d/M01-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/bb33dba53e4d9f2d/M01-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/bb33dba53e4d9f2d/M01-wall.mp4",
+      "bytes": 866197,
+      "sha256": "bb33dba53e4d9f2d1c6de34dc993ab6b2e845af571c79b84a7a7da104f4cc280"
+    },
+    "pulse/casting/video/M02-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/892f54df666f085f/M02-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/892f54df666f085f/M02-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/892f54df666f085f/M02-loop.mp4",
+      "bytes": 199330,
+      "sha256": "892f54df666f085f9a87da1066f87d1cc712c0b8b2f4a3b1225afa7079f17e38"
+    },
+    "pulse/casting/video/M02-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/4ec6cbe6bf88425e/M02-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/4ec6cbe6bf88425e/M02-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/4ec6cbe6bf88425e/M02-wall.mp4",
+      "bytes": 734500,
+      "sha256": "4ec6cbe6bf88425eeff3ba956db5b4dfc7336d9a688d3d945e67c1363291b6ba"
+    },
+    "pulse/casting/video/M03-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/4bfbed4633db05c4/M03-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/4bfbed4633db05c4/M03-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/4bfbed4633db05c4/M03-loop.mp4",
+      "bytes": 139620,
+      "sha256": "4bfbed4633db05c46d6217d33e7c96e0566956e530d5813987d6c0e1451f1340"
+    },
+    "pulse/casting/video/M04-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/2724ee92ecf579d2/M04-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/2724ee92ecf579d2/M04-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/2724ee92ecf579d2/M04-loop.mp4",
+      "bytes": 311767,
+      "sha256": "2724ee92ecf579d28098ab49ed6a4994e2587ed2eceb12b663c6fd36639e07d2"
+    },
+    "pulse/casting/video/M04-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/ab280ee2fbc5923d/M04-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/ab280ee2fbc5923d/M04-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/ab280ee2fbc5923d/M04-wall.mp4",
+      "bytes": 757980,
+      "sha256": "ab280ee2fbc5923d498dad968922795615ef92aa37d42d0320bbc47453cad638"
+    },
+    "pulse/casting/video/M05-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/d40481fdbd802efe/M05-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/d40481fdbd802efe/M05-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/d40481fdbd802efe/M05-loop.mp4",
+      "bytes": 263880,
+      "sha256": "d40481fdbd802efe689b3cefa19af776d73057d402727d6263c803a3eb79923c"
+    },
+    "pulse/casting/video/M05-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/739ca43ec7c941c6/M05-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/739ca43ec7c941c6/M05-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/739ca43ec7c941c6/M05-wall.mp4",
+      "bytes": 1267942,
+      "sha256": "739ca43ec7c941c62c3d49f60fe789fc8764cc2dba414504182f9179f0d4c676"
+    },
+    "pulse/casting/video/M06-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/d2c9aef648e8cefe/M06-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/d2c9aef648e8cefe/M06-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/d2c9aef648e8cefe/M06-loop.mp4",
+      "bytes": 106526,
+      "sha256": "d2c9aef648e8cefe90e390d75259009a555be1be25907d4ebe53185f058c7994"
+    },
+    "pulse/casting/video/M06-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/65941919509126f9/M06-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/65941919509126f9/M06-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/65941919509126f9/M06-wall.mp4",
+      "bytes": 1590663,
+      "sha256": "65941919509126f9ff4029c095bf9405739574f2ef3ade5facd599ab0b94ffd7"
+    },
+    "pulse/casting/video/M07-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/a251e3127aba4b06/M07-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/a251e3127aba4b06/M07-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/a251e3127aba4b06/M07-loop.mp4",
+      "bytes": 240993,
+      "sha256": "a251e3127aba4b0664927a0a7ca5a7667f74cbd0dd8ecce4598972a3e595e7f0"
+    },
+    "pulse/casting/video/M07-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/fb1475e2cb79eafa/M07-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/fb1475e2cb79eafa/M07-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/fb1475e2cb79eafa/M07-wall.mp4",
+      "bytes": 885322,
+      "sha256": "fb1475e2cb79eafa1c7dbfc50b79633bb29ecf2233dc626ebeefdafcfc4db0c8"
+    },
+    "pulse/casting/video/M08-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/e3797bead5a0cc55/M08-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/e3797bead5a0cc55/M08-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/e3797bead5a0cc55/M08-loop.mp4",
+      "bytes": 373390,
+      "sha256": "e3797bead5a0cc5507ab55710c2cd51202f681cf2b6204962ad5b0d93b6b37df"
+    },
+    "pulse/casting/video/M08-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/1f64a8b5b8f0479b/M08-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/1f64a8b5b8f0479b/M08-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/1f64a8b5b8f0479b/M08-wall.mp4",
+      "bytes": 844197,
+      "sha256": "1f64a8b5b8f0479b992a5aebd59abfa83aaba8ea35e6bc998f279b7f286e0418"
+    },
+    "pulse/casting/video/M09-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/5241a8157e5db92a/M09-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/5241a8157e5db92a/M09-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/5241a8157e5db92a/M09-loop.mp4",
+      "bytes": 335106,
+      "sha256": "5241a8157e5db92ad5b6427ca6b2e76d31d475a451cf649434b830dcfe82326a"
+    },
+    "pulse/casting/video/M09-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/013f191d2363c243/M09-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/013f191d2363c243/M09-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/013f191d2363c243/M09-wall.mp4",
+      "bytes": 887443,
+      "sha256": "013f191d2363c243b1d9c532672b4ede62f9dc1c7b173ca4f1e4591cd060d9f1"
+    },
+    "pulse/casting/video/M10-loop.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/94c840bc2012cc1e/M10-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/94c840bc2012cc1e/M10-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/94c840bc2012cc1e/M10-loop.mp4",
+      "bytes": 280319,
+      "sha256": "94c840bc2012cc1eaef893f39fe51b00fd88287c74db3d22c2d8db69ffcbac92"
+    },
+    "pulse/casting/video/M10-wall.mp4": {
+      "group": "casting",
+      "object": "site/v1/casting/bb31565aee710349/M10-wall.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/casting/bb31565aee710349/M10-wall.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/casting/bb31565aee710349/M10-wall.mp4",
+      "bytes": 1041900,
+      "sha256": "bb31565aee710349aa7644a0c48eff39438382c4cb6662ab34e3df3868e202fe"
+    },
+    "name/assets/synk_film_1080p.mp4": {
+      "group": "name",
+      "object": "site/v1/name/625302d7e2f427d4/synk_film_1080p.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/name/625302d7e2f427d4/synk_film_1080p.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/name/625302d7e2f427d4/synk_film_1080p.mp4",
+      "bytes": 11495269,
+      "sha256": "625302d7e2f427d433ad954f89d3e6987275a3e318e34270418cca44d8d325f3"
+    },
+    "path/models/vosk-model-small-ko-0.22.tar.gz": {
+      "group": "path-models",
+      "object": "site/v1/path-models/e04a249a82e2da06/vosk-model-small-ko-0.22.tar.gz",
+      "cdnUrl": "https://cdn.synk.im/site/v1/path-models/e04a249a82e2da06/vosk-model-small-ko-0.22.tar.gz",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/path-models/e04a249a82e2da06/vosk-model-small-ko-0.22.tar.gz",
+      "bytes": 89103045,
+      "sha256": "e04a249a82e2da067337bec8c2db05f6b5d109a1edf88c6a46376cfe4dd75155"
+    },
+    "world/drama/media/c1-reply.mp4": {
+      "group": "world-drama",
+      "object": "site/v1/world-drama/dbc839563c1b459d/c1-reply.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-drama/dbc839563c1b459d/c1-reply.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-drama/dbc839563c1b459d/c1-reply.mp4",
+      "bytes": 1562936,
+      "sha256": "dbc839563c1b459dc67e2418435b10a0043b2b0cb40dc98b811e46b9652d5303"
+    },
+    "world/drama/media/c2-listen.mp4": {
+      "group": "world-drama",
+      "object": "site/v1/world-drama/7781fb23d235d14c/c2-listen.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-drama/7781fb23d235d14c/c2-listen.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-drama/7781fb23d235d14c/c2-listen.mp4",
+      "bytes": 1118942,
+      "sha256": "7781fb23d235d14ca76629fe2a7aa01e6641882f4fead4641e9eb453b6ea9a5f"
+    },
+    "world/drama/media/c2-reply.mp4": {
+      "group": "world-drama",
+      "object": "site/v1/world-drama/ce02afa72a3f905b/c2-reply.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-drama/ce02afa72a3f905b/c2-reply.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-drama/ce02afa72a3f905b/c2-reply.mp4",
+      "bytes": 1515041,
+      "sha256": "ce02afa72a3f905b3542b7783097bd3a21d7f8eb6bb906d922e46d9f92387ff4"
+    },
+    "world/drama/media/c3-listen.mp4": {
+      "group": "world-drama",
+      "object": "site/v1/world-drama/7431781e21482d9d/c3-listen.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-drama/7431781e21482d9d/c3-listen.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-drama/7431781e21482d9d/c3-listen.mp4",
+      "bytes": 982504,
+      "sha256": "7431781e21482d9da5a39c52c3d3bb0253ed0a4ada3bfc6eb884b7d726439247"
+    },
+    "world/drama/media/c3-reask.mp4": {
+      "group": "world-drama",
+      "object": "site/v1/world-drama/a38541c3a1980774/c3-reask.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-drama/a38541c3a1980774/c3-reask.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-drama/a38541c3a1980774/c3-reask.mp4",
+      "bytes": 686554,
+      "sha256": "a38541c3a1980774a225c82720f2c5f734d08d34995e3eddfc48d77491a0dd5d"
+    },
+    "world/drama/media/c4-listen.mp4": {
+      "group": "world-drama",
+      "object": "site/v1/world-drama/e1afb603943a3d3b/c4-listen.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-drama/e1afb603943a3d3b/c4-listen.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-drama/e1afb603943a3d3b/c4-listen.mp4",
+      "bytes": 2154589,
+      "sha256": "e1afb603943a3d3b5435b3e315353ad233995e7eafc73a56ee2ba6eb02250635"
+    },
+    "world/drama/media/c4-reply.mp4": {
+      "group": "world-drama",
+      "object": "site/v1/world-drama/fbfe2c185db6fca7/c4-reply.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-drama/fbfe2c185db6fca7/c4-reply.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-drama/fbfe2c185db6fca7/c4-reply.mp4",
+      "bytes": 1320044,
+      "sha256": "fbfe2c185db6fca7282ace871a3e514d395ddbb1514820dd10637e34f3509373"
+    },
+    "world/drama/media/taeo-listen.mp4": {
+      "group": "world-drama",
+      "object": "site/v1/world-drama/52b5c52cfa6cc6a7/taeo-listen.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-drama/52b5c52cfa6cc6a7/taeo-listen.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-drama/52b5c52cfa6cc6a7/taeo-listen.mp4",
+      "bytes": 1196136,
+      "sha256": "52b5c52cfa6cc6a75127cadec91eac09fbba5708aee6ae639718c12f4ced1e1b"
+    },
+    "world/assets/videos/batchim.mp4": {
+      "group": "world-songs",
+      "object": "site/v1/world-songs/28d2ec2160eec547/batchim.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-songs/28d2ec2160eec547/batchim.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-songs/28d2ec2160eec547/batchim.mp4",
+      "bytes": 18344115,
+      "sha256": "28d2ec2160eec547e60e7bfe006f9dad12ee8d43c5f70961c1f774244d2bd031"
+    },
+    "world/assets/videos/geu-a-ga.mp4": {
+      "group": "world-songs",
+      "object": "site/v1/world-songs/2061181d17bfc82c/geu-a-ga.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-songs/2061181d17bfc82c/geu-a-ga.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-songs/2061181d17bfc82c/geu-a-ga.mp4",
+      "bytes": 23147363,
+      "sha256": "2061181d17bfc82c63b3983dd48e1646529b18ce050207a266988c18df93db20"
+    },
+    "world/assets/videos/vowel-dance.mp4": {
+      "group": "world-songs",
+      "object": "site/v1/world-songs/c037c1521d1eca21/vowel-dance.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-songs/c037c1521d1eca21/vowel-dance.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-songs/c037c1521d1eca21/vowel-dance.mp4",
+      "bytes": 17151497,
+      "sha256": "c037c1521d1eca211d2419520c04f743382eb3726d5b1a537e272dd25c173d89"
+    }
+  },
+  "archivedOrphans": [
+    {
+      "sitePath": "assets/games/blank-slice-play-20261005.mp4",
+      "object": "archive/synk-im-20261207/assets/games/28b7eee0c389d005/blank-slice-play-20261005.mp4",
+      "bytes": 1008113,
+      "sha256": "28b7eee0c389d00506905a1ebbc9d488a31e0cb1f0eb2efdfe791ba7a964e88e"
+    },
+    {
+      "sitePath": "assets/games/blank-slice-play-20261007.mp4",
+      "object": "archive/synk-im-20261207/assets/games/449be0bf9e3f76c9/blank-slice-play-20261007.mp4",
+      "bytes": 1099575,
+      "sha256": "449be0bf9e3f76c9688b1972cddf5db0caa6461654d79bc40a59104f9be50d60"
+    },
+    {
+      "sitePath": "assets/games/entry-check-play-20261005.mp4",
+      "object": "archive/synk-im-20261207/assets/games/ed89c1ee3a56ebec/entry-check-play-20261005.mp4",
+      "bytes": 1709648,
+      "sha256": "ed89c1ee3a56ebec7ca8a23ed0c0074072adc95c00dd23cff0d73439b017537c"
+    },
+    {
+      "sitePath": "assets/games/entry-check-play-20261007.mp4",
+      "object": "archive/synk-im-20261207/assets/games/b9bc2124f26c1010/entry-check-play-20261007.mp4",
+      "bytes": 2120655,
+      "sha256": "b9bc2124f26c1010dfe38e450e4e7a4e74e64741ae9ccf9889920df0493ffc20"
+    },
+    {
+      "sitePath": "assets/games/order-rush-play-20261005.mp4",
+      "object": "archive/synk-im-20261207/assets/games/b60f8b9ec057cdd3/order-rush-play-20261005.mp4",
+      "bytes": 429870,
+      "sha256": "b60f8b9ec057cdd39cdbaa83fe92d96e033e38df024f45a7fb8b655f03ee5633"
+    },
+    {
+      "sitePath": "assets/games/order-rush-play-20261007.mp4",
+      "object": "archive/synk-im-20261207/assets/games/a4664bfb21ae9383/order-rush-play-20261007.mp4",
+      "bytes": 834399,
+      "sha256": "a4664bfb21ae93834b6d0ead9c83ebcc3138f6c5b95e26a2a7808e179f9b7792"
+    },
+    {
+      "sitePath": "assets/games/racing-play-20261005.mp4",
+      "object": "archive/synk-im-20261207/assets/games/ea5b3d38c799be75/racing-play-20261005.mp4",
+      "bytes": 2528073,
+      "sha256": "ea5b3d38c799be755c185353546f51cb3d1f4b4ecbf95a6a214d5e84b9bfb915"
+    },
+    {
+      "sitePath": "assets/games/racing-play-20261007.mp4",
+      "object": "archive/synk-im-20261207/assets/games/a7821c36489f2e0a/racing-play-20261007.mp4",
+      "bytes": 2318720,
+      "sha256": "a7821c36489f2e0ac958485532ba2c7bdf913643e851ca775fe51251f702c07f"
+    },
+    {
+      "sitePath": "assets/games/rhythm-play-20261005.mp4",
+      "object": "archive/synk-im-20261207/assets/games/12bff8d2b3bd54e8/rhythm-play-20261005.mp4",
+      "bytes": 800432,
+      "sha256": "12bff8d2b3bd54e8f9cdb646c1a619ee55c2d62511e9dd234c9ff61407ffc36f"
+    },
+    {
+      "sitePath": "assets/games/rhythm-play-20261007.mp4",
+      "object": "archive/synk-im-20261207/assets/games/0701e355303347d6/rhythm-play-20261007.mp4",
+      "bytes": 1274418,
+      "sha256": "0701e355303347d6a43a3d667c9c4c03113b8af04f6af5cab288bc1f74482e4a"
+    },
+    {
+      "sitePath": "assets/games/runner-play-20261005.mp4",
+      "object": "archive/synk-im-20261207/assets/games/97d4f30146a8915a/runner-play-20261005.mp4",
+      "bytes": 2521669,
+      "sha256": "97d4f30146a8915a6f30bf7e65a7e4c0df621d5486f2844e1157e41e329fe4c5"
+    },
+    {
+      "sitePath": "assets/games/runner-play-20261007.mp4",
+      "object": "archive/synk-im-20261207/assets/games/65b37a0a82bbd38f/runner-play-20261007.mp4",
+      "bytes": 2368791,
+      "sha256": "65b37a0a82bbd38f4aa896d462e3b79b036f2de027452363d72eb643ebcc54da"
+    },
+    {
+      "sitePath": "assets/games/story-classroom-play-20261005.mp4",
+      "object": "archive/synk-im-20261207/assets/games/19c7c7698a65bc6e/story-classroom-play-20261005.mp4",
+      "bytes": 876370,
+      "sha256": "19c7c7698a65bc6ee501cb10ba841b5bba445e56ed5062fc847a2bdab7607d45"
+    },
+    {
+      "sitePath": "assets/games/story-classroom-play-20261007.mp4",
+      "object": "archive/synk-im-20261207/assets/games/d06b8d1fb8118a15/story-classroom-play-20261007.mp4",
+      "bytes": 874775,
+      "sha256": "d06b8d1fb8118a15e2867b09e59755257333abec3ab80869e12b329babd22326"
+    },
+    {
+      "sitePath": "assets/games/talk-rally-play-20261005.mp4",
+      "object": "archive/synk-im-20261207/assets/games/99284c1f79e7049d/talk-rally-play-20261005.mp4",
+      "bytes": 585887,
+      "sha256": "99284c1f79e7049d2e59269c3ef66f3f0431392f726c320a6d65507cf47cac30"
+    },
+    {
+      "sitePath": "assets/games/talk-rally-play-20261007.mp4",
+      "object": "archive/synk-im-20261207/assets/games/dd99e082fe49cc0b/talk-rally-play-20261007.mp4",
+      "bytes": 749852,
+      "sha256": "dd99e082fe49cc0b892dce59e73e93ce48a25e57c6021d17f0b07fa6406438ad"
+    },
+    {
+      "sitePath": "assets/racing/racing-actual-play.mp4",
+      "object": "archive/synk-im-20261207/assets/racing/4deeedd54f31b8bb/racing-actual-play.mp4",
+      "bytes": 11815555,
+      "sha256": "4deeedd54f31b8bbebb69aa26891049b1186d91ad2098c59ce1ef33313677e80"
+    },
+    {
+      "sitePath": "assets/racing/racing-play-4k.png",
+      "object": "archive/synk-im-20261207/assets/racing/ba0af7ba64ec42e1/racing-play-4k.png",
+      "bytes": 15728771,
+      "sha256": "ba0af7ba64ec42e10678647fc8c130a9458897c347ab35aaad24d724e31cdf3f"
+    },
+    {
+      "sitePath": "assets/racing/racing-play-4k.webp",
+      "object": "archive/synk-im-20261207/assets/racing/36f1194741027319/racing-play-4k.webp",
+      "bytes": 2781470,
+      "sha256": "36f11947410273194c24e6fcc978bb5bc43cc8137b31e1f7b71452dcc0d50f53"
+    },
+    {
+      "sitePath": "assets/v10/home-lab-c1-20261107.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/73fc8d86b6671552/home-lab-c1-20261107.mp4",
+      "bytes": 542824,
+      "sha256": "73fc8d86b66715522a45132eb5df49d441c6040fe7b31f2c51e902f6d9890547"
+    },
+    {
+      "sitePath": "assets/v10/lab-stage/card/hello-w.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/lab-stage/card/651d391a887d5d5b/hello-w.mp4",
+      "bytes": 188216,
+      "sha256": "651d391a887d5d5bdd34b183315bab48c51f00cad6431643b7cacd1e8fb81748"
+    },
+    {
+      "sitePath": "assets/v10/lab-stage/card/hello.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/lab-stage/card/b53549e6f1481d2d/hello.mp4",
+      "bytes": 176305,
+      "sha256": "b53549e6f1481d2da0d7883161222deefbf147f7e34f426f0777b6f21ec86daa"
+    },
+    {
+      "sitePath": "assets/v10/lab-stage/card/home-w.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/lab-stage/card/7d2483a3e1ea04e7/home-w.mp4",
+      "bytes": 183468,
+      "sha256": "7d2483a3e1ea04e74d4758f7559b82a690a61dcc967dfd92f07d7aa8d014c819"
+    },
+    {
+      "sitePath": "assets/v10/lab-stage/card/home.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/lab-stage/card/12dfe99b1c3a34e3/home.mp4",
+      "bytes": 197028,
+      "sha256": "12dfe99b1c3a34e366a9146c41272f3c2ba55847123c17f3d60c8a49c569ad71"
+    },
+    {
+      "sitePath": "assets/v10/lab-stage/card/name-w.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/lab-stage/card/26407d51888c2f28/name-w.mp4",
+      "bytes": 153958,
+      "sha256": "26407d51888c2f28fba839c1a4825a31b9b37d665fcd46061b7896b159402bd8"
+    },
+    {
+      "sitePath": "assets/v10/lab-stage/card/thanks-w.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/lab-stage/card/c7dacc9437c38f20/thanks-w.mp4",
+      "bytes": 215727,
+      "sha256": "c7dacc9437c38f20d6b7f5f10bfd4b2cc8b949bf63afec56ac06b7e6287f957f"
+    },
+    {
+      "sitePath": "assets/v10/lab-stage/card/thanks.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/lab-stage/card/0f3c6a979432bcc4/thanks.mp4",
+      "bytes": 182284,
+      "sha256": "0f3c6a979432bcc45a1146b29c063db8e703cc427e51bc0ec0210eb78b997788"
+    },
+    {
+      "sitePath": "assets/v10/lab-stage/hint/book.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/lab-stage/hint/a97c3eaad43522f6/book.mp4",
+      "bytes": 165802,
+      "sha256": "a97c3eaad43522f6df7a37541b54716007296853601bfc203e3bbbe052374ebf"
+    },
+    {
+      "sitePath": "assets/v10/lab-stage/hint/class.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/lab-stage/hint/c12f4633a11ffecd/class.mp4",
+      "bytes": 95574,
+      "sha256": "c12f4633a11ffecdb9699cca16d4938192b6a0d01dbe97e6d2a347dff5c14a8a"
+    },
+    {
+      "sitePath": "assets/v10/lab-stage/hint/staff.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/lab-stage/hint/969fa2c3f3aca95a/staff.mp4",
+      "bytes": 91218,
+      "sha256": "969fa2c3f3aca95a6ed1d56ede0e4f72dc5d3d03109aa2c3949136acfaec43e4"
+    },
+    {
+      "sitePath": "assets/v10/path-ask-question-20261114.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/b75b224da1d63910/path-ask-question-20261114.mp4",
+      "bytes": 353298,
+      "sha256": "b75b224da1d639106fe315b0ee43052d7b44e8518924fec562fd2e71ff1f87c8"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-casting-20261109.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/c722d5c3f18a83c8/pulse-film-casting-20261109.mp4",
+      "bytes": 1458821,
+      "sha256": "c722d5c3f18a83c86377a4203bed60e620a8cbbf478ca00ac405d8e8b75bdc8c"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-casting-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/5338031701f2fe89/pulse-film-casting-20261109c.mp4",
+      "bytes": 2062038,
+      "sha256": "5338031701f2fe8987912f1758ebd5d84675a6f23452e347067a2368391d0f31"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-dodam-20261109.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/b7f3399a1b84c139/pulse-film-dodam-20261109.mp4",
+      "bytes": 2513828,
+      "sha256": "b7f3399a1b84c139fadc8eac1afc399c143ace8a3ac1de264deb7a4d108dac5a"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-himkkeot-20261109.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/0884154d26657214/pulse-film-himkkeot-20261109.mp4",
+      "bytes": 1144810,
+      "sha256": "0884154d26657214c249d30c3f2e5e656c641861a004157650c5619bc4366a36"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-himkkeot-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/4b29f21028e226c3/pulse-film-himkkeot-20261109c.mp4",
+      "bytes": 1687236,
+      "sha256": "4b29f21028e226c3d5afadfebe8a0f36cb2376bf20a144e98c53fba4b8af08b5"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-hwaseong-20261106.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/0b465a645f361312/pulse-film-hwaseong-20261106.mp4",
+      "bytes": 2439188,
+      "sha256": "0b465a645f3613126b152fcb1a2deab78d9604a8392161ad60bb65332df2875c"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-maejin-20261106.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/27358bc992f814ee/pulse-film-maejin-20261106.mp4",
+      "bytes": 2230755,
+      "sha256": "27358bc992f814eef93ae3207141963fed98a6335576e074ade8e11182fc5434"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-maejin-20261109.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/4d9e780245fa0cb2/pulse-film-maejin-20261109.mp4",
+      "bytes": 2209438,
+      "sha256": "4d9e780245fa0cb2e4a3565f273e0684b648fd4603057d3c1fbf5a50f111c3d0"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-maejin-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/d002c3fcf048ad83/pulse-film-maejin-20261109c.mp4",
+      "bytes": 7357683,
+      "sha256": "d002c3fcf048ad8364ed95bdabf6d7aeab47ddafb3b53c964ef052b98919ccf7"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-modu-20261109.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/a8ed4e69f7bdc3cf/pulse-film-modu-20261109.mp4",
+      "bytes": 2470670,
+      "sha256": "a8ed4e69f7bdc3cf2add5f4f1bdbac8ca099bef36e089d0fce33bf324be8217b"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-modu-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/e04a543b78a4e307/pulse-film-modu-20261109c.mp4",
+      "bytes": 10087168,
+      "sha256": "e04a543b78a4e307e65a48b046ee114765ec1d5e9d7be32d8b05d1fc808e9b7b"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-modu-20261117.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/eadb36a6b392a853/pulse-film-modu-20261117.mp4",
+      "bytes": 7014966,
+      "sha256": "eadb36a6b392a853f16a40aa055d6408f16299b4034fe4f53a7343d86caf1cae"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-omitok1-20261109.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/c233433bc005fbea/pulse-film-omitok1-20261109.mp4",
+      "bytes": 1128556,
+      "sha256": "c233433bc005fbea278f20258fba368eedd58f1177af19a229182e7c0a4c0e91"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-omitok1-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/b1c558ff3db0a62b/pulse-film-omitok1-20261109c.mp4",
+      "bytes": 2350102,
+      "sha256": "b1c558ff3db0a62b5a184edcd2ffc6e621099b0a9abd6d2c8e220bef216c10dc"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-omitok15-20261109.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/bab76d5d7127475f/pulse-film-omitok15-20261109.mp4",
+      "bytes": 1143907,
+      "sha256": "bab76d5d7127475f0dfc8bcec5a53fde5cde1ac3256848e45ae0b7ab0a1c184d"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-omitok15-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/7eab7d223607b399/pulse-film-omitok15-20261109c.mp4",
+      "bytes": 3373772,
+      "sha256": "7eab7d223607b399171fcb2acf8c4236dbab8b970d36fbad86cce246dead445a"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-omitok15-20261117.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/1651dd0d26a37900/pulse-film-omitok15-20261117.mp4",
+      "bytes": 2131748,
+      "sha256": "1651dd0d26a3790005d8d97f07cc62dc21c91a04029fcb2a255b7733751eb982"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-pet-20261109.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/a711b7bd33ce8c12/pulse-film-pet-20261109.mp4",
+      "bytes": 2004828,
+      "sha256": "a711b7bd33ce8c12072aa64f9408cb15103305ca8307e967e4840c10c50ddffc"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-pet-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/91fe3ffd998f4c16/pulse-film-pet-20261109c.mp4",
+      "bytes": 3446121,
+      "sha256": "91fe3ffd998f4c1639d980aa8f0ebe584bd72042cc12010733a99c8be7d4f9a8"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-pet-20261117.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/5f9089c19c835593/pulse-film-pet-20261117.mp4",
+      "bytes": 5143045,
+      "sha256": "5f9089c19c835593666612872833dc97b7de351005b493deca58e478b31f2d24"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-seoullo-20261117.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/0d71d71be2c9b8a3/pulse-film-seoullo-20261117.mp4",
+      "bytes": 26908735,
+      "sha256": "0d71d71be2c9b8a3ca42526b7e4c4fa706d8c0a73922b21f5bbd27c25b8dd172"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-shimo-20261106.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/906ee584b8c47c55/pulse-film-shimo-20261106.mp4",
+      "bytes": 2112497,
+      "sha256": "906ee584b8c47c555748ca140a49ad9162b12ae838beaf04d02cd9a04d1992f9"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-shimo-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/fc131b9961609aaa/pulse-film-shimo-20261109c.mp4",
+      "bytes": 3502651,
+      "sha256": "fc131b9961609aaa225d24f0060614556684474f393d2a66fae75881f367aadb"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-sniper-20261109.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/0c20e141644e4768/pulse-film-sniper-20261109.mp4",
+      "bytes": 1735409,
+      "sha256": "0c20e141644e4768fd083158eb863ed1cec0f97eb51f8d6357ec1493ddef499c"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-sniper-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/7d67eac20d79da72/pulse-film-sniper-20261109c.mp4",
+      "bytes": 2491695,
+      "sha256": "7d67eac20d79da728ad266a759fcbbf06dacfd95f9a837f1434b6380db49bd3c"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-somchae-20261109.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/0559012b0353a7bc/pulse-film-somchae-20261109.mp4",
+      "bytes": 1166907,
+      "sha256": "0559012b0353a7bc86079cc3be4beb9368daf41528cfa737a14e187372efc20f"
+    },
+    {
+      "sitePath": "assets/v10/pulse-film-somchae-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/1bc04505c41f219b/pulse-film-somchae-20261109c.mp4",
+      "bytes": 1881861,
+      "sha256": "1bc04505c41f219b15ca21a1de2931ccaf573bb6acd9acd96ae752e5f727c3d9"
+    },
+    {
+      "sitePath": "assets/v10/pulse-reel-tall-20261106.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/d608920068aabb73/pulse-reel-tall-20261106.mp4",
+      "bytes": 1576048,
+      "sha256": "d608920068aabb734f973fefffbaf287ea81681a143e85f262a843f2fd5d5532"
+    },
+    {
+      "sitePath": "assets/v10/pulse-reel-tall-20261109b.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/10500b6fe0708449/pulse-reel-tall-20261109b.mp4",
+      "bytes": 1829186,
+      "sha256": "10500b6fe0708449f6931416bbbb44e079ae28a41aa1e8bb12ec729157da8a6f"
+    },
+    {
+      "sitePath": "assets/v10/pulse-reel-tall-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/f5f7119fd37d573b/pulse-reel-tall-20261109c.mp4",
+      "bytes": 7061846,
+      "sha256": "f5f7119fd37d573b5f2f6bae3a97123b671193f18497c79df8feba33e7f5111d"
+    },
+    {
+      "sitePath": "assets/v10/pulse-reel-tall-20261117.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/413536997f6042fb/pulse-reel-tall-20261117.mp4",
+      "bytes": 3879740,
+      "sha256": "413536997f6042fbcddbb840eab2f7e5435f557f2ac9ff591d7a320bb55eaebb"
+    },
+    {
+      "sitePath": "assets/v10/pulse-reel-tall-20261126.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/b18049d1636b1c41/pulse-reel-tall-20261126.mp4",
+      "bytes": 3257598,
+      "sha256": "b18049d1636b1c41c5546d06b526ed0d9cfd6b01edc2bf3efe2a874bb84868c2"
+    },
+    {
+      "sitePath": "assets/v10/pulse-reel-wide-20261106.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/f56783b73a932f05/pulse-reel-wide-20261106.mp4",
+      "bytes": 2435563,
+      "sha256": "f56783b73a932f05acc7bac82437107ef26982b618aa79c994172c8d642fb6d1"
+    },
+    {
+      "sitePath": "assets/v10/pulse-reel-wide-20261109b.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/21ffbfd3ea2d413d/pulse-reel-wide-20261109b.mp4",
+      "bytes": 2124437,
+      "sha256": "21ffbfd3ea2d413d49d1c876ad7bed346e6a9303441202bafe931ad4592611e0"
+    },
+    {
+      "sitePath": "assets/v10/pulse-reel-wide-20261109c.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/c5989409704cbd2c/pulse-reel-wide-20261109c.mp4",
+      "bytes": 7421738,
+      "sha256": "c5989409704cbd2c0f96caa37f0184ede5883204e23cfdcd2e6bf01bfca7964d"
+    },
+    {
+      "sitePath": "assets/v10/pulse-reel-wide-20261117.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/1bf340779423bbd9/pulse-reel-wide-20261117.mp4",
+      "bytes": 6378627,
+      "sha256": "1bf340779423bbd9736f6b34fe006803e55a59ebda3ccdbbb49efbd2e57e8248"
+    },
+    {
+      "sitePath": "assets/v10/pulse-reel-wide-20261126.mp4",
+      "object": "archive/synk-im-20261207/assets/v10/cba087332d00f922/pulse-reel-wide-20261126.mp4",
+      "bytes": 8886076,
+      "sha256": "cba087332d00f922e1a60f4402b34e11e9d2e9894dc7500755406bb93fb92065"
+    },
+    {
+      "sitePath": "world/brand-opening/assets/world-menu-desktop-omni11-v9-web.mp4",
+      "object": "archive/synk-im-20261207/world/brand-opening/assets/99ee4d1ca7e33899/world-menu-desktop-omni11-v9-web.mp4",
+      "bytes": 11579312,
+      "sha256": "99ee4d1ca7e338994e493b3cae91a23b8e40d1003f9e3ee831efcf99cbedf5fc"
+    },
+    {
+      "sitePath": "world/brand-opening/assets/world-menu-desktop-stable-v10-web.mp4",
+      "object": "archive/synk-im-20261207/world/brand-opening/assets/584d0252f0bc617a/world-menu-desktop-stable-v10-web.mp4",
+      "bytes": 922325,
+      "sha256": "584d0252f0bc617a5584ef218833f1f76de96baabd5e7bb2c006be3d0dddb963"
+    },
+    {
+      "sitePath": "world/brand-opening/assets/world-menu-mobile-omni11-v9-web.mp4",
+      "object": "archive/synk-im-20261207/world/brand-opening/assets/cdb0dfcd54bd91e4/world-menu-mobile-omni11-v9-web.mp4",
+      "bytes": 12599591,
+      "sha256": "cdb0dfcd54bd91e4b3f3198aedbbf63e6634f91130d427aafad55b3171a96a72"
+    },
+    {
+      "sitePath": "world/brand-opening/assets/world-menu-mobile-stable-v10-web.mp4",
+      "object": "archive/synk-im-20261207/world/brand-opening/assets/a7c6a6ab9ba27ff1/world-menu-mobile-stable-v10-web.mp4",
+      "bytes": 842011,
+      "sha256": "a7c6a6ab9ba27ff1e507139b15c8f2d7ba9909bec5d08f3ac1750d0bdd1d2cf1"
+    }
+  ]
+}

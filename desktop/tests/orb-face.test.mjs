@@ -2141,7 +2141,7 @@ test('a guest cannot open 내 계정', async t => {
 });
 
 /* ── 셋째 묶음: 설정 방(설계 6절)과 구독 줄의 팁(설계 검토 D7) ── */
-function settingsFaceHarness(t, { rows = [roomRow('c', 'claude', { passCount: 1, passUntil: Date.now() + 2 * 864e5 })], options = {} } = {}) {
+function settingsFaceHarness(t, { rows = [roomRow('c', 'claude', { passCount: 1, passUntil: Date.now() + 2 * 864e5 })], options = {}, env = {} } = {}) {
   let snap = { ok: true, seq: 1, rows, check: { at: Date.now() - 60e3 }, usage: { accounts: {} }, settings: {}, tools: {}, login: null };
   const saved = [], pcalls = [];
   const subscriptions = {
@@ -2160,7 +2160,7 @@ function settingsFaceHarness(t, { rows = [roomRow('c', 'claude', { passCount: 1,
     environment: () => ({ platform: 'win32', version: '0.4.97', mode: 'development' }),
     copyDiagnostics: note('copyDiagnostics', true),
   };
-  const h = harness(t, { options: { subscriptions, rooms, ...options } });
+  const h = harness(t, { options: { subscriptions, rooms, ...options }, env });
   return { ...h, saved, pcalls, pnames: () => pcalls.map(c => c[0]), room: () => h.view.last().rooms?.settings, solio: () => h.view.last().room?.solio };
 }
 const togOf = (row, act) => row.more.find(x => x[0] === 'tog' && x[4] === act);
@@ -4314,4 +4314,340 @@ test('r4 GA3: pressing the 일감 확인 sub tab again on an open 일감 확인 
   await settle();
   assert.notEqual(h.view.last().room.inbox?.open, true, '알림함은 닫힌다');
   assert.equal(todo().open, true);
+});
+
+/* ── 설정 → 업데이트에 자동 백업 엔진의 새 판을 함께 싣는다(2026-12-06) ── */
+const BAK_OTHER = '20000000-0000-4000-8000-000000000013';
+function settingsBackup(snapOf) {
+  const calls = [];
+  const api = {
+    snapshot: async options => { calls.push(['snapshot', options]); return snapOf(options); },
+    update: async () => { calls.push(['update']); return { ok: true }; },
+    start: async () => ({ ok: true }), open: async () => ({ ok: true }), dismiss: async () => ({ ok: true }), oneClick: async () => ({ ok: true }),
+    onChanged: () => () => {},
+  };
+  return { api, calls };
+}
+const NEW_BAK = (update = {}) => ({ ...SAFE, engine: { installed: true, version: '0.9.0', host: true }, feed: { state: 'available', version: '0.9.0' }, update: { available: '0.9.1', current: '0.9.0', phase: 'idle', code: null, ...update } });
+const bakBtn = room => room?.rows.find(r => r.key === 'update')?.more.filter(x => x[0] === 'acts').flatMap(x => x[1]).find(a => a[1] === 'backup-engine-update');
+
+test('the cockpit 「최신 유지」 line opens settings → 업데이트 with the new backup engine and its one-click button', async t => {
+  let snap = NEW_BAK();
+  const b = settingsBackup(() => snap);
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  assert.ok(h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' }));
+  await settle(20);
+  assert.equal(h.view.last().aside, 'settings');
+  const room = h.room();
+  assert.equal(room.say, '자동 백업 새 판(v0.9.1)이 나왔습니다.');
+  const row = room.rows.find(r => r.key === 'update');
+  assert.deepEqual([row.mid, row.when, row.now], ['자동 백업 새 판이 나왔습니다', '백업 새 판 0.9.1', true]);
+  assert.deepEqual(bakBtn(room).slice(0, 2), ['자동 백업 0.9.1 업데이트', 'backup-engine-update']);
+  // 누르면 본체의 업데이트를 부른다
+  h.face.handle('room', { room: 'settings', key: 'update', act: 'backup-engine-update' });
+  await settle(20);
+  assert.deepEqual(b.calls.filter(c => c[0] === 'update'), [['update']]);
+  // 「지금 확인」은 10분 쉼 없이 피드를 새로 읽게 부탁하고, 새 판을 바로 보인다
+  snap = NEW_BAK({ available: null, current: '0.9.1', phase: 'done' });
+  snap.engine = { installed: true, version: '0.9.1', host: true };
+  h.face.handle('room', { room: 'settings', key: 'update', act: 'update-check' });
+  await settle(20);
+  assert.ok(b.calls.some(c => c[0] === 'snapshot' && c[1]?.forceFeed === true), 'the check forces a feed read');
+  const after = h.room().rows.find(r => r.key === 'update');
+  assert.ok(after.more.some(x => x[0] === 'say' && x[1] === '자동 백업(0.9.1): 새 판으로 올렸습니다.'));
+  assert.equal(bakBtn(h.room()), undefined);
+});
+
+test('settings never shows another account’s backup snapshot after a switch', async t => {
+  let hold = false;
+  const b = settingsBackup(() => (hold ? new Promise(() => {}) : NEW_BAK()));
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.ok(bakBtn(h.room()), 'the first account sees its new backup');
+  hold = true;
+  h.face.setState(signedIn(BAK_OTHER, 2));
+  await settle(30);
+  if (h.view.last().aside !== 'settings') { h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' }); await settle(20); }
+  const room = h.room();
+  assert.ok(room, 'the settings room is open for the new account');
+  assert.equal(bakBtn(room), undefined, 'the old account snapshot is not shown');
+  assert.ok(!room.rows.find(r => r.key === 'update').more.some(x => x[0] === 'say' && /자동 백업/.test(x[1])));
+  assert.ok(!/자동 백업/.test(room.say));
+});
+
+test('while settings is open and the backup engine installs, the backup read runs on the busy beat', async t => {
+  const ticks = [];
+  let phase = 'running';
+  const b = settingsBackup(() => NEW_BAK({ phase }));
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api }, env: { setInterval: (fn, ms) => { ticks.push(ms); return ticks.length; }, clearInterval: () => {} } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.equal(h.room().say, '자동 백업 새 판을 설치하고 있습니다.');
+  assert.ok(ticks.includes(2000), 'the busy poll is on: ' + JSON.stringify(ticks));
+  const before = b.calls.filter(c => c[0] === 'snapshot').length;
+  assert.ok(before >= 1, 'opening settings read the backup again');
+});
+
+test('backup-engine-update works from settings opened outside solio (GA7), and forceFeed refresh ignores slower stale reads', async t => {
+  let resolveStale = null;
+  let staleReturned = false;
+  const b = settingsBackup(opts => {
+    if (opts?.forceFeed === true) {
+      return { ...NEW_BAK({ available: null, current: '0.9.1', phase: 'done' }), engine: { installed: true, version: '0.9.1', host: true } };
+    }
+    if (!staleReturned) {
+      staleReturned = true;
+      return new Promise(resolve => { resolveStale = resolve; });
+    }
+    return NEW_BAK();
+  });
+  const h = settingsFaceHarness(t, { options: {
+    solioBackup: b.api,
+    onEnter: async () => ({ ok: true, action: 'purpose', destinations: ['/pulse-app/'] }),
+    onOpenSpace: async () => ({ ok: true }),
+  } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  // 실제 공간 이동 액션(go)으로 PULSE에 들어간 뒤 설정을 연다
+  h.face.handle('open-switch');
+  await settle();
+  assert.equal(h.face.handle('go', 'pulse'), true);
+  await settle(30);
+  assert.equal(h.view.last().space, 'pulse', 'controller really switched to pulse');
+  h.face.handle('open-switch');
+  h.face.handle('foot', 'settings');
+  await settle(20);
+  assert.equal(h.view.last().space, 'pulse');
+  assert.equal(h.view.last().aside, 'settings');
+  h.face.handle('room', { room: 'settings', key: 'update', act: 'backup-engine-update' });
+  await settle(20);
+  assert.deepEqual(b.calls.filter(c => c[0] === 'update'), [['update']], 'update works even when opened outside solio');
+  // 느린 앞선 읽기(0.9.0)가 forceFeed(0.9.1) 뒤에 도착해도 0.9.1을 덮어쓰지 못한다
+  h.face.handle('room', { room: 'settings', key: 'update', act: 'update-check' });
+  await settle(20);
+  resolveStale?.(NEW_BAK());
+  await settle(20);
+  const after = h.room().rows.find(r => r.key === 'update');
+  assert.ok(after.more.some(x => x[0] === 'say' && x[1] === '자동 백업(0.9.1): 새 판으로 올렸습니다.'), 'stale response did not overwrite forceFeed result');
+});
+
+test('GA1: settings keeps its 2s poll across a transient engine-missing snapshot during NSIS replacement until 0.9.1 finishes', async t => {
+  let nextId = 0;
+  const intervals = new Map();
+  let snap = NEW_BAK({ phase: 'installing' });
+  const b = settingsBackup(() => snap);
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api }, env: {
+    setInterval: (fn, ms) => { const id = ++nextId; intervals.set(id, { fn, ms }); return id; },
+    clearInterval: id => { intervals.delete(id); },
+  } });
+  const busyTicks = () => [...intervals.values()].filter(x => x.ms === 2000);
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(20);
+  assert.equal(busyTicks().length, 1, '2s poll starts while installing');
+  // Windows NSIS 교체 중 WorkBackupRun.exe가 .old로 옮겨져 엔진 미감지 + update:null이 돌아와도 폴링은 꺼지지 않는다
+  snap = { ...SAFE, engine: { installed: false, version: null, host: false }, feed: { state: 'available', version: '0.9.1' }, update: null };
+  busyTicks()[0].fn();
+  await settle(20);
+  assert.equal(busyTicks().length, 1, '2s poll stays alive across transient .old missing-engine snapshot');
+  // 설치가 끝나 0.9.1이 보이면 화면을 갱신하고 폴링을 멈춘다
+  snap = { ...NEW_BAK({ available: null, current: '0.9.1', phase: 'done' }), engine: { installed: true, version: '0.9.1', host: true }, feed: { state: 'available', version: '0.9.1' } };
+  busyTicks()[0].fn();
+  await settle(20);
+  const row = h.room().rows.find(r => r.key === 'update');
+  assert.ok(row.more.some(x => x[0] === 'say' && x[1] === '자동 백업(0.9.1): 새 판으로 올렸습니다.'), 'completion version rendered');
+  assert.equal(busyTicks().length, 0, '2s poll stops once install completes');
+});
+
+test('GA2: settings opened from PULSE polls while backup feed.state is unknown and stops once the feed resolves', async t => {
+  let nextId = 0;
+  const intervals = new Map();
+  let snap = { ...SAFE, engine: { installed: true, version: '0.9.0', host: true }, feed: { state: 'unknown', version: null }, update: { available: null, current: '0.9.0', phase: 'idle', code: null } };
+  const b = settingsBackup(() => snap);
+  const h = settingsFaceHarness(t, { options: {
+    solioBackup: b.api,
+    onEnter: async () => ({ ok: true, destination: '/pulse-app/', destinations: ['/pulse-app/'] }),
+    onOpenSpace: async () => ({ ok: true }),
+  }, env: {
+    setInterval: (fn, ms) => { const id = ++nextId; intervals.set(id, { fn, ms }); return id; },
+    clearInterval: id => { intervals.delete(id); },
+  } });
+  const busyTicks = () => [...intervals.values()].filter(x => x.ms === 2000);
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  assert.equal(h.view.last().space, 'pulse');
+  h.face.handle('open-switch');
+  h.face.handle('foot', 'settings');
+  await settle(20);
+  assert.equal(h.view.last().aside, 'settings');
+  assert.ok(h.room().rows.find(r => r.key === 'update').more.some(x => x[0] === 'say' && /새 판이 있는지 확인하고 있습니다/.test(x[1])));
+  assert.equal(busyTicks().length, 1, '2s poll waits while feed.state is unknown');
+  // 피드가 도착해 0.9.1이 생기면 다음 폴링이 버튼을 세우고 폴링을 멈춘다
+  snap = { ...NEW_BAK({ available: '0.9.1' }), feed: { state: 'available', version: '0.9.1', checking: false } };
+  busyTicks()[0].fn();
+  await settle(20);
+  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['자동 백업 0.9.1 업데이트', 'backup-engine-update']);
+  assert.equal(busyTicks().length, 0, '2s poll stops once feed resolves');
+});
+
+test('r2 GA2 · CA1: settings opened from PULSE polls while expired cached feed is checking and stops after resolution or 60s timeout', async t => {
+  let nextId = 0, clock = 1_796_600_000_000;
+  const intervals = new Map();
+  // 캐시가 만료된 뒤(이전 state='available', 0.9.0) 백그라운드 조회가 돌고 있는 상태(checking: true)
+  let snap = { ...SAFE, engine: { installed: true, version: '0.9.0', host: true }, feed: { state: 'available', version: '0.9.0', checking: true }, update: { available: null, current: '0.9.0', phase: 'idle', code: null } };
+  const b = settingsBackup(() => snap);
+  const h = settingsFaceHarness(t, { options: {
+    solioBackup: b.api,
+    onEnter: async () => ({ ok: true, destination: '/pulse-app/', destinations: ['/pulse-app/'] }),
+    onOpenSpace: async () => ({ ok: true }),
+  }, env: {
+    now: () => clock,
+    setInterval: (fn, ms) => { const id = ++nextId; intervals.set(id, { fn, ms }); return id; },
+    clearInterval: id => { intervals.delete(id); },
+  } });
+  const busyTicks = () => [...intervals.values()].filter(x => x.ms === 2000);
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  assert.equal(h.view.last().space, 'pulse');
+  h.face.handle('open-switch');
+  h.face.handle('foot', 'settings');
+  await settle(20);
+  assert.equal(busyTicks().length, 1, '2s poll starts when expired cached feed has checking:true');
+  // 새 0.9.1 피드가 도착하면 버튼이 나타나고 폴링이 꺼진다
+  snap = { ...NEW_BAK({ available: '0.9.1' }), feed: { state: 'available', version: '0.9.1', checking: false } };
+  busyTicks()[0].fn();
+  await settle(20);
+  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['자동 백업 0.9.1 업데이트', 'backup-engine-update']);
+  assert.equal(busyTicks().length, 0, '2s poll stops once checking finishes');
+  // r2 CA1: 피드가 끝내 unknown/checking으로 멈춰 있어도 60초 상한에 도달하면 폴링을 멈춘다
+  snap = { ...SAFE, engine: { installed: true, version: '0.9.0', host: true }, feed: { state: 'unknown', version: null, checking: true }, update: { available: null, current: '0.9.0', phase: 'idle', code: null } };
+  h.face.handle('room', { room: 'settings', key: 'update', act: 'update-check' });
+  await settle(20);
+  assert.equal(busyTicks().length, 1, '2s poll resumes after explicit re-check');
+  clock += 61_000;
+  busyTicks()[0].fn();
+  await settle(20);
+  assert.equal(busyTicks().length, 0, '2s poll stops after the 60s feed wait cap');
+});
+
+test('r3 GA1 · GA3 · design A-1: hiding PULSE settings stops polling and restoring after >60s re-reads completed feed immediately (both unknown and expired cache)', async t => {
+  for (const initialFeed of [{ state: 'unknown', version: null, checking: true }, { state: 'available', version: '0.9.0', checking: true }]) {
+    let nextId = 0, clock = 1_796_600_000_000;
+    const intervals = new Map();
+    let snap = { ...SAFE, engine: { installed: true, version: '0.9.0', host: true }, feed: initialFeed, update: { available: null, current: '0.9.0', phase: 'idle', code: null } };
+    const b = settingsBackup(() => snap);
+    const h = settingsFaceHarness(t, { options: {
+      solioBackup: b.api,
+      onEnter: async () => ({ ok: true, destination: '/pulse-app/', destinations: ['/pulse-app/'] }),
+      onOpenSpace: async () => ({ ok: true }),
+    }, env: {
+      now: () => clock,
+      setInterval: (fn, ms) => { const id = ++nextId; intervals.set(id, { fn, ms }); return id; },
+      clearInterval: id => { intervals.delete(id); },
+    } });
+    const busyTicks = () => [...intervals.values()].filter(x => x.ms === 2000);
+    await settle();
+    h.face.setState(signedIn());
+    await settle(30);
+    assert.equal(h.view.last().space, 'pulse');
+    h.face.handle('open-switch');
+    h.face.handle('foot', 'settings');
+    await settle(20);
+    assert.equal(busyTicks().length, 1, '2s poll active while visible: ' + initialFeed.state);
+    // 창을 숨기면 폴링이 즉시 멈춘다
+    h.view.isHidden = () => true;
+    h.face.handle('hidden');
+    await settle(10);
+    assert.equal(busyTicks().length, 0, '2s poll stops immediately on hide: ' + initialFeed.state);
+    // 숨어 있는 동안 0.9.1 피드가 완료되고 65초가 지난 뒤 복원한다
+    snap = { ...NEW_BAK({ available: '0.9.1' }), feed: { state: 'available', version: '0.9.1', checking: false } };
+    clock += 65_000;
+    h.view.isHidden = () => false;
+    h.face.handle('visible');
+    await settle(20);
+    assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['자동 백업 0.9.1 업데이트', 'backup-engine-update'], 'restoring reads fresh 0.9.1 right away: ' + initialFeed.state);
+    assert.equal(busyTicks().length, 0, '2s poll stays off once fresh 0.9.1 is rendered');
+  }
+  // 설계 검토 A-1: 숨김 직후 늦게 도착한 응답은 숨은 창에서 폴링을 되살리지 않는다
+  let nextId = 0, resolveLate;
+  const intervals = new Map();
+  let callN = 0;
+  const b = settingsBackup(() => (++callN === 1 ? new Promise(r => { resolveLate = r; }) : NEW_BAK()));
+  const h = settingsFaceHarness(t, { options: { solioBackup: b.api }, env: {
+    setInterval: (fn, ms) => { const id = ++nextId; intervals.set(id, { fn, ms }); return id; },
+    clearInterval: id => { intervals.delete(id); },
+  } });
+  const busyTicks = () => [...intervals.values()].filter(x => x.ms === 2000);
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  h.face.handle('oneclick-run', { kind: 'aside', key: 'settings', focus: 'update' });
+  await settle(10);
+  h.view.isHidden = () => true;
+  h.face.handle('hidden');
+  resolveLate?.({ ...SAFE, engine: { installed: true, version: '0.9.0', host: true }, feed: { state: 'unknown', version: null, checking: true }, update: { available: null, current: '0.9.0', phase: 'idle', code: null } });
+  await settle(20);
+  assert.equal(busyTicks().length, 0, 'late response while hidden never revives polling');
+});
+
+test('r4 GA2 · design H4: starting update-check in PULSE keeps backup-engine-update locked even after entering Solio for the first time (rooms.reset) until the 0.9.2 response arrives', async t => {
+  let releaseForce = null, cached = '0.9.1';
+  const b = settingsBackup(opts => {
+    if (opts?.forceFeed === true) return new Promise(r => { releaseForce = v => { cached = v; r({ ...NEW_BAK({ available: v }), feed: { state: 'available', version: v, checking: false } }); }; });
+    return { ...NEW_BAK({ available: cached }), feed: { state: 'available', version: cached, checking: false } };
+  });
+  const h = settingsFaceHarness(t, { options: {
+    solioBackup: b.api,
+    onEnter: async () => ({ ok: true, destination: '/pulse-app/', destinations: ['/pulse-app/'] }),
+    onOpenSpace: async () => ({ ok: true }),
+  } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  assert.equal(h.view.last().space, 'pulse', 'starts in PULSE before ever entering Solio');
+  h.face.handle('open-switch');
+  h.face.handle('foot', 'settings');
+  await settle(20);
+  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['자동 백업 0.9.1 업데이트', 'backup-engine-update']);
+  // PULSE 설정에서 「지금 확인」을 눌러 0.9.2 강제 피드 응답이 보류된 상태
+  h.face.handle('room', { room: 'settings', key: 'update', act: 'update-check' });
+  await settle(20);
+  assert.ok(releaseForce, 'forceFeed is in flight');
+  assert.equal(bakBtn(h.room())[3], 'off', 'locked in PULSE settings');
+  // 같은 계정으로 솔리오에 처음 들어간다(startSolio -> stopSolio -> rooms.reset 발생)
+  h.face.handle('escape');
+  await settle(10);
+  h.face.handle('open-switch');
+  await settle(10);
+  assert.equal(h.face.handle('go', 'solio'), true);
+  await settle(30);
+  assert.equal(h.view.last().space, 'solio', 'entered Solio for the first time');
+  // 솔리오에서 설정을 열어도 진행 중인 forceFeed 잠금은 그대로 유지된다
+  h.face.handle('open-switch');
+  h.face.handle('foot', 'settings');
+  await settle(20);
+  assert.equal(bakBtn(h.room())[3], 'off', 'still locked after first-time Solio entry rooms.reset');
+  h.face.handle('room', { room: 'settings', key: 'update', act: 'backup-engine-update' });
+  await settle(20);
+  assert.deepEqual(b.calls.filter(c => c[0] === 'update'), [], 'cached 0.9.1 install is blocked before 0.9.2 arrives');
+  // 0.9.2 응답이 도착하면 새 버전 단추가 활성화된다
+  releaseForce('0.9.2');
+  await settle(30);
+  assert.deepEqual(bakBtn(h.room())?.slice(0, 2), ['자동 백업 0.9.2 업데이트', 'backup-engine-update']);
+  assert.notEqual(bakBtn(h.room())[3], 'off', 'unlocked once 0.9.2 arrives');
 });

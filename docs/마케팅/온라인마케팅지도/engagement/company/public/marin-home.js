@@ -579,11 +579,63 @@ function wsDeckBlankHtml(model){
   }
   return `<li class="wj-blank is-clear"><p class="wj-blank-t">${room?'이 방에는 지금 손댈 일이 없어요':'지금 손댈 일이 없어요'}</p><p class="wj-blank-d">새 일이 오면 여기에 맨 앞 카드로 놓여요.</p></li>`;
 }
-// 카드 밑(휴대폰) · 끝낸 카드 줄 밑(넓은 화면)의 작은 줄: 묶음에 다 못 보인 카드 수, 못 불러온 무리의 「다시」, AI가 보는 SNS 검토
+function wsOfficeOpsApprovalLine(){
+  if(wsOfficeRoom()||typeof isDemoMode==='function'&&isDemoMode())return '';
+  if(typeof isAdmin!=='function'||!isAdmin()||typeof opsApprovalsPendingCount!=='function')return '';
+  const pending=opsApprovalsPendingCount();
+  if(!(pending>0))return '';
+  return `<li data-ws-ops-approval data-ws-ops-pending="${pending}"><a class="wj-row is-ops-approval" href="/?tab=ops-approvals" data-action="tab" data-tab="ops-approvals"><span class="wj-row-k">운영 승인함</span><span class="wj-row-t">지금 결정할 항목 <span class="ws-num">${pending}</span>건이 기다리고 있어요</span><span class="wj-go">열기</span></a></li>`;
+}
+let wsOfficeRestDeferred=false;
+function wsOfficeRestProtected(host){
+  const pressed=typeof workspaceRepaint==='object'&&Boolean(workspaceRepaint?.pressed);
+  return pressed||Boolean(host&&typeof workspaceRepaintBlocked==='function'&&typeof host.querySelectorAll==='function'&&workspaceRepaintBlocked(host));
+}
+function wsOfficeDeferRest(){
+  if(wsOfficeRestDeferred)return;
+  wsOfficeRestDeferred=true;
+  const events=['pointerup','pointercancel','dragend','compositionend','focusout'];
+  const resume=event=>{
+    // 포인터가 눌려 있는 동안 발생한 focusout·compositionend로는 보호를 조기 해제하지 않는다.
+    if((event?.type==='focusout'||event?.type==='compositionend')&&typeof workspaceRepaint==='object'&&workspaceRepaint?.pressed)return;
+    wsOfficeRestDeferred=false;
+    for(const type of events)document.removeEventListener?.(type,resume,true);
+    window.removeEventListener?.('blur',resume);
+    // pointerup 직후 브라우저의 click 이벤트가 먼저 링크에 닿도록 0ms 뒤에 반영한다.
+    setTimeout(()=>{
+      if(typeof workspaceTurnPaint==='function'&&typeof state!=='undefined'&&state.tab==='home'&&!(typeof workspaceInbox==='object'&&workspaceInbox?.open))workspaceTurnPaint();
+      wsOfficeSyncAdminRow();
+    },0);
+  };
+  for(const type of events)document.addEventListener?.(type,resume,true);
+  window.addEventListener?.('blur',resume);
+}
+function wsOfficeSyncAdminRow(){
+  if(typeof state==='undefined'||state.tab!=='home'||typeof workspaceInbox!=='undefined'&&workspaceInbox.open)return;
+  const host=document.querySelector?.('.wj-office .wj-more');
+  if(!host)return;
+  const existing=host.querySelector?.('[data-ws-ops-approval]')||null;
+  const html=wsOfficeOpsApprovalLine();
+  const pending=typeof opsApprovalsPendingCount==='function'?String(opsApprovalsPendingCount()):'';
+  if(!html&&!existing)return;
+  if(html&&existing&&existing.dataset?.wsOpsPending===pending)return;
+  // 포인터가 눌려 있거나 입력 보호가 켜져 있으면 클릭이 끊기지 않도록 뗀 직후에 반영한다.
+  if(wsOfficeRestProtected(host)){wsOfficeDeferRest();return;}
+  if(!html){existing.remove?.();}
+  else if(existing){
+    const num=existing.querySelector?.('.ws-num');
+    if(num){num.textContent=pending;if(existing.dataset)existing.dataset.wsOpsPending=pending;}
+    else existing.outerHTML=html;
+  }else host.insertAdjacentHTML?.('afterbegin',html);
+  // 승인 줄 조각만 _wjHtml 캐시와 동기화한다: 나머지 줄 변화는 그대로 감지하되, 1→2→1처럼 내용이 같아졌을 때 wjSet이 링크를 갈아 끼워 초점을 끊지 않게 한다.
+  if(typeof host._wjHtml==='string')host._wjHtml=html+host._wjHtml.replace(/^<li data-ws-ops-approval\b[\s\S]*?<\/li>/,'');
+}
+// 카드 밑(휴대폰) · 끝낸 카드 줄 밑(넓은 화면)의 작은 줄: 운영 승인함 바로가기, 묶음에 다 못 보인 카드 수, 못 불러온 무리의 「다시」, AI가 보는 SNS 검토
 function wsOfficeRestHtml(model){
   const list=wsDeckItems(model),room=wsOfficeRoom(),{failed}=wsTurnState(model,room?WS_ROOM_GROUPS[room]:WS_TURN_GROUPS),more=list.length-1-WS_DECK_BACK;
   const all=list.length?`<li><a class="wj-row" href="/?tab=home&section=inbox${room?`&room=${room}`:''}" data-action="ws-inbox" data-room="${room}"><span class="wj-row-t">${more>0?`그 밖에 <span class="ws-num">${more}</span>장 더 있어요`:'카드를 목록으로 보기'}</span><span class="wj-go">${more>0?'목록으로 보기':'열기'}</span></a></li>`:'';
-  return all
+  return wsOfficeOpsApprovalLine()
+    +all
     +failed.map(group=>`<li><div class="wj-row is-failed" role="status"><span class="wj-row-k">${WS_GROUPS[group]}</span><span class="wj-row-t">못 불러왔어요. 이 무리의 수는 아직 몰라요.</span><button type="button" class="wj-go" data-action="ws-turn-retry" data-group="${group}">다시</button></div></li>`).join('')
     +wsOfficeSnsLine(model);
 }
@@ -807,7 +859,7 @@ function workspaceTurnPaint(){
   if(workspaceInbox.open)wsInboxPaint(model);
   else if(typeof wjOfficePaint==='function')wjOfficePaint(model);
   else{
-    const set=(id,html)=>{const node=document.getElementById(id);if(node&&node.innerHTML!==html)node.innerHTML=html;};
+    const set=(id,html)=>{const node=document.getElementById(id);if(!node||node.innerHTML===html)return;if(id==='ws-office-rest'&&wsOfficeRestProtected(node)){wsOfficeDeferRest();return;}node.innerHTML=html;};
     const turn=wsOfficeTurnHtml(model);
     set('ws-office-hello',wsHelloHtml(model));set('ws-office-lead',turn.lead);set('ws-office-rest',turn.rest);set('ws-office-extra',wsOfficeExtraHtml());set('ws-office-rooms',wsOfficeRoomsHtml(model));
   }

@@ -124,8 +124,11 @@ export const 화면규칙 = new Map([
   }],
   [진단, {
     이름: '광고 진단', 행동: 'studio_fit_brief_copy', 방문필수: false,
-    필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
       'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt'],
+    // 사본 밖으로 나가는 fetch는 이 표의 이름만 된다. 모듈이 그 이름을 이 주소 그대로의 const로 내보내고, 부르는 쪽이 그 모듈에서
+    // 가져온 바인딩을 가리거나 바꾸지 않은 채 fetch의 첫 인자로 직접 넘길 때만 통과한다.
+    허용API: { AUDIT_URL: { 모듈: 'audit.mjs', 주소: 'https://workspace.synk.im/pulse/api/free-audit' } },
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(문장들, 'doCopy'), 'const ok = await copyText(memoText);', '    '),
   }],
   [유학, {
@@ -166,7 +169,99 @@ function 전역별칭(패턴) {
   });
 }
 
-function 스크립트참조(노드, 이름, 확인, 부모 = null) {
+// 패턴(구조 분해 포함)이 묶거나 쓰는 식별자 이름. 속성 접근(a.b = …)은 바인딩이 아니어서 넣지 않는다.
+function 패턴이름(패턴, 모음 = []) {
+  if (!패턴) return 모음;
+  if (패턴.type === 'Identifier') 모음.push(패턴.name);
+  else if (패턴.type === 'ObjectPattern') for (const 항목 of 패턴.properties) 패턴이름(항목.type === 'RestElement' ? 항목.argument : 항목.value, 모음);
+  else if (패턴.type === 'ArrayPattern') for (const 항목 of 패턴.elements) 패턴이름(항목, 모음);
+  else if (패턴.type === 'AssignmentPattern') 패턴이름(패턴.left, 모음);
+  else if (패턴.type === 'RestElement') 패턴이름(패턴.argument, 모음);
+  return 모음;
+}
+
+// 파일 전체에서 이름을 새로 묶는 자리(변수 · 함수 · 클래스 · 매개변수 · catch · import)와 다시 쓰는 자리(대입 · ++/--)를 모은다.
+function 묶음과쓰기(ast) {
+  const 묶음 = [], 쓰기 = [];
+  const 돌기 = 노드 => {
+    if (!노드?.type) return;
+    switch (노드.type) {
+      case 'VariableDeclarator': 묶음.push(...패턴이름(노드.id).map(이름 => ({ 이름, 노드 }))); break;
+      case 'FunctionDeclaration': case 'FunctionExpression': case 'ArrowFunctionExpression':
+        if (노드.id) 묶음.push({ 이름: 노드.id.name, 노드 });
+        for (const 인자 of 노드.params) 묶음.push(...패턴이름(인자).map(이름 => ({ 이름, 노드 })));
+        break;
+      case 'ClassDeclaration': case 'ClassExpression': if (노드.id) 묶음.push({ 이름: 노드.id.name, 노드 }); break;
+      case 'CatchClause': 묶음.push(...패턴이름(노드.param).map(이름 => ({ 이름, 노드 }))); break;
+      case 'ImportSpecifier': case 'ImportDefaultSpecifier': case 'ImportNamespaceSpecifier': 묶음.push({ 이름: 노드.local.name, 노드 }); break;
+      case 'AssignmentExpression': 쓰기.push(...패턴이름(노드.left)); break;
+      case 'UpdateExpression': 쓰기.push(...패턴이름(노드.argument)); break;
+      case 'ForInStatement': case 'ForOfStatement': if (노드.left.type !== 'VariableDeclaration') 쓰기.push(...패턴이름(노드.left)); break;
+    }
+    for (const 자식 of Object.values(노드)) {
+      if (Array.isArray(자식)) 자식.forEach(돌기);
+      else if (자식?.type) 돌기(자식);
+    }
+  };
+  돌기(ast);
+  return { 묶음, 쓰기 };
+}
+
+// 허용API의 모듈이 그 이름을 정확히 한 번, 주소 그대로의 문자열 const로 내보내는지 본다. 아니면 멈춘다.
+function 허용API모듈검사(파일들, 허용) {
+  for (const [이름, { 모듈, 주소 }] of Object.entries(허용 || {})) {
+    const 내용 = 파일들.get(모듈);
+    if (!내용) throw new Error(모듈 + '이 공개 사본에 없어 ' + 이름 + '을 확인할 수 없습니다.');
+    const ast = parse(내용.toString('utf8'), { ecmaVersion: 'latest', sourceType: 'module' });
+    const 선언 = [];
+    for (const 문장 of ast.body) {
+      if (문장.type === 'ExportNamedDeclaration' && 문장.declaration?.type === 'VariableDeclaration') {
+        for (const 항목 of 문장.declaration.declarations) {
+          if (패턴이름(항목.id).includes(이름)) 선언.push({ 종류: 문장.declaration.kind, 항목 });
+        }
+      }
+      if (문장.type === 'ExportNamedDeclaration' && 문장.specifiers?.some(s => (s.exported.name ?? s.exported.value) === 이름)) {
+        throw new Error(모듈 + '의 ' + 이름 + '은 다른 이름을 다시 내보낼 수 없습니다.');
+      }
+    }
+    const 틀림 = 모듈 + '의 ' + 이름 + '은 ' + JSON.stringify(주소) + '를 그대로 담은 export const 하나여야 합니다.';
+    if (선언.length !== 1) throw new Error(틀림);
+    const [{ 종류, 항목 }] = 선언;
+    const 값 = 항목.init && (항목.init.type === 'Literal' || 항목.init.type === 'TemplateLiteral') ? 고정값(항목.init) : undefined;
+    if (종류 !== 'const' || 항목.id.type !== 'Identifier' || 값 !== 주소) throw new Error(틀림);
+    const { 묶음, 쓰기 } = 묶음과쓰기(ast);
+    if (묶음.filter(b => b.이름 === 이름).length !== 1 || 쓰기.includes(이름)) throw new Error(틀림);
+  }
+}
+
+// 한 스크립트가 허용API 모듈에서 가져와 그대로 쓰는 로컬 바인딩 → 주소. 가려지거나 다시 쓰인 바인딩이 있으면 멈춘다.
+function 허용API바인딩(ast, 파일이름, 쪽, 허용) {
+  const 바인딩 = new Map();
+  if (!허용) return 바인딩;
+  const 기준주소 = new URL(쪽, 'https://synk.im');
+  for (const 문장 of ast.body) {
+    if (문장.type !== 'ImportDeclaration' || typeof 문장.source.value !== 'string' || !/^(?:\.{1,2}\/|\/)/.test(문장.source.value)) continue;
+    const 대상 = URL.parse(문장.source.value, new URL(파일이름, 기준주소));
+    if (!대상 || 대상.origin !== 기준주소.origin || !대상.pathname.startsWith(쪽)) continue;
+    const 모듈 = 대상.pathname.slice(쪽.length);
+    for (const 항목 of 문장.specifiers) {
+      if (항목.type !== 'ImportSpecifier') continue;
+      const 가져온이름 = 항목.imported.name ?? 항목.imported.value;
+      const 규칙 = Object.hasOwn(허용, 가져온이름) ? 허용[가져온이름] : null;
+      if (규칙 && 규칙.모듈 === 모듈) 바인딩.set(항목.local.name, 규칙.주소);
+    }
+  }
+  if (!바인딩.size) return 바인딩;
+  const { 묶음, 쓰기 } = 묶음과쓰기(ast);
+  for (const 로컬 of 바인딩.keys()) {
+    if (묶음.filter(b => b.이름 === 로컬).length !== 1 || 쓰기.includes(로컬)) {
+      throw new Error(파일이름 + '에서 ' + 로컬 + '이 가려지거나 다시 쓰여 fetch 주소를 확정할 수 없습니다.');
+    }
+  }
+  return 바인딩;
+}
+
+function 스크립트참조(노드, 이름, 확인, 부모 = null, 허용바인딩 = null) {
   const 전역속성 = 노드.type === 'MemberExpression' && 전역이름.has(노드.object.name);
   const 속성명 = 전역속성 && (노드.computed ? 고정값(노드.property) : 노드.property.name);
   const 속성이름자리 = !부모?.computed && (부모?.type === 'MemberExpression' && 부모.property === 노드 ||
@@ -181,15 +276,18 @@ function 스크립트참조(노드, 이름, 확인, 부모 = null) {
   if ((전역속성 && 속성명 === undefined) || 간접전역) {
     throw new Error(이름 + '에서 전역 객체의 간접 참조를 확정할 수 없습니다.');
   }
-  if (노드.source || fetch참조) {
-    const 주소 = 고정값(노드.source || 부모.arguments[0]);
+  const 첫인자 = fetch참조 && !노드.source && 부모?.type === 'CallExpression' && 부모.callee === 노드 ? 부모.arguments[0] : null;
+  if (첫인자?.type === 'Identifier' && 허용바인딩?.has(첫인자.name)) {
+    // 허용API 모듈에서 가져온, 가려지지 않은 바인딩: 그 모듈이 이 주소만 담는다는 것을 모아읽기에서 확인했다.
+  } else if (노드.source || fetch참조) {
+    const 주소 = 고정값(노드.source || 첫인자);
     if (typeof 주소 !== 'string') throw new Error(이름 + '의 import 또는 fetch 주소를 확정할 수 없습니다.');
     확인(주소, 이름, Boolean(노드.source));
   }
   for (const 자식 of Object.values(노드)) {
     if (Array.isArray(자식)) {
-      for (const 항목 of 자식) if (항목?.type) 스크립트참조(항목, 이름, 확인, 노드);
-    } else if (자식?.type) 스크립트참조(자식, 이름, 확인, 노드);
+      for (const 항목 of 자식) if (항목?.type) 스크립트참조(항목, 이름, 확인, 노드, 허용바인딩);
+    } else if (자식?.type) 스크립트참조(자식, 이름, 확인, 노드, 허용바인딩);
   }
 }
 
@@ -268,10 +366,12 @@ function 모아읽기(원본, 쪽) {
       throw new Error(이름 + '에서 참조한 자산이 공개 사본에 없습니다: ' + url);
     }
   };
+  const 허용 = 규칙(쪽).허용API;
+  허용API모듈검사(파일들, 허용);
   for (const [이름, 내용] of 파일들) {
     if (/\.m?js$/.test(이름)) {
       const ast = parse(내용.toString('utf8'), { ecmaVersion: 'latest', sourceType: 'module' });
-      스크립트참조(ast, 이름, (url, 파일, 모듈) => 확인(url, 파일, 모듈, 모듈));
+      스크립트참조(ast, 이름, (url, 파일, 모듈) => 확인(url, 파일, 모듈, 모듈), null, 허용API바인딩(ast, 이름, 쪽, 허용));
     }
     if (이름.endsWith('.css')) {
       // 모든 참조를 external로 남겨 @import와 url()의 경로만 읽고, 디스크나 외부에서 가져오지 않는다.
@@ -335,7 +435,7 @@ export function srcset후보(묶음) {
 const 빈칸글자 = /[\t\n\f\r ]/;
 export function srcset주소들(값) {
   const 주소들 = [], 본기술자 = new Set();
-  let i = 0, 쉼표뒤 = false;
+  let i = 0, 쉼표뒤 = false, 너비있음 = false, 배율있음 = false;
   const 거부 = 까닭 => { throw new Error('srcset 후보를 읽을 수 없습니다(' + 까닭 + '): ' + 값); };
   while (true) {
     while (i < 값.length && 빈칸글자.test(값[i])) i++;
@@ -357,7 +457,7 @@ export function srcset주소들(값) {
         else if (값[k] === ')') 괄호 = false;
         else if (값[k] === ',' && !괄호) break;
       }
-      기술자 = 값.slice(i, k).trim();
+      기술자 = 값.slice(i, k).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
       쉼표뒤 = k < 값.length;
       i = k + 1;
     }
@@ -369,6 +469,9 @@ export function srcset주소들(값) {
     const 높이 = 낱말.filter(w => 양의정수(w, 'h'));
     if (너비.length + 배율.length + 높이.length !== 낱말.length || 너비.length > 1 || 배율.length > 1 || 높이.length > 1 ||
         (너비.length && 배율.length) || (높이.length && !너비.length) || (배율.length && !(Number.isFinite(parseFloat(배율[0])) && parseFloat(배율[0]) > 0))) 거부('기술자');
+    if (너비.length) 너비있음 = true;
+    else 배율있음 = true;
+    if (너비있음 && 배율있음) 거부('너비와 배율 혼용');
     // 0800w와 800w는 같은 너비다. 숫자로 바꾸면 큰 너비끼리 정밀도를 잃으니 선행 0만 뗀 글자로 견준다.
     const 키 = 너비.length ? 너비[0].slice(0, -1).replace(/^0+/, '') + 'w' : (배율.length ? parseFloat(배율[0]) + 'x' : '1x');
     if (본기술자.has(키)) 거부('같은 기술자');
@@ -380,14 +483,32 @@ export function srcset주소들(값) {
 }
 
 export function 화면HTML(문서, 파일들, 쪽) {
-  const 노드들 = [];
-  function 모으기(n) { 노드들.push(n); n.childNodes?.forEach(모으기); }
+  const 노드들 = [], 활성노드들 = [];
+  function 모으기(n, 템플릿안 = false) {
+    노드들.push(n);
+    if (!템플릿안) 활성노드들.push(n);
+    n.childNodes?.forEach(c => 모으기(c, 템플릿안));
+    if (n.content) 모으기(n.content, true);
+  }
   모으기(parseHtml(문서, { sourceCodeLocationInfo: true }));
   const 스크립트 = 노드들.filter(n => n.tagName === 'script');
+  const 활성스크립트 = 활성노드들.filter(n => n.tagName === 'script');
   const 속성 = (n, k) => n.attrs?.find(a => a.name === k)?.value;
-  const 앱 = 하나(스크립트.filter(n => 속성(n,'type') === 'module' && /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'))), '화면 앱');
-  const 방문 = 스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
-  if (방문.length > 1 || (방문.length && (속성(방문[0],'src') !== 방문자산 || 속성(방문[0],'type') !== 'module'))) throw new Error('방문 송신 파일의 판이나 로드 횟수가 달라졌습니다.');
+  if (노드들.some(n => n.tagName === 'base')) throw new Error('공개 사본 HTML에는 base 태그를 쓸 수 없습니다.');
+  if (스크립트.some(n => String(속성(n, 'type') || '').trim().toLowerCase() === 'importmap')) {
+    throw new Error('공개 사본 HTML에는 importmap을 쓸 수 없습니다.');
+  }
+  const 앱주소 = n => /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'));
+  // WHATWG HTML: module 판별은 앞뒤 공백을 떼지 않는 ASCII 대소문자 무시 일치다(Chrome·Safari는 type=" module "을 건너뛴다).
+  const 모듈꼴 = n => /^module$/i.test(String(속성(n,'type') ?? ''));
+  const 활성앱 = 활성스크립트.filter(앱주소);
+  const 전체앱 = 스크립트.filter(앱주소);
+  if (전체앱.length !== 활성앱.length) throw new Error('템플릿 안에 화면 앱 스크립트를 둘 수 없습니다.');
+  if (활성앱.some(n => !모듈꼴(n))) throw new Error('화면 앱 스크립트는 type="module"이어야 합니다.');
+  const 앱 = 하나(활성앱, '화면 앱');
+  const 방문 = 활성스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
+  const 전체방문 = 스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
+  if (전체방문.length !== 방문.length || 방문.length > 1 || (방문.length && (속성(방문[0],'src') !== 방문자산 || 속성(방문[0],'type') !== 'module'))) throw new Error('방문 송신 파일의 판이나 로드 횟수가 달라졌습니다.');
   const 화면 = 규칙(쪽);
   if (화면.방문필수 && !방문.length) throw new Error(화면.이름 + ' 원본의 방문 송신 파일을 찾을 수 없습니다.');
   const 자산확인 = url => {

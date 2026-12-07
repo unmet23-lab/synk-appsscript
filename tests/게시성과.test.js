@@ -1024,3 +1024,97 @@ test('API 수집이 없는 플랫폼의 게시됨 주소는 「게시 주소로 
   assert.equal(index.resolve('telegram:synkmn/22').account, 'lab-telegram');
   assert.deepEqual(도구.unregisteredOf(index, new Set(), now).map(u => u.account), ['lab-tiktok']);
 });
+
+// 12-07 Track D — 편 폴더에 게시/미디어지문.json이 있을 때만 fileHash · fingerprint를 덧붙인다(없으면 옛 줄 그대로)
+test('지문칸: 미디어지문.json이 없으면 빈 칸이라 장부 줄 서명이 그대로다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '게시성과지문-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.deepEqual(도구.지문칸({ dir }), {});
+  assert.deepEqual(도구.지문칸({ dir: null }), {});
+  assert.deepEqual(도구.지문칸(null), {});
+  fs.mkdirSync(path.join(dir, '게시'));
+  const sha = 'c'.repeat(64);
+  fs.writeFileSync(path.join(dir, '게시', '미디어지문.json'), JSON.stringify({ 판: 1, 항목: { [sha]: { 경로: '게시/final.mp4', 시각: '2026-12-07T00:00:00Z',
+    지문: { 파일: { 길이초: 21 }, 시각: { 컷간격중앙초: 1.8 }, 음향: { 최장단조구간초: 2.5, 무음비율: 0.1 }, 효과음: { 분당밀도: 9, 첫3초소리사건있음: true } } } } }));
+  const x = 도구.지문칸({ dir, account: 'lab-instagram' });
+  assert.equal(x.fileHash, sha);
+  // 나라 판본 계정(lab-mn-*)은 준비.json 매핑도 경로의 나라 코드도 없으면 하나뿐인 영상이라도 붙이지 않는다(12-07 R2 P1)
+  assert.deepEqual(도구.지문칸({ dir, account: 'lab-mn-youtube' }), {});
+  assert.deepEqual(x.fingerprint, { 길이초: 21, 컷간격중앙초: 1.8, 첫0_1초차이: null, 분당밀도: 9, 무음비율: 0.1, 최장단조구간초: 2.5, 첫3초소리사건있음: true, BGM의존의심: null });
+});
+
+test('교차 검수 P1: 기존 판정 줄이 있을 때 미디어지문.json이 나중에 생겨도 같은 판정 줄을 또 쌓지 않는다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '게시성과서명-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, '게시'));
+  const meta = { dir, account: 'synkbrief-instagram' };
+  const 판정줄 = (at) => ({ at, kind: '판정', post: 'instagram:CODE1x', point: '72h', brand: 'synkbrief', format: 'instagram-reels', metrics: { views: 100, saves: 3 }, verdict: '평소', line: '72시간 평소', ...도구.지문칸(meta) });
+  const 옛줄 = 판정줄('2026-12-06T00:00:00.000Z');
+  assert.equal('fingerprint' in 옛줄, false);
+  const sha = 'd'.repeat(64);
+  fs.writeFileSync(path.join(dir, '게시', '미디어지문.json'), JSON.stringify({ 판: 1, 항목: { [sha]: { 경로: '게시/final.mp4', 시각: '2026-12-07T00:00:00Z', 지문: { 파일: { 길이초: 20 }, 효과음: { 분당밀도: 8 } } } } }));
+  const 새줄 = 판정줄('2026-12-07T03:00:00.000Z');
+  assert.equal(새줄.fileHash, sha);
+  assert.ok(새줄.fingerprint);
+  assert.equal(도구.signature(옛줄), 도구.signature(새줄), '지문 칸만 붙은 줄은 같은 판정이다');
+  // run()이 쓰는 판단 그대로 — 서명이 같으면 덧붙이지 않는다
+  const 덧붙임 = [새줄].filter((line) => 도구.signature(옛줄) !== 도구.signature(line));
+  assert.equal(덧붙임.length, 0);
+  // 판정 자체가 바뀌면 여전히 새 줄이다
+  assert.notEqual(도구.signature(옛줄), 도구.signature({ ...새줄, verdict: '잘됨' }));
+});
+
+test('--지문분석 인자와 지문분석(): 장부가 비어 있으면 비교할 묶음이 없다', (t) => {
+  const o = 도구.인자(['--지문분석', '--시점', '7d', '--최소표본', '10', '--json']);
+  assert.equal(o.지문분석, true);
+  assert.equal(o.시점, '7d');
+  assert.equal(o.최소표본, 10);
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), '게시성과지문분석-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const r = 도구.지문분석(repo, { 시점: '72h' });
+  assert.deepEqual(r.묶음, []);
+  assert.equal(r.기준.최소표본, 30);
+});
+
+test('R2 P1: 지문분석은 장부 줄의 fileHash · publishedAt을 넘겨, 게시 뒤 교체된 영상 지문을 과거 성과에 붙이지 않는다', (t) => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), '게시성과지문분석-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  const 편 = 'synkbrief_교체_20261206';
+  const dir = path.join(repo, 'docs', '마케팅', 편);
+  fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
+  const 옛 = 'a'.repeat(64), 새 = 'b'.repeat(64);
+  const fp = (밀도) => ({ 파일: { 길이초: 20 }, 효과음: { 분당밀도: 밀도 } });
+  fs.writeFileSync(path.join(dir, '게시', '미디어지문.json'), JSON.stringify({ 판: 1, 항목: {
+    [옛]: { 경로: '게시/old.mp4', 시각: '2026-12-06T00:00:00Z', 지문: fp(3) },
+    [새]: { 경로: '게시/final.mp4', 시각: '2026-12-09T00:00:00Z', 지문: fp(20) },
+  } }));
+  fs.writeFileSync(path.join(dir, '게시', '최종확인.json'), JSON.stringify({ 결과: '통과', 시각: '2026-12-09T00:00:00Z', 파일: [{ 경로: '게시/final.mp4', sha256: 새 }] }));
+  fs.mkdirSync(path.join(repo, 'docs', '_ops'), { recursive: true });
+  const 줄 = (i, extra) => JSON.stringify({ at: '2026-12-10T00:00:00Z', kind: '판정', post: `p${i}`, point: '72h', brand: 'synkbrief', format: 'instagram-reels', folder: 편, account: 'synkbrief-instagram',
+    publishedAt: '2026-12-07T00:00:00Z', metrics: { earlyRetention3sPct: 40 + i, views: 100 }, ...extra });
+  fs.writeFileSync(path.join(repo, 'docs', '_ops', '게시성과.jsonl'), [줄(0, {}), 줄(1, { fileHash: 옛 })].join('\n') + '\n');
+  const r = 도구.지문분석(repo, { 최소표본: 1 });
+  const g = r.묶음[0];
+  assert.equal(g.판정수, 2);
+  assert.equal(g.지문있음, 1, 'fileHash 없는 과거 줄에는 게시 뒤 봉인된 새 영상 지문을 붙이지 않는다');
+});
+
+test('3차 P1: ledgerLine은 게시 시각(publishedAt)을 지문칸에 넘겨, 게시 뒤 봉인된 새 영상의 해시 · 지문을 붙이지 않는다', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '게시성과게시시각-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, '게시'));
+  const B = 'b'.repeat(64);
+  // 게시물 A는 12-06에 올랐고, 영상 B는 12-09에 새로 봉인됐다
+  fs.writeFileSync(path.join(dir, '게시', '미디어지문.json'), JSON.stringify({ 판: 1, 항목: { [B]: { 경로: '게시/final.mp4', 시각: '2026-12-09T00:00:00Z', 지문: { 파일: { 길이초: 20 }, 효과음: { 분당밀도: 8 } } } } }));
+  fs.writeFileSync(path.join(dir, '게시', '최종확인.json'), JSON.stringify({ 결과: '통과', 시각: '2026-12-09T00:00:00Z', 파일: [{ 경로: '게시/final.mp4', sha256: B }] }));
+  const j = { facts: [], point: '72h', observedAt: null, daily: null, multiple: null, verdict: { label: '평소', next: '', reason: '' } };
+  const item = (publishedAt) => ({ record: { postKey: 'instagram:A', url: 'https://x/a', platform: 'instagram', format: 'instagram-reels', publishedAt }, screenNeeded: false });
+  const meta = { dir, account: 'synkbrief-instagram', brand: 'synkbrief' };
+  const 옛 = 도구.ledgerLine(item('2026-12-06T00:00:00Z'), j, meta, '2026-12-09T03:00:00.000Z');
+  assert.equal('fileHash' in 옛, false, '게시 뒤 봉인된 영상 B의 해시는 과거 게시물 A에 붙지 않는다');
+  assert.equal('fingerprint' in 옛, false);
+  const 새 = 도구.ledgerLine(item('2026-12-10T00:00:00Z'), j, meta, '2026-12-13T03:00:00.000Z');
+  assert.equal(새.fileHash, B, '봉인 뒤 올린 게시물에는 붙는다');
+  assert.deepEqual(도구.지문칸(meta, '2026-12-06T00:00:00Z'), {});
+  assert.equal(도구.지문칸(meta).fileHash, B, '게시 시각을 모르면 예전처럼 고른다');
+});

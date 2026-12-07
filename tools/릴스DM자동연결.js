@@ -908,10 +908,28 @@ function 사람글(r) {
   return 줄.join('\n');
 }
 
+/** 비차단 워크스페이스 동기화 함수(시험 자리면 null — 모듈도 불러오지 않는다) */
+function 워크스페이스동기(env = process.env) {
+  if (process.env.NODE_TEST_CONTEXT || env?.NODE_TEST_CONTEXT) return null;
+  return async () => { try { return await require('./lib/워크스페이스승인동기.js').비차단동기화({ env }); } catch (e) { return { ok: false, error: String(e?.message || e).slice(0, 200) }; } };
+}
+
 async function main(args = process.argv.slice(2), { env = process.env, out = console.log } = {}) {
   if (꺼짐인가(env)) { out('SYNK_REELS_DM_AUTO=off — 릴스 댓글 DM 자동 연결을 건너뛰어요.'); return 0; }
   const o = 인자(args);
+  // 워크스페이스 운영 승인함(12-07) — 실제 --실행 회차의 앞(최신 결정 받기) · 뒤(새 대기 카드 · 완료 결과 올리기). 미리보기 · 시험 자리는 0회, 실패해도 막지 않는다
+  //   운영 기본 저장소(운영 사본 · 공용 작업본)의 회차에서만 — 별도 저장소 · 격리 거절 회차는 운영 상태 폴더도 만들지 않는다
+  let 기본저장소 = false;
+  if (o.write) { try { 기본저장소 = 저장소고르기({ repo: o.repo }, env).기본저장소 === true; } catch { 기본저장소 = false; } }
+  const 동기 = o.write && 기본저장소 ? 워크스페이스동기(env) : null;
+  const 동기경고 = (이름, v) => { try { const 글 = require('./lib/워크스페이스승인동기.js').동기화경고(이름, v); if (글) console.warn(글); } catch { /* 경고만 못 남긴다 */ } };
+  const 앞동기 = 동기 ? await 동기() : null;
+  동기경고('릴스 DM 앞', 앞동기);
   const 보고 = await 실행({ ...o, env });
+  const 뒤동기 = 동기 && !보고.refused && !보고.skipped ? await 동기() : null;
+  동기경고('릴스 DM 뒤', 뒤동기);
+  // 앞뒤 동기화 결과를 보고에 함께 남긴다(기존 키는 그대로) — 동기화를 부른 회차에만
+  if (동기) 보고.workspaceSync = { before: 앞동기, after: 뒤동기 };
   out(o.json ? JSON.stringify(보고, null, 2) : 사람글(보고));
   const 볼것 = 보고.issues.length || 보고.needsReconciliation?.length || 보고.executed.some((e) => e.status !== 'done');
   return 볼것 ? 2 : 0;

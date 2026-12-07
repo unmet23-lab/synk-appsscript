@@ -32,6 +32,7 @@ import { createSolioCommunityView } from './solio-community-view.mjs';
 import { mountSolioFeedback } from './solio-feedback-view.mjs';
 import { mountPcAudit } from './pc-audit-view.mjs';
 import { mountSolioExport } from './solio-export-view.mjs';
+import { mountSolioMotif } from './solio-motif-view.mjs';
 import { THEME_EVENT, DARK_QUERY, applyTheme, readResolvedTheme, toggledTheme } from './solio-theme.mjs';
 import { createCommandPaletteView } from './solio-oneclick-hub-view.mjs';
 import { createOneclickCockpitView } from './solio-oneclick-cockpit-view.mjs';
@@ -553,7 +554,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const setBtn = $('[data-settings-btn]');
   let ocRoom = null, pkShown = false, pkWidth = '', setWidth = '';
   const pkView = createCommandPaletteView(pkEl, { doc,
-    model: () => ({ hub: ocRoom?.oneclick || null, seg: ocRoom?.seg || null, officeSubnav: ocRoom?.officeSubnav || null, communityOn: cmShown, theme: lobbyTheme(), subsOn: ocRoom?.subsOn === true }),
+    model: () => ({ hub: ocRoom?.oneclick || null, seg: ocRoom?.seg || null, officeSubnav: ocRoom?.officeSubnav || null, communityOn: cmShown, theme: lobbyTheme(), motifable: ocRoom?.motifable === true, subsOn: ocRoom?.subsOn === true }),
     run: r => onAction('oneclick-run', r) === true,
     // 팔레트가 열린 동안 네이티브 화면(워크플로우 계기판, 백업 엔진)을 내리고, 닫히면 곧바로 되돌린다(GPT 검수 GA3)
     onToggle: open => { if (!disposed) onAction('native-cover', open); } });
@@ -650,6 +651,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (disposed || !options.solioExport) return false;
     if (!exView) exView = mountSolioExport({ doc, api: options.solioExport, onClose: () => onAction('feedback-closed') });
     return exView.open();
+  }
+  /* 「내 모티프」 창(solio-motif-view.mjs). 여닫는 차례는 피드백 · 내보내기 창과 같다 */
+  let mtView = null;
+  function openMotif() {
+    if (disposed || !options.solioMotif) return false;
+    if (!mtView) mtView = mountSolioMotif({ doc, api: options.solioMotif, onClose: () => onAction('feedback-closed') });
+    return mtView.open();
   }
   const frView = mountSolioFirstrun(frEl, { doc, onDrop: files => onAction('firstrun-drop', files), reduced: () => reduced() });
 
@@ -3770,6 +3778,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     closeFeedback() { fbView?.close(); },
     openExport,
     closeExport() { exView?.close(); },
+    openMotif,
+    closeMotif() { mtView?.close(); },
     /* 워크플로우 방 안 계기판 자리의 높이(솔리오 머리 줄 아래)와 아래 여백(창 아래로 내려간 「다음 일」 줄) */
     workflowBoardTop,
     workflowBoardBottom,
@@ -3815,6 +3825,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       frView.dispose();
       fbView?.dispose();
       exView?.dispose();
+      mtView?.dispose();
       tourView.dispose();
       wfMapView.dispose();
       pcTourView.dispose();

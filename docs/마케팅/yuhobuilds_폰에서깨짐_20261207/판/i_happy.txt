@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Attached images in order: (1) the scene to keep — redraw THIS exact scene, same camera, same framing, same desk, same wall, same laptop, same phone on its stand, same daylight, same needle-felt look; (2) mascot reference for Mongle's body shape and colour only.
+
+Change ONLY Mongle's expression and pose, nothing else: Mongle is pleased: it faces the camera, its eyes are curved happy arcs made of short dark stitched lines, a tiny simple felt smile, soft pink felt blush on both cheeks, its dome stretched a little taller as if mid-bounce.
+
+Mongle stays in the same place and the same size as in image (1). Mongle has NO arms, NO legs, NO hands, NO neck, ever — nothing sticks out of its body. Open eyes are glossy black beads, no white sclera, no iris, no eyelashes. The phone screen stays plain glowing white felt with nothing on it. Keep the top 30% plain empty wall. Exactly ONE Mongle, nobody else. Absolutely no text, letters, numbers, symbols, icons or watermarks anywhere.

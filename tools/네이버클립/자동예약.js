@@ -20,6 +20,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const S = require('./lib/설정.js');
 const G = require('./lib/스크립트생성.js');
+const 관문 = require('../lib/첫3초무음관문.js');
+const SVG틀 = require('../lib/인포그래픽SVG틀.js');
 
 const PLAN_ABS = path.join(S.REPO_ROOT, ...S.PLAN_DIR_REL.split('/'));
 
@@ -41,9 +43,66 @@ function findPackageDirFor(sourceDir, ledger) {
   return '';
 }
 
-/** 꾸러미 준비 상태를 본다. */
-function inspectPackage(packageDir) {
-  const r = { packageDir, mp4: false, blogMd: '', images: {}, missingImages: [], pkg: null, blog: null, ready: false, problems: [] };
+const 원천편꼴 = /docs\/마케팅\/((?:yuhobuilds|synkbrief)_[^/\s`'")\]]+)/u;
+const 슬러그표준 = (s) => (관문.슬러그풀기(s) || String(s || '')).toLowerCase();
+
+/**
+ * 클립_업로드_패키지.md에서 원천 편 폴더 이름을 찾는다.
+ * ① 「원천 편:」 · sourceDir 라벨 줄 → ② 「…원천…:」 라벨 줄(예: 영상 원천 및 클립판 보강) → ③ 본문의 첫 docs/마케팅/<편> 순서다.
+ * 〔그림N〕 줄이 다른 편의 그림을 빌려 써도 그 편을 원천으로 잘못 고르지 않게 하려는 순서다.
+ */
+function sourceEpisodeFromPackage(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  const 첫편 = (ls) => { for (const l of ls) { const m = 원천편꼴.exec(l); if (m) return m[1]; } return ''; };
+  return 첫편(lines.filter((l) => /(?:원천\s*편|sourceDir)\s*(?:\*\*)?\s*[:：=]/i.test(l)))
+    || 첫편(lines.filter((l) => /원천[^:：\n]{0,20}[:：]/.test(l) && !/〔그림\d+〕/.test(l)))
+    || 첫편(lines);
+}
+
+/**
+ * 자료 도착지 링크와 SVG 그림을 본다(비차단 경고만 단다 — ready · problems는 건드리지 않는다).
+ * 링크는 실제로 고른 블로그 글(r.blogMd)과 클립_업로드_패키지.md에서만 찾는다.
+ * 원천 편 슬러그는 sourceDir(없으면 클립_업로드_패키지.md의 원천 편 라벨) 폴더 이름과 그 이름 칸이다.
+ */
+function checkLinksAndSvg(r, dir, names, sourceDir) {
+  const 읽기 = (n) => { try { return fs.readFileSync(path.join(dir, n), 'utf8').replace(/^\uFEFF/, ''); } catch { return ''; } };
+  const 고른글 = r.blogMd ? path.posix.basename(r.blogMd) : '';
+  const 글들 = [고른글, '클립_업로드_패키지.md'].filter((n) => n && names.includes(n)).map(읽기);
+  const 원천 = String(sourceDir || '').replace(/\\/g, '/').replace(/\/+$/, '');
+  const 편 = 원천 ? path.posix.basename(원천) : sourceEpisodeFromPackage(읽기('클립_업로드_패키지.md'));
+  const 브랜드 = 편.split('_')[0];
+  const 기대 = new Set([편, 관문.편이름풀기(편).이름].filter(Boolean).map(슬러그표준));
+  const 찾은 = [];
+  for (const 글 of 글들) for (const a of 관문.주소찾기(글)) if (a.갈래 === 'brief' && a.슬러그) 찾은.push(관문.슬러그풀기(a.슬러그) || a.슬러그);
+  for (const rel of Object.values(r.images)) {
+    if (!/\.svg$/i.test(rel)) continue;
+    let svg = '';
+    try { svg = fs.readFileSync(abs(rel), 'utf8'); } catch { continue; }
+    // 클립 · 블로그에 그대로 올라가는 그림이라 SUIT Variable이 심겨 있어야 한다(원본 틀을 그대로 붙이면 경고).
+    const v = SVG틀.validateSvgTemplate(svg, { requireEmbeddedFont: true });
+    찾은.push(...v.detectedSlugs);
+    if (!v.ok) r.warnings.push(`SVG 그림 점검(${path.posix.basename(rel)}): ${v.errors.map((e) => e.split(':')[0]).filter((c, i, a) => a.indexOf(c) === i).join(', ')}`);
+  }
+  const foundSlugs = [...new Set(찾은)];
+  if (!편) return;
+  const expectedSlug = 편;
+  if (!foundSlugs.length) {
+    r.linkCheck = { status: 'missing', expectedSlug, foundSlugs };
+    if (브랜드 === 'synkbrief' || 브랜드 === 'yuhobuilds') r.warnings.push('해당 편 자료 도착지 링크(synk.im/brief/...) 미기재');
+    return;
+  }
+  const mismatchedSlugs = foundSlugs.filter((s) => !기대.has(슬러그표준(s)));
+  if (mismatchedSlugs.length) {
+    r.linkCheck = { status: 'warn', expectedSlug, foundSlugs, mismatchedSlugs };
+    r.warnings.push(`자료 링크 불일치: ${mismatchedSlugs.map((s) => `synk.im/brief/${s}`).join(', ')} (이 편은 ${expectedSlug})`);
+  } else {
+    r.linkCheck = { status: 'ok', expectedSlug, foundSlugs };
+  }
+}
+
+/** 꾸러미 준비 상태를 본다. 두 번째 인자의 sourceDir은 자료 링크 점검의 기준 편이다(없으면 꾸러미 문서에서 찾는다). */
+function inspectPackage(packageDir, { sourceDir = '' } = {}) {
+  const r = { packageDir, mp4: false, blogMd: '', images: {}, missingImages: [], pkg: null, blog: null, ready: false, problems: [], warnings: [], linkCheck: null };
   if (!packageDir) { r.problems.push('클립 꾸러미 없음'); return r; }
   const dir = abs(packageDir);
   r.mp4 = fs.existsSync(path.join(dir, '최종_클립판.mp4'));
@@ -72,6 +131,7 @@ function inspectPackage(packageDir) {
     }
     if (r.missingImages.length) r.problems.push(`그림 파일 없음: ${r.missingImages.map((n) => `〔그림${n}〕`).join(', ')}`);
   }
+  try { checkLinksAndSvg(r, dir, names, sourceDir); } catch (e) { r.warnings.push(`자료 링크 점검 실패: ${e.message}`); }
   r.ready = r.problems.length === 0;
   return r;
 }
@@ -115,7 +175,7 @@ function buildPlan(ledger, { now, channel, max }) {
     const fresh = candidates
       .filter((c) => c.channel === ch)
       .map((c) => ({ kind: 'new', id: '', sourceDir: c.sourceDir, packageDir: findPackageDirFor(c.sourceDir, ledger), status: 'new', blogLogNo: '' }));
-    const all = [...resumable, ...fresh].map((x) => ({ ...x, readiness: inspectPackage(x.packageDir) }));
+    const all = [...resumable, ...fresh].map((x) => ({ ...x, readiness: inspectPackage(x.packageDir, { sourceDir: x.sourceDir }) }));
     // 이어 하기 → 준비된 새 편 → 준비 안 된 편 순서로 슬롯을 준다.
     const ordered = [...all.filter((x) => x.readiness.ready), ...all.filter((x) => !x.readiness.ready)];
     const chosen = [];
@@ -139,6 +199,8 @@ function readinessLine(r) {
     missingImages: r.missingImages,
     ready: r.ready,
     problems: r.problems,
+    warnings: r.warnings || [],
+    linkCheck: r.linkCheck || null,
   };
 }
 
@@ -249,6 +311,49 @@ async function scheduleClip(x, info, readiness, slot, ledgerPath) {
   return draftId;
 }
 
+/**
+ * 실행 결과 요약 줄(콘솔 · 텔레그램 공용). 준비된 편 · 준비 안 된 편의 readiness.warnings(링크 · SVG 경고)는
+ * 그 편 줄 바로 아래 「주의:」 한 줄로 붙여 무인 실행에서도 눈에 띄게 한다.
+ */
+function summaryLines({ results = [], readyTodo = [], skipped = [] }) {
+  const 주의줄 = (c) => {
+    const w = (c && c.readiness && c.readiness.warnings) || [];
+    return w.length ? `  주의: ${w.join(' / ')}` : null;
+  };
+  const okN = results.filter((r) => r.ok).length;
+  const lines = [`네이버 클립 자동 예약: 완료 ${okN}건, 실패 ${results.length - okN}건, 준비 안 됨 ${skipped.length}건`];
+  const 짝 = (ref) => readyTodo.find((c) => c.id === ref) || readyTodo.find((c) => c.sourceDir === ref) || null;
+  const 붙인 = new Set();
+  for (const r of results) {
+    lines.push(r.ok ? `· ${r.ref} 블로그 ${r.blog} · 클립 ${r.slot.slice(0, 10)} 19:00 예약(드래프트 ${r.draftId || '?'})` : `· ${r.ref} 실패: ${r.error}`);
+    const c = 짝(r.ref);
+    const 주의 = 주의줄(c);
+    if (주의) { lines.push(주의); 붙인.add(c); }
+  }
+  // 결과 줄과 짝이 안 맞은 준비된 편(예: 잠금 실패로 결과가 '(전체)' 한 줄뿐)의 경고도 빠뜨리지 않는다.
+  for (const c of readyTodo) {
+    const 주의 = !붙인.has(c) && 주의줄(c);
+    if (주의) lines.push(`· ${c.id || path.basename(c.sourceDir)}`, 주의);
+  }
+  for (const s of skipped) {
+    lines.push(`· ${path.basename(s.sourceDir)} 준비 안 됨: ${s.readiness.problems.join(', ')}`);
+    const 주의 = 주의줄(s);
+    if (주의) lines.push(주의);
+  }
+  return lines;
+}
+
+/**
+ * 예약 없이 끝나는 분기(준비된 편 없음 · 다른 실행이 잠금을 쥠)의 주의 요약.
+ * readiness.warnings가 있는 편만 「· 편」 + 「  주의: …」 두 줄로 모으고, 그런 편이 하나라도 있을 때만 notify가 참이다
+ * (경고 없는 조용한 종료는 텔레그램을 보내지 않는다).
+ */
+function earlyExitWarnings({ readyTodo = [], skipped = [], reason = '준비된 편 없음' } = {}) {
+  const items = [...readyTodo, ...skipped].filter((c) => ((c && c.readiness && c.readiness.warnings) || []).length);
+  const lines = items.flatMap((c) => [`· ${c.id || path.basename(c.sourceDir || '')}`, `  주의: ${c.readiness.warnings.join(' / ')}`]);
+  return { notify: items.length > 0, count: items.length, lines, message: [`네이버 클립 자동 예약: ${reason} · 주의 ${items.length}편`, ...lines].join('\n') };
+}
+
 async function main() {
   let args;
   try {
@@ -310,7 +415,16 @@ async function main() {
   const skipped = todo.filter((c) => !c.readiness.ready);
   if (!readyTodo.length) {
     console.log('자동 예약할 준비된 편 없음');
-    for (const s of skipped) console.log(`- ${s.channel} ${s.sourceDir}: ${s.readiness.problems.join(', ')}`);
+    for (const s of skipped) {
+      console.log(`- ${s.channel} ${s.sourceDir}: ${s.readiness.problems.join(', ')}`);
+      const w = s.readiness.warnings || [];
+      if (w.length) console.log(`  주의: ${w.join(' / ')}`);
+    }
+    const notice = earlyExitWarnings({ readyTodo, skipped });
+    if (notice.notify) {
+      console.log(`주의 요약: ${notice.count}편에 링크 · SVG 경고가 있다`);
+      if (!args.무음) await S.notifyTelegram(notice.message);
+    }
     return 0;
   }
 
@@ -367,24 +481,27 @@ async function main() {
       }
     });
   } catch (e) {
-    if (e.code === 'LOCKED') { console.log(e.message); return 3; }
+    if (e.code === 'LOCKED') {
+      console.log(e.message);
+      // 잠금 때문에 손대지 못해도, 준비된 · 안 된 편의 경고는 이번 실행에서 빠뜨리지 않는다.
+      const notice = earlyExitWarnings({ readyTodo, skipped, reason: '다른 실행이 잠금을 쥐어 건너뜀' });
+      if (notice.notify) {
+        for (const l of notice.lines) console.log(l);
+        if (!args.무음) await S.notifyTelegram(notice.message);
+      }
+      return 3;
+    }
     results.push({ ref: '(전체)', ok: false, error: e.message });
   }
 
-  const okN = results.filter((r) => r.ok).length;
-  const lines = [`네이버 클립 자동 예약: 완료 ${okN}건, 실패 ${results.length - okN}건, 준비 안 됨 ${skipped.length}건`];
-  for (const r of results) {
-    lines.push(r.ok ? `· ${r.ref} 블로그 ${r.blog} · 클립 ${r.slot.slice(0, 10)} 19:00 예약(드래프트 ${r.draftId || '?'})` : `· ${r.ref} 실패: ${r.error}`);
-  }
-  for (const s of skipped) lines.push(`· ${path.basename(s.sourceDir)} 준비 안 됨: ${s.readiness.problems.join(', ')}`);
-  const summary = lines.join('\n');
+  const summary = summaryLines({ results, readyTodo, skipped }).join('\n');
   console.log(summary);
   if (!args.무음) await S.notifyTelegram(summary);
   return results.every((r) => r.ok) ? 0 : 1;
 }
 
+module.exports = { buildPlan, inspectPackage, readinessLine, checkLinksAndSvg, sourceEpisodeFromPackage, summaryLines, earlyExitWarnings, deriveIntroEnd, findPackageDirFor, nextItemId, withHashtags };
+
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 }
-
-module.exports = { buildPlan, inspectPackage, deriveIntroEnd, findPackageDirFor, nextItemId, withHashtags };

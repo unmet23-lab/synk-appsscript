@@ -356,3 +356,22 @@ test('자막튐은 영상마다 확인할 것 한 줄(막지 않음) — 「화�
   assert.match(자막튐줄({ 자막튐: 튐 }, { 화면글판단: { 자막튐: '말풍선을 말한 사람 곁에 다는 편' } }, '화면 글')[0].message, /「화면글판단」: 말풍선을 말한 사람 곁에/);
   assert.deepEqual(자막튐줄({ 걸림: [] }, {}, '화면 글'), [], '옛 기록에는 자막튐 칸이 없다');
 });
+
+test('12-07 이후 LAB 편 — 배우는 말 최소 머묾이 2.0초로 완화된다(초당 13자 읽기 시간은 유지)', (t) => {
+  const { PACE_RELAX_FROM } = require('../tools/lib/화면글관문.js');
+  assert.equal(PACE_RELAX_FROM, '20261207');
+  const 짧은말 = { 말: '잠깐만', 한글: '잠깐만!', 읽기: 'жамкканман', 뜻: 'Түр хүлээ!', 초: 2.2, 칸: ['s3'], 음성: ['m1'] };
+  const f = fixture(t, { name: 'LAB_완화_mn_20261207' });
+  fs.mkdirSync(path.join(f.bundle.dir, '영상칸'), { recursive: true });
+  fs.writeFileSync(path.join(f.bundle.dir, '영상칸', '계획.json'), JSON.stringify({ _배우는말: [짧은말] }));
+  assert.deepEqual(codes(screenTextFindings(f.bundle, [f.video], { run: fake(f.bundle, f.video, { 걸림: [], 시간표: [['잠깐만!', 5, 2.1]] }), save: false })), []);
+  const 너무짧음 = screenTextFindings(f.bundle, [f.video], { run: fake(f.bundle, f.video, { 걸림: [], 시간표: [['잠깐만!', 5, 1.8]] }), save: false });
+  assert.deepEqual(codes(너무짧음), ['고칠:screen-text-배우는말']);
+  assert.match(너무짧음[0].message, /1\.8초만 있다 — 2초 넘게/);
+  // 초당 13자 읽기 시간은 12-07 이후에도 유지된다(34자 ÷ 13 = 2.6초 필요 → 2.2초는 걸림)
+  const 긴말 = { 말: '잘먹었어', 한글: '잘 먹었어!', 읽기: 'жал могоссо!', 뜻: 'Сайхан хооллолоо!', 초: 2.2, 칸: ['s3'], 음성: ['m1'] };
+  fs.writeFileSync(path.join(f.bundle.dir, '영상칸', '계획.json'), JSON.stringify({ _배우는말: [긴말] }));
+  const 읽기부족 = screenTextFindings(f.bundle, [f.video], { run: fake(f.bundle, f.video, { 걸림: [], 시간표: [['잘 먹었어!', 5, 2.2]] }), save: false });
+  assert.deepEqual(codes(읽기부족), ['고칠:screen-text-배우는말']);
+  assert.match(읽기부족[0].message, /2\.2초만 있다 — 2\.[67]초 넘게/);
+});

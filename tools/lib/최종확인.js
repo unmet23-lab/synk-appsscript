@@ -197,7 +197,8 @@ function problem(bundle) {
   return why ? `${why} — 다시 컷 전수` : null;
 }
 
-// 기록 뒤에 판의 영상이 바뀌었으면 그 까닭(글), 그대로면 null
+// 기록 뒤에 판의 영상이 바뀌었으면 그 까닭(글), 그대로면 null.
+// 「보조자산」을 봉인한 새 기록(12-07부터)은 표지 · 자료 · 게시글이 바뀌었는지도 본다 — 옛 기록(칸 없음)은 영상만 본다
 function changed(bundle, r) {
   const rows = new Map((r?.파일 || []).map((f) => [f.경로, f]));
   for (const [rel, file] of videos(bundle)) {
@@ -206,7 +207,85 @@ function changed(bundle, r) {
     const size = fs.statSync(file).size;
     if (row.바이트 !== size || row.sha256 !== sha256(file)) return `최종 확인 뒤 영상이 바뀌었다(${path.basename(file)})`;
   }
+  if (Array.isArray(r?.보조자산)) {
+    const s = 자산상태(bundle, r);
+    if (!s.일치) return `최종 확인 뒤 ${s.바뀐자산.map((x) => `${x.종류}(${path.basename(x.경로)}) ${x.까닭}`).join(' · ')}`;
+  }
   return null;
+}
+
+// ── 보조 자산 봉인(12-07 아스트라 P1) ──
+// 왜: 최종 확인은 영상만 봉인해, 검수를 통과한 뒤 표지 · 자료 링크 · 게시글이 몰래 바뀌거나 다른 편 것이 섞여도 등록이 열렸다.
+// 무엇을: 판이 쓰는 표지 그림(준비.json 판 · 「표지」), 게시/자료.json, 게시글.md(편 폴더나 게시 폴더) — 있는 것만 경로 · 바이트 · SHA-256을 남긴다.
+// 다른 편 폴더의 파일이면 「편밖」을 적어 둔다(섞임을 눈으로 가릴 수 있게).
+function 보조자산해시(bundle) {
+  const out = [];
+  const seen = new Set();
+  // 표지는 「어느 판의 표지인가」까지 봉인한다(12-07 R2 P1) — 한국판 · 일본판 표지 파일은 그대로 두고 준비.json에서 배정만 맞바꿔도 잡게.
+  // 중복 제거도 (종류, 판, 경로)로 한다. 자료 · 게시글은 판 칸이 없다.
+  const add = (종류, file, 판 = undefined) => {
+    if (!file || !fs.existsSync(file) || !fs.statSync(file).isFile()) return;
+    const 경로키 = process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
+    const key = `${종류} ${판 ?? ''} ${경로키}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const 안 = path.relative(bundle.dir, file);
+    out.push({ 종류, ...(판 !== undefined ? { 판 } : {}), 경로: 묶음.rel(bundle, file), 바이트: fs.statSync(file).size, sha256: sha256(file), ...(안.startsWith('..') || path.isAbsolute(안) ? { 편밖: true } : {}) });
+  };
+  let 판들 = [];
+  try { 판들 = 원본판들(bundle); } catch { 판들 = []; }
+  for (const p of 판들) add('표지', p.cover, String(p.account || p.raw?.계정 || p.계정 || '공용'));
+  const 표지 = bundle.prep?.표지;
+  const 전역표지 = typeof 표지 === 'string' ? [['공용', 표지]] : 표지 && typeof 표지 === 'object' ? Object.entries(표지) : [];
+  for (const [k, v] of 전역표지) {
+    if (typeof v === 'string' && v.trim()) add('표지', 묶음.resolve(bundle, v), String(k || '공용'));
+  }
+  add('자료', path.join(bundle.dir, '게시', '자료.json'));
+  add('게시글', path.join(bundle.dir, '게시글.md'));
+  add('게시글', path.join(bundle.dir, '게시', '게시글.md'));
+  return out;
+}
+
+// 봉인한 보조 자산과 지금 파일을 견준다 → { 일치, 바뀐자산: [{ 종류, 경로, 까닭 }] }. 봉인이 없는 옛 기록은 { 일치: true, 봉인없음: true }
+function 자산상태(bundle, record) {
+  if (!Array.isArray(record?.보조자산)) return { 일치: true, 바뀐자산: [], 봉인없음: true };
+  const 지금 = 보조자산해시(bundle);
+  // 새 기록(항목에 「판」 칸이 있음)은 (종류, 판, 경로) 쌍으로 정확히 견준다 — 배정만 맞바꿔도 「판에서 빠졌다」 · 「새로 들어왔다」로 잡힌다.
+  // 판 칸이 없는 항목(옛 기록의 표지 · 자료 · 게시글)은 항목마다 예전처럼 (종류, 경로)로 견준다(호환) — 한 기록 안에 섞여 있어도 항목 단위로 고른다.
+  const 판있음 = (x) => Object.prototype.hasOwnProperty.call(x, '판');
+  const 정확키 = (x) => `${x.종류} ${x.판 ?? ''} ${x.경로}`;
+  const 경로키 = (x) => `${x.종류} ${x.경로}`;
+  const 지금정확 = new Map();
+  const 지금경로 = new Map();
+  for (const x of 지금) {
+    if (!지금정확.has(정확키(x))) 지금정확.set(정확키(x), x);
+    if (!지금경로.has(경로키(x))) 지금경로.set(경로키(x), x);
+  }
+  const 바뀐자산 = [];
+  for (const row of record.보조자산) {
+    if (!row || typeof row.경로 !== 'string') continue;
+    const now = 판있음(row) ? 지금정확.get(정확키(row)) : 지금경로.get(경로키(row));
+    if (!now) {
+      const roots = [bundle.repo, bundle.mediaRoot].filter(Boolean);
+      const file = roots.map((b) => path.join(b, row.경로)).find((f) => fs.existsSync(f));
+      if (!file) { 바뀐자산.push({ 종류: row.종류, 경로: row.경로, 까닭: '없어졌다' }); continue; }
+      if (fs.statSync(file).size !== row.바이트 || sha256(file) !== row.sha256) 바뀐자산.push({ 종류: row.종류, 경로: row.경로, 까닭: '바뀌었다' });
+      else 바뀐자산.push({ 종류: row.종류, 경로: row.경로, 까닭: '판에서 빠졌다' });
+      continue;
+    }
+    if (now.바이트 !== row.바이트 || now.sha256 !== row.sha256) 바뀐자산.push({ 종류: row.종류, 경로: row.경로, 까닭: '바뀌었다' });
+  }
+  const 봉인 = record.보조자산.filter((x) => x && typeof x.경로 === 'string');
+  const 봉인정확 = new Set(봉인.filter(판있음).map(정확키));
+  const 봉인경로 = new Set(봉인.filter((x) => !판있음(x)).map(경로키));
+  const 새로 = new Set();
+  for (const x of 지금) {
+    const k = 정확키(x);
+    if (봉인정확.has(k) || 봉인경로.has(경로키(x)) || 새로.has(k)) continue;
+    새로.add(k);
+    바뀐자산.push({ 종류: x.종류, ...(x.판 !== undefined ? { 판: x.판 } : {}), 경로: x.경로, 까닭: '새로 들어왔다' });
+  }
+  return { 일치: 바뀐자산.length === 0, 바뀐자산 };
 }
 
 // 결과: '통과' | '작은 흠' | '미흡' · 메모: 무엇을 봤나 / 무엇이 걸렸나 · 독립검수: 맥락 없는 눈(Fable 5.2 등)의 판정 한 줄 — 통과에는 꼭
@@ -221,8 +300,12 @@ function write(bundle, 결과, 메모, { 검수 = '', 독립검수 = '', 갈래 
   if (결과 === '작은 흠' && String(메모 || '').trim().length < 10) throw new Error('작은 흠에는 남은 흠을 메모에 적는다 — 다음 편의 검사 항목으로 넘긴다');
   const files = [...videos(bundle)].map(([rel, file]) => ({ 경로: rel, 바이트: fs.statSync(file).size, sha256: sha256(file) }));
   if (!files.length) throw new Error('이 편에 올릴 영상이 없다 — 준비.json 판 · 「최종본」을 본다');
+  // 표지 · 자료 · 게시글도 함께 봉인한다(12-07). 하나도 없어도 빈 배열로 봉인해, 최종 확인 뒤 새로 생긴 게시글 · 자료도 changed()가 잡는다.
+  // 읽기 · 해시 오류는 삼키지 않는다 — 봉인 없이 통과 기록이 남으면 뒤에 바뀐 자산을 아무도 못 본다(12-07 교차 검수 P1)
+  const 보조 = 보조자산해시(bundle);
   const record = { 도구: 'tools/최종확인.js', 결과, 시각: new Date().toISOString(), 메모: String(메모 || ''), ...(검수 ? { 검수 } : {}),
-    ...(String(독립검수 || '').trim() ? { 독립검수: String(독립검수).trim() } : {}), ...(갈래들.length ? { 갈래: 갈래들 } : {}), 파일: files };
+    ...(String(독립검수 || '').trim() ? { 독립검수: String(독립검수).trim() } : {}), ...(갈래들.length ? { 갈래: 갈래들 } : {}), 파일: files,
+    보조자산: 보조 };
   fs.mkdirSync(path.dirname(recordFile(bundle)), { recursive: true });
   fs.writeFileSync(recordFile(bundle), JSON.stringify(record, null, 2) + '\n');
   // 이력: 최종확인.json은 마지막 판정으로 덮이므로 판정마다 한 줄을 따로 쌓는다(영상 지문은 빼고). 흠 장부가 이 줄을 센다.
@@ -300,10 +383,13 @@ function allBooked(bundle, states = LIVE_DONE) {
   return accounts.length > 0 && accounts.every((a) => done.has(a));
 }
 
-// 판이 쓰는 영상들의 지문 하나 — 맡음의 「판정 끝」 표시가 같은 영상을 가리키는지 본다
+// 판이 쓰는 영상들과 보조 자산(표지 · 자료 · 게시글)의 지문 하나 — 맡음의 「판정 끝」 표시가 같은 판을 가리키는지 본다.
+// 보조 자산도 넣는다(12-07 3차 P1): 영상은 그대로 두고 표지 · 자료 · 게시글만 바꾸거나 표지 배정을 맞바꾸면
+// 옛 「판정 끝」과 지문이 달라져 scan()이 바로 「다시 볼 차례」로 올리고 take()도 맡게 둔다.
 function fingerprint(bundle) {
   const rows = [...videos(bundle)].sort(([a], [b]) => a.localeCompare(b)).map(([rel, file]) => `${rel}:${fs.statSync(file).size}:${sha256(file)}`);
-  return crypto.createHash('sha256').update(rows.join('\n')).digest('hex');
+  const 보조 = 보조자산해시(bundle).map((x) => `보조:${x.종류}:${x.판 ?? ''}:${x.경로}:${x.바이트}:${x.sha256}`).sort();
+  return crypto.createHash('sha256').update([...rows, ...보조].join('\n')).digest('hex');
 }
 
 // 통과 · 작은 흠인데 그 판정보다 먼저 걸린 「자동 등록 중지」 표식(미흡으로 작업실 예약을 거둘 때 생김) 때문에 예약큐가 등록하지 않는 편.
@@ -456,5 +542,5 @@ function finish(bundle, 누가 = '', { onOrigin = originHas } = {}) {
 }
 function release(bundle) { try { fs.rmSync(lockFile(bundle), { force: true }); } catch { /* 없으면 그만 */ } }
 
-module.exports = { required, problem, changed, write, read, videos, recordFile, FINAL_FROM, LAB_FINAL_FROM, LAB_FOLDER_FROM, BRANDS, FILE, OPEN, KINDS, HISTORY, historyFile, 원본판들,
+module.exports = { required, problem, changed, 보조자산해시, 자산상태, write, read, videos, recordFile, FINAL_FROM, LAB_FINAL_FROM, LAB_FOLDER_FROM, BRANDS, FILE, OPEN, KINDS, HISTORY, historyFile, 원본판들,
   ready, 검사문제, allBooked, isRotationPlate, registrationBlocked, 단일정규경로, 경로같음, repoRoot, fingerprint, stage, mainVideo, scan, needsFix, lockDir, readLock, lockOf, take, originHas, finish, release, LOCK_HOURS, FIX_LOOKBACK_DAYS };

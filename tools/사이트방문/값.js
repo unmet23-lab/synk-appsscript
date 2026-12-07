@@ -56,6 +56,7 @@ const 쪽이름표 = Object.freeze({
   '/mn/': '몽골어 홈',
   '/korean/': '한국어', '/classroom/': '교실', '/study-abroad/': '유학', '/job/': '취업',
   '/community/': '모임', '/ai/': 'AI 강의', '/studio/': '광고',
+  '/ai/manual/': 'AI 매뉴얼',
 });
 function 쪽이름(쪽) {
   const p = String(쪽 || '');

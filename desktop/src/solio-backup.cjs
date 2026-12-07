@@ -522,11 +522,12 @@ function createSolioBackup({
   }
   function refreshFeed(force = false) {
     if (feedLoading || (!force && feedState.state !== 'unknown' && now() - feedState.at < FEED_AGE)) return feedLoading;
-    feedLoading = fetchFeed({ request })
+    const signal = AbortSignal.timeout(30000);
+    feedLoading = fetchFeed({ request, signal })
       .then(feed => { feedState = { state: 'available', version: feed.version, at: now(), code: null }; return feed; })
       .catch(error => {
-        // 받기의 부호(NETWORK · UNTRUSTED_REDIRECT · FEED_*)를 그대로 둔다. 부호가 없으면 네트워크가 아닌 이 앱의 오류다
-        const code = error?.backupCode || 'UNEXPECTED';
+        // 받기의 부호(NETWORK · UNTRUSTED_REDIRECT · FEED_*)를 그대로 둔다. 기한 초과로 끊겼으면 NETWORK다(설계 검토 H5)
+        const code = signal.aborted && (!error?.backupCode || error.backupCode === 'CANCELLED') ? 'NETWORK' : (error?.backupCode || 'UNEXPECTED');
         feedState = { state: code === 'FEED_MISSING' ? 'missing' : code === 'FEED_INVALID' ? 'invalid' : 'error', version: null, at: now(), code };
         return null;
       })
@@ -539,27 +540,33 @@ function createSolioBackup({
     return { engine: eng, read, view: decideView({ platform, engine: eng, read, now: now() }) };
   }
 
-  async function snapshot(account) {
+  /* options.forceFeed: 설정 방의 「지금 확인」. 10분 쉼을 건너뛰고 피드를 새로 읽은 뒤 그 판으로 답한다(2026-12-06) */
+  async function snapshot(account, options = {}) {
     if (!allowed(account)) return { ok: true, available: false };
     sweepRequests();
+    // 강제 확인은 네트워크 응답 뒤에 상태 파일을 읽어야, 기다리는 사이 다른 스냅숏이 감지한 실행 중 백업(lastJob)을 덮어쓰지 않는다(GA5).
+    // 설치 실행 중(busy)이 아니면 opened · done · error가 남은 뒤에도 피드를 다시 읽는다(GA3)
+    if (options?.forceFeed === true && !busy && platform === 'win32') await refreshFeed(true);
     const { engine: eng, read, view } = await state();
     // 엔진이 있어도 피드를 10분마다 본다. 업데이트 카드는 엔진 기록(update.json)이 없으면 피드의 판을 쓴다(SOLIO_ONE_CLIENT.md 3.2)
-    if (install.phase === 'idle' && view !== 'windows-only') void refreshFeed();
+    if (options?.forceFeed !== true && !busy && view !== 'windows-only') void refreshFeed();
     const status = read.format === 'ok' ? read.status : null;
     lastJob = !!status?.job;
     const ready = oneClickReady(view, status);
     const host = !!eng?.installed && hostCapable(eng?.version);
     // 엔진이 없어졌거나 호스트가 없는 판으로 바뀌었으면 방 안의 화면을 닫는다
     if (door && !host && !eng?.error) { try { if (door.state().open || door.state().host !== 'idle') door.reset(); } catch {} }
+    const updateInfo = await updateCard(eng);
     return {
       ok: true, available: true, view, now: new Date(now()).toISOString(),
       engine: { installed: !!eng?.installed, version: eng?.version || null, host },
       status,
-      feed: { state: feedState.state, version: feedState.version },
+      // checking: 백그라운드 피드 조회가 돌고 있음을 알린다(만료된 캐시에서 설정을 열어도 새 피드 도착까지 폴링할 수 있다, r2 GA2)
+      feed: { state: feedState.state, version: feedState.version, checking: Boolean(feedLoading) },
       install: { ...install },
       // 방 안의 엔진 화면(호스트 · 화면 파일)과 업데이트 카드. 경로는 넣지 않는다
       room: door && host ? roomWords() : null,
-      update: await updateCard(eng),
+      update: updateInfo,
       // 원클릭 판의 값. 보호 중일 때만 공간 보고서를 읽는다. 앞 누름은 누른 계정에만 보인다
       oneclick: await oneClickSnapshot(account),
       space: ready ? await readSpaceSummary() : null,
