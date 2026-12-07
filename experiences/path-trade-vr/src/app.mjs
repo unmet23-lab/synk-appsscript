@@ -1,21 +1,24 @@
-// SYNK PATH export desk shift: team lead orientation, then catch the shipping paper typo before
-// the 3 pm Ho Chi Minh cutoff. The film leads; pressure is felt (a hairline, a pulse), not counted.
+// SYNK PATH export desk shift: team lead orientation, then three live-action cases (the 3 pm
+// shipping paper typo, an overseas buyer's shortage claim, a regular buyer's order terms) and the
+// team lead's closing words. The film leads; pressure is felt (a hairline, a pulse), not counted.
 import { createTradeState } from './trade_state.mjs';
 import { createTradeStage } from './trade_stage.mjs';
 import { createVoiceMic } from './voice_mic.mjs';
 import { createVrSfx } from './sfx_vr.mjs';
 import {
-  HINTS,
   PULSE_AT,
   VOICE_STUCK,
   captionText,
   caseToast,
   currentPropAction,
   debriefView,
+  erpTitle,
+  hintText,
   orderLabel,
   progressChips,
   shortcutProp,
   shouldRingRushPhone,
+  shouldTriggerImpatience,
   tensionLevel,
   voiceStatusText,
   xrPanelSpec
@@ -49,8 +52,8 @@ async function boot() {
     voiceToken: 0,
     activeVoiceToken: 0,
     voicePhase: null,
-    pulsed: false,
-    rushPhoneRung: false
+    pulsed: {},
+    rushPhoneRung: {}
   };
 
   let stage = null;
@@ -137,7 +140,7 @@ async function boot() {
   function render(snap = state.snapshot()) {
     const prev = ui.lastSnap;
     const phaseChanged = snap.phase !== ui.lastPhase;
-    document.body.className = `phase-${snap.phase.replace(/_/g, '-')}${ui.voiceListening ? ' voice-on' : ''}${snap.voiceOn ? ' dock-on' : ''}`;
+    document.body.className = `phase-${snap.phase.replace(/_/g, '-')}${ui.voiceListening ? ' voice-on' : ''}${snap.voiceOn ? ' dock-on' : ''}${snap.docsOpen || snap.erpOpen ? ' panel-open' : ''}`;
 
     // Film: play only when the phase (or the warning) asks for a different clip.
     if (snap.clip !== ui.playingClip) {
@@ -185,6 +188,8 @@ async function boot() {
     const done = snap.phase === 'complete';
     $('complete-card').classList.toggle('hidden', !done);
     if (done && phaseChanged) {
+      clearTimeout(ui.toastTimer);
+      $('badge-toast').classList.remove('show');
       renderDebrief();
       $('done-title')?.focus();
     }
@@ -194,7 +199,7 @@ async function boot() {
       if (snap.step !== prev?.step) stage.setTension(0);
     }
     const t = prev ? caseToast(prev, snap, pilot) : null;
-    if (t) toast(t.text, { badge: t.badge });
+    if (t && !done) toast(t.text, { badge: t.badge });
 
     ui.lastPhase = snap.phase;
     ui.lastSnap = snap;
@@ -246,7 +251,7 @@ async function boot() {
       const dd = document.createElement('dd');
       dt.textContent = k;
       dd.textContent = v;
-      if (k === '문서 번호' || k === '수하인') dd.className = 'mono';
+      if (k === '문서 번호' || k === '수하인' || k === '바이어') dd.className = 'mono';
       row.append(dt, dd);
       rows.append(row);
     }
@@ -257,7 +262,11 @@ async function boot() {
     const box = $('erp-orders');
     if (box.dataset.case !== snap.caseId) {
       box.replaceChildren();
+      $('erp-perks').replaceChildren();
       box.dataset.case = snap.caseId;
+      const title = erpTitle(snap.caseId);
+      $('erp-title').textContent = title;
+      $('erp-panel').setAttribute('aria-label', title);
     }
     for (const o of snap.orders) {
       let b = box.querySelector(`[data-order="${o.no}"]`);
@@ -278,13 +287,29 @@ async function boot() {
         b.addEventListener('click', () => pickOrder(o.no));
         box.append(b);
       }
-      b.className = `order-btn${o.selectable ? '' : ' is-locked'}${snap.orderHint?.no === o.no ? ' is-wrong' : ''}`;
+      b.className = `order-btn${o.selectable ? '' : ' is-locked'}${snap.orderHint?.no === o.no && !snap.orderHint?.perk ? ' is-wrong' : ''}`;
       b.querySelector('.order-no').textContent = o.no;
       b.querySelector('.order-status').textContent = o.status;
       b.querySelector('.order-note').textContent = o.note;
       b.setAttribute('aria-label', orderLabel(o));
       if (snap.orderHint?.no === o.no) b.setAttribute('aria-describedby', 'erp-hint');
       else b.removeAttribute('aria-describedby');
+    }
+    // Yuna's two required terms: both chips must be on before EX-1402 can be approved.
+    const perks = $('erp-perks');
+    perks.classList.toggle('hidden', !snap.perkOptions.length);
+    for (const p of snap.perkOptions) {
+      let c = perks.querySelector(`[data-perk="${p.id}"]`);
+      if (!c) {
+        c = document.createElement('button');
+        c.type = 'button';
+        c.className = 'perk-chip';
+        c.dataset.perk = p.id;
+        c.textContent = p.label;
+        c.addEventListener('click', () => togglePerk(p.id));
+        perks.append(c);
+      }
+      c.setAttribute('aria-pressed', p.on ? 'true' : 'false');
     }
     $('erp-hint').textContent = snap.orderHint?.text || '';
   }
@@ -304,7 +329,7 @@ async function boot() {
     orb.title = label;
     orb.disabled = Boolean(ui.voiceBusy);
     $('voice-label').textContent = label;
-    $('voice-status').textContent = voiceStatusText(ui.voiceCode);
+    $('voice-status').textContent = voiceStatusText(ui.voiceCode, snap);
     $('btn-voice-skip').classList.toggle('emphasis', VOICE_STUCK.includes(ui.voiceCode));
   }
 
@@ -323,38 +348,40 @@ async function boot() {
     }
     const box = $('done-case');
     box.textContent = '';
-    const c = view.case;
-    const card = document.createElement('article');
-    card.className = 'case-card';
-    const head = document.createElement('div');
-    head.className = 'case-card-head';
-    const name = document.createElement('span');
-    name.className = 'case-name';
-    name.textContent = c.name;
-    const reaction = document.createElement('span');
-    reaction.className = 'case-reaction';
-    reaction.textContent = c.reaction;
-    head.append(name, reaction);
-    const meta = document.createElement('div');
-    meta.className = 'case-meta';
-    for (const part of [c.order, c.time, c.method]) {
-      if (!part) continue;
-      const span = document.createElement('span');
-      span.textContent = part;
-      meta.append(span);
+    for (const c of view.cases) {
+      const card = document.createElement('article');
+      card.className = 'case-card';
+      card.dataset.case = c.id;
+      const head = document.createElement('div');
+      head.className = 'case-card-head';
+      const name = document.createElement('span');
+      name.className = 'case-name';
+      name.textContent = c.name;
+      const reaction = document.createElement('span');
+      reaction.className = 'case-reaction';
+      reaction.textContent = c.reaction;
+      head.append(name, reaction);
+      const meta = document.createElement('div');
+      meta.className = 'case-meta';
+      for (const part of [c.order, c.perks, c.time, c.method]) {
+        if (!part) continue;
+        const span = document.createElement('span');
+        span.textContent = part;
+        meta.append(span);
+      }
+      card.append(head, meta);
+      for (const line of c.spoken) {
+        const said = document.createElement('p');
+        said.className = 'case-said';
+        said.textContent = `“${line}”`;
+        card.append(said);
+      }
+      const tip = document.createElement('p');
+      tip.className = 'case-tip';
+      tip.textContent = c.tip;
+      card.append(tip);
+      box.append(card);
     }
-    card.append(head, meta);
-    for (const line of c.spoken) {
-      const said = document.createElement('p');
-      said.className = 'case-said';
-      said.textContent = `“${line}”`;
-      card.append(said);
-    }
-    const tip = document.createElement('p');
-    tip.className = 'case-tip';
-    tip.textContent = c.tip;
-    card.append(tip);
-    box.append(card);
     const altBtn = $('btn-replay-rush');
     altBtn.textContent = view.altModeLabel;
     altBtn.dataset.mode = view.altMode;
@@ -375,13 +402,22 @@ async function boot() {
     stage.setTension(level * 0.8);
     const speakingNow = Boolean(ui.voiceListening || ui.voiceBusy);
     if (!p.waiting || speakingNow) return;
-    if (p.ratio >= PULSE_AT && !ui.pulsed) {
-      ui.pulsed = true;
+    const key = `${snap.caseId}:${snap.impatientCount}`;
+    if (p.ratio >= PULSE_AT && !ui.pulsed[key]) {
+      ui.pulsed[key] = true;
       sfx.playTensionPulse();
     }
+    // Minjae and Ian press once on film when the wait runs out; never while the microphone records.
+    if (shouldTriggerImpatience({ ratio: p.ratio, waiting: p.waiting, speaking: speakingNow })) {
+      const res = state.triggerImpatience();
+      if (res.ok) {
+        render(res.snapshot);
+        return;
+      }
+    }
     const mode = pilot.modes?.[snap.mode];
-    if (shouldRingRushPhone({ modePhone: Boolean(mode?.phone), ratio: p.ratio, waiting: p.waiting, speaking: speakingNow, rung: ui.rushPhoneRung })) {
-      ui.rushPhoneRung = true;
+    if (shouldRingRushPhone({ modePhone: Boolean(mode?.phone), ratio: p.ratio, waiting: p.waiting, speaking: speakingNow, rung: Boolean(ui.rushPhoneRung[snap.caseId]), caseId: snap.caseId, phoneCases: mode?.phoneCases })) {
+      ui.rushPhoneRung[snap.caseId] = true;
       sfx.playPhoneRing();
     }
   }
@@ -414,7 +450,7 @@ async function boot() {
     else if (res.sound === 'stamp') sfx.playStamp();
     else if (res.opened === 'docs') sfx.playPaper();
     else if (res.ok) sfx.playTap();
-    if (res.hint) hint(HINTS[res.hint] || '');
+    if (res.hint) hint(hintText(res.hint, res.caseId));
     if (res.ok || res.sound) render(res.snapshot);
   }
 
@@ -423,6 +459,13 @@ async function boot() {
     if (res.ok) sfx.playTap();
     else if (res.hint) sfx.playWarn();
     render(res.snapshot);
+  }
+
+  function togglePerk(perkId) {
+    const res = state.togglePerk(perkId);
+    if (res.ok) sfx.playTap();
+    render(res.snapshot);
+    return res;
   }
 
   function confirmDocs() {
@@ -508,8 +551,8 @@ async function boot() {
   function start() {
     sfx.playTap();
     sfx.startAmbience();
-    ui.pulsed = false;
-    ui.rushPhoneRung = false;
+    ui.pulsed = {};
+    ui.rushPhoneRung = {};
     const res = state.start();
     render(res.snapshot);
     // Load the speech model quietly while the team lead speaks.
@@ -555,6 +598,7 @@ async function boot() {
     else if (id === 'mode-rush') setMode('rush');
     else if (id === 'docs-ok') confirmDocs();
     else if (id.startsWith('order-')) pickOrder(id.slice(6));
+    else if (id.startsWith('perk-')) togglePerk(id.slice(5));
     else if (id === 'voice') void toggleVoice();
     else if (id === 'voice-skip') skipVoice();
     else if (id === 'replay') replay();
@@ -650,6 +694,12 @@ async function boot() {
     endClip: (key) => handleClipEnded(key || state.snapshot().clip),
     confirmDocs,
     selectOrder: pickOrder,
+    togglePerk: (id) => togglePerk(id).ok,
+    triggerImpatience: () => {
+      const res = state.triggerImpatience();
+      if (res.ok) render(res.snapshot);
+      return res.ok;
+    },
     submitVoice: (text) => handleVoiceFinal({ text: String(text || ''), code: null }, { direct: true }),
     skipVoice,
     setCaptions,

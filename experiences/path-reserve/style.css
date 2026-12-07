@@ -339,7 +339,10 @@ button, input { font: inherit; color: inherit; }
 }
 .pr-items h3 { margin: 0 0 4px; font-size: 18px; line-height: 1.35; font-weight: 800; }
 .pr-items p { margin: 0; color: var(--sumi-soft); font-size: 15px; }
-.pr-preview-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.pr-preview-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+/* 두 직무 체험 단추가 나란히, 넓이가 모자라면 아래로 내려가고 앱 미리 보기 링크는 그 아래 한 줄을 쓴다. */
+.pr-preview-actions .pr-cta { flex: 0 1 auto; max-width: 100%; white-space: normal; padding: 0 20px; font-size: 16px; }
+.pr-preview-actions .pr-applink { flex: 1 1 100%; margin-top: 4px; }
 .pr-cta {
   display: inline-flex;
   align-items: center;
@@ -356,6 +359,8 @@ button, input { font: inherit; color: inherit; }
   text-align: center;
 }
 .pr-cta:hover { background: #2a2119; }
+.pr-cta-alt { border-color: var(--sumi); background: transparent; color: var(--sumi); }
+.pr-cta-alt:hover { background: rgba(24, 20, 16, 0.06); }
 .pr-applink { color: var(--sumi); font-weight: 700; text-underline-offset: 4px; }
 .pr-preview :focus-visible { outline-color: var(--gold-on-ivory); }
 
@@ -371,6 +376,7 @@ button, input { font: inherit; color: inherit; }
   .pr-preview-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
+  .pr-preview-actions .pr-cta { flex: 1 1 100%; }
   .pr-hero { display: block; min-height: 0; }
   .pr-hero-img { position: relative; inset: auto; height: auto; aspect-ratio: 4 / 3.4; object-position: 72% 28%; z-index: 0; }
   .pr-hero-shade {

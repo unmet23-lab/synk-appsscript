@@ -5,7 +5,9 @@ import path from 'node:path';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import {
+  CASE_ORDER,
   createTradeState,
+  matchApologySpeech,
   matchVoiceApproval,
   orderReadings,
   orderId,
@@ -17,13 +19,17 @@ import {
   VOICE_STATUS,
   PROP_ACTIONS,
   RUSH_PHONE_AT,
+  CHIPS,
   captionText,
   caseToast,
   currentPropAction,
   debriefView,
+  erpTitle,
+  hintText,
   progressChips,
   shortcutProp,
   shouldRingRushPhone,
+  shouldTriggerImpatience,
   tensionLevel,
   voiceStatusText,
   xrPanelSpec
@@ -35,6 +41,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const pilot = JSON.parse(read('data/trade_pilot.json'));
 const kase = pilot.cases[0];
+const ian = pilot.cases[1];
+const yuna = pilot.cases[2];
 const voiceOpts = { keywords: kase.voice.keywords, minHangul: kase.voice.minHangul, target: kase.voice.target, wrongOrders: kase.voice.wrongOrders };
 
 // Every quoted literal ('', "", or a template string that may span lines).
@@ -46,7 +54,16 @@ function allLiterals(src) {
 // The device voice words are assembled so this test file never contains them.
 const DEVICE_VOICE = new RegExp(['speech', 'Synthesis'].join('') + '|' + ['Speech', 'Synthesis', 'Utterance'].join(''), 'i');
 const SRC_FILES = ['src/app.mjs', 'src/trade_ui.mjs', 'src/trade_stage.mjs', 'src/trade_state.mjs', 'src/voice_mic.mjs', 'src/sfx_vr.mjs'];
-const CLIP_KEYS = ['t01_orient', 't02_handover', 't03_minjae_in', 't03b_minjae_listen', 't03w_minjae_warn', 't04_minjae_happy'];
+const CLIP_KEYS = [
+  't01_orient', 't02_handover',
+  't03_minjae_in', 't03b_minjae_listen', 'c1_impatient', 't03w_minjae_warn', 't04_minjae_happy',
+  'c2_in', 'c2_listen', 'c2_impatient', 'c2_happy', 'c2_cold',
+  'c3_in', 'c3_listen', 'c3_happy',
+  't05_debrief'
+];
+const IAN_SORRY = '납품 누락으로 불편을 드려 정말 죄송합니다';
+const IAN_PLAN = '당사 부담 항공 특송 EX-1302 건으로 48시간 안에 바로 보충해 드리겠습니다';
+const YUNA_DONE = '정기 단가 EX-1402 조건에 원산지 증명서와 영문 포장 변경까지 확정했습니다';
 
 /** A shift driver with a controllable clock. */
 function shift({ mode = 'standard' } = {}) {
@@ -57,7 +74,8 @@ function shift({ mode = 'standard' } = {}) {
   return st;
 }
 
-// The plain path: phone, papers, ERP, EX-1204, stamp, own voice, relief, closing card.
+// The plain path: phone, Minjae's papers and EX-1204, Ian's apology and air express, Yuna's request
+// and both terms, the team lead's closing words, closing card.
 const ROUTE = {
   orient_speak: (st) => st.start(st.mode),
   orient_phone: (st) => st.clipEnded('t01_orient'),
@@ -68,7 +86,20 @@ const ROUTE = {
   c1_stamp: (st) => st.selectOrder('EX-1204'),
   c1_voice: (st) => st.triggerProp('stamp'),
   c1_happy: (st) => st.submitVoice('EX-1204 건 수하인 철자와 수량 일치 확인했습니다. 승인 도장 찍어 드렸으니 바로 호치민 선적 진행해 주세요'),
-  complete: (st) => st.clipEnded('t04_minjae_happy')
+  c2_speak: (st) => st.clipEnded('t04_minjae_happy'),
+  c2_apology: (st) => st.clipEnded('c2_in'),
+  c2_erp: (st) => st.submitVoice(IAN_SORRY),
+  c2_stamp: (st) => { st.triggerProp('erp'); st.selectOrder('EX-1302'); },
+  c2_voice: (st) => st.triggerProp('stamp'),
+  c2_happy: (st) => st.submitVoice(IAN_PLAN),
+  c3_speak: (st) => st.clipEnded('c2_happy'),
+  c3_docs: (st) => st.clipEnded('c3_in'),
+  c3_erp: (st) => { st.triggerProp('docs'); st.confirmDocs(); st.triggerProp('erp'); },
+  c3_stamp: (st) => { st.togglePerk('fta'); st.togglePerk('packaging'); st.selectOrder('EX-1402'); },
+  c3_voice: (st) => st.triggerProp('stamp'),
+  c3_happy: (st) => st.submitVoice(YUNA_DONE),
+  debrief_speak: (st) => st.clipEnded('c3_happy'),
+  complete: (st) => st.clipEnded('t05_debrief')
 };
 const ROUTE_ORDER = Object.keys(ROUTE);
 
@@ -108,9 +139,16 @@ function cssColor(block, prop = 'color') {
 // 1. Data, assets, coordinates
 // ===================================================================================
 
-test('자료: 공간, 포스터, 벽, 네 소품 좌표가 네온 확정값 그대로다', () => {
+test('자료: 공간, 인물 사진 네 장, 벽, 네 소품 좌표가 네온 확정값 그대로다', () => {
+  assert.equal(pilot.schemaVersion, 2);
+  assert.equal(pilot.id, 'trade-export-cinema-shift');
   assert.deepEqual(pilot.room, { width: 3.2, height: 1.8, depth: 3.2, center: [0, 1.42, 0] });
-  assert.deepEqual(pilot.posters, { soyeon: 'assets/cinema/poster_soyeon.webp', minjae: 'assets/cinema/poster_minjae.webp' });
+  assert.deepEqual(pilot.posters, {
+    soyeon: 'assets/cinema/poster_soyeon.webp',
+    minjae: 'assets/cinema/poster_minjae.webp',
+    ian: 'assets/cinema/poster_ian.webp',
+    yuna: 'assets/cinema/poster_yuna.webp'
+  });
   assert.deepEqual(pilot.walls, {
     front: 'assets/cinema/poster_soyeon.webp',
     left: 'assets/cinema/wall_left.webp',
@@ -145,7 +183,7 @@ test('자료: 공간, 포스터, 벽, 네 소품 좌표가 네온 확정값 그�
   }
 });
 
-test('자료: 실사 클립 6편의 경로, 포스터, 길이, 반복, 소리, 자막 원문', () => {
+test('자료: 실사 클립 16편의 경로, 포스터, 길이, 반복, 소리, 자막 원문', () => {
   assert.deepEqual(Object.keys(pilot.clips), CLIP_KEYS);
   const expect = {
     t01_orient: ['soyeon', 7, false, false, '출근 첫날 환영해요. 책상 위 수출 서류랑 무역 ERP 먼저 확인해 보고, 오른쪽 전화기부터 한 번 눌러 볼까요?'],
@@ -153,8 +191,19 @@ test('자료: 실사 클립 6편의 경로, 포스터, 길이, 반복, 소리, �
     t03_minjae_in: ['minjae', 7, false, false, '선배님, 큰일 났어요! 오늘 오후 세 시 호치민 수출 마감인데, 서류 확인하고 승인 도장 좀 빨리 찍어 주실 수 있을까요?'],
     t03b_minjae_listen: ['minjae', 4, true, true, ''],
     t03w_minjae_warn: ['minjae', 7, false, false, '어, 잠깐만요! 그 건은 회사 이름 철자가 틀린 건 아닌가요? 그대로 보내면 세관에서 묶여요. 다시 확인해 주세요!'],
-    t04_minjae_happy: ['minjae', 7, false, false, '와, 오타까지 정확히 잡아 주셔서 살았습니다! 덕분에 마감 전에 베트남 수출 무사히 보냅니다. 정말 감사합니다!']
+    t04_minjae_happy: ['minjae', 7, false, false, '와, 오타까지 정확히 잡아 주셔서 살았습니다! 덕분에 마감 전에 베트남 수출 무사히 보냅니다. 정말 감사합니다!'],
+    c1_impatient: ['minjae', 7, false, false, '죄송한데, 세 시 마감까지 얼마 안 남았어요! 서류 확인 조금만 서둘러 주실 수 있을까요?'],
+    c2_in: ['ian', 7, false, false, '저기요, 지난번 베트남 납품 물량이 이백 개나 빠져서 왔잖아요! 이번 주문까지 밀리면 거래처 바로 바꿉니다!'],
+    c2_listen: ['ian', 4, true, true, ''],
+    c2_impatient: ['ian', 7, false, false, '지금 제 말 듣고 계신 건가요? 본사 일정이 급하니까 해결 방안부터 빨리 말씀해 주세요.'],
+    c2_happy: ['ian', 7, false, false, '바로 사과하시고 항공 특송으로 책임져 주시니 신뢰가 갑니다. 이 조건이면 다음 분기 계약도 계속 함께 가죠!'],
+    c2_cold: ['ian', 7, false, false, '일단 알겠습니다. 하지만 다음 납품 때 또 차질이 생기면 그때는 정말 어렵습니다.'],
+    c3_in: ['yuna', 7, false, false, '안녕하세요, 유나입니다. 이번 정기 주문은 단가를 맞추고, 원산지 증명서와 영문 포장 변경까지 오늘 꼭 확정해 주세요.'],
+    c3_listen: ['yuna', 4, true, true, ''],
+    c3_happy: ['yuna', 7, false, false, '역시 이 팀은 정말 꼼꼼하네요. 원산지 증명서와 영문 포장까지 챙겨 주셔서 감사합니다. 오늘 바로 주문 넣을게요!'],
+    t05_debrief: ['soyeon', 7, false, false, '첫 실전 근무 정말 잘해 주셨어요! 긴장되는 마감과 바이어 협상도 차분하게 풀어내는 게 진짜 해외영업의 시작입니다.']
   };
+  assert.equal(Object.keys(expect).length, 16);
   for (const [key, [poster, seconds, loop, muted, caption]] of Object.entries(expect)) {
     const c = pilot.clips[key];
     assert.equal(c.src, `assets/cinema/${key}.mp4`);
@@ -166,10 +215,12 @@ test('자료: 실사 클립 6편의 경로, 포스터, 길이, 반복, 소리, �
   }
 });
 
-test('자료: 근무 모드, 서류 카드, ERP 네 건, 음성, 배지, 완료 문구', () => {
+test('자료: 근무 모드, 강민재 대리 서류 카드, ERP 네 건, 음성, 배지 여섯 종, 완료 문구', () => {
   assert.deepEqual(pilot.modes.standard, { label: '기본 근무', patienceSec: 22, phone: false });
-  assert.deepEqual(pilot.modes.rush, { label: '선적 마감 러시', patienceSec: 13, phone: true });
+  assert.deepEqual(pilot.modes.rush, { label: '선적 마감 러시', patienceSec: 13, phone: true, phoneCases: ['c2', 'c3'] });
+  assert.deepEqual(pilot.cases.map((c) => c.id), [...CASE_ORDER]);
   assert.equal(kase.id, 'c1');
+  assert.deepEqual(kase.clips, { speak: 't03_minjae_in', listen: 't03b_minjae_listen', impatient: 'c1_impatient', warn: 't03w_minjae_warn', happy: 't04_minjae_happy' });
   assert.equal(kase.name, '강민재 대리');
   assert.equal(kase.nameLatin, 'KANG MINJAE');
   assert.equal(kase.poster, 'minjae');
@@ -196,15 +247,80 @@ test('자료: 근무 모드, 서류 카드, ERP 네 건, 음성, 배지, 완료 
   assert.equal(kase.voice.voiceSkip, '마이크 없이 서류 건네기');
   assert.equal(kase.voice.tip, 'EX-1204 건 수하인 철자와 수량 일치 확인했습니다. 승인 도장 찍어 드렸으니 바로 호치민 선적 진행해 주세요.');
   assert.deepEqual(kase.voice.reactionLabels, { happy: '다급함에서 안도로' });
-  assert.deepEqual(pilot.badges, { cleanCatch: '오타 차단', voiceBrief: '직접 브리핑', quickRecover: '위기 수습', rushFinish: '마감 러시 완주' });
-  assert.equal(pilot.complete.title, '첫 선적 마감 응대를 마쳤습니다');
+  assert.deepEqual(pilot.badges, {
+    cleanCatch: '오타 차단',
+    quickRecover: '위기 수습',
+    claimSolved: '클레임 해결',
+    buyerPerfect: '단골 조건 완벽',
+    voiceBrief: '직접 브리핑',
+    rushFinish: '마감 러시 완주'
+  });
+  assert.equal(pilot.complete.title, '첫 해외영업 실전 근무를 마쳤습니다');
+  assert.equal(pilot.complete.notice, '체험 시안 | 2027년 2월 정식 출시 예정');
+});
+
+test('자료: 이안 바이어 사과, 보충 방안 세 건, 음성, 반응 두 갈래', () => {
+  assert.equal(ian.id, 'c2');
+  assert.equal(ian.name, '이안 바이어');
+  assert.equal(ian.nameLatin, 'IAN');
+  assert.equal(ian.poster, 'ian');
+  assert.equal(ian.situation, '지난 납품 이백 개 누락에 대한 해외 바이어의 강한 항의');
+  assert.deepEqual(ian.clips, { speak: 'c2_in', listen: 'c2_listen', impatient: 'c2_impatient', happy: 'c2_happy', cold: 'c2_cold' });
+  assert.equal(ian.apologyPrompt, '먼저 납품 누락으로 불편을 드려 죄송하다고 진심을 담아 사과해 주세요');
+  assert.equal(ian.apologySkip, '마이크 없이 사과 전하기');
+  assert.deepEqual(ian.apology.keywords, ['죄송', '사과', '미안', '유감', '송구', '사죄', '죄송합니다', '죄송해요']);
+  assert.equal(ian.docCard, undefined, '이안 바이어는 서류 없이 바로 항의한다');
+  assert.deepEqual(ian.orders, [
+    { no: 'EX-1300', status: '누락 원주문', note: '이백 개 미납 건', selectable: false, reason: '이백 개가 빠져서 항의가 들어온 기존 주문이에요' },
+    { no: 'EX-1301', status: '해상 일반 보충', note: '7일 소요, 추가 비용 없음', selectable: true, correct: true, reason: '' },
+    { no: 'EX-1302', status: '항공 특송 긴급 보충', note: '48시간 도착, 당사 부담', selectable: true, correct: true, upgrade: true, reason: '' }
+  ]);
+  assert.equal(ian.voice.voicePrompt, '선택한 긴급 보충 방안을 직접 말씀해 주세요');
+  assert.equal(ian.voice.voiceSkip, '마이크 없이 확인서 건네기');
+  assert.deepEqual(ian.voice.keywords, ['1301', '1302', '항공', '특송', '해상', '보충', '이백', '200', '책임', '사과', '죄송', '진행', '발송', '도착', '승인', '확인', '계약', '바이어', '바로']);
+  assert.deepEqual(ian.voice.wrongOrders, ['1300']);
+  assert.deepEqual(ian.voice.reactionLabels, { happy: '강한 항의에서 신뢰로', cold: '강한 항의에서 아쉬운 수긍으로' });
+  assert.equal(ian.voice.tip, '먼저 납품 누락으로 불편을 드려 정말 죄송합니다. 당사 부담 항공 특송 EX-1302 건으로 48시간 안에 바로 보충해 드리겠습니다.');
+});
+
+test('자료: 유나 바이어 요청서, 견적 세 건, 필수 조건 두 가지, 음성', () => {
+  assert.equal(yuna.id, 'c3');
+  assert.equal(yuna.name, '유나 바이어');
+  assert.equal(yuna.nameLatin, 'YUNA');
+  assert.equal(yuna.poster, 'yuna');
+  assert.equal(yuna.situation, '정기 단가와 원산지 증명서, 영문 포장 변경을 요청한 단골 바이어');
+  assert.deepEqual(yuna.clips, { speak: 'c3_in', listen: 'c3_listen', happy: 'c3_happy' });
+  assert.deepEqual(yuna.docCard, {
+    tag: 'REGULAR BUYER',
+    title: '단골 바이어 요청서',
+    rows: [
+      ['바이어', '유나  YUNA'],
+      ['품목 및 수량', '스테인리스 텀블러 3,000개'],
+      ['필수 요청', '정기 단가, 원산지 증명서, 영문 포장 변경'],
+      ['발주 일정', '오늘 확정 시 즉시 본 발주']
+    ],
+    confirm: '요청서 확인'
+  });
+  assert.deepEqual(yuna.orders, [
+    { no: 'EX-1401', status: '신규 단가 견적', note: '정기 할인 미적용', selectable: true, reason: '단골 바이어 정기 단가 할인이 빠진 견적이에요' },
+    { no: 'EX-1402', status: '정기 단가 확정', note: '3,000개, FOB 부산', selectable: true, correct: true, reason: '' },
+    { no: 'EX-1403', status: '타 바이어 물량', note: '예약 배정 완료', selectable: false, reason: '다른 바이어에게 배정된 물량이에요' }
+  ]);
+  assert.deepEqual(yuna.perks, [{ id: 'fta', label: '원산지 증명서 포함' }, { id: 'packaging', label: '영문 포장 변경' }]);
+  assert.equal(yuna.perkHint, '원산지 증명서와 영문 포장 변경 두 가지 모두 챙겨 주세요');
+  assert.equal(yuna.voice.voicePrompt, 'EX-1402 정기 단가와 두 가지 조건 확정을 직접 말씀해 주세요');
+  assert.equal(yuna.voice.voiceSkip, '마이크 없이 견적서 건네기');
+  assert.deepEqual(yuna.voice.keywords, ['1402', '정기', '단가', '원산지', '증명서', '영문', '포장', '변경', '확인', '승인', '발주', '유나', '감사', '준비', '포함', '진행', '완료']);
+  assert.deepEqual(yuna.voice.wrongOrders, ['1401', '1403']);
+  assert.deepEqual(yuna.voice.reactionLabels, { happy: '세심한 요청에서 본 발주로' });
+  assert.equal(yuna.voice.tip, '늘 함께해 주셔서 감사합니다. 정기 단가 EX-1402 조건에 원산지 증명서 발급과 영문 포장 변경까지 오늘 모두 확정해 두었습니다.');
 });
 
 // ===================================================================================
 // 2. Full flow, typo warning return, badges, modes
 // ===================================================================================
 
-test('전 흐름: 오리엔테이션, 전화기, 핸드오버, 서류, ERP, 도장, 음성, 안도, 완료 카드, reset', () => {
+test('전 흐름: 오리엔테이션, 강민재 대리, 이안 바이어, 유나 바이어, 팀장 마무리, 완료 카드, reset', () => {
   const st = shift();
   assert.equal(st.snapshot().phase, 'title');
   assert.equal(st.snapshot().chapter, 0);
@@ -283,22 +399,99 @@ test('전 흐름: 오리엔테이션, 전화기, 핸드오버, 서류, ERP, 도�
   assert.equal(s.method, 'voice');
   assert.deepEqual(s.badges, ['voiceBrief', 'cleanCatch']);
 
+  // Ian: no papers, he speaks first, then the apology on the microphone.
   st.clipEnded('t04_minjae_happy');
+  s = st.snapshot();
+  assert.equal(s.phase, 'c2_speak');
+  assert.equal(s.clip, 'c2_in');
+  assert.equal(s.poster, 'ian');
+  assert.equal(s.chapter, 3);
+  assert.equal(s.caseIndex, 2);
+  assert.deepEqual(s.interactiveProps, [], '이안 바이어 대사 중에는 누를 물건이 없다');
+  st.clipEnded('c2_in');
+  s = st.snapshot();
+  assert.equal(s.phase, 'c2_apology');
+  assert.equal(s.clip, 'c2_listen');
+  assert.equal(s.voiceOn, true);
+  assert.equal(s.voiceKind, 'apology');
+  assert.equal(s.voicePrompt, ian.apologyPrompt);
+  assert.equal(s.voiceSkipLabel, '마이크 없이 사과 전하기');
+  assert.equal(st.triggerProp('erp').ok, false, '사과 전에는 ERP가 열리지 않는다');
+  st.submitVoice(IAN_SORRY);
+  s = st.snapshot();
+  assert.equal(s.phase, 'c2_erp');
+  assert.equal(s.sincereApology, true);
+  assert.equal(s.activeProp, 'erp');
+  st.triggerProp('erp');
+  assert.equal(st.snapshot().orders.length, 3);
+  const air = st.selectOrder('EX-1302');
+  assert.equal(air.ok, true);
+  assert.equal(air.upgrade, true);
+  st.triggerProp('stamp');
+  s = st.snapshot();
+  assert.equal(s.phase, 'c2_voice');
+  assert.equal(s.voiceKind, 'approval');
+  assert.equal(s.voicePrompt, '선택한 긴급 보충 방안을 직접 말씀해 주세요');
+  assert.equal(s.voiceSkipLabel, '마이크 없이 확인서 건네기');
+  st.submitVoice(IAN_PLAN);
+  s = st.snapshot();
+  assert.equal(s.phase, 'c2_happy');
+  assert.equal(s.clip, 'c2_happy');
+  assert.ok(s.badges.includes('claimSolved'));
+
+  // Yuna: the request card, both terms, EX-1402.
+  st.clipEnded('c2_happy');
+  s = st.snapshot();
+  assert.equal(s.phase, 'c3_speak');
+  assert.equal(s.poster, 'yuna');
+  assert.equal(s.chapter, 4);
+  assert.deepEqual(s.interactiveProps, ['docs']);
+  st.clipEnded('c3_in');
+  st.triggerProp('docs');
+  s = st.snapshot();
+  assert.equal(s.docsOpen, true);
+  assert.equal(s.docCard.title, '단골 바이어 요청서');
+  st.confirmDocs();
+  st.triggerProp('erp');
+  st.togglePerk('fta');
+  st.togglePerk('packaging');
+  assert.equal(st.selectOrder('EX-1402').ok, true);
+  st.triggerProp('stamp');
+  assert.equal(st.snapshot().voicePrompt, 'EX-1402 정기 단가와 두 가지 조건 확정을 직접 말씀해 주세요');
+  st.submitVoice(YUNA_DONE);
+  s = st.snapshot();
+  assert.equal(s.phase, 'c3_happy');
+  assert.ok(s.badges.includes('buyerPerfect'));
+
+  // The team lead's closing words, then the closing card.
+  st.clipEnded('c3_happy');
+  s = st.snapshot();
+  assert.equal(s.phase, 'debrief_speak');
+  assert.equal(s.clip, 't05_debrief');
+  assert.equal(s.poster, 'soyeon');
+  assert.equal(s.chapter, 1);
+  assert.equal(captionText(s, true, pilot), pilot.clips.t05_debrief.caption);
+  st.clipEnded('t05_debrief');
   s = st.snapshot();
   assert.equal(s.phase, 'complete');
   assert.equal(s.clipHold, true);
   assert.equal(progressChips(s), null);
+  assert.deepEqual(s.badges, ['voiceBrief', 'cleanCatch', 'claimSolved', 'buyerPerfect']);
 
   const view = debriefView(st.buildDebrief(), pilot);
-  assert.equal(view.title, '첫 선적 마감 응대를 마쳤습니다');
-  assert.equal(view.case.name, '강민재 대리');
-  assert.equal(view.case.reaction, '다급함에서 안도로');
-  assert.equal(view.case.order, '승인 EX-1204');
-  assert.match(view.case.time, /^소요 시간 \d+초$/);
-  assert.equal(view.case.method, pilot.complete.methodVoice);
-  assert.deepEqual(view.case.spoken, ['EX-1204 승인 완료했습니다. 바로 선적 진행해 주세요']);
-  assert.equal(view.case.tip, kase.voice.tip);
-  assert.deepEqual(view.badges, ['직접 브리핑', '오타 차단']);
+  assert.equal(view.title, '첫 해외영업 실전 근무를 마쳤습니다');
+  assert.deepEqual(view.cases.map((c) => c.name), ['강민재 대리', '이안 바이어', '유나 바이어']);
+  assert.deepEqual(view.cases.map((c) => c.reaction), ['다급함에서 안도로', '강한 항의에서 신뢰로', '세심한 요청에서 본 발주로']);
+  assert.equal(view.cases[0].order, '승인 EX-1204 서류 일치');
+  assert.equal(view.cases[1].order, '승인 EX-1302 항공 특송 긴급 보충');
+  assert.equal(view.cases[2].order, '승인 EX-1402 정기 단가 확정');
+  assert.equal(view.cases[2].perks, '원산지 증명서 포함, 영문 포장 변경');
+  assert.match(view.cases[0].time, /^소요 시간 \d+초$/);
+  assert.equal(view.cases[0].method, pilot.complete.methodVoice);
+  assert.deepEqual(view.cases[0].spoken, ['EX-1204 승인 완료했습니다. 바로 선적 진행해 주세요']);
+  assert.deepEqual(view.cases[1].spoken, [IAN_SORRY, IAN_PLAN], '사과와 보충 안내 두 마디가 모두 남는다');
+  assert.deepEqual(view.cases.map((c) => c.tip), [kase.voice.tip, ian.voice.tip, yuna.voice.tip]);
+  assert.deepEqual(view.badges, ['직접 브리핑', '오타 차단', '클레임 해결', '단골 조건 완벽']);
   assert.equal(view.altMode, 'rush');
   assert.equal(view.altModeLabel, '마감 러시로 도전');
 
@@ -306,11 +499,11 @@ test('전 흐름: 오리엔테이션, 전화기, 핸드오버, 서류, ERP, 도�
   assert.equal(fresh.phase, 'title');
   assert.deepEqual(fresh.badges, []);
   assert.equal(fresh.approvedOrder, null);
-  assert.equal(st.buildDebrief().case.order, null);
+  assert.deepEqual(st.buildDebrief().cases.map((c) => c.order), [null, null, null]);
 });
 
-test('정해진 경로가 상태 목록의 모든 단계를 한 번씩 지난다', () => {
-  assert.deepEqual(['title', ...ROUTE_ORDER], [...PHASES]);
+test('정해진 경로가 상태 목록의 모든 단계를 한 번씩 지나고, 남는 단계는 이안 바이어의 아쉬운 수긍뿐이다', () => {
+  assert.deepEqual(['title', ...ROUTE_ORDER], PHASES.filter((p) => p !== 'c2_cold'));
   for (const p of PHASES) assert.ok(PHASE_INFO[p], p);
   walkTo('complete');
 });
@@ -348,7 +541,7 @@ test('EX-1202 오타 경고: 실사로 되묻고, 끝나면 같은 ERP 패널로
   assert.equal(s.phase, 'c1_happy');
   assert.equal(s.method, 'hand');
   assert.deepEqual(s.badges, ['quickRecover'], '경고 뒤 바로잡으면 위기 수습, 오타 차단은 없다');
-  assert.equal(st.buildDebrief().case.misassigned, true);
+  assert.equal(st.buildDebrief().cases[0].misassigned, true);
 });
 
 test('경고 영상이 끝나기 전에 EX-1204를 고르면 경고를 끊고 바로 도장 단계로 간다', () => {
@@ -376,7 +569,7 @@ test('EX-1201, EX-1203은 짧은 사유만 보이고 영상도 단계도 바뀌�
   st.triggerProp('stamp');
   st.skipVoice();
   assert.deepEqual(st.snapshot().badges, ['cleanCatch']);
-  assert.deepEqual(st.buildDebrief().case.wrongPicks, ['EX-1201', 'EX-1203']);
+  assert.deepEqual(st.buildDebrief().cases[0].wrongPicks, ['EX-1201', 'EX-1203']);
 });
 
 test('편의 규칙: 대사 중 서류 바로 열기, 단계 밖 소품은 아무 일 없음, 오리엔테이션 초반 전화기도 통한다', () => {
@@ -399,12 +592,12 @@ test('편의 규칙: 대사 중 서류 바로 열기, 단계 밖 소품은 아�
   assert.equal(r.snapshot.erpOpen, true, '서류를 연 채 ERP를 누르면 확인과 열기가 한 번에');
 });
 
-test('배지: 선적 마감 러시로 끝까지 가면 마감 러시 완주, 기본 근무는 아니다', () => {
+test('배지: 선적 마감 러시로 세 건을 끝까지 가면 마감 러시 완주, 기본 근무는 아니다', () => {
   const rush = walkTo('complete', { mode: 'rush' });
   assert.equal(rush.snapshot().mode, 'rush');
   assert.equal(rush.snapshot().modeLabel, '선적 마감 러시');
   assert.ok(rush.snapshot().badges.includes('rushFinish'));
-  assert.deepEqual(rush.snapshot().badges, ['voiceBrief', 'cleanCatch', 'rushFinish']);
+  assert.deepEqual(rush.snapshot().badges, ['voiceBrief', 'cleanCatch', 'claimSolved', 'buyerPerfect', 'rushFinish']);
   const view = debriefView(rush.buildDebrief(), pilot);
   assert.equal(view.altMode, 'standard');
   assert.equal(view.altModeLabel, '기본 근무로 돌아가기');
@@ -423,7 +616,7 @@ test('근무 모드: 타이틀에서만 바꾸고 reset(mode)로 새 모드로 �
   assert.equal(st.reset().mode, 'standard');
 });
 
-test('긴장: 기본 22초, 러시 13초 기준으로 차오르고 압박선은 절반부터, 러시 전화벨은 60%에서 한 번, 녹음 중엔 울리지 않는다', () => {
+test('긴장: 기본 22초, 러시 13초 기준으로 차오르고 압박선은 절반부터, 러시 전화벨은 이안과 유나 응대 중 60%에서 한 번씩, 녹음 중엔 울리지 않는다', () => {
   const std = walkTo('c1_docs');
   assert.equal(std.patience().ratio, 0);
   std.tick(11);
@@ -448,13 +641,214 @@ test('긴장: 기본 22초, 러시 13초 기준으로 차오르고 압박선은 
   assert.equal(shouldRingRushPhone({ modePhone: true, ratio: 0.9, waiting: true, speaking: true }), false, '마이크 녹음 중엔 울리지 않는다');
   assert.equal(shouldRingRushPhone({ modePhone: true, ratio: 0.9, waiting: true, rung: true }), false, '한 번만 울린다');
   assert.equal(shouldRingRushPhone({ modePhone: true, ratio: 0.9, waiting: false }), false);
+  const cases = pilot.modes.rush.phoneCases;
+  assert.equal(shouldRingRushPhone({ modePhone: true, ratio: 0.9, waiting: true, caseId: 'c1', phoneCases: cases }), false, '강민재 대리 응대 중에는 울리지 않는다');
+  assert.equal(shouldRingRushPhone({ modePhone: true, ratio: 0.9, waiting: true, caseId: 'c2', phoneCases: cases }), true);
+  assert.equal(shouldRingRushPhone({ modePhone: true, ratio: 0.9, waiting: true, caseId: 'c3', phoneCases: cases }), true);
+  assert.equal(shouldRingRushPhone({ modePhone: true, ratio: 0.9, waiting: true, caseId: 'c3', phoneCases: cases, speaking: true }), false);
 
   const app = read('src/app.mjs');
   assert.match(app, /const speakingNow = Boolean\(ui\.voiceListening \|\| ui\.voiceBusy\);\s*if \(!p\.waiting \|\| speakingNow\) return;/);
-  assert.match(app, /shouldRingRushPhone\(\{ modePhone: Boolean\(mode\?\.phone\)/);
-  assert.match(app, /ui\.rushPhoneRung = true;\s*sfx\.playPhoneRing\(\);/);
-  assert.match(app, /p\.ratio >= PULSE_AT && !ui\.pulsed/);
-  assert.match(app, /ui\.rushPhoneRung = false;/, '다시 시작하면 전화벨도 처음부터');
+  assert.match(app, /shouldRingRushPhone\(\{ modePhone: Boolean\(mode\?\.phone\)[^\n]*caseId: snap\.caseId, phoneCases: mode\?\.phoneCases \}\)/);
+  assert.match(app, /ui\.rushPhoneRung\[snap\.caseId\] = true;\s*sfx\.playPhoneRing\(\);/);
+  assert.match(app, /p\.ratio >= PULSE_AT && !ui\.pulsed\[key\]/);
+  assert.match(app, /ui\.rushPhoneRung = \{\};/, '다시 시작하면 전화벨도 처음부터');
+});
+
+test('재촉: 강민재 대리와 이안 바이어는 기다림이 다 차면 한 번 재촉 영상을 보고 하던 단계로 돌아오고, 녹음 중에는 끼어들지 않는다', () => {
+  const st = walkTo('c1_erp');
+  st.triggerProp('erp');
+  st.selectOrder('EX-1201');
+  st.tick(22);
+  assert.equal(st.patience().ratio, 1);
+  const im = st.triggerImpatience();
+  assert.equal(im.ok, true);
+  assert.equal(im.clip, 'c1_impatient');
+  let s = im.snapshot;
+  assert.equal(s.clip, 'c1_impatient');
+  assert.equal(s.clipLoop, false);
+  assert.equal(s.phase, 'c1_erp');
+  assert.equal(s.erpOpen, true, '재촉 중에도 ERP 패널과 사유는 그대로');
+  assert.equal(s.orderHint.no, 'EX-1201');
+  assert.equal(s.impatientCount, 1);
+  assert.equal(captionText(s, true, pilot), pilot.clips.c1_impatient.caption);
+  assert.equal(st.patience().ratio, 0, '재촉 뒤 기다림은 처음부터');
+  assert.equal(st.triggerImpatience().ok, false, '재촉 영상 중에는 다시 재촉하지 않는다');
+  const back = st.clipEnded('c1_impatient');
+  assert.equal(back.resumed, true);
+  assert.equal(back.snapshot.phase, 'c1_erp');
+  assert.equal(back.snapshot.clip, 't03b_minjae_listen');
+  st.tick(30);
+  assert.equal(st.triggerImpatience().ok, false, '한 사람에게 한 번만 재촉한다');
+  st.selectOrder('EX-1204');
+  st.triggerProp('stamp');
+  st.skipVoice();
+  assert.deepEqual(st.snapshot().badges, [], '재촉을 받은 뒤 승인하면 오타 차단은 남지 않는다');
+  assert.equal(st.buildDebrief().cases[0].hadDelay, true);
+
+  const ianWait = walkTo('c2_apology');
+  ianWait.tick(22);
+  const im2 = ianWait.triggerImpatience();
+  assert.equal(im2.ok, true);
+  assert.equal(im2.clip, 'c2_impatient');
+  assert.equal(im2.snapshot.voiceOn, false, '재촉 영상 중에는 사과 도크를 잠시 닫아 녹음이 겹치지 않게 한다');
+  assert.equal(ianWait.clipEnded('c2_impatient').snapshot.voiceOn, true, '재촉 영상이 끝나면 사과 도크가 다시 열린다');
+
+  const yunaWait = walkTo('c3_erp');
+  yunaWait.tick(60);
+  assert.equal(yunaWait.triggerImpatience().ok, false, '유나 바이어는 재촉 영상이 없다');
+  assert.equal(walkTo('c2_speak').triggerImpatience().ok, false, '입장 대사 중에는 재촉하지 않는다');
+
+  assert.equal(shouldTriggerImpatience({ ratio: 1, waiting: true }), true);
+  assert.equal(shouldTriggerImpatience({ ratio: 0.99, waiting: true }), false);
+  assert.equal(shouldTriggerImpatience({ ratio: 1, waiting: true, speaking: true }), false, '마이크 녹음 중에는 재촉하지 않는다');
+  assert.equal(shouldTriggerImpatience({ ratio: 1, waiting: false }), false);
+  const app = read('src/app.mjs');
+  const tick = app.slice(app.indexOf('function patienceTick'), app.indexOf('setInterval(patienceTick'));
+  const earlyReturn = tick.indexOf('if (!p.waiting || speakingNow) return;');
+  const triggerAt = tick.indexOf('state.triggerImpatience()');
+  assert.ok(earlyReturn >= 0 && triggerAt > earlyReturn, '녹음 중이면 재촉 전에 돌아간다');
+  assert.match(tick, /shouldTriggerImpatience\(\{ ratio: p\.ratio, waiting: p\.waiting, speaking: speakingNow \}\)/);
+});
+
+test('이안 바이어: 직접 사과하고 항공 특송을 고르면 신뢰, 그 밖에는 아쉬운 수긍으로 갈린다', () => {
+  // Sincere apology plus air express: trust.
+  assert.equal(walkTo('c2_happy').snapshot().clip, 'c2_happy');
+
+  // Sincere apology plus sea freight: cold.
+  let st = walkTo('c2_erp');
+  st.triggerProp('erp');
+  const sea = st.selectOrder('EX-1301');
+  assert.equal(sea.ok, true);
+  assert.equal(sea.upgrade, false);
+  st.triggerProp('stamp');
+  st.submitVoice('해상 보충 EX-1301 건으로 진행하겠습니다');
+  let s = st.snapshot();
+  assert.equal(s.phase, 'c2_cold');
+  assert.equal(s.clip, 'c2_cold');
+  assert.equal(s.badges.includes('claimSolved'), false);
+  st.clipEnded('c2_cold');
+  assert.equal(st.snapshot().phase, 'c3_speak', '아쉬운 수긍 뒤에도 유나 바이어로 이어진다');
+  assert.equal(st.buildDebrief().cases[1].reaction, '강한 항의에서 아쉬운 수긍으로');
+
+  // Apology without the microphone, then air express: still cold.
+  st = walkTo('c2_apology');
+  const skip = st.skipVoice();
+  assert.equal(skip.ok, true);
+  assert.equal(skip.snapshot.phase, 'c2_erp');
+  assert.equal(skip.snapshot.sincereApology, false);
+  st.triggerProp('erp');
+  st.selectOrder('EX-1302');
+  st.triggerProp('stamp');
+  st.skipVoice();
+  assert.equal(st.snapshot().phase, 'c2_cold', '마이크 없이 건넨 사과는 진심 사과로 치지 않는다');
+  assert.equal(st.buildDebrief().cases[1].method, 'hand');
+
+  // Real speech without an apology word: heard, but not sincere.
+  st = walkTo('c2_apology');
+  const plain = st.submitVoice('지금 바로 확인해 볼게요');
+  assert.equal(plain.ok, true);
+  assert.equal(plain.match.sincere, false);
+  assert.equal(plain.snapshot.sincereApology, false);
+  st.triggerProp('erp');
+  st.selectOrder('EX-1302');
+  st.triggerProp('stamp');
+  st.submitVoice(IAN_PLAN);
+  assert.equal(st.snapshot().phase, 'c2_cold');
+
+  // Noise asks again and keeps the apology step.
+  st = walkTo('c2_apology');
+  const noise = st.submitVoice('음음음음');
+  assert.equal(noise.ok, false);
+  assert.equal(noise.snapshot.phase, 'c2_apology');
+  assert.equal(noise.snapshot.voiceHint, 'noise');
+
+  // The missing original order is locked with a short reason; naming it alone asks again.
+  st = walkTo('c2_erp');
+  st.triggerProp('erp');
+  const locked = st.selectOrder('EX-1300');
+  assert.equal(locked.ok, false);
+  assert.equal(locked.hint, '이백 개가 빠져서 항의가 들어온 기존 주문이에요');
+  assert.equal(locked.snapshot.phase, 'c2_erp');
+  st.selectOrder('EX-1302');
+  st.triggerProp('stamp');
+  const wrong = st.submitVoice('EX-1300 건 보내 드릴게요');
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.match.reason, 'wrong-order');
+  assert.equal(voiceStatusText('wrong-order', wrong.snapshot), '승인한 EX-1302 건으로 다시 말씀해 주세요');
+
+  for (const said of ['죄송합니다', '불편을 드려 사과드립니다', '정말 미안합니다', '유감입니다', IAN_SORRY]) {
+    assert.equal(matchApologySpeech(said, { keywords: ian.apology.keywords }).sincere, true, said);
+  }
+  for (const said of ['지난번 납품에서 이백 개가 누락됐습니다', '누락 건 책임지겠습니다']) {
+    assert.equal(matchApologySpeech(said, { keywords: ian.apology.keywords }).sincere, false, `사과 없는 말은 진심 사과가 아니다: ${said}`);
+  }
+  assert.equal(matchApologySpeech('', { keywords: ian.apology.keywords }).reason, 'empty');
+});
+
+test('유나 바이어: 원산지 증명서와 영문 포장 변경을 모두 켜야 EX-1402가 승인되고, 오답 없이 마치면 단골 조건 완벽', () => {
+  let st = walkTo('c3_docs');
+  const blocked = st.triggerProp('erp');
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.hint, 'docs');
+  assert.equal(hintText(blocked.hint, blocked.caseId), '단골 바이어 요청서를 먼저 확인해 주세요');
+  assert.equal(hintText('docs', 'c1'), '선적 서류를 먼저 확인해 주세요');
+  assert.deepEqual(currentPropAction(st.snapshot()), { id: 'docs', label: '요청서 확인하기' });
+  st.triggerProp('docs');
+  st.confirmDocs();
+  st.triggerProp('erp');
+  let s = st.snapshot();
+  assert.equal(s.phase, 'c3_erp');
+  assert.deepEqual(s.perkOptions.map((p) => [p.id, p.on]), [['fta', false], ['packaging', false]]);
+
+  const none = st.selectOrder('EX-1402');
+  assert.equal(none.ok, false);
+  assert.equal(none.hint, yuna.perkHint);
+  assert.deepEqual(none.perks, ['fta', 'packaging']);
+  assert.equal(none.snapshot.orderHint.perk, true);
+  st.togglePerk('fta');
+  const one = st.selectOrder('EX-1402');
+  assert.equal(one.ok, false);
+  assert.deepEqual(one.perks, ['packaging']);
+  const both = st.togglePerk('packaging');
+  assert.equal(both.on, true);
+  assert.equal(both.snapshot.orderHint, null, '두 조건을 다 켜면 안내가 사라진다');
+  assert.equal(st.togglePerk('nope').ok, false);
+  const ok = st.selectOrder('EX-1402');
+  assert.equal(ok.ok, true);
+  assert.equal(ok.snapshot.phase, 'c3_stamp');
+  assert.equal(st.togglePerk('fta').ok, false, 'ERP 단계가 지나면 조건은 잠긴다');
+  st.triggerProp('stamp');
+  const wrong = st.submitVoice('EX-1401 건 발주 넣었습니다');
+  assert.equal(wrong.match.reason, 'wrong-order');
+  st.skipVoice();
+  s = st.snapshot();
+  assert.equal(s.phase, 'c3_happy');
+  assert.ok(s.badges.includes('buyerPerfect'), '조건 안내를 본 것은 오답이 아니다');
+
+  // Picking the quote without the regular discount is a miss.
+  st = walkTo('c3_erp');
+  const miss = st.selectOrder('EX-1401');
+  assert.equal(miss.ok, false);
+  assert.equal(miss.hint, '단골 바이어 정기 단가 할인이 빠진 견적이에요');
+  assert.equal(st.selectOrder('EX-1403').hint, '다른 바이어에게 배정된 물량이에요');
+  st.togglePerk('fta');
+  st.togglePerk('packaging');
+  st.selectOrder('EX-1402');
+  st.triggerProp('stamp');
+  st.skipVoice();
+  assert.equal(st.snapshot().badges.includes('buyerPerfect'), false);
+  assert.deepEqual(st.buildDebrief().cases[2].wrongPicks, ['EX-1401', 'EX-1403']);
+
+  // A locked line only shows its reason and does not cost the badge.
+  st = walkTo('c3_erp');
+  st.selectOrder('EX-1403');
+  st.togglePerk('fta');
+  st.togglePerk('packaging');
+  st.selectOrder('EX-1402');
+  st.triggerProp('stamp');
+  st.skipVoice();
+  assert.ok(st.snapshot().badges.includes('buyerPerfect'));
 });
 
 // ===================================================================================
@@ -719,16 +1113,25 @@ test('무대 코드: 이중 영상 140ms 크로스페이드, 브라스 광학 �
 // 6. Screen helpers
 // ===================================================================================
 
-test('화면 도우미: 진행 칩, 키보드 소품 단추와 단축키, 배지 알림, 헤드셋 패널', () => {
+test('화면 도우미: 네 진행 칩, 키보드 소품 단추와 단축키, 배지 알림, 헤드셋 패널', () => {
   assert.equal(progressChips(shift().snapshot()), null);
+  assert.deepEqual([...CHIPS], ['박소연 팀장', '강민재 대리', '이안 바이어', '유나 바이어']);
   const o = walkTo('orient_speak');
   let chips = progressChips(o.snapshot());
-  assert.deepEqual(chips.chips.map((c) => c.name), ['박소연 팀장', '강민재 대리']);
-  assert.deepEqual(chips.chips.map((c) => [c.done, c.now]), [[false, true], [false, false]]);
+  assert.deepEqual(chips.chips.map((c) => c.name), ['박소연 팀장', '강민재 대리', '이안 바이어', '유나 바이어']);
+  assert.deepEqual(chips.chips.map((c) => [c.done, c.now]), [[false, true], [false, false], [false, false], [false, false]]);
+  assert.equal(chips.label, '1 / 4  박소연 팀장');
   chips = progressChips(walkTo('c1_erp').snapshot());
-  assert.deepEqual(chips.chips.map((c) => [c.done, c.now]), [[true, false], [false, true]]);
+  assert.deepEqual(chips.chips.map((c) => [c.done, c.now]), [[true, false], [false, true], [false, false], [false, false]]);
   chips = progressChips(walkTo('c1_happy').snapshot());
-  assert.deepEqual(chips.chips.map((c) => [c.done, c.now]), [[true, false], [true, false]]);
+  assert.deepEqual(chips.chips.map((c) => [c.done, c.now]), [[true, false], [true, true], [false, false], [false, false]], '반응 영상이 나오는 동안에도 좁은 화면에서 현재 인물 이름이 남는다');
+  chips = progressChips(walkTo('c2_erp').snapshot());
+  assert.deepEqual(chips.chips.map((c) => [c.done, c.now]), [[true, false], [true, false], [false, true], [false, false]]);
+  assert.equal(chips.label, '3 / 4  이안 바이어');
+  chips = progressChips(walkTo('c3_voice').snapshot());
+  assert.deepEqual(chips.chips.map((c) => [c.done, c.now]), [[true, false], [true, false], [true, false], [false, true]]);
+  chips = progressChips(walkTo('debrief_speak').snapshot());
+  assert.deepEqual(chips.chips.map((c) => [c.done, c.now]), [[false, true], [true, false], [true, false], [true, false]], '팀장 마무리 때는 세 건이 모두 끝나 있다');
 
   assert.deepEqual(PROP_ACTIONS, { phone: '사내 전화기 누르기', docs: '선적 서류 확인하기', erp: '무역 ERP 열기', stamp: '승인 도장 찍기' });
   assert.deepEqual(currentPropAction(walkTo('orient_phone').snapshot()), { id: 'phone', label: '사내 전화기 누르기' });
@@ -750,6 +1153,7 @@ test('화면 도우미: 진행 칩, 키보드 소품 단추와 단축키, 배지
 
   const title = xrPanelSpec(shift().snapshot(), { pilot });
   assert.deepEqual(title.buttons.map((b) => b.label), ['기본 근무', '선적 마감 러시', '출근하기']);
+  assert.deepEqual(title.lines, ['서울 강남 수출 회사, 세 건의 실전 무역 업무']);
   const docs = walkTo('c1_docs');
   docs.triggerProp('docs');
   const dp = xrPanelSpec(docs.snapshot(), { pilot });
@@ -758,16 +1162,59 @@ test('화면 도우미: 진행 칩, 키보드 소품 단추와 단축키, 배지
   assert.ok(dp.lines.some((l) => l.includes('MINH RETAIL CO., LTD.')));
   const ep = xrPanelSpec(walkTo('c1_erp').snapshot(), { pilot });
   assert.equal(ep.id, 'erp');
+  assert.equal(ep.title, '무역 ERP 선적 현황');
   assert.deepEqual(ep.buttons.map((b) => b.id), ['order-EX-1201', 'order-EX-1202', 'order-EX-1203', 'order-EX-1204']);
   assert.deepEqual(ep.buttons.map((b) => b.tone), ['muted', '', 'muted', '']);
   const vp = xrPanelSpec(walkTo('c1_voice').snapshot(), { pilot, voiceLive: '1202 승인', voiceCode: 'wrong-order' });
   assert.equal(vp.title, 'EX-1204 승인 완료를 직접 말씀해 주세요');
   assert.deepEqual(vp.lines, ['1202 승인', VOICE_STATUS['wrong-order']]);
+  assert.equal(vp.buttons[1].label, '서류 건네기');
+
+  // Ian on the headset: the apology prompt, then three supply options.
+  const ap = xrPanelSpec(walkTo('c2_apology').snapshot(), { pilot });
+  assert.equal(ap.id, 'apology');
+  assert.equal(ap.title, ian.apologyPrompt);
+  assert.deepEqual(ap.buttons.map((b) => b.label), ['말하기 시작', '사과 전하기']);
+  const ip = xrPanelSpec(walkTo('c2_erp').snapshot(), { pilot });
+  assert.equal(ip, null, 'ERP를 열기 전에는 패널이 없다');
+  const ianErp = walkTo('c2_stamp');
+  const ianVoice = walkTo('c2_voice');
+  assert.equal(xrPanelSpec(ianVoice.snapshot(), { pilot }).buttons[1].label, '확인서 건네기');
+  assert.equal(ianErp.snapshot().approvedOrder, 'EX-1302');
+  const ie = walkTo('c2_erp');
+  ie.triggerProp('erp');
+  const iePanel = xrPanelSpec(ie.snapshot(), { pilot });
+  assert.equal(iePanel.title, '무역 ERP 긴급 보충 방안');
+  assert.deepEqual(iePanel.buttons.map((b) => b.id), ['order-EX-1300', 'order-EX-1301', 'order-EX-1302']);
+  assert.deepEqual(iePanel.buttons.map((b) => b.tone), ['muted', '', '']);
+
+  // Yuna on the headset: the request card, three quotes and the two term chips.
+  const yd = walkTo('c3_docs');
+  yd.triggerProp('docs');
+  const ydPanel = xrPanelSpec(yd.snapshot(), { pilot });
+  assert.equal(ydPanel.title, '단골 바이어 요청서');
+  assert.equal(ydPanel.buttons[0].label, '요청서 확인');
+  assert.ok(ydPanel.lines.includes('필수 요청  정기 단가, 원산지 증명서, 영문 포장 변경'));
+  const ye = walkTo('c3_erp');
+  let yePanel = xrPanelSpec(ye.snapshot(), { pilot });
+  assert.equal(yePanel.title, '무역 ERP 정기 견적');
+  assert.deepEqual(yePanel.buttons.map((b) => b.id), ['order-EX-1401', 'order-EX-1402', 'order-EX-1403', 'perk-fta', 'perk-packaging']);
+  assert.deepEqual(yePanel.buttons.slice(3).map((b) => b.label), ['미선택  원산지 증명서 포함', '미선택  영문 포장 변경']);
+  ye.togglePerk('fta');
+  yePanel = xrPanelSpec(ye.snapshot(), { pilot });
+  assert.equal(yePanel.buttons[3].label, '선택됨  원산지 증명서 포함');
+  assert.equal(yePanel.buttons[3].tone, 'gold');
+  assert.equal(xrPanelSpec(walkTo('c3_voice').snapshot(), { pilot }).buttons[1].label, '견적서 건네기');
+  assert.equal(erpTitle('c1'), '무역 ERP 선적 현황');
+
   const done = walkTo('complete');
   const cp = xrPanelSpec(done.snapshot(), { pilot, debrief: done.buildDebrief() });
-  assert.equal(cp.title, '첫 선적 마감 응대를 마쳤습니다');
+  assert.equal(cp.title, '첫 해외영업 실전 근무를 마쳤습니다');
   assert.deepEqual(cp.buttons.map((b) => b.label), ['다시 체험하기', '마감 러시로 도전']);
-  assert.ok(cp.lines.some((l) => l.includes('승인 EX-1204')));
+  assert.ok(cp.lines.some((l) => l.includes('강민재 대리  승인 EX-1204')));
+  assert.ok(cp.lines.some((l) => l.includes('이안 바이어  승인 EX-1302')));
+  assert.ok(cp.lines.some((l) => l.includes('유나 바이어  승인 EX-1402')));
+  assert.ok(cp.lines.length <= 9, '헤드셋 완료 패널은 줄이 넘치지 않는다');
 });
 
 // ===================================================================================
@@ -800,20 +1247,29 @@ test('화면 문구에 가운뎃점, 줄표, 금지 단어, 도구 이름, 내�
   }
 });
 
-test('index.html: 제목, CSP, 방문 집계 제외, main, 타이틀 카드, HUD, 완료 카드 확정 문구', () => {
+test('index.html: 제목, CSP, 방문 집계 제외, main, 직무 탭, 타이틀 카드, 네 진행 칩, 완료 카드 확정 문구', () => {
   const html = read('index.html');
-  assert.match(html, /<title>SYNK PATH \| 해외영업과 무역 실사 VR 파일럿<\/title>/);
+  assert.match(html, /<title>SYNK PATH \| 해외영업과 무역 실사 VR<\/title>/);
   assert.match(html, /http-equiv="Content-Security-Policy"/);
   assert.match(html, /<meta name="synk-visit-scope" content="excluded" \/>/);
   assert.match(html, /<main>/);
   assert.match(html, /<span class="brand-badge">SYNK PATH<\/span>/);
   assert.match(html, /<h1>해외영업과 무역<\/h1>/);
-  assert.match(html, /<p>서울 강남 수출 회사, 첫 선적 마감 응대<\/p>/);
+  assert.match(html, /<p>서울 강남 수출 회사, 세 건의 실전 무역 업무<\/p>/);
+  const nav = html.slice(html.indexOf('<nav class="job-switch"'), html.indexOf('</nav>') + 6);
+  assert.match(nav, /<nav class="job-switch" aria-label="직무 선택">/);
+  assert.match(nav, /<a class="job-tab" href="\/path\/workday\/">호텔 프런트<\/a>/);
+  assert.match(nav, /<span class="job-tab is-active" aria-current="page">해외영업과 무역<\/span>/);
+  assert.ok(html.indexOf('<nav class="job-switch"') < html.indexOf('<h1>'), '직무 탭은 타이틀 카드 위쪽');
   assert.match(html, /data-mode="standard">기본 근무<\/button>/);
   assert.match(html, /data-mode="rush">선적 마감 러시<\/button>/);
   assert.match(html, /<button id="btn-start" class="btn-gold" type="button">출근하기<\/button>/);
   assert.match(html, /<div class="notice">체험 시안 \| 2027년 2월 정식 출시 예정<\/div>/);
-  assert.match(html, /<span class="chip" aria-hidden="true">박소연 팀장<\/span>.*<span class="chip" aria-hidden="true">강민재 대리<\/span>/);
+  const chipNames = [...html.matchAll(/<span class="chip-name">([^<]+)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(chipNames, ['박소연 팀장', '강민재 대리', '이안 바이어', '유나 바이어']);
+  assert.equal((html.match(/<span class="chip" aria-hidden="true">/g) || []).length, 4);
+  assert.equal((html.match(/<span class="chip-arrow" aria-hidden="true">›<\/span>/g) || []).length, 3);
+  assert.match(html, /<div id="erp-perks" class="erp-perks hidden" role="group" aria-label="필수 조건"><\/div>/);
   assert.match(html, /id="progress-chips"[^>]*role="status"/);
   assert.match(html, /<button id="btn-cc"[^>]*>자막<\/button>/);
   assert.match(html, /<button id="btn-sound"[^>]*>소리<\/button>/);
@@ -827,12 +1283,14 @@ test('index.html: 제목, CSP, 방문 집계 제외, main, 타이틀 카드, HUD
   assert.match(html, /<button id="btn-voice-skip" class="link-skip" type="button">마이크 없이 서류 건네기<\/button>/);
 
   const card = html.slice(html.indexOf('<section id="complete-card"'), html.indexOf('</section>', html.indexOf('<section id="complete-card"')));
-  assert.match(card, /<h2 id="done-title" tabindex="-1">첫 선적 마감 응대를 마쳤습니다<\/h2>/);
+  assert.match(card, /<h2 id="done-title" tabindex="-1">첫 해외영업 실전 근무를 마쳤습니다<\/h2>/);
   assert.match(card, /<button id="btn-replay" class="btn-gold" type="button">다시 체험하기<\/button>/);
   assert.match(card, /<button id="btn-replay-rush" class="btn-ghost" type="button">마감 러시로 도전<\/button>/);
   assert.match(card, /<a id="btn-reserve-path" class="btn-reserve" href="\/reserve\/path\/\?from=path-trade-vr&amp;lang=ko">2027년 2월 출시 사전예약<\/a>/);
-  assert.match(card, /<div class="notice">해외영업과 무역 파일럿 시안 \| 2027년 2월 정식 출시 예정<\/div>/);
-  assert.equal(pilot.complete.notice, '해외영업과 무역 파일럿 시안 | 2027년 2월 정식 출시 예정');
+  assert.match(card, /<a id="btn-switch-hotel" class="job-switch-link" href="\/path\/workday\/">호텔 프런트 실사 VR 체험하기<\/a>/);
+  assert.ok(card.indexOf('btn-switch-hotel') > card.indexOf('btn-reserve-path'), '호텔 링크는 사전예약 아래 보조 링크');
+  assert.match(card, /<div class="notice">체험 시안 \| 2027년 2월 정식 출시 예정<\/div>/);
+  assert.equal(pilot.complete.notice, '체험 시안 | 2027년 2월 정식 출시 예정');
 
   // Every id the app looks up exists in the page.
   const app = read('src/app.mjs');
@@ -861,7 +1319,7 @@ test('효과음: 전화벨, 긴장 맥박, 배지 차임, 승인 도장, 전화�
   assert.match(app, /else if \(res\.sound === 'stamp'\) sfx\.playStamp\(\);/);
 });
 
-test('접근성 대비: 화살표, 상단 단추, 진행 칩, 잠긴 주문, 배지 칩, 사전예약 링크가 4.5:1을 넘고 팔레트가 맞다', () => {
+test('접근성 대비: 화살표, 상단 단추, 진행 칩, 잠긴 주문, 배지 칩, 사전예약 링크, 직무 탭, 조건 칩이 4.5:1을 넘고 팔레트가 맞다', () => {
   const css = read('style.css');
   assert.match(css, /background: #0e1520;/, '딥 슬레이트 네이비 바탕');
   assert.match(css, /--gold: #e2c078;/, '웜 브라스 골드');
@@ -899,7 +1357,11 @@ test('접근성 대비: 화살표, 상단 단추, 진행 칩, 잠긴 주문, 배
     ['.badge-chip', 'color'],
     ['.btn-reserve', 'color'],
     ['.erp-hint', 'color'],
-    ['.mode-opt', 'color']
+    ['.mode-opt', 'color'],
+    ['.job-tab', 'color'],
+    ['.job-tab.is-active', 'color'],
+    ['.job-switch-link', 'color'],
+    ['.perk-chip', 'color']
   ]) {
     const blk = cssBlock(css, sel);
     const fg = cssColor(blk, prop).rgb;
@@ -912,6 +1374,9 @@ test('접근성 대비: 화살표, 상단 단추, 진행 칩, 잠긴 주문, 배
     assert.ok(ratio(fg, navy) >= 4.5, `${sel} 네이비 대비`);
   }
   assert.ok(ratio(hexRgb('#0e1520'), hexRgb('#e2c078')) >= 4.5, '브라스 단추 위 네이비 글자');
+  const pressed = cssBlock(css, ".perk-chip[aria-pressed='true']");
+  const pressedBg = cssColor(pressed, 'background');
+  assert.ok(ratio(cssColor(pressed).rgb, over(pressedBg.rgb, pressedBg.a, panel)) >= 4.5, '켜진 조건 칩 글자');
   assert.ok(ratio(hexRgb('#f6f2e9'), navy) >= 7, '네이비 위 아이보리 본문');
 });
 
@@ -943,6 +1408,13 @@ test('반응형과 겹침 방지: 자막은 도크 위로, 좁은 화면 규칙,
   assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.doc-card \{ width: calc\(100vw - 32px\);/);
   assert.match(css, /\.done-actions \.btn-reserve\s*\{[^}]*flex: 1 1 100%/);
   assert.match(css, /\.title-bar \{[^}]*width: min\(760px, calc\(100vw - 32px\)\);/);
+  const narrow = css.slice(css.lastIndexOf('@media (max-width: 720px)'));
+  assert.match(narrow, /\.progress-chips \{ left: 10px; max-width: calc\(100vw - 190px\);/, '좁은 화면에서 진행 칩이 상단 단추와 겹치지 않는다');
+  assert.match(narrow, /\.progress-chips \.chip \.chip-name \{ display: none; \}/);
+  assert.match(narrow, /\.progress-chips \.chip\.is-now \.chip-name \{ display: inline;/, '지금 사람 이름만 남고 나머지는 점');
+  assert.match(narrow, /\.progress-chips \.chip-dot \{ display: inline-block;/);
+  assert.match(css, /\.progress-chips \.chip-dot \{ display: none; \}/, '넓은 화면은 이름 칩');
+  assert.match(css, /\.job-switch \{[^}]*flex-wrap: wrap;/);
   assert.match(css, /html, body \{[^}]*overflow: hidden;/);
   const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
   assert.match(reduced, /\.orb-ring \{ animation: none; \}/);
@@ -960,11 +1432,75 @@ test('음성 모듈: 로컬은 /speech/interview/, 홈페이지 공개 경로는
   assert.match(app, /if \(ui\.voiceListening \|\| ui\.voiceBusy \|\| ui\.activeVoiceToken\)[\s\S]*void voice\.cancel\(\)/, '건너뛰면 녹음을 안전하게 끊는다');
 });
 
-test('README: 실행 명령, 두 인물, 영상 6편, 배지, 시험 명령', () => {
+test('README: 실행 명령, 네 인물, 영상 16편, 배지, 시험 명령', () => {
   const readme = read('README.md');
   assert.match(readme, /node experiences\/path-trade-vr\/server\.mjs/);
   assert.match(readme, /node --test experiences\/path-trade-vr\/tests\/trade_pilot\.test\.mjs/);
-  for (const word of ['박소연 팀장', '강민재 대리', '선적 마감 러시', '첫 선적 마감 응대를 마쳤습니다', '4298', 'EX-1202', 'EX-1204']) assert.ok(readme.includes(word), word);
+  for (const word of ['박소연 팀장', '강민재 대리', '이안 바이어', '유나 바이어', '선적 마감 러시', '첫 해외영업 실전 근무를 마쳤습니다', '4298', 'EX-1202', 'EX-1204', 'EX-1302', 'EX-1402']) assert.ok(readme.includes(word), word);
+  for (const rel of Object.values(pilot.posters)) assert.ok(readme.includes(path.basename(rel)), rel);
   for (const key of CLIP_KEYS) assert.ok(readme.includes(`assets/cinema/${key}.mp4`), key);
   for (const label of Object.values(pilot.badges)) assert.ok(readme.includes(label), label);
+});
+
+test('교차 검수 회귀(A1·A2): 이안 승인 건 외 다른 주문 번호 차단, 경고·재촉 중 기다림 시계 정지', () => {
+  // A1: 이안 바이어에서 EX-1302 승인 뒤 EX-1301을 말하면 wrong-order로 되묻는다.
+  const st1 = walkTo('c2_voice');
+  const wrong = st1.submitVoice('EX-1301 해상 보충으로 진행하겠습니다');
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.match.reason, 'wrong-order');
+  assert.equal(st1.snapshot().phase, 'c2_voice');
+  const ok = st1.submitVoice('EX-1302 항공 특송으로 보충해 드리겠습니다');
+  assert.equal(ok.ok, true);
+  assert.equal(st1.snapshot().phase, 'c2_happy');
+
+  // A2: 러시(13초)에서 7초에 EX-1202 경고를 듣는 7초 동안 기다림이 흐르지 않아, 끝난 뒤 바로 재촉이 터지지 않는다.
+  const st2 = walkTo('c1_erp', { mode: 'rush' });
+  st2.tick(7);
+  assert.ok(st2.patience().ratio > 0.5 && st2.patience().ratio < 0.6);
+  const w = st2.selectOrder('EX-1202');
+  assert.equal(w.warn, true);
+  st2.tick(7);
+  assert.equal(st2.patience().waiting, false, '경고 영상이 나오는 동안에는 기다림이 멈춘다');
+  assert.equal(st2.patience().ratio, 0);
+  st2.clipEnded('t03w_minjae_warn');
+  assert.equal(st2.patience().waiting, true);
+  assert.ok(st2.patience().ratio < 0.6, '경고 7초가 빠져 고칠 여유가 그대로 남는다');
+
+  // GA4: 이안 사과 단계에서 재촉 영상이 재생되는 동안에는 말하기 도크가 닫히고, 끝나면 다시 열린다.
+  const st3 = walkTo('c2_apology');
+  assert.equal(st3.snapshot().voiceOn, true);
+  st3.tick(25);
+  assert.equal(st3.triggerImpatience().ok, true);
+  assert.equal(st3.snapshot().voiceOn, false, '재촉 영상 중에는 녹음 버튼이 닫힌다');
+  st3.clipEnded('c2_impatient');
+  assert.equal(st3.snapshot().voiceOn, true, '재촉 영상이 끝나면 말하기 도크가 다시 열린다');
+
+  // GA8: 이안 사과만 음성으로 하고 세 건 승인 브리핑은 모두 건너뛰면 직접 브리핑 배지를 주지 않는다.
+  const st4 = walkTo('c1_voice');
+  st4.skipVoice();
+  st4.clipEnded('t04_minjae_happy');
+  st4.clipEnded('c2_in');
+  st4.submitVoice(IAN_SORRY);
+  st4.triggerProp('erp');
+  st4.selectOrder('EX-1302');
+  st4.triggerProp('stamp');
+  st4.skipVoice();
+  st4.clipEnded('c2_happy');
+  st4.clipEnded('c3_in');
+  st4.triggerProp('docs');
+  st4.confirmDocs();
+  st4.triggerProp('erp');
+  st4.togglePerk('fta');
+  st4.togglePerk('packaging');
+  st4.selectOrder('EX-1402');
+  st4.triggerProp('stamp');
+  st4.skipVoice();
+  st4.clipEnded('c3_happy');
+  st4.clipEnded('t05_debrief');
+  assert.equal(st4.snapshot().badges.includes('voiceBrief'), false, '승인 브리핑을 모두 건너뛰면 직접 브리핑 배지가 붙지 않는다');
+  assert.equal(st4.buildDebrief().cases.every((c) => c.method === 'hand'), true);
+
+  // GA3: 서류나 ERP 카드가 열리면 panel-open으로 자막이 카드 위쪽으로 올라가 겹치지 않는다.
+  const css = read('style.css');
+  assert.match(css, /body\.panel-open \.caption \{ top: calc\(62px \+ var\(--safe-t\)\); bottom: auto; \}/);
 });

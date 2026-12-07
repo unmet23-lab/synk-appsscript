@@ -250,3 +250,28 @@ test('교차 검수 회귀: aria-invalid 정리, 공유 상태 언어 전환, �
   assert.match(html, /data-href-en="\/en\/study-abroad\/"/);
   assert.match(html, /data-href-en="\/en\/job\/"/);
 });
+
+test('두 직무 미리 보기: 호텔 프런트와 해외영업과 무역 실사 VR 링크가 나란히 있고, 안내 글이 두 체험을 함께 알린다', () => {
+  assert.equal(ko.previewTradeCta, '해외영업과 무역 실사 VR');
+  assert.equal(en.previewTradeCta, 'Try live trade office VR');
+  for (const word of ['호텔 프런트', '무역 사무실']) assert.ok(ko.previewLead.includes(word), `ko.previewLead에 ${word}`);
+  for (const word of ['hotel front desk', 'trade office']) assert.ok(en.previewLead.includes(word), `en.previewLead에 ${word}`);
+  const actions = html.slice(html.indexOf('<div class="pr-preview-actions">'), html.indexOf('</div>', html.indexOf('<div class="pr-preview-actions">')));
+  const links = [...actions.matchAll(/<a class="([^"]+)" href="([^"]+)" data-t="([^"]+)">([^<]+)<\/a>/g)].map((m) => ({ cls: m[1], href: m[2], key: m[3], text: m[4] }));
+  assert.deepEqual(links.map((l) => [l.href, l.key]), [
+    ['/path/workday/', 'previewCta'],
+    ['/path/trade/', 'previewTradeCta'],
+    ['/path/app/', 'previewAppLink']
+  ]);
+  assert.equal(links[1].cls, 'pr-cta pr-cta-alt');
+  assert.equal(links[1].text, ko.previewTradeCta);
+  for (const l of links) for (const bad of BANNED) assert.equal(l.text.includes(bad), false, `${l.key}에 「${bad}」`);
+  // 데스크톱은 두 단추가 나란히, 390px 휴대폰은 한 줄씩. 앱 링크는 언제나 단추 아래 한 줄.
+  assert.match(css, /\.pr-preview-actions \{ display: flex; flex-wrap: wrap;/);
+  assert.match(css, /\.pr-preview-actions \.pr-cta \{ flex: 0 1 auto; max-width: 100%; white-space: normal;/);
+  assert.match(css, /\.pr-preview-actions \.pr-applink \{ flex: 1 1 100%;/);
+  const narrow = css.slice(css.indexOf('@media (max-width: 720px)'));
+  assert.match(narrow, /\.pr-preview-actions \.pr-cta \{ flex: 1 1 100%; \}/);
+  // 보조 단추: 아이보리 바탕 위 먹색 글자와 테두리.
+  assert.match(css, /\.pr-cta-alt \{ border-color: var\(--sumi\); background: transparent; color: var\(--sumi\); \}/);
+});
