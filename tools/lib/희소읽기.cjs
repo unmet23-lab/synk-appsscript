@@ -260,11 +260,13 @@ function 희소판정({ root, 읽음 = {}, 인자 = {}, 직접읽음 = null, 커
     }
     try {
       const 도나 = 흐름.시험(root, String(yaml), 파일읽기);
-      const 못본 = 모름.filter(도나);
+      // 올릴 커밋에서 지워진 시험 파일은 CI가 돌지 않는다 — 못봄 · 오래됨(재실행)에 넣지 않는다(12-07 4차 GA1)
+      const 존재 = (t) => !커밋파일 || 커밋파일.has(t);
+      const 못본 = 모름.filter((t) => 도나(t) && 존재(t));
       if (못본.length) 못봄.push(`${흐름.이름}: 일꾼 서버가 읽기 기록을 보내지 않아 시험 ${못본.length}개(${못본.slice(0, 2).join(', ')}${못본.length > 2 ? ' …' : ''})의 읽기를 못 봤다`);
-      const 로컬못본 = 로컬모름.filter(도나);
+      const 로컬못본 = 로컬모름.filter((t) => 도나(t) && 존재(t));
       if (로컬못본.length) 못봄.push(`${흐름.이름}: 이 PC에서 읽기 기록을 얻지 못해 시험 ${로컬못본.length}개(${로컬못본.slice(0, 2).join(', ')}${로컬못본.length > 2 ? ' …' : ''})의 읽기를 못 봤다`);
-      const 낡은 = 오래됨.filter(도나);
+      const 낡은 = 오래됨.filter((t) => 도나(t) && 존재(t));
       if (낡은.length) {
         for (const t of 낡은) 도는오래됨.add(t);
         못봄.push(`${흐름.이름}: 다시 쌓은 커밋에서 시험·의존 파일이 바뀌어 시험 ${낡은.length}개(${낡은.slice(0, 2).join(', ')}${낡은.length > 2 ? ' …' : ''})의 읽기를 못 봤다`);

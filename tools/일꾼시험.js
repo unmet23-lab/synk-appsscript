@@ -349,7 +349,6 @@ function PC커밋시험(root, 머리, 시험) {
 // 임시 사본에서 그 커밋 그대로 다시 돈다. 사본은 os.tmpdir() 아래에 둔다 — 작업본(.tmp)에 두면 .gitignore가 없는 저장소의 git status를 더럽힌다.
 // 같은 올리기 안의 재시도는 사본 하나를 다시 쓰고(커밋만 갈아 꺼낸다), 올리기가 끝나면 닫기로 치운다.
 
-const 격리설치후보 = ['.', 'desktop', 'experiences/synk-account', 'experiences/solo-backup', 'experiences/solo-backup-rust/engine', 'packages/atlas', '영상', 'tools/공모최종조립'];
 const 격리흐름 = ['syntax-check', 'wide-tests', 'conditional-qa'];
 
 /** 사본에서 git을 부를 환경 — 훅에서 불러도 원래 작업본 · 색인을 가리키지 않게 저장소 지정 GIT_* 를 뺀다. */
@@ -394,6 +393,73 @@ function 커밋글(폴더, 커밋, rel, env) {
   return String(b.stdout);
 }
 
+/** 워크플로 글에서 npm ci를 하는 폴더 — 주석 줄은 빼고 「(cd <경로> && … npm ci …)」 · 「npm ci … --prefix <경로>」의 <경로>.
+ *  묶음(Set)을 주면(wide-tests) 「if [ "$BUNDLE" = "…" ]」 조건(한 줄 · 여러 줄 if … fi 블록)이 그 묶음에 맞을 때만 낸다. $BUNDLE 조건이 없는 줄은 늘 낸다. */
+function 워크플로설치폴더(yaml, 묶음 = null) {
+  const 나옴 = [];
+  const 조건묶음 = (줄) => { const 이름 = [...줄.matchAll(/"\$BUNDLE"\s*=\s*"([^"]+)"/g)].map((m) => m[1]); return 이름.length ? 이름 : null; };
+  const 맞나 = (이름) => !묶음 || !이름 || 이름.some((x) => 묶음.has(x));
+  const 쌓임 = [];  // 여러 줄 if 블록의 $BUNDLE 조건(없으면 null)
+  for (const 원줄 of String(yaml).replace(/\r\n/g, '\n').split('\n')) {
+    const 줄 = 원줄.trim();
+    if (!줄 || 줄.startsWith('#')) continue;
+    if (/^fi\b/.test(줄)) { 쌓임.pop(); continue; }
+    if (/^if\b.*\bthen\s*$/.test(줄)) { 쌓임.push(조건묶음(줄)); continue; }
+    if (!/\bnpm\s+ci\b/.test(줄)) continue;
+    if (!쌓임.every(맞나)) continue;
+    if (/^if\b/.test(줄) && !맞나(조건묶음(줄))) continue;
+    for (const m of 줄.matchAll(/\(\s*cd\s+("?)([^\s"&;)]+)\1\s*&&[^)]*\bnpm\s+ci\b/g)) 나옴.push(m[2]);
+    for (const m of 줄.matchAll(/\bnpm\s+ci\b[^#;&|)]*?--prefix(?:\s+|=)("?)([^\s"]+)\1/g)) 나옴.push(m[2]);
+  }
+  return 나옴.map((p) => p.replace(/^\.\//, '').replace(/\/+$/, '') || '.');
+}
+
+/** 격리 사본에서 npm ci할 폴더 → ['.', …정렬]. 고른 시험을 도는 CI 워크플로(커밋의 것)의 npm ci 규칙을 그대로 쓰고(wide-tests는 묶음 조건까지),
+ *  시험과 그 시험이 정적으로 불러오는 파일의 위 폴더 가운데 package.json · package-lock.json이 함께 있는 곳을 더한다(워크플로가 없는
+ *  저장소 · 새 꾸러미 대비, 12-07 4차 GA2). 폴더는 커밋이 꺼내진 사본(또는 작업본)이어야 한다 — 실제 package.json이 있는 곳만 남긴다. */
+function 격리설치폴더(폴더, 커밋, 시험, env = 격리환경()) {
+  const 고른 = 시험.map((t) => String(t).replace(/\\/g, '/'));
+  const 설치 = new Set(['.']);
+  const 희소 = require('./lib/희소읽기.cjs');
+  const 파일읽기 = (rel) => { const 글 = 커밋글(폴더, 커밋, rel, env); if (글 === null) throw Object.assign(Error(`${rel} 없음`), { code: 'ENOENT' }); return 글; };
+  for (const 이름 of 격리흐름) {
+    let yaml;
+    try { yaml = 파일읽기(`.github/workflows/${이름}.yml`); } catch { continue; }
+    let 도는것;
+    try {
+      const 흐름 = 희소.흐름들.find((x) => x.이름 === 이름);
+      const 도나 = 흐름.시험(폴더, yaml, 파일읽기);
+      도는것 = 고른.filter((t) => 도나(t));
+    } catch { continue; }
+    if (!도는것.length) continue;
+    let 묶음 = null;
+    if (이름 === 'wide-tests') {
+      const { 묶음들 } = require('./ci넓은시험.js');
+      묶음 = new Set(Object.entries(묶음들).filter(([, 맞음]) => 도는것.some((t) => 맞음(t))).map(([k]) => k));
+    }
+    for (const p of 워크플로설치폴더(yaml, 묶음)) 설치.add(p);
+  }
+  // 정적 import를 따라 꾸러미 폴더를 찾는다(예: experiences/racing/… 시험이 packages/atlas/src를 불러오면 packages/atlas)
+  let 찾기 = null;
+  try { 찾기 = require('./관련시험.js').불러오는파일찾기(폴더); } catch { /* 시험 파일만 본다 */ }
+  const 경로들 = new Set();
+  for (const t of 고른) {
+    경로들.add(t);
+    let 이어진 = null;
+    try { 이어진 = 찾기 && 찾기(t); } catch { /* 모르면 시험 파일만 */ }
+    for (const p of 이어진 || []) 경로들.add(String(p).replace(/\\/g, '/'));
+  }
+  for (const p of 경로들) {
+    if (/(^|\/)node_modules\//.test(p)) continue;
+    for (let d = path.posix.dirname(p); d && d !== '.' && d !== '/'; d = path.posix.dirname(d)) {
+      if (fs.existsSync(path.join(폴더, d, 'package.json')) && fs.existsSync(path.join(폴더, d, 'package-lock.json'))) 설치.add(d);
+    }
+  }
+  if (고른.some((t) => path.posix.basename(t) === 'hermes-synk-validation-data.test.cjs')) 설치.add('영상');
+  const 남김 = [...설치].filter((p) => p !== '.' && !p.split('/').includes('..') && fs.existsSync(path.join(폴더, p, 'package.json'))).sort();
+  return ['.', ...new Set(남김)];
+}
+
 /** 희소 규칙 — 커밋에 tools/lib/일꾼자리희소.txt가 없으면 null(전부 꺼냄). 있으면 그 줄들 뒤에, 고른 시험을 도는 CI 워크플로(못 가르면 셋 다)의
  *  sparse-checkout에서 다시 넣는 줄(/로 시작)을 붙인다 — CI가 받는 파일은 사본에도 있어 가짜 ENOENT가 없고, CI가 뺀 파일은 읽기 기록과
  *  바깥 희소판정이 잡는다. */
@@ -416,6 +482,8 @@ function 격리희소규칙(폴더, 커밋, 시험, env) {
     if (!도는가) continue;
     for (const 단계 of 희소단계들(yaml)) for (const 줄 of 단계.규칙) if (줄.startsWith('/')) 더할.push(줄);
   }
+  // 격리설치폴더가 npm ci할 꾸러미의 package.json · package-lock.json은 바탕 규칙이 무엇이든 꺼낸다(12-07 4차 GA2)
+  더할.push('/**/package.json', '/**/package-lock.json');
   return [...바탕.replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim()), ...new Set(더할)].join('\n') + '\n';
 }
 
@@ -437,10 +505,8 @@ function 격리사본맞추기(사본, root, 커밋, 시험) {
   git실행(['checkout', '--detach', '--force', '-q', 커밋]);
   git실행(['clean', '-q', '-fdx', '-e', 'node_modules']);
 
-  // 의존성 — 루트와 고른 시험이 속한 꾸러미만, 잠금 파일이 바뀌었을 때만 npm ci(사본을 다시 쓰는 재시도는 건너뛴다)
-  const 고른 = 시험.map((t) => String(t).replace(/\\/g, '/'));
-  const 설치 = 격리설치후보.filter((p) => p === '.' || 고른.some((t) => t.startsWith(`${p}/`))
-    || (p === '영상' && 고른.some((t) => path.posix.basename(t) === 'hermes-synk-validation-data.test.cjs')));
+  // 의존성 — 고른 시험을 도는 CI 워크플로의 npm ci 규칙 + 정적 import가 닿는 꾸러미(격리설치폴더), 잠금 파일이 바뀌었을 때만 npm ci(사본을 다시 쓰는 재시도는 건너뛴다)
+  const 설치 = 격리설치폴더(폴더, 커밋, 시험, env);
   let 꾸러미있음 = false;
   for (const 상대 of 설치) {
     const cwd = path.join(폴더, 상대);
@@ -522,4 +588,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 
-module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙 };
+module.exports = { 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더 };

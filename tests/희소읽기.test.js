@@ -937,3 +937,99 @@ test('운영 사본 길(격리재실행: false) — CI가 도는 낡은 시험�
   assert.match(fs.readFileSync(path.join(ROOT, 'tools', '바로올리기.js'), 'utf8'), /관련시험돌리기: 옵션\.관련시험돌리기 \|\| 운영사본\.운영시험, 격리재실행: 옵션\.격리재실행 \?\? false/);
   assert.match(fs.readFileSync(path.join(ROOT, 'tools', '운영사본.js'), 'utf8'), /관련시험돌리기: 운영시험, 격리재실행: false/);
 });
+
+// ── 12-07 4차 재검수(아스트라 GA1 · GA2 · GA3) ──────────────────────────────────────────────
+
+test('4차 GA1 올리기(워크트리 · 일꾼 없음) — 원격이 지운 시험은 재실행하지 않아 올리고, 오래됨에는 남아 원격이 되살리면 다시 돌려 막는다', async (t) => {
+  const 시험 = 'tests/값.test.js';
+  const 경우들 = [
+    { 이름: '(a) 원격이 시험을 지움 → 격리 재실행 없이 올림', 끼움: (판) => ({ 1: { [시험]: null, '.github/workflows/syntax-check.yml': 흐름3(false) } }), 결과: '올림' },
+    { 이름: '(b) 지웠다가 되살리고 WASM 예외를 뺌 → 다시 돌려 막음', 끼움: (판) => ({ 1: { [시험]: null }, 2: { [시험]: 값읽는시험(" require('../tools/남.js');"), '.github/workflows/syntax-check.yml': 흐름3(false) } }), 결과: '멈춤' },
+  ];
+  for (const 경우 of 경우들) {
+    await t.test(경우.이름, async (st) => {
+      const 판 = 올리기판(st, { '.github/workflows/syntax-check.yml': 흐름3(true), [시험]: 값읽는시험(" require('../tools/남.js');"),
+        'tools/남.js': 'module.exports = 1;\n', 'src/data-worker.wasm': 'w' });
+      격리지켜보기(st);
+      판.쓰기(판.워, 'tools/남.js', 'module.exports = 2;\n');
+      const 원래 = 관련.희소다시판정;
+      const 기록들 = [];
+      관련.희소다시판정 = (자료, 덧) => { const out = 원래(자료, 덧); 기록들.push(out[관련.희소기록표]); return out; };
+      st.after(() => { 관련.희소다시판정 = 원래; });
+      const 끼움 = 경우.끼움(판);
+      let 끼어든 = null;
+      const r = await 올리기3(판, 판.워, { 시험고리: { push직전: (차례) => { if (끼움[차례]) 끼어든 = 판.남push(끼움[차례]); } } });
+      assert.equal(r.결과, 경우.결과, JSON.stringify(r));
+      assert.deepEqual([기록들[0].오래됨, 기록들[0].재실행대상], [[시험], []], '지운 시험은 재실행대상이 아니고 오래됨에는 남는다(영속)');
+      assert.doesNotMatch(JSON.stringify(r.관련시험?.결과 || {}), /종료 코드 1|Could not find/, '지운 경로를 node --test에 넘기지 않는다');
+      if (경우.결과 === '올림') {
+        assert.equal(r.다시한수, 1);
+        assert.equal(r.관련시험.결과.격리재실행, undefined, '격리 사본을 띄우지 않았다');
+        assert.notEqual(판.원격머리(), 끼어든, '올라갔다');
+      } else {
+        assert.equal(r.다시한수, 2);
+        assert.deepEqual([기록들[1].오래됨, 기록들[1].재실행대상], [[시험], [시험]], '되살아나자 재실행 대상이다');
+        assert.equal(r.관련시험.결과.면제없음, true);
+        assert.match(r.이유, /tests\/값\.test\.js가 syntax-check CI의 희소 체크아웃이 받지 않는 파일을 읽는다\(src\/data-worker\.wasm\)/);
+        assert.equal(판.원격머리(), 끼어든, '아무것도 올라가지 않았다');
+      }
+    });
+  }
+  // 단위: 희소판정은 커밋파일에 없는 시험을 못봄 · 오래됨에 넣지 않는다
+  const 흐름글읽기 = () => 체크아웃(['/*'], { 덧: 문법덧 });
+  const 판 = 희소.희소판정({ root: ROOT, 커밋파일: new Set(['tests/있음.test.js']), 모름: ['tests/지움.test.js'], 로컬모름: ['tests/지움.test.js'],
+    오래됨: ['tests/지움.test.js', 'tests/있음.test.js'], 흐름글읽기, 파일읽기: 흐름글읽기 });
+  assert.deepEqual(판.오래됨, ['tests/있음.test.js']);
+  assert.equal(판.못봄.filter((x) => x.includes('지움')).length, 0, JSON.stringify(판.못봄));
+});
+
+test('4차 GA2 격리설치폴더 — 고른 시험을 도는 CI 워크플로의 npm ci 규칙(wide-tests 묶음 조건까지)과 정적 import가 닿는 꾸러미를 설치한다', (t) => {
+  const 머리 = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
+  const 폴더들 = (시험) => 일꾼.격리설치폴더(ROOT, 머리, 시험);
+  const 포함 = (시험, 기대) => {
+    const 실제 = 폴더들(시험);
+    assert.equal(실제[0], '.', JSON.stringify(실제));
+    for (const p of 기대) assert.ok(실제.includes(p), `${시험} → ${p} (${JSON.stringify(실제)})`);
+  };
+  포함(['experiences/racing/atlas-next.test.mjs'], ['packages/atlas']);
+  포함(['tools/synk-id/prepare-world-play-public.test.cjs'], ['experiences/synk-account', 'tools/공모최종조립']);
+  포함(['desktop/tests/orb-face.test.mjs'], ['desktop']);
+  포함(['tests/희소읽기.test.js'], ['experiences/synk-account', 'packages/atlas']);
+  // wide-tests의 여러 줄 「if [ "$BUNDLE" = "루트" ]; then … (cd 영상 && npm ci) … fi」는 루트 묶음에서만
+  assert.ok(!폴더들(['desktop/tests/orb-face.test.mjs']).includes('영상'));
+  // 워크플로가 없는 저장소 — 정적 import가 닿는 꾸러미(package.json + package-lock.json)를 잡는다
+  const root = 저장소(t, {
+    'experiences/a/t.test.mjs': "import b from '../../packages/b/index.js';\nimport test from 'node:test';\ntest('b', () => b);\n",
+    'packages/b/index.js': 'export default 1;\n', 'packages/b/package.json': '{"name":"b","type":"module"}\n', 'packages/b/package-lock.json': '{"lockfileVersion":3}\n',
+    'packages/c/index.js': 'export default 2;\n', 'packages/c/package.json': '{"name":"c"}\n', 'packages/c/package-lock.json': '{"lockfileVersion":3}\n',
+  });
+  assert.deepEqual(일꾼.격리설치폴더(root, 'HEAD', ['experiences/a/t.test.mjs']), ['.', 'packages/b'], '불러오지 않는 packages/c는 넣지 않는다 · 루트 package.json이 없어도 . 은 맨 앞');
+  // 격리희소규칙은 바탕 규칙이 무엇이든 꾸러미의 package.json · package-lock.json을 꺼낸다
+  fs.mkdirSync(path.join(root, 'tools', 'lib'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'tools', 'lib', '일꾼자리희소.txt'), '/*\n!/packages/\n');
+  const 머리2 = 커밋하기(root, '희소 규칙');
+  const 규칙 = 일꾼.격리희소규칙(root, 머리2, ['experiences/a/t.test.mjs'], process.env);
+  assert.match(규칙, /^\/\*\*\/package\.json$/m);
+  assert.match(규칙, /^\/\*\*\/package-lock\.json$/m);
+});
+
+test('4차 GA3 돌리기(일꾼) — 최종 결과에 쓴 파일별 셈을 재료에 남겨, 재실행 원본합치기가 시험 수를 이중으로 세지 않는다', (t) => {
+  const root = 저장소(t, {
+    '.github/workflows/syntax-check.yml': 체크아웃(['/*'], { 덧: 문법덧 }),
+    'tests/서버.test.js': "require('node:test')('서버', () => {});\n",
+  });
+  const 시험 = ['tests/서버.test.js'];
+  // (1) 일꾼이 통과(이 PC가 볼 파일 없음) — 서버 셈이 그대로 재료에 남는다
+  const 첫 = 관련.돌리기({ root, 시험, 자리: false, 일꾼: { 실행: () => 일꾼답({ 읽음: { [시험[0]]: [] }, 인자: {}, 본: 시험 }) } });
+  assert.equal(첫.통과함, true, JSON.stringify(첫));
+  assert.deepEqual([첫.시험, 첫.통과], [1, 1]);
+  const 자료 = 첫[관련.희소기록표];
+  assert.deepEqual(자료.파일셈, { [시험[0]]: { 시험: 1, 통과: 1 } });
+  const 재 = { 통과함: true, 시험: 1, 통과: 1, 실패수: 0, 실패: [], 끝난시험: 시험 };
+  const 합 = core.원본합치기(첫, 재, 시험, 자료.파일셈);
+  assert.deepEqual([합.시험, 합.통과], [1, 1], '같은 시험이 다시 돌아도 1건이다(2가 아니다)');
+  // (2) 일꾼을 못 씀(되돌림) — 이 PC 전체 실행의 셈이 남는다
+  const 못씀 = 관련.돌리기({ root, 시험, 자리: false, 일꾼: { 실행: () => { throw Error('꺼짐'); } } });
+  assert.equal(못씀.통과함, true, JSON.stringify(못씀));
+  assert.deepEqual(못씀[관련.희소기록표].파일셈, { [시험[0]]: { 시험: 1, 통과: 1 } });
+});
