@@ -202,34 +202,54 @@ export function applySalesUploadToDraft(draft,upload,film){
   if(!parsed?.ok)return null;
   const places=Array.isArray(film?.places)?film.places:[];
   const channels=Array.isArray(parsed.channels)?parsed.channels:[];
-  const usedIdx=new Set();
-  const pickChannel=(med,name)=>{
+  // GA1/GA10: 지난 회차 표(draft.names)는 저장 당시 자리 순서를 유지하므로 인덱스(places[i])가 아닌
+  // 이름 기준으로 현재 영상의 places와 매체를 먼저 1:1 대조하고, 중복·미대응 시 오배정을 차단한다.
+  const placeMap=new Map();
+  for(const p of places){
+    const key=String(p?.name||'').trim();
+    if(!key)continue;
+    if(placeMap.has(key))return null;
+    placeMap.set(key,p);
+  }
+  const seenDraftNames=new Set();
+  const rowSpecs=[];
+  for(const name of draft.names){
     const cleanName=String(name||'').trim();
+    if(cleanName){
+      if(seenDraftNames.has(cleanName))return null;
+      seenDraftNames.add(cleanName);
+    }
+    const matchedPlace=cleanName&&placeMap.has(cleanName)?placeMap.get(cleanName):null;
+    const med=matchedPlace?String(matchedPlace.medium||'').trim().toLowerCase():'';
+    const unmappedPlace=places.length>0&&!matchedPlace;
+    rowSpecs.push({cleanName,med,unmappedPlace});
+  }
+  const usedIdx=new Set();
+  const pickChannel=({med,cleanName,unmappedPlace})=>{
     if(cleanName&&med){
-      const exact=channels.findIndex((c,idx)=>!usedIdx.has(idx)&&String(c.name||'').trim()===cleanName&&String(c.medium||'').toLowerCase()===med);
+      const exact=channels.findIndex((c,idx)=>!usedIdx.has(idx)&&String(c.name||'').trim()===cleanName&&String(c.medium||'').trim().toLowerCase()===med);
       if(exact>=0){usedIdx.add(exact);return channels[exact];}
     }
     if(cleanName){
       const byName=channels.findIndex((c,idx)=>{
         if(usedIdx.has(idx)||String(c.name||'').trim()!==cleanName)return false;
         const cMed=String(c.medium||'').trim().toLowerCase();
-        // GA5: 양쪽 매체(nt_medium)가 모두 지정되어 서로 다르면 자리 이름만 같다고 덮어쓰지 않는다.
+        // GA1/GA5/GA10: 대응 자리를 찾지 못했는데 채널에 매체가 있거나, 양쪽 매체가 서로 다르면 덮어쓰지 않는다.
+        if(unmappedPlace&&cMed)return false;
         if(med&&cMed&&cMed!==med)return false;
         return true;
       });
       if(byName>=0){usedIdx.add(byName);return channels[byName];}
     }
-    if(med){
-      const byMed=channels.findIndex((c,idx)=>!usedIdx.has(idx)&&String(c.medium||'').toLowerCase()===med);
+    if(med&&rowSpecs.filter(r=>r.med===med).length===1){
+      const byMed=channels.findIndex((c,idx)=>!usedIdx.has(idx)&&String(c.medium||'').trim().toLowerCase()===med);
       if(byMed>=0){usedIdx.add(byMed);return channels[byMed];}
     }
     return null;
   };
   let matchedAny=false;
-  const nextRows=draft.names.map((name,i)=>{
-    const place=places[i];
-    const med=String(place?.medium||'').toLowerCase();
-    const hit=pickChannel(med,name);
+  const nextRows=rowSpecs.map(spec=>{
+    const hit=pickChannel(spec);
     if(!hit)return ['0','0','0'];
     matchedAny=true;
     return [String(hit.buyers??0),String(hit.items??0),String(hit.amount??0)];
