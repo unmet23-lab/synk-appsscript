@@ -327,7 +327,7 @@ function 무대(t, { 서버저장소 = true } = {}) {
   /** runner의 환경 — 과금 변수와 runner에만 있는 표시를 일부러 넣어 둔다(claude-worker로 넘어가면 안 된다). */
   판.서버환경 = () => {
     const 도구길 = [빈, ...(윈도우 ? [path.dirname(배시)] : []), path.dirname(process.execPath)];
-    const 서버환경 = { ...process.env, HOME: 러너, ANTHROPIC_API_KEY: 'sk-server', CLAUDECODE: '1', SYNK_TEST_RUNNER_ONLY: '1' };
+    const 서버환경 = { ...process.env, HOME: 러너, ANTHROPIC_API_KEY: 'sk-server', CLAUDECODE: '1', SYNK_TEST_RUNNER_ONLY: '1', SYNK_MIN_FREE_KB: process.env.SYNK_MIN_FREE_KB ?? '0' };
     delete 서버환경.FAKE_PLAN;
     const 길열쇠 = Object.keys(서버환경).find(k => k.toUpperCase() === 'PATH');
     서버환경[길열쇠] = [...도구길, 서버환경[길열쇠]].join(path.delimiter);

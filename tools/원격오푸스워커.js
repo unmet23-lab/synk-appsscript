@@ -67,6 +67,7 @@ const 기본시간한도초 = 7200;
 const 명령최대 = 7900; // Windows ssh는 원격 명령을 약 8KB에서 자른다(tools/일꾼시험.js 12-03 실측)
 const 원격PATH줄 = 'export PATH="$PATH:/usr/local/bin"';
 const 잠금대기초 = 900; // 다른 원격 코딩 작업이 끝나기를 기다리는 시간
+const 슬롯최소여유KB = 50 * 1024 * 1024; // 50 GiB — 이보다 덜 남으면 30분/3시간이 안 지난 이 슬롯의 죽은 작업 폴더도 오래된 것부터 지운다
 const 기준커밋글 = '[synk-remote-base]';
 
 const 알림 = 글 => process.stderr.write(`[원격오푸스워커] ${글}\n`);
@@ -1680,30 +1681,69 @@ function 임대목록(db파일, { host = os.hostname(), 지금 = new Date(), 살
 
 /**
  * 잠금을 쥐자마자 앞 작업이 남긴 것을 치운다. claude-worker의 남은 프로세스를 모두 멈추고(못 멈추면 실패), 남은 로그인 자리를 모두 지운다.
- * 프로세스가 하나도 없으니 산 작업은 없다 — 작업 폴더는 3시간 지난 것만 지운다(--유지나 실패로 남긴 폴더를 그동안 볼 수 있게).
+ * 프로세스가 하나도 없으니 산 작업은 없다 — 실패 자동 보존(.keep-fail)은 30분, 직접 --유지(.keep)나 표시 없는 폴더는 3시간 지난 것만 지운다.
+ * 다만 디스크 여유가 50GiB(SYNK_MIN_FREE_KB) 아래로 내려가면 30분/3시간이 안 지난 이 슬롯의 죽은 작업 폴더도 오래된 것부터 지워 자리를 만든다.
  */
-const 버린작업치우기만들기 = (슬롯 = null) => [
-  '[ ! -L "$AUTH_ROOT" ] || { echo "auth root is a link" >&2; exit 94; }',
-  'synk_stop </dev/null || { echo "stale worker processes still running" >&2; exit 93; }',
-  'for a in "$AUTH_ROOT"/* "$AUTH_ROOT"/.[!.]*; do',
-  '  [ -e "$a" ] || [ -L "$a" ] || continue',
-  '  sudo -n rm -rf -- "$a" </dev/null',
-  'done',
-  '[ ! -L "$JOBS_ROOT" ] && mkdir -p "$JOBS_ROOT" && [ -O "$JOBS_ROOT" ] && chmod 711 "$JOBS_ROOT" || { echo "jobs root not mine" >&2; exit 94; }',
-  // 남긴 작업은 남긴 때(runner 전용 $LOCK_DIR/.keep.<작업ID>의 mtime)부터, 표시가 없으면 폴더의 mtime부터 3시간을 센다.
-  'for d in "$JOBS_ROOT"/*; do',
-  '  [ -d "$d" ] && [ ! -L "$d" ] || continue',
-  '  k="$LOCK_DIR/.keep.${d##*/}"; [ -f "$k" ] && [ ! -L "$k" ] || k="$d"',
-  '  if [ -n "$(find "$k" -maxdepth 0 -mmin +180 2>/dev/null || true)" ]; then',
-  '    sudo -n rm -rf -- "$d" </dev/null; rm -f "$LOCK_DIR/.keep.${d##*/}"; ' + 미러잠금아래('git -C "$MIRROR" update-ref -d "refs/synk-claude/${d##*/}"') + ' 2>/dev/null || true',
-  '  fi',
-  'done',
-  // 8슬롯이면 미러의 이 슬롯 작업 참조(refs/synk-claude/slot-N/<작업ID>) 가운데 작업 폴더가 이미 없는 것을 모두 지운다(GA5 · CA1) —
-  // 정리명령이 미러 잠금을 5초 안에 못 잡아 남긴 참조도 여기서 치운다. 슬롯은 이 작업만 쥐므로 산 작업의 참조는 없다(이 작업의 참조는 아직 만들기 전이다).
-  ...(슬롯 == null ? [] : [미러잠금아래(`git -C "$MIRROR" for-each-ref --format="%(refname)" "refs/synk-claude/slot-${슬롯번호확인(슬롯)}/" | while IFS= read -r r; do [ -d "$JOBS_ROOT/\${r##*/}" ] || git -C "$MIRROR" update-ref -d "$r"; done`) + ' 2>/dev/null || true']),
-  // 끊겨 정리하지 못한 작업의 기준 인덱스와 폴더 없이 남은 보존 표시도 3시간이 지나면 지운다(runner 전용 자리).
-  'find "$LOCK_DIR" -maxdepth 1 \\( -name ".base-index.*" -o -name ".keep.*" \\) -type f -mmin +180 -delete 2>/dev/null || true',
-].join('\n');
+const 버린작업치우기만들기 = (슬롯 = null) => {
+  const 참조삭제 = 슬롯 == null
+    ? 미러잠금아래('git -C "$MIRROR" update-ref -d "refs/synk-claude/${d##*/}"') + ' 2>/dev/null || true'
+    : 미러잠금아래(`git -C "$MIRROR" update-ref -d "refs/synk-claude/slot-${슬롯번호확인(슬롯)}/\${d##*/}"`) + ' 2>/dev/null || true';
+  return [
+    '[ ! -L "$AUTH_ROOT" ] || { echo "auth root is a link" >&2; exit 94; }',
+    'synk_stop </dev/null || { echo "stale worker processes still running" >&2; exit 93; }',
+    'for a in "$AUTH_ROOT"/* "$AUTH_ROOT"/.[!.]*; do',
+    '  [ -e "$a" ] || [ -L "$a" ] || continue',
+    '  sudo -n rm -rf -- "$a" </dev/null',
+    'done',
+    '[ ! -L "$JOBS_ROOT" ] && mkdir -p "$JOBS_ROOT" && [ -O "$JOBS_ROOT" ] && chmod 711 "$JOBS_ROOT" || { echo "jobs root not mine" >&2; exit 94; }',
+    // 남긴 작업은 남긴 때(runner 전용 $LOCK_DIR/.keep-fail.<ID>는 30분, .keep.<ID>나 표시 없는 폴더는 3시간)부터 센다.
+    'for d in "$JOBS_ROOT"/*; do',
+    '  [ -d "$d" ] && [ ! -L "$d" ] || continue',
+    '  kf="$LOCK_DIR/.keep-fail.${d##*/}"; k="$LOCK_DIR/.keep.${d##*/}"',
+    '  if [ -f "$kf" ] && [ ! -L "$kf" ]; then m="$kf"; lim=30; elif [ -f "$k" ] && [ ! -L "$k" ]; then m="$k"; lim=180; else m="$d"; lim=180; fi',
+    '  if [ -n "$(find "$m" -maxdepth 0 -mmin "+$lim" 2>/dev/null || true)" ]; then',
+    `    if sudo -n rm -rf -- "$d" </dev/null && [ ! -e "$d" ] && [ ! -L "$d" ]; then rm -f "$k" "$kf"; ${참조삭제}; else echo "[slot-gc] rm-failed \${d##*/}" >&2; fi`,
+    '  fi',
+    'done',
+    // 디스크 여유가 50GiB(SYNK_MIN_FREE_KB) 아래면 공용 잠금(.gc-evict.lock) 아래에서 여유를 재확인하며 죽은 작업 폴더를 오래된 것부터 지운다(POSIX sh 호환 · SIGPIPE 방지).
+    `min_kb="\${SYNK_MIN_FREE_KB:-${슬롯최소여유KB}}"`,
+    'case "$min_kb" in ""|*[!0-9]*) min_kb=0;; esac',
+    'if [ "$min_kb" -gt 0 ]; then',
+    '  avail_kb=$(df -Pk "$JOBS_ROOT" 2>/dev/null | awk \'NR==2 {print $(NF-2)}\' || true)',
+    '  case "$avail_kb" in ""|*[!0-9]*) avail_kb="$min_kb";; esac',
+    '  if [ "$avail_kb" -lt "$min_kb" ] && [ ! -L "$MIRROR_LOCK_DIR" ] && mkdir -p "$MIRROR_LOCK_DIR" && [ -O "$MIRROR_LOCK_DIR" ] && [ ! -L "$MIRROR_LOCK_DIR/.gc-evict.lock" ]; then',
+    '    for d in "$JOBS_ROOT"/*; do',
+    '      [ -d "$d" ] && [ ! -L "$d" ] || continue',
+    '      b="${d##*/}"; case "$b" in ""|.|..|*[!A-Za-z0-9._-]*) continue;; esac',
+    '      kf="$LOCK_DIR/.keep-fail.$b"; k="$LOCK_DIR/.keep.$b"',
+    '      if [ -f "$kf" ] && [ ! -L "$kf" ]; then m="$kf"; elif [ -f "$k" ] && [ ! -L "$k" ]; then m="$k"; else m="$d"; fi',
+    '      printf "%s %s\\n" "$(stat -c %Y "$m" 2>/dev/null || echo 0)" "$b"',
+    '    done | sort -n -k1,1 | { done_evict=0; while IFS=\' \' read -r _ts b; do',
+    '      [ "$done_evict" = 0 ] || continue',
+    '      d="$JOBS_ROOT/$b"; [ -n "$b" ] && [ -d "$d" ] && [ ! -L "$d" ] || continue',
+    '      (',
+    '        flock -w 30 6 || exit 0',
+    '        avail_kb=$(df -Pk "$JOBS_ROOT" 2>/dev/null | awk \'NR==2 {print $(NF-2)}\' || true)',
+    '        case "$avail_kb" in ""|*[!0-9]*) exit 10;; esac',
+    '        [ "$avail_kb" -lt "$min_kb" ] || exit 10',
+    `        if sudo -n rm -rf -- "$d" </dev/null && [ ! -e "$d" ] && [ ! -L "$d" ]; then rm -f "$LOCK_DIR/.keep.$b" "$LOCK_DIR/.keep-fail.$b"; ${참조삭제}; echo "[slot-gc] low-disk evicted $b" >&2; else echo "[slot-gc] low-disk rm-failed $b" >&2; fi`,
+    '      ) 6>>"$MIRROR_LOCK_DIR/.gc-evict.lock" || { [ $? -eq 10 ] && done_evict=1 || true; }',
+    '    done; }',
+    '  fi',
+    'fi',
+    // 8슬롯이면 미러의 이 슬롯 작업 참조(refs/synk-claude/slot-N/<작업ID>) 가운데 작업 폴더가 이미 없는 것을 모두 지운다(GA5 · CA1) —
+    // 정리명령이 미러 잠금을 5초 안에 못 잡아 남긴 참조도 여기서 치운다. 슬롯은 이 작업만 쥐므로 산 작업의 참조는 없다(이 작업의 참조는 아직 만들기 전이다).
+    ...(슬롯 == null ? [] : [미러잠금아래(`git -C "$MIRROR" for-each-ref --format="%(refname)" "refs/synk-claude/slot-${슬롯번호확인(슬롯)}/" | while IFS= read -r r; do [ -d "$JOBS_ROOT/\${r##*/}" ] || git -C "$MIRROR" update-ref -d "$r"; done`) + ' 2>/dev/null || true']),
+    // 끊겨 정리하지 못한 작업의 기준 인덱스와, 대응 폴더가 이미 없는 고아 보존 표시만 기한이 지나면 지운다(폴더가 살아 있는 마커는 지우지 않는다).
+    'find "$LOCK_DIR" -maxdepth 1 -name ".base-index.*" -type f -mmin +180 -delete 2>/dev/null || true',
+    'for f in "$LOCK_DIR"/.keep.* "$LOCK_DIR"/.keep-fail.*; do',
+    '  [ -f "$f" ] && [ ! -L "$f" ] || continue',
+    '  case "${f##*/}" in .keep-fail.*) id="${f##*/.keep-fail.}"; lim=30;; .keep.*) id="${f##*/.keep.}"; lim=180;; *) continue;; esac',
+    '  [ ! -e "$JOBS_ROOT/$id" ] && [ ! -L "$JOBS_ROOT/$id" ] || continue',
+    '  [ -n "$(find "$f" -maxdepth 0 -mmin "+$lim" 2>/dev/null || true)" ] && rm -f -- "$f"',
+    'done',
+  ].join('\n');
+};
 const 버린작업치우기 = 버린작업치우기만들기(null);
 /** 미러에 남기는 이 작업의 참조 — 8슬롯이면 슬롯별 이름 아래에 둔다(GA5 · CA1). */
 const 작업참조 = (작업ID, 슬롯 = null) => `refs/synk-claude/${슬롯 == null ? '' : `slot-${슬롯번호확인(슬롯)}/`}${ID확인(작업ID)}`;
@@ -1888,10 +1928,11 @@ const 멈추기명령 = (작업ID, 자리 = {}) => [원격PATH줄, 작업자리�
  * 끝 정리 — 잠금을 쥔 동안에만 남은 프로세스를 멈추고, 이 작업의 모든 시도의 로그인을 지운다. 멈췄고 로그인 자리가 하나도 남지 않았을 때만 @@READY.
  * 미러의 작업 참조는 미러 잠금을 5초만 기다려 지운다(CB6) — 다른 슬롯의 긴 fetch 때문에 정리가 시간 한도를 넘지 않게. 못 지운 참조는 버린작업치우기가 3시간 뒤 치운다.
  */
-const 정리명령 = (작업ID, { 남김, ...자리 }) => [원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, { ...자리, 배타: true }), 멈추기함수만들기(실행자(자리)), 'synk_stop </dev/null; ok=$?', `${작업로그인지우기(작업ID)} </dev/null`, `rm -f ${기준인덱스(작업ID)}`,
-  // 남기면 남긴 때를 runner 전용 자리에 적는다 — 3시간은 시작한 때가 아니라 이때부터 센다.
+const 정리명령 = (작업ID, { 남김, 자동남김 = false, ...자리 }) => [원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, { ...자리, 배타: true }), 멈추기함수만들기(실행자(자리)), 'synk_stop </dev/null; ok=$?', `${작업로그인지우기(작업ID)} </dev/null`, `rm -f ${기준인덱스(작업ID)}`,
+  // 남기면 남긴 때를 runner 전용 자리에 적는다 — 직접 --유지는 .keep(3시간), 실패 자동 보존은 .keep-fail(30분)이다.
   // 남길 때도 작업별 TMPDIR(claude의 임시 파일)은 지운다 — 프로세스가 모두 멈췄을 때만.
-  ...(남김 ? [`if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR/tmp" </dev/null; fi; touch "$LOCK_DIR/.keep.${작업ID}"`] : [`rm -f "$LOCK_DIR/.keep.${작업ID}"; if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR" </dev/null; ${미러잠금아래(`git -C "$MIRROR" update-ref -d ${작업참조(작업ID, 자리.슬롯 ?? null)}`, 5)} 2>/dev/null || true; fi`]),
+  ...(남김 ? [`if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR/tmp" </dev/null; fi; ${자동남김 ? `rm -f "$LOCK_DIR/.keep.${작업ID}"; touch "$LOCK_DIR/.keep-fail.${작업ID}"` : `rm -f "$LOCK_DIR/.keep-fail.${작업ID}"; touch "$LOCK_DIR/.keep.${작업ID}"`}`]
+    : [`rm -f "$LOCK_DIR/.keep.${작업ID}" "$LOCK_DIR/.keep-fail.${작업ID}"; if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR" </dev/null; ${미러잠금아래(`git -C "$MIRROR" update-ref -d ${작업참조(작업ID, 자리.슬롯 ?? null)}`, 5)} 2>/dev/null || true; fi`]),
   `left=0; for d in "$AUTH_ROOT/${작업ID}" "$AUTH_ROOT/${작업ID}"-[0-9]*; do if [ -e "$d" ] || [ -L "$d" ]; then left=1; fi; done`,
   'if [ "$ok" = 0 ] && [ "$left" = 0 ]; then echo "@@READY"; fi'].join('\n');
 
@@ -2366,12 +2407,13 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
     if (정리함) return;
     정리함 = true;
     로그인거두기();
-    const 남김 = 옵션.유지 || (흐름.지시문시도 && !마무리);
-    if (!두번시켜보기(정리명령(작업ID, { 남김, ...자리 }), { timeout: 60000 }, 준비됨)) {
+    const 자동남김 = !옵션.유지 && 흐름.지시문시도 && !마무리;
+    const 남김 = 옵션.유지 || 자동남김;
+    if (!두번시켜보기(정리명령(작업ID, { 남김, 자동남김, ...자리 }), { timeout: 60000 }, 준비됨)) {
       알림(`🔴 서버 정리를 확인하지 못했다(${자리.작업루트}/${작업ID}) · 잠금을 놓기 전에 서버가 다시 멈추고 로그인을 지운다. 그것도 못 하면 다음 원격 작업이 시작할 때 다시 치운다`);
     } else {
       흐름.정리확인 = true;
-      if (남김) 알림(`서버 작업 폴더를 남겼다: ${자리.작업루트}/${작업ID}/work (로그인 파일은 지웠다 · 3시간 뒤 치워진다)`);
+      if (남김) 알림(`서버 작업 폴더를 남겼다: ${자리.작업루트}/${작업ID}/work (로그인 파일은 지웠다 · ${자동남김 ? '30분' : '3시간'} 지나면 정리되며, 디스크 여유가 50GiB 아래면 먼저 치워진다)`);
     }
   };
   const 신호 = () => { 알림('중단 신호를 받아 서버를 정리한다'); 정리(); process.exit(130); };
@@ -2677,7 +2719,7 @@ module.exports = { 실행, 인자읽기, 인증확인비동기, 대소문자쌍,
   // 8슬롯 · 계정 임대
   최대슬롯수, 슬롯잠금뿌리, 슬롯작업뿌리, 슬롯로그인뿌리, 슬롯준비표식, 슬롯사용자이름, 슬롯자리만들기, 멀티슬롯잠금명령, 멈추기함수만들기, 내려가기만들기, 버린작업치우기,
   비정상정리확인명령, 계정열쇠, 계정임대잡기, 계정임대풀기, 임대비정상표시, 임대유효확인, 임대슬롯기록, 임대심장, 임대목록, 임대DB자리, 프로세스살아있나, 고정DB파일,
-  남은사용가능계정있나, 이력지우기, 프로세스시작시각조회, 내프로세스시작시각, 슬롯동기화명령, 시작시각ms, 버린작업치우기만들기, 작업참조, 임대행낡음 };
+  남은사용가능계정있나, 이력지우기, 프로세스시작시각조회, 내프로세스시작시각, 슬롯동기화명령, 시작시각ms, 버린작업치우기만들기, 작업참조, 임대행낡음, 슬롯최소여유KB };
 
 if (require.main === module) {
   실행(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {

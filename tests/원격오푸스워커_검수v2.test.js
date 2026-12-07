@@ -405,3 +405,60 @@ test('GB8 · 가짜 ps · pkill은 sudo -u claude-worker로 들어간 프로세�
   assert.match(r.stdout, /^@@STOPPED_OK$/m);
   assert.equal(살아있나(자식), false, 'cd /로 나간 claude-worker 자손이 살아남았다');
 });
+
+test('GC12 · 실패 자동 보존(.keep-fail)은 30분 뒤 치우고, 여유 공간이 50GiB 아래면 안 지난 죽은 폴더도 오래된 것부터 지운다', 끝까지, async t => {
+  // 정리명령의 마커 구분 · 8슬롯 준비명령 길이(7,900바이트 상한) · POSIX sh 문법 확인
+  assert.ok(원격.정리명령('c-1', { 남김: true, 자동남김: true }).includes('touch "$LOCK_DIR/.keep-fail.c-1"'));
+  assert.ok(원격.정리명령('c-1', { 남김: true }).includes('touch "$LOCK_DIR/.keep.c-1"'));
+  assert.ok(원격.정리명령('c-1', { 남김: false }).includes('rm -f "$LOCK_DIR/.keep.c-1" "$LOCK_DIR/.keep-fail.c-1"'));
+  const 슬롯준비 = 원격.준비명령({ 작업ID: `c-${'a'.repeat(62)}`, 머리: 'a'.repeat(64), 원본주소: 'https://github.com/a/b.git', 슬롯: 8, 실행사용자: 'claude-worker-8' });
+  assert.ok(원격.원격명령(슬롯준비).length < 7900, `8슬롯 준비명령이 너무 길다: ${원격.원격명령(슬롯준비).length}`);
+  assert.ok(!/< <\(|\[{2}/.test(원격.버린작업치우기만들기(8)), '버린작업치우기에 bash 전용 문법이 남았다(CA3)');
+
+  const 판 = 무대(t);
+  // ① 지시문을 보낸 뒤 실패 → 자동 보존 마커(.keep-fail)와 30분·50GiB 안내가 남는다
+  const 실패 = await 판.돌기({ aaa: { error: true } }, { 인자: [] });
+  assert.notEqual(실패.code, 0, 실패.stderr);
+  assert.match(실패.stderr, /30분 지나면 정리되며, 디스크 여유가 50GiB 아래면 먼저 치워진다/);
+  const [실패ID] = 판.작업들();
+  assert.ok(실패ID, '실패한 작업 폴더가 남지 않았다');
+  assert.ok(fs.existsSync(path.join(판.잠금자리, `.keep-fail.${실패ID}`)), '.keep-fail 마커를 적지 않았다');
+  assert.ok(!fs.existsSync(path.join(판.잠금자리, `.keep.${실패ID}`)), '실패 자동 보존인데 .keep 마커가 생겼다');
+
+  // ② .keep-fail 45분 전은 치우고, .keep-fail 10분 전과 .keep 45분 전은 둔다
+  const 일방 = path.join(판.서버집, 'claude-jobs');
+  const 때 = 분 => new Date(Date.now() - 분 * 60000);
+  const 놓기 = (이름, 폴더분, 마커, 마커분) => {
+    const d = path.join(일방, 이름);
+    fs.mkdirSync(d, { recursive: true });
+    fs.utimesSync(d, 때(폴더분), 때(폴더분));
+    if (마커) { const k = path.join(판.잠금자리, `${마커}.${이름}`); fs.writeFileSync(k, ''); fs.utimesSync(k, 때(마커분), 때(마커분)); }
+  };
+  놓기('c-fail-old', 300, '.keep-fail', 45);
+  놓기('c-fail-new', 300, '.keep-fail', 10);
+  놓기('c-keep-mid', 300, '.keep', 45);
+  const r1 = await 판.돌기({ aaa: {} });
+  assert.equal(r1.code, 0, r1.stderr);
+  assert.deepEqual(판.작업들().sort(), [실패ID, 'c-fail-new', 'c-keep-mid'].sort());
+
+  // ③ 여유 공간이 50GiB 미만이면 공용 잠금(.gc-evict.lock) 아래에서 가장 오래된 c-keep-mid(45분 전)만 지우고 회복 즉시 멈춘다(process.env 전역 오염 없음)
+  const 감시폴더 = `${판.서버집.replaceAll('\\', '/')}/claude-jobs/c-keep-mid`;
+  fs.writeFileSync(path.join(판.빈, 'df'), [
+    '#!/bin/bash',
+    'echo "Filesystem 1024-blocks Used Available Capacity Mounted"',
+    `if [ -d '${감시폴더}' ]; then echo "/dev/sda1 200000000 180000000 20000000 90% /"; else echo "/dev/sda1 200000000 140000000 60000000 70% /"; fi`,
+    '',
+  ].join('\n'), { mode: 0o755 });
+  const 잠 = await 판.잠금쥐기(t, 'c-gc12');
+  const gc실행 = 판.셸(['set -euo pipefail',
+    `JOBS_ROOT='${판.작업루트}'; AUTH_ROOT='${판.인증루트}'; LOCK_DIR='${판.잠금루트}'; MIRROR='${판.미러루트}'; MIRROR_LOCK_DIR='${판.잠금루트}'`,
+    원격.멈추기함수,
+    원격.버린작업치우기만들기(null),
+  ].join('\n'), { env: { ...판.서버환경(), SYNK_MIN_FREE_KB: String(원격.슬롯최소여유KB) } });
+  await 잠.놓기();
+  assert.equal(gc실행.status, 0, gc실행.stderr);
+  assert.match(gc실행.stderr, /\[slot-gc\] low-disk evicted c-keep-mid/);
+  assert.deepEqual(판.작업들().sort(), [실패ID, 'c-fail-new'].sort(), '50GiB 비상 정리가 가장 오래된 폴더만 지우고 멈추지 않았다');
+  assert.ok(!fs.existsSync(path.join(판.잠금자리, '.keep.c-keep-mid')), '비상 정리된 폴더의 .keep 마커가 남아 있다');
+  assert.ok(fs.existsSync(path.join(판.잠금자리, '.gc-evict.lock')), '공용 비상정리 잠금(.gc-evict.lock)을 쓰지 않았다');
+});
