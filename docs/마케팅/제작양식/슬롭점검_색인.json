@@ -1,0 +1,741 @@
+{
+  "schema": "synk-slop-index/v1",
+  "source": "docs/마케팅/제작양식/광고영상_슬롭점검표.md",
+  "sourceSha256": "0f9f66848fe10b3b651425e9e91cc1dfd8c1e04d2a68a84f88c1dfae5cb622bd",
+  "generatedAt": "2026-12-07",
+  "count": 66,
+  "items": [
+    {
+      "id": 1,
+      "place": "끝 화면",
+      "stages": [
+        "그림",
+        "마감"
+      ],
+      "owner": "machine",
+      "rule1line": "판으로 장면을 덮지 않는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 2,
+      "place": "끝의 힘",
+      "stages": [
+        "그림",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "가장 센 그림으로 닫는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 3,
+      "place": "볼 이유",
+      "stages": [
+        "기획"
+      ],
+      "owner": "reviewer",
+      "rule1line": "기획 첫 단계에서 여운과 공력 가운데 무엇으로 이길지 정한다",
+      "isScreenOnly": false
+    },
+    {
+      "id": 4,
+      "place": "자막 · 모션",
+      "stages": [
+        "편집",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "장면에 깐 큰 낱말, 어두운 상자 말자막, 핵심 낱말 한 색으로 짠다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 5,
+      "place": "글자 가림",
+      "stages": [
+        "편집",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "여백으로 옮긴다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 6,
+      "place": "마침표",
+      "stages": [
+        "편집",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "물음표, 느낌표, 쉼표만 쓴다",
+      "isScreenOnly": false
+    },
+    {
+      "id": 7,
+      "place": "글자 · CG 만듦새",
+      "stages": [
+        "그림",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "실제 장면 위 시안을 둘 이상 먼저 보이고, 고르신 뒤 본편에 쓴다(컷표 글자 줄의 시안 칸).",
+      "isScreenOnly": false
+    },
+    {
+      "id": 8,
+      "place": "화면 틀",
+      "stages": [
+        "그림",
+        "편집"
+      ],
+      "owner": "reviewer",
+      "rule1line": "원래 장면에 색 하나와 줄 단위의 짧은 올림만 쓴다(제작 절차)",
+      "isScreenOnly": true
+    },
+    {
+      "id": 9,
+      "place": "모델",
+      "stages": [
+        "그림"
+      ],
+      "owner": "reviewer",
+      "rule1line": "끌리지 않으면 굽기 전에 말씀드린다",
+      "isScreenOnly": false
+    },
+    {
+      "id": 10,
+      "place": "전환",
+      "stages": [
+        "편집",
+        "마감"
+      ],
+      "owner": "human",
+      "rule1line": "가장 짧은 컷 몇 개만 늘린다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 11,
+      "place": "목소리",
+      "stages": [
+        "굽기",
+        "편집",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "제작 규칙 「소리」를 따른다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 12,
+      "place": "제품",
+      "stages": [
+        "콘티",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "다른 컷은 지시문을 고쳐 다시 뽑는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 13,
+      "place": "말과 그림",
+      "stages": [
+        "그림",
+        "편집"
+      ],
+      "owner": "reviewer",
+      "rule1line": "말이 약속한 것을 끝 그림에서 보여 준다 · 화면 글은 부르는 말이 끝난 뒤에 뜨게 시각을 맞추고, 그 전에는 빈 화면이나 입력 중인 모습을 둔다(12-03)",
+      "isScreenOnly": false
+    },
+    {
+      "id": 14,
+      "place": "콘셉트의 목적",
+      "stages": [
+        "기획",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "B급은 내레이션을 진지하게 두고 화면만 말이 안 되게 한다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 15,
+      "place": "강한 낱말",
+      "stages": [
+        "기획",
+        "굽기",
+        "편집"
+      ],
+      "owner": "reviewer",
+      "rule1line": "낱말마다 모션, CG, 효과음을 붙인다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 16,
+      "place": "큰 글자 결",
+      "stages": [
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "강한 낱말은 뜻대로 그린다(쇳덩이 두께, 금빛에 빛이 훑음, 글자에 물이 차오름).",
+      "isScreenOnly": false
+    },
+    {
+      "id": 17,
+      "place": "떨어지는 액체",
+      "stages": [
+        "굽기"
+      ],
+      "owner": "reviewer",
+      "rule1line": "시작 그림에 방울을 넣지 않고 입구 전체에서 쏟아지게 다시 뽑는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 18,
+      "place": "잔에 담기는 액체",
+      "stages": [
+        "굽기"
+      ],
+      "owner": "reviewer",
+      "rule1line": "최신 실제 광고와 나란히 본다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 19,
+      "place": "초점 · 시선을 넘기는 곳",
+      "stages": [
+        "편집",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "넘어간 곳에 원재료나 끝 글의 뜻처럼 제품 이야기의 새 정보를 둔다",
+      "isScreenOnly": false
+    },
+    {
+      "id": 20,
+      "place": "한 사건의 길이 · 박마다 한 방",
+      "stages": [
+        "편집"
+      ],
+      "owner": "reviewer",
+      "rule1line": "두 박으로 줄이고, 빈 박에 소리 나는 실사 사건 컷을 넣어 효과음을 찍는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 21,
+      "place": "새로 나오는 물체 · 원재료",
+      "stages": [
+        "굽기"
+      ],
+      "owner": "reviewer",
+      "rule1line": "세계 안에 이미 있는 물건으로 먼저 넘긴다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 22,
+      "place": "끝 로고 · 짧은 판",
+      "stages": [
+        "편집",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "글자를 그려 흰 단색 묶음 하나를 한 방에 켠다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 23,
+      "place": "물체가 혼자 움직임 · 안의 내용물이 바뀜",
+      "stages": [
+        "그림",
+        "굽기",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "한 사진에서 초점만 바꾼 처음 · 끝 그림 + 카메라 고정으로 다시 뽑는다(오미톡 3번 — 위치 변화 18 px → 0 px).",
+      "isScreenOnly": false
+    },
+    {
+      "id": 24,
+      "place": "제품 옆 강조 글",
+      "stages": [
+        "마감"
+      ],
+      "owner": "human",
+      "rule1line": "강조 글은 장면 안 재질 CG나 직접 그린 글자에 박에 맞춘 움직임과 소리를 붙인다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 25,
+      "place": "실사 장면 안의 효과 컷",
+      "stages": [
+        "편집",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "이야기는 사람의 반응과 실제 물리로 짠다(장부 S44).",
+      "isScreenOnly": false
+    },
+    {
+      "id": 26,
+      "place": "사람이 굳음 · 카메라만 움직임 · 둘레의 무리가 굳음 · 날개가 한꺼번에 같은 박자로 움직임",
+      "stages": [
+        "굽기",
+        "편집"
+      ],
+      "owner": "machine",
+      "rule1line": "굳은 판은 쓰지 않고 몇 초에 무엇을 하는지 적어 다시 낸다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 27,
+      "place": "다시 얹은 라벨 · 그림이 혼자 떪",
+      "stages": [
+        "그림",
+        "굽기",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "다시 그려지지 않는 둘레의 특징점을 따라가 잇는다(video/omitok-20261029/라벨다시얹기.py의 lock=True).",
+      "isScreenOnly": false
+    },
+    {
+      "id": 28,
+      "place": "영상 · 장면 속 브랜드 글자(후반으로 얹은 간판 · 봉투 표식)",
+      "stages": [
+        "그림",
+        "굽기",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "장면 속 이름은 빼고, 이름은 끝 컷에 한 번 장면 안 글자로 둔다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 29,
+      "place": "영상 · 장면이 바뀔 때 무슨 일인지 · 개연성(원본 1:1 컷 자리에 다른 이야기를 얹음)",
+      "stages": [
+        "기획",
+        "콘티",
+        "굽기",
+        "편집"
+      ],
+      "owner": "machine",
+      "rule1line": "시늉에 맡긴 뜻은 대사 한 줄이나 진짜 소품으로 받친다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 30,
+      "place": "영상 · 초반이 말 · 글 없이 화면만 감 — 원본이 가사 · 말로 이야기를 끌던 자리를 우리가 바꿈",
+      "stages": [
+        "기획",
+        "굽기"
+      ],
+      "owner": "reviewer",
+      "rule1line": "첫 내레이션은 3초 안에 두고 줄을 기승전결에 고루 둔다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 31,
+      "place": "소리 · 말 아래 곡을 깊게 눌러 쉼에서 곡이 꺼졌다 다시 솟음 — 곡이 부푸는 자리",
+      "stages": [
+        "편집"
+      ],
+      "owner": "reviewer",
+      "rule1line": "곡 내림은 −4.5 dB까지 둔다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 32,
+      "place": "영상 · 도입이 한 구도 혼잣말로 늘어지고, 같은 인물이 컷 사이에 까닭 없이 자리를 옮김 · 소리 없이 대사만 · 입모양 어긋남",
+      "stages": [
+        "콘티",
+        "굽기",
+        "편집"
+      ],
+      "owner": "reviewer",
+      "rule1line": "도입은 이 편의 갈고리(이 편은 망원경이 과거를 본다)로 연다 — 대사 복선은 다른 구도(어깨 너머 · 얼굴 접사 · 손)와 2~3초씩 엮는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 33,
+      "place": "영상 · 콘티 — 사건 · 감정 순간을 한 구도로 한 번에 찍음(고정 와이드 되풀이)",
+      "stages": [
+        "기획",
+        "콘티",
+        "굽기"
+      ],
+      "owner": "machine",
+      "rule1line": "사건은 넓게, 감정 클로즈, 행동 클로즈, 결과로 쪼갠다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 34,
+      "place": "영상 · 끝 화면 제목 밑 요약 줄(가운뎃점으로 낱말 나열) · 끝에 새 일이 없음",
+      "stages": [
+        "굽기",
+        "마감"
+      ],
+      "owner": "human",
+      "rule1line": "요약 줄은 뺀다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 35,
+      "place": "영상 · 문 · 물건이 손 없이 혼자 움직임 · 카메라가 돌 때 문 구조가 바뀜",
+      "stages": [
+        "굽기"
+      ],
+      "owner": "machine",
+      "rule1line": "지시문에 「몇 초에 어느 손으로 잡아 당긴다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 36,
+      "place": "소리 · 배경음이 중간중간 빠짐",
+      "stages": [
+        "편집"
+      ],
+      "owner": "machine",
+      "rule1line": "보유곡은 빈 마디 밖을 자른다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 37,
+      "place": "영상 · 그림 · 실내 컷 공중의 점(눈 · 먼지)",
+      "stages": [
+        "그림",
+        "굽기"
+      ],
+      "owner": "machine",
+      "rule1line": "그림에서 점을 지우고, 지시문에 「Indoors: the air is clear and still, nothing falls or drifts」를 쓴다",
+      "isScreenOnly": false
+    },
+    {
+      "id": 38,
+      "place": "영상 · 지시문 · 물건이 소리 · 바람에 반응 · 큰 물건의 자율 움직임",
+      "stages": [
+        "굽기",
+        "편집"
+      ],
+      "owner": "machine",
+      "rule1line": "반응은 사람으로만 보인다(멈춰 섬, 숨이 멎는 얼굴).",
+      "isScreenOnly": false
+    },
+    {
+      "id": 39,
+      "place": "영상 · 쌓이는 소품(쪽지 · 스티커 · 사진)의 자리가 컷마다 바뀜 · 열린 문 · 비스듬한 면 · 접사",
+      "stages": [
+        "콘티",
+        "그림",
+        "굽기"
+      ],
+      "owner": "machine",
+      "rule1line": "장면은 그림 엔진으로 굽고 소품은 합성으로 놓는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 40,
+      "place": "영상 · 화면 구석의 설명 표시(달 · 장소 · 날짜 자막)",
+      "stages": [
+        "굽기",
+        "편집",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "뺀다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 41,
+      "place": "영상 · 컷 사이 소품(봉투 · 가방 · 컵 · 도시락)이 갑자기 생기거나 사라짐 · 동작이 컷마다 순간이동",
+      "stages": [
+        "콘티",
+        "굽기"
+      ],
+      "owner": "machine",
+      "rule1line": "변화는 동작 컷으로 보이거나 그 토막을 뺀다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 42,
+      "place": "소리 · 사건 소리(노크 · 초인종 · 전화)가 반응 뒤에 옴",
+      "stages": [
+        "편집"
+      ],
+      "owner": "machine",
+      "rule1line": "소리를 먼저 두고 반응 컷을 뒤에 둔다",
+      "isScreenOnly": false
+    },
+    {
+      "id": 43,
+      "place": "영상 · 차 안 컷이 후진처럼 보임 — 카메라가 물러나는데 앞으로 가는 단서가 없음",
+      "stages": [
+        "굽기"
+      ],
+      "owner": "machine",
+      "rule1line": "앞으로 가는 것은 바깥이 분명히 흐르는 컷(거울, 옆 창)에 맡긴다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 44,
+      "place": "자막 · 좁은 검은 띠 안에 기본 고딕 한 줄 — 방송 자막처럼 답답함",
+      "stages": [
+        "기획",
+        "편집",
+        "마감"
+      ],
+      "owner": "human",
+      "rule1line": "그림 안 아래로 올리고 명조와 넓은 자간을 쓴다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 45,
+      "place": "끝 로고 · 영상이 끝나며 스쳐 지나감 — 브랜드가 남지 않음",
+      "stages": [
+        "굽기",
+        "편집",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "가장 센 실사 위에 로고 묶음을 끝에서 가장 센 소리에 한 번에 켜고, 2.5초 넘게 그대로 둔다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 46,
+      "place": "화면 · 사진 속 글자 — 표지 · 간판 · 책 · 포스터 · 칠판 글을 화면 글꼴로 사진 위에 얹음 · 휴대폰 액정에 화면 원고를 평평하게 얹음(합성 티)",
+      "stages": [
+        "기획",
+        "그림",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "세계 속 글은 조판 원고를 참고로 넣어 장면과 한 장으로 굽고 낱자까지 대조한다(장부 S43).",
+      "isScreenOnly": true
+    },
+    {
+      "id": 47,
+      "place": "화면 · 안내 · 메뉴 — 번호 · 소제목 · 줄 · 오른쪽 알약의 표",
+      "stages": [
+        "그림"
+      ],
+      "owner": "reviewer",
+      "rule1line": "실물이나 사람을 끌어 넘기는 화면으로 짠다(캐스팅북 벽의 손맛).",
+      "isScreenOnly": true
+    },
+    {
+      "id": 48,
+      "place": "화면 · 영상 · 그림 — 낮은 화소를 크게 띄움 · 화면비가 다른 원본을 잘라 펼침",
+      "stages": [
+        "그림",
+        "굽기"
+      ],
+      "owner": "machine",
+      "rule1line": "화면비가 맞는 작품만 꽉 채우고, 나머지는 자르지 않고 스크린으로 놓는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 49,
+      "place": "화면 · 회사 홈 — 창업자 얼굴을 앞세움",
+      "stages": [
+        "기획",
+        "그림"
+      ],
+      "owner": "reviewer",
+      "rule1line": "왜 시작했는지는 회사 이야기로 말한다.",
+      "isScreenOnly": true
+    },
+    {
+      "id": 50,
+      "place": "영상 · 편집 — 같은 구도 컷을 잇달아 붙임 · 사건을 짧은 컷으로 몰아침",
+      "stages": [
+        "콘티",
+        "굽기",
+        "편집"
+      ],
+      "owner": "machine",
+      "rule1line": "소리와 반응이 이어지는 사건은 움직이는 한 판으로 굽는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 51,
+      "place": "영상 · 컷마다 낮 · 밤이 바뀜 · 배경이 갑자기 달라짐",
+      "stages": [
+        "콘티",
+        "그림",
+        "굽기"
+      ],
+      "owner": "machine",
+      "rule1line": "이미지 콘티 단계에서 빛 표를 맞춘다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 52,
+      "place": "소리 · 내레이터가 주인공과 어긋남",
+      "stages": [
+        "편집"
+      ],
+      "owner": "reviewer",
+      "rule1line": "주인공 1인칭으로 먼저 생각한다",
+      "isScreenOnly": false
+    },
+    {
+      "id": 53,
+      "place": "영상 · 끝 — 제품이 안 보임 · 제품 컷을 그대로 잡음",
+      "stages": [
+        "굽기",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "강조할 부품 접사에서 시작해 움직임으로 전체를 드러내고, 로고는 움직임이 멈춘 뒤 소리 한 방에 켠다",
+      "isScreenOnly": false
+    },
+    {
+      "id": 54,
+      "place": "소리 · 아기 · 동물 소리가 그 소리로 안 들림",
+      "stages": [
+        "편집"
+      ],
+      "owner": "reviewer",
+      "rule1line": "실제 녹음부터 구하고 귀로 듣는 판을 일찍 들려 드린다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 55,
+      "place": "사진 속 인쇄물 — 원고 자체가 템플릿(회사 UI 굵은 고딕을 원색 띠에 꽉 채우고 알약 표)",
+      "stages": [
+        "기획",
+        "그림"
+      ],
+      "owner": "reviewer",
+      "rule1line": "그 편 콘셉트에 맞는 글꼴을 작게, 위계를 두어 쓴다.",
+      "isScreenOnly": true
+    },
+    {
+      "id": 56,
+      "place": "화면 · 글의 역할 — 이름 · 말 · 누를 수 있는 일이 모두 같은 색 · 같은 굵기",
+      "stages": [
+        "그림"
+      ],
+      "owner": "reviewer",
+      "rule1line": "역할마다 색과 굵기를 정한다.",
+      "isScreenOnly": true
+    },
+    {
+      "id": 57,
+      "place": "화면 · 아이콘 — 글자만 · 장면을 자른 작은 사진 · 같은 배경에 윤나는 3D 물건 · 어느 앱에나 있는 선 아이콘, 눌러도 안 움직임",
+      "stages": [
+        "그림",
+        "굽기",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "뜻이 먼저인 물건 하나를 그 제품 이야기의 꼴로 굽는다(학교는 판화 우표).",
+      "isScreenOnly": true
+    },
+    {
+      "id": 58,
+      "place": "화면 · 사이트 구역 — 설명을 칸에 나눠 담은 뻔한 틀",
+      "stages": [
+        "편집",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "구역을 덮는 사진 한 장, 물음 하나, 틀 없이 크게 보인 실제 부품, 조작 한 줄로 짠다.",
+      "isScreenOnly": true
+    },
+    {
+      "id": 59,
+      "place": "화면 · 게임 플레이 화면 — 실사 사진 위에 길 그래픽 · 단추만 얹은 공장형(설계된 글자 · 움직임 · 차별점이 없음)",
+      "stages": [
+        "그림",
+        "굽기",
+        "마감"
+      ],
+      "owner": "reviewer",
+      "rule1line": "시안 전에 게임 UI 벤치마크와 참고 장부 1절을 놓고 콘셉트, 글자, 움직임을 먼저 설계한다.",
+      "isScreenOnly": true
+    },
+    {
+      "id": 60,
+      "place": "그림 · 영상 — 사람 얼굴을 앞에서 고르게 비춘 평평한 빛 · 빛이 오는 곳이 없는 무지 배경",
+      "stages": [
+        "그림",
+        "굽기"
+      ],
+      "owner": "machine",
+      "rule1line": "빛 이름을 한둘 고르고 키 빛의 쪽을 적는다(T16).",
+      "isScreenOnly": false
+    },
+    {
+      "id": 61,
+      "place": "영상 — 켜진 불이 깜빡인다 · 자막 강조가 낱말 중간에서 끊긴다",
+      "stages": [
+        "굽기",
+        "편집",
+        "마감"
+      ],
+      "owner": "machine",
+      "rule1line": "지시문에 「once lit, no lamp ever goes dark, blinks or dims」를 적는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 62,
+      "place": "영상 — 컷이 시작할 때 시작 그림에 있던 물체가 제자리에서 유령처럼 옅어지다 사라진다",
+      "stages": [
+        "그림",
+        "굽기"
+      ],
+      "owner": "machine",
+      "rule1line": "쓰는 구간의 시작을 다 지워진 뒤로 미룬다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 63,
+      "place": "그림 · 영상 — 사람과 탈것의 키와 간격이 컷마다 다르다 · 핵심 시선의 대비가 안 보인다 · 말자막의 동작을 사람이 안 한다 · 같은 인물이 여러 장에 나올 때 같은 때의 장끼리 차림이 다르거나, 단계가 바뀌었는데 차림이 그대로다 · 한 팀으로 서는 여럿이 모두 같은 옷이다(아이돌 무대 컨셉)",
+      "stages": [
+        "기획",
+        "콘티",
+        "그림",
+        "굽기",
+        "편집",
+        "마감"
+      ],
+      "owner": "machine",
+      "rule1line": "컷표에 탈것에 견준 「키」(T20)와 「차간격」(T25)을 적는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 64,
+      "place": "소리 · 글 — 내레이션 · 대사 원고가 빗대어 한 번 듣고 뜻이 안 통한다 · 웃음의 원인을 늦게 밝힌다",
+      "stages": [
+        "기획",
+        "편집"
+      ],
+      "owner": "machine",
+      "rule1line": "빗대지 않고 쉬운 말로 한 줄에 한 가지를 말한다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 65,
+      "place": "콘티 · 그림 — 장면의 타당성: 그 장소와 관계에서 인물의 거리 · 자세 · 행동이 말이 안 된다 · 화면 그림의 장소가 실제 지리로 읽혀 그 자리에 있을 까닭이 없다",
+      "stages": [
+        "기획",
+        "콘티",
+        "그림"
+      ],
+      "owner": "machine",
+      "rule1line": "설정이 서는 형편을 화면에 넣어 다시 뽑는다.",
+      "isScreenOnly": false
+    },
+    {
+      "id": 66,
+      "place": "SNS 편 · 화면 글 — 글이 읽기 전에 바뀌고, 답이 1~2초만 머물고, 한 편에 새 낱말이 많다",
+      "stages": [
+        "마감"
+      ],
+      "owner": "machine",
+      "rule1line": "새 글은 1.2초 넘게, 답과 뜻풀이는 2.5초 넘게 둔다.",
+      "isScreenOnly": false
+    }
+  ]
+}

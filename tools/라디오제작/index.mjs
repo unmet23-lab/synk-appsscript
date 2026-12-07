@@ -5,7 +5,7 @@
 //       --피드백을 주거나 바꾸면 00 진행 안내가 달라져 코너 briefHash가 새로 계산된다(이미 만든 노트북 코너는 다시 만들어야 한다).
 //       --피드백 파일이 없거나 깨졌거나 스키마가 다르면 경고로 넘기지 않고 멈춘다. 안내 문장은 파일의 글이 아니라 검증된 플래그로 코드 표에서 다시 짓는다.
 //   node tools/라디오제작/index.mjs 노트북 <회차> [--재시도초기화]  ego Notebook 코너 생성 · 받기 · 정규화(재개 가능)
-//   node tools/라디오제작/index.mjs 합본 <회차> [--예비추가]       episode_full.wav/.m4a · chapters.json · 35~60분 판정
+//   node tools/라디오제작/index.mjs 합본 <회차> [--예비추가] [--최소분 N]  episode_full.wav/.m4a · chapters.json · 35~60분 판정(--최소분이면 N~60분)
 //   node tools/라디오제작/index.mjs 입체화 <회차> [--패닝 0.08] [--덮어쓰기|--강제덮어쓰기]   화자별 미세 좌우 배치(L8 · R8) + 음량 균형 → episode_spatial.wav · spatial_report.json
 //       --덮어쓰기면 episode_full.wav도 바꾼다. chapters.json · 자막 메타 · 큐시트가 이미 원본 지문에 묶여 있으면 거부하고, --강제덮어쓰기만 통과한다
 //       (그 뒤 합본 이후 단계를 다시 해야 한다). 처음 바꿀 때 원본을 episode_full.orig.wav로 남기고 늘 그 원본에서 다시 만들어 몇 번 돌려도 결과가 같다.
@@ -45,8 +45,15 @@ import { spatializeRadioAudio, DEFAULT_PAN_AMOUNT, MAX_PAN_AMOUNT } from './lib/
 import { analyzeBoredomMap, buildNextBriefFeedback, loadLatestBoredomFeedback } from './lib/지루함지도.mjs';
 
 const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--영어자동', '--영어자동끄기', '--허깅페이스안씀', '--자동번역', '--덮어쓰기', '--강제덮어쓰기', '--미리보기없음', '--쇼츠제외', '--렌더생략', '--클래식', '--인트로없음', '--장작소리없음', '--인트로나레이션없음', '--승인자료만', '--원격', '--로컬대체', '--도움', '--help']);
-const VALUES = new Set(['--회차', '--수집일', '--번역파일', '--영상', '--썸네일', '--번역모델', '--제목', '--소개', '--인코더', '--바이너리', '--시간제한분', '--인트로나레이션', '--본편영상ID', '--피드백', '--패닝', '--구간초']);
+const VALUES = new Set(['--회차', '--수집일', '--번역파일', '--영상', '--썸네일', '--번역모델', '--제목', '--소개', '--인코더', '--바이너리', '--시간제한분', '--인트로나레이션', '--본편영상ID', '--피드백', '--패닝', '--구간초', '--최소분']);
 const LISTS = new Set(['--카드']); // 다음 깃발이 나올 때까지 여러 값을 받는다
+/** 합본 --최소분: 없으면 기본 35분(DURATION_LIMITS.minSec), 있으면 1 이상 60 미만의 유한한 수만 받는다. */
+export function parseMinMinutes(value) {
+  if (value === undefined) return DURATION_LIMITS.minSec / 60;
+  const n = typeof value === 'number' ? value : (String(value).trim() === '' ? NaN : Number(value));
+  if (!Number.isFinite(n) || n < 1 || n >= 60) throw new Error(`--최소분은 1 이상 60 미만의 숫자여야 합니다(받은 값: ${value}).`);
+  return n;
+}
 export function parseArgs(argv) {
   const o = { _: [] };
   for (let i = 0; i < argv.length; i += 1) {
@@ -209,11 +216,14 @@ export const commands = {
   },
   async 합본(o, { log }) {
     const dir = episodeOf(o);
+    const custom = o['--최소분'] !== undefined;
+    const minMin = parseMinMinutes(o['--최소분']); // 없으면 35(DURATION_LIMITS.minSec)
     const stateFile = path.join(dir, 'episode_state.json');
     const state = loadEpisodeState(stateFile);
     const pending = state.corners.filter((c) => c.state !== 'normalized');
     if (pending.length) throw new Error(`정규화 안 된 코너: ${pending.map((c) => c.index).join(', ')} — 노트북 단계부터 마치세요.`);
-    const r = assembleEpisode({ corners: state.corners.map((c) => ({ ...c, wavPath: path.join(dir, c.wavPath) })), outDir: dir });
+    const corners = state.corners.map((c) => ({ ...c, wavPath: path.join(dir, c.wavPath) }));
+    const r = assembleEpisode(custom ? { corners, outDir: dir, limits: { minSec: minMin * 60 } } : { corners, outDir: dir });
     if (r.status === 'needs_reserve') {
       if (o['--예비추가']) {
         await withEpisodeLock(dir, `reserve-${process.pid}`, async () => {
@@ -221,12 +231,12 @@ export const commands = {
           addReserveCorner(fresh, RESERVE_CORNER).briefHash = readJson(path.join(dir, 'brief.json'), { corners: [] }).corners.find((c) => c.index === 5)?.briefHash ?? null;
           saveEpisodeState(stateFile, fresh);
         });
-        log(`${(r.totalSec / 60).toFixed(1)}분 — 35분 미만이라 예비 5부를 더했습니다. 브리프 --예비 · 노트북을 다시 돌리세요.`);
+        log(`${(r.totalSec / 60).toFixed(1)}분 — ${minMin}분 미만이라 예비 5부를 더했습니다. 브리프 --예비 · 노트북을 다시 돌리세요.`);
       }
-      else log(`${(r.totalSec / 60).toFixed(1)}분 — 35분 미만(needs_reserve). --예비추가로 5부를 붙이세요.`);
+      else log(`${(r.totalSec / 60).toFixed(1)}분 — ${minMin}분 미만(needs_reserve). --예비추가로 5부를 붙이세요.`);
       return 2;
     }
-    if (r.status === 'held_duration') { log(`${(r.totalSec / 60).toFixed(1)}분 — 35~60분 밖(held_duration). 자동 발행을 멈추고 사람 확인으로 보류합니다.`); return 2; }
+    if (r.status === 'held_duration') { log(`${(r.totalSec / 60).toFixed(1)}분 — ${minMin}~60분 밖(held_duration). 자동 발행을 멈추고 사람 확인으로 보류합니다.`); return 2; }
     log(`합본 ${(r.totalSec / 60).toFixed(2)}분 → ${r.wavPath}`);
     return 0;
   },
@@ -777,9 +787,9 @@ function checkPackageInputs(dir) {
   // 소리 · 브리프 · 사실 판정 · 큐시트 · 영어 자막 · 렌더 매니페스트가 모두 같은 합본에서 나왔는지 지문으로 본다.
   if (chapters.verdict?.status !== 'ok') throw new Error('chapters.json에 분량 통과 판정이 없습니다 — 합본 단계를 다시 하세요.');
   const verdictFile = path.join(dir, 'assembly_verdict.json');
-  if (fs.existsSync(verdictFile)) {
-    const v = readJson(verdictFile);
-    if (v.status !== 'ok' || v.episodeWavSha256 !== chapters.episodeWavSha256) throw new Error('assembly_verdict.json이 지금 합본의 통과 판정이 아닙니다 — 합본 단계를 다시 하세요.');
+  const assemblyVerdict = fs.existsSync(verdictFile) ? readJson(verdictFile) : null;
+  if (assemblyVerdict && (assemblyVerdict.status !== 'ok' || assemblyVerdict.episodeWavSha256 !== chapters.episodeWavSha256)) {
+    throw new Error('assembly_verdict.json이 지금 합본의 통과 판정이 아닙니다 — 합본 단계를 다시 하세요.');
   }
   const stateFile = path.join(dir, 'episode_state.json');
   if (fs.existsSync(stateFile)) {
@@ -833,7 +843,14 @@ function checkPackageInputs(dir) {
   const shorts = hasHighlights ? gate(path.join('shorts', 'shorts.json'), '매니페스트') : readJson(path.join(dir, 'shorts', 'shorts.json'), []);
   const durationSec = chaptersDurationSec(chapters);
   if (!(durationSec > 0)) throw new Error('chapters.json에 전체 길이가 없습니다 — 합본 단계를 다시 하세요.');
-  if (durationSec < DURATION_LIMITS.minSec || durationSec > DURATION_LIMITS.maxSec) throw new Error(`전체 길이 ${(durationSec / 60).toFixed(1)}분이 35~60분 밖입니다 — 합본 단계를 다시 하세요.`);
+  // 합본 --최소분으로 봉인한 하한만 따른다. chapters.json만 고쳐 하한을 낮추지 못하게, 같은 합본이 함께 쓴 assembly_verdict.json이
+  // 통과(ok)이고 지금 소리 지문(episodeWavSha256)이 같고 같은 minSec를 봉인했을 때만 인정한다.
+  // 하나라도 어긋나거나 범위(60초 이상 · 상한 미만) 밖이면 기본 35분으로 본다(변조 방어, GD1).
+  const sealedMinSec = chapters.verdict?.minSec;
+  const sealConfirmed = Boolean(assemblyVerdict) && assemblyVerdict.status === 'ok' && assemblyVerdict.episodeWavSha256 === wavSha
+    && assemblyVerdict.minSec === sealedMinSec;
+  const minSec = sealConfirmed && Number.isFinite(sealedMinSec) && sealedMinSec >= 60 && sealedMinSec < DURATION_LIMITS.maxSec ? sealedMinSec : DURATION_LIMITS.minSec;
+  if (durationSec < minSec || durationSec > DURATION_LIMITS.maxSec) throw new Error(`전체 길이 ${(durationSec / 60).toFixed(1)}분이 ${minSec / 60}~60분 밖입니다 — 합본 단계를 다시 하세요.`);
   const info = readJson(path.join(dir, '발행정보.json'));
   if (!hasEnglishInfo(info)) throw new Error('발행정보.json에 영어(en) 제목이나 챕터가 없습니다 — 직접 채우거나 발행정보 --자동번역을 하세요.');
   const chaptersKo = fs.readFileSync(path.join(dir, 'youtube_chapters.txt'), 'utf8');
