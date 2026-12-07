@@ -362,17 +362,24 @@ function 폴더원자교체(임시폴더, 대상폴더, { rename = fs.renameSync
 /** tar.zst 묶음을 임시 폴더에 풀고, 다 풀린 뒤에만 출력 폴더와 바꿔 넣는다(옛 폴더는 그 뒤에 지운다). */
 async function 묶음풀어교체(묶음, 출력폴더, { tar = 로컬tar() } = {}) {
   const absOut = path.resolve(출력폴더);
-  const 임시 = `${absOut}.tmp.${process.pid}.${crypto.randomBytes(3).toString('hex')}`;
-  fs.mkdirSync(임시, { recursive: true });
+  const 임시 = `${absOut}.tmp.${process.pid}.${crypto.randomBytes(6).toString('hex')}`;
+  const 임시tar = `${임시}.tar`;
+  fs.mkdirSync(path.dirname(absOut), { recursive: true });
+  fs.mkdirSync(임시);
   try {
-    const 풀기 = spawn(tar, ['-xf', '-', '-C', 임시], { windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] });
-    let 오류 = '';
-    풀기.stderr.on('data', (d) => { if (오류.length < 4000) 오류 += d; });
-    const 끝 = new Promise((res, rej) => { 풀기.on('error', rej); 풀기.on('close', (c) => (c === 0 ? res() : rej(new Error(`tar 풀기 실패(${c}): ${오류.slice(0, 300)}`)))); });
-    await Promise.all([pipeline(fs.createReadStream(묶음), zlib.createZstdDecompress(), 풀기.stdin), 끝]);
+    // zstd를 먼저 끝까지 풀고 검증한 뒤 tar에 넘긴다 — GNU tar가 끝 0블록을 읽자마자 stdin을 닫아 파이프가 ERR_STREAM_PREMATURE_CLOSE로 깨지는 일을 막는다
+    await pipeline(fs.createReadStream(묶음), zlib.createZstdDecompress(), fs.createWriteStream(임시tar, { flags: 'wx', mode: 0o600 }));
+    await new Promise((res, rej) => {
+      const 풀기 = spawn(tar, ['-xf', 임시tar, '-C', 임시], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      let 오류 = '';
+      풀기.stderr.on('data', (d) => { if (오류.length < 4000) 오류 += d; });
+      풀기.on('error', rej);
+      풀기.on('close', (c, sig) => (c === 0 ? res() : rej(new Error(`tar 풀기 실패(${c ?? sig}): ${오류.slice(0, 300)}`))));
+    });
+    fs.rmSync(임시tar, { force: true });
     return 폴더원자교체(임시, absOut);
   } finally {
-    fs.rmSync(임시, { recursive: true, force: true });
+    try { fs.rmSync(임시tar, { force: true }); } finally { fs.rmSync(임시, { recursive: true, force: true }); }
   }
 }
 

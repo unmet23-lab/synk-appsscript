@@ -206,6 +206,13 @@ test('묶음풀어교체: tar+zstd 묶음을 임시 폴더에 다 푼 뒤에만 
   fs.writeFileSync(묶음, Buffer.from('not zstd'));
   await assert.rejects(블.묶음풀어교체(묶음, 출력));
   assert.deepEqual(fs.readdirSync(출력).sort(), ['f0001.png', 'f0002.png']);
+  assert.deepEqual(fs.readdirSync(집).filter((n) => /\.(tmp|old)\./.test(n)), [], '깨진 zstd 뒤 임시 폴더 · 임시 tar가 남았다');
+  // zstd는 멀쩡하나 속이 tar가 아니면 tar 단계에서 거부하고 옛 출력 · 임시 흔적을 남기지 않는다
+  fs.writeFileSync(묶음, zlib.zstdCompressSync(Buffer.from('not a tar archive')));
+  await assert.rejects(블.묶음풀어교체(묶음, 출력), /tar 풀기 실패/);
+  assert.deepEqual(fs.readdirSync(출력).sort(), ['f0001.png', 'f0002.png']);
+  assert.equal(fs.readFileSync(path.join(출력, 'f0001.png'), 'utf8'), 'one');
+  assert.deepEqual(fs.readdirSync(집).filter((n) => /\.(tmp|old)\./.test(n)), [], '깨진 tar 뒤 임시 폴더 · 임시 tar가 남았다');
 });
 
 /* ───────── 교차 검수 지적(P2 5건) 보강 ───────── */

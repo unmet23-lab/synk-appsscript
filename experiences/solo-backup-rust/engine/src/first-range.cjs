@@ -57,9 +57,19 @@ const segments = (p) => path.win32.normalize(p).split('\\').slice(1).filter(Bool
  */
 function isTempOrTestPath(p, home = null) {
   if (typeof p !== 'string') return false;
-  const under = typeof home === 'string' && home.length > 0 && windowsPath(home) && contains(home, p) && !same(home, p);
-  const parts = under ? path.win32.relative(home, p).split('\\').filter(Boolean) : segments(p);
-  return parts.some(isTempOrTestName);
+  let parts = null;
+  if (typeof home === 'string' && home.length > 0) {
+    if (windowsPath(home) && /^[A-Za-z]:[\\/]/.test(p) && !p.includes('\0')) {
+      // Windows 경로 — 어느 OS에서 돌려도 같게 판정한다
+      const rel = path.win32.relative(path.win32.resolve(home).toLowerCase(), path.win32.resolve(p).toLowerCase());
+      if (rel && !rel.startsWith('..\\') && rel !== '..' && !path.win32.isAbsolute(rel)) parts = rel.split('\\').filter(Boolean);
+    } else if (process.platform !== 'win32' && home.startsWith('/') && home.length <= 1024 && !home.includes('\0') && p.startsWith('/') && !p.includes('\0')) {
+      // POSIX 경로(Linux · macOS 전용) — /tmp 아래 기준이어도 기준 위 마디(tmp)를 보지 않는다
+      const rel = path.posix.relative(path.posix.resolve(home), path.posix.resolve(p));
+      if (rel && !rel.startsWith('../') && rel !== '..' && !path.posix.isAbsolute(rel)) parts = rel.split('/').filter(Boolean);
+    }
+  }
+  return (parts ?? segments(p)).some(isTempOrTestName);
 }
 // 숨은 폴더(점으로 시작) 안과 AppData 안은 손님 작업 폴더로 세우지 않는다
 const hiddenPlace = (p) => segments(p).some((s) => s.startsWith('.') || s.toLowerCase() === 'appdata');

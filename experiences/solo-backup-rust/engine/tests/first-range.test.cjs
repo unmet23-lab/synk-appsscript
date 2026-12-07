@@ -620,6 +620,27 @@ test('0.7.5 GPT r2 GA1: 바깥 폴더를 더했다 빼도 손님이 뺀 안쪽�
   assert.deepEqual([byName(three.folders()).Videos.kind, byName(three.folders()).Videos.on], ['videos', true]);
 });
 
+test('isTempOrTestPath: 찾기 기준 아래 마디만 본다 — Windows 경로는 어느 OS에서도, POSIX /tmp 기준은 Linux · macOS에서(CI wide-tests 회귀)', () => {
+  const { isTempOrTestPath } = require('../src/first-range.cjs');
+  const wh = 'C:\\Users\\temp';
+  assert.deepEqual([
+    isTempOrTestPath('C:\\Users\\temp\\code', wh),
+    isTempOrTestPath('C:\\Users\\TEMP\\code', wh),
+    isTempOrTestPath('C:\\Users\\temp\\tmp-x', wh),
+    isTempOrTestPath('C:\\Users\\temp\\..\\tmp-x', wh),
+    isTempOrTestPath(wh, wh),
+  ], [false, false, true, true, true]);
+  if (process.platform !== 'win32') {
+    const ph = '/tmp/swb-range-1/Documents';
+    assert.deepEqual([
+      isTempOrTestPath('/tmp/swb-range-1/Documents/p0000', ph),
+      isTempOrTestPath('/tmp/swb-range-1/Documents/tmp-cache', ph),
+      isTempOrTestPath('/tmp/swb-range-1/Documents/../other', ph),
+      isTempOrTestPath(ph, ph),
+    ], [false, true, true, true]);
+  }
+});
+
 test('임시 · 정리대기 · 워크트리 폴더는 범용 규칙으로만 가려 「빼 둔 폴더」에 까닭과 함께 보인다(Fable 설계 검토 P1 #7)', { skip: windowsPaths }, () => {
   const { isTempOrTestName, isTempOrTestPath } = require('../src/first-range.cjs');
   assert.deepEqual(['tmp', 'Temp', 'tmp-build', 'temp_2026', 'app-tmp', 'cache_temp', '정리대기', '사진_정리대기', 'SYNK-worktrees', 'worktrees'].map(isTempOrTestName).every(Boolean), true);
