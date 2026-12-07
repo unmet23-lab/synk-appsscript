@@ -360,7 +360,8 @@ export function createCompanyApp(options={}) {
   // 다국어 · 전용 인물 스위치(판 1, 기본 끔). 손님 응답에는 그 길에 필요한 값만 싣는다 — 화면은 이 값만 믿는다.
   // 프로젝트 소통 언어(판 2): 알림 · 메일 · 손님 보기 · 자동 안내 · 영어 프로젝트의 번역 요구가 같은 값을 쓴다(스위치가 허락한 contactLocale, 아니면 한국어).
   const pulseFeatures=createPulseFeatures({store,clock}),projectLocale=createProjectLocale(pulseFeatures);
-  const clientProjects=automationReadScope.service(createClientProjectsService({store,clock,localeOf:projectLocale}),['workspace']);
+  let crmHubHook=null;
+  const clientProjects=automationReadScope.service(createClientProjectsService({store,clock,localeOf:projectLocale,onStored:(row,prev)=>crmHubHook?.onProjectStored(row,prev)}),['workspace']);
   // 고객 전용 인물(판 3): 접수 · 직원 검토 · 승인. 스위치(personaRequest · personaReal)를 서버가 강제하고, 인물 문서가 없으면 손님 응답은 판 3 전과 같다.
   // 작업실 파일의 늦춘 지우기(studio-media-trash.mjs): 문서에서 뗀 파일을 서버 가동 시간으로 하루 뒤에 지운다(백업이 아직 읽을 파일을 지우지 않게).
   // 이 판은 지울 목록을 읽기만 한다(쓰기 스위치 MEDIA_TRASH_WRITES가 꺼짐 — defer가 이름을 그대로 돌려줘 지우는 길은 바탕처럼 커밋 뒤 바로 지운다). 서버 시험은 options.mediaTrashWrites로 켠다.
@@ -719,6 +720,7 @@ export function createCompanyApp(options={}) {
   const readWorkspaceDirectory=createWorkspaceDirectory(store);
   const crewProfiles=createCrewProfileService({store,clock});
   const crmHub=createCrmHubService({store,clientProjects,websiteInquiries,pathCases,companyWork,pulseMail,pulseMarketing,postPerformance,clock,audit});
+  crmHubHook=crmHub;
   const workspaceOps=createWorkspaceOpsService({store,crmHub,clientProjects,websiteInquiries,pathCases,companyWork,companyGuide,membersFor:user=>visibleMembers(store,user),channelsFor:user=>visibleChannels(user).map(channel=>safeChannel(channel,user)),readAutomationHealth,workflowBoardRead:workflowBoardService?user=>workflowBoardService.getSnapshot(user):null,rsiHealthRead:rsiHealthService?user=>rsiHealthService.view(user):null,clock,audit});
   const practiceSync=createPracticeSyncService({store,clock});
   const computerInterpretation=createComputerInterpretationService({store,clock,getEnv:options.computerAIEnv,fetchImpl:options.computerAIFetch,customerAuthorized:user=>customerIdentity.isCurrentUser(user)});
