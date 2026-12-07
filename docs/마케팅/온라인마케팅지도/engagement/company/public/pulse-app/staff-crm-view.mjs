@@ -117,6 +117,7 @@ function crmDetail(c,today){
 
     <form class="crm-form" data-form="crm-save" data-id="${esc(c.clientKey)}">
       <input type="hidden" name="clientKey" value="${esc(c.clientKey)}">
+      <input type="hidden" name="revision" value="${Number.isSafeInteger(c.revision)?c.revision:0}">
       <fieldset ${editable?'':'disabled'}>
         <section class="crm-sec">
           <h3>기본 정보 · 다음 제안 리마인드</h3>

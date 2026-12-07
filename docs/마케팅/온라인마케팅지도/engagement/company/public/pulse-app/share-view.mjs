@@ -17,8 +17,11 @@ const STAGE_LABEL=Object.freeze({
 
 function mediaCard(v,title){
   const url=safeUrl(v?.mediaUrl,{media:true});
+  const extUrl=!url?safeUrl(v?.externalUrl||''):'';
   const mime=String(v?.mimeType||'');
-  const label=v?.label||t('전달 파일');
+  const isEn=locale()==='en';
+  const label=(isEn&&v?.labelEn)||v?.label||t('전달 파일');
+  const guide=(isEn&&v?.guideEn)||v?.guide||'';
   const ext=mime==='video/webm'?'webm':mime==='image/png'?'png':mime==='image/jpeg'?'jpg':'mp4';
   const fileName=`${(title||'SYNK-PULSE').replace(/[\\/:*?"<>|]/g,'_')}_${label.replace(/[\\/:*?"<>|]/g,'_')}.${ext}`;
   const player=!url?'':mime.startsWith('video/')
@@ -26,11 +29,16 @@ function mediaCard(v,title){
     :mime.startsWith('image/')
     ?`<div class="sx-share-player is-image"><img src="${esc(url)}" alt="${esc(label)}" decoding="async"></div>`
     :'';
+  const action=url
+    ?`<a class="sx-go is-solid" href="${esc(url)}" download="${esc(fileName)}"><span>${esc(t('파일 받기',null,'download'))}</span>${arrow}</a>`
+    :extUrl
+    ?`<a class="sx-go is-solid" href="${esc(extUrl)}" target="_blank" rel="noopener noreferrer"><span>${esc(t('최종 파일 열기 ↗'))}</span></a>`
+    :'';
   return `<article class="sx-share-media">
     ${player}
     <div class="sx-share-media-meta">
-      <div><h3>${esc(label)}</h3>${v?.guide?`<p class="sx-small">${esc(v.guide)}</p>`:''}</div>
-      ${url?`<a class="sx-go is-solid" href="${esc(url)}" download="${esc(fileName)}"><span>${esc(t('파일 받기',null,'download'))}</span>${arrow}</a>`:''}
+      <div><h3>${esc(label)}</h3>${guide?`<p class="sx-small">${esc(guide)}</p>`:''}</div>
+      ${action}
     </div>
   </article>`;
 }

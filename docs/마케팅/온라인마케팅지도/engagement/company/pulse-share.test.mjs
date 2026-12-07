@@ -1,10 +1,12 @@
 // PULSE 읽기 전용 팀원 · 대표님 공유 링크 테스트(2026-12-07).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {createCompanyApp} from './server.mjs';
+import {withTranslation} from './pulse-translations.mjs';
 
 const PNG=Buffer.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,12,73,68,65,84,8,153,99,248,255,255,63,0,5,254,2,254,167,53,129,132,0,0,0,0,73,69,78,68,174,66,96,130]);
 
@@ -48,12 +50,15 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
   // 공개 읽기 전용 열기(세션 없이!)
   const openedShare=await fetch(base+'/pulse/api/shared/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({token:issued.data.token})});
   assert.equal(openedShare.status,200);
+  const rawSetCookie=openedShare.headers.getSetCookie().join('\n');
+  assert.match(rawSetCookie,new RegExp(`Path=/pulse/api/shared/media/${pid}`),'프로젝트별 쿠키 Path 격리(GA12)');
   const shareCookie=openedShare.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
   assert.match(shareCookie,/synk_pulse_share=/);
   const shareBody=await openedShare.json();
   const serialized=JSON.stringify(shareBody);
   assert.equal(shareBody.project.title,'합성 브랜드 필름');
   assert.ok(shareBody.project.latestPreview?.mediaUrl);
+  assert.match(shareBody.project.latestPreview.mediaUrl,new RegExp(`/pulse/api/shared/media/${pid}/`));
   assert.doesNotMatch(serialized,/010-9999-8888|secret@test\.com|절대 보이면 안 되는/);
 
   // 공유 미디어 스트리밍 확인(쿠키 없으면 404, 있으면 200 PNG)
@@ -62,6 +67,28 @@ test('공유 링크는 최종본과 공개 성과만 보여 주고 연락처·�
   const okMedia=await fetch(base+shareBody.project.latestPreview.mediaUrl,{headers:{Cookie:shareCookie}});
   assert.equal(okMedia.status,200);
   assert.equal(okMedia.headers.get('content-type'),'image/png');
+
+  // 링크 전용 최종본(externalUrl) + 영어 번역(guideEn)이 이전 시안을 덮어쓰고 정상 반환된다(GA13/GA14)
+  const rowApprove=app.store.get('clientProjects',pid);
+  const prevId=rowApprove.versions[0].id;
+  app.store.put('clientProjects',pid,{
+    ...rowApprove,
+    stage:'delivered',
+    versions:[
+      {...rowApprove.versions[0],approvedAt:'2026-12-07T01:00:00Z'},
+      {id:'11111111-1111-4111-8111-111111111111',kind:'final',label:'최종 납품본',url:'https://cdn.example.test/final.mp4',guide:'세로형 최종본 안내',approvedPreviewId:prevId,createdAt:'2026-12-07T02:00:00Z'},
+    ],
+    studio:{
+      ...rowApprove.studio,
+      request:{...(rowApprove.studio?.request||{}),locale:'en'},
+      translations:withTranslation({},{key:'version:11111111-1111-4111-8111-111111111111:guide',source:'세로형 최종본 안내',max:3000,text:'Vertical final usage guide',status:'reviewed',locale:'en'}),
+    },
+  });
+  const openedFinal=await fetch(base+'/pulse/api/shared/open',{method:'POST',headers:{Origin:app.origin,'Content-Type':'application/json'},body:JSON.stringify({token:issued.data.token})}).then(r=>r.json());
+  assert.equal(openedFinal.project.finals.length,1);
+  assert.equal(openedFinal.project.latestPreview,null,'링크 최종본이 있으면 이전 시안으로 떨어지지 않는다');
+  assert.equal(openedFinal.project.finals[0].externalUrl,'https://cdn.example.test/final.mp4');
+  assert.equal(openedFinal.project.finals[0].guideEn,'Vertical final usage guide');
 
   // 프로젝트 초대 해지 -> 공유 링크도 즉시 무효화(404)
   const rowBeforeRevoke=app.store.get('clientProjects',pid);

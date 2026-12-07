@@ -145,10 +145,11 @@ export function applyAddonAction({studio,row,input,staff,stamp,locale='ko'}){
   if(action==='addon_update'){
     if(['done','closed'].includes(item.status))throw fail('이미 끝났거나 닫힌 추가 서비스 요청이에요.',409);
     if(!STAFF_NEXT.includes(input.status))throw fail('바꿀 진행 상태를 확인해 주세요.');
-    const staffNote=input.staffNote===undefined?item.staffNote||'':text(input.staffNote,400,'안내 메모를 확인해 주세요.',{lines:true});
+    const staffNote=input.staffNote===undefined?item.staffNote||'':text(input.staffNote,500,'안내 메모를 확인해 주세요.',{lines:true});
     const parsedAmount=amountOf(input.amount);
-    const amount=parsedAmount===undefined?(item.amount??null):parsedAmount;
-    applyInlineTranslations(studio,[{key:`addon:${item.id}:staffNote`,source:staffNote,max:400,text:inlineObject(input.translation,['staffNote']).staffNote}],{locale,stamp});
+    if(item.addonId==='sales-tracking'&&parsedAmount!==undefined&&parsedAmount!==null&&parsedAmount!==0)throw fail('무료 판매 추적 세팅은 금액을 0원으로만 둘 수 있어요.');
+    const amount=item.addonId==='sales-tracking'?0:(parsedAmount===undefined?(item.amount??null):parsedAmount);
+    applyInlineTranslations(studio,[{key:`addon:${item.id}:staffNote`,source:staffNote,max:500,text:inlineObject(input.translation,['staffNote']).staffNote}],{locale,stamp});
     const next={
       ...item,
       status:input.status,

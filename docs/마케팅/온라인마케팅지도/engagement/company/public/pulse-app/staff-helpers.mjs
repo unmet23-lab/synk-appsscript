@@ -137,14 +137,27 @@ export function autoDraftDirection(project){
 }
 
 export function applySalesUploadToDraft(draft,upload,film){
-  if(!draft||!upload?.parsedDraft?.ok)return null;
-  const parsed=upload.parsedDraft;
+  if(!draft||!upload?.parsedDraft)return null;
+  const filmSrc=String(film?.source||'').trim().toLowerCase();
+  const rawParsed=upload.parsedDraft;
+  // 여러 영상이 함께 담긴 CSV면 선택한 영상(film.source)에 해당하는 분기(byFilm)를 우선 꺼낸다.
+  // 다른 영상에 매칭된 업로드라면 현재 선택한 영상에 잘못 덮어쓰지 않고 null을 반환한다.
+  const byFilm=rawParsed.byFilm&&typeof rawParsed.byFilm==='object'?rawParsed.byFilm:null;
+  let parsed=null;
+  if(filmSrc&&byFilm&&Object.hasOwn(byFilm,filmSrc)){
+    parsed=byFilm[filmSrc];
+  }else if(rawParsed.matchedFilm&&rawParsed.filmSource&&filmSrc&&String(rawParsed.filmSource).toLowerCase()!==filmSrc){
+    return null;
+  }else{
+    parsed=rawParsed;
+  }
+  if(!parsed?.ok)return null;
   const places=Array.isArray(film?.places)?film.places:[];
   const channels=Array.isArray(parsed.channels)?parsed.channels:[];
   const nextRows=draft.names.map((name,i)=>{
     const place=places[i];
     const med=String(place?.medium||'').toLowerCase();
-    const hit=channels.find(c=>(med&&String(c.medium||'').toLowerCase()===med)||String(c.name||'').trim()===String(name||'').trim())||channels[i]||null;
+    const hit=channels.find(c=>(med&&String(c.medium||'').toLowerCase()===med)||String(c.name||'').trim()===String(name||'').trim())||(parsed.matchedFilm?null:(channels[i]||null));
     if(!hit)return ['0','0','0'];
     return [String(hit.buyers??0),String(hit.items??0),String(hit.amount??0)];
   });

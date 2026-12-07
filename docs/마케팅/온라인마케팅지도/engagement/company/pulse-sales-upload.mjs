@@ -1,19 +1,29 @@
 // PULSE 고객 판매 통계 파일(CSV · TSV · 캡처 이미지) 업로드와 결정론적 스마트스토어 파싱(2026-12-07).
 // 고객이 스마트스토어 방문 리포트 CSV/TSV나 캡처 이미지를 10초 만에 올리면
 // 서버가 안전하게 검증 · 파싱해 직원 결과 화면에서 한 번에 칸을 채울 수 있도록 초안을 만들어 둔다.
+// 선택 기능(pulse-marketing.mjs) 파일이 빠진 배포에서도 서버가 정상 기동하도록 저장소 kind 상수만 로컬에 둔다.
 import {randomUUID} from 'node:crypto';
 import {mkdir,open,rename,unlink} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {validMediaSignature} from './studio-media.mjs';
-import {PULSE_SALES_LINKS} from './pulse-marketing.mjs';
 
+const PULSE_SALES_LINKS='pulseSalesLinks';
 export const PULSE_SALES_UPLOADS_KIND='pulseSalesUploads';
+export const PULSE_SALES_UPLOAD_RAW_KIND='pulseSalesUploadRaw';
 export const SALES_UPLOAD_LIMITS=Object.freeze({items:20,imageBytes:10*1024*1024,textBytes:512*1024,previewLines:30});
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const IMAGE_TYPES={'image/png':'png','image/jpeg':'jpg'};
 const TEXT_TYPES=new Set(['text/csv','text/tab-separated-values','text/plain','application/vnd.ms-excel','application/csv']);
+const escapeRe=value=>String(value||'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const hasToken=(haystack,needle)=>{
+  const n=String(needle||'').trim().toLowerCase();
+  if(!n)return false;
+  const h=String(haystack||'').toLowerCase();
+  if(h===n)return true;
+  return new RegExp(`(?:^|[^a-z0-9가-힣-])${escapeRe(n)}(?:$|[^a-z0-9가-힣-])`,'i').test(h);
+};
 
 function mediaDir(storeDirectory){return resolve(storeDirectory,'studio-media');}
 function located(storeDirectory,name){
@@ -57,7 +67,9 @@ function splitDelimited(text,delimiter){
 }
 
 function parseNumber(raw){
-  const text=String(raw??'').replace(/[,\s₩원명개건]/g,'').trim();
+  const str=String(raw??'');
+  if(/[\t\r\n]/.test(str))return null;
+  const text=str.replace(/[, ₩원명개건]/g,'').trim();
   if(!/^\d{1,12}$/.test(text))return null;
   const n=Number(text);
   return Number.isSafeInteger(n)&&n>=0?n:null;
@@ -69,17 +81,38 @@ function normalizeHeader(cell){
 
 function findColumns(rows){
   for(let i=0;i<Math.min(rows.length,12);i++){
+    if(rows[i].length<2)continue;
     const norm=rows[i].map(normalizeHeader);
-    const colOf=patterns=>norm.findIndex(h=>patterns.some(p=>h.includes(p)));
-    const buyers=colOf(['결제고객수','결제자수','구매고객수','구매자수','buyers']);
-    const items=colOf(['상품결제건수','결제상품수','결제건수','구매건수','주문건수','items']);
-    const amount=colOf(['판매금액','결제금액','매출액','주문금액','amount']);
+    const used=new Set();
+    const pick=patterns=>{
+      const idx=norm.findIndex((h,index)=>!used.has(index)&&patterns.some(p=>h.includes(p)));
+      if(idx>=0)used.add(idx);
+      return idx;
+    };
+    const buyers=pick(['결제고객수','결제자수','구매고객수','구매자수','buyers']);
+    const items=pick(['상품결제건수','결제상품수','결제건수','구매건수','주문건수','items']);
+    const amount=pick(['판매금액','결제금액','매출액','주문금액','amount']);
     if(buyers<0&&items<0&&amount<0)continue;
-    const source=colOf(['ntsource','사용자정의소스','소스','유입소스','source','사용자정의','유입경로','채널']);
-    const medium=colOf(['ntmedium','사용자정의매체','매체','세부','자리','medium']);
+    const source=pick(['ntsource','사용자정의소스','소스','유입소스','source','사용자정의','유입경로','채널']);
+    const medium=pick(['ntmedium','사용자정의매체','매체','세부','자리','medium']);
     return {headerIndex:i,source,medium,buyers,items,amount};
   }
   return null;
+}
+
+function chooseDelimiterAndGrid(cleaned){
+  const stripForCount=line=>line.replace(/"[^"]*"/g,'').replace(/\d{1,3}(?:,\d{3})+(?!\d)/g,'0');
+  const firstLines=cleaned.split(/\r?\n/).slice(0,8).map(stripForCount);
+  const tabs=firstLines.reduce((sum,line)=>sum+(line.match(/\t/g)||[]).length,0);
+  const commas=firstLines.reduce((sum,line)=>sum+(line.match(/,/g)||[]).length,0);
+  const order=tabs>0&&tabs>=commas?['\t',',']:[',','\t'];
+  for(const delimiter of order){
+    const grid=splitDelimited(cleaned,delimiter);
+    const cols=findColumns(grid);
+    if(cols)return {delimiter,grid,cols};
+  }
+  const fallback=order[0];
+  return {delimiter:fallback,grid:splitDelimited(cleaned,fallback),cols:null};
 }
 
 function parseSourceMedium(raw){
@@ -92,17 +125,83 @@ function parseSourceMedium(raw){
   return {source:text.toLowerCase(),medium:''};
 }
 
+function matchFilmRows(film,parsedRows){
+  const src=String(film?.source||'').trim().toLowerCase();
+  if(!src)return null;
+  const hits=parsedRows.filter(row=>row.source===src||(!row.source&&hasToken(row.label,src))||(row.source!==src&&hasToken(row.label,src)&&!row.source));
+  const strictHits=hits.length?hits:parsedRows.filter(row=>hasToken(row.label,src));
+  if(!strictHits.length)return null;
+
+  const places=Array.isArray(film.places)?film.places:[];
+  const channels=places.map(place=>{
+    const med=String(place?.medium||'').trim().toLowerCase();
+    const nameLow=String(place?.name||'').trim().toLowerCase();
+    let hit=null;
+    if(med)hit=strictHits.find(row=>row.medium===med)||strictHits.find(row=>!row.medium&&hasToken(row.label,med))||strictHits.find(row=>hasToken(row.label,med));
+    if(!hit&&nameLow)hit=strictHits.find(row=>hasToken(row.label,nameLow));
+    return {
+      name:place.name,
+      medium:place.medium,
+      buyers:hit?hit.buyers:0,
+      items:hit?hit.items:0,
+      amount:hit?hit.amount:0,
+      matched:!!hit,
+    };
+  });
+  const totalHit=strictHits.find(row=>!row.medium||/^(전체|합계|total|all)$/i.test(row.medium));
+  const explicitTotal=totalHit?{buyers:totalHit.buyers,items:totalHit.items,amount:totalHit.amount}:null;
+  const matchedChannels=channels.filter(c=>c.matched).length;
+
+  // 영상 전체 줄에 실적이 있는데 자리별(nt_medium) 줄이 하나도 없으면 0원으로 덮어쓰지 않고 수동 확인으로 넘긴다.
+  if(matchedChannels===0&&explicitTotal&&(explicitTotal.buyers>0||explicitTotal.items>0||explicitTotal.amount>0)){
+    return {
+      ok:false,
+      matchedFilm:true,
+      needsChannelSplit:true,
+      filmSource:film.source,
+      filmTitle:film.title,
+      total:explicitTotal,
+      channels,
+      matchedRows:0,
+      reason:`「${film.title||film.source}」 영상 전체 실적(결제고객 ${explicitTotal.buyers}명 · 판매금액 ${explicitTotal.amount.toLocaleString('ko-KR')}원)은 찾았지만 자리별(nt_medium) 줄이 없어 자동 채우기를 멈췄어요. 자리별 숫자를 직접 확인해 주세요.`,
+      warnings:['자리별(nt_medium) 줄이 파일에 없어 자동 채우기를 적용하지 않았어요.'],
+    };
+  }
+
+  const warnings=[];
+  const sumItems=channels.reduce((s,c)=>s+c.items,0);
+  const sumAmount=channels.reduce((s,c)=>s+c.amount,0);
+  const maxBuyers=Math.max(0,...channels.map(c=>c.buyers));
+  const sumBuyers=channels.reduce((s,c)=>s+c.buyers,0);
+  // 영상 전체 줄이 없으면 중복 구매자 과대 계상을 막기 위해 자리별 최댓값(최소 구매자 하한)으로 채운다.
+  let totalBuyers=explicitTotal?explicitTotal.buyers:maxBuyers;
+  if(!explicitTotal&&channels.filter(c=>c.buyers>0).length>1){
+    warnings.push('영상 전체 줄이 없어 자리별 최댓값(최소 구매자 하한)으로 채웠어요. 실제 전체 결제고객수를 확인해 주세요.');
+  }
+  if(totalBuyers<maxBuyers||totalBuyers>sumBuyers){
+    warnings.push('영상 전체 결제고객수를 자리 숫자와 맞춰 자동 보정했어요. 실제 통계와 한 번 더 비교해 주세요.');
+    totalBuyers=Math.max(maxBuyers,Math.min(sumBuyers,totalBuyers));
+  }
+  if(channels.some(c=>!c.matched))warnings.push('일부 자리(nt_medium)는 파일에 없어 0으로 두었어요.');
+
+  return {
+    ok:true,
+    matchedFilm:true,
+    filmSource:film.source,
+    filmTitle:film.title,
+    total:{buyers:totalBuyers,items:sumItems,amount:sumAmount},
+    channels,
+    matchedRows:matchedChannels,
+    warnings,
+  };
+}
+
 export function parseSalesStatsText(rawText,{links=null}={}){
   const cleaned=String(rawText||'').replace(/^\uFEFF/,'').trim();
   if(!cleaned)return {ok:false,reason:'빈 파일이에요.',rows:[],preview:[]};
-  const firstLines=cleaned.split(/\r?\n/).slice(0,5);
-  const tabs=firstLines.reduce((sum,line)=>sum+(line.match(/\t/g)||[]).length,0);
-  const commas=firstLines.reduce((sum,line)=>sum+(line.match(/,/g)||[]).length,0);
-  const delimiter=tabs>commas?'\t':',';
-  const grid=splitDelimited(cleaned,delimiter);
   const preview=cleaned.split(/\r?\n/).slice(0,SALES_UPLOAD_LIMITS.previewLines).map(line=>line.slice(0,240));
-  const cols=findColumns(grid);
-  if(!cols)return {ok:false,reason:'결제고객수·상품결제건수·판매금액 헤더를 찾지 못했어요. 직원이 직접 확인해 채울 수 있어요.',rows:[],preview};
+  const {grid,cols}=chooseDelimiterAndGrid(cleaned);
+  if(!cols)return {ok:false,reason:'결제고객수·상품결제건수·판매금액 헤더를 찾지 못했어요. 원본 파일을 내려받아 직접 확인해 채울 수 있어요.',rows:[],preview};
 
   const parsedRows=[];
   for(const line of grid.slice(cols.headerIndex+1)){
@@ -126,80 +225,42 @@ export function parseSalesStatsText(rawText,{links=null}={}){
   if(!parsedRows.length)return {ok:false,reason:'숫자 행을 찾지 못했어요.',rows:[],preview};
 
   const films=Array.isArray(links?.films)?links.films:[];
-  let matchedFilm=null;
-  let channels=[];
-  let explicitTotal=null;
-  const warnings=[];
-
+  const byFilm={};
+  let primary=null;
   for(const film of films){
-    const src=String(film.source||'').toLowerCase();
-    const hits=parsedRows.filter(row=>row.source===src||row.label.toLowerCase().includes(src));
-    if(!hits.length)continue;
-    matchedFilm=film;
-    const placeRows=film.places.map(place=>{
-      const med=String(place.medium||'').toLowerCase();
-      const nameLow=String(place.name||'').toLowerCase();
-      const hit=hits.find(row=>row.medium===med||(row.label.toLowerCase().includes(med))||(nameLow&&row.label.toLowerCase().includes(nameLow)));
-      return {
-        name:place.name,
-        medium:place.medium,
-        buyers:hit?hit.buyers:0,
-        items:hit?hit.items:0,
-        amount:hit?hit.amount:0,
-        matched:!!hit,
-      };
-    });
-    const totalHit=hits.find(row=>!row.medium||/^(전체|합계|total|all)$/i.test(row.medium));
-    if(totalHit)explicitTotal={buyers:totalHit.buyers,items:totalHit.items,amount:totalHit.amount};
-    channels=placeRows;
-    break;
+    const matched=matchFilmRows(film,parsedRows);
+    if(!matched)continue;
+    byFilm[String(film.source||'').toLowerCase()]=matched;
+    if(!primary||(matched.ok&&!primary.ok))primary=matched;
   }
 
-  if(!matchedFilm){
-    const sumBuyers=parsedRows.reduce((s,r)=>s+r.buyers,0);
-    const sumItems=parsedRows.reduce((s,r)=>s+r.items,0);
-    const sumAmount=parsedRows.reduce((s,r)=>s+r.amount,0);
+  if(primary){
     return {
-      ok:true,
-      matchedFilm:false,
-      filmSource:'',
-      filmTitle:'',
-      total:{buyers:sumBuyers,items:sumItems,amount:sumAmount},
-      channels:parsedRows.slice(0,12).map(row=>({name:row.label.slice(0,40),medium:row.medium,buyers:row.buyers,items:row.items,amount:row.amount,matched:false})),
-      matchedRows:parsedRows.length,
-      warnings:['전용 주소(nt_source)와 일치하는 줄이 없어 전체 숫자만 정리했어요.'],
+      ...primary,
+      byFilm,
       rows:parsedRows.slice(0,30),
       preview,
     };
   }
 
-  const sumItems=channels.reduce((s,c)=>s+c.items,0);
-  const sumAmount=channels.reduce((s,c)=>s+c.amount,0);
-  const maxBuyers=Math.max(0,...channels.map(c=>c.buyers));
-  const sumBuyers=channels.reduce((s,c)=>s+c.buyers,0);
-  let totalBuyers=explicitTotal?explicitTotal.buyers:sumBuyers;
-  if(totalBuyers<maxBuyers||totalBuyers>sumBuyers){
-    warnings.push('영상 전체 결제고객수를 자리 숫자와 맞춰 자동 보정했어요. 실제 통계와 한 번 더 비교해 주세요.');
-    totalBuyers=Math.max(maxBuyers,Math.min(sumBuyers,totalBuyers));
-  }
-  const total={buyers:totalBuyers,items:sumItems,amount:sumAmount};
-  if(channels.some(c=>!c.matched))warnings.push('일부 자리(nt_medium)는 파일에 없어 0으로 두었어요.');
-
+  const maxBuyers=Math.max(0,...parsedRows.map(r=>r.buyers));
+  const sumItems=parsedRows.reduce((s,r)=>s+r.items,0);
+  const sumAmount=parsedRows.reduce((s,r)=>s+r.amount,0);
   return {
     ok:true,
-    matchedFilm:true,
-    filmSource:matchedFilm.source,
-    filmTitle:matchedFilm.title,
-    total,
-    channels,
-    matchedRows:channels.filter(c=>c.matched).length,
-    warnings,
+    matchedFilm:false,
+    filmSource:'',
+    filmTitle:'',
+    total:{buyers:maxBuyers,items:sumItems,amount:sumAmount},
+    channels:parsedRows.slice(0,12).map(row=>({name:row.label.slice(0,40),medium:row.medium,buyers:row.buyers,items:row.items,amount:row.amount,matched:false})),
+    matchedRows:parsedRows.length,
+    warnings:['전용 주소(nt_source)와 일치하는 줄이 없어 전체 숫자만 정리했어요.'],
     rows:parsedRows.slice(0,30),
     preview,
   };
 }
 
-export function createPulseSalesUploads({store,storeDirectory,clientProjects,clock=()=>new Date().toISOString()}){
+export function createPulseSalesUploads({store,storeDirectory,clientProjects,deferMedia=null,clock=()=>new Date().toISOString()}){
   if(!store||!clientProjects)throw new TypeError('판매 통계 업로드 저장소가 필요해요.');
 
   function docOf(projectId){
@@ -275,9 +336,14 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
     if(path)await unlink(path).catch(error=>{if(error.code!=='ENOENT')throw error;});
   }
 
-  function addUpload(projectId,upload,{by='customer'}={}){
+  function addUpload(projectId,upload,{by='customer',verify=null}={}){
     return store.transaction(()=>{
+      if(typeof verify==='function')verify();
       const items=docOf(projectId);
+      const pendingItems=items.filter(item=>item?.status==='pending');
+      if(pendingItems.length>=SALES_UPLOAD_LIMITS.items){
+        throw fail('확인 대기 중인 판매 통계 파일이 20건이에요. 담당자가 확인한 뒤 다시 올려 주세요.',409);
+      }
       const links=store.get(PULSE_SALES_LINKS,projectId)||null;
       const parsedDraft=upload.kind==='csv'?parseSalesStatsText(upload.text,{links}):null;
       const entry={
@@ -299,10 +365,38 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
           amount:parsedDraft.total?.amount??0,
         }:null,
       };
-      const next=[entry,...items].slice(0,SALES_UPLOAD_LIMITS.items);
-      store.put(PULSE_SALES_UPLOADS_KIND,projectId,{projectId,items:next,updatedAt:entry.at});
-      return entry;
+      const combined=[entry,...items];
+      const removed=[];
+      // 상한(20건)을 넘기면 확인 대기(pending) 자료는 절대 버리지 않고, 가장 오래된 처리 완료(applied/dismissed) 자료부터 정리한다.
+      while(combined.length>SALES_UPLOAD_LIMITS.items){
+        let dropAt=-1;
+        for(let i=combined.length-1;i>=1;i--){
+          if(combined[i]?.status!=='pending'){dropAt=i;break;}
+        }
+        if(dropAt<0)throw fail('확인 대기 중인 판매 통계 파일이 20건이에요. 담당자가 확인한 뒤 다시 올려 주세요.',409);
+        const [dropped]=combined.splice(dropAt,1);
+        if(dropped)removed.push(dropped);
+      }
+      const evictedImages=[];
+      for(const dropped of removed){
+        if(dropped.kind==='csv')store.remove(PULSE_SALES_UPLOAD_RAW_KIND,`${projectId}:${dropped.id}`);
+        if(dropped.kind==='image'&&dropped.diskName)evictedImages.push(dropped.diskName);
+      }
+      const unlinkAfter=evictedImages.length
+        ?(typeof deferMedia==='function'?deferMedia(evictedImages,{from:'sales_upload_evict',at:entry.at,owner:'project:'+projectId}):evictedImages)
+        :[];
+      if(upload.kind==='csv'&&typeof upload.text==='string'){
+        store.put(PULSE_SALES_UPLOAD_RAW_KIND,`${projectId}:${entry.id}`,{projectId,id:entry.id,fileName:entry.fileName,mimeType:entry.mimeType,text:upload.text,at:entry.at});
+      }
+      store.put(PULSE_SALES_UPLOADS_KIND,projectId,{projectId,items:combined,updatedAt:entry.at});
+      return {entry,removed,unlinkAfter};
     });
+  }
+
+  async function removeDiskNames(names){
+    for(const name of names||[]){
+      try{await unlink(located(storeDirectory,name));}catch(error){if(error?.code!=='ENOENT')throw error;}
+    }
   }
 
   function customerList(projectId){
@@ -327,7 +421,7 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
       status:item.status||'pending',
       parsedDraft:item.parsedDraft||null,
       parsedSummary:item.parsedSummary||null,
-      mediaUrl:item.kind==='image'&&item.diskName?`/api/client-projects/${encodeURIComponent(projectId)}/marketing/upload-media/${encodeURIComponent(item.id)}`:'',
+      mediaUrl:(item.kind==='image'&&item.diskName)||item.kind==='csv'?`/api/client-projects/${encodeURIComponent(projectId)}/marketing/upload-media/${encodeURIComponent(item.id)}`:'',
     }));
   }
 
@@ -337,9 +431,18 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
 
   function staffMedia(user,projectId,uploadId){
     clientProjects.project(user,projectId);
-    const found=docOf(projectId).find(item=>item?.id===uploadId&&item.kind==='image'&&item.diskName);
-    if(!found)throw fail('업로드한 통계 이미지를 찾지 못했어요.',404);
-    return {id:found.id,diskName:found.diskName,mimeType:found.mimeType,fileName:found.fileName};
+    const found=docOf(projectId).find(item=>item?.id===uploadId);
+    if(!found)throw fail('업로드한 통계 파일을 찾지 못했어요.',404);
+    if(found.kind==='image'&&found.diskName){
+      return {kind:'image',id:found.id,diskName:found.diskName,mimeType:found.mimeType,fileName:found.fileName};
+    }
+    if(found.kind==='csv'){
+      const rawDoc=store.get(PULSE_SALES_UPLOAD_RAW_KIND,`${projectId}:${found.id}`);
+      const text=typeof rawDoc?.text==='string'?rawDoc.text:(Array.isArray(found.parsedDraft?.preview)?found.parsedDraft.preview.join('\n'):'');
+      if(!text)throw fail('원본 통계 파일을 찾지 못했어요.',404);
+      return {kind:'csv',id:found.id,text,mimeType:'text/plain; charset=utf-8',fileName:found.fileName};
+    }
+    throw fail('업로드한 통계 파일을 찾지 못했어요.',404);
   }
 
   function setStatus(user,projectId,input){
@@ -358,5 +461,5 @@ export function createPulseSalesUploads({store,storeDirectory,clientProjects,clo
     });
   }
 
-  return {receiveUpload,commitUpload,discardUpload,addUpload,customerList,staffList,pendingCount,staffMedia,setStatus};
+  return {receiveUpload,commitUpload,discardUpload,addUpload,removeDiskNames,customerList,staffList,pendingCount,staffMedia,setStatus};
 }

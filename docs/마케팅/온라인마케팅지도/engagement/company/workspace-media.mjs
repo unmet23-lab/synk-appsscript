@@ -74,5 +74,11 @@ export function workspaceMediaNames(database){
   // PULSE 채널 명단 그림(조각 ③ · pulse-people-media.mjs): 그림 하나에 문서 하나. 명단이 가리키지 않아도 문서가 있는 동안은 센다(올린 뒤 저장 전 한 시간 유예).
   // 지우는 중(gone)인 그림은 세지 않는다. 그 파일은 표시 뒤 하루가 지나야 지워지므로, 표시 전에 잡힌 백업은 읽기 한도 안에 다 읽는다.
   for(const row of database.prepare("SELECT body FROM documents WHERE kind='pulsePeopleMedia'").all()){const name=peopleMediaName(JSON.parse(row.body));if(name)names.push(name);}
+  // PULSE 고객 판매 통계 캡처 이미지(2026-12-07 · pulse-sales-upload.mjs): 백업 · 복원 시 누락되지 않게 포함한다.
+  for(const row of database.prepare("SELECT body FROM documents WHERE kind='pulseSalesUploads'").all()){
+    const doc=JSON.parse(row.body);
+    if(!Array.isArray(doc.items))throw new Error('판매 통계 업로드 기록을 확인해 주세요.');
+    for(const item of doc.items)if(item?.kind==='image'&&item.diskName)names.push(item.diskName);
+  }
   return [...new Set(names)];
 }

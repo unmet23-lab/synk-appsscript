@@ -1,6 +1,8 @@
 // PULSE 사장님/고객사 미니 CRM과 브랜드 킷(2026-12-07).
-// 직원이 열람 권한을 가진 프로젝트만 고객 키(clientKey)별로 묶고, 누적 결제 · 판매 성과 · 브랜드 킷 · 다음 제안 리마인드를 관리한다.
-import {PULSE_SALES_INDEX,PULSE_MARKETING_REPORTS} from './pulse-marketing.mjs';
+// 직원이 열람 권한을 가진 프로젝트만 팀/담당 범위와 고객 키(clientKey)별로 묶고, 누적 결제 · 판매 성과 · 브랜드 킷 · 다음 제안 리마인드를 관리한다.
+// 선택 기능(pulse-marketing.mjs) 파일이 빠진 배포에서도 서버가 정상 기동하도록 저장소 kind 상수만 로컬에 둔다.
+const PULSE_SALES_INDEX='pulseSalesIndex';
+const PULSE_MARKETING_REPORTS='pulseMarketingReports';
 
 export const PULSE_CLIENT_CRM_KIND='pulseClientCrm';
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -18,26 +20,68 @@ function cleanUrl(value){
   const raw=clean(value,300,'가게 주소');
   if(!raw)return '';
   let parsed;
-  try{parsed=new URL(raw);}catch{throw fail('가게 주소는 https://로 시작해야 해요.');}
-  if(parsed.protocol!=='https:'||parsed.username||parsed.password||!parsed.hostname.includes('.')||parsed.href.length>300)throw fail('가게 주소는 https://로 시작해야 해요.');
+  try{parsed=new URL(raw);}catch{throw fail('가게 주소는 https:// 또는 http://로 시작해야 해요.');}
+  if(!['https:','http:'].includes(parsed.protocol)||parsed.username||parsed.password||!parsed.hostname.includes('.')||parsed.href.length>300)throw fail('가게 주소는 https:// 또는 http://로 시작해야 해요.');
   return parsed.href;
 }
 
-export function clientKeyOf(row){
-  if(typeof row?.crmKey==='string'&&row.crmKey.trim())return row.crmKey.trim().toLowerCase().slice(0,120);
-  const raw=String(row?.studio?.request?.answers?.company||row?.customerName||'').trim().toLowerCase().replace(/\s+/g,' ');
-  return raw?raw.slice(0,120):`project:${row?.id||'unknown'}`;
+function scopeOf(row){
+  if(typeof row?.teamId==='string'&&row.teamId.trim())return `team:${row.teamId.trim().toLowerCase()}`;
+  if(typeof row?.ownerId==='string'&&row.ownerId.trim())return `owner:${row.ownerId.trim().toLowerCase()}`;
+  return 'unscoped';
 }
 
+export function clientKeyOf(row){
+  const scope=scopeOf(row);
+  if(typeof row?.crmKey==='string'&&row.crmKey.trim()){
+    const k=row.crmKey.trim().toLowerCase();
+    return (k.includes('::')?k:`${scope}::${k}`).slice(0,160);
+  }
+  const raw=String(row?.studio?.request?.answers?.company||row?.customerName||'').trim().toLowerCase().replace(/\s+/g,' ');
+  return `${scope}::${raw||`project:${row?.id||'unknown'}`}`.slice(0,160);
+}
+
+// 같은 영상의 기간이 겹치는 누적 리포트(예: 10월 1~31일 8명 + 10월 1일~11월 30일 12명)는 중복 합산하지 않고
+// 겹치는 기간 묶음마다 최댓값(최소 구매자 하한)을 취한다. 서로 다른 영상이나 기간이 완전히 나뉜 회차만 합산한다.
 function projectMinBuyers(store,projectId){
   const index=store.get(PULSE_SALES_INDEX,projectId);
-  if(!object(index)||!Array.isArray(index.heads))return 0;
-  let total=0;
+  if(!object(index)||index.projectId!==projectId||!Array.isArray(index.heads))return 0;
+  const byFilm=new Map();
   for(const head of index.heads){
     if(head?.kind!=='sales'||typeof head.runId!=='string')continue;
     const doc=store.get(PULSE_MARKETING_REPORTS,`${projectId}:sales:${head.runId}`);
-    const buyers=doc?.report?.total?.buyers;
-    if(Number.isSafeInteger(buyers)&&buyers>0)total+=buyers;
+    const report=doc?.report;
+    const buyers=report?.total?.buyers;
+    if(!Number.isSafeInteger(buyers)||buyers<=0)continue;
+    const filmKey=typeof report?.film?.source==='string'&&report.film.source.trim()
+      ?report.film.source.trim().toLowerCase()
+      :(head.runId.length>8&&/^\d{4}-\d{2}-/.test(head.runId)?head.runId.slice(8).toLowerCase():head.runId.toLowerCase());
+    const fromMs=Date.parse(report?.measuredAt?.from||head?.measuredAt?.from||'');
+    const toMs=Date.parse(report?.measuredAt?.to||head?.measuredAt?.to||'');
+    const bucket=byFilm.get(filmKey)||[];
+    bucket.push({buyers,fromMs:Number.isFinite(fromMs)?fromMs:null,toMs:Number.isFinite(toMs)?toMs:null});
+    byFilm.set(filmKey,bucket);
+  }
+  let total=0;
+  for(const entries of byFilm.values()){
+    const timed=entries.filter(e=>e.fromMs!==null&&e.toMs!==null).sort((a,b)=>a.fromMs-b.fromMs||a.toMs-b.toMs);
+    const untimed=entries.filter(e=>e.fromMs===null||e.toMs===null);
+    const merged=[];
+    for(const cur of timed){
+      const prev=merged.at(-1);
+      if(prev&&cur.fromMs<=prev.toMs){
+        prev.toMs=Math.max(prev.toMs,cur.toMs);
+        prev.buyers=Math.max(prev.buyers,cur.buyers);
+      }else{
+        merged.push({...cur});
+      }
+    }
+    let filmSum=merged.reduce((s,m)=>s+m.buyers,0);
+    if(untimed.length){
+      const untimedMax=Math.max(...untimed.map(u=>u.buyers));
+      filmSum=merged.length?Math.max(filmSum,untimedMax):untimedMax;
+    }
+    total+=filmSum;
   }
   return total;
 }
@@ -47,6 +91,8 @@ function projectPaidAmount(row){
   if(pay?.status==='confirmed'&&Number.isSafeInteger(pay.amount)&&pay.amount>0)return pay.amount;
   return 0;
 }
+
+const pickStored=(obj,key,fallback)=>obj&&Object.hasOwn(obj,key)&&typeof obj[key]==='string'?obj[key]:fallback;
 
 export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOString()}){
   if(!store||!clientProjects)throw new TypeError('CRM 저장소와 프로젝트 서비스가 필요해요.');
@@ -65,9 +111,13 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
     return set;
   }
 
+  function readableActiveRows(live){
+    return clientProjects.readableSources(live).filter(row=>!row?.studio?.request?.retiredAt);
+  }
+
   function list(user){
     const live=liveUser(user);
-    const rows=clientProjects.readableSources(live);
+    const rows=readableActiveRows(live);
     const canEditSet=editableIds(live,rows);
     const groups=new Map();
 
@@ -113,24 +163,25 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
         logoNote:'',
         visualNote:'',
       };
-      const savedKit=object(stored?.brandKit)?stored.brandKit:{};
+      const savedKit=object(stored?.brandKit)?stored.brandKit:null;
       const brandKit={
-        tone:savedKit.tone||autoBrandKit.tone,
-        avoidWords:savedKit.avoidWords||autoBrandKit.avoidWords,
-        mustInclude:savedKit.mustInclude||autoBrandKit.mustInclude,
-        logoNote:savedKit.logoNote||'',
-        visualNote:savedKit.visualNote||'',
+        tone:pickStored(savedKit,'tone',autoBrandKit.tone),
+        avoidWords:pickStored(savedKit,'avoidWords',autoBrandKit.avoidWords),
+        mustInclude:pickStored(savedKit,'mustInclude',autoBrandKit.mustInclude),
+        logoNote:pickStored(savedKit,'logoNote',''),
+        visualNote:pickStored(savedKit,'visualNote',''),
       };
       const canEdit=live.role==='admin'||groupRows.some(row=>canEditSet.has(row.id));
 
       clients.push({
         clientKey,
-        name:stored?.name||latest.customerName||latestReq.company||'',
-        company:stored?.company||latestReq.company||latest.customerName||'',
-        contactName:stored?.contactName||latestReq.contactName||'',
-        phone:stored?.phone||latestReq.phone||'',
-        email:stored?.email||latestReq.email||'',
-        storeUrl:stored?.storeUrl||latestReq.pageUrl||'',
+        revision:Number.isSafeInteger(stored?.revision)?stored.revision:0,
+        name:pickStored(stored,'name',latest.customerName||latestReq.company||''),
+        company:pickStored(stored,'company',latestReq.company||latest.customerName||''),
+        contactName:pickStored(stored,'contactName',latestReq.contactName||''),
+        phone:pickStored(stored,'phone',latestReq.phone||''),
+        email:pickStored(stored,'email',latestReq.email||''),
+        storeUrl:pickStored(stored,'storeUrl',latestReq.pageUrl||''),
         brandKit,
         nextFollowUp:{
           date:stored?.nextFollowUp?.date||'',
@@ -166,53 +217,64 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
   function save(user,input){
     const live=liveUser(user);
     if(live.role==='viewer')throw fail('보기 전용 계정은 고객 메모를 저장할 수 없어요.',403);
-    const ALLOWED=['clientKey','name','company','contactName','phone','email','storeUrl','brandKit','nextFollowUp','staffNote'];
+    const ALLOWED=['clientKey','revision','name','company','contactName','phone','email','storeUrl','brandKit','nextFollowUp','staffNote'];
     if(!object(input)||Object.keys(input).some(key=>!ALLOWED.includes(key)))throw fail('고객 CRM 입력 항목을 확인해 주세요.');
 
-    const clientKey=clean(input.clientKey,120,'고객 키').toLowerCase();
+    const clientKey=clean(input.clientKey,160,'고객 키').toLowerCase();
     if(!clientKey)throw fail('고객을 찾을 수 없어요.');
 
-    const rows=clientProjects.readableSources(live).filter(row=>clientKeyOf(row)===clientKey);
-    const canEditSet=editableIds(live,rows);
-    const hasEdit=live.role==='admin'||rows.some(row=>canEditSet.has(row.id));
-    if(!hasEdit)throw fail('이 고객 정보를 고칠 권한이 없어요.',403);
+    return store.transaction(()=>{
+      const rows=readableActiveRows(live).filter(row=>clientKeyOf(row)===clientKey);
+      if(!rows.length)throw fail('이 고객 정보를 고칠 권한이 없어요.',403);
+      const canEditSet=editableIds(live,rows);
+      const hasEdit=live.role==='admin'||rows.some(row=>canEditSet.has(row.id));
+      if(!hasEdit)throw fail('이 고객 정보를 고칠 권한이 없어요.',403);
 
-    const existing=store.get(PULSE_CLIENT_CRM_KIND,clientKey)||{};
-    const kitIn=input.brandKit===undefined?existing.brandKit||{}:input.brandKit;
-    if(!object(kitIn)||Object.keys(kitIn).some(key=>!['tone','avoidWords','mustInclude','logoNote','visualNote'].includes(key)))throw fail('브랜드 킷 항목을 확인해 주세요.');
-    const followIn=input.nextFollowUp===undefined?existing.nextFollowUp||{}:input.nextFollowUp;
-    if(!object(followIn)||Object.keys(followIn).some(key=>!['date','note'].includes(key)))throw fail('다음 제안 일정 항목을 확인해 주세요.');
+      const existing=store.get(PULSE_CLIENT_CRM_KIND,clientKey)||null;
+      const currentRev=Number.isSafeInteger(existing?.revision)?existing.revision:0;
+      if(input.revision!==undefined){
+        if(!Number.isSafeInteger(input.revision)||input.revision<0)throw fail('고객 CRM 판 번호를 확인해 주세요.');
+        if(input.revision!==currentRev)throw fail('그사이 다른 창에서 고객 정보를 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.',409);
+      }
 
-    const followDate=clean(followIn.date,10,'다음 제안 날짜');
-    if(followDate&&!realDay(followDate))throw fail('다음 제안 날짜를 확인해 주세요.');
+      const prev=existing||{};
+      const kitIn=input.brandKit===undefined?prev.brandKit||{}:input.brandKit;
+      if(!object(kitIn)||Object.keys(kitIn).some(key=>!['tone','avoidWords','mustInclude','logoNote','visualNote'].includes(key)))throw fail('브랜드 킷 항목을 확인해 주세요.');
+      const followIn=input.nextFollowUp===undefined?prev.nextFollowUp||{}:input.nextFollowUp;
+      if(!object(followIn)||Object.keys(followIn).some(key=>!['date','note'].includes(key)))throw fail('다음 제안 일정 항목을 확인해 주세요.');
 
-    const doc={
-      clientKey,
-      name:clean(input.name??existing.name,100,'고객 이름'),
-      company:clean(input.company??existing.company,100,'브랜드명'),
-      contactName:clean(input.contactName??existing.contactName,100,'담당자 이름'),
-      phone:clean(input.phone??existing.phone,40,'연락처'),
-      email:clean(input.email??existing.email,254,'이메일'),
-      storeUrl:input.storeUrl!==undefined?cleanUrl(input.storeUrl):(existing.storeUrl||''),
-      brandKit:{
-        tone:clean(kitIn.tone,200,'브랜드 톤'),
-        avoidWords:clean(kitIn.avoidWords,400,'금지어와 피할 표현',{lines:true}),
-        mustInclude:clean(kitIn.mustInclude,400,'꼭 넣을 문구',{lines:true}),
-        logoNote:clean(kitIn.logoNote,300,'로고 안내',{lines:true}),
-        visualNote:clean(kitIn.visualNote,400,'화면과 스타일 메모',{lines:true}),
-      },
-      nextFollowUp:{
-        date:followDate,
-        note:clean(followIn.note,300,'다음 제안 메모',{lines:true}),
-      },
-      staffNote:clean(input.staffNote??existing.staffNote,1000,'내부 메모',{lines:true}),
-      updatedAt:clock(),
-      updatedBy:live.id,
-    };
+      const followDate=clean(followIn.date,10,'다음 제안 날짜');
+      if(followDate&&!realDay(followDate))throw fail('다음 제안 날짜를 확인해 주세요.');
 
-    store.put(PULSE_CLIENT_CRM_KIND,clientKey,doc);
-    const updated=list(live).clients.find(item=>item.clientKey===clientKey)||null;
-    return {client:updated};
+      const nextDoc={
+        clientKey,
+        revision:currentRev+1,
+        ...(input.name!==undefined?{name:clean(input.name,100,'고객 이름')}:(Object.hasOwn(prev,'name')?{name:prev.name}:{})),
+        ...(input.company!==undefined?{company:clean(input.company,100,'브랜드명')}:(Object.hasOwn(prev,'company')?{company:prev.company}:{})),
+        ...(input.contactName!==undefined?{contactName:clean(input.contactName,100,'담당자 이름')}:(Object.hasOwn(prev,'contactName')?{contactName:prev.contactName}:{})),
+        ...(input.phone!==undefined?{phone:clean(input.phone,40,'연락처')}:(Object.hasOwn(prev,'phone')?{phone:prev.phone}:{})),
+        ...(input.email!==undefined?{email:clean(input.email,254,'이메일')}:(Object.hasOwn(prev,'email')?{email:prev.email}:{})),
+        ...(input.storeUrl!==undefined?{storeUrl:cleanUrl(input.storeUrl)}:(Object.hasOwn(prev,'storeUrl')?{storeUrl:prev.storeUrl}:{})),
+        brandKit:{
+          ...(kitIn.tone!==undefined?{tone:clean(kitIn.tone,200,'브랜드 톤')}:(Object.hasOwn(prev.brandKit||{},'tone')?{tone:prev.brandKit.tone}:{})),
+          ...(kitIn.avoidWords!==undefined?{avoidWords:clean(kitIn.avoidWords,400,'금지어와 피할 표현',{lines:true})}:(Object.hasOwn(prev.brandKit||{},'avoidWords')?{avoidWords:prev.brandKit.avoidWords}:{})),
+          ...(kitIn.mustInclude!==undefined?{mustInclude:clean(kitIn.mustInclude,400,'꼭 넣을 문구',{lines:true})}:(Object.hasOwn(prev.brandKit||{},'mustInclude')?{mustInclude:prev.brandKit.mustInclude}:{})),
+          ...(kitIn.logoNote!==undefined?{logoNote:clean(kitIn.logoNote,300,'로고 안내',{lines:true})}:(Object.hasOwn(prev.brandKit||{},'logoNote')?{logoNote:prev.brandKit.logoNote}:{})),
+          ...(kitIn.visualNote!==undefined?{visualNote:clean(kitIn.visualNote,400,'화면과 스타일 메모',{lines:true})}:(Object.hasOwn(prev.brandKit||{},'visualNote')?{visualNote:prev.brandKit.visualNote}:{})),
+        },
+        nextFollowUp:{
+          date:followDate,
+          note:clean(followIn.note,300,'다음 제안 메모',{lines:true}),
+        },
+        staffNote:clean(input.staffNote??prev.staffNote,1000,'내부 메모',{lines:true}),
+        updatedAt:clock(),
+        updatedBy:live.id,
+      };
+
+      store.put(PULSE_CLIENT_CRM_KIND,clientKey,nextDoc);
+      const updated=list(live).clients.find(item=>item.clientKey===clientKey)||null;
+      return {client:updated};
+    });
   }
 
   return {list,save};

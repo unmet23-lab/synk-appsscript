@@ -376,10 +376,10 @@ export function createCompanyApp(options={}) {
   // 문의가 들어오면 1.5초 뒤 바로 한 번, 그 밖에는 15초마다 남은 문의를 본다.
   const pulseAutoReply=createPulseAutoReplyService({store,clientProjects,snapshot:id=>pulseStudio.customerSnapshot(id),clock,localeOf:projectLocale,fetchImpl:options.pulseAutoReplyFetch||globalThis.fetch});
   // 판매 통계 업로드 · 관리자 운영 설정 · 사장님 미니 CRM · 읽기 전용 공유 링크(2026-12-07).
-  const pulseSalesUploads=createPulseSalesUploads({store,storeDirectory:store.directory,clientProjects,clock});
+  const pulseSalesUploads=createPulseSalesUploads({store,storeDirectory:store.directory,clientProjects,deferMedia:mediaTrash.defer,clock});
   const pulseOpsSettings=createPulseOpsSettings({store,features:pulseFeatures,clock});
   const pulseCrm=createPulseCrm({store,clientProjects,clock});
-  const pulseShare=createPulseShare({store,features:pulseFeatures,clock});
+  const pulseShare=createPulseShare({store,features:pulseFeatures,localeOf:projectLocale,clock});
   // 마케팅 성과(11-16, pulse-marketing.mjs): 직원이 올린 리포트를 프로젝트마다 둔다. 고객 방의 features.marketing은 스위치가 켜져 있고 그 프로젝트에 리포트가 있을 때만 참이다.
   const pulseMarketing=pulseMarketingModules?createPulseMarketing({store,clientProjects,features:pulseFeatures,salesUploads:pulseSalesUploads,clock}):null;
   // 인플루언서 광고 창(11-21 조각 ①): 스위치가 켜졌고 고를 수 있는 채널이 있을 때만 손님 방에 people이 참이다(pulse-people.mjs).
@@ -1300,18 +1300,21 @@ export function createCompanyApp(options={}) {
       const release=pulseAttempts.reserve(clientAddress(req));
       const view=pulseShare.publicView(input?.token);
       release();
-      const prior=res.getHeader('Set-Cookie'),shareCookie=`synk_pulse_share=${encodeURIComponent(input.token)}; Path=/pulse/api/shared; HttpOnly; SameSite=Strict; Max-Age=43200${originUrl.protocol==='https:'?'; Secure':''}`;
+      const prior=res.getHeader('Set-Cookie'),sharePath=`/pulse/api/shared/media/${encodeURIComponent(view.project.id)}`,shareCookie=`synk_pulse_share=${encodeURIComponent(input.token)}; Path=${sharePath}; HttpOnly; SameSite=Strict; Max-Age=43200${originUrl.protocol==='https:'?'; Secure':''}`;
       res.setHeader('Set-Cookie',[...(prior?Array.isArray(prior)?prior:[prior]:[]),shareCookie]);
       return send(res,200,view);
     }
-    const sharedMedia=path.match(/^\/pulse\/api\/shared\/media\/([a-f0-9-]{36})$/i);
-    if(sharedMedia){
+    const sharedMediaScoped=path.match(/^\/pulse\/api\/shared\/media\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/i);
+    const sharedMediaLegacy=!sharedMediaScoped?path.match(/^\/pulse\/api\/shared\/media\/([a-f0-9-]{36})$/i):null;
+    if(sharedMediaScoped||sharedMediaLegacy){
       if(!['GET','HEAD'].includes(method))throw httpError('고객 요청을 찾을 수 없습니다.',405);
       if(url.search)throw httpError('주소를 확인해 주세요.');
+      const expectedProjectId=sharedMediaScoped?sharedMediaScoped[1]:'';
+      const versionId=sharedMediaScoped?sharedMediaScoped[2]:sharedMediaLegacy[1];
       const rawCookie=(req.headers.cookie||'').match(/(?:^|;\s*)synk_pulse_share=([A-Za-z0-9_%-]+)/)?.[1]||'';
       let shareToken='';try{shareToken=decodeURIComponent(rawCookie);}catch{shareToken='';}
-      const doc=pulseShare.mediaDoc(shareToken,sharedMedia[1]);
-      return await serveDeliveryMedia(req,res,store.directory,doc,()=>pulseShare.mediaDoc(shareToken,sharedMedia[1]));
+      const doc=pulseShare.mediaDoc(shareToken,versionId,expectedProjectId);
+      return await serveDeliveryMedia(req,res,store.directory,doc,()=>pulseShare.mediaDoc(shareToken,versionId,expectedProjectId));
     }
     if(path.startsWith('/pulse/api/')){
       const deviceToken=(req.headers.cookie||'').match(/(?:^|;\s*)synk_pulse_device=([A-Za-z0-9_-]+)/)?.[1];
@@ -1398,19 +1401,26 @@ export function createCompanyApp(options={}) {
           renewCustomerDevice();return send(res,201,customerStateWithFeatures(customerToken));
         }
         if(path==='/pulse/api/sales-upload'){
+          if(!pulseFeatures.read().marketing)throw httpError('고객 요청을 찾을 수 없습니다.',404);
           const csrf=req.headers['x-pulse-csrf'];
           const initial=clientProjects.session(customerToken);
           if(typeof csrf!=='string'||initial.auth.body.csrf!==csrf)throw httpError('고객 화면을 다시 열어 주세요.',403);
           let upload=null;
           try{
             upload=await pulseSalesUploads.receiveUpload(req);
-            const fresh=clientProjects.session(customerToken);
-            if(fresh.auth.hash!==initial.auth.hash||fresh.auth.body.csrf!==csrf)throw httpError('고객 화면을 다시 열어 주세요.',403);
+            const verifySession=()=>{
+              if(!pulseFeatures.read().marketing)throw httpError('고객 요청을 찾을 수 없습니다.',404);
+              const cur=clientProjects.session(customerToken);
+              if(cur.auth.hash!==initial.auth.hash||cur.auth.body.csrf!==csrf||cur.row.id!==initial.row.id)throw httpError('고객 화면을 다시 열어 주세요.',403);
+              return cur;
+            };
+            verifySession();
             await pulseSalesUploads.commitUpload(upload);
-            const entry=pulseSalesUploads.addUpload(fresh.row.id,upload,{by:'customer'});
+            const {entry,unlinkAfter}=pulseSalesUploads.addUpload(initial.row.id,upload,{by:'customer',verify:verifySession});
             upload=null;
+            if(unlinkAfter?.length)await pulseSalesUploads.removeDiskNames(unlinkAfter).catch(()=>{});
             renewCustomerDevice();
-            return send(res,201,{upload:{id:entry.id,kind:entry.kind,fileName:entry.fileName,at:entry.at,status:entry.status,parsedSummary:entry.parsedSummary},uploads:pulseSalesUploads.customerList(fresh.row.id)});
+            return send(res,201,{upload:{id:entry.id,kind:entry.kind,fileName:entry.fileName,at:entry.at,status:entry.status,parsedSummary:entry.parsedSummary},uploads:pulseSalesUploads.customerList(initial.row.id)});
           }catch(error){await pulseSalesUploads.discardUpload(upload).catch(()=>{});throw error;}
         }
         if(path==='/pulse/api/studio/media'){
@@ -1467,7 +1477,7 @@ export function createCompanyApp(options={}) {
         return send(res,200,state);
       }
       if(method==='GET'&&path==='/pulse/api/share'){const {row}=clientProjects.session(customerToken);return send(res,200,pulseShare.status(row.id));}
-      if(method==='GET'&&path==='/pulse/api/sales-uploads'){const {row}=clientProjects.session(customerToken);return send(res,200,{uploads:pulseSalesUploads.customerList(row.id)});}
+      if(method==='GET'&&path==='/pulse/api/sales-uploads'){if(!pulseFeatures.read().marketing)throw httpError('고객 요청을 찾을 수 없습니다.',404);const {row}=clientProjects.session(customerToken);return send(res,200,{uploads:pulseSalesUploads.customerList(row.id)});}
       // 마케팅 성과(11-16): 읽기만 한다. 프로젝트는 초대 세션에서만 정하고, 스위치가 꺼져 있으면 둘 다 없는 주소다(pulse-marketing.mjs).
       if(pulseMarketing&&method==='GET'&&path==='/pulse/api/marketing')return send(res,200,pulseMarketing.customerList(customerToken,url.search));
       if(pulseMarketing&&method==='GET'&&path==='/pulse/api/marketing/report')return send(res,200,pulseMarketing.customerReport(customerToken,url.searchParams));

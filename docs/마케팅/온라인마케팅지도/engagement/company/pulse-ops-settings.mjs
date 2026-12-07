@@ -52,6 +52,7 @@ function readStored(stored){
     return [key,val||DEFAULT_KAKAO_TEMPLATES[key]];
   }));
   return {
+    revision:Number.isSafeInteger(stored?.revision)?stored.revision:0,
     bankGuide:{...bankGuide,formatted:formatBankGuide(bankGuide)},
     kakaoTemplates,
     updatedAt:typeof stored?.updatedAt==='string'?stored.updatedAt:null,
@@ -81,35 +82,41 @@ export function createPulseOpsSettings({store,features=null,clock=()=>new Date()
   function save(user,input){
     const live=liveUser(user);
     if(live.role!=='admin')throw fail('관리자만 운영 설정을 바꿀 수 있어요.',403);
-    if(!object(input)||Object.keys(input).some(key=>!['bankGuide','kakaoTemplates','features'].includes(key)))throw fail('운영 설정 입력 항목을 확인해 주세요.');
-
-    const current=read();
-    let nextBank={bank:current.bankGuide.bank,account:current.bankGuide.account,holder:current.bankGuide.holder,note:current.bankGuide.note};
-    if(input.bankGuide!==undefined){
-      if(!object(input.bankGuide)||Object.keys(input.bankGuide).some(key=>!['bank','account','holder','note'].includes(key)))throw fail('기본 입금 계좌 항목을 확인해 주세요.');
-      nextBank={
-        bank:cleanText(input.bankGuide.bank,40,'은행명'),
-        account:cleanText(input.bankGuide.account,60,'계좌번호'),
-        holder:cleanText(input.bankGuide.holder,40,'예금주'),
-        note:cleanText(input.bankGuide.note,300,'입금 안내 메모',{lines:true}),
-      };
-    }
-
-    let nextTemplates={...current.kakaoTemplates};
-    if(input.kakaoTemplates!==undefined){
-      if(!object(input.kakaoTemplates)||Object.keys(input.kakaoTemplates).some(key=>!KAKAO_TEMPLATE_KEYS.includes(key)))throw fail('카톡 안내 템플릿 항목을 확인해 주세요.');
-      for(const key of Object.keys(input.kakaoTemplates)){
-        const cleaned=cleanText(input.kakaoTemplates[key],500,`카톡 템플릿(${key})`,{lines:true});
-        nextTemplates[key]=cleaned||DEFAULT_KAKAO_TEMPLATES[key];
-      }
-    }
+    if(!object(input)||Object.keys(input).some(key=>!['revision','bankGuide','kakaoTemplates','features'].includes(key)))throw fail('운영 설정 입력 항목을 확인해 주세요.');
 
     return store.transaction(()=>{
+      const current=read();
+      if(input.revision!==undefined){
+        if(!Number.isSafeInteger(input.revision)||input.revision<0)throw fail('운영 설정 판 번호를 확인해 주세요.');
+        if(input.revision!==current.revision)throw fail('그사이 다른 창에서 운영 설정을 바꿨어요. 새로 불러온 뒤 다시 저장해 주세요.',409);
+      }
+
+      let nextBank={bank:current.bankGuide.bank,account:current.bankGuide.account,holder:current.bankGuide.holder,note:current.bankGuide.note};
+      if(input.bankGuide!==undefined){
+        if(!object(input.bankGuide)||Object.keys(input.bankGuide).some(key=>!['bank','account','holder','note'].includes(key)))throw fail('기본 입금 계좌 항목을 확인해 주세요.');
+        nextBank={
+          bank:cleanText(input.bankGuide.bank,40,'은행명'),
+          account:cleanText(input.bankGuide.account,60,'계좌번호'),
+          holder:cleanText(input.bankGuide.holder,40,'예금주'),
+          note:cleanText(input.bankGuide.note,300,'입금 안내 메모',{lines:true}),
+        };
+      }
+
+      let nextTemplates={...current.kakaoTemplates};
+      if(input.kakaoTemplates!==undefined){
+        if(!object(input.kakaoTemplates)||Object.keys(input.kakaoTemplates).some(key=>!KAKAO_TEMPLATE_KEYS.includes(key)))throw fail('카톡 안내 템플릿 항목을 확인해 주세요.');
+        for(const key of Object.keys(input.kakaoTemplates)){
+          const cleaned=cleanText(input.kakaoTemplates[key],500,`카톡 템플릿(${key})`,{lines:true});
+          nextTemplates[key]=cleaned||DEFAULT_KAKAO_TEMPLATES[key];
+        }
+      }
+
       if(input.features!==undefined){
         if(!features)throw fail('기능 스위치 설정을 사용할 수 없어요.',503);
         features.configure(live,input.features);
       }
       store.put(PULSE_OPS_SETTINGS_KIND,ID,{
+        revision:current.revision+1,
         bankGuide:nextBank,
         kakaoTemplates:nextTemplates,
         updatedAt:clock(),

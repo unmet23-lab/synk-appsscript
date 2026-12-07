@@ -37,10 +37,14 @@ test('카탈로그 4종 요청 · 중복 방지 · 진행 전 취소 · 직원 �
   refuses(()=>run(studio,{action:'addon_update',requestId:item.id,status:'reviewing',staffNote:'확인했어요'}),/담당자 화면에서만/,403);
   refuses(()=>run(studio,{action:'addon_request',addonId:'detail-boost',note:'',storeUrl:''},{staff:true}),/고객 화면에서만/,403);
 
-  // 직원 상태 갱신 + 견적 + 안내 메모
+  // 직원 상태 갱신 + 견적 + 안내 메모 (무료 판매 추적은 0원만 허용 · 메모 500자 허용, GA22/GA23)
+  refuses(()=>run(studio,{action:'addon_update',requestId:item.id,status:'quoted',staffNote:'유료 시도',amount:150000},{staff:true}),/0원으로만/);
+  const longNote='가'.repeat(450);
   const before=structuredClone(studio);
-  run(studio,{action:'addon_update',requestId:item.id,status:'active',staffNote:'전용 링크를 생성해 두었어요.',amount:0},{staff:true});
+  run(studio,{action:'addon_update',requestId:item.id,status:'active',staffNote:longNote,amount:0},{staff:true});
   assert.equal(studio.addons.requests[0].status,'active');
+  assert.equal(studio.addons.requests[0].staffNote.length,450);
+  assert.equal(studio.addons.requests[0].amount,0);
   assert.equal(addonEvents(before,studio).length,1);
   // 진행 중(active)은 고객 직접 취소 불가
   refuses(()=>run(studio,{action:'addon_cancel',requestId:item.id,why:'취소'}),/직접 취소할 수 없어요/,409);
@@ -92,6 +96,9 @@ test('영어 프로젝트 추가 서비스 staffNote 번역 및 서버 API 엔�
   const cAfter=await cRes.json();
   assert.equal(cAfter.project.studio.addons.requests.length,1);
   const reqId=cAfter.project.studio.addons.requests[0].id;
+
+  // 진행 중인 추가 서비스 요청이 있는 프로젝트는 보관 409 차단(GA21)
+  assert.throws(()=>app.clientProjects.save(admin,{title:'합성 영상 광고',customerName:'합성 가게',stage:'archived',ownerId:admin.id,revision:cAfter.project.revision},pid),error=>error.status===409&&/추가 서비스/.test(error.message));
 
   const sUpdate=await staffReq(`/api/client-projects/${pid}/studio`,{action:'addon_update',revision:cAfter.project.revision,requestId:reqId,status:'done',staffNote:'세팅 완료했어요.',amount:0});
   assert.equal(sUpdate.status,200);

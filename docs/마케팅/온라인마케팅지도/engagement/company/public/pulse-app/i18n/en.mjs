@@ -2534,4 +2534,6 @@ export default {
   "이 공유 링크는 {date}까지 열려 있어요.":"This share link stays open until {date}.",
   "이 화면은 읽기 전용이에요.":"This view is read-only.",
   "SYNK PULSE 둘러보기":"Explore SYNK PULSE",
+  "최종 파일 열기 ↗":"Open final file ↗",
+  "확인 대기 중인 판매 통계 파일이 20건이에요. 담당자가 확인한 뒤 다시 올려 주세요.":"There are 20 sales stats files waiting for review. Please wait until your producer checks them before uploading more.",
 };

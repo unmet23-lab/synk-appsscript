@@ -36,8 +36,21 @@ export function createPulseMarketingRoutes({service,salesUploads=null,serveUploa
     if(url.search)throw fail('마케팅 성과 주소를 확인해 주세요.');
     if(mediaMatch){
       if(!['GET','HEAD'].includes(req.method))throw fail('마케팅 성과 요청을 확인해 주세요.',405);
-      if(!salesUploads||!serveUploadMedia)throw fail('업로드한 통계 이미지를 찾지 못했어요.',404);
+      if(!salesUploads||!serveUploadMedia)throw fail('업로드한 통계 파일을 찾지 못했어요.',404);
       const doc=salesUploads.staffMedia(auth.user,id,mediaMatch[1]);
+      if(doc.kind==='csv'){
+        const bodyBuf=Buffer.from(doc.text,'utf8');
+        const safeName=String(doc.fileName||'sales.csv').replace(/["\r\n\\]/g,'_');
+        res.writeHead(200,{
+          'Content-Type':'text/plain; charset=utf-8',
+          'Content-Length':bodyBuf.length,
+          'Content-Disposition':`attachment; filename="sales.csv"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+          'Cache-Control':'no-store',
+          'X-Content-Type-Options':'nosniff',
+        });
+        res.end(req.method==='HEAD'?undefined:bodyBuf);
+        return true;
+      }
       await serveUploadMedia(req,res,doc,()=>{const latest=session(req);if(!latest||latest.hash!==auth.hash)throw fail('로그인 상태를 다시 확인해 주세요.',401);salesUploads.staffMedia(latest.user,id,mediaMatch[1]);});
       return true;
     }

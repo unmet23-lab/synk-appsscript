@@ -422,7 +422,7 @@ function addonsDeskBlock(r){
       ${item.staffNote?`<p class="rd-addon-note">지금 안내 메모: ${esc(item.staffNote)}</p>`:''}
       ${edit?`<form class="rd-addon-form" data-form="desk-addon-update" data-id="${esc(item.id)}">
         <label class="rd-field">진행 상태<select name="status">${statuses.map(([val,label])=>`<option value="${val}"${item.status===val?' selected':''}>${esc(label)}</option>`).join('')}</select></label>
-        <label class="rd-field">안내 금액(원 · 무료는 0)<input type="text" inputmode="numeric" name="amount" value="${Number.isSafeInteger(item.amount)?esc(String(item.amount)):''}" placeholder="예: 0 또는 150000" maxlength="12"></label>
+        ${item.addonId==='sales-tracking'?`<label class="rd-field">안내 금액<input type="text" value="무료 기본 포함" disabled><input type="hidden" name="amount" value="0"></label>`:`<label class="rd-field">안내 금액(원 · 무료는 0)<input type="text" inputmode="numeric" name="amount" value="${Number.isSafeInteger(item.amount)?esc(String(item.amount)):''}" placeholder="예: 0 또는 150000" maxlength="12"></label>`}
         <label class="rd-field rd-addon-wide">손님에게 보일 안내 메모<textarea name="staffNote" rows="2" maxlength="500" placeholder="진행 일정이나 준비하실 내용을 적어 주세요.">${esc(item.staffNote||'')}</textarea></label>
         ${english?`<label class="rd-field rd-addon-wide">손님에게 보일 안내 메모 · 영어<textarea name="staffNoteTr" rows="2" maxlength="1000" lang="en">${esc(said[`addon:${item.id}:staffNote`]?.text||'')}</textarea></label>`:''}
         <div class="rd-addon-acts"><button type="submit" class="rd-send" data-mutate>상태 · 안내 저장</button></div>
@@ -450,7 +450,8 @@ function uploadsDeskBlock(r){
       </div>
       <div class="rd-up-acts">
         ${canFill?`<button type="button" class="rd-copy" data-rd-do="apply-upload" data-id="${esc(item.id)}">이 숫자로 표 채우기</button>`:''}
-        ${imgUrl?`<button type="button" class="rd-copy" data-action="image" data-src="${esc(imgUrl)}" data-label="${esc(item.fileName)}">캡처 크게 보기</button>`:''}
+        ${item.kind==='image'&&imgUrl?`<button type="button" class="rd-copy" data-action="image" data-src="${esc(imgUrl)}" data-label="${esc(item.fileName)}">캡처 크게 보기</button>`:''}
+        ${item.kind==='csv'&&item.mediaUrl?`<a class="rd-copy" href="${esc(item.mediaUrl)}" download="${esc(item.fileName)}">원본 파일 받기</a>`:''}
         ${edit&&item.status!=='applied'?`<button type="button" class="rd-text" data-rd-do="upload-status" data-id="${esc(item.id)}" data-status="applied">반영 완료</button>`:''}
         ${edit&&item.status!=='dismissed'?`<button type="button" class="rd-text" data-rd-do="upload-status" data-id="${esc(item.id)}" data-status="dismissed">제외</button>`:''}
       </div>

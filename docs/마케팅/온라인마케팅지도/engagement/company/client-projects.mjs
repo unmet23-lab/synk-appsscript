@@ -1,4 +1,6 @@
 import {openPeopleRequests} from './pulse-people-requests.mjs';
+import {openAddonRequests} from './pulse-addons.mjs';
+import {clientKeyOf,PULSE_CLIENT_CRM_KIND} from './pulse-crm.mjs';
 import {hasWorkspaceFeature,requireWorkspaceFeature} from './workspace-access.mjs';
 import {workspaceOwner} from './workspace-owner.mjs';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
@@ -123,8 +125,9 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     const reviewerId=input.reviewerId===undefined?(previous?.reviewerId||null):(input.reviewerId||null),reviewer=reviewerId&&store.get('users',reviewerId);if(reviewerId===ownerId)throw fail('담당자와 검토자는 서로 다른 사람으로 골라 주세요.',403);if(reviewerId&&(!canAssign(reviewer)||!(reviewer.role==='admin'||owner.teamId&&reviewer.teamId===owner.teamId)))throw fail('검토자는 고객 업무를 맡을 수 있는 같은 팀 사람이어야 해요.',403);
     const stage=input.stage||previous?.stage||'received';if(!stages.includes(stage))throw fail('단계 값이 이상해요.');
     if(stage==='delivered'&&previous?.messages.some(m=>m.author==='customer'&&m.action==='feedback'&&!m.resolved))throw fail('남은 고객 수정 요청과 검토를 먼저 끝내 주세요.',409);
-    // 인플루언서 광고 의뢰(조각 ② · 설계 검토 P1-6): 보관하면 손님 세션이 끊기고 직원 쓰기가 막혀 진행 중인 광고가 양쪽에서 멈춘다. 열린 의뢰를 마치거나 닫은 뒤에 보관한다.
+    // 인플루언서 광고 의뢰(조각 ② · 설계 검토 P1-6) 및 마케팅 추가 서비스(2026-12-07): 열린 요청을 마치거나 닫은 뒤에 보관한다.
     if(stage==='archived'&&previous?.stage!=='archived'&&openPeopleRequests(previous?.studio).length)throw fail('진행 중인 인플루언서 광고 의뢰가 있어요. 의뢰를 마치거나 닫은 뒤에 보관해 주세요.',409);
+    if(stage==='archived'&&previous?.stage!=='archived'&&openAddonRequests(previous?.studio).length)throw fail('진행 중인 추가 서비스 요청이 있어요. 요청을 마치거나 닫은 뒤에 보관해 주세요.',409);
     if(stage==='delivered'&&(!previous?.versions.some(v=>v.kind==='final'&&v.approvedPreviewId===latestPreview(previous)?.id)||!latestPreview(previous)?.approvedAt))throw fail('고객이 승인한 시안과 최종본을 먼저 올려 주세요.',409);
     const at=clock(),base=previous||{id:randomUUID(),createdAt:at,revision:0,versions:[],messages:[],history:[],inviteRevision:0,inviteHash:null,inviteExpiresAt:null,receiptId:''};
     const row={...append(base,previous?'프로젝트 수정':'프로젝트 접수',user.id),ownerId,reviewerId,teamId:owner.teamId||null,title:clean(input.title,160,'프로젝트 이름',true),customerName:clean(input.customerName,100,'고객 이름',true),contact:clean(input.contact||'',300,'연락처'),summary:clean(input.summary||'',3000,'고객이 부탁한 일'),terms:clean(input.terms||'',3000,'합의한 범위와 조건'),nextStep:clean(input.nextStep||'',600,'다음 할 일'),internalNotes:clean(input.internalNotes||'',3000,'내부 메모'),dueDate:date(input.dueDate),nextContactDate:date(input.nextContactDate),stage};
@@ -161,8 +164,11 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     const persona=new Set(PERSONA_MEDIA_KINDS.flatMap(kind=>store.all(kind).flatMap(doc=>personaMediaOf(kind,doc))));
     // 늦춘 지우기에 적힌 이 프로젝트의 파일(거둔 소식 그림 · 거둔 문의 사진 · 손님이 지운 의뢰 파일)도 함께 지운다 — 「지운 의뢰」는 그 파일까지 바로 지운다
     // (studio-media-trash.mjs takeTrash, GPT pulse-media-trash-20261127 GB1). 그 문서는 인물이 가진 이름이어도 떼고, 그 이름은 아래 거름으로 인물 쪽에 맡긴다(Fable 설계 검토 11-27 P2-4).
-    const names=[...[...(row.studio?.assets||[]),...(row.studio?.messageUploads||[]),...(row.intake?.files||[])].map(file=>file?.diskName),...takeTrash(store,'project:'+id)]
+    const salesUploadsDoc=store.get('pulseSalesUploads',id);
+    const salesUploadFiles=Array.isArray(salesUploadsDoc?.items)?salesUploadsDoc.items.filter(item=>item?.kind==='image'&&item.diskName).map(item=>item.diskName):[];
+    const names=[...[...(row.studio?.assets||[]),...(row.studio?.messageUploads||[]),...(row.intake?.files||[])].map(file=>file?.diskName),...salesUploadFiles,...takeTrash(store,'project:'+id)]
       .filter(name=>typeof name==='string'&&name&&!persona.has(name));
+    const retiringCrmKey=clientKeyOf(row);
     const kept=Object.fromEntries(RETIRE_KEEP.filter(key=>Object.hasOwn(row,key)).map(key=>[key,row[key]]));
     const retired=append({...kept,history:withoutPersonaName(row.history)},'보존 기한이 끝나 의뢰 자료를 지움','system');
     const pending=[...new Set([...(Array.isArray(row.retirePendingUnlink)?row.retirePendingUnlink:[]),...names])];
@@ -176,6 +182,14 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     // 브랜드 연결 신청(손님 표시 이름 · SYNK ID): 승인된 것은 브랜드 회원 관계라 남기고, 대기 · 거둠 · 거절은 의뢰와 함께 지운다(GPT 서버 검수 GA3 —
     // 닫힌 초대라 승인할 수 없는 대기 신청이 직원 목록과 손님별 대기 수에 남지 않게).
     for(const claim of store.all('pulseWorkspaceClaims').filter(item=>item?.projectId===id&&item.status!=='approved'&&typeof item.id==='string'))store.remove('pulseWorkspaceClaims',claim.id);
+    // 90일 정리 시 공유 링크 · 판매 통계 업로드(원본 텍스트 포함)를 함께 지우고, 같은 CRM 키를 쓰는 다른 비정리 프로젝트가 없으면 CRM 사본의 연락처도 지운다.
+    store.remove('pulseShareLinks',id);
+    if(Array.isArray(salesUploadsDoc?.items)){
+      for(const item of salesUploadsDoc.items)if(item?.kind==='csv'&&item.id)store.remove('pulseSalesUploadRaw',`${id}:${item.id}`);
+      store.remove('pulseSalesUploads',id);
+    }
+    const stillOwned=store.all('clientProjects').some(other=>other?.id!==id&&!other?.studio?.request?.retiredAt&&clientKeyOf(other)===retiringCrmKey);
+    if(!stillOwned)store.remove(PULSE_CLIENT_CRM_KIND,retiringCrmKey);
     return pending;
   }
   // 지운 의뢰의 파일을 다 지운 뒤(pulse-requests finishRetire) 남은 이름 목록을 비운다 — 시스템 쓰기라 updatedAt을 옮기지 않는다.

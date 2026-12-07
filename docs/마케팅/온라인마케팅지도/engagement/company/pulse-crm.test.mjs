@@ -58,13 +58,60 @@ test('CRM은 팀 ACL을 지키며 프로젝트 결제 · 판매 성과를 합산
   // 담당자 브랜드 킷 + 다음 제안 리마인드 저장
   const saved=await call(owner,tok(owner),'/api/pulse/crm/save',{
     clientKey:client.clientKey,
-    storeUrl:'https://smartstore.naver.com/synth-roastery',
-    brandKit:{tone:'따뜻하고 담백한 아침 톤',avoidWords:'과장 문구 금지',mustInclude:'국산 원두',logoNote:'흰색 로고 우상단',visualNote:'자연광 선호'},
+    revision:client.revision,
+    phone:'',
+    storeUrl:'http://legacy-shop.example.com/synth',
+    brandKit:{tone:'따뜻하고 담백한 아침 톤',avoidWords:'',mustInclude:'국산 원두',logoNote:'흰색 로고 우상단',visualNote:'자연광 선호'},
     nextFollowUp:{date:'2026-12-20',note:'연말 선물세트 훅 변형 제안'},
     staffNote:'사장님 카톡 답장 빠름',
   });
   assert.equal(saved.status,200);
+  assert.equal(saved.data.client.revision,1);
+  assert.equal(saved.data.client.phone,'','빈 문자열로 지운 연락처가 의뢰서 값으로 되돌아가지 않는다(GA17/CA2)');
+  assert.equal(saved.data.client.brandKit.avoidWords,'','빈 문자열로 지운 금지어가 의뢰서 값으로 되돌아가지 않는다');
+  assert.equal(saved.data.client.storeUrl,'http://legacy-shop.example.com/synth','기존 http 가게 링크도 저장된다(GA18)');
   assert.equal(saved.data.client.brandKit.tone,'따뜻하고 담백한 아침 톤');
   assert.equal(saved.data.client.nextFollowUp.date,'2026-12-20');
   assert.equal(saved.data.client.staffNote,'사장님 카톡 답장 빠름');
+
+  // 낡은 revision으로 다시 저장하면 409 충돌(GA16)
+  const stale=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:client.clientKey,revision:0,staffNote:'덮어쓰기 시도'});
+  assert.equal(stale.status,409);
+
+  // 타팀에 같은 회사명('합성 로스터리') 프로젝트가 있어도 CRM 문서가 완전히 격리된다(GA1/CA1)
+  const pOut=app.clientProjects.save(admin,{title:'타팀 프로젝트',customerName:'합성 로스터리',stage:'producing',ownerId:outsider.id}).project;
+  const outRow=app.store.get('clientProjects',pOut.id);
+  app.store.put('clientProjects',pOut.id,{...outRow,studio:{...outRow.studio,request:{schemaVersion:1,number:'P-2026-099',status:'confirmed',answers:{company:'합성 로스터리',phone:'010-2222-3333'}}}});
+  const outSameName=await call(outsider,tok(outsider),'/api/pulse/crm');
+  assert.equal(outSameName.status,200);
+  assert.equal(outSameName.data.clients.length,1);
+  assert.notEqual(outSameName.data.clients[0].clientKey,client.clientKey);
+  assert.equal(outSameName.data.clients[0].staffNote,'','A팀 내부 메모가 B팀에 노출되지 않는다');
+  assert.equal(outSameName.data.clients[0].phone,'010-2222-3333');
+  const outWriteOwn=await call(outsider,tok(outsider),'/api/pulse/crm/save',{clientKey:outSameName.data.clients[0].clientKey,revision:0,staffNote:'B팀 메모'});
+  assert.equal(outWriteOwn.status,200);
+  const ownerAfter=await call(owner,tok(owner),'/api/pulse/crm');
+  assert.equal(ownerAfter.data.clients[0].staffNote,'사장님 카톡 답장 빠름','B팀 저장이 A팀 메모를 덮지 않는다');
+
+  // 같은 영상의 기간이 겹치는 누적 리포트(10월 8명 + 10~11월 12명)는 20명이 아닌 12명으로 집계한다(GA15)
+  app.store.put(PULSE_SALES_INDEX,p2.id,{projectId:p2.id,heads:[
+    {kind:'sales',runId:'2026-10-spring',title:'10월',measuredAt:{from:'2026-10-01T00:00:00Z',to:'2026-10-31T14:59:59Z'},summaryLine:'8명',uploadedAt:'2026-11-01T00:00:00Z'},
+    {kind:'sales',runId:'2026-11-spring',title:'10~11월 누적',measuredAt:{from:'2026-10-01T00:00:00Z',to:'2026-11-30T14:59:59Z'},summaryLine:'12명',uploadedAt:'2026-12-01T00:00:00Z'},
+  ]});
+  app.store.put(PULSE_MARKETING_REPORTS,`${p2.id}:sales:2026-10-spring`,{projectId:p2.id,kind:'sales',runId:'2026-10-spring',report:{kind:'sales',film:{source:'spring'},measuredAt:{from:'2026-10-01T00:00:00Z',to:'2026-10-31T14:59:59Z'},total:{buyers:8,items:10,amount:200000}}});
+  app.store.put(PULSE_MARKETING_REPORTS,`${p2.id}:sales:2026-11-spring`,{projectId:p2.id,kind:'sales',runId:'2026-11-spring',report:{kind:'sales',film:{source:'spring'},measuredAt:{from:'2026-10-01T00:00:00Z',to:'2026-11-30T14:59:59Z'},total:{buyers:12,items:15,amount:300000}}});
+  const afterOverlap=await call(owner,tok(owner),'/api/pulse/crm');
+  assert.equal(afterOverlap.data.clients[0].stats.totalMinBuyers,42+12,'겹치는 누적 리포트는 최댓값 12명만 센다');
+
+  // 90일 정리(retireRequest) 시 단독 프로젝트의 CRM 사본 연락처도 함께 지워져 재등장하지 않는다(GA2)
+  const pRetire=app.clientProjects.save(admin,{title:'미결제 의뢰',customerName:'사라질 가게',stage:'received',ownerId:owner.id}).project;
+  const rRow=app.store.get('clientProjects',pRetire.id);
+  app.store.put('clientProjects',pRetire.id,{...rRow,studio:{...rRow.studio,request:{schemaVersion:1,number:'P-2026-777',status:'draft',answers:{company:'사라질 가게',phone:'010-7777-8888',email:'gone@synth.test'}}}});
+  const beforeRetire=await call(owner,tok(owner),'/api/pulse/crm');
+  const retireClient=beforeRetire.data.clients.find(c=>c.company==='사라질 가게');
+  assert.ok(retireClient);
+  const savedRetire=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:retireClient.clientKey,revision:0,phone:'010-7777-8888',email:'gone@synth.test',staffNote:'잠깐 메모'});
+  assert.equal(savedRetire.status,200);
+  app.clientProjects.retireRequest(pRetire.id,{request:{schemaVersion:1,number:'P-2026-777',status:'retired'}});
+  assert.equal(app.store.get('pulseClientCrm',retireClient.clientKey),null,'90일 정리 후 단독 고객 CRM 사본 삭제');
 });

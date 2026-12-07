@@ -322,8 +322,13 @@ export function createPulseMarketing({store,clientProjects,features,salesUploads
   // 쓰기는 그 종류의 색인 하나만 읽고 쓴다. 상한은 두 색인을 합쳐 센다.
   const writable=(projectId,kind)=>{const docKind=indexKind(kind),current=readIndex(docKind,projectId);if(current.broken)throw fail('저장된 리포트 목록을 읽지 못했어요. 관리자에게 알려 주세요.',409);return {docKind,heads:current.heads,others:readIndex(docKind===PULSE_SALES_INDEX?PULSE_MARKETING_INDEX:PULSE_SALES_INDEX,projectId).stored};};
   const projectOf=row=>({name:row.title||'',client:row.customerName||''});
-  // 그 프로젝트의 고객에게 지금 칸이 보이는가: 스위치가 켜져 있고 리포트가 한 건 이상 있을 때만 참이다.
-  function visible(projectId){return enabled()&&indexOf(projectId).heads.length>0;}
+  // 그 프로젝트의 고객에게 지금 칸이 보이는가: 스위치가 켜져 있고 리포트, 전용 주소(판매 추적 세팅), 또는 올린 통계 파일이 하나 이상 있을 때 참이다.
+  function visible(projectId){
+    if(!enabled())return false;
+    if(indexOf(projectId).heads.length>0)return true;
+    if((linksOf(projectId).links?.films?.length||0)>0)return true;
+    return !!(salesUploads&&salesUploads.customerList(projectId).length>0);
+  }
 
   // 고객 경로. 프로젝트는 초대 세션에서만 정한다. 오류 문장은 영어 사전에 이미 있는 둘만 쓴다(pulse-i18n-server-errors.test.mjs).
   function customerList(token,search=''){
@@ -375,7 +380,7 @@ export function createPulseMarketing({store,clientProjects,features,salesUploads
     // 판매 결과는 본문까지 준다(담당자 「결과」 칸이 지난 회차를 고칠 때 그 숫자를 칸에 채운다). 본문 문서가 없거나 어긋나면 뺀다.
     const sales=heads.filter(head=>head.kind==='sales').map(head=>{const report=salesBody(row.id,head.runId);return report?{runId:head.runId,report}:null;}).filter(Boolean);
     const uploads=salesUploads?salesUploads.staffList(row.id):[];
-    return {projectId:row.id,project:projectOf(row),visible:enabled()&&heads.length>0,broken,reports:heads.map(staffHead),links,linksBroken,linksRevision:linksStamp(store.get(PULSE_SALES_LINKS,row.id)),sales,...(salesUploads?{uploads}:{})};
+    return {projectId:row.id,project:projectOf(row),visible:visible(row.id),broken,reports:heads.map(staffHead),links,linksBroken,linksRevision:linksStamp(store.get(PULSE_SALES_LINKS,row.id)),sales,...(salesUploads?{uploads}:{})};
   }
   // 전용 주소 묶음 저장: 통째로 덮는다(화면이 지금 묶음 전체를 보낸다). 손님에게는 보이지 않으므로 스위치와 상관없다.
   // base는 화면이 고치기 시작한 판 번호(직원 목록의 linksRevision, 없으면 null)다. 그사이 다른 창이 저장했으면 409로 막아 그 저장을 덮지 않는다(GPT 검수 11-30).

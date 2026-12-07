@@ -270,7 +270,9 @@ function uploadPart(m){
   const list=Array.isArray(m.uploads)?m.uploads:[];
   const statusLabel=st=>st==='applied'?t('결과에 반영됨'):st==='dismissed'?t('제외됨'):t('정리 대기');
   const rows=list.map(item=>{
-    const buyers=item?.kind==='stats'&&item.parsed?.ok?Number(item.parsed.total?.buyers)||0:null;
+    const summaryBuyers=item?.parsedSummary&&Number.isSafeInteger(item.parsedSummary.buyers)?item.parsedSummary.buyers:null;
+    const legacyBuyers=item?.parsed?.ok&&Number.isFinite(Number(item.parsed.total?.buyers))?Number(item.parsed.total.buyers):null;
+    const buyers=(item?.kind==='csv'||item?.kind==='stats')?(summaryBuyers??legacyBuyers):null;
     const detail=buyers!==null?t('결제 고객 {buyers}명 읽음',{buyers:fmt(buyers),count:buyers}):item?.kind==='image'?t('화면 캡처'):t('통계 파일');
     return `<li><div class="sx-mk-up-info"><b>${esc(item.fileName||'')}</b><span class="sx-small">${esc([detail,item.at?stamp(item.at):''].filter(Boolean).join(' · '))}</span></div><span class="sx-mk-up-st is-${esc(item.status||'pending')}">${esc(statusLabel(item.status))}</span></li>`;
   }).join('');

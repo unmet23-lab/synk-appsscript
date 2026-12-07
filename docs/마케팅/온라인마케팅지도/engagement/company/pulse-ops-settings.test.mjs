@@ -61,6 +61,14 @@ test('운영 설정 HTTP 경로: 직원은 읽기 가능 · 관리자만 쓰기 
   // 일반 직원도 저장된 계좌와 템플릿은 바로 읽음
   const afterMember=await req(member,mTok,'/api/pulse/ops-settings');
   assert.equal(afterMember.status,200);
+  assert.equal(afterMember.data.revision,1);
   assert.match(afterMember.data.bankGuide.formatted,/카카오뱅크/);
   assert.equal(afterMember.data.features,null);
+
+  // 낡은 revision으로 덮어쓰기 시도하면 409 충돌(GA19)
+  const stale=await req(admin,aTok,'/api/pulse/ops-settings',{body:{revision:0,bankGuide:{bank:'옛은행',account:'000',holder:'옛',note:''}}});
+  assert.equal(stale.status,409);
+  const fresh=await req(admin,aTok,'/api/pulse/ops-settings',{body:{revision:1,bankGuide:{bank:'신한은행',account:'110-555-666',holder:'싱크',note:'확인'}}});
+  assert.equal(fresh.status,200);
+  assert.equal(fresh.data.revision,2);
 });

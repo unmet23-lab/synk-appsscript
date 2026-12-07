@@ -64,8 +64,10 @@ function opsSettingsSection(ops,s){
   const canEdit=!!d.canEdit;
   const feat=d.features?.features||d.features||null;
 
+  const rev=Number.isSafeInteger(d.revision)?d.revision:0;
   return `<div class="admin-ops">
-    <form class="admin-card" data-form="ops-bank">
+    <form class="admin-card" data-form="ops-bank" data-revision="${rev}">
+      <input type="hidden" name="revision" value="${rev}">
       <div class="admin-card-head">
         <div>
           <h2>기본 입금 계좌 안내</h2>
@@ -84,7 +86,8 @@ function opsSettingsSection(ops,s){
       </fieldset>
     </form>
 
-    ${canEdit&&feat?`<form class="admin-card" data-form="ops-features">
+    ${canEdit&&feat?`<form class="admin-card" data-form="ops-features" data-revision="${rev}">
+      <input type="hidden" name="revision" value="${rev}">
       <div class="admin-card-head">
         <div>
           <h2>고객 기능 스위치</h2>
@@ -99,7 +102,8 @@ function opsSettingsSection(ops,s){
 
     ${seatsSection(s)}
 
-    <form class="admin-card" data-form="ops-kakao">
+    <form class="admin-card" data-form="ops-kakao" data-revision="${rev}">
+      <input type="hidden" name="revision" value="${rev}">
       <div class="admin-card-head">
         <div>
           <h2>카톡 복붙 안내문 템플릿</h2>
@@ -108,7 +112,7 @@ function opsSettingsSection(ops,s){
       </div>
       <fieldset ${canEdit?'':'disabled'}>
         <div class="admin-kakao-grid">
-          ${KAKAO_STAGES.map(stage=>`<label class="field"><span><b>${esc(stage.label)}</b> · ${esc(stage.hint)}</span><textarea name="${esc(stage.key)}" rows="3" maxlength="1000">${esc(tpl[stage.key]||DEFAULT_KAKAO_TEMPLATES[stage.key]||'')}</textarea></label>`).join('')}
+          ${KAKAO_STAGES.map(stage=>`<label class="field"><span><b>${esc(stage.label)}</b> · ${esc(stage.hint)}</span><textarea name="${esc(stage.key)}" rows="3" maxlength="500">${esc(tpl[stage.key]||DEFAULT_KAKAO_TEMPLATES[stage.key]||'')}</textarea></label>`).join('')}
         </div>
         ${canEdit?'<div class="button-row"><button type="submit" class="button primary" data-mutate>카톡 템플릿 저장</button></div>':''}
       </fieldset>
