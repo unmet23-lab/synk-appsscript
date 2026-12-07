@@ -11,7 +11,11 @@
  * 옛 묶음은 칸을 300px로 줄여 40px 글자가 11px로 보였고(실제 폰에선 14px 남짓), 0~3초도 2초 간격이라 첫 장면을 거의 못 봤다.
  *
  *   node tools/낯선이시험.js <영상.mp4> --말 <말.txt|.srt> --브랜드 <lab-en|lab-mn|lab-cn|lab-mm|synkbrief|yuhobuilds|pulse|공모전>
- *       [--밖 <폴더>] [--컷 <초,초,…>|끔] [--지난 자동|없음|<편 폴더 또는 영상>,<…>] [--틀 퀴즈] [--중간] [--그래픽질문끔]
+ *       [--밖 <폴더>] [--컷 <초,초,…>|끔] [--지난 자동|없음|<편 폴더 또는 영상>,<…>] [--틀 퀴즈] [--중간] [--그래픽질문끔] [--편 <편 폴더>] [--무음질문끔]
+ *   첫 3초 무음 관문(12-07): synkbrief · yuhobuilds 최종 판(--중간 아님)은 tools/lib/첫3초무음관문.js로 첫3초_무음.mp4 · 시트 · 작은 화면 시트 ·
+ *     진단 JSON과 기획 · 대본 없는 첫3초_무음_질문.md를 <밖>/무음블라인드/에 따로 만들고, 편 폴더(--편 또는 영상 경로)가 있으면
+ *     <밖>/자료링크_점검.json을 남긴다(시험관이 여는 블라인드 폴더에 말.txt · 질문.md · 링크 점검이 섞이지 않게, 12-07 2차 교차 검수).
+ *     --무음질문끔 또는 SYNK_무음질문=끔이면 만들지 않는다. 실패해도 질문.md는 그대로 만든다.
  *   그래픽 편 질문(12-04): synkbrief · yuhobuilds(시청자 표의 그래픽점검)는 16번(휴대폰 크기에서 작거나 어두워 안 보인 자리)과
  *     17번(앞 장면에서 다음 장면으로 넘어갈 때 맥락이 끊긴 자리 — --중간에서는 15번이 묻으니 뺀다)을 더 묻는다. 번호 1~15는 그대로다.
  *     --그래픽질문끔 또는 환경 변수 SYNK_그래픽질문=끔이면 예전 질문 그대로.
@@ -190,14 +194,16 @@ function buildWorthPrompt({ brand, sheets, sheet, speech, cuts = false }) {
 }
 
 function probe(video) {
-  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', video],
+  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,avg_frame_rate,r_frame_rate:format=duration', '-of', 'json', video],
     { encoding: 'utf8', windowsHide: true });
   let info = null;
   try { info = JSON.parse(String(r.stdout)); } catch { /* 아래에서 멈춘다 */ }
   const sec = Number(info?.format?.duration);
   const s = info?.streams?.[0] || {};
   if (r.status !== 0 || !(sec > 0)) throw new Error('ffprobe로 길이를 못 읽었다: ' + String(r.stderr || '').trim());
-  return { duration: sec, landscape: Number(s.width) > Number(s.height) };
+  // 초당 장 수 — 첫 3초 무음 관문이 끝 장면을 몇 초 앞에서 찍을지 정한다(24fps 3초 영상의 끝 빈 프레임, 12-07 교차 검수 P1)
+  const { fps풀기 } = require('./lib/첫3초무음관문.js');
+  return { duration: sec, landscape: Number(s.width) > Number(s.height), fps: fps풀기(s.avg_frame_rate) || fps풀기(s.r_frame_rate) || 24 };
 }
 
 // 찍을 장면: 0~3초는 0.5초마다(첫 장면에서 넘길지가 갈린다), 그 뒤는 2초마다, 그리고 끝에서 0.3초 앞 장면(끝 카드).
@@ -420,12 +426,13 @@ function main(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--중간') args['중간'] = true;   // 값 없는 선택
     else if (argv[i] === '--그래픽질문끔') args['그래픽질문끔'] = true;   // 값 없는 선택(12-04)
+    else if (argv[i] === '--무음질문끔') args['무음질문끔'] = true;   // 값 없는 선택(12-07 첫 3초 무음 관문)
     else if (argv[i].startsWith('--')) args[argv[i].slice(2)] = argv[i + 1], i += 1;
     else args._.push(argv[i]);
   }
   const video = args._[0];
   if (!video || !args['말'] || !args['브랜드']) {
-    console.error('쓰는 법: node tools/낯선이시험.js <영상.mp4> --말 <말.txt|.srt> --브랜드 <lab-en|lab-mn|lab-cn|lab-mm|synkbrief|yuhobuilds|pulse|공모전> [--밖 <폴더>] [--컷 <초,초,…>|끔] [--지난 자동|없음|<편 폴더|영상>,…] [--틀 퀴즈] [--첫컷 <편 폴더>] [--첫컷시작 <초> --첫컷끝 <초>] [--첫컷컷들 "<컷,컷>"] [--첫컷주문 "<장면 주문>"] [--첫컷반박 "<열쇠>=<근거>"]');
+    console.error('쓰는 법: node tools/낯선이시험.js <영상.mp4> --말 <말.txt|.srt> --브랜드 <lab-en|lab-mn|lab-cn|lab-mm|synkbrief|yuhobuilds|pulse|공모전> [--밖 <폴더>] [--컷 <초,초,…>|끔] [--지난 자동|없음|<편 폴더|영상>,…] [--틀 퀴즈] [--편 <편 폴더>] [--무음질문끔] [--첫컷 <편 폴더>] [--첫컷시작 <초> --첫컷끝 <초>] [--첫컷컷들 "<컷,컷>"] [--첫컷주문 "<장면 주문>"] [--첫컷반박 "<열쇠>=<근거>"]');
     return 2;
   }
   const who = 시청자[args['브랜드']];
@@ -498,11 +505,14 @@ function main(argv) {
   const 그래픽질문 = args['그래픽질문끔'] !== true;
   fs.writeFileSync(path.join(out, '질문.md'), buildPrompt({ brand: args['브랜드'], sheets, speech, cuts, previous, 틀: args['틀'] || null, 중간: args['중간'] === true }, { 그래픽질문 }));
   fs.writeFileSync(path.join(out, '볼이유_질문.md'), buildWorthPrompt({ brand: args['브랜드'], sheets, speech, cuts }));
+  const 무음 = 무음관문켬(args) && !firstCut ? 첫3초무음재료(src, out, args, info) : null;
   console.log(`재료: ${out} · 장면 ${shots.length}칸 / 그림 ${sheets.length}장 · 지난 편 ${previous.length ? previous.map((p) => p.name).join(' · ') : '없음'}`);
+  if (무음) for (const 줄 of 무음.줄) console.log(줄);
   if (자동글) console.log(자동글);
   if (want === '자동' && who.계정 && previous.length < 2) console.log(`  지난 편을 ${previous.length}편만 찾았다(${who.계정} 판에 영상이 있는 편) — 9번은 그만큼만 본다`);
   for (const 줄 of 다음글(args['브랜드'], 흠갈래, { 중간: args['중간'] === true, 그래픽질문 })) console.log(줄);
   if (args['중간'] === true) console.log(중간관문);
+  if (무음 && 무음.질문) console.log(무음안내);
   if (firstCut) {
     // 시험용 눈 바꿔치기 변수는 실제 첫 컷 검사에 넘기지 않는다(첫컷검사.py 눈변수와 같다).
     // Windows는 환경 변수 이름의 대소문자를 가리지 않으므로 대문자로 견준다.
@@ -513,6 +523,53 @@ function main(argv) {
     return result.status ?? 1;
   }
   return 0;
+}
+
+// 첫 3초 무음 관문(12-07 · 12-04 개편 「첫 3초 무음 관문」 · 「빈손 끝 금지」) — synkbrief · yuhobuilds 최종 판에만.
+// 시험관에게는 소리 · 대본 · 기획 없이 첫 3초 그림만 준다(아스트라 P1: 기획을 알면 무음 이해 시험이 오염된다).
+// 화소 변화량은 진단 수치일 뿐 합격 기준이 아니다. 실패해도 기존 질문.md는 그대로 만들고 경고 한 줄만 남긴다.
+// 첫 컷 확인(--첫컷 · 장면/ 시안)은 편의 첫 3초가 아니라 묻지 않는다.
+const 무음안내 = '  → 첫 3초 무음(12-04 개편): 무음블라인드/첫3초_무음_질문.md를 기획·대본 없이 독립 시험관 1명에게 먼저 주어 소리 없이 변화가 읽히는지 확인한다(그 폴더만 열게 한다).';
+const 무음브랜드 = new Set(['synkbrief', 'yuhobuilds']);
+function 무음관문켬(args = {}) {
+  return 무음브랜드.has(args['브랜드']) && args['중간'] !== true && args['무음질문끔'] !== true && String(process.env.SYNK_무음질문 || '') !== '끔';
+}
+
+// 영상이 든 편 폴더의 전체 경로(docs/마케팅/<편>) — 없으면 null
+function 편폴더(file) {
+  const parts = path.resolve(file).split(path.sep);
+  const i = parts.lastIndexOf('마케팅');
+  return i >= 0 && parts[i + 1] && i + 1 < parts.length - 1 ? parts.slice(0, i + 2).join(path.sep) : null;
+}
+
+function 첫3초무음재료(src, out, args, info, { 관문 = require('./lib/첫3초무음관문.js') } = {}) {
+  const 줄 = [];
+  let 질문 = false;
+  // 블라인드 재료는 <밖>/무음블라인드/에만 둔다 — 말.txt · 질문.md · 자료링크_점검.json과 한 폴더에 섞이지 않게(12-07 2차 교차 검수 P1)
+  const 블라인드 = path.join(out, 관문.블라인드폴더 || '무음블라인드');
+  try {
+    if (관문.블라인드폴더준비) 관문.블라인드폴더준비(out);
+    else { fs.rmSync(블라인드, { recursive: true, force: true }); fs.mkdirSync(블라인드, { recursive: true }); }
+    const 진단 = 관문.무음첫3초만들기(src, 블라인드, { info });
+    fs.writeFileSync(path.join(블라인드, '첫3초_무음_질문.md'), 관문.무음질문만들기({ brand: args['브랜드'], sheet: 진단.시트, smallSheet: 진단.작은시트, durationSec: 진단.길이 }));
+    질문 = true;
+    줄.push(`  첫 3초 무음: 변화 0↔1초 ${(진단.변화0_1 * 100).toFixed(1)}% · 0↔2초 ${(진단.변화0_2 * 100).toFixed(1)}% (진단 수치 — 판정은 무음 질문 답으로)${진단.경고.length ? ` · 경고 ${진단.경고.join(' / ')}` : ''}`);
+  } catch (e) {
+    줄.push(`  경고: 첫 3초 무음 재료를 못 만들었다 — ${String(e.message || e).split(/\r?\n/)[0].slice(0, 160)}`);
+  }
+  const ep = args['편'] ? path.resolve(String(args['편'])) : 편폴더(src);
+  if (ep && fs.existsSync(ep)) {
+    try {
+      const r = 관문.자료링크점검(ep, { 브랜드: args['브랜드'] });
+      fs.writeFileSync(path.join(out, '자료링크_점검.json'), JSON.stringify(r, null, 2) + '\n');
+      줄.push(`  ${r.요약줄}`);
+    } catch (e) {
+      줄.push(`  경고: 자료 링크 점검을 못 했다 — ${String(e.message || e).split(/\r?\n/)[0].slice(0, 160)}`);
+    }
+  } else if (args['편']) {
+    줄.push(`  경고: --편 ${args['편']} 폴더가 없어 자료 링크 점검을 건너뛰었다`);
+  }
+  return { 질문, 줄, 폴더: 블라인드 };
 }
 
 // 재료를 다 만든 뒤 찍는 「다음:」 줄과, 사람이 나오는 브랜드면 그 아래 답 처리 줄(11-16 흠 장부). 파일을 쓰지 않고 던지지 않는다
@@ -549,4 +606,4 @@ if (require.main === module) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
 
-module.exports = { 중간관문, 첫컷인자, 화면글먼저, 화면글언어, srtToLines, readSpeech, buildPrompt, buildWorthPrompt, parseCuts, cutShots, shotTimes, sceneTimes, addCutShots, detectCuts, 자동칸, pickPrevious, episodeOf, 시청자, 답처리줄, 다음글 };
+module.exports = { 무음안내, 무음관문켬, 편폴더, 첫3초무음재료, 중간관문, 첫컷인자, 화면글먼저, 화면글언어, srtToLines, readSpeech, buildPrompt, buildWorthPrompt, parseCuts, cutShots, shotTimes, sceneTimes, addCutShots, detectCuts, 자동칸, pickPrevious, episodeOf, 시청자, 답처리줄, 다음글 };

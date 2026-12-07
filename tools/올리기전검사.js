@@ -2,7 +2,7 @@
 'use strict';
 /* 올리기 전 검사(2026-10-21) — 1일 1편 편 폴더 하나의 올릴 묶음을 명령 하나로 본다. 영상·글은 바꾸지 않는다.
  *
- *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--음악층자동끔] [--경고모두]
+ *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--음악층자동끔] [--경고모두]
  *   --음악층자동끔(12-04): ⑲ 음악층 기록이 없거나 낡았을 때 tools/음악층.js를 한 번 돌려 새로 재고 검사하는 것을 끈다(SYNK_음악층자동=끔과 같다).
  *   --경고모두(12-04): 화면에서 확인할 것을 접지 않고 다 찍는다(SYNK_경고접기=끔과 같다). 접기는 화면 글만 바꾼다 — tools/lib/경고정리.js.
  *
@@ -95,6 +95,9 @@
  *      초 표기 셋 넘게(3단 쌓임) · 요약 카드 아닌 끝과 반전 · 끝 새 사건 근거 · 사건 효과음 두 곳 넘게(한 곳이면 확인할 것). 어기면 고칠 것.
  *      일부러 다르게 짠 자리는 준비.json 「이야기판단」 {"<code 또는 전체>": "까닭"}. 그림 굽기 전에는 node tools/lib/LAB이야기관문.js <편 폴더>로 먼저 본다
  *      — 12-03 유호님 「끝의 힘이나 사건 없고 내용이 재미가 점점 없어지고 있거든」
+ *   ㉗ 소리 박자(12-07, tools/lib/소리박자관문.js) — 영상마다 미디어 지문(tools/미디어지문.js)을 한 번 재어 게시/미디어지문.json(SHA-256 열쇠)에 남기고
+ *      4초 넘는 단조 구간 · 의도 큐 대비 중앙 오차 120ms 넘음 · 오마주 원본보다 효과음 절반 미만을 본다. 처음 2주(12-21까지)는 기록 전용이라
+ *      등급 「기록」만 내고 결과 · 고칠것 · 확인할것을 바꾸지 않는다. 의도한 연출은 준비.json 「소리박자판단」. 끄기: --소리박자건너뛰기 · SYNK_소리박자=끔
  *
  * 「고칠 것」은 올리기 전에 꼭 고칠 것(서버·API가 거절하거나 기준을 어김), 「확인할 것」은 기계가 확신하지 못해 눈으로 볼 것이다.
  * 결과는 그 편 게시/준비.json의 「검사」 칸에 남긴다(--저장안함이면 안 남김). 영상마다 크기·수정 시각·SHA-256을 같이 적어 두어,
@@ -121,6 +124,7 @@ const 예외 = require('./lib/예외판단.js');   // 목소리속도판단 · �
 const 경고정리 = require('./lib/경고정리.js');
 const { bedNoiseFindings } = require('./lib/바탕소리관문.js');
 const { audioAuditFindings } = require('./lib/오디오청취관문.js');
+const { soundRhythmFindings } = require('./lib/소리박자관문.js'); // ㉗ 소리 박자(12-07) — 2주 기록 전용, 게시를 막지 않는다
 const { finalCutFindings, 까닭관문, 글자까닭올림 } = require('./lib/최종본관문.js');
 const { mnPickFindings } = require('./lib/몽골고르기관문.js');
 const { rightWrongFindings } = require('./lib/맞음틀림관문.js');
@@ -1280,6 +1284,21 @@ function videoChecks({ videos, versionVideos }, { posted = new Map(), now = Date
   return jobs.map((job) => ({ ...job, 판: [...new Set(job.users.map((p) => p.account))] }));
 }
 
+// ㉗ 소리 박자는 기록 전용 관문이다 — 예기치 않은 오류가 나도 등급 「기록」 한 줄만 남기고 검사와 종료 코드를 깨지 않는다(12-07 교차 검수 P1)
+async function 소리박자안전(bundle, files, opts = {}, impl = soundRhythmFindings) {
+  try {
+    const r = await impl(bundle, files, opts);
+    return Array.isArray(r) ? r : [];
+  } catch (error) {
+    return [{ level: '기록', code: 'sound-rhythm-failed', where: '소리 박자', message: `소리 박자 관문이 멈췄다(${String(error && error.message || error).split('\n')[0].slice(0, 160)}) — 게시는 막지 않는다` }];
+  }
+}
+// 소리 박자 끄기 두 길(--소리박자건너뛰기 · SYNK_소리박자=끔)을 실행과 기록 「건너뜀」에 똑같이 쓴다
+const 소리박자끔 = (opts = {}) => Boolean(opts.skipSoundRhythm || process.env.SYNK_소리박자 === '끔');
+function 건너뜀목록(opts = {}) {
+  return [opts.skipOcr && '글자 인식', opts.skipLinks && '링크', opts.skipAudioAudit && '오디오 청취', 소리박자끔(opts) && '소리 박자'].filter(Boolean);
+}
+
 async function run(dir, opts = {}) {
   const bundle = 묶음.load(dir);
   const prep = bundle.prep;
@@ -1379,6 +1398,8 @@ async function run(dir, opts = {}) {
   // ㉕ 오디오 청취(12-02 v4) — BGM 없는 순수 목소리 wav(⑭와 같은 voiceFiles 목록)를 구독 네온에게 양극단 기준과 블라인드로 들린다(기준 없을 때만 대본 참고)
   const script = 묶음.scriptText(bundle);
   findings.push(...await audioAuditFindings(bundle, [...videos.keys()], { save: !opts.noSave, skipAudioAudit: opts.skipAudioAudit, scriptText: script.text, voiceList: voiceFiles(bundle) }));
+  // ㉗ 소리 박자(12-07 Track D) — 미디어 지문을 파일당 한 번 재어 게시/미디어지문.json에 남긴다. 처음 2주는 등급 「기록」만 내 결과를 바꾸지 않는다
+  findings.push(...await 소리박자안전(bundle, [...videos.keys()], { save: !opts.noSave, skipSoundRhythm: 소리박자끔(opts) }));
   // 까닭 관문(11-23): 최종 확인 전 두 브랜드 편의 글자 가림 · 같은 구도 · 되풀이 · 끝소리 확인할 것은 「최종본판단」 까닭이 없으면 고칠 것(tools/lib/최종본관문.js).
   // 끝 화면 길이(end-card)는 폴더 날짜 12-02부터 시작한 편만(12-01) — 앞서 시작한 편은 확인할 것 그대로 알림만
   const 까닭 = 까닭관문(bundle);
@@ -1462,7 +1483,7 @@ async function run(dir, opts = {}) {
     도구: 'tools/올리기전검사.js', 시각: kst(), 결과: result,
     고칠것: fixes.map(line), 확인할것: looks.map(line), 파일: fileSummaries, ...(voice.summary ? { 목소리: voice.summary } : {}),
     ...(repeat.summary?.지난편?.length ? { 지난편: repeat.summary.지난편 } : {}),
-    ...(opts.skipOcr || opts.skipLinks || opts.skipAudioAudit ? { 건너뜀: [opts.skipOcr && '글자 인식', opts.skipLinks && '링크', opts.skipAudioAudit && '오디오 청취'].filter(Boolean) } : {}),
+    ...(건너뜀목록(opts).length ? { 건너뜀: 건너뜀목록(opts) } : {}),
     기록: path.relative(bundle.repo, out).split(path.sep).join('/'),
   };
   fs.writeFileSync(path.join(out, '검사.json'), JSON.stringify({ ...record, 항목: findings, 대본: script.files }, null, 2) + '\n');
@@ -1515,7 +1536,7 @@ function 영상판지문(dir) {
 
 function parseArgs(argv) {
   const opts = { json: argv.includes('--json'), noSave: argv.includes('--저장안함'), skipLinks: argv.includes('--링크건너뛰기'), skipOcr: argv.includes('--글자인식건너뛰기'), skipAudioAudit: argv.includes('--오디오청취건너뛰기'),
-    skipMusicAuto: argv.includes('--음악층자동끔'), showAllWarnings: argv.includes('--경고모두') };
+    skipSoundRhythm: argv.includes('--소리박자건너뛰기'), skipMusicAuto: argv.includes('--음악층자동끔'), showAllWarnings: argv.includes('--경고모두') };
   const dirs = argv.filter((a) => !a.startsWith('--'));
   return { opts, dirs };
 }
@@ -1531,7 +1552,7 @@ function 확인할것찍기(record, findings, prevLooks, opts = {}, { 찍기 = c
 async function main() {
   const { opts, dirs } = parseArgs(process.argv.slice(2));
   if (dirs.length !== 1) {
-    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--음악층자동끔] [--경고모두]');
+    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--음악층자동끔] [--경고모두]');
     process.exitCode = 2;
     return;
   }
@@ -1546,6 +1567,8 @@ async function main() {
     if (record.고칠것.length) { console.log(`고칠 것 ${record.고칠것.length}`); record.고칠것.forEach((x) => console.log(`  ✗ ${x}`)); }
     // 확인할 것은 꼭 볼 것 · 새로 뜸 · 반복(접힘)으로 나눠 찍는다 — 화면 글만 바뀌고 record · 검사.json · 이력 · 끝 코드는 그대로(--경고모두로 예전 꼴)
     if (record.확인할것.length) 확인할것찍기(record, findings, prevLooks, opts);
+    // ㉗ 소리 박자 — 2주 기록 전용이라 결과에 섞지 않고 한 줄씩만 보인다
+    for (const f of findings.filter((x) => x && x.level === '기록')) console.log(`  · ${f.where} · ${f.message}`);
     console.log(`  기록: ${record.기록}`);
   }
   if (record.결과 === FIX) process.exitCode = 1;
@@ -1554,5 +1577,5 @@ async function main() {
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
 module.exports = { run, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
-  scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings,
+  scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록,
   homageFindings, aestheticFindings, AESTHETIC_FROM, compositionLikeOriginal, stillLikeOriginal, gapFinding, SAFE };

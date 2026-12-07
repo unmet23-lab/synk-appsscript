@@ -8,15 +8,17 @@
  * 튄 것은 실제 움직임이 있는 E5 「처음 쓰는 ㄹ」(72시간 13배)뿐이었다. 그래서 원본을 먼저 재고, 그 컷표 위에 우리 화면 · 말만 채운다
  * (docs/마케팅/기획장부/제작절차.md 「오마주」).
  *
- *   node tools/오마주.js 분해 <주소|원본.mp4> [--편 <편 폴더>] [--갈래 같은분야|형식만|우리편] [--주소 <원본 주소>] [--다시]
+ *   node tools/오마주.js 분해 <주소|원본.mp4> [--편 <편 폴더>] [--갈래 같은분야|형식만|우리편] [--주소 <원본 주소>] [--다시] [--지문없음] [--보컬분리]
  *   node tools/오마주.js 카본 <원본 ID> [--u <번호> --계정 <이름>]     Gemini 웹 카본(가장 높은 사고 수준)에 원본을 올려 첫 분석을 받는다(ego, 차례를 잡은 뒤 — 옛 명령 「아르곤」도 같다)
- *   node tools/오마주.js 나란히 <편 폴더> [--영상 <우리.mp4>] [--json]
+ *   node tools/오마주.js 나란히 <편 폴더> [--영상 <우리.mp4>] [--json] [--지문없음] [--보컬분리]
  *
  * 분해: 원본을 git 밖 <공용 작업본>/.tmp/오마주/<원본 ID>/에 받는다(유튜브 · 틱톡은 yt-dlp — H.264 + AAC를 먼저 고른다.
  *   릴스는 로그인 벽이라 tools/수요스캔/릴스읽기.mjs가 받은 mp4를 주고 --주소에 릴스 주소). 길이 · 크기 · 컷 시작 초(0.1초마다 이웃 장면 상관) ·
  *   한 구성 구간(tools/한구성.js) · 0.25초 소리 크기를 재고, 첫 3초(0.5초마다) · 컷마다 가운데 장면 묶음, 아르곤 첫 분석 지시문을 같은 폴더에 둔다.
  *   --편을 주면 그 편 폴더에 오마주.json(원본 주소 · 숫자 · 컷 시작 초만)을 쓰고 기획.md에 붙일 컷표 뼈대를 찍는다.
  *   원본의 영상 · 소리 · 말 · 화면 글은 저장소에 넣지 않는다(공개 저장소) — 오마주.json과 컷표에는 초와 우리 말로 쓴 구조만 둔다.
+ *   12-07부터 tools/미디어지문.js로 소리까지 재 측정.json에 전체 지문을, 오마주.json 「소리악보」에 숫자 · 초 · 태그 갈래 수만 둔다(--지문없음이면 건너뜀,
+ *   --보컬분리면 목소리를 뺀 바탕 갈래로 효과음을 듣는다). 못 재도 분해는 그대로 끝난다.
  * 아르곤: 분해 폴더의 원본(소리째)을 Gemini 웹 「카본」 · 사고 수준 가장 높은 단계(11-11부터, 고르기는 아르곤웹.mjs) 새 대화에 올려 지시문을 보내고 답을 받는다. 같은 계정을 여러
  *   세션이 쓰므로 먼저 `python synk-vendor/_공용차례/차례.py gemini 기다리기 <이름> <할 일>`로 차례를 잡고 --u · --계정에 `계정`이 준 그 줄의
  *   번호와 계정 이름을 준다(「gemini-a 77yuhbs https://gemini.google.com/u/1/」 → --u 1 --계정 77yuhbs — 화면의 계정 표시와 다르면 멈춘다).
@@ -25,7 +27,7 @@
  *   화면 다루기는 tools/아르곤웹.mjs(사진 · 지시문 검수와 같은 페이지 스크립트, 10-31). 보내기를 누른 뒤 끝나면 `아르곤_답.md.보냄.json`
  *   표시가 남는다 — 그때 같은 명령을 다시 부르면 다시 보내지 않고 같은 작업 공간의 탭에서 읽기만 한다(10-29 같은 원본을 두 번 보냄).
  * 나란히: 우리 영상의 컷을 같은 셈으로 재 오마주.json의 원본 컷과 견준다 — 길이 · 컷 수 · 첫 2초 · 박자(같은 순서로 0.5초 안에 짝지어지는
- *   컷 비율). 원본 파일이 .tmp에 있으면 같은 자리의 두 장면을 나란히 묶은 그림도 만든다(git 밖). tools/올리기전검사.js ⑮가 같은 셈을 쓴다.
+ *   컷 비율). 오마주.json에 「소리악보」가 있으면 우리 영상도 재 소리 비교(참고, 판정 밖)를 붙인다. 원본 파일이 .tmp에 있으면 같은 자리의 두 장면을 나란히 묶은 그림도 만든다(git 밖). tools/올리기전검사.js ⑮가 같은 셈을 쓴다.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,6 +35,7 @@ const { spawnSync } = require('node:child_process');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const 한구성 = require('./한구성.js');
 const 정지 = require('./정지구간.js');
+const 지문 = require('./미디어지문.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const W = 54, H = 96, FPS = 10;
@@ -40,6 +43,7 @@ const CUT = 0.55; // 이웃 장면(0.1초 차) 상관이 이보다 낮으면 컷
 const FLAT = 6; // 표준편차가 이보다 작으면 거의 한 색인 화면
 const FLAT_JUMP = 40; // 한 색 화면끼리는 평균 밝기가 이만큼 달라지면 컷
 const MIN_GAP = 0.2; // 이보다 가까운 컷은 하나로
+const FONT_FILE = 'C:/Windows/Fonts/arial.ttf';
 const FONT = "C\\:/Windows/Fonts/arial.ttf";
 // 나란히 기준 — 뼈대 일치를 본다(유호님 10-28 「기본을 1:1 구조로 가는게 맞지만 완전 똑같이 할 필요는 없어」): 훅 자리 · 칸 수 · 박자 · 반전 · 끝 장치.
 // 칸을 컷으로 나눌지 한 장면 안에서 바꿀지(화면 짜임)는 우리 판단이라 바로 넘기는 컷 수는 보지 않고 칸(박자) 수를 본다. 박자 짝은 원본 · 우리 가운데
@@ -71,9 +75,14 @@ function frames(file) {
   const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', path.resolve(file), '-vf', `fps=${FPS},scale=${W}:${H},format=gray`, '-f', 'rawvideo', '-'],
     { windowsHide: true, maxBuffer: 512 * 1024 * 1024 });
   if (r.status !== 0) throw new Error('ffmpeg 실패(장면 읽기): ' + String(r.stderr || '').trim().split('\n').slice(-2).join(' '));
+  return framesFromRaw(r.stdout);
+}
+
+// 54×96 회색 장면을 이어 붙인 버퍼 → [{ z, flat, mean }] (tools/미디어지문.js가 같은 셈을 쓴다)
+function framesFromRaw(raw) {
   const out = [];
-  for (let off = 0; off + W * H <= r.stdout.length; off += W * H) {
-    const v = r.stdout.subarray(off, off + W * H);
+  for (let off = 0; off + W * H <= raw.length; off += W * H) {
+    const v = raw.subarray(off, off + W * H);
     let m = 0;
     for (const x of v) m += x;
     m /= v.length;
@@ -256,8 +265,10 @@ function forArgon(dir, info) {
 // ── 묶음 그림 ──
 
 function grab(file, at, w, h, label, out) {
-  const vf = `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=black,`
-    + `drawtext=fontfile='${FONT}':text='${label}':x=6:y=6:fontsize=20:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=5`;
+  const base = `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=black`;
+  const vf = fs.existsSync(FONT_FILE)
+    ? `${base},drawtext=fontfile='${FONT}':text='${label}':x=6:y=6:fontsize=20:fontcolor=white:box=1:boxcolor=black@0.7:boxborderw=5`
+    : base;
   // 초당 장 수가 낮은 영상(6fps 슬라이드 꼴)은 끝 칸 시각(길이 − 0.15초)이 마지막 프레임의 시작 뒤라 한 장도 안 나온다 — 조금씩 앞으로 당겨 다시 뽑는다(11-13)
   for (const back of [0, 0.2, 0.5, 1]) {
     ffmpeg(['-y', '-ss', Math.max(0, at - back).toFixed(3), '-i', file, '-vf', vf, '-frames:v', '1', out], `${label} 장면`);
@@ -331,17 +342,27 @@ function decompose(arg, opts = {}) {
   const 구성 = 한구성.analyze(file);
   const 멈춤 = 정지.analyze(file);
   const 소리 = loudness(file);
+  // 소리 악보(tools/미디어지문.js) — 효과음 · 무음 · 음악 의존을 숫자로. 못 재도 분해는 그대로 간다.
+  let 미디어지문 = null, 지문오류 = null;
+  if (!opts.지문없음) {
+    try { 미디어지문 = (opts.지문뽑기 || 지문.지문뽑기)(file, { 보컬분리: Boolean(opts.보컬분리) }); } catch (e) { 지문오류 = String(e.message || e); }
+  }
+  const 소리악보 = 미디어지문 ? 지문.소리악보요약(미디어지문) : null;
+  // 원본 바이트 해시 — 같은 경로 · 같은 길이로 바뀐 원본도 알아본다(지문을 못 재도 옛 소리 악보를 물려주지 않게, 12-07 2차 교차 검수 P1)
+  let 원본해시 = null;
+  try { 원본해시 = 지문.파일해시(file); } catch { /* 해시를 못 내면 예전 판정(주소 · 길이)만 */ }
   const argonFile = forArgon(dir, info);
   sheet(file, 첫3초장면(info.길이), path.join(dir, '첫3초.jpg'), { cols: 7, w: 216, h: 384 });
   sheet(file, 칸장면(박자, info.길이), path.join(dir, '칸.jpg'));
   fs.writeFileSync(path.join(dir, '아르곤_지시문.md'), argonPrompt(info) + '\n');
   const 원본 = { 주소: src.주소, 곳: src.곳, id: src.id, ...pick(meta, ['채널', '채널id', '조회', '좋아요', '댓글', '올린날']), 길이: info.길이, 크기: `${info.폭}x${info.높이}`, 잰날: today() };
   const 측정 = { 도구: 'tools/오마주.js 분해', 원본: { ...원본, 제목: meta.제목 || null }, 영상: info, 컷, 박자,
-    한구성: 구성.segments.map((x) => [x.start, x.end]), 긴구성: 긴구성(구성.segments), 멈춤: 멈춤요약(멈춤), 소리0_25초: 소리, 아르곤판: path.basename(argonFile) };
+    한구성: 구성.segments.map((x) => [x.start, x.end]), 긴구성: 긴구성(구성.segments), 멈춤: 멈춤요약(멈춤), 소리0_25초: 소리, 아르곤판: path.basename(argonFile),
+    ...(미디어지문 ? { 미디어지문 } : {}), ...(지문오류 ? { 지문오류 } : {}) };
   fs.writeFileSync(path.join(dir, '측정.json'), JSON.stringify(측정, null, 1) + '\n');
   let 편 = null;
-  if (opts.편) 편 = writeEpisode(path.resolve(opts.편), { 원본, 컷, 박자, 긴구성: 측정.긴구성, 멈춤: 측정.멈춤, 갈래: opts.갈래, 폴더: dir });
-  return { dir, 원본, 컷, 박자, 영상: info, 편 };
+  if (opts.편) 편 = writeEpisode(path.resolve(opts.편), { 원본, 컷, 박자, 긴구성: 측정.긴구성, 멈춤: 측정.멈춤, 갈래: opts.갈래, 폴더: dir, 소리악보, 원본해시, 지문없음: Boolean(opts.지문없음), 다시: Boolean(opts.다시) });
+  return { dir, 원본, 컷, 박자, 영상: info, 편, ...(소리악보 ? { 소리악보 } : {}), ...(지문오류 ? { 지문오류 } : {}) };
 }
 
 // 원본의 거의 멈춘 시간(tools/정지구간.js) — 올리기 전 검사 ②가 같은 만큼 멈춘 우리 편을 「확인할 것」으로 내린다
@@ -349,7 +370,7 @@ const 멈춤요약 = (r) => ({ 비율: Math.round(r.ratio * 100) / 100, 구간: 
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]));
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
 
-function writeEpisode(dir, { 원본, 컷, 박자, 긴구성: 길게, 멈춤, 갈래, 폴더 }) {
+function writeEpisode(dir, { 원본, 컷, 박자, 긴구성: 길게, 멈춤, 갈래, 폴더, 소리악보 = null, 원본해시 = null, 지문없음 = false, 다시 = false }) {
   if (갈래 && !갈래들.includes(갈래)) throw new Error(`--갈래는 ${갈래들.join(' · ')} 가운데 하나다: ${갈래}`);
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, '오마주.json');
@@ -360,7 +381,14 @@ function writeEpisode(dir, { 원본, 컷, 박자, 긴구성: 길게, 멈춤, 갈
   const next = { 판: 1, ...old, 원본, 갈래: 갈래 || old.갈래 || null, 컷: 손 ? old.컷 : 컷, 박자: 손 ? old.박자 : 박자, 긴구성: 손 && old.긴구성 ? old.긴구성 : 길게, 멈춤,
     // 뼈대는 Claude가 칸을 보고 정한다 — 처음엔 훅 = 첫 박자(2초 안이면) · 끝 = 마지막 칸 시작만 채우고 반전은 비운다
     뼈대: old.뼈대 || { 훅: 박자.find((t) => t > 0 && t <= 2) ?? null, 반전: null, 끝: 박자.length ? 박자[박자.length - 1] : null },
-    확정: 손, 다르게: old.다르게 || [], 원본폴더: path.relative(공용작업본(ROOT), 폴더).split(path.sep).join('/') };
+    확정: 손, 다르게: old.다르게 || [], 원본폴더: path.relative(공용작업본(ROOT), 폴더).split(path.sep).join('/'),
+    // 소리 악보 — 숫자 · 초 · 태그 갈래 수만(남의 소리 · 말 · 가사는 넣지 않는다). 못 잰 회차는 옛 값을 지킨다.
+    ...(소리악보 ? { 소리악보 } : {}) };
+  // 옛 소리 악보를 물려주면 안 되는 때 — 지문을 일부러 건너뛰었거나(--지문없음), 다시 받았는데 못 쟀거나, 원본이 바뀌었다(12-07 교차 검수 P1).
+  // 같은 경로 · 같은 길이로 원본 파일만 바꿔 끼운 때는 옛 악보의 sha256과 이번 원본 해시가 다르다(12-07 2차 교차 검수 P1).
+  const 바이트바뀜 = Boolean(old.소리악보?.sha256 && 원본해시 && old.소리악보.sha256 !== 원본해시);
+  const 원본바뀜 = 바이트바뀜 || (Boolean(old.원본) && (old.원본.주소 !== 원본?.주소 || old.원본.길이 !== 원본?.길이));
+  if (!소리악보 && (지문없음 || 다시 || 원본바뀜)) delete next.소리악보;
   fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n');
   return { file, 컷표: cutTable(next) };
 }
@@ -429,7 +457,15 @@ function sideCheck(dir, opts = {}) {
     그림 = path.join(path.dirname(origFile), `나란히_${안전이름(path.basename(dir))}.jpg`);
     try { sideBySide(origFile, video, orig, ours, 그림); } catch (e) { 그림 = `못 만듦 — ${e.message}`; }
   }
-  return { 영상: video, 우리: ours, ...result, 그림, 확정: Boolean(j.확정) };
+  // 소리 비교 — 참고 지표다. 「맞음」 판정에는 넣지 않는다.
+  let 소리비교 = null;
+  if (j.소리악보 && !opts.지문없음) {
+    try {
+      const 우리지문 = (opts.지문뽑기 || 지문.지문뽑기)(video, { 보컬분리: Boolean(opts.보컬분리) });
+      소리비교 = 지문.지문비교(j.소리악보, 우리지문);
+    } catch (e) { 소리비교 = { 오류: String(e.message || e) }; }
+  }
+  return { 영상: video, 우리: ours, ...result, 그림, 확정: Boolean(j.확정), ...(소리비교 ? { 소리비교 } : {}) };
 }
 
 // ── 명령: 아르곤(ego) ──
@@ -469,7 +505,7 @@ function parseArgs(argv) {
   const o = { _: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (a === '--json' || a === '--다시') o[a.slice(2)] = true;
+    if (a === '--json' || a === '--다시' || a === '--지문없음' || a === '--보컬분리') o[a.slice(2)] = true;
     else if (a.startsWith('--')) { const v = argv[i + 1]; if (v === undefined || v.startsWith('--')) throw new Error(`${a} 뒤에 값이 없다`); o[a.slice(2)] = v; i += 1; }
     else o._.push(a);
   }
@@ -484,6 +520,8 @@ function main(argv) {
     if (o.json) { console.log(JSON.stringify(r, null, 1)); return 0; }
     console.log(`원본 ${r.원본.주소 || arg} · ${초(r.영상.길이)} · ${r.영상.폭}x${r.영상.높이} · ${r.컷.length}컷(${r.컷.map((t) => t.toFixed(1)).join(' ')}) · 박자 ${r.박자.length}칸(${r.박자.map((t) => t.toFixed(1)).join(' ')})`);
     console.log(`  측정 · 묶음 그림 · 카본 지시문(아르곤_지시문.md): ${r.dir}(git 밖)`);
+    if (r.소리악보) { const x = r.소리악보.효과음; console.log(`  소리 악보: ${x.분석가능 ? `효과음 ${x.사건수}개(분당 ${x.분당밀도}) · 첫 3초 ${x.첫3초소리사건있음 ? '있음' : '없음'} · ${x.BGM의존의심 ? 'BGM 의존 의심' : 'BGM 의존 아님'}` : `효과음 못 들음(${x.까닭 || '까닭 모름'})`} · 무음 ${r.소리악보.무음비율 ?? '—'}`); }
+    else if (r.지문오류) console.log(`  소리 악보 못 잼: ${r.지문오류}`);
     if (r.편) { console.log(`  편: ${r.편.file}\n\n${r.편.컷표}\n`); }
     console.log('다음: 칸.jpg · 첫3초.jpg로 컷 · 박자를 눈으로 확정해 오마주.json 「컷」 · 「박자」 · 「뼈대」(훅 · 반전 · 끝이 시작하는 원본 초)를 고치고 「확정」: true → 카본 첫 분석(node tools/오마주.js 카본 <원본 ID> --u <번호> --계정 <이름>, 차례를 잡은 뒤 `계정`이 준 그 줄로) → 컷표의 원본 칸을 우리 말로 채우고 우리 화면 · 말 칸을 쓴다.');
     return 0;
@@ -494,16 +532,18 @@ function main(argv) {
     if (o.json) { console.log(JSON.stringify(r, null, 1)); return r.맞음 ? 0 : 1; }
     console.log(`나란히 · ${path.basename(path.resolve(arg))} · ${r.맞음 ? '맞음' : '고칠 것'}${r.확정 ? '' : ' (원본 컷이 아직 「확정」 전)'}`);
     for (const x of r.항목) console.log(`  ${x.맞음 ? '✓' : x.다르게 ? '~' : '✗'} ${x.이름} — ${x.글}${x.다르게 ? ` · 다르게: ${x.다르게}` : ''}`);
+    if (r.소리비교) console.log(`  소리 비교(참고, 판정 밖): ${r.소리비교.요약줄 || r.소리비교.오류}`);
     if (r.그림) console.log(`  나란히 그림: ${r.그림}(git 밖)`);
     return r.맞음 ? 0 : 1;
   }
-  console.error('사용: node tools/오마주.js 분해 <주소|원본.mp4> [--편 <편 폴더>] [--갈래 같은분야|형식만|우리편] [--주소 <원본 주소>] [--다시]\n'
+  console.error('사용: node tools/오마주.js 분해 <주소|원본.mp4> [--편 <편 폴더>] [--갈래 같은분야|형식만|우리편] [--주소 <원본 주소>] [--다시] [--지문없음] [--보컬분리]\n'
     + '      node tools/오마주.js 카본 <원본 ID> [--u <번호> --계정 <이름>]\n      node tools/오마주.js 나란히 <편 폴더> [--영상 <우리.mp4>] [--json]');
   return 2;
 }
 
+// 내보내기를 직접 실행보다 먼저 둔다 — 미디어지문.js가 이 파일을 되불러 framesFromRaw를 쓴다(12-07 교차 검수 P1, 순환 require).
+module.exports = { compare, pairCuts, cutStarts, beatTimes, framesFromRaw, cutsOf, measure, decompose, writeEpisode, parseSource, probe, cutTable, sideCheck, episodeVideo, argonJob, 칸들, 기준, 갈래들 };
+
 if (require.main === module) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (error) { console.error(error.message); process.exitCode = 2; }
 }
-
-module.exports = { compare, pairCuts, cutStarts, beatTimes, cutsOf, measure, parseSource, probe, cutTable, sideCheck, episodeVideo, argonJob, 칸들, 기준, 갈래들 };

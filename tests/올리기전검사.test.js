@@ -1215,3 +1215,46 @@ test('영상 검사 차례(GB5) — 이미 나간 씨앗 판 + 안 나간 두채
   // 씨앗 판이 아직 안 나갔으면 씨앗 파일도 잰다
   assert.equal(검사.videoChecks(groups, { posted: new Map(), now: 공유지금 }).length, 2);
 });
+
+// ㉗ 소리 박자(12-07 Track D) — 2주 기록 전용: 올리기 전 검사의 결과를 바꾸지 않는다
+test('㉗ 소리 박자: soundRhythmFindings를 내보내고, 시험 안에서는 조용히 건너뛰며 고칠 것을 내지 않는다', async () => {
+  const 검사 = require('../tools/올리기전검사.js');
+  assert.equal(typeof 검사.soundRhythmFindings, 'function');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '소리박자연결-'));
+  try {
+    fs.mkdirSync(path.join(dir, '게시'));
+    const file = path.join(dir, '게시', 'final.mp4');
+    fs.writeFileSync(file, 'x');
+    const bundle = { dir, name: path.basename(dir), prep: { 브랜드: 'LAB' } };
+    assert.deepEqual(await 검사.soundRhythmFindings(bundle, [file], { save: false }), []);
+    const 걸림 = await 검사.soundRhythmFindings(bundle, [file], { save: false, 분석: () => ({ 파일: { 오디오있음: true }, 음향: { 최장단조구간초: 9 }, 효과음: { 분석가능: true } }) });
+    assert.deepEqual(걸림.map((f) => [f.level, f.code]), [['기록', 'sound-rhythm-monotone']]);
+    assert.ok(걸림.every((f) => f.level !== 규칙.FIX && f.level !== 규칙.LOOK));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ㉗ 12-07 교차 검수 회귀 — 기록 전용 관문은 어떤 오류로도 검사를 깨지 않고, 끄기 두 길은 「건너뜀」 기록과 같다
+test('㉗ 소리 박자 교차 검수 P1: 관문이 던져도 기록 한 줄만 남기고 검사를 깨지 않는다', async () => {
+  const 검사 = require('../tools/올리기전검사.js');
+  const r = await 검사.소리박자안전({ dir: os.tmpdir() }, [], {}, async () => { throw Object.assign(new Error('ENOENT: 영상이 사라졌다\n둘째 줄'), { code: 'ENOENT' }); });
+  assert.deepEqual(r.map((f) => [f.level, f.code]), [['기록', 'sound-rhythm-failed']]);
+  assert.match(r[0].message, /ENOENT: 영상이 사라졌다\)/);
+  assert.ok(r.every((f) => f.level !== 규칙.FIX && f.level !== 규칙.LOOK));
+  assert.deepEqual(await 검사.소리박자안전({}, [], {}, () => undefined), []);
+  const 정상 = [{ level: '기록', code: 'sound-rhythm-monotone' }];
+  assert.deepEqual(await 검사.소리박자안전({}, [], {}, async () => 정상), 정상);
+});
+
+test('㉗ 소리 박자 교차 검수: SYNK_소리박자=끔도 「건너뜀」에 남고, 둘 다 없으면 그대로다', () => {
+  const 검사 = require('../tools/올리기전검사.js');
+  const 옛 = process.env.SYNK_소리박자;
+  try {
+    delete process.env.SYNK_소리박자;
+    assert.equal(검사.소리박자끔({}), false);
+    assert.deepEqual(검사.건너뜀목록({}), []);
+    assert.deepEqual(검사.건너뜀목록({ skipSoundRhythm: true, skipOcr: true }), ['글자 인식', '소리 박자']);
+    process.env.SYNK_소리박자 = '끔';
+    assert.equal(검사.소리박자끔({}), true);
+    assert.deepEqual(검사.건너뜀목록({}), ['소리 박자']);
+  } finally { if (옛 === undefined) delete process.env.SYNK_소리박자; else process.env.SYNK_소리박자 = 옛; }
+});

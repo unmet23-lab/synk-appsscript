@@ -11,7 +11,7 @@
  * ③ 채널마다 최근 쇼츠 30편 조회 중앙값(그 편은 빼고)으로 배수를 잰다. 기준은 스캔과 같다 — 튄 편 ×3 · 최소 조회,
  * 「형식만」 원본 가능 ×5 · 10만(제작 절차 「오마주」 1).
  *
- *   node tools/수요스캔/뜨는원본.js [--일수 14] [--검색 12] [--최소 5000] [--날짜 YYYY-MM-DD] [--출력 <폴더>] [--갈래 "LAB 영어,LAB 몽골"]
+ *   node tools/수요스캔/뜨는원본.js [--일수 14] [--검색 12] [--최소 5000] [--날짜 YYYY-MM-DD] [--출력 <폴더>] [--갈래 "LAB 영어,LAB 몽골"] [--지문상위 3]
  *   node tools/수요스캔/뜨는원본.js --어 "AI 목소리 어색,TTS 자연스럽게" [--이름 실화] [--갈래 "LAB 영어"]   이 검색어만(설정 갈래 대신) — 실화 한 줄의
  *     「남도 겪나」 근거와 형식 원본을 찾을 때(--갈래를 주면 그 갈래의 지역 · 언어 · 최소 조회로). 결과는 뜨는원본_<이름>.md(같은 날 기본 판을 덮지 않게)
  *
@@ -19,10 +19,14 @@
  * 설정 「갈래」마다 몫(회차당 검색 수) · 지역 · 언어 · 최소 조회를 두고, 회차 전체는 「회차당」까지, 하루(태평양 날짜 — 한도가 풀리는 때)는
  * 이 도구 몫 「하루몫」까지만 쓴다(LAB 프로젝트 10,000단위를 업로드 · 자막 · 스캔과 나눠 쓴다). 쓴 단위는 <공용 작업본>/.tmp/수요스캔/뜨는원본_단위.json.
  * 결과: <공용 작업본>/.tmp/수요스캔/<날짜>/뜨는원본.md · 뜨는원본.json(git 밖 — 남의 제목이 들어 있다).
+ * --지문상위 N(기본 0 — 30분 예약은 그대로)이면 튄 편 상위 N편만 잠깐 받아(D:\tmp\synk-viral-fp-*, 끝나면 바로 지움) tools/미디어지문.js로
+ *   소리를 재 「소리」 칸(BGM 의존 의심 · 첫 3초 효과음 · 분당 효과음 · 컷 간격)을 붙인다. 못 재도 후보 목록은 그대로 남는다.
  * 틱톡 · 릴스는 이 도구가 못 찾는다(틱톡 검색 · 릴스 검색은 로그인 벽) — 스캔.js의 틱톡 프로필 · 릴스.js 결과를 함께 본다.
  */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const 수집 = require('./수요수집.js');
 const { median, multiple } = require('../lib/평소배수.js');
 const { 공용작업본 } = require('../lib/공용작업본.js');
@@ -33,7 +37,7 @@ const 기본 = { 일수: 14, 최소: 5000, 튄배수: 3, 형식만배수: 5, 형
 const 검색단위 = 100;
 
 function 인자(argv) {
-  const o = { 일수: 기본.일수, 검색: null, 최소: null, 날짜: null, 출력: null, 어: null, 이름: null, 갈래: null, 도움: false };
+  const o = { 일수: 기본.일수, 검색: null, 최소: null, 날짜: null, 출력: null, 어: null, 이름: null, 갈래: null, 지문상위: 0, 도움: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const 수 = () => { const v = Number(argv[++i]); if (!Number.isFinite(v) || v < 0) throw new Error(`${a} 뒤에 0 이상의 수`); return v; };
@@ -41,6 +45,7 @@ function 인자(argv) {
     else if (a === '--검색') o.검색 = 수();
     else if (a === '--최소') o.최소 = 수();
     else if (a === '--날짜') o.날짜 = argv[++i];
+    else if (a === '--지문상위') o.지문상위 = Math.floor(수());
     else if (a === '--출력') o.출력 = argv[++i];
     else if (a === '--어') o.어 = String(argv[++i] || '').split(',').map(q => q.trim()).filter(Boolean);
     else if (a === '--갈래') o.갈래 = String(argv[++i] || '').split(',').map(q => q.trim()).filter(Boolean);
@@ -120,10 +125,100 @@ function 누적편(누적들, 시작날) {
 const 천 = n => (n == null ? '?' : n >= 10000 ? `${Math.round(n / 1000) / 10}만` : n >= 1000 ? `${Math.round(n / 100) / 10}천` : String(n));
 const 칸글 = s => String(s || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
 
+/** 소리 칸 한 줄 — 지문을 못 재면 까닭만 */
+function 소리글(소리) {
+  if (!소리) return '';
+  if (소리.못잼) return `못 잼(${칸글(소리.못잼).slice(0, 40)})`;
+  const 조각 = [];
+  if (소리.BGM의존의심) 조각.push('BGM 의존 의심');
+  if (소리.첫3초소리사건있음 != null) 조각.push(`첫 3초 효과음 ${소리.첫3초소리사건있음 ? '있음' : '없음'}`);
+  if (소리.분당밀도 != null) 조각.push(`분당 ${소리.분당밀도}개`);
+  if (소리.컷간격중앙초 != null) 조각.push(`컷 ${소리.컷간격중앙초}초`);
+  // earshot이 못 들었으면 표에서 숨기지 않고 밝힌다 — 컷 간격만 보이면 효과음이 없는 편으로 읽힌다(12-07 교차 검수 P2)
+  if (소리.효과음못들음 && !조각.includes('효과음 못 들음')) 조각.push('효과음 못 들음');
+  return 조각.join(' · ') || '효과음 못 들음';
+}
+
 function 표(편들) {
-  const 머리 = '| 갈래 · 출처 | 영상 | 날짜 | 조회 | 배수 | 좋아요 · 댓글 | 길이 | 채널(구독) | 제목 |\n|---|---|---|---|---|---|---|---|---|';
-  const 줄 = 편들.map(p => `| ${칸글(p.출처)}${p.형식만 ? ' · **형식만 가능**' : ''} | [${p.id}](https://www.youtube.com/shorts/${p.id}) | ${p.날짜} | ${천(p.조회)} | ×${p.배수} | ${천(p.좋아요)}(${p.조회 ? Math.round((p.좋아요 || 0) / p.조회 * 1000) / 10 : '?'}%) · ${천(p.댓글수)} | ${p.길이}초 | ${칸글(p.채널이름)}(${천(p.구독)}) | ${칸글(p.제목).slice(0, 70)} |`);
+  // 소리를 잰 편이 하나라도 있을 때만 「소리」 칸을 붙인다 — --지문상위 0(기본)이면 표가 예전과 같다
+  const 소리칸 = 편들.some(p => p.소리);
+  const 머리 = `| 갈래 · 출처 | 영상 | 날짜 | 조회 | 배수 | 좋아요 · 댓글 | 길이 | 채널(구독) | 제목 |${소리칸 ? ' 소리 |' : ''}\n|---|---|---|---|---|---|---|---|---|${소리칸 ? '---|' : ''}`;
+  const 줄 = 편들.map(p => `| ${칸글(p.출처)}${p.형식만 ? ' · **형식만 가능**' : ''} | [${p.id}](https://www.youtube.com/shorts/${p.id}) | ${p.날짜} | ${천(p.조회)} | ×${p.배수} | ${천(p.좋아요)}(${p.조회 ? Math.round((p.좋아요 || 0) / p.조회 * 1000) / 10 : '?'}%) · ${천(p.댓글수)} | ${p.길이}초 | ${칸글(p.채널이름)}(${천(p.구독)}) | ${칸글(p.제목).slice(0, 70)} |${소리칸 ? ` ${소리글(p.소리)} |` : ''}`);
   return [머리, ...줄].join('\n');
+}
+
+/** 받기 임시 뿌리 — D:\tmp(없으면 만든다), D 드라이브가 없으면 OS 임시 폴더 */
+function 임시뿌리() {
+  if (process.platform === 'win32' && fs.existsSync('D:\\')) { try { fs.mkdirSync('D:\\tmp', { recursive: true }); return 'D:\\tmp'; } catch { /* 아래 */ } }
+  return os.tmpdir();
+}
+
+/** yt-dlp로 쇼츠 한 편을 폴더에 받는다 → mp4 경로(못 받으면 throw) */
+function 쇼츠받기(id, 폴더) {
+  const ytdlp = process.env.SYNK_YTDLP || 'yt-dlp';
+  const r = spawnSync(ytdlp, ['--ignore-config', '--no-playlist', '--no-progress', '-f', 'b[ext=mp4][height<=1280]/bv*[height<=1280]+ba/b', '--merge-output-format', 'mp4',
+    '-o', path.join(폴더, '원본.%(ext)s'), `https://www.youtube.com/shorts/${id}`], { encoding: 'utf8', windowsHide: true, timeout: 5 * 60_000, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }, maxBuffer: 64 * 1024 * 1024 });
+  const 파일 = fs.readdirSync(폴더).map(f => path.join(폴더, f)).find(f => /\.mp4$/i.test(f));
+  if (r.status !== 0 || !파일) throw new Error(`못 받음: ${String(r.stderr || r.error?.message || '').trim().split('\n').slice(-1).join(' ').slice(0, 120)}`);
+  return 파일;
+}
+
+const 고아나이ms = 2 * 3600e3;
+// 이 도구가 만든 임시 폴더라는 표 — 이름만 같은 남의 폴더(예: D:\tmp\synk-viral-fp-backup-2026)는 지우지 않는다(12-07 2차 교차 검수 P1)
+const 주인표 = '.synk-viral-fp-owner';
+const 주인도구 = 'tools/수요스캔/뜨는원본.js';
+/** 앞 회차가 강제로 끊겨 남긴 synk-viral-fp-* 폴더 가운데 2시간 지난 것만 지운다(이름 · 폴더 · 나이 · 주인표 넷 다 맞을 때만) */
+function 고아치우기(뿌리, 지금 = Date.now()) {
+  let 지운 = 0;
+  let 목록 = [];
+  try { 목록 = fs.readdirSync(뿌리, { withFileTypes: true }); } catch { return 0; }
+  for (const d of 목록) {
+    if (!d.isDirectory() || !/^synk-viral-fp-[A-Za-z0-9_-]+$/.test(d.name)) continue;
+    const p = path.join(뿌리, d.name);
+    try {
+      const st = fs.lstatSync(p);
+      if (!st.isDirectory() || 지금 - st.mtimeMs < 고아나이ms) continue;
+      // 주인표가 없으면 lstat이 던져 아래 catch로 건너뛴다 — 이 도구가 만든 폴더만 지운다
+      if (!fs.lstatSync(path.join(p, 주인표)).isFile()) continue;
+      // 표 안의 도구 이름과 만든 자리가 지금 폴더와 같아야 한다 — 표째 다른 이름으로 복사한 백업은 자리가 달라 지우지 않는다(12-07 3차 교차 검수 P1)
+      const marker = JSON.parse(fs.readFileSync(path.join(p, 주인표), 'utf8'));
+      if (!marker || marker.tool !== 주인도구 || typeof marker.dir !== 'string' || path.resolve(marker.dir) !== path.resolve(p)) continue;
+      fs.rmSync(p, { recursive: true, force: true });
+      지운 += 1;
+    } catch { /* 다른 회차가 쓰는 중이거나 이미 지움 */ }
+  }
+  return 지운;
+}
+
+/** 한 편의 소리 요약 — 받고, 재고, 받은 영상은 바로 지운다(Ctrl+C · 종료 신호로 끊겨도) */
+async function 소리재기(id, 주입 = {}) {
+  const 뿌리 = 주입.임시뿌리 || 임시뿌리();
+  고아치우기(뿌리, (주입.지금 || Date.now)());
+  const 폴더 = fs.mkdtempSync(path.join(뿌리, 'synk-viral-fp-'));
+  fs.writeFileSync(path.join(폴더, 주인표), JSON.stringify({ tool: 주인도구, dir: path.resolve(폴더), pid: process.pid }) + '\n');
+  // 끊김 정리 — 신호 손잡이를 다는 순간 기본 종료가 꺼지므로 지운 뒤 직접 끝낸다(SIGINT 130 · SIGTERM 143)
+  const 신호곳 = 주입.신호곳 || process;
+  const 끝내기 = 주입.끝내기 || (code => process.exit(code));
+  const 신호들 = ['SIGINT', 'SIGTERM'];
+  const 풀기 = () => { for (const s of 신호들) 신호곳.removeListener(s, 끊김); };
+  function 끊김(sig) {
+    풀기();
+    try { fs.rmSync(폴더, { recursive: true, force: true }); } catch { /* 지우기 실패는 다음 회차 고아치우기가 맡는다 */ }
+    끝내기(sig === 'SIGTERM' ? 143 : 130);
+  }
+  for (const s of 신호들) 신호곳.on(s, 끊김);
+  try {
+    const 파일 = await (주입.받기 || 쇼츠받기)(id, 폴더);
+    const fp = await (주입.지문뽑기 || require('../미디어지문.js').지문뽑기)(파일, {});
+    const 효 = fp?.효과음 || {};
+    return { BGM의존의심: 효.BGM의존의심 ?? null, 첫3초소리사건있음: 효.첫3초소리사건있음 ?? null, 분당밀도: 효.분당밀도 ?? null, 컷간격중앙초: fp?.시각?.컷간격중앙초 ?? null,
+      ...(효.분석가능 === false ? { 효과음못들음: 효.까닭 || true } : {}) };
+  } finally {
+    // 받기 · 재기는 동기 실행이라 그동안 온 신호는 아직 대기 중이다 — 한 바퀴 양보해 손잡이가 달린 채로 받게 한 뒤 푼다
+    await new Promise(r => setImmediate(r));
+    풀기();
+    fs.rmSync(폴더, { recursive: true, force: true }); // 남의 영상은 재고 나면 남기지 않는다
+  }
 }
 
 async function 돌리기(o, 주입 = {}) {
@@ -208,8 +303,13 @@ async function 돌리기(o, 주입 = {}) {
   const 튄 = 편들.filter(p => p.튄).sort((a, b) => (b.형식만 - a.형식만) || b.배수 - a.배수);
   const 큰데안튄 = 편들.filter(p => !p.튄 && !p.광고 && p.조회 >= 기본.형식만조회).sort((a, b) => b.조회 - a.조회).slice(0, 15);
   const 광고 = 편들.filter(p => p.광고 && p.조회 >= 기본.형식만조회).length;
+  // API 단위는 소리 재기 전에 장부에 적는다 — 소리 재는 동안 Ctrl+C로 끊겨도 이미 쓴 YouTube Data API 단위가 빠지지 않게(12-07 교차 검수 P1)
   const 단위 = 이번단위();
   try { 장부쓰기(장부파일, 오늘, 단위); } catch (e) { 못잼.push(`단위 장부를 못 씀 — ${e.message}`); }
+  // ⑤ 상위 N편 소리 — 한 편이 실패해도 다음 편 · 전체 스캔은 그대로 간다(yt-dlp 받기라 API 단위를 쓰지 않는다)
+  for (const p of 튄.slice(0, o.지문상위 || 0)) {
+    try { p.소리 = await (주입.소리재기 || 소리재기)(p.id, 주입); } catch (e) { p.소리 = { 못잼: String(e?.message || e).slice(0, 160) }; 못잼.push(`소리 ${p.id} — ${p.소리.못잼}`); }
+  }
   const 갈래글 = [...new Set(한검색.map(c => c.갈래))].map(g => {
     const 줄 = 한검색.filter(c => c.갈래 === g);
     return `${g} ${줄.length}번(${줄[0].지역 || '지역 제한 없이'} · ${줄[0].언어 || '언어 없이'})`;
@@ -245,7 +345,7 @@ async function 돌리기(o, 주입 = {}) {
 if (require.main === module) {
   let o;
   try { o = 인자(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
-  if (o.도움) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 23).join('\n')); process.exit(0); }
+  if (o.도움) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 25).join('\n')); process.exit(0); }
   돌리기(o).then(r => {
     console.log(`뜨는 원본 · 튄 편 ${r.튄.length}(형식만 가능 ${r.튄.filter(p => p.형식만).length}) · 못 잰 것 ${r.못잼.length} · API ${r.api.호출}번 · 약 ${r.api.단위}단위${r.api.멈춤 ? ` · 멈춤 ${r.api.까닭}` : ''}`);
     console.log(`  ${path.join(r.출력, `${r.파일}.md`)}`);
@@ -253,4 +353,4 @@ if (require.main === module) {
   }).catch(e => { console.error(e?.stack || e); process.exit(1); });
 }
 
-module.exports = { 인자, 갈래칸, 검색차례, 검색값, 태평양날짜, 장부쓰기, 판정하기, 누적편, 표, 돌리기, 기본 };
+module.exports = { 인자, 갈래칸, 검색차례, 검색값, 태평양날짜, 장부쓰기, 판정하기, 누적편, 표, 소리글, 소리재기, 고아치우기, 돌리기, 기본, 주인표 };
