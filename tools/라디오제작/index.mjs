@@ -1,8 +1,16 @@
 #!/usr/bin/env node
 // SYNK 브리핑 롱폼 AI 토론 라디오 — PC 오케스트레이션 CLI(설계 정본: docs/마케팅/synkbrief_AI토론라디오_설계.md v4).
 //   node tools/라디오제작/index.mjs 브리프 <수집 내보내기.json|.md …> --회차 <폴더> [--수집일 YYYY-MM-DD] [--예비 [--덮어쓰기]]
+//       [--피드백 <지난 회차 폴더|next_brief_feedback.json>]   지난 회차 지루함 지도의 진행 템포 보정을 00 진행 안내 끝에 덧붙인다(사실 기준표는 그대로)
+//       --피드백을 주거나 바꾸면 00 진행 안내가 달라져 코너 briefHash가 새로 계산된다(이미 만든 노트북 코너는 다시 만들어야 한다).
+//       --피드백 파일이 없거나 깨졌거나 스키마가 다르면 경고로 넘기지 않고 멈춘다. 안내 문장은 파일의 글이 아니라 검증된 플래그로 코드 표에서 다시 짓는다.
 //   node tools/라디오제작/index.mjs 노트북 <회차> [--재시도초기화]  ego Notebook 코너 생성 · 받기 · 정규화(재개 가능)
 //   node tools/라디오제작/index.mjs 합본 <회차> [--예비추가]       episode_full.wav/.m4a · chapters.json · 35~60분 판정
+//   node tools/라디오제작/index.mjs 입체화 <회차> [--패닝 0.08] [--덮어쓰기|--강제덮어쓰기]   화자별 미세 좌우 배치(L8 · R8) + 음량 균형 → episode_spatial.wav · spatial_report.json
+//       --덮어쓰기면 episode_full.wav도 바꾼다. chapters.json · 자막 메타 · 큐시트가 이미 원본 지문에 묶여 있으면 거부하고, --강제덮어쓰기만 통과한다
+//       (그 뒤 합본 이후 단계를 다시 해야 한다). 처음 바꿀 때 원본을 episode_full.orig.wav로 남기고 늘 그 원본에서 다시 만들어 몇 번 돌려도 결과가 같다.
+//       단, episode_full.wav가 spatial_report.json의 replacedSha256과 다르면(재합본) 낡은 백업이므로 새 음원으로 다시 백업한다.
+//   node tools/라디오제작/index.mjs 지루함지도 <회차> [--구간초 60]   1분 단위 지루함 점수 → boredom_map.json · next_brief_feedback.json(다음 회차 브리프 --피드백으로 쓴다)
 //   node tools/라디오제작/index.mjs 자막 <회차> [--번역파일 en.json] [--영어자동|--영어자동끄기] [--허깅페이스안씀] Scribe v2 · 화자 정렬 · fact_mismatch · srt · 챕터 · 하이라이트
 //       [--자동번역 [--번역모델 고품질|빠름]]                        빈 줄을 모두 옮겨야 성공. 실패하면 옮긴 묶음을 남기고 멈춘다
 //   node tools/라디오제작/index.mjs 발행정보 <회차> [--제목 <글>] [--소개 <글>] [--자동번역 [--번역모델 …]] [--덮어쓰기]   발행정보.json(쇼츠 칸이 비면 쇼츠 제목 · 요약도)
@@ -19,7 +27,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readJson, writeJsonAtomic, writeFileAtomic, sha256, sha256File, withFileLock, withFileLockSync, runFfprobe } from './lib/공용.mjs';
+import { readJson, writeJsonAtomic, writeFileAtomic, sha256, sha256File, withFileLock, withFileLockSync, runFfprobe, renameWithRetry } from './lib/공용.mjs';
 import { readCollection, writeEpisodeBrief, RESERVE_CORNER, officialKeyFacts } from './lib/브리프.mjs';
 import { createEpisodeState, loadEpisodeState, saveEpisodeState, addReserveCorner, applyBriefToState, withEpisodeLock, runEpisodeCorners, createEgoRunner } from './lib/노트북.mjs';
 import { normalizeCorner, assembleEpisode, DURATION_LIMITS } from './lib/합본.mjs';
@@ -33,9 +41,11 @@ import { renderEpisodeRemote, remoteRequested, fallbackRequested } from './lib/�
 import { initAssetsManifest, fetchAssets, normalizeBroll, buildCueSheet } from './lib/자료큐시트.mjs';
 import { buildRenderManifest16x9, buildShortsManifest, validateRenderManifest, buildPublishBundle, buildShortPublishBundle, sliceSrt, composeDescription, EN_REVIEW_HINT, shiftSrt, shiftChapterDescription } from './lib/발행패키지.mjs';
 import { resolveStudioAssets } from './스튜디오/경로.mjs';
+import { spatializeRadioAudio, DEFAULT_PAN_AMOUNT, MAX_PAN_AMOUNT } from './lib/음향입체화.mjs';
+import { analyzeBoredomMap, buildNextBriefFeedback, loadLatestBoredomFeedback } from './lib/지루함지도.mjs';
 
-const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--영어자동', '--영어자동끄기', '--허깅페이스안씀', '--자동번역', '--덮어쓰기', '--미리보기없음', '--쇼츠제외', '--렌더생략', '--클래식', '--인트로없음', '--장작소리없음', '--인트로나레이션없음', '--승인자료만', '--원격', '--로컬대체', '--도움', '--help']);
-const VALUES = new Set(['--회차', '--수집일', '--번역파일', '--영상', '--썸네일', '--번역모델', '--제목', '--소개', '--인코더', '--바이너리', '--시간제한분', '--인트로나레이션', '--본편영상ID']);
+const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--영어자동', '--영어자동끄기', '--허깅페이스안씀', '--자동번역', '--덮어쓰기', '--강제덮어쓰기', '--미리보기없음', '--쇼츠제외', '--렌더생략', '--클래식', '--인트로없음', '--장작소리없음', '--인트로나레이션없음', '--승인자료만', '--원격', '--로컬대체', '--도움', '--help']);
+const VALUES = new Set(['--회차', '--수집일', '--번역파일', '--영상', '--썸네일', '--번역모델', '--제목', '--소개', '--인코더', '--바이너리', '--시간제한분', '--인트로나레이션', '--본편영상ID', '--피드백', '--패닝', '--구간초']);
 const LISTS = new Set(['--카드']); // 다음 깃발이 나올 때까지 여러 값을 받는다
 export function parseArgs(argv) {
   const o = { _: [] };
@@ -96,10 +106,13 @@ export const commands = {
     if (!o['--회차']) throw new Error('--회차 <폴더>가 필요합니다.');
     const cards = [], rejected = [];
     for (const f of o._) { const r = readCollection(path.resolve(f)); cards.push(...r.cards); rejected.push(...r.rejected.map((x) => ({ file: f, ...x }))); }
+    // 사용자가 --피드백을 명시했으면 없거나 깨진 파일을 경고로 넘기지 않고 멈춘다(fail-closed).
+    const pacingFeedback = o['--피드백'] ? loadLatestBoredomFeedback(path.resolve(o['--피드백']), { strict: true }) : null;
+    if (pacingFeedback) log(`지난 회차 리듬 되먹임을 진행 안내에 덧붙입니다(늘어진 구간 ${pacingFeedback.hotspotMinutes.length}곳).`);
     const stateFile = path.join(dir, 'episode_state.json');
     const { brief, reset } = await withEpisodeLock(dir, `brief-${process.pid}`, async () => {
       const previous = readJson(path.join(dir, 'brief.json'), null);
-      const made = writeEpisodeBrief(dir, cards, { collectedAt: o['--수집일'] || null, reserve: !!o['--예비'], overwrite: !!o['--덮어쓰기'] });
+      const made = writeEpisodeBrief(dir, cards, { collectedAt: o['--수집일'] || null, reserve: !!o['--예비'], overwrite: !!o['--덮어쓰기'], ...(pacingFeedback ? { pacingFeedback } : {}) });
       if (!fs.existsSync(stateFile)) {
         saveEpisodeState(stateFile, createEpisodeState({ episodeId: path.basename(dir), corners: made.corners.filter((c) => !c.reserve) }));
         return { brief: made, reset: [] };
@@ -113,6 +126,80 @@ export const commands = {
     if (rejected.length) writeJsonAtomic(path.join(dir, 'brief_rejected.json'), rejected);
     log(`카드 ${cards.length}장 · 스키마 탈락 ${rejected.length}장 · 보류 코너 ${brief.held.map((h) => `${h.index}부(${h.reasons.join(',')})`).join(' ') || '없음'}`);
     return brief.held.length ? 2 : 0;
+  },
+  async 입체화(o, { log }) {
+    const dir = episodeOf(o);
+    const panAmount = o['--패닝'] === undefined ? DEFAULT_PAN_AMOUNT : Number(o['--패닝']);
+    if (!(Number.isFinite(panAmount) && panAmount >= 0 && panAmount <= MAX_PAN_AMOUNT)) throw new Error(`--패닝은 0 이상 ${MAX_PAN_AMOUNT} 이하의 수입니다: ${o['--패닝']}`);
+    const force = !!o['--강제덮어쓰기'];
+    const replace = force || !!o['--덮어쓰기'];
+    // 합본 · 렌더 · 다른 입체화와 같은 회차 잠금을 쥐고 한다(읽는 도중 episode_full.wav가 바뀌지 않게).
+    const { r, replacedEpisodeFull, sourceFile } = await withEpisodeLock(dir, `spatial-${process.pid}`, async () => {
+      const wav = path.join(dir, 'episode_full.wav');
+      const orig = path.join(dir, 'episode_full.orig.wav');
+      const segFile = path.join(dir, 'speaker_segments.json');
+      if (!fs.existsSync(wav)) throw new Error('episode_full.wav가 없습니다 — 합본 단계부터 하세요.');
+      if (!fs.existsSync(segFile)) throw new Error('speaker_segments.json이 없습니다 — 자막 단계부터 하세요.');
+      if (replace && !force) {
+        const bound = ['chapters.json', 'subtitles-ko.meta.json', 'cue_sheet.json'].filter((f) => fs.existsSync(path.join(dir, f)));
+        if (bound.length) throw new Error('chapters.json/자막이 원본 episode_full.wav 해시에 묶여 있어 --덮어쓰기를 막았습니다. 해시를 깨지 않으려면 --덮어쓰기 없이 episode_spatial.wav를 쓰거나, 합본 이후 단계를 다시 돌릴 때만 --강제덮어쓰기를 주세요.');
+      }
+      // episode_full.orig.wav는 지금 episode_full.wav가 '우리가 바꿔 넣은 그 파일'(직전 보고의 replacedSha256)일 때만 원본으로 믿는다.
+      // 그 사이 합본을 다시 돌려(예비 코너 추가 등) episode_full.wav가 바뀌었다면 낡은 백업이므로 새 음원을 원본으로 삼는다.
+      const reportFile = path.join(dir, 'spatial_report.json');
+      let prevReplacedSha = null;
+      let prevPendingSha = null;
+      try {
+        const prev = readJson(reportFile);
+        prevReplacedSha = (typeof prev?.replacedSha256 === 'string' && prev.replacedSha256)
+          || (prev?.replacedEpisodeFull === true && typeof prev.episodeFullSha256 === 'string' ? prev.episodeFullSha256 : null);
+        prevPendingSha = typeof prev?.pendingReplacedSha256 === 'string' && prev.pendingReplacedSha256 ? prev.pendingReplacedSha256 : null;
+      } catch { prevReplacedSha = null; prevPendingSha = null; }
+      const currentSha = sha256File(wav);
+      const origExists = fs.existsSync(orig);
+      const origTrusted = origExists && ((!!prevReplacedSha && currentSha === prevReplacedSha) || (!!prevPendingSha && currentSha === prevPendingSha));
+      if (replace && !origTrusted) {
+        // 처음 바꿀 때(또는 백업이 낡았을 때) 지금 원본을 남긴다. 이후 입력은 늘 이 원본이라 몇 번을 돌려도 패닝 · 리미터가 겹쳐 걸리지 않는다.
+        const tmp = `${orig}.${process.pid}.tmp`;
+        try { fs.copyFileSync(wav, tmp); renameWithRetry(tmp, orig); } finally { fs.rmSync(tmp, { force: true }); }
+        if (origExists) log('ℹ episode_full.wav가 마지막 입체화 뒤에 바뀌어(재합본) episode_full.orig.wav를 새 음원으로 다시 백업했습니다.');
+      }
+      const input = replace || origTrusted ? orig : wav;
+      const outPath = path.join(dir, 'episode_spatial.wav');
+      const made = spatializeRadioAudio({ wavPath: input, segments: readJson(segFile), outPath, panAmount });
+      // 이번에 바꾸지 않아도 episode_full.wav가 여전히 예전에 바꿔 넣은 그 파일이면 그 지문을 이어 적는다(다음 --강제덮어쓰기가 원본을 믿을 수 있게).
+      let report = { ...made, sourceFile: path.basename(input), replacedEpisodeFull: false, replacedSha256: origTrusted ? (prevReplacedSha || prevPendingSha) : null };
+      if (replace) {
+        const origSha = sha256File(orig);
+        // 교체 직전에 예정 해시를 먼저 저장해, 교체 직후 최종 보고서 저장이 실패해도 다음 재시도가 원본 백업을 잃지 않게 한다.
+        writeJsonAtomic(reportFile, { ...report, pendingReplacedSha256: made.outSha256, originalFile: path.basename(orig), originalSha256: origSha });
+        const tmp = `${wav}.${process.pid}.tmp`;
+        try { fs.copyFileSync(outPath, tmp); renameWithRetry(tmp, wav); } finally { fs.rmSync(tmp, { force: true }); }
+        // 바뀐 episode_full.wav의 실제 지문을 잠금 안에서 다시 잰다.
+        const replacedSha256 = sha256File(wav);
+        report = { ...report, replacedEpisodeFull: true, replacedSha256, episodeFullSha256: replacedSha256, originalFile: path.basename(orig), originalSha256: origSha };
+      }
+      writeJsonAtomic(reportFile, report);
+      return { r: made, replacedEpisodeFull: report.replacedEpisodeFull, sourceFile: report.sourceFile };
+    });
+    const fmt = (m) => Object.entries(m.speakers).map(([id, x]) => `${id} ${x.rmsDb ?? '-'}dB`).join(' / ');
+    log(`입체화 완료: ${r.outFile} · 패닝 ±${panAmount} · 화자 ${Object.entries(r.speakerMap).map(([id, x]) => `${id}(pan ${x.pan}, ${x.gainDb >= 0 ? '+' : ''}${x.gainDb}dB)`).join(' · ')}`);
+    log(`  전: ${fmt(r.before)} (차 ${r.before.imbalanceDb}dB) → 후: ${fmt(r.after)} (차 ${r.after.imbalanceDb}dB) · 최고 ${r.peakDbfs} dBFS`);
+    if (replacedEpisodeFull) log('⚠ episode_full.wav를 바꿨습니다. 소리 지문이 달라졌으니 자막 · 큐시트 · 매니페스트 단계를 다시 하세요.');
+    return 0;
+  },
+  async 지루함지도(o, { log }) {
+    const dir = episodeOf(o);
+    const windowSec = o['--구간초'] === undefined ? 60 : Number(o['--구간초']);
+    if (!(Number.isFinite(windowSec) && windowSec >= 10)) throw new Error(`--구간초는 10 이상의 수입니다: ${o['--구간초']}`);
+    const wav = path.join(dir, 'episode_full.wav');
+    const map = analyzeBoredomMap({ sentences: readJson(path.join(dir, 'sentences.json')), wavPath: fs.existsSync(wav) ? wav : null, windowSec });
+    const feedback = buildNextBriefFeedback(map, { sourceEpisode: path.basename(dir) });
+    writeJsonAtomic(path.join(dir, 'boredom_map.json'), map);
+    writeJsonAtomic(path.join(dir, 'next_brief_feedback.json'), feedback);
+    log(`지루함 지도: ${map.minutes.length}구간 · 평균 ${map.summary.meanScore}점 · 최고 ${map.summary.maxScore}점 · 늘어진 구간 ${feedback.hotspotMinutes.map((m) => `${m.label}(${m.boredomScore})`).join(' ') || '없음'}${map.wavFile ? '' : ' · 파형 없이 원고만'}`);
+    log(`다음 회차 진행 보정 ${feedback.pacingRules.length}줄 → next_brief_feedback.json (브리프 --피드백 ${path.relative(process.cwd(), dir) || '.'})`);
+    return 0;
   },
   async 노트북(o, { log, runner, normalize }) {
     const dir = episodeOf(o);

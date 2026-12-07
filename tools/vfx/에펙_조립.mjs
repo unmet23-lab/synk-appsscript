@@ -101,6 +101,9 @@ export function projectBlender({ location, rot3, focalMm, filmWmm }, worldPos, w
 }
 
 // ─────────────────────────────── 계획 ───────────────────────────────
+/** 무인 렌더 PC에 동기화되지 않는 Adobe Fonts(Typekit) 계열. 걸리면 aerender가 대체 글꼴로 조용히 바꾼다. */
+export const ADOBE_FONT_RE = /adobe|typekit|myriad|source\s*han|acumin|minion|garamond\s*premier|proxima\s*nova|futura\s*pt|din\s*2014|neue\s*haas/i;
+
 export const EFFECT_KEYS = ['glow', 'depthBlur', 'chromaticAberration', 'vignette', 'motionBlur', 'speedRamp'];
 
 export function samplePlan() {
@@ -134,6 +137,9 @@ export function samplePlan() {
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const isVec = (x, n) => Array.isArray(x) && x.length === n && x.every(isNum);
 const inRange = (x, lo, hi) => isNum(x) && x >= lo && x <= hi;
+
+/** 계획 파일 폴더 기준으로 자산 경로를 푼다(절대 경로면 그대로). */
+export function resolveFile(baseDir, file) { return path.resolve(baseDir, String(file)); }
 
 export function readJson(file, label) {
   if (!fs.existsSync(file)) throw new VfxError(`${label} 파일이 없습니다: ${file}`);
@@ -169,7 +175,7 @@ export function loadContext({ planPath, passDir, outDir }) {
     if (missing.length) problems.push(`${name} 패스 파일 ${missing.length}개가 없습니다(첫째: ${missing[0]}).`);
     const first = p.files[0];
     if (first && !/frame_\d{4}\.png$/i.test(first)) problems.push(`${name} 파일 이름은 frame_####.png여야 합니다: ${first}`);
-    passFiles[name] = { first: first ? path.join(passDir, first) : null, pattern: path.join(passDir, p.dir || name, 'frame_%04d.png'), count: p.files.length };
+    passFiles[name] = { first: first ? path.join(passDir, first) : null, pattern: path.join(passDir, p.dir || name, 'frame_%04d.png'), count: p.files.length, files: p.files.map((rel) => path.join(passDir, rel)), dir: first ? path.dirname(path.join(passDir, first)) : path.join(passDir, p.dir || name) };
   }
 
   // camera
@@ -275,6 +281,94 @@ export function loadContext({ planPath, passDir, outDir }) {
     effects.speedRamp = { keys: ks };
   }
 
+  const planDir = path.dirname(planPath);
+  const isColor = (c) => isVec(c, 3) && c.every((x) => inRange(x, 0, 1));
+  const checkAnchor = (a, at) => {
+    if (a === undefined || a === null) return null;
+    if (typeof a !== 'string' || !anchorNames.has(a)) { problems.push(`${at}.anchor "${a}"가 camera.json anchors에 없습니다(있는 것: ${[...anchorNames].join(', ') || '없음'}).`); return null; }
+    return a;
+  };
+
+  // 엔드카드: 3D 벡터(.svg · .ai) 로고. 연속 래스터화로 크게 키워도 가장자리가 깨지지 않는다.
+  let endcard = null;
+  if (P.endcard !== undefined && P.endcard !== null) {
+    const ec = P.endcard, at = '계획 endcard';
+    if (typeof ec !== 'object' || Array.isArray(ec)) problems.push(`${at}는 객체여야 합니다.`);
+    else {
+      let file = null;
+      if (typeof ec.file !== 'string' || !ec.file.trim()) problems.push(`${at}.file(.svg 또는 .ai 벡터 파일)이 필요합니다.`);
+      else if (!/\.(svg|ai)$/i.test(ec.file)) problems.push(`${at}.file 확장자는 .svg 또는 .ai여야 합니다: ${ec.file}`);
+      else {
+        file = resolveFile(planDir, ec.file);
+        if (!fs.existsSync(file)) problems.push(`엔드카드 파일이 없습니다: ${file}`);
+      }
+      const startSec = ec.startSec ?? 0, fadeInSec = ec.fadeInSec ?? 0.3, scalePct = ec.scalePct ?? 100;
+      const lastFrameSec = Math.max(0, duration - 1 / (manifest.fps || 24));
+      if (!isNum(startSec) || startSec < 0 || !(startSec < duration)) problems.push(`${at}.startSec는 0 이상, 컴프 길이(${r6(duration)}초) 미만이어야 합니다.`);
+      else if (!(startSec <= lastFrameSec + 1e-6)) problems.push(`${at}.startSec(${startSec}초)가 마지막 프레임 시각(${r6(lastFrameSec)}초)보다 늦어 엔드카드가 한 프레임도 나오지 않습니다.`);
+      // 마지막 프레임에서 페이드인을 시작하면 그 프레임의 불투명도가 0이라 한 프레임도 보이지 않는다
+      else if (isNum(fadeInSec) && fadeInSec > 0 && !(startSec < lastFrameSec - 1e-6)) problems.push(`${at}.fadeInSec을 쓰려면 startSec이 마지막 프레임보다 앞이어야 합니다(startSec ${startSec}초 · 마지막 프레임 ${r6(lastFrameSec)}초). 마지막 프레임에서 시작하려면 fadeInSec을 0으로 두세요.`);
+      if (!inRange(fadeInSec, 0, duration)) problems.push(`${at}.fadeInSec는 0~컴프 길이(${r6(duration)}초)여야 합니다.`);
+      if (!isNum(scalePct) || scalePct <= 0 || scalePct > 1000) problems.push(`${at}.scalePct는 0 초과 1000 이하여야 합니다.`);
+      for (const k of ['threeD', 'collapseTransformation']) if (ec[k] !== undefined && typeof ec[k] !== 'boolean') problems.push(`${at}.${k}는 true 또는 false여야 합니다.`);
+      const anchor = checkAnchor(ec.anchor, at);
+      if (ec.anchor !== undefined && ec.anchor !== null && ec.threeD === false) problems.push('endcard.anchor를 쓸 때는 threeD가 true여야 합니다.');
+      let offsetPx = ec.offsetPx ?? [0, 0, 0];
+      if (isVec(offsetPx, 2)) offsetPx = [offsetPx[0], offsetPx[1], 0];
+      else if (!isVec(offsetPx, 3)) { problems.push(`${at}.offsetPx는 숫자 두 개 또는 세 개여야 합니다.`); offsetPx = [0, 0, 0]; }
+      let glow = null;
+      if (ec.glow !== undefined && ec.glow !== null) {
+        if (typeof ec.glow !== 'object' || Array.isArray(ec.glow)) problems.push(`${at}.glow는 객체여야 합니다.`);
+        else {
+          glow = { threshold: ec.glow.threshold ?? 60, radius: ec.glow.radius ?? 40, intensity: ec.glow.intensity ?? 1 };
+          if (!inRange(glow.threshold, 0, 100)) problems.push(`${at}.glow.threshold는 0~100(%)이어야 합니다.`);
+          if (!inRange(glow.radius, 0, 1000)) problems.push(`${at}.glow.radius는 0~1000이어야 합니다.`);
+          if (!inRange(glow.intensity, 0, 20)) problems.push(`${at}.glow.intensity는 0~20이어야 합니다.`);
+        }
+      }
+      let subtitle = null;
+      if (ec.subtitle !== undefined && ec.subtitle !== null) {
+        if (typeof ec.subtitle !== 'string' || !ec.subtitle.length) problems.push(`${at}.subtitle은 비어 있지 않은 문자열이어야 합니다.`);
+        else subtitle = ec.subtitle;
+      }
+      const subtitleSize = ec.subtitleSize ?? 40, subtitleColor = ec.subtitleColor ?? [1, 1, 1];
+      if (!inRange(subtitleSize, 1, 1000)) problems.push(`${at}.subtitleSize는 1~1000이어야 합니다.`);
+      if (!isColor(subtitleColor)) problems.push(`${at}.subtitleColor는 0~1 숫자 세 개여야 합니다.`);
+      if (ec.subtitleFont !== undefined && ec.subtitleFont !== null && typeof ec.subtitleFont !== 'string') problems.push(`${at}.subtitleFont는 문자열이어야 합니다.`);
+      else if (typeof ec.subtitleFont === 'string' && ADOBE_FONT_RE.test(ec.subtitleFont)) problems.push(`${at}.subtitleFont "${ec.subtitleFont}"는 Adobe Fonts 계열이라 무인 렌더에서 대체 글꼴로 바뀝니다. 저장소에 있는 글꼴(SUIT 등)을 쓰세요.`);
+      endcard = {
+        file, startSec, fadeInSec, scalePct, threeD: ec.threeD !== false, collapseTransformation: ec.collapseTransformation !== false,
+        anchor, offsetPx, glow, subtitle, subtitleSize, subtitleColor, subtitleFont: ec.subtitleFont || null,
+      };
+    }
+  }
+
+  // 2.5D 패럴랙스: 누끼 딴 투명 PNG를 3D 공간 깊이별로 놓는다(포토샵 PSD 없이).
+  const parallaxLayers = [];
+  if (P.parallaxLayers !== undefined && P.parallaxLayers !== null) {
+    if (!Array.isArray(P.parallaxLayers)) problems.push('계획 parallaxLayers는 배열이어야 합니다.');
+    else if (P.parallaxLayers.length > 20) problems.push(`계획 parallaxLayers는 최대 20개입니다(지금 ${P.parallaxLayers.length}개).`);
+    else P.parallaxLayers.forEach((L, i) => {
+      const at = `계획 parallaxLayers[${i}]`;
+      if (!L || typeof L !== 'object' || Array.isArray(L)) { problems.push(`${at}: 객체여야 합니다.`); return; }
+      let file = null;
+      if (typeof L.file !== 'string' || !L.file.trim()) problems.push(`${at}.file(투명 .png 또는 .webp)이 필요합니다.`);
+      else if (!/\.(png|webp)$/i.test(L.file)) problems.push(`${at}.file 확장자는 .png 또는 .webp여야 합니다: ${L.file}`);
+      else {
+        file = resolveFile(planDir, L.file);
+        if (!fs.existsSync(file)) problems.push(`패럴랙스 파일이 없습니다: ${file}`);
+      }
+      const zOffsetPx = L.zOffsetPx ?? 0, scalePct = L.scalePct ?? 100, opacity = L.opacity ?? 100, offsetPx = L.offsetPx ?? [0, 0];
+      if (!inRange(zOffsetPx, -50000, 50000)) problems.push(`${at}.zOffsetPx는 -50000~50000이어야 합니다.`);
+      if (!isNum(scalePct) || scalePct <= 0 || scalePct > 1000) problems.push(`${at}.scalePct는 0 초과 1000 이하여야 합니다.`);
+      if (!inRange(opacity, 0, 100)) problems.push(`${at}.opacity는 0~100이어야 합니다.`);
+      if (!isVec(offsetPx, 2)) problems.push(`${at}.offsetPx는 숫자 두 개 [x, y]여야 합니다.`);
+      if (L.name !== undefined && L.name !== null && typeof L.name !== 'string') problems.push(`${at}.name은 문자열이어야 합니다.`);
+      const anchor = checkAnchor(L.anchor, at);
+      parallaxLayers.push({ name: L.name || `parallax_${i + 1}`, file, zOffsetPx, scalePct, opacity, offsetPx: isVec(offsetPx, 2) ? offsetPx : [0, 0], anchor, motionBlur: L.motionBlur !== false });
+    });
+  }
+
   const output = P.output || {};
   const outFileName = output.file || `${comp.name || 'VFX'}.mov`;
   if (!/\.(mov|mp4|avi)$/i.test(outFileName)) problems.push(`output.file 확장자는 .mov · .mp4 · .avi 중 하나여야 합니다: ${outFileName}`);
@@ -284,6 +378,7 @@ export function loadContext({ planPath, passDir, outDir }) {
   const warnings = [];
   if (/\.mp4$/i.test(outFileName) && !/h\.?264|h\.?265|hevc/i.test(output.outputModuleTemplate || '')) warnings.push('mp4로 받으려면 outputModuleTemplate을 H.264 템플릿으로 지정하세요(지정하지 않으면 aerender가 거부할 수 있습니다).');
   const missingDepthMask = ['depth', 'mask'].filter((k) => !passes[k]);
+  if (endcard && endcard.anchor && effects.speedRamp) warnings.push('엔드카드가 앵커(3D 컴프)에 붙어 있어 속도 램프의 시간 재배치를 함께 받습니다. startSec · fadeInSec가 원래 시간과 어긋날 수 있으니 확인하세요.');
   if (missingDepthMask.length) warnings.push(`패스에 ${missingDepthMask.join(' · ')}가 없어 해당 레이어를 빼고 조립합니다.`);
 
   return {
@@ -294,7 +389,7 @@ export function loadContext({ planPath, passDir, outDir }) {
       frameCount: manifest.frameCount, duration, bgColor: comp.bgColor || [0, 0, 0],
       bitsPerChannel: (passes.beauty && passes.beauty.bitDepth === 8) ? 8 : 16,
     },
-    passFiles, background, texts, effects,
+    passFiles, background, texts, effects, endcard, parallaxLayers,
     output: { file: outFileName, renderSettingsTemplate: output.renderSettingsTemplate || null, outputModuleTemplate: output.outputModuleTemplate || null },
   };
 }
@@ -343,6 +438,7 @@ export function buildJsxData(ctx) {
       depth: fwd(ctx.passFiles.depth && ctx.passFiles.depth.first),
       mask: fwd(ctx.passFiles.mask && ctx.passFiles.mask.first),
       background: ctx.background ? fwd(ctx.background.file) : null,
+      endcard: ctx.endcard ? fwd(ctx.endcard.file) : null,
       aep: fwd(path.join(out, `${comp.name}.aep`)),
       output: fwd(path.join(out, ctx.output.file)),
       log: fwd(path.join(out, '조립_로그.txt')),
@@ -353,6 +449,12 @@ export function buildJsxData(ctx) {
     anchors: camera.anchors.map((a) => ({ name: a.name, pos: a.aePos.map(r6), keys: animated[a.name] || null })),
     texts,
     effects,
+    endcard: ctx.endcard ? {
+      kind: /\.svg$/i.test(ctx.endcard.file || '') ? 'svg' : 'ai',
+      startSec: ctx.endcard.startSec, fadeInSec: ctx.endcard.fadeInSec, scalePct: ctx.endcard.scalePct, threeD: ctx.endcard.threeD, collapseTransformation: ctx.endcard.collapseTransformation,
+      anchor: ctx.endcard.anchor, offsetPx: ctx.endcard.offsetPx, glow: ctx.endcard.glow, subtitle: ctx.endcard.subtitle, subtitleSize: ctx.endcard.subtitleSize, subtitleColor: ctx.endcard.subtitleColor, subtitleFont: ctx.endcard.subtitleFont,
+    } : null,
+    parallax: (ctx.parallaxLayers || []).map((p) => ({ name: p.name, file: fwd(p.file), zOffsetPx: p.zOffsetPx, scalePct: p.scalePct, opacity: p.opacity, offsetPx: p.offsetPx, anchor: p.anchor, motionBlur: p.motionBlur })),
     output: ctx.output,
     templateAliases: AE_TEMPLATE_ALIASES,
     quitWhenDone: true,
@@ -606,6 +708,31 @@ try {
     if (T.billboard) { tl.autoOrient = AutoOrientType.CAMERA_OR_POINT_OF_INTEREST; }
     if (E.motionBlur) { tl.motionBlur = true; }
   }
+
+  // ── 2.5D 패럴랙스: 투명 PNG를 3D 컴프 깊이(z)별로 놓아 카메라 시차를 받게 한다 ──
+  // beauty는 2D 플레이트라 깊이 정렬에 끼지 않는다: 피사체 뒤(z > 0) 층은 beauty 아래, 앞(z <= 0) 층은 beauty 위에 둔다.
+  for (var pi = 0; pi < DATA.parallax.length; pi++) {
+    var PL = DATA.parallax[pi];
+    var plItem = importFootage(PL.file, "parallax_" + (pi + 1), false, AlphaMode.STRAIGHT);
+    plItem.parentFolder = folder;
+    var plLayer = inner.layers.add(plItem, C.duration);
+    plLayer.name = "PARALLAX_" + PL.name;
+    plLayer.threeDLayer = true;
+    if (PL.zOffsetPx > 0) { plLayer.moveAfter(beauty); }
+    var pox = PL.offsetPx[0], poy = PL.offsetPx[1];
+    if (PL.anchor && nulls[PL.anchor]) {
+      var plParent = nulls[PL.anchor];
+      var plBase = tr(plParent, "ADBE Anchor Point").value;
+      plLayer.parent = plParent;
+      tr(plLayer, "ADBE Position").setValue([plBase[0] + pox, plBase[1] + poy, plBase[2] + PL.zOffsetPx]);
+    } else {
+      tr(plLayer, "ADBE Position").setValue([C.width / 2 + pox, C.height / 2 + poy, PL.zOffsetPx]);
+    }
+    tr(plLayer, "ADBE Scale").setValue([PL.scalePct, PL.scalePct, PL.scalePct]);
+    tr(plLayer, "ADBE Opacity").setValue(PL.opacity);
+    if (PL.motionBlur) { plLayer.motionBlur = true; }
+  }
+  if (DATA.parallax.length) { say("패럴랙스 층 " + DATA.parallax.length + "개"); }
   if (E.motionBlur) {
     beauty.motionBlur = true;
     inner.motionBlur = true; main.motionBlur = true;
@@ -654,6 +781,65 @@ try {
     m.property("ADBE Mask Feather").setValue([E.vignette.featherPx, E.vignette.featherPx]);
     m.maskMode = MaskMode.SUBTRACT;
     tr(vg, "ADBE Opacity").setValue(Math.round(E.vignette.amount * 100));
+  }
+
+  // ── 엔드카드: 벡터 로고(.svg · .ai)를 연속 래스터화로 선명하게, 앵커가 있으면 3D 카메라를 따른다 ──
+  if (DATA.endcard) {
+    var EC = DATA.endcard;
+    var ecItem = importFootage(DATA.paths.endcard, "ENDCARD_벡터", false, AlphaMode.STRAIGHT);
+    ecItem.parentFolder = folder;
+    var ecComp = EC.anchor ? inner : main;
+    if (EC.kind === "svg") { say("엔드카드 SVG 벡터 임포트(AE 2025 이상 정상 지원)"); }
+    var ecLayer = ecComp.layers.add(ecItem, C.duration);
+    ecLayer.name = "ENDCARD_로고";
+    if (EC.collapseTransformation) { try { ecLayer.collapseTransformation = true; } catch (eCt) { warn("엔드카드 연속 래스터화 실패"); } }
+    if (EC.threeD) { ecLayer.threeDLayer = true; }
+    var eox = EC.offsetPx[0], eoy = EC.offsetPx[1], eoz = EC.offsetPx[2];
+    var ecParent = null, ecPos;
+    if (EC.anchor && nulls[EC.anchor]) {
+      ecParent = nulls[EC.anchor];
+      var ecBase = tr(ecParent, "ADBE Anchor Point").value;
+      ecLayer.parent = ecParent;
+      ecPos = EC.threeD ? [ecBase[0] + eox, ecBase[1] + eoy, ecBase[2] + eoz] : [ecBase[0] + eox, ecBase[1] + eoy];
+    } else {
+      ecPos = EC.threeD ? [C.width / 2 + eox, C.height / 2 + eoy, eoz] : [C.width / 2 + eox, C.height / 2 + eoy];
+    }
+    tr(ecLayer, "ADBE Position").setValue(ecPos);
+    tr(ecLayer, "ADBE Scale").setValue(EC.threeD ? [EC.scalePct, EC.scalePct, EC.scalePct] : [EC.scalePct, EC.scalePct]);
+    var ecFadeEnd = Math.min(C.duration, EC.startSec + EC.fadeInSec);
+    if (EC.startSec > 0) { ecLayer.inPoint = EC.startSec; }
+    if (EC.fadeInSec > 0) { var ecOp = tr(ecLayer, "ADBE Opacity"); ecOp.setValuesAtTimes([EC.startSec, ecFadeEnd], [0, 100]); keysLinear(ecOp); }
+    if (EC.glow) {
+      var ecGlow = addEffect(ecLayer, ["ADBE Glo2"]);
+      if (ecGlow) {
+        setParam(ecGlow, ["ADBE Glo2-0002", "Glow Threshold", "광선 임계값"], EC.glow.threshold, "Glow Threshold");
+        setParam(ecGlow, ["ADBE Glo2-0003", "Glow Radius", "광선 반경"], EC.glow.radius, "Glow Radius");
+        setParam(ecGlow, ["ADBE Glo2-0004", "Glow Intensity", "광선 강도"], EC.glow.intensity, "Glow Intensity");
+      }
+    }
+    if (EC.subtitle) {
+      var stl = ecComp.layers.addText(EC.subtitle);
+      stl.name = "ENDCARD_부제";
+      if (EC.threeD) { stl.threeDLayer = true; }
+      var stProp = stl.property("ADBE Text Properties").property("ADBE Text Document");
+      var stDoc = stProp.value;
+      stDoc.fontSize = EC.subtitleSize;
+      stDoc.fillColor = EC.subtitleColor;
+      stDoc.applyFill = true;
+      stDoc.applyStroke = false;
+      stDoc.justification = ParagraphJustification.CENTER_JUSTIFY;
+      if (EC.subtitleFont) { try { stDoc.font = EC.subtitleFont; } catch (eSf) { warn("글꼴 없음: " + EC.subtitleFont); } }
+      stProp.setValue(stDoc);
+      tr(stl, "ADBE Anchor Point").expression = "var r = sourceRectAtTime(time, false); [r.left + r.width / 2, r.top + r.height / 2, 0]";
+      if (ecParent) { stl.parent = ecParent; }
+      var stDrop = ecItem.height * EC.scalePct / 100 / 2 + EC.subtitleSize * 1.2;
+      var stPos = [ecPos[0], ecPos[1] + stDrop];
+      if (EC.threeD) { stPos.push(ecPos[2]); }
+      tr(stl, "ADBE Position").setValue(stPos);
+      if (EC.startSec > 0) { stl.inPoint = EC.startSec; }
+      if (EC.fadeInSec > 0) { var stOp = tr(stl, "ADBE Opacity"); stOp.setValuesAtTimes([EC.startSec, ecFadeEnd], [0, 100]); keysLinear(stOp); }
+    }
+    say("엔드카드: " + (EC.anchor ? "3D 컴프 앵커 " + EC.anchor : "최종 컴프 중앙") + ", " + EC.startSec + "초부터");
   }
 
   // ── 저장과 렌더 대기열 ──
@@ -993,7 +1179,7 @@ export function aerenderArgs(data, opts) {
   return a;
 }
 
-async function runAfterEffects(ae, jsxPath, data, timeoutSec, quiet) {
+async function runAfterEffects(ae, jsxPath, data, timeoutSec, quiet, { useQueued = true } = {}) {
   const resultPath = data.paths.result;
   fs.rmSync(resultPath, { force: true });
   const t0 = Date.now();
@@ -1010,7 +1196,7 @@ async function runAfterEffects(ae, jsxPath, data, timeoutSec, quiet) {
   if (!res.ok) throw new VfxError(`AE 조립 실패: ${res.error}\n로그: ${data.paths.log}`, 1);
   const buildSec = Math.round((Date.now() - t0) / 100) / 10;
   const t1 = Date.now();
-  await runProc(ae.aerender, aerenderArgs(data, { useQueued: !!res.queued }), { quiet, timeoutSec });
+  await runProc(ae.aerender, aerenderArgs(data, { useQueued: useQueued !== false && !!res.queued }), { quiet, timeoutSec });
   const output = [data.paths.output, res.outputPath].find((p) => p && fs.existsSync(p));
   if (!output) throw new VfxError(`aerender가 끝났지만 출력 파일이 없습니다: ${[data.paths.output, res.outputPath].filter(Boolean).join(' 또는 ')}`, 1);
   return { aep: data.paths.aep, output, rsTemplate: res.rsTemplate || null, omTemplate: res.omTemplate || null, warnings: res.warnings || [], buildSec, renderSec: Math.round((Date.now() - t1) / 100) / 10 };
@@ -1038,7 +1224,19 @@ const HELP = `에펙 조립 — 블렌더 패스를 After Effects로 자동 조�
   --샘플계획 <파일> [--덮어쓰기]         표준 vfx_계획.json 템플릿 만들기
   --계획 <계획> --패스 <폴더> --밖 <폴더> [--드라이런] [--프리뷰] [--프리뷰없음] [--제한 초] [--json]`;
 
-export async function assemble(opts, { env = process.env, log = console.log } = {}) {
+/** 마감 레일처럼 객체({ planPath, passDir, outDir, run, aeBin, ... })로 부를 때 CLI 옵션 꼴로 바꾼다. */
+export function normalizeAssembleOpts(opts, env, log) {
+  if (!opts || typeof opts !== 'object' || !('planPath' in opts)) return { opts, env, log };
+  const o = { '--계획': opts.planPath, '--패스': opts.passDir, '--밖': opts.outDir, '--json': true };
+  if (opts.run === false || opts.render === false) o['--드라이런'] = true;
+  if (opts.preview === true) o['--프리뷰'] = true; else o['--프리뷰없음'] = true;
+  if (isNum(opts.timeoutSec) && opts.timeoutSec > 0) o['--제한'] = String(opts.timeoutSec);
+  if (typeof opts.useQueued === 'boolean') o.useQueued = opts.useQueued;
+  return { opts: o, env: opts.aeBin ? { ...env, SYNK_AE_DIR: opts.aeBin } : env, log: typeof opts.log === 'function' ? opts.log : () => {} };
+}
+
+export async function assemble(rawOpts, { env: rawEnv = process.env, log: rawLog = console.log } = {}) {
+  const { opts, env, log } = normalizeAssembleOpts(rawOpts, rawEnv, rawLog);
   const ctx = loadContext({ planPath: opts['--계획'], passDir: opts['--패스'], outDir: opts['--밖'] });
   fs.mkdirSync(ctx.outDir, { recursive: true });
   const jsx = buildJsx(ctx);
@@ -1057,7 +1255,7 @@ export async function assemble(opts, { env = process.env, log = console.log } = 
   const timeoutSec = Number(opts['--제한'] || 900);
   if (!opts['--드라이런'] && ae.ready) {
     log(`After Effects ${ae.version || ''}로 백그라운드 조립과 렌더를 시작합니다.`);
-    report.ae = await runAfterEffects(ae, jsxPath, check.data, timeoutSec, !!opts['--json']);
+    report.ae = await runAfterEffects(ae, jsxPath, check.data, timeoutSec, !!opts['--json'], { useQueued: opts.useQueued !== false });
     log(`AE 렌더 완료: ${report.ae.output} (조립 ${report.ae.buildSec}초 · 렌더 ${report.ae.renderSec}초)`);
     for (const w of report.ae.warnings) log(`  AE 경고: ${w}`);
   } else if (opts['--드라이런']) {

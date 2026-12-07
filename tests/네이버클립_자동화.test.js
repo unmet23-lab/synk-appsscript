@@ -302,3 +302,227 @@ test('9. findReadyCandidates: 통과·작은 흠 포함 · 미흡 차단 · 제�
     'shift:yuhobuilds_통과편_20261210',
   ].sort());
 });
+
+test('10. inspectPackage: 1인자 호환 · 자료 링크 불일치 경고 · SVG Adobe Fonts 경고(비차단)', () => {
+  const A = require('../tools/네이버클립/자동예약.js');
+  const SVG틀 = require('../tools/lib/인포그래픽SVG틀.js');
+  const src = fs.readFileSync(path.join(TOOL_DIR, '자동예약.js'), 'utf8');
+  assert.ok(src.indexOf('module.exports') < src.indexOf('if (require.main === module)'), 'exports가 main 가드보다 앞');
+  const crlf = (src.match(/\r\n/g) || []).length;
+  assert.ok(crlf === 0 || crlf === src.split('\n').length - 1, '줄끝이 섞이지 않음(Windows CRLF · Linux LF 통일)');
+
+  const rel = `.tmp/naver-clip-linkcheck-${process.pid}`;
+  const dir = path.join(ROOT, ...rel.split('/'));
+  const source = 'docs/마케팅/synkbrief_테스트편_20261207';
+  const write = (name, text) => fs.writeFileSync(path.join(dir, name), text);
+  const blog = (link) => `# 테스트 글\n\n도입 문단입니다. ${link}\n\n## 소제목\n\n〔그림1〕\n\n본문 문단.\n`;
+  const pkgMd = (link) => [
+    '# 업로드 패키지',
+    '',
+    `- **영상 원천:** \`${source}/remotion/\``,
+    `- 〔그림1〕 \`${rel}/card.svg\` (인포그래픽 카드)`,
+    '',
+    '## 클립 제목',
+    '',
+    '```',
+    '테스트 클립',
+    '```',
+    '',
+    '## 클립 설명란',
+    '',
+    '```',
+    `자료는 여기 ${link}`,
+    '```',
+    '',
+    '## 해시태그',
+    '',
+    '#하나 #둘 #셋 #넷 #다섯',
+    '',
+  ].join('\n');
+  const tokens = SVG틀.listTemplates().find((t) => t.id === 'cta_destination').tokens;
+  const data = Object.fromEntries(tokens.map((k) => [k, k === 'ctaUrl' ? 'synk.im/brief/synkbrief_테스트편_20261207' : '채울 글']));
+  const cleanSvg = SVG틀.renderSvgTemplate('cta_destination', data).svg;
+  const adobeSvg = SVG틀.renderSvgTemplate('cta_destination', data, { embedFont: false }).svg
+    .replace(/'SUIT Variable', 'SUIT', sans-serif/, "'AdobeClean', sans-serif")
+    .replace('</svg>', '<text x="100" y="50">상단 바에 가림</text></svg>');
+
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    write('최종_클립판.mp4', '');
+    write('블로그글_01_테스트.md', blog('synk.im/brief/synkbrief_다른편_20261201'));
+    write('클립_업로드_패키지.md', pkgMd('https://synk.im/brief/synkbrief_테스트편_20261207'));
+    write('card.svg', adobeSvg);
+
+    // 1인자 호출: 준비 판정은 그대로, 경고만 붙는다. 원천 편은 꾸러미 문서에서 찾는다.
+    const r1 = A.inspectPackage(rel);
+    assert.equal(r1.ready, true, r1.problems.join(', '));
+    assert.deepEqual(r1.problems, []);
+    assert.deepEqual(r1.images, { 1: `${rel}/card.svg` });
+    assert.equal(r1.linkCheck.status, 'warn');
+    assert.equal(r1.linkCheck.expectedSlug, 'synkbrief_테스트편_20261207');
+    assert.deepEqual(r1.linkCheck.mismatchedSlugs, ['synkbrief_다른편_20261201']);
+    assert.ok(r1.linkCheck.foundSlugs.includes('synkbrief_테스트편_20261207'));
+    assert.ok(r1.warnings.some((w) => w.startsWith('자료 링크 불일치') && w.includes('synkbrief_다른편_20261201')), r1.warnings.join(' / '));
+    const svgWarn = r1.warnings.find((w) => w.startsWith('SVG 그림 점검(card.svg)'));
+    assert.ok(svgWarn, r1.warnings.join(' / '));
+    assert.match(svgWarn, /ADOBE_FONT_FORBIDDEN/);
+    assert.match(svgWarn, /SAFE_ZONE_BREACH/);
+    assert.match(svgWarn, /FONT_NOT_EMBEDDED/, '서체를 심지 않은 틀도 경고');
+
+    // 2인자 호출(buildPlan이 넘기는 꼴)도 같은 판정
+    const r2 = A.inspectPackage(rel, { sourceDir: source });
+    assert.equal(r2.ready, true);
+    assert.deepEqual(r2.linkCheck.mismatchedSlugs, ['synkbrief_다른편_20261201']);
+
+    // readinessLine: 기존 칸 그대로 + warnings · linkCheck
+    const line = A.readinessLine(r2);
+    assert.deepEqual(Object.keys(line), ['packageDir', 'mp4', 'blogMd', 'images', 'missingImages', 'ready', 'problems', 'warnings', 'linkCheck']);
+    assert.equal(line.images, 1);
+    assert.equal(line.linkCheck.status, 'warn');
+
+    // 링크가 맞고 SVG가 깨끗하면(SUIT Variable 심음) 경고 없음
+    write('블로그글_01_테스트.md', blog('synk.im/brief/synkbrief_테스트편_20261207'));
+    write('card.svg', cleanSvg);
+    const r3 = A.inspectPackage(rel, { sourceDir: source });
+    assert.deepEqual(r3.warnings, []);
+    assert.equal(r3.linkCheck.status, 'ok');
+    assert.deepEqual(r3.linkCheck.foundSlugs, ['synkbrief_테스트편_20261207']);
+
+    // 링크가 아예 없으면 synkbrief 편은 미기재 경고(여전히 비차단)
+    write('블로그글_01_테스트.md', blog('자료는 곧 올립니다.'));
+    write('클립_업로드_패키지.md', pkgMd('자료는 블로그에'));
+    write('card.svg', SVG틀.renderSvgTemplate('checklist', {}, { embedFont: false }).svg);
+    const r4 = A.inspectPackage(rel, { sourceDir: source });
+    assert.equal(r4.ready, true);
+    assert.equal(r4.linkCheck.status, 'missing');
+    assert.ok(r4.warnings.includes('해당 편 자료 도착지 링크(synk.im/brief/...) 미기재'), r4.warnings.join(' / '));
+
+    // 준비 안 됨 판정은 예전 그대로(경고와 섞이지 않는다)
+    fs.rmSync(path.join(dir, '최종_클립판.mp4'));
+    const r5 = A.inspectPackage(rel);
+    assert.equal(r5.ready, false);
+    assert.deepEqual(r5.problems, ['최종_클립판.mp4 없음']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  const none = A.inspectPackage('');
+  assert.deepEqual([none.ready, none.problems, none.warnings, none.linkCheck], [false, ['클립 꾸러미 없음'], [], null]);
+});
+
+test('11. 실제 회차 꾸러미: sourceDir를 넘겨도 ready · problems 판정이 1인자 호출과 같다', () => {
+  const A = require('../tools/네이버클립/자동예약.js');
+  for (const d of ['회차05_흐린사진선명', '회차06_배경지우기']) {
+    const rel = `${S.PLAN_DIR_REL}/${d}`;
+    const a = A.inspectPackage(rel);
+    const b = A.inspectPackage(rel, { sourceDir: 'docs/마케팅/yuhobuilds_없는편_20261201' });
+    assert.equal(a.ready, b.ready, d);
+    assert.deepEqual(a.problems, b.problems, d);
+    assert.ok(Array.isArray(a.warnings) && Array.isArray(b.warnings), d);
+    // 회차 꾸러미 문서가 가리키는 원천 편(yuhobuilds_…)을 기준으로 삼는다
+    assert.ok(a.linkCheck && /^yuhobuilds_/.test(a.linkCheck.expectedSlug), `${d}: ${JSON.stringify(a.linkCheck)}`);
+  }
+});
+
+test('12. inspectPackage: 고른 블로그 글만 링크를 보고, 서체 없는 SVG · 원천 라벨 · 요약 「주의」 줄', () => {
+  const A = require('../tools/네이버클립/자동예약.js');
+  const SVG틀 = require('../tools/lib/인포그래픽SVG틀.js');
+  const rel = `.tmp/naver-clip-selected-${process.pid}`;
+  const dir = path.join(ROOT, ...rel.split('/'));
+  const slug = 'synkbrief_선택편_20261207';
+  const write = (name, text) => fs.writeFileSync(path.join(dir, name), text);
+  const pkg = (extraTop = '') => [
+    '# 업로드 패키지',
+    '',
+    extraTop,
+    `- **영상 원천 및 클립판 보강:** \`docs/마케팅/${slug}/remotion/\` \`clip\` 컴포지션`,
+    `- 〔그림1〕 \`${rel}/card.svg\` (인포그래픽 카드)`,
+    '',
+    '## 클립 제목', '', '```', '선택 시험', '```', '',
+    '## 클립 설명란', '', '```', '설명란에는 링크가 없습니다', '```', '',
+    '## 해시태그', '', '#하나 #둘 #셋 #넷 #다섯', '',
+  ].join('\n');
+  const blog = (link) => `# 선택 글\n\n도입 문단입니다. ${link}\n\n## 소제목\n\n〔그림1〕\n\n본문.\n`;
+  const tokens = SVG틀.listTemplates().find((t) => t.id === 'checklist').tokens;
+  const data = Object.fromEntries(tokens.map((k) => [k, k === 'ctaUrl' ? `synk.im/brief/${slug.toUpperCase()}` : '짧은 항목']));
+  fs.mkdirSync(dir, { recursive: true });
+  try {
+    write('최종_클립판.mp4', '');
+    write('블로그글_1.md', blog('자료 주소는 곧 붙입니다.'));
+    write('블로그글_2.md', blog(`https://synk.im/brief/${slug}`));
+    write('클립_업로드_패키지.md', pkg());
+    write('card.svg', SVG틀.loadTemplate('checklist'));
+
+    const r = A.inspectPackage(rel);
+    assert.equal(r.blogMd, `${rel}/블로그글_1.md`, '첫 글을 고른다');
+    assert.equal(r.ready, true, r.problems.join(', '));
+    // 고르지 않은 블로그글_2.md의 올바른 주소로 ok 판정을 내리지 않는다
+    assert.notEqual(r.linkCheck.status, 'ok', JSON.stringify(r.linkCheck));
+    assert.equal(r.linkCheck.status, 'missing');
+    assert.equal(r.linkCheck.expectedSlug, slug, '「영상 원천」 라벨 줄에서 원천 편을 읽는다');
+    assert.ok(r.warnings.includes('해당 편 자료 도착지 링크(synk.im/brief/...) 미기재'), r.warnings.join(' / '));
+    // 서체를 심지 않은 원본 틀을 그대로 붙이면 경고
+    const svgWarn = r.warnings.find((w) => w.startsWith('SVG 그림 점검(card.svg)'));
+    assert.ok(svgWarn && /FONT_NOT_EMBEDDED/.test(svgWarn), r.warnings.join(' / '));
+
+    // 심은 SVG의 도착지는 대소문자가 달라도 같은 편으로 본다(슬러그풀기 + 소문자)
+    write('card.svg', SVG틀.renderSvgTemplate('checklist', data).svg);
+    const r2 = A.inspectPackage(rel);
+    assert.equal(r2.linkCheck.status, 'ok', JSON.stringify(r2.linkCheck));
+    assert.deepEqual(r2.warnings, []);
+
+    // 요약 · 텔레그램 줄: 준비된 편과 준비 안 된 편의 경고가 「주의:」로 붙는다
+    const lines = A.summaryLines({
+      results: [{ ref: 'brief-09', ok: false, error: '시험 실패' }],
+      readyTodo: [{ id: 'brief-09', sourceDir: `docs/마케팅/${slug}`, readiness: r }],
+      skipped: [{ sourceDir: 'docs/마케팅/synkbrief_다른편_20261208', readiness: { problems: ['최종_클립판.mp4 없음'], warnings: ['자료 링크 불일치: synk.im/brief/x (이 편은 y)'] } }],
+    });
+    assert.equal(lines[0], '네이버 클립 자동 예약: 완료 0건, 실패 1건, 준비 안 됨 1건');
+    assert.equal(lines[1], '· brief-09 실패: 시험 실패');
+    assert.match(lines[2], /^ {2}주의: /);
+    assert.match(lines[2], /미기재/);
+    assert.match(lines[2], /FONT_NOT_EMBEDDED/);
+    assert.equal(lines[3], '· synkbrief_다른편_20261208 준비 안 됨: 최종_클립판.mp4 없음');
+    assert.equal(lines[4], '  주의: 자료 링크 불일치: synk.im/brief/x (이 편은 y)');
+    // 결과가 「(전체)」 한 줄뿐이어도 준비된 편의 경고는 빠지지 않는다
+    const locked = A.summaryLines({ results: [{ ref: '(전체)', ok: false, error: '잠금' }], readyTodo: [{ id: '', sourceDir: `docs/마케팅/${slug}`, readiness: r }], skipped: [] });
+    assert.ok(locked.some((l) => l.startsWith('  주의:')), locked.join('\n'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  // 원천 편 라벨 우선순위: 「원천 편:」 > 「…원천…:」 라벨 > 본문 첫 주소(〔그림〕 줄의 다른 편 그림은 원천이 아니다)
+  const 그림먼저 = '- 〔그림1〕 `docs/마케팅/yuhobuilds_남의그림_20261101/a.jpg`\n- **영상 원천:** `docs/마케팅/yuhobuilds_진짜편_20261201/remotion/`\n';
+  assert.equal(A.sourceEpisodeFromPackage(그림먼저), 'yuhobuilds_진짜편_20261201');
+  assert.equal(A.sourceEpisodeFromPackage(`원천 편: docs/마케팅/synkbrief_라벨편_20261207\n${그림먼저}`), 'synkbrief_라벨편_20261207');
+  assert.equal(A.sourceEpisodeFromPackage('본문에만 docs/마케팅/synkbrief_본문편_20261207 이 있다'), 'synkbrief_본문편_20261207');
+  assert.equal(A.sourceEpisodeFromPackage(''), '');
+});
+
+test('13. earlyExitWarnings: 준비된 편 없음 · 잠금 종료 분기에서도 경고가 있는 편만 「주의」로 모으고, 그때만 알린다', () => {
+  const A = require('../tools/네이버클립/자동예약.js');
+  const warned = { sourceDir: 'docs/마케팅/synkbrief_경고편_20261208', readiness: { ready: false, problems: ['최종_클립판.mp4 없음'], warnings: ['자료 링크 불일치: synk.im/brief/x (이 편은 y)', 'SVG 그림 점검(a.svg): FONT_NOT_EMBEDDED'] } };
+  const quiet = { sourceDir: 'docs/마케팅/synkbrief_조용편_20261208', readiness: { ready: false, problems: ['블로그 글 없음'], warnings: [] } };
+  const readyWarned = { id: 'brief-10', sourceDir: 'docs/마케팅/synkbrief_준비편_20261209', readiness: { ready: true, problems: [], warnings: ['해당 편 자료 도착지 링크(synk.im/brief/...) 미기재'] } };
+
+  const none = A.earlyExitWarnings({ readyTodo: [], skipped: [quiet] });
+  assert.deepEqual([none.notify, none.count, none.lines], [false, 0, []], '경고가 없으면 알리지 않는다');
+  assert.equal(A.earlyExitWarnings().notify, false);
+
+  const n1 = A.earlyExitWarnings({ readyTodo: [], skipped: [quiet, warned] });
+  assert.equal(n1.notify, true);
+  assert.equal(n1.count, 1);
+  assert.deepEqual(n1.lines, ['· synkbrief_경고편_20261208', '  주의: 자료 링크 불일치: synk.im/brief/x (이 편은 y) / SVG 그림 점검(a.svg): FONT_NOT_EMBEDDED']);
+  assert.match(n1.message, /^네이버 클립 자동 예약: 준비된 편 없음 · 주의 1편\n· synkbrief_경고편_20261208\n {2}주의: /);
+
+  // 잠금 분기: 준비된 편(id 우선) · 안 된 편 경고를 함께 모은다
+  const n2 = A.earlyExitWarnings({ readyTodo: [readyWarned], skipped: [warned, quiet], reason: '다른 실행이 잠금을 쥐어 건너뜀' });
+  assert.equal(n2.count, 2);
+  assert.deepEqual(n2.lines.filter((l) => l.startsWith('· ')), ['· brief-10', '· synkbrief_경고편_20261208']);
+  assert.match(n2.message, /^네이버 클립 자동 예약: 다른 실행이 잠금을 쥐어 건너뜀 · 주의 2편/);
+
+  // 본문에 두 분기 모두 earlyExitWarnings를 쓰고, 텔레그램은 !무음 && 경고 있음일 때만 보낸다
+  const src = fs.readFileSync(path.join(TOOL_DIR, '자동예약.js'), 'utf8');
+  assert.equal((src.match(/const notice = earlyExitWarnings\(/g) || []).length, 2);
+  assert.equal((src.match(/if \(notice\.notify\) \{/g) || []).length, 2);
+  assert.equal((src.match(/if \(!args\.무음\) await S\.notifyTelegram\(notice\.message\);/g) || []).length, 2);
+});
