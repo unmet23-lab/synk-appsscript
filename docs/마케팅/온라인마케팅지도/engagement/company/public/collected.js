@@ -73,7 +73,7 @@ async function collectedLoad({quiet=false}={}){
   collectedIdentity();
   if(!collectedAllowed())return;
   if(quiet&&typeof synkCompanyReadsWaitForFocus==='function'&&synkCompanyReadsWaitForFocus())return;
-  const request=++collected.request,user=collected.userId,section=collected.section,wantView=state.tab==='collected',order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
+  const request=++collected.request,user=collected.userId,section=collected.section,wantView=collectedViewActive(),order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
   collected.loading=true;collected.triedAt=Date.now();if(!quiet)collected.error='';
   collectedPaint();
   try{
@@ -84,13 +84,13 @@ async function collectedLoad({quiet=false}={}){
   }catch(error){
     if(request!==collected.request||user!==collected.userId)return;
     // 조용한 읽기의 실패는 오류로 굳히지 않는다. 받은 것이 없는 채로 이 화면을 보고 있을 때만 오류를 보인다.
-    if(!quiet||!collected.views[section]&&state.tab==='collected')collected.error=error.message||'수집 자료를 불러오지 못했어요.';
+    if(!quiet||!collected.views[section]&&collectedViewActive())collected.error=error.message||'수집 자료를 불러오지 못했어요.';
     else collected.readFailed=true;
   }finally{
     if(request===collected.request){
       collected.loading=false;collectedPaint();
       // 메뉴 수가 요약만 읽는 사이에 이 화면을 열었으면 칸 자료가 아직 없다 — 기다리지 않고 한 번 더 읽는다(Fable collected-screen F1)
-      if(!wantView&&state.tab==='collected'&&!collected.views[collected.section]&&!collected.error&&!collected.queued&&user===collected.userId){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad();});}
+      if(!wantView&&collectedViewActive()&&!collected.views[collected.section]&&!collected.error&&!collected.queued&&user===collected.userId){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad();});}
     }
   }
 }
@@ -418,10 +418,11 @@ function collectedPage(){
   </section>`;
 }
 
+function collectedViewActive(){return typeof state!=='undefined'&&(state.tab==='collected'||(state.tab==='research'&&typeof opsResearchState!=='undefined'&&opsResearchState.researchSection==='collected'));}
 function collectedPaint(){
   collectedPaintBadges();
   const root=document.querySelector('[data-cl-root]');
-  if(!root||state.tab!=='collected'){collected.painted='';return;}
+  if(!root||!collectedViewActive()){collected.painted='';return;}
   const active=document.activeElement,activeKey=root.contains(active)?active?.dataset?.clKey:'';
   const body=root.querySelector('[data-cl-body]'),tabs=root.querySelector('[data-cl-tabs]'),fresh=root.querySelector('[data-cl-fresh]'),refresh=root.querySelector('.cl-head-actions [data-cl-action="refresh"]');
   const html=collectedBody();

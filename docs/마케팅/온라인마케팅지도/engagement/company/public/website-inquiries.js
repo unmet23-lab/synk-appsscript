@@ -11,7 +11,7 @@ const wiTones={new:'wait',reviewing:'info',replied:'ok',closed:'off'};
 const wiRunStatus={'not-connected':'읽기 연결 필요',ready:'자동 수집 켜짐',paused:'자동 수집 꺼짐',running:'수집 중','catching-up':'지난 문의 수집 중',failed:'수집 멈춤'};
 function wiIdentity(){return state.user?[state.user.id,state.user.role||''].join(':'):'';}
 function websiteInquiriesReset(){Object.assign(websiteInquiryState,{identity:'',request:websiteInquiryState.request+1,loading:false,saving:false,busyKind:'',attempted:false,data:null,error:'',selected:null,draft:null,dirty:false,query:'',scope:'open',product:'',registrationStale:true,picking:false,folds:{},copied:{},lastTarget:'',erasure:null,eraseError:null});wiSalesReset();}
-function wiActive(){return !!state.user&&state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='tools'&&typeof makerTools!=='undefined'&&makerTools.view==='inquiries';}
+function wiActive(){return !!state.user&&(state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='inquiries'||state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='tools'&&typeof makerTools!=='undefined'&&makerTools.view==='inquiries');}
 function websiteInquiriesEnsure(){
   const s=websiteInquiryState;
   if(s.identity!==wiIdentity()){websiteInquiriesReset();s.identity=wiIdentity();}
@@ -497,7 +497,7 @@ function purposeForm(item, surface) {
   const rawId = typeof wiSalesIdentity === 'function' ? wiSalesIdentity() : (typeof wiSalesIdentity !== 'undefined' ? wiSalesIdentity : '');
   const ident = rawId && typeof rawId === 'object' ? JSON.stringify(rawId) : String(rawId || '');
   const clsMsg = '', draftMsg = '';
-  return `<form data-purpose="1" data-surface="${esc(String(surface || 'google'))}" data-id="${esc(String(id))}" data-revision="${esc(rawRev == null ? '' : String(rawRev))}" data-rev-type="${rawRev === null ? 'null' : typeof rawRev}" data-eligible="${p.eligible ? '1' : '0'}" data-suspected="${p.suspected ? '1' : '0'}" data-decision="${esc(dec)}" data-identity="${esc(ident)}" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-right:8px">` +
+  return `<form class="wi-purpose-form" data-purpose="1" data-surface="${esc(String(surface || 'google'))}" data-id="${esc(String(id))}" data-revision="${esc(rawRev == null ? '' : String(rawRev))}" data-rev-type="${rawRev === null ? 'null' : typeof rawRev}" data-eligible="${p.eligible ? '1' : '0'}" data-suspected="${p.suspected ? '1' : '0'}" data-decision="${esc(dec)}" data-identity="${esc(ident)}">` +
     (clsMsg ? `<span data-purpose-classification>${esc(clsMsg)}</span>` : '') +
     (draftMsg ? `<span data-purpose-draft-basis>${esc(draftMsg)}</span>` : '') +
     `<select name="decision" aria-label="문의 목적 분류">` +

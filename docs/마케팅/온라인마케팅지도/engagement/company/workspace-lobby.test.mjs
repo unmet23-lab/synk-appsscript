@@ -85,7 +85,7 @@ test('the workspace screens no longer show the 싱ㅋ letter logo', () => {
 
 test('the office keeps its live hooks: clock, greeting, rooms, first item, the rest stacked behind it, and the status panel', () => {
   const src = read('./public/marin-home.js');
-  for (const hook of ['data-ws-clock', 'data-ws-day', 'id="ws-office-hello"', 'id="ws-office-rooms"', 'id="ws-office-lead"', 'id="ws-office-rest"', 'id="ws-office-extra"', 'id="next-action"']) assert.ok(src.includes(hook), hook);
+  for (const hook of ['data-ws-clock', 'data-ws-day', 'id="ws-office-hello"', 'id="ws-office-rooms"', 'id="ws-office-lead"', 'id="ws-office-rest"', 'id="ws-office-extra"', 'data-crm-action="daily-wrapup"']) assert.ok(src.includes(hook), hook);
   assert.ok(!src.includes('ws-office-img'), 'the clay office picture is gone');
   // 읽는 차례: 시계 → 인사 → 1순위 → 방 → 운영 상태(좁은 화면의 보이는 차례와 같다, 카본 A3)
   const order = ['class="ws-office-date"', 'id="ws-office-hello"', 'id="ws-office-lead"', 'id="ws-office-rooms"', 'id="ws-office-extra"'].map(h => src.indexOf(h));

@@ -121,6 +121,8 @@ import {createPathStudentIdentity,pathStudentIdentityConfig} from './path-studen
 import {createPathStudentRoutes} from './path-student-routes.mjs';
 import {createPathCaseStaffRoutes} from './path-case-routes.mjs';
 import {createWorkspaceAccessService} from './workspace-access-service.mjs';
+import {createCrmHubService} from './crm-hub.mjs';
+import {createWorkspaceOpsService} from './workspace-ops.mjs';
 import {createAdminWorkspace} from './admin-workspace.mjs';
 import {createWorkspaceDirectory,directoryQuery} from './member-directory.mjs';
 import {isWorkspaceOwner,recordWorkspaceOwner,ensureWorkspaceOwnerAtBoot,ownerFirstAdmin} from './workspace-owner.mjs';
@@ -204,6 +206,7 @@ const usableToken=(platform,value,at)=>{const expires=Date.parse(value?.expiresA
 const COLLECTION_RESET=Object.freeze({status:'ready',lastError:null,failureKind:null,failureCode:null,retryCount:0,nextRetryAt:null,requiresReconnect:false,lastFailureAt:null,lastAttemptAt:null,...recentFields({status:'ready',failureKind:null,failureCode:null,retryCount:0,nextRetryAt:null,requiresReconnect:false,lastFailureAt:null,lastAttemptAt:null,lastError:null})});
 const safeError=message=>String(message||'처리하지 못했어요.').replace(/(?:Bearer\s+|access_token=|refresh_token=)[^\s&]+/gi,'[보호된 값]').slice(0,400);
 const httpError=(message,status=400)=>Object.assign(new Error(message),{status});
+function decodeSegment(raw){try{return decodeURIComponent(raw);}catch{throw httpError('요청 주소를 확인해 주세요.',400);}}
 // Why stored channel credentials must not be used right now; the code lets publishers show the reason instead of a generic failure.
 export function credentialHoldReason(live,channel,connectedBy){
   if(!live?.active)return ['CHANNEL_INACTIVE','이 계정이 비활성이라 연결 정보를 쓰지 않았어요. 계정을 다시 켠 뒤 시도해 주세요.'];
@@ -702,6 +705,8 @@ export function createCompanyApp(options={}) {
   const readAdminWorkspace=createAdminWorkspace({store,clock,report,membersFor:user=>visibleMembers(store,user),channelsFor:user=>visibleChannels(user).map(channel=>safeChannel(channel,user)),workspaceProfiles});
   const readWorkspaceDirectory=createWorkspaceDirectory(store);
   const crewProfiles=createCrewProfileService({store,clock});
+  const crmHub=createCrmHubService({store,clientProjects,websiteInquiries,pathCases,companyWork,pulseMail,pulseMarketing,postPerformance,clock,audit});
+  const workspaceOps=createWorkspaceOpsService({store,crmHub,clientProjects,websiteInquiries,pathCases,companyWork,companyGuide,membersFor:user=>visibleMembers(store,user),channelsFor:user=>visibleChannels(user).map(channel=>safeChannel(channel,user)),readAutomationHealth,workflowBoardRead:workflowBoardService?user=>workflowBoardService.getSnapshot(user):null,rsiHealthRead:rsiHealthService?user=>rsiHealthService.view(user):null,clock,audit});
   const practiceSync=createPracticeSyncService({store,clock});
   const computerInterpretation=createComputerInterpretationService({store,clock,getEnv:options.computerAIEnv,fetchImpl:options.computerAIFetch,customerAuthorized:user=>customerIdentity.isCurrentUser(user)});
   const customerDrafts=createCustomerComputerDraft({store,clock,authorized:user=>customerIdentity.isCurrentUser(user)});
@@ -2129,6 +2134,57 @@ export function createCompanyApp(options={}) {
       if(path==='/api/creator-reviews'){if(demoRequest)throw httpError('개인 점검은 실제 작업실에서 저장해 주세요.');const result=creatorReviews.save(user,input);audit(user,'creator-review-created',result.record.id);return send(res,201,result);}
       const creatorReviewRoute=path.match(/^\/api\/creator-reviews\/([^/]+)(?:\/(archive))?$/);
       if(creatorReviewRoute){if(demoRequest)throw httpError('개인 점검은 실제 작업실에서 저장해 주세요.');const result=creatorReviewRoute[2]?creatorReviews.archive(user,creatorReviewRoute[1],input):creatorReviews.save(user,input,creatorReviewRoute[1]);audit(user,creatorReviewRoute[2]?'creator-review-archived':'creator-review-updated',result.record.id);return send(res,200,result);}
+      const inquiryReplySend=path.match(/^\/api\/website-inquiries\/([^/]+)\/send-reply$/);
+      if(inquiryReplySend){
+        if(demoRequest)throw httpError('문의 메일 발송은 실제 작업실에서 진행해 주세요.');
+        const originalHash=auth.hash;
+        const authorize=()=>{const latest=session(req);if(stopRequested||!latest||latest.hash!==originalHash||latest.user.id!==user.id)throw httpError('로그인 상태를 다시 확인해 주세요.',401);if(latest.user.role!=='admin')throw httpError('관리자만 문의 메일을 발송할 수 있어요.',403);return latest.user;};
+        authorize();
+        const result=await crmHub.sendInquiryReply(user,decodeSegment(inquiryReplySend[1]),input,{authorize});
+        return send(res,200,result);
+      }
+      const inquiryConvert=path.match(/^\/api\/website-inquiries\/([^/]+)\/convert$/);
+      if(inquiryConvert){
+        if(demoRequest)throw httpError('문의 전환은 실제 작업실에서 진행해 주세요.');
+        const originalHash=auth.hash;
+        const authorize=()=>{const latest=session(req);if(stopRequested||!latest||latest.hash!==originalHash||latest.user.id!==user.id)throw httpError('로그인 상태를 다시 확인해 주세요.',401);if(latest.user.role!=='admin')throw httpError('관리자만 문의를 전환할 수 있어요.',403);return latest.user;};
+        authorize();
+        return send(res,200,crmHub.convertInquiry(user,decodeSegment(inquiryConvert[1]),input,{authorize}));
+      }
+      const crmCustomerNote=path.match(/^\/api\/crm\/customers\/([^/]+)\/notes$/);
+      if(crmCustomerNote){
+        if(demoRequest)throw httpError('고객 메모는 실제 작업실에서 저장해 주세요.');
+        return send(res,201,crmHub.addCustomerNote(user,decodeSegment(crmCustomerNote[1]),input));
+      }
+      const crmCustomerBrandKit=path.match(/^\/api\/crm\/customers\/([^/]+)\/brand-kit$/);
+      if(crmCustomerBrandKit){
+        if(demoRequest)throw httpError('브랜드 킷은 실제 작업실에서 저장해 주세요.');
+        return send(res,200,crmHub.saveBrandKit(user,decodeSegment(crmCustomerBrandKit[1]),input));
+      }
+      const crmReminderDismiss=path.match(/^\/api\/crm\/reminders\/([^/]+)\/dismiss$/);
+      if(crmReminderDismiss){
+        if(demoRequest)throw httpError('리마인더 처리는 실제 작업실에서 진행해 주세요.');
+        return send(res,200,crmHub.dismissReminder(user,decodeSegment(crmReminderDismiss[1]),input));
+      }
+      const crmPerfShare=path.match(/^\/api\/crm\/projects\/([a-f0-9-]{36})\/share-performance-report$/);
+      if(crmPerfShare){
+        if(demoRequest)throw httpError('성과 공유는 실제 작업실에서 진행해 주세요.');
+        return send(res,200,crmHub.sharePerformanceReport(user,crmPerfShare[1],input));
+      }
+      if(path==='/api/crm/messenger-clip'){
+        if(demoRequest)throw httpError('메신저 클립은 실제 작업실에서 저장해 주세요.');
+        return send(res,201,crmHub.clipMessengerMessage(user,input));
+      }
+      if(path==='/api/crm/assist'){
+        if(demoRequest)throw httpError('AI 도우미는 실제 작업실에서 이용해 주세요.');
+        return send(res,200,crmHub.assist(user,input));
+      }
+      const memberHandoffRoute=path.match(/^\/api\/members\/([^/]+)\/handoff(?:\/(restore))?$/);
+      if(memberHandoffRoute){
+        if(demoRequest)throw httpError('업무 인수인계는 실제 작업실에서 진행해 주세요.');
+        const targetId=decodeSegment(memberHandoffRoute[1]);
+        return send(res,200,memberHandoffRoute[2]==='restore'?workspaceOps.restoreHandoff(user,targetId,input):workspaceOps.handoffMember(user,targetId,input));
+      }
       const inquiryErase=path.match(/^\/api\/website-inquiries\/([^/]+)\/(erase-check|erase)$/);
       const inquirySales=path.match(/^\/api\/website-inquiries\/(web-[a-f0-9]{64}|[a-f0-9]{64})\/(sales|purpose)$/);
       if(path==='/api/website-inquiries/verify'||path==='/api/website-inquiries/configure'||path==='/api/website-inquiries/collect'||/^\/api\/website-inquiries\/[^/]+$/.test(path)||inquiryErase||inquirySales){
@@ -2538,6 +2594,51 @@ export function createCompanyApp(options={}) {
         if(typeof expected!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(expected)||synkIdentity.status(auth).synkUserId!==expected.toLowerCase())throw httpError('현재 솔리오와 같은 SYNK 계정으로 회사에 로그인해 주세요.',403);
         return send(res,200,websiteInquiries.funnel(user,url.searchParams));
       }
+      if(path==='/api/crm/customers'){
+        if(demoRequest)throw httpError('고객 통합함은 실제 작업실에서 확인해 주세요.');
+        return send(res,200,crmHub.listCustomers(user,{q:url.searchParams.get('q')||'',track:url.searchParams.get('track')||'all',waitingOnly:url.searchParams.get('waiting')==='1'}));
+      }
+      const crmCustomerDetail=path.match(/^\/api\/crm\/customers\/([^/]+)$/);
+      if(crmCustomerDetail){
+        if(demoRequest)throw httpError('고객 상세는 실제 작업실에서 확인해 주세요.');
+        return send(res,200,crmHub.getCustomer(user,decodeSegment(crmCustomerDetail[1])));
+      }
+      if(path==='/api/crm/urgent-queue'){
+        if(demoRequest)throw httpError('고객 긴급 대기는 실제 작업실에서 확인해 주세요.');
+        return send(res,200,crmHub.urgentQueue(user));
+      }
+      if(path==='/api/crm/reminders'){
+        if(demoRequest)throw httpError('고객 리마인더는 실제 작업실에서 확인해 주세요.');
+        return send(res,200,crmHub.listReminders(user,{includeDismissed:url.searchParams.get('all')==='1'}));
+      }
+      const crmPerfPreview=path.match(/^\/api\/crm\/projects\/([a-f0-9-]{36})\/performance-preview$/);
+      if(crmPerfPreview){
+        if(demoRequest)throw httpError('성과 미리보기는 실제 작업실에서 확인해 주세요.');
+        return send(res,200,crmHub.performancePreview(user,crmPerfPreview[1]));
+      }
+      if(path==='/api/workspace/search'){
+        if(demoRequest)throw httpError('통합 검색은 실제 작업실에서 이용해 주세요.');
+        return send(res,200,workspaceOps.globalSearch(user,{q:url.searchParams.get('q')||'',kind:url.searchParams.get('kind')||'all',limit:url.searchParams.get('limit')}));
+      }
+      if(path==='/api/workspace/daily-wrapup'){
+        if(demoRequest)throw httpError('하루 마감 요약은 실제 작업실에서 확인해 주세요.');
+        return send(res,200,workspaceOps.dailyWrapup(user));
+      }
+      if(path==='/api/ops-health/summary'){
+        if(demoRequest)throw httpError('통합 운영 현황은 실제 작업실에서 확인해 주세요.');
+        return send(res,200,workspaceOps.opsHealthSummary(user));
+      }
+      const memberWorkloadRoute=path.match(/^\/api\/members\/([^/]+)\/workload$/);
+      if(memberWorkloadRoute){
+        if(demoRequest)throw httpError('담당 업무 현황은 실제 작업실에서 확인해 주세요.');
+        return send(res,200,workspaceOps.memberWorkload(user,decodeSegment(memberWorkloadRoute[1])));
+      }
+      if(path==='/api/crm/inquiry-meta'){
+        if(demoRequest)throw httpError('문의 부가 정보는 실제 작업실에서 확인해 주세요.');
+        admin(user);
+        const rows=store.all('crmInquiryMeta');
+        return send(res,200,{byId:Object.fromEntries(rows.map(r=>[r.id,r]))});
+      }
       if(path==='/api/website-inquiries'||/^\/api\/website-inquiries\/[^/]+$/.test(path)){
         if(demoRequest||url.search)throw httpError('실제 작업실의 문의 접수 주소를 확인해 주세요.');
         return send(res,200,path==='/api/website-inquiries'?{...websiteInquiries.workspace(user),schedulerEnabled:automationHealthSchedule}:websiteInquiries.get(user,path.split('/').at(-1)));
@@ -2594,7 +2695,7 @@ export function createCompanyApp(options={}) {
       if(path==='/api/settings/pulse-capacity')return send(res,200,pulseCapacity.settings(user));
       if(path==='/api/collection-progress')return send(res,200,collectionProgress.list(scopedChannels(user,url.searchParams).filter(c=>canReadChannel(user,c))));
       if(path==='/api/state'){
-        const channels=visibleChannels(user),ids=new Set(channels.map(c=>c.id)),members=visibleMembers(store,user),teamIds=new Set([...channels.map(c=>c.teamId),user.teamId]),schedule=store.get('settings','company');
+        const channels=visibleChannels(user),ids=new Set(channels.map(c=>c.id)),absences=workspaceOps.listAbsences(user),members=visibleMembers(store,user).map(m=>absences[m.id]?{...m,absence:absences[m.id]}:m),teamIds=new Set([...channels.map(c=>c.teamId),user.teamId]),schedule=store.get('settings','company');
         /* GA1: 보낸 곳 전화 · 사업장 주소는 관리자 전용 — 그 밖의 역할에는 빼고 내려 준다. */ const {contactPhone:_contactPhone,businessAddress:_businessAddress,...publicSchedule}=schedule||{};
         const teams=store.all('teams').filter(t=>user.role==='admin'||teamIds.has(t.id)).map(t=>({...t,memberCount:members.filter(u=>u.teamId===t.id&&u.active).length,channelCount:channels.filter(c=>c.teamId===t.id&&c.active).length}));
         const safe=channels.map(c=>safeChannel(c,user));
@@ -2621,6 +2722,7 @@ export function createCompanyApp(options={}) {
     if(opsApprovalRoutes)Object.assign(files,{'/ops-approvals.js':['public/ops-approvals.js','text/javascript; charset=utf-8'],'/ops-approvals.css':['public/ops-approvals.css','text/css; charset=utf-8']});
     if(rsiHealthRoutes)Object.assign(files,{'/rsi-health.js':['public/rsi-health.js','text/javascript; charset=utf-8'],'/rsi-health.css':['public/rsi-health.css','text/css; charset=utf-8']});
     Object.assign(files,{'/admin-workspace.js':['public/admin-workspace.js','text/javascript; charset=utf-8'],'/admin-workspace.css':['public/admin-workspace.css','text/css; charset=utf-8'],'/admin-grants.js':['public/admin-grants.js','text/javascript; charset=utf-8'],'/admin-grants.css':['public/admin-grants.css','text/css; charset=utf-8'],'/admin-community.js':['public/admin-community.js','text/javascript; charset=utf-8'],'/admin-community.css':['public/admin-community.css','text/css; charset=utf-8']});
+    Object.assign(files,{'/crm-hub.js':['public/crm-hub.js','text/javascript; charset=utf-8'],'/crm-hub.css':['public/crm-hub.css','text/css; charset=utf-8'],'/workspace-command.js':['public/workspace-command.js','text/javascript; charset=utf-8'],'/workspace-command.css':['public/workspace-command.css','text/css; charset=utf-8'],'/ops-research.js':['public/ops-research.js','text/javascript; charset=utf-8'],'/ops-research.css':['public/ops-research.css','text/css; charset=utf-8']});
     Object.assign(files,{'/workspace.js':['public/workspace.js','text/javascript; charset=utf-8'],'/workspace.css':['public/workspace.css','text/css; charset=utf-8'],'/signal.css':['public/signal.css','text/css; charset=utf-8'],'/member-organization.js':['public/member-organization.js','text/javascript; charset=utf-8'],'/member-organization.css':['public/member-organization.css','text/css; charset=utf-8'],'/team-overview.js':['public/team-overview.js','text/javascript; charset=utf-8']});
     Object.assign(files,{'/teaching.js':['public/teaching.js','text/javascript; charset=utf-8'],'/teaching.css':['public/teaching.css','text/css; charset=utf-8'],'/teaching-host.js':['public/teaching-host.js','text/javascript; charset=utf-8'],'/students-view.js':['public/students-view.js','text/javascript; charset=utf-8'],'/students.js':['public/students.js','text/javascript; charset=utf-8'],'/students.css':['public/students.css','text/css; charset=utf-8'],'/teaching/host.js':['public/teaching-host.js','text/javascript; charset=utf-8']});
     if(path==='/teacher-world'&&['GET','HEAD'].includes(method)){res.writeHead(302,{Location:'/teacher-world/'});return res.end();}
@@ -2834,7 +2936,7 @@ export function createCompanyApp(options={}) {
     return startTask;
   }
   async function stop(){ready=false;stopRequested=true;clearInterval(timer);clearInterval(pushTimer);clearInterval(pathCaseTimer);clearInterval(communityOverdueTimer);clearInterval(researchSyncTimer);clearInterval(publicationTimer);clearInterval(publicationInboxTimer);clearInterval(publicationLinkTimer);clearInterval(weeklySummaryTimer);clearInterval(automationHealthTimer);clearInterval(deliveryCheckTimer);clearInterval(socialTimer);clearInterval(pulseAutoReplyTimer);clearInterval(pulseRequestTimer);clearInterval(pulseMailTimer);clearInterval(pulseWaitlistTimer);clearInterval(pulseAuditTimer);clearTimeout(pulseAutoReplySoonTimer);pulseAutoReplyTimer=null;socialAbort.abort();publicationAbort.abort();mediaCloud?.stop();if(startTask)await startTask.catch(()=>{});await shutdown();}
-  return {server,store,pathCases,scanPathCases,scanCommunityOverdue,mediaCloud,mediaTrash,pulseRequests,sweepPulseMessageUploads,pulseMail,pulseMailOpen,pulseWaitlist,dmRegistration,researchProduction,websiteInquiries,collectWebsiteInquiries,socialPublishMedia,socialPublishing,socialMarketing,socialProvider,socialDistribution,socialInboxProvider,socialAi,socialRecovery,socialTracking,socialInquiries,staffStories,socialWorkflows,socialReview,socialReplies,socialCapacity,socialCopyInsights,socialFollowups,scanSocialPublishing,clientProjects,pulseAutoReply,scanPulseAutoReplies,clientDelivery,messenger,deviceNotifications,dailyTrends,creativeResearch,creativeResearchSync,computerInterpretation,publicationPackages,publicationInbox,postPerformance,publicationLinks,weeklySummary,scanWeeklySummary,automationHealth,automationNotifications,scanAutomationHealth,scanAutomationHealthScheduled,scanDeliveryChecks,origin,host,port,importLegacy,scheduledTick,collectPublicationPerformance,scanPublicationInbox,scanPublicationLinks,report,enqueueCollection,waitForIdle:async()=>{await socialTick;await Promise.all([websiteInquiryTick,pathCaseTick,socialExtras,socialPublishMedia.waitForIdle(),socialPublishing.waitForIdle(),socialReplies.waitForIdle(),socialProvider.waitForHealthIdle?.(),socialReview.waitForIdle(),socialDistribution.waitForIdle(),socialAi.waitForIdle(),socialInboxProvider.waitForIdle(),queue,deliveryCheckTick,automationHealthTick,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.waitForIdle(),publicationInbox.waitForIdle(),postPerformance.waitForIdle(),publicationPackages.waitForIdle(),dailyTrends.waitForIdle(),creativeResearch.waitForIdle(),creativeResearchSync.waitForIdle(),computerInterpretation.waitForIdle()]);},start,stop};
+  return {server,store,crmHub,workspaceOps,pathCases,scanPathCases,scanCommunityOverdue,mediaCloud,mediaTrash,pulseRequests,sweepPulseMessageUploads,pulseMail,pulseMailOpen,pulseWaitlist,dmRegistration,researchProduction,websiteInquiries,collectWebsiteInquiries,socialPublishMedia,socialPublishing,socialMarketing,socialProvider,socialDistribution,socialInboxProvider,socialAi,socialRecovery,socialTracking,socialInquiries,staffStories,socialWorkflows,socialReview,socialReplies,socialCapacity,socialCopyInsights,socialFollowups,scanSocialPublishing,clientProjects,pulseAutoReply,scanPulseAutoReplies,clientDelivery,messenger,deviceNotifications,dailyTrends,creativeResearch,creativeResearchSync,computerInterpretation,publicationPackages,publicationInbox,postPerformance,publicationLinks,weeklySummary,scanWeeklySummary,automationHealth,automationNotifications,scanAutomationHealth,scanAutomationHealthScheduled,scanDeliveryChecks,origin,host,port,importLegacy,scheduledTick,collectPublicationPerformance,scanPublicationInbox,scanPublicationLinks,report,enqueueCollection,waitForIdle:async()=>{await socialTick;await Promise.all([websiteInquiryTick,pathCaseTick,socialExtras,socialPublishMedia.waitForIdle(),socialPublishing.waitForIdle(),socialReplies.waitForIdle(),socialProvider.waitForHealthIdle?.(),socialReview.waitForIdle(),socialDistribution.waitForIdle(),socialAi.waitForIdle(),socialInboxProvider.waitForIdle(),queue,deliveryCheckTick,automationHealthTick,publicationTick,publicationInboxTick,publicationLinkTick,publicationLinks.waitForIdle(),publicationInbox.waitForIdle(),postPerformance.waitForIdle(),publicationPackages.waitForIdle(),dailyTrends.waitForIdle(),creativeResearch.waitForIdle(),creativeResearchSync.waitForIdle(),computerInterpretation.waitForIdle()]);},start,stop};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   let app;

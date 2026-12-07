@@ -20,7 +20,7 @@ function pathCasesVisible(){
   return (user.workspaceAccess?.memberships||[]).some(row=>row.company==='PATH'&&['counselor','manager'].includes(row.role));
 }
 function pathCasesReset(){Object.assign(pathCaseState,{identity:'',request:pathCaseState.request+1,loading:false,busy:'',attempted:false,data:null,error:'',selected:null,detail:null,forbidden:false,scope:'open',kind:'',reply:'',replyStudent:'',notes:{},newTask:'',erasure:null,folds:{},lastTarget:'',picking:false});}
-function pathCaseActive(){return !!state.user&&state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='tools'&&typeof makerTools!=='undefined'&&makerTools.view==='path-cases';}
+function pathCaseActive(){return !!state.user&&(state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='path'&&crmHubState.pathMode!=='schedule'||state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='tools'&&typeof makerTools!=='undefined'&&makerTools.view==='path-cases');}
 function pathCaseRender(){if(pathCaseActive())render();}
 function pathCasesEnsure(){
   const s=pathCaseState;

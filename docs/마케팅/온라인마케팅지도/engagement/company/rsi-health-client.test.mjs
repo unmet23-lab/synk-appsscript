@@ -552,16 +552,15 @@ test('copy and styles follow the house rules: no middle dots or em dashes, only 
   assert.match(css,/\.rsi-health \.rh-bar-fill \{\s*fill: var\(--ws-ink-faint\);/);
 });
 
-test('the shell links the screen for admins only, after 수집 자료 and 워크플로우 계기판 in the tools drawer',()=>{
+test('the shell links the screen for admins only through ops-health while retaining direct rsi route and token cleanup',()=>{
   const shell=readFileSync(new URL('./public/workspace.js',import.meta.url),'utf8');
   const access=readFileSync(new URL('./public/workspace-access.js',import.meta.url),'utf8');
   const app=readFileSync(new URL('./public/app.js',import.meta.url),'utf8');
   const html=readFileSync(new URL('./public/index.html',import.meta.url),'utf8');
   const drawer=/data-tools-group="admin"[\s\S]*?<\/section>/.exec(shell)[0];
-  assert.ok(drawer.indexOf("'수집 자료'")<drawer.indexOf("'워크플로우 계기판'")&&drawer.indexOf("'워크플로우 계기판'")<drawer.indexOf("'시스템 건강'"),'시스템 건강 sits under 수집 자료 and 워크플로우 계기판');
-  assert.match(drawer,/drawerButton\('시스템 건강','chart','tab','data-tab="rsi"',view==='rsi',typeof rsiHealthBadge==='function'\?rsiHealthBadge\(\):''\)/);
-  assert.match(shell,/\['rsi','시스템 건강','chart'\]/);
-  assert.match(shell,/id!=='collected'&&id!=='workflow-board'&&id!=='rsi'/);
+  assert.match(drawer,/drawerButton\('운영 현황','chart','tab','data-tab="ops-health"',view==='ops-health',typeof opsrBadgeSummary==='function'\?opsrBadgeSummary\(\):''\)/);
+  assert.match(shell,/\['ops-health','운영 현황','chart'\]/);
+  assert.match(access,/view==='ops-health'\)return isAdmin\(\)&&!\(typeof isDemoMode==='function'&&isDemoMode\(\)\)/);
   assert.match(access,/view==='rsi'\|\|view==='collected'\|\|view==='workflow-board'\)return isAdmin\(\)&&!\(typeof isDemoMode==='function'&&isDemoMode\(\)\)/);
   assert.match(app,/function selectRequestedView\(\) \{[^\n]*\|\|requested\?\.\[0\]==='rsi'\) && state\.tab !== requested\[0\]\)/);
   assert.match(app,/if \(!isAdmin\(\) && state\.tab === 'rsi'\) state\.tab = 'home';/);
