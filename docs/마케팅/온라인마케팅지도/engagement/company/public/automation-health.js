@@ -22,7 +22,7 @@ function ahUserKey(){return state.user?[state.user.id,state.user.role||'',state.
 function ahStopTimer(){if(automationHealthState.timer!==null)clearTimeout(automationHealthState.timer);automationHealthState.timer=null;}
 function automationHealthReset(){ahStopTimer();Object.assign(automationHealthState,{identity:'',request:automationHealthState.request+1,attempted:false,loading:false,data:null,error:'',expanded:{},lastAttemptAt:0,refreshFocus:false});}
 function ahIdentity(){const identity=ahUserKey();if(automationHealthState.identity!==identity){automationHealthReset();automationHealthState.identity=identity;}}
-function ahVisible(){return !!state.user&&state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='tools'&&typeof makerTools!=='undefined'&&makerTools.view==='automation'&&!document.hidden;}
+function ahVisible(){return !!state.user&&!document.hidden&&(state.tab==='ops-health'&&typeof opsResearchState!=='undefined'&&opsResearchState.opsSection==='automation'||state.tab==='workroom'&&typeof wr!=='undefined'&&wr.view==='tools'&&typeof makerTools!=='undefined'&&makerTools.view==='automation');}
 function ahSuspend(){ahStopTimer();automationHealthState.refreshFocus=false;if(automationHealthState.loading){automationHealthState.request++;automationHealthState.loading=false;automationHealthState.attempted=false;}}
 function ahRender(){
   if(!ahVisible())return;

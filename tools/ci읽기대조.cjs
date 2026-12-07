@@ -18,8 +18,9 @@ const { 푸시필터, 걸리나 } = require('./원격ci.js');
 
 const 무거운 = 'syntax-check.yml', 기록 = 'records-check.yml';
 
-/* 저장소 체크아웃 단계(repository: 가 없는 actions/checkout)의 sparse-checkout 블록 줄들. */
-function 희소목록(yaml) {
+/* 저장소 체크아웃 단계(repository: 가 없는 actions/checkout)마다 { 규칙: sparse-checkout 블록 줄들, 원뿔: cone 모드인가 }.
+ * actions/checkout은 sparse-checkout-cone-mode: false를 적지 않으면 cone 모드로 받는다. tools/lib/희소읽기.cjs가 git에 같은 모드로 묻는다(12-07). */
+function 희소단계들(yaml) {
   const 줄들 = String(yaml).replace(/\r/g, '').split('\n');
   const 결과 = [];
   for (let i = 0; i < 줄들.length; i++) {
@@ -35,10 +36,19 @@ function 희소목록(yaml) {
       if (줄들[j].match(/^\s*/)[0].length <= m[1].length) break;
       목록.push(줄들[j].trim());
     }
-    결과.push(목록);
+    // 단계는 같은 들여쓰기의 다음 「- 」 줄 앞에서 끝난다. 모드 줄은 sparse-checkout 앞뒤 어디에 있어도 센다.
+    const 들여 = 줄들[시작].search(/\S/);
+    let 끝 = i + 1;
+    while (끝 < 줄들.length && (!줄들[끝].trim() || 줄들[끝].search(/\S/) > 들여)) 끝++;
+    const 원뿔 = !줄들.slice(시작, 끝).some((l) => /^\s*sparse-checkout-cone-mode:\s*['"]?false['"]?\s*(?:#.*)?$/.test(l));
+    결과.push({ 규칙: 목록, 원뿔 });
   }
   return 결과;
 }
+function 희소목록(yaml) { return 희소단계들(yaml).map((x) => x.규칙); }
+
+/* 읽기 기록의 종류 가운데 희소로 뺀 파일을 「연」 것으로 치는가 — 폴더 나열(dir)만은 세지 않는다(③ · wide 희소 대조 · tools/lib/희소읽기.cjs가 같이 쓴다). */
+const 열었나 = (kinds) => Array.isArray(kinds) && kinds.some((k) => k !== 'dir');
 
 function 시험목록(yaml) {
   return [...new Set([...String(yaml).matchAll(/tests\/[^\s'"`]+\.test\.[cm]?js/g)].map((m) => m[0]))];
@@ -133,7 +143,7 @@ function 대조({ root, 기록들, 무거운yaml, 기록yaml, 희소빠짐 }) {
         const rel = 상대(full, root);
         if (!rel || /(^|\/)(node_modules|\.git)(\/|$)/.test(rel) || 폴더(rel)) continue;
         if (기록경로인가(rel)) { if (!기록읽은.has(주인)) 기록읽은.set(주인, new Set()); 기록읽은.get(주인).add(rel); }
-        if (희소빠짐.has(rel) && kinds.some((k) => k !== 'dir')) { if (!빠진읽기.has(주인)) 빠진읽기.set(주인, new Set()); 빠진읽기.get(주인).add(rel); }
+        if (희소빠짐.has(rel) && 열었나(kinds)) { if (!빠진읽기.has(주인)) 빠진읽기.set(주인, new Set()); 빠진읽기.get(주인).add(rel); }
       }
       for (const s of r.spawns || []) for (const rel of 인자경로(s, root)) {
         if (기록경로인가(rel)) { if (!기록읽은.has(주인)) 기록읽은.set(주인, new Set()); 기록읽은.get(주인).add(rel + ' (자식 명령)'); }
@@ -163,7 +173,7 @@ function 희소대조({ root, 기록들, 희소빠짐 }) {
     for (const r of procs) {
       for (const [full, kinds] of r.reads || []) {
         const rel = 상대(full, root);
-        if (rel && 희소빠짐.has(rel) && kinds.some(k => k !== 'dir')) 찾음.add(rel);
+        if (rel && 희소빠짐.has(rel) && 열었나(kinds)) 찾음.add(rel);
       }
       for (const s of r.spawns || []) {
         for (const rel of 인자경로(s, root)) if (희소빠짐.has(rel)) 찾음.add(rel);
@@ -217,4 +227,4 @@ function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { 대조, 희소대조, 희소목록, 시험목록, 주인별, 인자경로, main };
+module.exports = { 대조, 희소대조, 희소목록, 희소단계들, 열었나, 시험목록, 주인별, 인자경로, main };

@@ -1408,14 +1408,18 @@ test('publicationLearning { comparisons: false } and { entryIds } match full wor
 });
 
 test('messenger HTTP bootstrap, notifications, and read-all run inside company readScope, avoid full health fallback (CA1), and project/clear real performance+links automation alerts (GA3)', async t => {
-  let docReads = 0;
+  let docReads = 0, weeklySqlReads = 0;
   const origPrepare = DatabaseSync.prototype.prepare;
   t.mock.method(DatabaseSync.prototype, 'prepare', function (sql) {
     const stmt = origPrepare.call(this, sql);
     if (/FROM documents/i.test(sql)) {
       for (const m of ['all', 'get']) {
         const native = stmt[m];
-        stmt[m] = function (...args) { docReads++; return native.apply(this, args); };
+        stmt[m] = function (...args) {
+          docReads++;
+          if (args[0] === 'weeklyWorkSummaries') weeklySqlReads++;
+          return native.apply(this, args);
+        };
       }
     }
     return stmt;
@@ -1460,22 +1464,19 @@ test('messenger HTTP bootstrap, notifications, and read-all run inside company r
   assert.ok(liveAuto.some(n => n.automationId === 'performance'), 'GA3: genuine performance alert projected');
   assert.ok(liveAuto.some(n => n.automationId === 'links'), 'GA3: genuine links alert projected');
 
-  // CA1: Spy on underlying store.all kinds so any fallback to full automationHealth.get() (which reads clientProjects / weeklySummarySnapshots) is guaranteed to fail!
-  let unrelatedKindReads = 0;
-  const origStoreAll = app.store.all.bind(app.store);
-  t.mock.method(app.store, 'all', kind => {
-    if (['clientProjects', 'weeklySummarySnapshots'].includes(kind)) unrelatedKindReads++;
-    return origStoreAll(kind);
-  });
-
   // Warm postPerformance snapshot once
   app.postPerformance.list(admin, { comparisons: false });
 
+  // Verify our SQL spy actually catches full automationHealth.get() reading weeklyWorkSummaries (r2 GA1)
+  weeklySqlReads = 0;
+  app.automationHealth.get(admin);
+  assert.ok(weeklySqlReads > 0, 'r2 GA1: full automationHealth.get() must query weeklyWorkSummaries');
+
   // Unscoped direct messenger.summary vs readScope-backed HTTP bootstrap & notifications
-  docReads = 0; unrelatedKindReads = 0;
+  docReads = 0; weeklySqlReads = 0;
   const directSummary = app.messenger.summary({ headers: { cookie: f.adminCookie } });
   const unscopedReads = docReads;
-  assert.equal(unrelatedKindReads, 0, 'CA1: performance+links scoped projection must never touch clientProjects or weeklySummarySnapshots');
+  assert.equal(weeklySqlReads, 0, 'CA1: performance+links scoped projection must never query weeklyWorkSummaries');
 
   docReads = 0;
   const bootRes = await fetch(f.base + '/messenger/api/bootstrap', { headers: { Cookie: f.adminCookie } });
@@ -1489,7 +1490,7 @@ test('messenger HTTP bootstrap, notifications, and read-all run inside company r
   const notif = await notifRes.json();
   const notifReads = docReads;
 
-  assert.equal(unrelatedKindReads, 0, 'CA1: HTTP bootstrap & notifications stayed scoped without full-health fallback');
+  assert.equal(weeklySqlReads, 0, 'CA1: HTTP bootstrap & notifications stayed scoped without full-health fallback');
   assert.equal(boot.notificationUnread, liveAuto.length, 'GA3: bootstrap unread matches genuine performance+links alerts with no ownerAlerts');
   assert.equal(boot.notificationUnread, directSummary.notificationUnread);
   assert.equal(notif.unreadCount, liveAuto.length);
@@ -1507,7 +1508,7 @@ test('messenger HTTP bootstrap, notifications, and read-all run inside company r
   const readAll = await readAllRes.json();
   assert.equal(readAll.ok, true);
   assert.equal(readAll.unreadCount, 0, 'GA3: read-all inside readScope immediately clears all genuine performance+links alerts to 0');
-  assert.equal(unrelatedKindReads, 0, 'CA1: read-all stayed scoped without full-health fallback');
+  assert.equal(weeklySqlReads, 0, 'CA1: read-all stayed scoped without full-health fallback');
 });
 
 test('r7 GA1: coalesced messenger:unread bursts cap concurrent summary fetches and trailing refresh converges to latest unread count (GA4)', async () => {

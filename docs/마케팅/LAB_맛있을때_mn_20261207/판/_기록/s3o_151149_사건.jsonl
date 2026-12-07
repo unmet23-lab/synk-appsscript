@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24f21-c2ad-7201-8696-603e79941517"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"구도와 식탁, 몽글·까몽은 그대로 두고 오른쪽 주인만 두 번째 이미지의 양모 인형으로 바꾸겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"The felt lunch diorama now features the smiling woman owner dancing with her tray raised overhead."}}
+{"type":"turn.completed","usage":{"input_tokens":335738,"cached_input_tokens":276096,"cache_write_input_tokens":0,"output_tokens":1834,"reasoning_output_tokens":328}}

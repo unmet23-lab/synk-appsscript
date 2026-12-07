@@ -91,7 +91,7 @@ async function rsiHealthLoad({quiet=false,inQueue=false}={}){
   }catch(error){
     if(request!==rsiHealth.request||user!==rsiHealth.userId)return;
     // 조용한 읽기의 실패는 오류로 굳히지 않는다. 받은 것이 없는 채로 이 화면을 보고 있을 때만 오류를 보인다.
-    if(!quiet||!rsiHealth.data&&state.tab==='rsi')rsiHealth.error=error.message||'시스템 건강을 불러오지 못했어요.';
+    if(!quiet||!rsiHealth.data&&rsiHealthViewActive())rsiHealth.error=error.message||'시스템 건강을 불러오지 못했어요.';
     else rsiHealth.readFailed=true;
   }finally{
     if(request===rsiHealth.request){rsiHealth.loading=false;rsiHealthPaint();}
@@ -461,10 +461,11 @@ function rsiHealthPage(){
   </section>`;
 }
 
+function rsiHealthViewActive(){return typeof state!=='undefined'&&(state.tab==='rsi'||(state.tab==='ops-health'&&typeof opsResearchState!=='undefined'&&opsResearchState.opsSection==='rsi'));}
 function rsiHealthPaint(){
   rsiHealthPaintBadges();
   const root=document.querySelector('[data-rh-root]');
-  if(!root||state.tab!=='rsi'){rsiHealth.painted='';return;}
+  if(!root||!rsiHealthViewActive()){rsiHealth.painted='';return;}
   const active=document.activeElement,activeKey=root.contains(active)?active?.dataset?.rhKey:'';
   const body=root.querySelector('[data-rh-body]'),head=root.querySelector('[data-rh-head]'),refresh=root.querySelector('.rh-head-actions [data-rh-action="refresh"]');
   const html=rsiHealthBody();

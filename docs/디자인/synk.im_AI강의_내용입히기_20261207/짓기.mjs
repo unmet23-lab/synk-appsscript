@@ -64,12 +64,12 @@ const COURSES = [
     prep: '노트북과 무료 AI 계정 1개. 로그인이나 결제 연동 없이 바로 쓰는 단일 화면 도구를 만듭니다.' },
   { id: 'video', no: '05', cat: '영상 워크숍', aud: ['shop'],
     title: 'AI 브랜드 광고 영상 제작',
-    worry: 'AI로 만든 영상이 어색해 실제 홍보에 쓰기 망설여질 때',
+    worry: 'AI 영상이 어색해 실제 홍보에 쓰기 망설여질 때',
     who: '만 18세 이상 소상공인, 1인 마케터, 예비 창업가, 입문자', time: '4시간', cap: '6~8명',
     out: ['15초 세로형 브랜드 광고 영상 1편(4컷 구성)', '게시 전 영상 완성도 점검표'],
     steps: [[null, '브랜드 매력을 살리는 15초 세로 광고 4컷 기획'], [null, '웹 이미지 도구로 색감과 분위기를 맞춘 4컷 제작'], [null, '웹 영상 도구로 각 장면에 자연스러운 움직임 연출'], [null, '컷 연결과 자막 배치로 15초 세로형 광고 완성'], [null, '함께 보며 가장 어색한 한 컷을 다시 제작해 보완']],
     prep: '무료 웹 이미지 및 영상 도구 계정과 홍보할 제품 자료를 준비합니다. AI 가상인물 표기와 저작권 원칙을 준수합니다.' },
-  { id: 'promo', no: '06', cat: '소상공인 실습', aud: ['shop'],
+  { id: 'promo', no: '06', cat: '소상공인 실습', aud: ['shop', 'public'],
     title: '소상공인 AI 마케팅 콘텐츠 제작',
     worry: '매장 홍보글 작성과 고객 리뷰 응대를 혼자 해내기 벅찰 때',
     who: '소상공인, 1인 사업자, 지자체 및 소상공인 지원기관', time: '2시간', cap: '20명 이내',
@@ -105,10 +105,13 @@ function esc(s) {
   return String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 }
 function mailHref(sel) {
-  const base = '대상:\n희망 시간:\n예상 인원:\n일정:\n';
+  const base = '대상:\r\n희망 시간:\r\n예상 인원:\r\n일정:\r\n';
   const subject = sel ? 'AI 출강 문의: ' + sel.label : 'AI 출강 문의';
-  const body = sel ? '선택한 ' + sel.kind + ': ' + sel.label + '\n\n' + base : base;
+  const body = sel ? '선택한 ' + sel.kind + ': ' + sel.label + '\r\n\r\n' + base : base;
   return 'mailto:hello@synk.im?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+}
+function askHref(kind, label) {
+  return '?askKind=' + encodeURIComponent(kind) + '&askLabel=' + encodeURIComponent(label) + '#ask';
 }
 function stageHTML(c) {
   const hasMin = c.steps.some(s => s[0] != null);
@@ -127,7 +130,7 @@ function stageHTML(c) {
     + '</ol>'
     + '<p class="cur-prep"><b>준비사항</b><span>' + esc(c.prep) + '</span></p>'
     + '</details>'
-    + '<a class="text-link cur-go" href="#ask" data-ask-kind="과정" data-ask-label="' + esc(c.title) + '">이 과정으로 문의하기 <span class="arr" aria-hidden="true">→</span></a>';
+    + '<a class="text-link cur-go" href="' + esc(askHref('과정', c.title)) + '" data-ask-kind="과정" data-ask-label="' + esc(c.title) + '">이 과정으로 문의하기 <span class="arr" aria-hidden="true">→</span></a>';
 }
 
 // ───────────────────────── 새 구역 HTML ─────────────────────────
@@ -150,7 +153,7 @@ const SEC_FORMATS = `<section class="sec warm" id="formats" aria-labelledby="for
       <p>단일 특강부터 하루 집중반, 4주 과정까지 현장 여건에 맞춰 편성합니다.</p>
     </div>
     <ol class="lines fmt">
-${FORMATS.map(([no, name, time, desc, who]) => `      <li><span class="no">${no}</span><h3>${esc(name)}<small>${esc(time)}</small></h3><div class="fmt-say"><p>${esc(desc)}</p><dl class="fmt-who"><dt>교육 대상</dt><dd>${esc(who)}</dd></dl><a class="text-link fmt-go" href="#ask" data-ask-kind="출강 과정" data-ask-label="${esc(name)}" aria-label="${esc(name)} 문의하기">문의하기 ${ARR}</a></div></li>`).join('\n')}
+${FORMATS.map(([no, name, time, desc, who]) => `      <li><span class="no">${no}</span><h3>${esc(name)}<small>${esc(time)}</small></h3><div class="fmt-say"><p>${esc(desc)}</p><dl class="fmt-who"><dt>교육 대상</dt><dd>${esc(who)}</dd></dl><a class="text-link fmt-go" href="${esc(askHref('출강 과정', name))}" data-ask-kind="출강 과정" data-ask-label="${esc(name)}" aria-label="${esc(name)} 문의하기">문의하기 ${ARR}</a></div></li>`).join('\n')}
     </ol>
   </section>`;
 
@@ -160,8 +163,8 @@ const SEC_CURRICULUM = `<section class="sec" id="curriculum" aria-labelledby="cu
       <h2 id="curriculum-title">대상과 직무에 맞춘<br>7개 대표 과정</h2>
       <p>참여자 수준과 실제 업무에 맞춰 실습 과제를 조정합니다.</p>
     </div>
-    <div class="tour-tabs cur-tabs" role="tablist" aria-label="교육 대상"><span class="jelly" aria-hidden="true"></span>${AUDIENCES.map(([label, aud], i) => `<button type="button" role="tab" id="cur-t-${aud || 'all'}" data-aud="${aud}" aria-controls="curList" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ''}>${label}</button>`).join('')}</div>
-    <div class="cur">
+    <div class="tour-tabs cur-tabs" role="tablist" aria-label="교육 대상"><span class="jelly" aria-hidden="true"></span>${AUDIENCES.map(([label, aud], i) => `<button type="button" role="tab" id="cur-t-${aud || 'all'}" data-aud="${aud}" aria-controls="curPanel" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ''}>${label}</button>`).join('')}</div>
+    <div class="cur" id="curPanel" role="tabpanel" aria-labelledby="cur-t-all">
       <ol class="cur-list" id="curList">
 ${COURSES.map((c, i) => `        <li><button type="button" class="cur-row" data-id="${c.id}" aria-pressed="${i === 0}" aria-controls="curStage"><span class="no">${esc(c.no)}</span><b>${esc(c.title)}</b><small>${esc(c.time)}</small></button></li>`).join('\n')}
       </ol>
@@ -216,7 +219,7 @@ const SEC_ASK = `<section class="sec warm" id="ask" aria-labelledby="ask-title">
     </div>
     <ul class="arms ask-arms" aria-label="출강 가능 범위">
       <li><b>문의 대상</b><span>기업, 공공기관, 학교, 소상공인</span></li>
-      <li><b>가능한 강의 시간</b><span>2시간 특강, 4시간 워크숍, 하루 종일(7시간), 4주 맞춤</span></li>
+      <li><b>가능한 강의 시간</b><span>90분~2시간 특강, 4시간 워크숍, 하루 7시간, 2차시~4주 맞춤</span></li>
       <li><b>출강 일정과 견적</b><span>2027년 2월부터 출강, 개별 견적</span></li>
     </ul>
     <p class="mail-ctx" id="mailCtx" hidden><span id="mailCtxText"></span><button type="button" id="mailCtxClear">선택 해제</button></p>
@@ -228,20 +231,29 @@ const SEC_ASK = `<section class="sec warm" id="ask" aria-labelledby="ask-title">
 
 const SCRIPT_BODY = `(()=>{
 const C=${JSON.stringify(COURSES)};
+const F=${JSON.stringify(FORMATS.map(f => f[1]))};
 ${esc.toString()}
 ${mailHref.toString()}
+${askHref.toString()}
 ${stageHTML.toString()}
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ctx=$('#mailCtx'),ctxTxt=$('#mailCtxText'),hero=$('#mailHero'),mbtn=$('#mailBtn');
+const ctx=$('#mailCtx'),ctxTxt=$('#mailCtxText'),hero=$('#mailHero'),mbtn=$('#mailBtn'),askEl=$('#ask');
+const validAsk=(k,l)=>(k==='출강 과정'&&F.includes(l))||(k==='과정'&&C.some(c=>c.title===l));
 const setCtx=sel=>{const h=mailHref(sel);if(hero)hero.href=h;if(mbtn)mbtn.href=h;if(!ctx)return;if(sel){ctxTxt.textContent='선택한 '+sel.kind+': '+sel.label;ctx.hidden=false;}else{ctxTxt.textContent='';ctx.hidden=true;}};
-document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-ask-label]');if(a)setCtx({kind:a.dataset.askKind,label:a.dataset.askLabel});});
-const clr=$('#mailCtxClear');if(clr)clr.addEventListener('click',()=>setCtx(null));
+const qp=new URLSearchParams(location.search);
+if(validAsk(qp.get('askKind'),qp.get('askLabel')))setCtx({kind:qp.get('askKind'),label:qp.get('askLabel')});
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-ask-label]');if(!a)return;
+if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+e.preventDefault();setCtx({kind:a.dataset.askKind,label:a.dataset.askLabel});
+try{history.replaceState(null,'',a.getAttribute('href'));}catch(_){}
+if(askEl)askEl.scrollIntoView({block:'start',behavior:still?'auto':'smooth'});});
+const clr=$('#mailCtxClear');if(clr)clr.addEventListener('click',()=>{setCtx(null);try{history.replaceState(null,'',location.pathname+'#ask');}catch(_){}});
 const copy=$('#copyBtn');if(copy){const idle=copy.textContent;let t=0;copy.addEventListener('click',async()=>{let ok=false;
 try{await navigator.clipboard.writeText('hello@synk.im');ok=true;}catch(_){const ta=document.createElement('textarea');ta.value='hello@synk.im';ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();try{ok=document.execCommand('copy');}catch(__){}ta.remove();}
-if(!ok)return;copy.textContent='복사했습니다';clearTimeout(t);t=setTimeout(()=>{copy.textContent=idle;},2200);});}
+copy.textContent=ok?'복사했습니다':'직접 복사: hello@synk.im';clearTimeout(t);t=setTimeout(()=>{copy.textContent=idle;},ok?2200:3200);});}
 const sec=$('#curriculum');if(!sec)return;
-const bar=$('.tour-tabs',sec),jelly=$('.jelly',bar),tabs=$$('[role=tab]',bar),rows=$$('.cur-row',sec),stage=$('#curStage',sec);
+const bar=$('.tour-tabs',sec),jelly=$('.jelly',bar),tabs=$$('[role=tab]',bar),rows=$$('.cur-row',sec),stage=$('#curStage',sec),panel=$('#curPanel',sec);
 let at=null,sel=(rows.find(r=>r.getAttribute('aria-pressed')==='true')||rows[0]).dataset.id;
 const place=(b,move)=>{const to={x:b.offsetLeft,w:b.offsetWidth};
 if(move&&at&&!still&&jelly.animate&&(at.x!==to.x||at.w!==to.w)){const r=to.x>at.x,L=(a,c,k)=>a+(c-a)*k;
@@ -251,6 +263,7 @@ jelly.animate([{transform:'translateX('+at.x+'px) scaleY(1)',width:at.w+'px'},{t
 jelly.style.transform='translateX('+to.x+'px)';jelly.style.width=to.w+'px';at=to;};
 const show=id=>{const c=C.find(x=>x.id===id);if(!c)return;sel=id;rows.forEach(r=>r.setAttribute('aria-pressed',String(r.dataset.id===id)));stage.innerHTML=stageHTML(c);};
 const pick=(b,focus)=>{const aud=b.dataset.aud;tabs.forEach(t=>{const on=t===b;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;});
+if(panel)panel.setAttribute('aria-labelledby',b.id);
 rows.forEach(r=>{const c=C.find(x=>x.id===r.dataset.id);r.parentNode.hidden=!!aud&&!c.aud.includes(aud);});
 const vis=rows.filter(r=>!r.parentNode.hidden);if(vis.length&&!vis.some(r=>r.dataset.id===sel))show(vis[0].dataset.id);
 place(b,true);if(focus)b.focus();};
@@ -284,7 +297,7 @@ const STYLE = `<style id="shift-ai-graft-style">
 .cur-row small{font:var(--t-cap);color:var(--cap);white-space:nowrap}
 .cur-stage{display:grid;gap:var(--g3);align-content:start;min-width:0;background:var(--mist);border-radius:var(--r-lg);padding:var(--pad-s)}
 .cur-meta{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;font:var(--t-cap);color:var(--cap)}
-.cur-meta .cur-no{font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
+.cur-meta .cur-no{font-weight:800;color:#C2402F;font-variant-numeric:tabular-nums}
 .cur-stage h3{font:var(--t-h3);letter-spacing:-.03em;margin-top:calc(var(--g2) - var(--g3))}
 .cur-worry{font:var(--t-lead)}
 .cur-spec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}

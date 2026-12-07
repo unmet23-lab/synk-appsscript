@@ -149,6 +149,8 @@ body:has(#overlay .org-sheet) .synk-workspace .organization-page .org-heading .b
 .synk-workspace .org-me{color:#FED027;background:#141414}
 html[data-lobby-theme="night"] .synk-workspace .org-me{color:#141414;background:#FED027}
 .synk-workspace .org-off{color:var(--org-ink);background:rgba(60,60,67,.12)}
+.synk-workspace .org-absent-badge,body:has(.synk-workspace) #overlay .org-absent-badge{display:inline-block;margin-left:6px;padding:3px 8px;border-radius:999px;vertical-align:2px;font:700 11px/1.2 var(--ws-sans);color:#8A4B00;background:#FFF0C2;box-shadow:inset 0 0 0 .5px rgba(138,75,0,.28);white-space:nowrap}
+.synk-workspace .org-tag[data-absent="true"] .org-tag-win{filter:saturate(.72)}
 .synk-workspace .org-tag-role{margin:3px 0 0;font:500 13px/1.45 var(--ws-sans);color:var(--org-ink2);overflow-wrap:anywhere}
 /* 맡은 일 줄은 「맡은 일 적기」 단추가 든 사원증의 높이로 맞춰 옆 사원증과 나란히 선다 */
 .synk-workspace .org-tag-duty{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;gap:6px;min-width:0;min-height:39px;margin:0;padding-top:9px}
@@ -483,6 +485,36 @@ body:has(.synk-workspace) #overlay .org-account-management{margin-top:22px;paddi
 body:has(.synk-workspace) #overlay .org-account-management summary{cursor:pointer;font:600 14px/1.4 var(--ws-sans);color:#1D1D1F}
 body:has(.synk-workspace) #overlay .org-account-management>p{margin:8px 0 12px;font:500 13px/1.6 var(--ws-sans);color:rgba(52,52,58,.86)}
 body:has(.synk-workspace) #overlay .org-account-management>div{display:flex;flex-wrap:wrap;gap:8px}
+body:has(.synk-workspace) #overlay .org-account-management h4{margin:0 0 6px;font:700 13px/1.4 var(--ws-sans);color:var(--org-ink)}
+body:has(.synk-workspace) #overlay .org-sheet-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px;padding:4px;border-radius:14px;background:rgba(60,60,67,.06)}
+body:has(.synk-workspace) #overlay .org-sheet-tab{flex:1 1 auto;min-height:36px;padding:0 12px;border:0;border-radius:10px;background:transparent;font:600 13px/1 var(--ws-sans);color:var(--org-ink2);cursor:pointer;white-space:nowrap;transition:background .15s ease,color .15s ease}
+body:has(.synk-workspace) #overlay .org-sheet-tab:hover{color:var(--org-ink);background:rgba(255,255,255,.55)}
+body:has(.synk-workspace) #overlay .org-sheet-tab.is-on{color:var(--org-ink);background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08),0 0 0 .5px rgba(0,0,0,.06)}
+body:has(.synk-workspace) #overlay .org-sheet .field select{min-height:44px;padding:0 14px;border:0;border-radius:14px;font:500 14px/1.4 var(--ws-sans);color:var(--org-ink);background:rgba(255,255,255,.85);box-shadow:inset 0 0 0 1px rgba(60,60,67,.42)}
+body:has(.synk-workspace) #overlay .org-workload{display:grid;gap:14px}
+body:has(.synk-workspace) #overlay .org-wl-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+body:has(.synk-workspace) #overlay .org-wl-stats>div{padding:12px 14px;border-radius:14px;background:rgba(60,60,67,.05);display:grid;gap:4px}
+body:has(.synk-workspace) #overlay .org-wl-stats small{font:600 12px/1.3 var(--ws-sans);color:var(--org-ink2)}
+body:has(.synk-workspace) #overlay .org-wl-stats strong{font:700 20px/1.2 var(--lobby-num,var(--ws-sans));color:var(--org-ink)}
+body:has(.synk-workspace) #overlay .org-wl-section{padding:12px 14px;border-radius:14px;background:rgba(60,60,67,.04)}
+body:has(.synk-workspace) #overlay .org-wl-section h4{margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;font:700 13px/1.3 var(--ws-sans);color:var(--org-ink)}
+body:has(.synk-workspace) #overlay .org-wl-section h4 span{font-weight:600;color:var(--org-ink2)}
+body:has(.synk-workspace) #overlay .org-wl-list{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+body:has(.synk-workspace) #overlay .org-wl-list li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:6px 0;border-top:.5px solid var(--org-hair);font-size:13px}
+body:has(.synk-workspace) #overlay .org-wl-list li:first-child{border-top:0;padding-top:0}
+body:has(.synk-workspace) #overlay .org-wl-list li strong{min-width:0;flex:1;color:var(--org-ink);font-weight:600;overflow-wrap:anywhere}
+body:has(.synk-workspace) #overlay .org-wl-list li span{min-width:0;max-width:48%;color:var(--org-ink2);font-size:12px;text-align:right;overflow-wrap:anywhere}
+body:has(.synk-workspace) #overlay .org-absent-panel{padding:14px 16px;border-radius:16px;background:#FFF4CC;box-shadow:inset 0 0 0 1px rgba(138,75,0,.22);color:#1D1D1F}
+body:has(.synk-workspace) #overlay .org-absent-panel strong{display:block;font:700 14px/1.4 var(--ws-sans);margin-bottom:6px}
+body:has(.synk-workspace) #overlay .org-absent-panel p{margin:0;font-size:13px;line-height:1.55}
+body:has(.synk-workspace) #overlay .org-handoff-dl{display:grid;gap:6px;margin:8px 0 0}
+body:has(.synk-workspace) #overlay .org-handoff-dl>div{display:grid;grid-template-columns:108px minmax(0,1fr);gap:8px;font-size:13px}
+body:has(.synk-workspace) #overlay .org-handoff-dl dt{font-weight:600;color:rgba(52,52,58,.86)}
+body:has(.synk-workspace) #overlay .org-handoff-dl dd{margin:0;font-weight:600;color:#1D1D1F}
+body:has(.synk-workspace) #overlay .org-handoff-scopes{margin:0;padding:12px 14px;border:0;border-radius:14px;background:rgba(60,60,67,.05);display:grid;gap:8px}
+body:has(.synk-workspace) #overlay .org-handoff-scopes legend{font:700 12px/1.3 var(--ws-sans);color:var(--org-ink2);margin-bottom:4px}
+body:has(.synk-workspace) #overlay .org-handoff-scopes label{display:flex;align-items:center;gap:8px;font:500 13.5px/1.4 var(--ws-sans);color:var(--org-ink);cursor:pointer}
+body:has(.synk-workspace) #overlay .org-inline-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 @media (max-width:760px){
   body:has(.synk-workspace) #overlay .org-conflict-compare>div{grid-template-columns:minmax(0,1fr);gap:2px}
 }
@@ -558,6 +590,20 @@ html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-sheet .or
 html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-sheet .org-conflict .btn:not(.primary),
 html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-sheet .org-conflict .btn:not(.primary):hover:not(:disabled){color:#1D1D1F;background:linear-gradient(180deg,#fff,#F7F4EC);box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(0,0,0,.12)}
 html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-sheet .org-conflict :focus-visible{outline:2px solid #1D1D1F;outline-offset:2px}
+html[data-lobby-theme="night"] .synk-workspace .org-absent-badge,
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-absent-badge{color:#FFE28A;background:rgba(254,208,39,.18);box-shadow:inset 0 0 0 .5px rgba(254,208,39,.4)}
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-sheet-tabs{background:rgba(255,255,255,.07)}
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-sheet-tab{color:rgba(243,241,236,.74)}
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-sheet-tab:hover{color:#F3F1EC;background:rgba(255,255,255,.08)}
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-sheet-tab.is-on{color:#141414;background:#FED027;box-shadow:none}
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-sheet .field select{color:#F3F1EC;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-sheet .field select option{color:#F3F1EC;background:#1B1D23}
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-wl-stats>div,
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-wl-section,
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-handoff-scopes{background:rgba(255,255,255,.06)}
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-absent-panel{background:rgba(254,208,39,.14);box-shadow:inset 0 0 0 1px rgba(254,208,39,.34);color:#F3F1EC}
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-handoff-dl dt{color:rgba(243,241,236,.74)}
+html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-handoff-dl dd{color:#F3F1EC}
 
 /* ── 움직임 줄이기: 차례로 놓기, 눌림, 미끄러짐, 창 열림 없이 끝 모습을 바로 보인다 ── */
 @media (prefers-reduced-motion:reduce){

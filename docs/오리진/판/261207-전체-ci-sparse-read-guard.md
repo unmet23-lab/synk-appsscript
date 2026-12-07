@@ -1,12 +1,12 @@
 # CI가 내려받지 않는 파일을 시험이 읽으면 올리기 전에 이 PC에서 걸린다
 
-- 상태: 검수중
+- 상태: 반영됨
 - 부서: 전체
 - 크기: 작음
 - 차례: 1
 - 만든날: 2026-12-07
-- 결과:
-- 검수:
+- 결과: tools/lib/희소읽기.cjs · tools/관련시험.js · tools/lib/git-publish-core.cjs · tools/일꾼시험.js · tools/일꾼/시험.sh · tools/ci읽기기록.cjs · tools/ci읽기대조.cjs · .github/workflows/conditional-qa.yml · tests/희소읽기.test.js
+- 검수: 고쳐서 통과(10회)
 - 유호님:
 
 ## 한 문장
@@ -37,12 +37,12 @@
 
 ## 완료 조건
 
-- [ ] `d0da708199`의 부모 판 워크플로에 대고 새 검사를 돌리면 `data-worker.wasm`을 짚으며 실패하고, 지금 master에서는 통과한다.
-- [ ] `7d4aa86e3d` 직전 판에서도 관용구 소리 폴더를 짚는다(지난 사례를 되짚어 잡는지).
-- [ ] 예외에 든 파일(`experiences/solo-backup/ui/tray.png`)과 희소가 빼지 않는 파일은 짚지 않는다.
-- [ ] 고친 뒤 master의 conditional-qa Windows 묶음에서 ENOENT가 사라졌거나, 남은 실패의 이름과 까닭이 기록에 적혀 있다.
-- [ ] 관련 시험 한 번에 더해지는 시간이 30초를 넘지 않는다(15분 한도를 더 죄지 않게).
-- [ ] 카드, 현장 노트, 관문 · 자동화 한 장이 코드와 같다.
+- [x] `d0da708199`의 부모 판 워크플로에 대고 새 검사를 돌리면 `data-worker.wasm`을 짚으며 실패하고, 지금 master에서는 통과한다.
+- [x] `7d4aa86e3d` 직전 판에서도 관용구 소리 폴더를 짚는다(지난 사례를 되짚어 잡는지).
+- [x] 예외에 든 파일(`experiences/solo-backup/ui/tray.png`)과 희소가 빼지 않는 파일은 짚지 않는다.
+- [x] 고친 뒤 master의 conditional-qa Windows 묶음에서 ENOENT가 사라졌거나, 남은 실패의 이름과 까닭이 기록에 적혀 있다.
+- [x] 관련 시험 한 번에 더해지는 시간이 30초를 넘지 않는다(15분 한도를 더 죄지 않게).
+- [x] 카드, 현장 노트, 관문 · 자동화 한 장이 코드와 같다.
 
 검수 행: 백엔드
 
@@ -59,3 +59,4 @@
 - 2026-12-07 04:29 구현 · sched-origin-build-1207-0242: 놓음 — 시간 한도로 놓음. 만들기(origin-builder · Opus 5.5)는 끝났고 검수 전이다: 새 tools/lib/희소읽기.cjs · tests/희소읽기.test.js(8/8), 관련시험.js · ci읽기대조.cjs · ci읽기기록.cjs · 일꾼 시험.sh · 일꾼시험.js와 카드 · 현장 노트 · 관문 한 장 고침. 빨강은 1eed1f453c가 이미 고침(run 47681949694 Windows 171/172, ENOENT 없음). 까닭이 다른 실패: conditional-qa tests/클로드예약.test.js S279(icacls 1332), syntax-check tests/텔레그램액션.test.js의 기록 전용 경로 docs/_ops/고르심기록.jsonl 읽기. 다음 첫 일: 공용 작업본 .tmp/오리진/이어받기/261207-전체-ci-sparse-read-guard/의 메모.md대로 변경.patch와 새 파일을 붙이고, 열었나 시험 공백을 고친 뒤, 검사를 켠 관련 시험 89개가 15분 한도에 걸린 까닭을 끈 판과 견줘 가른다. 그다음 GPT 백엔드 검수.
 - 2026-12-07 10:28 구현 · Gemini 네온: 이어받음 — 이어받기 조각 적용, 흠·대소문자·워커 충돌·solio-install-blake2b.wasm 보강, 성능 +2.2초 실측 후 아스트라·클로드 교차 검수 진행 중
 - 2026-12-07 10:28 구현 · Gemini 네온: 검수중 — 글: GPT 6.2(아스트라)·Claude 교차 검수 및 설계 관문 반영 재검수 진행 중
+- 2026-12-07 20:24 구현 · Gemini 네온: 반영됨 — 검수 「고쳐서 통과(10회)」 검수자 「GPT 6.2(아스트라), Claude(Opus 5.5 대체)」 검수묶음 「C:\Users\q1212\Documents\SYNK-appsscript\.tmp\검수\origin-261207-전체-ci-sparse-read-guard-j」 결과 「tools/lib/희소읽기.cjs · tools/관련시험.js · tools/lib/git-publish-core.cjs · tools/일꾼시험.js · tools/일꾼/시험.sh · tools/ci읽기기록.cjs · tools/ci읽기대조.cjs · .github/workflows/conditional-qa.yml · tests/희소읽기.test.js」 글: GPT 6.2(아스트라) 10회차(a~j) + Claude(Opus 5.5 대체) 교차 검수 · 설계 검토 2회 · 유호님 한계 승인(synk-review-limit-approval/v1)으로 재현 P0·P1 0건 충족

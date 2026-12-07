@@ -436,16 +436,18 @@ function introHtml(){
 function mentionsMe(message){return Boolean(state.user&&message.user?.id!==state.user.id&&message.mentions?.some(person=>person?.id===state.user.id));}
 function messageMarksHtml(message){return `${message.editedAt?'<span class="edited">수정됨</span>':''}${message.pinned?`<span class="message-pinned" title="고정 메시지">${icon('pin')}고정됨</span>`:''}${message.saved?`<button type="button" class="message-saved" data-action="save" aria-label="나중에 보기에서 빼기">${icon('bookmark')}저장함</button>`:''}`;}
 // 메시지 동작(설계 P1-E): 올림 · 초점 막대는 반응 · 답글 · 할 일로 셋 + ⋯. ⋯(휴대폰은 길게 누름 시트)에 나중에 보기 · 다시 볼 시각 · 고정 · 결정/최종본 · 확인 명단 · 수정 · 삭제.
+function canClipToCrm(){return Boolean(moduleBase&&typeof window!=='undefined'&&window.parent&&window.parent!==window&&canWriteMessages());}
 function messageToolsHtml(message,writable){
   const tools=[];
   if(canWriteMessages())tools.push(`<button type="button" class="icon-button" data-action="reaction-picker" aria-label="반응 남기기" title="반응">${icon('smile')}</button>`);
   if(writable)tools.push(`<button type="button" class="icon-button" data-action="reply" aria-label="답글 쓰기" title="답글">${icon('reply')}</button>`);
   if(writable||message.task)tools.push(`<button type="button" class="tool-text" data-action="task" aria-label="${message.task?'할 일 보기':'할 일로 만들기'}">${icon('task')}<span>${message.task?'할 일':'할 일로'}</span></button>`);
+  if(canClipToCrm())tools.push(`<button type="button" class="tool-text" data-action="clip-crm" aria-label="고객 메모로 붙이기" title="고객 메모로 붙이기">${icon('note')}<span>고객 메모로</span></button>`);
   return `<div class="message-tools" role="toolbar" aria-label="메시지 동작">${tools.join('')}${tools.length?'<span class="tool-sep" aria-hidden="true"></span>':''}<button type="button" class="icon-button message-more" data-action="message-more" aria-haspopup="menu" aria-expanded="false" aria-label="메시지 더 보기" title="더 보기">${icon('more')}</button></div>`;
 }
 function messageMenuItems(message){
   const writable=canPostMessage(message),own=canWriteMessages()&&message.user.id===state.user.id,canDelete=canWriteMessages()&&(own||(state.user.role==='owner'&&currentChannel()?.kind==='channel'));
-  return [['save',message.saved?'나중에 보기에서 빼기':'나중에 보기에 저장','bookmark'],['remind',message.reminder?'다시 볼 시각 바꾸기':'다시 볼 시각 정하기','clock'],writable&&['pin',message.pinned?'고정 풀기':'고정','pin'],writable&&['decision','결정 · 최종본으로 기록','note'],message.ackRequired&&['ack-list','확인 명단 보기','users'],own&&writable&&['edit','수정','edit'],canDelete&&['delete','삭제','trash',true]].filter(Boolean);
+  return [canClipToCrm()&&['clip-crm','고객 메모로 붙이기','note'],['save',message.saved?'나중에 보기에서 빼기':'나중에 보기에 저장','bookmark'],['remind',message.reminder?'다시 볼 시각 바꾸기':'다시 볼 시각 정하기','clock'],writable&&['pin',message.pinned?'고정 풀기':'고정','pin'],writable&&['decision','결정 · 최종본으로 기록','note'],message.ackRequired&&['ack-list','확인 명단 보기','users'],own&&writable&&['edit','수정','edit'],canDelete&&['delete','삭제','trash',true]].filter(Boolean);
 }
 function messageHtml(message,{panel=false,continued=false}={}){
   const writable=canPostMessage(message),own=message.user.id===state.user.id;
@@ -658,7 +660,14 @@ async function handleMessageAction(event){
   if(action==='message-more'){if(mobileLayout.matches)openMessageSheet(message,button);else openMessageMenu(button,message);return;}
   return runMessageAction(action,message,button);
 }
+function sendMessageToCrm(message){
+  if(!message||!canClipToCrm())return;
+  const channel=currentChannel();
+  parentMessage('messenger:clip-to-crm',{message:{id:message.id||'',channelId:message.channelId||state.channelId||'',channelName:channel?.name||'메신저',authorName:message.user?.name||'동료',body:message.body||messagePreview(message)||'',createdAt:message.createdAt||''}});
+  toast('고객 메모로 붙이기 요청을 보냈어요.');
+}
 function runMessageAction(action,message,button){
+  if(action==='clip-crm')return sendMessageToCrm(message);
   if(['save','remind','task','decision','ack','ack-list','workspace-link'].includes(action))return handleProductivityAction(action,message,button);
   if(action==='reply')return startReply(message);if(action==='thread')return openThread(message);if(action==='reply-origin')return openThread({...message.replyTo,channelId:message.channelId});if(action==='jump')return openSearchMessage(message);if(action==='pin')return togglePin(message,button);
   if(action==='reaction-picker')return reactionDialog(message);if(action==='react')return toggleReaction(message,button?.dataset.emoji);if(action==='edit')return editMessageDialog(message);if(action==='delete')return deleteMessageDialog(message);

@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "입에서 녹아요~",
+ "dur": 1.334,
+ "words": [
+  {
+   "text": "입에서",
+   "start": 0.02,
+   "end": 0.404
+  },
+  {
+   "text": "녹아요~",
+   "start": 0.525,
+   "end": 1.334
+  }
+ ],
+ "source": {
+  "key": "c87fc2b16b196b971f2b2fcf5155faca",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1207,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "부드러운 계란찜을 맛본 학생이, 행복에 녹아내리듯 나른하고 달콤하게 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 481
+ }
+}

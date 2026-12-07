@@ -75,14 +75,26 @@ function waFeature(feature){
   if(feature==='teaching'&&member?.role==='operations'||feature==='lectures'&&member?.role==='automation')return false;
   return Boolean(company?.features.includes(feature));
 }
-function waWorkroomViews(){return [['desk','제작 데스크'],['trends','트렌드·레퍼런스'],['tools','제작 도구'],['clients','고객 관리'],['pages','내 관리 페이지']].filter(([id])=>waFeature(id==='clients'?'clients':id==='pages'?'pages':'production')).map(([id])=>id);}
+function waStoriesAllowed(){return Boolean(state.user)&&!(typeof isDemoMode==='function'&&isDemoMode());}
+function waWorkroomCoreViews(){return [['desk','제작 데스크'],['trends','트렌드·레퍼런스'],['tools','제작 도구'],['clients','고객 관리'],['pages','내 관리 페이지']].filter(([id])=>waFeature(id==='clients'?'clients':id==='pages'?'pages':'production')).map(([id])=>id);}
+function waWorkroomViews(){
+  const core=waWorkroomCoreViews();
+  return waStoriesAllowed()?[...core,'stories']:core;
+}
+function waWorkroomViewAllowed(section=''){
+  const target=section==='practice'?'desk':section;
+  if(['desk','trends','tools','pages','clients','stories'].includes(target))return waWorkroomViews().includes(target);
+  return waWorkroomViews().length>0;
+}
+const WA_ORG_LABELS={LAB:'아카데미 (한국어 수업)',PATH:'라이프 (유학 상담)',SHIFT:'SHIFT (AI 강의)',PULSE:'엔터 마케팅 (광고 제작)'};
+function waCompanyLabel(id,fallback=''){return WA_ORG_LABELS[id]||fallback||id||'';}
 function waViewAllowed(view,section=''){
   if(!state.user)return true;
-  if(view==='workroom'){
-    const target=section==='practice'?'desk':section;
-    if(['desk','trends','tools','pages','clients'].includes(target))return waWorkroomViews().includes(target);
-    return waWorkroomViews().length>0;
-  }
+  const demo=typeof isDemoMode==='function'&&isDemoMode();
+  if(view==='crm')return !demo&&(typeof crmCanAccess==='function'?crmCanAccess():(isAdmin()||(typeof pathCasesVisible==='function'&&pathCasesVisible())||waFeature('clients')||waFeature('path')||waFeature('teaching')||waFeature('lectures')));
+  if(view==='research')return !demo&&(typeof opsrCanResearch==='function'?opsrCanResearch():(isAdmin()||waFeature('production')));
+  if(view==='ops-health')return isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode());
+  if(view==='workroom')return waWorkroomViewAllowed(section);
   if(view==='marketing'&&['mine','team','all','overview','analysis','history','content','channels'].includes(section))return waViewAllowed(section);
   if(['teaching','lectures','path'].includes(view))return waFeature(view);
   // 학생 관리는 「내 수업」과 같은 SYNK ID 로그인과 반 배정으로 자료를 읽는다. 메뉴도 LAB 수업을 쓰는 직원에게만 보인다.
@@ -109,7 +121,7 @@ function waApplyBareLanding(){
   const access=waAccess();
   if(!access?.configured||access.admin||access.companies?.length!==1)return false;
   const domainIds=['workroom','social','teaching','path','lectures'];
-  const domains=workspaceAvailableTabs().map(([id])=>id).filter(id=>domainIds.includes(id));
+  const domains=workspaceAvailableTabs().map(([id])=>id).filter(id=>domainIds.includes(id)&&(id!=='workroom'||waWorkroomCoreViews().length>0));
   if(domains.length!==1)return false;
   if(domains[0]==='workroom'){
     const views=waWorkroomViews();
@@ -128,19 +140,27 @@ function waNormalizeView(){
   const pendingInfo=wa.pendingHref?waInspectWorkLocation(wa.pendingHref):{kind:'none'};
   wa.pendingHref='';
   const chosen=liveInfo.kind==='target'||liveInfo.kind==='invalid'?liveInfo:pendingInfo.kind==='target'||pendingInfo.kind==='invalid'?pendingInfo:liveInfo;
+  if(state.tab==='workroom'&&typeof wr!=='undefined'&&!waWorkroomViews().includes(wr.view)){
+    const fallback=waWorkroomViews()[0];
+    if(fallback)wr.view=fallback;
+  }
   if(chosen.kind==='target'||chosen.kind==='invalid')waApplyWorkLocation(chosen);
   else{
-    if(!waViewAllowed(state.tab))state.tab='home';
+    if(!waViewAllowed(state.tab,state.tab==='workroom'&&typeof wr!=='undefined'?wr.view:''))state.tab='home';
     if(wa.workTarget&&state.tab!==wa.workTarget.tab)wa.workTarget=null;
     if(!wa.workTarget&&typeof syncWorkspaceLocation==='function'&&typeof location!=='undefined'&&new URLSearchParams(location.search).has('workId'))syncWorkspaceLocation();
   }
   if(state.tab!=='home'&&wa.workTargetNotice)wa.workTargetNotice='';
-  if(typeof wr!=='undefined'&&!waWorkroomViews().includes(wr.view))wr.view=waWorkroomViews()[0]||'desk';
+  if(typeof wr!=='undefined'&&!waWorkroomViews().includes(wr.view)){
+    const fallback=waWorkroomViews()[0];
+    if(fallback)wr.view=fallback;
+    else{wr.view='desk';if(state.tab==='workroom')state.tab='home';}
+  }
 }
 function waMembershipText(access){
   if(access?.admin&&!access.memberships?.length)return '관리자 · 전체 회사';
   if(!access?.configured)return '회사·직무 미지정';
-  const base=access.memberships.map(row=>{const company=waCatalog().companies.find(item=>item.id===row.company);return row.company+' · '+(company?.roles.find(([id])=>id===row.role)?.[1]||row.role);}).join(' / ');
+  const base=access.memberships.map(row=>{const company=waCatalog().companies.find(item=>item.id===row.company);return waCompanyLabel(row.company,row.company)+' '+(company?.roles.find(([id])=>id===row.role)?.[1]||row.role);}).join(' / ');
   const duties=(access.duties||[]).map(id=>waCatalog().duties.find(item=>item.id===id)?.label||id).join(', ');
   return [base,duties].filter(Boolean).join(' · ')||'전사 공통 업무';
 }
@@ -301,11 +321,12 @@ async function waInspectInvite(){
   }
   finally{if(current()){wa.inviteLoading=false;waPaintInvite();}}
 }
-function waWorkCompany(){return state.tab==='path'?'PATH':'SHIFT';}
+function waInWorkTab(){return ['path','lectures'].includes(state.tab)||(state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='path');}
+function waWorkCompany(){if(state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='path')return 'PATH';return state.tab==='path'?'PATH':'SHIFT';}
 function waOwnsCompanyWork(company){
   const userId=state.user?.id||null;
   if(!userId||!company)return false;
-  if(['path','lectures'].includes(state.tab))return waWorkCompany()===company;
+  if(waInWorkTab())return waWorkCompany()===company&&(!wa.workKey||wa.workKey===userId+':'+company);
   return wa.workKey===userId+':'+company;
 }
 function waWorkTargetNoticeHtml(){
@@ -543,13 +564,13 @@ function waWorkPage(){
   return `<section class="wa-work">${pageHeading(company==='PATH'?'SYNK PATH':'SYNK SHIFT',title,subtitle,!isViewer()?button(isPath?'업무 추가':'강의 추가','wa-work-edit','plus','primary'):'')}<div class="wa-work-meta-bar"><span>내 기록과 ${company} 책임자·관리자만 열람할 수 있어요.</span>${data?`<div class="wa-work-counts"><span>진행 중 <strong>${openCount}</strong></span><span>완료 <strong>${doneCount}</strong></span></div>`:''}</div>${targetBanner}${wa.workError?`<div class="form-error" role="alert">${escape(wa.workError)}</div><div class="mt-10">${button('다시 불러오기','wa-work-refresh','refresh','small')}</div>`:''}${!data?(wa.workError&&!wa.workLoading?'':`<p class="muted" role="status">${wa.workLoading?'목록을 불러오고 있어요.':'목록을 준비하고 있어요.'}</p>`):items.length?`<div class="wa-work-list">${items.map(row=>{const isTarget=Boolean(matched&&row.id===matched.id);return `<article class="wa-work-item${isTarget?' is-target':''}"${isTarget?` id="wa-work-item-${escape(row.id)}"`:''}><div class="wa-work-item-body"><div class="wa-work-meta">${isTarget?'<span class="wa-work-target-chip">선택한 일정</span>':''}<span class="status-badge ${row.status==='done'?'good':'running'}"><i class="dot"></i>${row.status==='done'?'완료':'진행 중'}</span><span>${isPath?'PATH 상담·정착 지원':'SHIFT 강의'}</span><span>${escape(row.date||'일정 미정')}</span><span>담당: ${escape(row.ownerName||'담당자')}</span></div><h2${isTarget?` id="wa-work-heading-${escape(row.id)}" tabindex="-1"`:''}>${escape(row.title)}</h2>${row.note?`<p>${escape(row.note)}</p>`:''}</div>${data.canWrite?button('수정','wa-work-edit','','small',`data-id="${escape(row.id)}"`):''}</article>`;}).join('')}</div>`:empty(`아직 등록한 ${isPath?'업무가':'강의가'} 없어요`,isViewer()?'등록된 기록이 생기면 여기에 차례로 표시돼요.':'제목과 일정을 적어 첫 기록을 남겨 보세요.',!isViewer()?button(isPath?'첫 업무 추가':'첫 강의 추가','wa-work-edit','plus','primary'):'',false,isPath?'compass':'presentation')}</section>`;
 }
 async function waLoadWork({force=false,company}={}){
-  if(!state.user||(!force&&!['path','lectures'].includes(state.tab))){if(!wa.work&&!wa.workLoading)wa.workKey='';return;}
-  const targetCompany=company||(state.tab==='path'?'PATH':state.tab==='lectures'?'SHIFT':'');
+  if(!state.user||(!force&&!waInWorkTab())){if(!wa.work&&!wa.workLoading)wa.workKey='';return;}
+  const targetCompany=company||(state.tab==='path'||(state.tab==='crm'&&typeof crmHubState!=='undefined'&&crmHubState.section==='path')?'PATH':state.tab==='lectures'?'SHIFT':'');
   if(!targetCompany){if(!wa.work&&!wa.workLoading)wa.workKey='';return;}
   if(!force&&wa.workLoading)return;
   const userId=state.user.id,expectedKey=userId+':'+targetCompany;
   if(wa.workKey&&wa.workKey!==expectedKey){
-    if(!['path','lectures'].includes(state.tab)||waWorkCompany()!==targetCompany)return;
+    if(!waInWorkTab()||waWorkCompany()!==targetCompany)return;
   }
   wa.workKey=expectedKey;
   if(wa.workConflictKey===expectedKey)wa.workConflictKey='';
@@ -562,7 +583,7 @@ async function waLoadWork({force=false,company}={}){
   }finally{
     if(request===wa.request){
       wa.workLoading=false;
-      if(state.user?.id===userId&&key===wa.workKey&&['path','lectures'].includes(state.tab)&&waWorkCompany()===targetCompany)renderBackground();
+      if(state.user?.id===userId&&key===wa.workKey&&waInWorkTab()&&waWorkCompany()===targetCompany)renderBackground();
     }
   }
 }

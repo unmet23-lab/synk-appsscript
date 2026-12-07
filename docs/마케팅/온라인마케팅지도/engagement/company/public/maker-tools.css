@@ -42,6 +42,9 @@
 :root .synk-workspace .mt .mt-switch button{flex:none;min-height:42px;padding:0 2px 12px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--mt-ink-3);font:var(--w-label) 13.5px/1 var(--mt-sans);letter-spacing:-.01em;white-space:nowrap;cursor:pointer}
 :root .synk-workspace .mt .mt-switch button:hover{color:var(--mt-ink);background:transparent}
 :root .synk-workspace .mt .mt-switch button[aria-current=page]{background:transparent;color:#0B0B0C;border-bottom-color:#0B0B0C;font-weight:650;box-shadow:none}
+:root .synk-workspace .mt .mt-switch .mt-aux-toggle{margin-left:auto;color:var(--mt-ink-3);font-weight:600}
+:root .synk-workspace .mt .mt-moved-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:-10px 0 18px;padding:12px 16px;border:1px solid var(--mt-line-2);border-radius:10px;background:var(--mt-surface-2);font-size:13.5px;color:var(--mt-ink-2)}
+:root .synk-workspace .wi-purpose-form{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;margin-right:8px}
 
 /* ── 머리 · 요약 계기 ── */
 :root .synk-workspace .mt .mt-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,380px);gap:20px 32px;align-items:stretch;margin:0 0 22px}

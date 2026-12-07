@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+EDIT the attached image. Keep EVERYTHING exactly the same — same camera, framing, room, light, the same characters in the same places with the same faces, poses and size, the same bowls and dishes in the same places — and change ONLY the surface of the FOOD:
+- the soy-sauce marinated crab (look closely at EVERY crab plate, also small ones at the edges): its shell, legs and claws and the sauce under it become completely MATTE needle-felted wool, dark amber-brown felt with clearly visible fuzzy wool fibres, NO shine, NO gloss, NO wet reflections, NO liquid pool, NO highlights at all (the sauce is a flat matte brown felt patch; the crab looks like a soft fuzzy plush toy crab);
+- every side dish (spinach, kimchi, bean sprouts), the steamed egg and the rice are also matte felted wool with visible fibres, no shine; rice grains are small matte white wool-felt grains, not translucent.
+The food must look like a handmade wool-felt miniature, never like real food or a food photo.
+No text, letters, numbers, signs, speech bubbles, emoji or watermarks anywhere. No steam, no smoke. Mongle has NO arms and NO legs.
