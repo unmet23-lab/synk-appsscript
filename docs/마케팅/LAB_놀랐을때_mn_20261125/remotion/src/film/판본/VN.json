@@ -108,19 +108,31 @@
     }
   },
   "_원문": {
-    "hello": "깜짝이야 — 이 편의 낱말"
+    "hello": "깜짝이야 — 이 편의 낱말",
+    "hookTop": "귀신의 집에서",
+    "hook": "깜짝 놀랐을 때 하는\n한국어 네 마디",
+    "sits.0": "유령이 사람을 겁주지 않고…\n앉아서 국수를 먹고 있어?!",
+    "sits.1": "거미가 실을 타고 내려왔다!",
+    "sits.2": "문이 안 열려…",
+    "sits.3": "귀신의 집 직원이\n손님을 겁주려고 숨어 있다…",
+    "means.0": "깜짝이야!(혼이 다 나갔다!)",
+    "means.1": "이게 뭐야, 세상에…\n어이없어 할 말을 잃었을 때",
+    "means.2": "엄마!\n겁에 질렸을 때",
+    "means.3": "어떡하지!\n당황했을 때",
+    "staffMean": "깜짝이야!(혼이 다 나갔다!)",
+    "end": "누가 알았겠어, 직원 오빠가\n오히려 제일 크게 놀랐다니!"
   },
   "lang": "vi",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "hookTop": "",
-  "hook": "",
+  "hookTop": "Trong nhà ma",
+  "hook": "4 câu tiếng Hàn\nkhi bị giật mình",
   "hookSize": 78,
   "sits": [
-    "",
-    "",
-    "",
-    ""
+    "Ma không dọa người…\nmà ngồi ăn mì?!",
+    "Con nhện đu tơ xuống kìa!",
+    "Cửa không mở được…",
+    "Nhân viên nhà ma\nđang nấp để dọa khách…"
   ],
   "sitSize": 50,
   "reads": [
@@ -130,14 +142,14 @@
     "eo-tteo-kae!"
   ],
   "means": [
-    "",
-    "",
-    "",
-    ""
+    "Hết hồn!",
+    "Gì vậy trời…\nkhi cạn lời",
+    "Mẹ ơi!\nkhi hoảng sợ",
+    "Làm sao đây!\nkhi cuống lên"
   ],
   "meanSize": 56,
-  "staffMean": "",
-  "end": "",
+  "staffMean": "Hết hồn!",
+  "end": "Ai ngờ anh nhân viên\nlại hết hồn nhất!",
   "endSize": 70,
   "coverAt": 2.95,
   "hello": "Kkamjjagiya,",
