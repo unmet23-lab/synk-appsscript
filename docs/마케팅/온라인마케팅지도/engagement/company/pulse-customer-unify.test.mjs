@@ -238,7 +238,7 @@ test('payCard includes 1-click bank guide copy button, shareCard and addonsCard 
   });
   assert.match(roomDoneHtml, /data-share-card/);
   assert.match(roomDoneHtml, /data-addons/);
-  assert.match(roomDoneHtml, /data-form="addon-request" data-addon="influencer-spread"/);
+  assert.match(roomDoneHtml, /data-form="addon-request" data-id="influencer-spread" data-addon="influencer-spread"/);
 
   // FE B1/B2/GB5: closed 상태와 안내 메모 표시, 여러 완료 건 중 최신 건 표시, 빈 메타 박스 미출력
   const multiAddonsHtml = addonsCard({

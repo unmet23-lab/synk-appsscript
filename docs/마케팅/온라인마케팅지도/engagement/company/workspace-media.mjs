@@ -78,7 +78,11 @@ export function workspaceMediaNames(database){
   for(const row of database.prepare("SELECT body FROM documents WHERE kind='pulseSalesUploads'").all()){
     const doc=JSON.parse(row.body);
     if(!Array.isArray(doc.items))throw new Error('판매 통계 업로드 기록을 확인해 주세요.');
-    for(const item of doc.items)if(item?.kind==='image'&&item.diskName)names.push(item.diskName);
+    for(const item of doc.items){
+      if(item?.kind!=='image')continue;
+      if(typeof item.diskName!=='string'||!item.diskName.trim())throw new Error('판매 통계 캡처 파일 기록을 확인해 주세요.');
+      names.push(item.diskName);
+    }
   }
   return [...new Set(names)];
 }

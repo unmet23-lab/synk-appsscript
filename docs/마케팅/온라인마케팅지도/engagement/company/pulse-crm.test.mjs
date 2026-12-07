@@ -93,7 +93,7 @@ test('CRM은 팀 ACL을 지키며 프로젝트 결제 · 판매 성과를 합산
   const ownerAfter=await call(owner,tok(owner),'/api/pulse/crm');
   assert.equal(ownerAfter.data.clients[0].staffNote,'사장님 카톡 답장 빠름','B팀 저장이 A팀 메모를 덮지 않는다');
 
-  // 같은 영상의 기간이 겹치는 누적 리포트(10월 8명 + 10~11월 12명)는 20명이 아닌 12명으로 집계한다(GA15)
+  // 여러 리포트(프로젝트별 · 월별) 사이는 중복 구매자 식별이 불가하므로 "최소 구매자" 하한은 최댓값(42명)으로 유지한다(GA17)
   app.store.put(PULSE_SALES_INDEX,p2.id,{projectId:p2.id,heads:[
     {kind:'sales',runId:'2026-10-spring',title:'10월',measuredAt:{from:'2026-10-01T00:00:00Z',to:'2026-10-31T14:59:59Z'},summaryLine:'8명',uploadedAt:'2026-11-01T00:00:00Z'},
     {kind:'sales',runId:'2026-11-spring',title:'10~11월 누적',measuredAt:{from:'2026-10-01T00:00:00Z',to:'2026-11-30T14:59:59Z'},summaryLine:'12명',uploadedAt:'2026-12-01T00:00:00Z'},
@@ -101,7 +101,12 @@ test('CRM은 팀 ACL을 지키며 프로젝트 결제 · 판매 성과를 합산
   app.store.put(PULSE_MARKETING_REPORTS,`${p2.id}:sales:2026-10-spring`,{projectId:p2.id,kind:'sales',runId:'2026-10-spring',report:{kind:'sales',film:{source:'spring'},measuredAt:{from:'2026-10-01T00:00:00Z',to:'2026-10-31T14:59:59Z'},total:{buyers:8,items:10,amount:200000}}});
   app.store.put(PULSE_MARKETING_REPORTS,`${p2.id}:sales:2026-11-spring`,{projectId:p2.id,kind:'sales',runId:'2026-11-spring',report:{kind:'sales',film:{source:'spring'},measuredAt:{from:'2026-10-01T00:00:00Z',to:'2026-11-30T14:59:59Z'},total:{buyers:12,items:15,amount:300000}}});
   const afterOverlap=await call(owner,tok(owner),'/api/pulse/crm');
-  assert.equal(afterOverlap.data.clients[0].stats.totalMinBuyers,42+12,'겹치는 누적 리포트는 최댓값 12명만 센다');
+  assert.equal(afterOverlap.data.clients[0].stats.totalMinBuyers,42,'기간·영상 간 중복 구매자 과대 계상을 막기 위해 최댓값 하한(42명)을 사용한다(GA17)');
+  // nextFollowUp 중 메모만 보내도 기존 날짜가 지워지지 않는다(GA15)
+  const partialFollow=await call(owner,tok(owner),'/api/pulse/crm/save',{clientKey:client.clientKey,revision:afterOverlap.data.clients[0].revision,nextFollowUp:{note:'메모만 수정'}});
+  assert.equal(partialFollow.status,200);
+  assert.equal(partialFollow.data.client.nextFollowUp.date,'2026-12-20','부분 수정 시 기존 다음 제안 날짜 유지(GA15)');
+  assert.equal(partialFollow.data.client.nextFollowUp.note,'메모만 수정');
 
   // 90일 정리(retireRequest) 시 단독 프로젝트의 CRM 사본 연락처도 함께 지워지고, 새 의뢰가 함께 있어도 리마인드만 저장한 경우 옛 연락처가 CRM에 복제되지 않는다(GA2/CA3)
   const pRetire=app.clientProjects.save(admin,{title:'미결제 의뢰',customerName:'사라질 가게',stage:'received',ownerId:owner.id}).project;

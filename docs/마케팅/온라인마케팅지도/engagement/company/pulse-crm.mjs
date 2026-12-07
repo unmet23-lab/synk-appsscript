@@ -46,49 +46,20 @@ export function clientKeyOf(row,store=null){
   return `${scope}::${raw||`project:${row?.id||'unknown'}`}`.slice(0,160);
 }
 
-// 같은 영상의 기간이 겹치는 누적 리포트(예: 10월 1~31일 8명 + 10월 1일~11월 30일 12명)는 중복 합산하지 않고
-// 겹치는 기간 묶음마다 최댓값(최소 구매자 하한)을 취한다. 서로 다른 영상이나 기간이 완전히 나뉜 회차만 합산한다.
+// 같은 프로젝트의 여러 판매 리포트(월별 · 영상별) 사이에는 중복 구매자를 식별할 정보가 없으므로,
+// "최소 구매자" 하한이 과대 계상되지 않도록 각 리포트의 구매자 수 가운데 최댓값을 취한다.
 function projectMinBuyers(store,projectId){
   const index=store.get(PULSE_SALES_INDEX,projectId);
   if(!object(index)||index.projectId!==projectId||!Array.isArray(index.heads))return 0;
-  const byFilm=new Map();
+  let best=0;
   for(const head of index.heads){
     if(head?.kind!=='sales'||typeof head.runId!=='string')continue;
     const doc=store.get(PULSE_MARKETING_REPORTS,`${projectId}:sales:${head.runId}`);
     const report=doc?.report;
     const buyers=report?.total?.buyers;
-    if(!Number.isSafeInteger(buyers)||buyers<=0)continue;
-    const filmKey=typeof report?.film?.source==='string'&&report.film.source.trim()
-      ?report.film.source.trim().toLowerCase()
-      :(head.runId.length>8&&/^\d{4}-\d{2}-/.test(head.runId)?head.runId.slice(8).toLowerCase():head.runId.toLowerCase());
-    const fromMs=Date.parse(report?.measuredAt?.from||head?.measuredAt?.from||'');
-    const toMs=Date.parse(report?.measuredAt?.to||head?.measuredAt?.to||'');
-    const bucket=byFilm.get(filmKey)||[];
-    bucket.push({buyers,fromMs:Number.isFinite(fromMs)?fromMs:null,toMs:Number.isFinite(toMs)?toMs:null});
-    byFilm.set(filmKey,bucket);
+    if(Number.isSafeInteger(buyers)&&buyers>best)best=buyers;
   }
-  let total=0;
-  for(const entries of byFilm.values()){
-    const timed=entries.filter(e=>e.fromMs!==null&&e.toMs!==null).sort((a,b)=>a.fromMs-b.fromMs||a.toMs-b.toMs);
-    const untimed=entries.filter(e=>e.fromMs===null||e.toMs===null);
-    const merged=[];
-    for(const cur of timed){
-      const prev=merged.at(-1);
-      if(prev&&cur.fromMs<=prev.toMs){
-        prev.toMs=Math.max(prev.toMs,cur.toMs);
-        prev.buyers=Math.max(prev.buyers,cur.buyers);
-      }else{
-        merged.push({...cur});
-      }
-    }
-    let filmSum=merged.reduce((s,m)=>s+m.buyers,0);
-    if(untimed.length){
-      const untimedMax=Math.max(...untimed.map(u=>u.buyers));
-      filmSum=merged.length?Math.max(filmSum,untimedMax):untimedMax;
-    }
-    total+=filmSum;
-  }
-  return total;
+  return best;
 }
 
 function projectPaidAmount(row){
@@ -120,10 +91,21 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
     return clientProjects.readableSources(live).filter(row=>!row?.studio?.request?.retiredAt);
   }
 
+  function allActiveKeyCounts(){
+    const counts=new Map();
+    for(const row of store.all('clientProjects')){
+      if(!row||row?.studio?.request?.retiredAt)continue;
+      const key=clientKeyOf(row,store);
+      counts.set(key,(counts.get(key)||0)+1);
+    }
+    return counts;
+  }
+
   function list(user){
     const live=liveUser(user);
     const rows=readableActiveRows(live);
     const canEditSet=editableIds(live,rows);
+    const keyTotals=allActiveKeyCounts();
     const groups=new Map();
 
     for(const row of rows){
@@ -138,14 +120,16 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       groupRows.sort((a,b)=>String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||'')));
       const latest=groupRows[0];
       const latestReq=latest?.studio?.request?.answers||{};
-      const stored=store.get(PULSE_CLIENT_CRM_KIND,clientKey)||null;
+      // 같은 CRM 키의 모든 활성 프로젝트를 열람할 수 있는 사용자만 공유 CRM 문서를 읽고 고칠 수 있다(일부 프로젝트만 보는 검토자에게 타 고객 연락처 노출 방지).
+      const hasFullScope=groupRows.length>=(keyTotals.get(clientKey)||0);
+      const stored=hasFullScope?(store.get(PULSE_CLIENT_CRM_KIND,clientKey)||null):null;
 
       let activeCount=0,deliveredCount=0,totalPaidAmount=0,totalMinBuyers=0;
       const projects=groupRows.map(row=>{
         const paidAmount=projectPaidAmount(row);
         const minBuyers=projectMinBuyers(store,row.id);
         totalPaidAmount+=paidAmount;
-        totalMinBuyers+=minBuyers;
+        if(minBuyers>totalMinBuyers)totalMinBuyers=minBuyers;
         if(row.stage==='delivered')deliveredCount++;
         else if(row.stage!=='archived')activeCount++;
         return {
@@ -176,7 +160,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
         logoNote:pickStored(savedKit,'logoNote',''),
         visualNote:pickStored(savedKit,'visualNote',''),
       };
-      const canEdit=live.role==='admin'||groupRows.some(row=>canEditSet.has(row.id));
+      const canEdit=hasFullScope&&(live.role==='admin'||groupRows.some(row=>canEditSet.has(row.id)));
 
       clients.push({
         clientKey,
@@ -214,12 +198,12 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
     });
 
     return {
-      clients:clients.slice(0,200),
+      clients,
       canWrite:live.role!=='viewer',
     };
   }
 
-  function save(user,input){
+  function save(user,input,{onCommit=null}={}){
     const live=liveUser(user);
     if(live.role==='viewer')throw fail('보기 전용 계정은 고객 메모를 저장할 수 없어요.',403);
     const ALLOWED=['clientKey','revision','name','company','contactName','phone','email','storeUrl','brandKit','nextFollowUp','staffNote'];
@@ -231,6 +215,8 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
     return store.transaction(()=>{
       const rows=readableActiveRows(live).filter(row=>clientKeyOf(row,store)===clientKey);
       if(!rows.length)throw fail('이 고객 정보를 고칠 권한이 없어요.',403);
+      const totalOnKey=allActiveKeyCounts().get(clientKey)||0;
+      if(rows.length<totalOnKey)throw fail('이 고객 정보를 고칠 권한이 없어요.',403);
       const canEditSet=editableIds(live,rows);
       const hasEdit=live.role==='admin'||rows.some(row=>canEditSet.has(row.id));
       if(!hasEdit)throw fail('이 고객 정보를 고칠 권한이 없어요.',403);
@@ -245,11 +231,12 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
       const prev=existing||{};
       const kitIn=input.brandKit===undefined?prev.brandKit||{}:input.brandKit;
       if(!object(kitIn)||Object.keys(kitIn).some(key=>!['tone','avoidWords','mustInclude','logoNote','visualNote'].includes(key)))throw fail('브랜드 킷 항목을 확인해 주세요.');
-      const followIn=input.nextFollowUp===undefined?prev.nextFollowUp||{}:input.nextFollowUp;
+      const followIn=input.nextFollowUp===undefined?{}:input.nextFollowUp;
       if(!object(followIn)||Object.keys(followIn).some(key=>!['date','note'].includes(key)))throw fail('다음 제안 일정 항목을 확인해 주세요.');
 
-      const followDate=clean(followIn.date,10,'다음 제안 날짜');
+      const followDate=Object.hasOwn(followIn,'date')?clean(followIn.date,10,'다음 제안 날짜'):(prev.nextFollowUp?.date||'');
       if(followDate&&!realDay(followDate))throw fail('다음 제안 날짜를 확인해 주세요.');
+      const followNote=Object.hasOwn(followIn,'note')?clean(followIn.note,300,'다음 제안 메모',{lines:true}):(prev.nextFollowUp?.note||'');
 
       // 의뢰서에서 자동 채워진 연락처·이메일·담당자·가게 주소를 직원이 직접 고치지 않고 리마인드만 저장한 경우,
       // CRM 문서에 사본을 복제하지 않는다(제작 전 의뢰 90일 정리 시 연락처가 CRM에 남는 것을 방지).
@@ -286,7 +273,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
         },
         nextFollowUp:{
           date:followDate,
-          note:clean(followIn.note,300,'다음 제안 메모',{lines:true}),
+          note:followNote,
         },
         staffNote:clean(input.staffNote??prev.staffNote,1000,'내부 메모',{lines:true}),
         updatedAt:clock(),
@@ -295,6 +282,7 @@ export function createPulseCrm({store,clientProjects,clock=()=>new Date().toISOS
 
       store.put(PULSE_CLIENT_CRM_KIND,clientKey,nextDoc);
       const updated=list(live).clients.find(item=>item.clientKey===clientKey)||null;
+      if(typeof onCommit==='function')onCommit({client:updated});
       return {client:updated};
     });
   }

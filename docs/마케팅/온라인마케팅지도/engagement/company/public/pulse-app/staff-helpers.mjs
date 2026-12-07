@@ -82,7 +82,11 @@ export function renderKakaoMessage(stageKey,project,{templates=null,inviteUrl=''
   }else{
     filled=filled.replace(/접수 번호\s*\(\{number\}\)/g,'접수 번호').replace(/접수 번호\s*\{number\}[을를]?/g,'접수 번호를').replaceAll('{number}','접수 번호');
   }
-  filled=link?filled.replaceAll('{link}',link):filled.replace(/\n?\{link\}/g,'');
+  if(link){
+    filled=filled.replaceAll('{link}',link);
+  }else{
+    filled=filled.replaceAll('아래 전용 링크에서','받으신 전용 링크에서').replace(/\n?\{link\}/g,'');
+  }
   return filled.trim();
 }
 
@@ -166,9 +170,11 @@ export function applySalesUploadToDraft(draft,upload,film){
   let parsed=null;
   if(filmSrc&&byFilm&&Object.hasOwn(byFilm,filmSrc)){
     parsed=byFilm[filmSrc];
+    if(parsed?.filmTitle&&film?.title&&String(parsed.filmTitle).trim()!==String(film.title).trim())return null;
   }else if(rawParsed.matchedFilm){
     // 파일에 영상 구분값(nt_source)이 있어 특정 영상으로 확인된 경우, 다른 영상의 표에는 절대 채우지 않는다.
     if(!filmSrc||String(rawParsed.filmSource||'').toLowerCase()!==filmSrc)return null;
+    if(rawParsed.filmTitle&&film?.title&&String(rawParsed.filmTitle).trim()!==String(film.title).trim())return null;
     parsed=rawParsed;
   }else{
     parsed=rawParsed;

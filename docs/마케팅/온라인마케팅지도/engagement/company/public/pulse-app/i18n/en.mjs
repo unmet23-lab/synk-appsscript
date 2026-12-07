@@ -2428,7 +2428,7 @@ export default {
   "브랜드 이름으로 공개 동의 중이에요":"Approved for sharing with your brand name",
   // 추가 서비스 · 공유 링크 · 판매 통계 업로드 서버 오류(2026-12-07)
   "가게 주소는 https://로 시작해야 해요.":"The store link must start with https://.",
-  "가게 주소는 300자 아래로 적어 주세요.":"Please keep the store link under 300 characters.",
+  "가게 주소는 1000자 아래로 적어 주세요.":"Please keep the store link under 1,000 characters.",
   "추가 서비스 요청을 찾지 못했어요. 새로 불러와 주세요.":"We couldn’t find that add-on request. Please refresh.",
   "제작이 시작되거나 시안이 나온 뒤에 추가 서비스를 요청할 수 있어요.":"You can request add-on services once production begins or a preview arrives.",
   "요청할 추가 서비스를 다시 골라 주세요.":"Please choose an add-on service again.",
@@ -2549,4 +2549,5 @@ export default {
   "예) 처음 3초에 공감 한마디로 시작해요":"e.g. Open the first 3 seconds with a relatable line",
   "가게 판매 통계 파일이나 캡처를 올려 주시면 담당자가 판매 결과표로 정리해 드려요.":"Upload your store sales stats file or screenshot and your producer will turn it into a clear sales report.",
   "판매 통계 올리기":"Upload sales stats",
+  "공유 링크 상태를 확인하고 있어요.":"Checking share link status.",
 };

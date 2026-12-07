@@ -11,7 +11,7 @@ export const KAKAO_TEMPLATE_KEYS=Object.freeze(['direction','payment','draft','p
 
 export const DEFAULT_KAKAO_TEMPLATES=Object.freeze({
   direction:'안녕하세요 {customer}님, SYNK PULSE입니다. 보내 주신 의뢰서를 바탕으로 방향 두 안을 준비해 두었어요. 아래 전용 링크에서 편한 쪽을 골라 주시면 바로 글 콘티를 써서 보내 드릴게요.\n{link}',
-  payment:'안녕하세요 {customer}님, SYNK PULSE입니다. 글 콘티 확인 감사해요. 방 안에 결제 안내(금액과 계좌)를 적어 두었어요. 입금 시 접수 번호 {number}을 함께 적어 주시면 확인 후 바로 제작에 들어갈게요.\n{link}',
+  payment:'안녕하세요 {customer}님, SYNK PULSE입니다. 글 콘티 확인 감사해요. 방 안에 결제 안내(금액과 계좌)를 적어 두었어요. 입금 시 접수 번호({number})를 함께 적어 주시면 확인 후 바로 제작에 들어갈게요.\n{link}',
   draft:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 1차안(장면 확인)을 올려 두었어요. 컷마다 보시고 고칠 곳이 있으면 편하게 남겨 주세요.\n{link}',
   preview:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 시안 영상이 도착했어요. 재생해 보시다가 바꿀 장면에 의견을 남겨 주시거나, 괜찮으면 승인 버튼을 눌러 주세요.\n{link}',
   final:'안녕하세요 {customer}님, SYNK PULSE입니다. {title} 최종 완성본을 올려 두었어요. 바로 내려받으실 수 있고, 원하시면 무료 판매 추적 링크도 바로 세팅해 드릴게요.\n{link}',
@@ -79,7 +79,7 @@ export function createPulseOpsSettings({store,features=null,clock=()=>new Date()
     };
   }
 
-  function save(user,input){
+  function save(user,input,{onCommit=null}={}){
     const live=liveUser(user);
     if(live.role!=='admin')throw fail('관리자만 운영 설정을 바꿀 수 있어요.',403);
     if(!object(input)||Object.keys(input).some(key=>!['revision','bankGuide','kakaoTemplates','features'].includes(key)))throw fail('운영 설정 입력 항목을 확인해 주세요.');
@@ -93,10 +93,10 @@ export function createPulseOpsSettings({store,features=null,clock=()=>new Date()
       if(input.bankGuide!==undefined){
         if(!object(input.bankGuide)||Object.keys(input.bankGuide).some(key=>!['bank','account','holder','note'].includes(key)))throw fail('기본 입금 계좌 항목을 확인해 주세요.');
         nextBank={
-          bank:cleanText(input.bankGuide.bank,40,'은행명'),
-          account:cleanText(input.bankGuide.account,60,'계좌번호'),
-          holder:cleanText(input.bankGuide.holder,40,'예금주'),
-          note:cleanText(input.bankGuide.note,300,'입금 안내 메모',{lines:true}),
+          bank:Object.hasOwn(input.bankGuide,'bank')?cleanText(input.bankGuide.bank,40,'은행명'):current.bankGuide.bank,
+          account:Object.hasOwn(input.bankGuide,'account')?cleanText(input.bankGuide.account,60,'계좌번호'):current.bankGuide.account,
+          holder:Object.hasOwn(input.bankGuide,'holder')?cleanText(input.bankGuide.holder,40,'예금주'):current.bankGuide.holder,
+          note:Object.hasOwn(input.bankGuide,'note')?cleanText(input.bankGuide.note,300,'입금 안내 메모',{lines:true}):current.bankGuide.note,
         };
       }
 
@@ -120,7 +120,9 @@ export function createPulseOpsSettings({store,features=null,clock=()=>new Date()
         updatedAt:clock(),
         updatedBy:live.id,
       });
-      return staffView(live);
+      const out=staffView(live);
+      if(typeof onCommit==='function')onCommit(out);
+      return out;
     });
   }
 

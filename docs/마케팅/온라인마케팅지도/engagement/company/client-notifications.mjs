@@ -134,7 +134,7 @@ export function appendClientNotificationEvents(previous,row){
     if(/^addon_/.test(action||''))for(const {kind,item} of addonEvents(before,studio)){
       if(actorId==='customer'&&kind==='sent')add('customer_addon_request',item.id,['owner','reviewer'],{tab:'results',actorId:'customer'});
       if(actorId==='customer'&&kind==='closed'&&item.closed?.by==='customer')add('customer_addon_cancel',item.id,['owner','reviewer'],{tab:'results',actorId:'customer'});
-      if(actorId!=='customer'&&kind!=='sent')add('addon_updated',item.id,['customer'],{tab:'overview',addonId:item.id});
+      if(actorId!=='customer'&&kind!=='sent')add('addon_updated',`${item.id}:${row.revision}`,['customer'],{tab:'overview',addonId:item.id});
     }
     if(actorId==='customer'&&customerActions[action]){const [type,tab]=customerActions[action];add(action==='request_submit'&&before.request?.submittedAt?'customer_request_edit':type,String(row.revision),['owner','reviewer'],{tab});}
     if(actorId!=='customer'){

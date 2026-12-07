@@ -686,6 +686,8 @@ export function shareCard(share,{review=false}={}){
     </div>
     ${url
       ?`<div class="sx-share-card-row"><input class="sx-share-url" type="text" readonly value="${esc(url)}" aria-label="${esc(t('공유 링크'))}"><button type="button" class="sx-go is-solid sx-share-btn" data-room-do="customer-share-copy" data-url="${esc(url)}"><span>${esc(t('링크 복사'))}</span></button></div>`
+      :share.loading
+      ?`<p class="sx-small" role="status">${esc(t('공유 링크 상태를 확인하고 있어요.'))}</p>`
       :active
       ?`<p class="sx-small sx-share-live">${esc(t('공유 링크가 열려 있어요. 새 링크를 만들면 이전 링크는 바로 닫혀요.'))}</p><div class="sx-share-card-acts"><button type="button" class="sx-go sx-share-btn" data-room-do="customer-share-issue" data-mutate><span>${esc(t('새 공유 링크 만들기'))}</span></button><button type="button" class="sx-quiet" data-room-do="customer-share-revoke" data-mutate>${esc(t('공유 닫기'))}</button></div>`
       :`<div class="sx-share-card-acts"><button type="button" class="sx-go sx-share-btn" data-room-do="customer-share-issue" data-mutate><span>${esc(t('공유 링크 만들기'))}</span></button></div>`}
@@ -727,8 +729,8 @@ export function addonsCard(p,{openAddon='',compact=false}={}){
       <p class="sx-small sx-addon-sum">${esc(t(item.summary))}</p>
       ${metaLines?`<div class="sx-addon-meta">${metaLines}</div>`:''}
       ${actBtns?`<div class="sx-addon-act">${actBtns}</div>`:''}
-      ${expanded?`<form class="sx-addon-form" data-form="addon-request" data-addon="${esc(item.id)}">
-        ${item.needsStore?`<label class="sx-field"><span class="sx-small">${esc(t('가게 주소 · 선택'))}</span><input type="url" name="storeUrl" maxlength="300" value="${esc(storeDefault)}" placeholder="https://"></label>`:''}
+      ${expanded?`<form class="sx-addon-form" data-form="addon-request" data-id="${esc(item.id)}" data-addon="${esc(item.id)}">
+        ${item.needsStore?`<label class="sx-field"><span class="sx-small">${esc(t('가게 주소 · 선택'))}</span><input type="url" name="storeUrl" maxlength="1000" value="${esc(storeDefault)}" placeholder="https://"></label>`:''}
         <label class="sx-field"><span class="sx-small">${esc(t('원하시는 점 · 선택'))}</span><textarea name="note" rows="2" maxlength="500" placeholder="${esc(t('예) 이번 주 안에 적용해 보고 싶어요'))}"></textarea></label>
         <div class="sx-addon-form-act"><button type="submit" class="sx-go is-solid" data-mutate><span>${esc(t('요청 보내기'))}</span></button><button type="button" class="sx-quiet" data-room-do="addon-close" data-addon="${esc(item.id)}">${esc(t('닫기'))}</button></div>
       </form>`:''}

@@ -135,19 +135,24 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
     if(stage==='archived'){row.inviteHash=null;row.inviteRevision++;}
     const prevCrmKey=previous&&!previous.studio?.request?.retiredAt?clientKeyOf(previous,store):'';
     const nextCrmKey=clientKeyOf(row,store);
-    const saved=storeRow(row);
-    // 담당자/팀 변경으로 CRM 키가 바뀌고 이전 키를 쓰는 다른 비정리 프로젝트가 없으며 새 키가 비어 있으면 CRM 문서를 함께 옮겨 메모·브랜드 킷 유실을 막는다.
-    if(prevCrmKey&&nextCrmKey&&prevCrmKey!==nextCrmKey){
-      const oldCrm=store.get(PULSE_CLIENT_CRM_KIND,prevCrmKey);
-      if(oldCrm&&!store.get(PULSE_CLIENT_CRM_KIND,nextCrmKey)){
-        const otherOnOld=store.all('clientProjects').some(other=>other?.id!==row.id&&!other?.studio?.request?.retiredAt&&clientKeyOf(other,store)===prevCrmKey);
-        if(!otherOnOld){
-          store.put(PULSE_CLIENT_CRM_KIND,nextCrmKey,{...oldCrm,clientKey:nextCrmKey});
-          store.remove(PULSE_CLIENT_CRM_KIND,prevCrmKey);
+    return store.transaction(()=>{
+      const saved=storeRow(row);
+      // 담당자/팀 변경으로 CRM 키가 바뀌고 이전 키를 쓰는 다른 비정리 프로젝트가 없으면
+      // 새 키가 비어 있을 때 CRM 문서를 옮기고, 이미 새 키가 있더라도 이전 고아 문서는 정리해 옛 메모가 되살아나지 않게 한다.
+      if(prevCrmKey&&nextCrmKey&&prevCrmKey!==nextCrmKey){
+        const oldCrm=store.get(PULSE_CLIENT_CRM_KIND,prevCrmKey);
+        if(oldCrm){
+          const otherOnOld=store.all('clientProjects').some(other=>other?.id!==row.id&&!other?.studio?.request?.retiredAt&&clientKeyOf(other,store)===prevCrmKey);
+          if(!otherOnOld){
+            if(!store.get(PULSE_CLIENT_CRM_KIND,nextCrmKey)){
+              store.put(PULSE_CLIENT_CRM_KIND,nextCrmKey,{...oldCrm,clientKey:nextCrmKey,revision:(Number.isSafeInteger(oldCrm.revision)?oldCrm.revision:0)+1,updatedAt:at});
+            }
+            store.remove(PULSE_CLIENT_CRM_KIND,prevCrmKey);
+          }
         }
       }
-    }
-    return saved;
+      return saved;
+    });
   }
   // 공개 의뢰서를 보냈을 때 서버가 스스로 만드는 프로젝트(2026-11-04). 직원 계정 없이 도는 유일한 생성 길이라 입력은 pulse-requests.mjs에서 검사한 값만 받는다.
   // 담당자는 설정값(pulseRequestSettings), 없으면 가장 먼저 만든 활성 관리자다. 담당자가 있어야 새 의뢰 알림이 간다.
@@ -209,17 +214,25 @@ export function createClientProjectsService({store,clock=()=>new Date().toISOStr
       store.remove(PULSE_CLIENT_CRM_KIND,retiringCrmKey);
     }else{
       const existingCrm=store.get(PULSE_CLIENT_CRM_KIND,retiringCrmKey);
+      const hadRetiringContact=['phone','email','contactName','pageUrl'].some(field=>typeof retiringAnswers[field]==='string'&&retiringAnswers[field].trim()!=='');
       if(existingCrm&&typeof existingCrm==='object'){
         const nextCrm={...existingCrm};
         let scrubbed=false;
-        for(const [crmField,reqField] of [['phone','phone'],['email','email'],['contactName','contactName']]){
+        for(const [crmField,reqField] of [['phone','phone'],['email','email'],['contactName','contactName'],['storeUrl','pageUrl']]){
           const retiringVal=typeof retiringAnswers[reqField]==='string'?retiringAnswers[reqField].trim():'';
           if(retiringVal&&nextCrm[crmField]===retiringVal&&!liveOthers.some(o=>String(o?.studio?.request?.answers?.[reqField]||'').trim()===retiringVal)){
             delete nextCrm[crmField];
             scrubbed=true;
           }
         }
-        if(scrubbed)store.put(PULSE_CLIENT_CRM_KIND,retiringCrmKey,nextCrm);
+        if(scrubbed||hadRetiringContact){
+          nextCrm.revision=(Number.isSafeInteger(nextCrm.revision)?nextCrm.revision:0)+1;
+          nextCrm.updatedAt=retired.updatedAt;
+          store.put(PULSE_CLIENT_CRM_KIND,retiringCrmKey,nextCrm);
+        }
+      }else if(hadRetiringContact){
+        // 정리 전 열어 둔 CRM 화면이 자동 채워졌던 옛 연락처를 다시 저장하지 못하도록 판 번호만 올려 둔다.
+        store.put(PULSE_CLIENT_CRM_KIND,retiringCrmKey,{clientKey:retiringCrmKey,revision:1,updatedAt:retired.updatedAt});
       }
     }
     return pending;

@@ -84,6 +84,9 @@ export function shareView(state={}){
     return `<div class="sx-room sx-share" data-state="share"><div class="sx-share-page">${top}<div class="sx-share-state"><p class="sx-small" role="status">${esc(t('공유된 결과물을 불러오고 있어요.'))}</p></div></div></div>`;
   }
   if(state.status==='error'||!state.data?.project){
+    if(state.retryable){
+      return `<div class="sx-room sx-share" data-state="share"><div class="sx-share-page">${top}<section class="sx-share-state"><h1 class="sx-display">${esc(t('공유 화면을 불러오지 못했어요'))}</h1><p class="sx-body">${esc(state.error||t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><p class="sx-share-act"><button type="button" class="sx-go is-solid" data-action="share-retry"><span>${esc(t('다시 불러오기'))}</span></button><a class="sx-quiet" href="./" data-action="share-home">${esc(t('SYNK PULSE 처음으로'))}</a></p></section></div></div>`;
+    }
     return `<div class="sx-room sx-share" data-state="share"><div class="sx-share-page">${top}<section class="sx-share-state"><h1 class="sx-display">${esc(t('이 공유 링크는 열 수 없어요'))}</h1><p class="sx-body">${esc(state.error||t('링크가 만료됐거나 닫혔을 수 있어요. 담당자나 공유해 주신 분께 새 링크를 요청해 주세요.'))}</p><p class="sx-share-act"><a class="sx-go is-solid" href="./" data-action="share-home"><span>${esc(t('SYNK PULSE 처음으로'))}</span>${arrow}</a></p></section></div></div>`;
   }
   const p=state.data.project;

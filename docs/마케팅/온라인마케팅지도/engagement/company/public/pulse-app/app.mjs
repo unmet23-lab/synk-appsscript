@@ -161,7 +161,7 @@ function mountScreens(){
   if(room)mountRoom(main,{animate,ui:proposeKey?s.proposeUi:{},onGo:goRoom,onEdit:()=>openProjectRequest('review'),onContact:()=>openJournal(),onModel:answerModel,onFiles:sendMoreFiles,onPaper:showRoomPaper,onBrief:opener=>openBrief({opener}),onPersona:({decision})=>personaDecide({decision}),onPersonaFiles:sendPersonaFiles,onKeep:()=>keepProject(),onMyModels:()=>openMyModels()});
   // 판 4: 이 방의 「내 모델로 모아 두기」 회원 상태는 프로젝트마다 한 번 읽는다(스위치 · 인물이 없으면 읽지 않는다).
   if(room&&s.keep?.projectId!==s.project?.id&&keepWanted())void loadKeep();
-  if(room&&roomCustomer()&&['review','deliver','done'].includes(roomState(s.project))&&s.customerShare?.projectId!==s.project?.id)void loadCustomerShare(s.project.id);
+  if(roomCustomer()&&['review','deliver','done'].includes(roomState(s.project))&&s.customerShare?.projectId!==s.project?.id)void loadCustomerShare(s.project.id);
   mountMarketing();
   watchJournal();setJournalOpen(!!s.journalOpen);setBriefOpen(!!s.briefOpen&&roomCustomer());
 }
@@ -574,8 +574,9 @@ async function openSharedView(token){
     render();
   }catch(error){
     if(s.shareView?.token!==token)return;
-    if(error?.status===404||error?.status===401||error?.status===403)writeSessionShare('');
-    s.shareView={status:'error',token,data:null,error:error?.message||''};
+    const fatal=error?.status===404||error?.status===401||error?.status===403;
+    if(fatal)writeSessionShare('');
+    s.shareView={status:'error',token,data:null,error:error?.message||'',retryable:!fatal};
     render();
   }
 }
@@ -1141,8 +1142,9 @@ main.addEventListener('click',event=>{
     if(busy||loading)return;
     const uploadId=button.dataset.id||'',status=button.dataset.status||'';
     if(!uploadId||!['applied','dismissed','pending'].includes(status))return;
+    const cur=(d.uploads||[]).find(item=>item.id===uploadId);
     setBusy(true);
-    void request(staffPath('/marketing/upload-status'),{...options(),body:{uploadId,status}}).then(result=>{
+    void request(staffPath('/marketing/upload-status'),{...options(),body:{uploadId,status,...(cur?.status?{expectedStatus:cur.status}:{})}}).then(result=>{
       if(resultsHere()!==d)return;
       d.uploads=(d.uploads||[]).map(item=>item.id===uploadId?(result?.upload||{...item,status}):item);
       render();notice(status==='applied'?'반영 완료로 표시했어요.':status==='pending'?'대기 중으로 되돌렸어요.':'제외로 표시했어요.');
@@ -1299,6 +1301,20 @@ main.addEventListener('click',event=>{
       return;
     }
     void applyNow();
+    return;
+  }
+  if(act==='upload-status'){
+    if(busy||loading)return;
+    const projectId=button.dataset.project||item.projectId,uploadId=button.dataset.id||'',status=button.dataset.status||'';
+    const project=b.data.projects[projectId],cur=(project?.uploads||[]).find(entry=>entry.id===uploadId);
+    if(!projectId||!uploadId||!['applied','dismissed','pending'].includes(status))return;
+    setBusy(true);
+    void request(`/api/client-projects/${encodeURIComponent(projectId)}/marketing/upload-status`,{...options(),body:{uploadId,status,...(cur?.status?{expectedStatus:cur.status}:{})}}).then(result=>{
+      if(boardHere()!==b)return;
+      const p=b.data.projects[projectId];
+      if(p&&Array.isArray(p.uploads))p.uploads=p.uploads.map(entry=>entry.id===uploadId?(result?.upload||{...entry,status}):entry);
+      renderBoard();notice(status==='applied'?'반영 완료로 표시했어요.':'제외로 표시했어요.');
+    },error=>{if(error?.status===401||error?.status===403)connectionExpired();else notice(error.message);}).finally(()=>setBusy(false));
     return;
   }
   if(act==='send')void sendBoard(b);
@@ -2019,7 +2035,7 @@ document.addEventListener('click',async event=>{
   if(action==='desk-due'){openDialog(action,{dueDate:s.project?.studio?.request?.payment?.dueDate||''});return;}
   // 자리 경고(셋째 서버 검수 GC3): 「결제 안내는 이미 남겼어요」는 안내를 실제로 남긴 요청에만(앞 판 서버는 요청이 곧 「나눈 말」 안내), 받는 계좌 없이 열린 요청은 손님 방의 「준비하고 있어요」를 말한다.
   if(action==='desk-kakao-stage'){s.kakaoStage=button.dataset.stage||'';render();main.querySelector(`[data-action="desk-kakao-stage"][data-stage="${CSS.escape(s.kakaoStage)}"]`)?.focus({preventScroll:true});return;} // i18n-skip
-  if(action==='desk-kakao-copy'){const box=main.querySelector('[data-kakao-text]');const text=box?box.value:'';if(!text)return;copyText(text).then(()=>notice('카톡 안내 문구를 복사했어요. 바로 붙여 넣어 보내세요.'),()=>notice('복사하지 못했어요. 글 상자를 직접 선택해 복사해 주세요.'));return;} // i18n-skip
+  if(action==='desk-kakao-copy'){const box=main.querySelector('[data-kakao-text]');const text=box?box.value:'';if(!text)return;copyText(text).then(()=>notice(s.inviteUrl?'카톡 안내 문구를 복사했어요. 바로 붙여 넣어 보내세요.':'카톡 안내 문구를 복사했어요(초대 링크는 빠져 있어요). 이전에 보낸 전용 링크와 함께 안내해 주세요.'),()=>notice('복사하지 못했어요. 글 상자를 직접 선택해 복사해 주세요.'));return;} // i18n-skip
   if(action==='share-issue'){if(busy||loading)return;const seq=++projectShareSeq;setBusy(true);try{const result=await request(staffPath('/share'),{...options(),body:{}});if(seq!==projectShareSeq)return;const url=`${location.origin}${location.pathname}#share=${encodeURIComponent(result.token)}`;s.projectShare={projectId:s.project.id,active:true,url,createdAt:result.createdAt,expiresAt:result.expiresAt};render();notice('팀원 · 대표님용 읽기 전용 공유 링크를 만들었어요.');}catch(error){if(error.status===401){connectionExpired();return;}notice(error.message);}finally{setBusy(false);}return;} // i18n-skip
   if(action==='share-copy'){const url=button.dataset.url||s.projectShare?.url||'';if(!url)return;copyText(url).then(()=>notice('공유 링크를 복사했어요.'),()=>notice('복사하지 못했어요. 링크 칸에서 직접 복사해 주세요.'));return;} // i18n-skip
   if(action==='share-revoke'){if(busy||loading)return;const seq=++projectShareSeq;setBusy(true);try{await request(staffPath('/share'),{...options(),method:'DELETE'});if(seq!==projectShareSeq)return;s.projectShare={projectId:s.project.id,active:false,url:''};render();notice('읽기 전용 공유 링크를 닫았어요.');}catch(error){if(error.status===401){connectionExpired();return;}notice(error.message);}finally{setBusy(false);}return;} // i18n-skip
@@ -2203,6 +2219,7 @@ main.addEventListener('click',event=>{
   if(what==='addon-open'){
     const addonId=roomBtn.dataset.addon||'';
     const closing=s.addonOpen===addonId;
+    if(closing&&addonId)drafts.delete([identity(),'addon-request',addonId].join(':'));
     s.addonOpen=closing?'':addonId;
     render({remote:true});
     if(s.addonOpen)main.querySelector(`form[data-form="addon-request"][data-addon="${CSS.escape(s.addonOpen)}"] input, form[data-form="addon-request"][data-addon="${CSS.escape(s.addonOpen)}"] textarea`)?.focus();
@@ -2211,6 +2228,7 @@ main.addEventListener('click',event=>{
   }
   if(what==='addon-close'){
     const closed=roomBtn.dataset.addon||s.addonOpen||'';
+    if(closed)drafts.delete([identity(),'addon-request',closed].join(':'));
     s.addonOpen='';
     render({remote:true});
     if(closed)main.querySelector(`[data-room-do="addon-open"][data-addon="${CSS.escape(closed)}"]`)?.focus({preventScroll:true});

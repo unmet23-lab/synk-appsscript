@@ -95,12 +95,13 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
   }
 
   function readSharedMarketing(projectId){
-    const marketingOn=features?features.read().marketing===true:true;
+    const marketingOn=features?.read?.().marketing===true;
     if(!marketingOn)return {sales:[],memo:null};
+    const byNewest=(a,b)=>(Date.parse(b?.measuredAt?.to||b?.uploadedAt||'')||0)-(Date.parse(a?.measuredAt?.to||a?.uploadedAt||'')||0)||String(b?.runId||'').localeCompare(String(a?.runId||''));
     const sales=[];
     const salesIdx=store.get(PULSE_SALES_INDEX,projectId);
     if(object(salesIdx)&&salesIdx.projectId===projectId&&Array.isArray(salesIdx.heads)){
-      for(const head of salesIdx.heads.slice(0,6)){
+      for(const head of [...salesIdx.heads].sort(byNewest).slice(0,6)){
         if(head?.kind!=='sales'||typeof head.runId!=='string')continue;
         const doc=store.get(PULSE_MARKETING_REPORTS,`${projectId}:sales:${head.runId}`);
         if(object(doc)&&doc.projectId===projectId&&doc.kind==='sales'&&doc.runId===head.runId&&object(doc.report)&&doc.report.kind==='sales'){
@@ -121,7 +122,7 @@ export function createPulseShare({store,features=null,localeOf=null,clock=()=>ne
     let memo=null;
     const mkIdx=store.get(PULSE_MARKETING_INDEX,projectId);
     if(object(mkIdx)&&mkIdx.projectId===projectId&&Array.isArray(mkIdx.heads)){
-      const head=mkIdx.heads.find(item=>item?.kind==='memo'&&typeof item.runId==='string');
+      const head=[...mkIdx.heads].sort(byNewest).find(item=>item?.kind==='memo'&&typeof item.runId==='string');
       if(head){
         const doc=store.get(PULSE_MARKETING_REPORTS,`${projectId}:memo:${head.runId}`);
         if(object(doc)&&doc.projectId===projectId&&doc.kind==='memo'&&doc.runId===head.runId&&object(doc.report)&&doc.report.kind==='memo'){

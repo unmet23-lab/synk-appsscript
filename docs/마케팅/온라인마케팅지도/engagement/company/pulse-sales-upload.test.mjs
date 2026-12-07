@@ -191,10 +191,14 @@ test('고객 CSV · 캡처 업로드 후 직원 마케팅 조회 · 원본 내�
   assert.equal(parsedMulti.byFilm.winter?.total?.amount,12000,'U+00A0 NBSP 천 단위 구분자를 정상 파싱한다(r2 GA3)');
   assert.equal(parsedMulti.byFilm.shorts,undefined,'winter 영상의 shorts 매체가 shorts 영상으로 오매칭되지 않는다(r2 GA7)');
 
-  // r2 GA6 (CP949/EUC-KR CSV 원본 바이트 보존 + EUC-KR 한글 헤더 정상 파싱)
-  // "결제고객수,판매금액\n10,50000" in CP949/EUC-KR bytes
-  const cp949Bytes=Buffer.from([0xb0,0xe1,0xc1,0xa6,0xb0,0xed,0xb0,0xb4,0xbc,0xf6,0x2c,0xc6,0xc7,0xb8,0xc5,0xb1,0xdd,0xbe,0xd7,0x0a,0x31,0x30,0x2c,0x35,0x30,0x30,0x30,0x30,0x0a]);
-  await staffReq(`/api/client-projects/${pid}/marketing/upload-status`,{uploadId:(await staffReq(`/api/client-projects/${pid}/marketing`)).data.uploads[0].id,status:'applied'});
+  // r2 GA6 (CP949/EUC-KR CSV 원본 바이트 보존 + EUC-KR 한글 헤더 정상 파싱) + final GA13 (3개 숫자 열 필수)
+  // "결제고객수,상품결제건수,판매금액\n10,12,50000" in CP949/EUC-KR bytes
+  const cp949Bytes=Buffer.from([0xb0,0xe1,0xc1,0xa6,0xb0,0xed,0xb0,0xb4,0xbc,0xf6,0x2c,0xbb,0xf3,0xc7,0xb0,0xb0,0xe1,0xc1,0xa6,0xb0,0xc7,0xbc,0xf6,0x2c,0xc6,0xc7,0xb8,0xc5,0xb1,0xdd,0xbe,0xd7,0x0a,0x31,0x30,0x2c,0x31,0x32,0x2c,0x35,0x30,0x30,0x30,0x30,0x0a]);
+  const firstPending=(await staffReq(`/api/client-projects/${pid}/marketing`)).data.uploads[0];
+  await staffReq(`/api/client-projects/${pid}/marketing/upload-status`,{uploadId:firstPending.id,status:'applied',expectedStatus:firstPending.status});
+  // 이미 적용된 파일에 옛 상태(pending)로 다시 보내면 409 충돌(GA19)
+  const staleStatus=await staffReq(`/api/client-projects/${pid}/marketing/upload-status`,{uploadId:firstPending.id,status:'dismissed',expectedStatus:'pending'});
+  assert.equal(staleStatus.status,409,'동시 상태 변경 충돌 차단(GA19)');
   const upCp949=await fetch(base+'/pulse/api/sales-upload',{
     method:'POST',
     headers:{Cookie:cCookie,Origin:app.origin,'X-Pulse-Csrf':cData.csrf,'Content-Type':'text/csv','X-File-Name':'cp949.csv'},
@@ -206,4 +210,28 @@ test('고객 CSV · 캡처 업로드 후 직원 마케팅 조회 · 원본 내�
   const cpEntry=mkCp949.data.uploads.find(u=>u.id===upCp949.data.upload.id);
   const cpDown=Buffer.from(await (await fetch(base+cpEntry.mediaUrl,{headers:{Cookie:'synk_company_session='+staffToken}})).arrayBuffer());
   assert.deepEqual(cpDown,cp949Bytes,'CP949 원본 바이트가 손상 없이 그대로 내려받아진다(r2 GA6)');
+
+  // final GA8/GA9/GA10/GA11/GA13/A3 회귀 검증
+  // GA9: 채널 열이 nt_source보다 왼쪽에 있어도 nt_source 우선
+  const colOrderCsv='채널,nt_source,nt_medium,결제고객수,상품결제건수,판매금액\ng,f,reels,5,6,30000\n';
+  const pOrder=parseSalesStatsText(colOrderCsv,{links:{films:[{title:'영상F',source:'f',places:[{name:'릴스',medium:'reels'}]},{title:'영상G',source:'g',places:[{name:'릴스',medium:'reels'}]}]}});
+  assert.equal(pOrder.ok,true);
+  assert.equal(pOrder.filmSource,'f','패턴 우선순위가 열 순서보다 우선한다(GA9)');
+  // GA8: 다른 영상의 nt_source만 든 파일은 ok:false
+  const wrongSrcCsv='nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nother-film,reels,4,7,1000\n';
+  assert.equal(parseSalesStatsText(wrongSrcCsv,{links:{films:[{title:'영상F',source:'f',places:[{name:'릴스',medium:'reels'}]}]}}).ok,false,'미등록 nt_source 파일 차단(GA8)');
+  // GA10: 같은 영상·매체가 날짜별 두 줄이면 자동 채우기 중단
+  const multiDayCsv='nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nf,reels,1,1,1000\nf,reels,2,2,2000\n';
+  assert.equal(parseSalesStatsText(multiDayCsv,{links:{films:[{title:'영상F',source:'f',places:[{name:'릴스',medium:'reels'}]}]}}).ok,false,'날짜별 중복 매체 행 차단(GA10)');
+  // GA11: 전체 행 금액(50000)과 매체 행 합(10000) 불일치 차단
+  const mismatchTotalCsv='nt_source,nt_medium,결제고객수,상품결제건수,판매금액\nf,전체,5,5,50000\nf,reels,1,1,10000\n';
+  assert.equal(parseSalesStatsText(mismatchTotalCsv,{links:{films:[{title:'영상F',source:'f',places:[{name:'릴스',medium:'reels'}]}]}}).ok,false,'전체 행과 매체 합 불일치 차단(GA11)');
+  // GA13: 상품결제건수 열 누락 시 자동 채우기 중단
+  const missingItemsCsv='nt_source,nt_medium,결제고객수,판매금액\nf,reels,3,60000\n';
+  assert.equal(parseSalesStatsText(missingItemsCsv,{links:{films:[{title:'영상F',source:'f',places:[{name:'릴스',medium:'reels'}]}]}}).ok,false,'필수 숫자 열 누락 차단(GA13)');
+  // A3: 요약(합계) 행과 세부 채널이 같이 있을 때 2배 합산 방지
+  const summaryCsv='매체,결제고객수,상품결제건수,판매금액\n합계,10,12,100000\n릴스,6,7,60000\n쇼츠,4,5,40000\n';
+  const pSummary=parseSalesStatsText(summaryCsv,{links:null});
+  assert.equal(pSummary.ok,true);
+  assert.equal(pSummary.total.amount,100000,'합계 행과 채널 행 이중 합산 방지(A3)');
 });
