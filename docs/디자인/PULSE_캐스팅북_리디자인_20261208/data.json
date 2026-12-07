@@ -1,0 +1,6364 @@
+{
+  "updated": "2026-12-08",
+  "groups": [
+    {
+      "id": "OPALIN",
+      "name": "OPALIN",
+      "nameKo": "오팔린",
+      "kind": "걸그룹",
+      "kindEn": "GIRL GROUP",
+      "line": "맑은 빛과 네 가지 색이 어우러진 4인조 걸그룹",
+      "why": "윤슬을 리더로 실버 라벤더 톤의 세린, 햇살 같은 글로벌 보컬 미아, 트윈 브레이드 막내 소이가 모인 영 팝 걸그룹입니다. 펄 화이트와 아이스 블루, 작은 오팔 포인트로 팀을 묶고 네 사람의 얼굴과 실루엣을 또렷하게 나눴습니다.",
+      "look": "펄 화이트와 아이스 블루 쿨 스트리트, 오팔 포인트, 4인 4색 실루엣",
+      "stagePos": "50% 22%",
+      "logo": "assets/logo-OPALIN.webp",
+      "cuts": [
+        {
+          "s": "img/groups/OPALIN/1-s.webp",
+          "l": "img/groups/OPALIN/1.webp",
+          "place": "바다 앞 백색 계단",
+          "label": "맑은 낮빛과 펄 화이트, 아이스 블루 4인 화보"
+        },
+        {
+          "s": "img/groups/OPALIN/2-s.webp",
+          "l": "img/groups/OPALIN/2.webp",
+          "place": "프리즘 유리 갤러리",
+          "label": "빛이 스며드는 스튜디오, 4인 4색 케미"
+        }
+      ],
+      "members": [
+        {
+          "code": "F08",
+          "position": "리더 · 리드보컬",
+          "color": "오팔 펄 화이트",
+          "hex": "#E2E8F0",
+          "positionClean": "리더, 리드보컬"
+        },
+        {
+          "code": "F09",
+          "position": "비주얼 센터 · 보컬",
+          "color": "실버 라벤더",
+          "hex": "#C4B5FD",
+          "positionClean": "비주얼 센터, 보컬"
+        },
+        {
+          "code": "F10",
+          "position": "메인보컬 · 글로벌",
+          "color": "허니 스카이",
+          "hex": "#7DD3FC",
+          "positionClean": "메인보컬, 글로벌"
+        },
+        {
+          "code": "F11",
+          "position": "막내 · 메인댄서",
+          "color": "아이스 스카이",
+          "hex": "#BAE6FD",
+          "positionClean": "막내, 메인댄서"
+        }
+      ]
+    },
+    {
+      "id": "RIVET",
+      "name": "RIVET",
+      "nameKo": "리벳",
+      "kind": "걸그룹",
+      "kindEn": "GIRL GROUP",
+      "line": "한눈에 시선을 고정하는 서울 록 스트리트 걸크러시 4인조",
+      "why": "아이스 백금발 냉미녀 카린, 혼혈 록 디바 레아, 칠흑 울프컷 무쌍 루이, 히피 컬리펌 주근깨 막내 보니로 구성한 걸그룹입니다. 생지 데님과 블랙 레더, 실버 메탈 리벳 포인트로 뚜렷한 네 가지 온도를 대비시킵니다.",
+      "look": "블랙 레더와 생지 데님, 실버 메탈 리벳, 네 가지 상반된 헤어와 무드",
+      "stagePos": "50% 24%",
+      "logo": "assets/logo-RIVET.webp",
+      "cuts": [
+        {
+          "s": "img/groups/RIVET/1-s.webp",
+          "l": "img/groups/RIVET/1.webp",
+          "place": "서울 도심 옥상",
+          "label": "35mm 오후 햇빛, 데님과 레더 4인 화보"
+        },
+        {
+          "s": "img/groups/RIVET/2-s.webp",
+          "l": "img/groups/RIVET/2.webp",
+          "place": "콘크리트 로프트 스튜디오",
+          "label": "서로 다른 네 실루엣, 록 스트리트 크루 케미"
+        }
+      ],
+      "members": [
+        {
+          "code": "F12",
+          "position": "리더 · 비주얼 · 퍼포머",
+          "color": "아이스 플래티넘",
+          "hex": "#CBD5E1",
+          "positionClean": "리더, 비주얼, 퍼포머"
+        },
+        {
+          "code": "F13",
+          "position": "메인보컬 · 센터",
+          "color": "옵시디언 블랙",
+          "hex": "#18181B",
+          "positionClean": "메인보컬, 센터"
+        },
+        {
+          "code": "F14",
+          "position": "메인래퍼 · 메인댄서",
+          "color": "로우 인디고",
+          "hex": "#1E3A8A",
+          "positionClean": "메인래퍼, 메인댄서"
+        },
+        {
+          "code": "F15",
+          "position": "막내 · 크리에이터",
+          "color": "코발트 리벳",
+          "hex": "#2563EB",
+          "positionClean": "막내, 크리에이터"
+        }
+      ]
+    },
+    {
+      "id": "SWELL",
+      "name": "SWELL",
+      "nameKo": "스웰",
+      "kind": "보이그룹",
+      "kindEn": "BOY GROUP",
+      "line": "밀려오는 스무 살의 파도, 네 색이 부딪쳐 커지는 청춘 팝 크루",
+      "why": "스웰 블루와 워시드 데님, 크림 톤을 바탕으로 각자의 개성과 실루엣을 또렷하게 세운 보이그룹입니다. 글로벌 하이틴 리더 노아부터 장발 비주얼 시우, 무쌍 래퍼 재윤, 안경 프로듀서 유찬까지 한눈에 구분됩니다.",
+      "look": "스웰 블루와 워시드 데님, 멤버마다 완전히 다른 실루엣과 헤어",
+      "stagePos": "50% 22%",
+      "logo": "assets/logo-SWELL.webp",
+      "cuts": [
+        {
+          "s": "img/groups/SWELL/1-s.webp",
+          "l": "img/groups/SWELL/1.webp",
+          "place": "바다 앞 석재 계단",
+          "label": "맑은 낮빛과 데님, 스웰 블루 4인 화보"
+        },
+        {
+          "s": "img/groups/SWELL/2-s.webp",
+          "l": "img/groups/SWELL/2.webp",
+          "place": "햇살 드는 서울 스튜디오",
+          "label": "서로 다른 네 실루엣, 자유로운 그룹 케미"
+        }
+      ],
+      "members": [
+        {
+          "code": "M07",
+          "position": "리더 · 리드보컬",
+          "color": "선라이트 데님",
+          "hex": "#3B82F6",
+          "positionClean": "리더, 리드보컬"
+        },
+        {
+          "code": "M08",
+          "position": "비주얼 센터 · 메인보컬",
+          "color": "글레이셔 블루",
+          "hex": "#93C5FD",
+          "positionClean": "비주얼 센터, 메인보컬"
+        },
+        {
+          "code": "M09",
+          "position": "메인래퍼 · 퍼포머",
+          "color": "일렉트릭 코발트",
+          "hex": "#1D4ED8",
+          "positionClean": "메인래퍼, 퍼포머"
+        },
+        {
+          "code": "M10",
+          "position": "막내 · 프로듀서",
+          "color": "스모키 네이비",
+          "hex": "#334155",
+          "positionClean": "막내, 프로듀서"
+        }
+      ]
+    },
+    {
+      "id": "NOCTIN",
+      "name": "NOCTIN",
+      "nameKo": "녹틴",
+      "kind": "보이그룹",
+      "kindEn": "BOY GROUP",
+      "line": "밤의 공기를 닮은 4인조 하이패션 보이그룹",
+      "why": "깊은 밤빛과 절제된 실루엣으로 선명한 어른미를 완성한 보이그룹입니다. 클래식한 리더 태혁부터 혼혈 비주얼 카일, 백금발 래퍼 제이든, 은테 안경 프로듀서 도하까지 하이엔드 화보와 럭셔리 캠페인에 맞춰 네 얼굴을 갈랐습니다.",
+      "look": "딥 옵시디언과 문라이트 실버, 미니멀 테일러드 수트와 하이패션 레더",
+      "stagePos": "50% 20%",
+      "logo": "assets/logo-NOCTIN.webp",
+      "cuts": [
+        {
+          "s": "img/groups/NOCTIN/1-s.webp",
+          "l": "img/groups/NOCTIN/1.webp",
+          "place": "블루아워 대리석 회랑",
+          "label": "딥 사파이어 밤빛과 하이패션 4인 화보"
+        },
+        {
+          "s": "img/groups/NOCTIN/2-s.webp",
+          "l": "img/groups/NOCTIN/2.webp",
+          "place": "서울 야간 콘크리트 스튜디오",
+          "label": "절제된 실루엣, 선명한 네 멤버의 대비"
+        }
+      ],
+      "members": [
+        {
+          "code": "M11",
+          "position": "리더 · 메인보컬",
+          "color": "딥 옵시디언",
+          "hex": "#0F172A",
+          "positionClean": "리더, 메인보컬"
+        },
+        {
+          "code": "M12",
+          "position": "비주얼 센터",
+          "color": "문라이트 실버",
+          "hex": "#CBD5E1",
+          "positionClean": "비주얼 센터"
+        },
+        {
+          "code": "M13",
+          "position": "메인래퍼 · 퍼포머",
+          "color": "아이스 플래티넘",
+          "hex": "#E2E8F0",
+          "positionClean": "메인래퍼, 퍼포머"
+        },
+        {
+          "code": "M14",
+          "position": "리드보컬 · 프로듀서",
+          "color": "사파이어 미스트",
+          "hex": "#60A5FA",
+          "positionClean": "리드보컬, 프로듀서"
+        }
+      ]
+    }
+  ],
+  "models": [
+    {
+      "code": "F08",
+      "name": "윤슬",
+      "gender": "여",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "상큼한",
+        "세련된",
+        "믿음직한"
+      ],
+      "fits": [
+        "음료·카페",
+        "앱·통신",
+        "여행",
+        "캐주얼 패션",
+        "음악·엔터"
+      ],
+      "tagline": "시크하고 맑은 칼단발 리더",
+      "roles": [
+        "걸그룹 리더",
+        "카페 손님",
+        "사회 초년생",
+        "여행자"
+      ],
+      "height": 164,
+      "weightKg": null,
+      "build": "슬림(어깨 좁고 허리 가늚)",
+      "sizes": {
+        "top": "55 (S)",
+        "bottom": "25",
+        "shoe": "235"
+      },
+      "skin": "맑고 흰 피부",
+      "eyes": "가늘고 긴 고양이 눈 · 눈꼬리 쪽 속쌍꺼풀",
+      "hairBase": "칠흑 턱선 칼단발 + 성긴 시스루 앞머리, 왼쪽 귀 뒤로",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 턱선 칼단발"
+        },
+        {
+          "label": "양쪽 귀 뒤로 넘긴 단발"
+        },
+        {
+          "label": "윗머리 작은 반묶음"
+        }
+      ],
+      "looks": [
+        {
+          "label": "스카이 카디건 · 셔츠 · 생지 데님(일상)"
+        },
+        {
+          "label": "오팔 펄 유틸리티 · 화이트 와이드(스테이지)"
+        }
+      ],
+      "hero": {
+        "s": "img/F08/hero-s.webp",
+        "l": "img/F08/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/F08/hover-s.webp",
+        "l": "img/F08/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/F08/hero-s.webp",
+          "l": "img/F08/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/F08/angle-front-s.webp",
+          "l": "img/F08/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/F08/angle-left-s.webp",
+          "l": "img/F08/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/F08/angle-right-s.webp",
+          "l": "img/F08/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/F08/angle-back-s.webp",
+          "l": "img/F08/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/F08/exp-smile-s.webp",
+          "l": "img/F08/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/F08/exp-angry-s.webp",
+          "l": "img/F08/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/F08/exp-surprised-s.webp",
+          "l": "img/F08/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/F08/hair-2-s.webp",
+          "l": "img/F08/hair-2.webp",
+          "label": "헤어 2 / 양쪽 귀 뒤로 넘긴 단발",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/F08/hair-3-s.webp",
+          "l": "img/F08/hair-3.webp",
+          "label": "헤어 3 / 윗머리 작은 반묶음",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/F08/fullbody-s.webp",
+          "l": "img/F08/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/F08/look-1-s.webp",
+          "l": "img/F08/look-1.webp",
+          "label": "스카이 카디건 / 셔츠 / 생지 데님(일상)",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/F08/look-2-s.webp",
+          "l": "img/F08/look-2.webp",
+          "label": "오팔 펄 유틸리티 / 화이트 와이드(스테이지)",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/F08/skin-s.webp",
+          "l": "img/F08/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/F08/hands-s.webp",
+          "l": "img/F08/hands.webp",
+          "label": "스파클링 생수병을 든 두 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/F08/context-s.webp",
+          "l": "img/F08/context.webp",
+          "label": "햇살 카페 창가 / 라떼",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/F08/hero-s.webp",
+          "l": "img/F08/hero.webp",
+          "label": "헤어 1 / 기본 / 턱선 칼단발",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/F08/stand.webp",
+        "ratio": 0.3596
+      },
+      "body": {
+        "heads": 6.56,
+        "shoulderFace": 2.21,
+        "leg": 0.504,
+        "torso": 0.275
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#1D1B1E",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#D1A295",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#9F4A4E",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/F08/context-s.webp",
+          "l": "img/F08/context.webp",
+          "label": "햇살 카페 창가 · 라떼",
+          "tags": [
+            "food",
+            "travel"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/F08/hands-s.webp",
+          "l": "img/F08/hands.webp",
+          "label": "스파클링 생수병을 든 두 손",
+          "tags": [
+            "food"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/F08/look-1-s.webp",
+          "l": "img/F08/look-1.webp",
+          "label": "스카이 카디건 · 셔츠 · 생지 데님(일상)",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/F08/look-2-s.webp",
+          "l": "img/F08/look-2.webp",
+          "label": "오팔 펄 유틸리티 · 화이트 와이드(스테이지)",
+          "tags": [
+            "ent",
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "가늘고 긴 고양이 눈에 얇은 윙 라인으로 또렷함을 살렸어요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "작은 달걀형에 턱 끝이 깔끔하게 떨어져요."
+        },
+        {
+          "label": "피부",
+          "text": "모공이 자연스럽게 보이는 맑고 흰 피부예요."
+        },
+        {
+          "label": "머리",
+          "text": "칠흑 턱선 칼단발에 성긴 시스루 앞머리, 왼쪽 귀 뒤로 넘겨 작은 오팔 스터드가 보여요."
+        }
+      ],
+      "bodyNote": "164cm 슬림한 비율로 팀 안에서 중심을 잡는 단정한 체형이에요. 펄 화이트와 아이스 블루 톤의 쿨 스트리트 실루엣이 깔끔하게 떨어져요.",
+      "direction": {
+        "fit": [
+          "햇살 드는 카페에서 음료 들며 미소",
+          "도회적인 화이트 스트리트 워킹",
+          "카메라를 또렷하게 보는 시크한 클로즈업",
+          "멤버들을 이끄는 단단한 리더 포즈"
+        ],
+        "avoid": [
+          "섹시하거나 과한 노출 연출, 교복 차림은 콘셉트와 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "OPALIN",
+      "position": "리더 · 리드보컬",
+      "memberColor": {
+        "label": "오팔 펄 화이트",
+        "hex": "#E2E8F0"
+      },
+      "industries": [
+        "food",
+        "fashion",
+        "tech",
+        "travel",
+        "ent"
+      ],
+      "fitsBy": {
+        "food": [
+          "음료·카페"
+        ],
+        "fashion": [
+          "캐주얼 패션"
+        ],
+        "tech": [
+          "앱·통신"
+        ],
+        "travel": [
+          "여행"
+        ],
+        "ent": [
+          "음악·엔터"
+        ]
+      },
+      "moods": [
+        "fresh",
+        "chic"
+      ],
+      "moodBy": {
+        "fresh": [
+          "상큼한"
+        ],
+        "chic": [
+          "세련된"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/F08/hero.webp",
+        "line": "시크하고 맑은 칼단발 리더"
+      },
+      "nameEn": "YUNSEUL",
+      "positionClean": "리더, 리드보컬",
+      "fitsClean": [
+        "음료, 카페",
+        "앱, 통신",
+        "여행",
+        "캐주얼 패션",
+        "음악, 엔터"
+      ],
+      "rolesClean": [
+        "걸그룹 리더",
+        "카페 손님",
+        "사회 초년생",
+        "여행자"
+      ]
+    },
+    {
+      "code": "F09",
+      "name": "세린",
+      "gender": "여",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "청순한",
+        "세련된",
+        "우아한"
+      ],
+      "fits": [
+        "뷰티·스킨케어",
+        "향수",
+        "패션·주얼리",
+        "음악·엔터"
+      ],
+      "tagline": "실버 라벤더빛 몽환 오팔 페어리",
+      "roles": [
+        "걸그룹 비주얼 센터",
+        "뷰티 모델",
+        "향수 화보 모델",
+        "플라워 숍 손님"
+      ],
+      "height": 169,
+      "weightKg": null,
+      "build": "길쭉하고 가는 모델 비율(긴 목 · 긴 다리)",
+      "sizes": {
+        "top": "55 (S)",
+        "bottom": "25",
+        "shoe": "245"
+      },
+      "skin": "투명하고 맑은 쿨톤 피부",
+      "eyes": "크고 맑은 아몬드 눈 · 얇은 평행 쌍꺼풀, 눈 앞머리 펄 포인트",
+      "hairBase": "실버 라벤더 애쉬 긴 레이어드 + 시스루 앞머리",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 실버 라벤더 롱"
+        },
+        {
+          "label": "낮은 트위스트 로우번"
+        },
+        {
+          "label": "한쪽 어깨 S웨이브"
+        }
+      ],
+      "looks": [
+        {
+          "label": "펄 아이보리 니트 · 라벤더 플리츠(로맨틱)"
+        },
+        {
+          "label": "오팔 오간자 트렌치 · 실버 와이드(스테이지)"
+        }
+      ],
+      "hero": {
+        "s": "img/F09/hero-s.webp",
+        "l": "img/F09/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/F09/hover-s.webp",
+        "l": "img/F09/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/F09/hero-s.webp",
+          "l": "img/F09/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/F09/angle-front-s.webp",
+          "l": "img/F09/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/F09/angle-left-s.webp",
+          "l": "img/F09/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/F09/angle-right-s.webp",
+          "l": "img/F09/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/F09/angle-back-s.webp",
+          "l": "img/F09/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/F09/exp-smile-s.webp",
+          "l": "img/F09/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/F09/exp-angry-s.webp",
+          "l": "img/F09/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/F09/exp-surprised-s.webp",
+          "l": "img/F09/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/F09/hair-2-s.webp",
+          "l": "img/F09/hair-2.webp",
+          "label": "헤어 2 / 낮은 트위스트 로우번",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/F09/hair-3-s.webp",
+          "l": "img/F09/hair-3.webp",
+          "label": "헤어 3 / 한쪽 어깨 S웨이브",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/F09/fullbody-s.webp",
+          "l": "img/F09/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/F09/look-1-s.webp",
+          "l": "img/F09/look-1.webp",
+          "label": "펄 아이보리 니트 / 라벤더 플리츠(로맨틱)",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/F09/look-2-s.webp",
+          "l": "img/F09/look-2.webp",
+          "label": "오팔 오간자 트렌치 / 실버 와이드(스테이지)",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/F09/skin-s.webp",
+          "l": "img/F09/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/F09/hands-s.webp",
+          "l": "img/F09/hands.webp",
+          "label": "세럼 스포이드 병을 든 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/F09/context-s.webp",
+          "l": "img/F09/context.webp",
+          "label": "유리 온실 / 플라워 화보",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/F09/hero-s.webp",
+          "l": "img/F09/hero.webp",
+          "label": "헤어 1 / 기본 / 실버 라벤더 롱",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/F09/stand.webp",
+        "ratio": 0.3597
+      },
+      "body": {
+        "heads": 6.54,
+        "shoulderFace": 2.21,
+        "leg": 0.518,
+        "torso": 0.272
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#908991",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#B58E8E",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#945A62",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/F09/context-s.webp",
+          "l": "img/F09/context.webp",
+          "label": "유리 온실 · 플라워 화보",
+          "tags": [
+            "beauty",
+            "travel"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/F09/hands-s.webp",
+          "l": "img/F09/hands.webp",
+          "label": "세럼 스포이드 병을 든 손",
+          "tags": [
+            "beauty",
+            "fragrance"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/F09/look-1-s.webp",
+          "l": "img/F09/look-1.webp",
+          "label": "펄 아이보리 니트 · 라벤더 플리츠(로맨틱)",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/F09/look-2-s.webp",
+          "l": "img/F09/look-2.webp",
+          "label": "오팔 오간자 트렌치 · 실버 와이드(스테이지)",
+          "tags": [
+            "ent",
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "크고 맑은 눈에 얇은 평행 쌍꺼풀, 눈 앞머리에 은은한 오팔 펄 포인트가 있어요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "작은 하트형 턱선에 콧대가 섬세하게 뻗었어요."
+        },
+        {
+          "label": "피부",
+          "text": "투명하고 맑은 쿨톤 피부에 보송한 새틴 결이에요."
+        },
+        {
+          "label": "머리",
+          "text": "실버 라벤더 애쉬빛의 긴 레이어드 생머리에 가벼운 시스루 앞머리예요."
+        }
+      ],
+      "bodyNote": "169cm의 길쭉한 팔다리와 가느다란 어깨선을 가진 비주얼 센터 체형이에요. 뷰티와 주얼리, 하이엔드 화보에서 빛이 통과하는 듯한 실루엣을 만들어요.",
+      "direction": {
+        "fit": [
+          "유리 온실 빛 아래 세럼이나 향수를 드는 뷰티 클로즈업",
+          "바람에 은빛 머리가 흩날리는 몽환 화보",
+          "카메라를 고요하게 바라보는 센터 컷"
+        ],
+        "avoid": [
+          "과장된 코믹 리액션이나 섹시 노출 연출은 몽환적인 인상과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "OPALIN",
+      "position": "비주얼 센터 · 보컬",
+      "memberColor": {
+        "label": "실버 라벤더",
+        "hex": "#C4B5FD"
+      },
+      "industries": [
+        "beauty",
+        "fragrance",
+        "fashion",
+        "ent"
+      ],
+      "fitsBy": {
+        "beauty": [
+          "뷰티·스킨케어"
+        ],
+        "fragrance": [
+          "향수"
+        ],
+        "fashion": [
+          "패션·주얼리"
+        ],
+        "ent": [
+          "음악·엔터"
+        ]
+      },
+      "moods": [
+        "natural",
+        "chic"
+      ],
+      "moodBy": {
+        "natural": [
+          "청순한"
+        ],
+        "chic": [
+          "세련된"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/F09/hero.webp",
+        "line": "몽환적인 실버 오팔 비주얼"
+      },
+      "nameEn": "SERIN",
+      "positionClean": "비주얼 센터, 보컬",
+      "fitsClean": [
+        "뷰티, 스킨케어",
+        "향수",
+        "패션, 주얼리",
+        "음악, 엔터"
+      ],
+      "rolesClean": [
+        "걸그룹 비주얼 센터",
+        "뷰티 모델",
+        "향수 화보 모델",
+        "플라워 숍 손님"
+      ]
+    },
+    {
+      "code": "F10",
+      "name": "미아",
+      "gender": "여",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "상큼한",
+        "발랄한",
+        "친근한"
+      ],
+      "fits": [
+        "음료·디저트",
+        "여행·항공",
+        "스킨케어",
+        "캐주얼 패션",
+        "음악·엔터"
+      ],
+      "tagline": "햇살 머금은 혼혈 하이틴 보컬",
+      "roles": [
+        "걸그룹 메인보컬",
+        "글로벌 여행자",
+        "캠퍼스 하이틴",
+        "음료 모델"
+      ],
+      "height": 167,
+      "weightKg": null,
+      "build": "건강하고 탄탄한 슬림 비율",
+      "sizes": {
+        "top": "55 (S)",
+        "bottom": "25",
+        "shoe": "240"
+      },
+      "skin": "햇살 머금은 건강한 웜톤, 콧등의 옅은 주근깨",
+      "eyes": "크고 따뜻한 호박빛 갈색 눈 · 또렷한 쌍꺼풀",
+      "hairBase": "허니 브라운 긴 바람 머리 웨이브",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 허니 브라운 웨이브"
+        },
+        {
+          "label": "하이 포니테일"
+        },
+        {
+          "label": "내추럴 반묶음"
+        }
+      ],
+      "looks": [
+        {
+          "label": "버터 크림 카디건 · 베이지 와이드(일상)"
+        },
+        {
+          "label": "스카이블루 크롭 재킷 · 아이보리 카고(스테이지)"
+        }
+      ],
+      "hero": {
+        "s": "img/F10/hero-s.webp",
+        "l": "img/F10/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/F10/hover-s.webp",
+        "l": "img/F10/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/F10/hero-s.webp",
+          "l": "img/F10/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/F10/angle-front-s.webp",
+          "l": "img/F10/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/F10/angle-left-s.webp",
+          "l": "img/F10/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/F10/angle-right-s.webp",
+          "l": "img/F10/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/F10/angle-back-s.webp",
+          "l": "img/F10/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/F10/exp-smile-s.webp",
+          "l": "img/F10/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/F10/exp-angry-s.webp",
+          "l": "img/F10/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/F10/exp-surprised-s.webp",
+          "l": "img/F10/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/F10/hair-2-s.webp",
+          "l": "img/F10/hair-2.webp",
+          "label": "헤어 2 / 하이 포니테일",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/F10/hair-3-s.webp",
+          "l": "img/F10/hair-3.webp",
+          "label": "헤어 3 / 내추럴 반묶음",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/F10/fullbody-s.webp",
+          "l": "img/F10/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/F10/look-1-s.webp",
+          "l": "img/F10/look-1.webp",
+          "label": "버터 크림 카디건 / 베이지 와이드(일상)",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/F10/look-2-s.webp",
+          "l": "img/F10/look-2.webp",
+          "label": "스카이블루 크롭 재킷 / 아이보리 카고(스테이지)",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/F10/skin-s.webp",
+          "l": "img/F10/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/F10/hands-s.webp",
+          "l": "img/F10/hands.webp",
+          "label": "레몬 민트 에이드를 든 두 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/F10/context-s.webp",
+          "l": "img/F10/context.webp",
+          "label": "바닷가 산책로 / 스파클링 워터",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/F10/hero-s.webp",
+          "l": "img/F10/hero.webp",
+          "label": "헤어 1 / 기본 / 허니 브라운 웨이브",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/F10/stand.webp",
+        "ratio": 0.36
+      },
+      "body": {
+        "heads": 7.11,
+        "shoulderFace": 2.3,
+        "leg": 0.515,
+        "torso": 0.274
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#533C30",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#AF7469",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#91484A",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/F10/context-s.webp",
+          "l": "img/F10/context.webp",
+          "label": "바닷가 산책로 · 스파클링 워터",
+          "tags": [
+            "food",
+            "travel"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/F10/hands-s.webp",
+          "l": "img/F10/hands.webp",
+          "label": "레몬 민트 에이드를 든 두 손",
+          "tags": [
+            "food"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/F10/look-1-s.webp",
+          "l": "img/F10/look-1.webp",
+          "label": "버터 크림 카디건 · 베이지 와이드(일상)",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/F10/look-2-s.webp",
+          "l": "img/F10/look-2.webp",
+          "label": "스카이블루 크롭 재킷 · 아이보리 카고(스테이지)",
+          "tags": [
+            "ent",
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "깊고 따뜻한 호박빛 갈색 눈에 또렷한 쌍꺼풀과 긴 속눈썹이에요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "입체적인 콧대와 시원하게 올라가는 입꼬리가 매력적이에요."
+        },
+        {
+          "label": "피부",
+          "text": "햇살 받은 건강한 웜톤에 콧등과 볼에 옅은 주근깨가 있어요."
+        },
+        {
+          "label": "머리",
+          "text": "따뜻한 허니 브라운의 풍성한 바람 머리 웨이브예요."
+        }
+      ],
+      "bodyNote": "167cm 7등신 이상의 시원한 비율로 데님과 스포티 캐주얼, 리조트 룩이 모두 자연스럽게 어울려요.",
+      "direction": {
+        "fit": [
+          "바닷가 햇빛 아래 탄산음료 들고 웃기",
+          "해외 여행과 글로벌 캠페인 화보",
+          "데님 셔츠를 걸친 하이틴 숏폼"
+        ],
+        "avoid": [
+          "과하게 창백한 보정이나 어둡고 무거운 연출은 햇살 같은 매력과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "OPALIN",
+      "position": "메인보컬 · 글로벌",
+      "memberColor": {
+        "label": "허니 스카이",
+        "hex": "#7DD3FC"
+      },
+      "industries": [
+        "food",
+        "beauty",
+        "fashion",
+        "travel",
+        "ent"
+      ],
+      "fitsBy": {
+        "food": [
+          "음료·디저트"
+        ],
+        "beauty": [
+          "스킨케어"
+        ],
+        "fashion": [
+          "캐주얼 패션"
+        ],
+        "travel": [
+          "여행·항공"
+        ],
+        "ent": [
+          "음악·엔터"
+        ]
+      },
+      "moods": [
+        "fresh",
+        "friendly"
+      ],
+      "moodBy": {
+        "fresh": [
+          "상큼한",
+          "발랄한"
+        ],
+        "friendly": [
+          "친근한"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/F10/hero.webp",
+        "line": "햇살 같은 글로벌 혼혈 하이틴"
+      },
+      "nameEn": "MIA",
+      "positionClean": "메인보컬, 글로벌",
+      "fitsClean": [
+        "음료, 디저트",
+        "여행, 항공",
+        "스킨케어",
+        "캐주얼 패션",
+        "음악, 엔터"
+      ],
+      "rolesClean": [
+        "걸그룹 메인보컬",
+        "글로벌 여행자",
+        "캠퍼스 하이틴",
+        "음료 모델"
+      ]
+    },
+    {
+      "code": "F11",
+      "name": "소이",
+      "gender": "여",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "발랄한",
+        "개성 있는",
+        "상큼한"
+      ],
+      "fits": [
+        "앱·게임",
+        "음료·디저트",
+        "댄스·운동",
+        "캐주얼 패션",
+        "음악·엔터"
+      ],
+      "tagline": "브레이드 포인트의 힙한 막내 댄서",
+      "roles": [
+        "걸그룹 막내",
+        "메인댄서",
+        "게이머",
+        "Z세대 크리에이터"
+      ],
+      "height": 161,
+      "weightKg": null,
+      "build": "작고 날렵한 댄서 체형",
+      "sizes": {
+        "top": "44~55 (XS~S)",
+        "bottom": "24",
+        "shoe": "230"
+      },
+      "skin": "맑고 생기 있는 피부",
+      "eyes": "작은 얼굴에 반전 있는 날렵한 고양이 눈매",
+      "hairBase": "칠흑 긴 생머리 + 양옆 얇은 브레이드와 실버 커프",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 트윈 브레이드 롱"
+        },
+        {
+          "label": "하이 트윈 번(뿌까머리)"
+        },
+        {
+          "label": "귀 뒤로 넘긴 흑발 생머리"
+        }
+      ],
+      "looks": [
+        {
+          "label": "네이비 집업 · 연청 와이드(일상)"
+        },
+        {
+          "label": "실버 화이트 윈드브레이커 · 카고(스테이지)"
+        }
+      ],
+      "hero": {
+        "s": "img/F11/hero-s.webp",
+        "l": "img/F11/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/F11/hover-s.webp",
+        "l": "img/F11/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/F11/hero-s.webp",
+          "l": "img/F11/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/F11/angle-front-s.webp",
+          "l": "img/F11/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/F11/angle-left-s.webp",
+          "l": "img/F11/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/F11/angle-right-s.webp",
+          "l": "img/F11/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/F11/angle-back-s.webp",
+          "l": "img/F11/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/F11/exp-smile-s.webp",
+          "l": "img/F11/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/F11/exp-angry-s.webp",
+          "l": "img/F11/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/F11/exp-surprised-s.webp",
+          "l": "img/F11/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/F11/hair-2-s.webp",
+          "l": "img/F11/hair-2.webp",
+          "label": "헤어 2 / 하이 트윈 번(뿌까머리)",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/F11/hair-3-s.webp",
+          "l": "img/F11/hair-3.webp",
+          "label": "헤어 3 / 귀 뒤로 넘긴 흑발 생머리",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/F11/fullbody-s.webp",
+          "l": "img/F11/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/F11/look-1-s.webp",
+          "l": "img/F11/look-1.webp",
+          "label": "네이비 집업 / 연청 와이드(일상)",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/F11/look-2-s.webp",
+          "l": "img/F11/look-2.webp",
+          "label": "실버 화이트 윈드브레이커 / 카고(스테이지)",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/F11/skin-s.webp",
+          "l": "img/F11/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/F11/hands-s.webp",
+          "l": "img/F11/hands.webp",
+          "label": "무선 이어폰 케이스를 든 두 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/F11/context-s.webp",
+          "l": "img/F11/context.webp",
+          "label": "연습실 / 댄스 후 휴식",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/F11/hero-s.webp",
+          "l": "img/F11/hero.webp",
+          "label": "헤어 1 / 기본 / 트윈 브레이드 롱",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/F11/stand.webp",
+        "ratio": 0.36
+      },
+      "body": {
+        "heads": 6.85,
+        "shoulderFace": 2.3,
+        "leg": 0.518,
+        "torso": 0.269
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#201B1E",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#CA8F8B",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#BF475A",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/F11/context-s.webp",
+          "l": "img/F11/context.webp",
+          "label": "연습실 · 댄스 후 휴식",
+          "tags": [
+            "sports",
+            "ent"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/F11/hands-s.webp",
+          "l": "img/F11/hands.webp",
+          "label": "무선 이어폰 케이스를 든 두 손",
+          "tags": [
+            "tech"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/F11/look-1-s.webp",
+          "l": "img/F11/look-1.webp",
+          "label": "네이비 집업 · 연청 와이드(일상)",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/F11/look-2-s.webp",
+          "l": "img/F11/look-2.webp",
+          "label": "실버 화이트 윈드브레이커 · 카고(스테이지)",
+          "tags": [
+            "ent",
+            "sports"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "작은 얼굴 안에 또렷하고 날렵하게 올라간 고양이 눈매예요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "작고 뾰족한 턱선에 생기 있는 코랄 핑크 볼과 입술이에요."
+        },
+        {
+          "label": "피부",
+          "text": "맑고 매끈한 생기 피부예요."
+        },
+        {
+          "label": "머리",
+          "text": "윤기 나는 칠흑 긴 생머리 양옆에 얇은 브레이드 두 가닥과 작은 실버 커프를 달아요."
+        }
+      ],
+      "bodyNote": "161cm 아담하지만 다리 비율이 길고 탄탄한 댄서 체형이에요. 크롭 스포티 재킷과 와이드 팬츠 핏이 힙하게 떨어져요.",
+      "direction": {
+        "fit": [
+          "이어폰이나 테크 기기를 든 힙한 클로즈업",
+          "연습실과 스트리트 배경의 숏폼 챌린지",
+          "당찬 표정과 환한 반전 미소 전환"
+        ],
+        "avoid": [
+          "섹시하거나 성숙한 정장 연출, 교복 차림은 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "OPALIN",
+      "position": "막내 · 메인댄서",
+      "memberColor": {
+        "label": "아이스 스카이",
+        "hex": "#BAE6FD"
+      },
+      "industries": [
+        "food",
+        "fashion",
+        "tech",
+        "ent",
+        "sports"
+      ],
+      "fitsBy": {
+        "food": [
+          "음료·디저트"
+        ],
+        "fashion": [
+          "캐주얼 패션"
+        ],
+        "tech": [
+          "앱·게임"
+        ],
+        "ent": [
+          "음악·엔터"
+        ],
+        "sports": [
+          "댄스·운동"
+        ]
+      },
+      "moods": [
+        "fresh",
+        "unique"
+      ],
+      "moodBy": {
+        "fresh": [
+          "발랄한",
+          "상큼한"
+        ],
+        "unique": [
+          "개성 있는"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/F11/hero.webp",
+        "line": "톡톡 튀는 브레이드 스포티 막내"
+      },
+      "nameEn": "SOI",
+      "positionClean": "막내, 메인댄서",
+      "fitsClean": [
+        "앱, 게임",
+        "음료, 디저트",
+        "댄스, 운동",
+        "캐주얼 패션",
+        "음악, 엔터"
+      ],
+      "rolesClean": [
+        "걸그룹 막내",
+        "메인댄서",
+        "게이머",
+        "Z세대 크리에이터"
+      ]
+    },
+    {
+      "code": "M07",
+      "name": "노아",
+      "gender": "남",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "상큼한",
+        "친근한",
+        "따뜻한"
+      ],
+      "fits": [
+        "커피·음료",
+        "음료·디저트",
+        "여행·항공",
+        "캐주얼 패션",
+        "남성 그루밍"
+      ],
+      "tagline": "햇살 같은 혼혈 리더",
+      "roles": [
+        "보이그룹 리더",
+        "대학생",
+        "여행자",
+        "카페 손님"
+      ],
+      "height": 183,
+      "weightKg": null,
+      "build": "슬림하고 탄탄한 비율",
+      "sizes": {
+        "top": "100~105 (M~L)",
+        "bottom": "30",
+        "shoe": "275"
+      },
+      "skin": "은은한 주근깨가 비치는 건강한 피부",
+      "eyes": "깊고 시원한 쌍꺼풀의 큰 눈, 밝은 눈웃음",
+      "hairBase": "애쉬 브라운 웨이브",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 애쉬 브라운 웨이브"
+        },
+        {
+          "label": "이마 드러낸 가른 머리"
+        },
+        {
+          "label": "부드러운 컬리 펌"
+        }
+      ],
+      "looks": [
+        {
+          "label": "크림 후드 · 카키 유틸리티 재킷 · 연청 데님"
+        },
+        {
+          "label": "스웰 블루 트랙 재킷 · 화이트 티 · 인디고 데님"
+        }
+      ],
+      "hero": {
+        "s": "img/M07/hero-s.webp",
+        "l": "img/M07/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/M07/hover-s.webp",
+        "l": "img/M07/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/M07/hero-s.webp",
+          "l": "img/M07/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/M07/angle-front-s.webp",
+          "l": "img/M07/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/M07/angle-left-s.webp",
+          "l": "img/M07/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/M07/angle-right-s.webp",
+          "l": "img/M07/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/M07/angle-back-s.webp",
+          "l": "img/M07/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/M07/exp-smile-s.webp",
+          "l": "img/M07/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/M07/exp-angry-s.webp",
+          "l": "img/M07/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/M07/exp-surprised-s.webp",
+          "l": "img/M07/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/M07/hair-2-s.webp",
+          "l": "img/M07/hair-2.webp",
+          "label": "헤어 2 / 이마 드러낸 가른 머리",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/M07/hair-3-s.webp",
+          "l": "img/M07/hair-3.webp",
+          "label": "헤어 3 / 부드러운 컬리 펌",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/M07/fullbody-s.webp",
+          "l": "img/M07/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/M07/look-1-s.webp",
+          "l": "img/M07/look-1.webp",
+          "label": "크림 후드 / 카키 유틸리티 재킷 / 연청 데님",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/M07/look-2-s.webp",
+          "l": "img/M07/look-2.webp",
+          "label": "스웰 블루 트랙 재킷 / 화이트 티 / 인디고 데님",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/M07/skin-s.webp",
+          "l": "img/M07/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/M07/hands-s.webp",
+          "l": "img/M07/hands.webp",
+          "label": "탄산수 유리잔을 든 두 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/M07/context-s.webp",
+          "l": "img/M07/context.webp",
+          "label": "루프탑 카페 / 아이스 라떼",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/M07/hero-s.webp",
+          "l": "img/M07/hero.webp",
+          "label": "헤어 1 / 기본 / 애쉬 브라운 웨이브",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/M07/stand.webp",
+        "ratio": 0.3599
+      },
+      "body": {
+        "heads": 7.05,
+        "shoulderFace": 2.37,
+        "leg": 0.487,
+        "torso": 0.291
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#926E59",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#BD8A79",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#8B3F41",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/M07/context-s.webp",
+          "l": "img/M07/context.webp",
+          "label": "루프탑 카페 · 아이스 라떼",
+          "tags": [
+            "food",
+            "travel"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/M07/hands-s.webp",
+          "l": "img/M07/hands.webp",
+          "label": "탄산수 유리잔을 든 두 손",
+          "tags": [
+            "food"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/M07/look-1-s.webp",
+          "l": "img/M07/look-1.webp",
+          "label": "크림 후드 · 카키 유틸리티 재킷 · 연청 데님",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/M07/look-2-s.webp",
+          "l": "img/M07/look-2.webp",
+          "label": "스웰 블루 트랙 재킷 · 화이트 티 · 인디고 데님",
+          "tags": [
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "깊고 시원한 쌍꺼풀의 큰 눈이에요. 웃으면 밝은 눈웃음이 번져요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "갸름한 얼굴에 콧대가 곧고, 웃을 때 입꼬리가 시원하게 올라가요."
+        },
+        {
+          "label": "피부",
+          "text": "은은한 주근깨가 비치는 건강한 피부예요. 수염 없이 매끈해요."
+        },
+        {
+          "label": "머리",
+          "text": "애쉬 브라운 웨이브예요. 결이 가볍게 흐트러진 앞머리가 이마를 살짝 덮어요."
+        }
+      ],
+      "bodyNote": "183cm로 슬림하고 탄탄한 비율이에요. 데님 재킷 · 후드 같은 캐주얼에서 반듯하게 서요. 광고에서도 이 비율을 그대로 지켜요.",
+      "direction": {
+        "fit": [
+          "루프탑 카페에서 아이스 라떼 들고 웃음",
+          "탄산수 유리잔을 두 손으로 들고 건배",
+          "공항 라운지에서 여행 가방 끌기",
+          "캠퍼스 잔디밭에서 친구들과 수다",
+          "거울 앞에서 가볍게 머리 매만지기"
+        ],
+        "avoid": [
+          "섹시한 연출 · 수염 · 10대 연출은 햇살 같은 리더 인상과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "SWELL",
+      "position": "리더 · 리드보컬",
+      "memberColor": {
+        "label": "선라이트 데님",
+        "hex": "#3B82F6"
+      },
+      "industries": [
+        "food",
+        "fragrance",
+        "fashion",
+        "travel"
+      ],
+      "fitsBy": {
+        "food": [
+          "커피·음료",
+          "음료·디저트"
+        ],
+        "fragrance": [
+          "남성 그루밍"
+        ],
+        "fashion": [
+          "캐주얼 패션"
+        ],
+        "travel": [
+          "여행·항공"
+        ]
+      },
+      "moods": [
+        "fresh",
+        "friendly"
+      ],
+      "moodBy": {
+        "fresh": [
+          "상큼한"
+        ],
+        "friendly": [
+          "친근한"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/M07/hero.webp",
+        "line": "햇살 같은 첫인상"
+      },
+      "nameEn": "NOAH",
+      "positionClean": "리더, 리드보컬",
+      "fitsClean": [
+        "커피, 음료",
+        "음료, 디저트",
+        "여행, 항공",
+        "캐주얼 패션",
+        "남성 그루밍"
+      ],
+      "rolesClean": [
+        "보이그룹 리더",
+        "대학생",
+        "여행자",
+        "카페 손님"
+      ]
+    },
+    {
+      "code": "M08",
+      "name": "시우",
+      "gender": "남",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "세련된",
+        "청순한",
+        "차분한"
+      ],
+      "fits": [
+        "뷰티·스킨케어",
+        "향수",
+        "패션",
+        "카페·디저트"
+      ],
+      "tagline": "눈 밑 매력점 장발 센터",
+      "roles": [
+        "보이그룹 비주얼 센터",
+        "화보 모델",
+        "갤러리 관람객",
+        "드라마 배우"
+      ],
+      "height": 181,
+      "weightKg": null,
+      "build": "길쭉하고 균형 잡힌 모델 체형",
+      "sizes": {
+        "top": "100 (M)",
+        "bottom": "29",
+        "shoe": "275"
+      },
+      "skin": "결이 고운 맑은 피부, 왼쪽 눈 밑 작은 매력점",
+      "eyes": "또렷한 쌍꺼풀의 큰 눈, 차분하고 깊은 눈빛",
+      "hairBase": "칠흑 허쉬 장발",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 칠흑 허쉬 장발"
+        },
+        {
+          "label": "반묶음 장발"
+        },
+        {
+          "label": "귀 뒤로 넘긴 슬릭 장발"
+        }
+      ],
+      "looks": [
+        {
+          "label": "아이보리 립 니트 폴로 · 차콜 와이드 팬츠"
+        },
+        {
+          "label": "글레이셔 블루 크롭 블루종 · 크림 셔츠 · 인디고 데님"
+        }
+      ],
+      "hero": {
+        "s": "img/M08/hero-s.webp",
+        "l": "img/M08/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/M08/hover-s.webp",
+        "l": "img/M08/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/M08/hero-s.webp",
+          "l": "img/M08/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/M08/angle-front-s.webp",
+          "l": "img/M08/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/M08/angle-left-s.webp",
+          "l": "img/M08/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/M08/angle-right-s.webp",
+          "l": "img/M08/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/M08/angle-back-s.webp",
+          "l": "img/M08/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/M08/exp-smile-s.webp",
+          "l": "img/M08/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/M08/exp-angry-s.webp",
+          "l": "img/M08/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/M08/exp-surprised-s.webp",
+          "l": "img/M08/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/M08/hair-2-s.webp",
+          "l": "img/M08/hair-2.webp",
+          "label": "헤어 2 / 반묶음 장발",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/M08/hair-3-s.webp",
+          "l": "img/M08/hair-3.webp",
+          "label": "헤어 3 / 귀 뒤로 넘긴 슬릭 장발",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/M08/fullbody-s.webp",
+          "l": "img/M08/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/M08/look-1-s.webp",
+          "l": "img/M08/look-1.webp",
+          "label": "아이보리 립 니트 폴로 / 차콜 와이드 팬츠",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/M08/look-2-s.webp",
+          "l": "img/M08/look-2.webp",
+          "label": "글레이셔 블루 크롭 블루종 / 크림 셔츠 / 인디고 데님",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/M08/skin-s.webp",
+          "l": "img/M08/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/M08/hands-s.webp",
+          "l": "img/M08/hands.webp",
+          "label": "재킷 깃에 얹은 두 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/M08/context-s.webp",
+          "l": "img/M08/context.webp",
+          "label": "햇살 드는 갤러리 / 유리 향수병",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/M08/hero-s.webp",
+          "l": "img/M08/hero.webp",
+          "label": "헤어 1 / 기본 / 칠흑 허쉬 장발",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/M08/stand.webp",
+        "ratio": 0.3604
+      },
+      "body": {
+        "heads": 7.14,
+        "shoulderFace": 2.49,
+        "leg": 0.494,
+        "torso": 0.283
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#221E1E",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#BB8C7C",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#A44F53",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/M08/context-s.webp",
+          "l": "img/M08/context.webp",
+          "label": "햇살 드는 갤러리 · 유리 향수병",
+          "tags": [
+            "beauty",
+            "fragrance"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/M08/hands-s.webp",
+          "l": "img/M08/hands.webp",
+          "label": "재킷 깃에 얹은 두 손",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/M08/look-1-s.webp",
+          "l": "img/M08/look-1.webp",
+          "label": "아이보리 립 니트 폴로 · 차콜 와이드 팬츠",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/M08/look-2-s.webp",
+          "l": "img/M08/look-2.webp",
+          "label": "글레이셔 블루 크롭 블루종 · 크림 셔츠 · 인디고 데님",
+          "tags": [
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "또렷한 쌍꺼풀의 큰 눈에 차분하고 깊은 눈빛이에요."
+        },
+        {
+          "label": "매력점",
+          "text": "왼쪽 눈 밑에 작은 매력점이 있어요. 어느 컷에서도 지우지 않아요."
+        },
+        {
+          "label": "피부",
+          "text": "결이 고운 맑은 피부예요. 수염 없이 매끈해요."
+        },
+        {
+          "label": "머리",
+          "text": "칠흑 허쉬 장발이에요. 층이 진 머리가 목선까지 내려와요."
+        }
+      ],
+      "bodyNote": "181cm로 길쭉하고 균형 잡힌 모델 체형이에요. 니트 · 와이드 팬츠 화보에서 선이 길게 떨어져요. 광고에서도 이 비율을 그대로 지켜요.",
+      "direction": {
+        "fit": [
+          "햇살 드는 갤러리에서 유리 향수병 바라보기",
+          "세안 뒤 거울 앞 스킨케어",
+          "재킷 깃을 매만지는 화보 컷",
+          "카페 창가에서 디저트와 조용한 오후",
+          "드라마 한 장면처럼 돌아보는 눈빛"
+        ],
+        "avoid": [
+          "섹시한 연출 · 수염 · 10대 연출은 차분한 비주얼 센터 인상과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "SWELL",
+      "position": "비주얼 센터 · 메인보컬",
+      "memberColor": {
+        "label": "글레이셔 블루",
+        "hex": "#93C5FD"
+      },
+      "industries": [
+        "food",
+        "beauty",
+        "fragrance",
+        "fashion"
+      ],
+      "fitsBy": {
+        "food": [
+          "카페·디저트"
+        ],
+        "beauty": [
+          "뷰티·스킨케어"
+        ],
+        "fragrance": [
+          "향수"
+        ],
+        "fashion": [
+          "패션"
+        ]
+      },
+      "moods": [
+        "natural",
+        "smart",
+        "chic"
+      ],
+      "moodBy": {
+        "natural": [
+          "청순한"
+        ],
+        "smart": [
+          "차분한"
+        ],
+        "chic": [
+          "세련된"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/M08/hero.webp",
+        "line": "시선을 잡는 장발 비주얼"
+      },
+      "nameEn": "SIWOO",
+      "positionClean": "비주얼 센터, 메인보컬",
+      "fitsClean": [
+        "뷰티, 스킨케어",
+        "향수",
+        "패션",
+        "카페, 디저트"
+      ],
+      "rolesClean": [
+        "보이그룹 비주얼 센터",
+        "화보 모델",
+        "갤러리 관람객",
+        "드라마 배우"
+      ]
+    },
+    {
+      "code": "M09",
+      "name": "재윤",
+      "gender": "남",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "힙한",
+        "개성 있는",
+        "발랄한"
+      ],
+      "fits": [
+        "운동화·스트리트 패션",
+        "음료·스낵",
+        "스포츠",
+        "앱·게임"
+      ],
+      "tagline": "장난기 서린 무쌍 래퍼",
+      "roles": [
+        "보이그룹 메인래퍼",
+        "댄서",
+        "스트리트 모델",
+        "대학생"
+      ],
+      "height": 179,
+      "weightKg": null,
+      "build": "날렵한 댄서 체형",
+      "sizes": {
+        "top": "100 (M)",
+        "bottom": "29",
+        "shoe": "270"
+      },
+      "skin": "매끈하고 건강한 피부",
+      "eyes": "가로로 길고 날렵한 무쌍 눈매, 비대칭 미소",
+      "hairBase": "블루블랙 숏 샤기",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 블루블랙 숏 샤기"
+        },
+        {
+          "label": "이마 반쯤 올린 리프 숏컷"
+        },
+        {
+          "label": "깔끔하게 내린 크롭컷"
+        }
+      ],
+      "looks": [
+        {
+          "label": "차콜 스웨트셔츠 · 연청 카고 데님"
+        },
+        {
+          "label": "네이비 테크 베스트 · 화이트 롱슬리브 · 실버 체인"
+        }
+      ],
+      "hero": {
+        "s": "img/M09/hero-s.webp",
+        "l": "img/M09/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/M09/hover-s.webp",
+        "l": "img/M09/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/M09/hero-s.webp",
+          "l": "img/M09/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/M09/angle-front-s.webp",
+          "l": "img/M09/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/M09/angle-left-s.webp",
+          "l": "img/M09/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/M09/angle-right-s.webp",
+          "l": "img/M09/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/M09/angle-back-s.webp",
+          "l": "img/M09/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/M09/exp-smile-s.webp",
+          "l": "img/M09/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/M09/exp-angry-s.webp",
+          "l": "img/M09/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/M09/exp-surprised-s.webp",
+          "l": "img/M09/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/M09/hair-2-s.webp",
+          "l": "img/M09/hair-2.webp",
+          "label": "헤어 2 / 이마 반쯤 올린 리프 숏컷",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/M09/hair-3-s.webp",
+          "l": "img/M09/hair-3.webp",
+          "label": "헤어 3 / 깔끔하게 내린 크롭컷",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/M09/fullbody-s.webp",
+          "l": "img/M09/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/M09/look-1-s.webp",
+          "l": "img/M09/look-1.webp",
+          "label": "차콜 스웨트셔츠 / 연청 카고 데님",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/M09/look-2-s.webp",
+          "l": "img/M09/look-2.webp",
+          "label": "네이비 테크 베스트 / 화이트 롱슬리브 / 실버 체인",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/M09/skin-s.webp",
+          "l": "img/M09/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/M09/hands-s.webp",
+          "l": "img/M09/hands.webp",
+          "label": "실버 탄산 캔을 쥔 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/M09/context-s.webp",
+          "l": "img/M09/context.webp",
+          "label": "서울 스케이트 광장 / 탄산 캔",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/M09/hero-s.webp",
+          "l": "img/M09/hero.webp",
+          "label": "헤어 1 / 기본 / 블루블랙 숏 샤기",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/M09/stand.webp",
+        "ratio": 0.3599
+      },
+      "body": {
+        "heads": 7.25,
+        "shoulderFace": 2.52,
+        "leg": 0.495,
+        "torso": 0.297
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#24232A",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#C29280",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#A55159",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/M09/context-s.webp",
+          "l": "img/M09/context.webp",
+          "label": "서울 스케이트 광장 · 탄산 캔",
+          "tags": [
+            "food",
+            "sports"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/M09/hands-s.webp",
+          "l": "img/M09/hands.webp",
+          "label": "실버 탄산 캔을 쥔 손",
+          "tags": [
+            "food"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/M09/look-1-s.webp",
+          "l": "img/M09/look-1.webp",
+          "label": "차콜 스웨트셔츠 · 연청 카고 데님",
+          "tags": [
+            "fashion",
+            "sports"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/M09/look-2-s.webp",
+          "l": "img/M09/look-2.webp",
+          "label": "네이비 테크 베스트 · 화이트 롱슬리브 · 실버 체인",
+          "tags": [
+            "fashion",
+            "sports"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "가로로 길고 날렵한 무쌍 눈매예요."
+        },
+        {
+          "label": "입매",
+          "text": "한쪽 입꼬리가 먼저 올라가는 비대칭 미소가 장난기를 만들어요."
+        },
+        {
+          "label": "피부",
+          "text": "매끈하고 건강한 피부예요. 수염 없이 깔끔해요."
+        },
+        {
+          "label": "머리",
+          "text": "블루블랙 숏 샤기예요. 결이 뾰족하게 살아 있는 앞머리가 눈썹 위로 내려와요."
+        }
+      ],
+      "bodyNote": "179cm로 날렵한 댄서 체형이에요. 스웨트셔츠 · 카고 데님 같은 스트리트 룩에서 움직임이 가벼워요. 광고에서도 이 비율을 그대로 지켜요.",
+      "direction": {
+        "fit": [
+          "서울 스케이트 광장에서 탄산 캔 들기",
+          "운동화 끈 묶고 일어서는 스트리트 컷",
+          "연습실 거울 앞 댄스 한 동작",
+          "편의점 앞에서 스낵 나눠 먹기",
+          "휴대폰 게임에 몰입한 장난스러운 표정"
+        ],
+        "avoid": [
+          "섹시한 연출 · 수염 · 10대 연출은 장난기 있는 래퍼 인상과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "SWELL",
+      "position": "메인래퍼 · 퍼포머",
+      "memberColor": {
+        "label": "일렉트릭 코발트",
+        "hex": "#1D4ED8"
+      },
+      "industries": [
+        "food",
+        "fashion",
+        "tech",
+        "sports"
+      ],
+      "fitsBy": {
+        "food": [
+          "음료·스낵"
+        ],
+        "fashion": [
+          "운동화·스트리트 패션"
+        ],
+        "tech": [
+          "앱·게임"
+        ],
+        "sports": [
+          "운동화·스트리트 패션"
+        ]
+      },
+      "moods": [
+        "fresh",
+        "unique"
+      ],
+      "moodBy": {
+        "fresh": [
+          "발랄한"
+        ],
+        "unique": [
+          "힙한",
+          "개성 있는"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/M09/hero.webp",
+        "line": "날카로운 무쌍과 힙한 끼"
+      },
+      "nameEn": "JAEYOON",
+      "positionClean": "메인래퍼, 퍼포머",
+      "fitsClean": [
+        "운동화, 스트리트 패션",
+        "음료, 스낵",
+        "스포츠",
+        "앱, 게임"
+      ],
+      "rolesClean": [
+        "보이그룹 메인래퍼",
+        "댄서",
+        "스트리트 모델",
+        "대학생"
+      ]
+    },
+    {
+      "code": "M10",
+      "name": "유찬",
+      "gender": "남",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "지적인",
+        "개성 있는",
+        "친근한"
+      ],
+      "fits": [
+        "앱·게임",
+        "음료·디저트",
+        "캐주얼 패션",
+        "음악·엔터",
+        "가전·테크"
+      ],
+      "tagline": "뿔테 안경 천재 작곡가",
+      "roles": [
+        "보이그룹 프로듀서 막내",
+        "작곡가",
+        "대학생",
+        "게이머"
+      ],
+      "height": 177,
+      "weightKg": null,
+      "build": "가볍고 슬림한 체형",
+      "sizes": {
+        "top": "95~100 (M)",
+        "bottom": "28",
+        "shoe": "265"
+      },
+      "skin": "맑고 부드러운 피부",
+      "eyes": "투명 뿔테 안경 너머 호기심 어린 또렷한 눈매",
+      "hairBase": "애쉬 브라운 텍스처 컷",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 애쉬 브라운 텍스처 컷"
+        },
+        {
+          "label": "이마 드러낸 쉼표 머리"
+        },
+        {
+          "label": "라운드 안경 컬리 펌"
+        }
+      ],
+      "looks": [
+        {
+          "label": "버터 크림 가디건 · 코발트 티 · 생지 데님"
+        },
+        {
+          "label": "스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰"
+        }
+      ],
+      "hero": {
+        "s": "img/M10/hero-s.webp",
+        "l": "img/M10/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/M10/hover-s.webp",
+        "l": "img/M10/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/M10/hero-s.webp",
+          "l": "img/M10/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/M10/angle-front-s.webp",
+          "l": "img/M10/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/M10/angle-left-s.webp",
+          "l": "img/M10/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/M10/angle-right-s.webp",
+          "l": "img/M10/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/M10/angle-back-s.webp",
+          "l": "img/M10/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/M10/exp-smile-s.webp",
+          "l": "img/M10/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/M10/exp-angry-s.webp",
+          "l": "img/M10/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/M10/exp-surprised-s.webp",
+          "l": "img/M10/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/M10/hair-2-s.webp",
+          "l": "img/M10/hair-2.webp",
+          "label": "헤어 2 / 이마 드러낸 쉼표 머리",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/M10/hair-3-s.webp",
+          "l": "img/M10/hair-3.webp",
+          "label": "헤어 3 / 라운드 안경 컬리 펌",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/M10/fullbody-s.webp",
+          "l": "img/M10/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/M10/look-1-s.webp",
+          "l": "img/M10/look-1.webp",
+          "label": "버터 크림 가디건 / 코발트 티 / 생지 데님",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/M10/look-2-s.webp",
+          "l": "img/M10/look-2.webp",
+          "label": "스트라이프 셔츠 / 블랙 스트리트 베스트 / 헤드폰",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/M10/skin-s.webp",
+          "l": "img/M10/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/M10/hands-s.webp",
+          "l": "img/M10/hands.webp",
+          "label": "실버 헤드폰을 매만지는 두 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/M10/context-s.webp",
+          "l": "img/M10/context.webp",
+          "label": "햇살 드는 음악 작업실 / 건반과 헤드폰",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/M10/hero-s.webp",
+          "l": "img/M10/hero.webp",
+          "label": "헤어 1 / 기본 / 애쉬 브라운 텍스처 컷",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/M10/stand.webp",
+        "ratio": 0.3604
+      },
+      "body": {
+        "heads": 7.03,
+        "shoulderFace": 2.44,
+        "leg": 0.49,
+        "torso": 0.29
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#483834",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#B88670",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#A04B50",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/M10/context-s.webp",
+          "l": "img/M10/context.webp",
+          "label": "햇살 드는 음악 작업실 · 건반과 헤드폰",
+          "tags": [
+            "tech",
+            "ent"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/M10/hands-s.webp",
+          "l": "img/M10/hands.webp",
+          "label": "실버 헤드폰을 매만지는 두 손",
+          "tags": [
+            "tech"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/M10/look-1-s.webp",
+          "l": "img/M10/look-1.webp",
+          "label": "버터 크림 가디건 · 코발트 티 · 생지 데님",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/M10/look-2-s.webp",
+          "l": "img/M10/look-2.webp",
+          "label": "스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰",
+          "tags": [
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "투명 뿔테 안경 너머로 호기심 어린 또렷한 눈매가 보여요."
+        },
+        {
+          "label": "안경",
+          "text": "회색빛 투명 뿔테 안경이 이 얼굴의 일부예요. 안경 없는 컷은 따로 정할 때만 써요."
+        },
+        {
+          "label": "피부",
+          "text": "맑고 부드러운 피부예요. 수염 없이 매끈해요."
+        },
+        {
+          "label": "머리",
+          "text": "애쉬 브라운 텍스처 컷이에요. 가볍게 뜬 앞머리가 안경테 위로 내려와요."
+        }
+      ],
+      "bodyNote": "177cm로 가볍고 슬림한 체형이에요. 가디건 · 셔츠 레이어드에서 단정하게 서요. 광고에서도 이 비율을 그대로 지켜요.",
+      "direction": {
+        "fit": [
+          "햇살 드는 음악 작업실에서 건반 누르기",
+          "실버 헤드폰을 매만지며 음악 듣기",
+          "노트북으로 곡 작업하다 웃음",
+          "게임 패드 쥐고 밤샘 게임",
+          "카페에서 음료 들고 악보 보기"
+        ],
+        "avoid": [
+          "섹시한 연출 · 수염 · 10대 연출은 긱시크 막내 인상과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "SWELL",
+      "position": "막내 · 프로듀서",
+      "memberColor": {
+        "label": "스모키 네이비",
+        "hex": "#334155"
+      },
+      "industries": [
+        "food",
+        "fashion",
+        "tech",
+        "ent",
+        "living"
+      ],
+      "fitsBy": {
+        "food": [
+          "음료·디저트"
+        ],
+        "fashion": [
+          "캐주얼 패션"
+        ],
+        "tech": [
+          "앱·게임",
+          "가전·테크"
+        ],
+        "ent": [
+          "음악·엔터"
+        ],
+        "living": [
+          "가전·테크"
+        ]
+      },
+      "moods": [
+        "friendly",
+        "smart",
+        "unique"
+      ],
+      "moodBy": {
+        "friendly": [
+          "친근한"
+        ],
+        "smart": [
+          "지적인"
+        ],
+        "unique": [
+          "개성 있는"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/M10/hero.webp",
+        "line": "작업실 감성의 긱시크 막내"
+      },
+      "nameEn": "YUCHAN",
+      "positionClean": "막내, 프로듀서",
+      "fitsClean": [
+        "앱, 게임",
+        "음료, 디저트",
+        "캐주얼 패션",
+        "음악, 엔터",
+        "가전, 테크"
+      ],
+      "rolesClean": [
+        "보이그룹 프로듀서 막내",
+        "작곡가",
+        "대학생",
+        "게이머"
+      ]
+    },
+    {
+      "code": "F12",
+      "name": "카린",
+      "gender": "여",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "세련된",
+        "강렬한",
+        "개성 있는"
+      ],
+      "fits": [
+        "패션·주얼리",
+        "향수",
+        "색조·뷰티",
+        "테크·앱",
+        "음악·엔터"
+      ],
+      "tagline": "아이스 백금발의 압도적 냉미녀 리더",
+      "roles": [
+        "걸그룹 리더",
+        "하이패션 모델",
+        "향수 앰버서더",
+        "갤러리 뮤즈"
+      ],
+      "height": 172,
+      "weightKg": null,
+      "build": "길고 직선적인 하이패션 모델 비율",
+      "sizes": {
+        "top": "55 (S)",
+        "bottom": "25",
+        "shoe": "245"
+      },
+      "skin": "차갑고 깔끔한 쿨 아이보리 피부",
+      "eyes": "길고 날카롭게 올라간 완전 무쌍 · 차콜 스모키 라인",
+      "hairBase": "5:5 가르마 아이스 플래티넘 백금발 긴 직모",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 5:5 백금발 슬릭 롱"
+        },
+        {
+          "label": "슬릭 하이 포니테일"
+        },
+        {
+          "label": "로우 시뇽 번"
+        }
+      ],
+      "looks": [
+        {
+          "label": "오버사이즈 차콜 블레이저(하이패션)"
+        },
+        {
+          "label": "스터드 레더 바이커 · 생지 데님(스테이지)"
+        }
+      ],
+      "hero": {
+        "s": "img/F12/hero-s.webp",
+        "l": "img/F12/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/F12/hover-s.webp",
+        "l": "img/F12/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/F12/hero-s.webp",
+          "l": "img/F12/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/F12/angle-front-s.webp",
+          "l": "img/F12/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/F12/angle-left-s.webp",
+          "l": "img/F12/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/F12/angle-right-s.webp",
+          "l": "img/F12/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/F12/angle-back-s.webp",
+          "l": "img/F12/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/F12/exp-smile-s.webp",
+          "l": "img/F12/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/F12/exp-angry-s.webp",
+          "l": "img/F12/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/F12/exp-surprised-s.webp",
+          "l": "img/F12/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/F12/hair-2-s.webp",
+          "l": "img/F12/hair-2.webp",
+          "label": "헤어 2 / 슬릭 하이 포니테일",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/F12/hair-3-s.webp",
+          "l": "img/F12/hair-3.webp",
+          "label": "헤어 3 / 로우 시뇽 번",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/F12/fullbody-s.webp",
+          "l": "img/F12/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/F12/look-1-s.webp",
+          "l": "img/F12/look-1.webp",
+          "label": "오버사이즈 차콜 블레이저(하이패션)",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/F12/look-2-s.webp",
+          "l": "img/F12/look-2.webp",
+          "label": "스터드 레더 바이커 / 생지 데님(스테이지)",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/F12/skin-s.webp",
+          "l": "img/F12/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/F12/hands-s.webp",
+          "l": "img/F12/hands.webp",
+          "label": "실버 향수병을 든 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/F12/context-s.webp",
+          "l": "img/F12/context.webp",
+          "label": "콘크리트 갤러리 / 하이패션",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/F12/hero-s.webp",
+          "l": "img/F12/hero.webp",
+          "label": "헤어 1 / 기본 / 5:5 백금발 슬릭 롱",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/F12/stand.webp",
+        "ratio": 0.3597
+      },
+      "body": {
+        "heads": 7.36,
+        "shoulderFace": 2.51,
+        "leg": 0.521,
+        "torso": 0.282
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#B9ADA0",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#926D63",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#784142",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/F12/context-s.webp",
+          "l": "img/F12/context.webp",
+          "label": "콘크리트 갤러리 · 하이패션",
+          "tags": [
+            "fashion",
+            "ent"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/F12/hands-s.webp",
+          "l": "img/F12/hands.webp",
+          "label": "실버 향수병을 든 손",
+          "tags": [
+            "fragrance",
+            "beauty"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/F12/look-1-s.webp",
+          "l": "img/F12/look-1.webp",
+          "label": "오버사이즈 차콜 블레이저(하이패션)",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/F12/look-2-s.webp",
+          "l": "img/F12/look-2.webp",
+          "label": "스터드 레더 바이커 · 생지 데님(스테이지)",
+          "tags": [
+            "ent",
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "쌍꺼풀 선 없이 길고 날카롭게 올라간 완전 무쌍 눈매에 차콜 라인으로 깊이를 줘요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "조각 같은 광대와 뾰족한 턱선의 차가운 하이패션 골격이에요."
+        },
+        {
+          "label": "피부",
+          "text": "차가운 쿨 아이보리 톤의 매끈한 반무광 피부예요."
+        },
+        {
+          "label": "머리",
+          "text": "앞머리 없이 5:5로 깔끔하게 가른 아이스 플래티넘 백금발 긴 생머리예요."
+        }
+      ],
+      "bodyNote": "172cm 7.3등신의 런웨이 모델 비율로, 롱 레더 트렌치와 오버사이즈 수트가 압도적으로 잘 어울려요.",
+      "direction": {
+        "fit": [
+          "명품 향수와 메탈 주얼리 화보 클로즈업",
+          "콘크리트 건축물 앞 서늘한 런웨이 워킹",
+          "무표정에서 살짝 풀리는 반전 미소"
+        ],
+        "avoid": [
+          "유치하거나 과장된 애교 연출, 교복 차림은 냉미녀 아우라와 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "RIVET",
+      "position": "리더 · 비주얼 · 퍼포머",
+      "memberColor": {
+        "label": "아이스 플래티넘",
+        "hex": "#CBD5E1"
+      },
+      "industries": [
+        "beauty",
+        "fragrance",
+        "fashion",
+        "tech",
+        "ent"
+      ],
+      "fitsBy": {
+        "beauty": [
+          "색조·뷰티"
+        ],
+        "fragrance": [
+          "향수"
+        ],
+        "fashion": [
+          "패션·주얼리"
+        ],
+        "tech": [
+          "테크·앱"
+        ],
+        "ent": [
+          "음악·엔터"
+        ]
+      },
+      "moods": [
+        "chic",
+        "bold",
+        "unique"
+      ],
+      "moodBy": {
+        "chic": [
+          "세련된"
+        ],
+        "bold": [
+          "강렬한"
+        ],
+        "unique": [
+          "개성 있는"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/F12/hero.webp",
+        "line": "백금발 무쌍의 압도적 냉미녀"
+      },
+      "nameEn": "KARIN",
+      "positionClean": "리더, 비주얼, 퍼포머",
+      "fitsClean": [
+        "패션, 주얼리",
+        "향수",
+        "색조, 뷰티",
+        "테크, 앱",
+        "음악, 엔터"
+      ],
+      "rolesClean": [
+        "걸그룹 리더",
+        "하이패션 모델",
+        "향수 앰버서더",
+        "갤러리 뮤즈"
+      ]
+    },
+    {
+      "code": "F13",
+      "name": "레아",
+      "gender": "여",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "강렬한",
+        "세련된",
+        "개성 있는"
+      ],
+      "fits": [
+        "패션·잡화",
+        "색조·향수",
+        "음악·엔터",
+        "자동차·라이프스타일"
+      ],
+      "tagline": "짙은 눈썹과 와일드 웨이브의 록 디바",
+      "roles": [
+        "걸그룹 메인보컬",
+        "록 디바",
+        "뷰티 화보 모델",
+        "밴드 프론트우먼"
+      ],
+      "height": 169,
+      "weightKg": null,
+      "build": "길고 탄탄한 조각 비율",
+      "sizes": {
+        "top": "55 (S)",
+        "bottom": "25",
+        "shoe": "245"
+      },
+      "skin": "따뜻한 올리브 아이보리 피부",
+      "eyes": "짙은 아치형 눈썹과 깊고 강렬한 에스프레소 눈매",
+      "hairBase": "풍성하고 거친 칠흑 긴 내추럴 웨이브",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 와일드 흑발 웨이브"
+        },
+        {
+          "label": "하이 하프업 포니테일"
+        },
+        {
+          "label": "사이드 스윕 록 웨이브"
+        }
+      ],
+      "looks": [
+        {
+          "label": "차콜 오버사이즈 니트 · 생지 데님(일상)"
+        },
+        {
+          "label": "워시드 블랙 리벳 데님 트러커(스테이지)"
+        }
+      ],
+      "hero": {
+        "s": "img/F13/hero-s.webp",
+        "l": "img/F13/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/F13/hover-s.webp",
+        "l": "img/F13/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/F13/hero-s.webp",
+          "l": "img/F13/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/F13/angle-front-s.webp",
+          "l": "img/F13/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/F13/angle-left-s.webp",
+          "l": "img/F13/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/F13/angle-right-s.webp",
+          "l": "img/F13/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/F13/angle-back-s.webp",
+          "l": "img/F13/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/F13/exp-smile-s.webp",
+          "l": "img/F13/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/F13/exp-angry-s.webp",
+          "l": "img/F13/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/F13/exp-surprised-s.webp",
+          "l": "img/F13/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/F13/hair-2-s.webp",
+          "l": "img/F13/hair-2.webp",
+          "label": "헤어 2 / 하이 하프업 포니테일",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/F13/hair-3-s.webp",
+          "l": "img/F13/hair-3.webp",
+          "label": "헤어 3 / 사이드 스윕 록 웨이브",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/F13/fullbody-s.webp",
+          "l": "img/F13/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/F13/look-1-s.webp",
+          "l": "img/F13/look-1.webp",
+          "label": "차콜 오버사이즈 니트 / 생지 데님(일상)",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/F13/look-2-s.webp",
+          "l": "img/F13/look-2.webp",
+          "label": "워시드 블랙 리벳 데님 트러커(스테이지)",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/F13/skin-s.webp",
+          "l": "img/F13/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/F13/hands-s.webp",
+          "l": "img/F13/hands.webp",
+          "label": "가죽 재킷 칼라를 잡은 두 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/F13/context-s.webp",
+          "l": "img/F13/context.webp",
+          "label": "서울 옥상 / 어쿠스틱 록 무드",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/F13/hero-s.webp",
+          "l": "img/F13/hero.webp",
+          "label": "헤어 1 / 기본 / 와일드 흑발 웨이브",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/F13/stand.webp",
+        "ratio": 0.3601
+      },
+      "body": {
+        "heads": 7.09,
+        "shoulderFace": 2.41,
+        "leg": 0.519,
+        "torso": 0.269
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#231C1D",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#7F483A",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#9F514A",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/F13/context-s.webp",
+          "l": "img/F13/context.webp",
+          "label": "서울 옥상 · 어쿠스틱 록 무드",
+          "tags": [
+            "ent",
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/F13/hands-s.webp",
+          "l": "img/F13/hands.webp",
+          "label": "가죽 재킷 칼라를 잡은 두 손",
+          "tags": [
+            "fashion",
+            "beauty"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/F13/look-1-s.webp",
+          "l": "img/F13/look-1.webp",
+          "label": "차콜 오버사이즈 니트 · 생지 데님(일상)",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/F13/look-2-s.webp",
+          "l": "img/F13/look-2.webp",
+          "label": "워시드 블랙 리벳 데님 트러커(스테이지)",
+          "tags": [
+            "ent",
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "짙고 풍성한 아치형 눈썹 아래 깊고 강렬한 에스프레소 눈매예요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "입체적인 광대와 조각 같은 콧대, 도톰한 입술이 시선을 잡아요."
+        },
+        {
+          "label": "피부",
+          "text": "햇살 받은 건강한 올리브 아이보리 톤에 자연스러운 모공 결이 살아요."
+        },
+        {
+          "label": "머리",
+          "text": "풍성하고 자연스럽게 헝클어진 칠흑 긴 웨이브예요."
+        }
+      ],
+      "bodyNote": "169cm 7등신 이상의 탄탄한 비율로, 바이커 가죽 재킷과 와이드 생지 데님 룩에서 압도적인 센터 존재감을 내요.",
+      "direction": {
+        "fit": [
+          "35mm 역광 아래 강렬한 록 디바 클로즈업",
+          "가죽과 데님, 실버 주얼리 화보",
+          "도심 옥상에서 노래하거나 기타 옆에 기댄 장면"
+        ],
+        "avoid": [
+          "과도하게 귀여운 연출이나 창백한 뽀샤시 보정은 강렬한 매력을 해쳐 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "RIVET",
+      "position": "메인보컬 · 센터",
+      "memberColor": {
+        "label": "옵시디언 블랙",
+        "hex": "#18181B"
+      },
+      "industries": [
+        "beauty",
+        "fragrance",
+        "fashion",
+        "travel",
+        "auto",
+        "ent"
+      ],
+      "fitsBy": {
+        "beauty": [
+          "색조·향수"
+        ],
+        "fragrance": [
+          "색조·향수"
+        ],
+        "fashion": [
+          "패션·잡화"
+        ],
+        "travel": [
+          "자동차·라이프스타일"
+        ],
+        "auto": [
+          "자동차·라이프스타일"
+        ],
+        "ent": [
+          "음악·엔터"
+        ]
+      },
+      "moods": [
+        "chic",
+        "bold",
+        "unique"
+      ],
+      "moodBy": {
+        "chic": [
+          "세련된"
+        ],
+        "bold": [
+          "강렬한"
+        ],
+        "unique": [
+          "개성 있는"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/F13/hero.webp",
+        "line": "강렬한 혼혈 록 디바 센터"
+      },
+      "nameEn": "REA",
+      "positionClean": "메인보컬, 센터",
+      "fitsClean": [
+        "패션, 잡화",
+        "색조, 향수",
+        "음악, 엔터",
+        "자동차, 라이프스타일"
+      ],
+      "rolesClean": [
+        "걸그룹 메인보컬",
+        "록 디바",
+        "뷰티 화보 모델",
+        "밴드 프론트우먼"
+      ]
+    },
+    {
+      "code": "F14",
+      "name": "루이",
+      "gender": "여",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "힙한",
+        "개성 있는",
+        "강렬한"
+      ],
+      "fits": [
+        "스트리트 패션",
+        "운동화·스포츠",
+        "음료·간식",
+        "테크·앱",
+        "음악·엔터"
+      ],
+      "tagline": "칠흑 울프컷의 걸크러시 무쌍 래퍼",
+      "roles": [
+        "걸그룹 메인래퍼",
+        "스트리트 댄서",
+        "스케이터",
+        "패션 아이콘"
+      ],
+      "height": 166,
+      "weightKg": null,
+      "build": "날렵하고 탄탄한 댄서 체형",
+      "sizes": {
+        "top": "55 (S)",
+        "bottom": "25",
+        "shoe": "240"
+      },
+      "skin": "깔끔한 뉴트럴 톤 피부",
+      "eyes": "길고 날카로운 완전 무쌍 · 곧은 진한 눈썹",
+      "hairBase": "칠흑 숏 울프 픽시컷 + 왼쪽 귀 작은 실버 링 둘",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 칠흑 숏 울프컷"
+        },
+        {
+          "label": "웨트 올백 숏컷"
+        },
+        {
+          "label": "블랙 비니 숏컷"
+        }
+      ],
+      "looks": [
+        {
+          "label": "슬레이트 후드집업 · 생지 데님(일상)"
+        },
+        {
+          "label": "리벳 생지 데님 베스트 · 블랙 카고(스테이지)"
+        }
+      ],
+      "hero": {
+        "s": "img/F14/hero-s.webp",
+        "l": "img/F14/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/F14/hover-s.webp",
+        "l": "img/F14/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/F14/hero-s.webp",
+          "l": "img/F14/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/F14/angle-front-s.webp",
+          "l": "img/F14/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/F14/angle-left-s.webp",
+          "l": "img/F14/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/F14/angle-right-s.webp",
+          "l": "img/F14/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/F14/angle-back-s.webp",
+          "l": "img/F14/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/F14/exp-smile-s.webp",
+          "l": "img/F14/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/F14/exp-angry-s.webp",
+          "l": "img/F14/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/F14/exp-surprised-s.webp",
+          "l": "img/F14/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/F14/hair-2-s.webp",
+          "l": "img/F14/hair-2.webp",
+          "label": "헤어 2 / 웨트 올백 숏컷",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/F14/hair-3-s.webp",
+          "l": "img/F14/hair-3.webp",
+          "label": "헤어 3 / 블랙 비니 숏컷",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/F14/fullbody-s.webp",
+          "l": "img/F14/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/F14/look-1-s.webp",
+          "l": "img/F14/look-1.webp",
+          "label": "슬레이트 후드집업 / 생지 데님(일상)",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/F14/look-2-s.webp",
+          "l": "img/F14/look-2.webp",
+          "label": "리벳 생지 데님 베스트 / 블랙 카고(스테이지)",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/F14/skin-s.webp",
+          "l": "img/F14/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/F14/hands-s.webp",
+          "l": "img/F14/hands.webp",
+          "label": "블랙 콜드브루 캔을 든 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/F14/context-s.webp",
+          "l": "img/F14/context.webp",
+          "label": "서울 스케이트 플라자 / 스트리트",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/F14/hero-s.webp",
+          "l": "img/F14/hero.webp",
+          "label": "헤어 1 / 기본 / 칠흑 숏 울프컷",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/F14/stand.webp",
+        "ratio": 0.3598
+      },
+      "body": {
+        "heads": 7.15,
+        "shoulderFace": 2.34,
+        "leg": 0.502,
+        "torso": 0.281
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#232023",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#BD9189",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#864B50",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/F14/context-s.webp",
+          "l": "img/F14/context.webp",
+          "label": "서울 스케이트 플라자 · 스트리트",
+          "tags": [
+            "sports",
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/F14/hands-s.webp",
+          "l": "img/F14/hands.webp",
+          "label": "블랙 콜드브루 캔을 든 손",
+          "tags": [
+            "food"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/F14/look-1-s.webp",
+          "l": "img/F14/look-1.webp",
+          "label": "슬레이트 후드집업 · 생지 데님(일상)",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/F14/look-2-s.webp",
+          "l": "img/F14/look-2.webp",
+          "label": "리벳 생지 데님 베스트 · 블랙 카고(스테이지)",
+          "tags": [
+            "ent",
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "쌍꺼풀 선이 전혀 없는 길고 날카로운 무쌍 눈에 곧고 진한 눈썹이에요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "갸름하고 깔끔한 턱선에 살짝 올라가는 비대칭 미소가 매력적이에요."
+        },
+        {
+          "label": "피부",
+          "text": "담백한 뉴트럴 톤의 자연스러운 맨살 결이에요."
+        },
+        {
+          "label": "머리",
+          "text": "가볍게 층을 낸 칠흑 숏 울프 픽시컷에 왼쪽 귀 작은 실버 링 둘을 차요."
+        }
+      ],
+      "bodyNote": "166cm 7.1등신의 길고 날렵한 댄서 비율로, 오버사이즈 데님 워크재킷과 카고 팬츠 실루엣이 완벽하게 떨어져요.",
+      "direction": {
+        "fit": [
+          "스케이트 플라자와 도심 콘크리트 스트리트 룩북",
+          "탄산음료나 에너지 드링크 캔을 든 시크한 컷",
+          "강렬한 랩과 힙합 댄스 퍼포먼스"
+        ],
+        "avoid": [
+          "화려한 공주풍 프릴 드레스나 섹시 노출 연출은 걸크러시 정체성과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "RIVET",
+      "position": "메인래퍼 · 메인댄서",
+      "memberColor": {
+        "label": "로우 인디고",
+        "hex": "#1E3A8A"
+      },
+      "industries": [
+        "food",
+        "fashion",
+        "tech",
+        "ent",
+        "sports"
+      ],
+      "fitsBy": {
+        "food": [
+          "음료·간식"
+        ],
+        "fashion": [
+          "스트리트 패션"
+        ],
+        "tech": [
+          "테크·앱"
+        ],
+        "ent": [
+          "음악·엔터"
+        ],
+        "sports": [
+          "운동화·스포츠"
+        ]
+      },
+      "moods": [
+        "bold",
+        "unique"
+      ],
+      "moodBy": {
+        "bold": [
+          "강렬한"
+        ],
+        "unique": [
+          "힙한",
+          "개성 있는"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/F14/hero.webp",
+        "line": "시크한 무쌍 울프컷 걸크러시"
+      },
+      "nameEn": "RUI",
+      "positionClean": "메인래퍼, 메인댄서",
+      "fitsClean": [
+        "스트리트 패션",
+        "운동화, 스포츠",
+        "음료, 간식",
+        "테크, 앱",
+        "음악, 엔터"
+      ],
+      "rolesClean": [
+        "걸그룹 메인래퍼",
+        "스트리트 댄서",
+        "스케이터",
+        "패션 아이콘"
+      ]
+    },
+    {
+      "code": "F15",
+      "name": "보니",
+      "gender": "여",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "발랄한",
+        "개성 있는",
+        "친근한"
+      ],
+      "fits": [
+        "앱·게임",
+        "음료·디저트",
+        "캐주얼 패션",
+        "음악·엔터",
+        "테크·오디오"
+      ],
+      "tagline": "히피 컬리펌과 주근깨의 4차원 막내",
+      "roles": [
+        "걸그룹 막내",
+        "인디 크리에이터",
+        "레코드 숍 단골",
+        "대학생"
+      ],
+      "height": 161,
+      "weightKg": null,
+      "build": "작고 경쾌한 아담 비율",
+      "sizes": {
+        "top": "44~55 (XS~S)",
+        "bottom": "24",
+        "shoe": "230"
+      },
+      "skin": "생기 있는 웜톤, 볼과 콧등의 천연 주근깨",
+      "eyes": "반짝이는 장난기 가득한 눈과 환한 치아 미소",
+      "hairBase": "풍성한 체스트넛 코퍼 히피 컬리펌 + 목의 실버 유선 헤드폰",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 히피 컬리펌"
+        },
+        {
+          "label": "하이 스페이스 번(컬리 뿌까)"
+        },
+        {
+          "label": "집게핀 반묶음 컬리"
+        }
+      ],
+      "looks": [
+        {
+          "label": "오트밀 청키 니트 · 빈티지 데님(일상)"
+        },
+        {
+          "label": "크롭 리벳 데님 · 코발트 스트라이프(스테이지)"
+        }
+      ],
+      "hero": {
+        "s": "img/F15/hero-s.webp",
+        "l": "img/F15/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/F15/hover-s.webp",
+        "l": "img/F15/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/F15/hero-s.webp",
+          "l": "img/F15/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/F15/angle-front-s.webp",
+          "l": "img/F15/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/F15/angle-left-s.webp",
+          "l": "img/F15/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/F15/angle-right-s.webp",
+          "l": "img/F15/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/F15/angle-back-s.webp",
+          "l": "img/F15/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/F15/exp-smile-s.webp",
+          "l": "img/F15/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/F15/exp-angry-s.webp",
+          "l": "img/F15/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/F15/exp-surprised-s.webp",
+          "l": "img/F15/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/F15/hair-2-s.webp",
+          "l": "img/F15/hair-2.webp",
+          "label": "헤어 2 / 하이 스페이스 번(컬리 뿌까)",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/F15/hair-3-s.webp",
+          "l": "img/F15/hair-3.webp",
+          "label": "헤어 3 / 집게핀 반묶음 컬리",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/F15/fullbody-s.webp",
+          "l": "img/F15/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/F15/look-1-s.webp",
+          "l": "img/F15/look-1.webp",
+          "label": "오트밀 청키 니트 / 빈티지 데님(일상)",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/F15/look-2-s.webp",
+          "l": "img/F15/look-2.webp",
+          "label": "크롭 리벳 데님 / 코발트 스트라이프(스테이지)",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/F15/skin-s.webp",
+          "l": "img/F15/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/F15/hands-s.webp",
+          "l": "img/F15/hands.webp",
+          "label": "실버 유선 헤드폰을 잡은 두 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/F15/context-s.webp",
+          "l": "img/F15/context.webp",
+          "label": "인디 레코드 숍 / 바이닐",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/F15/hero-s.webp",
+          "l": "img/F15/hero.webp",
+          "label": "헤어 1 / 기본 / 히피 컬리펌",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/F15/stand.webp",
+        "ratio": 0.3602
+      },
+      "body": {
+        "heads": 7,
+        "shoulderFace": 2.38,
+        "leg": 0.504,
+        "torso": 0.285
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#4E312B",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#BD8078",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#954A53",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/F15/context-s.webp",
+          "l": "img/F15/context.webp",
+          "label": "인디 레코드 숍 · 바이닐",
+          "tags": [
+            "ent",
+            "tech"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/F15/hands-s.webp",
+          "l": "img/F15/hands.webp",
+          "label": "실버 유선 헤드폰을 잡은 두 손",
+          "tags": [
+            "tech",
+            "ent"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/F15/look-1-s.webp",
+          "l": "img/F15/look-1.webp",
+          "label": "오트밀 청키 니트 · 빈티지 데님(일상)",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/F15/look-2-s.webp",
+          "l": "img/F15/look-2.webp",
+          "label": "크롭 리벳 데님 · 코발트 스트라이프(스테이지)",
+          "tags": [
+            "ent",
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "장난기 넘치는 반짝이는 눈매로, 웃으면 눈가가 기분 좋게 접혀요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "작은 하트형 얼굴에 활짝 웃는 치아 미소가 시그니처예요."
+        },
+        {
+          "label": "피부",
+          "text": "생기 있는 웜톤에 볼과 콧등 위로 자연스러운 주근깨가 퍼져 있어요."
+        },
+        {
+          "label": "머리",
+          "text": "어깨 아래로 풍성하게 떨어지는 체스트넛 코퍼 히피 컬리펌이에요."
+        }
+      ],
+      "bodyNote": "161cm 아담하지만 7등신 균형감이 좋아 오버핏 니트와 와이드 빈티지 데님이 경쾌하게 어울려요.",
+      "direction": {
+        "fit": [
+          "레코드 숍이나 작업실에서 헤드폰을 낀 인디 감성 컷",
+          "오디오, 앱, 디저트 광고의 생동감 있는 리액션",
+          "숏폼에서 톡톡 튀는 4차원 막내 캐릭터"
+        ],
+        "avoid": [
+          "딱딱한 정장 오피스나 차갑고 무거운 연출은 4차원 인디 매력과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "RIVET",
+      "position": "막내 · 크리에이터",
+      "memberColor": {
+        "label": "코발트 리벳",
+        "hex": "#2563EB"
+      },
+      "industries": [
+        "food",
+        "fashion",
+        "tech",
+        "ent"
+      ],
+      "fitsBy": {
+        "food": [
+          "음료·디저트"
+        ],
+        "fashion": [
+          "캐주얼 패션"
+        ],
+        "tech": [
+          "앱·게임",
+          "테크·오디오"
+        ],
+        "ent": [
+          "음악·엔터"
+        ]
+      },
+      "moods": [
+        "fresh",
+        "friendly",
+        "unique"
+      ],
+      "moodBy": {
+        "fresh": [
+          "발랄한"
+        ],
+        "friendly": [
+          "친근한"
+        ],
+        "unique": [
+          "개성 있는"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/F15/hero.webp",
+        "line": "주근깨 히피펌 4차원 인디 막내"
+      },
+      "nameEn": "BONNIE",
+      "positionClean": "막내, 크리에이터",
+      "fitsClean": [
+        "앱, 게임",
+        "음료, 디저트",
+        "캐주얼 패션",
+        "음악, 엔터",
+        "테크, 오디오"
+      ],
+      "rolesClean": [
+        "걸그룹 막내",
+        "인디 크리에이터",
+        "레코드 숍 단골",
+        "대학생"
+      ]
+    },
+    {
+      "code": "M11",
+      "name": "태혁",
+      "gender": "남",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "시크한",
+        "듬직한",
+        "고급스러운"
+      ],
+      "fits": [
+        "향수",
+        "시계·주얼리",
+        "프리미엄 자동차",
+        "정장·패션",
+        "남성 스킨케어"
+      ],
+      "tagline": "깊은 눈빛과 반듯한 선을 지닌 올백 하이패션 리더",
+      "roles": [
+        "보이그룹 리더",
+        "하이패션 모델",
+        "럭셔리 앰버서더",
+        "호텔 라운지 손님"
+      ],
+      "height": 185,
+      "weightKg": null,
+      "build": "길고 탄탄한 하이패션 모델 비율",
+      "sizes": {
+        "top": "105 (L)",
+        "bottom": "31",
+        "shoe": "280"
+      },
+      "skin": "결이 고운 맑은 피부",
+      "eyes": "차분하고 깊은 눈빛 · 반듯한 일자 눈썹",
+      "hairBase": "올백 웨이브 블랙",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 올백 웨이브 블랙"
+        },
+        {
+          "label": "슬릭 쉼표 앞머리"
+        },
+        {
+          "label": "내린 텍스처 숏컷"
+        }
+      ],
+      "looks": [
+        {
+          "label": "차콜 더블 수트"
+        },
+        {
+          "label": "미드나잇 롱 코트"
+        }
+      ],
+      "hero": {
+        "s": "img/M11/hero-s.webp",
+        "l": "img/M11/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/M11/hover-s.webp",
+        "l": "img/M11/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/M11/hero-s.webp",
+          "l": "img/M11/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/M11/angle-front-s.webp",
+          "l": "img/M11/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/M11/angle-left-s.webp",
+          "l": "img/M11/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/M11/angle-right-s.webp",
+          "l": "img/M11/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/M11/angle-back-s.webp",
+          "l": "img/M11/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/M11/exp-smile-s.webp",
+          "l": "img/M11/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/M11/exp-angry-s.webp",
+          "l": "img/M11/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/M11/exp-surprised-s.webp",
+          "l": "img/M11/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/M11/hair-2-s.webp",
+          "l": "img/M11/hair-2.webp",
+          "label": "헤어 2 / 슬릭 쉼표 앞머리",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/M11/hair-3-s.webp",
+          "l": "img/M11/hair-3.webp",
+          "label": "헤어 3 / 내린 텍스처 숏컷",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/M11/fullbody-s.webp",
+          "l": "img/M11/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/M11/look-1-s.webp",
+          "l": "img/M11/look-1.webp",
+          "label": "차콜 더블 수트",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/M11/look-2-s.webp",
+          "l": "img/M11/look-2.webp",
+          "label": "미드나잇 롱 코트",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/M11/skin-s.webp",
+          "l": "img/M11/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/M11/hands-s.webp",
+          "l": "img/M11/hands.webp",
+          "label": "블랙 레더 워치를 매만지는 두 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/M11/context-s.webp",
+          "l": "img/M11/context.webp",
+          "label": "서울 호텔 라운지 테라스 / 크리스탈 글라스",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/M11/hero-s.webp",
+          "l": "img/M11/hero.webp",
+          "label": "헤어 1 / 기본 / 올백 웨이브 블랙",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/M11/stand.webp",
+        "ratio": 0.3604
+      },
+      "body": {
+        "heads": 7.1,
+        "shoulderFace": 2.51,
+        "leg": 0.496,
+        "torso": 0.289
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#1B191C",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#CBA69A",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#AA686E",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/M11/context-s.webp",
+          "l": "img/M11/context.webp",
+          "label": "서울 호텔 라운지 테라스 · 크리스탈 글라스",
+          "tags": [
+            "travel",
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/M11/hands-s.webp",
+          "l": "img/M11/hands.webp",
+          "label": "블랙 레더 워치를 매만지는 두 손",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/M11/look-1-s.webp",
+          "l": "img/M11/look-1.webp",
+          "label": "차콜 더블 수트",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/M11/look-2-s.webp",
+          "l": "img/M11/look-2.webp",
+          "label": "미드나잇 롱 코트",
+          "tags": [
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "차분하고 깊은 눈빛에 반듯한 일자 눈썹이 또렷해요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "곧은 콧대와 각이 선명한 턱선이 클래식한 인상을 만들어요."
+        },
+        {
+          "label": "피부",
+          "text": "결이 고운 맑은 피부예요. 수염 없이 매끈해요."
+        },
+        {
+          "label": "머리",
+          "text": "광택감 있는 올백 웨이브 블랙이에요. 관자놀이에 잔머리가 가볍게 흘러요."
+        }
+      ],
+      "bodyNote": "185cm로 길고 탄탄한 하이패션 모델 비율이에요. 더블 수트나 롱 코트에서 선이 곧게 떨어져요. 광고에서도 이 비율을 그대로 지켜요.",
+      "direction": {
+        "fit": [
+          "블루아워 호텔 테라스에서 크리스탈 글라스 들기",
+          "손목의 블랙 레더 워치 매만지기",
+          "더블 브레스트 수트 차림의 화보 컷",
+          "야간 도심 드라이브와 자동차 광고",
+          "거울 앞 깔끔한 스킨케어 루틴"
+        ],
+        "avoid": [
+          "과한 노출, 수염, 10대 연출은 절제된 하이패션 리더 인상과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "NOCTIN",
+      "position": "리더 · 메인보컬",
+      "memberColor": {
+        "label": "딥 옵시디언",
+        "hex": "#0F172A"
+      },
+      "industries": [
+        "beauty",
+        "fragrance",
+        "fashion",
+        "auto"
+      ],
+      "fitsBy": {
+        "beauty": [
+          "남성 스킨케어"
+        ],
+        "fragrance": [
+          "향수"
+        ],
+        "fashion": [
+          "시계·주얼리",
+          "정장·패션"
+        ],
+        "auto": [
+          "프리미엄 자동차"
+        ]
+      },
+      "moods": [
+        "chic"
+      ],
+      "moodBy": {
+        "chic": [
+          "시크한",
+          "고급스러운"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/M11/hero.webp",
+        "line": "깊은 눈빛의 올백 하이패션 리더"
+      },
+      "nameEn": "TAEHYUK",
+      "positionClean": "리더, 메인보컬",
+      "fitsClean": [
+        "향수",
+        "시계, 주얼리",
+        "프리미엄 자동차",
+        "정장, 패션",
+        "남성 스킨케어"
+      ],
+      "rolesClean": [
+        "보이그룹 리더",
+        "하이패션 모델",
+        "럭셔리 앰버서더",
+        "호텔 라운지 손님"
+      ]
+    },
+    {
+      "code": "M12",
+      "name": "카일",
+      "gender": "남",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "고급스러운",
+        "신비로운",
+        "세련된"
+      ],
+      "fits": [
+        "향수",
+        "명품 패션",
+        "뷰티·스킨케어",
+        "주얼리·시계",
+        "호텔·여행"
+      ],
+      "tagline": "따뜻한 헤이즐 눈빛과 조각 같은 윤곽의 혼혈 비주얼 센터",
+      "roles": [
+        "보이그룹 비주얼 센터",
+        "런웨이 모델",
+        "향수 앰버서더",
+        "미술관 관람객"
+      ],
+      "height": 183,
+      "weightKg": null,
+      "build": "가늘고 길게 뻗은 런웨이 모델 체형",
+      "sizes": {
+        "top": "100~105 (M~L)",
+        "bottom": "30",
+        "shoe": "275"
+      },
+      "skin": "맑고 매끈한 피부",
+      "eyes": "따뜻한 앰버 헤이즐 눈동자 · 깊고 입체적인 눈매",
+      "hairBase": "다크 에스프레소 가르마 웨이브",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 다크 에스프레소 가르마 웨이브"
+        },
+        {
+          "label": "브러시드 백 하이패션"
+        },
+        {
+          "label": "내추럴 에어리 웨이브 펌"
+        }
+      ],
+      "looks": [
+        {
+          "label": "아이보리 캐시미어 코트"
+        },
+        {
+          "label": "펄 실버 실크 이브닝 재킷"
+        }
+      ],
+      "hero": {
+        "s": "img/M12/hero-s.webp",
+        "l": "img/M12/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/M12/hover-s.webp",
+        "l": "img/M12/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/M12/hero-s.webp",
+          "l": "img/M12/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/M12/angle-front-s.webp",
+          "l": "img/M12/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/M12/angle-left-s.webp",
+          "l": "img/M12/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/M12/angle-right-s.webp",
+          "l": "img/M12/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/M12/angle-back-s.webp",
+          "l": "img/M12/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/M12/exp-smile-s.webp",
+          "l": "img/M12/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/M12/exp-angry-s.webp",
+          "l": "img/M12/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/M12/exp-surprised-s.webp",
+          "l": "img/M12/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/M12/hair-2-s.webp",
+          "l": "img/M12/hair-2.webp",
+          "label": "헤어 2 / 브러시드 백 하이패션",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/M12/hair-3-s.webp",
+          "l": "img/M12/hair-3.webp",
+          "label": "헤어 3 / 내추럴 에어리 웨이브 펌",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/M12/fullbody-s.webp",
+          "l": "img/M12/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/M12/look-1-s.webp",
+          "l": "img/M12/look-1.webp",
+          "label": "아이보리 캐시미어 코트",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/M12/look-2-s.webp",
+          "l": "img/M12/look-2.webp",
+          "label": "펄 실버 실크 이브닝 재킷",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/M12/skin-s.webp",
+          "l": "img/M12/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/M12/hands-s.webp",
+          "l": "img/M12/hands.webp",
+          "label": "유리 향수병을 든 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/M12/context-s.webp",
+          "l": "img/M12/context.webp",
+          "label": "블루아워 석조 미술관 / 유리 향수병",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/M12/hero-s.webp",
+          "l": "img/M12/hero.webp",
+          "label": "헤어 1 / 기본 / 다크 에스프레소 가르마 웨이브",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/M12/stand.webp",
+        "ratio": 0.36
+      },
+      "body": {
+        "heads": 6.98,
+        "shoulderFace": 2.43,
+        "leg": 0.498,
+        "torso": 0.285
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#2E2625",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#BA8C7F",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#A6565A",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/M12/context-s.webp",
+          "l": "img/M12/context.webp",
+          "label": "블루아워 석조 미술관 · 유리 향수병",
+          "tags": [
+            "fragrance",
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/M12/hands-s.webp",
+          "l": "img/M12/hands.webp",
+          "label": "유리 향수병을 든 손",
+          "tags": [
+            "fragrance",
+            "beauty"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/M12/look-1-s.webp",
+          "l": "img/M12/look-1.webp",
+          "label": "아이보리 캐시미어 코트",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/M12/look-2-s.webp",
+          "l": "img/M12/look-2.webp",
+          "label": "펄 실버 실크 이브닝 재킷",
+          "tags": [
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "따뜻한 앰버 헤이즐 눈동자에 깊고 입체적인 눈매예요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "조각처럼 선명한 콧대와 입체적인 골격이 시선을 끌어요."
+        },
+        {
+          "label": "피부",
+          "text": "맑고 매끈한 피부예요. 수염 없이 깔끔해요."
+        },
+        {
+          "label": "머리",
+          "text": "다크 에스프레소 브라운 가르마 웨이브예요. 부드러운 결이 이마 양옆으로 흘러요."
+        }
+      ],
+      "bodyNote": "183cm로 가늘고 길게 뻗은 런웨이 모델 체형이에요. 캐시미어 코트와 실크 셔츠 화보에서 선이 돋보여요. 광고에서도 이 비율을 그대로 지켜요.",
+      "direction": {
+        "fit": [
+          "블루아워 미술관 회랑에서 유리 향수병 들기",
+          "캐시미어 코트 차림의 하이패션 화보",
+          "조용한 럭셔리 호텔 로비 산책",
+          "클로즈업 주얼리와 스킨케어 컷",
+          "창가 빛을 받는 향수 캠페인"
+        ],
+        "avoid": [
+          "과한 노출, 수염, 10대 연출은 고급스러운 비주얼 센터 인상과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "NOCTIN",
+      "position": "비주얼 센터",
+      "memberColor": {
+        "label": "문라이트 실버",
+        "hex": "#CBD5E1"
+      },
+      "industries": [
+        "beauty",
+        "fragrance",
+        "fashion",
+        "travel"
+      ],
+      "fitsBy": {
+        "beauty": [
+          "뷰티·스킨케어"
+        ],
+        "fragrance": [
+          "향수"
+        ],
+        "fashion": [
+          "명품 패션",
+          "주얼리·시계"
+        ],
+        "travel": [
+          "호텔·여행"
+        ]
+      },
+      "moods": [
+        "chic"
+      ],
+      "moodBy": {
+        "chic": [
+          "고급스러운",
+          "세련된"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/M12/hero.webp",
+        "line": "헤이즐 눈빛의 북유럽 혼혈 비주얼"
+      },
+      "nameEn": "KYLE",
+      "positionClean": "비주얼 센터",
+      "fitsClean": [
+        "향수",
+        "명품 패션",
+        "뷰티, 스킨케어",
+        "주얼리, 시계",
+        "호텔, 여행"
+      ],
+      "rolesClean": [
+        "보이그룹 비주얼 센터",
+        "런웨이 모델",
+        "향수 앰버서더",
+        "미술관 관람객"
+      ]
+    },
+    {
+      "code": "M13",
+      "name": "제이든",
+      "gender": "남",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "시크한",
+        "개성 있는",
+        "날카로운"
+      ],
+      "fits": [
+        "하이엔드 스트리트 패션",
+        "오디오·테크",
+        "패션",
+        "뷰티",
+        "게임·엔터"
+      ],
+      "tagline": "백금발 크롭과 날렵한 무쌍 눈매의 하이패션 퍼포머",
+      "roles": [
+        "보이그룹 메인래퍼",
+        "퍼포머",
+        "하이패션 모델",
+        "게이머"
+      ],
+      "height": 179,
+      "weightKg": null,
+      "build": "군살 없이 날렵한 퍼포머 체형",
+      "sizes": {
+        "top": "100 (M)",
+        "bottom": "29",
+        "shoe": "270"
+      },
+      "skin": "매끈하고 정돈된 피부",
+      "eyes": "가로로 가늘고 날카롭게 올라간 무쌍 눈매",
+      "hairBase": "아이스 플래티넘 버즈 크롭",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 아이스 플래티넘 버즈 크롭"
+        },
+        {
+          "label": "플래티넘 마이크로 뱅 크롭"
+        },
+        {
+          "label": "매트 블랙 버즈 크롭"
+        }
+      ],
+      "looks": [
+        {
+          "label": "차콜 테크니컬 트렌치"
+        },
+        {
+          "label": "글로시 블랙 플라이트 블루종"
+        }
+      ],
+      "hero": {
+        "s": "img/M13/hero-s.webp",
+        "l": "img/M13/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/M13/hover-s.webp",
+        "l": "img/M13/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/M13/hero-s.webp",
+          "l": "img/M13/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/M13/angle-front-s.webp",
+          "l": "img/M13/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/M13/angle-left-s.webp",
+          "l": "img/M13/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/M13/angle-right-s.webp",
+          "l": "img/M13/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/M13/angle-back-s.webp",
+          "l": "img/M13/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/M13/exp-smile-s.webp",
+          "l": "img/M13/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/M13/exp-angry-s.webp",
+          "l": "img/M13/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/M13/exp-surprised-s.webp",
+          "l": "img/M13/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/M13/hair-2-s.webp",
+          "l": "img/M13/hair-2.webp",
+          "label": "헤어 2 / 플래티넘 마이크로 뱅 크롭",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/M13/hair-3-s.webp",
+          "l": "img/M13/hair-3.webp",
+          "label": "헤어 3 / 매트 블랙 버즈 크롭",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/M13/fullbody-s.webp",
+          "l": "img/M13/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/M13/look-1-s.webp",
+          "l": "img/M13/look-1.webp",
+          "label": "차콜 테크니컬 트렌치",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/M13/look-2-s.webp",
+          "l": "img/M13/look-2.webp",
+          "label": "글로시 블랙 플라이트 블루종",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/M13/skin-s.webp",
+          "l": "img/M13/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/M13/hands-s.webp",
+          "l": "img/M13/hands.webp",
+          "label": "실버 링과 블랙 레더 깃을 잡은 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/M13/context-s.webp",
+          "l": "img/M13/context.webp",
+          "label": "블루아워 서울 건축 벽면 / 무선 오디오",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/M13/hero-s.webp",
+          "l": "img/M13/hero.webp",
+          "label": "헤어 1 / 기본 / 아이스 플래티넘 버즈 크롭",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/M13/stand.webp",
+        "ratio": 0.3597
+      },
+      "body": {
+        "heads": 6.49,
+        "shoulderFace": 2.42,
+        "leg": 0.497,
+        "torso": 0.288
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#AB9D89",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#AD877D",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#904C56",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/M13/context-s.webp",
+          "l": "img/M13/context.webp",
+          "label": "블루아워 서울 건축 벽면 · 무선 오디오",
+          "tags": [
+            "tech",
+            "ent"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/M13/hands-s.webp",
+          "l": "img/M13/hands.webp",
+          "label": "실버 링과 블랙 레더 깃을 잡은 손",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/M13/look-1-s.webp",
+          "l": "img/M13/look-1.webp",
+          "label": "차콜 테크니컬 트렌치",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/M13/look-2-s.webp",
+          "l": "img/M13/look-2.webp",
+          "label": "글로시 블랙 플라이트 블루종",
+          "tags": [
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "가로로 가늘고 날카롭게 올라간 무쌍 눈매예요."
+        },
+        {
+          "label": "얼굴선",
+          "text": "광대와 턱선이 조각처럼 날렵하고, 왼쪽 귀에 작은 실버 링 피어싱이 있어요."
+        },
+        {
+          "label": "피부",
+          "text": "매끈하고 정돈된 피부예요. 수염 없이 깔끔해요."
+        },
+        {
+          "label": "머리",
+          "text": "짧게 밀어 올린 아이스 플래티넘 버즈 크롭이에요. 밝게 톤을 맞춘 눈썹이 개성을 살려요."
+        }
+      ],
+      "bodyNote": "179cm로 군살 없이 날렵한 퍼포머 체형이에요. 레더 재킷과 롱 트렌치에서 실루엣이 또렷하게 살아요. 광고에서도 이 비율을 그대로 지켜요.",
+      "direction": {
+        "fit": [
+          "블루아워 콘크리트 벽 앞에서 무선 오디오 쥐기",
+          "레더 재킷 깃을 잡는 하이패션 화보",
+          "차콜 트렌치 코트 차림의 야간 도심 워킹",
+          "강렬한 눈빛의 뷰티와 주얼리 클로즈업",
+          "음향 기기와 게임 브랜드 캠페인"
+        ],
+        "avoid": [
+          "과한 노출, 수염, 10대 연출은 날카로운 하이패션 퍼포머 인상과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "NOCTIN",
+      "position": "메인래퍼 · 퍼포머",
+      "memberColor": {
+        "label": "아이스 플래티넘",
+        "hex": "#E2E8F0"
+      },
+      "industries": [
+        "beauty",
+        "fashion",
+        "tech",
+        "ent"
+      ],
+      "fitsBy": {
+        "beauty": [
+          "뷰티"
+        ],
+        "fashion": [
+          "하이엔드 스트리트 패션",
+          "패션"
+        ],
+        "tech": [
+          "오디오·테크",
+          "게임·엔터"
+        ],
+        "ent": [
+          "게임·엔터"
+        ]
+      },
+      "moods": [
+        "chic",
+        "unique"
+      ],
+      "moodBy": {
+        "chic": [
+          "시크한"
+        ],
+        "unique": [
+          "개성 있는"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/M13/hero.webp",
+        "line": "아이스 블론드 크롭의 날카로운 무쌍 래퍼"
+      },
+      "nameEn": "JAYDEN",
+      "positionClean": "메인래퍼, 퍼포머",
+      "fitsClean": [
+        "하이엔드 스트리트 패션",
+        "오디오, 테크",
+        "패션",
+        "뷰티",
+        "게임, 엔터"
+      ],
+      "rolesClean": [
+        "보이그룹 메인래퍼",
+        "퍼포머",
+        "하이패션 모델",
+        "게이머"
+      ]
+    },
+    {
+      "code": "M14",
+      "name": "도하",
+      "gender": "남",
+      "ageBand": "20대",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "impression": [
+        "지적인",
+        "차분한",
+        "세련된"
+      ],
+      "fits": [
+        "가전·테크",
+        "금융·IT",
+        "아이웨어·패션",
+        "향수",
+        "음악·엔터"
+      ],
+      "tagline": "얇은 은테 사각 안경 너머 차분한 시선의 긱시크 프로듀서",
+      "roles": [
+        "보이그룹 프로듀서",
+        "작곡가",
+        "디자이너",
+        "테크 발표자"
+      ],
+      "height": 178,
+      "weightKg": null,
+      "build": "슬림하고 단정한 체형",
+      "sizes": {
+        "top": "95~100 (M)",
+        "bottom": "28~29",
+        "shoe": "270"
+      },
+      "skin": "맑고 고운 피부",
+      "eyes": "얇은 은테 사각 안경 너머 차분하고 또렷한 눈빛",
+      "hairBase": "은테 안경과 가벼운 앞머리",
+      "realPerson": false,
+      "hair": [
+        {
+          "label": "기본 은테 안경과 가벼운 앞머리"
+        },
+        {
+          "label": "안경 벗은 7:3 슬릭 파트"
+        },
+        {
+          "label": "은테 안경과 웨이브 텍스처 뱅"
+        }
+      ],
+      "looks": [
+        {
+          "label": "슬레이트 메리노 니트 레이어드"
+        },
+        {
+          "label": "미드나잇 사파이어 셔츠 재킷"
+        }
+      ],
+      "hero": {
+        "s": "img/M14/hero-s.webp",
+        "l": "img/M14/hero.webp",
+        "label": "기본",
+        "en": "NEUTRAL"
+      },
+      "alt": {
+        "s": "img/M14/hover-s.webp",
+        "l": "img/M14/hover.webp"
+      },
+      "shots": {
+        "hero": {
+          "s": "img/M14/hero-s.webp",
+          "l": "img/M14/hero.webp",
+          "label": "기본",
+          "en": "NEUTRAL"
+        },
+        "angle-front": {
+          "s": "img/M14/angle-front-s.webp",
+          "l": "img/M14/angle-front.webp",
+          "label": "정면",
+          "en": "FRONT"
+        },
+        "angle-left": {
+          "s": "img/M14/angle-left-s.webp",
+          "l": "img/M14/angle-left.webp",
+          "label": "왼쪽",
+          "en": "LEFT"
+        },
+        "angle-right": {
+          "s": "img/M14/angle-right-s.webp",
+          "l": "img/M14/angle-right.webp",
+          "label": "오른쪽",
+          "en": "RIGHT"
+        },
+        "angle-back": {
+          "s": "img/M14/angle-back-s.webp",
+          "l": "img/M14/angle-back.webp",
+          "label": "뒤",
+          "en": "BACK"
+        },
+        "exp-smile": {
+          "s": "img/M14/exp-smile-s.webp",
+          "l": "img/M14/exp-smile.webp",
+          "label": "웃음",
+          "en": "SMILE"
+        },
+        "exp-angry": {
+          "s": "img/M14/exp-angry-s.webp",
+          "l": "img/M14/exp-angry.webp",
+          "label": "화남",
+          "en": "ANGRY"
+        },
+        "exp-surprised": {
+          "s": "img/M14/exp-surprised-s.webp",
+          "l": "img/M14/exp-surprised.webp",
+          "label": "놀람",
+          "en": "SURPRISED"
+        },
+        "hair-2": {
+          "s": "img/M14/hair-2-s.webp",
+          "l": "img/M14/hair-2.webp",
+          "label": "헤어 2 / 안경 벗은 7:3 슬릭 파트",
+          "en": "HAIR 2"
+        },
+        "hair-3": {
+          "s": "img/M14/hair-3-s.webp",
+          "l": "img/M14/hair-3.webp",
+          "label": "헤어 3 / 은테 안경과 웨이브 텍스처 뱅",
+          "en": "HAIR 3"
+        },
+        "fullbody": {
+          "s": "img/M14/fullbody-s.webp",
+          "l": "img/M14/fullbody.webp",
+          "label": "전신",
+          "en": "FULL BODY"
+        },
+        "look-1": {
+          "s": "img/M14/look-1-s.webp",
+          "l": "img/M14/look-1.webp",
+          "label": "슬레이트 메리노 니트 레이어드",
+          "en": "LOOK 1"
+        },
+        "look-2": {
+          "s": "img/M14/look-2-s.webp",
+          "l": "img/M14/look-2.webp",
+          "label": "미드나잇 사파이어 셔츠 재킷",
+          "en": "LOOK 2"
+        },
+        "skin": {
+          "s": "img/M14/skin-s.webp",
+          "l": "img/M14/skin.webp",
+          "label": "피부 근접",
+          "en": "SKIN"
+        },
+        "hands": {
+          "s": "img/M14/hands-s.webp",
+          "l": "img/M14/hands.webp",
+          "label": "은테 안경다리를 매만지는 손",
+          "en": "HANDS"
+        },
+        "context": {
+          "s": "img/M14/context-s.webp",
+          "l": "img/M14/context.webp",
+          "label": "블루아워 디자인 스튜디오 / 실버 노트북",
+          "en": "SCENE"
+        },
+        "hair-1": {
+          "s": "img/M14/hero-s.webp",
+          "l": "img/M14/hero.webp",
+          "label": "헤어 1 / 기본 / 은테 안경과 가벼운 앞머리",
+          "en": "HAIR 1"
+        }
+      },
+      "scenes": [],
+      "stand": {
+        "src": "img/M14/stand.webp",
+        "ratio": 0.3604
+      },
+      "body": {
+        "heads": 7.27,
+        "shoulderFace": 2.53,
+        "leg": 0.493,
+        "torso": 0.29
+      },
+      "colors": [
+        {
+          "label": "머리",
+          "hex": "#1F1D1D",
+          "range": null
+        },
+        {
+          "label": "피부",
+          "hex": "#B59186",
+          "range": null
+        },
+        {
+          "label": "입술",
+          "hex": "#9D5358",
+          "range": null
+        }
+      ],
+      "loop": null,
+      "tagged": [
+        {
+          "ref": "shot:context",
+          "s": "img/M14/context-s.webp",
+          "l": "img/M14/context.webp",
+          "label": "블루아워 디자인 스튜디오 · 실버 노트북",
+          "tags": [
+            "tech",
+            "finance"
+          ]
+        },
+        {
+          "ref": "shot:hands",
+          "s": "img/M14/hands-s.webp",
+          "l": "img/M14/hands.webp",
+          "label": "은테 안경다리를 매만지는 손",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-1",
+          "s": "img/M14/look-1-s.webp",
+          "l": "img/M14/look-1.webp",
+          "label": "슬레이트 메리노 니트 레이어드",
+          "tags": [
+            "fashion"
+          ]
+        },
+        {
+          "ref": "shot:look-2",
+          "s": "img/M14/look-2-s.webp",
+          "l": "img/M14/look-2.webp",
+          "label": "미드나잇 사파이어 셔츠 재킷",
+          "tags": [
+            "fashion"
+          ]
+        }
+      ],
+      "face": [
+        {
+          "label": "눈",
+          "text": "얇은 은테 사각 안경 너머로 차분하고 또렷한 눈빛이 보여요."
+        },
+        {
+          "label": "안경",
+          "text": "얇은 메탈 실버 사각 안경이 이 얼굴의 일부예요. 안경 없는 컷은 따로 정할 때만 써요."
+        },
+        {
+          "label": "피부",
+          "text": "맑고 고운 피부예요. 수염 없이 매끈해요."
+        },
+        {
+          "label": "머리",
+          "text": "가볍게 가르마를 탄 짙은 흑발 미디엄 숏컷이에요. 앞머리가 안경테 위로 자연스럽게 내려와요."
+        }
+      ],
+      "bodyNote": "178cm로 슬림하고 단정한 체형이에요. 테일러드 블레이저와 니트 레이어드에서 깔끔하게 서요. 광고에서도 이 비율을 그대로 지켜요.",
+      "direction": {
+        "fit": [
+          "블루아워 디자인 스튜디오에서 실버 노트북 앞에 앉기",
+          "은테 안경다리를 가볍게 매만지는 클로즈업",
+          "메리노 니트와 셔츠 레이어드 아이웨어 화보",
+          "금융과 테크 브랜드의 차분한 설명 장면",
+          "음악 작업실과 향수 캠페인"
+        ],
+        "avoid": [
+          "과한 노출, 수염, 10대 연출은 차분한 긱시크 프로듀서 인상과 맞지 않아 쓰지 않아요."
+        ]
+      },
+      "spec": false,
+      "group": "NOCTIN",
+      "position": "리드보컬 · 프로듀서",
+      "memberColor": {
+        "label": "사파이어 미스트",
+        "hex": "#60A5FA"
+      },
+      "industries": [
+        "fragrance",
+        "fashion",
+        "tech",
+        "finance",
+        "ent",
+        "living"
+      ],
+      "fitsBy": {
+        "fragrance": [
+          "향수"
+        ],
+        "fashion": [
+          "아이웨어·패션"
+        ],
+        "tech": [
+          "가전·테크",
+          "금융·IT"
+        ],
+        "finance": [
+          "금융·IT"
+        ],
+        "ent": [
+          "음악·엔터"
+        ],
+        "living": [
+          "가전·테크"
+        ]
+      },
+      "moods": [
+        "smart",
+        "chic"
+      ],
+      "moodBy": {
+        "smart": [
+          "지적인",
+          "차분한"
+        ],
+        "chic": [
+          "세련된"
+        ]
+      },
+      "shotCount": 16,
+      "wall": {
+        "src": null,
+        "poster": "img/M14/hero.webp",
+        "line": "얇은 은테 안경의 긱시크 프로듀서"
+      },
+      "nameEn": "DOHA",
+      "positionClean": "리드보컬, 프로듀서",
+      "fitsClean": [
+        "가전, 테크",
+        "금융, IT",
+        "아이웨어, 패션",
+        "향수",
+        "음악, 엔터"
+      ],
+      "rolesClean": [
+        "보이그룹 프로듀서",
+        "작곡가",
+        "디자이너",
+        "테크 발표자"
+      ]
+    }
+  ],
+  "industries": [
+    {
+      "id": "food",
+      "label": "식음료",
+      "hint": "음료·디저트·카페·주류",
+      "words": [
+        "커피",
+        "라떼",
+        "음료",
+        "주스",
+        "에이드",
+        "스무디",
+        "탄산",
+        "생수",
+        "밀크티",
+        "홍차",
+        "녹차",
+        "디저트",
+        "케이크",
+        "베이커리",
+        "빵",
+        "아이스크림",
+        "과자",
+        "초콜릿",
+        "쿠키",
+        "간식",
+        "카페",
+        "맥주",
+        "소주",
+        "와인",
+        "위스키",
+        "주류",
+        "식품",
+        "밀키트",
+        "편의점",
+        "배달",
+        "레스토랑",
+        "치킨",
+        "버거",
+        "간편식",
+        "도시락",
+        "즉석",
+        "캔커피",
+        "콜드브루",
+        "사이다",
+        "드링크",
+        "스낵",
+        "에너지바"
+      ],
+      "sub": {
+        "디저트": [
+          "아이스크림",
+          "케이크",
+          "베이커리",
+          "빵",
+          "과자",
+          "간식",
+          "디저트",
+          "초콜릿",
+          "쿠키"
+        ],
+        "간식": [
+          "간식",
+          "과자",
+          "초콜릿",
+          "쿠키",
+          "스낵",
+          "에너지바"
+        ],
+        "음료": [
+          "커피",
+          "라떼",
+          "음료",
+          "주스",
+          "에이드",
+          "스무디",
+          "탄산",
+          "생수",
+          "밀크티",
+          "홍차",
+          "녹차",
+          "캔커피",
+          "콜드브루",
+          "사이다",
+          "드링크"
+        ],
+        "카페": [
+          "카페",
+          "커피",
+          "라떼",
+          "콜드브루"
+        ],
+        "주류": [
+          "맥주",
+          "소주",
+          "와인",
+          "위스키",
+          "주류"
+        ],
+        "간편식": [
+          "간편식",
+          "밀키트",
+          "도시락",
+          "즉석"
+        ]
+      }
+    },
+    {
+      "id": "beauty",
+      "label": "뷰티·스킨케어",
+      "hint": "스킨케어·색조·뷰티 기기",
+      "words": [
+        "화장품",
+        "스킨케어",
+        "크림",
+        "세럼",
+        "앰플",
+        "토너",
+        "로션",
+        "선크림",
+        "선케어",
+        "클렌징",
+        "마스크팩",
+        "쿠션",
+        "파운데이션",
+        "립밤",
+        "틴트",
+        "립스틱",
+        "아이섀도",
+        "마스카라",
+        "네일",
+        "뷰티",
+        "피부",
+        "미백",
+        "보습",
+        "안티에이징",
+        "주름",
+        "탄력",
+        "레티놀",
+        "클리닉",
+        "피부과"
+      ],
+      "sub": {
+        "색조": [
+          "쿠션",
+          "파운데이션",
+          "립스틱",
+          "틴트",
+          "립밤",
+          "아이섀도",
+          "마스카라",
+          "네일"
+        ],
+        "스킨케어": [
+          "스킨케어",
+          "크림",
+          "세럼",
+          "앰플",
+          "토너",
+          "로션",
+          "선크림",
+          "선케어",
+          "마스크팩",
+          "보습",
+          "미백"
+        ],
+        "클렌징": [
+          "클렌징"
+        ],
+        "안티에이징": [
+          "안티에이징",
+          "주름",
+          "탄력",
+          "레티놀"
+        ],
+        "선케어": [
+          "선크림",
+          "선케어"
+        ]
+      }
+    },
+    {
+      "id": "fragrance",
+      "label": "향수·그루밍",
+      "hint": "향수·면도·헤어 스타일링",
+      "words": [
+        "향수",
+        "퍼퓸",
+        "디퓨저",
+        "바디미스트",
+        "면도",
+        "쉐이빙",
+        "왁스",
+        "포마드",
+        "그루밍",
+        "남성 화장품"
+      ],
+      "sub": {
+        "향수": [
+          "향수",
+          "퍼퓸",
+          "디퓨저",
+          "바디미스트"
+        ],
+        "그루밍": [
+          "면도",
+          "쉐이빙",
+          "왁스",
+          "포마드",
+          "그루밍",
+          "남성 화장품"
+        ]
+      }
+    },
+    {
+      "id": "fashion",
+      "label": "패션·잡화",
+      "hint": "의류·주얼리·안경·시계",
+      "words": [
+        "옷",
+        "의류",
+        "패션",
+        "원피스",
+        "니트",
+        "코트",
+        "재킷",
+        "자켓",
+        "셔츠",
+        "바지",
+        "청바지",
+        "스커트",
+        "운동화",
+        "신발",
+        "가방",
+        "모자",
+        "주얼리",
+        "목걸이",
+        "반지",
+        "귀걸이",
+        "안경",
+        "선글라스",
+        "시계",
+        "정장",
+        "수트",
+        "룩북",
+        "속옷",
+        "스트리트",
+        "티셔츠"
+      ],
+      "sub": {
+        "주얼리": [
+          "주얼리",
+          "목걸이",
+          "반지",
+          "귀걸이"
+        ],
+        "안경": [
+          "안경",
+          "선글라스"
+        ],
+        "시계": [
+          "시계"
+        ],
+        "정장": [
+          "정장",
+          "수트"
+        ],
+        "스트리트": [
+          "스트리트"
+        ],
+        "캐주얼": [
+          "니트",
+          "청바지",
+          "운동화",
+          "티셔츠"
+        ]
+      }
+    },
+    {
+      "id": "tech",
+      "label": "테크·앱",
+      "hint": "앱·게임·IT 서비스",
+      "words": [
+        "앱",
+        "어플",
+        "애플리케이션",
+        "게임",
+        "플랫폼",
+        "소프트웨어",
+        "SaaS",
+        "AI",
+        "인공지능",
+        "스마트폰",
+        "휴대폰",
+        "이어폰",
+        "노트북",
+        "IT",
+        "테크",
+        "스타트업",
+        "웹사이트"
+      ],
+      "sub": {
+        "앱": [
+          "앱",
+          "어플",
+          "애플리케이션"
+        ],
+        "게임": [
+          "게임"
+        ],
+        "IT": [
+          "IT",
+          "SaaS",
+          "소프트웨어"
+        ],
+        "스타트업": [
+          "스타트업"
+        ]
+      }
+    },
+    {
+      "id": "finance",
+      "label": "금융·기업",
+      "hint": "금융·보험·B2B",
+      "words": [
+        "금융",
+        "은행",
+        "보험",
+        "카드",
+        "대출",
+        "투자",
+        "증권",
+        "주식",
+        "연금",
+        "핀테크",
+        "결제",
+        "기업",
+        "B2B",
+        "솔루션",
+        "컨설팅",
+        "채용",
+        "부동산",
+        "가계부"
+      ],
+      "sub": {
+        "금융": [
+          "금융",
+          "은행",
+          "카드",
+          "대출",
+          "투자",
+          "증권",
+          "주식",
+          "연금",
+          "핀테크",
+          "결제",
+          "가계부"
+        ],
+        "보험": [
+          "보험"
+        ],
+        "B2B": [
+          "B2B",
+          "기업",
+          "솔루션",
+          "컨설팅"
+        ]
+      }
+    },
+    {
+      "id": "edu",
+      "label": "교육",
+      "hint": "학원·강의·교육 앱",
+      "words": [
+        "교육",
+        "학원",
+        "강의",
+        "인강",
+        "수업",
+        "과외",
+        "공부",
+        "시험",
+        "자격증",
+        "어학",
+        "영어",
+        "한국어",
+        "코딩",
+        "클래스",
+        "강연",
+        "세미나",
+        "대학"
+      ]
+    },
+    {
+      "id": "travel",
+      "label": "여행·라이프스타일",
+      "hint": "여행·항공·캠핑",
+      "words": [
+        "여행",
+        "호텔",
+        "숙소",
+        "항공",
+        "리조트",
+        "캠핑",
+        "관광",
+        "라이프스타일",
+        "반려",
+        "아웃도어",
+        "글램핑",
+        "트레킹",
+        "하이킹"
+      ],
+      "sub": {
+        "여행": [
+          "여행",
+          "호텔",
+          "숙소",
+          "리조트",
+          "캠핑",
+          "관광"
+        ],
+        "항공": [
+          "항공"
+        ],
+        "캠핑": [
+          "캠핑",
+          "글램핑"
+        ],
+        "아웃도어": [
+          "아웃도어",
+          "등산",
+          "트레킹",
+          "하이킹",
+          "캠핑"
+        ]
+      }
+    },
+    {
+      "id": "auto",
+      "label": "자동차",
+      "hint": "자동차·모빌리티",
+      "words": [
+        "자동차",
+        "차량",
+        "전기차",
+        "SUV",
+        "세단",
+        "모빌리티",
+        "렌터카",
+        "타이어",
+        "패밀리카",
+        "미니밴"
+      ],
+      "sub": {
+        "패밀리": [
+          "패밀리",
+          "패밀리카",
+          "가족",
+          "미니밴"
+        ]
+      }
+    },
+    {
+      "id": "ent",
+      "label": "음악·엔터",
+      "hint": "음악·공연·콘텐츠",
+      "words": [
+        "음악",
+        "음원",
+        "앨범",
+        "공연",
+        "콘서트",
+        "페스티벌",
+        "뮤직비디오",
+        "엔터",
+        "아이돌",
+        "웹툰",
+        "영화",
+        "드라마",
+        "유튜브"
+      ]
+    },
+    {
+      "id": "health",
+      "label": "건강식품",
+      "hint": "영양제·건강기능식품",
+      "words": [
+        "건강식품",
+        "건강기능식품",
+        "영양제",
+        "비타민",
+        "유산균",
+        "프로바이오틱스",
+        "홍삼",
+        "콜라겐",
+        "오메가",
+        "루테인",
+        "건강보조",
+        "보조제"
+      ]
+    },
+    {
+      "id": "home",
+      "label": "생활·주방",
+      "hint": "주방용품·생활용품·살림",
+      "words": [
+        "주방",
+        "주방용품",
+        "생활용품",
+        "살림",
+        "세제",
+        "청소",
+        "수납",
+        "식기",
+        "냄비",
+        "프라이팬",
+        "밀폐용기",
+        "텀블러",
+        "욕실용품"
+      ],
+      "sub": {
+        "주방": [
+          "주방",
+          "주방용품",
+          "냄비",
+          "프라이팬",
+          "식기",
+          "밀폐용기"
+        ],
+        "생활": [
+          "생활용품",
+          "살림",
+          "세제",
+          "청소",
+          "수납",
+          "욕실용품",
+          "텀블러"
+        ]
+      }
+    },
+    {
+      "id": "baby",
+      "label": "육아",
+      "hint": "육아용품·유아",
+      "words": [
+        "육아",
+        "육아용품",
+        "유아",
+        "아기",
+        "기저귀",
+        "분유",
+        "이유식",
+        "유모차",
+        "카시트",
+        "젖병",
+        "키즈"
+      ]
+    },
+    {
+      "id": "living",
+      "label": "가전·인테리어",
+      "hint": "가전·가구·인테리어",
+      "words": [
+        "가전",
+        "생활가전",
+        "공기청정기",
+        "청소기",
+        "에어프라이어",
+        "냉장고",
+        "세탁기",
+        "건조기",
+        "식기세척기",
+        "전자레인지",
+        "커피머신",
+        "가습기",
+        "제습기",
+        "인테리어",
+        "가구",
+        "소파",
+        "침대",
+        "매트리스",
+        "조명",
+        "커튼",
+        "러그"
+      ],
+      "sub": {
+        "가전": [
+          "가전",
+          "생활가전",
+          "공기청정기",
+          "청소기",
+          "에어프라이어",
+          "냉장고",
+          "세탁기",
+          "건조기",
+          "식기세척기",
+          "전자레인지",
+          "커피머신",
+          "가습기",
+          "제습기"
+        ],
+        "인테리어": [
+          "인테리어",
+          "가구",
+          "소파",
+          "침대",
+          "매트리스",
+          "조명",
+          "커튼",
+          "러그"
+        ]
+      }
+    },
+    {
+      "id": "sports",
+      "label": "스포츠·다이어트",
+      "hint": "운동·운동복·다이어트",
+      "words": [
+        "운동",
+        "운동복",
+        "레깅스",
+        "요가",
+        "필라테스",
+        "헬스",
+        "피트니스",
+        "홈트",
+        "러닝",
+        "마라톤",
+        "다이어트",
+        "단백질",
+        "프로틴",
+        "닭가슴살",
+        "스포츠",
+        "등산",
+        "자전거",
+        "골프"
+      ]
+    }
+  ],
+  "moods": [
+    {
+      "id": "fresh",
+      "label": "상큼·발랄",
+      "words": [
+        "상큼",
+        "발랄",
+        "산뜻",
+        "청량",
+        "귀여",
+        "밝은",
+        "통통 튀",
+        "생기",
+        "딸기",
+        "레몬",
+        "자몽",
+        "복숭아",
+        "과일"
+      ]
+    },
+    {
+      "id": "friendly",
+      "label": "친근·편안",
+      "words": [
+        "친근",
+        "편안",
+        "따뜻",
+        "다정",
+        "포근",
+        "일상",
+        "공감"
+      ]
+    },
+    {
+      "id": "natural",
+      "label": "청순·내추럴",
+      "words": [
+        "청순",
+        "내추럴",
+        "자연스러",
+        "맑은",
+        "깨끗",
+        "순한"
+      ]
+    },
+    {
+      "id": "smart",
+      "label": "지적·신뢰",
+      "words": [
+        "지적",
+        "신뢰",
+        "전문",
+        "단정",
+        "차분",
+        "깔끔",
+        "믿음"
+      ]
+    },
+    {
+      "id": "chic",
+      "label": "세련·고급",
+      "words": [
+        "세련",
+        "고급",
+        "럭셔리",
+        "프리미엄",
+        "도시",
+        "모던",
+        "시크",
+        "우아"
+      ]
+    },
+    {
+      "id": "bold",
+      "label": "강렬·섹시",
+      "words": [
+        "섹시",
+        "강렬",
+        "카리스마",
+        "관능",
+        "매혹",
+        "남성적",
+        "대담"
+      ]
+    },
+    {
+      "id": "unique",
+      "label": "개성·힙",
+      "words": [
+        "힙",
+        "개성",
+        "스트리트",
+        "트렌디",
+        "자유",
+        "MZ",
+        "독특",
+        "4차원",
+        "사차원"
+      ]
+    }
+  ],
+  "genderWords": {
+    "남": [
+      "남성",
+      "남자",
+      "맨즈"
+    ],
+    "여": [
+      "여성",
+      "여자",
+      "우먼"
+    ]
+  },
+  "compareShots": [
+    {
+      "key": "hero",
+      "label": "대표"
+    },
+    {
+      "key": "exp-smile",
+      "label": "웃음"
+    },
+    {
+      "key": "angle-left",
+      "label": "옆모습"
+    },
+    {
+      "key": "angle-back",
+      "label": "뒷모습"
+    },
+    {
+      "key": "fullbody",
+      "label": "전신"
+    },
+    {
+      "key": "look-1",
+      "label": "룩 1"
+    }
+  ]
+}

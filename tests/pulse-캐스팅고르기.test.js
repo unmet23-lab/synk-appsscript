@@ -174,19 +174,20 @@ test('업종 낱말 표: 세부 분야 낱말은 혼자 적어도 잡히고, 띄
   assert.deepEqual([...L.readBrief({ product: '에너지 바' }, T).inds.get('food').words], ['에너지바'], '알아들은 낱말은 표의 꼴로 보인다');
 });
 
-// 화면은 1440·390 캡처로 확인하고(10-24 검수), 여기서는 그 고침이 되돌아가지 않게만 본다
+// 화면은 1440·390 캡처로 확인하고(10-24 검수), 여기서는 그 고침이 되돌아가지 않게만 본다.
+// 12-08 리디자인: 모델 북 스펙(.spec dd) · 컴프 카드(.cc-spec dd) 칸, 모델 북 「키 비교」 탭의 전체 16명 띠가 지금 모델을 가운데로 민다.
 test('화면 원고: 수치 칸은 길면 줄을 바꾸고, 프로필 키 띠는 지금 모델을 가운데로 민다(10-24 Fable P2)', () => {
   const fs = require('node:fs');
   const css = fs.readFileSync(path.join(dir, 'site-src', 'style.css'), 'utf8'), app = fs.readFileSync(path.join(dir, 'site-src', 'app.js'), 'utf8');
-  for (const sel of ['.comp dd', '.cc-comp dd']) {
+  for (const sel of ['.spec dd', '.cc-spec dd']) {
     const rule = (css.match(new RegExp('^' + sel.replace(/\./g, '\\.') + '\\{([^}]*)\\}', 'm')) || [])[1];
     assert.ok(rule, `${sel} 규칙`);
     assert.doesNotMatch(rule, /nowrap|ellipsis/, `${sel}: 칸보다 긴 값(「햇볕에 그을린 피부」)을 자르지 않는다`);
   }
   const fit = app.slice(app.indexOf('function fitLineup('), app.indexOf('function watchLineups('));
   assert.match(fit, /\$\('\.lu-fig\.on', lu\)[\s\S]*scrollLeft = on\.offsetLeft \+ on\.offsetWidth \/ 2 - sc\.clientWidth \/ 2/, '맞출 때마다 지금 모델을 띠 가운데로');
-  assert.match(app, /lineupHTML\(sorted, \{ current: m\.code, maxH: 300, minK: 1\.2 \}\)/, '프로필 띠만 지금 모델(current)이 있다');
-  assert.doesNotMatch(app, /lineupHTML\(sorted, \{ maxH: 440, dim, minK: 1\.45 \}\)[^\n]*current/, '보드의 키 순서는 지금 모델 없이 그대로');
+  assert.match(app, /lineupHTML\(list, \{ current: m\.code, maxH: 350, minK: vw\.lu === 'all' \? 1 : 0 \}\)/, '모델 북 키 비교 띠만 지금 모델(current)이 있다');
+  assert.match(app, /lineupHTML\(list, \{ maxH: 440, minK: f === 'all' \? 1 : 0 \}\)/, '전체 키 비교 화면은 지금 모델 없이 그대로');
 });
 
 test('브리프 추천: 성별 조건과 빈 브리프', () => {
@@ -310,8 +311,10 @@ test('그룹: 멤버는 명단의 같은 성별 넷이고, 주소 id는 모델 �
     }
   }
   const app = fs.readFileSync(path.join(dir, 'site-src', 'app.js'), 'utf8'), build = fs.readFileSync(path.join(dir, 'build-site.cjs'), 'utf8');
-  assert.match(app, /route === 'g' && groupById\(parts\[1\]\)/, '#g-<id>로 그룹 페이지를 연다');
-  assert.match(app, /data-act="team-pkg"/, '팀 통째로 담기');
+  // 12-08 리디자인: 그룹 페이지는 첫 화면 4팀 스위처가 됐다 — 구판 주소 #g-<id>는 로스터의 그 팀으로 연다
+  assert.match(app, /h\.match\(\/\^g-\(\.\+\)\$\/\)/, '#g-<id> 주소를 읽는다');
+  assert.match(app, /groupOf\(id\) \? show\('roster', \{ team: id \}\)/, '#g-<id>로 로스터의 그 팀을 연다');
+  assert.match(app, /data-act="team-add">팀 4명 한 번에 담기</, '팀 4명 한 번에 담기');
   assert.match(build, /img\/groups\/\$\{g\.id\}\/\$\{i \+ 1\}/, '단체 컷은 img/groups/<id>/<n>으로 굽는다');
   // 옛 콘셉트 룩(청람 갑주 25 · 28 · 29 · 30)은 11-02 콘셉트가 바뀌어 보통 장면 — 새 콘셉트 컷이 나오면 concept: true로 더한다
   for (const [code, extra] of Object.entries(catalog.models)) for (const s of (extra.scenes || {}).items || []) assert.doesNotMatch(s.label, /콘셉트 룩/, `${code} ${s.id}`);
@@ -380,7 +383,11 @@ test('모델 북은 사진만: 움직임 탭도, 모델별 참고 영상 자료�
   for (const m of roster) assert.equal('motion' in catalog.models[m.code], false, `${m.code}에 motion 자료가 없다`);
   const app = fs.readFileSync(path.join(dir, 'site-src', 'app.js'), 'utf8'), build = fs.readFileSync(path.join(dir, 'build-site.cjs'), 'utf8');
   assert.doesNotMatch(app, /\['motion', '움직임'|tab === 'motion'|m\.motion/);
-  assert.match(app, /if \(!tabs\.some\(\(\[k\]\) => k === tab\)\) tab = 'book';/, '옛 #m-…-motion 주소는 북 탭으로 연다');
+  const oldTabs = (app.match(/const OLD_TABS = (\{[^}]*\});/) || [])[1];
+  assert.ok(oldTabs, '구판 모델 북 탭 주소 표');
+  assert.doesNotMatch(oldTabs, /motion/, '움직임 탭은 표에 없다');
+  assert.match(app, /const tabOf = \(t\) => OLD_TABS\[t\] \|\| 'photo';/, '옛 #m-…-motion 주소(모르는 탭)는 화보 탭으로 연다');
+  assert.match(app, /h\.match\(\/\^m-\(\[A-Z\]\\d\\d\)\(\?:-\(\[a-z\]\+\)\)\?\$\/\)/, '#m-<code>-<탭> 주소를 읽는다');
   assert.doesNotMatch(build, /extra\.motion|F02-(?:ad|runway)-motion/);
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'site-src', 'style.css'), 'utf8'), /\.motions/);
 });
@@ -395,9 +402,11 @@ test('문의 글은 문의 양식과 hello@synk.im으로 보내고, 크몽 · �
   assert.match(app, /type: \['entry\.1425474537', 'PULSE · 제작 협업·작품 이용·광고'\], text: 'entry\.1372278933'/);
   assert.match(app, /email: 'hello@synk\.im'/);
   for (const id of ['inq-form', 'inq-mail']) assert.match(app, new RegExp(`id="${id}"`));
-  assert.match(app, /format: 'kmong', lead: leadOf\(items\)/, '화면은 담당자 칸이 읽는 편지 꼴 하나만 쓴다');
+  assert.match(app, /format: 'kmong', lead: leadNow\(\) \}\)/, '화면은 담당자 칸이 읽는 편지 꼴 하나만 쓴다');
+  assert.match(app, /\.replace\(\/\^안녕하세요\\\. PULSE 모델 캐스팅북을 보고 문의드려요\\\.\/, HELLO\)/, '첫 인사 줄만 새 이름으로 바꾼다');
+  assert.match(app, /const HELLO = '안녕하세요\. SYNK PULSE 캐스팅북을 보고 문의합니다\.';/);
   assert.match(app, /const FORM_MAX = 6000, MAIL_MAX = 1800;/, 'mailto는 Windows 메일 앱이 자르지 않게 더 짧게');
-  assert.match(code, /이메일을 적고 개인정보 동의에 표시한 뒤 보내 주세요/, '양식의 필수 칸(이메일 · 개인정보 동의)을 그대로 안내한다');
+  assert.match(code, /문의 양식은 위 문의 글이 채워진 채 새 창으로 열립니다\. 답장 받을 이메일을 적고 개인정보 동의에 표시한 뒤 보내 주세요\. 이메일은 hello@synk\.im으로 연결됩니다\./, '양식의 필수 칸(이메일 · 개인정보 동의)을 그대로 안내한다');
 });
 
 // 11-03 유호님 「둘 다 전부 빼기」: 견본 목소리(기존 열세 명 · 아이돌 여덟 명)는 광고 장면마다 연기로 따로 만드는 실제 목소리와
@@ -409,13 +418,13 @@ test('견본 목소리는 사이트에 없다: 듣기 · 고르기 · 문장 듣
   const app = read('site-src/app.js'), build = read('build-site.cjs'), tpl = read('site-src/template.html'), css = read('site-src/style.css');
   const code = (s) => s.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ''); // 주석의 경위 설명은 뺀다
   for (const re of [/data-act="(?:voice|vsel|say)"/, /new Audio\(/, /\.voices\b/, /sayApi|\/api\/say|D\.say/, /목소리 고르기|고른 목소리|광고 문장으로 듣기/]) assert.doesNotMatch(code(app), re, `화면 원고: ${re}`);
-  assert.match(app, /const VOICE_LINE = '목소리는 광고 장면에 맞춰 연기로 만들고, 시안 단계에서 들려 드려요\.';/);
-  assert.match(app, /<div class="voice-note"><h2>목소리<\/h2><p>\$\{E\(VOICE_LINE\)\}<\/p><\/div>/, '모델 북의 목소리 자리는 안내 한 줄');
+  assert.match(app, /const VOICE_LINE = '목소리는 캠페인 장면과 언어에 맞춰 연기로 제작하며 시안 단계에서 직접 확인하실 수 있습니다\.';/);
+  assert.match(app, /<div class="voice"><p class="field-lab">목소리 연출<\/p><p>\$\{E\(VOICE_LINE\)\}<\/p><\/div>/, '모델 북(헤어 시안 탭)의 목소리 자리는 안내 한 줄');
   for (const re of [/voices\.json/, /ffmpeg/, /voice\/\$\{/, /PULSE_SAY_API|catalog\.say/, /voices: vs/]) assert.doesNotMatch(code(build), re, `빌드: ${re}`);
   assert.match(build, /견본 목소리는 11-03에 뺐는데 페이지에 남아 있다/, '페이지에 소리 파일 · 듣기 단추가 다시 들어가면 빌드가 멈춘다');
   assert.doesNotMatch(tpl, /샘플 문장|톤을 들어|톤을 비교|얼굴과 목소리/, '사용 안내가 견본 목소리를 약속하지 않는다');
-  assert.match(tpl, /목소리는 광고 장면에 맞춰 연기로 만들고, 시안 단계에서 들려 드려요/);
-  assert.doesNotMatch(code(css), /\.voices?\{|\.play\b|\.say\b/, '듣기 단추 · 문장 칸 꾸밈은 뺐다');
+  assert.match(tpl, /목소리 연출과 다국어 대응은 상담에서 확정하며, 목소리는 시안 단계에서 직접 듣고 확인하실 수 있습니다/);
+  assert.doesNotMatch(code(css), /\.voices\{|\.play\b|\.say\b/, '듣기 단추 · 문장 칸 꾸밈은 뺐다(.voice는 안내 한 줄 칸)');
   // 공유 주소 셋째 자리(옛 목소리 번호)는 읽지 않는다 — 옛 링크 #p-F04.0.2도 헤어만 살린다
   assert.match(app, /const \[code, h\] = t\.split\('\.'\)/);
   // 원본은 보관: voices.json과 voice/*.wav는 그대로 있다(빌드만 안 읽는다). 기존 열세 명 명세서의 목소리 칸은 「없음 — …」
