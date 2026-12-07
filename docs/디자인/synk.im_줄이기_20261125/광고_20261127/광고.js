@@ -123,6 +123,30 @@
     }));
   }
 
+  // 연출의 로스터 무대(12-08 시안): 아래 두 줄 목록을 누르거나 방향키로 고르면 그 팀이나 캐릭터로 바로 바뀐다.
+  // 윗줄을 지나 무대 안 링크로 갈 때 선택이 풀리지 않게 호버가 아니라 클릭과 키보드로만 전환한다.
+  // 왼쪽과 오른쪽 방향키, Home과 End는 아홉 칸을 한 줄처럼 돈다.
+  const roster = $('.y-roster');
+  if (roster) {
+    const items = $$('.y-roster-idx button', roster), pics = $$('.y-stage-ph', roster), caps = $$('.y-stage-cap', roster);
+    const show = (b, focus) => {
+      const id = b.dataset.item;
+      items.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      pics.forEach(p => p.classList.toggle('is-on', p.dataset.item === id));
+      caps.forEach(c => c.classList.toggle('is-on', c.dataset.item === id));
+      if (focus) b.focus({ preventScroll: true });
+    };
+    items.forEach((b, i) => {
+      b.addEventListener('click', () => show(b));
+      b.addEventListener('keydown', e => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); show(items[e.key === 'Home' ? 0 : items.length - 1], true); return; }
+        const k = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (k) { e.preventDefault(); show(items[(i + k + items.length) % items.length], true); }
+      });
+    });
+  }
+
   // 솔리오는 눈만 움직인다(멀미, 11-20). 움직임 줄이기면 가만히 둔다
   const orb = $('.y-orb');
   if (orb && !still) {
