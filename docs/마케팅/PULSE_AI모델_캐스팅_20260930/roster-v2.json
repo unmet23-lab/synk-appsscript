@@ -1245,160 +1245,84 @@
     {
       "key": "M07",
       "code": "M07",
-      "name": "도현",
+      "name": "노아",
       "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/idol_fresh_20261101/대표v4/B1_h1.jpg",
-      "heroEngine": "아이돌 스타일 새 판(11-03 — 멤버별 머리 · 메이크업 · 의상)",
+      "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M07_noah_hero_1.png",
+      "heroEngine": "보이그룹 전면 개편 2K 정식 대표(2026-12-07)",
       "gender": "남",
       "age": "20대 초반",
       "concept": "아이돌",
-      "tagline": "믿음직한 눈웃음 리더",
+      "tagline": "햇살 같은 혼혈 리더",
       "impression": [
+        "상큼한",
         "친근한",
-        "믿음직한",
         "따뜻한"
       ],
       "fits": [
         "커피·음료",
+        "음료·디저트",
         "여행·항공",
-        "앱·통신",
-        "남성 그루밍",
-        "캐주얼 패션"
+        "캐주얼 패션",
+        "남성 그루밍"
       ],
       "roles": [
         "보이그룹 리더",
-        "회사원",
+        "대학생",
         "여행자",
-        "운동하는 사람"
+        "카페 손님"
       ],
       "avoid": [
         "섹시",
         "수염",
         "10대 연출"
       ],
-      "height": 182,
-      "build": "슬림 · 탄탄",
+      "height": 183,
+      "build": "슬림하고 탄탄한 비율",
       "sizes": {
         "top": "100~105 (M~L)",
         "bottom": "30",
         "shoe": "275"
       },
-      "skin": "맑은 피부",
-      "eyes": "가늘고 긴 눈 · 얇은 속쌍꺼풀, 곧은 일자 눈썹",
-      "hairBase": "올리브 브라운 + 가운데 가까이 갈라 양옆으로 넘긴 앞머리",
-      "outfit": "a chocolate-brown suede chore jacket worn open over a pale-blue striped poplin shirt with the collar open at the neck",
+      "skin": "은은한 주근깨가 비치는 건강한 피부",
+      "eyes": "깊고 시원한 쌍꺼풀의 큰 눈, 밝은 눈웃음",
+      "hairBase": "애쉬 브라운 웨이브",
       "hair": [
         {
-          "label": "기본 · 가른 앞머리",
+          "label": "기본 · 애쉬 브라운 웨이브",
           "prompt": ""
         },
         {
-          "label": "앞으로 내린 앞머리",
-          "prompt": "the fringe brushed forward more fully so it covers both brows, the soft side fullness kept"
+          "label": "이마 드러낸 가른 머리",
+          "prompt": ""
         },
         {
-          "label": "손으로 넘긴 앞머리",
-          "prompt": "the fringe pushed back loosely with his fingers so his whole forehead shows, a few strands falling forward"
+          "label": "부드러운 컬리 펌",
+          "prompt": ""
         }
       ],
       "looks": [
         {
-          "label": "스웨이드 초어 재킷 · 스트라이프 셔츠 · 에크루 치노",
-          "prompt": "a chocolate-brown suede chore jacket over a pale-blue striped poplin shirt with the collar open, straight ecru chinos, brown penny loafers"
+          "label": "크림 후드 · 카키 유틸리티 재킷 · 연청 데님",
+          "prompt": ""
         },
         {
-          "label": "스웨이드 모토 재킷 · 빈티지 티 · 생지 데님",
-          "prompt": "a dark-brown suede moto jacket over a washed red patterned tee with a white long sleeve showing at the hem and cuffs, straight raw denim, heavy brown work boots"
+          "label": "스웰 블루 트랙 재킷 · 화이트 티 · 인디고 데님",
+          "prompt": ""
         }
       ],
-      "context": "on a sunny riverside bench on a bright autumn afternoon, wearing an ivory knit under a brown suede jacket, laughing as he holds a plain unlabeled takeaway iced coffee cup, the river and trees softly out of focus",
-      "hands": "holding a plain unlabeled clear glass bottle of sparkling soda in both hands, a plain silver crown cap, small condensation droplets on the glass",
-      "spec": "명세서/M07_도현.json"
+      "spec": "명세서/M07_노아.json"
     },
     {
       "key": "M08",
       "code": "M08",
-      "name": "하람",
+      "name": "시우",
       "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/idol_fresh_20261101/대표v4/B2_h1.jpg",
-      "heroEngine": "아이돌 스타일 새 판(11-03 — 멤버별 머리 · 메이크업 · 의상)",
+      "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M08_siwoo_hero_1.png",
+      "heroEngine": "보이그룹 전면 개편 2K 정식 대표(2026-12-07)",
       "gender": "남",
       "age": "20대 초반",
       "concept": "아이돌",
-      "tagline": "햇살 같은 메인댄서",
-      "impression": [
-        "상큼한",
-        "발랄한",
-        "친근한"
-      ],
-      "fits": [
-        "음료·디저트",
-        "운동화·스포츠",
-        "여행",
-        "캐주얼 패션",
-        "음악·엔터"
-      ],
-      "roles": [
-        "보이그룹 메인댄서",
-        "댄서",
-        "카페 손님",
-        "여행자"
-      ],
-      "avoid": [
-        "섹시",
-        "수염",
-        "10대 연출"
-      ],
-      "height": 177,
-      "build": "날씬한 댄서 체형",
-      "sizes": {
-        "top": "100 (M)",
-        "bottom": "29",
-        "shoe": "270"
-      },
-      "skin": "따뜻한 톤의 피부",
-      "eyes": "작고 바깥 끝이 처진 강아지 눈 · 얇은 쌍꺼풀, 웃으면 반달",
-      "hairBase": "골드 베이지 베이비 펌, 이마로 풀린 컬",
-      "outfit": "a faded burnt-orange wool varsity jacket with no lettering, worn open over a plain white crew-neck tee",
-      "hair": [
-        {
-          "label": "기본 · 베이비 펌",
-          "prompt": ""
-        },
-        {
-          "label": "헤어밴드로 넘긴 컬",
-          "prompt": "the curls pushed back off his forehead with a plain black headband, a few curls falling forward"
-        },
-        {
-          "label": "앞으로 부풀린 컬",
-          "prompt": "the curls brushed forward and fluffy, covering his brows, the golden beige color kept"
-        }
-      ],
-      "looks": [
-        {
-          "label": "보틀 그린 항공 재킷 · 블루 니트 · 빈티지 데님",
-          "prompt": "a short bottle-green lambskin aviator jacket with a ribbed hem and big patch pockets, a vivid blue crewneck knit, faded straight jeans, black lug boots"
-        },
-        {
-          "label": "시어링 코트 · 하이넥 · 벨트 두 줄 데님",
-          "prompt": "an oversized lamb-shearling coat, a high-neck jersey top, relaxed jeans with two stacked belts, one black and one oxblood, chunky zip boots"
-        }
-      ],
-      "context": "sitting on the sunny outdoor steps of a dance studio after practice on a bright afternoon, wearing a white t-shirt under his faded burnt-orange varsity jacket, grey joggers and worn white sneakers, one leg stretched out, laughing as he holds a plain unlabeled clear water bottle, the street softly out of focus, no readable signs",
-      "hands": "holding a plain unlabeled clear cup of mango smoothie with a paper straw in both hands, small condensation droplets on the cup",
-      "spec": "명세서/M08_하람.json"
-    },
-    {
-      "key": "M09",
-      "code": "M09",
-      "name": "서율",
-      "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/idol_fresh_20261101/대표v4/B3_h1.jpg",
-      "heroEngine": "아이돌 스타일 새 판(11-03 — 멤버별 머리 · 메이크업 · 의상)",
-      "gender": "남",
-      "age": "20대 초반",
-      "concept": "아이돌",
-      "tagline": "블루 그레이빛 차가운 비주얼",
+      "tagline": "눈 밑 매력점 장발 센터",
       "impression": [
         "세련된",
         "청순한",
@@ -1411,66 +1335,63 @@
         "카페·디저트"
       ],
       "roles": [
-        "보이그룹 비주얼",
+        "보이그룹 비주얼 센터",
         "화보 모델",
-        "카페 손님",
-        "갤러리 관람객"
+        "갤러리 관람객",
+        "드라마 배우"
       ],
       "avoid": [
         "섹시",
         "수염",
         "10대 연출"
       ],
-      "height": 180,
-      "build": "길쭉하고 가는 체형(긴 다리)",
+      "height": 181,
+      "build": "길쭉하고 균형 잡힌 모델 체형",
       "sizes": {
         "top": "100 (M)",
         "bottom": "29",
         "shoe": "275"
       },
-      "skin": "맑고 반무광인 피부",
-      "eyes": "큰 아몬드 눈 · 또렷한 쌍꺼풀, 곧고 짙은 눈썹",
-      "hairBase": "라이트 애쉬 블론드 소프트 울프, 살짝 한쪽으로 떨어진 앞머리",
-      "outfit": "a soft-shouldered pale blue-grey wool blazer over a soft ivory silk shirt with a loose open collar, a narrow indigo silk scarf hanging loose and unknotted at the neck",
+      "skin": "결이 고운 맑은 피부, 왼쪽 눈 밑 작은 매력점",
+      "eyes": "또렷한 쌍꺼풀의 큰 눈, 차분하고 깊은 눈빛",
+      "hairBase": "칠흑 허쉬 장발",
       "hair": [
         {
-          "label": "기본 · 소프트 울프",
+          "label": "기본 · 칠흑 허쉬 장발",
           "prompt": ""
         },
         {
-          "label": "귀 뒤로 넘긴 울프",
-          "prompt": "tucked behind both ears, the long side pieces falling behind his jaw, the off-center fringe kept"
+          "label": "반묶음 장발",
+          "prompt": ""
         },
         {
-          "label": "뒤로 넘긴 앞머리",
-          "prompt": "the fringe pushed back off his forehead with a few strands falling at the sides"
+          "label": "귀 뒤로 넘긴 슬릭 장발",
+          "prompt": ""
         }
       ],
       "looks": [
         {
-          "label": "멀티 스트라이프 니트 · 버건디 글로시 팬츠",
-          "prompt": "an irregular multicolor striped knit in red, blue, pink and grey, glossy burgundy trousers, stacked silver rings, clean white low sneakers"
+          "label": "아이보리 립 니트 폴로 · 차콜 와이드 팬츠",
+          "prompt": ""
         },
         {
-          "label": "케이프 차콜 블레이저 · 스카프 · 크림 팬츠",
-          "prompt": "a soft round-shouldered cape-like charcoal blazer over a white shirt, an unknotted printed neck scarf, cream trousers, soft pointed shoes"
+          "label": "글레이셔 블루 크롭 블루종 · 크림 셔츠 · 인디고 데님",
+          "prompt": ""
         }
       ],
-      "context": "on the window seat of a quiet sunlit bookshop, wearing a soft cream knit, smiling softly as he reads a book with a plain cover, shelves of plain unlabeled book spines softly out of focus, no readable lettering",
-      "hands": "holding a small plain unlabeled glass perfume bottle in one hand, the other hand resting on it, no lettering",
-      "spec": "명세서/M09_서율.json"
+      "spec": "명세서/M08_시우.json"
     },
     {
-      "key": "M10",
-      "code": "M10",
-      "name": "지온",
+      "key": "M09",
+      "code": "M09",
+      "name": "재윤",
       "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/idol_fresh_20261101/대표v4/B4_h1.jpg",
-      "heroEngine": "아이돌 스타일 새 판(11-03 — 멤버별 머리 · 메이크업 · 의상)",
+      "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M09_jaeyun_hero_1.png",
+      "heroEngine": "보이그룹 전면 개편 2K 정식 대표(2026-12-07)",
       "gender": "남",
       "age": "20대 초반",
       "concept": "아이돌",
-      "tagline": "장난기 가득 래퍼 막내",
+      "tagline": "장난기 서린 무쌍 래퍼",
       "impression": [
         "힙한",
         "개성 있는",
@@ -1478,59 +1399,126 @@
       ],
       "fits": [
         "운동화·스트리트 패션",
-        "앱·게임",
-        "스낵·음료",
-        "스포츠"
+        "음료·스낵",
+        "스포츠",
+        "앱·게임"
       ],
       "roles": [
-        "보이그룹 막내 래퍼",
-        "대학생",
-        "게이머",
-        "운동하는 사람"
+        "보이그룹 메인래퍼",
+        "댄서",
+        "스트리트 모델",
+        "대학생"
       ],
       "avoid": [
         "섹시",
         "수염",
         "10대 연출"
       ],
-      "height": 175,
-      "build": "마른 체형",
+      "height": 179,
+      "build": "날렵한 댄서 체형",
       "sizes": {
-        "top": "95 (M)",
-        "bottom": "28",
-        "shoe": "265"
+        "top": "100 (M)",
+        "bottom": "29",
+        "shoe": "270"
       },
-      "skin": "맨살 그대로의 피부",
-      "eyes": "길고 가는 눈 · 속눈썹에 붙은 속쌍꺼풀",
-      "hairBase": "칠흑 짧은 텍스처 컷, 앞머리 서너 가닥만 옅은 은빛",
-      "outfit": "a deep teal crew-neck sweatshirt under a plain black leather biker jacket, worn-in and softened, worn open",
+      "skin": "매끈하고 건강한 피부",
+      "eyes": "가로로 길고 날렵한 무쌍 눈매, 비대칭 미소",
+      "hairBase": "블루블랙 숏 샤기",
       "hair": [
         {
-          "label": "기본 · 텍스처 컷",
+          "label": "기본 · 블루블랙 숏 샤기",
           "prompt": ""
         },
         {
-          "label": "검정 비니",
-          "prompt": "flattened under a plain black beanie with the few silver fringe strands peeking out"
+          "label": "이마 반쯤 올린 리프 숏컷",
+          "prompt": ""
         },
         {
-          "label": "뒤로 넘긴 앞머리",
-          "prompt": "the fringe combed back and up so his forehead shows, the few silver strands kept"
+          "label": "깔끔하게 내린 크롭컷",
+          "prompt": ""
         }
       ],
       "looks": [
         {
-          "label": "코듀로이 블루종 · 레트로 저지 · 배기 데님 · 캡",
-          "prompt": "a corduroy blouson over a grey hoodie and a washed retro football jersey with no text, long baggy jeans, thick socks, scuffed lace-up boots, a backwards plain cap"
+          "label": "차콜 스웨트셔츠 · 연청 카고 데님",
+          "prompt": ""
         },
         {
-          "label": "크링클 수트 재킷 · 딥 틸 후드 · 골반에 걸친 팬츠",
-          "prompt": "a crinkled grey suit jacket with pushed-up sleeves over a deep teal hoodie, loose low-slung trousers, oversized ski goggles pushed up on his head, dark sneakers with contrast laces"
+          "label": "네이비 테크 베스트 · 화이트 롱슬리브 · 실버 체인",
+          "prompt": ""
         }
       ],
-      "context": "on a bench at an outdoor basketball court on a bright afternoon, wearing a deep teal tee under a washed denim jacket, laughing with a plain basketball under his arm, the court softly out of focus, no readable signs",
-      "hands": "holding a plain unlabeled clear glass of lime soda in both hands, small condensation droplets on the glass",
-      "spec": "명세서/M10_지온.json"
+      "spec": "명세서/M09_재윤.json"
+    },
+    {
+      "key": "M10",
+      "code": "M10",
+      "name": "유찬",
+      "ageBand": "20대",
+      "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M10_yuchan_hero_1.png",
+      "heroEngine": "보이그룹 전면 개편 2K 정식 대표(2026-12-07)",
+      "gender": "남",
+      "age": "20대 초반",
+      "concept": "아이돌",
+      "tagline": "뿔테 안경 천재 작곡가",
+      "impression": [
+        "지적인",
+        "개성 있는",
+        "친근한"
+      ],
+      "fits": [
+        "앱·게임",
+        "음료·디저트",
+        "캐주얼 패션",
+        "음악·엔터",
+        "가전·테크"
+      ],
+      "roles": [
+        "보이그룹 프로듀서 막내",
+        "작곡가",
+        "대학생",
+        "게이머"
+      ],
+      "avoid": [
+        "섹시",
+        "수염",
+        "10대 연출"
+      ],
+      "height": 177,
+      "build": "가볍고 슬림한 체형",
+      "sizes": {
+        "top": "95~100 (M)",
+        "bottom": "28",
+        "shoe": "265"
+      },
+      "skin": "맑고 부드러운 피부",
+      "eyes": "투명 뿔테 안경 너머 호기심 어린 또렷한 눈매",
+      "hairBase": "애쉬 브라운 텍스처 컷",
+      "hair": [
+        {
+          "label": "기본 · 애쉬 브라운 텍스처 컷",
+          "prompt": ""
+        },
+        {
+          "label": "이마 드러낸 쉼표 머리",
+          "prompt": ""
+        },
+        {
+          "label": "라운드 안경 컬리 펌",
+          "prompt": ""
+        }
+      ],
+      "looks": [
+        {
+          "label": "버터 크림 가디건 · 코발트 티 · 생지 데님",
+          "prompt": ""
+        },
+        {
+          "label": "스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰",
+          "prompt": ""
+        }
+      ],
+      "spec": "명세서/M10_유찬.json"
     }
   ]
 }

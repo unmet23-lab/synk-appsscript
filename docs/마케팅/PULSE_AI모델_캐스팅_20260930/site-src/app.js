@@ -5,7 +5,7 @@
   //   #board            모델 보드(광고 내용으로 순서 바꾸기·거르기)   #lineup  키 순서   #row[-F02]  영상으로 보기(모델 벽, 11-05)
   //   #m-F02[-탭]       모델 북(북·디지털·장면·프로필 — 10-22 「움직임」 탭은 뺐다, 옛 #m-…-motion은 북으로)         #swipe   넘기며 고르기
   //   #pkg[-inq]        패키지(컴프 카드·나란히 비교·문의 글)        #p-F02.1.0~F04.0.2  공유받은 패키지
-  //   #g-OUTBLUE        그룹(11-02 아이돌 두 팀 — 단체 컷·멤버·콘셉트 룩·팀 통째로 담기)
+  //   #g-SWELL          그룹(11-02 아이돌 두 팀 — 단체 컷·멤버·콘셉트 룩·팀 통째로 담기)
   const D = JSON.parse(document.getElementById('data').textContent);
   const L = window.CastingLogic;
   const TAX = { industries: D.industries, moods: D.moods, genderWords: D.genderWords };
@@ -33,7 +33,7 @@
   const teamMembers = (g) => (g.members || []).map((x) => byCode(x.code)).filter(Boolean);
   const cutsOf = (g) => (g.cuts || []).filter((c) => c && c.s && c.l);
   const teamKind = (ms) => (ms.length && ms.every((m) => m.gender === '여') ? '걸그룹' : ms.length && ms.every((m) => m.gender === '남') ? '보이그룹' : '그룹');
-  // 그룹 꼬리표: 「● OUTBLUE · 리더 · 메인보컬」, 누르면 그룹 페이지
+  // 그룹 꼬리표: 「● SWELL · 리더 · 리드보컬」, 누르면 그룹 페이지
   function gtagHTML(m) {
     const g = teamOf(m); if (!g) return '';
     return `<a class="gtag" href="#g-${E(g.id)}" style="--mc:${E(hexOk(m.memberColor && m.memberColor.hex))}" aria-label="${E(g.name)} 그룹 보기${m.position ? `, ${E(m.position)}` : ''}"><i aria-hidden="true"></i><b>${E(g.name)}</b>${m.position ? `<span>${K(m.position)}</span>` : ''}</a>`;

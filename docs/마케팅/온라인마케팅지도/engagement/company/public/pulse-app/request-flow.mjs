@@ -59,7 +59,7 @@ const portraitImg=src=>{const set=sceneSet(src),shape=set?'':shotShape(src);retu
 // 세로 9:16 · 720p라 세로로 긴 칸(큰 칸 · 21명 벽 칸)에서만 돌리고, 큰 칸에서도 실제 화소의 1.5배 넘게 키우지 않는다(film.css).
 // 가로로 넓은 넷 칸에는 잘라 넣지 않는다. 영상이 없는 모델(M03) · 움직임 줄이기 · 데이터 절약은 사진 그대로. 계속 도는 영상이라 큰 칸에 멈춤 단추를 둔다.
 export const MODEL_FILM_BASE='https://synk.im/pulse/casting/';
-export const MOVING_MODELS=Object.freeze(['M01','F01','F02','F03','M02','F04','F05','M04','F06','F07','M05','M06','F08','F09','F10','F11','M07','M08','M09','M10']);
+export const MOVING_MODELS=Object.freeze(['M01','F01','F02','F03','M02','F04','F05','M04','F06','F07','M05','M06','F08','F09','F10','F11']);
 export const modelFilm=item=>item&&MOVING_MODELS.includes(item.id)?{src:`${MODEL_FILM_BASE}video/${item.id}-wall.mp4`,poster:`${MODEL_FILM_BASE}img/${item.id}/wall.webp`}:null;
 const stillOnly=()=>reduced()||!!globalThis.navigator?.connection?.saveData;
 const canHover=()=>typeof matchMedia==='function'&&matchMedia('(hover:hover)').matches;
@@ -90,9 +90,9 @@ const castLabel=(item,fit)=>[nameOf(item),castLine(item),fit&&t('이 업종에 �
 // context 폭은 장면 사진 비율로 정해진다(960×1192 무리 580 · 960×1285 무리 538). 휴대폰 · 기준 화면은 context 그대로 받는다(받는 무게 그대로).
 // sizes = cover 폭 ÷ 1.47 — 넓은 창은 칸 폭((창 − min(46%,680px)) × 2/5)과 창 높이 ÷ 4 × 0.805 가운데 큰 쪽, 세로 창은 넷이 한 줄(창 폭 ÷ 4, 3:4 칸 → 창 폭 × 0.269).
 // 21명 벽(7 × 3 · 5 × 4)은 칸이 작아 context 그대로도 1.5배 안이다.
-const CONTEXT_WIDE=new Set(['F01','F02','F03','F04','M01','M02','M03']),OWN_CONTEXT=new Set(['F09']);
+const CONTEXT_WIDE=new Set(['F01','F02','F03','F04','M01','M02','M03']),CONTEXT_540=new Set(['M07','M08','M09','M10']),OWN_CONTEXT=new Set(['F09']);
 export const CAST_SIZES='(max-width:820px) 18.3vw, (max-aspect-ratio:1/1) 18.3vw, max(14.7vw,calc(27.2vw - 185px),13.7vh)';
-export const castSet=item=>{const src=sceneOf(item),scene=sceneSet(bigScene(item));return !OWN_CONTEXT.has(item.id)&&/-context\.webp$/.test(src)&&scene?`${src} ${CONTEXT_WIDE.has(item.id)?580:538}w, ${scene}`:'';};
+export const castSet=item=>{const src=sceneOf(item),scene=sceneSet(bigScene(item));return !OWN_CONTEXT.has(item.id)&&/-context\.webp$/.test(src)&&scene?`${src} ${CONTEXT_WIDE.has(item.id)?580:CONTEXT_540.has(item.id)?540:538}w, ${scene}`:'';};
 const castImg=(item,lead)=>{const set=lead?castSet(item):'';return `<img src="${esc(sceneOf(item))}"${set?` srcset="${esc(set)}" sizes="${CAST_SIZES}"`:''}${lead?' data-cap':''} alt="" loading="lazy" decoding="async" width="538" height="720">`;};
 const castTile=(a,item,fit,lead=false)=>`<button type="button" class="sx-cast ${a.models.includes(item.id)?'is-on':''}" aria-pressed="${a.models.includes(item.id)?'true':'false'}" aria-label="${esc(castLabel(item,fit))}" data-do="model" data-id="${item.id}">${castImg(item,lead)}<span class="sx-cast-name sx-small">${esc(nameOf(item))}</span><i class="sx-cast-mark sx-no" aria-hidden="true">${a.models.indexOf(item.id)+1||''}</i></button>`;
 const picksOf=a=>(MODEL_PICKS[a.kind]||MODEL_PICKS.brand).map(modelOf).filter(Boolean);

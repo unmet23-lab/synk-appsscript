@@ -1,6 +1,6 @@
 {
   "note": "모델 고르기 시스템(site-src·build-site.cjs)의 설정. 모델의 이름·신체·업종은 roster-v2.json, 완성 명세서는 명세서/<코드>_<이름>.json이 원본이다(키·사이즈는 두 곳이 같아야 한다 — 시험이 본다). 11-03부터 견본 목소리는 캐스팅북에 없다 — voices.json·voice/·say-server.cjs는 보관만 하고 빌드·화면은 읽지 않는다. 여기에는 고르기에만 쓰는 것(업종·분위기 분류, 브리프 낱말, 모델별 추가 자료)을 둔다. 모델을 더할 때는 roster-v2.json에 한 줄을 더하면 카드·거르기·비교·추천에 바로 나온다. 아래 models의 칸은 있는 것만 채우면 된다. 화면에 보이는 글에는 만든 도구 이름을 쓰지 않는다. updated는 화면 바닥글의 기준일이라 공개하는 날로 고친다.",
-  "updated": "2026-11-06",
+  "updated": "2026-12-07",
   "groups": [
     {
       "id": "OPALIN",
@@ -50,49 +50,49 @@
       ]
     },
     {
-      "id": "OUTBLUE",
-      "name": "OUTBLUE",
-      "nameKo": "아웃블루",
-      "hanja": "청람(靑藍)",
-      "line": "쪽에서 나왔지만 넷 다 다른 파랑",
-      "why": "쪽빛 한 점으로만 묶고 나머지는 넷 다 달라요. 생지 데님 · 연청 데님 · 실크 스카프 · 다크 워싱 데님처럼 쪽빛이 옷마다 다르게 앉아요.",
-      "look": "쪽빛 데님 또는 실크 한 점 · 멤버별 재킷 · 하의 · 신발 다름",
+      "id": "SWELL",
+      "name": "SWELL",
+      "nameKo": "스웰",
+      "hanja": "",
+      "line": "밀려오는 스무 살의 파도, 네 가지 색이 부딪쳐 커지는 청춘 팝 크루",
+      "why": "스웰 블루와 데님, 크림 톤을 바탕으로 각자의 얼굴 개성과 실루엣을 또렷하게 살린 4인조 보이그룹이에요. 글로벌 하이틴 리더부터 장발 비주얼, 무쌍 래퍼, 안경 작곡가까지 한눈에 구분돼요.",
+      "look": "스웰 블루와 워시드 데님 포인트, 멤버별 완전히 다른 실루엣과 헤어",
       "members": [
         {
           "code": "M07",
-          "position": "리더 · 메인보컬",
-          "color": "초콜릿 브라운",
-          "hex": "#4B2E22"
+          "position": "리더 · 리드보컬",
+          "color": "선라이트 데님",
+          "hex": "#3B82F6"
         },
         {
           "code": "M08",
-          "position": "메인댄서",
-          "color": "번트 오렌지",
-          "hex": "#D9661F"
+          "position": "비주얼 센터 · 메인보컬",
+          "color": "글레이셔 블루",
+          "hex": "#93C5FD"
         },
         {
           "code": "M09",
-          "position": "비주얼 · 서브보컬",
-          "color": "블루 그레이",
-          "hex": "#8A9BB0"
+          "position": "메인래퍼 · 퍼포머",
+          "color": "일렉트릭 코발트",
+          "hex": "#1D4ED8"
         },
         {
           "code": "M10",
-          "position": "막내 · 메인래퍼",
-          "color": "딥 틸",
-          "hex": "#1F7A8C"
+          "position": "막내 · 프로듀서",
+          "color": "스모키 네이비",
+          "hex": "#334155"
         }
       ],
       "cuts": [
         {
-          "src": "C:/SYNK-LoRA/casting/idol_fresh_20261101/단체/G8_Ob.jpg",
-          "place": "콘크리트 공간",
-          "label": "쪽빛 데님 · 실크 스카프 · 넷 다른 실루엣"
+          "src": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/group_2k/SWELL_group_1_1.png",
+          "place": "바다 앞 석재 계단",
+          "label": "맑은 낮빛과 데님, 스웰 블루 4인 화보"
         },
         {
-          "src": "C:/SYNK-LoRA/casting/idol_fresh_20261101/단체/G8_Oa.jpg",
-          "place": "아침 거리",
-          "label": "쪽빛 데님 · 실크 스카프 · 걷기"
+          "src": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/group_2k/SWELL_group_2_1.png",
+          "place": "햇살 드는 서울 스튜디오",
+          "label": "서로 다른 네 실루엣, 자유로운 그룹 케미"
         }
       ]
     }
@@ -2752,20 +2752,16 @@
     },
     "M07": {
       "set": {
-        "dir": "C:/SYNK-LoRA/casting/idol_fresh_20261101/세트v4"
+        "dir": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell"
       },
       "stand": {
-        "src": "C:/SYNK-LoRA/casting/idol_fresh_20261101/세트v4/M07_fullbody.jpg",
-        "top": 191,
-        "feet": 2660
-      },
-      "loop": {
-        "src": "loop/M07.mp4",
-        "made": "11-03 · 약 3.9초 720×960 · 첫 그림 = 대표 사진 · loop/README.md 「아이돌 여덟」"
+        "src": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell/M07_fullbody.jpg",
+        "top": 132,
+        "feet": 2227
       },
       "shotLabels": {
-        "context": "강변 벤치 · 아이스커피",
-        "hands": "탄산수 병을 든 두 손"
+        "context": "루프탑 카페 · 아이스 라떼",
+        "hands": "탄산수 유리잔을 든 두 손"
       },
       "shotTags": {
         "context": [
@@ -2785,243 +2781,107 @@
       "face": [
         {
           "label": "눈",
-          "text": "가늘고 긴 눈에 얇은 속쌍꺼풀이 있어요. 눈꼬리의 짙은 갈색 라인이 수평으로 짧게 나가요."
-        },
-        {
-          "label": "눈썹",
-          "text": "눈 가까이 낮게 놓인 곧은 일자 눈썹이에요. 결을 위로 빗어 올려요."
+          "text": "깊고 시원한 쌍꺼풀의 큰 눈이에요. 웃으면 밝은 눈웃음이 번져요."
         },
         {
           "label": "얼굴선",
-          "text": "긴 계란형에 턱이 갸름하고 턱 끝이 살짝 뾰족해요. 콧대가 높고 곧아요."
+          "text": "갸름한 얼굴에 콧대가 곧고, 웃을 때 입꼬리가 시원하게 올라가요."
         },
         {
           "label": "피부",
-          "text": "모공이 보이는 맑은 피부에 블러셔 없이 자기 혈색만 둬요. 수염 없이 매끈해요."
+          "text": "은은한 주근깨가 비치는 건강한 피부예요. 수염 없이 매끈해요."
         },
         {
           "label": "머리",
-          "text": "머리는 채도 낮은 올리브 브라운이에요. 가운데 가까이 가른 앞머리를 양옆으로 넘겨 이마 가운데가 열려요."
+          "text": "애쉬 브라운 웨이브예요. 결이 가볍게 흐트러진 앞머리가 이마를 살짝 덮어요."
         }
       ],
-      "bodyNote": "182cm로 날씬하고 탄탄해요. 셔츠·코트 장면에서 반듯하게 서요. 광고에서도 이 비율을 그대로 지켜요.",
+      "bodyNote": "183cm로 슬림하고 탄탄한 비율이에요. 데님 재킷 · 후드 같은 캐주얼에서 반듯하게 서요. 광고에서도 이 비율을 그대로 지켜요.",
       "direction": {
         "fit": [
-          "강변 벤치에서 아이스커피 들고 웃음",
-          "공항 라운지에서 휴대폰 확인",
-          "회의실에서 태블릿으로 발표",
-          "녹음 부스에서 눈 감고 노래",
-          "해 뜰 녘 강변 조깅"
+          "루프탑 카페에서 아이스 라떼 들고 웃음",
+          "탄산수 유리잔을 두 손으로 들고 건배",
+          "공항 라운지에서 여행 가방 끌기",
+          "캠퍼스 잔디밭에서 친구들과 수다",
+          "거울 앞에서 가볍게 머리 매만지기"
         ],
         "avoid": [
-          "섹시한 연출·수염·무표정은 맑은 리더 인상과 맞지 않아 쓰지 않아요."
-        ]
-      },
-      "fullAngles": {
-        "dir": "C:/SYNK-LoRA/datasets/M07_idol_leader/v4",
-        "items": [
-          {
-            "key": "full-left",
-            "file": "15.jpg",
-            "label": "전신 옆",
-            "en": "SIDE"
-          },
-          {
-            "key": "full-back",
-            "file": "16.jpg",
-            "label": "전신 뒤",
-            "en": "BACK"
-          },
-          {
-            "key": "full-45",
-            "file": "17.jpg",
-            "label": "전신 45도",
-            "en": "3/4"
-          }
-        ]
-      },
-      "scenes": {
-        "dir": "C:/SYNK-LoRA/datasets/M07_idol_leader/v4",
-        "items": [
-          {
-            "id": "b01",
-            "file": "18.jpg",
-            "place": "아침 횡단보도",
-            "label": "옥스퍼드 셔츠 · 생지 데님 · 아이스커피",
-            "tags": [
-              "food",
-              "fashion"
-            ]
-          },
-          {
-            "id": "b02",
-            "file": "19.jpg",
-            "place": "녹음 부스",
-            "label": "아이보리 립 니트 · 눈 감고 노래",
-            "tags": [
-              "ent"
-            ]
-          },
-          {
-            "id": "b03",
-            "file": "20.jpg",
-            "place": "회의실",
-            "label": "스트라이프 셔츠 · 태블릿으로 발표",
-            "tags": [
-              "tech",
-              "finance"
-            ]
-          },
-          {
-            "id": "b04",
-            "file": "21.jpg",
-            "place": "안개 낀 캠핑장",
-            "label": "스웨이드 초어 재킷 · 주전자로 커피 따르기",
-            "tags": [
-              "food",
-              "travel"
-            ]
-          },
-          {
-            "id": "b05",
-            "file": "22.jpg",
-            "place": "공항 라운지",
-            "label": "캐멀 코트 · 휴대폰과 캐리어",
-            "tags": [
-              "travel",
-              "tech"
-            ]
-          },
-          {
-            "id": "b06",
-            "file": "23.jpg",
-            "place": "밤 음료 냉장고",
-            "label": "짙은 갈색 후드 · 캔 꺼내기",
-            "tags": [
-              "food"
-            ]
-          },
-          {
-            "id": "b07",
-            "file": "24.jpg",
-            "place": "해 뜰 녘 강변",
-            "label": "갈색 티 · 조깅",
-            "tags": [
-              "sports"
-            ]
-          },
-          {
-            "id": "b08",
-            "file": "25.jpg",
-            "place": "아침 옥상",
-            "label": "초콜릿 롱코트 · 아이보리 하이넥 · 전신",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b09",
-            "file": "26.jpg",
-            "place": "요트 선착장",
-            "label": "스웨이드 재킷 · 니트 폴로 · 웃음",
-            "tags": [
-              "travel",
-              "fashion"
-            ]
-          },
-          {
-            "id": "b10",
-            "file": "27.jpg",
-            "place": "노을 역광 야외",
-            "label": "아이보리 니트 · 근접",
-            "tags": [
-              "beauty",
-              "fragrance"
-            ]
-          },
-          {
-            "id": "b11",
-            "file": "28.jpg",
-            "place": "돌 벽",
-            "label": "초콜릿 롱코트 · 근접",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b12",
-            "file": "29.jpg",
-            "place": "바닷가 부두",
-            "label": "초콜릿 롱코트 · 생지 데님 · 전신",
-            "tags": [
-              "ent",
-              "fashion",
-              "travel"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b13",
-            "file": "30.jpg",
-            "place": "돌 벽",
-            "label": "초콜릿 롱코트 · 웃음",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b14",
-            "file": "31.jpg",
-            "place": "저녁 거실 소파",
-            "label": "초콜릿 니트 · 하얀 강아지와",
-            "tags": [
-              "home"
-            ]
-          },
-          {
-            "id": "b15",
-            "file": "32.jpg",
-            "place": "밝은 회색 배경",
-            "label": "초콜릿 티 · 정면 근접",
-            "tags": [
-              "beauty",
-              "fragrance"
-            ]
-          },
-          {
-            "id": "b16",
-            "file": "33.jpg",
-            "place": "크림 피크닉 담요",
-            "label": "아이보리 티 · 위에서 본 미소",
-            "tags": [
-              "travel"
-            ]
-          }
+          "섹시한 연출 · 수염 · 10대 연출은 햇살 같은 리더 인상과 맞지 않아 쓰지 않아요."
         ]
       }
     },
     "M08": {
       "set": {
-        "dir": "C:/SYNK-LoRA/casting/idol_fresh_20261101/세트v4"
+        "dir": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell"
       },
       "stand": {
-        "src": "C:/SYNK-LoRA/casting/idol_fresh_20261101/세트v4/M08_fullbody.jpg",
-        "top": 384,
-        "feet": 2603
-      },
-      "loop": {
-        "src": "loop/M08.mp4",
-        "made": "11-03 · 약 3.9초 720×960 · 첫 그림 = 대표 사진 · loop/README.md 「아이돌 여덟」"
+        "src": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell/M08_fullbody.jpg",
+        "top": 148,
+        "feet": 2207
       },
       "shotLabels": {
-        "context": "스튜디오 앞 계단 · 물 한 병",
-        "hands": "망고 스무디 컵을 든 두 손"
+        "context": "햇살 드는 갤러리 · 유리 향수병",
+        "hands": "재킷 깃에 얹은 두 손"
+      },
+      "shotTags": {
+        "context": [
+          "beauty",
+          "fragrance"
+        ],
+        "hands": [
+          "fashion"
+        ],
+        "look-1": [
+          "fashion"
+        ],
+        "look-2": [
+          "fashion"
+        ]
+      },
+      "face": [
+        {
+          "label": "눈",
+          "text": "또렷한 쌍꺼풀의 큰 눈에 차분하고 깊은 눈빛이에요."
+        },
+        {
+          "label": "매력점",
+          "text": "왼쪽 눈 밑에 작은 매력점이 있어요. 어느 컷에서도 지우지 않아요."
+        },
+        {
+          "label": "피부",
+          "text": "결이 고운 맑은 피부예요. 수염 없이 매끈해요."
+        },
+        {
+          "label": "머리",
+          "text": "칠흑 허쉬 장발이에요. 층이 진 머리가 목선까지 내려와요."
+        }
+      ],
+      "bodyNote": "181cm로 길쭉하고 균형 잡힌 모델 체형이에요. 니트 · 와이드 팬츠 화보에서 선이 길게 떨어져요. 광고에서도 이 비율을 그대로 지켜요.",
+      "direction": {
+        "fit": [
+          "햇살 드는 갤러리에서 유리 향수병 바라보기",
+          "세안 뒤 거울 앞 스킨케어",
+          "재킷 깃을 매만지는 화보 컷",
+          "카페 창가에서 디저트와 조용한 오후",
+          "드라마 한 장면처럼 돌아보는 눈빛"
+        ],
+        "avoid": [
+          "섹시한 연출 · 수염 · 10대 연출은 차분한 비주얼 센터 인상과 맞지 않아 쓰지 않아요."
+        ]
+      }
+    },
+    "M09": {
+      "set": {
+        "dir": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell"
+      },
+      "stand": {
+        "src": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell/M09_fullbody.jpg",
+        "top": 108,
+        "feet": 2225
+      },
+      "shotLabels": {
+        "context": "서울 스케이트 광장 · 탄산 캔",
+        "hands": "실버 탄산 캔을 쥔 손"
       },
       "shotTags": {
         "context": [
@@ -3032,513 +2892,66 @@
           "food"
         ],
         "look-1": [
-          "fashion"
+          "fashion",
+          "sports"
         ],
         "look-2": [
-          "fashion"
+          "fashion",
+          "sports"
         ]
       },
       "face": [
         {
           "label": "눈",
-          "text": "작고 바깥 끝이 살짝 처진 강아지 눈이에요. 웃으면 반달로 접혀요."
+          "text": "가로로 길고 날렵한 무쌍 눈매예요."
         },
         {
-          "label": "볼",
-          "text": "짧고 둥근 얼굴에 사과 볼이 도톰해요."
-        },
-        {
-          "label": "코 · 입",
-          "text": "끝이 둥근 단추 코에, 코랄 로즈 입술로 활짝 웃어요."
+          "label": "입매",
+          "text": "한쪽 입꼬리가 먼저 올라가는 비대칭 미소가 장난기를 만들어요."
         },
         {
           "label": "피부",
-          "text": "모공이 보이는 피부에, 볕을 쬔 듯한 옅은 온기만 있어요."
+          "text": "매끈하고 건강한 피부예요. 수염 없이 깔끔해요."
         },
         {
           "label": "머리",
-          "text": "골드 베이지 베이비 펌이 이마 위로 풀려 내려요. 크고 작은 컬이 섞여 있어요."
+          "text": "블루블랙 숏 샤기예요. 결이 뾰족하게 살아 있는 앞머리가 눈썹 위로 내려와요."
         }
       ],
-      "bodyNote": "177cm 날씬한 댄서 체형으로 팔다리가 길고 몸이 가벼워요. 움직이는 장면에서 선이 길게 나와요. 광고에서도 이 비율을 그대로 지켜요.",
+      "bodyNote": "179cm로 날렵한 댄서 체형이에요. 스웨트셔츠 · 카고 데님 같은 스트리트 룩에서 움직임이 가벼워요. 광고에서도 이 비율을 그대로 지켜요.",
       "direction": {
         "fit": [
-          "연습실에서 춤 동작 한 컷",
-          "해변 카페에서 스무디 들고 크게 웃기",
-          "놀이공원에서 솜사탕 들기",
-          "풀밭 언덕에서 점프",
-          "컵케이크에 크림 짜기"
+          "서울 스케이트 광장에서 탄산 캔 들기",
+          "운동화 끈 묶고 일어서는 스트리트 컷",
+          "연습실 거울 앞 댄스 한 동작",
+          "편의점 앞에서 스낵 나눠 먹기",
+          "휴대폰 게임에 몰입한 장난스러운 표정"
         ],
         "avoid": [
-          "섹시한 연출·수염·10대 같은 연출은 햇살 같은 메인댄서 인상과 맞지 않아 쓰지 않아요."
-        ]
-      },
-      "fullAngles": {
-        "dir": "C:/SYNK-LoRA/datasets/M08_idol_dancer/v4",
-        "items": [
-          {
-            "key": "full-left",
-            "file": "15.jpg",
-            "label": "전신 옆",
-            "en": "SIDE"
-          },
-          {
-            "key": "full-back",
-            "file": "16.jpg",
-            "label": "전신 뒤",
-            "en": "BACK"
-          },
-          {
-            "key": "full-45",
-            "file": "17.jpg",
-            "label": "전신 45도",
-            "en": "3/4"
-          }
-        ]
-      },
-      "scenes": {
-        "dir": "C:/SYNK-LoRA/datasets/M08_idol_dancer/v4",
-        "items": [
-          {
-            "id": "b01",
-            "file": "18.jpg",
-            "place": "밝은 연습실",
-            "label": "번트 오렌지 티 · 춤 동작",
-            "tags": [
-              "sports",
-              "ent"
-            ]
-          },
-          {
-            "id": "b02",
-            "file": "19.jpg",
-            "place": "아침 창가",
-            "label": "번트 오렌지 후드 · 머그잔",
-            "tags": [
-              "food"
-            ]
-          },
-          {
-            "id": "b03",
-            "file": "20.jpg",
-            "place": "해변 카페",
-            "label": "번트 오렌지 캠프 셔츠 · 망고 스무디",
-            "tags": [
-              "food",
-              "travel"
-            ]
-          },
-          {
-            "id": "b04",
-            "file": "21.jpg",
-            "place": "놀이공원",
-            "label": "연청 재킷 · 솜사탕 들고 웃음",
-            "tags": [
-              "food",
-              "travel"
-            ]
-          },
-          {
-            "id": "b05",
-            "file": "22.jpg",
-            "place": "밤 버스 창가",
-            "label": "보틀 그린 항공 재킷 · 무선 이어폰",
-            "tags": [
-              "tech"
-            ]
-          },
-          {
-            "id": "b06",
-            "file": "23.jpg",
-            "place": "아침 침실",
-            "label": "흰 티 · 운동화 끈 묶기",
-            "tags": [
-              "fashion",
-              "sports"
-            ]
-          },
-          {
-            "id": "b07",
-            "file": "24.jpg",
-            "place": "바닷가 산책로",
-            "label": "흰 티 · 연청 와이드 · 아이스크림 콘",
-            "tags": [
-              "food",
-              "travel"
-            ]
-          },
-          {
-            "id": "b08",
-            "file": "25.jpg",
-            "place": "빈 도시 광장",
-            "label": "번트 오렌지 바시티 · 전신",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b09",
-            "file": "26.jpg",
-            "place": "언덕 풀밭",
-            "label": "번트 오렌지 티 · 점프",
-            "tags": [
-              "sports",
-              "travel"
-            ]
-          },
-          {
-            "id": "b10",
-            "file": "27.jpg",
-            "place": "노을 역광 야외",
-            "label": "비비드 블루 니트 · 근접",
-            "tags": [
-              "beauty"
-            ]
-          },
-          {
-            "id": "b11",
-            "file": "28.jpg",
-            "place": "흰 벽",
-            "label": "번트 오렌지 바시티 · 근접",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b12",
-            "file": "29.jpg",
-            "place": "강변 풀밭",
-            "label": "번트 오렌지 바시티 · 연청 와이드 · 전신",
-            "tags": [
-              "ent",
-              "fashion",
-              "travel"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b13",
-            "file": "30.jpg",
-            "place": "흰 벽",
-            "label": "번트 오렌지 바시티 · 전신",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b14",
-            "file": "31.jpg",
-            "place": "밝은 주방",
-            "label": "번트 오렌지 앞치마 · 컵케이크에 크림 짜기",
-            "tags": [
-              "food"
-            ]
-          },
-          {
-            "id": "b15",
-            "file": "32.jpg",
-            "place": "밝은 회색 배경",
-            "label": "오렌지 티 · 정면 근접",
-            "tags": [
-              "beauty"
-            ]
-          },
-          {
-            "id": "b16",
-            "file": "33.jpg",
-            "place": "연습실 바닥",
-            "label": "회색 티 · 위에서 본 미소",
-            "tags": [
-              "sports"
-            ]
-          }
-        ]
-      }
-    },
-    "M09": {
-      "set": {
-        "dir": "C:/SYNK-LoRA/casting/idol_fresh_20261101/세트v4"
-      },
-      "stand": {
-        "src": "C:/SYNK-LoRA/casting/idol_fresh_20261101/세트v4/M09_fullbody.jpg",
-        "top": 252,
-        "feet": 2647
-      },
-      "loop": {
-        "src": "loop/M09.mp4",
-        "made": "11-03 · 약 3.9초 720×960 · 첫 그림 = 대표 사진 · loop/README.md 「아이돌 여덟」"
-      },
-      "shotLabels": {
-        "context": "책방 창가 · 책 읽기",
-        "hands": "향수병을 든 손"
-      },
-      "shotTags": {
-        "context": [
-          "edu"
-        ],
-        "hands": [
-          "fragrance"
-        ],
-        "look-1": [
-          "fashion"
-        ],
-        "look-2": [
-          "fashion"
-        ]
-      },
-      "face": [
-        {
-          "label": "눈",
-          "text": "또렷한 쌍꺼풀의 큰 아몬드 눈이에요. 눈두덩과 라인은 비워 두고, 곧고 짙은 눈썹을 그대로 살려요."
-        },
-        {
-          "label": "입술",
-          "text": "도톰한 제 입술 그대로예요. 큐피드 활이 또렷해요."
-        },
-        {
-          "label": "얼굴선",
-          "text": "광대가 높은 작은 V라인 얼굴에 콧대가 높고 곧아요."
-        },
-        {
-          "label": "피부",
-          "text": "모공이 보이는 반무광 피부에, 광대 위로만 빛이 돌아요."
-        },
-        {
-          "label": "머리",
-          "text": "따뜻한 모래빛 바탕의 라이트 애쉬 블론드 소프트 울프예요. 앞머리가 살짝 한쪽으로 떨어져요."
-        }
-      ],
-      "bodyNote": "180cm 길쭉하고 가는 체형으로 다리가 길고 골반이 좁아요. 코트·화보 장면에서 선이 길어요. 광고에서도 이 비율을 그대로 지켜요.",
-      "direction": {
-        "fit": [
-          "욕실에서 세럼 바르기",
-          "갤러리를 천천히 걷기",
-          "밤 강변에서 코트 차림으로 서기",
-          "꽃시장에서 라벤더 다발 들기",
-          "카페에서 종이컵 들고 웃음"
-        ],
-        "avoid": [
-          "섹시한 연출·수염·10대 같은 연출은 차가운 비주얼 인상과 맞지 않아 쓰지 않아요."
-        ]
-      },
-      "fullAngles": {
-        "dir": "C:/SYNK-LoRA/datasets/M09_idol_visual/v4",
-        "items": [
-          {
-            "key": "full-left",
-            "file": "15.jpg",
-            "label": "전신 옆",
-            "en": "SIDE"
-          },
-          {
-            "key": "full-back",
-            "file": "16.jpg",
-            "label": "전신 뒤",
-            "en": "BACK"
-          },
-          {
-            "key": "full-45",
-            "file": "17.jpg",
-            "label": "전신 45도",
-            "en": "3/4"
-          }
-        ]
-      },
-      "scenes": {
-        "dir": "C:/SYNK-LoRA/datasets/M09_idol_visual/v4",
-        "items": [
-          {
-            "id": "b01",
-            "file": "18.jpg",
-            "place": "흰 갤러리",
-            "label": "차콜 케이프 코트 · 실크 셔츠 · 걷기",
-            "tags": [
-              "fashion",
-              "travel"
-            ]
-          },
-          {
-            "id": "b02",
-            "file": "19.jpg",
-            "place": "밝은 욕실",
-            "label": "아이보리 셔츠 · 세럼 바르기",
-            "tags": [
-              "beauty"
-            ]
-          },
-          {
-            "id": "b03",
-            "file": "20.jpg",
-            "place": "꽃시장",
-            "label": "블루 그레이 니트 조끼 · 라벤더 다발",
-            "tags": [
-              "travel"
-            ]
-          },
-          {
-            "id": "b04",
-            "file": "21.jpg",
-            "place": "오후 창가",
-            "label": "블루 그레이 니트 · 책 읽기",
-            "tags": [
-              "travel",
-              "edu"
-            ]
-          },
-          {
-            "id": "b05",
-            "file": "22.jpg",
-            "place": "밤 다리 위",
-            "label": "검정 터틀넥 · 차콜 울 코트",
-            "tags": [
-              "fashion",
-              "fragrance"
-            ]
-          },
-          {
-            "id": "b06",
-            "file": "23.jpg",
-            "place": "밝은 카페",
-            "label": "실크 셔츠 · 종이컵 들고 웃음",
-            "tags": [
-              "food"
-            ]
-          },
-          {
-            "id": "b07",
-            "file": "24.jpg",
-            "place": "노을 갈대밭",
-            "label": "아이보리 리넨 셔츠 · 크림 와이드",
-            "tags": [
-              "fashion",
-              "fragrance"
-            ]
-          },
-          {
-            "id": "b08",
-            "file": "25.jpg",
-            "place": "흰 갤러리",
-            "label": "블루 그레이 블레이저 · 쪽빛 스카프 · 무릎 위",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b09",
-            "file": "26.jpg",
-            "place": "햇살 골목",
-            "label": "블루 그레이 셔츠 · 바게트 봉투 들고 건너기",
-            "tags": [
-              "food",
-              "fashion"
-            ]
-          },
-          {
-            "id": "b10",
-            "file": "27.jpg",
-            "place": "노을 빛 야외",
-            "label": "블루 그레이 니트 · 근접",
-            "tags": [
-              "beauty",
-              "fragrance"
-            ]
-          },
-          {
-            "id": "b11",
-            "file": "28.jpg",
-            "place": "토프 벽",
-            "label": "블루 그레이 블레이저 · 근접",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b12",
-            "file": "29.jpg",
-            "place": "가을 가로수길",
-            "label": "블루 그레이 블레이저 · 차콜 플레어 · 전신",
-            "tags": [
-              "ent",
-              "fashion",
-              "travel"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b13",
-            "file": "30.jpg",
-            "place": "토프 벽",
-            "label": "블루 그레이 블레이저 · 웃음",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b14",
-            "file": "31.jpg",
-            "place": "작은 주방",
-            "label": "블루 그레이 앞치마 · 케이크에 딸기 올리기",
-            "tags": [
-              "food"
-            ]
-          },
-          {
-            "id": "b15",
-            "file": "32.jpg",
-            "place": "밝은 회색 배경",
-            "label": "블루 그레이 티 · 정면 근접",
-            "tags": [
-              "beauty"
-            ]
-          },
-          {
-            "id": "b16",
-            "file": "33.jpg",
-            "place": "라벤더 풀밭",
-            "label": "아이보리 티 · 위에서 본 미소",
-            "tags": [
-              "beauty",
-              "travel"
-            ]
-          }
+          "섹시한 연출 · 수염 · 10대 연출은 장난기 있는 래퍼 인상과 맞지 않아 쓰지 않아요."
         ]
       }
     },
     "M10": {
       "set": {
-        "dir": "C:/SYNK-LoRA/casting/idol_fresh_20261101/세트v4"
+        "dir": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell"
       },
       "stand": {
-        "src": "C:/SYNK-LoRA/casting/idol_fresh_20261101/세트v4/M10_fullbody.jpg",
-        "top": 328,
-        "feet": 2632
-      },
-      "loop": {
-        "src": "loop/M10.mp4",
-        "made": "11-03 · 약 3.9초 720×960 · 첫 그림 = 대표 사진 · loop/README.md 「아이돌 여덟」"
+        "src": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/세트_swell/M10_fullbody.jpg",
+        "top": 153,
+        "feet": 2212
       },
       "shotLabels": {
-        "context": "농구장 벤치 · 농구공",
-        "hands": "라임 소다 잔을 든 두 손"
+        "context": "햇살 드는 음악 작업실 · 건반과 헤드폰",
+        "hands": "실버 헤드폰을 매만지는 두 손"
       },
       "shotTags": {
         "context": [
-          "sports"
+          "tech",
+          "ent"
         ],
         "hands": [
-          "food"
+          "tech"
         ],
         "look-1": [
           "fashion"
@@ -3550,220 +2963,32 @@
       "face": [
         {
           "label": "눈",
-          "text": "가는 속쌍꺼풀이 속눈썹에 붙은 길고 가는 눈이에요. 눈꼬리가 살짝 올라가요."
+          "text": "투명 뿔테 안경 너머로 호기심 어린 또렷한 눈매가 보여요."
         },
         {
-          "label": "입",
-          "text": "웃으면 왼쪽 입꼬리가 더 올라가요. 입술만 쿨 핑크로 살려요."
+          "label": "안경",
+          "text": "회색빛 투명 뿔테 안경이 이 얼굴의 일부예요. 안경 없는 컷은 따로 정할 때만 써요."
         },
         {
-          "label": "얼굴선",
-          "text": "광대가 높고 턱이 날씬하게 각졌어요."
-        },
-        {
-          "label": "귀",
-          "text": "왼쪽 귀에 작은 은색 이어 커프를 하나 해요."
+          "label": "피부",
+          "text": "맑고 부드러운 피부예요. 수염 없이 매끈해요."
         },
         {
           "label": "머리",
-          "text": "칠흑 짧은 텍스처 컷에 앞머리가 결대로 흩어져요. 앞머리 서너 가닥만 옅은 은빛이에요."
+          "text": "애쉬 브라운 텍스처 컷이에요. 가볍게 뜬 앞머리가 안경테 위로 내려와요."
         }
       ],
-      "bodyNote": "175cm 마른 체형으로 가볍고 길쭉해요. 스트리트 옷을 넉넉하게 입어도 몸이 묻히지 않아요. 광고에서도 이 비율을 그대로 지켜요.",
+      "bodyNote": "177cm로 가볍고 슬림한 체형이에요. 가디건 · 셔츠 레이어드에서 단정하게 서요. 광고에서도 이 비율을 그대로 지켜요.",
       "direction": {
         "fit": [
-          "녹음 부스에서 랩 하기",
-          "농구장에서 공 끼고 웃음",
-          "스케이트 파크에서 보드 들기",
-          "아이스바 들고 바닷길 걷기",
-          "광장 계단에서 뛰어내리기"
+          "햇살 드는 음악 작업실에서 건반 누르기",
+          "실버 헤드폰을 매만지며 음악 듣기",
+          "노트북으로 곡 작업하다 웃음",
+          "게임 패드 쥐고 밤샘 게임",
+          "카페에서 음료 들고 악보 보기"
         ],
         "avoid": [
-          "섹시한 연출·수염·10대 같은 연출은 쓰지 않아요. 장난기 있어도 성인 막내로 보이게 찍어요."
-        ]
-      },
-      "fullAngles": {
-        "dir": "C:/SYNK-LoRA/datasets/M10_idol_maknae/v4",
-        "items": [
-          {
-            "key": "full-left",
-            "file": "15.jpg",
-            "label": "전신 옆",
-            "en": "SIDE"
-          },
-          {
-            "key": "full-back",
-            "file": "16.jpg",
-            "label": "전신 뒤",
-            "en": "BACK"
-          },
-          {
-            "key": "full-45",
-            "file": "17.jpg",
-            "label": "전신 45도",
-            "en": "3/4"
-          }
-        ]
-      },
-      "scenes": {
-        "dir": "C:/SYNK-LoRA/datasets/M10_idol_maknae/v4",
-        "items": [
-          {
-            "id": "b01",
-            "file": "18.jpg",
-            "place": "공원 돌계단",
-            "label": "딥 틸 후드 · 계단 오르기",
-            "tags": [
-              "fashion",
-              "sports"
-            ]
-          },
-          {
-            "id": "b02",
-            "file": "19.jpg",
-            "place": "녹음 부스",
-            "label": "검정 티 · 랩 하기",
-            "tags": [
-              "ent"
-            ]
-          },
-          {
-            "id": "b03",
-            "file": "20.jpg",
-            "place": "야외 농구장",
-            "label": "딥 틸 긴팔 티 · 농구공 끼고 웃음",
-            "tags": [
-              "sports"
-            ]
-          },
-          {
-            "id": "b04",
-            "file": "21.jpg",
-            "place": "밝은 책상",
-            "label": "회색 후드 · 스케치북에 그림",
-            "tags": [
-              "edu"
-            ]
-          },
-          {
-            "id": "b05",
-            "file": "22.jpg",
-            "place": "밤 강변 계단",
-            "label": "검정 바람막이 · 앉아서",
-            "tags": [
-              "fashion"
-            ]
-          },
-          {
-            "id": "b06",
-            "file": "23.jpg",
-            "place": "스케이트 파크",
-            "label": "딥 틸 티 · 스케이트보드",
-            "tags": [
-              "sports",
-              "fashion"
-            ]
-          },
-          {
-            "id": "b07",
-            "file": "24.jpg",
-            "place": "바닷가 길",
-            "label": "흰 티 · 배기 데님 · 라임 아이스바",
-            "tags": [
-              "food",
-              "travel"
-            ]
-          },
-          {
-            "id": "b08",
-            "file": "25.jpg",
-            "place": "스케이트 파크",
-            "label": "검정 라이더 · 딥 틸 스웨트 · 앉은 전신",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b09",
-            "file": "26.jpg",
-            "place": "도시 광장",
-            "label": "딥 틸 티 · 계단에서 뛰어내리기",
-            "tags": [
-              "fashion",
-              "sports"
-            ]
-          },
-          {
-            "id": "b10",
-            "file": "27.jpg",
-            "place": "노을 역광 야외",
-            "label": "검정 집업 후드 · 근접",
-            "tags": [
-              "beauty"
-            ]
-          },
-          {
-            "id": "b11",
-            "file": "28.jpg",
-            "place": "콘크리트 벽",
-            "label": "검정 라이더 · 근접",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b12",
-            "file": "29.jpg",
-            "place": "밝은 지하도",
-            "label": "검정 라이더 · 배기 데님 · 전신",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b13",
-            "file": "30.jpg",
-            "place": "콘크리트 벽",
-            "label": "검정 라이더 · 웃음",
-            "tags": [
-              "ent",
-              "fashion"
-            ],
-            "concept": true
-          },
-          {
-            "id": "b14",
-            "file": "31.jpg",
-            "place": "작은 주방",
-            "label": "회색 앞치마 · 팬케이크 뒤집기",
-            "tags": [
-              "food"
-            ]
-          },
-          {
-            "id": "b15",
-            "file": "32.jpg",
-            "place": "밝은 회색 배경",
-            "label": "딥 틸 티 · 정면 근접",
-            "tags": [
-              "beauty"
-            ]
-          },
-          {
-            "id": "b16",
-            "file": "33.jpg",
-            "place": "딥 틸 피크닉 담요",
-            "label": "검정 티 · 위에서 본 미소",
-            "tags": [
-              "travel"
-            ]
-          }
+          "섹시한 연출 · 수염 · 10대 연출은 긱시크 막내 인상과 맞지 않아 쓰지 않아요."
         ]
       }
     }

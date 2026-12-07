@@ -18,8 +18,10 @@
 // scene and played at the draft stage instead; the old A/B/C samples are kept outside the public
 // folder in archive/casting-voice-20261103/ (company folder). Do not add a `voices` field back.
 
-// 2026-11-03: the two idol teams (OPALINE F08 · F09 · F10 · F11, OUTBLUE M07 · M08 · M09 · M10) were added in the book's
+// 2026-11-03: the two idol teams (OPALINE F08 · F09 · F10 · F11, SWELL M07 · M08 · M09 · M10 — replaced 2026-12-07, see below) were added in the book's
 // order with the same rule — portrait = hero-s.webp, photos = <shot>-s.webp from the style-v4 casting book build.
+// 2026-12-07: the boy group was replaced — M07 · M08 · M09 · M10 are now SWELL (노아 · 시우 · 재윤 · 유찬, 2K heroes and
+// the 세트_swell set), copied from the casting book build by the same rule (portrait, photos and hair 2 · 3).
 
 // 2026-11-09 (i18n pass 2): customer-facing words (description · hairLabels · photo labels) are marked with k() —
 // the values stay Korean (the server and the casting code compare them), and screens translate them with t() when drawn.
@@ -137,28 +139,28 @@ export const CASTING_MODELS = Object.freeze([
     photos: photos('f11', [k('카키 필드 재킷 · 레이스 미디 · 레이스업 부츠'), k('오간자 트렌치 · 포플린 셔츠 · 크링클 와이드')], k('공원 피크닉 · 레모네이드')),
   },
   {
-    id: 'M07', name: '도현', gender: '남', description: k('친근한 · 믿음직한 · 따뜻한'), // i18n-skip
+    id: 'M07', name: '노아', gender: '남', description: k('상큼한 · 친근한 · 따뜻한'), // i18n-skip
     image: './assets/casting/m07.webp',
-    hairLabels: [k('기본 · 가른 앞머리'), k('앞으로 내린 앞머리'), k('손으로 넘긴 앞머리')],
-    photos: photos('m07', [k('스웨이드 초어 재킷 · 스트라이프 셔츠 · 에크루 치노'), k('스웨이드 모토 재킷 · 빈티지 티 · 생지 데님')], k('강변 벤치 · 아이스커피')),
+    hairLabels: [k('기본 · 애쉬 브라운 웨이브'), k('이마 드러낸 가른 머리'), k('부드러운 컬리 펌')],
+    photos: photos('m07', [k('크림 후드 · 카키 유틸리티 재킷 · 연청 데님'), k('스웰 블루 트랙 재킷 · 화이트 티 · 인디고 데님')], k('루프탑 카페 · 아이스 라떼')),
   },
   {
-    id: 'M08', name: '하람', gender: '남', description: k('상큼한 · 발랄한 · 친근한'), // i18n-skip
+    id: 'M08', name: '시우', gender: '남', description: k('세련된 · 청순한 · 차분한'), // i18n-skip
     image: './assets/casting/m08.webp',
-    hairLabels: [k('기본 · 베이비 펌'), k('헤어밴드로 넘긴 컬'), k('앞으로 부풀린 컬')],
-    photos: photos('m08', [k('보틀 그린 항공 재킷 · 블루 니트 · 빈티지 데님'), k('시어링 코트 · 하이넥 · 벨트 두 줄 데님')], k('스튜디오 앞 계단 · 물 한 병')),
+    hairLabels: [k('기본 · 칠흑 허쉬 장발'), k('반묶음 장발'), k('귀 뒤로 넘긴 슬릭 장발')],
+    photos: photos('m08', [k('아이보리 립 니트 폴로 · 차콜 와이드 팬츠'), k('글레이셔 블루 크롭 블루종 · 크림 셔츠 · 인디고 데님')], k('햇살 드는 갤러리 · 유리 향수병')),
   },
   {
-    id: 'M09', name: '서율', gender: '남', description: k('세련된 · 청순한 · 차분한'), // i18n-skip
+    id: 'M09', name: '재윤', gender: '남', description: k('힙한 · 개성 있는 · 발랄한'), // i18n-skip
     image: './assets/casting/m09.webp',
-    hairLabels: [k('기본 · 소프트 울프'), k('귀 뒤로 넘긴 울프'), k('뒤로 넘긴 앞머리')],
-    photos: photos('m09', [k('멀티 스트라이프 니트 · 버건디 글로시 팬츠'), k('케이프 차콜 블레이저 · 스카프 · 크림 팬츠')], k('책방 창가 · 책 읽기')),
+    hairLabels: [k('기본 · 블루블랙 숏 샤기'), k('이마 반쯤 올린 리프 숏컷'), k('깔끔하게 내린 크롭컷')],
+    photos: photos('m09', [k('차콜 스웨트셔츠 · 연청 카고 데님'), k('네이비 테크 베스트 · 화이트 롱슬리브 · 실버 체인')], k('서울 스케이트 광장 · 탄산 캔')),
   },
   {
-    id: 'M10', name: '지온', gender: '남', description: k('힙한 · 개성 있는 · 발랄한'), // i18n-skip
+    id: 'M10', name: '유찬', gender: '남', description: k('지적인 · 개성 있는 · 친근한'), // i18n-skip
     image: './assets/casting/m10.webp',
-    hairLabels: [k('기본 · 텍스처 컷'), k('검정 비니'), k('뒤로 넘긴 앞머리')],
-    photos: photos('m10', [k('코듀로이 블루종 · 레트로 저지 · 배기 데님 · 캡'), k('크링클 수트 재킷 · 딥 틸 후드 · 골반에 걸친 팬츠')], k('농구장 벤치 · 농구공')),
+    hairLabels: [k('기본 · 애쉬 브라운 텍스처 컷'), k('이마 드러낸 쉼표 머리'), k('라운드 안경 컬리 펌')],
+    photos: photos('m10', [k('버터 크림 가디건 · 코발트 티 · 생지 데님'), k('스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰')], k('햇살 드는 음악 작업실 · 건반과 헤드폰')),
   },
 ]);
 

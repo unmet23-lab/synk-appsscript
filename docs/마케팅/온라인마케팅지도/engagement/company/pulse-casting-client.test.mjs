@@ -62,7 +62,7 @@ test('the voice step is replaced by one line, the steps run 01 to 04, and no sum
 });
 
 // Portraits: f04 is the approved restored portrait; the later six (F05 · M04 · F06 · F07 · M05 · M06, 11-02) are the casting
-// book's site/img/<code>/hero-s.webp, and so are the two idol teams (F08~F11 · M07~M10, 11-03). No cross-model substitutions or transcoding.
+// book's site/img/<code>/hero-s.webp, and so are the two idol teams (F08~F11 · M07~M10, 11-03; M07~M10 replaced by SWELL 12-07). No cross-model substitutions or transcoding.
 const PORTRAIT_SHA256={
   "assets/casting/f04.webp": "2e58b62ce8039865bc4ed2a6165300c7a1147d5aabd745079c134bbe1d75cdfb",
   "assets/casting/f05.webp": "a9684afff3c8809e87d08aee4ff2e07317981eef6c3c3499cd6095761c59c510",
@@ -75,10 +75,10 @@ const PORTRAIT_SHA256={
   "assets/casting/f09.webp": "21ea31b184dcba783d08f0e107ecd4651aa11282a8b0b5785a295658bffbda32",
   "assets/casting/f10.webp": "3c4f4ab199ca8b1ff7dd339438b492e86031b1bfb7453e0c554b9d8651b1f7ba",
   "assets/casting/f11.webp": "b6eb83a6824e4fb13971e691434031356734c5ad144243f1ac4169d2022fb04b",
-  "assets/casting/m07.webp": "6da3ad5bc01209ddf655b6a39242d5b9e5a88dcabffbc271e28117cb0488ff69",
-  "assets/casting/m08.webp": "ab23ecc4f1a6367de758212a37262c06fb918f0be4a471453eb0e41f3fcb1ec5",
-  "assets/casting/m09.webp": "b3236cb582b8b98f295b6e1cd8d25fe92a5b027917273055a4b1fe7c9514e243",
-  "assets/casting/m10.webp": "e97dff1deb2313f919b255a737284c691a445d1bdeda8d40049a025dca72d990"
+  "assets/casting/m07.webp": "5c7e40d657458622a7c554fe2d7b1ef9fd9cdeeecfb1a97d69aec9e70e1f3ae8",
+  "assets/casting/m08.webp": "84227f3ccf8cc3a2eb5fe556756d1c72a13bab76597b2fd2bf4dae3e6ca2597f",
+  "assets/casting/m09.webp": "6171a4a1fff2c3d9b35eacc9f1ad371e95f030e48787f11e6167f89a68ef7a5e",
+  "assets/casting/m10.webp": "7e7bb5ec03cdc75565c60f09166274e55fb022a8a3aa3d51650456ebf445c6d9"
 };
 
 test('portraits keep their approved bytes and no model carries voices',async()=>{
@@ -168,24 +168,24 @@ const PHOTO_SHA256={
   "f11-fullbody.webp": "6e2dc021936cdbfd6ec688d4028192d3565272c1bbd40610c8a07e3b4c0291d0",
   "f11-look-1.webp": "a133593389bd26d442ec8bd7049e1603dbd393f26b2aea4fc1d213be9f4cc920",
   "f11-look-2.webp": "4d3c9545e66d1bcc4ff6df206412f8d737d8a61da058ac8ee74ec5db11feca5d",
-  "m07-context.webp": "d4fa2c4eb80da49fe9b28b2bc85592fb6f527d27f584572b71236cc0613b2402",
-  "m07-fullbody.webp": "72086f178fceb818c3b37594733f07052f98fafc8ffa3870f9139a65ee5514bb",
-  "m07-look-1.webp": "0b5379cd0501c5927b6ebde85f8b486650bb6bc72684a524fd12f1c5bae87031",
-  "m07-look-2.webp": "6ee51e11e298f841a7bdfcc2cd9a3b0a706755327361f471e07a660beee92ebf",
-  "m08-context.webp": "16e900cf63977207d114f88a675a9ebdb66579109564d34f713ac7ba3704eeb5",
-  "m08-fullbody.webp": "9b299d7269e00f221ad9fab9c710e0bd2701c430a9551f7745f93725abdd9bca",
-  "m08-look-1.webp": "9803dc903af028404ef4b6a8c8f33da88de0de32ee890c4d8acfc41b3e11ff52",
-  "m08-look-2.webp": "6c36d9a922ec7f0cdaaf4accfb00d758e9764d16b56ab9ffd88326bc3e8ff772",
-  "m09-context.webp": "82fa9340ee6d89094f303a2ccbb25ab9b08ff28bff788ec8431c1d5b59630cdf",
-  "m09-fullbody.webp": "a226a2b47e80d175cd67d220780e13412b30273a4662bdf87820753145f2f018",
-  "m09-look-1.webp": "ea605262739a6fb630549550ef4e68c725588941ef4d98098c3277300a5c9c83",
-  "m09-look-2.webp": "589f886adc43f15104612a253c9e7947d26836d0d4e30661d1cea0ce596d1d09",
-  "m10-context.webp": "10bf34d803fd08f528705ad8333374df518c6c95a956c4a5672b5702b9fbfa88",
-  "m10-fullbody.webp": "8e52f36d20bcade01a4a14385d52de75c26a5fc20396d9571b1f9b583100b3a1",
-  "m10-look-1.webp": "82ccd96198c580bfbf4983b71e24d52a2e4cfaae284aeb414161b9f52548e25b",
-  "m10-look-2.webp": "3861ac1e42b0e7c25efbc6c329ae175cce24f3430fa2dfa157e243cfee23596b"
+  "m07-context.webp": "7ecc4cd0b654645592ecff46abc6f28651ee1a1d601798bf2e8f84647e6473e5",
+  "m07-fullbody.webp": "cb0b2017ad9d1312678c88afde939353d9293ba7fccc23c69c759bacb6b9bf46",
+  "m07-look-1.webp": "a05731de7e8d651b0ae9c3aac4c849637ac8e7121ddfdade431f5e2ea7b22b64",
+  "m07-look-2.webp": "564b0d835dd95a4e2d658a88fd615223b90a353e69e8e3567c5133a9b4f07eab",
+  "m08-context.webp": "da9a6cb48cdfb783ec4229f05aa1f2eb6c9432e8b1ac8c342a6db616ce0ae06a",
+  "m08-fullbody.webp": "57c8028b59ea8e1cf417d88d3b82e93d003b57e919b69efad305d9357bc0c838",
+  "m08-look-1.webp": "be03136f7ad0cc5bb86bbac058d7a91425146cb7e2e494ebcafde9e938f0c46b",
+  "m08-look-2.webp": "297b36d636fc5b2c1af702b7c2421472e0ec7894152b6db92a4b63afe27b52cb",
+  "m09-context.webp": "9e6df52f5466ccba8a2b184834fbd3e4736332c2445cad10cec9d5bed1cc25cb",
+  "m09-fullbody.webp": "53dfba0c5e50db540e02955cc18379cad5dd8dbc3cff5fc90e37c2be2c08d436",
+  "m09-look-1.webp": "d1a1904a2e650424bc668702b5a2450a8d14bdd234d9a5e8f6ea9d4689516853",
+  "m09-look-2.webp": "70acaf55d7bbeedc20a07ba38004312b5e6ee7aaf5381b73fd1991e704508e3f",
+  "m10-context.webp": "2dcf05b163bd46a1edb3bb2a29d665723e06482bd407a037f74e81979c040cc6",
+  "m10-fullbody.webp": "637bd40d13292107aa47fb5fcf49f9e89af3ada55f590e3b944367c9a32f81c6",
+  "m10-look-1.webp": "00384a04c03f96a895c45312a5ef444a4e1583b96069bc767ade99fb54a0e54b",
+  "m10-look-2.webp": "dd683df3183150fc712f64200873b0ff64f87b5235cf2b03db17d1dbda656a86"
 };
-const LOOKS={M01:['셔츠 오피스','레더 스트리트','창가 카페 · 커피잔'],F01:['슬립 드레스','트렌치 캐주얼','화장대 · 립스틱 바르기'],F02:['파스텔 캐주얼','스트라이프 원피스','카페 카운터 · 딸기 라떼'],F03:['네이비 수트','코트 포멀','회의실 · 발표'],M02:['차콜 수트','스웨이드 캐주얼','바 라운지 · 위스키'],F04:['린넨 내추럴','니트 스커트','바닷가 산책로 · 탄산수'],M03:['스트리트','세미 포멀','음악 작업실 · 믹싱 데스크'],F05:['카디건 · 줄무늬 티','샴브레이 셔츠 · 앞치마','아침 주방 · 요리'],M04:['후드 집업 · 조거 팬츠','옥스퍼드 셔츠 · 치노(첫 출근)','원룸 · 택배 상자 열기'],F06:['캐멀 코트 · 터틀넥','실크 블라우스 · 진주 목걸이','창가 카페 · 책과 차'],F07:['크롭 스웻셔츠 · 레깅스','윈드브레이커 · 러닝 쇼츠','강변 러닝 뒤 · 스트레칭'],M05:['옥스퍼드 셔츠 · 치노(평일)','퀼팅 조끼 · 헨리넥(캠핑)','캠핑장 아침 · 커피 물 붓기'],M06:['러닝 윈드브레이커 · 쇼츠(운동)','오버핏 후드 · 카고 팬츠(캠퍼스)','농구장 벤치 · 경기 뒤 물 한 병'],F08:['검정 라이더 · 새틴 스커트(시티)','포플린 셔츠 · 체리 카디건 · 생지 데님(일상)','카페 창가 · 커피 한 잔'],F09:['프릴 블라우스 · 쉬폰 스커트 · 슬라우치 부츠(로맨틱)','자수 바시티 · 크림 쉬폰 원피스(스트리트)','꽃집 · 작은 꽃다발'],F10:['남색 니트 · 크림 셔츠 · 베이지 와이드(프레피)','애플 그린 바람막이 · 연청 와이드(스트리트)','연습실 · 쉬는 시간 물 한 병'],F11:['카키 필드 재킷 · 레이스 미디 · 레이스업 부츠','오간자 트렌치 · 포플린 셔츠 · 크링클 와이드','공원 피크닉 · 레모네이드'],M07:['스웨이드 초어 재킷 · 스트라이프 셔츠 · 에크루 치노','스웨이드 모토 재킷 · 빈티지 티 · 생지 데님','강변 벤치 · 아이스커피'],M08:['보틀 그린 항공 재킷 · 블루 니트 · 빈티지 데님','시어링 코트 · 하이넥 · 벨트 두 줄 데님','스튜디오 앞 계단 · 물 한 병'],M09:['멀티 스트라이프 니트 · 버건디 글로시 팬츠','케이프 차콜 블레이저 · 스카프 · 크림 팬츠','책방 창가 · 책 읽기'],M10:['코듀로이 블루종 · 레트로 저지 · 배기 데님 · 캡','크링클 수트 재킷 · 딥 틸 후드 · 골반에 걸친 팬츠','농구장 벤치 · 농구공']};
+const LOOKS={M01:['셔츠 오피스','레더 스트리트','창가 카페 · 커피잔'],F01:['슬립 드레스','트렌치 캐주얼','화장대 · 립스틱 바르기'],F02:['파스텔 캐주얼','스트라이프 원피스','카페 카운터 · 딸기 라떼'],F03:['네이비 수트','코트 포멀','회의실 · 발표'],M02:['차콜 수트','스웨이드 캐주얼','바 라운지 · 위스키'],F04:['린넨 내추럴','니트 스커트','바닷가 산책로 · 탄산수'],M03:['스트리트','세미 포멀','음악 작업실 · 믹싱 데스크'],F05:['카디건 · 줄무늬 티','샴브레이 셔츠 · 앞치마','아침 주방 · 요리'],M04:['후드 집업 · 조거 팬츠','옥스퍼드 셔츠 · 치노(첫 출근)','원룸 · 택배 상자 열기'],F06:['캐멀 코트 · 터틀넥','실크 블라우스 · 진주 목걸이','창가 카페 · 책과 차'],F07:['크롭 스웻셔츠 · 레깅스','윈드브레이커 · 러닝 쇼츠','강변 러닝 뒤 · 스트레칭'],M05:['옥스퍼드 셔츠 · 치노(평일)','퀼팅 조끼 · 헨리넥(캠핑)','캠핑장 아침 · 커피 물 붓기'],M06:['러닝 윈드브레이커 · 쇼츠(운동)','오버핏 후드 · 카고 팬츠(캠퍼스)','농구장 벤치 · 경기 뒤 물 한 병'],F08:['검정 라이더 · 새틴 스커트(시티)','포플린 셔츠 · 체리 카디건 · 생지 데님(일상)','카페 창가 · 커피 한 잔'],F09:['프릴 블라우스 · 쉬폰 스커트 · 슬라우치 부츠(로맨틱)','자수 바시티 · 크림 쉬폰 원피스(스트리트)','꽃집 · 작은 꽃다발'],F10:['남색 니트 · 크림 셔츠 · 베이지 와이드(프레피)','애플 그린 바람막이 · 연청 와이드(스트리트)','연습실 · 쉬는 시간 물 한 병'],F11:['카키 필드 재킷 · 레이스 미디 · 레이스업 부츠','오간자 트렌치 · 포플린 셔츠 · 크링클 와이드','공원 피크닉 · 레모네이드'],M07:['크림 후드 · 카키 유틸리티 재킷 · 연청 데님','스웰 블루 트랙 재킷 · 화이트 티 · 인디고 데님','루프탑 카페 · 아이스 라떼'],M08:['아이보리 립 니트 폴로 · 차콜 와이드 팬츠','글레이셔 블루 크롭 블루종 · 크림 셔츠 · 인디고 데님','햇살 드는 갤러리 · 유리 향수병'],M09:['차콜 스웨트셔츠 · 연청 카고 데님','네이비 테크 베스트 · 화이트 롱슬리브 · 실버 체인','서울 스케이트 광장 · 탄산 캔'],M10:['버터 크림 가디건 · 코발트 티 · 생지 데님','스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰','햇살 드는 음악 작업실 · 건반과 헤드폰']};
 
 test('every model shows exactly its four casting-book photos as zoomable buttons with labels, sizes and a casting book link, in editable and saved views',async()=>{
   const seen=new Set();

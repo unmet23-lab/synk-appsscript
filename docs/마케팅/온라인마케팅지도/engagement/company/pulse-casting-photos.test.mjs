@@ -107,14 +107,14 @@ const HAIR_SHA256={
   "m05-hair-3.webp": "33902df44910fc66940908c8124d28b15fb16f3d6c5257259021ebc30b808f36",
   "m06-hair-2.webp": "fe7410f4a557821d612bff32149305ce57810075560bc581dfa7ece06eb7c628",
   "m06-hair-3.webp": "a3426c7f4940adc616655b887a98a981224dcd1720d86b32638d0fb9b36e6782",
-  "m07-hair-2.webp": "a7fef081dc1018af3b5f0c9d91098264bbc47474ccf0bda971778d8d4d95fcb1",
-  "m07-hair-3.webp": "15deaea5f7d2c4aeb670852140d2659401a6b7b7188716e87defe846c5d95814",
-  "m08-hair-2.webp": "8f3d270cfed8c37b6e9c2bda50a95d0ee41fbb5b35ff3f1302a573816787f2c1",
-  "m08-hair-3.webp": "47ca351a9a8e5dbdd5535bc3af304f652862570f555bad2538327a5764a06cdf",
-  "m09-hair-2.webp": "d670923f66b27b32811d6e613b08dd1037da08ea893888d6142b6cd8c5b2b517",
-  "m09-hair-3.webp": "c4270089478eb2a710c3fa5cea40ef4a47444a67d8b7181b38335c8c4f76b613",
-  "m10-hair-2.webp": "608054cd8b1e3ed8ca2cedc913667ee23aa78cdd7b9ad68a868c8bc73fdd08b3",
-  "m10-hair-3.webp": "8156a90e32bfd4759bfa68620924fdf38b0afcb6f05138c1dfa8470597dc5b9a"
+  "m07-hair-2.webp": "f2b18be47620d8dbade9b9a40f02d88f8f99be7de4f55dee3bf60d6ff4a57c54",
+  "m07-hair-3.webp": "e7b0e133835472c5cdafaddd4ca178c1bffd7f7122fa5b0a2faa8ef6cf86e5e7",
+  "m08-hair-2.webp": "8f4c5cc67a86c3542b10350a7504af5b4385116f0b9c16a04ffeea35c7d31bb0",
+  "m08-hair-3.webp": "53d8c4d037597be63b2561e86789b2422e2a6901fd0f3f9037ce51f609b566d7",
+  "m09-hair-2.webp": "941b29b79e44a858377e5e2a13b85d245e94f92d92d406caaf6a6ff9c8b4dd75",
+  "m09-hair-3.webp": "b6eed424a1f791de400e68393cc679b9297ca6274b1101224fadbbebfd27d6c5",
+  "m10-hair-2.webp": "4dd5b6b329b43d3b64dc7f2cff406cd6acbc8731416dfbf329e23e2241b761e0",
+  "m10-hair-3.webp": "e9323c9304d8e9ab5f761cabd3c138dd5a0d34d1c79b7dddd7a8a9d934b495a0"
 };
 test('every model shows three hair photos from this app, byte for byte the approved copies',async()=>{
   const seen=new Set();
