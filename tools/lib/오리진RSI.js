@@ -164,6 +164,7 @@ function 검수행글(장) {
 }
 const 고객화면장 = (장) => 검수행글(장).includes('고객 화면');
 
+const 경로식 = /^\/(?:[A-Za-z0-9_%~-]+\/)+$/;
 /** 「- 측정 경로: /…/」의 경로. 없으면 null. */
 function 측정경로(장) {
   for (const v of 열쇠값(내용줄(장, '재는 값'), '측정 경로')) {
@@ -171,6 +172,304 @@ function 측정경로(장) {
     if (m) return m[1];
   }
   return null;
+}
+
+const 끝조사식 = /\/(?:에서도|에서는|으로도|으로는|부터는|까지는|에도|에는|에서|으로|까지|부터|이나|이고|이다|입니다|이에요|예요|에|로|을|를|은|는|이|가|의|와|과|도|만|나|고|다)$/;
+const 하드끝식 = /[\s"'`<>[\]{}「」『』（）‘’“”→|]/;
+const 마크다운뒤경계식 = /^(?=$|[\s"'`<>[\]{}「」『』（）‘’“”→|),.;!?]|[^\x21-\x7e])/;
+const 스킴없는싱크시작식 = /^(?:www\.)?synk[.\u3002\uFF0E\uFF61]im(?!(?:[A-Za-z0-9-]|[.\u3002\uFF0E\uFF61][A-Za-z0-9-]))/i;
+
+/**
+ * start에서 시작하는 URL 토큰의 끝 인덱스를 찾는다.
+ * - 괄호는 토큰 안에서 연 깊이(깊이)만큼만 닫는 ')'를 포함하고, 깊이 0의 ')'는 바깥 괄호로 보고 멈춘다.
+ * - ','·';'는 뒤가 끝·공백·https?://일 때만 경계로 보고, 경로 안의 쉼표(https://synk.im/korean/idioms,초급/ · https://example.org/a,초급(synk.im/…))는 한 토큰으로 소비한다.
+ * - '·'는 뒤가 https?:// 또는 독립 synk.im 도메인일 때만 경계로 보고, 경로 안의 비ASCII('https://synk.im/korean/idioms·초급/')는 자르지 않고 한 토큰으로 남긴다.
+ * - 닫는 마크다운 강조('*'/'**', '~~', 그리고 같은 줄 앞에 짝을 여는 '__'가 있을 때의 '__')만 문장 경계에서 멈추고, 일반 경로 끝의 '_'는 절대 지우지 않는다.
+ */
+function 주소끝찾기(s, start) {
+  const 줄시작 = s.lastIndexOf('\n', start - 1) + 1;
+  // 앞선 URL 내부의 * · ~ · __ 는 마크다운 여는 표식으로 세지 않는다.
+  const 앞줄 = s.slice(줄시작, start)
+    .replace(/https?:\/\/[^\s"'`<>[\]{}「」『』（）‘’“”→|)]+/gi, ' ')
+    .replace(/(?:^|[\s「『(\[,;·→])[A-Za-z0-9._-]+\/[^\s"'`<>[\]{}「」『』（）‘’“”→|)]+/g, ' ');
+  const 별둘열림 = ((앞줄.match(/\*\*/g) || []).length % 2) === 1;
+  const 별하나열림 = ((앞줄.replace(/\*\*/g, '').match(/\*/g) || []).length % 2) === 1;
+  const 물결열림 = ((앞줄.match(/~~/g) || []).length % 2) === 1;
+  const 이중밑줄열림 = ((앞줄.match(/__/g) || []).length % 2) === 1;
+  let i = start;
+  let 깊이 = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (하드끝식.test(ch)) break;
+    if (별둘열림 && ch === '*' && s[i + 1] === '*' && 마크다운뒤경계식.test(s.slice(i).replace(/^\*+/, ''))) break;
+    if (별하나열림 && ch === '*' && s[i + 1] !== '*' && 마크다운뒤경계식.test(s.slice(i + 1))) break;
+    if (물결열림 && ch === '~' && s[i + 1] === '~' && 마크다운뒤경계식.test(s.slice(i + 2))) break;
+    if (이중밑줄열림 && ch === '_' && s[i + 1] === '_' && 마크다운뒤경계식.test(s.slice(i + 2))) break;
+    if (i > start && /[^\x21-\x7e]/.test(s[i - 1]) && /^https?:\/\//i.test(s.slice(i))) break;
+    if (ch === '(') { 깊이 += 1; i += 1; continue; }
+    if (ch === ')') {
+      if (깊이 === 0) break;
+      깊이 -= 1;
+      i += 1;
+      continue;
+    }
+    if (ch === ',' || ch === ';') {
+      const 뒤 = s.slice(i + 1);
+      if (!뒤 || /^[\s]|^https?:\/\//i.test(뒤)) break;
+    }
+    if (ch === '·') {
+      const 뒤 = s.slice(i + 1);
+      if (/^https?:\/\//i.test(뒤) || 스킴없는싱크시작식.test(뒤)) break;
+    }
+    i += 1;
+  }
+  return i;
+}
+
+/** 단일 URL 문자열을 WHATWG URL 파서로 판독해 실제 synk.im(또는 www.synk.im) 호스트일 때만 정규화 객체를 돌려준다. */
+function 싱크주소판독(후보주소) {
+  const 꺼낸 = 주소꺼내기(후보주소);
+  if (!꺼낸) return null;
+  // 끝 슬래시 바로 뒤 한국어 조사(https://synk.im/studio/fit/에 → /studio/fit/)만 떼고, /studio/초급 · /lesson초급/ 같은 비ASCII 경로는 자르지 않는다.
+  const 다듬음 = 꺼낸.replace(끝조사식, '/');
+  try {
+    const p = new URL(다듬음);
+    if (!/^https?:$/.test(p.protocol)) return null;
+    if (p.username || p.password) return null;
+    if (p.hostname.toLowerCase().replace(/^www\./, '') !== 'synk.im') return null;
+    const 경로원문 = 다듬음.replace(/^https?:\/\/[^/?#]*/i, '').replace(/[?#].*$/, '');
+    const 비아스키경로 = /[^\x21-\x7e]/.test(경로원문);
+    const 경로 = p.pathname.replace(/\/index\.html$/i, '/');
+    const 루트인가 = 경로 === '/' || 경로 === '';
+    const 끝슬래시 = 경로.endsWith('/') ? 경로 : `${경로}/`;
+    return {
+      pathname: 경로,
+      정규경로: !비아스키경로 && !루트인가 && 경로식.test(끝슬래시) ? 끝슬래시 : null,
+      루트인가,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 글에서 실제 synk.im(또는 www.synk.im) 호스트를 가리키는 주소들을 왼쪽→오른쪽 단일 패스 렉서로 뽑아 정규화한다.
+ * - http(s):// · 비HTTP 스킴(ftp:// · mailto:) · 이메일(user@synk.im) · 스킴 없는 IPv4/localhost · 영문 TLD 외부 도메인(전각 점 포함)을
+ *   한 번에 소비하고 버리므로, 외부 주소 내부의 synk.im 문자열이나 구분자 뒤 오탐을 구조적으로 차단한다.
+ * - 괄호·라벨·강조(**…** · __…__)·구분자 뒤 주소는 별도 접두 화이트리스트 없이 자연스럽게 잡는다.
+ */
+function 싱크주소들(글) {
+  const s = String(글 || '');
+  const 결과 = [];
+  let i = 0;
+  while (i < s.length) {
+    const 남음 = s.slice(i);
+    if (/^https?:\/\//i.test(남음) && (i === 0 || !/[A-Za-z0-9+.]/.test(s[i - 1]))) {
+      const 끝 = 주소끝찾기(s, i);
+      const parsed = 싱크주소판독(s.slice(i, 끝));
+      if (parsed) 결과.push(parsed);
+      i = 끝;
+      continue;
+    }
+    if ((i === 0 || !/[A-Za-z0-9+.-]/.test(s[i - 1])) && /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|mailto:)/i.test(남음)) {
+      i = 주소끝찾기(s, i);
+      continue;
+    }
+    if (i === 0 || !/[A-Za-z0-9._%+-]/.test(s[i - 1])) {
+      const em = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:[.\u3002\uFF0E\uFF61][A-Za-z0-9-]+)+/.exec(남음);
+      if (em) { i += em[0].length; continue; }
+    }
+    const 이중밑줄앞 = i >= 2 && s[i - 1] === '_' && s[i - 2] === '_' && (i === 2 || !/[A-Za-z0-9._/@\u3002\uFF0E\uFF61-]/.test(s[i - 3]));
+    const 도메인앞경계 = i === 0 || 이중밑줄앞 || !/[A-Za-z0-9._/@\u3002\uFF0E\uFF61-]/.test(s[i - 1]);
+    if (도메인앞경계) {
+      // 스킴 없는 IPv6([::1]:3000/… · [::ffff:127.0.0.1]?q=…)는 콜론 2개 이상 + WHATWG URL 검증 통과 시에만 소비한다([1] 등 각주 오인 차단).
+      const ipv6 = /^\[[0-9a-fA-F:.]*:[0-9a-fA-F:.]*:[0-9a-fA-F:.]*\]/.exec(남음);
+      if (ipv6) {
+        let 유효ipv6 = false;
+        try { 유효ipv6 = Boolean(new URL(`http://${ipv6[0]}`)); } catch { /* 무시 */ }
+        if (유효ipv6) {
+          const 호스트끝 = i + ipv6[0].length;
+          const 뒤문자 = s[호스트끝] || '';
+          const 꼬리있음 = 뒤문자 === '/' || 뒤문자 === '?' || 뒤문자 === '#' || (뒤문자 === ':' && /^\d/.test(s.slice(호스트끝 + 1)));
+          if (꼬리있음) { i = 주소끝찾기(s, 호스트끝); continue; }
+        }
+      }
+      // 스킴 없는 IPv4 · localhost 외부 주소(127.0.0.1:3000/search?q=(synk.im/…) · 127.0.0.1?q=…)는 통째로 소비해 버린다.
+      const ip = /^(?:(?:\d{1,3}\.){3}\d{1,3}|localhost)(?![A-Za-z0-9.\u3002\uFF0E\uFF61-])/i.exec(남음);
+      if (ip) {
+        const 호스트끝 = i + ip[0].length;
+        const 뒤문자 = s[호스트끝] || '';
+        const 꼬리있음 = 뒤문자 === '/' || 뒤문자 === '?' || 뒤문자 === '#' || (뒤문자 === ':' && /^\d/.test(s.slice(호스트끝 + 1)));
+        if (꼬리있음) { i = 주소끝찾기(s, i); continue; }
+      }
+      // 전각 점(．。｡) 포함 도메인 전체를 한 번에 소비해 help．synk.im 이 synk.im 으로 잘못 잘리지 않게 한다.
+      const dm = /^([A-Za-z0-9-]+(?:[.\u3002\uFF0E\uFF61][A-Za-z0-9-]+)*[.\u3002\uFF0E\uFF61][A-Za-z]{2,})(?!(?:[A-Za-z0-9-]|[.\u3002\uFF0E\uFF61][A-Za-z0-9-]))/.exec(남음);
+      if (dm) {
+        const 호스트 = dm[1];
+        const 호스트끝 = i + 호스트.length;
+        const 뒤문자 = s[호스트끝] || '';
+        const 꼬리있음 = 뒤문자 === '/' || 뒤문자 === '?' || 뒤문자 === '#' || (뒤문자 === ':' && /^\d/.test(s.slice(호스트끝 + 1)));
+        const 끝 = 꼬리있음 ? 주소끝찾기(s, i) : 호스트끝;
+        const 호스트정규 = 호스트.replace(/[\u3002\uFF0E\uFF61]/g, '.').toLowerCase().replace(/^www\./, '');
+        if (호스트정규 === 'synk.im') {
+          const parsed = 싱크주소판독(`https://${s.slice(i, 끝)}`);
+          if (parsed) 결과.push(parsed);
+        }
+        i = 끝;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return 결과;
+}
+
+/** 글 안의 http(s) 주소 또는 독립 토큰 가운데 실제 synk.im 호스트 주소가 하나라도 있는가(루트 https://synk.im/ 포함, 외부 URL 경로 제외). */
+function 싱크사이트주소있음(글) {
+  return 싱크주소들(글).length > 0;
+}
+
+/**
+ * 장의 측정 경로 판독 상태(3값 분리 — 경로 없음과 꼴 오류·빈 선언을 뭉개지 않는다):
+ * - { 상태: '경로', 쪽: '/…/', 선언됨 }: 유효한 측정 경로가 읽힘
+ * - { 상태: '오류', 쪽: null, 선언됨, 사유, 원문 }: 「- 측정 경로:」 줄이 비었거나 꼴 오류·서로 다른 중복 선언, 또는 고객 화면 장에서 결과/본문 경로가 비정규·모호·상충·없음
+ * - { 상태: '없음', 쪽: null, 선언됨: false }: 측정 경로 줄도 없고 고객 화면 장도 아닌 비웹 장
+ */
+function 장경로상태(장, 결과덮어쓰기) {
+  const s = 장?.절?.get('재는 값');
+  const 원줄들 = s
+    ? 장.줄들.slice(s.시작, s.끝).map((l) => l.글).join('\n').replace(/<!--[\s\S]*?-->/g, '').split('\n')
+    : [];
+  const 선언들 = 원줄들
+    .map((l) => /^[-*]\s+측정 경로\s*[:：]\s*(.*)$/.exec(l.replace(/\*\*/g, '').trim()))
+    .filter(Boolean)
+    .map((m) => m[1].trim());
+  if (선언들.length) {
+    const 뽑힌 = 선언들.map((v) => /^`?(\/(?:[A-Za-z0-9_%~-]+\/)+)(?![^\s`,.;)])/.exec(v)?.[1] || null);
+    if (뽑힌.every(Boolean)) {
+      const 고유 = [...new Set(뽑힌)];
+      if (고유.length === 1) return { 상태: '경로', 쪽: 고유[0], 선언됨: true, 원문: 선언들.join(', ') };
+      return { 상태: '오류', 쪽: null, 선언됨: true, 사유: `「- 측정 경로:」에 서로 다른 경로가 둘 이상 적혔다(${고유.join(', ')})`, 원문: 선언들.join(', ') };
+    }
+    const 원문 = 선언들.map((v) => v || '(비어 있음)').join(', ');
+    return { 상태: '오류', 쪽: null, 선언됨: true, 사유: `「- 측정 경로:」 꼴이 맞지 않는다(${원문}) — /…/ 꼴로 적는다`, 원문 };
+  }
+  if (!고객화면장(장)) return { 상태: '없음', 쪽: null, 선언됨: false, 원문: '' };
+  const 결과 = String(결과덮어쓰기 !== undefined ? 결과덮어쓰기 : (장.머리.결과 || ''));
+  const 본문글 = ['재는 값', '만들 것', '한 문장'].flatMap((n) => 내용줄(장, n)).join('\n');
+  // 결과의 명시적 「--경로 /…/」를 본문 명령과 충돌 없을 때 우선 채택하고, 결과에 --경로가 없으면 결과 주소와 본문 --경로를 교차 대조한다.
+  const 결과명령들 = [...new Set([...결과.matchAll(/--경로\s+(\/(?:[A-Za-z0-9_%~-]+\/)+)/g)].map((m) => m[1]).filter((x) => 경로식.test(x)))];
+  const 본문명령들 = [...new Set([...본문글.matchAll(/--경로\s+(\/(?:[A-Za-z0-9_%~-]+\/)+)/g)].map((m) => m[1]).filter((x) => 경로식.test(x)))];
+  const 전체명령들 = [...new Set([...결과명령들, ...본문명령들])];
+  if (전체명령들.length > 1) return { 상태: '오류', 쪽: null, 선언됨: false, 사유: `「--경로」에 서로 다른 경로가 둘 이상 적혔다(${전체명령들.join(', ')})`, 원문: '' };
+  if (결과명령들.length === 1) return { 상태: '경로', 쪽: 결과명령들[0], 선언됨: false, 원문: '' };
+  const 결과주소들 = 싱크주소들(결과);
+  if (결과주소들.length) {
+    const 정규들 = [...new Set(결과주소들.map((x) => x.정규경로).filter(Boolean))];
+    if (!결과주소들.every((x) => Boolean(x.정규경로)) || 정규들.length !== 1) {
+      return { 상태: '오류', 쪽: null, 선언됨: false, 사유: '고객 화면 장 결과에 비정규·루트·복수 synk.im 주소가 있어 측정 경로를 확정할 수 없다', 원문: 결과 };
+    }
+    if (본문명령들.length === 1 && 본문명령들[0] !== 정규들[0]) {
+      return { 상태: '오류', 쪽: null, 선언됨: false, 사유: `「--경로」(${본문명령들[0]})와 결과 주소(${정규들[0]})가 서로 다르다`, 원문: 결과 };
+    }
+    return { 상태: '경로', 쪽: 정규들[0], 선언됨: false, 원문: '' };
+  }
+  if (본문명령들.length === 1) return { 상태: '경로', 쪽: 본문명령들[0], 선언됨: false, 원문: '' };
+  const 본문주소들 = 싱크주소들(본문글);
+  const 본문정규들 = [...new Set(본문주소들.map((x) => x.정규경로).filter(Boolean))];
+  if (본문주소들.length && 본문주소들.every((x) => Boolean(x.정규경로)) && 본문정규들.length === 1) {
+    return { 상태: '경로', 쪽: 본문정규들[0], 선언됨: false, 원문: '' };
+  }
+  return { 상태: '오류', 쪽: null, 선언됨: false, 사유: '고객 화면 장인데 측정 경로를 찾지 못했다(「- 측정 경로: /…/」 또는 결과의 synk.im/…/ 주소가 필요하다)', 원문: '' };
+}
+
+/**
+ * 장의 전체 기록(장.전체기록)을 문서에 적힌 인과 순서대로 한 번 훑어, 미확정 반영 줄에 대한 공식 「경로확정」 적기 표
+ * (Map: 장.기록 인덱스 → { 상태: '경로'|'없음', 쪽 })를 만든다.
+ * - 각 적기 줄은 문서상 자기보다 앞선 반영 줄과 그 시점까지 기록된 불변 확정(반영 줄 또는 직후 이탈 줄의 「경로 「/.../」」·「없음」)만 본다.
+ *   그래서 같은 분(HH:MM) 재반영에서도 앞 적기가 뒤 반영에 번지지 않고, 모호해서 거부된 적기가 나중 이탈 스냅샷으로 되살아나지 않는다.
+ * - 본문의 가변 경로 유무를 보지 않으므로, 미확정 장에 본문 경로를 추가한 뒤 #N 확정하거나, 비웹 확정한 옛 장에 본문 경로가 사후 추가돼도 흔들리지 않는다.
+ * - 허용 꼴(줄 전체 일치): 「경로확정 「#N <값>」」 · 「경로확정 「YYYY-MM-DD [HH:MM] <값>」」 · 「경로확정 「<값>」」(<값>은 /…/ 또는 없음).
+ * - 날짜 · 생략 꼴은 그 시점에 미확정인 후보 반영 줄이 정확히 1개일 때만 적용한다(2개 이상 모호하면 닫힌 실패).
+ */
+function 경로확정표(장) {
+  const 결과 = new Map();
+  if (!장) return 결과;
+  const 줄들 = Array.isArray(장.전체기록) && 장.전체기록.length
+    ? 장.전체기록
+    : [...(Array.isArray(장.기록) ? 장.기록 : []), ...(Array.isArray(장.적은기록) ? 장.적은기록 : [])];
+  const 풀기 = (v) => (v === '없음' ? { 상태: '없음', 쪽: null }
+    : v === '미확정' ? { 상태: '미확정', 쪽: null }
+      : v && 경로식.test(v) ? { 상태: '경로', 쪽: v } : null);
+  const 반영목록 = [];
+  let 상태인덱스 = 0;
+  let 순번 = 0;
+  let 직전반영 = null;
+  let 직전이탈봄 = false;
+  for (const r of 줄들) {
+    if (!r) continue;
+    const 상태줄인가 = r.종류 === '상태' || (r.종류 === undefined && typeof r.상태 === 'string');
+    if (상태줄인가) {
+      const idx = 상태인덱스;
+      상태인덱스 += 1;
+      if (r.상태 === '반영됨') {
+        순번 += 1;
+        const 덧 = 풀기(r.덧말?.경로);
+        직전반영 = { idx, 순번, e: r, 확정됨: Boolean(덧 && (덧.상태 === '경로' || 덧.상태 === '없음')) };
+        직전이탈봄 = false;
+        반영목록.push(직전반영);
+      } else if (직전반영 && !직전이탈봄) {
+        직전이탈봄 = true;
+        if (!직전반영.확정됨) {
+          const 덧 = 풀기(r.덧말?.경로);
+          if (덧 && (덧.상태 === '경로' || 덧.상태 === '없음')) 직전반영.확정됨 = true;
+        }
+      }
+      continue;
+    }
+    const m = /^경로확정 「(?:(?:#([1-9]\d*)|(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?) )?([^」]+)」$/.exec(String(r.글 || '').trim());
+    if (!m) continue;
+    const [, 번호글, 지정날, 지정시각, 값] = m;
+    const p = 값 === '없음' ? { 상태: '없음', 쪽: null } : 경로식.test(값) ? { 상태: '경로', 쪽: 값 } : null;
+    if (!p) continue;
+    const 후보 = 반영목록.filter((item) => {
+      if (item.확정됨) return false;
+      if (Number.isFinite(r.ms) && Number.isFinite(item.e.ms) && r.ms < item.e.ms) return false;
+      if (번호글) return item.순번 === Number(번호글);
+      if (지정날) {
+        if (날ms(지정날) === null || 지정날 !== item.e.날) return false;
+        if (지정시각 && 지정시각 !== item.e.시각) return false;
+        return true;
+      }
+      return true;
+    });
+    if (후보.length === 1) 결과.set(후보[0].idx, p);
+  }
+  return 결과;
+}
+
+/** 장의 기록에서 idx번째 「반영됨」 줄 자체 또는 직후 상태 이탈 줄의 불변 「경로」 덧말을 푼다. 없으면 null. */
+function 반영줄덧말경로(장, idx) {
+  const 기록 = Array.isArray(장?.기록) ? 장.기록 : [];
+  const e = 기록[idx];
+  if (!e || e.상태 !== '반영됨') return null;
+  const 풀기 = (v) => (v === '없음' ? { 상태: '없음', 쪽: null }
+    : v === '미확정' ? { 상태: '미확정', 쪽: null }
+      : v && 경로식.test(v) ? { 상태: '경로', 쪽: v } : null);
+  const 직접 = 풀기(e.덧말?.경로);
+  if (직접) return 직접;
+  for (let j = idx + 1; j < 기록.length; j += 1) {
+    const 다음 = 기록[j];
+    if (!다음?.상태) continue;
+    if (다음.상태 === '반영됨') break;
+    return 풀기(다음.덧말?.경로);
+  }
+  return null;
+}
+
+/** 장의 측정 경로: 「- 측정 경로:」 → 「--경로 /…/」 → synk.im/…/ . 뒤의 둘은 고객 화면인 옛 장만 본다(내부 도구 장이 화면 주소를 말하기만 해도 겹치지 않게). */
+function 장경로(장, 결과덮어쓰기) {
+  return 장경로상태(장, 결과덮어쓰기).쪽;
 }
 
 /** 근거 줄의 확인일들: 「확인일: YYYY-MM-DD」 「(YYYY-MM-DD 확인)」. */
@@ -831,6 +1130,6 @@ function 후보사전채점(옵션 = {}) {
 }
 
 module.exports = {
-  RSI시행날, 부서들, 내부키, 개편일, RSI오류, 등록도메인, 주소열쇠, 글주소들, 수집함읽기, 수집함풀기, 기각색인풀기, 시행대상, RSI관문판정, 내용줄, 열쇠값, 측정경로, 고객화면장,
+  RSI시행날, 부서들, 내부키, 개편일, RSI오류, 등록도메인, 주소열쇠, 글주소들, 수집함읽기, 수집함풀기, 기각색인풀기, 시행대상, RSI관문판정, 내용줄, 열쇠값, 경로식, 측정경로, 싱크주소들, 장경로상태, 장경로, 싱크사이트주소있음, 반영줄덧말경로, 경로확정표, 고객화면장,
   요청발행, 요청줄닫기, 닫힌줄맞춤, 요청마감, 장상태읽기, 끝난장요청들, 공용요청막음, 요청경로검사, 수동마감찾기, 정규경로, 잠금차례, 슬롯배분정렬, 후보사전채점, 한국날, 날ms, 잠그고, 원자쓰기, 읽기,
 };

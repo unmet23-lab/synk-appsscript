@@ -353,12 +353,12 @@ test('조건이 붙은 옮김: 검수 없이 반영됨, 큼인데 보셨음 없�
   assert.equal(거절코드(() => 옮겨('261202-ACADEMY-review', '반영됨', { 검수: '고쳐서 통과(2회)', 검수자: '  ' })), 3);
   assert.equal(거절코드(() => 옮겨('261202-ACADEMY-review', '설계중', { 검수: '통과 못 함', 글: '근거가 약함' })), 3);
   assert.equal(옮겨('261202-ACADEMY-review', '반영됨', { 검수: '고쳐서 통과(2회)', 검수자: 'Opus 대체(카본 한도 · Fable 92%)' }).새상태, '반영됨');
-  assert.match(읽기(폴더, '261202-ACADEMY-review'), /- 검수: 고쳐서 통과\(2회\)\n[\s\S]*- 2026-12-02 12:00 시험: 반영됨 — 검수 「고쳐서 통과\(2회\)」 검수자 「Opus 대체\(카본 한도 · Fable 92%\)」\n$/);
+  assert.match(읽기(폴더, '261202-ACADEMY-review'), /- 검수: 고쳐서 통과\(2회\)\n[\s\S]*- 2026-12-02 12:00 시험: 반영됨 — 검수 「고쳐서 통과\(2회\)」 검수자 「Opus 대체\(카본 한도 · Fable 92%\)」 경로 「없음」\n$/);
 
   // 검수자가 머리에 손으로 적은 검수 값도 인정하고, 기록에 남긴다
   장쓰기(폴더, '261202-ACADEMY-hand', { 상태: '검수중', 검수: '첫 검수 통과' });
   assert.equal(옮겨('261202-ACADEMY-hand', '반영됨', { 검수자: 봄 }).새상태, '반영됨');
-  assert.match(읽기(폴더, '261202-ACADEMY-hand'), /시험: 반영됨 — 검수 「첫 검수 통과」 검수자 「카본 → Fable」\n$/);
+  assert.match(읽기(폴더, '261202-ACADEMY-hand'), /시험: 반영됨 — 검수 「첫 검수 통과」 검수자 「카본 → Fable」 경로 「없음」\n$/);
 
   // 「검수 없음(내부 도구)」는 부서가 아니라 검수 행이 내부 도구인 장만 받고, 그때만 검수자 없이 된다
   장쓰기(폴더, '261202-ALL-screen', { 상태: '검수중', 검수행: '고객 화면', 재는값: ['- 들어올 길: 메일', '- 핵심 행동: 가입'] });
@@ -930,7 +930,7 @@ test('--검수묶음은 검수중에서 나갈 때만 받고 기록 줄에 남�
   판.상태옮기기({ 폴더, id: '261202-ACADEMY-bundle', 새상태: '검수중', 누가: '구현', 현재ms: 지금 });
   const c = 실행(['상태', '261202-ACADEMY-bundle', '반영됨', '--누가', '검수', '--검수', '첫 검수 통과', '--검수자', '카본 → Fable', '--검수묶음', 'lab-bundle-1'], 폴더);
   assert.equal(c.status, 0, c.stderr);
-  assert.match(읽기(폴더, '261202-ACADEMY-bundle'), / 검수: 반영됨 — 검수 「첫 검수 통과」 검수자 「카본 → Fable」 검수묶음 「lab-bundle-1」\n$/);
+  assert.match(읽기(폴더, '261202-ACADEMY-bundle'), / 검수: 반영됨 — 검수 「첫 검수 통과」 검수자 「카본 → Fable」 검수묶음 「lab-bundle-1」 경로 「없음」\n$/);
   const 장 = 판.장불러오기(path.join(폴더, '261202-ACADEMY-bundle.md'));
   assert.equal(장.기록[장.기록.length - 1].덧말.검수묶음, 'lab-bundle-1');
 });
@@ -1031,7 +1031,7 @@ test('CLI 한 바퀴: 새로 → 채우기 → 만드는중 → 검수중 → �
   assert.equal(기록줄.length, 6);
   assert.match(기록줄[0], /^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} 기획: 기획됨 — 새로 만듦$/);
   assert.match(기록줄[2], / 구현 · 1회차: 검수중 — 결과 「docs\/마케팅\/x\/최종\.mp4」$/);
-  assert.match(기록줄[3], / 검수 · 1회차: 반영됨 — 검수 「첫 검수 통과」 검수자 「Fable 마감작업」 글: 마감 검수 표 그대로$/);
+  assert.match(기록줄[3], / 검수 · 1회차: 반영됨 — 검수 「첫 검수 통과」 검수자 「Fable 마감작업」 경로 「없음」 글: 마감 검수 표 그대로$/);
   assert.match(기록줄[4], / 총괄: 지적 — 유호님: 끝 자막 한 글자 고침, 그 자리에서 고쳤음$/);
   assert.match(기록줄[5], / 총괄: 닫음$/);
   assert.match(끝글, /- 상태: 닫음\n[\s\S]*- 결과: docs\/마케팅\/x\/최종\.mp4\n- 검수: 첫 검수 통과\n/);
@@ -1119,7 +1119,7 @@ test('생략(한도 없음)은 검수 행이 백엔드 하나인 장만, 검수�
   assert.equal(옮겨('261202-ALL-backend', { 검수: 생략, 검수자: 빠짐, 검수묶음: 'ok-backend-skip-1' }).새상태, '반영됨');
   const 글 = 읽기(폴더, '261202-ALL-backend');
   assert.match(글, /- 검수: 생략\(한도 없음\)\n/);
-  assert.ok(글.endsWith(`구현: 반영됨 — 검수 「생략(한도 없음)」 검수자 「${빠짐}」 검수묶음 「ok-backend-skip-1」\n`), 글);
+  assert.ok(글.endsWith(`구현: 반영됨 — 검수 「생략(한도 없음)」 검수자 「${빠짐}」 검수묶음 「ok-backend-skip-1」 경로 「없음」\n`), 글);
   assert.deepEqual(판.점검({ 폴더, ids: ['261202-ALL-backend'] }).장[0].까닭, []);
   // 머리에 손으로 생략을 적은 다른 행의 장은 점검이 잡는다
   장쓰기(폴더, '261202-ACADEMY-hand-skip', { 상태: '반영됨', 검수: 생략 });
@@ -1218,7 +1218,7 @@ test('검수 행: 고객 화면 + 백엔드 한 줄을 받고(다른 묶음은 �
   assert.match(오류잡기(() => 옮겨('ok-both-review-screen')).message, /^검수 행이 고객 화면 \+ 백엔드인 장은 --검수묶음에 묶음 이름이 둘 이상\(쉼표로\) 있어야 한다/);
   assert.match(오류잡기(() => 옮겨('ok-both-review-screen, made-up-both-review-server')).message, /검수묶음 「made-up-both-review-server」이/);
   assert.equal(옮겨('ok-both-review-screen,ok-both-review-server').새상태, '반영됨');
-  assert.match(읽기(폴더, '261202-ACADEMY-both-review'), / 검수자 「카본 → Fable」 검수묶음 「ok-both-review-screen, ok-both-review-server」\n$/);
+  assert.match(읽기(폴더, '261202-ACADEMY-both-review'), / 검수자 「카본 → Fable」 검수묶음 「ok-both-review-screen, ok-both-review-server」 경로 「미확정」\n$/);
 });
 
 test('같은 장을 두 쪽이 함께 고쳐도 잠금이 차례를 세워 어느 기록도 사라지지 않고, 잠금을 못 얻으면 종료 3이며 잠금 파일을 남기지 않는다', async (t) => {
@@ -3469,4 +3469,90 @@ test('[Astra r4 P1-3] 다음 --줄기 shift --수 1: 차례 1 재심필요 SHIFT
   // 돌려받은 2순위 장은 실제로 만드는중으로 들어간다(종료 2로 막히지 않는다).
   판.상태옮기기({ ...공통, id: 정상장.id, 새상태: '만드는중', 누가: '구현' });
   assert.match(읽기(폴더, 정상장.id), /- 상태: 만드는중/);
+});
+
+test('반영됨 진입과 옛 반영됨 이탈 시 측정 경로를 기록 줄의 「경로 「/.../」」에 스냅샷한다', (t) => {
+  const 폴더 = 임시판(t);
+  const 공통 = { 폴더, 선점원장: path.join(폴더, 'lease.sqlite'), 현재ms: 지금 };
+  // 1) 검수중 → 반영됨: 본문 측정 경로를 기록 줄에 박고, 장풀기가 덧말.경로로 읽는다
+  장쓰기(폴더, '261202-ACADEMY-snap-new', {
+    상태: '검수중', 검수행: '콘텐츠',
+    재는값: ['- 측정 경로: /korean/idioms/', '- 14일 목표: 방문 20회 이상'],
+  });
+  판.상태옮기기({ ...공통, id: '261202-ACADEMY-snap-new', 새상태: '반영됨', 검수: '첫 검수 통과', 검수자: 'GPT → Fable', 누가: '구현' });
+  const 새장 = 판.장풀기(읽기(폴더, '261202-ACADEMY-snap-new'), '261202-ACADEMY-snap-new.md');
+  assert.equal(새장.기록.at(-1).덧말.경로, '/korean/idioms/');
+  // 이미 반영됨 줄에 경로가 있으면 만드는중 이탈 줄에는 중복으로 박지 않는다
+  판.상태옮기기({ ...공통, id: '261202-ACADEMY-snap-new', 새상태: '만드는중', 다시: true, 누가: '구현', 글: '수정' });
+  assert.equal(판.장풀기(읽기(폴더, '261202-ACADEMY-snap-new'), '261202-ACADEMY-snap-new.md').기록.at(-1).덧말.경로, undefined);
+
+  // 2) 옛 반영됨 장(반영됨 줄에 경로 없음)이 만드는중으로 나갈 때 떠나기 직전 경로를 스냅샷한다
+  장쓰기(폴더, '261202-ACADEMY-snap-old', {
+    상태: '반영됨', 검수행: '콘텐츠',
+    재는값: ['- 측정 경로: /shift/ai-one-task/', '- 14일 목표: 방문 20회 이상'],
+    기록: ['- 2026-12-02 09:40 구현: 반영됨 — 검수 「첫 검수 통과」'],
+  });
+  판.상태옮기기({ ...공통, id: '261202-ACADEMY-snap-old', 새상태: '만드는중', 다시: true, 누가: '구현', 글: '수정' });
+  assert.equal(판.장풀기(읽기(폴더, '261202-ACADEMY-snap-old'), '261202-ACADEMY-snap-old.md').기록.at(-1).덧말.경로, '/shift/ai-one-task/');
+
+  // 3) 측정 경로가 없는 내부 도구 장은 반영됨 줄에 「경로 「없음」」을 박아 사후 본문 추가와 옛 장을 구분한다(이탈 시 중복 없음)
+  장쓰기(폴더, '261202-ALL-snap-tool', { 상태: '검수중', 검수행: '내부 도구' });
+  판.상태옮기기({ ...공통, id: '261202-ALL-snap-tool', 새상태: '반영됨', 검수: '검수 없음(내부 도구)', 누가: '구현' });
+  assert.equal(판.장풀기(읽기(폴더, '261202-ALL-snap-tool'), '261202-ALL-snap-tool.md').기록.at(-1).덧말.경로, '없음');
+  판.상태옮기기({ ...공통, id: '261202-ALL-snap-tool', 새상태: '닫음', 누가: '기획', 글: '종료' });
+  assert.equal(판.장풀기(읽기(폴더, '261202-ALL-snap-tool'), '261202-ALL-snap-tool.md').기록.at(-1).덧말.경로, undefined);
+
+  // 4) Fable 설계 검토 P1: 「- 측정 경로:」 꼴이 틀린 장은 반영됨 진입을 종료 3으로 거절하고, 옛 반영됨 장의 이탈은 「미확정」으로 스냅샷한다
+  장쓰기(폴더, '261202-ACADEMY-snap-bad', {
+    상태: '검수중', 검수행: '콘텐츠',
+    재는값: ['- 측정 경로: /korean/idioms', '- 14일 목표: 방문 20회 이상'],
+  });
+  const badErr = 오류잡기(() => 판.상태옮기기({ ...공통, id: '261202-ACADEMY-snap-bad', 새상태: '반영됨', 검수: '첫 검수 통과', 검수자: 'GPT → Fable', 누가: '구현' }));
+  assert.equal(badErr.코드, 3);
+  assert.match(badErr.message, /측정 경로.*꼴이 맞지 않는다/);
+
+  장쓰기(폴더, '261202-ACADEMY-snap-old-bad', {
+    상태: '반영됨', 검수행: '콘텐츠',
+    재는값: ['- 측정 경로: /korean/idioms', '- 14일 목표: 방문 20회 이상'],
+    기록: ['- 2026-12-02 09:40 구현: 반영됨 — 검수 「첫 검수 통과」'],
+  });
+  판.상태옮기기({ ...공통, id: '261202-ACADEMY-snap-old-bad', 새상태: '만드는중', 다시: true, 누가: '구현', 글: '수정' });
+  assert.equal(판.장풀기(읽기(폴더, '261202-ACADEMY-snap-old-bad'), '261202-ACADEMY-snap-old-bad.md').기록.at(-1).덧말.경로, '미확정');
+
+  // 5) v2-r2 GA4: 값이 비어 있는 「- 측정 경로:」 선언도 반영 진입을 종료 3으로 거절한다
+  장쓰기(폴더, '261202-ACADEMY-snap-empty', {
+    상태: '검수중', 검수행: '콘텐츠',
+    재는값: ['- 측정 경로:', '- 14일 목표: 방문 20회 이상'],
+  });
+  const emptyErr = 오류잡기(() => 판.상태옮기기({ ...공통, id: '261202-ACADEMY-snap-empty', 새상태: '반영됨', 검수: '첫 검수 통과', 검수자: 'GPT → Fable', 누가: '구현' }));
+  assert.equal(emptyErr.코드, 3);
+  assert.match(emptyErr.message, /비어 있음/);
+
+  // 6) v2-r2 A2: 본문 경로가 없는 옛 반영됨 장에 「경로확정 「/.../」」 적기를 남긴 뒤 닫음으로 떠나면 이탈 줄에 확정 경로를 보존한다
+  장쓰기(폴더, '261202-ACADEMY-snap-confirmed', {
+    상태: '반영됨', 검수행: '콘텐츠',
+    재는값: ['- 14일 목표: 방문 20회 이상'],
+    기록: ['- 2026-12-02 09:40 구현: 반영됨 — 검수 「첫 검수 통과」'],
+  });
+  판.적기({ 폴더, id: '261202-ACADEMY-snap-confirmed', 누가: '총괄', 글: '경로확정 「/korean/idioms/」', 현재ms: 지금 });
+  판.상태옮기기({ ...공통, id: '261202-ACADEMY-snap-confirmed', 새상태: '닫음', 누가: '총괄', 글: '마감', 현재ms: 지금 + 60000 });
+  assert.equal(판.장풀기(읽기(폴더, '261202-ACADEMY-snap-confirmed'), '261202-ACADEMY-snap-confirmed.md').기록.at(-1).덧말.경로, '/korean/idioms/');
+
+  // 7) v2-r3 GA2 · A2: 외부 도메인 경로의 synk.im/ 은 「없음」, 실제 synk.im 호스트 결과는 ALL 부서 포함 일관되게 「미확정」
+  장쓰기(폴더, '261202-ACADEMY-snap-extpr', { 상태: '검수중', 검수행: '콘텐츠', 재는값: ['- 감'] });
+  판.상태옮기기({ ...공통, id: '261202-ACADEMY-snap-extpr', 새상태: '반영됨', 검수: '첫 검수 통과', 검수자: 'GPT → Fable', 결과: 'https://github.com/team/synk.im/pull/42', 누가: '구현' });
+  assert.equal(판.장풀기(읽기(폴더, '261202-ACADEMY-snap-extpr'), '261202-ACADEMY-snap-extpr.md').기록.at(-1).덧말.경로, '없음');
+
+  장쓰기(폴더, '261202-ALL-snap-synkurl', { 상태: '검수중', 검수행: '콘텐츠', 재는값: ['- 감'] });
+  판.상태옮기기({ ...공통, id: '261202-ALL-snap-synkurl', 새상태: '반영됨', 검수: '첫 검수 통과', 검수자: 'GPT → Fable', 결과: 'https://synk.im/korean/idioms/', 누가: '구현' });
+  assert.equal(판.장풀기(읽기(폴더, '261202-ALL-snap-synkurl'), '261202-ALL-snap-synkurl.md').기록.at(-1).덧말.경로, '미확정');
+
+  // 8) v2-r4 GA4 · GA8: 루트 https://synk.im/ 도 「미확정」, 괄호 든 외부 URL은 「없음」
+  장쓰기(폴더, '261202-ACADEMY-snap-root', { 상태: '검수중', 검수행: '콘텐츠', 재는값: ['- 감'] });
+  판.상태옮기기({ ...공통, id: '261202-ACADEMY-snap-root', 새상태: '반영됨', 검수: '첫 검수 통과', 검수자: 'GPT → Fable', 결과: 'https://synk.im/', 누가: '구현' });
+  assert.equal(판.장풀기(읽기(폴더, '261202-ACADEMY-snap-root'), '261202-ACADEMY-snap-root.md').기록.at(-1).덧말.경로, '미확정');
+
+  장쓰기(폴더, '261202-ACADEMY-snap-extparen', { 상태: '검수중', 검수행: '콘텐츠', 재는값: ['- 감'] });
+  판.상태옮기기({ ...공통, id: '261202-ACADEMY-snap-extparen', 새상태: '반영됨', 검수: '첫 검수 통과', 검수자: 'GPT → Fable', 결과: 'https://docs.example.org/issues/(synk.im/korean/idioms/)', 누가: '구현' });
+  assert.equal(판.장풀기(읽기(폴더, '261202-ACADEMY-snap-extparen'), '261202-ACADEMY-snap-extparen.md').기록.at(-1).덧말.경로, '없음');
 });
