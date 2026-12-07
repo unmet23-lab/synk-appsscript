@@ -469,12 +469,12 @@ img[data-cap]{--cap-k:1.47;margin:auto;max-width:calc(var(--cap-w) * var(--cap-k
   .sx-q[data-step=model] .sx-q-ask{order:0;flex:none;margin-top:44px}
   .sx-q[data-step=model] .sx-q-foot{position:fixed;left:0;right:0;z-index:7}
   .sx-q[data-step=model] .sx-q-stage{padding-bottom:76px}
-  .sx-wall,.sx-wall.is-plain{position:relative;inset:auto;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:calc((100vw - 2px)/3*1.2)}
+  .sx-wall,.sx-wall.is-plain{position:relative;inset:auto;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:calc((100vw - 2px)/3*1.2);padding-bottom:40px}
   .sx-casting{position:relative;inset:auto;width:100%;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:auto;padding-bottom:34px} /* 폭은 칸이 정한다 — 후보 사진이 칸 위에 겹쳐 놓이면(data-cap) 내용 폭이 없어 가운데 맞춤(.sx-q-view place-items)에 3px로 줄었다(11-13) */
   .sx-casting-lead{grid-row:auto;grid-column:1/-1;height:62vh;height:62dvh}
   .sx-casting .sx-cast{grid-column:auto;aspect-ratio:3/4}
   .sx-casting-all{right:0;bottom:4px;background:none}
-  .sx-wall-close{position:relative;grid-column:1/-1;justify-self:end;background:none}
+  .sx-wall-close{position:absolute;right:0;bottom:4px;background:none}
   .sx-q[data-step=what] .sx-q-screen{height:19vh;height:19dvh}
   /* 세로 창의 업종 작품 그림(data-shot): 첫 단계 띠(19dvh)에서 세로 작품 · 모델 장면은 오른쪽에 붙이고 이름 글줄은 그 왼쪽 빈자리에 둔다(그림을 가로지르지 않게).
      큰 칸의 가로 작품은 칸 위에 붙인다 — 62dvh 칸 가운데에 두면 위아래 검정이 「아직 안 뜬 칸」처럼 보인다. 칸 높이는 그대로 둔다(그림 꼴에 묶으면 후보 칸을 가리켜 사람 사진이 될 때 칸이 커져 후보 칸이 마우스 밑에서 밀린다). 폭 상한 띠는 그대로 걸린다(cqw). */
@@ -2751,7 +2751,8 @@ html.sx.has-room-head:not(.is-staff) .notification-panel .empty-note{font-size:1
   .sx-q[data-act] .sx-q-foot .sx-go{min-height:54px}
   .sx-q[data-act] .sx-q-back{min-height:54px;min-width:76px;padding:0 18px}
   .sx-q[data-act] .sx-q-screen{display:none}
-  .sx-q[data-act][data-step=model] .sx-q-screen{display:block;position:relative;order:2;flex:none;height:min(64vh,520px);margin:16px 12px 0;border-radius:20px;overflow:hidden;background:#06162c}
+  .sx-q[data-act][data-step=model] .sx-q-screen{display:block;position:relative;order:2;flex:none;height:auto;margin:16px 12px 0;border-radius:20px;overflow:hidden;background:#06162c}
+  .sx-q[data-act][data-step=model] .sx-q-screen::after{display:none}
   .sx-q[data-act][data-step=model] .sx-q-head{padding:104px 20px 0}
   .sx-q[data-act][data-step=model] .sx-q-title{font-size:28px}
   .sx-q[data-act] .sx-row{min-height:60px;padding:10px 16px}.sx-q[data-act] .sx-row-main b{font-size:15px}
