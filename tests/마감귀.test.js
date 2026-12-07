@@ -1898,7 +1898,7 @@ print(json.dumps({"무시": m.메모자리(무시, 무시 / "판"), "공개": m.
   assert.equal(나감.없음.상태, '못함');
   // 판만들기 · 견줌만판이 판목록에 메모자리 · 최종지문 · 마감귀를 싣는다
   const 원천 = fs.readFileSync(판도구파일, 'utf8');
-  assert.match(원천, /"메모자리": 메모자리\(출력\.parent, 출력, 견줌목록, 등급=등급본보기\)/);
+  assert.match(원천, /"메모자리": 메모자리\(출력\.parent, 출력, 견줌목록, 등급=등급본보기, 관문=o\.관문\)/);
   assert.match(원천, /"메모자리": 메모자리\(출력, 판, 목록, 맹검=False\)/);
   assert.match(원천, /판목록\["최종지문"\] = 카본입력\["최종"\]/);
   assert.match(원천, /판목록\["마감귀"\] = 귀상태/);
@@ -2257,5 +2257,5 @@ print(json.dumps({"낱낱": 낱낱, "공개회차": 공개회차, "비공개": �
   assert.ok(나감.막힌자리.확인한것.includes('판/띠_C01.jpg'));
   assert.equal(나감.밖씀, true, '저장소 밖은 쓴다');
   assert.deepEqual(나감.남은, ['띠_C02.jpg'], '막힌 그림은 디스크에 없고, 무시되는 자리가 된 뒤의 그림만 썼다');
-  assert.match(fs.readFileSync(판도구파일, 'utf8'), /if 그림문\["막힘"\]:\n\s+막힌 = 그림문\["막힘"\]\n\s+못함\.append\(f"판 그림/);
+  assert.match(fs.readFileSync(판도구파일, 'utf8'), /if 그림문\["막힘"\]:\r?\n\s+막힌 = 그림문\["막힘"\]\r?\n\s+못함\.append\(f"판 그림/);
 });
