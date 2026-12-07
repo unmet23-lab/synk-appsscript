@@ -1,44 +1,52 @@
 {
  "schema": "synk-pulse-finish-manifest/v1",
- "generatedAt": "2026-12-07T03:04:47.944Z",
+ "generatedAt": "2026-12-07T18:33:07.786Z",
  "profile": "delivery",
+ "mode": "blender",
+ "colorSpec": {
+  "space": "bt709",
+  "primaries": "bt709",
+  "transfer": "bt709",
+  "range": "tv"
+ },
+ "colorVerified": true,
  "title": "OPALIN 몽골 첫 인사 — After Effects 2027 실사 광학 마감 + 벡터 엔드카드",
  "comp": {
   "name": "OPALIN_INTRO_MN",
   "width": 1080,
   "height": 1920,
   "fps": 24,
-  "frameCount": 468,
-  "duration": 19.5
+  "frameCount": 443,
+  "duration": 18.458333333333332
  },
  "files": {
   "master": {
    "file": "OPALIN_INTRO_AE.mov",
-   "bytes": 270022276,
-   "sha256": "fcb3f2672071e7bbfcbaaf3879ec33ae89620acfb309902383ee4b6448a50d1b"
+   "bytes": 253094820,
+   "sha256": "74e8c350c80c775706e553e718296b2743e522db1b9ddb6e01b0ca3d38ed2b20"
   },
   "deliveryMp4": {
    "file": "OPALIN_INTRO_AE_납품.mp4",
-   "bytes": 18364752,
-   "sha256": "293d8cbd5b6e27fea5e11177782e6630bc15b75a695457e06e64b6f2fa5043cb",
+   "bytes": 16769930,
+   "sha256": "f6f662142492a7ee2095adc7ac536040c4c10d12f097c6a17e3c14442939cf0b",
    "width": 1080,
    "height": 1920,
-   "durationSec": 19.5,
-   "videoCodec": "h264"
+   "durationSec": 18.458333,
+   "videoCodec": "h264",
+   "pixFmt": "yuv420p",
+   "color": {
+    "space": "bt709",
+    "primaries": "bt709",
+    "transfer": "bt709",
+    "range": "tv"
+   },
+   "audioSource": "none"
   },
   "abSheet": {
    "file": "마감_AB비교.jpg",
-   "bytes": 536017,
-   "sha256": "85bfd80cfa2ba6a2de612c0f4adc9d273e053d3b942c1e4133acc3b267bb1ce3",
+   "bytes": 497282,
+   "sha256": "c0165a08bc7dfe1a30a6a8ac253eada2532afa4eb3fd7fccbdfd0bdd807920ee",
    "frameCount": 4
-  },
-  "publishedVideo": {
-   "file": "video.mp4",
-   "bytes": 27850123,
-   "sha256": "e1389cc9aff937ba9f8c25d10d33d10814b214bca086d8906fe1ed5774ee97c6",
-   "integratedLufs": -14.7,
-   "truePeakDbfs": -1.4,
-   "durationSec": 19.5
   }
  },
  "ae": {
@@ -56,27 +64,28 @@
    "Roaming/Adobe/Common/Media Cache*"
   ],
   "cacheConfigured": true,
-  "tempFileCount": 36,
-  "tempBytes": 2315225,
-  "tempMb": 2.2,
+  "tempFileCount": 41,
+  "tempBytes": 2928512,
+  "tempMb": 2.8,
   "unreadableCount": 0,
   "warnMb": 200,
   "status": "ok",
-  "message": "Adobe 임시 캐시 2.2MB(파일 36개)로 기준 200MB 아래입니다."
+  "message": "Adobe 임시 캐시 2.8MB(파일 41개)로 기준 200MB 아래입니다."
  },
  "timings": {
-  "assembleSec": 11.4,
-  "renderSec": 31.2,
-  "encodeSec": 4.3,
-  "abSheetSec": 3.2,
-  "totalSec": 50.4
+  "assembleSec": 25.3,
+  "renderSec": 48.2,
+  "encodeSec": 6.4,
+  "abSheetSec": 7.1,
+  "totalSec": 87.3
  },
  "frameIoChecklist": [
   "H.264 yuv420p faststart 인코딩 확인",
   "원판 대비 마감 A/B 비교 시트 육안 확인",
   "브랜드 벡터 로고(.svg/.ai) 선명도 확인",
   "SHA-256 해시 봉인 완료",
-  "C드라이브 Adobe 임시 캐시 0GB 수준 확인"
+  "C드라이브 Adobe 임시 캐시 0GB 수준 확인",
+  "BT.709 색 태그(ffprobe color_space · primaries · transfer · range) 확인"
  ],
  "readyForReview": false
 }
