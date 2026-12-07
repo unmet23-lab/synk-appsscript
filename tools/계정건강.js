@@ -7,6 +7,8 @@
  *   node tools/계정건강.js --계정 <키>      한 계정만
  *   node tools/계정건강.js --요약쓰기        PC 앱 솔리오가 읽는 요약 한 장을 쓴다(--자리 <파일>로 자리를 바꾼다).
  *                                          장부를 덜 읽었거나 계정 줄이 절반 아래로 줄었으면 앞 요약을 그대로 둔다(--줄어도 로 넘긴다)
+ *                                          앞 요약의 숫자가 더 새것이어도 그대로 둔다(--강제 로 넘긴다). 장부를 읽기 전부터 쓰기까지 `<자리>.lock`을 잡는다.
+ *                                          예약(run-hidden.py)과 PC 앱 원클릭이 모두 이 한 작성기로만 요약을 쓴다
  *   공통: --저장소 <폴더>(기본: 이 도구가 든 저장소) · --지금 <ISO 시각>(다시 보기 · 시험)
  *
  * 읽는 것: docs/_ops/게시성과.jsonl(게시물마다 24시간 · 72시간 · 7일 숫자와 화면에서 읽은 값) · docs/_ops/채널성과.jsonl(팔로워) · docs/마케팅/sns-계정.json(이름)
@@ -32,10 +34,12 @@ const 요약한도 = 400 * 1024;
  * 방 → 요약. 「모은 때」 글은 싣지 않는다(앱이 만든다).
  * 숫자: 진단에 쓴 숫자를 마지막으로 잰 때다. 만든때는 요약을 쓴 때라 숫자가 새것인지는 말하지 못한다(11-19 설계 검토 P2-1).
  *   게시 = 게시 성과 장부의 마지막 판정 시각(ISO), 팔로워 = 채널 성과 장부의 마지막 잰 날(YYYY-MM-DD). 없으면 null
+ *   게시줄 · 팔로워줄 = 두 장부의 줄 수. 장부는 뒤에 더하기만 하므로 같은 날 새로 잰 줄도 이 수로 가린다
  */
 function 요약(room, now, 숫자 = {}) {
   const { when, ...rest } = room;
-  return { 판: 요약판, 만든때: new Date(now).toISOString(), 숫자: { 게시: 숫자.게시 || null, 팔로워: 숫자.팔로워 || null }, 방: rest };
+  const 줄 = n => (Number.isInteger(n) && n >= 0 ? n : null);
+  return { 판: 요약판, 만든때: new Date(now).toISOString(), 숫자: { 게시: 숫자.게시 || null, 팔로워: 숫자.팔로워 || null, 게시줄: 줄(숫자.게시줄), 팔로워줄: 줄(숫자.팔로워줄) }, 방: rest };
 }
 /** 장부 한 장을 엄하게 읽는다: 줄들과 깨진 줄 수. 파일이 없으면 null */
 function 장부(file) {
@@ -47,23 +51,96 @@ function 장부(file) {
 /**
  * 요약을 써도 되는가. 덜 읽은 장부로 지은 요약이 좋은 요약을 덮지 않게 한다(11-19 설계 검토 P2-2) —
  * 운영 사본이 origin을 따라가는 중이거나 합치다 만 자국이 남으면 장부의 일부만 읽힌다.
- * @returns {{ 까닭: string|null, 숫자: { 게시, 팔로워 } }}
+ * @returns {{ 까닭: string|null, 숫자: { 게시, 팔로워, 게시줄, 팔로워줄 } }}
  */
 function 쓸수있나(repo) {
   const 게시 = 장부(path.join(repo, 'docs', '_ops', '게시성과.jsonl')), 채널 = 장부(path.join(repo, 'docs', '_ops', '채널성과.jsonl'));
-  const 숫자 = { 게시: null, 팔로워: null };
+  const 숫자 = { 게시: null, 팔로워: null, 게시줄: null, 팔로워줄: null };
   if (!게시 || !게시.rows.some(r => r.kind === '판정')) return { 까닭: '게시 성과 장부(docs/_ops/게시성과.jsonl)에 판정 줄이 없습니다.', 숫자 };
   if (!채널 || !채널.rows.some(r => r.kind === 'account')) return { 까닭: '채널 성과 장부(docs/_ops/채널성과.jsonl)에 계정 줄이 없습니다.', 숫자 };
   if (게시.깨짐 || 채널.깨짐) return { 까닭: `장부에 읽지 못한 줄이 있습니다(게시 성과 ${게시.깨짐}줄, 채널 성과 ${채널.깨짐}줄).`, 숫자 };
   try { JSON.parse(fs.readFileSync(path.join(repo, 'docs', '마케팅', 'sns-계정.json'), 'utf8')); } catch { return { 까닭: '계정 목록(docs/마케팅/sns-계정.json)을 읽지 못했습니다.', 숫자 }; }
   const 끝 = list => list.filter(Boolean).sort().at(-1) || null;
   숫자.게시 = 끝(게시.rows.filter(r => r.kind === '판정' && typeof r.at === 'string' && Number.isFinite(Date.parse(r.at))).map(r => new Date(Date.parse(r.at)).toISOString()));
+  숫자.게시줄 = 게시.rows.length;
+  숫자.팔로워줄 = 채널.rows.length;
   숫자.팔로워 = 끝(채널.rows.filter(r => r.kind === 'account' && typeof r.followers === 'number' && /^\d{4}-\d{2}-\d{2}$/.test(r.date || '')).map(r => r.date));
   return { 까닭: null, 숫자 };
 }
 /** 앞 요약의 계정 줄 수. 없거나 못 읽으면 0 */
 function 앞줄수(자리) {
   try { const n = JSON.parse(fs.readFileSync(자리, 'utf8'))?.방?.rows?.length; return Number.isInteger(n) ? n : 0; } catch { return 0; }
+}
+/** 앞 요약의 「숫자」. 없거나 못 읽으면 null */
+function 앞숫자(자리) {
+  try {
+    const n = JSON.parse(fs.readFileSync(자리, 'utf8'))?.숫자;
+    if (!n || typeof n !== 'object' || Array.isArray(n)) return null;
+    const 글 = x => (typeof x === 'string' ? x : null), 줄 = x => (Number.isInteger(x) && x >= 0 ? x : null);
+    return { 게시: 글(n.게시), 팔로워: 글(n.팔로워), 게시줄: 줄(n.게시줄), 팔로워줄: 줄(n.팔로워줄) };
+  } catch { return null; }
+}
+/**
+ * a가 b보다 새 숫자를 하나라도 가졌나. 시각과 날은 ISO · YYYY-MM-DD 글이라 글자 비교가 시간 순서다.
+ * 같은 날 팔로워를 다시 쟀거나 게시 행이 더해졌으면 날은 같아도 장부 줄 수가 늘었으니 그것도 앞섬으로 본다
+ */
+function 숫자앞섬(a, b) {
+  const 앞섬 = (x, y) => typeof x === 'string' && (typeof y !== 'string' || x > y);
+  const 줄앞섬 = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x > y;
+  return !!a && (앞섬(a.게시, b?.게시) || 앞섬(a.팔로워, b?.팔로워) || 줄앞섬(a.게시줄, b?.게시줄) || 줄앞섬(a.팔로워줄, b?.팔로워줄));
+}
+/**
+ * 잠금 규약: 요약을 쓰는 쪽은 모두 이 도구 하나라 `${자리}.lock`을 배타 생성으로 잡는다.
+ * 120초 넘게 묵은 잠금은 `${자리}.lock.reap`(회수 잠금)을 먼저 잡은 안에서 다시 낡았는지 보고서야 지운다.
+ * 둘이 같은 낡은 잠금을 동시에 보고, 한쪽이 지우고 새로 잡은 잠금을 다른 쪽이 늦게 지워 버리는 일을 막는다
+ */
+const 잠금낡음 = 120 * 1000, 잠금대기 = 5000, 회수낡음 = 30 * 1000;
+function 쉬기(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
+const 낡았나 = (file, ms) => { try { return Date.now() - fs.statSync(file).mtimeMs > ms; } catch { return false; } };
+/** 낡은 잠금을 회수 잠금 안에서 치운다. 치웠거나 이미 없으면 true, 못 했으면 false(호출하는 쪽이 기다린다) */
+function 낡은잠금치우기(잠금) {
+  const 회수 = `${잠금}.reap`;
+  let rfd = null;
+  try { rfd = fs.openSync(회수, 'wx'); } catch (e) {
+    // 다른 쪽이 회수 중이다. 회수 잠금마저 30초 넘게 묵었으면(회수하다 죽었다) 치워 두고 다음 차례에 다시 본다
+    if (e.code === 'EEXIST' && 낡았나(회수, 회수낡음)) { try { fs.unlinkSync(회수); } catch { /* 다음 차례 */ } }
+    return false;
+  }
+  try {
+    try { fs.statSync(잠금); } catch (se) { return se.code === 'ENOENT'; }
+    if (!낡았나(잠금, 잠금낡음)) return false; // 그 사이 누가 새로 잡았다. 남의 잠금은 지우지 않는다
+    fs.unlinkSync(잠금);
+    return true;
+  } catch { return false; } finally {
+    try { fs.closeSync(rfd); } catch { /* 이미 닫혔다 */ }
+    try { fs.unlinkSync(회수); } catch { /* 이미 없다 */ }
+  }
+}
+function 잠그고(자리, 일) {
+  const 잠금 = `${자리}.lock`;
+  fs.mkdirSync(path.dirname(자리), { recursive: true });
+  const 끝 = Date.now() + 잠금대기;
+  let fd = null;
+  for (;;) {
+    let 바로 = false;
+    try { fd = fs.openSync(잠금, 'wx'); break; } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      let 있음 = true;
+      try { fs.statSync(잠금); } catch (se) { if (se.code === 'ENOENT') 있음 = false; }
+      if (!있음) 바로 = true; // 그 사이 풀렸다
+      else if (낡았나(잠금, 잠금낡음)) 바로 = 낡은잠금치우기(잠금);
+      // 지우기 거절(EPERM 등)이나 회수 대기는 바로 다시 돌지 않고 아래 시간 제한과 대기로 넘긴다
+    }
+    if (Date.now() >= 끝) { const busy = new Error(`요약 잠금(${잠금})을 ${잠금대기 / 1000}초 안에 얻지 못했습니다.`); busy.code = 'BUSY'; throw busy; }
+    if (!바로) 쉬기(50);
+  }
+  try {
+    fs.writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }));
+    return 일();
+  } finally {
+    try { fs.closeSync(fd); } catch { /* 이미 닫혔다 */ }
+    try { fs.unlinkSync(잠금); } catch { /* 이미 없다 */ }
+  }
 }
 /** 임시 파일에 쓰고 이름을 바꿔 덮는다. 쓰다 멈춰도 앞 요약이 남는다 */
 function 요약쓰기(자리, body) {
@@ -141,27 +218,40 @@ function main(argv) {
   if (!Number.isFinite(now)) { console.error('--지금 값이 시각이 아닙니다.'); return 2; }
   const only = arg('--계정');
   const write = argv.includes('--요약쓰기');
-  let 숫자 = null;
+  const when = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
+  const 진단들 = () => 계정들(repo).filter(a => !only || a.key === only).map(a => 진단(a, now));
+  const 짓기 = (list = 진단들()) => 방(list, { now, 모은때: `${when}에 장부에서 읽었습니다.` });
   if (write) {
     // 한 계정만 든 요약이나 덜 읽은 장부로 지은 요약이 앞 요약을 덮지 않게 한다
     if (only) { console.error('--요약쓰기는 --계정과 함께 쓰지 않습니다.'); return 2; }
-    const ok = 쓸수있나(repo);
-    if (ok.까닭) { console.error(`${ok.까닭} 요약은 그대로 둡니다.`); return 1; }
-    숫자 = ok.숫자;
+    const 자리 = path.resolve(arg('--자리') || 요약자리());
+    // 장부를 읽기 전부터 쓰기까지 한 잠금 안에서 한다. 옛 장부로 읽은 쪽이 새 요약을 덮는 순서가 생기지 않는다
+    try {
+      return 잠그고(자리, () => {
+        const ok = 쓸수있나(repo);
+        if (ok.까닭) { console.error(`${ok.까닭} 요약은 그대로 둡니다.`); return 1; }
+        const 숫자 = ok.숫자, room = 짓기(), body = 요약(room, now, 숫자);
+        const 크기 = Buffer.byteLength(JSON.stringify(body, null, 1));
+        if (크기 > 요약한도) { console.error(`요약이 ${Math.round(크기 / 1024)}KB라 앱이 읽는 한도에 가깝습니다. 요약은 그대로 둡니다.`); return 1; }
+        const 앞 = 앞줄수(자리);
+        // 계정 줄이 앞 요약의 절반 아래로 줄었으면 장부를 덜 읽은 것일 수 있다. 정말 줄었으면 --줄어도 를 붙여 쓴다
+        if (room.rows.length * 2 < 앞 && !argv.includes('--줄어도')) { console.error(`계정 줄이 ${앞}개에서 ${room.rows.length}개로 줄었습니다. 요약은 그대로 둡니다(맞으면 --줄어도).`); return 1; }
+        // 앞 요약이 더 새 숫자(더 늦은 때나 더 많은 장부 줄)로 지어졌으면 덮지 않는다(맞으면 --강제)
+        const 앞수 = 앞숫자(자리);
+        if (숫자앞섬(앞수, body.숫자) && !argv.includes('--강제')) {
+          console.log(`앞 요약의 숫자가 더 새것이라 그대로 둡니다: ${자리} (앞 게시 ${앞수.게시 || '없음'} · 팔로워 ${앞수.팔로워 || '없음'} · 장부 ${앞수.게시줄 ?? '?'}/${앞수.팔로워줄 ?? '?'}줄, 이번 게시 ${숫자.게시 || '없음'} · 팔로워 ${숫자.팔로워 || '없음'} · 장부 ${숫자.게시줄}/${숫자.팔로워줄}줄)`);
+          return 0;
+        }
+        요약쓰기(자리, body);
+        console.log(`요약을 썼습니다: ${자리} (계정 줄 ${room.rows.length}개, ${room.say} 게시 숫자 ${숫자.게시 || '없음'} · 팔로워 ${숫자.팔로워 || '없음'})`);
+        return 0;
+      });
+    } catch (e) {
+      if (e && e.code === 'BUSY') { console.error(`${e.message} 요약은 그대로 둡니다.`); return 1; }
+      throw e;
+    }
   }
-  const list = 계정들(repo).filter(a => !only || a.key === only).map(a => 진단(a, now));
-  const when = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
-  const room = 방(list, { now, 모은때: `${when}에 장부에서 읽었습니다.` });
-  if (write) {
-    const 자리 = path.resolve(arg('--자리') || 요약자리()), body = 요약(room, now, 숫자);
-    const 크기 = Buffer.byteLength(JSON.stringify(body, null, 1)), 앞 = 앞줄수(자리);
-    if (크기 > 요약한도) { console.error(`요약이 ${Math.round(크기 / 1024)}KB라 앱이 읽는 한도에 가깝습니다. 요약은 그대로 둡니다.`); return 1; }
-    // 계정 줄이 앞 요약의 절반 아래로 줄었으면 장부를 덜 읽은 것일 수 있다. 정말 줄었으면 --줄어도 를 붙여 쓴다
-    if (room.rows.length * 2 < 앞 && !argv.includes('--줄어도')) { console.error(`계정 줄이 ${앞}개에서 ${room.rows.length}개로 줄었습니다. 요약은 그대로 둡니다(맞으면 --줄어도).`); return 1; }
-    요약쓰기(자리, body);
-    console.log(`요약을 썼습니다: ${자리} (계정 줄 ${room.rows.length}개, ${room.say} 게시 숫자 ${숫자.게시 || '없음'} · 팔로워 ${숫자.팔로워 || '없음'})`);
-    return 0;
-  }
+  const list = 진단들(), room = 짓기(list);
   if (argv.includes('--json')) { console.log(JSON.stringify(room, null, 1)); return 0; }
   console.log(`${room.say} ${room.then}\n(${room.scope})\n`);
   const order = new Map(room.rows.map((r, i) => [r.key, i]));

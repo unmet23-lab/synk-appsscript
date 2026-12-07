@@ -379,3 +379,77 @@ test('예약 입구는 요약을 먼저 쓰고 팔로워 재기는 따로 띄운
   assert.equal(main.slice(main.indexOf('log = ROOT')).includes('measure_followers('), false, '입구 안에서는 재지 않는다');
   assert.match(src, /CREATE_BREAKAWAY_FROM_JOB/);
 });
+
+/* ── 12-07 4차 재검수: 한 작성기 잠금(장부 읽기 전부터) · 낡은 잠금 회수 직렬화 · 같은 날 새 줄 가리기 ── */
+
+const 요약자리를 = repo => path.join(repo, 'out', 'summary.json');
+const 요약쓰기로 = (repo, ...more) => 부르기(['--요약쓰기', '--저장소', repo, '--자리', 요약자리를(repo), '--지금', new Date(NOW).toISOString(), ...more]);
+
+test('같은 날 팔로워를 더 재어 장부 줄이 많은 라이브 요약은 줄이 적은 장부로 덮지 않는다', () => {
+  const repo = 임시저장소(), 자리 = 요약자리를(repo);
+  fs.mkdirSync(path.dirname(자리));
+  // 다른 쪽이 같은 날(date(0)) 팔로워 줄을 하나 더 읽은 장부로 이미 썼다. 이 저장소의 채널 장부는 두 줄이다
+  const 앞 = JSON.stringify({ 판: 1, 만든때: day(0), 숫자: { 게시: null, 팔로워: date(0), 게시줄: 8, 팔로워줄: 3 }, 방: { rows: [{ key: 'a-instagram' }] } });
+  fs.writeFileSync(자리, 앞);
+  const kept = 요약쓰기로(repo);
+  assert.equal(kept.code, 0, kept.out);
+  assert.match(kept.out, /앞 요약의 숫자가 더 새것이라 그대로 둡니다/);
+  assert.equal(fs.readFileSync(자리, 'utf8'), 앞);
+  // 게시 장부 줄이 더 많아도 마찬가지다
+  const 앞2 = JSON.stringify({ 판: 1, 만든때: day(0), 숫자: { 게시: null, 팔로워: date(0), 게시줄: 9, 팔로워줄: 2 }, 방: { rows: [{ key: 'a-instagram' }] } });
+  fs.writeFileSync(자리, 앞2);
+  assert.equal(요약쓰기로(repo).code, 0);
+  assert.equal(fs.readFileSync(자리, 'utf8'), 앞2);
+  // 줄 수가 같으면(같은 장부) 새로 쓰고, 이번 줄 수를 싣는다
+  fs.writeFileSync(자리, JSON.stringify({ 판: 1, 만든때: day(1), 숫자: { 게시: null, 팔로워: date(0), 게시줄: 8, 팔로워줄: 2 }, 방: { rows: [{}] } }));
+  const same = 요약쓰기로(repo);
+  assert.match(same.out, /요약을 썼습니다/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(자리, 'utf8')).숫자, { 게시: null, 팔로워: date(0), 게시줄: 8, 팔로워줄: 2 });
+  // 맞으면 --강제로 덮는다
+  fs.writeFileSync(자리, 앞);
+  assert.match(요약쓰기로(repo, '--강제').out, /요약을 썼습니다/);
+  assert.equal(JSON.parse(fs.readFileSync(자리, 'utf8')).숫자.팔로워줄, 2);
+});
+
+test('요약쓰기는 장부를 읽기 전에 잠금을 잡고, 쓴 뒤 잠금과 회수 잠금을 남기지 않는다', () => {
+  const repo = 임시저장소(), 자리 = 요약자리를(repo), 잠금 = `${자리}.lock`;
+  const seen = [], read = fs.readFileSync, rename = fs.renameSync;
+  fs.readFileSync = function (file, ...rest) { if (String(file).endsWith('.jsonl')) seen.push(['장부', fs.existsSync(잠금)]); return read.call(this, file, ...rest); };
+  fs.renameSync = function (from, to) { seen.push(['쓰기', fs.existsSync(잠금)]); return rename.call(this, from, to); };
+  let r;
+  try { r = 요약쓰기로(repo); } finally { fs.readFileSync = read; fs.renameSync = rename; }
+  assert.equal(r.code, 0, r.out);
+  assert.ok(seen.some(([k]) => k === '장부') && seen.some(([k]) => k === '쓰기'), JSON.stringify(seen));
+  assert.ok(seen.every(([, locked]) => locked), `장부 읽기와 쓰기가 모두 잠금 안에서 일어난다: ${JSON.stringify(seen)}`);
+  assert.deepEqual(fs.readdirSync(path.dirname(자리)), ['summary.json']);
+});
+
+test('낡은 잠금은 회수 잠금을 잡은 쪽만 치우고, 지우지 못하는 잠금(EPERM)은 끝없이 돌지 않고 BUSY로 끝난다', () => {
+  const 묵히기 = (file, 초) => { const t = new Date(Date.now() - 초 * 1000); fs.utimesSync(file, t, t); };
+  // 1) 다른 쪽이 회수 중(새 .reap)이면 낡은 잠금이어도 건드리지 않고 기다리다 BUSY로 끝난다
+  let repo = 임시저장소(), 자리 = 요약자리를(repo);
+  fs.mkdirSync(path.dirname(자리));
+  fs.writeFileSync(`${자리}.lock`, '{}'); 묵히기(`${자리}.lock`, 130);
+  fs.writeFileSync(`${자리}.lock.reap`, '');
+  let started = Date.now(), r = 요약쓰기로(repo), took = Date.now() - started;
+  assert.equal(r.code, 1); assert.match(r.out, /5초 안에 얻지 못했습니다\. 요약은 그대로 둡니다/);
+  assert.ok(took >= 4500 && took < 9000, `기다린 뒤 끝난다 (${took}ms)`);
+  assert.deepEqual(fs.readdirSync(path.dirname(자리)).sort(), ['summary.json.lock', 'summary.json.lock.reap'], '남의 회수 잠금과 그 잠금은 그대로다');
+  // 2) 회수하다 죽어 30초 넘게 묵은 .reap은 치우고, 낡은 잠금을 회수해 쓴다
+  묵히기(`${자리}.lock.reap`, 40);
+  r = 요약쓰기로(repo);
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /요약을 썼습니다/);
+  assert.deepEqual(fs.readdirSync(path.dirname(자리)), ['summary.json']);
+  // 3) 지울 수 없는 낡은 잠금(폴더라 unlink가 EPERM · EISDIR)은 50ms 간격으로 다시 보다 5초 뒤 BUSY, 회수 잠금은 남기지 않는다
+  repo = 임시저장소(); 자리 = 요약자리를(repo);
+  fs.mkdirSync(`${자리}.lock`, { recursive: true }); 묵히기(`${자리}.lock`, 130);
+  let 회수시도 = 0;
+  const open = fs.openSync;
+  fs.openSync = function (file, ...rest) { if (String(file).endsWith('.reap')) 회수시도 += 1; return open.call(this, file, ...rest); };
+  try { started = Date.now(); r = 요약쓰기로(repo); took = Date.now() - started; } finally { fs.openSync = open; }
+  assert.equal(r.code, 1, r.out); assert.match(r.out, /얻지 못했습니다/);
+  assert.ok(took >= 4500 && took < 9000, `끝없이 돌지 않고 기다린 뒤 끝난다 (${took}ms)`);
+  assert.ok(회수시도 > 1 && 회수시도 < 200, `대기 간격으로만 다시 본다 (${회수시도}번)`);
+  assert.deepEqual(fs.readdirSync(path.dirname(자리)), ['summary.json.lock']);
+  assert.equal(fs.existsSync(자리), false);
+});
