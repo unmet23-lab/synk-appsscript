@@ -153,6 +153,7 @@ import { createCustomerIdentity, customerIdentityConfig } from './customer-ident
 import { createEntryDestinations, createNativeBearerIdentity } from './entry-destinations.mjs';
 import { createSolioBizplanReview, SOLIO_BIZPLAN_REVIEW_PATH } from './solio-bizplan-review.mjs';
 import { createSolioFeedback, SOLIO_FEEDBACK_PATH } from './solio-feedback.mjs';
+import { createSolioMotifSync, isSolioMotifPath } from './solio-motif-sync.mjs';
 import { createBookStore } from './book-store.mjs';
 import { createBookStoreRoutes, isBookStorePath } from './book-store-routes.mjs';
 import { createSolioMentorOps, createMentorGateway } from './solio-mentor-ops.mjs';
@@ -736,6 +737,11 @@ export function createCompanyApp(options={}) {
   const solioFeedback=createSolioFeedback({receive:input=>websiteInquiries.receiveSolio(input),
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
     now:()=>Date.parse(clock()),body,send:writeResponse,stopping:()=>stopRequested,clientAddress});
+  // 솔리오 「내 모티프」 2단계 서버 정본 동기화와 원격 HTTPS MCP(solio-motif-sync.mjs). 같은 로그인 토큰 확인을 쓰고, 회사 칸은 회사 계정 연결이 살아 있을 때만 연다.
+  const solioMotif=createSolioMotifSync({store,origin,trialTier:options.solioMotifTrialTier,
+    identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
+    hasCompanyAccess:synkUserId=>synkIdentity.hasActiveCompanyAccount(synkUserId),
+    now:()=>Date.parse(clock()),send:writeResponse,stopping:()=>stopRequested,clientAddress});
   // SYNK 1호 도서 자체결제(홈페이지 + 솔리오 앱 공용, book-store.mjs). 값은 서버 원장만 믿고, 솔리오 서재는 같은 PC 앱 로그인 토큰 확인, 관리자는 회사 관리자 세션 + CSRF다.
   const bookStore=createBookStore({store,env:options.bookStoreEnv??process.env,fetcher:options.bookStorePgFetcher??globalThis.fetch,clock});
   const bookStoreRoutes=createBookStoreRoutes({books:bookStore,
@@ -1275,6 +1281,7 @@ export function createCompanyApp(options={}) {
     if((path==='/api/native/entry/destinations'||path==='/api/customer/entry/destinations')&&await entryDestinations(req,res,url))return;
     if(path===SOLIO_BIZPLAN_REVIEW_PATH&&await solioBizplanReview(req,res,url))return;
     if(path===SOLIO_FEEDBACK_PATH&&await solioFeedback(req,res,url))return;
+    if(isSolioMotifPath(path)&&await solioMotif(req,res,url))return;
     if(isBookStorePath(path)&&await bookStoreRoutes(req,res,url))return;
     if((path==='/mentor-review'||path==='/mentor-review.js'||path==='/mentor-review.css'||path.startsWith('/api/admin/solio-mentor/')||path.startsWith('/api/mentor-portal/'))&&await solioMentorOps(req,res,url))return;
     // PATH 앱 학생 경로: Bearer만 받고 쿠키 · 세션을 만들지 않는다. 고객 경로와 직원 세션 확인보다 먼저 끝내고, 오류 답에도 CORS 머리말을 싣는다.
