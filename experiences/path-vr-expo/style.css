@@ -61,7 +61,7 @@ html, body {
 }
 
 button { font-family: inherit; color: inherit; }
-button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 
 /* ---------- top corner mini controls ---------- */
 .top-controls {
@@ -289,6 +289,8 @@ body.dock-on .caption { bottom: calc(236px + var(--safe-b)); }
 .mode-opt[aria-checked='true'] { background: rgba(232, 198, 128, 0.18); color: #f3d79d; box-shadow: inset 0 0 0 1px rgba(232, 198, 128, 0.45); }
 .title-bar .notice { grid-area: notice; text-align: center; padding-top: 8px; border-top: 1px solid rgba(232, 198, 128, 0.12); }
 .kicker { font: 700 11px/1 'InterTight', sans-serif; letter-spacing: 0.32em; color: var(--gold); }
+.kicker-link { display: inline-block; text-decoration: none; }
+.kicker-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .title-bar h1 { margin: 6px 0 4px; font-size: clamp(22px, 2.4vw, 30px); font-weight: 800; letter-spacing: -0.02em; }
 .title-bar p { margin: 0; font-size: 14.5px; color: var(--ink-soft); }
 

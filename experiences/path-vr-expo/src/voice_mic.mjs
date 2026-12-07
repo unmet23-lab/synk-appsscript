@@ -2,12 +2,16 @@
 // worklet and local speech worker as the PATH interview, mounted read-only under /speech/.
 // Status codes for the UI: 'mic-missing', 'mic-denied', 'model-loading', 'model-failed', 'insecure', 'cancelled'.
 
-const DEFAULT_BASE = '/speech/interview/';
+export function defaultSpeechBase(platform = globalThis) {
+  const pathname = String(platform?.location?.pathname || '');
+  if (pathname.startsWith('/path/')) return '/path/interview/';
+  return '/speech/interview/';
+}
 const SPEECH_LEVEL = 0.075;
 const CANCELLED = Object.freeze({ text: '', code: 'cancelled', reason: 'cancel' });
 
 export function createVoiceMic({
-  base = DEFAULT_BASE,
+  base = null,
   platform = globalThis,
   silenceMs = 2200,
   finalTimeoutMs = 20000,
@@ -23,7 +27,7 @@ export function createVoiceMic({
   let warming = null;
   let session = null;
 
-  const baseUrl = () => new URL(base, platform.location?.href || 'http://localhost/');
+  const baseUrl = () => new URL(base || defaultSpeechBase(platform), platform.location?.href || 'http://localhost/');
   const dead = (active) => session !== active || active.closed || active.cancelled || Boolean(active.stopping);
 
   function setModel(status, detail) {

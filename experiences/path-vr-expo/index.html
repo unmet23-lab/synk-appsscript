@@ -2,12 +2,19 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' blob: https://storage.googleapis.com/synk-path-media/path/; object-src 'none'; base-uri 'none'" />
+  <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0907" />
+  <meta name="synk-visit-scope" content="excluded" />
+  <meta name="description" content="호텔 프런트 손님 세 분을 보고 듣고 직접 말하며 먼저 겪어 보는 SYNK PATH 실사 VR 체험입니다." />
   <title>SYNK PATH | 호텔 프런트</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0907'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23e8c680' stroke-width='2.4'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="style.css" />
   <link rel="preload" href="assets/cinema/poster_eunjeong.webp" as="image" />
 </head>
 <body class="phase-title">
+  <main>
   <canvas id="stage" aria-label="호텔 프런트 카운터에 서서 손님을 맞이하는 장면"></canvas>
 
   <div id="tension-edge" class="tension-edge" aria-hidden="true"></div>
@@ -38,7 +45,7 @@
 
   <section id="title-bar" class="glass-bar title-bar" aria-label="체험 시작">
     <div class="title-copy">
-      <div class="kicker">SYNK PATH</div>
+      <a class="kicker kicker-link" href="/study-abroad/">SYNK PATH</a>
       <h1>호텔 프런트</h1>
       <p>보고 듣고 직접 말하며 손님 세 분을 맞이해 보세요</p>
     </div>
@@ -89,6 +96,7 @@
     </div>
     <div class="notice">체험 시안 | 2027년 2월 정식 출시 예정</div>
   </section>
+  </main>
 
   <script type="module" src="src/app.mjs"></script>
 </body>

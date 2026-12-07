@@ -1327,3 +1327,14 @@ test('손님이 말하기 도크가 떠 있는 중에 재촉해도 자막은 도
   assert.equal(snap.voiceKind, 'apology');
   assert.equal(captionText(snap, true, pilot), pilot.clips.g2_impatient.caption, '도크와 재촉 자막이 함께 뜨는 경우');
 });
+
+test('홈페이지 공개 경로(/path/workday/)에서는 /path/interview/ 음성 모델을, 로컬에서는 /speech/interview/를 쓴다', async () => {
+  const { defaultSpeechBase } = await import('../src/voice_mic.mjs');
+  assert.equal(defaultSpeechBase({ location: { pathname: '/' } }), '/speech/interview/');
+  assert.equal(defaultSpeechBase({ location: { pathname: '/path/workday/' } }), '/path/interview/');
+  assert.equal(defaultSpeechBase({ location: { pathname: '/path/workday/index.html' } }), '/path/interview/');
+  const html = read('index.html');
+  assert.match(html, /<meta name="synk-visit-scope" content="excluded"/);
+  assert.match(html, /Content-Security-Policy/);
+  assert.match(html, /<main>/);
+});
