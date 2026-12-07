@@ -22,6 +22,8 @@
 // order with the same rule — portrait = hero-s.webp, photos = <shot>-s.webp from the style-v4 casting book build.
 // 2026-12-07: the boy group was replaced — M07 · M08 · M09 · M10 are now SWELL (노아 · 시우 · 재윤 · 유찬, 2K heroes and
 // the 세트_swell set), copied from the casting book build by the same rule (portrait, photos and hair 2 · 3).
+// 2026-12-08: the girl group OPALIN was redesigned — F08 · F09 · F10 · F11 are now 윤슬 · 세린 · 미아 · 소이 (2K heroes and
+// the 세트_opalin set; old 로하 · 새봄 · 해인 deleted), copied from the casting book build by the same rule.
 
 // 2026-11-09 (i18n pass 2): customer-facing words (description · hairLabels · photo labels) are marked with k() —
 // the values stay Korean (the server and the casting code compare them), and screens translate them with t() when drawn.
@@ -115,28 +117,28 @@ export const CASTING_MODELS = Object.freeze([
     photos: photos('m06', [k('러닝 윈드브레이커 · 쇼츠(운동)'), k('오버핏 후드 · 카고 팬츠(캠퍼스)')], k('농구장 벤치 · 경기 뒤 물 한 병')),
   },
   {
-    id: 'F08', name: '윤슬', gender: '여', description: k('상큼한 · 친근한 · 믿음직한'), // i18n-skip
+    id: 'F08', name: '윤슬', gender: '여', description: k('상큼한 · 세련된 · 믿음직한'), // i18n-skip
     image: './assets/casting/f08.webp',
-    hairLabels: [k('기본 · 턱선 단발'), k('양쪽 귀 뒤로 넘긴 단발'), k('윗머리 작은 묶음')],
-    photos: photos('f08', [k('검정 라이더 · 새틴 스커트(시티)'), k('포플린 셔츠 · 체리 카디건 · 생지 데님(일상)')], k('카페 창가 · 커피 한 잔')),
+    hairLabels: [k('기본 · 턱선 칼단발'), k('양쪽 귀 뒤로 넘긴 단발'), k('윗머리 작은 반묶음')],
+    photos: photos('f08', [k('스카이 카디건 · 셔츠 · 생지 데님(일상)'), k('오팔 펄 유틸리티 · 화이트 와이드(스테이지)')], k('햇살 카페 창가 · 라떼')),
   },
   {
-    id: 'F09', name: '로하', gender: '여', description: k('청순한 · 세련된 · 우아한'), // i18n-skip
+    id: 'F09', name: '세린', gender: '여', description: k('청순한 · 세련된 · 우아한'), // i18n-skip
     image: './assets/casting/f09.webp',
-    hairLabels: [k('기본 · 체리 웨이브'), k('낮은 트위스트 · 잔머리'), k('한쪽 어깨로 넘긴 웨이브')],
-    photos: photos('f09', [k('프릴 블라우스 · 쉬폰 스커트 · 슬라우치 부츠(로맨틱)'), k('자수 바시티 · 크림 쉬폰 원피스(스트리트)')], k('꽃집 · 작은 꽃다발')),
+    hairLabels: [k('기본 · 실버 라벤더 롱'), k('낮은 트위스트 로우번'), k('한쪽 어깨 S웨이브')],
+    photos: photos('f09', [k('펄 아이보리 니트 · 라벤더 플리츠(로맨틱)'), k('오팔 오간자 트렌치 · 실버 와이드(스테이지)')], k('유리 온실 · 플라워 화보')),
   },
   {
-    id: 'F10', name: '새봄', gender: '여', description: k('발랄한 · 상큼한 · 귀여운'), // i18n-skip
+    id: 'F10', name: '미아', gender: '여', description: k('상큼한 · 발랄한 · 친근한'), // i18n-skip
     image: './assets/casting/f10.webp',
-    hairLabels: [k('기본 · 코퍼 샤기'), k('집게핀 반묶음'), k('크게 부풀린 샤기')],
-    photos: photos('f10', [k('남색 니트 · 크림 셔츠 · 베이지 와이드(프레피)'), k('애플 그린 바람막이 · 연청 와이드(스트리트)')], k('연습실 · 쉬는 시간 물 한 병')),
+    hairLabels: [k('기본 · 허니 브라운 웨이브'), k('하이 포니테일'), k('내추럴 반묶음')],
+    photos: photos('f10', [k('버터 크림 카디건 · 베이지 와이드(일상)'), k('스카이블루 크롭 재킷 · 아이보리 카고(스테이지)')], k('바닷가 산책로 · 스파클링 워터')),
   },
   {
-    id: 'F11', name: '해인', gender: '여', description: k('상큼한 · 청순한 · 밝은'), // i18n-skip
+    id: 'F11', name: '소이', gender: '여', description: k('발랄한 · 개성 있는 · 상큼한'), // i18n-skip
     image: './assets/casting/f11.webp',
-    hairLabels: [k('기본 · 버터 레이어'), k('낮은 번'), k('귀 뒤로 넘긴 레이어')],
-    photos: photos('f11', [k('카키 필드 재킷 · 레이스 미디 · 레이스업 부츠'), k('오간자 트렌치 · 포플린 셔츠 · 크링클 와이드')], k('공원 피크닉 · 레모네이드')),
+    hairLabels: [k('기본 · 트윈 브레이드 롱'), k('하이 트윈 번(뿌까머리)'), k('귀 뒤로 넘긴 흑발 생머리')],
+    photos: photos('f11', [k('네이비 집업 · 연청 와이드(일상)'), k('실버 화이트 윈드브레이커 · 카고(스테이지)')], k('연습실 · 댄스 후 휴식')),
   },
   {
     id: 'M07', name: '노아', gender: '남', description: k('상큼한 · 친근한 · 따뜻한'), // i18n-skip

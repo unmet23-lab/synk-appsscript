@@ -227,17 +227,17 @@ test('PULSE: 공유·문의·스와이프 실제 Chrome 회귀', { timeout: 120_
       await page.locator('[data-act="eg"]').first().click();
       assert.ok((await boardOrder(page)).atEnd, '예시 낱말을 눌러도 목록 뒤');
       // 그룹을 찾는 뜻이 분명한 글이면 그룹 칸이 찾는 답이라 제자리(추천 낱말표에 없어 0명이어도 입구가 남게 — 11-07 Fable P2)
-      for (const text of ['걸그룹', '보이그룹 광고', 'K-pop', 'SWELL', '오팔린 같은 느낌', '아이돌 화장품']) {
+      for (const text of ['걸그룹', '보이그룹 광고', 'K-pop', 'SWELL', 'RIVET', '오팔린 같은 느낌', '리벳 같은 느낌', '아이돌 화장품']) {
         o = await ask(page, text);
         assert.ok(o.atTop && !o.late && o.teamsFirst && !o.hint, '「' + text + '」은 그룹 칸 제자리 ' + JSON.stringify(o));
       }
       // 맨 「그룹」은 「타겟 그룹」과 「그룹 화장품」을 낱말로 못 가르니 칸은 목록 뒤로, 들은 말 줄에 그룹 입구 한 줄(11-07 다시 검수 P2 셋)
       for (const text of ['타겟 그룹 20대 여성 화장품', '그룹 레슨 필라테스', '그룹웨어 협업 앱', '그룹 화장품 광고']) {
         o = await ask(page, text);
-        assert.ok(o.atEnd && o.late && o.rank === '01' && o.hint === '#g-OPALIN #g-SWELL', '「' + text + '」은 목록 뒤 + 그룹 입구 ' + JSON.stringify(o));
+        assert.ok(o.atEnd && o.late && o.rank === '01' && o.hint === '#g-OPALIN #g-RIVET #g-SWELL', '「' + text + '」은 목록 뒤 + 그룹 입구 ' + JSON.stringify(o));
       }
       o = await ask(page, '그룹 광고');
-      assert.ok(o.atEnd && o.late && o.hint === '#g-OPALIN #g-SWELL', '「그룹 광고」(추천 0명)도 목록 뒤 + 그룹 입구 ' + JSON.stringify(o));
+      assert.ok(o.atEnd && o.late && o.hint === '#g-OPALIN #g-RIVET #g-SWELL', '「그룹 광고」(추천 0명)도 목록 뒤 + 그룹 입구 ' + JSON.stringify(o));
       // 띄어 쓴 「아이 돌봄」은 아이돌이 아니다 — 육아 추천이 서고 그룹 칸은 목록 뒤, 입구 줄 없음
       o = await ask(page, '아이 돌봄 서비스 앱');
       assert.ok(o.atEnd && o.late && o.rank === '01' && !o.hint, '「아이 돌봄 서비스 앱」은 목록 뒤 ' + JSON.stringify(o));

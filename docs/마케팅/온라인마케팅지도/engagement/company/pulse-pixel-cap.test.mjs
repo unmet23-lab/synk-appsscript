@@ -153,7 +153,6 @@ test('the four candidates beside the big portrait add the scene photo’s cuts t
   assert.equal(CASTING_MODELS.length,21);
   for(const item of CASTING_MODELS){
     const set=castSet(item);
-    if(item.id==='F09'){assert.equal(set,'','F09’s casting photo is another take than its scene photo (11-13 pixel check) — it keeps its own photo and only the cap');continue;}
     const [context,small,large]=set.split(', ').map(part=>part.split(' '));
     const id=item.id.toLowerCase();
     assert.deepEqual([context[0],small,large],[`./assets/casting/photos/${id}-context.webp`,[`./assets/request/model-scene-${id}.webp`,'960w'],[`./assets/request/model-scene-${id}-l.webp`,'1600w']],item.id);

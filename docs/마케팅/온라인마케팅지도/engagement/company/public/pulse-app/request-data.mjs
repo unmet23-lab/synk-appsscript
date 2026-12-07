@@ -17,7 +17,7 @@ export const KINDS=Object.freeze([
   {id:'fashion',label:k('패션 · 잡화'),note:k('옷, 가방, 신발, 액세서리'),shot:shot('m08'),shotShape:'scene',who:k('예시 장면 · 시우 · 눈 밑 매력점 장발 센터'),group:'wear'},
   {id:'living',label:k('생활용품 · 가전'),note:k('집과 일상에서 쓰는 물건'),shot:shot('f05'),shotShape:'scene',who:k('예시 장면 · 소연 · 믿고 사는 언니'),group:'product'},
   {id:'app',label:k('앱 · 웹 서비스'),note:k('화면으로 쓰는 서비스'),shot:shot('f03'),shotShape:'scene',who:k('예시 장면 · 서진 · 똑 부러진 선배'),group:'app'},
-  {id:'place',label:k('매장 · 공간 · 서비스'),note:k('찾아오거나 예약하는 곳'),shot:shot('f08'),shotShape:'scene',who:k('예시 장면 · 윤슬 · 반달 웃음의 믿음직한 리더'),group:'place'},
+  {id:'place',label:k('매장 · 공간 · 서비스'),note:k('찾아오거나 예약하는 곳'),shot:shot('f08'),shotShape:'scene',who:k('예시 장면 · 윤슬 · 시크하고 맑은 칼단발 리더'),group:'place'},
   {id:'brand',label:k('브랜드 · 기업 전체'),note:k('제품 하나가 아니라 회사 이야기'),shot:'./assets/films/dodam-heavy-poster-v1.webp',shotShape:'wide',who:k('「이 아이를 보냅니다」 도담중공업 · 가상 브랜드로 만든 자체 작품'),group:'brand'},
 ]);
 export const CHANNELS=Object.freeze([
@@ -176,10 +176,10 @@ export const MODEL_LINES=Object.freeze({
   F07:{line:k('운동하는 언니'),fits:['food','fashion','living','place']},
   M05:{line:k('믿음직한 생활형'),fits:['living','brand','place','app']},
   M06:{line:k('청량한 운동부 후배'),fits:['food','app','fashion']},
-  F08:{line:k('반달 웃음의 믿음직한 리더'),fits:['beauty','fashion']},
-  F09:{line:k('바이올렛빛 우아한 비주얼'),fits:['beauty','fashion']},
-  F10:{line:k('통통 튀는 애플 그린 막내'),fits:['food','fashion','app']},
-  F11:{line:k('맑은 블론드의 상큼한 리드보컬'),fits:['beauty','food','fashion']},
+  F08:{line:k('시크하고 맑은 칼단발 리더'),fits:['food','fashion','app','place']},
+  F09:{line:k('실버 라벤더빛 몽환 오팔 페어리'),fits:['beauty','fashion']},
+  F10:{line:k('햇살 머금은 혼혈 하이틴 보컬'),fits:['food','fashion','beauty']},
+  F11:{line:k('브레이드 포인트의 힙한 막내 댄서'),fits:['app','food','fashion']},
   M07:{line:k('햇살 같은 혼혈 리더'),fits:['food','fashion','beauty']},
   M08:{line:k('눈 밑 매력점 장발 센터'),fits:['fashion','beauty','brand']},
   M09:{line:k('장난기 서린 무쌍 래퍼'),fits:['food','fashion','app']},
@@ -188,10 +188,10 @@ export const MODEL_LINES=Object.freeze({
 // 모델 단계의 첫 판: 제작사가 업종마다 고른 넷. 빛 · 나이 · 성별이 겹치지 않게 골랐다. 21명 전체는 손님이 「모두 보기」를 누를 때만 펼친다(맹검 6차 「얼굴 격자는 판매 목록 같다」).
 export const MODEL_PICKS=Object.freeze({
   beauty:['F01','F09','M08','F06'],
-  food:['F02','M02','F11','M06'],
+  food:['F02','M02','F10','M06'],
   fashion:['M08','F01','F08','M02'],
   living:['F05','M04','F06','M05'],
-  app:['M04','F03','M10','F10'],
+  app:['M04','F03','M10','F11'],
   place:['F05','F07','M05','F06'],
   brand:['F03','M01','F06','M02'],
 });

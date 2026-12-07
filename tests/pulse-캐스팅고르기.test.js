@@ -44,14 +44,16 @@ test('제품 설명의 낱말은 긴 낱말부터 찾고 영문은 낱말 경계
 
 test('거르기는 고른 조건만 보고, 업종·키 구간도 거른다', () => {
   assert.equal(L.filterModels(models, { gender: '전체', age: '전체', concept: '전체', height: '전체', industry: '' }).length, models.length);
-  // 11-02 아이돌 OPALIN: 윤슬 「음료·카페」 · 새봄 「음료·디저트」 · 해인 「음료·생수」는 식음료, 로하는 아니다
-  assert.deepEqual(L.filterModels(models, { gender: '여', industry: 'food' }).map((m) => m.code), ['F02', 'F04', 'F05', 'F08', 'F10', 'F11'], '소연은 간편식으로, 은정의 「건강기능식품」은 식음료가 아니다');
-  // 11-02 새봄 「댄스·운동」, 12-07 SWELL 재윤 「운동화·스트리트 패션」 · 「스포츠」도 스포츠(문구의 「운동」)
-  assert.deepEqual(L.filterModels(models, { industry: 'sports' }).map((m) => m.code), ['F07', 'M06', 'F10', 'M09'], '2차 한결(10-24)이 스포츠의 남자 자리');
+  // 12-08 걸그룹 v5(OPALIN · RIVET): 윤슬 「음료·카페」 · 미아 「음료·디저트」 · 소이 「음료·디저트」 · 루이 「음료·간식」 · 보니 「음료·디저트」는 식음료
+  assert.deepEqual(L.filterModels(models, { gender: '여', industry: 'food' }).map((m) => m.code), ['F02', 'F04', 'F05', 'F08', 'F10', 'F11', 'F14', 'F15'], '소연은 간편식으로, 은정의 「건강기능식품」은 식음료가 아니다');
+  // 12-08 OPALIN 소이 「댄스·운동」, RIVET 루이 「운동화·스포츠」, 12-07 SWELL 재윤 「운동화·스트리트 패션」 · 「스포츠」도 스포츠
+  assert.deepEqual(L.filterModels(models, { industry: 'sports' }).map((m) => m.code), ['F07', 'M06', 'F11', 'M09', 'F14'], '2차 한결(10-24)이 스포츠의 남자 자리');
   assert.deepEqual(L.filterModels(models, { industry: 'health' }).map((m) => m.code), ['F05', 'F06', 'M05']);
   assert.deepEqual(L.filterModels(models, { height: '180cm대' }).map((m) => m.code).sort(), ['M01', 'M02', 'M03', 'M07', 'M08'], '12-07 SWELL 노아 183 · 시우 181');
   assert.deepEqual(L.filterModels(models, { group: 'SWELL' }).map((m) => m.code), ['M07', 'M08', 'M09', 'M10'], '그룹 거르기(11-02 · 12-07 SWELL)');
   assert.deepEqual(L.filterModels(models, { group: 'OPALIN', height: '160cm대' }).map((m) => m.code), ['F08', 'F09', 'F10', 'F11']);
+  assert.deepEqual(L.filterModels(models, { group: 'RIVET' }).map((m) => m.code), ['F12', 'F13', 'F14', 'F15'], '그룹 거르기(12-08 RIVET)');
+  assert.deepEqual(L.filterModels(models, { group: 'RIVET', height: '170cm대' }).map((m) => m.code), ['F12'], 'RIVET 카린 172cm');
   assert.equal(L.filterModels(models, { group: '전체' }).length, models.length);
   assert.equal(L.heightBand(165), '160cm대');
   assert.equal(L.heightBand(null), '');
@@ -148,18 +150,18 @@ test('업종 낱말 표: 세부 분야 낱말은 혼자 적어도 잡히고, 띄
   const onlySub = new Set();
   for (const i of catalog.industries) for (const ws of Object.values(i.sub || {})) for (const w of ws) if (!i.words.includes(w)) onlySub.add(w);
   assert.deepEqual([...onlySub].sort(), ['가족', '등산', '패밀리'], '패밀리 SUV·가족 자동차·등산 여행처럼 꾸밈말로만 쓴다');
-  // 업종 문구에 「디저트」가 있는 새봄(음료·디저트), 12-07 SWELL 노아(음료·디저트) · 시우(카페·디저트) · 유찬(음료·디저트)이 뒤에 선다
-  assert.deepEqual(all('초콜릿'), ['F02', 'M06', 'F10', 'M07', 'M08', 'M10'], '디저트 하린 · 간식 한결');
-  assert.deepEqual(all('쿠키'), ['F02', 'M06', 'F10', 'M07', 'M08', 'M10']);
+  // 업종 문구에 「디저트」·「간식」이 있는 걸그룹 v5(미아 · 소이 · 루이 · 보니)와 SWELL(노아 · 시우 · 유찬)이 뒤에 선다(food 근거 사진이 있으면 +0.5점)
+  assert.deepEqual(all('초콜릿'), ['F02', 'M06', 'F10', 'M07', 'F14', 'F11', 'M08', 'M10', 'F15'], '디저트 하린 · 간식 한결');
+  assert.deepEqual(all('쿠키'), ['F02', 'M06', 'F10', 'M07', 'F14', 'F11', 'M08', 'M10', 'F15']);
   // 띄어 쓴 꼴(세 글자 넘는 낱말): 붙여 쓴 꼴과 같은 추천
   for (const [spaced, joined] of [['에너지 바', '에너지바'], ['아이스 크림', '아이스크림'], ['건강 기능 식품', '건강기능식품'], ['공기 청정기', '공기청정기'], ['커피 머신', '커피머신'], ['콜드 브루', '콜드브루'], ['스킨 케어', '스킨케어'], ['닭 가슴살', '닭가슴살'], ['전기 차', '전기차']]) {
     assert.deepEqual(all(spaced), all(joined), `${spaced} = ${joined}`);
   }
-  assert.deepEqual(all('에너지 바'), ['M06']);
-  // 디저트 문구의 새봄, 12-07 SWELL 노아 · 시우 · 유찬은 뒤에 서고, 뷰티 모델(로하 등)은 나오지 않는다
-  assert.deepEqual(all('아이스 크림'), ['F02', 'F10', 'M07', 'M08', 'M10'], '「크림」만 보고 뷰티 모델로 새지 않는다');
+  assert.deepEqual(all('에너지 바'), ['M06', 'F14']);
+  // 디저트 문구의 미아 · 소이 · 보니, SWELL 노아 · 시우 · 유찬은 뒤에 서고, 뷰티 전용 모델(세린 등)은 나오지 않는다
+  assert.deepEqual(all('아이스 크림'), ['F02', 'F10', 'M07', 'F11', 'M08', 'M10', 'F15'], '「크림」만 보고 뷰티 모델로 새지 않는다');
   assert.deepEqual(all('건강 기능 식품'), ['F05', 'F06', 'M05'], '「식품」만 보고 식음료(위스키 태준까지)로 새지 않는다');
-  assert.deepEqual(all('에너지 바를 먹는 장면'), ['M06'], '조사가 붙어도 낱말이 끝난 것으로 본다');
+  assert.deepEqual(all('에너지 바를 먹는 장면'), ['M06', 'F14'], '조사가 붙어도 낱말이 끝난 것으로 본다');
   assert.deepEqual(L.readBrief({ product: '여름 선 크림' }, T).subs.get('beauty'), ['스킨케어', '선케어']);
   // 띄어 쓴 꼴은 앞뒤가 낱말 경계일 때만 받는다 — 다른 낱말로 이어지는 글은 지금처럼 읽는다
   assert.deepEqual(all('패밀리 카페 홍보'), all('카페 홍보'), '패밀리 카페는 카페 — 패밀리카(자동차)가 아니다');
@@ -189,7 +191,8 @@ test('브리프 추천: 성별 조건과 빈 브리프', () => {
   assert.ok(men.length && men.every((r) => r.model.gender === '남'));
   assert.equal(men[0].model.code, 'M01', '같은 점수면 명단 순서');
   assert.deepEqual(L.recommend(models, { industry: '', product: '  ', moods: [] }, TAX), []);
-  assert.deepEqual(L.recommend(models, { industry: 'auto', gender: '여' }, TAX), [], '맞는 모델이 없으면 빈 목록');
+  assert.deepEqual(L.recommend(models, { industry: 'auto', gender: '여' }, TAX).map((r) => r.model.code), ['F13'], '12-08 RIVET 레아(자동차·라이프스타일)');
+  assert.deepEqual(L.recommend(models, { industry: 'baby', gender: '여', age: '20대' }, TAX), [], '맞는 모델이 없으면 빈 목록');
 });
 
 test('정보가 일부만 있는 새 모델도 거르기·추천·문의 글에서 깨지지 않는다', () => {
@@ -232,11 +235,11 @@ test('문의 글: 고른 모델·헤어·메모, 손댄 브리프만, 함께 비
 
 test('같은 성별 안에서의 위치와 조사', () => {
   const r = L.rankAmong(models, byCode('F02'), (m) => m.height);
-  // 11-02 OPALIN 넷(164 · 169 · 160 · 167)이 들어와 여자 열한 명 — 가장 작은 키는 은정 · 새봄 160, 가장 큰 키는 그대로 170
-  assert.deepEqual([r.min, r.max, r.count, r.lowest], [160, 170, 11, false], '여자 열한 명 가운데 하린은 가장 작지 않다');
+  // 12-08 걸그룹 v5 OPALIN(164 · 169 · 167 · 161) + RIVET(172 · 169 · 166 · 161) — 여자 열다섯 명, 가장 작은 키는 은정 160, 가장 큰 키는 카린 172
+  assert.deepEqual([r.min, r.max, r.count, r.lowest], [160, 172, 15, false], '여자 열다섯 명 가운데 하린은 가장 작지 않다');
   const e = L.rankAmong(models, byCode('F06'), (m) => m.height);
-  assert.deepEqual([e.min, e.count, e.lowest], [160, 11, true], '은정 160cm가 가장 작다(새봄과 같은 키)');
-  assert.equal(L.rankAmong(models, byCode('F10'), (m) => m.height).lowest, true);
+  assert.deepEqual([e.min, e.count, e.lowest], [160, 15, true], '은정 160cm가 가장 작다');
+  assert.equal(L.rankAmong(models, byCode('F12'), (m) => m.height).highest, true, '카린 172cm가 가장 크다');
   assert.equal(L.josa('하린', '을', '를'), '을');
   assert.equal(L.josa('유나', '을', '를'), '를');
   assert.equal(L.josa('M03', '을', '를'), '을(를)');
@@ -280,11 +283,11 @@ test('명단의 모든 모델에 명세서(몸 비율·색)와 얼굴 기준·�
   }
 });
 
-// 11-02 아이돌 두 팀(OPALIN · SWELL — 12-07 OUTBLUE를 지우고 SWELL로 바꿈): 그룹 페이지 주소 #g-<id>, 멤버 넷은 명단에 있고 한 팀에만, 멤버 색은 대문자 HEX
+// 12-08 아이돌 세 팀(OPALIN · RIVET · SWELL): 그룹 페이지 주소 #g-<id>, 멤버 넷은 명단에 있고 한 팀에만, 멤버 색은 대문자 HEX
 test('그룹: 멤버는 명단의 같은 성별 넷이고, 주소 id는 모델 코드 꼴과 겹치지 않으며, 화면이 그룹 페이지를 연다', () => {
   const fs = require('node:fs');
   const groups = catalog.groups || [];
-  assert.deepEqual(groups.map((g) => g.id), ['OPALIN', 'SWELL']);
+  assert.deepEqual(groups.map((g) => g.id), ['OPALIN', 'RIVET', 'SWELL']);
   const seen = new Set();
   for (const g of groups) {
     assert.match(g.id, /^[A-Z][A-Z0-9]{2,}$/, `${g.id}: 주소에 「-」가 들어가면 #g-… 를 나눌 때 깨진다`);
@@ -358,8 +361,8 @@ test('문의 글: 들어 보고 싶은 문장 · 대사 줄은 쓰지 않는다'
   }
 });
 
-// 12-07 SWELL(M07~M10)은 새 얼굴이라 아직 움직이는 사진이 없다 — git 밖 loop/M07~M10.mp4는 옛 OUTBLUE 영상이라 가리키면 안 된다(새로 만들면 여기서 뺀다)
-const LOOP_PENDING = new Set(['M07', 'M08', 'M09', 'M10']);
+// 12-07 SWELL(M07~M10) · 12-08 OPALIN v5(F08~F11) · RIVET(F12~F15)은 새 얼굴이라 아직 움직이는 사진이 없다 — 옛 영상 참조 금지(새로 만들면 여기서 뺀다)
+const LOOP_PENDING = new Set(['F08', 'F09', 'F10', 'F11', 'M07', 'M08', 'M09', 'M10', 'F12', 'F13', 'F14', 'F15']);
 test('움직이는 사진: 명단의 모델이 loop/<코드>.mp4를 가리키고, 루프 대기 모델은 loop 칸이 없다', () => {
   for (const m of roster) {
     if (LOOP_PENDING.has(m.code)) { assert.equal('loop' in catalog.models[m.code], false, `${m.code} 옛 영상 참조 없음`); continue; }
