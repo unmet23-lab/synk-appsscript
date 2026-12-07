@@ -30,6 +30,7 @@ import { mountSolioInbox } from './solio-inbox-view.mjs';
 import { createSolioCommunityRoom } from './solio-community-room.mjs';
 import { createSolioCommunityView } from './solio-community-view.mjs';
 import { mountSolioFeedback } from './solio-feedback-view.mjs';
+import { mountSolioBooks } from './solio-books-view.mjs';
 import { mountPcAudit } from './pc-audit-view.mjs';
 import { mountSolioExport } from './solio-export-view.mjs';
 import { mountSolioMotif } from './solio-motif-view.mjs';
@@ -658,6 +659,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (disposed || !options.solioMotif) return false;
     if (!mtView) mtView = mountSolioMotif({ doc, api: options.solioMotif, onClose: () => onAction('feedback-closed') });
     return mtView.open();
+  }
+  /* 「SYNK 서재」 창(solio-books-view.mjs). 여닫는 차례는 피드백 창과 같다 */
+  let sbView = null;
+  function openBooks() {
+    if (disposed || !options.solioBooks) return false;
+    if (!sbView) sbView = mountSolioBooks({ doc, api: options.solioBooks, onClose: () => onAction('feedback-closed') });
+    return sbView.open();
   }
   const frView = mountSolioFirstrun(frEl, { doc, onDrop: files => onAction('firstrun-drop', files), reduced: () => reduced() });
 
@@ -3780,6 +3788,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     closeExport() { exView?.close(); },
     openMotif,
     closeMotif() { mtView?.close(); },
+    openBooks,
+    closeBooks() { sbView?.close(); },
     /* 워크플로우 방 안 계기판 자리의 높이(솔리오 머리 줄 아래)와 아래 여백(창 아래로 내려간 「다음 일」 줄) */
     workflowBoardTop,
     workflowBoardBottom,
@@ -3826,6 +3836,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       fbView?.dispose();
       exView?.dispose();
       mtView?.dispose();
+      sbView?.dispose();
       tourView.dispose();
       wfMapView.dispose();
       pcTourView.dispose();

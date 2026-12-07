@@ -545,8 +545,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const check = signedIn && assignedCheck && assignedAccount === state.accountKey ? assignedCheck : null;
     const recheck = check && typeof options.onRecheckSpaces === 'function' ? [{ action: 'recheck-spaces', label: '다시 확인' }] : [];
     const talk = talkable(state) ? [{ action: 'feedback', label: '피드백 · 문의' }] : [];
+    // 「SYNK 서재」는 이 앱이 서재 길(options.solioBooks)을 가졌을 때만 「피드백 · 문의」 옆에 선다
+    const shelf = shelfable(state) ? [{ action: 'books', label: 'SYNK 서재' }] : [];
     const foot = signedIn
-      ? [...recheck, { action: 'account', label: '계정' }, { action: 'settings', label: '설정' }, ...talk, { action: 'logout', label: '로그아웃' }]
+      ? [...recheck, { action: 'account', label: '계정' }, { action: 'settings', label: '설정' }, ...talk, ...shelf, { action: 'logout', label: '로그아웃' }]
       : guestOnPulse ? [{ action: 'signin', label: '로그인' }] : [{ action: 'settings', label: '설정' }];
     // 오류 줄이 서 있으면 까닭 줄은 비운다. 같은 뜻의 두 줄이 겹치지 않게 한다(0.5.4 후보 카본 B2)
     const lead = feedback.switch ? '' : check ? assignmentCheckLead(check) : signedIn && assignedAccount === state.accountKey ? recheckNote : '';
@@ -560,13 +562,15 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   /* 「솔리오 없이 이어 하기」와 「내 모티프」도 피드백과 같은 자리에 서는 창이다. 한 번에 하나만 연다(talkAs) */
   function exportable(state) { return typeof options.solioExport?.preview === 'function' && windowable(state); }
   function motifable(state) { return typeof options.solioMotif?.snapshot === 'function' && windowable(state); }
+  /* 「SYNK 서재」(1호 도서 자체결제 · 서재 연동)도 같은 자리에 서는 창이다 */
+  function shelfable(state) { return typeof options.solioBooks?.snapshot === 'function' && windowable(state); }
   function windowable(state) {
     return clientMode() === 'app' && space === 'solio' && !legacyKind && memberShown(state) && Boolean(state.accountKey);
   }
   /* 펼침과 알림함을 먼저 닫고 창을 연다. 뒤의 방은 그대로다 */
   function openTalk(kind = 'feedback', { checked = false } = {}) {
     const state = machine.read();
-    const okKind = kind === 'export' ? exportable(state) : kind === 'motif' ? motifable(state) : talkable(state);
+    const okKind = kind === 'export' ? exportable(state) : kind === 'motif' ? motifable(state) : kind === 'books' ? shelfable(state) : talkable(state);
     if (talkAs || !okKind) return;
     // 「작업 지침 내보내기」를 처음 여는 회원에게는 안내 한 장이 먼저 선다(solio-feature-tour.mjs). 「이해하고 시작하기」가 저장되면 이어서 연다
     // 회원 설정을 아직 모르면 다 읽은 뒤에 정한다. 그사이 계정이 바뀌거나 취소하면 아무것도 열지 않는다
@@ -588,7 +592,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     inboxShut();
     talkAs = state.accountKey;
     if (switchOpen) closeSwitch({ focusHere: true }); else render();
-    if ((kind === 'export' ? view.openExport?.() : kind === 'motif' ? view.openMotif?.() : view.openFeedback?.()) !== true) talkShut();
+    if ((kind === 'export' ? view.openExport?.() : kind === 'motif' ? view.openMotif?.() : kind === 'books' ? view.openBooks?.() : view.openFeedback?.()) !== true) talkShut();
   }
   function talkShut() { if (!talkAs) return false; talkAs = ''; render(); return true; }
 
@@ -2035,7 +2039,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     }
     ensureOrb(state);
     // 로그아웃하거나 계정 · 공간이 바뀌면 「피드백 · 문의」 창을 닫는다(적던 글은 그 계정의 자리에 남는다)
-    if (talkAs && (talkAs !== state.accountKey || !windowable(state))) { talkAs = ''; view.closeFeedback?.(); view.closeExport?.(); view.closeMotif?.(); }
+    if (talkAs && (talkAs !== state.accountKey || !windowable(state))) { talkAs = ''; view.closeFeedback?.(); view.closeExport?.(); view.closeMotif?.(); view.closeBooks?.(); }
     const scene = buildScene();
     view.render(scene);
     const announced = `${scene.active}|${scene.phase}|${scene.mode}`;
@@ -3258,6 +3262,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (action === 'account') { if (rooms.hasAccount()) openAside('account'); else openLegacy('account'); return; }
     if (action === 'settings') { openAside('settings'); return; }
     if (action === 'feedback') { openTalk(); return; }
+    if (action === 'books') { openTalk('books'); return; }
     if (action === 'recheck-spaces') { void recheckSpaces(); return; }
     // 손님의 「로그인」은 묻는 화면으로 돌아간다. 살아 있는 손님 PULSE는 「PULSE 닫기」와 같은 문으로 먼저 닫는다.
     // 쓰던 글을 남기면 PULSE에 머문다. 숨은 PULSE를 묻는 화면 뒤에 남기면 「돌아가서 저장」이 돌아올 곳이 없다(카본 A1)

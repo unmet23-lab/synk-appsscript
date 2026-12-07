@@ -555,6 +555,20 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       return [requestId,kind,text,account].every(v=>typeof v==='string')&&['idea','bug','question'].includes(kind)&&requestId.length<=40&&account.length<=40&&text.length<=2000
         ?ipcRenderer.invoke('synk:solio-feedback-send',{requestId,kind,text,account}):Promise.resolve({ok:false,code:'VALUE'});},
   }),
+  // 솔리오 「SYNK 서재」(12-07): 서재 읽기 · 주문 · 홈페이지 주문 연결 · 정해진 주소 열기. 정해진 칸만 다시 만들어 건넌다(본체 solio-books.cjs가 다시 거른다)
+  solioBooks:(()=>{
+    const str=(v,max)=>typeof v==='string'&&v.length<=max;
+    const bad=code=>Promise.resolve({ok:false,code});
+    return Object.freeze({
+      snapshot:()=>ipcRenderer.invoke('synk:solio-books-snapshot'),
+      createOrder:input=>{const {productId,paymentMethod,email,receiptType='cash',receiptNumber='',consentAccepted,requestId,account}=input&&typeof input==='object'?input:{};
+        return str(productId,40)&&str(paymentMethod,20)&&str(email,254)&&str(receiptType,10)&&str(receiptNumber,32)&&consentAccepted===true&&str(requestId,40)&&str(account,40)
+          ?ipcRenderer.invoke('synk:solio-books-order',{productId,paymentMethod,email,receiptType,receiptNumber,consentAccepted:true,requestId,account}):bad('VALUE');},
+      claimOrder:input=>{const {orderId,accessCode,account}=input&&typeof input==='object'?input:{};
+        return str(orderId,40)&&str(accessCode,40)&&str(account,40)?ipcRenderer.invoke('synk:solio-books-claim',{orderId,accessCode,account}):bad('CODE');},
+      openLink:(kind,url)=>str(kind,20)&&str(url,2048)?ipcRenderer.invoke('synk:solio-books-open',kind,url):bad('VALUE'),
+    });
+  })(),
   // 솔리오 「커뮤니티」(12-05): 글 · 댓글 · 신고 · 공감 · 내가 쓴 글 · 이의 신청과 웹에서 열기. 넘기는 칸은 정해진 이름뿐이고, 본체 solio-community.cjs가 다시 거르고 검사한다
   solioCommunity:(()=>{
     const go=(action,input)=>ipcRenderer.invoke('synk:solio-community',action,input);
