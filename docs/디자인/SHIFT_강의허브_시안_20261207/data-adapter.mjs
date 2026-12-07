@@ -272,38 +272,38 @@ export const DAY_COURSES = Object.freeze([
  */
 export const PROGRAM_FORMATS = Object.freeze([
   Object.freeze({
-    id: 'special', no: '01', title: '단일 특별강의', duration: '90분에서 2시간', tag: '도서 연계 특강',
+    id: 'special', no: '01', title: '단일 특별강의', duration: '90분~2시간', tag: '도서 연계 특강',
     inquiryDur: '2h', inquiryAud: 'company',
-    summary: '기업 전 직원, 기관, 학교를 대상으로 실제 AI 업무 방식을 시연하고 현장에서 내 업무 하나를 완성합니다.',
-    audience: '기업 전 직원, 공공기관, 대학, 교직원',
-    capacity: '30명 이내 실습, 강당형 다인원 시연 가능',
+    summary: '실제 AI 업무 시연과 현장 실습을 진행합니다. SYNK 실전 AI 도서 저자 직강으로도 편성합니다.',
+    audience: '기업, 공공기관, 대학, 교직원',
+    capacity: '30명 이내 실습, 강당형 시연 가능',
     highlightLabel: '도서 연계',
     highlight: 'SYNK 실전 AI 도서 시리즈(『실전 AI & 바이브 코딩 매뉴얼』 등)의 핵심 방법론을 저자 직강 특강으로 편성할 수 있습니다.',
     links: Object.freeze([
-      { from: 'talk', label: '01 비개발자가 AI 셋과 일하는 법' },
+      { from: 'talk', label: '01 비개발자를 위한 실전 AI 업무 활용' },
       { from: 'literacy', label: '07 AI 리터러시와 진로' },
     ]),
   }),
   Object.freeze({
     id: 'workshop', no: '02', title: '실무 집중 워크숍', duration: '4시간', tag: '핵심 결과물 완성',
     inquiryDur: '4h', inquiryAud: 'company',
-    summary: '보고서, 업무 자동화, 바이브코딩 도구 제작, AI 광고 영상, 가게 홍보물 중 조직에 가장 시급한 과제 하나를 끝까지 완성합니다.',
+    summary: '문서, 자동화, 웹 도구, 광고 영상, 마케팅 중 필요한 실무 과제 1건을 끝까지 완성합니다.',
     audience: '실무 팀, 기획자, 마케터, 창업자, 소상공인',
-    capacity: '과정별 6명에서 20명 소규모 밀착 실습',
+    capacity: '과정별 6~20명 소규모 실습',
     highlightLabel: '수업 방식',
     highlight: '사전 설문으로 직무와 허용 도구를 확인한 뒤, 실습 과제를 조직의 실제 업무 형태로 맞춰 진행합니다.',
     links: Object.freeze([
       { from: 'report', label: '02 AI 문서와 보고서' },
       { from: 'automation', label: '03 AI 업무 자동화 입문' },
       { from: 'maker', label: '04 코딩 없이 내 도구 만들기' },
-      { from: 'video', label: '05 AI 영상, 싸 보이지 않게' },
-      { from: 'promo', label: '06 AI로 가게 홍보물 한 벌' },
+      { from: 'video', label: '05 AI 브랜드 광고 영상 제작' },
+      { from: 'promo', label: '06 소상공인 AI 마케팅 콘텐츠 제작' },
     ]),
   }),
   Object.freeze({
-    id: 'oneday', no: '03', title: '하루 종일 마스터 과정', duration: '7시간에서 8시간', tag: '하루 완성 트랙',
+    id: 'oneday', no: '03', title: '하루 마스터 과정', duration: '하루 7시간', tag: '하루 완성 트랙',
     inquiryDur: 'day', inquiryAud: 'company',
-    summary: '오전에 기본기와 문서 설계를 끝내고, 오후에 반복 업무 자동화나 나만의 웹 도구 제작까지 하루 만에 마무리합니다.',
+    summary: '오전에 핵심 활용과 문서 설계를, 오후에 자동화나 웹 도구 제작까지 하루에 마칩니다.',
     audience: '사무직, 공무원, 팀장, 비개발 직군, 창업자',
     capacity: '12명 이내 집중 실습 (점심시간 별도)',
     highlightLabel: '추천 연계',
@@ -315,16 +315,16 @@ export const PROGRAM_FORMATS = Object.freeze([
     ]),
   }),
   Object.freeze({
-    id: 'custom', no: '04', title: '기관 맞춤 및 4주 집중 과정', duration: '2차시에서 4주', tag: '학교, 공공, 팀 심화',
+    id: 'custom', no: '04', title: '기관 맞춤 및 4주 과정', duration: '2차시~4주', tag: '학교, 공공, 팀 심화',
     inquiryDur: '2h', inquiryAud: 'school',
-    summary: '학교 2차시와 4교시 수업, 교육청과 평생학습관 연수, 팀 단위 4주(매주 1회) 현업 적용 집중반을 목적에 맞게 설계합니다.',
+    summary: '학교 정규 수업, 공공기관 연수, 팀 단위 4주 현업 적용반을 목적에 맞춰 설계합니다.',
     audience: '중고등학생, 학부모, 교직원, 공무원, 기업 실무 팀',
-    capacity: '학교 학급 단위 또는 팀별 8명에서 12명',
+    capacity: '학급 단위 또는 팀별 8~12명',
     highlightLabel: '편성 범위',
     highlight: '학생 계정 없이 진행하는 학교 2차시 진로 수업, 4교시 창작 수업, 매주 업무 하나씩 자동화하는 4주 과정을 모두 지원합니다.',
     links: Object.freeze([
       { from: 'literacy', label: '07 AI 리터러시와 진로' },
-      { from: 'pilot', label: '학교 시범 수업' },
+      { from: 'pilot', label: '중고등 AI 창작 워크숍' },
     ]),
   }),
 ]);
@@ -332,12 +332,13 @@ export const PROGRAM_FORMATS = Object.freeze([
 /** 강사 둘. AI와 직접 관련된 자동화 회사, 자동화 SNS, 검증된 수상 실적만 싣는다. */
 export const INSTRUCTORS = Object.freeze([
   Object.freeze({
-    id: 'yuho', name: '양유호', role: 'SYNK 대표, AI 자동화 회사 운영',
+    id: 'yuho', name: '양유호', role: 'AI 자동화, 1인 창업가, 실무 바이브코딩 전문 강의',
     lead: 'AI 에이전트로 웹 서비스, 영상 스튜디오, 한국어 자동화 SNS까지 회사 전체를 직접 운영합니다.',
     facts: Object.freeze([
-      ['법인 운영', 'AI 자동화 회사 SYNK 대표, 웹 서비스와 AI 광고 스튜디오 직접 구축'],
+      ['강의 분야', 'AI 업무 자동화, 1인 창업가 실전 운영, 바이브코딩 도구 제작, AI 광고 영상, 학교 진로 특강'],
+      ['법인 운영', 'SYNK 대표, 매일 60건 이상 자동화 업무와 웹 서비스, AI 광고 스튜디오 직접 운영'],
       ['한국어 SNS', '매일 자동으로 제작하고 발행하는 한국어 학습 채널 운영'],
-      ['자동화 규모', '매일 60건 이상의 예약 업무와 20건 이상의 공개 전 자동 검수'],
+      ['특강 경력', '인천외고, 분당대진고, 수성고등학교, 한국보육원 외 다수 특강'],
     ]),
     // [짧은 레이블, 요약 문장, 월, 기관, 명패 제목, 명패 부제]. b.html과 c.html은 [0], [1]만 읽는다.
     awards: Object.freeze([
@@ -410,7 +411,7 @@ export const LINKS = Object.freeze({
 });
 
 export const ASSETS = Object.freeze({
-  hall: '../synk.im_새로짓기_20261119/시안/assets/hall.webp',
+  hall: './assets/hall-front.webp',
   sceneShift: '../워크스페이스_다시짓기_20261124/시안/img/scene-shift.jpg',
   logoShift: '../../마케팅/SHIFT_강사소개서_20261118/src/logo-shift-800.webp',
 });

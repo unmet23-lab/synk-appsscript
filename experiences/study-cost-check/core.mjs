@@ -270,6 +270,25 @@ export function toLocal(won, fx) {
   return fx.currency === 'USD' ? Math.round(v * 100) / 100 : Math.round(v);
 }
 
+/** 요강 장학금 안내에 예산 범위 안 조건부 감면이 적혀 있는가. */
+export const hasConditionalScholarship = (program) => /예산 범위 안에서|within the budget/i.test((program?.scholarshipNote?.ko || '') + ' ' + (program?.scholarshipNote?.en || ''));
+
+/** 요강 지원 조건에 TOPIK 대체 조건(어학당 수료 · 자체 시험 등)이 적혀 있는가. */
+export const hasTopikAlternative = (program) => /대체|자체\s*시험|없어도.*지원할 수 있|으로도 지원할 수 있|alternatives|also qualifies/i.test((program?.requiresNote?.ko || '') + ' ' + (program?.requiresNote?.en || ''));
+
+/** 요강 접수 일정 안내에 이번 마지막 마감일 이후의 다음 학기 접수 기간이 이미 공개돼 있는가. */
+export function hasNextPublishedSchedule(program) {
+  const ko = program?.applyNote?.ko || '';
+  const en = program?.applyNote?.en || '';
+  const rounds = Array.isArray(program?.applyRounds) ? program.applyRounds : [];
+  const lastClose = rounds.length ? rounds[rounds.length - 1][1] : (program?.applyCloses || '');
+  const koMatch = ko.match(/(?:이번 접수를 놓치면|다음\s*학기)[^.]*?접수[^.]*?(\d{4}-\d{2}-\d{2})/);
+  const enMatch = en.match(/(?:if you miss|next term)[^.]*?takes applications from (\d{4}-\d{2}-\d{2})/i);
+  const nextDate = koMatch?.[1] || enMatch?.[1] || null;
+  if (!nextDate) return false;
+  return !lastClose || nextDate > lastClose;
+}
+
 /** 접수 상태 한 줄. */
 export function windowText(item, lang) {
   const w = item.window;
@@ -283,7 +302,7 @@ export function windowText(item, lang) {
     const opens = rounds ? rounds[(w.round || 1) - 1][0] : item.program.applyOpens;
     return w.round ? t(lang, 'windowBeforeRound', { round: w.round, date: opens }) : t(lang, 'windowBefore', { date: opens });
   }
-  if (w.state === 'closed') return t(lang, 'closedBadge');
+  if (w.state === 'closed') return t(lang, hasNextPublishedSchedule(item.program) ? 'closedBadgeSeeSchedule' : 'closedBadge');
   return t(lang, 'windowUnknown');
 }
 
@@ -301,7 +320,8 @@ export const missingNames = (keys, lang) => keys.map((k) => t(lang, MISSING_KEYS
 /** 과정 카드의 조건 표시(한국어 · 재정). */
 export function conditionTexts(item, lang) {
   const topik = item.stale ? t(lang, 'topikStale') : item.topikNeed === 0 ? t(lang, 'topikOkNone')
-    : item.topikOk ? t(lang, 'topikOk', { need: item.topikNeed }) : t(lang, 'topikLack', { need: item.topikNeed });
+    : item.topikOk ? t(lang, 'topikOk', { need: item.topikNeed })
+    : t(lang, hasTopikAlternative(item.program) ? 'topikLackAlt' : 'topikLack', { need: item.topikNeed });
   const finance = item.stale ? t(lang, 'financeStale') : item.financeOk === null ? t(lang, 'financeCheck')
     : item.financeOk ? t(lang, 'financeOk') : t(lang, 'financeLack', { amount: formatWonShort(item.financeShort, lang) });
   return [

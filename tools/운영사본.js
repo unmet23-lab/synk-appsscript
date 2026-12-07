@@ -625,6 +625,19 @@ async function 갱신(옵션 = {}) {
         }
       } catch (e) { 시안승인 = { ok: false, error: String(e?.message || e).slice(0, 200) }; }
     }
+    // 워크스페이스 운영 승인함 동기화(12-07) — 예약 회차에서만, 비차단(10초 안, 실패해도 갱신을 막지 않는다).
+    // 워크스페이스에서 내린 시안 결정은 이 사본 장부에 쓰고 남은장부에 적으므로 바로 아래 다시 올리기가 같은 회차에 push한다.
+    // 새로 반영한 릴스 DM · 서버 패치 · 영업 팔로업 결정은 그 실행기를 detached로 한 번 띄운다. 시험 자리 · 임시 사본에서는 부르지 않는다
+    let 워크스페이스 = null;
+    const 워크스페이스허용 = 옵션.실행 && !옵션.부른곳
+      && (!(Boolean(process.env.NODE_TEST_CONTEXT) || 임시폴더안(f.운영사본)) || process.env.SYNK_OPS_APPROVAL_SYNC_ALLOW_TEST === '1');
+    if (워크스페이스허용) {
+      try {
+        워크스페이스 = await require('./lib/워크스페이스승인동기.js').비차단동기화({
+          시간제한ms: 10_000, dryRun: false, 트리거: true, repoRoot: f.운영사본, 시안저장소: f.운영사본, 운영상태폴더: 상태폴더,
+        });
+      } catch (e) { 워크스페이스 = { ok: false, error: String(e?.message || e).slice(0, 200) }; }
+    }
     // 목록을 git 상태보다 먼저 읽는다 — 도구는 기록을 쓴 다음 목록에 적으므로, 이 목록에 있는 항목의 변화는 아래 기록에 보인다
     let 남은 = 남은장부읽기(상태폴더);
     if (옵션.실행 && Object.values(남은).some((x) => !x?.표)) 남은 = 남은장부고치기(상태폴더, 표달기);
@@ -643,7 +656,7 @@ async function 갱신(옵션 = {}) {
     if (다시올릴.length && 옵션.실행) {
       // 이미 운영 사본 잠금을 소유한다. Git 코어만 불러 후속 운영 갱신의 재진입을 없앤다.
       const 올리기 = async (경로들) => {
-        try { return await require('./lib/git-publish-core.cjs').올리기({ 저장소: f.운영사본, 경로들, 메시지: 'chore(장부): 운영 사본에서 못 올렸던 기록', 실행: true, 공용안따라감: true, 관련시험돌리기: 운영시험 }); }
+        try { return await require('./lib/git-publish-core.cjs').올리기({ 저장소: f.운영사본, 경로들, 메시지: 'chore(장부): 운영 사본에서 못 올렸던 기록', 실행: true, 공용안따라감: true, 관련시험돌리기: 운영시험, 격리재실행: false }); }
         catch (e) { return { 결과: '실패', 이유: e.이유 || e.message }; }
       };
       let r = require('./lib/ledger-publish-policy.cjs').holdResult(process.env, true) || await 올리기(다시올릴);
@@ -675,6 +688,26 @@ async function 갱신(옵션 = {}) {
         catch (e) { 시안승인.확정 = { ok: false, error: String(e?.message || e).slice(0, 200) }; }
       }
     }
+    // 워크스페이스 시안 결정의 원격 확인(PC GA5) — 고르심 장부가 origin에 오른 뒤, 원격 장부에 ws:<decisionId> 행이 보이는
+    // 결정만 closed로 올리고, 올린 것이 있으면 한 번 더 동기화해 워크스페이스 화면을 「완료」로 바꾼다. 무슨 일이 나도 갱신을 막지 않는다
+    if (워크스페이스허용) {
+      const 고르심장부 = 'docs/_ops/고르심기록.jsonl';
+      const 이번에올림 = Boolean(장부 && 장부.결과 === '올림' && 다시올릴.includes(고르심장부) && !(장부.남김 || []).includes(고르심장부));
+      const 이미올라감 = !다시올릴.includes(고르심장부) && !기록.includes(고르심장부) && !남은[고르심장부];
+      if (이번에올림 || 이미올라감) {
+        try {
+          const 확정 = require('./시안승인.js').워크스페이스게시확정({ 저장소: f.운영사본, 운영상태폴더: 상태폴더 });
+          if (워크스페이스 && typeof 워크스페이스 === 'object') 워크스페이스.게시확정 = 확정;
+          if (확정.승격?.length) {
+            // 시안 장부를 올리는 사이 새로 승인된 릴스 · 패치 · 영업 결정도 이 마감 동기화가 받으면 곧바로 실행기를 띄운다(PC R2 GA2)
+            const 다시 = await require('./lib/워크스페이스승인동기.js').비차단동기화({
+              시간제한ms: 10_000, dryRun: false, 트리거: true, repoRoot: f.운영사본, 시안저장소: f.운영사본, 운영상태폴더: 상태폴더,
+            });
+            if (워크스페이스 && typeof 워크스페이스 === 'object') 워크스페이스.다시동기 = 다시;
+          }
+        } catch (e) { if (워크스페이스 && typeof 워크스페이스 === 'object') 워크스페이스.게시확정 = { ok: false, error: String(e?.message || e).slice(0, 200) }; }
+      }
+    }
     if (!조상인가(git, B, O)) {
       return 남기기({ 결과: '멈춤', 까닭: '갈라짐', 이유: '운영 사본 HEAD가 origin/master의 조상이 아니다(이 사본에서 커밋했거나 origin이 되감겼다) — 따라가지 않았다', 머리: B, origin: O, 뒤짐: 뒤짐(), 안올림: 기록바뀜(git), 마무리 });
     }
@@ -702,7 +735,7 @@ async function 갱신(옵션 = {}) {
     }
     const 머리 = git.글(['rev-parse', '--verify', 'HEAD^{commit}']);
     const 헤르메스 = 헤르메스맞추기(f.운영사본, { 실행: 옵션.실행, 헤르메스: 옵션.헤르메스, 직전: 이전?.hermes });
-    const 값 = { 결과: 머리 === 처음 ? '같음' : '따라감', 머리, origin: O, 뒤짐: Number(git.글(['rev-list', '--count', `${머리}..${O}`])), 헤르메스, 안올림: 기록바뀜(git), 마무리, ...(장부 ? { 장부 } : {}), ...(시안승인 ? { 시안승인 } : {}) };
+    const 값 = { 결과: 머리 === 처음 ? '같음' : '따라감', 머리, origin: O, 뒤짐: Number(git.글(['rev-list', '--count', `${머리}..${O}`])), 헤르메스, 안올림: 기록바뀜(git), 마무리, ...(장부 ? { 장부 } : {}), ...(시안승인 ? { 시안승인 } : {}), ...(워크스페이스 ? { 워크스페이스 } : {}) };
     if (따라 && 따라.주의) 값.주의 = 따라.주의;
     if (헤르메스.결과 === '실패') return 남기기({ ...값, 결과: '실패', 까닭: '헤르메스', 이유: 헤르메스.이유 });
     // 다시 합치지도 못한 기록이 있으면 사람이 합칠 때까지 멈춤으로 남긴다(따라가기 · 올리기는 그대로 한다) — 감시가 30분 뒤 알린다
@@ -828,7 +861,13 @@ function 운영시험(입력, { 시험 = require('./관련시험.js'), 기다림
   const 수 = Number(process.env.SYNK_관련시험_자리) || 0;   // 자리 수를 읽는 법은 관련시험.js 자리설정과 같다
   const 자리 = 시험.자리잡기(path.join(찾기(입력.root).공용git, 'synk-관련시험', '자리'), { 수: 수 ? Math.max(1, Math.floor(수)) : undefined, 기다림ms });
   if (자리.번호 === null) throw new 멈춤('관련 시험 자리가 차 있다 — 파일을 보존하고 다음 회차에 다시 한다');
-  try { return { ...시험.돌리기({ ...입력, 자리: false }), 자리: { 번호: 자리.번호, 수: 자리.수, 기다린초: 자리.기다린초 } }; } finally { 자리.놓기(); }
+  try {
+    const r = 시험.돌리기({ ...입력, 자리: false });
+    const out = { ...r, 자리: { 번호: 자리.번호, 수: 자리.수, 기다린초: 자리.기다린초 } };
+    // 펼치기는 열거되지 않는 기호 칸(희소 판정 재료)을 옮기지 않는다 — 함께 옮겨 push 재시도의 희소 재판정이 돌게 한다(12-07 GA4)
+    if (시험.희소기록표 && r && r[시험.희소기록표]) Object.defineProperty(out, 시험.희소기록표, { value: r[시험.희소기록표], enumerable: false });
+    return out;
+  } finally { 자리.놓기(); }
 }
 
 module.exports = { 찾기, 운영사본인가, 만들기, 갱신, 밀린뒤, 상태, 헤르메스맞추기, 기록자리인가, 남은장부읽기, 남은장부적기, 잠그기, 올리기잠그기, 운영시험, 상태읽기, 같은곳, 인자읽기, main, 가리킴파일, 뺄폴더, 사람몫, 헤르메스판단, 합친기록보류읽기, 임시폴더안 };

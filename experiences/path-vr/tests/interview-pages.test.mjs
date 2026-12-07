@@ -28,10 +28,10 @@ test('Pages meta policy precedes resource loading and does not grant parent eval
   assert.match(PAGES_CSP, /worker-src 'self'/);
   assert.match(PAGES_CSP, /'wasm-unsafe-eval'/);
   assert.doesNotMatch(PAGES_CSP, /(?:^|\s)'unsafe-eval'|frame-ancestors/);
-  // Films and the speech model files alone may come from the PATH media bucket path; scripts and workers stay same-origin.
+  // Films and the speech model files alone may come from the PATH media bucket path or CDN speech model path; scripts and workers stay same-origin.
   assert.match(PAGES_CSP, /media-src 'self' blob: https:\/\/storage\.googleapis\.com\/synk-path-media\/path\/;/);
-  assert.match(PAGES_CSP, /connect-src 'self' blob: https:\/\/storage\.googleapis\.com\/synk-path-media\/path\/;/);
-  assert.doesNotMatch(PAGES_CSP.replace(/(?:media|connect)-src[^;]*;/g, ''), /googleapis/);
+  assert.match(PAGES_CSP, /connect-src 'self' blob: https:\/\/storage\.googleapis\.com\/synk-path-media\/path\/ https:\/\/cdn\.synk\.im\/site\/v1\/path-models\/;/);
+  assert.doesNotMatch(PAGES_CSP.replace(/(?:media|connect)-src[^;]*;/g, ''), /googleapis|cdn\.synk\.im/);
   assert.equal(output.replace(/<meta http-equiv="Content-Security-Policy"[^>]*><meta name="referrer"[^>]*>/, ''), input);
 });
 

@@ -293,15 +293,9 @@ export function buildPublishBundle({ outRoot, packageId = '01-synkbrief-youtube'
 
 // ── 쇼츠 발행 묶음 ────────────────────────────────────────────────────
 const SRT_BLOCK_TIME = /^\s*(\d{2,}):(\d{2}):(\d{2}),(\d{3})\s*-->\s*(\d{2,}):(\d{2}):(\d{2}),(\d{3})/;
-/**
- * 본편 SRT에서 [startSec, endSec]와 겹치는 큐만 골라 00:00:00,000 기준으로 옮기고 번호를 1..N으로 다시 매긴다.
- * 구간 밖으로 삐져나온 큐는 구간 안으로 자른다. 남는 큐가 없으면 null.
- */
-export function sliceSrt(srtBody, startSec, endSec) {
-  const startMs = Math.round(Number(startSec) * 1000), endMs = Math.round(Number(endSec) * 1000);
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return null;
+export function* srtCues(srtBody) {
   const ms = (h, m, sec, r) => ((Number(h) * 60 + Number(m)) * 60 + Number(sec)) * 1000 + Number(r);
-  const out = [];
+
   for (const block of String(srtBody ?? '').replace(/\r\n/g, '\n').split(/\n[ \t]*\n/)) {
     const lines = block.split('\n').filter((l, i, all) => !(i === 0 && !l.trim() && all.length > 1));
     const at = lines.findIndex((l) => SRT_BLOCK_TIME.test(l));
@@ -309,7 +303,19 @@ export function sliceSrt(srtBody, startSec, endSec) {
     const m = SRT_BLOCK_TIME.exec(lines[at]);
     const a = ms(m[1], m[2], m[3], m[4]), b = ms(m[5], m[6], m[7], m[8]);
     const text = lines.slice(at + 1).join('\n').trim();
-    if (!text || b <= startMs || a >= endMs) continue;
+    if (text && b > a) yield { startMs: a, endMs: b, text };
+  }
+}
+
+/**
+ * 본편 SRT에서 [startSec, endSec]와 겹치는 큐만 골라 00:00:00,000 기준으로 옮기고 번호를 1..N으로 다시 매긴다.
+ * 구간 밖으로 삐져나온 큐는 구간 안으로 자른다. 남는 큐가 없으면 null.
+ */
+export function sliceSrt(srtBody, startSec, endSec) {
+  const startMs = Math.round(Number(startSec) * 1000), endMs = Math.round(Number(endSec) * 1000);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return null;
+  const out = [];
+  for (const { startMs: a, endMs: b, text } of srtCues(srtBody)) {
     const from = Math.max(a, startMs) - startMs, to = Math.min(b, endMs) - startMs;
     if (to <= from) continue;
     out.push(`${out.length + 1}\n${srtTime(from)} --> ${srtTime(to)}\n${text}`);

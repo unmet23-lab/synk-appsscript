@@ -106,9 +106,11 @@ export function createStaticResponder({read=readFile,inspect=stat,maxBytes=16*10
   }
   respond.version=digest;
   respond.versionHTML=async(content,{documentPath,resolveAsset})=>{
-    let source=content.toString('utf8');const replacements=[];
-    for(const ref of assetReferences(source,documentPath)){const path=resolveAsset(ref.path);if(path)replacements.push({...ref,digest:await digest(path)});}
-    for(const ref of replacements.reverse())source=source.slice(0,ref.start)+ref.prefix+ref.value+'?v='+ref.digest+ref.suffix+source.slice(ref.end);
+    let source=content.toString('utf8');
+    const resolved=[];
+    for(const ref of assetReferences(source,documentPath)){const path=resolveAsset(ref.path);if(path)resolved.push({ref,path});}
+    const digests=await Promise.all(resolved.map(({path})=>digest(path)));
+    for(let index=resolved.length-1;index>=0;index--){const {ref}=resolved[index];source=source.slice(0,ref.start)+ref.prefix+ref.value+'?v='+digests[index]+ref.suffix+source.slice(ref.end);}
     return Buffer.from(source);
   };
   respond.stats=()=>({entries:cache.size,bytes:cacheBytes,reads,pending:pending.size,digestEntries:digests.size,digestPending:digestPending.size});

@@ -552,7 +552,9 @@ test('실제 sns-계정.json — LAB 43곳(11-19 캄보디아 틱톡, 12-03 네�
   // 12-03 보강 세 계정은 모두 작업실(공식 API) 경로로 건다 — 네팔 · 우즈베키스탄 유튜브는 YouTube 직접, 베트남 인스타는 Meta 직접
   for (const id of ['lab-np-youtube', 'lab-uz-youtube', 'lab-vn-instagram']) {
     assert.equal(real[id].postRoute, 'workspace', `${id}: 작업실 경로`);
-    assert.equal(real[id].postRouteVerified, '첫판', `${id}: 첫 판 확인 전`);
+    // 12-07 14시 게시 회차: 우즈베키스탄 유튜브 첫 판(미안죄송합니다 12-06)을 로그인 없이 공개 대조해 true로 열었다
+    const firstVerified = { 'lab-uz-youtube': true };
+    assert.equal(real[id].postRouteVerified, firstVerified[id] ?? '첫판', `${id}: 첫 판 확인 상태`);
     assert.ok(real[id].workspaceChannelId, `${id}: 작업실 채널 ID`);
   }
   assert.equal(lab.filter(([, a]) => a.dailyOff).length, 23, '발행 중단 LAB 계정 수');

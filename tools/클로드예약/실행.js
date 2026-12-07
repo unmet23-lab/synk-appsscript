@@ -9,7 +9,8 @@
  *   작업 OS 잠금(바쁘면 건너뜀) → 원본 지시문(--지시문 > <상태>/skills/<id>/SKILL.md 정본만, 공통 validateCanonicalSkill) + 앱 예약
  *   SKILL.md가 정지 스텁이거나 없는지(아니면 APP_NOT_STOPPED — 앱 예약과 이중 실행 방지) → [드라이런이면 여기서 순수 JSON — 상태 · 알림 ·
  *   폴더를 건드리지 않는다] → 0토큰 사전 점검(origin-board-next) → 동시 실행 그룹 슬롯(최대 45분, 절대 마감 안에서) →
- *   전용 워크트리(origin/master, wsched-<id>-<YYYYMMDD>-<HHmm>-<pid>) + 가볍게 · 예약사본 들기 → 워커 직전 정지 파일 재확인 →
+ *   워크트리 생성 잠금(worktree-create.lock.sqlite, 생성 구간만) → 전용 워크트리(origin/master, wsched-<id>-<YYYYMMDD>-<HHmm>-<pid>,
+ *   light는 --no-checkout + sparse-checkout으로 미디어를 풀지 않음, 실패하면 반쪽 폴더 · 가지 정리) + 가볍게 · 예약사본 들기 → 워커 직전 정지 파일 재확인 →
  *   오푸스워커(남은 몫이 1분 미만이면 띄우지 않음) → 예약사본 끝 → 깨끗할 때만 워크트리 지우기(fail-closed, --force 없음) → 상태 · 알림 · 로그 정리.
  * 종료 코드: 성공 · 건너뜀 · 정지 0, 워커 실패는 그 코드, 전부 한도 3, 시간 초과 124, 인자 · 지시문 · 앱 미정지 문제 2.
  */
@@ -37,9 +38,11 @@ async function defaultNotify(text, { silent = true } = {}) {
   return 텔레그램.보내기(텔레그램.기본대상, text, { silent });
 }
 
-function runSync(spawnSyncImpl, cmd, args, { cwd, env, timeout = 60_000 } = {}) {
+function runSync(spawnSyncImpl, cmd, args, { cwd, env, timeout = 60_000, input } = {}) {
   try {
-    const r = spawnSyncImpl(cmd, args, { cwd, env, encoding: 'utf8', timeout, windowsHide: true, shell: false });
+    const opts = { cwd, env, encoding: 'utf8', timeout, windowsHide: true, shell: false };
+    if (input !== undefined) opts.input = input;
+    const r = spawnSyncImpl(cmd, args, opts);
     return { status: r.status, stdout: String(r.stdout || ''), stderr: String(r.stderr || ''), error: r.error || null };
   } catch (error) {
     return { status: null, stdout: '', stderr: '', error };
@@ -135,6 +138,87 @@ function workerBudgetMs(task, hardDeadlineMs, nowMs) {
 }
 function slotWaitBudgetMs(slotWaitMs, hardDeadlineMs, nowMs) {
   return Math.min(slotWaitMs, Math.max(0, hardDeadlineMs - nowMs - CLEANUP_RESERVE_MS - MIN_WORKER_MS));
+}
+
+/**
+ * 워크트리 만들기(2026-12-07 첫 실운영 장애) — 추적 파일 7만 5천여 개를 Windows NVMe + Defender에서 풀면 단독으로도 10분을 넘겼다.
+ * 체크아웃 한도는 30분과 「마감 - 지금 - 정리 몫 - 최소 워커 몫」 중 작은 쪽(바닥 60초)이고, 여러 예약이 한꺼번에 풀며 디스크를
+ * 다투지 않도록 worktree-create.lock.sqlite로 fetch · 이름 정하기 · worktree add(· light 체크아웃) 구간만 차례로 돈다(최대 25분 기다림).
+ */
+const WORKTREE_ADD_TIMEOUT_MS = 1_800_000;
+const WORKTREE_LOCK_WAIT_MS = 25 * 60_000;
+const WORKTREE_LOCK_POLL_MS = 1000;
+// git-publish-core.cjs를 읽지 못할 때만 쓰는 기본값 — 그쪽 가볍게뺄 · 가볍게미디어와 같게 둔다.
+const LIGHT_DEFAULT_EXCLUDE = ['docs/캐릭터', 'docs/홍보물', 'docs/라디오'];
+const LIGHT_DEFAULT_MEDIA = { 폴더: 'docs/마케팅', 확장자: ['wav', 'png', 'jpg', 'jpeg', 'webp', 'mp3', 'm4a', 'mp4', 'mov'] };
+
+/** light 워크트리의 non-cone sparse 무늬 — git-publish-core.cjs의 가볍게()와 같은 무늬(대소문자 무시 확장자). */
+function buildLightSparsePatterns() {
+  let 뺄 = LIGHT_DEFAULT_EXCLUDE;
+  let 미디어 = LIGHT_DEFAULT_MEDIA;
+  try {
+    const core = require('../lib/git-publish-core.cjs');
+    if (Array.isArray(core.가볍게뺄) && core.가볍게뺄.every((x) => typeof x === 'string' && x)) 뺄 = core.가볍게뺄;
+    if (core.가볍게미디어 && typeof core.가볍게미디어.폴더 === 'string' && core.가볍게미디어.폴더
+      && Array.isArray(core.가볍게미디어.확장자) && core.가볍게미디어.확장자.every((x) => typeof x === 'string' && x)) 미디어 = core.가볍게미디어;
+  } catch { /* 기본값으로 간다 */ }
+  return ['/*', ...뺄.map((p) => `!/${p}/`), ...미디어.확장자.map((e) => `!/${미디어.폴더}/**/*.${e.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`)}`)];
+}
+
+/** 워크트리 생성 잠금을 pollMs 간격으로 잡는다(최대 waitMs). 못 잡으면 null. */
+async function acquireWorktreeCreateLock({ stateDir, waitMs, pollMs = WORKTREE_LOCK_POLL_MS, nowMs }) {
+  const file = path.join(stateDir, 'locks', 'worktree-create.lock.sqlite');
+  const until = nowMs() + Math.max(0, waitMs);
+  for (;;) {
+    const lock = OS잠금(file, { 기다림ms: 0 });
+    if (!lock.busy) return lock;
+    if (nowMs() >= until) return null;
+    await sleep(Math.max(10, Math.min(pollMs, until - nowMs())));
+  }
+}
+
+/**
+ * worktree_failed 때 이번 회차가 반쯤 만든 워크트리 폴더 · 가지만 거둔다(fail-closed).
+ * 폴더는 이번에 처음 생긴 것(!existedBefore) · wtRoot 바로 아래 · wsched- 이름 · 링크 아님일 때만, 가지는 이번에 처음 만든
+ * (!branchTakenBefore) wsched/ 가지일 때만 지운다. 명령 한도 합계 remove 180초 + unlock 30초 + prune 30초 + show-ref 30초 + branch -D 30초.
+ */
+function cleanupFailedWorktree({ wt, mainRepo, wtRoot, existedBefore, branchTakenBefore, env, spawnSyncImpl, say = () => {} }) {
+  const out = { dirRemoved: false, branchRemoved: false, skippedDir: null, skippedBranch: null };
+  const isLink = () => { try { return fs.lstatSync(wt.dir).isSymbolicLink(); } catch { return false; } };
+  let dirSafe = false;
+  try { dirSafe = !existedBefore && C.isDirectChild(wtRoot, wt.dir) && path.basename(wt.dir).startsWith('wsched-'); } catch { dirSafe = false; }
+  if (!dirSafe) {
+    out.skippedDir = existedBefore ? 'existed_before' : 'unsafe_path';
+  } else if (fs.existsSync(wt.dir) && isLink()) {
+    out.skippedDir = 'symlink';
+  } else {
+    if (fs.existsSync(wt.dir)) {
+      // 끊긴 worktree add는 .git/worktrees/<이름>/locked(initializing)를 남긴다 — --force 한 번으로는 거절되고 prune도 건너뛰어 가지까지 묶인다.
+      const rm = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'worktree', 'remove', '--force', '--force', wt.dir], { env, timeout: 180_000 });
+      if (rm.status !== 0) say(`반쪽 워크트리 worktree remove 실패(종료 ${rm.status}): ${rm.stderr.trim()}`);
+      if (fs.existsSync(wt.dir) && !isLink()) {
+        try { fs.rmSync(wt.dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch (e) { say(`반쪽 워크트리 폴더 지우기 실패: ${e.message}`); }
+      }
+    }
+    out.dirRemoved = !fs.existsSync(wt.dir);
+    // 폴더만 지우고 등록이 잠긴 채 남았으면 prune이 건너뛴다 — 이번 회차 경로의 잠금만 풀고 거둔다.
+    if (out.dirRemoved) runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'worktree', 'unlock', wt.dir], { env, timeout: 30_000 });
+    runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'worktree', 'prune'], { env, timeout: 30_000 });
+  }
+  if (branchTakenBefore) {
+    out.skippedBranch = 'taken_before';
+  } else if (!String(wt.branch || '').startsWith('wsched/')) {
+    out.skippedBranch = 'unsafe_name';
+  } else {
+    const has = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'show-ref', '--verify', '--quiet', `refs/heads/${wt.branch}`], { env, timeout: 30_000 }).status === 0;
+    if (has) {
+      const del = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'branch', '-D', wt.branch], { env, timeout: 30_000 });
+      out.branchRemoved = del.status === 0;
+      if (del.status !== 0) say(`반쪽 가지 ${wt.branch} 지우기 실패(종료 ${del.status}): ${del.stderr.trim()}`);
+    } else out.branchRemoved = true;
+  }
+  say(`반쪽 워크트리 정리: 폴더 ${out.dirRemoved ? '지움' : `남김(${out.skippedDir || '지우기 실패'})`} · 가지 ${out.branchRemoved ? '지움' : `남김(${out.skippedBranch || '지우기 실패'})`} → ${path.basename(wt.dir)}`);
+  return out;
 }
 
 /** 걸린 정지 파일 이름(전체 > 수동 > 원복) 또는 null */
@@ -532,26 +616,91 @@ async function runScheduledTask(o = {}) {
     let wt = null;
     let workDir = o.workDir ? path.resolve(o.workDir) : null;
     if (!workDir) {
-      const f = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'fetch', 'origin', 'master'], { env, timeout: 120_000 });
-      if (f.status !== 0) say(`git fetch 실패(종료 ${f.status}) — 로컬 origin/master로 간다`);
-      fs.mkdirSync(wtRoot, { recursive: true });
-      // 남겨 둔 워크트리 · 가지와 이름이 겹치면 꼬리 번호를 붙인다.
-      for (let n = 1; ; n += 1) {
-        const tail = n === 1 ? '' : `-${n}`;
-        wt = {
-          dir: path.join(wtRoot, `wsched-${id}-${sp.ymd}-${sp.hm}-${process.pid}${tail}`),
-          branch: `wsched/${id}-${sp.md}-${sp.hm}-${process.pid}${tail}`,
-        };
-        const branchTaken = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'show-ref', '--verify', '--quiet', `refs/heads/${wt.branch}`], { env }).status === 0;
-        if ((!fs.existsSync(wt.dir) && !branchTaken) || n >= 50) break;
-      }
-      const add = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'worktree', 'add', '-b', wt.branch, wt.dir, 'origin/master'], { env, timeout: 600_000 });
-      if (add.status !== 0) {
-        say(`워크트리를 만들지 못함(종료 ${add.status}): ${add.stderr.trim()}`);
+      const budgetLeft = () => hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS;
+      const exhausted = async () => {
+        say(`절대 마감까지 남은 몫이 정리 몫(${CLEANUP_RESERVE_MS / 60_000}분) + 1분보다 적어 워크트리를 만들지 않는다`);
         await closeStream(logStream); logStream = null;
-        const r = finish('worktree_failed', 1, { logFile });
-        await maybeNotify(r, logFile);
-        return r;
+        return finish('skipped_budget_exhausted', 0, { logFile });
+      };
+      if (budgetLeft() < MIN_WORKER_MS) return await exhausted();
+      // 여러 예약이 한꺼번에 체크아웃하며 디스크를 다투지 않도록 생성 구간만 차례로 돈다. 대기도 절대 마감 안에 묶는다.
+      const lockWaitCap = o.worktreeLockWaitMs ?? WORKTREE_LOCK_WAIT_MS;
+      const lockWaitMs = Math.min(lockWaitCap, Math.max(0, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - MIN_WORKER_MS));
+      let wtCreateLock = await acquireWorktreeCreateLock({ stateDir, waitMs: lockWaitMs, pollMs: o.worktreeLockPollMs ?? WORKTREE_LOCK_POLL_MS, nowMs });
+      try {
+        // 마감에 묶여 대기가 끝났으면 남은 몫이 꼭 1분일 수 있다 — 그때도 만들지 않는다(경계값에서 잠금 없이 만들지 않게).
+        if (budgetLeft() < MIN_WORKER_MS || (!wtCreateLock && lockWaitMs < lockWaitCap)) return await exhausted();
+        if (!wtCreateLock) say('워크트리 생성 잠금 대기 한도 초과 — 잠금 없이 진행');
+        // 잠금을 기다리는 사이 정지 파일이 생겼으면 워크트리를 만들지 않는다.
+        const lockFlag = readFlagState(stateDir, id);
+        if (lockFlag) {
+          wtCreateLock?.풀기(); wtCreateLock = null;
+          say(`워크트리 생성 잠금 뒤 정지 파일 발견(${lockFlag}) — 워크트리를 만들지 않는다`);
+          await closeStream(logStream); logStream = null;
+          return finish('disabled', 0, { flag: lockFlag, logFile });
+        }
+        const f = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'fetch', 'origin', 'master'], { env, timeout: 120_000 });
+        if (f.status !== 0) say(`git fetch 실패(종료 ${f.status}) — 로컬 origin/master로 간다`);
+        fs.mkdirSync(wtRoot, { recursive: true });
+        // 남겨 둔 워크트리 · 가지와 이름이 겹치면 꼬리 번호를 붙인다. 50번 모두 겹치면 남의 것을 건드리지 않고 멈춘다(fail-closed).
+        let existedBefore = false;
+        let branchTakenBefore = false;
+        for (let n = 1; n <= 50; n += 1) {
+          const tail = n === 1 ? '' : `-${n}`;
+          wt = {
+            dir: path.join(wtRoot, `wsched-${id}-${sp.ymd}-${sp.hm}-${process.pid}${tail}`),
+            branch: `wsched/${id}-${sp.md}-${sp.hm}-${process.pid}${tail}`,
+          };
+          const branchTaken = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'show-ref', '--verify', '--quiet', `refs/heads/${wt.branch}`], { env }).status === 0;
+          existedBefore = fs.existsSync(wt.dir);
+          branchTakenBefore = branchTaken;
+          if (!existedBefore && !branchTakenBefore) break;
+        }
+        const failWorktree = async (msg, { cleanup }) => {
+          say(msg);
+          if (cleanup) cleanupFailedWorktree({ wt, mainRepo, wtRoot, existedBefore, branchTakenBefore, env, spawnSyncImpl, say });
+          wtCreateLock?.풀기(); wtCreateLock = null;
+          await closeStream(logStream); logStream = null;
+          const r = finish('worktree_failed', 1, { logFile });
+          await maybeNotify(r, logFile);
+          return r;
+        };
+        if (existedBefore || branchTakenBefore) {
+          return await failWorktree(`워크트리 이름이 50번 모두 겹쳐 만들지 않는다(기존 폴더 · 가지는 건드리지 않음): ${wt.dir}`, { cleanup: false });
+        }
+        const checkoutTimeoutMs = o.worktreeAddTimeoutMs !== undefined
+          ? o.worktreeAddTimeoutMs
+          : Math.min(WORKTREE_ADD_TIMEOUT_MS, Math.max(60_000, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - MIN_WORKER_MS));
+        const fullAddArgs = ['-C', mainRepo, 'worktree', 'add', '-b', wt.branch, wt.dir, 'origin/master'];
+        const failText = (what, r) => `${what}(종료 ${r.status}${r.error ? ` · ${r.error.code || r.error.message}` : ''}): ${r.stderr.trim()}`;
+        if (task.worktree === 'light') {
+          // light는 미디어를 아예 풀지 않는다 — --no-checkout 뒤 이 워크트리에만(config.worktree) sparse 무늬를 걸고 체크아웃한다.
+          const wcGet = () => runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'config', '--bool', '--get', 'extensions.worktreeConfig'], { env, timeout: 30_000 });
+          let wcOn = wcGet().stdout.trim() === 'true';
+          if (!wcOn) {
+            const set = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'config', 'extensions.worktreeConfig', 'true'], { env, timeout: 30_000 });
+            wcOn = set.status === 0 && wcGet().stdout.trim() === 'true';
+          }
+          if (wcOn) {
+            const add = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'worktree', 'add', '--no-checkout', '-b', wt.branch, wt.dir, 'origin/master'], { env, timeout: Math.min(120_000, checkoutTimeoutMs) });
+            if (add.status !== 0) return await failWorktree(failText('워크트리를 만들지 못함(--no-checkout)', add), { cleanup: true });
+            const patterns = buildLightSparsePatterns();
+            const sparse = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'sparse-checkout', 'set', '--no-cone', '--stdin'], { env, timeout: 60_000, input: `${patterns.join('\n')}\n` });
+            if (sparse.status !== 0) say(`${failText('sparse-checkout set 실패', sparse)} — 전체 체크아웃으로 간다`);
+            else say(`sparse-checkout: 무늬 ${patterns.length}개`);
+            const co = runSync(spawnSyncImpl, 'git', ['-C', wt.dir, 'checkout', 'HEAD'], { env, timeout: checkoutTimeoutMs });
+            if (co.status !== 0) return await failWorktree(failText(`체크아웃 실패(한도 ${Math.round(checkoutTimeoutMs / 1000)}초)`, co), { cleanup: true });
+          } else {
+            say('extensions.worktreeConfig를 켤 수 없어 공유 설정을 건드리지 않고 전체 체크아웃으로 간다');
+            const add = runSync(spawnSyncImpl, 'git', fullAddArgs, { env, timeout: checkoutTimeoutMs });
+            if (add.status !== 0) return await failWorktree(failText(`워크트리를 만들지 못함(한도 ${Math.round(checkoutTimeoutMs / 1000)}초)`, add), { cleanup: true });
+          }
+        } else {
+          const add = runSync(spawnSyncImpl, 'git', fullAddArgs, { env, timeout: checkoutTimeoutMs });
+          if (add.status !== 0) return await failWorktree(failText(`워크트리를 만들지 못함(한도 ${Math.round(checkoutTimeoutMs / 1000)}초)`, add), { cleanup: true });
+        }
+      } finally {
+        wtCreateLock?.풀기();
       }
       workDir = wt.dir;
       if (task.worktree === 'light') {
@@ -691,4 +840,5 @@ module.exports = {
   runScheduledTask, parseArgs, main, workerBudgetMs, slotWaitBudgetMs, hardDeadlineOf, readSkill, readFlagState, recordResult, mergePreserved,
   parseEndJson, uncheckedIgnored, marketingSnapshot, cleanupWorktree, runWorker, FAIL_STATUSES, ALERT_COOLDOWN_MS,
   OUTER_EXTRA_MIN, CLEANUP_RESERVE_MS, MIN_WORKER_MS,
+  WORKTREE_ADD_TIMEOUT_MS, WORKTREE_LOCK_WAIT_MS, buildLightSparsePatterns, cleanupFailedWorktree, acquireWorktreeCreateLock,
 };

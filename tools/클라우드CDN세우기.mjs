@@ -539,24 +539,48 @@ function rawRequest(mod, { ip, port, domain, reqPath, method = 'GET' }) {
   });
 }
 
-export async function verifyLive(cfg, ip, objectPath, dnsMatch, { request = rawRequest, fetchImpl = fetch } = {}) {
+export function sameHttpsRedirect(location, expected) {
+  if (!location || !expected) return false;
+  try {
+    const a = new URL(location);
+    const b = new URL(expected);
+    return a.protocol === 'https:' && b.protocol === 'https:' && a.href === b.href;
+  } catch {
+    return false;
+  }
+}
+
+export async function verifyLive(cfg, ip, objectPath, dnsMatch, { request = rawRequest, fetchImpl = fetch, delayMs = request === rawRequest ? 1100 : 0 } = {}) {
   const reqPath = objectPath || '/';
   const out = { ip, path: reqPath };
   const httpRes = await request(http, { ip, port: 80, domain: cfg.domain, reqPath });
   out.http = { ...judgeCdnResponse(httpRes), error: httpRes.error || null };
-  out.http.redirectsToHttps = [301, 308].includes(httpRes.status) && out.http.location === `https://${cfg.domain}${reqPath}`;
+  out.http.redirectsToHttps = [301, 308].includes(httpRes.status) && sameHttpsRedirect(out.http.location, `https://${cfg.domain}${reqPath}`);
   const first = await request(https, { ip, port: 443, domain: cfg.domain, reqPath });
+  if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
   const second = await request(https, { ip, port: 443, domain: cfg.domain, reqPath });
   out.httpsFirst = { ...judgeCdnResponse(first), error: first.error || null };
   out.httpsSecond = { ...judgeCdnResponse(second), error: second.error || null };
   if (dnsMatch) {
-    try {
-      const r = await fetchImpl(`https://${cfg.domain}${reqPath}`, { headers: { Range: 'bytes=0-1023', Origin: 'https://synk.im' }, signal: AbortSignal.timeout(15000) });
-      if (r.body) await r.arrayBuffer();
-      out.direct = { ...judgeCdnResponse({ status: r.status, headers: Object.fromEntries(r.headers) }), cors: r.headers.get('access-control-allow-origin') };
-    } catch (e) {
-      out.direct = { status: 0, error: e.cause?.code || e.message };
+    const checkOrigins = CORS_ORIGINS.filter((o) => o !== `https://${cfg.domain}`);
+    const corsByOrigin = {};
+    let firstDirect = null;
+    for (const origin of checkOrigins) {
+      try {
+        const r = await fetchImpl(`https://${cfg.domain}${reqPath}`, { headers: { Range: 'bytes=0-1023', Origin: origin }, signal: AbortSignal.timeout(15000) });
+        if (r.body) await r.arrayBuffer();
+        const acao = r.headers.get('access-control-allow-origin');
+        const judged = { ...judgeCdnResponse({ status: r.status, headers: Object.fromEntries(r.headers) }), cors: acao };
+        if (!firstDirect) firstDirect = judged;
+        corsByOrigin[origin] = { status: r.status, acao, ok: (r.status === 200 || r.status === 206) && (acao === origin || acao === '*') };
+      } catch (e) {
+        const err = e.cause?.code || e.message;
+        if (!firstDirect) firstDirect = { status: 0, error: err, cors: null };
+        corsByOrigin[origin] = { status: 0, acao: null, ok: false, error: err };
+      }
     }
+    const missingCors = checkOrigins.filter((o) => !corsByOrigin[o]?.ok);
+    out.direct = { ...(firstDirect || { status: 0, cors: null }), corsByOrigin, corsOk: missingCors.length === 0, missingCors };
   }
   const okStatus = (s) => s === 200 || s === 206;
   const reasons = [];
@@ -567,6 +591,7 @@ export async function verifyLive(cfg, ip, objectPath, dnsMatch, { request = rawR
   if (!out.httpsSecond.cacheHit) reasons.push('2차 응답이 CDN 캐시 적중 아님(Age 0 또는 없음, 캐시 상태 HIT 없음) — Backend Bucket의 CDN 켜짐을 확인해 주세요');
   if (!dnsMatch) reasons.push(`DNS가 아직 ${ip}을 가리키지 않음`);
   else if (!okStatus(out.direct?.status)) reasons.push(`도메인 직접 응답 ${out.direct?.status ?? 0}${out.direct?.error ? ` (${out.direct.error})` : ''}`);
+  else if (!out.direct?.corsOk) reasons.push(`도메인 직접 응답 CORS 누락(${(out.direct?.missingCors || []).join(', ')}) — 버킷 CORS와 Vary: Origin을 확인해 주세요`);
   out.reasons = reasons;
   out.ok = reasons.length === 0;
   return out;

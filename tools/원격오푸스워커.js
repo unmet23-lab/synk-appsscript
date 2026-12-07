@@ -5,7 +5,14 @@
  *
  *   node tools/원격오푸스워커.js [--점검 [--json]] [--model <모델>] [--지시문 <파일>] [--작업폴더 <경로>] [--100포함]
  *                                [--로컬대체] [--유지] [--시간한도 <초>] [-- <claude 인자...>]
+ *                                [--크레딧 | --구독만] [--크레딧임박일 <0..31>]
  *   --로컬대체: 지시문을 보내기 전에 서버를 쓸 수 없으면 이 PC의 tools/오푸스워커.js로 대신 돈다(없으면 종료 1).
+ *
+ * 무료 API 크레딧 3단계(tools/오푸스워커.js와 같은 정책 · tools/lib/오푸스워커크레딧.js): 차례는 [임박 키 → 구독 계정 → 나머지 키]이고,
+ * 크레딧 후보의 임대 열쇠는 credit:<키 이름>이라 다른 슬롯이 빌린 키는 기다리지 않고 다음 빈 후보로 넘어간다.
+ * 크레딧 시도는 이 PC에서 1토큰 사전 확인을 한 뒤, 키를 SSH stdin으로만 보내 RAM $AUTH_DIR에 .api-key(0600 · wx)와 빈 settings.json만 쓰고
+ * (.credentials.json 없음), claude-worker(-N) 안의 /bin/sh가 그 파일을 읽어 환경으로 넘긴다(명령줄 · ps에 키가 없다).
+ * 시도가 끝나면 OAuth 되받기 없이 멈추기 뒤 $AUTH_DIR를 지운다(--유지여도). --점검 --json은 무료API크레딧 요약(이름 · 남은 날 · 건너뛴 까닭)을 낸다.
  *
  * 차례: 이 PC의 구독 계정 검사 → 서버 켜기 → 전용 저장소 동기화 → 이 PC의 미커밋 변경 보내기 → 계정마다 [로그인 보내기 → 0토큰 점검 →
  *   지시문 → 로그인 갱신분 되받기 → 로그인 지우기] → 바뀐 파일 되받기 → 이 PC에 반영.
@@ -55,6 +62,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 const 기본오푸스 = require('./오푸스워커.js');
 const { 셸따옴, 안전상대경로 } = require('./일꾼렌더.js');
+const 무료크레딧 = require('./lib/오푸스워커크레딧.js');
 
 const 작업ID꼴 = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/;
 const MiB = 1 << 20;
@@ -67,6 +75,7 @@ const 기본시간한도초 = 7200;
 const 명령최대 = 7900; // Windows ssh는 원격 명령을 약 8KB에서 자른다(tools/일꾼시험.js 12-03 실측)
 const 원격PATH줄 = 'export PATH="$PATH:/usr/local/bin"';
 const 잠금대기초 = 900; // 다른 원격 코딩 작업이 끝나기를 기다리는 시간
+const 슬롯최소여유KB = 50 * 1024 * 1024; // 50 GiB — 이보다 덜 남으면 30분/3시간이 안 지난 이 슬롯의 죽은 작업 폴더도 오래된 것부터 지운다
 const 기준커밋글 = '[synk-remote-base]';
 
 const 알림 = 글 => process.stderr.write(`[원격오푸스워커] ${글}\n`);
@@ -95,8 +104,9 @@ const 비울환경 = new Set([
   'ANTHROPIC_FOUNDRY_API_KEY', 'ANTHROPIC_BEDROCK_BASE_URL', 'CLAUDE_CONFIG_DIR',
 ]);
 
-// 종료 3으로 셀 수 있는 걸림(반대 증거가 있다). 그 밖(확인실패 · 권한)은 모든 계정이 막혔다고 말하지 못하게 한다.
-const 막힌종류 = new Set(['한도', '종량제', '인증', '로그인']);
+// 종료 3으로 셀 수 있는 걸림(반대 증거가 있다). 그 밖(확인실패 · 권한 · 속도)은 모든 계정이 막혔다고 말하지 못하게 한다.
+// 소진 · 키오류는 무료 API 크레딧 키의 걸림이다(tools/오푸스워커.js와 같다).
+const 막힌종류 = new Set(['한도', '종량제', '인증', '로그인', '소진', '키오류']);
 
 /** 차례 표시 — 숫자는 보드 값이다(낡을 수 있다). */
 const 표시 = a => {
@@ -306,7 +316,9 @@ const 로컬인증확인 = (계정, env, { cwd = process.cwd() } = {}) => 인증
  * auth status 다시 보기를 차례로 확인한다. 어긋나면 지시문 없이 자식을 끄고 막힘을 채운다.
  * 지시문보내기직전()이 까닭 글을 돌려주거나 던지면 지시문을 보내지 않고 막힘 '차단'으로 끝낸다(지시문시도는 거짓 그대로).
  */
-function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내기직전 = () => {}, 지시문보냄직후 = () => {} }) {
+function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내기직전 = () => {}, 지시문보냄직후 = () => {}, 비밀들 = [] }) {
+  // 비밀들: 앞 단계(크레딧 시도)에서 서버로 보낸 API 키 — 구독 시도의 진행 글 · 결과 · 남은 글에서도 가린다(GC3).
+  const 가림 = 글 => (비밀들.length ? 무료크레딧.가리기(글, 비밀들) : 글);
   return new Promise(resolve => {
     const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...옵션.넘길];
     const 상태 = { 결과: null, is_error: false, 오류배열: '', 도구수: 0, 마지막글: '', session_id: null, 남은글: '', 막힘: null, 막힘사유: null, 지시문시도: false, 지시문보냄: false };
@@ -314,7 +326,7 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
     try {
       child = 띄우기(args, ['pipe', 'pipe', 'pipe']);
     } catch (e) {
-      resolve({ ...상태, code: 1, 남은글: String(e?.message || e) });
+      resolve({ ...상태, code: 1, 남은글: 가림(String(e?.message || e)) });
       return;
     }
     const initId = `init-${process.pid}-${Date.now()}`;
@@ -399,13 +411,13 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
       if (m.type === 'assistant' && Array.isArray(m.message?.content)) {
         const 글들 = [];
         for (const b of m.message.content) {
-          if (b?.type === 'text' && b.text) { 글들.push(b.text); process.stderr.write(`  ┊ ${짧게(b.text)}\n`); }
-          else if (b?.type === 'tool_use') { 상태.도구수++; process.stderr.write(`  ┊ [도구] ${b.name}\n`); }
+          if (b?.type === 'text' && b.text) { 글들.push(b.text); process.stderr.write(`  ┊ ${가림(짧게(b.text))}\n`); }
+          else if (b?.type === 'tool_use') { 상태.도구수++; process.stderr.write(`  ┊ [도구] ${가림(b.name)}\n`); }
         }
-        if (글들.length) 상태.마지막글 = 글들.join('\n');
+        if (글들.length) 상태.마지막글 = 가림(글들.join('\n'));
       } else if (m.type === 'result') {
-        상태.결과 = typeof m.result === 'string' ? m.result : (m.result == null ? '' : JSON.stringify(m.result));
-        if (Array.isArray(m.errors)) 상태.오류배열 = m.errors.map(e => (typeof e === 'string' ? e : JSON.stringify(e))).join('\n');
+        상태.결과 = 가림(typeof m.result === 'string' ? m.result : (m.result == null ? '' : JSON.stringify(m.result)));
+        if (Array.isArray(m.errors)) 상태.오류배열 = 가림(m.errors.map(e => (typeof e === 'string' ? e : JSON.stringify(e))).join('\n'));
         상태.is_error = Boolean(m.is_error) || Boolean(m.subtype && m.subtype !== 'success');
         if (m.session_id) 상태.session_id = m.session_id;
       }
@@ -423,7 +435,7 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
       clearTimeout(시계);
       if (버퍼) 줄처리(버퍼);
       if (기다림 === '재인증') 막기('확인실패', '지시문을 보내기 전에 자식이 끝났다'); // 진행 중인 재인증 자식도 끈다
-      resolve({ ...상태, code: code == null ? 1 : code, 남은글: `${상태.남은글}${오류글}` });
+      resolve({ ...상태, code: code == null ? 1 : code, 남은글: 가림(`${상태.남은글}${오류글}`) });
     });
     시계걸기();
     쓰기({ type: 'control_request', request_id: initId, request: { subtype: 'initialize' } });
@@ -432,10 +444,11 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
 
 // ── 인자 ─────────────────────────────────────────────────────────────
 // 값을 받는 인자 바로 뒤의 낱말은 값이다(--지시문 --json 같은 모양을 잘못 떼지 않는다).
-const 값받는인자 = new Set(['--model', '--지시문', '--작업폴더', '--시간한도', '--슬롯']);
+const 값받는인자 = new Set(['--model', '--지시문', '--작업폴더', '--시간한도', '--슬롯', '--크레딧임박일']);
 
 function 인자읽기(argv) {
-  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 점검: false, json: false, 로컬대체: false, 유지: false, 시간한도: 기본시간한도초, 슬롯: null };
+  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 점검: false, json: false, 로컬대체: false, 유지: false, 시간한도: 기본시간한도초, 슬롯: null,
+    크레딧: false, 구독만: false, 크레딧임박일: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { 옵션.넘길 = argv.slice(i + 1); break; }
@@ -455,10 +468,16 @@ function 인자읽기(argv) {
     } else if (a === '--슬롯') {
       const v = 값();
       try { 옵션.슬롯 = 슬롯번호확인(v); } catch { throw new 인자오류(`--슬롯은 1~${최대슬롯수} 사이의 정수여야 한다`); }
-    } else throw new 인자오류(`모르는 인자: ${a}`);
+    } else if (a === '--크레딧' || a === '--크레딧만') 옵션.크레딧 = true;
+    else if (a === '--구독만' || a === '--크레딧안씀') 옵션.구독만 = true;
+    else if (a === '--크레딧임박일') { const v = 값(); try { 옵션.크레딧임박일 = 무료크레딧.임박일값(v); } catch (e) { throw new 인자오류(e.message); } }
+    else throw new 인자오류(`모르는 인자: ${a}`);
   }
   if (옵션.json && !옵션.점검) throw new 인자오류('--json은 --점검과 함께 쓴다');
+  if (옵션.크레딧 && 옵션.구독만) throw new 인자오류('--크레딧과 --구독만은 함께 쓸 수 없다');
+  if (옵션.크레딧 && 무료크레딧.페이블인가(옵션.model)) throw new 인자오류('Fable 모델은 API 크레딧으로 돌리지 않는다(--크레딧과 함께 쓸 수 없다)');
   if (기본오푸스.넘길인자검사(옵션.넘길)) {
+    if (옵션.크레딧) throw new 인자오류('--크레딧은 --resume과 함께 쓸 수 없다');
     throw new 인자오류('--resume/-r은 원격에서 쓸 수 없다(서버의 새 작업 폴더에는 앞 세션 기록이 없다) · '
       + '이 PC에서 node tools/오푸스워커.js -- --resume <세션 ID>로 부른다');
   }
@@ -778,9 +797,19 @@ function 충돌찾기(뿌리, 머리, 스냅샷, 항목들, 기준지문 = null)
 }
 
 // ── 되받은 묶음 ──────────────────────────────────────────────────────
-/** 서버가 준 묶음을 하나하나 확인해 항목들([{ path, status, sha256, size, mode, buf }])로 바꾼다. 하나라도 어긋나면 던진다. */
-function 묶음검사(묶음) {
+/**
+ * 서버가 준 묶음을 하나하나 확인해 항목들([{ path, status, sha256, size, mode, buf }])로 바꾼다. 하나라도 어긋나면 던진다.
+ * 금지키들: 이번 실행이 서버로 보낸 크레딧 API 키 값 — 되받은 파일 내용에 하나라도 바이트 그대로 들어 있으면 어떤 파일도 넘기지 않고 던진다
+ * (오류 글에는 키 원문 없이 경로만 적는다 · 비밀경로와 같은 fail-closed).
+ */
+function 묶음검사(묶음, { 금지키들 = [] } = {}) {
   if (!묶음 || !Array.isArray(묶음.files)) throw new Error('되받은 묶음의 모양이 다르다');
+  // 파일 경로(이름)에 보낸 키가 든 항목은 다른 검사(경로 글을 오류에 적는다)보다 먼저 본다 — 오류 글의 경로는 가린다(GC1).
+  const 키글들 = [...new Set(금지키들)].filter(k => typeof k === 'string' && k);
+  const 키든경로 = 키글들.length ? 묶음.files.map(f => (typeof f?.path === 'string' ? f.path : '')).filter(p => p && 키글들.some(k => p.includes(k))) : [];
+  if (키든경로.length) {
+    throw Object.assign(new Error(`되받은 파일 경로에 이번 실행이 서버로 보낸 API 키가 들어 있어 아무것도 반영하지 않는다: ${키든경로.map(p => 무료크레딧.가리기(p, 키글들)).join(', ')}`), { 금지키: true });
+  }
   const 본것 = new Map(); // 접은 이름 → [{ path, status }]
   let 전체 = 0;
   // 같은 접은 이름은 대소문자만 바꾼 이름 바꾸기(D 하나 + A 하나, 이름이 다름)일 때만 둘을 받는다. 그 밖의 겹침은 모두 거절한다.
@@ -794,7 +823,7 @@ function 묶음검사(묶음) {
     본것.set(접은, [...앞, { path: p, status }]);
   };
   const 기준모드꼴 = /^(?:000000|100644|100755|120000|160000)$/;
-  return 묶음.files.map(f => {
+  const 항목들 = 묶음.files.map(f => {
     const p = 받을경로검사(f?.path);
     겹침검사(p, f.status);
     if (f.status === 'D') return { path: p, status: 'D', sha256: null, size: 0, mode: null, baseMode: null, buf: null };
@@ -809,6 +838,10 @@ function 묶음검사(묶음) {
     if (f.baseMode != null && !기준모드꼴.test(f.baseMode)) throw new Error(`기준 모드가 이상하다: ${p}`);
     return { path: p, status: f.status, sha256: f.sha256, size: f.size, mode: f.mode, baseMode: f.baseMode ?? null, buf };
   });
+  const 키바이트들 = [...new Set(금지키들)].filter(k => typeof k === 'string' && k).map(k => Buffer.from(k, 'utf8'));
+  const 키든 = 키바이트들.length ? 항목들.filter(f => f.buf && 키바이트들.some(k => f.buf.includes(k))).map(f => f.path) : [];
+  if (키든.length) throw Object.assign(new Error(`되받은 파일에 이번 실행이 서버로 보낸 API 키가 들어 있어 아무것도 반영하지 않는다: ${키든.join(', ')}`), { 금지키: true });
+  return 항목들;
 }
 
 /**
@@ -1427,8 +1460,11 @@ const 임대표만들기 = [
 ].join(';\n');
 const 다른호스트임대만료ms = 24 * 3600 * 1000;
 
-/** 계정의 임대 열쇠 — 계정 폴더의 실제 경로(Windows는 소문자), 기본 폴더면 'default'. */
-const 계정열쇠 = 계정 => (계정?.configDir ? 경로정규화(계정.configDir) : 'default');
+/** 무료 API 크레딧 키 후보를 계정 차례의 한 칸으로 — 단계 1(임박) · 3(나머지). 이름은 가린다. */
+const 크레딧후보 = (k, 단계) => ({ 이름: `API ${무료크레딧.가리기(k.이름)}`, configDir: null, folder: null, 크레딧: k, 단계 });
+
+/** 계정의 임대 열쇠 — 계정 폴더의 실제 경로(Windows는 소문자), 기본 폴더면 'default', 무료 API 크레딧 후보면 credit:<키 이름>. */
+const 계정열쇠 = 계정 => (계정?.크레딧 ? `credit:${계정.크레딧.이름}` : 계정?.configDir ? 경로정규화(계정.configDir) : 'default');
 
 /** 같은 PC의 프로세스가 살아 있는가(권한이 없어 신호를 못 보내도 살아 있는 것이다). */
 function 프로세스살아있나(pid) {
@@ -1680,30 +1716,69 @@ function 임대목록(db파일, { host = os.hostname(), 지금 = new Date(), 살
 
 /**
  * 잠금을 쥐자마자 앞 작업이 남긴 것을 치운다. claude-worker의 남은 프로세스를 모두 멈추고(못 멈추면 실패), 남은 로그인 자리를 모두 지운다.
- * 프로세스가 하나도 없으니 산 작업은 없다 — 작업 폴더는 3시간 지난 것만 지운다(--유지나 실패로 남긴 폴더를 그동안 볼 수 있게).
+ * 프로세스가 하나도 없으니 산 작업은 없다 — 실패 자동 보존(.keep-fail)은 30분, 직접 --유지(.keep)나 표시 없는 폴더는 3시간 지난 것만 지운다.
+ * 다만 디스크 여유가 50GiB(SYNK_MIN_FREE_KB) 아래로 내려가면 30분/3시간이 안 지난 이 슬롯의 죽은 작업 폴더도 오래된 것부터 지워 자리를 만든다.
  */
-const 버린작업치우기만들기 = (슬롯 = null) => [
-  '[ ! -L "$AUTH_ROOT" ] || { echo "auth root is a link" >&2; exit 94; }',
-  'synk_stop </dev/null || { echo "stale worker processes still running" >&2; exit 93; }',
-  'for a in "$AUTH_ROOT"/* "$AUTH_ROOT"/.[!.]*; do',
-  '  [ -e "$a" ] || [ -L "$a" ] || continue',
-  '  sudo -n rm -rf -- "$a" </dev/null',
-  'done',
-  '[ ! -L "$JOBS_ROOT" ] && mkdir -p "$JOBS_ROOT" && [ -O "$JOBS_ROOT" ] && chmod 711 "$JOBS_ROOT" || { echo "jobs root not mine" >&2; exit 94; }',
-  // 남긴 작업은 남긴 때(runner 전용 $LOCK_DIR/.keep.<작업ID>의 mtime)부터, 표시가 없으면 폴더의 mtime부터 3시간을 센다.
-  'for d in "$JOBS_ROOT"/*; do',
-  '  [ -d "$d" ] && [ ! -L "$d" ] || continue',
-  '  k="$LOCK_DIR/.keep.${d##*/}"; [ -f "$k" ] && [ ! -L "$k" ] || k="$d"',
-  '  if [ -n "$(find "$k" -maxdepth 0 -mmin +180 2>/dev/null || true)" ]; then',
-  '    sudo -n rm -rf -- "$d" </dev/null; rm -f "$LOCK_DIR/.keep.${d##*/}"; ' + 미러잠금아래('git -C "$MIRROR" update-ref -d "refs/synk-claude/${d##*/}"') + ' 2>/dev/null || true',
-  '  fi',
-  'done',
-  // 8슬롯이면 미러의 이 슬롯 작업 참조(refs/synk-claude/slot-N/<작업ID>) 가운데 작업 폴더가 이미 없는 것을 모두 지운다(GA5 · CA1) —
-  // 정리명령이 미러 잠금을 5초 안에 못 잡아 남긴 참조도 여기서 치운다. 슬롯은 이 작업만 쥐므로 산 작업의 참조는 없다(이 작업의 참조는 아직 만들기 전이다).
-  ...(슬롯 == null ? [] : [미러잠금아래(`git -C "$MIRROR" for-each-ref --format="%(refname)" "refs/synk-claude/slot-${슬롯번호확인(슬롯)}/" | while IFS= read -r r; do [ -d "$JOBS_ROOT/\${r##*/}" ] || git -C "$MIRROR" update-ref -d "$r"; done`) + ' 2>/dev/null || true']),
-  // 끊겨 정리하지 못한 작업의 기준 인덱스와 폴더 없이 남은 보존 표시도 3시간이 지나면 지운다(runner 전용 자리).
-  'find "$LOCK_DIR" -maxdepth 1 \\( -name ".base-index.*" -o -name ".keep.*" \\) -type f -mmin +180 -delete 2>/dev/null || true',
-].join('\n');
+const 버린작업치우기만들기 = (슬롯 = null) => {
+  const 참조삭제 = 슬롯 == null
+    ? 미러잠금아래('git -C "$MIRROR" update-ref -d "refs/synk-claude/${d##*/}"') + ' 2>/dev/null || true'
+    : 미러잠금아래(`git -C "$MIRROR" update-ref -d "refs/synk-claude/slot-${슬롯번호확인(슬롯)}/\${d##*/}"`) + ' 2>/dev/null || true';
+  return [
+    '[ ! -L "$AUTH_ROOT" ] || { echo "auth root is a link" >&2; exit 94; }',
+    'synk_stop </dev/null || { echo "stale worker processes still running" >&2; exit 93; }',
+    'for a in "$AUTH_ROOT"/* "$AUTH_ROOT"/.[!.]*; do',
+    '  [ -e "$a" ] || [ -L "$a" ] || continue',
+    '  sudo -n rm -rf -- "$a" </dev/null',
+    'done',
+    '[ ! -L "$JOBS_ROOT" ] && mkdir -p "$JOBS_ROOT" && [ -O "$JOBS_ROOT" ] && chmod 711 "$JOBS_ROOT" || { echo "jobs root not mine" >&2; exit 94; }',
+    // 남긴 작업은 남긴 때(runner 전용 $LOCK_DIR/.keep-fail.<ID>는 30분, .keep.<ID>나 표시 없는 폴더는 3시간)부터 센다.
+    'for d in "$JOBS_ROOT"/*; do',
+    '  [ -d "$d" ] && [ ! -L "$d" ] || continue',
+    '  kf="$LOCK_DIR/.keep-fail.${d##*/}"; k="$LOCK_DIR/.keep.${d##*/}"',
+    '  if [ -f "$kf" ] && [ ! -L "$kf" ]; then m="$kf"; lim=30; elif [ -f "$k" ] && [ ! -L "$k" ]; then m="$k"; lim=180; else m="$d"; lim=180; fi',
+    '  if [ -n "$(find "$m" -maxdepth 0 -mmin "+$lim" 2>/dev/null || true)" ]; then',
+    `    if sudo -n rm -rf -- "$d" </dev/null && [ ! -e "$d" ] && [ ! -L "$d" ]; then rm -f "$k" "$kf"; ${참조삭제}; else echo "[slot-gc] rm-failed \${d##*/}" >&2; fi`,
+    '  fi',
+    'done',
+    // 디스크 여유가 50GiB(SYNK_MIN_FREE_KB) 아래면 공용 잠금(.gc-evict.lock) 아래에서 여유를 재확인하며 죽은 작업 폴더를 오래된 것부터 지운다(POSIX sh 호환 · SIGPIPE 방지).
+    `min_kb="\${SYNK_MIN_FREE_KB:-${슬롯최소여유KB}}"`,
+    'case "$min_kb" in ""|*[!0-9]*) min_kb=0;; esac',
+    'if [ "$min_kb" -gt 0 ]; then',
+    '  avail_kb=$(df -Pk "$JOBS_ROOT" 2>/dev/null | awk \'NR==2 {print $(NF-2)}\' || true)',
+    '  case "$avail_kb" in ""|*[!0-9]*) avail_kb="$min_kb";; esac',
+    '  if [ "$avail_kb" -lt "$min_kb" ] && [ ! -L "$MIRROR_LOCK_DIR" ] && mkdir -p "$MIRROR_LOCK_DIR" && [ -O "$MIRROR_LOCK_DIR" ] && [ ! -L "$MIRROR_LOCK_DIR/.gc-evict.lock" ]; then',
+    '    for d in "$JOBS_ROOT"/*; do',
+    '      [ -d "$d" ] && [ ! -L "$d" ] || continue',
+    '      b="${d##*/}"; case "$b" in ""|.|..|*[!A-Za-z0-9._-]*) continue;; esac',
+    '      kf="$LOCK_DIR/.keep-fail.$b"; k="$LOCK_DIR/.keep.$b"',
+    '      if [ -f "$kf" ] && [ ! -L "$kf" ]; then m="$kf"; elif [ -f "$k" ] && [ ! -L "$k" ]; then m="$k"; else m="$d"; fi',
+    '      printf "%s %s\\n" "$(stat -c %Y "$m" 2>/dev/null || echo 0)" "$b"',
+    '    done | sort -n -k1,1 | { done_evict=0; while IFS=\' \' read -r _ts b; do',
+    '      [ "$done_evict" = 0 ] || continue',
+    '      d="$JOBS_ROOT/$b"; [ -n "$b" ] && [ -d "$d" ] && [ ! -L "$d" ] || continue',
+    '      (',
+    '        flock -w 30 6 || exit 0',
+    '        avail_kb=$(df -Pk "$JOBS_ROOT" 2>/dev/null | awk \'NR==2 {print $(NF-2)}\' || true)',
+    '        case "$avail_kb" in ""|*[!0-9]*) exit 10;; esac',
+    '        [ "$avail_kb" -lt "$min_kb" ] || exit 10',
+    `        if sudo -n rm -rf -- "$d" </dev/null && [ ! -e "$d" ] && [ ! -L "$d" ]; then rm -f "$LOCK_DIR/.keep.$b" "$LOCK_DIR/.keep-fail.$b"; ${참조삭제}; echo "[slot-gc] low-disk evicted $b" >&2; else echo "[slot-gc] low-disk rm-failed $b" >&2; fi`,
+    '      ) 6>>"$MIRROR_LOCK_DIR/.gc-evict.lock" || { [ $? -eq 10 ] && done_evict=1 || true; }',
+    '    done; }',
+    '  fi',
+    'fi',
+    // 8슬롯이면 미러의 이 슬롯 작업 참조(refs/synk-claude/slot-N/<작업ID>) 가운데 작업 폴더가 이미 없는 것을 모두 지운다(GA5 · CA1) —
+    // 정리명령이 미러 잠금을 5초 안에 못 잡아 남긴 참조도 여기서 치운다. 슬롯은 이 작업만 쥐므로 산 작업의 참조는 없다(이 작업의 참조는 아직 만들기 전이다).
+    ...(슬롯 == null ? [] : [미러잠금아래(`git -C "$MIRROR" for-each-ref --format="%(refname)" "refs/synk-claude/slot-${슬롯번호확인(슬롯)}/" | while IFS= read -r r; do [ -d "$JOBS_ROOT/\${r##*/}" ] || git -C "$MIRROR" update-ref -d "$r"; done`) + ' 2>/dev/null || true']),
+    // 끊겨 정리하지 못한 작업의 기준 인덱스와, 대응 폴더가 이미 없는 고아 보존 표시만 기한이 지나면 지운다(폴더가 살아 있는 마커는 지우지 않는다).
+    'find "$LOCK_DIR" -maxdepth 1 -name ".base-index.*" -type f -mmin +180 -delete 2>/dev/null || true',
+    'for f in "$LOCK_DIR"/.keep.* "$LOCK_DIR"/.keep-fail.*; do',
+    '  [ -f "$f" ] && [ ! -L "$f" ] || continue',
+    '  case "${f##*/}" in .keep-fail.*) id="${f##*/.keep-fail.}"; lim=30;; .keep.*) id="${f##*/.keep.}"; lim=180;; *) continue;; esac',
+    '  [ ! -e "$JOBS_ROOT/$id" ] && [ ! -L "$JOBS_ROOT/$id" ] || continue',
+    '  [ -n "$(find "$f" -maxdepth 0 -mmin "+$lim" 2>/dev/null || true)" ] && rm -f -- "$f"',
+    'done',
+  ].join('\n');
+};
 const 버린작업치우기 = 버린작업치우기만들기(null);
 /** 미러에 남기는 이 작업의 참조 — 8슬롯이면 슬롯별 이름 아래에 둔다(GA5 · CA1). */
 const 작업참조 = (작업ID, 슬롯 = null) => `refs/synk-claude/${슬롯 == null ? '' : `slot-${슬롯번호확인(슬롯)}/`}${ID확인(작업ID)}`;
@@ -1861,6 +1936,25 @@ const 로그인쓰기명령 = (작업ID, { 시도 = 1, ...자리 } = {}) => ['se
   `sudo -n rm -rf "$AUTH_DIR" </dev/null && mkdir -m 700 "$AUTH_DIR" && sudo -n chown ${실행자(자리)}:${실행자(자리)} "$AUTH_DIR" </dev/null`,
   `cd / && ${내려가기만들기(실행자(자리))} node -e ${셸따옴(로그인쓰기조각)} "$AUTH_DIR"`].join('\n');
 
+/** 크레딧 시도의 RAM 자리에 쓰는 조각 — .api-key(0600 · wx)와 빈 settings.json만 쓴다. .credentials.json이 있으면 멈춘다. */
+const 크레딧키쓰기조각 = `${읽기조각}const fs=require("fs"),d=process.argv[1];R(o=>{if(typeof o.key!=="string"||!/^sk-ant-[A-Za-z0-9_-]+$/.test(o.key))throw Error("bad key");`
+  + 'let c=false;try{fs.lstatSync(d+"/.credentials.json");c=true}catch(e){}if(c)throw Error("credentials present");'
+  + 'fs.writeFileSync(d+"/.api-key",o.key,{mode:0o600,flag:"wx"});fs.chmodSync(d+"/.api-key",0o600);'
+  + 'fs.writeFileSync(d+"/settings.json","{}",{mode:0o600,flag:"wx"});fs.chmodSync(d+"/settings.json",0o600);console.log("@@READY")})';
+
+/**
+ * 크레딧 시도의 API 키를 RAM에 쓴다 — 로그인쓰기명령과 같은 잠금 · 멈추기 · tmpfs(noswap) 확인 뒤, 시도 자리에 .api-key와 빈 settings.json만 둔다.
+ * 키는 SSH stdin으로만 보낸다(명령줄에 없다). .credentials.json은 쓰지 않는다 — 시도가 끝나면 로그인폐기명령이 자리째 지운다(--유지여도).
+ */
+const 크레딧키쓰기명령 = (작업ID, { 시도 = 1, ...자리 } = {}) => ['set -euo pipefail', 'umask 077', 원격PATH줄, 작업자리줄(작업ID, { 시도, ...자리 }),
+  잠금확인줄(작업ID, { ...자리, 배타: true }),
+  멈추기함수만들기(실행자(자리)),
+  'synk_stop </dev/null || { echo "stale worker processes still running" >&2; exit 93; }',
+  '[ ! -e "$LOCK_DIR/coding.dirty" ] || { echo "dirty stop marker remains" >&2; exit 93; }',
+  인증루트검사줄,
+  `sudo -n rm -rf "$AUTH_DIR" </dev/null && mkdir -m 700 "$AUTH_DIR" && sudo -n chown ${실행자(자리)}:${실행자(자리)} "$AUTH_DIR" </dev/null`,
+  `cd / && ${내려가기만들기(실행자(자리))} node -e ${셸따옴(크레딧키쓰기조각)} "$AUTH_DIR"`].join('\n');
+
 const 로그인읽기조각 = 'const fs=require("fs"),p=process.argv[1]+"/.credentials.json";let o={none:true};try{const s=fs.lstatSync(p);if(s.isFile()&&s.size<262144)o={data:fs.readFileSync(p).toString("base64")}}catch(e){}console.log("@@SYNK "+JSON.stringify(o))';
 
 /**
@@ -1888,10 +1982,11 @@ const 멈추기명령 = (작업ID, 자리 = {}) => [원격PATH줄, 작업자리�
  * 끝 정리 — 잠금을 쥔 동안에만 남은 프로세스를 멈추고, 이 작업의 모든 시도의 로그인을 지운다. 멈췄고 로그인 자리가 하나도 남지 않았을 때만 @@READY.
  * 미러의 작업 참조는 미러 잠금을 5초만 기다려 지운다(CB6) — 다른 슬롯의 긴 fetch 때문에 정리가 시간 한도를 넘지 않게. 못 지운 참조는 버린작업치우기가 3시간 뒤 치운다.
  */
-const 정리명령 = (작업ID, { 남김, ...자리 }) => [원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, { ...자리, 배타: true }), 멈추기함수만들기(실행자(자리)), 'synk_stop </dev/null; ok=$?', `${작업로그인지우기(작업ID)} </dev/null`, `rm -f ${기준인덱스(작업ID)}`,
-  // 남기면 남긴 때를 runner 전용 자리에 적는다 — 3시간은 시작한 때가 아니라 이때부터 센다.
+const 정리명령 = (작업ID, { 남김, 자동남김 = false, ...자리 }) => [원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, { ...자리, 배타: true }), 멈추기함수만들기(실행자(자리)), 'synk_stop </dev/null; ok=$?', `${작업로그인지우기(작업ID)} </dev/null`, `rm -f ${기준인덱스(작업ID)}`,
+  // 남기면 남긴 때를 runner 전용 자리에 적는다 — 직접 --유지는 .keep(3시간), 실패 자동 보존은 .keep-fail(30분)이다.
   // 남길 때도 작업별 TMPDIR(claude의 임시 파일)은 지운다 — 프로세스가 모두 멈췄을 때만.
-  ...(남김 ? [`if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR/tmp" </dev/null; fi; touch "$LOCK_DIR/.keep.${작업ID}"`] : [`rm -f "$LOCK_DIR/.keep.${작업ID}"; if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR" </dev/null; ${미러잠금아래(`git -C "$MIRROR" update-ref -d ${작업참조(작업ID, 자리.슬롯 ?? null)}`, 5)} 2>/dev/null || true; fi`]),
+  ...(남김 ? [`if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR/tmp" </dev/null; fi; ${자동남김 ? `rm -f "$LOCK_DIR/.keep.${작업ID}"; touch "$LOCK_DIR/.keep-fail.${작업ID}"` : `rm -f "$LOCK_DIR/.keep-fail.${작업ID}"; touch "$LOCK_DIR/.keep.${작업ID}"`}`]
+    : [`rm -f "$LOCK_DIR/.keep.${작업ID}" "$LOCK_DIR/.keep-fail.${작업ID}"; if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR" </dev/null; ${미러잠금아래(`git -C "$MIRROR" update-ref -d ${작업참조(작업ID, 자리.슬롯 ?? null)}`, 5)} 2>/dev/null || true; fi`]),
   `left=0; for d in "$AUTH_ROOT/${작업ID}" "$AUTH_ROOT/${작업ID}"-[0-9]*; do if [ -e "$d" ] || [ -L "$d" ]; then left=1; fi; done`,
   'if [ "$ok" = 0 ] && [ "$left" = 0 ]; then echo "@@READY"; fi'].join('\n');
 
@@ -1926,11 +2021,28 @@ const 변경쓰기명령 = (작업ID, 자리 = {}) => ['set -euo pipefail', 'uma
  * 빈 환경에 작업별 HOME($JOB_DIR/home) · PATH · $AUTH_DIR(RAM) 로그인만 주므로 과금 · 중첩 환경변수가 하나도 넘어가지 않고,
  * ~/.bashrc · ~/.profile · ~/.ssh/rc · ~/.gitconfig 같은 지속 스크립트를 읽지 않는다. 작업 폴더로는 /bin/sh가 들어간다.
  */
-function 클로드명령({ 작업ID, 앞길, args, 한도초 = null, 시도 = 1, ...자리 }) {
+function 클로드명령({ 작업ID, 앞길, args, 한도초 = null, 시도 = 1, 크레딧 = false, 모델 = null, ...자리 }) {
   const 들어갈곳 = `"$JOB_DIR/work"${앞길 ? `/${셸따옴(앞길)}` : ''}`;
+  // 크레딧 시도는 claude-worker(-N) 안의 /bin/sh가 RAM의 $AUTH_DIR/.api-key를 읽어 환경으로만 넘기고 곧바로 그 파일을 지운다
+  // — SSH 명령줄 · ps argv에 키가 나오지 않고, claude가 도는 동안 파일 시스템에 .api-key가 남지 않는다.
+  // 하위 에이전트도 본 모델로 돌게 CLAUDE_CODE_SUBAGENT_MODEL과 _FORCE=1(에이전트 정의의 model보다 우선)을 둔다(tools/lib/오푸스워커크레딧.js 크레딧자식환경과 같은 두 값).
+  // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1은 두지 않는다 — Claude Code 2.1.336 실기에서 Linux 서버는 bubblewrap이 없어 종료 1로 실패했다.
+  // 대신 되받은 파일에 이번 실행이 서버로 보낸 키가 들어 있으면 아무것도 반영하지 않는다(묶음검사 금지키들).
+  // 크레딧이 아니면(기본) 예전 명령과 바이트까지 같다.
+  let 키읽기 = '';
+  if (크레딧) {
+    const i = args.indexOf('--model');
+    const 하위모델 = String(모델 || (i >= 0 ? args[i + 1] : '') || 'claude-opus-5-5');
+    // /bin/sh -c '…' 안에 큰따옴표로 들어간다 — 따옴표 · $ · 역따옴표 · 역슬래시가 들어갈 수 없는 꼴만 받는다.
+    // Fable은 여기서 막지 않는다 — auto의 명령 길이 사전 검사도 이 함수를 부르고, 크레딧 시도 자체는 한번돌리기크레딧이 Fable을 거부한다.
+    if (!/^[A-Za-z0-9._:@\[\]\/-]+$/.test(하위모델)) throw new 인자오류(`크레딧 실행의 모델 이름을 쓸 수 없다(${짧게(하위모델, 80)})`);
+    키읽기 = 'AUTH_DIR="$CLAUDE_CONFIG_DIR"; ANTHROPIC_API_KEY=$(cat "$AUTH_DIR/.api-key") && [ -n "$ANTHROPIC_API_KEY" ] && rm -f "$AUTH_DIR/.api-key" || exit 98; export ANTHROPIC_API_KEY; '
+      + `CLAUDE_CODE_SUBAGENT_MODEL="${하위모델}"; CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1; `
+      + 'export CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_SUBAGENT_MODEL_FORCE; ';
+  }
   // 확인한 뒤 공유 잠금(fd 8)을 닫는다 — 오래 도는 claude가 쥐고 있으면 끊김 정리가 그만큼 기다린다(끊기면 이 PC가 이 SSH를 끊고 잠금 명령이 모두 멈춘다).
   return ['set -u', 원격PATH줄, 작업자리줄(작업ID, { 시도, ...자리 }), 잠금확인줄(작업ID, 자리), 'exec 8>&-',
-    `cd / && exec ${내려가기만들기(실행자(자리))} CLAUDE_CONFIG_DIR="$AUTH_DIR" SYNK_REMOTE_JOB=${작업ID} DISABLE_AUTOUPDATER=1 /bin/sh -c 'cd "$1" || exit 97; shift; exec "$@"' sh ${들어갈곳} `
+    `cd / && exec ${내려가기만들기(실행자(자리))} CLAUDE_CONFIG_DIR="$AUTH_DIR" SYNK_REMOTE_JOB=${작업ID} DISABLE_AUTOUPDATER=1 /bin/sh -c 'cd "$1" || exit 97; shift; ${키읽기}exec "$@"' sh ${들어갈곳} `
       // 작업마다 따로인 TMPDIR — 다른 슬롯의 사용자와 /tmp의 임시 파일을 함께 쓰지 않는다(Fable P1 #7 · 작업본명령이 만든 $JOB_DIR/tmp).
       + `env TMPDIR="$JOB_DIR/tmp" ${한도초 ? `timeout -k 30 ${한도초} ` : ''}claude ${args.map(셸따옴).join(' ')}`,
   ].join('\n');
@@ -2115,7 +2227,9 @@ async function 점검하기(env, 옵션, { 일꾼서버, ssh, 오푸스, 열쇠�
   const 임대들 = 임대목록(임대DB자리(오푸스, env));
   const 빼기 = ({ 살아있음, ...x }) => x; // eslint-disable-line no-unused-vars
   const 임대중 = 임대들.filter(x => x.살아있음).map(빼기), 회수대기 = 임대들.filter(x => !x.살아있음).map(빼기);
-  if (옵션.json) { process.stdout.write(`${JSON.stringify({ 서버, 고정계정, 임대중, 회수대기 }, null, 2)}\n`); return 0; }
+  let 무료API크레딧;
+  try { 무료API크레딧 = 무료크레딧.크레딧점검요약(env, { 옵션 }); } catch (e) { 무료API크레딧 = { 사용: false, 까닭: 무료크레딧.가리기(짧게(e?.message || e)) }; }
+  if (옵션.json) { process.stdout.write(`${JSON.stringify({ 서버, 고정계정, 임대중, 회수대기, 무료API크레딧 }, null, 2)}\n`); return 0; }
   process.stdout.write(`서버 ${서버.이름}: ${서버.상태}${서버.까닭 ? ` (${서버.까닭})` : ''}\n`);
   if (서버.상태 === '켜짐') process.stdout.write(`  Claude Code: ${서버.claude || '없음'} · 저장소 미러: ${서버.저장소미러 ? '있음' : '없음'} · node_modules 캐시: ${서버.노드캐시 ? '있음' : '없음'}\n`);
   process.stdout.write(`고정 구독 계정: ${고정계정 ? `${고정계정.별칭} (${고정계정.때})` : '없음'}\n`);
@@ -2125,6 +2239,11 @@ async function 점검하기(env, 옵션, { 일꾼서버, ssh, 오푸스, 열쇠�
   }
   if (임대중.length) process.stdout.write(`빌려 쓰는 계정: ${임대중.map(x => `${x.별칭}(${x.슬롯 == null ? '슬롯 잡기 전' : x.슬롯 === 0 ? '단일 슬롯' : `슬롯 ${x.슬롯}`})`).join(', ')}\n`);
   if (회수대기.length) process.stdout.write(`회수 대기(끝난 작업이 남긴 임대 · 다음 작업이 회수한다): ${회수대기.map(x => x.별칭).join(', ')}\n`);
+  if (무료API크레딧.사용) {
+    const 키 = xs => xs.map(k => `${k.이름}${k.남은일 != null ? `(D-${Math.max(0, k.남은일)})` : ''}`).join(', ') || '없음';
+    process.stdout.write(`무료 API 크레딧(${무료API크레딧.모드} · 임박 ${무료API크레딧.임박일수}일): 임박 ${키(무료API크레딧.임박)} · 나머지 ${키(무료API크레딧.나머지)}`
+      + `${무료API크레딧.건너뜀.length ? ` · 건너뜀 ${무료API크레딧.건너뜀.map(x => `${x.이름}(${x.까닭})`).join(', ')}` : ''}\n`);
+  } else if (무료API크레딧.까닭) process.stdout.write(`무료 API 크레딧: 쓰지 않음(${무료API크레딧.까닭})\n`);
   return 0;
 }
 
@@ -2145,23 +2264,48 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
   const 못씀 = 원격못쓰는까닭(env, 도구.열쇠있음);
   if (못씀) throw new Error(못씀);
 
+  // 무료 API 크레딧 계획 — 1단계(임박 키)는 구독 차례 앞에, 3단계(나머지 키)는 뒤에 둔다. 크레딧만(only)이면 구독 계정을 보지 않는다.
+  const 계획 = 무료크레딧.크레딧계획(옵션, env);
+  if (계획.건너뜀.length) 알림(`무료 API 크레딧 키 건너뜀: ${계획.건너뜀.map(x => `${무료크레딧.가리기(x.이름)}(${x.까닭})`).join(', ')}`);
+  const 임박후보 = 계획.임박.map(k => 크레딧후보(k, 1)), 나머지후보 = 계획.나머지.map(k => 크레딧후보(k, 3));
+
   // 계정 검사 — 고정은 검사보다 먼저 읽는다(오푸스워커 실행로컬과 같은 순서).
-  const 고정파일 = 옵션.소진포함 ? null : 오푸스.고정파일경로(env);
+  const 고정파일 = 옵션.소진포함 || 계획.모드 === 'only' ? null : 오푸스.고정파일경로(env);
   let 고정 = 오푸스.고정계정읽기(고정파일);
-  const 검사 = 오푸스.계정검사(env, { cwd: 폴더 });
-  if (검사.후보사유) 알림(`후보 목록이 완전하지 않을 수 있다 · ${검사.후보사유}`);
-  for (const a of 검사.filter(x => x.상태 === '인증')) 알림(`계정 ${a.이름} 건너뜀 · ${a.사유}`);
-  const 중복 = 검사.filter(x => x.상태 === '중복');
-  if (중복.length) 알림(`같은 계정 중복 제외: ${중복.map(a => a.이름).join(', ')}`);
-  const 걸림들 = 검사.filter(x => x.상태 === '인증').map(a => ({ 이름: a.이름, 종류: a.인증종류 || '인증', 사유: a.사유 }));
-  if (고정) {
-    const 후보 = 검사.find(a => 고정자리일치(고정, a));
-    if (고정낡음(고정, 후보, 검사.후보사유)) { 오푸스.고정계정지우기(고정파일, 후보, { 앞고정: 고정 }); 고정 = null; }
+  const 걸림들 = [], 구독초기걸림 = [];
+  let 구독차례 = [];
+  if (계획.모드 !== 'only') {
+    const 검사 = 오푸스.계정검사(env, { cwd: 폴더 });
+    if (검사.후보사유) 알림(`후보 목록이 완전하지 않을 수 있다 · ${검사.후보사유}`);
+    for (const a of 검사.filter(x => x.상태 === '인증')) 알림(`계정 ${a.이름} 건너뜀 · ${a.사유}`);
+    const 중복 = 검사.filter(x => x.상태 === '중복');
+    if (중복.length) 알림(`같은 계정 중복 제외: ${중복.map(a => a.이름).join(', ')}`);
+    구독초기걸림.push(...검사.filter(x => x.상태 === '인증').map(a => ({ 이름: a.이름, 종류: a.인증종류 || '인증', 사유: a.사유 })));
+    // 구독 후보 목록이 불완전하면(accounts/ 읽기 실패 등) 구독이 모두 막혔다고 말할 수 없다 — 3단계를 막는다(종료 1).
+    if (검사.후보사유 && 나머지후보.length) 구독초기걸림.push({ 이름: '구독목록', 종류: '확인실패', 사유: 검사.후보사유 });
+    걸림들.push(...구독초기걸림);
+    if (고정) {
+      const 후보 = 검사.find(a => 고정자리일치(고정, a));
+      if (고정낡음(고정, 후보, 검사.후보사유)) { 오푸스.고정계정지우기(고정파일, 후보, { 앞고정: 고정 }); 고정 = null; }
+    }
+    구독차례 = 오푸스.계정차례(env, { 검사, 고정 });
   }
-  const 차례 = 오푸스.계정차례(env, { 검사, 고정 });
-  if (!차례.length) { 알림('돌릴 수 있는 구독 계정이 없다'); return 오푸스.끝코드(걸림들); }
-  if (고정 && 고정일치(고정, 차례[0])) 알림(`고정 계정 유지: ${차례[0].이름} (한도 다 닳을 때까지 계속 사용)`);
-  알림(`계정 차례: ${차례.map(표시).join(' → ')}`);
+  const 차례 = [...임박후보, ...구독차례, ...나머지후보];
+  // 3단계 키는 구독이 모두 막혔다고 확인된 뒤에만 빌린다 — 다른 슬롯이 구독 계정을 쓰는 동안 3단계 키를 먼저 잡지 않고 구독을 기다린다.
+  // 구독 차례가 비었으면 처음 auth status 걸림이 모두 확실한 막힘일 때만 처음부터 3단계를 연다(구독 계정이 아예 없으면 열지 않는다).
+  const 처음3단계막음 = 계획.모드 === 'only' || !나머지후보.length ? null
+    : 구독차례.length ? '구독 계정을 아직 시도하지 않았다' : 무료크레딧.삼단계막는까닭(구독초기걸림);
+  const 대기후보 = 처음3단계막음 ? [...임박후보, ...구독차례] : 차례;
+  if (차례.length && !대기후보.length) {
+    알림(`3단계 무료 API 크레딧으로 넘어가지 않는다 · ${처음3단계막음}`);
+    if (!구독초기걸림.length) 걸림들.push({ 이름: '구독 계정', 종류: '확인실패', 사유: 처음3단계막음 });
+    return 오푸스.끝코드(걸림들);
+  }
+  if (!차례.length) { 알림(계획.모드 === 'only' ? `쓸 수 있는 무료 API 크레딧 키가 없다${계획.까닭 ? `(${계획.까닭})` : ''}` : '돌릴 수 있는 구독 계정이 없다'); return 오푸스.끝코드(걸림들); }
+  if (고정 && 구독차례.length && 고정일치(고정, 구독차례[0])) 알림(`고정 계정 유지: ${구독차례[0].이름} (한도 다 닳을 때까지 계속 사용)`);
+  if (임박후보.length) 알림(`1단계 · 만료 임박 무료 API 크레딧을 먼저 쓴다: ${계획.임박.map(무료크레딧.크레딧표시).join(' → ')}`);
+  if (나머지후보.length) 알림(`${계획.모드 === 'only' ? '' : '3단계 · 구독 계정이 모두 막히면 '}무료 API 크레딧으로 잇는다: ${계획.나머지.map(무료크레딧.크레딧표시).join(' → ')}`);
+  알림(`계정 차례: ${차례.map(a => (a.크레딧 ? 무료크레딧.크레딧표시(a.크레딧) : 표시(a))).join(' → ')}`);
 
   const 작업ID = `c-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
   // 계정 임대 — 잠금 차례는 늘 「서버 슬롯 → 계정」이다(GB3). 서버를 깨우기 전에는 빌리지 않고 빈 계정이 있는지 읽기만 하고,
@@ -2184,7 +2328,7 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
     // 임대 장부가 없으면 8슬롯을 쓰지 않는다 — --슬롯은 서버를 깨우기 전에 거절한다(GA6).
     const 단일슬롯강제 = !임대.db;
     if (단일슬롯강제 && 옵션.슬롯 != null) throw new Error('계정 임대 장부가 없어 8슬롯을 쓰지 않는다(--슬롯은 임대 장부가 있을 때만 쓴다)');
-    if (임대.db) await 빈계정기다리기(임대, 차례);
+    if (임대.db) await 빈계정기다리기(임대, 대기후보);
 
     const 주소 = await 일꾼서버.주소얻기({ 켜기: true });
     if (!주소) throw new Error('일꾼 서버를 켜지 못했다(스팟 자리 없음일 수 있다)');
@@ -2197,7 +2341,7 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
       if (잠금.슬롯) 알림(`서버 슬롯 ${잠금.슬롯}/${최대슬롯수}을 잡았다`);
       임대.슬롯 = 잠금.슬롯 ?? 0;
       if (지금헤드지문(폴더) !== 흐름.기준지문) throw new 원격차단오류('잠금을 기다리는 동안 이 PC의 HEAD가 바뀌었다');
-      return await 잠근채로({ env, 옵션, 원래, 흐름, 도구: { ...도구, 자리: 슬롯자리만들기(도구.자리, 잠금.슬롯) }, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들, 임대, 임대놓기 });
+      return await 잠근채로({ env, 옵션, 원래, 흐름, 도구: { ...도구, 자리: 슬롯자리만들기(도구.자리, 잠금.슬롯) }, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들, 임대, 임대놓기, 계획, 구독초기걸림 });
     } finally { await 잠금.풀기({ 깨끗: 흐름.정리확인 !== false }); }
   } finally {
     clearInterval(심장);
@@ -2255,7 +2399,7 @@ async function 임대기다리기(임대, 후보목록) {
   }
 }
 
-async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들, 임대 = { db: null, 지금: null }, 임대놓기 = () => {} }) {
+async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들, 임대 = { db: null, 지금: null }, 임대놓기 = () => {}, 계획 = { 경로: null }, 구독초기걸림 = [] }) {
   const { ssh, 오푸스, home, 자리 } = 도구;
   const 저장소 = 저장소자리(폴더);
   if (!저장소) throw new 원격차단오류('작업 폴더의 git 저장소를 읽지 못했다');
@@ -2327,7 +2471,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
         if (!두번시켜보기(멈추기명령(작업ID, 자리), { timeout: 60000 }, r => /^@@STOPPED_OK\r?$/m.test(String(r.stdout || '')))) {
           문제 = '서버의 claude가 멈췄는지 확인하지 못했다';
           알림(`${이름} · 서버의 로그인을 되받지 않는다(${문제})`);
-        } else if (보냄.초기인증통과) {
+        } else if (보냄.초기인증통과 && !보냄.크레딧) {
           let 답 = null, 걸림 = null, 인증오류 = null;
           for (let i = 0; i < 2 && !답; i++) {
             const r = 시켜보기(로그인회수명령(작업ID, { 시도: 보냄.시도, ...자리 }), { timeout: 90000 });
@@ -2362,16 +2506,20 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
     return 문제;
   };
   let 정리함 = false;
+  let 키노출폐기 = false; // 되받은 묶음에 보낸 API 키가 들었다 — --유지여도 서버 작업 폴더를 곧바로 지운다(GC2)
   const 정리 = () => {
     if (정리함) return;
     정리함 = true;
     로그인거두기();
-    const 남김 = 옵션.유지 || (흐름.지시문시도 && !마무리);
-    if (!두번시켜보기(정리명령(작업ID, { 남김, ...자리 }), { timeout: 60000 }, 준비됨)) {
+    const 자동남김 = !키노출폐기 && !옵션.유지 && 흐름.지시문시도 && !마무리;
+    const 남김 = !키노출폐기 && (옵션.유지 || 자동남김);
+    if (!두번시켜보기(정리명령(작업ID, { 남김, 자동남김, ...자리 }), { timeout: 60000 }, 준비됨)) {
+      if (키노출폐기) 알림('🔴 API 키가 든 서버 작업 폴더를 지웠는지 확인하지 못했다 · 서버에서 직접 지워야 한다');
       알림(`🔴 서버 정리를 확인하지 못했다(${자리.작업루트}/${작업ID}) · 잠금을 놓기 전에 서버가 다시 멈추고 로그인을 지운다. 그것도 못 하면 다음 원격 작업이 시작할 때 다시 치운다`);
     } else {
       흐름.정리확인 = true;
-      if (남김) 알림(`서버 작업 폴더를 남겼다: ${자리.작업루트}/${작업ID}/work (로그인 파일은 지웠다 · 3시간 뒤 치워진다)`);
+      if (키노출폐기) 알림('API 키가 든 서버 작업 폴더를 지웠다');
+      if (남김) 알림(`서버 작업 폴더를 남겼다: ${자리.작업루트}/${작업ID}/work (로그인 파일은 지웠다 · ${자동남김 ? '30분' : '3시간'} 지나면 정리되며, 디스크 여유가 50GiB 아래면 먼저 치워진다)`);
     }
   };
   const 신호 = () => { 알림('중단 신호를 받아 서버를 정리한다'); 정리(); process.exit(130); };
@@ -2418,29 +2566,72 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
 
     // 3) 계정 돌리기
     let 일했음 = false, 앞글 = '', 성공 = null;
+    // 이번 실행이 서버 RAM으로 보낸 크레딧 API 키 값 — 회수한 파일에 하나라도 들어 있으면 반영하지 않는다(이 PC 안에서만 쓰고 출력하지 않는다).
+    const 보낸크레딧키들 = new Set();
+    // 1단계에서 보낸 키는 뒤의 구독 시도 · 결과 · 실패 알림에서도 가린다(GC3).
+    const 키가림 = 글 => (보낸크레딧키들.size ? 무료크레딧.가리기(글, [...보낸크레딧키들]) : 글);
     // 계정마다 임대를 쥔 채로 돈다 — 다음 계정으로 넘어갈 때는 로그인을 거둔 뒤 놓고, 남은 후보 가운데 아무도 빌리지 않은 계정을 새로 빌린다.
     const 남은 = [...차례];
+    // 3단계(나머지 키)는 모드 only가 아니면 구독 차례를 모두 시도했고 구독 쪽 걸림이 모두 확실한 막힘(한도 · 종량제 · 인증 · 로그인)일 때만 연다.
+    const 구독걸림 = [...구독초기걸림];
+    const 구독있었음 = 차례.some(a => !a.크레딧);
+    const 삼단계막는까닭 = () => {
+      if (계획.모드 === 'only') return null;
+      if (남은.some(a => !a.크레딧)) return '구독 계정을 아직 다 시도하지 않았다';
+      return 무료크레딧.삼단계막는까닭(구독걸림);
+    };
+    const 빌릴후보 = () => { const 막음 = 삼단계막는까닭(); return 막음 ? 남은.filter(a => a.단계 !== 3) : 남은; };
+    // 3단계 키를 처음 빌릴 수 있게 된 바로 그때 키 목록을 다시 읽어 3단계 후보를 최신으로 바꾼다 — 구독을 도는 사이
+    // 결제수단이 붙었거나 한도키로 옮겼거나 만료 · 표시된 키는 시도하지 않는다(1단계에서 시도한 이름은 다시 넣지 않는다).
+    let 삼단계갱신됨 = false;
+    const 삼단계갱신 = () => {
+      if (삼단계갱신됨 || 삼단계막는까닭() || !남은.some(a => a.단계 === 3)) return;
+      삼단계갱신됨 = true;
+      const 다시 = 무료크레딧.삼단계후보조회(계획, { 뺄이름: new Set(차례.filter(a => a.단계 === 1).map(a => a.크레딧.이름)) });
+      const 새 = 다시.후보들;
+      const 옛 = 남은.filter(a => a.단계 === 3);
+      if (!다시.사용) {
+        // 목록을 다시 읽지 못했다 — 모두 막힘(종료 3)이 아니라 확인실패(종료 1)로 남긴다.
+        알림(`3단계 무료 API 크레딧을 쓰지 않는다 · ${다시.까닭}`);
+        걸림들.push({ 이름: '크레딧목록', 종류: '확인실패', 사유: 다시.까닭 });
+      }
+      const 빠진 = 다시.사용 ? 옛.filter(a => !새.some(k => k.이름 === a.크레딧.이름)) : [];
+      if (빠진.length) 알림(`3단계 직전 다시 본 키 목록에서 빠진 무료 API 크레딧 키: ${빠진.map(a => a.이름).join(', ')}`);
+      for (const a of 옛) 남은.splice(남은.indexOf(a), 1);
+      남은.push(...새.map(k => 크레딧후보(k, 3)));
+    };
     for (let i = 0; 남은.length; i++) {
+      삼단계갱신();
+      if (!남은.length) break;
+      const 후보들 = 빌릴후보();
+      if (!후보들.length) {
+        const 막음 = 삼단계막는까닭();
+        알림(`3단계 무료 API 크레딧으로 넘어가지 않는다 · ${막음}`);
+        if (!구독있었음 && !구독초기걸림.length) 걸림들.push({ 이름: '구독 계정', 종류: '확인실패', 사유: 막음 });
+        break;
+      }
       let 계정;
       if (임대.db) {
-        if (!임대.지금 || !남은.includes(임대.지금.계정)) {
+        if (!임대.지금 || !후보들.includes(임대.지금.계정)) {
           임대놓기();
-          try { 임대.지금 = await 임대기다리기(임대, 남은); } catch (e) {
+          try { 임대.지금 = await 임대기다리기(임대, 후보들); } catch (e) {
             if (!e.임대시간초과) throw e; // 장부오류(SQLite)는 삼키지 않는다 — 임대 없이 다음 계정으로 가지 않고 멈춘다(CA2 · fail-closed)
-            알림(`남은 계정(${남은.map(a => a.이름).join(', ')})을 모두 다른 원격 작업이 쓰고 있어 더 넘어가지 않는다`);
-            for (const a of 남은) 걸림들.push({ 이름: a.이름, 종류: '확인실패', 사유: '다른 원격 작업이 빌려 쓰는 중' });
+            알림(`남은 계정(${후보들.map(a => a.이름).join(', ')})을 모두 다른 원격 작업이 쓰고 있어 더 넘어가지 않는다`);
+            for (const a of 후보들) 걸림들.push({ 이름: a.이름, 종류: '확인실패', 사유: '다른 원격 작업이 빌려 쓰는 중' });
             흐름.임대막힘 = true;
             break;
           }
         }
         계정 = 임대.지금.계정;
-      } else 계정 = 남은[0];
+      } else 계정 = 후보들[0];
       남은.splice(남은.indexOf(계정), 1);
+      const 앞걸림수 = 걸림들.length;
       try {
       const 지시문 = 일했음 ? 이어하기지시문(원래, 앞글) : 원래;
       알림(`${i + 1}/${차례.length}번째 시도 · 계정 ${계정.이름}${일했음 ? ' · 이어하기' : ''}${자리.슬롯 ? ` · 서버 슬롯 ${자리.슬롯}` : ''}`);
-      let 시도고정 = 같은고정(고정, 계정);
-      const 고정비우기 = 종류 => { if (고정파일 && 막힌종류.has(종류) && 시도고정) 오푸스.고정계정지우기(고정파일, 계정, { 앞고정: 시도고정 }); };
+      // 크레딧 후보는 구독 고정을 읽지도 쓰지도 지우지도 않는다.
+      let 시도고정 = 계정.크레딧 ? null : 같은고정(고정, 계정);
+      const 고정비우기 = 종류 => { if (!계정.크레딧 && 고정파일 && 막힌종류.has(종류) && 시도고정) 오푸스.고정계정지우기(고정파일, 계정, { 앞고정: 시도고정 }); };
       const 건너뜀 = (종류, 사유) => {
         알림(`계정 ${계정.이름} 건너뜀 · 지시문을 보내기 전 ${종류}(${사유})`);
         걸림들.push({ 이름: 계정.이름, 종류, 사유 });
@@ -2453,6 +2644,78 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       const 이력들 = 임대.지금?.계정 === 계정 ? (임대.지금.비정상회수이력목록 || (임대.지금.비정상회수이력 ? [임대.지금.비정상회수이력] : [])) : [];
       if (이력들.some(x => x.last_slot != null) && !(await 비정상정리기다리기(이력들, 임대.지금.열쇠))) {
         건너뜀('확인실패', '이 계정을 쓰다 비정상으로 끝난 앞 작업이 서버에서 아직 정리되지 않았다');
+        continue;
+      }
+      // 크레딧 후보 — 이 PC에서 1토큰 사전 확인을 한 뒤에만 키를 서버 RAM에 보낸다(크레딧 부족은 소진 · 401은 키오류 표시).
+      if (계정.크레딧) {
+        const 확인 = await 무료크레딧.키사전확인(계정.크레딧, 계획.경로, 도구.fetch ? { fetch: 도구.fetch } : {});
+        if (!확인.됨) { 건너뜀(확인.종류, `사전 확인 ${무료크레딧.가리기(확인.사유)}`); continue; }
+        let r = null;
+        let 시간초과 = false;
+        try {
+          await 잠금.확인();
+          지금시도 = i + 1;
+          // 보내기가 시간 초과로 끊겨도 finally의 로그인거두기가 멈추기 뒤 $AUTH_DIR를 확실히 지우게 먼저 적는다(CC2).
+          로그인있음 = true; 지금로그인 = { 계정, 로그인: null, 크레딧: true, 시도: 지금시도, 처음: null, 초기인증통과: false, 임대: null };
+          let 씀;
+          보낸크레딧키들.add(확인.값); // 보내기가 실패해도 서버에 닿았을 수 있다 — 보내기 전에 센다
+          try { 씀 = 부르기('API 키 보내기', 크레딧키쓰기명령(작업ID, { 시도: 지금시도, ...자리 }), { input: JSON.stringify({ key: 확인.값 }), timeout: 60000 }); }
+          catch (e) { throw 무료크레딧.오류가리기(e, [확인.값]); } // 원래 오류 객체(원격차단오류 등 · 붙은 속성)를 그대로 두고 글만 가린다
+          if (!준비됨(씀)) throw new Error('API 키 보내기를 확인하지 못했다');
+          let 시계 = null;
+          const 띄우기 = (args, stdio) => {
+            const child = ssh.ssh스폰(주소, 원격명령(클로드명령({ 작업ID, 앞길, args, 한도초: 옵션.시간한도 + 60, 시도: 지금시도, 크레딧: true, 모델: 옵션.model, ...자리 })), stdio);
+            지금자식 = child;
+            시계 = setTimeout(() => { 시간초과 = true; 자식끄기(child); }, 옵션.시간한도 * 1000);
+            return child;
+          };
+          await 잠금.확인();
+          const 지시문보내기직전 = () => {
+            if (!머리그대로()) return '지시문을 보내기 직전에 이 PC의 HEAD가 바뀌었다';
+            // initialize를 기다리는 사이 이 키에 결제수단이 붙었거나 한도키로 옮겼거나 바뀌었으면 이 키만 건너뛴다(확인실패 — 원격차단오류로 전체를 끝내지 않는다).
+            const 키걸림 = 무료크레딧.지시문직전키확인(계정.크레딧, 계획.경로);
+            if (키걸림) return 키걸림;
+            흐름.지시문시도 = true;
+            return null;
+          };
+          try { r = await 무료크레딧.한번돌리기크레딧({ 띄우기, 지시문, 옵션, 지시문보내기직전, 비밀들: [...보낸크레딧키들] }); } finally { clearTimeout(시계); 지금자식 = null; }
+          if (r.지시문시도) 흐름.지시문시도 = true;
+          if (r.지시문보냄 || r.비용USD != null) 무료크레딧.크레딧비용기록(계획.경로, { 키이름: 계정.크레딧.이름, model: 옵션.model, 비용USD: r.비용USD, 어디: 'remote' });
+        } finally {
+          // 크레딧 시도는 OAuth 역동기화를 하지 않고 멈추기 뒤 RAM의 $AUTH_DIR(.api-key 포함)를 곧바로 지운다(--유지여도).
+          const 문제 = 로그인거두기();
+          if (문제) {
+            if (임대.지금) 임대.지금.비정상 = true;
+            if (r?.결과 != null) 알림(`[claude의 마지막 글]\n${r.결과}`);
+            const 글 = `${r?.막힘 === '차단' ? `${r.막힘사유} · ` : ''}${잠금.끊김 ? '서버의 작업 잠금이 끊겼다 · ' : ''}${문제} · 다음 계정으로 넘어가지 않는다`;
+            throw r?.막힘 === '차단' ? new 원격차단오류(글) : new Error(글); // eslint-disable-line no-unsafe-finally
+          }
+        }
+        if (r.막힘 === '차단') throw new 원격차단오류(r.막힘사유);
+        if (r.session_id) 알림(`session_id ${r.session_id}`);
+        if (시간초과) {
+          if (!흐름.지시문시도) throw new Error('지시문을 보내기 전에 시간 한도를 넘겼다');
+          알림(`시간 한도 ${옵션.시간한도}초를 넘겨 멈췄다 · 다음 계정으로 넘기지 않는다`);
+          return 1;
+        }
+        if (잠금.끊김 && !(r.code === 0 && r.결과 != null)) throw new Error('서버의 작업 잠금이 끊겼다');
+        if (r.막힘 && !r.지시문보냄) {
+          if (!r.지시문시도 && r.code === 255) throw new Error('SSH 연결이 끊겼다');
+          건너뜀(r.막힘, r.막힘사유);
+          continue;
+        }
+        if (!r.막힘 && !r.is_error && r.code === 0 && r.결과 != null) { 성공 = { 계정, r }; break; }
+        const 크종류 = r.막힘 || 무료크레딧.크레딧막힘종류(r);
+        if (!크종류) {
+          const 사유 = 짧게(키가림([r.결과, r.오류배열, r.남은글].filter(Boolean).join('\n')), 2000);
+          if (!흐름.지시문시도) throw new Error(`서버의 claude가 지시문을 받기 전에 끝났다(종료 ${r.code}) ${사유}`);
+          알림(`계정 ${계정.이름}에서 크레딧 아닌 실패(종료 ${r.code}) · 다음 계정으로 넘기지 않는다\n${사유}`);
+          return r.code === 255 ? 1 : r.code || 1;
+        }
+        if (크종류 === '소진' || 크종류 === '키오류') 무료크레딧.키표시(계정.크레딧, 크종류, 계획.경로);
+        알림(`계정 ${계정.이름} ${r.막힘 ? `실행 중단 · ${r.막힘}(${r.막힘사유})` : 크종류 === '소진' ? '크레딧 소진' : 크종류 === '키오류' ? '키 인증 실패' : '속도 제한'} · 도구 호출 ${r.도구수}번 · 곧바로 다음 계정으로`);
+        걸림들.push({ 이름: 계정.이름, 종류: 크종류, 사유: r.막힘사유 || null });
+        if (r.도구수 > 0) { 일했음 = true; if (r.마지막글) 앞글 = r.마지막글; }
         continue;
       }
       // 로그인 파일은 앞 작업의 정리를 기다린 뒤에 읽는다 — 기다리는 사이 이 PC에서 다시 로그인했으면 새 파일을 보낸다(GB7).
@@ -2505,7 +2768,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
           const { 새로, 고정: 지금고정 } = 원자고정저장(고정파일, 계정, 오푸스);
           if (새로) { 시도고정 = 지금고정; 알림(`고정 계정 설정: ${계정.이름}`); } else if (지금고정?.pinId !== 시도고정?.pinId) 시도고정 = null;
         };
-        try { r = await 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내기직전, 지시문보냄직후 }); } finally { clearTimeout(시계); 지금자식 = null; }
+        try { r = await 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내기직전, 지시문보냄직후, 비밀들: [...보낸크레딧키들] }); } finally { clearTimeout(시계); 지금자식 = null; }
         if (r.지시문시도) 흐름.지시문시도 = true;
       } finally {
         const 문제 = 로그인거두기();
@@ -2518,7 +2781,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
         // 살아 있을지 모르는 앞 프로세스가 작업 파일이나 다음 로그인에 닿지 않게 여기서 끝낸다.
         if (문제) {
           if (임대.지금) 임대.지금.비정상 = true; // 서버의 로그인 정리를 확인하지 못했다 — 다음 작업이 이 슬롯의 정리를 먼저 확인하게 남긴다
-          if (r?.결과 != null) 알림(`[claude의 마지막 글]\n${r.결과}`);
+          if (r?.결과 != null) 알림(`[claude의 마지막 글]\n${키가림(r.결과)}`);
           // 잠금이 끊겼으면 서버의 잠금 명령이 놓기 전에 멈추기와 로그인 지우기를 맡는다(잠금 없는 이 작업의 명령은 서버가 거절한다).
           const 글 = `${r?.막힘 === '차단' ? `${r.막힘사유} · ` : ''}${잠금.끊김 ? '서버의 작업 잠금이 끊겼다 · ' : ''}${문제} · 다음 계정으로 넘어가지 않는다`;
           throw r?.막힘 === '차단' ? new 원격차단오류(글) : new Error(글); // eslint-disable-line no-unsafe-finally
@@ -2540,17 +2803,22 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       }
       if (!r.막힘 && !r.is_error && r.code === 0 && r.결과 != null) { 성공 = { 계정, r }; break; }
       const 종류 = r.막힘 || 오푸스.막힘종류(r);
+      // 일시적 요청 속도 제한(429)은 계정 한도가 아니다 — 회전 · 고정 비우기는 예전대로 하되 걸림은 「속도」로 남겨 3단계로 넘어가지 않게 한다.
+      const 걸림종류 = !r.막힘 && 종류 && 무료크레딧.구독속도제한인가(r) ? '속도' : 종류;
       if (!종류) {
-        const 사유 = 짧게([r.결과, r.오류배열, r.남은글].filter(Boolean).join('\n'), 2000);
+        const 사유 = 짧게(키가림([r.결과, r.오류배열, r.남은글].filter(Boolean).join('\n')), 2000);
         if (!흐름.지시문시도) throw new Error(`서버의 claude가 지시문을 받기 전에 끝났다(종료 ${r.code}) ${사유}`);
         알림(`계정 ${계정.이름}에서 한도 아닌 실패(종료 ${r.code}) · 다음 계정으로 넘기지 않는다\n${사유}`);
         return r.code === 255 ? 1 : r.code || 1;
       }
-      알림(`계정 ${계정.이름} ${r.막힘 ? `실행 중단 · ${r.막힘}(${r.막힘사유})` : `${종류} 문제`} · 도구 호출 ${r.도구수}번 · 곧바로 다음 계정으로`);
-      걸림들.push({ 이름: 계정.이름, 종류, 사유: r.막힘사유 || null });
+      알림(`계정 ${계정.이름} ${r.막힘 ? `실행 중단 · ${r.막힘}(${r.막힘사유})` : 걸림종류 === '속도' ? '요청 속도 제한(429) 문제' : `${종류} 문제`} · 도구 호출 ${r.도구수}번 · 곧바로 다음 계정으로`);
+      걸림들.push({ 이름: 계정.이름, 종류: 걸림종류, 사유: r.막힘사유 || null });
       고정비우기(종류);
       if (r.도구수 > 0) { 일했음 = true; if (r.마지막글) 앞글 = r.마지막글; }
-      } finally { 임대놓기(); } // 로그인을 거둔 뒤에 놓는다(본문의 finally가 먼저 돈다)
+      } finally {
+        if (!계정.크레딧) 구독걸림.push(...걸림들.slice(앞걸림수));
+        임대놓기(); // 로그인을 거둔 뒤에 놓는다(본문의 finally가 먼저 돈다)
+      }
     }
     if (!성공) {
       // 서버에서만 확인이 안 된 것일 수 있다 — 지시문을 아직 안 보냈으면 이 PC에서 다시 확인하게 한다.
@@ -2566,13 +2834,15 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       const 답 = 두번시켜보기(회수명령(작업ID, 자리), { input: 회수글({ 작업ID, 기준 }), timeout: 600000 }, r => 답읽기(r.stdout));
       if (!답) throw new Error('서버에서 결과를 되받지 못했다');
       if (답.error) throw new Error(`서버가 결과를 묶지 못했다(${짧게(답.error, 300)})`);
-      항목들 = 묶음검사(답);
+      항목들 = 묶음검사(답, { 금지키들: [...보낸크레딧키들] });
     } catch (e) {
-      알림(`🔴 결과를 반영하지 않았다 · ${e.message}\n[claude의 마지막 글]\n${성공.r.결과}`);
+      // 키가 든 결과는 --유지여도 서버에 남기지 않는다 — 아래 정리가 작업 폴더를 곧바로 지운다(GC2).
+      if (e?.금지키) 키노출폐기 = true;
+      알림(`🔴 결과를 반영하지 않았다 · ${키가림(e?.message || e)}\n[claude의 마지막 글]\n${키가림(성공.r.결과)}`);
       return 1;
     }
     const 남기기 = 충돌 => {
-      const 자리 = 보존하기(뿌리, 작업ID, 항목들, { 머리, 충돌, 결과: 성공.r.결과 });
+      const 자리 = 보존하기(뿌리, 작업ID, 항목들, { 머리, 충돌, 결과: 키가림(성공.r.결과) });
       마무리 = true;
       return `되받은 파일: ${자리}`;
     };
@@ -2582,11 +2852,11 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       return 1;
     }
     try { 반영하기(뿌리, 작업ID, 항목들, 지금, { 기준지문: 흐름.기준지문 }); } catch (e) {
-      알림(`🔴 반영하다 멈췄다${e.되돌림실패 ? '' : ' · 앞 내용으로 되돌렸다'} · ${e.message}\n  ${남기기([])}`);
+      알림(`🔴 반영하다 멈췄다${e.되돌림실패 ? '' : ' · 앞 내용으로 되돌렸다'} · ${키가림(e.message)}\n  ${남기기([])}`);
       return 1;
     }
     마무리 = true;
-    process.stdout.write(`${성공.r.결과}\n`);
+    process.stdout.write(`${키가림(성공.r.결과)}\n`);
     알림(`완료 · 계정 ${성공.계정.이름} · 바뀐 파일 ${항목들.length}개 반영`);
     return 0;
   } finally {
@@ -2629,8 +2899,16 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   let 옵션;
   try {
     옵션 = 인자읽기(argv);
-    // 명령 길이처럼 인자만 보고 알 수 있는 문제는 서버를 켜기 전에 거른다.
-    원격명령(클로드명령({ 작업ID: 'c-0000000000000-00000000', 앞길: '가'.repeat(100), args: ['-p', '--model', 옵션.model, ...옵션.넘길], 한도초: 옵션.시간한도 }));
+    무료크레딧.크레딧모드검사(옵션, env);
+    // 명령 길이 · 모델 이름처럼 인자만 보고 알 수 있는 문제는 서버를 켜기 전에 거른다. 실제로 쓸 길만 본다 —
+    // 구독 명령은 크레딧만(only)이 아닐 때, 크레딧 명령(조금 더 길고 모델 이름 꼴을 본다)은 크레딧을 실제로 쓸 수 있을 때만.
+    const 모드 = 무료크레딧.크레딧모드(옵션, env);
+    const 크레딧씀 = 모드 !== 'off' && !무료크레딧.페이블인가(옵션.model) && !무료크레딧.크레딧넘길까닭(옵션.넘길);
+    // 앞길은 실제로 보낼 작업 폴더의 저장소 안 자리다(--점검이거나 저장소 밖이면 빈 앞길) — 가상의 긴 앞길로 멀쩡한 명령을 막지 않는다.
+    const 검사작업ID = 'c-0000000000000-00000000';
+    const 검사앞길 = 옵션.점검 ? '' : (저장소자리(path.resolve(옵션.작업폴더 || process.cwd()))?.앞길 || '');
+    if (모드 !== 'only') 원격명령(클로드명령({ 작업ID: 검사작업ID, 앞길: 검사앞길, args: ['-p', '--model', 옵션.model, ...옵션.넘길], 한도초: 옵션.시간한도 }));
+    if (크레딧씀) 원격명령(클로드명령({ 작업ID: 검사작업ID, 앞길: 검사앞길, args: 무료크레딧.크레딧인자(옵션), 한도초: 옵션.시간한도 + 60, 크레딧: true, 모델: 옵션.model }));
   } catch (e) { 알림(e?.message || e); return 2; }
   const 일꾼서버 = 덧.일꾼서버 || require('./일꾼서버.js');
   const 본ssh = 기본ssh(일꾼서버);
@@ -2647,7 +2925,7 @@ async function 실행(argv, env = process.env, 덧 = {}) {
     }
   } catch (e) { 알림(e?.message || e); return 2; }
   const 도구 = { 일꾼서버, 오푸스, 자리, home: 덧.home || os.homedir(), 열쇠있음: 덧.열쇠있음 || 기본열쇠있음, 잠금대기초: 덧.잠금대기초 || 잠금대기초,
-    임대간격ms: 덧.임대간격ms || 3000, 비정상대기ms: 덧.비정상대기ms || 150000,
+    임대간격ms: 덧.임대간격ms || 3000, 비정상대기ms: 덧.비정상대기ms || 150000, fetch: 덧.fetch || null,
     ssh: { ssh실행: 덧.ssh실행 || 본ssh.ssh실행, ssh스폰: 덧.ssh스폰 || 본ssh.ssh스폰 } };
   if (옵션.점검) return 점검하기(env, 옵션, 도구);
   const 폴더 = path.resolve(옵션.작업폴더 || process.cwd());
@@ -2672,12 +2950,12 @@ async function 실행(argv, env = process.env, 덧 = {}) {
 module.exports = { 실행, 인자읽기, 인증확인비동기, 대소문자쌍, 실제이름있음, 로컬인증확인, 로컬인자, 비밀경로, 받을경로검사, 부모걸림, 저장소자리, 로컬스냅샷, 충돌찾기, 묶음검사, 보존하기, 반영하기,
   로그인읽기, 로그인역동기화, 원격명령, 공개주소, 클로드명령, 준비명령, 회수글,
   로컬실행, 이어하기지시문, 비울환경, 고정일치, 원자고정저장, 고정표만들기, 원자교체, 보관자리, 커밋묶음, 원격ssh인자, 인증뿌리,
-  잠금명령, 멈추기명령, 로그인쓰기명령, 로그인회수명령, 로그인폐기명령, 정리명령, 작업본명령, 원격차단오류, 조직같음, 인증루트확인,
+  잠금명령, 멈추기명령, 로그인쓰기명령, 크레딧키쓰기명령, 크레딧키쓰기조각, 로그인회수명령, 로그인폐기명령, 정리명령, 작업본명령, 원격차단오류, 조직같음, 인증루트확인,
   잠금뿌리, 잠금루트확인, 잠금확인줄, 지금헤드지문, 멈추기함수, 작업뿌리, 미러뿌리, 노드캐시뿌리, 실행사용자, 원격사용자, 회수명령, 동기화명령, 변경쓰기명령, 점검글,
   // 8슬롯 · 계정 임대
   최대슬롯수, 슬롯잠금뿌리, 슬롯작업뿌리, 슬롯로그인뿌리, 슬롯준비표식, 슬롯사용자이름, 슬롯자리만들기, 멀티슬롯잠금명령, 멈추기함수만들기, 내려가기만들기, 버린작업치우기,
   비정상정리확인명령, 계정열쇠, 계정임대잡기, 계정임대풀기, 임대비정상표시, 임대유효확인, 임대슬롯기록, 임대심장, 임대목록, 임대DB자리, 프로세스살아있나, 고정DB파일,
-  남은사용가능계정있나, 이력지우기, 프로세스시작시각조회, 내프로세스시작시각, 슬롯동기화명령, 시작시각ms, 버린작업치우기만들기, 작업참조, 임대행낡음 };
+  남은사용가능계정있나, 이력지우기, 프로세스시작시각조회, 내프로세스시작시각, 슬롯동기화명령, 시작시각ms, 버린작업치우기만들기, 작업참조, 임대행낡음, 슬롯최소여유KB };
 
 if (require.main === module) {
   실행(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {

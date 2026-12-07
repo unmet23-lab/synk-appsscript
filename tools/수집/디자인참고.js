@@ -16,7 +16,9 @@
  *      숫자는 실측 값만 쓴다. 조사관이 말한 숫자는 싣지 않는다.
  *   4. 올리기: 지난 30일 판을 새것부터 한 판으로 올린다(tools/수집/워크스페이스올리기.js와 같은 길). 서버가 아직 없거나 막히면 올리지 않고 끝난다.
  *
- *   node tools/수집/디자인참고.js 전부 [--날짜 YYYY-MM-DD] [--보관함 <폴더>] [--조사안함] [--올리지않음] [--시간분 20]
+ *   node tools/수집/디자인참고.js 전부 [--날짜 YYYY-MM-DD] [--보관함 <폴더>] [--조사안함] [--올리지않음] [--기준판안함] [--시간분 20]
+ *   전부는 판.json을 쓰고 올린 뒤 synkbrief · yuhobuilds 기준판을 6일에 한 번(사흘 수집 기준 주 1회) 무료(크레딧 0)로 짓는다
+ *   (tools/디자인기준판.js, 브랜드마다 120초 한도 · 잠금, 실패해도 수집은 그대로).
  *   node tools/수집/디자인참고.js 모으기 | 재기 | 읽기 | 올리기 [같은 공통 인자]
  *
  * 결과(git 밖): <보관함>/<날짜>/모음.json · 실측.json · shots/*.jpg · 답_<조사관>.json · 판.json, <보관함>/본것.json.
@@ -41,13 +43,14 @@ const 웹주소 = (u) => { try { const p = new URL(String(u || '')); return ['ht
 const 엔티티 = (s) => String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 
 function 인자(argv) {
-  const o = { 명령: argv[0] || '전부', 보관함: 기본보관함, 날짜: 서울날(), 조사함: true, 올림: true, 시간분: 20 };
+  const o = { 명령: argv[0] || '전부', 보관함: 기본보관함, 날짜: 서울날(), 조사함: true, 올림: true, 기준판함: true, 시간분: 20 };
   for (let i = 1; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--보관함') o.보관함 = path.resolve(argv[++i]);
     else if (a === '--날짜') o.날짜 = argv[++i];
     else if (a === '--조사안함') o.조사함 = false;
     else if (a === '--올리지않음') o.올림 = false;
+    else if (a === '--기준판안함') o.기준판함 = false;
     else if (a === '--시간분') o.시간분 = Math.max(3, Number(argv[++i]) || 20);
     else throw new Error(`모르는 인자: ${a}`);
   }
@@ -378,7 +381,110 @@ function 본것적기(o) {
   쓰기(path.join(o.보관함, '본것.json'), 본것);
 }
 
-/** 딸린: 부르기 · 엔드포인트 · userData · 설정env(시험과 데스크톱 연동용) */
+/* ── 5. 주간 기준판(무료 · 0크레딧) ─────────────────────── */
+
+/** 「전부」 회차가 끝나면 브랜드마다 주 1회 tools/디자인기준판.js 무료 판을 짓는다. Dreamina(유료 크레딧)는 여기서 부르지 않는다 */
+const 주간기준판브랜드 = ['synkbrief', 'yuhobuilds'];
+// design-ref는 사흘마다 돈다(Day 0 → 3 → 6 → 9). 간격을 7일로 두면 Day 6 회차가 「6일 전이라 아직」으로 건너뛰어
+// 갱신이 Day 9로 밀린다(실제 9일 주기). 6일로 두면 Day 0 → 6 → 12로 정확히 주 1회 언저리에 갱신된다.
+const 주간기준판간격일 = 6;
+const 주간기준판락이름 = '.weekly-board.lock';
+const 주간기준판락묵음ms = 10 * 60_000; // 10분 넘은 잠금은 죽은 실행이 남긴 것으로 보고 회수한다
+const 잠깐 = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const 오류글 = (e) => (e && typeof e === 'object' && 'message' in e ? e.message : String(e ?? '알 수 없는 오류'));
+
+/** promise가 ms 안에 끝나지 않으면 거절한다. 타이머는 프로세스를 붙잡지 않고(unref) 끝나면 치운다 */
+async function 시간제한(promise, ms, 이름 = '작업') {
+  let 타이머;
+  const 넘김 = new Promise((_, reject) => {
+    타이머 = setTimeout(() => reject(new Error(`${이름}이(가) ${ms}ms 안에 끝나지 않았다`)), ms);
+    타이머.unref?.();
+  });
+  try { return await Promise.race([Promise.resolve(promise), 넘김]); } finally { clearTimeout(타이머); }
+}
+
+/**
+ * 기준판/.weekly-board.lock 배타 잠금(원자 wx 만들기). 이미 있으면 간격ms마다 다시 보고, 10분 넘은 잠금은 회수한다.
+ * 기다림ms 안에 못 얻으면 code=WEEKLY_BOARD_LOCKED로 던진다. 디자인기준판.js의 .board-<브랜드>-<날>.lock과 이름이 달라 겹치지 않는다.
+ */
+async function 주간락잡기(보관함, { 기다림ms = 60_000, 간격ms = 50, 묵음ms = 주간기준판락묵음ms } = {}) {
+  const 칸 = path.join(보관함, '기준판');
+  fs.mkdirSync(칸, { recursive: true });
+  const 락 = path.join(칸, 주간기준판락이름);
+  const 끝 = Date.now() + 기다림ms;
+  for (;;) {
+    try {
+      const fd = fs.openSync(락, 'wx');
+      try { fs.writeSync(fd, JSON.stringify({ pid: process.pid, 때: new Date().toISOString() })); } finally { fs.closeSync(fd); }
+      let 풀림 = false;
+      return () => { if (풀림) return; 풀림 = true; try { fs.rmSync(락, { force: true }); } catch { /* 이미 없음 */ } };
+    } catch (e) {
+      if (e?.code !== 'EEXIST') throw e;
+      try { if (Date.now() - fs.statSync(락).mtimeMs > 묵음ms) { fs.rmSync(락, { force: true }); continue; } } catch { continue; }
+      if (Date.now() >= 끝) throw Object.assign(new Error(`주간 기준판 잠금을 ${기다림ms}ms 안에 얻지 못했다(다른 실행이 짓는 중)`), { code: 'WEEKLY_BOARD_LOCKED' });
+      await 잠깐(간격ms);
+    }
+  }
+}
+const 날차이 = (뒤, 앞) => (Date.parse(`${뒤}T00:00:00Z`) - Date.parse(`${앞}T00:00:00Z`)) / 86400e3;
+
+/** 보관함/기준판/<날> 중 기준일까지에서 기준판_<브랜드>_<날>.json과 .jpg가 다 있는 가장 새 날. 없으면 null */
+function 최근기준판날(보관함, 브랜드, 기준일) {
+  const 뿌리 = path.join(보관함, '기준판');
+  let 날들 = [];
+  try { 날들 = fs.readdirSync(뿌리).filter((n) => 날꼴.test(n) && n <= 기준일).sort().reverse(); } catch { return null; }
+  for (const 날 of 날들) {
+    const 앞 = path.join(뿌리, 날, `기준판_${브랜드}_${날}`);
+    if (fs.existsSync(`${앞}.json`) && fs.existsSync(`${앞}.jpg`)) return 날;
+  }
+  return null;
+}
+function 주간기준판필요하나(보관함, 브랜드, 기준일, 간격일 = 주간기준판간격일) {
+  const 최근날 = 최근기준판날(보관함, 브랜드, 기준일);
+  return 최근날 === null || 날차이(기준일, 최근날) >= 간격일;
+}
+/**
+ * 딸린.기준판만들기: 시험용 주입. 딸린.기준판시간한도ms: 브랜드 하나의 짓기 시간 한도(기본 120초).
+ * 딸린.기준판락기다림ms: 잠금 기다림 한도(기본 브랜드 수 × 시간 한도 + 5초).
+ * 기준판/.weekly-board.lock을 잡은 뒤 그 안에서 필요 여부를 다시 보므로, 겹친 두 번째 실행은 앞 실행이 지은 판을 보고 건너뛴다.
+ * 브랜드 하나가 실패 · 시간 초과해도 다른 브랜드와 수집 끝 코드는 그대로이고, 잠금을 못 얻어도 결과만 남기고 던지지 않는다.
+ */
+async function 주간기준판갱신(o, rows, 딸린 = {}) {
+  if (o.기준판함 === false) return { 상태: '끔', 생성: [], 건너뜀: [] };
+  if (!Array.isArray(rows) || rows.length === 0) return { 상태: '참고없음', 생성: [], 건너뜀: [] };
+  const 만들기 = 딸린.기준판만들기 || ((옵션) => require('../디자인기준판.js').buildBoard(옵션));
+  const 시간한도ms = Number.isFinite(딸린.기준판시간한도ms) ? 딸린.기준판시간한도ms : 120_000;
+  const 기다림ms = Number.isFinite(딸린.기준판락기다림ms) ? 딸린.기준판락기다림ms : 시간한도ms * 주간기준판브랜드.length + 5_000;
+  const 생성 = [], 건너뜀 = [], 실패 = [];
+  let 풀기;
+  try {
+    풀기 = await 주간락잡기(o.보관함, { 기다림ms });
+  } catch (e) {
+    const msg = 오류글(e);
+    console.log(`주간 기준판: 잠금을 얻지 못해 이번에는 건너뜀 — ${글(msg, 160)}`);
+    return e?.code === 'WEEKLY_BOARD_LOCKED'
+      ? { 상태: '건너뜀', 생성, 건너뜀, 실패, 까닭: 글(msg, 200) }
+      : { 상태: '실패', 생성, 건너뜀, 실패: [{ 브랜드: '*', 까닭: 글(msg, 200) }] };
+  }
+  try {
+    for (const 브랜드 of 주간기준판브랜드) {
+      try {
+        // 잠금 안에서 다시 본다: 기다리는 사이 다른 실행이 이미 지었으면 중복으로 짓지 않는다
+        if (!주간기준판필요하나(o.보관함, 브랜드, o.날짜)) { 건너뜀.push({ 브랜드, 최근날: 최근기준판날(o.보관함, 브랜드, o.날짜) }); continue; }
+        await 시간제한(만들기({ brand: 브랜드, archiveDir: o.보관함, date: o.날짜, mode: 'free', creditsUsed: 0 }), 시간한도ms, `${브랜드} 기준판 짓기`);
+        생성.push({ 브랜드, 날: o.날짜 });
+        console.log(`주간 기준판: ${브랜드} ${o.날짜} 무료 판을 지었다(크레딧 0)`);
+      } catch (e) {
+        const msg = 오류글(e);
+        실패.push({ 브랜드, 까닭: 글(msg, 200) });
+        console.log(`주간 기준판: ${브랜드} 못 지음 — ${글(msg, 160)}`);
+      }
+    }
+  } finally { 풀기(); }
+  return { 상태: 생성.length ? '생성' : 실패.length ? '실패' : '최신', 생성, 건너뜀, 실패 };
+}
+
+/** 딸린: 부르기 · 엔드포인트 · userData · 설정env · 기준판만들기(시험과 데스크톱 연동용) */
 async function main(argv, 딸린 = {}) {
   const o = 인자(argv);
   const 환경 = 딸린.설정env || process.env;
@@ -415,10 +521,17 @@ async function main(argv, 딸린 = {}) {
   let 올림 = '안 함';
   if (['전부', '올리기'].includes(o.명령) && o.올림) {
     try { const 답 = await 올.올리기('design', rows); 올.판단쓰기(o.보관함, 'design', 답.decisions); 올림 = 답.stored ? (답.changed ? '바뀜' : '같음') : '앞 판이 더 새것'; }
-    catch (e) { 올림 = `못 올림 — ${글(e.message, 160)}`; }
+    catch (e) { 올림 = `못 올림 — ${글(오류글(e), 160)}`; }
+  }
+  // 기준판은 판.json 쓰기 · 워크스페이스 올리기가 끝난 뒤에 짓는다. 느리거나 멈춰도 수집 결과는 이미 나가 있다.
+  let 기준판;
+  if (o.명령 === '전부') {
+    try { 기준판 = await 주간기준판갱신(o, rows, 딸린); }
+    catch (e) { 기준판 = { 상태: '실패', 생성: [], 건너뜀: [], 실패: [{ 브랜드: '*', 까닭: 글(오류글(e), 200) }] }; }
   }
   const 새것 = 모음.어워즈.length + 모음.리센트.length;
-  console.log(JSON.stringify({ ...요약, 결과: 새것 || rows.length ? '받음' : '못 모음', 새것, 판: rows.length, 올림 }));
+  const 기준판요약 = 기준판 ? { 기준판: { 상태: 기준판.상태, 생성수: 기준판.생성.length, 건너뜀수: 기준판.건너뜀.length, 실패수: (기준판.실패 || []).length } } : {};
+  console.log(JSON.stringify({ ...요약, 결과: 새것 || rows.length ? '받음' : '못 모음', 새것, 판: rows.length, 올림, ...기준판요약 }));
   return 새것 || rows.length ? 0 : 3;
 }
 
@@ -426,4 +539,4 @@ if (require.main === module) {
   try { require('../현장주입.js').도구안내({ 단계: ['수집', '디자인참고'], 도구: ['디자인참고.js'], 최대: 3, 머리말: '디자인 참고 수집 주의', argv: process.argv.slice(2) }); } catch {}
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); console.log(JSON.stringify({ 결과: '오류', 까닭: 글(e.message, 200) })); process.exitCode = 2; });
 }
-module.exports = { main, 읽기단계, 재기, 브라우저옵션, 조사관고르기, 인자, 오늘의사이트, 리센트줄, 모으기, 사실칸, 지시문, 답고르기, 하루줄들, 디자인판, 본것적기, 기본보관함, 세션메타, 세션거른답들 };
+module.exports = { main, 읽기단계, 재기, 브라우저옵션, 조사관고르기, 인자, 오늘의사이트, 리센트줄, 모으기, 사실칸, 지시문, 답고르기, 하루줄들, 디자인판, 본것적기, 기본보관함, 세션메타, 세션거른답들, 최근기준판날, 주간기준판필요하나, 주간기준판갱신, 주간기준판브랜드, 주간기준판간격일, 주간락잡기 };

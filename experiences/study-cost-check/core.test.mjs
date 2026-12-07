@@ -25,7 +25,7 @@ const ready = (patch = {}) => ({ track: 'undergraduate', topik: 3, fundsManwon: 
 const addDays = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 86400000);
 
 const MN_D2 = 'Монголоос мэдүүлэх бол виз мэдүүлэхээс өмнөх 14 хоногийн дотор авсан банкны дансны хуулга шаардлагатай бөгөөд хуулга авсан өдрийн байдлаар доод дүнг 30 хоног ба түүнээс дээш хадгалж, визийн шалгалт дуустал таталгүй хадгалсан байх ёстой.';
-const MN_D4 = 'Монголоос мэдүүлэх бол виз мэдүүлэхээс өмнөх 14 хоногийн дотор авсан банкны дансны хуулга шаардлагатай бөгөөд хуулга авсан өдрийн байдлаар доод дүнг 30 хоног ба түүнээс дээш хадгалж, визийн шалгалт дуустал таталгүй хадгалсан байх ёстой.';
+const MN_D4 = 'Монголоос мэдүүлэх бол виз мэдүүлэхээс өмнөх 14 хоногийн дотор авсан банкны дансны хуулга (KVAC солонгос жагсаалтад үлдэгдлийн баримт гэж бичсэн бөгөөд сүүлийн 3 сарын гүйлгээний хуулгыг тусад нь шалгах) шаардлагатай бөгөөд хуулга авсан өдрийн байдлаар доод дүнг 30 хоног ба түүнээс дээш хадгалж, визийн шалгалт дуустал таталгүй хадгалсан байх ёстой.';
 const MN_ONLY = ['enQuoteLabel', 'glossary', 'glossJJ', 'glossKIIP', 'glossEquiv'];
 
 test('sync-data.mjs가 만든 비커밋 사본은 PATH 정본과 바이트가 같다', () => {
@@ -559,9 +559,9 @@ test('[3차 P1-1] KVAC 한국어 · 몽골어 안내대로: D-2는 은행 거래
   const d2 = evaluate(ready(), { now: NOW }).proof;
   const d4 = evaluate(ready({ track: 'language' }), { now: NOW }).proof;
   assert.equal(proofText(d2, 'ko'), '몽골 신청 시 비자 신청 전 14일 안에 발급한 은행 거래내역서가 필요하며, 발급일 기준 최소 30일 이상 예치하고 비자 심사가 끝날 때까지 출금하지 않고 유지해야 해요.');
-  assert.equal(proofText(d4, 'ko'), '몽골 신청 시 비자 신청 전 14일 안에 발급한 은행잔고증명서가 필요하며, 발급일 기준 최소 30일 이상 예치하고 비자 심사가 끝날 때까지 출금하지 않고 유지해야 해요.');
+  assert.match(proofText(d4, 'ko'), /^몽골 신청 시 비자 신청 전 14일 안에 발급한 은행잔고증명서\(KVAC 몽골어 안내는 은행 거래내역서로 표기하며 최근 3개월 거래내역이 별도 항목으로 안내됨\)가 필요하며, 발급일 기준 최소 30일 이상 예치하고 비자 심사가 끝날 때까지 출금하지 않고 유지해야 해요\.$/);
   assert.equal(proofText(d2, 'en'), 'Applying from Mongolia requires a bank statement issued within 14 days before applying, showing the minimum balance held for at least 30 days by the issue date and kept without withdrawal until visa review ends.');
-  assert.equal(proofText(d4, 'en'), 'Applying from Mongolia requires a bank balance certificate issued within 14 days before applying, showing the minimum balance held for at least 30 days by the issue date and kept without withdrawal until visa review ends.');
+  assert.match(proofText(d4, 'en'), /^Applying from Mongolia requires a bank balance certificate issued within 14 days before applying \(KVAC’s Mongolian checklist lists a bank account statement and separately lists a 3-month transaction history; check the KVAC guide\), showing the minimum balance held for at least 30 days by the issue date and kept without withdrawal until visa review ends\.$/);
   assert.equal(proofText(d2, 'mn'), MN_D2);
   assert.equal(proofText(d4, 'mn'), MN_D4);
   // [4차 P1-1] KVAC 원문대로 D-2 · D-4 모두 심사가 끝날 때까지 출금하지 않고 유지한다(세 언어 모두).
@@ -805,4 +805,50 @@ test('[4차 B6] 몽골어 2번 질문은 짧은 제목과 시험 이름 부제�
   const app = readText('app.js');
   assert.doesNotMatch(app, /L\('q2'\) \+ ' \(' \+ L\('q2Hint'\) \+ '\)' \}\)/);
   assert.match(app, /L\('q2'\), el\('small', \{ class: 'label-sub', text: L\('q2Hint'\) \}\)/);
+});
+
+test('[마감 P1] 화면과 복사표 자정 갱신·일치, popstate 앞으로 가기 복원, 과정·급수 선택 시 needFirst 해제, 1,000원 기준 환율·생활비·KVAC 요약 안내', () => {
+  const app = readText('app.js');
+  assert.match(app, /if \(lastResult && fresh\.today !== lastResult\.today\) refresh\(\);/);
+  assert.match(app, /const summaryText = buildSummary\(lastResult \|\| fresh, state\.lang\);/);
+  assert.match(app, /ev\.state && ev\.state\.studyCheck === 'result' && state\.track && state\.topik !== null/);
+  assert.match(app, /if \(history\.state\?\.studyCheck !== 'result'\) history\.pushState/);
+  assert.match(app, /if \(next\.track && next\.topik !== null\) needFirst = false;/);
+  assert.match(t('ko', 'fxPlaceholder'), /2720.*1,000원/);
+  assert.match(t('en', 'fxPlaceholder'), /2720.*₩1,000/);
+  assert.match(t('mn', 'fxPlaceholder'), /2720.*₩1,000/);
+  assert.match(t('ko', 'foldProof', { issued: 14, held: 30 }), /발급일 기준.*심사 끝까지/);
+  assert.match(t('mn', 'foldProof', { issued: 14, held: 30 }), /виз мэдүүлэхээс өмнөх.*авсан өдрийн байдлаар.*доод дүнг.*визийн шалгалт дуустал/);
+  assert.match(t('ko', 'livingInput'), /기숙사비·포함 식비 제외/);
+});
+
+test('[ui2 P1] 탭 복귀 자정 갱신, 조건부 장학금·TOPIK 대체 조건·다음 학기 공개 일정 표기, 몽골 D-4·영문 기본 기준·식비 중복 방지 안내', () => {
+  const { hasConditionalScholarship, hasTopikAlternative, hasNextPublishedSchedule } = core;
+  const app = readText('app.js');
+  assert.match(app, /document\.addEventListener\('visibilitychange'/);
+  assert.match(app, /window\.addEventListener\('focus',\s*refreshIfDateChanged\)/);
+  const jbnu = data.PROGRAMS.find((p) => p.id === 'jbnu-ug');
+  const jj = data.PROGRAMS.find((p) => p.id === 'jj-ug');
+  const wkuLang = data.PROGRAMS.find((p) => p.id === 'wku-lang');
+  const wkuUg = data.PROGRAMS.find((p) => p.id === 'wku-ug');
+  assert.equal(hasConditionalScholarship(jbnu), true);
+  assert.equal(hasConditionalScholarship(wkuUg), false);
+  assert.equal(hasTopikAlternative(jj), true);
+  assert.equal(hasNextPublishedSchedule(wkuLang), true);
+  assert.equal(hasNextPublishedSchedule(jbnu), false);
+  for (const p of data.PROGRAMS.filter((x) => !x.example)) {
+    assert.equal(hasNextPublishedSchedule(p), p.id === 'wku-lang', p.id);
+  }
+  const jbnuLangClosed = evaluate({ track: 'language', topik: 0, fundsManwon: 800, region: 'local' }, { now: new Date('2026-12-26T00:00:00Z') }).programs.find((x) => x.id === 'jbnu-lang');
+  assert.match(windowText(jbnuLangClosed, 'ko'), /다음 학기 요강 대기/);
+  const rUg = evaluate({ track: 'undergraduate', topik: 0, fundsManwon: 1600, region: 'local' }, { now: new Date('2026-12-07T00:00:00Z') });
+  const jjItem = rUg.programs.find((x) => x.id === 'jj-ug');
+  assert.match(conditionTexts(jjItem, 'ko')[0].text, /대체 조건/);
+  assert.match(conditionTexts(jjItem, 'en')[0].text, /alternative/i);
+  const rLang = evaluate({ track: 'language', topik: 0, fundsManwon: 800, region: 'local' }, { now: new Date('2026-12-29T00:00:00Z') });
+  const wkuItem = rLang.programs.find((x) => x.id === 'wku-lang');
+  assert.match(windowText(wkuItem, 'ko'), /접수 상세 참고/);
+  assert.doesNotMatch(windowText(wkuItem, 'ko'), /요강 대기/);
+  assert.match(t('en', 'heroEqual'), /base amount/i);
+  assert.match(t('mn', 'proofD4', { issued: 14, held: 30 }), /банкны дансны хуулга[\s\S]*3 сарын гүйлгээний хуулгыг/);
 });

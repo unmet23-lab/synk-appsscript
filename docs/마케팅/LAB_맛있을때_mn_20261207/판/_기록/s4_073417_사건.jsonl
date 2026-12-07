@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24d7e-75b1-7c53-bd95-f7fd0adffa88"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt-diorama panel, keeping the characters faithful to your references and the top clear for captions.\n\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle marvels at the crab, Marin jumps for joy, and Kkamong sneaks rice in a sunny felt restaurant."}}
+{"type":"turn.completed","usage":{"input_tokens":241252,"cached_input_tokens":195328,"cache_write_input_tokens":0,"output_tokens":1680,"reasoning_output_tokens":160}}

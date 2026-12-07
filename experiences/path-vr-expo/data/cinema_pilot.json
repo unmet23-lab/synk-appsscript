@@ -1,0 +1,193 @@
+{
+  "schemaVersion": 2,
+  "id": "hotel-front-cinema-shift",
+  "notice": "체험 시안 | 2027년 2월 정식 출시 예정",
+  "room": { "width": 3.2, "height": 1.8, "depth": 3.2, "center": [0, 1.5, 0] },
+  "posters": {
+    "eunjeong": "assets/cinema/poster_eunjeong.webp",
+    "junho": "assets/cinema/poster_junho.webp",
+    "taejun": "assets/cinema/poster_taejun.webp",
+    "seojin": "assets/cinema/poster_seojin.webp"
+  },
+  "walls": {
+    "front": "assets/cinema/poster_eunjeong.webp",
+    "left": "assets/cinema/wall_left.webp",
+    "right": "assets/cinema/wall_right.webp",
+    "rear": "assets/cinema/wall_rear.webp"
+  },
+  "clips": {
+    "c01_orient": {
+      "src": "assets/cinema/c01_orient.mp4", "poster": "eunjeong", "seconds": 7, "loop": false, "muted": false,
+      "caption": "어서 오세요, 첫 출근이시죠? 주변을 둘러보시고, 먼저 오른쪽 황동 벨을 한 번 눌러 보실까요?"
+    },
+    "c02_handover": {
+      "src": "assets/cinema/c02_handover.mp4", "poster": "eunjeong", "seconds": 6, "loop": false, "muted": false,
+      "caption": "좋아요, 감각이 빠르시네요. 지금 첫 손님이 오시니 여권 확인하고 빈방 배정한 뒤 직접 말씀해 보세요."
+    },
+    "c03_junho_in": {
+      "src": "assets/cinema/c03_junho_in.mp4", "poster": "junho", "seconds": 7, "loop": false, "muted": false,
+      "caption": "안녕하세요, 김준호로 예약했습니다. 15분 뒤에 화상회의가 있어서 조용한 고층 방으로 빨리 될까요?"
+    },
+    "c03b_junho_listen": {
+      "src": "assets/cinema/c03b_junho_listen.mp4", "poster": "junho", "seconds": 4, "loop": true, "muted": true,
+      "caption": ""
+    },
+    "g1_impatient": {
+      "src": "assets/cinema/g1_impatient.mp4", "poster": "junho", "seconds": 5, "loop": false, "muted": false,
+      "caption": "죄송한데, 저 화상회의가 곧 시작해서요. 방 배정 조금만 서둘러 주실 수 있을까요?"
+    },
+    "g1_warn": {
+      "src": "assets/cinema/g1_warn.mp4", "poster": "junho", "seconds": 6, "loop": false, "muted": false,
+      "caption": "잠깐만요, 805호는 엘리베이터 바로 앞 아닌가요? 회의 중에 시끄러울 텐데, 조용한 방으로 바꿔 주실 수 있나요?"
+    },
+    "c04_junho_happy": {
+      "src": "assets/cinema/c04_junho_happy.mp4", "poster": "junho", "seconds": 5, "loop": false, "muted": false,
+      "caption": "와, 정말 빠르네요! 조용한 고층 방 감사합니다. 회의 잘 마치겠습니다."
+    },
+    "g2_in": {
+      "src": "assets/cinema/g2_in.mp4", "poster": "taejun", "seconds": 7, "loop": false, "muted": false,
+      "caption": "저기요, 방금 604호 올라갔는데 청소가 하나도 안 돼 있잖아요! 공항에서 바로 왔는데 지금 장난하세요?"
+    },
+    "g2_listen": {
+      "src": "assets/cinema/g2_listen.mp4", "poster": "taejun", "seconds": 4, "loop": true, "muted": true,
+      "caption": ""
+    },
+    "g2_impatient": {
+      "src": "assets/cinema/g2_impatient.mp4", "poster": "taejun", "seconds": 5, "loop": false, "muted": false,
+      "caption": "저기요, 지금 말씀 듣고 계신 거죠? 책임자라도 불러 주시든가 빨리 해결해 주세요."
+    },
+    "g2_happy": {
+      "src": "assets/cinema/g2_happy.mp4", "poster": "taejun", "seconds": 6, "loop": false, "muted": false,
+      "caption": "하, 바로 이렇게 깔끔하게 처리해 주시니 마음이 풀리네요. 첫 출근이라면서 대처가 정말 침착하십니다. 고맙습니다."
+    },
+    "g2_cold": {
+      "src": "assets/cinema/g2_cold.mp4", "poster": "taejun", "seconds": 5, "loop": false, "muted": false,
+      "caption": "알겠습니다. 다음부터는 입실 전에 꼭 좀 미리 확인해 주세요."
+    },
+    "g3_in": {
+      "src": "assets/cinema/g3_in.mp4", "poster": "seojin", "seconds": 7, "loop": false, "muted": false,
+      "caption": "안녕하세요, 한서진입니다. 지난번 묵었던 남산 뷰 고층 방이랑 조식 쿠폰 부탁드릴게요. 체크아웃은 오후 2시까지 될까요?"
+    },
+    "g3_listen": {
+      "src": "assets/cinema/g3_listen.mp4", "poster": "seojin", "seconds": 4, "loop": true, "muted": true,
+      "caption": ""
+    },
+    "g3_happy": {
+      "src": "assets/cinema/g3_happy.mp4", "poster": "seojin", "seconds": 6, "loop": false, "muted": false,
+      "caption": "역시 여기 서비스는 늘 세심하네요. 오후 2시 체크아웃까지 챙겨 주셔서 감사합니다. 편히 쉬다 갈게요!"
+    },
+    "c05_debrief": {
+      "src": "assets/cinema/c05_debrief.mp4", "poster": "eunjeong", "seconds": 6, "loop": false, "muted": false,
+      "caption": "첫 실전 근무 정말 수고 많으셨어요! 방금처럼 긴장되는 순간에도 침착하게 응대하는 감각이 진짜 호텔리어의 시작입니다."
+    }
+  },
+  "props": {
+    "pms": { "u": 0.088, "v": 0.585, "w": 0.18, "h": 0.42, "label": "객실 모니터" },
+    "passport": { "u": 0.285, "v": 0.815, "w": 0.19, "h": 0.15, "label": "여권" },
+    "encoder": { "u": 0.745, "v": 0.81, "w": 0.12, "h": 0.13, "label": "키카드 발급기" },
+    "bell": { "u": 0.878, "v": 0.775, "w": 0.13, "h": 0.17, "label": "프런트 벨" }
+  },
+  "modes": {
+    "standard": { "label": "기본 근무", "patienceSec": 22, "phone": false },
+    "rush": { "label": "러시아워", "patienceSec": 13, "phone": true, "phoneGuests": ["g2", "g3"] }
+  },
+  "voice": {
+    "minHangul": 4,
+    "keywords": [
+      "키", "카드", "체크인", "객실", "방", "안내", "준비", "손님", "고객님", "안녕하세요", "편안", "감사",
+      "여기", "드릴게요", "올라가", "모시", "쉬", "확인"
+    ]
+  },
+  "apology": {
+    "keywords": ["죄송", "사과", "불편", "미안", "놀라", "유감", "양해", "실망", "죄송합니다", "죄송해요"]
+  },
+  "guests": [
+    {
+      "id": "g1",
+      "name": "김준호",
+      "nameLatin": "KIM JUNHO",
+      "poster": "junho",
+      "situation": "15분 뒤 화상회의가 있는 급한 출장객",
+      "idCard": {
+        "kind": "passport",
+        "tag": "PASSPORT",
+        "title": "여권",
+        "rows": [["성명", "김준호  KIM JUNHO"], ["국적", "대한민국"], ["여권 번호", "M1234****"], ["요청", "조용한 고층 방, 15분 뒤 화상회의"]]
+      },
+      "clips": { "speak": "c03_junho_in", "listen": "c03b_junho_listen", "impatient": "g1_impatient", "warn": "g1_warn", "happy": "c04_junho_happy" },
+      "rooms": [
+        { "no": "604", "status": "정비 중", "note": "", "selectable": false, "reason": "정비 중이라 지금은 배정할 수 없어요" },
+        { "no": "701", "status": "투숙 중", "note": "", "selectable": false, "reason": "다른 손님이 머물고 계신 방이에요" },
+        { "no": "802", "status": "빈방", "note": "고층 안쪽", "selectable": true, "correct": true, "reason": "" },
+        { "no": "805", "status": "빈방", "note": "승강기 앞", "selectable": true, "warn": true, "reason": "승강기 앞이라 회의 중 소음이 들릴 수 있어요" }
+      ],
+      "voicePrompt": "802호 안내를 직접 말씀해 주세요",
+      "voiceSkip": "마이크 없이 키 전달하기",
+      "keywords": ["조용", "고층", "안쪽", "김준호", "회의"],
+      "tip": "회의에 방해되지 않도록 승강기에서 떨어진 고층 안쪽 802호로 준비해 드렸습니다. 회의 잘 마치시길 바랍니다.",
+      "reactionLabels": { "happy": "다급함에서 안도로" }
+    },
+    {
+      "id": "g2",
+      "name": "박태준",
+      "nameLatin": "PARK TAEJUN",
+      "poster": "taejun",
+      "situation": "청소가 안 된 604호를 받은 투숙객의 항의",
+      "clips": { "speak": "g2_in", "listen": "g2_listen", "impatient": "g2_impatient", "happy": "g2_happy", "cold": "g2_cold" },
+      "apologyPrompt": "먼저 진심을 담아 사과하고 바로 확인하겠다고 말씀해 주세요",
+      "apologySkip": "마이크 없이 사과 전하기",
+      "rooms": [
+        { "no": "604", "status": "청소 안 됨", "note": "", "selectable": false, "reason": "손님이 방금 항의하신 그 방이에요" },
+        { "no": "704", "status": "빈방", "note": "일반 디럭스", "selectable": true, "correct": true, "reason": "" },
+        { "no": "901", "status": "빈방", "note": "코너 스위트", "selectable": true, "correct": true, "upgrade": true, "reason": "" }
+      ],
+      "voicePrompt": "새 객실 안내를 직접 말씀해 주세요",
+      "voiceSkip": "마이크 없이 키 전달하기",
+      "keywords": ["박태준", "스위트", "업그레이드", "죄송", "청소", "디럭스"],
+      "tip": "먼저 불편을 드려 정말 죄송합니다. 바로 확인해서 지금 편히 쉬실 수 있는 객실로 옮겨 드리겠습니다.",
+      "reactionLabels": { "happy": "강한 항의에서 신뢰로", "cold": "강한 항의에서 아쉬운 수긍으로" }
+    },
+    {
+      "id": "g3",
+      "name": "한서진",
+      "nameLatin": "HAN SEOJIN",
+      "poster": "seojin",
+      "situation": "남산 뷰와 조식, 늦은 체크아웃을 부탁한 단골 손님",
+      "idCard": {
+        "kind": "vip",
+        "tag": "단골",
+        "title": "단골 카드",
+        "rows": [["성명", "한서진  HAN SEOJIN"], ["지난 방문", "남산 뷰 고층 객실"], ["요청", "남산 뷰 고층, 조식 쿠폰, 오후 2시 체크아웃"]]
+      },
+      "clips": { "speak": "g3_in", "listen": "g3_listen", "happy": "g3_happy" },
+      "rooms": [
+        { "no": "1102", "status": "빈방", "note": "남산 뷰 고층", "selectable": true, "correct": true, "reason": "" },
+        { "no": "1105", "status": "빈방", "note": "도심 뷰", "selectable": true, "reason": "지난번 묵으신 남산 뷰가 아니에요" },
+        { "no": "904", "status": "투숙 중", "note": "", "selectable": false, "reason": "다른 손님이 머물고 계신 방이에요" }
+      ],
+      "perks": [
+        { "id": "breakfast", "label": "조식 쿠폰 포함" },
+        { "id": "lateCheckout", "label": "오후 2시 체크아웃" }
+      ],
+      "perkHint": "조식 쿠폰과 오후 2시 체크아웃도 부탁하셨어요",
+      "voicePrompt": "1102호 안내를 직접 말씀해 주세요",
+      "voiceSkip": "마이크 없이 키 전달하기",
+      "keywords": ["한서진", "남산", "조식", "2시", "두시", "체크아웃", "다시"],
+      "tip": "다시 찾아 주셔서 감사합니다. 지난번처럼 남산 뷰 1102호에 조식 쿠폰과 오후 2시 체크아웃까지 준비해 두었습니다.",
+      "reactionLabels": { "happy": "세심한 요청에서 만족으로" }
+    }
+  ],
+  "badges": {
+    "fastFirst": "신속한 첫 응대",
+    "calmFix": "오배정 침착 수습",
+    "claimCalm": "클레임 진정 성공",
+    "vipDetail": "단골 세부 요청 반영",
+    "ownVoice": "직접 음성 응대",
+    "rushDone": "러시아워 완주"
+  },
+  "complete": {
+    "title": "첫 출근 실전 근무를 마쳤습니다",
+    "methodVoice": "직접 음성 안내",
+    "methodKey": "현장 키카드 전달"
+  }
+}

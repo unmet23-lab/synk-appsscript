@@ -3343,6 +3343,7 @@ test('ST4: 패키지는 introOffsetSec 6.75를 읽어 발행 묶음의 한 · �
   const p = packageEp('package-intro'), metaName = 'render/episode_16x9.meta.json';
   const srt = '1\n00:00:00,000 --> 00:00:01,000\na\n';
   p.put(metaName, { ...p.files[metaName], introOffsetSec: 6.75, studioTheme: 'studio3d', hearthMixed: true });
+  assert.equal(await cli(['패키지', p.d, '--영상', path.join(p.d, 'render', 'episode_16x9.mp4')], { probeDuration: () => 2406.75 }), 0);
   const logs = [];
   assert.equal(await cli(['패키지', p.d], { log: (x) => logs.push(x) }), 0);
   const out = path.join(p.d, '발행', '01-synkbrief-youtube');
@@ -4969,4 +4970,187 @@ test('XR8: 16:9 OLED mainOledMeta는 쉬운 제목 · 요약을 올리고 요점
   assert.ok(!shortFb.title.startsWith('오, 웰빙 연구요?'), `짧은 추임새 금지: ${shortFb.title}`);
   assert.match(shortFb.title, /AI를 쓰면 진짜 우리 능력이 떨어질까요\? #Shorts/);
   assert.ok(T.SHORT_SUMMARY_EN_MAX >= 220);
+});
+
+test('긴 영상 줄바꿈은 폭 안에서 외톨이 낱말을 옮기고, 피할 수 없으면 경고할 수 있다', () => {
+  assert.deepEqual(S.wrapLines('가 나 다라마바', 6), ['가', '나 다라마바']);
+  assert.deepEqual(S.wrapLines('단독 낱말', 8), ['단독 낱말']);
+  assert.equal(S.isOrphanLine(['한 줄']), false);
+  assert.equal(S.isOrphanLine(['첫 줄', '둘째 줄']), false);
+  const lines = S.wrapLines('긴첫낱말 긴끝낱말', 5);
+  assert.equal(S.isOrphanLine(lines), true);
+  assert.equal(lines.join(' '), '긴첫낱말 긴끝낱말');
+});
+
+test('긴 영상 도입부는 목소리와 전환이 같은 밀리초면 통과하고 1ms라도 겹치거나 시각이 없으면 막는다', async () => {
+  const { checkIntroTiming } = await loadNarration();
+  const voice = { enabled: true, startSec: 0.72, durationSec: 6 };
+  checkIntroTiming(voice, 6.72);
+  checkIntroTiming({ enabled: false }, 0);
+  assert.throws(() => checkIntroTiming(voice, 6.719), /목소리 종료.*전환/);
+  assert.throws(() => checkIntroTiming({ enabled: true, startSec: 0 }, 6.72), /시각이 없어/);
+  assert.throws(() => checkIntroTiming(voice, NaN), /시각이 없어/);
+});
+
+test('긴 영상 도구 판은 실제 git의 같은 판, 앞선 판, 갈라진 판과 오프라인 기록을 구분한다', async () => {
+  const { checkToolVersion } = await import('../tools/라디오제작/lib/도구판.mjs');
+  const upstream = dir('version-upstream'), local = dir('version-local'), logs = [];
+  const git = (cwd, args) => childProcess.execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+    '-c', 'commit.gpgSign=false', '-c', 'core.hooksPath=NUL', ...args], { cwd, stdio: 'pipe', windowsHide: true });
+  git(upstream, ['init', '-b', 'master']);
+  git(upstream, ['commit', '--allow-empty', '-m', 'base']);
+  git(local, ['clone', upstream, '.']);
+  const check = () => checkToolVersion({ cwd: local, log: m => logs.push(m) });
+  assert.deepEqual(check(), { fresh: true, behind: 0 });
+  assert.deepEqual(logs, []);
+  git(upstream, ['commit', '--allow-empty', '-m', 'remote']);
+  assert.deepEqual(check(), { fresh: true, behind: 1 });
+  git(local, ['merge', '--ff-only', 'origin/master']);
+  git(local, ['commit', '--allow-empty', '-m', 'local']);
+  assert.deepEqual(check(), { fresh: true, behind: 0 });
+  git(upstream, ['commit', '--allow-empty', '-m', 'next']);
+  assert.deepEqual(check(), { fresh: true, behind: 1 });
+  assert.match(logs.at(-1), /커밋 1개/);
+  git(local, ['remote', 'set-url', 'origin', path.join(upstream, 'absent')]);
+  assert.deepEqual(check(), { fresh: false, behind: 1 });
+  assert.ok(logs.some(m => m.includes('저장된 origin/master')));
+  git(local, ['update-ref', '-d', 'refs/remotes/origin/master']);
+  assert.deepEqual(check(), { fresh: false, behind: null });
+  assert.match(logs.at(-1), /계속/);
+});
+
+test('긴 영상 계정 확인은 늦게 뜨는 계정도 기다리고 주입한 제한에서 끝난다', async () => {
+  const AsyncFunction = (async () => {}).constructor;
+  const run = async (limit, labels) => {
+    let now = 0, reads = 0;
+    const messages = [];
+    const page = { goto() {}, close() {}, evaluate(fn) {
+      if (fn.toString().includes('aria-label*="@')) return labels[reads++] || '';
+      return { ready: true };
+    } };
+    const script = N.buildEgoScript('check', { space: 's', notebookUrl: 'u', accountWaitMs: limit,
+      expectedEmail: 'radio@example.com', timeoutMs: 100 });
+    await new AsyncFunction('taskSpace', 'console', 'Date', 'setTimeout', script)(
+      async () => ({ newPage: async () => page }), { log: line => messages.push(JSON.parse(line)) },
+      { now: () => now }, (fn, ms) => { now += ms; fn(); });
+    return { result: messages.at(-1).result, now };
+  };
+  assert.equal(N.accountWaitMs('bad'), 120000);
+  assert.equal(N.accountWaitMs('25'), 25);
+  const delayed = await run(120000, [...Array(22).fill(''), 'radio@example.com']);
+  assert.ok(delayed.result.ready && delayed.now > 10000);
+  const expired = await run(20, []);
+  assert.equal(expired.now, 20);
+  assert.match(expired.result.error, /제한 시간/);
+  assert.equal((await run(120000, ['other@example.com'])).now, 0);
+});
+
+// 같은 글꼴 모양의 획을 가진 5초짜리 표본. 자막 카드 안쪽과 OLED 바깥에도 밝은 장식을 놓는다.
+function writeLongformSample(file, { jump = false, omitCaptionsAfter = Infinity } = {}) {
+  const width = 480, height = 270, frames = 150;
+  const pixels = Buffer.alloc(width * height * frames, 16);
+  for (let f = 0; f < frames; f++) {
+    const fill = (x, y, w, h) => {
+      for (let row = y; row < y + h; row++) {
+        const i = (f * height + row) * width + x;
+        pixels.fill(235, i, i + w);
+      }
+    };
+    const block = (cx, y, scale) => {
+      for (let k = -3; k <= 3; k++) {
+        const x = Math.round(cx + k * 8 * scale);
+        fill(x, y, 2, Math.round(9 * scale));
+        fill(x, y, Math.round(5 * scale), 2);
+      }
+    };
+    fill(65, 55, 30, 4);
+    fill(225, 241, 30, 1);
+    const scale = 1 + f / 500 + (jump && f === 74 ? 0.45 : 0);
+    block(230, 120, scale);
+    if (f / 30 < omitCaptionsAfter) block(240, 245, 1);
+  }
+  const r = childProcess.spawnSync(C.ffmpegBin(), ['-nostdin', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray',
+    '-s', '480x270', '-r', '30', '-i', 'pipe:0', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', file],
+  { input: pixels, windowsHide: true });
+  assert.equal(r.status, 0, String(r.stderr));
+}
+
+test('긴 영상의 실제 MP4 검수와 패키지에서 자막 누락과 한 프레임의 돌리 계단을 차단한다', { skip: !hasFfmpeg && 'ffmpeg 없음' }, async () => {
+  const { inspectLongform } = await import('../tools/라디오제작/lib/영상검수.mjs');
+  const p = packageEp('longform-qa');
+  const videoPath = path.join(p.d, 'render', 'episode_16x9.mp4');
+  const rects = Array.from({ length: 150 }, () => [600, 240, 680, 360]);
+  p.put('dolly.json', { rects });
+  const koText = '1\n00:00:00,000 --> 00:00:02,000\n함께 보는\n오늘\n\n2\n00:00:03,000 --> 00:00:05,000\n다음 소식\n';
+  const manifest = { mode: '16x9', studio: { theme: 'studio3d', dollyVideo: 'dolly.mp4', dollyRects: 'dolly.json', hardsubs16x9: true },
+    hardsubs: [...K.srtCues(koText)].map(c => ({ startSec: c.startMs / 1000, endSec: c.endMs / 1000, text: c.text })) };
+  p.put('render_manifest.json', manifest);
+  p.put('subtitles-ko.srt', koText);
+  p.put('subtitles-ko.meta.json', { ...p.files['subtitles-ko.meta.json'], koSrtSha256: C.sha256(koText) });
+  const inspect = () => inspectLongform({ episodeDir: p.d, videoPath, manifest, koText, enText: p.files['subtitles-en.srt'], log() {} });
+  const setMeta = (more = {}) => p.put('render/episode_16x9.meta.json', { ...p.files['render/episode_16x9.meta.json'],
+    manifestSha256: C.sha256File(path.join(p.d, 'render_manifest.json')), mp4Sha256: C.sha256File(videoPath), ...more });
+  writeLongformSample(videoPath);
+  setMeta();
+  const ok = inspect();
+  assert.equal(ok.captions, 2);
+  assert.equal(ok.pairs, 149);
+  assert.deepEqual(ok.orphanCues, [], 'SRT의 둘째 줄이 한 낱말이어도 영상에 한 줄만 보이면 통과한다');
+  assert.equal(await cli(['영상검수', p.d]), 0);
+  assert.equal(await cli(['패키지', p.d]), 0);
+  const published = path.join(p.d, '발행', '01-synkbrief-youtube', 'video.mp4');
+  const oldSha = C.sha256File(published);
+
+  writeLongformSample(videoPath, { omitCaptionsAfter: 2 });
+  setMeta();
+  await assert.rejects(cli(['패키지', p.d, '--초안']), /4.000초 영상에서 한국어 자막/);
+  writeLongformSample(videoPath, { jump: true });
+  setMeta();
+  await assert.rejects(cli(['패키지', p.d]), /돌리에서 이웃 프레임/);
+  assert.equal(C.sha256File(published), oldSha);
+  manifest.studio.hardsubs16x9 = false;
+  assert.throws(inspect, /그릴 한국어 자막이 없습니다/);
+  manifest.studio.hardsubs16x9 = true;
+  manifest.hardsubs = [];
+  assert.throws(inspect, /그릴 한국어 자막이 없습니다/);
+  setMeta({ introOffsetSec: 6.75, introNarration: { enabled: true, startSec: 1, durationSec: 5.73 } });
+  await assert.rejects(cli(['패키지', p.d]), /종료 6.73초보다 장면 전환 6.72초/);
+});
+
+test('긴 영상의 308번 한 줄과 두 줄 교정본은 통과하고, 실제 둘째 줄이 한 낱말이면 SRT에 줄바꿈이 없어도 경고한다', { skip: !hasFfmpeg && 'ffmpeg 없음' }, async () => {
+  const { inspectLongform } = await import('../tools/라디오제작/lib/영상검수.mjs');
+  const episodeDir = dir('screen-orphan'), videoPath = path.join(episodeDir, 'captions.mp4');
+  const first = '계속해서 혁신이 위축된다고', last = '걱정하시지만요';
+  const flat = first + ' ' + last;
+  fs.copyFileSync(path.join(REPO, 'docs/브랜드_폰트/SUIT/SUIT-SemiBold.otf'), path.join(episodeDir, 'semi.otf'));
+  const draw = (text, y, range) => "drawtext=fontfile=semi.otf:fontsize=42:fontcolor=white:" +
+    "text='" + text + "':x=(w-tw)/2:y=" + y + ":enable='between(n," + range + ")'";
+  const filters = [
+    "drawbox=x=938:y=951:w=44:h=3:c=white:t=fill:enable='lte(n,2)'",
+    draw(flat, 976, '0,2'),
+    draw('계속해서 혁신이', 920, '3,5'), draw('위축된다고 ' + last, 976, '3,5'),
+    draw(first, 920, '6,8'), draw(last, 976, '6,8'),
+    draw('다음 소식', 976, '9,26'), draw('오늘 마실', 920, '27,29'), draw('물', 976, '27,29'),
+    draw('다음 소식', 976, '30,35'),
+  ];
+  const result = childProcess.spawnSync(C.ffmpegBin(), ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
+    'color=c=0x181818:s=1920x1080:r=30:d=1.2', '-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'ultrafast', '-y', videoPath],
+  { cwd: episodeDir, windowsHide: true });
+  assert.equal(result.status, 0, String(result.stderr));
+
+  const texts = [first + '\n' + last + '.', first + '\n' + last + '.', flat, ...Array(6).fill('다음 소식'), '오늘 마실 물', '다음 소식', '다음 소식'];
+  const koText = texts.map((s, i) => `${i + 1}\n${C.srtTime(i * 100)} --> ${C.srtTime((i + 1) * 100)}\n${s}\n`).join('\n');
+  const enText = '1\n00:00:00,000 --> 00:00:01,200\nRadio briefing\n';
+  const manifest = { studio: { hardsubs16x9: true },
+    hardsubs: texts.map((text, i) => ({ startSec: i / 10, endSec: (i + 1) / 10, text })) };
+  const logs = [];
+  const args = { episodeDir, videoPath, manifest, koText, enText, log: m => logs.push(m) };
+  const report = inspectLongform(args);
+  assert.deepEqual(report.orphanCues, ['화면 3번 (0.233초)', '화면 10번 (0.933초)']);
+  assert.equal(report.captions, 12);
+  assert.equal(report.twoLineCaptions, 3);
+  assert.equal(logs.filter(m => m.includes('둘째 줄')).length, 1);
+
+  // 별도 SRT만 제공하는 클래식 본편은 파일에 적힌 줄바꿈을 계속 점검한다.
+  assert.deepEqual(inspectLongform({ ...args, manifest: {} }).orphanCues, ['ko 0초', 'ko 0.1초']);
 });

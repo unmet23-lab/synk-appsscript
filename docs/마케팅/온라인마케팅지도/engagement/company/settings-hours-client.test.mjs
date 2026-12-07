@@ -53,5 +53,7 @@ test('설정 화면은 두 칸과 켜짐을 그리고, 저장 분기는 hoursKst
   assert.match(app, /자동 수집 \(정한 시각마다 전체 \+ 30분마다 최근 게시물\)<\/span><\/label>\$\{settingsHoursFields\(schedule\)\}/);
   assert.doesNotMatch(app, /하루 한 번 전체 수집할 시각/);
   const save = line("      case 'settings':");
-  assert.match(save, /const hoursKst = settingsHoursPayload\(values\); await api\('\/api\/settings', \{ companyName: values\.companyName, hourKst: hoursKst\[0\], hoursKst, enabled: values\.enabled === 'on' \}\)/);
+  assert.match(save, /const hoursKst = settingsHoursPayload\(values\);/);
+  assert.match(save, /payload\.hourKst = hoursKst\[0\]; payload\.hoursKst = hoursKst;/);
+  assert.match(save, /await api\('\/api\/settings', payload\)/);
 });

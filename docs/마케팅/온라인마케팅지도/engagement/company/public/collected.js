@@ -5,7 +5,7 @@
 // 칸 머리의 「수집 상태」 한 줄은 요약에 실린 수집 서버 소식 문서(summary.status)에서 그 칸 일들의 오늘 회차를 읽는다.
 // 카드의 칸을 다른 이름으로 나눠 보인다: 「가져올 것」(take, 조사관 의견) · 「직접 읽은 값」 또는 「사실과 근거」(facts) · 「README에 적힌 것」(readme).
 // skipping: 「안 씀」을 눌러 까닭을 고르는 중인 카드(까닭을 고르면 판단과 메모를 한 번에 보낸다)
-const collected={userId:null,summary:null,views:{},section:'contest',view:'new',loading:false,queued:false,error:'',busy:new Set(),request:0,loadedAt:0,triedAt:0,readFailed:false,focus:'',painted:'',notes:new Set(),drafts:new Map(),skipping:new Set(),stash:new Map()};
+const collected={userId:null,summary:null,views:{},section:'contest',view:'new',loading:false,queued:false,error:'',busy:new Set(),request:0,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:'',notes:new Set(),drafts:new Map(),skipping:new Set(),stash:new Map()};
 const COLLECTED_SECTIONS=[['contest','공모전과 지원사업'],['content','콘텐츠 소재'],['info','정보'],['benchmark','벤치마킹'],['design','디자인 참고'],['opensource','오픈소스와 도구']];
 // PC가 사흘마다 올리는 칸(설계 6-8 「한 칸은 한 곳만 올린다」). 나머지 넷은 수집 서버가 올린다.
 const COLLECTED_PC_SECTIONS=['design','opensource'];
@@ -36,7 +36,7 @@ const COLLECTED_KST_MS=9*3600000;
 function collectedIdentity(){
   const id=state.user?.id||null;
   if(collected.userId===id)return;
-  Object.assign(collected,{userId:id,summary:null,views:{},view:'new',loading:false,queued:false,error:'',request:collected.request+1,loadedAt:0,triedAt:0,readFailed:false,focus:'',painted:''});
+  Object.assign(collected,{userId:id,summary:null,views:{},view:'new',loading:false,queued:false,error:'',request:collected.request+1,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:''});
   collected.busy=new Set();collected.notes=new Set();collected.drafts=new Map();collected.skipping=new Set();collected.stash=new Map();
 }
 function collectedAllowed(){return Boolean(state.user)&&isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode());}
@@ -73,24 +73,24 @@ async function collectedLoad({quiet=false}={}){
   collectedIdentity();
   if(!collectedAllowed())return;
   if(quiet&&typeof synkCompanyReadsWaitForFocus==='function'&&synkCompanyReadsWaitForFocus())return;
-  const request=++collected.request,user=collected.userId,section=collected.section,wantView=state.tab==='collected';
+  const request=++collected.request,user=collected.userId,section=collected.section,wantView=collectedViewActive(),order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
   collected.loading=true;collected.triedAt=Date.now();if(!quiet)collected.error='';
   collectedPaint();
   try{
     const [summary,view]=await Promise.all([api('/api/collected'),wantView?api('/api/collected/'+encodeURIComponent(section)):Promise.resolve(null)]);
     if(request!==collected.request||user!==collected.userId)return;
     collected.summary=summary;if(view){collected.views[section]=view;collectedPruneNotes(section,view);}
-    collected.error='';collected.loadedAt=Date.now();collected.readFailed=false;
+    collected.error='';collected.loadedAt=Date.now();collected.badgeOrder=order;collected.readFailed=false;
   }catch(error){
     if(request!==collected.request||user!==collected.userId)return;
     // 조용한 읽기의 실패는 오류로 굳히지 않는다. 받은 것이 없는 채로 이 화면을 보고 있을 때만 오류를 보인다.
-    if(!quiet||!collected.views[section]&&state.tab==='collected')collected.error=error.message||'수집 자료를 불러오지 못했어요.';
+    if(!quiet||!collected.views[section]&&collectedViewActive())collected.error=error.message||'수집 자료를 불러오지 못했어요.';
     else collected.readFailed=true;
   }finally{
     if(request===collected.request){
       collected.loading=false;collectedPaint();
       // 메뉴 수가 요약만 읽는 사이에 이 화면을 열었으면 칸 자료가 아직 없다 — 기다리지 않고 한 번 더 읽는다(Fable collected-screen F1)
-      if(!wantView&&state.tab==='collected'&&!collected.views[collected.section]&&!collected.error&&!collected.queued&&user===collected.userId){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad();});}
+      if(!wantView&&collectedViewActive()&&!collected.views[collected.section]&&!collected.error&&!collected.queued&&user===collected.userId){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad();});}
     }
   }
 }
@@ -158,15 +158,35 @@ async function collectedDecide(row,status,note,focus){
 }
 
 // 서랍의 수: 여섯 칸의 판단 전 줄 수(서버가 걸러짐 · 지남을 빼고 센다).
+function collectedBadgeEnsure(){
+  collectedIdentity();
+  if(!collectedAllowed())return;
+  if(state.tab!=='collected'&&typeof workspaceAdminSummaryActive==='function'&&workspaceAdminSummaryActive('collected'))return;
+  const old=Date.now()-Math.max(collected.loadedAt,collected.triedAt)>2*COLLECTED_REFRESH_MS;
+  if(old&&!collected.loading&&!collected.queued){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad({quiet:true});});}
+}
 function collectedBadge(){
   collectedIdentity();
   if(!collectedAllowed())return '';
-  const old=Date.now()-Math.max(collected.loadedAt,collected.triedAt)>2*COLLECTED_REFRESH_MS;
-  if(old&&!collected.loading&&!collected.queued){collected.queued=true;queueMicrotask(()=>{collected.queued=false;void collectedLoad({quiet:true});});}
+  collectedBadgeEnsure();
   return `<span class="cl-drawer-badge" data-collected-badge>${collectedBadgeInner()}</span>`;
 }
-function collectedUndecided(){return (collected.summary?.sections||[]).reduce((sum,row)=>sum+(Number(row.undecided)||0),0);}
+function collectedUndecided(){
+  collectedIdentity();
+  if(!collectedAllowed())return 0;
+  const summary=typeof workspaceAdminBadge==='function'?workspaceAdminBadge('collected'):null;
+  const preferDetail=typeof workspaceDetailNewerThanSummary==='function'
+    ?workspaceDetailNewerThanSummary(collected.summary,collected.badgeOrder,collected.loadedAt)
+    :collected.loadedAt>=(typeof workspaceAdminSummaryAt==='function'?workspaceAdminSummaryAt():0);
+  if(collected.summary&&preferDetail)return (collected.summary.sections||[]).reduce((sum,row)=>sum+(Number(row.undecided)||0),0);
+  if(summary&&Number.isFinite(Number(summary.undecided)))return Math.max(0,Number(summary.undecided));
+  return (collected.summary?.sections||[]).reduce((sum,row)=>sum+(Number(row.undecided)||0),0);
+}
 function collectedBadgeInner(){const count=collectedUndecided();return count?`<b class="nav-badge">${collectedCountMark(count,'판단 전')}</b>`:icon('right');}
+function collectedPaintBadges({fromSummary=false}={}){
+  for(const badge of document.querySelectorAll?.('[data-collected-badge]')||[])badge.innerHTML=collectedBadgeInner();
+  if(!fromSummary&&typeof renderWorkspaceAdminBadges==='function')renderWorkspaceAdminBadges({summaryOnly:true});
+}
 
 // 카드가 놓이는 보기: 판단한 카드는 판단함, 그 밖에는 선별 상태를 따른다(선별 상태가 없는 줄은 새로 들어옴).
 function collectedViewOf(row){
@@ -398,10 +418,11 @@ function collectedPage(){
   </section>`;
 }
 
+function collectedViewActive(){return typeof state!=='undefined'&&(state.tab==='collected'||(state.tab==='research'&&typeof opsResearchState!=='undefined'&&opsResearchState.researchSection==='collected'));}
 function collectedPaint(){
-  for(const badge of document.querySelectorAll?.('[data-collected-badge]')||[])badge.innerHTML=collectedBadgeInner();
+  collectedPaintBadges();
   const root=document.querySelector('[data-cl-root]');
-  if(!root||state.tab!=='collected'){collected.painted='';return;}
+  if(!root||!collectedViewActive()){collected.painted='';return;}
   const active=document.activeElement,activeKey=root.contains(active)?active?.dataset?.clKey:'';
   const body=root.querySelector('[data-cl-body]'),tabs=root.querySelector('[data-cl-tabs]'),fresh=root.querySelector('[data-cl-fresh]'),refresh=root.querySelector('.cl-head-actions [data-cl-action="refresh"]');
   const html=collectedBody();

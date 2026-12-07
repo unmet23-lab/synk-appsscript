@@ -511,3 +511,193 @@ test('r3 GPT P1 #3: LAB — 판본(vn)만 예약됨이고 원본은 중지 표�
   fs.writeFileSync(path.join(lab, '게시', '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'lab-vn-youtube', 상태: '예약됨' }, { 계정: 'lab-instagram', 상태: '승인 대기' }] }));
   assert.equal(확인.stage(묶음.load(lab)).차례, '열림');
 });
+
+// ── 보조 자산 봉인(12-07 Track D · 아스트라 P1) ──
+test('보조 자산: 표지 · 자료 · 게시글이 없어도 빈 배열로 봉인한다', (t) => {
+  const root = repo(t);
+  const dir = piece(root, 'synkbrief_자산없음_20261120');
+  const r = 확인.write(묶음.load(dir), '통과', '컷 전수', { 독립검수: '시험 — 그대로' });
+  assert.deepEqual(r.보조자산, []);
+  assert.deepEqual(확인.read(묶음.load(dir)).보조자산, []);
+  assert.deepEqual(확인.자산상태(묶음.load(dir), r), { 일치: true, 바뀐자산: [] });
+  assert.equal(확인.problem(묶음.load(dir)), null);
+});
+
+test('보조 자산 회귀(12-07 교차 검수 P1): 0개로 봉인한 뒤 게시글.md가 생기면 changed()가 막는다', (t) => {
+  const root = repo(t);
+  const dir = piece(root, 'synkbrief_자산0개뒤추가_20261120');
+  const r = 확인.write(묶음.load(dir), '통과', '컷 전수', { 독립검수: '시험 — 그대로' });
+  assert.equal(확인.changed(묶음.load(dir), r), null);
+  fs.writeFileSync(path.join(dir, '게시글.md'), '최종 확인 뒤에 쓴 글');
+  assert.match(확인.changed(묶음.load(dir), r), /게시글\(게시글\.md\) 새로 들어왔다/);
+  assert.match(확인.problem(묶음.load(dir)), /새로 들어왔다 — 다시 컷 전수/);
+  fs.rmSync(path.join(dir, '게시글.md'));
+  fs.writeFileSync(path.join(dir, '게시', '자료.json'), '{}');
+  assert.match(확인.changed(묶음.load(dir), r), /자료\(자료\.json\) 새로 들어왔다/);
+});
+
+test('보조 자산: 「보조자산」 칸이 없는 옛 기록(12-07 이전)은 영상만 본다', (t) => {
+  const root = repo(t);
+  const dir = piece(root, 'synkbrief_옛기록_20261120');
+  const r = 확인.write(묶음.load(dir), '통과', '컷 전수', { 독립검수: '시험 — 그대로' });
+  const 옛 = { ...r };
+  delete 옛.보조자산;
+  fs.writeFileSync(path.join(dir, '게시글.md'), '옛 기록 뒤의 글');
+  assert.deepEqual(확인.자산상태(묶음.load(dir), 옛), { 일치: true, 바뀐자산: [], 봉인없음: true });
+  assert.equal(확인.changed(묶음.load(dir), 옛), null);
+});
+
+test('보조 자산: 해시 중 읽기 오류는 삼키지 않고 write가 실패한다', (t) => {
+  const root = repo(t);
+  const dir = piece(root, 'synkbrief_자산오류_20261120');
+  const 글 = path.join(dir, '게시글.md');
+  fs.writeFileSync(글, '읽기 실패할 글');
+  const 원래 = fs.readFileSync;
+  t.after(() => { fs.readFileSync = 원래; });
+  fs.readFileSync = function (file, ...rest) {
+    if (typeof file === 'string' && path.resolve(file) === path.resolve(글)) throw Object.assign(new Error('EACCES 시험'), { code: 'EACCES' });
+    return 원래.call(this, file, ...rest);
+  };
+  assert.throws(() => 확인.write(묶음.load(dir), '통과', '컷 전수', { 독립검수: '시험 — 그대로' }), /EACCES 시험/);
+  fs.readFileSync = 원래;
+  assert.equal(확인.read(묶음.load(dir)), null);
+});
+
+test('보조 자산: 표지 · 자료 · 게시글을 봉인하고, 통과 뒤 바뀌면 problem · stage가 다시 보게 한다', (t) => {
+  const root = repo(t);
+  const dir = piece(root, 'synkbrief_자산봉인_20261120');
+  fs.writeFileSync(path.join(dir, '게시', 'cover.jpg'), '표지 그림');
+  fs.writeFileSync(path.join(dir, '게시', '자료.json'), '{"링크":"https://synk.im/a"}');
+  fs.writeFileSync(path.join(dir, '게시글.md'), '게시글 첫 판');
+  const prep = JSON.parse(fs.readFileSync(path.join(dir, '게시', '준비.json'), 'utf8'));
+  prep.표지 = '게시/cover.jpg';
+  fs.writeFileSync(path.join(dir, '게시', '준비.json'), JSON.stringify(prep));
+  const r = 확인.write(묶음.load(dir), '통과', '컷 전수', { 독립검수: '시험 — 그대로' });
+  assert.deepEqual([...new Set(r.보조자산.map((x) => x.종류))].sort(), ['게시글', '자료', '표지']);
+  for (const x of r.보조자산) assert.match(x.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(확인.problem(묶음.load(dir)), null);
+  assert.equal(확인.stage(묶음.load(dir)).차례, '열림');
+
+  fs.writeFileSync(path.join(dir, '게시', '자료.json'), '{"링크":"https://다른편.example/b"}');
+  const s = 확인.자산상태(묶음.load(dir), 확인.read(묶음.load(dir)));
+  assert.equal(s.일치, false);
+  assert.deepEqual(s.바뀐자산.map((x) => [x.종류, x.까닭]), [['자료', '바뀌었다']]);
+  assert.match(확인.problem(묶음.load(dir)), /자료\(자료\.json\) 바뀌었다 — 다시 컷 전수/);
+  assert.equal(확인.stage(묶음.load(dir)).차례, '다시 볼 차례');
+});
+
+test('보조 자산: 봉인 뒤 게시글이 새로 들어오거나 표지가 없어져도 잡는다', (t) => {
+  const root = repo(t);
+  const dir = piece(root, 'synkbrief_자산변화_20261120');
+  fs.writeFileSync(path.join(dir, '게시', '자료.json'), '{}');
+  const r = 확인.write(묶음.load(dir), '통과', '컷 전수', { 독립검수: '시험 — 그대로' });
+  assert.equal(r.보조자산.length, 1);
+  fs.writeFileSync(path.join(dir, '게시', '게시글.md'), '나중에 바뀐 글');
+  assert.deepEqual(확인.자산상태(묶음.load(dir), r).바뀐자산.map((x) => [x.종류, x.까닭]), [['게시글', '새로 들어왔다']]);
+  fs.rmSync(path.join(dir, '게시', '게시글.md'));
+  fs.rmSync(path.join(dir, '게시', '자료.json'));
+  assert.deepEqual(확인.자산상태(묶음.load(dir), r).바뀐자산.map((x) => [x.종류, x.까닭]), [['자료', '없어졌다']]);
+});
+
+test('보조 자산 R2 P1: 표지 파일은 그대로 두고 두 판의 표지 배정만 맞바꿔도 changed()가 잡는다', (t) => {
+  const root = repo(t);
+  const dir = piece(root, 'synkbrief_표지맞바꿈_20261120');
+  fs.writeFileSync(path.join(dir, '게시', 'cover_ig.jpg'), '인스타 표지');
+  fs.writeFileSync(path.join(dir, '게시', 'cover_yt.jpg'), '유튜브 표지');
+  const 준비 = path.join(dir, '게시', '준비.json');
+  const prep = JSON.parse(fs.readFileSync(준비, 'utf8'));
+  prep.표지 = { 'synkbrief-instagram': '게시/cover_ig.jpg', 'synkbrief-youtube': '게시/cover_yt.jpg' };
+  fs.writeFileSync(준비, JSON.stringify(prep));
+  const r = 확인.write(묶음.load(dir), '통과', '컷 전수', { 독립검수: '시험 — 그대로' });
+  const 표지들 = r.보조자산.filter((x) => x.종류 === '표지').map((x) => [x.판, path.basename(x.경로)]).sort();
+  assert.deepEqual(표지들, [['synkbrief-instagram', 'cover_ig.jpg'], ['synkbrief-youtube', 'cover_yt.jpg']]);
+  assert.equal(확인.changed(묶음.load(dir), r), null);
+  prep.표지 = { 'synkbrief-instagram': '게시/cover_yt.jpg', 'synkbrief-youtube': '게시/cover_ig.jpg' };
+  fs.writeFileSync(준비, JSON.stringify(prep));
+  const s = 확인.자산상태(묶음.load(dir), r);
+  assert.equal(s.일치, false);
+  assert.ok(s.바뀐자산.some((x) => x.까닭 === '새로 들어왔다' && x.판 === 'synkbrief-instagram' && /cover_yt/.test(x.경로)));
+  assert.ok(확인.changed(묶음.load(dir), r));
+  // 판 칸이 없는 옛 형식 봉인은 경로 기준으로만 본다(호환) — 배정만 바뀐 것은 옛 형식으로는 알 수 없다
+  const 옛 = { ...r, 보조자산: r.보조자산.map(({ 판, ...x }) => x) };
+  assert.equal(확인.자산상태(묶음.load(dir), 옛).일치, true);
+});
+
+// 3차 P1(12-07): 「판정 끝」 지문에 보조 자산도 든다 — 영상은 그대로 두고 표지 · 자료 · 게시글만 바꾸면 다시 볼 차례로 오르고 맡을 수 있다
+function 표지편(root, name, 표지) {
+  const dir = piece(root, name);
+  fs.writeFileSync(path.join(dir, '게시', 'final.mp4'), '같은 영상');
+  fs.writeFileSync(path.join(dir, '게시', 'cover_ig.jpg'), '인스타 표지');
+  fs.writeFileSync(path.join(dir, '게시', 'cover_yt.jpg'), '유튜브 표지');
+  fs.writeFileSync(path.join(dir, '게시', '게시글.md'), '게시글 첫 판');
+  const 준비 = path.join(dir, '게시', '준비.json');
+  const prep = JSON.parse(fs.readFileSync(준비, 'utf8'));
+  prep.표지 = 표지;
+  fs.writeFileSync(준비, JSON.stringify(prep));
+  return dir;
+}
+
+test('3차 P1: 판정 끝 뒤 영상은 그대로이고 표지 · 게시글만 바뀌면 fingerprint가 달라져 scan은 「다시 볼 차례」, take는 맡는다', (t) => {
+  const 표지 = { 'synkbrief-instagram': '게시/cover_ig.jpg', 'synkbrief-youtube': '게시/cover_yt.jpg' };
+  const root = repo(t);
+  const dir = 표지편(root, 'synkbrief_자산지문_20261120', 표지);
+  const 다른작업본 = repo(t);
+  const 옛사본 = 표지편(다른작업본, 'synkbrief_자산지문_20261120', 표지);
+  const a = 묶음.load(dir);
+  assert.equal(확인.fingerprint(a), 확인.fingerprint(묶음.load(옛사본)), '같은 영상 · 같은 보조 자산이면 지문이 같다');
+  assert.equal(확인.take(a, '회차 A').ok, true);
+  확인.write(a, '통과', '컷 전수', { 독립검수: '시험 — 그대로' });
+  assert.equal(확인.finish(a, '회차 A', { onOrigin: () => true }).끝남, '통과');
+  assert.equal(확인.scan(root마케팅(다른작업본))[0].차례, '판정 끝');
+  assert.equal(확인.take(묶음.load(옛사본), '회차 B').ok, false, '보조 자산까지 같으면 다시 맡지 않는다');
+
+  // 표지 그림만 바꾼다
+  const 옛지문 = 확인.fingerprint(묶음.load(옛사본));
+  fs.writeFileSync(path.join(옛사본, '게시', 'cover_ig.jpg'), '고친 인스타 표지');
+  assert.notEqual(확인.fingerprint(묶음.load(옛사본)), 옛지문);
+  assert.equal(확인.scan(root마케팅(다른작업본))[0].차례, '다시 볼 차례', '표지가 바뀌면 다시 볼 차례로 오른다');
+
+  // 표지는 원래대로 돌리고 게시글만 바꿔도 같다
+  fs.writeFileSync(path.join(옛사본, '게시', 'cover_ig.jpg'), '인스타 표지');
+  assert.equal(확인.take(묶음.load(옛사본), '회차 B').ok, false, '원래대로 돌리면 다시 판정 끝');
+  fs.writeFileSync(path.join(옛사본, '게시', '게시글.md'), '게시글 고친 판');
+  assert.equal(확인.scan(root마케팅(다른작업본))[0].차례, '다시 볼 차례');
+  assert.equal(확인.take(묶음.load(옛사본), '회차 B').ok, true, '게시글이 바뀌면 다시 맡는다');
+});
+
+test('3차 P1: 표지 파일은 그대로 두고 두 판의 표지 배정만 맞바꿔도 판정 끝 지문이 달라져 다시 맡는다', (t) => {
+  const 표지 = { 'synkbrief-instagram': '게시/cover_ig.jpg', 'synkbrief-youtube': '게시/cover_yt.jpg' };
+  const root = repo(t);
+  const dir = 표지편(root, 'synkbrief_배정지문_20261120', 표지);
+  const 다른작업본 = repo(t);
+  const 옛사본 = 표지편(다른작업본, 'synkbrief_배정지문_20261120', 표지);
+  const a = 묶음.load(dir);
+  assert.equal(확인.take(a, '회차 A').ok, true);
+  확인.write(a, '통과', '컷 전수', { 독립검수: '시험 — 그대로' });
+  확인.finish(a, '회차 A', { onOrigin: () => true });
+  assert.equal(확인.take(묶음.load(옛사본), '회차 B').ok, false);
+  const 준비 = path.join(옛사본, '게시', '준비.json');
+  const prep = JSON.parse(fs.readFileSync(준비, 'utf8'));
+  prep.표지 = { 'synkbrief-instagram': '게시/cover_yt.jpg', 'synkbrief-youtube': '게시/cover_ig.jpg' };
+  fs.writeFileSync(준비, JSON.stringify(prep));
+  assert.equal(확인.scan(root마케팅(다른작업본))[0].차례, '다시 볼 차례');
+  assert.equal(확인.take(묶음.load(옛사본), '회차 B').ok, true);
+});
+
+test('3차 P1: 판 칸이 있는 항목과 없는 옛 항목이 섞인 기록은 항목마다 — 새 항목은 (종류, 판, 경로), 옛 항목은 경로로 견준다', (t) => {
+  const root = repo(t);
+  const dir = 표지편(root, 'synkbrief_섞인봉인_20261120', { 'synkbrief-instagram': '게시/cover_ig.jpg', 'synkbrief-youtube': '게시/cover_yt.jpg' });
+  const r = 확인.write(묶음.load(dir), '통과', '컷 전수', { 독립검수: '시험 — 그대로' });
+  // 유튜브 표지 항목만 옛 형식(판 없음)으로 바꾼 기록
+  const 섞인 = { ...r, 보조자산: r.보조자산.map((x) => (x.판 === 'synkbrief-youtube' ? (({ 판, ...y }) => y)(x) : x)) };
+  assert.equal(확인.자산상태(묶음.load(dir), 섞인).일치, true, '그대로면 섞인 기록도 일치');
+  const 준비 = path.join(dir, '게시', '준비.json');
+  const prep = JSON.parse(fs.readFileSync(준비, 'utf8'));
+  prep.표지 = { 'synkbrief-instagram': '게시/cover_yt.jpg', 'synkbrief-youtube': '게시/cover_ig.jpg' };
+  fs.writeFileSync(준비, JSON.stringify(prep));
+  const s = 확인.자산상태(묶음.load(dir), 섞인);
+  assert.equal(s.일치, false, '판 칸이 있는 인스타 항목은 배정이 바뀐 것을 잡는다');
+  assert.ok(s.바뀐자산.some((x) => x.까닭 === '판에서 빠졌다' && /cover_ig/.test(x.경로)));
+  // 옛 항목(유튜브 · cover_yt)은 경로로만 보므로 cover_yt가 다른 판으로 가도 「새로 들어왔다」로 두 번 세지 않는다
+  assert.ok(!s.바뀐자산.some((x) => x.까닭 === '새로 들어왔다' && /cover_yt/.test(x.경로)));
+});

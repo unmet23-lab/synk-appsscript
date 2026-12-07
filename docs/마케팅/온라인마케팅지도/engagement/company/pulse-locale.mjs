@@ -83,7 +83,26 @@ const EN=Object.freeze({
   '영상을 재생해 보시고, 바꾸고 싶은 장면에 의견을 남기시거나 승인해 주세요.':'Play the film, then leave a note on any scene you’d change — or approve it.',
   '{title} 최종 파일이 준비됐어요':'{title}: the final files are ready',
   '최종 파일을 받아 보시고 사용 안내를 확인한 뒤 수령 확인을 남겨 주세요.':'Download the final files, read the usage notes, then confirm receipt.',
+  // 12-07 Track 1: 납품 메일의 매체별 한 줄 · 수령 확인 3일 · 14일 뒤 후속 제안
+  '상세페이지와 배너에 바로 쓰실 수 있는 원본 사진 파일이에요. 받아 보시고 따로 보관해 주세요.':'These are the original photo files, ready for your product page and banners. Please download them and keep a copy.',
+  '올리실 매체의 화면 비율에 맞춰 바로 업로드하실 수 있어요. 자막 없는 클린본이 함께 있다면 상세페이지나 편집 소스로 활용해 보세요.':'You can upload them right away to the channel that matches each file’s aspect ratio. If a clean version without captions is included, try it on your product page or as editing material.',
+  '{title}, 광고는 잘 올리셨나요?':'{title}: how did posting go?',
+  '받으신 광고를 올리시면서 막힌 곳은 없으셨나요? 궁금한 점이 있으면 이 메일에 답장으로 알려 주세요.':'Did anything get in the way when you posted your ad? Just reply to this email with any questions.',
+  '소비자가 댓글이나 문의로 가장 자주 물어본 질문 하나가 있다면 알려 주세요. 기존 모델 그대로 답하는 짧은 후속편으로 바로 이어 만들 수 있어요.':'If there is one question customers keep asking in comments or messages, tell us. We can turn it into a short follow-up where the same model answers it.',
+  '{title}, 첫 3초를 바꿔 새로 보여 줄 때예요':'{title}: time to refresh the first three seconds',
+  '같은 광고를 두 주쯤 보여 주면 보는 분들이 익숙해져 반응이 줄기 쉬워요. 이미 만들어 둔 모델과 제품 자료를 재사용해 첫 3초 도입부만 바꾸거나 단골 질문에 답하는 후속 편집팩을 부담 없는 구성으로 이어 갈 수 있어요.':'After about two weeks, viewers get used to the same ad and responses tend to drop. Reusing the model and product material we already made, we can swap only the first three seconds or add a light follow-up edit pack that answers your regulars’ questions.',
+  '크몽에서 안전결제로 편하게 재주문하실 수 있어요. 주문 메시지에 접수 번호를 적어 주시면 같은 자료로 바로 시작해요.':'You can reorder easily with Kmong’s secure payment. Add your request number to the order message and we will start right away with the same material.',
+  '이어 만들고 싶으시면 앱의 「내 광고 방」에서 담당자에게 한 줄 남겨 주세요.':'If you would like to continue, leave a line for your producer in “My ad room” in the app.',
+  /* 후속 안내 광고 메일 끝(GC5 · 시행령 별표 6): 동의 근거 · 보낸 곳 · 수신 거부 방법. */ '후속 활용 안내 수신에 동의하신 분께 보내 드리는 안내예요.':'We send this because you agreed to receive follow-up tips about using your ad.', '보낸 곳: 싱크(SYNK) · hello@synk.im':'Sender: SYNK · hello@synk.im',
   '〔SYNK PULSE〕 {subject}':'[SYNK PULSE] {subject}',
+  // 광고성 메일(정보통신망법 제50조 제4항) — 후속 안내 두 통의 제목 앞
+  // 국내로 보내는 광고 메일은 영어 메일도 제목 맨 앞을 「(광고) 」로 쓴다(정보통신망법 시행령 별표 6 — GD2 v3).
+  '(광고) {subject}':'(광고) {subject}',
+  /* 광고 메일 끝의 보낸 곳 전화 · 주소(GD2 v3). */ '전화: {phone}':'Phone: {phone}', '주소: {address}':'Address: {address}',
+  /* GD3(v3): 접수 메일 — 결제 전 손님과 크몽 선결제 손님을 함께 안내. */ '평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 아직 결제 전이시라면 글 콘티를 보신 뒤에 안내해 드리고, 크몽에서 먼저 결제하신 주문은 확인 뒤 별도 결제 없이 바로 이어서 진행해요.':'We review briefs on weekdays, 10:00–19:00 Korea time, and only ask again about anything missing. If you haven’t paid yet, we’ll send payment details after you’ve seen the script; if you already paid on Kmong, we’ll carry on right after our review with no further payment.',
+  '평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 아직 결제 전이시라면 첫 장을 보신 뒤에 안내해 드리고, 크몽에서 먼저 결제하신 주문은 확인 뒤 별도 결제 없이 바로 이어서 진행해요.':'We review briefs on weekdays, 10:00–19:00 Korea time, and only ask again about anything missing. If you haven’t paid yet, we’ll send payment details after you’ve seen the first photo; if you already paid on Kmong, we’ll carry on right after our review with no further payment.',
+  // 자동 안내 고정 문장(pulse-auto-reply.mjs PULSE_AUTO_REPLY_FALLBACK)
+  '문의 잘 받았어요. 담당자에게 바로 전달했고, 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 이 화면에서 답을 드릴게요.':'We received your question and passed it straight to your producer. They will reply on this screen within two hours, weekdays between 10 a.m. and 7 p.m. (KST).',
   '{who}님, SYNK PULSE입니다.':'Hi {who}, this is SYNK PULSE.',
   '안녕하세요, SYNK PULSE입니다.':'Hello, this is SYNK PULSE.',
   'PULSE 앱에서 확인해 주세요: {url}':'Open it in the PULSE app: {url}',
@@ -103,7 +122,6 @@ const EN=Object.freeze({
   '〔SYNK PULSE〕 의뢰를 받았어요':'〔SYNK PULSE〕 We received your brief',
   '접수 번호: {number}':'Reference number: {number}',
   '보내 주신 광고 의뢰를 받았어요.':'We received your ad brief.',
-  "평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 결제는 글 콘티를 보신 뒤에 해요.":"We review briefs on weekdays, 10:00–19:00 Korea time, and only ask again about anything missing. Payment happens after you have seen the script.",
   '의뢰하신 적이 없으면 이 메일은 지우셔도 돼요. 궁금한 점은 이 메일에 답장해 주세요.':'If you did not send a brief, you can delete this email. Reply to this email with any questions.',
   '{title}, 몇 가지만 더 여쭐게요':'{title}: a few quick questions',
   '의뢰서를 확인했어요. 빠진 몇 칸만 알려 주시면 바로 다음 단계로 넘어가요.':'We have read your brief. Answer the few missing items and we will move straight on.',
@@ -131,8 +149,7 @@ const EN=Object.freeze({
   '다음 할 일: 파일을 받아 보시고 「수령 확인 남기기」를 눌러 주세요.':'Next: download the files and press “Confirm receipt”.',
   '받으실 날({date})은 확인을 기다리는 날만큼 늦어져요.':'Your delivery date ({date}) moves by the days we wait for your reply.',
   // 12-03 서버 검수 GA5 · GA6: 사진 접수 메일, 결제 안내 메일의 받으실 날.
-  "평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 결제는 첫 장을 보신 뒤에 해요.":"We review briefs on weekdays, 10:00–19:00 Korea time, and only ask again about anything missing. Payment happens after you have seen the first photo.",
-  '받으실 날은 결제한 날부터 {days}일이에요.':'You will receive it {days} days after the day you pay.',
+  /* GD6: 크몽에서 먼저 결제한 주문의 접수 메일. */ "평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 크몽에서 먼저 결제하신 주문이라 글 콘티를 확인하신 뒤 바로 장면 이미지를 만들어요.":"We review briefs on weekdays, 10:00–19:00 Korea time, and only ask again about anything missing. You already paid on Kmong, so once you approve the script we go straight to the still images.", "평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 크몽에서 먼저 결제하신 주문이라 첫 장을 확인하신 뒤 바로 나머지 사진을 만들어요.":"We review briefs on weekdays, 10:00–19:00 Korea time, and only ask again about anything missing. You already paid on Kmong, so once you approve the first photo we go straight to the rest.", '받으실 날은 결제한 날부터 {days}일이에요.':'You will receive it {days} days after the day you pay.',
   '지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 드려요. 기간은 결제한 날부터 세요.':'Our production schedule is full right now, so we’ll send payment details as soon as a spot opens up. The timeline starts on the day you pay.',
   // 알림 명단 메일(운영 조각 6-C, pulse-waitlist.mjs).
   '〔SYNK PULSE〕 제작 자리가 났어요':'〔SYNK PULSE〕 A production spot just opened up',

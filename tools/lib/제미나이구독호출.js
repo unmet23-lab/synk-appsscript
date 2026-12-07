@@ -10,10 +10,13 @@
  * 답(stream-json의 result 사건)이 오면 agy가 끝나기를 기다리지 않고 받는다(10-19, `agy받기`).
  * 무료 API 몫이 찼을 때 `제미나이호출.js`가 같은 모델로 이 통로를 부른다(10-17 사용자 결정).
  *
+ * 계정은 역할 차례로 고른다(12-07 — 카본검수 · 현지어대조 · 기본, tools/lib/제미나이역할.js). 고른 계정이 한도 · 서버 오류 · 로그인 · 설정으로
+ * 막히면 그 계정을 잠깐 쉬게 하고 같은 요청을 다음 계정으로 보낸다(한 요청에 계정 셋까지).
+ *
  * 사용:
- *   node tools/lib/제미나이구독호출.js --model <정책 모델> [--thinking high]
+ *   node tools/lib/제미나이구독호출.js --model <정책 모델> [--thinking high] [--역할 카본검수]
  *     [--schema <json>] -o <출력> [--timeout <ms>]   (프롬프트 = stdin)
- *   const { 부르기 } = require('./제미나이구독호출.js');  → await 부르기({ model, prompt, schema, thinking })
+ *   const { 부르기 } = require('./제미나이구독호출.js');  → await 부르기({ model, prompt, schema, thinking, 역할 })
  */
 
 const fs = require('fs');
@@ -21,6 +24,7 @@ const os = require('os');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const agy계정 = require('./agy계정.js');
+const 제미나이역할 = require('./제미나이역할.js');
 
 /* 이번 호출의 agy 계정(12-01 unmet23 더함 — tools/lib/agy계정.js). 가짜 agy(SYNK_AGY_BIN)로 시험할 때는
  * 시험이 계정 폴더를 따로 주지 않는 한 기본 계정만 쓴다 — 이 PC의 실제 계정 폴더를 시험이 읽지 않게. */
@@ -329,18 +333,79 @@ async function main(argv = process.argv.slice(2)) {
   const timeoutMs = Math.max(1_000, Number(값(argv, '--timeout')) || 300_000);
   const schema = schemaArg ? path.resolve(schemaArg) : null;
   if (schema && !fs.existsSync(schema)) throw new Error(`스키마를 못 찾았다: ${schema}`);
+  // 역할 이름은 agy를 부르기 전에 확인한다 — 오타가 조용히 기본 차례로 가지 않게
+  const 역할 = 제미나이역할.역할정하기(값(argv, '--역할') ?? process.env.SYNK_AGY_ROLE);
   const prompt = fs.readFileSync(0, 'utf8');
   if (!prompt.trim()) throw new Error('stdin 프롬프트가 비었다');
 
   // 「다 쓰면 교체」(12-01): 고를 때 몫을 새로 읽어 바닥나지 않은 계정을 고른다(agy계정.고르기). 호출이 실패하면 그 계정의 기억을 지워
-  // 다음 고르기가 몫을 다시 읽게 한다. 같은 호출을 다른 계정으로 다시 보내지 않고, 실패 까닭(한도 · 설정 · 모델 바뀜)도 가리지 않는다 —
-  // 까닭을 글로 가를 수 없어 한도가 아닌 실패를 다른 계정으로 되풀이하거나 바닥으로 적던 일을 없앴다(GPT agy-unmet23-e GA8 ~ k GA3).
-  return 한번부르기({ 계정: 계정고르기(), model, thinking, schema, timeoutMs, prompt, out });
+  // 다음 고르기가 몫을 다시 읽게 한다.
+  // 12-07 유호님 「계정마다 역할별로 세션 나눠서 집행하면 서버에 문제가 없을것같은데」 — 12-01의 「같은 호출을 다른 계정으로 다시 보내지
+  // 않는다」를 바꿨다. 계정 탓인 막힘(한도 · 서버 오류 · 로그인 · 설정 — 넘길까닭)만 다음 계정으로 넘기고, 시간 넘김 · 빈 답 · 출력 꼴 ·
+  // 모델 바뀜은 계정을 바꿔도 같아 넘기지 않는다(GPT agy-unmet23-e GA8 ~ k GA3이 걱정한 「한도가 아닌 실패의 되풀이」를 막는다).
+  return 넘기며부르기({ 역할, model, thinking, schema, timeoutMs, prompt, out });
 }
 
-async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, prompt, out }) {
+/* 막힌 호출을 다음 계정으로 넘길 까닭(12-07) → '한도' · '서버오류' · '로그인' · '설정' · null.
+ * 넘기는 것은 계정 탓인 막힘뿐이다. 시간 넘김 · 빈 답은 묶음 크기 · 출력 한도 탓이라(현장 노트 AI_CLI 11-04 · 11-18 — 같은 묶음이 계정 ·
+ * 시각을 바꿔도 같았다), 출력 꼴 · 모델 바뀜 · 지원하지 않는 모델 · 옛 agy · 실행 실패는 계정과 상관없어 넘기지 않는다. 모르는 꼴도 넘기지 않는다. */
+function 넘길까닭(e) {
+  const 글 = String(e?.message || e || '');
+  if (/JSON이 아니다|고른 모델이 요청과 다르다|지원하지 않는 픽|옛 판이라|agy 실행 실패|시간 제한\)|빈 답을 냈다|32MB를 넘었다/.test(글)) return null;
+  if (/RESOURCE_EXHAUSTED|\bquota\b|rate.?limit|\b429\b|\bexhausted\b|usage limit|too many requests|사용량 한도/i.test(글)) return '한도';
+  if (/UNAUTHENTICATED|\b401\b|authenticat(?:e|ion) failed|not signed in|이름표\(.*\)와 다르다|로그인이 확인한 뒤 바뀌었/i.test(글)) return '로그인';
+  if (/\b50[0-4]\b|\bUNAVAILABLE\b|\bINTERNAL\b|overloaded|server error|backend error|try again later|temporarily|stream was interrupted|stream idle timeout/i.test(글)) return '서버오류';
+  if (/Use G1 Credits가 켜져|modelProvider=|설정 JSON을 못 읽었다/.test(글)) return '설정';
+  return null;
+}
+
+const 넘김최대 = 3; // 한 요청이 거치는 계정 수(첫 계정 포함)
+/* 이보다 오래 돈 끝에 끊긴 호출(서버 오류 꼴)은 넘기지 않는다 — 20분 넘게 돌다 「The stream was interrupted」로 끊기는 것은 큰 묶음 탓이었다
+ * (현장 노트 AI_CLI 10-29 · 10-30 · 11-11, 몫은 줄지 않았다). 다른 계정으로 다시 보내면 같은 시간을 한 번 더 쓰고 또 끊긴다. */
+const 긴호출Ms = 10 * 60_000;
+/* 넘기지 않는 고르기 까닭 — 시험 · 서버 단일 계정 · 사람이 지정한 계정 · 계정이 하나뿐 */
+const 고정까닭 = new Set(['시험', '단일계정', '지정', '계정 하나']);
+
+/* 역할 차례로 고른 계정으로 부르고, 계정 탓으로 막히면 그 계정을 쉬게 한 뒤 다음 계정으로 같은 요청을 보낸다.
+ * 부를 때마다 이 PC의 동시 호출 표시를 둔다(agy계정.부르기시작 — 고르기가 붐비는 계정을 뒤로 민다). 고르기 · 부름 · 알림 · 지금은 시험이 바꿔 끼운다. */
+async function 넘기며부르기({ 역할 = '기본', 고르기 = (제외) => agy계정.고르기({ 역할, 제외 }), 부름 = 한번부르기, 알림 = (s) => console.error(s), 지금 = () => Date.now(), ...요청 }) {
+  const 해본 = [];
+  let 계정 = 계정고르기(() => 고르기([]));
+  for (;;) {
+    해본.push(agy계정.칸이름(계정));
+    const 시험길 = 계정.까닭 === '시험' || 계정.까닭 === '단일계정';
+    const 놓기 = 시험길 ? () => {} : agy계정.부르기시작(계정);
+    const 시작 = 지금();
+    let 오류;
+    try {
+      const 기록 = await 부름({ 계정, ...요청 });
+      if (계정.쉬던) agy계정.쉼풀기(계정);
+      return 기록;
+    } catch (e) {
+      오류 = e;
+    } finally {
+      놓기();
+    }
+    let 꼴 = 넘길까닭(오류);
+    const 걸린 = 지금() - 시작;
+    if (꼴 === '서버오류' && 걸린 > 긴호출Ms) {
+      알림(`참고: agy 계정 ${계정.이름}의 긴 호출(${Math.round(걸린 / 60_000)}분)이 끊겼다 — 큰 묶음 탓일 수 있어 다른 계정으로 다시 보내지 않는다(묶음을 나누거나 수준을 낮춘다)`);
+      꼴 = null;
+    }
+    if (!꼴) throw 오류;
+    if (!시험길) agy계정.쉬게(계정, 꼴, 오류.message);
+    if (고정까닭.has(계정.까닭) || 해본.length >= 넘김최대) throw 오류;
+    let 다음;
+    try { 다음 = 고르기(해본); } catch { throw 오류; }
+    if (!다음 || 해본.includes(agy계정.칸이름(다음))) throw 오류;
+    알림(`참고: agy 계정 ${계정.이름} 막힘(${꼴}) — 같은 요청을 다음 계정 ${다음.이름}로 보낸다`);
+    계정 = 다음;
+  }
+}
+
+async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, prompt, out, 다시확인 = (a) => agy계정.읽어보기(a) }) {
   구독설정확인(계정.집 ? agy계정.설정파일(계정) : 설정파일());
-  if (계정.집) console.error(`참고: agy 계정 ${계정.이름}(${계정.까닭}${계정.몫?.주간 != null ? ` · 주간 ${(계정.몫.주간 * 100).toFixed(1)}% 남음` : ''})`);
+  if (계정.집 || !['시험', '단일계정'].includes(계정.까닭)) console.error(`참고: agy 계정 ${계정.이름}(${계정.까닭}${계정.몫?.주간 != null ? ` · 주간 ${(계정.몫.주간 * 100).toFixed(1)}% 남음` : ''})`);
   const { 올림 } = 카본올림(model, thinking);
   const { 올림: 은퇴올림 } = 하이드로젠올림(model, thinking);
   const selectedModel = 구독모델(model, thinking);
@@ -365,10 +430,15 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
     // agy는 켜질 때 15분에 한 번 스스로 업데이트를 확인한다. 그 확인이 콘솔 없이 `agy --version`을 띄워
     // 유호님 화면에 Windows Terminal 창이 떴다(11-15). 값은 'true'여야 한다('1'은 무시하고 확인했다).
     // 업데이트는 예약 「SYNK agy 업데이트」(tools/agy업데이트.js)가 하루 한 번 따로 한다.
-    // 고를 때 확인한 뒤 그 폴더에 다시 로그인했으면 보내지 않는다 — 다른 계정으로 프롬프트가 나가지 않게(GPT agy-unmet23-e GA3)
+    // 고를 때 확인한 뒤 그 폴더의 로그인 파일이 바뀌었으면 보내기 전에 로그인을 다시 확인한다 — 다른 계정으로 프롬프트가 나가지 않게(GPT agy-unmet23-e GA3).
+    // 같은 계정을 여럿이 동시에 부르면 agy가 토큰을 새로 받아 파일을 고쳐 쓰기도 한다(12-07) — 다시 확인해 같은 계정이면 그대로 보낸다.
     if (계정.집 && 계정.확인토큰 !== undefined && agy계정.토큰표(계정) !== 계정.확인토큰) {
-      agy계정.기억지우기(계정);
-      throw new Error(`agy 계정 폴더 ${계정.이름}의 로그인이 확인한 뒤 바뀌었다 — 보내지 않았다. 다시 부르면 새 로그인을 확인한다`);
+      const 새토큰 = agy계정.토큰표(계정);
+      if (!다시확인(계정)?.확인) {
+        agy계정.기억지우기(계정);
+        throw new Error(`agy 계정 폴더 ${계정.이름}의 로그인이 확인한 뒤 바뀌었고 다시 확인하지 못했다 — 보내지 않았다`);
+      }
+      계정.확인토큰 = 새토큰;
     }
     let 받음;
     try {
@@ -405,12 +475,15 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
 /* 비동기 호출 — 이 파일을 **자식 프로세스로** 띄운다. 손잡이(CLI)와 같은 길(stdin → -o 기록)을 타므로 결과가
  * 같고, agy 묶음 닫기·임시방 정리가 부르는 쪽(몽골어 검문의 맞춤법 요청 등) 프로세스 밖에서 끝난다.
  * 돌려주는 값은 main의 기록 모양이다.
- * (10-17 몽골어대조.js의 「구독으로부르기」를 여기로 옮겼다 — 손잡이 --구독과 무료 몫 대체가 한 구현을 쓴다.) */
-function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs } = {}) {
+ * (10-17 몽골어대조.js의 「구독으로부르기」를 여기로 옮겼다 — 손잡이 --구독과 무료 몫 대체가 한 구현을 쓴다.)
+ * 역할(12-07)을 주면 자식에 --역할로 넘긴다. 안 주면 자식이 SYNK_AGY_ROLE(이 프로세스의 환경)을 물려받고, 그것도 없으면 기본 차례다. */
+function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs, 역할 } = {}) {
+  try { if (역할 != null) 제미나이역할.역할정하기(역할); } catch (e) { return Promise.reject(e); }
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-mn-sub-'));
   const 출력 = path.join(방, 'answer.json');
   const args = [__filename, '--model', model, '--thinking', thinking || 'high', '-o', 출력];
   if (timeoutMs) args.push('--timeout', String(timeoutMs));
+  if (역할 != null && String(역할).trim()) args.push('--역할', String(역할).trim());
   if (schema) {
     const 스키마 = path.join(방, 'schema.json');
     fs.writeFileSync(스키마, JSON.stringify(schema), 'utf8');
@@ -441,6 +514,7 @@ function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs 
 
 module.exports = {
   경로표, 카본올림, 하이드로젠올림, 구독모델, 결과읽기, 기록만들기, 비밀환경걷기, 설정파일, 구독설정확인, 임시방지우기, agy받기, 부르기, main, 계정고르기,
+  넘길까닭, 넘기며부르기, 한번부르기, 넘김최대, 긴호출Ms,
 };
 
 if (require.main === module) {

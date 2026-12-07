@@ -39,6 +39,8 @@ export const ALLOWED_MEDIA_TYPES = Object.freeze({
   '.jpeg': 'image/jpeg',
   '.avif': 'image/avif',
   '.woff2': 'font/woff2',
+  '.glb': 'model/gltf-binary',
+  '.onnx': 'application/octet-stream',
 });
 
 const PREFIX_RE = /^[a-z0-9][a-z0-9/_-]{0,80}[a-z0-9]$/i;

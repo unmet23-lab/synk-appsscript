@@ -322,6 +322,21 @@ PATH 앱 준비 탭을 「고른 과정의 수속 한 장」으로 다시 짓기
 - **피한 것:** Vercel의 검정 정렬 알약은 화면의 유일한 검정 단추와 겹치므로 옅은 먹 7% 알약으로 바꿨다. Raycast와 Framer의 검정 방 짜임은 웹 판에 쓰지 않고 앱 안 방 판에 남겨 둔다.
 - 화면 · 실측값: 보관함 `조사/디자인참고_20261106/솔리오커뮤니티_20261205/`(`*-1440.png`, `measured.json`). 화면: `experiences/solio-community/`.
 
+## 5-21. 자체결제 · 디지털 도서 상점 견줌(2026-12-07, 1호 도서 홈페이지·앱 자체결제 시안 3종)
+
+1호 도서 『실전 AI & 바이브 코딩 매뉴얼』의 홈페이지(`synk.im/ai/book/` 예정)와 솔리오 앱 내 자체결제 화면을 짓기 전에 글로벌·국내 대표 체크아웃, 디지털 상품 직판, 단행본 서점, 요금제 13곳(1440×900 2화면 + 390×844)과 Recent.design 결제·영수증·모달 인터랙션 47건을 직접 크롤링·실측했다.
+
+- **실측한 13곳(13/13 정상 200):**
+  - **체크아웃 · 디지털 직판:** `stripe.com/payments/checkout`(Sohne Var 32px/300, 좌측 상품·부가세·합계 내역 + 우측 간편결제·카드·단일 결제 버튼 2단 스플릿), `press.stripe.com`(Suisse Mono 11px/400, 넓은 여백 한가운데 입체 실물 책 한 권 + 하단 절제된 보기·상세 행동), `polar.sh`(PP Neue Montreal 36px/400, `#000` 순흑 무대 + 단일 흰 알약 CTA + 1px 선), `lemonsqueezy.com`(Circularpro 80px/400 — **2027-03-31 서비스 종료·신규 가입 중단 및 Stripe Managed Payments 이관 공지 실확인**), `gumroad.com`(ABC Favorit 96px/400), `teenage.engineering/store`(te-20 19px/300, `#FFF` 바탕 + 0px 각진 실물 사진 격자).
+  - **다크 요금·인앱 업그레이드:** `linear.app/pricing`(`#08090A`, Inter Variable 48px/510, 1px 세로 구분선 + 추천 플랜 단일 흰 버튼), `raycast.com/pro`(`#07080A`, Inter 48px/600, 앱 내 업그레이드 모달 흐름), `framer.com/pricing`(`#000`, GT Walsheim 54px/500).
+  - **국내 결제·전자책 기준:** `tosspayments.com`(`#FFF`, Toss Product Sans 48px/700, 8px 모서리, 신용·체크카드 + 계좌이체·가상계좌·휴대폰 + 네이버·카카오·토스페이 결제수단 격자 + 하단 금액 박힌 단일 버튼), `toss.im`(80px/700), `ridibooks.com`(Pretendard Variable 22px/700), `kmong.com`(Pretendard 40px/700).
+- **Recent.design 12-07 결제 인터랙션:** `Agent-first Billing`(2,108), `Paper Receipt`(1,930 — 결제 완료 실물 영수증 슬라이드), `X Subscription Modal`(1,592 — 간결한 인앱 결제 시트), `Payment Swipe`(1,345 — 완료 빛 흐름), `Plasma Wallet Send Flow`(839).
+- **가져온 시안 3종:**
+  - **시안 A 스위스 아틀리에(순백 `#FFFFFF` · 2단 스플릿 직판):** Stripe Press + Teenage Engineering + Stripe Checkout + 토스페이먼츠. 좌측 넓은 순백 갤러리에 블렌더 3D 산호색 실물 책과 본문 미리보기, 우측 고정 결제 패널(구성 선택 + 토스 결제수단 격자 + 결제 완료 실물 영수증·열람코드 카드).
+  - **시안 B 옵시디언 스튜디오(순흑 `#000000` · 홈페이지·솔리오 앱 일체형):** Polar.sh + Linear Pricing + Raycast Pro + 솔리오 정본(`orb-face.css`). 순흑 무대 위 산호색 실물 책이 빛나고, SUIT 300 가는 큰 제목·1px 헤어라인·젤리 세그먼트·단일 아이보리 캡슐 CTA로 웹과 솔리오 PC 앱이 한 톤으로 이어짐.
+  - **시안 C 토스 원시트 체크아웃(미색 종이 `#F6F4F1` + 순백 시트 · 초간결 거래):** Toss Payments + Apple Store + Ramp + X Subscription Modal. 첫 화면에서 책+12주 웹북+스타터 킷 구성을 3초 안에 확인하고, 오른쪽에서 열리는 깨끗한 순백 결제 시트(간편결제 원클릭 + 영수증/세금계산서 + 즉시 웹북 열람 코드 발급)로 10초 안에 결제를 마치는 구조.
+- 캡처 · 실측 · 한눈 판(`sheet-desktop-1.jpg`, `sheet-desktop-2.jpg`, `sheet-mobile.jpg`, `measurements.json`, `recent-checkout.json`): 보관함 `조사/디자인참고_20261106/자체결제_20261207/`. 시안: `docs/디자인/자체결제_시안_20261207/`.
+
 ## 6. 다시 재는 법
 
 보관함 폴더의 스크립트를 그 폴더에서 돌린다(Playwright는 저장소 `node_modules`, 브라우저는 설치된 크롬).

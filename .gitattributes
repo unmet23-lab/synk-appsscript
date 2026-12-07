@@ -110,3 +110,5 @@ tools/서버자동화/** text eol=lf
 tools/자동화서버/** text eol=lf
 # 코랩 노트북은 원고에서 만든 바이트와 똑같은지 검사한다. Windows 체크아웃도 LF로 받는다.
 tools/colab/notebooks/*.ipynb text eol=lf
+# 워크스페이스 index.html은 CSS·스크립트 적재 순서 시험(ops-approvals.test.mjs)과 공개 바이트가 LF 기준이다(2026-12-07).
+docs/마케팅/온라인마케팅지도/engagement/company/public/index.html text eol=lf

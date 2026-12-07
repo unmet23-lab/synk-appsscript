@@ -75,9 +75,9 @@ const badge=on=>on?`<span class="sx-badge">${esc(t('추천'))}</span>`:'';
 // 12-03: 「자료가 다 모인 날부터」라 적고 「오늘 다 모이면」 날짜를 크게 보였는데 서버는 결제일부터 다시 세어, 손님이 처음 본 날보다 일주일쯤 늦게 받았다.
 // 오늘 보내면 받는 날은 결제 전에 방향 · 글 콘티(사진은 첫 장)를 주고받는 일주일(PAY_LEAD)을 더한 어림이라 「쯤」으로만 말한다. 달력의 넉넉한 날 · 추천 날짜도 같은 셈이다.
 const PAY_LEAD=7;
-const dueLine=a=>{const pkg=pkgOf(a);if(!pkg)return '';return `<p class="sx-small sx-q-due" data-in>${pkg.days?`${esc(t('받으실 날은 결제한 날부터 {days}일이에요(주말 · 공휴일 포함).',{days:pkg.days}))} ${boldAt(pkg.photo?t('결제는 첫 장을 보신 뒤에 해서, 오늘 보내시면 {day}쯤 받으실 수 있어요.',{day:MARK}):t('결제는 방향과 글 콘티를 보신 뒤에 해서, 오늘 보내시면 {day}쯤 받으실 수 있어요.',{day:MARK}),dueDay({days:pkg.days+PAY_LEAD}))} ${esc(t('수정은 {note}.',{note:revisionNote(pkg)}))}`:esc(t('받으실 날과 수정 횟수는 구성에 맞춰 함께 정해요.'))}</p>`;};
+const dueLine=(a,ctx={})=>{const pkg=pkgOf(a);/* GB3(v4): 크몽 선결제는 결제 뒤 안내 · 오늘 기준 날을 보이지 않고 결제 확인 때 정한 날을 보인다. */if(ctx.prepaid){const note=revisionNote(pkg),more=note?` ${esc(t('수정은 {note}.',{note}))}`:'';return `<p class="sx-small sx-q-due" data-in>${ctx.paidDue?`${esc(t('크몽 결제가 확인됐어요. 받으실 날은 {day}이에요.',{day:dayLabel(ctx.paidDue)}))}${more}`:pkg?.days?`${esc(t('크몽 결제가 확인됐어요. 받으실 날은 결제와 필수 자료 확인이 모두 끝난 날부터 {days}일이에요(주말 · 공휴일 포함).',{days:pkg.days}))}${more}`:esc(t('크몽 결제가 확인됐어요. 받으실 날과 수정 횟수는 구성에 맞춰 함께 정해요.'))}</p>`;}if(!pkg)return '';return `<p class="sx-small sx-q-due" data-in>${pkg.days?`${esc(t('받으실 날은 결제한 날부터 {days}일이에요(주말 · 공휴일 포함).',{days:pkg.days}))} ${boldAt(pkg.photo?t('결제는 첫 장을 보신 뒤에 해서, 오늘 보내시면 {day}쯤 받으실 수 있어요.',{day:MARK}):t('결제는 방향과 글 콘티를 보신 뒤에 해서, 오늘 보내시면 {day}쯤 받으실 수 있어요.',{day:MARK}),dueDay({days:pkg.days+PAY_LEAD}))} ${esc(t('수정은 {note}.',{note:revisionNote(pkg)}))}`:esc(t('받으실 날과 수정 횟수는 구성에 맞춰 함께 정해요.'))}</p>`;};
 const row=({i,label,note,on,attr,meta='',rec=false})=>`<button type="button" class="sx-row ${on?'is-on':''}" role="radio" aria-checked="${on?'true':'false'}" ${attr} data-in><span class="sx-no">${String(i+1).padStart(2,'0')}</span><span class="sx-row-main"><b class="sx-serif">${esc(label)}${badge(rec)}</b>${note?`<small class="sx-small">${esc(note)}</small>`:''}</span>${meta?`<span class="sx-row-meta">${meta}</span>`:''}<span class="sx-row-mark" aria-hidden="true"></span></button>`;
-const field=({bind,label,value,placeholder='',help='',type='text',rows=0,max=400,auto='',big=false})=>`<label class="sx-field${big?' is-big':''}" data-in><span class="sx-small">${esc(label)}</span>${rows?`<textarea data-bind="${bind}" rows="${rows}" maxlength="${max}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`:`<input data-bind="${bind}" type="${type}" value="${esc(value)}" maxlength="${max}" placeholder="${esc(placeholder)}" ${auto?`autocomplete="${auto}"`:''}>`}${help?`<small class="sx-small">${esc(help)}</small>`:''}</label>`;
+const field=({bind,label,value,placeholder='',help='',type='text',rows=0,max=400,auto='',big=false,disabled=false})=>`<label class="sx-field${big?' is-big':''}" data-in><span class="sx-small">${esc(label)}</span>${rows?`<textarea data-bind="${bind}" rows="${rows}" maxlength="${max}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`:`<input data-bind="${bind}" type="${type}" value="${esc(value)}" maxlength="${max}" placeholder="${esc(placeholder)}" ${auto?`autocomplete="${auto}"`:''}${disabled?' disabled':''}>`}${help?`<small class="sx-small">${esc(help)}</small>`:''}</label>`;
 // 칩 글은 부르는 자리에서 번역해 넘긴다(저장값 칩은 data-id에 한국어 값 그대로).
 const chip=(label,on,attr)=>`<button type="button" class="sx-chip ${on?'is-on':''}" aria-pressed="${on?'true':'false'}" ${attr}>${esc(label)}</button>`;
 // 모델 고르기: 제작사가 이 광고에 고른 넷을 크게 보여 준다. 고른 모델이 넷 밖이면 앞에 세우고, 손을 올리거나 고른 한 명이 크게 선다. 21명은 손님이 열 때만 펼친다.
@@ -280,10 +280,10 @@ const views={
       `<div class="sx-chips" data-in role="group" aria-label="${esc(t('모델을 어떻게 정할지'))}">${a.modelChoice==='persona'?chip(pickedLabel(a),true,'data-do="modelchoice" data-id="persona"'):''}${chip(t('추천해 주세요'),a.modelChoice==='ask','data-do="modelchoice" data-id="ask"')}${chip(t('사람 없이 제품만'),a.modelChoice==='none','data-do="modelchoice" data-id="none"')}${ctx.flags?.request?chip(t('맞춤 인물 요청하기'),a.modelChoice==='custom','data-do="modelchoice" data-id="custom"'):''}</div>`+
       modelDetail(a,ctx));
   },
-  who(a,step,i,n){
+  who(a,step,i,n,ctx={}){
     return ask(step,i,n,t('누구에게 연락드릴까요?'),'',
       `<div class="sx-duo">${field({bind:'contactName',label:t('성함'),value:a.contactName,auto:'name',max:80})}${field({bind:'company',label:t('회사 · 브랜드 · 선택'),value:a.company,auto:'organization',max:120})}</div>`+
-      `<div class="sx-duo">${field({bind:'email',label:t('이메일'),value:a.email,type:'email',auto:'email',max:254})}${field({bind:'phone',label:t('휴대폰 · 선택'),value:a.phone,type:'tel',auto:'tel',max:30})}</div>`+
+      `<div class="sx-duo">${field({bind:'email',label:t('이메일'),value:a.email,type:'email',auto:'email',max:254,disabled:!!ctx.sending})}${field({bind:'phone',label:t('휴대폰 · 선택'),value:a.phone,type:'tel',auto:'tel',max:30})}</div>`+
       `<p class="sx-small sx-q-hint sx-q-mailfix" data-mail-fix role="status" hidden></p>`+
       `<div class="sx-sub" data-in><span class="sx-small">${esc(t('최종 확인은 누가 하나요?'))}</span><div class="sx-chips">${chip(t('제가 정해요'),a.approver==='one','data-do="approver" data-id="one"')}${chip(t('여러 명이 봐요'),a.approver==='many','data-do="approver" data-id="many"')}</div><div data-approver-more>${approverMore(a)}</div></div>`+
       contactLocaleView(a));
@@ -293,9 +293,9 @@ const views={
     return ask(step,i,n,t('이대로 보낼까요?'),pkgOf(a)?.photo?t('보내 주시면 저희가 내용을 확인하고 첫 장을 먼저 보내 드려요. 첫 장으로 방향을 맞춘 뒤 나머지 사진을 만들어요.'):t('보내 주시면 저희가 내용을 확인하고 방향 두 안과 값 · 받으실 날을 보내 드려요. 영상을 만들기 전에 방향 · 글 콘티 · 컷마다 장면 이미지를 먼저 보여 드리고, 확인하시기 전에는 영상을 만들지 않아요.'),
       `<div class="sx-q-brief" data-in>${rows.map(item=>`<div class="sx-brief-row ${item.missing?'is-missing':''}"><span class="sx-small">${esc(t(item.key))}</span><span class="sx-brief-val"${item.lang?` lang="${item.lang}"`:''}>${item.missing?`<em>${esc(t(item.missing))}</em>`:esc(item.value)}</span><button type="button" class="sx-small sx-brief-edit" data-do="goto" data-id="${item.step}" aria-label="${esc(t('{label} 고치기',{label:t(item.key)}))}">${esc(t('고치기'))}</button></div>`).join('')}</div>`+
       whenBlock(a,ctx)+
-      `${dueLine(a)}${a.modelChoice==='custom'?`<p class="sx-small sx-q-due" data-in>${esc(t('맞춤 인물 값은 검토한 뒤 따로 견적을 보내 드려요. 견적을 확인하시기 전에는 비용이 생기지 않아요.'))}</p>`:a.modelChoice==='persona'?`<p class="sx-small sx-q-due" data-in>${esc(t('내 모델로 의뢰하면 사진을 다시 보내지 않아도 돼요. 이번 광고에 쓸 범위는 담당자가 정리해 따로 확인받아요.'))}</p>`:''}`+
+      `${dueLine(a,ctx)}${a.modelChoice==='custom'?`<p class="sx-small sx-q-due" data-in>${esc(t('맞춤 인물 값은 검토한 뒤 따로 견적을 보내 드려요. 견적을 확인하시기 전에는 비용이 생기지 않아요.'))}</p>`:a.modelChoice==='persona'?`<p class="sx-small sx-q-due" data-in>${esc(t('내 모델로 의뢰하면 사진을 다시 보내지 않아도 돼요. 이번 광고에 쓸 범위는 담당자가 정리해 따로 확인받아요.'))}</p>`:''}`+
       `<label class="sx-tick" data-in><input type="checkbox" data-bind="consent" ${a.consent?'checked':''}><span>${esc(t('이 내용과 연락처를 의뢰 확인과 제작에 쓰는 데 동의해요'))}</span><small class="sx-small">${esc(t('제작으로 이어지지 않으면 90일 뒤 지워요.'))}</small></label>`+
-      `<label class="sx-tick" data-in><input type="checkbox" data-bind="rights" ${a.rights?'checked':''}><span>${esc(t('보내는 사진 · 로고 · 음악 · 문구를 쓸 권리가 있어요'))}</span><small class="sx-small">${esc(ctx.flags?.real?t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실제 인물은 출연하실 분의 동의를 확인한 뒤에만 만들어요.'):t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실존 인물을 닮게 만드는 요청은 받지 않아요.'))}</small></label><p class="sx-small sx-q-terms" data-in>${esc(a.package==='photo'?t('결제는 첫 장을 보신 뒤에 해요. 결제 안내는 그때 담당자가 「내 광고 방」에 남겨 드려요. 첫 장을 승인하시기 전에 결제하셨다면 그만두실 때 전액 돌려드리고, 나머지 장을 만들기 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 사진은 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'):t('결제는 글 콘티를 보신 뒤에 해요. 결제 안내는 그때 담당자가 「내 광고 방」에 남겨 드려요. 결제 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드리고, 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'))}</p>${(()=>{const items=trustItems({real:!!ctx.flags?.real});return items.length?`<details class="sx-trust-box" data-trust-box data-in><summary class="sx-small">${esc(t('권리와 안전 안내 보기'))}</summary><dl class="sx-trust-list">${items.map(item=>`<div class="sx-trust-item" data-trust-id="${esc(item.id)}"><dt>${esc(t(item.q))}</dt><dd>${esc(t(item.a))}</dd></div>`).join('')}</dl></details>`:'';})()}`);
+      `<label class="sx-tick" data-in><input type="checkbox" data-bind="rights" ${a.rights?'checked':''}><span>${esc(t('보내는 사진 · 로고 · 음악 · 문구를 쓸 권리가 있어요'))}</span><small class="sx-small">${esc(ctx.flags?.real?t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실제 인물은 출연하실 분의 동의를 확인한 뒤에만 만들어요.'):t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실존 인물을 닮게 만드는 요청은 받지 않아요.'))}</small></label><label class="sx-tick is-optional" data-in><input type="checkbox" data-bind="marketingConsent" ${a.marketingConsent?'checked':''}${ctx.sending?' disabled':''}><span>${esc(t('제작 완료 후 후속 활용 안내와 새 소식을 메일로 받아 볼게요 (선택)'))}</span><small class="sx-small">${esc(t('고르지 않으셔도 접수와 제작은 똑같이 진행돼요.'))}</small></label><p class="sx-small sx-q-terms" data-in>${esc(ctx.prepaid&&a.package==='photo'?t('크몽에서 먼저 결제하신 주문이라 첫 장을 확인하신 뒤 나머지 사진을 만들어요.')+' '+t('첫 장을 승인하시기 전에 그만두시면 전액 돌려드리고, 나머지 장을 만들기 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 사진은 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'):a.package==='photo'?t('결제는 첫 장을 보신 뒤에 해요. 결제 안내는 그때 담당자가 「내 광고 방」에 남겨 드려요. 첫 장을 승인하시기 전에 결제하셨다면 그만두실 때 전액 돌려드리고, 나머지 장을 만들기 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 사진은 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'):ctx.prepaid?t('크몽에서 먼저 결제하신 주문이라 글 콘티를 확인하신 뒤 바로 장면 이미지를 만들어요.')+' '+t('장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드리고, 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'):t('결제는 글 콘티를 보신 뒤에 해요. 결제 안내는 그때 담당자가 「내 광고 방」에 남겨 드려요. 결제 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드리고, 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'))}</p>${(()=>{const items=trustItems({real:!!ctx.flags?.real});return items.length?`<details class="sx-trust-box" data-trust-box data-in><summary class="sx-small">${esc(t('권리와 안전 안내 보기'))}</summary><dl class="sx-trust-list">${items.map(item=>`<div class="sx-trust-item" data-trust-id="${esc(item.id)}"><dt>${esc(t(item.q))}</dt><dd>${esc(t(item.a))}</dd></div>`).join('')}</dl></details>`:'';})()}`);
   },
 };
 // 시험이 단계 화면을 그려 보는 창(읽기 전용). 앱은 쓰지 않는다.
@@ -386,7 +386,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const a=backend.answers||emptyAnswers();if(!a.refs?.length)a.refs=[{url:'',points:[],why:''}];
   // 맞춤 인물 스위치(판 3, 서버가 허락한 값 — request-backend). 꺼져 있으면 저장돼 있던 「맞춤 인물」 고름은 비운다(서버가 보내기를 409로 막는다).
   // 실제 인물 출연은 그 스위치가 켜져 있을 때만 — 꺼져 있으면 새 가상 인물로 돌린다. photos: 인물 사진을 받는 길(공개 의뢰서)인가.
-  const ctx={flags:backend.personaFlags?.()||{request:false,real:false,models:false},photos:!!backend.personaPhotos};
+  const ctx={flags:backend.personaFlags?.()||{request:false,real:false,models:false},photos:!!backend.personaPhotos,prepaid:!!backend.prepaid,paid:!!(backend.paid||backend.prepaid),paidDue:backend.paidDue||'',paidPackage:backend.paidPackage||''};
   if(!a.personaRequest||typeof a.personaRequest!=='object')a.personaRequest=emptyAnswers().personaRequest;
   // 꺼진 스위치로 비우는 것은 공개 초안 길(photos)뿐이다 — 프로젝트 길 의뢰서는 진행 중인 인물 요청 · 내 모델 다시 쓰기를 그대로 둔다(판 3 화면 검수 F3, 판 4 D8).
   if(ctx.photos&&a.modelChoice==='custom'&&!ctx.flags.request)a.modelChoice='';
@@ -419,7 +419,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const host=root.querySelector('.sx-q'),$=selector=>host.querySelector(selector),form=$('[data-ask]'),mon=$('[data-mon]'),lines=$('[data-lines]');
   // 세 막의 손님 상태(서버로 보내지 않는다): 고른 갈래(제품은 업종을 고르기 전까지 kind가 비어 있다) · 갈래 추천 · 같은 이름 알림 · 달력 쪽.
   // calOpen: 확인 화면의 접힌 달력을 손님이 펼쳤는가(3판). hadPage: 자료 화면의 주소 칸에 주소가 있었는가 — 바뀌면 사진 칸의 「꼭」 · 「있으면」을 다시 그린다.
-  const view={group:groupOf(a.kind)?.id||backend.fitGroup||'',peek:'',guess:{},sameName:'',nameOk:false,page:0,calOpen:false,hadPage:hasPage(a)};
+  const view={group:groupOf(a.kind)?.id||backend.fitGroup||'',peek:'',guess:{},sameName:'',nameOk:false,page:0,calOpen:false,hadPage:hasPage(a),sending:!!backend.sending};
   const blobs=new Set();
   const step=()=>steps[index];
   const say=text=>{$('[data-live]').textContent=text;};
@@ -444,7 +444,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(saving){saveAgain=true;return saving;}
     saving=(async()=>{
       const mark=$('[data-saved]');let ok=true;
-      try{await backend.save?.(a,step().id);mark.classList.remove('is-error');mark.textContent=t('저장됨');mark.getAnimations?.().forEach(item=>item.cancel());play(mark,[{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.8},{opacity:0}],{duration:1600});}
+      try{/* GA2(v4-r2): 저장을 보낸 그 구성만 잠근다 — 저장하는 동안 바꾼 화면 선택은 서버에 잠긴 구성으로 되돌린다. */const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){const prevPkg=a.package;a.package=savedPkg;/* GA4(v4-r5): 확인 화면(review)과 사진↔영상 전환(files 슬롯 변경)만 본문을 다시 그리고, 같은 슬롯의 입력 단계는 포커스를 지킨다. */const slotChanged=Boolean(pkgOf({package:prevPkg})?.photo)!==Boolean(pkgOf(a)?.photo);if(step().id==='where')setRows('package',a.package);else if((step().id==='review'||step().id==='files'&&slotChanged)&&!busy)render(0,{focus:false});renderSlate();}}mark.classList.remove('is-error');mark.textContent=t('저장됨');mark.getAnimations?.().forEach(item=>item.cancel());play(mark,[{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.8},{opacity:0}],{duration:1600});}
       catch{ok=false;mark.getAnimations?.().forEach(item=>item.cancel());mark.classList.add('is-error');mark.textContent=t('저장하지 못했어요. 다시 시도할게요');if(!closed)saveTimer=setTimeout(writeNow,8000);}
       saving=null;
       if(saveAgain){saveAgain=false;return writeNow();}
@@ -463,7 +463,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(s.id==='who'||s.id==='review')defaultContactLocale();
     if(s.id==='files')view.hadPage=hasPage(a);
     host.dataset.act=String(s.act||1);
-    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null});
+    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null,sending:!!view.sending});
     // 제작 자리 한 줄: 확인 화면은 받고 싶은 날 아래에 그 줄이 있어(whenBlock) 머리에 다시 얹지 않는다.
     if(index===seatAt&&backend.seat&&s.id!=='review')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-q-seat" data-seat data-in>${esc(seatText(backend.seat))}</p>`);
     if(index===0&&backend.fitApplied)(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-fit-banner" data-fit-banner data-in>${esc(t('60초 진단 결과를 미리 채워 두었어요. 자유롭게 바꾸실 수 있어요.'))}</p>`);
@@ -487,7 +487,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   }
   // 보내기 단추는 막지 않는다. 빠진 게 있으면 단추에 무엇인지 쓰고, 누르면 그 칸으로 데려간다.
   // 주소 칸은 서버가 보낼 때 읽지 못하는 글(빈칸 섞인 검색어 따위)이면 거절하므로, 보내기 전에 자료 화면 맨 위 그 칸으로 데려간다(3판 검수 P2).
-  const missing=()=>!a.name?{step:'files',bind:'name',text:k('광고할 것의 이름을 알려 주세요')}:!pageLinkOk(a.pageUrl)?{step:'files',bind:'pageUrl',text:k('적어 주신 주소를 다시 확인해 주세요')}:!(a.contactName&&(a.email||a.phone))?{step:'who',bind:a.contactName?'email':'contactName',text:k('성함과 연락받을 곳을 알려 주세요')}:!(a.consent&&a.rights)?{step:'review',bind:a.consent?'rights':'consent',text:k('동의 칸을 확인해 주세요')}:null;
+  const missing=()=>view.sending?null:!a.name?{step:'files',bind:'name',text:k('광고할 것의 이름을 알려 주세요')}:!pageLinkOk(a.pageUrl)?{step:'files',bind:'pageUrl',text:k('적어 주신 주소를 다시 확인해 주세요')}:!(a.contactName&&(a.email||a.phone))?{step:'who',bind:a.contactName?'email':'contactName',text:k('성함과 연락받을 곳을 알려 주세요')}:!(a.consent&&a.rights)?{step:'review',bind:a.consent?'rights':'consent',text:k('동의 칸을 확인해 주세요')}:null;
   function updateNext(){
     const gap=step().id==='review'?missing():null;
     const id=step().id,later=id==='files'&&slotsFor(a.kind).some(slot=>needOf(a,slot)&&!filesOf(a,slot.id).length&&!a.slots[slot.id]?.none);
@@ -575,7 +575,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
       const group=GROUPS.find(item=>item.id===el.dataset.id);if(!group)return;
       const changed=view.group!==group.id;view.group=group.id;view.peek='';
       if(group.id!=='product')a.kind=group.kinds[0];else if(!group.kinds.includes(a.kind))a.kind='';
-      if(changed||!a.package||!a.channels.length){a.channels=[group.channel];a.package=group.package;}
+      if(changed||!a.package||!a.channels.length){a.channels=[group.channel];/* GB2(v4): 결제가 확인된 구성은 갈래를 바꿔도 그대로 둔다. GA24(v4-r2): 구성이 미정인 결제 건은 추천값으로 채우지 않고 손님이 고르게 한다. */if(!ctx.paidPackage&&!ctx.paid)a.package=group.package;}
       render(0,{focus:false});form.querySelector(`[data-do="group"][data-id="${group.id}"]`)?.focus({preventScroll:true});saved();
     },
     guessopen(){view.guess={...view.guess,open:true};render(0,{focus:false});form.querySelector('[data-guess]')?.focus();},
@@ -587,13 +587,13 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     day(el){if(el.disabled)return;a.date=el.dataset.id;a.dateFree=false;form.querySelectorAll('[data-do="day"]').forEach(item=>item.setAttribute('aria-pressed',item===el?'true':'false'));syncDatePicks();updateDateAdvice();skyDate();renderSlate();saved();},
     calmove(el){view.page=Math.max(0,Math.min(3,view.page+Number(el.dataset.id)));const cal=form.querySelector('[data-cal]');if(cal){const box=document.createElement('div');box.innerHTML=calendarView(a,view.page);cal.replaceWith(box.firstElementChild);form.querySelector(`[data-do="calmove"][data-id="${el.dataset.id}"]`)?.focus({preventScroll:true});}},
     recdate(){a.date=recDay(a);a.dateFree=false;const at=Math.floor((Date.parse(a.date+'T00:00:00Z')-todayKst())/DAY_MS/35);if(at!==view.page){view.page=Math.max(0,Math.min(3,at+0));const cal=form.querySelector('[data-cal]');if(cal){const box=document.createElement('div');box.innerHTML=calendarView(a,view.page);cal.replaceWith(box.firstElementChild);}}form.querySelectorAll('[data-do="day"]').forEach(item=>item.setAttribute('aria-pressed',item.dataset.id===a.date?'true':'false'));syncDatePicks();updateDateAdvice();skyDate();renderSlate();saved();},
-    fixmail(el){a.email=el.dataset.id;const input=form.querySelector('[data-bind="email"]');if(input)input.value=a.email;mailFix();input?.focus({preventScroll:true});renderSlate();saved();},
+    fixmail(el){/* GA15(v4-r2): 보내는 중 · 응답 확인 중에는 동의 값을 바꾸지 않는다. GA2(v4-r3): 이메일도 바꾸지 않는다. */if(view.sending)return;if(a.email!==el.dataset.id&&!view.sending)a.marketingConsent=false;a.email=el.dataset.id;const input=form.querySelector('[data-bind="email"]');if(input)input.value=a.email;mailFix();input?.focus({preventScroll:true});renderSlate();saved();},
     goto(el){const to=steps.findIndex(item=>item.id===el.dataset.id);if(to>=0)go(to,-1);},
     async later(){if(await writeNow()){backend.later?.(a,step().id);toast(t('저장했어요. 이 기기에서 다시 열면 여기부터 이어서 쓸 수 있어요.'));}else toast(t('지금은 저장하지 못했어요. 인터넷 연결을 확인해 주세요.'));},
     sheet(){setSheet(!host.classList.contains('sheet-open'));},
     kind(el){a.kind=el.dataset.id;showError('');form.querySelectorAll('[data-do="kind"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},
     channel(el){toggleIn(a.channels,el.dataset.id);setChip(el,a.channels.includes(el.dataset.id));renderSlate();saved();},
-    package(el){a.package=el.dataset.id;setRows('package',a.package);renderSlate();saved();},
+    package(el){if(ctx.paidPackage&&el.dataset.id!==ctx.paidPackage){showError(t('이미 결제가 확인된 의뢰는 패키지를 바꿀 수 없어요.'));return;}a.package=el.dataset.id;setRows('package',a.package);renderSlate();saved();},
     action(el){a.action=a.action===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="action"]').forEach(item=>setChip(item,item.dataset.id===a.action));renderSlate();saved();},
     avoid(el){toggleIn(a.avoid,el.dataset.id);setChip(el,a.avoid.includes(el.dataset.id));saved();},
     // 계속 도는 영상(모델의 4초 · 예시 작품)의 멈춤 · 재생. 큰 칸에서 멈춰 두면 사람을 바꿔도 첫 장면에 선다. 글은 play · pause 사건이 맞춘다.
@@ -726,19 +726,25 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   }
   const loadImage=url=>new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=url;});
   async function submit(){
-    const button=$('[data-do="next"]');button.disabled=true;$('[data-next-label]').textContent=t('보내는 중');showError('');clearTimeout(saveTimer);saveTimer=0;
+    /* 보내는 동안(GB1)에는 후속 안내 동의 칸도 잠근다 — 보낸 값과 화면의 값이 갈리지 않게. 잠금은 화면 상태(view.sending)라 언어를 바꿔 다시 그려도 그대로다(GB1 v3). */ const button=$('[data-do="next"]'),lock=on=>{view.sending=on;const marketing=form.querySelector('[data-bind="marketingConsent"]');if(marketing)marketing.disabled=on;const email=form.querySelector('[data-bind="email"]');if(email)email.disabled=on;};button.disabled=true;lock(true);$('[data-next-label]').textContent=t('보내는 중');showError('');clearTimeout(saveTimer);saveTimer=0;
     defaultContactLocale();
-    try{const receipt=await backend.submit(a);sent=receipt;rememberSent(a.name,receipt.at);showReceipt(receipt);}
-    catch(error){$('[data-next-label]').textContent=t('다시 보내기');button.disabled=false;showError(error.message||t('보내지 못했어요. 다시 시도해 주세요.'));}
+    try{const receipt=await backend.submit(a);sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);showReceipt(receipt);}
+    catch(error){
+      // 응답이 끊긴 실패(GB2 v3 — 서버 상태 코드 없음)는 서버가 이미 받았는지 먼저 본다: 받았으면 같은 보내기를 한 번 더 해 접수증을 받고(서버가 같은 접수로 잇는다),
+      // 아직이라고 확인될 때만 동의 칸을 푼다. 알 수 없으면 동의 칸은 잠근 채 「다시 보내기」만 연다(보낸 값과 같은 값으로 다시 보낸다).
+      /* CB4(v4): 409도 서버 상태를 확인해 아직 보내지 않았다고 확인될 때만 동의 칸을 푼다. */ const state=(!error?.status||error.status===409)&&backend.sentState?await backend.sentState():'draft';
+      if(state==='sent')try{const receipt=await backend.submit(a);sent=receipt;view.sending=false;rememberSent(a.name,receipt.at);showReceipt(receipt);return;}catch{}
+      $('[data-next-label]').textContent=t('다시 보내기');button.disabled=false;if(state==='draft')lock(false);showError(error.message||t('보내지 못했어요. 다시 시도해 주세요.'));
+    }
   }
   // 접수증(언어를 바꾸면 같은 틀로 다시 그린다 — 접수 시각은 처음 연 때 값).
   let sentAt=null;
   function receiptHtml(receipt){
-    const pkg=pkgOf(a),when=sentAt||new Date(receipt.at||Date.now());
+    const pkg=pkgOf(a),when=sentAt||new Date(receipt.at||Date.now()),due=receipt&&Object.hasOwn(receipt,'paidDue')?receipt.paidDue:ctx.paidDue,isPrepaid=receipt&&Object.hasOwn(receipt,'prepaid')?receipt.prepaid:ctx.prepaid;
     const stamp=locale()==='ko'?`${when.getFullYear()}.${String(when.getMonth()+1).padStart(2,'0')}.${String(when.getDate()).padStart(2,'0')} ${String(when.getHours()).padStart(2,'0')}:${String(when.getMinutes()).padStart(2,'0')}`:Number.isFinite(when.getTime())?new Intl.DateTimeFormat(intlLocale(locale()),{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(when):'';
     // 맞춤 인물이면 「모델」 다음에 보낸 인물 사진 장수(판 3 화면 검수 F2 — 확인 단계 요약과 같은 줄).
     const personaCount=a.modelChoice==='custom'?PERSONA_SLOTS.reduce((sum,slot)=>sum+filesOf(a,slot.id).length,0):0;
-    const rows=[[k('광고할 것'),a.name],[k('길이'),pkg?t('{label} · {price}부터',{label:t(pkg.label),price:price(pkg.price)}):t('추천해 주세요')],[k('받으실 날'),pkg?.days?t('결제한 날부터 {days}일',{days:pkg.days}):pkg?t('구성에 맞춰 함께 정해요'):''],[k('수정'),pkg&&!pkg.days?t('구성에 맞춰 함께 정해요'):revisionNote(pkg)],[k('올릴 곳'),channelText(a)||t('제안해 주세요')],[k('모델'),a.modelChoice==='none'?t('사람 없이 제품만'):a.modelChoice==='custom'?t('맞춤 인물 요청 · {kind}',{kind:personaKindLabel(a)}):a.modelChoice==='persona'?pickedLabel(a):modelList(a)||t('추천해 주세요')],[k('인물 사진'),personaCount?t('{count}장',{count:personaCount}):''],[k('받은 자료'),t('{count}개',{count:slotCount(a)})],[k('연락받을 곳'),a.email||a.phone||'']].filter(([,value])=>value);
+    const rows=[[k('광고할 것'),a.name],[k('길이'),pkg?t('{label} · {price}부터',{label:t(pkg.label),price:price(pkg.price)}):t('추천해 주세요')],[k('받으실 날'),/* GA16(v4-r2): 결제가 확인된 날 · 크몽 선결제 기준을 접수증에도 같게 보인다. *//* GA3 · GA6(v4-r4): 제출 응답에 실린 최신 납품일(빈 값 포함)과 선결제 여부가 먼저다. */due?dayLabel(due):isPrepaid&&pkg?.days?t('결제와 필수 자료 확인이 모두 끝난 날부터 {days}일',{days:pkg.days}):pkg?.days?t('결제한 날부터 {days}일',{days:pkg.days}):pkg?t('구성에 맞춰 함께 정해요'):''],[k('수정'),pkg&&!pkg.days?t('구성에 맞춰 함께 정해요'):revisionNote(pkg)],[k('올릴 곳'),channelText(a)||t('제안해 주세요')],[k('모델'),a.modelChoice==='none'?t('사람 없이 제품만'):a.modelChoice==='custom'?t('맞춤 인물 요청 · {kind}',{kind:personaKindLabel(a)}):a.modelChoice==='persona'?pickedLabel(a):modelList(a)||t('추천해 주세요')],[k('인물 사진'),personaCount?t('{count}장',{count:personaCount}):''],[k('받은 자료'),t('{count}개',{count:slotCount(a)})],[k('연락받을 곳'),a.email||a.phone||'']].filter(([,value])=>value);
     // 다음에 일어날 일: 사진 상품은 첫 장 → 나머지, 영상은 방향 두 안 → 제작.
     // 맞춤 인물(판 3)은 확인 다음에 인물 검토 한 걸음 — 견적 전에는 비용이 생기지 않고, 기준 얼굴 · 동작 시안을 확인받은 인물만 광고에 쓴다.
     const next=[[k('저희가 내용을 확인해요'),k('평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요.')],...(a.modelChoice==='custom'?[[k('맞춤 인물을 검토해요'),k('보내 주신 글과 사진으로 만들 수 있는지 보고 견적을 보내 드려요. 기준 얼굴과 동작 시안을 확인하신 인물만 광고에 써요.')]]:a.modelChoice==='persona'?[[k('내 모델 연결을 확인해요'),k('브랜드와 고르신 모델을 확인하고, 이번 광고에 쓸 범위를 정리해 보내 드려요. 그 범위를 확인하신 뒤에 만들어요.')]]:[]),...(pkg?.photo?[[k('첫 장을 먼저 보내 드려요'),a.modelChoice==='none'?k('제품만 담은 첫 장으로 방향을 맞춰요. 의견을 주시면 그 결로 나머지를 만들어요.'):k('모델이 제품을 든 첫 장으로 방향을 맞춰요. 의견을 주시면 그 결로 나머지를 만들어요.')],[k('나머지 사진을 보내 드려요'),k('사진이 나온 뒤에도 정해진 횟수만큼 고칠 수 있어요.')]]:[[k('방향 두 안을 보내 드려요'),k('무엇으로 기억에 남길지 두 방향과 모델, 값 · 받으실 날 · 수정 횟수예요. 고르시면 한 문장과 글 콘티, 컷마다 장면 이미지를 차례로 보내 드려요. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있어요.')],[k('의견을 반영한 뒤 제작해요'),k('확인하시기 전에는 영상을 만들지 않아요.')]])];
@@ -786,17 +792,18 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   });
   host.addEventListener('input',event=>{
     const el=event.target;const bind=el.dataset?.bind;if(!bind)return;
+    /* GA14(v4-r3): 보내는 동안(응답 미확정 포함)에는 이메일 · 동의 값을 바꾸지 않는다 — 화면을 고쳐도 보낸 값으로 되돌린다. */ if(view.sending&&(bind==='email'||bind==='marketingConsent')){if(bind==='email')el.value=a.email;else el.checked=!!a.marketingConsent;return;}
     if(bind==='refUrl')a.refs[0].url=el.value;
     else if(bind.startsWith('persona.'))a.personaRequest[bind.slice(8)]=el.value;
-    else if(el.type==='checkbox')a[bind]=el.checked;
+    else if(el.type==='checkbox'){/* GA3(v4-r2): 보내는 동안에는 동의 칸이 잠긴다. */if(!(bind==='marketingConsent'&&view.sending))a[bind]=el.checked;}
     else a[bind]=el.value;
-    if(bind==='email'){const box=$('[data-mail-fix]');if(box&&!box.hidden){box.hidden=true;box.textContent='';}}
+    if(bind==='email'){if(!view.sending)a.marketingConsent=false;const box=$('[data-mail-fix]');if(box&&!box.hidden){box.hidden=true;box.textContent='';}}
     if(bind==='name'&&view.sameName){view.sameName='';form.querySelector('[data-same-name]')?.remove();}
     if(bind==='screenText'||bind==='oneThing'||bind==='name')updateCopy();
     if(bind==='noticeText')updateNoticeLine();
     if(bind==='pageUrl')redrawNeeds();
     if(step().id==='review')updateNext();
-    if(!['consent','rights'].includes(bind))renderSlateSoon();
+    if(!['consent','rights','marketingConsent'].includes(bind))renderSlateSoon();
     saved();
   });
   let slateTimer=0;const renderSlateSoon=()=>{clearTimeout(slateTimer);slateTimer=setTimeout(renderSlate,260);};

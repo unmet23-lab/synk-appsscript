@@ -78,7 +78,7 @@ function 클로드목록(뿌리, 규칙, 못오름, 결과, 이후, 선택) {
     if (선택 && !선택.포함(폴더)) continue;
     // 옛 워크트리 폴더는 D:\SYNK-claude-history\projects로 옮기고 정션으로 이어 둔 것이 많다(12-02 실측 147개). 연결도 따라간다.
     if (!d.isDirectory()) {
-      if (!d.isSymbolicLink()) continue;
+      if (!d.isSymbolicLink() || 규칙.연결폴더 === false) continue;
       try { if (!fs.statSync(폴더).isDirectory()) continue; } catch (e) { 못(폴더, e); continue; }
     }
     let 파일들;
@@ -238,7 +238,7 @@ function 세션기록목록(옵션 = {}, 못오름, 이후 = -Infinity, 인자�
   const 결과 = [];
   클로드목록(뿌리 || path.join(os.homedir(), '.claude', 'projects'), 규칙, 못오름, 결과, 이후, 선택);
   const 코덱스 = 옵션.코덱스홈 || process.env.SYNK_RETRO_CODEX_HOME || (!뿌리 && (process.env.CODEX_HOME || path.join(os.homedir(), '.codex')));
-  if (코덱스) 코덱스목록(코덱스, 소속, 이후, 결과, 못오름, 선택);
+  if (옵션.코덱스홈 !== false && 코덱스) 코덱스목록(코덱스, 소속, 이후, 결과, 못오름, 선택);
   const 제미나이 = 옵션.제미나이홈 || process.env.SYNK_RETRO_GEMINI_HOME || (!뿌리 && path.join(os.homedir(), '.gemini'));
   if (제미나이) {
     for (const 앱 of ['antigravity', 'antigravity-cli']) 제미나이목록(path.join(제미나이, 앱), 소속, 이후, 결과, 못오름, 선택);

@@ -325,7 +325,28 @@ const 액션항목인가 = (it) => 일반객체인가(it) && typeof it.token ===
 function 상태읽기(파일) {
   let 원문;
   try { 원문 = fs.readFileSync(파일, 'utf8'); } catch (e) { if (e.code === 'ENOENT') 원문 = ''; else throw e; }
-  if (!원문.trim()) return { version: 1, schema: 상태스키마, items: {}, processedKeys: [], seq: 0 };
+  return 상태풀기(원문, 파일);
+}
+/**
+ * 엄격 읽기 — 파일을 단 한 번(readFileSync) 읽어 그 결과 하나로만 판정한다(stat · exists와 나눠 읽지 않아 그 사이 바뀌는 틈이 없다).
+ *   ENOENT → { ok: false, reason: 'STATE_MISSING' }
+ *   빈 파일 · JSON/형식 오류 · 그 밖의 I/O 오류(EBUSY · EPERM …) → { ok: false, reason: 'READ_ERROR', error }
+ *   정상 → { ok: true, state }
+ * 「항목이 없다(NOT_FOUND)」는 ok: true인 state에서만 확정할 수 있다.
+ */
+function 상태엄격읽기(파일) {
+  let 원문;
+  try { 원문 = fs.readFileSync(파일, 'utf8'); } catch (e) {
+    if (e?.code === 'ENOENT') return { ok: false, reason: 'STATE_MISSING' };
+    return { ok: false, reason: 'READ_ERROR', error: String(e?.message || e).slice(0, 200) };
+  }
+  if (!String(원문).trim()) return { ok: false, reason: 'READ_ERROR', error: '빈 상태 파일' };
+  try { return { ok: true, state: 상태풀기(원문, 파일) }; } catch (e) {
+    return { ok: false, reason: 'READ_ERROR', error: String(e?.message || e).slice(0, 200) };
+  }
+}
+function 상태풀기(원문, 파일) {
+  if (!String(원문).trim()) return { version: 1, schema: 상태스키마, items: {}, processedKeys: [], seq: 0 };
   const v = JSON.parse(원문);
   const 틀림 = (까닭) => new 스키마오류(`INVALID_ACTION_STATE_SCHEMA: 텔레그램 액션 state 형식이 아니다(${까닭}) — 덮어쓰지 않는다: ${파일}`);
   if (!일반객체인가(v)) throw 틀림('최상위가 일반 객체가 아님');
@@ -430,7 +451,8 @@ function 대기있음({ env = process.env, 상태파일, 지금 = Date.now(), �
   if (!판.ok) return false;
   try {
     const s = 상태읽기(판.상태경로);
-    return Object.values(s.items).some((it) => it && (it.status === 'pending' || 복구창발송(it, 지금)));
+    // 워크스페이스 채널 항목은 텔레그램 버튼이 없다 — getUpdates로 받을 일이 아니다
+    return Object.values(s.items).some((it) => it && it.channel !== 'workspace' && (it.status === 'pending' || 복구창발송(it, 지금)));
   } catch { return true; }
 }
 
@@ -451,6 +473,67 @@ function 버튼만들기(토큰, okLabel = '✅ 승인', noLabel = '⏭ 건너�
   return { inline_keyboard: [[칸(okLabel, `act:${토큰}:ok`), 칸(noLabel, `act:${토큰}:no`)]] };
 }
 
+// ── 승인 전달 채널(2026-12-07, docs/설계_워크스페이스_운영승인함_20261207.md) ─────────────────────────
+// 운영 기본은 워크스페이스 운영 승인함이다(텔레그램 API 0회). SYNK_OPS_APPROVAL_CHANNEL=telegram|both로 텔레그램을 다시 켠다.
+// 시험 자리이거나 fetchImpl을 주입한 호출은 예전 텔레그램 계약 그대로 둔다(기존 시험 호환).
+const 채널들 = Object.freeze(['workspace', 'telegram', 'both']);
+const 화면글최대 = 4500;
+// 시험 자리 판정 — env에 NODE_TEST_CONTEXT 열쇠를 직접 넣어 넘겼으면 그 값을 먼저 본다(시험이 운영 기본 경로를 밟아 볼 수 있게).
+// 운영에서는 env가 process.env라 판정이 같다
+const 채널시험자리 = (env) => (env && Object.prototype.hasOwnProperty.call(env, 'NODE_TEST_CONTEXT') ? Boolean(env.NODE_TEST_CONTEXT) : Boolean(process.env.NODE_TEST_CONTEXT));
+/** 전달 채널과 그 채널이 명시값(SYNK_OPS_APPROVAL_CHANNEL)에서 왔는지 → { channel, explicit, invalidValue? }.
+ *  알 수 없는 값(오타)은 invalidValue로 남기고 명시가 아닌 기본값(운영 workspace · 시험 자리와 fetchImpl 주입은 telegram)으로 처리한다 */
+function 전달채널정보(env = process.env, fetchImpl) {
+  const 원값 = String(env?.SYNK_OPS_APPROVAL_CHANNEL || '').trim();
+  const 값 = 원값.toLowerCase();
+  if (채널들.includes(값)) return { channel: 값, explicit: true };
+  const channel = typeof fetchImpl === 'function' || 채널시험자리(env) ? 'telegram' : 'workspace';
+  return { channel, explicit: false, ...(원값 ? { invalidValue: 원값.slice(0, 40) } : {}) };
+}
+function 전달채널(env = process.env, fetchImpl) { return 전달채널정보(env, fetchImpl).channel; }
+const 첨부거절글 = '첨부 파일(filePath)은 아직 워크스페이스 운영 승인함에 직접 올릴 수 없다 — SYNK_OPS_APPROVAL_CHANNEL=both 또는 telegram으로 보내거나 파일 없이 보낸다';
+/** 워크스페이스에 올리는 지문 — 서버 상한(128자 · 한 줄)에 맞으면 원래 지문, 아니면 해시 */
+function 워크스페이스지문(it) {
+  const f = String(it?.fingerprint ?? '');
+  if (f && f.length <= 128 && !/[\u0000-\u001f\u007f-\u009f]/.test(f)) return f;
+  return `h:${crypto.createHash('sha256').update(f).digest('hex').slice(0, 40)}`;
+}
+const 화면칸 = (text, okLabel, noLabel) => ({
+  displayText: String(text ?? '').slice(0, 화면글최대),
+  ...(okLabel ? { okLabel: String(okLabel).slice(0, 40) } : {}),
+  ...(noLabel ? { noLabel: String(noLabel).slice(0, 40) } : {}),
+});
+
+/**
+ * 워크스페이스 채널 보내기 — 텔레그램을 부르지 않고 OS 잠금 안에서 곧바로 pending으로 원자 저장한다.
+ * 중복(같은 kind · refId · fingerprint) · 대체(같은 kind · refId의 앞선 pending → superseded) 규칙은 텔레그램 길과 같다.
+ */
+function 워크스페이스보내기({ 판, kind, refId, fingerprint, text, okLabel, noLabel, meta }) {
+  const 안전meta = meta === null || meta === undefined ? null : JSON.parse(JSON.stringify(meta));
+  let 결과 = null;
+  const r = 잠금안(판.상태경로, 보내기잠금ms, (s, 저장) => {
+    const 지움 = 낡은발송정리(s);
+    const 지금 = Date.now();
+    const 같은 = Object.values(s.items).find((it) => it && it.kind === kind && it.refId === refId && it.fingerprint === fingerprint
+      && 중복상태들.includes(it.status) && (it.status !== 'sending' || 유예중발송(it, 지금)));
+    if (같은) { 결과 = { ok: true, duplicate: true, token: 같은.token, status: 같은.status, item: { ...같은 }, channel: 'workspace' }; if (지움) 저장(); return; }
+    let 토큰;
+    do { 토큰 = crypto.randomBytes(5).toString('hex'); } while (s.items[토큰]);
+    s.seq = (s.seq || 0) + 1;
+    const 때 = new Date(지금).toISOString();
+    const 밀림 = [];
+    for (const it of Object.values(s.items)) {
+      if (it && it.kind === kind && it.refId === refId && it.status === 'pending') { it.status = 'superseded'; it.closedAt = 때; 밀림.push(it.token); }
+    }
+    const 항목 = { token: 토큰, seq: s.seq, kind, refId, fingerprint, ...(안전meta ? { meta: 안전meta } : {}), channel: 'workspace', ...화면칸(text, okLabel, noLabel), status: 'pending', sentAt: 때 };
+    s.items[토큰] = 항목;
+    저장();
+    결과 = { ok: true, token: 토큰, kind, refId, status: 'pending', item: { ...항목 }, channel: 'workspace', superseded: 밀림 };
+  });
+  if (r && r.busy) return { ok: false, 코드: 1, error: `액션 state 잠금을 ${보내기잠금ms / 1000}초 안에 잡지 못해 저장하지 않았다 — 잠시 뒤 다시` };
+  return 결과;
+}
+
 async function 보내기({ kind, refId, fingerprint, text = '', okLabel, noLabel, filePath = '', relPath = '', meta = null, silent = false, 대상, fetchImpl, env = process.env, 상태파일, uploadTimeout } = {}) {
   if (!종류들.includes(kind)) return { ok: false, 코드: 1, error: `kind는 ${종류들.join(' · ')} 중 하나다(받은 값: ${kind})` };
   try { refId = 짧은글(refId, 'refId'); fingerprint = 짧은글(fingerprint, 'fingerprint'); } catch (e) { return { ok: false, 코드: 1, error: e.message }; }
@@ -458,12 +541,33 @@ async function 보내기({ kind, refId, fingerprint, text = '', okLabel, noLabel
   if (꺼짐인가(env)) return { ok: false, skipped: true, error: 'SYNK_TELEGRAM_ACTIONS_ENABLED=off — 액션 승인 요청을 보내지 않는다' };
   const 판 = 격리판정({ env, 상태파일, 쓰기: true });
   if (!판.ok) return { ok: false, 코드: 2, error: 판.error };
+  const 채널정보 = 전달채널정보(env, fetchImpl);
+  let 채널 = 채널정보.channel;
+  // 단일 불변식: 로컬 파일이 붙은 요청은 워크스페이스에 실물을 띄울 수 없으므로 워크스페이스 카드로 올리지 않는다.
+  // 명시한 workspace면 조용히 버리지 않고 거절하고, 운영 기본(자동)이면 텔레그램 단독으로 보낸다(파일 없는 요청은 그대로 workspace 단독)
+  const 파일있음 = Boolean(String(filePath || '').trim());
+  let 자동파일 = false;
+  if (채널 === 'workspace' && 파일있음) {
+    if (채널정보.explicit) return { ok: false, 코드: 2, error: 첨부거절글 };
+    채널 = 'telegram'; 자동파일 = true;
+  }
+  if (채널 === 'workspace') return 워크스페이스보내기({ 판, kind, refId, fingerprint, text, okLabel, noLabel, meta });
+  // both 채널이나 운영 자동 전환으로 파일을 보낼 때는 실제 파일 바이트가 가야 승인 카드가 된다 — 없는 파일은 아무것도 쓰기 전에 거절하고,
+  // 발송이 글 대체(fallback)로 끝나면 예약을 회수해 실패로 돌려준다. 명시한 telegram 채널과 시험 주입 fetchImpl의 글 대체는 예전처럼 성공으로 둔다
+  const 첨부엄격 = 파일있음 && (채널 === 'both' || 자동파일);
+  if (첨부엄격) {
+    let 읽힘 = false;
+    try { const 실 = path.resolve(String(filePath)); 읽힘 = fs.statSync(실).isFile(); if (읽힘) fs.accessSync(실, fs.constants.R_OK); } catch { 읽힘 = false; }
+    if (!읽힘) return { ok: false, 코드: 1, error: '첨부 파일을 찾지 못했다 — 글 대체로 승인 가능 카드를 만들지 않는다' };
+  }
   env = 시험토큰환경(env, { 격리: 판.격리 });   // 격리 · 시험이면 시험 전용 봇으로 보낸다(v5 GB1)
   const 망 = 격리망검사(판, env, fetchImpl);
   if (망) return 망;
   const 파일 = 판.상태경로;
   const 받는곳 = 대상 || 기본대상;
   const 안전meta = meta === null || meta === undefined ? null : JSON.parse(JSON.stringify(meta));
+  // 화면 글은 보낸 글 그대로만 남긴다(발송 전에 가짜 안내 글을 넣지 않는다). 파일이 붙은 항목은 hasFile로 표시해 워크스페이스 판에서 뺀다
+  const 화면 = { channel: 채널, ...화면칸(text, okLabel, noLabel), ...(파일있음 ? { hasFile: true } : {}) };
 
   // ① 텔레그램을 부르기 전에 OS 잠금 안에서 멱등 검사 뒤 sending으로 예약한다 — 발송 직후 확정 전 클릭은 수신이 보류한다
   let 토큰; let 중복 = null;
@@ -476,18 +580,28 @@ async function 보내기({ kind, refId, fingerprint, text = '', okLabel, noLabel
     if (같은) { 중복 = 같은; if (지움) 저장(); return true; }
     do { 토큰 = crypto.randomBytes(5).toString('hex'); } while (s.items[토큰]);
     s.seq = (s.seq || 0) + 1;
-    s.items[토큰] = { token: 토큰, seq: s.seq, kind, refId, fingerprint, ...(안전meta ? { meta: 안전meta } : {}), chat_id: 대상채팅(받는곳), status: 'sending', sentAt: new Date().toISOString() };
+    s.items[토큰] = { token: 토큰, seq: s.seq, kind, refId, fingerprint, ...(안전meta ? { meta: 안전meta } : {}), ...화면, chat_id: 대상채팅(받는곳), status: 'sending', sentAt: new Date().toISOString() };
     저장();
     return true;
   });
   if (예약.busy) return { ok: false, 코드: 1, error: `액션 state 잠금을 ${보내기잠금ms / 1000}초 안에 잡지 못해 보내지 않았다 — 잠시 뒤 다시` };
   if (중복) return { ok: true, duplicate: true, token: 중복.token, status: 중복.status, item: 중복 };
 
-  // ② 발송(잠금 밖)
+  // ② 발송(잠금 밖). 첨부 전용 요청(both · 운영 자동 전환)은 파일 올리기만 허용하고 글 대체(sendMessage)는 망에 나가기 전에 막는다 —
+  // 파일이 실패하면 버튼 달린 글 카드가 애초에 텔레그램에 생기지 않아, 응답을 잃어도 나중 클릭으로 승인되는 길이 없다(PC R4 GA6)
+  let 글대체막음 = false;
+  const 바탕fetch = fetchImpl || globalThis.fetch;
+  const 발송fetch = 첨부엄격 ? async (url, init) => {
+    if (/\/sendMessage(?:\?|$)/.test(String(url))) {
+      글대체막음 = true;
+      return { ok: false, status: 400, json: async () => ({ ok: false, description: '첨부 전용 요청이라 글 대체 발송을 막았다' }) };
+    }
+    return 바탕fetch(url, init);
+  } : fetchImpl;
   let 보냄;
   try {
     보냄 = await tg.시안보내기(받는곳, {
-      text, filePath: filePath ? path.resolve(filePath) : '', relPath, replyMarkup: 버튼만들기(토큰, okLabel, noLabel), silent: Boolean(silent), fetchImpl, env,
+      text, filePath: filePath ? path.resolve(filePath) : '', relPath, replyMarkup: 버튼만들기(토큰, okLabel, noLabel), silent: Boolean(silent), fetchImpl: 발송fetch, env,
       ...(uploadTimeout ? { uploadTimeout } : {}),
     });
   } catch (e) { 보냄 = { ok: false, delivery: 'uncertain', error: tg.가림(e?.message || e) }; }
@@ -497,7 +611,14 @@ async function 보내기({ kind, refId, fingerprint, text = '', okLabel, noLabel
     if (보냄.delivery !== 'uncertain') {
       잠금안(파일, 보내기잠금ms, (s, 저장) => { if (s.items[토큰]?.status === 'sending') { delete s.items[토큰]; 저장(); } });
     }
+    if (글대체막음 && 보냄.delivery !== 'uncertain') return { ok: false, 코드: 1, error: '첨부 파일을 보내지 못했다 — 글 대체로 승인 가능 카드를 만들지 않는다', delivery: 'failed', fallbackBlocked: true };
     return { ok: false, error: 보냄.error, delivery: 보냄.delivery || 'failed', ...(보냄.status ? { status: 보냄.status } : {}), ...(보냄.delivery === 'uncertain' ? { token: 토큰 } : {}) };
+  }
+  // 파일 대신 글만 갔다 — 첨부 없는 승인 카드를 남기지 않는다. 예약을 회수하고 보낸 메시지의 버튼도 지운다(best-effort)
+  if (첨부엄격 && 보냄.fallback) {
+    잠금안(파일, 보내기잠금ms, (s, 저장) => { if (s.items[토큰]?.status === 'sending') { delete s.items[토큰]; 저장(); } });
+    try { await tg.버튼지우기(보냄.chat_id, 보냄.message_id, { fetchImpl, env, timeout: 버튼지우기한도ms }); } catch { /* 모르는 토큰 버튼은 수신이 무시한다 */ }
+    return { ok: false, 코드: 1, error: '첨부 파일을 보내지 못했다 — 글 대체로 승인 가능 카드를 만들지 않는다', fallback: 보냄.fallback };
   }
   const 지울버튼 = [];
   let 내상태 = 'pending';
@@ -784,11 +905,17 @@ async function 실행완료(token, { execId, status, summary = '', error = '', r
     it.status = status;
     it.executedAt = new Date().toISOString();
     it.result = { ...(summary ? { summary: 가리기(summary) } : {}), ...(error ? { error: 가리기(error) } : {}) };
+    // 워크스페이스 항목은 텔레그램 답장 대신 결과 요약을 항목에 남긴다 — 운영 승인함이 이력으로 보인다
+    if (it.channel === 'workspace' || it.channel === 'both') {
+      if (replyText) it.resultSummary = 가리기(replyText, 300);
+      if (error) it.errorSummary = 가리기(error, 300);
+    }
     저장();
     항목 = { ...it };
     결과 = { ok: true, status, item: 항목 };
   });
   if (r && r.busy) return { ok: false, busy: true, error: '액션 state 잠금을 잡지 못했다 — 잠시 뒤 다시' };
+  if (결과.ok && 항목.channel === 'workspace') return 결과;
   if (!결과.ok || !replyText || !항목.message_id) return 결과;
   const 망 = 격리망검사(판, env, fetchImpl);
   if (망) return { ...결과, 답장: { ok: false, error: 망.error } };
@@ -798,10 +925,61 @@ async function 실행완료(token, { execId, status, summary = '', error = '', r
   return 결과;
 }
 
+// ── 워크스페이스 결정 반영(2026-12-07) ───────────────────────────────────────
+
+const 결정값 = Object.freeze({ approve: 'approved', reject: 'rejected' });
+const 외부잠금ms = 3_000;
+
+/**
+ * 워크스페이스 운영 승인함에서 내린 결정을 로컬 state에 멱등 반영한다(OS 잠금 안).
+ *   같은 decisionId면 alreadyApplied · 지문이 다르면 FINGERPRINT_MISMATCH · pending이 아니면 NOT_PENDING(덮어쓰지 않는다)
+ *   → { ok: true, status } · { ok: true, alreadyApplied: true, status } · { ok: false, skipped: true, reason } · { ok: false, busy: true }
+ */
+function 외부결정적용({ token, decision, fingerprint, decidedAt, decidedBy, decisionId, source = 'workspace' } = {}, { env = process.env, 상태파일 } = {}) {
+  if (!Object.hasOwn(결정값, String(decision))) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
+  if (typeof token !== 'string' || !/^[0-9a-f]{10}$/.test(token)) return { ok: false, skipped: true, reason: 'NOT_FOUND' };
+  if (typeof decisionId !== 'string' || !decisionId.trim()) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
+  const 판 = 격리판정({ env, 상태파일, 쓰기: true });
+  if (!판.ok) return { ok: false, 코드: 2, error: 판.error };
+  let 결과;
+  // 잠금 파일을 열지 못하는 오류(EPERM · 잘못된 경로 등)도 예외로 던지지 않고 { ok: false, error }로 돌려준다(다음 동기화에 다시)
+  let 잠금 = null;
+  try {
+    잠금 = OS잠금(잠금경로(판.상태경로), { 기다림ms: 외부잠금ms });
+    if (잠금.busy) { 잠금 = null; return { ok: false, busy: true, error: '액션 state 잠금을 잡지 못했다 — 다음 동기화에 다시' }; }
+    // 잠금 안에서 상태 파일을 단 한 번 읽고 그 결과만 쓴다 — 없거나(옮기는 중 · 일시 삭제) 못 읽으면 NOT_FOUND를 확정하지 않고 보류한다
+    const 읽음 = 상태엄격읽기(판.상태경로);
+    if (!읽음.ok) return 읽음.reason === 'STATE_MISSING' ? { ok: false, skipped: true, reason: 'STATE_MISSING' } : { ok: false, reason: 'READ_ERROR', error: 읽음.error };
+    const s = 읽음.state;
+    const 저장 = () => { 잠금.지키기(); 상태쓰기(판.상태경로, s); };
+    (() => {
+    const it = s.items[token];
+    if (!it) { 결과 = { ok: false, skipped: true, reason: 'NOT_FOUND' }; return; }
+    if (it.decisionId && it.decisionId === decisionId) { 결과 = { ok: true, alreadyApplied: true, status: it.status }; return; }
+    if (it.fingerprint !== fingerprint && 워크스페이스지문(it) !== fingerprint) { 결과 = { ok: false, skipped: true, reason: 'FINGERPRINT_MISMATCH' }; return; }
+    if (it.status !== 'pending') { 결과 = { ok: false, skipped: true, reason: 'NOT_PENDING', status: it.status }; return; }
+    it.status = 결정값[decision];
+    const 때 = Number.isFinite(Date.parse(decidedAt || '')) ? new Date(Date.parse(decidedAt)).toISOString() : new Date().toISOString();
+    it.decidedAt = 때;
+    it.decidedBy = String(decidedBy ?? '').slice(0, 80);
+    it.decidedSource = String(source || 'workspace').slice(0, 40);
+    it.decisionId = decisionId;
+    저장();
+    결과 = { ok: true, status: it.status, kind: it.kind, refId: it.refId };
+    })();
+  } catch (e) {
+    // 잠금 열기 · 저장 중 오류(EBUSY · EPERM) — 무엇도 확정하지 않고 보류한다
+    let 글; try { 글 = 가리기(String(e?.message || e), 200); } catch { 글 = String(e?.code || '잠금 · 저장 오류'); }
+    return { ok: false, error: String(글).slice(0, 200) };
+  } finally { if (잠금) 잠금.풀기(); }
+  return 결과;
+}
+
 module.exports = {
+  채널들, 전달채널, 전달채널정보, 워크스페이스지문, 외부결정적용, 화면글최대,
   종류들, 중복상태들, 완료상태들, 콜백식, 발송유예ms, 발송복구창ms, 실행한도ms, 거절정리한도ms, 격리오류, 스키마오류, 상태스키마,
   기본상태경로, 로드때운영상태경로들, 운영기본상태경로들, 상태경로, 잠금경로, 꺼짐인가, 격리판정, 격리망검사, 발송환경, 무음경보판정,
   토큰풀기, 설정파일토큰, 기본설정파일들, 기본설정토큰, 지금토큰들, 시작토큰, 프로세스환경토큰들, 기본상태토큰검사, 액션항목인가,
-  상태읽기, 상태쓰기, 가리기, 낡은발송정리, 만료복구, 대기있음, 버튼만들기, 보내기, 콜백수신,
+  상태읽기, 상태엄격읽기, 상태쓰기, 가리기, 낡은발송정리, 만료복구, 대기있음, 버튼만들기, 보내기, 콜백수신,
   조회, 조회상태, 목록, 승인목록, 거절목록, 상태조회, 실행클레임, 거절클레임, 실행재시도, 실행완료,
 };

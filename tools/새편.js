@@ -569,7 +569,14 @@ function 편글(r) {
   for (const m of r.막힘) 줄.push(`  막힘: ${m}`);
   const 할일있음 = r.찍음.length || r.덮음.length || c.할일 || (미리 && 부.결과 === '깔 것');
   if (미리) 줄.push(할일있음 ? '→ --실행으로 한다' : r.다름.length || r.막힘.length ? '→ 위 남은 것을 본다' : '→ 할 일 없다(부품이 이어져 있다)');
-  else if (!r.막힘.length && !r.다름.length && r.갈래 === '틀까지') 줄.push('→ 다음: src/Root.tsx(구성 등록)와 장면 · public의 그림 · 소리는 편에서 쓴다. 렌더는 node tools/일꾼렌더.js <편 폴더> --컴포지션 <ID> --출력 <경로> --오디오비트레이트 384k --로컬대체(실패 시 로컬 자동 대체)');
+  else if (!r.막힘.length && !r.다름.length && r.갈래 === '틀까지') {
+    // 효과음 안내는 SfxTrack.tsx가 실제로 있는(찍었거나 덮었거나 이미 있는) 편에만, 첫 3초 무음 훅 점검은 쇼츠 브랜드에만 붙인다
+    const sfx있음 = r.찍음.includes('src/lib/SfxTrack.tsx') || r.덮음.includes('src/lib/SfxTrack.tsx') || fs.existsSync(path.join(r.프로젝트, 'src', 'lib', 'SfxTrack.tsx'));
+    const 다음 = ['→ 다음: src/Root.tsx(구성 등록)와 장면 · public의 그림 · 소리는 편에서 쓴다. 렌더는 node tools/일꾼렌더.js <편 폴더> --컴포지션 <ID> --출력 <경로> --오디오비트레이트 384k --로컬대체(실패 시 로컬 자동 대체).'];
+    if (sfx있음) 다음.push('효과음은 node tools/sfx_사전.mjs 리모션변환 뒤 src/lib/SfxTrack.tsx로 얹는다.');
+    if (['synkbrief', 'yuhobuilds'].includes(r.브랜드)) 다음.push('렌더 뒤 첫 3초 무음 훅은 node tools/lib/첫3초무음관문.js <영상.mp4> --편 <편 폴더>로 점검한다.');
+    줄.push(다음.join(' '));
+  }
   return 줄.join('\n');
 }
 

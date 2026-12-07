@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T13:56:34.793Z",
+  "generatedAt": "2026-12-07T05:39:49.108Z",
   "sourceAsOf": {
     "registry": "2026-12-03",
     "social": "2026-09-21",
@@ -19,8 +19,7 @@
     "identities": 29,
     "activeManagedChannels": 77,
     "loginStatusCounts": {
-      "historical": 74,
-      "verified": 3
+      "historical": 77
     }
   },
   "files": [
@@ -74,7 +73,7 @@
     },
     {
       "file": "../sns-계정.json",
-      "sha256": "e6309442965df02175432991d8b4e2f335e984d31de177d3ee9299f3a665c008"
+      "sha256": "57e42546b90cfe2a9a587415ac649802eab4c795122d93a3249cf67e92f7d0a1"
     },
     {
       "file": "../SNS_계정_전체목록_20260919.md",

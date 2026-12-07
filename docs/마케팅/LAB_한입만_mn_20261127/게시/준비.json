@@ -103,6 +103,17 @@
       "원고": "게시/판본/BR/원고_youtube.json",
       "AI표시": false,
       "지문": "bb0ba359864a0106d784ab6f69d1968b5fea1bc2fc08a40aaadfc0cd10d95a6f"
+    },
+    {
+      "계정": "lab-ru-rutube",
+      "파일": "게시/판본/RU/video.mp4",
+      "시각": "2026-12-12T13:00:00+03:00",
+      "언어": "ru",
+      "돌림": true,
+      "표지": "게시/판본/RU/cover.png",
+      "원고": "게시/판본/RU/원고_rutube.json",
+      "AI표시": false,
+      "지문": "8a7b4a4487730e1398046eae127bd0f17b4a5469c0575a3267e9774940466755"
     }
   ],
   "미룰편": [],

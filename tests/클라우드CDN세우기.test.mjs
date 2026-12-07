@@ -26,6 +26,7 @@ import {
   refersTo,
   readBucket,
   ensureBucket,
+  sameHttpsRedirect,
   verifyLive,
 } from '../tools/클라우드CDN세우기.mjs';
 
@@ -355,7 +356,7 @@ test('GPT-B P1 #6: --검증은 Via: 1.1 google만으로 통과하지 않고 2차
       n += 1;
       return { status, headers: n === 1 ? first : httpsHeaders };
     };
-    const fetchImpl = async () => new Response('x', { status, headers: { via: '1.1 google', age: '5', 'access-control-allow-origin': 'https://synk.im' } });
+    const fetchImpl = async (_url, init) => new Response('x', { status, headers: { via: '1.1 google', age: '5', 'access-control-allow-origin': init?.headers?.Origin || 'https://synk.im' } });
     return verifyLive(cfg, IP, objectPath, dnsMatch, { request, fetchImpl });
   };
   const viaOnly = await run({ via: '1.1 google', 'cache-control': 'public, max-age=3600' });
@@ -424,4 +425,49 @@ test('GPT-B P1 #7: HEAD만 허용한 CORS는 불통과, 병합은 다른 서비�
   assert.equal(g1.calls.find((c) => c.method === 'PUT').body.version, 3);
   assert.equal(g1.calls.find((c) => c.method === 'PUT').body.etag, 'E1');
   assert.ok(!g1.calls.some((c) => c.method === 'PATCH'), 'CORS가 맞으면 PATCH하지 않는다');
+});
+
+test('sameHttpsRedirect와 verifyLive는 GCP 기본 포트 :443 리다이렉트를 정규화해 인정하고 다른 포트·호스트·평문은 거절한다', async () => {
+  assert.equal(sameHttpsRedirect('https://cdn.synk.im:443/health/ping.json', 'https://cdn.synk.im/health/ping.json'), true);
+  assert.equal(sameHttpsRedirect('https://cdn.synk.im/health/ping.json', 'https://cdn.synk.im/health/ping.json'), true);
+  assert.equal(sameHttpsRedirect('https://cdn.synk.im:8443/health/ping.json', 'https://cdn.synk.im/health/ping.json'), false);
+  assert.equal(sameHttpsRedirect('http://cdn.synk.im/health/ping.json', 'https://cdn.synk.im/health/ping.json'), false);
+  assert.equal(sameHttpsRedirect('https://evil.example/health/ping.json', 'https://cdn.synk.im/health/ping.json'), false);
+  assert.equal(sameHttpsRedirect('not-a-url', 'https://cdn.synk.im/'), false);
+
+  const objectPath = '/site/v1/studio/a.mp4';
+  let n = 0;
+  const request = async (_mod, { port }) => {
+    if (port === 80) return { status: 301, headers: { location: `https://cdn.synk.im:443${objectPath}` } };
+    n += 1;
+    return { status: 206, headers: n === 1 ? { via: '1.1 google', 'cache-control': 'public, max-age=31536000, immutable' } : { via: '1.1 google', age: '1', 'cache-control': 'public, max-age=31536000, immutable' } };
+  };
+  const fetchImpl = async (_url, init) => new Response('x', { status: 206, headers: { via: '1.1 google', age: '2', 'access-control-allow-origin': init?.headers?.Origin || 'https://synk.im' } });
+  const v = await verifyLive(DEFAULTS, IP, objectPath, true, { request, fetchImpl, delayMs: 0 });
+  assert.equal(v.http.redirectsToHttps, true);
+  assert.equal(v.direct.corsOk, true);
+  assert.equal(v.ok, true);
+
+  // GC2 회귀: CORS 헤더가 없거나 일부 출처가 빠지면 ok: false여야 한다
+  const noCorsFetch = async () => new Response('x', { status: 206, headers: { via: '1.1 google', age: '2' } });
+  const vNoCors = await verifyLive(DEFAULTS, IP, objectPath, true, { request, fetchImpl: noCorsFetch, delayMs: 0 });
+  assert.equal(vNoCors.direct.corsOk, false);
+  assert.equal(vNoCors.ok, false);
+  assert.ok(vNoCors.reasons.some((r) => /CORS 누락/.test(r)));
+
+  const partialCorsFetch = async (_url, init) => {
+    const origin = init?.headers?.Origin;
+    const headers = { via: '1.1 google', age: '2' };
+    if (origin === 'https://synk.im') headers['access-control-allow-origin'] = origin;
+    return new Response('x', { status: 206, headers });
+  };
+  const vPartial = await verifyLive(DEFAULTS, IP, objectPath, true, { request, fetchImpl: partialCorsFetch, delayMs: 0 });
+  assert.equal(vPartial.direct.corsOk, false);
+  assert.equal(vPartial.ok, false);
+  assert.deepEqual(vPartial.direct.missingCors, ['https://www.synk.im', 'https://workspace.synk.im']);
+  const mismatchedOriginFetch = async () => new Response('x', { status: 206, headers: { via: '1.1 google', age: '2', 'access-control-allow-origin': 'https://synk.im' } });
+  const vMismatch = await verifyLive(DEFAULTS, IP, objectPath, true, { request, fetchImpl: mismatchedOriginFetch, delayMs: 0 });
+  assert.equal(vMismatch.direct.corsOk, false);
+  assert.equal(vMismatch.ok, false);
+  assert.deepEqual(vMismatch.direct.missingCors, ['https://www.synk.im', 'https://workspace.synk.im']);
 });

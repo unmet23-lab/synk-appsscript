@@ -95,7 +95,7 @@ test('실제 회사 서버 길: 방향을 고른 뒤 → 결제 차례 → 결�
   assert.equal(chosen.facts.의뢰.지금.화면제목,'이 방향으로 정했어요');assert.equal(chosen.facts.의뢰.지금.단계,'03 영상 전 확인');assert.equal(chosen.facts.의뢰.지금.차례,'제작팀 차례');
   assert.match(chosen.facts.의뢰.받으실날,/방향 제안에 적힌 날/);
   assert.equal(chosen.facts.의뢰.결제.상태,'아직 결제 전이에요. 글 콘티를 확인하신 뒤 결제를 안내해 드려요.');
-  assert.deepEqual([chosen.facts.의뢰.수정.정한횟수,chosen.facts.의뢰.수정.쓴횟수,chosen.facts.의뢰.수정.남은횟수],[2,0,2]);
+  assert.deepEqual([chosen.facts.의뢰.수정.약정수정횟수,chosen.facts.의뢰.수정.보낸의견묶음,chosen.facts.의뢰.수정.남은횟수],[2,0,undefined]);
   assert.equal(chosen.facts.의뢰.상품,'15초 영상 · 한 편');
   assert.match(chosen.facts.오늘,/^\d{4}-\d{2}-\d{2} \([일월화수목금토]\)$/);assert.equal(chosen.facts.오늘.slice(0,10),kst(f.clock()).slice(0,10),'오늘은 서버 시계의 한국 날짜');
   assert.doesNotMatch(chosen.raw,/"단계":"(접수|협의)"/,'프로젝트 단계를 근거로 넘기지 않는다');
@@ -201,13 +201,16 @@ test('사진 상품 · 결제 상태 · 끝난 의뢰: 고객 방 글 그대로,
   assert.equal(legacy.프로젝트.단계,'제작');assert.equal(legacy.프로젝트.합의한전달일,'2026-10-24');assert.equal(legacy.의뢰,undefined);
 });
 
-test('남은 수정은 고객 화면과 같은 셈(방향 제안 횟수 → 없으면 패키지, 보낸 의견 묶음 하나가 한 번) — 다 쓰면 약속 문장까지',()=>{
+test('수정 횟수는 약정 횟수(방향 제안 → 없으면 패키지)와 보낸 의견 묶음만 — 제작상 오류는 무차감이라 남은 횟수를 단정하지 않는다(GB5)',()=>{
   const rounds=n=>Array.from({length:n},(_,i)=>({id:'f'+i,number:i+1,submittedAt:T(2+i),items:[]}));
   const withRounds=(n,request={})=>{const p=project(request);p.studio.feedbackRounds.rounds=rounds(n);return facts(p);};
-  assert.deepEqual(withRounds(1).의뢰.수정,{정한횟수:2,쓴횟수:1,남은횟수:1,세는법:'시안에 보낸 의견 묶음 하나가 한 번이에요.'},'패키지 15초는 2회');
+  const one=withRounds(1).의뢰.수정;
+  assert.deepEqual([one.약정수정횟수,one.보낸의견묶음,one.남은횟수],[2,1,undefined],'패키지 15초는 2회 · 남은 횟수 칸은 없다');
+  assert.match(one.세는법,/제품 형태 · 로고 · 글자 왜곡/);assert.match(one.세는법,/횟수에서 빼지 않아요/);assert.match(one.세는법,/담당자가 확인해 안내해요/);
   const used=withRounds(3,{directionProposal:{status:'chosen',revisions:3,options:[]}}).의뢰.수정;
-  assert.equal(used.정한횟수,3,'방향 제안에 적힌 횟수가 먼저');assert.equal(used.남은횟수,0);assert.match(used.세는법,/다 썼어요/);assert.match(used.세는법,/합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요/);
-  assert.equal(withRounds(5).의뢰.수정.남은횟수,0,'0 아래로 내려가지 않는다');
+  assert.equal(used.약정수정횟수,3,'방향 제안에 적힌 횟수가 먼저');assert.equal(used.보낸의견묶음,3);assert.match(used.세는법,/약정 횟수에 닿았어요/);assert.match(used.세는법,/합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요/);
+  assert.equal(withRounds(5).의뢰.수정.보낸의견묶음,5);
+  assert.match(PULSE_AUTO_REPLY_SYSTEM,/남은 수정 횟수를 단정하지 말고 제작 오류였는지는 담당자가 확인해 안내한다고 답합니다/);
   // 정한 횟수가 없는 상품(기업)은 수정 칸이 없다.
   assert.equal(facts(project({answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:'corp'}})).의뢰.수정,undefined);
 });
@@ -291,6 +294,10 @@ test('고객 방 일치: 상태 · 단계 · 차례 표시 · 제목 · 왼쪽 �
     '추천해 주세요':project({answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:'ask'}}),
     '구성 안 고름':project({answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:''}}),
     '보내기 전':project({status:'writing',submittedAt:undefined}),
+    // 12-07 Track 1 크몽 선결제: 접수 직후 크몽 결제를 확인해 두면 확인 중 · 방향을 고른 뒤 · 글 콘티를 승인한 뒤 모두 결제 차례가 다시 뜨지 않는다.
+    '크몽 선결제 · 확인 중':project({status:'submitted',confirmedAt:undefined,payment:{status:'confirmed',confirmedAt:T(0,30),dueDate:'2026-11-22',channel:'kmong',prepaid:true}}),
+    '크몽 선결제 · 방향 고른 뒤':project({directionProposal:direction({status:'chosen',chosenId:'o1',answeredAt:T(2)}),payment:{status:'confirmed',confirmedAt:T(0,30),dueDate:'2026-11-22',channel:'kmong',prepaid:true}}),
+    '크몽 선결제 · 글 콘티 승인 뒤':project({directionProposal:direction({status:'chosen',chosenId:'o1'}),rounds:[round('script',{approvedAt:T(3)})],scriptApprovedAt:T(3),payment:{status:'confirmed',confirmedAt:T(0,30),dueDate:'2026-11-22',channel:'kmong',prepaid:true}}),
   };
   const states=new Set();
   for(const [name,p] of Object.entries(cases)){
@@ -298,6 +305,12 @@ test('고객 방 일치: 상태 · 단계 · 차례 표시 · 제목 · 왼쪽 �
     assert.deepEqual({state:server.state,stage:server.stage,turn:server.turn,title:server.title,text:server.text,due:server.due,revisions:server.revisions},shown,name);
   }
   for(const state of ['write','check','ask','direction','redirect','model','prepare','prepare-images','script','images','revise','pay','make','review','deliver','done'])assert.ok(states.has(state),'다룬 상태: '+state);
+  // 크몽 선결제 세 갈래는 결제 차례(pay)가 아니고, 글 콘티 승인 뒤에는 바로 장면 이미지(prepare-images)로 간다.
+  assert.equal(customerRoomFacts(cases['크몽 선결제 · 글 콘티 승인 뒤']).state,'prepare-images');
+  assert.match(customerRoomFacts(cases['크몽 선결제 · 글 콘티 승인 뒤']).text,/^크몽에서 먼저 결제하신 주문이라/);
+  assert.match(customerRoomFacts(cases['크몽 선결제 · 확인 중']).text,/^크몽 결제를 확인했어요/);
+  assert.match(customerRoomFacts(cases['크몽 선결제 · 방향 고른 뒤']).text,/결제는 이미 확인했으니/);
+  for(const name of ['크몽 선결제 · 확인 중','크몽 선결제 · 방향 고른 뒤','크몽 선결제 · 글 콘티 승인 뒤'])assert.equal(customerRoomFacts(cases[name]).payPhase,'confirmed',name);
   // 패키지: 서버 표 = 화면 표(이름 · 기간 · 수정 횟수 · 사진).
   assert.deepEqual(Object.keys(ROOM_PACKAGES).sort(),PACKAGES.map(item=>item.id).sort());
   for(const item of PACKAGES)assert.deepEqual(ROOM_PACKAGES[item.id],{label:item.label,title:item.title,...(item.days?{days:item.days}:{}),...(item.revisions?{revisions:item.revisions}:{}),...(item.photo?{photo:true}:{})},item.id);

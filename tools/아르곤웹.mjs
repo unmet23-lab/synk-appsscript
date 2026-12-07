@@ -386,27 +386,43 @@ if (oldSpace && oldSpace.profileId && oldSpace.profileId !== profile) await fail
 const task = oldSpace ? await taskSpace(space) : await taskSpace(space, { profileId: profile });
 await 마감확인(); // 공간 열기가 마감 뒤에 돌아왔으면 여기서 멈춘다(잠금 없는 읽기 · 확인은 그냥 지나간다)
 
-// 빈 탭만 다시 쓴다 — 실패 뒤 Gemini 새 채팅 탭도 남는다. about:blank만 찾으면 8개 한도에 걸려 읽기조차 못 한다.
-// 같은 계정의 새 채팅에서 대화 · 초안 · 첨부 · 보내기/중지 단추 · 보이는 진행 표시가 모두 없을 때만 재사용한다.
-// task.pages()는 이 공간의 관리 탭만 돌려준다. 대화나 진행 중 업로드가 남은 탭은 그대로 둔다.
-const 빈탭 = async () => {
+// 일마다 새 탭(12-07 유호님 「한 세션을 너무 많이써도 되나? 저게 몇날 며칠 열려있는데 … 항상 새로운 세션에서 시작」) — 빈 탭을 다시 쓰던 판은
+// 같은 탭 하나가 며칠씩 살며 일을 받았다. 새 탭을 먼저 연 뒤(공간에 탭이 하나도 없는 순간을 만들지 않는다) 남은 빈 탭(about:blank · 새 탭 ·
+// 대화 없는 같은 계정 새 채팅)은 닫는다 — 실패 뒤 남은 새 채팅 탭이 8개 한도를 채우지 않게. 이미 한도라 새 탭이 안 열리면 빈 탭부터 닫고 한 번 더 연다.
+// 같은 계정의 새 채팅은 대화 · 초안 · 첨부 · 보내기/중지 단추 · 보이는 진행 표시가 모두 없을 때만 빈 탭이다.
+// task.pages()는 이 공간의 관리 탭만 돌려준다. 대화나 진행 중 업로드가 남은 탭은 그대로 둔다(차례 끝 tools/아르곤웹정리.mjs가 마저 치운다).
+// 공간은 줄마다 따로고(아르곤웹.js 줄자리) 줄은 차례로 한 실행만 쥐니, 이 공간의 다른 빈 탭은 남이 막 연 탭이 아니다.
+const 빈탭인지 = async (p) => {
+  const pu = await p.url().catch(() => "x");
+  let 비었음 = pu === "about:blank" || /^chrome:\/\/new-?tab/.test(pu);
+  if (!비었음 && (pu === `https://gemini.google.com/u/${u}/app` || pu === `https://gemini.google.com/u/${u}/app/`)) 비었음 = await p.evaluate(() => {
+    const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]');
+    if (!ed || document.querySelectorAll('user-query, model-response').length) return false;
+    if ([...document.querySelectorAll('[contenteditable="true"], textarea')].some(e => String(e.innerText || e.value || '').trim())) return false;
+    if (document.querySelectorAll('uploader-file-preview').length) return false; // 남은 첨부 칩
+    if ([...document.querySelectorAll('button')].some(b => { const l = b.getAttribute('aria-label') || ''; return !/옵션 더보기$/.test(l) && /메시지 보내기|대답 생성 중지|생성 중지|Stop|Send message/i.test(l); })) return false; // 사이드바 「<제목> 옵션 더보기」는 뺀다(11-19)
+    return ![...document.querySelectorAll('[role="progressbar"], mat-spinner, mat-progress-spinner')].some(e => {
+      const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0;
+    });
+  }).catch(() => false);
+  return { 비었음, pu };
+};
+const 빈탭닫기 = async (남길 = "") => {
+  let 닫음 = 0;
   for (const p of await task.pages()) {
-    const pu = await p.url().catch(() => "x");
-    if (pu === "about:blank" || /^chrome:\/\/new-?tab/.test(pu)) return p;
-    if (pu !== `https://gemini.google.com/u/${u}/app` && pu !== `https://gemini.google.com/u/${u}/app/`) continue;
-    const 비었음 = await p.evaluate(() => {
-      const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]');
-      if (!ed || document.querySelectorAll('user-query, model-response').length) return false;
-      if ([...document.querySelectorAll('[contenteditable="true"], textarea')].some(e => String(e.innerText || e.value || '').trim())) return false;
-      if (document.querySelectorAll('uploader-file-preview').length) return false; // 남은 첨부 칩
-      if ([...document.querySelectorAll('button')].some(b => { const l = b.getAttribute('aria-label') || ''; return !/옵션 더보기$/.test(l) && /메시지 보내기|대답 생성 중지|생성 중지|Stop|Send message/i.test(l); })) return false; // 사이드바 「<제목> 옵션 더보기」는 뺀다(11-19)
-      return ![...document.querySelectorAll('[role="progressbar"], mat-spinner, mat-progress-spinner')].some(e => {
-        const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0;
-      });
-    }).catch(() => false);
-    if (비었음) { log({ step: "reuse-empty", url: pu, label: p.label }); return p; }
+    if (남길 && p.label === 남길) continue;
+    const { 비었음, pu } = await 빈탭인지(p);
+    if (비었음) { await p.close().catch(() => {}); 닫음 += 1; log({ step: "close-empty", url: pu, label: p.label }); }
   }
-  return await task.newPage();
+  return 닫음;
+};
+const 빈탭 = async () => {
+  let 새탭;
+  try { 새탭 = await task.newPage(); }
+  catch (e) { if (!(await 빈탭닫기())) throw e; 새탭 = await task.newPage(); } // 탭 한도 — 빈 탭을 닫고 한 번 더
+  if (새탭.label) await 빈탭닫기(새탭.label); // 이름을 모르면 아무것도 닫지 않는다
+  log({ step: "new-tab", label: 새탭.label || null });
+  return 새탭;
 };
 
 // 새 계정 첫 화면의 「정확한 위치를 사용하시겠습니까?」 창이 클릭을 막는다(11-12 unmet22 — 「닫기 / 정확한 위치 사용」) — 위치를 주지 않는 쪽

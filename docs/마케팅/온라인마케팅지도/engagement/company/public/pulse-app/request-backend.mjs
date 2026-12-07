@@ -31,13 +31,14 @@ export async function publicBackend({personaPick=null,fitPrefill=null}={}){
   // 저장과 파일 올리기가 동시에 시작해도 초안은 하나만 만든다.
   const ensure=()=>draft?Promise.resolve(draft):starting||=send('/pulse/api/request/start',{body:{}}).then(result=>{draft=result.draft;return draft;}).finally(()=>{starting=null;});
   const answers=draft?answersFromServer(draft.answers,draft.files,draftPreview):emptyAnswers();
+  if(draft?.status==='sending')answers.consent=answers.rights=true;
   const fitApplied=!(!!draft&&(draft.status!=='draft'||resumableDraft(draft)))&&!!fitPrefill&&applyFitPrefill(answers,fitPrefill);
   // 초안이 기한으로 사라지면(401) 쓰던 글은 새 초안에 담아 잇는다. 올린 파일은 초안과 함께 지워졌으니 화면도 그 파일을 뺀다(onExpired는 뺀 개수를 돌려준다).
   // 함께 돌던 요청이 이미 새 초안으로 옮겼으면 그 초안을 다시 버리지 않는다.
   const expired=used=>{if(draft?.id!==used?.id)return 0;draft=null;return backend.onExpired?.()||0;};
   const again=async write=>{const used=draft;try{return await write();}catch(error){if(error.status!==401)throw error;expired(used);return write();}};
   const backend={
-    answers,step:draft?.step||'',alreadySent:draft?.status==='submitted',onExpired:null,features,
+    answers,step:draft?.step||'',alreadySent:draft?.status==='submitted',sending:draft?.status==='sending',onExpired:null,features,
     // 접수를 쉬는 동안에도 쓰던 초안은 이어 쓰고 보낼 수 있다(운영 조각 3) — 앱이 이 값으로 의뢰서를 열지 정한다.
     // 보낸 직후 응답을 못 받은 초안(10분 재전송) · 보내는 중인 초안은 그대로 잇고, 아무것도 적지 않은 빈 초안은 쓰던 것으로 치지 않는다.
     hasDraft:!!draft&&(draft.status!=='draft'||resumableDraft(draft)),fitApplied,fitGroup:fitApplied?(fitPrefill?.group||''):'',
@@ -47,6 +48,8 @@ export async function publicBackend({personaPick=null,fitPrefill=null}={}){
     upload(slot,file,onProgress){return again(async()=>{const current=await ensure(),result=await uploadWithProgress('/pulse/api/request/media',file,{csrf:current.csrf,slot,onProgress});return {...result.file,preview:draftPreview(result.file)};});},
     // 지우려던 파일이 초안과 함께 이미 사라졌으면 더 할 일이 없다.
     async remove(id){const current=await ensure();try{await send(`/pulse/api/request/media/${encodeURIComponent(id)}`,{method:'DELETE',csrf:current.csrf});}catch(error){if(error.status!==401)throw error;expired(current);}},
+    // 보내다 응답이 끊겼을 때(GB2 v3): 서버가 이미 받았는지 본다 — 'sent'(받음) · 'draft'(아직) · ''(알 수 없음).
+    async sentState(){try{const result=await send('/pulse/api/request');return result.draft?.status==='submitted'?'sent':result.draft?.status==='draft'?'draft':'';}catch{return '';}},
     // 자료가 사라진 채 조용히 접수하지 않는다. 글을 새 초안에 담아 두고, 손님이 알고 나서 다시 보내게 한다. 사라진 자료가 없으면 그대로 잇는다.
     async submit(values){
       const write=async()=>{const current=await ensure();return send('/pulse/api/request/submit',{csrf:current.csrf,body:{answers:answersForServer(values)}});};
@@ -76,9 +79,15 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
   };
   return {
     answers,step,personaPhotos:false,personaFlags:()=>personaFlagsOf(features()),
+    // 크몽 선결제를 이미 확인한 의뢰서(GB6 v3): 확인 전 의뢰서를 다시 열어도 결제 안내 대신 크몽 결제 안내를 보인다.
+    prepaid:request?.payment?.status==='confirmed'&&request.payment.channel==='kmong'&&request.payment.prepaid===true,
+    // GB3(v4): 결제 확인 때 정한 받으실 날과 구성 — 의뢰서가 오늘 기준 날을 새로 세거나 구성을 바꾸지 않게.
+    paid:request?.payment?.status==='confirmed',
+    paidDue:request?.payment?.status==='confirmed'&&request.payment.dueDate?request.payment.dueDate:'',
+    paidPackage:request?.payment?.status==='confirmed'&&request.answers?.package&&request.answers.package!=='ask'?request.answers.package:'',
     async save(values){await act('request_save',{answers:answersForServer(values)});},
     async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},
     async remove(id){accept(await send(`/pulse/api/studio/request-file/${encodeURIComponent(id)}`,{method:'DELETE',csrf:csrf()}));},
-    async submit(values){const result=await act('request_submit',{answers:answersForServer(values)});return {number:result.project.studio.request?.number||'',at:result.project.updatedAt,link:''};},
+    async submit(values){const result=await act('request_submit',{answers:answersForServer(values)}),pay=result.project.studio.request?.payment;return {number:result.project.studio.request?.number||'',at:result.project.updatedAt,link:'',paidDue:pay?.status==='confirmed'&&pay.dueDate?pay.dueDate:'',prepaid:pay?.status==='confirmed'&&pay.channel==='kmong'&&pay.prepaid===true};},
   };
 }

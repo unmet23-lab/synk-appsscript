@@ -17,7 +17,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runFfmpeg, ffmpegBin, assertWhitelisted, inputArgs } from '../lib/공용.mjs';
 import { resolveStudioAssets, REPO_ROOT, STUDIO_HERE } from './경로.mjs';
-import { readElevenLabsKey, buildIntroNarrationText, synthesizeIntroNarration, fitNarrationWav, mixIntroAudio } from './intro_narration.mjs';
+import { checkIntroTiming, INTRO_SCENE_CHANGE_SEC, readElevenLabsKey, buildIntroNarrationText, synthesizeIntroNarration, fitNarrationWav, mixIntroAudio } from './intro_narration.mjs';
 
 export const INTRO_FRAMES = 216;
 export const INTRO_FPS = 30;
@@ -87,6 +87,7 @@ export async function renderBrandIntro({ title, subtitle = '', chapterLabel = '�
     }
     const params = {
       title, subtitle, chapterLabel, kicker, tagMain, tagSub,
+      sceneChangeSec: INTRO_SCENE_CHANGE_SEC,
       wideUrl: '/__studio/studio_wide_dark.jpg',
       headUrls: headDir ? [...Array(INTRO_HEAD_FRAMES).keys()].map((k) => `/__head/${String(k).padStart(2, '0')}.png`) : [],
     };
@@ -118,6 +119,7 @@ export async function renderBrandIntro({ title, subtitle = '', chapterLabel = '�
         } else narrationInfo = { enabled: false, reason: 'no_api_key' };
       }
       if (vo) {
+        checkIntroTiming({ enabled: true, startSec: vo.startSec, durationSec: vo.durationSec }, INTRO_SCENE_CHANGE_SEC);
         const mixed = mixIntroAudio({ identWav: rawIdentWav, narrationWav: vo.outWav, outWav: identWav, startSec: vo.startSec, ffmpeg });
         narrationInfo = { enabled: true, source: vo.source, text: vo.text, voiceId: vo.voiceId ?? null, modelId: vo.modelId ?? null, durationSec: vo.durationSec, startSec: mixed.startSec,
           tempoApplied: vo.tempoApplied ?? 1, cached: !!vo.cached, characterCost: vo.characterCost ?? null };

@@ -7,6 +7,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { 제목, main, 요약자리, 요약판 } = require('../tools/계정건강.js');
+const { OS잠금 } = require('../tools/lib/OS잠금.js');
+const { spawnSync } = require('node:child_process');
 
 const NOW = Date.parse('2026-11-19T00:00:00Z'), DAY = 864e5;
 const day = n => new Date(NOW - n * DAY).toISOString();
@@ -253,7 +255,8 @@ test('요약쓰기는 판, 만든 때, 방을 한 장에 쓰고 임시 파일을
   const r = 부르기(['--요약쓰기', '--저장소', repo, '--자리', 자리, '--지금', new Date(NOW).toISOString()]);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /요약을 썼습니다/);
-  assert.deepEqual(fs.readdirSync(path.dirname(자리)), ['summary.json']);
+  // 남는 것은 요약과 OS 잠금 DB(summary.json.lock.sqlite)뿐이다. 임시 파일은 없다
+  assert.deepEqual(fs.readdirSync(path.dirname(자리)).filter(n => n !== 'summary.json.lock.sqlite'), ['summary.json']);
   const s = JSON.parse(fs.readFileSync(자리, 'utf8'));
   assert.deepEqual(Object.keys(s), ['판', '만든때', '숫자', '방']);
   assert.equal(s.판, 요약판);
@@ -378,4 +381,118 @@ test('예약 입구는 요약을 먼저 쓰고 팔로워 재기는 따로 띄운
   assert.match(따로, /"--팔로워" in sys\.argv/);
   assert.equal(main.slice(main.indexOf('log = ROOT')).includes('measure_followers('), false, '입구 안에서는 재지 않는다');
   assert.match(src, /CREATE_BREAKAWAY_FROM_JOB/);
+});
+
+/* ── 12-07 4차 재검수: 한 작성기 잠금(장부 읽기 전부터) · 낡은 잠금 회수 직렬화 · 같은 날 새 줄 가리기 ── */
+
+const 요약자리를 = repo => path.join(repo, 'out', 'summary.json');
+const 요약쓰기로 = (repo, ...more) => 부르기(['--요약쓰기', '--저장소', repo, '--자리', 요약자리를(repo), '--지금', new Date(NOW).toISOString(), ...more]);
+
+test('같은 날 팔로워를 더 재어 장부 줄이 많은 라이브 요약은 줄이 적은 장부로 덮지 않는다', () => {
+  const repo = 임시저장소(), 자리 = 요약자리를(repo);
+  fs.mkdirSync(path.dirname(자리));
+  // 다른 쪽이 같은 날(date(0)) 팔로워 줄을 하나 더 읽은 장부로 이미 썼다. 이 저장소의 채널 장부는 두 줄이다
+  const 앞 = JSON.stringify({ 판: 1, 만든때: day(0), 숫자: { 게시: null, 팔로워: date(0), 게시줄: 8, 팔로워줄: 3 }, 방: { rows: [{ key: 'a-instagram' }] } });
+  fs.writeFileSync(자리, 앞);
+  const kept = 요약쓰기로(repo);
+  assert.equal(kept.code, 0, kept.out);
+  assert.match(kept.out, /앞 요약의 숫자가 더 새것이라 그대로 둡니다/);
+  assert.equal(fs.readFileSync(자리, 'utf8'), 앞);
+  // 게시 장부 줄이 더 많아도 마찬가지다
+  const 앞2 = JSON.stringify({ 판: 1, 만든때: day(0), 숫자: { 게시: null, 팔로워: date(0), 게시줄: 9, 팔로워줄: 2 }, 방: { rows: [{ key: 'a-instagram' }] } });
+  fs.writeFileSync(자리, 앞2);
+  assert.equal(요약쓰기로(repo).code, 0);
+  assert.equal(fs.readFileSync(자리, 'utf8'), 앞2);
+  // 줄 수가 같으면(같은 장부) 새로 쓰고, 이번 줄 수를 싣는다
+  fs.writeFileSync(자리, JSON.stringify({ 판: 1, 만든때: day(1), 숫자: { 게시: null, 팔로워: date(0), 게시줄: 8, 팔로워줄: 2 }, 방: { rows: [{}] } }));
+  const same = 요약쓰기로(repo);
+  assert.match(same.out, /요약을 썼습니다/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(자리, 'utf8')).숫자, { 게시: null, 팔로워: date(0), 게시줄: 8, 팔로워줄: 2 });
+  // 맞으면 --강제로 덮는다
+  fs.writeFileSync(자리, 앞);
+  assert.match(요약쓰기로(repo, '--강제').out, /요약을 썼습니다/);
+  assert.equal(JSON.parse(fs.readFileSync(자리, 'utf8')).숫자.팔로워줄, 2);
+});
+
+test('요약쓰기는 장부를 읽기 전에 OS 잠금을 잡고, 쓴 뒤 잠금을 풀며 회수용 파일을 남기지 않는다', () => {
+  const repo = 임시저장소(), 자리 = 요약자리를(repo), 잠금파일 = `${자리}.lock.sqlite`;
+  // 다른 쪽이 잡을 수 있는지로 잠금이 쥐여 있는지 본다(바쁘면 쥐인 것이다)
+  const 쥠 = () => { const 시도 = OS잠금(잠금파일); if (시도.busy) return true; 시도.풀기(); return false; };
+  const seen = [], read = fs.readFileSync, rename = fs.renameSync;
+  fs.readFileSync = function (file, ...rest) { if (String(file).endsWith('.jsonl')) seen.push(['장부', 쥠()]); return read.call(this, file, ...rest); };
+  fs.renameSync = function (from, to) { seen.push(['쓰기', 쥠()]); return rename.call(this, from, to); };
+  let r;
+  try { r = 요약쓰기로(repo); } finally { fs.readFileSync = read; fs.renameSync = rename; }
+  assert.equal(r.code, 0, r.out);
+  assert.ok(seen.some(([k]) => k === '장부') && seen.some(([k]) => k === '쓰기'), JSON.stringify(seen));
+  assert.ok(seen.every(([, locked]) => locked), `장부 읽기와 쓰기가 모두 잠금 안에서 일어난다: ${JSON.stringify(seen)}`);
+  assert.equal(쥠(), false, '쓴 뒤에는 잠금이 풀려 있다');
+  const 남은것 = fs.readdirSync(path.dirname(자리)).sort();
+  assert.deepEqual(남은것.filter(n => !n.startsWith('summary.json.lock.sqlite')), ['summary.json'], '임시 파일이나 .lock · .reap이 남지 않는다');
+  assert.ok(!남은것.some(n => n.endsWith('.reap') || n === 'summary.json.lock'), JSON.stringify(남은것));
+});
+
+test('다른 쪽이 OS 잠금을 쥐고 있으면 5초 뒤 BUSY로 끝나고 라이브 요약을 건드리지 않으며, 풀린 뒤에는 쓴다', () => {
+  const repo = 임시저장소(), 자리 = 요약자리를(repo);
+  fs.mkdirSync(path.dirname(자리), { recursive: true });
+  const 앞 = JSON.stringify({ 판: 1, 만든때: day(3), 숫자: { 게시: null, 팔로워: date(3), 게시줄: 8, 팔로워줄: 2 }, 방: { rows: [{}] } });
+  fs.writeFileSync(자리, 앞);
+  const 남 = OS잠금(`${자리}.lock.sqlite`);
+  assert.notEqual(남.busy, true);
+  let r, took;
+  try {
+    const started = Date.now();
+    r = 요약쓰기로(repo);
+    took = Date.now() - started;
+  } finally { 남.풀기(); }
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /summary\.json\.lock\.sqlite\)을 5초 안에 얻지 못했습니다\. 요약은 그대로 둡니다/);
+  assert.ok(took >= 4000 && took < 9000, `기다린 뒤 끝난다 (${took}ms)`);
+  assert.equal(fs.readFileSync(자리, 'utf8'), 앞, '라이브 요약은 그대로다');
+  const 다음 = 요약쓰기로(repo);
+  assert.equal(다음.code, 0, 다음.out);
+  assert.match(다음.out, /요약을 썼습니다/);
+});
+
+test('잠금을 쥔 채 죽은 프로세스의 잠금은 커널이 거둬, 다음 쓰기가 기다리지 않고 바로 쓴다', () => {
+  const repo = 임시저장소(), 자리 = 요약자리를(repo);
+  fs.mkdirSync(path.dirname(자리), { recursive: true });
+  const lib = path.join(__dirname, '..', 'tools', 'lib', 'OS잠금.js');
+  // 잠금을 잡고 바로 강제 종료한다(풀기를 부르지 않는다)
+  const 죽음 = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(lib)}).OS잠금(${JSON.stringify(`${자리}.lock.sqlite`)}); process.reallyExit(9);`], { encoding: 'utf8' });
+  assert.equal(죽음.status, 9, 죽음.stderr);
+  const started = Date.now(), r = 요약쓰기로(repo), took = Date.now() - started;
+  assert.equal(r.code, 0, r.out);
+  assert.ok(took < 4000, `낡은 잠금을 기다리지 않는다 (${took}ms)`);
+});
+
+test('구 판 요약(줄 수 없음)이 지금 장부보다 늦게 만들어졌으면 같은 날 옛 장부로 덮지 않고, --강제일 때만 덮는다', () => {
+  const repo = 임시저장소(), 자리 = 요약자리를(repo);
+  fs.mkdirSync(path.dirname(자리), { recursive: true });
+  const 장부들 = ['게시성과.jsonl', '채널성과.jsonl'].map(n => path.join(repo, 'docs', '_ops', n));
+  const 장부시각 = Math.max(...장부들.map(file => fs.statSync(file).mtimeMs));
+  // 구 판이 쓴 요약: 게시 · 팔로워는 이번 장부와 같고 줄 수가 없다. 지금 장부의 마지막 수정보다 한 시간 뒤에 만들어졌다
+  const 구판 = JSON.stringify({ 판: 1, 만든때: new Date(장부시각 + 3600e3).toISOString(), 숫자: { 게시: null, 팔로워: date(0) }, 방: { rows: [{ key: 'a-instagram' }] } });
+  fs.writeFileSync(자리, 구판);
+  const kept = 요약쓰기로(repo);
+  assert.equal(kept.code, 0, kept.out);
+  assert.match(kept.out, /앞 요약\(구 판\)이 지금 장부보다 늦게 만들어져 그대로 둡니다/);
+  assert.equal(fs.readFileSync(자리, 'utf8'), 구판);
+  // 만든때가 없거나 깨졌으면 파일의 수정 시각으로 본다
+  const 만든때없음 = JSON.stringify({ 판: 1, 숫자: { 게시: null, 팔로워: date(0) }, 방: { rows: [{ key: 'a-instagram' }] } });
+  fs.writeFileSync(자리, 만든때없음);
+  const 뒤 = new Date(장부시각 + 3600e3); fs.utimesSync(자리, 뒤, 뒤);
+  assert.match(요약쓰기로(repo).out, /구 판/);
+  assert.equal(fs.readFileSync(자리, 'utf8'), 만든때없음);
+  // --강제면 덮고 줄 수를 싣는다
+  fs.writeFileSync(자리, 구판);
+  const forced = 요약쓰기로(repo, '--강제');
+  assert.match(forced.out, /요약을 썼습니다/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(자리, 'utf8')).숫자, { 게시: null, 팔로워: date(0), 게시줄: 8, 팔로워줄: 2 });
+  // 구 판 요약이 지금 장부보다 먼저 만들어졌으면(장부가 그 뒤에 바뀌었다) 그대로 새로 쓴다
+  fs.writeFileSync(자리, JSON.stringify({ 판: 1, 만든때: new Date(장부시각 - 3600e3).toISOString(), 숫자: { 게시: null, 팔로워: date(0) }, 방: { rows: [{}] } }));
+  assert.match(요약쓰기로(repo).out, /요약을 썼습니다/);
+  // 구 판이어도 숫자가 다르면(이번 날이 더 새것) 쓴다
+  fs.writeFileSync(자리, JSON.stringify({ 판: 1, 만든때: new Date(장부시각 + 3600e3).toISOString(), 숫자: { 게시: null, 팔로워: date(1) }, 방: { rows: [{}] } }));
+  assert.match(요약쓰기로(repo).out, /요약을 썼습니다/);
 });

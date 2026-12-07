@@ -14,7 +14,8 @@ test('결제 카드와 끝맺음은 없는 크몽 상품으로 보내지 않고,
   const views=read('film-views.mjs');
   assert.doesNotMatch(views,/KMONG_GIG|kmong\.com/,'404가 난 크몽 상품 주소가 없다');
   const cards=code(between(views,'function payCard(','function chosenCard('));
-  assert.doesNotMatch(cards,/크몽/,'결제 카드 · 끝맺음 글에 크몽이 없다');
+  // 12-07 Track 1: 끝맺음의 크몽 구매확정 · 크몽 재주문 안내는 크몽 결제를 확인한 주문(kmong)에만 — 그 갈래를 빼면 결제 카드 · 끝맺음 글에 크몽이 없다.
+  assert.doesNotMatch(cards.replace(/kmong\?`[^`]*`/g,'').replace(/kmong\?t\('[^']*'\)/g,''),/크몽/,'결제 카드 · 끝맺음 글에 크몽이 없다(크몽 주문 갈래 밖)');
   assert.match(cards,/data-pay-guide/,'열린 결제 안내는 결제 칸에');
   assert.ok(cards.includes('${legacy?`<div class="sx-pay-act"><button type="button" class="sx-go is-solid" data-room-do="journal">'),'「나눈 말」로 가는 단추는 안내를 결제 상태로 받지 않는 앞 판 서버일 때만');
   assert.match(cards,/안내대로 결제하실 때 접수 번호를 함께 적어 주세요/);
@@ -49,7 +50,7 @@ test('사진 의뢰의 결제 · 환불 글은 첫 장 기준이고, 받으실 �
   const views=read('film-views.mjs'),flow=read('request-flow.mjs'),en=read('i18n/en.mjs');
   assert.doesNotMatch(code(views),/다 모였을 때 기준/);assert.doesNotMatch(en,/다 모였을 때 기준/);
   assert.ok(views.includes("t('결제한 날부터 세요. 주말과 공휴일을 포함한 날이고, 확인이 늦어지면 그만큼 함께 미뤄요')"),'받으실 날 설명(A1)');
-  assert.ok(flow.includes(`<p class="sx-small sx-q-terms" data-in>\${esc(a.package==='photo'?t('결제는 첫 장을 보신 뒤에 해요.`),'의뢰서 약관 줄의 사진 갈래(A2)');
+  assert.ok(flow.includes(`:a.package==='photo'?t('결제는 첫 장을 보신 뒤에 해요.`),'의뢰서 약관 줄의 사진 갈래(A2)');
   const card=code(between(views,'function payCard(','function doneCard('));
   assert.ok(card.includes("p.photo?t('첫 장을 보시고 승인하시면 "),'결제 접기의 결제 글(A3)');
   assert.ok(card.includes("p.photo?t('첫 장까지는 값을 받지 않아 그만두셔도 비용이 없어요."),'결제 접기의 취소 · 환불 글(A3)');

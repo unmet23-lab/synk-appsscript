@@ -1,0 +1,137 @@
+/* SYNK Workspace 고객 통합함 (CRM Hub · 2026-12-07) */
+.crm-hub{display:flex;flex-direction:column;gap:20px;max-width:1360px;margin:0 auto;padding:6px 0 36px}
+.crm-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px}
+.crm-head h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.025em;color:#1C1B18}
+.crm-head p{margin:4px 0 0;font-size:14px;color:#5D5A53}
+.crm-head-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.crm-subtabs{display:flex;flex-wrap:wrap;gap:6px;padding:6px;border-radius:16px;background:rgba(255,255,255,.72);border:1px solid rgba(28,27,24,.09);backdrop-filter:blur(12px)}
+.crm-subtab{display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border-radius:11px;border:1px solid transparent;background:transparent;color:#4C4A44;font-size:13.5px;font-weight:600;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.crm-subtab:hover{background:rgba(28,27,24,.05);color:#1C1B18}
+.crm-subtab.is-active{background:#1C1B18;color:#FFFFFF;border-color:#1C1B18}
+.crm-subtab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;font-size:11.5px;font-weight:700;background:#FDECEC;color:#9E1F16}
+.crm-subtab.is-active .crm-subtab-badge{background:#B42318;color:#FFFFFF}
+
+/* 통합 고객 2단 레이아웃 */
+.crm-split{display:grid;grid-template-columns:minmax(290px,360px) minmax(0,1fr);gap:18px;align-items:start}
+.crm-panel{background:#FFFFFF;border:1px solid rgba(28,27,24,.1);border-radius:18px;padding:18px;box-shadow:0 2px 12px rgba(28,27,24,.04)}
+.crm-filter-bar{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.crm-search-box{display:flex;align-items:center;gap:8px;padding:0 12px;height:40px;border-radius:11px;background:#F7F5F0;border:1px solid rgba(28,27,24,.1)}
+.crm-search-box:focus-within{border-color:#1C1B18;box-shadow:0 0 0 2px rgba(28,27,24,.22)}
+.crm-search-box input{flex:1;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;font-size:14px;color:#1C1B18;outline:none}
+.crm-chips{display:flex;flex-wrap:wrap;gap:6px}
+.crm-chip{padding:6px 11px;border-radius:999px;border:1px solid rgba(28,27,24,.12);background:#FFFFFF;color:#4A4741;font-size:12.5px;font-weight:600;cursor:pointer}
+.crm-chip.is-on{background:#1C1B18;color:#FFFFFF;border-color:#1C1B18}
+
+.crm-list{display:flex;flex-direction:column;gap:8px;max-height:680px;overflow-y:auto;padding-right:2px}
+.crm-row{display:flex;flex-direction:column;gap:6px;width:100%;text-align:left;padding:12px 14px;border-radius:13px;border:1px solid rgba(28,27,24,.08);background:#FAF9F6;cursor:pointer;transition:border-color .15s,background .15s}
+.crm-row:hover{background:#FFFFFF;border-color:rgba(28,27,24,.2)}
+.crm-row.is-selected{background:#FFFFFF;border-color:#1C1B18;box-shadow:0 0 0 1px #1C1B18}
+.crm-row-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.crm-row-name{font-size:14.5px;font-weight:700;color:#1C1B18;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crm-row-sub{font-size:12.5px;color:#625F57;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crm-row-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:#5D5A53}
+
+.crm-badge{display:inline-flex;align-items:center;gap:4px;flex-shrink:0;white-space:nowrap;padding:3px 8px;border-radius:999px;font-size:11.5px;font-weight:600;background:#F1EFEA;color:#45423C}
+.crm-badge.is-wait{background:#FEF1EE;color:#B83524}
+.crm-badge.is-warn{background:#FFF6DF;color:#8D5B00}
+.crm-badge.is-ok{background:#EAF6EE;color:#1F6A3B}
+.crm-badge.is-info{background:#EEF3FE;color:#2753B5}
+
+/* 고객 360도 상세 카드 */
+.crm-detail-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:16px;border-bottom:1px solid rgba(28,27,24,.08)}
+.crm-detail-head h2{margin:0;font-size:21px;font-weight:700;color:#1C1B18}
+.crm-detail-email{margin:4px 0 0;font-size:13.5px;color:#5D5A53;word-break:break-all}
+.crm-detail-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+
+.crm-section{margin-top:20px;padding-top:18px;border-top:1px solid rgba(28,27,24,.08)}
+.crm-section:first-of-type{margin-top:16px;padding-top:0;border-top:0}
+.crm-section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.crm-section-head h3{margin:0;font-size:15.5px;font-weight:700;color:#1C1B18}
+.crm-section-head small{font-size:12.5px;color:#625F57}
+
+/* 여정 단계 트랙 */
+.crm-journey{display:flex;flex-wrap:wrap;gap:8px}
+.crm-stage{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;border:1px solid rgba(28,27,24,.1);background:#F8F7F3;font-size:13px;font-weight:600;color:#66635B}
+.crm-stage.is-done{background:#EAF6EE;border-color:rgba(31,106,59,.22);color:#1F6A3B}
+.crm-stage.is-active{background:#FFF6DF;border-color:rgba(176,120,0,.3);color:#7E5200}
+
+/* 타임라인 */
+.crm-timeline{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
+.crm-tl-item{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:12px;background:#FAF9F6;border:1px solid rgba(28,27,24,.07)}
+.crm-tl-main{min-width:0;flex:1}
+.crm-tl-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px;font-size:12px;color:#625F57}
+.crm-tl-title{font-size:14px;font-weight:700;color:#1C1B18;margin:0 0 3px}
+.crm-tl-text{margin:0;font-size:13px;color:#4C4A44;white-space:pre-wrap;word-break:break-word}
+
+/* Brand Kit & 메모 폼 */
+.crm-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.crm-field{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:#35332E}
+.crm-field input,.crm-field textarea,.crm-field select{width:100%;box-sizing:border-box;padding:9px 11px;border-radius:10px;border:1px solid rgba(28,27,24,.15);background:#FFFFFF;color:#1C1B18;font-size:13.5px;font-family:inherit}
+.crm-field textarea{resize:vertical;min-height:76px}
+.crm-check{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:#1C1B18;cursor:pointer}
+.crm-swatches{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.crm-swatch{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;border:1px solid rgba(28,27,24,.12);background:#F7F5F0;font-size:12px;font-family:monospace;color:#1C1B18}
+.crm-form-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+
+/* 문의 강화 툴바 & 문맥형 AI 도우미 */
+.crm-enhance-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-radius:14px;background:#FFFFFF;border:1px solid rgba(28,27,24,.12);margin-bottom:12px}
+.crm-enhance-group{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.crm-enhance-label{font-size:12.5px;font-weight:700;color:#5D5A53}
+
+.crm-assist-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border-radius:11px;background:#F7F5F0;border:1px solid rgba(28,27,24,.09);margin:8px 0}
+.crm-assist-title{font-size:12px;font-weight:700;color:#55524B;margin-right:4px}
+.crm-assist-btn{padding:5px 10px;border-radius:8px;border:1px solid rgba(28,27,24,.14);background:#FFFFFF;color:#1C1B18;font-size:12px;font-weight:600;cursor:pointer}
+.crm-assist-btn:hover{background:#1C1B18;color:#FFFFFF;border-color:#1C1B18}
+.crm-assist-btn:disabled{opacity:.5;cursor:not-allowed}
+.crm-assist-box{margin-top:8px;padding:11px 13px;border-radius:11px;background:#F4F7FE;border:1px solid rgba(39,83,181,.18);color:#1C2B4D;font-size:13px;line-height:1.55;white-space:pre-wrap}
+.crm-assist-note{margin:6px 0 0;font-size:12px;color:#5D5A53}
+
+/* 리마인더 카드 */
+.crm-reminder-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.crm-rem-card{display:flex;flex-direction:column;gap:12px;background:#FFFFFF;border:1px solid rgba(28,27,24,.1);border-radius:16px;padding:16px}
+.crm-rem-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.crm-rem-head h3{margin:0;font-size:15.5px;font-weight:700;color:#1C1B18}
+.crm-rem-reason{margin:4px 0 0;font-size:13px;color:#5D5A53}
+.crm-lang-pills{display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:#F3F1EB}
+.crm-lang-pill{padding:4px 10px;border-radius:7px;border:0;background:transparent;color:#55524B;font-size:12px;font-weight:600;cursor:pointer}
+.crm-lang-pill.is-on{background:#FFFFFF;color:#1C1B18;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.crm-rem-draft{width:100%;box-sizing:border-box;min-height:92px;padding:10px 12px;border-radius:10px;border:1px solid rgba(28,27,24,.12);background:#FAF9F6;color:#1C1B18;font-size:13px;line-height:1.5;font-family:inherit;resize:vertical}
+.crm-rem-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+
+/* 유학 정착 통합 세그먼트 */
+.crm-path-switch{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:#ECEAE3;margin-bottom:14px}
+.crm-path-tab{padding:7px 14px;border-radius:9px;border:0;background:transparent;color:#4C4A44;font-size:13px;font-weight:600;cursor:pointer}
+.crm-path-tab.is-on{background:#FFFFFF;color:#1C1B18;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+
+/* 하루 마감 요약 모달 */
+.crm-wrap-summary{display:flex;flex-direction:column;gap:14px}
+.crm-wrap-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.crm-wrap-stat{padding:12px;border-radius:12px;background:#F7F5F0;border:1px solid rgba(28,27,24,.08)}
+.crm-wrap-stat small{display:block;font-size:12px;color:#5D5A53}
+.crm-wrap-stat strong{display:block;margin-top:3px;font-size:20px;font-weight:700;color:#1C1B18}
+.crm-wrap-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.crm-wrap-list li{padding:9px 12px;border-radius:10px;background:#FAF9F6;border:1px solid rgba(28,27,24,.07);font-size:13.5px;color:#1C1B18}
+.crm-wrap-list li small{display:block;font-size:12px;color:#5D5A53;margin-top:2px}
+.crm-wrap-pre{width:100%;box-sizing:border-box;min-height:130px;padding:10px 12px;border-radius:10px;border:1px solid rgba(28,27,24,.12);background:#FAF9F6;color:#1C1B18;font-size:13px;line-height:1.5;font-family:inherit}
+
+/* 메신저 클립 모달 */
+.crm-clip-preview{padding:11px 13px;border-radius:11px;background:#F7F5F0;border:1px solid rgba(28,27,24,.1);font-size:13px;color:#2E2C28;margin-bottom:12px;white-space:pre-wrap}
+
+.crm-empty{padding:36px 20px;text-align:center;color:#5D5A53;font-size:14px}
+.crm-empty strong{display:block;font-size:16px;color:#1C1B18;margin-bottom:6px}
+
+/* 사무실 하루 마감 요약 단추 및 긴급 대기 배지 */
+.ws-office-wrapup{margin-top:12px;display:flex;align-items:center;gap:8px}
+.ws-wait-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font:700 11px/1.3 var(--ws-sans,sans-serif);background:#FFF0C2;color:#8A4B00}
+.ws-wait-badge.is-urgent{background:#FFE4E2;color:#B42318}
+html[data-lobby-theme="night"] .ws-wait-badge{background:rgba(254,208,39,.18);color:#FFE28A}
+html[data-lobby-theme="night"] .ws-wait-badge.is-urgent{background:rgba(249,112,102,.22);color:#FDA29B}
+
+@media (max-width:960px){
+  .crm-split{grid-template-columns:1fr}
+  .crm-list{max-height:320px}
+  .crm-form-grid{grid-template-columns:1fr}
+  .crm-reminder-grid{grid-template-columns:1fr}
+  .crm-wrap-stats{grid-template-columns:1fr}
+}

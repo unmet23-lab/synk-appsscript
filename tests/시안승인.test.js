@@ -2112,3 +2112,15 @@ test('76. (GA5) 게시를 실행하지 않은 공용 작업본 받기 회차는 
   r = await 승인.받기({ ...정본일반(판, { _원격장부읽기: () => fs.readFileSync(판.장부, 'utf8') }), fetchImpl: h.fetchImpl });
   assert.deepEqual(r.확정.확인, [{ 묶음: 'ga5r', 결과: '확정', 판정: '승인' }], JSON.stringify(r));
 });
+
+test('(R2 PC GA4) 채널 칸 없이 텔레그램으로 보낸 옛 시안은 운영 기본 채널이 workspace여도 기다리기가 텔레그램으로 받는다', async (t) => {
+  const 판 = 판짜기(t);
+  const it = await 보내둠(판, 'old-tg');
+  // 전환 전 항목 흉내 — channel 칸을 지운다(message_id · chat_id는 남는다)
+  const s = 상태(판); delete s.items[it.token].channel; fs.writeFileSync(판.상태, JSON.stringify(s));
+  assert.equal(상태(판).items[it.token].channel, undefined); assert.ok(상태(판).items[it.token].message_id);
+  const f = 가짜([[버튼(1400, 'cb-old', it, 'ok')]]);
+  const r = await 승인.기다리기({ 묶음: 'old-tg', 장부: 판.장부, env: { ...판.env, SYNK_OPS_APPROVAL_CHANNEL: 'workspace' }, fetchImpl: f.fetchImpl, 초: 3, 간격: 0.05 });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.status, 'approved');
+  assert.ok(f.이름들().includes('getUpdates'), '텔레그램 받기를 불렀다');
+});

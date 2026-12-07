@@ -43,13 +43,28 @@ const TAP_SLOP := 16.0
 const DOCK := [
 	["passport", "여권 보기"], ["pms", "객실 모니터"], ["encoder", "키 굽기"], ["pay", "단말기와 금고"], ["radio", "무전기"],
 ]
+const DOCK_UI_KEYS := {"passport": "dockPassport", "pms": "dockPms", "encoder": "dockEncoder", "pay": "dockPay", "radio": "dockRadio"}
 const UPGRADE_ICONS := {"fast_encoder": "encoder", "espresso_bar": "coffee", "rookie_jihoon": "person", "luxury_remodel": "chandelier"}
+## Jobs in the order the title tabs show them (1. hotel front, 2. overseas sales and trade).
+const JOBS := {
+	"hotel": {"campaign": "res://data/hotel_front_campaign.json", "upgrades": "res://data/upgrades.json", "save": "user://save_hotel.json", "tab": "1. 호텔 프런트", "jobId": "hotel-front"},
+	"trade": {"campaign": "res://data/trade_office_campaign.json", "upgrades": "res://data/trade_upgrades.json", "save": "user://save_trade.json", "tab": "2. 해외영업과 무역", "jobId": "trade-office"},
+}
+const JOB_ORDER := ["hotel", "trade"]
 
 var gs
 var stage
 var sfx
-var save_path := "user://save.json"
+var save_path := "user://save_hotel.json"
+## one save slot per job; tests point these at their own files
+var save_paths := {"hotel": "user://save_hotel.json", "trade": "user://save_trade.json"}
+var job := "hotel"
+## the single save from before the job split; tests point it elsewhere
+var legacy_save_path := "user://save.json"
 var instant := false
+const VIP_TABLET_NOTE := "VIP 태블릿 요청 메모"
+## true while the title job tab fade runs; start and continue wait for it
+var _switching_job := false
 var mode := "title"
 var lang := "en"
 var token := 0
@@ -69,6 +84,8 @@ var pat_role: Label
 var pat_fill: ColorRect
 var pat_track: Control
 var pat_line: Label
+## Source line (dict or string) behind pat_line, so a language switch can redraw it.
+var pat_line_src = null
 var step_lbl: Label
 var streak := 0
 var streak_pill: PanelContainer
@@ -98,6 +115,9 @@ var act_next_lbl: Label
 var dock: Control
 var dock_btns: Dictionary = {}
 var dock_thumbs: Dictionary = {}
+var dock_labels: Dictionary = {}
+var gauge_names: Dictionary = {}
+var act_hint_lbl: Label
 var _art_cache: Dictionary = {}
 var modal_dim: ColorRect
 var modal: PanelContainer
@@ -125,6 +145,8 @@ signal say_done
 
 # guest
 var cur_char: Node
+## the guest walking out after proceed(), until a new guest replaces it
+var leaving_char: Node
 var queue_char: Node
 var at_counter := false
 var busy := false
@@ -160,14 +182,128 @@ func _ready() -> void:
 	mono.fallbacks = [F_MED]
 	var latin: FontFile = F_LATIN
 	latin.fallbacks = [F_BOLD]
+	_migrate_legacy_save()
 	gs = GameState.new()
-	gs.load_data("res://data/hotel_front_campaign.json", "res://data/upgrades.json")
+	gs.load_data(JOBS.hotel.campaign, JOBS.hotel.upgrades)
 	stage = Stage.new()
 	add_child(stage)
 	sfx = Sfx.new()
 	add_child(sfx)
 	_build_ui()
+	set_job("hotel", false)
 	show_title()
+
+
+## Runs from before the job split kept one save.json; it becomes the hotel slot.
+## Never renames onto the hotel slot and never moves save.json away before the slot holds
+## verified bytes. An atomic lock directory serializes two windows starting together, and if
+## a hotel slot already exists at any point, the legacy file is kept intact instead of deleted.
+func _migrate_legacy_save() -> void:
+	if not save_paths.has("hotel"):
+		return
+	_migrate_legacy_to(legacy_save_path, str(save_paths.hotel))
+
+
+static func _migrate_legacy_to(legacy: String, hotel_slot: String, test_hook := Callable()) -> bool:
+	if not FileAccess.file_exists(legacy) or FileAccess.file_exists(hotel_slot):
+		return false
+	var lock_abs := ProjectSettings.globalize_path(hotel_slot + ".miglock")
+	var locked := false
+	for _i in 20:
+		if DirAccess.make_dir_absolute(lock_abs) == OK:
+			locked = true
+			break
+		if FileAccess.file_exists(hotel_slot) or not FileAccess.file_exists(legacy):
+			return false
+		OS.delay_msec(10)
+	if not locked:
+		return false
+	var ok := false
+	if FileAccess.file_exists(legacy) and not FileAccess.file_exists(hotel_slot):
+		var txt := FileAccess.get_file_as_string(legacy)
+		if txt.strip_edges() != "" and typeof(JSON.parse_string(txt)) == TYPE_DICTIONARY:
+			if test_hook.is_valid():
+				test_hook.call()
+			# If another window created a hotel slot while we were preparing, keep legacy intact
+			# instead of deleting old progress or overwriting the slot.
+			if not FileAccess.file_exists(hotel_slot):
+				var f := FileAccess.open(hotel_slot, FileAccess.WRITE)
+				var wrote := false
+				var ferr := ERR_CANT_OPEN
+				if f != null:
+					wrote = f.store_string(txt)
+					ferr = f.get_error()
+					f.close()
+				if wrote and ferr == OK and FileAccess.file_exists(hotel_slot) and FileAccess.get_file_as_string(hotel_slot) == txt:
+					DirAccess.remove_absolute(ProjectSettings.globalize_path(legacy))
+					ok = true
+				elif FileAccess.file_exists(hotel_slot):
+					var cur := FileAccess.get_file_as_string(hotel_slot)
+					if cur.strip_edges() == "" or typeof(JSON.parse_string(cur)) != TYPE_DICTIONARY:
+						DirAccess.remove_absolute(ProjectSettings.globalize_path(hotel_slot))
+	DirAccess.remove_absolute(lock_abs)
+	return ok
+
+
+## Switches the whole client to a job: its campaign, save slot, desk props, dock and labels.
+func set_job(j: String, refresh_title := true) -> void:
+	if not JOBS.has(j):
+		j = "hotel"
+	var changed: bool = j != job or not gs.loaded or gs.job_id() != str(JOBS[j].jobId)
+	job = j
+	save_path = str(save_paths.get(j, JOBS[j].save))
+	if changed:
+		gs = GameState.new()
+		gs.load_data(JOBS[j].campaign, JOBS[j].upgrades)
+	stage.set_job_theme(j)
+	_apply_job_labels()
+	if refresh_title and mode == "title":
+		show_title()
+
+
+func _u(key: String, fallback: String) -> String:
+	return gs.ui(key, fallback)
+
+
+func _side_key() -> String:
+	return str(gs.campaign.get("sidekick", "minji"))
+
+
+func _cast_name(key: String, fallback := "") -> String:
+	var c: Dictionary = gs.campaign.cast.get(key, {})
+	return str(c.get("noteName", c.get("name", fallback)))
+
+
+func _side_name() -> String:
+	return _cast_name(_side_key(), "민지")
+
+
+func _manager_name() -> String:
+	return _cast_name("manager", "박 지배인")
+
+
+func _rookie_name() -> String:
+	return _cast_name("jihoon", "지훈")
+
+
+func _apply_job_labels() -> void:
+	for d in DOCK:
+		var key: String = d[0]
+		var text := _u(DOCK_UI_KEYS[key], str(d[1]))
+		if dock_labels.has(key):
+			(dock_labels[key] as Label).text = text
+		if dock_btns.has(key):
+			_name_control(dock_btns[key], text)
+		if dock_thumbs.has(key):
+			var e: Array = Stage.LAYOUTS[stage.job_theme][key]
+			(dock_thumbs[key] as TextureRect).texture = _art(ART_PROP + str(e[0]))
+	if is_instance_valid(act_hint_lbl):
+		act_hint_lbl.text = _u("hintLabel", "민지 쪽지")
+		_name_control(act_hint, act_hint_lbl.text)
+		act_hint.reset_size()
+		act_talk.position.x = act_hint.position.x + act_hint.size.x + 24.0
+	for k in gauge_names.keys():
+		(gauge_names[k] as Label).text = gs.stat_label(k)
 
 
 # =================================================================== ui helpers
@@ -352,22 +488,23 @@ func _avatar_badge(key: String, sz := 92.0, border_col := GOLD) -> PanelContaine
 
 
 func _speaker_avatar_key(speaker: String) -> String:
-	if speaker.begins_with("민지"):
-		return "minji"
-	if speaker.begins_with("지훈"):
-		return "jihoon"
-	if speaker.begins_with("박 지배인") or speaker == "manager":
+	if speaker == "manager":
 		return "manager"
+	for k in gs.campaign.cast.keys():
+		var c: Dictionary = gs.campaign.cast[k]
+		if not c.has("avatar"):
+			continue
+		for nm in [str(c.get("noteName", "")), str(c.get("name", ""))]:
+			if nm != "" and speaker.begins_with(nm):
+				return str(c.avatar)
 	return ""
 
 
 func _speaker_name(sp: String) -> String:
-	match sp:
-		"player": return "나"
-		"minji": return str(gs.campaign.cast.minji.name)
-		"manager": return str(gs.campaign.cast.manager.name)
-		"housekeeping": return str(gs.campaign.cast.housekeeping.name)
-		"jihoon": return str(gs.campaign.cast.jihoon.name)
+	if sp == "player":
+		return "나"
+	if gs.campaign.cast.has(sp):
+		return str(gs.campaign.cast[sp].name)
 	return sp
 
 
@@ -515,7 +652,9 @@ func _build_hud() -> void:
 		v.add_child(hr)
 		var nl := _label(gs.stat_label(k), 28, Color(1, 1, 1, 0.94), F_BOLD)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nl.clip_text = true
 		hr.add_child(nl)
+		gauge_names[k] = nl
 		var vl := _label("50", 28, STAT_COLORS[k], F_MONO)
 		hr.add_child(vl)
 		var track := Control.new()
@@ -577,6 +716,7 @@ func _build_hud() -> void:
 	pat_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	pat_line.custom_minimum_size.x = W - 260
 	pat_line.visible = false
+	pat_line_src = null
 	pv.add_child(pat_line)
 
 
@@ -672,6 +812,7 @@ func _build_actions() -> void:
 	var hl := _label("민지 쪽지", 34, Color(0.35, 0.24, 0.06), F_BOLD)
 	hl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hh.add_child(hl)
+	act_hint_lbl = hl
 	act_hint.position = Vector2(0, 14)
 	act_talk = _tap(_pad(_sb(NAVY, 999, 0, Color(0, 0, 0, 0), 6), 34, 16), open_talk, act_row, "말로 대응")
 	var th := HBoxContainer.new()
@@ -727,6 +868,7 @@ func _build_dock() -> void:
 		dock_thumbs[key] = thumb
 		var l := _label(d[1], 28, Color(1, 0.97, 0.92, 0.95), F_BOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		v.add_child(l)
+		dock_labels[key] = l
 		dock_btns[key] = b
 
 
@@ -765,6 +907,9 @@ func _set_clock(hhmm: String) -> void:
 
 func _draw_clock() -> void:
 	clock_lbl.text = "%02d:%02d" % [int(clock_min / 60) % 24, clock_min % 60]
+	# the trade world clock board shows the same Seoul minute as the HUD
+	if is_instance_valid(stage):
+		stage.set_clock_time(clock_lbl.text)
 
 
 func _toggle_mute() -> void:
@@ -934,6 +1079,8 @@ func _set_lang(code: String) -> void:
 	lang = code
 	_paint_lang()
 	_render_bubble(true)
+	if is_instance_valid(pat_line) and pat_line.visible and pat_line_src != null:
+		pat_line.text = tx(pat_line_src)
 
 
 func _paint_lang() -> void:
@@ -1052,9 +1199,10 @@ func show_title() -> void:
 	mode = "title"
 	_clear_characters()
 	_hide_play_ui()
+	stage.set_job_theme(job)
 	stage.apply_upgrades([])
-	stage.set_lighting("morning")
-	stage.set_staff(true, false, gs.campaign.cast)
+	stage.set_lighting("trade_morning" if job == "trade" else "morning")
+	stage.set_staff(true, false, gs.campaign.cast, _side_key())
 	var bg := _screen_bg(0.0)
 	if is_instance_valid(stage.minji):
 		stage.minji.set_face("happy")
@@ -1072,17 +1220,34 @@ func show_title() -> void:
 	grad.stretch_mode = TextureRect.STRETCH_SCALE
 	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.add_child(grad)
+	# job tabs: 1. hotel front, 2. overseas sales and trade
+	var tabs := HBoxContainer.new()
+	tabs.name = "JobTabs"
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override("separation", 16)
+	tabs.position = Vector2(60, 46)
+	tabs.size = Vector2(W - 120, 96)
+	screen.add_child(tabs)
+	for jk in JOB_ORDER:
+		var on: bool = jk == job
+		var st := _pad(_sb(GOLD if on else Color(0.11, 0.085, 0.07, 0.78), 999, 3, GOLD if on else Color(0.93, 0.72, 0.34, 0.5), 8), 34, 18)
+		var tb := _tap(st, func() -> void: _pick_job(jk), tabs, str(JOBS[jk].tab))
+		tb.name = "JobTab_" + jk
+		tb.custom_minimum_size = Vector2(440, 0)
+		var tl := _label(str(JOBS[jk].tab), 36, INK if on else Color(1, 0.95, 0.86), F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER)
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tb.add_child(tl)
 	var top := PanelContainer.new()
 	top.add_theme_stylebox_override("panel", _pad(_sb(Color(0.11, 0.085, 0.07, 0.82), 44, 3, Color(0.93, 0.72, 0.34, 0.55), 14), 48, 36))
-	top.position = Vector2(90, 120)
+	top.position = Vector2(90, 176)
 	top.size = Vector2(W - 180, 10)
 	screen.add_child(top)
 	var tv := VBoxContainer.new()
 	tv.add_theme_constant_override("separation", 6)
 	top.add_child(tv)
-	tv.add_child(_label("HOTEL FRONT", 34, GOLD, F_LATIN, HORIZONTAL_ALIGNMENT_CENTER))
-	tv.add_child(_label("프런트 데스크", 116, Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
-	tv.add_child(_label("카운터 뒤에서 보내는 사흘 근무", 36, Color(1, 0.96, 0.88, 0.86), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
+	tv.add_child(_label(_u("titleLatin", "HOTEL FRONT"), 34, GOLD, F_LATIN, HORIZONTAL_ALIGNMENT_CENTER))
+	tv.add_child(_label(_u("titleKo", "프런트 데스크"), 108, Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
+	tv.add_child(_label(_u("subtitle", "카운터 뒤에서 보내는 닷새 근무"), 36, Color(1, 0.96, 0.88, 0.86), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 18)
 	box.position = Vector2(180, 1455)
@@ -1091,13 +1256,17 @@ func show_title() -> void:
 	var has_save := FileAccess.file_exists(save_path)
 	if has_save:
 		var sd = GameState._read_json(save_path)
-		var info := "DAY %d 출근 전" % (int(sd.day_index) + 1) if typeof(sd) == TYPE_DICTIONARY else ""
-		if typeof(sd) == TYPE_DICTIONARY and sd.get("phase", "") == "shop":
-			info = "DAY %d 마감 뒤 상점" % int(sd.days_completed)
-		if typeof(sd) == TYPE_DICTIONARY and sd.get("campaign_done", false):
-			info = "사흘 근무 마침"
-		if typeof(sd) == TYPE_DICTIONARY and sd.get("phase", "") == "promotion":
-			info = "사흘 근무 마침, 승급 결과"
+		var info := ""
+		if typeof(sd) == TYPE_DICTIONARY:
+			info = "DAY %d 출근 전" % (int(sd.get("day_index", 0)) + 1)
+			if sd.get("phase", "") == "shop":
+				info = "DAY %d 마감 뒤 상점" % int(sd.get("days_completed", 0))
+			if sd.get("phase", "") == "promotion":
+				info = "DAY %d 마감, 승급 결과" % int(sd.get("days_completed", 0))
+			if sd.get("campaign_done", false):
+				info = _u("doneLabel", "닷새 근무 마침")
+				if int(sd.get("days_completed", 0)) < gs.day_count():
+					info = "DAY %d부터 새 근무가 열렸어요" % (int(sd.get("days_completed", 0)) + 1)
 		box.add_child(_button("이어하기", continue_game, "primary", 48))
 		box.add_child(_label(info, 28, Color(1, 0.96, 0.88, 0.82), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
 		var sub_row := HBoxContainer.new()
@@ -1108,41 +1277,78 @@ func show_title() -> void:
 		sub_row.add_child(_button("올라갈 길 보기", _show_roadmap_preview, "dark", 36, 340))
 	else:
 		box.add_child(_button("출근하기", new_game, "primary", 52))
-		box.add_child(_label("손님 아홉 명, 사흘 근무", 30, Color(1, 0.96, 0.88, 0.85), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
+		box.add_child(_label(_u("startHint", "손님 열다섯 명, 닷새 근무"), 30, Color(1, 0.96, 0.88, 0.85), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
 		box.add_child(_button("이 건물에서 올라갈 길 보기", _show_roadmap_preview, "ghost", 34))
 	var rel := _label("체험 시안  |  2027년 2월 정식 출시 예정", 28, GOLD, F_BOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	rel.position = Vector2(0, 1808)
 	rel.size = Vector2(W, 42)
 	screen.add_child(rel)
-	var foot := _label("카운터 위 황동 벨도 눌러 볼 수 있어요 (단축키 B)  |  소리 켜기 권장", 23, Color(1, 0.95, 0.86, 0.65), F_REG, HORIZONTAL_ALIGNMENT_CENTER)
+	var foot := _label(_u("titleFoot", "카운터 위 황동 벨도 눌러 볼 수 있어요 (단축키 B)  |  소리 켜기 권장"), 23, Color(1, 0.95, 0.86, 0.65), F_REG, HORIZONTAL_ALIGNMENT_CENTER)
 	foot.position = Vector2(0, 1854)
 	foot.size = Vector2(W, 40)
 	screen.add_child(foot)
 	var bell_rect: Rect2 = stage.prop_rects["bell"]
-	var bell_a11y := _tap(_sb(Color(0, 0, 0, 0), 28), _ring_bell, screen, "황동 벨 울리기")
+	var bell_a11y := _tap(_sb(Color(0, 0, 0, 0), 28), _ring_bell, screen, _u("bellLabel", "황동 벨 울리기"))
 	bell_a11y.position = bell_rect.position
 	bell_a11y.size = bell_rect.size
 
 
+## Title tab: switch job, then fade the stage over so the change reads as a scene cut.
+## While the fade runs, the fade layer swallows clicks and start or continue waits, so a tap
+## in the first 0.12 seconds cannot open the job the player just left.
+func _pick_job(j: String) -> void:
+	if mode != "title" or j == job or _switching_job:
+		return
+	if not instant:
+		_switching_job = true
+		fade.mouse_filter = Control.MOUSE_FILTER_STOP
+		fade.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_property(fade, "modulate:a", 0.85, 0.12)
+		tw.tween_callback(func() -> void:
+			if mode == "title":
+				set_job(j)
+		)
+		tw.tween_property(fade, "modulate:a", 0.0, 0.28)
+		tw.tween_callback(_end_job_switch)
+	else:
+		set_job(j)
+
+
+func _end_job_switch() -> void:
+	_switching_job = false
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## Floors of the career ladder for this job, top floor first, marked against the reached floor.
+func _roadmap_rows(reached_floor: int) -> Array:
+	var rows: Array = []
+	for r in gs.campaign.get("careerRoadmap", []):
+		var e: Dictionary = r.duplicate()
+		e.done = int(r.floor) <= reached_floor
+		e.now = int(r.floor) == reached_floor
+		rows.append(e)
+	rows.reverse()
+	return rows
+
+
 func _show_roadmap_preview() -> void:
-	var day_no: int = gs.day_number()
-	var is_promoted: bool = gs.promoted
-	if mode == "title" and FileAccess.file_exists(save_path):
-		var sd = GameState._read_json(save_path)
-		if typeof(sd) == TYPE_DICTIONARY:
-			day_no = int(sd.get("day_index", 0)) + 1
-			is_promoted = bool(sd.get("promoted", false))
-	var body := open_modal("이 건물에서 올라갈 길")
-	body.add_child(_label("수습 프런트부터 총지배인까지, 이 호텔에서 올라가는 네 층의 길이에요.", 30, Color(0.28, 0.30, 0.35), F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
-	var f3_rank := "당직지배인 (승급 완료)" if is_promoted else "당직지배인 (이번 승급 목표)"
-	var floors := [
-		{"floor": 4, "rank": "총지배인", "desc": "객실 판매와 직원 배치를 짜고, 호텔 전체 후기와 매출을 책임지는 자리예요.", "now": false},
-		{"floor": 3, "rank": f3_rank, "desc": "객실 업그레이드까지 직접 정하고, 밤사이 오버부킹 이관 여부를 판단해요.", "now": is_promoted},
-		{"floor": 2, "rank": "프런트 사원과 야간 책임 프런트", "desc": "영문 VIP 응대, 시재 점검, 야간 만실 위기까지 스스로 버텨 내는 핵심 실무예요.", "now": day_no >= 2 and not is_promoted},
-		{"floor": 1, "rank": "수습 프런트", "desc": "여권 확인, 객실 상태 코드 판독, 카드 당일 취소와 하우스키핑 무전을 익혀요.", "now": day_no == 1 and not is_promoted},
-	]
-	for f in floors:
+	var cur_floor: int = gs.floor_no
+	if mode == "title":
+		cur_floor = 1
+		if FileAccess.file_exists(save_path):
+			var sd = GameState._read_json(save_path)
+			if typeof(sd) == TYPE_DICTIONARY:
+				cur_floor = int(sd.get("floor_no", 1))
+	var body := open_modal(_u("roadmapTitle", "이 건물에서 올라갈 길"))
+	body.add_child(_label(str(gs.campaign.get("roadmapIntro", "")), 30, Color(0.28, 0.30, 0.35), F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
+	for f in _roadmap_rows(cur_floor):
 		var hi: bool = f.now
+		var rank := str(f.rankTitle)
+		if hi:
+			rank += " (지금 자리)"
+		elif not f.done and int(f.floor) == cur_floor + 1:
+			rank += " (다음 목표)"
 		var fc := _card(NAVY if hi else Color(0.95, 0.92, 0.86), 26, 26)
 		body.add_child(fc)
 		var fh := HBoxContainer.new()
@@ -1153,13 +1359,15 @@ func _show_roadmap_preview() -> void:
 		fv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fv.add_theme_constant_override("separation", 4)
 		fh.add_child(fv)
-		fv.add_child(_label(str(f.rank), 34, Color.WHITE if hi else INK, F_HEAVY, HORIZONTAL_ALIGNMENT_LEFT, true))
-		var dl := _label(str(f.desc), 28, Color(1, 1, 1, 0.88) if hi else Color(0.26, 0.28, 0.33), F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
+		fv.add_child(_label(rank, 34, Color.WHITE if hi else INK, F_HEAVY, HORIZONTAL_ALIGNMENT_LEFT, true))
+		var dl := _label(str(f.unlocks), 28, Color(1, 1, 1, 0.88) if hi else Color(0.26, 0.28, 0.33), F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
 		dl.custom_minimum_size.x = 660
 		fv.add_child(dl)
 
 
 func new_game() -> void:
+	if _switching_job:
+		return
 	streak = 0
 	if is_instance_valid(streak_pill):
 		streak_pill.visible = false
@@ -1169,18 +1377,22 @@ func new_game() -> void:
 
 
 func continue_game() -> void:
+	if _switching_job:
+		return
 	streak = 0
 	if is_instance_valid(streak_pill):
 		streak_pill.visible = false
 	var d: Dictionary = gs.load_from(save_path)
 	if d.is_empty():
-		new_game()
+		show_toast("저장 파일을 읽지 못했어요. 처음부터 다시 시작해 주세요.", 2.6)
 		return
-	if d.get("phase", "") == "promotion":
+	var phase := str(d.get("phase", "brief"))
+	if phase == "promotion":
 		show_promotion()
 	elif gs.campaign_done:
 		show_shop(true)
-	elif d.get("phase", "brief") == "shop":
+	elif phase == "shop" or (phase == "done" and gs.extended):
+		# a finished three-day hotel run resumes in the shop before the new Day 4
 		show_shop(false)
 	else:
 		show_brief()
@@ -1197,6 +1409,9 @@ func _save(phase: String) -> void:
 
 ## One confirmation before a stored run is thrown away.
 func _ask_restart() -> void:
+	# during the job switch fade the save slot is about to change under the player
+	if _switching_job:
+		return
 	if not FileAccess.file_exists(save_path):
 		_restart()
 		return
@@ -1247,16 +1462,36 @@ func _ask_restart() -> void:
 
 func _apply_day_scene() -> void:
 	var d: Dictionary = gs.day()
+	stage.set_job_theme(job)
 	stage.apply_upgrades(gs.owned)
 	stage.set_lighting(str(d.lighting))
 	stage.set_room_tiles(gs.rooms)
-	stage.set_staff(gs.day_number() < 3, gs.jihoon_on_shift(), gs.campaign.cast)
+	_refresh_staff(gs.jihoon_on_shift())
 	stage.show_gift(false)
 	stage.show_cash(false)
 	stage.show_receipt_paper(false)
 	stage.set_encoder_state("idle")
-	if dock_thumbs.has("encoder") and is_instance_valid(dock_thumbs["encoder"]):
+	if job == "hotel" and dock_thumbs.has("encoder") and is_instance_valid(dock_thumbs["encoder"]):
 		(dock_thumbs["encoder"] as TextureRect).texture = _art(ART_PROP + ("prop_encoder_gold.webp" if gs.has_upgrade("fast_encoder") else "prop_encoder.webp"))
+
+
+## The sidekick stands at the left corner on the days the campaign says so, except while
+## the sidekick is the one standing at the desk (team lead Kang's own incidents, Minji on Day 5).
+func _refresh_staff(rookie: bool) -> void:
+	var d: Dictionary = gs.day()
+	var side := _side_key()
+	var show_side: bool = bool(d.get("sidekickOnFloor", gs.day_number() < 3))
+	var gd: Dictionary = gs.guest()
+	var side_art := str(gs.campaign.cast.get(side, {}).get("avatar", side))
+	if show_side and not gd.is_empty():
+		if Stage.char_key_for(str(gd.get("id", ""))) == side_art:
+			show_side = false
+	# the sidekick just finished their own incident and is still walking out: clear that copy
+	# before the desk-corner sidekick appears, so the same person is never on screen twice
+	if show_side and is_instance_valid(leaving_char) and leaving_char != stage.minji and str(leaving_char.char_key) == side_art:
+		stage.remove_character(leaving_char)
+		leaving_char = null
+	stage.set_staff(show_side, rookie, gs.campaign.cast, side)
 
 
 func show_brief() -> void:
@@ -1290,25 +1525,27 @@ func show_brief() -> void:
 	sep.custom_minimum_size = Vector2(0, 3)
 	v.add_child(sep)
 	var lines: Array = d.morningBrief.duplicate()
-	if gs.day_number() >= 3 and gs.has_upgrade("rookie_jihoon"):
-		lines.append({"speaker": "jihoon", "line": gs.upgrade("rookie_jihoon").jihoonLine})
+	if gs.jihoon_on_shift() and gs.upgrade(gs.assist_upgrade_id()).has("jihoonLine"):
+		lines.append({"speaker": "jihoon", "line": gs.upgrade(gs.assist_upgrade_id()).jihoonLine})
 	for ln in lines:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 18)
 		v.add_child(row)
-		var av_k := str(ln.speaker)
-		if av_k == "minji" or av_k == "manager" or av_k == "jihoon":
-			var bc := GOLD if av_k == "minji" else (NAVY if av_k == "manager" else CHIP_BLUE)
-			row.add_child(_avatar_badge(av_k, 88.0, bc))
+		var sp_k := str(ln.speaker)
+		var sp_c: Dictionary = gs.campaign.cast.get(sp_k, {})
+		var is_side: bool = sp_k == _side_key()
+		if sp_c.has("avatar"):
+			var bc := GOLD if is_side else (NAVY if sp_k == "manager" else CHIP_BLUE)
+			row.add_child(_avatar_badge(str(sp_c.avatar), 88.0, bc))
 		var bv := VBoxContainer.new()
 		bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bv.add_theme_constant_override("separation", 6)
 		row.add_child(bv)
-		var cc := GOLD if ln.speaker == "minji" else (NAVY if ln.speaker == "manager" else CHIP_BLUE)
+		var cc := GOLD if is_side else (NAVY if sp_k == "manager" else CHIP_BLUE)
 		var chip := PanelContainer.new()
 		chip.add_theme_stylebox_override("panel", _pad(_sb(cc, 999), 20, 4))
 		chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		chip.add_child(_label(_speaker_name(ln.speaker), 26, INK if ln.speaker == "minji" else Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
+		chip.add_child(_label(_speaker_name(sp_k), 26, INK if is_side else Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
 		bv.add_child(chip)
 		var lt := _label(str(ln.line), 34, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
 		lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1318,7 +1555,7 @@ func show_brief() -> void:
 	info.add_theme_constant_override("separation", 14)
 	v.add_child(info)
 	var n = gs.guest_count()
-	info.add_child(_label("오늘 손님 %d명" % n, 32, NAVY, F_BOLD))
+	info.add_child(_label(_u("briefGuests", "오늘 손님 %d명") % n, 32, NAVY, F_BOLD))
 	if gs.cash_carry != 0:
 		info.add_child(_label("어제 시재 %s 이월" % GameState.won(gs.cash_carry), 32, RED, F_BOLD))
 	var owned_names := []
@@ -1400,7 +1637,7 @@ func _start_guest(from_queue: bool) -> void:
 			sfx.play("chime")
 			ch.walk_path(stage.enter_path(), 2.3)
 	cur_char = ch
-	stage.set_staff(gs.day_number() < 3, gs.jihoon_in_scene(), gs.campaign.cast)
+	_refresh_staff(gs.jihoon_in_scene())
 	if instant:
 		ch.place_at(stage.COUNTER_SPOT, 0.0)
 	else:
@@ -1425,6 +1662,9 @@ func _spawn_queue() -> void:
 	var ng: Dictionary = gs.next_guest()
 	if ng.is_empty() or is_instance_valid(queue_char):
 		return
+	# the sidekick already stands at the corner, so the same person never waits in line too
+	if is_instance_valid(stage.minji) and stage.side_key == Stage.char_key_for(str(ng.get("id", ""))):
+		return
 	queue_char = stage.make_character(ng.appearance, 0.022, str(ng.id))
 	if gs.has_upgrade("espresso_bar") and ng.appearance.get("prop", "") != "coffee":
 		queue_char.give_cup()
@@ -1445,6 +1685,7 @@ func _reset_guest_ui(gd: Dictionary) -> void:
 	pat_name.text = str(gd.get("name", ""))
 	pat_role.text = str(gd.get("roleTag", ""))
 	pat_line.visible = false
+	pat_line_src = null
 	pat_box.visible = true
 	act_next.visible = false
 	act_talk.visible = false
@@ -1457,11 +1698,14 @@ func _reset_guest_ui(gd: Dictionary) -> void:
 	stage.show_receipt_paper(false)
 	stage.show_cash(false)
 	stage.set_radio_blink(false)
+	stage.set_vip_alert(false)
 	stage.set_highlights([])
 	_update_dock_highlight([])
 
 
 func _opening_face(kind: String) -> String:
+	if gs.guest().has("openingFace"):
+		return str(gs.guest().openingFace)
 	match kind:
 		"pos_conflict", "pms_dispute", "protect_rookie", "overbooking_climax": return "angry"
 	return "neutral"
@@ -1471,7 +1715,7 @@ func _guest_opening(gd: Dictionary, my: int) -> void:
 	var kind: String = gd.kind
 	if kind == "protect_rookie":
 		cur_char.turn_to(0.75)
-	await guest_say(gd.openingLine, _opening_face(kind))
+	await guest_say(gs.opening_line(), _opening_face(kind))
 	if my != token:
 		return
 	match kind:
@@ -1483,17 +1727,25 @@ func _guest_opening(gd: Dictionary, my: int) -> void:
 				sfx.play("good")
 			await guest_say(b.openingLine, str(b.guestFace))
 			if b.has("minjiLine"):
-				show_note("민지", str(b.minjiLine))
+				show_note(_side_name(), str(b.minjiLine))
 			elif b.key == "true":
-				show_note("민지", "어? 어제 그 손님이다. 손에 든 거 커피 아니야?")
+				show_note(_side_name(), "어? 어제 그 손님이다. 손에 든 거 커피 아니야?")
 		"protect_rookie":
 			if is_instance_valid(stage.jihoon):
 				stage.jihoon.set_face("shocked")
-			show_note("지훈", str(gd.jihoonLine), 6.0)
+			show_note(_rookie_name(), gs.rookie_line(), 6.0)
 		"vip_english":
-			show_note("민지", "예약증이랑 모니터 자동 배정, 둘 다 봐. 말풍선 오른쪽 위에 EN, 한, 핵심 버튼 있어.", 6.0)
+			var memo: String = gs.vip_memo()
+			if memo != "":
+				stage.set_vip_alert(true, memo)
+				show_note(VIP_TABLET_NOTE, memo, 6.0)
+			if gd.has("openingNote"):
+				show_note(str(gd.openingNote.speaker), str(gd.openingNote.line), 6.0)
+			else:
+				show_note("민지", "예약증이랑 모니터 자동 배정, 둘 다 봐. 말풍선 오른쪽 위에 EN, 한, 핵심 버튼 있어.", 6.0)
 		"overbooking_climax":
-			show_note("민지 (문자)", "23시 58분 도착 손님도 방 없대. 오늘 밤 요약부터 열어 봐.", 6.0)
+			if gd.has("openingNote"):
+				show_note(str(gd.openingNote.speaker), str(gd.openingNote.line), 6.0)
 
 
 func _refresh_highlights() -> void:
@@ -1549,7 +1801,8 @@ func _wanted_props() -> Array:
 		"revisit_echo":
 			if g.choice_id != "":
 				return []
-			return ["pms"] if gs.revisit_branch().key == "false" else []
+			var rb: Dictionary = gs.revisit_branch()
+			return ["pms"] if rb.key == "false" or rb.has("pmsForm") else []
 		"pms_dispute":
 			return ["pms"] if g.choice_id == "" else []
 		"cash_audit":
@@ -1576,22 +1829,28 @@ func _update_step_hint() -> void:
 	var g: Dictionary = gs.g
 	if k == "checkin" or k == "vip_english":
 		if g.awaiting_reply:
-			step_lbl.text = "[완료] 1~3 키 전달  >  [지금] 4 마무리 한마디"
+			step_lbl.text = _u("stepReply", "[완료] 1~3 키 전달  >  [지금] 4 마무리 한마디")
 			step_lbl.visible = true
 			return
-		var s1 := "[완료] 1 여권" if g.passport_seen else "[지금] 1 여권 확인"
-		var s2 := "[완료] 2 방 선택" if g.selected_room != "" else ("[지금] 2 방 선택" if g.passport_seen else "2 방 선택")
-		var s3 := "[완료] 3 키 전달" if g.key_ready else ("[지금] 3 키 굽기" if g.selected_room != "" else "3 키 굽기")
+		var p1 := _u("stepPassportDone", "1 여권")
+		var p2 := _u("stepPick", "2 방 선택")
+		var p3 := _u("stepKey", "3 키 굽기")
+		var s1 := ("[완료] " + p1) if g.passport_seen else ("[지금] " + _u("stepPassport", "1 여권 확인"))
+		var s2 := ("[완료] " + p2) if g.selected_room != "" else (("[지금] " + p2) if g.passport_seen else p2)
+		var s3 := ("[완료] " + _u("stepGive", "3 키 전달")) if g.key_ready else (("[지금] " + p3) if g.selected_room != "" else p3)
 		step_lbl.text = "%s  >  %s  >  %s" % [s1, s2, s3]
 		step_lbl.visible = true
 	elif k == "radio_checkin":
 		if g.followup_ready:
-			var r3 := "[완료] 3 방 선택" if g.selected_room != "" else "[지금] 3 방 선택"
-			var r4 := "[완료] 4 키 전달" if g.key_ready else ("[지금] 4 키 굽기" if g.selected_room != "" else "4 키 굽기")
-			step_lbl.text = "[완료] 1~2 무전  >  %s  >  %s" % [r3, r4]
+			var q3 := _u("stepPick3", "3 방 선택")
+			var q4 := _u("stepKey4", "4 키 굽기")
+			var r3 := ("[완료] " + q3) if g.selected_room != "" else ("[지금] " + q3)
+			var r4 := ("[완료] " + _u("stepGive4", "4 키 전달")) if g.key_ready else (("[지금] " + q4) if g.selected_room != "" else q4)
+			step_lbl.text = "%s  >  %s  >  %s" % [_u("stepRadioDone", "[완료] 1~2 무전"), r3, r4]
 		else:
-			var r1 := "[완료] 1 여권" if g.passport_seen else "[지금] 1 여권 확인"
-			var r2 := "[지금] 2 하우스키핑 무전" if g.passport_seen else "2 하우스키핑 무전"
+			var r1 := ("[완료] " + _u("stepPassportDone", "1 여권")) if g.passport_seen else ("[지금] " + _u("stepPassport", "1 여권 확인"))
+			var rr := _u("stepRadio", "2 하우스키핑 무전")
+			var r2 := ("[지금] " + rr) if g.passport_seen else rr
 			step_lbl.text = "%s  >  %s" % [r1, r2]
 		step_lbl.visible = true
 	else:
@@ -1622,7 +1881,7 @@ func on_prop(name_: String, from_dock := false) -> void:
 func _ring_bell() -> void:
 	stage.pulse_prop("bell")
 	sfx.play("bell")
-	_spawn_pop_text("딩~!", stage.prop_screen_pos("bell") + Vector2(-46.0, -96.0), Color(1.0, 0.9, 0.45))
+	_spawn_pop_text(_u("bellPop", "딩~!"), stage.prop_screen_pos("bell") + Vector2(-46.0, -96.0), Color(1.0, 0.9, 0.45))
 
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -1650,7 +1909,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 func _show_hint() -> void:
 	if mode != "play" or gs.guest().is_empty():
 		return
-	show_note("민지 쪽지", gs.hint_text(), 7.0)
+	var by := str(gs.guest().get("hintBy", ""))
+	var who := (_cast_name(by) + " 쪽지") if by != "" and gs.campaign.cast.has(by) else _u("hintLabel", "민지 쪽지")
+	show_note(who, gs.hint_text(), 7.0)
 
 
 # =================================================================== modals
@@ -1736,10 +1997,13 @@ func _choices_section(body: Node, tools: Array, title := "이렇게 할래요") 
 func open_passport() -> void:
 	var gd: Dictionary = gs.guest()
 	if not gd.has("passport"):
-		show_toast("이 손님은 따로 받을 서류가 없어요")
+		show_toast(_u("passportNone", "이 손님은 따로 받을 서류가 없어요"))
 		return
 	var pp: Dictionary = gd.passport
-	var body := open_modal("여권과 예약증")
+	var body := open_modal(_u("modalPassport", "여권과 예약증"))
+	if pp.has("fields"):
+		_passport_docs(body, gd, pp)
+		return
 	var book := _card(Color(0.16, 0.2, 0.36), 26, 34)
 	body.add_child(book)
 	var bv := VBoxContainer.new()
@@ -1780,13 +2044,55 @@ func open_passport() -> void:
 	body.add_child(_button("확인했어요", _passport_ok, "primary", 42))
 
 
+## Trade paperwork: a header card (order, quote or plan) and the lines to compare, risky ones marked.
+func _passport_docs(body: Node, gd: Dictionary, pp: Dictionary) -> void:
+	var head := _card(Color(0.16, 0.2, 0.36), 26, 34)
+	body.add_child(head)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 8)
+	head.add_child(hv)
+	var hh := HBoxContainer.new()
+	hv.add_child(hh)
+	var pl := _label(str(pp.get("headerLabel", "DOCUMENTS")), 30, GOLD, F_LATIN)
+	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hh.add_child(pl)
+	hh.add_child(_icon("note", 64, Color(0.95, 0.92, 0.84), GOLD))
+	var nm := _label(str(pp.guestName), 46, Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_LEFT, true)
+	nm.custom_minimum_size.x = 820
+	hv.add_child(nm)
+	hv.add_child(_label(str(pp.get("nationality", "")), 32, Color(1, 1, 1, 0.75), F_MED))
+	var slip := _card(PAPER, 20, 34)
+	body.add_child(slip)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 12)
+	slip.add_child(sv)
+	sv.add_child(_label(str(pp.get("docTitle", "서류")), 34, INK, F_HEAVY))
+	for row in pp.fields:
+		var hi: bool = row.size() > 2 and str(row[2]) == "hi"
+		_kv(sv, str(row[0]), str(row[1]), Color(0.75, 0.3, 0.1) if hi else INK)
+	if gd.has("pmsAssignment"):
+		var a: Dictionary = gd.pmsAssignment
+		var warn := _card(Color(1.0, 0.92, 0.78), 20, 28)
+		body.add_child(warn)
+		warn.add_child(_label("%s: %s %s (%s)" % [_u("pmsAutoBadge", "자동 배정"), a.room, a.type, a.note], 30, Color(0.55, 0.3, 0.05), F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true))
+	if gd.has("paymentAlert"):
+		var al: Dictionary = gd.paymentAlert
+		var sms := _card(Color(0.2, 0.22, 0.27), 34, 30)
+		body.add_child(sms)
+		var smv := VBoxContainer.new()
+		sms.add_child(smv)
+		smv.add_child(_label(str(al.source), 26, Color(1, 1, 1, 0.6), F_MED))
+		smv.add_child(_label(str(al.text), 34, Color.WHITE, F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true))
+	body.add_child(_button(_u("passportOk", "확인했어요"), _passport_ok, "primary", 42))
+
+
 func _passport_ok() -> void:
 	var first: bool = not gs.g.passport_seen
 	gs.g.passport_seen = true
 	close_modal()
 	var gd: Dictionary = gs.guest()
 	if first and gd.has("minjiAside"):
-		show_note("민지", str(gd.minjiAside), 7.0)
+		show_note(_side_name(), str(gd.minjiAside), 7.0)
 	_refresh_highlights()
 
 
@@ -1795,16 +2101,20 @@ func _passport_ok() -> void:
 func open_pms(tab := "") -> void:
 	var gd: Dictionary = gs.guest()
 	var kind: String = gd.kind
-	var tabs := [["rooms", "개별 객실 보기" if kind == "overbooking_climax" else "객실 현황"]]
+	var tabs := [["rooms", _u("pmsBoardRoomsTab", "개별 객실 보기") if kind == "overbooking_climax" else _u("pmsRoomsTab", "객실 현황")]]
 	if kind == "pms_dispute":
-		tabs.push_front(["records", "점검 기록"])
-	if kind == "revisit_echo" and gs.revisit_branch().key == "false":
-		tabs.push_front(["refund", "현금 반환 전표" if gs.flags.get("thuy_cash_unlogged", false) else "환불 요청"])
+		tabs.push_front(["records", str(gd.get("inspectionReport", {}).get("recordsTab", "점검 기록"))])
+	if kind == "revisit_echo":
+		var rb: Dictionary = gs.revisit_branch()
+		if rb.has("pmsForm"):
+			tabs.push_front(["form", str(rb.pmsForm.get("tab", "서류 점검"))])
+		elif rb.key == "false":
+			tabs.push_front(["refund", "현금 반환 전표" if gs.flags.get("thuy_cash_unlogged", false) else "환불 요청"])
 	if kind == "overbooking_climax":
-		tabs.push_front(["board", "오늘 밤 요약"])
+		tabs.push_front(["board", str(gd.get("statusBoard", {}).get("title", "오늘 밤 요약"))])
 	if tab == "":
 		tab = tabs[0][0]
-	var body := open_modal("객실 모니터")
+	var body := open_modal(_u("modalPms", "객실 모니터"))
 	if tabs.size() > 1:
 		var tr := HBoxContainer.new()
 		tr.add_theme_constant_override("separation", 12)
@@ -1818,6 +2128,7 @@ func open_pms(tab := "") -> void:
 		"rooms": _pms_rooms(body, gd)
 		"records": _pms_records(body, gd)
 		"refund": _pms_refund(body, gd)
+		"form": _pms_form(body, gs.revisit_branch().pmsForm)
 		"board": _pms_board(body, gd)
 
 
@@ -1829,7 +2140,7 @@ func _pms_rooms(body: Node, gd: Dictionary) -> void:
 	if need and want != "":
 		var w := _card(Color(1.0, 0.93, 0.8), 20, 24)
 		body.add_child(w)
-		w.add_child(_label("예약증: %s, 청소 끝난 빈방(VC)만 줄 수 있어요" % want, 30, Color(0.5, 0.3, 0.05), F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true))
+		w.add_child(_label(_u("pmsNeedLine", "예약증: %s, 청소 끝난 빈방(VC)만 줄 수 있어요") % want, 30, Color(0.5, 0.3, 0.05), F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 18)
@@ -1837,27 +2148,31 @@ func _pms_rooms(body: Node, gd: Dictionary) -> void:
 	body.add_child(grid)
 	pms_tiles = {}
 	var auto_room := str(gd.get("pmsAssignment", {}).get("room", ""))
+	var badges: Dictionary = gs.campaign.get("statusBadges", {})
+	var suffix := _u("roomSuffix", "호")
 	for r in gs.rooms:
 		var num: String = r.number
 		var st: String = r.status
 		var col: Color = STATUS_COLORS.get(st, MUTED)
-		var tile := _tap(_tile_style(col, false), func() -> void: _pms_pick(num), grid, "%s호 %s %s" % [num, str(r.type), str(r.statusKo)])
+		var tile := _tap(_tile_style(col, false), func() -> void: _pms_pick(num), grid, "%s%s %s %s" % [num, suffix, str(r.type), str(r.statusKo)])
 		tile.custom_minimum_size = Vector2(445, 214)
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 4)
 		tile.add_child(v)
 		var hr := HBoxContainer.new()
 		v.add_child(hr)
-		var nl := _label(num, 54, INK, F_MONO)
+		var nl := _label(num, 54 if num.length() <= 5 else 42, INK, F_MONO)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hr.add_child(nl)
 		var badge := PanelContainer.new()
 		badge.add_theme_stylebox_override("panel", _pad(_sb(col, 999), 18, 4))
 		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.add_child(_label(st, 32, Color.WHITE, F_LATIN, HORIZONTAL_ALIGNMENT_CENTER))
+		badge.add_child(_label(str(badges.get(st, st)), 32 if not badges.has(st) else 28, Color.WHITE, F_LATIN if not badges.has(st) else F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
 		hr.add_child(badge)
-		v.add_child(_label(str(r.type), 30, INK, F_BOLD))
+		var tl := _label(str(r.type), 30 if str(r.type).length() <= 12 else 27, INK, F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+		tl.custom_minimum_size.x = 380
+		v.add_child(tl)
 		v.add_child(_label(str(r.statusKo), 27, col.darkened(0.25), F_BOLD))
 		var note_l := _label(str(r.note), 25, MUTED, F_REG, HORIZONTAL_ALIGNMENT_LEFT, true)
 		note_l.custom_minimum_size.x = 380
@@ -1865,23 +2180,23 @@ func _pms_rooms(body: Node, gd: Dictionary) -> void:
 		if num == auto_room:
 			var ab := PanelContainer.new()
 			ab.add_theme_stylebox_override("panel", _pad(_sb(GOLD, 999), 16, 2))
-			ab.add_child(_label("자동 배정", 24, INK, F_HEAVY))
+			ab.add_child(_label(_u("pmsAutoBadge", "자동 배정"), 24, INK, F_HEAVY))
 			ab.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			ab.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			v.add_child(ab)
 		pms_tiles[num] = {"tile": tile, "col": col}
-	var legend := _label("VC 빈방 청소 끝   VD 청소 전   OC 투숙 청소 끝   OD 투숙 청소 전   OOO 판매 중지", 24, MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var legend := _label(_u("pmsLegend", "VC 빈방 청소 끝   VD 청소 전   OC 투숙 청소 끝   OD 투숙 청소 전   OOO 판매 중지"), 24, MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
 	legend.custom_minimum_size.x = 900
 	body.add_child(legend)
 	if need:
-		pms_confirm = _button("방을 먼저 골라요", _pms_confirm, "disabled", 40)
+		pms_confirm = _button(_u("pmsFirst", "방을 먼저 골라요"), _pms_confirm, "disabled", 40)
 		modal_foot.add_child(pms_confirm)
 		if gs.g.selected_room != "":
 			_pms_pick(gs.g.selected_room)
 	elif gd.kind != "overbooking_climax" or gs.g.choice_id != "":
-		body.add_child(_label("지금은 방을 내줄 차례가 아니에요. 현황만 볼 수 있어요.", 28, MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
+		body.add_child(_label(_u("pmsViewOnly", "지금은 방을 내줄 차례가 아니에요. 현황만 볼 수 있어요."), 28, MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
 	if gd.kind == "overbooking_climax":
-		_choices_section(body, ["pms"], "남는 방으로 밀어 넣을까요")
+		_choices_section(body, ["pms"], _u("boardChoiceTitle", "남는 방으로 밀어 넣을까요"))
 
 
 func _tile_style(col: Color, selected: bool) -> StyleBoxFlat:
@@ -1900,7 +2215,7 @@ func _pms_pick(num: String) -> void:
 		var parent := pms_confirm.get_parent()
 		var idx := pms_confirm.get_index()
 		pms_confirm.queue_free()
-		pms_confirm = _button("%s호로 키 굽기" % num, _pms_confirm, "primary", 40)
+		pms_confirm = _button(_u("pmsPickButton", "%s호로 키 굽기") % num, _pms_confirm, "primary", 40)
 		parent.add_child(pms_confirm)
 		parent.move_child(pms_confirm, idx)
 
@@ -1910,7 +2225,7 @@ func _pms_confirm() -> void:
 		return
 	gs.select_room(pms_selected)
 	close_modal()
-	show_toast("%s호 선택. 이제 아래 키 굽기를 눌러요" % pms_selected)
+	show_toast(_u("pmsPickToast", "%s호 선택. 이제 아래 키 굽기를 눌러요") % pms_selected)
 	_refresh_highlights()
 
 
@@ -1922,14 +2237,16 @@ func _pms_records(body: Node, gd: Dictionary) -> void:
 	var v1 := VBoxContainer.new()
 	v1.add_theme_constant_override("separation", 8)
 	c1.add_child(v1)
-	v1.add_child(_label("%s호 연기 감지기 기록" % rep.room, 32, GOLD, F_HEAVY))
+	v1.add_child(_label(str(rep.get("logTitle", "%s호 연기 감지기 기록" % rep.room)), 32, GOLD, F_HEAVY, HORIZONTAL_ALIGNMENT_LEFT, true))
 	for ln in rep.detectorLog:
-		v1.add_child(_label(str(ln), 32, Color(1.0, 0.6, 0.55), F_BOLD))
+		var dl := _label(str(ln), 32, Color(1.0, 0.6, 0.55), F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+		dl.custom_minimum_size.x = 860
+		v1.add_child(dl)
 	var c2 := _card(Color(0.93, 0.96, 0.9), 24, 30)
 	body.add_child(c2)
 	var v2 := VBoxContainer.new()
 	c2.add_child(v2)
-	v2.add_child(_label("하우스키핑 메모", 30, Color(0.2, 0.4, 0.2), F_HEAVY))
+	v2.add_child(_label(str(rep.get("memoTitle", "하우스키핑 메모")), 30, Color(0.2, 0.4, 0.2), F_HEAVY))
 	var m := _label(str(rep.housekeepingMemo), 30, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
 	m.custom_minimum_size.x = 860
 	v2.add_child(m)
@@ -1938,11 +2255,11 @@ func _pms_records(body: Node, gd: Dictionary) -> void:
 	body.add_child(c3)
 	var v3 := VBoxContainer.new()
 	c3.add_child(v3)
-	v3.add_child(_label("체크인 서명 약관", 30, NAVY, F_HEAVY))
+	v3.add_child(_label(str(rep.get("termsTitle", "체크인 서명 약관")), 30, NAVY, F_HEAVY))
 	var s := _label(str(rep.signedTerms), 30, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
 	s.custom_minimum_size.x = 860
 	v3.add_child(s)
-	_choices_section(body, ["pms"], "모니터를 손님 쪽으로 돌릴까요")
+	_choices_section(body, ["pms"], _u("recordsChoiceTitle", "모니터를 손님 쪽으로 돌릴까요"))
 
 
 func _pms_refund(body: Node, gd: Dictionary) -> void:
@@ -1963,6 +2280,20 @@ func _pms_refund(body: Node, gd: Dictionary) -> void:
 	_choices_section(body, ["pms"], "전표를 쓸까요" if cash else "요청서를 올릴까요")
 
 
+## A paper form on the monitor (the trade C/O draft): rows to compare, risky ones in red.
+func _pms_form(body: Node, form: Dictionary) -> void:
+	var c := _card(PAPER, 24, 30)
+	body.add_child(c)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	c.add_child(v)
+	v.add_child(_label(str(form.get("title", "")), 36, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_LEFT, true))
+	for row in form.get("rows", []):
+		var hi: bool = row.size() > 2 and str(row[2]) == "hi"
+		_kv(v, str(row[0]), str(row[1]), RED if hi else INK)
+	_choices_section(body, ["pms"], str(form.get("choiceTitle", "서류를 고칠까요")))
+
+
 func _pms_board(body: Node, gd: Dictionary) -> void:
 	gs.g.board_seen = true
 	var sb: Dictionary = gd.statusBoard
@@ -1971,22 +2302,27 @@ func _pms_board(body: Node, gd: Dictionary) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	c.add_child(v)
-	v.add_child(_label("오늘 밤 요약", 34, GOLD, F_HEAVY))
+	v.add_child(_label(str(sb.get("title", "오늘 밤 요약")), 34, GOLD, F_HEAVY))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
-	for item in [["전체", sb.totalRooms, Color.WHITE], ["투숙", sb.inHouse, Color(0.6, 0.75, 1.0)], ["고장", sb.outOfOrder, Color(1.0, 0.5, 0.5)], ["가용", sb.available, Color(0.5, 1.0, 0.7)], ["도착 확정", sb.arrivalsConfirmed, Color(1.0, 0.85, 0.5)]]:
+	var lb: Dictionary = sb.get("labels", {})
+	var unit := str(sb.get("unit", "실"))
+	var big: bool = int(sb.totalRooms) >= 10000
+	for item in [[lb.get("total", "전체"), sb.totalRooms, Color.WHITE], [lb.get("inHouse", "투숙"), sb.inHouse, Color(0.6, 0.75, 1.0)], [lb.get("outOfOrder", "고장"), sb.outOfOrder, Color(1.0, 0.5, 0.5)], [lb.get("available", "가용"), sb.available, Color(0.5, 1.0, 0.7)], [lb.get("arrivals", "도착 확정"), sb.arrivalsConfirmed, Color(1.0, 0.85, 0.5)]]:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(cell)
-		cell.add_child(_label(str(int(item[1])), 52, item[2], F_MONO, HORIZONTAL_ALIGNMENT_CENTER))
-		cell.add_child(_label(item[0], 26, Color(1, 1, 1, 0.7), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
-	var f := _label("100 - 14 - 2 = 84실, 확정 86실", 34, Color.WHITE, F_MONO, HORIZONTAL_ALIGNMENT_CENTER)
+		cell.add_child(_label(_num(int(item[1])), 38 if big else 52, item[2], F_MONO, HORIZONTAL_ALIGNMENT_CENTER))
+		cell.add_child(_label(str(item[0]), 26, Color(1, 1, 1, 0.7), F_MED, HORIZONTAL_ALIGNMENT_CENTER))
+	# the same numbers as the cells, so the board can never show a sum that does not add up
+	var f := _label("%s - %s - %s = %s%s, 확정 %s%s" % [_num(int(sb.totalRooms)), _num(int(sb.inHouse)), _num(int(sb.outOfOrder)), _num(int(sb.available)), unit, _num(int(sb.arrivalsConfirmed)), unit], 30 if big else 34, Color.WHITE, F_MONO, HORIZONTAL_ALIGNMENT_CENTER, true)
+	f.custom_minimum_size.x = 860
 	v.add_child(f)
 	var short := _card(RED, 999, 22)
 	short.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(short)
-	short.add_child(_label("%d실 부족" % int(sb.shortage), 44, Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
+	short.add_child(_label("%s%s 부족" % [_num(int(sb.shortage)), unit], 44, Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
 	var o := _label(str(sb.otherShortGuest), 30, Color(1, 1, 1, 0.85), F_MED, HORIZONTAL_ALIGNMENT_CENTER, true)
 	o.custom_minimum_size.x = 860
 	v.add_child(o)
@@ -1995,32 +2331,46 @@ func _pms_board(body: Node, gd: Dictionary) -> void:
 	body.add_child(pc)
 	var pv := VBoxContainer.new()
 	pc.add_child(pv)
-	pv.add_child(_label("이관 가능한 곳: %s" % ph.label, 30, INK, F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true))
-	pv.add_child(_label("방값 회사 부담, 택시비 %s" % GameState.won(int(ph.taxiFare)), 28, MUTED, F_MED))
+	var pl := _label("%s: %s" % [str(ph.get("title", "이관 가능한 곳")), ph.label], 30, INK, F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	pl.custom_minimum_size.x = 860
+	pv.add_child(pl)
+	var cl := _label(str(ph.get("costLine", "방값 회사 부담, 택시비 %s" % GameState.won(int(ph.get("taxiFare", 0))))), 28, MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
+	cl.custom_minimum_size.x = 860
+	pv.add_child(cl)
 	if not gs.g.radio_done:
-		body.add_child(_label("보내기 전에 무전기로 박 지배인 승인부터 받아요.", 30, RED, F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true))
-	_choices_section(body, ["pms"], "남는 방으로 밀어 넣을까요")
+		body.add_child(_label(_u("boardRadioHint", "보내기 전에 무전기로 박 지배인 승인부터 받아요."), 30, RED, F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true))
+	_choices_section(body, ["pms"], _u("boardChoiceTitle", "남는 방으로 밀어 넣을까요"))
+
+
+## 12000 -> "12,000"
+static func _num(n: int) -> String:
+	var w := GameState.won(n)
+	return w.substr(0, w.length() - 1)
 
 
 # ---------------------------------------------------------------- encoder
 
 func open_encoder() -> void:
 	if not gs.needs_key():
-		show_toast("지금은 키를 구울 손님이 아니에요")
+		show_toast(_u("encNotNow", "지금은 키를 구울 손님이 아니에요"))
 		return
 	if gs.g.selected_room == "":
-		show_toast("먼저 객실 모니터에서 방을 골라요")
+		show_toast(_u("encPickFirst", "먼저 객실 모니터에서 방을 골라요"))
 		return
 	var r: Dictionary = gs.room(gs.g.selected_room)
-	var body := open_modal("키 굽기")
-	var sub := _label("%s호  %s" % [r.number, r.type], 36, NAVY, F_BOLD)
+	var body := open_modal(_u("modalEncoder", "키 굽기"))
+	var trade := job == "trade"
+	var sub := _label("%s%s  %s" % [r.number, _u("roomSuffix", "호"), r.type], 36, NAVY, F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	body.add_child(sub)
 	var center := CenterContainer.new()
 	center.custom_minimum_size = Vector2(0, 430)
 	body.add_child(center)
 	enc_card = PanelContainer.new()
 	var gold: bool = gs.has_upgrade("fast_encoder")
-	enc_card.add_theme_stylebox_override("panel", _pad(_sb(Color(0.16, 0.2, 0.32) if not gold else Color(0.55, 0.4, 0.14), 34, 0, Color(0, 0, 0, 0), 12), 44, 40))
+	var card_bg := Color(0.16, 0.2, 0.32) if not gold else Color(0.55, 0.4, 0.14)
+	if trade:
+		card_bg = Color(0.97, 0.95, 0.9)
+	enc_card.add_theme_stylebox_override("panel", _pad(_sb(card_bg, 34 if not trade else 14, 0 if not trade else 3, Color(0.8, 0.76, 0.68), 12), 44, 40))
 	enc_card.custom_minimum_size = Vector2(560, 360)
 	enc_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	enc_card.gui_input.connect(_on_card_input)
@@ -2030,12 +2380,13 @@ func open_encoder() -> void:
 	enc_card.add_child(cv)
 	var chh := HBoxContainer.new()
 	cv.add_child(chh)
-	var kl := _label("ROOM KEY", 30, GOLD, F_LATIN)
+	var kl := _label(_u("encCardLabel", "ROOM KEY"), 30, GOLD if not trade else Color(0.72, 0.12, 0.12), F_LATIN)
 	kl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chh.add_child(kl)
 	enc_led = _icon("led", 46, Color(0.9, 0.55, 0.2))
+	enc_led.visible = not trade
 	chh.add_child(enc_led)
-	enc_card_lbl = _label(str(r.number), 120, Color(1, 1, 1, 0.35), F_MONO, HORIZONTAL_ALIGNMENT_CENTER)
+	enc_card_lbl = _label(str(r.number), 120 if str(r.number).length() <= 5 else 84, Color(1, 1, 1, 0.35) if not trade else Color(0.72, 0.12, 0.12, 0.25), F_MONO, HORIZONTAL_ALIGNMENT_CENTER)
 	cv.add_child(enc_card_lbl)
 	var track := Control.new()
 	track.custom_minimum_size = Vector2(470, 22)
@@ -2050,14 +2401,14 @@ func open_encoder() -> void:
 	enc_bar.size = Vector2(0, 22)
 	track.add_child(enc_bar)
 	enc_bar_w = 470.0
-	enc_hold_lbl = _label("아래 버튼을 꾹 누르고 있어요 (%.1f초)" % gs.encode_time(), 30, MUTED, F_MED, HORIZONTAL_ALIGNMENT_CENTER)
+	enc_hold_lbl = _label(_u("encHoldHint", "아래 버튼을 꾹 누르고 있어요 (%.1f초)") % gs.encode_time(), 30, MUTED, F_MED, HORIZONTAL_ALIGNMENT_CENTER)
 	body.add_child(enc_hold_lbl)
 	var hold := PanelContainer.new()
 	hold.add_theme_stylebox_override("panel", _pad(_sb(NAVY, 999, 0, Color(0, 0, 0, 0), 8), 40, 34))
 	hold.mouse_filter = Control.MOUSE_FILTER_STOP
 	hold.focus_mode = Control.FOCUS_ALL
 	hold.set_meta("by_mouse", false)
-	_name_control(hold, "꾹 눌러 키 굽기")
+	_name_control(hold, _u("encHoldButton", "꾹 눌러 키 굽기"))
 	hold.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 			hold.set_meta("by_mouse", true)
@@ -2083,10 +2434,10 @@ func open_encoder() -> void:
 		if hold.has_focus() and not bool(hold.get_meta("by_mouse", false)):
 			hold.draw_style_box(_focus_ring(), Rect2(Vector2(-7, -7), hold.size + Vector2(14, 14)))
 	)
-	hold.add_child(_label("꾹 눌러 키 굽기", 46, Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
+	hold.add_child(_label(_u("encHoldButton", "꾹 눌러 키 굽기"), 46, Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
 	body.add_child(hold)
 	enc_hold_btn = hold
-	enc_give = _button("손님께 건네기", _give_key, "primary", 46)
+	enc_give = _button(str(gs.guest().get("giveLabel", _u("encGive", "손님께 건네기"))), _give_key, "primary", 46)
 	enc_give.visible = false
 	body.add_child(enc_give)
 	if gs.g.key_ready:
@@ -2110,7 +2461,7 @@ func _encode_release() -> void:
 		enc_progress = 0.0
 		enc_bar.size.x = 0
 		stage.set_encoder_state("idle")
-		enc_hold_lbl.text = "끝까지 눌러야 구워져요. 다시 꾹!"
+		enc_hold_lbl.text = _u("encRetry", "끝까지 눌러야 구워져요. 다시 꾹!")
 
 
 func _encode_complete() -> void:
@@ -2128,8 +2479,10 @@ func _encode_show_done(with_sound: bool) -> void:
 		enc_bar.size.x = enc_bar_w
 		enc_led.color = Color(0.3, 1.0, 0.45)
 		enc_led.queue_redraw()
-		enc_card_lbl.add_theme_color_override("font_color", Color.WHITE)
-		enc_hold_lbl.text = "구워졌어요! 카드를 위로 밀거나 버튼을 눌러 건네요"
+		enc_card_lbl.add_theme_color_override("font_color", Color.WHITE if job != "trade" else Color(0.78, 0.1, 0.1))
+		if job == "trade":
+			enc_card_lbl.rotation = deg_to_rad(-6)
+		enc_hold_lbl.text = _u("encDone", "구워졌어요! 카드를 위로 밀거나 버튼을 눌러 건네요")
 		enc_hold_lbl.add_theme_color_override("font_color", GREEN.darkened(0.2))
 		enc_give.visible = true
 		if is_instance_valid(enc_hold_btn):
@@ -2174,8 +2527,8 @@ func _give_key() -> void:
 		penalty_fx()
 		float_deltas(res.deltas)
 		await guest_say(fb.guestLine, str(fb.get("guestFace", "angry")))
-		show_note("민지", str(fb.minjiLine), 8.0)
-		show_toast("별 하나짜리 후기가 쌓였어요. 맞는 방으로 다시 드려요", 3.2)
+		show_note(_side_name(), str(fb.minjiLine), 8.0)
+		show_toast(_u("wrongToast", "별 하나짜리 후기가 쌓였어요. 맞는 방으로 다시 드려요"), 3.2)
 		await _wait(1.2)
 		if my != token:
 			return
@@ -2187,9 +2540,9 @@ func _give_key() -> void:
 	float_deltas(res.deltas)
 	await guest_say(fb.guestLine, str(fb.get("guestFace", "happy")))
 	if fb.has("minjiLine"):
-		show_note("민지", str(fb.minjiLine))
+		show_note(_side_name(), str(fb.minjiLine))
 	if res.get("recovered", false):
-		show_toast("수습은 했지만 아까 후기는 남아요", 2.6)
+		show_toast(_u("recoveredToast", "수습은 했지만 아까 후기는 남아요"), 2.6)
 	if my != token:
 		return
 	if gs.g.awaiting_reply:
@@ -2204,7 +2557,7 @@ func _give_key() -> void:
 func open_reply() -> void:
 	var gd: Dictionary = gs.guest()
 	var body := open_modal("마무리 한마디")
-	body.add_child(_label("키를 건넨 뒤 엠마에게 뭐라고 할까요?", 32, MUTED, F_MED))
+	body.add_child(_label(_u("replyPrompt", "키를 건넨 뒤 %s 님께 뭐라고 할까요?") % str(gd.name).split(" ")[0], 32, MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
 	for c in gd.replyChoices:
 		var cid: String = c.id
 		var p := _tap(_pad(_sb(Color.WHITE, 30, 4, Color(0.85, 0.82, 0.76)), 32, 24), func() -> void: _do_reply(cid), body, str(c.say))
@@ -2239,8 +2592,14 @@ func _do_reply(id: String) -> void:
 
 func open_pay() -> void:
 	var gd: Dictionary = gs.guest()
-	var body := open_modal("단말기와 금고")
+	var body := open_modal(_u("modalPay", "단말기와 금고"))
 	var cl: Dictionary = gs.day().cashLedger
+	if gd.kind != "cash_audit" and gd.has("quoteSheet"):
+		_pay_quote(body, gd)
+		return
+	if gd.kind != "cash_audit" and job == "trade":
+		body.add_child(_label(_u("payNone", "이 손님 일에는 단말기도 금고도 필요 없어요."), 30, MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
+		return
 	if gd.kind == "cash_audit":
 		var av: Dictionary = gd.auditView
 		var c := _card(PAPER, 24, 30)
@@ -2248,7 +2607,7 @@ func open_pay() -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 8)
 		c.add_child(v)
-		v.add_child(_label("오후조 현금 내역", 32, INK, F_HEAVY))
+		v.add_child(_label(str(av.get("title", "오후조 현금 내역")), 32, INK, F_HEAVY))
 		for e in cl.entries:
 			var r := HBoxContainer.new()
 			v.add_child(r)
@@ -2267,12 +2626,12 @@ func open_pay() -> void:
 			var cv := VBoxContainer.new()
 			cc.add_child(cv)
 			cv.add_child(_label(item[0], 28, Color(1, 1, 1, 0.8), F_BOLD, HORIZONTAL_ALIGNMENT_CENTER))
-			cv.add_child(_label(GameState.won(item[1]), 46, Color.WHITE, F_MONO, HORIZONTAL_ALIGNMENT_CENTER))
+			cv.add_child(_label(GameState.won(item[1]), 46 if int(item[1]) < 1000000 else 40, Color.WHITE, F_MONO, HORIZONTAL_ALIGNMENT_CENTER))
 		var gap := _card(RED, 999, 20)
 		gap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		body.add_child(gap)
 		gap.add_child(_label("%s %s" % [GameState.won(int(av.gapAmount)), av.gapLabel], 40, Color.WHITE, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
-		_choices_section(body, ["cash_box"], "사인하기 전에")
+		_choices_section(body, ["cash_box"], _u("auditChoiceTitle", "사인하기 전에"))
 		return
 	# terminal
 	var pc := _card(Color(0.13, 0.15, 0.2), 26, 30)
@@ -2301,9 +2660,33 @@ func open_pay() -> void:
 	cv2.add_child(_label("오늘 시작 시재 %s" % GameState.won(int(cl.openingFloat)), 30, INK, F_MED))
 	var diff: int = gs.cash_diff_today()
 	cv2.add_child(_label("장부와 차이 %s" % GameState.won(diff), 30, RED if diff != 0 else GREEN.darkened(0.2), F_BOLD))
-	var n := _choices_section(body, ["pos_cancel", "cash_box"], "어떤 걸로 돌려 드릴까요")
+	var n := _choices_section(body, ["pos_cancel", "cash_box"], _u("payChoiceTitle", "어떤 걸로 돌려 드릴까요"))
 	if n == 0 and gs.g.choice_id == "":
-		body.add_child(_label("이 손님 일에는 단말기도 금고도 필요 없어요.", 30, MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
+		body.add_child(_label(_u("payNone", "이 손님 일에는 단말기도 금고도 필요 없어요."), 30, MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
+
+
+## Trade quote screen: the draft that would go out, the notice it should be checked against, then the choices.
+func _pay_quote(body: Node, gd: Dictionary) -> void:
+	var q: Dictionary = gd.quoteSheet
+	var c := _card(PAPER, 24, 30)
+	body.add_child(c)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	c.add_child(v)
+	v.add_child(_label(str(q.get("title", "견적서")), 34, INK, F_HEAVY))
+	for row in q.get("rows", []):
+		_kv(v, str(row[0]), str(row[1]))
+	if gd.has("paymentAlert"):
+		var al: Dictionary = gd.paymentAlert
+		var sms := _card(Color(0.2, 0.22, 0.27), 30, 28)
+		body.add_child(sms)
+		var smv := VBoxContainer.new()
+		sms.add_child(smv)
+		smv.add_child(_label(str(al.source), 26, Color(1, 1, 1, 0.6), F_MED))
+		smv.add_child(_label(str(al.text), 32, Color(1.0, 0.86, 0.5), F_BOLD, HORIZONTAL_ALIGNMENT_LEFT, true))
+	var n := _choices_section(body, ["pos_cancel", "cash_box"], _u("payChoiceTitle", "어떤 걸로 돌려 드릴까요"))
+	if n == 0 and gs.g.choice_id == "":
+		body.add_child(_label(_u("payNone", "이 손님 일에는 단말기도 금고도 필요 없어요."), 30, MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
 
 
 # ---------------------------------------------------------------- radio and phone
@@ -2311,12 +2694,12 @@ func open_pay() -> void:
 func open_radio() -> void:
 	var gd: Dictionary = gs.guest()
 	if not gd.has("radioDialog"):
-		var body0 := open_modal("무전기")
-		body0.add_child(_label("치지직... 지금은 조용해요. 급할 때 누르면 하우스키핑이나 지배인님이 받아요.", 32, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
+		var body0 := open_modal(_u("modalRadio", "무전기"))
+		body0.add_child(_label(_u("radioIdle", "치지직... 지금은 조용해요. 급할 때 누르면 하우스키핑이나 지배인님이 받아요."), 32, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true))
 		sfx.play("radio")
 		return
 	var is_phone: bool = gd.kind == "overbooking_climax"
-	var body := open_modal("내선 전화와 무전" if is_phone else "무전기")
+	var body := open_modal(_u("modalPhone", "내선 전화와 무전") if is_phone else _u("modalRadio", "무전기"))
 	var log_box := VBoxContainer.new()
 	log_box.add_theme_constant_override("separation", 12)
 	body.add_child(log_box)
@@ -2357,9 +2740,9 @@ func _radio_dialog(gd: Dictionary, log_box: Node, choice_box: Node, already: boo
 	gs.g.radio_done = true
 	var tools := ["radio", "phone"]
 	if gs.g.choice_id == "":
-		_choices_section(choice_box, tools, "손님께 이렇게 말할래요")
+		_choices_section(choice_box, tools, _u("radioChoiceTitle", "손님께 이렇게 말할래요"))
 		if gd.kind == "overbooking_climax":
-			choice_box.add_child(_label("다른 선택은 말로 대응이나 객실 모니터에 있어요.", 26, MUTED, F_MED))
+			choice_box.add_child(_label(_u("boardOtherHint", "다른 선택은 말로 대응이나 객실 모니터에 있어요."), 26, MUTED, F_MED))
 
 
 # ---------------------------------------------------------------- talk
@@ -2375,9 +2758,9 @@ func open_talk() -> void:
 	body.add_child(_label("%s 님께 바로 말로 답해요" % gd.name, 30, MUTED, F_MED))
 	var n := _choices_section(body, ["talk_only"], "어떻게 말할까요")
 	if gd.kind == "protect_rookie":
-		body.add_child(_label("지훈이 옆에서 굳어 있어요.", 28, RED, F_BOLD))
+		body.add_child(_label(str(gd.get("rookieAside", "지훈이 옆에서 굳어 있어요.")), 28, RED, F_BOLD))
 	if n == 0:
-		body.add_child(_label("지금은 말보다 도구가 먼저예요.", 30, MUTED, F_MED))
+		body.add_child(_label(_u("talkNone", "지금은 말보다 도구가 먼저예요."), 30, MUTED, F_MED))
 
 
 # =================================================================== choice results
@@ -2389,7 +2772,7 @@ func do_choice(id: String) -> void:
 	var res: Dictionary = gs.choose(id)
 	if not res.ok:
 		if res.get("error", "") == "need_radio":
-			show_toast("먼저 무전기로 박 지배인 승인부터 받아요")
+			show_toast(_u("needRadioToast", "먼저 무전기로 박 지배인 승인부터 받아요"))
 		return
 	close_modal()
 	busy = true
@@ -2429,16 +2812,21 @@ func do_choice(id: String) -> void:
 		show_note("아이", str(c.kidLine), 3.5)
 		await _wait(1.6)
 	if c.has("minjiLine"):
-		show_note("민지", str(c.minjiLine))
+		show_note(_side_name(), str(c.minjiLine))
 	if c.has("managerLine"):
-		show_note("박 지배인", str(c.managerLine), 8.0)
+		show_note(_manager_name(), str(c.managerLine), 8.0)
 	if c.has("jihoonAfter") and is_instance_valid(stage.jihoon):
 		await _wait(1.6)
-		stage.jihoon.set_face("relieved" if c.id == "step_in" else "neutral")
-		show_note("지훈", str(c.jihoonAfter), 7.0)
+		if my != token:
+			return
+		if is_instance_valid(stage.jihoon):
+			stage.jihoon.set_face(str(c.get("jihoonFace", "relieved" if c.id == "step_in" else "neutral")))
+		show_note(_rookie_name(), str(c.jihoonAfter), 7.0)
 	if res.has("clue"):
 		await _wait(1.4)
-		show_note("숨은 단서", "18:40 1308호 조식 취소 현금 환불 30,000원. 전표 없이 포스트잇에만 적혀 있었어요.", 8.0)
+		if my != token:
+			return
+		show_note("숨은 단서", _clue_note(str(res.clue)), 8.0)
 	if res.get("carry_resolved", false):
 		show_toast("어제 빠진 180,000원을 오늘 장부에 적었어요", 3.0)
 	if c.has("afterFace"):
@@ -2450,6 +2838,14 @@ func do_choice(id: String) -> void:
 		return
 	busy = false
 	_on_resolved()
+
+
+## "18:40 1308호 조식 취소 현금 환불 30,000원, 전표 없이 ..." reads as one sentence on the note.
+func _clue_note(clue: String) -> String:
+	var t := clue.strip_edges()
+	if not t.ends_with(".") and not t.ends_with("요"):
+		t += "."
+	return t
 
 
 func _followup(c: Dictionary, my: int) -> void:
@@ -2477,7 +2873,7 @@ func _followup(c: Dictionary, my: int) -> void:
 	if my != token:
 		return
 	sfx.play("radio")
-	show_note("오 반장 무전", str(fu.radioLine), 6.0)
+	show_note(str(fu.get("radioTitle", _u("followUpTitle", "오 반장 무전"))), str(fu.radioLine), 6.0)
 	gs.complete_followup()
 	stage.set_room_tiles(gs.rooms)
 	var tw2 := create_tween()
@@ -2487,7 +2883,8 @@ func _followup(c: Dictionary, my: int) -> void:
 	tw2.tween_callback(lbl.queue_free)
 	var ch: Dictionary = fu.get("roomStatusChange", {})
 	if not ch.is_empty():
-		show_toast("%s호가 %s에서 %s로 바뀌었어요. 키를 구워 드려요" % [ch.room, ch.from, ch.to], 3.4)
+		var badges: Dictionary = gs.campaign.get("statusBadges", {})
+		show_toast(_u("followUpToast", "%s호가 %s에서 %s로 바뀌었어요. 키를 구워 드려요") % [ch.room, badges.get(ch.from, ch.from), badges.get(ch.to, ch.to)], 3.4)
 	if is_instance_valid(cur_char):
 		cur_char.set_face("neutral")
 	busy = false
@@ -2509,8 +2906,9 @@ func _on_resolved() -> void:
 		_bump_streak()
 	act_talk.visible = false
 	pat_line.visible = false
+	pat_line_src = null
 	var last: bool = gs.guest_index >= gs.guest_count() - 1
-	act_next_lbl.text = "마감 정산" if last else "다음 손님"
+	act_next_lbl.text = _u("lastGuest", "마감 정산") if last else _u("nextGuest", "다음 손님")
 	_name_control(act_next, act_next_lbl.text)
 	act_next.visible = true
 	act_next.pivot_offset = act_next.size / 2
@@ -2529,6 +2927,7 @@ func proceed() -> void:
 	_clear_notes()
 	toast.visible = false
 	var leaving := cur_char
+	leaving_char = leaving
 	cur_char = null
 	at_counter = false
 	stage.show_gift(false)
@@ -2564,8 +2963,8 @@ func end_day() -> void:
 	token += 1
 	mode = "receipt"
 	last_summary = gs.end_day()
-	# the last day closes onto the promotion card, so a resume must not land in the shop
-	_save("promotion" if gs.day_index >= gs.day_count() - 1 else "shop")
+	# a climax day closes onto the promotion card, so a resume must not land in the shop
+	_save("promotion" if _climax_guest().size() > 0 else "shop")
 	_clear_characters()
 	_hide_play_ui()
 	show_receipt(last_summary)
@@ -2589,14 +2988,14 @@ func show_receipt(s: Dictionary) -> void:
 	v.add_theme_constant_override("separation", 6)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(v)
-	v.add_child(_label("마감 정산", 52, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(_label(_u("receiptTitle", "마감 정산"), 52, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(_label("DAY %d   %s" % [int(s.day), s.rank], 30, MUTED, F_MONO, HORIZONTAL_ALIGNMENT_CENTER))
 	_dash(v)
-	_row(v, "처리한 손님", "%d명" % int(s.served))
+	_row(v, _u("receiptServed", "처리한 손님"), _u("receiptServedUnit", "%d명") % int(s.served))
 	_row(v, "실수", "%d건" % int(s.mistakes), RED if int(s.mistakes) > 0 else INK)
-	_row(v, "시재 차이", GameState.won(int(s.cash_diff)), RED if int(s.cash_diff) != 0 else GREEN.darkened(0.25))
+	_row(v, _u("receiptCash", "시재 차이"), GameState.won(int(s.cash_diff)), RED if int(s.cash_diff) != 0 else GREEN.darkened(0.25))
 	if int(s.cash_logged) != 0:
-		_row(v, "회사 처리 택시비", GameState.won(int(s.cash_logged)), MUTED)
+		_row(v, _u("receiptCashLogged", "회사 처리 택시비"), GameState.won(int(s.cash_logged)), MUTED)
 	_row(v, "오늘 얻은 RP", "+%d" % int(s.rp_earned), GOLD.darkened(0.3))
 	_dash(v)
 	for k in ["satisfaction", "trust", "mental"]:
@@ -2605,7 +3004,7 @@ func show_receipt(s: Dictionary) -> void:
 	var sh := HBoxContainer.new()
 	sh.add_theme_constant_override("separation", 18)
 	v.add_child(sh)
-	sh.add_child(_label("오늘 별점", 32, INK, F_BOLD))
+	sh.add_child(_label(_u("receiptStars", "오늘 별점"), 32, INK, F_BOLD))
 	var stars := _icon("stars", 46)
 	stars.custom_minimum_size = Vector2(260, 46)
 	stars.set_value(float(s.stars))
@@ -2633,7 +3032,7 @@ func show_receipt(s: Dictionary) -> void:
 		v.add_child(lc)
 		var lv := VBoxContainer.new()
 		lc.add_child(lv)
-		lv.add_child(_label("인계 일지", 26, NAVY, F_HEAVY))
+		lv.add_child(_label(_u("receiptLog", "인계 일지"), 26, NAVY, F_HEAVY))
 		var ll := _label(str(lg), 26, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
 		ll.custom_minimum_size.x = 720
 		lv.add_child(ll)
@@ -2643,9 +3042,9 @@ func show_receipt(s: Dictionary) -> void:
 	les.custom_minimum_size.x = 720
 	v.add_child(les)
 	_dash(v)
-	v.add_child(_label("THANK YOU  FRONT DESK", 26, MUTED, F_MONO, HORIZONTAL_ALIGNMENT_CENTER))
-	var final_day: bool = int(s.day) >= gs.day_count()
-	var b := _button("승급 결과 보기" if final_day else "로비 꾸미러 가기", receipt_next, "primary", 46)
+	v.add_child(_label(_u("receiptFoot", "THANK YOU  FRONT DESK"), 26, MUTED, F_MONO, HORIZONTAL_ALIGNMENT_CENTER))
+	var climax_day: bool = _climax_guest().size() > 0
+	var b := _button("승급 결과 보기" if climax_day else _u("receiptShopButton", "로비 꾸미러 가기"), receipt_next, "primary", 46)
 	b.position = Vector2(200, 1600)
 	b.custom_minimum_size = Vector2(W - 400, 0)
 	screen.add_child(b)
@@ -2669,91 +3068,98 @@ func _row(v: Node, k: String, val: String, col := INK) -> void:
 
 
 func receipt_next() -> void:
-	if gs.day_number() >= gs.day_count():
+	if _climax_guest().size() > 0:
 		show_promotion()
 	else:
 		show_shop(false)
 
 
+## The overbooking climax guest of the current day, or {} on days without a promotion test.
+func _climax_guest() -> Dictionary:
+	for g in gs.day().guests:
+		if g.get("kind", "") == "overbooking_climax":
+			return g
+	return {}
+
+
+func _is_final_day() -> bool:
+	return gs.day_index >= gs.day_count() - 1
+
+
 func show_promotion() -> void:
 	mode = "promo"
-	if not gs.campaign_done:
+	var final: bool = _is_final_day()
+	if final and not gs.campaign_done:
 		gs.advance_day()
 	_save("promotion")
-	var gd: Dictionary = {}
-	for g in gs.day().guests:
-		if g.kind == "overbooking_climax":
-			gd = g
-	var p: Dictionary = gd.promotion
+	var gd: Dictionary = _climax_guest()
+	var p: Dictionary = gd.get("promotion", {})
+	var won_today: bool = gs.promoted_on(gs.day_number())
 	_screen_bg(0.7)
-	if gs.promoted:
+	if won_today:
 		sfx.play("promote")
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", _pad(_sb(CREAM, 48, 0, Color(0, 0, 0, 0), 16), 50, 44))
-	card.position = Vector2(60, 130)
+	card.position = Vector2(60, 110)
 	card.size = Vector2(W - 120, 10)
 	screen.add_child(card)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 18)
+	v.add_theme_constant_override("separation", 16)
 	card.add_child(v)
-	if gs.promoted:
+	var who := str(p.get("speakerName", _manager_name()))
+	var av := str(p.get("speakerAvatar", "manager"))
+	if won_today:
 		v.add_child(_label("승급", 40, GOLD.darkened(0.2), F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
-		v.add_child(_label("%d층 %s" % [int(p.toFloor), p.newRankTitle], 80, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
-		var mrow := HBoxContainer.new()
-		mrow.add_theme_constant_override("separation", 20)
-		mrow.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_child(mrow)
-		mrow.add_child(_avatar_badge("manager", 108.0, GOLD))
-		var ml := _label("박 지배인: " + str(p.managerLine), 33, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
-		ml.custom_minimum_size.x = 710
-		mrow.add_child(ml)
+		v.add_child(_label("%d층 %s" % [int(p.toFloor), p.newRankTitle], 72 if str(p.newRankTitle).length() <= 6 else 60, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
 	else:
-		v.add_child(_label("오늘은 승급 없이 마감", 54, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
-		var mrow2 := HBoxContainer.new()
-		mrow2.add_theme_constant_override("separation", 20)
-		mrow2.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_child(mrow2)
-		mrow2.add_child(_avatar_badge("manager", 108.0, MUTED))
-		var ml2 := _label("박 지배인: " + str(p.missLine), 33, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
-		ml2.custom_minimum_size.x = 710
-		mrow2.add_child(ml2)
-	v.add_child(_label("이 건물에서 올라갈 길", 32, NAVY, F_HEAVY))
-	var floors := [{"floor": 2, "rankTitle": "야간 책임 프런트", "unlocks": "사흘 동안 카운터를 지켜 낸 자리예요.", "done": true}]
-	for r in p.roadmap:
-		var e: Dictionary = r.duplicate()
-		e.done = (int(r.floor) == 3 and gs.promoted)
-		floors.append(e)
-	floors.reverse()
-	for f in floors:
-		var done: bool = f.get("done", false)
-		var fc := _card(Color(0.16, 0.2, 0.3) if done else Color(0.9, 0.88, 0.84), 26, 28)
+		v.add_child(_label(_u("promoMiss", "오늘은 승급 없이 마감"), 54, INK, F_HEAVY, HORIZONTAL_ALIGNMENT_CENTER))
+	var mrow := HBoxContainer.new()
+	mrow.add_theme_constant_override("separation", 20)
+	mrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(mrow)
+	mrow.add_child(_avatar_badge(av, 108.0, GOLD if won_today else MUTED))
+	var ml := _label("%s: %s" % [who, str(p.managerLine if won_today else p.missLine)], 33, INK, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
+	ml.custom_minimum_size.x = 710
+	mrow.add_child(ml)
+	v.add_child(_label(_u("roadmapTitle", "이 건물에서 올라갈 길"), 32, NAVY, F_HEAVY))
+	var rows := _roadmap_rows(gs.floor_no)
+	var compact: bool = rows.size() > 3
+	for f in rows:
+		var done: bool = f.done
+		var fc := _card(Color(0.16, 0.2, 0.3) if done else Color(0.9, 0.88, 0.84), 26, 22 if compact else 28)
 		v.add_child(fc)
 		var fh := HBoxContainer.new()
 		fh.add_theme_constant_override("separation", 22)
 		fc.add_child(fh)
-		fh.add_child(_label("%dF" % int(f.floor), 64, GOLD if done else MUTED, F_LATIN))
+		fh.add_child(_label("%dF" % int(f.floor), 54 if compact else 64, GOLD if done else MUTED, F_LATIN))
 		var fv := VBoxContainer.new()
 		fv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fh.add_child(fv)
-		fv.add_child(_label(str(f.rankTitle), 38, Color.WHITE if done else INK, F_HEAVY))
-		var ul := _label(str(f.unlocks), 28, Color(1, 1, 1, 0.8) if done else MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var title := str(f.rankTitle) + ("  지금 자리" if f.now else "")
+		fv.add_child(_label(title, 34 if compact else 38, Color.WHITE if done else INK, F_HEAVY, HORIZONTAL_ALIGNMENT_LEFT, true))
+		var ul := _label(str(f.unlocks), 26 if compact else 28, Color(1, 1, 1, 0.8) if done else MUTED, F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
 		ul.custom_minimum_size.x = 640
 		fv.add_child(ul)
-		if f.has("condition"):
-			fv.add_child(_label(str(f.condition), 26, RED if not done else GOLD, F_BOLD))
 		if not done:
-			fh.add_child(_icon("lock", 56, MUTED))
+			fh.add_child(_icon("lock", 52, MUTED))
 	var row := HBoxContainer.new()
+	row.name = "PromoButtons"
 	row.add_theme_constant_override("separation", 24)
-	row.position = Vector2(80, 1620)
+	row.position = Vector2(80, 1690)
 	row.size = Vector2(W - 160, 120)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	screen.add_child(row)
-	row.add_child(_button("처음부터 다시", _ask_restart, "ghost", 40, 400))
-	row.add_child(_button("로비 꾸미고 둘러보기", func() -> void: show_shop(true), "primary", 36, 440))
+	if gs.campaign_done:
+		row.add_child(_button("처음부터 다시", _ask_restart, "ghost", 40, 400))
+		row.add_child(_button(_u("promoShopButton", "로비 꾸미고 둘러보기"), func() -> void: show_shop(true), "primary", 36, 440))
+	else:
+		row.add_child(_button("다음 날 준비하기", func() -> void: show_shop(false), "primary", 44, 600))
 
 
 func _restart() -> void:
+	# a keyboard confirm during the job switch fade must not delete a save new_game() then refuses to replace
+	if _switching_job:
+		return
 	if FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	new_game()
@@ -2766,9 +3172,10 @@ func show_shop(final := false) -> void:
 	mode = "shop"
 	_clear_characters()
 	_hide_play_ui()
+	stage.set_job_theme(job)
 	stage.apply_upgrades(gs.owned)
 	stage.set_lighting(str(gs.day().lighting))
-	stage.set_staff(false, gs.has_upgrade("rookie_jihoon") and gs.days_completed >= 2, gs.campaign.cast)
+	stage.set_staff(false, gs.assist_upgrade_id() != "" and gs.days_completed >= 2, gs.campaign.cast, _side_key())
 	_screen_bg(0.35)
 	var head := PanelContainer.new()
 	head.add_theme_stylebox_override("panel", _pad(_sb(Color(0.07, 0.09, 0.14, 0.88), 40), 44, 30))
@@ -2779,19 +3186,25 @@ func show_shop(final := false) -> void:
 	head.add_child(hv)
 	var hh := HBoxContainer.new()
 	hv.add_child(hh)
-	var tl := _label("로비와 카운터 꾸미기", 50, Color.WHITE, F_HEAVY)
+	var tl := _label(_u("shopTitle", "로비와 카운터 꾸미기"), 50, Color.WHITE, F_HEAVY)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hh.add_child(tl)
 	hh.add_child(_label("%d RP" % gs.rp, 46, Color(1.0, 0.86, 0.45), F_MONO))
 	var bw := _label(str(gs.upgrades_data.buyWindow), 28, Color(1, 1, 1, 0.75), F_MED, HORIZONTAL_ALIGNMENT_LEFT, true)
 	bw.custom_minimum_size.x = 900
 	hv.add_child(bw)
+	# six hotel upgrades no longer fit one screen, so the list scrolls between the header and the buttons
+	var lscroll := ScrollContainer.new()
+	lscroll.name = "ShopScroll"
+	lscroll.position = Vector2(40, 330)
+	lscroll.size = Vector2(W - 80, 1280)
+	lscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	screen.add_child(lscroll)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 18)
-	list.position = Vector2(40, 330)
-	list.size = Vector2(W - 80, 10)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.custom_minimum_size.x = W - 80
-	screen.add_child(list)
+	lscroll.add_child(list)
 	for u in gs.upgrades_data.upgrades:
 		var id: String = u.id
 		var cb: Dictionary = gs.can_buy(id)
@@ -2805,19 +3218,15 @@ func show_shop(final := false) -> void:
 		ib.custom_minimum_size = Vector2(150, 150)
 		ib.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(ib)
-		var up_tex_path := ""
-		match id:
-			"fast_encoder": up_tex_path = ART_PROP + "prop_encoder_gold.webp"
-			"espresso_bar": up_tex_path = ART_PROP + "prop_espresso.webp"
-			"rookie_jihoon": up_tex_path = ART_AVATAR + "jihoon.webp"
-			"luxury_remodel": up_tex_path = ART_LOBBY + "lobby_luxury.webp"
-		var up_tex := _art(up_tex_path)
+		var up_tex_path := "res://assets/art/" + str(u.get("art", ""))
+		var is_scene: bool = str(u.get("art", "")).begins_with("lobbies/")
+		var up_tex := _art(up_tex_path) if u.has("art") else null
 		if up_tex != null:
 			var utr := TextureRect.new()
 			utr.texture = up_tex
 			utr.custom_minimum_size = Vector2(134, 134)
 			utr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			utr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if id != "luxury_remodel" else TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			utr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if is_scene else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			utr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ib.add_child(utr)
 		else:
@@ -2837,7 +3246,7 @@ func show_shop(final := false) -> void:
 		if cb.reason == "locked":
 			foot.add_child(_label("DAY %d 마감부터 열려요" % int(u.unlockDay), 26, RED, F_BOLD))
 		var btn: Control
-		var person: bool = id == "rookie_jihoon"
+		var person: bool = u.get("effect", {}).has("assistCheckinFromDay")
 		if owned:
 			btn = _button("합류 완료" if person else "들여놨어요", func() -> void: pass, "disabled", 28)
 		elif cb.ok:
@@ -2870,18 +3279,21 @@ func _buy(id: String, final: bool) -> void:
 	sfx.play("cash")
 	sfx.play("good")
 	_save("done" if gs.campaign_done else "shop")
+	var keep_scroll := 0
+	var old_scroll := screen.get_node_or_null("ShopScroll")
+	if old_scroll != null:
+		keep_scroll = (old_scroll as ScrollContainer).scroll_vertical
 	show_shop(final)
-	show_note("민지", str(gs.upgrade(id).minjiLine), 6.0)
-	match id:
-		"rookie_jihoon":
-			if gs.campaign_done:
-				show_toast("지훈 씨가 로비 카운터에 합류했어요", 2.6)
-			else:
-				show_toast("지훈 씨가 DAY 3 야간에 합류해요", 2.6)
-		"fast_encoder":
-			show_toast("%s 들여놨어요. 카운터에 바로 놓였어요" % gs.upgrade(id).name, 2.6)
-		_:
-			show_toast("%s 들여놨어요. 로비에 바로 놓였어요" % gs.upgrade(id).name, 2.6)
+	var new_scroll := screen.get_node_or_null("ShopScroll")
+	if new_scroll != null:
+		(new_scroll as ScrollContainer).set_deferred("scroll_vertical", keep_scroll)
+	var u: Dictionary = gs.upgrade(id)
+	show_note(_side_name(), str(u.minjiLine), 6.0)
+	if u.has("joinToast"):
+		var joined_now: bool = gs.campaign_done or gs.days_completed >= int(u.effect.get("assistCheckinFromDay", 3))
+		show_toast(str(u.get("joinedToast", u.joinToast)) if joined_now else str(u.joinToast), 2.6)
+	else:
+		show_toast(str(u.get("placedToast", "%s 들여놨어요. 로비에 바로 놓였어요")) % u.name, 2.6)
 
 
 func next_day() -> void:
@@ -2978,10 +3390,11 @@ func _on_patience(e: String) -> void:
 	var gd: Dictionary = gs.guest()
 	match e:
 		"at50", "at80":
-			var ln: String = gs.patience_line(e)
-			if ln == "":
+			var ln = gs.patience_line(e)
+			if tx(ln) == "":
 				return
 			var warm: bool = gs.patience_warm()
+			pat_line_src = ln
 			pat_line.text = tx(ln)
 			pat_line.visible = true
 			if not modal.visible:
@@ -2990,7 +3403,7 @@ func _on_patience(e: String) -> void:
 				cur_char.set_face("angry")
 		"timeout":
 			float_deltas(gs.g.get("timeout_deltas", {}))
-			show_toast("손님 기다림이 한계까지 갔어요", 2.6)
+			show_toast(_u("timeoutToast", "손님 기다림이 한계까지 갔어요"), 2.6)
 			if is_instance_valid(cur_char):
 				cur_char.set_face("angry")
 

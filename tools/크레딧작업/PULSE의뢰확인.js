@@ -20,6 +20,10 @@
  *   14일마다 알리고, 사람이 지운 의뢰라고 보면 `node tools/PULSE의뢰.js 정리 --실행 --없는것 <번호…>`로 지운다. 1차 확인 실행 기록(Claude 답 원문)은
  *   30일 뒤 지운다. 텔레그램에 싣는 손님 제목은 숫자 · @ · 주소 꼴이 있으면 뺀다(서버 알림보다 넓게 — 서버 쪽은 트랙 후속).
  *
+ * 12-07 진단서 정밀판(Track 1 아이디어 ①): 접수 때 회사 서버가 손님 작업방에 「내 제품 광고 진단서」 1차판을 바로 띄운다(pulse-audit.mjs — AI 없이).
+ *   Claude 답에 auditCard(강점 셋 · 조심할 표현 다섯 · 첫 3초 셋)가 있으면 메모를 올린 뒤 request_audit로 그 카드를 정밀판으로 바꾼다.
+ *   손님에게 보이는 카드라 칸만 옮기고(의뢰.진단서만), 서버가 다시 다듬고 면책 고지를 붙인다. 못 올려도 메모는 끝난 것으로 본다(1차판이 이미 방에 있다).
+ *
  *   node tools/크레딧실행.js 작업 PULSE의뢰확인
  */
 const fs = require('fs');
@@ -36,7 +40,7 @@ const 대기파일 = (ctx, 번호) => path.join(ctx.방, '메모대기', `${번�
 const 때 = (ctx) => (ctx.지금 ? new Date(ctx.지금) : new Date()).toISOString();
 // 시험이 작업실 · 의뢰 도구를 갈아 끼울 수 있게 ctx.의뢰도구를 본다(실행기는 주지 않는다).
 // PC 사본 정리는 보관 폴더와 정리 함수를 둘 다 준 도구에서만 돈다 — 가짜 도구를 쓰는 시험이 진짜 주문 폴더를 건드리지 않게.
-const 도구 = (ctx) => ctx.의뢰도구 || { connect: () => require('../작업실예약.js').connect(), 목록: 의뢰.목록, 받기: 의뢰.받기, 메모: 의뢰.메모, 자료읽기: 자료도구.자료읽기, 보관: 의뢰.보관, 정리: 의뢰.PC사본정리 };
+const 도구 = (ctx) => ctx.의뢰도구 || { connect: () => require('../작업실예약.js').connect(), 목록: 의뢰.목록, 받기: 의뢰.받기, 메모: 의뢰.메모, 진단서: 의뢰.진단서, 자료읽기: 자료도구.자료읽기, 보관: 의뢰.보관, 정리: 의뢰.PC사본정리 };
 
 // ── PC 사본 정리(11-18 — 의뢰서 동의 줄 「제작으로 이어지지 않으면 90일 뒤 지워요」) ──
 // 회사 서버가 의뢰 기록을 지우면(「지운 의뢰」) 이 PC의 주문 폴더를 지운다(tools/PULSE의뢰.js PC사본정리). 작업실 목록에서 아예 사라진 번호는
@@ -191,8 +195,23 @@ function 고르기(줄들, 장부 = {}) {
 function 대기읽기(ctx, 번호) {
   try { const 읽은 = JSON.parse(fs.readFileSync(대기파일(ctx, 번호), 'utf8')); return 읽은 && typeof 읽은 === 'object' && !Array.isArray(읽은) ? 메모만(읽은) : null; } catch { return null; }
 }
-function 대기쓰기(ctx, 번호, 메모) {
-  try { fs.mkdirSync(path.dirname(대기파일(ctx, 번호)), { recursive: true }); fs.writeFileSync(대기파일(ctx, 번호), JSON.stringify(메모, null, 2) + '\n'); return true; } catch { return false; }
+// 메모 곁에 진단서 카드도 남긴다(GE3) — 메모 올리기가 막혀 다음 회차에 메모만 올릴 때 진단서도 이어서 올린다.
+function 대기카드읽기(ctx, 번호) {
+  try { return 의뢰.진단서만(JSON.parse(fs.readFileSync(대기파일(ctx, 번호), 'utf8'))?.auditCard); } catch { return null; }
+}
+function 대기쓰기(ctx, 번호, 메모, 카드 = null, 기준 = '') {
+  try { fs.mkdirSync(path.dirname(대기파일(ctx, 번호)), { recursive: true }); fs.writeFileSync(대기파일(ctx, 번호), JSON.stringify(카드 ? { ...메모, auditCard: 카드, ...(기준 ? { 기준지문: 기준 } : {}) } : 메모, null, 2) + '\n'); return true; } catch { return false; }
+}
+// 분석을 시작할 때 받은 의뢰서의 핵심지문(GE1 v3 — PULSE의뢰.js 받기가 의뢰서.json에 적는다). 없으면 빈 글자(지문 없이 올린다).
+function 지문읽기(파일) {
+  try { const 값 = JSON.parse(fs.readFileSync(파일, 'utf8'))?.[파일.endsWith('의뢰서.json') ? '핵심지문' : '기준지문']; return typeof 값 === 'string' && /^[0-9a-f]{16}$/.test(값) ? 값 : ''; } catch { return ''; }
+}
+/** 메모가 올라간 뒤 손님 방 진단서를 올린다. 못 올려도 1차판이 이미 방에 있어 메모 흐름을 막지 않는다. → 올렸나(카드가 없으면 null) */
+async function 진단서올리기(ctx, ws, 번호, 카드, 기준 = '') {
+  if (!카드 || typeof 도구(ctx).진단서 !== 'function') return null;
+  // GA25(v4-r2): 기준지문이 없으면 어느 의뢰서로 분석했는지 몰라 자동으로 덮지 않는다(fail-closed — 서버도 지문 없는 ifUnset을 400으로 막는다).
+  if (!기준) return false;
+  try { await (기준 ? 도구(ctx).진단서(ws, 번호, 카드, { 기준지문: 기준 }) : 도구(ctx).진단서(ws, 번호, 카드)); return true; } catch { return false; }
 }
 /** 그 의뢰를 멈춘다(장부에 포기) — 처음 멈출 때만 한 번 알린다. */
 async function 멈추기(ctx, 새것, 까닭글) {
@@ -273,15 +292,22 @@ module.exports = {
     // 「새 의뢰」 한 줄은 회사 서버가 이미 보냈다(11-14, tools/pulse-request-alert). 여기서는 다시 보내지 않는다.
     // 앞 회차에 Claude가 쓴 메모가 올리기에서 막혀 남아 있으면 AI를 다시 부르지 않고 그 메모부터 올린다.
     const 대기 = 대기읽기(ctx, 새것.번호);
-    if (대기) return { 할일: false, 이유: 이유붙이기((await 메모올리기(ctx, ws, 새것, 대기)) ? '남겨 둔 메모를 올림' : '남겨 둔 메모 올리기 실패', 정리글) };
+    if (대기) {
+      // GF1: 메모가 올라가면 대기 파일이 지워지므로 기준지문은 그 전에 읽어 둔다.
+      const 카드 = 대기카드읽기(ctx, 새것.번호), 기준 = 지문읽기(대기파일(ctx, 새것.번호)), 올림 = await 메모올리기(ctx, ws, 새것, 대기);
+      if (올림) await 진단서올리기(ctx, ws, 새것.번호, 카드, 기준);
+      return { 할일: false, 이유: 이유붙이기(올림 ? '남겨 둔 메모를 올림' : '남겨 둔 메모 올리기 실패', 정리글) };
+    }
     // Claude가 이미 돌 만큼 돌았는데 메모가 없으면(답이 메모 꼴이 아니었다) 더 부르지 않는다.
     if ((장부[새것.번호]?.돌림 || 0) >= 최대돌림) {
       await 멈추기(ctx, 새것, `Claude가 ${최대돌림}번 돌았지만 메모를 만들지 못했어요.`);
       return { 할일: false, 이유: 이유붙이기('메모를 만들지 못해 멈춤', 정리글) };
     }
-    const { 방 } = await 쓸.받기(ws, 새것.번호);
+    const 받은 = await 쓸.받기(ws, 새것.번호), 방 = 받은?.방;
+    // GF2: 받은 직후의 지문을 잡아 둔다 — 분석 중 의뢰서.json이 바뀌어도 시작할 때의 제품으로 진단서를 맞춘다. GA26(v4-r2): 받기가 돌려준 지문이 먼저다.
+    const 기준 = 받은?.핵심지문 || (방 ? 지문읽기(path.join(방, '의뢰서.json')) : '');
     const 주소 = await 주소읽어두기(ctx, 방);
-    return { 할일: true, 번호: 새것.번호, 제목: 새것.제목, 방, 주소 };
+    return { 할일: true, 번호: 새것.번호, 제목: 새것.제목, 방, 주소, 기준 };
   },
   인자() {
     return ['-p', '--model', this.모델, '--effort', this.노력, '--permission-mode', 'dontAsk', '--settings', JSON.stringify(설정), '--strict-mcp-config',
@@ -316,8 +342,15 @@ module.exports = {
 - refs: 참고 광고마다 무엇인지(제목 · 올린 곳)와 손님이 좋았다고 한 점.
 - unread: 읽지 못한 주소와 까닭, 사람이 직접 열어 확인할 것(그림 속 글자 · 영상 내용 · 드라이브 파일).
 
+끝으로 손님 작업방에 보일 「내 제품 광고 진단서」를 auditCard 칸에 씁니다. 이 칸만 손님에게 보이므로 손님이 읽는다고 생각하고 씁니다.
+- strengths: 광고에서 살릴 제품 강점 셋(의뢰서 · 제품 페이지에서 확인한 것만, 한 줄 짧게).
+- risks: 업종 기준으로 광고에서 조심할 표현 다섯까지 {"word":"표현","why":"왜 조심해야 하는지 한 문장","suggest":"대신 쓸 방향 한 문장"}. 걸리는 표현이 없으면 빈 배열.
+- hooks: 첫 3초 도입부 셋 {"type":"empathy","line":"공감형 한 줄"} · {"type":"visual","line":"시각 임팩트형 한 줄"} · {"type":"twist","line":"호기심 반전형 한 줄"}.
+- 내부 메모 · 담당자 이름 · 연락처 · 가격 · 다른 손님 이야기 · 「법적으로 문제없다」 같은 단정은 넣지 않습니다(법률 자문이 아닌 참고용입니다).
+- 의뢰서의 contactLocale이 en이거나 손님이 의뢰서를 영어로 썼으면 auditCard의 모든 글(strengths · risks의 word · why · suggest · hooks의 line)은 영어로 씁니다. 그 밖에는 한국어로 씁니다.
+
 해요체로 쓰고, 없는 사실을 지어내지 않습니다. 마지막 답은 다른 말 없이 JSON 하나만 냅니다:
-{"summary":"두 문장","lines":["후보1","후보2","후보3"],"model":"이름 — 까닭","ref":"한 줄","risks":["…"],"sheet":{"product":["…"],"mismatch":["…"],"voice":["…"],"brand":["…"],"refs":["…"],"unread":["…"]}}`;
+{"summary":"두 문장","lines":["후보1","후보2","후보3"],"model":"이름 — 까닭","ref":"한 줄","risks":["…"],"sheet":{"product":["…"],"mismatch":["…"],"voice":["…"],"brand":["…"],"refs":["…"],"unread":["…"]},"auditCard":{"strengths":["…"],"risks":[{"word":"…","why":"…","suggest":"…"}],"hooks":[{"type":"empathy","line":"…"},{"type":"visual","line":"…"},{"type":"twist","line":"…"}]}}`;
   },
   async 사후(결과, 자료, ctx) {
     // 이 의뢰에 Claude가 돌았다고 먼저 센다 — 답이 메모 꼴이 아니어도 끝없이 다시 부르지 않게.
@@ -325,13 +358,17 @@ module.exports = {
     줄.돌림 += 1; 줄.마지막 = 때(ctx);
     장부[자료.번호] = 줄; 장부쓰기(파일, 장부);
     const 답 = JSON뽑기(결과.글);
-    const 메모 = 메모만(답);
-    // 올리기 전에 남긴다 — 올리기가 막혀도 다음 회차는 AI 없이 이 메모만 다시 올린다.
-    대기쓰기(ctx, 자료.번호, 메모);
+    const 메모 = 메모만(답), 카드 = 의뢰.진단서만(답 && 답.auditCard);
+    // 올리기 전에 남긴다 — 올리기가 막혀도 다음 회차는 AI 없이 이 메모(와 진단서 카드)만 다시 올린다.
+    // GA26(v4-r2): 분석이 끝난 뒤 공용 폴더의 의뢰서.json을 다시 읽지 않는다 — 사전확인에서 잡은 지문만 쓴다.
+    const 기준 = 자료.기준 || '';
+    대기쓰기(ctx, 자료.번호, 메모, 카드, 기준);
     // 자료 한 장도 올리기 전에 주문 폴더에 쓴다(작업실 메모가 막혀도 PC에는 남는다). 못 써도 메모는 올린다.
     try { 자료도구.자료한장쓰기(자료.방, { 번호: 자료.번호, 제목: 한줄제목(자료), 목록: 자료도구.목록읽기(자료.방), 시트: 답 && 답.sheet, 메모, 때: 때(ctx) }); } catch { /* 주문 폴더를 못 쓰면 한 장 없이 간다 */ }
     const ws = await 도구(ctx).connect();
     if (!(await 메모올리기(ctx, ws, { 번호: 자료.번호, 제목: 자료.제목 }, 메모))) throw new Error('1차 확인 메모를 올리지 못했다 — 작업 방에 남겨 두었고 다음 회차에 그 메모만 다시 올린다');
-    return { 메모: true };
+    // 진단서 정밀판(12-07): 메모가 올라간 뒤 손님 방의 진단서를 바꾼다. 못 올려도 1차판이 이미 방에 있어 메모 흐름을 막지 않는다.
+    const 올림 = await 진단서올리기(ctx, ws, 자료.번호, 카드, 기준);
+    return 올림 === null ? { 메모: true } : { 메모: true, 진단서: 올림 };
   },
 };

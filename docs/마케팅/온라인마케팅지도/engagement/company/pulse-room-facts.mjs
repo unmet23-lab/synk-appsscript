@@ -6,6 +6,21 @@
 
 import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
 
+// 크몽 결제 단일 공용 판정(Fable 설계 검토 12-07): pulse-requests · pulse-mail · pulse-auto-reply가 모두 이 한 함수를 쓴다.
+// 옛 판 ref 추정은 은행명 · 단순 날짜 메모를 제외해 일반 계좌 입금 메모가 크몽으로 섞이지 않게 한다.
+const KMONG_REF=/(?:^|[^0-9A-Za-z])[0-9A-Za-z-]*\d{4,}[0-9A-Za-z-]*/,BANK_REF=/계좌|무통장|이체|입금|송금|은행|뱅크|신한|국민|우리|하나|농협|기업|카카오|토스|케이뱅크|씨티|대구|부산|광주|전북|수협|우체국|새마을|신협|bank|transfer/i,DATE_ONLY_REF=/^\s*20\d{6}(?:\s|$)/;
+export function kmongPaidRequest(request){
+  const pay=request?.payment;if(pay?.status!=='confirmed'||pay.channel!=='kmong')return false;
+  if(pay.prepaid===true||!!pay.kmongOrderNo||pay.kmongExplicit===true)return true;
+  const log=Array.isArray(request?.paymentLog)?request.paymentLog:[],lastCancel=log.map(entry=>entry?.kind).lastIndexOf('cancelled'),curLog=lastCancel>=0?log.slice(lastCancel+1):log;
+  /* GA7 · GA23(v4-r2): 현재 결제 회차에 실제 받는 계좌 안내가 있으면 계좌이체다 — 메모에 크몽 낱말이 있어도 크몽으로 보지 않는다. */ const hasGuide=typeof pay.guide==='string'&&!!pay.guide.trim()||Array.isArray(pay.guides)&&pay.guides.length>0||curLog.some(entry=>typeof entry?.guide==='string'&&!!entry.guide.trim());
+  if(hasGuide)return false;
+  const requested=!!pay.requestedAt||log.some(entry=>entry?.kind==='requested'||entry?.kind==='request');
+  const ref=typeof pay.ref==='string'?pay.ref:'';
+  /* GE4(v4): 요청만 거친 옛 크몽 결제는 메모에 크몽 · 주문 번호가 함께 적혀 있으면(은행 · 상담 낱말 없이) 크몽 결제로 본다. */ if(requested)return /(?:크몽|kmong)/i.test(ref)&&!/상담/.test(ref)&&KMONG_REF.test(ref)&&!BANK_REF.test(ref);
+  return KMONG_REF.test(ref)&&!BANK_REF.test(ref)&&!DATE_ONLY_REF.test(ref);
+}
+
 // 패키지(request-data.mjs PACKAGES의 서버 쪽 — 이름 · 기간 · 수정 횟수만). 기업은 기간 · 횟수가 협의라 없다.
 export const ROOM_PACKAGES=Object.freeze({
   s15:{label:'15초',title:'한 편',days:10,revisions:2},
@@ -90,6 +105,8 @@ export function roomStateOf(p){
 function copyOf(state,r,photo,seat,review='open'){
   const pay=r.payment?.status||'',d=r.directionProposal;
   const chosen=!!d&&Array.isArray(d.options)&&d.options.some(option=>option?.id===d.chosenId),last=!!d&&d.round>=2,options=Array.isArray(d?.options)?d.options.length:0;
+  // 크몽 선결제(12-07 — room-view.mjs kmongPrepaid): 확인한 크몽 결제 가운데 먼저 결제하고 들어온 주문.
+  const prepaid=pay==='confirmed'&&r.payment?.channel==='kmong'&&r.payment?.prepaid===true;
   if(state==='pay'){
     // 결제 단계(roomPayPhase)로 글과 차례를 가른다 — 결제 카드 · 알림 · 메일 · 직원 목록과 같은 판정(12-03 결제 카드 설계 검토).
     const phase=roomPayPhase(r,seat),turn=ROOM_PAY_TURN[phase]||'us';
@@ -99,7 +116,9 @@ function copyOf(state,r,photo,seat,review='open'){
     if(phase==='seat')return {turn,title:photo?'첫 장을 확인해 주셨어요':'글 콘티를 확인해 주셨어요',text:'지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요.'};
     if(photo)return {turn,title:'첫 장을 확인해 주셨어요',text:'결제 안내를 곧 이 방에 적어 드려요. 결제가 확인되면 나머지 장을 만들어요.'};
   }
+  if(state==='prepare-images'&&prepaid)return {turn:'us',title:'글 콘티를 확인해 주셨어요',text:'크몽에서 먼저 결제하신 주문이라 바로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.'};
   if(state==='prepare-images'&&pay==='confirmed')return {turn:'us',title:'결제를 확인했어요',text:'확인하신 글 콘티대로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.'};
+  if(state==='prepare'&&chosen&&pay==='confirmed')return {turn:'us',title:'이 방향으로 정했어요',text:'광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 결제는 이미 확인했으니 보시고 맞으면 바로 장면 이미지를 만들어요.'};
   if(state==='prepare'&&chosen)return {turn:'us',title:'이 방향으로 정했어요',text:'광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 보시고 마음에 드시면 그때 결제를 안내해 드려요.'};
   if(state==='redirect'&&last)return {turn:'us',title:'담당자가 직접 연락드려요',text:'주신 말씀을 들고 담당자가 연락드려 함께 정해요. 정해지면 글 콘티를 보내 드려요.'};
   if(state==='model'&&photo)return {...COPY.model,text:'첫 장을 만들기 전에 모델부터 정해요. 마음에 들면 그대로, 아니면 다른 모델을 골라 주세요.'};
@@ -110,6 +129,7 @@ function copyOf(state,r,photo,seat,review='open'){
   if(state==='review'&&photo)return {...COPY.review,title:'사진이 도착했어요',text:'사진을 보고 고칠 곳에 의견을 남겨 주세요.'};
   if(state==='prepare'&&photo)return {turn:'us',title:'첫 장을 만들고 있어요',text:'보내 주신 사진과 의뢰서대로 첫 장을 먼저 보내 드려요. 방향이 맞으면 나머지 장을 만들어요.'};
   if(state==='make'&&photo)return {turn:'us',title:'확인하신 첫 장대로 만들고 있어요',text:'나머지 장을 같은 결로 만들고 있어요. 다음에 받으실 것은 완성 사진이에요.'};
+  if(state==='check'&&prepaid&&!photo)return {...COPY.check,text:'크몽 결제를 확인했어요. 보내 주신 의뢰서를 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 방향 두 안을 보내 드려요.'};
   if(state==='check'&&photo)return {...COPY.check,text:'보내 주신 의뢰서를 확인하고 있어요. 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 첫 장을 먼저 보내 드려요.'};
   if(state==='direction'&&options>2)return {...COPY.direction,title:'세 방향 중 하나를 골라 주세요'};
   return COPY[state]||COPY.check;
@@ -123,6 +143,7 @@ function dueOf(r,pkg,seat=null){
   if(!r.submittedAt||!r.answers?.package)return '';
   const due=r.directionProposal?.dueDate,paidDue=r.payment?.status==='confirmed'?r.payment.dueDate||'':'',paying=roomPayState(r)&&pkg?.days;
   if(paidDue)return r.payment.dueChangedAt?`${longDay(paidDue)} · 담당자가 다시 정한 날`:`${longDay(paidDue)} · 결제 확인 때 정한 날`;
+  /* GD8(v3): 필수 자료 확인 전에 먼저 결제한 크몽 선결제는 날을 아직 정하지 않았다 — 두 가지가 다 끝난 날부터 센다. */ if(r.payment?.status==='confirmed'&&r.payment.prepaid===true&&pkg?.days)return `결제와 필수 자료 확인이 모두 끝난 날부터 ${pkg.days}일`;
   if(paying)return `결제한 날부터 ${pkg.days}일`;
   if(due)return `${longDay(due)} · 방향 제안에 적힌 날`;
   if(r.directionProposal?.seat==='queue'&&pkg?.days)return seat?`결제한 날부터 ${pkg.days}일 · 결제 안내는 자리가 나는 대로 드려요`:`결제한 날부터 ${pkg.days}일`;

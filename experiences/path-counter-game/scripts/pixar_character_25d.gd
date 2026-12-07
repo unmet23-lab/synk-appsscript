@@ -9,6 +9,29 @@ const FACES := ["neutral", "happy", "angry", "relieved", "shocked"]
 const CHAR_DIR := "res://assets/art/characters/"
 const KEY_ALIASES := {
 	"d2_thuy_revisit": "d1_nguyen_thuy",
+	"d4_group_crisis": "d2_lee_kangmin",
+	"d5_staff_burnout": "minji",
+	"d5_revenue_audit": "manager",
+	"t1_minh_bl_draft": "trade_buyer_minh",
+	"t2_minh_fta_co": "trade_buyer_minh",
+	"t1_verbal_discount": "trade_lead_kang",
+	"t3_demurrage_audit": "trade_lead_kang",
+	"t1_choi_delay": "trade_factory_choi",
+	"t3_rollover_emergency": "trade_factory_choi",
+	"t2_lukas_incoterms": "trade_buyer_lukas",
+	"t2_rachel_claim": "trade_buyer_rachel",
+	"t3_rachel_annual_contract": "trade_buyer_rachel",
+	"lead": "trade_lead_kang",
+	"factory": "trade_factory_choi",
+	"intern": "jihoon",
+}
+## Colour grade laid over a single neutral cutout so a missing expression still reads at a glance.
+const FACE_TINTS := {
+	"neutral": Color(1, 1, 1),
+	"happy": Color(1.07, 1.03, 0.9),
+	"relieved": Color(0.97, 1.06, 1.0),
+	"angry": Color(1.12, 0.84, 0.82),
+	"shocked": Color(0.9, 0.95, 1.12),
 }
 
 var appearance: Dictionary = {}
@@ -42,6 +65,11 @@ var phase := 0.0
 var facing_x := 1.0
 var ambient_tint := Color.WHITE
 var _wobble := 0.022
+## true while the current face is drawn with the neutral cutout plus tint and motion
+var face_fallback := false
+var face_tint := Color.WHITE
+var mood_t := 0.0
+var mood_timer := 0.0
 var _fade_tween: Tween
 var _particles: Array = []
 
@@ -55,6 +83,12 @@ func setup(app: Dictionary, wobble := 0.022, key := "") -> void:
 	_build()
 	_load_textures()
 	set_face("neutral")
+
+
+## Guest ids and cast keys that share another character's art.
+static func resolve_alias(key: String) -> String:
+	var k := key.strip_edges()
+	return str(KEY_ALIASES.get(k, k))
 
 
 func _resolve_key(key: String, app: Dictionary) -> String:
@@ -249,14 +283,20 @@ func set_face(f: String) -> void:
 	var prev := face
 	face = f
 	trembling = (f == "angry" or f == "shocked")
+	# no drawn expression: keep the neutral cutout, then let tint, motion and particles carry the mood
+	face_fallback = f != "neutral" and _texture_for(f) == textures.get("neutral", null)
+	face_tint = FACE_TINTS.get(f, Color.WHITE) if face_fallback else Color.WHITE
+	mood_t = 0.0
+	mood_timer = 0.0
 	var next_tex := _texture_for(f)
 	if next_tex != null and sprite_front.texture != next_tex:
 		if sprite_front.texture != null:
 			sprite_back.texture = sprite_front.texture
 			sprite_back.visible = true
-			sprite_back.modulate = ambient_tint
+			sprite_back.modulate = sprite_front.modulate
 			sprite_front.texture = next_tex
-			sprite_front.modulate = Color(ambient_tint.r, ambient_tint.g, ambient_tint.b, 0.0)
+			var c0 := _tinted()
+			sprite_front.modulate = Color(c0.r, c0.g, c0.b, 0.0)
 			if _fade_tween and _fade_tween.is_valid():
 				_fade_tween.kill()
 			_fade_tween = create_tween()
@@ -266,20 +306,37 @@ func set_face(f: String) -> void:
 					sprite_back.visible = false)
 		else:
 			sprite_front.texture = next_tex
-			sprite_front.modulate = ambient_tint
+			sprite_front.modulate = _tinted()
+	elif next_tex != null:
+		# same cutout (fallback): only the colour grade changes, eased so it does not pop.
+		# The tween replaces any running cross fade or tint, and always ends fully opaque.
+		var c1 := _tinted()
+		if _fade_tween and _fade_tween.is_valid():
+			_fade_tween.kill()
+			if is_instance_valid(sprite_back):
+				sprite_back.visible = false
+		_fade_tween = create_tween()
+		_fade_tween.tween_property(sprite_front, "modulate", Color(c1.r, c1.g, c1.b, 1.0), 0.22)
 	if prev != f:
 		if f == "happy" or f == "relieved":
 			react_bounce = 1.0
-			_spawn_stars(6)
+			_spawn_stars(6 if f == "happy" else 4, f == "relieved")
 		elif f == "angry" or f == "shocked":
 			react_shake = 1.0
 			_spawn_steam(4)
+			if f == "shocked":
+				_spawn_marks(3)
+
+
+func _tinted() -> Color:
+	return Color(ambient_tint.r * face_tint.r, ambient_tint.g * face_tint.g, ambient_tint.b * face_tint.b, 1.0)
 
 
 func set_ambient_tint(col: Color) -> void:
 	ambient_tint = col
 	if is_instance_valid(sprite_front):
-		sprite_front.modulate = Color(col.r, col.g, col.b, sprite_front.modulate.a)
+		var c := _tinted()
+		sprite_front.modulate = Color(c.r, c.g, c.b, sprite_front.modulate.a)
 	if is_instance_valid(sprite_back) and sprite_back.visible:
 		sprite_back.modulate = col
 
@@ -293,7 +350,7 @@ func give_cup() -> void:
 		cup_badge.visible = true
 
 
-func _spawn_stars(count: int) -> void:
+func _spawn_stars(count: int, soft := false) -> void:
 	for i in count:
 		var p := Node2D.new()
 		var poly := Polygon2D.new()
@@ -303,7 +360,7 @@ func _spawn_stars(count: int) -> void:
 			var rad := 14.0 if k % 2 == 0 else 6.0
 			pts.append(Vector2(cos(ang) * rad, sin(ang) * rad))
 		poly.polygon = pts
-		poly.color = Color(1.0, 0.87, 0.36, 0.95)
+		poly.color = Color(0.62, 0.95, 0.82, 0.92) if soft else Color(1.0, 0.87, 0.36, 0.95)
 		p.add_child(poly)
 		p.position = Vector2(randf_range(-190.0, 190.0), randf_range(-720.0, -480.0))
 		fx_layer.add_child(p)
@@ -339,6 +396,77 @@ func _spawn_steam(count: int) -> void:
 			"spin": 0.0,
 			"grow": true,
 		})
+
+
+## Little exclamation strokes that pop out beside the head on a shocked face.
+func _spawn_marks(count: int) -> void:
+	for i in count:
+		var p := Node2D.new()
+		var bar := Polygon2D.new()
+		bar.polygon = PackedVector2Array([Vector2(-5, -26), Vector2(5, -26), Vector2(3, 6), Vector2(-3, 6)])
+		bar.color = Color(1.0, 0.95, 0.4, 0.95)
+		p.add_child(bar)
+		var dot := Polygon2D.new()
+		var pts := PackedVector2Array()
+		for k in 8:
+			var a := k * TAU / 8.0
+			pts.append(Vector2(cos(a) * 5.0, 16.0 + sin(a) * 5.0))
+		dot.polygon = pts
+		dot.color = bar.color
+		p.add_child(dot)
+		var side := -1.0 if i % 2 == 0 else 1.0
+		p.position = Vector2(side * randf_range(120.0, 190.0), randf_range(-760.0, -660.0))
+		p.rotation = side * randf_range(0.15, 0.45)
+		fx_layer.add_child(p)
+		_particles.append({
+			"node": p,
+			"vel": Vector2(side * randf_range(30.0, 60.0), randf_range(-70.0, -40.0)),
+			"life": 0.0,
+			"max_life": randf_range(0.6, 0.85),
+			"spin": 0.0,
+			"grow": false,
+		})
+
+
+## While a face is shown with the neutral cutout, keep the mood moving: hops and stars when
+## happy, a slow exhale when relieved, a hot shiver when angry, a startled lift when shocked.
+func _mood_motion(delta: float) -> Vector4:
+	if not face_fallback:
+		return Vector4.ZERO
+	mood_t += delta
+	mood_timer -= delta
+	var dy := 0.0
+	var dx := 0.0
+	var dsx := 0.0
+	var dsy := 0.0
+	match face:
+		"happy":
+			var hop := absf(sin(mood_t * 5.2)) * exp(-fmod(mood_t, 1.6) * 1.2)
+			dy -= hop * 12.0
+			dsy += hop * 0.012
+			if mood_timer <= 0.0:
+				mood_timer = 1.6
+				_spawn_stars(2)
+		"relieved":
+			var ex := sin(mood_t * 1.6)
+			dy += ex * 4.0
+			dsy -= ex * 0.01
+			dsx += ex * 0.006
+			if mood_timer <= 0.0:
+				mood_timer = 2.2
+				_spawn_stars(1, true)
+		"angry":
+			dx += sin(mood_t * 47.0) * 3.2
+			dsy += absf(sin(mood_t * 3.0)) * 0.01
+		"shocked":
+			var lift := exp(-mood_t * 3.0)
+			dy -= lift * 18.0
+			dsy += lift * 0.04
+			dsx -= lift * 0.02
+			if mood_timer <= 0.0:
+				mood_timer = 2.4
+				_spawn_marks(2)
+	return Vector4(dx, dy, dsx, dsy)
 
 
 # ------------------------------------------------------------------ frame loop
@@ -431,6 +559,12 @@ func _process(delta: float) -> void:
 			_spawn_steam(1)
 	else:
 		fx_accum = 0.0
+
+	var mood := _mood_motion(delta)
+	rx += mood.x
+	ry += mood.y
+	sx += mood.z
+	sy += mood.w
 
 	rig.position = Vector2(rx, ry)
 	rig.scale = Vector2(sx, sy)

@@ -402,3 +402,124 @@ test('그래픽 편 질문(12-04) — synkbrief · yuhobuilds는 16 · 17번, --
   assert.equal(r.status, 2);
   assert.match(r.stderr, /쓰는 법/);
 });
+
+// 12-07 첫 3초 무음 관문 — synkbrief · yuhobuilds 최종 판에만 블라인드 무음 질문 · 진단 · 자료 링크 점검을 더 만든다. 기존 질문.md는 그대로다
+test('첫 3초 무음 관문 켜짐 조건 — synkbrief · yuhobuilds만, --중간 · --무음질문끔 · SYNK_무음질문=끔이면 끔', () => {
+  const { 무음관문켬, 편폴더 } = require('../tools/낯선이시험.js');
+  assert.equal(무음관문켬({ 브랜드: 'synkbrief' }), true);
+  assert.equal(무음관문켬({ 브랜드: 'yuhobuilds' }), true);
+  for (const brand of ['lab-en', 'lab-mn', 'pulse', '공모전']) assert.equal(무음관문켬({ 브랜드: brand }), false, brand);
+  assert.equal(무음관문켬({ 브랜드: 'synkbrief', 중간: true }), false);
+  assert.equal(무음관문켬({ 브랜드: 'synkbrief', 무음질문끔: true }), false);
+  const 옛 = process.env.SYNK_무음질문;
+  process.env.SYNK_무음질문 = '끔';
+  try { assert.equal(무음관문켬({ 브랜드: 'synkbrief' }), false); } finally { if (옛 === undefined) delete process.env.SYNK_무음질문; else process.env.SYNK_무음질문 = 옛; }
+  const ep = path.resolve('docs', '마케팅', 'synkbrief_시험_20261207');
+  assert.equal(편폴더(path.join(ep, '최종.mp4')), ep);
+  assert.equal(편폴더(path.join(ep, '게시', 'v.mp4')), ep);
+  assert.equal(편폴더(path.join(os.tmpdir(), 'v.mp4')), null);
+});
+
+test('첫 3초 무음 재료가 실패해도 경고 한 줄만 남기고 던지지 않는다', (t) => {
+  const { 첫3초무음재료 } = require('../tools/낯선이시험.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '무음실패-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const 관문 = { 무음첫3초만들기: () => { throw new Error('ffmpeg 실패(무음 클립): 없음'); }, 무음질문만들기: () => '', 자료링크점검: () => { throw new Error('부르면 안 된다'); } };
+  const r = 첫3초무음재료(path.join(dir, 'v.mp4'), dir, { 브랜드: 'synkbrief' }, { duration: 5 }, { 관문 });
+  assert.equal(r.질문, false);
+  assert.equal(r.줄.length, 1);
+  assert.match(r.줄[0], /^ {2}경고: 첫 3초 무음 재료를 못 만들었다 — ffmpeg 실패/);
+  assert.ok(!fs.existsSync(path.join(dir, '첫3초_무음_질문.md')));
+  assert.ok(!fs.existsSync(path.join(dir, '무음블라인드', '첫3초_무음_질문.md')));
+  const r2 = 첫3초무음재료(path.join(dir, 'v.mp4'), dir, { 브랜드: 'synkbrief', 편: path.join(dir, '없는편') }, { duration: 5 }, { 관문 });
+  assert.match(r2.줄[1], /--편 .*폴더가 없어 자료 링크 점검을 건너뛰었다/);
+});
+
+test('첫 3초 무음 관문 — 실제 ffmpeg로 synkbrief 편을 돌리면 무음 재료 · 블라인드 질문 · 자료 링크 점검이 함께 생기고, 끄면 예전 재료만', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '무음통합-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const ep = path.join(root, 'docs', '마케팅', 'synkbrief_시험_20261207');
+  fs.mkdirSync(path.join(ep, '게시'), { recursive: true });
+  fs.writeFileSync(path.join(ep, '게시', '자료.json'), JSON.stringify({ 채널: 'synkbrief', 편이름: '시험', 제목: '시험 자료', 단계: [{ 문장: '하나' }] }));
+  fs.writeFileSync(path.join(ep, '게시', '원고.json'), JSON.stringify({ caption: '정리는 synk.im/brief/시험 에서' }));
+  const v = path.join(ep, '최종.mp4');
+  const g = spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=180x320:d=1:r=24', '-f', 'lavfi', '-i', 'color=c=yellow:s=180x320:d=4:r=24',
+    '-filter_complex', '[0][1]concat=n=2:v=1:a=0', '-pix_fmt', 'yuv420p', v], { encoding: 'utf8' });
+  assert.equal(g.status, 0, g.stderr);
+  const 말 = path.join(root, '말.txt');
+  fs.writeFileSync(말, '0.0s  비밀 대본 문장\n');
+  const run = (out, extra = [], env = {}) => spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', '낯선이시험.js'), v, '--말', 말, '--브랜드', 'synkbrief', '--밖', out, '--지난', '없음', '--컷', '끔', ...extra],
+    { encoding: 'utf8', env: { ...process.env, ...env } });
+  const on = path.join(root, 'on');
+  const r = run(on);
+  assert.equal(r.status, 0, r.stderr);
+  for (const f of ['질문.md', '볼이유_질문.md', '말.txt', '자료링크_점검.json']) assert.ok(fs.existsSync(path.join(on, f)), f);
+  // 블라인드 재료는 무음블라인드/에만 있고, 그 폴더에는 말.txt · 질문.md · 자료링크_점검.json이 없다(12-07 2차 교차 검수 P1)
+  const 블라인드 = path.join(on, '무음블라인드');
+  assert.deepEqual(fs.readdirSync(블라인드).sort(), ['첫3초_무음.mp4', '첫3초_무음_시트.jpg', '첫3초_무음_질문.md', '첫3초_작은화면.jpg', '첫3초_진단.json'].sort());
+  for (const f of ['첫3초_무음.mp4', '첫3초_무음_시트.jpg', '첫3초_작은화면.jpg', '첫3초_진단.json', '첫3초_무음_질문.md']) assert.ok(!fs.existsSync(path.join(on, f)), `${f}는 위 폴더에 없다`);
+  const q = fs.readFileSync(path.join(블라인드, '첫3초_무음_질문.md'), 'utf8');
+  assert.doesNotMatch(q, /비밀 대본|말\.txt|질문\.md/, '무음 질문에는 대본이 새지 않는다');
+  // 질문 · 진단 JSON에 사용자 홈 경로 · 편 폴더 이름이 들어가지 않는다 — 그림은 같은 폴더의 파일 이름으로만 가리킨다(12-07 교차 검수 P1)
+  const 진단글 = fs.readFileSync(path.join(블라인드, '첫3초_진단.json'), 'utf8');
+  const 금지 = [os.homedir(), os.homedir().split(path.sep).join('/'), JSON.stringify(os.homedir()).slice(1, -1), path.basename(os.homedir()), root, 'synkbrief_시험_20261207']
+    .filter((x) => x && x.length >= 3);
+  for (const [이름, 글] of [['첫3초_무음_질문.md', q], ['첫3초_진단.json', 진단글]]) {
+    for (const x of 금지) assert.ok(!글.includes(x), `${이름}에 「${x}」가 들어 있다`);
+  }
+  assert.match(q, /: 첫3초_무음_시트\.jpg — /);
+  assert.match(q, /: 첫3초_작은화면\.jpg — /);
+  assert.match(q, /이 질문 파일과 같은 폴더\(무음블라인드\)에 있는 아래 그림 두 장만/);
+  assert.deepEqual(['영상', '클립', '시트', '작은시트'].map((k) => JSON.parse(진단글)[k]), ['영상.mp4', '첫3초_무음.mp4', '첫3초_무음_시트.jpg', '첫3초_작은화면.jpg']);
+  assert.match(fs.readFileSync(path.join(on, '질문.md'), 'utf8'), /^17\. /m, '기존 질문은 그대로');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(on, '자료링크_점검.json'), 'utf8')).상태, '통과');
+  assert.match(r.stdout, /자료 링크 점검: synkbrief_시험_20261207 — 통과/);
+  const 줄들 = r.stdout.split(/\r?\n/);
+  const 다음 = 줄들.findIndex((x) => x.startsWith('다음: '));
+  const 무음 = 줄들.indexOf('  → 첫 3초 무음(12-04 개편): 무음블라인드/첫3초_무음_질문.md를 기획·대본 없이 독립 시험관 1명에게 먼저 주어 소리 없이 변화가 읽히는지 확인한다(그 폴더만 열게 한다).');
+  assert.ok(다음 >= 0 && 무음 > 다음, r.stdout);
+  // 끄기 — 인자 · 환경 변수 · --중간
+  for (const [name, extra, env] of [['off1', ['--무음질문끔'], {}], ['off2', [], { SYNK_무음질문: '끔' }], ['off3', ['--중간'], {}]]) {
+    const out = path.join(root, name);
+    const x = run(out, extra, env);
+    assert.equal(x.status, 0, x.stderr);
+    assert.ok(fs.existsSync(path.join(out, '질문.md')), name);
+    assert.ok(!fs.existsSync(path.join(out, '첫3초_무음_질문.md')) && !fs.existsSync(path.join(out, '무음블라인드')) && !fs.existsSync(path.join(out, '자료링크_점검.json')), name);
+    assert.doesNotMatch(x.stdout, /첫 3초 무음/, name);
+  }
+  // --편으로 다른 편 폴더를 주면 그 편을 점검한다
+  const 다른 = path.join(root, 'docs', '마케팅', 'synkbrief_다른_20261206');
+  fs.mkdirSync(path.join(다른, '게시'), { recursive: true });
+  fs.writeFileSync(path.join(다른, '게시', '원고.json'), JSON.stringify({ caption: 'synk.im/brief/x-20261101' }));
+  const y = run(path.join(root, 'ep'), ['--편', 다른]);
+  assert.equal(y.status, 0, y.stderr);
+  assert.match(y.stdout, /자료 링크 점검: synkbrief_다른_20261206 — 문제/);
+});
+
+test('첫 3초 무음 관문 — 편 제목이 짧은 영상 파일 이름(눈사람.mp4)도 블라인드 진단에 새지 않고, 다시 돌리면 블라인드 폴더를 새로 채운다(12-07 2차 교차 검수 P1)', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '무음제목-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const ep = path.join(root, 'docs', '마케팅', 'synkbrief_눈사람_20261207');
+  fs.mkdirSync(path.join(ep, '게시'), { recursive: true });
+  fs.writeFileSync(path.join(ep, '게시', '원고.json'), JSON.stringify({ caption: '정리는 synk.im/brief/눈사람-20261207 에서' }));
+  const v = path.join(ep, '눈사람.mp4');
+  const g = spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=white:s=180x320:d=4:r=24', '-pix_fmt', 'yuv420p', v], { encoding: 'utf8' });
+  assert.equal(g.status, 0, g.stderr);
+  const 말 = path.join(root, '말.txt');
+  fs.writeFileSync(말, '0.0s  눈사람 대본\n');
+  const out = path.join(root, 'out');
+  fs.mkdirSync(path.join(out, '무음블라인드'), { recursive: true });
+  fs.writeFileSync(path.join(out, '무음블라인드', '심사기록.md'), '기존 검수 기록');
+  fs.writeFileSync(path.join(out, '무음블라인드', '첫3초_진단.json'), JSON.stringify({ 영상: '옛눈사람.mp4' }));
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', '낯선이시험.js'), v, '--말', 말, '--브랜드', 'synkbrief', '--밖', out, '--지난', '없음', '--컷', '끔'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const 블라인드 = path.join(out, '무음블라인드');
+  const 파일들 = fs.readdirSync(블라인드);
+  assert.ok(파일들.includes('심사기록.md'), '기존 사용자 검수 파일은 지우지 않는다');
+  for (const f of 파일들.filter((x) => x !== '심사기록.md' && /\.(md|json)$/.test(x))) {
+    const 글 = fs.readFileSync(path.join(블라인드, f), 'utf8');
+    assert.ok(!글.includes('눈사람'), `${f}에 편 제목이 들어 있다`);
+  }
+  assert.equal(JSON.parse(fs.readFileSync(path.join(블라인드, '첫3초_진단.json'), 'utf8')).영상, '영상.mp4');
+  assert.ok(fs.existsSync(path.join(out, '자료링크_점검.json')));
+});

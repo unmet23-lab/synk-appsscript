@@ -1,0 +1,138 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 1207,
+  "lufs": -16
+ },
+ "made": "2026-12-07T06:38:44.612Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "맛있어요.",
+   "dur": 0.934,
+   "syllablesPerSec": 4.28,
+   "src": "m1.wav",
+   "key": "7640b1c9bb7ba7159f6965bae08896a7",
+   "words": 1
+  },
+  {
+   "id": "m2",
+   "text": "진짜 맛있어요!",
+   "dur": 1.32,
+   "syllablesPerSec": 4.55,
+   "src": "m2.wav",
+   "key": "06b3a0d6bdfdf24a1a46134e70288370",
+   "words": 2
+  },
+  {
+   "id": "m2b",
+   "text": "진짜, 맛있어요!",
+   "dur": 1.472,
+   "syllablesPerSec": 4.08,
+   "src": "m2b.wav",
+   "key": "dc4a1602cd008ef47cf72d1e05c3dec3",
+   "words": 2
+  },
+  {
+   "id": "m4",
+   "text": "입에서 녹아요~",
+   "dur": 1.334,
+   "syllablesPerSec": 4.5,
+   "src": "m4.wav",
+   "key": "c87fc2b16b196b971f2b2fcf5155faca",
+   "words": 2
+  },
+  {
+   "id": "m4b",
+   "text": "입에서, 녹아요~",
+   "dur": 1.297,
+   "syllablesPerSec": 4.63,
+   "src": "m4b.wav",
+   "key": "25507052d1cb4e99e7a32d6eca4a9c42",
+   "words": 2
+  },
+  {
+   "id": "m6",
+   "text": "밥도둑이네요!",
+   "dur": 1.325,
+   "syllablesPerSec": 4.53,
+   "src": "m6.wav",
+   "key": "1ba365f31c0b16a1854031ed7b0b6950",
+   "words": 1
+  },
+  {
+   "id": "m6b",
+   "text": "밥도둑, 이네요!",
+   "dur": 1.288,
+   "syllablesPerSec": 4.66,
+   "src": "m6b.wav",
+   "key": "6684f2b93e9512ddf8d202ecb16f52a7",
+   "words": 2
+  },
+  {
+   "id": "m8",
+   "text": "…밥도둑?!",
+   "dur": 0.589,
+   "syllablesPerSec": 5.09,
+   "src": "m8.wav",
+   "key": "c8012751a965fb53acbdadc254015860",
+   "words": 1
+  },
+  {
+   "id": "k9",
+   "text": "헤헤…",
+   "dur": 0.488,
+   "syllablesPerSec": 4.1,
+   "src": "k9.wav",
+   "key": "86e3479c1b0f15f45ffe7f5305e63be3",
+   "words": 1
+  },
+  {
+   "id": "m10",
+   "text": "사장님, 최고예요!",
+   "dur": 1.602,
+   "syllablesPerSec": 4.37,
+   "src": "m10.wav",
+   "key": "c00a01a813789c881bb298557c9d09fc",
+   "words": 2
+  },
+  {
+   "id": "m10b",
+   "text": "사장님, 최고, 예요!",
+   "dur": 1.608,
+   "syllablesPerSec": 4.35,
+   "src": "m10b.wav",
+   "key": "9d7b0c4839c401bc8a0fb8bd072b2968",
+   "words": 3
+  },
+  {
+   "id": "r12",
+   "text": "고마워요~ 서비스예요!",
+   "dur": 2.219,
+   "syllablesPerSec": 4.06,
+   "src": "r12.wav",
+   "key": "dd3dc3fd04272a66024c8d673a109940",
+   "words": 2
+  },
+  {
+   "id": "k13",
+   "text": "너도 밥도둑!",
+   "dur": 1.2,
+   "syllablesPerSec": 4.17,
+   "src": "k13.wav",
+   "key": "ba6defb21b2beeace0549dfc00a34477",
+   "words": 2
+  }
+ ]
+}

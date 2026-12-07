@@ -57,7 +57,7 @@ function inspect(text) {
 const read = (f) => fs.readFileSync(path.join(OUT_DIR, f), 'utf8');
 
 const CSP_NEED = {
-  'default-src': "'none'", 'script-src': "'self'", 'style-src': "'self'", 'font-src': "'self'", 'base-uri': "'none'", 'form-action': "'none'",
+  'default-src': "'none'", 'img-src': "'self' data:", 'script-src': "'self'", 'style-src': "'self'", 'font-src': "'self'", 'base-uri': "'none'", 'form-action': "'none'",
 };
 
 /** 실제로 적용되는 보안 정책(CSP) 값의 흠. 주석 속 태그는 세지 않는다. */
@@ -79,9 +79,67 @@ function inspectCsp(html) {
   return bad;
 }
 
+// 고객에게 보이는 글의 말투(2026-12-07 유호님 확정: 담백한 합니다체, 억지 순우리말과 해요체 금지)와 가운뎃점, 줄표.
+const TONE_RULES = [
+  // 「어떠세요?」 같은 손님 말 견본과 「필요」, 「중요」, 「주요」, 「소요」 같은 이름씨는 빼고, 글자 뒤에 바로 붙은 「요」가
+  // 문장 부호, 따옴표, 태그 닫힘(<), 줄 끝 앞에 오면 해요체로 본다(<button>다시 골라요</button>도 잡는다).
+  // 「요약」, 「요청」, 「요금」, 「요구」처럼 요 뒤에 글자가 이어지면 걸리지 않는다.
+  ['해요체 말투', /해요|드려요|봐요|돼요|거예요|예요|이에요|(?<=[가-힣])(?<![세니필중수개소주강])요(?=[.,!?'"`」)<]|$)/m],
+  ['억지 순우리말', /강의 일곱|쪽 안 길|듣는 분|어디로 답드릴지|손에 남아요|챙겨 드려요|견줘/],
+  ['가운뎃점이나 줄표', /[·—]/],
+];
+const TONE_FILES = ['index.html', 'app.js', 'core.mjs', 'data.mjs'];
+// 이 화면에서 나가는 바깥 주소는 이것만 쓴다.
+const EXTERNAL_LINKS = new Set([
+  'https://synk.im/shift/ai-one-task/', 'https://synk.im/ai/', 'https://synk.im/shift/lectures/',
+  'https://www.instagram.com/synk.mn/', 'https://www.facebook.com/synkworld', 'https://www.facebook.com/profile.php?id=61596436391833',
+  'mailto:hello@synk.im',
+]);
+
+/** 말투와 문장 부호의 흠. */
+function inspectTone(files = TONE_FILES, readFile = read) {
+  const bad = [];
+  for (const f of files) {
+    const text = readFile(f);
+    for (const [name, re] of TONE_RULES) {
+      const m = re.exec(text);
+      if (m) bad.push(`${f}: ${name} 「${text.slice(Math.max(0, m.index - 12), m.index + m[0].length + 12).replace(/\s+/g, ' ')}」`);
+    }
+  }
+  return bad;
+}
+
+/** 링크와 그림 주소의 흠: 폴더 밖 상대 경로, 없는 파일, 허용하지 않은 바깥 주소. */
+function inspectLinks(dir = OUT_DIR) {
+  const bad = [];
+  const rd = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+  const urls = [];
+  const html = rd('index.html').replace(/<!--[\s\S]*?-->/g, '');
+  // 큰따옴표와 작은따옴표 주소를 모두 본다(src='./x.mjs'도 빠지지 않게).
+  for (const m of html.matchAll(/\s(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) urls.push(['index.html', m[1] ?? m[2]]);
+  for (const f of ['app.js', 'data.mjs', 'core.mjs']) {
+    for (const m of rd(f).matchAll(/['"`]((?:\.\.?\/|https?:\/\/|mailto:)[^'"`\s]*)['"`]/g)) urls.push([f, m[1]]);
+  }
+  for (const m of rd('style.css').matchAll(/url\(\s*['"]?([^'")]+)['"]?\s*\)/g)) urls.push(['style.css', m[1]]);
+  for (const [f, raw] of urls) {
+    const u = raw.replace(/&amp;/g, '&');
+    if (u.startsWith('#') || u.startsWith('data:')) continue;
+    if (/^(?:https?:|mailto:)/i.test(u)) {
+      if (!EXTERNAL_LINKS.has(u.startsWith('mailto:') ? u.split('?')[0] : u)) bad.push(`${f}: 허용하지 않은 바깥 주소 「${u}」`);
+      continue;
+    }
+    if (/^\.\.\//.test(u) || u.includes('/../')) { bad.push(`${f}: 폴더 밖 상대 경로 「${u}」`); continue; }
+    const local = u.split(/[?#]/)[0];
+    if (!local || local === './') continue;
+    if (!fs.existsSync(path.join(dir, local))) bad.push(`${f}: 없는 파일 「${u}」`);
+  }
+  return bad;
+}
+
 function inspectPages() {
   const bad = [];
   for (const f of PAGES) for (const [name, hit] of inspect(read(f))) bad.push(`${f}: ${name} 「${hit}」`);
+  bad.push(...inspectTone(), ...inspectLinks());
   const html = read('index.html');
   if (/<style\b/i.test(html)) bad.push('index.html: <style> 덩어리');
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
@@ -95,13 +153,13 @@ function inspectPages() {
 
 /** 강의 자료의 흠. 시험에서는 바꾼 자료를 넘겨 본다. */
 async function inspectData(changed = {}) {
-  const { LECTURES, PILOT, TRAP, COMPARE_JOBS, SLOTS, AUDIENCES, DURATIONS } = { ...await import(pathToFileURL(path.join(OUT_DIR, 'data.mjs')).href), ...changed };
+  const { LECTURES, PILOT, TRAP, COMPARE_JOBS, SLOTS, AUDIENCES, DURATIONS, GOALS, WORRY, PROGRAM_FORMATS, INSTRUCTORS } = { ...await import(pathToFileURL(path.join(OUT_DIR, 'data.mjs')).href), ...changed };
   const bad = [];
   if (LECTURES.length !== 7) bad.push(`강의가 일곱이 아니다: ${LECTURES.length}`);
   const ids = (list) => new Set(list.map((x) => x.id));
   LECTURES.forEach((l, i) => { if (l.no !== i + 1) bad.push(`${l.id}: 번호`); });
   for (const l of [...LECTURES, PILOT]) {
-    for (const k of ['title', 'kind', 'takeaway', 'selfCheck', 'durationText', 'capacityText', 'audienceText', 'accountText']) if (!l[k]) bad.push(`${l.id}: ${k} 비었음`);
+    for (const k of ['title', 'kind', 'takeaway', 'selfCheck', 'durationText', 'capacityText', 'audienceText', 'accountText', 'planLabel']) if (!l[k]) bad.push(`${l.id}: ${k} 비었음`);
     for (const k of ['takeaways', 'steps', 'hostPrepare', 'boundaries']) if (!l[k]?.length) bad.push(`${l.id}: ${k} 비었음`);
     // 수강생은 빈손으로 와도 되는 수업이 있다. 빈 목록은 되지만 목록 자체는 있어야 한다.
     if (!Array.isArray(l.attendeePrepare)) bad.push(`${l.id}: attendeePrepare 없음`);
@@ -110,9 +168,57 @@ async function inspectData(changed = {}) {
     else if (l.audiences.some((a) => !ids(AUDIENCES).has(a)) || l.durations.some((d) => !ids(DURATIONS).has(d))) bad.push(`${l.id}: 모르는 대상이나 길이`);
     const mins = l.steps.map((s) => s.minutes);
     if (mins.every((m) => m !== null) && mins.reduce((a, b) => a + b, 0) + l.breakMinutes !== l.totalMinutes) bad.push(`${l.id}: 수업 시간 합이 ${l.totalMinutes}분이 아니다`);
+    // 화면이 과정마다 고민 한 줄을 그린다. 없으면 그 과정을 누르는 순간 빈 줄이 나온다.
+    if (!WORRY?.[l.id]) bad.push(`${l.id}: WORRY 없음`);
+    if (!Array.isArray(l.goals) || !Array.isArray(l.related)) bad.push(`${l.id}: goals나 related 없음`);
+    else {
+      // goals와 related는 둘 다 목표(GOALS) id다(core의 추천 점수가 l.related.includes(goal)로 본다).
+      for (const g of [...l.goals, ...l.related]) if (!ids(GOALS).has(g)) bad.push(`${l.id}: 모르는 목표 ${g}`);
+    }
+  }
+  bad.push(...inspectFormats({ PROGRAM_FORMATS, LECTURES, PILOT, AUDIENCES, DURATIONS }));
+  const lead = INSTRUCTORS?.[0];
+  // 화면의 수상 명판과 출강 운영 도구(tools/shift-ops/lib/catalog.mjs)가 lead.awards를 바로 자르므로 빈 목록이나 다른 모양은 흠이다.
+  if (!Array.isArray(lead?.awards) || lead.awards.length === 0) bad.push('첫 강사의 수상 목록(awards)이 없거나 비었음');
+  for (const a of Array.isArray(lead?.awards) ? lead.awards : []) {
+    // month, result, text는 출강 운영 도구의 증거 카드가, org, title, sub는 화면의 수상 명판이 쓴다.
+    for (const k of ['month', 'result', 'text', 'org', 'title', 'sub']) if (!a[k]) bad.push(`수상 ${a.title || a.text || '?'}: ${k} 비었음`);
   }
   if (TRAP.sentences.filter((s) => s.trap).length !== 3) bad.push('틀린 문장이 셋이 아니다');
   if (COMPARE_JOBS.length !== 3 || COMPARE_JOBS.some((j) => j.five.ask.length !== SLOTS.length)) bad.push('요청 비교 예시');
+  return bad;
+}
+
+/**
+ * 진행 형태 넷의 흠. 연계 과정(from)은 대표 과정 id나 시범 수업이어야 하고, 이름표에 그 과정 제목이 있어야 한다.
+ * 「이 포맷으로 문의하기」가 쓰는 대상(inquiryAud)과 소요 시간(inquiryDur)은 문의 양식에 있는 값이어야 하고,
+ * 그 둘에 맞는 연계 과정이 하나는 있어야 양식이 과정을 미리 고를 수 있다(하루는 4시간 판이 있는 과정이 맞는다).
+ */
+function inspectFormats({ PROGRAM_FORMATS, LECTURES, PILOT, AUDIENCES, DURATIONS }) {
+  const bad = [];
+  if (!Array.isArray(PROGRAM_FORMATS) || PROGRAM_FORMATS.length !== 4) return [`진행 형태가 넷이 아니다: ${PROGRAM_FORMATS?.length ?? '없음'}`];
+  const all = [...LECTURES, PILOT];
+  const seen = new Set();
+  PROGRAM_FORMATS.forEach((f, i) => {
+    const at = f.id || `#${i + 1}`;
+    if (!f.id || seen.has(f.id)) bad.push(`진행 형태 ${at}: id가 비었거나 겹침`);
+    seen.add(f.id);
+    if (f.no !== String(i + 1).padStart(2, '0')) bad.push(`진행 형태 ${at}: 번호 ${f.no}`);
+    for (const k of ['title', 'duration', 'tag', 'summary', 'audience', 'capacity', 'highlightLabel', 'highlight']) if (!f[k]) bad.push(`진행 형태 ${at}: ${k} 비었음`);
+    if (!AUDIENCES.some((a) => a.id === f.inquiryAud)) bad.push(`진행 형태 ${at}: 모르는 문의 대상 ${f.inquiryAud}`);
+    if (!DURATIONS.some((d) => d.id === f.inquiryDur)) bad.push(`진행 형태 ${at}: 모르는 소요 시간 ${f.inquiryDur}`);
+    if (!f.links?.length) { bad.push(`진행 형태 ${at}: 연계 과정 없음`); return; }
+    for (const k of f.links) {
+      const l = all.find((x) => x.id === k.from);
+      if (!l) bad.push(`진행 형태 ${at}: 모르는 과정 ${k.from}`);
+      else if (!k.label?.includes(l.no ? l.title : '시범')) bad.push(`진행 형태 ${at}: ${k.from} 이름표가 과정 제목과 다름`);
+    }
+    const fits = f.links.some((k) => {
+      const l = all.find((x) => x.id === k.from);
+      return l?.audiences?.includes(f.inquiryAud) && l.durations?.includes(f.inquiryDur === 'day' ? '4h' : f.inquiryDur);
+    });
+    if (!fits) bad.push(`진행 형태 ${at}: 문의 대상과 소요 시간에 맞는 연계 과정 없음`);
+  });
   return bad;
 }
 
@@ -278,10 +384,10 @@ async function check() {
     process.exitCode = 1;
     return;
   }
-  console.log('점검 통과: 강의 7개와 시범 수업 1개, 공개 금지어 0건, 인라인 코드 0건, 글꼴 정상');
+  console.log('점검 통과: 과정 7개와 시범 수업 1개, 진행 형태 4개, 공개 금지어 0건, 말투와 문장 부호 0건, 인라인 코드 0건, 링크 정상, 글꼴 정상');
 }
 
-module.exports = { inspect, inspectPages, inspectCsp, inspectData, inspectLicense, inspectWoff2, inspectFonts, missingChars, FONTS, PAGES, ASSETS, OUT_DIR };
+module.exports = { inspect, inspectTone, inspectLinks, TONE_RULES, EXTERNAL_LINKS, inspectPages, inspectCsp, inspectData, inspectFormats, inspectLicense, inspectWoff2, inspectFonts, missingChars, FONTS, PAGES, ASSETS, OUT_DIR };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

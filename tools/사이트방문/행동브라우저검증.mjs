@@ -133,10 +133,12 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
       첫화면기록 = [...기록들];
       await page.reload();
       await page.locator('section.done').waitFor();
-      // 입력 없이 다시 연 화면은 보인 채 4초가 지나야 들어옴을 보낸다. 정상 모드에서는 그 한 건이 올 때까지 기다린다.
+      // 입력 없이 다시 연 화면은 보인 채 4초가 지나야 들어옴을 보낸다. 정상 모드는 수신까지, 차단 모드(끄기·내부점검·GPC)도 4초 지연 창을 넘겨 미송신을 확인한다.
       if (모드 === '정상') {
         const 기한 = Date.now() + 10000;
         while (!기록들.slice(첫화면기록.length).some(r => r.기록 === '들어옴') && Date.now() < 기한) await page.waitForTimeout(200);
+      } else {
+        await page.waitForTimeout(4600);
       }
     } else if (쪽 === 진단) {
       // 고르기 네 번이면 결과가 열린다. 복사 거절은 행동 0건, 주 단추와 의뢰서 링크의 성공한 복사는 각각 1건이다.

@@ -5,6 +5,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { REPO_ROOT, sha256, readJson, writeFileAtomic } from './공용.mjs';
 import { buildFactAnchors, extractOrgs } from './사실.mjs';
+import { formatFeedbackSection, loadLatestBoredomFeedback } from './지루함지도.mjs';
 
 export const CARD_SCHEMA_PATH = path.join(REPO_ROOT, 'tools', '수집서버', '카드스키마.json');
 export const FIT_VALUES = ['strong', 'some', 'weak'];
@@ -425,11 +426,12 @@ export function detectJargon(card, { max = 10 } = {}) {
     .sort((a, b) => a.at - b.at).slice(0, max).map(({ term, plain }) => ({ term, plain }));
 }
 
-/** 00_listener_friendly_guide.txt: 청취자 눈높이 · 이 코너에 나오는 용어 풀이표 · 기승전결 사람 대화 지침. 사실이 아니라 진행 안내다. */
-export function buildListenerGuide(card, { format = '토론', title = '' } = {}) {
+/** 00_listener_friendly_guide.txt: 청취자 눈높이 · 이 코너에 나오는 용어 풀이표 · 기승전결 사람 대화 지침. 사실이 아니라 진행 안내다.
+ * pacingFeedback(지난 회차 지루함 지도 되먹임)이 있으면 끝에 「## 5. 이전 회차 리듬 되먹임」 절을 덧붙인다. 없으면 예전과 한 바이트도 다르지 않다. */
+export function buildListenerGuide(card, { format = '토론', title = '', pacingFeedback = null } = {}) {
   const terms = detectJargon(card);
   const debate = format === '토론';
-  return [
+  const base = [
     '# SYNK 브리핑 진행 안내(청취자 눈높이 · 용어 풀이 · 이야기 흐름)',
     `코너: ${title || card?.title || ''}`,
     `오늘 이야기: ${card?.debate?.motion || card?.title || ''}`,
@@ -459,20 +461,22 @@ export function buildListenerGuide(card, { format = '토론', title = '' } = {})
     '- 원문 소스에 있는 사실과 수치만 쓰고 지어내지 않습니다.',
     '- 특정 정당이나 정치인을 비난하지 않습니다.',
   ].join('\n') + '\n';
+  const pacing = pacingFeedback ? formatFeedbackSection(pacingFeedback) : '';
+  return pacing ? `${base}\n${pacing}\n` : base;
 }
 
 // ── 충돌 소스(00 진행 안내 + 01~04 사실) · 맞춤 지시문 · glossary ─────────────────────
 const bullet = (x) => `- ${x.text}${x.date ? ` (발표일 ${x.date})` : ''}${x.url ? `\n  원문: ${x.url}` : ''}`;
 const nation = { kr: '한국', us: '미국', cn: '중국', eu: 'EU', jp: '일본', other: '그 밖' };
 
-export function buildSources(card, { collectedAt = null, communityOpinions = [], listenerOpinions = [], format = '토론', title = '' } = {}) {
+export function buildSources(card, { collectedAt = null, communityOpinions = [], listenerOpinions = [], format = '토론', title = '', pacingFeedback = null } = {}) {
   const d = card.debate || {};
   const { official, background } = splitPolicy(card, { collectedAt });
   const opinions = [...communityOpinions.map((t) => anonymizeOpinion(t, '커뮤니티 의견')), ...listenerOpinions.map((t) => anonymizeOpinion(t, '청취자 의견'))];
   const headline = `안건: ${d.motion || card.title}`;
   const [f1, f2, f3, f4] = FACT_SOURCE_FILES;
   return {
-    [GUIDE_SOURCE_FILE]: buildListenerGuide(card, { format, title }),
+    [GUIDE_SOURCE_FILE]: buildListenerGuide(card, { format, title, pacingFeedback }),
     [f1]: [`# 글로벌 기술 · 오픈소스 공식 팩트`, headline, '', `주제: ${card.title}${card.officialUrl ? `\n공식 원문: ${card.officialUrl}` : ''}`, '',
       ...officialKeyFacts(card).map(bullet), '', ...(card.facts || []).filter((f) => f.value).map((f) => `- ${f.name}: ${f.value}${f.sourceUrl ? `\n  원문: ${f.sourceUrl}` : ''}`)].join('\n').trim() + '\n',
     [f2]: ['# 한국 정책 · 글로벌 비교', headline, '', '## 공식 정책 팩트(발표일 확인)', ...(official.length ? official.map((p) => `- ${nation[p.where] ? `${nation[p.where]}: ` : ''}${p.text} (발표일 ${p.date})\n  원문: ${p.url}`) : ['- (없음)']),
@@ -531,8 +535,11 @@ function passedBaseCorners(outDir) {
  * 회차 브리프를 폴더에 쓴다: brief/corner_0N/(00 진행 안내 + 4종 사실 소스 · focus_prompt.txt · corner.json), glossary.json, brief.json.
  * reserve=true이고 overwrite가 아니며 지난 brief.json에 통과한 1~4부가 있으면, 1~4부의 파일과 briefHash는 그대로 두고 예비 5부만 더한다
  * (이미 정규화된 1~4부가 다시 pending으로 돌아가지 않게).
+ * pacingFeedback: 지난 회차 next_brief_feedback.json(경로 문자열이면 엄격히 읽어 없거나 깨지면 멈추고, 객체면 그대로)을 00 진행 안내에만 덧붙인다.
+ *   안내 문장은 검증된 플래그로 고정 표에서 다시 지으며(외부 자유 문장은 쓰지 않음) 사실 기준표에는 들어가지 않는다.
  */
-export function writeEpisodeBrief(outDir, cards, { collectedAt = null, episodeId = path.basename(outDir), reserve = false, overwrite = false } = {}) {
+export function writeEpisodeBrief(outDir, cards, { collectedAt = null, episodeId = path.basename(outDir), reserve = false, overwrite = false, pacingFeedback = null } = {}) {
+  const pacing = typeof pacingFeedback === 'string' ? loadLatestBoredomFeedback(pacingFeedback, { strict: true }) : pacingFeedback;
   const kept = reserve && !overwrite ? passedBaseCorners(outDir) : null;
   const corners = kept ? [] : assignCorners(cards);
   if (reserve) {
@@ -546,7 +553,7 @@ export function writeEpisodeBrief(outDir, cards, { collectedAt = null, episodeId
     const dir = path.join(outDir, 'brief', `corner_${String(c.index).padStart(2, '0')}`);
     const entry = { index: c.index, role: c.role, title: c.title, format: c.format, length: c.length, reserve: !!c.reserve, gate: c.gate, cardTitle: c.card?.title || null, motion: c.card?.debate?.motion || null };
     if (c.card && c.gate.status === 'ok') {
-      const files = buildSources(c.card, { collectedAt, format: c.format, title: c.title });
+      const files = buildSources(c.card, { collectedAt, format: c.format, title: c.title, pacingFeedback: pacing });
       entry.focusPrompt = buildFocusPrompt({ format: c.format, motion: c.card.debate?.motion, title: c.card.title });
       entry.sourcesDir = path.relative(outDir, dir).split(path.sep).join('/');
       entry.briefHash = sha256(JSON.stringify({ format: c.format, length: c.length, files, focusPrompt: entry.focusPrompt, glossary: buildGlossary([c.card], { collectedAt }) }));

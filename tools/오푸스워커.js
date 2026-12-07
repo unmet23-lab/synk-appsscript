@@ -3,7 +3,26 @@
 /**
  * 오푸스 워커 실행기 — `claude -p`를 Claude 구독 계정 여러 개로 돌린다. 한 계정이 한도면 기다리지 않고 곧바로 다음 계정으로 넘어간다.
  *
- *   node tools/오푸스워커.js [--model <모델>] [--지시문 <파일>] [--작업폴더 <경로>] [--100포함] [--로컬 | --원격] [-- <claude에 그대로 넘길 인자...>]
+ *   node tools/오푸스워커.js [--model <모델>] [--지시문 <파일>] [--작업폴더 <경로>] [--100포함] [--로컬 | --원격]
+ *                            [--크레딧(--크레딧만) | --구독만(--크레딧안씀)] [--크레딧임박일 <0..31>] [-- <claude에 그대로 넘길 인자...>]
+ *
+ * 무료 API 크레딧 3단계(2026-12-06 · tools/lib/오푸스워커크레딧.js)
+ * - 1단계: 결제 수단 없음이 확인된 무료 키(~/SYNK_보안/클로드_키목록.json 「키」 · 결제수단없음확인 40일 · 키지문 일치) 가운데
+ *   만료 · 갱신까지 임박일수(기본 10일 · --크레딧임박일 · SYNK_OPUS_CREDIT_EXPIRY_DAYS) 이하인 키를 구독보다 먼저 쓴다.
+ *   이 단계에서 끝나면 구독 계정 검사(auth status)를 아예 하지 않는다.
+ * - 2단계: 아래의 구독 계정 고정 · 순환 흐름 그대로. 3단계: 구독 계정이 모두 막히면 나머지 무료 키로 이어서 끝낸다.
+ *   3단계는 구독 쪽 걸림이 모두 한도 · 종량제 · 인증 · 로그인일 때만 연다 — 구독 계정이 없거나 확인실패 · 권한이 섞이면 종료 1로 끝낸다.
+ *   크레딧 실행은 --setting-sources user(프로젝트 .claude 설정 · 에이전트를 읽지 않는다)로 돌고, CLAUDE_CODE_SUBAGENT_MODEL(_FORCE=1)을 본 모델로,
+ *   CLAUDE_CODE_SUBPROCESS_ENV_SCRUB은 두지 않는다(Claude Code 2.1.336에서 auto 권한을 낮추고 Linux는 bubblewrap을 요구한다). --fallback-model · --agents · --agent가 있으면 크레딧을 쓰지 않는다(--크레딧이면 종료 2).
+ *   구독 후보 목록이 불완전하거나(후보사유) 구독 실패가 일시적 429 속도 제한이면 3단계로 넘어가지 않는다(종료 1).
+ *   3단계 직전, 키마다 1토큰 사전 확인 직전 · 응답 뒤, 지시문을 보내기 직전에 키 목록을 다시 읽어, 그 사이 빠지거나 바뀐 키는 쓰지 않는다.
+ *   3단계 직전에 키 목록을 다시 읽지 못하면(깨진 JSON 등) 모두 막힘(종료 3)이 아니라 확인실패(종료 1)로 끝낸다.
+ * - 모드: --크레딧(only · 구독을 보지 않는다) · --구독만(off) · SYNK_OPUS_NO_CREDIT=1(off) · SYNK_OPUS_CREDIT_MODE=auto|only|fallback|off.
+ *   --크레딧은 --구독만 · --resume · claude-fable-* 모델과 함께 쓰면 종료 2이고, auto에서도 Fable · --resume은 크레딧을 쓰지 않는다.
+ * - 크레딧 실행은 구독 로그인이 없는 격리 설정 폴더(SYNK_OPUS_CREDIT_CONFIG_DIR, 기본 ~/.claude-synk-credit-v2 · .credentials.json이 있으면 거부)에
+ *   ANTHROPIC_API_KEY만 넘긴다. 1토큰 Haiku 사전 확인 뒤 initialize의 apiKeySource ANTHROPIC_API_KEY · firstParty · auto를 확인하고,
+ *   크레딧 부족은 소진 · 401은 키오류 표시 뒤 다음 후보로, 429는 표시 없이 다음 후보로 넘긴다. 비용(total_cost_usd)은 클로드_사용기록.jsonl에 남기고
+ *   고정 계정은 건드리지 않는다. 「한도키」(카드가 붙은 조직)는 어떤 경우에도 쓰지 않는다.
  *
  * 서버 우선 라우팅(기본 auto)
  * - 고르는 차례: --로컬 > --원격 > SYNK_OPUS_LOCAL=1(로컬) > SYNK_OPUS_REMOTE(0 · false · off는 로컬, 1 · true · on은 원격, 그 밖은 auto).
@@ -71,6 +90,7 @@ const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('child_process');
 const { DatabaseSync } = require('node:sqlite');
 const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더 } = require('./lib/클로드구독계정.js');
+const 무료크레딧 = require('./lib/오푸스워커크레딧.js');
 
 const 한도문구 = /(?:^Claude quota — |hit your (?:[\w-]+ )?limit|usage limit|rate[_ ]?limit|quota.*(?:exceeded|exhausted)|out of (?:usage|extra usage)|limit reached|429.*(?:quota|rate)|Claude.*한도|reached your .*limit|weekly limit|5-hour limit|Fable limit)/im;
 // 서비스 쪽 일시 제한은 계정 한도가 아니다 — 다른 계정으로 돌려도 똑같이 막히므로 한도로 세지 않는다.
@@ -128,7 +148,7 @@ function 넘길인자검사(넘길) {
 }
 
 function 인자읽기(argv) {
-  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 세션: null, 로컬: false, 원격: false };
+  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 세션: null, 로컬: false, 원격: false, 크레딧: false, 구독만: false, 크레딧임박일: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { 옵션.넘길 = argv.slice(i + 1); break; }
@@ -139,11 +159,22 @@ function 인자읽기(argv) {
     else if (a === '--100포함') 옵션.소진포함 = true;
     else if (a === '--로컬') 옵션.로컬 = true;
     else if (a === '--원격') 옵션.원격 = true;
+    else if (a === '--크레딧' || a === '--크레딧만') 옵션.크레딧 = true;
+    else if (a === '--구독만' || a === '--크레딧안씀') 옵션.구독만 = true;
+    else if (a === '--크레딧임박일') { try { 옵션.크레딧임박일 = 무료크레딧.임박일값(값()); } catch (e) { throw e instanceof 인자오류 ? e : new 인자오류(e.message); } }
     else throw new 인자오류(`모르는 인자: ${a}`);
   }
   if (옵션.로컬 && 옵션.원격) throw new 인자오류('--로컬과 --원격은 함께 쓸 수 없다');
   옵션.세션 = 넘길인자검사(옵션.넘길);
+  크레딧인자검사(옵션);
   return 옵션;
+}
+
+/** 크레딧 플래그끼리 · 다른 인자와 맞지 않는 조합 — 인자 오류(종료 2). */
+function 크레딧인자검사(옵션) {
+  if (옵션.크레딧 && 옵션.구독만) throw new 인자오류('--크레딧과 --구독만은 함께 쓸 수 없다');
+  if (옵션.크레딧 && 옵션.세션) throw new 인자오류('--크레딧은 --resume과 함께 쓸 수 없다');
+  if (옵션.크레딧 && 무료크레딧.페이블인가(옵션.model)) throw new 인자오류('Fable 모델은 API 크레딧으로 돌리지 않는다(--크레딧과 함께 쓸 수 없다)');
 }
 
 /** 어디서 돌지 — 'local' | 'remote' | 'auto'. --로컬 > --원격 > SYNK_OPUS_LOCAL=1 > SYNK_OPUS_REMOTE > auto. */
@@ -160,7 +191,8 @@ function 원격모드판정(옵션, env = process.env) {
 /** 원격오푸스워커에 넘길 인자 — --로컬 · --원격은 뺀다. */
 function 기본인자조립(옵션) {
   return ['--model', 옵션.model, ...(옵션.지시문 ? ['--지시문', 옵션.지시문] : []), ...(옵션.작업폴더 ? ['--작업폴더', 옵션.작업폴더] : []),
-    ...(옵션.소진포함 ? ['--100포함'] : []), ...(옵션.넘길.length ? ['--', ...옵션.넘길] : [])];
+    ...(옵션.소진포함 ? ['--100포함'] : []), ...(옵션.크레딧 ? ['--크레딧'] : []), ...(옵션.구독만 ? ['--구독만'] : []),
+    ...(옵션.크레딧임박일 != null ? ['--크레딧임박일', String(옵션.크레딧임박일)] : []), ...(옵션.넘길.length ? ['--', ...옵션.넘길] : [])];
 }
 
 const 우리저장소꼴 = /^https:\/\/github\.com\/unmet23-lab\/synk-appsscript(?:\.git)?\/?$/i;
@@ -689,7 +721,9 @@ function 다시인증점검(다시, 계정) {
  * desktop/src/office-schema-turn.cjs와 같이 --input-format stream-json으로 띄워, 지시문을 보내기 전에 initialize → get_usage →
  * auth status 다시 보기를 차례로 확인한다. 어긋나면 지시문 없이 자식을 끄고 막힘을 채운다.
  */
-function 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후 = null }) {
+function 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후 = null, 비밀들 = [] }) {
+  // 비밀들: 앞 단계(크레딧 시도)에서 넘긴 API 키 — 구독 시도의 진행 글 · 결과 · 남은 글에서도 가린다(GC3).
+  const 가림 = 글 => (비밀들.length ? 무료크레딧.가리기(글, 비밀들) : 글);
   return new Promise(resolve => {
     const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...옵션.넘길];
     const 상태 = { 결과: null, is_error: false, 오류배열: '', 도구수: 0, 마지막글: '', session_id: null, 남은글: '', 막힘: null, 막힘사유: null, 지시문보냄: false };
@@ -699,7 +733,7 @@ function 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후
       const { command, argv, verbatim } = claude명령(args, env);
       child = spawn(command, argv, { env: 자식환경(env, 계정.configDir), cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, windowsVerbatimArguments: Boolean(verbatim) });
     } catch (e) {
-      resolve({ ...상태, code: 1, 남은글: String(e?.message || e) });
+      resolve({ ...상태, code: 1, 남은글: 가림(String(e?.message || e)) });
       return;
     }
     const initId = `init-${process.pid}-${Date.now()}`;
@@ -779,13 +813,13 @@ function 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후
       if (m.type === 'assistant' && Array.isArray(m.message?.content)) {
         const 글들 = [];
         for (const b of m.message.content) {
-          if (b?.type === 'text' && b.text) { 글들.push(b.text); process.stderr.write(`  ┊ ${짧게(b.text)}\n`); }
-          else if (b?.type === 'tool_use') { 상태.도구수++; process.stderr.write(`  ┊ [도구] ${b.name}\n`); }
+          if (b?.type === 'text' && b.text) { 글들.push(b.text); process.stderr.write(`  ┊ ${가림(짧게(b.text))}\n`); }
+          else if (b?.type === 'tool_use') { 상태.도구수++; process.stderr.write(`  ┊ [도구] ${가림(b.name)}\n`); }
         }
-        if (글들.length) 상태.마지막글 = 글들.join('\n');
+        if (글들.length) 상태.마지막글 = 가림(글들.join('\n'));
       } else if (m.type === 'result') {
-        상태.결과 = typeof m.result === 'string' ? m.result : (m.result == null ? '' : JSON.stringify(m.result));
-        if (Array.isArray(m.errors)) 상태.오류배열 = m.errors.map(e => (typeof e === 'string' ? e : JSON.stringify(e))).join('\n');
+        상태.결과 = 가림(typeof m.result === 'string' ? m.result : (m.result == null ? '' : JSON.stringify(m.result)));
+        if (Array.isArray(m.errors)) 상태.오류배열 = 가림(m.errors.map(e => (typeof e === 'string' ? e : JSON.stringify(e))).join('\n'));
         상태.is_error = Boolean(m.is_error) || Boolean(m.subtype && m.subtype !== 'success');
         if (m.session_id) 상태.session_id = m.session_id;
       }
@@ -803,7 +837,7 @@ function 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후
       clearTimeout(시계);
       if (버퍼) 줄처리(버퍼);
       if (기다림 === '재인증') 막기('확인실패', '지시문을 보내기 전에 자식이 끝났다'); // 진행 중인 재인증 자식도 끈다
-      resolve({ ...상태, code: code == null ? 1 : code, 남은글: `${상태.남은글}${오류글}` });
+      resolve({ ...상태, code: code == null ? 1 : code, 남은글: 가림(`${상태.남은글}${오류글}`) });
     });
     시계걸기();
     쓰기({ type: 'control_request', request_id: initId, request: { subtype: 'initialize' } });
@@ -834,9 +868,9 @@ const 표시 = a => {
   return `${a.이름}${값.length ? `(${값.join(', ')})` : ''}`;
 };
 
-// 종료 3으로 셀 수 있는 걸림(반대 증거가 있다). 그 밖(확인실패 · 권한)은 모든 계정이 막혔다고 말하지 못하게 한다.
-const 막힌종류 = new Set(['한도', '종량제', '인증', '로그인']);
-
+// 종료 3으로 셀 수 있는 걸림(반대 증거가 있다). 그 밖(확인실패 · 권한 · 속도)은 모든 계정이 막혔다고 말하지 못하게 한다.
+// 소진 · 키오류는 무료 API 크레딧 키의 걸림이다(구독 고정은 건드리지 않는다).
+const 막힌종류 = new Set(['한도', '종량제', '인증', '로그인', '소진', '키오류']);
 /** 반복 뒤 한 곳에서 종료 코드를 가른다 — 성공이 없을 때만 부른다. 걸림들은 [{ 이름, 종류, 사유 }]. */
 function 끝코드(걸림들, { 세션 = null } = {}) {
   const 모름 = 걸림들.filter(x => !막힌종류.has(x.종류));
@@ -904,7 +938,8 @@ async function 서버켜짐확인(일꾼서버, 상한ms) {
 /** 덧(시험용): { 원래글, 원격, 원격덧, 일꾼서버, 열쇠있음, 원본주소, 미커밋한도, 프로브상한ms, 잠금대기초, 실행로컬 }. */
 async function 실행(argv, env = process.env, 덧 = {}) {
   let 옵션;
-  try { 옵션 = 인자읽기(argv); } catch (e) { process.stderr.write(`[오푸스워커] ${e?.message || e}\n`); return e?.종료 || 2; }
+  try { 옵션 = 인자읽기(argv); 무료크레딧.크레딧모드검사(옵션, env); }
+  catch (e) { process.stderr.write(`[오푸스워커] ${e?.message || e}\n`); return e?.종료 || 2; }
   // stdin은 여기서 한 번만 읽는다 — 원격 위임과 이 PC 대체 모두 이 글을 쓴다.
   const 원래 = 덧.원래글 != null ? String(덧.원래글) : (옵션.지시문 ? fs.readFileSync(옵션.지시문, 'utf8').replace(/^﻿/, '') : fs.readFileSync(0, 'utf8'));
   if (!원래.trim()) throw new Error('지시문이 비었다');
@@ -939,8 +974,179 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   });
 }
 
-/** 이 PC의 구독 계정으로 돈다(서버 우선 라우팅 전의 실행 본문). */
-async function 실행로컬(옵션, 원래, env = process.env) {
+/**
+ * 이 PC에서 돈다(서버 우선 라우팅 전의 실행 본문) — 1단계 만료 임박 무료 API 크레딧 → 2단계 구독 계정(고정 · 순환) → 3단계 나머지 무료 API 크레딧.
+ * 크레딧 모드(무료크레딧.크레딧모드): auto는 세 단계 모두, fallback은 2 → 3(임박 키도 3단계에서), only는 1 → 3(구독을 보지 않는다), off는 2만.
+ * 구독 계정 검사(auth status)는 1단계에서 끝나지 않았을 때만 한다. 앞 단계에서 도구를 쓴 뒤 막혔으면 다음 단계도 이어하기 머리말로 받는다.
+ * 덧(시험용): { fetch } — 사전 확인에 쓸 fetch.
+ */
+async function 실행로컬(옵션, 원래, env = process.env, 덧 = {}) {
+  let 계획;
+  try { 계획 = 무료크레딧.크레딧계획(옵션, env); } catch (e) { 알림(e?.message || e); return e?.종료 || 2; }
+  const 걸림들 = [];
+  const 이어 = { 일했음: false, 앞글: '' };
+  if (계획.건너뜀.length) 알림(`무료 API 크레딧 키 건너뜀: ${계획.건너뜀.map(x => `${무료크레딧.가리기(x.이름)}(${x.까닭})`).join(', ')}`);
+  // 이번 실행이 claude 자식에 넘긴 크레딧 API 키 — 뒤의 구독 시도 출력에서도 가리고, 작업 폴더에 새지 않았는지 본다(GC3 · CB1).
+  const 보낸크레딧키들 = new Set();
+  const 크레딧덧 = { 옵션, 원래, env, 계획, 걸림들, 이어, fetch: 덧.fetch, 보낸크레딧키들 };
+  let 나머지 = 계획.나머지;
+  if (계획.임박.length) {
+    알림(`1단계 · 만료 임박 무료 API 크레딧을 먼저 쓴다: ${계획.임박.map(무료크레딧.크레딧표시).join(' → ')}`);
+    const 끝 = await 크레딧차례돌리기(계획.임박, 크레딧덧);
+    if (끝 != null) return 끝;
+  }
+  if (계획.모드 !== 'only') {
+    const 구독걸림 = [];
+    const 상황 = {};
+    const 끝 = await 구독차례돌리기(옵션, 원래, env, 구독걸림, 이어, 상황, 보낸크레딧키들);
+    // 구독 후보 목록이 불완전하면(accounts/ 읽기 실패 등) 구독이 모두 막혔다고 말할 수 없다 — 3단계를 막는다.
+    if (계획.나머지.length && 상황.후보사유) 구독걸림.push({ 이름: '구독목록', 종류: '확인실패', 사유: 상황.후보사유 });
+    걸림들.push(...구독걸림);
+    if (끝 != null) return 끝;
+    const 막는까닭 = 계획.나머지.length ? 무료크레딧.삼단계막는까닭(구독걸림) : null;
+    if (막는까닭) {
+      알림(`3단계 무료 API 크레딧으로 넘어가지 않는다 · ${막는까닭}`);
+      if (!구독걸림.length) 걸림들.push({ 이름: '구독 계정', 종류: '확인실패', 사유: 막는까닭 });
+      return 끝코드(걸림들, { 세션: 옵션.세션 });
+    }
+  }
+  if (나머지.length) {
+    // 3단계 직전에 목록을 다시 읽는다 — 구독을 도는 사이 결제수단이 붙었거나 한도키로 옮겼거나 만료 · 표시된 키는 시도하지 않는다.
+    const 다시 = 무료크레딧.삼단계후보조회(계획, { 뺄이름: new Set(계획.임박.map(k => k.이름)) });
+    if (!다시.사용) {
+      // 목록을 다시 읽지 못했다 — 쓸 키가 없다(모두 막힘)고 말할 수 없으니 확인실패로 남긴다(종료 1).
+      알림(`3단계 무료 API 크레딧을 쓰지 않는다 · ${다시.까닭}`);
+      걸림들.push({ 이름: '크레딧목록', 종류: '확인실패', 사유: 다시.까닭 });
+    }
+    나머지 = 다시.후보들;
+    const 빠진 = 다시.사용 ? 계획.나머지.filter(k => !나머지.some(x => x.이름 === k.이름)) : [];
+    if (빠진.length) 알림(`3단계 직전 다시 본 키 목록에서 빠진 무료 API 크레딧 키: ${빠진.map(k => 무료크레딧.가리기(k.이름)).join(', ')}`);
+  }
+  if (나머지.length) {
+    알림(`${계획.모드 === 'only' ? '' : '3단계 · 구독 계정이 모두 막혀 '}무료 API 크레딧으로 잇는다: ${나머지.map(무료크레딧.크레딧표시).join(' → ')}`);
+    const 끝 = await 크레딧차례돌리기(나머지, 크레딧덧);
+    if (끝 != null) return 끝;
+  }
+  if (계획.모드 === 'only' && !계획.임박.length && !계획.나머지.length) 알림(`쓸 수 있는 무료 API 크레딧 키가 없다${계획.까닭 ? `(${계획.까닭})` : ''}`);
+  return 끝코드(걸림들, { 세션: 옵션.세션 });
+}
+
+/** 크레딧 키 하나로 이 PC에서 한 번 돈다 — 격리 설정 폴더 · API 키만 넘기고 구독 · 클라우드 관련 환경변수는 모두 지운다. */
+function 한번돌리기크레딧({ 값, 폴더, 지시문, 옵션, env, 지시문보내기직전, 비밀들 = [값] }) {
+  const cwd = 옵션.작업폴더 || process.cwd();
+  // 하위 에이전트도 본 모델로 돈다(에이전트 정의의 model: fable보다 우선 · FORCE).
+  const 자식env = { ...자식환경(env, 폴더), ANTHROPIC_API_KEY: 값, ...무료크레딧.크레딧자식환경(옵션.model) };
+  const 띄우기 = (args, stdio) => {
+    const { command, argv, verbatim } = claude명령(args, env);
+    return spawn(command, argv, { env: 자식env, cwd, stdio, windowsHide: true, windowsVerbatimArguments: Boolean(verbatim) });
+  };
+  return 무료크레딧.한번돌리기크레딧({ 띄우기, 지시문, 옵션, 비밀들: [...new Set([값, ...비밀들])], ...(지시문보내기직전 ? { 지시문보내기직전 } : {}) });
+}
+
+const 키검사최대 = 5 * 1024 * 1024;
+/**
+ * 작업 폴더(git 저장소일 때만)의 바뀐 · 미추적 일반 파일(5 MiB 이하) 가운데 키들 가운데 하나라도 바이트 그대로 든 파일의 저장소 기준 경로(CB1).
+ * git 저장소가 아니거나 git을 부르지 못하면 빈 목록이다. 경로는 부르는 쪽이 가려서 낸다.
+ */
+function 작업폴더키유출(cwd, 키들) {
+  const 바이트들 = [...new Set(키들)].filter(k => typeof k === 'string' && k).map(k => Buffer.from(k, 'utf8'));
+  if (!바이트들.length) return [];
+  const 뿌리r = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', windowsHide: true });
+  if (뿌리r.error || 뿌리r.status !== 0) return [];
+  const 뿌리 = String(뿌리r.stdout).trim();
+  const r = spawnSync('git', ['-C', 뿌리, 'status', '--porcelain=v1', '-z', '--untracked-files=all'], { encoding: 'buffer', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  if (r.error || r.status !== 0) return [];
+  const 조각 = r.stdout.toString('utf8').split('\0');
+  const 든 = [];
+  for (let i = 0; i < 조각.length; i++) {
+    const 줄 = 조각[i];
+    if (줄.length < 4) continue;
+    const xy = 줄.slice(0, 2), rel = 줄.slice(3);
+    if (xy[0] === 'R' || xy[0] === 'C') i++; // 이름 바꾸기 · 복사는 다음 조각이 옛 이름이다
+    if (xy === 'D ' || xy === ' D' || xy === 'DD') continue;
+    const 파일 = path.join(뿌리, rel);
+    let st;
+    try { st = fs.lstatSync(파일); } catch { continue; }
+    if (!st.isFile() || st.size > 키검사최대) continue;
+    let buf;
+    try { buf = fs.readFileSync(파일); } catch { continue; }
+    if (바이트들.some(k => buf.includes(k))) 든.push(rel);
+  }
+  return 든;
+}
+
+/**
+ * 크레딧 후보를 차례로 돈다 — 끝났으면 종료 코드, 모두 막혔으면 null(다음 단계로).
+ * 사전 확인(1토큰 Haiku)에서 크레딧 부족은 소진, 401은 키오류 표시를 남긴다. 실행 중 크레딧 부족 · 401도 같은 표시를 남기고 다음 후보로,
+ * 429 · 속도 제한은 표시 없이 다음 후보로 넘긴다. 지시문을 보낸 실행은 result.total_cost_usd를 사용 기록에 남긴다. 고정 계정은 건드리지 않는다.
+ */
+async function 크레딧차례돌리기(후보들, { 옵션, 원래, env, 계획, 걸림들, 이어, fetch: 보낼것, 보낸크레딧키들 = new Set() }) {
+  let 폴더 = null;
+  for (const 후보 of 후보들) {
+    const 이름 = `API ${무료크레딧.가리기(후보.이름)}`;
+    if (!폴더) {
+      try { 폴더 = 무료크레딧.크레딧설정폴더준비(env, 계획.경로); } catch (e) {
+        알림(`무료 API 크레딧을 쓰지 않는다 · ${무료크레딧.가리기(e?.message || e)}`);
+        걸림들.push({ 이름, 종류: '확인실패', 사유: '크레딧 설정 폴더를 쓸 수 없다' });
+        return null;
+      }
+    }
+    const 확인 = await 무료크레딧.키사전확인(후보, 계획.경로, 보낼것 ? { fetch: 보낼것 } : {});
+    if (!확인.됨) {
+      알림(`${이름} 건너뜀 · 사전 확인 ${확인.종류}(${무료크레딧.가리기(확인.사유)})`);
+      걸림들.push({ 이름, 종류: 확인.종류, 사유: 확인.사유 });
+      continue;
+    }
+    const 지시문 = 이어.일했음 ? 이어하기지시문(원래, 이어.앞글) : 원래;
+    알림(`무료 API 크레딧 ${무료크레딧.크레딧표시(후보)}로 시도${이어.일했음 ? ' · 이어하기' : ''}`);
+    // initialize를 기다리는 사이 결제수단있음 · 한도키 이동 · 워커제외 · 만료 · 키 교체가 생겼으면 지시문을 보내지 않고 이 키만 건너뛴다(확인실패).
+    const 지시문보내기직전 = () => 무료크레딧.지시문직전키확인(후보, 계획.경로);
+    보낸크레딧키들.add(확인.값); // 자식을 띄우기 전에 센다 — 실패해도 자식 환경에 닿았을 수 있다
+    const r = await 한번돌리기크레딧({ 값: 확인.값, 폴더, 지시문, 옵션, env, 지시문보내기직전, 비밀들: [...보낸크레딧키들] });
+    if (r.지시문보냄 || r.비용USD != null) 무료크레딧.크레딧비용기록(계획.경로, { 키이름: 후보.이름, model: 옵션.model, 비용USD: r.비용USD, 어디: 'local' });
+    if (r.session_id) 알림(`session_id ${r.session_id}`);
+    const 이어받기 = () => { if (r.도구수 > 0) { 이어.일했음 = true; if (r.마지막글) 이어.앞글 = r.마지막글; } };
+    if (r.막힘 && !r.지시문보냄) {
+      알림(`${이름} 건너뜀 · 지시문을 보내기 전 ${r.막힘}(${r.막힘사유})`);
+      걸림들.push({ 이름, 종류: r.막힘, 사유: r.막힘사유 });
+      continue;
+    }
+    if (r.막힘) {
+      알림(`${이름} 실행 중단 · ${r.막힘}(${r.막힘사유}) · 도구 호출 ${r.도구수}번 · 곧바로 다음 후보로`);
+      걸림들.push({ 이름, 종류: r.막힘, 사유: r.막힘사유 });
+      이어받기();
+      continue;
+    }
+    if (!r.is_error && r.code === 0 && r.결과 != null) {
+      // claude의 도구가 환경의 API 키를 작업 폴더 파일에 남겼으면 성공으로 넘기지 않는다(CB1 · 키 원문은 내지 않는다).
+      const 키든 = 작업폴더키유출(옵션.작업폴더 || process.cwd(), [...보낸크레딧키들]);
+      if (키든.length) {
+        알림(`🔴 ${이름} 실행 뒤 작업 폴더 파일에 넘긴 API 키가 들어 있다 · 그 파일을 지우거나 고친 뒤 키를 교체한다: ${키든.map(p => 무료크레딧.가리기(p, [...보낸크레딧키들])).join(', ')}`);
+        return 1;
+      }
+      process.stdout.write(`${무료크레딧.가리기(r.결과, [...보낸크레딧키들])}\n`);
+      알림(`완료 · ${이름}${r.비용USD != null ? ` · 비용 $${r.비용USD.toFixed(4)}` : ''}`);
+      return 0;
+    }
+    const 종류 = 무료크레딧.크레딧막힘종류(r);
+    if (!종류) {
+      const 사유 = [r.결과, r.오류배열, r.남은글].filter(Boolean).join('\n');
+      알림(`${이름}에서 크레딧 아닌 실패(종료 ${r.code}) · 다음 후보로 넘기지 않는다\n${짧게(무료크레딧.가리기(사유, [...보낸크레딧키들]), 2000)}`);
+      return r.code || 1;
+    }
+    if (종류 === '소진' || 종류 === '키오류') 무료크레딧.키표시(후보, 종류, 계획.경로);
+    알림(`${이름} ${종류 === '소진' ? '크레딧 소진' : 종류 === '키오류' ? '키 인증 실패' : '속도 제한'} · 도구 호출 ${r.도구수}번 · 곧바로 다음 후보로`);
+    걸림들.push({ 이름, 종류, 사유: null });
+    이어받기();
+  }
+  return null;
+}
+
+/**
+ * 2단계 — 이 PC의 구독 계정으로 돈다(예전 실행로컬 본문). 끝났으면 종료 코드, 모든 계정이 막혔으면 null(걸림들에 쌓는다).
+ * 상황.후보사유에는 구독 후보 목록이 불완전한 까닭을 남긴다(3단계 관문이 본다).
+ */
+async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상황 = {}, 보낸크레딧키들 = new Set()) {
   const cwd = 옵션.작업폴더 || process.cwd();
   // 고정 계정 — --resume · --100포함 · SYNK_CLAUDE_NO_ROTATE=1에서는 읽지도 쓰지도 않는다.
   // 계정 검사보다 먼저 읽는다. 검사하는 동안 다른 워커가 새로 고정한 세대를 낡은 검사 결과로 지우지 않기 위해서다.
@@ -948,12 +1154,12 @@ async function 실행로컬(옵션, 원래, env = process.env) {
   let 고정 = 고정계정읽기(고정파일);
   const 검사 = 계정검사(env, { cwd });
   if (검사.후보사유) process.stderr.write(`[오푸스워커] 후보 목록이 완전하지 않을 수 있다 · ${검사.후보사유}\n`);
+  상황.후보사유 = 검사.후보사유 || null;
   for (const a of 검사.filter(x => x.상태 === '인증')) process.stderr.write(`[오푸스워커] 계정 ${a.이름} 건너뜀 · ${a.사유}\n`);
   const 중복 = 검사.filter(x => x.상태 === '중복');
   if (중복.length) process.stderr.write(`[오푸스워커] 같은 계정 중복 제외: ${중복.map(a => a.이름).join(', ')}\n`);
 
   // 계정마다 끝난 종류를 모아 반복 뒤 한 곳에서 종료 코드를 가른다. 처음 auth status의 걸림도 함께 센다.
-  const 걸림들 = [];
   if (고정) {
     const 후보 = 검사.find(a => 고정자리일치(고정, a));
     // 로그인이 풀린 폴더는 email이 비어 고정일치가 거짓이 되므로 앞 고정 스냅샷으로 지운다.
@@ -980,12 +1186,10 @@ async function 실행로컬(옵션, 원래, env = process.env) {
   }
   if (!차례.length) process.stderr.write('[오푸스워커] 돌릴 수 있는 구독 계정이 없다\n');
   else process.stderr.write(`[오푸스워커] 계정 차례: ${차례.map(표시).join(' → ')}\n`);
-  let 일했음 = false;
-  let 앞글 = '';
   for (let i = 0; i < 차례.length; i++) {
     const 계정 = 차례[i];
-    const 지시문 = 일했음 ? 이어하기지시문(원래, 앞글) : 원래;
-    process.stderr.write(`[오푸스워커] ${i + 1}/${차례.length}번째 시도 · 계정 ${계정.이름}${일했음 ? ' · 이어하기' : ''}\n`);
+    const 지시문 = 이어.일했음 ? 이어하기지시문(원래, 이어.앞글) : 원래;
+    process.stderr.write(`[오푸스워커] ${i + 1}/${차례.length}번째 시도 · 계정 ${계정.이름}${이어.일했음 ? ' · 이어하기' : ''}\n`);
     // 이 시도에서 내가 알고 있는 고정 세대(pinId) — 내가 새로 만든 세대(저장.새로)만 내 시도에 묶어, 저장 직전 다른 워커가 만든 같은 계정 세대는 넘겨받지 않는다.
     let 시도고정 = 고정 && 고정일치(고정, 계정) ? 고정 : null;
     const 지시문보냄직후 = 고정파일 ? () => {
@@ -997,7 +1201,7 @@ async function 실행로컬(옵션, 원래, env = process.env) {
     } : null;
     // 확실한 막힘(한도 · 종량제 · 인증 · 로그인)에서만 고정을 비운다 — 비워졌을 때만 다음 후보가 새로 고정된다.
     const 고정비우기 = 종류 => { if (고정파일 && 막힌종류.has(종류) && 시도고정) 고정계정지우기(고정파일, 계정, { 앞고정: 시도고정 }); };
-    const r = await 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후 });
+    const r = await 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후, 비밀들: [...보낸크레딧키들] });
     if (r.session_id) process.stderr.write(`[오푸스워커] session_id ${r.session_id}\n`);
     if (r.막힘 && !r.지시문보냄) {
       process.stderr.write(`[오푸스워커] 계정 ${계정.이름} 건너뜀 · 지시문을 보내기 전 ${r.막힘}(${r.막힘사유})\n`);
@@ -1009,8 +1213,8 @@ async function 실행로컬(옵션, 원래, env = process.env) {
       process.stderr.write(`[오푸스워커] 계정 ${계정.이름} 실행 중단 · ${r.막힘}(${r.막힘사유}) · 도구 호출 ${r.도구수}번${옵션.세션 ? '' : ' · 곧바로 다음 계정으로'}\n`);
       걸림들.push({ 이름: 계정.이름, 종류: r.막힘, 사유: r.막힘사유 });
       고정비우기(r.막힘);
-      if (r.도구수 > 0) 일했음 = true;
-      if (r.도구수 > 0 && r.마지막글) 앞글 = r.마지막글;
+      if (r.도구수 > 0) 이어.일했음 = true;
+      if (r.도구수 > 0 && r.마지막글) 이어.앞글 = r.마지막글;
       continue;
     }
     if (!r.is_error && r.code === 0 && r.결과 != null) {
@@ -1024,13 +1228,15 @@ async function 실행로컬(옵션, 원래, env = process.env) {
       process.stderr.write(`[오푸스워커] 계정 ${계정.이름}에서 한도 아닌 실패(종료 ${r.code}) · 다음 계정으로 넘기지 않는다\n${짧게(사유, 2000)}\n`);
       return r.code || 1;
     }
-    process.stderr.write(`[오푸스워커] 계정 ${계정.이름} ${종류} 문제 · 도구 호출 ${r.도구수}번${옵션.세션 ? '' : ' · 곧바로 다음 계정으로'}\n`);
-    걸림들.push({ 이름: 계정.이름, 종류, 사유: null });
+    // 일시적 요청 속도 제한(429)은 계정 한도가 아니다 — 회전 · 고정 비우기는 예전대로 하되 걸림은 「속도」로 남겨 3단계로 넘어가지 않게 한다.
+    const 걸림종류 = 무료크레딧.구독속도제한인가(r) ? '속도' : 종류;
+    process.stderr.write(`[오푸스워커] 계정 ${계정.이름} ${걸림종류 === '속도' ? '요청 속도 제한(429)' : 종류} 문제 · 도구 호출 ${r.도구수}번${옵션.세션 ? '' : ' · 곧바로 다음 계정으로'}\n`);
+    걸림들.push({ 이름: 계정.이름, 종류: 걸림종류, 사유: null });
     고정비우기(종류);
-    if (r.도구수 > 0) 일했음 = true;
-    if (r.도구수 > 0 && r.마지막글) 앞글 = r.마지막글;
+    if (r.도구수 > 0) 이어.일했음 = true;
+    if (r.도구수 > 0 && r.마지막글) 이어.앞글 = r.마지막글;
   }
-  return 끝코드(걸림들, { 세션: 옵션.세션 });
+  return null;
 }
 
 module.exports = { 실행, 실행로컬, 원격모드판정, 우리저장소인가, 기본인자조립, 미커밋용량초과, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };

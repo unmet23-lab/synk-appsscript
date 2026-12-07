@@ -14,6 +14,7 @@ const RESERVE = require('../synk-reserve/src/copy.js');
 const FIX = JSON.parse(fs.readFileSync(path.join(HERE, 'test-fixtures/patchnotes.json'), 'utf8'));
 const BOOK = JSON.parse(fs.readFileSync(path.join(HERE, 'test-fixtures/book.json'), 'utf8'));
 const REAL_KIT_DIR = path.join(HERE, 'src/kit/하네스_스타터킷');
+const { kitFiles } = require('./kit-files.cjs');
 const clone = v => JSON.parse(JSON.stringify(v));
 // 본편 자료는 커밋되어 있어야 한다. 없으면 건너뛰지 않고 실패한다(설계 E17).
 const realJSON = rel => { const f = path.join(HERE, rel); assert.ok(fs.existsSync(f), `${rel}이 없다(본편 자료는 커밋되어 있어야 한다)`); return JSON.parse(fs.readFileSync(f, 'utf8')); };
@@ -23,12 +24,19 @@ const py = args => spawnSync('python', args, { encoding: 'utf8', env: { ...proce
 const 파이썬 = (() => { try { return spawnSync('python', ['-c', '1'], { windowsHide: true }).status === 0; } catch { return false; } })();
 // 글꼴 줄이기는 fontTools와 woff2용 brotli가 있어야 한다. 없는 서버에서는 빌드 시험을 건너뛴다(tests/글자검사.test.js와 같은 방식)
 const 글꼴도구 = () => { try { return spawnSync("python", ["-c", "import fontTools, brotli"], { windowsHide: true }).status === 0; } catch { return false; } };
-const fixKit = () => fs.readdirSync(path.join(HERE, 'test-fixtures/kit')).map(n => ({ name: n.normalize('NFC'), path: `하네스_스타터킷/${n.normalize('NFC')}`, text: fs.readFileSync(path.join(HERE, 'test-fixtures/kit', n), 'utf8') }));
+// 폴더 안 모든 파일을 하위 폴더까지: { rel, fsPath }. rel은 / 구분 상대 경로를 NFC로 맞춘 이름(보고 · 견주기용)이고,
+// fsPath는 디스크가 돌려준 이름 그대로의 경로다. NFD로 저장하는 파일 체계(맥 등)에서도 다시 열 수 있게 fsPath로 읽는다(GA4). 킷은 폴더 넷과 맨 위 파일이다(책 8장 · 부록 2)
+// 킷 원본의 CLAUDE.md · AGENTS.md · GEMINI.md는 .tmpl을 붙여 두므로, ZIP 항목과 견줄 때는 kitFiles(끝 .tmpl을 뗀 이름)를 쓴다.
+const walkFiles = (dir, base = '') => fs.readdirSync(dir).flatMap(n => {
+  const fsPath = path.join(dir, n), rel = (base ? `${base}/${n}` : n).normalize('NFC');
+  return fs.statSync(fsPath).isDirectory() ? walkFiles(fsPath, rel) : [{ rel, fsPath }];
+});
+const fixKit = () => kitFiles(path.join(HERE, 'test-fixtures/kit')).map(f => ({ name: f.name, path: `하네스_스타터킷/${f.name}`, text: fs.readFileSync(f.fsPath, 'utf8') }));
 // 실제 킷 ZIP은 커밋하지 않고 빌드처럼 원본 폴더로 그때그때 짓는다(저장 용량 규칙, 12-04). 시험이 끝나면 지운다.
 const realZip = t => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-realkit-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-  const zip = path.join(tmp, 'harness-starter-kit-v1.2.zip');
+  const zip = path.join(tmp, 'harness-starter-kit-v1.3.zip');
   const r = py([path.join(HERE, 'kit.py'), 'make', REAL_KIT_DIR, zip]);
   assert.equal(r.status, 0, r.stderr);
   return zip;
@@ -68,7 +76,8 @@ test('보관함의 실제 코드가 copy.js 해시와 맞는다(보관함이 있
   // 독자가 받는 킷 ZIP은 빌드처럼 원본 폴더로 지어 풀어서 본다.
   const ls = spawnSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', '.'], { cwd: HERE, encoding: 'utf8' });
   assert.equal(ls.status, 0, ls.stderr);
-  const files = ls.stdout.split('\0').filter(Boolean);
+  // 지운 파일은 커밋 전까지 목록에 남으므로 지금 있는 파일만 읽는다
+  const files = ls.stdout.split('\0').filter(Boolean).filter(f => fs.existsSync(path.join(HERE, f)));
   for (const must of ['src/manual.css', 'src/data/book.json', 'build.mjs']) assert.ok(files.includes(must), `파일 목록에 ${must}가 없다`);
   const texts = [];
   for (const f of files) {
@@ -126,7 +135,7 @@ test('책 본문 꼴(판 2): 틀린 것은 멈춘다(설계 E13)', () => {
   bad(d => { d.checklists[1].items[0].id = 'w1'; }, /겹쳐요\(w1\)/);
   bad(d => { delete d.checklists[0].from; }, /^checklists\[0\]\.from: 비었어요/);
   // 킷
-  bad(d => { d.kit.files.pop(); }, /^kit\.files: 6개여야/);
+  bad(d => { d.kit.files.pop(); }, /^kit\.files: 11개여야 해요\(지금 10개\)/);
   bad(d => { d.kit.files[1].name = d.kit.files[0].name.normalize('NFD'); }, /^kit\.files\[1\]\.name: 겹쳐요/);
   bad(d => { d.kit.howto = []; }, /^kit\.howto/);
   // 실습
@@ -149,7 +158,8 @@ test('책 본문 꼴(판 2): 틀린 것은 멈춘다(설계 E13)', () => {
   bad(d => { d.lab.tasks[0].steps[1].check = 'ship'; }, /see와 check를 함께 두지 않아요/);
   bad(d => { d.lab.tasks[0].rules.push('nope'); }, /없는 규칙이에요\(nope\)/);
   bad(d => { d.lab.tasks[0].rules.push('secret'); }, /rules: 겹쳐요/);
-  bad(d => { d.lab.rules[0].file = '빼둘것.txt'; }, /규칙\.md 또는 작업순서\.md여야/);
+  bad(d => { d.lab.rules[0].file = '.gitignore'; }, /CLAUDE\.md 또는 01_brand\/brand_voice\.md 또는 02_rules\/anti_patterns\.md 또는 02_rules\/workflow_rules\.md여야/);
+  bad(d => { d.lab.rules[0].file = '규칙.md'; }, /^lab\.rules\[0\]\.file: CLAUDE\.md 또는/);   // 옛 평면 킷(v1.2)의 이름은 받지 않는다
   bad(d => { d.lab.tasks[0].ask = '{item}의 상세페이지를 써 줘.'; }, /\{열쇠\}는 쓰지 않아요/);
   bad(d => { d.lab.tasks[0].make[0] = '{tone} 말투로'; }, /\{열쇠\}는 쓰지 않아요/);
   bad(d => { d.lab.tasks[0].extra = 1; }, /모르는 칸/);
@@ -162,12 +172,19 @@ test('책 본문 꼴(판 2): 틀린 것은 멈춘다(설계 E13)', () => {
 test('킷 대조: 실습 규칙 글과 점검표 항목 글이 킷 파일에 글자 그대로 있다(설계 「스타터 킷」)', () => {
   assert.deepEqual(M.validateKit(BOOK, fixKit()), []);
   const bad = (f, re) => { const files = fixKit(); f(files); const e = M.validateKit(BOOK, files); assert.ok(e.some(x => re.test(x)), `${re} 없음: ${e.join(' | ')}`); };
-  bad(fs_ => { const f = fs_.find(x => x.name === '규칙.md'); f.text = f.text.replace('지우기 전에 묻는다.', '지우기 전에 물어본다.'); }, /^규칙 noerase: 규칙\.md에 같은 글이 없어요/);
+  bad(fs_ => { const f = fs_.find(x => x.name === 'CLAUDE.md'); f.text = f.text.replace('지우기 전에 묻는다.', '지우기 전에 물어본다.'); }, /^규칙 noerase: CLAUDE\.md에 같은 글이 없어요/);
+  bad(fs_ => { const f = fs_.find(x => x.name === '02_rules/anti_patterns.md'); f.text = ''; }, /^규칙 secret: 02_rules\/anti_patterns\.md에 같은 글이 없어요/);
+  bad(fs_ => { const f = fs_.find(x => x.name === '02_rules/workflow_rules.md'); f.name = 'workflow_rules.md'; }, /^규칙 planfirst: 킷에 02_rules\/workflow_rules\.md이 없어요/);
   bad(fs_ => { const f = fs_.find(x => x.name === '점검표.md'); f.text = f.text.replace('휴대폰 화면으로', '폰으로'); }, /^점검표 c3: /);
   bad(fs_ => { fs_[0].text = fs_[0].text.replace(/\n/g, '\r\n'); }, /줄끝이 LF여야/);
   bad(fs_ => { fs_.push({ name: '더.md', path: '하네스_스타터킷/더.md', text: '' }); }, /^book\.json에 없는 파일: 더\.md/);
-  bad(fs_ => { fs_.splice(fs_.findIndex(x => x.name === '빼둘것.txt'), 1); }, /^ZIP에 없는 파일: 빼둘것\.txt/);
+  bad(fs_ => { fs_.splice(fs_.findIndex(x => x.name === '.gitignore'), 1); }, /^ZIP에 없는 파일: \.gitignore/);
+  // 맨 위 폴더는 하나: 하위 폴더(01_brand/…)는 되고, 맨 위에 놓인 파일 · 다른 맨 위 폴더 · 빈 조각은 막는다
+  assert.ok(fixKit().some(f => f.path === '하네스_스타터킷/01_brand/brand_voice.md'), '하위 폴더 파일의 path는 맨 위 폴더부터');
   bad(fs_ => { fs_[0].path = fs_[0].name; }, /한 폴더 안에/);
+  bad(fs_ => { const f = fs_.find(x => x.name === '02_rules/anti_patterns.md'); f.path = f.name; }, /한 폴더 안에 있어야 해요: .*02_rules/);
+  bad(fs_ => { fs_[1].path = `다른폴더/${fs_[1].name}`; }, /한 폴더 안에 있어야 해요: .*다른폴더/);
+  bad(fs_ => { fs_[1].path = `하네스_스타터킷//${fs_[1].name}`; }, /한 폴더 안에/);
   assert.deepEqual(M.validateKit(BOOK, 'x'), ['킷 파일 목록이 아니에요']);
 });
 
@@ -281,7 +298,7 @@ test('실습 요청문: [내 상황] 줄 · 빈 칸 표시 · 만들 것 · 지�
     '2. 사진마다 붙일 설명 다섯 줄',
     '',
     '[지킬 것]',
-    '- 작업 폴더에 규칙.md가 있으면 먼저 읽고 함께 지킨다.',
+    '- 작업 폴더에 CLAUDE.md와 02_rules 폴더 규칙이 있으면 먼저 읽고 함께 지킨다.',
     '- 비밀값은 적지 않는다.',
     '- 끝나면 확인한다.',
     '',
@@ -412,14 +429,14 @@ test('실습: 저장 줄에는 적은 값을 칸 순서대로 모두 보여, 첫
 });
 
 test('킷 탭 순서: 책 자료의 순서(처음 펴는 파일이 먼저), 없는 파일은 ZIP 순서로 뒤에(Fable F3)', () => {
-  const zip = ['규칙.md', '빼둘것.txt', '작업순서.md', '작업실안내.md', '점검표.md', '프로젝트한장.md'].map(name => ({ name, text: name }));
+  const zip = ['.gitignore', '01_brand/brand_voice.md', '02_rules/anti_patterns.md', '02_rules/workflow_rules.md', '03_references/reference_guide.md', '04_memory/current_status.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '작업실안내.md', '점검표.md'].map(name => ({ name, text: name }));
   const book = BOOK.kit.files;
   assert.equal(book[0].name.normalize('NFC'), '작업실안내.md', '시험 자료도 처음 펴는 파일이 맨 앞');
   assert.deepEqual(M.kitOrder(book, zip).map(f => f.name), book.map(f => f.name.normalize('NFC')));
   // 이름의 꼴(NFD)이 달라도 같은 파일로 본다. 책 자료에 없는 파일은 ZIP 순서 그대로 맨 뒤
   const nfd = zip.map(f => ({ name: f.name.normalize('NFD'), text: f.text })).concat({ name: '덤.txt', text: '' }, { name: '덤2.txt', text: '' });
-  const got = M.kitOrder([{ name: '작업실안내.md' }, { name: '규칙.md' }], nfd).map(f => f.name.normalize('NFC'));
-  assert.deepEqual(got, ['작업실안내.md', '규칙.md', '빼둘것.txt', '작업순서.md', '점검표.md', '프로젝트한장.md', '덤.txt', '덤2.txt']);
+  const got = M.kitOrder([{ name: '작업실안내.md' }, { name: 'CLAUDE.md' }], nfd).map(f => f.name.normalize('NFC'));
+  assert.deepEqual(got, ['작업실안내.md', 'CLAUDE.md', '.gitignore', '01_brand/brand_voice.md', '02_rules/anti_patterns.md', '02_rules/workflow_rules.md', '03_references/reference_guide.md', '04_memory/current_status.md', 'AGENTS.md', 'GEMINI.md', '점검표.md', '덤.txt', '덤2.txt']);
   assert.deepEqual(M.kitOrder(null, zip).map(f => f.name), zip.map(f => f.name), '책 자료가 없으면 ZIP 순서');
   assert.deepEqual(M.kitOrder(book, null), []);
   // 실제 자료도 처음 펴는 파일이 첫 탭이다
@@ -473,6 +490,7 @@ test('킷 ZIP 읽기: CP949 한글 이름 · UTF-8 깃발 · CRLF · BOM(D10)', 
     'z.writestr(W("하네스/규칙.md"), "줄1\\r\\n줄2\\r\\n".encode("utf-8"))',
     'z.writestr("하네스/안내.md", b"\\xef\\xbb\\xbf# \\xec\\x95\\x88\\xeb\\x82\\xb4\\n")',
     'z.writestr("하네스/.gitignore", b"node_modules/\\n")',
+    'z.writestr("하네스/01_brand/brand_voice.md", b"x\\n")',
     'z.writestr("__MACOSX/x", b"x")',
     'z.writestr("하네스/.DS_Store", b"x")',
     'z.close()',
@@ -482,7 +500,8 @@ test('킷 ZIP 읽기: CP949 한글 이름 · UTF-8 깃발 · CRLF · BOM(D10)', 
   r = py([path.join(HERE, 'kit.py'), 'read', zip]);
   assert.equal(r.status, 0, r.stderr);
   const files = JSON.parse(r.stdout).files;
-  assert.deepEqual(files.map(f => f.path), ['하네스/규칙.md', '하네스/안내.md', '하네스/.gitignore']);
+  assert.deepEqual(files.map(f => f.path), ['하네스/규칙.md', '하네스/안내.md', '하네스/.gitignore', '하네스/01_brand/brand_voice.md']);
+  assert.deepEqual(files.map(f => f.name), ['규칙.md', '안내.md', '.gitignore', '01_brand/brand_voice.md'], 'name은 맨 위 폴더를 뺀 상대 경로');
   assert.equal(files[0].text, '줄1\r\n줄2\r\n');
   assert.equal(files[1].text, '# 안내\n');
   assert.equal(files[0].utf8, false);
@@ -500,7 +519,32 @@ test('kit.py make: 같은 폴더면 두 번 지어도 같은 바이트, 이름 �
   assert.deepEqual(names, [...names].sort());
 });
 
-test('실제 스타터 킷: 원본 폴더로 지은 ZIP이 원본과 같고, 여섯 파일 모두 UTF-8 이름 · LF · BOM 없음(설계 E16 · E17)', { skip: !파이썬 && 'python 없음' }, t => {
+test('킷 원본 목록(kitFiles): NFD 파일 이름도 실제 경로로 읽고, 끝 .tmpl은 뗀 NFC 이름으로 견준다', t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-kitnfd-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const nfd = '작업실안내.md'.normalize('NFD');
+  fs.mkdirSync(path.join(tmp, '01_brand'));
+  fs.writeFileSync(path.join(tmp, nfd), '안내\n');
+  fs.writeFileSync(path.join(tmp, 'CLAUDE.md.tmpl'), '헌법\n');
+  fs.writeFileSync(path.join(tmp, '01_brand', 'brand_voice.md'), '말투\n');
+  fs.writeFileSync(path.join(tmp, '.DS_Store'), 'x');
+  const files = kitFiles(tmp).sort((a, b) => (a.name < b.name ? -1 : 1));
+  assert.deepEqual(files.map(f => f.name), ['01_brand/brand_voice.md', 'CLAUDE.md', '작업실안내.md']);
+  // 이름은 NFC로 견주되, 읽기는 디스크의 실제 경로로 해서 ENOENT가 나지 않는다
+  assert.deepEqual(files.map(f => fs.readFileSync(f.fsPath, 'utf8')), ['말투\n', '헌법\n', '안내\n']);
+  assert.equal(path.basename(files.find(f => f.name === 'CLAUDE.md').fsPath), 'CLAUDE.md.tmpl');
+});
+
+test('kit.py make: 원본의 .tmpl은 떼고 ZIP에 CLAUDE.md · AGENTS.md · GEMINI.md로 싣는다', { skip: !파이썬 && 'python 없음' }, t => {
+  const zip = realZip(t);
+  const r = py([path.join(HERE, 'kit.py'), 'read', zip]);
+  assert.equal(r.status, 0, r.stderr);
+  const names = JSON.parse(r.stdout).files.map(f => f.name);
+  for (const n of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md']) assert.ok(names.includes(n), n);
+  assert.ok(!names.some(n => n.endsWith('.tmpl')), names.join(', '));
+});
+
+test('실제 스타터 킷: 원본 폴더로 지은 ZIP이 원본과 같고, 폴더 넷과 맨 위 파일(열하나) 모두 UTF-8 이름 · LF · BOM 없음(설계 E16 · E17)', { skip: !파이썬 && 'python 없음' }, t => {
   const zip = realZip(t);
   const book = realBook();
   const r = py([path.join(HERE, 'kit.py'), 'read', zip]);
@@ -509,9 +553,15 @@ test('실제 스타터 킷: 원본 폴더로 지은 ZIP이 원본과 같고, 여
   assert.deepEqual(files.map(f => f.name).sort(), book.kit.files.map(f => f.name.normalize('NFC')).sort());
   assert.ok(files.every(f => f.path === `하네스_스타터킷/${f.name}`), files.map(f => f.path).join(', '));
   assert.ok(files.every(f => f.utf8), 'UTF-8 이름 깃발');
-  assert.deepEqual(fs.readdirSync(REAL_KIT_DIR).map(n => n.normalize('NFC')).sort(), files.map(f => f.name).sort(), '원본 폴더에 다른 파일이 없다');
+  const src = new Map(kitFiles(REAL_KIT_DIR).map(f => [f.name, f.fsPath]));
+  assert.deepEqual([...src.keys()].sort(), files.map(f => f.name).sort(), '원본 폴더에 다른 파일이 없다(.tmpl을 뗀 이름으로 견준다)');
+  for (const n of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md']) {
+    assert.equal(path.basename(src.get(n)), `${n}.tmpl`, `${n}: 원본은 .tmpl로 둔다(저장소 안 에이전트가 킷 규칙을 자기 규칙으로 읽지 않게)`);
+    assert.ok(!fs.existsSync(path.join(REAL_KIT_DIR, n)), `${n}: 맨 이름 파일이 원본 폴더에 남았다`);
+  }
+  assert.deepEqual([...new Set(files.map(f => f.name.split('/')).filter(p => p.length > 1).map(p => p[0]))].sort(), ['01_brand', '02_rules', '03_references', '04_memory'], '책 8장의 폴더 넷');
   for (const f of files) {
-    const raw = fs.readFileSync(path.join(REAL_KIT_DIR, f.name));
+    const raw = fs.readFileSync(src.get(f.name));
     assert.equal(raw.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), false, `${f.name} 원본 BOM`);
     assert.equal(f.text, raw.toString('utf8'), `${f.name}: 지은 ZIP이 원본 폴더와 다르다(kit.py make를 본다)`);
     assert.doesNotMatch(f.text, /\r/, `${f.name} CR`);
@@ -520,7 +570,7 @@ test('실제 스타터 킷: 원본 폴더로 지은 ZIP이 원본과 같고, 여
   const meta = py(['-c', 'import sys,zipfile,json\nz=zipfile.ZipFile(sys.argv[1])\nprint(json.dumps([[list(i.date_time),i.create_system,i.external_attr>>16,i.flag_bits&0x800,z.read(i)[:3]==b"\\xef\\xbb\\xbf",b"\\r" in z.read(i)] for i in z.infolist()]))', zip]);
   assert.equal(meta.status, 0, meta.stderr);
   const rows = JSON.parse(meta.stdout);
-  assert.equal(rows.length, 6);
+  assert.equal(rows.length, 11);
   for (const m of rows) assert.deepEqual(m, [[2026, 12, 4, 0, 0, 0], 3, 0o100644, 0x800, false, false]);
 });
 
@@ -554,23 +604,42 @@ test('공개 저장소에 둘 수 없는 글이 없다: PC 경로 · 계정 이�
     'src/data/book.json', 'src/data/patchnotes.json', 'src/copy.js', 'src/manual.js', 'src/index.html', 'src/manual.css',
     'README.md', '설계.md', 'build.mjs', 'kit.py', 'font.py', 'art.py', 'test-fixtures/book.json', 'test-fixtures/patchnotes.json',
     'qa/확인.mjs', 'qa/serve.mjs', 'qa/엿보기.mjs', 'src/preorder.js',
-    ...fs.readdirSync(REAL_KIT_DIR).map(n => `src/kit/하네스_스타터킷/${n}`),
-    ...fs.readdirSync(path.join(HERE, 'test-fixtures/kit')).map(n => `test-fixtures/kit/${n}`),
-  ];
+  ].map(rel => ({ rel, fsPath: path.join(HERE, rel) })).concat(
+    walkFiles(REAL_KIT_DIR).map(f => ({ rel: `src/kit/하네스_스타터킷/${f.rel}`, fsPath: f.fsPath })),
+    walkFiles(path.join(HERE, 'test-fixtures/kit')).map(f => ({ rel: `test-fixtures/kit/${f.rel}`, fsPath: f.fsPath })),
+  );
   const bad = [
     [/[A-Za-z]:[\\/]+Users[\\/]/i, 'PC 경로'], [/q1212/i, '계정 이름'], [/Documents[\\/]+SYNK-appsscript/i, 'PC 경로'], [/SYNK-worktrees/i, 'PC 경로'],
     [/\bsk-[A-Za-z0-9_-]{20,}/, 'API 키'], [/\bAKIA[0-9A-Z]{16}\b/, 'AWS 키'], [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, '개인 키'],
     [/\bghp_[A-Za-z0-9]{30,}/, '깃허브 토큰'], [/\bAIza[0-9A-Za-z_-]{35}\b/, '구글 키'], [/\bxox[abprs]-[A-Za-z0-9-]{10,}/, '슬랙 토큰'],
   ];
-  for (const f of files) {
-    const p = path.join(HERE, f);
-    assert.ok(fs.existsSync(p), `${f}가 없다`);
-    const text = fs.readFileSync(p, 'utf8');
-    for (const [re, what] of bad) assert.doesNotMatch(text, re, `${f}: ${what}`);
+  for (const { rel, fsPath } of files) {
+    assert.ok(fs.existsSync(fsPath), `${rel}가 없다`);
+    const text = fs.readFileSync(fsPath, 'utf8');
+    for (const [re, what] of bad) assert.doesNotMatch(text, re, `${rel}: ${what}`);
   }
 });
 
-test('시험 자료 빌드: 폴백 · 토큰 · 글꼴 이름 · 보충 글꼴 · 실습 칸 · 킷 여섯', { skip: !글꼴도구() && 'python fontTools · brotli 없음' }, () => {
+test('walkFiles: NFD로 저장된 이름도 rel은 NFC로 맞추고 fsPath로 그대로 다시 연다(GA4)', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-walk-nfd-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const nfd = '작업실안내.md'.normalize('NFD'), sub = '01_brand'.normalize('NFD');
+  fs.writeFileSync(path.join(tmp, nfd), '안내\n');
+  fs.mkdirSync(path.join(tmp, sub));
+  fs.writeFileSync(path.join(tmp, sub, '말투.md'.normalize('NFD')), '말투\n');
+  const got = walkFiles(tmp).sort((a, b) => a.rel.localeCompare(b.rel));
+  assert.deepEqual(got.map(f => f.rel), ['01_brand/말투.md', '작업실안내.md'].map(s => s.normalize('NFC')).sort((a, b) => a.localeCompare(b)));
+  for (const f of got) {
+    assert.equal(f.rel, f.rel.normalize('NFC'), 'rel은 NFC');
+    assert.ok(fs.existsSync(f.fsPath), f.fsPath);
+    assert.match(fs.readFileSync(f.fsPath, 'utf8'), /^(안내|말투)\n$/);
+  }
+  // fsPath는 디스크가 돌려준 이름 그대로다(NFC로 다시 만든 경로가 아니다)
+  const 안내 = got.find(f => f.rel === '작업실안내.md'.normalize('NFC'));
+  assert.ok(fs.readdirSync(tmp).includes(path.basename(안내.fsPath)), '디스크 이름 그대로');
+});
+
+test('시험 자료 빌드: 폴백 · 토큰 · 글꼴 이름 · 보충 글꼴 · 실습 칸 · 킷 열하나', { skip: !글꼴도구() && 'python fontTools · brotli 없음' }, () => {
   const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--시험자료'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   const out = path.join(HERE, 'qa/build/ai/manual');
@@ -591,13 +660,18 @@ test('시험 자료 빌드: 폴백 · 토큰 · 글꼴 이름 · 보충 글꼴 �
   assert.equal((html.match(/<\/script>/g) || []).length, (html.match(/<script/g) || []).length, '스크립트가 끊기지 않았다');
   assert.equal(html.includes('mailto:'), false, '메일 링크를 두지 않는다(D3)');
   assert.equal(html.includes('/en/'), false, '영어 링크를 두지 않는다(D11)');
-  assert.equal(/visit-count|social-conversion/.test(html), false, '방문 기록 스크립트를 옮기지 않는다');
+  // 방문 측정(12-07): synk.im 표준 방문 태그 하나만 싣고, 측정 제외 표시는 두지 않는다(tools/lib/사이트방문범위.js counterInstallation)
+  assert.equal((html.match(/visit-count/g) || []).length, 1, '방문 태그는 하나');
+  assert.ok(html.includes('<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>'), '표준 방문 태그(type · src 말고 다른 속성 없이)');
+  assert.doesNotMatch(html, /synk-visit-scope/, '방문 측정에서 빼지 않는다');
+  assert.equal(/social-conversion/.test(html), false, '전환 기록 스크립트는 옮기지 않는다');
   assert.doesNotMatch(html, /<!--/, '원천 주석을 싣지 않는다');
   const css = fs.readFileSync(path.join(out, 'manual.css'), 'utf8');
   assert.match(css, /\.mn-labpanel\{/, '책판 CSS 묶음을 싣는다');
   assert.doesNotMatch(css, /\/\*/);
   const kit = JSON.parse(fs.readFileSync(path.join(out, 'data/kit.json'), 'utf8'));
-  assert.equal(kit.files.length, 6);
+  assert.equal(kit.files.length, 11);
+  assert.ok(kit.files.some(f => f.name === '01_brand/brand_voice.md' && f.path === '하네스_스타터킷/01_brand/brand_voice.md'), '하위 폴더 파일');
   assert.ok(fs.existsSync(path.join(out, C.KIT.file)));
   for (const f of ['manual-sans.woff2', 'manual-sans-x.woff2']) {
     const names = py(['-c', 'import sys\nfrom fontTools.ttLib import TTFont\nprint("|".join(r.toUnicode() for r in TTFont(sys.argv[1])["name"].names if r.nameID in (1,4,6)))', path.join(out, 'assets', f)]);
@@ -617,7 +691,10 @@ test('사전예약 판(12-01): 자료 없이 정적 쪽을 짓고 책 판의 자
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
   assert.match(html, /<span class="num">2027\.2<\/span> 출시/);
   assert.match(html, /현재 사전예약 중/);
-  assert.match(html, /<meta name="synk-visit-scope" content="excluded">/, '방문 기록 스크립트를 싣지 않는 독립 쪽(설계 D3)이라 방문 측정에서 뺀다');
+  // 방문 측정(12-07): synk.im 표준 방문 태그 하나만 싣고, 측정 제외 표시는 두지 않는다(tools/lib/사이트방문범위.js counterInstallation)
+  assert.equal((html.match(/visit-count/g) || []).length, 1, '방문 태그는 하나');
+  assert.ok(html.includes('<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>'), '표준 방문 태그(type · src 말고 다른 속성 없이)');
+  assert.doesNotMatch(html, /synk-visit-scope/, '방문 측정에서 빼지 않는다');
   assert.doesNotMatch(html, /id="gate"|src="(copy|manual)\.js|<!--BUILD:(DATA|FONTX)-->|pn-fallback|<!--\/?(FULL|PRE)-->/);
   assert.doesNotMatch(html, /manual-sans-x|unicode-range|id="lab"/, '보충 글꼴과 실습 칸은 책판에만');
   for (const f of ['hall.webp', 'book-blur.webp', 'peek-wide.webp', 'peek-tall.webp', 'manual-sans.woff2']) assert.match(html, new RegExp(`assets/${f.replace('.', '\\.')}\\?v=[0-9a-f]{12}`), f);
@@ -681,8 +758,25 @@ test('책판 빌드(--책판): 실제 자료로 실습 칸과 보충 글꼴까�
   assert.match(css, /\.mn-labpanel\{/);
   assert.doesNotMatch(css, /\/\*/);
   assert.ok(fs.readFileSync(path.join(dir, C.KIT.file)).equals(fs.readFileSync(realZip(t))), '원본 폴더로 kit.py make가 지은 ZIP과 같은 바이트를 싣는다');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'data/kit.json'), 'utf8')).files.length, 6);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'data/kit.json'), 'utf8')).files.length, 11);
+  assert.ok(html.includes('<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>') && !/synk-visit-scope/.test(html), '책판도 방문 측정');
   assert.ok(fs.statSync(path.join(dir, 'assets/manual-sans-x.woff2')).size > 100 * 1024, '상용 한글 보충 글꼴');
+});
+
+test('사전예약 접수 연동(CA1): 실제로 만든 폼 값을 회사 서버의 등록 해석이 AI 매뉴얼 시즌 1 대기 등록으로 읽는다', async () => {
+  const { pathToFileURL } = require('node:url');
+  const mod = path.join(HERE, '../../docs/마케팅/온라인마케팅지도/engagement/company/website-inquiry-registration.mjs');
+  const { websiteInquiryRegistration } = await import(pathToFileURL(mod).href);
+  const cfg = { form: C.FORM, marker: C.PRE_FORM.marker, consentLine: C.PRE_FORM.consentLine };
+  const p = P.buildPayload(cfg, 'reader@example.com', 'ai-manual');
+  const r = websiteInquiryRegistration({ type: p.get(C.FORM.type), message: p.get(C.FORM.body) });
+  assert.ok(r, '등록으로 읽혀야 한다');
+  const { productId, waitlistOnly, manualReviewRequired, source, language } = r;
+  assert.deepEqual({ productId, waitlistOnly, manualReviewRequired, source, language }, { productId: 'ai-manual-season1', waitlistOnly: true, manualReviewRequired: false, source: 'ai-manual', language: 'ko' });
+  // 들어온 곳이 없으면 direct로 읽는다
+  const d = websiteInquiryRegistration({ type: C.FORM.typeValue, message: P.buildPayload(cfg, 'reader@example.com', '').get(C.FORM.body) });
+  assert.equal(d.productId, 'ai-manual-season1');
+  assert.equal(d.source, 'direct');
 });
 
 test('사전예약 접수(12-07): 이메일 꼴 · 들어온 곳은 웹북과 같은 규칙, 폼 값은 웹북 폼과 같고 문의 내용 첫 줄만 사전예약 표시', () => {

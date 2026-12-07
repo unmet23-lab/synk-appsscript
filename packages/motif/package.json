@@ -1,0 +1,18 @@
+{
+  "name": "@synk/motif",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SYNK 모티프 코어 엔진 — 시작 성격 카테고리, 2층 나 설명서, 7축 적응형 성격 진화, 3분류 고위험 코드 게이트, 5종 마이크로 패킷 컴파일러, MCP JSON-RPC 핸들러",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

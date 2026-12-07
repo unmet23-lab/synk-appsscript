@@ -257,23 +257,24 @@ function staffStoriesHomeHtml(){
 // 수는 받은편지함과 같은 자료 한 벌로 센다. 모든 「내 차례」 항목은 방 하나에 들어가므로 방 수의 합 = 받은편지함 전체 수다.
 // 무리마다 권한(waFeature · isAdmin · 모듈 유무)을 먼저 보고, 권한 없는 API는 부르지 않는다. 403은 무리를 숨기고, 5xx · 통신 실패는 「못 불러왔어요 · 다시」.
 // SNS 게시물 검토는 AI가 검토 링크로 확인하는 일이라 「알아 둘 것 · AI가 확인 중」에 두고 내 차례 수에서 뺀다(설계 12절).
+const WS_COMPANY_NAMES={LAB:'아카데미',SHIFT:'SHIFT',PULSE:'엔터 마케팅',PATH:'라이프'};
 const WS_ROOMS=[
-  {id:'lab',name:'LAB 한국어 교실',short:'LAB 교실',job:'한국어 교실',co:'LAB',alt:'LAB 한국어 교실: 강사가 칠판 앞에서 학생들에게 가르치는 방'},
-  {id:'shift',name:'SHIFT AI 강의실',short:'SHIFT 강의',job:'AI 강의',co:'SHIFT',alt:'SHIFT AI 강의실: 강사가 단상에서 강의하는 방'},
-  {id:'pulse',name:'PULSE 영상 스튜디오',short:'PULSE 촬영',job:'광고 촬영',co:'PULSE',alt:'PULSE 영상 스튜디오: 카메라 앞에서 촬영하는 방'},
-  {id:'path',name:'PATH 유학 상담실',short:'PATH 상담',job:'유학 상담',co:'PATH',alt:'PATH 유학 상담실: 상담사와 학생이 탁자에서 이야기하는 방'},
-  {id:'lounge',name:'라운지 · 메신저',short:'라운지',job:'메신저 라운지',co:'',alt:'라운지: 소파에서 동료 둘이 이야기하는 방'},
-  {id:'desk',name:'제작 책상 · 만들기',short:'제작 책상',job:'제작 책상',co:'',alt:'제작 책상: 모니터 두 대 앞에서 편집하는 방'},
+  {id:'lab',name:'아카데미 한국어 교육',short:'아카데미',job:'아카데미',co:'LAB',alt:'아카데미 교육 공간'},
+  {id:'shift',name:'SHIFT AI 강의',short:'SHIFT',job:'SHIFT',co:'SHIFT',alt:'SHIFT 강의 및 솔리오 공간'},
+  {id:'pulse',name:'엔터 마케팅 광고 제작',short:'엔터 마케팅',job:'엔터 마케팅',co:'PULSE',alt:'엔터 마케팅 광고 제작 스튜디오'},
+  {id:'path',name:'라이프 유학 상담',short:'라이프 유학',job:'라이프 유학',co:'PATH',alt:'라이프 유학 정착 상담실'},
+  {id:'lounge',name:'라운지 메신저',short:'라운지',job:'메신저 라운지',co:'',alt:'라운지 메신저 대화 공간'},
+  {id:'desk',name:'제작 책상 만들기',short:'제작 책상',job:'제작 책상',co:'',alt:'제작 책상 편집 공간'},
 ];
-const WS_GROUPS={tips:'공유하신 게시물 · 시안',clients:'PULSE 영상 제작 · 고객 일',messenger:'메신저 · 내 할 일',schedule:'SHIFT · PATH 일정',sns:'SNS 게시물 검토'};
+const WS_GROUPS={crm:'고객 긴급 대기',tips:'공유한 게시물 시안',clients:'엔터 마케팅 고객 일',messenger:'메신저 내 할 일',schedule:'SHIFT 및 라이프 일정',sns:'SNS 게시물 검토'};
 // 11-25 유호님 「흩어져서 보여주지말고 … 순위를 파악해서 원클릭으로 중요순서대로」(설계 13절): 무리 · 때 · 방으로 나누지 않고 한 줄로 세운다.
-const WS_TURN_GROUPS=['tips','clients','messenger','schedule'];
-const WS_ROOM_GROUPS={lab:['sns'],shift:['schedule'],pulse:['clients'],path:['schedule'],lounge:['messenger'],desk:['tips','sns']};
+const WS_TURN_GROUPS=['crm','tips','clients','messenger','schedule'];
+const WS_ROOM_GROUPS={lab:['crm','sns'],shift:['crm','schedule'],pulse:['crm','clients'],path:['crm','schedule'],lounge:['messenger'],desk:['crm','tips','sns']};
 const WS_TURN_STALE=60000;
 // 사무실 카드 묶음에서 고른 방과 맨 앞으로 꺼낸 카드(이번 접속 동안 보는 순서만 바꾼다. 일의 순서는 그대로다)
 const wsOffice={room:'',pin:''};
 const wsCss=value=>typeof CSS!=='undefined'&&typeof CSS.escape==='function'?CSS.escape(value):String(value).replace(/["\\]/g,'\\$&');
-const workspaceTurn={userId:null,messenger:{status:'idle',data:null,at:0,request:0,loading:false},clients:{status:'idle',data:null,at:0,request:0,loading:false},busy:new Set(),timer:null,note:''};
+const workspaceTurn={userId:null,crm:{status:'idle',data:null,at:0,request:0,loading:false},messenger:{status:'idle',data:null,at:0,request:0,loading:false},clients:{status:'idle',data:null,at:0,request:0,loading:false},busy:new Set(),timer:null,note:''};
 const wsDemo=()=>typeof isDemoMode==='function'&&isDemoMode();
 // 계정이 바뀌면(새로고침 없는 로그아웃 → 로그인 포함) 앞 사람의 메신저 · 고객 일과 고른 일 · 건너뛴 일을 버린다.
 // 자료 모델이 그릴 때마다 먼저 확인하므로 첫 그리기에도 앞 사람의 할 일이 나오지 않는다(Fable F1).
@@ -283,11 +284,12 @@ function wsTurnIdentity(){
 }
 function wsTurnReset(id=null){
   workspaceTurn.userId=id;workspaceTurn.busy=new Set();workspaceTurn.note='';wsOffice.room='';wsOffice.pin='';
-  for(const key of ['messenger','clients'])Object.assign(workspaceTurn[key],{status:'idle',data:null,at:0,request:workspaceTurn[key].request+1,loading:false});
+  for(const key of ['crm','messenger','clients'])Object.assign(workspaceTurn[key],{status:'idle',data:null,at:0,request:workspaceTurn[key].request+1,loading:false});
   if(typeof workspaceInbox!=='undefined')Object.assign(workspaceInbox,{sel:'',detail:false,noteFor:'',chatConfirm:'',skipped:[]});
 }
 function wsCan(group){
   if(!state.user||wsDemo())return false;
+  if(group==='crm')return typeof crmCanAccess==='function'&&crmCanAccess();
   if(group==='tips')return typeof tipSharesAllowed==='function'&&tipSharesAllowed();
   if(group==='messenger')return true;
   if(group==='clients')return typeof waFeature==='function'&&waFeature('clients');
@@ -309,6 +311,19 @@ async function wsLoadMessenger(){
     if(request!==slot.request||state.user?.id!==userId)return;
     slot.data=data&&typeof data==='object'?data:null;slot.status=slot.data?'ready':'failed';
   }catch{if(request===slot.request&&state.user?.id===userId){slot.status='failed';slot.data=null;}}
+  finally{if(request===slot.request){slot.loading=false;slot.at=Date.now();workspaceTurnPaint();}}
+}
+async function wsLoadCrmUrgent(){
+  wsTurnIdentity();
+  const slot=workspaceTurn.crm;if(slot.loading||!wsCan('crm'))return;
+  const userId=state.user.id,request=++slot.request;slot.loading=true;if(!slot.data)slot.status='loading';
+  try{
+    const data=await api('/api/crm/urgent-queue');
+    if(request!==slot.request||state.user?.id!==userId)return;
+    slot.data=data&&Array.isArray(data.items)?data:{items:[]};slot.status='ready';
+    if(typeof crmSyncIdentity==='function')crmSyncIdentity();
+    if(typeof crmHubState!=='undefined'){crmHubState.urgentCount=slot.data.items.length;crmHubState.urgentLoaded=true;}
+  }catch(error){if(error?.code==='SESSION_CHANGED'||request!==slot.request||state.user?.id!==userId)return;slot.status=error?.status===403?'hidden':'failed';slot.data=null;}
   finally{if(request===slot.request){slot.loading=false;slot.at=Date.now();workspaceTurnPaint();}}
 }
 async function wsLoadClients(){
@@ -347,6 +362,7 @@ function workspaceTurnEnsure({force=false}={}){
   const now=Date.now(),stale=at=>force||!at||now-at>WS_TURN_STALE;
   if(wsCan('messenger')&&!workspaceTurn.messenger.loading&&stale(workspaceTurn.messenger.at))void wsLoadMessenger();
   if(wsTurnAway())return;
+  if(wsCan('crm')&&!workspaceTurn.crm.loading&&stale(workspaceTurn.crm.at))void wsLoadCrmUrgent();
   if(wsCan('clients')&&!workspaceTurn.clients.loading&&stale(workspaceTurn.clients.at))void wsLoadClients();
   if(wsCan('tips')&&typeof tipSharesLoad==='function'&&!tipShares.loading&&stale(Math.max(tipShares.loadedAt||0,tipShares.triedAt||0)))void tipSharesLoad({quiet:true});
   // SHIFT · PATH 일정은 가벼워 어느 화면에서나 읽는다 — 메뉴 「내 차례」 수가 사무실과 다른 화면에서 달라지지 않게.
@@ -370,14 +386,22 @@ function wsDueText(due,today){if(!due)return '';const short=wsShortDate(due);ret
 const WS_CUSTOMER_KINDS=['feedback','support','scene_request'];
 function wsCustomerWaiting(item){return item.kind==='client'&&WS_CUSTOMER_KINDS.includes(item.data?.kind);}
 function wsRankOf(item,today){
+  if(item.kind==='crm')return item.crm?.priority===0?0:1;
   const soon=Boolean(item.due)&&item.due<=today;
   if(wsCustomerWaiting(item))return soon||item.data?.status==='overdue'?0:1;
   if(item.group==='clients'&&item.data?.group==='review')return 1;
   if(item.group==='messenger'&&item.reasons.some(reason=>['reply','review','recovery'].includes(reason)))return 1;
   return soon?2:3;
 }
+function wsWaitLabel(hours){
+  const h=Math.floor(Number(hours||0));
+  if(!Number.isFinite(h)||h<=0)return '';
+  if(h>=24){const d=Math.floor(h/24),rem=h%24;return rem?`${d}일 ${rem}시간 지연`:`${d}일 지연`;}
+  return `${h}시간 대기`;
+}
 function wsWhy(item,today){
   const due=wsDueText(item.due,today);
+  if(item.kind==='crm'){const w=wsWaitLabel(item.crm?.waitingHours);return [item.crm?.customerName,w,due].filter(Boolean).join(', ');}
   if(item.kind==='client')return [item.data?.projectTitle,wsCustomerWaiting(item)?'고객이 기다려요':item.data?.group==='review'?'검토할 차례':item.data?.statusLabel,due||(item.data?.status==='overdue'?'기한 지남':'')].filter(Boolean).join(' · ');
   if(item.kind==='chat'){const r=item.reasons;const why=r.includes('review')?'검토할 차례':r.includes('reply')?'받을지 답할 차례':r.includes('recovery')?'검토자를 다시 정할 차례':'';return [why,item.task.createdBy?.name?`${item.task.createdBy.name} 님이 맡김`:'',due].filter(Boolean).join(' · ');}
   if(item.kind==='schedule')return !item.due?'일정 미정':item.due<today?`${wsShortDate(item.due)} 지남`:item.due===today?'오늘 일정':`${wsShortDate(item.due)} 일정`;
@@ -388,6 +412,14 @@ function workspaceTurnModel(){
   wsTurnIdentity();
   const today=wsKstDate(),week=wsKstDate(6),items=[],notes=[],groups={},uid=state.user?.id;
   const gate=(group,status)=>{groups[group]=wsCan(group)?status():'hidden';return groups[group]==='ready';};
+  if(gate('crm',()=>workspaceTurn.crm.status==='hidden'?'hidden':workspaceTurn.crm.data?'ready':workspaceTurn.crm.status==='failed'?'failed':'loading')){
+    const validRooms=new Set(WS_ROOMS.map(r=>r.id));
+    for(const row of workspaceTurn.crm.data.items||[]){
+      if(!row?.id)continue;
+      const room=validRooms.has(row.room)?row.room:'desk';
+      items.push({group:'crm',kind:'crm',room,key:`crm:${row.id}`,crm:row,title:row.title||'고객 대기 건',due:wsDay(row.dueDate),since:String(row.waitingSince||''),time:wsWaitLabel(row.waitingHours)||wsShortDate(row.dueDate)});
+    }
+  }
   if(gate('tips',()=>tipShares.data?'ready':tipShares.error||tipShares.readFailed?'failed':'loading')){
     for(const row of tipShares.data.rows||[]){
       const base={group:'tips',kind:'tip',room:'desk',key:`tip:${row.row}`,row,title:row.summary||'요약이 없어요.',ctx:row.note||'',due:'',since:String(row.sharedAt||''),time:wsShortDate(row.sharedAt)||(typeof tipDate==='function'?tipDate(row.sharedAt):'')};
@@ -474,15 +506,17 @@ function wsHelloHtml(model){
   return `${room?escape(room.job):`${name}님,`}<br>${escape(wsEmptyText(model,room?WS_ROOM_GROUPS[room.id]:WS_TURN_GROUPS,Boolean(room)))}`;
 }
 function wsSourceText(item){
-  if(item.kind==='tip')return '공유하신 게시물 · 시안';
-  if(item.kind==='client')return 'PULSE 고객 일';
-  if(item.kind==='chat')return '메신저 · 할 일';
-  if(item.kind==='schedule')return item.row.company==='PATH'?'PATH 상담 일정':'SHIFT 강의 일정';
+  if(item.kind==='crm')return item.crm?.kind==='inquiry'?'홈페이지 문의':item.crm?.kind==='path_case'?'라이프 유학 상담':'고객 리마인더';
+  if(item.kind==='tip')return '공유하신 게시물 시안';
+  if(item.kind==='client')return '마케팅 고객 일';
+  if(item.kind==='chat')return '메신저 할 일';
+  if(item.kind==='schedule')return item.row.company==='PATH'?'라이프 정착 일정':'SHIFT 강의 일정';
   return 'SNS 검토';
 }
 // 카드 머리의 출처는 점 없이 짧게 쓴다(받은편지함 줄은 wsSourceText 그대로)
 // 카드 깃발 글: 왜 지금 이 카드인지만 쉼표로 잇는다. 기한은 카드 머리 오른쪽에 따로 서므로 여기서는 뺀다
 function wsFlagText(item,today){
+  if(item.kind==='crm'){const w=wsWaitLabel(item.crm?.waitingHours);return [item.crm?.customerName,w||'고객 확인 필요'].filter(Boolean).join(', ');}
   if(item.kind==='client'){const data=item.data||{};return [data.projectTitle,wsCustomerWaiting(item)?'고객이 기다려요':data.group==='review'?'검토할 차례':data.statusLabel,!item.due&&data.status==='overdue'?'기한 지남':''].filter(Boolean).join(', ');}
   if(item.kind==='chat'){const r=item.reasons||[];return [r.includes('review')?'검토할 차례':r.includes('reply')?'받을지 답할 차례':r.includes('recovery')?'검토자를 다시 정할 차례':'',item.task?.createdBy?.name?`${item.task.createdBy.name} 님이 맡김`:''].filter(Boolean).join(', ');}
   if(item.kind==='schedule')return !item.due?'일정 미정':item.due<today?'지난 일정':item.due===today?'오늘 일정':'다가오는 일정';
@@ -490,10 +524,11 @@ function wsFlagText(item,today){
   return '';
 }
 function wsCardSource(item){
+  if(item.kind==='crm')return item.crm?.kind==='inquiry'?'고객 문의':item.crm?.kind==='path_case'?'유학 상담':'고객 리마인더';
   if(item.kind==='tip')return '공유하신 게시물';
-  if(item.kind==='client')return 'PULSE 고객 일';
+  if(item.kind==='client')return '마케팅 고객 일';
   if(item.kind==='chat')return '메신저 할 일';
-  if(item.kind==='schedule')return item.row.company==='PATH'?'PATH 상담 일정':'SHIFT 강의 일정';
+  if(item.kind==='schedule')return item.row.company==='PATH'?'라이프 정착 일정':'SHIFT 강의 일정';
   return 'SNS 검토';
 }
 function wsSourceMark(item){return item.kind==='client'?workspaceCompanyMark('PULSE'):item.kind==='schedule'?workspaceCompanyMark(item.row.company):'';}
@@ -519,6 +554,7 @@ const wsRoomOf=item=>WS_ROOMS.find(room=>room.id===item.room)||WS_ROOMS.find(roo
 // 카드 머리의 방 표식은 7px 방 색 점 하나다(12-06 안 C. 3D 젤리 아이콘은 그리지 않는다)
 const wsRoomIc=room=>`<i class="wj-dot" data-room="${escape(room)}" aria-hidden="true"></i>`;
 function wsCardBody(item){
+  if(item.kind==='crm')return item.crm?.summary||'';
   if(item.kind==='tip')return item.row.note||'';
   if(item.kind==='client')return item.data?.text||'';
   if(item.kind==='chat')return String(item.task?.message?.body||'').slice(0,400);
@@ -532,6 +568,13 @@ function wsCardLinks(item){
 // 카드의 단추는 받은편지함 상세(wsDetailBodyHtml)와 같은 동작이다. 먼저 할 일 하나만 먹 젤리 단추(wj-jb)이고, 나머지는 흰 젤리(wj-wb) · 글 단추(wj-tb)다.
 function wsCardActsHtml(item){
   const busy=workspaceTurn.busy.has(item.key)?' disabled':'',key=escape(item.key);
+  if(item.kind==='crm'){
+    const c=item.crm||{};
+    const open=c.href?`<button type="button" class="wj-jb" data-action="ws-crm-open" data-key="${key}">바로 처리하기</button>`:'';
+    const copy=c.draftReply?`<button type="button" class="wj-wb" data-action="ws-crm-copy" data-key="${key}">답장 초안 복사</button>`:'';
+    const snooze=c.kind==='reminder'?`<button type="button" class="wj-tb" data-action="ws-crm-snooze" data-key="${key}"${busy}>3일 뒤 알림</button>`:'';
+    return open||copy||snooze?`<div class="wj-acts">${open}${copy}${snooze}</div>`:'';
+  }
   if(item.kind==='tip'){
     const row=item.row,data=tipShares.data||{},off=tipShares.busy?.has(String(row.row))?' disabled':'';
     if(!data.canDecide)return '<p class="wj-hint">이 계정은 장부를 올리는 자동화 계정이라 고를 수 없어요.</p>';
@@ -563,9 +606,9 @@ function wsCardActsHtml(item){
 }
 // 카드 한 장의 속(12-06 GA7: 실제 사진이 없는 글 카드라 왼쪽 그림 칸을 걷고 풀폭 에디토리얼로 둔다. 뒤 카드 머리에는 색 점 옆에 한글 방 이름을 함께 적어 색만으로 방을 가리지 않는다). 겉(li)의 자리 표시(data-at)는 움직임 쪽이 바꾸므로, 속이 바뀌었는지는 이 글만 보고 판단한다
 function wsCardInner(item,model){
-  const room=wsRoomOf(item),n=wsOfficeRoom()?0:model.items.indexOf(item)+1,due=item.due?wsDueText(item.due,model.today):'',body=wsCardBody(item);
+  const room=wsRoomOf(item),n=wsOfficeRoom()?0:model.items.indexOf(item)+1,wait=item.kind==='crm'?wsWaitLabel(item.crm?.waitingHours):'',due=wait||(item.due?wsDueText(item.due,model.today):''),late=item.late||(item.kind==='crm'&&Number(item.crm?.waitingHours||0)>=24),body=wsCardBody(item);
   return `<button type="button" class="wj-pick" data-wj="front" data-key="${escape(item.key)}" aria-label="${escape(room.job)}, ${escape(item.title)}, 맨 앞으로 꺼내기"></button>`
-    +`<div class="wj-hd"><span class="wj-n">${n>0?String(n).padStart(2,'0'):''}</span>${wsRoomIc(room.id)}<span class="wj-co">${escape(wsCardSource(item))}</span><span class="wj-room-tag">${escape(room.job)}</span><span class="wj-t">${escape(item.title)}</span>${due?`<span class="wj-d${item.late?' is-late':''}">${escape(due)}</span>`:''}</div>`
+    +`<div class="wj-hd"><span class="wj-n">${n>0?String(n).padStart(2,'0'):''}</span>${wsRoomIc(room.id)}<span class="wj-co">${escape(wsCardSource(item))}</span><span class="wj-room-tag">${escape(room.job)}</span><span class="wj-t">${escape(item.title)}</span>${due?`<span class="wj-d${late?' is-late':''}">${escape(due)}</span>`:''}</div>`
     +`<div class="wj-bd"><div class="wj-tx">`
     +`<p class="wj-flag${item.rank<2?'':' is-calm'}"><i aria-hidden="true"></i><span>${escape(wsFlagText(item,model.today)||room.job)}</span></p><h2 class="wj-title">${escape(item.title)}</h2>${body?`<p class="wj-body">${escape(body)}</p>`:''}${wsCardLinks(item)}${wsCardActsHtml(item)}</div></div>`;
 }
@@ -579,11 +622,63 @@ function wsDeckBlankHtml(model){
   }
   return `<li class="wj-blank is-clear"><p class="wj-blank-t">${room?'이 방에는 지금 손댈 일이 없어요':'지금 손댈 일이 없어요'}</p><p class="wj-blank-d">새 일이 오면 여기에 맨 앞 카드로 놓여요.</p></li>`;
 }
-// 카드 밑(휴대폰) · 끝낸 카드 줄 밑(넓은 화면)의 작은 줄: 묶음에 다 못 보인 카드 수, 못 불러온 무리의 「다시」, AI가 보는 SNS 검토
+function wsOfficeOpsApprovalLine(){
+  if(wsOfficeRoom()||typeof isDemoMode==='function'&&isDemoMode())return '';
+  if(typeof isAdmin!=='function'||!isAdmin()||typeof opsApprovalsPendingCount!=='function')return '';
+  const pending=opsApprovalsPendingCount();
+  if(!(pending>0))return '';
+  return `<li data-ws-ops-approval data-ws-ops-pending="${pending}"><a class="wj-row is-ops-approval" href="/?tab=ops-approvals" data-action="tab" data-tab="ops-approvals"><span class="wj-row-k">운영 승인함</span><span class="wj-row-t">지금 결정할 항목 <span class="ws-num">${pending}</span>건이 기다리고 있어요</span><span class="wj-go">열기</span></a></li>`;
+}
+let wsOfficeRestDeferred=false;
+function wsOfficeRestProtected(host){
+  const pressed=typeof workspaceRepaint==='object'&&Boolean(workspaceRepaint?.pressed);
+  return pressed||Boolean(host&&typeof workspaceRepaintBlocked==='function'&&typeof host.querySelectorAll==='function'&&workspaceRepaintBlocked(host));
+}
+function wsOfficeDeferRest(){
+  if(wsOfficeRestDeferred)return;
+  wsOfficeRestDeferred=true;
+  const events=['pointerup','pointercancel','dragend','compositionend','focusout'];
+  const resume=event=>{
+    // 포인터가 눌려 있는 동안 발생한 focusout·compositionend로는 보호를 조기 해제하지 않는다.
+    if((event?.type==='focusout'||event?.type==='compositionend')&&typeof workspaceRepaint==='object'&&workspaceRepaint?.pressed)return;
+    wsOfficeRestDeferred=false;
+    for(const type of events)document.removeEventListener?.(type,resume,true);
+    window.removeEventListener?.('blur',resume);
+    // pointerup 직후 브라우저의 click 이벤트가 먼저 링크에 닿도록 0ms 뒤에 반영한다.
+    setTimeout(()=>{
+      if(typeof workspaceTurnPaint==='function'&&typeof state!=='undefined'&&state.tab==='home'&&!(typeof workspaceInbox==='object'&&workspaceInbox?.open))workspaceTurnPaint();
+      wsOfficeSyncAdminRow();
+    },0);
+  };
+  for(const type of events)document.addEventListener?.(type,resume,true);
+  window.addEventListener?.('blur',resume);
+}
+function wsOfficeSyncAdminRow(){
+  if(typeof state==='undefined'||state.tab!=='home'||typeof workspaceInbox!=='undefined'&&workspaceInbox.open)return;
+  const host=document.querySelector?.('.wj-office .wj-more');
+  if(!host)return;
+  const existing=host.querySelector?.('[data-ws-ops-approval]')||null;
+  const html=wsOfficeOpsApprovalLine();
+  const pending=typeof opsApprovalsPendingCount==='function'?String(opsApprovalsPendingCount()):'';
+  if(!html&&!existing)return;
+  if(html&&existing&&existing.dataset?.wsOpsPending===pending)return;
+  // 포인터가 눌려 있거나 입력 보호가 켜져 있으면 클릭이 끊기지 않도록 뗀 직후에 반영한다.
+  if(wsOfficeRestProtected(host)){wsOfficeDeferRest();return;}
+  if(!html){existing.remove?.();}
+  else if(existing){
+    const num=existing.querySelector?.('.ws-num');
+    if(num){num.textContent=pending;if(existing.dataset)existing.dataset.wsOpsPending=pending;}
+    else existing.outerHTML=html;
+  }else host.insertAdjacentHTML?.('afterbegin',html);
+  // 승인 줄 조각만 _wjHtml 캐시와 동기화한다: 나머지 줄 변화는 그대로 감지하되, 1→2→1처럼 내용이 같아졌을 때 wjSet이 링크를 갈아 끼워 초점을 끊지 않게 한다.
+  if(typeof host._wjHtml==='string')host._wjHtml=html+host._wjHtml.replace(/^<li data-ws-ops-approval\b[\s\S]*?<\/li>/,'');
+}
+// 카드 밑(휴대폰) · 끝낸 카드 줄 밑(넓은 화면)의 작은 줄: 운영 승인함 바로가기, 묶음에 다 못 보인 카드 수, 못 불러온 무리의 「다시」, AI가 보는 SNS 검토
 function wsOfficeRestHtml(model){
   const list=wsDeckItems(model),room=wsOfficeRoom(),{failed}=wsTurnState(model,room?WS_ROOM_GROUPS[room]:WS_TURN_GROUPS),more=list.length-1-WS_DECK_BACK;
   const all=list.length?`<li><a class="wj-row" href="/?tab=home&section=inbox${room?`&room=${room}`:''}" data-action="ws-inbox" data-room="${room}"><span class="wj-row-t">${more>0?`그 밖에 <span class="ws-num">${more}</span>장 더 있어요`:'카드를 목록으로 보기'}</span><span class="wj-go">${more>0?'목록으로 보기':'열기'}</span></a></li>`:'';
-  return all
+  return wsOfficeOpsApprovalLine()
+    +all
     +failed.map(group=>`<li><div class="wj-row is-failed" role="status"><span class="wj-row-k">${WS_GROUPS[group]}</span><span class="wj-row-t">못 불러왔어요. 이 무리의 수는 아직 몰라요.</span><button type="button" class="wj-go" data-action="ws-turn-retry" data-group="${group}">다시</button></div></li>`).join('')
     +wsOfficeSnsLine(model);
 }
@@ -610,7 +705,7 @@ function wsOfficeSnsLine(model){
 // 방 바(12-06 유호님 확정 안 C): 유리 캡슐 한 줄에 방 여섯이 서고, 7px 방 색 점 · 방 이름 · 남은 카드 장수를 둔다(남은 카드가 없는 방은 비운다).
 // 누르면 그 방의 카드만 남는다. 내 소속이 아닌 방은 꺼 둔다. 3D 젤리 그림은 그리지 않는다.
 function wsNight(){return typeof document!=='undefined'&&document.documentElement?.dataset?.lobbyTheme==='night';}
-function wsRoomLabel(room,enabled,n,wait=''){return `${room.co?`${room.co} `:''}${room.job}, ${!enabled?'내 소속이 아니에요':wait||(n?`남은 카드 ${n}장`:'남은 카드 없음')}`;}
+function wsRoomLabel(room,enabled,n,wait=''){return `${room.job}, ${!enabled?'내 소속이 아니에요':wait||(n?`남은 카드 ${n}장`:'남은 카드 없음')}`;}
 // 아직 받는 중이거나 못 받은 방은 장수를 말하지 않고 일을 마친 모습으로도 바꾸지 않는다(0이라는 뜻이 아니다)
 function wsRoomWait(model,room,enabled=true){
   if(!enabled)return '';
@@ -659,6 +754,7 @@ function wsOfficeHtml(){
         <p class="wj-count" id="wj-count" aria-hidden="true" data-len="${String(count).length}"${count?'':' hidden'}><b data-wj-count="${count}">${wsCountDigits(count)}</b><small>장</small></p>
         <button type="button" class="wj-wb wj-room-all" data-wj="room-all"${room?'':' hidden'}>모든 카드 보기</button>
         <div class="wj-meter" id="wj-meter"${done+model.total?'':' hidden'}><p><span>끝낸 카드</span><b data-wj-done>${done}</b><small data-wj-of>/ ${done+model.total}</small></p><div class="wj-track"><div class="wj-goo" id="wj-goo"></div></div></div>
+        <div class="ws-office-wrapup"><button type="button" class="wj-wb" data-crm-action="daily-wrapup">오늘 마감 요약</button></div>
         <div class="ws-office-notes">${scope}${notice}</div>
       </div>
       <div class="wj-deck-wrap"><ol class="wj-deck" id="ws-office-lead" aria-label="오늘 넘길 카드">${turn.lead}</ol></div>
@@ -667,8 +763,6 @@ function wsOfficeHtml(){
     </div>
     <div class="wj-below">
       <div class="ws-office-extra" id="ws-office-extra">${wsOfficeExtraHtml()}</div>
-      <div class="ws-office-next"><div id="next-action" aria-busy="${marinNext.pending}">${marinNextHtml()}</div></div>
-      <div class="ws-office-more">${staffStoriesHomeHtml()}<details class="next-assistant" ${marinNext.asking?'open':''}><summary><span class="next-assistant-title"><span class="marin-assistant-avatar" aria-hidden="true">${icon('chat')}</span><span>마린에게 직접 묻기</span></span>${icon('right')}</summary>${marinConversationPage()}</details></div>
     </div>
   </section>`;
 }
@@ -752,6 +846,11 @@ function wsDetailHtml(item,model){
 }
 function wsDetailBodyHtml(item,model){
   const busy=workspaceTurn.busy.has(item.key);
+  if(item.kind==='crm'){
+    const c=item.crm||{},wait=wsWaitLabel(c.waitingHours);
+    const acts=`<div class="ws-acts">${c.href?`<button type="button" class="ws-btn ws-btn-primary" data-action="ws-crm-open" data-key="${escape(item.key)}">바로 처리하기</button>`:''}${c.draftReply?`<button type="button" class="ws-btn ws-btn-line" data-action="ws-crm-copy" data-key="${escape(item.key)}">답장 초안 복사</button>`:''}${c.kind==='reminder'?`<button type="button" class="ws-btn ws-btn-text" data-action="ws-crm-snooze" data-key="${escape(item.key)}" ${busy?'disabled':''}>3일 뒤 알림</button>`:''}</div>`;
+    return `<div class="ws-dpad"><div class="ws-src">${workspaceShellGlyph('people')}${escape(wsSourceText(item))}</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2>${c.summary?`<p class="ws-d-lead">${escape(c.summary)}</p>`:''}${wsMeta([['고객',escape(c.customerName||'')],['대기 경과',wait?`<span class="ws-tag is-warn">${escape(wait)}</span>`:''],['기한',c.dueDate?`<span class="ws-mono">${escape(c.dueDate)}</span>`:'']])}${acts}</div>`;
+  }
   if(item.kind==='tip'){
     const row=item.row,data=tipShares.data||{},link=typeof tipLink==='function';
     const draft=row.draft?.url&&link?tipLink(row.draft.url,'시안 보기'):'',source=link?tipLink(row.url,'게시물 열기'):'';
@@ -802,12 +901,15 @@ function workspaceTurnPaint(){
   if(typeof wjTurnSeen==='function')wjTurnSeen(model);
   for(const badge of document.querySelectorAll('[data-ws-turn-count]')){badge.hidden=!model.total;badge.textContent=model.total>99?'99+':model.total?String(model.total):'';}
   for(const label of document.querySelectorAll('[data-ws-turn-sr]'))label.textContent=model.total?`, ${model.total}개`:'';
+  const crmTotal=typeof crmNavBadgeCount==='function'?crmNavBadgeCount():0;
+  for(const badge of document.querySelectorAll('[data-crm-nav-count]')){badge.hidden=!crmTotal;badge.textContent=crmTotal>99?'99+':crmTotal?String(crmTotal):'';}
+  for(const label of document.querySelectorAll('[data-crm-nav-sr]'))label.textContent=crmTotal?`, 긴급 ${crmTotal}건`:'';
   if(state.tab!=='home')return;
   const active=document.activeElement,focusKey=active?.dataset?.key||'',focusAction=active?.dataset?.action||'',focusRoom=active?.dataset?.room,focusTip=active?.dataset?.tipAction||'';
   if(workspaceInbox.open)wsInboxPaint(model);
   else if(typeof wjOfficePaint==='function')wjOfficePaint(model);
   else{
-    const set=(id,html)=>{const node=document.getElementById(id);if(node&&node.innerHTML!==html)node.innerHTML=html;};
+    const set=(id,html)=>{const node=document.getElementById(id);if(!node||node.innerHTML===html)return;if(id==='ws-office-rest'&&wsOfficeRestProtected(node)){wsOfficeDeferRest();return;}node.innerHTML=html;};
     const turn=wsOfficeTurnHtml(model);
     set('ws-office-hello',wsHelloHtml(model));set('ws-office-lead',turn.lead);set('ws-office-rest',turn.rest);set('ws-office-extra',wsOfficeExtraHtml());set('ws-office-rooms',wsOfficeRoomsHtml(model));
   }
@@ -928,7 +1030,8 @@ async function wsChatPatch(item,stage){
   const active=document.activeElement;if(workspaceInbox.open&&(!active||!active.isConnected||active===document.body))document.getElementById('ws-detail-title')?.focus?.({preventScroll:true});
 }
 function wsTurnRetry(group){
-  if(group==='messenger'){workspaceTurn.messenger.at=0;void wsLoadMessenger();}
+  if(group==='crm'){workspaceTurn.crm.at=0;void wsLoadCrmUrgent();}
+  else if(group==='messenger'){workspaceTurn.messenger.at=0;void wsLoadMessenger();}
   else if(group==='clients'){workspaceTurn.clients.at=0;void wsLoadClients();}
   else if(group==='tips'&&typeof tipSharesLoad==='function')void tipSharesLoad({quiet:true});
   else if(group==='sns'&&typeof snsSimpleLoad==='function')void snsSimpleLoad();
@@ -956,6 +1059,9 @@ document.addEventListener('click',event=>{
   if(action==='ws-chat-changes'){workspaceInbox.chatConfirm=target.dataset.key||'';wsTurnRepaint();document.querySelector('[data-action="ws-chat-changes-confirm"]')?.focus?.({preventScroll:true});return;}
   if(action==='ws-chat-changes-cancel'){const key=workspaceInbox.chatConfirm;workspaceInbox.chatConfirm='';wsTurnRepaint();document.querySelector(`[data-action="ws-chat-changes"][data-key="${wsCss(key)}"]`)?.focus?.({preventScroll:true});return;}
   if(action==='ws-chat-changes-confirm'){const item=wsFindItem(target.dataset.key);if(item?.kind==='chat')void wsChatPatch(item,'changes');return;}
+  if(action==='ws-crm-open'){const item=wsFindItem(target.dataset.key);if(!item?.crm?.href)return;if(typeof crmNavigateHref==='function')crmNavigateHref(item.crm.href);else location.assign(item.crm.href);return;}
+  if(action==='ws-crm-copy'){const item=wsFindItem(target.dataset.key);const txt=item?.crm?.draftReply||'';if(!txt)return;const fallback=()=>{if(typeof modal==='function')modal('답장 초안','아래 글을 선택해 복사해 주세요.',`<label class="field">답장 초안<textarea rows="8" readonly>${escape(txt)}</textarea></label>`,true);else notify('복사하지 못했어요.');};if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){void navigator.clipboard.writeText(txt).then(()=>notify('답장 초안을 복사했어요.'),fallback);}else{fallback();}return;}
+  if(action==='ws-crm-snooze'){const item=wsFindItem(target.dataset.key);if(!item?.crm?.reminderId||workspaceTurn.busy.has(item.key))return;workspaceTurn.busy.add(item.key);wsTurnRepaint();void api('/api/crm/reminders/'+encodeURIComponent(item.crm.reminderId)+'/dismiss',{snoozeDays:3}).then(()=>{notify('3일 뒤에 다시 알려 드릴게요.');if(typeof crmHubState!=='undefined'){crmHubState.reminders=crmHubState.reminders.filter(r=>r.id!==item.crm.reminderId);crmHubState.remindersLoaded=false;}workspaceTurn.crm.at=0;return wsLoadCrmUrgent();},error=>{wsActForget(item.key);notify(error.message||'처리하지 못했어요.');}).finally(()=>{workspaceTurn.busy.delete(item.key);wsTurnRepaint();});return;}
   if(action==='ws-client-open'){const item=wsFindItem(target.dataset.key);if(!item?.data?.href)return;if(typeof openClientWorkflowLink==='function')void Promise.resolve(openClientWorkflowLink(item.data.href)).catch(error=>notify(error.message));else location.assign(item.data.href);}
 });
 // 다시 보일 때도 읽기를 시작한 뒤 한 번 그린다 — 초점이 먼저 와서 focus 처리기가 숨김 때문에 건너뛰었거나, 초점을 지닌 채 숨김만 풀린 때(검수 ws-turn-away-follow A1).

@@ -2,7 +2,7 @@
 'use strict';
 /* 올리기 전 검사(2026-10-21) — 1일 1편 편 폴더 하나의 올릴 묶음을 명령 하나로 본다. 영상·글은 바꾸지 않는다.
  *
- *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--음악층자동끔] [--경고모두]
+ *   node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--음악층자동끔] [--경고모두]
  *   --음악층자동끔(12-04): ⑲ 음악층 기록이 없거나 낡았을 때 tools/음악층.js를 한 번 돌려 새로 재고 검사하는 것을 끈다(SYNK_음악층자동=끔과 같다).
  *   --경고모두(12-04): 화면에서 확인할 것을 접지 않고 다 찍는다(SYNK_경고접기=끔과 같다). 접기는 화면 글만 바꾼다 — tools/lib/경고정리.js.
  *
@@ -60,10 +60,8 @@
  *      컷 안 1.5초 멎음 · 끝 2초 넘게 방 소리뿐 · 끝 컷을 잘라 키운 흐림 · 가운데 10초 넘게 조용함(조용구간, 11-15 흠 장부 3단계) · 화면 전체가 장 단위로
  *      2초 넘게 그대로(화면멈춤, 11-16 — ②가 0.5초 칸이라 놓친 한도인수인계 2.10초)는 확인할 것. 일부러 둔 자리는 준비.json 「최종본판단」에 까닭(고칠 것 → 확인할 것).
  *      11-13 유호님 「실수한것들이나 검수에서 지적받은부분들 … 반영되고있어 ?」 → 「응, 고쳐」 — 이 지적들이 B38 · B39 · 메일비서에서 마지막 컷 전수에서야 잡혔다
- *   ㉑ 몽골 편 고르기(11-18, tools/lib/몽골고르기관문.js) — 인스타 @synk.mn 21:00 칸 편(편 폴더 날짜 11-19부터)의 기획.md에 「꼴」 칸
- *      (쓸 말 여러 개(N마디) · 한 가지)이 없거나, 「누구에게」에 「보낼 사람」과 「저장할 까닭」이 없으면 고칠 것. 쓸 말 여러 개 편의 첫 2초에
- *      숫자가 없음 · 근거에 공유율과 저장율이 없음 · 한 가지 편을 21:00에 둠(그 주 꼴별 수를 보인다)은 확인할 것. 규칙은 LAB 장부 머리말
- *      「몽골 편 고르기」 — 11-18 유호님 「잘된편들 모아서 왜 잘됬는지 분석해서 다음편부터 적용해서」
+ *   ㉑ 몽골 편 고르기(11-18, tools/lib/몽골고르기관문.js) — (12-07 시험 종료로 거둠 — 2026-12-07 이후 편은 보지 않음.
+ *      11-23~12-05 21:00 실측 공유율 0.51% · 저장율 1.47% · 조회 4,781회로 11-18 바탕에 못 미쳐 유호님 승인으로 종료)
  *   ㉒ 맞는 말 · 틀린 말 색(11-19, tools/lib/맞음틀림관문.js) — LAB 편(편 폴더 날짜 11-20부터, 노래 · 퀴즈 틀은 뺌)의 기획.md에 「맞음틀림」 칸이 없거나(기획.md가 없어도 같다),
  *      값이 「없음」 · 「있음」으로 시작하지 않으면, 「있음」인데 화면 코드(remotion/src, 주석 뺌)에 맞는 말 초록 · 틀린 말 빨강 두 색이 다 없으면 고칠 것.
  *      「없음」인데 화면에 틀림 표시(✗ 글자 · mark 값 ng)가 있거나, 화면 코드가 없거나 못 읽어 색을 못 봤으면 확인할 것. 규칙은 제작 절차 「맞는 말 · 틀린 말」 —
@@ -74,7 +72,7 @@
  *      원본 영상마다 그 영상을 만든 Remotion 원본을 다시 그려(그린 그림과 영상을 견줘 같은 원본인지 확인) 화면 글 시간표를 읽는다. 새 글이 1.2초 넘게 있지 않음 ·
  *      제 글자 수를 읽을 시간이 모자람 · 새 글이 앞 글 5/6초 안에 또 뜸(LAB만) · 답 · 뜻풀이가 2.5초 넘게 있지 않음 · 가르치는 한국어 낱말이 넷 넘음을 잰다.
  *      LAB 편(폴더 날짜 11-24부터)의 심한 걸림(새 글 5/6초 아래 · 답 1.5초 아래 · 낱말 일곱 넘음)은 고칠 것, 나머지와 못 잰 영상은 확인할 것.
- *      11-26 뒤 LAB 편은 배우는 말(영상칸/계획.json 「_배우는말」 · 준비.json 「배우는말」)의 한국어 글이 3.5초 넘게 머물지 않거나 기록이 없으면 고칠 것이다
+ *      11-26 뒤 LAB 편은 배우는 말(영상칸/계획.json 「_배우는말」 · 준비.json 「배우는말」)의 한국어 글이 3.5초(12-07 이후 편부터 2.0초로 완화) 넘게 머물지 않거나 기록이 없으면 고칠 것이다
  *      (제작 절차 「배우는 말 칸은 천천히」 — 11-26 유호님 「너무 빠르지않은지 그거 잘 반영됬는지 체크해줘」).
  *      일부러 둔 자리는 준비.json 「화면글판단」에 까닭(고칠 것 → 확인할 것). 규칙은 제작 절차 「화면 글은 읽을 만큼」 — 11-15 유호님 「물개 게시물 나쁘지않은데
  *      너무 전환이 빨라서 이해가 어려운데」(물개 v8: 17.8초에 낱말 아홉 · 0.5초마다 바뀌는 글 · 1.1초짜리 답)
@@ -93,8 +91,12 @@
  *   ㉖ LAB 이야기 짜임(12-03, tools/lib/LAB이야기관문.js) — LAB 이야기 원본(편 폴더 날짜 12-04부터, 노래 · 퀴즈 뺌)의 기획.md 칸표를 S74 「더 먹어」 짜임으로 센다:
  *      8~16칸 · 칸마다 새로 일어나는 일 · 이야기 칸 3.5초 안 · 1번 칸 3.2초 안과 「첫 2초」 · 크기 2종 넘게와 같은 크기 3연속 금지 · 「재미가 나는 초와 장면」
  *      초 표기 셋 넘게(3단 쌓임) · 요약 카드 아닌 끝과 반전 · 끝 새 사건 근거 · 사건 효과음 두 곳 넘게(한 곳이면 확인할 것). 어기면 고칠 것.
- *      일부러 다르게 짠 자리는 준비.json 「이야기판단」 {"<code 또는 전체>": "까닭"}. 그림 굽기 전에는 node tools/lib/LAB이야기관문.js <편 폴더>로 먼저 본다
+ *      일부러 다르게 짠 자리는 준비.json 「이야기판단」 {"<code 또는 전체>": "까닭"}. 그림 굽기 전에는 node tools/lib/LAB이야기관문.js <편 폴더>로 먼저 본다.
+ *      12-07 이후 편은 칸표 전체 길이가 26초를 넘으면 확인할 것(lab-story-long-runtime · 목표 18~24초)을 함께 낸다
  *      — 12-03 유호님 「끝의 힘이나 사건 없고 내용이 재미가 점점 없어지고 있거든」
+ *   ㉗ 소리 박자(12-07, tools/lib/소리박자관문.js) — 영상마다 미디어 지문(tools/미디어지문.js)을 한 번 재어 게시/미디어지문.json(SHA-256 열쇠)에 남기고
+ *      4초 넘는 단조 구간 · 의도 큐 대비 중앙 오차 120ms 넘음 · 오마주 원본보다 효과음 절반 미만을 본다. 처음 2주(12-21까지)는 기록 전용이라
+ *      등급 「기록」만 내고 결과 · 고칠것 · 확인할것을 바꾸지 않는다. 의도한 연출은 준비.json 「소리박자판단」. 끄기: --소리박자건너뛰기 · SYNK_소리박자=끔
  *
  * 「고칠 것」은 올리기 전에 꼭 고칠 것(서버·API가 거절하거나 기준을 어김), 「확인할 것」은 기계가 확신하지 못해 눈으로 볼 것이다.
  * 결과는 그 편 게시/준비.json의 「검사」 칸에 남긴다(--저장안함이면 안 남김). 영상마다 크기·수정 시각·SHA-256을 같이 적어 두어,
@@ -121,8 +123,8 @@ const 예외 = require('./lib/예외판단.js');   // 목소리속도판단 · �
 const 경고정리 = require('./lib/경고정리.js');
 const { bedNoiseFindings } = require('./lib/바탕소리관문.js');
 const { audioAuditFindings } = require('./lib/오디오청취관문.js');
+const { soundRhythmFindings } = require('./lib/소리박자관문.js'); // ㉗ 소리 박자(12-07) — 2주 기록 전용, 게시를 막지 않는다
 const { finalCutFindings, 까닭관문, 글자까닭올림 } = require('./lib/최종본관문.js');
-const { mnPickFindings } = require('./lib/몽골고르기관문.js');
 const { rightWrongFindings } = require('./lib/맞음틀림관문.js');
 const { screenTextFindings } = require('./lib/화면글관문.js');
 const { storyFindings } = require('./lib/LAB이야기관문.js');
@@ -1280,6 +1282,21 @@ function videoChecks({ videos, versionVideos }, { posted = new Map(), now = Date
   return jobs.map((job) => ({ ...job, 판: [...new Set(job.users.map((p) => p.account))] }));
 }
 
+// ㉗ 소리 박자는 기록 전용 관문이다 — 예기치 않은 오류가 나도 등급 「기록」 한 줄만 남기고 검사와 종료 코드를 깨지 않는다(12-07 교차 검수 P1)
+async function 소리박자안전(bundle, files, opts = {}, impl = soundRhythmFindings) {
+  try {
+    const r = await impl(bundle, files, opts);
+    return Array.isArray(r) ? r : [];
+  } catch (error) {
+    return [{ level: '기록', code: 'sound-rhythm-failed', where: '소리 박자', message: `소리 박자 관문이 멈췄다(${String(error && error.message || error).split('\n')[0].slice(0, 160)}) — 게시는 막지 않는다` }];
+  }
+}
+// 소리 박자 끄기 두 길(--소리박자건너뛰기 · SYNK_소리박자=끔)을 실행과 기록 「건너뜀」에 똑같이 쓴다
+const 소리박자끔 = (opts = {}) => Boolean(opts.skipSoundRhythm || process.env.SYNK_소리박자 === '끔');
+function 건너뜀목록(opts = {}) {
+  return [opts.skipOcr && '글자 인식', opts.skipLinks && '링크', opts.skipAudioAudit && '오디오 청취', 소리박자끔(opts) && '소리 박자'].filter(Boolean);
+}
+
 async function run(dir, opts = {}) {
   const bundle = 묶음.load(dir);
   const prep = bundle.prep;
@@ -1351,7 +1368,7 @@ async function run(dir, opts = {}) {
   findings.push(...dailyFindings(plates, prep, bundle.accounts));
   findings.push(...rotationFindings(bundle, plates));
   findings.push(...closedFindings(bundle, plates, { posted }));
-  findings.push(...mnPickFindings(bundle, plates));
+  // ㉑ 몽골 편 고르기(11-18) — 12-07 시험 종료로 거둠(2026-12-07 이후 편은 tools/lib/몽골고르기관문.js도 END_FROM으로 빈 배열 반환)
   findings.push(...rightWrongFindings(bundle));
   // ㉖ LAB 이야기 짜임(12-03) — 12-04부터 만든 LAB 이야기 원본의 기획.md 칸표(칸 수 · 늘어짐 · 앵글 · 3단 쌓임 · 끝 새 사건 · 사건 소리)
   findings.push(...storyFindings(bundle));
@@ -1379,6 +1396,8 @@ async function run(dir, opts = {}) {
   // ㉕ 오디오 청취(12-02 v4) — BGM 없는 순수 목소리 wav(⑭와 같은 voiceFiles 목록)를 구독 네온에게 양극단 기준과 블라인드로 들린다(기준 없을 때만 대본 참고)
   const script = 묶음.scriptText(bundle);
   findings.push(...await audioAuditFindings(bundle, [...videos.keys()], { save: !opts.noSave, skipAudioAudit: opts.skipAudioAudit, scriptText: script.text, voiceList: voiceFiles(bundle) }));
+  // ㉗ 소리 박자(12-07 Track D) — 미디어 지문을 파일당 한 번 재어 게시/미디어지문.json에 남긴다. 처음 2주는 등급 「기록」만 내 결과를 바꾸지 않는다
+  findings.push(...await 소리박자안전(bundle, [...videos.keys()], { save: !opts.noSave, skipSoundRhythm: 소리박자끔(opts) }));
   // 까닭 관문(11-23): 최종 확인 전 두 브랜드 편의 글자 가림 · 같은 구도 · 되풀이 · 끝소리 확인할 것은 「최종본판단」 까닭이 없으면 고칠 것(tools/lib/최종본관문.js).
   // 끝 화면 길이(end-card)는 폴더 날짜 12-02부터 시작한 편만(12-01) — 앞서 시작한 편은 확인할 것 그대로 알림만
   const 까닭 = 까닭관문(bundle);
@@ -1462,7 +1481,7 @@ async function run(dir, opts = {}) {
     도구: 'tools/올리기전검사.js', 시각: kst(), 결과: result,
     고칠것: fixes.map(line), 확인할것: looks.map(line), 파일: fileSummaries, ...(voice.summary ? { 목소리: voice.summary } : {}),
     ...(repeat.summary?.지난편?.length ? { 지난편: repeat.summary.지난편 } : {}),
-    ...(opts.skipOcr || opts.skipLinks || opts.skipAudioAudit ? { 건너뜀: [opts.skipOcr && '글자 인식', opts.skipLinks && '링크', opts.skipAudioAudit && '오디오 청취'].filter(Boolean) } : {}),
+    ...(건너뜀목록(opts).length ? { 건너뜀: 건너뜀목록(opts) } : {}),
     기록: path.relative(bundle.repo, out).split(path.sep).join('/'),
   };
   fs.writeFileSync(path.join(out, '검사.json'), JSON.stringify({ ...record, 항목: findings, 대본: script.files }, null, 2) + '\n');
@@ -1515,7 +1534,7 @@ function 영상판지문(dir) {
 
 function parseArgs(argv) {
   const opts = { json: argv.includes('--json'), noSave: argv.includes('--저장안함'), skipLinks: argv.includes('--링크건너뛰기'), skipOcr: argv.includes('--글자인식건너뛰기'), skipAudioAudit: argv.includes('--오디오청취건너뛰기'),
-    skipMusicAuto: argv.includes('--음악층자동끔'), showAllWarnings: argv.includes('--경고모두') };
+    skipSoundRhythm: argv.includes('--소리박자건너뛰기'), skipMusicAuto: argv.includes('--음악층자동끔'), showAllWarnings: argv.includes('--경고모두') };
   const dirs = argv.filter((a) => !a.startsWith('--'));
   return { opts, dirs };
 }
@@ -1531,7 +1550,7 @@ function 확인할것찍기(record, findings, prevLooks, opts = {}, { 찍기 = c
 async function main() {
   const { opts, dirs } = parseArgs(process.argv.slice(2));
   if (dirs.length !== 1) {
-    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--음악층자동끔] [--경고모두]');
+    console.error('사용: node tools/올리기전검사.js <편 폴더> [--json] [--저장안함] [--링크건너뛰기] [--글자인식건너뛰기] [--오디오청취건너뛰기] [--소리박자건너뛰기] [--음악층자동끔] [--경고모두]');
     process.exitCode = 2;
     return;
   }
@@ -1546,6 +1565,8 @@ async function main() {
     if (record.고칠것.length) { console.log(`고칠 것 ${record.고칠것.length}`); record.고칠것.forEach((x) => console.log(`  ✗ ${x}`)); }
     // 확인할 것은 꼭 볼 것 · 새로 뜸 · 반복(접힘)으로 나눠 찍는다 — 화면 글만 바뀌고 record · 검사.json · 이력 · 끝 코드는 그대로(--경고모두로 예전 꼴)
     if (record.확인할것.length) 확인할것찍기(record, findings, prevLooks, opts);
+    // ㉗ 소리 박자 — 2주 기록 전용이라 결과에 섞지 않고 한 줄씩만 보인다
+    for (const f of findings.filter((x) => x && x.level === '기록')) console.log(`  · ${f.where} · ${f.message}`);
     console.log(`  기록: ${record.기록}`);
   }
   if (record.결과 === FIX) process.exitCode = 1;
@@ -1554,5 +1575,5 @@ async function main() {
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
 module.exports = { run, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
-  scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings,
+  scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록,
   homageFindings, aestheticFindings, AESTHETIC_FROM, compositionLikeOriginal, stillLikeOriginal, gapFinding, SAFE };

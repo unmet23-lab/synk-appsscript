@@ -9,9 +9,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import {
-  LECTURE_IDS, LECTURES, PILOT, INSTRUCTOR_CARD, PRICING_GUIDE, addDays, lectureById,
+  LECTURE_IDS, LECTURES, PILOT, INSTRUCTOR_CARD, PRICING_GUIDE, LINKS, addDays, lectureById,
 } from '../tools/shift-ops/lib/catalog.mjs';
-import { LECTURES as LIVE_LECTURES } from '../experiences/shift-lectures/data.mjs?v=1';
+import { LECTURES as LIVE_LECTURES, INSTRUCTORS as LIVE_INSTRUCTORS, LINKS as LIVE_LINKS } from '../experiences/shift-lectures/data.mjs?v=3';
 import { buildProposalData, renderProposalHtml, quoteFor } from '../tools/shift-ops/lib/proposal.mjs';
 import { parseCsv, esc, findBrowser, renderPdfFromHtml, htmlDocument, removeDirWithRetry } from '../tools/shift-ops/lib/html-pdf.mjs';
 import {
@@ -65,6 +65,20 @@ test('강사 증거 카드에는 정본 사실만 있고 수강생 수 · 절감
   assert.ok(!/수강생\s?\d|\d+\s?명이?\s?(수강|들은)|누적/.test(all), '수강생 수 주장 없음');
 });
 
+test('강사 증거 카드와 링크는 라이브 화면 정본(INSTRUCTORS, LECTURES, LINKS)에서 끌어 쓴다', () => {
+  const all = JSON.stringify(INSTRUCTOR_CARD);
+  assert.equal(INSTRUCTOR_CARD.name, LIVE_INSTRUCTORS[0].name);
+  assert.equal(INSTRUCTOR_CARD.title, LIVE_INSTRUCTORS[0].role);
+  assert.equal(INSTRUCTOR_CARD.evidence[0], LIVE_INSTRUCTORS[0].lead);
+  const talk = LIVE_LECTURES.find((l) => l.id === 'talk');
+  assert.ok(INSTRUCTOR_CARD.fitsPoorly.some((x) => x.includes(`${talk.capacity + 1}명 이상`)), '정원은 talk 정본에서');
+  assert.ok(!all.includes('·'), '가운뎃점 없음');
+  assert.ok(!/AI 생성물/.test(all), '금지 표현 없음');
+  assert.equal(LINKS.oneTask, LIVE_LINKS.trial);
+  const gas = fs.readFileSync(new URL('../tools/shift-ops/gas/ShiftOps.gs', import.meta.url), 'utf8');
+  assert.ok(gas.includes(`var LINK_ONE_TASK = '${LIVE_LINKS.trial}';`), 'ShiftOps.gs 체험 링크가 정본과 같다');
+});
+
 test('일곱 강의와 시범 수업 모두 제안서 HTML이 나오고, SUIT가 심기고 바깥 자원이 없다', () => {
   for (const id of LECTURE_IDS) {
     const html = renderProposalHtml(buildProposalData({ lecture: id, org: '시험 기관', issuedAt: '2027-01-05' }));
@@ -72,7 +86,7 @@ test('일곱 강의와 시범 수업 모두 제안서 HTML이 나오고, SUIT가
     noExternal(html);
     assert.match(html, /@font-face\{font-family:'SUIT Variable'[^}]*data:font\/woff2;base64,/);
     assert.equal((html.match(/<section class="page/g) || []).length, 3, `${id}: A4 3쪽`);
-    assert.match(html, /유호 · SYNK 대표 \/ SHIFT 책임 강사/);
+    assert.match(html, /양유호 강사 \(SYNK 대표, AI 자동화 회사 운영\)/);
     assert.match(html, /@page \{ size: A4; margin: 14mm; \}/);
   }
 });
@@ -98,8 +112,8 @@ test('인원 초과: talk는 강사 시연, report는 분반 권고, pilot · �
   const talk = buildProposalData({ lecture: 'talk', org: 'a', people: 80 });
   assert.equal(talk.mode.kind, 'demo');
   assert.equal(talk.detail.isDemo, true);
-  assert.match(talk.checklist[0], /강사 시연이라 수강생 계정은 필요 없어요/);
-  assert.match(renderProposalHtml(talk), /80명이라 강사 시연으로 진행해요/);
+  assert.match(talk.checklist[0], /강사 시연이므로 수강생 계정은 필요하지 않습니다/);
+  assert.match(renderProposalHtml(talk), /80명이므로 강사 시연으로 진행합니다/);
 
   const report = buildProposalData({ lecture: 'report', org: 'a', people: 45 });
   assert.equal(report.mode.kind, 'split');
@@ -319,7 +333,7 @@ test('lifecycle: 강사 시연 · 학교 교사 경유 · 후기와 시간 기�
   assert.equal(demo.isDemo, true);
   const [d7, d1, p1, p14] = demo.emails;
   assert.match(d1.text, /따로 준비할 것이 없습니다/);
-  assert.match(d1.text, /강사 시연으로 진행해요/);
+  assert.match(d1.text, /강사 시연으로 진행합니다/);
   assert.match(d7.text, /https:\/\/forms\.gle\/i/);
   assert.match(p1.text, /https:\/\/forms\.gle\/r/);
   assert.match(p1.text, /고르지 않으면 비공개/);
@@ -333,7 +347,7 @@ test('lifecycle: 강사 시연 · 학교 교사 경유 · 후기와 시간 기�
   assert.match(school.emails[2].text, /담당 교사를 통해서만/);
   assert.match(school.emails[1].text, /만 14세 미만 학생은 AI를 직접 쓰지 않습니다/);
   const report = buildLifecycleEmails({ org: 'a', lectureId: 'report', date: '2027-03-02', people: 10 });
-  assert.match(report.emails[1].text, /비어 있는 우리 회사 보고서 양식/);
+  assert.match(report.emails[1].text, /비어 있는 조직 보고서 양식/);
 });
 
 /* 9 ─ Apps Script */
@@ -2349,4 +2363,20 @@ test('PDF GA8(4차): --force는 같은 폴더 임시 파일에서 이름을 바�
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
+});
+
+test('출강 운영 카드가 쓰는 첫 강사 수상 목록이 없거나 비면 화면 공개 전 자료 점검이 먼저 막는다', async () => {
+  const { createRequire } = await import('node:module');
+  const { inspectData } = createRequire(import.meta.url)('../tools/build-shift-lectures.js');
+  const lead = LIVE_INSTRUCTORS[0];
+  // 운영 카드(catalog.mjs)는 첫 강사의 awards를 바로 자른다. 지금 자료는 배열이고 증거 두 줄을 채운다.
+  assert.ok(Array.isArray(lead.awards) && lead.awards.length >= 2);
+  assert.equal(INSTRUCTOR_CARD.evidence.length, 3);
+  for (const awards of [undefined, [], 'x']) {
+    // 이런 자료라면 운영 카드를 만드는 순간 깨지거나 증거가 빈다.
+    if (awards === undefined) assert.throws(() => ({ ...lead, awards }).awards.slice(0, 2), TypeError);
+    const bad = await inspectData({ INSTRUCTORS: [{ ...lead, awards }, ...LIVE_INSTRUCTORS.slice(1)] });
+    assert.ok(bad.includes('첫 강사의 수상 목록(awards)이 없거나 비었음'), `${String(awards)}: ${bad.join(' / ')}`);
+  }
+  assert.deepEqual(await inspectData(), []);
 });

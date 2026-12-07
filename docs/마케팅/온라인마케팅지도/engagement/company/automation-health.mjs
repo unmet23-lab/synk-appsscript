@@ -36,6 +36,7 @@ const definitions=[
   ['rights',34,'사용 조건 기간','on-demand','/?tab=workroom&section=clients','내 프로젝트의 자료 사용 조건과 공개 동의가 끝나는 날을 한국 날짜로 봐요. 끝나기 7일 전부터 오늘 할 일에 올리고, 마감하거나 보관한 프로젝트도 계속 봐요.'],
 ];
 const clientCardIds=['delivery','closeout','kickoff','changes','requests','schedule','deliveryCheck'];
+const SCOPED_NOTIFICATION_IDS=new Set(['performance','inbox','links','weekly','deliveryCheck']);
 
 // Links are constructed from source identifiers. Never echo an arbitrary URL,
 // filesystem path, provider error, customer note, or credentials to this view.
@@ -50,15 +51,15 @@ function projectGroupSummary(group){
 
 export function createAutomationHealthService({store,studio,publicationPackages,publicationInbox,postPerformance,publicationLinks,publicationWorkflow,publicationLearning,clientProjects,clientWorkflow,clientDelivery,clientRights=null,weeklySummary,clock=()=>new Date().toISOString(),runtime=()=>({})}={}){
   if(!store)throw new Error('Automation health requires a store.');
-  function build(user,performanceOnly=false){
+  function build(user,onlyIds=null){
     user=user?.id&&store.get('users',user.id);if(!user?.active)throw fail('먼저 로그인해 주세요.',401);
     const now=instant(clock());if(now===null)throw fail('서버 시계를 읽지 못했어요. 잠시 뒤 다시 해 주세요.',500);
     const refreshedAt=new Date(now).toISOString(),cards=definitions.map(([id,number,title,mode,href,text])=>({id,number,title,mode,href,text,status:'idle',statusLabel:labels.idle,lastAttemptAt:null,lastSuccessAt:null,lastSuccessLabel:mode==='scheduled'?'최근 성공':'최근 결과',lastResultAt:null,nextRunAt:null,nextDueAt:null,checkedAt:null,counts:{targets:0,issues:0,manual:0,paused:0,customerWaiting:0,staffWaiting:0}})),byId=Object.fromEntries(cards.map(row=>[row.id,row])),issues=[],manual=[],partialIds=new Set(),observedIssueIds=new Set(),pending={performance:0,inbox:0,links:0,weekly:0};
     const observed=(automationId,kinds,id)=>{for(const kind of kinds)observedIssueIds.add(`${automationId}:${kind}:${id}`);};
     const mark=ids=>{for(const id of ids)partialIds.add(id);};
-    // Performance-only notification receipts need the same live performance
-    // projection, but none of the unrelated project, link or weekly projections.
-    const needed=ids=>!performanceOnly||ids.includes('performance');
+    // Scoped notification receipts compute only the dependency projections needed
+    // for the user's saved scheduled-automation receipts.
+    const needed=ids=>!onlyIds||ids.some(id=>onlyIds.has(id));
     const read=(ids,fn,fallback)=>{if(!needed(ids))return fallback;try{const value=fn();if(value===undefined||value===null||value?.then||Array.isArray(fallback)&&!Array.isArray(value)||!Array.isArray(fallback)&&(typeof value!=='object'||Array.isArray(value)))throw new Error('Invalid source response');return value;}catch{mark(ids);return fallback;}};
     const accessible=(ids,fn)=>{if(!needed(ids))return null;try{return fn();}catch(error){if(![403,404,409,422].includes(error.status))mark(ids);return null;}};
     const add=(list,automationId,kind,id,values)=>list.push(item({automationId,kind,id:`${automationId}:${kind}:${id}`,...values}));
@@ -67,7 +68,7 @@ export function createAutomationHealthService({store,studio,publicationPackages,
     let rt={},projectGroups=[];
     if(user.role!=='viewer'){
       rt=read(['performance','inbox','links','weekly','deliveryCheck'],()=>runtime(),{});
-      for(const id of ['performance','inbox','links','weekly'])if(typeof rt[id]?.enabled!=='boolean')mark([id]);
+      for(const id of ['performance','inbox','links','weekly'])if(needed([id])&&typeof rt[id]?.enabled!=='boolean')mark([id]);
       const productions=new Map();
       for(const row of read(['package','inbox','review','links'],()=>store.all('studioProductions'),[])){
         if(!visible(row)||!own(user,row))continue;
@@ -84,68 +85,72 @@ export function createAutomationHealthService({store,studio,publicationPackages,
       }
       const packageIds=new Set(packages.map(row=>row.id));
       byId.package.counts.targets=packages.length;byId.package.lastResultAt=latest(packages.map(row=>row.createdAt));byId.package.lastSuccessAt=byId.package.lastResultAt;
-      let performance=read(['performance','learning','links'],()=>postPerformance.list(user),{entries:[],channels:[]});
+      let performance=read(['performance','learning','links'],()=>postPerformance.list(user,{comparisons:false}),{entries:[],channels:[]});
       if(!Array.isArray(performance.entries)||!Array.isArray(performance.channels)){mark(['performance','learning','links']);performance={entries:[],channels:[]};}
       const channels=new Map(performance.channels.map(row=>[row.id,row]));
       const entries=performance.entries.filter(row=>{const channel=store.get('channels',row.channelId);return visible(row)&&channel?.active!==false&&channel?.hidden!==true&&channel?.ownerIds?.includes(user.id)&&row.canEdit===true;});
       const ownedPaused=performance.entries.filter(row=>{const channel=store.get('channels',row.channelId);return row.active===false&&row.hidden!==true&&channel?.active!==false&&channel?.hidden!==true&&channel?.ownerIds?.includes(user.id)&&row.canEdit===true;});
       const entryIds=new Set(entries.map(row=>row.id));
-      byId.performance.counts.targets=entries.length;byId.performance.counts.paused=ownedPaused.length+entries.filter(row=>store.get('channels',row.channelId)?.collectionDisabled===true).length;
-      const observations=[],future=[],staleEntries=new Set(),staleDueAt=[];
-      const performanceSuccess=instant(rt.performance?.lastSuccessAt);
-      for(const entry of entries){
-        const channel=channels.get(entry.channelId),rawChannel=store.get('channels',entry.channelId),creator=store.get('users',entry.createdBy),platform=PLATFORM_CAPABILITIES.find(row=>row.id===entry.platform);
-        for(const checkpoint of entry.checkpoints||[]){
-          if(![24,72].includes(checkpoint.hours))continue;
-          const due=instant(checkpoint.dueAt),closes=instant(checkpoint.closesAt),href=publicationWorkflowHref('performance',{entryId:entry.id,checkpointHours:checkpoint.hours}),id=entry.id+':'+checkpoint.hours,title=entry.title||entry.channelName;
-          const data={title,href,dueAt:checkpoint.dueAt,occurredAt:checkpoint.attemptedAt||checkpoint.recordedAt};
-          // A recent attempt is not proof that the collector completed after this
-          // observation became due. Only include currently accessible automatic work.
-          if(due!==null&&due<now&&closes!==null&&closes>=due&&rt.performance?.enabled===true&&rawChannel?.collectionDisabled!==true&&['api-key','oauth'].includes(platform?.mode)&&channel?.connected===true&&creator?.active&&canWriteChannel(creator,rawChannel)&&canWriteChannel(user,rawChannel)){
-            observed('performance',['collector-stale'],'current');
-            // 관측 시각 직후에는 첫 회차가 아직 도는 중이라 정상이어도 「지연」이 떴다가 사라졌다(10-20). 10분 유예하고, 이미 닫힌 관측(missed)은 세지 않는다.
-            if(['pending','retry','collecting'].includes(checkpoint.status)&&now-due>STALE_GRACE&&(performanceSuccess===null||performanceSuccess<due||performanceSuccess>now)){
-              staleEntries.add(entry.id);staleDueAt.push(checkpoint.dueAt);
+      if(needed(['performance'])){
+        byId.performance.counts.targets=entries.length;byId.performance.counts.paused=ownedPaused.length+entries.filter(row=>store.get('channels',row.channelId)?.collectionDisabled===true).length;
+        const observations=[],future=[],staleEntries=new Set(),staleDueAt=[];
+        const performanceSuccess=instant(rt.performance?.lastSuccessAt);
+        for(const entry of entries){
+          const channel=channels.get(entry.channelId),rawChannel=store.get('channels',entry.channelId),creator=store.get('users',entry.createdBy),platform=PLATFORM_CAPABILITIES.find(row=>row.id===entry.platform);
+          for(const checkpoint of entry.checkpoints||[]){
+            if(![24,72].includes(checkpoint.hours))continue;
+            const due=instant(checkpoint.dueAt),closes=instant(checkpoint.closesAt),href=publicationWorkflowHref('performance',{entryId:entry.id,checkpointHours:checkpoint.hours}),id=entry.id+':'+checkpoint.hours,title=entry.title||entry.channelName;
+            const data={title,href,dueAt:checkpoint.dueAt,occurredAt:checkpoint.attemptedAt||checkpoint.recordedAt};
+            // A recent attempt is not proof that the collector completed after this
+            // observation became due. Only include currently accessible automatic work.
+            if(due!==null&&due<now&&closes!==null&&closes>=due&&rt.performance?.enabled===true&&rawChannel?.collectionDisabled!==true&&['api-key','oauth'].includes(platform?.mode)&&channel?.connected===true&&creator?.active&&canWriteChannel(creator,rawChannel)&&canWriteChannel(user,rawChannel)){
+              observed('performance',['collector-stale'],'current');
+              // 관측 시각 직후에는 첫 회차가 아직 도는 중이라 정상이어도 「지연」이 떴다가 사라졌다(10-20). 10분 유예하고, 이미 닫힌 관측(missed)은 세지 않는다.
+              if(['pending','retry','collecting'].includes(checkpoint.status)&&now-due>STALE_GRACE&&(performanceSuccess===null||performanceSuccess<due||performanceSuccess>now)){
+                staleEntries.add(entry.id);staleDueAt.push(checkpoint.dueAt);
+              }
             }
+            if(rt.performance?.enabled!==false&&rawChannel?.collectionDisabled!==true)observed('performance',['window','connection','collection','late'],id);
+            if(checkpoint.status==='recorded'&&Object.values(checkpoint.metrics||{}).some(value=>typeof value==='number'&&Number.isFinite(value)&&value>=0)){observations.push(checkpoint.recordedAt);continue;}
+            if(due===null||closes===null){mark(['performance']);continue;}
+            if(due>now){future.push(checkpoint.dueAt);continue;}
+            if(rt.performance?.enabled===false)continue;
+            if(rawChannel?.collectionDisabled===true)continue;
+            if(checkpoint.status==='missed'||now>closes){problem('performance','window',id,{...data,status:'missed',text:`${checkpoint.hours}시간 숫자를 읽을 시각이 지났어요. 그때 본 숫자가 있으면 본 시각과 함께 넣어 주세요. 지난 숫자를 대신 채우지는 않아요.`});continue;}
+            if(platform?.mode==='manual'){human('performance','metric',id,{...data,statusLabel:'숫자 직접 넣기',text:'이 채널은 숫자를 자동으로 읽지 못해요. 채널에서 직접 본 숫자를 넣어 주세요.'});continue;}
+            if(channel?.connected!==true||!creator?.active||!canWriteChannel(creator,rawChannel)){
+              problem('performance','connection',id,{...data,status:'connection',text:'채널 연결이 끊겼거나, 이 게시물을 기록한 사람이 채널 권한을 잃었어요. 채널을 다시 연결하거나 직접 본 숫자를 넣어 주세요.'});continue;
+            }
+            if(['pending','retry','collecting'].includes(checkpoint.status)&&(instant(checkpoint.nextAttemptAt)===null||instant(checkpoint.nextAttemptAt)<=now))pending.performance++;
+            if(checkpoint.status==='collecting'&&instant(checkpoint.attemptedAt)!==null&&now-instant(checkpoint.attemptedAt)<3*MINUTE){byId.performance.status='running';continue;}
+            // 「다시 확인합니다」는 수집기가 실제로 다시 볼 때(retry)만 쓴다. 자동 수집이 끝난 기록(manual-required)은 사람이 할 일로 남긴다(10-20: 다시 확인한다고 안내하고 할 일을 지웠다).
+            if(checkpoint.status==='retry'){problem('performance','collection',id,{...data,status:'failed',text:instant(checkpoint.nextAttemptAt)>now?'숫자를 자동으로 받지 못했어요. 정해진 시각에 다시 읽어요.':'숫자를 자동으로 받지 못했어요. 게시 준비·성과에서 숫자와 채널 연결을 봐 주세요.'});if(instant(checkpoint.nextAttemptAt)>now)future.push(checkpoint.nextAttemptAt);continue;}
+            if(checkpoint.status==='manual-required'){
+              if(['AUTH_REQUIRED','ACCOUNT_MISMATCH','CONNECTION_CHANGED'].includes(checkpoint.lastErrorCode)){problem('performance','connection',id,{...data,status:'connection',text:'채널 연결이나 권한 문제로 자동 수집이 멈췄어요. 채널을 다시 연결하고, 모을 기간이 끝나기 전에 채널에서 직접 본 숫자를 넣어 주세요.'});continue;}
+              human('performance','metric',id,{...data,statusLabel:'빠진 숫자 넣기',text:checkpoint.lastErrorCode?'자동 수집을 끝내지 못했어요. 모을 기간이 끝나기 전에 채널에서 직접 본 숫자를 넣어 주세요.':'자동으로 못 읽은 숫자가 있어요. 채널에서 직접 보고 넣어 주세요.'});continue;}
+            const reference=checkpoint.status==='collecting'?checkpoint.attemptedAt||checkpoint.dueAt:checkpoint.nextAttemptAt||checkpoint.dueAt;
+            if(instant(reference)!==null&&now-instant(reference)>15*MINUTE)problem('performance','late',id,{...data,status:'delayed',text:`${checkpoint.hours}시간 숫자가 아직 안 들어왔어요. 모을 기간이 끝나기 전에 게시 준비·성과에서 봐 주세요.`});
+            else byId.performance.status=rt.performance?.running?'running':'scheduled';
           }
-          if(rt.performance?.enabled!==false&&rawChannel?.collectionDisabled!==true)observed('performance',['window','connection','collection','late'],id);
-          if(checkpoint.status==='recorded'&&Object.values(checkpoint.metrics||{}).some(value=>typeof value==='number'&&Number.isFinite(value)&&value>=0)){observations.push(checkpoint.recordedAt);continue;}
-          if(due===null||closes===null){mark(['performance']);continue;}
-          if(due>now){future.push(checkpoint.dueAt);continue;}
-          if(rt.performance?.enabled===false)continue;
-          if(rawChannel?.collectionDisabled===true)continue;
-          if(checkpoint.status==='missed'||now>closes){problem('performance','window',id,{...data,status:'missed',text:`${checkpoint.hours}시간 숫자를 읽을 시각이 지났어요. 그때 본 숫자가 있으면 본 시각과 함께 넣어 주세요. 지난 숫자를 대신 채우지는 않아요.`});continue;}
-          if(platform?.mode==='manual'){human('performance','metric',id,{...data,statusLabel:'숫자 직접 넣기',text:'이 채널은 숫자를 자동으로 읽지 못해요. 채널에서 직접 본 숫자를 넣어 주세요.'});continue;}
-          if(channel?.connected!==true||!creator?.active||!canWriteChannel(creator,rawChannel)){
-            problem('performance','connection',id,{...data,status:'connection',text:'채널 연결이 끊겼거나, 이 게시물을 기록한 사람이 채널 권한을 잃었어요. 채널을 다시 연결하거나 직접 본 숫자를 넣어 주세요.'});continue;
-          }
-          if(['pending','retry','collecting'].includes(checkpoint.status)&&(instant(checkpoint.nextAttemptAt)===null||instant(checkpoint.nextAttemptAt)<=now))pending.performance++;
-          if(checkpoint.status==='collecting'&&instant(checkpoint.attemptedAt)!==null&&now-instant(checkpoint.attemptedAt)<3*MINUTE){byId.performance.status='running';continue;}
-          // 「다시 확인합니다」는 수집기가 실제로 다시 볼 때(retry)만 쓴다. 자동 수집이 끝난 기록(manual-required)은 사람이 할 일로 남긴다(10-20: 다시 확인한다고 안내하고 할 일을 지웠다).
-          if(checkpoint.status==='retry'){problem('performance','collection',id,{...data,status:'failed',text:instant(checkpoint.nextAttemptAt)>now?'숫자를 자동으로 받지 못했어요. 정해진 시각에 다시 읽어요.':'숫자를 자동으로 받지 못했어요. 게시 준비·성과에서 숫자와 채널 연결을 봐 주세요.'});if(instant(checkpoint.nextAttemptAt)>now)future.push(checkpoint.nextAttemptAt);continue;}
-          if(checkpoint.status==='manual-required'){
-            if(['AUTH_REQUIRED','ACCOUNT_MISMATCH','CONNECTION_CHANGED'].includes(checkpoint.lastErrorCode)){problem('performance','connection',id,{...data,status:'connection',text:'채널 연결이나 권한 문제로 자동 수집이 멈췄어요. 채널을 다시 연결하고, 모을 기간이 끝나기 전에 채널에서 직접 본 숫자를 넣어 주세요.'});continue;}
-            human('performance','metric',id,{...data,statusLabel:'빠진 숫자 넣기',text:checkpoint.lastErrorCode?'자동 수집을 끝내지 못했어요. 모을 기간이 끝나기 전에 채널에서 직접 본 숫자를 넣어 주세요.':'자동으로 못 읽은 숫자가 있어요. 채널에서 직접 보고 넣어 주세요.'});continue;}
-          const reference=checkpoint.status==='collecting'?checkpoint.attemptedAt||checkpoint.dueAt:checkpoint.nextAttemptAt||checkpoint.dueAt;
-          if(instant(reference)!==null&&now-instant(reference)>15*MINUTE)problem('performance','late',id,{...data,status:'delayed',text:`${checkpoint.hours}시간 숫자가 아직 안 들어왔어요. 모을 기간이 끝나기 전에 게시 준비·성과에서 봐 주세요.`});
-          else byId.performance.status=rt.performance?.running?'running':'scheduled';
         }
+        if(staleEntries.size){const since=earliest(staleDueAt);problem('performance','collector-stale','current',{code:'post-performance-collector-stale',since,affectedEntries:[...staleEntries],status:'delayed',title:'게시 숫자 자동 수집 멈춤',text:`게시물 ${staleEntries.size}편이 읽을 시각을 지났는데 자동 수집이 끝나지 않았어요. 서버의 자동 수집을 살펴보고, 급한 숫자는 게시 준비·성과에서 직접 넣어 주세요.`,href:byId.performance.href,dueAt:since,occurredAt:since});}
+        byId.performance.lastResultAt=latest(observations);byId.performance.nextDueAt=earliest(future);
+        if(entries.length&&entries.every(row=>store.get('channels',row.channelId)?.collectionDisabled===true))byId.performance.status='paused';
       }
-      if(staleEntries.size){const since=earliest(staleDueAt);problem('performance','collector-stale','current',{code:'post-performance-collector-stale',since,affectedEntries:[...staleEntries],status:'delayed',title:'게시 숫자 자동 수집 멈춤',text:`게시물 ${staleEntries.size}편이 읽을 시각을 지났는데 자동 수집이 끝나지 않았어요. 서버의 자동 수집을 살펴보고, 급한 숫자는 게시 준비·성과에서 직접 넣어 주세요.`,href:byId.performance.href,dueAt:since,occurredAt:since});}
-      byId.performance.lastResultAt=latest(observations);byId.performance.nextDueAt=earliest(future);
-      if(entries.length&&entries.every(row=>store.get('channels',row.channelId)?.collectionDisabled===true))byId.performance.status='paused';
-      let inbox=read(['inbox'],()=>publicationInbox.state(user),{available:false,active:false,entries:[]});
-      if(!Array.isArray(inbox.entries)){mark(['inbox']);inbox={...inbox,entries:[]};}
-      // The inbox screen intentionally shows only its latest 100 receipts. Older
-      // still-failed personal receipts must not disappear from a health scan.
-      const allReceipts=read(['inbox'],()=>store.all('publicationInboxEntries'),[]).filter(row=>row.ownerId===user.id);
-      const receipts=[...new Map([...inbox.entries,...allReceipts].map(row=>[row.id,row])).values()].filter(row=>visible(row)&&(!row.productionId||productions.has(row.productionId)));
-      byId.inbox.counts.targets=receipts.length;byId.inbox.lastResultAt=latest(receipts.filter(row=>['ready','duplicate'].includes(row.status)).map(row=>row.updatedAt||row.createdAt));
-      if(!inbox.available||!inbox.active||rt.inbox?.enabled===false){byId.inbox.status='paused';byId.inbox.text=inbox.available?'완성본 자동 가져오기를 꺼 두었어요. 다시 켤 때까지 받는 폴더 문제는 알리지 않아요.':'이 서버에서는 완성본 자동 가져오기를 쓸 수 없어요.';}
-      else{
-        observed('inbox',['scan'],'current');
-        if(inbox.message)problem('inbox','scan','current',{status:'failed',title:'완성본 받는 폴더',text:'받는 폴더를 최근에 읽지 못했어요. 게시 준비의 「완성본 자동 가져오기」에서 폴더 상태를 봐 주세요.',href:byId.inbox.href,occurredAt:inbox.lastScanAt});
-        for(const row of receipts){observed('inbox',['import'],row.id);if(row.status==='error'){pending.inbox++;problem('inbox','import',row.id,{status:'failed',title:row.title,text:'완성본을 가져오지 못했어요. 게시 준비에서 받은 파일과 원고를 봐 주세요.',href:row.productionId&&row.versionId?publicationWorkflowHref('prepare',{productionId:row.productionId,versionId:row.versionId}):byId.inbox.href,occurredAt:row.updatedAt||row.createdAt});}}
+      if(needed(['inbox'])){
+        let inbox=read(['inbox'],()=>publicationInbox.state(user),{available:false,active:false,entries:[]});
+        if(!Array.isArray(inbox.entries)){mark(['inbox']);inbox={...inbox,entries:[]};}
+        // The inbox screen intentionally shows only its latest 100 receipts. Older
+        // still-failed personal receipts must not disappear from a health scan.
+        const allReceipts=read(['inbox'],()=>store.all('publicationInboxEntries'),[]).filter(row=>row.ownerId===user.id);
+        const receipts=[...new Map([...inbox.entries,...allReceipts].map(row=>[row.id,row])).values()].filter(row=>visible(row)&&(!row.productionId||productions.has(row.productionId)));
+        byId.inbox.counts.targets=receipts.length;byId.inbox.lastResultAt=latest(receipts.filter(row=>['ready','duplicate'].includes(row.status)).map(row=>row.updatedAt||row.createdAt));
+        if(!inbox.available||!inbox.active||rt.inbox?.enabled===false){byId.inbox.status='paused';byId.inbox.text=inbox.available?'완성본 자동 가져오기를 꺼 두었어요. 다시 켤 때까지 받는 폴더 문제는 알리지 않아요.':'이 서버에서는 완성본 자동 가져오기를 쓸 수 없어요.';}
+        else{
+          observed('inbox',['scan'],'current');
+          if(inbox.message)problem('inbox','scan','current',{status:'failed',title:'완성본 받는 폴더',text:'받는 폴더를 최근에 읽지 못했어요. 게시 준비의 「완성본 자동 가져오기」에서 폴더 상태를 봐 주세요.',href:byId.inbox.href,occurredAt:inbox.lastScanAt});
+          for(const row of receipts){observed('inbox',['import'],row.id);if(row.status==='error'){pending.inbox++;problem('inbox','import',row.id,{status:'failed',title:row.title,text:'완성본을 가져오지 못했어요. 게시 준비에서 받은 파일과 원고를 봐 주세요.',href:row.productionId&&row.versionId?publicationWorkflowHref('prepare',{productionId:row.productionId,versionId:row.versionId}):byId.inbox.href,occurredAt:row.updatedAt||row.createdAt});}}
+        }
       }
       const workflow=read(['package','today','review'],()=>publicationWorkflow.workspace(user).items,[]);
       const ownWorkflow=workflow.filter(row=>row.entryId?entryIds.has(row.entryId):row.productionId?productions.has(row.productionId):false);
@@ -155,7 +160,7 @@ export function createAutomationHealthService({store,studio,publicationPackages,
         if(row.kind==='publication_review'&&packageIds.has(row.packageId))human('review','check',row.packageId,{title:row.title,text:row.status==='needs-work'?'게시 전 점검에 고칠 항목이 있어요. 고친 뒤 점검을 마쳐 주세요.':'영상 끝까지 보기, 사실, 사용권 같은 남은 점검을 직접 해 주세요.',statusLabel:row.status==='needs-work'?'고칠 것 있음':'점검 남음',href:publicationWorkflowHref('review',row),occurredAt:row.updatedAt});
       }
       byId.review.counts.targets=packages.length;
-      const learning=read(['learning'],()=>publicationLearning.workspace(user).cards,[]).filter(row=>entryIds.has(row.entryId));
+      const learning=read(['learning'],()=>publicationLearning.workspace(user,{comparisons:false}).cards,[]).filter(row=>entryIds.has(row.entryId));
       byId.learning.counts.targets=learning.length;byId.learning.lastResultAt=latest(learning.map(row=>row.observedAt));byId.learning.lastSuccessAt=byId.learning.lastResultAt;
       if(learning.length)byId.learning.text=`내 게시물 ${learning.length}편의 숫자를 열 때마다 정리해요. 비교할 편이 적거나 읽을 시각이 아직 안 됐어도 고장 난 게 아니에요.`;
       const unread=[],projectRows=read(['client','today','rights',...clientCardIds],()=>clientProjects.workspace(user).projects,unread);
@@ -254,27 +259,49 @@ export function createAutomationHealthService({store,studio,publicationPackages,
           deliveryCard.lastAttemptAt=latest(attempts);deliveryCard.lastSuccessAt=latest(successes);
         }
       }
-      const linkTargets=[...packages.filter(row=>row.link).map(row=>({kind:'package',id:row.id,title:row.title,createdAt:row.createdAt})),...entries.map(row=>({kind:'post',id:row.id,title:row.title||row.channelName,createdAt:row.createdAt}))],linkTimes=[],linkDue=[];
-      for(const target of linkTargets){
-        const check=accessible(['links'],()=>publicationLinks.get(user,{kind:target.kind,id:target.id}))?.check;if(!check?.canCheck)continue;
-        if(rt.links?.enabled!==false)observed('links',['response','late'],target.kind+':'+target.id);
-        byId.links.counts.targets++;if(check.checkedAt)linkTimes.push(check.checkedAt);if(check.nextCheckAt)linkDue.push(check.nextCheckAt);
-        const href=publicationWorkflowHref('link',target.kind==='package'?{packageId:target.id}:{entryId:target.id}),data={title:target.title,href,occurredAt:check.checkedAt,dueAt:check.nextCheckAt};
-        if(check.status==='error'&&rt.links?.enabled!==false)problem('links','response',target.kind+':'+target.id,{...data,status:'failed',text:'저장한 주소에 접속하니 오류가 났어요. 주소가 맞는지, 게시물이나 자료가 그대로 있는지 봐 주세요.'});
-        else if(check.status==='manual-required')human('links','open',target.kind+':'+target.id,{...data,statusLabel:'직접 열어 보기',text:'로그인이 필요하거나 접근이 막혀 있어 자동으로는 알 수 없어요. 주소를 직접 열어 공개됐는지, 받을 수 있는지 봐 주세요.'});
-        const due=instant(check.nextCheckAt)??(!check.checkedAt?Math.max(instant(target.createdAt)||now,instant(rt.links?.startAt)||0):null);
-        if(due!==null&&due<=now)pending.links++;
-        const grace=Math.max(15*MINUTE,(rt.links?.intervalMs||MINUTE)*(Math.ceil(linkTargets.length/10)+2));
-        if(rt.links?.enabled!==false&&due!==null&&now-due>grace&&check.status!=='error')problem('links','late',target.kind+':'+target.id,{...data,status:'delayed',text:'링크를 다시 확인할 시각이 지났는데 아직 결과가 없어요. 주소를 직접 열어 봐 주세요.'});
+      if(needed(['links'])){
+        const linkTargets=[...packages.filter(row=>row.link).map(row=>({kind:'package',id:row.id,title:row.title,createdAt:row.createdAt})),...entries.map(row=>({kind:'post',id:row.id,title:row.title||row.channelName,createdAt:row.createdAt}))],linkTimes=[],linkDue=[];
+        const useBulk=linkTargets.length>0&&typeof publicationLinks?.getMany==='function';
+        const bulkResults=useBulk?read(['links'],()=>publicationLinks.getMany(user,linkTargets.map(target=>({kind:target.kind,id:target.id}))),[]):null;
+        if(useBulk&&(!Array.isArray(bulkResults)||bulkResults.length!==linkTargets.length))mark(['links']);
+        else{
+          for(let i=0;i<linkTargets.length;i++){
+            const target=linkTargets[i];
+            let check=null;
+            if(useBulk){
+              const entry=bulkResults[i];
+              if(!entry||typeof entry!=='object'||entry.ok!==true){
+                if(!entry||![403,404,409,422].includes(entry.error?.status))mark(['links']);
+                continue;
+              }
+              check=entry.check;
+            }else{
+              check=accessible(['links'],()=>publicationLinks.get(user,{kind:target.kind,id:target.id}))?.check;
+            }
+            if(!check?.canCheck)continue;
+            if(rt.links?.enabled!==false)observed('links',['response','late'],target.kind+':'+target.id);
+            byId.links.counts.targets++;if(check.checkedAt)linkTimes.push(check.checkedAt);if(check.nextCheckAt)linkDue.push(check.nextCheckAt);
+            const href=publicationWorkflowHref('link',target.kind==='package'?{packageId:target.id}:{entryId:target.id}),data={title:target.title,href,occurredAt:check.checkedAt,dueAt:check.nextCheckAt};
+            if(check.status==='error'&&rt.links?.enabled!==false)problem('links','response',target.kind+':'+target.id,{...data,status:'failed',text:'저장한 주소에 접속하니 오류가 났어요. 주소가 맞는지, 게시물이나 자료가 그대로 있는지 봐 주세요.'});
+            else if(check.status==='manual-required')human('links','open',target.kind+':'+target.id,{...data,statusLabel:'직접 열어 보기',text:'로그인이 필요하거나 접근이 막혀 있어 자동으로는 알 수 없어요. 주소를 직접 열어 공개됐는지, 받을 수 있는지 봐 주세요.'});
+            const due=instant(check.nextCheckAt)??(!check.checkedAt?Math.max(instant(target.createdAt)||now,instant(rt.links?.startAt)||0):null);
+            if(due!==null&&due<=now)pending.links++;
+            const grace=Math.max(15*MINUTE,(rt.links?.intervalMs||MINUTE)*(Math.ceil(linkTargets.length/10)+2));
+            if(rt.links?.enabled!==false&&due!==null&&now-due>grace&&check.status!=='error')problem('links','late',target.kind+':'+target.id,{...data,status:'delayed',text:'링크를 다시 확인할 시각이 지났는데 아직 결과가 없어요. 주소를 직접 열어 봐 주세요.'});
+          }
+        }
+        byId.links.lastResultAt=latest(linkTimes);byId.links.nextDueAt=earliest(linkDue);
       }
-      byId.links.lastResultAt=latest(linkTimes);byId.links.nextDueAt=earliest(linkDue);
-      const weekly=read(['weekly'],()=>weeklySummary.get(user),{});
+      if(needed(['weekly'])){
+        const weekly=read(['weekly'],()=>weeklySummary.get(user),{});
       byId.weekly.counts.targets=weekly.period?1:0;byId.weekly.lastResultAt=iso(weekly.generatedAt);byId.weekly.nextDueAt=iso(weekly.schedule?.nextRunAt);
       if(weekly.period)observed('weekly',['missing'],weekly.period.startDate);
       if(weekly.sections?.some(row=>!['ready','empty'].includes(row.status)))mark(['weekly']);
       if(weekly.period&&!byId.weekly.lastResultAt)pending.weekly=1;
       if(pending.weekly&&rt.weekly?.enabled!==false&&instant(rt.weekly?.startAt)!==null&&now-instant(rt.weekly.startAt)>Math.max(5*MINUTE,(rt.weekly.intervalMs||MINUTE)*3))problem('weekly','missing',weekly.period.startDate,{status:'delayed',title:'지난주 정리',text:'지난주 정리가 아직 자동으로 준비되지 않았어요. 주간 정리를 열면 지금 기록으로 바로 볼 수 있어요.',href:byId.weekly.href,dueAt:weekly.period.endAt});
+      }
       for(const id of ['performance','inbox','links','weekly']){
+        if(!needed([id]))continue;
         const card=byId[id],state=rt[id]||{},interval=Number.isFinite(state.intervalMs)&&state.intervalMs>0?state.intervalMs:null;
         card.lastAttemptAt=iso(state.lastAttemptAt);card.lastSuccessAt=iso(state.lastSuccessAt);card.nextRunAt=state.enabled===false?null:iso(state.nextRunAt)||(interval&&instant(state.lastAttemptAt)!==null?new Date(instant(state.lastAttemptAt)+interval).toISOString():null);
         if(card.status==='paused'||state.enabled===false){card.status='paused';card.nextRunAt=null;if(state.enabled===false)card.text+=' 이 서버에서는 자동 실행이 꺼져 있어요.';continue;}
@@ -307,11 +334,11 @@ export function createAutomationHealthService({store,studio,publicationPackages,
   }
   function get(user){return build(user);}
   function getForNotifications(user,automationIds){
-    // Only this proven dependency subset is narrowed. Mixed/unknown receipts
-    // retain the full projection; no cross-request cache or permission reuse.
-    if(!Array.isArray(automationIds)||!automationIds.length||automationIds.some(id=>id!=='performance'))return get(user);
-    const result=build(user,true);
-    return {cards:result.cards.filter(row=>row.id==='performance'),issues:result.issues.filter(row=>row.automationId==='performance'),observedIssueIds:result.observedIssueIds.filter(id=>id.startsWith('performance:'))};
+    // Only scheduled automation ids with proven dependency subsets are narrowed.
+    // Mixed/unknown/empty sets retain the full projection; no cross-request cache.
+    if(!Array.isArray(automationIds)||!automationIds.length||automationIds.some(id=>!SCOPED_NOTIFICATION_IDS.has(id)))return get(user);
+    const wanted=new Set(automationIds),result=build(user,wanted);
+    return {cards:result.cards.filter(row=>wanted.has(row.id)),issues:result.issues.filter(row=>wanted.has(row.automationId)),observedIssueIds:result.observedIssueIds.filter(id=>wanted.has(id.split(':',1)[0]))};
   }
   return {get,getForNotifications};
 }

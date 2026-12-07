@@ -1,0 +1,13 @@
+Make ONE photorealistic smartphone photo, portrait 2:3 (1024 x 1536). It must look like a real, slightly imperfect phone snapshot a family member took on a winter day — not a studio portrait, not a movie still, no text, no watermark, no border.
+
+Scene: a Korean family's year-end photo on a snowy afternoon in front of an old palace stone wall with a snow-covered tiled roof (Seoul, late December, light snow on the ground, overcast soft daylight). Three adults stand close together in the front half of the frame, framed from the chest up, smiling at the camera. One of them holds the phone at arm's length (selfie from the right side, arm partly visible at the right edge).
+
+People (use the reference images ONLY for each person's face, hair and age; keep every face exactly as in its reference, do not beautify, do not add moles or marks that are not in the reference):
+- Image 1 = GRANDFATHER, early 60s, centre front, short greying hair, warm smile. Wears a dark olive padded coat and a grey knit scarf.
+- Image 2 = FATHER, late 30s, left front, neat side-parted black hair. Wears a navy wool coat over a navy knit, charcoal scarf.
+- Image 3 = MOTHER, mid 30s, right front, holding the phone (selfie arm), shoulder-length dark brown hair with a soft C-curl. Wears an oatmeal knit scarf and a camel coat.
+- Image 4 = UNCLE, late 20s, the photobomber. He is in the BACKGROUND, about 6–8 metres behind the family, upper-left area of the frame between the father's head and the wall, fully visible from the knees up, NOT overlapping or touching any family member. He is mid-stride walking toward the family, a black backpack on one shoulder, wearing a bright red puffer jacket and dark jeans, flashing a big V-sign with his right hand next to his face and grinning widely — clearly an intentional photobomb. His face is small because he is far, but still sharp enough to recognise (eyes visible, not covered by hand or hood).
+
+Composition: the three family faces are large and sharp in the lower 60% of the frame; the uncle stands alone in the clear snowy background above them, so a viewer instantly notices "who is that person behind them?". Natural phone-camera depth: background slightly softer but the uncle still recognisable.
+
+Look: real phone photo — natural skin texture, slight wide-angle distortion, a few snowflakes in the air, true-to-life colours (no orange/teal grading), no lens flare. All four are Korean adults. Hands have five fingers. No extra people anywhere in the frame.

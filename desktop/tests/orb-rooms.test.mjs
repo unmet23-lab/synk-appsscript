@@ -1295,3 +1295,196 @@ test('Fable F2: an update check answering ok:false with a live state (disabled, 
     assert.equal(rooms.updateSnapshot().state, want, JSON.stringify(answer) + ': 콕핏이 읽는 판도 같은 상태');
   }
 });
+
+/* ── 설정 → 업데이트의 자동 백업 엔진 업데이트(2026-12-06) ── */
+const BAK = (update = {}) => ({ ok: true, available: true, engine: { installed: true, version: '0.9.0' }, feed: { state: 'available', version: '0.9.1' }, update: { available: '0.9.1', current: '0.9.0', phase: 'idle', code: null, ...update } });
+function bakRooms({ update = { state: 'current', currentVersion: '0.5.37' }, backupUpdate, backupRefresh, backupRefreshing, updates: given } = {}) {
+  const calls = [];
+  const updates = given === null ? null : given || { status: () => { calls.push('updates.status'); return Promise.resolve(update); }, check: () => { calls.push('updates.check'); return Promise.resolve({ ...update, state: 'current' }); }, download: () => Promise.resolve(update), install: () => Promise.resolve(update) };
+  let changes = 0;
+  const pc = { ...(updates ? { updates } : {}), ...(backupUpdate ? { backupUpdate: (...a) => { calls.push('backupUpdate'); return backupUpdate(...a); } } : {}), ...(backupRefresh ? { backupRefresh: (...a) => { calls.push('backupRefresh'); return backupRefresh(...a); } } : {}), ...(backupRefreshing ? { backupRefreshing } : {}) };
+  const rooms = createOrbRooms({ pc, changed: () => { changes++; } });
+  const room = (backup = BAK()) => rooms.scene({ aside: 'settings', member: true, backup }).settings;
+  const row = backup => room(backup).rows.find(r => r.key === 'update');
+  const live = backup => row(backup).more.find(x => x[0] === 'live')[1];
+  const press = act => rooms.handle({ room: 'settings', key: 'update', act, arg: '', fields: {} });
+  return { rooms, calls, room, row, live, press, get changes() { return changes; } };
+}
+
+test('settings room: the backup engine update button calls the bridge once, says why it failed, and clears on success', async () => {
+  const ok = bakRooms({ backupUpdate: () => Promise.resolve({ ok: true, code: null, notice: '' }) });
+  ok.rooms.open('settings'); await settle();
+  assert.ok(ok.row().more.some(x => x[0] === 'acts' && x[1].some(a => a[1] === 'backup-engine-update')), 'the scene passes the backup snapshot through');
+  assert.equal(ok.room().say, '자동 백업 새 판(v0.9.1)이 나왔습니다.');
+  await ok.press('backup-engine-update');
+  assert.deepEqual(ok.calls.filter(c => c === 'backupUpdate'), ['backupUpdate']);
+  assert.equal(ok.live(), '');
+  assert.equal(ok.rooms.scene({ aside: 'settings', member: true, backup: BAK() }).settings.rows[0].more.find(x => x[0] === 'acts' && x[1].some(a => a[1] === 'backup-engine-update'))[1][0][3], '', 'the button is back on afterwards');
+  const no = bakRooms({ backupUpdate: () => Promise.resolve({ ok: false, code: 'BUSY', notice: '다른 일을 마치는 중입니다.' }) });
+  no.rooms.open('settings'); await settle();
+  await no.press('backup-engine-update');
+  assert.equal(no.live(), '다른 일을 마치는 중입니다.');
+  const plain = bakRooms({ backupUpdate: () => Promise.reject(new Error('x')) });
+  plain.rooms.open('settings'); await settle();
+  await plain.press('backup-engine-update');
+  assert.equal(plain.live(), '자동 백업 업데이트를 시작하지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+  // 다리가 없으면 아무 일도 하지 않는다
+  const none = bakRooms();
+  none.rooms.open('settings'); await settle();
+  assert.equal(await none.press('backup-engine-update'), true);
+  assert.equal(none.live(), '');
+});
+
+test('settings room: a second press while the backup update runs is refused, and a reset or closed room drops the late answer', async () => {
+  let release;
+  const h = bakRooms({ backupUpdate: () => new Promise(r => { release = r; }) });
+  h.rooms.open('settings'); await settle();
+  const first = h.press('backup-engine-update');
+  await settle();
+  const busyBtn = h.row().more.find(x => x[0] === 'acts' && x[1].some(a => a[1] === 'backup-engine-update'))[1][0];
+  assert.equal(busyBtn[3], 'off', 'the button is off while it runs');
+  await h.press('backup-engine-update');
+  await h.press('update-check');
+  assert.deepEqual(h.calls.filter(c => c === 'backupUpdate' || c === 'updates.check'), ['backupUpdate'], 'no second call while one runs');
+  release({ ok: true });
+  await first;
+  assert.equal(h.live(), '');
+  // 계정이 바뀌면(reset) 늦은 실패 답이 새 계정의 방에 남지 않는다
+  let late;
+  const r = bakRooms({ backupUpdate: () => new Promise(res => { late = res; }) });
+  r.rooms.open('settings'); await settle();
+  const pending = r.press('backup-engine-update');
+  await settle();
+  r.rooms.reset();
+  r.rooms.open('settings'); await settle();
+  late({ ok: false, notice: '앞 계정의 실패' });
+  await pending;
+  assert.equal(r.live(), '', 'the old account answer is dropped');
+  assert.notEqual(r.row().more.find(x => x[0] === 'acts' && x[1].some(a => a[1] === 'backup-engine-update'))[1][0][3], 'off', 'and the new room is not locked');
+  // 방을 닫았다 다시 열어도 앞 답이 새 방에 쓰이지 않는다
+  let later;
+  const c = bakRooms({ backupUpdate: () => new Promise(res => { later = res; }) });
+  c.rooms.open('settings'); await settle();
+  const going = c.press('backup-engine-update');
+  await settle();
+  c.rooms.close(); c.rooms.open('settings'); await settle();
+  later({ ok: false, notice: '닫힌 방의 실패' });
+  await going;
+  assert.equal(c.live(), '');
+});
+
+test('settings room: 「지금 확인」 also refreshes the backup feed, even when the PC updater is disabled or missing', async () => {
+  const h = bakRooms({ backupRefresh: () => Promise.resolve(null) });
+  h.rooms.open('settings'); await settle();
+  await h.press('update-check');
+  assert.ok(h.calls.includes('updates.check') && h.calls.includes('backupRefresh'), 'both are asked');
+  // 백업 새로 읽기가 실패해도 PC 앱 확인은 깨지지 않는다
+  const bad = bakRooms({ backupRefresh: () => Promise.reject(new Error('down')) });
+  bad.rooms.open('settings'); await settle();
+  await bad.press('update-check');
+  assert.equal(bad.room().say !== undefined && bad.calls.includes('updates.check'), true);
+  // PC 앱 업데이터가 꺼져 있어도 백업을 다시 읽고, 읽는 동안 잠근다(GA8: 실제 backupUpdate 다리를 넘겨 잠금을 검증)
+  let release;
+  const off = bakRooms({ update: { state: 'disabled' }, backupRefresh: () => new Promise(r => { release = r; }), backupUpdate: () => Promise.resolve({ ok: true }) });
+  off.rooms.open('settings'); await settle();
+  assert.ok(off.row().more.some(x => x[0] === 'acts' && x[1].some(a => a[1] === 'update-check')), 'the check button stays for the backup');
+  const going = off.press('update-check');
+  await settle();
+  assert.equal(off.row().more.find(x => x[0] === 'acts' && x[1].some(a => a[1] === 'update-check'))[1][0][3], 'off');
+  await off.press('backup-engine-update');
+  assert.ok(!off.calls.includes('backupUpdate'), 'blocked while update-check holds the busy lock');
+  release(null);
+  await going;
+  assert.deepEqual(off.calls.filter(c => c === 'backupRefresh' || c === 'updates.check'), ['backupRefresh']);
+  assert.notEqual(off.row().more.find(x => x[0] === 'acts' && x[1].some(a => a[1] === 'update-check'))[1][0][3], 'off', 'unlocked afterwards');
+  await off.press('backup-engine-update');
+  assert.ok(off.calls.includes('backupUpdate'), 'works once the lock lifts');
+  // 업데이터 다리가 아예 없어도 같다
+  const missing = bakRooms({ updates: null, backupRefresh: () => Promise.resolve(null) });
+  missing.rooms.open('settings'); await settle();
+  await missing.press('update-check');
+  assert.deepEqual(missing.calls, ['backupRefresh']);
+  // 다리가 없으면 예전처럼 아무것도 하지 않는다
+  const plain = bakRooms({ update: { state: 'disabled' } });
+  plain.rooms.open('settings'); await settle();
+  await plain.press('update-check');
+  assert.ok(!plain.calls.includes('updates.check'));
+});
+
+test('settings room (r1 GA4 · CA2 · r2 GA1): a slow backupRefresh keeps PC app 「받기」 enabled while locking backup-engine-update until the feed settles', async () => {
+  const calls = [];
+  let updateState = { state: 'current', currentVersion: '0.5.37' };
+  const updates = {
+    status: () => Promise.resolve(updateState),
+    check: () => { calls.push('updates.check'); updateState = { state: 'available', currentVersion: '0.5.37', latestVersion: '0.5.38' }; return Promise.resolve(updateState); },
+    download: () => { calls.push('updates.download'); return Promise.resolve({ state: 'downloading', currentVersion: '0.5.37', latestVersion: '0.5.38', progress: 10 }); },
+    install: () => Promise.resolve({}),
+    confirmInstall: () => Promise.resolve(true),
+    onChange: () => () => {},
+  };
+  let releaseBackup;
+  const h = bakRooms({
+    updates,
+    backupRefresh: () => { calls.push('backupRefresh'); return new Promise(r => { releaseBackup = r; }); },
+    backupUpdate: () => { calls.push('backupUpdate'); return Promise.resolve({ ok: true }); },
+  });
+  h.rooms.open('settings'); await settle();
+  await h.press('update-check');
+  assert.ok(calls.includes('updates.check') && calls.includes('backupRefresh'), 'both started');
+  const btnOf = act => h.row().more.filter(x => x[0] === 'acts').flatMap(x => x[1]).find(a => a[1] === act);
+  assert.ok(btnOf('update-download'), 'the download button is rendered');
+  assert.notEqual(btnOf('update-download')[3], 'off', 'PC app download stays enabled while backupRefresh is still pending');
+  // r2 GA1: 캐시된 옛 판(0.9.1)의 백업 업데이트 단추는 새 피드가 올 때까지 잠겨 있어야 한다
+  assert.equal(btnOf('backup-engine-update')[3], 'off', 'backup update button stays disabled until backupRefresh settles');
+  await h.press('backup-engine-update');
+  assert.ok(!calls.includes('backupUpdate'), 'backup-engine-update is refused while backupRefresh is in flight');
+  await h.press('update-download');
+  assert.ok(calls.includes('updates.download'), 'PC app download still works immediately');
+  // r3 GA2 · CA1: 응답 전에 설정을 닫았다 다시 열어도 백업 업데이트 잠금은 풀리지 않는다
+  h.rooms.close();
+  h.rooms.open('settings'); await settle();
+  assert.equal(btnOf('backup-engine-update')[3], 'off', 'backup update stays disabled across settings close and reopen');
+  await h.press('backup-engine-update');
+  assert.ok(!calls.includes('backupUpdate'), 'backup-engine-update stays refused after reopening settings');
+  releaseBackup?.(null);
+  await settle();
+  assert.notEqual(btnOf('backup-engine-update')[3], 'off', 'backup update unlocks once backupRefresh settles');
+  await h.press('backup-engine-update');
+  assert.ok(calls.includes('backupUpdate'), 'backup-engine-update runs after backupRefresh settles');
+  // 계정 전환(reset) 시 진행 중이던 잠금은 즉시 초기화된다(단독 폴백)
+  let releaseOther;
+  const r = bakRooms({
+    updates,
+    backupRefresh: () => new Promise(res => { releaseOther = res; }),
+    backupUpdate: () => { calls.push('afterResetUpdate'); return Promise.resolve({ ok: true }); },
+  });
+  r.rooms.open('settings'); await settle();
+  await r.press('update-check');
+  r.rooms.reset();
+  r.rooms.open('settings'); await settle();
+  await r.press('backup-engine-update');
+  assert.ok(calls.includes('afterResetUpdate'), 'reset clears local fallback lock for the next account');
+  releaseOther?.(null);
+  // r4 GA1 · GA2: 주입된 backupRefreshing을 진실 원천으로 쓰면 90초 타이머 조기 해제가 없고, reset() 뒤에도 주입 값이 참이면 잠금을 유지한다
+  let externalLock = false;
+  let releaseInjected;
+  const inj = bakRooms({
+    updates,
+    backupRefresh: () => { externalLock = true; return new Promise(res => { releaseInjected = () => { externalLock = false; res(null); }; }); },
+    backupRefreshing: () => externalLock,
+    backupUpdate: () => { calls.push('injectedUpdate'); return Promise.resolve({ ok: true }); },
+  });
+  inj.rooms.open('settings'); await settle();
+  await inj.press('update-check');
+  inj.rooms.reset();
+  inj.rooms.open('settings'); await settle();
+  const injBtn = () => inj.row().more.filter(x => x[0] === 'acts').flatMap(x => x[1]).find(a => a[1] === 'backup-engine-update');
+  assert.equal(injBtn()[3], 'off', 'injected source-of-truth stays locked across rooms.reset');
+  await inj.press('backup-engine-update');
+  assert.ok(!calls.includes('injectedUpdate'), 'blocked while injected backupRefreshing is true');
+  releaseInjected();
+  await settle();
+  assert.notEqual(injBtn()[3], 'off', 'unlocks when injected source-of-truth clears');
+  await inj.press('backup-engine-update');
+  assert.ok(calls.includes('injectedUpdate'));
+});

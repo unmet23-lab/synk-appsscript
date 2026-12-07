@@ -87,7 +87,7 @@ function configFor(id,{mode='development',platform='win32',arch='x64'}={}) {
     mac:{target:[{target:'dmg',arch:[arch]},{target:'zip',arch:[arch]}],category:id==='world'?'public.app-category.education':'public.app-category.productivity',minimumSystemVersion:'13.0',hardenedRuntime:mode==='release',gatekeeperAssess:false,icon:path.join(root,'assets',id+'.icns'),...(id==='platform'?{signIgnore:['/Contents/Resources/clients/(?:world|messenger)\\.dmg$']}:{}),...(mode==='development'?{identity:'-',notarize:false,preAutoEntitlements:false}:{})},
     // platform 판은 업무 백업 호스트를 띄우는 부모라, 실행 파일로 임의 스크립트를 돌리는 두 길을 끈다(SOLIO_ONE_CLIENT.md 2.3).
     // electron-builder 26.15.3의 electronFuses(@electron/fuses 1.8.0)가 포장 뒤 실행 파일의 퓨즈를 바꾼다
-    ...(id==='platform'?{electronFuses:{...PLATFORM_FUSES}}:{}),
+    ...(id==='platform'?{electronFuses:{...PLATFORM_FUSES},asarUnpack:['src/solio-motif-mcp-server.cjs','src/solio-motif-lock.cjs','src/motif-core/**']}:{}),
     publish:null,
   };
 }
@@ -128,6 +128,8 @@ function prepare(id,options,{freshStage}={}){
   }
   const stage=config.directories.app;
   fs.cpSync(path.join(root,'src'),path.join(stage,'src'),{recursive:true});
+  const motifCoreSrc=path.resolve(root,'..','packages','motif','src');
+  if(id==='platform'&&fs.existsSync(motifCoreSrc))fs.cpSync(motifCoreSrc,path.join(stage,'src','motif-core'),{recursive:true});
   for(const directory of ['renderer','assets'])if(fs.existsSync(path.join(root,directory)))fs.cpSync(path.join(root,directory),path.join(config.directories.app,directory),{recursive:true});
   if(id==='platform'&&options.mode==='development')for(const release of releases){if(!release.installer)continue;const child=identity(release.id,'development'),output=configFor(release.id,options).directories.output;
     const installer=path.join(output,child.productName+'-'+release.version+'-'+(options.platform==='win32'?'win':'mac')+'-'+options.arch+(options.platform==='win32'?'.exe':'.dmg'));

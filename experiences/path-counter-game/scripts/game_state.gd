@@ -19,11 +19,15 @@ var rp := 0
 var owned: Array = []
 var flags: Dictionary = {}
 var promoted := false
+## day numbers whose climax ended in a promotion (a campaign can promote more than once)
+var promo_days: Array = []
 var floor_no := 1
 var rank_title := ""
 var days_completed := 0
 var campaign_done := false
 var history: Array = []
+## set by from_dict when a finished save meets a longer campaign (hotel Day 3 save, Day 4~5 added)
+var extended := false
 
 # current day
 var rooms: Array = []
@@ -67,6 +71,7 @@ func new_game() -> void:
 	owned = []
 	flags = {}
 	promoted = false
+	promo_days = []
 	day_index = 0
 	days_completed = 0
 	campaign_done = false
@@ -112,8 +117,9 @@ func start_day(from_load := false) -> void:
 	rooms = d.rooms.duplicate(true)
 	guest_index = 0
 	day_over = false
-	if not promoted:
-		floor_no = max(floor_no, int(d.floor))
+	# a day's own title applies while the player has not already climbed past that floor
+	if int(d.floor) >= floor_no:
+		floor_no = int(d.floor)
 		rank_title = str(d.rankTitle)
 	cash_carry = 0
 	carry_resolved = false
@@ -207,10 +213,19 @@ func encode_time() -> float:
 	return BASE_ENCODE_SEC * upgrade_effect_mult("encodeTimeMultiplier")
 
 
+## The owned upgrade that puts a rookie beside the player (rookie_jihoon, junior_intern_support).
+func assist_upgrade_id() -> String:
+	for id in owned:
+		if upgrade(id).get("effect", {}).has("assistCheckinFromDay"):
+			return str(id)
+	return ""
+
+
 func jihoon_on_shift() -> bool:
-	if not has_upgrade("rookie_jihoon"):
+	var id := assist_upgrade_id()
+	if id == "":
 		return false
-	var from_day := int(upgrade("rookie_jihoon").effect.get("assistCheckinFromDay", 3))
+	var from_day := int(upgrade(id).effect.get("assistCheckinFromDay", 3))
 	return day_number() >= from_day
 
 
@@ -225,10 +240,21 @@ func jihoon_in_scene() -> bool:
 	return false
 
 
+## The VIP tablet's request memo for the guest at the desk: shown only when the tablet is owned
+## and the guest is a VIP booking with a special request on file. Empty otherwise.
+func vip_memo() -> String:
+	if not has_upgrade("vip_concierge_tablet"):
+		return ""
+	var gd := guest()
+	if gd.get("kind", "") != "vip_english":
+		return ""
+	return str(gd.get("passport", {}).get("specialNote", ""))
+
+
 func patience_multiplier() -> float:
 	var m := upgrade_effect_mult("patienceDecayMultiplier")
 	if jihoon_on_shift():
-		m *= float(upgrade("rookie_jihoon").effect.get("queuePressureMultiplier", 1.0))
+		m *= float(upgrade(assist_upgrade_id()).effect.get("queuePressureMultiplier", 1.0))
 	return m
 
 
@@ -274,6 +300,21 @@ func apply_effect(eff: Dictionary) -> Dictionary:
 
 func stat_label(k: String) -> String:
 	return str(campaign.stats[k].label)
+
+
+## Job specific wording lives in the campaign file; the hotel words are the fallback.
+func ui(key: String, fallback: String = "") -> String:
+	var u: Dictionary = campaign.get("ui", {})
+	return str(u.get(key, fallback))
+
+
+func job_id() -> String:
+	return str(campaign.get("jobId", "hotel-front"))
+
+
+## True when this day's climax ended in a promotion.
+func promoted_on(day_no: int) -> bool:
+	return promo_days.has(day_no)
 
 
 # ---------------------------------------------------------------- rooms
@@ -344,10 +385,7 @@ func give_key() -> Dictionary:
 		if gd.has("wrongRoomFeedback") and gd.wrongRoomFeedback.has(code):
 			fb = gd.wrongRoomFeedback[code]
 		else:
-			fb = {"guestLine": "여기 제 방 맞아요? 들어가 보니 뭔가 이상한데요.", "guestFace": "angry",
-				"minjiLine": ("그 방 말고 하우스키핑이 막 정비해 준 %s호로 구워야지." % target_room()) if code == "wrong_type" else ("%s호는 %s 방이야. VC 뜬 방에만 키 구워." % [num, code]),
-				"penalty": GENERIC_WRONG_PENALTY,
-				"review": {"stars": 1, "author": "%s**" % str(gd.name).substr(0, 1), "text": "엉뚱한 방 키를 받아서 다시 내려왔어요."}}
+			fb = generic_wrong_feedback(num, code, gd)
 		res.ok = false
 		res.feedback = fb
 		res.deltas = apply_effect(fb.penalty)
@@ -364,8 +402,8 @@ func give_key() -> Dictionary:
 	for r in rooms:
 		if r.number == num:
 			r.status = "OC"
-			r.statusKo = "투숙 중, 방금 입실"
-			r.note = "방금 체크인 완료"
+			r.statusKo = ui("afterGiveStatusKo", "투숙 중, 방금 입실")
+			r.note = ui("afterGiveNote", "방금 체크인 완료")
 	if gd.kind == "radio_checkin":
 		var fu: Dictionary = _choice(g.choice_id).get("followUp", {})
 		res.feedback = {"guestLine": fu.get("guestLine", ""), "guestFace": fu.get("guestFace", "happy")}
@@ -388,6 +426,23 @@ func give_key() -> Dictionary:
 	else:
 		g.resolved = true
 	return res
+
+
+## Fallback when a guest has no wrongRoomFeedback entry for this code: shipment words at the trade desk, room words at the hotel.
+func generic_wrong_feedback(num: String, code: String, gd: Dictionary = {}) -> Dictionary:
+	if gd.is_empty():
+		gd = guest()
+	var initial := "%s**" % str(gd.get("name", "")).substr(0, 1)
+	if job_id() == "trade-office":
+		var badge := str(campaign.get("statusBadges", {}).get(code, code))
+		return {"guestLine": "이 건 맞아요? 우리 주문 조건이랑 서류가 안 맞는데요.", "guestFace": "angry",
+			"minjiLine": ("그 건 말고 %s 건에 도장 찍어야지. 주문 조건과 수량부터 다시 봐." % target_room()) if code == "wrong_type" else ("%s 건은 지금 %s 상태야. 일치 뜬 건에만 도장 찍어." % [num, badge]),
+			"penalty": GENERIC_WRONG_PENALTY,
+			"review": {"stars": 1, "author": initial, "text": "다른 건 서류에 승인이 나서 선적 서류를 다시 받았어요."}}
+	return {"guestLine": "여기 제 방 맞아요? 들어가 보니 뭔가 이상한데요.", "guestFace": "angry",
+		"minjiLine": ("그 방 말고 하우스키핑이 막 정비해 준 %s호로 구워야지." % target_room()) if code == "wrong_type" else ("%s호는 %s 방이야. VC 뜬 방에만 키 구워." % [num, code]),
+		"penalty": GENERIC_WRONG_PENALTY,
+		"review": {"stars": 1, "author": initial, "text": "엉뚱한 방 키를 받아서 다시 내려왔어요."}}
 
 
 func reply(choice_id: String) -> Dictionary:
@@ -428,7 +483,29 @@ func choices() -> Array:
 	var gd := guest()
 	if gd.get("kind", "") == "revisit_echo":
 		return revisit_branch().get("choices", [])
+	var by_flag: Dictionary = gd.get("choicesIfFlag", {})
+	for f in by_flag.keys():
+		if flags.get(f, false):
+			return by_flag[f]
 	return gd.get("choices", [])
+
+
+## A guest's first line, or the variant for a memory carried over from an earlier day.
+func opening_line():
+	return _flag_variant(guest(), "openingLine")
+
+
+## The rookie's frozen line in a protect_rookie incident, with the same flag variants.
+func rookie_line() -> String:
+	return str(_flag_variant(guest(), "jihoonLine"))
+
+
+func _flag_variant(gd: Dictionary, key: String):
+	var by_flag: Dictionary = gd.get(key + "IfFlag", {})
+	for f in by_flag.keys():
+		if flags.get(f, false):
+			return by_flag[f]
+	return gd.get(key, "")
 
 
 func choices_for_tools(tools: Array) -> Array:
@@ -472,11 +549,15 @@ func choose(choice_id: String) -> Dictionary:
 	if gd.kind == "cash_audit":
 		var cl: Dictionary = day().cashLedger
 		var gap := int(cl.countedActual) - int(cl.ledgerExpected) + cd
+		# paying a doubled invoice: the gap is the overpayment that left the company, not a closed ledger
+		if c.has("auditGap"):
+			gap = int(c.auditGap)
 		if c.get("ledgerResolved", false):
 			gap = 0
 			var clue: Dictionary = cl.get("hiddenClue", {})
 			if clue.get("revealedBy", "") == choice_id:
-				day_log.clue = "%s %s호 %s" % [clue.time, clue.room, clue.text]
+				var ref := str(clue.get("ref", "%s호" % str(clue.get("room", ""))))
+				day_log.clue = "%s %s %s" % [clue.time, ref, clue.text]
 				res.clue = day_log.clue
 		day_log.audit_gap = gap
 	elif c.has("setFlag") and c.setFlag.get("thuy_cash_unlogged", false):
@@ -496,6 +577,8 @@ func choose(choice_id: String) -> Dictionary:
 	if gd.kind == "overbooking_climax":
 		if c.get("promotion", false):
 			promoted = true
+			if not promo_days.has(day_number()):
+				promo_days.append(day_number())
 			var p: Dictionary = gd.promotion
 			floor_no = int(p.toFloor)
 			rank_title = str(p.newRankTitle)
@@ -517,7 +600,7 @@ func complete_followup() -> Dictionary:
 				r.status = ch.to
 				r.statusKo = campaign.roomStatusCodes.get(ch.to, r.statusKo).split(".")[0]
 				if ch.to == "VC":
-					r.note = "하우스키핑 방금 정비 완료"
+					r.note = str(fu.get("roomNote", ui("followUpNote", "하우스키핑 방금 정비 완료")))
 	g.pending_followup = false
 	g.followup_ready = fu.get("issueKey", false)
 	g.selected_room = ""
@@ -560,7 +643,8 @@ func hint_text() -> String:
 
 
 ## Patience line for at50/at80, preferring the current revisit branch's own lines.
-func patience_line(ev: String) -> String:
+## Returns the raw value: a String, or an {en, ko} Dictionary the caller reads in the current language.
+func patience_line(ev: String) -> Variant:
 	var gd := guest()
 	if gd.is_empty():
 		return ""
@@ -569,7 +653,8 @@ func patience_line(ev: String) -> String:
 		var b := revisit_branch()
 		if b.has("patienceLines"):
 			lines = b.patienceLines
-	return str(lines.get(ev, ""))
+	var v = lines.get(ev, "")
+	return v if typeof(v) == TYPE_DICTIONARY else str(v)
 
 
 ## True when the guest's waiting lines are warm (no angry face on at80).
@@ -677,6 +762,7 @@ func advance_day() -> bool:
 func to_dict(phase: String = "brief") -> Dictionary:
 	return {
 		"version": SAVE_VERSION,
+		"job": job_id(),
 		"phase": phase,
 		"day_index": day_index,
 		"stats": stats.duplicate(),
@@ -684,6 +770,7 @@ func to_dict(phase: String = "brief") -> Dictionary:
 		"owned": owned.duplicate(),
 		"flags": flags.duplicate(),
 		"promoted": promoted,
+		"promo_days": promo_days.duplicate(),
 		"floor_no": floor_no,
 		"rank_title": rank_title,
 		"days_completed": days_completed,
@@ -695,6 +782,9 @@ func to_dict(phase: String = "brief") -> Dictionary:
 func from_dict(d: Dictionary) -> bool:
 	if int(d.get("version", 0)) != SAVE_VERSION:
 		return false
+	# a save from the other job's slot never loads into this campaign (saves from before the split carry no job)
+	if d.has("job") and str(d.job) != job_id():
+		return false
 	day_index = clampi(int(d.day_index), 0, day_count() - 1)
 	stats = {}
 	for k in STAT_KEYS:
@@ -703,11 +793,24 @@ func from_dict(d: Dictionary) -> bool:
 	owned = Array(d.owned)
 	flags = Dictionary(d.flags)
 	promoted = bool(d.promoted)
+	promo_days = []
+	for x in d.get("promo_days", []):
+		promo_days.append(int(x))
+	# saves from before promo_days only knew one climax: the first climax day
+	if promoted and promo_days.is_empty():
+		for dd in campaign.days:
+			for gg in dd.guests:
+				if gg.get("kind", "") == "overbooking_climax" and promo_days.is_empty():
+					promo_days.append(int(dd.day))
 	floor_no = int(d.floor_no)
 	rank_title = str(d.rank_title)
 	days_completed = int(d.days_completed)
 	campaign_done = bool(d.get("campaign_done", false))
 	history = Array(d.get("history", []))
+	# a run that finished the shorter campaign carries on into the days added since
+	extended = campaign_done and days_completed < day_count()
+	if extended:
+		campaign_done = false
 	start_day(true)
 	return true
 

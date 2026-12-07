@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24d7e-75b2-77d0-aa16-0b08b558a6ac"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one portrait close-up of Mongle discovering the empty rice bowl.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle stares in shock at three lonely rice grains in a cozy felt restaurant."}}
+{"type":"turn.completed","usage":{"input_tokens":97298,"cached_input_tokens":80896,"cache_write_input_tokens":0,"output_tokens":1227,"reasoning_output_tokens":133}}

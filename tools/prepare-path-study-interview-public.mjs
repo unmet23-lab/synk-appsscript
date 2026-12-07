@@ -24,10 +24,11 @@ export const STUDY_IMAGES = Object.freeze(['interviewers-720.webp', 'interviewer
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const slash = (p) => p.split(path.sep).join('/');
 
-/** 앱(계정 서버)과 면접실(기기 안 음성 인식 · 영상 저장소)의 허용을 합친 것. 인라인 스크립트와 eval은 없다. */
+/** 앱(계정 서버)과 면접실(기기 안 음성 인식 · 영상 저장소 · CDN 음성 모델)의 허용을 합친 것. 인라인 스크립트와 eval은 없다. */
+export const CDN_PATH_MODELS_PREFIX = 'https://cdn.synk.im/site/v1/path-models/';
 export function studyInterviewCsp(config) {
   const account = [...new Set([new URL(config.supabaseUrl).origin, new URL(config.accountApiUrl).origin])].join(' ');
-  return `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: ${PUBLIC_PREFIX}; font-src 'self'; connect-src 'self' blob: ${PUBLIC_PREFIX} ${account}; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'`;
+  return `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: ${PUBLIC_PREFIX}; font-src 'self'; connect-src 'self' blob: ${PUBLIC_PREFIX} ${CDN_PATH_MODELS_PREFIX} ${account}; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'`;
 }
 
 export async function bundleStudyInterview({ root = ROOT } = {}) {

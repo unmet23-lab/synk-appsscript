@@ -37,6 +37,7 @@ const 존후보 = ['asia-northeast3-a', 'asia-northeast3-b', 'asia-northeast3-c'
 const 머신후보 = ['c2d-highcpu-32', 'c2d-highcpu-16', 'n2d-highcpu-16'];
 const 머신 = 머신후보[0];
 const 디스크GB = 200;
+const 슬롯최소여유KB = 50 * 1024 * 1024; // 50 GiB — 이보다 덜 남으면 빈 슬롯의 죽은 작업 폴더를 오래된 것부터 비운다
 const 쉬면끄기분 = 30;
 const 서버이름 = 'synk-worker-1';
 // 상시 유지(12-07 · 31일 환영 크레딧 기간): 이 파일에 적힌 Unix epoch 초까지는 쉬어도 끄지 않는다. 그 시각이 지나면 저절로 예전 30분 쉬면 끄기로 돌아간다(Fail-safe).
@@ -167,10 +168,201 @@ OnUnitActiveSec=2min
 [Install]
 WantedBy=timers.target
 U
+cat > /opt/synk-worker/슬롯정리.sh <<'SLOTGC'
+#!/bin/bash
+# 15분마다(synk-slot-gc.timer) 쉬고 있는 원격 코딩 슬롯의 죽은 작업 폴더를 치우고,
+# 디스크 여유가 50GiB(SYNK_MIN_FREE_KB) 아래로 떨어지면 빈 슬롯의 죽은 작업 폴더를 오래된 것부터 비운다.
+# 각 슬롯의 coding.lock에 비차단 배타(flock -n)를 쥐고 실행 사용자(claude-worker*) 프로세스가 0개일 때만 건드린다 — 돌고 있는 슬롯은 건드리지 않는다.
+set -u
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
+BASE=/opt/synk-worker
+LOG="$BASE/슬롯정리.log"
+MIRROR=${클로드저장소미러}
+MIRROR_LOCK_DIR=${클로드잠금뿌리}
+MIN_FREE_KB="\${SYNK_MIN_FREE_KB:-${슬롯최소여유KB}}"
+case "$MIN_FREE_KB" in ""|*[!0-9]*) MIN_FREE_KB=0;; esac
+
+log_gc() {
+  printf '%s %s\\n' "$(date -Is 2>/dev/null || date)" "$1" >> "$LOG" 2>/dev/null || true
+}
+
+free_kb() {
+  local kb
+  kb=$(df -Pk "$BASE" 2>/dev/null | awk 'NR==2 {print $(NF-2)}' || true)
+  case "$kb" in ""|*[!0-9]*) echo "";; *) echo "$kb";; esac
+}
+
+# 실행 사용자 프로세스가 하나도 없는지 확인(fail-closed: pgrep이 정확히 1을 낼 때만 없음 확정).
+worker_idle() {
+  id -u "$1" >/dev/null 2>&1 || return 0
+  pgrep -u "$1" >/dev/null 2>&1
+  [ $? -eq 1 ]
+}
+
+# 미러 참조 삭제는 반드시 ${사용자} 권한으로 .mirror.lock 아래에서 돌린다(root가 미러 파일 소유권을 바꾸지 않게).
+drop_ref() {
+  local ref=$1
+  [ -d "$MIRROR/objects" ] && [ ! -L "$MIRROR" ] && [ -d "$MIRROR_LOCK_DIR" ] && [ ! -L "$MIRROR_LOCK_DIR" ] && [ ! -L "$MIRROR_LOCK_DIR/.mirror.lock" ] || return 0
+  runuser -u ${사용자} -- /bin/sh -c 'umask 022; (flock -w 5 9 && git -C "$1" update-ref -d "$2") 9>>"$3/.mirror.lock"' sh "$MIRROR" "$ref" "$MIRROR_LOCK_DIR" </dev/null >/dev/null 2>&1 || true
+}
+
+# 슬롯별 폴더 없는 미러 참조 정리(slot-N만).
+prune_slot_refs() {
+  local slot=$1 jobs=$2
+  [ -d "$MIRROR/objects" ] && [ ! -L "$MIRROR" ] && [ -d "$MIRROR_LOCK_DIR" ] && [ ! -L "$MIRROR_LOCK_DIR" ] && [ ! -L "$MIRROR_LOCK_DIR/.mirror.lock" ] || return 0
+  runuser -u ${사용자} -- /bin/sh -c 'umask 022; (flock -w 5 9 && git -C "$1" for-each-ref --format="%(refname)" "refs/synk-claude/slot-$2/" | while IFS= read -r r; do [ -d "$3/\${r##*/}" ] || git -C "$1" update-ref -d "$r"; done) 9>>"$4/.mirror.lock"' sh "$MIRROR" "$slot" "$jobs" "$MIRROR_LOCK_DIR" </dev/null >/dev/null 2>&1 || true
+}
+
+# 1차: 나이 지난 작업 폴더(.keep-fail 30분 · .keep/무표시 3시간) · 고아 마커 · 슬롯 미러 참조 정리.
+clean_slot_age() (
+  slot=$1; lock_dir=$2; jobs_dir=$3; worker=$4
+  [ -d "$lock_dir" ] && [ ! -L "$lock_dir" ] && [ ! -L "$lock_dir/coding.lock" ] || exit 0
+  [ -d "$jobs_dir" ] && [ ! -L "$jobs_dir" ] || exit 0
+  [ -e "$lock_dir/coding.lock" ] || { [ -n "$(ls -A "$jobs_dir" 2>/dev/null)" ] || exit 0; }
+  exec 9>>"$lock_dir/coding.lock" 2>/dev/null || exit 0
+  chown ${사용자}:${사용자} "$lock_dir/coding.lock" 2>/dev/null || true
+  chmod 600 "$lock_dir/coding.lock" 2>/dev/null || true
+  flock -n 9 || exit 0
+  worker_idle "$worker" || exit 0
+  cd -P "$jobs_dir" 2>/dev/null && [ "$(pwd -P)" = "$jobs_dir" ] || exit 0
+  for name in *; do
+    case "$name" in ''|'*'|.|..|*/*) continue;; esac
+    [ -d "./$name" ] && [ ! -L "./$name" ] || continue
+    kf="$lock_dir/.keep-fail.$name"; k="$lock_dir/.keep.$name"
+    if [ -f "$kf" ] && [ ! -L "$kf" ]; then m="$kf"; lim=30
+    elif [ -f "$k" ] && [ ! -L "$k" ]; then m="$k"; lim=180
+    else m="./$name"; lim=180; fi
+    if [ -n "$(find "$m" -maxdepth 0 -mmin "+$lim" 2>/dev/null || true)" ]; then
+      if rm -rf -- "./$name" && [ ! -e "./$name" ] && [ ! -L "./$name" ]; then
+        rm -f -- "$k" "$kf"
+        if [ "$slot" = legacy ]; then drop_ref "refs/synk-claude/$name"; else drop_ref "refs/synk-claude/slot-$slot/$name"; fi
+        log_gc "age slot=$slot job=$name free_kb=$(free_kb)"
+      else
+        log_gc "age-rm-failed slot=$slot job=$name"
+      fi
+    fi
+  done
+  if [ "$slot" != legacy ]; then prune_slot_refs "$slot" "$jobs_dir"; fi
+  find "$lock_dir" -maxdepth 1 -name ".base-index.*" -type f -mmin +180 -delete 2>/dev/null || true
+  for f in "$lock_dir"/.keep.* "$lock_dir"/.keep-fail.*; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    case "\${f##*/}" in
+      .keep-fail.*) id="\${f##*/.keep-fail.}"; lim=30;;
+      .keep.*) id="\${f##*/.keep.}"; lim=180;;
+      *) continue;;
+    esac
+    [ ! -e "$jobs_dir/$id" ] && [ ! -L "$jobs_dir/$id" ] || continue
+    [ -n "$(find "$f" -maxdepth 0 -mmin "+$lim" 2>/dev/null || true)" ] && rm -f -- "$f"
+  done
+)
+
+# 2차 비상 정리용: 빈 슬롯의 죽은 작업 폴더를 "mtime<TAB>slot<TAB>lock_dir<TAB>jobs_dir<TAB>worker<TAB>name"으로 수집.
+list_slot_jobs() (
+  slot=$1; lock_dir=$2; jobs_dir=$3; worker=$4
+  [ -d "$lock_dir" ] && [ ! -L "$lock_dir" ] && [ ! -L "$lock_dir/coding.lock" ] || exit 0
+  [ -d "$jobs_dir" ] && [ ! -L "$jobs_dir" ] || exit 0
+  [ -n "$(ls -A "$jobs_dir" 2>/dev/null)" ] || exit 0
+  exec 9>>"$lock_dir/coding.lock" 2>/dev/null || exit 0
+  chown ${사용자}:${사용자} "$lock_dir/coding.lock" 2>/dev/null || true
+  chmod 600 "$lock_dir/coding.lock" 2>/dev/null || true
+  flock -n 9 || exit 0
+  worker_idle "$worker" || exit 0
+  cd -P "$jobs_dir" 2>/dev/null && [ "$(pwd -P)" = "$jobs_dir" ] || exit 0
+  for name in *; do
+    case "$name" in ''|'*'|.|..|*[!A-Za-z0-9._-]*) continue;; esac
+    [ -d "./$name" ] && [ ! -L "./$name" ] || continue
+    kf="$lock_dir/.keep-fail.$name"; k="$lock_dir/.keep.$name"
+    if [ -f "$kf" ] && [ ! -L "$kf" ]; then m="$kf"
+    elif [ -f "$k" ] && [ ! -L "$k" ]; then m="$k"
+    else m="./$name"; fi
+    ts=$(stat -c %Y "$m" 2>/dev/null || echo 0)
+    printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' "$ts" "$slot" "$lock_dir" "$jobs_dir" "$worker" "$name"
+  done
+)
+
+# 비상 정리: 지우기 직전에 그 슬롯 잠금, 프로세스 상태, 공용 비상정리 잠금(.gc-evict.lock), 디스크 여유를 모두 다시 확인(TOCTOU·슬롯간 중복삭제 방지)한 뒤 1개만 지운다.
+evict_one_job() (
+  slot=$1; lock_dir=$2; jobs_dir=$3; worker=$4; name=$5
+  case "$name" in ''|.|..|*[!A-Za-z0-9._-]*) exit 0;; esac
+  [ -d "$lock_dir" ] && [ ! -L "$lock_dir" ] && [ ! -L "$lock_dir/coding.lock" ] || exit 0
+  [ -d "$jobs_dir" ] && [ ! -L "$jobs_dir" ] || exit 0
+  exec 9>>"$lock_dir/coding.lock" 2>/dev/null || exit 0
+  chown ${사용자}:${사용자} "$lock_dir/coding.lock" 2>/dev/null || true
+  chmod 600 "$lock_dir/coding.lock" 2>/dev/null || true
+  flock -n 9 || exit 0
+  worker_idle "$worker" || exit 0
+  [ -d "$MIRROR_LOCK_DIR" ] && [ ! -L "$MIRROR_LOCK_DIR" ] && [ ! -L "$MIRROR_LOCK_DIR/.gc-evict.lock" ] || exit 0
+  exec 6>>"$MIRROR_LOCK_DIR/.gc-evict.lock" 2>/dev/null || exit 0
+  chown ${사용자}:${사용자} "$MIRROR_LOCK_DIR/.gc-evict.lock" 2>/dev/null || true
+  chmod 600 "$MIRROR_LOCK_DIR/.gc-evict.lock" 2>/dev/null || true
+  flock -w 30 6 || exit 0
+  avail=$(free_kb)
+  [ -n "$avail" ] && [ "$avail" -lt "$MIN_FREE_KB" ] || exit 0
+  cd -P "$jobs_dir" 2>/dev/null && [ "$(pwd -P)" = "$jobs_dir" ] || exit 0
+  [ -d "./$name" ] && [ ! -L "./$name" ] || exit 0
+  if rm -rf -- "./$name" && [ ! -e "./$name" ] && [ ! -L "./$name" ]; then
+    rm -f -- "$lock_dir/.keep.$name" "$lock_dir/.keep-fail.$name"
+    if [ "$slot" = legacy ]; then drop_ref "refs/synk-claude/$name"; else drop_ref "refs/synk-claude/slot-$slot/$name"; fi
+    log_gc "low-disk slot=$slot job=$name free_kb=$(free_kb)"
+  else
+    log_gc "low-disk-rm-failed slot=$slot job=$name"
+  fi
+)
+
+clean_slot_age legacy ${클로드잠금뿌리} ${클로드작업뿌리} ${클로드사용자}
+for s in ${슬롯번호들}; do
+  clean_slot_age "$s" "${클로드슬롯잠금뿌리}/slot-$s" "${클로드슬롯작업뿌리}/slot-$s" "claude-worker-$s"
+done
+
+if [ "$MIN_FREE_KB" -gt 0 ]; then
+  avail=$(free_kb)
+  if [ -n "$avail" ] && [ "$avail" -lt "$MIN_FREE_KB" ]; then
+    while IFS=$'\\t' read -r _ts slot lock_dir jobs_dir worker name; do
+      [ -n "$name" ] || continue
+      avail=$(free_kb)
+      [ -n "$avail" ] && [ "$avail" -lt "$MIN_FREE_KB" ] || break
+      evict_one_job "$slot" "$lock_dir" "$jobs_dir" "$worker" "$name"
+    done < <(
+      {
+        list_slot_jobs legacy ${클로드잠금뿌리} ${클로드작업뿌리} ${클로드사용자}
+        for s in ${슬롯번호들}; do
+          list_slot_jobs "$s" "${클로드슬롯잠금뿌리}/slot-$s" "${클로드슬롯작업뿌리}/slot-$s" "claude-worker-$s"
+        done
+      } | sort -n -k1,1
+    )
+    avail=$(free_kb)
+    if [ -n "$avail" ] && [ "$avail" -lt "$MIN_FREE_KB" ]; then
+      log_gc "low-disk-still-low free_kb=$avail min_kb=$MIN_FREE_KB"
+    fi
+  fi
+fi
+
+if [ -f "$LOG" ] && [ ! -L "$LOG" ] && [ "$(wc -l < "$LOG" 2>/dev/null || echo 0)" -gt 1000 ]; then
+  rm -f "$LOG.tmp" && tail -n 500 "$LOG" > "$LOG.tmp" 2>/dev/null && mv -f "$LOG.tmp" "$LOG" 2>/dev/null || rm -f "$LOG.tmp" 2>/dev/null
+fi
+SLOTGC
+chmod +x /opt/synk-worker/슬롯정리.sh
+cat > /etc/systemd/system/synk-slot-gc.service <<'U'
+[Unit]
+Description=SYNK worker slot GC and disk guard
+[Service]
+Type=oneshot
+ExecStart=/opt/synk-worker/슬롯정리.sh
+U
+cat > /etc/systemd/system/synk-slot-gc.timer <<'U'
+[Unit]
+Description=SYNK worker slot GC every 15 minutes
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+[Install]
+WantedBy=timers.target
+U
 date +%s > /opt/synk-worker/마지막일.txt
 systemctl daemon-reload
 rc=0
 systemctl enable --now synk-idle-stop.timer || { echo "쉬면 끄기 켜기 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
+systemctl enable --now synk-slot-gc.timer || { echo "슬롯 정리 켜기 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
 echo "켜짐 $(date -Is)" >> /opt/synk-worker/켜짐.log
 # 부팅 디스크를 키웠을 때 파티션·파일시스템이 따라 크도록 매 부팅 안전하게 시도한다(실패해도 다음 설치를 막지 않는다).
 command -v growpart >/dev/null 2>&1 && { growpart /dev/sda 1 || true; }
@@ -1005,5 +1197,5 @@ if (require.main === module) {
 }
 
 module.exports = { 주소얻기, 잠깐, 토큰, ssh확인, abortError, ssh인자, 열쇠지문고정, 사용자, 클로드사용자, 클로드로그인뿌리, 클로드잠금뿌리, 클로드작업뿌리, 클로드저장소미러, 클로드노드캐시,
-  클로드슬롯수, 클로드슬롯사용자목록, 클로드슬롯잠금뿌리, 클로드슬롯작업뿌리, 클로드슬롯로그인뿌리, 클로드슬롯준비표식,프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 시작스크립트, 머신검증,
+  클로드슬롯수, 클로드슬롯사용자목록, 클로드슬롯잠금뿌리, 클로드슬롯작업뿌리, 클로드슬롯로그인뿌리, 클로드슬롯준비표식,프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 슬롯최소여유KB, 시작스크립트, 머신검증,
   상시유지파일, 상시유지최대일, 상시유지초계산, 상시유지판정, 상시유지요약, 상시유지쓰기명령, 상시유지지우기명령, 상시유지읽기명령, 블렌더판, 러스트판 };

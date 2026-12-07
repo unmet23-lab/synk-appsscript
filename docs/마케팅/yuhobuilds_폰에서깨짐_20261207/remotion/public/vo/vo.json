@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1207,
+  "lufs": -17
+ },
+ "made": "2026-12-07T06:37:24.071Z",
+ "lines": [
+  {
+   "id": "V1",
+   "text": "AI로 만든 공고 화면, PC에선 멀쩡했는데요,",
+   "dur": 2.412,
+   "syllablesPerSec": 6.22,
+   "src": "V1.wav",
+   "key": "f36a6d87d457f822c7ab77e3bf36e3a2",
+   "words": 6
+  },
+  {
+   "id": "V2",
+   "text": "폰으로 열자, 제목이 한 글자씩 세로로 꺾였어요.",
+   "dur": 2.642,
+   "syllablesPerSec": 7.19,
+   "src": "V2.wav",
+   "key": "c7d5c7c87dc39da0dad6eb5243bd28b4",
+   "words": 7
+  },
+  {
+   "id": "V3",
+   "text": "창을 줄여 보니, 폰 크기 가까이 가면 이렇게 무너져요.",
+   "dur": 2.527,
+   "syllablesPerSec": 8.31,
+   "src": "V3.wav",
+   "key": "43d08ee7aff5dfde48b8d3ddf9b3c732",
+   "words": 9
+  },
+  {
+   "id": "V4",
+   "text": "그래서 새 클로드에 한 줄을 붙여 세 번 맡겼더니, 세 번 다 고쳤어요.",
+   "dur": 3.268,
+   "syllablesPerSec": 7.96,
+   "src": "V4.wav",
+   "key": "6a9e520b6b58709706259f7264e9e28f",
+   "words": 13
+  },
+  {
+   "id": "V5",
+   "text": "고친 화면은 끝까지 줄여도 제목이 한 줄 그대로예요.",
+   "dur": 2.681,
+   "syllablesPerSec": 7.83,
+   "src": "V5.wav",
+   "key": "2661e872e3a4542289019606899b3864",
+   "words": 8
+  },
+  {
+   "id": "V6",
+   "text": "AI가 만든 화면은, 폰 크기까지 줄여 보라고 시키세요.",
+   "dur": 2.745,
+   "syllablesPerSec": 7.29,
+   "src": "V6.wav",
+   "key": "62b0237bca665fcd75dbfa0f0b5c6032",
+   "words": 8
+  },
+  {
+   "id": "P2",
+   "text": "그 한 줄과 점검표는, 댓글에 폰 남기시면 PDF로 드려요.",
+   "dur": 3.049,
+   "syllablesPerSec": 6.56,
+   "src": "P2.wav",
+   "key": "bf7f1a591536f5448c22e5a9c1ebe2c4",
+   "words": 9
+  },
+  {
+   "id": "P2G",
+   "text": "그 한 줄과 점검표는, 게시글 주소에서 PDF로 받으세요.",
+   "dur": 2.802,
+   "syllablesPerSec": 7.14,
+   "src": "P2G.wav",
+   "key": "6f089a5bad75e1d1e95034fd3b756f6e",
+   "words": 8
+  }
+ ]
+}

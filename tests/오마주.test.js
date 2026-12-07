@@ -135,3 +135,160 @@ test('합성 영상 — 빨강 1.2초 · 파랑 1.5초 · 무늬 1.3초의 컷�
     assert.equal(오마주.probe(file).길이, 4);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ── 소리 악보(tools/미디어지문.js) 연동 — 지문은 가짜로 주입한다 ──
+const 가짜지문 = (over = {}) => ({
+  판: 1, 파일: { 길이초: 4, sha256: 'a'.repeat(64) }, 시각: { 컷: [0, 1.2, 2.7], 박자: [1.2, 2.7], 컷수: 3, 컷간격중앙초: 1.3, 첫컷초: 1.2, 첫3초평균변화: 0.2 },
+  음향: { 음량LUFS: -14, 무음비율: 0.1, 최장단조구간초: 0, 무음구간: [] },
+  효과음: { 분석가능: true, 보컬분리됨: false, 사건: [{ 시작초: 1.2, 끝초: 1.5, 태그: 'secret whoosh words', 종류: 'WHOOSH', 신뢰도: 0.6 }], 사건수: 1, 분당밀도: 15, 첫3초소리사건있음: true, 음악비율: 0.3, BGM의존의심: false, 컷인근소리비율: 0.5 },
+  ...over,
+});
+
+test('오마주.json 소리악보 — 숫자 · 초만 쓰고, 못 잰 회차는 옛 값을 지킨다', () => {
+  const 지문 = require('../tools/미디어지문.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '오마주-편-'));
+  try {
+    const 기본 = { 원본: { 주소: 'x', 길이: 4 }, 컷: [0, 1.2], 박자: [1.2], 긴구성: [], 멈춤: { 비율: 0, 구간: [] }, 갈래: '형식만', 폴더: dir };
+    오마주.writeEpisode(dir, { ...기본, 소리악보: 지문.소리악보요약(가짜지문()) });
+    const j = JSON.parse(fs.readFileSync(path.join(dir, '오마주.json'), 'utf8'));
+    assert.equal(j.소리악보.효과음.사건수, 1);
+    assert.deepEqual(j.소리악보.효과음.갈래수, { WHOOSH: 1 });
+    assert.ok(!JSON.stringify(j).includes('secret whoosh words'), '태그 글은 공개 저장소에 쓰지 않는다');
+    오마주.writeEpisode(dir, 기본);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, '오마주.json'), 'utf8')).소리악보.효과음.사건수, 1);
+    const 처음 = fs.mkdtempSync(path.join(os.tmpdir(), '오마주-편-'));
+    try { 오마주.writeEpisode(처음, 기본); assert.ok(!('소리악보' in JSON.parse(fs.readFileSync(path.join(처음, '오마주.json'), 'utf8')))); } finally { fs.rmSync(처음, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('오마주.json 소리악보 — 지문없음 · 다시 받고 못 잼 · 원본 교체 때는 옛 소리악보를 물려주지 않는다(12-07 교차 검수 P1)', () => {
+  const 지문 = require('../tools/미디어지문.js');
+  const 읽기 = (d) => JSON.parse(fs.readFileSync(path.join(d, '오마주.json'), 'utf8'));
+  const 기본 = (dir) => ({ 원본: { 주소: 'https://www.youtube.com/shorts/Ia6gYNDm-7o', 길이: 4 }, 컷: [0, 1.2], 박자: [1.2], 긴구성: [], 멈춤: { 비율: 0, 구간: [] }, 갈래: '형식만', 폴더: dir });
+  const 새판 = (f) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), '오마주-소리악보-'));
+    try { 오마주.writeEpisode(dir, { ...기본(dir), 소리악보: 지문.소리악보요약(가짜지문()) }); assert.ok(읽기(dir).소리악보); f(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  };
+  새판((dir) => { 오마주.writeEpisode(dir, { ...기본(dir), 지문없음: true }); assert.ok(!('소리악보' in 읽기(dir)), '--지문없음'); });
+  새판((dir) => { 오마주.writeEpisode(dir, { ...기본(dir), 다시: true }); assert.ok(!('소리악보' in 읽기(dir)), '--다시인데 못 잼'); });
+  새판((dir) => { 오마주.writeEpisode(dir, { ...기본(dir), 원본: { 주소: 'https://www.youtube.com/shorts/AAAAAAAAAAA', 길이: 4 } }); assert.ok(!('소리악보' in 읽기(dir)), '원본 주소가 바뀜'); });
+  새판((dir) => { 오마주.writeEpisode(dir, { ...기본(dir), 원본: { 주소: 'https://www.youtube.com/shorts/Ia6gYNDm-7o', 길이: 9.5 } }); assert.ok(!('소리악보' in 읽기(dir)), '원본 길이가 바뀜'); });
+  새판((dir) => { 오마주.writeEpisode(dir, 기본(dir)); assert.equal(읽기(dir).소리악보.효과음.사건수, 1, '같은 원본에서 그냥 못 잰 회차는 지킨다'); });
+  새판((dir) => {
+    const 새악보 = 지문.소리악보요약(가짜지문({ 효과음: { ...가짜지문().효과음, 사건수: 7 } }));
+    오마주.writeEpisode(dir, { ...기본(dir), 원본: { 주소: 'https://www.youtube.com/shorts/AAAAAAAAAAA', 길이: 6 }, 소리악보: 새악보, 다시: true });
+    assert.equal(읽기(dir).소리악보.효과음.사건수, 7, '새로 잰 값은 그대로 쓴다');
+  });
+});
+
+function 합성편(dir, 첫색 = 'red') {
+  const file = path.join(dir, 'a.mp4');
+  const r = spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=${첫색}:s=180x320:r=30:d=1.2`, '-f', 'lavfi', '-i', 'color=c=blue:s=180x320:r=30:d=1.5',
+    '-f', 'lavfi', '-i', 'testsrc2=s=180x320:r=30:d=1.3', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4:sample_rate=44100',
+    '-filter_complex', '[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]', '-map', '[v]', '-map', '3:a', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', file], { windowsHide: true });
+  assert.equal(r.status, 0, String(r.stderr));
+  return file;
+}
+
+test('나란히 소리 비교 — 소리악보가 있으면 참고로 덧붙이고 「맞음」은 그대로', () => {
+  const 지문 = require('../tools/미디어지문.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '오마주-나란히-'));
+  try {
+    const video = 합성편(dir);
+    const homage = { 원본: { 주소: 'x', 길이: 4 }, 컷: [0, 1.2, 2.7], 박자: [1.2, 2.7], 확정: true, 다르게: [] };
+    fs.writeFileSync(path.join(dir, '오마주.json'), JSON.stringify(homage));
+    const 없음 = 오마주.sideCheck(dir, { 영상: video, 지문뽑기: () => { throw new Error('부르면 안 됨'); } });
+    assert.ok(!('소리비교' in 없음), '소리악보가 없으면 예전 결과 그대로');
+    fs.writeFileSync(path.join(dir, '오마주.json'), JSON.stringify({ ...homage, 소리악보: 지문.소리악보요약(가짜지문({ 효과음: { ...가짜지문().효과음, 분당밀도: 30 } })) }));
+    let 받은 = null;
+    const 있음 = 오마주.sideCheck(dir, { 영상: video, 보컬분리: true, 지문뽑기: (f, o) => { 받은 = o; return 가짜지문(); } });
+    assert.equal(있음.맞음, 없음.맞음);
+    assert.deepEqual(있음.항목, 없음.항목);
+    assert.equal(있음.소리비교.분당밀도차, -15);
+    assert.match(있음.소리비교.요약줄, /효과음 분당 -15개/);
+    assert.equal(받은.보컬분리, true);
+    const 실패 = 오마주.sideCheck(dir, { 영상: video, 지문뽑기: () => { throw new Error('earshot 고장'); } });
+    assert.equal(실패.소리비교.오류, 'earshot 고장');
+    assert.equal(실패.맞음, 없음.맞음, '지문이 실패해도 나란히는 끝난다');
+    // --지문없음이면 소리악보가 있어도 지문을 뽑지 않는다(12-07 교차 검수 P1)
+    const 건너뜀 = 오마주.sideCheck(dir, { 영상: video, 지문없음: true, 지문뽑기: () => { throw new Error('부르면 안 됨'); } });
+    assert.ok(!('소리비교' in 건너뜀));
+    assert.equal(건너뜀.맞음, 없음.맞음);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('분해 — 측정.json에 전체 지문, 오마주.json에 소리악보, 지문이 실패해도 분해는 끝난다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '오마주-분해-'));
+  try {
+    const video = 합성편(dir);
+    const 밖 = path.join(dir, '밖'), 편 = path.join(dir, '편');
+    let 받은 = null;
+    // 가짜 지문의 sha256은 실제 원본 바이트 해시로 맞춘다 — 다르면 「원본이 바뀌었다」로 보고 옛 악보를 비운다(12-07 2차 교차 검수 P1)
+    const 지문 = require('../tools/미디어지문.js');
+    const r = 오마주.decompose(video, { 밖, 편, 갈래: '형식만', 주소: 'https://www.youtube.com/shorts/Ia6gYNDm-7o', 보컬분리: true, 지문뽑기: (f, o) => { 받은 = o; return 가짜지문({ 파일: { 길이초: 4, sha256: 지문.파일해시(f) } }); } });
+    assert.deepEqual(받은, { 보컬분리: true });
+    assert.equal(r.소리악보.효과음.사건수, 1);
+    const 측정 = JSON.parse(fs.readFileSync(path.join(밖, '측정.json'), 'utf8'));
+    assert.equal(측정.미디어지문.효과음.사건[0].태그, 'secret whoosh words', '측정.json(git 밖)에는 전체 지문');
+    const j = JSON.parse(fs.readFileSync(path.join(편, '오마주.json'), 'utf8'));
+    assert.equal(j.소리악보.판, 1);
+    assert.ok(!JSON.stringify(j).includes('secret whoosh words'));
+    const 실패 = 오마주.decompose(video, { 밖, 편, 주소: 'https://www.youtube.com/shorts/Ia6gYNDm-7o', 지문뽑기: () => { throw new Error('earshot 고장'); } });
+    assert.equal(실패.지문오류, 'earshot 고장');
+    assert.deepEqual(실패.컷, r.컷);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(편, '오마주.json'), 'utf8')).소리악보.판, 1, '못 잰 회차는 옛 소리악보를 지킨다');
+    오마주.decompose(video, { 밖, 편, 주소: 'https://www.youtube.com/shorts/Ia6gYNDm-7o', 지문없음: true, 지문뽑기: () => { throw new Error('부르면 안 됨'); } });
+    assert.ok(!('소리악보' in JSON.parse(fs.readFileSync(path.join(편, '오마주.json'), 'utf8'))), '--지문없음 분해는 옛 소리악보를 비운다');
+    let 불림 = false;
+    오마주.decompose(video, { 밖, 지문없음: true, 지문뽑기: () => { 불림 = true; } });
+    assert.equal(불림, false, '--지문없음이면 부르지 않는다');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('오마주.json 소리악보 — 같은 경로 · 같은 길이로 원본 바이트만 바뀌고 지문을 못 재면 옛 소리악보를 지운다(12-07 2차 교차 검수 P1)', () => {
+  const 지문 = require('../tools/미디어지문.js');
+  const 읽기 = (d) => JSON.parse(fs.readFileSync(path.join(d, '오마주.json'), 'utf8'));
+  // writeEpisode 단위 — 주소 · 길이가 같아도 원본해시가 옛 악보 sha256과 다르면 비운다, 같으면 지킨다
+  const 단위 = fs.mkdtempSync(path.join(os.tmpdir(), '오마주-해시-'));
+  try {
+    const 기본 = { 원본: { 주소: 'x', 길이: 4 }, 컷: [0, 1.2], 박자: [1.2], 긴구성: [], 멈춤: { 비율: 0, 구간: [] }, 갈래: '형식만', 폴더: 단위 };
+    오마주.writeEpisode(단위, { ...기본, 소리악보: 지문.소리악보요약(가짜지문()), 원본해시: 'a'.repeat(64) });
+    오마주.writeEpisode(단위, { ...기본, 원본해시: 'a'.repeat(64) });
+    assert.equal(읽기(단위).소리악보.효과음.사건수, 1, '같은 바이트에서 못 잰 회차는 지킨다');
+    오마주.writeEpisode(단위, { ...기본, 원본해시: 'b'.repeat(64) });
+    assert.ok(!('소리악보' in 읽기(단위)), '바이트가 바뀌었는데 못 잰 회차는 옛 악보를 비운다');
+  } finally { fs.rmSync(단위, { recursive: true, force: true }); }
+  // decompose 통합 — 같은 파일 경로에 같은 길이의 다른 영상을 덮어쓴 뒤 지문이 실패
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '오마주-교체-'));
+  try {
+    const video = 합성편(dir, 'red');
+    const 밖 = path.join(dir, '밖'), 편 = path.join(dir, '편');
+    const 주소 = 'https://www.youtube.com/shorts/Ia6gYNDm-7o';
+    오마주.decompose(video, { 밖, 편, 주소, 지문뽑기: (f) => 가짜지문({ 파일: { 길이초: 4, sha256: 지문.파일해시(f) } }) });
+    const 처음 = 읽기(편);
+    assert.ok(처음.소리악보);
+    합성편(dir, 'green'); // 같은 경로 · 같은 길이 · 다른 바이트
+    오마주.decompose(video, { 밖, 편, 주소, 지문뽑기: () => { throw new Error('earshot 고장'); } });
+    const 뒤 = 읽기(편);
+    assert.equal(뒤.원본.주소, 처음.원본.주소);
+    assert.equal(뒤.원본.길이, 처음.원본.길이, '주소 · 길이만으로는 바뀐 줄 모른다');
+    assert.ok(!('소리악보' in 뒤), '바뀐 원본에 옛 소리악보가 남지 않는다');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('CLI 직접 실행 — 분해가 미디어지문을 거쳐도 순환 require로 framesFromRaw를 잃지 않는다(12-07 교차 검수 P1)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '오마주-CLI-'));
+  try {
+    const video = 합성편(dir);
+    const 밖 = path.join(dir, '밖');
+    const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', '오마주.js'), '분해', video, '--밖', 밖, '--json'],
+      { cwd: path.join(__dirname, '..'), encoding: 'utf8', windowsHide: true, timeout: 180000 });
+    const 글 = `${r.stdout}\n${r.stderr}`;
+    assert.doesNotMatch(글, /framesFromRaw is not a function/);
+    assert.equal(r.status, 0, 글);
+    const 결과 = JSON.parse(r.stdout);
+    assert.doesNotMatch(String(결과.지문오류 || ''), /is not a function/);
+    const 측정 = JSON.parse(fs.readFileSync(path.join(밖, '측정.json'), 'utf8'));
+    if (측정.미디어지문) assert.deepEqual(측정.미디어지문.시각.컷, [0, 1.2, 2.7], '미디어지문이 오마주의 컷 셈을 그대로 썼다');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

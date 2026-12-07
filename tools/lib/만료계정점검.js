@@ -2,7 +2,7 @@
 /**
  * 아침 점검(tools/아침점검.js)이 쓰는 두 가지 순수 점검(2026-12-06). 네트워크·AI 호출 없이 파일만 읽는다.
  *
- * - 만료임박점검: docs/_ops/만료감시.json의 기한과, OpenAI 검수조직의 「결제 수단 없음 확인」(40일 유효)이
+ * - 만료임박점검: docs/_ops/만료감시.json의 기한과, OpenAI 검수조직 · Claude 무료 API 키(클로드_키목록.json 「키」)의 「결제 수단 없음 확인」(40일 유효)이
  *   (허용 파일의 확인유효일수, 7~90 정수가 아니면 40일) 만료 7일 전부터 만료 7일 뒤까지 들어오면 경보 항목을 준다.
  * - 앱계정한도점검: 지금 Claude 앱에 로그인한 계정(CLAUDE_CODE_USER_EMAIL → 앱 config.json lastKnownAccountUuid → ~/.claude.json)의 주간 사용률이 85% 이상이면, 여유 있는 다른 Claude 계정 두 개를 추천한다.
  *
@@ -11,6 +11,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { 한도키묶음읽기, 키지문계산 } = require('./오푸스워커크레딧.js');
 
 const 하루ms = 24 * 3600_000;
 const 기본감시파일 = path.join(__dirname, '..', '..', 'docs', '_ops', '만료감시.json');
@@ -65,6 +66,13 @@ function 남은표시(남은일) {
   return `만료 ${-남은일}일 경과`;
 }
 
+/** 워커와 같은 키 목록 — SYNK_CLAUDE_KEYS가 있으면 그 경로, 없으면 ~/SYNK_보안/클로드_키목록.json. node --test 안(env.NODE_TEST_CONTEXT)이면 null. */
+function 기본클로드키목록파일(env = process.env) {
+  if (env?.NODE_TEST_CONTEXT) return null; // node --test 안에서는 실제 보안 폴더를 읽지 않는다
+  if (typeof env?.SYNK_CLAUDE_KEYS === 'string' && env.SYNK_CLAUDE_KEYS.trim()) return path.resolve(env.SYNK_CLAUDE_KEYS);
+  return path.join(os.homedir(), 'SYNK_보안', '클로드_키목록.json');
+}
+
 function 기본오픈AI허용파일() {
   if (process.env.NODE_TEST_CONTEXT) return null; // node --test 안에서는 실제 보안 폴더를 읽지 않는다
   return path.join(os.homedir(), 'SYNK_보안', 'openai_검수몫.json');
@@ -74,7 +82,7 @@ function 기본오픈AI허용파일() {
  * 만료 임박 항목 — [{ 종류, 별칭, 무엇, 만료일, 남은일, 표시, 조치, 글, 짧은글 }]를 만료가 가까운 차례로 준다.
  * -7 ≤ 남은일 ≤ 기준일수일 때만 싣는다(만료 8일 넘게 지난 것과 기준보다 먼 것은 뺀다).
  */
-function 만료임박점검({ 지금 = new Date(), 기준일수 = 7, 감시파일 = 기본감시파일, 오픈AI허용파일 } = {}) {
+function 만료임박점검({ 지금 = new Date(), 기준일수 = 7, 감시파일 = 기본감시파일, 오픈AI허용파일, 클로드목록파일, env = process.env } = {}) {
   const 오늘 = kst오늘(지금);
   const 결과 = [];
   const 안인가 = (남은일) => 남은일 >= -7 && 남은일 <= 기준일수;
@@ -112,6 +120,46 @@ function 만료임박점검({ 지금 = new Date(), 기준일수 = 7, 감시파�
       조치: '결제 화면을 다시 보고 결제수단없음확인 날짜를 고친다',
       글: `OpenAI 검수조직 ${이름} 결제수단없음 확인 만료 임박(${표시}, ${만료일})`,
       짧은글: `OpenAI ${이름} 결제수단없음 확인 ${표시}(${짧은날(만료일)})`,
+    });
+  }
+
+  // 오푸스 워커의 무료 API 크레딧 키(클로드_키목록.json의 「키」) — 결제수단없음확인이 만료되면 워커가 그 키를 쓰지 않는다.
+  const 클로드파일 = 클로드목록파일 === undefined ? 기본클로드키목록파일(env) : 클로드목록파일;
+  const 클로드목록 = 클로드파일 ? JSON읽기(클로드파일) : null;
+  // 「한도키」 꼴이 하나라도 틀렸으면(배열 · 객체 아님, 이름 · 키파일 없음, 키지문 꼴 틀림, 키지문 없이 키파일을 읽지 못함) 워커가 풀 전체를 쓰지 않는다
+  // — 경보도 내지 않는다(fail-closed). 검사는 tools/lib/오푸스워커크레딧.js 한도키묶음읽기와 같은 함수다.
+  // 워커가 쓰지 않는 키도 경보하지 않는다 — 한도키와 이름 · 키 파일(Windows는 대소문자 무시) · 키지문(적힌 값과 실제 한도키 파일에서 계산한 값) 겹침 · 16자리 16진수 키지문 없음.
+  const 클로드폴더 = 클로드파일 ? path.dirname(path.resolve(클로드파일)) : null;
+  const 한도 = 클로드목록 && 클로드폴더 ? 한도키묶음읽기(클로드목록, 클로드폴더) : { 틀림: null, 이름들: new Set(), 파일들: new Set(), 지문들: new Set() };
+  const 클로드키들 = !한도.틀림 && Array.isArray(클로드목록?.키) ? 클로드목록.키 : [];
+  const 클로드유효일수 = 확인유효일수읽기(클로드목록);
+  const 경로열쇠 = 파일 => { const p = path.resolve(클로드폴더, 파일); return process.platform === 'win32' ? p.toLowerCase() : p; };
+  const { 이름들: 클로드한도키이름, 파일들: 클로드한도키파일, 지문들: 클로드한도키지문 } = 한도;
+  for (const k of 클로드키들) {
+    if (!k || typeof k !== 'object' || k.한도USD != null || k.결제수단있음 === true || k.워커제외 === true || !날짜꼴(k.결제수단없음확인)) continue;
+    if (클로드한도키이름.has(k.이름)) continue;
+    if (typeof k.키파일 === 'string' && k.키파일 && 클로드한도키파일.has(경로열쇠(k.키파일))) continue;
+    if (typeof k.키지문 !== 'string' || !/^[0-9a-f]{16}$/i.test(k.키지문)) continue;
+    if (클로드한도키지문.has(k.키지문.toLowerCase())) continue;
+    // 워커(무료키후보조회)와 같이 크레딧 만료일이 지났거나 꼴이 틀린 키, 키 파일이 없거나 실제 지문이 등록값과 다른 키는 쓰지 않으니 경보하지 않는다.
+    if (k.만료일 != null && (!날짜꼴(k.만료일) || k.만료일 < 오늘)) continue;
+    if (typeof k.키파일 !== 'string' || !k.키파일) continue;
+    let 파일지문 = null;
+    try {
+      const 값 = fs.readFileSync(path.resolve(클로드폴더, k.키파일), 'utf8').replace(/^﻿/, '').trim();
+      if (/^sk-ant-[A-Za-z0-9_-]+$/.test(값)) 파일지문 = 키지문계산(값);
+    } catch { /* 키 파일 없음 — 아래에서 뺀다 */ }
+    if (!파일지문 || 파일지문 !== k.키지문.toLowerCase() || 클로드한도키지문.has(파일지문)) continue;
+    const 만료일 = 날더하기(k.결제수단없음확인, 클로드유효일수);
+    const 남은일 = 남은일수(만료일, 오늘);
+    if (!안인가(남은일)) continue;
+    const 이름 = 별칭가림(k.이름, { 엄격: true }) || '비공개 키';
+    const 표시 = 남은표시(남은일);
+    결과.push({
+      종류: '클로드무료키', 별칭: 이름, 무엇: '결제수단없음 확인', 만료일, 남은일, 표시,
+      조치: 'Console 결제 화면을 다시 보고 클로드_키목록.json의 결제수단없음확인 날짜를 고친다',
+      글: `Claude 무료 API 키 ${이름} 결제수단없음 확인 만료 임박(${표시}, ${만료일})`,
+      짧은글: `Claude ${이름} 결제수단없음 확인 ${표시}(${짧은날(만료일)})`,
     });
   }
 
@@ -324,4 +372,4 @@ function 앱계정한도점검({ 지금 = new Date(), 기준퍼센트 = 85, 환�
   }
 }
 
-module.exports = { 만료임박점검, 만료요약, 앱계정한도점검, 남은표시, 기본감시파일 };
+module.exports = { 만료임박점검, 만료요약, 앱계정한도점검, 남은표시, 기본감시파일, 기본클로드키목록파일 };

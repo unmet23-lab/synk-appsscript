@@ -19,12 +19,22 @@ export const INTRO_SR = 48000;
 export const INTRO_SAMPLES = 345600; // 7.200초
 export const MAX_SPEECH_SEC = 6.10;
 export const DEFAULT_START_SEC = 0.35;
+export const INTRO_SCENE_CHANGE_SEC = 6.72;
 export const MAX_END_SEC = 6.50;
 export const NARRATION_LEAD = 'AI 시대 트렌드 분석, 싱크 브리핑.';
 export const FALLBACK_NARRATION = NARRATION_LEAD;
 export const BRAND_SIGNATURE_MAX_SEC = 3.8;
 export const BRAND_SIGNATURE_START_SEC = 0.75;
 const TTS_URL = (voiceId) => `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=pcm_48000`;
+
+export function checkIntroTiming(narration, transitionSec) {
+  if (!narration?.enabled) return;
+  const { startSec, durationSec } = narration;
+  if (!Number.isFinite(startSec) || startSec < 0 || !Number.isFinite(durationSec) || durationSec <= 0 ||
+      !Number.isFinite(transitionSec) || transitionSec < 0) throw new Error('인트로 목소리나 장면 전환 시각이 없어 확인할 수 없습니다.');
+  const endMs = Math.round((startSec + durationSec) * 1000);
+  if (endMs > Math.round(transitionSec * 1000)) throw new Error('인트로 목소리 종료 ' + endMs / 1000 + '초보다 장면 전환 ' + transitionSec + '초가 먼저입니다.');
+}
 
 /** 일레븐랩스 키: 인자 → 환경 변수 → ~/SYNK_보안/elevenlabs.txt의 첫 비어 있지 않은 줄. 없으면 null. */
 export function readElevenLabsKey({ apiKey, keyFile } = {}) {

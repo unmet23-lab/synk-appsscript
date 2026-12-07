@@ -286,5 +286,13 @@ export function createRsiHealthService({store,clock=()=>Date.now()}){
     });
   }
 
-  return {view,decide,snapshot,issueUploadToken,revokeUploadToken,authenticateUploadToken};
+  function badgeCount(user){
+    admin(user);
+    const board=current();
+    if(!board)return {undecided:0};
+    const decided=new Set(decisionsAll().map(item=>item.id));
+    return {undecided:(board.proposals||[]).filter(item=>!decided.has(item.id)).length};
+  }
+
+  return {view,badgeCount,decide,snapshot,issueUploadToken,revokeUploadToken,authenticateUploadToken};
 }

@@ -3,7 +3,7 @@
 // 관리자만 쓰고 체험 화면에서는 숨는다. 자료는 /api/workflow-board 한 벌이고, PC가 「--동기화 --실행」으로 판을 통째로 올린다.
 // 화면 문구에는 가운뎃점과 줄표를 쓰지 않는다. 스냅샷에서 온 글도 그리기 전에 쉼표로 바꾸고 모두 이스케이프한다.
 // 웹에서는 탐색기 폴더를 열 수 없으므로 가린 경로를 보이고 복사 단추를 둔다. 막대는 CSP(style-src 'self') 때문에 SVG 속성으로 그린다.
-const workflowBoard={userId:null,data:null,loading:false,queued:false,error:'',request:0,loadedAt:0,triedAt:0,reveal:'',
+const workflowBoard={userId:null,data:null,loading:false,queued:false,error:'',request:0,loadedAt:0,triedAt:0,badgeOrder:0,reveal:'',
   tab:'overview',search:'',beginner:true,stage:'all',actor:'all',status:'all',ghSub:'external',hfSub:'all',detail:null,focus:'',opener:''};
 const WORKFLOW_BOARD_TABS=[['overview','한눈에 보기'],['workflows','전체 워크플로우'],['github','GitHub 자산'],['models','허깅페이스와 로컬 모델'],['guide','초보자와 1인 기업가 가이드']];
 const WORKFLOW_BOARD_STATUS=[['all','모든 상태'],['live','가동 중과 확인 필요'],['attention','확인 필요만'],['paused','꺼짐만'],['one_off','1회성만']];
@@ -24,7 +24,7 @@ function workflowBoardIdentity(){
   const id=state.user?.id||null;
   if(workflowBoard.userId===id)return;
   workflowBoardClockStop();
-  Object.assign(workflowBoard,{userId:id,data:null,loading:false,queued:false,error:'',request:workflowBoard.request+1,loadedAt:0,triedAt:0,reveal:'',
+  Object.assign(workflowBoard,{userId:id,data:null,loading:false,queued:false,error:'',request:workflowBoard.request+1,loadedAt:0,triedAt:0,badgeOrder:0,reveal:'',
     tab:'overview',search:'',beginner:true,stage:'all',actor:'all',status:'all',ghSub:'external',hfSub:'all',detail:null,focus:'',opener:''});
 }
 function workflowBoardAllowed(){return Boolean(state.user)&&isAdmin()&&!(typeof isDemoMode==='function'&&isDemoMode());}
@@ -103,21 +103,21 @@ const wfbOwnKind=kind=>kind==='own-repo'||kind==='own-skill';
 async function workflowBoardLoad({quiet=false}={}){
   workflowBoardIdentity();
   if(!workflowBoardAllowed())return;
-  const request=++workflowBoard.request,user=workflowBoard.userId;
+  const request=++workflowBoard.request,user=workflowBoard.userId,order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
   workflowBoard.loading=true;workflowBoard.triedAt=Date.now();if(!quiet)workflowBoard.error='';
   workflowBoardPaint();
   try{
     const data=await api('/api/workflow-board');
     if(request!==workflowBoard.request||user!==workflowBoard.userId)return;
     const before=wfbBoardMark(workflowBoard.data);
-    workflowBoard.data=wfbObj(data);workflowBoard.loadedAt=Date.now();workflowBoard.error='';
+    workflowBoard.data=wfbObj(data);workflowBoard.loadedAt=Date.now();workflowBoard.badgeOrder=order;workflowBoard.error='';
     // 새 판이 오면(판 번호가 바뀌면, 같은 시각에 내용만 바뀐 판도) 열린 상세의 번호가 다른 줄을 가리킬 수 있으니 닫는다
     if(before!==wfbBoardMark(workflowBoard.data))workflowBoard.detail=null;
     workflowBoardFitFilters();
   }catch(error){
     if(request!==workflowBoard.request||user!==workflowBoard.userId)return;
     // 메뉴 표시를 맞추려고 조용히 읽다 실패하면 오류로 굳히지 않는다. 계기판을 보고 있을 때만 알린다.
-    if(!quiet||state.tab==='workflow-board')workflowBoard.error=error?.message||'계기판을 불러오지 못했어요.';
+    if(!quiet||workflowBoardViewActive())workflowBoard.error=error?.message||'계기판을 불러오지 못했어요.';
   }finally{
     if(request===workflowBoard.request){workflowBoard.loading=false;workflowBoardPaint();}
   }
@@ -146,23 +146,46 @@ function workflowBoardBadge(){
   return inner?wfbBadgeWrap(inner):'';
 }
 // 읽은 것도 시도한 것도 10분보다 오래됐을 때만 읽는다(처음에는 둘 다 0이라 바로 읽는다). 실패한 뒤에도 10분 뒤 다시 읽는다.
+// 워크스페이스 요약이 관리자 수를 함께 가져오는 동안에는 탭을 열기 전에 277KB 전체 판을 따로 읽지 않는다.
 function workflowBoardBadgeEnsure(){
   workflowBoardIdentity();
   if(!workflowBoardAllowed())return;
+  if(state.tab!=='workflow-board'&&typeof workspaceAdminSummaryActive==='function'&&workspaceAdminSummaryActive('workflowBoard'))return;
   const old=Date.now()-Math.max(workflowBoard.loadedAt,workflowBoard.triedAt)>2*WORKFLOW_BOARD_REFRESH_MS;
   if(!old||workflowBoard.loading||workflowBoard.queued)return;
   workflowBoard.queued=true;
   queueMicrotask(()=>{workflowBoard.queued=false;void workflowBoardLoad({quiet:true});});
 }
+function workflowBoardDetailNewer(){
+  return typeof workspaceDetailNewerThanSummary==='function'
+    ?workspaceDetailNewerThanSummary(workflowBoard.data,workflowBoard.badgeOrder,workflowBoard.loadedAt)
+    :workflowBoard.loadedAt>=(typeof workspaceAdminSummaryAt==='function'?workspaceAdminSummaryAt():0);
+}
+function workflowBoardAttentionCount(){
+  workflowBoardIdentity();
+  if(!workflowBoardAllowed())return 0;
+  const summary=typeof workspaceAdminBadge==='function'?workspaceAdminBadge('workflowBoard'):null;
+  if(workflowBoard.data&&workflowBoardDetailNewer())return wfbWorkflows().filter(({item})=>wfbStatusOf(item)==='attention').length;
+  if(summary&&Number.isFinite(Number(summary.attention)))return Math.max(0,Number(summary.attention));
+  return wfbWorkflows().filter(({item})=>wfbStatusOf(item)==='attention').length;
+}
+function workflowBoardStaleFlag(){
+  workflowBoardIdentity();
+  if(!workflowBoardAllowed())return false;
+  const summary=typeof workspaceAdminBadge==='function'?workspaceAdminBadge('workflowBoard'):null;
+  if(workflowBoard.data&&workflowBoardDetailNewer())return wfbStale();
+  if(summary&&typeof summary.stale==='boolean')return summary.stale;
+  return wfbStale();
+}
 function wfbBadgeWrap(inner){return `<span class="wfb-drawer-badge" data-wfb-badge>${inner}</span>`;}
 function workflowBoardBadgeInner(){
-  const attention=wfbWorkflows().filter(({item})=>wfbStatusOf(item)==='attention').length;
+  const attention=workflowBoardAttentionCount();
   if(attention)return `<b class="nav-badge"><span aria-hidden="true">${attention}</span><span class="wfb-sr">확인 필요 ${attention}건</span></b>`;
-  if(wfbStale())return `<b class="nav-badge wfb-nav-stale"><span aria-hidden="true">!</span><span class="wfb-sr">PC 동기화가 하루 넘게 멈춰 있어요</span></b>`;
+  if(workflowBoardStaleFlag())return `<b class="nav-badge wfb-nav-stale"><span aria-hidden="true">!</span><span class="wfb-sr">PC 동기화가 하루 넘게 멈춰 있어요</span></b>`;
   return '';
 }
 // 메뉴를 다시 그리지 않고 표시만 맞춘다. 표시가 새로 생기면 서랍 줄 끝의 화살표를 표시로 바꾸고, 표시가 사라지면 서랍 줄에 화살표를 돌려 둔다.
-function workflowBoardPaintBadges(){
+function workflowBoardPaintBadges({fromSummary=false}={}){
   const inner=workflowBoardAllowed()?workflowBoardBadgeInner():'';
   for(const host of document.querySelectorAll?.('.ws-side-link[data-tab="workflow-board"],.ws-tools-link[data-tab="workflow-board"]')||[]){
     const badge=host.querySelector?.('[data-wfb-badge]'),drawer=Boolean(host.classList?.contains('ws-tools-link'));
@@ -175,6 +198,7 @@ function workflowBoardPaintBadges(){
       if(drawer)host.insertAdjacentHTML?.('beforeend',icon('right'));
     }
   }
+  if(!fromSummary&&typeof renderWorkspaceAdminBadges==='function')renderWorkspaceAdminBadges({summaryOnly:true});
 }
 
 // 머리와 탭
@@ -480,7 +504,7 @@ function workflowBoardBody(){
 
 // 1분 시계. 계기판 탭이 보이는 동안만 돈다. 다른 탭으로 옮기거나, 로그아웃하거나, 창이 숨으면 멈춘다.
 function workflowBoardClockWanted(){
-  return workflowBoardAllowed()&&state.tab==='workflow-board'&&!(typeof document!=='undefined'&&document.hidden);
+  return workflowBoardAllowed()&&workflowBoardViewActive()&&!(typeof document!=='undefined'&&document.hidden);
 }
 function workflowBoardClockStop(){
   if(workflowBoardClock===null)return;
@@ -554,11 +578,12 @@ function wfbRestoreScroll(root,saved){
   for(const node of root.querySelectorAll?.('.wfb-nav,.wfb-track')||[]){const left=saved.get(`x:${wfbScrollKey(node)}`);if(left!==undefined)node.scrollLeft=left;}
   for(const node of root.querySelectorAll?.(WFB_SHEET_SCROLL)||[]){const top=saved.get(`y:${wfbScrollKey(node)}`);if(top!==undefined)node.scrollTop=top;}
 }
+function workflowBoardViewActive(){return typeof state!=='undefined'&&(state.tab==='workflow-board'||(state.tab==='ops-health'&&typeof opsResearchState!=='undefined'&&opsResearchState.opsSection==='workflows'));}
 function workflowBoardPaint(){
   workflowBoardPaintBadges();
   workflowBoardClockSync();
   const root=document.querySelector?.('[data-wfb-root]');
-  if(!root||state.tab!=='workflow-board')return;
+  if(!root||!workflowBoardViewActive())return;
   const active=document.activeElement,activeKey=root.contains?.(active)?active?.dataset?.wfbKey||'':'';
   const status=root.querySelector('[data-wfb-status]'),tabs=root.querySelector('[data-wfb-tabs]'),body=root.querySelector('[data-wfb-body]'),detail=root.querySelector('[data-wfb-detail]'),refresh=root.querySelector('.wfb-head-actions [data-wfb-action="refresh"]');
   const scrolled=wfbSaveScroll(root);
@@ -643,7 +668,7 @@ document.addEventListener('visibilitychange',()=>{
   workflowBoardClockTick();workflowBoardClockSync();
 });
 document.addEventListener('keydown',event=>{
-  if(!workflowBoardAllowed()||state.tab!=='workflow-board')return;
+  if(!workflowBoardAllowed()||!workflowBoardViewActive())return;
   if(event.key==='Escape'&&workflowBoard.detail){event.preventDefault?.();workflowBoardCloseDetail();return;}
   // 상세 서랍이 열려 있으면 Tab 초점이 서랍 안에서만 돈다
   if(event.key==='Tab'&&workflowBoard.detail){

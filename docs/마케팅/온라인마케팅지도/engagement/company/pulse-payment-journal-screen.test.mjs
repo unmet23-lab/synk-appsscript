@@ -93,9 +93,9 @@ const review=({revisions=2,rounds=0,canDraft=true,stage='review',direction=true,
 const leftLine=html=>(html.match(/<p class="sx-small sx-rounds-left" data-rounds-left>(.*?)<\/p>/)||[])[1]||null;
 
 test('남은 수정: 시안을 보는 동안 「수정 n회 중 k회 남았어요」가 늘 서고, 보낸 의견 묶음 하나가 한 회다',()=>{
-  assert.equal(leftLine(review({rounds:0})),'수정 2회 중 2회 남았어요.');
-  assert.equal(leftLine(review({rounds:1})),'수정 2회 중 1회 남았어요.');
-  assert.equal(leftLine(review({revisions:3,rounds:1})),'수정 3회 중 2회 남았어요.');
+  assert.equal(leftLine(review({rounds:0})),'보낸 의견 0회 · 약정 수정 2회 (제작상 오류 정정은 횟수에서 빼지 않아요)');
+  assert.equal(leftLine(review({rounds:1})),'보낸 의견 1회 · 약정 수정 2회 (제작상 오류 정정은 횟수에서 빼지 않아요)');
+  assert.equal(leftLine(review({revisions:3,rounds:1})),'보낸 의견 1회 · 약정 수정 3회 (제작상 오류 정정은 횟수에서 빼지 않아요)');
   // 다 썼으면(넘겨 보냈어도) 0회 남음 대신 범위를 정한다는 말 — 확인 창의 「정한 수정 n회를 다 썼어요」와 같은 셈.
   for(const rounds of [2,3])assert.equal(leftLine(review({rounds})),'정한 수정 2회를 다 썼어요. 더 고칠 곳은 담당자와 범위를 정한 뒤 반영해요. 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요.','셈은 그대로 — 다 쓴 자리에 제작 시작 때 약속을 잇는다(Fable 5.2 F1)');
   // 맨 위 한 줄 — 의견 칸보다 먼저.
@@ -107,7 +107,7 @@ test('남은 수정: 정한 횟수가 없거나 의견을 모을 시안이 없�
   assert.equal(leftLine(review({direction:false,package:''})),null);
   assert.equal(leftLine(review({canDraft:false})),null,'시안을 승인했거나 시안이 없으면(의견을 못 모으면) 세지 않는다');
   assert.equal(leftLine(review({stage:'archived'})),null,'보관한 프로젝트');
-  assert.equal(leftLine(review({direction:false,package:'photo'})),'수정 2회 중 2회 남았어요.','결제 카드와 같은 값(패키지 횟수)');
+  assert.equal(leftLine(review({direction:false,package:'photo'})),'보낸 의견 0회 · 약정 수정 2회 (제작상 오류 정정은 횟수에서 빼지 않아요)','결제 카드와 같은 값(패키지 횟수)');
   assert.equal(leftLine(review({revisions:0})),null);
   // 옛 영상 확인 손님(의뢰서 없음)은 그대로.
   const p=project();delete p.studio.request;p.studio.feedbackRounds={drafts:[],rounds:[],latestVersionId:'v1',latestVersionLabel:'1차',canDraft:true,maxItems:20,nextNumber:1};
@@ -118,14 +118,14 @@ test('남은 수정: 확인 창의 횟수와 같은 정한 횟수를 쓴다(사�
   const p=project({answers:{...emptyAnswers(),package:'photo',contactName:'김합성'}},{stage:'review'});
   p.studio.feedbackRounds={drafts:[{id:'d1',versionId:'v9',versionLabel:'1차',current:true,canSubmit:true,items:[{id:'i1',text:'더 밝게',seconds:2}]}],rounds:[],latestVersionId:'v9',latestVersionLabel:'1차',canDraft:true,maxItems:20,nextNumber:1};
   const html=feedbackRoundsColumn({project:p,versionId:''});
-  assert.match(html,/수정 2회 중 1회째를 써요\./);assert.equal(leftLine(html),'수정 2회 중 2회 남았어요.');
+  assert.match(html,/약정 수정은 2회예요 \(제작상 오류 정정은 횟수에서 빼지 않아요\)\./);assert.equal(leftLine(html),'보낸 의견 0회 · 약정 수정 2회 (제작상 오류 정정은 횟수에서 빼지 않아요)');
 });
 
 test('남은 수정 · 영어',async()=>{
   await setLocale('en');
   try{
-    assert.equal(leftLine(review({rounds:1})),'You have 1 of 2 revisions left.');
-    assert.equal(leftLine(review({revisions:1,rounds:0})),'Your one revision is still available.','정한 횟수 1회 — 단수(카본 검수 A1)');
+    assert.equal(leftLine(review({rounds:1})),'Feedback sent: 1 · 2 agreed revisions (fixes for our production errors don’t count)');
+    assert.equal(leftLine(review({revisions:1,rounds:0})),'Feedback sent: 0 · 1 agreed revision (fixes for our production errors don’t count)','정한 횟수 1회 — 단수(카본 검수 A1)');
     assert.equal(leftLine(review({rounds:2})),'You have used your 2 agreed revisions. We will confirm the scope with you before making further changes. Anything that differs from what we agreed on will still be corrected, even with no revisions left.');
     assert.equal(leftLine(review({revisions:1,rounds:1})),'You have used your one agreed revision. We will confirm the scope with you before making further changes. Anything that differs from what we agreed on will still be corrected, even with no revisions left.');
   }finally{await setLocale('ko');}
@@ -138,7 +138,7 @@ test('확인 창: 다 쓴 뒤 보내는 의견에는 약속 문장이 잇고, �
     return feedbackRoundsColumn({project:p,versionId:''});};
   assert.match(sheet(2,2),/정한 수정 2회를 다 썼어요. 이번 의견은 담당자와 범위를 정한 뒤 반영해요. 합의와 다르게 만든 부분은 횟수와 상관없이 바로잡아요./);
   // 아직 횟수가 남은 판(맨 위 줄 · 확인 창 모두)에는 약속 문장이 없다 — 화면 어디에도(Fable 다시 검수 FA1: 앞 판의 단언은 늘 통과했다).
-  assert.match(sheet(2,1),/수정 2회 중 2회째를 써요\./);assert.doesNotMatch(sheet(2,1),/바로잡아요/);
+  assert.match(sheet(2,1),/약정 수정은 2회예요/);assert.doesNotMatch(sheet(2,1),/바로잡아요/);
   assert.equal((sheet(2,2).match(/바로잡아요/g)||[]).length,2,'다 쓴 판은 맨 위 줄과 확인 창에 한 번씩');
   await setLocale('en');
   try{
@@ -154,4 +154,27 @@ test('결제 줄의 「열기」는 고객 방에 결제 카드가 설 때만 �
   assert.deepEqual(pay(journalModel(project(requested)))[0].go,{tab:'overview'});
   assert.equal(pay(journalModel(project({...requested,asks:[{id:'q1',label:'로고',status:'open',at:T(4)}]})))[0].go,null,'되묻기 차례(state ask)');
   assert.equal(pay(journalModel(project(requested,{versions:[{id:'v1',kind:'preview',label:'1차',createdAt:T(5)}]})))[0].go,null,'시안이 온 방(state review)');
+});
+
+// GA4 · GD5(v4): 제작상 오류 정정만 든 묶음은 약정 수정 횟수에서 빼지 않는다 — 맨 위 줄도, 확인 창도 다 썼다고 하지 않는다. 미분류 묶음은 예전처럼 한 회다.
+test('남은 수정: 정정만 든 묶음은 횟수에 세지 않는다',()=>{
+  const correction={id:'c1',text:'로고 철자가 틀렸어요',seconds:1,classification:{classification:'correction'}};
+  const column=(revisions,rounds)=>{const p=project({directionProposal:{round:1,status:'chosen',revisions,options:[]},answers:{...emptyAnswers(),package:'s15',contactName:'김합성'}},{stage:'review'});
+    p.studio.feedbackRounds={drafts:[{id:'d1',versionId:'v9',versionLabel:'3차',current:true,canSubmit:true,items:[{id:'i1',text:'더 밝게',seconds:2}]}],rounds:rounds.map((items,i)=>({id:'r'+i,number:i+1,versionId:'v'+i,versionLabel:(i+1)+'차',representativeName:'김합성',submittedAt:T(6+i),items})),latestVersionId:'v9',latestVersionLabel:'3차',canDraft:true,maxItems:20,nextNumber:rounds.length+1};
+    return feedbackRoundsColumn({project:p,versionId:''});};
+  for(const revisions of [1,2]){
+    const html=column(revisions,Array.from({length:revisions},()=>[correction]));
+    assert.equal(leftLine(html),`보낸 의견 ${revisions}회 · 약정 수정 ${revisions}회 (제작상 오류 정정은 횟수에서 빼지 않아요)`,'GA8(v4-r2): 보낸 수는 실제 보낸 묶음 수');
+    assert.match(html,new RegExp(`약정 수정은 ${revisions}회예요`));assert.doesNotMatch(html,/다 썼어요/);
+  }
+  // 정정과 다른 의견이 섞인 묶음 · 미분류 묶음은 한 회로 센다.
+  const mixed=column(2,[[correction,{id:'c2',text:'더 밝게',seconds:2,classification:{classification:'included'}}],[]]);
+  assert.match(leftLine(mixed),/정한 수정 2회를 다 썼어요/);assert.match(mixed,/정한 수정 2회를 다 썼어요\. 이번 의견은/);
+  // GA14 · GA20(v4-r2): 담당자가 아직 분류하지 않은 묶음은 약정 수정 차감이 확정되지 않아 다 썼다고 단정하지 않는다.
+  const pending=column(1,[[{id:'u1',text:'더 밝게',seconds:2}]]);
+  assert.equal(leftLine(pending),'보낸 의견 1회 · 약정 수정 1회 (제작상 오류 정정은 횟수에서 빼지 않아요)');assert.doesNotMatch(pending,/다 썼어요/);assert.match(pending,/약정 수정은 1회예요/);
+  assert.match(leftLine(column(1,[[{id:'u2',text:'더 밝게',seconds:2,classification:{classification:'included'}}]])),/정한 수정 1회를 다 썼어요/,'합의한 범위 안의 수정이 서면 한 회로 센다');
+  // GA17 · GA23(v4-r3): 제작 방향 변경 · 추가 협의만 든 묶음은 별도 협의라 약정 수정을 쓰지 않는다.
+  const redirect=column(1,[[{id:'x1',text:'전혀 다른 콘셉트로',seconds:2,classification:{classification:'direction_change'}}]]);
+  assert.equal(leftLine(redirect),'보낸 의견 1회 · 약정 수정 1회 (제작상 오류 정정은 횟수에서 빼지 않아요)');assert.doesNotMatch(redirect,/다 썼어요/);assert.match(redirect,/약정 수정은 1회예요/);
 });

@@ -6,7 +6,7 @@
 const fs = require('node:fs/promises'), path = require('node:path'), crypto = require('node:crypto'), os = require('node:os');
 const { spawn } = require('node:child_process');
 const { StringDecoder } = require('node:string_decoder');
-const { contains, overlap, atomic, directory } = require('./paths.cjs');
+const { contains, overlap, normalized, atomic, directory } = require('./paths.cjs');
 // 새 백업의 빼기 규칙(로그인 폴더 이름, 지킬 폴더로 받지 않는 자리)은 엔진과 같은 것을 쓴다
 const { LOGIN_DIRS, skippedPlace } = require('./engine.cjs');
 
@@ -57,9 +57,19 @@ const segments = (p) => path.win32.normalize(p).split('\\').slice(1).filter(Bool
  */
 function isTempOrTestPath(p, home = null) {
   if (typeof p !== 'string') return false;
-  const under = typeof home === 'string' && home.length > 0 && windowsPath(home) && contains(home, p) && !same(home, p);
-  const parts = under ? path.win32.relative(home, p).split('\\').filter(Boolean) : segments(p);
-  return parts.some(isTempOrTestName);
+  let parts = null;
+  if (typeof home === 'string' && home.length > 0) {
+    if (windowsPath(home) && /^[A-Za-z]:[\\/]/.test(p) && !p.includes('\0')) {
+      // Windows 경로 — 어느 OS에서 돌려도 같게 판정한다
+      const rel = path.win32.relative(path.win32.resolve(home).toLowerCase(), path.win32.resolve(p).toLowerCase());
+      if (rel && !rel.startsWith('..\\') && rel !== '..' && !path.win32.isAbsolute(rel)) parts = rel.split('\\').filter(Boolean);
+    } else if (process.platform !== 'win32' && home.startsWith('/') && home.length <= 1024 && !home.includes('\0') && p.startsWith('/') && !p.includes('\0')) {
+      // POSIX 경로(Linux · macOS 전용) — /tmp 아래 기준이어도 기준 위 마디(tmp)를 보지 않는다
+      const rel = path.posix.relative(path.posix.resolve(home), path.posix.resolve(p));
+      if (rel && !rel.startsWith('../') && rel !== '..' && !path.posix.isAbsolute(rel)) parts = rel.split('/').filter(Boolean);
+    }
+  }
+  return (parts ?? segments(p)).some(isTempOrTestName);
 }
 // 숨은 폴더(점으로 시작) 안과 AppData 안은 손님 작업 폴더로 세우지 않는다
 const hiddenPlace = (p) => segments(p).some((s) => s.startsWith('.') || s.toLowerCase() === 'appdata');
@@ -74,6 +84,42 @@ function outermost(entries) {
 }
 /** 서로 품는 줄 가운데 함께 따로 설 수 있는 가장 많은 수 — 바깥 줄이 빠지면 그 안의 줄이 따로 선다(entries는 {path}) */
 const widest = (entries) => outermost(entries).reduce((n, top) => n + Math.max(1, widest(entries.filter((e) => contains(top.path, e.path) && !same(top.path, e.path)))), 0);
+/** 기준 폴더(corePath) 바로 아래 자식과의 포함·겹침을 O(1)로 묻는 색인 — 상한 밖 폴더가 수천 곳이어도 선형으로 끝난다(GPT r2 GA1) */
+function childIndex(corePath, paths) {
+  const coreNorm = normalized(corePath), sep = path.sep;
+  const prefix = coreNorm.endsWith(sep) ? coreNorm : coreNorm + sep;
+  let coversAll = false;
+  const exact = new Set(), under = new Set(), deep = [];
+  for (const raw of paths) {
+    if (typeof raw !== 'string' || !raw) continue;
+    const n = normalized(raw);
+    if (n === coreNorm || coreNorm.startsWith(n.endsWith(sep) ? n : n + sep)) { coversAll = true; continue; }
+    if (!n.startsWith(prefix)) continue;
+    const rel = n.slice(prefix.length), slash = rel.indexOf(sep);
+    const seg = slash < 0 ? rel : rel.slice(0, slash);
+    if (!seg) continue;
+    under.add(seg);
+    if (slash < 0) exact.add(seg); else deep.push(n);
+  }
+  const segOf = (p) => { const n = normalized(p); return n.startsWith(prefix) ? n.slice(prefix.length).split(sep)[0] : null; };
+  return {
+    coversAll, exact, under,
+    /** 목록의 어느 경로가 자식 p를 품는가(contains(e, p)) */
+    containsPath(p) {
+      if (coversAll) return true;
+      const n = normalized(p);
+      if (!n.startsWith(prefix)) return false;
+      const rel = n.slice(prefix.length), slash = rel.indexOf(sep);
+      if (exact.has(slash < 0 ? rel : rel.slice(0, slash))) return true;
+      return slash >= 0 && deep.some((d) => n === d || n.startsWith(d + sep));
+    },
+    /** 목록의 어느 경로가 자식 p와 겹치는가(overlap(e, p)) */
+    overlapsPath(p) { if (coversAll) return true; const s = segOf(p); return s !== null && under.has(s); },
+    /** 목록의 어느 경로가 자식 p 안에 있는가(contains(p, e)) */
+    insidePath(p) { const s = segOf(p); return s !== null && under.has(s); },
+  };
+}
+
 const row = (p, kind, c, extra = {}) => ({ path: p, kind, bytes: c ? bytesOf(c) : null, files: c ? filesOf(c) : null, partial: c ? partialOf(c) : true, measured: false, on: false, why: null, inner: null, grouped: 0, ...extra });
 
 /**
@@ -310,6 +356,8 @@ class FirstRange {
     }
     if (this.data) {
       if (!Array.isArray(this.data.expandedCores)) this.data.expandedCores = [];
+      // 앞 판이 「추가 보호」 줄에 적던 current는 이제 folders()가 그때그때 붙인다(CA1)
+      for (const a of this.data.added) delete a.current;
       if (Array.isArray(this.data.blocked)) this.blocked = this.data.blocked.filter((p) => typeof p === 'string');
       // 예전 범위 파일에는 guard가 없다 — blocked로 대신 막는다(다시 만들 수 있는 자리까지 막혀도 안전한 쪽이다)
       this.guard = Array.isArray(this.data.guard) ? this.data.guard.filter((p) => typeof p === 'string') : this.blocked;
@@ -319,7 +367,10 @@ class FirstRange {
     for (const f of [...(this.data?.folders || []), ...(this.data?.added || [])]) if (this.wantsMeasure(f)) this.measure(f.path);
     // 80GB가 넘는다고 다 센 바탕화면 · 문서인데 안의 폴더를 다 세우기 전에 창이 닫혔으면 이어서 세운다(Fable 설계 검토 P0 #1 — 다시 열어도 잃지 않게)
     for (const f of this.data?.folders || []) {
-      if (bigCore(f) && this.data.choices[key(f.path)] !== true && !this.data.expandedCores.includes(key(f.path))) this.expandLater(f);
+      const k = key(f.path);
+      // 앞 판은 세우지 않은 안 폴더 경로(omitted)를 다 적지 않았다 — 한 번 다시 세워 전체 경로를 채우게 표시를 걷는다(GPT r4 GA1 · Claude CA1)
+      if (bigCore(f) && (!Array.isArray(f.omitted) || f.omittedExtra > 0)) this.data.expandedCores = this.data.expandedCores.filter((x) => x !== k);
+      if (bigCore(f) && this.data.choices[k] !== true && !this.data.expandedCores.includes(k)) this.expandLater(f);
     }
   }
   /** 큰 바탕화면 · 문서의 안 폴더를 뒤에서 세운다. 그동안은 그 줄을 「세는 중」으로 두어 「보호 시작」이 풀리지 않게 한다 */
@@ -343,11 +394,22 @@ class FirstRange {
   wantsMeasure(f) { return !f.measured && f.why !== 'whole' && f.why !== 'unreadable' && !this.asked(f.path) && (f.kind !== 'ai' && f.kind !== 'aitool' && !f.temp || this.data?.choices[key(f.path)] === true); }
   folders() {
     const d = this.data; if (!d) return [];
-    const added = d.added.map((a) => ({ path: a.path, kind: 'added', bytes: a.bytes ?? null, files: a.files ?? null, partial: !!a.partial, measured: !!a.measured, unknown: !!a.unknown, ...(a.current ? { current: true } : {}), on: true, why: null, inner: null, grouped: 0 }));
+    const current = new Set((this.current || []).map(key));
+    const added = d.added.map((a) => ({ path: a.path, kind: 'added', bytes: a.bytes ?? null, files: a.files ?? null, partial: !!a.partial, measured: !!a.measured, unknown: !!a.unknown, ...(current.has(key(a.path)) ? { current: true } : {}), on: true, why: null, inner: null, grouped: 0 }));
     // 넣기는 손님이 넣고 뺀 것과 함께 정한다(decide). 「추가 보호」 줄은 늘 넣음이고 손님이 빼면 빠진다
     // 「추가 보호」 줄도 함께 넘겨 이미 지키는 폴더의 크기가 80GB 예산에 들게 한다(GPT GA5)
     const list = decide([...d.folders.filter((f) => !added.some((a) => same(a.path, f.path))), ...added], d.choices)
       .map((f) => ({ ...f, measuring: this.measuring.has(key(f.path)) }));
+    // 세우지 않은 안 폴더 수는 지금 목록과 실제 누락 경로(omitted)를 대조해 센다 — 「추가 보호」로 넣으면 바로 줄고 빼면 다시 늘며,
+    // 스캔 뒤 새로 만든 폴더나 이미 추천된 폴더를 더해도 오차감하지 않는다(GPT GA1 · r5 GA1 · Claude r5 CA1). 경로 목록은 화면에 넘기지 않는다
+    for (const f of list) {
+      if (Array.isArray(f.omitted)) {
+        const idx = childIndex(f.path, list.filter((x) => x !== f && x.why !== 'whole').map((x) => x.path));
+        const remain = idx.coversAll ? 0 : f.omitted.filter((p) => !idx.containsPath(p)).length;
+        if (remain > 0) f.more = remain; else delete f.more;
+      }
+      delete f.omitted; delete f.omittedExtra;
+    }
     for (const f of list) if (f.on && this.gone.has(key(f.path))) Object.assign(f, { on: false, why: 'gone' });
     // 엔진의 폴더 검사는 30곳까지다(GA8 · r2 GA5 · r3 GA3). 넘치면 손님이 고르지 않고 저절로 넣은 작은 것만 넣는 무리를 큰 것부터 뺀다.
     // 바탕화면 · 문서와 손님이 고른 줄은 빼지 않는다 — 그래도 넘치면 「보호 시작」이 RANGE_FULL로 멈춰 손님이 고른다(blocker, Fable 설계 검토 자리 2)
@@ -404,7 +466,7 @@ class FirstRange {
         for (const a of d.added) if (same(a.path, p)) delete a.asked;
         continue;
       }
-      d.added.push({ path: p, bytes: null, files: null, partial: true, measured: false, current: true });
+      d.added.push({ path: p, bytes: null, files: null, partial: true, measured: false });
     }
     d.seeded = seeded; d.seededSig = sig;
     void this.save().catch(() => {});
@@ -460,7 +522,7 @@ class FirstRange {
         folders.push(...await this.checked(kept.map((o) => ({ ...o, why: null })), forbidden));
         if (this.closing) return this.state();
         // 하루가 지났으므로 모든 줄의 크기를 다시 센다 — 「추가 보호」로 더한 줄도(GA7)
-        for (const f of folders) { f.measured = false; delete f.more; }
+        for (const f of folders) { f.measured = false; delete f.more; delete f.omitted; delete f.omittedExtra; }
         // 새로 찾았으므로 큰 바탕화면 · 문서의 안 폴더도 다시 세운다(expandedCores를 비운다). 넣지 말라고 한 자리는 범위 파일에도 적는다
         this.blocked = picked.blocked || []; this.guard = picked.guard || [];
         this.data = { ...(this.data || this.blank()), at: new Date(this.now()).toISOString(), complete: picked.complete, failed: null, more: picked.more, folders, expandedCores: [], blocked: this.blocked, guard: this.guard };
@@ -642,29 +704,75 @@ class FirstRange {
     this.expanding.add(k);
     try {
       // 폴더만 먼저 거른 뒤 상한을 둔다 — 파일이 수백 개 먼저 나와도 뒤의 폴더가 잘리지 않게(Fable 설계 검토 P1 #6)
-      // 상한 밖으로 밀려 세우지 않은 폴더 수(skipped)는 그 줄의 more로 적어 화면이 「목록에 넣지 않았습니다」로 알린다(Fable F1)
-      let entries, skipped = 0;
+      // 세우지 않은 폴더(omitted)는 그 줄에 경로로 적고, folders()가 지금 목록과 견주어 more로 알린다 — 화면이 「목록에 넣지 않았습니다」로 알린다(Fable F1 · GPT GA1)
+      let entries, rest;
       try {
         const dirs = (await fs.readdir(core.path, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.isSymbolicLink() && !d.name.startsWith('.'));
-        skipped = Math.max(0, dirs.length - CORE_EXPAND_READ); entries = dirs.slice(0, CORE_EXPAND_READ);
+        entries = dirs.slice(0, CORE_EXPAND_READ); rest = dirs.slice(CORE_EXPAND_READ);
       } catch { return; }
+      const omitted = [], omittedKeys = new Set();
+      const omit = (p) => {
+        const pk = key(p);
+        if (omittedKeys.has(pk)) return;
+        omittedKeys.add(pk);
+        omitted.push(p);
+      };
       const forbidden = await this.forbiddenNow();
       const rows = () => [...data.folders, ...data.added];
       const stale = () => this.closing || this.data !== data || gen !== this.scanGen;
-      // 이미 있는 줄과 겹치는 폴더는 세우지 않는다 — 같거나 그 줄 안이면 늘, 그 줄을 품으면 그 줄이 AI 폴더 · 드라이브 전체 · 열리지 않는 줄이거나
-      // 손님이 뺀 줄일 때만. 이미 지키는 안쪽 줄(고객사\보고서 따위)은 그 부모(고객사)를 막지 않는다 — 부모가 들어오면 함께 지킨다(GPT GA6)
-      const clash = (f, p) => !same(f.path, core.path) && (contains(f.path, p)
-        || (contains(p, f.path) && (f.kind === 'ai' || f.kind === 'aitool' || f.why === 'whole' || f.why === 'unreadable' || data.choices[key(f.path)] === false)));
+      // 제외 · 기존 목록 경로를 한 번 색인해 상한 밖 수천 폴더도 O(1)로 대조한다(GPT r2 GA1)
+      const coreHasLoginSeg = segments(core.path).some((s) => LOGIN.has(s.toLowerCase()));
+      const appDataIdx = childIndex(core.path, [path.join(this.home, 'AppData')]);
+      const forbiddenIdx = childIndex(core.path, forbidden);
+      const guardIdx = childIndex(core.path, this.guard);
+      const blockedIdx = childIndex(core.path, this.blocked);
+      const buildRowIdx = () => {
+        const folders = data.folders.filter((f) => !same(f.path, core.path));
+        const innerBlocked = [...folders, ...data.added].filter((f) => f.kind === 'ai' || f.kind === 'aitool' || f.why === 'whole' || f.why === 'unreadable' || data.choices[key(f.path)] === false);
+        return {
+          folderOthers: childIndex(core.path, folders.filter((f) => f.why !== 'whole').map((f) => f.path)),
+          added: childIndex(core.path, data.added.map((a) => a.path)),
+          innerBlocked: childIndex(core.path, innerBlocked.map((f) => f.path)),
+        };
+      };
+      let rowIdx = buildRowIdx();
+      // 직접 아래 자식 폴더용 빠른 대조 — 이미 「추가 보호」에 있는 폴더도 경로를 omitted에 보존해, 나중에 설정에서 빼면 more가 바로 되살아난다(GPT r2 GA2 · r5 GA1)
+      const canListDirect = (p, name) => {
+        const low = name.toLowerCase();
+        if (coreHasLoginSeg || low.startsWith('.') || low === 'node_modules' || low === 'appdata' || LOGIN.has(low)) return false;
+        if (appDataIdx.overlapsPath(p) || skippedPlace(p) || forbiddenIdx.overlapsPath(p)) return false;
+        if (rowIdx.folderOthers.containsPath(p)) return false;
+        // 로그인·설정 자리 때문에 빠진 폴더는 이미 추가 보호에 있어도 경로를 남겨, 나중에 뺐을 때 제외 수가 다시 1이 되게 한다
+        if (guardIdx.overlapsPath(p)) { omit(p); return false; }
+        if (blockedIdx.containsPath(p)) return false;
+        if (rowIdx.added.containsPath(p)) { omit(p); return false; }
+        return !rowIdx.innerBlocked.insidePath(p);
+      };
+      // 연결을 따라 실제 자리가 달라진 뒤(≤20곳)의 정밀 대조 — 깊은 자손 경로도 원 경로 함수로 확인한다
+      const canListReal = (p, exclusions) => {
+        if (!this.childBaseAllowed(p, core.path, exclusions)) return false;
+        const folderOthers = data.folders.filter((f) => !same(f.path, core.path) && f.why !== 'whole');
+        if (folderOthers.some((f) => contains(f.path, p))) return false;
+        const inAddedExact = data.added.some((a) => same(a.path, p));
+        const inAddedAncestor = !inAddedExact && data.added.some((a) => contains(a.path, p));
+        if (this.guard.some((g) => overlap(g, p))) { if (!inAddedAncestor) omit(p); return false; }
+        if (this.blocked.some((b) => contains(b, p))) return false;
+        if (inAddedExact) { omit(p); return false; }
+        if (inAddedAncestor) return false;
+        const others = rows().filter((f) => !same(f.path, core.path));
+        return !others.some((f) => contains(p, f.path) && (f.kind === 'ai' || f.kind === 'aitool' || f.why === 'whole' || f.why === 'unreadable' || data.choices[key(f.path)] === false));
+      };
       const fit = [];
+      let didAwait = false;
       for (const d of entries) {
+        // 앞선 lstat 대기 중 set()·add()·syncCurrent()로 목록·선택이 바뀌었을 수 있으므로 색인을 갱신한다(GPT r3 GA1)
+        if (didAwait) { rowIdx = buildRowIdx(); didAwait = false; }
         const p = path.join(core.path, d.name);
-        if (!this.childAllowed(p, core.path, forbidden)) {
-          // 로그인 · 설정 이름으로 막힌 폴더도 말없이 빠지지 않게 more에 세어 화면이 알린다(Fable F1 — GPT GA3의 자동 제외는 그대로 유지)
-          if (this.childBaseAllowed(p, core.path, forbidden) && this.guard.some((g) => overlap(g, p))) skipped++;
-          continue;
-        }
-        if (rows().some((f) => clash(f, p))) continue;
-        let at = 0; try { at = (await fs.lstat(p)).mtimeMs; } catch { continue; }
+        if (!canListDirect(p, d.name)) continue;
+        let at = 0;
+        didAwait = true;
+        try { at = (await fs.lstat(p)).mtimeMs; } catch { continue; }
+        if (stale()) return;
         fit.push({ p, at, temp: isTempOrTestPath(p, core.path) });
       }
       if (stale()) return;
@@ -675,23 +783,39 @@ class FirstRange {
       const made = [], room = { work: CORE_EXPAND_MAX - kids.filter((f) => !f.temp).length, temp: CORE_EXPAND_TEMP_MAX - kids.filter((f) => f.temp).length };
       for (const { p, temp } of [...fit.filter((x) => !x.temp), ...fit.filter((x) => x.temp)]) {
         const kind = temp ? 'temp' : 'work';
-        if (made.filter((m) => !!m.temp === temp).length >= room[kind]) { skipped++; continue; }
+        if (made.filter((m) => !!m.temp === temp).length >= room[kind]) { omit(p); continue; }
         let real; try { real = await this.opens(p); } catch { continue; }
         if (stale()) return;
         // 연결을 따라 실제 자리가 달라졌을 수 있다 — 실제 경로로 넣지 않는 자리를 다시 본다(P1 #6)
         const nowForbidden = await this.forbiddenNow();
         if (!contains(core.path, real) || same(core.path, real)) continue;
-        if (!this.childAllowed(real, core.path, nowForbidden)) {
-          if (this.childBaseAllowed(real, core.path, nowForbidden) && this.guard.some((g) => overlap(g, real))) skipped++;
-          continue;
-        }
-        if (rows().some((f) => clash(f, real)) || made.some((m) => overlap(m.path, real))) continue;
+        if (!canListReal(real, nowForbidden) || made.some((m) => overlap(m.path, real))) continue;
         // 임시 · 정리대기 폴더는 빼 둔 줄로 보인다(손님이 「넣기」로 넣는다). 새 줄은 모두 아직 세지 않은 줄이다
         made.push(row(real, 'work', null, { parentCore: core.path, measured: false, ...(temp || isTempOrTestPath(real, core.path) ? { temp: true } : {}) }));
       }
       if (stale()) return;
+      // 여는 상한(CORE_EXPAND_READ) 밖의 폴더는 디스크를 열지 않고 색인으로만 대조하며, 묶음마다 이벤트 루프를 양보해 워커 응답을 막지 않는다(GPT GA2 · r2 GA1)
+      rowIdx = buildRowIdx();
+      const madeIdx = childIndex(core.path, made.map((m) => m.path));
+      for (let i = 0; i < rest.length; i++) {
+        if (i > 0 && (i & 255) === 0) {
+          await new Promise((r) => setImmediate(r));
+          if (stale()) return;
+          rowIdx = buildRowIdx();
+        }
+        const d = rest[i], p = path.join(core.path, d.name);
+        if (!madeIdx.containsPath(p) && canListDirect(p, d.name)) omit(p);
+      }
       data.folders.push(...made);
-      for (const f of data.folders) if (same(f.path, core.path)) { if (skipped) f.more = skipped; else delete f.more; }
+      // 빈 배열도 적는다 — 경로를 적지 않던 앞 판의 범위 파일과 가른다(open). 저장하는 more는 지금 목록에 없는 수만 적는다
+      const liveIdx = childIndex(core.path, rows().filter((x) => !same(x.path, core.path) && x.why !== 'whole').map((x) => x.path));
+      for (const f of data.folders) {
+        if (!same(f.path, core.path)) continue;
+        f.omitted = omitted;
+        delete f.omittedExtra;
+        const n = liveIdx.coversAll ? 0 : omitted.filter((p) => !liveIdx.containsPath(p)).length;
+        if (n) f.more = n; else delete f.more;
+      }
       // 다 세웠다고 범위 파일에 적는다 — 다시 열어도 다시 세우지 않고, 세우기 전에 닫혔으면 다시 열 때 이어서 세운다(open)
       data.expandedCores.push(k);
       await this.save().catch(() => {});
@@ -709,12 +833,6 @@ class FirstRange {
     if (segments(p).some((s) => LOGIN.has(s.toLowerCase())) || overlap(path.join(this.home, 'AppData'), p)) return false;
     if (skippedPlace(p) || forbidden.some((f) => overlap(f, p))) return false;
     return true;
-  }
-  childAllowed(p, corePath, forbidden) {
-    if (!this.childBaseAllowed(p, corePath, forbidden)) return false;
-    // 진단이 넣지 말라고 한 자리 안이 아니고, 로그인 · 설정 · 따로 내보낼 자리를 품지도 않는다(그 부모를 세우면 그 자리까지 올라간다, GPT GA3).
-    // 다시 만들 수 있는 자리(node_modules 따위)는 guard에 없어 그것을 품은 프로젝트 폴더는 막지 않는다
-    return !this.blocked.some((b) => contains(b, p)) && !this.guard.some((g) => overlap(g, p));
   }
   /**
    * 「보호 시작」 · 「이어서 백업」에 넘길 폴더 — 넣은 줄(서로 품으면 바깥 것만). 범위가 없거나 찾는 중이면 null(워커가 다른 길의 폴더를 쓴다).

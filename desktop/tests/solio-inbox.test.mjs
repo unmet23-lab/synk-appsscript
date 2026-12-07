@@ -262,7 +262,7 @@ async function enter(t, { storage = store(), subsSnap = null, officeSnap = null,
   face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
   await settle(30);
   // 2축 재편(원클릭 | 사무실)에서 일감 확인(끝낸 일 · 카드 자리)은 사무실 탭의 첫 방이다
-  face.handle('seg', 'office');
+  face.handle('subnav', 'todo');
   await settle(20);
   return { face, view, storage, places, chats, boards, live, changed: () => { for (const fn of listeners) fn({}); }, inbox: () => view.last().room?.inbox, memo: (a = ACCOUNT) => JSON.parse(storage.getItem(INBOX_KEY + a)) };
 }
@@ -315,7 +315,7 @@ test('every way to another room closes it: the tabs, the same room again, settin
   assert.deepEqual([h.inbox().open, h.view.last().room.todo.open], [false, true], '하위 탭의 일감 확인을 다시 골라도 닫힌다');
   await open(); h.face.handle('seg', 'oneclick'); await settle();
   assert.deepEqual([h.inbox().open, h.view.last().room.prog], [false, 'oneclick']);
-  await open(); h.face.handle('seg', 'office'); await settle();
+  await open(); h.face.handle('subnav', 'todo'); await settle();
   assert.deepEqual([h.inbox().open, h.view.last().room.todo.open], [false, true]);
   await open(); h.face.handle('room-go', 'office'); await settle();
   assert.deepEqual([h.inbox().open, h.view.last().room.prog], [false, 'office']);

@@ -792,3 +792,33 @@ test('상태 표의 이번 주기 호출 수는 한도 키의 예약·취소 줄
     assert.equal(클로드.상태보기({ ...t.옵션, 지금 })[0].이번주기호출, 2);
   } finally { t.지우기(); }
 });
+
+test('GB1: 키 A로 보낸 요청이 도는 사이 키 B로 바꾸고 B의 401이 적힌 뒤 A의 401 · 크레딧 부족이 늦게 와도 B의 상태를 A의 지문으로 덮지 않는다', async () => {
+  const 지문 = (v) => require('node:crypto').createHash('sha256').update(v).digest('hex').slice(0, 16);
+  const A = 'sk-ant-test-old-a', B = 'sk-ant-test-new-b';
+  for (const [늦은응답, 부르기] of [
+    [[401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }], (t, fetch) => 클로드.보내기(본문, { ...t.옵션, fetch, 지금 })],
+    [소진, (t, fetch) => 클로드.키고르기({ ...t.옵션, fetch, 지금 })],
+    [[401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }],
+      (t, fetch) => 클로드.배치보내기([{ custom_id: 'a1', params: 본문 }], { ...t.옵션, fetch, 지금 })],
+  ]) {
+    const t = 방만들기([['교체', 20, A]]);
+    try {
+      const B표시 = { 상태: '키오류', 표시: 지금.toISOString(), http: 401, 키지문: 지문(B) };
+      const fetch = async (url, init) => {
+        assert.equal(init.headers['x-api-key'], A);
+        // 응답을 기다리는 사이: 키 파일을 B로 바꾸고, B로 보낸 다른 요청의 401이 먼저 적힌다.
+        fs.writeFileSync(path.join(t.방, '교체.txt'), `${B}\n`);
+        assert.equal(클로드.상태고치기(t.옵션.상태경로, '교체', B표시, { 목록경로: t.옵션.목록경로, 기대지문: 지문(B) }), true);
+        return { status: 늦은응답[0], ok: false, text: async () => JSON.stringify(늦은응답[1]) };
+      };
+      const r = await 부르기(t, fetch).catch(e => e);
+      assert.ok(r instanceof Error || r?.이름 === null);
+      const 상태 = JSON.parse(fs.readFileSync(t.옵션.상태경로, 'utf8'));
+      assert.deepEqual(상태.교체, B표시, 'A의 늦은 응답이 B의 상태를 덮었다');
+      // 지문이 지금 등록 키와 같으면 그대로 고친다.
+      assert.equal(클로드.상태고치기(t.옵션.상태경로, '교체', { 상태: '소진' }, { 목록경로: t.옵션.목록경로, 기대지문: 지문(A) }), false);
+      assert.equal(클로드.상태고치기(t.옵션.상태경로, '교체', { 상태: '소진' }, { 목록경로: t.옵션.목록경로, 기대지문: 지문(B) }), true);
+    } finally { t.지우기(); }
+  }
+});

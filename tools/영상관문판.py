@@ -167,9 +167,55 @@ def 줄이기(im):
     return im if s >= 1.0 else im.resize((max(1, round(w * s)), max(1, round(h * s))), Image.LANCZOS)
 
 
+# 판 그림을 쓰기 직전에 그 파일이 공개 저장소에 올라가는 자리인지 묻는 문(origin-261205-…-close-r2 GA16) — 판만들기가 켠다(None이면 묻지 않는다).
+# 판을 다 지은 뒤 메모자리를 물으면 무시되지 않는 미공개 그림이 이미 디스크에 남는다. 막힌 그림은 한 바이트도 쓰지 않고 「막힘」에 모아
+# 판목록 「못함」과 메모자리(계획된 그림으로 함께 묻는다)에 남긴다. 저장소 밖 폴더는 폴더마다 한 번만 git에 묻고, 저장소 안은 쓸 파일마다 check-ignore로 묻는다
+# (판/그림_C01.jpg처럼 한 파일만 .gitignore에 적힌 규칙도 놓치지 않는다).
+_그림문 = None
+# 이번 회차가 미공개 회차인지(견줌만 · 비공개 · 공모전 편) — 판만들기 · 견줌만판이 정하고 메모자리가 기본값으로 읽는다(GA6)
+_회차비공개 = False
+
+
+def 회차비공개정하기(값):
+    global _회차비공개
+    _회차비공개 = bool(값)
+
+
+def 그림문열기():
+    global _그림문
+    _그림문 = {"밖": {}, "막힘": []}
+    return _그림문
+
+
+def 그림써도되나(경로):
+    문 = _그림문
+    if 문 is None:
+        return True
+    절대 = Path(os.path.abspath(경로))
+    키 = str(절대.parent)
+    if 키 not in 문["밖"]:
+        조상 = 절대.parent
+        while not 조상.exists() and 조상.parent != 조상:
+            조상 = 조상.parent
+        try:
+            실제 = Path(os.path.realpath(조상))
+        except OSError:
+            실제 = 조상
+        문["밖"][키] = 깃뿌리(실제) is None
+    if 문["밖"][키] and not os.path.lexists(절대):
+        return True
+    됨, _ = 안올라가는지([절대])
+    if 됨:
+        return True
+    문["막힘"].append(str(절대))
+    return False
+
+
 def 저장(im, 경로, 지문=None):
     그림 = 줄이기(im.convert("RGB"))
     이름 = str(Path(경로).resolve())
+    if not 그림써도되나(경로):
+        return 이름   # 쓰지 않는다 — 판목록 「못함」과 메모자리가 막힌 그림을 알린다(GA16)
     if 지문 is None:
         그림.save(경로, "JPEG", quality=90)
     else:
@@ -820,15 +866,21 @@ def 깃뿌리(폴더):
 def 안올라가는지(파일들):
     """쓸 파일이 모두 저장소 밖이거나 git 무시 규칙에 걸리는지 → (참 | 거짓, 까닭). 아직 없는 폴더는 무시 규칙(「판/」처럼 폴더 꼴)에 걸리지 않으니 파일 경로로 묻는다."""
     뿌리별, 기억 = {}, {}
+    물을것 = []
     for 원래 in 파일들:
         절대 = Path(os.path.abspath(원래))
-        # 쓸 파일이 이미 있거나 심볼릭 링크(깨진 링크 포함)면 끝까지 풀어 실제로 쓰일 파일을 묻는다 — 무시되는 폴더 안의 링크가
+        # 링크 자리(풀기 전 경로) 자체도 묻는다 — git이 추적하는 심볼릭 링크 · 정션이면 대상이 저장소 밖이어도 그 링크를 지우거나 덮지 않는다(GPT 마감 검수 GE2)
+        물을것.append(절대)
+        # 쓸 파일이 이미 있거나 심볼릭 링크(깨진 링크 포함)면 끝까지 풀어 실제로 쓰일 파일도 묻는다 — 무시되는 폴더 안의 링크가
         # 추적 파일을 가리키면 링크 자리만 물어서는 그 추적 파일을 덮어쓴다(GPT 검수 GC1). realpath는 깨진 링크도 가리키는 자리까지 편다
         if os.path.lexists(절대):
             try:
-                절대 = Path(os.path.realpath(절대))
+                풀린 = Path(os.path.realpath(절대))
             except (OSError, RuntimeError) as e:
                 return False, f"쓸 파일이 실제로 가리키는 자리를 풀지 못함({type(e).__name__}) — 올라가는 자리일 수 있음"
+            if 풀린 != 절대:
+                물을것.append(풀린)
+    for 절대 in dict.fromkeys(물을것):
         조상, 나머지 = 절대.parent, [절대.name]
         while not 조상.exists() and 조상.parent != 조상:
             나머지.insert(0, 조상.name)
@@ -866,7 +918,47 @@ def 안올라가는지(파일들):
     return True, None
 
 
-def 메모자리(자리, 판폴더, 견줌=None, 맹검=True, 등급=None):
+공개맨위 = ("docs", "tools", "tests", ".claude", "experiences", "desktop")
+
+
+def 비공개회차인지(자리, 비공개=False):
+    """이 회차의 결과.json · 보고.md(그림지문.json · 귀결과.json)도 공개 저장소에 올라가면 안 되는 자리인지 → 참 | 거짓(origin-261205-…-close-r2 GA6).
+    정식 편의 검수 회차(docs/마케팅/**/검수/<회차>)는 결과.json · 보고.md를 편과 함께 올린다(.gitignore). 그러나 견줌만 · 비공개 편 · 공모전(부르는 쪽이 비공개=참으로 준다),
+    .tmp/ 아래, 저장소 안이면서 <편>/검수/<회차> 꼴이 아니거나 공개 맨 위 폴더(docs · tools …) 가운데 docs/마케팅 밖인 자리는 미공개 회차다."""
+    if 비공개:
+        return True
+    절대 = Path(os.path.abspath(자리))
+    if any(p.lower() == ".tmp" for p in 절대.parts):
+        return True
+    조상 = 절대
+    while not 조상.exists() and 조상.parent != 조상:
+        조상 = 조상.parent
+    try:
+        실제조상 = Path(os.path.realpath(조상))
+    except OSError:
+        실제조상 = 조상
+    g = 깃뿌리(실제조상)
+    if g is None or isinstance(g, dict):
+        return False   # 저장소 밖(올라가지 않음) · 판정 불가(안올라가는지가 따로 막는다)
+    try:
+        상대 = Path(os.path.relpath(실제조상.joinpath(*절대.parts[len(조상.parts):]), g)).parts
+    except ValueError:
+        return False
+    if not 상대 or 상대[0] == os.pardir:
+        return False
+    if any(p.lower() == ".tmp" for p in 상대):
+        return True
+    정식 = len(상대) >= 3 and 상대[-2] == "검수" and (tuple(상대[:2]) == ("docs", "마케팅") or 상대[0].lower() not in 공개맨위)
+    return not 정식
+
+
+def 편비공개(표):
+    """컷표 「편」이 비공개(편.비공개 = 참)이거나 공모전 편이면 참 — 그 편의 검수 회차 결과도 공개 저장소에 올리지 않는다(GA6)"""
+    편 = 표.get("편") if isinstance(표, dict) and isinstance(표.get("편"), dict) else {}
+    return 편.get("비공개") is True or str(편.get("분야") or "").strip() == "공모전"
+
+
+def 메모자리(자리, 판폴더, 견줌=None, 맹검=True, 등급=None, 비공개=None, 계획그림=None, 관문=None):
     """워크플로가 메모(견줌 답 파일 · 검수자 메모)를 쓸 <자리>/메모와 판 폴더가 공개 저장소에 올라가지 않는 자리인지 → 판목록 「메모자리」 칸.
     워크플로는 git을 부르지 못해, 판 도구가 여기서 판정해 싣고 워크플로가 이 칸으로 검수자를 띄울지 가린다(GPT 검수 GA1).
     저장소 밖이면 됨, 저장소 안이면 git check-ignore로 무시될 때만 됨, git을 못 부르거나 답이 이상하면 됨이 아니다."""
@@ -880,6 +972,18 @@ def 메모자리(자리, 판폴더, 견줌=None, 맹검=True, 등급=None):
     메모들 = list(dict.fromkeys(메모들))
     # 판목록만이 아니라 판 폴더에 놓일 그림 · 귀.json도 묻는다 — 판목록.json만 무시되고 그림이 올라가는 규칙을 놓치지 않게(GA10)
     판파일 = [Path(판폴더).resolve() / x for x in ("판목록.json", "판_검사견본.png", "귀.json")]
+    # 판 도구가 실제로 지은 판 그림(그림_<컷>.jpg · 띠_<컷>.jpg · 전체_<n>.jpg · 얼굴_… 따위)과 숫자.json도 하나하나 묻는다 — 판목록.json 같은 몇 이름만
+    # 개별로 무시되는 폴더에서 미공개 그림이 올라가지 않게(GPT 마감 검수 GE3). 짓지 않는 견본 이름(판_검사견본.jpg)은 묻지 않는다 — 지은 그림만 개별로 무시한
+    # 폴더가 됨이 아니게 되는 일을 막는다(origin-261205-…-close-r2 GA4). 아직 안 지은 그림은 쓰기 직전에 판쓰기막기가 묻는다(GA16)
+    try:
+        판파일.extend(sorted(p for p in Path(판폴더).resolve().iterdir()
+                           if p.suffix.lower() in (*그림확장자, ".json") and (p.is_file() or p.is_symlink())))
+    except OSError:
+        pass   # 판 폴더가 아직 없다 — 위 이름들로 묻는다
+    if 계획그림 is None and _그림문 is not None:
+        계획그림 = _그림문["막힘"]
+    판파일.extend(Path(x) for x in (계획그림 or []))   # 쓰기 직전에 막혀 디스크에 없는 계획된 그림(GA16)
+    판파일 = list(dict.fromkeys(판파일))
     if 등급:   # 등급 본보기가 실린 회차 — 실제로 뜬 그림과 견본 이름까지 묻는다(창고 사본이 공개 저장소에 올라가지 않게)
         그림들 = [Path(x["그림"]).resolve() for x in (등급.get("다시굽기") or []) + (등급.get("그대로마감") or [])]
         # 이번 회차의 등급 폴더(판/등급본보기/등급_<회차>/) 견본 이름과 실제로 뜬 그림을 묻는다(GA1)
@@ -887,9 +991,22 @@ def 메모자리(자리, 판폴더, 견줌=None, 맹검=True, 등급=None):
             판파일.append(폴더 / "등급_검사견본.png")
         판파일.extend(그림들)
         판파일 = list(dict.fromkeys(판파일))
-    됨, 까닭 = 안올라가는지([자리 / m for m in 메모들] + 판파일)
+    # 미공개 회차(견줌만 · 비공개 편 · 공모전 · .tmp/ · 정식 편 검수 폴더가 아닌 저장소 안 자리)는 그 관문이 실제로 쓰는 회차 파일만 무시 규칙을 확인한다(GA6 · close-r3 GA5)
+    숨김 = 비공개회차인지(자리, _회차비공개 if 비공개 is None else 비공개)
+    if not 숨김:
+        회차파일 = []
+    elif not 맹검:
+        회차파일 = ["결과.json"]
+    elif 관문 == "굽기전":
+        회차파일 = ["결과.json", "보고.md", "그림지문.json"]
+    elif 관문 == "마감":
+        회차파일 = ["결과.json", "보고.md", "귀결과.json"]
+    else:
+        회차파일 = ["결과.json", "보고.md"]
+    됨, 까닭 = 안올라가는지([자리 / m for m in 메모들] + [자리 / m for m in 회차파일] + 판파일)
     판상대 = [Path(os.path.relpath(p, 자리)).as_posix() for p in 판파일]
-    return {"자리": str(자리), "됨": bool(됨), "까닭": "" if 됨 else 경로가림(까닭 or "판정하지 못함"), "확인한것": 메모들 + 판상대}
+    return {"자리": str(자리), "됨": bool(됨), "까닭": "" if 됨 else 경로가림(까닭 or "판정하지 못함"), "확인한것": 메모들 + 회차파일 + 판상대,
+            **({"비공개": True} if 숨김 else {})}
 
 
 def 견줌판목록(답견줌, 넘침=None, 이어=None):
@@ -1164,6 +1281,7 @@ def 견줌만판(argv):
         print(f"되돌려 잰 판은 편 폴더의 검수/ 아래에 두지 않는다(내기 관문이 검수/굽기전_*의 결과를 모두 읽는다): {출력} — 창고의 되돌려\\ 아래나 .tmp/ 아래로 준다", file=sys.stderr)
         return 1
     판 = 출력 / "판"
+    회차비공개정하기(True)   # 되돌려 재는 견줌만 회차는 결과.json · 보고.md도 올라가지 않는 자리여야 한다(GA6)
     if (판 / "판목록.json").exists() or (출력 / "견줌실림.json").exists():
         print(f"이미 뜬 출력이다: {출력} — 돌림마다 새 출력 폴더를 준다", file=sys.stderr)
         return 1
@@ -1256,6 +1374,8 @@ def 판만들기(argv, 사본폴더):
         print(f"이미 지은 검수 판이다: {검수폴더}(판지음.json) — 새 검수는 새 시각의 폴더에 짓는다", file=sys.stderr)
         return 1
     출력.mkdir(parents=True, exist_ok=True)
+    그림문 = 그림문열기()   # 판 그림은 쓰기 직전에 git에 묻는다(GA16)
+    회차비공개정하기(편비공개(표))   # 비공개 · 공모전 편이면 결과.json · 보고.md도 무시되어야 한다(GA6)
     읽은 = k.열기(표, 편, o.그림)
     정지 = 읽은.그림폴더
     컷들, 없는컷 = 고른컷(읽은.컷들, o.컷)
@@ -1647,6 +1767,10 @@ def 판만들기(argv, 사본폴더):
         (검수폴더 / "그림지문.json").write_text(json.dumps({"도구": "tools/영상관문판.py", "컷": 그림지문표}, ensure_ascii=False, indent=1), encoding="utf-8")
     (출력 / "숫자.json").write_text(json.dumps({"관문": o.관문, "컷표": str(컷표), "최종": str(최종) if 최종 else "", "문턱": {"겹침": 겹침문턱, "밝기": 밝기문턱, "붉푸": 붉푸문턱, "사람": 굳음},
                                                "튐": 튐, "겹침": 겹침, "연속성_편": 편항목, "컷": 숫자}, ensure_ascii=False, indent=1), encoding="utf-8")
+    if 그림문["막힘"]:
+        막힌 = 그림문["막힘"]
+        못함.append(f"판 그림 {len(막힌)}장을 쓰지 않음: git 작업 폴더 안인데 무시 규칙에 걸리지 않아 공개 저장소에 올라갈 수 있음(예: {Path(막힌[0]).name}) — "
+                  "판은 <편>/검수/<관문>_<YYYYMMDD-HHmm>/판(무시되는 자리)에 짓는다")
     판목록 = {
         "끝코드": 2 if 못함 else 0,
         "관문": o.관문, "편": str(편), "컷표": str(컷표), "최종": str(최종) if 최종 else "",
@@ -1654,10 +1778,11 @@ def 판만들기(argv, 사본폴더):
         "컷": 컷목록, "기준": 기준목록, "판": 판,
         "숫자": str((출력 / "숫자.json").resolve()),
         "살펴볼움직임": 살펴볼, "도구": 도구, "못함": 못함,
-        "메모자리": 메모자리(출력.parent, 출력, 견줌목록, 등급=등급본보기),
+        "메모자리": 메모자리(출력.parent, 출력, 견줌목록, 등급=등급본보기, 관문=o.관문),
     }
     if 카본입력 is not None:   # 마감 — 이번 회차 최종본 지문과 마감귀 상태(마감귀.js 싣기가 옛 귀.json을 싣지 않게, GPT 검수 GC6)
         판목록["최종지문"] = 카본입력["최종"]
+        판목록["컷표지문"] = hashlib.sha256(표내용).hexdigest()   # 마감귀.js 싣기가 옛 원고로 잰 귀.json을 싣지 않게(origin-261205-…-close-r2 GA14)
         판목록["마감귀"] = 귀상태
     if 견줌목록:   # 견줌이 실린 회차에만 — 없어도 되는 칸이다
         판목록["견줌"] = 견줌목록

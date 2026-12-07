@@ -71,6 +71,7 @@ jobs:
             /experiences/seoul-arrival/assets/img/idol.webp
             /docs/_ops/코스튬_20261008/assets/**
             /docs/디자인/SNS키트/assets/**
+            /docs/디자인/SNS키트/svg틀/**
             /docs/디자인/펠트부품/assets/**
             /docs/디자인/플랫폼_시그널/웹그림/**
             /docs/마케팅/맞춤도구/assets/**
@@ -78,7 +79,12 @@ jobs:
             /docs/마케팅/맞춤도구/homepage/shots/**
             /docs/마케팅/맞춤도구/*/shots/*.webp
             /docs/마케팅/맞춤도구/profile-photo/brand-shift-sm.webp
+            /docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/assets/production/*.webp
             /docs/마케팅/제작양식/자료PDF/견본_그림/**
+            /docs/마케팅/yuhobuilds_배경지우기_20261202/시안/녹화/단계2_누르기.jpg
+            /docs/마케팅/yuhobuilds_배경지우기_20261202/시안/녹화/단계3_막대.jpg
+            /docs/마케팅/yuhobuilds_흐린사진선명_20261201/시안/녹화/단계2_누르기.jpg
+            /docs/마케팅/yuhobuilds_흐린사진선명_20261201/시안/녹화/단계3_막대.jpg
             /docs/캐릭터/정본_4K/*_본체.png
             /docs/홍보물/계정별콘텐츠_20260909/**
             /docs/홍보물/마케팅실행_20260909/브랜드킷/**
@@ -107,4 +113,4 @@ jobs:
           fi
           node tools/git-storage-check.cjs --base "$base" --head "$GITHUB_SHA" --allow-lazy-fetch
       - name: run the tests that read record files
-        run: node --test --test-reporter=tap tests/결정정본.test.js tests/prism대장절.test.js tests/철학인용.test.js tests/몽골어출구.test.js tests/시안승인.test.js tests/텔레그램액션.test.js
+        run: node --test --test-reporter=tap tests/결정정본.test.js tests/prism대장절.test.js tests/철학인용.test.js tests/몽골어출구.test.js tests/시안승인.test.js tests/텔레그램액션.test.js tests/워크스페이스승인동기.test.js

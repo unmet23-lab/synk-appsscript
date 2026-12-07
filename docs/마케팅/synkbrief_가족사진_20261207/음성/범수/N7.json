@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N7",
+ "text": "지우기 전에, 누군지부터 꼭 확인하세요.",
+ "dur": 2.413,
+ "words": [
+  {
+   "text": "지우기",
+   "start": 0.02,
+   "end": 0.302
+  },
+  {
+   "text": "전에,",
+   "start": 0.363,
+   "end": 0.585
+  },
+  {
+   "text": "누군지부터",
+   "start": 1.13,
+   "end": 1.575
+  },
+  {
+   "text": "꼭",
+   "start": 1.635,
+   "end": 1.736
+  },
+  {
+   "text": "확인하세요.",
+   "start": 1.817,
+   "end": 2.413
+  }
+ ],
+ "source": {
+  "key": "f398606994719770cf055cdfa1bfe9ee",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1207,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 162
+ }
+}

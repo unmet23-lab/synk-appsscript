@@ -5,7 +5,7 @@
 // 업로드 토큰은 발급한 답에서 한 번만 받아 메모리(rsiHealth.issuedToken)에만 둔다. 닫기, 로그아웃, 계정 바꾸기 때 바로 지운다.
 // 그래프는 docs/디자인/그래프_문법.md를 따른다. 답이 되는 막대와 선에만 강조색을 쓰고 나머지는 회색이다.
 // 회사 서버는 인라인 스타일을 막으므로(style-src 'self') 막대 길이와 선 자리는 SVG 속성의 퍼센트 좌표로 준다. 글자는 줄지 않는다.
-const rsiHealth={userId:null,data:null,filter:'undecided',loading:false,queued:false,error:'',busy:new Set(),request:0,loadedAt:0,triedAt:0,readFailed:false,focus:'',painted:'',notes:new Set(),drafts:new Map(),justDecided:new Set(),waiting:null,waitLoud:false,issuedToken:null,tokenConfirm:''};
+const rsiHealth={userId:null,data:null,filter:'undecided',loading:false,queued:false,error:'',busy:new Set(),request:0,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:'',notes:new Set(),drafts:new Map(),justDecided:new Set(),waiting:null,waitLoud:false,issuedToken:null,tokenConfirm:''};
 const RSI_HEALTH_STATUSES=['승인','보류','안 함'];
 const RSI_HEALTH_FILTERS=[['all','전체'],['undecided','판단 전'],...RSI_HEALTH_STATUSES.map(status=>[status,status])];
 const RSI_HEALTH_REFRESH_MS=60000;
@@ -30,7 +30,7 @@ const RSI_HEALTH_TOKEN_SAVE='node tools/크레딧작업/자기개선동기.js �
 function rsiHealthIdentity(){
   const id=state.user?.id||null;
   if(rsiHealth.userId===id)return;
-  Object.assign(rsiHealth,{userId:id,data:null,filter:'undecided',loading:false,queued:false,error:'',request:rsiHealth.request+1,loadedAt:0,triedAt:0,readFailed:false,focus:'',painted:'',waiting:null,waitLoud:false,issuedToken:null,tokenConfirm:''});
+  Object.assign(rsiHealth,{userId:id,data:null,filter:'undecided',loading:false,queued:false,error:'',request:rsiHealth.request+1,loadedAt:0,triedAt:0,badgeOrder:0,readFailed:false,focus:'',painted:'',waiting:null,waitLoud:false,issuedToken:null,tokenConfirm:''});
   rsiHealth.busy=new Set();rsiHealth.notes=new Set();rsiHealth.drafts=new Map();rsiHealth.justDecided=new Set();
 }
 // 로그아웃, 로그인, 계정 바꾸기 때 app.js가 부른다(로그인 세대가 바뀔 때마다). 한 번만 보이는 업로드 토큰을 메모리에서 바로 지운다.
@@ -80,18 +80,18 @@ async function rsiHealthLoad({quiet=false,inQueue=false}={}){
     }
     return rsiHealth.waiting;
   }
-  const request=++rsiHealth.request,user=rsiHealth.userId;
+  const request=++rsiHealth.request,user=rsiHealth.userId,order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
   rsiHealth.loading=true;rsiHealth.triedAt=Date.now();if(!quiet)rsiHealth.error='';
   rsiHealthPaint();
   try{
     const data=await api('/api/rsi-health');
     if(request!==rsiHealth.request||user!==rsiHealth.userId)return;
     rsiHealth.data=data;rsiHealthPrune(data);
-    rsiHealth.error='';rsiHealth.loadedAt=Date.now();rsiHealth.readFailed=false;
+    rsiHealth.error='';rsiHealth.loadedAt=Date.now();rsiHealth.badgeOrder=order;rsiHealth.readFailed=false;
   }catch(error){
     if(request!==rsiHealth.request||user!==rsiHealth.userId)return;
     // 조용한 읽기의 실패는 오류로 굳히지 않는다. 받은 것이 없는 채로 이 화면을 보고 있을 때만 오류를 보인다.
-    if(!quiet||!rsiHealth.data&&state.tab==='rsi')rsiHealth.error=error.message||'시스템 건강을 불러오지 못했어요.';
+    if(!quiet||!rsiHealth.data&&rsiHealthViewActive())rsiHealth.error=error.message||'시스템 건강을 불러오지 못했어요.';
     else rsiHealth.readFailed=true;
   }finally{
     if(request===rsiHealth.request){rsiHealth.loading=false;rsiHealthPaint();}
@@ -146,9 +146,10 @@ function rsiHealthDecide(item,status,note,{noteOnly=false}={}){
 async function rsiHealthSend(id,body,{status,note,noteOnly,sentRawDraft,current,busy}){
   try{
     if(!current())return;
+    const order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
     const data=await api('/api/rsi-health/decision',body);
     if(!current())return;
-    rsiHealth.request++;rsiHealth.loading=false;rsiHealth.data=data;rsiHealth.loadedAt=Date.now();rsiHealth.readFailed=false;rsiHealth.error='';
+    rsiHealth.request++;rsiHealth.loading=false;rsiHealth.data=data;rsiHealth.loadedAt=Date.now();rsiHealth.badgeOrder=order;rsiHealth.readFailed=false;rsiHealth.error='';
     if(status)rsiHealth.justDecided.add(id);
     rsiHealthPrune(data);
     // 보낸 메모가 나온 초안이 그대로이거나(끝 공백만 다른 것 포함) 초안이 없으면 편집을 닫는다. 저장 중에 더 쓴 글은 남긴다.
@@ -182,11 +183,13 @@ function rsiHealthTokenRequest(kind){
 async function rsiHealthTokenSend(kind,{user,auth,current,busy}){
   try{
     if(!current())return;
+    const order=typeof workspaceReadStamp==='function'?workspaceReadStamp():0;
     const answer=kind==='issue'?await api('/api/rsi-health/upload-token',{}):await api('/api/rsi-health/upload-token',undefined,'DELETE');
     if(!current())return;
     const view=answer?.view;
     if(view&&typeof view==='object'&&!Array.isArray(view)){
-      rsiHealth.request++;rsiHealth.loading=false;rsiHealth.data=view;rsiHealth.loadedAt=Date.now();rsiHealth.readFailed=false;rsiHealth.error='';
+      if(typeof apiResponseVersions!=='undefined'&&apiResponseVersions&&apiResponseVersions.has(answer))apiResponseVersions.set(view,apiResponseVersions.get(answer));
+      rsiHealth.request++;rsiHealth.loading=false;rsiHealth.data=view;rsiHealth.loadedAt=Date.now();rsiHealth.badgeOrder=order;rsiHealth.readFailed=false;rsiHealth.error='';
       rsiHealthPrune(view);
     }
     if(kind==='issue'&&typeof answer?.token==='string'&&answer.token){
@@ -219,15 +222,35 @@ async function rsiHealthTokenCopy(){
 }
 
 // 서랍의 수: 판단 전 제안 수.
+function rsiHealthBadgeEnsure(){
+  rsiHealthIdentity();
+  if(!rsiHealthAllowed())return;
+  if(state.tab!=='rsi'&&typeof workspaceAdminSummaryActive==='function'&&workspaceAdminSummaryActive('rsiHealth'))return;
+  const old=Date.now()-Math.max(rsiHealth.loadedAt,rsiHealth.triedAt)>2*RSI_HEALTH_REFRESH_MS;
+  if(old&&!rsiHealth.loading&&!rsiHealth.queued){rsiHealth.queued=true;queueMicrotask(()=>{rsiHealth.queued=false;void rsiHealthLoad({quiet:true});});}
+}
 function rsiHealthBadge(){
   rsiHealthIdentity();
   if(!rsiHealthAllowed())return '';
-  const old=Date.now()-Math.max(rsiHealth.loadedAt,rsiHealth.triedAt)>2*RSI_HEALTH_REFRESH_MS;
-  if(old&&!rsiHealth.loading&&!rsiHealth.queued){rsiHealth.queued=true;queueMicrotask(()=>{rsiHealth.queued=false;void rsiHealthLoad({quiet:true});});}
+  rsiHealthBadgeEnsure();
   return `<span class="rh-drawer-badge" data-rsi-health-badge>${rsiHealthBadgeInner()}</span>`;
 }
-function rsiHealthUndecided(){return Number(rsiHealth.data?.undecided)||0;}
+function rsiHealthUndecided(){
+  rsiHealthIdentity();
+  if(!rsiHealthAllowed())return 0;
+  const summary=typeof workspaceAdminBadge==='function'?workspaceAdminBadge('rsiHealth'):null;
+  const preferDetail=typeof workspaceDetailNewerThanSummary==='function'
+    ?workspaceDetailNewerThanSummary(rsiHealth.data,rsiHealth.badgeOrder,rsiHealth.loadedAt)
+    :rsiHealth.loadedAt>=(typeof workspaceAdminSummaryAt==='function'?workspaceAdminSummaryAt():0);
+  if(rsiHealth.data&&preferDetail)return Math.max(0,Number(rsiHealth.data.undecided)||0);
+  if(summary&&Number.isFinite(Number(summary.undecided)))return Math.max(0,Number(summary.undecided));
+  return Math.max(0,Number(rsiHealth.data?.undecided)||0);
+}
 function rsiHealthBadgeInner(){const count=rsiHealthUndecided();return count?`<b class="nav-badge"><span aria-hidden="true">${count}</span>${rsiHealthSr(`판단 전 제안 ${count}개`)}</b>`:icon('right');}
+function rsiHealthPaintBadges({fromSummary=false}={}){
+  for(const badge of document.querySelectorAll?.('[data-rsi-health-badge]')||[])badge.innerHTML=rsiHealthBadgeInner();
+  if(!fromSummary&&typeof renderWorkspaceAdminBadges==='function')renderWorkspaceAdminBadges({summaryOnly:true});
+}
 
 function rsiHealthStateBadge(data){
   if(!data?.ready||!RSI_HEALTH_STATES[data.status])return '';
@@ -438,10 +461,11 @@ function rsiHealthPage(){
   </section>`;
 }
 
+function rsiHealthViewActive(){return typeof state!=='undefined'&&(state.tab==='rsi'||(state.tab==='ops-health'&&typeof opsResearchState!=='undefined'&&opsResearchState.opsSection==='rsi'));}
 function rsiHealthPaint(){
-  for(const badge of document.querySelectorAll?.('[data-rsi-health-badge]')||[])badge.innerHTML=rsiHealthBadgeInner();
+  rsiHealthPaintBadges();
   const root=document.querySelector('[data-rh-root]');
-  if(!root||state.tab!=='rsi'){rsiHealth.painted='';return;}
+  if(!root||!rsiHealthViewActive()){rsiHealth.painted='';return;}
   const active=document.activeElement,activeKey=root.contains(active)?active?.dataset?.rhKey:'';
   const body=root.querySelector('[data-rh-body]'),head=root.querySelector('[data-rh-head]'),refresh=root.querySelector('.rh-head-actions [data-rh-action="refresh"]');
   const html=rsiHealthBody();

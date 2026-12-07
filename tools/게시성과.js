@@ -20,6 +20,7 @@
  *     — 그 번호 줄 하나에만 적고(없거나 여럿이면 멈춘다) 그 번호는 「처음게시물ID」로 남는다
  *   (늘) 주소 없이 건 판의 게시물은 계정 · 게시글지문 · 서버 글 = 판 글이 맞으면 스스로 잇는다(캡션 연결 — lib/게시성과캡션.js, 장부 「게시연결」 how 캡션)
  *   공통: --json · --캐시 <서버 읽기 JSON>(시험·다시 보기) · --저장소 <폴더>(기본: 이 도구가 든 저장소) · --쇼츠안읽음
+ *   node tools/게시성과.js --지문분석 [--시점 72h] [--최소표본 30] [--json]  장부와 편 폴더 미디어 지문(게시/미디어지문.json)을 이어 상위 · 하위 25%의 지문 차이를 본다(가설용, 읽기만)
  *   --안올림(또는 SYNK_POST_PERF_NO_PUSH=1): --실행이라도 장부·요약·편 성과.json만 쓰고 git push(장부올리기)는 하지 않는다(서버 자동화)
  *
  * 장부 = docs/_ops/게시성과.jsonl (한 줄 = 판정 하나 또는 화면 읽기 하나 · 바뀐 판정만 덧붙인다 · 고치지 않는다)
@@ -39,6 +40,7 @@ const 연결 = require('./lib/게시성과연결.js');
 const 캡션 = require('./lib/게시성과캡션.js');
 const 관문 = require('./lib/관문대조.js');
 const 나라 = require('./lib/게시성과나라.js');
+const 성과지문 = require('./lib/성과지문연결.js');
 
 const REPO_DEFAULT = path.resolve(__dirname, '..');
 const LEDGER = 'docs/_ops/게시성과.jsonl';
@@ -124,9 +126,9 @@ function latestJudgments(ledger) {
   return out;
 }
 
-/** 바뀌었는지 볼 서명(시각 칸 빼고) */
+/** 바뀌었는지 볼 서명(시각 칸과 덧붙인 지문 칸 빼고) — 판정이 그대로인데 게시/미디어지문.json이 나중에 생겨도 같은 줄을 또 쌓지 않는다(12-07 교차 검수 P1) */
 function signature(line) {
-  const { at, ...rest } = line;
+  const { at, fileHash, fingerprint, ...rest } = line;
   return JSON.stringify(rest);
 }
 
@@ -149,7 +151,34 @@ function ledgerLine(item, j, meta, at) {
       ...(j.multiple.basis ? { basis: j.multiple.basis } : {}) } : null,
     verdict: j.verdict.label, next: j.verdict.next, reason: j.verdict.reason, line: 판정.judgmentLine(j),
     screenNeeded: item.screenNeeded,
+    // 편 폴더에 게시/미디어지문.json이 있을 때만 최종 영상 해시와 작은 지문을 덧붙인다(12-07 Track D) — 없으면 칸이 없어 옛 줄 서명 그대로
+    // 게시 시각을 넘겨, 게시 뒤 새로 봉인된 영상의 해시 · 지문이 이 게시물의 판정 줄에 붙지 않게 한다(12-07 3차 P1)
+    ...지문칸(meta, r.publishedAt),
   };
+}
+
+function 지문칸(meta, 게시시각 = null) {
+  if (!meta || !meta.dir) return {};
+  try {
+    if (!fs.existsSync(path.join(meta.dir, '게시', '미디어지문.json'))) return {};
+    const x = 성과지문.편지문읽기(meta.dir, { 계정: meta.account, 게시시각 });
+    return x && x.지문 ? { fileHash: x.sha256, fingerprint: x.지문 } : {};
+  } catch { return {}; }
+}
+
+// --지문분석: 장부 판정 줄 + 편 폴더 지문 → 상위 · 하위 25% 지문 차이(읽기만)
+function 지문분석(repo, { 시점 = '72h', 최소표본 = undefined } = {}) {
+  const ledger = readLedger(path.join(repo, LEDGER));
+  const 마케팅 = path.join(repo, 'docs', '마케팅');
+  const memo = new Map();
+  const 지문읽기 = (r) => {
+    if (!r.folder) return null;
+    const key = `${r.folder}|${r.account || ''}|${r.fileHash || ''}|${r.publishedAt || ''}`;
+    // fileHash가 있으면 그 해시만, 없으면 게시 시각 뒤에 봉인된(교체된) 영상은 과거 성과에 붙이지 않는다(12-07 R2 P1)
+    if (!memo.has(key)) memo.set(key, 성과지문.편지문읽기(path.join(마케팅, r.folder), { 계정: r.account, fileHash: r.fileHash || null, 게시시각: r.publishedAt || null }));
+    return memo.get(key);
+  };
+  return 성과지문.지문성과비교(ledger, { 시점, ...(Number.isFinite(최소표본) ? { 최소표본 } : {}), 지문읽기 });
 }
 
 /** 등록 게시물 → 편 폴더·계정·브랜드·역할·훅 */
@@ -560,6 +589,9 @@ function 인자(argv) {
     else if (a === '--쇼츠안읽음') o.쇼츠안읽음 = true;
     else if (a === '--안올림') o.안올림 = true;
     else if (a === '--나이') o.나이 = Number(argv[++i]);
+    else if (a === '--지문분석') o.지문분석 = true;
+    else if (a === '--시점') o.시점 = argv[++i];
+    else if (a === '--최소표본') o.최소표본 = Number(argv[++i]);
     else if (/^[^=\s-][^=\s]*=/.test(a)) o.값들.push(a);
     else if (a === '-h' || a === '--help') o.도움 = true;
     else throw new Error(`모르는 인자: ${a}`);
@@ -768,8 +800,13 @@ async function run(o, { now = Date.now(), shorts = null, data = null } = {}) {
 /** 공용 작업본이면 먼저 origin을 따라간다(실패해도 이어서 한다). 잠금으로 두 번 겹쳐 돌지 않는다. */
 async function main(argv) {
   const o = 인자(argv);
-  if (o.도움) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 23).join('\n')); return; }
+  if (o.도움) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 24).join('\n')); return; }
   const repo = path.resolve(o.저장소 || REPO_DEFAULT);
+  if (o.지문분석) {
+    const r = 지문분석(repo, { 시점: o.시점 || '72h', 최소표본: o.최소표본 });
+    if (o.json) { const { 마크다운: _md, ...rest } = r; console.log(JSON.stringify(rest, null, 2)); } else console.log(r.마크다운);
+    return;
+  }
   const lockDir = path.join(repo, 'output', '게시성과');
   const lock = path.join(lockDir, '잠금');
   const token = `${process.pid}:${Date.now()}`;
@@ -842,4 +879,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { 인자, 화면값, run, summarize, readLedger, screensOf, latestJudgments, signature, ledgerLine, metaOf, onlyMine, unregisteredOf, LEDGER, SUMMARY };
+module.exports = { 인자, 화면값, run, 지문분석, 지문칸, summarize, readLedger, screensOf, latestJudgments, signature, ledgerLine, metaOf, onlyMine, unregisteredOf, LEDGER, SUMMARY };

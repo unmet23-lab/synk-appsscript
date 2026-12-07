@@ -28,6 +28,8 @@ const path = require('node:path');
 const { FIX, LOOK } = require('./게시글규칙.js');
 
 const STORY_FROM = '20261204';
+const RUNTIME_WARN_FROM = '20261207';
+const MAX_TARGET_SEC = 26;
 const BEATS = { 최소: 8, 최대: 16 };
 const SLOW_CUT = 3.5;
 const SLOW_HOOK = 3.2;
@@ -220,6 +222,23 @@ function 초범위(글) {
   const v = 초로(m[2]) - 초로(m[1]);
   return Number.isFinite(v) && v >= 0 ? 둘째자리(v) : null;
 }
+function 끝시각(글) {
+  const m = new RegExp(`(${시각식})\\s*(?:초\\s*)?[–—\\-~〜]\\s*(${시각식})`).exec(String(글 || ''));
+  if (!m) return null;
+  const e = 초로(m[2]);
+  return Number.isFinite(e) && e >= 0 ? 둘째자리(e) : null;
+}
+function 총길이셈(칸) {
+  if (!칸.length) return null;
+  let 합 = 0; let 개수 = 0; let 끝최대 = 0;
+  for (const k of 칸) {
+    if (k.길이 !== null) { 합 += k.길이; 개수++; }
+    const e = 끝시각(k.초글);
+    if (e !== null && e > 끝최대) 끝최대 = e;
+  }
+  const 값 = Math.max(개수 ? 둘째자리(합) : 0, 둘째자리(끝최대));
+  return 값 > 0 ? 값 : null;
+}
 const 시작초 = (글) => { const m = new RegExp(`^\\s*(${시각식})`).exec(String(글 || '')); return m ? 초로(m[1]) : null; };
 // 12-03 교차 검수 GA6 · CA2: 「길이」 열과 「초」 범위가 둘 다 있으면 큰 쪽(편집 전 낡은 「길이: 2초」가 실제 0–5초를 가리지 못하게)
 function 길이of(cells, 열) {
@@ -317,7 +336,7 @@ function 까닭of(prep, code) {
 }
 
 /** 기획.md 글과 준비.json으로 걸림을 센다(파일을 읽지 않는다 — 시험이 쓴다) */
-function 판정(text, prep = {}) {
+function 판정(text, prep = {}, { 날짜 = '' } = {}) {
   const out = [];
   const add = (level, code, where, message) => {
     const why = level === FIX ? 까닭of(prep, code) : '';
@@ -414,6 +433,13 @@ function 판정(text, prep = {}) {
   const 소리수 = Math.max(칸소리, 줄소리);
   if (소리수 === 0) add(FIX, 'lab-story-event-sfx', '기획.md 사건 소리', '사건 효과음이 한 곳도 없다 — 사건마다 소리(찰칵 · 쿵 · 톡 · 딩동 …)를 칸표 「말 · 글」이나 위 「사건 소리」 칸에 두 곳 넘게 적는다');
   else if (소리수 < SFX_OK) add(LOOK, 'lab-story-event-sfx', '기획.md 사건 소리', `사건 효과음이 ${소리수}곳뿐이다 — 쌓임 · 반전 · 끝 새 사건 자리마다 소리를 하나씩 더하면 사건이 귀로도 읽힌다(두 곳 넘게)`);
+  // 목표 길이 안내(12-07 유호님 승인 — 18~24초 복귀, 권장 상한 26초, 막지 않고 확인할 것만)
+  if (칸.length && 날짜 && 날짜 >= RUNTIME_WARN_FROM) {
+    const 총길이 = 총길이셈(칸);
+    if (총길이 !== null && 총길이 > MAX_TARGET_SEC + 1e-9) {
+      add(LOOK, 'lab-story-long-runtime', '기획.md 칸표', `전체 길이가 약 ${총길이}초다 — LAB 이야기 원본 목표는 18~24초(권장 상한 ${MAX_TARGET_SEC}초)다. 30초 넘기면 완주율이 크게 떨어지니 배우는 말 반복이나 군더더기 컷을 줄인다(12-07 유호님 확정)`);
+    }
+  }
   return out;
 }
 
@@ -426,7 +452,8 @@ function storyFindings(bundle, opts = {}) {
       const why = 까닭of(bundle.prep || {}, 'lab-story-plan');
       return [{ level: why ? LOOK : FIX, code: 'lab-story-plan', where: '기획.md', message: `기획.md가 없다 — 그림을 굽기 전에 칸표(${BEATS.최소}~${BEATS.최대}칸 · 크기 · 새로 일어나는 일)와 끝 새 사건을 적는다(${근거})${why ? ` · 「이야기판단」: ${why}` : ''}` }];
     }
-    return 판정(text, bundle.prep || {});
+    const 날짜 = 날짜of(bundle.name || path.basename(String(bundle.dir || '')));
+    return 판정(text, bundle.prep || {}, { 날짜 });
   } catch (error) {
     return [{ level: LOOK, code: 'lab-story-failed', where: '기획.md', message: `이야기 관문이 멈췄다(${String(error && error.message).slice(0, 160)}) — node tools/lib/LAB이야기관문.js <편 폴더>로 직접 돌려 본다` }];
   }
@@ -454,4 +481,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { storyFindings, 판정, 기획읽기, 칸들, 크기들, 대상, main, STORY_FROM, BEATS, SLOW_CUT, SLOW_HOOK, ESCALATION_MARKS, SFX_OK };
+module.exports = { storyFindings, 판정, 기획읽기, 칸들, 크기들, 대상, main, STORY_FROM, RUNTIME_WARN_FROM, MAX_TARGET_SEC, BEATS, SLOW_CUT, SLOW_HOOK, ESCALATION_MARKS, SFX_OK };

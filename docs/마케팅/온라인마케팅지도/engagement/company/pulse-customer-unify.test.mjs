@@ -133,7 +133,7 @@ test('correctionOnly rounds are excluded from counted revisions and display exem
             representativeName: '김대표',
             submittedAt: '2026-12-06T02:00:00Z',
             correctionOnly: false,
-            items: [{ id: 'i2', text: '자막 색 변경', seconds: 5, resolved: true }],
+            items: [{ id: 'i2', text: '자막 색 변경', seconds: 5, resolved: true, classification: { classification: 'included', label: '합의한 범위 안의 수정', scopeNote: '반영', scheduleNote: '변동 없음' } }],
           },
         ],
       },
@@ -142,9 +142,9 @@ test('correctionOnly rounds are excluded from counted revisions and display exem
   const customerHtml = feedbackRoundsColumn({ project, mode: 'customer', versionId: 'v1' });
   assert.match(customerHtml, /제작 오류 정정 · 수정 횟수 제외/);
   assert.match(customerHtml, /sx-round-exempt/);
-  assert.match(customerHtml, /수정 2회 중 1회 남았어요/);
-  assert.match(customerHtml, /수정 2회 중 2회째를 써요\./);
-  assert.match(customerHtml, /제작 오류 정정만 든 의견은 담당자 분류 시 수정 횟수에서 제외돼요\./);
+  assert.match(customerHtml, /보낸 의견 2회 · 약정 수정 2회 \(제작상 오류 정정은 횟수에서 빼지 않아요\)/);
+  assert.match(customerHtml, /약정 수정은 2회예요 \(제작상 오류 정정은 횟수에서 빼지 않아요\)\./);
+  assert.doesNotMatch(customerHtml, /다 썼어요/);
 
   const groupedHtml = feedbackRoundsColumn({ project, mode: 'customer', versionId: 'v1' }, { sheet: false });
   assert.match(groupedHtml, /제작 오류 정정 · 수정 횟수 제외/);

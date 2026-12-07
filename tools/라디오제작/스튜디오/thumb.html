@@ -1,6 +1,8 @@
 <!doctype html>
 <!-- SYNK 브리핑 라디오 회차 유튜브 썸네일(1280×720). render_thumb.mjs가 window.__THUMB_PARAMS를 넣고 window.__ready를 기다려 찍는다.
-     하단 오른쪽(유튜브 재생 시간 배지 자리)은 비워 둔다. -->
+     하단 오른쪽(유튜브 재생 시간 배지 자리)은 비워 둔다.
+     variant: studio(기본 A안, 예전 그대로) · contrast(B안: 딥 네이비 · 코발트 대비, 왼쪽 세로 포인트 바, 위쪽 강조 칩)
+              · cutout(C안: 글자 칸을 700px로 좁히고 오른쪽에 피사체 컷아웃 + 따뜻한 후광, 컷아웃이 없으면 스튜디오 포커스 프레임). -->
 <html lang="ko"><head><meta charset="utf-8">
 <style>
 @font-face{font-family:SUIT;src:url('/docs/브랜드_폰트/SUIT/SUIT-Variable.woff2') format('woff2');font-weight:100 900}
@@ -32,11 +34,46 @@ html,body{width:1280px;height:720px;overflow:hidden;background:#15100c;-webkit-f
 #bars i:first-child{background:#5B8DEF}
 #bars i:last-child{background:#F0AD3E}
 #ep{font-family:SUIT;font-weight:600;font-size:20px;letter-spacing:.02em;color:#B5B0A8;white-space:nowrap}
+/* ── A/B 시안 전용(기본 studio에서는 모두 숨김) ── */
+#accent-bar,#chip,#cutout-wrap,#focus-frame{display:none}
+/* B안 contrast: 모바일 피드에서 멀리서도 읽히는 딥 네이비 · 코발트 에디토리얼 대비 */
+body.v-contrast #stage{background:linear-gradient(118deg,#060B1E 0%,#0B1A44 46%,#1435A8 100%)}
+body.v-contrast #plate{opacity:.10;filter:grayscale(1) contrast(1.1);mix-blend-mode:luminosity}
+body.v-contrast #vignette{background:linear-gradient(90deg,rgba(4,8,24,.94) 0%,rgba(4,8,24,.86) 44%,rgba(8,20,70,.35) 100%),
+  radial-gradient(ellipse 50% 70% at 92% 30%,rgba(91,141,239,.42) 0%,rgba(91,141,239,0) 70%)}
+body.v-contrast #accent-bar{display:block;position:absolute;left:0;top:0;bottom:0;width:22px;background:linear-gradient(180deg,#F0AD3E 0%,#F0AD3E 38%,#5B8DEF 38%,#2E5BFF 100%)}
+body.v-contrast #chip{display:inline-block;align-self:flex-start;margin-bottom:22px;font-family:SUIT;font-weight:800;font-size:26px;line-height:1;letter-spacing:-.01em;
+  color:#0A0B0F;background:#FFD166;padding:10px 18px 11px;border-radius:8px;box-shadow:0 8px 28px rgba(255,209,102,.30)}
+body.v-contrast #title{color:#FFFFFF;text-shadow:0 3px 0 rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.45)}
+body.v-contrast #sub{color:#C9D6FF}
+body.v-contrast #badge{background:#2E5BFF;color:#FFFFFF;box-shadow:0 0 0 1px rgba(160,190,255,.6),0 6px 24px rgba(46,91,255,.35)}
+body.v-contrast #ep{color:#9FB2E6}
+/* C안 cutout: 글자 칸 700px, 오른쪽은 피사체 전용(겹침 없음). 하단 오른쪽 재생 시간 배지 자리에는 글자를 두지 않는다. */
+body.v-cutout #mid{width:700px}
+body.v-cutout #vignette{background:linear-gradient(90deg,rgba(6,7,10,.92) 0%,rgba(6,7,10,.86) 46%,rgba(6,7,10,.40) 70%,rgba(6,7,10,.20) 100%),
+  linear-gradient(0deg,rgba(6,7,10,.55) 0%,rgba(6,7,10,0) 30%)}
+body.v-cutout #cutout-wrap{display:block;position:absolute;left:800px;right:24px;top:40px;bottom:0}
+#cutout-glow{position:absolute;inset:6% 0 0 0;background:radial-gradient(ellipse 52% 46% at 50% 58%,rgba(255,176,84,.55) 0%,rgba(240,140,50,.22) 45%,rgba(240,140,50,0) 75%)}
+#cutout{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:bottom center;display:none;
+  filter:drop-shadow(0 18px 30px rgba(0,0,0,.55)) drop-shadow(0 0 22px rgba(255,170,80,.25))}
+body.v-cutout.no-cutout #focus-frame{display:block;position:absolute;left:52px;right:44px;top:110px;bottom:120px;border-radius:28px;
+  background:radial-gradient(ellipse 60% 60% at 50% 50%,rgba(240,173,62,.20) 0%,rgba(240,173,62,0) 72%);box-shadow:inset 0 0 0 2px rgba(251,247,240,.18)}
+#focus-frame i{position:absolute;width:46px;height:46px;border-color:#F0AD3E;border-style:solid;border-width:0}
+#focus-frame i:nth-child(1){left:-2px;top:-2px;border-left-width:5px;border-top-width:5px;border-top-left-radius:28px}
+#focus-frame i:nth-child(2){right:-2px;top:-2px;border-right-width:5px;border-top-width:5px;border-top-right-radius:28px}
+#focus-frame i:nth-child(3){left:-2px;bottom:-2px;border-left-width:5px;border-bottom-width:5px;border-bottom-left-radius:28px}
+#focus-frame i:nth-child(4){right:-2px;bottom:-2px;border-right-width:5px;border-bottom-width:5px;border-bottom-right-radius:28px}
+#wave{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;gap:12px}
+#wave b{display:block;width:14px;border-radius:7px;background:linear-gradient(180deg,#F0AD3E,#5B8DEF)}
 </style></head>
 <body>
 <div id="stage">
   <img id="plate" alt="">
   <div id="vignette"></div>
+  <div id="accent-bar"></div>
+  <div id="cutout-wrap"><div id="cutout-glow"></div><img id="cutout" alt="">
+    <div id="focus-frame"><i></i><i></i><i></i><i></i><div id="wave"><b style="height:60px"></b><b style="height:120px"></b><b style="height:190px"></b><b style="height:140px"></b><b style="height:220px"></b><b style="height:110px"></b><b style="height:70px"></b></div></div>
+  </div>
   <div id="top">
     <svg id="logo" xmlns="http://www.w3.org/2000/svg"><g id="logoG"><path id="p-syn" fill="#FBF7F0"/><path id="p-k" fill="#FBF7F0"/></g></svg>
     <div id="vrule"></div>
@@ -44,13 +81,15 @@ html,body{width:1280px;height:720px;overflow:hidden;background:#15100c;-webkit-f
     <span id="badge"></span>
   </div>
   <div id="mid">
+    <span id="chip"></span>
     <div id="title"></div>
     <div id="sub"></div>
   </div>
   <div id="bottom"><div id="bars"><i></i><i></i></div><span id="ep"></span></div>
 </div>
 <script>
-const P=Object.assign({title:'오늘의 쟁점',subtitle:'',episodeLabel:'',badge:'AI 시대 트렌드 분석',plateUrl:'',logoUrl:'/docs/홍보물/마케팅실행_20260909/브랜드킷/SYNK-Paper-정밀.svg'},window.__THUMB_PARAMS||{});
+const P=Object.assign({title:'오늘의 쟁점',subtitle:'',episodeLabel:'',badge:'AI 시대 트렌드 분석',plateUrl:'',logoUrl:'/docs/홍보물/마케팅실행_20260909/브랜드킷/SYNK-Paper-정밀.svg',variant:'studio',cutoutUrl:'',chip:'이번 주 핵심 쟁점'},window.__THUMB_PARAMS||{});
+const VARIANT=['studio','contrast','cutout'].includes(P.variant)?P.variant:'studio';
 const $=id=>document.getElementById(id);
 const loadImg=(el,src)=>new Promise((r)=>{el.onload=()=>r(true);el.onerror=()=>r(false);el.src=src;});
 async function init(){
@@ -61,18 +100,30 @@ async function init(){
   const doc=new DOMParser().parseFromString(await (await fetch(P.logoUrl)).text(),'image/svg+xml');
   $('p-syn').setAttribute('d',doc.getElementById('sl-syn').getAttribute('d'));
   $('p-k').setAttribute('d',doc.getElementById('sl-k').getAttribute('d'));
-  const bb=$('logoG').getBBox(), LH=48, LW=bb.width*LH/bb.height, svg=$('logo');
+  const bb=$('logoG').getBBox();
+  if(!(bb.width>0 && bb.height>0)) throw new Error('로고 SVG 패스가 비었습니다');
+  const LH=48, LW=bb.width*LH/bb.height, svg=$('logo');
   svg.setAttribute('viewBox',`${bb.x} ${bb.y} ${bb.width} ${bb.height}`); svg.setAttribute('width',LW); svg.setAttribute('height',LH);
   if(P.plateUrl && await loadImg($('plate'),P.plateUrl)) $('plate').style.display='block';
+  let hasCutout=false;
+  if(VARIANT!=='studio') document.body.classList.add('v-'+VARIANT);
+  if(VARIANT==='contrast') $('chip').textContent=P.chip;
+  // 컷아웃 그림은 C안 전용이다(A · B안은 글자 칸이 넓어 피사체와 겹치므로 싣지 않는다).
+  // 컷아웃을 줬는데 손상 · 디코딩 실패면 포커스 프레임으로 조용히 넘기지 않고 실패시킨다(C안이 피사체 없이 나가지 않게).
+  if(VARIANT==='cutout' && P.cutoutUrl){
+    if(!(await loadImg($('cutout'),P.cutoutUrl))) throw new Error('컷아웃 이미지를 불러오지 못했습니다');
+    hasCutout=true; $('cutout').style.display='block';
+  }
+  if(VARIANT==='cutout' && !hasCutout) document.body.classList.add('no-cutout');
   await Promise.all([document.fonts.load('800 72px SUIT',P.title||'가'),document.fonts.load('500 28px SUIT',(P.subtitle||'')+'브리핑'),
-    document.fonts.load('700 22px SUIT',P.badge||'AI'),document.fonts.load('600 20px SUIT','EP. 0')]);
+    document.fonts.load('700 22px SUIT',P.badge||'AI'),document.fonts.load('600 20px SUIT','EP. 0'),document.fonts.load('800 26px SUIT',VARIANT==='contrast'?P.chip:'가')]);
   await document.fonts.ready;
   // 헤드라인: 72px에서 2줄을 넘으면 52px까지 줄이고, 그래도 넘치면 2줄에서 말줄임(line-clamp).
   const t=$('title');
   const lines=()=>{const lh=parseFloat(getComputedStyle(t).lineHeight);t.style.webkitLineClamp='unset';t.style.display='block';const n=Math.round(t.scrollHeight/lh);t.style.display='';t.style.webkitLineClamp='2';return n;};
   let fs=72; t.style.fontSize=fs+'px';
   while(fs>52 && lines()>2){fs-=2;t.style.fontSize=fs+'px';}
-  window.__layout={titleFontPx:fs,titleLines:Math.min(2,lines()),plate:$('plate').style.display==='block'};
+  window.__layout={titleFontPx:fs,titleLines:Math.min(2,lines()),plate:$('plate').style.display==='block',variant:VARIANT,hasCutout};
   window.__ready=true;
 }
 init().catch(e=>{console.error('ERR '+e.message);window.__error=e.message;window.__ready=true;});

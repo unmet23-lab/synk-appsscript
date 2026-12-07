@@ -13,11 +13,11 @@ function resetWorkroom({clearStorage=false}={}){
 function wrIdentity(){
   if(!state.user){if(wr.userId)resetWorkroom();return;}
   if(wr.userId!==state.user.id){
-    const nextView=wr.userId===null&&state.tab==='workroom'&&['desk','trends','tools','pages','clients'].includes(wr.view)?wr.view:'';
+    const nextView=wr.userId===null&&state.tab==='workroom'&&['desk','trends','tools','pages','clients','stories'].includes(wr.view)?wr.view:'';
     resetWorkroom();wr.userId=state.user.id;
     const params=new URLSearchParams(location.search),urlSection=(!params.get('tab')||params.get('tab')==='workroom')?params.get('section'):'';
     const section=nextView&&nextView!=='desk'?nextView:(urlSection||nextView);
-    if(state.tab==='workroom'&&['desk','trends','tools','pages','clients'].includes(section))wr.view=section;
+    if(state.tab==='workroom'&&['desk','trends','tools','pages','clients','stories'].includes(section))wr.view=section;
     if(wr.view==='tools'&&typeof makerTools!=='undefined'&&['weekly','publication','publish','subtitles','sources','brand','quality','inquiries','path-cases','productions','automation'].includes(params.get('tool')))makerTools.view=params.get('tool');
     try{sessionStorage.removeItem(wrReviewKey(wr.userId));}catch{}}
 }
@@ -39,29 +39,30 @@ async function loadWorkroom(){
   if(!waFeature('production')){wrClearProduction();return;}
   if(wr.loading)return;
   const userId=state.user.id,auth=typeof companyAuthSnapshot==='function'?companyAuthSnapshot():null,request=++wr.request;wr.loading=true;wr.attempted=true;wr.error='';
-  if(state.tab==='workroom')render();
+  if(state.tab==='workroom'||wrTrendsViewActive())render();
   const results=await Promise.allSettled([api('/api/workroom-guide'),api('/api/content-workspace')]);
   if(request!==wr.request||state.user?.id!==userId||wr.userId!==userId)return;
-  if(!waFeature('production')){wrClearProduction();if(state.tab==='workroom')(typeof renderBackground==='function'?renderBackground:render)();return;}
+  if(!waFeature('production')){wrClearProduction();if(state.tab==='workroom'||wrTrendsViewActive())(typeof renderBackground==='function'?renderBackground:render)();return;}
   const authAdvanced=Boolean(auth&&typeof companyAuthCurrent==='function'&&!companyAuthCurrent(auth));
   if(authAdvanced||results.some(result=>result.status==='rejected'&&result.reason?.code==='SESSION_CHANGED')){
     wrClearProduction();
     if(!authAdvanced)wr.attempted=true;
-    if(state.tab==='workroom'){if(authAdvanced)void loadWorkroom();else(typeof renderBackground==='function'?renderBackground:render)();}
+    if(state.tab==='workroom'||wrTrendsViewActive()){if(authAdvanced)void loadWorkroom();else(typeof renderBackground==='function'?renderBackground:render)();}
     return;
   }
   if(results[0].status==='fulfilled')wr.guide=results[0].value;
   if(results[1].status==='fulfilled')wr.content=results[1].value;
   wr.error=results.filter(result=>result.status==='rejected').map(result=>result.reason?.message||'자료를 불러오지 못했어요. 다시 불러와 주세요.').join(' ');wr.loading=false;
-  if(state.tab==='workroom')(typeof renderBackground==='function'?renderBackground:render)();
+  if(state.tab==='workroom'||wrTrendsViewActive())(typeof renderBackground==='function'?renderBackground:render)();
 }
 const wrButton=(label,action,attrs='',classes='')=>button(label,'workroom-'+action,'',classes,attrs);
 const wrExternal=(label,url)=>`<a class="btn small quiet" href="${escape(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${escape(label)}${icon('external')}</a>`;
 function contentWorkroomPage(){
   wrIdentity();
-  if(!waWorkroomViews().includes(wr.view))wr.view=waWorkroomViews()[0]||'desk';
-  const heading={desk:['제작 데스크','새 기획을 시작하거나 저장한 기획을 이어 써요.'],trends:['트렌드·레퍼런스','요즘 뜨는 것과 참고 자료에서 다음 기획을 찾아요.'],pages:['내 관리 페이지','맡은 페이지를 등록하고 연결을 확인해요.']}[wr.view]||['제작 데스크','새 기획을 시작하거나 저장한 기획을 이어 써요.'];
-  return `<div class="wr-workroom">${['tools','clients'].includes(wr.view)?'':pageHeading('',heading[0],heading[1])}${wr.error&&!['trends','tools'].includes(wr.view)?`<div class="wr-error" role="alert">${escape(wr.error)} ${wrButton('다시 불러오기','refresh','','small')}</div>`:''}${wr.view==='clients'?clientDeskPanel():wr.view==='tools'?makerToolsPanel():wr.view==='pages'?wrPages():wr.view==='trends'?wrTrends():!wr.guide?`<section class="wr-loading" role="status"><span class="loading-line"></span><p>${wr.loading?'제작 자료를 불러오고 있어요.':'제작 자료를 아직 불러오지 못했어요.'}</p>${!wr.loading&&wr.attempted&&!wr.error?wrButton('다시 불러오기','refresh','','small'):''}</section>`:wrDesk()}</div>`;
+  const allowed=typeof waWorkroomViewAllowed==='function'?waWorkroomViewAllowed(wr.view):waWorkroomViews().includes(wr.view);
+  if(!allowed)wr.view=waWorkroomViews()[0]||'desk';
+  const heading={desk:['제작 데스크','새 기획을 시작하거나 저장한 기획을 이어 써요.'],trends:['트렌드 레퍼런스','요즘 뜨는 것과 참고 자료에서 다음 기획을 찾아요.'],pages:['내 관리 페이지','맡은 페이지를 등록하고 연결을 확인해요.'],stories:['내 글감과 제보','직접 올릴 소재와 독자 제보를 정리해요.']}[wr.view]||['제작 데스크','새 기획을 시작하거나 저장한 기획을 이어 써요.'];
+  return `<div class="wr-workroom">${['tools','clients'].includes(wr.view)?'':pageHeading('',heading[0],heading[1])}${wr.error&&!['trends','tools','stories'].includes(wr.view)?`<div class="wr-error" role="alert">${escape(wr.error)} ${wrButton('다시 불러오기','refresh','','small')}</div>`:''}${wr.view==='stories'?(typeof staffStoriesSection==='function'?staffStoriesSection():''):wr.view==='clients'?clientDeskPanel():wr.view==='tools'?makerToolsPanel():wr.view==='pages'?wrPages():wr.view==='trends'?wrTrends():!wr.guide?`<section class="wr-loading" role="status"><span class="loading-line"></span><p>${wr.loading?'제작 자료를 불러오고 있어요.':'제작 자료를 아직 불러오지 못했어요.'}</p>${!wr.loading&&wr.attempted&&!wr.error?wrButton('다시 불러오기','refresh','','small'):''}</section>`:wrDesk()}</div>`;
 }
 function wrDeskDrafts(){
   const content=typeof cp!=='undefined'&&cp.userId===state.user?.id&&cp.data?cp.data:wr.content;
@@ -79,7 +80,7 @@ function wrDesk(){
   const workingTitle=working?(cp.draftId?(cp.activeDraft?.id===cp.draftId?cp.activeDraft.title||'제목 없는 기획':'저장한 기획'):cp.input?.topic||'쓰던 기획'):'';
   const workingPanel=working?`<div class="wr-desk-working" role="status"><div><span>${cp.draftId?'열어 둔 기획':'쓰던 기획이 있어요'}</span><strong>${escape(workingTitle)}</strong></div>${wrButton('이어 쓰기','resume','','primary')}</div>`:'';
   const recent=wr.content||typeof cp!=='undefined'&&cp.userId===state.user?.id&&cp.data?drafts.length?`<ul class="wr-desk-drafts">${drafts.slice(0,3).map(row=>`<li><div><strong>${escape(row.title||'제목 없는 기획')}</strong><span>${escape(wr.guide.series.find(s=>s.id===row.seriesId)?.name||'콘텐츠 기획')} · ${escape(({draft:'아이디어',review:'검토 중',ready:'제작 준비'})[row.status]||'상태 모름')} · ${escape(wrDeskDate(row.updatedAt||row.createdAt))} 저장</span></div>${wrButton(viewer?'보기':'이어 쓰기','draft',`data-id="${escape(row.id)}"`,'quiet')}</li>`).join('')}</ul>`:`<div class="wr-desk-empty"><p>아직 저장한 기획이 없어요.</p><span>${viewer?'볼 수 있는 기획은 기획함에 있어요.':'위에서 유형을 고르고 첫 기획을 시작해 보세요.'}</span></div>`:`<p class="wr-desk-empty" role="status">${wr.loading?'저장한 기획을 불러오고 있어요.':'저장한 기획을 불러오지 못했어요.'}</p>`;
-  return `<div class="wr-desk" data-workroom-desk>${workingPanel}<section class="wr-desk-start" aria-labelledby="wr-desk-start-title"><div class="wr-desk-start-copy"><span class="wr-kicker">새로 만들기</span><h2 id="wr-desk-start-title">어떤 콘텐츠를 만들까요?</h2><p>유형을 고르고 주제와 보여 줄 결과부터 정해요.</p></div><div class="wr-desk-start-form"><label>콘텐츠 유형<select data-action="workroom-series" aria-label="콘텐츠 유형">${wr.guide.series.map(row=>`<option value="${escape(row.id)}" ${series?.id===row.id?'selected':''}>${escape(row.name)}</option>`).join('')}</select></label>${series?`<p class="wr-desk-series-note">${escape(series.concept)}</p>`:''}${viewer?'<p class="wr-desk-role">보기 전용 계정이라 기획을 쓰거나 고칠 수 없어요.</p>':wrButton('새 기획 시작','plan',`data-id="${escape(series?.id||'')}"`,'primary wr-desk-main-action')}<span class="wr-desk-start-note">${viewer?'저장한 기획과 제작 기준은 아래에서 볼 수 있어요.':'고른 유형으로 기획 쓰는 화면이 열려요.'}</span></div></section><section class="wr-desk-recent" aria-labelledby="wr-desk-recent-title"><div class="wr-desk-section-head"><div><h2 id="wr-desk-recent-title">저장한 기획</h2><p>최근에 저장한 것부터 보여요.</p></div>${wrButton('기획함 열기','library','','small quiet')}</div>${recent}</section><section class="wr-desk-check"><span class="wr-desk-icon" aria-hidden="true">${icon('check')}</span><div><h2>완성한 콘텐츠가 있나요?</h2><p>올리기 전에 파일 규격과 검토할 것을 점검해요.</p></div><div class="wr-actions">${wrButton('게시 전 점검','publish','','primary')}</div></section>${typeof waFeature!=='function'||waFeature('social')?'<section class="wks-desk-link"><div><h2>올린 편이 잘됐나요?</h2><p>편마다 24·72시간 조회와 평소 대비 배수를 SNS 성과에서 봐요.</p></div><button type="button" class="btn" data-action="social-view" data-view="results">SNS 성과 보기</button></section>':''}<section class="ah-desk-link"><div><h2>자동화가 잘 돌고 있나요?</h2><p>멈춘 작업과 직접 볼 것을 한곳에서 확인해요.</p></div>${wrButton('자동화 상태 보기','automation','','quiet')}</section><details id="wr-desk-guide" class="wr-desk-guide"><summary><span class="wr-desk-guide-icon" aria-hidden="true">${icon('book')}</span><span>제작 팁과 유형 안내</span><small>준비물 · 제작 기준 · 양식</small></summary><div class="wr-desk-guide-body">${wrDeskGuide()}</div></details></div>`;
+  return `<div class="wr-desk" data-workroom-desk>${workingPanel}<section class="wr-desk-start" aria-labelledby="wr-desk-start-title"><div class="wr-desk-start-copy"><span class="wr-kicker">새로 만들기</span><h2 id="wr-desk-start-title">어떤 콘텐츠를 만들까요?</h2><p>유형을 고르고 주제와 보여 줄 결과부터 정해요.</p></div><div class="wr-desk-start-form"><label>콘텐츠 유형<select data-action="workroom-series" aria-label="콘텐츠 유형">${wr.guide.series.map(row=>`<option value="${escape(row.id)}" ${series?.id===row.id?'selected':''}>${escape(row.name)}</option>`).join('')}</select></label>${series?`<p class="wr-desk-series-note">${escape(series.concept)}</p>`:''}${viewer?'<p class="wr-desk-role">보기 전용 계정이라 기획을 쓰거나 고칠 수 없어요.</p>':wrButton('새 기획 시작','plan',`data-id="${escape(series?.id||'')}"`,'primary wr-desk-main-action')}<span class="wr-desk-start-note">${viewer?'저장한 기획과 제작 기준은 아래에서 볼 수 있어요.':'고른 유형으로 기획 쓰는 화면이 열려요.'}</span></div></section><section class="wr-desk-recent" aria-labelledby="wr-desk-recent-title"><div class="wr-desk-section-head"><div><h2 id="wr-desk-recent-title">저장한 기획</h2><p>최근에 저장한 것부터 보여요.</p></div>${wrButton('기획함 열기','library','','small quiet')}</div>${recent}</section><section class="wr-desk-check"><span class="wr-desk-icon" aria-hidden="true">${icon('check')}</span><div><h2>완성한 콘텐츠가 있나요?</h2><p>올리기 전에 파일 규격과 검토할 것을 점검해요.</p></div><div class="wr-actions">${wrButton('게시 전 점검','publish','','primary')}</div></section>${typeof waFeature!=='function'||waFeature('social')?'<section class="wks-desk-link"><div><h2>올린 편이 잘됐나요?</h2><p>편마다 24·72시간 조회와 평소 대비 배수를 SNS 성과에서 봐요.</p></div><button type="button" class="btn" data-action="social-view" data-view="results">SNS 성과 보기</button></section>':''}${typeof staffStoriesSection==='function'?`<section class="ah-desk-link"><div><h2>내 글감과 제보</h2><p>사무실 대신 작업실로 옮겨 둔 개인 글감과 제보를 관리해요.</p></div>${wrButton('내 글감 열기','stories','','quiet')}</section>`:''}<section class="ah-desk-link"><div><h2>자동화가 잘 돌고 있나요?</h2><p>멈춘 작업과 직접 볼 것을 한곳에서 확인해요.</p></div>${wrButton('자동화 상태 보기','automation','','quiet')}</section><details id="wr-desk-guide" class="wr-desk-guide"><summary><span class="wr-desk-guide-icon" aria-hidden="true">${icon('book')}</span><span>제작 팁과 유형 안내</span><small>준비물 · 제작 기준 · 양식</small></summary><div class="wr-desk-guide-body">${wrDeskGuide()}</div></details></div>`;
 }
 async function wrResumePlan(){
   if(!wrWorkingPlan())return;
@@ -127,7 +128,8 @@ function wrTrendLink(title,url,classes=''){
   return `<a class="${classes}" href="${escape(safe)}" target="_blank" rel="noopener noreferrer">${escape(title)}${icon('external')}</a>`;
 }
 function wrDailyToday(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
-function wrDailyActive(){return state.user?.id===wr.userId&&state.tab==='workroom'&&wr.view==='trends'&&document.visibilityState!=='hidden';}
+function wrTrendsViewActive(){return state.tab==='workroom'&&wr.view==='trends'||(state.tab==='research'&&typeof opsResearchState!=='undefined'&&opsResearchState.researchSection==='trends');}
+function wrDailyActive(){return state.user?.id===wr.userId&&wrTrendsViewActive()&&document.visibilityState!=='hidden';}
 function wrCancelDailyPoll(){if(wr.dailyPollTimer!==null){clearTimeout(wr.dailyPollTimer);wr.dailyPollTimer=null;}}
 function wrSuspendDaily(){wrCancelDailyPoll();wr.dailyPollUntil=0;if(wr.dailyPollFetching){wr.dailyRequest++;wr.dailyLoading=false;wr.dailyPollFetching=false;}}
 function wrScheduleDailyPoll(){
@@ -149,13 +151,13 @@ document.addEventListener('visibilitychange',()=>{if(typeof state==='undefined')
 async function wrLoadDaily(date=wr.dailyDate,{poll=false}={}){
   const userId=state.user?.id;if(!userId)return;wrIdentity();wrCancelDailyPoll();if(!poll)wr.dailyPollUntil=0;const request=++wr.dailyRequest;
   wr.dailyDate=String(date||'');wr.dailyLoading=true;wr.dailyPollFetching=poll;wr.dailyAttempted=true;wr.dailyError='';
-  if(state.tab==='workroom')render();
+  if(state.tab==='workroom'||wrTrendsViewActive())render();
   try{
     const result=await api('/api/daily-trends'+(wr.dailyDate?'?date='+encodeURIComponent(wr.dailyDate):''));
     if(request!==wr.dailyRequest||state.user?.id!==userId||(poll&&!wrDailyActive()))return;
     wr.daily=result;wr.dailyDate=result.date||wr.dailyDate||result.today||'';wr.dailyFetchedAt=Date.now();wr.dailyLoadedDay=wrDailyToday();
   }catch(error){if(request===wr.dailyRequest&&state.user?.id===userId)wr.dailyError=error.message||'수집 자료를 불러오지 못했어요.';}
-  finally{if(request===wr.dailyRequest&&state.user?.id===userId){wr.dailyLoading=false;wr.dailyPollFetching=false;wrScheduleDailyPoll();if(state.tab==='workroom'&&(!poll||wrDailyActive()))(poll&&typeof renderBackground==='function'?renderBackground:render)();}}
+  finally{if(request===wr.dailyRequest&&state.user?.id===userId){wr.dailyLoading=false;wr.dailyPollFetching=false;wrScheduleDailyPoll();if((state.tab==='workroom'||wrTrendsViewActive())&&(!poll||wrDailyActive()))(poll&&typeof renderBackground==='function'?renderBackground:render)();}}
 }
 function wrDailyItem(item){
   const rank=Number(item.rank),metric=item.metric,ranked=item.rank!==null&&item.rank!==undefined&&Number.isFinite(rank)&&rank>0;
@@ -185,10 +187,10 @@ function wrTrends(){
 }
 async function wrCollectDaily(){
   if(!isAdmin()||wr.dailyCollecting||wr.dailySaving||wr.daily?.running)return;
-  const userId=state.user?.id,request=++wr.dailyActionRequest;wr.dailyCollecting=true;wr.dailyError='';if(state.tab==='workroom')render();
+  const userId=state.user?.id,request=++wr.dailyActionRequest;wr.dailyCollecting=true;wr.dailyError='';if(state.tab==='workroom'||wrTrendsViewActive())render();
   try{await api('/api/daily-trends/collect',{force:true});if(state.user?.id!==userId||request!==wr.dailyActionRequest)return;await wrLoadDaily(wr.dailyDate);}
   catch(error){if(state.user?.id===userId&&request===wr.dailyActionRequest)wr.dailyError=error.message||'수집하지 못했어요. 잠시 뒤 다시 눌러 주세요.';}
-  finally{if(state.user?.id===userId&&request===wr.dailyActionRequest){wr.dailyCollecting=false;if(state.tab==='workroom')render();}}
+  finally{if(state.user?.id===userId&&request===wr.dailyActionRequest){wr.dailyCollecting=false;if(state.tab==='workroom'||wrTrendsViewActive())render();}}
 }
 function wrDailySettings(){
   if(!isAdmin()||wr.dailyCollecting||wr.dailySaving||wr.daily?.running)return;const settings=wr.daily?.settings||{enabled:true,hourKst:6,minuteKst:0,regions:['KR','US','CN']};
@@ -210,7 +212,7 @@ async function wrSaveDailySettings(form){
     if(form.isConnected&&state.modalRequest===modalRequest)closeModal();await wrLoadDaily(wr.dailyDate);
     if(state.user?.id===userId&&request===wr.dailyActionRequest)notify('매일 수집 설정을 저장했어요.');
   }catch(error){if(state.user?.id===userId&&request===wr.dailyActionRequest){if(form.isConnected&&state.modalRequest===modalRequest)errorBox.textContent=error.message;else notify(error.message);}}
-  finally{if(state.user?.id===userId&&request===wr.dailyActionRequest){wr.dailySaving=false;if(submit.isConnected)submit.disabled=false;if(state.tab==='workroom')render();}}
+  finally{if(state.user?.id===userId&&request===wr.dailyActionRequest){wr.dailySaving=false;if(submit.isConnected)submit.disabled=false;if(state.tab==='workroom'||wrTrendsViewActive())render();}}
 }
 async function wrOpenDailyPlan(itemId){
   if(isViewer())return;const item=wr.daily?.snapshot?.items?.find(row=>row.id===itemId);if(!item)throw new Error('이 항목을 목록에서 찾지 못했어요. 새로고침해 주세요.');
@@ -262,7 +264,8 @@ async function wrCopy(){
 document.addEventListener('click',async event=>{
   const target=event.target.closest?.('[data-action^="workroom-"]');if(!target||target.disabled||!state.user)return;const action=target.dataset.action.slice(9);
   try{
-    if(action==='view'&&['desk','trends','tools','pages','clients'].includes(target.dataset.tab)){wr.view=target.dataset.tab;wr.dailyPlanRequest++;render();window.scrollTo(0,0);}
+    if(action==='view'&&['desk','trends','tools','pages','clients','stories'].includes(target.dataset.tab)){wr.view=target.dataset.tab;wr.dailyPlanRequest++;render();window.scrollTo(0,0);}
+    else if(action==='stories'){wr.view='stories';render();window.scrollTo(0,0);}
     else if(action==='daily-region'&&['KR','US','CN'].includes(target.dataset.id)){wr.dailyRegion=target.dataset.id;wr.dailyPlatform='all';wr.dailyLimits.clear();wr.dailyPlanRequest++;render();}
     else if(action==='daily-more'){wr.dailyLimits.set(target.dataset.id,(wr.dailyLimits.get(target.dataset.id)||10)+20);render();}
     else if(action==='daily-refresh')await wrLoadDaily();

@@ -229,7 +229,7 @@ test('직원 방향 창: 이 건이 자리 차례를 기다리면 받으실 날�
   const corp=dialogContent('desk-direction',{round:1,models:[],price:290000,dueDate:'2026-11-28',revisions:2,seat:'제작 자리가 차 있어요(영상 3/3 · 대기 1/6). 이 구성은 기간이 정해져 있지 않아 받으실 날을 꼭 적어 주세요.'});
   assert.match(date(corp),/required/);assert.doesNotMatch(corp,/비워 두면/);assert.match(corp,/desk-seat-warn" role="note">제작 자리가 차 있어요\(영상 3\/3 · 대기 1\/6\)\. 이 구성은 기간이 정해져 있지 않아/);
   const app=read('app.mjs');
-  assert.ok(app.includes("dueDate:s.project.seat&&pkg?.days?'':today.toISOString().slice(0,10),revisions:pkg?.revisions??3})"),'기간이 있는 구성의 새 제안만 기본 날을 비운다');
+  assert.ok(app.includes("dueDate:prepaidDue||(s.project.seat&&pkg?.days?'':today.toISOString().slice(0,10)),revisions:pkg?.revisions??3})"),'기간이 있는 구성의 새 제안만 기본 날을 비운다');
   assert.ok(app.includes("...(s.project.seat&&pkg?.days?{seatUndated:true,seat:`제작 자리가 차 있어요(${seatCount(s.project)}). 받으실 날을 비우고 보내면 손님에게 「결제한 날부터 ${pkg.days}일 · 결제 안내는 자리가 나는 대로」로 보여요. 날짜를 적으면 그 날로 약속해요.`}:s.project.seat?{seat:`제작 자리가 차 있어요(${seatCount(s.project)}). 이 구성은 기간이 정해져 있지 않아 받으실 날을 꼭 적어 주세요.`}:{}),"));
   assert.doesNotMatch(app,/'며칠'\}일/,'「며칠일」 같은 말이 없다');
 });
