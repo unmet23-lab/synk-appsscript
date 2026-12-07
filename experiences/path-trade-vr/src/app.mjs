@@ -23,6 +23,19 @@ import {
   voiceStatusText,
   xrPanelSpec
 } from './trade_ui.mjs';
+import {
+  LANGS,
+  captionLines,
+  common,
+  langFromSearch,
+  normalizeLang,
+  personName,
+  tipTranslation,
+  tr,
+  voiceHintView,
+  withLang
+} from './i18n_hints.mjs';
+import { buildRecordCardModel, downloadRecordCard, formatCardDate } from './record_card.mjs';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -53,8 +66,12 @@ async function boot() {
     activeVoiceToken: 0,
     voicePhase: null,
     pulsed: {},
-    rushPhoneRung: {}
+    rushPhoneRung: {},
+    lang: langFromSearch(location.search),
+    saveTimer: 0,
+    recordView: null
   };
+  const T = (ko) => tr(ui.lang, ko);
 
   let stage = null;
   stage = createTradeStage({
@@ -95,7 +112,7 @@ async function boot() {
   // ---------- small helpers ----------
   function hint(text, ms = 2600) {
     const el = $('hint');
-    el.textContent = text || '';
+    el.textContent = text ? T(text) : '';
     el.classList.toggle('show', Boolean(text));
     clearTimeout(ui.hintTimer);
     if (text) ui.hintTimer = setTimeout(() => el.classList.remove('show'), ms);
@@ -103,7 +120,7 @@ async function boot() {
 
   function toast(text, { badge = true } = {}) {
     const el = $('badge-toast');
-    el.textContent = text;
+    el.textContent = T(text);
     el.classList.toggle('plain', !badge);
     el.classList.add('show');
     clearTimeout(ui.toastTimer);
@@ -114,7 +131,18 @@ async function boot() {
   function syncCaption(snap = state.snapshot()) {
     const text = captionText(snap, ui.captions, pilot);
     const el = $('caption');
-    el.textContent = text;
+    // Two lines: the Korean line as spoken on film, then the chosen language under it.
+    const lines = captionLines(snap.clip, text, ui.lang);
+    const ko = document.createElement('span');
+    ko.className = 'cap-ko';
+    ko.lang = 'ko';
+    ko.textContent = lines.ko;
+    const trLine = document.createElement('span');
+    trLine.className = 'cap-tr';
+    trLine.lang = ui.lang;
+    trLine.textContent = lines.tr;
+    trLine.classList.toggle('hidden', !lines.tr);
+    el.replaceChildren(ko, trLine);
     el.classList.toggle('hidden', !text);
     stage.setXrCaption(text);
   }
@@ -140,7 +168,7 @@ async function boot() {
   function render(snap = state.snapshot()) {
     const prev = ui.lastSnap;
     const phaseChanged = snap.phase !== ui.lastPhase;
-    document.body.className = `phase-${snap.phase.replace(/_/g, '-')}${ui.voiceListening ? ' voice-on' : ''}${snap.voiceOn ? ' dock-on' : ''}${snap.docsOpen || snap.erpOpen ? ' panel-open' : ''}`;
+    document.body.className = `phase-${snap.phase.replace(/_/g, '-')}${ui.voiceListening ? ' voice-on' : ''}${snap.voiceOn ? ' dock-on' : ''}${snap.docsOpen || snap.erpOpen ? ' panel-open' : ''}${ui.lang !== 'ko' ? ' lang-hint' : ''}`;
 
     // Film: play only when the phase (or the warning) asks for a different clip.
     if (snap.clip !== ui.playingClip) {
@@ -210,7 +238,7 @@ async function boot() {
     const btn = $('prop-exec-btn');
     const action = currentPropAction(snap);
     btn.classList.toggle('hidden', !action);
-    btn.textContent = action ? action.label : '';
+    btn.textContent = action ? T(action.label) : '';
     btn.dataset.prop = action ? action.id : '';
   }
 
@@ -223,7 +251,8 @@ async function boot() {
       if (sr.textContent) sr.textContent = '';
       return;
     }
-    if (sr.textContent !== view.label) sr.textContent = view.label;
+    const label = T(view.label);
+    if (sr.textContent !== label) sr.textContent = label;
     box.querySelectorAll('.chip').forEach((el, i) => {
       el.classList.toggle('is-done', view.chips[i].done);
       el.classList.toggle('is-now', view.chips[i].now);
@@ -241,8 +270,8 @@ async function boot() {
     card.dataset.case = snap.caseId;
     const doc = snap.docCard;
     $('doc-tag').textContent = doc.tag;
-    $('doc-title').textContent = doc.title;
-    $('btn-docs-ok').textContent = doc.confirm || '서류 확인';
+    $('doc-title').textContent = T(doc.title);
+    $('btn-docs-ok').textContent = T(doc.confirm || '서류 확인');
     const rows = $('doc-rows');
     rows.textContent = '';
     for (const [k, v] of doc.rows) {
@@ -264,7 +293,7 @@ async function boot() {
       box.replaceChildren();
       $('erp-perks').replaceChildren();
       box.dataset.case = snap.caseId;
-      const title = erpTitle(snap.caseId);
+      const title = T(erpTitle(snap.caseId));
       $('erp-title').textContent = title;
       $('erp-panel').setAttribute('aria-label', title);
     }
@@ -289,9 +318,9 @@ async function boot() {
       }
       b.className = `order-btn${o.selectable ? '' : ' is-locked'}${snap.orderHint?.no === o.no && !snap.orderHint?.perk ? ' is-wrong' : ''}`;
       b.querySelector('.order-no').textContent = o.no;
-      b.querySelector('.order-status').textContent = o.status;
-      b.querySelector('.order-note').textContent = o.note;
-      b.setAttribute('aria-label', orderLabel(o));
+      b.querySelector('.order-status').textContent = T(o.status);
+      b.querySelector('.order-note').textContent = T(o.note);
+      b.setAttribute('aria-label', ui.lang === 'ko' ? orderLabel(o) : [o.no, T(o.status), T(o.note)].filter(Boolean).join(' '));
       if (snap.orderHint?.no === o.no) b.setAttribute('aria-describedby', 'erp-hint');
       else b.removeAttribute('aria-describedby');
     }
@@ -305,45 +334,62 @@ async function boot() {
         c.type = 'button';
         c.className = 'perk-chip';
         c.dataset.perk = p.id;
-        c.textContent = p.label;
         c.addEventListener('click', () => togglePerk(p.id));
         perks.append(c);
       }
+      c.textContent = T(p.label);
       c.setAttribute('aria-pressed', p.on ? 'true' : 'false');
     }
-    $('erp-hint').textContent = snap.orderHint?.text || '';
+    $('erp-hint').textContent = T(snap.orderHint?.text || '');
   }
 
   function renderVoice(snap) {
-    $('voice-prompt').textContent = snap.voicePrompt;
-    $('btn-voice-skip').textContent = snap.voiceSkipLabel;
+    $('voice-prompt').textContent = T(snap.voicePrompt);
+    $('btn-voice-skip').textContent = T(snap.voiceSkipLabel);
+    renderVoiceHint(snap);
     const orb = $('voice-orb');
-    const label = ui.voiceBusy === 'starting'
+    const koLabel = ui.voiceBusy === 'starting'
       ? '마이크 여는 중'
       : ui.voiceBusy === 'processing'
         ? '인식하는 중'
         : ui.voiceListening
           ? '말하기 마침'
           : '말하기 시작';
+    const label = T(koLabel);
     orb.setAttribute('aria-pressed', ui.voiceListening ? 'true' : 'false');
+    orb.setAttribute('aria-label', label);
     orb.title = label;
     orb.disabled = Boolean(ui.voiceBusy);
     $('voice-label').textContent = label;
-    $('voice-status').textContent = voiceStatusText(ui.voiceCode, snap);
+    $('voice-status').textContent = T(voiceStatusText(ui.voiceCode, snap));
     $('btn-voice-skip').classList.toggle('emphasis', VOICE_STUCK.includes(ui.voiceCode));
   }
 
+  // Speaking helper for mn, en and vi: what to do in the student's language and a Korean line to say.
+  function renderVoiceHint(snap) {
+    const box = $('voice-hint-box');
+    const view = voiceHintView(ui.lang, snap, pilot);
+    box.classList.toggle('hidden', !view);
+    if (!view) return;
+    $('vh-label').textContent = view.label;
+    $('vh-guide').textContent = view.guide;
+    $('vh-example').textContent = view.example;
+    $('vh-example-tr').textContent = view.exampleTr;
+  }
+
   function renderDebrief() {
-    const view = debriefView(state.buildDebrief(), pilot);
-    $('done-mode').textContent = view.modeLabel;
-    $('done-title').textContent = view.title;
-    $('done-total').textContent = view.total ? `근무 시간 ${view.total}` : '';
+    const debrief = state.buildDebrief();
+    const view = debriefView(debrief, pilot);
+    ui.recordView = view;
+    $('done-mode').textContent = T(view.modeLabel);
+    $('done-title').textContent = T(view.title);
+    $('done-total').textContent = view.total ? T(`근무 시간 ${view.total}`) : '';
     const badges = $('done-badges');
     badges.textContent = '';
     for (const label of view.badges) {
       const chip = document.createElement('span');
       chip.className = 'badge-chip';
-      chip.textContent = label;
+      chip.textContent = T(label);
       badges.append(chip);
     }
     const box = $('done-case');
@@ -356,14 +402,15 @@ async function boot() {
       head.className = 'case-card-head';
       const name = document.createElement('span');
       name.className = 'case-name';
-      name.textContent = c.name;
+      name.textContent = personName(ui.lang, c.id, c.name);
       const reaction = document.createElement('span');
       reaction.className = 'case-reaction';
-      reaction.textContent = c.reaction;
+      reaction.textContent = T(c.reaction);
       head.append(name, reaction);
       const meta = document.createElement('div');
       meta.className = 'case-meta';
-      for (const part of [c.order, c.perks, c.time, c.method]) {
+      const perks = ui.lang === 'ko' ? c.perks : (debrief.cases.find((x) => x.id === c.id)?.perks || []).map(T).join(', ');
+      for (const part of [T(c.order), perks, T(c.time), T(c.method)]) {
         if (!part) continue;
         const span = document.createElement('span');
         span.textContent = part;
@@ -379,11 +426,20 @@ async function boot() {
       const tip = document.createElement('p');
       tip.className = 'case-tip';
       tip.textContent = c.tip;
+      tip.lang = 'ko';
       card.append(tip);
+      const tipTr = tipTranslation(ui.lang, c.id);
+      if (tipTr) {
+        const p = document.createElement('p');
+        p.className = 'case-tip-tr';
+        p.lang = ui.lang;
+        p.textContent = tipTr;
+        card.append(p);
+      }
       box.append(card);
     }
     const altBtn = $('btn-replay-rush');
-    altBtn.textContent = view.altModeLabel;
+    altBtn.textContent = T(view.altModeLabel);
     altBtn.dataset.mode = view.altMode;
     $('complete-card').scrollTop = 0;
   }
@@ -612,7 +668,7 @@ async function boot() {
     if (!auto) ui.captionsChosen = true;
     const btn = $('btn-cc');
     btn.setAttribute('aria-pressed', ui.captions ? 'true' : 'false');
-    btn.title = ui.captions ? '자막 끄기' : '자막 켜기';
+    btn.title = T(ui.captions ? '자막 끄기' : '자막 켜기');
     syncCaption();
   }
   function setMuted(on) {
@@ -621,7 +677,76 @@ async function boot() {
     stage.setMuted(ui.muted);
     const btn = $('btn-sound');
     btn.setAttribute('aria-pressed', ui.muted ? 'true' : 'false');
-    btn.title = ui.muted ? '소리 켜기' : '소리 끄기';
+    btn.title = T(ui.muted ? '소리 켜기' : '소리 끄기');
+  }
+
+  // ---------- language hint mode ----------
+  const LINKS = [...document.querySelectorAll('nav.job-switch a.job-tab'), $('btn-switch-hotel'), $('btn-other-jobs')];
+  LINKS.forEach((a) => { a.dataset.href = a.getAttribute('href'); });
+  const JOB_TAB_KEY = { hub: 'hubTab', hotel: 'hotelTab', trade: 'tradeTab', medical: 'medicalTab' };
+  const CHIP_NAMES = [...document.querySelectorAll('#progress-chips .chip-name')].map((el) => el.textContent);
+
+  function applyLang(lang, { push = false } = {}) {
+    ui.lang = normalizeLang(lang);
+    const L = ui.lang;
+    document.documentElement.lang = L;
+    document.querySelectorAll('.lang-opt').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === L ? 'true' : 'false'));
+    if (push) {
+      const url = new URL(location.href);
+      if (L === 'ko') url.searchParams.delete('lang');
+      else url.searchParams.set('lang', L);
+      history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+    $('lang-switch').setAttribute('aria-label', T('언어 선택'));
+    document.querySelectorAll('.job-tab[data-job]').forEach((el) => { el.textContent = common(L, JOB_TAB_KEY[el.dataset.job]); });
+    document.querySelector('nav.job-switch').setAttribute('aria-label', T('직무 선택'));
+    LINKS.forEach((a) => a.setAttribute('href', withLang(a.dataset.href, L)));
+    $('btn-reserve-path').setAttribute('href', `/reserve/path/?from=path-trade-vr&lang=${L}`);
+    document.querySelector('.title-copy h1').textContent = common(L, 'tradeTab');
+    document.querySelector('.title-copy p').textContent = T('서울 강남 수출 회사, 세 건의 실전 무역 업무');
+    document.querySelector('.mode-toggle').setAttribute('aria-label', T('근무 방식'));
+    document.querySelectorAll('.mode-opt').forEach((b) => { b.textContent = T(b.dataset.mode === 'rush' ? '선적 마감 러시' : '기본 근무'); });
+    $('btn-start').textContent = T('출근하기');
+    document.querySelectorAll('.notice').forEach((el) => { el.textContent = common(L, 'notice'); });
+    document.querySelectorAll('#progress-chips .chip-name').forEach((el, i) => { el.textContent = T(CHIP_NAMES[i]); });
+    $('btn-cc').textContent = common(L, 'cc');
+    $('btn-cc').setAttribute('aria-label', common(L, 'cc'));
+    $('btn-sound').textContent = common(L, 'sound');
+    $('btn-sound').setAttribute('aria-label', common(L, 'mute'));
+    $('erp-perks').setAttribute('aria-label', T('필수 조건'));
+    $('done-badges').setAttribute('aria-label', T('획득 배지'));
+    $('btn-replay').textContent = common(L, 'replay');
+    $('btn-save-record').textContent = common(L, 'saveRecord');
+    $('btn-reserve-path').textContent = common(L, 'reserve');
+    $('btn-switch-hotel').textContent = T('호텔 프런트 실사 VR 체험하기');
+    $('btn-other-jobs').textContent = common(L, 'otherJobsLink');
+    // A student who picked their own language gets captions, unless they already chose for themselves.
+    if (L !== 'ko' && !ui.captions && !ui.captionsChosen) setCaptions(true, { auto: true });
+    else setCaptions(ui.captions, { auto: true });
+    setMuted(ui.muted);
+    $('doc-card').dataset.case = '';
+    $('erp-orders').dataset.case = '';
+    render();
+    if (state.snapshot().phase === 'complete') renderDebrief();
+  }
+
+  function showSaveToast(text) {
+    const el = $('save-toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(ui.saveTimer);
+    ui.saveTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  async function saveRecord() {
+    if (!ui.recordView) return { ok: false };
+    const model = buildRecordCardModel({ job: 'trade', debriefView: ui.recordView, lang: ui.lang, dateText: formatCardDate(new Date()) });
+    const res = await downloadRecordCard(model, model.filename);
+    if (res.ok) {
+      sfx.playTap();
+      showSaveToast(common(ui.lang, 'recordSaved'));
+    }
+    return res;
   }
 
   const stepLook = (dir) => stage.nudgeStep(dir);
@@ -643,6 +768,8 @@ async function boot() {
     });
   });
   $('btn-replay').addEventListener('click', () => replay());
+  $('btn-save-record').addEventListener('click', () => { void saveRecord(); });
+  document.querySelectorAll('.lang-opt').forEach((b) => b.addEventListener('click', () => applyLang(b.dataset.lang, { push: true })));
   $('btn-replay-rush').addEventListener('click', () => replay($('btn-replay-rush').dataset.mode || 'rush'));
   $('btn-cc').addEventListener('click', () => setCaptions(!ui.captions));
   $('btn-sound').addEventListener('click', () => setMuted(!ui.muted));
@@ -673,7 +800,7 @@ async function boot() {
     if (!$('erp-panel').classList.contains('hidden')) placeNear($('erp-panel'), 'erp', 'right');
   });
 
-  render();
+  applyLang(ui.lang);
 
   // Debug handle for automated browser checks.
   window.__SYNK_TRADE_VR__ = {
@@ -704,6 +831,11 @@ async function boot() {
     skipVoice,
     setCaptions,
     setMuted,
+    setLang: (lang) => { applyLang(lang, { push: true }); return ui.lang; },
+    lang: () => ui.lang,
+    langs: LANGS,
+    recordModel: () => (ui.recordView ? buildRecordCardModel({ job: 'trade', debriefView: ui.recordView, lang: ui.lang, dateText: formatCardDate(new Date()) }) : null),
+    saveRecord,
     propScreen: (id) => stage.propScreen(id)
   };
 }
@@ -712,7 +844,7 @@ boot().catch((err) => {
   console.error(err);
   const el = document.getElementById('hint');
   if (el) {
-    el.textContent = '화면을 불러오지 못했어요. 새로 고침해 주세요';
+    el.textContent = tr(langFromSearch(location.search), '화면을 불러오지 못했어요. 새로 고침해 주세요');
     el.classList.add('show');
   }
 });

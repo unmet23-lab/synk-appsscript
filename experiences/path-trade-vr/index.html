@@ -26,6 +26,12 @@
   </div>
 
   <div class="top-controls">
+    <div id="lang-switch" class="lang-switch" role="group" aria-label="언어 선택">
+      <button type="button" class="lang-opt" data-lang="ko" aria-pressed="true" lang="ko">KO</button>
+      <button type="button" class="lang-opt" data-lang="mn" aria-pressed="false" lang="mn">MN</button>
+      <button type="button" class="lang-opt" data-lang="en" aria-pressed="false" lang="en">EN</button>
+      <button type="button" class="lang-opt" data-lang="vi" aria-pressed="false" lang="vi">VI</button>
+    </div>
     <div class="top-toolbar" role="toolbar" aria-label="화면 설정">
       <button id="btn-cc" class="mini" type="button" aria-pressed="false" aria-label="자막" title="자막 켜기">자막</button>
       <button id="btn-sound" class="mini" type="button" aria-pressed="false" aria-label="음소거" title="소리 끄기">소리</button>
@@ -41,13 +47,16 @@
   <div id="hint" class="hint" role="status" aria-live="polite"></div>
   <div id="badge-toast" class="badge-toast" role="status" aria-live="polite"></div>
   <div id="caption" class="caption hidden" aria-live="polite"></div>
+  <div id="save-toast" class="save-toast" role="status" aria-live="polite"></div>
 
   <section id="title-bar" class="glass-bar title-bar" aria-label="체험 시작">
+    <nav class="job-switch" aria-label="직무 선택">
+      <a class="job-tab" href="/path/vr/" data-job="hub">일터 로비</a>
+      <a class="job-tab" href="/path/workday/" data-job="hotel">호텔 프런트</a>
+      <span class="job-tab is-active" aria-current="page" data-job="trade">해외영업과 무역</span>
+      <a class="job-tab" href="/path/medical/" data-job="medical">의료 코디네이터</a>
+    </nav>
     <div class="title-copy">
-      <nav class="job-switch" aria-label="직무 선택">
-        <a class="job-tab" href="/path/workday/">호텔 프런트</a>
-        <span class="job-tab is-active" aria-current="page">해외영업과 무역</span>
-      </nav>
       <span class="brand-badge">SYNK PATH</span>
       <h1>해외영업과 무역</h1>
       <p>서울 강남 수출 회사, 세 건의 실전 무역 업무</p>
@@ -77,6 +86,11 @@
 
   <section id="voice-dock" class="voice-dock hidden" aria-label="직접 말하기">
     <div id="voice-prompt" class="voice-prompt"></div>
+    <div id="voice-hint-box" class="voice-hint-box hidden" aria-live="polite">
+      <span class="vh-head"><span id="vh-label" class="vh-label"></span><span id="vh-guide" class="vh-guide"></span></span>
+      <span id="vh-example" class="vh-example" lang="ko"></span>
+      <span id="vh-example-tr" class="vh-example-tr"></span>
+    </div>
     <button id="voice-orb" class="voice-orb" type="button" aria-pressed="false" aria-label="직접 말하기" title="말하기 시작">
       <span class="orb-ring r1"></span><span class="orb-ring r2"></span><span class="orb-ring r3"></span>
       <span class="orb-core"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3.5"/></svg></span>
@@ -96,9 +110,11 @@
     <div class="done-actions">
       <button id="btn-replay" class="btn-gold" type="button">다시 체험하기</button>
       <button id="btn-replay-rush" class="btn-ghost" type="button">마감 러시로 도전</button>
+      <button id="btn-save-record" class="btn-ghost" type="button">체험 기록 저장</button>
       <a id="btn-reserve-path" class="btn-reserve" href="/reserve/path/?from=path-trade-vr&amp;lang=ko">2027년 2월 출시 사전예약</a>
     </div>
     <a id="btn-switch-hotel" class="job-switch-link" href="/path/workday/">호텔 프런트 실사 VR 체험하기</a>
+    <a id="btn-other-jobs" class="job-switch-link" href="/path/vr/">다른 일터 체험 보러 가기</a>
     <div class="notice">체험 시안 | 2027년 2월 정식 출시 예정</div>
   </section>
   </main>

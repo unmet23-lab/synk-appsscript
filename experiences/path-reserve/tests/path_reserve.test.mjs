@@ -215,7 +215,7 @@ test('index.html 짜임: 자산, CSP, 방문 집계 제외, main, 폼 칸', () =
   assert.match(css, /--ivory: #f7f4ee/);
   assert.match(css, /--sumi: #181410/);
   assert.match(html, /<div class="pr-lang" role="group"[^>]*>\s*<button type="button" data-lang="ko" aria-pressed="true"[^>]*>한국어<\/button>\s*<button type="button" data-lang="en" aria-pressed="false"[^>]*>English<\/button>/);
-  assert.match(html, /<a class="pr-navvr" href="\/path\/workday\/"/);
+  assert.match(html, /<a class="pr-navvr" href="\/path\/vr\/"/);
   assert.match(html, /<input type="checkbox" name="interest" value="study" checked>/);
   assert.match(html, /<input type="checkbox" name="interest" value="job" checked>/);
   assert.match(html, /<input id="f-email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254"/);
@@ -251,27 +251,54 @@ test('교차 검수 회귀: aria-invalid 정리, 공유 상태 언어 전환, �
   assert.match(html, /data-href-en="\/en\/job\/"/);
 });
 
-test('두 직무 미리 보기: 호텔 프런트와 해외영업과 무역 실사 VR 링크가 나란히 있고, 안내 글이 두 체험을 함께 알린다', () => {
-  assert.equal(ko.previewTradeCta, '해외영업과 무역 실사 VR');
-  assert.equal(en.previewTradeCta, 'Try live trade office VR');
-  for (const word of ['호텔 프런트', '무역 사무실']) assert.ok(ko.previewLead.includes(word), `ko.previewLead에 ${word}`);
-  for (const word of ['hotel front desk', 'trade office']) assert.ok(en.previewLead.includes(word), `en.previewLead에 ${word}`);
-  const actions = html.slice(html.indexOf('<div class="pr-preview-actions">'), html.indexOf('</div>', html.indexOf('<div class="pr-preview-actions">')));
-  const links = [...actions.matchAll(/<a class="([^"]+)" href="([^"]+)" data-t="([^"]+)">([^<]+)<\/a>/g)].map((m) => ({ cls: m[1], href: m[2], key: m[3], text: m[4] }));
-  assert.deepEqual(links.map((l) => [l.href, l.key]), [
-    ['/path/workday/', 'previewCta'],
-    ['/path/trade/', 'previewTradeCta'],
-    ['/path/app/', 'previewAppLink']
+test('세 일터 미리 보기: 통합 로비 단추 하나와 호텔 프런트, 해외영업과 무역, 의료 코디네이터, 앱 미리 보기 칩이 있고, 안내 글이 세 일터를 함께 알린다', () => {
+  assert.equal(ko.previewLead, '읽고 고르는 설문이 아니라, 실제 사람이 연기한 인물을 마주 보고 직접 말로 응대하는 실사 VR 체험입니다. 호텔 프런트, 서울 강남 무역 사무실, 국제진료실까지 세 일터의 체험이 열려 있습니다.');
+  assert.equal(en.previewLead, 'Skip multiple-choice quizzes. Face live-action people and respond in your own Korean voice. Three Korean workplaces are open now: a hotel front desk, an export trade office, and an international medical clinic.');
+  assert.match(html, /<p class="pr-preview-lead" data-t="previewLead">읽고 고르는 설문이 아니라,[^<]*국제진료실까지 세 일터의 체험이 열려 있습니다\.<\/p>/);
+  assert.equal(ko.previewCta, '일터 실사 VR 로비 열기');
+  assert.equal(en.previewCta, 'Explore all live VR shifts');
+  assert.equal('previewTradeCta' in ko, false, '옛 두 직무 단추 키는 없앴다');
+  const open = html.indexOf('<div class="pr-preview-actions">');
+  const actions = html.slice(open, html.indexOf('</nav>', open));
+  const cta = /<a class="pr-cta" href="([^"]+)" data-href-ko="([^"]+)" data-href-en="([^"]+)" data-t="previewCta">([^<]+)<\/a>/.exec(actions);
+  assert.ok(cta, '주 단추가 통합 로비로 간다');
+  assert.deepEqual(cta.slice(1), ['/path/vr/', '/path/vr/', '/path/vr/?lang=en', '일터 실사 VR 로비 열기']);
+  assert.ok(actions.indexOf('pr-cta') < actions.indexOf('pr-jobchips'), '칩은 주 단추 아래');
+  const chips = [...actions.matchAll(/<a class="(pr-jobchip[^"]*)" href="([^"]+)"[^>]*data-t="([^"]+)">([^<]+)<\/a>/g)].map((m) => ({ cls: m[1], href: m[2], key: m[3], text: m[4] }));
+  assert.deepEqual(chips.map((c) => [c.href, c.key, c.text]), [
+    ['/path/workday/', 'previewHotelChip', '호텔 프런트'],
+    ['/path/trade/', 'previewTradeChip', '해외영업과 무역'],
+    ['/path/medical/', 'previewMedicalChip', '의료 코디네이터'],
+    ['/path/app/', 'previewAppLink', 'PATH 앱 미리 보기']
   ]);
-  assert.equal(links[1].cls, 'pr-cta pr-cta-alt');
-  assert.equal(links[1].text, ko.previewTradeCta);
-  for (const l of links) for (const bad of BANNED) assert.equal(l.text.includes(bad), false, `${l.key}에 「${bad}」`);
-  // 데스크톱은 두 단추가 나란히, 390px 휴대폰은 한 줄씩. 앱 링크는 언제나 단추 아래 한 줄.
+  assert.deepEqual([en.previewHotelChip, en.previewTradeChip, en.previewMedicalChip], ['Hotel Front Desk', 'Export Trade', 'Medical Coordinator']);
+  // 영어 화면에서는 VR 체험 링크에 ?lang=en을 붙여 같은 언어로 이어진다.
+  for (const href of ['/path/workday/', '/path/trade/', '/path/medical/']) assert.ok(actions.includes(`href="${href}" data-href-ko="${href}" data-href-en="${href}?lang=en"`), href);
+  assert.match(actions, /<nav class="pr-jobchips" data-t-attr="aria-label:previewJobsLabel" aria-label="일터 바로 가기">/);
+  for (const l of [cta[4], ...chips.map((c) => c.text)]) for (const bad of BANNED) assert.equal(l.includes(bad), false, `「${l}」에 「${bad}」`);
+  // 칩은 감겨 내려가고, 390px 휴대폰에서는 두 개씩 두 줄로 놓인다. 44px 누름 영역.
   assert.match(css, /\.pr-preview-actions \{ display: flex; flex-wrap: wrap;/);
   assert.match(css, /\.pr-preview-actions \.pr-cta \{ flex: 0 1 auto; max-width: 100%; white-space: normal;/);
-  assert.match(css, /\.pr-preview-actions \.pr-applink \{ flex: 1 1 100%;/);
+  assert.match(css, /\.pr-jobchips \{ display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; \}/);
+  const chip = /\n\.pr-jobchip \{([^}]*)\}/.exec(css)[1];
+  assert.match(chip, /min-height: 44px;/);
   const narrow = css.slice(css.indexOf('@media (max-width: 720px)'));
   assert.match(narrow, /\.pr-preview-actions \.pr-cta \{ flex: 1 1 100%; \}/);
-  // 보조 단추: 아이보리 바탕 위 먹색 글자와 테두리.
-  assert.match(css, /\.pr-cta-alt \{ border-color: var\(--sumi\); background: transparent; color: var\(--sumi\); \}/);
+  assert.match(narrow, /\.pr-jobchip \{ flex: 1 1 calc\(50% - 4px\);[^}]*white-space: normal;/);
+  // 칩 글자 대비: 흰 바탕과 아이보리 바탕 위 먹색 글자가 4.5:1을 넘는다.
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const lin = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const fg = hex(/color: (#[0-9a-f]{6});/.exec(chip)[1]);
+  for (const bg of [hex(/background: (#[0-9a-f]{6});/.exec(chip)[1]), hex('#f7f4ee')]) assert.ok(ratio(fg, bg) >= 4.5, `칩 대비 ${ratio(fg, bg).toFixed(2)}`);
+});
+
+test('머리줄 실사 VR 링크는 통합 로비(/path/vr/)로 가고, 영어 화면에서는 ?lang=en으로 이어진다', () => {
+  const m = /<a class="pr-navvr" href="([^"]+)" data-href-ko="([^"]+)" data-href-en="([^"]+)" data-t="navVr">([^<]+)<\/a>/.exec(html);
+  assert.ok(m);
+  assert.deepEqual(m.slice(1), ['/path/vr/', '/path/vr/', '/path/vr/?lang=en', ko.navVr]);
+  assert.equal(/href="\/path\/workday\/" data-t="navVr"/.test(html), false);
+  // app.mjs가 data-href-en 링크를 언어에 맞춰 바꾼다.
+  assert.match(appSrc, /querySelectorAll\('\[data-href-en\]'\)/);
 });
