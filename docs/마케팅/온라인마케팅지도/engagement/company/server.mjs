@@ -132,6 +132,7 @@ import {createAdminWorkspace} from './admin-workspace.mjs';
 import {createWorkspaceDirectory,directoryQuery} from './member-directory.mjs';
 import {isWorkspaceOwner,recordWorkspaceOwner,ensureWorkspaceOwnerAtBoot,ownerFirstAdmin} from './workspace-owner.mjs';
 import {parseGrantRequest,grantsError,grantMessage,GRANT_DAILY_LIMITS,GRANT_OP_LABELS,ENTITLEMENT_CHOICES,ENTITLEMENT_VIEW_ONLY} from './admin-grants.mjs';
+import {ACCESS_CODE_DAILY_LIMIT,hubError,parseMemberSearchRequest,parseMemberDetailRequest,parseClassroomInvitesQuery,parseAccessCodeRequest,readCompanyAdminSnapshot,readPulseInvites,enrichDirectoryRows,readLocalMemberContext} from './admin-hub.mjs';
 import {parseCommunityAdminRequest,communityError,buildCommunityOverdueNotice,communityNoticeDay} from './community-moderation.mjs';
 import {createAdminRoleService} from './admin-role.mjs';
 import {createOwnerAlertsService} from './owner-alerts.mjs';
@@ -850,6 +851,34 @@ export function createCompanyApp(options={}) {
   function visibleChannels(user) {if(!hasWorkspaceFeature(user,'pages'))return [];return store.all('channels').filter(c=>canReadChannel(user,c)||incoming(user,c));}
   function channelFor(user,id,mode='read') {const c=store.get('channels',id);const allowed=c&&(mode==='write'?canWriteChannel(user,c):mode==='connect'?(user.role!=='viewer'&&(canWriteChannel(user,c)||incoming(user,c))):canReadChannel(user,c)||incoming(user,c));if(!allowed)throw httpError('채널을 찾지 못했어요. 새로고침해 주세요.',404);return c;}
   function admin(user) {if(user.role!=='admin')throw httpError('관리자만 바꿀 수 있어요.',403);}
+  const inFlightCodeIssues=new Map();
+  const acquireCodeIssueSlot=(userId,requestId)=>{
+    let map=inFlightCodeIssues.get(userId);
+    if(!map){map=new Map();inFlightCodeIssues.set(userId,map);}
+    map.set(requestId,(map.get(requestId)||0)+1);
+    let released=false;
+    return ()=>{
+      if(released)return;
+      released=true;
+      const prev=map.get(requestId)||0;
+      if(prev<=1)map.delete(requestId);
+      else map.set(requestId,prev-1);
+      if(!map.size&&inFlightCodeIssues.get(userId)===map)inFlightCodeIssues.delete(userId);
+    };
+  };
+  const pendingCodeIssuesToday=(userId,excludeRequestId)=>{
+    const since=Date.parse(clock())-86400_000,seen=new Set();
+    for(const row of store.all('audit')){
+      if(row.userId===userId&&row.action==='admin-access-code-issue'&&row.outcome==='ok'&&row.requestId&&row.requestId!==excludeRequestId&&Date.parse(row.at)>since)seen.add(row.requestId);
+    }
+    const active=inFlightCodeIssues.get(userId);
+    if(active){
+      for(const [id,count] of active.entries()){
+        if(count>0&&id!==excludeRequestId)seen.add(id);
+      }
+    }
+    return seen.size;
+  };
   function audit(user,action,subject,details={}) {const id=randomUUID();store.put('audit',id,{id,userId:user.id,action,subject,...details,at:clock()});}
   // 반 · 이용 권한 쓰기의 회사 쪽 기록(관리자 직접부여 설계 4절). 하루 상한은 중앙처럼 같은 사람의 같은 op에서 실제로 바뀐(applied) 건을 요청 번호로 센다.
   function grantWritesToday(userId,op,requestId){const since=Date.parse(clock())-86400000,seen=new Set();for(const row of store.all('audit'))if(row.action==='synk-grant'&&row.userId===userId&&row.op===op&&row.result==='ok'&&row.outcome==='applied'&&row.requestId!==requestId&&Date.parse(row.at)>since)seen.add(row.requestId);return seen.size;}
@@ -2190,7 +2219,7 @@ export function createCompanyApp(options={}) {
       if(path==='/api/workspace-invite/inspect'){const {invitation,...details}=workspaceProfiles.inspect(input.token);return send(res,200,details);}
       if(path==='/api/join'){
         workspaceProfiles.inspect(input.token);
-        const checkedHash=await passwordHashAsync(input.password);const result=store.transaction(()=>{const {invitation:inv}=workspaceProfiles.inspect(input.token);teamFor(inv.body.teamId);const u=store.createUser({email:inv.body.email,name:input.name||inv.body.name,role:inv.body.role||'member',teamId:inv.body.teamId||null});store.put('users',u.id,{...u,passwordHash:checkedHash,...(inv.body.workspaceProfile?{workspaceProfile:{...inv.body.workspaceProfile,revision:1,updatedAt:clock(),updatedBy:inv.body.invitedBy}}:{})});store.db.prepare('DELETE FROM tokens WHERE hash=?').run(hash(input.token));workspaceProfiles.accepted(inv,u.id);return store.get('users',u.id);});return send(res,201,setSession(res,result));
+        const checkedHash=await passwordHashAsync(input.password);const result=store.transaction(()=>{const {invitation:inv}=workspaceProfiles.inspect(input.token);const normalizedEmail=String(inv.body.email||'').trim().toLowerCase();if(store.all('users').some(existing=>String(existing.email||'').trim().toLowerCase()===normalizedEmail))throw httpError('이미 등록된 이메일이에요. 기존 계정으로 로그인하거나 관리자에게 계정 활성화를 요청해 주세요.',409);teamFor(inv.body.teamId);const u=store.createUser({email:normalizedEmail,name:input.name||inv.body.name,role:inv.body.role||'member',teamId:inv.body.teamId||null});store.put('users',u.id,{...u,passwordHash:checkedHash,...(inv.body.workspaceProfile?{workspaceProfile:{...inv.body.workspaceProfile,revision:1,updatedAt:clock(),updatedBy:inv.body.invitedBy}}:{})});store.db.prepare('DELETE FROM tokens WHERE hash=?').run(hash(input.token));workspaceProfiles.accepted(inv,u.id);return store.get('users',u.id);});return send(res,201,setSession(res,result));
       }
       if(path==='/api/password-reset/inspect'||path==='/api/password-reset'){
         // Opening a link only shows whose account it is; the new password (POST) is the one use, so link previews cannot spend it.
@@ -2226,6 +2255,93 @@ export function createCompanyApp(options={}) {
         const result=await synkIdentity.searchMemberDirectory(current,directoryQuery(input,true));
         check();
         return send(res,200,result);
+      }
+      // 통합 관리자 계기판 회원 검색 · 상세(설계 5.3절)
+      if(path==='/api/admin/members/search'||path==='/api/admin/members/detail'){
+        if(demoRequest||url.search)throw httpError('실제 관리자 화면에서 요청해 주세요.',403);
+        const check=()=>{
+          const latest=session(req);
+          if(!latest||latest.hash!==auth.hash||latest.body.csrfToken!==req.headers['x-csrf-token'])throw httpError('로그인 상태를 확인해 주세요.',401);
+          if(latest.user.role!=='admin')throw httpError('관리자만 통합 회원 계기판을 볼 수 있어요.',403);
+          return latest;
+        };
+        try{
+          const current=check();
+          if(!current.body.synkIdentity||current.body.via==='launch'||!synkIdentity.sessionAllowed(current))throw hubError(403,'SYNK_LOGIN_REQUIRED');
+          if(path.endsWith('/search')){
+            const query=parseMemberSearchRequest(input);
+            const result=await synkIdentity.callAdminOverview(current,'directory',query);
+            check();
+            return send(res,200,{...result,rows:enrichDirectoryRows(store,result.rows)});
+          }
+          const query=parseMemberDetailRequest(input);
+          const result=await synkIdentity.callAdminOverview(current,'member.detail',query);
+          check();
+          return send(res,200,{...result,local:readLocalMemberContext(store,bookStore,query.synkUserId,clock)});
+        }catch(error){
+          if(!error?.hub)throw error;
+          return send(res,error.status,{error:safeError(error.message),code:error.code,...(error.retryable?{retryable:true}:{})});
+        }
+      }
+      // 통합 초대 센터: PULSE 프로젝트 초대 링크 발급 · 닫기(설계 5.3절)
+      const adminPulseInvite=path.match(/^\/api\/admin\/invites\/pulse\/([a-f0-9-]{36})\/(issue|revoke)$/);
+      if(adminPulseInvite){
+        if(demoRequest||url.search)throw httpError('실제 관리자 화면에서 요청해 주세요.',403);
+        const latest=session(req);
+        if(!latest||latest.hash!==auth.hash||latest.body.csrfToken!==req.headers['x-csrf-token'])throw httpError('로그인 상태를 확인해 주세요.',401);
+        if(latest.user.role!=='admin')throw httpError('관리자만 PULSE 초대를 관리할 수 있어요.',403);
+        const [,projectId,action]=adminPulseInvite;
+        if(action==='issue'){
+          const issued=clientProjects.invite(latest.user,projectId,input);
+          const inviteRev=store.get('clientProjects',projectId)?.inviteRevision??null;
+          audit(latest.user,'admin-pulse-invite-issued',projectId,{inviteRevision:inviteRev});
+          return send(res,200,{...issued,inviteRevision:inviteRev,inviteUrl:`${origin}/pulse-app/#invite=${encodeURIComponent(issued.invite)}`});
+        }
+        const revoked=clientProjects.revoke(latest.user,projectId,input);
+        const inviteRev=store.get('clientProjects',projectId)?.inviteRevision??null;
+        audit(latest.user,'admin-pulse-invite-revoked',projectId,{inviteRevision:inviteRev});
+        return send(res,200,{...revoked,inviteRevision:inviteRev});
+      }
+      // 통합 초대 센터: 베타 · VIP 이용권 코드 발급 · 조회 · 취소(설계 5.3절)
+      if(path==='/api/admin/access-codes'){
+        if(demoRequest||url.search)throw httpError('실제 관리자 화면에서 요청해 주세요.',403);
+        const check=()=>{
+          const latest=session(req);
+          if(!latest||latest.hash!==auth.hash||latest.body.csrfToken!==req.headers['x-csrf-token'])throw httpError('로그인 상태를 확인해 주세요.',401);
+          if(latest.user.role!=='admin')throw httpError('관리자만 이용권 코드를 관리할 수 있어요.',403);
+          return latest;
+        };
+        const recordCodeWrite=(actorRow,reqParsed,outcome,resData)=>{
+          const actName=`admin-access-code-${reqParsed.op.split('.')[1]}`;
+          if(store.all('audit').some(row=>row.userId===actorRow.id&&row.action===actName&&row.requestId===reqParsed.payload.requestId&&row.outcome===outcome))return;
+          const summary=resData?.item?{codeId:resData.item.codeId,codeMask:resData.item.codeMask,service:resData.item.service,tier:resData.item.tier,outcome:resData.outcome}:null;
+          audit(actorRow,actName,summary?.codeId||reqParsed.payload.codeId||reqParsed.payload.requestId,{requestId:reqParsed.payload.requestId,outcome,summary});
+        };
+        let parsed=null,reached=false,actor=user,releaseSlot=null;
+        try{
+          const current=check();actor=current.user;
+          parsed=parseAccessCodeRequest(input);
+          if(!current.body.synkIdentity||current.body.via==='launch'||!synkIdentity.sessionAllowed(current))throw hubError(403,'SYNK_LOGIN_REQUIRED');
+          if(parsed.write){
+            if(!synkIdentity.recentInteractive(current))throw hubError(409,'REAUTH_REQUIRED');
+            if(parsed.op==='code.issue'){
+              if(pendingCodeIssuesToday(current.user.id,parsed.payload.requestId)>=ACCESS_CODE_DAILY_LIMIT){reached=true;throw hubError(429,'DAILY_LIMIT');}
+              releaseSlot=acquireCodeIssueSlot(current.user.id,parsed.payload.requestId);
+            }
+          }
+          reached=true;
+          const result=await synkIdentity.callAdminAccessCodes(current,parsed.op,parsed.payload);
+          if(parsed.write)recordCodeWrite(actor,parsed,'ok',result);
+          check();
+          return send(res,200,result);
+        }catch(error){
+          if(!error?.hub)throw error;
+          if(parsed?.write&&error.applied)recordCodeWrite(actor,parsed,'ok',error.applied);
+          else if(parsed?.write&&reached&&error.code!=='REAUTH_REQUIRED')recordCodeWrite(actor,parsed,error.code,null);
+          return send(res,error.status,{error:safeError(error.message),code:error.code,...(error.retryable?{retryable:true}:{})});
+        }finally{
+          releaseSlot?.();
+        }
       }
       // 반 · 명부 · 이용 권한(관리자 직접부여 설계 4절). 관리자 + CSRF + 같은 출처 + 최신 users 행 재확인. 데모 · 쿼리 · 시작 링크 세션은 거절한다.
       // 쓰기 op는 최근 15분 안의 SYNK ID 브라우저 로그인, 회사 하루 상한, 회사 audit 한 줄, 회사 주인 알림을 더한다.
@@ -2704,6 +2820,47 @@ export function createCompanyApp(options={}) {
         if(demoRequest)throw httpError('관리자 화면은 실제 작업실에서 확인해 주세요.',403);
         return send(res,200,readAdminWorkspace(user,url.searchParams));
       }
+      if(path==='/api/admin/overview'){
+        if(demoRequest||url.search)throw httpError('관리자 계기판은 실제 작업실에서 확인해 주세요.',403);
+        const live=store.get('users',user.id);
+        if(!live?.active||live.role!=='admin')throw httpError('관리자만 통합 계기판을 볼 수 있어요.',403);
+        const local=store.readScope(()=>readCompanyAdminSnapshot({store,clock,books:bookStore,workspaceProfiles,actor:live}));
+        const hasSynk=Boolean(auth?.body?.synkIdentity&&auth.body.via!=='launch'&&synkIdentity.sessionAllowed(auth));
+        if(!hasSynk)return send(res,200,{local,central:null,centralStatus:'synk-login-required',centralCode:'SYNK_LOGIN_REQUIRED',synkConnected:false});
+        try{
+          const central=await synkIdentity.callAdminOverview(auth,'summary',{});
+          const latest=session(req);if(!latest||latest.hash!==auth.hash||latest.user.role!=='admin')throw httpError('로그인 상태를 확인해 주세요.',401);
+          return send(res,200,{local,central,centralStatus:'ok',centralCode:null,synkConnected:true});
+        }catch(error){
+          if(!error?.hub)throw error;
+          const latest=session(req);
+          if(!latest||latest.hash!==auth.hash||latest.user.role!=='admin')throw httpError('로그인 상태를 확인해 주세요.',401);
+          const needsRelogin=error.code==='AUTH_REQUIRED'||error.status===401;
+          const centralStatus=needsRelogin?'synk-login-required':(error.code==='DIRECTORY_FORBIDDEN'||error.code==='PRODUCT_FORBIDDEN'?'forbidden':'unavailable');
+          return send(res,200,{local,central:null,centralStatus,centralCode:error.code,centralMessage:safeError(error.message),synkConnected:!needsRelogin});
+        }
+      }
+      if(path==='/api/admin/invites/pulse'){
+        if(demoRequest||url.search)throw httpError('관리자 화면은 실제 작업실에서 확인해 주세요.',403);
+        const live=store.get('users',user.id);
+        if(!live?.active||live.role!=='admin')throw httpError('관리자만 PULSE 초대 현황을 볼 수 있어요.',403);
+        return send(res,200,store.readScope(()=>readPulseInvites(store,clock)));
+      }
+      if(path==='/api/admin/invites/classroom'){
+        if(demoRequest)throw httpError('관리자 화면은 실제 작업실에서 확인해 주세요.',403);
+        const live=store.get('users',user.id);
+        if(!live?.active||live.role!=='admin')throw httpError('관리자만 LAB 반 초대 현황을 볼 수 있어요.',403);
+        try{
+          if(!auth?.body?.synkIdentity||auth.body.via==='launch'||!synkIdentity.sessionAllowed(auth))throw hubError(403,'SYNK_LOGIN_REQUIRED');
+          const query=parseClassroomInvitesQuery(url.searchParams);
+          const result=await synkIdentity.callAdminOverview(auth,'classroom.invites',query);
+          const latest=session(req);if(!latest||latest.hash!==auth.hash||latest.user.role!=='admin')throw httpError('로그인 상태를 확인해 주세요.',401);
+          return send(res,200,result);
+        }catch(error){
+          if(!error?.hub)throw error;
+          return send(res,error.status,{error:safeError(error.message),code:error.code,...(error.retryable?{retryable:true}:{})});
+        }
+      }
       if(path==='/api/automation-health'){
         if(demoRequest)throw httpError('자동화 상태는 실제 작업실에서 확인해 주세요.');
         if(url.search)throw httpError('내 자동화 상태만 확인할 수 있습니다.');
@@ -2939,7 +3096,7 @@ export function createCompanyApp(options={}) {
     if(workflowBoardRoutes)Object.assign(files,{'/workflow-board.js':['public/workflow-board.js','text/javascript; charset=utf-8'],'/workflow-board.css':['public/workflow-board.css','text/css; charset=utf-8']});
     if(opsApprovalRoutes)Object.assign(files,{'/ops-approvals.js':['public/ops-approvals.js','text/javascript; charset=utf-8'],'/ops-approvals.css':['public/ops-approvals.css','text/css; charset=utf-8']});
     if(rsiHealthRoutes)Object.assign(files,{'/rsi-health.js':['public/rsi-health.js','text/javascript; charset=utf-8'],'/rsi-health.css':['public/rsi-health.css','text/css; charset=utf-8']});
-    Object.assign(files,{'/admin-workspace.js':['public/admin-workspace.js','text/javascript; charset=utf-8'],'/admin-workspace.css':['public/admin-workspace.css','text/css; charset=utf-8'],'/admin-grants.js':['public/admin-grants.js','text/javascript; charset=utf-8'],'/admin-grants.css':['public/admin-grants.css','text/css; charset=utf-8'],'/admin-community.js':['public/admin-community.js','text/javascript; charset=utf-8'],'/admin-community.css':['public/admin-community.css','text/css; charset=utf-8']});
+    Object.assign(files,{'/admin-workspace.js':['public/admin-workspace.js','text/javascript; charset=utf-8'],'/admin-hub.js':['public/admin-hub.js','text/javascript; charset=utf-8'],'/admin-workspace.css':['public/admin-workspace.css','text/css; charset=utf-8'],'/admin-grants.js':['public/admin-grants.js','text/javascript; charset=utf-8'],'/admin-grants.css':['public/admin-grants.css','text/css; charset=utf-8'],'/admin-community.js':['public/admin-community.js','text/javascript; charset=utf-8'],'/admin-community.css':['public/admin-community.css','text/css; charset=utf-8']});
     Object.assign(files,{'/crm-hub.js':['public/crm-hub.js','text/javascript; charset=utf-8'],'/crm-hub.css':['public/crm-hub.css','text/css; charset=utf-8'],'/workspace-command.js':['public/workspace-command.js','text/javascript; charset=utf-8'],'/workspace-command.css':['public/workspace-command.css','text/css; charset=utf-8'],'/ops-research.js':['public/ops-research.js','text/javascript; charset=utf-8'],'/ops-research.css':['public/ops-research.css','text/css; charset=utf-8']});
     Object.assign(files,{'/workspace.js':['public/workspace.js','text/javascript; charset=utf-8'],'/workspace.css':['public/workspace.css','text/css; charset=utf-8'],'/signal.css':['public/signal.css','text/css; charset=utf-8'],'/member-organization.js':['public/member-organization.js','text/javascript; charset=utf-8'],'/member-organization.css':['public/member-organization.css','text/css; charset=utf-8'],'/team-overview.js':['public/team-overview.js','text/javascript; charset=utf-8']});
     Object.assign(files,{'/teaching.js':['public/teaching.js','text/javascript; charset=utf-8'],'/teaching.css':['public/teaching.css','text/css; charset=utf-8'],'/teaching-host.js':['public/teaching-host.js','text/javascript; charset=utf-8'],'/students-view.js':['public/students-view.js','text/javascript; charset=utf-8'],'/students.js':['public/students.js','text/javascript; charset=utf-8'],'/students.css':['public/students.css','text/css; charset=utf-8'],'/teaching/host.js':['public/teaching-host.js','text/javascript; charset=utf-8']});

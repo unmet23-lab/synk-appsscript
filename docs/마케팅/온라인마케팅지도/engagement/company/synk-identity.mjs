@@ -2,6 +2,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { hash, passwordMatches } from './store.mjs';
 import { createClientAddress, createAttemptLimiter } from './request-security.mjs';
 import { REAUTH_WINDOW_MS, GRANT_OPS, grantsError, readGrantsResponse } from './admin-grants.mjs';
+import { ACCESS_CODE_OPS, hubError, readOverviewResponse, readAccessCodeResponse } from './admin-hub.mjs';
 import { COMMUNITY_ENDPOINTS, COMMUNITY_OPS, communityError, readCommunityResponse } from './community-moderation.mjs';
 
 const FLOW_MS=5*60_000, CHECK_MS=30_000, REFRESH_MS=60_000, IDLE_MS=2*60_000;
@@ -247,6 +248,35 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
     }
     return readGrantsResponse(op,response.status,data,payload);
   }
+  async function callAdminOverview(row,op,payload={}){
+    const allowed=()=>{const user=row&&store.get('users',row.userId);return Boolean(row?.body?.synkIdentity&&row.body.via!=='launch'&&user?.active===true&&user.role==='admin'&&sessionAllowed(row));};
+    if(closing)throw hubError(503,'OVERVIEW_UNAVAILABLE',{retryable:true});
+    if(!enabled||!allowed())throw hubError(403,'DIRECTORY_FORBIDDEN');
+    const entry=sessions.get(row.hash);
+    let response,data=null;
+    try{
+      response=await fetcher(config.accountApiUrl,{method:'POST',headers:{Authorization:'Bearer '+entry.accessToken,apikey:config.publishableKey,'X-SYNK-Product':'messenger','X-SYNK-Contract':'1','X-SYNK-App-Version':'0.2.0','Content-Type':'application/json'},body:JSON.stringify({...payload,action:'admin-member-overview',op}),redirect:'error',signal:AbortSignal.timeout(8000)});
+      try{data=await response.json();}catch{data=null;}
+    }catch{throw hubError(503,'OVERVIEW_UNAVAILABLE',{retryable:true});}
+    if(!entryIsCurrent(row,entry)||!allowed())throw hubError(403,'DIRECTORY_FORBIDDEN');
+    return readOverviewResponse(op,response.status,data);
+  }
+  async function callAdminAccessCodes(row,op,payload={}){
+    const allowed=()=>{const user=row&&store.get('users',row.userId);return Boolean(row?.body?.synkIdentity&&row.body.via!=='launch'&&user?.active===true&&user.role==='admin'&&sessionAllowed(row));};
+    if(closing)throw hubError(503,'ACCESS_CODES_UNAVAILABLE',{retryable:true});
+    if(!enabled||!allowed())throw hubError(403,'ACCESS_CODES_FORBIDDEN');
+    const entry=sessions.get(row.hash);
+    let response,data=null;
+    try{
+      response=await fetcher(config.accountApiUrl,{method:'POST',headers:{Authorization:'Bearer '+entry.accessToken,apikey:config.publishableKey,'X-SYNK-Product':'messenger','X-SYNK-Contract':'1','X-SYNK-App-Version':'0.2.0','Content-Type':'application/json'},body:JSON.stringify({...payload,action:'admin-access-codes',op}),redirect:'error',signal:AbortSignal.timeout(8000)});
+      try{data=await response.json();}catch{data=null;}
+    }catch{throw hubError(503,ACCESS_CODE_OPS[op]?.write?'ACCESS_CODES_UNCONFIRMED':'ACCESS_CODES_UNAVAILABLE',{retryable:true});}
+    if(!entryIsCurrent(row,entry)||!allowed()){
+      if(ACCESS_CODE_OPS[op]?.write){let applied=null;if(response.ok)try{applied=readAccessCodeResponse(op,response.status,data);}catch{applied=null;}throw Object.assign(hubError(503,'ACCESS_CODES_UNCONFIRMED',{retryable:true}),applied?{applied}:{});}
+      throw hubError(403,'ACCESS_CODES_FORBIDDEN');
+    }
+    return readAccessCodeResponse(op,response.status,data);
+  }
   // 커뮤니티 신고 처리(커뮤니티 · 사람 멘토 설계 1.4절): 관리자 본인의 SYNK ID 토큰과 공개 키로만 Supabase 운영자 함수를 부른다. 서버 비밀키는 쓰지 않는다.
   // 부를 수 있는 함수는 community-moderate와 community-admin-takedown-pii 둘뿐이다. 앞뒤 검사는 callAdminGrants와 같다. 쓰기는 자동으로 다시 보내지 않는다.
   // op는 응답 꼴을 고르는 이름이다(community-moderation.mjs COMMUNITY_OPS). 빠지면 payload.action에서 찾는다.
@@ -390,7 +420,7 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
   async function start(req,res,input,auth,getAuth=()=>auth){requireEnabled();if(!config.issuer||!config.clientId)throw fail(503,'BROWSER_NOT_CONFIGURED','브라우저 SYNK ID 로그인이 설정 전입니다.');const reauth=reauthAllowed(req,input,auth),result=await challenge(req,res,input,auth,getAuth),flow=flows.get(hash(result.challenge)),verifier=random();flow.verifier=verifier;const url=new URL('/auth/v1/oauth/authorize',config.issuer);url.search=new URLSearchParams({client_id:config.clientId,response_type:'code',redirect_uri:origin+'/api/synk-id/callback',scope:'openid profile',state:result.challenge,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();return {...result,authorizationUrl:reauth?portalUrl+'?reauth=1&next='+encodeURIComponent(url.href):url.href};}
   async function callback(req,res,url,getAuth,setSession){requireEnabled();const allowed=['state','code','error','error_description'];if(url.hash||[...url.searchParams.keys()].some(key=>!allowed.includes(key)||url.searchParams.getAll(key).length!==1)||url.searchParams.has('code')&&url.searchParams.has('error'))throw fail(403,'CALLBACK','SYNK ID 콜백 주소를 확인해 주세요.');const flow=takeFlow(req,url.searchParams.get('state'));try{currentForFlow(flow,getAuth);const code=url.searchParams.get('code');if(!flow.verifier||!code||code.length>4000||url.searchParams.has('error'))throw fail(403,'FLOW','SYNK ID 로그인을 완료하지 못했습니다. 다시 시작해 주세요.');let data;try{const response=await fetcher(new URL('/auth/v1/oauth/token',config.issuer),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',apikey:config.publishableKey},body:new URLSearchParams({grant_type:'authorization_code',code,client_id:config.clientId,redirect_uri:origin+'/api/synk-id/callback',code_verifier:flow.verifier}).toString(),redirect:'error',signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('exchange');data=await response.json();}catch{throw fail(401,'EXCHANGE_FAILED','SYNK ID 로그인을 완료하지 못했습니다. 다시 시작해 주세요.');}return {...await complete(req,res,flow,data.access_token,getAuth,setSession,data,{code,verifier:flow.verifier}),returnTo:flow.returnTo||null};}catch(error){if(flow.returnTo&&error&&typeof error==='object')error.returnTo=flow.returnTo;throw error;}}
   let interval=null;
-  return {status,hasActiveCompanyAccount,searchMemberDirectory,callAdminGrants,callCommunityAdmin,communityAdminSessions,communityOverdueSessions,readCommunityOverdueWithToken,recentInteractive,challenge,exchange,renew,start,callback,sessionAllowed,validateSession,checkLocally,refreshSessions,hold,dropUserSynkSessions,logout,
+  return {status,hasActiveCompanyAccount,searchMemberDirectory,callAdminGrants,callAdminOverview,callAdminAccessCodes,callCommunityAdmin,communityAdminSessions,communityOverdueSessions,readCommunityOverdueWithToken,recentInteractive,challenge,exchange,renew,start,callback,sessionAllowed,validateSession,checkLocally,refreshSessions,hold,dropUserSynkSessions,logout,
     startChecks(){if(!closing&&!interval){interval=setInterval(()=>refreshSessions().catch(()=>{}),CHECK_MS/2);interval.unref();}},
     close(){if(!closeTask){closing=true;clearInterval(interval);interval=null;flows.clear();closeTask=Promise.allSettled([...sessions.values()].map(entry=>entry.checking).filter(Boolean));}return closeTask;},
     // HTTP logout may finish while listeners drain. Keep its credentials and DB access until then.

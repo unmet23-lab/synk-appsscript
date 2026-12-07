@@ -2,7 +2,7 @@
   "version": 1,
   "sdk": "2.117.2",
   "sha256": {
-    "src/generated/account-client.cjs": "cbd5277383bdc2b625ef0cfebf1fe50c47912c83f59b064ccb468616387eca61",
+    "src/generated/account-client.cjs": "532ef134751cd958f3582d0ca26c3f6be8e929abcd5c93931c12616553b2c3d6",
     "src/generated/wardrobe-client.cjs": "469079cbd12824fcf966ab3917081023818548f7e156a5f5cb80b3839c4c908f",
     "src/generated/wardrobe-catalog.cjs": "256735435ccba1252e2943cfc0bc21fac3f4e27244ed9e11a6de540d71736136",
     "src/generated/world-learning-host.cjs": "bb6ba191d5ba89a85f2952a26d6175c2a282c583d66b31d6351f2836a978a7f5",
@@ -68,10 +68,10 @@
     "assets/InterTight-Medium.ttf": "04a8f56b61c7c10447693b50074c1e55290069c00509b3656ba9f91f527e36b1",
     "assets/DMMono-Medium.ttf": "fd327daf461db87b44a87def475d251bf03b997f7c07d9680592d75dbbfaad0b",
     "dist/wardrobe-three.js": "ca63e2e89a9a83c9c3ddb8641aeda6ab2aa2420e41210f1571887442ad60fe44",
-    "dist/app.js": "5046800250c7260fb0fd009bfc81045003eea090865ccff6096735d224938dd7",
-    "dist/client.js": "73fccb032835fcd056c027bf894666320deb1f408aa34b5d961aedccd8d28288",
-    "dist/preview.js": "1e00ccc6b16bcb0b37ed2e6f3f40197df8bdc26de6b1d0d545958a4dfc19face",
-    "dist/platform.js": "c90f31221cddfdcd27c481a718774c4a3d360a1488fd4f44b2b188190fa118ee",
+    "dist/app.js": "0cb8fdfcdd38f4e80ee74e3368addebc66e46c220d41cab370ac6943df830ee0",
+    "dist/client.js": "bbf337af94c328b8a5c17d20b0f7ef6b21ad76b6c695b99c080c03bdff17d4c9",
+    "dist/preview.js": "fdcd42eff14c9516a89ddc60d3c79b2def501abe04ea1063ce25add719f9476b",
+    "dist/platform.js": "fd286b0d5545fea4d07da95da16fb1db0db505091b3a4cc1e2291e1c74632aa8",
     "dist/local-world.js": "b86cc3ccdc8e222cabd55fc9310845be277e69624e84501c347195e60bfe1bdc",
     "dist/teacher.js": "f436b771b93d0a8f99ce2f64f126bca3925bdd12eae02558c75f87347828e3e1",
     "preview.html": "f51583942064c2c7c630ee5b949fab1189ec4936811faeee7aa4d7bfc311065c"

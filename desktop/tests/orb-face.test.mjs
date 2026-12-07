@@ -98,41 +98,28 @@ test('솔리오에서 로그인한 회원이 견적 비서 단추를 눌러야 �
   assert.equal(opened,1);
 });
 
-test('펼침 끝의 PATH는 별 없이 한 줄이고, 고르면 구는 그대로 두고 브라우저로 PATH 앱을 연다', async t => {
+test('솔리오 PC 앱 펼침 메뉴에는 PATH가 노출되지 않고 일반 고객은 SOLIO만 본다(2026-12-08 A1)', async t => {
   const calls = [];
-  let answer = { ok: true };
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { onOpenPath: async () => { calls.push('path'); return answer; } } });
+  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { onOpenPath: async () => { calls.push('path'); return { ok: true }; } } });
   await settle();
   h.face.setState(signedIn());
   await settle();
   h.face.handle('open-switch');
   await settle();
   const fan = h.view.last().fan;
-  assert.deepEqual(fan.names.map(n => n.space), ['solio', 'path']);
-  assert.deepEqual(fan.names.at(-1), { space: 'path', label: 'PATH', desc: '한국 유학 준비 · 브라우저로 엽니다', current: false });
+  assert.deepEqual(fan.names.map(n => n.space), ['solio']);
   assert.ok(!h.view.last().places.includes('path'), 'PATH is not a star on the orb');
   h.face.handle('go', 'path');
   await settle();
-  assert.deepEqual(calls, ['path']);
+  assert.deepEqual(calls, [], 'go(path) does not open external PATH from the Solio space menu');
   assert.equal(h.view.last().space, 'solio', 'the orb stays in Solio');
-  assert.equal(h.view.last().fan.open, false);
-  answer = { ok: false, code: 'PUBLIC_APP_OPEN_FAILED' };
-  h.face.handle('open-switch');
-  await settle();
-  h.face.handle('go', 'path');
-  await settle();
-  assert.equal(h.view.last().fan.open, true);
-  assert.match(h.view.last().fan.error, /PATH를 브라우저로 열지 못했습니다/);
 });
 
-test('PATH는 여는 길이 없으면 펼침에 서지 않는다', async t => {
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }) });
-  await settle();
-  h.face.setState(signedIn());
-  await settle();
+test('WORKSPACE와 PULSE가 배정된 계정에서도 펼침 메뉴에 PATH는 서지 않는다(2026-12-08 A1)', async t => {
+  const { h } = await enteredWithBoth(t, { onOpenPath: async () => ({ ok: true }) });
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.names.map(n => n.space), ['solio']);
+  assert.deepEqual(h.view.last().fan.names.map(n => n.space), ['solio', 'workspace', 'pulse']);
 });
 
 test('PULSE 초대 손님의 펼침에는 여는 길이 있어도 PATH가 서지 않는다(PC 0.5.14 카본 A1 · Fable F2)', async t => {
@@ -145,60 +132,6 @@ test('PULSE 초대 손님의 펼침에는 여는 길이 있어도 PATH가 서지
   assert.equal(h.view.last().space, 'pulse');
   h.face.handle('open-switch'); await settle();
   assert.deepEqual(h.view.last().fan.names.map(n => n.space), ['pulse']);
-});
-
-test('PATH 열기 실패가 늦게 오면, 그사이 연 설정 방은 그대로 두고 펼침을 열지 않는다(PC 0.5.14 Fable F3)', async t => {
-  let fail;
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { onOpenPath: () => new Promise(resolve => { fail = () => resolve({ ok: false, code: 'PUBLIC_APP_OPEN_FAILED' }); }) } });
-  await settle();
-  h.face.setState(signedIn());
-  await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'path'); await settle();
-  assert.equal(h.view.last().fan.open, false);
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('foot', 'settings'); await settle();
-  const before = h.view.last();
-  assert.equal(before.fan.open, false);
-  fail(); await settle();
-  const after = h.view.last();
-  assert.equal(after.fan.open, false, 'the fan does not open over the settings room');
-  assert.equal(after.fan.error || '', '');
-  assert.ok(before.rooms?.settings, 'the settings room is open');
-  assert.ok(after.rooms?.settings, 'the settings room stays open');
-});
-
-test('PATH 열기 실패가 늦게 오면, 그사이 옮긴 공간에서는 말하지 않는다(PC 0.5.14 검수 pc-path-followups Fable F1)', async t => {
-  let fail;
-  const { h } = await enteredWithBoth(t, { onOpenPath: () => new Promise(resolve => { fail = () => resolve({ ok: false }); }) });
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'path'); await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'workspace'); await settle();
-  assert.equal(h.view.last().space, 'workspace');
-  fail(); await settle();
-  const last = h.view.last();
-  assert.equal(last.space, 'workspace', 'Workspace stays');
-  assert.equal(last.fan.open, false, 'the fan does not open over Workspace');
-  assert.doesNotMatch(last.fan.error || '', /PATH/);
-});
-
-test('PATH 열기 실패가 늦게 오면, 다른 일이 도는 동안에는 말하지 않는다(PC 0.5.14 검수 pc-path-followups Fable F1)', async t => {
-  let fail;
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: {
-    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing', destinations: [], assignmentCheck: { status: 'unavailable' } }),
-    onRecheckSpaces: () => new Promise(() => {}),
-    onOpenPath: () => new Promise(resolve => { fail = () => resolve({ ok: false }); }),
-  } });
-  await settle(); h.face.setState(signedIn()); await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('go', 'path'); await settle();
-  h.face.handle('open-switch'); await settle();
-  h.face.handle('foot', 'recheck-spaces'); await settle();
-  fail(); await settle();
-  const last = h.view.last();
-  assert.doesNotMatch(last.fan.error || '', /PATH/, 'the fan does not say it while the recheck runs');
-  assert.doesNotMatch(JSON.stringify(last.room || {}), /PATH를 브라우저로/, 'the room error line does not say it either');
 });
 
 test('an existing account goes from the first orb to Solio with no text and no ask scene', async t => {

@@ -221,8 +221,8 @@ function showDirectoryMode(mode, refreshStaff = false) {
     else if(!adminState.data&&!adminState.loading)void loadAdminWorkspace();
     else adminPaint();
   }
-  else if(directoryGrantsMode(mode)){root.querySelector('[data-admin-action="refresh"]').disabled=false;directory.innerHTML=adminGrantsPanelMarkup(mode);adminGrantsLoad(mode);}
-  else{root.querySelector('[data-admin-action="refresh"]').disabled=false;directory.innerHTML=directoryToolbar();void loadMemberDirectory();}
+  else if(directoryGrantsMode(mode)){const refBtn=root.querySelector('[data-admin-action="refresh"]');if(refBtn)refBtn.disabled=false;directory.innerHTML=adminGrantsPanelMarkup(mode);adminGrantsLoad(mode);}
+  else{const refBtn=root.querySelector('[data-admin-action="refresh"]');if(refBtn)refBtn.disabled=false;directory.innerHTML=directoryToolbar();void loadMemberDirectory();}
 }
 
 document.addEventListener('input',event=>{if(event.target.matches?.('[data-directory-form] input[name="q"]'))memberDirectory.draft=event.target.value;});
@@ -280,6 +280,7 @@ function adminCancelInFlight() {
 
 function resetAdminWorkspace() {
   clearMemberDirectory();
+  if (typeof resetAdminHub === 'function') resetAdminHub();
   if (typeof resetAdminGrants === 'function') resetAdminGrants();
   if (typeof resetAdminCommunity === 'function') resetAdminCommunity();
   adminCancelInFlight();
@@ -410,11 +411,19 @@ function adminWorkspaceSyncMount() {
     // 커뮤니티 신고(public/admin-community.js): 72시간 넘은 신고 요약을 먼저 읽어 맨 위 경고를 띄운다. 다시 확인하고 돌아왔으면 그 확인 창을 되살린다.
     // 커뮤니티 확인 창을 되살려도 직원, 초대, 성과 칸이 비지 않게 관리자 자료는 뒤에서 함께 읽는다(GPT 검수 GB4).
     if (typeof adminCommunityEnter === 'function' && adminCommunityEnter()) {
+      if (typeof adminHub !== 'undefined') { adminHub.section = 'ops'; if (typeof hubPaint === 'function') hubPaint(); }
       if (memberDirectory.mode === 'staff' && !adminState.data && !adminState.loading) void loadAdminWorkspace({ reason: 'enter' });
       return;
     }
     // SYNK ID로 다시 확인하고 돌아왔으면 하던 칸과 확인 창을 되살린다.
-    if (directoryGrantsVisible() && adminGrantsRestore()) return;
+    if (directoryGrantsVisible() && adminGrantsRestore()) {
+      if (typeof adminHub !== 'undefined') { adminHub.section = 'org'; if (typeof hubPaint === 'function') hubPaint(); }
+      return;
+    }
+    if (typeof adminHubEnter === 'function') {
+      adminHubEnter();
+      return;
+    }
     if(memberDirectory.mode==='staff')void loadAdminWorkspace({ reason: 'enter' });
     else if(directoryGrantsMode(memberDirectory.mode))adminGrantsLoad(memberDirectory.mode);
     else void loadMemberDirectory();
@@ -1111,7 +1120,7 @@ function adminInvitationsPanelMarkup(allMembers) {
                 <td data-label="연결 작업">
                   <div class="admin-row-actions">
                     ${row.status === 'pending'
-                      ? '<button type="button" class="btn small quiet" data-action="wa-invites">초대 관리에서 취소</button>'
+                      ? `<button type="button" class="btn small quiet danger" data-hub-action="revoke-staff-invite" data-id="${escape(row.id)}" data-name="${escape(row.name || '')}">초대 취소</button>`
                       : row.status === 'accepted'
                         ? (linkedMember
                           ? `<button type="button" class="btn small" data-admin-action="view-accepted-member" data-id="${escape(linkedMember.id)}">직원 보기</button>`
@@ -1630,10 +1639,87 @@ function adminPaint() {
       panelEl.querySelector(`[data-admin-invite-status="${CSS.escape(activeInviteStatusAttr)}"]`)?.focus({ preventScroll: true });
     }
   }
+  if (typeof adminHub !== 'undefined' && typeof hubPaint === 'function'
+    && ((adminHub.section === 'invites' && adminHub.invites.tab === 'staff') || adminHub.section === 'ops')) {
+    hubPaint();
+  }
+}
+
+function adminLegacyWorkspaceInnerMarkup() {
+  const allMembers = adminAllMembers();
+  const filteredMembers = adminFilteredMembers(allMembers);
+  const extraMap = adminSupplementaryMap();
+  const hasFilter = adminState.search.trim() !== '' || adminState.company !== 'all' || adminState.status !== 'all';
+  const today = adminTodayDate();
+  const showInitialLoading = !adminState.entered && !adminState.data && !adminState.error;
+  return `
+      ${directoryScopeMarkup()}
+      <section class="directory-body" data-directory-body ${memberDirectory.mode==='staff'?'hidden':''}>${memberDirectory.mode==='staff'?'':directoryGrantsMode(memberDirectory.mode)?adminGrantsPanelMarkup(memberDirectory.mode):directoryToolbar()}</section>
+      <div data-directory-staff ${memberDirectory.mode==='staff'?'':'hidden'}>
+      <div class="admin-summary-grid" data-admin-summary aria-label="관리자 핵심 요약">
+        ${adminSummaryMarkup(allMembers)}
+      </div>
+      <div class="admin-banner" data-admin-banner>
+        ${showInitialLoading
+          ? '<div class="admin-status-box is-loading" role="status"><div class="admin-status-copy"><strong>관리자 데이터를 불러오고 있어요.</strong><span>수치를 확인하는 동안 잠시만 기다려 주세요.</span></div></div>'
+          : adminBannerMarkup()}
+      </div>
+      <div class="admin-top-controls">
+        <div class="admin-tabs" role="group" aria-label="관리자 보기 선택">
+          <button type="button" class="admin-tab-btn ${adminState.tab === 'members' ? 'is-active' : ''}" data-admin-tab="members" aria-pressed="${adminState.tab === 'members'}">직원</button>
+          <button type="button" class="admin-tab-btn ${adminState.tab === 'invitations' ? 'is-active' : ''}" data-admin-tab="invitations" aria-pressed="${adminState.tab === 'invitations'}">초대</button>
+          <button type="button" class="admin-tab-btn ${adminState.tab === 'performance' ? 'is-active' : ''}" data-admin-tab="performance" aria-pressed="${adminState.tab === 'performance'}">성과</button>
+          ${typeof adminCommunityPanelMarkup === 'function' ? `<button type="button" class="admin-tab-btn ${adminState.tab === 'community' ? 'is-active' : ''}" data-admin-tab="community" aria-pressed="${adminState.tab === 'community'}">${adminCommunityTabLabel()}</button>` : ''}
+        </div>
+        <form class="admin-range-form" data-admin-range aria-label="성과 조회 기간 선택">
+          <label class="admin-range-field">
+            <span>시작일</span>
+            <input type="date" name="start" aria-label="조회 시작일" value="${escape(adminState.draftStart)}" max="${escape(today)}" required>
+          </label>
+          <label class="admin-range-field">
+            <span>종료일</span>
+            <input type="date" name="end" aria-label="조회 종료일" value="${escape(adminState.draftEnd)}" max="${escape(today)}" required>
+          </label>
+          <div class="admin-range-actions">
+            <button type="submit" class="btn small primary">기간 적용</button>
+            <button type="button" class="btn small quiet" data-admin-preset="7">최근 7일</button>
+            <button type="button" class="btn small quiet" data-admin-preset="30">최근 30일</button>
+          </div>
+        </form>
+      </div>
+      <div data-admin-filter-wrap ${adminState.tab === 'invitations' || adminState.tab === 'community' ? 'hidden' : ''}>
+        <div class="admin-filter-bar" role="search" aria-label="직원 검색과 필터">
+          <label class="admin-filter-field">
+            <span>직원 검색</span>
+            <input type="search" data-admin-search aria-label="직원 검색" value="${escape(adminState.search)}" placeholder="이름, 이메일 또는 직원 ID" autocomplete="off" maxlength="160">
+          </label>
+          <label class="admin-filter-field">
+            <span>소속 회사</span>
+            <select data-admin-company aria-label="소속 회사 선택">
+              ${ADMIN_COMPANY_FILTERS.map(([val, label]) => `<option value="${escape(val)}" ${adminState.company === val ? 'selected' : ''}>${escape(label)}</option>`).join('')}
+            </select>
+          </label>
+          <label class="admin-filter-field">
+            <span>이용 상태</span>
+            <select data-admin-status aria-label="이용 상태 선택">
+              ${ADMIN_STATUS_FILTERS.map(([val, label]) => `<option value="${escape(val)}" ${adminState.status === val ? 'selected' : ''}>${escape(label)}</option>`).join('')}
+            </select>
+          </label>
+          <div class="admin-filter-reset" data-admin-reset-wrap ${hasFilter && !adminState.needsStateReload ? '' : 'hidden'}>
+            <button type="button" class="btn small quiet" data-admin-action="reset-filters">필터 초기화</button>
+          </div>
+        </div>
+        <p class="admin-filter-note" data-admin-filter-note>${escape(adminFilterNoteMarkup(allMembers, filteredMembers))}</p>
+      </div>
+      <div class="admin-panel" data-admin-panel>
+        ${adminPanelMarkup(allMembers, filteredMembers, extraMap)}
+      </div>
+      </div>`;
 }
 
 function adminWorkspacePage() {
   if (!adminCanUse()) return '';
+  if (typeof adminHubPage === 'function') return adminHubPage();
 
   const allMembers = adminAllMembers();
   const filteredMembers = adminFilteredMembers(allMembers);
@@ -1906,6 +1992,9 @@ document.addEventListener('click', event => {
   if (action === 'view-accepted-member') {
     const targetMember = adminAllMembers().find(m => m.id === id);
     if (!targetMember) return;
+    if (typeof hubSwitchSection === 'function' && document.querySelector('.admin-workspace.admin-hub')) {
+      hubSwitchSection('org', { directoryMode: 'staff' });
+    }
     if (!adminFilteredMembers().some(m => m.id === id)) {
       adminState.search = '';
       adminState.company = 'all';
