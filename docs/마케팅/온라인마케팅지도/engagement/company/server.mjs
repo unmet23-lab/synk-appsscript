@@ -1,4 +1,5 @@
 import { saveMemberOrganization } from './member-organization.mjs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer } from 'node:http';
 import { pipeline } from 'node:stream/promises';
 import { readFile } from 'node:fs/promises';
@@ -277,15 +278,16 @@ export function createCompanyApp(options={}) {
   const customerConfig=options.synkCustomerIdentityConfig===undefined?customerIdentityConfig():options.synkCustomerIdentityConfig;
   const customerIdentity=createCustomerIdentity({store,origin,config:customerConfig,fetch:options.synkCustomerIdentityFetch,now:options.synkCustomerIdentityNow,clientAddress});
   const documentChanges=createCompanyDocumentChanges(store.db);
+  const messengerHttpScope=new AsyncLocalStorage();
+  const inMessengerHttp=fn=>messengerHttpScope.getStore()?store.readScope(fn):fn();
   messenger=createMessenger({dataDir:messengerDataDir,staticResponderFactory:createStaticResponder,publicFile:file=>staticSet.file(file),driveStorage:options.messengerDriveStorage,voice:options.messengerVoice,basePath:'/messenger',platformUrl,backgroundJobsEnabled,workNotificationsEnabled,integration:{
     origin,identityLinks:options.messengerIdentityLinks??integrationConfig.identityLinks??[],
     directoryRevision:documentChanges.directoryRevision,
-    withReadScope:fn=>store.readScope(fn),
     listUsers:()=>store.all('users'),listTeams:()=>store.all('teams'),workspaceName:()=>store.get('settings','company')?.companyName||'SYNK',
     notifications:{
-      list:companyUserId=>{const user=store.get('users',companyUserId);return [...(hasWorkspaceFeature(user,'clients')?clientNotifications?.list(user).notifications||[]:[]),...(hasWorkspaceFeature(user,'production')?automationNotifications?.list(user).notifications||[]:[]),...(hasWorkspaceFeature(user,'social')?socialMarketing?.notifications(user,socialPublishing.summary(user))||[]:[]),...(user?.active&&ownerAlerts?ownerAlerts.list(user).notifications:[]),...(pathCases?pathCases.notifications(user):[])];},
-      read:(companyUserId,id)=>{const user=store.get('users',companyUserId);if(ownerAlerts?.owns(id))return ownerAlerts.read(user,id);if(pathCases?.owns(id))return pathCases.readAlert(user,id);requireWorkspaceFeature(user,id.startsWith('social:')?'social':id.startsWith('automation:')?'production':'clients');return id.startsWith('social:')?socialMarketing.readNotifications(user,socialPublishing.summary(user),id):id.startsWith('automation:')?automationNotifications.read(user,id):clientNotifications.read(user,id);},
-      readAll:companyUserId=>{const user=store.get('users',companyUserId);if(hasWorkspaceFeature(user,'clients'))clientNotifications.readAll(user);if(hasWorkspaceFeature(user,'production'))automationNotifications?.readAll(user);if(hasWorkspaceFeature(user,'social'))socialMarketing?.readNotifications(user,socialPublishing.summary(user));if(user?.active)ownerAlerts?.readAll(user);if(user?.active)pathCases?.readAllAlerts(user);},
+      list:companyUserId=>inMessengerHttp(()=>{const user=store.get('users',companyUserId);return [...(hasWorkspaceFeature(user,'clients')?clientNotifications?.list(user).notifications||[]:[]),...(hasWorkspaceFeature(user,'production')?automationNotifications?.list(user).notifications||[]:[]),...(hasWorkspaceFeature(user,'social')?socialMarketing?.notifications(user,socialPublishing.summary(user))||[]:[]),...(user?.active&&ownerAlerts?ownerAlerts.list(user).notifications:[]),...(pathCases?pathCases.notifications(user):[])];}),
+      read:(companyUserId,id)=>inMessengerHttp(()=>{const user=store.get('users',companyUserId);if(ownerAlerts?.owns(id))return ownerAlerts.read(user,id);if(pathCases?.owns(id))return pathCases.readAlert(user,id);requireWorkspaceFeature(user,id.startsWith('social:')?'social':id.startsWith('automation:')?'production':'clients');return id.startsWith('social:')?socialMarketing.readNotifications(user,socialPublishing.summary(user),id):id.startsWith('automation:')?automationNotifications.read(user,id):clientNotifications.read(user,id);}),
+      readAll:companyUserId=>inMessengerHttp(()=>{const user=store.get('users',companyUserId);if(hasWorkspaceFeature(user,'clients'))clientNotifications.readAll(user);if(hasWorkspaceFeature(user,'production'))automationNotifications?.readAll(user);if(hasWorkspaceFeature(user,'social'))socialMarketing?.readNotifications(user,socialPublishing.summary(user));if(user?.active)ownerAlerts?.readAll(user);if(user?.active)pathCases?.readAllAlerts(user);}),
     },
     // 통화 초대는 45초만 산다(10-20). 30초 주기를 기다리지 않고 PULSE 변경과 같은 깨우기로 기기 알림을 바로 한 번 보낸다. 기기 알림이 꺼져 있으면 아무것도 하지 않는다.
     wakeDeviceNotifications:()=>notifyPulseDevices(),
@@ -1528,7 +1530,7 @@ export function createCompanyApp(options={}) {
     if(path==='/pulse-app'){if(!['GET','HEAD'].includes(method))throw httpError('PULSE 주소를 확인해 주세요.',405);res.writeHead(302,{Location:'/pulse-app/'+url.search});return res.end();}
     // 옛 고객 라운지 주소는 PULSE 고객 앱으로 넘긴다(10-20). 쿼리는 그대로 옮기고, 초대가 든 #조각은 브라우저가 새 주소에 이어 붙인다. 고객 앱이 쓰는 /pulse/api/*는 위에서 따로 처리한다.
     if(path==='/pulse'||path==='/pulse/'){if(!['GET','HEAD'].includes(method))throw httpError('PULSE 주소를 확인해 주세요.',405);res.writeHead(302,{Location:'/pulse-app/'+url.search,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end();}
-    if(path.startsWith('/messenger/'))return await messenger.handler(req,res);
+    if(path.startsWith('/messenger/'))return await messengerHttpScope.run(true,()=>messenger.handler(req,res));
     if(method==='GET'&&path==='/api/health')return send(res,ready?200:503,{ok:ready,app:'synk-company',version:1,workspaceIntegration:true,ready});
     if(method==='GET'&&path==='/api/static-set')return send(res,200,staticSet.status());
     let auth=identityControl?rawSession(req):session(req),user=auth?.user;

@@ -357,20 +357,17 @@ export function createCollaborationService({ db, assert, textField, now, transac
       if (p !== '/api/notifications/read-all') {
         try { notificationId = decodeURIComponent(match[1]); } catch { assert(false, 400, '알림 주소가 맞지 않아요. 알림 목록을 새로 불러와 주세요.'); }
       }
-      const nextUnread = withMemberSnapshot(() => {
-        const rows = visibleNotifications(user.id, { hydrate: false, id: notificationId });
-        if (p !== '/api/notifications/read-all') assert(rows.some(row => row.id === notificationId), 404, '알림을 찾지 못했어요. 알림 목록을 새로 불러와 주세요.');
-        const selected = rows.filter(row => p === '/api/notifications/read-all' || row.id === notificationId);
-        markSelectedRead(user.id, selected);
-        // Personal source authorization can synchronize the company roster too.
-        for (const row of selected) if (row._source === 'personal') personalNotifications.read(user.id, row.id);
-        // Customer notifications live in the company database. Never put those
-        // writes inside the messenger SQLite transaction.
-        if (p === '/api/notifications/read-all') externalNotifications?.readAll(user.id);
-        else if (selected[0]?._source === 'external') externalNotifications.read(user.id, selected[0].id);
-        return unreadCount(user.id);
-      });
-      publish('notification', null, user.id); respond(200, { ok: true, unreadCount: nextUnread }); return true;
+      const rows = visibleNotifications(user.id, { hydrate: false, id: notificationId });
+      if (p !== '/api/notifications/read-all') assert(rows.some(row => row.id === notificationId), 404, '알림을 찾지 못했어요. 알림 목록을 새로 불러와 주세요.');
+      const selected = rows.filter(row => p === '/api/notifications/read-all' || row.id === notificationId);
+      markSelectedRead(user.id, selected);
+      // Personal source authorization can synchronize the company roster too.
+      for (const row of selected) if (row._source === 'personal') personalNotifications.read(user.id, row.id);
+      // Customer notifications live in the company database. Never put those
+      // writes inside the messenger SQLite transaction.
+      if (p === '/api/notifications/read-all') externalNotifications?.readAll(user.id);
+      else if (selected[0]?._source === 'external') externalNotifications.read(user.id, selected[0].id);
+      publish('notification', null, user.id); respond(200, { ok: true, unreadCount: unreadCount(user.id) }); return true;
     }
     match = p.match(/^\/api\/messages\/(\d+)\/(ack|acks|task|save|reminder)$/);
     if (match) {
