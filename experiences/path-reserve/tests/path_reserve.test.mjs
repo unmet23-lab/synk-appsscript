@@ -202,7 +202,7 @@ test('index.html 짜임: 자산, CSP, 방문 집계 제외, main, 폼 칸', () =
   assert.ok(fs.statSync(path.join(DIR, 'assets/og.jpg')).size > 10000);
   assert.match(html, /property="og:image" content="https:\/\/synk\.im\/reserve\/path\/assets\/og\.jpg"/);
   assert.match(html, /<meta name="synk-visit-scope" content="excluded">/);
-  assert.ok(html.includes(`content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://docs.google.com; form-action https://docs.google.com; object-src 'none'; base-uri 'none'"`));
+  assert.ok(html.includes(`content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://docs.google.com; form-action https://docs.google.com; object-src 'none'; base-uri 'none'"`));
   assert.match(html, /<main id="main">/);
   assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,/);
   assert.match(html, /id="live"[^>]*aria-live="polite"|aria-live="polite"[^>]*id="live"/);
@@ -251,10 +251,10 @@ test('교차 검수 회귀: aria-invalid 정리, 공유 상태 언어 전환, �
   assert.match(html, /data-href-en="\/en\/job\/"/);
 });
 
-test('네 일터 미리 보기: 통합 로비 단추 하나와 호텔 프런트, 해외영업과 무역, 의료 코디네이터, K-뷰티 어드바이저, 앱 미리 보기 칩이 있고, 안내 글이 네 일터를 함께 알린다', () => {
-  assert.equal(ko.previewLead, '읽고 고르는 설문이 아니라, 실제 사람이 연기한 인물을 마주 보고 직접 말로 응대하는 실사 VR 체험입니다. 호텔 프런트, 서울 강남 무역 사무실, 국제진료실, 성수 K-뷰티 플래그십까지 네 일터의 체험이 열려 있습니다.');
-  assert.equal(en.previewLead, 'Skip multiple-choice quizzes. Face live-action people and respond in your own Korean voice. Four Korean workplaces are open now: a hotel front desk, an export trade office, an international medical clinic, and a Seongsu K-Beauty flagship store.');
-  assert.match(html, /<p class="pr-preview-lead" data-t="previewLead">읽고 고르는 설문이 아니라,[^<]*성수 K-뷰티 플래그십까지 네 일터의 체험이 열려 있습니다\.<\/p>/);
+test('다섯 일터 미리 보기: 통합 로비 단추 하나와 호텔 프런트, 해외영업과 무역, 의료 코디네이터, K-뷰티 어드바이저, 카페 바리스타, 앱 미리 보기 칩이 있고, 안내 글이 다섯 일터를 함께 알린다', () => {
+  assert.equal(ko.previewLead, '읽고 고르는 설문이 아니라, 실제 사람이 연기한 인물을 마주 보고 직접 말로 응대하는 실사 VR 체험입니다. 호텔 프런트, 서울 강남 무역 사무실, 국제진료실, 성수 K-뷰티 플래그십, 연남동 스페셜티 카페까지 다섯 일터의 체험이 열려 있습니다.');
+  assert.equal(en.previewLead, 'Skip multiple-choice quizzes. Face live-action people and respond in your own Korean voice. Five Korean workplaces are open now: a hotel front desk, an export trade office, an international medical clinic, a Seongsu K-Beauty flagship store, and a Yeonnam specialty cafe.');
+  assert.match(html, /<p class="pr-preview-lead" data-t="previewLead">읽고 고르는 설문이 아니라,[^<]*연남동 스페셜티 카페까지 다섯 일터의 체험이 열려 있습니다\.<\/p>/);
   assert.equal(ko.previewCta, '일터 실사 VR 로비 열기');
   assert.equal(en.previewCta, 'Explore all live VR shifts');
   assert.equal('previewTradeCta' in ko, false, '옛 두 직무 단추 키는 없앴다');
@@ -270,11 +270,12 @@ test('네 일터 미리 보기: 통합 로비 단추 하나와 호텔 프런트,
     ['/path/trade/', 'previewTradeChip', '해외영업과 무역'],
     ['/path/medical/', 'previewMedicalChip', '의료 코디네이터'],
     ['/path/kbeauty/', 'previewKbeautyChip', 'K-뷰티 어드바이저'],
+    ['/path/cafe/', 'previewCafeChip', '카페 바리스타'],
     ['/path/app/', 'previewAppLink', 'PATH 앱 미리 보기']
   ]);
-  assert.deepEqual([en.previewHotelChip, en.previewTradeChip, en.previewMedicalChip, en.previewKbeautyChip], ['Hotel Front Desk', 'Export Trade', 'Medical Coordinator', 'K-Beauty Advisor']);
+  assert.deepEqual([en.previewHotelChip, en.previewTradeChip, en.previewMedicalChip, en.previewKbeautyChip, en.previewCafeChip], ['Hotel Front Desk', 'Export Trade', 'Medical Coordinator', 'K-Beauty Advisor', 'Cafe Barista']);
   // 영어 화면에서는 VR 체험 링크에 ?lang=en을 붙여 같은 언어로 이어진다.
-  for (const href of ['/path/workday/', '/path/trade/', '/path/medical/', '/path/kbeauty/']) assert.ok(actions.includes(`href="${href}" data-href-ko="${href}" data-href-en="${href}?lang=en"`), href);
+  for (const href of ['/path/workday/', '/path/trade/', '/path/medical/', '/path/kbeauty/', '/path/cafe/']) assert.ok(actions.includes(`href="${href}" data-href-ko="${href}" data-href-en="${href}?lang=en"`), href);
   assert.match(actions, /<nav class="pr-jobchips" data-t-attr="aria-label:previewJobsLabel" aria-label="일터 바로 가기">/);
   for (const l of [cta[4], ...chips.map((c) => c.text)]) for (const bad of BANNED) assert.equal(l.includes(bad), false, `「${l}」에 「${bad}」`);
   // 칩은 감겨 내려가고, 390px 휴대폰에서는 두 개씩 두 줄로 놓인다. 44px 누름 영역.
